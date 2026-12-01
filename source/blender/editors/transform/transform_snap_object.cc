@@ -74,7 +74,7 @@ static bool test_projected_vert_dist(const DistProjectedAABBPrecalc *precalc,
                                      const int clip_plane_len,
                                      const bool is_persp,
                                      const float *co,
-                                     BVHTreeNearest *nearest)
+                                     BVHTreeNearest &nearest)
 {
   if (!isect_point_planes_v3_negated(clip_plane, clip_plane_len, co)) {
     return false;
@@ -91,25 +91,26 @@ static bool test_projected_vert_dist(const DistProjectedAABBPrecalc *precalc,
   }
 
   const float dist_sq = len_squared_v2v2(precalc->mval, co2d);
-  if (dist_sq < nearest->dist_sq) {
-    copy_v3_v3(nearest->co, co);
-    nearest->dist_sq = dist_sq;
+  if (dist_sq < nearest.dist_sq) {
+    copy_v3_v3(nearest.co, co);
+    nearest.dist_sq = dist_sq;
     return true;
   }
   return false;
 }
 
-static bool test_projected_edge_dist(const DistProjectedAABBPrecalc *precalc,
+static bool test_projected_edge_dist(const DistProjectedAABBPrecalc &precalc,
                                      const float (*clip_plane)[4],
                                      const int clip_plane_len,
                                      const bool is_persp,
                                      const float va[3],
                                      const float vb[3],
-                                     BVHTreeNearest *nearest)
+                                     BVHTreeNearest &nearest)
 {
   float near_co[3];
-  closest_ray_to_segment_v3(precalc->ray_origin, precalc->ray_direction, va, vb, near_co);
-  return test_projected_vert_dist(precalc, clip_plane, clip_plane_len, is_persp, near_co, nearest);
+  closest_ray_to_segment_v3(precalc.ray_origin, precalc.ray_direction, va, vb, near_co);
+  return test_projected_vert_dist(
+      &precalc, clip_plane, clip_plane_len, is_persp, near_co, nearest);
 }
 
 static bool test_projected_face_midpoint_dist(const DistProjectedAABBPrecalc *precalc,
@@ -117,49 +118,49 @@ static bool test_projected_face_midpoint_dist(const DistProjectedAABBPrecalc *pr
                                               const int clip_plane_len,
                                               const bool is_persp,
                                               const float center[3],
-                                              BVHTreeNearest *nearest)
+                                              BVHTreeNearest &nearest)
 {
   return test_projected_vert_dist(precalc, clip_plane, clip_plane_len, is_persp, center, nearest);
 }
 
-SnapData::SnapData(SnapObjectContext *sctx, const float4x4 &obmat)
+SnapData::SnapData(SnapObjectContext &sctx, const float4x4 &obmat)
     : nearest_precalc(),
       obmat_(obmat),
-      is_persp(sctx->runtime.rv3d ? sctx->runtime.rv3d->is_persp : false),
-      use_backface_culling(sctx->runtime.params.use_backface_culling)
+      is_persp(sctx.runtime.rv3d ? sctx.runtime.rv3d->is_persp : false),
+      use_backface_culling(sctx.runtime.params.use_backface_culling)
 {
-  if (sctx->runtime.rv3d) {
-    this->pmat_local = float4x4(sctx->runtime.rv3d->persmat) * obmat;
+  if (sctx.runtime.rv3d) {
+    this->pmat_local = float4x4(sctx.runtime.rv3d->persmat) * obmat;
   }
   else {
     this->pmat_local = obmat;
   }
 
   dist_squared_to_projected_aabb_precalc(
-      &this->nearest_precalc, this->pmat_local.ptr(), sctx->runtime.win_size, sctx->runtime.mval);
+      this->nearest_precalc, this->pmat_local.ptr(), sctx.runtime.win_size, sctx.runtime.mval);
 
   this->nearest_point.index = -2;
-  this->nearest_point.dist_sq = sctx->ret.dist_px_sq;
+  this->nearest_point.dist_sq = sctx.ret.dist_px_sq;
   copy_v3_fl3(this->nearest_point.no, 0.0f, 0.0f, 1.0f);
 }
 
-void SnapData::clip_planes_enable(SnapObjectContext *sctx,
+void SnapData::clip_planes_enable(const SnapObjectContext &sctx,
                                   const Object *ob_eval,
                                   bool skip_occlusion_plane)
 {
   float4x4 tobmat = math::transpose(this->obmat_);
   if (!skip_occlusion_plane) {
-    const bool is_in_front = (sctx->runtime.params.occlusion_test == SNAP_OCCLUSION_AS_SEEM) &&
+    const bool is_in_front = (sctx.runtime.params.occlusion_test == SNAP_OCCLUSION_AS_SEEM) &&
                              ob_eval && (ob_eval->dtx & OB_DRAW_IN_FRONT) != 0;
-    if (!is_in_front && sctx->runtime.has_occlusion_plane) {
-      this->clip_planes.append(tobmat * sctx->runtime.occlusion_plane);
+    if (!is_in_front && sctx.runtime.has_occlusion_plane) {
+      this->clip_planes.append(tobmat * sctx.runtime.occlusion_plane);
     }
-    else if (sctx->runtime.has_occlusion_plane_in_front) {
-      this->clip_planes.append(tobmat * sctx->runtime.occlusion_plane_in_front);
+    else if (sctx.runtime.has_occlusion_plane_in_front) {
+      this->clip_planes.append(tobmat * sctx.runtime.occlusion_plane_in_front);
     }
   }
 
-  for (float4 &plane : sctx->runtime.clip_planes) {
+  for (const float4 &plane : sctx.runtime.clip_planes) {
     this->clip_planes.append(tobmat * plane);
   }
 }
@@ -182,7 +183,7 @@ bool SnapData::snap_boundbox(const float3 &min, const float3 &max)
 #endif
 
   bool dummy[3];
-  float bb_dist_px_sq = dist_squared_to_projected_aabb(&this->nearest_precalc, min, max, dummy);
+  float bb_dist_px_sq = dist_squared_to_projected_aabb(this->nearest_precalc, min, max, dummy);
   if (bb_dist_px_sq > this->nearest_point.dist_sq) {
     return false;
   }
@@ -197,7 +198,7 @@ bool SnapData::snap_point(const float3 &co, int index)
                                this->clip_planes.size(),
                                this->is_persp,
                                co,
-                               &this->nearest_point))
+                               this->nearest_point))
   {
     this->nearest_point.index = index;
     return true;
@@ -207,13 +208,13 @@ bool SnapData::snap_point(const float3 &co, int index)
 
 bool SnapData::snap_edge(const float3 &va, const float3 &vb, int edge_index)
 {
-  if (test_projected_edge_dist(&this->nearest_precalc,
+  if (test_projected_edge_dist(this->nearest_precalc,
                                reinterpret_cast<const float (*)[4]>(this->clip_planes.data()),
                                this->clip_planes.size(),
                                this->is_persp,
                                va,
                                vb,
-                               &this->nearest_point))
+                               this->nearest_point))
   {
     this->nearest_point.index = edge_index;
     sub_v3_v3v3(this->nearest_point.no, vb, va);
@@ -222,7 +223,7 @@ bool SnapData::snap_edge(const float3 &va, const float3 &vb, int edge_index)
   return false;
 }
 
-eSnapMode SnapData::snap_edge_points_impl(SnapObjectContext *sctx,
+eSnapMode SnapData::snap_edge_points_impl(SnapObjectContext &sctx,
                                           int edge_index,
                                           float dist_px_sq_orig)
 {
@@ -240,14 +241,14 @@ eSnapMode SnapData::snap_edge_points_impl(SnapObjectContext *sctx,
                          this->nearest_precalc.ray_direction,
                          v_pair[0],
                          v_pair[1],
-                         &lambda))
+                         lambda))
   {
     /* Do nothing. */
   }
   else {
     this->nearest_point.dist_sq = dist_px_sq_orig;
 
-    eSnapMode snap_to = sctx->runtime.snap_to_flag;
+    eSnapMode snap_to = sctx.runtime.snap_to_flag;
     int e_mode_len = ((snap_to & SCE_SNAP_TO_EDGE) != 0) +
                      ((snap_to & SCE_SNAP_TO_EDGE_ENDPOINT) != 0) +
                      ((snap_to & SCE_SNAP_TO_EDGE_MIDPOINT) != 0);
@@ -272,7 +273,7 @@ eSnapMode SnapData::snap_edge_points_impl(SnapObjectContext *sctx,
 
       mul_v3_m4v3(va_g, this->obmat_.ptr(), v_pair[0]);
       mul_v3_m4v3(vb_g, this->obmat_.ptr(), v_pair[1]);
-      float lambda_perp = line_point_factor_v3(sctx->runtime.curr_co, va_g, vb_g);
+      float lambda_perp = line_point_factor_v3(sctx.runtime.curr_co, va_g, vb_g);
 
       if (IN_RANGE(lambda_perp, 0.0f, 1.0f)) {
         interp_v3_v3v3(v_near, v_pair[0], v_pair[1], lambda_perp);
@@ -300,63 +301,63 @@ eSnapMode SnapData::snap_edge_points_impl(SnapObjectContext *sctx,
   return elem;
 }
 
-void SnapData::register_result(SnapObjectContext *sctx,
+void SnapData::register_result(SnapObjectContext &sctx,
                                const Object *ob_eval,
                                const ID *id_eval,
                                const float4x4 &obmat,
-                               BVHTreeNearest *r_nearest)
+                               BVHTreeNearest &r_nearest)
 {
-  BLI_assert(r_nearest->index != -2);
+  BLI_assert(r_nearest.index != -2);
 
-  copy_v3_v3(sctx->ret.loc, r_nearest->co);
-  copy_v3_v3(sctx->ret.no, r_nearest->no);
-  sctx->ret.index = r_nearest->index;
-  sctx->ret.obmat = obmat;
-  sctx->ret.ob = ob_eval;
-  sctx->ret.data = id_eval;
-  sctx->ret.dist_px_sq = r_nearest->dist_sq;
+  copy_v3_v3(sctx.ret.loc, r_nearest.co);
+  copy_v3_v3(sctx.ret.no, r_nearest.no);
+  sctx.ret.index = r_nearest.index;
+  sctx.ret.obmat = obmat;
+  sctx.ret.ob = ob_eval;
+  sctx.ret.data = id_eval;
+  sctx.ret.dist_px_sq = r_nearest.dist_sq;
 
   /* Global space. */
-  sctx->ret.loc = math::transform_point(obmat, sctx->ret.loc);
-  sctx->ret.no = math::normalize(
-      math::transform_direction_transposed(math::invert(float3x3(obmat)), sctx->ret.no));
+  sctx.ret.loc = math::transform_point(obmat, sctx.ret.loc);
+  sctx.ret.no = math::normalize(
+      math::transform_direction_transposed(math::invert(float3x3(obmat)), sctx.ret.no));
 
 #ifndef NDEBUG
   /* Make sure this is only called once. */
-  r_nearest->index = -2;
+  r_nearest.index = -2;
 #endif
 }
 
-void SnapData::register_result(SnapObjectContext *sctx, const Object *ob_eval, const ID *id_eval)
+void SnapData::register_result(SnapObjectContext &sctx, const Object *ob_eval, const ID *id_eval)
 {
-  register_result(sctx, ob_eval, id_eval, this->obmat_, &this->nearest_point);
+  register_result(sctx, ob_eval, id_eval, this->obmat_, this->nearest_point);
 }
 
-void SnapData::register_result_raycast(SnapObjectContext *sctx,
+void SnapData::register_result_raycast(SnapObjectContext &sctx,
                                        const Object *ob_eval,
-                                       const ID *id_eval,
+                                       const ID &id_eval,
                                        const float4x4 &obmat,
-                                       const BVHTreeRayHit *hit,
+                                       const BVHTreeRayHit &hit,
                                        const bool is_in_front)
 {
-  const float depth_max = is_in_front ? sctx->ret.ray_depth_max_in_front : sctx->ret.ray_depth_max;
-  if (hit->dist <= depth_max) {
-    float3 co = math::transform_point(obmat, float3(hit->co));
+  const float depth_max = is_in_front ? sctx.ret.ray_depth_max_in_front : sctx.ret.ray_depth_max;
+  if (hit.dist <= depth_max) {
+    float3 co = math::transform_point(obmat, float3(hit.co));
     float3 no = math::normalize(
-        math::transform_direction_transposed(math::invert(float3x3(obmat)), float3(hit->no)));
+        math::transform_direction_transposed(math::invert(float3x3(obmat)), float3(hit.no)));
 
-    sctx->ret.loc = co;
-    sctx->ret.no = no;
-    sctx->ret.index = hit->index;
-    sctx->ret.obmat = obmat;
-    sctx->ret.ob = ob_eval;
-    sctx->ret.data = id_eval;
-    sctx->ret.ray_depth_max = std::min(hit->dist, sctx->ret.ray_depth_max);
+    sctx.ret.loc = co;
+    sctx.ret.no = no;
+    sctx.ret.index = hit.index;
+    sctx.ret.obmat = obmat;
+    sctx.ret.ob = ob_eval;
+    sctx.ret.data = &id_eval;
+    sctx.ret.ray_depth_max = std::min(hit.dist, sctx.ret.ray_depth_max);
 
     if (is_in_front) {
-      sctx->runtime.occlusion_plane_in_front = occlusion_plane_create(
-          sctx->runtime.ray_start, sctx->runtime.ray_dir, co, no);
-      sctx->runtime.has_occlusion_plane_in_front = true;
+      sctx.runtime.occlusion_plane_in_front = occlusion_plane_create(
+          sctx.runtime.ray_start, sctx.runtime.ray_dir, co, no);
+      sctx.runtime.has_occlusion_plane_in_front = true;
     }
   }
 }
@@ -372,14 +373,16 @@ void SnapData::register_result_raycast(SnapObjectContext *sctx,
  * - In rare cases there is no evaluated mesh available and a null result doesn't imply an
  *   edit-mesh, so callers need to account for a null edit-mesh too, see: #96536.
  */
-static const ID *data_for_snap(Object *ob_eval, eSnapEditType edit_mode_type, bool *r_use_hide)
+static const ID *data_for_snap(const Object &ob_eval,
+                               eSnapEditType edit_mode_type,
+                               bool *r_use_hide)
 {
   if (r_use_hide) {
     *r_use_hide = false;
   }
 
   /* Get evaluated edit mesh when in mesh edit mode. */
-  if (ob_eval->type == OB_MESH && BKE_object_is_in_editmode(ob_eval)) {
+  if (ob_eval.type == OB_MESH && BKE_object_is_in_editmode(ob_eval)) {
     if (edit_mode_type == SNAP_GEOM_EDIT) {
       return nullptr;
     }
@@ -403,19 +406,19 @@ static const ID *data_for_snap(Object *ob_eval, eSnapEditType edit_mode_type, bo
 
   /* For curves and surfaces in edit mode, use their original data when snapping.
    * Only use the evaluated mesh when snapping to the final geometry. */
-  if (ELEM(ob_eval->type, OB_CURVES_LEGACY, OB_SURF) && BKE_object_is_in_editmode(ob_eval) &&
+  if (ELEM(ob_eval.type, OB_CURVES_LEGACY, OB_SURF) && BKE_object_is_in_editmode(ob_eval) &&
       edit_mode_type != SNAP_GEOM_FINAL)
   {
-    return static_cast<const ID *>(ob_eval->data);
+    return static_cast<const ID *>(ob_eval.data);
   }
 
   /* Get evaluated mesh including subdivision. This may come from a mesh object,
    * or another object type that has modifiers producing a mesh. */
-  if (Mesh *mesh_eval = BKE_object_get_evaluated_mesh(ob_eval)) {
+  if (const Mesh *mesh_eval = BKE_object_get_evaluated_mesh(ob_eval)) {
     return &mesh_eval->id;
   }
 
-  return static_cast<const ID *>(ob_eval->data);
+  return static_cast<const ID *>(ob_eval.data);
 }
 
 /**
@@ -437,19 +440,19 @@ static const ID *data_for_snap_dupli(ID *ob_data)
 /** \name Iterator
  * \{ */
 
-using IterSnapObjsCallback = eSnapMode (*)(SnapObjectContext *sctx,
+using IterSnapObjsCallback = eSnapMode (*)(SnapObjectContext &sctx,
                                            const Object *ob_eval,
                                            const ID *ob_data,
                                            const float4x4 &obmat,
                                            bool is_object_active,
                                            bool use_hide);
 
-static bool snap_object_is_snappable(const SnapObjectContext *sctx,
+static bool snap_object_is_snappable(const SnapObjectContext &sctx,
                                      const eSnapTargetOP snap_target_select,
                                      const Base *base_act,
-                                     const Base *base)
+                                     const Base &base)
 {
-  if (!BASE_VISIBLE(sctx->runtime.v3d, base)) {
+  if (!BASE_VISIBLE(sctx.runtime.v3d, &base)) {
     return false;
   }
 
@@ -457,15 +460,15 @@ static bool snap_object_is_snappable(const SnapObjectContext *sctx,
     return true;
   }
 
-  if (base->flag_legacy & BA_SNAP_FIX_DEPS_FIASCO) {
+  if (base.flag_legacy & BA_SNAP_FIX_DEPS_FIASCO) {
     return false;
   }
 
   /* Get attributes of potential target. */
-  const bool is_active = (base_act == base);
-  const bool is_selected = (base->flag & BASE_SELECTED) || (base->flag_legacy & BA_WAS_SEL);
-  const bool is_edited = (base->object->mode == OB_MODE_EDIT);
-  const bool is_selectable = (base->flag & BASE_SELECTABLE);
+  const bool is_active = (base_act == &base);
+  const bool is_selected = (base.flag & BASE_SELECTED) || (base.flag_legacy & BA_WAS_SEL);
+  const bool is_edited = (base.object->mode == OB_MODE_EDIT);
+  const bool is_selectable = (base.flag & BASE_SELECTABLE);
   /* Get attributes of state. */
   const bool is_in_object_mode = (base_act == nullptr) ||
                                  (base_act->object->mode == OB_MODE_OBJECT);
@@ -501,28 +504,28 @@ static bool snap_object_is_snappable(const SnapObjectContext *sctx,
 /**
  * Walks through all objects in the scene to create the list of objects to snap.
  */
-static eSnapMode iter_snap_objects(SnapObjectContext *sctx, IterSnapObjsCallback sob_callback)
+static eSnapMode iter_snap_objects(SnapObjectContext &sctx, IterSnapObjsCallback sob_callback)
 {
   eSnapMode ret = SCE_SNAP_TO_NONE;
   eSnapMode tmp;
 
-  Scene *scene = DEG_get_input_scene(sctx->runtime.depsgraph);
-  ViewLayer *view_layer = DEG_get_input_view_layer(sctx->runtime.depsgraph);
-  const eSnapTargetOP snap_target_select = sctx->runtime.params.snap_target_select;
-  BKE_view_layer_synced_ensure(*DEG_get_bmain(sctx->runtime.depsgraph), scene, view_layer);
-  Base *base_act = BKE_view_layer_active_base_get(view_layer);
+  const Scene *scene = DEG_get_input_scene(sctx.runtime.depsgraph);
+  ViewLayer *view_layer = DEG_get_input_view_layer(sctx.runtime.depsgraph);
+  const eSnapTargetOP snap_target_select = sctx.runtime.params.snap_target_select;
+  BKE_view_layer_synced_ensure(*DEG_get_bmain(sctx.runtime.depsgraph), scene, view_layer);
+  const Base *base_act = BKE_view_layer_active_base_get(view_layer);
 
   DupliList duplilist;
   for (Base &base : *BKE_view_layer_object_bases_get(view_layer)) {
-    if (!snap_object_is_snappable(sctx, snap_target_select, base_act, &base)) {
+    if (!snap_object_is_snappable(sctx, snap_target_select, base_act, base)) {
       continue;
     }
 
     const bool is_object_active = (&base == base_act);
-    Object *obj_eval = DEG_get_evaluated(sctx->runtime.depsgraph, base.object);
+    Object &obj_eval = *DEG_get_evaluated(sctx.runtime.depsgraph, base.object);
 
-    if (obj_eval->transflag & OB_DUPLI || bke::object_has_geometry_set_instances(*obj_eval)) {
-      object_duplilist(sctx->runtime.depsgraph, obj_eval, nullptr, duplilist);
+    if (obj_eval.transflag & OB_DUPLI || bke::object_has_geometry_set_instances(obj_eval)) {
+      object_duplilist(sctx.runtime.depsgraph, &obj_eval, nullptr, duplilist);
       for (DupliObject &dupli_ob : duplilist) {
         BLI_assert(DEG_is_evaluated(dupli_ob.ob));
         const ID *ob_data = dupli_ob.ob_data ? data_for_snap_dupli(dupli_ob.ob_data) : nullptr;
@@ -537,9 +540,9 @@ static eSnapMode iter_snap_objects(SnapObjectContext *sctx, IterSnapObjsCallback
     }
 
     bool use_hide = false;
-    const ID *ob_data = data_for_snap(obj_eval, sctx->runtime.params.edit_mode_type, &use_hide);
+    const ID *ob_data = data_for_snap(obj_eval, sctx.runtime.params.edit_mode_type, &use_hide);
     if ((tmp = sob_callback(
-             sctx, obj_eval, ob_data, obj_eval->object_to_world(), is_object_active, use_hide)) !=
+             sctx, &obj_eval, ob_data, obj_eval.object_to_world(), is_object_active, use_hide)) !=
         SCE_SNAP_TO_NONE)
     {
       ret = tmp;
@@ -557,27 +560,27 @@ static eSnapMode iter_snap_objects(SnapObjectContext *sctx, IterSnapObjsCallback
 /* Store all ray-hits
  * Support for storing all depths, not just the first (ray-cast 'all'). */
 
-static SnapObjectHitDepth *hit_depth_create(const float depth, const float co[3], uint ob_uuid)
+static SnapObjectHitDepth &hit_depth_create(const float depth, const float co[3], uint ob_uuid)
 {
-  SnapObjectHitDepth *hit = MEM_new<SnapObjectHitDepth>(__func__);
+  SnapObjectHitDepth &hit = *MEM_new<SnapObjectHitDepth>(__func__);
 
-  hit->depth = depth;
-  copy_v3_v3(hit->co, co);
-  hit->ob_uuid = ob_uuid;
+  hit.depth = depth;
+  copy_v3_v3(hit.co, co);
+  hit.ob_uuid = ob_uuid;
 
   return hit;
 }
 
 static int hit_depth_cmp(const void *arg1, const void *arg2)
 {
-  const SnapObjectHitDepth *h1 = static_cast<const SnapObjectHitDepth *>(arg1);
-  const SnapObjectHitDepth *h2 = static_cast<const SnapObjectHitDepth *>(arg2);
+  const SnapObjectHitDepth &h1 = *static_cast<const SnapObjectHitDepth *>(arg1);
+  const SnapObjectHitDepth &h2 = *static_cast<const SnapObjectHitDepth *>(arg2);
   int val = 0;
 
-  if (h1->depth < h2->depth) {
+  if (h1.depth < h2.depth) {
     val = -1;
   }
-  else if (h1->depth > h2->depth) {
+  else if (h1.depth > h2.depth) {
     val = 1;
   }
 
@@ -586,8 +589,8 @@ static int hit_depth_cmp(const void *arg1, const void *arg2)
 
 void raycast_all_cb(void *userdata, int index, const BVHTreeRay *ray, BVHTreeRayHit *hit)
 {
-  RayCastAll_Data *data = static_cast<RayCastAll_Data *>(userdata);
-  data->raycast_callback(data->bvhdata, index, ray, hit);
+  RayCastAll_Data &data = *static_cast<RayCastAll_Data *>(userdata);
+  data.raycast_callback(data.bvhdata, index, ray, hit);
   if (hit->index != -1) {
     /* Get all values in world-space. */
     float location[3];
@@ -595,11 +598,11 @@ void raycast_all_cb(void *userdata, int index, const BVHTreeRay *ray, BVHTreeRay
 
     /* World-space location. */
     mul_v3_m4v3(
-        location, reinterpret_cast<float (*)[4]>(const_cast<float4x4 *>(data->obmat)), hit->co);
-    depth = (hit->dist + data->len_diff) / data->local_scale;
+        location, reinterpret_cast<float (*)[4]>(const_cast<float4x4 *>(data.obmat)), hit->co);
+    depth = (hit->dist + data.len_diff) / data.local_scale;
 
-    SnapObjectHitDepth *hit_item = hit_depth_create(depth, location, data->ob_uuid);
-    BLI_addtail(data->hit_list, hit_item);
+    SnapObjectHitDepth *hit_item = &hit_depth_create(depth, location, data.ob_uuid);
+    BLI_addtail(data.hit_list, hit_item);
   }
 }
 
@@ -613,7 +616,7 @@ bool raycast_tri_backface_culling_test(
 /**
  * \note Duplicate args here are documented at #snapObjectsRay.
  */
-static eSnapMode raycast_obj_fn(SnapObjectContext *sctx,
+static eSnapMode raycast_obj_fn(SnapObjectContext &sctx,
                                 const Object *ob_eval,
                                 const ID *ob_data,
                                 const float4x4 &obmat,
@@ -628,7 +631,7 @@ static eSnapMode raycast_obj_fn(SnapObjectContext *sctx,
   }
 
   if (ob_data == nullptr) {
-    if ((sctx->runtime.occlusion_test_edit == SNAP_OCCLUSION_AS_SEEM) &&
+    if ((sctx.runtime.occlusion_test_edit == SNAP_OCCLUSION_AS_SEEM) &&
         ELEM(ob_eval->dt, OB_BOUNDBOX, OB_WIRE))
     {
       /* Do not hit objects that are in wire or bounding box display mode. */
@@ -643,7 +646,7 @@ static eSnapMode raycast_obj_fn(SnapObjectContext *sctx,
       return SCE_SNAP_TO_NONE;
     }
   }
-  else if ((sctx->runtime.params.occlusion_test == SNAP_OCCLUSION_AS_SEEM) &&
+  else if ((sctx.runtime.params.occlusion_test == SNAP_OCCLUSION_AS_SEEM) &&
            ELEM(ob_eval->dt, OB_BOUNDBOX, OB_WIRE))
   {
     /* Do not hit objects that are in wire or bounding box display mode. */
@@ -653,8 +656,8 @@ static eSnapMode raycast_obj_fn(SnapObjectContext *sctx,
     return SCE_SNAP_TO_NONE;
   }
   else if (ELEM(ob_eval->type, OB_CURVES_LEGACY, OB_SURF) &&
-           (sctx->runtime.params.edit_mode_type != SNAP_GEOM_FINAL) &&
-           BKE_object_is_in_editmode(ob_eval))
+           (sctx.runtime.params.edit_mode_type != SNAP_GEOM_FINAL) &&
+           BKE_object_is_in_editmode(*ob_eval))
   {
     /* The final Curves geometry is generated as a Mesh. Skip this Mesh if the target is not
      * #SNAP_GEOM_FINAL. This also avoids creating and destroying BVH Trees too frequently while
@@ -685,7 +688,7 @@ static eSnapMode raycast_obj_fn(SnapObjectContext *sctx,
  * - `ray_depth`: maximum depth allowed for r_co,
  *   elements deeper than this value will be ignored.
  */
-static bool raycastObjects(SnapObjectContext *sctx)
+static bool raycastObjects(SnapObjectContext &sctx)
 {
   return iter_snap_objects(sctx, raycast_obj_fn) != SCE_SNAP_TO_NONE;
 }
@@ -696,77 +699,77 @@ static bool raycastObjects(SnapObjectContext *sctx)
 /** \name Surface Snap Functions
  * \{ */
 
-static void nearest_world_tree_co(const BVHTree *tree,
+static void nearest_world_tree_co(const BVHTree &tree,
                                   BVHTree_NearestPointCallback nearest_cb,
                                   void *treedata,
                                   const float3 &co,
-                                  BVHTreeNearest *r_nearest)
+                                  BVHTreeNearest &r_nearest)
 {
-  r_nearest->index = -1;
-  copy_v3_fl(r_nearest->co, FLT_MAX);
-  r_nearest->dist_sq = FLT_MAX;
+  r_nearest.index = -1;
+  copy_v3_fl(r_nearest.co, FLT_MAX);
+  r_nearest.dist_sq = FLT_MAX;
 
-  BLI_bvhtree_find_nearest(tree, co, r_nearest, nearest_cb, treedata);
+  BLI_bvhtree_find_nearest(tree, co, &r_nearest, nearest_cb, treedata);
 }
 
-bool nearest_world_tree(SnapObjectContext *sctx,
+bool nearest_world_tree(const SnapObjectContext &sctx,
                         const BVHTree *tree,
                         BVHTree_NearestPointCallback nearest_cb,
                         const float4x4 &obmat,
                         void *treedata,
-                        BVHTreeNearest *r_nearest)
+                        BVHTreeNearest &r_nearest)
 {
   float4x4 imat = math::invert(obmat);
-  float3 init_co = math::transform_point(imat, sctx->runtime.init_co);
-  float3 curr_co = math::transform_point(imat, sctx->runtime.curr_co);
+  float3 init_co = math::transform_point(imat, sctx.runtime.init_co);
+  float3 curr_co = math::transform_point(imat, sctx.runtime.curr_co);
 
   BVHTreeNearest nearest{};
   float3 vec;
-  if (sctx->runtime.params.keep_on_same_target) {
-    nearest_world_tree_co(tree, nearest_cb, treedata, init_co, &nearest);
+  if (sctx.runtime.params.keep_on_same_target) {
+    nearest_world_tree_co(*tree, nearest_cb, treedata, init_co, nearest);
     vec = float3(nearest.co) - init_co;
   }
   else {
     /* NOTE: when `params->face_nearest_steps == 1`, the return variables of function below contain
      * the answer.  We could return immediately after updating r_loc, r_no, r_index, but that would
      * also complicate the code. Foregoing slight optimization for code clarity. */
-    nearest_world_tree_co(tree, nearest_cb, treedata, curr_co, &nearest);
+    nearest_world_tree_co(*tree, nearest_cb, treedata, curr_co, nearest);
     vec = float3(nearest.co) - curr_co;
   }
 
   float original_distance = math::length_squared(math::transform_direction(obmat, vec));
-  if (r_nearest->dist_sq <= original_distance) {
+  if (r_nearest.dist_sq <= original_distance) {
     return false;
   }
 
   /* Scale to make `snap_face_nearest_steps` steps. */
-  float step_scale_factor = 1.0f / max_ff(1.0f, float(sctx->runtime.params.face_nearest_steps));
+  float step_scale_factor = 1.0f / max_ff(1.0f, float(sctx.runtime.params.face_nearest_steps));
 
   /* Compute offset between init co and prev co. */
   float3 delta = (curr_co - init_co) * step_scale_factor;
 
   float3 co = init_co;
-  for (int i = 0; i < sctx->runtime.params.face_nearest_steps; i++) {
+  for (int i = 0; i < sctx.runtime.params.face_nearest_steps; i++) {
     co += delta;
-    nearest_world_tree_co(tree, nearest_cb, treedata, co, &nearest);
+    nearest_world_tree_co(*tree, nearest_cb, treedata, co, nearest);
     co = nearest.co;
   }
 
-  *r_nearest = nearest;
-  if (sctx->runtime.params.keep_on_same_target) {
-    r_nearest->dist_sq = original_distance;
+  r_nearest = nearest;
+  if (sctx.runtime.params.keep_on_same_target) {
+    r_nearest.dist_sq = original_distance;
   }
-  else if (sctx->runtime.params.face_nearest_steps > 1) {
+  else if (sctx.runtime.params.face_nearest_steps > 1) {
     /* Recalculate the distance.
      * When multiple steps are tested, we cannot depend on the distance calculated for
      * `nearest.dist_sq`, as it reduces with each step. */
     vec = co - curr_co;
-    r_nearest->dist_sq = math::length_squared(math::transform_direction(obmat, vec));
+    r_nearest.dist_sq = math::length_squared(math::transform_direction(obmat, vec));
   }
   return true;
 }
 
-static eSnapMode nearest_world_object_fn(SnapObjectContext *sctx,
+static eSnapMode nearest_world_object_fn(SnapObjectContext &sctx,
                                          const Object *ob_eval,
                                          const ID *ob_data,
                                          const float4x4 &obmat,
@@ -788,8 +791,8 @@ static eSnapMode nearest_world_object_fn(SnapObjectContext *sctx,
     return SCE_SNAP_TO_NONE;
   }
   else if (ELEM(ob_eval->type, OB_CURVES_LEGACY, OB_SURF) &&
-           (sctx->runtime.params.edit_mode_type != SNAP_GEOM_FINAL) &&
-           BKE_object_is_in_editmode(ob_eval))
+           (sctx.runtime.params.edit_mode_type != SNAP_GEOM_FINAL) &&
+           BKE_object_is_in_editmode(*ob_eval))
   {
     /* The final Curves geometry is generated as a Mesh. Skip this Mesh if the target is not
      * #SNAP_GEOM_FINAL. This also avoids creating and destroying BVH Trees too frequently while
@@ -815,7 +818,7 @@ static eSnapMode nearest_world_object_fn(SnapObjectContext *sctx,
  * - `init_co`: Initial location of source point.
  * - `prev_co`: Current location of source point after transformation but before snapping.
  */
-static bool nearestWorldObjects(SnapObjectContext *sctx)
+static bool nearestWorldObjects(SnapObjectContext &sctx)
 {
   return iter_snap_objects(sctx, nearest_world_object_fn) != SCE_SNAP_TO_NONE;
 }
@@ -831,16 +834,16 @@ void cb_snap_vert(void *userdata,
                   const DistProjectedAABBPrecalc *precalc,
                   const float (*clip_plane)[4],
                   const int clip_plane_len,
-                  BVHTreeNearest *nearest)
+                  BVHTreeNearest &nearest)
 {
-  SnapData *data = static_cast<SnapData *>(userdata);
+  const SnapData &data = *static_cast<SnapData *>(userdata);
 
   const float *co;
-  data->get_vert_co(index, &co);
+  data.get_vert_co(index, &co);
 
-  if (test_projected_vert_dist(precalc, clip_plane, clip_plane_len, data->is_persp, co, nearest)) {
-    data->copy_vert_no(index, nearest->no);
-    nearest->index = index;
+  if (test_projected_vert_dist(precalc, clip_plane, clip_plane_len, data.is_persp, co, nearest)) {
+    data.copy_vert_no(index, nearest.no);
+    nearest.index = index;
   }
 }
 
@@ -849,22 +852,22 @@ void cb_snap_edge(void *userdata,
                   const DistProjectedAABBPrecalc *precalc,
                   const float (*clip_plane)[4],
                   const int clip_plane_len,
-                  BVHTreeNearest *nearest)
+                  BVHTreeNearest &nearest)
 {
-  SnapData *data = static_cast<SnapData *>(userdata);
+  const SnapData &data = *static_cast<SnapData *>(userdata);
 
   int vindex[2];
-  data->get_edge_verts_index(index, vindex);
+  data.get_edge_verts_index(index, vindex);
 
   const float *v_pair[2];
-  data->get_vert_co(vindex[0], &v_pair[0]);
-  data->get_vert_co(vindex[1], &v_pair[1]);
+  data.get_vert_co(vindex[0], &v_pair[0]);
+  data.get_vert_co(vindex[1], &v_pair[1]);
 
   if (test_projected_edge_dist(
-          precalc, clip_plane, clip_plane_len, data->is_persp, v_pair[0], v_pair[1], nearest))
+          *precalc, clip_plane, clip_plane_len, data.is_persp, v_pair[0], v_pair[1], nearest))
   {
-    sub_v3_v3v3(nearest->no, v_pair[1], v_pair[0]);
-    nearest->index = index;
+    sub_v3_v3v3(nearest.no, v_pair[1], v_pair[0]);
+    nearest.index = index;
   }
 }
 
@@ -873,18 +876,18 @@ void cb_snap_face_midpoint(void *userdata,
                            const DistProjectedAABBPrecalc *precalc,
                            const float (*clip_plane)[4],
                            const int clip_plane_len,
-                           BVHTreeNearest *nearest)
+                           BVHTreeNearest &nearest)
 {
-  SnapData *data = static_cast<SnapData *>(userdata);
+  const SnapData &data = *static_cast<SnapData *>(userdata);
 
   float3 center;
-  data->get_face_center(face_index, center);
+  data.get_face_center(face_index, center);
 
   if (test_projected_face_midpoint_dist(
-          precalc, clip_plane, clip_plane_len, data->is_persp, center, nearest))
+          precalc, clip_plane, clip_plane_len, data.is_persp, center, nearest))
   {
-    data->copy_face_no(face_index, nearest->no);
-    nearest->index = face_index;
+    data.copy_face_no(face_index, nearest.no);
+    nearest.index = face_index;
   }
 }
 
@@ -894,27 +897,27 @@ void cb_snap_face_midpoint(void *userdata,
 /** \name Internal Object Snapping API
  * \{ */
 
-static eSnapMode snap_polygon(SnapObjectContext *sctx, eSnapMode snap_to_flag)
+static eSnapMode snap_polygon(SnapObjectContext &sctx, eSnapMode snap_to_flag)
 {
-  if (!sctx->ret.data || GS(sctx->ret.data->name) != ID_ME) {
+  if (!sctx.ret.data || GS(sctx.ret.data->name) != ID_ME) {
     return SCE_SNAP_TO_NONE;
   }
 
   return snap_polygon_mesh(
-      sctx, sctx->ret.ob, sctx->ret.data, sctx->ret.obmat, snap_to_flag, sctx->ret.index);
+      sctx, sctx.ret.ob, sctx.ret.data, sctx.ret.obmat, snap_to_flag, sctx.ret.index);
 }
 
-static eSnapMode snap_edge_points(SnapObjectContext *sctx, const float dist_px_sq_orig)
+static eSnapMode snap_edge_points(SnapObjectContext &sctx, const float dist_px_sq_orig)
 {
-  if (!sctx->ret.data || GS(sctx->ret.data->name) != ID_ME) {
+  if (!sctx.ret.data || GS(sctx.ret.data->name) != ID_ME) {
     return SCE_SNAP_TO_EDGE;
   }
 
   return snap_edge_points_mesh(
-      sctx, sctx->ret.ob, sctx->ret.data, sctx->ret.obmat, dist_px_sq_orig, sctx->ret.index);
+      sctx, sctx.ret.ob, sctx.ret.data, sctx.ret.obmat, dist_px_sq_orig, sctx.ret.index);
 }
 
-eSnapMode snap_object_center(SnapObjectContext *sctx,
+eSnapMode snap_object_center(SnapObjectContext &sctx,
                              const Object *ob_eval,
                              const float4x4 &obmat,
                              eSnapMode snap_to_flag)
@@ -946,7 +949,7 @@ eSnapMode snap_object_center(SnapObjectContext *sctx,
 /**
  * \note Duplicate args here are documented at #snapObjectsRay.
  */
-static eSnapMode snap_obj_fn(SnapObjectContext *sctx,
+static eSnapMode snap_obj_fn(SnapObjectContext &sctx,
                              const Object *ob_eval,
                              const ID *ob_data,
                              const float4x4 &obmat,
@@ -959,14 +962,14 @@ static eSnapMode snap_obj_fn(SnapObjectContext *sctx,
   if (ob_data == nullptr) {
     if (ob_eval->type == OB_MESH) {
       retval = snap_object_editmesh(
-          sctx, ob_eval, nullptr, obmat, sctx->runtime.snap_to_flag, use_hide);
+          sctx, ob_eval, nullptr, obmat, sctx.runtime.snap_to_flag, use_hide);
 
       if (retval != SCE_SNAP_TO_NONE) {
         return retval;
       }
     }
 
-    return snap_object_center(sctx, ob_eval, obmat, sctx->runtime.snap_to_flag);
+    return snap_object_center(sctx, ob_eval, obmat, sctx.runtime.snap_to_flag);
   }
 
   if (ob_eval->dt == OB_BOUNDBOX) {
@@ -976,8 +979,8 @@ static eSnapMode snap_obj_fn(SnapObjectContext *sctx,
 
   if (GS(ob_data->name) == ID_ME) {
     if (ELEM(ob_eval->type, OB_CURVES_LEGACY, OB_SURF) &&
-        (sctx->runtime.params.edit_mode_type != SNAP_GEOM_FINAL) &&
-        BKE_object_is_in_editmode(ob_eval))
+        (sctx.runtime.params.edit_mode_type != SNAP_GEOM_FINAL) &&
+        BKE_object_is_in_editmode(*ob_eval))
     {
       /* The final Curves geometry is generated as a Mesh. Skip this Mesh if the target is not
        * #SNAP_GEOM_FINAL. */
@@ -985,7 +988,7 @@ static eSnapMode snap_obj_fn(SnapObjectContext *sctx,
     }
     else {
       retval = snap_object_mesh(
-          sctx, ob_eval, ob_data, obmat, sctx->runtime.snap_to_flag, use_hide);
+          sctx, ob_eval, ob_data, obmat, sctx.runtime.snap_to_flag, use_hide);
     }
   }
 
@@ -998,7 +1001,7 @@ static eSnapMode snap_obj_fn(SnapObjectContext *sctx,
       break;
     case OB_CURVES_LEGACY:
     case OB_SURF:
-      if (ob_eval->type == OB_CURVES_LEGACY || BKE_object_is_in_editmode(ob_eval)) {
+      if (ob_eval->type == OB_CURVES_LEGACY || BKE_object_is_in_editmode(*ob_eval)) {
         retval = snapCurve(sctx, ob_eval, obmat);
       }
       break;
@@ -1011,7 +1014,7 @@ static eSnapMode snap_obj_fn(SnapObjectContext *sctx,
   }
 
   if (retval == SCE_SNAP_TO_NONE) {
-    return snap_object_center(sctx, ob_eval, obmat, sctx->runtime.snap_to_flag);
+    return snap_object_center(sctx, ob_eval, obmat, sctx.runtime.snap_to_flag);
   }
 
   return retval;
@@ -1030,12 +1033,12 @@ static eSnapMode snap_obj_fn(SnapObjectContext *sctx,
  *
  * - `dist_px`: Maximum threshold distance (in pixels).
  */
-static eSnapMode snapObjectsRay(SnapObjectContext *sctx)
+static eSnapMode snapObjectsRay(SnapObjectContext &sctx)
 {
   return iter_snap_objects(sctx, snap_obj_fn);
 }
 
-static bool snap_grid(SnapObjectContext *sctx)
+static bool snap_grid(SnapObjectContext &sctx)
 {
   SnapData nearest2d(sctx);
   nearest2d.clip_planes_enable(sctx, nullptr, true);
@@ -1044,10 +1047,10 @@ static bool snap_grid(SnapObjectContext *sctx)
    * This avoids undesirable jumps of the element being snapped. */
   nearest2d.nearest_point.dist_sq = FLT_MAX;
 
-  float grid_dist = sctx->grid.size;
+  float grid_dist = sctx.grid.size;
 
-  if (sctx->grid.use_init_co) {
-    float3 co = math::round((sctx->runtime.init_co) / grid_dist) * grid_dist;
+  if (sctx.grid.use_init_co) {
+    float3 co = math::round((sctx.runtime.init_co) / grid_dist) * grid_dist;
     if (nearest2d.snap_point(co)) {
       nearest2d.register_result(sctx, nullptr, nullptr);
       return true;
@@ -1056,23 +1059,20 @@ static bool snap_grid(SnapObjectContext *sctx)
 
   float ray_dist;
   for (int i = 0; i < 4; i++) {
-    if (isect_ray_plane_v3(sctx->runtime.ray_start,
-                           sctx->runtime.ray_dir,
-                           sctx->grid.planes[i],
-                           &ray_dist,
-                           false) &&
+    if (isect_ray_plane_v3(
+            sctx.runtime.ray_start, sctx.runtime.ray_dir, sctx.grid.planes[i], ray_dist, false) &&
         (ray_dist > 0.0f))
     {
-      float3 co = math::round((sctx->runtime.ray_start + sctx->runtime.ray_dir * ray_dist) /
+      float3 co = math::round((sctx.runtime.ray_start + sctx.runtime.ray_dir * ray_dist) /
                               grid_dist) *
                   grid_dist;
 
       if (nearest2d.snap_point(co)) {
-        copy_v3_v3(nearest2d.nearest_point.no, sctx->grid.planes[i]);
-        if (!sctx->runtime.rv3d->is_persp && RV3D_VIEW_IS_AXIS(sctx->runtime.rv3d->view)) {
+        copy_v3_v3(nearest2d.nearest_point.no, sctx.grid.planes[i]);
+        if (!sctx.runtime.rv3d->is_persp && RV3D_VIEW_IS_AXIS(sctx.runtime.rv3d->view)) {
           /* Project in #sctx->runtime.curr_co plane. */
           add_v3_v3(nearest2d.nearest_point.co,
-                    sctx->runtime.curr_co * float3(nearest2d.nearest_point.no));
+                    sctx.runtime.curr_co * float3(nearest2d.nearest_point.no));
         }
         nearest2d.register_result(sctx, nullptr, nullptr);
         return true;
@@ -1089,27 +1089,27 @@ static bool snap_grid(SnapObjectContext *sctx)
 /** \name Public Object Snapping API
  * \{ */
 
-SnapObjectContext *snap_object_context_create()
+SnapObjectContext &snap_object_context_create()
 {
-  return MEM_new<SnapObjectContext>(__func__);
+  return *MEM_new<SnapObjectContext>(__func__);
 }
 
-void snap_object_context_destroy(SnapObjectContext *sctx)
+void snap_object_context_destroy(const SnapObjectContext *sctx)
 {
   MEM_delete(sctx);
 }
 
-void snap_object_context_set_editmesh_target(SnapObjectContext *sctx,
+void snap_object_context_set_editmesh_target(SnapObjectContext &sctx,
                                              const SnapEditMeshTarget target)
 {
-  if (sctx->editmesh_target == target) {
+  if (sctx.editmesh_target == target) {
     return;
   }
-  sctx->editmesh_target = target;
+  sctx.editmesh_target = target;
 
   /* Rebuild the meshes too, as they are not checked for updates during transform. When snapping
    * to the base, the selection is restored to its original positions. */
-  sctx->editmesh_caches.clear();
+  sctx.editmesh_caches.clear();
 }
 
 static bool snap_object_context_runtime_init(SnapObjectContext *sctx,
@@ -1118,7 +1118,7 @@ static bool snap_object_context_runtime_init(SnapObjectContext *sctx,
                                              const View3D *v3d,
                                              eSnapMode snap_to_flag,
                                              eSnapOcclusionTest occlusion_test,
-                                             const SnapObjectParams *params,
+                                             const SnapObjectParams &params,
                                              const float ray_start[3],
                                              const float ray_dir[3],
                                              const float ray_depth,
@@ -1153,7 +1153,7 @@ static bool snap_object_context_runtime_init(SnapObjectContext *sctx,
   sctx->runtime.rv3d = nullptr;
   sctx->runtime.v3d = v3d;
   sctx->runtime.snap_to_flag = snap_to_flag;
-  sctx->runtime.params = *params;
+  sctx->runtime.params = params;
   sctx->runtime.params.occlusion_test = occlusion_test;
   sctx->runtime.occlusion_test_edit = (snap_to_flag & SCE_SNAP_TO_FACE) ? SNAP_OCCLUSION_ALWAYS :
                                                                           occlusion_test;
@@ -1169,13 +1169,13 @@ static bool snap_object_context_runtime_init(SnapObjectContext *sctx,
   }
 
   if (region) {
-    const RegionView3D *rv3d = static_cast<RegionView3D *>(region->regiondata);
+    const RegionView3D &rv3d = *static_cast<RegionView3D *>(region->regiondata);
     sctx->runtime.win_size[0] = region->winx;
     sctx->runtime.win_size[1] = region->winy;
 
     sctx->runtime.clip_planes.resize(2);
 
-    planes_from_projmat(rv3d->persmat,
+    planes_from_projmat(rv3d.persmat,
                         nullptr,
                         nullptr,
                         nullptr,
@@ -1183,22 +1183,22 @@ static bool snap_object_context_runtime_init(SnapObjectContext *sctx,
                         sctx->runtime.clip_planes[0],
                         sctx->runtime.clip_planes[1]);
 
-    if ((rv3d->rflag & RV3D_CLIPPING) && (rv3d->clipbb != nullptr)) {
-      sctx->runtime.clip_planes.extend_unchecked(reinterpret_cast<const float4 *>(rv3d->clip), 4);
+    if ((rv3d.rflag & RV3D_CLIPPING) && (rv3d.clipbb != nullptr)) {
+      sctx->runtime.clip_planes.extend_unchecked(reinterpret_cast<const float4 *>(rv3d.clip), 4);
     }
 
-    sctx->runtime.rv3d = rv3d;
+    sctx->runtime.rv3d = &rv3d;
 
     if (sctx->runtime.snap_to_flag & SCE_SNAP_TO_GRID) {
       sctx->grid.use_init_co = init_co != nullptr;
-      if (params->grid_size) {
-        sctx->grid.size = params->grid_size;
+      if (params.grid_size) {
+        sctx->grid.size = params.grid_size;
       }
-      if (!compare_m4m4(sctx->grid.persmat.ptr(), rv3d->persmat, FLT_EPSILON)) {
-        sctx->grid.persmat = float4x4(rv3d->persmat);
-        if (params->grid_size == 0.0f) {
+      if (!compare_m4m4(sctx->grid.persmat.ptr(), rv3d.persmat, FLT_EPSILON)) {
+        sctx->grid.persmat = float4x4(rv3d.persmat);
+        if (params.grid_size == 0.0f) {
           const Scene *scene = DEG_get_evaluated_scene(sctx->runtime.depsgraph);
-          sctx->grid.size = ED_view3d_grid_view_scale(scene, sctx->runtime.v3d, region, nullptr);
+          sctx->grid.size = ED_view3d_grid_view_scale(scene, sctx->runtime.v3d, *region, nullptr);
         }
 
         if (!sctx->grid.use_init_co) {
@@ -1213,8 +1213,7 @@ static bool snap_object_context_runtime_init(SnapObjectContext *sctx,
             sctx->grid.planes[2][1] = 1.0f;
           }
 
-          plane_from_point_normal_v3(
-              sctx->grid.planes[3], sctx->runtime.curr_co, rv3d->viewinv[2]);
+          plane_from_point_normal_v3(sctx->grid.planes[3], sctx->runtime.curr_co, rv3d.viewinv[2]);
         }
       }
     }
@@ -1233,7 +1232,7 @@ static bool snap_object_context_runtime_init(SnapObjectContext *sctx,
 bool snap_object_project_ray_ex(SnapObjectContext *sctx,
                                 Depsgraph *depsgraph,
                                 const View3D *v3d,
-                                const SnapObjectParams *params,
+                                const SnapObjectParams &params,
                                 const float ray_start[3],
                                 const float ray_normal[3],
                                 float *ray_depth,
@@ -1248,7 +1247,7 @@ bool snap_object_project_ray_ex(SnapObjectContext *sctx,
                                         nullptr,
                                         v3d,
                                         SCE_SNAP_TO_FACE,
-                                        params->occlusion_test,
+                                        params.occlusion_test,
                                         params,
                                         ray_start,
                                         ray_normal,
@@ -1263,7 +1262,7 @@ bool snap_object_project_ray_ex(SnapObjectContext *sctx,
     return false;
   }
 
-  if (raycastObjects(sctx)) {
+  if (raycastObjects(*sctx)) {
     copy_v3_v3(r_loc, sctx->ret.loc);
     if (r_no) {
       copy_v3_v3(r_no, sctx->ret.no);
@@ -1288,7 +1287,7 @@ bool snap_object_project_ray_ex(SnapObjectContext *sctx,
 bool snap_object_project_ray_all(SnapObjectContext *sctx,
                                  Depsgraph *depsgraph,
                                  const View3D *v3d,
-                                 const SnapObjectParams *params,
+                                 const SnapObjectParams &params,
                                  const float ray_start[3],
                                  const float ray_normal[3],
                                  float ray_depth,
@@ -1300,7 +1299,7 @@ bool snap_object_project_ray_all(SnapObjectContext *sctx,
                                         nullptr,
                                         v3d,
                                         SCE_SNAP_TO_FACE,
-                                        params->occlusion_test,
+                                        params.occlusion_test,
                                         params,
                                         ray_start,
                                         ray_normal,
@@ -1317,7 +1316,7 @@ bool snap_object_project_ray_all(SnapObjectContext *sctx,
 #ifndef NDEBUG
   float ray_depth_prev = sctx->ret.ray_depth_max;
 #endif
-  if (raycastObjects(sctx)) {
+  if (raycastObjects(*sctx)) {
     if (sort) {
       BLI_listbase_sort(r_hit_list, hit_depth_cmp);
     }
@@ -1333,7 +1332,7 @@ bool snap_object_project_ray_all(SnapObjectContext *sctx,
 bool snap_object_project_ray(SnapObjectContext *sctx,
                              Depsgraph *depsgraph,
                              const View3D *v3d,
-                             const SnapObjectParams *params,
+                             const SnapObjectParams &params,
                              const float ray_start[3],
                              const float ray_normal[3],
                              float *ray_depth,
@@ -1354,12 +1353,12 @@ bool snap_object_project_ray(SnapObjectContext *sctx,
                                     nullptr);
 }
 
-eSnapMode snap_object_project_view3d_ex(SnapObjectContext *sctx,
+eSnapMode snap_object_project_view3d_ex(SnapObjectContext &sctx,
                                         Depsgraph *depsgraph,
                                         const ARegion *region,
                                         const View3D *v3d,
                                         eSnapMode snap_to_flag,
-                                        const SnapObjectParams *params,
+                                        const SnapObjectParams &params,
                                         const float init_co[3],
                                         const float mval[2],
                                         const float prev_co[3],
@@ -1377,10 +1376,10 @@ eSnapMode snap_object_project_view3d_ex(SnapObjectContext *sctx,
 
   /* It is required `mval` to calculate the occlusion plane. */
   if (mval && (snap_to_flag & (SCE_SNAP_TO_GEOM | SCE_SNAP_TO_GRID))) {
-    if (params->occlusion_test == SNAP_OCCLUSION_AS_SEEM) {
+    if (params.occlusion_test == SNAP_OCCLUSION_AS_SEEM) {
       use_occlusion_plane = !XRAY_ENABLED(v3d);
     }
-    else if (params->occlusion_test == SNAP_OCCLUSION_ALWAYS) {
+    else if (params.occlusion_test == SNAP_OCCLUSION_ALWAYS) {
       use_occlusion_plane = true;
     }
   }
@@ -1393,23 +1392,23 @@ eSnapMode snap_object_project_view3d_ex(SnapObjectContext *sctx,
      * viewport to a 3D point under the mouse cursor (`mval`), taking into account potential view
      * clipping. */
 
-    const RegionView3D *rv3d = static_cast<const RegionView3D *>(region->regiondata);
+    const RegionView3D &rv3d = *static_cast<const RegionView3D *>(region->regiondata);
     float3 ray_end;
     ED_view3d_win_to_ray_clipped_ex(depsgraph,
-                                    region,
+                                    *region,
                                     v3d,
                                     mval,
                                     false,
                                     nullptr,
-                                    sctx->runtime.ray_dir,
-                                    sctx->runtime.ray_start,
+                                    sctx.runtime.ray_dir,
+                                    sctx.runtime.ray_start,
                                     ray_end);
 
-    if ((rv3d->rflag & RV3D_CLIPPING) && (rv3d->clipbb != nullptr)) {
+    if ((rv3d.rflag & RV3D_CLIPPING) && (rv3d.clipbb != nullptr)) {
       if (clip_segment_v3_plane_n(
-              sctx->runtime.ray_start, ray_end, rv3d->clip, 6, sctx->runtime.ray_start, ray_end))
+              sctx.runtime.ray_start, ray_end, rv3d.clip, 6, sctx.runtime.ray_start, ray_end))
       {
-        ray_depth_max = math::dot(ray_end - sctx->runtime.ray_start, sctx->runtime.ray_dir);
+        ray_depth_max = math::dot(ray_end - sctx.runtime.ray_start, sctx.runtime.ray_dir);
       }
       else {
         snap_to_flag &= ~SCE_SNAP_TO_FACE;
@@ -1418,16 +1417,16 @@ eSnapMode snap_object_project_view3d_ex(SnapObjectContext *sctx,
     }
   }
 
-  if (!snap_object_context_runtime_init(sctx,
+  if (!snap_object_context_runtime_init(&sctx,
                                         depsgraph,
                                         region,
                                         v3d,
                                         snap_to_flag,
-                                        use_occlusion_plane ? params->occlusion_test :
+                                        use_occlusion_plane ? params.occlusion_test :
                                                               SNAP_OCCLUSION_NEVER,
                                         params,
-                                        sctx->runtime.ray_start,
-                                        sctx->runtime.ray_dir,
+                                        sctx.runtime.ray_start,
+                                        sctx.runtime.ray_dir,
                                         ray_depth_max,
                                         mval,
                                         init_co,
@@ -1442,7 +1441,7 @@ eSnapMode snap_object_project_view3d_ex(SnapObjectContext *sctx,
   const timeit::TimePoint start_ = timeit::Clock::now();
 #endif
 
-  snap_to_flag = sctx->runtime.snap_to_flag;
+  snap_to_flag = sctx.runtime.snap_to_flag;
 
   BLI_assert(snap_to_flag & (SCE_SNAP_TO_GEOM | SCE_SNAP_TO_GRID | SCE_SNAP_INDIVIDUAL_NEAREST |
                              SCE_SNAP_TO_ORIGIN));
@@ -1464,7 +1463,7 @@ eSnapMode snap_object_project_view3d_ex(SnapObjectContext *sctx,
 
     if (has_hit) {
       if (r_face_nor) {
-        copy_v3_v3(r_face_nor, sctx->ret.no);
+        copy_v3_v3(r_face_nor, sctx.ret.no);
       }
 
       if (snap_to_flag & SCE_SNAP_TO_FACE) {
@@ -1479,23 +1478,23 @@ eSnapMode snap_object_project_view3d_ex(SnapObjectContext *sctx,
     eSnapMode elem_test, elem = SCE_SNAP_TO_NONE;
 
     /* Remove what has already been computed. */
-    sctx->runtime.snap_to_flag &= ~(SCE_SNAP_TO_FACE | SCE_SNAP_INDIVIDUAL_NEAREST);
+    sctx.runtime.snap_to_flag &= ~(SCE_SNAP_TO_FACE | SCE_SNAP_INDIVIDUAL_NEAREST);
 
     SnapObjectContext::Output ret_bak{};
-    if (!(sctx->runtime.snap_to_flag & SCE_SNAP_TO_EDGE) &&
-        (sctx->runtime.snap_to_flag &
+    if (!(sctx.runtime.snap_to_flag & SCE_SNAP_TO_EDGE) &&
+        (sctx.runtime.snap_to_flag &
          (SCE_SNAP_TO_EDGE_MIDPOINT | SCE_SNAP_TO_EDGE_ENDPOINT | SCE_SNAP_TO_EDGE_PERPENDICULAR)))
     {
       /* 'Snap to Edge' may occur even if it is not included among the selected snap types.
        * Save a backup to restore the previous result if needed. */
-      ret_bak = sctx->ret;
+      ret_bak = sctx.ret;
     }
 
     if (use_occlusion_plane && has_hit) {
       /* Compute the new clip plane but do not add it yet. */
-      BLI_ASSERT_UNIT_V3(sctx->ret.no);
-      sctx->runtime.occlusion_plane = occlusion_plane_create(
-          sctx->runtime.ray_start, sctx->runtime.ray_dir, sctx->ret.loc, sctx->ret.no);
+      BLI_ASSERT_UNIT_V3(sctx.ret.no);
+      sctx.runtime.occlusion_plane = occlusion_plane_create(
+          sctx.runtime.ray_start, sctx.runtime.ray_dir, sctx.ret.loc, sctx.ret.no);
 
       /* First, snap to the geometry of the polygon obtained via raycast.
        * This is necessary because the occlusion plane may "occlude" part of the polygon's
@@ -1505,13 +1504,13 @@ eSnapMode snap_object_project_view3d_ex(SnapObjectContext *sctx,
        * Edge' will be returned instead.
        * This is because the same point can be tested in `snapObjectsRay` and fail this time due to
        * a mismatched snap distance, also resulting in snapping to the edge instead. */
-      elem_test = snap_polygon(sctx, sctx->runtime.snap_to_flag);
+      elem_test = snap_polygon(sctx, sctx.runtime.snap_to_flag);
       if (elem_test) {
         elem = elem_test;
       }
 
       /* Add the new clip plane. */
-      sctx->runtime.has_occlusion_plane = true;
+      sctx.runtime.has_occlusion_plane = true;
     }
 
     /* `snapObjectsRay` does 'Snap to Edge' instead of 'Snap to Edge Midpoint' or 'Snap to Edge
@@ -1531,7 +1530,7 @@ eSnapMode snap_object_project_view3d_ex(SnapObjectContext *sctx,
       if (!(elem & snap_to_flag)) {
         /* Restore the previous snap. */
         elem = SCE_SNAP_TO_NONE;
-        sctx->ret = ret_bak;
+        sctx.ret = ret_bak;
       }
     }
 
@@ -1547,22 +1546,22 @@ eSnapMode snap_object_project_view3d_ex(SnapObjectContext *sctx,
   }
 
   if (retval != SCE_SNAP_TO_NONE) {
-    copy_v3_v3(r_loc, sctx->ret.loc);
+    copy_v3_v3(r_loc, sctx.ret.loc);
     if (r_no) {
-      copy_v3_v3(r_no, sctx->ret.no);
+      copy_v3_v3(r_no, sctx.ret.no);
     }
     if (r_ob) {
-      *r_ob = sctx->ret.ob;
+      *r_ob = sctx.ret.ob;
     }
     if (r_obmat) {
-      copy_m4_m4(r_obmat, sctx->ret.obmat.ptr());
+      copy_m4_m4(r_obmat, sctx.ret.obmat.ptr());
     }
     if (r_index) {
-      *r_index = sctx->ret.index;
+      *r_index = sctx.ret.index;
     }
 
     if (dist_px) {
-      *dist_px = math::sqrt(sctx->ret.dist_px_sq);
+      *dist_px = math::sqrt(sctx.ret.dist_px_sq);
     }
   }
 
@@ -1574,12 +1573,12 @@ eSnapMode snap_object_project_view3d_ex(SnapObjectContext *sctx,
   return retval;
 }
 
-eSnapMode snap_object_project_view3d(SnapObjectContext *sctx,
+eSnapMode snap_object_project_view3d(SnapObjectContext &sctx,
                                      Depsgraph *depsgraph,
                                      const ARegion *region,
                                      const View3D *v3d,
                                      const eSnapMode snap_to,
-                                     const SnapObjectParams *params,
+                                     const SnapObjectParams &params,
                                      const float init_co[3],
                                      const float mval[2],
                                      const float prev_co[3],
@@ -1607,16 +1606,16 @@ eSnapMode snap_object_project_view3d(SnapObjectContext *sctx,
 
 bool object_project_all_view3d_ex(SnapObjectContext *sctx,
                                   Depsgraph *depsgraph,
-                                  const ARegion *region,
+                                  const ARegion &region,
                                   const View3D *v3d,
-                                  const SnapObjectParams *params,
+                                  const SnapObjectParams &params,
                                   const float mval[2],
                                   float ray_depth,
                                   bool sort,
                                   ListBaseT<SnapObjectHitDepth> *r_hit_list)
 {
   float3 ray_start, ray_normal, ray_end;
-  const RegionView3D *rv3d = static_cast<const RegionView3D *>(region->regiondata);
+  const RegionView3D *rv3d = static_cast<const RegionView3D *>(region.regiondata);
 
   if (!ED_view3d_win_to_ray_clipped_ex(
           depsgraph, region, v3d, mval, false, nullptr, ray_normal, ray_start, ray_end))

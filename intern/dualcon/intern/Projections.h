@@ -88,9 +88,9 @@ class CubeTriangleIsect {
    * Construction from a parent CubeTriangleIsect object and the index of
    * the children
    */
-  CubeTriangleIsect(CubeTriangleIsect *parent);
+  CubeTriangleIsect(CubeTriangleIsect &parent);
 
-  unsigned char getBoxMask();
+  unsigned char getBoxMask() const;
 
   /**
    * Shifting a cube to a new origin

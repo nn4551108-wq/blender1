@@ -38,17 +38,17 @@
 
 namespace blender::ed::vse {
 
-static bool sequencer_add_menu_poll(const bContext *C, MenuType * /*mt*/)
+static bool sequencer_add_menu_poll(const bContext *C, MenuType & /*mt*/)
 {
   /* Add menu is not accessible from the VSE preview. */
-  SpaceSeq *sseq = CTX_wm_space_seq(C);
+  const SpaceSeq *sseq = CTX_wm_space_seq(*C);
   return sseq && ELEM(sseq->view, SEQ_VIEW_SEQUENCE, SEQ_VIEW_SEQUENCE_PREVIEW);
 }
 
 static bool all_loading_finished()
 {
   AssetLibraryReference all_library_ref = asset_system::all_library_reference();
-  return asset::list::is_loaded(&all_library_ref);
+  return asset::list::is_loaded(all_library_ref);
 }
 
 static asset::AssetItemTree build_catalog_tree(const bContext &C)
@@ -62,7 +62,7 @@ static asset::AssetItemTree build_catalog_tree(const bContext &C)
 
 static void sequencer_add_catalog_assets_draw(const bContext *C, Menu *menu)
 {
-  SpaceSeq *sseq = CTX_wm_space_seq(C);
+  SpaceSeq *sseq = CTX_wm_space_seq(*C);
   if (!sseq || !ELEM(sseq->view, SEQ_VIEW_SEQUENCE, SEQ_VIEW_SEQUENCE_PREVIEW)) {
     return;
   }
@@ -114,7 +114,7 @@ static void sequencer_add_catalog_assets_draw(const bContext *C, Menu *menu)
 
 static void sequencer_add_unassigned_assets_draw(const bContext *C, Menu *menu)
 {
-  SpaceSeq *sseq = CTX_wm_space_seq(C);
+  SpaceSeq *sseq = CTX_wm_space_seq(*C);
   if (!sseq || !ELEM(sseq->view, SEQ_VIEW_SEQUENCE, SEQ_VIEW_SEQUENCE_PREVIEW)) {
     return;
   }
@@ -123,7 +123,7 @@ static void sequencer_add_unassigned_assets_draw(const bContext *C, Menu *menu)
         build_catalog_tree(*C));
     return;
   }
-  asset::AssetItemTree &tree = *sseq->runtime->assets_for_menu;
+  const asset::AssetItemTree &tree = *sseq->runtime->assets_for_menu;
   for (const asset_system::AssetRepresentation *asset : tree.unassigned_assets) {
     PointerRNA op_ptr = menu->layout->op("SEQUENCER_OT_add_scene_strip_from_scene_asset",
                                          IFACE_(asset->get_name()),
@@ -137,7 +137,7 @@ static void sequencer_add_unassigned_assets_draw(const bContext *C, Menu *menu)
 
 static void sequencer_add_scene_draw(const bContext *C, Menu *menu)
 {
-  SpaceSeq *sseq = CTX_wm_space_seq(C);
+  SpaceSeq *sseq = CTX_wm_space_seq(*C);
   if (!sseq || !ELEM(sseq->view, SEQ_VIEW_SEQUENCE, SEQ_VIEW_SEQUENCE_PREVIEW)) {
     return;
   }
@@ -156,7 +156,7 @@ static void sequencer_add_scene_draw(const bContext *C, Menu *menu)
   sseq->runtime->assets_for_menu = std::make_shared<asset::AssetItemTree>(build_catalog_tree(*C));
   const bool loading_finished = all_loading_finished();
 
-  asset::AssetItemTree &tree = *sseq->runtime->assets_for_menu;
+  const asset::AssetItemTree &tree = *sseq->runtime->assets_for_menu;
   const bool show_assets = !(tree.catalogs.is_empty() && loading_finished &&
                              tree.unassigned_assets.is_empty());
 
@@ -184,8 +184,8 @@ static void sequencer_add_scene_draw(const bContext *C, Menu *menu)
   layout.separator();
 
   /* Show existing scenes. */
-  Main *bmain = CTX_data_main(C);
-  const int scenes_len = bmain->scenes.count();
+  Main &bmain = *CTX_data_main(C);
+  const int scenes_len = bmain.scenes.count();
   if (scenes_len == 1) {
     layout.label(IFACE_("Scene Strip"), ICON_SCENE_DATA);
     layout.label(IFACE_("No other scenes."), ICON_NONE);
@@ -194,7 +194,7 @@ static void sequencer_add_scene_draw(const bContext *C, Menu *menu)
     layout.label(IFACE_("Scene Strip"), ICON_SCENE_DATA);
     const Scene *active_scene = CTX_data_sequencer_scene(C);
 
-    for (const auto [i, scene] : bmain->scenes.enumerate()) {
+    for (const auto [i, scene] : bmain.scenes.enumerate()) {
       if (&scene == active_scene) {
         continue;
       }

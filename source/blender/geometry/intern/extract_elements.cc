@@ -55,10 +55,10 @@ Array<Mesh *> extract_mesh_vertices(const Mesh &mesh,
 
   mask.foreach_index(
       [&](const int vert_i, const int element_i) {
-        Mesh *element = BKE_mesh_new_nomain(1, 0, 0, 0);
-        BKE_mesh_copy_parameters_for_eval(element, &mesh);
+        Mesh &element = BKE_mesh_new_nomain(1, 0, 0, 0);
+        BKE_mesh_copy_parameters_for_eval(element, mesh);
 
-        bke::MutableAttributeAccessor element_attributes = element->attributes_for_write();
+        bke::MutableAttributeAccessor element_attributes = element.attributes_for_write();
 
         for (const PropagationAttribute &src_attribute : propagation_attributes) {
           bke::GSpanAttributeWriter dst = element_attributes.lookup_or_add_for_write_only_span(
@@ -70,7 +70,7 @@ Array<Mesh *> extract_mesh_vertices(const Mesh &mesh,
           dst.finish();
         }
 
-        elements[element_i] = element;
+        elements[element_i] = &element;
       },
       exec_mode::grain_size(32));
 
@@ -123,14 +123,14 @@ Array<Mesh *> extract_mesh_edges(const Mesh &mesh,
 
   mask.foreach_index(
       [&](const int edge_i, const int element_i) {
-        Mesh *element = BKE_mesh_new_nomain(2, 1, 0, 0);
-        BKE_mesh_copy_parameters_for_eval(element, &mesh);
+        Mesh &element = BKE_mesh_new_nomain(2, 1, 0, 0);
+        BKE_mesh_copy_parameters_for_eval(element, mesh);
 
-        MutableSpan<int2> element_edges = element->edges_for_write();
+        MutableSpan<int2> element_edges = element.edges_for_write();
         element_edges[0] = {0, 1};
         const int2 &src_edge = src_edges[edge_i];
 
-        bke::MutableAttributeAccessor element_attributes = element->attributes_for_write();
+        bke::MutableAttributeAccessor element_attributes = element.attributes_for_write();
         for (const PropagationAttribute &src_attribute : propagation_attributes) {
           bke::GSpanAttributeWriter dst = element_attributes.lookup_or_add_for_write_only_span(
               src_attribute.name, src_attribute.domain, src_attribute.data_type);
@@ -146,7 +146,7 @@ Array<Mesh *> extract_mesh_edges(const Mesh &mesh,
           }
           dst.finish();
         }
-        elements[element_i] = element;
+        elements[element_i] = &element;
       },
       exec_mode::grain_size(32));
 
@@ -190,13 +190,13 @@ Array<Mesh *> extract_mesh_faces(const Mesh &mesh,
         const IndexRange src_face = src_faces[face_i];
         const int verts_num = src_face.size();
 
-        Mesh *element = BKE_mesh_new_nomain(verts_num, verts_num, 1, verts_num);
-        BKE_mesh_copy_parameters_for_eval(element, &mesh);
+        Mesh &element = BKE_mesh_new_nomain(verts_num, verts_num, 1, verts_num);
+        BKE_mesh_copy_parameters_for_eval(element, mesh);
 
-        MutableSpan<int2> element_edges = element->edges_for_write();
-        MutableSpan<int> element_corner_verts = element->corner_verts_for_write();
-        MutableSpan<int> element_corner_edges = element->corner_edges_for_write();
-        MutableSpan<int> element_face_offsets = element->face_offsets_for_write();
+        MutableSpan<int2> element_edges = element.edges_for_write();
+        MutableSpan<int> element_corner_verts = element.corner_verts_for_write();
+        MutableSpan<int> element_corner_edges = element.corner_edges_for_write();
+        MutableSpan<int> element_face_offsets = element.face_offsets_for_write();
 
         for (const int i : IndexRange(verts_num)) {
           element_edges[i] = {i, i + 1};
@@ -207,7 +207,7 @@ Array<Mesh *> extract_mesh_faces(const Mesh &mesh,
         element_face_offsets[0] = 0;
         element_face_offsets[1] = verts_num;
 
-        bke::MutableAttributeAccessor element_attributes = element->attributes_for_write();
+        bke::MutableAttributeAccessor element_attributes = element.attributes_for_write();
         for (const PropagationAttribute &src_attribute : propagation_attributes) {
           if (bke::GSpanAttributeWriter dst = element_attributes.lookup_or_add_for_write_only_span(
                   src_attribute.name, src_attribute.domain, src_attribute.data_type))
@@ -244,7 +244,7 @@ Array<Mesh *> extract_mesh_faces(const Mesh &mesh,
             dst.finish();
           }
         }
-        elements[element_i] = element;
+        elements[element_i] = &element;
       },
       exec_mode::grain_size(32));
 
@@ -262,17 +262,17 @@ Array<PointCloud *> extract_pointcloud_points(const PointCloud &pointcloud,
 
   mask.foreach_index(
       [&](const int point_i, const int element_i) {
-        PointCloud *element = BKE_pointcloud_new_nomain(pointcloud.type, 1);
-        element->totcol = pointcloud.totcol;
-        element->mat = MEM_dupalloc(pointcloud.mat);
+        PointCloud &element = BKE_pointcloud_new_nomain(pointcloud.type, 1);
+        element.totcol = pointcloud.totcol;
+        element.mat = MEM_dupalloc(pointcloud.mat);
 
         bke::gather_attributes(src_attributes,
                                AttrDomain::Point,
                                AttrDomain::Point,
                                attribute_filter,
                                Span<int>{point_i},
-                               element->attributes_for_write());
-        elements[element_i] = element;
+                               element.attributes_for_write());
+        elements[element_i] = &element;
       },
       exec_mode::grain_size(32));
 
@@ -295,11 +295,11 @@ Array<Curves *> extract_curves_points(const Curves &curves,
         const int curve_i = point_to_curve_map[point_i];
 
         /* Actual curve type is propagated below. */
-        Curves *element = bke::curves_new_nomain_single(1, CURVE_TYPE_POLY);
-        bke::curves_copy_parameters(curves, *element);
+        Curves &element = bke::curves_new_nomain_single(1, CURVE_TYPE_POLY);
+        bke::curves_copy_parameters(curves, element);
 
         bke::MutableAttributeAccessor element_attributes =
-            element->geometry.wrap().attributes_for_write();
+            element.geometry.wrap().attributes_for_write();
         bke::gather_attributes(src_attributes,
                                AttrDomain::Point,
                                AttrDomain::Point,
@@ -312,7 +312,7 @@ Array<Curves *> extract_curves_points(const Curves &curves,
                                attribute_filter,
                                Span<int>{curve_i},
                                element_attributes);
-        elements[element_i] = element;
+        elements[element_i] = &element;
       },
       exec_mode::grain_size(32));
 
@@ -334,10 +334,10 @@ Array<Curves *> extract_curves(const Curves &curves,
       [&](const int curve_i, const int element_i) {
         const IndexRange src_points = src_points_by_curve[curve_i];
         const int points_num = src_points.size();
-        Curves *element = bke::curves_new_nomain(points_num, 1);
+        Curves &element = bke::curves_new_nomain(points_num, 1);
         bke::MutableAttributeAccessor element_attributes =
-            element->geometry.wrap().attributes_for_write();
-        bke::curves_copy_parameters(curves, *element);
+            element.geometry.wrap().attributes_for_write();
+        bke::curves_copy_parameters(curves, element);
         bke::gather_attributes(src_attributes,
                                AttrDomain::Point,
                                AttrDomain::Point,
@@ -350,8 +350,8 @@ Array<Curves *> extract_curves(const Curves &curves,
                                attribute_filter,
                                Span<int>{curve_i},
                                element_attributes);
-        element->geometry.wrap().update_curve_types();
-        elements[element_i] = element;
+        element.geometry.wrap().update_curve_types();
+        elements[element_i] = &element;
       },
       exec_mode::grain_size(32));
 
@@ -377,9 +377,9 @@ Array<bke::Instances *> extract_instances(const bke::Instances &instances,
         const bke::InstanceReference &old_reference = src_references[old_handle];
         const float4x4 &old_transform = src_transforms[instance_i];
 
-        Instances *element = new Instances(1);
-        element->reference_handles_for_write().first() = element->add_new_reference(old_reference);
-        element->transforms_for_write().first() = old_transform;
+        Instances &element = *new Instances(1);
+        element.reference_handles_for_write().first() = element.add_new_reference(old_reference);
+        element.transforms_for_write().first() = old_transform;
 
         bke::gather_attributes(src_attributes,
                                AttrDomain::Instance,
@@ -387,9 +387,9 @@ Array<bke::Instances *> extract_instances(const bke::Instances &instances,
                                bke::attribute_filter_with_skip_ref(
                                    attribute_filter, {".reference_index", "instance_transform"}),
                                Span<int>{instance_i},
-                               element->attributes_for_write());
+                               element.attributes_for_write());
 
-        elements[element_i] = element;
+        elements[element_i] = &element;
       },
       exec_mode::grain_size(32));
 

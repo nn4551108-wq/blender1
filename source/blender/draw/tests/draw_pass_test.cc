@@ -43,8 +43,8 @@ static void test_draw_pass_all_commands()
   pass.clear_color_depth_stencil(float4(0.25f, 0.5f, 100.0f, -2000.0f), 0.5f, 0xF0);
   pass.state_stencil(0x80, 0x0F, 0x8F);
   gpu::Shader *sh = GPU_shader_get_builtin_shader(GPU_SHADER_3D_IMAGE_COLOR);
-  const int color_location = GPU_shader_get_uniform(sh, "color");
-  const int mvp_location = GPU_shader_get_uniform(sh, "ModelViewProjectionMatrix");
+  const int color_location = GPU_shader_get_uniform(*sh, "color");
+  const int mvp_location = GPU_shader_get_uniform(*sh, "ModelViewProjectionMatrix");
   pass.shader_set(sh);
   pass.framebuffer_set(&fb);
   pass.subpass_transition(GPU_ATTACHMENT_IGNORE, {GPU_ATTACHMENT_WRITE, GPU_ATTACHMENT_READ});

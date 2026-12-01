@@ -28,14 +28,14 @@ namespace Freestyle {
 
 class BlenderStrokeRenderer : public StrokeRenderer {
  public:
-  BlenderStrokeRenderer(blender::Render *re, int render_count);
+  BlenderStrokeRenderer(blender::Render &re, int render_count);
   virtual ~BlenderStrokeRenderer();
 
   /** Renders a stroke rep */
-  virtual void RenderStrokeRep(StrokeRep *iStrokeRep) const;
+  virtual void RenderStrokeRep(StrokeRep &iStrokeRep) const;
   virtual void RenderStrokeRepBasic(StrokeRep *iStrokeRep) const;
 
-  blender::Object *NewMesh() const;
+  blender::Object &NewMesh() const;
 
   struct StrokeGroup {
     explicit StrokeGroup() : totvert(0), totedge(0), faces_num(0), totloop(0) {}
@@ -49,13 +49,13 @@ class BlenderStrokeRenderer : public StrokeRenderer {
   vector<StrokeGroup *> strokeGroups, texturedStrokeGroups;
 
   int GenerateScene();
-  void GenerateStrokeMesh(StrokeGroup *group, bool hasTex);
+  void GenerateStrokeMesh(StrokeGroup &group, bool hasTex);
   void FreeStrokeGroups();
 
-  blender::Render *RenderScene(blender::Render *re, bool render);
+  blender::Render &RenderScene(blender::Render &re, bool render);
 
-  static blender::Material *GetStrokeShader(blender::Main *bmain,
-                                            blender::bNodeTree *iNodeTree,
+  static blender::Material &GetStrokeShader(blender::Main &bmain,
+                                            const blender::bNodeTree *iNodeTree,
                                             bool do_id_user);
 
  protected:
@@ -77,8 +77,8 @@ class BlenderStrokeRenderer : public StrokeRenderer {
   uint get_stroke_mesh_id(void) const;
   bool test_triangle_visibility(StrokeVertexRep *svRep[3]) const;
   void test_strip_visibility(Strip::vertex_container &strip_vertices,
-                             int *visible_faces,
-                             int *visible_segments) const;
+                             int &visible_faces,
+                             int &visible_segments) const;
 
   vector<StrokeRep *> _strokeReps;
 

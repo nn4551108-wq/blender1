@@ -24,19 +24,19 @@ static void node_build_multi_function(NodeMultiFunctionBuilder &builder)
   builder.set_matching_fn(fn);
 }
 
-static int node_gpu_material(GPUMaterial *material,
-                             bNode *node,
+static int node_gpu_material(GPUMaterial &material,
+                             bNode &node,
                              bNodeExecData * /*execdata*/,
                              GPUNodeStack *inputs,
                              GPUNodeStack *outputs)
 {
-  return GPU_stack_link(material, node, "node_function_matrix_determinant", inputs, outputs);
+  return GPU_stack_link(material, &node, "node_function_matrix_determinant", inputs, outputs);
 }
 
 static void node_register()
 {
   static bke::bNodeType ntype;
-  fn_cmp_node_type_base(&ntype, "FunctionNodeMatrixDeterminant"_ustr, FN_NODE_MATRIX_DETERMINANT);
+  fn_cmp_node_type_base(ntype, "FunctionNodeMatrixDeterminant"_ustr, FN_NODE_MATRIX_DETERMINANT);
   ntype.ui_name = "Matrix Determinant";
   ntype.ui_description = "Compute the determinant of the given matrix";
   ntype.enum_name_legacy = "MATRIX_DETERMINANT";

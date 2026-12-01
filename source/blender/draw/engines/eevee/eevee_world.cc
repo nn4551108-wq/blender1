@@ -92,7 +92,8 @@ void World::sync()
     bl_world = world_override;
   }
 
-  bNodeTree *ntree = (bl_world->nodetree) ? bl_world->nodetree : default_world_get()->nodetree;
+  const bNodeTree *ntree = (bl_world->nodetree) ? bl_world->nodetree :
+                                                  default_world_get()->nodetree;
 
   {
     if (has_volume_absorption_) {
@@ -107,7 +108,7 @@ void World::sync()
     has_update = true;
   }
 
-  inst_.light_probes.sync_world(bl_world, has_update);
+  inst_.light_probes.sync_world(*bl_world, has_update);
 
   if (inst_.is_viewport() && has_update) {
     /* Catch lookdev viewport properties updates. */
@@ -115,27 +116,27 @@ void World::sync()
   }
 
   GPUMaterial *gpumat = inst_.shaders.world_shader_get(
-      bl_world, ntree, MAT_PIPE_DEFERRED, !wait_ready);
+      *bl_world, ntree, MAT_PIPE_DEFERRED, !wait_ready);
 
-  if (GPU_material_status(gpumat) == GPU_MAT_FAILED) {
+  if (GPU_material_status(*gpumat) == GPU_MAT_FAILED) {
     bl_world = default_world_get();
     ntree = bl_world->nodetree;
-    gpumat = inst_.shaders.world_shader_get(bl_world, ntree, MAT_PIPE_DEFERRED, !wait_ready);
+    gpumat = inst_.shaders.world_shader_get(*bl_world, ntree, MAT_PIPE_DEFERRED, !wait_ready);
   }
-  if (GPU_material_status(gpumat) == GPU_MAT_QUEUED) {
+  if (GPU_material_status(*gpumat) == GPU_MAT_QUEUED) {
     is_ready_ = false;
     return;
   }
   is_ready_ = true;
 
-  inst_.manager->register_layer_attributes(gpumat);
+  inst_.manager->register_layer_attributes(*gpumat);
 
   float opacity = inst_.use_studio_light() ? lookdev_world_.background_opacity_get() :
                                              inst_.film.background_opacity_get();
   float background_blur = inst_.use_studio_light() ? lookdev_world_.background_blur_get() : 0.0;
 
   inst_.pipelines.background.sync(gpumat, opacity, background_blur);
-  inst_.pipelines.world.sync(gpumat);
+  inst_.pipelines.world.sync(*gpumat);
 }
 
 void World::sync_volume(const WorldHandle &world_handle, bool wait_ready)
@@ -148,15 +149,15 @@ void World::sync_volume(const WorldHandle &world_handle, bool wait_ready)
   /* Only the scene world nodetree can have volume shader. */
   if (world && world->nodetree) {
     gpumat = inst_.shaders.world_shader_get(
-        world, world->nodetree, MAT_PIPE_VOLUME_MATERIAL, !wait_ready);
+        *world, world->nodetree, MAT_PIPE_VOLUME_MATERIAL, !wait_ready);
   }
 
   bool had_volume = has_volume_;
 
-  if (gpumat && (GPU_material_status(gpumat) == GPU_MAT_SUCCESS)) {
-    has_volume_ = GPU_material_has_volume_output(gpumat);
-    has_volume_scatter_ = GPU_material_flag_get(gpumat, GPU_MATFLAG_VOLUME_SCATTER);
-    has_volume_absorption_ = GPU_material_flag_get(gpumat, GPU_MATFLAG_VOLUME_ABSORPTION);
+  if (gpumat && (GPU_material_status(*gpumat) == GPU_MAT_SUCCESS)) {
+    has_volume_ = GPU_material_has_volume_output(*gpumat);
+    has_volume_scatter_ = GPU_material_flag_get(*gpumat, GPU_MATFLAG_VOLUME_SCATTER);
+    has_volume_absorption_ = GPU_material_flag_get(*gpumat, GPU_MATFLAG_VOLUME_ABSORPTION);
   }
   else {
     has_volume_ = has_volume_absorption_ = has_volume_scatter_ = false;

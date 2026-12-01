@@ -62,11 +62,11 @@ static const EnumPropertyItem prop_method_items[] = {
 
 static wmOperatorStatus edbm_fit_edge_loops_to_annotation_exec(bContext *C, wmOperator *op)
 {
-  const Main *bmain = CTX_data_main(C);
+  const Main &bmain = *CTX_data_main(C);
   const Scene *scene = CTX_data_scene(C);
   ViewLayer *view_layer = CTX_data_view_layer(C);
   const Vector<Object *> objects = BKE_view_layer_array_from_objects_in_edit_mode_unique_data(
-      *bmain, scene, view_layer, CTX_wm_view3d(C));
+      bmain, scene, view_layer, CTX_wm_view3d(*C));
 
   const float factor = RNA_float_get(op->ptr, "factor");
   const int method = RNA_enum_get(op->ptr, "method");
@@ -75,17 +75,17 @@ static wmOperatorStatus edbm_fit_edge_loops_to_annotation_exec(bContext *C, wmOp
   RNA_boolean_get_array(op->ptr, "lock", lock);
   bool changed_multi = false;
 
-  bGPdata *gpd = ED_annotation_data_get_active(C);
+  bGPdata *gpd = ED_annotation_data_get_active(*C);
   bGPDlayer *gpl = gpd ? BKE_annotations_layer_active_get(gpd) : nullptr;
   bGPDframe *gpf = gpl ? gpl->actframe : nullptr;
-  Depsgraph *depsgraph = CTX_data_ensure_evaluated_depsgraph(C);
+  const Depsgraph *depsgraph = CTX_data_ensure_evaluated_depsgraph(C);
 
   for (Object *obedit : objects) {
     BMesh *bm = BKE_editmesh_bmesh_ensure(obedit);
 
     Vector<Vector<float3>> all_points;
     if (gpf) {
-      for (bGPDstroke *gps = gpf->strokes.first(); gps; gps = gps->next) {
+      for (const bGPDstroke *gps = gpf->strokes.first(); gps; gps = gps->next) {
         if (gps->totpoints < 2) {
           continue;
         }
@@ -96,13 +96,13 @@ static wmOperatorStatus edbm_fit_edge_loops_to_annotation_exec(bContext *C, wmOp
 
         Vector<float3> points;
         points.reserve(gps->totpoints);
-        Object *obedit_eval = DEG_get_evaluated(depsgraph, obedit);
-        float4x4 mat = obedit_eval->world_to_object();
+        const Object &obedit_eval = *DEG_get_evaluated(depsgraph, obedit);
+        float4x4 mat = obedit_eval.world_to_object();
 
         for (const int i : IndexRange(gps->totpoints)) {
-          bGPDspoint *stroke_point = &gps->points[i];
+          const bGPDspoint &stroke_point = gps->points[i];
           float3 local_co = math::transform_point(
-              mat, float3(stroke_point->x, stroke_point->y, stroke_point->z));
+              mat, float3(stroke_point.x, stroke_point.y, stroke_point.z));
           points.append(local_co);
         }
 
@@ -135,7 +135,7 @@ static wmOperatorStatus edbm_fit_edge_loops_to_annotation_exec(bContext *C, wmOp
     EDBMUpdate_Params params{};
     params.calc_looptris = true;
     params.calc_normals = true;
-    EDBM_update(id_cast<Mesh *>(obedit->data), &params);
+    EDBM_update(*id_cast<Mesh *>(obedit->data), params);
   }
 
   if (changed_multi && delete_strokes && gpf) {
@@ -168,10 +168,10 @@ static void edbm_fit_edge_loops_to_annotation_ui(bContext * /*C*/, wmOperator *o
   layout.prop(op->ptr, "delete_strokes", UI_ITEM_NONE, std::nullopt, ICON_NONE);
 
   ui::Layout &lock_row = layout.row(true, IFACE_("Lock"));
-  PropertyRNA *lock_prop = RNA_struct_find_property(op->ptr, "lock");
-  lock_row.prop(op->ptr, lock_prop, 0, 0, ui::ITEM_R_TOGGLE, "X", ICON_NONE);
-  lock_row.prop(op->ptr, lock_prop, 1, 0, ui::ITEM_R_TOGGLE, "Y", ICON_NONE);
-  lock_row.prop(op->ptr, lock_prop, 2, 0, ui::ITEM_R_TOGGLE, "Z", ICON_NONE);
+  PropertyRNA &lock_prop = *RNA_struct_find_property(op->ptr, "lock");
+  lock_row.prop(*op->ptr, lock_prop, 0, 0, ui::ITEM_R_TOGGLE, "X", ICON_NONE);
+  lock_row.prop(*op->ptr, lock_prop, 1, 0, ui::ITEM_R_TOGGLE, "Y", ICON_NONE);
+  lock_row.prop(*op->ptr, lock_prop, 2, 0, ui::ITEM_R_TOGGLE, "Z", ICON_NONE);
 }
 
 void MESH_OT_fit_edge_loops_to_annotation(wmOperatorType *ot)

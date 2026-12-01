@@ -63,9 +63,9 @@ static void node_layout_ex(ui::Layout &layout, bContext * /*C*/, PointerRNA *ptr
 
 static void node_init(bNodeTree * /*tree*/, bNode *node)
 {
-  auto *storage = MEM_new<NodeStoreBundleItem>(__func__);
-  storage->socket_type = SOCK_FLOAT;
-  node->storage = storage;
+  auto &storage = *MEM_new<NodeStoreBundleItem>(__func__);
+  storage.socket_type = SOCK_FLOAT;
+  node->storage = &storage;
 }
 
 static void node_geo_exec(GeoNodeExecParams params)
@@ -131,7 +131,7 @@ class StoreBundleItemOperation : public NodeOperation {
       return;
     }
 
-    Result &input_item = this->get_input("Item");
+    const Result &input_item = this->get_input("Item");
     bundle.add_path_override(*split_path,
                              BundleItem::new_bundle_item_value(this->context(), input_item));
     output_bundle.allocate_single_value();
@@ -179,7 +179,7 @@ static void node_register()
 {
   static bke::bNodeType ntype;
 
-  geo_cmp_node_type_base(&ntype, "NodeStoreBundleItem"_ustr);
+  geo_cmp_node_type_base(ntype, "NodeStoreBundleItem"_ustr);
   ntype.ui_name = "Store Bundle Item";
   ntype.ui_description = "Store a bundle item by path and data type.";
   ntype.nclass = NODE_CLASS_CONVERTER;

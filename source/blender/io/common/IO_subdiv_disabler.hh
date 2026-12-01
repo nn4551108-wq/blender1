@@ -54,7 +54,9 @@ class SubdivModifierDisabler final {
    * in the list or if it's the last modifier preceding any particle system modifiers.
    * This function ignores Simple subdiv modifiers.
    */
-  static ModifierData *get_subdiv_modifier(Scene *scene, const Object *ob, ModifierMode mode);
+  static ModifierData *get_subdiv_modifier(const Scene *scene,
+                                           const Object &ob,
+                                           ModifierMode mode);
 
   /* Disallow copying. */
   SubdivModifierDisabler(const SubdivModifierDisabler &) = delete;

@@ -29,22 +29,22 @@ static void exec(void *data,
                  bNodeStack **in,
                  bNodeStack ** /*out*/)
 {
-  TexCallData *cdata = static_cast<TexCallData *>(data);
-  TexResult *target = cdata->target;
+  TexCallData &cdata = *static_cast<TexCallData *>(data);
+  TexResult *target = cdata.target;
 
-  if (cdata->do_preview) {
+  if (cdata.do_preview) {
     TexParams params;
-    params_from_cdata(&params, cdata);
+    params_from_cdata(params, cdata);
 
-    tex_input_rgba(target->trgba, in[0], &params, cdata->thread);
+    tex_input_rgba(target->trgba, *in[0], &params, cdata.thread);
   }
   else {
     /* 0 means don't care, so just use first */
-    if (cdata->which_output == node->custom1 || (cdata->which_output == 0 && node->custom1 == 1)) {
+    if (cdata.which_output == node->custom1 || (cdata.which_output == 0 && node->custom1 == 1)) {
       TexParams params;
-      params_from_cdata(&params, cdata);
+      params_from_cdata(params, cdata);
 
-      tex_input_rgba(target->trgba, in[0], &params, cdata->thread);
+      tex_input_rgba(target->trgba, *in[0], &params, cdata.thread);
 
       target->tin = (target->trgba[0] + target->trgba[1] + target->trgba[2]) / 3.0f;
       target->talpha = true;
@@ -52,22 +52,22 @@ static void exec(void *data,
   }
 }
 
-static void unique_name(bNode *node)
+static void unique_name(bNode &node)
 {
-  TexNodeOutput *tno = static_cast<TexNodeOutput *>(node->storage);
-  char new_name[sizeof(tno->name)];
+  TexNodeOutput &tno = *static_cast<TexNodeOutput *>(node.storage);
+  char new_name[sizeof(tno.name)];
   int new_len = 0;
   int suffix;
   bNode *i;
-  const char *name = tno->name;
+  const char *name = tno.name;
 
   new_name[0] = '\0';
-  i = node;
+  i = &node;
   while (i->prev) {
     i = i->prev;
   }
   for (; i; i = i->next) {
-    if (i == node || i->type_legacy != TEX_NODE_OUTPUT ||
+    if (i == &node || i->type_legacy != TEX_NODE_OUTPUT ||
         !STREQ(name, ((TexNodeOutput *)(i->storage))->name))
     {
       continue;
@@ -81,7 +81,7 @@ static void unique_name(bNode *node)
       else {
         suffix = 0;
         new_len = len + 4;
-        new_len = std::min<ulong>(new_len, sizeof(tno->name) - 1);
+        new_len = std::min<ulong>(new_len, sizeof(tno.name) - 1);
       }
 
       STRNCPY(new_name, name);
@@ -92,23 +92,23 @@ static void unique_name(bNode *node)
   }
 
   if (new_name[0] != '\0') {
-    STRNCPY(tno->name, new_name);
+    STRNCPY(tno.name, new_name);
   }
 }
 
-static void assign_index(bNode *node)
+static void assign_index(bNode &node)
 {
-  bNode *tnode;
+  const bNode *tnode;
   int index = 1;
 
-  tnode = node;
+  tnode = &node;
   while (tnode->prev) {
     tnode = tnode->prev;
   }
 
 check_index:
   for (; tnode; tnode = tnode->next) {
-    if (tnode->type_legacy == TEX_NODE_OUTPUT && tnode != node) {
+    if (tnode->type_legacy == TEX_NODE_OUTPUT && tnode != &node) {
       if (tnode->custom1 == index) {
         index++;
         goto check_index;
@@ -116,24 +116,24 @@ check_index:
     }
   }
 
-  node->custom1 = index;
+  node.custom1 = index;
 }
 
 static void init(bNodeTree * /*ntree*/, bNode *node)
 {
-  TexNodeOutput *tno = MEM_new<TexNodeOutput>("TEX_output");
-  node->storage = tno;
+  TexNodeOutput &tno = *MEM_new<TexNodeOutput>("TEX_output");
+  node->storage = &tno;
 
-  STRNCPY(tno->name, "Default");
-  unique_name(node);
-  assign_index(node);
+  STRNCPY(tno.name, "Default");
+  unique_name(*node);
+  assign_index(*node);
 }
 
 static void copy(bNodeTree *dest_ntree, bNode *dest_node, const bNode *src_node)
 {
   node_copy_standard_storage(dest_ntree, dest_node, src_node);
-  unique_name(dest_node);
-  assign_index(dest_node);
+  unique_name(*dest_node);
+  assign_index(*dest_node);
 }
 
 void register_node_type_tex_output()

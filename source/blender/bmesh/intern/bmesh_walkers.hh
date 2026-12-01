@@ -45,7 +45,7 @@ ENUM_OPERATORS(BMWDelimitFlag)
 /*Walkers*/
 struct BMWalker {
   char begin_htype; /* only for validating input */
-  void (*begin)(struct BMWalker *walker, void *start);
+  void (*begin)(struct BMWalker &walker, void *start);
   void *(*step)(struct BMWalker *walker);
   void *(*yield)(struct BMWalker *walker);
   int structsize;
@@ -83,7 +83,7 @@ struct BMWalker {
  * Allocates and returns a new mesh walker of a given type.
  * The elements visited are filtered by the bit-mask `searchmask`.
  */
-void BMW_init(struct BMWalker *walker,
+void BMW_init(struct BMWalker &walker,
               BMesh *bm,
               int type,
               short mask_vert,
@@ -102,13 +102,13 @@ void *BMW_step(struct BMWalker *walker);
  *
  * Frees a walker's worklist.
  */
-void BMW_end(struct BMWalker *walker);
+void BMW_end(struct BMWalker &walker);
 /**
  * \brief Walker Current Depth
  *
  * Returns the current depth of the walker.
  */
-int BMW_current_depth(BMWalker *walker);
+int BMW_current_depth(const BMWalker &walker);
 
 /* These are used by custom walkers. */
 /**
@@ -128,7 +128,7 @@ void *BMW_current_state(BMWalker *walker);
  * at the front for depth-first walks, and at the end for
  * breadth-first walks.
  */
-void *BMW_state_add(BMWalker *walker);
+void *BMW_state_add(BMWalker &walker);
 /**
  * \brief Remove Current Walker State
  *
@@ -141,14 +141,14 @@ void BMW_state_remove(BMWalker *walker);
  *
  * Steps a mesh walker forward by one element
  */
-void *BMW_walk(BMWalker *walker);
+void *BMW_walk(BMWalker &walker);
 /**
  * \brief Reset Walker
  *
  * Frees all states from the worklist, resetting the walker
  * for reuse in a new walk.
  */
-void BMW_reset(BMWalker *walker);
+void BMW_reset(BMWalker &walker);
 
 #define BMW_ITER(ele, walker, data) \
   for (BM_CHECK_TYPE_ELEM_ASSIGN(ele) = BMW_begin(walker, (BM_CHECK_TYPE_ELEM(data), data)); ele; \

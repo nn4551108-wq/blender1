@@ -18,7 +18,7 @@ class WorkInFlight;
 
 class WorkInFlightDeleter {
  public:
-  void operator()(WorkInFlight *work_in_flight);
+  void operator()(WorkInFlight *work_in_flight) const;
 };
 
 using WorkInFlightPtr = std::unique_ptr<gpu::WorkInFlight, gpu::WorkInFlightDeleter>;

@@ -38,7 +38,7 @@ static RNG_THREAD_ARRAY *random_tex_array;
 
 void RE_texture_rng_init()
 {
-  random_tex_array = BLI_rng_threaded_new();
+  random_tex_array = &BLI_rng_threaded_new();
 }
 
 void RE_texture_rng_exit()
@@ -185,13 +185,13 @@ static float tex_tri(float a)
 }
 
 /* computes basic wood intensity value at x,y,z */
-static float wood_int(const Tex *tex, float x, float y, float z)
+static float wood_int(const Tex &tex, float x, float y, float z)
 {
   float wi = 0;
   /* wave form: TEX_SIN=0, TEX_SAW=1, TEX_TRI=2. */
-  short wf = tex->noisebasis2;
+  short wf = tex.noisebasis2;
   /* wood type: TEX_BAND=0, TEX_RING=1, TEX_BANDNOISE=2, TEX_RINGNOISE=3. */
-  short wt = tex->stype;
+  short wt = tex.stype;
 
   float (*waveform[3])(float); /* create array of pointers to waveform functions */
   waveform[0] = tex_sin;       /* assign address of tex_sin() function to pointer array */
@@ -209,15 +209,15 @@ static float wood_int(const Tex *tex, float x, float y, float z)
     wi = waveform[wf](sqrtf(x * x + y * y + z * z) * 20.0f);
   }
   else if (wt == TEX_BANDNOISE) {
-    wi = tex->turbul *
+    wi = tex.turbul *
          BLI_noise_generic_noise(
-             tex->noisesize, x, y, z, (tex->noisetype != TEX_NOISESOFT), tex->noisebasis);
+             tex.noisesize, x, y, z, (tex.noisetype != TEX_NOISESOFT), tex.noisebasis);
     wi = waveform[wf]((x + y + z) * 10.0f + wi);
   }
   else if (wt == TEX_RINGNOISE) {
-    wi = tex->turbul *
+    wi = tex.turbul *
          BLI_noise_generic_noise(
-             tex->noisesize, x, y, z, (tex->noisetype != TEX_NOISESOFT), tex->noisebasis);
+             tex.noisesize, x, y, z, (tex.noisetype != TEX_NOISESOFT), tex.noisebasis);
     wi = waveform[wf](sqrtf(x * x + y * y + z * z) * 20.0f + wi);
   }
 
@@ -228,7 +228,7 @@ static int wood(const Tex *tex, const float texvec[3], TexResult *texres)
 {
   int rv = TEX_INT;
 
-  texres->tin = wood_int(tex, texvec[0], texvec[1], texvec[2]);
+  texres->tin = wood_int(*tex, texvec[0], texvec[1], texvec[2]);
 
   BRICONT;
 
@@ -236,11 +236,11 @@ static int wood(const Tex *tex, const float texvec[3], TexResult *texres)
 }
 
 /* computes basic marble intensity at x,y,z */
-static float marble_int(const Tex *tex, float x, float y, float z)
+static float marble_int(const Tex &tex, float x, float y, float z)
 {
   float n, mi;
-  short wf = tex->noisebasis2; /* wave form:   TEX_SIN=0, TEX_SAW=1, TEX_TRI=2 */
-  short mt = tex->stype;       /* marble type: TEX_SOFT=0, TEX_SHARP=1, TEX_SHAPER=2 */
+  short wf = tex.noisebasis2; /* wave form:   TEX_SIN=0, TEX_SAW=1, TEX_TRI=2 */
+  short mt = tex.stype;       /* marble type: TEX_SOFT=0, TEX_SHARP=1, TEX_SHAPER=2 */
 
   float (*waveform[3])(float); /* create array of pointers to waveform functions */
   waveform[0] = tex_sin;       /* assign address of tex_sin() function to pointer array */
@@ -253,13 +253,13 @@ static float marble_int(const Tex *tex, float x, float y, float z)
 
   n = 5.0f * (x + y + z);
 
-  mi = n + tex->turbul * BLI_noise_generic_turbulence(tex->noisesize,
-                                                      x,
-                                                      y,
-                                                      z,
-                                                      tex->noisedepth,
-                                                      (tex->noisetype != TEX_NOISESOFT),
-                                                      tex->noisebasis);
+  mi = n + tex.turbul * BLI_noise_generic_turbulence(tex.noisesize,
+                                                     x,
+                                                     y,
+                                                     z,
+                                                     tex.noisedepth,
+                                                     (tex.noisetype != TEX_NOISESOFT),
+                                                     tex.noisebasis);
 
   if (mt >= TEX_SOFT) { /* TEX_SOFT always true */
     mi = waveform[wf](mi);
@@ -278,7 +278,7 @@ static int marble(const Tex *tex, const float texvec[3], TexResult *texres)
 {
   int rv = TEX_INT;
 
-  texres->tin = marble_int(tex, texvec[0], texvec[1], texvec[2]);
+  texres->tin = marble_int(*tex, texvec[0], texvec[1], texvec[2]);
 
   BRICONT;
 
@@ -363,36 +363,36 @@ static int magic(const Tex *tex, const float texvec[3], TexResult *texres)
 /* ------------------------------------------------------------------------- */
 
 /* newnoise: stucci also modified to use different noisebasis */
-static int stucci(const Tex *tex, const float texvec[3], TexResult *texres)
+static int stucci(const Tex &tex, const float texvec[3], TexResult &texres)
 {
   float b2, ofs;
   int retval = TEX_INT;
 
-  b2 = BLI_noise_generic_noise(tex->noisesize,
+  b2 = BLI_noise_generic_noise(tex.noisesize,
                                texvec[0],
                                texvec[1],
                                texvec[2],
-                               (tex->noisetype != TEX_NOISESOFT),
-                               tex->noisebasis);
+                               (tex.noisetype != TEX_NOISESOFT),
+                               tex.noisebasis);
 
-  ofs = tex->turbul / 200.0f;
+  ofs = tex.turbul / 200.0f;
 
-  if (tex->stype) {
+  if (tex.stype) {
     ofs *= (b2 * b2);
   }
 
-  texres->tin = BLI_noise_generic_noise(tex->noisesize,
-                                        texvec[0],
-                                        texvec[1],
-                                        texvec[2] + ofs,
-                                        (tex->noisetype != TEX_NOISESOFT),
-                                        tex->noisebasis);
+  texres.tin = BLI_noise_generic_noise(tex.noisesize,
+                                       texvec[0],
+                                       texvec[1],
+                                       texvec[2] + ofs,
+                                       (tex.noisetype != TEX_NOISESOFT),
+                                       tex.noisebasis);
 
-  if (tex->stype == TEX_WALLOUT) {
-    texres->tin = 1.0f - texres->tin;
+  if (tex.stype == TEX_WALLOUT) {
+    texres.tin = 1.0f - texres.tin;
   }
 
-  texres->tin = std::max(texres->tin, 0.0f);
+  texres.tin = std::max(texres.tin, 0.0f);
 
   return retval;
 }
@@ -561,7 +561,7 @@ static int texnoise(const Tex *tex, TexResult *texres, int thread)
   float div = 3.0;
   int val, ran, loop, shift = 29;
 
-  ran = BLI_rng_thread_rand(random_tex_array, thread);
+  ran = BLI_rng_thread_rand(*random_tex_array, thread);
 
   loop = tex->noisedepth;
 
@@ -582,7 +582,7 @@ static int texnoise(const Tex *tex, TexResult *texres, int thread)
 
 /* ------------------------------------------------------------------------- */
 
-static int cubemap_glob(const float n[3], float x, float y, float z, float *adr1, float *adr2)
+static int cubemap_glob(const float n[3], float x, float y, float z, float &adr1, float &adr2)
 {
   float x1, y1, z1, nor[3];
   int ret;
@@ -601,18 +601,18 @@ static int cubemap_glob(const float n[3], float x, float y, float z, float *adr1
   z1 = fabsf(nor[2]);
 
   if (z1 >= x1 && z1 >= y1) {
-    *adr1 = (x + 1.0f) / 2.0f;
-    *adr2 = (y + 1.0f) / 2.0f;
+    adr1 = (x + 1.0f) / 2.0f;
+    adr2 = (y + 1.0f) / 2.0f;
     ret = 0;
   }
   else if (y1 >= x1 && y1 >= z1) {
-    *adr1 = (x + 1.0f) / 2.0f;
-    *adr2 = (z + 1.0f) / 2.0f;
+    adr1 = (x + 1.0f) / 2.0f;
+    adr2 = (z + 1.0f) / 2.0f;
     ret = 1;
   }
   else {
-    *adr1 = (y + 1.0f) / 2.0f;
-    *adr2 = (z + 1.0f) / 2.0f;
+    adr1 = (y + 1.0f) / 2.0f;
+    adr2 = (z + 1.0f) / 2.0f;
     ret = 2;
   }
   return ret;
@@ -620,15 +620,15 @@ static int cubemap_glob(const float n[3], float x, float y, float z, float *adr1
 
 /* ------------------------------------------------------------------------- */
 
-static void do_2d_mapping(const MTex *mtex, float texvec[3], const float n[3])
+static void do_2d_mapping(const MTex &mtex, float texvec[3], const float n[3])
 {
-  Tex *tex;
+  const Tex *tex;
   float fx, fy, fac1;
   int wrap;
 
   /* #MTex variables localized, only cube-map doesn't cooperate yet. */
-  wrap = mtex->mapping;
-  tex = mtex->tex;
+  wrap = mtex.mapping;
+  tex = mtex.tex;
 
   {
 
@@ -637,13 +637,13 @@ static void do_2d_mapping(const MTex *mtex, float texvec[3], const float n[3])
       fy = (texvec[1] + 1.0f) / 2.0f;
     }
     else if (wrap == MTEX_TUBE) {
-      map_to_tube(&fx, &fy, texvec[0], texvec[1], texvec[2]);
+      map_to_tube(fx, fy, texvec[0], texvec[1], texvec[2]);
     }
     else if (wrap == MTEX_SPHERE) {
-      map_to_sphere(&fx, &fy, texvec[0], texvec[1], texvec[2]);
+      map_to_sphere(&fx, fy, texvec[0], texvec[1], texvec[2]);
     }
     else {
-      cubemap_glob(n, texvec[0], texvec[1], texvec[2], &fx, &fy);
+      cubemap_glob(n, texvec[0], texvec[1], texvec[2], fx, fy);
     }
 
     /* repeat */
@@ -702,7 +702,7 @@ static void do_2d_mapping(const MTex *mtex, float texvec[3], const float n[3])
 
 static int multitex(Tex *tex,
                     const float texvec[3],
-                    TexResult *texres,
+                    TexResult &texres,
                     const short thread,
                     const short which_output,
                     ImagePool *pool,
@@ -713,42 +713,49 @@ static int multitex(Tex *tex,
   float tmpvec[3];
   int retval = 0; /* return value, TEX_INT or TEX_RGB. */
 
-  texres->talpha = false; /* Is set when image texture returns alpha (considered pre-multiplied) */
+  texres.talpha = false; /* Is set when image texture returns alpha (considered pre-multiplied) */
 
   if (use_nodes && tex->use_nodes && tex->nodetree) {
     const float cfra = 1.0f; /* This was only set for Blender Internal render before. */
-    retval = ntreeTexExecTree(
-        tex->nodetree, texres, texvec, thread, tex, which_output, cfra, texnode_preview, nullptr);
+    retval = ntreeTexExecTree(*tex->nodetree,
+                              texres,
+                              texvec,
+                              thread,
+                              *tex,
+                              which_output,
+                              cfra,
+                              texnode_preview,
+                              nullptr);
   }
   else {
     if (tex->type == eTex_Type(0)) {
-      texres->tin = 0.0f;
+      texres.tin = 0.0f;
       return 0;
     }
     switch (tex->type) {
       case TEX_CLOUDS:
-        retval = clouds(tex, texvec, texres);
+        retval = clouds(tex, texvec, &texres);
         break;
       case TEX_WOOD:
-        retval = wood(tex, texvec, texres);
+        retval = wood(tex, texvec, &texres);
         break;
       case TEX_MARBLE:
-        retval = marble(tex, texvec, texres);
+        retval = marble(tex, texvec, &texres);
         break;
       case TEX_MAGIC:
-        retval = magic(tex, texvec, texres);
+        retval = magic(tex, texvec, &texres);
         break;
       case TEX_BLEND:
-        retval = blend(tex, texvec, texres);
+        retval = blend(tex, texvec, &texres);
         break;
       case TEX_STUCCI:
-        retval = stucci(tex, texvec, texres);
+        retval = stucci(*tex, texvec, texres);
         break;
       case TEX_NOISE:
-        retval = texnoise(tex, texres, thread);
+        retval = texnoise(tex, &texres, thread);
         break;
       case TEX_IMAGE:
-        retval = imagewrap(tex, tex->ima, texvec, texres, pool, skip_load_image);
+        retval = imagewrap(tex, tex->ima, texvec, &texres, pool, skip_load_image);
         break;
       case TEX_MUSGRAVE:
         /* newnoise: musgrave types */
@@ -761,14 +768,14 @@ static int multitex(Tex *tex,
         switch (tex->stype) {
           case TEX_MFRACTAL:
           case TEX_FBM:
-            retval = mg_mFractalOrfBmTex(tex, tmpvec, texres);
+            retval = mg_mFractalOrfBmTex(tex, tmpvec, &texres);
             break;
           case TEX_RIDGEDMF:
           case TEX_HYBRIDMF:
-            retval = mg_ridgedOrHybridMFTex(tex, tmpvec, texres);
+            retval = mg_ridgedOrHybridMFTex(tex, tmpvec, &texres);
             break;
           case TEX_HTERRAIN:
-            retval = mg_HTerrainTex(tex, tmpvec, texres);
+            retval = mg_HTerrainTex(tex, tmpvec, &texres);
             break;
         }
         break;
@@ -779,7 +786,7 @@ static int multitex(Tex *tex,
         copy_v3_v3(tmpvec, texvec);
         mul_v3_fl(tmpvec, 1.0f / tex->noisesize);
 
-        retval = voronoiTex(tex, tmpvec, texres);
+        retval = voronoiTex(tex, tmpvec, &texres);
         break;
       case TEX_DISTNOISE:
         /* NOTE(@ton): added this, for Blender convention reason.
@@ -787,16 +794,16 @@ static int multitex(Tex *tex,
         copy_v3_v3(tmpvec, texvec);
         mul_v3_fl(tmpvec, 1.0f / tex->noisesize);
 
-        retval = mg_distNoiseTex(tex, tmpvec, texres);
+        retval = mg_distNoiseTex(tex, tmpvec, &texres);
         break;
     }
   }
 
   if (tex->flag & TEX_COLORBAND) {
     float col[4];
-    if (BKE_colorband_evaluate(tex->coba, texres->tin, col)) {
-      texres->talpha = true;
-      copy_v4_v4(texres->trgba, col);
+    if (BKE_colorband_evaluate(tex->coba, texres.tin, col)) {
+      texres.talpha = true;
+      copy_v4_v4(texres.trgba, col);
       retval |= TEX_RGB;
     }
   }
@@ -805,7 +812,7 @@ static int multitex(Tex *tex,
 
 static int multitex_nodes_intern(Tex *tex,
                                  const float texvec[3],
-                                 TexResult *texres,
+                                 TexResult &texres,
                                  const short thread,
                                  short which_output,
                                  const MTex *mtex,
@@ -816,7 +823,7 @@ static int multitex_nodes_intern(Tex *tex,
                                  const bool use_nodes)
 {
   if (tex == nullptr) {
-    memset(texres, 0, sizeof(TexResult));
+    memset(&texres, 0, sizeof(TexResult));
     return 0;
   }
 
@@ -831,7 +838,7 @@ static int multitex_nodes_intern(Tex *tex,
       float texvec_l[3];
       copy_v3_v3(texvec_l, texvec);
       /* we have mtex, use it for 2d mapping images only */
-      do_2d_mapping(mtex, texvec_l, nullptr);
+      do_2d_mapping(*mtex, texvec_l, nullptr);
       retval = multitex(tex,
                         texvec_l,
                         texres,
@@ -849,7 +856,7 @@ static int multitex_nodes_intern(Tex *tex,
         if (ibuf != nullptr && ibuf->float_data() == nullptr && (retval & TEX_RGB) &&
             scene_color_manage)
         {
-          IMB_colormanagement_colorspace_to_scene_linear_v3(texres->trgba,
+          IMB_colormanagement_colorspace_to_scene_linear_v3(texres.trgba,
                                                             ibuf->byte_buffer.colorspace);
         }
 
@@ -868,7 +875,7 @@ static int multitex_nodes_intern(Tex *tex,
 
       copy_v3_v3(texvec_l, texvec);
 
-      do_2d_mapping(&localmtex, texvec_l, nullptr);
+      do_2d_mapping(localmtex, texvec_l, nullptr);
       retval = multitex(tex,
                         texvec_l,
                         texres,
@@ -886,7 +893,7 @@ static int multitex_nodes_intern(Tex *tex,
         if (ibuf != nullptr && ibuf->float_data() == nullptr && (retval & TEX_RGB) &&
             scene_color_manage)
         {
-          IMB_colormanagement_colorspace_to_scene_linear_v3(texres->trgba,
+          IMB_colormanagement_colorspace_to_scene_linear_v3(texres.trgba,
                                                             ibuf->byte_buffer.colorspace);
         }
 
@@ -910,7 +917,7 @@ static int multitex_nodes_intern(Tex *tex,
 
 int multitex_nodes(Tex *tex,
                    const float texvec[3],
-                   TexResult *texres,
+                   TexResult &texres,
                    const short thread,
                    short which_output,
                    const MTex *mtex,
@@ -930,7 +937,7 @@ int multitex_ext(Tex *tex,
 {
   return multitex_nodes_intern(tex,
                                texvec,
-                               texres,
+                               *texres,
                                thread,
                                0,
                                nullptr,
@@ -943,7 +950,7 @@ int multitex_ext(Tex *tex,
 
 int multitex_ext_safe(Tex *tex,
                       const float texvec[3],
-                      TexResult *texres,
+                      TexResult &texres,
                       ImagePool *pool,
                       bool scene_color_manage,
                       const bool skip_load_image)
@@ -1081,18 +1088,11 @@ bool RE_texture_evaluate(const MTex *mtex,
 
   /* texture */
   if (tex->type == TEX_IMAGE) {
-    do_2d_mapping(mtex, texvec, nullptr);
+    do_2d_mapping(*mtex, texvec, nullptr);
   }
 
-  rgb = multitex(tex,
-                 texvec,
-                 &texr,
-                 thread,
-                 mtex->which_output,
-                 pool,
-                 skip_load_image,
-                 texnode_preview,
-                 true);
+  rgb = multitex(
+      tex, texvec, texr, thread, mtex->which_output, pool, skip_load_image, texnode_preview, true);
 
   if (rgb) {
     texr.tin = IMB_colormanagement_get_luminance(texr.trgba);

@@ -15,11 +15,11 @@
 
 namespace blender::render {
 
-TilesHighlight::Tile::Tile(const RenderResult *result) : rect(result->tilerect) {}
+TilesHighlight::Tile::Tile(const RenderResult &result) : rect(result.tilerect) {}
 
 TilesHighlight::Tile::Tile(const int x, const int y, const int width, const int height)
 {
-  BLI_rcti_init(&rect, x, x + width, y, y + height);
+  BLI_rcti_init(rect, x, x + width, y, y + height);
 }
 
 uint64_t TilesHighlight::Tile::hash() const
@@ -27,13 +27,13 @@ uint64_t TilesHighlight::Tile::hash() const
   return get_default_hash(rect.xmin, rect.xmax, rect.ymin, rect.ymax);
 }
 
-void TilesHighlight::highlight_tile_for_result(const RenderResult *result)
+void TilesHighlight::highlight_tile_for_result(const RenderResult &result)
 {
   const Tile tile(result);
   highlight_tile(tile);
 }
 
-void TilesHighlight::unhighlight_tile_for_result(const RenderResult *result)
+void TilesHighlight::unhighlight_tile_for_result(const RenderResult &result)
 {
   const Tile tile(result);
   unhighlight_tile(tile);

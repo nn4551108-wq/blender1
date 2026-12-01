@@ -95,18 +95,18 @@ void CameraIntrinsics::SetPrincipalPoint(double cx, double cy) {
 
 void CameraIntrinsics::ImageSpaceToNormalized(double image_x,
                                               double image_y,
-                                              double* normalized_x,
-                                              double* normalized_y) const {
-  *normalized_x = (image_x - principal_point_x()) / focal_length_x();
-  *normalized_y = (image_y - principal_point_y()) / focal_length_y();
+                                              double& normalized_x,
+                                              double& normalized_y) const {
+  normalized_x = (image_x - principal_point_x()) / focal_length_x();
+  normalized_y = (image_y - principal_point_y()) / focal_length_y();
 }
 
 void CameraIntrinsics::NormalizedToImageSpace(double normalized_x,
                                               double normalized_y,
-                                              double* image_x,
-                                              double* image_y) const {
-  *image_x = normalized_x * focal_length_x() + principal_point_x();
-  *image_y = normalized_y * focal_length_y() + principal_point_y();
+                                              double& image_x,
+                                              double& image_y) const {
+  image_x = normalized_x * focal_length_x() + principal_point_x();
+  image_y = normalized_y * focal_length_y() + principal_point_y();
 }
 
 // Reset lookup grids after changing the distortion model.
@@ -115,10 +115,9 @@ void CameraIntrinsics::ResetLookupGrids() {
   undistort_.Reset();
 }
 
-void CameraIntrinsics::Pack(PackedIntrinsics* packed_intrinsics) const {
-  packed_intrinsics->SetFocalLength(focal_length());
-  packed_intrinsics->SetPrincipalPoint(principal_point_x(),
-                                       principal_point_y());
+void CameraIntrinsics::Pack(PackedIntrinsics& packed_intrinsics) const {
+  packed_intrinsics.SetFocalLength(focal_length());
+  packed_intrinsics.SetPrincipalPoint(principal_point_x(), principal_point_y());
 }
 
 void CameraIntrinsics::Unpack(const PackedIntrinsics& packed_intrinsics) {
@@ -179,8 +178,8 @@ void PolynomialCameraIntrinsics::ApplyIntrinsics(double normalized_x,
 
 void PolynomialCameraIntrinsics::InvertIntrinsics(double image_x,
                                                   double image_y,
-                                                  double* normalized_x,
-                                                  double* normalized_y) const {
+                                                  double& normalized_x,
+                                                  double& normalized_y) const {
   InvertPolynomialDistortionModel(focal_length_x(),
                                   focal_length_y(),
                                   principal_point_x(),
@@ -197,15 +196,15 @@ void PolynomialCameraIntrinsics::InvertIntrinsics(double image_x,
 }
 
 void PolynomialCameraIntrinsics::Pack(
-    PackedIntrinsics* packed_intrinsics) const {
+    PackedIntrinsics& packed_intrinsics) const {
   CameraIntrinsics::Pack(packed_intrinsics);
 
-  packed_intrinsics->SetK1(k1());
-  packed_intrinsics->SetK2(k2());
-  packed_intrinsics->SetK3(k3());
+  packed_intrinsics.SetK1(k1());
+  packed_intrinsics.SetK2(k2());
+  packed_intrinsics.SetK3(k3());
 
-  packed_intrinsics->SetP1(p1());
-  packed_intrinsics->SetP2(p2());
+  packed_intrinsics.SetP1(p1());
+  packed_intrinsics.SetP2(p2());
 }
 
 void PolynomialCameraIntrinsics::Unpack(
@@ -255,8 +254,8 @@ void DivisionCameraIntrinsics::ApplyIntrinsics(double normalized_x,
 
 void DivisionCameraIntrinsics::InvertIntrinsics(double image_x,
                                                 double image_y,
-                                                double* normalized_x,
-                                                double* normalized_y) const {
+                                                double& normalized_x,
+                                                double& normalized_y) const {
   InvertDivisionDistortionModel(focal_length_x(),
                                 focal_length_y(),
                                 principal_point_x(),
@@ -269,11 +268,11 @@ void DivisionCameraIntrinsics::InvertIntrinsics(double image_x,
                                 normalized_y);
 }
 
-void DivisionCameraIntrinsics::Pack(PackedIntrinsics* packed_intrinsics) const {
+void DivisionCameraIntrinsics::Pack(PackedIntrinsics& packed_intrinsics) const {
   CameraIntrinsics::Pack(packed_intrinsics);
 
-  packed_intrinsics->SetK1(k1());
-  packed_intrinsics->SetK2(k2());
+  packed_intrinsics.SetK1(k1());
+  packed_intrinsics.SetK2(k2());
 }
 
 void DivisionCameraIntrinsics::Unpack(
@@ -324,14 +323,14 @@ void NukeCameraIntrinsics::ApplyIntrinsics(double normalized_x,
                            p2(),
                            normalized_x,
                            normalized_y,
-                           image_x,
-                           image_y);
+                           *image_x,
+                           *image_y);
 }
 
 void NukeCameraIntrinsics::InvertIntrinsics(double image_x,
                                             double image_y,
-                                            double* normalized_x,
-                                            double* normalized_y) const {
+                                            double& normalized_x,
+                                            double& normalized_y) const {
   InvertNukeDistortionModel(focal_length_x(),
                             focal_length_y(),
                             principal_point_x(),
@@ -348,14 +347,14 @@ void NukeCameraIntrinsics::InvertIntrinsics(double image_x,
                             normalized_y);
 }
 
-void NukeCameraIntrinsics::Pack(PackedIntrinsics* packed_intrinsics) const {
+void NukeCameraIntrinsics::Pack(PackedIntrinsics& packed_intrinsics) const {
   CameraIntrinsics::Pack(packed_intrinsics);
 
-  packed_intrinsics->SetK1(k1());
-  packed_intrinsics->SetK2(k2());
+  packed_intrinsics.SetK1(k1());
+  packed_intrinsics.SetK2(k2());
 
-  packed_intrinsics->SetP1(p1());
-  packed_intrinsics->SetP2(p2());
+  packed_intrinsics.SetP1(p1());
+  packed_intrinsics.SetP2(p2());
 }
 
 void NukeCameraIntrinsics::Unpack(const PackedIntrinsics& packed_intrinsics) {
@@ -417,8 +416,8 @@ void BrownCameraIntrinsics::ApplyIntrinsics(double normalized_x,
 
 void BrownCameraIntrinsics::InvertIntrinsics(double image_x,
                                              double image_y,
-                                             double* normalized_x,
-                                             double* normalized_y) const {
+                                             double& normalized_x,
+                                             double& normalized_y) const {
   InvertBrownDistortionModel(focal_length_x(),
                              focal_length_y(),
                              principal_point_x(),
@@ -435,16 +434,16 @@ void BrownCameraIntrinsics::InvertIntrinsics(double image_x,
                              normalized_y);
 }
 
-void BrownCameraIntrinsics::Pack(PackedIntrinsics* packed_intrinsics) const {
+void BrownCameraIntrinsics::Pack(PackedIntrinsics& packed_intrinsics) const {
   CameraIntrinsics::Pack(packed_intrinsics);
 
-  packed_intrinsics->SetK1(k1());
-  packed_intrinsics->SetK2(k2());
-  packed_intrinsics->SetK3(k3());
-  packed_intrinsics->SetK4(k4());
+  packed_intrinsics.SetK1(k1());
+  packed_intrinsics.SetK2(k2());
+  packed_intrinsics.SetK3(k3());
+  packed_intrinsics.SetK4(k4());
 
-  packed_intrinsics->SetP1(p1());
-  packed_intrinsics->SetP2(p2());
+  packed_intrinsics.SetP1(p1());
+  packed_intrinsics.SetP2(p2());
 }
 
 void BrownCameraIntrinsics::Unpack(const PackedIntrinsics& packed_intrinsics) {

@@ -38,7 +38,7 @@ static wmOperatorStatus light_linking_collection_new_exec(bContext *C, wmOperato
   Main *bmain = CTX_data_main(C);
   Object *object = context_active_object(C);
 
-  BKE_light_linking_collection_new(bmain, object, link_type);
+  BKE_light_linking_collection_new(*bmain, *object, link_type);
 
   return OPERATOR_FINISHED;
 }
@@ -85,11 +85,11 @@ static wmOperatorStatus light_linking_select_exec(bContext *C, wmOperator * /*op
   const Main *bmain = CTX_data_main(C);
   Scene *scene = CTX_data_scene(C);
   ViewLayer *view_layer = CTX_data_view_layer(C);
-  Object *emitter = context_active_object(C);
+  const Object *emitter = context_active_object(C);
 
-  BKE_light_linking_select_receivers_of_emitter(*bmain, scene, view_layer, emitter, link_type);
+  BKE_light_linking_select_receivers_of_emitter(*bmain, scene, view_layer, *emitter, link_type);
 
-  WM_event_add_notifier(C, NC_SCENE | ND_OB_SELECT, scene);
+  WM_event_add_notifier(*C, NC_SCENE | ND_OB_SELECT, scene);
 
   return OPERATOR_FINISHED;
 }
@@ -140,8 +140,8 @@ static wmOperatorStatus light_linking_link_exec(bContext *C, wmOperator *op)
   const eCollectionLightLinkingState link_state = RNA_enum_get<eCollectionLightLinkingState>(
       op->ptr, "link_state");
 
-  Collection *collection = BKE_light_linking_collection_get(emitter, link_type);
-  if (Scene *collection_scene = BKE_scene_find_from_collection(bmain, collection);
+  const Collection *collection = BKE_light_linking_collection_get(*emitter, link_type);
+  if (const Scene *collection_scene = BKE_scene_find_from_collection(*bmain, collection);
       collection_scene != nullptr)
   {
     BKE_reportf(op->reports,
@@ -157,14 +157,14 @@ static wmOperatorStatus light_linking_link_exec(bContext *C, wmOperator *op)
       continue;
     }
 
-    BKE_light_linking_link_receiver_to_emitter(bmain, emitter, receiver, link_type, link_state);
+    BKE_light_linking_link_receiver_to_emitter(bmain, emitter, *receiver, link_type, link_state);
   }
   CTX_DATA_END;
 
   /* It is possible that the receiver collection is also used by the view layer.
    * For this case send a notifier so that the UI is updated for the changes in the collection
    * content. */
-  WM_event_add_notifier(C, NC_SCENE | ND_LAYER_CONTENT, scene);
+  WM_event_add_notifier(*C, NC_SCENE | ND_LAYER_CONTENT, scene);
 
   return OPERATOR_FINISHED;
 }
@@ -259,7 +259,7 @@ static wmOperatorStatus light_linking_unlink_from_collection_exec(bContext *C, w
     return OPERATOR_PASS_THROUGH;
   }
 
-  if (Scene *scene = BKE_scene_find_from_collection(bmain, collection); scene != nullptr) {
+  if (const Scene *scene = BKE_scene_find_from_collection(*bmain, collection); scene != nullptr) {
     BKE_reportf(op->reports,
                 RPT_ERROR,
                 "Cannot unlink from light linking collection '%s' that is used by scene '%s'",
@@ -268,14 +268,14 @@ static wmOperatorStatus light_linking_unlink_from_collection_exec(bContext *C, w
     return OPERATOR_CANCELLED;
   }
 
-  if (!BKE_light_linking_unlink_id_from_collection(bmain, collection, id, op->reports)) {
+  if (!BKE_light_linking_unlink_id_from_collection(bmain, collection, *id, op->reports)) {
     return OPERATOR_CANCELLED;
   }
 
   /* Copy notifiers from the Outliner's "Unlink" operation for objects and collections. */
-  WM_event_add_notifier(C, NC_SCENE | ND_LAYER, nullptr);
-  WM_event_add_notifier(C, NC_ID | NA_EDITED, nullptr);
-  WM_event_add_notifier(C, NC_SPACE | ND_SPACE_OUTLINER, nullptr);
+  WM_event_add_notifier(*C, NC_SCENE | ND_LAYER, nullptr);
+  WM_event_add_notifier(*C, NC_ID | NA_EDITED, nullptr);
+  WM_event_add_notifier(*C, NC_SPACE | ND_SPACE_OUTLINER, nullptr);
 
   return OPERATOR_FINISHED;
 }

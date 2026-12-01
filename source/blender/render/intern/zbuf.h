@@ -22,14 +22,14 @@ struct ZSpan {
 /**
  * Each Z-buffer has coordinates transformed to local rect coordinates, so we can simply clip.
  */
-void zbuf_alloc_span(struct ZSpan *zspan, int rectx, int recty);
+void zbuf_alloc_span(struct ZSpan &zspan, int rectx, int recty);
 void zbuf_free_span(struct ZSpan *zspan);
 
 /**
  * Scan-convert for strand triangles, calls function for each x, y coordinate
  * and gives UV barycentrics.
  */
-void zspan_rasterize_triangle(struct ZSpan *zspan,
+void zspan_rasterize_triangle(struct ZSpan &zspan,
                               void *handle,
                               const float *v1,
                               const float *v2,
@@ -40,7 +40,7 @@ void zspan_rasterize_triangle(struct ZSpan *zspan,
  * Conservatively rasterize triangle wireframe, calls function for each x, y coordinate
  * and gives UV barycentrics.
  */
-void zspan_rasterize_conservative_wireframe(ZSpan *zspan,
+void zspan_rasterize_conservative_wireframe(const ZSpan &zspan,
                                             void *handle,
                                             const float *v1,
                                             const float *v2,

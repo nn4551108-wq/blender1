@@ -90,42 +90,42 @@ static int cdf_endian()
   return CDF_ENDIAN_LITTLE;
 }
 
-CDataFile *cdf_create(int type)
+CDataFile &cdf_create(int type)
 {
-  CDataFile *cdf = MEM_new_zeroed<CDataFile>("CDataFile");
+  CDataFile &cdf = *MEM_new_zeroed<CDataFile>("CDataFile");
 
-  cdf->type = type;
+  cdf.type = type;
 
   return cdf;
 }
 
-void cdf_free(CDataFile *cdf)
+void cdf_free(CDataFile &cdf)
 {
   cdf_read_close(cdf);
   cdf_write_close(cdf);
 
-  if (cdf->layer) {
-    MEM_delete(cdf->layer);
+  if (cdf.layer) {
+    MEM_delete(cdf.layer);
   }
 
-  MEM_delete(cdf);
+  MEM_delete(&cdf);
 }
 
 /********************************* Read/Write ********************************/
 
-static bool cdf_read_header(CDataFile *cdf)
+static bool cdf_read_header(CDataFile &cdf)
 {
   CDataFileHeader *header;
   CDataFileImageHeader *image;
   CDataFileMeshHeader *mesh;
   CDataFileLayer *layer;
-  FILE *f = cdf->readf;
+  FILE *f = cdf.readf;
   size_t offset = 0;
   int a;
 
-  header = &cdf->header;
+  header = &cdf.header;
 
-  if (!fread(header, sizeof(CDataFileHeader), 1, cdf->readf)) {
+  if (!fread(header, sizeof(CDataFileHeader), 1, cdf.readf)) {
     return false;
   }
 
@@ -156,7 +156,7 @@ static bool cdf_read_header(CDataFile *cdf)
   }
 
   if (header->type == CDF_TYPE_IMAGE) {
-    image = &cdf->btype.image;
+    image = &cdf.btype.image;
     if (!fread(image, sizeof(CDataFileImageHeader), 1, f)) {
       return false;
     }
@@ -168,7 +168,7 @@ static bool cdf_read_header(CDataFile *cdf)
     image->structbytes = sizeof(CDataFileImageHeader);
   }
   else if (header->type == CDF_TYPE_MESH) {
-    mesh = &cdf->btype.mesh;
+    mesh = &cdf.btype.mesh;
     if (!fread(mesh, sizeof(CDataFileMeshHeader), 1, f)) {
       return false;
     }
@@ -184,15 +184,15 @@ static bool cdf_read_header(CDataFile *cdf)
     return false;
   }
 
-  cdf->layer = MEM_new_array_zeroed<CDataFileLayer>(header->totlayer, "CDataFileLayer");
-  cdf->totlayer = header->totlayer;
+  cdf.layer = MEM_new_array_zeroed<CDataFileLayer>(header->totlayer, "CDataFileLayer");
+  cdf.totlayer = header->totlayer;
 
-  if (!cdf->layer) {
+  if (!cdf.layer) {
     return false;
   }
 
   for (a = 0; a < header->totlayer; a++) {
-    layer = &cdf->layer[a];
+    layer = &cdf.layer[a];
 
     if (!fread(layer, sizeof(CDataFileLayer), 1, f)) {
       return false;
@@ -213,41 +213,41 @@ static bool cdf_read_header(CDataFile *cdf)
     }
   }
 
-  cdf->dataoffset = offset;
+  cdf.dataoffset = offset;
 
   return true;
 }
 
-static bool cdf_write_header(CDataFile *cdf)
+static bool cdf_write_header(CDataFile &cdf)
 {
-  CDataFileHeader *header;
-  CDataFileImageHeader *image;
-  CDataFileMeshHeader *mesh;
-  CDataFileLayer *layer;
-  FILE *f = cdf->writef;
+  const CDataFileHeader *header;
+  const CDataFileImageHeader *image;
+  const CDataFileMeshHeader *mesh;
+  const CDataFileLayer *layer;
+  FILE *f = cdf.writef;
   int a;
 
-  header = &cdf->header;
+  header = &cdf.header;
 
   if (!fwrite(header, sizeof(CDataFileHeader), 1, f)) {
     return false;
   }
 
   if (header->type == CDF_TYPE_IMAGE) {
-    image = &cdf->btype.image;
+    image = &cdf.btype.image;
     if (!fwrite(image, sizeof(CDataFileImageHeader), 1, f)) {
       return false;
     }
   }
   else if (header->type == CDF_TYPE_MESH) {
-    mesh = &cdf->btype.mesh;
+    mesh = &cdf.btype.mesh;
     if (!fwrite(mesh, sizeof(CDataFileMeshHeader), 1, f)) {
       return false;
     }
   }
 
   for (a = 0; a < header->totlayer; a++) {
-    layer = &cdf->layer[a];
+    layer = &cdf.layer[a];
 
     if (!fwrite(layer, sizeof(CDataFileLayer), 1, f)) {
       return false;
@@ -257,7 +257,7 @@ static bool cdf_write_header(CDataFile *cdf)
   return true;
 }
 
-bool cdf_read_open(CDataFile *cdf, const char *filepath)
+bool cdf_read_open(CDataFile &cdf, const char *filepath)
 {
   FILE *f;
 
@@ -266,14 +266,14 @@ bool cdf_read_open(CDataFile *cdf, const char *filepath)
     return false;
   }
 
-  cdf->readf = f;
+  cdf.readf = f;
 
   if (!cdf_read_header(cdf)) {
     cdf_read_close(cdf);
     return false;
   }
 
-  if (cdf->header.type != cdf->type) {
+  if (cdf.header.type != cdf.type) {
     cdf_read_close(cdf);
     return false;
   }
@@ -281,28 +281,28 @@ bool cdf_read_open(CDataFile *cdf, const char *filepath)
   return true;
 }
 
-bool cdf_read_layer(CDataFile *cdf, const CDataFileLayer *blay)
+bool cdf_read_layer(CDataFile &cdf, const CDataFileLayer *blay)
 {
   size_t offset;
   int a;
 
   /* seek to right location in file */
-  offset = cdf->dataoffset;
-  for (a = 0; a < cdf->totlayer; a++) {
-    if (&cdf->layer[a] == blay) {
+  offset = cdf.dataoffset;
+  for (a = 0; a < cdf.totlayer; a++) {
+    if (&cdf.layer[a] == blay) {
       break;
     }
 
-    offset += cdf->layer[a].datasize;
+    offset += cdf.layer[a].datasize;
   }
 
-  return (BLI_fseek(cdf->readf, offset, SEEK_SET) == 0);
+  return (BLI_fseek(cdf.readf, offset, SEEK_SET) == 0);
 }
 
-bool cdf_read_data(CDataFile *cdf, uint size, void *data)
+bool cdf_read_data(CDataFile &cdf, uint size, void *data)
 {
   /* read data */
-  if (!fread(data, size, 1, cdf->readf)) {
+  if (!fread(data, size, 1, cdf.readf)) {
     return false;
   }
 
@@ -312,15 +312,15 @@ bool cdf_read_data(CDataFile *cdf, uint size, void *data)
   return true;
 }
 
-void cdf_read_close(CDataFile *cdf)
+void cdf_read_close(CDataFile &cdf)
 {
-  if (cdf->readf) {
-    fclose(cdf->readf);
-    cdf->readf = nullptr;
+  if (cdf.readf) {
+    fclose(cdf.readf);
+    cdf.readf = nullptr;
   }
 }
 
-bool cdf_write_open(CDataFile *cdf, const char *filepath)
+bool cdf_write_open(CDataFile &cdf, const char *filepath)
 {
   CDataFileHeader *header;
   CDataFileImageHeader *image;
@@ -332,10 +332,10 @@ bool cdf_write_open(CDataFile *cdf, const char *filepath)
     return false;
   }
 
-  cdf->writef = f;
+  cdf.writef = f;
 
   /* Fill header. */
-  header = &cdf->header;
+  header = &cdf.header;
   /* Copy "BCDF" (string terminator out of range). */
   header->ID[0] = 'B';
   header->ID[1] = 'C';
@@ -346,18 +346,18 @@ bool cdf_write_open(CDataFile *cdf, const char *filepath)
   header->subversion = CDF_SUBVERSION;
 
   header->structbytes = sizeof(CDataFileHeader);
-  header->type = cdf->type;
-  header->totlayer = cdf->totlayer;
+  header->type = cdf.type;
+  header->totlayer = cdf.totlayer;
 
-  if (cdf->type == CDF_TYPE_IMAGE) {
+  if (cdf.type == CDF_TYPE_IMAGE) {
     /* fill image header */
-    image = &cdf->btype.image;
+    image = &cdf.btype.image;
     image->structbytes = sizeof(CDataFileImageHeader);
     image->tile_size = CDF_TILE_SIZE;
   }
-  else if (cdf->type == CDF_TYPE_MESH) {
+  else if (cdf.type == CDF_TYPE_MESH) {
     /* fill mesh header */
-    mesh = &cdf->btype.mesh;
+    mesh = &cdf.btype.mesh;
     mesh->structbytes = sizeof(CDataFileMeshHeader);
   }
 
@@ -366,26 +366,26 @@ bool cdf_write_open(CDataFile *cdf, const char *filepath)
   return true;
 }
 
-bool cdf_write_layer(CDataFile * /*cdf*/, CDataFileLayer * /*blay*/)
+bool cdf_write_layer(const CDataFile & /*cdf*/, const CDataFileLayer * /*blay*/)
 {
   return true;
 }
 
-bool cdf_write_data(CDataFile *cdf, uint size, const void *data)
+bool cdf_write_data(CDataFile &cdf, uint size, const void *data)
 {
   /* write data */
-  if (!fwrite(data, size, 1, cdf->writef)) {
+  if (!fwrite(data, size, 1, cdf.writef)) {
     return false;
   }
 
   return true;
 }
 
-void cdf_write_close(CDataFile *cdf)
+void cdf_write_close(CDataFile &cdf)
 {
-  if (cdf->writef) {
-    fclose(cdf->writef);
-    cdf->writef = nullptr;
+  if (cdf.writef) {
+    fclose(cdf.writef);
+    cdf.writef = nullptr;
   }
 }
 
@@ -396,13 +396,13 @@ void cdf_remove(const char *filepath)
 
 /********************************** Layers ***********************************/
 
-CDataFileLayer *cdf_layer_find(CDataFile *cdf, int type, const char *name)
+CDataFileLayer *cdf_layer_find(CDataFile &cdf, int type, const char *name)
 {
   CDataFileLayer *layer;
   int a;
 
-  for (a = 0; a < cdf->totlayer; a++) {
-    layer = &cdf->layer[a];
+  for (a = 0; a < cdf.totlayer; a++) {
+    layer = &cdf.layer[a];
 
     if (layer->type == type && STREQ(layer->name, name)) {
       return layer;
@@ -412,28 +412,28 @@ CDataFileLayer *cdf_layer_find(CDataFile *cdf, int type, const char *name)
   return nullptr;
 }
 
-CDataFileLayer *cdf_layer_add(CDataFile *cdf, int type, const char *name, size_t datasize)
+CDataFileLayer &cdf_layer_add(CDataFile &cdf, int type, const char *name, size_t datasize)
 {
   CDataFileLayer *newlayer, *layer;
 
   /* expand array */
-  newlayer = MEM_new_array_zeroed<CDataFileLayer>(size_t(cdf->totlayer) + 1, "CDataFileLayer");
-  if (cdf->totlayer > 0) {
-    memcpy(newlayer, cdf->layer, sizeof(CDataFileLayer) * cdf->totlayer);
+  newlayer = MEM_new_array_zeroed<CDataFileLayer>(size_t(cdf.totlayer) + 1, "CDataFileLayer");
+  if (cdf.totlayer > 0) {
+    memcpy(newlayer, cdf.layer, sizeof(CDataFileLayer) * cdf.totlayer);
   }
-  cdf->layer = newlayer;
+  cdf.layer = newlayer;
 
-  cdf->totlayer++;
+  cdf.totlayer++;
 
   /* fill in new layer */
-  layer = &cdf->layer[cdf->totlayer - 1];
+  layer = &cdf.layer[cdf.totlayer - 1];
   layer->structbytes = sizeof(CDataFileLayer);
   layer->datatype = CDF_DATA_FLOAT;
   layer->datasize = datasize;
   layer->type = type;
   STRNCPY(layer->name, name);
 
-  return layer;
+  return *layer;
 }
 
 }  // namespace blender

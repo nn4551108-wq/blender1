@@ -14,7 +14,7 @@ namespace blender::gpu {
 
 const char *VKLogParser::parse_line(const char *source_combined,
                                     const char *log_line,
-                                    GPULogItem &log_item)
+                                    GPULogItem &log_item) const
 {
   /* Shader name. */
   log_line = skip_name(log_line);
@@ -53,12 +53,12 @@ const char *VKLogParser::parse_line(const char *source_combined,
   return log_line;
 }
 
-const char *VKLogParser::skip_name(const char *log_line)
+const char *VKLogParser::skip_name(const char *log_line) const
 {
   return skip_until(log_line, ':');
 }
 
-const char *VKLogParser::skip_severity_keyword(const char *log_line, GPULogItem &log_item)
+const char *VKLogParser::skip_severity_keyword(const char *log_line, GPULogItem &log_item) const
 {
   return skip_severity(log_line, log_item, "error", "warning", "note");
 }

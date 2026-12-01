@@ -40,9 +40,9 @@ static void createTransParticleVerts(bContext * /*C*/, TransInfo *t)
     TransData *td = nullptr;
     BKE_view_layer_synced_ensure(*t->bmain, t->scene, t->view_layer);
     Object *ob = BKE_view_layer_active_object_get(t->view_layer);
-    ParticleEditSettings *pset = PE_settings(t->scene);
-    PTCacheEdit *edit = PE_get_current(t->depsgraph, t->scene, ob);
-    ParticleSystem *psys = nullptr;
+    const ParticleEditSettings *pset = PE_settings(*t->scene);
+    PTCacheEdit *edit = PE_get_current(t->depsgraph, *t->scene, ob);
+    const ParticleSystem *psys = nullptr;
     PTCacheEditPoint *point;
     PTCacheEditKey *key;
     float mat[4][4];
@@ -101,9 +101,9 @@ static void createTransParticleVerts(bContext * /*C*/, TransInfo *t)
       }
 
       if (psys && !(psys->flag & PSYS_GLOBAL_HAIR)) {
-        ParticleSystemModifierData *psmd_eval = edit->psmd_eval;
+        ParticleSystemModifierData &psmd_eval = *edit->psmd_eval;
         psys_mat_hair_to_global(
-            ob, psmd_eval->mesh_final, psys->part->from, psys->particles + i, mat);
+            *ob, psmd_eval.mesh_final, psys->part->from, psys->particles + i, mat);
       }
 
       for (k = 0, key = point->keys; k < point->totkey; k++, key++) {
@@ -153,12 +153,12 @@ static void createTransParticleVerts(bContext * /*C*/, TransInfo *t)
 static void flushTransParticles(TransInfo *t)
 {
   FOREACH_TRANS_DATA_CONTAINER (t, tc) {
-    Scene *scene = t->scene;
+    Scene &scene = *t->scene;
     ViewLayer *view_layer = t->view_layer;
-    BKE_view_layer_synced_ensure(*t->bmain, scene, view_layer);
-    Object *ob = BKE_view_layer_active_object_get(view_layer);
-    PTCacheEdit *edit = PE_get_current(t->depsgraph, scene, ob);
-    ParticleSystem *psys = edit->psys;
+    BKE_view_layer_synced_ensure(*t->bmain, &scene, view_layer);
+    Object &ob = *BKE_view_layer_active_object_get(view_layer);
+    PTCacheEdit &edit = *PE_get_current(t->depsgraph, scene, &ob);
+    ParticleSystem *psys = edit.psys;
     PTCacheEditPoint *point;
     PTCacheEditKey *key;
     float mat[4][4], imat[4][4], co[3];
@@ -167,15 +167,15 @@ static void flushTransParticles(TransInfo *t)
 
     /* We do transform in world space, so flush world space position
      * back to particle local space (only for hair particles). */
-    for (i = 0, point = edit->points; i < edit->totpoint; i++, point++) {
+    for (i = 0, point = edit.points; i < edit.totpoint; i++, point++) {
       if (!(point->flag & PEP_TRANSFORM)) {
         continue;
       }
 
       if (psys && !(psys->flag & PSYS_GLOBAL_HAIR)) {
-        ParticleSystemModifierData *psmd_eval = edit->psmd_eval;
+        ParticleSystemModifierData &psmd_eval = *edit.psmd_eval;
         psys_mat_hair_to_global(
-            ob, psmd_eval->mesh_final, psys->part->from, psys->particles + i, mat);
+            ob, psmd_eval.mesh_final, psys->part->from, psys->particles + i, mat);
         invert_m4_m4(imat, mat);
 
         for (k = 0, key = point->keys; k < point->totkey; k++, key++) {
@@ -194,9 +194,9 @@ static void flushTransParticles(TransInfo *t)
       }
     }
 
-    PE_update_object(t->depsgraph, scene, ob, 1);
-    BKE_particle_batch_cache_dirty_tag(psys, BKE_PARTICLE_BATCH_DIRTY_ALL);
-    DEG_id_tag_update(&ob->id, ID_RECALC_PSYS_REDO);
+    PE_update_object(t->depsgraph, scene, &ob, 1);
+    BKE_particle_batch_cache_dirty_tag(*psys, BKE_PARTICLE_BATCH_DIRTY_ALL);
+    DEG_id_tag_update(&ob.id, ID_RECALC_PSYS_REDO);
   }
 }
 

@@ -60,7 +60,7 @@ struct GLSourcesBaked : NonCopyable {
   std::string frag;
 
   /* Returns the size (in bytes) required to store the source of all the used stages. */
-  size_t size();
+  size_t size() const;
 };
 
 /**
@@ -115,7 +115,8 @@ class GLShader : public Shader {
 
   Vector<const char *> specialization_constant_names_;
 
-  void update_program_and_sources(GLSources &stage_sources, MutableSpan<StringRefNull> sources);
+  void update_program_and_sources(GLSources &stage_sources,
+                                  MutableSpan<StringRefNull> sources) const;
 
   /**
    * Return a GLProgram that reflects the given `constants_state`.
@@ -178,10 +179,10 @@ class GLShader : public Shader {
     return main_program_->compute_shader != 0;
   }
 
-  GLSourcesBaked get_sources();
+  GLSourcesBaked get_sources() const;
 
  private:
-  StringRefNull glsl_patch_get(GLenum gl_stage);
+  StringRefNull glsl_patch_get(GLenum gl_stage) const;
 
   bool has_specialization_constants() const
   {
@@ -198,9 +199,9 @@ class GLShader : public Shader {
    * \brief features available on newer implementation such as native barycentric coordinates
    * and layered rendering, necessitate a geometry shader to work on older hardware.
    */
-  std::string workaround_geometry_shader_source_create(const shader::ShaderCreateInfo &info);
+  std::string workaround_geometry_shader_source_create(const shader::ShaderCreateInfo &info) const;
 
-  bool do_geometry_shader_injection(const shader::ShaderCreateInfo *info) const;
+  bool do_geometry_shader_injection(const shader::ShaderCreateInfo &info) const;
 
   MEM_CXX_CLASS_ALLOC_FUNCS("GLShader");
 };
@@ -279,11 +280,11 @@ class GLLogParser : public GPULogParser {
  public:
   const char *parse_line(const char *source_combined,
                          const char *log_line,
-                         GPULogItem &log_item) override;
+                         GPULogItem &log_item) const override;
 
  protected:
-  const char *skip_severity_prefix(const char *log_line, GPULogItem &log_item);
-  const char *skip_severity_keyword(const char *log_line, GPULogItem &log_item);
+  const char *skip_severity_prefix(const char *log_line, GPULogItem &log_item) const;
+  const char *skip_severity_keyword(const char *log_line, GPULogItem &log_item) const;
 
   MEM_CXX_CLASS_ALLOC_FUNCS("GLLogParser");
 };

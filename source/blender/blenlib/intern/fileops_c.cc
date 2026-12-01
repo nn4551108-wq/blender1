@@ -943,55 +943,54 @@ struct StrBuf {
   size_t str_len_alloc;
 };
 
-static void strbuf_init(StrBuf *buf, const char *str, size_t str_len, size_t str_len_alloc)
+static void strbuf_init(StrBuf &buf, const char *str, size_t str_len, size_t str_len_alloc)
 {
   str_len_alloc = std::max(str_len + 1, str_len_alloc);
-  buf->str = static_cast<char *>(malloc(str_len_alloc));
-  memcpy(buf->str, str, str_len);
-  buf->str[str_len] = '\0';
-  buf->str_len = str_len;
-  buf->str_len_alloc = str_len_alloc;
+  buf.str = static_cast<char *>(malloc(str_len_alloc));
+  memcpy(buf.str, str, str_len);
+  buf.str[str_len] = '\0';
+  buf.str_len = str_len;
+  buf.str_len_alloc = str_len_alloc;
 }
 
-static void strbuf_free(StrBuf *buf)
+static void strbuf_free(StrBuf &buf)
 {
-  free(buf->str);
+  free(buf.str);
 }
 
 /**
  * Appending of filename to dir (ensures for buffer size before appending).
  */
-static void strbuf_append_path(StrBuf *buf, const char *filename)
+static void strbuf_append_path(StrBuf &buf, const char *filename)
 {
-  BLI_assert(strlen(buf->str) == buf->str_len);
-  BLI_assert(!path_has_trailing_slash(buf->str));
-  bool has_slash = (buf->str_len > 0 &&
-                    BLI_path_slash_is_native_compat(buf->str[buf->str_len - 1]));
+  BLI_assert(strlen(buf.str) == buf.str_len);
+  BLI_assert(!path_has_trailing_slash(buf.str));
+  bool has_slash = (buf.str_len > 0 && BLI_path_slash_is_native_compat(buf.str[buf.str_len - 1]));
   const size_t filename_len = strlen(filename);
-  const size_t len = buf->str_len + (has_slash ? 0 : 1) + filename_len;
+  const size_t len = buf.str_len + (has_slash ? 0 : 1) + filename_len;
 
-  if (buf->str_len_alloc <= len) {
-    buf->str = static_cast<char *>(realloc(static_cast<void *>(buf->str), len + 1));
-    buf->str_len_alloc = len + 1;
+  if (buf.str_len_alloc <= len) {
+    buf.str = static_cast<char *>(realloc(static_cast<void *>(buf.str), len + 1));
+    buf.str_len_alloc = len + 1;
   }
   if (has_slash == false) {
-    buf->str[buf->str_len++] = SEP;
+    buf.str[buf.str_len++] = SEP;
   }
-  memcpy(buf->str + buf->str_len, filename, filename_len + 1);
-  buf->str_len += filename_len;
-  BLI_assert(buf->str_len < buf->str_len_alloc);
+  memcpy(buf.str + buf.str_len, filename, filename_len + 1);
+  buf.str_len += filename_len;
+  BLI_assert(buf.str_len < buf.str_len_alloc);
 }
 
-static void strbuf_trim(StrBuf *buf, size_t len)
+static void strbuf_trim(StrBuf &buf, size_t len)
 {
-  BLI_assert(len <= buf->str_len);
-  buf->str_len = len;
-  buf->str[len] = '\0';
+  BLI_assert(len <= buf.str_len);
+  buf.str_len = len;
+  buf.str[len] = '\0';
 }
 
 /** \} */
 
-static int recursive_operation_impl(StrBuf *src_buf,
+static int recursive_operation_impl(StrBuf &src_buf,
                                     StrBuf *dst_buf,
                                     RecursiveOp_Callback callback_dir_pre,
                                     RecursiveOp_Callback callback_file,
@@ -1009,12 +1008,12 @@ static int recursive_operation_impl(StrBuf *src_buf,
   int dirlist_num = 0;
 
   /* Check there's no trailing slash in file paths. */
-  BLI_assert(!path_has_trailing_slash(src_buf->str));
+  BLI_assert(!path_has_trailing_slash(src_buf.str));
   BLI_assert(!(dst_buf && path_has_trailing_slash(dst_buf->str)));
 
   do { /* once */
 
-    ret = lstat(src_buf->str, &st);
+    ret = lstat(src_buf.str, &st);
     if (ret < 0) {
       /* source wasn't found, nothing to operate with */
       break;
@@ -1024,7 +1023,7 @@ static int recursive_operation_impl(StrBuf *src_buf,
       /* source isn't a directory, can't do recursive walking for it,
        * so just call file callback and leave */
       if (callback_file != nullptr) {
-        ret = callback_file(src_buf->str, dst_buf ? dst_buf->str : nullptr);
+        ret = callback_file(src_buf.str, dst_buf ? dst_buf->str : nullptr);
         if (ret != RecursiveOp_Callback_OK) {
           ret = -1;
         }
@@ -1032,7 +1031,7 @@ static int recursive_operation_impl(StrBuf *src_buf,
       break;
     }
 
-    dirlist_num = scandir(src_buf->str, &dirlist, nullptr, alphasort);
+    dirlist_num = scandir(src_buf.str, &dirlist, nullptr, alphasort);
     if (dirlist_num < 0) {
       /* error opening directory for listing */
       perror("scandir");
@@ -1041,7 +1040,7 @@ static int recursive_operation_impl(StrBuf *src_buf,
     }
 
     if (callback_dir_pre != nullptr) {
-      ret = callback_dir_pre(src_buf->str, dst_buf ? dst_buf->str : nullptr);
+      ret = callback_dir_pre(src_buf.str, dst_buf ? dst_buf->str : nullptr);
       if (ret != RecursiveOp_Callback_OK) {
         if (ret == RecursiveOp_Callback_StopRecurs) {
           /* callback requested not to perform recursive walking, not an error */
@@ -1053,19 +1052,19 @@ static int recursive_operation_impl(StrBuf *src_buf,
         break;
       }
     }
-    const size_t src_len = src_buf->str_len;
+    const size_t src_len = src_buf.str_len;
     const size_t dst_len = dst_buf ? dst_buf->str_len : 0;
 
     for (int i = 0; i < dirlist_num; i++) {
-      const dirent *const dirent = dirlist[i];
+      const dirent &dirent = *dirlist[i];
 
-      if (FILENAME_IS_CURRPAR(dirent->d_name)) {
+      if (FILENAME_IS_CURRPAR(dirent.d_name)) {
         continue;
       }
 
-      strbuf_append_path(src_buf, dirent->d_name);
+      strbuf_append_path(src_buf, dirent.d_name);
       if (dst_buf) {
-        strbuf_append_path(dst_buf, dirent->d_name);
+        strbuf_append_path(*dst_buf, dirent.d_name);
       }
 
       bool is_dir;
@@ -1073,11 +1072,11 @@ static int recursive_operation_impl(StrBuf *src_buf,
 #  ifdef __HAIKU__
       {
         struct stat st_dir;
-        lstat(src_buf->str, &st_dir);
+        lstat(src_buf.str, &st_dir);
         is_dir = S_ISDIR(st_dir.st_mode);
       }
 #  else
-      is_dir = (dirent->d_type == DT_DIR);
+      is_dir = (dirent.d_type == DT_DIR);
 #  endif
 
       if (is_dir) {
@@ -1086,14 +1085,14 @@ static int recursive_operation_impl(StrBuf *src_buf,
             src_buf, dst_buf, callback_dir_pre, callback_file, callback_dir_post);
       }
       else if (callback_file != nullptr) {
-        ret = callback_file(src_buf->str, dst_buf ? dst_buf->str : nullptr);
+        ret = callback_file(src_buf.str, dst_buf ? dst_buf->str : nullptr);
         if (ret != RecursiveOp_Callback_OK) {
           ret = -1;
         }
       }
       strbuf_trim(src_buf, src_len);
       if (dst_buf) {
-        strbuf_trim(dst_buf, dst_len);
+        strbuf_trim(*dst_buf, dst_len);
       }
 
       if (ret != 0) {
@@ -1105,7 +1104,7 @@ static int recursive_operation_impl(StrBuf *src_buf,
     }
 
     if (callback_dir_post != nullptr) {
-      ret = callback_dir_post(src_buf->str, dst_buf ? dst_buf->str : nullptr);
+      ret = callback_dir_post(src_buf.str, dst_buf ? dst_buf->str : nullptr);
       if (ret != RecursiveOp_Callback_OK) {
         ret = -1;
       }
@@ -1147,7 +1146,7 @@ static int recursive_operation(const char *path_src,
 {
   StrBuf src_buf_stack = {};
   StrBuf dst_buf_stack = {};
-  StrBuf *src_buf = &src_buf_stack;
+  StrBuf &src_buf = src_buf_stack;
   StrBuf *dst_buf = path_dst ? &dst_buf_stack : nullptr;
 #  ifndef NDEBUG
   /* Don't over allocate to ensure resizing works as expected. */
@@ -1158,7 +1157,7 @@ static int recursive_operation(const char *path_src,
 
   strbuf_init(src_buf, path_src, path_len_no_trailing_slash(path_src), str_len_over_alloc);
   if (dst_buf) {
-    strbuf_init(dst_buf, path_dst, path_len_no_trailing_slash(path_dst), str_len_over_alloc);
+    strbuf_init(*dst_buf, path_dst, path_len_no_trailing_slash(path_dst), str_len_over_alloc);
   }
 
   const int result = recursive_operation_impl(
@@ -1166,7 +1165,7 @@ static int recursive_operation(const char *path_src,
 
   strbuf_free(src_buf);
   if (dst_buf) {
-    strbuf_free(dst_buf);
+    strbuf_free(*dst_buf);
   }
   return result;
 }
@@ -1349,14 +1348,14 @@ static bool check_the_same(const char *path_a, const char *path_b)
 /**
  * Sets the mode and ownership of file to the values from st.
  */
-static int set_permissions(const char *filepath, const struct stat *st)
+static int set_permissions(const char *filepath, const struct stat &st)
 {
-  if (chown(filepath, st->st_uid, st->st_gid)) {
+  if (chown(filepath, st.st_uid, st.st_gid)) {
     perror("chown");
     return -1;
   }
 
-  if (chmod(filepath, st->st_mode)) {
+  if (chmod(filepath, st.st_mode)) {
     perror("chmod");
     return -1;
   }
@@ -1462,7 +1461,7 @@ static int copy_single_file(const char *from, const char *to)
       return RecursiveOp_Callback_Error;
     }
 
-    if (set_permissions(to, &st)) {
+    if (set_permissions(to, st)) {
       return RecursiveOp_Callback_Error;
     }
 
@@ -1493,7 +1492,7 @@ static int copy_single_file(const char *from, const char *to)
   fclose(to_stream);
   fclose(from_stream);
 
-  if (set_permissions(to, &st)) {
+  if (set_permissions(to, st)) {
     return RecursiveOp_Callback_Error;
   }
 

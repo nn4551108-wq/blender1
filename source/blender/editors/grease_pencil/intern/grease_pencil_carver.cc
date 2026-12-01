@@ -47,7 +47,7 @@ static bool execute_carver_on_drawing(const Object &ob_eval,
                                       const Span<float2> mcoords,
                                       const bool keep_caps,
                                       bke::greasepencil::Drawing &drawing,
-                                      bool *r_converted)
+                                      bool &r_converted)
 {
   const bke::CurvesGeometry &src = drawing.strokes();
   const OffsetIndices<int> src_points_by_curve = src.points_by_curve();
@@ -148,7 +148,7 @@ static bool execute_carver_on_drawing(const Object &ob_eval,
 
     if (!curves_to_convert.is_empty()) {
       input_curves = geometry::resample_to_evaluated(input_curves, curves_to_convert);
-      *r_converted = true;
+      r_converted = true;
     }
   }
 
@@ -197,21 +197,21 @@ static bool execute_carver_on_drawing(const Object &ob_eval,
  */
 static wmOperatorStatus grease_pencil_stroke_carver_exec(bContext *C, wmOperator *op)
 {
-  const Array<int2> mcoords = WM_gesture_lasso_path_to_array(C, op);
+  const Array<int2> mcoords = WM_gesture_lasso_path_to_array(C, *op);
 
   if (mcoords.is_empty()) {
     return OPERATOR_PASS_THROUGH;
   }
 
   const Scene *scene = CTX_data_scene(C);
-  const ARegion *region = CTX_wm_region(C);
-  const RegionView3D *rv3d = CTX_wm_region_view3d(C);
+  const ARegion *region = CTX_wm_region(*C);
+  const RegionView3D *rv3d = CTX_wm_region_view3d(*C);
   const Depsgraph *depsgraph = CTX_data_depsgraph_pointer(C);
-  View3D *view3d = CTX_wm_view3d(C);
-  Object *obact = CTX_data_active_object(C);
-  Object *ob_eval = DEG_get_evaluated(depsgraph, obact);
+  const View3D *view3d = CTX_wm_view3d(*C);
+  Object &obact = *CTX_data_active_object(C);
+  const Object *ob_eval = DEG_get_evaluated(depsgraph, &obact);
 
-  GreasePencil &grease_pencil = *id_cast<GreasePencil *>(obact->data);
+  GreasePencil &grease_pencil = *id_cast<GreasePencil *>(obact.data);
 
   Array<float2> coords(mcoords.size());
   threading::parallel_for(mcoords.index_range(), 4096, [&](const IndexRange i_range) {
@@ -232,12 +232,12 @@ static wmOperatorStatus grease_pencil_stroke_carver_exec(bContext *C, wmOperator
                              lasso_pos.as_mutable_span());
 
   Paint *paint = BKE_paint_get_active_from_context(C);
-  Brush *brush = BKE_paint_brush(paint);
-  if (brush->gpencil_settings == nullptr) {
+  Brush &brush = *BKE_paint_brush(paint);
+  if (brush.gpencil_settings == nullptr) {
     BKE_brush_init_gpencil_settings(brush);
   }
-  const bool keep_caps = (brush->gpencil_settings->flag & GP_BRUSH_ERASER_KEEP_CAPS) != 0;
-  const bool active_layer_only = (brush->gpencil_settings->flag & GP_BRUSH_ACTIVE_LAYER_ONLY) != 0;
+  const bool keep_caps = (brush.gpencil_settings->flag & GP_BRUSH_ERASER_KEEP_CAPS) != 0;
+  const bool active_layer_only = (brush.gpencil_settings->flag & GP_BRUSH_ACTIVE_LAYER_ONLY) != 0;
   std::atomic<bool> changed = false;
   std::atomic<bool> converted = false;
 
@@ -254,7 +254,7 @@ static wmOperatorStatus grease_pencil_stroke_carver_exec(bContext *C, wmOperator
 
     ensure_active_keyframe(*scene, grease_pencil, layer, true, inserted_keyframe);
     const float4x4 layer_to_world = layer.to_world_space(*ob_eval);
-    const float4x4 projection = ED_view3d_ob_project_mat_get_from_obmat(rv3d, layer_to_world);
+    const float4x4 projection = ED_view3d_ob_project_mat_get_from_obmat(*rv3d, layer_to_world);
     const Vector<ed::greasepencil::MutableDrawingInfo> drawings =
         ed::greasepencil::retrieve_editable_drawings_from_layer(*scene, grease_pencil, layer);
 
@@ -265,7 +265,7 @@ static wmOperatorStatus grease_pencil_stroke_carver_exec(bContext *C, wmOperator
     threading::parallel_for_each(drawings, [&](const ed::greasepencil::MutableDrawingInfo &info) {
       bool r_converted = false;
       if (execute_carver_on_drawing(*ob_eval,
-                                    *obact,
+                                    obact,
                                     *region,
                                     projection,
                                     info.layer_index,
@@ -274,7 +274,7 @@ static wmOperatorStatus grease_pencil_stroke_carver_exec(bContext *C, wmOperator
                                     lasso_pos.as_span(),
                                     keep_caps,
                                     info.drawing,
-                                    &r_converted))
+                                    r_converted))
       {
         changed = true;
       }
@@ -298,7 +298,7 @@ static wmOperatorStatus grease_pencil_stroke_carver_exec(bContext *C, wmOperator
     threading::parallel_for_each(drawings, [&](const ed::greasepencil::MutableDrawingInfo &info) {
       const bke::greasepencil::Layer &layer = grease_pencil.layer(info.layer_index);
       const float4x4 layer_to_world = layer.to_world_space(*ob_eval);
-      const float4x4 projection = ED_view3d_ob_project_mat_get_from_obmat(rv3d, layer_to_world);
+      const float4x4 projection = ED_view3d_ob_project_mat_get_from_obmat(*rv3d, layer_to_world);
 
       /* Initialize helper class for projecting screen space coordinates. */
       DrawingPlacement placement = ed::greasepencil::DrawingPlacement(
@@ -306,7 +306,7 @@ static wmOperatorStatus grease_pencil_stroke_carver_exec(bContext *C, wmOperator
 
       bool r_converted = false;
       if (execute_carver_on_drawing(*ob_eval,
-                                    *obact,
+                                    obact,
                                     *region,
                                     projection,
                                     info.layer_index,
@@ -315,7 +315,7 @@ static wmOperatorStatus grease_pencil_stroke_carver_exec(bContext *C, wmOperator
                                     lasso_pos,
                                     keep_caps,
                                     info.drawing,
-                                    &r_converted))
+                                    r_converted))
       {
         changed = true;
       }
@@ -332,9 +332,9 @@ static wmOperatorStatus grease_pencil_stroke_carver_exec(bContext *C, wmOperator
 
   if (changed) {
     DEG_id_tag_update(&grease_pencil.id, ID_RECALC_GEOMETRY);
-    WM_event_add_notifier(C, NC_GEOM | ND_DATA, &grease_pencil);
+    WM_event_add_notifier(*C, NC_GEOM | ND_DATA, &grease_pencil);
     if (inserted_keyframe) {
-      WM_event_add_notifier(C, NC_GPENCIL | ND_DATA | NA_EDITED, nullptr);
+      WM_event_add_notifier(*C, NC_GPENCIL | ND_DATA | NA_EDITED, nullptr);
     }
   }
 
@@ -359,7 +359,7 @@ void GREASE_PENCIL_OT_stroke_carver(wmOperatorType *ot)
 
   ot->flag = OPTYPE_UNDO | OPTYPE_REGISTER;
 
-  WM_operator_properties_gesture_lasso(ot);
+  WM_operator_properties_gesture_lasso(*ot);
 }
 
 }  // namespace blender

@@ -23,7 +23,7 @@ namespace blender {
 
 /* NOTE: these defines are saved in keymap files, do not change values but just add new ones */
 
-void viewmove_modal_keymap(wmKeyConfig *keyconf)
+void viewmove_modal_keymap(wmKeyConfig &keyconf)
 {
   static const EnumPropertyItem modal_items[] = {
       {VIEW_MODAL_CANCEL, "CANCEL", 0, "Cancel", ""},
@@ -42,14 +42,14 @@ void viewmove_modal_keymap(wmKeyConfig *keyconf)
     return;
   }
 
-  keymap = WM_modalkeymap_ensure(keyconf, "View3D Move Modal", modal_items);
+  keymap = &WM_modalkeymap_ensure(keyconf, "View3D Move Modal", modal_items);
 
   /* assign map to operators */
   WM_modalkeymap_assign(keymap, "VIEW3D_OT_move");
 }
 
 static wmOperatorStatus viewmove_modal_impl(bContext *C,
-                                            ViewOpsData *vod,
+                                            ViewOpsData &vod,
                                             const eV3D_OpEvent event_code,
                                             const int xy[2])
 {
@@ -59,7 +59,7 @@ static wmOperatorStatus viewmove_modal_impl(bContext *C,
   switch (event_code) {
     case VIEW_APPLY: {
       viewmove_apply(vod, xy[0], xy[1]);
-      if (ED_screen_animation_playing(CTX_wm_manager(C))) {
+      if (ED_screen_animation_playing(*CTX_wm_manager(*C))) {
         use_autokey = true;
       }
       break;
@@ -70,7 +70,7 @@ static wmOperatorStatus viewmove_modal_impl(bContext *C,
       break;
     }
     case VIEW_CANCEL: {
-      vod->state_restore();
+      vod.state_restore();
       ret = OPERATOR_CANCELLED;
       break;
     }
@@ -79,14 +79,14 @@ static wmOperatorStatus viewmove_modal_impl(bContext *C,
   }
 
   if (use_autokey) {
-    ED_view3d_camera_lock_autokey(vod->v3d, vod->rv3d, C, false, true);
+    ED_view3d_camera_lock_autokey(*vod.v3d, vod.rv3d, C, false, true);
   }
 
   return ret;
 }
 
 static wmOperatorStatus viewmove_invoke_impl(bContext *C,
-                                             ViewOpsData *vod,
+                                             ViewOpsData &vod,
                                              const wmEvent *event,
                                              PointerRNA * /*ptr*/)
 {
@@ -98,7 +98,7 @@ static wmOperatorStatus viewmove_invoke_impl(bContext *C,
     int my = 2 * event->xy[1] - event->prev_xy[1];
     viewmove_apply(vod, mx, my);
 
-    ED_view3d_camera_lock_autokey(vod->v3d, vod->rv3d, C, false, true);
+    ED_view3d_camera_lock_autokey(*vod.v3d, vod.rv3d, C, false, true);
     return OPERATOR_FINISHED;
   }
 
@@ -107,7 +107,7 @@ static wmOperatorStatus viewmove_invoke_impl(bContext *C,
 
 static wmOperatorStatus viewmove_invoke(bContext *C, wmOperator *op, const wmEvent *event)
 {
-  return view3d_navigate_invoke_impl(C, op, event, &ViewOpsType_move);
+  return view3d_navigate_invoke_impl(*C, *op, event, ViewOpsType_move);
 }
 
 void VIEW3D_OT_move(wmOperatorType *ot)
@@ -127,7 +127,7 @@ void VIEW3D_OT_move(wmOperatorType *ot)
   ot->flag = OPTYPE_BLOCKING | OPTYPE_GRAB_CURSOR_XY;
 
   /* properties */
-  view3d_operator_properties_common(ot, V3D_OP_PROP_USE_MOUSE_INIT);
+  view3d_operator_properties_common(*ot, V3D_OP_PROP_USE_MOUSE_INIT);
 }
 
 /** \} */

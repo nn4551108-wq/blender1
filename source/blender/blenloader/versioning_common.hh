@@ -53,7 +53,7 @@ short do_versions_new_to_old_idcode_get(short id_code_new);
  * first region of type \a link_after_region_type.
  * \returns null if a region of the given type already existed, otherwise the newly added region.
  */
-ARegion *do_versions_add_region_if_not_found(ListBaseT<ARegion> *regionbase,
+ARegion *do_versions_add_region_if_not_found(ListBaseT<ARegion> &regionbase,
                                              int region_type,
                                              const char *allocname,
                                              int link_after_region_type);
@@ -62,7 +62,7 @@ ARegion *do_versions_add_region_if_not_found(ListBaseT<ARegion> *regionbase,
  * first region of type \a link_after_region_type.
  * \returns either a new, or already existing region.
  */
-ARegion *do_versions_ensure_region(ListBaseT<ARegion> *regionbase,
+ARegion &do_versions_ensure_region(ListBaseT<ARegion> &regionbase,
                                    int region_type,
                                    const char *allocname,
                                    int link_after_region_type);
@@ -72,19 +72,19 @@ ARegion *do_versions_ensure_region(ListBaseT<ARegion> *regionbase,
  *
  * \return the ID (if found).
  */
-ID *do_versions_rename_id(Main *bmain, short id_type, const char *name_src, const char *name_dst);
+ID *do_versions_rename_id(Main &bmain, short id_type, const char *name_src, const char *name_dst);
 
-bool version_node_socket_is_used(bNodeSocket *sock);
+bool version_node_socket_is_used(bNodeSocket &sock);
 
-void version_node_socket_name(bNodeTree *ntree,
+void version_node_socket_name(bNodeTree &ntree,
                               int node_type,
                               const char *old_name,
                               const char *new_name);
-void version_node_input_socket_name(bNodeTree *ntree,
+void version_node_input_socket_name(bNodeTree &ntree,
                                     int node_type,
                                     const char *old_name,
                                     const char *new_name);
-void version_node_output_socket_name(bNodeTree *ntree,
+void version_node_output_socket_name(bNodeTree &ntree,
                                      int node_type,
                                      const char *old_name,
                                      const char *new_name);
@@ -180,14 +180,14 @@ bool version_node_ensure_storage_or_invalidate(bNode &node);
  * \param total_number_of_sockets: The total number of sockets in the node.
  */
 void version_node_socket_index_animdata(
-    Main *bmain,
+    Main &bmain,
     int node_tree_type, /* NTREE_....., e.g. NTREE_SHADER */
     int node_type,      /* SH_NODE_..., e.g. SH_NODE_BSDF_PRINCIPLED */
     int socket_index_orig,
     int socket_index_offset,
     int total_number_of_sockets);
 
-void version_node_socket_index_animdata(Main *bmain,
+void version_node_socket_index_animdata(Main &bmain,
                                         int node_tree_type,
                                         const char *node_idname,
                                         int socket_index_orig,
@@ -197,17 +197,17 @@ void version_node_socket_index_animdata(Main *bmain,
 /**
  * Replace the ID name of all nodes in the tree with the given type with the new name.
  */
-void version_node_id(bNodeTree *ntree, int node_type, const char *new_name);
+void version_node_id(bNodeTree &ntree, int node_type, const char *new_name);
 
 /**
  * Convert `SocketName.001` unique name format to `SocketName_001`. Previously both were used.
  */
-void version_node_socket_id_delim(bNodeSocket *socket);
+void version_node_socket_id_delim(bNodeSocket &socket);
 
 void version_node_socket_identifier_set(bNodeSocket &socket, StringRefNull identifier);
 
-bNodeSocket *version_node_add_socket_if_not_exist(bNodeTree *ntree,
-                                                  bNode *node,
+bNodeSocket *version_node_add_socket_if_not_exist(bNodeTree &ntree,
+                                                  bNode &node,
                                                   int in_out,
                                                   int type,
                                                   int subtype,
@@ -229,51 +229,55 @@ void version_socket_identifier_suffixes_for_dynamic_types(
  * The versioning code generally expects `SOCK_IS_LINKED` to be set correctly. This function
  * updates the flag on all sockets after changes to the node tree.
  */
-void version_socket_update_is_used(bNodeTree *ntree);
-ARegion *do_versions_add_region(int regiontype, const char *name);
+void version_socket_update_is_used(bNodeTree &ntree);
+ARegion &do_versions_add_region(int regiontype, const char *name);
 
-void sequencer_init_preview_region(ARegion *region);
+void sequencer_init_preview_region(ARegion &region);
 
-void add_realize_instances_before_socket(bNodeTree *ntree,
-                                         bNode *node,
-                                         bNodeSocket *geometry_socket);
+void add_realize_instances_before_socket(bNodeTree &ntree,
+                                         bNode &node,
+                                         bNodeSocket &geometry_socket);
 
-float *version_cycles_node_socket_float_value(bNodeSocket *socket);
-float *version_cycles_node_socket_rgba_value(bNodeSocket *socket);
-float *version_cycles_node_socket_vector_value(bNodeSocket *socket);
+float &version_cycles_node_socket_float_value(bNodeSocket &socket);
+float *version_cycles_node_socket_rgba_value(bNodeSocket &socket);
+float *version_cycles_node_socket_vector_value(bNodeSocket &socket);
 
 IDProperty *version_cycles_properties_from_ID(ID *id);
-IDProperty *version_cycles_properties_from_view_layer(ViewLayer *view_layer);
-IDProperty *version_cycles_properties_from_render_layer(SceneRenderLayer *render_layer);
+IDProperty *version_cycles_properties_from_view_layer(const ViewLayer &view_layer);
+IDProperty *version_cycles_properties_from_render_layer(const SceneRenderLayer &render_layer);
 IDProperty *version_cycles_visibility_properties_from_ID(ID *id);
 
-float version_cycles_property_float(IDProperty *idprop, const char *name, float default_value);
-int version_cycles_property_int(IDProperty *idprop, const char *name, int default_value);
+float version_cycles_property_float(const IDProperty *idprop,
+                                    const char *name,
+                                    float default_value);
+int version_cycles_property_int(const IDProperty *idprop, const char *name, int default_value);
 void version_cycles_property_int_set(IDProperty *idprop, const char *name, int value);
-bool version_cycles_property_boolean(IDProperty *idprop, const char *name, bool default_value);
+bool version_cycles_property_boolean(const IDProperty *idprop,
+                                     const char *name,
+                                     bool default_value);
 void version_cycles_property_boolean_set(IDProperty *idprop, const char *name, bool value);
 
 void node_tree_relink_with_socket_id_map(bNodeTree &ntree,
-                                         bNode &old_node,
+                                         const bNode &old_node,
                                          bNode &new_node,
                                          const Map<std::string, std::string> &map);
 void version_update_node_input(
-    bNodeTree *ntree,
+    bNodeTree &ntree,
     FunctionRef<bool(bNode *)> check_node,
     const char *socket_identifier,
     FunctionRef<void(bNode *, bNodeSocket *)> update_input,
     FunctionRef<void(bNode *, bNodeSocket *, bNode *, bNodeSocket *)> update_input_link);
 
-bNode *version_eevee_output_node_get(bNodeTree *ntree, int16_t node_type);
+bNode *version_eevee_output_node_get(bNodeTree &ntree, int16_t node_type);
 
 /**
  * Allow 5.0+ to 'convert' older blend-files' system properties storage.
  */
 void version_system_idprops_generate(Main *bmain);
-void version_system_idprops_nodes_generate(Main *bmain);
-void version_system_idprops_children_bones_generate(Main *bmain);
+void version_system_idprops_nodes_generate(Main &bmain);
+void version_system_idprops_children_bones_generate(Main &bmain);
 
-bool all_scenes_use(Main *bmain, const Span<const char *> engines);
+bool all_scenes_use(Main &bmain, const Span<const char *> engines);
 
 /**
  * Adjust the values of the given FCurve key frames by applying the given function. The function is
@@ -321,7 +325,7 @@ static void adjust_fcurve_key_frame_values(FCurve *fcurve,
 /* Gets the compositing node tree of the given scene. The deprecated node-tree member is returned
  * for older versions before reusable node trees were introduced in bd61e69be5, while the new
  * compositing_node_group is returned otherwise. */
-bNodeTree *version_get_scene_compositor_node_tree(Main *bmain, Scene *scene);
+bNodeTree *version_get_scene_compositor_node_tree(const Main *bmain, Scene &scene);
 
 /* Adds the given node group as a new scene compositor effect to the given scene. */
 void version_compositing_node_group_to_effect(Scene &scene, bNodeTree &node_group);

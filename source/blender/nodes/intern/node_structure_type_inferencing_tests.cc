@@ -24,7 +24,7 @@ class TestData {
 
   TestData()
   {
-    bmain = BKE_main_new();
+    bmain = &BKE_main_new();
     G.main = bmain;
   }
 
@@ -38,12 +38,12 @@ class TestData {
 
 static bNode &add_field_boolean_node(bNodeTree &tree)
 {
-  return *bke::node_add_node(nullptr, tree, "GeometryNodeInputNamedAttribute"_ustr);
+  return bke::node_add_node(nullptr, tree, "GeometryNodeInputNamedAttribute"_ustr);
 }
 
 static bNode &add_switch_node(Main &bmain, bNodeTree &tree, const eNodeSocketDatatype socket_type)
 {
-  bNode &node = *bke::node_add_node(nullptr, tree, "GeometryNodeSwitch"_ustr);
+  bNode &node = bke::node_add_node(nullptr, tree, "GeometryNodeSwitch"_ustr);
   NodeSwitch &storage = *static_cast<NodeSwitch *>(node.storage);
   storage.input_type = socket_type;
   BKE_ntree_update_after_single_tree_change(bmain, tree);
@@ -54,7 +54,7 @@ static StructureType infer_switch_output_structure_with_field_condition(
     const eNodeSocketDatatype socket_type)
 {
   TestData data;
-  bNodeTree &tree = *bke::node_tree_add_tree(data.bmain, "Test", "GeometryNodeTree");
+  bNodeTree &tree = bke::node_tree_add_tree(data.bmain, "Test", "GeometryNodeTree");
   bNode &field_node = add_field_boolean_node(tree);
   bNode &switch_node = add_switch_node(*data.bmain, tree, socket_type);
 

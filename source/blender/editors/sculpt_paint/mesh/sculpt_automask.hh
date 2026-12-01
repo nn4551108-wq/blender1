@@ -91,7 +91,7 @@ struct Cache {
    */
   void calc_cavity_factor(const Depsgraph &depsgraph,
                           const Object &object,
-                          const IndexMask &node_mask);
+                          const IndexMask &node_mask) const;
 };
 
 /**

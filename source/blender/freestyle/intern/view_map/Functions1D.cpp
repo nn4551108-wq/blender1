@@ -51,7 +51,7 @@ int GetProjectedZF1D::operator()(Interface1D &inter)
 
 int Orientation2DF1D::operator()(Interface1D &inter)
 {
-  FEdge *fe = dynamic_cast<FEdge *>(&inter);
+  const FEdge *fe = dynamic_cast<FEdge *>(&inter);
   if (fe) {
     Vec3r res = fe->orientation2d();
     result = Vec2f(res[0], res[1]);
@@ -76,12 +76,12 @@ int ZDiscontinuityF1D::operator()(Interface1D &inter)
 
 int QuantitativeInvisibilityF1D::operator()(Interface1D &inter)
 {
-  ViewEdge *ve = dynamic_cast<ViewEdge *>(&inter);
+  const ViewEdge *ve = dynamic_cast<ViewEdge *>(&inter);
   if (ve) {
     result = ve->qi();
     return 0;
   }
-  FEdge *fe = dynamic_cast<FEdge *>(&inter);
+  const FEdge *fe = dynamic_cast<FEdge *>(&inter);
   if (fe) {
     result = fe->qi();
     return 0;
@@ -92,7 +92,7 @@ int QuantitativeInvisibilityF1D::operator()(Interface1D &inter)
 
 int CurveNatureF1D::operator()(Interface1D &inter)
 {
-  ViewEdge *ve = dynamic_cast<ViewEdge *>(&inter);
+  const ViewEdge *ve = dynamic_cast<ViewEdge *>(&inter);
   if (ve) {
     result = ve->getNature();
   }
@@ -109,24 +109,24 @@ int CurveNatureF1D::operator()(Interface1D &inter)
   return 0;
 }
 
-int TimeStampF1D::operator()(Interface1D &inter)
+int TimeStampF1D::operator()(Interface1D &inter) const
 {
-  TimeStamp *timestamp = TimeStamp::instance();
-  inter.setTimeStamp(timestamp->getTimeStamp());
+  const TimeStamp &timestamp = *TimeStamp::instance();
+  inter.setTimeStamp(timestamp.getTimeStamp());
   return 0;
 }
 
-int ChainingTimeStampF1D::operator()(Interface1D &inter)
+int ChainingTimeStampF1D::operator()(Interface1D &inter) const
 {
-  TimeStamp *timestamp = TimeStamp::instance();
+  const TimeStamp &timestamp = *TimeStamp::instance();
   ViewEdge *ve = dynamic_cast<ViewEdge *>(&inter);
   if (ve) {
-    ve->setChainingTimeStamp(timestamp->getTimeStamp());
+    ve->setChainingTimeStamp(timestamp.getTimeStamp());
   }
   return 0;
 }
 
-int IncrementChainingTimeStampF1D::operator()(Interface1D &inter)
+int IncrementChainingTimeStampF1D::operator()(Interface1D &inter) const
 {
   ViewEdge *ve = dynamic_cast<ViewEdge *>(&inter);
   if (ve) {

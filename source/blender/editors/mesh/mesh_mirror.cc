@@ -47,16 +47,16 @@ static std::optional<MirrorSpatialTable> &mirror_spatial_table()
   return table;
 }
 
-void ED_mesh_mirror_spatial_table_begin(Object *ob, Mesh *mesh_eval)
+void ED_mesh_mirror_spatial_table_begin(Object &ob, const Mesh *mesh_eval)
 {
-  Mesh *mesh = id_cast<Mesh *>(ob->data);
-  EditMesh *em = BKE_editmesh_from_object(ob);
+  const Mesh *mesh = id_cast<Mesh *>(ob.data);
+  const EditMesh *em = BKE_editmesh_from_object(ob);
   const bool use_em = (!mesh_eval && em);
-  BMesh *bm = use_em ? BKE_editmesh_bmesh_ensure(ob) : nullptr;
+  BMesh *bm = use_em ? BKE_editmesh_bmesh_ensure(&ob) : nullptr;
   const int totvert = use_em ? bm->totvert : mesh_eval ? mesh_eval->verts_num : mesh->verts_num;
 
   if (mirror_spatial_table()) { /* happens when entering this call without ending it */
-    ED_mesh_mirror_spatial_table_end(ob);
+    ED_mesh_mirror_spatial_table_end(&ob);
   }
 
   Array<float3> positions(totvert);
@@ -67,7 +67,7 @@ void ED_mesh_mirror_spatial_table_begin(Object *ob, Mesh *mesh_eval)
     int i;
 
     /* this needs to be valid for index lookups later (callers need) */
-    BM_mesh_elem_table_ensure(bm, BM_VERT);
+    BM_mesh_elem_table_ensure(*bm, BM_VERT);
 
     BM_ITER_MESH_INDEX (eve, &iter, bm, BM_VERTS_OF_MESH, i) {
       positions[i] = eve->co;
@@ -81,7 +81,7 @@ void ED_mesh_mirror_spatial_table_begin(Object *ob, Mesh *mesh_eval)
   mirror_spatial_table().emplace(std::move(positions));
 }
 
-int ED_mesh_mirror_spatial_table_lookup(Object *ob, Mesh *mesh_eval, const float co[3])
+int ED_mesh_mirror_spatial_table_lookup(Object &ob, const Mesh *mesh_eval, const float co[3])
 {
   if (!mirror_spatial_table()) {
     ED_mesh_mirror_spatial_table_begin(ob, mesh_eval);
@@ -100,7 +100,7 @@ int ED_mesh_mirror_spatial_table_lookup(Object *ob, Mesh *mesh_eval, const float
   return -1;
 }
 
-void ED_mesh_mirror_spatial_table_end(Object * /*ob*/)
+void ED_mesh_mirror_spatial_table_end(const Object * /*ob*/)
 {
   /* TODO: store this in object/object-data (keep unused argument for now). */
   mirror_spatial_table().reset();
@@ -145,7 +145,9 @@ static int mirrtopo_vert_sort(const void *v1, const void *v2)
   return 0;
 }
 
-bool ED_mesh_mirrtopo_recalc_check(BMesh *bm, Mesh *mesh, MirrTopoStore_t *mesh_topo_store)
+bool ED_mesh_mirrtopo_recalc_check(const BMesh *bm,
+                                   const Mesh *mesh,
+                                   const MirrTopoStore_t &mesh_topo_store)
 {
   const bool is_editmode = bm != nullptr;
   int totvert;
@@ -160,9 +162,9 @@ bool ED_mesh_mirrtopo_recalc_check(BMesh *bm, Mesh *mesh, MirrTopoStore_t *mesh_
     totedge = mesh->edges_num;
   }
 
-  if ((mesh_topo_store->index_lookup == nullptr) ||
-      (mesh_topo_store->prev_is_editmode != is_editmode) ||
-      (totvert != mesh_topo_store->prev_vert_tot) || (totedge != mesh_topo_store->prev_edge_tot))
+  if ((mesh_topo_store.index_lookup == nullptr) ||
+      (mesh_topo_store.prev_is_editmode != is_editmode) ||
+      (totvert != mesh_topo_store.prev_vert_tot) || (totedge != mesh_topo_store.prev_edge_tot))
   {
     return true;
   }
@@ -171,7 +173,7 @@ bool ED_mesh_mirrtopo_recalc_check(BMesh *bm, Mesh *mesh, MirrTopoStore_t *mesh_
 
 void ED_mesh_mirrtopo_init(BMesh *bm,
                            Mesh *mesh,
-                           MirrTopoStore_t *mesh_topo_store,
+                           MirrTopoStore_t &mesh_topo_store,
                            const bool skip_bm_vert_array_init)
 {
   if (bm) {
@@ -193,10 +195,10 @@ void ED_mesh_mirrtopo_init(BMesh *bm,
   /* reallocate if needed */
   ED_mesh_mirrtopo_free(mesh_topo_store);
 
-  mesh_topo_store->prev_is_editmode = is_editmode;
+  mesh_topo_store.prev_is_editmode = is_editmode;
 
   if (bm) {
-    BM_mesh_elem_index_ensure(bm, BM_VERT);
+    BM_mesh_elem_index_ensure(*bm, BM_VERT);
 
     totvert = bm->totvert;
   }
@@ -283,7 +285,7 @@ void ED_mesh_mirrtopo_init(BMesh *bm,
 
   if (bm) {
     if (skip_bm_vert_array_init == false) {
-      BM_mesh_elem_table_ensure(bm, BM_VERT);
+      BM_mesh_elem_table_ensure(*bm, BM_VERT);
     }
   }
 
@@ -349,16 +351,16 @@ void ED_mesh_mirrtopo_init(BMesh *bm,
   MEM_delete(topo_hash);
   MEM_delete(topo_hash_prev);
 
-  mesh_topo_store->index_lookup = index_lookup;
-  mesh_topo_store->prev_vert_tot = totvert;
-  mesh_topo_store->prev_edge_tot = totedge;
+  mesh_topo_store.index_lookup = index_lookup;
+  mesh_topo_store.prev_vert_tot = totvert;
+  mesh_topo_store.prev_edge_tot = totedge;
 }
 
-void ED_mesh_mirrtopo_free(MirrTopoStore_t *mesh_topo_store)
+void ED_mesh_mirrtopo_free(MirrTopoStore_t &mesh_topo_store)
 {
-  MEM_SAFE_DELETE(mesh_topo_store->index_lookup);
-  mesh_topo_store->prev_vert_tot = -1;
-  mesh_topo_store->prev_edge_tot = -1;
+  MEM_SAFE_DELETE(mesh_topo_store.index_lookup);
+  mesh_topo_store.prev_vert_tot = -1;
+  mesh_topo_store.prev_edge_tot = -1;
 }
 
 /** \} */

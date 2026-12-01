@@ -64,16 +64,16 @@ struct LoaderState {
 class BlenderFileLoader {
  public:
   /** Builds a MaxFileLoader */
-  BlenderFileLoader(blender::Render *re,
-                    blender::ViewLayer *view_layer,
-                    blender::Depsgraph *depsgraph);
+  BlenderFileLoader(blender::Render &re,
+                    const blender::ViewLayer &view_layer,
+                    blender::Depsgraph &depsgraph);
   virtual ~BlenderFileLoader();
 
   /** Loads the 3D scene and returns a pointer to the scene root node */
   NodeGroup *Load();
 
   /** Gets the number of read faces */
-  inline uint numFacesRead()
+  inline uint numFacesRead() const
   {
     return _numFacesRead;
   }
@@ -93,10 +93,10 @@ class BlenderFileLoader {
   }
 
  protected:
-  void insertShapeNode(blender::Object *ob, blender::Mesh *mesh, int id);
+  void insertShapeNode(blender::Object &ob, const blender::Mesh &mesh, int id);
   int testDegenerateTriangle(float v1[3], float v2[3], float v3[3]);
   int countClippedFaces(float v1[3], float v2[3], float v3[3], int clip[3]);
-  void clipLine(float v1[3], float v2[3], float c[3], float z);
+  void clipLine(float v1[3], float v2[3], float c[3], float z) const;
   void clipTriangle(int numTris,
                     float triCoords[][3],
                     float v1[3],
@@ -110,8 +110,8 @@ class BlenderFileLoader {
                     bool em1,
                     bool em2,
                     bool em3,
-                    const int clip[3]);
-  void addTriangle(struct LoaderState *ls,
+                    const int clip[3]) const;
+  void addTriangle(struct LoaderState &ls,
                    float v1[3],
                    float v2[3],
                    float v3[3],

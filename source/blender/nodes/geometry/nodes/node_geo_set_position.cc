@@ -161,13 +161,13 @@ static void node_geo_exec(GeoNodeExecParams params)
   const fn::Field<float3> final_position_field(
       fn::FieldOperation::from(get_add_fn(), {position_field, offset_field}));
 
-  if (Mesh *mesh = geometry.get_mesh_for_write()) {
+  if (const Mesh *mesh = geometry.get_mesh_for_write()) {
     set_points_position(mesh->attributes_for_write(),
                         bke::MeshFieldContext(*mesh, bke::AttrDomain::Point),
                         selection_field,
                         final_position_field);
   }
-  if (PointCloud *pointcloud = geometry.get_pointcloud_for_write()) {
+  if (const PointCloud *pointcloud = geometry.get_pointcloud_for_write()) {
     set_points_position(pointcloud->attributes_for_write(),
                         bke::PointCloudFieldContext(*pointcloud),
                         selection_field,
@@ -194,7 +194,7 @@ static void node_register()
 {
   static bke::bNodeType ntype;
 
-  geo_node_type_base(&ntype, "GeometryNodeSetPosition"_ustr, GEO_NODE_SET_POSITION);
+  geo_node_type_base(ntype, "GeometryNodeSetPosition"_ustr, GEO_NODE_SET_POSITION);
   ntype.ui_name = "Set Position";
   ntype.ui_description = "Set the location of each point";
   ntype.enum_name_legacy = "SET_POSITION";

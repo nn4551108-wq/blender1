@@ -20,6 +20,6 @@ struct bGPdata;
  * \param gpd: Annotation data-block
  * \param gps: Annotation stroke
  */
-void BKE_annotation_stroke_geometry_update(struct bGPdata *gpd, struct bGPDstroke *gps);
+void BKE_annotation_stroke_geometry_update(const struct bGPdata *gpd, struct bGPDstroke *gps);
 
 }  // namespace blender

@@ -25,24 +25,24 @@ bool DupliParentFinder::is_duplicated(const Object *object) const
 }
 
 const DupliObject *DupliParentFinder::find_suitable_export_parent(
-    const DupliObject *dupli_ob) const
+    const DupliObject &dupli_ob) const
 {
-  if (dupli_ob->ob->parent != nullptr) {
+  if (dupli_ob.ob->parent != nullptr) {
     const DupliObject *parent = find_duplicated_parent(dupli_ob);
     if (parent != nullptr) {
       return parent;
     }
   }
 
-  return find_instancer(dupli_ob);
+  return find_instancer(&dupli_ob);
 }
 
-const DupliObject *DupliParentFinder::find_duplicated_parent(const DupliObject *dupli_ob) const
+const DupliObject *DupliParentFinder::find_duplicated_parent(const DupliObject &dupli_ob) const
 {
-  const PersistentID dupli_pid(dupli_ob);
+  const PersistentID dupli_pid(&dupli_ob);
   PersistentID parent_pid = dupli_pid.instancer_pid();
 
-  const Object *parent_ob = dupli_ob->ob->parent;
+  const Object *parent_ob = dupli_ob.ob->parent;
   BLI_assert(parent_ob != nullptr);
 
   const Set<const DupliObject *> *found = instancer_pid_to_duplis_.lookup_ptr(parent_pid);

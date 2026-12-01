@@ -121,8 +121,8 @@ void BKE_reports_clear(ReportList *reports);
 void BKE_reports_move_to_reports(ReportList *reports_dst, ReportList *reports_src);
 
 /** (Un)lock given `reports`, in case external code needs to access its data. */
-void BKE_reports_lock(ReportList *reports);
-void BKE_reports_unlock(ReportList *reports);
+void BKE_reports_lock(ReportList &reports);
+void BKE_reports_unlock(ReportList &reports);
 
 void BKE_report(ReportList *reports, eReportType type, const char *message);
 void BKE_reportf(ReportList *reports, eReportType type, const char *format, ...)
@@ -132,10 +132,10 @@ void BKE_reports_prepend(ReportList *reports, const char *prepend);
 void BKE_reports_prependf(ReportList *reports, const char *prepend_format, ...)
     ATTR_PRINTF_FORMAT(2, 3);
 
-eReportType BKE_report_print_level(ReportList *reports);
+eReportType BKE_report_print_level(const ReportList *reports);
 void BKE_report_print_level_set(ReportList *reports, eReportType level);
 
-eReportType BKE_report_store_level(ReportList *reports);
+eReportType BKE_report_store_level(const ReportList *reports);
 void BKE_report_store_level_set(ReportList *reports, eReportType level);
 
 [[nodiscard]] char *BKE_reports_string(ReportList *reports, eReportType level) ATTR_MALLOC;
@@ -147,15 +147,15 @@ bool BKE_reports_print_test(const ReportList *reports, eReportType type);
 void BKE_reports_print(ReportList *reports, eReportType level);
 
 void BKE_report_log(eReportType type, const char *message, CLG_LogRef *log);
-void BKE_reports_log(ReportList *reports, eReportType level, CLG_LogRef *log);
+void BKE_reports_log(const ReportList *reports, eReportType level, CLG_LogRef *log);
 
-Report *BKE_reports_last_displayable(ReportList *reports);
+Report *BKE_reports_last_displayable(ReportList &reports);
 
 bool BKE_reports_contain(ReportList *reports, eReportType level);
 
 const char *BKE_report_type_str(eReportType type);
 
-bool BKE_report_write_file_fp(FILE *fp, ReportList *reports, const char *header);
+bool BKE_report_write_file_fp(FILE *fp, ReportList &reports, const char *header);
 bool BKE_report_write_file(const char *filepath, ReportList *reports, const char *header);
 
 }  // namespace blender

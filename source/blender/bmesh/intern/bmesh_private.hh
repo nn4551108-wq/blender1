@@ -45,8 +45,8 @@ int bmesh_elem_check(void *element, char htype);
 #endif
 
 int bmesh_radial_length(const BMLoop *l);
-int bmesh_disk_count_at_most(const BMVert *v, int count_max);
-int bmesh_disk_count(const BMVert *v);
+int bmesh_disk_count_at_most(const BMVert &v, int count_max);
+int bmesh_disk_count(const BMVert &v);
 
 /**
  * Internal BMHeader.api_flag

@@ -29,13 +29,13 @@ class EvalOutputAPI::EvalOutput {
  public:
   virtual ~EvalOutput() = default;
 
-  virtual void updateSettings(const OpenSubdiv_EvaluatorSettings *settings) = 0;
+  virtual void updateSettings(const OpenSubdiv_EvaluatorSettings &settings) = 0;
 
   virtual void updateData(const float *src, int start_vertex, int num_vertices) = 0;
 
   virtual void updateVaryingData(const float *src, int start_vertex, int num_vertices) = 0;
 
-  virtual void updateVertexData(const float *src, int start_vertex, int num_vertices) = 0;
+  virtual void updateVertexData(const float &src, int start_vertex, int num_vertices) = 0;
 
   virtual void updateFaceVaryingData(const int face_varying_channel,
                                      const float *src,
@@ -47,17 +47,17 @@ class EvalOutputAPI::EvalOutput {
   // NOTE: P must point to a memory of at least float[3]*num_patch_coords.
   virtual void evalPatches(const PatchCoord *patch_coord,
                            const int num_patch_coords,
-                           float *P) = 0;
+                           float &P) = 0;
 
   // NOTE: P, dPdu, dPdv must point to a memory of at least float[3]*num_patch_coords.
   virtual void evalPatchesWithDerivatives(const PatchCoord *patch_coord,
                                           const int num_patch_coords,
-                                          float *P,
+                                          float &P,
                                           float *dPdu,
                                           float *dPdv) = 0;
 
   // NOTE: varying must point to a memory of at least float[3]*num_patch_coords.
-  virtual void evalPatchesVarying(const PatchCoord *patch_coord,
+  virtual void evalPatchesVarying(const PatchCoord &patch_coord,
                                   const int num_patch_coords,
                                   float *varying) = 0;
 
@@ -76,46 +76,49 @@ class EvalOutputAPI::EvalOutput {
   // data structure. They need to be overridden in the specific instances of the EvalOutput derived
   // classes if needed, while the interfaces above are overridden through VolatileEvalOutput.
 
-  virtual gpu::StorageBuf *create_patch_arrays_buf()
+  virtual gpu::StorageBuf *create_patch_arrays_buf() const
   {
     return nullptr;
   }
 
-  virtual gpu::StorageBuf *get_patch_index_buf()
+  virtual gpu::StorageBuf *get_patch_index_buf() const
   {
     return nullptr;
   }
 
-  virtual gpu::StorageBuf *get_patch_param_buf()
+  virtual gpu::StorageBuf *get_patch_param_buf() const
   {
     return nullptr;
   }
 
-  virtual gpu::VertBuf *get_source_buf()
+  virtual gpu::VertBuf *get_source_buf() const
   {
     return nullptr;
   }
 
-  virtual gpu::VertBuf *get_source_data_buf()
+  virtual gpu::VertBuf *get_source_data_buf() const
   {
     return nullptr;
   }
 
-  virtual gpu::StorageBuf *create_face_varying_patch_array_buf(const int /*face_varying_channel*/)
+  virtual gpu::StorageBuf *create_face_varying_patch_array_buf(
+      const int /*face_varying_channel*/) const
   {
     return nullptr;
   }
 
-  virtual gpu::StorageBuf *get_face_varying_patch_index_buf(const int /*face_varying_channel*/)
+  virtual gpu::StorageBuf *get_face_varying_patch_index_buf(
+      const int /*face_varying_channel*/) const
   {
     return nullptr;
   }
 
-  virtual gpu::StorageBuf *get_face_varying_patch_param_buf(const int /*face_varying_channel*/)
+  virtual gpu::StorageBuf *get_face_varying_patch_param_buf(
+      const int /*face_varying_channel*/) const
   {
     return nullptr;
   }
-  virtual gpu::VertBuf *get_face_varying_source_buf(const int /*face_varying_channel*/)
+  virtual gpu::VertBuf *get_face_varying_source_buf(const int /*face_varying_channel*/) const
   {
     return nullptr;
   }
@@ -137,12 +140,12 @@ template<typename T> class RawDataWrapperBuffer {
  public:
   RawDataWrapperBuffer(T *data) : data_(data) {}
 
-  T *BindCpuBuffer()
+  T *BindCpuBuffer() const
   {
     return data_;
   }
 
-  gpu::VertBuf *get_vertex_buffer()
+  gpu::VertBuf *get_vertex_buffer() const
   {
     return nullptr;
   }
@@ -179,8 +182,8 @@ class ConstPatchCoordWrapperBuffer : public RawDataWrapperVertexBuffer<const Pat
 
 // Discriminators used in FaceVaryingVolatileEval in order to detect whether we are using adaptive
 // patches as the CPU and OpenGL PatchTable have different APIs.
-bool is_adaptive(const CpuPatchTable *patch_table);
-bool is_adaptive(const GPUPatchTable *patch_table);
+bool is_adaptive(const CpuPatchTable &patch_table);
+bool is_adaptive(const GPUPatchTable &patch_table);
 
 template<typename EVAL_VERTEX_BUFFER,
          typename STENCIL_TABLE,
@@ -292,7 +295,7 @@ class FaceVaryingVolatileEval {
     // expects only one subd level in this buffer.
     // So in non-adaptive mode we put offset into buffer descriptor to skip over coarse vertices.
     BufferDescriptor src_desc = src_face_varying_desc_;
-    if (!is_adaptive(patch_table_)) {
+    if (!is_adaptive(*patch_table_)) {
       src_desc.offset += num_coarse_face_varying_vertices_ * src_face_varying_desc_.stride;
     }
     return src_desc;
@@ -390,20 +393,20 @@ class VolatileEvalOutput : public EvalOutputAPI::EvalOutput {
     }
   }
 
-  void updateSettings(const OpenSubdiv_EvaluatorSettings *settings) override
+  void updateSettings(const OpenSubdiv_EvaluatorSettings &settings) override
   {
     // Optionally allocate additional data to be subdivided like vertex coordinates.
-    if (settings->num_vertex_data != src_vertex_data_desc_.length) {
+    if (settings.num_vertex_data != src_vertex_data_desc_.length) {
       delete src_vertex_data_;
-      if (settings->num_vertex_data > 0) {
+      if (settings.num_vertex_data > 0) {
         src_vertex_data_ = SRC_VERTEX_BUFFER::Create(
-            settings->num_vertex_data, src_data_->GetNumVertices(), device_context_);
+            settings.num_vertex_data, src_data_->GetNumVertices(), device_context_);
       }
       else {
         src_vertex_data_ = NULL;
       }
       src_vertex_data_desc_ = BufferDescriptor(
-          0, settings->num_vertex_data, settings->num_vertex_data);
+          0, settings.num_vertex_data, settings.num_vertex_data);
     }
   }
 
@@ -419,9 +422,9 @@ class VolatileEvalOutput : public EvalOutputAPI::EvalOutput {
     src_varying_data_->UpdateData(src, start_vertex, num_vertices, device_context_);
   }
 
-  void updateVertexData(const float *src, int start_vertex, int num_vertices) override
+  void updateVertexData(const float &src, int start_vertex, int num_vertices) override
   {
-    src_vertex_data_->UpdateData(src, start_vertex, num_vertices, device_context_);
+    src_vertex_data_->UpdateData(&src, start_vertex, num_vertices, device_context_);
   }
 
   void updateFaceVaryingData(const int face_varying_channel,
@@ -504,9 +507,9 @@ class VolatileEvalOutput : public EvalOutputAPI::EvalOutput {
   }
 
   // NOTE: P must point to a memory of at least float[3]*num_patch_coords.
-  void evalPatches(const PatchCoord *patch_coord, const int num_patch_coords, float *P) override
+  void evalPatches(const PatchCoord *patch_coord, const int num_patch_coords, float &P) override
   {
-    RawDataWrapperBuffer<float> P_data(P);
+    RawDataWrapperBuffer<float> P_data(&P);
     // TODO(sergey): Support interleaved vertex-varying data.
     BufferDescriptor P_desc(0, 3, 3);
     ConstPatchCoordWrapperBuffer patch_coord_buffer(patch_coord, num_patch_coords);
@@ -526,13 +529,13 @@ class VolatileEvalOutput : public EvalOutputAPI::EvalOutput {
   // NOTE: P, dPdu, dPdv must point to a memory of at least float[3]*num_patch_coords.
   void evalPatchesWithDerivatives(const PatchCoord *patch_coord,
                                   const int num_patch_coords,
-                                  float *P,
+                                  float &P,
                                   float *dPdu,
                                   float *dPdv) override
   {
     assert(dPdu);
     assert(dPdv);
-    RawDataWrapperBuffer<float> P_data(P);
+    RawDataWrapperBuffer<float> P_data(&P);
     RawDataWrapperBuffer<float> dPdu_data(dPdu), dPdv_data(dPdv);
     // TODO(sergey): Support interleaved vertex-varying data.
     BufferDescriptor P_desc(0, 3, 3);
@@ -556,13 +559,13 @@ class VolatileEvalOutput : public EvalOutputAPI::EvalOutput {
   }
 
   // NOTE: varying must point to a memory of at least float[3]*num_patch_coords.
-  void evalPatchesVarying(const PatchCoord *patch_coord,
+  void evalPatchesVarying(const PatchCoord &patch_coord,
                           const int num_patch_coords,
                           float *varying) override
   {
     RawDataWrapperBuffer<float> varying_data(varying);
     BufferDescriptor varying_desc(3, 3, 6);
-    ConstPatchCoordWrapperBuffer patch_coord_buffer(patch_coord, num_patch_coords);
+    ConstPatchCoordWrapperBuffer patch_coord_buffer(&patch_coord, num_patch_coords);
     EVALUATOR *eval_instance = OpenSubdiv::Osd::GetEvaluator<EVALUATOR>(
         evaluator_cache_, src_varying_desc_, varying_desc, device_context_);
     EVALUATOR::EvalPatchesVarying(src_varying_data_,

@@ -272,7 +272,7 @@ void SKY_arhosekskymodelstate_free(SKY_ArHosekSkyModelState *state)
   free(state);
 }
 
-double SKY_arhosekskymodel_radiance(SKY_ArHosekSkyModelState *state,
+double SKY_arhosekskymodel_radiance(const SKY_ArHosekSkyModelState *state,
                                     double theta,
                                     double gamma,
                                     double wavelength)
@@ -305,22 +305,22 @@ double SKY_arhosekskymodel_radiance(SKY_ArHosekSkyModelState *state,
 
 // xyz and rgb versions
 
-SKY_ArHosekSkyModelState *SKY_arhosek_xyz_skymodelstate_alloc_init(const double turbidity,
+SKY_ArHosekSkyModelState &SKY_arhosek_xyz_skymodelstate_alloc_init(const double turbidity,
                                                                    const double albedo,
                                                                    const double elevation)
 {
-  SKY_ArHosekSkyModelState *state = ALLOC(SKY_ArHosekSkyModelState);
+  SKY_ArHosekSkyModelState &state = *ALLOC(SKY_ArHosekSkyModelState);
 
-  state->solar_radius = TERRESTRIAL_SOLAR_RADIUS;
-  state->turbidity = turbidity;
-  state->albedo = albedo;
-  state->elevation = elevation;
+  state.solar_radius = TERRESTRIAL_SOLAR_RADIUS;
+  state.turbidity = turbidity;
+  state.albedo = albedo;
+  state.elevation = elevation;
 
   for (uint channel = 0; channel < 3; ++channel) {
     ArHosekSkyModel_CookConfiguration(
-        datasetsXYZ[channel], state->configs[channel], turbidity, albedo, elevation);
+        datasetsXYZ[channel], state.configs[channel], turbidity, albedo, elevation);
 
-    state->radiances[channel] = ArHosekSkyModel_CookRadianceConfiguration(
+    state.radiances[channel] = ArHosekSkyModel_CookRadianceConfiguration(
         datasetsXYZRad[channel], turbidity, albedo, elevation);
   }
 

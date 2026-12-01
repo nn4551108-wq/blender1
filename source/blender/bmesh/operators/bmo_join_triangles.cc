@@ -255,14 +255,14 @@ static float quad_calc_error(const float v1[3],
  * \param e: An edge to be merged. It must be manifold and have triangles on either side.
  * \param r_v_quad: An array of vertices to return the corners.
  */
-static void bm_edge_to_quad_verts(const BMEdge *e, const BMVert *r_v_quad[4])
+static void bm_edge_to_quad_verts(const BMEdge &e, const BMVert *r_v_quad[4])
 {
-  BLI_assert(BM_edge_is_manifold(e));
-  BLI_assert(e->l->f->len == 3 && e->l->radial_next->f->len == 3);
-  r_v_quad[0] = e->l->v;
-  r_v_quad[1] = e->l->radial_next->prev->v;
-  r_v_quad[2] = e->l->next->v;
-  r_v_quad[3] = e->l->prev->v;
+  BLI_assert(BM_edge_is_manifold(&e));
+  BLI_assert(e.l->f->len == 3 && e.l->radial_next->f->len == 3);
+  r_v_quad[0] = e.l->v;
+  r_v_quad[1] = e.l->radial_next->prev->v;
+  r_v_quad[2] = e.l->next->v;
+  r_v_quad[3] = e.l->prev->v;
 }
 
 /* -------------------------------------------------------------------- */
@@ -299,13 +299,13 @@ struct DelimitData {
 }  // namespace
 
 /** Determines if the loop custom-data is contiguous. */
-static bool bm_edge_is_contiguous_loop_cd_all(const BMEdge *e, const DelimitData_CD *delimit_data)
+static bool bm_edge_is_contiguous_loop_cd_all(const BMEdge *e, const DelimitData_CD &delimit_data)
 {
   int cd_offset;
-  for (cd_offset = delimit_data->cd_offset; cd_offset < delimit_data->cd_offset_end;
-       cd_offset += delimit_data->cd_size)
+  for (cd_offset = delimit_data.cd_offset; cd_offset < delimit_data.cd_offset_end;
+       cd_offset += delimit_data.cd_size)
   {
-    if (BM_edge_is_contiguous_loop_cd(e, delimit_data->cd_type, cd_offset) == false) {
+    if (BM_edge_is_contiguous_loop_cd(e, delimit_data.cd_type, cd_offset) == false) {
       return false;
     }
   }
@@ -314,16 +314,16 @@ static bool bm_edge_is_contiguous_loop_cd_all(const BMEdge *e, const DelimitData
 }
 
 /** Looks up delimit data from custom data. Used to delimit by color or UV. */
-static bool bm_edge_delimit_cdata(CustomData *ldata,
+static bool bm_edge_delimit_cdata(const CustomData &ldata,
                                   eCustomDataType type,
-                                  DelimitData_CD *r_delim_cd)
+                                  DelimitData_CD &r_delim_cd)
 {
   const int layer_len = CustomData_number_of_layers(ldata, type);
-  r_delim_cd->cd_type = type;
-  r_delim_cd->cd_size = CustomData_sizeof(eCustomDataType(r_delim_cd->cd_type));
-  r_delim_cd->cd_offset = CustomData_get_n_offset(ldata, type, 0);
-  r_delim_cd->cd_offset_end = r_delim_cd->cd_offset + (r_delim_cd->cd_size * layer_len);
-  return (r_delim_cd->cd_offset != -1);
+  r_delim_cd.cd_type = type;
+  r_delim_cd.cd_size = CustomData_sizeof(eCustomDataType(r_delim_cd.cd_type));
+  r_delim_cd.cd_offset = CustomData_get_n_offset(ldata, type, 0);
+  r_delim_cd.cd_offset_end = r_delim_cd.cd_offset + (r_delim_cd.cd_size * layer_len);
+  return (r_delim_cd.cd_offset != -1);
 }
 
 /**
@@ -332,15 +332,15 @@ static bool bm_edge_delimit_cdata(CustomData *ldata,
  * \param bm: The mesh to provide UV or color data.
  * \param op: The operator to provide the parameters.
  */
-static DelimitData bm_edge_delmimit_data_from_op(BMesh *bm, BMOperator *op)
+static DelimitData bm_edge_delmimit_data_from_op(const BMesh &bm, BMOperator &op)
 {
   DelimitData delimit_data = {0};
-  delimit_data.do_seam = BMO_slot_bool_get(op->slots_in, "cmp_seam");
-  delimit_data.do_sharp = BMO_slot_bool_get(op->slots_in, "cmp_sharp");
-  delimit_data.do_mat = BMO_slot_bool_get(op->slots_in, "cmp_materials");
+  delimit_data.do_seam = BMO_slot_bool_get(op.slots_in, "cmp_seam");
+  delimit_data.do_sharp = BMO_slot_bool_get(op.slots_in, "cmp_sharp");
+  delimit_data.do_mat = BMO_slot_bool_get(op.slots_in, "cmp_materials");
 
   /* Determine if angle face processing occurs and its parameters. */
-  float angle_face = BMO_slot_float_get(op->slots_in, "angle_face_threshold");
+  float angle_face = BMO_slot_float_get(op.slots_in, "angle_face_threshold");
   if (angle_face < DEG2RADF(180.0f)) {
     delimit_data.angle_face = angle_face;
     delimit_data.angle_face__cos = cosf(angle_face);
@@ -351,7 +351,7 @@ static DelimitData bm_edge_delmimit_data_from_op(BMesh *bm, BMOperator *op)
   }
 
   /* Determine if angle shape processing occurs and its parameters. */
-  float angle_shape = BMO_slot_float_get(op->slots_in, "angle_shape_threshold");
+  float angle_shape = BMO_slot_float_get(op.slots_in, "angle_shape_threshold");
   if (angle_shape < DEG2RADF(180.0f)) {
     delimit_data.angle_shape = angle_shape;
     delimit_data.do_angle_shape = true;
@@ -360,24 +360,22 @@ static DelimitData bm_edge_delmimit_data_from_op(BMesh *bm, BMOperator *op)
     delimit_data.do_angle_shape = false;
   }
 
-  if (BMO_slot_bool_get(op->slots_in, "cmp_uvs") &&
-      bm_edge_delimit_cdata(
-          &bm->ldata, CD_PROP_FLOAT2, &delimit_data.cdata[delimit_data.cdata_len]))
+  if (BMO_slot_bool_get(op.slots_in, "cmp_uvs") &&
+      bm_edge_delimit_cdata(bm.ldata, CD_PROP_FLOAT2, delimit_data.cdata[delimit_data.cdata_len]))
   {
     delimit_data.cdata_len += 1;
   }
 
   delimit_data.cdata[delimit_data.cdata_len].cd_offset = -1;
-  if (BMO_slot_bool_get(op->slots_in, "cmp_vcols") &&
+  if (BMO_slot_bool_get(op.slots_in, "cmp_vcols") &&
       bm_edge_delimit_cdata(
-          &bm->ldata, CD_PROP_BYTE_COLOR, &delimit_data.cdata[delimit_data.cdata_len]))
+          bm.ldata, CD_PROP_BYTE_COLOR, delimit_data.cdata[delimit_data.cdata_len]))
   {
     delimit_data.cdata_len += 1;
   }
   delimit_data.cdata[delimit_data.cdata_len].cd_offset = -1;
-  if (BMO_slot_bool_get(op->slots_in, "cmp_vcols") &&
-      bm_edge_delimit_cdata(
-          &bm->ldata, CD_PROP_COLOR, &delimit_data.cdata[delimit_data.cdata_len]))
+  if (BMO_slot_bool_get(op.slots_in, "cmp_vcols") &&
+      bm_edge_delimit_cdata(bm.ldata, CD_PROP_COLOR, delimit_data.cdata[delimit_data.cdata_len]))
   {
     delimit_data.cdata_len += 1;
   }
@@ -392,7 +390,7 @@ static DelimitData bm_edge_delmimit_data_from_op(BMesh *bm, BMOperator *op)
  * \param delimit_data: the delimit configuration
  * \return true, if the edge is a delimit edge.
  */
-static bool bm_edge_is_delimit(const BMEdge *e, const DelimitData *delimit_data)
+static bool bm_edge_is_delimit(const BMEdge *e, const DelimitData &delimit_data)
 {
   BMFace *f_a = e->l->f, *f_b = e->l->radial_next->f;
 #if 0
@@ -400,27 +398,27 @@ static bool bm_edge_is_delimit(const BMEdge *e, const DelimitData *delimit_data)
   float angle;
 #endif
 
-  if (delimit_data->do_seam && BM_elem_flag_test(e, BM_ELEM_SEAM)) {
+  if (delimit_data.do_seam && BM_elem_flag_test(e, BM_ELEM_SEAM)) {
     return true;
   }
 
-  if (delimit_data->do_sharp && (BM_elem_flag_test(e, BM_ELEM_SMOOTH) == 0)) {
+  if (delimit_data.do_sharp && (BM_elem_flag_test(e, BM_ELEM_SMOOTH) == 0)) {
     return true;
   }
 
-  if (delimit_data->do_mat && (f_a->mat_nr != f_b->mat_nr)) {
+  if (delimit_data.do_mat && (f_a->mat_nr != f_b->mat_nr)) {
     return true;
   }
 
-  if (delimit_data->do_angle_face) {
-    if (dot_v3v3(f_a->no, f_b->no) < delimit_data->angle_face__cos) {
+  if (delimit_data.do_angle_face) {
+    if (dot_v3v3(f_a->no, f_b->no) < delimit_data.angle_face__cos) {
       return true;
     }
   }
 
-  if (delimit_data->do_angle_shape) {
+  if (delimit_data.do_angle_shape) {
     const BMVert *verts[4];
-    bm_edge_to_quad_verts(e, verts);
+    bm_edge_to_quad_verts(*e, verts);
 
     /* if we're checking the shape at all, a flipped face is out of the question */
     if (is_quad_flip_v3(verts[0]->co, verts[1]->co, verts[2]->co, verts[3]->co)) {
@@ -440,22 +438,22 @@ static bool bm_edge_is_delimit(const BMEdge *e, const DelimitData *delimit_data)
     normalize_v3(edge_vecs[3]);
 
     if ((fabsf(angle_normalized_v3v3(edge_vecs[0], edge_vecs[1]) - float(M_PI_2)) >
-         delimit_data->angle_shape) ||
+         delimit_data.angle_shape) ||
         (fabsf(angle_normalized_v3v3(edge_vecs[1], edge_vecs[2]) - float(M_PI_2)) >
-         delimit_data->angle_shape) ||
+         delimit_data.angle_shape) ||
         (fabsf(angle_normalized_v3v3(edge_vecs[2], edge_vecs[3]) - float(M_PI_2)) >
-         delimit_data->angle_shape) ||
+         delimit_data.angle_shape) ||
         (fabsf(angle_normalized_v3v3(edge_vecs[3], edge_vecs[0]) - float(M_PI_2)) >
-         delimit_data->angle_shape))
+         delimit_data.angle_shape))
     {
       return true;
     }
   }
 
-  if (delimit_data->cdata_len) {
+  if (delimit_data.cdata_len) {
     int i;
-    for (i = 0; i < delimit_data->cdata_len; i++) {
-      if (!bm_edge_is_contiguous_loop_cd_all(e, &delimit_data->cdata[i])) {
+    for (i = 0; i < delimit_data.cdata_len; i++) {
+      if (!bm_edge_is_contiguous_loop_cd_all(e, delimit_data.cdata[i])) {
         return true;
       }
     }
@@ -495,7 +493,7 @@ struct JoinEdgesNeighborInfo {
  * \param e: The new merge edge to add, if it's not a duplicate.
  * \param l: The new shared loop to add, if the edge isn't a duplicate.
  */
-static void add_without_duplicates(JoinEdgesNeighborInfo &neighbor_info, BMEdge *e, BMLoop *l)
+static void add_without_duplicates(JoinEdgesNeighborInfo &neighbor_info, BMEdge *e, BMLoop &l)
 {
   BLI_assert(neighbor_info.items_num < ARRAY_SIZE(neighbor_info.items));
 
@@ -510,9 +508,9 @@ static void add_without_duplicates(JoinEdgesNeighborInfo &neighbor_info, BMEdge 
   }
 
   /* Add the edge and increase the count by 1. */
-  JoinEdgesNeighborItem *item = &neighbor_info.items[neighbor_info.items_num++];
-  item->e = e;
-  item->l = l;
+  JoinEdgesNeighborItem &item = neighbor_info.items[neighbor_info.items_num++];
+  item.e = e;
+  item.l = &l;
 }
 
 /**
@@ -521,18 +519,18 @@ static void add_without_duplicates(JoinEdgesNeighborInfo &neighbor_info, BMEdge 
  * \param neighbor_info: the collection of neighbor items to add to.
  * \param l_in_quad: The loop to add the neighboring edges of, if they check out.
  */
-static void add_neighbors(JoinEdgesNeighborInfo &neighbor_info, BMLoop *l_in_quad)
+static void add_neighbors(JoinEdgesNeighborInfo &neighbor_info, BMLoop &l_in_quad)
 {
   /* If the edge is not manifold, there is no neighboring face to process. */
-  if (!BM_edge_is_manifold(l_in_quad->e)) {
+  if (!BM_edge_is_manifold(l_in_quad.e)) {
     /* No new edges added. */
     return;
   }
 
-  BMLoop *l_in_neighbor = l_in_quad->radial_next;
+  BMLoop &l_in_neighbor = *l_in_quad.radial_next;
 
   /* If the neighboring face is not a triangle, don't process it. */
-  if (l_in_neighbor->f->len != 3) {
+  if (l_in_neighbor.f->len != 3) {
     /* No new edges added. */
     return;
   }
@@ -542,14 +540,14 @@ static void add_neighbors(JoinEdgesNeighborInfo &neighbor_info, BMLoop *l_in_qua
 #endif
 
   /* Get the other two loops of the neighboring triangle. */
-  BMLoop *l_other_arr[2] = {l_in_neighbor->prev, l_in_neighbor->next};
+  BMLoop *l_other_arr[2] = {l_in_neighbor.prev, l_in_neighbor.next};
   for (int i = 0; i < ARRAY_SIZE(l_other_arr); i++) {
-    BMLoop *l_other = l_other_arr[i];
+    BMLoop &l_other = *l_other_arr[i];
 
     /* If `l_other` is manifold, and the adjacent face is also a triangle,
      * mark it for potential improvement. */
-    if (BM_edge_is_manifold(l_other->e) && l_other->radial_next->f->len == 3) {
-      add_without_duplicates(neighbor_info, l_other->e, l_in_neighbor);
+    if (BM_edge_is_manifold(l_other.e) && l_other.radial_next->f->len == 3) {
+      add_without_duplicates(neighbor_info, l_other.e, l_in_neighbor);
     }
   }
 
@@ -571,7 +569,7 @@ static void add_neighbors(JoinEdgesNeighborInfo &neighbor_info, BMLoop *l_in_qua
  */
 static void rotate_to_plane(const JoinEdgesState &s,
                             const BMVert *quad_verts[4],
-                            const BMLoop *l_shared,
+                            const BMLoop &l_shared,
                             const float plane_normal[3],
                             float r_quad_coordinates[4][3])
 {
@@ -584,7 +582,7 @@ static void rotate_to_plane(const JoinEdgesState &s,
 #endif
 
   float rotation_axis[3];
-  sub_v3_v3v3(rotation_axis, l_shared->v->co, l_shared->next->v->co);
+  sub_v3_v3v3(rotation_axis, l_shared.v->co, l_shared.next->v->co);
   normalize_v3(rotation_axis);
 
   float quad_normal[3] = {0};
@@ -600,7 +598,7 @@ static void rotate_to_plane(const JoinEdgesState &s,
 #endif
 
   for (int i = 0; i < 4; i++) {
-    if (ELEM(quad_verts[i], l_shared->v, l_shared->next->v)) {
+    if (ELEM(quad_verts[i], l_shared.v, l_shared.next->v)) {
       /* Two coordinates of the quad match the vector that defines the axis of rotation, so they
        * don't change. */
       copy_v3_v3(r_quad_coordinates[i], quad_verts[i]->co);
@@ -608,9 +606,9 @@ static void rotate_to_plane(const JoinEdgesState &s,
     else {
       /* The other two coordinates get rotated around the axis, and so they change. */
       float local_coordinate[3];
-      sub_v3_v3v3(local_coordinate, quad_verts[i]->co, l_shared->v->co);
+      sub_v3_v3v3(local_coordinate, quad_verts[i]->co, l_shared.v->co);
       rotate_normalized_v3_v3v3fl(r_quad_coordinates[i], local_coordinate, rotation_axis, angle);
-      add_v3_v3(r_quad_coordinates[i], l_shared->v->co);
+      add_v3_v3(r_quad_coordinates[i], l_shared.v->co);
     }
   }
 }
@@ -649,7 +647,7 @@ static void rotate_to_plane(const JoinEdgesState &s,
 static float compute_alignment(const JoinEdgesState &s,
                                const float quad_a_vecs[4][3],
                                const BMVert *quad_b_verts[4],
-                               const BMLoop *l_shared,
+                               const BMLoop &l_shared,
                                const float plane_normal[3])
 {
   /* Many meshes have lots of curvature or sharp edges. Pairs of quads shouldn't be penalized
@@ -765,7 +763,7 @@ static float compute_alignment(const JoinEdgesState &s,
  */
 static void reprioritize_join(JoinEdgesState &s,
                               BMEdge *e_merge,
-                              BMLoop *l_shared,
+                              const BMLoop *l_shared,
                               float neighbor_quad_vecs[4][3],
                               const float neighbor_quad_error,
                               const float neighbor_quad_normal[3])
@@ -807,13 +805,13 @@ static void reprioritize_join(JoinEdgesState &s,
 
   /* Get the four corners of the quad that would result if we merged. */
   const BMVert *quad_verts_merge[4];
-  bm_edge_to_quad_verts(e_merge, quad_verts_merge);
+  bm_edge_to_quad_verts(*e_merge, quad_verts_merge);
 
   /* Now compute the alignment.
    * Regular grids of rectangles or trapezoids have high alignment
    * Mismatched combinations of rectangles diamonds and trapezoids have low alignment. */
   const float alignment = compute_alignment(
-      s, neighbor_quad_vecs, quad_verts_merge, l_shared, neighbor_quad_normal);
+      s, neighbor_quad_vecs, quad_verts_merge, *l_shared, neighbor_quad_normal);
 
   /* Compute how much the neighbor is better than the candidate.
    * Since the neighbor quad error is smaller, Improvement is always represented as negative. */
@@ -876,9 +874,9 @@ static void reprioritize_join(JoinEdgesState &s,
  * \param f: A quad.
  * \param f_error: The current error of the face.
  */
-static void reprioritize_face_neighbors(JoinEdgesState &s, BMFace *f, float f_error)
+static void reprioritize_face_neighbors(JoinEdgesState &s, BMFace &f, float f_error)
 {
-  BLI_assert(f->len == 4);
+  BLI_assert(f.len == 4);
 
   /* Identify any mergeable edges of any neighbor triangles that face us.
    * - Some of our four edges... might not be manifold.
@@ -890,11 +888,11 @@ static void reprioritize_face_neighbors(JoinEdgesState &s, BMFace *f, float f_er
 
   /* Get the four loops around the face. */
   BMLoop *l_quad[4];
-  BM_face_as_array_loop_quad(f, l_quad);
+  BM_face_as_array_loop_quad(&f, l_quad);
 
   /* Add the mergeable neighbors for each of those loops. */
   for (int i = 0; i < ARRAY_SIZE(l_quad); i++) {
-    add_neighbors(neighbor_info, l_quad[i]);
+    add_neighbors(neighbor_info, *l_quad[i]);
   }
 
   /* Return if there is nothing to do. */
@@ -917,8 +915,8 @@ static void reprioritize_face_neighbors(JoinEdgesState &s, BMFace *f, float f_er
                         (++s.debug_neighbor_global_count == s.debug_neighbor &&
                          s.debug_merge_limit == 0);
 #endif
-    const JoinEdgesNeighborItem *item = &neighbor_info.items[i];
-    reprioritize_join(s, item->e, item->l, quad_vecs, f_error, f->no);
+    const JoinEdgesNeighborItem &item = neighbor_info.items[i];
+    reprioritize_join(s, item.e, item.l, quad_vecs, f_error, f.no);
   }
 }
 /**
@@ -928,8 +926,8 @@ static void reprioritize_face_neighbors(JoinEdgesState &s, BMFace *f, float f_er
  * \param e: the edge to merge. It must be manifold.
  * \return the face that resulted, or nullptr if the merge was rejected.
  */
-static BMFace *bm_faces_join_pair_by_edge(BMesh *bm,
-                                          BMEdge *e
+static BMFace *bm_faces_join_pair_by_edge(BMesh &bm,
+                                          BMEdge &e
 #ifdef USE_JOIN_TRIANGLE_INTERACTIVE_TESTING
                                           ,
                                           JoinEdgesState &s
@@ -937,17 +935,17 @@ static BMFace *bm_faces_join_pair_by_edge(BMesh *bm,
 )
 {
   /* Non-manifold edges can't be merged. */
-  BLI_assert(BM_edge_is_manifold(e));
+  BLI_assert(BM_edge_is_manifold(&e));
 
   /* Identify the loops on either side of the edge which may be joined. */
-  BMLoop *l_a = e->l;
-  BMLoop *l_b = e->l->radial_next;
+  BMLoop &l_a = *e.l;
+  BMLoop *l_b = e.l->radial_next;
 
   /* If previous face merges have created quads, which now make this edge unmergeable,
    * then skip it and move on. This happens frequently and that's ok.
    * It's much easier and more efficient to just skip these edges when we encounter them,
    * than it is to try to search the heap for them and remove them preemptively. */
-  if ((l_a->f->len != 3) || (l_b->f->len != 3)) {
+  if ((l_a.f->len != 3) || (l_b->f->len != 3)) {
     return nullptr;
   }
 
@@ -968,7 +966,7 @@ static BMFace *bm_faces_join_pair_by_edge(BMesh *bm,
    * opt for rejecting the join entirely - allow other pairs to be joined instead.
    *
    * See #BM_faces_join note on `r_double`. The corners match #bm_edge_to_quad_verts winding. */
-  BMVert *v_quad[4] = {l_a->v, l_b->prev->v, l_a->next->v, l_a->prev->v};
+  BMVert *v_quad[4] = {l_a.v, l_b->prev->v, l_a.next->v, l_a.prev->v};
   if (BM_face_exists(v_quad, 4) != nullptr) [[unlikely]] {
     return nullptr;
   }
@@ -985,13 +983,13 @@ void bmo_join_triangles_exec(BMesh *bm, BMOperator *op)
   BMFace *f;
   BMEdge *e;
 
-  DelimitData delimit_data = bm_edge_delmimit_data_from_op(bm, op);
+  DelimitData delimit_data = bm_edge_delmimit_data_from_op(*bm, *op);
 
   /* Initial setup of state. */
   JoinEdgesState s = {nullptr};
   s.topo_influnce = BMO_slot_float_get(op->slots_in, "topology_influence");
   s.use_topo_influence = (s.topo_influnce != 0.0f);
-  s.edge_queue = BLI_heap_new();
+  s.edge_queue = &BLI_heap_new();
   s.select_tris_only = BMO_slot_bool_get(op->slots_in, "deselect_joined");
   if (s.use_topo_influence) {
     s.edge_queue_nodes = MEM_new_array_uninitialized<HeapNode *>(bm->totedge, __func__);
@@ -1026,11 +1024,11 @@ void bmo_join_triangles_exec(BMesh *bm, BMOperator *op)
      * and is *not* delimited, then it's a candidate to merge. */
     BMFace *f_a, *f_b;
     if (BM_edge_face_pair(e, &f_a, &f_b) && BMO_face_flag_test(bm, f_a, FACE_INPUT) &&
-        BMO_face_flag_test(bm, f_b, FACE_INPUT) && !bm_edge_is_delimit(e, &delimit_data))
+        BMO_face_flag_test(bm, f_b, FACE_INPUT) && !bm_edge_is_delimit(e, delimit_data))
     {
       /* Compute the error that would result from a merge. */
       const BMVert *e_verts[4];
-      bm_edge_to_quad_verts(e, e_verts);
+      bm_edge_to_quad_verts(*e, e_verts);
       const float merge_error = quad_calc_error(
           e_verts[0]->co, e_verts[1]->co, e_verts[2]->co, e_verts[3]->co);
 
@@ -1072,7 +1070,7 @@ void bmo_join_triangles_exec(BMesh *bm, BMOperator *op)
          * which is enough to maintain the relative priority sorting between existing quads. */
         f_error *= (2.0f - (s.topo_influnce * maximum_improvement));
 
-        reprioritize_face_neighbors(s, f, f_error);
+        reprioritize_face_neighbors(s, *f, f_error);
       }
     }
   }
@@ -1083,10 +1081,10 @@ void bmo_join_triangles_exec(BMesh *bm, BMOperator *op)
     /* Get the best merge from the priority queue.
      * Remove it from the priority queue. */
     const float f_error = BLI_heap_top_value(s.edge_queue);
-    BMEdge *e = reinterpret_cast<BMEdge *>(BLI_heap_pop_min(s.edge_queue));
+    BMEdge &e = *reinterpret_cast<BMEdge *>(BLI_heap_pop_min(s.edge_queue));
 
     /* Attempt the merge. */
-    BMFace *f_new = bm_faces_join_pair_by_edge(bm,
+    BMFace *f_new = bm_faces_join_pair_by_edge(*bm,
                                                e
 #ifdef USE_JOIN_TRIANGLE_INTERACTIVE_TESTING
                                                ,
@@ -1115,7 +1113,7 @@ void bmo_join_triangles_exec(BMesh *bm, BMOperator *op)
 
       /* Improve the neighbors on success. */
       if (s.use_topo_influence) {
-        reprioritize_face_neighbors(s, f_new, f_error);
+        reprioritize_face_neighbors(s, *f_new, f_error);
       }
     }
 
@@ -1144,7 +1142,7 @@ void bmo_join_triangles_exec(BMesh *bm, BMOperator *op)
   }
 
   /* Return the selection results. */
-  BMO_slot_buffer_from_enabled_flag(bm, op, op->slots_out, "faces.out", BM_FACE, FACE_OUT);
+  BMO_slot_buffer_from_enabled_flag(bm, *op, op->slots_out, "faces.out", BM_FACE, FACE_OUT);
 }
 
 }  // namespace blender

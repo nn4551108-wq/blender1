@@ -21,9 +21,9 @@ class SpaceNodeAccessor : public AbstractSpaceAccessor {
  public:
   SpaceNodeAccessor(SpaceNode *snode) : snode(snode) {}
 
-  blender::Image *get_image(Main *bmain) override
+  blender::Image *get_image(Main *bmain) const override
   {
-    return BKE_image_ensure_viewer(bmain, IMA_TYPE_COMPOSITE, "Viewer Node");
+    return BKE_image_ensure_viewer(*bmain, IMA_TYPE_COMPOSITE, "Viewer Node");
   }
 
   ImageUser *get_image_user() override
@@ -41,7 +41,8 @@ class SpaceNodeAccessor : public AbstractSpaceAccessor {
     BKE_image_release_ibuf(image, ibuf, lock);
   }
 
-  void get_shader_parameters(ShaderParameters &r_shader_parameters, ImBuf *ibuf) override
+  void get_shader_parameters(ShaderParameters &r_shader_parameters,
+                             const ImBuf *ibuf) const override
   {
     if ((snode->flag & SNODE_USE_ALPHA) != 0) {
       /* Show RGBA */

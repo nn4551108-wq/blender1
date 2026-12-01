@@ -267,7 +267,7 @@ std::string WM_operator_pystring_ex(bContext *C,
                                     wmOperator *op,
                                     const bool all_args,
                                     const bool macro_args,
-                                    wmOperatorType *ot,
+                                    wmOperatorType &ot,
                                     PointerRNA *opptr)
 {
   char idname_py[OP_MAX_TYPENAME];
@@ -278,7 +278,7 @@ std::string WM_operator_pystring_ex(bContext *C,
   /* Arbitrary, but can get huge string with stroke painting otherwise. */
   int max_prop_length = 10;
 
-  WM_operator_py_idname(idname_py, ot->idname);
+  WM_operator_py_idname(idname_py, ot.idname);
   ss << "bpy.ops." << idname_py << "(";
 
   if (op && op->macro.first()) {
@@ -292,7 +292,7 @@ std::string WM_operator_pystring_ex(bContext *C,
       PointerRNA *opmptr = opm->ptr;
       PointerRNA opmptr_default;
       if (opmptr == nullptr) {
-        opmptr_default = WM_operator_properties_create_ptr(opm->type);
+        opmptr_default = WM_operator_properties_create_ptr(*opm->type);
         opmptr = &opmptr_default;
       }
 
@@ -306,14 +306,14 @@ std::string WM_operator_pystring_ex(bContext *C,
       }
 
       if (opmptr == &opmptr_default) {
-        WM_operator_properties_free(&opmptr_default);
+        WM_operator_properties_free(opmptr_default);
       }
     }
   }
   else {
     /* Only to get the original props for comparisons. */
     PointerRNA opptr_default;
-    const bool macro_args_test = ot->macro.first() ? macro_args : true;
+    const bool macro_args_test = ot.macro.first() ? macro_args : true;
 
     if (opptr == nullptr) {
       opptr_default = WM_operator_properties_create_ptr(ot);
@@ -321,10 +321,10 @@ std::string WM_operator_pystring_ex(bContext *C,
     }
 
     ss << RNA_pointer_as_string_keywords(
-        C, opptr, false, all_args, macro_args_test, max_prop_length);
+        C, *opptr, false, all_args, macro_args_test, max_prop_length);
 
     if (opptr == &opptr_default) {
-      WM_operator_properties_free(&opptr_default);
+      WM_operator_properties_free(opptr_default);
     }
   }
 
@@ -334,11 +334,11 @@ std::string WM_operator_pystring_ex(bContext *C,
 }
 
 std::string WM_operator_pystring(bContext *C,
-                                 wmOperator *op,
+                                 wmOperator &op,
                                  const bool all_args,
                                  const bool macro_args)
 {
-  return WM_operator_pystring_ex(C, op, all_args, macro_args, op->type, op->ptr);
+  return WM_operator_pystring_ex(C, &op, all_args, macro_args, *op.type, op.ptr);
 }
 
 std::string WM_operator_pystring_abbreviate(std::string str, int str_len_max)
@@ -389,7 +389,7 @@ static const char *wm_context_member_from_ptr(bContext *C, const PointerRNA *ptr
 
   /* Don't get from the context store since this is normally
    * set only for the UI and not usable elsewhere. */
-  ListBaseT<LinkData> lb = CTX_data_dir_get_ex(C, false, true, true);
+  ListBaseT<LinkData> lb = CTX_data_dir_get_ex(*C, false, true, true);
   LinkData *link;
 
   const char *member_found = nullptr;
@@ -406,7 +406,7 @@ static const char *wm_context_member_from_ptr(bContext *C, const PointerRNA *ptr
     }
 
     if (ptr->owner_id == ctx_item_ptr.owner_id) {
-      const bool is_id = RNA_struct_is_ID(ctx_item_ptr.type);
+      const bool is_id = RNA_struct_is_ID(*ctx_item_ptr.type);
       if ((ptr->data == ctx_item_ptr.data) && (ptr->type == ctx_item_ptr.type)) {
         /* Found! */
         member_found = identifier;
@@ -542,12 +542,12 @@ static const char *wm_context_member_from_ptr(const bContext *C,
       case OB_DATA_SUPPORT_ID_CASE: {
 
         if (ptr_id_type == ID_AR) {
-          const bArmature *arm = id_cast<bArmature *>(ptr->owner_id);
-          if (arm->edbo != nullptr) {
-            TEST_PTR_DATA_TYPE("active_bone", RNA_EditBone, ptr, arm->act_edbone);
+          const bArmature &arm = *id_cast<bArmature *>(ptr->owner_id);
+          if (arm.edbo != nullptr) {
+            TEST_PTR_DATA_TYPE("active_bone", RNA_EditBone, ptr, arm.act_edbone);
           }
           else {
-            TEST_PTR_DATA_TYPE("active_bone", RNA_Bone, ptr, arm->act_bone);
+            TEST_PTR_DATA_TYPE("active_bone", RNA_Bone, ptr, arm.act_bone);
           }
         }
 
@@ -573,28 +573,28 @@ static const char *wm_context_member_from_ptr(const bContext *C,
       case ID_SCR: {
         CTX_TEST_PTR_ID(C, "screen", ptr->owner_id);
 
-        TEST_PTR_DATA_TYPE("area", RNA_Area, ptr, CTX_wm_area(C));
-        TEST_PTR_DATA_TYPE("region", RNA_Region, ptr, CTX_wm_region(C));
+        TEST_PTR_DATA_TYPE("area", RNA_Area, ptr, CTX_wm_area(*C));
+        TEST_PTR_DATA_TYPE("region", RNA_Region, ptr, CTX_wm_region(*C));
 
-        SpaceLink *space_data = CTX_wm_space_data(C);
+        SpaceLink *space_data = CTX_wm_space_data(*C);
         if (space_data != nullptr) {
           TEST_PTR_DATA_TYPE("space_data", RNA_Space, ptr, space_data);
 
           switch (space_data->spacetype) {
             case SPACE_VIEW3D: {
-              const View3D *v3d = reinterpret_cast<View3D *>(space_data);
-              const View3DShading *shading = &v3d->shading;
+              const View3D &v3d = *reinterpret_cast<View3D *>(space_data);
+              const View3DShading *shading = &v3d.shading;
 
-              TEST_PTR_DATA_TYPE("space_data.overlay", RNA_View3DOverlay, ptr, v3d);
+              TEST_PTR_DATA_TYPE("space_data.overlay", RNA_View3DOverlay, ptr, &v3d);
               TEST_PTR_DATA_TYPE("space_data.shading", RNA_View3DShading, ptr, shading);
-              const ARegion *region = ED_view3d_area_main_region(CTX_wm_area(C), v3d);
+              const ARegion *region = ED_view3d_area_main_region(CTX_wm_area(*C), &v3d);
               TEST_PTR_DATA_TYPE(
                   "space_data.region_3d", RNA_RegionView3D, ptr, region->regiondata);
               break;
             }
             case SPACE_GRAPH: {
-              const SpaceGraph *sipo = reinterpret_cast<SpaceGraph *>(space_data);
-              const bDopeSheet *ads = sipo->ads;
+              const SpaceGraph &sipo = *reinterpret_cast<SpaceGraph *>(space_data);
+              const bDopeSheet *ads = sipo.ads;
               TEST_PTR_DATA_TYPE("space_data.dopesheet", RNA_DopeSheet, ptr, ads);
               break;
             }
@@ -611,14 +611,14 @@ static const char *wm_context_member_from_ptr(const bContext *C,
               break;
             }
             case SPACE_NLA: {
-              const SpaceNla *snla = reinterpret_cast<SpaceNla *>(space_data);
-              const bDopeSheet *ads = snla->ads;
+              const SpaceNla &snla = *reinterpret_cast<SpaceNla *>(space_data);
+              const bDopeSheet *ads = snla.ads;
               TEST_PTR_DATA_TYPE("space_data.dopesheet", RNA_DopeSheet, ptr, ads);
               break;
             }
             case SPACE_ACTION: {
-              const SpaceAction *sact = reinterpret_cast<SpaceAction *>(space_data);
-              const bDopeSheet *ads = &sact->ads;
+              const SpaceAction &sact = *reinterpret_cast<SpaceAction *>(space_data);
+              const bDopeSheet *ads = &sact.ads;
               TEST_PTR_DATA_TYPE("space_data.dopesheet", RNA_DopeSheet, ptr, ads);
               break;
             }
@@ -648,7 +648,7 @@ static const char *wm_context_member_from_ptr(const bContext *C,
       }
       case ID_BR: {
         const enum eContextObjectMode mode = CTX_data_mode_enum(C);
-        const SpaceLink *space_data = CTX_wm_space_data(C);
+        const SpaceLink *space_data = CTX_wm_space_data(*C);
 
         if (space_data != nullptr && space_data->spacetype == SPACE_IMAGE) {
           member_id = "tool_settings.image_paint.brush";
@@ -714,21 +714,21 @@ static const char *wm_context_member_from_ptr(const bContext *C,
 #endif
 
 std::optional<std::string> WM_context_path_resolve_property_full(const bContext *C,
-                                                                 const PointerRNA *ptr,
+                                                                 const PointerRNA &ptr,
                                                                  PropertyRNA *prop,
                                                                  int index)
 {
   bool is_id;
-  const char *member_id = wm_context_member_from_ptr(C, ptr, &is_id);
+  const char *member_id = wm_context_member_from_ptr(C, &ptr, &is_id);
   if (!member_id) {
     return std::nullopt;
   }
   std::string member_id_data_path;
-  if (is_id && !RNA_struct_is_ID(ptr->type)) {
+  if (is_id && !RNA_struct_is_ID(*ptr.type)) {
     std::optional<std::string> data_path = RNA_path_from_ID_to_struct(ptr);
     if (data_path) {
       if (prop != nullptr) {
-        std::string prop_str = RNA_path_property_py(ptr, prop, index);
+        std::string prop_str = RNA_path_property_py(&ptr, *prop, index);
         if (prop_str[0] == '[') {
           member_id_data_path = fmt::format("{}.{}{}", member_id, *data_path, prop_str);
         }
@@ -743,7 +743,7 @@ std::optional<std::string> WM_context_path_resolve_property_full(const bContext 
   }
   else {
     if (prop != nullptr) {
-      std::string prop_str = RNA_path_property_py(ptr, prop, index);
+      std::string prop_str = RNA_path_property_py(&ptr, *prop, index);
       if (prop_str[0] == '[') {
         member_id_data_path = fmt::format("{}{}", member_id, prop_str);
       }
@@ -759,13 +759,13 @@ std::optional<std::string> WM_context_path_resolve_property_full(const bContext 
   return member_id_data_path;
 }
 
-std::optional<std::string> WM_context_path_resolve_full(bContext *C, const PointerRNA *ptr)
+std::optional<std::string> WM_context_path_resolve_full(const bContext *C, const PointerRNA &ptr)
 {
   return WM_context_path_resolve_property_full(C, ptr, nullptr, -1);
 }
 
-static std::optional<std::string> wm_prop_pystring_from_context(bContext *C,
-                                                                PointerRNA *ptr,
+static std::optional<std::string> wm_prop_pystring_from_context(const bContext *C,
+                                                                const PointerRNA &ptr,
                                                                 PropertyRNA *prop,
                                                                 int index)
 {
@@ -778,7 +778,7 @@ static std::optional<std::string> wm_prop_pystring_from_context(bContext *C,
 }
 
 std::optional<std::string> WM_prop_pystring_assign(bContext *C,
-                                                   PointerRNA *ptr,
+                                                   PointerRNA &ptr,
                                                    PropertyRNA *prop,
                                                    int index)
 {
@@ -795,17 +795,17 @@ std::optional<std::string> WM_prop_pystring_assign(bContext *C,
     }
   }
 
-  std::string rhs = RNA_property_as_string(C, ptr, prop, index, INT_MAX);
+  std::string rhs = RNA_property_as_string(C, ptr, *prop, index, INT_MAX);
 
   std::string ret = fmt::format("{} = {}", lhs.value(), rhs);
   return ret;
 }
 
-PointerRNA WM_operator_properties_create_ptr(wmOperatorType *ot)
+PointerRNA WM_operator_properties_create_ptr(wmOperatorType &ot)
 {
   wmWindowManager *wm = G_MAIN->wm.first();
   /* Set the ID so the context can be accessed: see #STRUCT_NO_CONTEXT_WITHOUT_OWNER_ID. */
-  return RNA_pointer_create_discrete(wm ? &wm->id : nullptr, ot->srna, nullptr);
+  return RNA_pointer_create_discrete(wm ? &wm->id : nullptr, ot.srna, nullptr);
 }
 
 PointerRNA WM_operator_properties_create(const char *opstring)
@@ -813,7 +813,7 @@ PointerRNA WM_operator_properties_create(const char *opstring)
   wmOperatorType *ot = WM_operatortype_find(opstring, false);
 
   if (ot) {
-    return WM_operator_properties_create_ptr(ot);
+    return WM_operator_properties_create_ptr(*ot);
   }
   wmWindowManager *wm = G_MAIN->wm.first();
   /* Set the ID so the context can be accessed: see #STRUCT_NO_CONTEXT_WITHOUT_OWNER_ID. */
@@ -842,7 +842,7 @@ void WM_operator_properties_alloc(PointerRNA **ptr, IDProperty **properties, con
 void WM_operator_properties_sanitize(PointerRNA *ptr, const bool no_context)
 {
   RNA_STRUCT_BEGIN (ptr, prop) {
-    switch (RNA_property_type(prop)) {
+    switch (RNA_property_type(*prop)) {
       case PROP_ENUM:
         if (no_context) {
           RNA_def_property_flag(prop, PROP_ENUM_NO_CONTEXT);
@@ -852,7 +852,7 @@ void WM_operator_properties_sanitize(PointerRNA *ptr, const bool no_context)
         }
         break;
       case PROP_POINTER: {
-        StructRNA *ptype = RNA_property_pointer_type(ptr, prop);
+        const StructRNA *ptype = RNA_property_pointer_type(ptr, prop);
 
         /* Recurse into operator properties. */
         if (RNA_struct_is_a(ptype, RNA_OperatorProperties)) {
@@ -872,9 +872,9 @@ bool WM_operator_properties_default(PointerRNA *ptr, const bool do_update)
 {
   bool changed = false;
   RNA_STRUCT_BEGIN (ptr, prop) {
-    switch (RNA_property_type(prop)) {
+    switch (RNA_property_type(*prop)) {
       case PROP_POINTER: {
-        StructRNA *ptype = RNA_property_pointer_type(ptr, prop);
+        const StructRNA *ptype = RNA_property_pointer_type(ptr, prop);
         if (ptype != RNA_Struct) {
           PointerRNA opptr = RNA_property_pointer_get(ptr, prop);
           changed |= WM_operator_properties_default(&opptr, do_update);
@@ -883,7 +883,7 @@ bool WM_operator_properties_default(PointerRNA *ptr, const bool do_update)
       }
       default:
         if ((do_update == false) || (RNA_property_is_set(ptr, prop) == false)) {
-          if (RNA_property_reset(nullptr, ptr, prop, -1)) {
+          if (RNA_property_reset(nullptr, *ptr, *prop, -1)) {
             changed = true;
           }
         }
@@ -895,39 +895,39 @@ bool WM_operator_properties_default(PointerRNA *ptr, const bool do_update)
   return changed;
 }
 
-void WM_operator_properties_reset(wmOperator *op)
+void WM_operator_properties_reset(wmOperator &op)
 {
-  if (*op->ptr) {
-    PropertyRNA *iterprop = RNA_struct_iterator_property(op->type->srna);
+  if (*op.ptr) {
+    PropertyRNA *iterprop = RNA_struct_iterator_property(op.type->srna);
 
-    RNA_PROP_BEGIN (op->ptr, itemptr, iterprop) {
-      PropertyRNA *prop = static_cast<PropertyRNA *>(itemptr.data);
+    RNA_PROP_BEGIN (op.ptr, itemptr, iterprop) {
+      PropertyRNA &prop = *static_cast<PropertyRNA *>(itemptr.data);
 
       if ((RNA_property_flag(prop) & (PROP_SKIP_SAVE | PROP_SKIP_PRESET)) == 0) {
-        const char *identifier = RNA_property_identifier(prop);
-        RNA_struct_system_idprops_unset(op->ptr, identifier);
+        const char *identifier = RNA_property_identifier(&prop);
+        RNA_struct_system_idprops_unset(*op.ptr, identifier);
       }
     }
     RNA_PROP_END;
   }
 }
 
-void WM_operator_properties_clear(PointerRNA *ptr)
+void WM_operator_properties_clear(PointerRNA &ptr)
 {
-  IDProperty *properties = static_cast<IDProperty *>(ptr->data);
+  IDProperty *properties = static_cast<IDProperty *>(ptr.data);
 
   if (properties) {
     IDP_ClearProperty(properties);
   }
 }
 
-void WM_operator_properties_free(PointerRNA *ptr)
+void WM_operator_properties_free(PointerRNA &ptr)
 {
-  IDProperty *properties = static_cast<IDProperty *>(ptr->data);
+  IDProperty *properties = static_cast<IDProperty *>(ptr.data);
 
   if (properties) {
     IDP_FreeProperty(properties);
-    ptr->data = nullptr; /* Just in case. */
+    ptr.data = nullptr; /* Just in case. */
   }
 }
 
@@ -939,29 +939,29 @@ void WM_operator_properties_free(PointerRNA *ptr)
 
 #if 1 /* May want to disable operator remembering previous state for testing. */
 
-static bool operator_last_properties_init_impl(wmOperator *op, IDProperty *last_properties)
+static bool operator_last_properties_init_impl(wmOperator &op, const IDProperty *last_properties)
 {
   bool changed = false;
   IDProperty *replaceprops = bke::idprop::create_group("wmOperatorProperties").release();
 
-  PropertyRNA *iterprop = RNA_struct_iterator_property(op->type->srna);
+  PropertyRNA *iterprop = RNA_struct_iterator_property(op.type->srna);
 
-  RNA_PROP_BEGIN (op->ptr, itemptr, iterprop) {
-    PropertyRNA *prop = static_cast<PropertyRNA *>(itemptr.data);
+  RNA_PROP_BEGIN (op.ptr, itemptr, iterprop) {
+    PropertyRNA &prop = *static_cast<PropertyRNA *>(itemptr.data);
     if ((RNA_property_flag(prop) & PROP_SKIP_SAVE) == 0) {
-      if (!RNA_property_is_set(op->ptr, prop)) { /* Don't override a setting already set. */
-        const char *identifier = RNA_property_identifier(prop);
-        IDProperty *idp_src = IDP_GetPropertyFromGroup(last_properties, identifier);
+      if (!RNA_property_is_set(op.ptr, &prop)) { /* Don't override a setting already set. */
+        const char *identifier = RNA_property_identifier(&prop);
+        const IDProperty *idp_src = IDP_GetPropertyFromGroup(last_properties, identifier);
         if (idp_src) {
-          IDProperty *idp_dst = IDP_CopyProperty(idp_src);
+          IDProperty &idp_dst = IDP_CopyProperty(idp_src);
 
           /* NOTE: in the future this may need to be done recursively,
            * but for now RNA doesn't access nested operators. */
-          idp_dst->flag |= IDP_FLAG_GHOST;
+          idp_dst.flag |= IDP_FLAG_GHOST;
 
           /* Add to temporary group instead of immediate replace,
            * because we are iterating over this group. */
-          IDP_AddToGroup(replaceprops, idp_dst);
+          IDP_AddToGroup(replaceprops, &idp_dst);
           changed = true;
         }
       }
@@ -970,66 +970,66 @@ static bool operator_last_properties_init_impl(wmOperator *op, IDProperty *last_
   RNA_PROP_END;
 
   if (changed) {
-    CLOG_DEBUG(WM_LOG_OPERATORS, "Loading previous properties for '%s'", op->type->idname);
+    CLOG_DEBUG(WM_LOG_OPERATORS, "Loading previous properties for '%s'", op.type->idname);
   }
-  IDP_MergeGroup(op->properties, replaceprops, true);
+  IDP_MergeGroup(op.properties, replaceprops, true);
   IDP_FreeProperty(replaceprops);
   return changed;
 }
 
-bool WM_operator_last_properties_init(wmOperator *op)
+bool WM_operator_last_properties_init(wmOperator &op)
 {
   bool changed = false;
-  if (op->type->last_properties) {
-    changed |= operator_last_properties_init_impl(op, op->type->last_properties);
-    for (wmOperator &opm : op->macro) {
-      IDProperty *idp_src = IDP_GetPropertyFromGroup(op->type->last_properties, opm.idname);
+  if (op.type->last_properties) {
+    changed |= operator_last_properties_init_impl(op, op.type->last_properties);
+    for (wmOperator &opm : op.macro) {
+      const IDProperty *idp_src = IDP_GetPropertyFromGroup(op.type->last_properties, opm.idname);
       if (idp_src) {
-        changed |= operator_last_properties_init_impl(&opm, idp_src);
+        changed |= operator_last_properties_init_impl(opm, idp_src);
       }
     }
   }
   return changed;
 }
 
-bool WM_operator_last_properties_store(wmOperator *op)
+bool WM_operator_last_properties_store(wmOperator &op)
 {
-  if (op->type->last_properties) {
-    IDP_FreeProperty(op->type->last_properties);
-    op->type->last_properties = nullptr;
+  if (op.type->last_properties) {
+    IDP_FreeProperty(op.type->last_properties);
+    op.type->last_properties = nullptr;
   }
 
-  if (op->properties) {
-    if (!op->properties->data.group.is_empty()) {
-      CLOG_DEBUG(WM_LOG_OPERATORS, "Storing properties for '%s'", op->type->idname);
+  if (op.properties) {
+    if (!op.properties->data.group.is_empty()) {
+      CLOG_DEBUG(WM_LOG_OPERATORS, "Storing properties for '%s'", op.type->idname);
     }
-    op->type->last_properties = IDP_CopyProperty(op->properties);
+    op.type->last_properties = &IDP_CopyProperty(op.properties);
   }
 
-  if (op->macro.first() != nullptr) {
-    for (wmOperator &opm : op->macro) {
+  if (op.macro.first() != nullptr) {
+    for (const wmOperator &opm : op.macro) {
       if (opm.properties) {
-        if (op->type->last_properties == nullptr) {
-          op->type->last_properties = bke::idprop::create_group("wmOperatorProperties").release();
+        if (op.type->last_properties == nullptr) {
+          op.type->last_properties = bke::idprop::create_group("wmOperatorProperties").release();
         }
-        IDProperty *idp_macro = IDP_CopyProperty(opm.properties);
-        STRNCPY_UTF8(idp_macro->name, opm.type->idname);
-        IDP_ReplaceInGroup(op->type->last_properties, idp_macro);
+        IDProperty &idp_macro = IDP_CopyProperty(opm.properties);
+        STRNCPY_UTF8(idp_macro.name, opm.type->idname);
+        IDP_ReplaceInGroup(op.type->last_properties, &idp_macro);
       }
     }
   }
 
-  return (op->type->last_properties != nullptr);
+  return (op.type->last_properties != nullptr);
 }
 
 #else
 
-bool WM_operator_last_properties_init(wmOperator * /*op*/)
+bool WM_operator_last_properties_init(wmOperator & /*op*/)
 {
   return false;
 }
 
-bool WM_operator_last_properties_store(wmOperator * /*op*/)
+bool WM_operator_last_properties_store(wmOperator & /*op*/)
 {
   return false;
 }
@@ -1098,7 +1098,7 @@ wmOperatorStatus WM_generic_select_modal(bContext *C, wmOperator *op, const wmEv
     /* If user moves mouse more than defined threshold, we consider select operator as
      * finished. Otherwise, it is still running until we get an 'release' event. In any
      * case, we pass through event, but select op is not finished yet. */
-    if (WM_event_drag_test_with_delta(event, drag_delta)) {
+    if (WM_event_drag_test_with_delta(*event, drag_delta)) {
       return OPERATOR_FINISHED | OPERATOR_PASS_THROUGH;
     }
     /* Important not to return anything other than PASS_THROUGH here,
@@ -1111,10 +1111,10 @@ wmOperatorStatus WM_generic_select_modal(bContext *C, wmOperator *op, const wmEv
 
 wmOperatorStatus WM_generic_select_invoke(bContext *C, wmOperator *op, const wmEvent *event)
 {
-  ARegion *region = CTX_wm_region(C);
+  const ARegion &region = *CTX_wm_region(*C);
 
   int mval[2];
-  WM_event_drag_start_mval(event, region, mval);
+  WM_event_drag_start_mval(*event, region, mval);
 
   RNA_int_set(op->ptr, "mouse_x", mval[0]);
   RNA_int_set(op->ptr, "mouse_y", mval[1]);
@@ -1126,27 +1126,27 @@ wmOperatorStatus WM_generic_select_invoke(bContext *C, wmOperator *op, const wmE
   return retval;
 }
 
-void WM_operator_view3d_unit_defaults(bContext *C, wmOperator *op)
+void WM_operator_view3d_unit_defaults(const bContext *C, wmOperator &op)
 {
-  if (op->flag & OP_IS_INVOKE) {
-    Scene *scene = CTX_data_scene(C);
-    View3D *v3d = CTX_wm_view3d(C);
+  if (op.flag & OP_IS_INVOKE) {
+    const Scene *scene = CTX_data_scene(C);
+    const View3D *v3d = CTX_wm_view3d(*C);
 
-    const float dia = v3d ? ED_view3d_grid_scale(scene, v3d, nullptr) :
-                            ED_scene_grid_scale(scene, nullptr);
+    const float dia = v3d ? ED_view3d_grid_scale(*scene, *v3d, nullptr) :
+                            ED_scene_grid_scale(*scene, nullptr);
 
     /* Always run, so the values are initialized,
      * otherwise we may get differ behavior when `dia != 1.0`. */
-    RNA_STRUCT_BEGIN (op->ptr, prop) {
-      if (RNA_property_type(prop) == PROP_FLOAT) {
-        PropertySubType pstype = RNA_property_subtype(prop);
+    RNA_STRUCT_BEGIN (op.ptr, prop) {
+      if (RNA_property_type(*prop) == PROP_FLOAT) {
+        PropertySubType pstype = RNA_property_subtype(*prop);
         if (pstype == PROP_DISTANCE) {
           /* We don't support arrays yet. */
-          BLI_assert(RNA_property_array_check(prop) == false);
+          BLI_assert(RNA_property_array_check(*prop) == false);
           /* Initialize. */
-          if (!RNA_property_is_set_ex(op->ptr, prop, false)) {
-            const float value = RNA_property_float_get_default(op->ptr, prop) * dia;
-            RNA_property_float_set(op->ptr, prop, value);
+          if (!RNA_property_is_set_ex(op.ptr, prop, false)) {
+            const float value = RNA_property_float_get_default(*op.ptr, *prop) * dia;
+            RNA_property_float_set(op.ptr, prop, value);
           }
         }
       }
@@ -1155,41 +1155,41 @@ void WM_operator_view3d_unit_defaults(bContext *C, wmOperator *op)
   }
 }
 
-int WM_operator_smooth_viewtx_get(const wmOperator *op)
+int WM_operator_smooth_viewtx_get(const wmOperator &op)
 {
-  return (op->flag & OP_IS_INVOKE && !(U.uiflag & USER_REDUCE_MOTION)) ? U.smooth_viewtx : 0;
+  return (op.flag & OP_IS_INVOKE && !(U.uiflag & USER_REDUCE_MOTION)) ? U.smooth_viewtx : 0;
 }
 
-wmOperatorStatus WM_menu_invoke_ex(bContext *C, wmOperator *op, wm::OpCallContext opcontext)
+wmOperatorStatus WM_menu_invoke_ex(bContext *C, wmOperator &op, wm::OpCallContext opcontext)
 {
-  PropertyRNA *prop = op->type->prop;
+  PropertyRNA *prop = op.type->prop;
 
   if (prop == nullptr) {
-    CLOG_ERROR(WM_LOG_OPERATORS, "'%s' has no enum property set", op->type->idname);
+    CLOG_ERROR(WM_LOG_OPERATORS, "'%s' has no enum property set", op.type->idname);
   }
-  else if (RNA_property_type(prop) != PROP_ENUM) {
+  else if (RNA_property_type(*prop) != PROP_ENUM) {
     CLOG_ERROR(WM_LOG_OPERATORS,
                "'%s', '%s' is not an enum property",
-               op->type->idname,
+               op.type->idname,
                RNA_property_identifier(prop));
   }
-  else if (RNA_property_is_set(op->ptr, prop)) {
-    const wmOperatorStatus retval = op->type->exec(C, op);
+  else if (RNA_property_is_set(op.ptr, prop)) {
+    const wmOperatorStatus retval = op.type->exec(C, &op);
     OPERATOR_RETVAL_CHECK(retval);
     return retval;
   }
   else {
-    ui::PopupMenu *pup = ui::popup_menu_begin(
-        C, WM_operatortype_name(op->type, op->ptr).c_str(), ICON_NONE);
+    ui::PopupMenu &pup = ui::popup_menu_begin(
+        C, WM_operatortype_name(*op.type, op.ptr).c_str(), ICON_NONE);
     ui::Layout &layout = *popup_menu_layout(pup);
     /* Set this so the default execution context is the same as submenus. */
     layout.operator_context_set(opcontext);
-    layout.op_enum(op->type->idname,
+    layout.op_enum(op.type->idname,
                    RNA_property_identifier(prop),
-                   static_cast<IDProperty *>(op->ptr->data),
+                   static_cast<IDProperty *>(op.ptr->data),
                    opcontext,
                    UI_ITEM_NONE);
-    popup_menu_end(C, pup);
+    popup_menu_end(*C, pup);
     return OPERATOR_INTERFACE;
   }
 
@@ -1198,7 +1198,7 @@ wmOperatorStatus WM_menu_invoke_ex(bContext *C, wmOperator *op, wm::OpCallContex
 
 wmOperatorStatus WM_menu_invoke(bContext *C, wmOperator *op, const wmEvent * /*event*/)
 {
-  return WM_menu_invoke_ex(C, op, wm::OpCallContext::InvokeRegionWin);
+  return WM_menu_invoke_ex(C, *op, wm::OpCallContext::InvokeRegionWin);
 }
 
 struct EnumSearchMenu {
@@ -1208,23 +1208,23 @@ struct EnumSearchMenu {
 /** Generic enum search invoke popup. */
 static ui::Block *wm_enum_search_menu(bContext *C, ARegion *region, void *arg)
 {
-  EnumSearchMenu *search_menu = static_cast<EnumSearchMenu *>(arg);
-  wmWindow *win = CTX_wm_window(C);
-  wmOperator *op = search_menu->op;
+  EnumSearchMenu &search_menu = *static_cast<EnumSearchMenu *>(arg);
+  wmWindow &win = *CTX_wm_window(*C);
+  wmOperator &op = *search_menu.op;
   /* `template_ID` uses `4 * widget_unit` for width,
    * we use a bit more, some items may have a suffix to show. */
   const int width = ui::searchbox_size_x();
   const int height = ui::searchbox_size_y();
   static char search[256] = "";
 
-  ui::Block *block = block_begin(C, region, "_popup", ui::EmbossType::Emboss);
+  ui::Block &block = *block_begin(*C, region, "_popup", ui::EmbossType::Emboss);
   block_flag_enable(block, ui::BLOCK_LOOP | ui::BLOCK_MOVEMOUSE_QUIT | ui::BLOCK_SEARCH_MENU);
   block_theme_style_set(block, ui::BLOCK_THEME_STYLE_POPUP);
 
   search[0] = '\0';
-  ui::Button *but = uiDefSearchButO_ptr(block,
-                                        op->type,
-                                        static_cast<IDProperty *>(op->ptr->data),
+  ui::Button &but = uiDefSearchButO_ptr(&block,
+                                        op.type,
+                                        static_cast<IDProperty *>(op.ptr->data),
                                         search,
                                         ICON_VIEWZOOM,
                                         0,
@@ -1235,14 +1235,14 @@ static ui::Block *wm_enum_search_menu(bContext *C, ARegion *region, void *arg)
 
   /* Fake button, it holds space for search items. */
   uiDefBut(
-      block, ui::ButtonType::Label, "", 0, -height, width, height, nullptr, 0, 0, std::nullopt);
+      &block, ui::ButtonType::Label, "", 0, -height, width, height, nullptr, 0, 0, std::nullopt);
 
   /* Move it downwards, mouse over button. */
   block_bounds_set_popup(block, UI_SEARCHBOX_BOUNDS, int2{0, -UI_UNIT_Y});
 
   button_focus_on_enter_event(win, but);
 
-  return block;
+  return &block;
 }
 
 wmOperatorStatus WM_enum_search_invoke(bContext *C, wmOperator *op, const wmEvent * /*event*/)
@@ -1251,11 +1251,11 @@ wmOperatorStatus WM_enum_search_invoke(bContext *C, wmOperator *op, const wmEven
   search_menu.op = op;
   /* Refreshing not supported, because operator might get freed. */
   const bool can_refresh = false;
-  popup_block_invoke_ex(C, wm_enum_search_menu, &search_menu, nullptr, can_refresh);
+  popup_block_invoke_ex(*C, wm_enum_search_menu, &search_menu, nullptr, can_refresh);
   return OPERATOR_INTERFACE;
 }
 
-wmOperatorStatus WM_operator_confirm_message_ex(bContext *C,
+wmOperatorStatus WM_operator_confirm_message_ex(bContext &C,
                                                 wmOperator *op,
                                                 const char *title,
                                                 const int icon,
@@ -1283,7 +1283,7 @@ wmOperatorStatus WM_operator_confirm_message_ex(bContext *C,
   return WM_operator_confirm_ex(C, op, IFACE_(title), nullptr, IFACE_(message), alert_icon, false);
 }
 
-wmOperatorStatus WM_operator_confirm_message(bContext *C, wmOperator *op, const char *message)
+wmOperatorStatus WM_operator_confirm_message(bContext &C, wmOperator *op, const char *message)
 {
   return WM_operator_confirm_ex(
       C, op, IFACE_(message), nullptr, IFACE_("OK"), ui::AlertIcon::None, false);
@@ -1292,38 +1292,38 @@ wmOperatorStatus WM_operator_confirm_message(bContext *C, wmOperator *op, const 
 wmOperatorStatus WM_operator_confirm(bContext *C, wmOperator *op, const wmEvent * /*event*/)
 {
   return WM_operator_confirm_ex(
-      C, op, IFACE_(op->type->name), nullptr, IFACE_("OK"), ui::AlertIcon::None, false);
+      *C, op, IFACE_(op->type->name), nullptr, IFACE_("OK"), ui::AlertIcon::None, false);
 }
 
 wmOperatorStatus WM_operator_confirm_or_exec(bContext *C,
-                                             wmOperator *op,
+                                             wmOperator &op,
                                              const wmEvent * /*event*/)
 {
-  const bool confirm = RNA_boolean_get(op->ptr, "confirm");
+  const bool confirm = RNA_boolean_get(op.ptr, "confirm");
   if (confirm) {
     return WM_operator_confirm_ex(
-        C, op, IFACE_(op->type->name), nullptr, IFACE_("OK"), ui::AlertIcon::None, false);
+        *C, &op, IFACE_(op.type->name), nullptr, IFACE_("OK"), ui::AlertIcon::None, false);
   }
-  return op->type->exec(C, op);
+  return op.type->exec(C, &op);
 }
 
-wmOperatorStatus WM_operator_filesel(bContext *C, wmOperator *op, const wmEvent * /*event*/)
+wmOperatorStatus WM_operator_filesel(bContext *C, wmOperator &op, const wmEvent * /*event*/)
 {
-  if (RNA_struct_property_is_set(op->ptr, "filepath")) {
-    return WM_operator_call_notest(C, op); /* Call exec direct. */
+  if (RNA_struct_property_is_set(op.ptr, "filepath")) {
+    return WM_operator_call_notest(C, &op); /* Call exec direct. */
   }
-  WM_event_add_fileselect(C, op);
+  WM_event_add_fileselect(C, &op);
   return OPERATOR_RUNNING_MODAL;
 }
 
-bool WM_operator_filesel_ensure_ext_imtype(wmOperator *op, const ImageFormatData *im_format)
+bool WM_operator_filesel_ensure_ext_imtype(wmOperator &op, const ImageFormatData &im_format)
 {
   char filepath[FILE_MAX];
   /* Don't nullptr check prop, this can only run on ops with a 'filepath'. */
-  PropertyRNA *prop = RNA_struct_find_property(op->ptr, "filepath");
-  RNA_property_string_get(op->ptr, prop, filepath);
+  PropertyRNA *prop = RNA_struct_find_property(op.ptr, "filepath");
+  RNA_property_string_get(*op.ptr, prop, filepath);
   if (BKE_image_path_ext_from_imformat_ensure(filepath, im_format)) {
-    RNA_property_string_set(op->ptr, prop, filepath);
+    RNA_property_string_set(*op.ptr, prop, filepath);
     /* NOTE: we could check for and update 'filename' here,
      * but so far nothing needs this. */
     return true;
@@ -1333,27 +1333,27 @@ bool WM_operator_filesel_ensure_ext_imtype(wmOperator *op, const ImageFormatData
 
 bool WM_operator_winactive(bContext *C)
 {
-  if (CTX_wm_window(C) == nullptr) {
+  if (CTX_wm_window(*C) == nullptr) {
     return false;
   }
   return true;
 }
 
-bool WM_operator_check_ui_enabled(const bContext *C, const char *idname)
+bool WM_operator_check_ui_enabled(const bContext &C, const char *idname)
 {
-  wmWindowManager *wm = CTX_wm_manager(C);
-  Scene *scene = CTX_data_scene(C);
+  const wmWindowManager *wm = CTX_wm_manager(C);
+  const Scene *scene = CTX_data_scene(&C);
 
   return !((ED_undo_is_valid(C, idname) == false) ||
-           WM_jobs_has_running(wm, scene, WM_JOB_TYPE_ANY, WM_JOB_BACKGROUND));
+           WM_jobs_has_running(*wm, scene, WM_JOB_TYPE_ANY, WM_JOB_BACKGROUND));
 }
 
-wmOperator *WM_operator_last_redo(const bContext *C)
+wmOperator *WM_operator_last_redo(const bContext &C)
 {
-  wmWindowManager *wm = CTX_wm_manager(C);
+  wmWindowManager &wm = *CTX_wm_manager(C);
 
   /* Only for operators that are registered and did an undo push. */
-  for (wmOperator &op : wm->runtime->operators.items_reversed()) {
+  for (wmOperator &op : wm.runtime->operators.items_reversed()) {
     if ((op.type->flag & OPTYPE_REGISTER) && (op.type->flag & OPTYPE_UNDO)) {
       return &op;
     }
@@ -1362,33 +1362,33 @@ wmOperator *WM_operator_last_redo(const bContext *C)
   return nullptr;
 }
 
-IDProperty *WM_operator_last_properties_ensure_idprops(wmOperatorType *ot)
+IDProperty *WM_operator_last_properties_ensure_idprops(wmOperatorType &ot)
 {
-  if (ot->last_properties == nullptr) {
-    ot->last_properties = bke::idprop::create_group("wmOperatorProperties").release();
+  if (ot.last_properties == nullptr) {
+    ot.last_properties = bke::idprop::create_group("wmOperatorProperties").release();
   }
-  return ot->last_properties;
+  return ot.last_properties;
 }
 
-void WM_operator_last_properties_ensure(wmOperatorType *ot, PointerRNA *ptr)
+void WM_operator_last_properties_ensure(wmOperatorType &ot, PointerRNA &ptr)
 {
   wmWindowManager *wm = G_MAIN->wm.first();
   IDProperty *props = WM_operator_last_properties_ensure_idprops(ot);
-  *ptr = RNA_pointer_create_discrete(wm ? &wm->id : nullptr, ot->srna, props);
+  ptr = RNA_pointer_create_discrete(wm ? &wm->id : nullptr, ot.srna, props);
 }
 
-ID *WM_operator_drop_load_path(bContext *C, wmOperator *op, const short idcode)
+ID *WM_operator_drop_load_path(const bContext *C, wmOperator &op, const short idcode)
 {
   Main *bmain = CTX_data_main(C);
   ID *id = nullptr;
 
   /* Check input variables. */
-  if (RNA_struct_property_is_set(op->ptr, "filepath")) {
-    const bool is_relative_path = RNA_boolean_get(op->ptr, "relative_path");
+  if (RNA_struct_property_is_set(op.ptr, "filepath")) {
+    const bool is_relative_path = RNA_boolean_get(op.ptr, "relative_path");
     char filepath[FILE_MAX];
     bool exists = false;
 
-    RNA_string_get(op->ptr, "filepath", filepath);
+    RNA_string_get(op.ptr, "filepath", filepath);
 
     errno = 0;
 
@@ -1400,7 +1400,7 @@ ID *WM_operator_drop_load_path(bContext *C, wmOperator *op, const short idcode)
     }
 
     if (!id) {
-      BKE_reportf(op->reports,
+      BKE_reportf(op.reports,
                   RPT_ERROR,
                   "Cannot read %s '%s': %s",
                   BKE_idtype_idcode_to_name(idcode),
@@ -1423,25 +1423,25 @@ ID *WM_operator_drop_load_path(bContext *C, wmOperator *op, const short idcode)
     return id;
   }
 
-  if (!WM_operator_properties_id_lookup_is_set(op->ptr)) {
+  if (!WM_operator_properties_id_lookup_is_set(op.ptr)) {
     return nullptr;
   }
 
   /* Lookup an already existing ID. */
-  id = WM_operator_properties_id_lookup_from_name_or_session_uid(bmain, op->ptr, ID_Type(idcode));
+  id = WM_operator_properties_id_lookup_from_name_or_session_uid(bmain, op.ptr, ID_Type(idcode));
 
   if (!id) {
     /* Print error with the name if the name is available. */
 
-    if (RNA_struct_property_is_set(op->ptr, "name")) {
+    if (RNA_struct_property_is_set(op.ptr, "name")) {
       char name[MAX_ID_NAME - 2];
-      RNA_string_get(op->ptr, "name", name);
+      RNA_string_get(op.ptr, "name", name);
       BKE_reportf(
-          op->reports, RPT_ERROR, "%s '%s' not found", BKE_idtype_idcode_to_name(idcode), name);
+          op.reports, RPT_ERROR, "%s '%s' not found", BKE_idtype_idcode_to_name(idcode), name);
       return nullptr;
     }
 
-    BKE_reportf(op->reports, RPT_ERROR, "%s not found", BKE_idtype_idcode_to_name(idcode));
+    BKE_reportf(op.reports, RPT_ERROR, "%s not found", BKE_idtype_idcode_to_name(idcode));
     return nullptr;
   }
 
@@ -1453,16 +1453,16 @@ static void wm_block_redo_cb(bContext *C, void *arg_op, int /*arg_event*/)
 {
   wmOperator *op = static_cast<wmOperator *>(arg_op);
 
-  if (op == WM_operator_last_redo(C)) {
+  if (op == WM_operator_last_redo(*C)) {
     /* Operator was already executed once? undo & repeat. */
     ED_undo_operator_repeat(C, op);
   }
   else {
     /* Operator not executed yet, call it. */
-    ED_undo_push_op(C, op);
-    wm_operator_register(C, op);
+    ED_undo_push_op(*C, *op);
+    wm_operator_register(*C, op);
 
-    WM_operator_repeat(C, op);
+    WM_operator_repeat(*C, *op);
   }
 }
 
@@ -1471,18 +1471,18 @@ static void wm_block_redo_cancel_cb(bContext *C, void *arg_op)
   wmOperator *op = static_cast<wmOperator *>(arg_op);
 
   /* If operator never got executed, free it. */
-  if (op != WM_operator_last_redo(C)) {
-    WM_operator_free(op);
+  if (op != WM_operator_last_redo(*C)) {
+    WM_operator_free(*op);
   }
 }
 
 static ui::Block *wm_block_create_redo(bContext *C, ARegion *region, void *arg_op)
 {
-  wmOperator *op = static_cast<wmOperator *>(arg_op);
-  const uiStyle *style = ui::style_get_dpi();
+  wmOperator &op = *static_cast<wmOperator *>(arg_op);
+  const uiStyle &style = *ui::style_get_dpi();
   int width = 15 * UI_UNIT_X;
 
-  ui::Block *block = block_begin(C, region, __func__, ui::EmbossType::Emboss);
+  ui::Block &block = *block_begin(*C, region, __func__, ui::EmbossType::Emboss);
   block_flag_disable(block, ui::BLOCK_LOOP);
   block_theme_style_set(block, ui::BLOCK_THEME_STYLE_REGULAR);
 
@@ -1493,10 +1493,10 @@ static ui::Block *wm_block_create_redo(bContext *C, ARegion *region, void *arg_o
 
   /* If register is not enabled, the operator gets freed on #OPERATOR_FINISHED
    * ui_apply_but_funcs_after calls #ED_undo_operator_repeat_cb and crashes. */
-  BLI_assert(op->type->flag & OPTYPE_REGISTER);
+  BLI_assert(op.type->flag & OPTYPE_REGISTER);
 
   block_func_handle_set(block, wm_block_redo_cb, arg_op);
-  popup_dummy_panel_set(region, block, op->idname);
+  popup_dummy_panel_set(*region, block, op.idname);
   ui::Layout &layout = ui::block_layout(block,
                                         ui::LayoutDirection::Vertical,
                                         ui::LayoutType::Panel,
@@ -1507,22 +1507,22 @@ static ui::Block *wm_block_create_redo(bContext *C, ARegion *region, void *arg_o
                                         0,
                                         style);
 
-  if (op == WM_operator_last_redo(C)) {
-    if (!WM_operator_check_ui_enabled(C, op->type->name)) {
+  if (&op == WM_operator_last_redo(*C)) {
+    if (!WM_operator_check_ui_enabled(*C, op.type->name)) {
       layout.enabled_set(false);
     }
   }
 
-  uiItemL_ex(&layout, WM_operatortype_name(op->type, op->ptr), ICON_NONE, true, false);
+  uiItemL_ex(layout, WM_operatortype_name(*op.type, op.ptr), ICON_NONE, true, false);
   layout.separator(0.2f, ui::LayoutSeparatorType::Line);
   layout.separator(0.5f);
 
   ui::Layout &col = layout.column(false);
-  uiTemplateOperatorPropertyButs(C, &col, op, ui::BUT_LABEL_ALIGN_NONE, 0);
+  uiTemplateOperatorPropertyButs(*C, col, op, ui::BUT_LABEL_ALIGN_NONE, 0);
 
   block_bounds_set_popup(block, 7 * UI_SCALE_FAC, nullptr);
 
-  return block;
+  return &block;
 }
 
 struct wmOpPopUp {
@@ -1543,14 +1543,14 @@ struct wmOpPopUp {
 };
 
 /* Only invoked by OK button in popups created with #wm_block_dialog_create(). */
-static void dialog_exec_cb(bContext *C, wmOpPopUp *data, ui::Block *block)
+static void dialog_exec_cb(bContext &C, wmOpPopUp &data, ui::Block &block)
 {
   wmOperator *op;
   {
     /* Execute will free the operator.
      * In this case, wm_operator_ui_popup_cancel won't run. */
-    op = data->op;
-    MEM_delete(data);
+    op = data.op;
+    MEM_delete(&data);
   }
 
   /* Explicitly set RETURN_OK flag, otherwise the menu might be canceled
@@ -1569,9 +1569,9 @@ static void dialog_exec_cb(bContext *C, wmOpPopUp *data, ui::Block *block)
 static void wm_operator_ui_popup_cancel(bContext *C, void *user_data);
 
 /* Only invoked by Cancel button in popups created with #wm_block_dialog_create(). */
-static void dialog_cancel_cb(bContext *C, wmOpPopUp *data, ui::Block *block)
+static void dialog_cancel_cb(bContext &C, wmOpPopUp *data, ui::Block &block)
 {
-  wm_operator_ui_popup_cancel(C, data);
+  wm_operator_ui_popup_cancel(&C, data);
   popup_menu_retval_set(block, ui::RETURN_CANCEL, true);
   wmWindow *win = CTX_wm_window(C);
   popup_block_close(C, win, block);
@@ -1582,54 +1582,53 @@ static void dialog_cancel_cb(bContext *C, wmOpPopUp *data, ui::Block *block)
  */
 static ui::Block *wm_block_dialog_create(bContext *C, ARegion *region, void *user_data)
 {
-  wmOpPopUp *data = static_cast<wmOpPopUp *>(user_data);
-  wmOperator *op = data->op;
-  const uiStyle *style = ui::style_get_dpi();
-  const bool small = data->size == WM_POPUP_SIZE_SMALL;
+  wmOpPopUp &data = *static_cast<wmOpPopUp *>(user_data);
+  wmOperator &op = *data.op;
+  const uiStyle &style = *ui::style_get_dpi();
+  const bool small = data.size == WM_POPUP_SIZE_SMALL;
   const short icon_size = (small ? 32 : 40) * UI_SCALE_FAC;
 
-  ui::Block *block = block_begin(C, region, __func__, ui::EmbossType::Emboss);
+  ui::Block &block = *block_begin(*C, region, __func__, ui::EmbossType::Emboss);
   block_flag_disable(block, ui::BLOCK_LOOP);
   block_theme_style_set(block, ui::BLOCK_THEME_STYLE_POPUP);
-  popup_dummy_panel_set(region, block, op->idname);
+  popup_dummy_panel_set(*region, block, op.idname);
 
-  if (data->mouse_move_quit) {
+  if (data.mouse_move_quit) {
     block_flag_enable(block, ui::BLOCK_MOVEMOUSE_QUIT);
   }
-  if (data->icon < ui::AlertIcon::None || data->icon >= ui::AlertIcon::Max) {
-    data->icon = ui::AlertIcon::Question;
+  if (data.icon < ui::AlertIcon::None || data.icon >= ui::AlertIcon::Max) {
+    data.icon = ui::AlertIcon::Question;
   }
 
   block_flag_enable(block, ui::BLOCK_KEEP_OPEN | ui::BLOCK_NUMSELECT | ui::BLOCK_POPUP);
 
-  ui::fontstyle_set(&style->widget);
+  ui::fontstyle_set(style.widget);
   /* Width based on the text lengths. */
   int text_width = std::max(
       120 * UI_SCALE_FAC,
-      BLF_width(style->widget.uifont_id, data->title.c_str(), BLF_DRAW_STR_DUMMY_MAX));
+      BLF_width(style.widget.uifont_id, data.title.c_str(), BLF_DRAW_STR_DUMMY_MAX));
 
   /* Widen the dialog to fit message lines, wrapping lines that are longer than the maximum. */
-  const std::string message = StringRef(data->message).trim();
-  const int message_width_max = std::max(data->width, 30 * UI_UNIT_X);
+  const std::string message = StringRef(data.message).trim();
+  const int message_width_max = std::max(data.width, 30 * UI_UNIT_X);
   std::istringstream message_stream(message);
   std::string line;
   while (std::getline(message_stream, line)) {
-    const int line_width = BLF_width(
-        style->widget.uifont_id, line.c_str(), BLF_DRAW_STR_DUMMY_MAX);
+    const int line_width = BLF_width(style.widget.uifont_id, line.c_str(), BLF_DRAW_STR_DUMMY_MAX);
     text_width = std::max(text_width, std::min(line_width, message_width_max));
   }
 
-  int dialog_width = std::max(text_width + int(style->columnspace * 2.5), data->width);
+  int dialog_width = std::max(text_width + int(style.columnspace * 2.5), data.width);
 
   /* Adjust width if the button text is long. */
   const int longest_button_text = std::max(
-      BLF_width(style->widget.uifont_id, data->confirm_text.c_str(), BLF_DRAW_STR_DUMMY_MAX),
-      BLF_width(style->widget.uifont_id, IFACE_("Cancel"), BLF_DRAW_STR_DUMMY_MAX));
+      BLF_width(style.widget.uifont_id, data.confirm_text.c_str(), BLF_DRAW_STR_DUMMY_MAX),
+      BLF_width(style.widget.uifont_id, IFACE_("Cancel"), BLF_DRAW_STR_DUMMY_MAX));
   dialog_width = std::max(dialog_width, 3 * longest_button_text);
 
   ui::Layout &layout = [&]() -> ui::Layout & {
-    if (data->icon != ui::AlertIcon::None) {
-      return *uiItemsAlertBox(block, style, dialog_width + icon_size, data->icon, icon_size);
+    if (data.icon != ui::AlertIcon::None) {
+      return uiItemsAlertBox(block, style, dialog_width + icon_size, data.icon, icon_size);
     }
     return ui::block_layout(block,
                             ui::LayoutDirection::Vertical,
@@ -1643,11 +1642,11 @@ static ui::Block *wm_block_dialog_create(bContext *C, ARegion *region, void *use
   }();
 
   /* Title. */
-  if (!data->title.empty()) {
-    uiItemL_ex(&layout, data->title, ICON_NONE, true, false);
+  if (!data.title.empty()) {
+    uiItemL_ex(layout, data.title, ICON_NONE, true, false);
 
     /* Line under the title if there are properties but no message body. */
-    if (data->include_properties && message.empty()) {
+    if (data.include_properties && message.empty()) {
       layout.separator(0.2f, ui::LayoutSeparatorType::Line);
     };
   }
@@ -1657,9 +1656,9 @@ static ui::Block *wm_block_dialog_create(bContext *C, ARegion *region, void *use
     layout.label_multiline(message, ICON_NONE);
   }
 
-  if (data->include_properties) {
+  if (data.include_properties) {
     layout.separator(0.5f);
-    uiTemplateOperatorPropertyButs(C, &layout, op, ui::BUT_LABEL_ALIGN_SPLIT_COLUMN, 0);
+    uiTemplateOperatorPropertyButs(*C, layout, op, ui::BUT_LABEL_ALIGN_SPLIT_COLUMN, 0);
   }
 
   layout.separator(small ? 0.1f : 1.8f);
@@ -1675,7 +1674,7 @@ static ui::Block *wm_block_dialog_create(bContext *C, ARegion *region, void *use
 
   /* Check there are no active default buttons, allowing a dialog to define its own
    * confirmation buttons which are shown instead of these, see: #124098. */
-  if (!block_has_active_default_button(layout.block())) {
+  if (!block_has_active_default_button(*layout.block())) {
     /* New column so as not to interfere with custom layouts, see: #26436. */
     ui::Layout &col = layout.column(false);
     ui::Block *col_block = col.block();
@@ -1697,121 +1696,122 @@ static ui::Block *wm_block_dialog_create(bContext *C, ARegion *region, void *use
     split.scale_y_set(small ? 1.0f : 1.2f);
 
     if (windows_layout) {
-      confirm_but = uiDefBut(col_block,
-                             ui::ButtonType::But,
-                             data->confirm_text.c_str(),
-                             0,
-                             0,
-                             0,
-                             UI_UNIT_Y,
-                             nullptr,
-                             0,
-                             0,
-                             "");
+      confirm_but = &uiDefBut(col_block,
+                              ui::ButtonType::But,
+                              data.confirm_text.c_str(),
+                              0,
+                              0,
+                              0,
+                              UI_UNIT_Y,
+                              nullptr,
+                              0,
+                              0,
+                              "");
       split.column(false);
     }
 
-    cancel_but = uiDefBut(
+    cancel_but = &uiDefBut(
         col_block, ui::ButtonType::But, IFACE_("Cancel"), 0, 0, 0, UI_UNIT_Y, nullptr, 0, 0, "");
 
     if (!windows_layout) {
       split.column(false);
-      confirm_but = uiDefBut(col_block,
-                             ui::ButtonType::But,
-                             data->confirm_text.c_str(),
-                             0,
-                             0,
-                             0,
-                             UI_UNIT_Y,
-                             nullptr,
-                             0,
-                             0,
-                             "");
+      confirm_but = &uiDefBut(col_block,
+                              ui::ButtonType::But,
+                              data.confirm_text.c_str(),
+                              0,
+                              0,
+                              0,
+                              UI_UNIT_Y,
+                              nullptr,
+                              0,
+                              0,
+                              "");
     }
 
-    button_func_set(confirm_but,
-                    [data, col_block](bContext &C) { dialog_exec_cb(&C, data, col_block); });
-    button_func_set(cancel_but,
-                    [data, col_block](bContext &C) { dialog_cancel_cb(&C, data, col_block); });
-    button_flag_enable((data->cancel_default) ? cancel_but : confirm_but, ui::BUT_ACTIVE_DEFAULT);
+    button_func_set(*confirm_but,
+                    [&data, col_block](bContext &C) { dialog_exec_cb(C, data, *col_block); });
+    button_func_set(*cancel_but,
+                    [&data, col_block](bContext &C) { dialog_cancel_cb(C, &data, *col_block); });
+    button_flag_enable(*((data.cancel_default) ? cancel_but : confirm_but),
+                       ui::BUT_ACTIVE_DEFAULT);
   }
 
   const int padding = (small ? 7 : 14) * UI_SCALE_FAC;
 
-  if (data->position == WM_POPUP_POSITION_MOUSE) {
+  if (data.position == WM_POPUP_POSITION_MOUSE) {
     const float button_center_x = windows_layout ? -0.4f : -0.90f;
     const float button_center_y = small ? 2.0f : 3.1f;
     const int bounds_offset[2] = {int(button_center_x * layout.width()),
                                   int(button_center_y * UI_UNIT_X)};
     block_bounds_set_popup(block, padding, bounds_offset);
   }
-  else if (data->position == WM_POPUP_POSITION_CENTER) {
+  else if (data.position == WM_POPUP_POSITION_CENTER) {
     block_bounds_set_centered(block, padding);
   }
 
-  return block;
+  return &block;
 }
 
 static ui::Block *wm_operator_ui_create(bContext *C, ARegion *region, void *user_data)
 {
-  wmOpPopUp *data = static_cast<wmOpPopUp *>(user_data);
-  wmOperator *op = data->op;
-  const uiStyle *style = ui::style_get_dpi();
+  wmOpPopUp &data = *static_cast<wmOpPopUp *>(user_data);
+  wmOperator &op = *data.op;
+  const uiStyle &style = *ui::style_get_dpi();
 
-  ui::Block *block = block_begin(C, region, __func__, ui::EmbossType::Emboss);
+  ui::Block &block = *block_begin(*C, region, __func__, ui::EmbossType::Emboss);
   block_flag_disable(block, ui::BLOCK_LOOP);
   block_flag_enable(block, ui::BLOCK_KEEP_OPEN | ui::BLOCK_MOVEMOUSE_QUIT | ui::BLOCK_POPUP);
-  if (data->use_numselect) {
+  if (data.use_numselect) {
     block_flag_enable(block, ui::BLOCK_NUMSELECT);
   }
   block_theme_style_set(block, ui::BLOCK_THEME_STYLE_REGULAR);
 
-  popup_dummy_panel_set(region, block, op->idname);
+  popup_dummy_panel_set(*region, block, op.idname);
 
   ui::Layout &layout = ui::block_layout(
-      block, ui::LayoutDirection::Vertical, ui::LayoutType::Panel, 0, 0, data->width, 0, 0, style);
+      block, ui::LayoutDirection::Vertical, ui::LayoutType::Panel, 0, 0, data.width, 0, 0, style);
 
   /* Since UI is defined the auto-layout args are not used. */
-  uiTemplateOperatorPropertyButs(C, &layout, op, ui::BUT_LABEL_ALIGN_COLUMN, 0);
+  uiTemplateOperatorPropertyButs(*C, layout, op, ui::BUT_LABEL_ALIGN_COLUMN, 0);
 
   block_func_set(block, nullptr, nullptr, nullptr);
 
   block_bounds_set_popup(block, 6 * UI_SCALE_FAC, nullptr);
 
-  return block;
+  return &block;
 }
 
 static void wm_operator_ui_popup_cancel(bContext *C, void *user_data)
 {
-  wmOpPopUp *data = static_cast<wmOpPopUp *>(user_data);
-  wmOperator *op = data->op;
+  wmOpPopUp &data = *static_cast<wmOpPopUp *>(user_data);
+  wmOperator *op = data.op;
 
   if (op) {
     if (op->type->cancel) {
       op->type->cancel(C, op);
     }
 
-    if (data->free_op) {
-      WM_operator_free(op);
+    if (data.free_op) {
+      WM_operator_free(*op);
     }
   }
 
-  MEM_delete(data);
+  MEM_delete(&data);
 }
 
 static void wm_operator_ui_popup_ok(bContext *C, void *arg, int retval)
 {
-  wmOpPopUp *data = static_cast<wmOpPopUp *>(arg);
-  wmOperator *op = data->op;
+  wmOpPopUp &data = *static_cast<wmOpPopUp *>(arg);
+  wmOperator *op = data.op;
 
   if (op && retval > 0) {
-    WM_operator_call_ex(C, op, true);
+    WM_operator_call_ex(*C, op, true);
   }
 
-  MEM_delete(data);
+  MEM_delete(&data);
 }
 
-wmOperatorStatus WM_operator_confirm_ex(bContext *C,
+wmOperatorStatus WM_operator_confirm_ex(bContext &C,
                                         wmOperator *op,
                                         const char *title,
                                         const char *message,
@@ -1819,42 +1819,42 @@ wmOperatorStatus WM_operator_confirm_ex(bContext *C,
                                         ui::AlertIcon icon,
                                         bool cancel_default)
 {
-  wmOpPopUp *data = MEM_new<wmOpPopUp>(__func__);
-  data->op = op;
+  wmOpPopUp &data = *MEM_new<wmOpPopUp>(__func__);
+  data.op = op;
 
   /* Larger dialog needs a wider minimum width to balance with the big icon. */
   const float min_width = (message == nullptr) ? 180.0f : 230.0f;
-  data->width = int(min_width * UI_SCALE_FAC * ui::style_get()->widget.points /
-                    UI_DEFAULT_TEXT_POINTS);
+  data.width = int(min_width * UI_SCALE_FAC * ui::style_get()->widget.points /
+                   UI_DEFAULT_TEXT_POINTS);
 
-  data->free_op = true;
-  data->title = (title == nullptr) ? WM_operatortype_name(op->type, op->ptr) : title;
-  data->message = (message == nullptr) ? std::string() : message;
-  data->confirm_text = (confirm_text == nullptr) ? IFACE_("OK") : confirm_text;
-  data->icon = icon;
-  data->size = (message == nullptr) ? WM_POPUP_SIZE_SMALL : WM_POPUP_SIZE_LARGE;
-  data->position = (message == nullptr) ? WM_POPUP_POSITION_MOUSE : WM_POPUP_POSITION_CENTER;
-  data->cancel_default = cancel_default;
-  data->mouse_move_quit = (message == nullptr) ? true : false;
-  data->include_properties = false;
+  data.free_op = true;
+  data.title = (title == nullptr) ? WM_operatortype_name(*op->type, op->ptr) : title;
+  data.message = (message == nullptr) ? std::string() : message;
+  data.confirm_text = (confirm_text == nullptr) ? IFACE_("OK") : confirm_text;
+  data.icon = icon;
+  data.size = (message == nullptr) ? WM_POPUP_SIZE_SMALL : WM_POPUP_SIZE_LARGE;
+  data.position = (message == nullptr) ? WM_POPUP_POSITION_MOUSE : WM_POPUP_POSITION_CENTER;
+  data.cancel_default = cancel_default;
+  data.mouse_move_quit = (message == nullptr) ? true : false;
+  data.include_properties = false;
 
   popup_block_ex(
-      C, wm_block_dialog_create, wm_operator_ui_popup_ok, wm_operator_ui_popup_cancel, data, op);
+      C, wm_block_dialog_create, wm_operator_ui_popup_ok, wm_operator_ui_popup_cancel, &data, op);
 
   return OPERATOR_RUNNING_MODAL;
 }
 
-wmOperatorStatus WM_operator_ui_popup(bContext *C,
+wmOperatorStatus WM_operator_ui_popup(bContext &C,
                                       wmOperator *op,
                                       int width,
                                       const bool use_numselect)
 {
-  wmOpPopUp *data = MEM_new<wmOpPopUp>(__func__);
-  data->op = op;
-  data->width = width * UI_SCALE_FAC;
-  data->use_numselect = use_numselect;
-  data->free_op = true; /* If this runs and gets registered we may want not to free it. */
-  popup_block_ex(C, wm_operator_ui_create, nullptr, wm_operator_ui_popup_cancel, data, op);
+  wmOpPopUp &data = *MEM_new<wmOpPopUp>(__func__);
+  data.op = op;
+  data.width = width * UI_SCALE_FAC;
+  data.use_numselect = use_numselect;
+  data.free_op = true; /* If this runs and gets registered we may want not to free it. */
+  popup_block_ex(C, wm_operator_ui_create, nullptr, wm_operator_ui_popup_cancel, &data, op);
   return OPERATOR_RUNNING_MODAL;
 }
 
@@ -1865,7 +1865,7 @@ wmOperatorStatus WM_operator_ui_popup(bContext *C,
  */
 static wmOperatorStatus wm_operator_props_popup_ex(
     bContext *C,
-    wmOperator *op,
+    wmOperator &op,
     const bool do_call,
     const bool do_redo,
     std::optional<std::string> title = std::nullopt,
@@ -1873,20 +1873,20 @@ static wmOperatorStatus wm_operator_props_popup_ex(
     const bool cancel_default = false,
     std::optional<std::string> message = std::nullopt)
 {
-  if ((op->type->flag & OPTYPE_REGISTER) == 0) {
-    BKE_reportf(op->reports,
+  if ((op.type->flag & OPTYPE_REGISTER) == 0) {
+    BKE_reportf(op.reports,
                 RPT_ERROR,
                 "Operator '%s' does not have register enabled, incorrect invoke function",
-                op->type->idname);
+                op.type->idname);
     return OPERATOR_CANCELLED;
   }
 
   if (do_redo) {
-    if ((op->type->flag & OPTYPE_UNDO) == 0) {
-      BKE_reportf(op->reports,
+    if ((op.type->flag & OPTYPE_UNDO) == 0) {
+      BKE_reportf(op.reports,
                   RPT_ERROR,
                   "Operator '%s' does not have undo enabled, incorrect invoke function",
-                  op->type->idname);
+                  op.type->idname);
       return OPERATOR_CANCELLED;
     }
   }
@@ -1895,20 +1895,20 @@ static wmOperatorStatus wm_operator_props_popup_ex(
    * so we require manual OK clicking in this popup. */
   if (!do_redo || !(U.uiflag & USER_GLOBALUNDO)) {
     return WM_operator_props_dialog_popup(
-        C, op, 300, title, confirm_text, cancel_default, message);
+        *C, &op, 300, title, confirm_text, cancel_default, message);
   }
 
-  popup_block_ex(C, wm_block_create_redo, nullptr, wm_block_redo_cancel_cb, op, op);
+  popup_block_ex(*C, wm_block_create_redo, nullptr, wm_block_redo_cancel_cb, &op, &op);
 
   if (do_call) {
-    wm_block_redo_cb(C, op, 0);
+    wm_block_redo_cb(C, &op, 0);
   }
 
   return OPERATOR_RUNNING_MODAL;
 }
 
 wmOperatorStatus WM_operator_props_popup_confirm_ex(bContext *C,
-                                                    wmOperator *op,
+                                                    wmOperator &op,
                                                     const wmEvent * /*event*/,
                                                     std::optional<std::string> title,
                                                     std::optional<std::string> confirm_text,
@@ -1920,7 +1920,7 @@ wmOperatorStatus WM_operator_props_popup_confirm_ex(bContext *C,
 }
 
 wmOperatorStatus WM_operator_props_popup_confirm(bContext *C,
-                                                 wmOperator *op,
+                                                 wmOperator &op,
                                                  const wmEvent * /*event*/)
 {
   return wm_operator_props_popup_ex(C, op, false, false, {}, {});
@@ -1930,15 +1930,15 @@ wmOperatorStatus WM_operator_props_popup_call(bContext *C,
                                               wmOperator *op,
                                               const wmEvent * /*event*/)
 {
-  return wm_operator_props_popup_ex(C, op, true, true);
+  return wm_operator_props_popup_ex(C, *op, true, true);
 }
 
 wmOperatorStatus WM_operator_props_popup(bContext *C, wmOperator *op, const wmEvent * /*event*/)
 {
-  return wm_operator_props_popup_ex(C, op, false, true);
+  return wm_operator_props_popup_ex(C, *op, false, true);
 }
 
-wmOperatorStatus WM_operator_props_dialog_popup(bContext *C,
+wmOperatorStatus WM_operator_props_dialog_popup(bContext &C,
                                                 wmOperator *op,
                                                 int width,
                                                 std::optional<std::string> title,
@@ -1947,47 +1947,47 @@ wmOperatorStatus WM_operator_props_dialog_popup(bContext *C,
                                                 std::optional<std::string> message,
                                                 const bool show_icon)
 {
-  wmOpPopUp *data = MEM_new<wmOpPopUp>(__func__);
-  data->op = op;
-  data->width = int(float(width) * UI_SCALE_FAC * ui::style_get()->widget.points /
-                    UI_DEFAULT_TEXT_POINTS);
-  data->free_op = true; /* If this runs and gets registered we may want not to free it. */
-  data->title = title ? std::move(*title) : WM_operatortype_name(op->type, op->ptr);
-  data->confirm_text = confirm_text ? std::move(*confirm_text) : IFACE_("OK");
-  data->message = message ? std::move(*message) : std::string();
-  data->icon = show_icon ? ui::AlertIcon::Info : ui::AlertIcon::None;
-  data->size = (show_icon || message) ? WM_POPUP_SIZE_LARGE : WM_POPUP_SIZE_SMALL;
-  data->position = (message) ? WM_POPUP_POSITION_CENTER : WM_POPUP_POSITION_MOUSE;
-  data->cancel_default = cancel_default;
-  data->mouse_move_quit = false;
-  data->include_properties = true;
+  wmOpPopUp &data = *MEM_new<wmOpPopUp>(__func__);
+  data.op = op;
+  data.width = int(float(width) * UI_SCALE_FAC * ui::style_get()->widget.points /
+                   UI_DEFAULT_TEXT_POINTS);
+  data.free_op = true; /* If this runs and gets registered we may want not to free it. */
+  data.title = title ? std::move(*title) : WM_operatortype_name(*op->type, op->ptr);
+  data.confirm_text = confirm_text ? std::move(*confirm_text) : IFACE_("OK");
+  data.message = message ? std::move(*message) : std::string();
+  data.icon = show_icon ? ui::AlertIcon::Info : ui::AlertIcon::None;
+  data.size = (show_icon || message) ? WM_POPUP_SIZE_LARGE : WM_POPUP_SIZE_SMALL;
+  data.position = (message) ? WM_POPUP_POSITION_CENTER : WM_POPUP_POSITION_MOUSE;
+  data.cancel_default = cancel_default;
+  data.mouse_move_quit = false;
+  data.include_properties = true;
 
   /* The operator is not executed until popup OK button is clicked. */
   popup_block_ex(
-      C, wm_block_dialog_create, wm_operator_ui_popup_ok, wm_operator_ui_popup_cancel, data, op);
+      C, wm_block_dialog_create, wm_operator_ui_popup_ok, wm_operator_ui_popup_cancel, &data, op);
 
   return OPERATOR_RUNNING_MODAL;
 }
 
-wmOperatorStatus WM_operator_redo_popup(bContext *C, wmOperator *op)
+wmOperatorStatus WM_operator_redo_popup(bContext *C, wmOperator &op)
 {
   /* `CTX_wm_reports(C)` because operator is on stack, not active in event system. */
-  if ((op->type->flag & OPTYPE_REGISTER) == 0) {
-    BKE_reportf(CTX_wm_reports(C),
+  if ((op.type->flag & OPTYPE_REGISTER) == 0) {
+    BKE_reportf(CTX_wm_reports(*C),
                 RPT_ERROR,
                 "Operator redo '%s' does not have register enabled, incorrect invoke function",
-                op->type->idname);
+                op.type->idname);
     return OPERATOR_CANCELLED;
   }
-  if (op->type->poll && op->type->poll(C) == 0) {
+  if (op.type->poll && op.type->poll(C) == 0) {
     BKE_reportf(
-        CTX_wm_reports(C), RPT_ERROR, "Operator redo '%s': wrong context", op->type->idname);
+        CTX_wm_reports(*C), RPT_ERROR, "Operator redo '%s': wrong context", op.type->idname);
     return OPERATOR_CANCELLED;
   }
 
   /* Operator is stored and kept alive in the window manager. So passing a pointer to the UI is
    * fine, it will remain valid. */
-  ui::popup_block_invoke(C, wm_block_create_redo, op, nullptr, op->type->srna);
+  ui::popup_block_invoke(*C, wm_block_create_redo, &op, nullptr, op.type->srna);
 
   return OPERATOR_CANCELLED;
 }
@@ -1999,7 +1999,7 @@ wmOperatorStatus WM_operator_redo_popup(bContext *C, wmOperator *op)
  * \{ */
 
 #ifdef WITH_INPUT_IME
-std::optional<wmOperatorStatus> WM_operator_IME_insert_maybe(bContext *C,
+std::optional<wmOperatorStatus> WM_operator_IME_insert_maybe(bContext &C,
                                                              wmOperator *op,
                                                              const wmEvent *event,
                                                              const char *prop_id)
@@ -2017,7 +2017,7 @@ std::optional<wmOperatorStatus> WM_operator_IME_insert_maybe(bContext *C,
     const wmIMEData *ime_data = win->runtime->ime_data;
     if (ime_data && !ime_data->result.empty()) {
       RNA_string_set(op->ptr, prop_id, ime_data->result.c_str());
-      return op->type->exec(C, op);
+      return op->type->exec(&C, op);
     }
   }
   if (win->runtime->ime_data_is_composing) {
@@ -2026,7 +2026,7 @@ std::optional<wmOperatorStatus> WM_operator_IME_insert_maybe(bContext *C,
   return std::nullopt;
 }
 
-std::optional<wmOperatorStatus> WM_operator_IME_edit_maybe(const bContext *C)
+std::optional<wmOperatorStatus> WM_operator_IME_edit_maybe(const bContext &C)
 {
   const wmWindow *win = CTX_wm_window(C);
   if (win && win->runtime->ime_data_is_composing) {
@@ -2047,8 +2047,8 @@ std::optional<wmOperatorStatus> WM_operator_IME_edit_maybe(const bContext *C)
 static wmOperatorStatus wm_debug_menu_exec(bContext *C, wmOperator *op)
 {
   G.debug_value = RNA_int_get(op->ptr, "debug_value");
-  ED_screen_refresh(C, CTX_wm_manager(C), CTX_wm_window(C));
-  WM_event_add_notifier(C, NC_WINDOW, nullptr);
+  ED_screen_refresh(C, CTX_wm_manager(*C), *CTX_wm_window(*C));
+  WM_event_add_notifier(*C, NC_WINDOW, nullptr);
 
   return OPERATOR_FINISHED;
 }
@@ -2058,7 +2058,7 @@ static wmOperatorStatus wm_debug_menu_invoke(bContext *C,
                                              const wmEvent * /*event*/)
 {
   RNA_int_set(op->ptr, "debug_value", G.debug_value);
-  return WM_operator_props_dialog_popup(C, op, 250, IFACE_("Set Debug Value"), IFACE_("Set"));
+  return WM_operator_props_dialog_popup(*C, op, 250, IFACE_("Set Debug Value"), IFACE_("Set"));
 }
 
 static void WM_OT_debug_menu(wmOperatorType *ot)
@@ -2090,7 +2090,7 @@ static wmOperatorStatus wm_operator_defaults_exec(bContext *C, wmOperator *op)
     return OPERATOR_CANCELLED;
   }
 
-  WM_operator_properties_reset(static_cast<wmOperator *>(ptr.data));
+  WM_operator_properties_reset(*static_cast<wmOperator *>(ptr.data));
   return OPERATOR_FINISHED;
 }
 
@@ -2128,23 +2128,23 @@ static char g_search_text[256] = "";
 
 static ui::Block *wm_block_search_menu(bContext *C, ARegion *region, void *userdata)
 {
-  const SearchPopupInit_Data *init_data = static_cast<const SearchPopupInit_Data *>(userdata);
+  const SearchPopupInit_Data &init_data = *static_cast<const SearchPopupInit_Data *>(userdata);
 
-  ui::Block *block = block_begin(C, region, "_popup", ui::EmbossType::Emboss);
+  ui::Block &block = *block_begin(*C, region, "_popup", ui::EmbossType::Emboss);
   block_flag_enable(block, ui::BLOCK_LOOP | ui::BLOCK_MOVEMOUSE_QUIT | ui::BLOCK_SEARCH_MENU);
   block_theme_style_set(block, ui::BLOCK_THEME_STYLE_POPUP);
 
-  ui::Button *but = uiDefSearchBut(
-      block, g_search_text, ICON_VIEWZOOM, 0, 0, init_data->size[0], UI_UNIT_Y, "");
+  ui::Button &but = uiDefSearchBut(
+      &block, g_search_text, ICON_VIEWZOOM, 0, 0, init_data.size[0], UI_UNIT_Y, "");
 
-  if (init_data->search_type == SEARCH_TYPE_OPERATOR) {
+  if (init_data.search_type == SEARCH_TYPE_OPERATOR) {
     button_func_operator_search(but);
   }
-  else if (init_data->search_type == SEARCH_TYPE_MENU) {
+  else if (init_data.search_type == SEARCH_TYPE_MENU) {
     button_func_menu_search(but);
   }
-  else if (init_data->search_type == SEARCH_TYPE_SINGLE_MENU) {
-    button_func_menu_search(but, init_data->single_menu_idname.c_str());
+  else if (init_data.search_type == SEARCH_TYPE_SINGLE_MENU) {
+    button_func_menu_search(but, init_data.single_menu_idname.c_str());
     button_flag_enable(but, ui::BUT_ACTIVATE_ON_INIT_NO_SELECT);
   }
   else {
@@ -2154,13 +2154,13 @@ static ui::Block *wm_block_search_menu(bContext *C, ARegion *region, void *userd
   button_flag_enable(but, ui::BUT_ACTIVATE_ON_INIT);
 
   /* Fake button, it holds space for search items. */
-  const int height = init_data->size[1] - UI_SEARCHBOX_BOUNDS;
-  uiDefBut(block,
+  const int height = init_data.size[1] - UI_SEARCHBOX_BOUNDS;
+  uiDefBut(&block,
            ui::ButtonType::Label,
            "",
            0,
            -height,
-           init_data->size[0],
+           init_data.size[0],
            height,
            nullptr,
            0,
@@ -2170,7 +2170,7 @@ static ui::Block *wm_block_search_menu(bContext *C, ARegion *region, void *userd
   /* Move it downwards, mouse over button. */
   block_bounds_set_popup(block, UI_SEARCHBOX_BOUNDS, int2{0, -UI_UNIT_Y});
 
-  return block;
+  return &block;
 }
 
 static wmOperatorStatus wm_search_menu_exec(bContext * /*C*/, wmOperator * /*op*/)
@@ -2183,7 +2183,7 @@ static wmOperatorStatus wm_search_menu_invoke(bContext *C, wmOperator *op, const
   /* Exception for launching via space-bar. */
   if (event->type == EVT_SPACEKEY) {
     bool ok = true;
-    ScrArea *area = CTX_wm_area(C);
+    const ScrArea *area = CTX_wm_area(*C);
     if (area) {
       if (area->spacetype == SPACE_CONSOLE) {
         /* So we can use the shortcut in the console. */
@@ -2195,7 +2195,7 @@ static wmOperatorStatus wm_search_menu_invoke(bContext *C, wmOperator *op, const
       }
     }
     else {
-      Object *editob = CTX_data_edit_object(C);
+      const Object *editob = CTX_data_edit_object(C);
       if (editob && editob->type == OB_FONT) {
         /* So we can use the space-bar for entering text. */
         ok = false;
@@ -2233,7 +2233,7 @@ static wmOperatorStatus wm_search_menu_invoke(bContext *C, wmOperator *op, const
   data.size[0] = ui::searchbox_size_x() * 2;
   data.size[1] = ui::searchbox_size_y();
 
-  popup_block_invoke_ex(C, wm_block_search_menu, &data, nullptr, false);
+  popup_block_invoke_ex(*C, wm_block_search_menu, &data, nullptr, false);
 
   return OPERATOR_INTERFACE;
 }
@@ -2287,22 +2287,22 @@ static wmOperatorStatus wm_call_menu_exec(bContext *C, wmOperator *op)
   return ui::popup_menu_invoke(C, idname, op->reports);
 }
 
-static std::string wm_call_menu_get_name(wmOperatorType *ot, PointerRNA *ptr)
+static std::string wm_call_menu_get_name(const wmOperatorType &ot, PointerRNA *ptr)
 {
   char idname[BKE_ST_MAXNAME];
   RNA_string_get(ptr, "name", idname);
-  MenuType *mt = WM_menutype_find(idname, true);
+  const MenuType *mt = WM_menutype_find(idname, true);
   return (mt) ? CTX_IFACE_(mt->translation_context, mt->label) :
-                CTX_IFACE_(ot->translation_context, ot->name);
+                CTX_IFACE_(ot.translation_context, ot.name);
 }
 
 static std::string wm_call_menu_get_description(bContext * /*C*/,
-                                                wmOperatorType * /*ot*/,
+                                                wmOperatorType & /*ot*/,
                                                 PointerRNA *ptr)
 {
   char idname[BKE_ST_MAXNAME];
   RNA_string_get(ptr, "name", idname);
-  MenuType *mt = WM_menutype_find(idname, true);
+  const MenuType *mt = WM_menutype_find(idname, true);
   if (!mt) {
     return "";
   }
@@ -2348,7 +2348,7 @@ static wmOperatorStatus wm_call_pie_menu_exec(bContext *C, wmOperator *op)
   char idname[BKE_ST_MAXNAME];
   RNA_string_get(op->ptr, "name", idname);
 
-  return ui::pie_menu_invoke(C, idname, CTX_wm_window(C)->runtime->eventstate);
+  return ui::pie_menu_invoke(C, idname, CTX_wm_window(*C)->runtime->eventstate);
 }
 
 static void WM_OT_call_menu_pie(wmOperatorType *ot)
@@ -2384,13 +2384,13 @@ static wmOperatorStatus wm_call_panel_exec(bContext *C, wmOperator *op)
   return ui::popover_panel_invoke(C, idname, keep_open, use_numselect, op->reports);
 }
 
-static std::string wm_call_panel_get_name(wmOperatorType *ot, PointerRNA *ptr)
+static std::string wm_call_panel_get_name(const wmOperatorType &ot, PointerRNA *ptr)
 {
   char idname[BKE_ST_MAXNAME];
   RNA_string_get(ptr, "name", idname);
-  PanelType *pt = WM_paneltype_find(idname, true);
+  const PanelType *pt = WM_paneltype_find(idname, true);
   return (pt) ? CTX_IFACE_(pt->translation_context, pt->label) :
-                CTX_IFACE_(ot->translation_context, ot->name);
+                CTX_IFACE_(ot.translation_context, ot.name);
 }
 
 static void WM_OT_call_panel(wmOperatorType *ot)
@@ -2470,8 +2470,8 @@ static void WM_OT_call_asset_shelf_popover(wmOperatorType *ot)
  */
 static bool wm_operator_winactive_normal(bContext *C)
 {
-  wmWindow *win = CTX_wm_window(C);
-  bScreen *screen;
+  const wmWindow *win = CTX_wm_window(*C);
+  const bScreen *screen;
 
   if (win == nullptr) {
     return false;
@@ -2488,8 +2488,8 @@ static bool wm_operator_winactive_normal(bContext *C)
 
 static bool wm_operator_winactive_not_full(bContext *C)
 {
-  wmWindow *win = CTX_wm_window(C);
-  bScreen *screen;
+  const wmWindow *win = CTX_wm_window(*C);
+  const bScreen *screen;
 
   if (win == nullptr) {
     return false;
@@ -2547,7 +2547,7 @@ static void WM_OT_window_fullscreen_toggle(wmOperatorType *ot)
 
 static wmOperatorStatus wm_exit_blender_exec(bContext *C, wmOperator * /*op*/)
 {
-  wm_exit_schedule_delayed(C);
+  wm_exit_schedule_delayed(*C);
   return OPERATOR_FINISHED;
 }
 
@@ -2556,10 +2556,10 @@ static wmOperatorStatus wm_exit_blender_invoke(bContext *C,
                                                const wmEvent * /*event*/)
 {
   if (U.uiflag & USER_SAVE_PROMPT) {
-    wm_quit_with_optional_confirmation_prompt(C, CTX_wm_window(C));
+    wm_quit_with_optional_confirmation_prompt(C, CTX_wm_window(*C));
   }
   else {
-    wm_exit_schedule_delayed(C);
+    wm_exit_schedule_delayed(*C);
   }
   return OPERATOR_FINISHED;
 }
@@ -2613,34 +2613,34 @@ static void WM_OT_console_toggle(wmOperatorType *ot)
  *
  * \{ */
 
-wmCursorOverlay *WM_cursor_overlay_activate(short space_type,
+wmCursorOverlay &WM_cursor_overlay_activate(short space_type,
                                             short region_type,
                                             wmCursorOverlayPoll poll,
                                             wmCursorOverlayDraw draw,
                                             void *customdata)
 {
-  wmWindowManager *wm = G_MAIN->wm.first();
+  wmWindowManager &wm = *G_MAIN->wm.first();
 
-  wmCursorOverlay *pc = MEM_new_zeroed<wmCursorOverlay>(__func__);
+  wmCursorOverlay &pc = *MEM_new_zeroed<wmCursorOverlay>(__func__);
 
-  BLI_addtail(&wm->runtime->cursor_overlays, pc);
+  BLI_addtail(&wm.runtime->cursor_overlays, &pc);
 
-  pc->customdata = customdata;
-  pc->poll = poll;
-  pc->draw = draw;
+  pc.customdata = customdata;
+  pc.poll = poll;
+  pc.draw = draw;
 
-  pc->space_type = space_type;
-  pc->region_type = region_type;
+  pc.space_type = space_type;
+  pc.region_type = region_type;
 
   return pc;
 }
 
-bool WM_cursor_overlay_end(wmCursorOverlay *handle)
+bool WM_cursor_overlay_end(const wmCursorOverlay *handle)
 {
-  wmWindowManager *wm = G_MAIN->wm.first();
-  for (wmCursorOverlay &pc : wm->runtime->cursor_overlays) {
+  wmWindowManager &wm = *G_MAIN->wm.first();
+  for (wmCursorOverlay &pc : wm.runtime->cursor_overlays) {
     if (&pc == handle) {
-      BLI_remlink(&wm->runtime->cursor_overlays, &pc);
+      BLI_remlink(&wm.runtime->cursor_overlays, &pc);
       MEM_delete(&pc);
       return true;
     }
@@ -2648,16 +2648,16 @@ bool WM_cursor_overlay_end(wmCursorOverlay *handle)
   return false;
 }
 
-void WM_cursor_overlay_remove_by_type(wmWindowManager *wm,
+void WM_cursor_overlay_remove_by_type(wmWindowManager &wm,
                                       wmCursorOverlayDraw draw_fn,
                                       void (*free)(void *))
 {
-  for (wmCursorOverlay &pc : wm->runtime->cursor_overlays.items_mutable()) {
+  for (wmCursorOverlay &pc : wm.runtime->cursor_overlays.items_mutable()) {
     if (pc.draw == draw_fn) {
       if (free) {
         free(pc.customdata);
       }
-      BLI_remlink(&wm->runtime->cursor_overlays, &pc);
+      BLI_remlink(&wm.runtime->cursor_overlays, &pc);
       MEM_delete(&pc);
     }
   }
@@ -2708,38 +2708,38 @@ struct RadialControl {
   int init_event = 0;
 };
 
-static void radial_control_update_header(wmOperator *op, bContext *C)
+static void radial_control_update_header(wmOperator &op, const bContext &C)
 {
-  RadialControl *rc = static_cast<RadialControl *>(op->customdata);
+  const RadialControl &rc = *static_cast<RadialControl *>(op.customdata);
   char msg[UI_MAX_DRAW_STR];
   ScrArea *area = CTX_wm_area(C);
-  Scene *scene = CTX_data_scene(C);
+  const Scene *scene = CTX_data_scene(&C);
 
-  if (hasNumInput(&rc->num_input)) {
+  if (hasNumInput(rc.num_input)) {
     char num_str[NUM_STR_REP_LEN];
-    outputNumInput(&rc->num_input, num_str, scene->unit);
-    SNPRINTF_UTF8(msg, "%s: %s", RNA_property_ui_name(rc->prop), num_str);
+    outputNumInput(rc.num_input, num_str, scene->unit);
+    SNPRINTF_UTF8(msg, "%s: %s", RNA_property_ui_name(rc.prop), num_str);
   }
   else {
-    const char *ui_name = RNA_property_ui_name(rc->prop);
-    switch (rc->subtype) {
+    const char *ui_name = RNA_property_ui_name(rc.prop);
+    switch (rc.subtype) {
       case PROP_NONE:
       case PROP_DISTANCE:
       case PROP_DISTANCE_DIAMETER:
-        SNPRINTF_UTF8(msg, "%s: %0.4f", ui_name, rc->current_value);
+        SNPRINTF_UTF8(msg, "%s: %0.4f", ui_name, rc.current_value);
         break;
       case PROP_PIXEL:
       case PROP_PIXEL_DIAMETER:
-        SNPRINTF_UTF8(msg, "%s: %d", ui_name, int(rc->current_value)); /* XXX: round to nearest? */
+        SNPRINTF_UTF8(msg, "%s: %d", ui_name, int(rc.current_value)); /* XXX: round to nearest? */
         break;
       case PROP_PERCENTAGE:
-        SNPRINTF_UTF8(msg, "%s: %3.1f%%", ui_name, rc->current_value);
+        SNPRINTF_UTF8(msg, "%s: %3.1f%%", ui_name, rc.current_value);
         break;
       case PROP_FACTOR:
-        SNPRINTF_UTF8(msg, "%s: %1.3f", ui_name, rc->current_value);
+        SNPRINTF_UTF8(msg, "%s: %1.3f", ui_name, rc.current_value);
         break;
       case PROP_ANGLE:
-        SNPRINTF_UTF8(msg, "%s: %3.2f", ui_name, RAD2DEGF(rc->current_value));
+        SNPRINTF_UTF8(msg, "%s: %3.2f", ui_name, RAD2DEGF(rc.current_value));
         break;
       default:
         STRNCPY_UTF8(msg, ui_name); /* XXX: No value? */
@@ -2750,76 +2750,76 @@ static void radial_control_update_header(wmOperator *op, bContext *C)
   ED_area_status_text(area, msg);
 }
 
-static void radial_control_set_initial_mouse(RadialControl *rc, const wmEvent *event)
+static void radial_control_set_initial_mouse(RadialControl &rc, const wmEvent &event)
 {
   float d[2] = {0, 0};
   float zoom[2] = {1, 1};
 
-  copy_v2_v2_int(rc->initial_radial_center, event->xy);
-  copy_v2_v2_int(rc->initial_co, event->xy);
+  copy_v2_v2_int(rc.initial_radial_center, event.xy);
+  copy_v2_v2_int(rc.initial_co, event.xy);
 
-  switch (rc->subtype) {
+  switch (rc.subtype) {
     case PROP_NONE:
     case PROP_DISTANCE:
     case PROP_PIXEL:
-      d[0] = rc->initial_value;
+      d[0] = rc.initial_value;
       break;
     case PROP_DISTANCE_DIAMETER:
     case PROP_PIXEL_DIAMETER:
-      d[0] = rc->initial_value / 2.0f;
+      d[0] = rc.initial_value / 2.0f;
       break;
     case PROP_PERCENTAGE:
-      d[0] = (rc->initial_value) / 100.0f * WM_RADIAL_CONTROL_DISPLAY_WIDTH +
+      d[0] = (rc.initial_value) / 100.0f * WM_RADIAL_CONTROL_DISPLAY_WIDTH +
              WM_RADIAL_CONTROL_DISPLAY_MIN_SIZE;
       break;
     case PROP_FACTOR:
-      d[0] = rc->initial_value * WM_RADIAL_CONTROL_DISPLAY_WIDTH +
+      d[0] = rc.initial_value * WM_RADIAL_CONTROL_DISPLAY_WIDTH +
              WM_RADIAL_CONTROL_DISPLAY_MIN_SIZE;
       break;
     case PROP_ANGLE:
-      d[0] = WM_RADIAL_CONTROL_DISPLAY_SIZE * cosf(rc->initial_value);
-      d[1] = WM_RADIAL_CONTROL_DISPLAY_SIZE * sinf(rc->initial_value);
+      d[0] = WM_RADIAL_CONTROL_DISPLAY_SIZE * cosf(rc.initial_value);
+      d[1] = WM_RADIAL_CONTROL_DISPLAY_SIZE * sinf(rc.initial_value);
       break;
     default:
       return;
   }
 
-  if (rc->zoom_prop) {
-    RNA_property_float_get_array(&rc->zoom_ptr, rc->zoom_prop, zoom);
+  if (rc.zoom_prop) {
+    RNA_property_float_get_array(rc.zoom_ptr, rc.zoom_prop, zoom);
     d[0] *= zoom[0];
     d[1] *= zoom[1];
   }
 
-  rc->initial_radial_center[0] -= d[0];
-  rc->initial_radial_center[1] -= d[1];
+  rc.initial_radial_center[0] -= d[0];
+  rc.initial_radial_center[1] -= d[1];
 }
 
-static void radial_control_set_tex(RadialControl *rc)
+static void radial_control_set_tex(RadialControl &rc)
 {
   ImBuf *ibuf;
 
-  switch (RNA_type_to_ID_code(rc->image_id_ptr.type)) {
+  switch (RNA_type_to_ID_code(rc.image_id_ptr.type)) {
     case ID_BR:
-      if ((ibuf = BKE_brush_gen_radial_control_imbuf(static_cast<Brush *>(rc->image_id_ptr.data),
-                                                     rc->use_secondary_tex,
-                                                     !ELEM(rc->subtype,
-                                                           PROP_NONE,
-                                                           PROP_PIXEL,
-                                                           PROP_PIXEL_DIAMETER,
-                                                           PROP_DISTANCE,
-                                                           PROP_DISTANCE_DIAMETER))))
+      if ((ibuf = &BKE_brush_gen_radial_control_imbuf(*static_cast<Brush *>(rc.image_id_ptr.data),
+                                                      rc.use_secondary_tex,
+                                                      !ELEM(rc.subtype,
+                                                            PROP_NONE,
+                                                            PROP_PIXEL,
+                                                            PROP_PIXEL_DIAMETER,
+                                                            PROP_DISTANCE,
+                                                            PROP_DISTANCE_DIAMETER))))
       {
 
-        rc->texture = GPU_texture_create_2d("radial_control",
-                                            ibuf->x,
-                                            ibuf->y,
-                                            1,
-                                            gpu::TextureFormat::UNORM_8,
-                                            GPU_TEXTURE_USAGE_SHADER_READ,
-                                            ibuf->float_data());
+        rc.texture = GPU_texture_create_2d("radial_control",
+                                           ibuf->x,
+                                           ibuf->y,
+                                           1,
+                                           gpu::TextureFormat::UNORM_8,
+                                           GPU_TEXTURE_USAGE_SHADER_READ,
+                                           ibuf->float_data());
 
-        GPU_texture_filter_mode(rc->texture, true);
-        GPU_texture_swizzle_set(rc->texture, "111r");
+        GPU_texture_filter_mode(rc.texture, true);
+        GPU_texture_swizzle_set(*rc.texture, "111r");
 
         IMB_freeImBuf(ibuf);
       }
@@ -2829,38 +2829,38 @@ static void radial_control_set_tex(RadialControl *rc)
   }
 }
 
-static void radial_control_paint_tex(RadialControl *rc, float radius, float alpha)
+static void radial_control_paint_tex(RadialControl &rc, float radius, float alpha)
 {
 
   /* Set fill color. */
   float col[3] = {0, 0, 0};
-  if (rc->fill_col_prop) {
+  if (rc.fill_col_prop) {
     PointerRNA *fill_ptr;
     PropertyRNA *fill_prop;
 
-    if (rc->fill_col_override_prop &&
-        RNA_property_boolean_get(&rc->fill_col_override_test_ptr, rc->fill_col_override_test_prop))
+    if (rc.fill_col_override_prop &&
+        RNA_property_boolean_get(&rc.fill_col_override_test_ptr, rc.fill_col_override_test_prop))
     {
-      fill_ptr = &rc->fill_col_override_ptr;
-      fill_prop = rc->fill_col_override_prop;
+      fill_ptr = &rc.fill_col_override_ptr;
+      fill_prop = rc.fill_col_override_prop;
     }
     else {
-      fill_ptr = &rc->fill_col_ptr;
-      fill_prop = rc->fill_col_prop;
+      fill_ptr = &rc.fill_col_ptr;
+      fill_prop = rc.fill_col_prop;
     }
 
-    RNA_property_float_get_array(fill_ptr, fill_prop, col);
+    RNA_property_float_get_array(*fill_ptr, fill_prop, col);
   }
 
-  GPUVertFormat *format = immVertexFormat();
+  GPUVertFormat &format = immVertexFormat();
   uint pos = GPU_vertformat_attr_add(format, "pos", gpu::VertAttrType::SFLOAT_32_32);
 
-  if (rc->texture) {
+  if (rc.texture) {
     uint texCoord = GPU_vertformat_attr_add(format, "texCoord", gpu::VertAttrType::SFLOAT_32_32);
 
     /* Set up rotation if available. */
-    if (rc->rot_prop) {
-      float rot = RNA_property_float_get(&rc->rot_ptr, rc->rot_prop);
+    if (rc.rot_prop) {
+      float rot = RNA_property_float_get(&rc.rot_ptr, rc.rot_prop);
       GPU_matrix_push();
       GPU_matrix_rotate_2d(RAD2DEGF(rot));
     }
@@ -2868,7 +2868,7 @@ static void radial_control_paint_tex(RadialControl *rc, float radius, float alph
     immBindBuiltinProgram(GPU_SHADER_3D_IMAGE_COLOR);
 
     immUniformColor3fvAlpha(col, alpha);
-    immBindTexture("image", rc->texture);
+    immBindTexture("image", rc.texture);
 
     /* Draw textured quad. */
     immBegin(GPU_PRIM_TRI_FAN, 4);
@@ -2887,10 +2887,10 @@ static void radial_control_paint_tex(RadialControl *rc, float radius, float alph
 
     immEnd();
 
-    GPU_texture_unbind(rc->texture);
+    GPU_texture_unbind(rc.texture);
 
     /* Undo rotation. */
-    if (rc->rot_prop) {
+    if (rc.rot_prop) {
       GPU_matrix_pop();
     }
   }
@@ -2904,12 +2904,12 @@ static void radial_control_paint_tex(RadialControl *rc, float radius, float alph
   immUnbindProgram();
 }
 
-static void radial_control_paint_curve(uint pos, Brush *br, float radius, int line_segments)
+static void radial_control_paint_curve(uint pos, Brush &br, float radius, int line_segments)
 {
   GPU_line_width(2.0f);
   immUniformColor4f(0.8f, 0.8f, 0.8f, 0.85f);
   float step = (radius * 2.0f) / float(line_segments);
-  BKE_curvemapping_init(br->curve_distance_falloff);
+  BKE_curvemapping_init(br.curve_distance_falloff);
   immBegin(GPU_PRIM_LINES, line_segments * 2);
   for (int i = 0; i < line_segments; i++) {
     float h1 = BKE_brush_curve_strength_clamped(br, fabsf((i * step) - radius), radius);
@@ -2920,16 +2920,16 @@ static void radial_control_paint_curve(uint pos, Brush *br, float radius, int li
   immEnd();
 }
 
-static void radial_control_paint_cursor(bContext *C,
+static void radial_control_paint_cursor(bContext &C,
                                         const int2 & /*xy*/,
                                         const float2 & /*tilt*/,
                                         void *customdata)
 {
-  RadialControl *rc = static_cast<RadialControl *>(customdata);
-  const uiStyle *style = ui::style_get();
-  const uiFontStyle *fstyle = &style->widget;
-  const int fontid = fstyle->uifont_id;
-  short fstyle_points = fstyle->points;
+  RadialControl &rc = *static_cast<RadialControl *>(customdata);
+  const uiStyle &style = *ui::style_get();
+  const uiFontStyle &fstyle = style.widget;
+  const int fontid = fstyle.uifont_id;
+  short fstyle_points = fstyle.points;
   char str[WM_RADIAL_MAX_STR];
   short strdrawlen = 0;
   float strwidth, strheight;
@@ -2937,46 +2937,45 @@ static void radial_control_paint_cursor(bContext *C,
   float zoom[2], col[4] = {1.0f, 1.0f, 1.0f, 1.0f};
   float text_color[4];
 
-  switch (rc->subtype) {
+  switch (rc.subtype) {
     case PROP_NONE:
     case PROP_DISTANCE:
     case PROP_PIXEL:
-      r1 = rc->current_value;
-      r2 = rc->initial_value;
+      r1 = rc.current_value;
+      r2 = rc.initial_value;
       tex_radius = r1;
       alpha = 0.75;
       break;
     case PROP_DISTANCE_DIAMETER:
     case PROP_PIXEL_DIAMETER:
-      r1 = rc->current_value / 2.0f;
-      r2 = rc->initial_value / 2.0f;
+      r1 = rc.current_value / 2.0f;
+      r2 = rc.initial_value / 2.0f;
       tex_radius = r1;
       alpha = 0.75;
       break;
     case PROP_PERCENTAGE:
-      r1 = rc->current_value / 100.0f * WM_RADIAL_CONTROL_DISPLAY_WIDTH +
+      r1 = rc.current_value / 100.0f * WM_RADIAL_CONTROL_DISPLAY_WIDTH +
            WM_RADIAL_CONTROL_DISPLAY_MIN_SIZE;
       r2 = tex_radius = WM_RADIAL_CONTROL_DISPLAY_SIZE;
       rmin = WM_RADIAL_CONTROL_DISPLAY_MIN_SIZE;
-      SNPRINTF_UTF8(str, "%3.1f%%", rc->current_value);
+      SNPRINTF_UTF8(str, "%3.1f%%", rc.current_value);
       strdrawlen = BLI_strlen_utf8(str);
       tex_radius = r1;
       alpha = 0.75;
       break;
     case PROP_FACTOR:
-      r1 = rc->current_value * WM_RADIAL_CONTROL_DISPLAY_WIDTH +
-           WM_RADIAL_CONTROL_DISPLAY_MIN_SIZE;
+      r1 = rc.current_value * WM_RADIAL_CONTROL_DISPLAY_WIDTH + WM_RADIAL_CONTROL_DISPLAY_MIN_SIZE;
       r2 = tex_radius = WM_RADIAL_CONTROL_DISPLAY_SIZE;
       rmin = WM_RADIAL_CONTROL_DISPLAY_MIN_SIZE;
-      alpha = rc->current_value / 2.0f + 0.5f;
-      SNPRINTF_UTF8(str, "%1.3f", rc->current_value);
+      alpha = rc.current_value / 2.0f + 0.5f;
+      SNPRINTF_UTF8(str, "%1.3f", rc.current_value);
       strdrawlen = BLI_strlen_utf8(str);
       break;
     case PROP_ANGLE:
       r1 = r2 = tex_radius = WM_RADIAL_CONTROL_DISPLAY_SIZE;
       alpha = 0.75;
       rmin = WM_RADIAL_CONTROL_DISPLAY_MIN_SIZE;
-      SNPRINTF_UTF8(str, "%3.2f", RAD2DEGF(rc->current_value));
+      SNPRINTF_UTF8(str, "%3.2f", RAD2DEGF(rc.current_value));
       strdrawlen = BLI_strlen_utf8(str);
       break;
     default:
@@ -2986,16 +2985,16 @@ static void radial_control_paint_cursor(bContext *C,
   }
 
   int x, y;
-  if (rc->subtype == PROP_ANGLE) {
+  if (rc.subtype == PROP_ANGLE) {
     /* Use the initial mouse position to draw the rotation preview. This avoids starting the
      * rotation in a random direction. */
-    x = rc->initial_radial_center[0];
-    y = rc->initial_radial_center[1];
+    x = rc.initial_radial_center[0];
+    y = rc.initial_radial_center[1];
   }
   else {
     /* Keep cursor in the original place. */
-    x = rc->initial_co[0];
-    y = rc->initial_co[1];
+    x = rc.initial_co[0];
+    y = rc.initial_co[1];
   }
   GPU_matrix_translate_2f(float(x), float(y));
 
@@ -3003,8 +3002,8 @@ static void radial_control_paint_cursor(bContext *C,
   GPU_line_smooth(true);
 
   /* Apply zoom if available. */
-  if (rc->zoom_prop) {
-    RNA_property_float_get_array(&rc->zoom_ptr, rc->zoom_prop, zoom);
+  if (rc.zoom_prop) {
+    RNA_property_float_get_array(rc.zoom_ptr, rc.zoom_prop, zoom);
     GPU_matrix_scale_2fv(zoom);
   }
 
@@ -3012,27 +3011,27 @@ static void radial_control_paint_cursor(bContext *C,
   radial_control_paint_tex(rc, tex_radius, alpha);
 
   /* Set line color. */
-  if (rc->col_prop) {
-    RNA_property_float_get_array(&rc->col_ptr, rc->col_prop, col);
+  if (rc.col_prop) {
+    RNA_property_float_get_array(rc.col_ptr, rc.col_prop, col);
   }
 
-  GPUVertFormat *format = immVertexFormat();
+  GPUVertFormat &format = immVertexFormat();
   uint pos = GPU_vertformat_attr_add(format, "pos", gpu::VertAttrType::SFLOAT_32_32);
 
   immBindBuiltinProgram(GPU_SHADER_3D_UNIFORM_COLOR);
 
-  if (rc->subtype == PROP_ANGLE) {
+  if (rc.subtype == PROP_ANGLE) {
     GPU_matrix_push();
 
     /* Draw original angle line. */
-    GPU_matrix_rotate_3f(RAD2DEGF(rc->initial_value), 0.0f, 0.0f, 1.0f);
+    GPU_matrix_rotate_3f(RAD2DEGF(rc.initial_value), 0.0f, 0.0f, 1.0f);
     immBegin(GPU_PRIM_LINES, 2);
     immVertex2f(pos, float(WM_RADIAL_CONTROL_DISPLAY_MIN_SIZE), 0.0f);
     immVertex2f(pos, float(WM_RADIAL_CONTROL_DISPLAY_SIZE), 0.0f);
     immEnd();
 
     /* Draw new angle line. */
-    GPU_matrix_rotate_3f(RAD2DEGF(rc->current_value - rc->initial_value), 0.0f, 0.0f, 1.0f);
+    GPU_matrix_rotate_3f(RAD2DEGF(rc.current_value - rc.initial_value), 0.0f, 0.0f, 1.0f);
     immBegin(GPU_PRIM_LINES, 2);
     immVertex2f(pos, float(WM_RADIAL_CONTROL_DISPLAY_MIN_SIZE), 0.0f);
     immVertex2f(pos, float(WM_RADIAL_CONTROL_DISPLAY_SIZE), 0.0f);
@@ -3044,12 +3043,12 @@ static void radial_control_paint_cursor(bContext *C,
   bool draw_rounded_box = false;
   float roundness = 1.0f;
   float tip_scale_x = 1.0f;
-  if (RNA_type_to_ID_code(rc->image_id_ptr.type) == ID_BR && rc->prop &&
-      STREQ(RNA_property_identifier(rc->prop), "size"))
+  if (RNA_type_to_ID_code(rc.image_id_ptr.type) == ID_BR && rc.prop &&
+      STREQ(RNA_property_identifier(rc.prop), "size"))
   {
-    const Brush *br = static_cast<const Brush *>(rc->image_id_ptr.data);
+    const Brush *br = static_cast<const Brush *>(rc.image_id_ptr.data);
     if (br) {
-      const PaintMode paint_mode = BKE_paintmode_get_active_from_context(C);
+      const PaintMode paint_mode = BKE_paintmode_get_active_from_context(&C);
       draw_rounded_box = BKE_brush_has_cube_tip(br, paint_mode);
       roundness = br->tip_roundness;
       tip_scale_x = br->tip_scale_x;
@@ -3095,10 +3094,10 @@ static void radial_control_paint_cursor(bContext *C,
   }
 
   /* Draw curve falloff preview. */
-  if (RNA_type_to_ID_code(rc->image_id_ptr.type) == ID_BR && rc->subtype == PROP_FACTOR) {
-    Brush *br = static_cast<Brush *>(rc->image_id_ptr.data);
+  if (RNA_type_to_ID_code(rc.image_id_ptr.type) == ID_BR && rc.subtype == PROP_FACTOR) {
+    Brush *br = static_cast<Brush *>(rc.image_id_ptr.data);
     if (br) {
-      radial_control_paint_curve(pos, br, r2, 120);
+      radial_control_paint_curve(pos, *br, r2, 120);
     }
   }
 
@@ -3128,8 +3127,8 @@ enum RCPropFlags {
  *
  * \return 0 for failure, 1 for success, and also 1 if property is not set.
  */
-static int radial_control_get_path(PointerRNA *ctx_ptr,
-                                   wmOperator *op,
+static int radial_control_get_path(const PointerRNA &ctx_ptr,
+                                   wmOperator &op,
                                    const char *name,
                                    PointerRNA *r_ptr,
                                    PropertyRNA **r_prop,
@@ -3140,12 +3139,12 @@ static int radial_control_get_path(PointerRNA *ctx_ptr,
 
   /* Check flags. */
   if ((flags & RC_PROP_REQUIRE_BOOL) && (flags & RC_PROP_REQUIRE_FLOAT)) {
-    BKE_report(op->reports, RPT_ERROR, "Property cannot be both boolean and float");
+    BKE_report(op.reports, RPT_ERROR, "Property cannot be both boolean and float");
     return 0;
   }
 
   /* Get an rna string path from the operator's properties. */
-  std::string str = RNA_string_get(op->ptr, name);
+  std::string str = RNA_string_get(op.ptr, name);
   if (str.empty()) {
     if (r_prop) {
       *r_prop = nullptr;
@@ -3162,26 +3161,26 @@ static int radial_control_get_path(PointerRNA *ctx_ptr,
     if (flags & RC_PROP_ALLOW_MISSING) {
       return 1;
     }
-    BKE_reportf(op->reports, RPT_ERROR, "Could not resolve path '%s'", name);
+    BKE_reportf(op.reports, RPT_ERROR, "Could not resolve path '%s'", name);
     return 0;
   }
 
   /* Check property type. */
   if (flags & (RC_PROP_REQUIRE_BOOL | RC_PROP_REQUIRE_FLOAT)) {
-    PropertyType prop_type = RNA_property_type(*r_prop);
+    PropertyType prop_type = RNA_property_type(**r_prop);
 
     if (((flags & RC_PROP_REQUIRE_BOOL) && (prop_type != PROP_BOOLEAN)) ||
         ((flags & RC_PROP_REQUIRE_FLOAT) && (prop_type != PROP_FLOAT)))
     {
-      BKE_reportf(op->reports, RPT_ERROR, "Property from path '%s' is not a float", name);
+      BKE_reportf(op.reports, RPT_ERROR, "Property from path '%s' is not a float", name);
       return 0;
     }
   }
 
   /* Check property's array length. */
   int len;
-  if (*r_prop && (len = RNA_property_array_length(r_ptr, *r_prop)) != req_length) {
-    BKE_reportf(op->reports,
+  if (*r_prop && (len = RNA_property_array_length(r_ptr, **r_prop)) != req_length) {
+    BKE_reportf(op.reports,
                 RPT_ERROR,
                 "Property from path '%s' has length %d instead of %d",
                 name,
@@ -3195,16 +3194,16 @@ static int radial_control_get_path(PointerRNA *ctx_ptr,
 }
 
 /* Initialize the rna pointers and properties using rna paths. */
-static int radial_control_get_properties(bContext *C, wmOperator *op)
+static int radial_control_get_properties(bContext *C, wmOperator &op)
 {
-  RadialControl *rc = static_cast<RadialControl *>(op->customdata);
+  RadialControl *rc = static_cast<RadialControl *>(op.customdata);
 
   PointerRNA ctx_ptr = RNA_pointer_create_discrete(nullptr, RNA_Context, C);
 
   /* Check if we use primary or secondary path. */
   PointerRNA use_secondary_ptr;
   PropertyRNA *use_secondary_prop = nullptr;
-  if (!radial_control_get_path(&ctx_ptr,
+  if (!radial_control_get_path(ctx_ptr,
                                op,
                                "use_secondary",
                                &use_secondary_ptr,
@@ -3223,7 +3222,7 @@ static int radial_control_get_properties(bContext *C, wmOperator *op)
     data_path = "data_path_primary";
   }
 
-  if (!radial_control_get_path(&ctx_ptr, op, data_path, &rc->ptr, &rc->prop, 0, RCPropFlags(0))) {
+  if (!radial_control_get_path(ctx_ptr, op, data_path, &rc->ptr, &rc->prop, 0, RCPropFlags(0))) {
     return 0;
   }
 
@@ -3233,18 +3232,18 @@ static int radial_control_get_properties(bContext *C, wmOperator *op)
   }
 
   if (!radial_control_get_path(
-          &ctx_ptr, op, "rotation_path", &rc->rot_ptr, &rc->rot_prop, 0, RC_PROP_REQUIRE_FLOAT))
+          ctx_ptr, op, "rotation_path", &rc->rot_ptr, &rc->rot_prop, 0, RC_PROP_REQUIRE_FLOAT))
   {
     return 0;
   }
 
   if (!radial_control_get_path(
-          &ctx_ptr, op, "color_path", &rc->col_ptr, &rc->col_prop, 4, RC_PROP_REQUIRE_FLOAT))
+          ctx_ptr, op, "color_path", &rc->col_ptr, &rc->col_prop, 4, RC_PROP_REQUIRE_FLOAT))
   {
     return 0;
   }
 
-  if (!radial_control_get_path(&ctx_ptr,
+  if (!radial_control_get_path(ctx_ptr,
                                op,
                                "fill_color_path",
                                &rc->fill_col_ptr,
@@ -3255,7 +3254,7 @@ static int radial_control_get_properties(bContext *C, wmOperator *op)
     return 0;
   }
 
-  if (!radial_control_get_path(&ctx_ptr,
+  if (!radial_control_get_path(ctx_ptr,
                                op,
                                "fill_color_override_path",
                                &rc->fill_col_override_ptr,
@@ -3265,7 +3264,7 @@ static int radial_control_get_properties(bContext *C, wmOperator *op)
   {
     return 0;
   }
-  if (!radial_control_get_path(&ctx_ptr,
+  if (!radial_control_get_path(ctx_ptr,
                                op,
                                "fill_color_override_test_path",
                                &rc->fill_col_override_test_ptr,
@@ -3278,7 +3277,7 @@ static int radial_control_get_properties(bContext *C, wmOperator *op)
 
   /* Slightly ugly; allow this property to not resolve correctly.
    * Needed because 3d texture paint shares the same key-map as 2d image paint. */
-  if (!radial_control_get_path(&ctx_ptr,
+  if (!radial_control_get_path(ctx_ptr,
                                op,
                                "zoom_path",
                                &rc->zoom_ptr,
@@ -3290,33 +3289,33 @@ static int radial_control_get_properties(bContext *C, wmOperator *op)
   }
 
   if (!radial_control_get_path(
-          &ctx_ptr, op, "image_id", &rc->image_id_ptr, nullptr, 0, RCPropFlags(0)))
+          ctx_ptr, op, "image_id", &rc->image_id_ptr, nullptr, 0, RCPropFlags(0)))
   {
     return 0;
   }
   if (rc->image_id_ptr) {
     /* Extra check, pointer must be to an ID. */
-    if (!RNA_struct_is_ID(rc->image_id_ptr.type)) {
-      BKE_report(op->reports, RPT_ERROR, "Pointer from path image_id is not an ID");
+    if (!RNA_struct_is_ID(*rc->image_id_ptr.type)) {
+      BKE_report(op.reports, RPT_ERROR, "Pointer from path image_id is not an ID");
       return 0;
     }
   }
 
-  rc->use_secondary_tex = RNA_boolean_get(op->ptr, "secondary_tex");
+  rc->use_secondary_tex = RNA_boolean_get(op.ptr, "secondary_tex");
 
   return 1;
 }
 
-static void radial_control_status(bContext *C, const RadialControl *radial_control)
+static void radial_control_status(const bContext &C, const RadialControl &radial_control)
 {
-  const char *ui_name = RNA_property_ui_name(radial_control->prop);
+  const char *ui_name = RNA_property_ui_name(radial_control.prop);
 
   WorkspaceStatus status(C);
   status.item(IFACE_("Confirm"), ICON_EVENT_RETURN, ICON_MOUSE_LMB);
   status.item(IFACE_("Cancel"), ICON_EVENT_ESC, ICON_MOUSE_RMB);
   status.item(ui_name, ICON_MOUSE_MOVE);
-  status.item_bool(IFACE_("Snap"), radial_control->snap, ICON_EVENT_CTRL);
-  status.item_bool(IFACE_("Precision Mode"), radial_control->slow_mode, ICON_EVENT_SHIFT);
+  status.item_bool(IFACE_("Snap"), radial_control.snap, ICON_EVENT_CTRL);
+  status.item_bool(IFACE_("Precision Mode"), radial_control.slow_mode, ICON_EVENT_SHIFT);
 }
 
 static wmOperatorStatus radial_control_invoke(bContext *C, wmOperator *op, const wmEvent *event)
@@ -3327,18 +3326,18 @@ static wmOperatorStatus radial_control_invoke(bContext *C, wmOperator *op, const
   }
   RadialControl *rc = static_cast<RadialControl *>(op->customdata);
 
-  if (!radial_control_get_properties(C, op)) {
+  if (!radial_control_get_properties(C, *op)) {
     MEM_delete(rc);
     return OPERATOR_CANCELLED;
   }
 
   /* Get type, initial, min, and max values of the property. */
-  switch (rc->type = RNA_property_type(rc->prop)) {
+  switch (rc->type = RNA_property_type(*rc->prop)) {
     case PROP_INT: {
       int value, min, max, step;
 
       value = RNA_property_int_get(&rc->ptr, rc->prop);
-      RNA_property_int_ui_range(&rc->ptr, rc->prop, &min, &max, &step);
+      RNA_property_int_ui_range(&rc->ptr, *rc->prop, min, max, step);
 
       rc->initial_value = value;
       rc->min_value = min_ii(value, min);
@@ -3349,7 +3348,7 @@ static wmOperatorStatus radial_control_invoke(bContext *C, wmOperator *op, const
       float value, min, max, step, precision;
 
       value = RNA_property_float_get(&rc->ptr, rc->prop);
-      RNA_property_float_ui_range(&rc->ptr, rc->prop, &min, &max, &step, &precision);
+      RNA_property_float_ui_range(&rc->ptr, *rc->prop, min, max, step, precision);
 
       rc->initial_value = value;
       rc->min_value = min_ff(value, min);
@@ -3363,14 +3362,14 @@ static wmOperatorStatus radial_control_invoke(bContext *C, wmOperator *op, const
   }
 
   /* Initialize numerical input. */
-  initNumInput(&rc->num_input);
+  initNumInput(rc->num_input);
   rc->num_input.idx_max = 0;
   rc->num_input.val_flag[0] |= NUM_NO_NEGATIVE;
   rc->num_input.unit_sys = USER_UNIT_NONE;
-  rc->num_input.unit_type[0] = RNA_SUBTYPE_UNIT_VALUE(RNA_property_unit(rc->prop));
+  rc->num_input.unit_type[0] = RNA_SUBTYPE_UNIT_VALUE(RNA_property_unit(*rc->prop));
 
   /* Get subtype of property. */
-  rc->subtype = RNA_property_subtype(rc->prop);
+  rc->subtype = RNA_property_subtype(*rc->prop);
   if (!ELEM(rc->subtype,
             PROP_NONE,
             PROP_DISTANCE,
@@ -3389,34 +3388,34 @@ static wmOperatorStatus radial_control_invoke(bContext *C, wmOperator *op, const
   }
 
   rc->current_value = rc->initial_value;
-  radial_control_set_initial_mouse(rc, event);
-  radial_control_set_tex(rc);
+  radial_control_set_initial_mouse(*rc, *event);
+  radial_control_set_tex(*rc);
 
   rc->init_event = WM_userdef_event_type_from_keymap_type(event->type);
 
   /* Temporarily disable other paint cursors. */
-  wmWindowManager *wm = CTX_wm_manager(C);
-  rc->orig_cursor_overlays = wm->runtime->cursor_overlays;
-  wm->runtime->cursor_overlays.clear_no_delete();
+  wmWindowManager &wm = *CTX_wm_manager(*C);
+  rc->orig_cursor_overlays = wm.runtime->cursor_overlays;
+  wm.runtime->cursor_overlays.clear_no_delete();
 
   /* Add radial control paint cursor. */
-  rc->cursor = WM_cursor_overlay_activate(
+  rc->cursor = &WM_cursor_overlay_activate(
       SPACE_TYPE_ANY, RGN_TYPE_ANY, op->type->poll, radial_control_paint_cursor, rc);
 
   WM_event_add_modal_handler(C, op);
-  radial_control_status(C, rc);
+  radial_control_status(*C, *rc);
 
   return OPERATOR_RUNNING_MODAL;
 }
 
-static void radial_control_set_value(RadialControl *rc, float val)
+static void radial_control_set_value(RadialControl &rc, float val)
 {
-  switch (rc->type) {
+  switch (rc.type) {
     case PROP_INT:
-      RNA_property_int_set(&rc->ptr, rc->prop, val);
+      RNA_property_int_set(&rc.ptr, rc.prop, val);
       break;
     case PROP_FLOAT:
-      RNA_property_float_set(&rc->ptr, rc->prop, val);
+      RNA_property_float_set(&rc.ptr, rc.prop, val);
       break;
     default:
       break;
@@ -3425,65 +3424,65 @@ static void radial_control_set_value(RadialControl *rc, float val)
 
 static void radial_control_cancel(bContext *C, wmOperator *op)
 {
-  RadialControl *rc = static_cast<RadialControl *>(op->customdata);
-  wmWindowManager *wm = CTX_wm_manager(C);
-  ScrArea *area = CTX_wm_area(C);
+  RadialControl &rc = *static_cast<RadialControl *>(op->customdata);
+  wmWindowManager &wm = *CTX_wm_manager(*C);
+  ScrArea *area = CTX_wm_area(*C);
 
-  if (rc->dial) {
-    BLI_dial_free(rc->dial);
-    rc->dial = nullptr;
+  if (rc.dial) {
+    BLI_dial_free(rc.dial);
+    rc.dial = nullptr;
   }
 
   ED_area_status_text(area, nullptr);
   ED_workspace_status_text(C, nullptr);
 
-  WM_cursor_overlay_end(static_cast<wmCursorOverlay *>(rc->cursor));
+  WM_cursor_overlay_end(static_cast<wmCursorOverlay *>(rc.cursor));
 
   /* Restore original paint cursors. */
-  wm->runtime->cursor_overlays = rc->orig_cursor_overlays;
+  wm.runtime->cursor_overlays = rc.orig_cursor_overlays;
 
   /* Not sure if this is a good notifier to use;
    * intended purpose is to update the UI so that the
    * new value is displayed in sliders/number-fields. */
-  WM_event_add_notifier(C, NC_WINDOW, nullptr);
+  WM_event_add_notifier(*C, NC_WINDOW, nullptr);
 
-  if (rc->texture != nullptr) {
-    GPU_texture_free(rc->texture);
+  if (rc.texture != nullptr) {
+    GPU_texture_free(rc.texture);
   }
 
-  MEM_delete(rc);
+  MEM_delete(&rc);
 }
 
 static wmOperatorStatus radial_control_modal(bContext *C, wmOperator *op, const wmEvent *event)
 {
-  RadialControl *rc = static_cast<RadialControl *>(op->customdata);
+  RadialControl &rc = *static_cast<RadialControl *>(op->customdata);
   float new_value, dist = 0.0f, zoom[2];
   float delta[2];
   wmOperatorStatus ret = OPERATOR_RUNNING_MODAL;
   float angle_precision = 0.0f;
-  const bool has_numInput = hasNumInput(&rc->num_input);
+  const bool has_numInput = hasNumInput(rc.num_input);
   bool handled = false;
   float numValue;
   /* TODO: fix hard-coded events. */
 
   /* Modal numinput active, try to handle numeric inputs first... */
-  if (event->val == KM_PRESS && has_numInput && handleNumInput(C, &rc->num_input, event)) {
+  if (event->val == KM_PRESS && has_numInput && handleNumInput(C, rc.num_input, *event)) {
     handled = true;
-    applyNumInput(&rc->num_input, &numValue);
+    applyNumInput(rc.num_input, &numValue);
 
-    if (rc->subtype == PROP_ANGLE) {
+    if (rc.subtype == PROP_ANGLE) {
       numValue = fmod(numValue, 2.0f * float(M_PI));
       if (numValue < 0.0f) {
         numValue += 2.0f * float(M_PI);
       }
     }
 
-    CLAMP(numValue, rc->min_value, rc->max_value);
+    CLAMP(numValue, rc.min_value, rc.max_value);
     new_value = numValue;
 
     radial_control_set_value(rc, new_value);
-    rc->current_value = new_value;
-    radial_control_update_header(op, C);
+    rc.current_value = new_value;
+    radial_control_update_header(*op, *C);
     return OPERATOR_RUNNING_MODAL;
   }
 
@@ -3492,8 +3491,8 @@ static wmOperatorStatus radial_control_modal(bContext *C, wmOperator *op, const 
     case EVT_ESCKEY:
     case RIGHTMOUSE:
       /* Canceled; restore original value. */
-      if (rc->init_event != RIGHTMOUSE) {
-        radial_control_set_value(rc, rc->initial_value);
+      if (rc.init_event != RIGHTMOUSE) {
+        radial_control_set_value(rc, rc.initial_value);
         ret = OPERATOR_CANCELLED;
       }
       break;
@@ -3504,37 +3503,37 @@ static wmOperatorStatus radial_control_modal(bContext *C, wmOperator *op, const 
       /* Done; value already set. */
       /* Keep the RNA update separate from setting the value, for some properties this could lead
        * to a continues flickering due to invalidating the overlay texture. */
-      RNA_property_update(C, &rc->ptr, rc->prop);
+      RNA_property_update(C, &rc.ptr, rc.prop);
       ret = OPERATOR_FINISHED;
       break;
 
     case MOUSEMOVE:
       if (!has_numInput) {
-        if (rc->slow_mode) {
-          if (rc->subtype == PROP_ANGLE) {
+        if (rc.slow_mode) {
+          if (rc.subtype == PROP_ANGLE) {
             /* Calculate the initial angle here first. */
-            delta[0] = rc->initial_radial_center[0] - rc->slow_mouse[0];
-            delta[1] = rc->initial_radial_center[1] - rc->slow_mouse[1];
+            delta[0] = rc.initial_radial_center[0] - rc.slow_mouse[0];
+            delta[1] = rc.initial_radial_center[1] - rc.slow_mouse[1];
 
             /* Precision angle gets calculated from dial and gets added later. */
             angle_precision = -0.1f *
-                              BLI_dial_angle(rc->dial,
+                              BLI_dial_angle(*rc.dial,
                                              float2{float(event->xy[0]), float(event->xy[1])});
           }
           else {
-            delta[0] = rc->initial_radial_center[0] - rc->slow_mouse[0];
+            delta[0] = rc.initial_radial_center[0] - rc.slow_mouse[0];
             delta[1] = 0.0f;
 
-            if (rc->zoom_prop) {
-              RNA_property_float_get_array(&rc->zoom_ptr, rc->zoom_prop, zoom);
+            if (rc.zoom_prop) {
+              RNA_property_float_get_array(rc.zoom_ptr, rc.zoom_prop, zoom);
               delta[0] /= zoom[0];
             }
 
             dist = len_v2(delta);
 
-            delta[0] = event->xy[0] - rc->slow_mouse[0];
+            delta[0] = event->xy[0] - rc.slow_mouse[0];
 
-            if (rc->zoom_prop) {
+            if (rc.zoom_prop) {
               delta[0] /= zoom[0];
             }
 
@@ -3542,14 +3541,14 @@ static wmOperatorStatus radial_control_modal(bContext *C, wmOperator *op, const 
           }
         }
         else {
-          delta[0] = float(rc->initial_radial_center[0] - event->xy[0]);
-          delta[1] = float(rc->initial_radial_center[1] - event->xy[1]);
-          if (rc->zoom_prop) {
-            RNA_property_float_get_array(&rc->zoom_ptr, rc->zoom_prop, zoom);
+          delta[0] = float(rc.initial_radial_center[0] - event->xy[0]);
+          delta[1] = float(rc.initial_radial_center[1] - event->xy[1]);
+          if (rc.zoom_prop) {
+            RNA_property_float_get_array(rc.zoom_ptr, rc.zoom_prop, zoom);
             delta[0] /= zoom[0];
             delta[1] /= zoom[1];
           }
-          if (rc->subtype == PROP_ANGLE) {
+          if (rc.subtype == PROP_ANGLE) {
             dist = len_v2(delta);
           }
           else {
@@ -3560,19 +3559,19 @@ static wmOperatorStatus radial_control_modal(bContext *C, wmOperator *op, const 
         /* If modifying a "diameter" value (e.g. the paint mode radii), assume that we've
          * moved twice as far as we actually have to make the radius change in size in
          * sync with the cursor */
-        if (ELEM(rc->subtype, PROP_DISTANCE_DIAMETER, PROP_PIXEL_DIAMETER)) {
+        if (ELEM(rc.subtype, PROP_DISTANCE_DIAMETER, PROP_PIXEL_DIAMETER)) {
           dist *= 2.0f;
         }
 
         /* Calculate new value and apply snapping. */
-        switch (rc->subtype) {
+        switch (rc.subtype) {
           case PROP_NONE:
           case PROP_DISTANCE:
           case PROP_DISTANCE_DIAMETER:
           case PROP_PIXEL:
           case PROP_PIXEL_DIAMETER:
             new_value = dist;
-            if (rc->snap) {
+            if (rc.snap) {
               new_value = (int(new_value) + 5) / 10 * 10;
             }
             break;
@@ -3580,13 +3579,13 @@ static wmOperatorStatus radial_control_modal(bContext *C, wmOperator *op, const 
             new_value = ((dist - WM_RADIAL_CONTROL_DISPLAY_MIN_SIZE) /
                          WM_RADIAL_CONTROL_DISPLAY_WIDTH) *
                         100.0f;
-            if (rc->snap) {
+            if (rc.snap) {
               new_value = int(new_value + 2.5f) / 5 * 5;
             }
             break;
           case PROP_FACTOR:
             new_value = (WM_RADIAL_CONTROL_DISPLAY_SIZE - dist) / WM_RADIAL_CONTROL_DISPLAY_WIDTH;
-            if (rc->snap) {
+            if (rc.snap) {
               new_value = (int(ceil(new_value * 10.0f)) * 10.0f) / 100.0f;
             }
             /* Invert new value to increase the factor moving the mouse to the right. */
@@ -3598,7 +3597,7 @@ static wmOperatorStatus radial_control_modal(bContext *C, wmOperator *op, const 
             if (new_value < 0.0f) {
               new_value += 2.0f * float(M_PI);
             }
-            if (rc->snap) {
+            if (rc.snap) {
               new_value = DEG2RADF((int(RAD2DEGF(new_value)) + 5) / 10 * 10);
             }
             break;
@@ -3608,9 +3607,9 @@ static wmOperatorStatus radial_control_modal(bContext *C, wmOperator *op, const 
         }
 
         /* Clamp and update. */
-        CLAMP(new_value, rc->min_value, rc->max_value);
+        CLAMP(new_value, rc.min_value, rc.max_value);
         radial_control_set_value(rc, new_value);
-        rc->current_value = new_value;
+        rc.current_value = new_value;
         handled = true;
         break;
       }
@@ -3619,25 +3618,25 @@ static wmOperatorStatus radial_control_modal(bContext *C, wmOperator *op, const 
     case EVT_LEFTSHIFTKEY:
     case EVT_RIGHTSHIFTKEY: {
       if (event->val == KM_PRESS) {
-        rc->slow_mouse[0] = event->xy[0];
-        rc->slow_mouse[1] = event->xy[1];
-        rc->slow_mode = true;
-        if (rc->subtype == PROP_ANGLE) {
-          const float initial_position[2] = {float(rc->initial_radial_center[0]),
-                                             float(rc->initial_radial_center[1])};
-          const float current_position[2] = {float(rc->slow_mouse[0]), float(rc->slow_mouse[1])};
-          rc->dial = BLI_dial_init(initial_position, 0.0f);
+        rc.slow_mouse[0] = event->xy[0];
+        rc.slow_mouse[1] = event->xy[1];
+        rc.slow_mode = true;
+        if (rc.subtype == PROP_ANGLE) {
+          const float initial_position[2] = {float(rc.initial_radial_center[0]),
+                                             float(rc.initial_radial_center[1])};
+          const float current_position[2] = {float(rc.slow_mouse[0]), float(rc.slow_mouse[1])};
+          rc.dial = &BLI_dial_init(initial_position, 0.0f);
           /* Immediately set the position to get a an initial direction. */
-          BLI_dial_angle(rc->dial, current_position);
+          BLI_dial_angle(*rc.dial, current_position);
         }
         handled = true;
       }
       if (event->val == KM_RELEASE) {
-        rc->slow_mode = false;
+        rc.slow_mode = false;
         handled = true;
-        if (rc->dial) {
-          BLI_dial_free(rc->dial);
-          rc->dial = nullptr;
+        if (rc.dial) {
+          BLI_dial_free(rc.dial);
+          rc.dial = nullptr;
         }
       }
       break;
@@ -3646,11 +3645,11 @@ static wmOperatorStatus radial_control_modal(bContext *C, wmOperator *op, const 
     case EVT_LEFTCTRLKEY:
     case EVT_RIGHTCTRLKEY: {
       if (event->val == KM_PRESS) {
-        rc->snap = true;
+        rc.snap = true;
         handled = true;
       }
       if (event->val == KM_RELEASE) {
-        rc->snap = false;
+        rc.snap = false;
         handled = true;
       }
     }
@@ -3660,46 +3659,46 @@ static wmOperatorStatus radial_control_modal(bContext *C, wmOperator *op, const 
   }
 
   /* Modal numinput inactive, try to handle numeric inputs last... */
-  if (!handled && event->val == KM_PRESS && handleNumInput(C, &rc->num_input, event)) {
-    applyNumInput(&rc->num_input, &numValue);
+  if (!handled && event->val == KM_PRESS && handleNumInput(C, rc.num_input, *event)) {
+    applyNumInput(rc.num_input, &numValue);
 
-    if (rc->subtype == PROP_ANGLE) {
+    if (rc.subtype == PROP_ANGLE) {
       numValue = fmod(numValue, 2.0f * float(M_PI));
       if (numValue < 0.0f) {
         numValue += 2.0f * float(M_PI);
       }
     }
 
-    CLAMP(numValue, rc->min_value, rc->max_value);
+    CLAMP(numValue, rc.min_value, rc.max_value);
     new_value = numValue;
 
     radial_control_set_value(rc, new_value);
 
-    rc->current_value = new_value;
-    radial_control_update_header(op, C);
+    rc.current_value = new_value;
+    radial_control_update_header(*op, *C);
     return OPERATOR_RUNNING_MODAL;
   }
 
-  if (!handled && (event->val == KM_RELEASE) && (rc->init_event == event->type) &&
+  if (!handled && (event->val == KM_RELEASE) && (rc.init_event == event->type) &&
       RNA_boolean_get(op->ptr, "release_confirm"))
   {
     /* Keep the RNA update separate from setting the value, for some properties this could lead to
      * a continues flickering due to invalidating the overlay texture. */
-    RNA_property_update(C, &rc->ptr, rc->prop);
+    RNA_property_update(C, &rc.ptr, rc.prop);
     ret = OPERATOR_FINISHED;
   }
 
-  ED_region_tag_redraw(CTX_wm_region(C));
-  radial_control_update_header(op, C);
+  ED_region_tag_redraw(CTX_wm_region(*C));
+  radial_control_update_header(*op, *C);
 
   if (ret & OPERATOR_FINISHED) {
-    wmWindowManager *wm = CTX_wm_manager(C);
-    if (wm->op_undo_depth == 0) {
-      ID *id = rc->ptr.owner_id;
+    const wmWindowManager &wm = *CTX_wm_manager(*C);
+    if (wm.op_undo_depth == 0) {
+      const ID *id = rc.ptr.owner_id;
       std::optional<UndoEncodeHints> undo_hints_or_none =
-          ED_undo_is_legacy_compatible_for_property(C, id, rc->ptr, *rc->prop);
+          ED_undo_is_legacy_compatible_for_property(C, id, rc.ptr, *rc.prop);
       if (undo_hints_or_none) {
-        ED_undo_push(C, op->type->name, *undo_hints_or_none);
+        ED_undo_push(*C, op->type->name, *undo_hints_or_none);
       }
     }
   }
@@ -3709,7 +3708,7 @@ static wmOperatorStatus radial_control_modal(bContext *C, wmOperator *op, const 
   }
 
   if (ret == OPERATOR_RUNNING_MODAL) {
-    radial_control_status(C, rc);
+    radial_control_status(*C, rc);
   }
   return ret;
 }
@@ -3818,14 +3817,14 @@ static void WM_OT_radial_control(wmOperatorType *ot)
 
 /* Uses no type defines, fully local testing function anyway. */
 
-static void redraw_timer_window_swap(bContext *C)
+static void redraw_timer_window_swap(bContext &C)
 {
   wmWindow *win = CTX_wm_window(C);
-  bScreen *screen = CTX_wm_screen(C);
+  bScreen &screen = *CTX_wm_screen(C);
 
   CTX_wm_region_popup_set(C, nullptr);
 
-  for (ScrArea &area : screen->areabase) {
+  for (ScrArea &area : screen.areabase) {
     ED_area_tag_redraw(&area);
   }
   wm_draw_update(C);
@@ -3855,9 +3854,9 @@ static const EnumPropertyItem redraw_timer_type_items[] = {
 };
 
 static void redraw_timer_step(bContext *C,
-                              Scene *scene,
+                              Scene &scene,
                               Depsgraph *depsgraph,
-                              wmWindow *win,
+                              wmWindow &win,
                               ScrArea *area,
                               ARegion *region,
                               const int type,
@@ -3867,48 +3866,48 @@ static void redraw_timer_step(bContext *C,
 {
   if (type == eRTDrawRegion) {
     if (region) {
-      wm_draw_region_test(C, area, region);
+      wm_draw_region_test(*C, *area, *region);
     }
   }
   else if (type == eRTDrawRegionSwap) {
-    CTX_wm_region_popup_set(C, nullptr);
+    CTX_wm_region_popup_set(*C, nullptr);
 
     ED_region_tag_redraw(region);
-    wm_draw_update(C);
+    wm_draw_update(*C);
 
-    CTX_wm_window_set(C, win); /* XXX context manipulation warning! */
+    CTX_wm_window_set(*C, &win); /* XXX context manipulation warning! */
   }
   else if (type == eRTDrawWindow) {
-    bScreen *screen = WM_window_get_active_screen(win);
+    bScreen &screen = *WM_window_get_active_screen(&win);
 
-    CTX_wm_region_popup_set(C, nullptr);
+    CTX_wm_region_popup_set(*C, nullptr);
 
-    for (ScrArea &area_iter : screen->areabase) {
-      CTX_wm_area_set(C, &area_iter);
+    for (ScrArea &area_iter : screen.areabase) {
+      CTX_wm_area_set(*C, &area_iter);
       for (ARegion &region_iter : area_iter.regionbase) {
         if (!region_iter.runtime->visible) {
           continue;
         }
-        CTX_wm_region_set(C, &region_iter);
-        wm_draw_region_test(C, &area_iter, &region_iter);
+        CTX_wm_region_set(*C, &region_iter);
+        wm_draw_region_test(*C, area_iter, region_iter);
       }
     }
 
-    CTX_wm_window_set(C, win); /* XXX context manipulation warning! */
+    CTX_wm_window_set(*C, &win); /* XXX context manipulation warning! */
 
-    CTX_wm_area_set(C, area);
-    CTX_wm_region_set(C, region);
+    CTX_wm_area_set(*C, area);
+    CTX_wm_region_set(*C, region);
   }
   else if (type == eRTDrawWindowSwap) {
-    redraw_timer_window_swap(C);
+    redraw_timer_window_swap(*C);
   }
   else if (type == eRTAnimationStep) {
-    scene->r.cfra += (cfra == scene->r.cfra) ? 1 : -1;
+    scene.r.cfra += (cfra == scene.r.cfra) ? 1 : -1;
     BKE_scene_graph_update_for_newframe(depsgraph);
   }
   else if (type == eRTAnimationPlay) {
     /* Play anim, return on same frame as started with. */
-    int tot = (scene->r.efra - scene->r.sfra) + 1;
+    int tot = (scene.r.efra - scene.r.sfra) + 1;
     const int frames_total = tot * steps_total;
     int frames_done = tot * steps_done;
 
@@ -3917,22 +3916,22 @@ static void redraw_timer_step(bContext *C,
       frames_done++;
 
       /* TODO: ability to escape! */
-      scene->r.cfra++;
-      if (scene->r.cfra > scene->r.efra) {
-        scene->r.cfra = scene->r.sfra;
+      scene.r.cfra++;
+      if (scene.r.cfra > scene.r.efra) {
+        scene.r.cfra = scene.r.sfra;
       }
 
       BKE_scene_graph_update_for_newframe(depsgraph);
-      redraw_timer_window_swap(C);
+      redraw_timer_window_swap(*C);
     }
   }
   else { /* #eRTUndo. */
     /* Undo and redo, including depsgraph update since that can be a
      * significant part of the cost. */
-    ED_undo_pop(C);
-    wm_event_do_refresh_wm_and_depsgraph(C);
-    ED_undo_redo(C);
-    wm_event_do_refresh_wm_and_depsgraph(C);
+    ED_undo_pop(*C);
+    wm_event_do_refresh_wm_and_depsgraph(*C);
+    ED_undo_redo(*C);
+    wm_event_do_refresh_wm_and_depsgraph(*C);
   }
 }
 
@@ -3946,15 +3945,15 @@ static bool redraw_timer_poll(bContext *C)
 
 static wmOperatorStatus redraw_timer_exec(bContext *C, wmOperator *op)
 {
-  Scene *scene = CTX_data_scene(C);
-  wmWindow *win = CTX_wm_window(C);
-  ScrArea *area = CTX_wm_area(C);
-  ARegion *region = CTX_wm_region(C);
-  wmWindowManager *wm = CTX_wm_manager(C);
+  Scene &scene = *CTX_data_scene(C);
+  wmWindow &win = *CTX_wm_window(*C);
+  ScrArea *area = CTX_wm_area(*C);
+  ARegion *region = CTX_wm_region(*C);
+  wmWindowManager &wm = *CTX_wm_manager(*C);
   const int type = RNA_enum_get(op->ptr, "type");
   const int iter = RNA_int_get(op->ptr, "iterations");
   const double time_limit = double(RNA_float_get(op->ptr, "time_limit"));
-  const int cfra = scene->r.cfra;
+  const int cfra = scene.r.cfra;
   const char *infostr = "";
 
   /* NOTE: Depsgraph is used to update scene for a new state, so no need to ensure evaluation
@@ -3974,7 +3973,7 @@ static wmOperatorStatus redraw_timer_exec(bContext *C, wmOperator *op)
   for (int a = 0; a < iter; a++) {
 
     if (type == eRTAnimationPlay) {
-      WorkspaceStatus status(C);
+      WorkspaceStatus status(*C);
       status.item(fmt::format("{} / {} {}", a + 1, iter, infostr), ICON_STATUS_INFO);
     }
 
@@ -4069,7 +4068,7 @@ struct PreviewsIDEnsureData {
   Scene *scene;
 };
 
-static void previews_id_ensure(bContext *C, Scene *scene, ID *id)
+static void previews_id_ensure(const bContext *C, Scene *scene, ID *id)
 {
   BLI_assert(ELEM(GS(id->name), ID_MA, ID_TE, ID_IM, ID_WO, ID_LA));
 
@@ -4103,12 +4102,12 @@ static int previews_id_ensure_callback(LibraryIDLinkCallbackData *cb_data)
 
 static wmOperatorStatus previews_ensure_exec(bContext *C, wmOperator * /*op*/)
 {
-  Main *bmain = CTX_data_main(C);
-  ListBaseT<ID> *lb[] = {&bmain->materials.cast<ID>(),
-                         &bmain->textures.cast<ID>(),
-                         &bmain->images.cast<ID>(),
-                         &bmain->worlds.cast<ID>(),
-                         &bmain->lights.cast<ID>(),
+  Main &bmain = *CTX_data_main(C);
+  ListBaseT<ID> *lb[] = {&bmain.materials.cast<ID>(),
+                         &bmain.textures.cast<ID>(),
+                         &bmain.images.cast<ID>(),
+                         &bmain.worlds.cast<ID>(),
+                         &bmain.lights.cast<ID>(),
                          nullptr};
   PreviewsIDEnsureData preview_id_data;
 
@@ -4119,7 +4118,7 @@ static wmOperatorStatus previews_ensure_exec(bContext *C, wmOperator * /*op*/)
   }
 
   preview_id_data.C = C;
-  for (Scene &scene : bmain->scenes) {
+  for (Scene &scene : bmain.scenes) {
     preview_id_data.scene = &scene;
     ID *id = id_cast<ID *>(&scene);
 
@@ -4232,15 +4231,15 @@ static uint preview_filter_to_idfilter(enum PreviewFilterID filter)
 
 static wmOperatorStatus previews_clear_exec(bContext *C, wmOperator *op)
 {
-  Main *bmain = CTX_data_main(C);
+  Main &bmain = *CTX_data_main(C);
   ListBaseT<ID> *lb[] = {
-      &bmain->objects.cast<ID>(),
-      &bmain->collections.cast<ID>(),
-      &bmain->materials.cast<ID>(),
-      &bmain->worlds.cast<ID>(),
-      &bmain->lights.cast<ID>(),
-      &bmain->textures.cast<ID>(),
-      &bmain->images.cast<ID>(),
+      &bmain.objects.cast<ID>(),
+      &bmain.collections.cast<ID>(),
+      &bmain.materials.cast<ID>(),
+      &bmain.worlds.cast<ID>(),
+      &bmain.lights.cast<ID>(),
+      &bmain.textures.cast<ID>(),
+      &bmain.images.cast<ID>(),
       nullptr,
   };
 
@@ -4304,17 +4303,17 @@ static wmOperatorStatus doc_view_manual_ui_context_exec(bContext *C, wmOperator 
 {
   wmOperatorStatus retval = OPERATOR_CANCELLED;
 
-  if (std::optional<std::string> manual_id = ui::button_online_manual_id_from_active(C)) {
+  if (std::optional<std::string> manual_id = ui::button_online_manual_id_from_active(*C)) {
     PointerRNA ptr_props = WM_operator_properties_create("WM_OT_doc_view_manual");
     RNA_string_set(&ptr_props, "doc_id", manual_id.value().c_str());
 
-    retval = WM_operator_name_call_ptr(C,
-                                       WM_operatortype_find("WM_OT_doc_view_manual", false),
+    retval = WM_operator_name_call_ptr(*C,
+                                       *WM_operatortype_find("WM_OT_doc_view_manual", false),
                                        wm::OpCallContext::ExecDefault,
                                        &ptr_props,
                                        nullptr);
 
-    WM_operator_properties_free(&ptr_props);
+    WM_operator_properties_free(ptr_props);
   }
 
   return retval;
@@ -4457,7 +4456,7 @@ void wm_operatortypes_register()
 }
 
 /* Circle-select-like modal operators. */
-static void gesture_circle_modal_keymap(wmKeyConfig *keyconf)
+static void gesture_circle_modal_keymap(wmKeyConfig &keyconf)
 {
   static const EnumPropertyItem modal_items[] = {
       {GESTURE_MODAL_CANCEL, "CANCEL", 0, "Cancel", ""},
@@ -4481,7 +4480,7 @@ static void gesture_circle_modal_keymap(wmKeyConfig *keyconf)
     return;
   }
 
-  keymap = WM_modalkeymap_ensure(keyconf, "View3D Gesture Circle", modal_items);
+  keymap = &WM_modalkeymap_ensure(keyconf, "View3D Gesture Circle", modal_items);
 
   /* Assign map to operators. */
   WM_modalkeymap_assign(keymap, "VIEW3D_OT_select_circle");
@@ -4495,7 +4494,7 @@ static void gesture_circle_modal_keymap(wmKeyConfig *keyconf)
 }
 
 /* Straight line modal operators. */
-static void gesture_straightline_modal_keymap(wmKeyConfig *keyconf)
+static void gesture_straightline_modal_keymap(wmKeyConfig &keyconf)
 {
   static const EnumPropertyItem modal_items[] = {
       {GESTURE_MODAL_CANCEL, "CANCEL", 0, "Cancel", ""},
@@ -4514,7 +4513,7 @@ static void gesture_straightline_modal_keymap(wmKeyConfig *keyconf)
     return;
   }
 
-  keymap = WM_modalkeymap_ensure(keyconf, "Gesture Straight Line", modal_items);
+  keymap = &WM_modalkeymap_ensure(keyconf, "Gesture Straight Line", modal_items);
 
   /* Assign map to operators. */
   WM_modalkeymap_assign(keymap, "IMAGE_OT_sample_line");
@@ -4528,7 +4527,7 @@ static void gesture_straightline_modal_keymap(wmKeyConfig *keyconf)
 }
 
 /* Box_select-like modal operators. */
-static void gesture_box_modal_keymap(wmKeyConfig *keyconf)
+static void gesture_box_modal_keymap(wmKeyConfig &keyconf)
 {
   static const EnumPropertyItem modal_items[] = {
       {GESTURE_MODAL_CANCEL, "CANCEL", 0, "Cancel", ""},
@@ -4546,7 +4545,7 @@ static void gesture_box_modal_keymap(wmKeyConfig *keyconf)
     return;
   }
 
-  keymap = WM_modalkeymap_ensure(keyconf, "Gesture Box", modal_items);
+  keymap = &WM_modalkeymap_ensure(keyconf, "Gesture Box", modal_items);
 
   /* Assign map to operators. */
   WM_modalkeymap_assign(keymap, "ACTION_OT_select_box");
@@ -4587,7 +4586,7 @@ static void gesture_box_modal_keymap(wmKeyConfig *keyconf)
 }
 
 /* Lasso modal operators. */
-static void gesture_lasso_modal_keymap(wmKeyConfig *keyconf)
+static void gesture_lasso_modal_keymap(wmKeyConfig &keyconf)
 {
   static const EnumPropertyItem modal_items[] = {
       {GESTURE_MODAL_MOVE, "MOVE", 0, "Move", ""},
@@ -4601,7 +4600,7 @@ static void gesture_lasso_modal_keymap(wmKeyConfig *keyconf)
     return;
   }
 
-  keymap = WM_modalkeymap_ensure(keyconf, "Gesture Lasso", modal_items);
+  keymap = &WM_modalkeymap_ensure(keyconf, "Gesture Lasso", modal_items);
 
   /* Assign map to operators. */
   WM_modalkeymap_assign(keymap, "VIEW3D_OT_select_lasso");
@@ -4620,7 +4619,7 @@ static void gesture_lasso_modal_keymap(wmKeyConfig *keyconf)
 }
 
 /* Polyline modal operators */
-static void gesture_polyline_modal_keymap(wmKeyConfig *keyconf)
+static void gesture_polyline_modal_keymap(wmKeyConfig &keyconf)
 {
   static const EnumPropertyItem modal_items[] = {
       {GESTURE_MODAL_CONFIRM, "CONFIRM", 0, "Confirm", ""},
@@ -4637,7 +4636,7 @@ static void gesture_polyline_modal_keymap(wmKeyConfig *keyconf)
     return;
   }
 
-  keymap = WM_modalkeymap_ensure(keyconf, "Gesture Polyline", modal_items);
+  keymap = &WM_modalkeymap_ensure(keyconf, "Gesture Polyline", modal_items);
 
   /* assign map to operators */
   WM_modalkeymap_assign(keymap, "PAINT_OT_hide_show_polyline_gesture");
@@ -4647,7 +4646,7 @@ static void gesture_polyline_modal_keymap(wmKeyConfig *keyconf)
 }
 
 /* Zoom to border modal operators. */
-static void gesture_zoom_border_modal_keymap(wmKeyConfig *keyconf)
+static void gesture_zoom_border_modal_keymap(wmKeyConfig &keyconf)
 {
   static const EnumPropertyItem modal_items[] = {
       {GESTURE_MODAL_CANCEL, "CANCEL", 0, "Cancel", ""},
@@ -4664,7 +4663,7 @@ static void gesture_zoom_border_modal_keymap(wmKeyConfig *keyconf)
     return;
   }
 
-  keymap = WM_modalkeymap_ensure(keyconf, "Gesture Zoom Border", modal_items);
+  keymap = &WM_modalkeymap_ensure(keyconf, "Gesture Zoom Border", modal_items);
 
   /* Assign map to operators. */
   WM_modalkeymap_assign(keymap, "VIEW2D_OT_zoom_border");
@@ -4672,7 +4671,7 @@ static void gesture_zoom_border_modal_keymap(wmKeyConfig *keyconf)
   WM_modalkeymap_assign(keymap, "IMAGE_OT_view_zoom_border");
 }
 
-void wm_window_keymap(wmKeyConfig *keyconf)
+void wm_window_keymap(wmKeyConfig &keyconf)
 {
   WM_keymap_ensure(keyconf, "Window", SPACE_EMPTY, RGN_TYPE_WINDOW);
 
@@ -4697,12 +4696,12 @@ void wm_window_keymap(wmKeyConfig *keyconf)
  *
  * \{ */
 
-static bool rna_id_enum_filter_single(const ID *id, void *user_data)
+static bool rna_id_enum_filter_single(const ID *id, const void *user_data)
 {
   return (id != user_data);
 }
 
-static bool rna_id_enum_filter_single_and_assets(const ID *id, void *user_data)
+static bool rna_id_enum_filter_single_and_assets(const ID *id, const void *user_data)
 {
   if (!rna_id_enum_filter_single(id, user_data)) {
     return false;
@@ -4717,7 +4716,8 @@ static bool rna_id_enum_filter_single_and_assets(const ID *id, void *user_data)
 static const EnumPropertyItem *rna_id_itemf(bool *r_free,
                                             ID *id,
                                             bool local,
-                                            bool (*filter_ids)(const ID *id, void *user_data),
+                                            bool (*filter_ids)(const ID *id,
+                                                               const void *user_data),
                                             void *user_data)
 {
   EnumPropertyItem item_tmp = {0}, *item = nullptr;
@@ -4743,15 +4743,15 @@ static const EnumPropertyItem *rna_id_itemf(bool *r_free,
         }
         /* Show collection color tag icons in menus. */
         else if (id_type == ID_GR) {
-          item_tmp.icon = ui::icon_color_from_collection(reinterpret_cast<Collection *>(id));
+          item_tmp.icon = ui::icon_color_from_collection(*reinterpret_cast<Collection *>(id));
         }
 
-        RNA_enum_item_add(&item, &totitem, &item_tmp);
+        RNA_enum_item_add(&item, totitem, item_tmp);
       }
     }
   }
 
-  RNA_enum_item_end(&item, &totitem);
+  RNA_enum_item_end(&item, totitem);
   *r_free = true;
 
   return item;
@@ -4803,9 +4803,9 @@ const EnumPropertyItem *RNA_image_itemf(bContext *C,
   return rna_id_itemf(
       r_free, C ? CTX_data_main(C)->images.first_as<ID>() : nullptr, false, nullptr, nullptr);
 }
-const EnumPropertyItem *RNA_image_local_itemf(bContext *C,
-                                              PointerRNA * /*ptr*/,
-                                              PropertyRNA * /*prop*/,
+const EnumPropertyItem *RNA_image_local_itemf(const bContext *C,
+                                              const PointerRNA * /*ptr*/,
+                                              const PropertyRNA * /*prop*/,
                                               bool *r_free)
 {
   return rna_id_itemf(
@@ -4848,9 +4848,9 @@ const EnumPropertyItem *RNA_movieclip_itemf(bContext *C,
   return rna_id_itemf(
       r_free, C ? CTX_data_main(C)->movieclips.first_as<ID>() : nullptr, false, nullptr, nullptr);
 }
-const EnumPropertyItem *RNA_movieclip_local_itemf(bContext *C,
-                                                  PointerRNA * /*ptr*/,
-                                                  PropertyRNA * /*prop*/,
+const EnumPropertyItem *RNA_movieclip_local_itemf(const bContext *C,
+                                                  const PointerRNA * /*ptr*/,
+                                                  const PropertyRNA * /*prop*/,
                                                   bool *r_free)
 {
   return rna_id_itemf(
@@ -4868,9 +4868,9 @@ const EnumPropertyItem *RNA_mask_itemf(bContext *C,
                       nullptr,
                       nullptr);
 }
-const EnumPropertyItem *RNA_mask_local_itemf(bContext *C,
-                                             PointerRNA * /*ptr*/,
-                                             PropertyRNA * /*prop*/,
+const EnumPropertyItem *RNA_mask_local_itemf(const bContext *C,
+                                             const PointerRNA * /*ptr*/,
+                                             const PropertyRNA * /*prop*/,
                                              bool *r_free)
 {
   return rna_id_itemf(r_free,

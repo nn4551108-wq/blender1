@@ -66,7 +66,7 @@
 
 namespace blender {
 
-static void space_text_screen_clamp(SpaceText *st, const ARegion *region);
+static void space_text_screen_clamp(SpaceText &st, const ARegion *region);
 
 /* -------------------------------------------------------------------- */
 /** \name Utilities
@@ -79,13 +79,13 @@ static void space_text_screen_clamp(SpaceText *st, const ARegion *region);
  * \param r_last_state: A pointer to a flag representing the last state. The
  * flag may be modified.
  */
-static void test_line_start(char c, bool *r_last_state)
+static void test_line_start(char c, bool &r_last_state)
 {
   if (c == '\n') {
-    *r_last_state = true;
+    r_last_state = true;
   }
   else if (!ELEM(c, '\t', ' ')) {
-    *r_last_state = false;
+    r_last_state = false;
   }
 }
 
@@ -121,9 +121,9 @@ static char text_closing_character_pair_get(const char character)
  * \param line2_char: The character number of line2.
  * \return True if the span is blank.
  */
-static bool text_span_is_blank(TextLine *line1,
+static bool text_span_is_blank(const TextLine *line1,
                                const int line1_char,
-                               TextLine *line2,
+                               const TextLine *line2,
                                const int line2_char)
 {
   const TextLine *start_line;
@@ -165,7 +165,7 @@ static bool text_span_is_blank(TextLine *line1,
  * \param tab_size: The size, in spaces, of the tab character.
  * \param r_out_buf_len: The #strlen of the returned buffer.
  */
-static char *buf_tabs_to_spaces(const char *in_buf, const int tab_size, int *r_out_buf_len)
+static char *buf_tabs_to_spaces(const char *in_buf, const int tab_size, int &r_out_buf_len)
 {
   /* Get the number of tab characters in buffer. */
   bool line_start = true;
@@ -173,7 +173,7 @@ static char *buf_tabs_to_spaces(const char *in_buf, const int tab_size, int *r_o
 
   for (int in_offset = 0; in_buf[in_offset]; in_offset++) {
     /* Verify if is an indentation whitespace character. */
-    test_line_start(in_buf[in_offset], &line_start);
+    test_line_start(in_buf[in_offset], line_start);
 
     if (in_buf[in_offset] == '\t' && line_start) {
       num_tabs++;
@@ -191,7 +191,7 @@ static char *buf_tabs_to_spaces(const char *in_buf, const int tab_size, int *r_o
 
   for (int in_offset = 0; in_buf[in_offset]; in_offset++) {
     /* Verify if is an indentation whitespace character. */
-    test_line_start(in_buf[in_offset], &line_start);
+    test_line_start(in_buf[in_offset], line_start);
 
     if (in_buf[in_offset] == '\t' && line_start) {
       /* Calculate tab size so it fills until next indentation. */
@@ -215,14 +215,14 @@ static char *buf_tabs_to_spaces(const char *in_buf, const int tab_size, int *r_o
   }
 
   out_buf[out_offset] = '\0';
-  *r_out_buf_len = out_offset;
+  r_out_buf_len = out_offset;
   return out_buf;
 }
 
-BLI_INLINE int space_text_pixel_x_to_column(const SpaceText *st, const int x)
+BLI_INLINE int space_text_pixel_x_to_column(const SpaceText &st, const int x)
 {
   /* Add half the char width so mouse cursor selection is in between letters. */
-  return (x + (st->runtime->char_width_px / 2)) / st->runtime->char_width_px;
+  return (x + (st.runtime->char_width_px / 2)) / st.runtime->char_width_px;
 }
 
 static void text_select_update_primary_clipboard(const Text *text)
@@ -233,10 +233,10 @@ static void text_select_update_primary_clipboard(const Text *text)
   if ((WM_capabilities_flag() & WM_CAPABILITY_CLIPBOARD_PRIMARY) == 0) {
     return;
   }
-  if (!txt_has_sel(text)) {
+  if (!txt_has_sel(*text)) {
     return;
   }
-  char *buf = txt_sel_to_buf(text, nullptr);
+  const char *buf = txt_sel_to_buf(*text, nullptr);
   if (buf == nullptr) {
     return;
   }
@@ -257,7 +257,7 @@ static bool text_new_poll(bContext * /*C*/)
 
 static bool text_data_poll(bContext *C)
 {
-  Text *text = CTX_data_edit_text(C);
+  const Text *text = CTX_data_edit_text(C);
   if (!text) {
     return false;
   }
@@ -266,7 +266,7 @@ static bool text_data_poll(bContext *C)
 
 static bool text_edit_poll(bContext *C)
 {
-  Text *text = CTX_data_edit_text(C);
+  const Text *text = CTX_data_edit_text(C);
 
   if (!text) {
     return false;
@@ -282,8 +282,8 @@ static bool text_edit_poll(bContext *C)
 
 bool text_space_edit_poll(bContext *C)
 {
-  SpaceText *st = CTX_wm_space_text(C);
-  Text *text = CTX_data_edit_text(C);
+  const SpaceText *st = CTX_wm_space_text(*C);
+  const Text *text = CTX_data_edit_text(C);
 
   if (!st || !text) {
     return false;
@@ -299,9 +299,9 @@ bool text_space_edit_poll(bContext *C)
 
 static bool text_region_edit_poll(bContext *C)
 {
-  SpaceText *st = CTX_wm_space_text(C);
-  Text *text = CTX_data_edit_text(C);
-  ARegion *region = CTX_wm_region(C);
+  const SpaceText *st = CTX_wm_space_text(*C);
+  const Text *text = CTX_data_edit_text(C);
+  const ARegion *region = CTX_wm_region(*C);
 
   if (!st || !text) {
     return false;
@@ -335,9 +335,9 @@ void text_update_line_edited(TextLine *line)
   MEM_SAFE_DELETE(line->format);
 }
 
-void text_update_edited(Text *text)
+void text_update_edited(Text &text)
 {
-  for (TextLine &line : text->lines) {
+  for (TextLine &line : text.lines) {
     text_update_line_edited(&line);
   }
 }
@@ -350,7 +350,7 @@ void text_update_edited(Text *text)
 
 static wmOperatorStatus text_new_exec(bContext *C, wmOperator * /*op*/)
 {
-  SpaceText *st = CTX_wm_space_text(C);
+  SpaceText *st = CTX_wm_space_text(*C);
   Main *bmain = CTX_data_main(C);
   Text *text;
   PointerRNA ptr;
@@ -359,7 +359,7 @@ static wmOperatorStatus text_new_exec(bContext *C, wmOperator * /*op*/)
   text = BKE_text_add(bmain, DATA_("Text"));
 
   /* Hook into UI. */
-  ui::context_active_but_prop_get_templateID(C, &ptr, &prop);
+  ui::context_active_but_prop_get_templateID(*C, ptr, &prop);
 
   if (prop) {
     PointerRNA idptr = RNA_id_pointer_create(&text->id);
@@ -375,7 +375,7 @@ static wmOperatorStatus text_new_exec(bContext *C, wmOperator * /*op*/)
     space_text_drawcache_tag_update(st, true);
   }
 
-  WM_event_add_notifier(C, NC_TEXT | NA_ADDED, text);
+  WM_event_add_notifier(*C, NC_TEXT | NA_ADDED, text);
 
   return OPERATOR_FINISHED;
 }
@@ -401,12 +401,12 @@ void TEXT_OT_new(wmOperatorType *ot)
 /** \name Open Operator
  * \{ */
 
-static void text_open_init(bContext *C, wmOperator *op)
+static void text_open_init(const bContext &C, wmOperator &op)
 {
-  PropertyPointerRNA *pprop = MEM_new<PropertyPointerRNA>(__func__);
+  PropertyPointerRNA &pprop = *MEM_new<PropertyPointerRNA>(__func__);
 
-  op->customdata = pprop;
-  ui::context_active_but_prop_get_templateID(C, &pprop->ptr, &pprop->prop);
+  op.customdata = &pprop;
+  ui::context_active_but_prop_get_templateID(C, pprop.ptr, &pprop.prop);
 }
 
 static void text_open_cancel(bContext * /*C*/, wmOperator *op)
@@ -416,7 +416,7 @@ static void text_open_cancel(bContext * /*C*/, wmOperator *op)
 
 static wmOperatorStatus text_open_exec(bContext *C, wmOperator *op)
 {
-  SpaceText *st = CTX_wm_space_text(C);
+  SpaceText *st = CTX_wm_space_text(*C);
   Main *bmain = CTX_data_main(C);
   Text *text;
   char filepath[FILE_MAX];
@@ -427,22 +427,22 @@ static wmOperatorStatus text_open_exec(bContext *C, wmOperator *op)
   text = BKE_text_load_ex(bmain, filepath, BKE_main_blendfile_path(bmain), internal);
 
   if (!text) {
-    PropertyPointerRNA *pprop = static_cast<PropertyPointerRNA *>(op->customdata);
+    const PropertyPointerRNA *pprop = static_cast<PropertyPointerRNA *>(op->customdata);
     MEM_delete(pprop);
     op->customdata = nullptr;
     return OPERATOR_CANCELLED;
   }
 
   if (!op->customdata) {
-    text_open_init(C, op);
+    text_open_init(*C, *op);
   }
 
   /* Hook into UI. */
-  PropertyPointerRNA *pprop = static_cast<PropertyPointerRNA *>(op->customdata);
-  if (pprop->prop) {
+  PropertyPointerRNA &pprop = *static_cast<PropertyPointerRNA *>(op->customdata);
+  if (pprop.prop) {
     PointerRNA idptr = RNA_id_pointer_create(&text->id);
-    RNA_property_pointer_set(&pprop->ptr, pprop->prop, idptr, nullptr);
-    RNA_property_update(C, &pprop->ptr, pprop->prop);
+    RNA_property_pointer_set(&pprop.ptr, pprop.prop, idptr, nullptr);
+    RNA_property_update(C, &pprop.ptr, pprop.prop);
   }
   else if (st) {
     st->text = text;
@@ -453,21 +453,21 @@ static wmOperatorStatus text_open_exec(bContext *C, wmOperator *op)
   }
 
   space_text_drawcache_tag_update(st, true);
-  WM_event_add_notifier(C, NC_TEXT | NA_ADDED, text);
+  WM_event_add_notifier(*C, NC_TEXT | NA_ADDED, text);
 
-  MEM_delete(pprop);
+  MEM_delete(&pprop);
 
   return OPERATOR_FINISHED;
 }
 
 static wmOperatorStatus text_open_invoke(bContext *C, wmOperator *op, const wmEvent * /*event*/)
 {
-  Main *bmain = CTX_data_main(C);
+  const Main *bmain = CTX_data_main(C);
   if (RNA_struct_property_is_set(op->ptr, "filepath")) {
     return text_open_exec(C, op);
   }
 
-  Text *text = CTX_data_edit_text(C);
+  const Text *text = CTX_data_edit_text(C);
   const char *filepath = nullptr;
   char filepath_buf[FILE_MAX];
   if (text && text->filepath) {
@@ -485,7 +485,7 @@ static wmOperatorStatus text_open_invoke(bContext *C, wmOperator *op, const wmEv
   }
   BLI_assert(filepath != nullptr);
 
-  text_open_init(C, op);
+  text_open_init(*C, *op);
   RNA_string_set(op->ptr, "filepath", filepath);
   WM_event_add_fileselect(C, op);
 
@@ -509,7 +509,7 @@ void TEXT_OT_open(wmOperatorType *ot)
   ot->flag = OPTYPE_UNDO;
 
   /* Properties. */
-  WM_operator_properties_filesel(ot,
+  WM_operator_properties_filesel(*ot,
                                  FILE_TYPE_FOLDER | FILE_TYPE_TEXT | FILE_TYPE_PYSCRIPT,
                                  FILE_SPECIAL,
                                  FILE_OPENFILE,
@@ -528,18 +528,18 @@ void TEXT_OT_open(wmOperatorType *ot)
 
 static wmOperatorStatus text_reload_exec(bContext *C, wmOperator *op)
 {
-  SpaceText *st = CTX_wm_space_text(C);
-  Text *text = CTX_data_edit_text(C);
-  ARegion *region = CTX_wm_region(C);
+  SpaceText &st = *CTX_wm_space_text(*C);
+  Text &text = *CTX_data_edit_text(C);
+  const ARegion *region = CTX_wm_region(*C);
 
   /* Store view & cursor state. */
-  const int orig_top = st->top;
-  const int orig_curl = BLI_findindex(&text->lines, text->curl);
-  const int orig_curc = text->curc;
+  const int orig_top = st.top;
+  const int orig_curl = BLI_findindex(&text.lines, text.curl);
+  const int orig_curc = text.curc;
 
   /* Don't make this part of `poll`, since `Alt-R` will type `R`,
    * if poll checks for the filename. */
-  if (text->filepath == nullptr) {
+  if (text.filepath == nullptr) {
     BKE_report(op->reports, RPT_ERROR, "This text has not been saved");
     return OPERATOR_CANCELLED;
   }
@@ -550,30 +550,30 @@ static wmOperatorStatus text_reload_exec(bContext *C, wmOperator *op)
   }
 
 #ifdef WITH_PYTHON
-  if (text->compiled) {
+  if (text.compiled) {
     BPY_text_free_code(text);
   }
 #endif
 
   text_update_edited(text);
-  space_text_update_cursor_moved(C);
-  space_text_drawcache_tag_update(st, true);
-  WM_event_add_notifier(C, NC_TEXT | NA_EDITED, text);
+  space_text_update_cursor_moved(*C);
+  space_text_drawcache_tag_update(&st, true);
+  WM_event_add_notifier(*C, NC_TEXT | NA_EDITED, &text);
 
-  text->flags &= ~TXT_ISDIRTY;
+  text.flags &= ~TXT_ISDIRTY;
 
   /* Return to scroll position. */
-  st->top = orig_top;
+  st.top = orig_top;
   space_text_screen_clamp(st, region);
   /* Return cursor. */
-  txt_move_to(text, orig_curl, orig_curc, false);
+  txt_move_to(&text, orig_curl, orig_curc, false);
 
   return OPERATOR_FINISHED;
 }
 
 static wmOperatorStatus text_reload_invoke(bContext *C, wmOperator *op, const wmEvent * /*event*/)
 {
-  return WM_operator_confirm_ex(C,
+  return WM_operator_confirm_ex(*C,
                                 op,
                                 IFACE_("Reload active text file?"),
                                 nullptr,
@@ -610,32 +610,32 @@ static bool text_unlink_poll(bContext *C)
 static wmOperatorStatus text_unlink_exec(bContext *C, wmOperator * /*op*/)
 {
   Main *bmain = CTX_data_main(C);
-  SpaceText *st = CTX_wm_space_text(C);
+  SpaceText *st = CTX_wm_space_text(*C);
   Text *text = CTX_data_edit_text(C);
 
   /* Make the previous text active, if its not there make the next text active. */
   if (st) {
     if (text->id.prev) {
       st->text = static_cast<Text *>(text->id.prev);
-      space_text_update_cursor_moved(C);
+      space_text_update_cursor_moved(*C);
     }
     else if (text->id.next) {
       st->text = static_cast<Text *>(text->id.next);
-      space_text_update_cursor_moved(C);
+      space_text_update_cursor_moved(*C);
     }
   }
 
   BKE_id_delete(bmain, text);
 
   space_text_drawcache_tag_update(st, true);
-  WM_event_add_notifier(C, NC_TEXT | NA_REMOVED, nullptr);
+  WM_event_add_notifier(*C, NC_TEXT | NA_REMOVED, nullptr);
 
   return OPERATOR_FINISHED;
 }
 
 static wmOperatorStatus text_unlink_invoke(bContext *C, wmOperator *op, const wmEvent * /*event*/)
 {
-  return WM_operator_confirm_ex(C,
+  return WM_operator_confirm_ex(*C,
                                 op,
                                 IFACE_("Delete active text file?"),
                                 nullptr,
@@ -668,14 +668,14 @@ void TEXT_OT_unlink(wmOperatorType *ot)
 
 static wmOperatorStatus text_make_internal_exec(bContext *C, wmOperator * /*op*/)
 {
-  Text *text = CTX_data_edit_text(C);
+  Text &text = *CTX_data_edit_text(C);
 
-  text->flags |= TXT_ISMEM | TXT_ISDIRTY;
+  text.flags |= TXT_ISMEM | TXT_ISDIRTY;
 
-  MEM_SAFE_DELETE(text->filepath);
+  MEM_SAFE_DELETE(text.filepath);
 
-  space_text_update_cursor_moved(C);
-  WM_event_add_notifier(C, NC_TEXT | NA_EDITED, text);
+  space_text_update_cursor_moved(*C);
+  WM_event_add_notifier(*C, NC_TEXT | NA_EDITED, &text);
 
   return OPERATOR_FINISHED;
 }
@@ -701,18 +701,18 @@ void TEXT_OT_make_internal(wmOperatorType *ot)
 /** \name Save Operator
  * \{ */
 
-static void txt_write_file(Main *bmain, Text *text, ReportList *reports)
+static void txt_write_file(const Main *bmain, Text &text, ReportList *reports)
 {
   FILE *fp;
   BLI_stat_t st;
   char filepath[FILE_MAX];
 
-  if (text->filepath == nullptr) {
-    BKE_reportf(reports, RPT_ERROR, "No file path for \"%s\"", text->id.name + 2);
+  if (text.filepath == nullptr) {
+    BKE_reportf(reports, RPT_ERROR, "No file path for \"%s\"", text.id.name + 2);
     return;
   }
 
-  STRNCPY(filepath, text->filepath);
+  STRNCPY(filepath, text.filepath);
   BLI_path_abs(filepath, BKE_main_blendfile_path(bmain));
 
   /* Check if file write permission is ok. */
@@ -732,7 +732,7 @@ static void txt_write_file(Main *bmain, Text *text, ReportList *reports)
     return;
   }
 
-  for (TextLine &tmp : text->lines) {
+  for (const TextLine &tmp : text.lines) {
     fputs(tmp.line, fp);
     if (tmp.next) {
       fputc('\n', fp);
@@ -742,13 +742,13 @@ static void txt_write_file(Main *bmain, Text *text, ReportList *reports)
   fclose(fp);
 
   if (BLI_stat(filepath, &st) == 0) {
-    text->mtime = st.st_mtime;
+    text.mtime = st.st_mtime;
 
     /* Report since this can be called from key shortcuts. */
     BKE_reportf(reports, RPT_INFO, "Saved text \"%s\"", filepath);
   }
   else {
-    text->mtime = 0;
+    text.mtime = 0;
     BKE_reportf(reports,
                 RPT_WARNING,
                 "Unable to stat '%s': %s",
@@ -756,28 +756,28 @@ static void txt_write_file(Main *bmain, Text *text, ReportList *reports)
                 errno ? strerror(errno) : RPT_("unknown error statting file"));
   }
 
-  text->flags &= ~TXT_ISDIRTY;
+  text.flags &= ~TXT_ISDIRTY;
 }
 
 static wmOperatorStatus text_save_exec(bContext *C, wmOperator *op)
 {
-  Main *bmain = CTX_data_main(C);
-  Text *text = CTX_data_edit_text(C);
+  const Main *bmain = CTX_data_main(C);
+  Text &text = *CTX_data_edit_text(C);
 
   txt_write_file(bmain, text, op->reports);
 
-  space_text_update_cursor_moved(C);
-  WM_event_add_notifier(C, NC_TEXT | NA_EDITED, text);
+  space_text_update_cursor_moved(*C);
+  WM_event_add_notifier(*C, NC_TEXT | NA_EDITED, &text);
 
   return OPERATOR_FINISHED;
 }
 
 static wmOperatorStatus text_save_invoke(bContext *C, wmOperator *op, const wmEvent *event)
 {
-  Text *text = CTX_data_edit_text(C);
+  const Text &text = *CTX_data_edit_text(C);
 
   /* Internal and texts without a filepath will go to "Save As". */
-  if (text->filepath == nullptr || (text->flags & TXT_ISMEM)) {
+  if (text.filepath == nullptr || (text.flags & TXT_ISMEM)) {
     WM_operator_name_call(C, "TEXT_OT_save_as", wm::OpCallContext::InvokeDefault, nullptr, event);
     return OPERATOR_CANCELLED;
   }
@@ -805,7 +805,7 @@ void TEXT_OT_save(wmOperatorType *ot)
 
 static wmOperatorStatus text_save_as_exec(bContext *C, wmOperator *op)
 {
-  Main *bmain = CTX_data_main(C);
+  const Main *bmain = CTX_data_main(C);
   Text *text = CTX_data_edit_text(C);
   char filepath[FILE_MAX];
 
@@ -821,18 +821,18 @@ static wmOperatorStatus text_save_as_exec(bContext *C, wmOperator *op)
   text->filepath = BLI_strdup(filepath);
   text->flags &= ~TXT_ISMEM;
 
-  txt_write_file(bmain, text, op->reports);
+  txt_write_file(bmain, *text, op->reports);
 
-  space_text_update_cursor_moved(C);
-  WM_event_add_notifier(C, NC_TEXT | NA_EDITED, text);
+  space_text_update_cursor_moved(*C);
+  WM_event_add_notifier(*C, NC_TEXT | NA_EDITED, text);
 
   return OPERATOR_FINISHED;
 }
 
 static wmOperatorStatus text_save_as_invoke(bContext *C, wmOperator *op, const wmEvent * /*event*/)
 {
-  Main *bmain = CTX_data_main(C);
-  Text *text = CTX_data_edit_text(C);
+  const Main *bmain = CTX_data_main(C);
+  const Text *text = CTX_data_edit_text(C);
 
   if (RNA_struct_property_is_set(op->ptr, "filepath")) {
     return text_save_as_exec(C, op);
@@ -877,7 +877,7 @@ void TEXT_OT_save_as(wmOperatorType *ot)
   ot->poll = text_edit_poll;
 
   /* Properties. */
-  WM_operator_properties_filesel(ot,
+  WM_operator_properties_filesel(*ot,
                                  FILE_TYPE_FOLDER | FILE_TYPE_TEXT | FILE_TYPE_PYSCRIPT,
                                  FILE_SPECIAL,
                                  FILE_SAVE,
@@ -895,18 +895,18 @@ void TEXT_OT_save_as(wmOperatorType *ot)
 static wmOperatorStatus text_run_script(bContext *C, ReportList *reports)
 {
 #ifdef WITH_PYTHON
-  Text *text = CTX_data_edit_text(C);
+  Text &text = *CTX_data_edit_text(C);
   const bool is_live = (reports == nullptr);
 
   /* Only for comparison. */
-  void *curl_prev = text->curl;
-  int curc_prev = text->curc;
-  int selc_prev = text->selc;
+  const void *curl_prev = text.curl;
+  int curc_prev = text.curc;
+  int selc_prev = text.selc;
 
-  if (BPY_run_text(C, text, reports, !is_live)) {
+  if (BPY_run_text(C, &text, reports, !is_live)) {
     if (is_live) {
       /* For nice live updates. */
-      WM_event_add_notifier(C, NC_WINDOW | NA_EDITED, nullptr);
+      WM_event_add_notifier(*C, NC_WINDOW | NA_EDITED, nullptr);
     }
     return OPERATOR_FINISHED;
   }
@@ -914,10 +914,10 @@ static wmOperatorStatus text_run_script(bContext *C, ReportList *reports)
   /* Don't report error messages while live editing. */
   if (!is_live) {
     /* Text may have freed itself. */
-    if (CTX_data_edit_text(C) == text) {
-      if (text->curl != curl_prev || curc_prev != text->curc || selc_prev != text->selc) {
-        space_text_update_cursor_moved(C);
-        WM_event_add_notifier(C, NC_TEXT | NA_EDITED, text);
+    if (CTX_data_edit_text(C) == &text) {
+      if (text.curl != curl_prev || curc_prev != text.curc || selc_prev != text.selc) {
+        space_text_update_cursor_moved(*C);
+        WM_event_add_notifier(*C, NC_TEXT | NA_EDITED, &text);
       }
     }
 
@@ -967,16 +967,16 @@ void TEXT_OT_run_script(wmOperatorType *ot)
 
 static wmOperatorStatus text_paste_exec(bContext *C, wmOperator *op)
 {
-  SpaceText *st = CTX_wm_space_text(C);
+  SpaceText *st = CTX_wm_space_text(*C);
   Text *text = CTX_data_edit_text(C);
 
   const bool selection = RNA_boolean_get(op->ptr, "selection");
 
-  char *buf;
+  const char *buf;
   int buf_len;
 
   /* No need for UTF8 validation as the conversion handles invalid sequences gracefully. */
-  buf = WM_clipboard_text_get(selection, false, &buf_len);
+  buf = WM_clipboard_text_get(selection, false, buf_len);
 
   if (!buf) {
     return OPERATOR_CANCELLED;
@@ -988,18 +988,18 @@ static wmOperatorStatus text_paste_exec(bContext *C, wmOperator *op)
 
   /* Convert clipboard content indentation to spaces if specified. */
   if (text->flags & TXT_TABSTOSPACES) {
-    char *new_buf = buf_tabs_to_spaces(buf, TXT_TABSIZE, &buf_len);
+    const char *new_buf = buf_tabs_to_spaces(buf, TXT_TABSIZE, buf_len);
     MEM_delete(buf);
     buf = new_buf;
   }
 
   txt_insert_buf(text, buf, buf_len);
-  text_update_edited(text);
+  text_update_edited(*text);
 
   MEM_delete(buf);
 
-  space_text_update_cursor_moved(C);
-  WM_event_add_notifier(C, NC_TEXT | NA_EDITED, text);
+  space_text_update_cursor_moved(*C);
+  WM_event_add_notifier(*C, NC_TEXT | NA_EDITED, text);
 
   /* Run the script while editing, evil but useful. */
   if (st->live_edit) {
@@ -1041,16 +1041,16 @@ void TEXT_OT_paste(wmOperatorType *ot)
 
 static wmOperatorStatus text_duplicate_line_exec(bContext *C, wmOperator * /*op*/)
 {
-  Text *text = CTX_data_edit_text(C);
+  Text &text = *CTX_data_edit_text(C);
 
   ED_text_undo_push_init(C);
 
   txt_duplicate_line(text);
 
-  WM_event_add_notifier(C, NC_TEXT | NA_EDITED, text);
+  WM_event_add_notifier(*C, NC_TEXT | NA_EDITED, &text);
 
   /* Run the script while editing, evil but useful. */
-  if (CTX_wm_space_text(C)->live_edit) {
+  if (CTX_wm_space_text(*C)->live_edit) {
     text_run_script(C, nullptr);
   }
 
@@ -1078,9 +1078,9 @@ void TEXT_OT_duplicate_line(wmOperatorType *ot)
 /** \name Copy Operator
  * \{ */
 
-static void txt_copy_clipboard(const Text *text)
+static void txt_copy_clipboard(const Text &text)
 {
-  char *buf;
+  const char *buf;
 
   if (!txt_has_sel(text)) {
     return;
@@ -1096,7 +1096,7 @@ static void txt_copy_clipboard(const Text *text)
 
 static wmOperatorStatus text_copy_exec(bContext *C, wmOperator * /*op*/)
 {
-  const Text *text = CTX_data_edit_text(C);
+  const Text &text = *CTX_data_edit_text(C);
 
   txt_copy_clipboard(text);
 
@@ -1123,21 +1123,21 @@ void TEXT_OT_copy(wmOperatorType *ot)
 
 static wmOperatorStatus text_cut_exec(bContext *C, wmOperator * /*op*/)
 {
-  SpaceText *st = CTX_wm_space_text(C);
-  Text *text = CTX_data_edit_text(C);
+  SpaceText &st = *CTX_wm_space_text(*C);
+  Text &text = *CTX_data_edit_text(C);
 
-  space_text_drawcache_tag_update(st, false);
+  space_text_drawcache_tag_update(&st, false);
 
   txt_copy_clipboard(text);
 
   ED_text_undo_push_init(C);
   txt_delete_selected(text);
 
-  space_text_update_cursor_moved(C);
-  WM_event_add_notifier(C, NC_TEXT | NA_EDITED, text);
+  space_text_update_cursor_moved(*C);
+  WM_event_add_notifier(*C, NC_TEXT | NA_EDITED, &text);
 
   /* Run the script while editing, evil but useful. */
-  if (st->live_edit) {
+  if (st.live_edit) {
     text_run_script(C, nullptr);
   }
 
@@ -1167,9 +1167,9 @@ void TEXT_OT_cut(wmOperatorType *ot)
 
 static wmOperatorStatus text_indent_or_autocomplete_exec(bContext *C, wmOperator * /*op*/)
 {
-  Text *text = CTX_data_edit_text(C);
-  TextLine *line = text->curl;
-  bool text_before_cursor = text->curc != 0 && !ELEM(line->line[text->curc - 1], ' ', '\t');
+  const Text &text = *CTX_data_edit_text(C);
+  const TextLine *line = text.curl;
+  bool text_before_cursor = text.curc != 0 && !ELEM(line->line[text.curc - 1], ' ', '\t');
   if (text_before_cursor && (txt_has_sel(text) == false)) {
     WM_operator_name_call(
         C, "TEXT_OT_autocomplete", wm::OpCallContext::InvokeDefault, nullptr, nullptr);
@@ -1203,8 +1203,8 @@ void TEXT_OT_indent_or_autocomplete(wmOperatorType *ot)
 
 static wmOperatorStatus text_indent_exec(bContext *C, wmOperator * /*op*/)
 {
-  SpaceText *st = CTX_wm_space_text(C);
-  Text *text = CTX_data_edit_text(C);
+  SpaceText *st = CTX_wm_space_text(*C);
+  Text &text = *CTX_data_edit_text(C);
 
   space_text_drawcache_tag_update(st, false);
 
@@ -1220,8 +1220,8 @@ static wmOperatorStatus text_indent_exec(bContext *C, wmOperator * /*op*/)
 
   text_update_edited(text);
 
-  space_text_update_cursor_moved(C);
-  WM_event_add_notifier(C, NC_TEXT | NA_EDITED, text);
+  space_text_update_cursor_moved(*C);
+  WM_event_add_notifier(*C, NC_TEXT | NA_EDITED, &text);
 
   return OPERATOR_FINISHED;
 }
@@ -1249,8 +1249,8 @@ void TEXT_OT_indent(wmOperatorType *ot)
 
 static wmOperatorStatus text_unindent_exec(bContext *C, wmOperator * /*op*/)
 {
-  SpaceText *st = CTX_wm_space_text(C);
-  Text *text = CTX_data_edit_text(C);
+  SpaceText *st = CTX_wm_space_text(*C);
+  Text &text = *CTX_data_edit_text(C);
 
   space_text_drawcache_tag_update(st, false);
 
@@ -1261,8 +1261,8 @@ static wmOperatorStatus text_unindent_exec(bContext *C, wmOperator * /*op*/)
 
   text_update_edited(text);
 
-  space_text_update_cursor_moved(C);
-  WM_event_add_notifier(C, NC_TEXT | NA_EDITED, text);
+  space_text_update_cursor_moved(*C);
+  WM_event_add_notifier(*C, NC_TEXT | NA_EDITED, &text);
 
   return OPERATOR_FINISHED;
 }
@@ -1290,10 +1290,10 @@ void TEXT_OT_unindent(wmOperatorType *ot)
 
 static wmOperatorStatus text_line_break_exec(bContext *C, wmOperator * /*op*/)
 {
-  SpaceText *st = CTX_wm_space_text(C);
-  Text *text = CTX_data_edit_text(C);
+  SpaceText *st = CTX_wm_space_text(*C);
+  Text &text = *CTX_data_edit_text(C);
   int a, curts;
-  int space = (text->flags & TXT_TABSTOSPACES) ? st->tabnumber : 1;
+  int space = (text.flags & TXT_TABSTOSPACES) ? st->tabnumber : 1;
 
   space_text_drawcache_tag_update(st, false);
 
@@ -1303,7 +1303,7 @@ static wmOperatorStatus text_line_break_exec(bContext *C, wmOperator * /*op*/)
   txt_split_curline(text);
 
   for (a = 0; a < curts; a++) {
-    if (text->flags & TXT_TABSTOSPACES) {
+    if (text.flags & TXT_TABSTOSPACES) {
       txt_add_char(text, ' ');
     }
     else {
@@ -1311,15 +1311,15 @@ static wmOperatorStatus text_line_break_exec(bContext *C, wmOperator * /*op*/)
     }
   }
 
-  if (text->curl) {
-    if (text->curl->prev) {
-      text_update_line_edited(text->curl->prev);
+  if (text.curl) {
+    if (text.curl->prev) {
+      text_update_line_edited(text.curl->prev);
     }
-    text_update_line_edited(text->curl);
+    text_update_line_edited(text.curl);
   }
 
-  space_text_update_cursor_moved(C);
-  WM_event_add_notifier(C, NC_TEXT | NA_EDITED, text);
+  space_text_update_cursor_moved(*C);
+  WM_event_add_notifier(*C, NC_TEXT | NA_EDITED, &text);
 
   return OPERATOR_FINISHED;
 }
@@ -1347,10 +1347,10 @@ void TEXT_OT_line_break(wmOperatorType *ot)
 
 static wmOperatorStatus text_comment_exec(bContext *C, wmOperator *op)
 {
-  SpaceText *st = CTX_wm_space_text(C);
-  Text *text = CTX_data_edit_text(C);
+  SpaceText *st = CTX_wm_space_text(*C);
+  Text &text = *CTX_data_edit_text(C);
   int type = RNA_enum_get(op->ptr, "type");
-  const char *prefix = ED_text_format_comment_line_prefix(text);
+  const char *prefix = ED_text_format_comment_line_prefix(&text);
 
   space_text_drawcache_tag_update(st, false);
 
@@ -1376,8 +1376,8 @@ static wmOperatorStatus text_comment_exec(bContext *C, wmOperator *op)
 
   text_update_edited(text);
 
-  space_text_update_cursor_moved(C);
-  WM_event_add_notifier(C, NC_TEXT | NA_EDITED, text);
+  space_text_update_cursor_moved(*C);
+  WM_event_add_notifier(*C, NC_TEXT | NA_EDITED, &text);
 
   return OPERATOR_FINISHED;
 }
@@ -1423,31 +1423,31 @@ static const EnumPropertyItem whitespace_type_items[] = {
 
 static wmOperatorStatus text_convert_whitespace_exec(bContext *C, wmOperator *op)
 {
-  SpaceText *st = CTX_wm_space_text(C);
-  Text *text = CTX_data_edit_text(C);
+  SpaceText *st = CTX_wm_space_text(*C);
+  Text &text = *CTX_data_edit_text(C);
   FlattenString fs;
   size_t a, j, max_len = 0;
   int type = RNA_enum_get(op->ptr, "type");
 
-  const int curc_column = text->curl ?
+  const int curc_column = text.curl ?
                               BLI_str_utf8_offset_to_column_with_tabs(
-                                  text->curl->line, text->curl->len, text->curc, TXT_TABSIZE) :
+                                  text.curl->line, text.curl->len, text.curc, TXT_TABSIZE) :
                               -1;
-  const int selc_column = text->sell ?
+  const int selc_column = text.sell ?
                               BLI_str_utf8_offset_to_column_with_tabs(
-                                  text->sell->line, text->sell->len, text->selc, TXT_TABSIZE) :
+                                  text.sell->line, text.sell->len, text.selc, TXT_TABSIZE) :
                               -1;
 
   /* First convert to all space, this make it a lot easier to convert to tabs
    * because there is no mixtures of ` ` && `\t`. */
-  for (TextLine &tmp : text->lines) {
+  for (TextLine &tmp : text.lines) {
     char *new_line;
 
     BLI_assert(tmp.line);
 
-    flatten_string(st, &fs, tmp.line);
+    flatten_string(st, fs, tmp.line);
     new_line = BLI_strdup(fs.buf);
-    flatten_string_free(&fs);
+    flatten_string_free(fs);
 
     MEM_delete(tmp.line);
     if (tmp.format) {
@@ -1464,7 +1464,7 @@ static wmOperatorStatus text_convert_whitespace_exec(bContext *C, wmOperator *op
   if (type == TO_TABS) {
     char *tmp_line = MEM_new_array_uninitialized<char>(max_len + 1, __func__);
 
-    for (TextLine &tmp : text->lines) {
+    for (TextLine &tmp : text.lines) {
       const char *text_check_line = tmp.line;
       const int text_check_line_len = tmp.len;
       char *tmp_line_cur = tmp_line;
@@ -1518,9 +1518,9 @@ static wmOperatorStatus text_convert_whitespace_exec(bContext *C, wmOperator *op
 #ifndef NDEBUG
         BLI_assert(tmp_line_cur - tmp_line <= max_len);
 
-        flatten_string(st, &fs, tmp_line);
+        flatten_string(st, fs, tmp_line);
         BLI_assert(STREQ(fs.buf, tmp.line));
-        flatten_string_free(&fs);
+        flatten_string_free(fs);
 #endif
 
         MEM_delete(tmp.line);
@@ -1539,18 +1539,18 @@ static wmOperatorStatus text_convert_whitespace_exec(bContext *C, wmOperator *op
   }
 
   if (curc_column != -1) {
-    text->curc = BLI_str_utf8_offset_from_column_with_tabs(
-        text->curl->line, text->curl->len, curc_column, TXT_TABSIZE);
+    text.curc = BLI_str_utf8_offset_from_column_with_tabs(
+        text.curl->line, text.curl->len, curc_column, TXT_TABSIZE);
   }
   if (selc_column != -1) {
-    text->selc = BLI_str_utf8_offset_from_column_with_tabs(
-        text->sell->line, text->sell->len, selc_column, TXT_TABSIZE);
+    text.selc = BLI_str_utf8_offset_from_column_with_tabs(
+        text.sell->line, text.sell->len, selc_column, TXT_TABSIZE);
   }
 
   text_update_edited(text);
-  space_text_update_cursor_moved(C);
+  space_text_update_cursor_moved(*C);
   space_text_drawcache_tag_update(st, true);
-  WM_event_add_notifier(C, NC_TEXT | NA_EDITED, text);
+  WM_event_add_notifier(*C, NC_TEXT | NA_EDITED, &text);
 
   return OPERATOR_FINISHED;
 }
@@ -1586,14 +1586,14 @@ void TEXT_OT_convert_whitespace(wmOperatorType *ot)
 
 static wmOperatorStatus text_select_all_exec(bContext *C, wmOperator * /*op*/)
 {
-  Text *text = CTX_data_edit_text(C);
+  Text &text = *CTX_data_edit_text(C);
 
   txt_sel_all(text);
 
-  space_text_update_cursor_moved(C);
-  text_select_update_primary_clipboard(text);
+  space_text_update_cursor_moved(*C);
+  text_select_update_primary_clipboard(&text);
 
-  WM_event_add_notifier(C, NC_TEXT | NA_EDITED, text);
+  WM_event_add_notifier(*C, NC_TEXT | NA_EDITED, &text);
 
   return OPERATOR_FINISHED;
 }
@@ -1618,14 +1618,14 @@ void TEXT_OT_select_all(wmOperatorType *ot)
 
 static wmOperatorStatus text_select_line_exec(bContext *C, wmOperator * /*op*/)
 {
-  Text *text = CTX_data_edit_text(C);
+  Text &text = *CTX_data_edit_text(C);
 
   txt_sel_line(text);
 
-  space_text_update_cursor_moved(C);
-  text_select_update_primary_clipboard(text);
+  space_text_update_cursor_moved(*C);
+  text_select_update_primary_clipboard(&text);
 
-  WM_event_add_notifier(C, NC_TEXT | NA_EDITED, text);
+  WM_event_add_notifier(*C, NC_TEXT | NA_EDITED, &text);
 
   return OPERATOR_FINISHED;
 }
@@ -1650,15 +1650,15 @@ void TEXT_OT_select_line(wmOperatorType *ot)
 
 static wmOperatorStatus text_select_word_exec(bContext *C, wmOperator * /*op*/)
 {
-  Text *text = CTX_data_edit_text(C);
+  Text &text = *CTX_data_edit_text(C);
 
   BLI_str_cursor_step_bounds_utf8(
-      text->curl->line, text->curl->len, text->selc, &text->curc, &text->selc);
+      text.curl->line, text.curl->len, text.selc, text.curc, text.selc);
 
-  space_text_update_cursor_moved(C);
-  text_select_update_primary_clipboard(text);
+  space_text_update_cursor_moved(*C);
+  text_select_update_primary_clipboard(&text);
 
-  WM_event_add_notifier(C, NC_TEXT | NA_EDITED, text);
+  WM_event_add_notifier(*C, NC_TEXT | NA_EDITED, &text);
 
   return OPERATOR_FINISHED;
 }
@@ -1683,18 +1683,18 @@ void TEXT_OT_select_word(wmOperatorType *ot)
 
 static wmOperatorStatus move_lines_exec(bContext *C, wmOperator *op)
 {
-  Text *text = CTX_data_edit_text(C);
+  Text &text = *CTX_data_edit_text(C);
   const int direction = RNA_enum_get(op->ptr, "direction");
 
   ED_text_undo_push_init(C);
 
   txt_move_lines(text, direction);
 
-  space_text_update_cursor_moved(C);
-  WM_event_add_notifier(C, NC_TEXT | NA_EDITED, text);
+  space_text_update_cursor_moved(*C);
+  WM_event_add_notifier(*C, NC_TEXT | NA_EDITED, &text);
 
   /* Run the script while editing, evil but useful. */
-  if (CTX_wm_space_text(C)->live_edit) {
+  if (CTX_wm_space_text(*C)->live_edit) {
     text_run_script(C, nullptr);
   }
 
@@ -1751,13 +1751,13 @@ static const EnumPropertyItem move_type_items[] = {
  *  Get cursor position in line by relative wrapped line and column positions.
  */
 static int space_text_get_cursor_rel(
-    const SpaceText *st, const ARegion *region, TextLine *linein, int rell, int relc)
+    const SpaceText &st, const ARegion &region, const TextLine *linein, int rell, int relc)
 {
   int i, j, start, end, max, curs, endj, selc;
   bool chop, loop, found;
   char ch;
 
-  max = space_text_wrap_width(st, region);
+  max = space_text_wrap_width(&st, region);
 
   selc = start = endj = curs = found = false;
   end = max;
@@ -1770,7 +1770,7 @@ static int space_text_get_cursor_rel(
     /* Mimic replacement of tabs. */
     ch = linein->line[j];
     if (ch == '\t') {
-      chars = st->tabnumber - i % st->tabnumber;
+      chars = st.tabnumber - i % st.tabnumber;
       ch = ' ';
     }
     else {
@@ -1844,93 +1844,93 @@ static int space_text_get_cursor_rel(
   return selc;
 }
 
-static int cursor_skip_find_line(const SpaceText *st,
+static int cursor_skip_find_line(const SpaceText &st,
                                  const ARegion *region,
                                  int lines,
                                  TextLine **linep,
-                                 int *charp,
-                                 int *rell,
-                                 int *relc)
+                                 int &charp,
+                                 int &rell,
+                                 int &relc)
 {
   int offl, offc, visible_lines;
 
-  space_text_wrap_offset_in_line(st, region, *linep, *charp, &offl, &offc);
-  *relc = space_text_get_char_pos(st, (*linep)->line, *charp) + offc;
-  *rell = lines;
+  space_text_wrap_offset_in_line(st, region, *linep, charp, offl, offc);
+  relc = space_text_get_char_pos(st, (*linep)->line, charp) + offc;
+  rell = lines;
 
   /* Handle current line. */
   if (lines > 0) {
-    visible_lines = space_text_get_visible_lines(st, region, (*linep)->line);
+    visible_lines = space_text_get_visible_lines(st, *region, (*linep)->line);
 
-    if (*rell - visible_lines + offl >= 0) {
+    if (rell - visible_lines + offl >= 0) {
       if (!(*linep)->next) {
         if (offl < visible_lines - 1) {
-          *rell = visible_lines - 1;
+          rell = visible_lines - 1;
           return 1;
         }
 
-        *charp = (*linep)->len;
+        charp = (*linep)->len;
         return 0;
       }
 
-      *rell -= visible_lines - offl;
+      rell -= visible_lines - offl;
       *linep = (*linep)->next;
     }
     else {
-      *rell += offl;
+      rell += offl;
       return 1;
     }
   }
   else {
-    if (*rell + offl <= 0) {
+    if (rell + offl <= 0) {
       if (!(*linep)->prev) {
         if (offl) {
-          *rell = 0;
+          rell = 0;
           return 1;
         }
 
-        *charp = 0;
+        charp = 0;
         return 0;
       }
 
-      *rell += offl;
+      rell += offl;
       *linep = (*linep)->prev;
     }
     else {
-      *rell += offl;
+      rell += offl;
       return 1;
     }
   }
 
   /* Skip lines and find destination line and offsets. */
   while (*linep) {
-    visible_lines = space_text_get_visible_lines(st, region, (*linep)->line);
+    visible_lines = space_text_get_visible_lines(st, *region, (*linep)->line);
 
     if (lines < 0) { /* Moving top. */
-      if (*rell + visible_lines >= 0) {
-        *rell += visible_lines;
+      if (rell + visible_lines >= 0) {
+        rell += visible_lines;
         break;
       }
 
       if (!(*linep)->prev) {
-        *rell = 0;
+        rell = 0;
         break;
       }
 
-      *rell += visible_lines;
+      rell += visible_lines;
       *linep = (*linep)->prev;
     }
     else { /* Moving bottom. */
-      if (*rell - visible_lines < 0) {
+      if (rell - visible_lines < 0) {
         break;
       }
 
       if (!(*linep)->next) {
-        *rell = visible_lines - 1;
+        rell = visible_lines - 1;
         break;
       }
 
-      *rell -= visible_lines;
+      rell -= visible_lines;
       *linep = (*linep)->next;
     }
   }
@@ -1938,9 +1938,9 @@ static int cursor_skip_find_line(const SpaceText *st,
   return 1;
 }
 
-static void txt_wrap_move_bol(SpaceText *st, ARegion *region, const bool sel)
+static void txt_wrap_move_bol(SpaceText &st, const ARegion &region, const bool sel)
 {
-  Text *text = st->text;
+  Text *text = st.text;
   TextLine **linep;
   int *charp;
   int oldc, i, j, max, start, end, endj;
@@ -1960,7 +1960,7 @@ static void txt_wrap_move_bol(SpaceText *st, ARegion *region, const bool sel)
 
   oldc = *charp;
 
-  max = space_text_wrap_width(st, region);
+  max = space_text_wrap_width(&st, region);
 
   start = endj = 0;
   end = max;
@@ -1974,7 +1974,7 @@ static void txt_wrap_move_bol(SpaceText *st, ARegion *region, const bool sel)
     /* Mimic replacement of tabs. */
     ch = (*linep)->line[j];
     if (ch == '\t') {
-      chars = st->tabnumber - i % st->tabnumber;
+      chars = st.tabnumber - i % st.tabnumber;
       ch = ' ';
     }
     else {
@@ -2021,13 +2021,13 @@ static void txt_wrap_move_bol(SpaceText *st, ARegion *region, const bool sel)
   }
 
   if (!sel) {
-    txt_pop_sel(text);
+    txt_pop_sel(*text);
   }
 }
 
-static void txt_wrap_move_eol(SpaceText *st, ARegion *region, const bool sel)
+static void txt_wrap_move_eol(SpaceText &st, const ARegion &region, const bool sel)
 {
-  Text *text = st->text;
+  Text *text = st.text;
   TextLine **linep;
   int *charp;
   int oldc, i, j, max, start, end, endj;
@@ -2047,7 +2047,7 @@ static void txt_wrap_move_eol(SpaceText *st, ARegion *region, const bool sel)
 
   oldc = *charp;
 
-  max = space_text_wrap_width(st, region);
+  max = space_text_wrap_width(&st, region);
 
   start = endj = 0;
   end = max;
@@ -2061,7 +2061,7 @@ static void txt_wrap_move_eol(SpaceText *st, ARegion *region, const bool sel)
     /* Mimic replacement of tabs. */
     ch = (*linep)->line[j];
     if (ch == '\t') {
-      chars = st->tabnumber - i % st->tabnumber;
+      chars = st.tabnumber - i % st.tabnumber;
       ch = ' ';
     }
     else {
@@ -2106,13 +2106,13 @@ static void txt_wrap_move_eol(SpaceText *st, ARegion *region, const bool sel)
   }
 
   if (!sel) {
-    txt_pop_sel(text);
+    txt_pop_sel(*text);
   }
 }
 
-static void txt_wrap_move_up(SpaceText *st, ARegion *region, const bool sel)
+static void txt_wrap_move_up(SpaceText &st, const ARegion *region, const bool sel)
 {
-  Text *text = st->text;
+  Text *text = st.text;
   TextLine **linep;
   int *charp;
   int offl, offc, col;
@@ -2128,18 +2128,18 @@ static void txt_wrap_move_up(SpaceText *st, ARegion *region, const bool sel)
     charp = &text->curc;
   }
 
-  space_text_wrap_offset_in_line(st, region, *linep, *charp, &offl, &offc);
+  space_text_wrap_offset_in_line(st, region, *linep, *charp, offl, offc);
   col = space_text_get_char_pos(st, (*linep)->line, *charp) + offc;
   if (offl) {
-    *charp = space_text_get_cursor_rel(st, region, *linep, offl - 1, col);
+    *charp = space_text_get_cursor_rel(st, *region, *linep, offl - 1, col);
   }
   else {
     if ((*linep)->prev) {
       int visible_lines;
 
       *linep = (*linep)->prev;
-      visible_lines = space_text_get_visible_lines(st, region, (*linep)->line);
-      *charp = space_text_get_cursor_rel(st, region, *linep, visible_lines - 1, col);
+      visible_lines = space_text_get_visible_lines(st, *region, (*linep)->line);
+      *charp = space_text_get_cursor_rel(st, *region, *linep, visible_lines - 1, col);
     }
     else {
       *charp = 0;
@@ -2147,13 +2147,13 @@ static void txt_wrap_move_up(SpaceText *st, ARegion *region, const bool sel)
   }
 
   if (!sel) {
-    txt_pop_sel(text);
+    txt_pop_sel(*text);
   }
 }
 
-static void txt_wrap_move_down(SpaceText *st, ARegion *region, const bool sel)
+static void txt_wrap_move_down(SpaceText &st, const ARegion &region, const bool sel)
 {
-  Text *text = st->text;
+  Text *text = st.text;
   TextLine **linep;
   int *charp;
   int offl, offc, col, visible_lines;
@@ -2169,7 +2169,7 @@ static void txt_wrap_move_down(SpaceText *st, ARegion *region, const bool sel)
     charp = &text->curc;
   }
 
-  space_text_wrap_offset_in_line(st, region, *linep, *charp, &offl, &offc);
+  space_text_wrap_offset_in_line(st, &region, *linep, *charp, offl, offc);
   col = space_text_get_char_pos(st, (*linep)->line, *charp) + offc;
   visible_lines = space_text_get_visible_lines(st, region, (*linep)->line);
   if (offl < visible_lines - 1) {
@@ -2186,7 +2186,7 @@ static void txt_wrap_move_down(SpaceText *st, ARegion *region, const bool sel)
   }
 
   if (!sel) {
-    txt_pop_sel(text);
+    txt_pop_sel(*text);
   }
 }
 
@@ -2216,8 +2216,8 @@ static void space_text_cursor_skip(
     int rell, relc;
 
     /* Find line and offsets inside it needed to set cursor position. */
-    if (cursor_skip_find_line(st, region, lines, linep, charp, &rell, &relc)) {
-      *charp = space_text_get_cursor_rel(st, region, *linep, rell, relc);
+    if (cursor_skip_find_line(*st, region, lines, linep, *charp, rell, relc)) {
+      *charp = space_text_get_cursor_rel(*st, *region, *linep, rell, relc);
     }
   }
   else {
@@ -2234,15 +2234,15 @@ static void space_text_cursor_skip(
   *charp = std::min(*charp, (*linep)->len);
 
   if (!sel) {
-    txt_pop_sel(text);
+    txt_pop_sel(*text);
   }
 }
 
-static wmOperatorStatus text_move_cursor(bContext *C, int type, bool select)
+static wmOperatorStatus text_move_cursor(const bContext &C, int type, bool select)
 {
   SpaceText *st = CTX_wm_space_text(C);
-  Text *text = CTX_data_edit_text(C);
-  ARegion *region = CTX_wm_region(C);
+  Text *text = CTX_data_edit_text(&C);
+  const ARegion *region = CTX_wm_region(C);
 
   /* Ensure we have the right region, it's optional. */
   if (region && region->regiontype != RGN_TYPE_WINDOW) {
@@ -2252,10 +2252,10 @@ static wmOperatorStatus text_move_cursor(bContext *C, int type, bool select)
   switch (type) {
     case LINE_BEGIN:
       if (!select) {
-        txt_sel_clear(text);
+        txt_sel_clear(*text);
       }
       if (st && st->wordwrap && region) {
-        txt_wrap_move_bol(st, region, select);
+        txt_wrap_move_bol(*st, *region, select);
       }
       else {
         txt_move_bol(text, select);
@@ -2264,10 +2264,10 @@ static wmOperatorStatus text_move_cursor(bContext *C, int type, bool select)
 
     case LINE_END:
       if (!select) {
-        txt_sel_clear(text);
+        txt_sel_clear(*text);
       }
       if (st && st->wordwrap && region) {
-        txt_wrap_move_eol(st, region, select);
+        txt_wrap_move_eol(*st, *region, select);
       }
       else {
         txt_move_eol(text, select);
@@ -2283,23 +2283,23 @@ static wmOperatorStatus text_move_cursor(bContext *C, int type, bool select)
       break;
 
     case PREV_WORD:
-      if (txt_cursor_is_line_start(text)) {
+      if (txt_cursor_is_line_start(*text)) {
         txt_move_left(text, select);
       }
       txt_jump_left(text, select, true);
       break;
 
     case NEXT_WORD:
-      if (txt_cursor_is_line_end(text)) {
+      if (txt_cursor_is_line_end(*text)) {
         txt_move_right(text, select);
       }
       txt_jump_right(text, select, true);
       break;
 
     case PREV_CHAR:
-      if (txt_has_sel(text) && !select) {
-        txt_order_cursors(text, false);
-        txt_pop_sel(text);
+      if (txt_has_sel(*text) && !select) {
+        txt_order_cursors(*text, false);
+        txt_pop_sel(*text);
       }
       else {
         txt_move_left(text, select);
@@ -2307,9 +2307,9 @@ static wmOperatorStatus text_move_cursor(bContext *C, int type, bool select)
       break;
 
     case NEXT_CHAR:
-      if (txt_has_sel(text) && !select) {
-        txt_order_cursors(text, true);
-        txt_pop_sel(text);
+      if (txt_has_sel(*text) && !select) {
+        txt_order_cursors(*text, true);
+        txt_pop_sel(*text);
       }
       else {
         txt_move_right(text, select);
@@ -2318,7 +2318,7 @@ static wmOperatorStatus text_move_cursor(bContext *C, int type, bool select)
 
     case PREV_LINE:
       if (st && st->wordwrap && region) {
-        txt_wrap_move_up(st, region, select);
+        txt_wrap_move_up(*st, region, select);
       }
       else {
         txt_move_up(text, select);
@@ -2327,7 +2327,7 @@ static wmOperatorStatus text_move_cursor(bContext *C, int type, bool select)
 
     case NEXT_LINE:
       if (st && st->wordwrap && region) {
-        txt_wrap_move_down(st, region, select);
+        txt_wrap_move_down(*st, *region, select);
       }
       else {
         txt_move_down(text, select);
@@ -2367,7 +2367,7 @@ static wmOperatorStatus text_move_exec(bContext *C, wmOperator *op)
 {
   int type = RNA_enum_get(op->ptr, "type");
 
-  return text_move_cursor(C, type, false);
+  return text_move_cursor(*C, type, false);
 }
 
 void TEXT_OT_move(wmOperatorType *ot)
@@ -2395,7 +2395,7 @@ static wmOperatorStatus text_move_select_exec(bContext *C, wmOperator *op)
 {
   int type = RNA_enum_get(op->ptr, "type");
 
-  return text_move_cursor(C, type, true);
+  return text_move_cursor(*C, type, true);
 }
 
 void TEXT_OT_move_select(wmOperatorType *ot)
@@ -2426,29 +2426,29 @@ void TEXT_OT_move_select(wmOperatorType *ot)
 
 static wmOperatorStatus text_jump_exec(bContext *C, wmOperator *op)
 {
-  Text *text = CTX_data_edit_text(C);
+  Text &text = *CTX_data_edit_text(C);
   int line = RNA_int_get(op->ptr, "line");
-  short nlines = txt_get_span(text->lines.first(), text->lines.last()) + 1;
+  short nlines = txt_get_span(text.lines.first(), text.lines.last()) + 1;
 
   if (line < 1) {
-    txt_move_toline(text, 1, false);
+    txt_move_toline(&text, 1, false);
   }
   else if (line > nlines) {
-    txt_move_toline(text, nlines - 1, false);
+    txt_move_toline(&text, nlines - 1, false);
   }
   else {
-    txt_move_toline(text, line - 1, false);
+    txt_move_toline(&text, line - 1, false);
   }
 
-  space_text_update_cursor_moved(C);
-  WM_event_add_notifier(C, NC_TEXT | ND_CURSOR, text);
+  space_text_update_cursor_moved(*C);
+  WM_event_add_notifier(*C, NC_TEXT | ND_CURSOR, &text);
 
   return OPERATOR_FINISHED;
 }
 
 static wmOperatorStatus text_jump_invoke(bContext *C, wmOperator *op, const wmEvent * /*event*/)
 {
-  return WM_operator_props_dialog_popup(C, op, 200, IFACE_("Jump to Line Number"));
+  return WM_operator_props_dialog_popup(*C, op, 200, IFACE_("Jump to Line Number"));
 }
 
 void TEXT_OT_jump(wmOperatorType *ot)
@@ -2466,7 +2466,7 @@ void TEXT_OT_jump(wmOperatorType *ot)
   /* Properties. */
   ot->prop = RNA_def_int(
       ot->srna, "line", 1, 1, INT_MAX, "Line", "Line number to jump to", 1, 10000);
-  RNA_def_property_translation_context(ot->prop, BLT_I18NCONTEXT_ID_TEXT);
+  RNA_def_property_translation_context(*ot->prop, BLT_I18NCONTEXT_ID_TEXT);
 }
 
 /** \} */
@@ -2486,16 +2486,16 @@ static const EnumPropertyItem delete_type_items[] = {
 static wmOperatorStatus text_delete_exec(bContext *C, wmOperator *op)
 {
 #ifdef WITH_INPUT_IME
-  if (const std::optional<wmOperatorStatus> status = WM_operator_IME_edit_maybe(C)) {
+  if (const std::optional<wmOperatorStatus> status = WM_operator_IME_edit_maybe(*C)) {
     return *status;
   }
 #endif
 
-  SpaceText *st = CTX_wm_space_text(C);
-  Text *text = CTX_data_edit_text(C);
+  SpaceText &st = *CTX_wm_space_text(*C);
+  Text &text = *CTX_data_edit_text(C);
   int type = RNA_enum_get(op->ptr, "type");
 
-  space_text_drawcache_tag_update(st, true);
+  space_text_drawcache_tag_update(&st, true);
 
   /* Behavior could be changed here,
    * but for now just don't jump words when we have a selection. */
@@ -2518,25 +2518,25 @@ static wmOperatorStatus text_delete_exec(bContext *C, wmOperator *op)
   }
   else if (type == DEL_PREV_CHAR) {
 
-    if (text->flags & TXT_TABSTOSPACES) {
+    if (text.flags & TXT_TABSTOSPACES) {
       if (!txt_has_sel(text) && !txt_cursor_is_line_start(text)) {
         int tabsize = 0;
-        tabsize = txt_calc_tab_left(text->curl, text->curc);
+        tabsize = txt_calc_tab_left(text.curl, text.curc);
         if (tabsize) {
-          text->sell = text->curl;
-          text->selc = text->curc - tabsize;
+          text.sell = text.curl;
+          text.selc = text.curc - tabsize;
           txt_order_cursors(text, false);
         }
       }
     }
     if (U.text_flag & USER_TEXT_EDIT_AUTO_CLOSE) {
-      const char *curr = text->curl->line + text->curc;
+      const char *curr = text.curl->line + text.curc;
       if (*curr != '\0') {
-        const char *prev = BLI_str_find_prev_char_utf8(curr, text->curl->line);
+        const char *prev = BLI_str_find_prev_char_utf8(curr, text.curl->line);
         if ((curr != prev) && /* When back-spacing from the start of the line. */
             (*curr == text_closing_character_pair_get(*prev)))
         {
-          txt_move_right(text, false);
+          txt_move_right(&text, false);
           txt_backspace_char(text);
         }
       }
@@ -2551,13 +2551,13 @@ static wmOperatorStatus text_delete_exec(bContext *C, wmOperator *op)
   }
   else if (type == DEL_NEXT_CHAR) {
 
-    if (text->flags & TXT_TABSTOSPACES) {
+    if (text.flags & TXT_TABSTOSPACES) {
       if (!txt_has_sel(text) && !txt_cursor_is_line_end(text)) {
         int tabsize = 0;
-        tabsize = txt_calc_tab_right(text->curl, text->curc);
+        tabsize = txt_calc_tab_right(*text.curl, text.curc);
         if (tabsize) {
-          text->sell = text->curl;
-          text->selc = text->curc + tabsize;
+          text.sell = text.curl;
+          text.selc = text.curc + tabsize;
           txt_order_cursors(text, true);
         }
       }
@@ -2566,13 +2566,13 @@ static wmOperatorStatus text_delete_exec(bContext *C, wmOperator *op)
     txt_delete_char(text);
   }
 
-  text_update_line_edited(text->curl);
+  text_update_line_edited(text.curl);
 
-  space_text_update_cursor_moved(C);
-  WM_event_add_notifier(C, NC_TEXT | NA_EDITED, text);
+  space_text_update_cursor_moved(*C);
+  WM_event_add_notifier(*C, NC_TEXT | NA_EDITED, &text);
 
   /* Run the script while editing, evil but useful. */
-  if (st->live_edit) {
+  if (st.live_edit) {
     text_run_script(C, nullptr);
   }
 
@@ -2612,11 +2612,11 @@ void TEXT_OT_delete(wmOperatorType *ot)
 
 static wmOperatorStatus text_toggle_overwrite_exec(bContext *C, wmOperator * /*op*/)
 {
-  SpaceText *st = CTX_wm_space_text(C);
+  SpaceText &st = *CTX_wm_space_text(*C);
 
-  st->overwrite = !st->overwrite;
+  st.overwrite = !st.overwrite;
 
-  WM_event_add_notifier(C, NC_TEXT | ND_CURSOR, st->text);
+  WM_event_add_notifier(*C, NC_TEXT | ND_CURSOR, st.text);
 
   return OPERATOR_FINISHED;
 }
@@ -2639,25 +2639,25 @@ void TEXT_OT_overwrite_toggle(wmOperatorType *ot)
 /** \name Scroll Operator
  * \{ */
 
-static void space_text_screen_clamp(SpaceText *st, const ARegion *region)
+static void space_text_screen_clamp(SpaceText &st, const ARegion *region)
 {
-  if (st->top <= 0) {
-    st->top = 0;
+  if (st.top <= 0) {
+    st.top = 0;
   }
   else {
     int last;
-    last = space_text_get_total_lines(st, region);
-    last = last - (st->runtime->viewlines / 2);
-    if (last > 0 && st->top > last) {
-      st->top = last;
+    last = space_text_get_total_lines(st, *region);
+    last = last - (st.runtime->viewlines / 2);
+    if (last > 0 && st.top > last) {
+      st.top = last;
     }
   }
 }
 
 /* Moves the view vertically by the specified number of lines. */
-static void space_text_screen_skip(SpaceText *st, ARegion *region, int lines)
+static void space_text_screen_skip(SpaceText &st, const ARegion *region, int lines)
 {
-  st->top += lines;
+  st.top += lines;
   space_text_screen_clamp(st, region);
 }
 
@@ -2688,17 +2688,17 @@ struct TextScroll {
   int ofs_delta_px[2];
 };
 
-static void text_scroll_state_init(TextScroll *tsc, SpaceText *st, ARegion *region)
+static void text_scroll_state_init(TextScroll &tsc, SpaceText *st, const ARegion &region)
 {
-  tsc->state.ofs_init[0] = st->left;
-  tsc->state.ofs_init[1] = st->top;
+  tsc.state.ofs_init[0] = st->left;
+  tsc.state.ofs_init[1] = st->top;
 
-  tsc->state.ofs_max[0] = INT_MAX;
-  tsc->state.ofs_max[1] = max_ii(
-      0, space_text_get_total_lines(st, region) - (st->runtime->viewlines / 2));
+  tsc.state.ofs_max[0] = INT_MAX;
+  tsc.state.ofs_max[1] = max_ii(
+      0, space_text_get_total_lines(*st, region) - (st->runtime->viewlines / 2));
 
-  tsc->state.size_px[0] = st->runtime->char_width_px;
-  tsc->state.size_px[1] = TXT_LINE_HEIGHT(st);
+  tsc.state.size_px[0] = st->runtime->char_width_px;
+  tsc.state.size_px[1] = TXT_LINE_HEIGHT(st);
 }
 
 static bool text_scroll_poll(bContext *C)
@@ -2710,8 +2710,8 @@ static bool text_scroll_poll(bContext *C)
 
 static wmOperatorStatus text_scroll_exec(bContext *C, wmOperator *op)
 {
-  SpaceText *st = CTX_wm_space_text(C);
-  ARegion *region = CTX_wm_region(C);
+  SpaceText *st = CTX_wm_space_text(*C);
+  const ARegion *region = CTX_wm_region(*C);
 
   int lines = RNA_int_get(op->ptr, "lines");
 
@@ -2719,64 +2719,64 @@ static wmOperatorStatus text_scroll_exec(bContext *C, wmOperator *op)
     return OPERATOR_CANCELLED;
   }
 
-  space_text_screen_skip(st, region, lines * 3);
+  space_text_screen_skip(*st, region, lines * 3);
 
-  ED_area_tag_redraw(CTX_wm_area(C));
+  ED_area_tag_redraw(CTX_wm_area(*C));
 
   return OPERATOR_FINISHED;
 }
 
-static void text_scroll_apply(bContext *C, wmOperator *op, const wmEvent *event)
+static void text_scroll_apply(const bContext &C, wmOperator &op, const wmEvent &event)
 {
-  SpaceText *st = CTX_wm_space_text(C);
-  TextScroll *tsc = static_cast<TextScroll *>(op->customdata);
-  const int mval[2] = {event->xy[0], event->xy[1]};
+  SpaceText &st = *CTX_wm_space_text(C);
+  TextScroll &tsc = *static_cast<TextScroll *>(op.customdata);
+  const int mval[2] = {event.xy[0], event.xy[1]};
 
   space_text_update_character_width(st);
 
   /* Compute mouse move distance. */
-  if (tsc->is_first) {
-    copy_v2_v2_int(tsc->mval_prev, mval);
-    tsc->is_first = false;
+  if (tsc.is_first) {
+    copy_v2_v2_int(tsc.mval_prev, mval);
+    tsc.is_first = false;
   }
 
-  if (event->type != MOUSEPAN) {
-    sub_v2_v2v2_int(tsc->mval_delta, mval, tsc->mval_prev);
+  if (event.type != MOUSEPAN) {
+    sub_v2_v2v2_int(tsc.mval_delta, mval, tsc.mval_prev);
   }
 
   /* Accumulate scroll, in float values for events that give less than one
    * line offset but taken together should still scroll. */
-  if (!tsc->is_scrollbar) {
-    tsc->ofs_delta_px[0] -= tsc->mval_delta[0];
-    tsc->ofs_delta_px[1] += tsc->mval_delta[1];
+  if (!tsc.is_scrollbar) {
+    tsc.ofs_delta_px[0] -= tsc.mval_delta[0];
+    tsc.ofs_delta_px[1] += tsc.mval_delta[1];
   }
   else {
-    tsc->ofs_delta_px[1] -= (tsc->mval_delta[1] * st->runtime->scroll_px_per_line) *
-                            tsc->state.size_px[1];
+    tsc.ofs_delta_px[1] -= (tsc.mval_delta[1] * st.runtime->scroll_px_per_line) *
+                           tsc.state.size_px[1];
   }
 
   for (int i = 0; i < 2; i += 1) {
-    int lines_from_pixels = tsc->ofs_delta_px[i] / tsc->state.size_px[i];
-    tsc->ofs_delta[i] += lines_from_pixels;
-    tsc->ofs_delta_px[i] -= lines_from_pixels * tsc->state.size_px[i];
+    int lines_from_pixels = tsc.ofs_delta_px[i] / tsc.state.size_px[i];
+    tsc.ofs_delta[i] += lines_from_pixels;
+    tsc.ofs_delta_px[i] -= lines_from_pixels * tsc.state.size_px[i];
   }
 
   /* The final values need to be calculated from the inputs,
    * so clamping and ensuring an unsigned pixel offset doesn't conflict with
    * updating the cursor mval_delta. */
   int scroll_ofs_new[2] = {
-      tsc->state.ofs_init[0] + tsc->ofs_delta[0],
-      tsc->state.ofs_init[1] + tsc->ofs_delta[1],
+      tsc.state.ofs_init[0] + tsc.ofs_delta[0],
+      tsc.state.ofs_init[1] + tsc.ofs_delta[1],
   };
   int scroll_ofs_px_new[2] = {
-      tsc->ofs_delta_px[0],
-      tsc->ofs_delta_px[1],
+      tsc.ofs_delta_px[0],
+      tsc.ofs_delta_px[1],
   };
 
   for (int i = 0; i < 2; i += 1) {
     /* Ensure always unsigned (adjusting line/column accordingly). */
     while (scroll_ofs_px_new[i] < 0) {
-      scroll_ofs_px_new[i] += tsc->state.size_px[i];
+      scroll_ofs_px_new[i] += tsc.state.size_px[i];
       scroll_ofs_new[i] -= 1;
     }
 
@@ -2785,65 +2785,65 @@ static void text_scroll_apply(bContext *C, wmOperator *op, const wmEvent *event)
       scroll_ofs_new[i] = 0;
       scroll_ofs_px_new[i] = 0;
     }
-    else if (scroll_ofs_new[i] >= tsc->state.ofs_max[i]) {
-      scroll_ofs_new[i] = tsc->state.ofs_max[i];
+    else if (scroll_ofs_new[i] >= tsc.state.ofs_max[i]) {
+      scroll_ofs_new[i] = tsc.state.ofs_max[i];
       scroll_ofs_px_new[i] = 0;
     }
   }
 
   /* Override for word-wrap. */
-  if (st->wordwrap) {
+  if (st.wordwrap) {
     scroll_ofs_new[0] = 0;
     scroll_ofs_px_new[0] = 0;
   }
 
   /* Apply to the screen. */
-  if (scroll_ofs_new[0] != st->left || scroll_ofs_new[1] != st->top ||
+  if (scroll_ofs_new[0] != st.left || scroll_ofs_new[1] != st.top ||
       /* Horizontal sub-pixel offset currently isn't used. */
       /* `scroll_ofs_px_new[0] != st->scroll_ofs_px[0] ||`. */
-      scroll_ofs_px_new[1] != st->runtime->scroll_ofs_px[1])
+      scroll_ofs_px_new[1] != st.runtime->scroll_ofs_px[1])
   {
 
-    st->left = scroll_ofs_new[0];
-    st->top = scroll_ofs_new[1];
-    st->runtime->scroll_ofs_px[0] = scroll_ofs_px_new[0];
-    st->runtime->scroll_ofs_px[1] = scroll_ofs_px_new[1];
+    st.left = scroll_ofs_new[0];
+    st.top = scroll_ofs_new[1];
+    st.runtime->scroll_ofs_px[0] = scroll_ofs_px_new[0];
+    st.runtime->scroll_ofs_px[1] = scroll_ofs_px_new[1];
     ED_area_tag_redraw(CTX_wm_area(C));
   }
 
-  tsc->mval_prev[0] = mval[0];
-  tsc->mval_prev[1] = mval[1];
+  tsc.mval_prev[0] = mval[0];
+  tsc.mval_prev[1] = mval[1];
 }
 
-static void scroll_exit(bContext *C, wmOperator *op)
+static void scroll_exit(const bContext &C, wmOperator &op)
 {
-  SpaceText *st = CTX_wm_space_text(C);
-  TextScroll *tsc = static_cast<TextScroll *>(op->customdata);
+  SpaceText &st = *CTX_wm_space_text(C);
+  const TextScroll &tsc = *static_cast<TextScroll *>(op.customdata);
 
-  st->flags &= ~ST_SCROLL_SELECT;
+  st.flags &= ~ST_SCROLL_SELECT;
 
-  if (st->runtime->scroll_ofs_px[1] > tsc->state.size_px[1] / 2) {
-    st->top += 1;
+  if (st.runtime->scroll_ofs_px[1] > tsc.state.size_px[1] / 2) {
+    st.top += 1;
   }
 
-  st->runtime->scroll_ofs_px[0] = 0;
-  st->runtime->scroll_ofs_px[1] = 0;
+  st.runtime->scroll_ofs_px[0] = 0;
+  st.runtime->scroll_ofs_px[1] = 0;
   ED_area_tag_redraw(CTX_wm_area(C));
 
-  MEM_delete(tsc);
-  op->customdata = nullptr;
+  MEM_delete(&tsc);
+  op.customdata = nullptr;
 }
 
 static wmOperatorStatus text_scroll_modal(bContext *C, wmOperator *op, const wmEvent *event)
 {
-  TextScroll *tsc = static_cast<TextScroll *>(op->customdata);
-  SpaceText *st = CTX_wm_space_text(C);
-  ARegion *region = CTX_wm_region(C);
+  const TextScroll *tsc = static_cast<TextScroll *>(op->customdata);
+  SpaceText *st = CTX_wm_space_text(*C);
+  const ARegion *region = CTX_wm_region(*C);
 
   switch (event->type) {
     case MOUSEMOVE:
       if (tsc->zone == SCROLLHANDLE_BAR) {
-        text_scroll_apply(C, op, event);
+        text_scroll_apply(*C, *op, *event);
       }
       break;
     case LEFTMOUSE:
@@ -2851,14 +2851,14 @@ static wmOperatorStatus text_scroll_modal(bContext *C, wmOperator *op, const wmE
     case MIDDLEMOUSE:
       if (event->val == KM_RELEASE) {
         if (ELEM(tsc->zone, SCROLLHANDLE_MIN_OUTSIDE, SCROLLHANDLE_MAX_OUTSIDE)) {
-          space_text_screen_skip(st,
+          space_text_screen_skip(*st,
                                  region,
                                  st->runtime->viewlines *
                                      (tsc->zone == SCROLLHANDLE_MIN_OUTSIDE ? 1 : -1));
 
-          ED_area_tag_redraw(CTX_wm_area(C));
+          ED_area_tag_redraw(CTX_wm_area(*C));
         }
-        scroll_exit(C, op);
+        scroll_exit(*C, *op);
         return OPERATOR_FINISHED;
       }
     default: {
@@ -2871,13 +2871,13 @@ static wmOperatorStatus text_scroll_modal(bContext *C, wmOperator *op, const wmE
 
 static void text_scroll_cancel(bContext *C, wmOperator *op)
 {
-  scroll_exit(C, op);
+  scroll_exit(*C, *op);
 }
 
 static wmOperatorStatus text_scroll_invoke(bContext *C, wmOperator *op, const wmEvent *event)
 {
-  SpaceText *st = CTX_wm_space_text(C);
-  ARegion *region = CTX_wm_region(C);
+  SpaceText *st = CTX_wm_space_text(*C);
+  const ARegion *region = CTX_wm_region(*C);
 
   TextScroll *tsc;
 
@@ -2889,14 +2889,14 @@ static wmOperatorStatus text_scroll_invoke(bContext *C, wmOperator *op, const wm
   tsc->is_first = true;
   tsc->zone = SCROLLHANDLE_BAR;
 
-  text_scroll_state_init(tsc, st, region);
+  text_scroll_state_init(*tsc, st, *region);
 
   op->customdata = tsc;
 
   st->flags |= ST_SCROLL_SELECT;
 
   if (event->type == MOUSEPAN) {
-    space_text_update_character_width(st);
+    space_text_update_character_width(*st);
 
     copy_v2_v2_int(tsc->mval_prev, event->xy);
     /* Sensitivity of scroll set to 4pix per line/char. */
@@ -2904,8 +2904,8 @@ static wmOperatorStatus text_scroll_invoke(bContext *C, wmOperator *op, const wm
     tsc->mval_delta[1] = (event->xy[1] - event->prev_xy[1]) * st->runtime->line_height_px / 4;
     tsc->is_first = false;
     tsc->is_scrollbar = false;
-    text_scroll_apply(C, op, event);
-    scroll_exit(C, op);
+    text_scroll_apply(*C, *op, *event);
+    scroll_exit(*C, *op);
     return OPERATOR_FINISHED;
   }
 
@@ -2936,7 +2936,7 @@ void TEXT_OT_scroll(wmOperatorType *ot)
   PropertyRNA *prop;
   prop = RNA_def_int(
       ot->srna, "lines", 1, INT_MIN, INT_MAX, "Lines", "Number of lines to scroll", -100, 100);
-  RNA_def_property_translation_context(prop, BLT_I18NCONTEXT_ID_TEXT);
+  RNA_def_property_translation_context(*prop, BLT_I18NCONTEXT_ID_TEXT);
 }
 
 /** \} */
@@ -2948,9 +2948,9 @@ void TEXT_OT_scroll(wmOperatorType *ot)
 static bool text_region_scroll_poll(bContext *C)
 {
   /* Same as text_region_edit_poll except it works on libdata too. */
-  SpaceText *st = CTX_wm_space_text(C);
-  Text *text = CTX_data_edit_text(C);
-  ARegion *region = CTX_wm_region(C);
+  const SpaceText *st = CTX_wm_space_text(*C);
+  const Text *text = CTX_data_edit_text(C);
+  const ARegion *region = CTX_wm_region(*C);
 
   if (!st || !text) {
     return false;
@@ -2965,8 +2965,8 @@ static bool text_region_scroll_poll(bContext *C)
 
 static wmOperatorStatus text_scroll_bar_invoke(bContext *C, wmOperator *op, const wmEvent *event)
 {
-  SpaceText *st = CTX_wm_space_text(C);
-  ARegion *region = CTX_wm_region(C);
+  SpaceText *st = CTX_wm_space_text(*C);
+  const ARegion *region = CTX_wm_region(*C);
   TextScroll *tsc;
   const int *mval = event->mval;
   enum eScrollZone zone = SCROLLHANDLE_INVALID_OUTSIDE;
@@ -3007,16 +3007,16 @@ static wmOperatorStatus text_scroll_bar_invoke(bContext *C, wmOperator *op, cons
   op->customdata = tsc;
   st->flags |= ST_SCROLL_SELECT;
 
-  text_scroll_state_init(tsc, st, region);
+  text_scroll_state_init(*tsc, st, *region);
 
   /* Jump scroll, works in `v2d` but needs to be added here too unfortunately. */
   if (event->type == MIDDLEMOUSE) {
-    tsc->mval_prev[0] = region->winrct.xmin + BLI_rcti_cent_x(&st->runtime->scroll_region_handle);
-    tsc->mval_prev[1] = region->winrct.ymin + BLI_rcti_cent_y(&st->runtime->scroll_region_handle);
+    tsc->mval_prev[0] = region->winrct.xmin + BLI_rcti_cent_x(st->runtime->scroll_region_handle);
+    tsc->mval_prev[1] = region->winrct.ymin + BLI_rcti_cent_y(st->runtime->scroll_region_handle);
 
     tsc->is_first = false;
     tsc->zone = SCROLLHANDLE_BAR;
-    text_scroll_apply(C, op, event);
+    text_scroll_apply(*C, *op, *event);
   }
 
   WM_event_add_modal_handler(C, op);
@@ -3045,7 +3045,7 @@ void TEXT_OT_scroll_bar(wmOperatorType *ot)
   PropertyRNA *prop;
   prop = RNA_def_int(
       ot->srna, "lines", 1, INT_MIN, INT_MAX, "Lines", "Number of lines to scroll", -100, 100);
-  RNA_def_property_translation_context(prop, BLT_I18NCONTEXT_ID_TEXT);
+  RNA_def_property_translation_context(*prop, BLT_I18NCONTEXT_ID_TEXT);
 }
 
 /** \} */
@@ -3060,12 +3060,12 @@ struct SetSelection {
   wmTimer *timer; /* Needed for scrolling when mouse at region bounds. */
 };
 
-static int flatten_width(SpaceText *st, const char *str)
+static int flatten_width(const SpaceText &st, const char *str)
 {
   int total = 0;
 
   for (int i = 0; str[i]; i += BLI_str_utf8_size_safe(str + i)) {
-    const int columns = (str[i] == '\t') ? (st->tabnumber - total % st->tabnumber) :
+    const int columns = (str[i] == '\t') ? (st.tabnumber - total % st.tabnumber) :
                                            BLI_str_utf8_char_width_safe(str + i);
     total += columns;
   }
@@ -3073,12 +3073,12 @@ static int flatten_width(SpaceText *st, const char *str)
   return total;
 }
 
-static int flatten_column_to_offset(SpaceText *st, const char *str, int index)
+static int flatten_column_to_offset(const SpaceText &st, const char *str, int index)
 {
   int i = 0, j = 0;
 
   while (*(str + j)) {
-    const int col = (str[j] == '\t') ? (st->tabnumber - i % st->tabnumber) :
+    const int col = (str[j] == '\t') ? (st.tabnumber - i % st.tabnumber) :
                                        BLI_str_utf8_char_width_safe(str + j);
     if (i + col > index) {
       break;
@@ -3091,24 +3091,24 @@ static int flatten_column_to_offset(SpaceText *st, const char *str, int index)
   return j;
 }
 
-static TextLine *space_text_get_line_pos_wrapped(const SpaceText *st,
-                                                 const ARegion *region,
-                                                 int *y)
+static TextLine *space_text_get_line_pos_wrapped(const SpaceText &st,
+                                                 const ARegion &region,
+                                                 int &y)
 {
-  TextLine *linep = st->text->lines.first();
+  TextLine *linep = st.text->lines.first();
   int i, lines;
 
-  if (*y < -st->top) {
+  if (y < -st.top) {
     return nullptr; /* We are beyond the first line... */
   }
 
-  for (i = -st->top; i <= *y && linep; linep = linep->next, i += lines) {
+  for (i = -st.top; i <= y && linep; linep = linep->next, i += lines) {
     lines = space_text_get_visible_lines(st, region, linep->line);
 
-    if (i + lines > *y) {
+    if (i + lines > y) {
       /* We found the line matching given vertical *coordinate*,
        * now set y relative to this line's start. */
-      *y -= i;
+      y -= i;
       break;
     }
   }
@@ -3116,15 +3116,15 @@ static TextLine *space_text_get_line_pos_wrapped(const SpaceText *st,
 }
 
 static void space_text_cursor_set_to_pos_wrapped(
-    const SpaceText *st, const ARegion *region, int x, int y, const bool sel)
+    const SpaceText &st, const ARegion &region, int x, int y, const bool sel)
 {
-  Text *text = st->text;
-  int max = space_text_wrap_width(st, region); /* Column. */
-  int charp = -1;                              /* Mem. */
-  bool found = false;                          /* Flags. */
+  Text *text = st.text;
+  int max = space_text_wrap_width(&st, region); /* Column. */
+  int charp = -1;                               /* Mem. */
+  bool found = false;                           /* Flags. */
 
   /* Point to line matching given y position, if any. */
-  TextLine *linep = space_text_get_line_pos_wrapped(st, region, &y);
+  TextLine *linep = space_text_get_line_pos_wrapped(st, region, y);
 
   if (linep) {
     int i = 0, start = 0, end = max; /* Column. */
@@ -3140,7 +3140,7 @@ static void space_text_cursor_set_to_pos_wrapped(
 
       /* Mimic replacement of tabs. */
       if (ch == '\t') {
-        chars = st->tabnumber - i % st->tabnumber;
+        chars = st.tabnumber - i % st.tabnumber;
         ch = ' ';
       }
       else {
@@ -3221,11 +3221,11 @@ static void space_text_cursor_set_to_pos_wrapped(
     }
   }
   else if (y < 0) { /* Before start of text. */
-    linep = st->text->lines.first();
+    linep = st.text->lines.first();
     charp = 0;
   }
   else { /* Beyond end of text. */
-    linep = st->text->lines.last();
+    linep = st.text->lines.last();
     charp = linep->len;
   }
 
@@ -3242,18 +3242,18 @@ static void space_text_cursor_set_to_pos_wrapped(
 }
 
 static void text_cursor_set_to_pos(
-    SpaceText *st, const ARegion *region, int x, int y, const bool sel)
+    SpaceText *st, const ARegion &region, int x, int y, const bool sel)
 {
   Text *text = st->text;
-  space_text_update_character_width(st);
-  y = (region->winy - 2 - y) / TXT_LINE_HEIGHT(st);
+  space_text_update_character_width(*st);
+  y = (region.winy - 2 - y) / TXT_LINE_HEIGHT(st);
 
   x -= TXT_BODY_LEFT(st);
   x = std::max(x, 0);
-  x = space_text_pixel_x_to_column(st, x) + st->left;
+  x = space_text_pixel_x_to_column(*st, x) + st->left;
 
   if (st->wordwrap) {
-    space_text_cursor_set_to_pos_wrapped(st, region, x, y, sel);
+    space_text_cursor_set_to_pos_wrapped(*st, region, x, y, sel);
   }
   else {
     TextLine **linep;
@@ -3286,101 +3286,101 @@ static void text_cursor_set_to_pos(
       }
     }
 
-    w = flatten_width(st, (*linep)->line);
+    w = flatten_width(*st, (*linep)->line);
     if (x < w) {
-      *charp = flatten_column_to_offset(st, (*linep)->line, x);
+      *charp = flatten_column_to_offset(*st, (*linep)->line, x);
     }
     else {
       *charp = (*linep)->len;
     }
   }
   if (!sel) {
-    txt_pop_sel(text);
+    txt_pop_sel(*text);
   }
 }
 
-static void text_cursor_timer_ensure(bContext *C, SetSelection *ssel)
+static void text_cursor_timer_ensure(const bContext &C, SetSelection &ssel)
 {
-  if (ssel->timer == nullptr) {
-    wmWindowManager *wm = CTX_wm_manager(C);
+  if (ssel.timer == nullptr) {
+    wmWindowManager &wm = *CTX_wm_manager(C);
     wmWindow *win = CTX_wm_window(C);
 
-    ssel->timer = WM_event_timer_add(wm, win, TIMER, 0.02f);
+    ssel.timer = &WM_event_timer_add(wm, win, TIMER, 0.02f);
   }
 }
 
-static void text_cursor_timer_remove(bContext *C, SetSelection *ssel)
+static void text_cursor_timer_remove(const bContext &C, SetSelection &ssel)
 {
-  if (ssel->timer) {
-    wmWindowManager *wm = CTX_wm_manager(C);
-    wmWindow *win = CTX_wm_window(C);
+  if (ssel.timer) {
+    wmWindowManager &wm = *CTX_wm_manager(C);
+    const wmWindow *win = CTX_wm_window(C);
 
-    WM_event_timer_remove(wm, win, ssel->timer);
+    WM_event_timer_remove(wm, win, ssel.timer);
   }
-  ssel->timer = nullptr;
+  ssel.timer = nullptr;
 }
 
-static void text_cursor_set_apply(bContext *C, wmOperator *op, const wmEvent *event)
+static void text_cursor_set_apply(const bContext &C, wmOperator &op, const wmEvent &event)
 {
   SpaceText *st = CTX_wm_space_text(C);
-  ARegion *region = CTX_wm_region(C);
-  SetSelection *ssel = static_cast<SetSelection *>(op->customdata);
+  const ARegion *region = CTX_wm_region(C);
+  SetSelection *ssel = static_cast<SetSelection *>(op.customdata);
 
-  if (event->mval[1] < 0 || event->mval[1] > region->winy) {
-    text_cursor_timer_ensure(C, ssel);
+  if (event.mval[1] < 0 || event.mval[1] > region->winy) {
+    text_cursor_timer_ensure(C, *ssel);
 
-    if (event->type == TIMER) {
-      text_cursor_set_to_pos(st, region, event->mval[0], event->mval[1], true);
-      ED_space_text_scroll_to_cursor(st, region, false);
+    if (event.type == TIMER) {
+      text_cursor_set_to_pos(st, *region, event.mval[0], event.mval[1], true);
+      ED_space_text_scroll_to_cursor(st, *region, false);
       WM_event_add_notifier(C, NC_TEXT | ND_CURSOR, st->text);
     }
   }
-  else if (!st->wordwrap && (event->mval[0] < 0 || event->mval[0] > region->winx)) {
-    text_cursor_timer_ensure(C, ssel);
+  else if (!st->wordwrap && (event.mval[0] < 0 || event.mval[0] > region->winx)) {
+    text_cursor_timer_ensure(C, *ssel);
 
-    if (event->type == TIMER) {
+    if (event.type == TIMER) {
       text_cursor_set_to_pos(
-          st, region, std::clamp(event->mval[0], 0, int(region->winx)), event->mval[1], true);
-      ED_space_text_scroll_to_cursor(st, region, false);
+          st, *region, std::clamp(event.mval[0], 0, int(region->winx)), event.mval[1], true);
+      ED_space_text_scroll_to_cursor(st, *region, false);
       WM_event_add_notifier(C, NC_TEXT | ND_CURSOR, st->text);
     }
   }
   else {
-    text_cursor_timer_remove(C, ssel);
+    text_cursor_timer_remove(C, *ssel);
 
-    if (event->type != TIMER) {
-      text_cursor_set_to_pos(st, region, event->mval[0], event->mval[1], true);
-      ED_space_text_scroll_to_cursor(st, region, false);
+    if (event.type != TIMER) {
+      text_cursor_set_to_pos(st, *region, event.mval[0], event.mval[1], true);
+      ED_space_text_scroll_to_cursor(st, *region, false);
       WM_event_add_notifier(C, NC_TEXT | ND_CURSOR, st->text);
 
-      ssel->mval_prev[0] = event->mval[0];
-      ssel->mval_prev[1] = event->mval[1];
+      ssel->mval_prev[0] = event.mval[0];
+      ssel->mval_prev[1] = event.mval[1];
     }
   }
 }
 
-static void text_cursor_set_exit(bContext *C, wmOperator *op)
+static void text_cursor_set_exit(const bContext &C, wmOperator &op)
 {
-  SpaceText *st = CTX_wm_space_text(C);
-  SetSelection *ssel = static_cast<SetSelection *>(op->customdata);
+  SpaceText &st = *CTX_wm_space_text(C);
+  SetSelection &ssel = *static_cast<SetSelection *>(op.customdata);
 
   space_text_update_cursor_moved(C);
-  text_select_update_primary_clipboard(st->text);
+  text_select_update_primary_clipboard(st.text);
 
-  WM_event_add_notifier(C, NC_TEXT | ND_CURSOR, st->text);
+  WM_event_add_notifier(C, NC_TEXT | ND_CURSOR, st.text);
 
   text_cursor_timer_remove(C, ssel);
-  MEM_delete(ssel);
+  MEM_delete(&ssel);
 }
 
 static wmOperatorStatus text_selection_set_invoke(bContext *C,
                                                   wmOperator *op,
                                                   const wmEvent *event)
 {
-  SpaceText *st = CTX_wm_space_text(C);
+  SpaceText &st = *CTX_wm_space_text(*C);
   SetSelection *ssel;
 
-  if (event->mval[0] >= st->runtime->scroll_region_handle.xmin) {
+  if (event->mval[0] >= st.runtime->scroll_region_handle.xmin) {
     return OPERATOR_PASS_THROUGH;
   }
 
@@ -3390,12 +3390,12 @@ static wmOperatorStatus text_selection_set_invoke(bContext *C,
   ssel->mval_prev[0] = event->mval[0];
   ssel->mval_prev[1] = event->mval[1];
 
-  ssel->sell = txt_get_span(st->text->lines.first(), st->text->sell);
-  ssel->selc = st->text->selc;
+  ssel->sell = txt_get_span(st.text->lines.first(), st.text->sell);
+  ssel->selc = st.text->selc;
 
   WM_event_add_modal_handler(C, op);
 
-  text_cursor_set_apply(C, op, event);
+  text_cursor_set_apply(*C, *op, *event);
 
   return OPERATOR_RUNNING_MODAL;
 }
@@ -3406,11 +3406,11 @@ static wmOperatorStatus text_selection_set_modal(bContext *C, wmOperator *op, co
     case LEFTMOUSE:
     case MIDDLEMOUSE:
     case RIGHTMOUSE:
-      text_cursor_set_exit(C, op);
+      text_cursor_set_exit(*C, *op);
       return OPERATOR_FINISHED;
     case TIMER:
     case MOUSEMOVE:
-      text_cursor_set_apply(C, op, event);
+      text_cursor_set_apply(*C, *op, *event);
       break;
     default: {
       break;
@@ -3422,7 +3422,7 @@ static wmOperatorStatus text_selection_set_modal(bContext *C, wmOperator *op, co
 
 static void text_selection_set_cancel(bContext *C, wmOperator *op)
 {
-  text_cursor_set_exit(C, op);
+  text_cursor_set_exit(*C, *op);
 }
 
 void TEXT_OT_selection_set(wmOperatorType *ot)
@@ -3447,24 +3447,24 @@ void TEXT_OT_selection_set(wmOperatorType *ot)
 
 static wmOperatorStatus text_cursor_set_exec(bContext *C, wmOperator *op)
 {
-  SpaceText *st = CTX_wm_space_text(C);
-  ARegion *region = CTX_wm_region(C);
+  SpaceText &st = *CTX_wm_space_text(*C);
+  const ARegion &region = *CTX_wm_region(*C);
   int x = RNA_int_get(op->ptr, "x");
   int y = RNA_int_get(op->ptr, "y");
 
-  text_cursor_set_to_pos(st, region, x, y, false);
+  text_cursor_set_to_pos(&st, region, x, y, false);
 
-  space_text_update_cursor_moved(C);
-  WM_event_add_notifier(C, NC_TEXT | ND_CURSOR, st->text);
+  space_text_update_cursor_moved(*C);
+  WM_event_add_notifier(*C, NC_TEXT | ND_CURSOR, st.text);
 
   return OPERATOR_PASS_THROUGH;
 }
 
 static wmOperatorStatus text_cursor_set_invoke(bContext *C, wmOperator *op, const wmEvent *event)
 {
-  SpaceText *st = CTX_wm_space_text(C);
+  const SpaceText &st = *CTX_wm_space_text(*C);
 
-  if (event->mval[0] >= st->runtime->scroll_region_handle.xmin) {
+  if (event->mval[0] >= st.runtime->scroll_region_handle.xmin) {
     return OPERATOR_PASS_THROUGH;
   }
 
@@ -3501,15 +3501,15 @@ static wmOperatorStatus text_line_number_invoke(bContext *C,
                                                 wmOperator * /*op*/,
                                                 const wmEvent *event)
 {
-  SpaceText *st = CTX_wm_space_text(C);
+  SpaceText *st = CTX_wm_space_text(*C);
   Text *text = CTX_data_edit_text(C);
-  ARegion *region = CTX_wm_region(C);
+  const ARegion *region = CTX_wm_region(*C);
   const int *mval = event->mval;
   double time;
   static int jump_to = 0;
   static double last_jump = 0;
 
-  space_text_update_character_width(st);
+  space_text_update_character_width(*st);
 
   if (!st->showlinenrs) {
     return OPERATOR_PASS_THROUGH;
@@ -3538,8 +3538,8 @@ static wmOperatorStatus text_line_number_invoke(bContext *C,
   txt_move_toline(text, jump_to - 1, false);
   last_jump = time;
 
-  space_text_update_cursor_moved(C);
-  WM_event_add_notifier(C, NC_TEXT | ND_CURSOR, text);
+  space_text_update_cursor_moved(*C);
+  WM_event_add_notifier(*C, NC_TEXT | ND_CURSOR, text);
 
   return OPERATOR_FINISHED;
 }
@@ -3564,9 +3564,9 @@ void TEXT_OT_line_number(wmOperatorType *ot)
 
 static wmOperatorStatus text_insert_exec(bContext *C, wmOperator *op)
 {
-  SpaceText *st = CTX_wm_space_text(C);
+  SpaceText *st = CTX_wm_space_text(*C);
   Text *text = CTX_data_edit_text(C);
-  char *str;
+  const char *str;
   int str_len;
   bool done = false;
   size_t i = 0;
@@ -3589,13 +3589,13 @@ static wmOperatorStatus text_insert_exec(bContext *C, wmOperator *op)
   if (st && st->overwrite) {
     while (str[i]) {
       code = BLI_str_utf8_as_unicode_step_safe(str, str_len, &i);
-      done |= txt_replace_char(text, code);
+      done |= txt_replace_char(*text, code);
     }
   }
   else {
     while (str[i]) {
       code = BLI_str_utf8_as_unicode_step_safe(str, str_len, &i);
-      done |= txt_add_char(text, code);
+      done |= txt_add_char(*text, code);
     }
   }
 
@@ -3606,15 +3606,15 @@ static wmOperatorStatus text_insert_exec(bContext *C, wmOperator *op)
 
   text_update_line_edited(text->curl);
 
-  space_text_update_cursor_moved(C);
-  WM_event_add_notifier(C, NC_TEXT | NA_EDITED, text);
+  space_text_update_cursor_moved(*C);
+  WM_event_add_notifier(*C, NC_TEXT | NA_EDITED, text);
 
   return OPERATOR_FINISHED;
 }
 
 static wmOperatorStatus text_insert_invoke(bContext *C, wmOperator *op, const wmEvent *event)
 {
-  SpaceText *st = CTX_wm_space_text(C);
+  SpaceText *st = CTX_wm_space_text(*C);
   wmOperatorStatus ret;
 
   /* Auto-close variables. */
@@ -3633,7 +3633,7 @@ static wmOperatorStatus text_insert_invoke(bContext *C, wmOperator *op, const wm
 
 #ifdef WITH_INPUT_IME
   if (const std::optional<wmOperatorStatus> status = WM_operator_IME_insert_maybe(
-          C, op, event, "text"))
+          *C, op, event, "text"))
   {
     return *status;
   }
@@ -3663,7 +3663,7 @@ static wmOperatorStatus text_insert_invoke(bContext *C, wmOperator *op, const wm
         if (auto_close_char_match != 0) {
           do_auto_close = true;
 
-          if (txt_has_sel(st->text) &&
+          if (txt_has_sel(*st->text) &&
               !text_span_is_blank(st->text->sell, st->text->selc, st->text->curl, st->text->curc))
           {
             do_auto_close_select = true;
@@ -3674,14 +3674,14 @@ static wmOperatorStatus text_insert_invoke(bContext *C, wmOperator *op, const wm
             auto_close_select_backup.selc = st->text->selc;
 
             /* Movers the cursor to the start of the selection. */
-            txt_order_cursors(st->text, false);
+            txt_order_cursors(*st->text, false);
 
             auto_close_select.curl = st->text->curl;
             auto_close_select.curc = st->text->curc;
             auto_close_select.sell = st->text->sell;
             auto_close_select.selc = st->text->selc;
 
-            txt_pop_sel(st->text);
+            txt_pop_sel(*st->text);
           }
         }
       }
@@ -3702,10 +3702,10 @@ static wmOperatorStatus text_insert_invoke(bContext *C, wmOperator *op, const wm
         /* Move the cursor to the end of the selection. */
         st->text->curl = auto_close_select.sell;
         st->text->curc = auto_close_select.selc;
-        txt_pop_sel(st->text);
+        txt_pop_sel(*st->text);
       }
 
-      txt_add_char(st->text, auto_close_char_match);
+      txt_add_char(*st->text, auto_close_char_match);
       txt_move_left(st->text, false);
 
       /* If there was a selection, restore it. */
@@ -3778,46 +3778,46 @@ enum {
   TEXT_REPLACE = 1,
 };
 
-static wmOperatorStatus text_find_and_replace(bContext *C, wmOperator *op, short mode)
+static wmOperatorStatus text_find_and_replace(bContext &C, wmOperator *op, short mode)
 {
-  Main *bmain = CTX_data_main(C);
-  SpaceText *st = CTX_wm_space_text(C);
-  Text *text = st->text;
+  Main *bmain = CTX_data_main(&C);
+  SpaceText &st = *CTX_wm_space_text(C);
+  Text *text = st.text;
   int flags;
   bool found = false;
-  char *tmp;
+  const char *tmp;
 
-  if (!st->findstr[0]) {
+  if (!st.findstr[0]) {
     return OPERATOR_CANCELLED;
   }
 
-  flags = st->flags;
+  flags = st.flags;
   if (flags & ST_FIND_ALL) {
     flags &= ~ST_FIND_WRAP;
   }
 
   /* Replace current. */
-  if (mode != TEXT_FIND && txt_has_sel(text)) {
-    tmp = txt_sel_to_buf(text, nullptr);
+  if (mode != TEXT_FIND && txt_has_sel(*text)) {
+    tmp = txt_sel_to_buf(*text, nullptr);
 
     if (flags & ST_MATCH_CASE) {
-      found = STREQ(st->findstr, tmp);
+      found = STREQ(st.findstr, tmp);
     }
     else {
-      found = BLI_strcasecmp(st->findstr, tmp) == 0;
+      found = BLI_strcasecmp(st.findstr, tmp) == 0;
     }
 
     if (found) {
       if (mode == TEXT_REPLACE) {
-        ED_text_undo_push_init(C);
-        txt_insert_buf(text, st->replacestr, strlen(st->replacestr));
+        ED_text_undo_push_init(&C);
+        txt_insert_buf(text, st.replacestr, strlen(st.replacestr));
         if (text->curl && text->curl->format) {
           MEM_delete(text->curl->format);
           text->curl->format = nullptr;
         }
         space_text_update_cursor_moved(C);
         WM_event_add_notifier(C, NC_TEXT | NA_EDITED, text);
-        space_text_drawcache_tag_update(st, true);
+        space_text_drawcache_tag_update(&st, true);
       }
     }
     MEM_delete(tmp);
@@ -3825,16 +3825,16 @@ static wmOperatorStatus text_find_and_replace(bContext *C, wmOperator *op, short
   }
 
   /* Find next. */
-  if (txt_find_string(text, st->findstr, flags & ST_FIND_WRAP, flags & ST_MATCH_CASE)) {
+  if (txt_find_string(*text, st.findstr, flags & ST_FIND_WRAP, flags & ST_MATCH_CASE)) {
     space_text_update_cursor_moved(C);
     WM_event_add_notifier(C, NC_TEXT | ND_CURSOR, text);
   }
   else if (flags & ST_FIND_ALL) {
     if (text->id.next) {
-      text = st->text = static_cast<Text *>(text->id.next);
+      text = st.text = static_cast<Text *>(text->id.next);
     }
     else {
-      text = st->text = bmain->texts.first();
+      text = st.text = bmain->texts.first();
     }
     txt_move_toline(text, 0, false);
     space_text_update_cursor_moved(C);
@@ -3842,7 +3842,7 @@ static wmOperatorStatus text_find_and_replace(bContext *C, wmOperator *op, short
   }
   else {
     if (!found) {
-      BKE_reportf(op->reports, RPT_INFO, "Text not found: %s", st->findstr);
+      BKE_reportf(op->reports, RPT_INFO, "Text not found: %s", st.findstr);
     }
   }
 
@@ -3851,7 +3851,7 @@ static wmOperatorStatus text_find_and_replace(bContext *C, wmOperator *op, short
 
 static wmOperatorStatus text_find_exec(bContext *C, wmOperator *op)
 {
-  return text_find_and_replace(C, op, TEXT_FIND);
+  return text_find_and_replace(*C, op, TEXT_FIND);
 }
 
 void TEXT_OT_find(wmOperatorType *ot)
@@ -3872,38 +3872,38 @@ void TEXT_OT_find(wmOperatorType *ot)
 /** \name Replace Operator
  * \{ */
 
-static wmOperatorStatus text_replace_all(bContext *C)
+static wmOperatorStatus text_replace_all(bContext &C)
 {
-  SpaceText *st = CTX_wm_space_text(C);
-  Text *text = st->text;
-  const int flags = st->flags;
+  SpaceText &st = *CTX_wm_space_text(C);
+  Text *text = st.text;
+  const int flags = st.flags;
   bool found = false;
 
-  if (!st->findstr[0]) {
+  if (!st.findstr[0]) {
     return OPERATOR_CANCELLED;
   }
 
   const int orig_curl = BLI_findindex(&text->lines, text->curl);
   const int orig_curc = text->curc;
-  bool has_sel = txt_has_sel(text);
+  bool has_sel = txt_has_sel(*text);
 
   txt_move_toline(text, 0, false);
 
-  found = txt_find_string(text, st->findstr, 0, flags & ST_MATCH_CASE);
+  found = txt_find_string(*text, st.findstr, 0, flags & ST_MATCH_CASE);
   if (found) {
-    ED_text_undo_push_init(C);
+    ED_text_undo_push_init(&C);
 
     do {
-      txt_insert_buf(text, st->replacestr, strlen(st->replacestr));
+      txt_insert_buf(text, st.replacestr, strlen(st.replacestr));
       if (text->curl && text->curl->format) {
         MEM_delete(text->curl->format);
         text->curl->format = nullptr;
       }
-      found = txt_find_string(text, st->findstr, 0, flags & ST_MATCH_CASE);
+      found = txt_find_string(*text, st.findstr, 0, flags & ST_MATCH_CASE);
     } while (found);
 
     WM_event_add_notifier(C, NC_TEXT | NA_EDITED, text);
-    space_text_drawcache_tag_update(st, true);
+    space_text_drawcache_tag_update(&st, true);
   }
   else {
     /* Restore position. */
@@ -3918,9 +3918,9 @@ static wmOperatorStatus text_replace_exec(bContext *C, wmOperator *op)
 {
   bool replace_all = RNA_boolean_get(op->ptr, "all");
   if (replace_all) {
-    return text_replace_all(C);
+    return text_replace_all(*C);
   }
-  return text_find_and_replace(C, op, TEXT_REPLACE);
+  return text_find_and_replace(*C, op, TEXT_REPLACE);
 }
 
 void TEXT_OT_replace(wmOperatorType *ot)
@@ -3951,19 +3951,19 @@ void TEXT_OT_replace(wmOperatorType *ot)
 
 static wmOperatorStatus text_find_set_selected_exec(bContext *C, wmOperator *op)
 {
-  SpaceText *st = CTX_wm_space_text(C);
-  Text *text = CTX_data_edit_text(C);
-  char *tmp;
+  SpaceText &st = *CTX_wm_space_text(*C);
+  const Text &text = *CTX_data_edit_text(C);
+  const char *tmp;
 
   tmp = txt_sel_to_buf(text, nullptr);
-  STRNCPY_UTF8(st->findstr, tmp);
+  STRNCPY_UTF8(st.findstr, tmp);
   MEM_delete(tmp);
 
-  if (!st->findstr[0]) {
+  if (!st.findstr[0]) {
     return OPERATOR_FINISHED;
   }
 
-  return text_find_and_replace(C, op, TEXT_FIND);
+  return text_find_and_replace(*C, op, TEXT_FIND);
 }
 
 void TEXT_OT_find_set_selected(wmOperatorType *ot)
@@ -3986,12 +3986,12 @@ void TEXT_OT_find_set_selected(wmOperatorType *ot)
 
 static wmOperatorStatus text_replace_set_selected_exec(bContext *C, wmOperator * /*op*/)
 {
-  SpaceText *st = CTX_wm_space_text(C);
-  Text *text = CTX_data_edit_text(C);
-  char *tmp;
+  SpaceText &st = *CTX_wm_space_text(*C);
+  const Text &text = *CTX_data_edit_text(C);
+  const char *tmp;
 
   tmp = txt_sel_to_buf(text, nullptr);
-  STRNCPY_UTF8(st->replacestr, tmp);
+  STRNCPY_UTF8(st.replacestr, tmp);
   MEM_delete(tmp);
 
   return OPERATOR_FINISHED;
@@ -4061,7 +4061,7 @@ static bool text_jump_to_file_at_point_external(bContext *C,
   return success;
 }
 
-static bool text_jump_to_file_at_point_internal(bContext *C,
+static bool text_jump_to_file_at_point_internal(const bContext *C,
                                                 ReportList *reports,
                                                 const char *filepath,
                                                 const int line_index,
@@ -4105,18 +4105,18 @@ static bool text_jump_to_file_at_point_internal(bContext *C,
 
   /* NOTE(@ideasman42): it's bad practice that this operator searches for the text area to set.
    * not a good precedent, since this is a developer tool allow it. */
-  if (!ED_text_activate_in_screen(C, text)) {
+  if (!ED_text_activate_in_screen(*C, text)) {
     BKE_reportf(reports, RPT_INFO, "See '%s' in the text editor", text->id.name + 2);
   }
 
-  WM_event_add_notifier(C, NC_TEXT | ND_CURSOR, text);
+  WM_event_add_notifier(*C, NC_TEXT | ND_CURSOR, text);
 
   return true;
 }
 
 static wmOperatorStatus text_jump_to_file_at_point_exec(bContext *C, wmOperator *op)
 {
-  Main *bmain = CTX_data_main(C);
+  const Main *bmain = CTX_data_main(C);
   PropertyRNA *prop_filepath = RNA_struct_find_property(op->ptr, "filepath");
   PropertyRNA *prop_line = RNA_struct_find_property(op->ptr, "line");
   PropertyRNA *prop_column = RNA_struct_find_property(op->ptr, "column");
@@ -4124,14 +4124,14 @@ static wmOperatorStatus text_jump_to_file_at_point_exec(bContext *C, wmOperator 
   if (!RNA_property_is_set(op->ptr, prop_filepath)) {
     if (const Text *text = CTX_data_edit_text(C)) {
       if (text->filepath != nullptr) {
-        const TextLine *line = text->curl;
+        const TextLine &line = *text->curl;
         const int line_index = BLI_findindex(&text->lines, text->curl);
-        const int column_index = BLI_str_utf8_offset_to_index(line->line, line->len, text->curc);
+        const int column_index = BLI_str_utf8_offset_to_index(line.line, line.len, text->curc);
 
         char filepath[FILE_MAX];
         STRNCPY(filepath, text->filepath);
         BLI_path_abs(filepath, ID_BLEND_PATH(bmain, &text->id));
-        RNA_property_string_set(op->ptr, prop_filepath, filepath);
+        RNA_property_string_set(*op->ptr, prop_filepath, filepath);
         RNA_property_int_set(op->ptr, prop_line, line_index);
         RNA_property_int_set(op->ptr, prop_column, column_index);
       }
@@ -4139,7 +4139,7 @@ static wmOperatorStatus text_jump_to_file_at_point_exec(bContext *C, wmOperator 
   }
 
   char filepath[FILE_MAX];
-  RNA_property_string_get(op->ptr, prop_filepath, filepath);
+  RNA_property_string_get(*op->ptr, prop_filepath, filepath);
   if (BLI_path_is_rel(filepath)) [[unlikely]] {
     BLI_path_abs(filepath, BKE_main_blendfile_path(bmain));
   }
@@ -4183,11 +4183,11 @@ void TEXT_OT_jump_to_file_at_point(wmOperatorType *ot)
   ot->flag = 0;
 
   prop = RNA_def_string(ot->srna, "filepath", nullptr, FILE_MAX, "Filepath", "");
-  RNA_def_property_subtype(prop, PROP_FILEPATH);
+  RNA_def_property_subtype(*prop, PROP_FILEPATH);
   RNA_def_property_flag(prop, PROP_HIDDEN | PROP_SKIP_SAVE);
   prop = RNA_def_int(ot->srna, "line", 0, 0, INT_MAX, "Line", "Line to jump to", 1, 10000);
   RNA_def_property_flag(prop, PROP_HIDDEN | PROP_SKIP_SAVE);
-  RNA_def_property_translation_context(prop, BLT_I18NCONTEXT_ID_TEXT);
+  RNA_def_property_translation_context(*prop, BLT_I18NCONTEXT_ID_TEXT);
   prop = RNA_def_int(ot->srna, "column", 0, 0, INT_MAX, "Column", "Column to jump to", 1, 10000);
   RNA_def_property_flag(prop, PROP_HIDDEN | PROP_SKIP_SAVE);
 }
@@ -4209,7 +4209,7 @@ static const EnumPropertyItem resolution_items[] = {
 
 static bool text_resolve_conflict_poll(bContext *C)
 {
-  Text *text = CTX_data_edit_text(C);
+  const Text *text = CTX_data_edit_text(C);
 
   if (!text_edit_poll(C)) {
     return false;
@@ -4231,7 +4231,7 @@ static wmOperatorStatus text_resolve_conflict_exec(bContext *C, wmOperator *op)
     case RESOLVE_MAKE_INTERNAL:
       return text_make_internal_exec(C, op);
     case RESOLVE_IGNORE:
-      BKE_text_file_modified_ignore(text);
+      BKE_text_file_modified_ignore(*text);
       return OPERATOR_FINISHED;
   }
 
@@ -4242,13 +4242,13 @@ static wmOperatorStatus text_resolve_conflict_invoke(bContext *C,
                                                      wmOperator *op,
                                                      const wmEvent * /*event*/)
 {
-  Text *text = CTX_data_edit_text(C);
+  const Text &text = *CTX_data_edit_text(C);
 
   switch (BKE_text_file_modified_check(text)) {
     case 1:
-      if (text->flags & TXT_ISDIRTY) {
+      if (text.flags & TXT_ISDIRTY) {
         /* Modified locally and externally, ah. offer more possibilities. */
-        ui::PopupMenu *pup = ui::popup_menu_begin(
+        ui::PopupMenu &pup = ui::popup_menu_begin(
             C, IFACE_("File Modified Outside and Inside Blender"), ICON_NONE);
         ui::Layout &layout = *popup_menu_layout(pup);
         PointerRNA op_ptr = layout.op(
@@ -4258,10 +4258,10 @@ static wmOperatorStatus text_resolve_conflict_invoke(bContext *C,
         RNA_enum_set(&op_ptr, "resolution", RESOLVE_SAVE);
         op_ptr = layout.op(op->type, IFACE_("Make text internal (separate copy)"), ICON_NONE);
         RNA_enum_set(&op_ptr, "resolution", RESOLVE_MAKE_INTERNAL);
-        popup_menu_end(C, pup);
+        popup_menu_end(*C, pup);
       }
       else {
-        ui::PopupMenu *pup = ui::popup_menu_begin(
+        ui::PopupMenu &pup = ui::popup_menu_begin(
             C, IFACE_("File Modified Outside Blender"), ICON_NONE);
         ui::Layout &layout = *popup_menu_layout(pup);
         PointerRNA op_ptr = layout.op(op->type, IFACE_("Reload from disk"), ICON_NONE);
@@ -4270,18 +4270,18 @@ static wmOperatorStatus text_resolve_conflict_invoke(bContext *C,
         RNA_enum_set(&op_ptr, "resolution", RESOLVE_MAKE_INTERNAL);
         op_ptr = layout.op(op->type, IFACE_("Ignore"), ICON_NONE);
         RNA_enum_set(&op_ptr, "resolution", RESOLVE_IGNORE);
-        popup_menu_end(C, pup);
+        popup_menu_end(*C, pup);
       }
       break;
     case 2:
-      ui::PopupMenu *pup = ui::popup_menu_begin(
+      ui::PopupMenu &pup = ui::popup_menu_begin(
           C, IFACE_("File Deleted Outside Blender"), ICON_NONE);
       ui::Layout &layout = *popup_menu_layout(pup);
       PointerRNA op_ptr = layout.op(op->type, IFACE_("Make text internal"), ICON_NONE);
       RNA_enum_set(&op_ptr, "resolution", RESOLVE_MAKE_INTERNAL);
       op_ptr = layout.op(op->type, IFACE_("Recreate file"), ICON_NONE);
       RNA_enum_set(&op_ptr, "resolution", RESOLVE_SAVE);
-      popup_menu_end(C, pup);
+      popup_menu_end(*C, pup);
       break;
   }
 
@@ -4320,7 +4320,7 @@ static wmOperatorStatus text_to_3d_object_exec(bContext *C, wmOperator *op)
   const Text *text = CTX_data_edit_text(C);
   const bool split_lines = RNA_boolean_get(op->ptr, "split_lines");
 
-  ED_text_to_object(C, text, split_lines);
+  ED_text_to_object(*C, text, split_lines);
 
   return OPERATOR_FINISHED;
 }
@@ -4352,7 +4352,7 @@ void TEXT_OT_to_3d_object(wmOperatorType *ot)
 
 static bool text_update_shader_poll(bContext *C)
 {
-  RenderEngineType *type = CTX_data_engine_type(C);
+  const RenderEngineType *type = CTX_data_engine_type(C);
   const Text *text = CTX_data_edit_text(C);
 
   /* See if we have a text datablock in context. */
@@ -4370,10 +4370,10 @@ static bool text_update_shader_poll(bContext *C)
 }
 
 /** Recursively check for script nodes in groups using this text and update. */
-static bool text_update_shader_text_recursive(RenderEngine *engine,
-                                              RenderEngineType *type,
+static bool text_update_shader_text_recursive(RenderEngine &engine,
+                                              RenderEngineType &type,
                                               bNodeTree *ntree,
-                                              Text *text,
+                                              const Text *text,
                                               VectorSet<bNodeTree *> &done_trees)
 {
   bool found = false;
@@ -4389,7 +4389,7 @@ static bool text_update_shader_text_recursive(RenderEngine *engine,
       }
     }
     else if (node->type_legacy == SH_NODE_SCRIPT && node->id == &text->id) {
-      type->update_script_node(engine, ntree, node);
+      type.update_script_node(engine, ntree, node);
       found = true;
     }
   }
@@ -4400,18 +4400,18 @@ static bool text_update_shader_text_recursive(RenderEngine *engine,
 static wmOperatorStatus text_update_shader_exec(bContext *C, wmOperator *op)
 {
   Main *bmain = CTX_data_main(C);
-  RenderEngineType *type = CTX_data_engine_type(C);
-  Text *text = CTX_data_edit_text(C);
+  RenderEngineType &type = *CTX_data_engine_type(C);
+  const Text *text = CTX_data_edit_text(C);
   bool found = false;
 
   /* Setup render engine. */
-  RenderEngine *engine = RE_engine_create(type);
-  engine->reports = op->reports;
+  RenderEngine &engine = RE_engine_create(&type);
+  engine.reports = op->reports;
 
   /* Update all nodes using text datablock. */
-  if (type->update_script_node != nullptr) {
+  if (type.update_script_node != nullptr) {
     VectorSet<bNodeTree *> done_trees;
-    FOREACH_NODETREE_BEGIN (bmain, ntree, id) {
+    FOREACH_NODETREE_BEGIN (*bmain, ntree, id) {
       if (ntree->type == NTREE_SHADER) {
         if (!done_trees.contains(ntree)) {
           found |= text_update_shader_text_recursive(engine, type, ntree, text, done_trees);
@@ -4422,10 +4422,10 @@ static wmOperatorStatus text_update_shader_exec(bContext *C, wmOperator *op)
   }
 
   /* Update all cameras using text data-block. */
-  if (type->update_custom_camera != nullptr) {
+  if (type.update_custom_camera != nullptr) {
     for (Camera &cam : bmain->cameras) {
       if (cam.custom_shader == text) {
-        type->update_custom_camera(engine, &cam);
+        type.update_custom_camera(engine, &cam);
         found = true;
       }
     }

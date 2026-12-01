@@ -179,7 +179,7 @@ gpu::Shader *GPU_shader_get_bound();
 /** \name Debugging introspection API.
  * \{ */
 
-const char *GPU_shader_get_name(gpu::Shader *shader);
+const char *GPU_shader_get_name(const gpu::Shader &shader);
 
 /** \} */
 
@@ -191,28 +191,28 @@ const char *GPU_shader_get_name(gpu::Shader *shader);
  * Returns binding point location.
  * Binding location are given to be set at shader compile time and immutable.
  */
-int GPU_shader_get_ubo_binding(gpu::Shader *shader, const char *name);
-int GPU_shader_get_ssbo_binding(gpu::Shader *shader, const char *name);
-int GPU_shader_get_sampler_binding(gpu::Shader *shader, const char *name);
-int GPU_shader_get_tlas_binding(gpu::Shader *shader, const char *name);
+int GPU_shader_get_ubo_binding(const gpu::Shader *shader, const char *name);
+int GPU_shader_get_ssbo_binding(const gpu::Shader &shader, const char *name);
+int GPU_shader_get_sampler_binding(const gpu::Shader *shader, const char *name);
+int GPU_shader_get_tlas_binding(const gpu::Shader &shader, const char *name);
 
 /**
  * Returns uniform location.
  * If cached, it is faster than querying the interface for each uniform assignment.
  */
-int GPU_shader_get_uniform(gpu::Shader *shader, const char *name);
+int GPU_shader_get_uniform(const gpu::Shader &shader, const char *name);
 
 /**
  * Returns specialization constant location.
  */
-int GPU_shader_get_constant(gpu::Shader *shader, const char *name);
+int GPU_shader_get_constant(const gpu::Shader &shader, const char *name);
 
 /**
  * Sets a generic push constant (a.k.a. uniform).
  * \a length and \a array_size should match the create info push_constant declaration.
  */
 void GPU_shader_uniform_float_ex(
-    gpu::Shader *shader, int location, int length, int array_size, const float *value);
+    gpu::Shader &shader, int location, int length, int array_size, const float *value);
 void GPU_shader_uniform_int_ex(
     gpu::Shader *shader, int location, int length, int array_size, const int *value);
 
@@ -231,13 +231,13 @@ void GPU_shader_uniform_4f(gpu::Shader *sh, const char *name, float x, float y, 
 void GPU_shader_uniform_2fv(gpu::Shader *sh, const char *name, const float data[2]);
 void GPU_shader_uniform_3fv(gpu::Shader *sh, const char *name, const float data[3]);
 void GPU_shader_uniform_4fv(gpu::Shader *sh, const char *name, const float data[4]);
-void GPU_shader_uniform_2iv(gpu::Shader *sh, const char *name, const int data[2]);
-void GPU_shader_uniform_3iv(gpu::Shader *sh, const char *name, const int data[3]);
-void GPU_shader_uniform_mat4(gpu::Shader *sh, const char *name, const float data[4][4]);
-void GPU_shader_uniform_mat3(gpu::Shader *sh, const char *name, const float data[3][3]);
-void GPU_shader_uniform_mat3_as_mat4(gpu::Shader *sh, const char *name, const float data[3][3]);
-void GPU_shader_uniform_1f_array(gpu::Shader *sh, const char *name, int len, const float *val);
-void GPU_shader_uniform_2fv_array(gpu::Shader *sh,
+void GPU_shader_uniform_2iv(gpu::Shader &sh, const char *name, const int data[2]);
+void GPU_shader_uniform_3iv(gpu::Shader &sh, const char *name, const int data[3]);
+void GPU_shader_uniform_mat4(gpu::Shader &sh, const char *name, const float data[4][4]);
+void GPU_shader_uniform_mat3(gpu::Shader &sh, const char *name, const float data[3][3]);
+void GPU_shader_uniform_mat3_as_mat4(gpu::Shader &sh, const char *name, const float data[3][3]);
+void GPU_shader_uniform_1f_array(gpu::Shader &sh, const char *name, int len, const float *val);
+void GPU_shader_uniform_2fv_array(gpu::Shader &sh,
                                   const char *name,
                                   int len,
                                   const float (*val)[2]);
@@ -254,14 +254,14 @@ void GPU_shader_uniform_4fv_array(gpu::Shader *sh,
  * Used to create #GPUVertexFormat from the shader's vertex input layout.
  * \{ */
 
-uint GPU_shader_get_attribute_len(const gpu::Shader *shader);
-uint GPU_shader_get_ssbo_input_len(const gpu::Shader *shader);
-int GPU_shader_get_attribute(const gpu::Shader *shader, const char *name);
-bool GPU_shader_get_attribute_info(const gpu::Shader *shader,
+uint GPU_shader_get_attribute_len(const gpu::Shader &shader);
+uint GPU_shader_get_ssbo_input_len(const gpu::Shader &shader);
+int GPU_shader_get_attribute(const gpu::Shader &shader, const char *name);
+bool GPU_shader_get_attribute_info(const gpu::Shader &shader,
                                    int attr_location,
                                    char r_name[256],
-                                   int *r_type);
-bool GPU_shader_get_ssbo_input_info(const gpu::Shader *shader,
+                                   int &r_type);
+bool GPU_shader_get_ssbo_input_info(const gpu::Shader &shader,
                                     int ssbo_location,
                                     char r_name[256]);
 
@@ -277,7 +277,8 @@ bool GPU_shader_get_ssbo_input_info(const gpu::Shader *shader,
 
 /* Return the default constants.
  * All constants available for this shader should fit the returned structure. */
-const gpu::shader::SpecializationConstants &GPU_shader_get_default_constant_state(gpu::Shader *sh);
+const gpu::shader::SpecializationConstants &GPU_shader_get_default_constant_state(
+    const gpu::Shader &sh);
 
 using AsyncSpecializationHandle = int64_t;
 
@@ -357,7 +358,7 @@ void GPU_shader_async_specialization_cancel(AsyncSpecializationHandle &handle);
  * \param limit: The maximum number of PSOs to compile within a call. Specifying
  * a limit <= 0 will compile a PSO for all cached PSOs in the parent shader.
  */
-void GPU_shader_warm_cache(gpu::Shader *shader, int limit);
+void GPU_shader_warm_cache(gpu::Shader &shader, int limit);
 
 /* We expect the parent shader to be compiled and already have some cached PSOs when being assigned
  * as a reference. Ensure the parent shader still exists when `GPU_shader_cache_warm(..)` is
@@ -395,7 +396,7 @@ enum GPUUniformBuiltin {
  * TODO: To be moved as private API. Not really used outside of gpu_matrix.cc and doesn't really
  * offer a noticeable performance boost.
  */
-int GPU_shader_get_builtin_uniform(gpu::Shader *shader, int builtin);
+int GPU_shader_get_builtin_uniform(const gpu::Shader &shader, int builtin);
 
 /**
  * Compile all statically defined shaders and print a report to the console.
@@ -421,7 +422,7 @@ enum GPUUniformBlockBuiltin {
 };
 
 /** DEPRECATED: Kept only because of Python GPU API. */
-int GPU_shader_get_uniform_block(gpu::Shader *shader, const char *name);
+int GPU_shader_get_uniform_block(const gpu::Shader &shader, const char *name);
 
 /** \} */
 

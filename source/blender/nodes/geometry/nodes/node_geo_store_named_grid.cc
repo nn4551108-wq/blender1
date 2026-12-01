@@ -87,12 +87,12 @@ static void try_store_grid(GeoNodeExecParams params, Volume &volume)
     return;
   }
 
-  if (const bke::VolumeGridData *existing_grid = BKE_volume_grid_find(&volume, grid_name)) {
-    BKE_volume_grid_remove(&volume, existing_grid);
+  if (const bke::VolumeGridData *existing_grid = BKE_volume_grid_find(volume, grid_name)) {
+    BKE_volume_grid_remove(volume, existing_grid);
   }
   grid.get_for_write().set_name(grid_name);
   grid->add_user();
-  BKE_volume_grid_add(&volume, grid.get());
+  BKE_volume_grid_add(volume, grid.get());
 }
 
 static void node_geo_exec(GeoNodeExecParams params)
@@ -121,22 +121,22 @@ static void node_geo_exec(GeoNodeExecParams params)
 static void node_rna(StructRNA *srna)
 {
   PropertyRNA *prop;
-  prop = RNA_def_node_enum(srna,
-                           "data_type",
-                           "Data Type",
-                           "Type of grid data",
-                           rna_enum_volume_grid_data_type_items,
-                           NOD_inline_enum_accessors(custom1),
-                           VOLUME_GRID_FLOAT,
-                           grid_data_type_socket_items_filter_fn);
-  RNA_def_property_translation_context(prop, BLT_I18NCONTEXT_ID_VOLUME);
+  prop = &RNA_def_node_enum(srna,
+                            "data_type",
+                            "Data Type",
+                            "Type of grid data",
+                            rna_enum_volume_grid_data_type_items,
+                            NOD_inline_enum_accessors(custom1),
+                            VOLUME_GRID_FLOAT,
+                            grid_data_type_socket_items_filter_fn);
+  RNA_def_property_translation_context(*prop, BLT_I18NCONTEXT_ID_VOLUME);
 }
 
 static void node_register()
 {
   static bke::bNodeType ntype;
 
-  geo_node_type_base(&ntype, "GeometryNodeStoreNamedGrid"_ustr, GEO_NODE_STORE_NAMED_GRID);
+  geo_node_type_base(ntype, "GeometryNodeStoreNamedGrid"_ustr, GEO_NODE_STORE_NAMED_GRID);
   ntype.ui_name = "Store Named Grid";
   ntype.ui_description = "Store grid data in a volume geometry with the specified name";
   ntype.enum_name_legacy = "STORE_NAMED_GRID";

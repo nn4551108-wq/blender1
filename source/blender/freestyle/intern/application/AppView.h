@@ -30,19 +30,19 @@ class AppView {
 
  public:
   // inherited
-  inline uint width()
+  inline uint width() const
   {
     return _width;
   }
-  inline uint height()
+  inline uint height() const
   {
     return _height;
   }
-  inline BBox<Vec2i> border()
+  inline BBox<Vec2i> border() const
   {
     return _border;
   }
-  inline float thickness()
+  inline float thickness() const
   {
     return _thickness;
   }
@@ -105,12 +105,12 @@ class AppView {
     _SilhouetteRootNode->AddChild(iSilhouette);
   }
 
-  inline void Add2DSilhouette(NodeGroup * /*iSilhouette*/)
+  inline void Add2DSilhouette(const NodeGroup * /*iSilhouette*/) const
   {
     //_pFENode->AddChild(iSilhouette);
   }
 
-  inline void Add2DVisibleSilhouette(NodeGroup * /*iVSilhouette*/)
+  inline void Add2DVisibleSilhouette(const NodeGroup * /*iVSilhouette*/) const
   {
     //_pVisibleSilhouetteNode->AddChild(iVSilhouette);
   }
@@ -130,7 +130,7 @@ class AppView {
     _DebugRootNode->AddChild(iDebug);
   }
 
-  inline void DetachModel(Node *iModel)
+  inline void DetachModel(const Node *iModel)
   {
     _ModelRootNode->DetachChild(iModel);
     _ModelRootNode->UpdateBBox();
@@ -180,8 +180,8 @@ class AppView {
     _DebugRootNode->DetachChildren();
   }
 
-  real distanceToSceneCenter();
-  real GetFocalLength();
+  real distanceToSceneCenter() const;
+  real GetFocalLength() const;
 
   inline real GetAspect() const
   {
@@ -208,8 +208,8 @@ class AppView {
     return _ModelRootNode->bbox();
   }
 
-  real znear();
-  real zfar();
+  real znear() const;
+  real zfar() const;
 
  public:
   /** Core scene drawing */
@@ -220,11 +220,11 @@ class AppView {
 
  protected:
   /** fabs or abs */
-  inline int rabs(int x)
+  inline int rabs(int x) const
   {
     return abs(x);
   }
-  inline real rabs(real x)
+  inline real rabs(real x) const
   {
     return fabs(x);
   }

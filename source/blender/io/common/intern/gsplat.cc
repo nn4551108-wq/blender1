@@ -35,22 +35,22 @@ MutableSpan<float3> GsplatMutableAttributeAccessor::positions_for_write()
   return point_cloud_.positions_for_write();
 }
 
-MutableSpan<float4> GsplatMutableAttributeAccessor::radiance_base_for_write()
+MutableSpan<float4> GsplatMutableAttributeAccessor::radiance_base_for_write() const
 {
   return radiance_base_attr_.span;
 }
 
-MutableSpan<float3> GsplatMutableAttributeAccessor::scales_for_write()
+MutableSpan<float3> GsplatMutableAttributeAccessor::scales_for_write() const
 {
   return scales_attr_.span;
 }
 
-MutableSpan<math::Quaternion> GsplatMutableAttributeAccessor::rotations_for_write()
+MutableSpan<math::Quaternion> GsplatMutableAttributeAccessor::rotations_for_write() const
 {
   return rotations_attr_.span;
 }
 
-Span<MutableSpan<float3>> GsplatMutableAttributeAccessor::sh_for_write()
+Span<MutableSpan<float3>> GsplatMutableAttributeAccessor::sh_for_write() const
 {
   return sh_spans_for_write_;
 }

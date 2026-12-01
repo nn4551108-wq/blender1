@@ -12,11 +12,11 @@
 namespace blender::tests {
 
 class TestBaseClass {
-  virtual void mymethod() {};
+  virtual void mymethod() const {};
 };
 
 class TestChildClass : public TestBaseClass {
-  void mymethod() override {}
+  void mymethod() const override {}
 };
 
 static_assert(is_convertible_pointer_v<int *, int *>);

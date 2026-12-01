@@ -121,7 +121,7 @@ class StepDrawingGeometry : public StepDrawingGeometryBase {
  public:
   void encode(const GreasePencilDrawing &drawing,
               const int64_t drawing_index,
-              StepEncodeStatus & /*encode_status*/)
+              const StepEncodeStatus & /*encode_status*/)
   {
     BLI_assert(drawing_index >= 0 && drawing_index < INT32_MAX);
     index_ = int(drawing_index);
@@ -130,7 +130,7 @@ class StepDrawingGeometry : public StepDrawingGeometryBase {
     geometry_ = drawing.wrap().strokes();
   }
 
-  void decode(GreasePencil &grease_pencil, StepDecodeStatus & /*decode_status*/) const
+  void decode(GreasePencil &grease_pencil, const StepDecodeStatus & /*decode_status*/) const
   {
     MutableSpan<GreasePencilDrawingBase *> drawings = grease_pencil.drawings();
     this->decode_valid_drawingtype_at_index_ensure(drawings, GP_DRAWING);
@@ -153,7 +153,7 @@ class StepDrawingReference : public StepDrawingGeometryBase {
  public:
   void encode(const GreasePencilDrawingReference &drawing_reference,
               const int64_t drawing_index,
-              StepEncodeStatus & /*encode_status*/)
+              const StepEncodeStatus & /*encode_status*/)
   {
     BLI_assert(drawing_index >= 0 && drawing_index < INT32_MAX);
     index_ = int(drawing_index);
@@ -199,7 +199,7 @@ class StepObject {
   std::string active_node_name_;
   bke::AttributeStorage layer_attributes_;
 
-  void encode_drawings(const GreasePencil &grease_pencil, StepEncodeStatus &encode_status)
+  void encode_drawings(const GreasePencil &grease_pencil, const StepEncodeStatus &encode_status)
   {
     const Span<const GreasePencilDrawingBase *> drawings = grease_pencil.drawings();
 
@@ -250,7 +250,7 @@ class StepObject {
     }
   }
 
-  void encode_layers(const GreasePencil &grease_pencil, StepEncodeStatus & /*encode_status*/)
+  void encode_layers(const GreasePencil &grease_pencil, const StepEncodeStatus & /*encode_status*/)
   {
     layers_num_ = int(grease_pencil.layers().size());
     layer_attributes_ = grease_pencil.attribute_storage.wrap();
@@ -262,7 +262,7 @@ class StepObject {
     root_group_ = grease_pencil.root_group();
   }
 
-  void decode_layers(GreasePencil &grease_pencil, StepDecodeStatus & /*decode_status*/) const
+  void decode_layers(GreasePencil &grease_pencil, const StepDecodeStatus & /*decode_status*/) const
   {
     if (grease_pencil.root_group_ptr) {
       MEM_delete(&grease_pencil.root_group());
@@ -286,10 +286,10 @@ class StepObject {
  public:
   ~StepObject() = default;
 
-  void encode(Object *ob, StepEncodeStatus &encode_status)
+  void encode(Object &ob, const StepEncodeStatus &encode_status)
   {
-    const GreasePencil &grease_pencil = *id_cast<GreasePencil *>(ob->data);
-    this->obedit_ref.ptr = ob;
+    const GreasePencil &grease_pencil = *id_cast<GreasePencil *>(ob.data);
+    this->obedit_ref.ptr = &ob;
 
     this->encode_drawings(grease_pencil, encode_status);
     this->encode_layers(grease_pencil, encode_status);
@@ -321,22 +321,22 @@ struct GreasePencilUndoStep {
   Array<StepObject> objects;
 };
 
-static bool step_encode(bContext *C, Main *bmain, UndoStep *us_p)
+static bool step_encode(bContext *C, Main *bmain, UndoStep &us_p)
 {
-  GreasePencilUndoStep *us = reinterpret_cast<GreasePencilUndoStep *>(us_p);
+  GreasePencilUndoStep &us = reinterpret_cast<GreasePencilUndoStep &>(us_p);
   StepEncodeStatus encode_status;
 
   Scene *scene = CTX_data_scene(C);
   ViewLayer *view_layer = CTX_data_view_layer(C);
   Vector<Object *> objects = ED_undo_editmode_objects_from_view_layer(*bmain, scene, view_layer);
 
-  us->scene_ref.ptr = scene;
-  new (&us->objects) Array<StepObject>(objects.size());
+  us.scene_ref.ptr = scene;
+  new (&us.objects) Array<StepObject>(objects.size());
 
-  threading::parallel_for(us->objects.index_range(), 8, [&](const IndexRange range) {
+  threading::parallel_for(us.objects.index_range(), 8, [&](const IndexRange range) {
     for (const int64_t i : range) {
       Object *ob = objects[i];
-      us->objects[i].encode(ob, encode_status);
+      us.objects[i].encode(*ob, encode_status);
     }
   });
 
@@ -346,25 +346,25 @@ static bool step_encode(bContext *C, Main *bmain, UndoStep *us_p)
 }
 
 static void step_decode(
-    bContext *C, Main *bmain, UndoStep *us_p, const eUndoStepDir /*dir*/, bool /*is_final*/)
+    bContext &C, Main *bmain, UndoStep &us_p, const eUndoStepDir /*dir*/, bool /*is_final*/)
 {
-  GreasePencilUndoStep *us = reinterpret_cast<GreasePencilUndoStep *>(us_p);
+  GreasePencilUndoStep &us = reinterpret_cast<GreasePencilUndoStep &>(us_p);
   StepDecodeStatus decode_status;
 
-  Scene *scene = CTX_data_scene(C);
-  ViewLayer *view_layer = CTX_data_view_layer(C);
+  Scene *scene = CTX_data_scene(&C);
+  ViewLayer *view_layer = CTX_data_view_layer(&C);
 
   ED_undo_object_editmode_validate_scene_from_windows(
-      CTX_wm_manager(C), us->scene_ref.ptr, &scene, &view_layer);
+      CTX_wm_manager(C), us.scene_ref.ptr, &scene, &view_layer);
   ED_undo_object_editmode_restore_helper(scene,
                                          view_layer,
-                                         &us->objects.first().obedit_ref.ptr,
-                                         uint(us->objects.size()),
-                                         sizeof(decltype(us->objects)::value_type));
+                                         &us.objects.first().obedit_ref.ptr,
+                                         uint(us.objects.size()),
+                                         sizeof(decltype(us.objects)::value_type));
 
-  BLI_assert(BKE_object_is_in_editmode(us->objects.first().obedit_ref.ptr));
+  BLI_assert(BKE_object_is_in_editmode(*us.objects.first().obedit_ref.ptr));
 
-  for (const StepObject &step_object : us->objects) {
+  for (const StepObject &step_object : us.objects) {
     step_object.decode(decode_status);
   }
 
@@ -373,27 +373,27 @@ static void step_decode(
   }
 
   ED_undo_object_set_active_or_warn(
-      *bmain, scene, view_layer, us->objects.first().obedit_ref.ptr, us_p->name, &LOG);
+      *bmain, scene, *view_layer, us.objects.first().obedit_ref.ptr, us_p.name, &LOG);
 
   bmain->is_memfile_undo_flush_needed = true;
 
   WM_event_add_notifier(C, NC_GEOM | ND_DATA, nullptr);
 }
 
-static void step_free(UndoStep *us_p)
+static void step_free(UndoStep &us_p)
 {
-  GreasePencilUndoStep *us = reinterpret_cast<GreasePencilUndoStep *>(us_p);
-  us->objects.~Array();
+  const GreasePencilUndoStep &us = reinterpret_cast<GreasePencilUndoStep &>(us_p);
+  us.objects.~Array();
 }
 
-static void foreach_ID_ref(UndoStep *us_p,
+static void foreach_ID_ref(UndoStep &us_p,
                            UndoTypeForEachIDRefFn foreach_ID_ref_fn,
                            void *user_data)
 {
-  GreasePencilUndoStep *us = reinterpret_cast<GreasePencilUndoStep *>(us_p);
+  GreasePencilUndoStep &us = reinterpret_cast<GreasePencilUndoStep &>(us_p);
 
-  foreach_ID_ref_fn(user_data, reinterpret_cast<UndoRefID *>(&us->scene_ref));
-  for (StepObject &object : us->objects) {
+  foreach_ID_ref_fn(user_data, reinterpret_cast<UndoRefID *>(&us.scene_ref));
+  for (StepObject &object : us.objects) {
     object.foreach_id_ref(foreach_ID_ref_fn, user_data);
   }
 }
@@ -402,21 +402,21 @@ static void foreach_ID_ref(UndoStep *us_p,
 
 }  // namespace ed::greasepencil::undo
 
-void ED_undosys_type_grease_pencil(UndoType *ut)
+void ED_undosys_type_grease_pencil(UndoType &ut)
 {
   using namespace blender::ed;
 
-  ut->identifier = "EDIT_GREASEPENCIL";
-  ut->poll = greasepencil::grease_pencil_edit_poll;
-  ut->step_encode = greasepencil::undo::step_encode;
-  ut->step_decode = greasepencil::undo::step_decode;
-  ut->step_free = greasepencil::undo::step_free;
+  ut.identifier = "EDIT_GREASEPENCIL";
+  ut.poll = greasepencil::grease_pencil_edit_poll;
+  ut.step_encode = greasepencil::undo::step_encode;
+  ut.step_decode = greasepencil::undo::step_decode;
+  ut.step_free = greasepencil::undo::step_free;
 
-  ut->step_foreach_ID_ref = greasepencil::undo::foreach_ID_ref;
+  ut.step_foreach_ID_ref = greasepencil::undo::foreach_ID_ref;
 
-  ut->flags = UNDOTYPE_FLAG_NEED_CONTEXT_FOR_ENCODE | UNDOTYPE_FLAG_ENCODE_PRE_MEMFILE_SUPPORTED;
+  ut.flags = UNDOTYPE_FLAG_NEED_CONTEXT_FOR_ENCODE | UNDOTYPE_FLAG_ENCODE_PRE_MEMFILE_SUPPORTED;
 
-  ut->step_size = sizeof(greasepencil::undo::GreasePencilUndoStep);
+  ut.step_size = sizeof(greasepencil::undo::GreasePencilUndoStep);
 }
 
 }  // namespace blender

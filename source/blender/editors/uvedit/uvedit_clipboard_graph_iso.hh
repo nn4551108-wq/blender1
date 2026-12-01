@@ -28,7 +28,7 @@ class GraphISO {
   mutable uint *degree;
 
   void add_edge(int v, int w);
-  GraphISO *sort_vertices_by_degree() const;
+  GraphISO &sort_vertices_by_degree() const;
 
  private:
   void calculate_degrees() const;
@@ -39,7 +39,10 @@ class GraphISO {
  * (Can be used to find graph isomorphism.)
  * \return True when found.
  */
-bool ED_uvedit_clipboard_maximum_common_subgraph(
-    GraphISO *, GraphISO *, int solution[][2], int *solution_length, bool *r_search_abandoned);
+bool ED_uvedit_clipboard_maximum_common_subgraph(const GraphISO &,
+                                                 const GraphISO &,
+                                                 int solution[][2],
+                                                 int &solution_length,
+                                                 bool &r_search_abandoned);
 
 }  // namespace blender

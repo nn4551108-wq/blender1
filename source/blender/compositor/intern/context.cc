@@ -41,7 +41,7 @@ ResultPrecision Context::get_precision() const
 void Context::populate_meta_data_for_pass(const Scene * /*scene*/,
                                           int /*view_layer_id*/,
                                           const char * /*pass_name*/,
-                                          MetaData & /*meta_data*/) const
+                                          const MetaData & /*meta_data*/) const
 {
 }
 

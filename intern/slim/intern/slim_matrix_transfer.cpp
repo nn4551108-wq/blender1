@@ -39,7 +39,7 @@ void MatrixTransfer::setup_slim_data(MatrixTransferChart &chart) const
 
     chart.pinned_vertices_num = geometry_data.number_of_pinned_vertices;
   }
-  catch (SlimFailedException &) {
+  catch (const SlimFailedException &) {
     slim_data->valid = false;
     chart.succeeded = false;
   }

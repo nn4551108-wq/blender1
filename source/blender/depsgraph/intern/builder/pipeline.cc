@@ -36,7 +36,7 @@ static bool need_sanity_checks()
   return G.debug & G_DEBUG_DEPSGRAPH_BUILD;
 }
 
-static void do_sanity_checks(const Depsgraph *graph,
+static void do_sanity_checks(const Depsgraph &graph,
                              const Set<const ID *> &ids_build_by_node_builder,
                              const Set<const ID *> &ids_build_by_relations_builder)
 {
@@ -54,7 +54,7 @@ static void do_sanity_checks(const Depsgraph *graph,
     }
   }
 
-  for (const IDNode *id_node : graph->id_nodes) {
+  for (const IDNode *id_node : graph.id_nodes) {
     if (!ids_build_by_node_builder.contains(id_node->id_orig)) {
       CLOG_ERROR(&LOG,
                  "\t+ ID '%s' is in depsgraph but was not built for nodes.",
@@ -69,13 +69,13 @@ static void do_sanity_checks(const Depsgraph *graph,
   }
 
   for (const ID *id : ids_build_by_node_builder) {
-    if (graph->find_id_node(id) == nullptr) {
+    if (graph.find_id_node(id) == nullptr) {
       CLOG_ERROR(&LOG, "\t* ID '%s' was built for nodes but is not in Depsgraph.", id->name);
     }
   }
 
   for (const ID *id : ids_build_by_relations_builder) {
-    if (graph->find_id_node(id) == nullptr) {
+    if (graph.find_id_node(id) == nullptr) {
       CLOG_ERROR(&LOG, "\t* ID '%s' was built for relations but is not in Depsgraph.", id->name);
     }
   }
@@ -102,7 +102,7 @@ void AbstractBuilderPipeline::build()
   build_step_finalize();
 
   if (need_sanity_checks()) {
-    do_sanity_checks(deg_graph_, ids_build_by_node_builder_, ids_build_by_relations_builder_);
+    do_sanity_checks(*deg_graph_, ids_build_by_node_builder_, ids_build_by_relations_builder_);
   }
 
   if (G.debug & (G_DEBUG_DEPSGRAPH_BUILD | G_DEBUG_DEPSGRAPH_TIME)) {
@@ -110,7 +110,7 @@ void AbstractBuilderPipeline::build()
   }
 }
 
-void AbstractBuilderPipeline::build_step_sanity_check()
+void AbstractBuilderPipeline::build_step_sanity_check() const
 {
   BLI_assert(BLI_findindex(&scene_->view_layers, view_layer_) != -1);
   BLI_assert(deg_graph_->scene == scene_);
@@ -154,13 +154,13 @@ void AbstractBuilderPipeline::build_step_finalize()
   /* TODO: it would be useful to have an option to disable this in cases where
    *       it is causing trouble. */
   if (G.debug_value == 799) {
-    deg_graph_transitive_reduction(deg_graph_);
+    deg_graph_transitive_reduction(*deg_graph_);
   }
   /* Store pointers to commonly used evaluated datablocks. */
   deg_graph_->scene_cow = reinterpret_cast<Scene *>(
       deg_graph_->get_cow_id(&deg_graph_->scene->id));
   /* Flush visibility layer and re-schedule nodes for update. */
-  deg_graph_build_finalize(bmain_, deg_graph_);
+  deg_graph_build_finalize(bmain_, *deg_graph_);
   DEG_graph_tag_on_visible_update(reinterpret_cast<blender::Depsgraph *>(deg_graph_), false);
 #if 0
   if (!DEG_debug_consistency_check(deg_graph_)) {

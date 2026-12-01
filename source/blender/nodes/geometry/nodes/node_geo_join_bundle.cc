@@ -52,7 +52,7 @@ static void node_geo_exec(GeoNodeExecParams params)
 
   VectorSet<BundleKey> overridden_keys;
   for (; bundle_i < bundles.values.size(); bundle_i++) {
-    BundlePtr &bundle = bundles.values[bundle_i];
+    const BundlePtr &bundle = bundles.values[bundle_i];
     if (!bundle) {
       continue;
     }
@@ -75,7 +75,7 @@ static void node_geo_exec(GeoNodeExecParams params)
 static void node_register()
 {
   static bke::bNodeType ntype;
-  sh_geo_node_type_base(&ntype, "NodeJoinBundle"_ustr);
+  sh_geo_node_type_base(ntype, "NodeJoinBundle"_ustr);
   ntype.ui_name = "Join Bundle";
   ntype.ui_description = "Join multiple bundles together";
   ntype.nclass = NODE_CLASS_CONVERTER;

@@ -104,7 +104,7 @@ static void pygpu_fill_format_sequence(void *data_dst_void,
 #undef WARN_TYPE_LIMIT_PUSH
 #undef WARN_TYPE_LIMIT_POP
 
-static bool pygpu_vertbuf_fill_impl(gpu::VertBuf *vbo,
+static bool pygpu_vertbuf_fill_impl(gpu::VertBuf &vbo,
                                     uint data_id,
                                     PyObject *seq,
                                     const char *error_prefix)
@@ -112,7 +112,7 @@ static bool pygpu_vertbuf_fill_impl(gpu::VertBuf *vbo,
   const char *exc_str_size_mismatch = "Expected a %s of size %d, got %u";
 
   bool ok = true;
-  const GPUVertAttr *attr = &GPU_vertbuf_get_format(vbo)->attrs[data_id];
+  const GPUVertAttr &attr = GPU_vertbuf_get_format(vbo).attrs[data_id];
   uint vert_len = GPU_vertbuf_get_vertex_len(vbo);
 
   if (PyObject_CheckBuffer(seq)) {
@@ -130,9 +130,9 @@ static bool pygpu_vertbuf_fill_impl(gpu::VertBuf *vbo,
           PyExc_ValueError, exc_str_size_mismatch, "sequence", vert_len, pybuffer.shape[0]);
       ok = false;
     }
-    else if (comp_len != attr->type.comp_len()) {
+    else if (comp_len != attr.type.comp_len()) {
       PyErr_Format(
-          PyExc_ValueError, exc_str_size_mismatch, "component", attr->type.comp_len(), comp_len);
+          PyExc_ValueError, exc_str_size_mismatch, "component", attr.type.comp_len(), comp_len);
       ok = false;
     }
     else {
@@ -143,7 +143,7 @@ static bool pygpu_vertbuf_fill_impl(gpu::VertBuf *vbo,
   }
   else {
     GPUVertBufRaw data_step;
-    GPU_vertbuf_attr_get_raw_data(vbo, data_id, &data_step);
+    GPU_vertbuf_attr_get_raw_data(vbo, data_id, data_step);
 
     PyObject *seq_fast = PySequence_Fast(seq, "Vertex buffer fill");
     if (seq_fast == nullptr) {
@@ -158,27 +158,27 @@ static bool pygpu_vertbuf_fill_impl(gpu::VertBuf *vbo,
 
     PyObject **seq_items = PySequence_Fast_ITEMS(seq_fast);
 
-    if (attr->type.comp_len() == 1) {
+    if (attr.type.comp_len() == 1) {
       for (uint i = 0; i < seq_len; i++) {
-        uchar *data = static_cast<uchar *>(GPU_vertbuf_raw_step(&data_step));
+        uchar *data = static_cast<uchar *>(GPU_vertbuf_raw_step(data_step));
         PyObject *item = seq_items[i];
-        pygpu_fill_format_elem(data, item, attr);
+        pygpu_fill_format_elem(data, item, &attr);
       }
     }
     else {
       for (uint i = 0; i < seq_len; i++) {
-        uchar *data = static_cast<uchar *>(GPU_vertbuf_raw_step(&data_step));
+        uchar *data = static_cast<uchar *>(GPU_vertbuf_raw_step(data_step));
         PyObject *seq_fast_item = PySequence_Fast(seq_items[i], error_prefix);
 
         if (seq_fast_item == nullptr) {
           ok = false;
           goto finally;
         }
-        if (PySequence_Fast_GET_SIZE(seq_fast_item) != attr->type.comp_len()) {
+        if (PySequence_Fast_GET_SIZE(seq_fast_item) != attr.type.comp_len()) {
           PyErr_Format(PyExc_ValueError,
                        exc_str_size_mismatch,
                        "sequence",
-                       attr->type.comp_len(),
+                       attr.type.comp_len(),
                        PySequence_Fast_GET_SIZE(seq_fast_item));
           ok = false;
           Py_DECREF(seq_fast_item);
@@ -186,7 +186,7 @@ static bool pygpu_vertbuf_fill_impl(gpu::VertBuf *vbo,
         }
 
         /* May trigger error, check below */
-        pygpu_fill_format_sequence(data, seq_fast_item, attr);
+        pygpu_fill_format_sequence(data, seq_fast_item, &attr);
         Py_DECREF(seq_fast_item);
       }
     }
@@ -207,7 +207,7 @@ static int pygpu_vertbuf_fill(gpu::VertBuf *buf,
                               PyObject *py_seq_data,
                               const char *error_prefix)
 {
-  if (id < 0 || id >= GPU_vertbuf_get_format(buf)->attr_len) {
+  if (id < 0 || id >= GPU_vertbuf_get_format(*buf).attr_len) {
     PyErr_Format(PyExc_ValueError, "Format id %d out of range", id);
     return 0;
   }
@@ -217,7 +217,7 @@ static int pygpu_vertbuf_fill(gpu::VertBuf *buf,
     return 0;
   }
 
-  if (!pygpu_vertbuf_fill_impl(buf, uint(id), py_seq_data, error_prefix)) {
+  if (!pygpu_vertbuf_fill_impl(*buf, uint(id), py_seq_data, error_prefix)) {
     return 0;
   }
 
@@ -254,11 +254,11 @@ static PyObject *pygpu_vertbuf__tp_new(PyTypeObject * /*type*/, PyObject *args, 
   }
 
   const GPUVertFormat &fmt = (reinterpret_cast<BPyGPUVertFormat *>(params.py_fmt))->fmt;
-  gpu::VertBuf *vbo = GPU_vertbuf_create_with_format(fmt);
+  gpu::VertBuf &vbo = GPU_vertbuf_create_with_format(fmt);
 
-  GPU_vertbuf_data_alloc(*vbo, params.len);
+  GPU_vertbuf_data_alloc(vbo, params.len);
 
-  return BPyGPUVertBuf_CreatePyObject(vbo);
+  return BPyGPUVertBuf_CreatePyObject(&vbo);
 }
 
 PyDoc_STRVAR(
@@ -296,7 +296,7 @@ static PyObject *pygpu_vertbuf_attr_fill(BPyGPUVertBuf *self, PyObject *args, Py
     id = PyLong_AsLong(identifier);
   }
   else if (PyUnicode_Check(identifier)) {
-    const GPUVertFormat *format = GPU_vertbuf_get_format(self->buf);
+    const GPUVertFormat &format = GPU_vertbuf_get_format(*self->buf);
     const char *name = PyUnicode_AsUTF8(identifier);
     id = GPU_vertformat_attr_id_get(format, name);
     if (id == -1) {

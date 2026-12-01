@@ -29,7 +29,7 @@ struct Engine : public DrawEngine::Pointer {
 
 #endif
 
-struct SELECTID_Context *DRW_select_engine_context_get();
+struct SELECTID_Context &DRW_select_engine_context_get();
 gpu::FrameBuffer *DRW_engine_select_framebuffer_get();
 gpu::Texture *DRW_engine_select_texture_get();
 
@@ -38,7 +38,7 @@ gpu::Texture *DRW_engine_select_texture_get();
 namespace draw::select {
 
 struct Engine : public DrawEngine::Pointer {
-  DrawEngine *create_instance() final;
+  DrawEngine &create_instance() const final;
 };
 
 }  // namespace draw::select
@@ -46,7 +46,7 @@ struct Engine : public DrawEngine::Pointer {
 namespace draw::edit_select {
 
 struct Engine : public DrawEngine::Pointer {
-  DrawEngine *create_instance() final;
+  DrawEngine &create_instance() const final;
 
   static void free_static();
 };

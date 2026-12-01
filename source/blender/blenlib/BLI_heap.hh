@@ -26,8 +26,8 @@ typedef void (*HeapFreeFP)(void *ptr);
  *
  * \note Use when the size of the heap is known in advance.
  */
-Heap *BLI_heap_new_ex(unsigned int reserve_num) ATTR_WARN_UNUSED_RESULT;
-Heap *BLI_heap_new() ATTR_WARN_UNUSED_RESULT;
+Heap &BLI_heap_new_ex(unsigned int reserve_num) ATTR_WARN_UNUSED_RESULT;
+Heap &BLI_heap_new() ATTR_WARN_UNUSED_RESULT;
 void BLI_heap_clear(Heap *heap, HeapFreeFP ptrfreefp) ATTR_NONNULL(1);
 void BLI_heap_free(Heap *heap, HeapFreeFP ptrfreefp) ATTR_NONNULL(1);
 /**
@@ -40,7 +40,7 @@ HeapNode *BLI_heap_insert(Heap *heap, float value, void *ptr) ATTR_NONNULL(1);
  */
 void BLI_heap_insert_or_update(Heap *heap, HeapNode **node_p, float value, void *ptr)
     ATTR_NONNULL(1, 2);
-void BLI_heap_remove(Heap *heap, HeapNode *node) ATTR_NONNULL(1, 2);
+void BLI_heap_remove(Heap *heap, const HeapNode *node) ATTR_NONNULL(1, 2);
 bool BLI_heap_is_empty(const Heap *heap) ATTR_NONNULL(1);
 unsigned int BLI_heap_len(const Heap *heap) ATTR_WARN_UNUSED_RESULT ATTR_NONNULL(1);
 /**
@@ -74,6 +74,6 @@ void *BLI_heap_node_ptr(const HeapNode *heap) ATTR_WARN_UNUSED_RESULT ATTR_NONNU
 /**
  * Only for checking internal errors (gtest).
  */
-bool BLI_heap_is_valid(const Heap *heap);
+bool BLI_heap_is_valid(const Heap &heap);
 
 }  // namespace blender

@@ -85,7 +85,7 @@ Vector<Vector<int>> fixup_invalid_face(Span<float3> vert_positions, Span<int> fa
   return faces;
 }
 
-void transform_object(Object *object, const OBJImportParams &import_params)
+void transform_object(Object &object, const OBJImportParams &import_params)
 {
   float axes_transform[3][3];
   unit_m3(axes_transform);

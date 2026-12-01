@@ -100,13 +100,13 @@ struct AlembicImportParams {
  */
 
 bool ABC_export(struct Scene *scene,
-                struct bContext *C,
+                const struct bContext &C,
                 const char *filepath,
-                const struct AlembicExportParams *params,
+                const struct AlembicExportParams &params,
                 bool as_background_job);
 
-bool ABC_import(struct bContext *C,
-                const struct AlembicImportParams *params,
+bool ABC_import(struct bContext &C,
+                const struct AlembicImportParams &params,
                 bool as_background_job);
 
 struct CacheArchiveHandle *ABC_create_handle(const struct Main *bmain,
@@ -134,13 +134,13 @@ struct GeometrySet;
 
 /* Either modifies the existing geometry component, or create a new one. */
 void ABC_read_geometry(CacheReader *reader,
-                       Object *ob,
+                       const Object *ob,
                        bke::GeometrySet &geometry_set,
-                       const ABCReadParams *params,
+                       const ABCReadParams &params,
                        const char **r_err_str);
 
 bool ABC_mesh_topology_changed(struct CacheReader *reader,
-                               struct Object *ob,
+                               const struct Object *ob,
                                const struct Mesh *existing_mesh,
                                double time,
                                const char **r_err_str);

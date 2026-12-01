@@ -29,18 +29,18 @@ using blender::Span;
 
 namespace Freestyle {
 
-BlenderFileLoader::BlenderFileLoader(blender::Render *re,
-                                     blender::ViewLayer *view_layer,
-                                     blender::Depsgraph *depsgraph)
+BlenderFileLoader::BlenderFileLoader(blender::Render &re,
+                                     const blender::ViewLayer &view_layer,
+                                     blender::Depsgraph &depsgraph)
 {
-  _re = re;
-  _depsgraph = depsgraph;
+  _re = &re;
+  _depsgraph = &depsgraph;
   _Scene = nullptr;
   _numFacesRead = 0;
 #if 0
   _minEdgeSize = DBL_MAX;
 #endif
-  _smooth = (view_layer->freestyle_config.flags & blender::FREESTYLE_FACE_SMOOTHNESS_FLAG) != 0;
+  _smooth = (view_layer.freestyle_config.flags & blender::FREESTYLE_FACE_SMOOTHNESS_FLAG) != 0;
   _pRenderMonitor = nullptr;
 }
 
@@ -98,7 +98,7 @@ NodeGroup *BlenderFileLoader::Load()
       continue;
     }
 
-    if (!(BKE_object_visibility(ob, eval_mode) & blender::OB_VISIBLE_SELF)) {
+    if (!(BKE_object_visibility(*ob, eval_mode) & blender::OB_VISIBLE_SELF)) {
       continue;
     }
 
@@ -107,11 +107,11 @@ NodeGroup *BlenderFileLoader::Load()
       continue;
     }
 
-    blender::Mesh *mesh = BKE_object_to_mesh(nullptr, ob, false);
+    const blender::Mesh *mesh = BKE_object_to_mesh(nullptr, *ob, false);
 
     if (mesh) {
-      insertShapeNode(ob, mesh, ++id);
-      BKE_object_to_mesh_clear(ob);
+      insertShapeNode(*ob, *mesh, ++id);
+      BKE_object_to_mesh_clear(*ob);
     }
   }
   DEG_OBJECT_ITER_END;
@@ -188,7 +188,7 @@ int BlenderFileLoader::countClippedFaces(float v1[3], float v2[3], float v3[3], 
 // find the intersection point C between the line segment from V1 to V2 and
 // a clipping plane at depth Z (i.e., the Z component of C is known, while
 // the X and Y components are unknown).
-void BlenderFileLoader::clipLine(float v1[3], float v2[3], float c[3], float z)
+void BlenderFileLoader::clipLine(float v1[3], float v2[3], float c[3], float z) const
 {
   // Order v1 and v2 by Z values to make sure that clipLine(P, Q, c, z)
   // and clipLine(Q, P, c, z) gives exactly the same numerical result.
@@ -227,7 +227,7 @@ void BlenderFileLoader::clipTriangle(int numTris,
                                      bool em1,
                                      bool em2,
                                      bool em3,
-                                     const int clip[3])
+                                     const int clip[3]) const
 {
   float *v[3], *n[3];
   bool em[3];
@@ -280,7 +280,7 @@ void BlenderFileLoader::clipTriangle(int numTris,
   (void)numTris; /* Ignored in release builds. */
 }
 
-void BlenderFileLoader::addTriangle(LoaderState *ls,
+void BlenderFileLoader::addTriangle(LoaderState &ls,
                                     float v1[3],
                                     float v2[3],
                                     float v3[3],
@@ -300,9 +300,9 @@ void BlenderFileLoader::addTriangle(LoaderState *ls,
   IndexedFaceSet::FaceEdgeMark marks = 0;
 
   // initialize the bounding box by the first vertex
-  if (ls->currentIndex == 0) {
-    blender::copy_v3_v3(ls->minBBox, v1);
-    blender::copy_v3_v3(ls->maxBBox, v1);
+  if (ls.currentIndex == 0) {
+    blender::copy_v3_v3(ls.minBBox, v1);
+    blender::copy_v3_v3(ls.maxBBox, v1);
   }
 
   fv[0] = v1;
@@ -312,17 +312,17 @@ void BlenderFileLoader::addTriangle(LoaderState *ls,
   fv[2] = v3;
   fn[2] = n3;
   for (i = 0; i < 3; i++) {
-    blender::copy_v3_v3(ls->pv, fv[i]);
-    blender::copy_v3_v3(ls->pn, fn[i]);
+    blender::copy_v3_v3(ls.pv, fv[i]);
+    blender::copy_v3_v3(ls.pn, fn[i]);
 
     // update the bounding box
     for (j = 0; j < 3; j++) {
-      if (ls->minBBox[j] > ls->pv[j]) {
-        ls->minBBox[j] = ls->pv[j];
+      if (ls.minBBox[j] > ls.pv[j]) {
+        ls.minBBox[j] = ls.pv[j];
       }
 
-      if (ls->maxBBox[j] < ls->pv[j]) {
-        ls->maxBBox[j] = ls->pv[j];
+      if (ls.maxBBox[j] < ls.pv[j]) {
+        ls.maxBBox[j] = ls.pv[j];
       }
     }
 
@@ -333,17 +333,17 @@ void BlenderFileLoader::addTriangle(LoaderState *ls,
     }
 #endif
 
-    *ls->pvi = ls->currentIndex;
-    *ls->pni = ls->currentIndex;
-    *ls->pmi = ls->currentMIndex;
+    *ls.pvi = ls.currentIndex;
+    *ls.pni = ls.currentIndex;
+    *ls.pmi = ls.currentMIndex;
 
-    ls->currentIndex += 3;
-    ls->pv += 3;
-    ls->pn += 3;
+    ls.currentIndex += 3;
+    ls.pv += 3;
+    ls.pn += 3;
 
-    ls->pvi++;
-    ls->pni++;
-    ls->pmi++;
+    ls.pvi++;
+    ls.pni++;
+    ls.pmi++;
   }
 
   if (fm) {
@@ -358,7 +358,7 @@ void BlenderFileLoader::addTriangle(LoaderState *ls,
   if (em3) {
     marks |= IndexedFaceSet::EDGE_MARK_V3V1;
   }
-  *(ls->pm++) = marks;
+  *(ls.pm++) = marks;
 }
 
 // With A, B and P indicating the three vertices of a given triangle, returns:
@@ -403,14 +403,14 @@ int BlenderFileLoader::testDegenerateTriangle(float v1[3], float v2[3], float v3
   return 0;
 }
 
-static bool testEdgeMark(blender::Mesh *mesh,
+static bool testEdgeMark(const blender::Mesh &mesh,
                          const blender::VArray<bool> &fed,
                          const blender::int3 &tri,
                          int i)
 {
-  const Span<blender::int2> edges = mesh->edges();
-  const Span<int> corner_verts = mesh->corner_verts();
-  const Span<int> corner_edges = mesh->corner_edges();
+  const Span<blender::int2> edges = mesh.edges();
+  const Span<int> corner_verts = mesh.corner_verts();
+  const Span<int> corner_edges = mesh.corner_edges();
 
   const int corner = tri[i];
   const int corner_next = tri[(i + 1) % 3];
@@ -424,24 +424,24 @@ static bool testEdgeMark(blender::Mesh *mesh,
   return fed[corner_edges[corner]];
 }
 
-void BlenderFileLoader::insertShapeNode(blender::Object *ob, blender::Mesh *mesh, int id)
+void BlenderFileLoader::insertShapeNode(blender::Object &ob, const blender::Mesh &mesh, int id)
 {
   using namespace blender;
-  char *name = ob->id.name + 2;
+  const char *name = ob.id.name + 2;
 
-  const Span<float3> vert_positions = mesh->vert_positions();
-  const OffsetIndices mesh_polys = mesh->faces();
-  const Span<int> corner_verts = mesh->corner_verts();
+  const Span<float3> vert_positions = mesh.vert_positions();
+  const OffsetIndices mesh_polys = mesh.faces();
+  const Span<int> corner_verts = mesh.corner_verts();
 
   // Compute loop triangles
-  int tottri = poly_to_tri_count(mesh->faces_num, mesh->corners_num);
+  int tottri = poly_to_tri_count(mesh.faces_num, mesh.corners_num);
   blender::int3 *corner_tris = MEM_new_array_uninitialized<blender::int3>(size_t(tottri),
                                                                           __func__);
   blender::bke::mesh::corner_tris_calc(
       vert_positions, mesh_polys, corner_verts, {corner_tris, tottri});
-  const Span<int> tri_faces = mesh->corner_tri_faces();
-  const Span<blender::float3> corner_normals = mesh->corner_normals();
-  const bke::AttributeAccessor attributes = mesh->attributes();
+  const Span<int> tri_faces = mesh.corner_tri_faces();
+  const Span<blender::float3> corner_normals = mesh.corner_normals();
+  const bke::AttributeAccessor attributes = mesh.attributes();
 
   // Get other mesh data
   const VArray<bool> fed = *attributes.lookup_or_default<bool>(
@@ -450,14 +450,14 @@ void BlenderFileLoader::insertShapeNode(blender::Object *ob, blender::Mesh *mesh
       "freestyle_face", bke::AttrDomain::Face, false);
 
   // Compute view matrix
-  Object *ob_camera_eval = DEG_get_evaluated(_depsgraph, RE_GetCamera(_re));
+  const Object *ob_camera_eval = DEG_get_evaluated(_depsgraph, RE_GetCamera(*_re));
   float viewinv[4][4], viewmat[4][4];
-  RE_GetCameraModelMatrix(_re, ob_camera_eval, viewinv);
+  RE_GetCameraModelMatrix(*_re, ob_camera_eval, viewinv);
   invert_m4_m4(viewmat, viewinv);
 
   // Compute matrix including camera transform
   float obmat[4][4], nmat[4][4];
-  mul_m4_m4m4(obmat, viewmat, ob->object_to_world().ptr());
+  mul_m4_m4m4(obmat, viewmat, ob.object_to_world().ptr());
   invert_m4_m4(nmat, obmat);
   transpose_m4(nmat);
 
@@ -495,8 +495,8 @@ void BlenderFileLoader::insertShapeNode(blender::Object *ob, blender::Mesh *mesh
   }
 
   // We allocate memory for the meshes to be imported
-  NodeGroup *currentMesh = new NodeGroup;
-  NodeShape *shape = new NodeShape;
+  NodeGroup &currentMesh = *new NodeGroup;
+  NodeShape &shape = *new NodeShape;
 
   uint vSize = 3 * 3 * numFaces;
   float *vertices = new float[vSize];
@@ -519,7 +519,7 @@ void BlenderFileLoader::insertShapeNode(blender::Object *ob, blender::Mesh *mesh
   uint *VIndices = new uint[viSize];
   uint niSize = viSize;
   uint *NIndices = new uint[niSize];
-  uint *MIndices = new uint[viSize];  // Material Indices
+  uint &MIndices = *new uint[viSize];  // Material Indices
 
   LoaderState ls;
   ls.pv = vertices;
@@ -527,7 +527,7 @@ void BlenderFileLoader::insertShapeNode(blender::Object *ob, blender::Mesh *mesh
   ls.pm = faceEdgeMarks;
   ls.pvi = VIndices;
   ls.pni = NIndices;
-  ls.pmi = MIndices;
+  ls.pmi = &MIndices;
   ls.currentIndex = 0;
   ls.currentMIndex = 0;
 
@@ -543,7 +543,7 @@ void BlenderFileLoader::insertShapeNode(blender::Object *ob, blender::Mesh *mesh
   for (int a = 0; a < tottri; a++) {
     const int3 &tri = corner_tris[a];
     const int poly_i = tri_faces[a];
-    Material *mat = BKE_object_material_get(ob, material_indices[poly_i] + 1);
+    Material *mat = BKE_object_material_get(&ob, material_indices[poly_i] + 1);
 
     copy_v3_v3(v1, vert_positions[corner_verts[tri[0]]]);
     copy_v3_v3(v2, vert_positions[corner_verts[tri[1]]]);
@@ -603,7 +603,7 @@ void BlenderFileLoader::insertShapeNode(blender::Object *ob, blender::Mesh *mesh
     if (meshMaterials.empty()) {
       meshMaterials.push_back(mat);
       meshFrsMaterials.push_back(tmpMat);
-      shape->setFrsMaterial(tmpMat);
+      shape.setFrsMaterial(tmpMat);
     }
     else {
       // find if the Blender material is already in the list
@@ -634,7 +634,7 @@ void BlenderFileLoader::insertShapeNode(blender::Object *ob, blender::Mesh *mesh
     clipTriangle(
         numTris, triCoords, v1, v2, v3, triNormals, n1, n2, n3, edgeMarks, em1, em2, em3, clip);
     for (i = 0; i < numTris; i++) {
-      addTriangle(&ls,
+      addTriangle(ls,
                   triCoords[0],
                   triCoords[i + 1],
                   triCoords[i + 2],
@@ -658,14 +658,14 @@ void BlenderFileLoader::insertShapeNode(blender::Object *ob, blender::Mesh *mesh
   uint *cleanVIndices = nullptr;
 
   GeomCleaner::CleanIndexedVertexArray(
-      vertices, vSize, VIndices, viSize, &cleanVertices, &cvSize, &cleanVIndices);
+      vertices, vSize, VIndices, viSize, &cleanVertices, cvSize, &cleanVIndices);
 
   float *cleanNormals = nullptr;
   uint cnSize;
   uint *cleanNIndices = nullptr;
 
   GeomCleaner::CleanIndexedVertexArray(
-      normals, nSize, NIndices, niSize, &cleanNormals, &cnSize, &cleanNIndices);
+      normals, nSize, NIndices, niSize, &cleanNormals, cnSize, &cleanNIndices);
 
   // format materials array
   FrsMaterial **marray = new FrsMaterial *[meshFrsMaterials.size()];
@@ -801,30 +801,30 @@ void BlenderFileLoader::insertShapeNode(blender::Object *ob, blender::Mesh *mesh
                            nullptr,
                            0,
                            numFaces,
-                           numVertexPerFaces,
-                           faceStyle,
+                           *numVertexPerFaces,
+                           *faceStyle,
                            faceEdgeMarks,
                            cleanVIndices,
                            viSize,
                            cleanNIndices,
                            niSize,
-                           MIndices,
+                           &MIndices,
                            viSize,
                            nullptr,
                            0,
                            0);
   // sets the id of the rep
   rep->setId(Id(id, 0));
-  rep->setName(ob->id.name + 2);
-  rep->setLibraryPath(ob->id.lib ? ob->id.lib->filepath : "");
+  rep->setName(ob.id.name + 2);
+  rep->setLibraryPath(ob.id.lib ? ob.id.lib->filepath : "");
 
   const BBox<Vec3r> bbox = BBox<Vec3r>(Vec3r(ls.minBBox[0], ls.minBBox[1], ls.minBBox[2]),
                                        Vec3r(ls.maxBBox[0], ls.maxBBox[1], ls.maxBBox[2]));
   rep->setBBox(bbox);
-  shape->AddRep(rep);
+  shape.AddRep(rep);
 
-  currentMesh->AddChild(shape);
-  _Scene->AddChild(currentMesh);
+  currentMesh.AddChild(&shape);
+  _Scene->AddChild(&currentMesh);
 }
 
 } /* namespace Freestyle */

@@ -37,18 +37,18 @@ enum class UndoEncodeHints : int;
 /**
  * Run from the main event loop, basic checks that undo is left in a correct state.
  */
-bool ED_undo_is_state_valid(bContext *C);
-void ED_undo_group_begin(bContext *C);
-void ED_undo_group_end(bContext *C);
-void ED_undo_push(bContext *C, const char *str, UndoEncodeHints hints = UndoEncodeHints(0));
-void ED_undo_push_op(bContext *C, wmOperator *op);
-void ED_undo_grouped_push(bContext *C,
+bool ED_undo_is_state_valid(const bContext &C);
+void ED_undo_group_begin(const bContext &C);
+void ED_undo_group_end(const bContext &C);
+void ED_undo_push(bContext &C, const char *str, UndoEncodeHints hints = UndoEncodeHints(0));
+void ED_undo_push_op(bContext &C, const wmOperator &op);
+void ED_undo_grouped_push(bContext &C,
                           const char *str,
                           UndoEncodeHints hints = UndoEncodeHints(0));
-void ED_undo_grouped_push_op(bContext *C, wmOperator *op);
-void ED_undo_pop_op(bContext *C, wmOperator *op);
-void ED_undo_pop(bContext *C);
-void ED_undo_redo(bContext *C);
+void ED_undo_grouped_push_op(bContext &C, const wmOperator &op);
+void ED_undo_pop_op(bContext &C, wmOperator &op);
+void ED_undo_pop(bContext &C);
+void ED_undo_redo(bContext &C);
 void ED_OT_undo(wmOperatorType *ot);
 void ED_OT_undo_push(wmOperatorType *ot);
 void ED_OT_redo(wmOperatorType *ot);
@@ -64,17 +64,17 @@ bool ED_undo_operator_repeat(bContext *C, wmOperator *op);
 /**
  * Convenience since UI callbacks use this mostly.
  */
-void ED_undo_operator_repeat_cb(bContext *C, void *arg_op, void *arg_unused);
+void ED_undo_operator_repeat_cb(bContext *C, void *arg_op, const void *arg_unused);
 void ED_undo_operator_repeat_cb_evt(bContext *C, void *arg_op, int arg_unused);
 
 /**
  * Name optionally, function used to check for operator redo panel.
  */
-bool ED_undo_is_valid(const bContext *C, const char *undoname);
+bool ED_undo_is_valid(const bContext &C, const char *undoname);
 /**
  * Returns true if there are redo steps available.
  */
-bool ED_undo_has_redo_step(const bContext *C);
+bool ED_undo_has_redo_step(const bContext &C);
 
 bool ED_undo_is_memfile_compatible(const bContext *C);
 
@@ -91,8 +91,8 @@ bool ED_undo_is_memfile_compatible(const bContext *C);
  * `memfile` step instead of being skipped, see: #UndoEncodeHints::PreMemFileChanges.
  * This workaround is needed until the limitation is removed, see: #61948.
  */
-std::optional<UndoEncodeHints> ED_undo_is_legacy_compatible_for_property(bContext *C,
-                                                                         ID *id,
+std::optional<UndoEncodeHints> ED_undo_is_legacy_compatible_for_property(const bContext *C,
+                                                                         const ID *id,
                                                                          const PointerRNA &ptr,
                                                                          const PropertyRNA &prop);
 
@@ -144,8 +144,8 @@ UndoStack *ED_undo_stack_get();
 
 void ED_undo_object_set_active_or_warn(const Main &bmain,
                                        Scene *scene,
-                                       ViewLayer *view_layer,
-                                       Object *ob,
+                                       ViewLayer &view_layer,
+                                       const Object *ob,
                                        const char *info,
                                        CLG_LogRef *log);
 
@@ -156,7 +156,7 @@ void ED_undosys_type_free();
 
 /* `memfile_undo.cc` */
 
-bool ED_undosys_autosave_compatible(UndoStack *ustack);
+bool ED_undosys_autosave_compatible(const UndoStack &ustack);
 
 /**
  * If the last undo step is a memfile one, find the first #MemFileChunk matching given ID
@@ -173,7 +173,7 @@ bool ED_undosys_autosave_compatible(UndoStack *ustack);
  * to first #MemFileChunk in #MemFile itself
  * (currently we only do that in #MemFileWriteData when writing a new step).
  */
-void ED_undosys_stack_memfile_id_changed_tag(UndoStack *ustack, ID *id);
+void ED_undosys_stack_memfile_id_changed_tag(UndoStack &ustack, const ID *id);
 /**
  * Get the total memory usage of all undo steps in the current undo stack.
  *
@@ -183,6 +183,6 @@ void ED_undosys_stack_memfile_id_changed_tag(UndoStack *ustack, ID *id);
  *
  * \return Total memory usage in bytes, or 0 if no undo stack is available.
  */
-size_t ED_undosys_total_memory_calc(UndoStack *ustack);
+size_t ED_undosys_total_memory_calc(UndoStack &ustack);
 
 }  // namespace blender

@@ -73,40 +73,39 @@ static void greasepencil_copy_data(Main * /*bmain*/,
                                    const ID *id_src,
                                    const int /*flag*/)
 {
-  bGPdata *gpd_dst = id_cast<bGPdata *>(id_dst);
-  const bGPdata *gpd_src = id_cast<const bGPdata *>(id_src);
+  bGPdata &gpd_dst = *id_cast<bGPdata *>(id_dst);
+  const bGPdata &gpd_src = *id_cast<const bGPdata *>(id_src);
 
   /* duplicate material array */
-  if (gpd_src->mat) {
-    gpd_dst->mat = MEM_dupalloc(gpd_src->mat);
+  if (gpd_src.mat) {
+    gpd_dst.mat = MEM_dupalloc(gpd_src.mat);
   }
 
-  BKE_defgroup_copy_list(&gpd_dst->vertex_group_names, &gpd_src->vertex_group_names);
+  BKE_defgroup_copy_list(gpd_dst.vertex_group_names, gpd_src.vertex_group_names);
 
   /* copy layers */
-  gpd_dst->layers.clear_no_delete();
-  for (bGPDlayer &gpl_src : gpd_src->layers) {
+  gpd_dst.layers.clear_no_delete();
+  for (const bGPDlayer &gpl_src : gpd_src.layers) {
     /* make a copy of source layer and its data */
 
     /* TODO: here too could add unused flags... */
-    bGPDlayer *gpl_dst = BKE_annotations_layer_duplicate(&gpl_src, true, true);
+    bGPDlayer &gpl_dst = *BKE_annotations_layer_duplicate(&gpl_src, true, true);
 
     /* Apply local layer transform to all frames. Calc the active frame is not enough
      * because onion skin can use more frames. This is more slow but required here. */
-    if (gpl_dst->actframe != nullptr) {
-      bool transformed = (!is_zero_v3(gpl_dst->location) || !is_zero_v3(gpl_dst->rotation) ||
-                          !is_one_v3(gpl_dst->scale));
+    if (gpl_dst.actframe != nullptr) {
+      bool transformed = (!is_zero_v3(gpl_dst.location) || !is_zero_v3(gpl_dst.rotation) ||
+                          !is_one_v3(gpl_dst.scale));
       if (transformed) {
-        loc_eul_size_to_mat4(
-            gpl_dst->layer_mat, gpl_dst->location, gpl_dst->rotation, gpl_dst->scale);
-        bool do_onion = ((gpl_dst->onion_flag & GP_LAYER_ONIONSKIN) != 0);
-        bGPDframe *init_gpf = do_onion ? gpl_dst->frames.first() : gpl_dst->actframe;
+        loc_eul_size_to_mat4(gpl_dst.layer_mat, gpl_dst.location, gpl_dst.rotation, gpl_dst.scale);
+        bool do_onion = ((gpl_dst.onion_flag & GP_LAYER_ONIONSKIN) != 0);
+        bGPDframe *init_gpf = do_onion ? gpl_dst.frames.first() : gpl_dst.actframe;
         for (bGPDframe *gpf = init_gpf; gpf; gpf = gpf->next) {
           for (bGPDstroke &gps : gpf->strokes) {
             bGPDspoint *pt;
             int i;
             for (i = 0, pt = gps.points; i < gps.totpoints; i++, pt++) {
-              mul_m4_v3(gpl_dst->layer_mat, &pt->x);
+              mul_m4_v3(gpl_dst.layer_mat, &pt->x);
             }
           }
           /* if not onion, exit loop. */
@@ -117,7 +116,7 @@ static void greasepencil_copy_data(Main * /*bmain*/,
       }
     }
 
-    BLI_addtail(&gpd_dst->layers, gpl_dst);
+    BLI_addtail(&gpd_dst.layers, &gpl_dst);
   }
 }
 
@@ -130,54 +129,54 @@ static void greasepencil_free_data(ID *id)
 
 static void greasepencil_foreach_id(ID *id, LibraryForeachIDData *data)
 {
-  bGPdata *annotations = id_cast<bGPdata *>(id);
+  bGPdata &annotations = *id_cast<bGPdata *>(id);
   /* materials */
-  for (int i = 0; i < annotations->totcol; i++) {
-    BKE_LIB_FOREACHID_PROCESS_IDSUPER(data, annotations->mat[i], IDWALK_CB_USER);
+  for (int i = 0; i < annotations.totcol; i++) {
+    BKE_LIB_FOREACHID_PROCESS_IDSUPER(data, annotations.mat[i], IDWALK_CB_USER);
   }
 
-  for (bGPDlayer &gplayer : annotations->layers) {
+  for (bGPDlayer &gplayer : annotations.layers) {
     BKE_LIB_FOREACHID_PROCESS_IDSUPER(data, gplayer.parent, IDWALK_CB_NOP);
   }
 }
 
 static void greasepencil_blend_write(BlendWriter *writer, ID *id, const void *id_address)
 {
-  bGPdata *gpd = id_cast<bGPdata *>(id);
+  bGPdata &gpd = *id_cast<bGPdata *>(id);
 
   /* Clean up, important in undo case to reduce false detection of changed data-blocks. */
   /* XXX not sure why the whole run-time data is not cleared in reading code,
    * for now mimicking it here. */
-  gpd->runtime.sbuffer = nullptr;
-  gpd->runtime.sbuffer_used = 0;
-  gpd->runtime.sbuffer_size = 0;
+  gpd.runtime.sbuffer = nullptr;
+  gpd.runtime.sbuffer_used = 0;
+  gpd.runtime.sbuffer_size = 0;
 
   /* write gpd data block to file */
-  writer->write_id_struct(id_address, gpd);
-  BKE_id_blend_write(writer, &gpd->id);
+  writer->write_id_struct(id_address, &gpd);
+  BKE_id_blend_write(*writer, gpd.id);
 
-  BKE_defbase_blend_write(writer, &gpd->vertex_group_names);
+  BKE_defbase_blend_write(*writer, gpd.vertex_group_names);
 
-  writer->write_pointer_array(gpd->totcol, gpd->mat);
+  writer->write_pointer_array(gpd.totcol, gpd.mat);
 
   /* write grease-pencil layers to file */
-  writer->write_struct_list(&gpd->layers);
-  for (bGPDlayer &gpl : gpd->layers) {
+  writer->write_struct_list(gpd.layers);
+  for (const bGPDlayer &gpl : gpd.layers) {
     /* Write mask list. */
-    writer->write_struct_list(&gpl.mask_layers);
+    writer->write_struct_list(gpl.mask_layers);
     /* write this layer's frames to file */
-    writer->write_struct_list(&gpl.frames);
-    for (bGPDframe &gpf : gpl.frames) {
+    writer->write_struct_list(gpl.frames);
+    for (const bGPDframe &gpf : gpl.frames) {
       /* write strokes */
-      writer->write_struct_list(&gpf.strokes);
-      for (bGPDstroke &gps : gpf.strokes) {
+      writer->write_struct_list(gpf.strokes);
+      for (const bGPDstroke &gps : gpf.strokes) {
         writer->write_struct_array(gps.totpoints, gps.points);
         writer->write_struct_array(gps.tot_triangles, gps.triangles);
-        BKE_defvert_blend_write(writer, gps.totpoints, gps.dvert);
+        BKE_defvert_blend_write(*writer, gps.totpoints, gps.dvert);
         if (gps.editcurve != nullptr) {
-          bGPDcurve *gpc = gps.editcurve;
-          writer->write_struct(gpc);
-          writer->write_struct_array(gpc->tot_curve_points, gpc->curve_points);
+          const bGPDcurve &gpc = *gps.editcurve;
+          writer->write_struct(&gpc);
+          writer->write_struct_array(gpc.tot_curve_points, gpc.curve_points);
         }
       }
     }
@@ -206,35 +205,35 @@ void BKE_annotations_blend_read_data(BlendDataReader *reader, bGPdata *gpd)
   gpd->runtime.sbuffer_size = 0;
 
   /* Relink palettes (old palettes deprecated, only to convert old files). */
-  BLO_read_struct_list(reader, bGPDpalette, &gpd->palettes);
+  BLO_read_struct_list(reader, bGPDpalette, gpd->palettes);
   if (gpd->palettes.first() != nullptr) {
     for (bGPDpalette &palette : gpd->palettes) {
-      BLO_read_struct_list(reader, PaletteColor, &palette.colors);
+      BLO_read_struct_list(reader, PaletteColor, palette.colors);
     }
   }
 
-  BLO_read_struct_list(reader, bDeformGroup, &gpd->vertex_group_names);
+  BLO_read_struct_list(reader, bDeformGroup, gpd->vertex_group_names);
 
   /* Materials. */
   BLO_read_pointer_array_and_validate_size(reader, &gpd->mat, &gpd->totcol);
 
   /* Relink layers. */
-  BLO_read_struct_list(reader, bGPDlayer, &gpd->layers);
+  BLO_read_struct_list(reader, bGPDlayer, gpd->layers);
 
   for (bGPDlayer &gpl : gpd->layers) {
     /* Relink frames. */
-    BLO_read_struct_list(reader, bGPDframe, &gpl.frames);
+    BLO_read_struct_list(reader, bGPDframe, gpl.frames);
 
-    BLO_read_struct(reader, bGPDframe, &gpl.actframe);
+    BLO_read_struct(*reader, bGPDframe, &gpl.actframe);
 
     gpl.runtime.icon_id = 0;
 
     /* Relink masks. */
-    BLO_read_struct_list(reader, bGPDlayer_Mask, &gpl.mask_layers);
+    BLO_read_struct_list(reader, bGPDlayer_Mask, gpl.mask_layers);
 
     for (bGPDframe &gpf : gpl.frames) {
       /* Relink strokes (and their points). */
-      BLO_read_struct_list(reader, bGPDstroke, &gpf.strokes);
+      BLO_read_struct_list(reader, bGPDstroke, gpf.strokes);
 
       for (bGPDstroke &gps : gpf.strokes) {
         /* Relink stroke points array. */
@@ -243,12 +242,12 @@ void BKE_annotations_blend_read_data(BlendDataReader *reader, bGPdata *gpd)
         BLO_read_array_and_validate_size(reader, &gps.triangles, &gps.tot_triangles);
 
         /* Relink stroke edit curve. */
-        BLO_read_struct(reader, bGPDcurve, &gps.editcurve);
+        BLO_read_struct(*reader, bGPDcurve, &gps.editcurve);
         if (gps.editcurve != nullptr) {
           /* Relink curve point array. */
-          bGPDcurve *gpc = gps.editcurve;
+          bGPDcurve &gpc = *gps.editcurve;
           BLO_read_array_and_validate_size(
-              reader, &gps.editcurve->curve_points, &gpc->tot_curve_points);
+              reader, &gps.editcurve->curve_points, &gpc.tot_curve_points);
         }
 
         /* Relink weight data. */
@@ -331,7 +330,7 @@ void BKE_annotations_free_stroke_editcurve(bGPDstroke *gps)
   if (gps == nullptr) {
     return;
   }
-  bGPDcurve *editcurve = gps->editcurve;
+  const bGPDcurve *editcurve = gps->editcurve;
   if (editcurve == nullptr) {
     return;
   }
@@ -363,15 +362,15 @@ void BKE_annotations_free_stroke(bGPDstroke *gps)
   MEM_delete(gps);
 }
 
-bool BKE_annotations_free_strokes(bGPDframe *gpf)
+bool BKE_annotations_free_strokes(bGPDframe &gpf)
 {
-  bool changed = (gpf->strokes.is_empty() == false);
+  bool changed = (gpf.strokes.is_empty() == false);
 
   /* free strokes */
-  for (bGPDstroke &gps : gpf->strokes.items_mutable()) {
+  for (bGPDstroke &gps : gpf.strokes.items_mutable()) {
     BKE_annotations_free_stroke(&gps);
   }
-  gpf->strokes.clear_no_delete();
+  gpf.strokes.clear_no_delete();
 
   return changed;
 }
@@ -390,19 +389,19 @@ void BKE_annotations_free_frames(bGPDlayer *gpl)
     gpf_next = gpf->next;
 
     /* free strokes and their associated memory */
-    BKE_annotations_free_strokes(gpf);
+    BKE_annotations_free_strokes(*gpf);
     BLI_freelinkN(&gpl->frames, gpf);
   }
   gpl->actframe = nullptr;
 }
 
-void BKE_annotations_free_layer_masks(bGPDlayer *gpl)
+void BKE_annotations_free_layer_masks(bGPDlayer &gpl)
 {
   /* Free masks. */
   bGPDlayer_Mask *mask_next = nullptr;
-  for (bGPDlayer_Mask *mask = gpl->mask_layers.first(); mask; mask = mask_next) {
+  for (bGPDlayer_Mask *mask = gpl.mask_layers.first(); mask; mask = mask_next) {
     mask_next = mask->next;
-    BLI_freelinkN(&gpl->mask_layers, mask);
+    BLI_freelinkN(&gpl.mask_layers, mask);
   }
 }
 void BKE_annotations_free_layers(ListBaseT<bGPDlayer> *list)
@@ -422,26 +421,26 @@ void BKE_annotations_free_layers(ListBaseT<bGPDlayer> *list)
     BKE_annotations_free_frames(gpl);
 
     /* Free masks. */
-    BKE_annotations_free_layer_masks(gpl);
+    BKE_annotations_free_layer_masks(*gpl);
 
     BLI_freelinkN(list, gpl);
   }
 }
 
-void BKE_annotations_free_legacy_palette_data(ListBaseT<bGPDpalette> *list)
+void BKE_annotations_free_legacy_palette_data(ListBaseT<bGPDpalette> &list)
 {
-  for (bGPDpalette &palette : list->items_mutable()) {
+  for (bGPDpalette &palette : list.items_mutable()) {
     palette.colors.free_no_destruct();
     MEM_delete(&palette);
   }
-  list->clear_no_delete();
+  list.clear_no_delete();
 }
 
 void BKE_annotations_free_data(bGPdata *gpd, bool /*free_all*/)
 {
   /* free layers */
   BKE_annotations_free_layers(&gpd->layers);
-  BKE_annotations_free_legacy_palette_data(&gpd->palettes);
+  BKE_annotations_free_legacy_palette_data(gpd->palettes);
 
   /* materials */
   MEM_SAFE_DELETE(gpd->mat);
@@ -449,9 +448,9 @@ void BKE_annotations_free_data(bGPdata *gpd, bool /*free_all*/)
   gpd->vertex_group_names.free_no_destruct();
 }
 
-void BKE_annotations_tag(bGPdata *gpd)
+void BKE_annotations_tag(bGPdata &gpd)
 {
-  DEG_id_tag_update(&gpd->id, ID_RECALC_TRANSFORM | ID_RECALC_GEOMETRY);
+  DEG_id_tag_update(&gpd.id, ID_RECALC_TRANSFORM | ID_RECALC_GEOMETRY);
 }
 
 /* ************************************************** */
@@ -541,7 +540,7 @@ bGPDframe *BKE_annotations_frame_addcopy(bGPDlayer *gpl, int cframe)
       /* This only happens when we're editing with frame-lock on.
        * - Delete the new frame and don't do anything else here.
        */
-      BKE_annotations_free_strokes(new_frame);
+      BKE_annotations_free_strokes(*new_frame);
       MEM_delete(new_frame);
       new_frame = nullptr;
 
@@ -700,32 +699,32 @@ bGPdata *BKE_annotations_data_addnew(Main *bmain, const char name[])
 /* ************************************************** */
 /* Data Duplication */
 
-void BKE_gpencil_stroke_weights_duplicate(bGPDstroke *gps_src, bGPDstroke *gps_dst)
+void BKE_gpencil_stroke_weights_duplicate(bGPDstroke *gps_src, bGPDstroke &gps_dst)
 {
   if (gps_src == nullptr) {
     return;
   }
-  BLI_assert(gps_src->totpoints == gps_dst->totpoints);
+  BLI_assert(gps_src->totpoints == gps_dst.totpoints);
 
-  BKE_defvert_array_copy(gps_dst->dvert, gps_src->dvert, gps_src->totpoints);
+  BKE_defvert_array_copy(gps_dst.dvert, gps_src->dvert, gps_src->totpoints);
 }
 
-bGPDstroke *BKE_gpencil_stroke_duplicate(bGPDstroke *gps_src,
+bGPDstroke &BKE_gpencil_stroke_duplicate(bGPDstroke &gps_src,
                                          const bool dup_points,
                                          const bool /*dup_curve*/)
 {
   bGPDstroke *gps_dst = nullptr;
 
-  gps_dst = MEM_dupalloc(gps_src);
+  gps_dst = MEM_dupalloc(&gps_src);
   gps_dst->prev = gps_dst->next = nullptr;
-  gps_dst->triangles = MEM_dupalloc(gps_src->triangles);
+  gps_dst->triangles = MEM_dupalloc(gps_src.triangles);
 
   if (dup_points) {
-    gps_dst->points = MEM_dupalloc(gps_src->points);
+    gps_dst->points = MEM_dupalloc(gps_src.points);
 
-    if (gps_src->dvert != nullptr) {
-      gps_dst->dvert = MEM_dupalloc(gps_src->dvert);
-      BKE_gpencil_stroke_weights_duplicate(gps_src, gps_dst);
+    if (gps_src.dvert != nullptr) {
+      gps_dst->dvert = MEM_dupalloc(gps_src.dvert);
+      BKE_gpencil_stroke_weights_duplicate(&gps_src, *gps_dst);
     }
     else {
       gps_dst->dvert = nullptr;
@@ -739,7 +738,7 @@ bGPDstroke *BKE_gpencil_stroke_duplicate(bGPDstroke *gps_src,
   gps_dst->editcurve = nullptr;
 
   /* return new stroke */
-  return gps_dst;
+  return *gps_dst;
 }
 
 bGPDframe *BKE_annotations_frame_duplicate(const bGPDframe *gpf_src, const bool dup_strokes)
@@ -761,7 +760,7 @@ bGPDframe *BKE_annotations_frame_duplicate(const bGPDframe *gpf_src, const bool 
   if (dup_strokes) {
     for (bGPDstroke &gps_src : gpf_src->strokes) {
       /* make copy of source stroke */
-      gps_dst = BKE_gpencil_stroke_duplicate(&gps_src, true, true);
+      gps_dst = &BKE_gpencil_stroke_duplicate(gps_src, true, true);
       BLI_addtail(&gpf_dst->strokes, gps_dst);
     }
   }
@@ -789,7 +788,7 @@ bGPDlayer *BKE_annotations_layer_duplicate(const bGPDlayer *gpl_src,
   /* copy frames */
   gpl_dst->frames.clear_no_delete();
   if (dup_frames) {
-    for (bGPDframe &gpf_src : gpl_src->frames) {
+    for (const bGPDframe &gpf_src : gpl_src->frames) {
       /* make a copy of source frame */
       gpf_dst = BKE_annotations_frame_duplicate(&gpf_src, dup_strokes);
       BLI_addtail(&gpl_dst->frames, gpf_dst);
@@ -853,12 +852,12 @@ bool BKE_annotations_layer_is_editable(const bGPDlayer *gpl)
   return false;
 }
 
-bGPDframe *BKE_annotations_layer_frame_find(bGPDlayer *gpl, int cframe)
+bGPDframe *BKE_annotations_layer_frame_find(bGPDlayer &gpl, int cframe)
 {
   /* Search in reverse order, since this is often used for playback/adding,
    * where it's less likely that we're interested in the earlier frames
    */
-  for (bGPDframe &gpf : gpl->frames.items_reversed()) {
+  for (bGPDframe &gpf : gpl.frames.items_reversed()) {
     if (gpf.framenum == cframe) {
       return &gpf;
     }
@@ -1047,13 +1046,13 @@ bool BKE_annotations_layer_frame_delete(bGPDlayer *gpl, bGPDframe *gpf)
   }
 
   /* free the frame and its data */
-  changed = BKE_annotations_free_strokes(gpf);
+  changed = BKE_annotations_free_strokes(*gpf);
   BLI_freelinkN(&gpl->frames, gpf);
 
   return changed;
 }
 
-bGPDlayer *BKE_annotations_layer_named_get(bGPdata *gpd, const char *name)
+bGPDlayer *BKE_annotations_layer_named_get(const bGPdata *gpd, const char *name)
 {
   if (name[0] == '\0') {
     return nullptr;
@@ -1063,28 +1062,28 @@ bGPDlayer *BKE_annotations_layer_named_get(bGPdata *gpd, const char *name)
 
 static int annotations_cb_cmp_frame(void *thunk, const void *a, const void *b)
 {
-  const bGPDframe *frame_a = static_cast<const bGPDframe *>(a);
-  const bGPDframe *frame_b = static_cast<const bGPDframe *>(b);
+  const bGPDframe &frame_a = *static_cast<const bGPDframe *>(a);
+  const bGPDframe &frame_b = *static_cast<const bGPDframe *>(b);
 
-  if (frame_a->framenum < frame_b->framenum) {
+  if (frame_a.framenum < frame_b.framenum) {
     return -1;
   }
-  if (frame_a->framenum > frame_b->framenum) {
+  if (frame_a.framenum > frame_b.framenum) {
     return 1;
   }
   if (thunk != nullptr) {
     *(static_cast<bool *>(thunk)) = true;
   }
   /* Sort selected last. */
-  if ((frame_a->flag & GP_FRAME_SELECT) && ((frame_b->flag & GP_FRAME_SELECT) == 0)) {
+  if ((frame_a.flag & GP_FRAME_SELECT) && ((frame_b.flag & GP_FRAME_SELECT) == 0)) {
     return 1;
   }
   return 0;
 }
 
-void BKE_annotations_layer_frames_sort(bGPDlayer *gpl, bool *r_has_duplicate_frames)
+void BKE_annotations_layer_frames_sort(bGPDlayer &gpl, bool *r_has_duplicate_frames)
 {
-  BLI_listbase_sort_r(&gpl->frames, annotations_cb_cmp_frame, r_has_duplicate_frames);
+  BLI_listbase_sort_r(&gpl.frames, annotations_cb_cmp_frame, r_has_duplicate_frames);
 }
 
 bGPDlayer *BKE_annotations_layer_active_get(bGPdata *gpd)
@@ -1138,7 +1137,7 @@ void BKE_annotations_layer_delete(bGPdata *gpd, bGPDlayer *gpl)
   BKE_annotations_free_frames(gpl);
 
   /* Free Masks. */
-  BKE_annotations_free_layer_masks(gpl);
+  BKE_annotations_free_layer_masks(*gpl);
 
   /* free icon providing preview of icon color */
   BKE_icon_delete(gpl->runtime.icon_id);

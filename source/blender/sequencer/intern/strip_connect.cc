@@ -15,26 +15,26 @@
 namespace blender::seq {
 
 void connections_duplicate(ListBaseT<StripConnection> *connections_dst,
-                           ListBaseT<StripConnection> *connections_src)
+                           const ListBaseT<StripConnection> &connections_src)
 {
-  for (StripConnection &con : *connections_src) {
+  for (const StripConnection &con : connections_src) {
     StripConnection *con_duplicate = MEM_new<StripConnection>(__func__, con);
     BLI_addtail(connections_dst, con_duplicate);
   }
 }
 
-static void connection_remove(Strip *strip, StripConnection &con_strip)
+static void connection_remove(Strip &strip, StripConnection &con_strip)
 {
-  Strip *other = con_strip.strip_ref;
+  Strip &other = *con_strip.strip_ref;
   /* Remove the `StripConnection` from the `other` `connections` list that points to `strip`. */
-  for (StripConnection &con_other : other->connections.items_mutable()) {
-    if (con_other.strip_ref == strip) {
-      BLI_remlink(&other->connections, &con_other);
+  for (StripConnection &con_other : other.connections.items_mutable()) {
+    if (con_other.strip_ref == &strip) {
+      BLI_remlink(&other.connections, &con_other);
       MEM_delete(&con_other);
     }
   }
   /* Now clear `connections` for `strip` itself. */
-  BLI_remlink(&strip->connections, &con_strip);
+  BLI_remlink(&strip.connections, &con_strip);
   MEM_delete(&con_strip);
 }
 
@@ -44,13 +44,13 @@ bool disconnect(Strip *strip)
     return false;
   }
   for (StripConnection &con_strip : strip->connections.items_mutable()) {
-    connection_remove(strip, con_strip);
+    connection_remove(*strip, con_strip);
   }
 
   return true;
 }
 
-bool disconnect(VectorSet<Strip *> &strip_list)
+bool disconnect(const VectorSet<Strip *> &strip_list)
 {
   bool changed = false;
   for (Strip *strip : strip_list) {
@@ -66,9 +66,9 @@ void cut_one_way_connections(Strip *strip)
     return;
   }
   for (StripConnection &con_strip : strip->connections.items_mutable()) {
-    Strip *other = con_strip.strip_ref;
+    const Strip &other = *con_strip.strip_ref;
     bool is_one_way = true;
-    for (StripConnection &con_other : other->connections) {
+    for (const StripConnection &con_other : other.connections) {
       if (con_other.strip_ref == strip) {
         /* The `other` sequence has a bidirectional connection with `strip`. */
         is_one_way = false;
@@ -87,7 +87,7 @@ void cut_outside_connections(const VectorSet<Strip *> &strip_list)
   for (Strip *strip : strip_list) {
     for (StripConnection &con_strip : strip->connections.items_mutable()) {
       if (!strip_list.contains(con_strip.strip_ref)) {
-        connection_remove(strip, con_strip);
+        connection_remove(*strip, con_strip);
       }
     }
   }
@@ -107,7 +107,7 @@ void connect(Strip *strip1, Strip *strip2)
 
 void connect(VectorSet<Strip *> &strip_list)
 {
-  strip_list.remove_if([&](Strip *strip) { return strip == nullptr; });
+  strip_list.remove_if([&](const Strip *strip) { return strip == nullptr; });
 
   for (Strip *strip1 : strip_list) {
     disconnect(strip1);
@@ -115,9 +115,9 @@ void connect(VectorSet<Strip *> &strip_list)
       if (strip1 == strip2) {
         continue;
       }
-      StripConnection *con = MEM_new<StripConnection>("stripconnection");
-      con->strip_ref = strip2;
-      BLI_addtail(&strip1->connections, con);
+      StripConnection &con = *MEM_new<StripConnection>("stripconnection");
+      con.strip_ref = strip2;
+      BLI_addtail(&strip1->connections, &con);
     }
   }
 }
@@ -126,7 +126,7 @@ VectorSet<Strip *> connected_strips_get(const Strip *strip)
 {
   VectorSet<Strip *> connections;
   if (strip != nullptr) {
-    for (StripConnection &con : strip->connections) {
+    for (const StripConnection &con : strip->connections) {
       connections.add(con.strip_ref);
     }
   }
@@ -141,10 +141,10 @@ bool is_strip_connected(const Strip *strip)
   return !strip->connections.is_empty();
 }
 
-bool are_strips_connected_together(VectorSet<Strip *> &strip_list)
+bool are_strips_connected_together(const VectorSet<Strip *> &strip_list)
 {
   const int expected_connection_num = strip_list.size() - 1;
-  for (Strip *strip1 : strip_list) {
+  for (const Strip *strip1 : strip_list) {
     VectorSet<Strip *> connections = connected_strips_get(strip1);
     int found_connection_num = connections.size();
     if (found_connection_num != expected_connection_num) {

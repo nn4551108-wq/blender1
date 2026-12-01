@@ -27,7 +27,7 @@ class GHOST_XrControllerModel {
 
   void load(XrSession session);
   void updateComponents(XrSession session);
-  void getData(GHOST_XrControllerModelData &r_data);
+  void getData(GHOST_XrControllerModelData &r_data) const;
 
  private:
   XrPath subaction_path_ = XR_NULL_PATH;

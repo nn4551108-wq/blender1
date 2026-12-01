@@ -22,7 +22,7 @@ namespace blender {
 static float3 compute_centroid(Span<BMVert *> verts)
 {
   float3 center(0.0f);
-  for (BMVert *v : verts) {
+  for (const BMVert *v : verts) {
     center += float3(v->co);
   }
   center /= float(verts.size());
@@ -32,7 +32,7 @@ static float3 compute_centroid(Span<BMVert *> verts)
 static float3 compute_average_face_normal(Span<BMFace *> faces)
 {
   float3 normal(0.0f);
-  for (BMFace *f : faces) {
+  for (const BMFace *f : faces) {
     normal += float3(f->no) * BM_face_calc_area(f);
   }
   return (normalize_v3(normal) != 0.0f) ? normal : float3(0.0f, 0.0f, 1.0f);
@@ -118,7 +118,7 @@ void bmo_flatten_exec(BMesh *bm, BMOperator *op)
       bm, face_groups_array.data(), nullptr, nullptr, nullptr, BM_ELEM_TAG, BM_EDGE);
   const int face_group_num = int(face_group_index.size());
 
-  BM_mesh_elem_table_ensure(bm, BM_FACE);
+  BM_mesh_elem_table_ensure(*bm, BM_FACE);
 
   for (const int g : IndexRange(face_group_num)) {
     const int start = face_group_index[g][0];
@@ -126,7 +126,7 @@ void bmo_flatten_exec(BMesh *bm, BMOperator *op)
 
     Array<BMFace *> faces(length);
     for (const int i : IndexRange(start, length)) {
-      BMFace *f = BM_face_at_index(bm, face_groups_array[i]);
+      BMFace *f = BM_face_at_index(*bm, face_groups_array[i]);
       faces[i - start] = f;
       /* For every edge in the face, the BM_ELEM_TAG is disabled so the only edges that will still
        * have them enabled are those without faces which would be detected in the second pass.  */
@@ -146,7 +146,7 @@ void bmo_flatten_exec(BMesh *bm, BMOperator *op)
       bm, edge_groups_array.data(), nullptr, nullptr, BM_ELEM_TAG);
   const int edge_group_num = int(edge_group_index.size());
 
-  BM_mesh_elem_table_ensure(bm, BM_EDGE);
+  BM_mesh_elem_table_ensure(*bm, BM_EDGE);
 
   for (const int g : IndexRange(edge_group_num)) {
     const int start = edge_group_index[g][0];
@@ -154,9 +154,9 @@ void bmo_flatten_exec(BMesh *bm, BMOperator *op)
 
     VectorSet<BMVert *> verts_set;
     for (const int i : IndexRange(start, length)) {
-      BMEdge *e = BM_edge_at_index(bm, edge_groups_array[i]);
-      verts_set.add(e->v1);
-      verts_set.add(e->v2);
+      const BMEdge &e = *BM_edge_at_index(*bm, edge_groups_array[i]);
+      verts_set.add(e.v1);
+      verts_set.add(e.v2);
     }
     Vector<BMVert *> verts = verts_set.extract_vector();
     flatten_verts_fn(verts, {});

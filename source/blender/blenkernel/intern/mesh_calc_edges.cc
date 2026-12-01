@@ -112,7 +112,7 @@ static void serialize_and_initialize_deduplicated_edges(
     const OffsetIndices<int> prefix_skip_offsets,
     MutableSpan<int2> new_edges)
 {
-  threading::parallel_for_each(edge_maps, [&](EdgeMap &edge_map) {
+  threading::parallel_for_each(edge_maps, [&](const EdgeMap &edge_map) {
     const int task_index = &edge_map - edge_maps.data();
     if (edge_offsets[task_index].is_empty()) {
       return;
@@ -243,7 +243,7 @@ void mesh_calc_edges(Mesh &mesh,
   }
 
   if (mesh.corners_num == 0 && !keep_existing_edges) {
-    CustomData_free(&mesh.edge_data);
+    CustomData_free(mesh.edge_data);
     mesh.attribute_storage.wrap().resize(AttrDomain::Edge, 0);
     mesh.edges_num = 0;
     mesh.tag_loose_edges_none();
@@ -317,8 +317,8 @@ void mesh_calc_edges(Mesh &mesh,
   IndexRange back_range_of_new_edges;
   IndexMask src_to_dst_mask;
 
-  auto *edge_verts_data = new ImplicitSharedValue<Array<int2>>(result_edges_num);
-  MutableSpan<int2> edge_verts = edge_verts_data->data;
+  auto &edge_verts_data = *new ImplicitSharedValue<Array<int2>>(result_edges_num);
+  MutableSpan<int2> edge_verts = edge_verts_data.data;
 #ifndef NDEBUG
   edge_verts.fill(int2(-1));
 #endif
@@ -437,7 +437,7 @@ void mesh_calc_edges(Mesh &mesh,
         array_utils::gather(
             original_edges, src_to_dst_mask, edge_verts.take_front(old_corner_edges_num));
 
-        threading::parallel_for_each(edge_maps, [&](calc_edges::EdgeMap &edge_map) {
+        threading::parallel_for_each(edge_maps, [&](const calc_edges::EdgeMap &edge_map) {
           const int task_index = &edge_map - edge_maps.data();
           if (edge_offsets[task_index].is_empty()) {
             return;
@@ -526,7 +526,7 @@ void mesh_calc_edges(Mesh &mesh,
   }
 
   {
-    const int orig_index_layer = CustomData_get_layer_index(&mesh.edge_data, CD_ORIGINDEX);
+    const int orig_index_layer = CustomData_get_layer_index(mesh.edge_data, CD_ORIGINDEX);
     if (orig_index_layer != -1) {
       CustomDataLayer &layer = mesh.edge_data.layers[orig_index_layer];
       const int *src_data = static_cast<const int *>(layer.data);
@@ -540,15 +540,15 @@ void mesh_calc_edges(Mesh &mesh,
       dst.slice(back_range_of_new_edges).fill(-1);
       layer.sharing_info->remove_user_and_delete_if_last();
       layer.data = dst_data;
-      layer.sharing_info = implicit_sharing::info_for_mem_free(dst_data);
+      layer.sharing_info = &implicit_sharing::info_for_mem_free(dst_data);
     }
   }
 
   mesh.edges_num = result_edges_num;
 
   dst_attributes.add<int2>(
-      ".edge_verts", AttrDomain::Edge, AttributeInitShared(edge_verts.data(), *edge_verts_data));
-  edge_verts_data->remove_user_and_delete_if_last();
+      ".edge_verts", AttrDomain::Edge, AttributeInitShared(edge_verts.data(), edge_verts_data));
+  edge_verts_data.remove_user_and_delete_if_last();
 
   if (select_new_edges) {
     dst_attributes.remove(".select_edge");

@@ -19,7 +19,7 @@ struct Strip;
 
 namespace seq {
 
-void strip_update_sound_bounds_recursive(const Scene *scene, Strip *strip_meta);
+void strip_update_sound_bounds_recursive(const Scene *scene, const Strip &strip_meta);
 
 /* Describes gap between strips in timeline. */
 struct GapInfo {
@@ -31,16 +31,16 @@ struct GapInfo {
 /**
  * Find the first gap between strips after \a initial_frame and fill \a r_gap_info with it.
  */
-void seq_time_gap_info_get(const Scene *scene,
-                           ListBaseT<Strip> *seqbase,
+void seq_time_gap_info_get(const Scene &scene,
+                           ListBaseT<Strip> &seqbase,
                            int initial_frame,
-                           GapInfo *r_gap_info);
-void strip_time_effect_range_set(const Scene *scene, Strip *strip);
+                           GapInfo &r_gap_info);
+void strip_time_effect_range_set(const Scene *scene, Strip &strip);
 /**
  * Update strip `startdisp` and `enddisp` (n-input effects have no length to calculate these).
  */
 void strip_time_update_effects_strip_range(const Scene *scene, Span<Strip *> effects);
-float strip_retiming_evaluate(const Strip *strip, const float frame_index);
+float strip_retiming_evaluate(const Strip &strip, const float frame_index);
 
 }  // namespace seq
 }  // namespace blender

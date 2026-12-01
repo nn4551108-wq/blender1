@@ -64,8 +64,8 @@ static void linestyle_copy_data(Main *bmain,
                                 const ID *id_src,
                                 const int flag)
 {
-  FreestyleLineStyle *linestyle_dst = id_cast<FreestyleLineStyle *>(id_dst);
-  const FreestyleLineStyle *linestyle_src = id_cast<const FreestyleLineStyle *>(id_src);
+  FreestyleLineStyle &linestyle_dst = *id_cast<FreestyleLineStyle *>(id_dst);
+  const FreestyleLineStyle &linestyle_src = *id_cast<const FreestyleLineStyle *>(id_src);
 
   /* Never handle user-count here for own sub-data. */
   const int flag_subdata = flag | LIB_ID_CREATE_NO_USER_REFCOUNT;
@@ -73,68 +73,68 @@ static void linestyle_copy_data(Main *bmain,
   const int flag_embedded_id_data = flag_subdata & ~LIB_ID_CREATE_NO_ALLOCATE;
 
   for (int a = 0; a < MAX_MTEX; a++) {
-    if (linestyle_src->mtex[a]) {
-      linestyle_dst->mtex[a] = MEM_new<MTex>(__func__);
-      *linestyle_dst->mtex[a] = dna::shallow_copy(*linestyle_src->mtex[a]);
+    if (linestyle_src.mtex[a]) {
+      linestyle_dst.mtex[a] = MEM_new<MTex>(__func__);
+      *linestyle_dst.mtex[a] = dna::shallow_copy(*linestyle_src.mtex[a]);
     }
   }
 
-  if (linestyle_src->nodetree) {
+  if (linestyle_src.nodetree) {
     BKE_id_copy_in_lib(bmain,
                        owner_library,
-                       &linestyle_src->nodetree->id,
-                       &linestyle_dst->id,
-                       reinterpret_cast<ID **>(&linestyle_dst->nodetree),
+                       &linestyle_src.nodetree->id,
+                       &linestyle_dst.id,
+                       reinterpret_cast<ID **>(&linestyle_dst.nodetree),
                        flag_embedded_id_data);
   }
 
-  linestyle_dst->color_modifiers.clear_no_delete();
-  for (LineStyleModifier &linestyle_modifier : linestyle_src->color_modifiers) {
-    BKE_linestyle_color_modifier_copy(linestyle_dst, &linestyle_modifier, flag_subdata);
+  linestyle_dst.color_modifiers.clear_no_delete();
+  for (const LineStyleModifier &linestyle_modifier : linestyle_src.color_modifiers) {
+    BKE_linestyle_color_modifier_copy(&linestyle_dst, linestyle_modifier, flag_subdata);
   }
 
-  linestyle_dst->alpha_modifiers.clear_no_delete();
-  for (LineStyleModifier &linestyle_modifier : linestyle_src->alpha_modifiers) {
-    BKE_linestyle_alpha_modifier_copy(linestyle_dst, &linestyle_modifier, flag_subdata);
+  linestyle_dst.alpha_modifiers.clear_no_delete();
+  for (const LineStyleModifier &linestyle_modifier : linestyle_src.alpha_modifiers) {
+    BKE_linestyle_alpha_modifier_copy(&linestyle_dst, linestyle_modifier, flag_subdata);
   }
 
-  linestyle_dst->thickness_modifiers.clear_no_delete();
-  for (LineStyleModifier &linestyle_modifier : linestyle_src->thickness_modifiers) {
-    BKE_linestyle_thickness_modifier_copy(linestyle_dst, &linestyle_modifier, flag_subdata);
+  linestyle_dst.thickness_modifiers.clear_no_delete();
+  for (const LineStyleModifier &linestyle_modifier : linestyle_src.thickness_modifiers) {
+    BKE_linestyle_thickness_modifier_copy(&linestyle_dst, linestyle_modifier, flag_subdata);
   }
 
-  linestyle_dst->geometry_modifiers.clear_no_delete();
-  for (LineStyleModifier &linestyle_modifier : linestyle_src->geometry_modifiers) {
-    BKE_linestyle_geometry_modifier_copy(linestyle_dst, &linestyle_modifier, flag_subdata);
+  linestyle_dst.geometry_modifiers.clear_no_delete();
+  for (const LineStyleModifier &linestyle_modifier : linestyle_src.geometry_modifiers) {
+    BKE_linestyle_geometry_modifier_copy(&linestyle_dst, linestyle_modifier, flag_subdata);
   }
 }
 
 static void linestyle_free_data(ID *id)
 {
-  FreestyleLineStyle *linestyle = id_cast<FreestyleLineStyle *>(id);
+  FreestyleLineStyle &linestyle = *id_cast<FreestyleLineStyle *>(id);
   LineStyleModifier *linestyle_modifier;
 
   for (int material_slot_index = 0; material_slot_index < MAX_MTEX; material_slot_index++) {
-    MEM_SAFE_DELETE(linestyle->mtex[material_slot_index]);
+    MEM_SAFE_DELETE(linestyle.mtex[material_slot_index]);
   }
 
   /* is no lib link block, but linestyle extension */
-  if (linestyle->nodetree) {
-    bke::node_tree_free_embedded_tree(linestyle->nodetree);
-    MEM_delete(linestyle->nodetree);
-    linestyle->nodetree = nullptr;
+  if (linestyle.nodetree) {
+    bke::node_tree_free_embedded_tree(*linestyle.nodetree);
+    MEM_delete(linestyle.nodetree);
+    linestyle.nodetree = nullptr;
   }
 
-  while ((linestyle_modifier = linestyle->color_modifiers.first())) {
+  while ((linestyle_modifier = linestyle.color_modifiers.first())) {
     BKE_linestyle_color_modifier_remove(linestyle, linestyle_modifier);
   }
-  while ((linestyle_modifier = linestyle->alpha_modifiers.first())) {
+  while ((linestyle_modifier = linestyle.alpha_modifiers.first())) {
     BKE_linestyle_alpha_modifier_remove(linestyle, linestyle_modifier);
   }
-  while ((linestyle_modifier = linestyle->thickness_modifiers.first())) {
+  while ((linestyle_modifier = linestyle.thickness_modifiers.first())) {
     BKE_linestyle_thickness_modifier_remove(linestyle, linestyle_modifier);
   }
-  while ((linestyle_modifier = linestyle->geometry_modifiers.first())) {
+  while ((linestyle_modifier = linestyle.geometry_modifiers.first())) {
     BKE_linestyle_geometry_modifier_remove(linestyle, linestyle_modifier);
   }
 }
@@ -146,7 +146,7 @@ static void linestyle_foreach_id(ID *id, LibraryForeachIDData *data)
   for (int i = 0; i < MAX_MTEX; i++) {
     if (linestyle->mtex[i]) {
       BKE_LIB_FOREACHID_PROCESS_FUNCTION_CALL(
-          data, BKE_texture_mtex_foreach_id(data, linestyle->mtex[i]));
+          data, BKE_texture_mtex_foreach_id(data, *linestyle->mtex[i]));
     }
   }
   if (linestyle->nodetree) {
@@ -157,23 +157,23 @@ static void linestyle_foreach_id(ID *id, LibraryForeachIDData *data)
 
   for (LineStyleModifier &lsm : linestyle->color_modifiers) {
     if (lsm.type == LS_MODIFIER_DISTANCE_FROM_OBJECT) {
-      LineStyleColorModifier_DistanceFromObject *p =
-          reinterpret_cast<LineStyleColorModifier_DistanceFromObject *>(&lsm);
-      BKE_LIB_FOREACHID_PROCESS_IDSUPER(data, p->target, IDWALK_CB_NOP);
+      LineStyleColorModifier_DistanceFromObject &p =
+          reinterpret_cast<LineStyleColorModifier_DistanceFromObject &>(lsm);
+      BKE_LIB_FOREACHID_PROCESS_IDSUPER(data, p.target, IDWALK_CB_NOP);
     }
   }
   for (LineStyleModifier &lsm : linestyle->alpha_modifiers) {
     if (lsm.type == LS_MODIFIER_DISTANCE_FROM_OBJECT) {
-      LineStyleAlphaModifier_DistanceFromObject *p =
-          reinterpret_cast<LineStyleAlphaModifier_DistanceFromObject *>(&lsm);
-      BKE_LIB_FOREACHID_PROCESS_IDSUPER(data, p->target, IDWALK_CB_NOP);
+      LineStyleAlphaModifier_DistanceFromObject &p =
+          reinterpret_cast<LineStyleAlphaModifier_DistanceFromObject &>(lsm);
+      BKE_LIB_FOREACHID_PROCESS_IDSUPER(data, p.target, IDWALK_CB_NOP);
     }
   }
   for (LineStyleModifier &lsm : linestyle->thickness_modifiers) {
     if (lsm.type == LS_MODIFIER_DISTANCE_FROM_OBJECT) {
-      LineStyleThicknessModifier_DistanceFromObject *p =
-          reinterpret_cast<LineStyleThicknessModifier_DistanceFromObject *>(&lsm);
-      BKE_LIB_FOREACHID_PROCESS_IDSUPER(data, p->target, IDWALK_CB_NOP);
+      LineStyleThicknessModifier_DistanceFromObject &p =
+          reinterpret_cast<LineStyleThicknessModifier_DistanceFromObject &>(lsm);
+      BKE_LIB_FOREACHID_PROCESS_IDSUPER(data, p.target, IDWALK_CB_NOP);
     }
   }
 }
@@ -181,15 +181,15 @@ static void linestyle_foreach_id(ID *id, LibraryForeachIDData *data)
 static void linestyle_foreach_working_space_color(ID *id,
                                                   const IDTypeForeachColorFunctionCallback &fn)
 {
-  FreestyleLineStyle *linestyle = id_cast<FreestyleLineStyle *>(id);
+  FreestyleLineStyle &linestyle = *id_cast<FreestyleLineStyle *>(id);
 
-  fn.single(&linestyle->r);
+  fn.single(&linestyle.r);
 }
 
-static void write_linestyle_color_modifiers(BlendWriter *writer,
-                                            ListBaseT<LineStyleModifier> *modifiers)
+static void write_linestyle_color_modifiers(BlendWriter &writer,
+                                            ListBaseT<LineStyleModifier> &modifiers)
 {
-  for (LineStyleModifier &m : *modifiers) {
+  for (const LineStyleModifier &m : modifiers) {
     int struct_nr;
     switch (m.type) {
       case LS_MODIFIER_ALONG_STROKE:
@@ -219,38 +219,37 @@ static void write_linestyle_color_modifiers(BlendWriter *writer,
       default:
         struct_nr = sdna_struct_id_get<LineStyleModifier>(); /* this should not happen */
     }
-    writer->write_struct_by_id(struct_nr, &m);
+    writer.write_struct_by_id(struct_nr, &m);
   }
-  for (LineStyleModifier &m : *modifiers) {
+  for (LineStyleModifier &m : modifiers) {
     switch (m.type) {
       case LS_MODIFIER_ALONG_STROKE:
-        writer->write_struct(
+        writer.write_struct(
             (reinterpret_cast<LineStyleColorModifier_AlongStroke *>(&m))->color_ramp);
         break;
       case LS_MODIFIER_DISTANCE_FROM_CAMERA:
-        writer->write_struct(
+        writer.write_struct(
             (reinterpret_cast<LineStyleColorModifier_DistanceFromCamera *>(&m))->color_ramp);
         break;
       case LS_MODIFIER_DISTANCE_FROM_OBJECT:
-        writer->write_struct(
+        writer.write_struct(
             (reinterpret_cast<LineStyleColorModifier_DistanceFromObject *>(&m))->color_ramp);
         break;
       case LS_MODIFIER_MATERIAL:
-        writer->write_struct(
-            (reinterpret_cast<LineStyleColorModifier_Material *>(&m))->color_ramp);
+        writer.write_struct((reinterpret_cast<LineStyleColorModifier_Material *>(&m))->color_ramp);
         break;
       case LS_MODIFIER_TANGENT:
-        writer->write_struct((reinterpret_cast<LineStyleColorModifier_Tangent *>(&m))->color_ramp);
+        writer.write_struct((reinterpret_cast<LineStyleColorModifier_Tangent *>(&m))->color_ramp);
         break;
       case LS_MODIFIER_NOISE:
-        writer->write_struct((reinterpret_cast<LineStyleColorModifier_Noise *>(&m))->color_ramp);
+        writer.write_struct((reinterpret_cast<LineStyleColorModifier_Noise *>(&m))->color_ramp);
         break;
       case LS_MODIFIER_CREASE_ANGLE:
-        writer->write_struct(
+        writer.write_struct(
             (reinterpret_cast<LineStyleColorModifier_CreaseAngle *>(&m))->color_ramp);
         break;
       case LS_MODIFIER_CURVATURE_3D:
-        writer->write_struct(
+        writer.write_struct(
             (reinterpret_cast<LineStyleColorModifier_Curvature_3D *>(&m))->color_ramp);
         break;
       default:
@@ -259,10 +258,10 @@ static void write_linestyle_color_modifiers(BlendWriter *writer,
   }
 }
 
-static void write_linestyle_alpha_modifiers(BlendWriter *writer,
-                                            ListBaseT<LineStyleModifier> *modifiers)
+static void write_linestyle_alpha_modifiers(BlendWriter &writer,
+                                            ListBaseT<LineStyleModifier> &modifiers)
 {
-  for (LineStyleModifier &m : *modifiers) {
+  for (const LineStyleModifier &m : modifiers) {
     int struct_nr;
     switch (m.type) {
       case LS_MODIFIER_ALONG_STROKE:
@@ -292,9 +291,9 @@ static void write_linestyle_alpha_modifiers(BlendWriter *writer,
       default:
         struct_nr = sdna_struct_id_get<LineStyleModifier>(); /* this should not happen */
     }
-    writer->write_struct_by_id(struct_nr, &m);
+    writer.write_struct_by_id(struct_nr, &m);
   }
-  for (LineStyleModifier &m : *modifiers) {
+  for (LineStyleModifier &m : modifiers) {
     switch (m.type) {
       case LS_MODIFIER_ALONG_STROKE:
         BKE_curvemapping_blend_write(
@@ -334,10 +333,10 @@ static void write_linestyle_alpha_modifiers(BlendWriter *writer,
   }
 }
 
-static void write_linestyle_thickness_modifiers(BlendWriter *writer,
-                                                ListBaseT<LineStyleModifier> *modifiers)
+static void write_linestyle_thickness_modifiers(BlendWriter &writer,
+                                                ListBaseT<LineStyleModifier> &modifiers)
 {
-  for (LineStyleModifier &m : *modifiers) {
+  for (const LineStyleModifier &m : modifiers) {
     int struct_nr;
     switch (m.type) {
       case LS_MODIFIER_ALONG_STROKE:
@@ -370,9 +369,9 @@ static void write_linestyle_thickness_modifiers(BlendWriter *writer,
       default:
         struct_nr = sdna_struct_id_get<LineStyleModifier>(); /* this should not happen */
     }
-    writer->write_struct_by_id(struct_nr, &m);
+    writer.write_struct_by_id(struct_nr, &m);
   }
-  for (LineStyleModifier &m : *modifiers) {
+  for (LineStyleModifier &m : modifiers) {
     switch (m.type) {
       case LS_MODIFIER_ALONG_STROKE:
         BKE_curvemapping_blend_write(
@@ -410,10 +409,10 @@ static void write_linestyle_thickness_modifiers(BlendWriter *writer,
   }
 }
 
-static void write_linestyle_geometry_modifiers(BlendWriter *writer,
-                                               ListBaseT<LineStyleModifier> *modifiers)
+static void write_linestyle_geometry_modifiers(BlendWriter &writer,
+                                               const ListBaseT<LineStyleModifier> &modifiers)
 {
-  for (LineStyleModifier &m : *modifiers) {
+  for (const LineStyleModifier &m : modifiers) {
     int struct_nr;
     switch (m.type) {
       case LS_MODIFIER_SAMPLING:
@@ -461,83 +460,83 @@ static void write_linestyle_geometry_modifiers(BlendWriter *writer,
       default:
         struct_nr = sdna_struct_id_get<LineStyleModifier>(); /* this should not happen */
     }
-    writer->write_struct_by_id(struct_nr, &m);
+    writer.write_struct_by_id(struct_nr, &m);
   }
 }
 
 static void linestyle_blend_write(BlendWriter *writer, ID *id, const void *id_address)
 {
-  FreestyleLineStyle *linestyle = id_cast<FreestyleLineStyle *>(id);
+  FreestyleLineStyle &linestyle = *id_cast<FreestyleLineStyle *>(id);
 
-  writer->write_id_struct(id_address, linestyle);
-  BKE_id_blend_write(writer, &linestyle->id);
+  writer->write_id_struct(id_address, &linestyle);
+  BKE_id_blend_write(*writer, linestyle.id);
 
-  write_linestyle_color_modifiers(writer, &linestyle->color_modifiers);
-  write_linestyle_alpha_modifiers(writer, &linestyle->alpha_modifiers);
-  write_linestyle_thickness_modifiers(writer, &linestyle->thickness_modifiers);
-  write_linestyle_geometry_modifiers(writer, &linestyle->geometry_modifiers);
+  write_linestyle_color_modifiers(*writer, linestyle.color_modifiers);
+  write_linestyle_alpha_modifiers(*writer, linestyle.alpha_modifiers);
+  write_linestyle_thickness_modifiers(*writer, linestyle.thickness_modifiers);
+  write_linestyle_geometry_modifiers(*writer, linestyle.geometry_modifiers);
   for (int a = 0; a < MAX_MTEX; a++) {
-    if (linestyle->mtex[a]) {
-      writer->write_struct(linestyle->mtex[a]);
+    if (linestyle.mtex[a]) {
+      writer->write_struct(linestyle.mtex[a]);
     }
   }
-  if (linestyle->nodetree) {
-    BLO_Write_IDBuffer temp_embedded_id_buffer{linestyle->nodetree->id, writer};
-    bNodeTree *temp_ntree = reinterpret_cast<bNodeTree *>(temp_embedded_id_buffer.get());
-    writer->write_embedded_id_struct(linestyle->nodetree, temp_ntree);
-    bke::node_tree_blend_write(writer, temp_ntree);
+  if (linestyle.nodetree) {
+    BLO_Write_IDBuffer temp_embedded_id_buffer{linestyle.nodetree->id, *writer};
+    bNodeTree &temp_ntree = *reinterpret_cast<bNodeTree *>(temp_embedded_id_buffer.get());
+    writer->write_embedded_id_struct(linestyle.nodetree, &temp_ntree);
+    bke::node_tree_blend_write(*writer, temp_ntree);
   }
 }
 
 static void direct_link_linestyle_color_modifier(BlendDataReader *reader,
-                                                 LineStyleModifier *modifier)
+                                                 LineStyleModifier &modifier)
 {
-  switch (modifier->type) {
+  switch (modifier.type) {
     case LS_MODIFIER_ALONG_STROKE: {
-      LineStyleColorModifier_AlongStroke *m =
-          reinterpret_cast<LineStyleColorModifier_AlongStroke *>(modifier);
-      BLO_read_struct(reader, ColorBand, &m->color_ramp);
+      LineStyleColorModifier_AlongStroke &m =
+          reinterpret_cast<LineStyleColorModifier_AlongStroke &>(modifier);
+      BLO_read_struct(*reader, ColorBand, &m.color_ramp);
       break;
     }
     case LS_MODIFIER_DISTANCE_FROM_CAMERA: {
-      LineStyleColorModifier_DistanceFromCamera *m =
-          reinterpret_cast<LineStyleColorModifier_DistanceFromCamera *>(modifier);
-      BLO_read_struct(reader, ColorBand, &m->color_ramp);
+      LineStyleColorModifier_DistanceFromCamera &m =
+          reinterpret_cast<LineStyleColorModifier_DistanceFromCamera &>(modifier);
+      BLO_read_struct(*reader, ColorBand, &m.color_ramp);
       break;
     }
     case LS_MODIFIER_DISTANCE_FROM_OBJECT: {
-      LineStyleColorModifier_DistanceFromObject *m =
-          reinterpret_cast<LineStyleColorModifier_DistanceFromObject *>(modifier);
-      BLO_read_struct(reader, ColorBand, &m->color_ramp);
+      LineStyleColorModifier_DistanceFromObject &m =
+          reinterpret_cast<LineStyleColorModifier_DistanceFromObject &>(modifier);
+      BLO_read_struct(*reader, ColorBand, &m.color_ramp);
       break;
     }
     case LS_MODIFIER_MATERIAL: {
-      LineStyleColorModifier_Material *m = reinterpret_cast<LineStyleColorModifier_Material *>(
+      LineStyleColorModifier_Material &m = reinterpret_cast<LineStyleColorModifier_Material &>(
           modifier);
-      BLO_read_struct(reader, ColorBand, &m->color_ramp);
+      BLO_read_struct(*reader, ColorBand, &m.color_ramp);
       break;
     }
     case LS_MODIFIER_TANGENT: {
-      LineStyleColorModifier_Tangent *m = reinterpret_cast<LineStyleColorModifier_Tangent *>(
+      LineStyleColorModifier_Tangent &m = reinterpret_cast<LineStyleColorModifier_Tangent &>(
           modifier);
-      BLO_read_struct(reader, ColorBand, &m->color_ramp);
+      BLO_read_struct(*reader, ColorBand, &m.color_ramp);
       break;
     }
     case LS_MODIFIER_NOISE: {
-      LineStyleColorModifier_Noise *m = reinterpret_cast<LineStyleColorModifier_Noise *>(modifier);
-      BLO_read_struct(reader, ColorBand, &m->color_ramp);
+      LineStyleColorModifier_Noise &m = reinterpret_cast<LineStyleColorModifier_Noise &>(modifier);
+      BLO_read_struct(*reader, ColorBand, &m.color_ramp);
       break;
     }
     case LS_MODIFIER_CREASE_ANGLE: {
-      LineStyleColorModifier_CreaseAngle *m =
-          reinterpret_cast<LineStyleColorModifier_CreaseAngle *>(modifier);
-      BLO_read_struct(reader, ColorBand, &m->color_ramp);
+      LineStyleColorModifier_CreaseAngle &m =
+          reinterpret_cast<LineStyleColorModifier_CreaseAngle &>(modifier);
+      BLO_read_struct(*reader, ColorBand, &m.color_ramp);
       break;
     }
     case LS_MODIFIER_CURVATURE_3D: {
-      LineStyleColorModifier_Curvature_3D *m =
-          reinterpret_cast<LineStyleColorModifier_Curvature_3D *>(modifier);
-      BLO_read_struct(reader, ColorBand, &m->color_ramp);
+      LineStyleColorModifier_Curvature_3D &m =
+          reinterpret_cast<LineStyleColorModifier_Curvature_3D &>(modifier);
+      BLO_read_struct(*reader, ColorBand, &m.color_ramp);
       break;
     }
     default:
@@ -546,62 +545,62 @@ static void direct_link_linestyle_color_modifier(BlendDataReader *reader,
 }
 
 static void direct_link_linestyle_alpha_modifier(BlendDataReader *reader,
-                                                 LineStyleModifier *modifier)
+                                                 LineStyleModifier &modifier)
 {
-  switch (modifier->type) {
+  switch (modifier.type) {
     case LS_MODIFIER_ALONG_STROKE: {
-      LineStyleAlphaModifier_AlongStroke *m =
-          reinterpret_cast<LineStyleAlphaModifier_AlongStroke *>(modifier);
-      BLO_read_struct(reader, CurveMapping, &m->curve);
-      BKE_curvemapping_blend_read(reader, m->curve);
+      LineStyleAlphaModifier_AlongStroke &m =
+          reinterpret_cast<LineStyleAlphaModifier_AlongStroke &>(modifier);
+      BLO_read_struct(*reader, CurveMapping, &m.curve);
+      BKE_curvemapping_blend_read(reader, *m.curve);
       break;
     }
     case LS_MODIFIER_DISTANCE_FROM_CAMERA: {
-      LineStyleAlphaModifier_DistanceFromCamera *m =
-          reinterpret_cast<LineStyleAlphaModifier_DistanceFromCamera *>(modifier);
-      BLO_read_struct(reader, CurveMapping, &m->curve);
-      BKE_curvemapping_blend_read(reader, m->curve);
+      LineStyleAlphaModifier_DistanceFromCamera &m =
+          reinterpret_cast<LineStyleAlphaModifier_DistanceFromCamera &>(modifier);
+      BLO_read_struct(*reader, CurveMapping, &m.curve);
+      BKE_curvemapping_blend_read(reader, *m.curve);
       break;
     }
     case LS_MODIFIER_DISTANCE_FROM_OBJECT: {
-      LineStyleAlphaModifier_DistanceFromObject *m =
-          reinterpret_cast<LineStyleAlphaModifier_DistanceFromObject *>(modifier);
-      BLO_read_struct(reader, CurveMapping, &m->curve);
-      BKE_curvemapping_blend_read(reader, m->curve);
+      LineStyleAlphaModifier_DistanceFromObject &m =
+          reinterpret_cast<LineStyleAlphaModifier_DistanceFromObject &>(modifier);
+      BLO_read_struct(*reader, CurveMapping, &m.curve);
+      BKE_curvemapping_blend_read(reader, *m.curve);
       break;
     }
     case LS_MODIFIER_MATERIAL: {
-      LineStyleAlphaModifier_Material *m = reinterpret_cast<LineStyleAlphaModifier_Material *>(
+      LineStyleAlphaModifier_Material &m = reinterpret_cast<LineStyleAlphaModifier_Material &>(
           modifier);
-      BLO_read_struct(reader, CurveMapping, &m->curve);
-      BKE_curvemapping_blend_read(reader, m->curve);
+      BLO_read_struct(*reader, CurveMapping, &m.curve);
+      BKE_curvemapping_blend_read(reader, *m.curve);
       break;
     }
     case LS_MODIFIER_TANGENT: {
-      LineStyleAlphaModifier_Tangent *m = reinterpret_cast<LineStyleAlphaModifier_Tangent *>(
+      LineStyleAlphaModifier_Tangent &m = reinterpret_cast<LineStyleAlphaModifier_Tangent &>(
           modifier);
-      BLO_read_struct(reader, CurveMapping, &m->curve);
-      BKE_curvemapping_blend_read(reader, m->curve);
+      BLO_read_struct(*reader, CurveMapping, &m.curve);
+      BKE_curvemapping_blend_read(reader, *m.curve);
       break;
     }
     case LS_MODIFIER_NOISE: {
-      LineStyleAlphaModifier_Noise *m = reinterpret_cast<LineStyleAlphaModifier_Noise *>(modifier);
-      BLO_read_struct(reader, CurveMapping, &m->curve);
-      BKE_curvemapping_blend_read(reader, m->curve);
+      LineStyleAlphaModifier_Noise &m = reinterpret_cast<LineStyleAlphaModifier_Noise &>(modifier);
+      BLO_read_struct(*reader, CurveMapping, &m.curve);
+      BKE_curvemapping_blend_read(reader, *m.curve);
       break;
     }
     case LS_MODIFIER_CREASE_ANGLE: {
-      LineStyleAlphaModifier_CreaseAngle *m =
-          reinterpret_cast<LineStyleAlphaModifier_CreaseAngle *>(modifier);
-      BLO_read_struct(reader, CurveMapping, &m->curve);
-      BKE_curvemapping_blend_read(reader, m->curve);
+      LineStyleAlphaModifier_CreaseAngle &m =
+          reinterpret_cast<LineStyleAlphaModifier_CreaseAngle &>(modifier);
+      BLO_read_struct(*reader, CurveMapping, &m.curve);
+      BKE_curvemapping_blend_read(reader, *m.curve);
       break;
     }
     case LS_MODIFIER_CURVATURE_3D: {
-      LineStyleAlphaModifier_Curvature_3D *m =
-          reinterpret_cast<LineStyleAlphaModifier_Curvature_3D *>(modifier);
-      BLO_read_struct(reader, CurveMapping, &m->curve);
-      BKE_curvemapping_blend_read(reader, m->curve);
+      LineStyleAlphaModifier_Curvature_3D &m =
+          reinterpret_cast<LineStyleAlphaModifier_Curvature_3D &>(modifier);
+      BLO_read_struct(*reader, CurveMapping, &m.curve);
+      BKE_curvemapping_blend_read(reader, *m.curve);
       break;
     }
     default:
@@ -610,56 +609,56 @@ static void direct_link_linestyle_alpha_modifier(BlendDataReader *reader,
 }
 
 static void direct_link_linestyle_thickness_modifier(BlendDataReader *reader,
-                                                     LineStyleModifier *modifier)
+                                                     LineStyleModifier &modifier)
 {
-  switch (modifier->type) {
+  switch (modifier.type) {
     case LS_MODIFIER_ALONG_STROKE: {
-      LineStyleThicknessModifier_AlongStroke *m =
-          reinterpret_cast<LineStyleThicknessModifier_AlongStroke *>(modifier);
-      BLO_read_struct(reader, CurveMapping, &m->curve);
-      BKE_curvemapping_blend_read(reader, m->curve);
+      LineStyleThicknessModifier_AlongStroke &m =
+          reinterpret_cast<LineStyleThicknessModifier_AlongStroke &>(modifier);
+      BLO_read_struct(*reader, CurveMapping, &m.curve);
+      BKE_curvemapping_blend_read(reader, *m.curve);
       break;
     }
     case LS_MODIFIER_DISTANCE_FROM_CAMERA: {
-      LineStyleThicknessModifier_DistanceFromCamera *m =
-          reinterpret_cast<LineStyleThicknessModifier_DistanceFromCamera *>(modifier);
-      BLO_read_struct(reader, CurveMapping, &m->curve);
-      BKE_curvemapping_blend_read(reader, m->curve);
+      LineStyleThicknessModifier_DistanceFromCamera &m =
+          reinterpret_cast<LineStyleThicknessModifier_DistanceFromCamera &>(modifier);
+      BLO_read_struct(*reader, CurveMapping, &m.curve);
+      BKE_curvemapping_blend_read(reader, *m.curve);
       break;
     }
     case LS_MODIFIER_DISTANCE_FROM_OBJECT: {
-      LineStyleThicknessModifier_DistanceFromObject *m =
-          reinterpret_cast<LineStyleThicknessModifier_DistanceFromObject *>(modifier);
-      BLO_read_struct(reader, CurveMapping, &m->curve);
-      BKE_curvemapping_blend_read(reader, m->curve);
+      LineStyleThicknessModifier_DistanceFromObject &m =
+          reinterpret_cast<LineStyleThicknessModifier_DistanceFromObject &>(modifier);
+      BLO_read_struct(*reader, CurveMapping, &m.curve);
+      BKE_curvemapping_blend_read(reader, *m.curve);
       break;
     }
     case LS_MODIFIER_MATERIAL: {
-      LineStyleThicknessModifier_Material *m =
-          reinterpret_cast<LineStyleThicknessModifier_Material *>(modifier);
-      BLO_read_struct(reader, CurveMapping, &m->curve);
-      BKE_curvemapping_blend_read(reader, m->curve);
+      LineStyleThicknessModifier_Material &m =
+          reinterpret_cast<LineStyleThicknessModifier_Material &>(modifier);
+      BLO_read_struct(*reader, CurveMapping, &m.curve);
+      BKE_curvemapping_blend_read(reader, *m.curve);
       break;
     }
     case LS_MODIFIER_TANGENT: {
-      LineStyleThicknessModifier_Tangent *m =
-          reinterpret_cast<LineStyleThicknessModifier_Tangent *>(modifier);
-      BLO_read_struct(reader, CurveMapping, &m->curve);
-      BKE_curvemapping_blend_read(reader, m->curve);
+      LineStyleThicknessModifier_Tangent &m =
+          reinterpret_cast<LineStyleThicknessModifier_Tangent &>(modifier);
+      BLO_read_struct(*reader, CurveMapping, &m.curve);
+      BKE_curvemapping_blend_read(reader, *m.curve);
       break;
     }
     case LS_MODIFIER_CREASE_ANGLE: {
-      LineStyleThicknessModifier_CreaseAngle *m =
-          reinterpret_cast<LineStyleThicknessModifier_CreaseAngle *>(modifier);
-      BLO_read_struct(reader, CurveMapping, &m->curve);
-      BKE_curvemapping_blend_read(reader, m->curve);
+      LineStyleThicknessModifier_CreaseAngle &m =
+          reinterpret_cast<LineStyleThicknessModifier_CreaseAngle &>(modifier);
+      BLO_read_struct(*reader, CurveMapping, &m.curve);
+      BKE_curvemapping_blend_read(reader, *m.curve);
       break;
     }
     case LS_MODIFIER_CURVATURE_3D: {
-      LineStyleThicknessModifier_Curvature_3D *m =
-          reinterpret_cast<LineStyleThicknessModifier_Curvature_3D *>(modifier);
-      BLO_read_struct(reader, CurveMapping, &m->curve);
-      BKE_curvemapping_blend_read(reader, m->curve);
+      LineStyleThicknessModifier_Curvature_3D &m =
+          reinterpret_cast<LineStyleThicknessModifier_Curvature_3D &>(modifier);
+      BLO_read_struct(*reader, CurveMapping, &m.curve);
+      BKE_curvemapping_blend_read(reader, *m.curve);
       break;
     }
     default:
@@ -667,8 +666,8 @@ static void direct_link_linestyle_thickness_modifier(BlendDataReader *reader,
   }
 }
 
-static void direct_link_linestyle_geometry_modifier(BlendDataReader * /*reader*/,
-                                                    LineStyleModifier * /*modifier*/)
+static void direct_link_linestyle_geometry_modifier(const BlendDataReader * /*reader*/,
+                                                    const LineStyleModifier & /*modifier*/)
 {
 }
 
@@ -678,7 +677,7 @@ static size_t thickness_modifier_struct_size(eLineStyleModifier_Type type);
 static size_t geometry_modifier_struct_size(eLineStyleModifier_Type type);
 
 static void linestyle_modifiers_read(BlendDataReader *reader,
-                                     ListBaseT<LineStyleModifier> *modifiers,
+                                     ListBaseT<LineStyleModifier> &modifiers,
                                      size_t (*struct_size)(eLineStyleModifier_Type))
 {
   BLO_read_struct_list_with_type_size<LineStyleModifier>(
@@ -689,27 +688,26 @@ static void linestyle_modifiers_read(BlendDataReader *reader,
 
 static void linestyle_blend_read_data(BlendDataReader *reader, ID *id)
 {
-  FreestyleLineStyle *linestyle = id_cast<FreestyleLineStyle *>(id);
+  FreestyleLineStyle &linestyle = *id_cast<FreestyleLineStyle *>(id);
 
-  linestyle_modifiers_read(reader, &linestyle->color_modifiers, color_modifier_struct_size);
-  for (LineStyleModifier &modifier : linestyle->color_modifiers) {
-    direct_link_linestyle_color_modifier(reader, &modifier);
+  linestyle_modifiers_read(reader, linestyle.color_modifiers, color_modifier_struct_size);
+  for (LineStyleModifier &modifier : linestyle.color_modifiers) {
+    direct_link_linestyle_color_modifier(reader, modifier);
   }
-  linestyle_modifiers_read(reader, &linestyle->alpha_modifiers, alpha_modifier_struct_size);
-  for (LineStyleModifier &modifier : linestyle->alpha_modifiers) {
-    direct_link_linestyle_alpha_modifier(reader, &modifier);
+  linestyle_modifiers_read(reader, linestyle.alpha_modifiers, alpha_modifier_struct_size);
+  for (LineStyleModifier &modifier : linestyle.alpha_modifiers) {
+    direct_link_linestyle_alpha_modifier(reader, modifier);
   }
-  linestyle_modifiers_read(
-      reader, &linestyle->thickness_modifiers, thickness_modifier_struct_size);
-  for (LineStyleModifier &modifier : linestyle->thickness_modifiers) {
-    direct_link_linestyle_thickness_modifier(reader, &modifier);
+  linestyle_modifiers_read(reader, linestyle.thickness_modifiers, thickness_modifier_struct_size);
+  for (LineStyleModifier &modifier : linestyle.thickness_modifiers) {
+    direct_link_linestyle_thickness_modifier(reader, modifier);
   }
-  linestyle_modifiers_read(reader, &linestyle->geometry_modifiers, geometry_modifier_struct_size);
-  for (LineStyleModifier &modifier : linestyle->geometry_modifiers) {
-    direct_link_linestyle_geometry_modifier(reader, &modifier);
+  linestyle_modifiers_read(reader, linestyle.geometry_modifiers, geometry_modifier_struct_size);
+  for (const LineStyleModifier &modifier : linestyle.geometry_modifiers) {
+    direct_link_linestyle_geometry_modifier(reader, modifier);
   }
   for (int a = 0; a < MAX_MTEX; a++) {
-    BLO_read_struct(reader, MTex, &linestyle->mtex[a]);
+    BLO_read_struct(*reader, MTex, &linestyle.mtex[a]);
   }
 }
 
@@ -755,9 +753,9 @@ static const char *modifier_name[LS_MODIFIER_NUM] = {
     "Noise",         "Crease Angle",    "Simplification",       "Curvature 3D",
 };
 
-void BKE_linestyle_init(FreestyleLineStyle *linestyle)
+void BKE_linestyle_init(FreestyleLineStyle &linestyle)
 {
-  linestyle_init_data(&linestyle->id);
+  linestyle_init_data(&linestyle.id);
 }
 
 FreestyleLineStyle *BKE_linestyle_new(Main *bmain, const char *name)
@@ -766,14 +764,14 @@ FreestyleLineStyle *BKE_linestyle_new(Main *bmain, const char *name)
 
   linestyle = static_cast<FreestyleLineStyle *>(BKE_libblock_alloc(bmain, ID_LS, name, 0));
 
-  BKE_linestyle_init(linestyle);
+  BKE_linestyle_init(*linestyle);
 
   return linestyle;
 }
 
-FreestyleLineStyle *BKE_linestyle_active_from_view_layer(ViewLayer *view_layer)
+FreestyleLineStyle *BKE_linestyle_active_from_view_layer(ViewLayer &view_layer)
 {
-  FreestyleConfig *config = &view_layer->freestyle_config;
+  FreestyleConfig &config = view_layer.freestyle_config;
   FreestyleLineSet *lineset = BKE_freestyle_lineset_get_active(config);
   return (lineset) ? lineset->linestyle : nullptr;
 }
@@ -794,11 +792,11 @@ static LineStyleModifier *new_modifier(const char *name, eLineStyleModifier_Type
   return m;
 }
 
-static void add_to_modifier_list(ListBaseT<LineStyleModifier> *lb, LineStyleModifier *m)
+static void add_to_modifier_list(ListBaseT<LineStyleModifier> *lb, LineStyleModifier &m)
 {
-  BLI_addtail(lb, static_cast<void *>(m));
+  BLI_addtail(lb, static_cast<void *>(&m));
   BLI_uniquename(
-      lb, m, modifier_name[m->type], '.', offsetof(LineStyleModifier, name), sizeof(m->name));
+      lb, &m, modifier_name[m.type], '.', offsetof(LineStyleModifier, name), sizeof(m.name));
 }
 
 static size_t color_modifier_struct_size(const eLineStyleModifier_Type type)
@@ -848,169 +846,170 @@ LineStyleModifier *BKE_linestyle_color_modifier_add(FreestyleLineStyle *linestyl
 
   switch (type) {
     case LS_MODIFIER_ALONG_STROKE:
-      (reinterpret_cast<LineStyleColorModifier_AlongStroke *>(m))->color_ramp = BKE_colorband_add(
+      (reinterpret_cast<LineStyleColorModifier_AlongStroke *>(m))->color_ramp = &BKE_colorband_add(
           true);
       break;
     case LS_MODIFIER_DISTANCE_FROM_CAMERA:
       (reinterpret_cast<LineStyleColorModifier_DistanceFromCamera *>(m))->color_ramp =
-          BKE_colorband_add(true);
+          &BKE_colorband_add(true);
       (reinterpret_cast<LineStyleColorModifier_DistanceFromCamera *>(m))->range_min = 0.0f;
       (reinterpret_cast<LineStyleColorModifier_DistanceFromCamera *>(m))->range_max = 10000.0f;
       break;
     case LS_MODIFIER_DISTANCE_FROM_OBJECT:
       (reinterpret_cast<LineStyleColorModifier_DistanceFromObject *>(m))->target = nullptr;
       (reinterpret_cast<LineStyleColorModifier_DistanceFromObject *>(m))->color_ramp =
-          BKE_colorband_add(true);
+          &BKE_colorband_add(true);
       (reinterpret_cast<LineStyleColorModifier_DistanceFromObject *>(m))->range_min = 0.0f;
       (reinterpret_cast<LineStyleColorModifier_DistanceFromObject *>(m))->range_max = 10000.0f;
       break;
     case LS_MODIFIER_MATERIAL:
-      (reinterpret_cast<LineStyleColorModifier_Material *>(m))->color_ramp = BKE_colorband_add(
+      (reinterpret_cast<LineStyleColorModifier_Material *>(m))->color_ramp = &BKE_colorband_add(
           true);
       (reinterpret_cast<LineStyleColorModifier_Material *>(m))->mat_attr =
           LS_MODIFIER_MATERIAL_LINE;
       break;
     case LS_MODIFIER_TANGENT:
-      (reinterpret_cast<LineStyleColorModifier_Tangent *>(m))->color_ramp = BKE_colorband_add(
+      (reinterpret_cast<LineStyleColorModifier_Tangent *>(m))->color_ramp = &BKE_colorband_add(
           true);
       break;
     case LS_MODIFIER_NOISE:
-      (reinterpret_cast<LineStyleColorModifier_Noise *>(m))->color_ramp = BKE_colorband_add(true);
+      (reinterpret_cast<LineStyleColorModifier_Noise *>(m))->color_ramp = &BKE_colorband_add(true);
       (reinterpret_cast<LineStyleColorModifier_Noise *>(m))->amplitude = 10.0f;
       (reinterpret_cast<LineStyleColorModifier_Noise *>(m))->period = 10.0f;
       (reinterpret_cast<LineStyleColorModifier_Noise *>(m))->seed = 512;
       break;
     case LS_MODIFIER_CREASE_ANGLE:
-      (reinterpret_cast<LineStyleColorModifier_CreaseAngle *>(m))->color_ramp = BKE_colorband_add(
+      (reinterpret_cast<LineStyleColorModifier_CreaseAngle *>(m))->color_ramp = &BKE_colorband_add(
           true);
       (reinterpret_cast<LineStyleColorModifier_CreaseAngle *>(m))->min_angle = 0.0f;
       (reinterpret_cast<LineStyleColorModifier_CreaseAngle *>(m))->max_angle = DEG2RADF(180.0f);
       break;
     case LS_MODIFIER_CURVATURE_3D:
-      (reinterpret_cast<LineStyleColorModifier_Curvature_3D *>(m))->color_ramp = BKE_colorband_add(
-          true);
+      (reinterpret_cast<LineStyleColorModifier_Curvature_3D *>(m))->color_ramp =
+          &BKE_colorband_add(true);
       (reinterpret_cast<LineStyleColorModifier_Curvature_3D *>(m))->min_curvature = 0.0f;
       (reinterpret_cast<LineStyleColorModifier_Curvature_3D *>(m))->max_curvature = 0.5f;
       break;
     default:
       return nullptr; /* unknown modifier type */
   }
-  add_to_modifier_list(&linestyle->color_modifiers, m);
+  add_to_modifier_list(&linestyle->color_modifiers, *m);
 
   return m;
 }
 
 LineStyleModifier *BKE_linestyle_color_modifier_copy(FreestyleLineStyle *linestyle,
-                                                     const LineStyleModifier *m,
+                                                     const LineStyleModifier &m,
                                                      const int flag)
 {
   LineStyleModifier *new_m;
 
-  new_m = alloc_color_modifier(m->name, m->type);
+  new_m = alloc_color_modifier(m.name, m.type);
   if (new_m == nullptr) [[unlikely]] {
     return nullptr;
   }
-  new_m->influence = m->influence;
-  new_m->flags = m->flags;
-  new_m->blend = m->blend;
+  new_m->influence = m.influence;
+  new_m->flags = m.flags;
+  new_m->blend = m.blend;
 
-  switch (m->type) {
+  switch (m.type) {
     case LS_MODIFIER_ALONG_STROKE: {
-      LineStyleColorModifier_AlongStroke *p =
-          reinterpret_cast<LineStyleColorModifier_AlongStroke *>(
-              const_cast<LineStyleModifier *>(m));
-      LineStyleColorModifier_AlongStroke *q =
-          reinterpret_cast<LineStyleColorModifier_AlongStroke *>(new_m);
-      q->color_ramp = BKE_colorband_copy_or_null(p->color_ramp);
+      const LineStyleColorModifier_AlongStroke &p =
+          *reinterpret_cast<LineStyleColorModifier_AlongStroke *>(
+              const_cast<LineStyleModifier *>(&m));
+      LineStyleColorModifier_AlongStroke &q =
+          *reinterpret_cast<LineStyleColorModifier_AlongStroke *>(new_m);
+      q.color_ramp = BKE_colorband_copy_or_null(p.color_ramp);
       break;
     }
     case LS_MODIFIER_DISTANCE_FROM_CAMERA: {
-      LineStyleColorModifier_DistanceFromCamera *p =
-          reinterpret_cast<LineStyleColorModifier_DistanceFromCamera *>(
-              const_cast<LineStyleModifier *>(m));
-      LineStyleColorModifier_DistanceFromCamera *q =
-          reinterpret_cast<LineStyleColorModifier_DistanceFromCamera *>(new_m);
-      q->color_ramp = BKE_colorband_copy_or_null(p->color_ramp);
-      q->range_min = p->range_min;
-      q->range_max = p->range_max;
+      const LineStyleColorModifier_DistanceFromCamera &p =
+          *reinterpret_cast<LineStyleColorModifier_DistanceFromCamera *>(
+              const_cast<LineStyleModifier *>(&m));
+      LineStyleColorModifier_DistanceFromCamera &q =
+          *reinterpret_cast<LineStyleColorModifier_DistanceFromCamera *>(new_m);
+      q.color_ramp = BKE_colorband_copy_or_null(p.color_ramp);
+      q.range_min = p.range_min;
+      q.range_max = p.range_max;
       break;
     }
     case LS_MODIFIER_DISTANCE_FROM_OBJECT: {
-      LineStyleColorModifier_DistanceFromObject *p =
-          reinterpret_cast<LineStyleColorModifier_DistanceFromObject *>(
-              const_cast<LineStyleModifier *>(m));
-      LineStyleColorModifier_DistanceFromObject *q =
-          reinterpret_cast<LineStyleColorModifier_DistanceFromObject *>(new_m);
-      q->target = p->target;
+      LineStyleColorModifier_DistanceFromObject &p =
+          *reinterpret_cast<LineStyleColorModifier_DistanceFromObject *>(
+              const_cast<LineStyleModifier *>(&m));
+      LineStyleColorModifier_DistanceFromObject &q =
+          *reinterpret_cast<LineStyleColorModifier_DistanceFromObject *>(new_m);
+      q.target = p.target;
       if ((flag & LIB_ID_CREATE_NO_USER_REFCOUNT) == 0) {
-        id_us_plus(id_cast<ID *>(q->target));
+        id_us_plus(id_cast<ID *>(q.target));
       }
-      q->color_ramp = BKE_colorband_copy_or_null(p->color_ramp);
-      q->range_min = p->range_min;
-      q->range_max = p->range_max;
+      q.color_ramp = BKE_colorband_copy_or_null(p.color_ramp);
+      q.range_min = p.range_min;
+      q.range_max = p.range_max;
       break;
     }
     case LS_MODIFIER_MATERIAL: {
-      LineStyleColorModifier_Material *p = reinterpret_cast<LineStyleColorModifier_Material *>(
-          const_cast<LineStyleModifier *>(m));
-      LineStyleColorModifier_Material *q = reinterpret_cast<LineStyleColorModifier_Material *>(
+      const LineStyleColorModifier_Material &p =
+          *reinterpret_cast<LineStyleColorModifier_Material *>(
+              const_cast<LineStyleModifier *>(&m));
+      LineStyleColorModifier_Material &q = *reinterpret_cast<LineStyleColorModifier_Material *>(
           new_m);
-      q->color_ramp = BKE_colorband_copy_or_null(p->color_ramp);
-      q->flags = p->flags;
-      q->mat_attr = p->mat_attr;
+      q.color_ramp = BKE_colorband_copy_or_null(p.color_ramp);
+      q.flags = p.flags;
+      q.mat_attr = p.mat_attr;
       break;
     }
     case LS_MODIFIER_TANGENT: {
-      LineStyleColorModifier_Tangent *p = reinterpret_cast<LineStyleColorModifier_Tangent *>(
-          const_cast<LineStyleModifier *>(m));
-      LineStyleColorModifier_Tangent *q = reinterpret_cast<LineStyleColorModifier_Tangent *>(
+      const LineStyleColorModifier_Tangent &p =
+          *reinterpret_cast<LineStyleColorModifier_Tangent *>(const_cast<LineStyleModifier *>(&m));
+      LineStyleColorModifier_Tangent &q = *reinterpret_cast<LineStyleColorModifier_Tangent *>(
           new_m);
-      q->color_ramp = BKE_colorband_copy_or_null(p->color_ramp);
+      q.color_ramp = BKE_colorband_copy_or_null(p.color_ramp);
       break;
     }
     case LS_MODIFIER_NOISE: {
-      LineStyleColorModifier_Noise *p = reinterpret_cast<LineStyleColorModifier_Noise *>(
-          const_cast<LineStyleModifier *>(m));
-      LineStyleColorModifier_Noise *q = reinterpret_cast<LineStyleColorModifier_Noise *>(new_m);
-      q->color_ramp = BKE_colorband_copy_or_null(p->color_ramp);
-      q->amplitude = p->amplitude;
-      q->period = p->period;
-      q->seed = p->seed;
+      const LineStyleColorModifier_Noise &p = *reinterpret_cast<LineStyleColorModifier_Noise *>(
+          const_cast<LineStyleModifier *>(&m));
+      LineStyleColorModifier_Noise &q = *reinterpret_cast<LineStyleColorModifier_Noise *>(new_m);
+      q.color_ramp = BKE_colorband_copy_or_null(p.color_ramp);
+      q.amplitude = p.amplitude;
+      q.period = p.period;
+      q.seed = p.seed;
       break;
     }
     case LS_MODIFIER_CREASE_ANGLE: {
-      LineStyleColorModifier_CreaseAngle *p =
-          reinterpret_cast<LineStyleColorModifier_CreaseAngle *>(
-              const_cast<LineStyleModifier *>(m));
-      LineStyleColorModifier_CreaseAngle *q =
-          reinterpret_cast<LineStyleColorModifier_CreaseAngle *>(new_m);
-      q->color_ramp = BKE_colorband_copy_or_null(p->color_ramp);
-      q->min_angle = p->min_angle;
-      q->max_angle = p->max_angle;
+      const LineStyleColorModifier_CreaseAngle &p =
+          *reinterpret_cast<LineStyleColorModifier_CreaseAngle *>(
+              const_cast<LineStyleModifier *>(&m));
+      LineStyleColorModifier_CreaseAngle &q =
+          *reinterpret_cast<LineStyleColorModifier_CreaseAngle *>(new_m);
+      q.color_ramp = BKE_colorband_copy_or_null(p.color_ramp);
+      q.min_angle = p.min_angle;
+      q.max_angle = p.max_angle;
       break;
     }
     case LS_MODIFIER_CURVATURE_3D: {
-      LineStyleColorModifier_Curvature_3D *p =
-          reinterpret_cast<LineStyleColorModifier_Curvature_3D *>(
-              const_cast<LineStyleModifier *>(m));
-      LineStyleColorModifier_Curvature_3D *q =
-          reinterpret_cast<LineStyleColorModifier_Curvature_3D *>(new_m);
-      q->color_ramp = BKE_colorband_copy_or_null(p->color_ramp);
-      q->min_curvature = p->min_curvature;
-      q->max_curvature = p->max_curvature;
+      const LineStyleColorModifier_Curvature_3D &p =
+          *reinterpret_cast<LineStyleColorModifier_Curvature_3D *>(
+              const_cast<LineStyleModifier *>(&m));
+      LineStyleColorModifier_Curvature_3D &q =
+          *reinterpret_cast<LineStyleColorModifier_Curvature_3D *>(new_m);
+      q.color_ramp = BKE_colorband_copy_or_null(p.color_ramp);
+      q.min_curvature = p.min_curvature;
+      q.max_curvature = p.max_curvature;
       break;
     }
     default:
       return nullptr; /* unknown modifier type */
   }
-  add_to_modifier_list(&linestyle->color_modifiers, new_m);
+  add_to_modifier_list(&linestyle->color_modifiers, *new_m);
 
   return new_m;
 }
 
-int BKE_linestyle_color_modifier_remove(FreestyleLineStyle *linestyle, LineStyleModifier *m)
+int BKE_linestyle_color_modifier_remove(FreestyleLineStyle &linestyle, LineStyleModifier *m)
 {
-  if (BLI_findindex(&linestyle->color_modifiers, m) == -1) {
+  if (BLI_findindex(&linestyle.color_modifiers, m) == -1) {
     return -1;
   }
   switch (m->type) {
@@ -1041,7 +1040,7 @@ int BKE_linestyle_color_modifier_remove(FreestyleLineStyle *linestyle, LineStyle
     default:
       break;
   }
-  BLI_freelinkN(&linestyle->color_modifiers, m);
+  BLI_freelinkN(&linestyle.color_modifiers, m);
   return 0;
 }
 
@@ -1089,59 +1088,59 @@ LineStyleModifier *BKE_linestyle_alpha_modifier_add(FreestyleLineStyle *linestyl
 
   switch (type) {
     case LS_MODIFIER_ALONG_STROKE: {
-      LineStyleAlphaModifier_AlongStroke *p =
-          reinterpret_cast<LineStyleAlphaModifier_AlongStroke *>(m);
-      p->curve = BKE_curvemapping_add(1, 0.0f, 0.0f, 1.0f, 1.0f);
+      LineStyleAlphaModifier_AlongStroke &p =
+          *reinterpret_cast<LineStyleAlphaModifier_AlongStroke *>(m);
+      p.curve = &BKE_curvemapping_add(1, 0.0f, 0.0f, 1.0f, 1.0f);
       break;
     }
     case LS_MODIFIER_DISTANCE_FROM_CAMERA: {
-      LineStyleAlphaModifier_DistanceFromCamera *p =
-          reinterpret_cast<LineStyleAlphaModifier_DistanceFromCamera *>(m);
-      p->curve = BKE_curvemapping_add(1, 0.0f, 0.0f, 1.0f, 1.0f);
-      p->range_min = 0.0f;
-      p->range_max = 10000.0f;
+      LineStyleAlphaModifier_DistanceFromCamera &p =
+          *reinterpret_cast<LineStyleAlphaModifier_DistanceFromCamera *>(m);
+      p.curve = &BKE_curvemapping_add(1, 0.0f, 0.0f, 1.0f, 1.0f);
+      p.range_min = 0.0f;
+      p.range_max = 10000.0f;
       break;
     }
     case LS_MODIFIER_DISTANCE_FROM_OBJECT: {
-      LineStyleAlphaModifier_DistanceFromObject *p =
-          reinterpret_cast<LineStyleAlphaModifier_DistanceFromObject *>(m);
-      p->target = nullptr;
-      p->curve = BKE_curvemapping_add(1, 0.0f, 0.0f, 1.0f, 1.0f);
-      p->range_min = 0.0f;
-      p->range_max = 10000.0f;
+      LineStyleAlphaModifier_DistanceFromObject &p =
+          *reinterpret_cast<LineStyleAlphaModifier_DistanceFromObject *>(m);
+      p.target = nullptr;
+      p.curve = &BKE_curvemapping_add(1, 0.0f, 0.0f, 1.0f, 1.0f);
+      p.range_min = 0.0f;
+      p.range_max = 10000.0f;
       break;
     }
     case LS_MODIFIER_MATERIAL: {
-      LineStyleAlphaModifier_Material *p = reinterpret_cast<LineStyleAlphaModifier_Material *>(m);
-      p->curve = BKE_curvemapping_add(1, 0.0f, 0.0f, 1.0f, 1.0f);
-      p->mat_attr = LS_MODIFIER_MATERIAL_LINE_A;
+      LineStyleAlphaModifier_Material &p = *reinterpret_cast<LineStyleAlphaModifier_Material *>(m);
+      p.curve = &BKE_curvemapping_add(1, 0.0f, 0.0f, 1.0f, 1.0f);
+      p.mat_attr = LS_MODIFIER_MATERIAL_LINE_A;
       break;
     }
     case LS_MODIFIER_TANGENT: {
-      LineStyleAlphaModifier_Tangent *p = reinterpret_cast<LineStyleAlphaModifier_Tangent *>(m);
-      p->curve = BKE_curvemapping_add(1, 0.0f, 0.0f, 1.0f, 1.0f);
+      LineStyleAlphaModifier_Tangent &p = *reinterpret_cast<LineStyleAlphaModifier_Tangent *>(m);
+      p.curve = &BKE_curvemapping_add(1, 0.0f, 0.0f, 1.0f, 1.0f);
       break;
     }
     case LS_MODIFIER_NOISE: {
-      LineStyleAlphaModifier_Noise *p = reinterpret_cast<LineStyleAlphaModifier_Noise *>(m);
-      p->curve = BKE_curvemapping_add(1, 0.0f, 0.0f, 1.0f, 1.0f);
+      LineStyleAlphaModifier_Noise &p = *reinterpret_cast<LineStyleAlphaModifier_Noise *>(m);
+      p.curve = &BKE_curvemapping_add(1, 0.0f, 0.0f, 1.0f, 1.0f);
       (reinterpret_cast<LineStyleAlphaModifier_Noise *>(m))->amplitude = 10.0f;
       (reinterpret_cast<LineStyleAlphaModifier_Noise *>(m))->period = 10.0f;
       (reinterpret_cast<LineStyleAlphaModifier_Noise *>(m))->seed = 512;
       break;
     }
     case LS_MODIFIER_CREASE_ANGLE: {
-      LineStyleAlphaModifier_CreaseAngle *p =
-          reinterpret_cast<LineStyleAlphaModifier_CreaseAngle *>(m);
-      p->curve = BKE_curvemapping_add(1, 0.0f, 0.0f, 1.0f, 1.0f);
+      LineStyleAlphaModifier_CreaseAngle &p =
+          *reinterpret_cast<LineStyleAlphaModifier_CreaseAngle *>(m);
+      p.curve = &BKE_curvemapping_add(1, 0.0f, 0.0f, 1.0f, 1.0f);
       (reinterpret_cast<LineStyleAlphaModifier_CreaseAngle *>(m))->min_angle = 0.0f;
       (reinterpret_cast<LineStyleAlphaModifier_CreaseAngle *>(m))->max_angle = DEG2RADF(180.0f);
       break;
     }
     case LS_MODIFIER_CURVATURE_3D: {
-      LineStyleAlphaModifier_Curvature_3D *p =
-          reinterpret_cast<LineStyleAlphaModifier_Curvature_3D *>(m);
-      p->curve = BKE_curvemapping_add(1, 0.0f, 0.0f, 1.0f, 1.0f);
+      LineStyleAlphaModifier_Curvature_3D &p =
+          *reinterpret_cast<LineStyleAlphaModifier_Curvature_3D *>(m);
+      p.curve = &BKE_curvemapping_add(1, 0.0f, 0.0f, 1.0f, 1.0f);
       (reinterpret_cast<LineStyleAlphaModifier_Curvature_3D *>(m))->min_curvature = 0.0f;
       (reinterpret_cast<LineStyleAlphaModifier_Curvature_3D *>(m))->max_curvature = 0.5f;
       break;
@@ -1149,129 +1148,130 @@ LineStyleModifier *BKE_linestyle_alpha_modifier_add(FreestyleLineStyle *linestyl
     default:
       return nullptr; /* unknown modifier type */
   }
-  add_to_modifier_list(&linestyle->alpha_modifiers, m);
+  add_to_modifier_list(&linestyle->alpha_modifiers, *m);
 
   return m;
 }
 
 LineStyleModifier *BKE_linestyle_alpha_modifier_copy(FreestyleLineStyle *linestyle,
-                                                     const LineStyleModifier *m,
+                                                     const LineStyleModifier &m,
                                                      const int /*flag*/)
 {
   LineStyleModifier *new_m;
 
-  new_m = alloc_alpha_modifier(m->name, m->type);
+  new_m = alloc_alpha_modifier(m.name, m.type);
   if (new_m == nullptr) [[unlikely]] {
     return nullptr;
   }
-  new_m->influence = m->influence;
-  new_m->flags = m->flags;
-  new_m->blend = m->blend;
+  new_m->influence = m.influence;
+  new_m->flags = m.flags;
+  new_m->blend = m.blend;
 
-  switch (m->type) {
+  switch (m.type) {
     case LS_MODIFIER_ALONG_STROKE: {
-      LineStyleAlphaModifier_AlongStroke *p =
-          reinterpret_cast<LineStyleAlphaModifier_AlongStroke *>(
-              const_cast<LineStyleModifier *>(m));
-      LineStyleAlphaModifier_AlongStroke *q =
-          reinterpret_cast<LineStyleAlphaModifier_AlongStroke *>(new_m);
-      q->curve = BKE_curvemapping_copy(p->curve);
-      q->flags = p->flags;
+      const LineStyleAlphaModifier_AlongStroke &p =
+          *reinterpret_cast<LineStyleAlphaModifier_AlongStroke *>(
+              const_cast<LineStyleModifier *>(&m));
+      LineStyleAlphaModifier_AlongStroke &q =
+          *reinterpret_cast<LineStyleAlphaModifier_AlongStroke *>(new_m);
+      q.curve = BKE_curvemapping_copy(p.curve);
+      q.flags = p.flags;
       break;
     }
     case LS_MODIFIER_DISTANCE_FROM_CAMERA: {
-      LineStyleAlphaModifier_DistanceFromCamera *p =
-          reinterpret_cast<LineStyleAlphaModifier_DistanceFromCamera *>(
-              const_cast<LineStyleModifier *>(m));
-      LineStyleAlphaModifier_DistanceFromCamera *q =
-          reinterpret_cast<LineStyleAlphaModifier_DistanceFromCamera *>(new_m);
-      q->curve = BKE_curvemapping_copy(p->curve);
-      q->flags = p->flags;
-      q->range_min = p->range_min;
-      q->range_max = p->range_max;
+      const LineStyleAlphaModifier_DistanceFromCamera &p =
+          *reinterpret_cast<LineStyleAlphaModifier_DistanceFromCamera *>(
+              const_cast<LineStyleModifier *>(&m));
+      LineStyleAlphaModifier_DistanceFromCamera &q =
+          *reinterpret_cast<LineStyleAlphaModifier_DistanceFromCamera *>(new_m);
+      q.curve = BKE_curvemapping_copy(p.curve);
+      q.flags = p.flags;
+      q.range_min = p.range_min;
+      q.range_max = p.range_max;
       break;
     }
     case LS_MODIFIER_DISTANCE_FROM_OBJECT: {
-      LineStyleAlphaModifier_DistanceFromObject *p =
-          reinterpret_cast<LineStyleAlphaModifier_DistanceFromObject *>(
-              const_cast<LineStyleModifier *>(m));
-      LineStyleAlphaModifier_DistanceFromObject *q =
-          reinterpret_cast<LineStyleAlphaModifier_DistanceFromObject *>(new_m);
-      if (p->target) {
-        id_us_plus(&p->target->id);
+      LineStyleAlphaModifier_DistanceFromObject &p =
+          *reinterpret_cast<LineStyleAlphaModifier_DistanceFromObject *>(
+              const_cast<LineStyleModifier *>(&m));
+      LineStyleAlphaModifier_DistanceFromObject &q =
+          *reinterpret_cast<LineStyleAlphaModifier_DistanceFromObject *>(new_m);
+      if (p.target) {
+        id_us_plus(&p.target->id);
       }
-      q->target = p->target;
-      q->curve = BKE_curvemapping_copy(p->curve);
-      q->flags = p->flags;
-      q->range_min = p->range_min;
-      q->range_max = p->range_max;
+      q.target = p.target;
+      q.curve = BKE_curvemapping_copy(p.curve);
+      q.flags = p.flags;
+      q.range_min = p.range_min;
+      q.range_max = p.range_max;
       break;
     }
     case LS_MODIFIER_MATERIAL: {
-      LineStyleAlphaModifier_Material *p = reinterpret_cast<LineStyleAlphaModifier_Material *>(
-          const_cast<LineStyleModifier *>(m));
-      LineStyleAlphaModifier_Material *q = reinterpret_cast<LineStyleAlphaModifier_Material *>(
+      const LineStyleAlphaModifier_Material &p =
+          *reinterpret_cast<LineStyleAlphaModifier_Material *>(
+              const_cast<LineStyleModifier *>(&m));
+      LineStyleAlphaModifier_Material &q = *reinterpret_cast<LineStyleAlphaModifier_Material *>(
           new_m);
-      q->curve = BKE_curvemapping_copy(p->curve);
-      q->flags = p->flags;
-      q->mat_attr = p->mat_attr;
+      q.curve = BKE_curvemapping_copy(p.curve);
+      q.flags = p.flags;
+      q.mat_attr = p.mat_attr;
       break;
     }
     case LS_MODIFIER_TANGENT: {
-      LineStyleAlphaModifier_Tangent *p = reinterpret_cast<LineStyleAlphaModifier_Tangent *>(
-          const_cast<LineStyleModifier *>(m));
-      LineStyleAlphaModifier_Tangent *q = reinterpret_cast<LineStyleAlphaModifier_Tangent *>(
+      const LineStyleAlphaModifier_Tangent &p =
+          *reinterpret_cast<LineStyleAlphaModifier_Tangent *>(const_cast<LineStyleModifier *>(&m));
+      LineStyleAlphaModifier_Tangent &q = *reinterpret_cast<LineStyleAlphaModifier_Tangent *>(
           new_m);
-      q->curve = BKE_curvemapping_copy(p->curve);
-      q->flags = p->flags;
+      q.curve = BKE_curvemapping_copy(p.curve);
+      q.flags = p.flags;
       break;
     }
     case LS_MODIFIER_NOISE: {
-      LineStyleAlphaModifier_Noise *p = reinterpret_cast<LineStyleAlphaModifier_Noise *>(
-          const_cast<LineStyleModifier *>(m));
-      LineStyleAlphaModifier_Noise *q = reinterpret_cast<LineStyleAlphaModifier_Noise *>(new_m);
-      q->curve = BKE_curvemapping_copy(p->curve);
-      q->flags = p->flags;
-      q->amplitude = p->amplitude;
-      q->period = p->period;
-      q->seed = p->seed;
+      const LineStyleAlphaModifier_Noise &p = *reinterpret_cast<LineStyleAlphaModifier_Noise *>(
+          const_cast<LineStyleModifier *>(&m));
+      LineStyleAlphaModifier_Noise &q = *reinterpret_cast<LineStyleAlphaModifier_Noise *>(new_m);
+      q.curve = BKE_curvemapping_copy(p.curve);
+      q.flags = p.flags;
+      q.amplitude = p.amplitude;
+      q.period = p.period;
+      q.seed = p.seed;
       break;
     }
     case LS_MODIFIER_CREASE_ANGLE: {
-      LineStyleAlphaModifier_CreaseAngle *p =
-          reinterpret_cast<LineStyleAlphaModifier_CreaseAngle *>(
-              const_cast<LineStyleModifier *>(m));
-      LineStyleAlphaModifier_CreaseAngle *q =
-          reinterpret_cast<LineStyleAlphaModifier_CreaseAngle *>(new_m);
-      q->curve = BKE_curvemapping_copy(p->curve);
-      q->flags = p->flags;
-      q->min_angle = p->min_angle;
-      q->max_angle = p->max_angle;
+      const LineStyleAlphaModifier_CreaseAngle &p =
+          *reinterpret_cast<LineStyleAlphaModifier_CreaseAngle *>(
+              const_cast<LineStyleModifier *>(&m));
+      LineStyleAlphaModifier_CreaseAngle &q =
+          *reinterpret_cast<LineStyleAlphaModifier_CreaseAngle *>(new_m);
+      q.curve = BKE_curvemapping_copy(p.curve);
+      q.flags = p.flags;
+      q.min_angle = p.min_angle;
+      q.max_angle = p.max_angle;
       break;
     }
     case LS_MODIFIER_CURVATURE_3D: {
-      LineStyleAlphaModifier_Curvature_3D *p =
-          reinterpret_cast<LineStyleAlphaModifier_Curvature_3D *>(
-              const_cast<LineStyleModifier *>(m));
-      LineStyleAlphaModifier_Curvature_3D *q =
-          reinterpret_cast<LineStyleAlphaModifier_Curvature_3D *>(new_m);
-      q->curve = BKE_curvemapping_copy(p->curve);
-      q->flags = p->flags;
-      q->min_curvature = p->min_curvature;
-      q->max_curvature = p->max_curvature;
+      const LineStyleAlphaModifier_Curvature_3D &p =
+          *reinterpret_cast<LineStyleAlphaModifier_Curvature_3D *>(
+              const_cast<LineStyleModifier *>(&m));
+      LineStyleAlphaModifier_Curvature_3D &q =
+          *reinterpret_cast<LineStyleAlphaModifier_Curvature_3D *>(new_m);
+      q.curve = BKE_curvemapping_copy(p.curve);
+      q.flags = p.flags;
+      q.min_curvature = p.min_curvature;
+      q.max_curvature = p.max_curvature;
       break;
     }
     default:
       return nullptr; /* unknown modifier type */
   }
-  add_to_modifier_list(&linestyle->alpha_modifiers, new_m);
+  add_to_modifier_list(&linestyle->alpha_modifiers, *new_m);
 
   return new_m;
 }
 
-int BKE_linestyle_alpha_modifier_remove(FreestyleLineStyle *linestyle, LineStyleModifier *m)
+int BKE_linestyle_alpha_modifier_remove(FreestyleLineStyle &linestyle, LineStyleModifier *m)
 {
-  if (BLI_findindex(&linestyle->alpha_modifiers, m) == -1) {
+  if (BLI_findindex(&linestyle.alpha_modifiers, m) == -1) {
     return -1;
   }
   switch (m->type) {
@@ -1304,7 +1304,7 @@ int BKE_linestyle_alpha_modifier_remove(FreestyleLineStyle *linestyle, LineStyle
     default:
       break;
   }
-  BLI_freelinkN(&linestyle->alpha_modifiers, m);
+  BLI_freelinkN(&linestyle.alpha_modifiers, m);
   return 0;
 }
 
@@ -1354,241 +1354,242 @@ LineStyleModifier *BKE_linestyle_thickness_modifier_add(FreestyleLineStyle *line
 
   switch (type) {
     case LS_MODIFIER_ALONG_STROKE: {
-      LineStyleThicknessModifier_AlongStroke *p =
-          reinterpret_cast<LineStyleThicknessModifier_AlongStroke *>(m);
-      p->curve = BKE_curvemapping_add(1, 0.0f, 0.0f, 1.0f, 1.0f);
-      p->value_min = 0.0f;
-      p->value_max = 1.0f;
+      LineStyleThicknessModifier_AlongStroke &p =
+          *reinterpret_cast<LineStyleThicknessModifier_AlongStroke *>(m);
+      p.curve = &BKE_curvemapping_add(1, 0.0f, 0.0f, 1.0f, 1.0f);
+      p.value_min = 0.0f;
+      p.value_max = 1.0f;
       break;
     }
     case LS_MODIFIER_DISTANCE_FROM_CAMERA: {
-      LineStyleThicknessModifier_DistanceFromCamera *p =
-          reinterpret_cast<LineStyleThicknessModifier_DistanceFromCamera *>(m);
-      p->curve = BKE_curvemapping_add(1, 0.0f, 0.0f, 1.0f, 1.0f);
-      p->range_min = 0.0f;
-      p->range_max = 1000.0f;
-      p->value_min = 0.0f;
-      p->value_max = 1.0f;
+      LineStyleThicknessModifier_DistanceFromCamera &p =
+          *reinterpret_cast<LineStyleThicknessModifier_DistanceFromCamera *>(m);
+      p.curve = &BKE_curvemapping_add(1, 0.0f, 0.0f, 1.0f, 1.0f);
+      p.range_min = 0.0f;
+      p.range_max = 1000.0f;
+      p.value_min = 0.0f;
+      p.value_max = 1.0f;
       break;
     }
     case LS_MODIFIER_DISTANCE_FROM_OBJECT: {
-      LineStyleThicknessModifier_DistanceFromObject *p =
-          reinterpret_cast<LineStyleThicknessModifier_DistanceFromObject *>(m);
-      p->target = nullptr;
-      p->curve = BKE_curvemapping_add(1, 0.0f, 0.0f, 1.0f, 1.0f);
-      p->range_min = 0.0f;
-      p->range_max = 1000.0f;
-      p->value_min = 0.0f;
-      p->value_max = 1.0f;
+      LineStyleThicknessModifier_DistanceFromObject &p =
+          *reinterpret_cast<LineStyleThicknessModifier_DistanceFromObject *>(m);
+      p.target = nullptr;
+      p.curve = &BKE_curvemapping_add(1, 0.0f, 0.0f, 1.0f, 1.0f);
+      p.range_min = 0.0f;
+      p.range_max = 1000.0f;
+      p.value_min = 0.0f;
+      p.value_max = 1.0f;
       break;
     }
     case LS_MODIFIER_MATERIAL: {
-      LineStyleThicknessModifier_Material *p =
-          reinterpret_cast<LineStyleThicknessModifier_Material *>(m);
-      p->curve = BKE_curvemapping_add(1, 0.0f, 0.0f, 1.0f, 1.0f);
-      p->mat_attr = LS_MODIFIER_MATERIAL_LINE;
-      p->value_min = 0.0f;
-      p->value_max = 1.0f;
+      LineStyleThicknessModifier_Material &p =
+          *reinterpret_cast<LineStyleThicknessModifier_Material *>(m);
+      p.curve = &BKE_curvemapping_add(1, 0.0f, 0.0f, 1.0f, 1.0f);
+      p.mat_attr = LS_MODIFIER_MATERIAL_LINE;
+      p.value_min = 0.0f;
+      p.value_max = 1.0f;
       break;
     }
     case LS_MODIFIER_CALLIGRAPHY: {
-      LineStyleThicknessModifier_Calligraphy *p =
-          reinterpret_cast<LineStyleThicknessModifier_Calligraphy *>(m);
-      p->min_thickness = 1.0f;
-      p->max_thickness = 10.0f;
-      p->orientation = DEG2RADF(60.0f);
+      LineStyleThicknessModifier_Calligraphy &p =
+          *reinterpret_cast<LineStyleThicknessModifier_Calligraphy *>(m);
+      p.min_thickness = 1.0f;
+      p.max_thickness = 10.0f;
+      p.orientation = DEG2RADF(60.0f);
       break;
     }
     case LS_MODIFIER_TANGENT: {
-      LineStyleThicknessModifier_Tangent *p =
-          reinterpret_cast<LineStyleThicknessModifier_Tangent *>(m);
-      p->curve = BKE_curvemapping_add(1, 0.0f, 0.0f, 1.0f, 1.0f);
-      p->min_thickness = 1.0f;
-      p->max_thickness = 10.0f;
+      LineStyleThicknessModifier_Tangent &p =
+          *reinterpret_cast<LineStyleThicknessModifier_Tangent *>(m);
+      p.curve = &BKE_curvemapping_add(1, 0.0f, 0.0f, 1.0f, 1.0f);
+      p.min_thickness = 1.0f;
+      p.max_thickness = 10.0f;
       break;
     }
     case LS_MODIFIER_NOISE: {
-      LineStyleThicknessModifier_Noise *p = reinterpret_cast<LineStyleThicknessModifier_Noise *>(
+      LineStyleThicknessModifier_Noise &p = *reinterpret_cast<LineStyleThicknessModifier_Noise *>(
           m);
-      p->period = 10.0f;
-      p->amplitude = 10.0f;
-      p->seed = 512;
-      p->flags = LS_THICKNESS_ASYMMETRIC;
+      p.period = 10.0f;
+      p.amplitude = 10.0f;
+      p.seed = 512;
+      p.flags = LS_THICKNESS_ASYMMETRIC;
       break;
     }
     case LS_MODIFIER_CREASE_ANGLE: {
-      LineStyleThicknessModifier_CreaseAngle *p =
-          reinterpret_cast<LineStyleThicknessModifier_CreaseAngle *>(m);
-      p->curve = BKE_curvemapping_add(1, 0.0f, 0.0f, 1.0f, 1.0f);
-      p->min_angle = 0.0f;
-      p->max_angle = DEG2RADF(180.0f);
-      p->min_thickness = 1.0f;
-      p->max_thickness = 10.0f;
+      LineStyleThicknessModifier_CreaseAngle &p =
+          *reinterpret_cast<LineStyleThicknessModifier_CreaseAngle *>(m);
+      p.curve = &BKE_curvemapping_add(1, 0.0f, 0.0f, 1.0f, 1.0f);
+      p.min_angle = 0.0f;
+      p.max_angle = DEG2RADF(180.0f);
+      p.min_thickness = 1.0f;
+      p.max_thickness = 10.0f;
       break;
     }
     case LS_MODIFIER_CURVATURE_3D: {
-      LineStyleThicknessModifier_Curvature_3D *p =
-          reinterpret_cast<LineStyleThicknessModifier_Curvature_3D *>(m);
-      p->curve = BKE_curvemapping_add(1, 0.0f, 0.0f, 1.0f, 1.0f);
-      p->min_curvature = 0.0f;
-      p->max_curvature = 0.5f;
-      p->min_thickness = 1.0f;
-      p->max_thickness = 10.0f;
+      LineStyleThicknessModifier_Curvature_3D &p =
+          *reinterpret_cast<LineStyleThicknessModifier_Curvature_3D *>(m);
+      p.curve = &BKE_curvemapping_add(1, 0.0f, 0.0f, 1.0f, 1.0f);
+      p.min_curvature = 0.0f;
+      p.max_curvature = 0.5f;
+      p.min_thickness = 1.0f;
+      p.max_thickness = 10.0f;
       break;
     }
     default:
       return nullptr; /* unknown modifier type */
   }
-  add_to_modifier_list(&linestyle->thickness_modifiers, m);
+  add_to_modifier_list(&linestyle->thickness_modifiers, *m);
 
   return m;
 }
 
 LineStyleModifier *BKE_linestyle_thickness_modifier_copy(FreestyleLineStyle *linestyle,
-                                                         const LineStyleModifier *m,
+                                                         const LineStyleModifier &m,
                                                          const int flag)
 {
   LineStyleModifier *new_m;
 
-  new_m = alloc_thickness_modifier(m->name, m->type);
+  new_m = alloc_thickness_modifier(m.name, m.type);
   if (!new_m) {
     return nullptr;
   }
-  new_m->influence = m->influence;
-  new_m->flags = m->flags;
-  new_m->blend = m->blend;
+  new_m->influence = m.influence;
+  new_m->flags = m.flags;
+  new_m->blend = m.blend;
 
-  switch (m->type) {
+  switch (m.type) {
     case LS_MODIFIER_ALONG_STROKE: {
-      LineStyleThicknessModifier_AlongStroke *p =
-          reinterpret_cast<LineStyleThicknessModifier_AlongStroke *>(
-              const_cast<LineStyleModifier *>(m));
-      LineStyleThicknessModifier_AlongStroke *q =
-          reinterpret_cast<LineStyleThicknessModifier_AlongStroke *>(new_m);
-      q->curve = BKE_curvemapping_copy(p->curve);
-      q->flags = p->flags;
-      q->value_min = p->value_min;
-      q->value_max = p->value_max;
+      const LineStyleThicknessModifier_AlongStroke &p =
+          *reinterpret_cast<LineStyleThicknessModifier_AlongStroke *>(
+              const_cast<LineStyleModifier *>(&m));
+      LineStyleThicknessModifier_AlongStroke &q =
+          *reinterpret_cast<LineStyleThicknessModifier_AlongStroke *>(new_m);
+      q.curve = BKE_curvemapping_copy(p.curve);
+      q.flags = p.flags;
+      q.value_min = p.value_min;
+      q.value_max = p.value_max;
       break;
     }
     case LS_MODIFIER_DISTANCE_FROM_CAMERA: {
-      LineStyleThicknessModifier_DistanceFromCamera *p =
-          reinterpret_cast<LineStyleThicknessModifier_DistanceFromCamera *>(
-              const_cast<LineStyleModifier *>(m));
-      LineStyleThicknessModifier_DistanceFromCamera *q =
-          reinterpret_cast<LineStyleThicknessModifier_DistanceFromCamera *>(new_m);
-      q->curve = BKE_curvemapping_copy(p->curve);
-      q->flags = p->flags;
-      q->range_min = p->range_min;
-      q->range_max = p->range_max;
-      q->value_min = p->value_min;
-      q->value_max = p->value_max;
+      const LineStyleThicknessModifier_DistanceFromCamera &p =
+          *reinterpret_cast<LineStyleThicknessModifier_DistanceFromCamera *>(
+              const_cast<LineStyleModifier *>(&m));
+      LineStyleThicknessModifier_DistanceFromCamera &q =
+          *reinterpret_cast<LineStyleThicknessModifier_DistanceFromCamera *>(new_m);
+      q.curve = BKE_curvemapping_copy(p.curve);
+      q.flags = p.flags;
+      q.range_min = p.range_min;
+      q.range_max = p.range_max;
+      q.value_min = p.value_min;
+      q.value_max = p.value_max;
       break;
     }
     case LS_MODIFIER_DISTANCE_FROM_OBJECT: {
-      LineStyleThicknessModifier_DistanceFromObject *p =
-          reinterpret_cast<LineStyleThicknessModifier_DistanceFromObject *>(
-              const_cast<LineStyleModifier *>(m));
-      LineStyleThicknessModifier_DistanceFromObject *q =
-          reinterpret_cast<LineStyleThicknessModifier_DistanceFromObject *>(new_m);
-      q->target = p->target;
+      LineStyleThicknessModifier_DistanceFromObject &p =
+          *reinterpret_cast<LineStyleThicknessModifier_DistanceFromObject *>(
+              const_cast<LineStyleModifier *>(&m));
+      LineStyleThicknessModifier_DistanceFromObject &q =
+          *reinterpret_cast<LineStyleThicknessModifier_DistanceFromObject *>(new_m);
+      q.target = p.target;
       if ((flag & LIB_ID_CREATE_NO_USER_REFCOUNT) == 0) {
-        id_us_plus(id_cast<ID *>(q->target));
+        id_us_plus(id_cast<ID *>(q.target));
       }
-      q->curve = BKE_curvemapping_copy(p->curve);
-      q->flags = p->flags;
-      q->range_min = p->range_min;
-      q->range_max = p->range_max;
-      q->value_min = p->value_min;
-      q->value_max = p->value_max;
+      q.curve = BKE_curvemapping_copy(p.curve);
+      q.flags = p.flags;
+      q.range_min = p.range_min;
+      q.range_max = p.range_max;
+      q.value_min = p.value_min;
+      q.value_max = p.value_max;
       break;
     }
     case LS_MODIFIER_MATERIAL: {
-      LineStyleThicknessModifier_Material *p =
-          reinterpret_cast<LineStyleThicknessModifier_Material *>(
-              const_cast<LineStyleModifier *>(m));
-      LineStyleThicknessModifier_Material *q =
-          reinterpret_cast<LineStyleThicknessModifier_Material *>(new_m);
-      q->curve = BKE_curvemapping_copy(p->curve);
-      q->flags = p->flags;
-      q->mat_attr = p->mat_attr;
-      q->value_min = p->value_min;
-      q->value_max = p->value_max;
+      const LineStyleThicknessModifier_Material &p =
+          *reinterpret_cast<LineStyleThicknessModifier_Material *>(
+              const_cast<LineStyleModifier *>(&m));
+      LineStyleThicknessModifier_Material &q =
+          *reinterpret_cast<LineStyleThicknessModifier_Material *>(new_m);
+      q.curve = BKE_curvemapping_copy(p.curve);
+      q.flags = p.flags;
+      q.mat_attr = p.mat_attr;
+      q.value_min = p.value_min;
+      q.value_max = p.value_max;
       break;
     }
     case LS_MODIFIER_CALLIGRAPHY: {
-      LineStyleThicknessModifier_Calligraphy *p =
-          reinterpret_cast<LineStyleThicknessModifier_Calligraphy *>(
-              const_cast<LineStyleModifier *>(m));
-      LineStyleThicknessModifier_Calligraphy *q =
-          reinterpret_cast<LineStyleThicknessModifier_Calligraphy *>(new_m);
-      q->min_thickness = p->min_thickness;
-      q->max_thickness = p->max_thickness;
-      q->orientation = p->orientation;
+      const LineStyleThicknessModifier_Calligraphy &p =
+          *reinterpret_cast<LineStyleThicknessModifier_Calligraphy *>(
+              const_cast<LineStyleModifier *>(&m));
+      LineStyleThicknessModifier_Calligraphy &q =
+          *reinterpret_cast<LineStyleThicknessModifier_Calligraphy *>(new_m);
+      q.min_thickness = p.min_thickness;
+      q.max_thickness = p.max_thickness;
+      q.orientation = p.orientation;
       break;
     }
     case LS_MODIFIER_TANGENT: {
-      LineStyleThicknessModifier_Tangent *p =
-          reinterpret_cast<LineStyleThicknessModifier_Tangent *>(
-              const_cast<LineStyleModifier *>(m));
-      LineStyleThicknessModifier_Tangent *q =
-          reinterpret_cast<LineStyleThicknessModifier_Tangent *>(new_m);
-      q->curve = BKE_curvemapping_copy(p->curve);
-      q->flags = p->flags;
-      q->min_thickness = p->min_thickness;
-      q->max_thickness = p->max_thickness;
+      const LineStyleThicknessModifier_Tangent &p =
+          *reinterpret_cast<LineStyleThicknessModifier_Tangent *>(
+              const_cast<LineStyleModifier *>(&m));
+      LineStyleThicknessModifier_Tangent &q =
+          *reinterpret_cast<LineStyleThicknessModifier_Tangent *>(new_m);
+      q.curve = BKE_curvemapping_copy(p.curve);
+      q.flags = p.flags;
+      q.min_thickness = p.min_thickness;
+      q.max_thickness = p.max_thickness;
       break;
     }
     case LS_MODIFIER_NOISE: {
-      LineStyleThicknessModifier_Noise *p = reinterpret_cast<LineStyleThicknessModifier_Noise *>(
-          const_cast<LineStyleModifier *>(m));
-      LineStyleThicknessModifier_Noise *q = reinterpret_cast<LineStyleThicknessModifier_Noise *>(
+      const LineStyleThicknessModifier_Noise &p =
+          *reinterpret_cast<LineStyleThicknessModifier_Noise *>(
+              const_cast<LineStyleModifier *>(&m));
+      LineStyleThicknessModifier_Noise &q = *reinterpret_cast<LineStyleThicknessModifier_Noise *>(
           new_m);
-      q->amplitude = p->amplitude;
-      q->period = p->period;
-      q->seed = p->seed;
-      q->flags = p->flags;
+      q.amplitude = p.amplitude;
+      q.period = p.period;
+      q.seed = p.seed;
+      q.flags = p.flags;
       break;
     }
     case LS_MODIFIER_CURVATURE_3D: {
-      LineStyleThicknessModifier_Curvature_3D *p =
-          reinterpret_cast<LineStyleThicknessModifier_Curvature_3D *>(
-              const_cast<LineStyleModifier *>(m));
-      LineStyleThicknessModifier_Curvature_3D *q =
-          reinterpret_cast<LineStyleThicknessModifier_Curvature_3D *>(new_m);
-      q->curve = BKE_curvemapping_copy(p->curve);
-      q->flags = p->flags;
-      q->min_curvature = p->min_curvature;
-      q->max_curvature = p->max_curvature;
-      q->min_thickness = p->min_thickness;
-      q->max_thickness = p->max_thickness;
+      const LineStyleThicknessModifier_Curvature_3D &p =
+          *reinterpret_cast<LineStyleThicknessModifier_Curvature_3D *>(
+              const_cast<LineStyleModifier *>(&m));
+      LineStyleThicknessModifier_Curvature_3D &q =
+          *reinterpret_cast<LineStyleThicknessModifier_Curvature_3D *>(new_m);
+      q.curve = BKE_curvemapping_copy(p.curve);
+      q.flags = p.flags;
+      q.min_curvature = p.min_curvature;
+      q.max_curvature = p.max_curvature;
+      q.min_thickness = p.min_thickness;
+      q.max_thickness = p.max_thickness;
       break;
     }
     case LS_MODIFIER_CREASE_ANGLE: {
-      LineStyleThicknessModifier_CreaseAngle *p =
-          reinterpret_cast<LineStyleThicknessModifier_CreaseAngle *>(
-              const_cast<LineStyleModifier *>(m));
-      LineStyleThicknessModifier_CreaseAngle *q =
-          reinterpret_cast<LineStyleThicknessModifier_CreaseAngle *>(new_m);
-      q->curve = BKE_curvemapping_copy(p->curve);
-      q->flags = p->flags;
-      q->min_angle = p->min_angle;
-      q->max_angle = p->max_angle;
-      q->min_thickness = p->min_thickness;
-      q->max_thickness = p->max_thickness;
+      const LineStyleThicknessModifier_CreaseAngle &p =
+          *reinterpret_cast<LineStyleThicknessModifier_CreaseAngle *>(
+              const_cast<LineStyleModifier *>(&m));
+      LineStyleThicknessModifier_CreaseAngle &q =
+          *reinterpret_cast<LineStyleThicknessModifier_CreaseAngle *>(new_m);
+      q.curve = BKE_curvemapping_copy(p.curve);
+      q.flags = p.flags;
+      q.min_angle = p.min_angle;
+      q.max_angle = p.max_angle;
+      q.min_thickness = p.min_thickness;
+      q.max_thickness = p.max_thickness;
       break;
     }
     default:
       return nullptr; /* unknown modifier type */
   }
-  add_to_modifier_list(&linestyle->thickness_modifiers, new_m);
+  add_to_modifier_list(&linestyle->thickness_modifiers, *new_m);
 
   return new_m;
 }
 
-int BKE_linestyle_thickness_modifier_remove(FreestyleLineStyle *linestyle, LineStyleModifier *m)
+int BKE_linestyle_thickness_modifier_remove(FreestyleLineStyle &linestyle, LineStyleModifier *m)
 {
-  if (BLI_findindex(&linestyle->thickness_modifiers, m) == -1) {
+  if (BLI_findindex(&linestyle.thickness_modifiers, m) == -1) {
     return -1;
   }
   switch (m->type) {
@@ -1625,7 +1626,7 @@ int BKE_linestyle_thickness_modifier_remove(FreestyleLineStyle *linestyle, LineS
     default:
       break;
   }
-  BLI_freelinkN(&linestyle->thickness_modifiers, m);
+  BLI_freelinkN(&linestyle.thickness_modifiers, m);
   return 0;
 }
 
@@ -1684,339 +1685,339 @@ LineStyleModifier *BKE_linestyle_geometry_modifier_add(FreestyleLineStyle *lines
 
   switch (type) {
     case LS_MODIFIER_SAMPLING: {
-      LineStyleGeometryModifier_Sampling *p =
-          reinterpret_cast<LineStyleGeometryModifier_Sampling *>(m);
-      p->sampling = 10.0f;
+      LineStyleGeometryModifier_Sampling &p =
+          *reinterpret_cast<LineStyleGeometryModifier_Sampling *>(m);
+      p.sampling = 10.0f;
       break;
     }
     case LS_MODIFIER_BEZIER_CURVE: {
-      LineStyleGeometryModifier_BezierCurve *p =
-          reinterpret_cast<LineStyleGeometryModifier_BezierCurve *>(m);
-      p->error = 10.0f;
+      LineStyleGeometryModifier_BezierCurve &p =
+          *reinterpret_cast<LineStyleGeometryModifier_BezierCurve *>(m);
+      p.error = 10.0f;
       break;
     }
     case LS_MODIFIER_SINUS_DISPLACEMENT: {
-      LineStyleGeometryModifier_SinusDisplacement *p =
-          reinterpret_cast<LineStyleGeometryModifier_SinusDisplacement *>(m);
-      p->wavelength = 20.0f;
-      p->amplitude = 5.0f;
-      p->phase = 0.0f;
+      LineStyleGeometryModifier_SinusDisplacement &p =
+          *reinterpret_cast<LineStyleGeometryModifier_SinusDisplacement *>(m);
+      p.wavelength = 20.0f;
+      p.amplitude = 5.0f;
+      p.phase = 0.0f;
       break;
     }
     case LS_MODIFIER_SPATIAL_NOISE: {
-      LineStyleGeometryModifier_SpatialNoise *p =
-          reinterpret_cast<LineStyleGeometryModifier_SpatialNoise *>(m);
-      p->amplitude = 5.0f;
-      p->scale = 20.0f;
-      p->octaves = 4;
-      p->flags = LS_MODIFIER_SPATIAL_NOISE_SMOOTH | LS_MODIFIER_SPATIAL_NOISE_PURERANDOM;
+      LineStyleGeometryModifier_SpatialNoise &p =
+          *reinterpret_cast<LineStyleGeometryModifier_SpatialNoise *>(m);
+      p.amplitude = 5.0f;
+      p.scale = 20.0f;
+      p.octaves = 4;
+      p.flags = LS_MODIFIER_SPATIAL_NOISE_SMOOTH | LS_MODIFIER_SPATIAL_NOISE_PURERANDOM;
       break;
     }
     case LS_MODIFIER_PERLIN_NOISE_1D: {
-      LineStyleGeometryModifier_PerlinNoise1D *p =
-          reinterpret_cast<LineStyleGeometryModifier_PerlinNoise1D *>(m);
-      p->frequency = 10.0f;
-      p->amplitude = 10.0f;
-      p->octaves = 4;
-      p->angle = DEG2RADF(45.0f);
+      LineStyleGeometryModifier_PerlinNoise1D &p =
+          *reinterpret_cast<LineStyleGeometryModifier_PerlinNoise1D *>(m);
+      p.frequency = 10.0f;
+      p.amplitude = 10.0f;
+      p.octaves = 4;
+      p.angle = DEG2RADF(45.0f);
       break;
     }
     case LS_MODIFIER_PERLIN_NOISE_2D: {
-      LineStyleGeometryModifier_PerlinNoise2D *p =
-          reinterpret_cast<LineStyleGeometryModifier_PerlinNoise2D *>(m);
-      p->frequency = 10.0f;
-      p->amplitude = 10.0f;
-      p->octaves = 4;
-      p->angle = DEG2RADF(45.0f);
+      LineStyleGeometryModifier_PerlinNoise2D &p =
+          *reinterpret_cast<LineStyleGeometryModifier_PerlinNoise2D *>(m);
+      p.frequency = 10.0f;
+      p.amplitude = 10.0f;
+      p.octaves = 4;
+      p.angle = DEG2RADF(45.0f);
       break;
     }
     case LS_MODIFIER_BACKBONE_STRETCHER: {
-      LineStyleGeometryModifier_BackboneStretcher *p =
-          reinterpret_cast<LineStyleGeometryModifier_BackboneStretcher *>(m);
-      p->backbone_length = 10.0f;
+      LineStyleGeometryModifier_BackboneStretcher &p =
+          *reinterpret_cast<LineStyleGeometryModifier_BackboneStretcher *>(m);
+      p.backbone_length = 10.0f;
       break;
     }
     case LS_MODIFIER_TIP_REMOVER: {
-      LineStyleGeometryModifier_TipRemover *p =
-          reinterpret_cast<LineStyleGeometryModifier_TipRemover *>(m);
-      p->tip_length = 10.0f;
+      LineStyleGeometryModifier_TipRemover &p =
+          *reinterpret_cast<LineStyleGeometryModifier_TipRemover *>(m);
+      p.tip_length = 10.0f;
       break;
     }
     case LS_MODIFIER_POLYGONIZATION: {
-      LineStyleGeometryModifier_Polygonalization *p =
-          reinterpret_cast<LineStyleGeometryModifier_Polygonalization *>(m);
-      p->error = 10.0f;
+      LineStyleGeometryModifier_Polygonalization &p =
+          *reinterpret_cast<LineStyleGeometryModifier_Polygonalization *>(m);
+      p.error = 10.0f;
       break;
     }
     case LS_MODIFIER_GUIDING_LINES: {
-      LineStyleGeometryModifier_GuidingLines *p =
-          reinterpret_cast<LineStyleGeometryModifier_GuidingLines *>(m);
-      p->offset = 0.0f;
+      LineStyleGeometryModifier_GuidingLines &p =
+          *reinterpret_cast<LineStyleGeometryModifier_GuidingLines *>(m);
+      p.offset = 0.0f;
       break;
     }
     case LS_MODIFIER_BLUEPRINT: {
-      LineStyleGeometryModifier_Blueprint *p =
-          reinterpret_cast<LineStyleGeometryModifier_Blueprint *>(m);
-      p->flags = LS_MODIFIER_BLUEPRINT_CIRCLES;
-      p->rounds = 1;
-      p->backbone_length = 10.0f;
-      p->random_radius = 3;
-      p->random_center = 5;
-      p->random_backbone = 5;
+      LineStyleGeometryModifier_Blueprint &p =
+          *reinterpret_cast<LineStyleGeometryModifier_Blueprint *>(m);
+      p.flags = LS_MODIFIER_BLUEPRINT_CIRCLES;
+      p.rounds = 1;
+      p.backbone_length = 10.0f;
+      p.random_radius = 3;
+      p.random_center = 5;
+      p.random_backbone = 5;
       break;
     }
     case LS_MODIFIER_2D_OFFSET: {
-      LineStyleGeometryModifier_2DOffset *p =
-          reinterpret_cast<LineStyleGeometryModifier_2DOffset *>(m);
-      p->start = 0.0f;
-      p->end = 0.0f;
-      p->x = 0.0f;
-      p->y = 0.0f;
+      LineStyleGeometryModifier_2DOffset &p =
+          *reinterpret_cast<LineStyleGeometryModifier_2DOffset *>(m);
+      p.start = 0.0f;
+      p.end = 0.0f;
+      p.x = 0.0f;
+      p.y = 0.0f;
       break;
     }
     case LS_MODIFIER_2D_TRANSFORM: {
-      LineStyleGeometryModifier_2DTransform *p =
-          reinterpret_cast<LineStyleGeometryModifier_2DTransform *>(m);
-      p->pivot = LS_MODIFIER_2D_TRANSFORM_PIVOT_CENTER;
-      p->scale_x = 1.0f;
-      p->scale_y = 1.0f;
-      p->angle = DEG2RADF(0.0f);
-      p->pivot_u = 0.5f;
-      p->pivot_x = 0.0f;
-      p->pivot_y = 0.0f;
+      LineStyleGeometryModifier_2DTransform &p =
+          *reinterpret_cast<LineStyleGeometryModifier_2DTransform *>(m);
+      p.pivot = LS_MODIFIER_2D_TRANSFORM_PIVOT_CENTER;
+      p.scale_x = 1.0f;
+      p.scale_y = 1.0f;
+      p.angle = DEG2RADF(0.0f);
+      p.pivot_u = 0.5f;
+      p.pivot_x = 0.0f;
+      p.pivot_y = 0.0f;
       break;
     }
     case LS_MODIFIER_SIMPLIFICATION: {
-      LineStyleGeometryModifier_Simplification *p =
-          reinterpret_cast<LineStyleGeometryModifier_Simplification *>(m);
-      p->tolerance = 0.1f;
+      LineStyleGeometryModifier_Simplification &p =
+          *reinterpret_cast<LineStyleGeometryModifier_Simplification *>(m);
+      p.tolerance = 0.1f;
       break;
     }
     default:
       return nullptr; /* unknown modifier type */
   }
-  add_to_modifier_list(&linestyle->geometry_modifiers, m);
+  add_to_modifier_list(&linestyle->geometry_modifiers, *m);
 
   return m;
 }
 
 LineStyleModifier *BKE_linestyle_geometry_modifier_copy(FreestyleLineStyle *linestyle,
-                                                        const LineStyleModifier *m,
+                                                        const LineStyleModifier &m,
                                                         const int /*flag*/)
 {
   LineStyleModifier *new_m;
 
-  new_m = alloc_geometry_modifier(m->name, m->type);
+  new_m = alloc_geometry_modifier(m.name, m.type);
   if (new_m == nullptr) [[unlikely]] {
     return nullptr;
   }
-  new_m->flags = m->flags;
+  new_m->flags = m.flags;
 
-  switch (m->type) {
+  switch (m.type) {
     case LS_MODIFIER_SAMPLING: {
-      LineStyleGeometryModifier_Sampling *p =
-          reinterpret_cast<LineStyleGeometryModifier_Sampling *>(
-              const_cast<LineStyleModifier *>(m));
-      LineStyleGeometryModifier_Sampling *q =
-          reinterpret_cast<LineStyleGeometryModifier_Sampling *>(new_m);
-      q->sampling = p->sampling;
+      const LineStyleGeometryModifier_Sampling &p =
+          *reinterpret_cast<LineStyleGeometryModifier_Sampling *>(
+              const_cast<LineStyleModifier *>(&m));
+      LineStyleGeometryModifier_Sampling &q =
+          *reinterpret_cast<LineStyleGeometryModifier_Sampling *>(new_m);
+      q.sampling = p.sampling;
       break;
     }
     case LS_MODIFIER_BEZIER_CURVE: {
-      LineStyleGeometryModifier_BezierCurve *p =
-          reinterpret_cast<LineStyleGeometryModifier_BezierCurve *>(
-              const_cast<LineStyleModifier *>(m));
-      LineStyleGeometryModifier_BezierCurve *q =
-          reinterpret_cast<LineStyleGeometryModifier_BezierCurve *>(new_m);
-      q->error = p->error;
+      const LineStyleGeometryModifier_BezierCurve &p =
+          *reinterpret_cast<LineStyleGeometryModifier_BezierCurve *>(
+              const_cast<LineStyleModifier *>(&m));
+      LineStyleGeometryModifier_BezierCurve &q =
+          *reinterpret_cast<LineStyleGeometryModifier_BezierCurve *>(new_m);
+      q.error = p.error;
       break;
     }
     case LS_MODIFIER_SINUS_DISPLACEMENT: {
-      LineStyleGeometryModifier_SinusDisplacement *p =
-          reinterpret_cast<LineStyleGeometryModifier_SinusDisplacement *>(
-              const_cast<LineStyleModifier *>(m));
-      LineStyleGeometryModifier_SinusDisplacement *q =
-          reinterpret_cast<LineStyleGeometryModifier_SinusDisplacement *>(new_m);
-      q->wavelength = p->wavelength;
-      q->amplitude = p->amplitude;
-      q->phase = p->phase;
+      const LineStyleGeometryModifier_SinusDisplacement &p =
+          *reinterpret_cast<LineStyleGeometryModifier_SinusDisplacement *>(
+              const_cast<LineStyleModifier *>(&m));
+      LineStyleGeometryModifier_SinusDisplacement &q =
+          *reinterpret_cast<LineStyleGeometryModifier_SinusDisplacement *>(new_m);
+      q.wavelength = p.wavelength;
+      q.amplitude = p.amplitude;
+      q.phase = p.phase;
       break;
     }
     case LS_MODIFIER_SPATIAL_NOISE: {
-      LineStyleGeometryModifier_SpatialNoise *p =
-          reinterpret_cast<LineStyleGeometryModifier_SpatialNoise *>(
-              const_cast<LineStyleModifier *>(m));
-      LineStyleGeometryModifier_SpatialNoise *q =
-          reinterpret_cast<LineStyleGeometryModifier_SpatialNoise *>(new_m);
-      q->amplitude = p->amplitude;
-      q->scale = p->scale;
-      q->octaves = p->octaves;
-      q->flags = p->flags;
+      const LineStyleGeometryModifier_SpatialNoise &p =
+          *reinterpret_cast<LineStyleGeometryModifier_SpatialNoise *>(
+              const_cast<LineStyleModifier *>(&m));
+      LineStyleGeometryModifier_SpatialNoise &q =
+          *reinterpret_cast<LineStyleGeometryModifier_SpatialNoise *>(new_m);
+      q.amplitude = p.amplitude;
+      q.scale = p.scale;
+      q.octaves = p.octaves;
+      q.flags = p.flags;
       break;
     }
     case LS_MODIFIER_PERLIN_NOISE_1D: {
-      LineStyleGeometryModifier_PerlinNoise1D *p =
-          reinterpret_cast<LineStyleGeometryModifier_PerlinNoise1D *>(
-              const_cast<LineStyleModifier *>(m));
-      LineStyleGeometryModifier_PerlinNoise1D *q =
-          reinterpret_cast<LineStyleGeometryModifier_PerlinNoise1D *>(new_m);
-      q->frequency = p->frequency;
-      q->amplitude = p->amplitude;
-      q->angle = p->angle;
-      q->octaves = p->octaves;
-      q->seed = p->seed;
+      const LineStyleGeometryModifier_PerlinNoise1D &p =
+          *reinterpret_cast<LineStyleGeometryModifier_PerlinNoise1D *>(
+              const_cast<LineStyleModifier *>(&m));
+      LineStyleGeometryModifier_PerlinNoise1D &q =
+          *reinterpret_cast<LineStyleGeometryModifier_PerlinNoise1D *>(new_m);
+      q.frequency = p.frequency;
+      q.amplitude = p.amplitude;
+      q.angle = p.angle;
+      q.octaves = p.octaves;
+      q.seed = p.seed;
       break;
     }
     case LS_MODIFIER_PERLIN_NOISE_2D: {
-      LineStyleGeometryModifier_PerlinNoise2D *p =
-          reinterpret_cast<LineStyleGeometryModifier_PerlinNoise2D *>(
-              const_cast<LineStyleModifier *>(m));
-      LineStyleGeometryModifier_PerlinNoise2D *q =
-          reinterpret_cast<LineStyleGeometryModifier_PerlinNoise2D *>(new_m);
-      q->frequency = p->frequency;
-      q->amplitude = p->amplitude;
-      q->angle = p->angle;
-      q->octaves = p->octaves;
-      q->seed = p->seed;
+      const LineStyleGeometryModifier_PerlinNoise2D &p =
+          *reinterpret_cast<LineStyleGeometryModifier_PerlinNoise2D *>(
+              const_cast<LineStyleModifier *>(&m));
+      LineStyleGeometryModifier_PerlinNoise2D &q =
+          *reinterpret_cast<LineStyleGeometryModifier_PerlinNoise2D *>(new_m);
+      q.frequency = p.frequency;
+      q.amplitude = p.amplitude;
+      q.angle = p.angle;
+      q.octaves = p.octaves;
+      q.seed = p.seed;
       break;
     }
     case LS_MODIFIER_BACKBONE_STRETCHER: {
-      LineStyleGeometryModifier_BackboneStretcher *p =
-          reinterpret_cast<LineStyleGeometryModifier_BackboneStretcher *>(
-              const_cast<LineStyleModifier *>(m));
-      LineStyleGeometryModifier_BackboneStretcher *q =
-          reinterpret_cast<LineStyleGeometryModifier_BackboneStretcher *>(new_m);
-      q->backbone_length = p->backbone_length;
+      const LineStyleGeometryModifier_BackboneStretcher &p =
+          *reinterpret_cast<LineStyleGeometryModifier_BackboneStretcher *>(
+              const_cast<LineStyleModifier *>(&m));
+      LineStyleGeometryModifier_BackboneStretcher &q =
+          *reinterpret_cast<LineStyleGeometryModifier_BackboneStretcher *>(new_m);
+      q.backbone_length = p.backbone_length;
       break;
     }
     case LS_MODIFIER_TIP_REMOVER: {
-      LineStyleGeometryModifier_TipRemover *p =
-          reinterpret_cast<LineStyleGeometryModifier_TipRemover *>(
-              const_cast<LineStyleModifier *>(m));
-      LineStyleGeometryModifier_TipRemover *q =
-          reinterpret_cast<LineStyleGeometryModifier_TipRemover *>(new_m);
-      q->tip_length = p->tip_length;
+      const LineStyleGeometryModifier_TipRemover &p =
+          *reinterpret_cast<LineStyleGeometryModifier_TipRemover *>(
+              const_cast<LineStyleModifier *>(&m));
+      LineStyleGeometryModifier_TipRemover &q =
+          *reinterpret_cast<LineStyleGeometryModifier_TipRemover *>(new_m);
+      q.tip_length = p.tip_length;
       break;
     }
     case LS_MODIFIER_POLYGONIZATION: {
-      LineStyleGeometryModifier_Polygonalization *p =
-          reinterpret_cast<LineStyleGeometryModifier_Polygonalization *>(
-              const_cast<LineStyleModifier *>(m));
-      LineStyleGeometryModifier_Polygonalization *q =
-          reinterpret_cast<LineStyleGeometryModifier_Polygonalization *>(new_m);
-      q->error = p->error;
+      const LineStyleGeometryModifier_Polygonalization &p =
+          *reinterpret_cast<LineStyleGeometryModifier_Polygonalization *>(
+              const_cast<LineStyleModifier *>(&m));
+      LineStyleGeometryModifier_Polygonalization &q =
+          *reinterpret_cast<LineStyleGeometryModifier_Polygonalization *>(new_m);
+      q.error = p.error;
       break;
     }
     case LS_MODIFIER_GUIDING_LINES: {
-      LineStyleGeometryModifier_GuidingLines *p =
-          reinterpret_cast<LineStyleGeometryModifier_GuidingLines *>(
-              const_cast<LineStyleModifier *>(m));
-      LineStyleGeometryModifier_GuidingLines *q =
-          reinterpret_cast<LineStyleGeometryModifier_GuidingLines *>(new_m);
-      q->offset = p->offset;
+      const LineStyleGeometryModifier_GuidingLines &p =
+          *reinterpret_cast<LineStyleGeometryModifier_GuidingLines *>(
+              const_cast<LineStyleModifier *>(&m));
+      LineStyleGeometryModifier_GuidingLines &q =
+          *reinterpret_cast<LineStyleGeometryModifier_GuidingLines *>(new_m);
+      q.offset = p.offset;
       break;
     }
     case LS_MODIFIER_BLUEPRINT: {
-      LineStyleGeometryModifier_Blueprint *p =
-          reinterpret_cast<LineStyleGeometryModifier_Blueprint *>(
-              const_cast<LineStyleModifier *>(m));
-      LineStyleGeometryModifier_Blueprint *q =
-          reinterpret_cast<LineStyleGeometryModifier_Blueprint *>(new_m);
-      q->flags = p->flags;
-      q->rounds = p->rounds;
-      q->backbone_length = p->backbone_length;
-      q->random_radius = p->random_radius;
-      q->random_center = p->random_center;
-      q->random_backbone = p->random_backbone;
+      const LineStyleGeometryModifier_Blueprint &p =
+          *reinterpret_cast<LineStyleGeometryModifier_Blueprint *>(
+              const_cast<LineStyleModifier *>(&m));
+      LineStyleGeometryModifier_Blueprint &q =
+          *reinterpret_cast<LineStyleGeometryModifier_Blueprint *>(new_m);
+      q.flags = p.flags;
+      q.rounds = p.rounds;
+      q.backbone_length = p.backbone_length;
+      q.random_radius = p.random_radius;
+      q.random_center = p.random_center;
+      q.random_backbone = p.random_backbone;
       break;
     }
     case LS_MODIFIER_2D_OFFSET: {
-      LineStyleGeometryModifier_2DOffset *p =
-          reinterpret_cast<LineStyleGeometryModifier_2DOffset *>(
-              const_cast<LineStyleModifier *>(m));
-      LineStyleGeometryModifier_2DOffset *q =
-          reinterpret_cast<LineStyleGeometryModifier_2DOffset *>(new_m);
-      q->start = p->start;
-      q->end = p->end;
-      q->x = p->x;
-      q->y = p->y;
+      const LineStyleGeometryModifier_2DOffset &p =
+          *reinterpret_cast<LineStyleGeometryModifier_2DOffset *>(
+              const_cast<LineStyleModifier *>(&m));
+      LineStyleGeometryModifier_2DOffset &q =
+          *reinterpret_cast<LineStyleGeometryModifier_2DOffset *>(new_m);
+      q.start = p.start;
+      q.end = p.end;
+      q.x = p.x;
+      q.y = p.y;
       break;
     }
     case LS_MODIFIER_2D_TRANSFORM: {
-      LineStyleGeometryModifier_2DTransform *p =
-          reinterpret_cast<LineStyleGeometryModifier_2DTransform *>(
-              const_cast<LineStyleModifier *>(m));
-      LineStyleGeometryModifier_2DTransform *q =
-          reinterpret_cast<LineStyleGeometryModifier_2DTransform *>(new_m);
-      q->pivot = p->pivot;
-      q->scale_x = p->scale_x;
-      q->scale_y = p->scale_y;
-      q->angle = p->angle;
-      q->pivot_u = p->pivot_u;
-      q->pivot_x = p->pivot_x;
-      q->pivot_y = p->pivot_y;
+      const LineStyleGeometryModifier_2DTransform &p =
+          *reinterpret_cast<LineStyleGeometryModifier_2DTransform *>(
+              const_cast<LineStyleModifier *>(&m));
+      LineStyleGeometryModifier_2DTransform &q =
+          *reinterpret_cast<LineStyleGeometryModifier_2DTransform *>(new_m);
+      q.pivot = p.pivot;
+      q.scale_x = p.scale_x;
+      q.scale_y = p.scale_y;
+      q.angle = p.angle;
+      q.pivot_u = p.pivot_u;
+      q.pivot_x = p.pivot_x;
+      q.pivot_y = p.pivot_y;
       break;
     }
     case LS_MODIFIER_SIMPLIFICATION: {
-      LineStyleGeometryModifier_Simplification *p =
-          reinterpret_cast<LineStyleGeometryModifier_Simplification *>(
-              const_cast<LineStyleModifier *>(m));
-      LineStyleGeometryModifier_Simplification *q =
-          reinterpret_cast<LineStyleGeometryModifier_Simplification *>(new_m);
-      q->tolerance = p->tolerance;
+      const LineStyleGeometryModifier_Simplification &p =
+          *reinterpret_cast<LineStyleGeometryModifier_Simplification *>(
+              const_cast<LineStyleModifier *>(&m));
+      LineStyleGeometryModifier_Simplification &q =
+          *reinterpret_cast<LineStyleGeometryModifier_Simplification *>(new_m);
+      q.tolerance = p.tolerance;
       break;
     }
     default:
       return nullptr; /* unknown modifier type */
   }
-  add_to_modifier_list(&linestyle->geometry_modifiers, new_m);
+  add_to_modifier_list(&linestyle->geometry_modifiers, *new_m);
 
   return new_m;
 }
 
-int BKE_linestyle_geometry_modifier_remove(FreestyleLineStyle *linestyle, LineStyleModifier *m)
+int BKE_linestyle_geometry_modifier_remove(FreestyleLineStyle &linestyle, LineStyleModifier *m)
 {
-  if (BLI_findindex(&linestyle->geometry_modifiers, m) == -1) {
+  if (BLI_findindex(&linestyle.geometry_modifiers, m) == -1) {
     return -1;
   }
-  BLI_freelinkN(&linestyle->geometry_modifiers, m);
+  BLI_freelinkN(&linestyle.geometry_modifiers, m);
   return 0;
 }
 
-bool BKE_linestyle_color_modifier_move(FreestyleLineStyle *linestyle,
+bool BKE_linestyle_color_modifier_move(FreestyleLineStyle &linestyle,
                                        LineStyleModifier *modifier,
                                        int direction)
 {
-  return BLI_listbase_link_move(&linestyle->color_modifiers, modifier, direction);
+  return BLI_listbase_link_move(&linestyle.color_modifiers, modifier, direction);
 }
-bool BKE_linestyle_alpha_modifier_move(FreestyleLineStyle *linestyle,
+bool BKE_linestyle_alpha_modifier_move(FreestyleLineStyle &linestyle,
                                        LineStyleModifier *modifier,
                                        int direction)
 {
-  return BLI_listbase_link_move(&linestyle->alpha_modifiers, modifier, direction);
+  return BLI_listbase_link_move(&linestyle.alpha_modifiers, modifier, direction);
 }
-bool BKE_linestyle_thickness_modifier_move(FreestyleLineStyle *linestyle,
+bool BKE_linestyle_thickness_modifier_move(FreestyleLineStyle &linestyle,
                                            LineStyleModifier *modifier,
                                            int direction)
 {
-  return BLI_listbase_link_move(&linestyle->thickness_modifiers, modifier, direction);
+  return BLI_listbase_link_move(&linestyle.thickness_modifiers, modifier, direction);
 }
-bool BKE_linestyle_geometry_modifier_move(FreestyleLineStyle *linestyle,
+bool BKE_linestyle_geometry_modifier_move(FreestyleLineStyle &linestyle,
                                           LineStyleModifier *modifier,
                                           int direction)
 {
-  return BLI_listbase_link_move(&linestyle->geometry_modifiers, modifier, direction);
+  return BLI_listbase_link_move(&linestyle.geometry_modifiers, modifier, direction);
 }
 
-void BKE_linestyle_modifier_list_color_ramps(FreestyleLineStyle *linestyle,
-                                             ListBaseT<LinkData> *listbase)
+void BKE_linestyle_modifier_list_color_ramps(FreestyleLineStyle &linestyle,
+                                             ListBaseT<LinkData> &listbase)
 {
   ColorBand *color_ramp;
   LinkData *link;
 
-  listbase->clear_no_delete();
+  listbase.clear_no_delete();
 
-  for (LineStyleModifier &m : linestyle->color_modifiers) {
+  for (LineStyleModifier &m : linestyle.color_modifiers) {
     switch (m.type) {
       case LS_MODIFIER_ALONG_STROKE:
         color_ramp = (reinterpret_cast<LineStyleColorModifier_AlongStroke *>(&m))->color_ramp;
@@ -2037,16 +2038,16 @@ void BKE_linestyle_modifier_list_color_ramps(FreestyleLineStyle *linestyle,
     }
     link = MEM_new_zeroed<LinkData>("link to color ramp");
     link->data = color_ramp;
-    BLI_addtail(listbase, link);
+    BLI_addtail(&listbase, link);
   }
 }
 
-std::optional<std::string> BKE_linestyle_path_to_color_ramp(FreestyleLineStyle *linestyle,
+std::optional<std::string> BKE_linestyle_path_to_color_ramp(FreestyleLineStyle &linestyle,
                                                             const ColorBand *color_ramp)
 {
   bool found = false;
 
-  for (LineStyleModifier &m : linestyle->color_modifiers) {
+  for (LineStyleModifier &m : linestyle.color_modifiers) {
     switch (m.type) {
       case LS_MODIFIER_ALONG_STROKE:
         if (color_ramp == (reinterpret_cast<LineStyleColorModifier_AlongStroke *>(&m))->color_ramp)
@@ -2110,11 +2111,11 @@ std::optional<std::string> BKE_linestyle_path_to_color_ramp(FreestyleLineStyle *
   return std::nullopt;
 }
 
-bool BKE_linestyle_use_textures(FreestyleLineStyle *linestyle, const bool use_shading_nodes)
+bool BKE_linestyle_use_textures(const FreestyleLineStyle *linestyle, const bool use_shading_nodes)
 {
   if (use_shading_nodes) {
     if (linestyle && linestyle->use_nodes && linestyle->nodetree) {
-      for (bNode &node : linestyle->nodetree->nodes) {
+      for (const bNode &node : linestyle->nodetree->nodes) {
         if (node.typeinfo->nclass == NODE_CLASS_TEXTURE) {
           return true;
         }
@@ -2129,16 +2130,16 @@ bool BKE_linestyle_use_textures(FreestyleLineStyle *linestyle, const bool use_sh
   return false;
 }
 
-void BKE_linestyle_default_shader(const bContext *C, FreestyleLineStyle *linestyle)
+void BKE_linestyle_default_shader(const bContext *C, FreestyleLineStyle &linestyle)
 {
   bNode *uv_along_stroke, *input_texture, *output_linestyle;
   bNodeSocket *fromsock, *tosock;
   bNodeTree *ntree;
 
-  BLI_assert(linestyle->nodetree == nullptr);
+  BLI_assert(linestyle.nodetree == nullptr);
 
-  ntree = bke::node_tree_add_tree_embedded(
-      nullptr, &linestyle->id, "stroke_shader", "ShaderNodeTree");
+  ntree = &bke::node_tree_add_tree_embedded(
+      nullptr, &linestyle.id, "stroke_shader", "ShaderNodeTree");
 
   uv_along_stroke = bke::node_add_static_node(C, *ntree, SH_NODE_UVALONGSTROKE);
   uv_along_stroke->location[0] = -200.0f;

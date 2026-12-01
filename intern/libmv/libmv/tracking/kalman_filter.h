@@ -58,11 +58,11 @@ class KalmanFilter {
         default_measurement_covariance_(default_measurement_covariance) {}
 
   // Advances the system according to the current state estimate.
-  void Step(State* state) const {
-    state->mean = state_transition_matrix_ * state->mean;
-    state->covariance = state_transition_matrix_ * state->covariance *
-                            state_transition_matrix_.transpose() +
-                        process_covariance_;
+  void Step(State& state) const {
+    state.mean = state_transition_matrix_ * state.mean;
+    state.covariance = state_transition_matrix_ * state.covariance *
+                           state_transition_matrix_.transpose() +
+                       process_covariance_;
   }
 
   // Updates a state with a new measurement.

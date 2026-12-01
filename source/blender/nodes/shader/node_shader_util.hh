@@ -44,20 +44,20 @@ struct GPUMaterial;
 bool sh_node_poll_default(const bke::bNodeType *ntype,
                           const bNodeTree *ntree,
                           const char **r_disabled_hint);
-void sh_node_type_base(bke::bNodeType *ntype,
+void sh_node_type_base(bke::bNodeType &ntype,
                        UString idname,
                        std::optional<int16_t> legacy_type = std::nullopt);
-void sh_geo_node_type_base(bke::bNodeType *ntype,
+void sh_geo_node_type_base(bke::bNodeType &ntype,
                            UString idname,
                            std::optional<int16_t> legacy_type = std::nullopt);
-void common_node_type_base(bke::bNodeType *ntype,
+void common_node_type_base(bke::bNodeType &ntype,
                            UString idname,
                            std::optional<int16_t> legacy_type = std::nullopt);
-bool line_style_shader_nodes_poll(const bContext *C);
-bool world_shader_nodes_poll(const bContext *C);
-bool object_shader_nodes_poll(const bContext *C);
-bool object_cycles_shader_nodes_poll(const bContext *C);
-bool object_eevee_shader_nodes_poll(const bContext *C);
+bool line_style_shader_nodes_poll(const bContext &C);
+bool world_shader_nodes_poll(const bContext &C);
+bool object_shader_nodes_poll(const bContext &C);
+bool object_cycles_shader_nodes_poll(const bContext &C);
+bool object_eevee_shader_nodes_poll(const bContext &C);
 
 /* ********* exec data struct, remains internal *********** */
 
@@ -66,29 +66,29 @@ struct XYZ_to_RGB /* Transposed #imbuf_xyz_to_rgb, passed as 3x vec3. */
   float r[3], g[3], b[3];
 };
 
-void node_gpu_stack_from_data(GPUNodeStack *gs, bNodeSocket *socket, bNodeStack *ns);
-void node_data_from_gpu_stack(bNodeStack *ns, GPUNodeStack *gs);
-void node_shader_gpu_bump_tex_coord(GPUMaterial *mat, bNode *node, GPUNodeLink **link);
-void node_shader_gpu_default_tex_coord(GPUMaterial *mat, bNode *node, GPUNodeLink **link);
-void node_shader_gpu_tex_mapping(GPUMaterial *mat,
-                                 bNode *node,
+void node_gpu_stack_from_data(GPUNodeStack &gs, const bNodeSocket &socket, bNodeStack *ns);
+void node_data_from_gpu_stack(bNodeStack &ns, GPUNodeStack &gs);
+void node_shader_gpu_bump_tex_coord(GPUMaterial &mat, const bNode &node, GPUNodeLink **link);
+void node_shader_gpu_default_tex_coord(GPUMaterial &mat, const bNode &node, GPUNodeLink **link);
+void node_shader_gpu_tex_mapping(GPUMaterial &mat,
+                                 bNode &node,
                                  GPUNodeStack *in,
-                                 GPUNodeStack *out);
+                                 const GPUNodeStack *out);
 
-bNodeTreeExec *ntreeShaderBeginExecTree_internal(bNodeExecContext *context,
-                                                 bNodeTree *ntree,
+bNodeTreeExec &ntreeShaderBeginExecTree_internal(const bNodeExecContext &context,
+                                                 bNodeTree &ntree,
                                                  bNodeInstanceKey parent_key);
-void ntreeShaderEndExecTree_internal(bNodeTreeExec *exec);
+void ntreeShaderEndExecTree_internal(bNodeTreeExec &exec);
 
 /* If depth_level is not null, only nodes where `node->runtime->tmp_flag == depth_level` will be
  * executed. This allows finer control over node execution order without modifying the tree
  * topology. */
-void ntreeExecGPUNodes(bNodeTreeExec *exec,
-                       GPUMaterial *mat,
-                       bNode *output_node,
+void ntreeExecGPUNodes(bNodeTreeExec &exec,
+                       GPUMaterial &mat,
+                       const bNode *output_node,
                        const int *depth_level = nullptr);
 
-void get_XYZ_to_RGB_for_gpu(XYZ_to_RGB *data);
+void get_XYZ_to_RGB_for_gpu(XYZ_to_RGB &data);
 
 /* Link search callback that ignores the "Weight" socket in shader nodes.
  * These sockets are never available and must be ignored to avoid invalid link operations. */

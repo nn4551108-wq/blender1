@@ -85,12 +85,12 @@ struct tGPspoint {
  * \note This is the original (#G.main) copy of the data-block, stored in files.
  * Do not use for reading evaluated copies of GP Objects data.
  */
-bGPdata *ED_annotation_data_get_active(const bContext *C);
+bGPdata *ED_annotation_data_get_active(const bContext &C);
 /**
  * Get pointer to active Grease Pencil data-block,
  * and an RNA-pointer to trace back to whatever owns it.
  */
-bGPdata **ED_annotation_data_get_pointers(const bContext *C, PointerRNA *r_ptr);
+bGPdata **ED_annotation_data_get_pointers(const bContext &C, PointerRNA *r_ptr);
 /**
  * Get pointer to active Grease Pencil data-block for annotations,
  * and an RNA-pointer to trace back to whatever owns it,
@@ -113,7 +113,7 @@ bool ED_gpencil_stroke_can_use_direct(const ScrArea *area, const bGPDstroke *gps
 
 /* ----------- Grease Pencil Operators ----------------- */
 
-void ED_keymap_gpencil_legacy(wmKeyConfig *keyconf);
+void ED_keymap_gpencil_legacy(wmKeyConfig &keyconf);
 
 void ED_operatortypes_gpencil_legacy();
 
@@ -123,7 +123,7 @@ void ED_operatortypes_gpencil_legacy();
 /**
  * Draw grease-pencil sketches to specified 2d-view that uses `ibuf` corrections.
  */
-void ED_annotation_draw_2dimage(const bContext *C);
+void ED_annotation_draw_2dimage(const bContext &C);
 /**
  * Draw grease-pencil sketches to specified 2d-view
  * assuming that matrices are already set correctly.
@@ -131,16 +131,16 @@ void ED_annotation_draw_2dimage(const bContext *C);
  * \note This gets called twice - first time with onlyv2d=true to draw 'canvas' strokes,
  * second time with onlyv2d=false for screen-aligned strokes.
  */
-void ED_annotation_draw_view2d(const bContext *C, bool onlyv2d);
+void ED_annotation_draw_view2d(const bContext &C, bool onlyv2d);
 /**
  * Draw annotations sketches to specified 3d-view assuming that matrices are already set correctly.
  * NOTE: this gets called twice - first time with only3d=true to draw 3d-strokes,
  * second time with only3d=false for screen-aligned strokes.
  */
 void ED_annotation_draw_view3d(
-    Scene *scene, Depsgraph *depsgraph, View3D *v3d, ARegion *region, bool only3d);
+    Scene &scene, const Depsgraph *depsgraph, const View3D *v3d, ARegion &region, bool only3d);
 void ED_annotation_draw_ex(
-    Scene *scene, bGPdata *gpd, int winx, int winy, int cfra, char spacetype);
+    Scene *scene, bGPdata &gpd, int winx, int winy, int cfra, char spacetype);
 
 /* ----------- Grease-Pencil AnimEdit API ------------------ */
 /**
@@ -152,7 +152,9 @@ bool ED_gpencil_layer_frames_looper(bGPDlayer *gpl,
 /**
  * Make a listing all the gp-frames in a layer as cfraelems.
  */
-void ED_gpencil_layer_make_cfra_list(bGPDlayer *gpl, ListBaseT<CfraElem> *elems, bool onlysel);
+void ED_gpencil_layer_make_cfra_list(const bGPDlayer *gpl,
+                                     ListBaseT<CfraElem> *elems,
+                                     bool onlysel);
 
 /**
  * Check if one of the frames in this layer is selected.
@@ -172,7 +174,7 @@ void ED_gpencil_layer_frames_select_box(bGPDlayer *gpl,
 /**
  * Select the frames in this layer that occur within the lasso/circle region specified.
  */
-void ED_gpencil_layer_frames_select_region(KeyframeEditData *ked,
+void ED_gpencil_layer_frames_select_region(const KeyframeEditData &ked,
                                            bGPDlayer *gpl,
                                            eEditKeyframes_Validate tool,
                                            eEditKeyframes_Select select_mode);
@@ -188,7 +190,7 @@ void ED_gpencil_select_frame(bGPDlayer *gpl, int selx, eEditKeyframes_Select sel
 /**
  * Set the layer's channel as active
  */
-void ED_gpencil_set_active_channel(bGPdata *gpd, bGPDlayer *gpl);
+void ED_gpencil_set_active_channel(bGPdata *gpd, bGPDlayer &gpl);
 
 /**
  * Delete selected frames.
@@ -226,11 +228,11 @@ void ED_gpencil_anim_copybuf_free();
  *
  * Returns whether the copy operation was successful or not.
  */
-bool ED_gpencil_anim_copybuf_copy(bAnimContext *ac);
+bool ED_gpencil_anim_copybuf_copy(bAnimContext &ac);
 /**
  * Pastes keyframes from buffer, and reports success.
  */
-bool ED_gpencil_anim_copybuf_paste(bAnimContext *ac, short offset_mode);
+bool ED_gpencil_anim_copybuf_paste(bAnimContext &ac, short offset_mode);
 
 /* ----------- Add Primitive Utilities -------------- */
 
@@ -241,8 +243,8 @@ bool ED_gpencil_anim_copybuf_paste(bAnimContext *ac, short offset_mode);
  * size is enough to save all points of the stroke.
  */
 tGPspoint *ED_gpencil_sbuffer_ensure(tGPspoint *buffer_array,
-                                     int *buffer_size,
-                                     int *buffer_used,
+                                     int &buffer_size,
+                                     int &buffer_used,
                                      bool clear);
 
 }  // namespace blender

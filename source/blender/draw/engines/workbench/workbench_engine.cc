@@ -104,9 +104,9 @@ class Instance : public DrawEngine {
     bool scene_updated = assign_if_different(depsgraph_last_update_,
                                              DEG_get_update_count(depsgraph));
 
-    scene_state_.init(this->draw_ctx, scene_updated, camera_ob);
+    scene_state_.init(*this->draw_ctx, scene_updated, camera_ob);
     shadow_ps_.init(scene_state_, resources_);
-    resources_.init(scene_state_, this->draw_ctx);
+    resources_.init(scene_state_, *this->draw_ctx);
 
     outline_ps_.init(scene_state_);
     dof_ps_.init(scene_state_, this->draw_ctx);
@@ -136,7 +136,7 @@ class Instance : public DrawEngine {
     shadow_ps_.end_sync();
   }
 
-  Material get_material(ObjectRef ob_ref, eV3DShadingColorType color_type, int slot = 0)
+  Material get_material(ObjectRef ob_ref, eV3DShadingColorType color_type, int slot = 0) const
   {
     switch (color_type) {
       case V3D_SHADING_OBJECT_COLOR:
@@ -150,7 +150,7 @@ class Instance : public DrawEngine {
       case V3D_SHADING_TEXTURE_COLOR:
         ATTR_FALLTHROUGH;
       case V3D_SHADING_MATERIAL_COLOR:
-        if (blender::Material *_mat = BKE_object_material_get_eval(ob_ref.object, slot + 1)) {
+        if (blender::Material *_mat = BKE_object_material_get_eval(*ob_ref.object, slot + 1)) {
           return Material(*_mat);
         }
         ATTR_FALLTHROUGH;
@@ -165,25 +165,25 @@ class Instance : public DrawEngine {
       return;
     }
 
-    Object *ob = ob_ref.object;
+    Object &ob = *ob_ref.object;
     if (!DRW_object_is_renderable(ob)) {
       return;
     }
 
-    ObjectState object_state = ObjectState(this->draw_ctx, scene_state_, resources_, ob, manager);
+    ObjectState object_state = ObjectState(*this->draw_ctx, scene_state_, resources_, ob, manager);
 
     bool is_object_data_visible = (DRW_object_visibility_in_active_context(ob) &
                                    OB_VISIBLE_SELF) &&
-                                  (ob->dt >= OB_SOLID || draw_ctx->is_scene_render());
+                                  (ob.dt >= OB_SOLID || draw_ctx->is_scene_render());
 
-    if (!(ob->base_flag & BASE_FROM_DUPLI)) {
+    if (!(ob.base_flag & BASE_FROM_DUPLI)) {
       ModifierData *md = BKE_modifiers_findby_type(ob, eModifierType_Fluid);
-      if (md && BKE_modifier_is_enabled(scene_state_.scene, md, eModifierMode_Realtime)) {
-        FluidModifierData *fmd = reinterpret_cast<FluidModifierData *>(md);
-        if (fmd->domain) {
-          volume_ps_.object_sync_modifier(manager, resources_, scene_state_, ob_ref, md);
+      if (md && BKE_modifier_is_enabled(scene_state_.scene, *md, eModifierMode_Realtime)) {
+        const FluidModifierData &fmd = *reinterpret_cast<FluidModifierData *>(md);
+        if (fmd.domain) {
+          volume_ps_.object_sync_modifier(manager, resources_, scene_state_, ob_ref, *md);
 
-          if (fmd->domain->type == FLUID_DOMAIN_TYPE_GAS) {
+          if (fmd.domain->type == FLUID_DOMAIN_TYPE_GAS) {
             /* Do not draw solid in this case. */
             is_object_data_visible = false;
           }
@@ -199,18 +199,18 @@ class Instance : public DrawEngine {
         this->sculpt_sync(manager, ob_ref, handle, object_state);
         emitter_handle = handle;
       }
-      else if (ob->type == OB_MESH) {
+      else if (ob.type == OB_MESH) {
         ResourceHandleRange handle = manager.unique_handle(ob_ref);
         this->mesh_sync(manager, ob_ref, handle, object_state);
         emitter_handle = handle;
       }
-      else if (ob->type == OB_POINTCLOUD) {
+      else if (ob.type == OB_POINTCLOUD) {
         this->pointcloud_sync(manager, ob_ref, object_state);
       }
-      else if (ob->type == OB_CURVES) {
+      else if (ob.type == OB_CURVES) {
         this->curves_sync(manager, ob_ref, object_state);
       }
-      else if (ob->type == OB_VOLUME) {
+      else if (ob.type == OB_VOLUME) {
         if (scene_state_.shading.type != OB_WIRE) {
           volume_ps_.object_sync_volume(manager,
                                         resources_,
@@ -221,27 +221,27 @@ class Instance : public DrawEngine {
       }
     }
 
-    if (ob->type == OB_MESH && ob->modifiers.first() != nullptr) {
-      for (ModifierData &md : ob->modifiers) {
+    if (ob.type == OB_MESH && ob.modifiers.first() != nullptr) {
+      for (ModifierData &md : ob.modifiers) {
         if (md.type != eModifierType_ParticleSystem) {
           continue;
         }
         ParticleSystem *psys = (reinterpret_cast<ParticleSystemModifierData *>(&md))->psys;
-        if (!DRW_object_is_visible_psys_in_active_context(ob, psys)) {
+        if (!DRW_object_is_visible_psys_in_active_context(&ob, psys)) {
           continue;
         }
-        ParticleSettings *part = psys->part;
-        const int draw_as = (part->draw_as == PART_DRAW_REND) ? part->ren_as : part->draw_as;
+        const ParticleSettings &part = *psys->part;
+        const int draw_as = (part.draw_as == PART_DRAW_REND) ? part.ren_as : part.draw_as;
 
         if (draw_as == PART_DRAW_PATH) {
-          this->hair_sync(manager, ob_ref, emitter_handle, object_state, psys, &md);
+          this->hair_sync(manager, ob_ref, emitter_handle, object_state, *psys, &md);
         }
       }
     }
   }
 
   template<typename F>
-  void draw_to_mesh_pass(ObjectRef &ob_ref, bool is_transparent, F draw_callback)
+  void draw_to_mesh_pass(const ObjectRef &ob_ref, bool is_transparent, F draw_callback)
   {
     const bool in_front = (ob_ref.object->dtx & OB_DRAW_IN_FRONT) != 0;
 
@@ -265,8 +265,8 @@ class Instance : public DrawEngine {
     }
   }
 
-  void draw_mesh(ObjectRef &ob_ref,
-                 Material &material,
+  void draw_mesh(const ObjectRef &ob_ref,
+                 const Material &material,
                  draw::Batch *batch,
                  ResourceHandleRange handle,
                  const MaterialTexture *texture = nullptr,
@@ -296,11 +296,11 @@ class Instance : public DrawEngine {
 
       Span<draw::Batch *> batches;
       if (object_state.color_type == V3D_SHADING_TEXTURE_COLOR) {
-        batches = DRW_cache_mesh_surface_texpaint_get(ob_ref.object);
+        batches = DRW_cache_mesh_surface_texpaint_get(*ob_ref.object);
       }
       else {
         batches = DRW_cache_object_surface_material_get(
-            ob_ref.object, this->get_dummy_gpu_materials(material_count));
+            *ob_ref.object, this->get_dummy_gpu_materials(material_count));
       }
 
       if (!batches.is_empty()) {
@@ -326,18 +326,18 @@ class Instance : public DrawEngine {
     else {
       draw::Batch *batch;
       if (object_state.color_type == V3D_SHADING_TEXTURE_COLOR) {
-        batch = DRW_cache_mesh_surface_texpaint_single_get(ob_ref.object);
+        batch = DRW_cache_mesh_surface_texpaint_single_get(*ob_ref.object);
       }
       else if (object_state.color_type == V3D_SHADING_VERTEX_COLOR) {
         if (ob_ref.object->mode & OB_MODE_VERTEX_PAINT) {
-          batch = DRW_cache_mesh_surface_vertpaint_get(ob_ref.object);
+          batch = DRW_cache_mesh_surface_vertpaint_get(*ob_ref.object);
         }
         else {
-          batch = DRW_cache_mesh_surface_sculptcolors_get(ob_ref.object);
+          batch = DRW_cache_mesh_surface_sculptcolors_get(*ob_ref.object);
         }
       }
       else {
-        batch = DRW_cache_object_surface_get(ob_ref.object);
+        batch = DRW_cache_object_surface_get(*ob_ref.object);
       }
 
       if (batch) {
@@ -367,7 +367,7 @@ class Instance : public DrawEngine {
     }
 
     if (object_state.use_per_material_batches) {
-      for (SculptBatch &batch : sculpt_batches_get(ob_ref.object, features)) {
+      for (SculptBatch &batch : sculpt_batches_get(*ob_ref.object, features)) {
         Material mat = this->get_material(ob_ref, object_state.color_type, batch.material_slot);
         if (scene_state_.show_paint_bvh_debug) {
           mat.base_color = batch.debug_color();
@@ -384,7 +384,7 @@ class Instance : public DrawEngine {
     }
     else {
       Material mat = this->get_material(ob_ref, object_state.color_type);
-      for (SculptBatch &batch : sculpt_batches_get(ob_ref.object, features)) {
+      for (SculptBatch &batch : sculpt_batches_get(*ob_ref.object, features)) {
         if (scene_state_.show_paint_bvh_debug) {
           mat.base_color = batch.debug_color();
         }
@@ -394,7 +394,7 @@ class Instance : public DrawEngine {
     }
   }
 
-  void pointcloud_sync(Manager &manager, ObjectRef &ob_ref, const ObjectState &object_state)
+  void pointcloud_sync(Manager &manager, const ObjectRef &ob_ref, const ObjectState &object_state)
   {
     ResourceHandleRange handle = manager.unique_handle(ob_ref);
 
@@ -402,7 +402,7 @@ class Instance : public DrawEngine {
     resources_.material_buf.append(mat);
     int material_index = resources_.material_buf.size() - 1;
 
-    const bool is_gsplat = pointcloud_is_gsplat(ob_ref.object);
+    const bool is_gsplat = pointcloud_is_gsplat(*ob_ref.object);
     const bool has_transparency = mat.is_transparent();
 
     this->draw_to_mesh_pass(ob_ref, has_transparency, [&](MeshPass &mesh_pass) {
@@ -418,16 +418,16 @@ class Instance : public DrawEngine {
                  ObjectRef &ob_ref,
                  ResourceHandle emitter_handle,
                  const ObjectState &object_state,
-                 ParticleSystem *psys,
+                 ParticleSystem &psys,
                  ModifierData *md)
   {
     ResourceHandle handle = manager.resource_handle_for_psys(ob_ref,
                                                              ob_ref.object->object_to_world());
 
-    Material mat = this->get_material(ob_ref, object_state.color_type, psys->part->omat - 1);
+    Material mat = this->get_material(ob_ref, object_state.color_type, psys.part->omat - 1);
     MaterialTexture texture;
     if (object_state.color_type == V3D_SHADING_TEXTURE_COLOR) {
-      texture = MaterialTexture(manager, ob_ref.object, psys->part->omat - 1);
+      texture = MaterialTexture(manager, ob_ref.object, psys.part->omat - 1);
     }
     resources_.material_buf.append(mat);
     int material_index = resources_.material_buf.size() - 1;
@@ -477,7 +477,7 @@ class Instance : public DrawEngine {
     if (!needs_depth_in_front || opaque_ps_.gbuffer_in_front_ps_.is_empty()) {
       resources_.clear_in_front_fb.ensure(GPU_ATTACHMENT_TEXTURE(depth_in_front_tx));
       resources_.clear_in_front_fb.bind();
-      GPU_framebuffer_clear_depth_stencil(resources_.clear_in_front_fb, 1.0f, 0x00);
+      GPU_framebuffer_clear_depth_stencil(*resources_.clear_in_front_fb, 1.0f, 0x00);
     }
 
     resources_.depth_tx.wrap(depth_tx);
@@ -508,8 +508,8 @@ class Instance : public DrawEngine {
                                id_attachment);
     resources_.clear_fb.bind();
     std::array<double4, 2> clear_colors = {double4(scene_state_.background_color), double4(0.0f)};
-    GPU_framebuffer_multi_clear(resources_.clear_fb, clear_colors);
-    GPU_framebuffer_clear_depth_stencil(resources_.clear_fb, 1.0f, 0x00);
+    GPU_framebuffer_multi_clear(*resources_.clear_fb, clear_colors);
+    GPU_framebuffer_clear_depth_stencil(*resources_.clear_fb, 1.0f, 0x00);
 
     opaque_ps_.draw(
         manager, view_, resources_, resolution, scene_state_.draw_shadows ? &shadow_ps_ : nullptr);
@@ -545,14 +545,14 @@ class Instance : public DrawEngine {
 
   void draw(Manager &manager) final
   {
-    DefaultTextureList *dtxl = draw_ctx->viewport_texture_list_get();
+    DefaultTextureList &dtxl = *draw_ctx->viewport_texture_list_get();
 
     DRW_submission_start();
     if (draw_ctx->is_viewport_image_render()) {
-      draw_image_render(manager, dtxl->depth, dtxl->depth_in_front, dtxl->color);
+      draw_image_render(manager, dtxl.depth, dtxl.depth_in_front, dtxl.color);
     }
     else {
-      draw_viewport(manager, dtxl->depth, dtxl->depth_in_front, dtxl->color);
+      draw_viewport(manager, dtxl.depth, dtxl.depth_in_front, dtxl.color);
     }
     DRW_submission_end();
   }
@@ -582,7 +582,7 @@ class Instance : public DrawEngine {
       if (i != 0) {
         scene_state_.sample = i;
         /* Re-sync anything dependent on scene_state.sample. */
-        resources_.init(scene_state_, draw_ctx);
+        resources_.init(scene_state_, *draw_ctx);
         dof_ps_.init(scene_state_, draw_ctx);
         anti_aliasing_ps_.sync(scene_state_, resources_);
       }
@@ -599,9 +599,9 @@ class Instance : public DrawEngine {
   }
 };
 
-DrawEngine *Engine::create_instance()
+DrawEngine &Engine::create_instance() const
 {
-  return new Instance();
+  return *new Instance();
 }
 
 void Engine::free_static()
@@ -617,70 +617,69 @@ void Engine::free_static()
 
 /* RENDER */
 
-static bool workbench_render_framebuffers_init(const DRWContext *draw_ctx)
+static bool workbench_render_framebuffers_init(const DRWContext &draw_ctx)
 {
   /* For image render, allocate own buffers because we don't have a viewport. */
-  const float2 viewport_size = draw_ctx->viewport_size_get();
+  const float2 viewport_size = draw_ctx.viewport_size_get();
   const int2 size = {int(viewport_size.x), int(viewport_size.y)};
 
-  DefaultTextureList *dtxl = draw_ctx->viewport_texture_list_get();
+  DefaultTextureList &dtxl = *draw_ctx.viewport_texture_list_get();
 
   /* When doing a multi view rendering the first view will allocate the buffers
    * the other views will reuse these buffers */
-  if (dtxl->color == nullptr) {
-    BLI_assert(dtxl->depth == nullptr);
+  if (dtxl.color == nullptr) {
+    BLI_assert(dtxl.depth == nullptr);
     eGPUTextureUsage usage = GPU_TEXTURE_USAGE_GENERAL;
-    dtxl->color = GPU_texture_create_2d(
+    dtxl.color = GPU_texture_create_2d(
         "txl.color", size.x, size.y, 1, gpu::TextureFormat::SFLOAT_16_16_16_16, usage, nullptr);
-    dtxl->depth = GPU_texture_create_2d("txl.depth",
-                                        size.x,
-                                        size.y,
-                                        1,
-                                        gpu::TextureFormat::SFLOAT_32_DEPTH_UINT_8,
-                                        usage,
-                                        nullptr);
-    dtxl->depth_in_front = GPU_texture_create_2d("txl.depth_in_front",
-                                                 size.x,
-                                                 size.y,
-                                                 1,
-                                                 gpu::TextureFormat::SFLOAT_32_DEPTH_UINT_8,
-                                                 usage,
-                                                 nullptr);
+    dtxl.depth = GPU_texture_create_2d("txl.depth",
+                                       size.x,
+                                       size.y,
+                                       1,
+                                       gpu::TextureFormat::SFLOAT_32_DEPTH_UINT_8,
+                                       usage,
+                                       nullptr);
+    dtxl.depth_in_front = GPU_texture_create_2d("txl.depth_in_front",
+                                                size.x,
+                                                size.y,
+                                                1,
+                                                gpu::TextureFormat::SFLOAT_32_DEPTH_UINT_8,
+                                                usage,
+                                                nullptr);
   }
 
-  if (!(dtxl->depth && dtxl->color && dtxl->depth_in_front)) {
+  if (!(dtxl.depth && dtxl.color && dtxl.depth_in_front)) {
     return false;
   }
 
-  DefaultFramebufferList *dfbl = draw_ctx->viewport_framebuffer_list_get();
+  DefaultFramebufferList &dfbl = *draw_ctx.viewport_framebuffer_list_get();
 
   GPU_framebuffer_ensure_config(
-      &dfbl->default_fb,
-      {GPU_ATTACHMENT_TEXTURE(dtxl->depth), GPU_ATTACHMENT_TEXTURE(dtxl->color)});
+      &dfbl.default_fb, {GPU_ATTACHMENT_TEXTURE(dtxl.depth), GPU_ATTACHMENT_TEXTURE(dtxl.color)});
 
-  GPU_framebuffer_ensure_config(&dfbl->depth_only_fb,
-                                {GPU_ATTACHMENT_TEXTURE(dtxl->depth), GPU_ATTACHMENT_NONE});
+  GPU_framebuffer_ensure_config(&dfbl.depth_only_fb,
+                                {GPU_ATTACHMENT_TEXTURE(dtxl.depth), GPU_ATTACHMENT_NONE});
 
-  GPU_framebuffer_ensure_config(&dfbl->color_only_fb,
-                                {GPU_ATTACHMENT_NONE, GPU_ATTACHMENT_TEXTURE(dtxl->color)});
+  GPU_framebuffer_ensure_config(&dfbl.color_only_fb,
+                                {GPU_ATTACHMENT_NONE, GPU_ATTACHMENT_TEXTURE(dtxl.color)});
 
-  return GPU_framebuffer_check_valid(dfbl->default_fb, nullptr) &&
-         GPU_framebuffer_check_valid(dfbl->color_only_fb, nullptr) &&
-         GPU_framebuffer_check_valid(dfbl->depth_only_fb, nullptr);
+  return GPU_framebuffer_check_valid(*dfbl.default_fb, nullptr) &&
+         GPU_framebuffer_check_valid(*dfbl.color_only_fb, nullptr) &&
+         GPU_framebuffer_check_valid(*dfbl.depth_only_fb, nullptr);
 }
 
-static void write_render_color_output(RenderLayer *layer,
+static void write_render_color_output(RenderLayer &layer,
                                       const char *viewname,
                                       gpu::FrameBuffer *fb,
-                                      const rcti *rect)
+                                      const rcti &rect)
 {
   RenderPass *rp = RE_pass_find_by_name(layer, RE_PASSNAME_COMBINED, viewname);
   if (rp) {
-    GPU_framebuffer_bind(fb);
-    GPU_framebuffer_read_color(fb,
-                               rect->xmin,
-                               rect->ymin,
-                               BLI_rcti_size_x(rect),
+    GPU_framebuffer_bind(*fb);
+    GPU_framebuffer_read_color(*fb,
+                               rect.xmin,
+                               rect.ymin,
+                               BLI_rcti_size_x(&rect),
                                BLI_rcti_size_y(rect),
                                4,
                                0,
@@ -689,24 +688,24 @@ static void write_render_color_output(RenderLayer *layer,
   }
 }
 
-static void write_render_z_output(RenderLayer *layer,
+static void write_render_z_output(RenderLayer &layer,
                                   const char *viewname,
                                   gpu::FrameBuffer *fb,
-                                  const rcti *rect,
+                                  const rcti &rect,
                                   const float4x4 &winmat)
 {
   RenderPass *rp = RE_pass_find_by_name(layer, RE_PASSNAME_DEPTH, viewname);
   if (rp) {
-    GPU_framebuffer_bind(fb);
-    GPU_framebuffer_read_depth(fb,
-                               rect->xmin,
-                               rect->ymin,
-                               BLI_rcti_size_x(rect),
+    GPU_framebuffer_bind(*fb);
+    GPU_framebuffer_read_depth(*fb,
+                               rect.xmin,
+                               rect.ymin,
+                               BLI_rcti_size_x(&rect),
                                BLI_rcti_size_y(rect),
                                GPU_DATA_FLOAT,
                                rp->ibuf->float_data_for_write());
 
-    int pix_num = BLI_rcti_size_x(rect) * BLI_rcti_size_y(rect);
+    int pix_num = BLI_rcti_size_x(&rect) * BLI_rcti_size_y(rect);
 
     /* Convert GPU depth [0..1] to view Z [near..far] */
     if (draw::View::default_get().is_persp()) {
@@ -741,7 +740,7 @@ static void write_render_z_output(RenderLayer *layer,
 static void workbench_render_to_image(RenderEngine *engine, RenderLayer *layer, const rcti rect)
 {
   using namespace blender::draw;
-  const DRWContext *draw_ctx = DRW_context_get();
+  const DRWContext &draw_ctx = *DRW_context_get();
 
   if (!workbench_render_framebuffers_init(draw_ctx)) {
     RE_engine_report(engine, RPT_ERROR, "Failed to allocate GPU buffers");
@@ -749,18 +748,18 @@ static void workbench_render_to_image(RenderEngine *engine, RenderLayer *layer, 
   }
 
   /* Setup */
-  DefaultFramebufferList *dfbl = draw_ctx->viewport_framebuffer_list_get();
-  Depsgraph *depsgraph = draw_ctx->depsgraph;
+  DefaultFramebufferList &dfbl = *draw_ctx.viewport_framebuffer_list_get();
+  Depsgraph *depsgraph = draw_ctx.depsgraph;
 
   workbench::Instance instance;
 
   /* TODO(sergey): Shall render hold pointer to an evaluated camera instead? */
-  Object *camera_ob = DEG_get_evaluated(depsgraph, RE_GetCamera(engine->re));
+  Object &camera_ob = *DEG_get_evaluated(depsgraph, RE_GetCamera(*engine->re));
 
   /* Set the perspective, view and window matrix. */
   float4x4 winmat, viewmat, viewinv;
-  RE_GetCameraWindow(engine->re, camera_ob, winmat.ptr());
-  RE_GetCameraModelMatrix(engine->re, camera_ob, viewinv.ptr());
+  RE_GetCameraWindow(*engine->re, camera_ob, winmat.ptr());
+  RE_GetCameraModelMatrix(*engine->re, &camera_ob, viewinv.ptr());
   viewmat = math::invert(viewinv);
 
   /* Render */
@@ -768,7 +767,7 @@ static void workbench_render_to_image(RenderEngine *engine, RenderLayer *layer, 
   DRW_cache_restart();
   draw::View::default_set(float4x4(viewmat), float4x4(winmat));
 
-  instance.init(depsgraph, camera_ob);
+  instance.init(depsgraph, &camera_ob);
 
   draw::Manager &manager = *DRW_manager_get();
   manager.begin_sync();
@@ -777,41 +776,42 @@ static void workbench_render_to_image(RenderEngine *engine, RenderLayer *layer, 
   DRW_render_object_iter(
       engine,
       depsgraph,
-      [&](draw::ObjectRef &ob_ref, RenderEngine * /*engine*/, Depsgraph * /*depsgraph*/) {
-        instance.object_sync(ob_ref, manager);
-      });
+      [&](draw::ObjectRef &ob_ref,
+          const RenderEngine * /*engine*/,
+          const Depsgraph * /*depsgraph*/) { instance.object_sync(ob_ref, manager); });
   instance.end_sync();
 
   manager.end_sync();
 
   DRW_submission_start();
 
-  DefaultTextureList &dtxl = *draw_ctx->viewport_texture_list_get();
+  DefaultTextureList &dtxl = *draw_ctx.viewport_texture_list_get();
   instance.draw_image_render(manager, dtxl.depth, dtxl.depth_in_front, dtxl.color, engine);
 
   DRW_submission_end();
 
   /* Write image */
-  const char *viewname = RE_GetActiveRenderView(engine->re);
-  write_render_color_output(layer, viewname, dfbl->default_fb, &rect);
-  write_render_z_output(layer, viewname, dfbl->default_fb, &rect, winmat);
+  const char *viewname = RE_GetActiveRenderView(*engine->re);
+  write_render_color_output(*layer, viewname, dfbl.default_fb, rect);
+  write_render_z_output(*layer, viewname, dfbl.default_fb, rect, winmat);
 }
 
-static void workbench_render_update_passes(RenderEngine *engine,
+static void workbench_render_update_passes(RenderEngine &engine,
                                            Scene *scene,
                                            ViewLayer *view_layer)
 {
   if (view_layer->passflag & SCE_PASS_COMBINED) {
-    RE_engine_register_pass(engine, scene, view_layer, RE_PASSNAME_COMBINED, 4, "RGBA", SOCK_RGBA);
+    RE_engine_register_pass(
+        &engine, scene, view_layer, RE_PASSNAME_COMBINED, 4, "RGBA", SOCK_RGBA);
   }
   if (view_layer->passflag & SCE_PASS_DEPTH) {
-    RE_engine_register_pass(engine, scene, view_layer, RE_PASSNAME_DEPTH, 1, "Z", SOCK_FLOAT);
+    RE_engine_register_pass(&engine, scene, view_layer, RE_PASSNAME_DEPTH, 1, "Z", SOCK_FLOAT);
   }
 }
 
-static void workbench_render(RenderEngine *engine, Depsgraph *depsgraph)
+static void workbench_render(RenderEngine &engine, Depsgraph *depsgraph)
 {
-  DRW_render_to_image(engine, depsgraph, workbench_render_to_image, [](RenderResult *) {});
+  DRW_render_to_image(engine, depsgraph, workbench_render_to_image, [](const RenderResult *) {});
 }
 
 RenderEngineType DRW_engine_viewport_workbench_type = {

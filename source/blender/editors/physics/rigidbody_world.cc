@@ -41,12 +41,12 @@ namespace blender {
 /* check if there is an active rigid body world */
 static bool rigidbody_world_active_poll(bContext *C)
 {
-  Scene *scene = CTX_data_scene(C);
+  const Scene *scene = CTX_data_scene(C);
   return (scene && scene->rigidbody_world);
 }
 static bool rigidbody_world_add_poll(bContext *C)
 {
-  Scene *scene = CTX_data_scene(C);
+  const Scene *scene = CTX_data_scene(C);
   return (scene && scene->rigidbody_world == nullptr);
 }
 
@@ -58,16 +58,16 @@ static bool rigidbody_world_add_poll(bContext *C)
 static wmOperatorStatus rigidbody_world_add_exec(bContext *C, wmOperator * /*op*/)
 {
   Main *bmain = CTX_data_main(C);
-  Scene *scene = CTX_data_scene(C);
+  Scene &scene = *CTX_data_scene(C);
   RigidBodyWorld *rbw;
 
-  rbw = BKE_rigidbody_create_world(scene);
+  rbw = BKE_rigidbody_create_world(&scene);
   //  BKE_rigidbody_validate_sim_world(scene, rbw, false);
-  scene->rigidbody_world = rbw;
+  scene.rigidbody_world = rbw;
 
   /* Full rebuild of DEG! */
   DEG_relations_tag_update(bmain);
-  DEG_id_tag_update_ex(bmain, &scene->id, ID_RECALC_ANIMATION);
+  DEG_id_tag_update_ex(bmain, &scene.id, ID_RECALC_ANIMATION);
 
   return OPERATOR_FINISHED;
 }
@@ -93,7 +93,7 @@ static wmOperatorStatus rigidbody_world_remove_exec(bContext *C, wmOperator *op)
 {
   Main *bmain = CTX_data_main(C);
   Scene *scene = CTX_data_scene(C);
-  RigidBodyWorld *rbw = scene->rigidbody_world;
+  const RigidBodyWorld *rbw = scene->rigidbody_world;
 
   /* sanity checks */
   if (ELEM(nullptr, scene, rbw)) {
@@ -101,7 +101,7 @@ static wmOperatorStatus rigidbody_world_remove_exec(bContext *C, wmOperator *op)
     return OPERATOR_CANCELLED;
   }
 
-  BKE_rigidbody_free_world(scene);
+  BKE_rigidbody_free_world(*scene);
 
   /* Full rebuild of DEG! */
   DEG_relations_tag_update(bmain);
@@ -142,7 +142,7 @@ static wmOperatorStatus rigidbody_world_export_exec(bContext *C, wmOperator *op)
     BKE_report(op->reports, RPT_ERROR, "No Rigid Body World to export");
     return OPERATOR_CANCELLED;
   }
-  rbDynamicsWorld *physics_world = BKE_rigidbody_world_physics(rbw);
+  rbDynamicsWorld *physics_world = BKE_rigidbody_world_physics(*rbw);
   if (physics_world == nullptr) {
     BKE_report(
         op->reports, RPT_ERROR, "Rigid Body World has no associated physics data to export");
@@ -175,22 +175,22 @@ static wmOperatorStatus rigidbody_world_export_invoke(bContext *C,
   return OPERATOR_RUNNING_MODAL;
 }
 
-void RIGIDBODY_OT_world_export(wmOperatorType *ot)
+void RIGIDBODY_OT_world_export(wmOperatorType &ot)
 {
   /* identifiers */
-  ot->idname = "RIGIDBODY_OT_world_export";
-  ot->name = "Export Rigid Body World";
-  ot->description =
+  ot.idname = "RIGIDBODY_OT_world_export";
+  ot.name = "Export Rigid Body World";
+  ot.description =
       "Export Rigid Body world to the simulator's own file-format "
       "(i.e. '.bullet' for Bullet Physics)";
 
   /* callbacks */
-  ot->invoke = rigidbody_world_export_invoke;
-  ot->exec = rigidbody_world_export_exec;
-  ot->poll = rigidbody_world_active_poll;
+  ot.invoke = rigidbody_world_export_invoke;
+  ot.exec = rigidbody_world_export_exec;
+  ot.poll = rigidbody_world_active_poll;
 
   /* flags */
-  ot->flag = OPTYPE_REGISTER | OPTYPE_UNDO;
+  ot.flag = OPTYPE_REGISTER | OPTYPE_UNDO;
 
   /* properties */
   WM_operator_properties_filesel(ot,

@@ -109,21 +109,21 @@ static PyObject *vec__apply_to_copy(PyObject *(*vec_func)(VectorObject *), Vecto
 }
 
 /** \note #BaseMath_ReadCallback must be called beforehand. */
-static PyObject *Vector_to_tuple_ex(VectorObject *self, int ndigits)
+static PyObject *Vector_to_tuple_ex(const VectorObject &self, int ndigits)
 {
   PyObject *ret;
   int i;
 
-  ret = PyTuple_New(self->vec_num);
+  ret = PyTuple_New(self.vec_num);
 
   if (ndigits >= 0) {
-    for (i = 0; i < self->vec_num; i++) {
-      PyTuple_SET_ITEM(ret, i, PyFloat_FromDouble(double_round(double(self->vec[i]), ndigits)));
+    for (i = 0; i < self.vec_num; i++) {
+      PyTuple_SET_ITEM(ret, i, PyFloat_FromDouble(double_round(double(self.vec[i]), ndigits)));
     }
   }
   else {
-    for (i = 0; i < self->vec_num; i++) {
-      PyTuple_SET_ITEM(ret, i, PyFloat_FromDouble(self->vec[i]));
+    for (i = 0; i < self.vec_num; i++) {
+      PyTuple_SET_ITEM(ret, i, PyFloat_FromDouble(self.vec[i]));
     }
   }
 
@@ -841,7 +841,7 @@ static PyObject *Vector_to_tuple(VectorObject *self, PyObject *args)
     return nullptr;
   }
 
-  return Vector_to_tuple_ex(self, ndigits);
+  return Vector_to_tuple_ex(*self, ndigits);
 }
 
 /** \} */
@@ -1698,7 +1698,7 @@ static PyObject *Vector_repr(VectorObject *self)
     return nullptr;
   }
 
-  tuple = Vector_to_tuple_ex(self, -1);
+  tuple = Vector_to_tuple_ex(*self, -1);
   ret = PyUnicode_FromFormat("Vector(%R)", tuple);
   Py_DECREF(tuple);
   return ret;
@@ -2270,13 +2270,15 @@ static PyObject *Vector_isub(PyObject *v1, PyObject *v2)
 
 /* Multiply internal implementation `object * object`, `object *= object`. */
 
-int column_vector_multiplication(float r_vec[MAX_DIMENSIONS], VectorObject *vec, MatrixObject *mat)
+int column_vector_multiplication(float r_vec[MAX_DIMENSIONS],
+                                 const VectorObject &vec,
+                                 const MatrixObject *mat)
 {
   float vec_cpy[MAX_DIMENSIONS];
   int row, col, z = 0;
 
-  if (mat->col_num != vec->vec_num) {
-    if (mat->col_num == 4 && vec->vec_num == 3) {
+  if (mat->col_num != vec.vec_num) {
+    if (mat->col_num == 4 && vec.vec_num == 3) {
       vec_cpy[3] = 1.0f;
     }
     else {
@@ -2288,7 +2290,7 @@ int column_vector_multiplication(float r_vec[MAX_DIMENSIONS], VectorObject *vec,
     }
   }
 
-  memcpy(vec_cpy, vec->vec, vec->vec_num * sizeof(float));
+  memcpy(vec_cpy, vec.vec, vec.vec_num * sizeof(float));
 
   r_vec[3] = 1.0f;
 
@@ -2303,9 +2305,9 @@ int column_vector_multiplication(float r_vec[MAX_DIMENSIONS], VectorObject *vec,
   return 0;
 }
 
-static PyObject *vector_mul_float(VectorObject *vec, const float scalar)
+static PyObject *vector_mul_float(VectorObject &vec, const float scalar)
 {
-  float *tvec = static_cast<float *>(PyMem_Malloc(vec->vec_num * sizeof(float)));
+  float *tvec = static_cast<float *>(PyMem_Malloc(vec.vec_num * sizeof(float)));
   if (tvec == nullptr) {
     PyErr_SetString(PyExc_MemoryError,
                     "vec * float: "
@@ -2313,13 +2315,13 @@ static PyObject *vector_mul_float(VectorObject *vec, const float scalar)
     return nullptr;
   }
 
-  mul_vn_vn_fl(tvec, vec->vec, vec->vec_num, scalar);
-  return Vector_CreatePyObject_alloc(tvec, vec->vec_num, Py_TYPE(vec));
+  mul_vn_vn_fl(tvec, vec.vec, vec.vec_num, scalar);
+  return Vector_CreatePyObject_alloc(tvec, vec.vec_num, Py_TYPE(&vec));
 }
 
-static PyObject *vector_mul_vec(VectorObject *vec1, VectorObject *vec2)
+static PyObject *vector_mul_vec(VectorObject &vec1, const VectorObject *vec2)
 {
-  float *tvec = static_cast<float *>(PyMem_Malloc(vec1->vec_num * sizeof(float)));
+  float *tvec = static_cast<float *>(PyMem_Malloc(vec1.vec_num * sizeof(float)));
   if (tvec == nullptr) {
     PyErr_SetString(PyExc_MemoryError,
                     "vec * vec: "
@@ -2327,8 +2329,8 @@ static PyObject *vector_mul_vec(VectorObject *vec1, VectorObject *vec2)
     return nullptr;
   }
 
-  mul_vn_vnvn(tvec, vec1->vec, vec2->vec, vec1->vec_num);
-  return Vector_CreatePyObject_alloc(tvec, vec1->vec_num, Py_TYPE(vec1));
+  mul_vn_vnvn(tvec, vec1.vec, vec2->vec, vec1.vec_num);
+  return Vector_CreatePyObject_alloc(tvec, vec1.vec_num, Py_TYPE(&vec1));
 }
 
 /** Multiplication (element-wise or scalar): `object * object`. */
@@ -2362,16 +2364,16 @@ static PyObject *Vector_mul(PyObject *v1, PyObject *v2)
     }
 
     /* element-wise product */
-    return vector_mul_vec(vec1, vec2);
+    return vector_mul_vec(*vec1, vec2);
   }
   if (vec1) {
     if (((scalar = PyFloat_AsDouble(v2)) == -1.0f && PyErr_Occurred()) == 0) { /* VEC * FLOAT */
-      return vector_mul_float(vec1, scalar);
+      return vector_mul_float(*vec1, scalar);
     }
   }
   else if (vec2) {
     if (((scalar = PyFloat_AsDouble(v1)) == -1.0f && PyErr_Occurred()) == 0) { /* FLOAT * VEC */
-      return vector_mul_float(vec2, scalar);
+      return vector_mul_float(*vec2, scalar);
     }
   }
 

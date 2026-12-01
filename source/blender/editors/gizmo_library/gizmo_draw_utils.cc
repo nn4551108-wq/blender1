@@ -24,24 +24,24 @@ void wm_gizmo_geometryinfo_draw(const GizmoGeomInfo *info,
    * So we don't need to re-created and discard it every time */
 
   GPUVertFormat format = {0};
-  uint pos_id = GPU_vertformat_attr_add(&format, "pos", gpu::VertAttrType::SFLOAT_32_32_32);
+  uint pos_id = GPU_vertformat_attr_add(format, "pos", gpu::VertAttrType::SFLOAT_32_32_32);
 
   /* Elements */
   GPUIndexBufBuilder elb = {0};
-  GPU_indexbuf_init(&elb, GPU_PRIM_TRIS, info->ntris, info->nverts);
+  GPU_indexbuf_init(elb, GPU_PRIM_TRIS, info->ntris, info->nverts);
   for (int i = 0; i < info->ntris; i++) {
     const ushort *idx = &info->indices[i * 3];
-    GPU_indexbuf_add_tri_verts(&elb, idx[0], idx[1], idx[2]);
+    GPU_indexbuf_add_tri_verts(elb, idx[0], idx[1], idx[2]);
   }
-  gpu::IndexBuf *el = GPU_indexbuf_build(&elb);
+  gpu::IndexBuf *el = &GPU_indexbuf_build(elb);
 
-  gpu::VertBuf *vbo = GPU_vertbuf_create_with_format(format);
-  GPU_vertbuf_data_alloc(*vbo, info->nverts);
+  gpu::VertBuf &vbo = GPU_vertbuf_create_with_format(format);
+  GPU_vertbuf_data_alloc(vbo, info->nverts);
 
   GPU_vertbuf_attr_fill(vbo, pos_id, info->verts);
 
-  gpu::Batch *batch = GPU_batch_create_ex(
-      GPU_PRIM_TRIS, vbo, el, GPU_BATCH_OWNS_VBO | GPU_BATCH_OWNS_INDEX);
+  gpu::Batch *batch = &GPU_batch_create_ex(
+      GPU_PRIM_TRIS, &vbo, el, GPU_BATCH_OWNS_VBO | GPU_BATCH_OWNS_INDEX);
   GPU_batch_program_set_builtin(batch, GPU_SHADER_3D_UNIFORM_COLOR);
 
   GPU_batch_uniform_4fv(batch, "color", color);
@@ -53,7 +53,7 @@ void wm_gizmo_geometryinfo_draw(const GizmoGeomInfo *info,
   GPU_depth_test(GPU_DEPTH_LESS_EQUAL);
 #endif
 
-  GPU_batch_draw(batch);
+  GPU_batch_draw(*batch);
 
 #if 0
   GPU_depth_test(GPU_DEPTH_NONE);

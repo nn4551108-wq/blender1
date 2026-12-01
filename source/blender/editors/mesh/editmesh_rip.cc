@@ -101,24 +101,24 @@ static float edbm_rip_linedist(
 /**
  * Calculates a point along the loop tangent which can be used to measure against edges.
  */
-static void edbm_calc_loop_co(BMLoop *l, float3 &l_mid_co)
+static void edbm_calc_loop_co(const BMLoop &l, float3 &l_mid_co)
 {
   BM_loop_calc_face_tangent(l, l_mid_co);
 
   /* scale to average of surrounding edge size, only needs to be approx, but should
    * be roughly equivalent to the check below which uses the middle of the edge. */
-  mul_v3_fl(l_mid_co, (BM_edge_calc_length(l->e) + BM_edge_calc_length(l->prev->e)) / 2.0f);
+  mul_v3_fl(l_mid_co, (BM_edge_calc_length(l.e) + BM_edge_calc_length(l.prev->e)) / 2.0f);
 
-  add_v3_v3(l_mid_co, l->v->co);
+  add_v3_v3(l_mid_co, l.v->co);
 }
 
 static float edbm_rip_edge_side_measure(
-    BMEdge *e, BMLoop *e_l, const float3 &ray_start, const float3 &ray_dir, const float4x4 &obmat)
+    BMEdge &e, BMLoop &e_l, const float3 &ray_start, const float3 &ray_dir, const float4x4 &obmat)
 {
-  BMVert *v1_other;
-  BMVert *v2_other;
+  const BMVert *v1_other;
+  const BMVert *v2_other;
 
-  BLI_assert(BM_vert_in_edge(e, e_l->v));
+  BLI_assert(BM_vert_in_edge(&e, e_l.v));
 
   /* method for calculating distance:
    *
@@ -128,15 +128,15 @@ static float edbm_rip_edge_side_measure(
 
   /* rather than the face center, get the middle of
    * both edge verts connected to this one */
-  v1_other = BM_face_other_vert_loop(e_l->f, e->v2, e->v1)->v;
-  v2_other = BM_face_other_vert_loop(e_l->f, e->v1, e->v2)->v;
+  v1_other = BM_face_other_vert_loop(e_l.f, e.v2, e.v1)->v;
+  v2_other = BM_face_other_vert_loop(e_l.f, e.v1, e.v2)->v;
 
   float3 cent = math::transform_point(obmat,
                                       math::midpoint(float3(v1_other->co), float3(v2_other->co)));
-  float3 mid = math::transform_point(obmat, math::midpoint(float3(e->v1->co), float3(e->v2->co)));
+  float3 mid = math::transform_point(obmat, math::midpoint(float3(e.v1->co), float3(e.v2->co)));
 
-  float3 e_v1_co = math::transform_point(obmat, float3(e->v1->co));
-  float3 e_v2_co = math::transform_point(obmat, float3(e->v2->co));
+  float3 e_v1_co = math::transform_point(obmat, float3(e.v1->co));
+  float3 e_v2_co = math::transform_point(obmat, float3(e.v2->co));
 
   float3 vec = cent - mid;
   vec = math::normalize(vec) * 0.01f;
@@ -227,7 +227,7 @@ struct EdgeLoopPair {
   BMLoop *l_b;
 };
 
-static Vector<EdgeLoopPair> edbm_ripsel_looptag_helper(BMesh *bm)
+static Vector<EdgeLoopPair> edbm_ripsel_looptag_helper(BMesh &bm)
 {
   BMIter fiter;
   BMIter liter;
@@ -237,15 +237,15 @@ static Vector<EdgeLoopPair> edbm_ripsel_looptag_helper(BMesh *bm)
 
   int uid_start;
   int uid_end;
-  int uid = bm->totedge; /* can start anywhere */
+  int uid = bm.totedge; /* can start anywhere */
 
   /* initialize loops with dummy invalid index values */
-  BM_ITER_MESH (f, &fiter, bm, BM_FACES_OF_MESH) {
+  BM_ITER_MESH (f, &fiter, &bm, BM_FACES_OF_MESH) {
     BM_ITER_ELEM (l, &liter, f, BM_LOOPS_OF_FACE) {
       BM_elem_index_set(l, INVALID_UID); /* set_dirty */
     }
   }
-  bm->elem_index_dirty |= BM_LOOP;
+  bm.elem_index_dirty |= BM_LOOP;
 
   Vector<EdgeLoopPair> eloop_pairs;
 
@@ -260,7 +260,7 @@ static Vector<EdgeLoopPair> edbm_ripsel_looptag_helper(BMesh *bm)
     BMEdge *e_last;
 
     e_first = nullptr;
-    BM_ITER_MESH (e, &eiter, bm, BM_EDGES_OF_MESH) {
+    BM_ITER_MESH (e, &eiter, &bm, BM_EDGES_OF_MESH) {
       if (IS_VISIT_POSSIBLE(e) && !IS_VISIT_DONE(e)) {
         e_first = e;
         break;
@@ -301,7 +301,7 @@ static Vector<EdgeLoopPair> edbm_ripsel_looptag_helper(BMesh *bm)
 
     /* stride far enough not to _ever_ overlap range */
     uid_start = uid;
-    uid = uid_end + bm->totedge;
+    uid = uid_end + bm.totedge;
 
     /* no need to check, we know this will be true */
     EdgeLoopPair lp;
@@ -325,12 +325,12 @@ static Vector<EdgeLoopPair> edbm_ripsel_looptag_helper(BMesh *bm)
 /** \name Rip Far-Side De-Select
  * \{ */
 
-static BMEdge *edbm_ripsel_edge_uid_step(BMEdge *e_orig, BMVert **v_prev)
+static BMEdge *edbm_ripsel_edge_uid_step(BMEdge &e_orig, BMVert **v_prev)
 {
   BMIter eiter;
   BMEdge *e;
-  BMVert *v = BM_edge_other_vert(e_orig, *v_prev);
-  const int uid_cmp = BM_elem_index_get(e_orig->l) - 1;
+  BMVert *v = BM_edge_other_vert(&e_orig, *v_prev);
+  const int uid_cmp = BM_elem_index_get(e_orig.l) - 1;
 
   BM_ITER_ELEM (e, &eiter, v, BM_EDGES_OF_VERT) {
     if (BM_elem_index_get(e->l) == uid_cmp) {
@@ -341,11 +341,11 @@ static BMEdge *edbm_ripsel_edge_uid_step(BMEdge *e_orig, BMVert **v_prev)
   return nullptr;
 }
 
-static BMVert *edbm_ripsel_edloop_pair_start_vert(BMEdge *e)
+static BMVert *edbm_ripsel_edloop_pair_start_vert(BMEdge &e)
 {
   /* try step in a direction, if it fails we know do go the other way */
-  BMVert *v_test = e->v1;
-  return edbm_ripsel_edge_uid_step(e, &v_test) ? e->v1 : e->v2;
+  BMVert *v_test = e.v1;
+  return edbm_ripsel_edge_uid_step(e, &v_test) ? e.v1 : e.v2;
 }
 
 static void edbm_ripsel_deselect_helper(BMesh *bm,
@@ -362,19 +362,19 @@ static void edbm_ripsel_deselect_helper(BMesh *bm,
     float score_b = 0.0f;
 
     e = lp.l_a->e;
-    v_prev = edbm_ripsel_edloop_pair_start_vert(e);
-    for (; e; e = edbm_ripsel_edge_uid_step(e, &v_prev)) {
-      score_a += edbm_rip_edge_side_measure(e, e->l, ray_start, ray_dir, obmat);
+    v_prev = edbm_ripsel_edloop_pair_start_vert(*e);
+    for (; e; e = edbm_ripsel_edge_uid_step(*e, &v_prev)) {
+      score_a += edbm_rip_edge_side_measure(*e, *e->l, ray_start, ray_dir, obmat);
     }
     e = lp.l_b->e;
-    v_prev = edbm_ripsel_edloop_pair_start_vert(e);
-    for (; e; e = edbm_ripsel_edge_uid_step(e, &v_prev)) {
-      score_b += edbm_rip_edge_side_measure(e, e->l, ray_start, ray_dir, obmat);
+    v_prev = edbm_ripsel_edloop_pair_start_vert(*e);
+    for (; e; e = edbm_ripsel_edge_uid_step(*e, &v_prev)) {
+      score_b += edbm_rip_edge_side_measure(*e, *e->l, ray_start, ray_dir, obmat);
     }
 
     e = (score_a > score_b) ? lp.l_a->e : lp.l_b->e;
-    v_prev = edbm_ripsel_edloop_pair_start_vert(e);
-    for (; e; e = edbm_ripsel_edge_uid_step(e, &v_prev)) {
+    v_prev = edbm_ripsel_edloop_pair_start_vert(*e);
+    for (; e; e = edbm_ripsel_edge_uid_step(*e, &v_prev)) {
       BM_edge_select_set(bm, e, false);
     }
   }
@@ -425,7 +425,7 @@ static Array<UnorderedLoopPair> edbm_tagged_loop_pairs_to_fill(BMesh *bm)
     if (BM_elem_flag_test(e, BM_ELEM_TAG)) {
       BMLoop *l1, *l2;
       if (BM_edge_loop_pair(e, &l1, &l2)) {
-        BMVert *v_cmp = l1->e->v1;
+        const BMVert *v_cmp = l1->e->v1;
         ulp->flag = (((l1->v != v_cmp) ? ULP_FLIP_0 : 0) | ((l2->v == v_cmp) ? ULP_FLIP_1 : 0));
       }
       else {
@@ -441,7 +441,7 @@ static Array<UnorderedLoopPair> edbm_tagged_loop_pairs_to_fill(BMesh *bm)
   return uloop_pairs;
 }
 
-static void edbm_tagged_loop_pairs_do_fill_faces(BMesh *bm,
+static void edbm_tagged_loop_pairs_do_fill_faces(BMesh &bm,
                                                  const Span<UnorderedLoopPair> uloop_pairs)
 {
   for (const UnorderedLoopPair &ulp : uloop_pairs) {
@@ -482,25 +482,25 @@ static void edbm_tagged_loop_pairs_do_fill_faces(BMesh *bm,
       /* face should never exist */
       BLI_assert(!BM_face_exists(f_verts, f_verts[3] ? 4 : 3));
 
-      f = BM_face_create_verts(bm, f_verts, f_verts[3] ? 4 : 3, f_example, BM_CREATE_NOP, true);
+      f = BM_face_create_verts(&bm, f_verts, f_verts[3] ? 4 : 3, f_example, BM_CREATE_NOP, true);
 
       l_iter = BM_FACE_FIRST_LOOP(f);
 
       if (f_verts[3]) {
-        BM_elem_attrs_copy(bm, BM_edge_other_loop(ulp.l_pair[0]->e, l_iter), l_iter);
+        BM_elem_attrs_copy(bm, *BM_edge_other_loop(ulp.l_pair[0]->e, l_iter), l_iter);
         l_iter = l_iter->next;
-        BM_elem_attrs_copy(bm, BM_edge_other_loop(ulp.l_pair[1]->e, l_iter), l_iter);
+        BM_elem_attrs_copy(bm, *BM_edge_other_loop(ulp.l_pair[1]->e, l_iter), l_iter);
         l_iter = l_iter->next;
-        BM_elem_attrs_copy(bm, BM_edge_other_loop(ulp.l_pair[1]->e, l_iter), l_iter);
+        BM_elem_attrs_copy(bm, *BM_edge_other_loop(ulp.l_pair[1]->e, l_iter), l_iter);
         l_iter = l_iter->next;
-        BM_elem_attrs_copy(bm, BM_edge_other_loop(ulp.l_pair[0]->e, l_iter), l_iter);
+        BM_elem_attrs_copy(bm, *BM_edge_other_loop(ulp.l_pair[0]->e, l_iter), l_iter);
       }
       else {
-        BM_elem_attrs_copy(bm, BM_edge_other_loop(ulp.l_pair[0]->e, l_iter), l_iter);
+        BM_elem_attrs_copy(bm, *BM_edge_other_loop(ulp.l_pair[0]->e, l_iter), l_iter);
         l_iter = l_iter->next;
-        BM_elem_attrs_copy(bm, BM_edge_other_loop(ulp.l_pair[0]->e, l_iter), l_iter);
+        BM_elem_attrs_copy(bm, *BM_edge_other_loop(ulp.l_pair[0]->e, l_iter), l_iter);
         l_iter = l_iter->next;
-        BM_elem_attrs_copy(bm, BM_edge_other_loop(ulp.l_pair[1]->e, l_iter), l_iter);
+        BM_elem_attrs_copy(bm, *BM_edge_other_loop(ulp.l_pair[1]->e, l_iter), l_iter);
       }
     }
   }
@@ -515,18 +515,18 @@ static void edbm_tagged_loop_pairs_do_fill_faces(BMesh *bm,
 /**
  * This is the main vert ripping function (rip when one vertex is selected)
  */
-static int edbm_rip_invoke__vert(Object *obedit,
+static int edbm_rip_invoke__vert(Object &obedit,
                                  bool do_fill,
                                  const float3 &ray_start,
                                  const float3 &ray_dir)
 {
   Array<UnorderedLoopPair> fill_uloop_pairs;
-  BMesh *bm = BKE_editmesh_bmesh_ensure(obedit);
+  BMesh &bm = *BKE_editmesh_bmesh_ensure(&obedit);
   BMIter iter, liter;
   BMLoop *l;
   BMEdge *e_best;
   BMVert *v;
-  const int totvert_orig = bm->totvert;
+  const int totvert_orig = bm.totvert;
   int i;
   float dist_sq = FLT_MAX;
   float d;
@@ -535,16 +535,16 @@ static int edbm_rip_invoke__vert(Object *obedit,
   BMEditSelection ese;
   int totboundary_edge = 0;
 
-  const float4x4 obmat = obedit->object_to_world();
+  const float4x4 obmat = obedit.object_to_world();
 
   /* find selected vert - same some time and check history first */
-  if (BM_select_history_active_get(bm, &ese) && ese.htype == BM_VERT) {
+  if (BM_select_history_active_get(bm, ese) && ese.htype == BM_VERT) {
     v = reinterpret_cast<BMVert *>(ese.ele);
   }
   else {
     ese.ele = nullptr;
 
-    BM_ITER_MESH (v, &iter, bm, BM_VERTS_OF_MESH) {
+    BM_ITER_MESH (v, &iter, &bm, BM_VERTS_OF_MESH) {
       if (BM_elem_flag_test(v, BM_ELEM_SELECT)) {
         break;
       }
@@ -583,23 +583,23 @@ static int edbm_rip_invoke__vert(Object *obedit,
 
   if (e_best && e_best->l && (is_manifold_region == false)) {
     /* Try to split off a non-manifold fan (when we have multiple disconnected fans) */
-    BMLoop *l_sep = e_best->l->v == v ? e_best->l : e_best->l->next;
+    BMLoop &l_sep = *(e_best->l->v == v ? e_best->l : e_best->l->next);
     BMVert *v_new;
 
-    BLI_assert(l_sep->v == v);
-    v_new = BM_face_loop_separate_multi_isolated(bm, l_sep);
+    BLI_assert(l_sep.v == v);
+    v_new = &BM_face_loop_separate_multi_isolated(bm, l_sep);
     BLI_assert(BM_vert_find_first_loop(v));
 
-    BM_vert_select_set(bm, v, false);
+    BM_vert_select_set(&bm, v, false);
     BM_select_history_remove(bm, v);
 
-    BM_vert_select_set(bm, v_new, true);
+    BM_vert_select_set(&bm, v_new, true);
     if (ese.ele) {
       BM_select_history_store(bm, v_new);
     }
 
     if (do_fill) {
-      BM_edge_create(bm, v, v_new, nullptr, BM_CREATE_NOP);
+      BM_edge_create(&bm, *v, v_new, nullptr, BM_CREATE_NOP);
     }
 
     return OPERATOR_FINISHED;
@@ -612,8 +612,8 @@ static int edbm_rip_invoke__vert(Object *obedit,
     BMLoop *l_all[3];
     int i1, i2;
 
-    BM_iter_as_array(bm, BM_EDGES_OF_VERT, v, reinterpret_cast<void **>(e_all), 3);
-    BM_iter_as_array(bm, BM_LOOPS_OF_VERT, v, reinterpret_cast<void **>(l_all), 3);
+    BM_iter_as_array(&bm, BM_EDGES_OF_VERT, v, reinterpret_cast<void **>(e_all), 3);
+    BM_iter_as_array(&bm, BM_LOOPS_OF_VERT, v, reinterpret_cast<void **>(l_all), 3);
 
     /* not do a loop similar to the one above, but test against loops */
     for (i1 = 0; i1 < 3; i1++) {
@@ -621,7 +621,7 @@ static int edbm_rip_invoke__vert(Object *obedit,
        * otherwise we can't a face away from a wire edge */
       float3 l_mid_co;
       l = l_all[i1];
-      edbm_calc_loop_co(l, l_mid_co);
+      edbm_calc_loop_co(*l, l_mid_co);
       d = edbm_rip_edgedist_squared(ray_start, ray_dir, obmat, l->v->co, l_mid_co, INSET_DEFAULT);
       if ((e_best == nullptr) || (d < dist_sq)) {
         dist_sq = d;
@@ -650,14 +650,14 @@ static int edbm_rip_invoke__vert(Object *obedit,
     BMVert **vout;
     int vout_len;
 
-    BM_vert_select_set(bm, v, false);
+    BM_vert_select_set(&bm, v, false);
 
-    bmesh_kernel_vert_separate(bm, v, &vout, &vout_len, true);
+    bmesh_kernel_vert_separate(&bm, *v, &vout, &vout_len, true);
 
     if (vout_len < 2) {
       MEM_delete(vout);
       /* set selection back to avoid active-unselected vertex */
-      BM_vert_select_set(bm, v, true);
+      BM_vert_select_set(&bm, v, true);
       /* should never happen */
       return OPERATOR_CANCELLED;
     }
@@ -680,7 +680,7 @@ static int edbm_rip_invoke__vert(Object *obedit,
           if (!BM_elem_flag_test(l->f, BM_ELEM_HIDDEN)) {
             float3 l_mid_co;
 
-            edbm_calc_loop_co(l, l_mid_co);
+            edbm_calc_loop_co(*l, l_mid_co);
             d = edbm_rip_edgedist_squared(
                 ray_start, ray_dir, obmat, v->co, l_mid_co, INSET_DEFAULT);
 
@@ -722,7 +722,7 @@ static int edbm_rip_invoke__vert(Object *obedit,
 
     /* select the vert from the best region */
     v = vout[vi_best];
-    BM_vert_select_set(bm, v, true);
+    BM_vert_select_set(&bm, v, true);
 
     if (ese.ele) {
       BM_select_history_store(bm, v);
@@ -731,13 +731,13 @@ static int edbm_rip_invoke__vert(Object *obedit,
     /* splice all others back together */
     if (vout_len > 2) {
       for (i = 2; i < vout_len; i++) {
-        BM_vert_splice(bm, vout[1], vout[i]);
+        BM_vert_splice(&bm, vout[1], vout[i]);
       }
     }
 
     if (do_fill) {
       /* match extrude vert-order */
-      BM_edge_create(bm, vout[1], vout[0], nullptr, BM_CREATE_NOP);
+      BM_edge_create(&bm, *vout[1], vout[0], nullptr, BM_CREATE_NOP);
     }
 
     MEM_delete(vout);
@@ -804,18 +804,18 @@ static int edbm_rip_invoke__vert(Object *obedit,
 
     /* keep directly before edgesplit */
     if (do_fill) {
-      fill_uloop_pairs = edbm_tagged_loop_pairs_to_fill(bm);
+      fill_uloop_pairs = edbm_tagged_loop_pairs_to_fill(&bm);
     }
 
     if (larr_len) {
-      v_rip = BM_face_loop_separate_multi(bm, larr, larr_len);
+      v_rip = &BM_face_loop_separate_multi(bm, larr, larr_len);
     }
     else {
       v_rip = nullptr;
     }
 
     if (v_rip) {
-      BM_vert_select_set(bm, v_rip, true);
+      BM_vert_select_set(&bm, v_rip, true);
     }
     else {
       return OPERATOR_CANCELLED;
@@ -828,16 +828,16 @@ static int edbm_rip_invoke__vert(Object *obedit,
     float3 l_corner_co;
 
     dist_sq = FLT_MAX;
-    BM_ITER_MESH (v, &iter, bm, BM_VERTS_OF_MESH) {
+    BM_ITER_MESH (v, &iter, &bm, BM_VERTS_OF_MESH) {
       if (BM_elem_flag_test(v, BM_ELEM_SELECT)) {
         /* disable by default, re-enable winner at end */
-        BM_vert_select_set(bm, v, false);
+        BM_vert_select_set(&bm, v, false);
         BM_select_history_remove(bm, v);
 
         BM_ITER_ELEM (l, &liter, v, BM_LOOPS_OF_VERT) {
 
           /* check if v_best is null in the _rare_ case there are numeric issues */
-          edbm_calc_loop_co(l, l_corner_co);
+          edbm_calc_loop_co(*l, l_corner_co);
           d = edbm_rip_edgedist_squared(
               ray_start, ray_dir, obmat, l->v->co, l_corner_co, INSET_DEFAULT);
           if ((v_best == nullptr) || (d < dist_sq)) {
@@ -849,7 +849,7 @@ static int edbm_rip_invoke__vert(Object *obedit,
     }
 
     if (v_best) {
-      BM_vert_select_set(bm, v_best, true);
+      BM_vert_select_set(&bm, v_best, true);
       if (ese.ele) {
         BM_select_history_store(bm, v_best);
       }
@@ -860,7 +860,7 @@ static int edbm_rip_invoke__vert(Object *obedit,
     edbm_tagged_loop_pairs_do_fill_faces(bm, fill_uloop_pairs);
   }
 
-  if (totvert_orig == bm->totvert) {
+  if (totvert_orig == bm.totvert) {
     return OPERATOR_CANCELLED;
   }
 
@@ -876,27 +876,27 @@ static int edbm_rip_invoke__vert(Object *obedit,
 /**
  * This is the main edge ripping function
  */
-static int edbm_rip_invoke__edge(Object *obedit,
+static int edbm_rip_invoke__edge(Object &obedit,
                                  bool do_fill,
                                  const float3 &ray_start,
                                  const float3 &ray_dir)
 {
   Array<UnorderedLoopPair> fill_uloop_pairs;
-  BMesh *bm = BKE_editmesh_bmesh_ensure(obedit);
+  BMesh &bm = *BKE_editmesh_bmesh_ensure(&obedit);
   BMIter iter, eiter;
   BMLoop *l;
   BMEdge *e_best;
   BMVert *v;
-  const int totvert_orig = bm->totvert;
-  const int totedge_orig = bm->totedge;
+  const int totvert_orig = bm.totvert;
+  const int totedge_orig = bm.totedge;
 
-  const float4x4 obmat = obedit->object_to_world();
+  const float4x4 obmat = obedit.object_to_world();
 
   /* important this runs on the original selection, before tampering with tagging */
   Vector<EdgeLoopPair> eloop_pairs = edbm_ripsel_looptag_helper(bm);
 
   /* expand edge selection */
-  BM_ITER_MESH (v, &iter, bm, BM_VERTS_OF_MESH) {
+  BM_ITER_MESH (v, &iter, &bm, BM_VERTS_OF_MESH) {
     BMEdge *e;
     bool all_manifold;
     int totedge_manifold; /* manifold, visible edges */
@@ -933,15 +933,15 @@ static int edbm_rip_invoke__edge(Object *obedit,
        * if this becomes more involved we may be better off splitting
        * the 3 edge case into its own else-if branch */
       if (ELEM(totedge_manifold, 4, 3) || (all_manifold == false)) {
-        BMLoop *l_a = e_best->l;
-        BMLoop *l_b = l_a->radial_next;
+        BMLoop &l_a = *e_best->l;
+        BMLoop &l_b = *l_a.radial_next;
 
         /* find the best face to follow, this way the edge won't point away from
          * the mouse when there are more than 4 (takes the shortest face fan around) */
-        l = (edbm_rip_edge_side_measure(e_best, l_a, ray_start, ray_dir, obmat) <
-             edbm_rip_edge_side_measure(e_best, l_b, ray_start, ray_dir, obmat)) ?
-                l_a :
-                l_b;
+        l = (edbm_rip_edge_side_measure(*e_best, l_a, ray_start, ray_dir, obmat) <
+             edbm_rip_edge_side_measure(*e_best, l_b, ray_start, ray_dir, obmat)) ?
+                &l_a :
+                &l_b;
 
         l = BM_loop_other_edge_loop(l, v);
         /* Important edge is manifold else we can be attempting to split off
@@ -972,7 +972,7 @@ static int edbm_rip_invoke__edge(Object *obedit,
 
   /* keep directly before edgesplit */
   if (do_fill) {
-    fill_uloop_pairs = edbm_tagged_loop_pairs_to_fill(bm);
+    fill_uloop_pairs = edbm_tagged_loop_pairs_to_fill(&bm);
   }
 
   BM_mesh_edgesplit(bm, true, true, true);
@@ -982,7 +982,7 @@ static int edbm_rip_invoke__edge(Object *obedit,
    * edge did not split even though it was tagged which would not work
    * as expected (but not crash), however there are checks to ensure
    * tagged edges will split. So far its not been an issue. */
-  edbm_ripsel_deselect_helper(bm, eloop_pairs, ray_start, ray_dir, obmat);
+  edbm_ripsel_deselect_helper(&bm, eloop_pairs, ray_start, ray_dir, obmat);
 
   /* deselect loose verts */
   BM_mesh_select_mode_clean_ex(bm, SCE_SELECT_EDGE);
@@ -991,7 +991,7 @@ static int edbm_rip_invoke__edge(Object *obedit,
     edbm_tagged_loop_pairs_do_fill_faces(bm, fill_uloop_pairs);
   }
 
-  if ((totvert_orig == bm->totvert) && (totedge_orig == bm->totedge)) {
+  if ((totvert_orig == bm.totvert) && (totedge_orig == bm.totedge)) {
     return OPERATOR_CANCELLED;
   }
 
@@ -1008,11 +1008,11 @@ static int edbm_rip_invoke__edge(Object *obedit,
 
 static wmOperatorStatus edbm_rip_exec(bContext *C, wmOperator *op)
 {
-  const Main *bmain = CTX_data_main(C);
+  const Main &bmain = *CTX_data_main(C);
   const Scene *scene = CTX_data_scene(C);
   ViewLayer *view_layer = CTX_data_view_layer(C);
   const Vector<Object *> objects = BKE_view_layer_array_from_objects_in_edit_mode_unique_data(
-      *bmain, scene, view_layer, CTX_wm_view3d(C));
+      bmain, scene, view_layer, CTX_wm_view3d(*C));
   const bool do_fill = RNA_boolean_get(op->ptr, "use_fill");
 
   float3 ray_start;
@@ -1026,19 +1026,19 @@ static wmOperatorStatus edbm_rip_exec(bContext *C, wmOperator *op)
   bool error_rip_failed = true;
 
   for (Object *obedit : objects) {
-    BMesh *bm = BKE_editmesh_bmesh_ensure(obedit);
+    BMesh &bm = *BKE_editmesh_bmesh_ensure(obedit);
     BMIter iter;
     BMEdge *e;
-    const bool singlesel = (bm->totvertsel == 1 && bm->totedgesel == 0 && bm->totfacesel == 0);
+    const bool singlesel = (bm.totvertsel == 1 && bm.totedgesel == 0 && bm.totfacesel == 0);
     int ret;
 
-    if (bm->totvertsel == 0) {
+    if (bm.totvertsel == 0) {
       continue;
     }
     no_vertex_selected = false;
 
     /* running in face mode hardly makes sense, so convert to region loop and rip */
-    if (bm->totfacesel) {
+    if (bm.totfacesel) {
       /* highly nifty but hard to support since the operator can fail and we're left
        * with modified selection */
       // WM_operator_name_call(C, "MESH_OT_region_to_loop",
@@ -1048,7 +1048,7 @@ static wmOperatorStatus edbm_rip_exec(bContext *C, wmOperator *op)
     error_face_selected = false;
 
     /* we could support this, but not for now */
-    if ((bm->totvertsel > 1) && (bm->totedgesel == 0)) {
+    if ((bm.totvertsel > 1) && (bm.totedgesel == 0)) {
       continue;
     }
     error_disconnected_vertices = false;
@@ -1066,16 +1066,16 @@ static wmOperatorStatus edbm_rip_exec(bContext *C, wmOperator *op)
     BM_custom_loop_normals_to_vector_layer(bm);
 
     /* BM_ELEM_SELECT --> BM_ELEM_TAG */
-    BM_ITER_MESH (e, &iter, bm, BM_EDGES_OF_MESH) {
+    BM_ITER_MESH (e, &iter, &bm, BM_EDGES_OF_MESH) {
       BM_elem_flag_set(e, BM_ELEM_TAG, BM_elem_flag_test(e, BM_ELEM_SELECT));
     }
 
     /* split 2 main parts of this operator out into vertex and edge ripping */
     if (singlesel) {
-      ret = edbm_rip_invoke__vert(obedit, do_fill, ray_start, ray_dir);
+      ret = edbm_rip_invoke__vert(*obedit, do_fill, ray_start, ray_dir);
     }
     else {
-      ret = edbm_rip_invoke__edge(obedit, do_fill, ray_start, ray_dir);
+      ret = edbm_rip_invoke__edge(*obedit, do_fill, ray_start, ray_dir);
     }
 
     if (ret != OPERATOR_FINISHED) {
@@ -1084,9 +1084,9 @@ static wmOperatorStatus edbm_rip_exec(bContext *C, wmOperator *op)
 
     BM_custom_loop_normals_from_vector_layer(bm, false);
 
-    BLI_assert(singlesel ? (bm->totvertsel > 0) : (bm->totedgesel > 0));
+    BLI_assert(singlesel ? (bm.totvertsel > 0) : (bm.totedgesel > 0));
 
-    if (bm->totvertsel == 0) {
+    if (bm.totvertsel == 0) {
       continue;
     }
     error_rip_failed = false;
@@ -1095,7 +1095,7 @@ static wmOperatorStatus edbm_rip_exec(bContext *C, wmOperator *op)
     params.calc_looptris = true;
     params.calc_normals = true;
     params.is_destructive = true;
-    EDBM_update(id_cast<Mesh *>(obedit->data), &params);
+    EDBM_update(*id_cast<Mesh *>(obedit->data), params);
   }
 
   if (no_vertex_selected) {
@@ -1120,7 +1120,7 @@ static wmOperatorStatus edbm_rip_exec(bContext *C, wmOperator *op)
 
 static wmOperatorStatus edbm_rip_invoke(bContext *C, wmOperator *op, const wmEvent *event)
 {
-  ARegion *region = CTX_wm_region(C);
+  const ARegion &region = *CTX_wm_region(*C);
   const float2 mval_fl = {float(event->mval[0]), float(event->mval[1])};
 
   float3 ray_start;
@@ -1159,7 +1159,7 @@ void MESH_OT_rip(wmOperatorType *ot)
   ot->flag = OPTYPE_REGISTER | OPTYPE_UNDO | OPTYPE_DEPENDS_ON_CURSOR;
 
   prop = RNA_def_boolean(ot->srna, "use_fill", false, "Fill", "Fill the ripped region");
-  RNA_def_property_translation_context(prop, BLT_I18NCONTEXT_ID_MESH);
+  RNA_def_property_translation_context(*prop, BLT_I18NCONTEXT_ID_MESH);
 
   prop = RNA_def_float_vector(ot->srna,
                               "ray_start",

@@ -242,7 +242,7 @@ std::ostream &operator<<(std::ostream &stream, const GeometrySet &geometry_set)
     parts.append(std::to_string(pointcloud->totpoint) + " points");
   }
   if (const Volume *volume = geometry_set.get_volume()) {
-    parts.append(std::to_string(BKE_volume_num_grids(volume)) + " volume grids");
+    parts.append(std::to_string(BKE_volume_num_grids(*volume)) + " volume grids");
   }
   if (geometry_set.has_instances()) {
     parts.append(std::to_string(geometry_set.get_instances()->instances_num()) + " instances");
@@ -271,7 +271,7 @@ void GeometrySet::clear()
 
 void GeometrySet::ensure_owns_direct_data()
 {
-  for (GeometryComponentPtr &component_ptr : components_) {
+  for (const GeometryComponentPtr &component_ptr : components_) {
     if (!component_ptr) {
       continue;
     }
@@ -485,7 +485,7 @@ void GeometrySet::replace_mesh(Mesh *mesh, GeometryOwnershipType ownership)
   }
   this->remove<MeshComponent>();
   MeshComponent &component = this->get_component_for_write<MeshComponent>();
-  component.replace(mesh, ownership);
+  component.replace(*mesh, ownership);
 }
 
 void GeometrySet::replace_curves(Curves *curves, GeometryOwnershipType ownership)
@@ -499,7 +499,7 @@ void GeometrySet::replace_curves(Curves *curves, GeometryOwnershipType ownership
   }
   this->remove<CurveComponent>();
   CurveComponent &component = this->get_component_for_write<CurveComponent>();
-  component.replace(curves, ownership);
+  component.replace(*curves, ownership);
 }
 
 void GeometrySet::replace_instances(Instances *instances, GeometryOwnershipType ownership)
@@ -527,7 +527,7 @@ void GeometrySet::replace_pointcloud(PointCloud *pointcloud, GeometryOwnershipTy
   }
   this->remove<PointCloudComponent>();
   PointCloudComponent &component = this->get_component_for_write<PointCloudComponent>();
-  component.replace(pointcloud, ownership);
+  component.replace(*pointcloud, ownership);
 }
 
 void GeometrySet::replace_volume(Volume *volume, GeometryOwnershipType ownership)
@@ -541,7 +541,7 @@ void GeometrySet::replace_volume(Volume *volume, GeometryOwnershipType ownership
   }
   this->remove<VolumeComponent>();
   VolumeComponent &component = this->get_component_for_write<VolumeComponent>();
-  component.replace(volume, ownership);
+  component.replace(*volume, ownership);
 }
 
 void GeometrySet::replace_grease_pencil(GreasePencil *grease_pencil,
@@ -556,7 +556,7 @@ void GeometrySet::replace_grease_pencil(GreasePencil *grease_pencil,
   }
   this->remove<GreasePencilComponent>();
   GreasePencilComponent &component = this->get_component_for_write<GreasePencilComponent>();
-  component.replace(grease_pencil, ownership);
+  component.replace(*grease_pencil, ownership);
 }
 
 Mesh *GeometrySet::get_mesh_for_write()

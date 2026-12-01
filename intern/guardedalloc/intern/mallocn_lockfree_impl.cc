@@ -194,9 +194,9 @@ void *MEM_lockfree_dupallocN(const void *vmemh)
     }
 
     if (MEMHEAD_IS_ALIGNED(memh)) [[unlikely]] {
-      const MemHeadAligned *memh_aligned = MEMHEAD_ALIGNED_FROM_PTR(vmemh);
+      const MemHeadAligned &memh_aligned = *MEMHEAD_ALIGNED_FROM_PTR(vmemh);
       newp = MEM_lockfree_mallocN_aligned(
-          prev_size, size_t(memh_aligned->alignment), "dupli_malloc", DestructorType::Trivial);
+          prev_size, size_t(memh_aligned.alignment), "dupli_malloc", DestructorType::Trivial);
     }
     else {
       newp = MEM_lockfree_mallocN(prev_size, "dupli_malloc");
@@ -233,7 +233,7 @@ void *MEM_lockfree_calloc_arrayN(size_t len, size_t size, const char *str)
 {
   PRF_scope(blender::ProfileCategory::Core);
   size_t total_size;
-  if (!MEM_size_safe_multiply(len, size, &total_size)) [[unlikely]] {
+  if (!MEM_size_safe_multiply(len, size, total_size)) [[unlikely]] {
     print_error(
         "Calloc array aborted due to integer overflow: "
         "len=" SIZET_FORMAT "x" SIZET_FORMAT " in %s, total " SIZET_FORMAT "\n",
@@ -293,7 +293,7 @@ void *MEM_lockfree_malloc_arrayN(size_t len, size_t size, const char *str)
 {
   PRF_scope(blender::ProfileCategory::Core);
   size_t total_size;
-  if (!MEM_size_safe_multiply(len, size, &total_size)) [[unlikely]] {
+  if (!MEM_size_safe_multiply(len, size, total_size)) [[unlikely]] {
     print_error(
         "Malloc array aborted due to integer overflow: "
         "len=" SIZET_FORMAT "x" SIZET_FORMAT " in %s, total " SIZET_FORMAT "\n",
@@ -386,7 +386,7 @@ static void *mem_lockfree_malloc_arrayN_aligned(const size_t len,
                                                 const char *str,
                                                 size_t &r_bytes_num)
 {
-  if (!MEM_size_safe_multiply(len, size, &r_bytes_num)) [[unlikely]] {
+  if (!MEM_size_safe_multiply(len, size, r_bytes_num)) [[unlikely]] {
     print_error(
         "Calloc array aborted due to integer overflow: "
         "len=" SIZET_FORMAT "x" SIZET_FORMAT " in %s, total " SIZET_FORMAT "\n",

@@ -49,26 +49,26 @@ namespace blender {
 /** \name Utilities
  * \{ */
 
-static char *console_select_to_buffer(SpaceConsole *sc)
+static char *console_select_to_buffer(SpaceConsole &sc)
 {
-  if (sc->sel_start == sc->sel_end) {
+  if (sc.sel_start == sc.sel_end) {
     return nullptr;
   }
 
   ConsoleLine cl_dummy = {nullptr};
-  console_scrollback_prompt_begin(sc, &cl_dummy);
+  console_scrollback_prompt_begin(sc, cl_dummy);
 
   int offset = 0;
-  for (ConsoleLine &cl : sc->scrollback) {
+  for (const ConsoleLine &cl : sc.scrollback) {
     offset += cl.len + 1;
   }
 
   char *buf_str = nullptr;
   if (offset != 0) {
     offset -= 1;
-    int sel[2] = {offset - sc->sel_end, offset - sc->sel_start};
+    int sel[2] = {offset - sc.sel_end, offset - sc.sel_start};
     DynStr *buf_dyn = BLI_dynstr_new();
-    for (ConsoleLine &cl : sc->scrollback) {
+    for (const ConsoleLine &cl : sc.scrollback) {
       if (sel[0] <= cl.len && sel[1] >= 0) {
         int sta = max_ii(sel[0], 0);
         int end = min_ii(sel[1], cl.len);
@@ -88,7 +88,7 @@ static char *console_select_to_buffer(SpaceConsole *sc)
 
     BLI_dynstr_free(buf_dyn);
   }
-  console_scrollback_prompt_end(sc, &cl_dummy);
+  console_scrollback_prompt_end(sc, cl_dummy);
 
   return buf_str;
 }
@@ -105,7 +105,7 @@ static void console_select_update_primary_clipboard(SpaceConsole *sc)
   if (sc->sel_start == sc->sel_end) {
     return;
   }
-  char *buf = console_select_to_buffer(sc);
+  const char *buf = console_select_to_buffer(*sc);
   if (buf == nullptr) {
     return;
   }
@@ -114,22 +114,22 @@ static void console_select_update_primary_clipboard(SpaceConsole *sc)
 }
 
 /* Delete selected characters in the edit line. */
-static int console_delete_editable_selection(SpaceConsole *sc)
+static int console_delete_editable_selection(SpaceConsole &sc)
 {
-  if (sc->sel_start == sc->sel_end) {
+  if (sc.sel_start == sc.sel_end) {
     return 0;
   }
 
-  sc->sel_start = std::max(sc->sel_start, 0);
+  sc.sel_start = std::max(sc.sel_start, 0);
 
-  ConsoleLine *cl = sc->history.last();
-  if (!cl || sc->sel_start > cl->len) {
-    sc->sel_start = sc->sel_end;
+  ConsoleLine *cl = sc.history.last();
+  if (!cl || sc.sel_start > cl->len) {
+    sc.sel_start = sc.sel_end;
     return 0;
   }
 
-  int del_start = sc->sel_start;
-  int del_end = sc->sel_end;
+  int del_start = sc.sel_start;
+  int del_end = sc.sel_end;
 
   del_end = std::min(del_end, cl->len);
 
@@ -139,75 +139,75 @@ static int console_delete_editable_selection(SpaceConsole *sc)
   cl->line[cl->len] = 0;
   cl->cursor = cl->len - del_start;
 
-  sc->sel_start = sc->sel_end = cl->cursor;
+  sc.sel_start = sc.sel_end = cl->cursor;
   return len;
 }
 
 /** \} */
 
 /* so when we type - the view scrolls to the bottom */
-static void console_scroll_bottom(ARegion *region)
+static void console_scroll_bottom(ARegion &region)
 {
-  View2D *v2d = &region->v2d;
-  v2d->cur.ymin = 0.0;
-  v2d->cur.ymax = float(v2d->winy);
+  View2D &v2d = region.v2d;
+  v2d.cur.ymin = 0.0;
+  v2d.cur.ymax = float(v2d.winy);
 }
 
-void console_textview_update_rect(SpaceConsole *sc, ARegion *region)
+void console_textview_update_rect(SpaceConsole &sc, ARegion &region)
 {
-  View2D *v2d = &region->v2d;
+  View2D &v2d = region.v2d;
 
-  ui::view2d_totRect_set(v2d, region->winx - 1, console_textview_height(sc, region));
+  ui::view2d_totRect_set(v2d, region.winx - 1, console_textview_height(sc, region));
 }
 
-static void console_select_offset(SpaceConsole *sc, const int offset)
+static void console_select_offset(SpaceConsole &sc, const int offset)
 {
-  sc->sel_start += offset;
-  sc->sel_end += offset;
+  sc.sel_start += offset;
+  sc.sel_end += offset;
 }
 
-void console_history_free(SpaceConsole *sc, ConsoleLine *cl)
+void console_history_free(SpaceConsole &sc, ConsoleLine &cl)
 {
-  BLI_remlink(&sc->history, cl);
-  MEM_delete(cl->line);
-  MEM_delete(cl);
+  BLI_remlink(&sc.history, &cl);
+  MEM_delete(cl.line);
+  MEM_delete(&cl);
 }
-void console_scrollback_free(SpaceConsole *sc, ConsoleLine *cl)
+void console_scrollback_free(SpaceConsole &sc, ConsoleLine &cl)
 {
-  BLI_remlink(&sc->scrollback, cl);
-  MEM_delete(cl->line);
-  MEM_delete(cl);
+  BLI_remlink(&sc.scrollback, &cl);
+  MEM_delete(cl.line);
+  MEM_delete(&cl);
 }
 
-static void console_scrollback_limit(SpaceConsole *sc)
+static void console_scrollback_limit(SpaceConsole &sc)
 {
   int tot;
 
-  for (tot = sc->scrollback.count(); tot > U.scrollback; tot--) {
-    console_scrollback_free(sc, sc->scrollback.first());
+  for (tot = sc.scrollback.count(); tot > U.scrollback; tot--) {
+    console_scrollback_free(sc, *sc.scrollback.first());
   }
 }
 
 /* return 0 if no change made, clamps the range */
-static bool console_line_cursor_set(ConsoleLine *cl, int cursor)
+static bool console_line_cursor_set(ConsoleLine &cl, int cursor)
 {
   int cursor_new;
 
   if (cursor < 0) {
     cursor_new = 0;
   }
-  else if (cursor > cl->len) {
-    cursor_new = cl->len;
+  else if (cursor > cl.len) {
+    cursor_new = cl.len;
   }
   else {
     cursor_new = cursor;
   }
 
-  if (cursor_new == cl->cursor) {
+  if (cursor_new == cl.cursor) {
     return false;
   }
 
-  cl->cursor = cursor_new;
+  cl.cursor = cursor_new;
   return true;
 }
 
@@ -225,89 +225,89 @@ static void console_lb_debug__internal(ListBaseT<ConsoleLine> *lb)
 
 static void console_history_debug(const bContext *C)
 {
-  SpaceConsole *sc = CTX_wm_space_console(C);
+  SpaceConsole *sc = CTX_wm_space_console(*C);
 
   console_lb_debug__internal(&sc->history);
 }
 #endif
 
-static ConsoleLine *console_lb_add__internal(ListBaseT<ConsoleLine> *lb, ConsoleLine *from)
+static ConsoleLine &console_lb_add__internal(ListBaseT<ConsoleLine> *lb, ConsoleLine *from)
 {
-  ConsoleLine *ci = MEM_new<ConsoleLine>("ConsoleLine Add");
+  ConsoleLine &ci = *MEM_new<ConsoleLine>("ConsoleLine Add");
 
   if (from) {
     BLI_assert(strlen(from->line) == from->len);
-    ci->line = BLI_strdupn(from->line, from->len);
-    ci->len = ci->len_alloc = from->len;
-    ci->cursor = from->cursor;
-    ci->type = from->type;
+    ci.line = BLI_strdupn(from->line, from->len);
+    ci.len = ci.len_alloc = from->len;
+    ci.cursor = from->cursor;
+    ci.type = from->type;
   }
   else {
-    ci->line = MEM_new_array_zeroed<char>(64, "console-in-line");
-    ci->len_alloc = 64;
-    ci->len = 0;
+    ci.line = MEM_new_array_zeroed<char>(64, "console-in-line");
+    ci.len_alloc = 64;
+    ci.len = 0;
   }
 
-  BLI_addtail(lb, ci);
+  BLI_addtail(lb, &ci);
   return ci;
 }
 
-static ConsoleLine *console_history_add(SpaceConsole *sc, ConsoleLine *from)
+static ConsoleLine &console_history_add(SpaceConsole &sc, ConsoleLine *from)
 {
-  return console_lb_add__internal(&sc->history, from);
+  return console_lb_add__internal(&sc.history, from);
 }
 
 #if 0 /* may use later ? */
 static ConsoleLine *console_scrollback_add(const bContext *C, ConsoleLine *from)
 {
-  SpaceConsole *sc = CTX_wm_space_console(C);
+  SpaceConsole *sc = CTX_wm_space_console(*C);
 
   return console_lb_add__internal(&sc->scrollback, from);
 }
 #endif
 
-static ConsoleLine *console_lb_add_str__internal(ListBaseT<ConsoleLine> *lb, char *str, bool own)
+static ConsoleLine &console_lb_add_str__internal(ListBaseT<ConsoleLine> *lb, char *str, bool own)
 {
-  ConsoleLine *ci = MEM_new<ConsoleLine>("ConsoleLine Add");
+  ConsoleLine &ci = *MEM_new<ConsoleLine>("ConsoleLine Add");
   const int str_len = strlen(str);
   if (own) {
-    ci->line = str;
+    ci.line = str;
   }
   else {
-    ci->line = BLI_strdupn(str, str_len);
+    ci.line = BLI_strdupn(str, str_len);
   }
 
-  ci->len = ci->len_alloc = str_len;
+  ci.len = ci.len_alloc = str_len;
 
-  BLI_addtail(lb, ci);
+  BLI_addtail(lb, &ci);
   return ci;
 }
-ConsoleLine *console_history_add_str(SpaceConsole *sc, char *str, bool own)
+ConsoleLine &console_history_add_str(SpaceConsole &sc, char *str, bool own)
 {
-  return console_lb_add_str__internal(&sc->history, str, own);
+  return console_lb_add_str__internal(&sc.history, str, own);
 }
-ConsoleLine *console_scrollback_add_str(SpaceConsole *sc, char *str, bool own)
+ConsoleLine &console_scrollback_add_str(SpaceConsole &sc, char *str, bool own)
 {
-  ConsoleLine *ci = console_lb_add_str__internal(&sc->scrollback, str, own);
-  console_select_offset(sc, ci->len + 1);
+  ConsoleLine &ci = console_lb_add_str__internal(&sc.scrollback, str, own);
+  console_select_offset(sc, ci.len + 1);
   return ci;
 }
 
-ConsoleLine *console_history_verify(const bContext *C)
+ConsoleLine *console_history_verify(const bContext &C)
 {
-  SpaceConsole *sc = CTX_wm_space_console(C);
-  ConsoleLine *ci = sc->history.last();
+  SpaceConsole &sc = *CTX_wm_space_console(C);
+  ConsoleLine *ci = sc.history.last();
   if (ci == nullptr) {
-    ci = console_history_add(sc, nullptr);
+    ci = &console_history_add(sc, nullptr);
   }
 
   return ci;
 }
 
-static void console_line_verify_length(ConsoleLine *ci, int len)
+static void console_line_verify_length(ConsoleLine &ci, int len)
 {
   /* resize the buffer if needed */
-  if (len >= ci->len_alloc) {
+  if (len >= ci.len_alloc) {
     /* new length */
 #ifndef NDEBUG
     int new_len = len + 1;
@@ -315,10 +315,10 @@ static void console_line_verify_length(ConsoleLine *ci, int len)
     int new_len = (len + 1) * 2;
 #endif
     char *new_data = MEM_new_array_zeroed<char>(new_len, __func__);
-    std::copy_n(ci->line, ci->len_alloc, new_data);
-    MEM_delete(ci->line);
-    ci->line = new_data;
-    ci->len_alloc = new_len;
+    std::copy_n(ci.line, ci.len_alloc, new_data);
+    MEM_delete(ci.line);
+    ci.line = new_data;
+    ci.len_alloc = new_len;
   }
 }
 
@@ -332,7 +332,7 @@ static void console_line_insert(ConsoleLine *ci, const char *str, int len)
   /* The caller must delimit new-lines. */
   BLI_assert(str[len - 1] != '\n');
 
-  console_line_verify_length(ci, len + ci->len);
+  console_line_verify_length(*ci, len + ci->len);
 
   memmove(ci->line + ci->cursor + len, ci->line + ci->cursor, (ci->len - ci->cursor) + 1);
   memcpy(ci->line + ci->cursor, str, len);
@@ -347,12 +347,12 @@ static void console_line_insert(ConsoleLine *ci, const char *str, int len)
  * \note be sure to call console_scrollback_prompt_begin first
  */
 static bool console_line_column_from_index(
-    SpaceConsole *sc, const int pos, ConsoleLine **r_cl, int *r_cl_offset, int *r_col)
+    SpaceConsole &sc, const int pos, ConsoleLine **r_cl, int &r_cl_offset, int &r_col)
 {
   ConsoleLine *cl;
   int offset = 0;
 
-  for (cl = sc->scrollback.last(); cl; cl = cl->prev) {
+  for (cl = sc.scrollback.last(); cl; cl = cl->prev) {
     offset += cl->len + 1;
     if (offset > pos) {
       break;
@@ -362,14 +362,14 @@ static bool console_line_column_from_index(
   if (cl) {
     offset -= 1;
     *r_cl = cl;
-    *r_cl_offset = offset;
-    *r_col = offset - pos;
+    r_cl_offset = offset;
+    r_col = offset - pos;
     return true;
   }
 
   *r_cl = nullptr;
-  *r_cl_offset = -1;
-  *r_col = -1;
+  r_cl_offset = -1;
+  r_col = -1;
   return false;
 }
 
@@ -388,66 +388,66 @@ static const EnumPropertyItem console_move_type_items[] = {
 
 static wmOperatorStatus console_move_exec(bContext *C, wmOperator *op)
 {
-  SpaceConsole *sc = CTX_wm_space_console(C);
-  ConsoleLine *ci = console_history_verify(C);
-  ScrArea *area = CTX_wm_area(C);
+  SpaceConsole &sc = *CTX_wm_space_console(*C);
+  ConsoleLine &ci = *console_history_verify(*C);
+  ScrArea *area = CTX_wm_area(*C);
   ARegion *region = BKE_area_find_region_type(area, RGN_TYPE_WINDOW);
 
   int type = RNA_enum_get(op->ptr, "type");
   const bool select = RNA_boolean_get(op->ptr, "select");
 
   bool done = false;
-  const int old_pos = ci->cursor;
+  const int old_pos = ci.cursor;
   int pos = 0;
 
-  if (!select && sc->sel_start != sc->sel_end) {
+  if (!select && sc.sel_start != sc.sel_end) {
     /* Clear selection if we are not extending it. */
-    sc->sel_start = sc->sel_end;
+    sc.sel_start = sc.sel_end;
   }
-  const bool had_select = sc->sel_start != sc->sel_end;
+  const bool had_select = sc.sel_start != sc.sel_end;
 
   int select_side = 0;
   if (had_select) {
-    if (sc->sel_start == ci->len - old_pos) {
+    if (sc.sel_start == ci.len - old_pos) {
       select_side = -1;
     }
-    else if (sc->sel_end == ci->len - old_pos) {
+    else if (sc.sel_end == ci.len - old_pos) {
       select_side = 1;
     }
   }
 
   switch (type) {
     case LINE_BEGIN:
-      pos = ci->cursor;
-      BLI_str_cursor_step_utf8(ci->line, ci->len, &pos, STRCUR_DIR_PREV, STRCUR_JUMP_ALL, true);
+      pos = ci.cursor;
+      BLI_str_cursor_step_utf8(ci.line, ci.len, pos, STRCUR_DIR_PREV, STRCUR_JUMP_ALL, true);
       done = console_line_cursor_set(ci, pos);
       break;
     case LINE_END:
-      pos = ci->cursor;
-      BLI_str_cursor_step_utf8(ci->line, ci->len, &pos, STRCUR_DIR_NEXT, STRCUR_JUMP_ALL, true);
+      pos = ci.cursor;
+      BLI_str_cursor_step_utf8(ci.line, ci.len, pos, STRCUR_DIR_NEXT, STRCUR_JUMP_ALL, true);
       done = console_line_cursor_set(ci, pos);
       break;
     case PREV_CHAR:
-      pos = ci->cursor;
-      BLI_str_cursor_step_utf8(ci->line, ci->len, &pos, STRCUR_DIR_PREV, STRCUR_JUMP_NONE, true);
+      pos = ci.cursor;
+      BLI_str_cursor_step_utf8(ci.line, ci.len, pos, STRCUR_DIR_PREV, STRCUR_JUMP_NONE, true);
       done = console_line_cursor_set(ci, pos);
       break;
     case NEXT_CHAR:
-      pos = ci->cursor;
-      BLI_str_cursor_step_utf8(ci->line, ci->len, &pos, STRCUR_DIR_NEXT, STRCUR_JUMP_NONE, true);
+      pos = ci.cursor;
+      BLI_str_cursor_step_utf8(ci.line, ci.len, pos, STRCUR_DIR_NEXT, STRCUR_JUMP_NONE, true);
       done = console_line_cursor_set(ci, pos);
       break;
 
     /* - if the character is a delimiter then skip delimiters (including white space)
      * - when jump over the word */
     case PREV_WORD:
-      pos = ci->cursor;
-      BLI_str_cursor_step_utf8(ci->line, ci->len, &pos, STRCUR_DIR_PREV, STRCUR_JUMP_DELIM, true);
+      pos = ci.cursor;
+      BLI_str_cursor_step_utf8(ci.line, ci.len, pos, STRCUR_DIR_PREV, STRCUR_JUMP_DELIM, true);
       done = console_line_cursor_set(ci, pos);
       break;
     case NEXT_WORD:
-      pos = ci->cursor;
-      BLI_str_cursor_step_utf8(ci->line, ci->len, &pos, STRCUR_DIR_NEXT, STRCUR_JUMP_DELIM, true);
+      pos = ci.cursor;
+      BLI_str_cursor_step_utf8(ci.line, ci.len, pos, STRCUR_DIR_NEXT, STRCUR_JUMP_DELIM, true);
       done = console_line_cursor_set(ci, pos);
       break;
   }
@@ -457,34 +457,34 @@ static wmOperatorStatus console_move_exec(bContext *C, wmOperator *op)
       if (select_side != 0) {
         /* Modify the current selection if either side was positioned at the cursor. */
         if (select_side == -1) {
-          sc->sel_start = ci->len - pos;
+          sc.sel_start = ci.len - pos;
         }
         else if (select_side == 1) {
-          sc->sel_end = ci->len - pos;
+          sc.sel_end = ci.len - pos;
         }
-        if (sc->sel_start > sc->sel_end) {
-          std::swap(sc->sel_start, sc->sel_end);
+        if (sc.sel_start > sc.sel_end) {
+          std::swap(sc.sel_start, sc.sel_end);
         }
       }
     }
     else {
       /* Create a new selection. */
       if (old_pos > pos) {
-        sc->sel_start = ci->len - old_pos;
-        sc->sel_end = ci->len - pos;
-        BLI_assert(sc->sel_start < sc->sel_end);
+        sc.sel_start = ci.len - old_pos;
+        sc.sel_end = ci.len - pos;
+        BLI_assert(sc.sel_start < sc.sel_end);
       }
       else if (old_pos < pos) {
-        sc->sel_start = ci->len - pos;
-        sc->sel_end = ci->len - old_pos;
-        BLI_assert(sc->sel_start < sc->sel_end);
+        sc.sel_start = ci.len - pos;
+        sc.sel_end = ci.len - old_pos;
+        BLI_assert(sc.sel_start < sc.sel_end);
       }
     }
   }
 
   if (done) {
     ED_area_tag_redraw(area);
-    console_scroll_bottom(region);
+    console_scroll_bottom(*region);
   }
 
   return OPERATOR_FINISHED;
@@ -511,10 +511,10 @@ void CONSOLE_OT_move(wmOperatorType *ot)
 
 static wmOperatorStatus console_insert_exec(bContext *C, wmOperator *op)
 {
-  SpaceConsole *sc = CTX_wm_space_console(C);
-  ScrArea *area = CTX_wm_area(C);
+  SpaceConsole *sc = CTX_wm_space_console(*C);
+  ScrArea *area = CTX_wm_area(*C);
   ARegion *region = BKE_area_find_region_type(area, RGN_TYPE_WINDOW);
-  ConsoleLine *ci = console_history_verify(C);
+  ConsoleLine *ci = console_history_verify(*C);
   char *str = RNA_string_get_alloc(op->ptr, "text", std::nullopt, nullptr);
   int len = strlen(str);
 
@@ -531,7 +531,7 @@ static wmOperatorStatus console_insert_exec(bContext *C, wmOperator *op)
   }
 
   if (len != 0) {
-    console_delete_editable_selection(sc);
+    console_delete_editable_selection(*sc);
     console_line_insert(ci, str, len);
   }
 
@@ -541,12 +541,12 @@ static wmOperatorStatus console_insert_exec(bContext *C, wmOperator *op)
     return OPERATOR_CANCELLED;
   }
 
-  console_select_offset(sc, len);
+  console_select_offset(*sc, len);
 
-  console_textview_update_rect(sc, region);
+  console_textview_update_rect(*sc, *region);
   ED_area_tag_redraw(area);
 
-  console_scroll_bottom(region);
+  console_scroll_bottom(*region);
 
   return OPERATOR_FINISHED;
 }
@@ -555,7 +555,7 @@ static wmOperatorStatus console_insert_invoke(bContext *C, wmOperator *op, const
 {
 #ifdef WITH_INPUT_IME
   if (const std::optional<wmOperatorStatus> status = WM_operator_IME_insert_maybe(
-          C, op, event, "text"))
+          *C, op, event, "text"))
   {
     return *status;
   }
@@ -607,14 +607,14 @@ void CONSOLE_OT_insert(wmOperatorType *ot)
 
 static wmOperatorStatus console_indent_or_autocomplete_exec(bContext *C, wmOperator * /*op*/)
 {
-  ConsoleLine *ci = console_history_verify(C);
+  const ConsoleLine &ci = *console_history_verify(*C);
   bool text_before_cursor = false;
 
   /* Check any text before cursor (not just the previous character) as is done for
    * #TEXT_OT_indent_or_autocomplete because Python auto-complete operates on import
    * statements such as completing possible sub-modules: `from bpy import `. */
-  for (int i = 0; i < ci->cursor; i += BLI_str_utf8_size_safe(&ci->line[i])) {
-    if (!ELEM(ci->line[i], ' ', '\t')) {
+  for (int i = 0; i < ci.cursor; i += BLI_str_utf8_size_safe(&ci.line[i])) {
+    if (!ELEM(ci.line[i], ' ', '\t')) {
       text_before_cursor = true;
       break;
     }
@@ -654,29 +654,29 @@ void CONSOLE_OT_indent_or_autocomplete(wmOperatorType *ot)
 
 static wmOperatorStatus console_indent_exec(bContext *C, wmOperator * /*op*/)
 {
-  SpaceConsole *sc = CTX_wm_space_console(C);
-  ConsoleLine *ci = console_history_verify(C);
-  ScrArea *area = CTX_wm_area(C);
-  ARegion *region = BKE_area_find_region_type(area, RGN_TYPE_WINDOW);
+  SpaceConsole &sc = *CTX_wm_space_console(*C);
+  ConsoleLine &ci = *console_history_verify(*C);
+  ScrArea *area = CTX_wm_area(*C);
+  ARegion &region = *BKE_area_find_region_type(area, RGN_TYPE_WINDOW);
 
   int spaces;
   int len;
 
-  for (spaces = 0; spaces < ci->len; spaces++) {
-    if (ci->line[spaces] != ' ') {
+  for (spaces = 0; spaces < ci.len; spaces++) {
+    if (ci.line[spaces] != ' ') {
       break;
     }
   }
 
   len = TAB_LENGTH - spaces % TAB_LENGTH;
 
-  console_line_verify_length(ci, ci->len + len);
+  console_line_verify_length(ci, ci.len + len);
 
-  memmove(ci->line + len, ci->line, ci->len + 1);
-  memset(ci->line, ' ', len);
-  ci->len += len;
-  BLI_assert(ci->len >= 0);
-  console_line_cursor_set(ci, ci->cursor + len);
+  memmove(ci.line + len, ci.line, ci.len + 1);
+  memset(ci.line, ' ', len);
+  ci.len += len;
+  BLI_assert(ci.len >= 0);
+  console_line_cursor_set(ci, ci.cursor + len);
   console_select_offset(sc, len);
 
   console_textview_update_rect(sc, region);
@@ -703,16 +703,16 @@ void CONSOLE_OT_indent(wmOperatorType *ot)
 
 static wmOperatorStatus console_unindent_exec(bContext *C, wmOperator * /*op*/)
 {
-  SpaceConsole *sc = CTX_wm_space_console(C);
-  ConsoleLine *ci = console_history_verify(C);
-  ScrArea *area = CTX_wm_area(C);
+  SpaceConsole *sc = CTX_wm_space_console(*C);
+  ConsoleLine &ci = *console_history_verify(*C);
+  ScrArea *area = CTX_wm_area(*C);
   ARegion *region = BKE_area_find_region_type(area, RGN_TYPE_WINDOW);
 
   int spaces;
   int len;
 
-  for (spaces = 0; spaces < ci->len; spaces++) {
-    if (ci->line[spaces] != ' ') {
+  for (spaces = 0; spaces < ci.len; spaces++) {
+    if (ci.line[spaces] != ' ') {
       break;
     }
   }
@@ -726,19 +726,19 @@ static wmOperatorStatus console_unindent_exec(bContext *C, wmOperator * /*op*/)
     len = TAB_LENGTH;
   }
 
-  console_line_verify_length(ci, ci->len - len);
+  console_line_verify_length(ci, ci.len - len);
 
-  memmove(ci->line, ci->line + len, (ci->len - len) + 1);
-  ci->len -= len;
-  BLI_assert(ci->len >= 0);
+  memmove(ci.line, ci.line + len, (ci.len - len) + 1);
+  ci.len -= len;
+  BLI_assert(ci.len >= 0);
 
-  console_line_cursor_set(ci, ci->cursor - len);
-  console_select_offset(sc, -len);
+  console_line_cursor_set(ci, ci.cursor - len);
+  console_select_offset(*sc, -len);
 
-  console_textview_update_rect(sc, region);
+  console_textview_update_rect(*sc, *region);
   ED_area_tag_redraw(area);
 
-  console_scroll_bottom(region);
+  console_scroll_bottom(*region);
 
   return OPERATOR_FINISHED;
 }
@@ -766,14 +766,14 @@ static const EnumPropertyItem console_delete_type_items[] = {
 static wmOperatorStatus console_delete_exec(bContext *C, wmOperator *op)
 {
 #ifdef WITH_INPUT_IME
-  if (const std::optional<wmOperatorStatus> status = WM_operator_IME_edit_maybe(C)) {
+  if (const std::optional<wmOperatorStatus> status = WM_operator_IME_edit_maybe(*C)) {
     return *status;
   }
 #endif
 
-  SpaceConsole *sc = CTX_wm_space_console(C);
-  ConsoleLine *ci = console_history_verify(C);
-  ScrArea *area = CTX_wm_area(C);
+  SpaceConsole *sc = CTX_wm_space_console(*C);
+  ConsoleLine &ci = *console_history_verify(*C);
+  ScrArea *area = CTX_wm_area(*C);
   ARegion *region = BKE_area_find_region_type(area, RGN_TYPE_WINDOW);
 
   int pos;
@@ -782,58 +782,58 @@ static wmOperatorStatus console_delete_exec(bContext *C, wmOperator *op)
   const short type = RNA_enum_get(op->ptr, "type");
   bool done = false;
 
-  if (ci->len == 0) {
+  if (ci.len == 0) {
     return OPERATOR_CANCELLED;
   }
 
   /* If there is a selection just delete it and nothing else. */
-  if (sc->sel_start != sc->sel_end && console_delete_editable_selection(sc) > 0) {
-    console_textview_update_rect(sc, region);
+  if (sc->sel_start != sc->sel_end && console_delete_editable_selection(*sc) > 0) {
+    console_textview_update_rect(*sc, *region);
     ED_area_tag_redraw(area);
-    console_scroll_bottom(region);
+    console_scroll_bottom(*region);
     return OPERATOR_FINISHED;
   }
 
   switch (type) {
     case DEL_NEXT_CHAR:
     case DEL_NEXT_WORD:
-      if (ci->cursor < ci->len) {
-        pos = ci->cursor;
-        BLI_str_cursor_step_utf8(ci->line,
-                                 ci->len,
-                                 &pos,
+      if (ci.cursor < ci.len) {
+        pos = ci.cursor;
+        BLI_str_cursor_step_utf8(ci.line,
+                                 ci.len,
+                                 pos,
                                  STRCUR_DIR_NEXT,
                                  (type == DEL_NEXT_CHAR) ? STRCUR_JUMP_NONE : STRCUR_JUMP_DELIM,
                                  true);
-        stride = pos - ci->cursor;
+        stride = pos - ci.cursor;
         if (stride) {
-          memmove(ci->line + ci->cursor,
-                  ci->line + ci->cursor + stride,
-                  (ci->len - (ci->cursor + stride)) + 1);
-          ci->len -= stride;
-          BLI_assert(ci->len >= 0);
+          memmove(ci.line + ci.cursor,
+                  ci.line + ci.cursor + stride,
+                  (ci.len - (ci.cursor + stride)) + 1);
+          ci.len -= stride;
+          BLI_assert(ci.len >= 0);
           done = true;
         }
       }
       break;
     case DEL_PREV_CHAR:
     case DEL_PREV_WORD:
-      if (ci->cursor > 0) {
-        pos = ci->cursor;
-        BLI_str_cursor_step_utf8(ci->line,
-                                 ci->len,
-                                 &pos,
+      if (ci.cursor > 0) {
+        pos = ci.cursor;
+        BLI_str_cursor_step_utf8(ci.line,
+                                 ci.len,
+                                 pos,
                                  STRCUR_DIR_PREV,
                                  (type == DEL_PREV_CHAR) ? STRCUR_JUMP_NONE : STRCUR_JUMP_DELIM,
                                  true);
-        stride = ci->cursor - pos;
+        stride = ci.cursor - pos;
         if (stride) {
-          ci->cursor -= stride; /* same as above */
-          memmove(ci->line + ci->cursor,
-                  ci->line + ci->cursor + stride,
-                  (ci->len - (ci->cursor + stride)) + 1);
-          ci->len -= stride;
-          BLI_assert(ci->len >= 0);
+          ci.cursor -= stride; /* same as above */
+          memmove(ci.line + ci.cursor,
+                  ci.line + ci.cursor + stride,
+                  (ci.len - (ci.cursor + stride)) + 1);
+          ci.len -= stride;
+          BLI_assert(ci.len >= 0);
           done = true;
         }
       }
@@ -844,12 +844,12 @@ static wmOperatorStatus console_delete_exec(bContext *C, wmOperator *op)
     return OPERATOR_CANCELLED;
   }
 
-  console_select_offset(sc, -stride);
+  console_select_offset(*sc, -stride);
 
-  console_textview_update_rect(sc, region);
+  console_textview_update_rect(*sc, *region);
   ED_area_tag_redraw(area);
 
-  console_scroll_bottom(region);
+  console_scroll_bottom(*region);
 
   return OPERATOR_FINISHED;
 }
@@ -876,24 +876,24 @@ void CONSOLE_OT_delete(wmOperatorType *ot)
 
 static wmOperatorStatus console_clear_line_exec(bContext *C, wmOperator * /*op*/)
 {
-  SpaceConsole *sc = CTX_wm_space_console(C);
-  ConsoleLine *ci = console_history_verify(C);
-  ScrArea *area = CTX_wm_area(C);
+  SpaceConsole *sc = CTX_wm_space_console(*C);
+  ConsoleLine &ci = *console_history_verify(*C);
+  ScrArea *area = CTX_wm_area(*C);
   ARegion *region = BKE_area_find_region_type(area, RGN_TYPE_WINDOW);
 
-  if (ci->len == 0) {
+  if (ci.len == 0) {
     return OPERATOR_CANCELLED;
   }
 
-  console_history_add(sc, ci);
-  console_history_add(sc, nullptr);
-  console_select_offset(sc, -ci->len);
+  console_history_add(*sc, &ci);
+  console_history_add(*sc, nullptr);
+  console_select_offset(*sc, -ci.len);
 
-  console_textview_update_rect(sc, region);
+  console_textview_update_rect(*sc, *region);
 
   ED_area_tag_redraw(area);
 
-  console_scroll_bottom(region);
+  console_scroll_bottom(*region);
 
   return OPERATOR_FINISHED;
 }
@@ -913,26 +913,26 @@ void CONSOLE_OT_clear_line(wmOperatorType *ot)
 /* the python exec operator uses this */
 static wmOperatorStatus console_clear_exec(bContext *C, wmOperator *op)
 {
-  SpaceConsole *sc = CTX_wm_space_console(C);
-  ScrArea *area = CTX_wm_area(C);
-  ARegion *region = BKE_area_find_region_type(area, RGN_TYPE_WINDOW);
+  SpaceConsole &sc = *CTX_wm_space_console(*C);
+  ScrArea *area = CTX_wm_area(*C);
+  ARegion &region = *BKE_area_find_region_type(area, RGN_TYPE_WINDOW);
 
   const bool scrollback = RNA_boolean_get(op->ptr, "scrollback");
   const bool history = RNA_boolean_get(op->ptr, "history");
 
-  /* ConsoleLine *ci = */ console_history_verify(C);
+  /* ConsoleLine *ci = */ console_history_verify(*C);
 
   if (scrollback) { /* Last item in history. */
-    while (sc->scrollback.first_) {
-      console_scrollback_free(sc, sc->scrollback.first());
+    while (sc.scrollback.first_) {
+      console_scrollback_free(sc, *sc.scrollback.first());
     }
   }
 
   if (history) {
-    while (sc->history.first_) {
-      console_history_free(sc, sc->history.first());
+    while (sc.history.first_) {
+      console_history_free(sc, *sc.history.first());
     }
-    console_history_verify(C);
+    console_history_verify(*C);
   }
 
   console_textview_update_rect(sc, region);
@@ -960,16 +960,16 @@ void CONSOLE_OT_clear(wmOperatorType *ot)
 /* the python exec operator uses this */
 static wmOperatorStatus console_history_cycle_exec(bContext *C, wmOperator *op)
 {
-  SpaceConsole *sc = CTX_wm_space_console(C);
-  ScrArea *area = CTX_wm_area(C);
-  ARegion *region = BKE_area_find_region_type(area, RGN_TYPE_WINDOW);
+  SpaceConsole &sc = *CTX_wm_space_console(*C);
+  ScrArea *area = CTX_wm_area(*C);
+  ARegion &region = *BKE_area_find_region_type(area, RGN_TYPE_WINDOW);
 
   /* TODO: stupid, just prevents crashes when no command line. */
-  ConsoleLine *ci = console_history_verify(C);
+  ConsoleLine *ci = console_history_verify(*C);
   const bool reverse = RNA_boolean_get(op->ptr, "reverse"); /* assumes down, reverse is up */
   int prev_len = ci->len;
 
-  int old_index = sc->history_index;
+  int old_index = sc.history_index;
   int new_index;
   if (reverse) {
     if (old_index <= 0) {
@@ -1007,14 +1007,14 @@ static wmOperatorStatus console_history_cycle_exec(bContext *C, wmOperator *op)
     ci_prev = ci_prev->prev;
   }
 
-  sc->history_index = new_index;
+  sc.history_index = new_index;
 
   if (old_index > 0) { /* Remove old copy. */
-    console_history_free(sc, ci);
+    console_history_free(sc, *ci);
     ci = ci_prev;
   }
   if (new_index > 0) { /* Copy history item to the end. */
-    ci = console_history_add(sc, ci_prev);
+    ci = &console_history_add(sc, ci_prev);
   }
 
   console_select_offset(sc, ci->len - prev_len);
@@ -1046,32 +1046,32 @@ void CONSOLE_OT_history_cycle(wmOperatorType *ot)
 /* the python exec operator uses this */
 static wmOperatorStatus console_history_append_exec(bContext *C, wmOperator *op)
 {
-  SpaceConsole *sc = CTX_wm_space_console(C);
-  ScrArea *area = CTX_wm_area(C);
+  SpaceConsole &sc = *CTX_wm_space_console(*C);
+  ScrArea *area = CTX_wm_area(*C);
   ARegion *region = BKE_area_find_region_type(area, RGN_TYPE_WINDOW);
 
-  ConsoleLine *ci = console_history_verify(C);
+  ConsoleLine *ci = console_history_verify(*C);
   /* own this text in the new line, don't free */
   char *str = RNA_string_get_alloc(op->ptr, "text", std::nullopt, nullptr);
   int cursor = RNA_int_get(op->ptr, "current_character");
   const bool rem_dupes = RNA_boolean_get(op->ptr, "remove_duplicates");
   int prev_len = ci->len;
 
-  if (sc->history_index > 0) {
+  if (sc.history_index > 0) {
     /* Keep the copy of history item, remove the saved "history 0". */
     ConsoleLine *cl = ci->prev;
     if (cl) {
-      console_history_free(sc, cl);
+      console_history_free(sc, *cl);
     }
     /* Negative number makes down-arrow go to same item as before. */
-    sc->history_index = -sc->history_index;
+    sc.history_index = -sc.history_index;
   }
 
   if (rem_dupes) {
     /* Remove a repeated command. */
     ConsoleLine *cl = ci->prev;
     if (cl && STREQ(cl->line, ci->line)) {
-      console_history_free(sc, cl);
+      console_history_free(sc, *cl);
     }
     /* Remove blank command. */
     if (STREQ(str, ci->line)) {
@@ -1080,12 +1080,12 @@ static wmOperatorStatus console_history_append_exec(bContext *C, wmOperator *op)
     }
   }
 
-  ci = console_history_add_str(sc, str, true); /* own the string */
+  ci = &console_history_add_str(sc, str, true); /* own the string */
   console_select_offset(sc, ci->len - prev_len);
-  console_line_cursor_set(ci, cursor);
+  console_line_cursor_set(*ci, cursor);
 
   ED_area_tag_redraw(area);
-  console_scroll_bottom(region);
+  console_scroll_bottom(*region);
 
   return OPERATOR_FINISHED;
 }
@@ -1115,18 +1115,18 @@ void CONSOLE_OT_history_append(wmOperatorType *ot)
 /* the python exec operator uses this */
 static wmOperatorStatus console_scrollback_append_exec(bContext *C, wmOperator *op)
 {
-  SpaceConsole *sc = CTX_wm_space_console(C);
+  SpaceConsole &sc = *CTX_wm_space_console(*C);
   ConsoleLine *ci;
-  ScrArea *area = CTX_wm_area(C);
-  ARegion *region = BKE_area_find_region_type(area, RGN_TYPE_WINDOW);
+  ScrArea *area = CTX_wm_area(*C);
+  ARegion &region = *BKE_area_find_region_type(area, RGN_TYPE_WINDOW);
 
   /* own this text in the new line, don't free */
   char *str = RNA_string_get_alloc(op->ptr, "text", std::nullopt, nullptr);
   int type = RNA_enum_get(op->ptr, "type");
 
-  console_history_verify(C);
+  console_history_verify(*C);
 
-  ci = console_scrollback_add_str(sc, str, true); /* own the string */
+  ci = &console_scrollback_add_str(sc, str, true); /* own the string */
   ci->type = type;
 
   console_scrollback_limit(sc);
@@ -1169,8 +1169,8 @@ void CONSOLE_OT_scrollback_append(wmOperatorType *ot)
 
 static wmOperatorStatus console_copy_exec(bContext *C, wmOperator *op)
 {
-  SpaceConsole *sc = CTX_wm_space_console(C);
-  char *buf = console_select_to_buffer(sc);
+  SpaceConsole &sc = *CTX_wm_space_console(*C);
+  const char *buf = console_select_to_buffer(sc);
   if (buf == nullptr) {
     return OPERATOR_CANCELLED;
   }
@@ -1179,7 +1179,7 @@ static wmOperatorStatus console_copy_exec(bContext *C, wmOperator *op)
 
   if (RNA_boolean_get(op->ptr, "delete")) {
     console_delete_editable_selection(sc);
-    ED_area_tag_redraw(CTX_wm_area(C));
+    ED_area_tag_redraw(CTX_wm_area(*C));
   }
 
   MEM_delete(buf);
@@ -1188,7 +1188,7 @@ static wmOperatorStatus console_copy_exec(bContext *C, wmOperator *op)
 
 static bool console_copy_poll(bContext *C)
 {
-  SpaceConsole *sc = CTX_wm_space_console(C);
+  const SpaceConsole *sc = CTX_wm_space_console(*C);
   return ED_operator_console_active(C) && sc && (sc->sel_start != sc->sel_end);
 }
 
@@ -1215,13 +1215,13 @@ void CONSOLE_OT_copy(wmOperatorType *ot)
 static wmOperatorStatus console_paste_exec(bContext *C, wmOperator *op)
 {
   const bool selection = RNA_boolean_get(op->ptr, "selection");
-  SpaceConsole *sc = CTX_wm_space_console(C);
-  ConsoleLine *ci = console_history_verify(C);
-  ScrArea *area = CTX_wm_area(C);
+  SpaceConsole *sc = CTX_wm_space_console(*C);
+  ConsoleLine *ci = console_history_verify(*C);
+  ScrArea *area = CTX_wm_area(*C);
 
   int buf_str_len;
 
-  char *buf_str = WM_clipboard_text_get(selection, true, &buf_str_len);
+  const char *buf_str = WM_clipboard_text_get(selection, true, buf_str_len);
   if (buf_str == nullptr) {
     return OPERATOR_CANCELLED;
   }
@@ -1242,22 +1242,22 @@ static wmOperatorStatus console_paste_exec(bContext *C, wmOperator *op)
        * context manipulation (switching area type for e.g.).
        * While it's not an error, we only support executing in the active context.
        * So bail out with a warning, see: #161595. */
-      if (sc != CTX_wm_space_console(C)) {
+      if (sc != CTX_wm_space_console(*C)) {
         context_valid = false;
         break;
       }
-      ci = console_history_verify(C);
+      ci = console_history_verify(*C);
     }
-    console_delete_editable_selection(sc);
+    console_delete_editable_selection(*sc);
     console_line_insert(ci, buf, buf_len);
-    console_select_offset(sc, buf_len);
+    console_select_offset(*sc, buf_len);
   } while (*buf_step ? ((void)buf_step++, true) : false);
 
   MEM_delete(buf_str);
 
   if (context_valid) {
-    ARegion *region = BKE_area_find_region_type(area, RGN_TYPE_WINDOW);
-    console_textview_update_rect(sc, region);
+    ARegion &region = *BKE_area_find_region_type(area, RGN_TYPE_WINDOW);
+    console_textview_update_rect(*sc, region);
     ED_area_tag_redraw(area);
 
     console_scroll_bottom(region);
@@ -1298,70 +1298,70 @@ struct SetConsoleCursor {
   int sel_init;
 };
 
-static void console_cursor_set_to_pos(SpaceConsole *sc,
-                                      ARegion *region,
-                                      SetConsoleCursor *scu,
-                                      const wmEvent *event)
+static void console_cursor_set_to_pos(SpaceConsole &sc,
+                                      const ARegion &region,
+                                      SetConsoleCursor &scu,
+                                      const wmEvent &event)
 {
-  int pos = console_char_pick(sc, region, event->mval);
-  bool dragging = event->type == MOUSEMOVE;
+  int pos = console_char_pick(sc, region, event.mval);
+  bool dragging = event.type == MOUSEMOVE;
 
-  if (scu->sel_init == INT_MAX) {
-    scu->sel_init = pos;
-    sc->sel_start = sc->sel_end = pos;
+  if (scu.sel_init == INT_MAX) {
+    scu.sel_init = pos;
+    sc.sel_start = sc.sel_end = pos;
     return;
   }
 
-  if (pos < scu->sel_init) {
-    sc->sel_start = pos;
-    sc->sel_end = scu->sel_init;
+  if (pos < scu.sel_init) {
+    sc.sel_start = pos;
+    sc.sel_end = scu.sel_init;
   }
-  else if (pos > sc->sel_start) {
-    sc->sel_start = scu->sel_init;
-    sc->sel_end = pos;
+  else if (pos > sc.sel_start) {
+    sc.sel_start = scu.sel_init;
+    sc.sel_end = pos;
   }
   else {
-    sc->sel_start = sc->sel_end = pos;
+    sc.sel_start = sc.sel_end = pos;
   }
 
   /* Move text cursor to the last selection point. */
-  ConsoleLine *cl = sc->history.last();
+  ConsoleLine *cl = sc.history.last();
 
   if (cl != nullptr) {
-    if (dragging && sc->sel_end > cl->len && pos <= cl->len) {
+    if (dragging && sc.sel_end > cl->len && pos <= cl->len) {
       /* Do not move cursor while dragging into the editable area. */
     }
     else if (pos <= cl->len) {
-      console_line_cursor_set(cl, cl->len - pos);
+      console_line_cursor_set(*cl, cl->len - pos);
     }
-    else if (pos > cl->len && sc->sel_start < cl->len) {
+    else if (pos > cl->len && sc.sel_start < cl->len) {
       /* Dragging out of editable area, move cursor to start of selection. */
-      console_line_cursor_set(cl, cl->len - sc->sel_start);
+      console_line_cursor_set(*cl, cl->len - sc.sel_start);
     }
   }
 }
 
-static void console_modal_select_apply(bContext *C, wmOperator *op, const wmEvent *event)
+static void console_modal_select_apply(const bContext &C, wmOperator &op, const wmEvent &event)
 {
-  SpaceConsole *sc = CTX_wm_space_console(C);
+  SpaceConsole &sc = *CTX_wm_space_console(C);
   ScrArea *area = CTX_wm_area(C);
-  ARegion *region = BKE_area_find_region_type(area, RGN_TYPE_WINDOW);
+  const ARegion &region = *BKE_area_find_region_type(area, RGN_TYPE_WINDOW);
 
-  SetConsoleCursor *scu = static_cast<SetConsoleCursor *>(op->customdata);
-  const int sel_prev[2] = {sc->sel_start, sc->sel_end};
+  SetConsoleCursor &scu = *static_cast<SetConsoleCursor *>(op.customdata);
+  const int sel_prev[2] = {sc.sel_start, sc.sel_end};
 
   console_cursor_set_to_pos(sc, region, scu, event);
 
   /* only redraw if the selection changed */
-  if (sel_prev[0] != sc->sel_start || sel_prev[1] != sc->sel_end) {
+  if (sel_prev[0] != sc.sel_start || sel_prev[1] != sc.sel_end) {
     ED_area_tag_redraw(area);
   }
 }
 
-static void console_cursor_set_exit(bContext *C, wmOperator *op)
+static void console_cursor_set_exit(const bContext &C, wmOperator &op)
 {
   SpaceConsole *sc = CTX_wm_space_console(C);
-  SetConsoleCursor *scu = static_cast<SetConsoleCursor *>(op->customdata);
+  const SetConsoleCursor *scu = static_cast<SetConsoleCursor *>(op.customdata);
 
   console_select_update_primary_clipboard(sc);
 
@@ -1372,32 +1372,32 @@ static wmOperatorStatus console_select_set_invoke(bContext *C,
                                                   wmOperator *op,
                                                   const wmEvent *event)
 {
-  SpaceConsole *sc = CTX_wm_space_console(C);
-  ScrArea *area = CTX_wm_area(C);
-  ARegion *region = BKE_area_find_region_type(area, RGN_TYPE_WINDOW);
+  SpaceConsole &sc = *CTX_wm_space_console(*C);
+  const ScrArea *area = CTX_wm_area(*C);
+  const ARegion *region = BKE_area_find_region_type(area, RGN_TYPE_WINDOW);
 
   SetConsoleCursor *scu;
 
-  ConsoleLine *cl = sc->history.last();
+  ConsoleLine *cl = sc.history.last();
   if (cl != nullptr) {
-    const int pos = console_char_pick(sc, region, event->mval);
+    const int pos = console_char_pick(sc, *region, event->mval);
     if (pos >= 0 && pos <= cl->len) {
       /* Set text cursor immediately. */
-      console_line_cursor_set(cl, cl->len - pos);
+      console_line_cursor_set(*cl, cl->len - pos);
     }
   }
 
   op->customdata = MEM_new_zeroed<SetConsoleCursor>("SetConsoleCursor");
   scu = static_cast<SetConsoleCursor *>(op->customdata);
 
-  scu->sel_old[0] = sc->sel_start;
-  scu->sel_old[1] = sc->sel_end;
+  scu->sel_old[0] = sc.sel_start;
+  scu->sel_old[1] = sc.sel_end;
 
   scu->sel_init = INT_MAX;
 
   WM_event_add_modal_handler(C, op);
 
-  console_modal_select_apply(C, op, event);
+  console_modal_select_apply(*C, *op, *event);
 
   return OPERATOR_RUNNING_MODAL;
 }
@@ -1410,18 +1410,18 @@ static wmOperatorStatus console_select_set_modal(bContext *C, wmOperator *op, co
     case MIDDLEMOUSE:
     case RIGHTMOUSE:
       if (event->val == KM_PRESS) {
-        console_modal_select_apply(C, op, event);
+        console_modal_select_apply(*C, *op, *event);
         break;
       }
       else if (event->val == KM_RELEASE) {
-        console_modal_select_apply(C, op, event);
-        ED_area_tag_redraw(CTX_wm_area(C));
-        console_cursor_set_exit(C, op);
+        console_modal_select_apply(*C, *op, *event);
+        ED_area_tag_redraw(CTX_wm_area(*C));
+        console_cursor_set_exit(*C, *op);
         return OPERATOR_FINISHED;
       }
       break;
     case MOUSEMOVE:
-      console_modal_select_apply(C, op, event);
+      console_modal_select_apply(*C, *op, *event);
       break;
     default: {
       break;
@@ -1433,7 +1433,7 @@ static wmOperatorStatus console_select_set_modal(bContext *C, wmOperator *op, co
 
 static void console_select_set_cancel(bContext *C, wmOperator *op)
 {
-  console_cursor_set_exit(C, op);
+  console_cursor_set_exit(*C, *op);
 }
 
 void CONSOLE_OT_select_set(wmOperatorType *ot)
@@ -1454,22 +1454,22 @@ static wmOperatorStatus console_modal_select_all_invoke(bContext *C,
                                                         wmOperator * /*op*/,
                                                         const wmEvent * /*event*/)
 {
-  ScrArea *area = CTX_wm_area(C);
-  SpaceConsole *sc = CTX_wm_space_console(C);
+  ScrArea *area = CTX_wm_area(*C);
+  SpaceConsole &sc = *CTX_wm_space_console(*C);
 
-  int offset = strlen(sc->prompt);
+  int offset = strlen(sc.prompt);
 
-  for (ConsoleLine &cl : sc->scrollback) {
+  for (const ConsoleLine &cl : sc.scrollback) {
     offset += cl.len + 1;
   }
 
-  ConsoleLine *cl = sc->history.last();
+  const ConsoleLine *cl = sc.history.last();
   if (cl) {
     offset += cl->len + 1;
   }
 
-  sc->sel_start = 0;
-  sc->sel_end = offset;
+  sc.sel_start = 0;
+  sc.sel_end = offset;
 
   ED_area_tag_redraw(area);
 
@@ -1492,9 +1492,9 @@ static wmOperatorStatus console_selectword_invoke(bContext *C,
                                                   wmOperator * /*op*/,
                                                   const wmEvent *event)
 {
-  SpaceConsole *sc = CTX_wm_space_console(C);
-  ScrArea *area = CTX_wm_area(C);
-  ARegion *region = BKE_area_find_region_type(area, RGN_TYPE_WINDOW);
+  SpaceConsole &sc = *CTX_wm_space_console(*C);
+  ScrArea *area = CTX_wm_area(*C);
+  const ARegion &region = *BKE_area_find_region_type(area, RGN_TYPE_WINDOW);
 
   ConsoleLine cl_dummy = {nullptr};
   ConsoleLine *cl;
@@ -1503,33 +1503,33 @@ static wmOperatorStatus console_selectword_invoke(bContext *C,
 
   pos = console_char_pick(sc, region, event->mval);
 
-  console_scrollback_prompt_begin(sc, &cl_dummy);
+  console_scrollback_prompt_begin(sc, cl_dummy);
 
-  if (console_line_column_from_index(sc, pos, &cl, &offset, &n)) {
+  if (console_line_column_from_index(sc, pos, &cl, offset, n)) {
     int sel[2] = {n, n};
 
-    BLI_str_cursor_step_bounds_utf8(cl->line, cl->len, n, &sel[1], &sel[0]);
+    BLI_str_cursor_step_bounds_utf8(cl->line, cl->len, n, sel[1], sel[0]);
 
     sel[0] = offset - sel[0];
     sel[1] = offset - sel[1];
 
-    if ((sel[0] != sc->sel_start) || (sel[1] != sc->sel_end)) {
-      sc->sel_start = sel[0];
-      sc->sel_end = sel[1];
+    if ((sel[0] != sc.sel_start) || (sel[1] != sc.sel_end)) {
+      sc.sel_start = sel[0];
+      sc.sel_end = sel[1];
       ED_area_tag_redraw(area);
       ret = OPERATOR_FINISHED;
     }
   }
 
-  console_scrollback_prompt_end(sc, &cl_dummy);
+  console_scrollback_prompt_end(sc, cl_dummy);
 
-  ConsoleLine *ci = sc->history.last();
-  if (ci && sc->sel_start <= ci->len) {
-    console_line_cursor_set(ci, ci->len - sc->sel_start);
+  ConsoleLine *ci = sc.history.last();
+  if (ci && sc.sel_start <= ci->len) {
+    console_line_cursor_set(*ci, ci->len - sc.sel_start);
   }
 
   if (ret & OPERATOR_FINISHED) {
-    console_select_update_primary_clipboard(sc);
+    console_select_update_primary_clipboard(&sc);
   }
 
   return ret;

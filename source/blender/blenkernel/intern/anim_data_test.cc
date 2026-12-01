@@ -26,24 +26,24 @@ class AnimDataTest : public bke::BlenderGTestBase {};
 
 TEST_F(AnimDataTest, BKE_fcurves_id_cb_test)
 {
-  Main *bmain = BKE_main_new();
+  Main *bmain = &BKE_main_new();
   bAction *action = BKE_id_new<bAction>(bmain, "ACÄnimåtië");
-  Object *cube = BKE_object_add_only_object(bmain, OB_EMPTY, "Küüübus");
-  Object *suzanne = BKE_object_add_only_object(bmain, OB_EMPTY, "OBSuzanne");
+  Object &cube = *BKE_object_add_only_object(bmain, OB_EMPTY, "Küüübus");
+  Object &suzanne = *BKE_object_add_only_object(bmain, OB_EMPTY, "OBSuzanne");
 
   /* Create F-Curves for Cube. */
-  ASSERT_TRUE(animrig::assign_action(action, cube->id));
+  ASSERT_TRUE(animrig::assign_action(action, cube.id));
   FCurve &fcurve_cube_loc1 = animrig::action_fcurve_ensure(
-      bmain, *action, cube->id, {"location", 1});
+      bmain, *action, cube.id, {"location", 1});
   FCurve &fcurve_cube_scale2 = animrig::action_fcurve_ensure(
-      bmain, *action, cube->id, {"scale", 2});
+      bmain, *action, cube.id, {"scale", 2});
 
   /* Create F-Curves for Suzanne. */
-  ASSERT_TRUE(animrig::assign_action(action, suzanne->id));
+  ASSERT_TRUE(animrig::assign_action(action, suzanne.id));
   FCurve &fcurve_suzanne_loc0 = animrig::action_fcurve_ensure(
-      bmain, *action, suzanne->id, {"location", 0});
+      bmain, *action, suzanne.id, {"location", 0});
   FCurve &fcurve_suzanne_scale1 = animrig::action_fcurve_ensure(
-      bmain, *action, suzanne->id, {"scale", 1});
+      bmain, *action, suzanne.id, {"scale", 1});
 
   /* Test that BKE_fcurves_id_cb only reports F-Curves that are meant for that ID. */
   Set<ID *> reported_ids;
@@ -53,10 +53,10 @@ TEST_F(AnimDataTest, BKE_fcurves_id_cb_test)
     reported_fcurves.append(fcurve);
   };
 
-  BKE_fcurves_id_cb(&cube->id, callback);
+  BKE_fcurves_id_cb(&cube.id, callback);
   EXPECT_EQ(1, reported_ids.size());
   EXPECT_EQ(2, reported_fcurves.size());
-  EXPECT_EQ(&cube->id, *reported_ids.begin());
+  EXPECT_EQ(&cube.id, *reported_ids.begin());
   EXPECT_EQ(&fcurve_cube_loc1, reported_fcurves[0]);
   EXPECT_EQ(&fcurve_cube_scale2, reported_fcurves[1]);
 
@@ -65,10 +65,10 @@ TEST_F(AnimDataTest, BKE_fcurves_id_cb_test)
   reported_ids.clear();
   reported_fcurves.clear();
 
-  BKE_fcurves_id_cb(&suzanne->id, callback);
+  BKE_fcurves_id_cb(&suzanne.id, callback);
   EXPECT_EQ(1, reported_ids.size());
   EXPECT_EQ(2, reported_fcurves.size());
-  EXPECT_EQ(&suzanne->id, *reported_ids.begin());
+  EXPECT_EQ(&suzanne.id, *reported_ids.begin());
   EXPECT_EQ(&fcurve_suzanne_loc0, reported_fcurves[0]);
   EXPECT_EQ(&fcurve_suzanne_scale1, reported_fcurves[1]);
 

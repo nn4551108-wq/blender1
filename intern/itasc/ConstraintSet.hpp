@@ -67,13 +67,13 @@ protected:
     unsigned int m_maxIter;
 
 	friend class Scene;
-	virtual void modelUpdate(KDL::Frame& _external_pose,const Timestamp& timestamp);
+	virtual void modelUpdate(const KDL::Frame& _external_pose,const Timestamp& timestamp);
     virtual void updateKinematics(const Timestamp& timestamp)=0;
     virtual void pushCache(const Timestamp& timestamp)=0;
     virtual void updateJacobian()=0;
     virtual void updateControlOutput(const Timestamp& timestamp)=0;
 	virtual void initCache(Cache *_cache) = 0;
-	virtual bool initialise(KDL::Frame& init_pose);
+	virtual bool initialise(const KDL::Frame& init_pose);
 	virtual void reset(unsigned int nc,double accuracy,unsigned int maximum_iterations);
     virtual bool closeLoop();
 	virtual double getMaxTimestep(double& timestep);
@@ -106,9 +106,9 @@ public:
     virtual void setWy(const e_vector& Wy_in){m_Wy = Wy_in;};
     virtual void setJointVelocity(const e_vector chidot_in){m_chidot = chidot_in;};
 
-    virtual unsigned int getNrOfConstraints(){return m_nc;};
+    virtual unsigned int getNrOfConstraints() const{return m_nc;};
 	void substep(bool _substep) {m_substep=_substep;}
-	bool substep() {return m_substep;}
+	bool substep() const {return m_substep;}
 };
 
 }

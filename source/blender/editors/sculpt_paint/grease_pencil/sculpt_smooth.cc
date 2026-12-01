@@ -53,27 +53,26 @@ class SmoothOperation : public GreasePencilStrokeOperationCommon {
 
 void SmoothOperation::toggle_smooth_brush_on(const bContext &C)
 {
-  Paint *paint = BKE_paint_get_active_from_context(&C);
-  Main *bmain = CTX_data_main(&C);
-  Brush *current_brush = BKE_paint_brush(paint);
+  Paint &paint = *BKE_paint_get_active_from_context(&C);
+  Main &bmain = *CTX_data_main(&C);
+  Brush *current_brush = BKE_paint_brush(&paint);
 
   /* Switch to the smooth brush if possible. */
   if (!BKE_paint_brush_set_essentials(bmain, paint, "Smooth")) {
-    BKE_paint_brush_set(paint, current_brush);
+    BKE_paint_brush_set(&paint, current_brush);
     init_brush(*current_brush);
     saved_active_brush_ = nullptr;
     return;
   }
-  Brush *smooth_brush = BKE_paint_brush(paint);
-  BLI_assert(smooth_brush != nullptr);
+  Brush &smooth_brush = *BKE_paint_brush(&paint);
 
-  init_brush(*smooth_brush);
+  init_brush(smooth_brush);
 
   saved_active_brush_ = current_brush;
-  saved_smooth_size_ = BKE_brush_size_get(paint, smooth_brush);
+  saved_smooth_size_ = BKE_brush_size_get(paint, &smooth_brush);
 
   const int current_brush_size = BKE_brush_size_get(paint, current_brush);
-  BKE_brush_size_set(paint, smooth_brush, current_brush_size);
+  BKE_brush_size_set(paint, &smooth_brush, current_brush_size);
 }
 
 void SmoothOperation::toggle_smooth_brush_off(const bContext &C)
@@ -84,7 +83,7 @@ void SmoothOperation::toggle_smooth_brush_off(const bContext &C)
   /* If saved_active_brush is not set, brush was not switched/affected in
    * toggle_temp_on(). */
   if (saved_active_brush_) {
-    BKE_brush_size_set(paint, &brush, saved_smooth_size_);
+    BKE_brush_size_set(*paint, &brush, saved_smooth_size_);
     BKE_paint_brush_set(paint, saved_active_brush_);
     saved_active_brush_ = nullptr;
   }

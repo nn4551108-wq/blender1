@@ -68,11 +68,11 @@ void ED_keyframes_add(FCurve *fcu, int num_keys_to_add);
 /**
  * Get the index of the Keying Set provided, for the given Scene.
  */
-int ANIM_scene_get_keyingset_index(Scene *scene, KeyingSet *keyingset);
+int ANIM_scene_get_keyingset_index(const Scene *scene, const KeyingSet *keyingset);
 
 void ANIM_keyingset_visit_for_search(const bContext *C,
-                                     PointerRNA *ptr,
-                                     PropertyRNA *prop,
+                                     const PointerRNA *ptr,
+                                     const PropertyRNA *prop,
                                      const char *edit_text,
                                      FunctionRef<void(StringPropertySearchVisitParams)> visit_fn);
 
@@ -100,13 +100,13 @@ const EnumPropertyItem *ANIM_keying_sets_enum_itemf(bContext *C,
  * -  > 0: use a user-defined Keying Set from the active scene.
  * -  < 0: use a builtin Keying Set.
  */
-KeyingSet *ANIM_keyingset_get_from_enum_type(Scene *scene, int type);
-KeyingSet *ANIM_keyingset_get_from_idname(Scene *scene, const char *idname);
+KeyingSet *ANIM_keyingset_get_from_enum_type(const Scene &scene, int type);
+KeyingSet *ANIM_keyingset_get_from_idname(const Scene &scene, const char *idname);
 
 /**
  * Check if #KeyingSet can be used in the current context.
  */
-bool ANIM_keyingset_context_ok_poll(bContext *C, KeyingSet *keyingset);
+bool ANIM_keyingset_context_ok_poll(bContext *C, const KeyingSet &keyingset);
 
 /** \} */
 
@@ -166,7 +166,7 @@ FCurve *verify_driver_fcurve(ID *id,
                              int array_index,
                              eDriverFCurveCreationMode creation_mode);
 
-FCurve *alloc_driver_fcurve(const char rna_path[],
+FCurve &alloc_driver_fcurve(const char rna_path[],
                             int array_index,
                             eDriverFCurveCreationMode creation_mode);
 
@@ -270,7 +270,7 @@ bool ANIM_driver_vars_can_paste();
 /**
  * Copy the given driver's variables to the buffer.
  */
-bool ANIM_driver_vars_copy(ReportList *reports, FCurve *fcu);
+bool ANIM_driver_vars_copy(ReportList *reports, const FCurve *fcu);
 
 /**
  * Paste the variables in the buffer to the given FCurve.
@@ -283,7 +283,7 @@ bool ANIM_driver_vars_paste(ReportList *reports, FCurve *fcu, bool replace);
  * Create a driver & variable that reads the specified property,
  * and store it in the buffers for Paste Driver and Paste Variables.
  */
-void ANIM_copy_as_driver(ID *target_id, const char *target_path, const char *var_name);
+void ANIM_copy_as_driver(ID &target_id, const char *target_path, const char *var_name);
 
 /** \} */
 
@@ -298,8 +298,8 @@ void ANIM_copy_as_driver(ID *target_id, const char *target_path, const char *var
  * - Used for button drawing.
  */
 bool fcurve_is_changed(PointerRNA ptr,
-                       PropertyRNA *prop,
-                       FCurve *fcu,
+                       PropertyRNA &prop,
+                       FCurve &fcu,
                        const AnimationEvalContext *anim_eval_context);
 
 /** \} */

@@ -62,8 +62,8 @@ struct RenderData {
  *
  * \note The returned #ImBuf has its reference increased, free after usage!
  */
-ImBuf *render_give_ibuf(const RenderData *context, float timeline_frame, int chanshown);
-ImBuf *render_give_ibuf_direct(const RenderData *context, float timeline_frame, Strip *strip);
+ImBuf *render_give_ibuf(const RenderData &context, float timeline_frame, int chanshown);
+ImBuf *render_give_ibuf_direct(const RenderData &context, float timeline_frame, Strip *strip);
 void render_new_render_data(Main *bmain,
                             Depsgraph *depsgraph,
                             Scene *scene,
@@ -71,8 +71,8 @@ void render_new_render_data(Main *bmain,
                             int recty,
                             eSpaceSeq_Proxy_RenderSize preview_render_size,
                             Render *render,
-                            RenderData *r_context);
-StripElem *render_give_stripelem(const Scene *scene, const Strip *strip, int timeline_frame);
+                            RenderData &r_context);
+StripElem *render_give_stripelem(const Scene *scene, const Strip &strip, int timeline_frame);
 
 /* Converts image into scene linear, if needed.
  * Note: if make_float is false and input image contains byte pixels, it is *NOT* modified. */
@@ -82,7 +82,7 @@ void ensure_ibuf_is_linear_space(ImBuf *ibuf, bool make_float);
  * Check if `strip` is muted for rendering.
  * This function also checks `SeqTimelineChannel` flag.
  */
-bool render_is_muted(const ListBaseT<SeqTimelineChannel> *channels, const Strip *strip);
+bool render_is_muted(const ListBaseT<SeqTimelineChannel> *channels, const Strip &strip);
 
 /**
  * Calculate render scale factor relative to full size. This can be due to render
@@ -107,7 +107,7 @@ void render_end_gpu(const RenderData &rd, GpuContextState state);
  * efficiency reasons. Needs to be called on the main thread, since it uses main GPU/DRW context.
  */
 ImBuf *render_scene_strip_thumbnail(
-    Main *bmain, Scene *timeline_scene, const Strip *strip, float frame_index, int size);
+    Main *bmain, const Scene &timeline_scene, const Strip *strip, float frame_index, int size);
 
 }  // namespace seq
 }  // namespace blender

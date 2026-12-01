@@ -488,13 +488,13 @@ class MOMessages {
     return *result;
   }
 
-  const std::string &error()
+  const std::string &error() const
   {
     return error_;
   }
 
  private:
-  Vector<std::string> get_catalog_paths(const Info &info, const Vector<std::string> &paths)
+  Vector<std::string> get_catalog_paths(const Info &info, const Vector<std::string> &paths) const
   {
     /* Find language folders. */
     Vector<std::string> lang_folders;

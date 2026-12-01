@@ -22,7 +22,7 @@ class TreeElementIDArmature final : public TreeElementID {
  public:
   TreeElementIDArmature(TreeElement &legacy_te, bArmature &arm);
 
-  void expand(SpaceOutliner & /*soops*/) const override;
+  void expand(const SpaceOutliner & /*soops*/) const override;
 
  private:
   void expand_edit_bones() const;

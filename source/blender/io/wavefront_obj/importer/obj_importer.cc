@@ -46,7 +46,7 @@ static CLG_LogRef LOG = {"io.obj"};
 
 namespace io::obj {
 
-static Collection *find_or_create_collection(Main *bmain,
+static Collection *find_or_create_collection(Main &bmain,
                                              Collection *target,
                                              const std::string &geom_name,
                                              const OBJImportParams &import_params)
@@ -74,7 +74,7 @@ static Collection *find_or_create_collection(Main *bmain,
         }
       }
       if (!found) {
-        target = BKE_collection_add(bmain, target, subname.c_str());
+        target = &BKE_collection_add(bmain, target, subname.c_str());
       }
     }
 
@@ -103,7 +103,7 @@ static void geometry_to_blender_geometry_set(const OBJImportParams &import_param
     }
     else if (geometry->geom_type_ == GEOM_CURVE) {
       CurveFromGeometry curve_ob_from_geometry(*geometry, global_vertices);
-      Curves *curves_id = curve_ob_from_geometry.create_curve(import_params);
+      Curves *curves_id = &curve_ob_from_geometry.create_curve(import_params);
       geometry_set = bke::GeometrySet::from_curves(curves_id);
     }
 
@@ -115,9 +115,9 @@ static void geometry_to_blender_geometry_set(const OBJImportParams &import_param
 /**
  * Make Blender Mesh, Curve etc from Geometry and add them to the import collection.
  */
-static void geometry_to_blender_objects(Main *bmain,
-                                        Scene *scene,
-                                        ViewLayer *view_layer,
+static void geometry_to_blender_objects(Main &bmain,
+                                        Scene &scene,
+                                        ViewLayer &view_layer,
                                         const OBJImportParams &import_params,
                                         MutableSpan<std::unique_ptr<Geometry>> all_geometries,
                                         const GlobalVertices &global_vertices,
@@ -147,14 +147,14 @@ static void geometry_to_blender_objects(Main *bmain,
     }
     else if (geometry->geom_type_ == GEOM_CURVE) {
       CurveFromGeometry curve_ob_from_geometry(*geometry, global_vertices);
-      obj = curve_ob_from_geometry.create_curve_object(bmain, import_params);
+      obj = curve_ob_from_geometry.create_curve_object(&bmain, import_params);
     }
     if (obj != nullptr) {
       Collection *target_collection = find_or_create_collection(
           bmain, lc->collection, geometry->geometry_name_, import_params);
       collections.add(target_collection);
 
-      BKE_collection_object_add(bmain, target_collection, obj);
+      BKE_collection_object_add(&bmain, target_collection, obj);
       objects.append(obj);
     }
   }
@@ -162,8 +162,8 @@ static void geometry_to_blender_objects(Main *bmain,
   /* Clamp object size if needed. */
   if (import_params.clamp_size > 0.0f) {
     std::optional<Bounds<float3>> bounds = std::nullopt;
-    for (Object *obj : objects) {
-      bounds = bounds::merge(bounds, BKE_object_boundbox_get(obj));
+    for (const Object *obj : objects) {
+      bounds = bounds::merge(bounds, BKE_object_boundbox_get(*obj));
     }
     if (bounds.has_value()) {
       const float max_diff = math::reduce_max(bounds->max - bounds->min);
@@ -177,7 +177,7 @@ static void geometry_to_blender_objects(Main *bmain,
   }
 
   /* Do object selections in a separate loop (allows just one view layer sync). */
-  BKE_view_layer_synced_ensure(*bmain, scene, view_layer);
+  BKE_view_layer_synced_ensure(bmain, &scene, &view_layer);
   bool has_instantiated_object = false;
   bool has_uninstantiated_object = false;
   for (Object *obj : objects) {
@@ -188,11 +188,11 @@ static void geometry_to_blender_objects(Main *bmain,
       continue;
     }
     has_instantiated_object = true;
-    BKE_view_layer_base_select_and_set_active(view_layer, base);
+    BKE_view_layer_base_select_and_set_active(view_layer, *base);
 
     int flags = ID_RECALC_TRANSFORM | ID_RECALC_GEOMETRY | ID_RECALC_ANIMATION |
                 ID_RECALC_BASE_FLAGS;
-    DEG_id_tag_update_ex(bmain, &obj->id, flags);
+    DEG_id_tag_update_ex(&bmain, &obj->id, flags);
   }
   if (has_instantiated_object && has_uninstantiated_object) {
     CLOG_ERROR(&LOG, "Some imported objects were not instantiated, while others were");
@@ -202,8 +202,8 @@ static void geometry_to_blender_objects(Main *bmain,
     DEG_id_tag_update(&col->id, ID_RECALC_SYNC_TO_EVAL);
   }
 
-  DEG_id_tag_update(&scene->id, ID_RECALC_BASE_FLAGS);
-  DEG_relations_tag_update(bmain);
+  DEG_id_tag_update(&scene.id, ID_RECALC_BASE_FLAGS);
+  DEG_relations_tag_update(&bmain);
 }
 
 void importer_geometry(const OBJImportParams &import_params, Vector<bke::GeometrySet> &geometries)
@@ -219,11 +219,11 @@ void importer_geometry(const OBJImportParams &import_params, Vector<bke::Geometr
   geometry_to_blender_geometry_set(import_params, all_geometries, global_vertices, geometries);
 }
 
-void importer_main(bContext *C, const OBJImportParams &import_params)
+void importer_main(const bContext *C, const OBJImportParams &import_params)
 {
-  Main *bmain = CTX_data_main(C);
-  Scene *scene = CTX_data_scene(C);
-  ViewLayer *view_layer = CTX_data_view_layer(C);
+  Main &bmain = *CTX_data_main(C);
+  Scene &scene = *CTX_data_scene(C);
+  ViewLayer &view_layer = *CTX_data_view_layer(C);
 
   /* List of geometries to be parsed from OBJ file. */
   Vector<std::unique_ptr<Geometry>> all_geometries;
@@ -243,11 +243,11 @@ void importer_main(bContext *C, const OBJImportParams &import_params)
   }
 
   if (import_params.clear_selection) {
-    BKE_view_layer_base_deselect_all(*bmain, scene, view_layer);
+    BKE_view_layer_base_deselect_all(bmain, &scene, &view_layer);
   }
 
-  LayerCollection *lc = BKE_layer_collection_get_active_editable(view_layer);
-  if (!ID_IS_EDITABLE(lc->collection)) {
+  const LayerCollection &lc = BKE_layer_collection_get_active_editable(view_layer);
+  if (!ID_IS_EDITABLE(lc.collection)) {
     BKE_report(import_params.reports,
                RPT_WARNING,
                "Could not find an editable collection in current scene, imported data will not be "

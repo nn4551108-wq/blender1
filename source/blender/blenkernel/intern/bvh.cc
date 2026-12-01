@@ -498,7 +498,7 @@ std::optional<RayHit> Tree::ray_intersect(const Ray &ray) const
   bvh_hit.index = -1;
   bvh_hit.dist = ray.dist_max;
   BLI_bvhtree_ray_cast(
-      data->tree, ray.origin, ray.direction, 0.0f, &bvh_hit, data->raycast_callback, data);
+      *data->tree, ray.origin, ray.direction, 0.0f, &bvh_hit, data->raycast_callback, data);
   if (bvh_hit.index == -1) {
     return std::nullopt;
   }
@@ -556,7 +556,7 @@ void Tree::ray_intersect_all(const Ray &ray, FunctionRef<void(const RayHit &)> f
   args.flags = RTCRayQueryFlags(args.flags | RTC_RAY_QUERY_FLAG_INVOKE_ARGUMENT_FILTER);
   args.context = &ctx.rtc_context;
   args.filter = [](const RTCFilterFunctionNArguments *filter_args) {
-    AllHitsContext *ctx = reinterpret_cast<AllHitsContext *>(filter_args->context);
+    const AllHitsContext *ctx = reinterpret_cast<AllHitsContext *>(filter_args->context);
     const RTCHit rtc_hit = rtcGetHitFromHitN(filter_args->hit, filter_args->N, 0);
     const RTCRay rtc_ray = rtcGetRayFromRayN(filter_args->ray, filter_args->N, 0);
 
@@ -589,7 +589,7 @@ void Tree::ray_intersect_all(const Ray &ray, FunctionRef<void(const RayHit &)> f
   AllHitsContext ctx{ray, data, fn};
 
   BLI_bvhtree_ray_cast_all(
-      data->tree,
+      *data->tree,
       ray.origin,
       ray.direction,
       0.0f,
@@ -754,7 +754,7 @@ std::optional<ClosestPointResult> Tree::closest_point(const float3 &point,
   BVHTreeNearest nearest;
   nearest.index = -1;
   nearest.dist_sq = radius * radius;
-  BLI_bvhtree_find_nearest(data->tree, point, &nearest, data->nearest_callback, data);
+  BLI_bvhtree_find_nearest(*data->tree, point, &nearest, data->nearest_callback, data);
   if (nearest.index == -1) {
     return std::nullopt;
   }
@@ -798,7 +798,7 @@ void Tree::range_query(const float3 &point, const float radius, FunctionRef<bool
       &query,
       &context,
       [](RTCPointQueryFunctionArguments *args) -> bool {
-        UserData *data = static_cast<UserData *>(args->userPtr);
+        const UserData *data = static_cast<UserData *>(args->userPtr);
         int index = args->primID;
         if (!data->index_map_by_geom[args->geomID].is_empty()) {
           index = data->index_map_by_geom[args->geomID][index];

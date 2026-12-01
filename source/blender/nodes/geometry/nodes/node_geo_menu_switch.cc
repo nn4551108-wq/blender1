@@ -120,28 +120,28 @@ static void node_layout(ui::Layout &layout, bContext * /*C*/, PointerRNA *ptr)
 
 static void node_init(bNodeTree *tree, bNode *node)
 {
-  NodeMenuSwitch *data = MEM_new<NodeMenuSwitch>(__func__);
-  data->data_type = tree->type == NTREE_GEOMETRY ? SOCK_GEOMETRY : SOCK_RGBA;
-  data->enum_definition.next_identifier = 0;
-  data->enum_definition.items_array = nullptr;
-  data->enum_definition.items_num = 0;
-  node->storage = data;
+  NodeMenuSwitch &data = *MEM_new<NodeMenuSwitch>(__func__);
+  data.data_type = tree->type == NTREE_GEOMETRY ? SOCK_GEOMETRY : SOCK_RGBA;
+  data.enum_definition.next_identifier = 0;
+  data.enum_definition.items_array = nullptr;
+  data.enum_definition.items_num = 0;
+  node->storage = &data;
 
   socket_items::add_item_with_name<MenuSwitchItemsAccessor>(*node, "A");
   socket_items::add_item_with_name<MenuSwitchItemsAccessor>(*node, "B");
 }
 
-static void node_free_storage(bNode *node)
+static void node_free_storage(bNode &node)
 {
-  socket_items::destruct_array<MenuSwitchItemsAccessor>(*node);
-  MEM_delete(reinterpret_cast<NodeMenuSwitch *>(node->storage));
+  socket_items::destruct_array<MenuSwitchItemsAccessor>(node);
+  MEM_delete(reinterpret_cast<NodeMenuSwitch *>(node.storage));
 }
 
 static void node_copy_storage(bNodeTree * /*dst_tree*/, bNode *dst_node, const bNode *src_node)
 {
   const NodeMenuSwitch &src_storage = node_storage(*src_node);
-  NodeMenuSwitch *dst_storage = MEM_new<NodeMenuSwitch>(__func__, dna::shallow_copy(src_storage));
-  dst_node->storage = dst_storage;
+  NodeMenuSwitch &dst_storage = *MEM_new<NodeMenuSwitch>(__func__, dna::shallow_copy(src_storage));
+  dst_node->storage = &dst_storage;
 
   socket_items::copy_array<MenuSwitchItemsAccessor>(*src_node, *dst_node);
 }
@@ -187,7 +187,7 @@ class MenuSwitchFn : public mf::MultiFunction {
       builder.single_input(enum_item.name, type);
     }
     builder.single_output("Output", type, mf::ParamFlag::SupportsUnusedOutput);
-    this->set_signature(&signature_);
+    this->set_signature(signature_);
   }
 
   void call(const IndexMask &mask, mf::Params params, mf::Context /*context*/) const override
@@ -266,7 +266,7 @@ class MenuSwitchBoolsFn : public mf::MultiFunction {
       builder.single_output(
           enum_item.name, CPPType::get<bool>(), mf::ParamFlag::SupportsUnusedOutput);
     }
-    this->set_signature(&signature_);
+    this->set_signature(signature_);
   }
 
   void call(const IndexMask &mask, mf::Params params, mf::Context /*context*/) const override
@@ -324,9 +324,8 @@ class LazyFunctionForMenuSwitchNode : public LazyFunction {
     const NodeMenuSwitch &storage = node_storage(node);
     const eNodeSocketDatatype data_type = storage.data_type;
     can_be_field_ = socket_type_supports_fields(data_type);
-    const bke::bNodeSocketType *socket_type = bke::node_socket_type_find_static(data_type);
-    BLI_assert(socket_type != nullptr);
-    field_base_type_ = socket_type->base_cpp_type;
+    const bke::bNodeSocketType &socket_type = *bke::node_socket_type_find_static(data_type);
+    field_base_type_ = socket_type.base_cpp_type;
 
     MutableSpan<int> lf_index_by_bsocket = lf_graph_info.mapping.lf_index_by_bsocket;
     debug_name_ = node.name;
@@ -564,19 +563,19 @@ static NodeOperation *get_compositor_operation(Context &context, const bNode &no
 
 static void node_layout_ex(ui::Layout &layout, bContext *C, PointerRNA *ptr)
 {
-  bNodeTree &tree = *reinterpret_cast<bNodeTree *>(ptr->owner_id);
-  bNode &node = *static_cast<bNode *>(ptr->data);
+  const bNodeTree &tree = *reinterpret_cast<bNodeTree *>(ptr->owner_id);
+  const bNode &node = *static_cast<bNode *>(ptr->data);
 
   layout.prop(ptr, "data_type", UI_ITEM_NONE, "", ICON_NONE);
 
   if (ui::Layout *panel = layout.panel(C, "menu_switch_items", false, IFACE_("Menu Items"))) {
     socket_items::ui::draw_items_list_with_operators<MenuSwitchItemsAccessor>(
-        C, panel, tree, node);
+        C, *panel, tree, node);
     socket_items::ui::draw_active_item_props<MenuSwitchItemsAccessor>(
         tree, node, [&](PointerRNA *item_ptr) {
           panel->use_property_split_set(true);
           panel->use_property_decorate_set(false);
-          panel->textbox(C, item_ptr, "description");
+          panel->textbox(*C, *item_ptr, "description");
         });
   }
 }
@@ -594,10 +593,10 @@ static bool node_insert_link(bke::NodeInsertLinkParams &params)
 
 static void node_blend_write(const bNodeTree & /*ntree*/, const bNode &node, BlendWriter &writer)
 {
-  socket_items::blend_write<MenuSwitchItemsAccessor>(&writer, node);
+  socket_items::blend_write<MenuSwitchItemsAccessor>(writer, node);
 }
 
-static void node_blend_read(bNodeTree & /*ntree*/, bNode &node, BlendDataReader &reader)
+static void node_blend_read(const bNodeTree & /*ntree*/, bNode &node, BlendDataReader &reader)
 {
   socket_items::blend_read_data<MenuSwitchItemsAccessor>(&reader, node);
 }
@@ -627,8 +626,8 @@ static const EnumPropertyItem *data_type_items_callback(bContext * /*C*/,
   bke::bNodeTreeType *ntree_type = ntree.typeinfo;
   return enum_items_filter(
       rna_enum_node_socket_data_type_items, [&](const EnumPropertyItem &item) -> bool {
-        bke::bNodeSocketType *socket_type = bke::node_socket_type_find_static(item.value);
-        return ntree_type->valid_socket_type(ntree_type, socket_type);
+        const bke::bNodeSocketType *socket_type = bke::node_socket_type_find_static(item.value);
+        return ntree_type->valid_socket_type(ntree_type, *socket_type);
       });
 }
 
@@ -648,7 +647,7 @@ static void register_node()
 {
   static bke::bNodeType ntype;
 
-  common_node_type_base(&ntype, "GeometryNodeMenuSwitch"_ustr, GEO_NODE_MENU_SWITCH);
+  common_node_type_base(ntype, "GeometryNodeMenuSwitch"_ustr, GEO_NODE_MENU_SWITCH);
   ntype.ui_name = "Menu Switch";
   ntype.ui_description = "Select from multiple inputs by name";
   ntype.enum_name_legacy = "MENU_SWITCH";

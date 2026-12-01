@@ -130,25 +130,25 @@ void BKE_lib_query_foreachid_process(LibraryForeachIDData *data,
   }
 }
 
-LibraryForeachIDFlag BKE_lib_query_foreachid_process_flags_get(const LibraryForeachIDData *data)
+LibraryForeachIDFlag BKE_lib_query_foreachid_process_flags_get(const LibraryForeachIDData &data)
 {
-  return data->flag;
+  return data.flag;
 }
 
-Main *BKE_lib_query_foreachid_process_main_get(const LibraryForeachIDData *data)
+Main *BKE_lib_query_foreachid_process_main_get(const LibraryForeachIDData &data)
 {
-  return data->bmain;
+  return data.bmain;
 }
 
 int BKE_lib_query_foreachid_process_callback_flag_override(
-    LibraryForeachIDData *data, const LibraryForeachIDCallbackFlag cb_flag, const bool do_replace)
+    LibraryForeachIDData &data, const LibraryForeachIDCallbackFlag cb_flag, const bool do_replace)
 {
-  const LibraryForeachIDCallbackFlag cb_flag_backup = data->cb_flag;
+  const LibraryForeachIDCallbackFlag cb_flag_backup = data.cb_flag;
   if (do_replace) {
-    data->cb_flag = cb_flag;
+    data.cb_flag = cb_flag;
   }
   else {
-    data->cb_flag |= cb_flag;
+    data.cb_flag |= cb_flag;
   }
   return cb_flag_backup;
 }
@@ -161,16 +161,16 @@ static bool library_foreach_ID_link(Main *bmain,
                                     LibraryForeachIDFlag flag,
                                     LibraryForeachIDData *inherit_data);
 
-void BKE_lib_query_idpropertiesForeachIDLink_callback(IDProperty *id_prop, void *user_data)
+void BKE_lib_query_idpropertiesForeachIDLink_callback(IDProperty &id_prop, void *user_data)
 {
-  BLI_assert(id_prop->type == IDP_ID);
+  BLI_assert(id_prop.type == IDP_ID);
 
   LibraryForeachIDData *data = static_cast<LibraryForeachIDData *>(user_data);
   const LibraryForeachIDCallbackFlag cb_flag = IDWALK_CB_USER |
-                                               ((id_prop->flag & IDP_FLAG_OVERRIDABLE_LIBRARY) ?
+                                               ((id_prop.flag & IDP_FLAG_OVERRIDABLE_LIBRARY) ?
                                                     IDWALK_CB_NOP :
                                                     IDWALK_CB_OVERRIDE_LIBRARY_NOT_OVERRIDABLE);
-  BKE_LIB_FOREACHID_PROCESS_ID(data, id_prop->data.pointer, cb_flag);
+  BKE_LIB_FOREACHID_PROCESS_ID(data, id_prop.data.pointer, cb_flag);
 }
 
 void BKE_library_foreach_ID_embedded(LibraryForeachIDData *data, ID **id_pp)
@@ -350,8 +350,8 @@ static bool library_foreach_ID_link(Main *bmain,
        * but we might as well use it (Main->relations is always assumed valid,
        * it's responsibility of code creating it to free it,
        * especially if/when it starts modifying Main database). */
-      MainIDRelationsEntry *entry = bmain->relations->relations_from_pointers->lookup(id);
-      for (MainIDRelationsEntryItem *to_id_entry = entry->to_ids; to_id_entry != nullptr;
+      MainIDRelationsEntry &entry = *bmain->relations->relations_from_pointers->lookup(id);
+      for (MainIDRelationsEntryItem *to_id_entry = entry.to_ids; to_id_entry != nullptr;
            to_id_entry = to_id_entry->next)
       {
         /* NOTE: Since `use_bmain_relations` can only be true if `IDWALK_READONLY` is set, checking
@@ -404,7 +404,7 @@ static bool library_foreach_ID_link(Main *bmain,
     }
 
     IDP_foreach_property(id->properties, IDP_TYPE_FILTER_ID, [&](IDProperty *prop) {
-      BKE_lib_query_idpropertiesForeachIDLink_callback(prop, &data);
+      BKE_lib_query_idpropertiesForeachIDLink_callback(*prop, &data);
     });
     if (BKE_lib_query_foreachid_iter_stop(&data)) {
       library_foreach_ID_data_cleanup(&data);
@@ -412,7 +412,7 @@ static bool library_foreach_ID_link(Main *bmain,
     }
 
     IDP_foreach_property(id->system_properties, IDP_TYPE_FILTER_ID, [&](IDProperty *prop) {
-      BKE_lib_query_idpropertiesForeachIDLink_callback(prop, &data);
+      BKE_lib_query_idpropertiesForeachIDLink_callback(*prop, &data);
     });
     if (BKE_lib_query_foreachid_iter_stop(&data)) {
       library_foreach_ID_data_cleanup(&data);
@@ -421,16 +421,16 @@ static bool library_foreach_ID_link(Main *bmain,
 
     AnimData *adt = BKE_animdata_from_id(id);
     if (adt) {
-      BKE_animdata_foreach_id(adt, &data);
+      BKE_animdata_foreach_id(*adt, &data);
       if (BKE_lib_query_foreachid_iter_stop(&data)) {
         library_foreach_ID_data_cleanup(&data);
         return false;
       }
     }
 
-    const IDTypeInfo *id_type = BKE_idtype_get_info_from_id(id);
-    if (id_type->foreach_id != nullptr) {
-      id_type->foreach_id(id, &data);
+    const IDTypeInfo &id_type = *BKE_idtype_get_info_from_id(id);
+    if (id_type.foreach_id != nullptr) {
+      id_type.foreach_id(id, &data);
 
       if (BKE_lib_query_foreachid_iter_stop(&data)) {
         library_foreach_ID_data_cleanup(&data);
@@ -468,8 +468,8 @@ void BKE_library_update_ID_link_user(ID *id_dst, ID *id_src, const int cb_flag)
 
 void BKE_library_foreach_subdata_id(
     Main *bmain,
-    ID *owner_id,
-    ID *self_id,
+    ID &owner_id,
+    ID &self_id,
     FunctionRef<void(LibraryForeachIDData *data)> subdata_foreach_id,
     FunctionRef<LibraryIDLinkCallback> callback,
     void *user_data,
@@ -480,8 +480,8 @@ void BKE_library_foreach_subdata_id(
 
   LibraryForeachIDData data{};
   data.bmain = bmain;
-  data.owner_id = owner_id;
-  data.self_id = self_id;
+  data.owner_id = &owner_id;
+  data.self_id = &self_id;
   data.ids_handled = nullptr;
   data.flag = flag;
   data.status = 0;
@@ -511,7 +511,7 @@ uint64_t BKE_library_id_can_use_filter_id(const ID *owner_id,
   /* Casting to non const.
    * TODO(jbakker): We should introduce a ntree_id_has_tree function as we are actually not
    * interested in the result. */
-  if (bke::node_tree_from_id(const_cast<ID *>(owner_id))) {
+  if (bke::node_tree_from_id(*const_cast<ID *>(owner_id))) {
     return FILTER_ID_ALL;
   }
 
@@ -535,7 +535,7 @@ uint64_t BKE_library_id_can_use_filter_id(const ID *owner_id,
   return 0;
 }
 
-bool BKE_library_id_can_use_idtype(ID *owner_id, const short id_type_used)
+bool BKE_library_id_can_use_idtype(const ID *owner_id, const short id_type_used)
 {
   const IDTypeInfo *owner_id_type = BKE_idtype_get_info_from_id(owner_id);
   const uint64_t filter_id_type_used = BKE_idtype_idcode_to_idfilter(id_type_used);
@@ -611,10 +611,10 @@ int BKE_library_ID_use_ID(ID *id_user, ID *id_used)
   return iter.count_direct + iter.count_indirect;
 }
 
-static bool library_ID_is_used(Main *bmain, void *idv, const bool check_linked)
+static bool library_ID_is_used(Main &bmain, void *idv, const bool check_linked)
 {
   IDUsersIter iter;
-  MainListsArray lb_array = BKE_main_lists_get(*bmain);
+  MainListsArray lb_array = BKE_main_lists_get(bmain);
   int i = lb_array.size();
   ID *id = static_cast<ID *>(idv);
   bool is_defined = false;
@@ -635,7 +635,7 @@ static bool library_ID_is_used(Main *bmain, void *idv, const bool check_linked)
       }
       iter.curr_id = id_curr;
       BKE_library_foreach_ID_link(
-          bmain, id_curr, foreach_libblock_id_users_callback, &iter, IDWALK_READONLY);
+          &bmain, id_curr, foreach_libblock_id_users_callback, &iter, IDWALK_READONLY);
 
       is_defined = ((check_linked ? iter.count_indirect : iter.count_direct) != 0);
     }
@@ -644,23 +644,23 @@ static bool library_ID_is_used(Main *bmain, void *idv, const bool check_linked)
   return is_defined;
 }
 
-bool BKE_library_ID_is_locally_used(Main *bmain, void *idv)
+bool BKE_library_ID_is_locally_used(Main &bmain, void *idv)
 {
   return library_ID_is_used(bmain, idv, false);
 }
 
-bool BKE_library_ID_is_indirectly_used(Main *bmain, void *idv)
+bool BKE_library_ID_is_indirectly_used(Main &bmain, void *idv)
 {
   return library_ID_is_used(bmain, idv, true);
 }
 
-void BKE_library_ID_test_usages(Main *bmain,
+void BKE_library_ID_test_usages(Main &bmain,
                                 void *idv,
-                                bool *r_is_used_local,
-                                bool *r_is_used_linked)
+                                bool &r_is_used_local,
+                                bool &r_is_used_linked)
 {
   IDUsersIter iter;
-  MainListsArray lb_array = BKE_main_lists_get(*bmain);
+  MainListsArray lb_array = BKE_main_lists_get(bmain);
   int i = lb_array.size();
   ID *id = static_cast<ID *>(idv);
   bool is_defined = false;
@@ -681,14 +681,14 @@ void BKE_library_ID_test_usages(Main *bmain,
       }
       iter.curr_id = id_curr;
       BKE_library_foreach_ID_link(
-          bmain, id_curr, foreach_libblock_id_users_callback, &iter, IDWALK_READONLY);
+          &bmain, id_curr, foreach_libblock_id_users_callback, &iter, IDWALK_READONLY);
 
       is_defined = (iter.count_direct != 0 && iter.count_indirect != 0);
     }
   }
 
-  *r_is_used_local = (iter.count_direct != 0);
-  *r_is_used_linked = (iter.count_indirect != 0);
+  r_is_used_local = (iter.count_direct != 0);
+  r_is_used_linked = (iter.count_indirect != 0);
 }
 
 /* ***** IDs usages.checking/tagging. ***** */
@@ -729,8 +729,8 @@ class UnusedIDsData {
   Map<ID *, Status> ids_status_;
 
  public:
-  UnusedIDsData(Main *bmain, const int id_tag, LibQueryUnusedIDsData &parameters)
-      : bmain(bmain),
+  UnusedIDsData(Main &bmain, const int id_tag, LibQueryUnusedIDsData &parameters)
+      : bmain(&bmain),
         id_tag(id_tag),
         do_local_ids(parameters.do_local_ids),
         do_linked_ids(parameters.do_linked_ids),
@@ -820,7 +820,7 @@ class UnusedIDsData {
 };
 
 /** Gather all cases that always define an ID as used. */
-static bool id_is_enforced_used(ID &id, UnusedIDsData &data)
+static bool id_is_enforced_used(ID &id, const UnusedIDsData &data)
 {
   if ((!data.do_linked_ids && ID_IS_LINKED(&id)) || (!data.do_local_ids && !ID_IS_LINKED(&id))) {
     return true;
@@ -844,8 +844,8 @@ static bool id_is_enforced_used(ID &id, UnusedIDsData &data)
       break;
   }
 
-  const IDTypeInfo *id_type = BKE_idtype_get_info_from_id(&id);
-  if ((id_type->flags & IDTYPE_FLAGS_NEVER_UNUSED) != 0) {
+  const IDTypeInfo &id_type = *BKE_idtype_get_info_from_id(&id);
+  if ((id_type.flags & IDTYPE_FLAGS_NEVER_UNUSED) != 0) {
     return true;
   }
 
@@ -858,7 +858,7 @@ static bool id_is_enforced_used(ID &id, UnusedIDsData &data)
  * Currently only used for the linked, but not instantiated Object case (as many 'valid' Object
  * usages are not refcounting ones).
  */
-static bool id_is_used_dependency_exception(ID &id)
+static bool id_is_used_dependency_exception(const ID &id)
 {
   switch (id.id_type()) {
     case ID_OB: {
@@ -917,7 +917,7 @@ static void lib_query_unused_ids_find_used_dependencies(ID &id,
       return IDWALK_RET_NOP;
     }
 
-    ID &owner_id = *foreachid_cb_data->owner_id;
+    const ID &owner_id = *foreachid_cb_data->owner_id;
     ID *id_to = *foreachid_cb_data->id_pointer;
     if (!id_to || id_to == &owner_id || data.get_id_status(*id_to) == UnusedIDsData::Status::Used)
     {
@@ -1042,10 +1042,10 @@ static void lib_query_unused_ids_tag(UnusedIDsData &data)
   }
 }
 
-void BKE_lib_query_unused_ids_amounts(Main *bmain, LibQueryUnusedIDsData &parameters)
+void BKE_lib_query_unused_ids_amounts(Main &bmain, LibQueryUnusedIDsData &parameters)
 {
   std::array<int, INDEX_ID_MAX> num_dummy{0};
-  BKE_main_relations_create(bmain, 0);
+  BKE_main_relations_create(&bmain, 0);
 
   parameters.num_total.fill(0);
   parameters.num_local.fill(0);
@@ -1096,7 +1096,7 @@ void BKE_lib_query_unused_ids_amounts(Main *bmain, LibQueryUnusedIDsData &parame
   BKE_main_relations_free(bmain);
 }
 
-void BKE_lib_query_unused_ids_tag(Main *bmain, const int tag, LibQueryUnusedIDsData &parameters)
+void BKE_lib_query_unused_ids_tag(Main &bmain, const int tag, LibQueryUnusedIDsData &parameters)
 {
   BLI_assert(tag != 0);
 
@@ -1106,14 +1106,14 @@ void BKE_lib_query_unused_ids_tag(Main *bmain, const int tag, LibQueryUnusedIDsD
 
   UnusedIDsData data(bmain, tag, parameters);
 
-  BKE_main_relations_create(bmain, 0);
+  BKE_main_relations_create(&bmain, 0);
   lib_query_unused_ids_tag(data);
   BKE_main_relations_free(bmain);
 }
 
 static int foreach_libblock_used_linked_data_tag_clear_cb(LibraryIDLinkCallbackData *cb_data)
 {
-  ID *self_id = cb_data->self_id;
+  const ID *self_id = cb_data->self_id;
   ID **id_p = cb_data->id_pointer;
   const LibraryForeachIDCallbackFlag cb_flag = cb_data->cb_flag;
   bool *is_changed = static_cast<bool *>(cb_data->user_data);

@@ -32,7 +32,7 @@ enum eMatrixAccess_t {
   MAT_ACCESS_COL,
 };
 
-static PyObject *Matrix_copy_notest(MatrixObject *self, const float *matrix);
+static PyObject *Matrix_copy_notest(MatrixObject &self, const float *matrix);
 static PyObject *Matrix_copy(MatrixObject *self);
 static PyObject *Matrix_deepcopy(MatrixObject *self, PyObject *args);
 static int Matrix_ass_slice(MatrixObject *self,
@@ -42,15 +42,15 @@ static int Matrix_ass_slice(MatrixObject *self,
                             PyObject *value);
 static PyObject *matrix__apply_to_copy(PyObject *(*matrix_func)(MatrixObject *),
                                        MatrixObject *self);
-static PyObject *MatrixAccess_CreatePyObject(MatrixObject *matrix, const eMatrixAccess_t type);
+static PyObject &MatrixAccess_CreatePyObject(MatrixObject *matrix, const eMatrixAccess_t type);
 
 /* -------------------------------------------------------------------- */
 /** \name Utilities
  * \{ */
 
-static int matrix_row_vector_check(MatrixObject *mat, VectorObject *vec, int row)
+static int matrix_row_vector_check(const MatrixObject &mat, const VectorObject &vec, int row)
 {
-  if ((vec->vec_num != mat->col_num) || (row >= mat->row_num)) {
+  if ((vec.vec_num != mat.col_num) || (row >= mat.row_num)) {
     PyErr_SetString(PyExc_AttributeError,
                     "Matrix(): "
                     "owner matrix has been resized since this row vector was created");
@@ -60,9 +60,9 @@ static int matrix_row_vector_check(MatrixObject *mat, VectorObject *vec, int row
   return 1;
 }
 
-static int matrix_col_vector_check(MatrixObject *mat, VectorObject *vec, int col)
+static int matrix_col_vector_check(const MatrixObject &mat, const VectorObject &vec, int col)
 {
-  if ((vec->vec_num != mat->row_num) || (col >= mat->col_num)) {
+  if ((vec.vec_num != mat.row_num) || (col >= mat.col_num)) {
     PyErr_SetString(PyExc_AttributeError,
                     "Matrix(): "
                     "owner matrix has been resized since this column vector was created");
@@ -85,29 +85,29 @@ static void matrix_3x3_as_4x4(float mat[16])
   mat[3] = 0.0f;
 }
 
-void matrix_as_3x3(float mat[3][3], MatrixObject *self)
+void matrix_as_3x3(float mat[3][3], const MatrixObject *self)
 {
   copy_v3_v3(mat[0], MATRIX_COL_PTR(self, 0));
   copy_v3_v3(mat[1], MATRIX_COL_PTR(self, 1));
   copy_v3_v3(mat[2], MATRIX_COL_PTR(self, 2));
 }
 
-static void matrix_copy(MatrixObject *mat_dst, const MatrixObject *mat_src)
+static void matrix_copy(MatrixObject &mat_dst, const MatrixObject *mat_src)
 {
-  BLI_assert((mat_dst->col_num == mat_src->col_num) && (mat_dst->row_num == mat_src->row_num));
-  BLI_assert(mat_dst != mat_src);
+  BLI_assert((mat_dst.col_num == mat_src->col_num) && (mat_dst.row_num == mat_src->row_num));
+  BLI_assert(&mat_dst != mat_src);
 
-  memcpy(mat_dst->matrix, mat_src->matrix, sizeof(float) * (mat_dst->col_num * mat_dst->row_num));
+  memcpy(mat_dst.matrix, mat_src->matrix, sizeof(float) * (mat_dst.col_num * mat_dst.row_num));
 }
 
-static void matrix_unit_internal(MatrixObject *self)
+static void matrix_unit_internal(MatrixObject &self)
 {
-  const int mat_size = sizeof(float) * (self->col_num * self->row_num);
-  memset(self->matrix, 0x0, mat_size);
-  const int col_row_max = min_ii(self->col_num, self->row_num);
-  const int row_num = self->row_num;
+  const int mat_size = sizeof(float) * (self.col_num * self.row_num);
+  memset(self.matrix, 0x0, mat_size);
+  const int col_row_max = min_ii(self.col_num, self.row_num);
+  const int row_num = self.row_num;
   for (int col = 0; col < col_row_max; col++) {
-    self->matrix[(col * row_num) + col] = 1.0f;
+    self.matrix[(col * row_num) + col] = 1.0f;
   }
 }
 
@@ -197,14 +197,14 @@ static void matrix_invert_with_det_n_internal(float *mat_dst,
 /**
  * \param r_mat: can be from `self->matrix` or not.
  */
-static bool matrix_invert_internal(const MatrixObject *self, float *r_mat)
+static bool matrix_invert_internal(const MatrixObject &self, float *r_mat)
 {
   float det;
-  BLI_assert(self->col_num == self->row_num);
-  det = matrix_determinant_internal(self);
+  BLI_assert(self.col_num == self.row_num);
+  det = matrix_determinant_internal(&self);
 
   if (det != 0.0f) {
-    matrix_invert_with_det_n_internal(r_mat, self->matrix, det, self->col_num);
+    matrix_invert_with_det_n_internal(r_mat, self.matrix, det, self.col_num);
     return true;
   }
 
@@ -215,12 +215,12 @@ static bool matrix_invert_internal(const MatrixObject *self, float *r_mat)
  * Similar to `matrix_invert_internal` but should never error.
  * \param r_mat: can be from `self->matrix` or not.
  */
-static void matrix_invert_safe_internal(const MatrixObject *self, float *r_mat)
+static void matrix_invert_safe_internal(const MatrixObject &self, float *r_mat)
 {
   float det;
-  float *in_mat = self->matrix;
-  BLI_assert(self->col_num == self->row_num);
-  det = matrix_determinant_internal(self);
+  float *in_mat = self.matrix;
+  BLI_assert(self.col_num == self.row_num);
+  det = matrix_determinant_internal(&self);
 
   if (det == 0.0f) {
     const float eps = PSEUDOINVERSE_EPSILON;
@@ -229,12 +229,12 @@ static void matrix_invert_safe_internal(const MatrixObject *self, float *r_mat)
      * and modify it in place to add diagonal epsilon. */
     in_mat = r_mat;
 
-    switch (self->col_num) {
+    switch (self.col_num) {
       case 2: {
         float (*mat)[2] = reinterpret_cast<float (*)[2]>(in_mat);
 
-        if (in_mat != self->matrix) {
-          copy_m2_m2(mat, reinterpret_cast<const float (*)[2]>(self->matrix));
+        if (in_mat != self.matrix) {
+          copy_m2_m2(mat, reinterpret_cast<const float (*)[2]>(self.matrix));
         }
         mat[0][0] += eps;
         mat[1][1] += eps;
@@ -250,8 +250,8 @@ static void matrix_invert_safe_internal(const MatrixObject *self, float *r_mat)
       case 3: {
         float (*mat)[3] = reinterpret_cast<float (*)[3]>(in_mat);
 
-        if (in_mat != self->matrix) {
-          copy_m3_m3(mat, reinterpret_cast<const float (*)[3]>(self->matrix));
+        if (in_mat != self.matrix) {
+          copy_m3_m3(mat, reinterpret_cast<const float (*)[3]>(self.matrix));
         }
         mat[0][0] += eps;
         mat[1][1] += eps;
@@ -266,8 +266,8 @@ static void matrix_invert_safe_internal(const MatrixObject *self, float *r_mat)
       case 4: {
         float (*mat)[4] = reinterpret_cast<float (*)[4]>(in_mat);
 
-        if (in_mat != self->matrix) {
-          copy_m4_m4(mat, reinterpret_cast<const float (*)[4]>(self->matrix));
+        if (in_mat != self.matrix) {
+          copy_m4_m4(mat, reinterpret_cast<const float (*)[4]>(self.matrix));
         }
         mat[0][0] += eps;
         mat[1][1] += eps;
@@ -285,7 +285,7 @@ static void matrix_invert_safe_internal(const MatrixObject *self, float *r_mat)
     }
   }
 
-  matrix_invert_with_det_n_internal(r_mat, in_mat, det, self->col_num);
+  matrix_invert_with_det_n_internal(r_mat, in_mat, det, self.col_num);
 }
 
 static PyObject *matrix__apply_to_copy(PyObject *(*matrix_func)(MatrixObject *),
@@ -307,7 +307,7 @@ static PyObject *matrix__apply_to_copy(PyObject *(*matrix_func)(MatrixObject *),
   return nullptr;
 }
 
-static bool matrix_is_identity(MatrixObject *self)
+static bool matrix_is_identity(const MatrixObject *self)
 {
   for (int row = 0; row < self->row_num; row++) {
     for (int col = 0; col < self->col_num; col++) {
@@ -342,7 +342,7 @@ static int mathutils_matrix_row_get(BaseMathObject *bmo, int row)
   if (BaseMath_ReadCallback(self) == -1) {
     return -1;
   }
-  if (!matrix_row_vector_check(self, reinterpret_cast<VectorObject *>(bmo), row)) {
+  if (!matrix_row_vector_check(*self, *reinterpret_cast<VectorObject *>(bmo), row)) {
     return -1;
   }
 
@@ -361,7 +361,7 @@ static int mathutils_matrix_row_set(BaseMathObject *bmo, int row)
   if (BaseMath_ReadCallback_ForWrite(self) == -1) {
     return -1;
   }
-  if (!matrix_row_vector_check(self, reinterpret_cast<VectorObject *>(bmo), row)) {
+  if (!matrix_row_vector_check(*self, *reinterpret_cast<VectorObject *>(bmo), row)) {
     return -1;
   }
 
@@ -380,7 +380,7 @@ static int mathutils_matrix_row_get_index(BaseMathObject *bmo, int row, int col)
   if (BaseMath_ReadCallback(self) == -1) {
     return -1;
   }
-  if (!matrix_row_vector_check(self, reinterpret_cast<VectorObject *>(bmo), row)) {
+  if (!matrix_row_vector_check(*self, *reinterpret_cast<VectorObject *>(bmo), row)) {
     return -1;
   }
 
@@ -395,7 +395,7 @@ static int mathutils_matrix_row_set_index(BaseMathObject *bmo, int row, int col)
   if (BaseMath_ReadCallback_ForWrite(self) == -1) {
     return -1;
   }
-  if (!matrix_row_vector_check(self, reinterpret_cast<VectorObject *>(bmo), row)) {
+  if (!matrix_row_vector_check(*self, *reinterpret_cast<VectorObject *>(bmo), row)) {
     return -1;
   }
 
@@ -437,7 +437,7 @@ static int mathutils_matrix_col_get(BaseMathObject *bmo, int col)
   if (BaseMath_ReadCallback(self) == -1) {
     return -1;
   }
-  if (!matrix_col_vector_check(self, reinterpret_cast<VectorObject *>(bmo), col)) {
+  if (!matrix_col_vector_check(*self, *reinterpret_cast<VectorObject *>(bmo), col)) {
     return -1;
   }
 
@@ -460,7 +460,7 @@ static int mathutils_matrix_col_set(BaseMathObject *bmo, int col)
   if (BaseMath_ReadCallback_ForWrite(self) == -1) {
     return -1;
   }
-  if (!matrix_col_vector_check(self, reinterpret_cast<VectorObject *>(bmo), col)) {
+  if (!matrix_col_vector_check(*self, *reinterpret_cast<VectorObject *>(bmo), col)) {
     return -1;
   }
 
@@ -482,7 +482,7 @@ static int mathutils_matrix_col_get_index(BaseMathObject *bmo, int col, int row)
   if (BaseMath_ReadCallback(self) == -1) {
     return -1;
   }
-  if (!matrix_col_vector_check(self, reinterpret_cast<VectorObject *>(bmo), col)) {
+  if (!matrix_col_vector_check(*self, *reinterpret_cast<VectorObject *>(bmo), col)) {
     return -1;
   }
 
@@ -497,7 +497,7 @@ static int mathutils_matrix_col_set_index(BaseMathObject *bmo, int col, int row)
   if (BaseMath_ReadCallback_ForWrite(self) == -1) {
     return -1;
   }
-  if (!matrix_col_vector_check(self, reinterpret_cast<VectorObject *>(bmo), col)) {
+  if (!matrix_col_vector_check(*self, *reinterpret_cast<VectorObject *>(bmo), col)) {
     return -1;
   }
 
@@ -1526,7 +1526,7 @@ static PyObject *Matrix_to_NxN(MatrixObject *self, const int col_num, const int 
   }
   else {
     if ((self->col_num < col_num) || (self->row_num < row_num)) {
-      matrix_unit_internal(pymat);
+      matrix_unit_internal(*pymat);
     }
     const int col_len_src = min_ii(col_num, self->col_num);
     const int row_len_src = min_ii(row_num, self->row_num);
@@ -1666,9 +1666,9 @@ static PyObject *Matrix_to_scale(MatrixObject *self)
  * \{ */
 
 /** Re-usable checks for invert. */
-static bool matrix_invert_is_compat(const MatrixObject *self)
+static bool matrix_invert_is_compat(const MatrixObject &self)
 {
-  if (self->col_num != self->row_num) {
+  if (self.col_num != self.row_num) {
     PyErr_SetString(PyExc_ValueError,
                     "Matrix.invert(ed): "
                     "only square matrices are supported");
@@ -1678,14 +1678,14 @@ static bool matrix_invert_is_compat(const MatrixObject *self)
   return true;
 }
 
-static bool matrix_invert_args_check(const MatrixObject *self, PyObject *args, bool check_type)
+static bool matrix_invert_args_check(const MatrixObject &self, PyObject *args, bool check_type)
 {
   switch (PyTuple_GET_SIZE(args)) {
     case 0: {
       return true;
     }
     case 1: {
-      PyObject *arg = PyTuple_GET_ITEM(args, 0);
+      const PyObject *arg = PyTuple_GET_ITEM(args, 0);
       if (arg == Py_None) {
         return true;
       }
@@ -1698,7 +1698,7 @@ static bool matrix_invert_args_check(const MatrixObject *self, PyObject *args, b
           return false;
         }
 
-        if ((self->col_num != fallback->col_num) || (self->row_num != fallback->row_num)) {
+        if ((self.col_num != fallback->col_num) || (self.row_num != fallback->row_num)) {
           PyErr_SetString(PyExc_TypeError,
                           "Matrix.invert: "
                           "matrix argument has different dimensions");
@@ -1743,15 +1743,15 @@ static PyObject *Matrix_invert(MatrixObject *self, PyObject *args)
     return nullptr;
   }
 
-  if (matrix_invert_is_compat(self) == false) {
+  if (matrix_invert_is_compat(*self) == false) {
     return nullptr;
   }
 
-  if (matrix_invert_args_check(self, args, true) == false) {
+  if (matrix_invert_args_check(*self, args, true) == false) {
     return nullptr;
   }
 
-  if (!matrix_invert_internal(self, self->matrix)) {
+  if (!matrix_invert_internal(*self, self->matrix)) {
     PyObject *arg;
     if (PyTuple_GET_SIZE(args) == 1 && ((arg = PyTuple_GET_ITEM(args, 0)) != Py_None)) {
       MatrixObject *fallback = reinterpret_cast<MatrixObject *>(arg);
@@ -1761,7 +1761,7 @@ static PyObject *Matrix_invert(MatrixObject *self, PyObject *args)
       }
 
       if (self != fallback) {
-        matrix_copy(self, fallback);
+        matrix_copy(*self, fallback);
       }
     }
     else {
@@ -1794,15 +1794,15 @@ static PyObject *Matrix_inverted(MatrixObject *self, PyObject *args)
     return nullptr;
   }
 
-  if (matrix_invert_args_check(self, args, false) == false) {
+  if (matrix_invert_args_check(*self, args, false) == false) {
     return nullptr;
   }
 
-  if (matrix_invert_is_compat(self) == false) {
+  if (matrix_invert_is_compat(*self) == false) {
     return nullptr;
   }
 
-  if (matrix_invert_internal(self, mat)) {
+  if (matrix_invert_internal(*self, mat)) {
     /* pass */
   }
   else {
@@ -1816,7 +1816,7 @@ static PyObject *Matrix_inverted(MatrixObject *self, PyObject *args)
     return nullptr;
   }
 
-  return Matrix_copy_notest(self, mat);
+  return Matrix_copy_notest(*self, mat);
 }
 
 static PyObject *Matrix_inverted_noargs(MatrixObject *self)
@@ -1825,11 +1825,11 @@ static PyObject *Matrix_inverted_noargs(MatrixObject *self)
     return nullptr;
   }
 
-  if (matrix_invert_is_compat(self) == false) {
+  if (matrix_invert_is_compat(*self) == false) {
     return nullptr;
   }
 
-  if (matrix_invert_internal(self, self->matrix)) {
+  if (matrix_invert_internal(*self, self->matrix)) {
     /* pass */
   }
   else {
@@ -1859,11 +1859,11 @@ static PyObject *Matrix_invert_safe(MatrixObject *self)
     return nullptr;
   }
 
-  if (matrix_invert_is_compat(self) == false) {
+  if (matrix_invert_is_compat(*self) == false) {
     return nullptr;
   }
 
-  matrix_invert_safe_internal(self, self->matrix);
+  matrix_invert_safe_internal(*self, self->matrix);
 
   (void)BaseMath_WriteCallback(self);
   Py_RETURN_NONE;
@@ -1889,13 +1889,13 @@ static PyObject *Matrix_inverted_safe(MatrixObject *self)
     return nullptr;
   }
 
-  if (matrix_invert_is_compat(self) == false) {
+  if (matrix_invert_is_compat(*self) == false) {
     return nullptr;
   }
 
-  matrix_invert_safe_internal(self, mat);
+  matrix_invert_safe_internal(*self, mat);
 
-  return Matrix_copy_notest(self, mat);
+  return Matrix_copy_notest(*self, mat);
 }
 
 /** \} */
@@ -2297,18 +2297,18 @@ static PyObject *Matrix_zero(MatrixObject *self)
 /** \name Matrix Methods: Set Identity
  * \{ */
 
-static void matrix_identity_internal(MatrixObject *self)
+static void matrix_identity_internal(MatrixObject &self)
 {
-  BLI_assert((self->col_num == self->row_num) && (self->row_num <= 4));
+  BLI_assert((self.col_num == self.row_num) && (self.row_num <= 4));
 
-  if (self->col_num == 2) {
-    unit_m2(reinterpret_cast<float (*)[2]>(self->matrix));
+  if (self.col_num == 2) {
+    unit_m2(reinterpret_cast<float (*)[2]>(self.matrix));
   }
-  else if (self->col_num == 3) {
-    unit_m3(reinterpret_cast<float (*)[3]>(self->matrix));
+  else if (self.col_num == 3) {
+    unit_m3(reinterpret_cast<float (*)[3]>(self.matrix));
   }
   else {
-    unit_m4(reinterpret_cast<float (*)[4]>(self->matrix));
+    unit_m4(reinterpret_cast<float (*)[4]>(self.matrix));
   }
 }
 
@@ -2337,7 +2337,7 @@ static PyObject *Matrix_identity(MatrixObject *self)
     return nullptr;
   }
 
-  matrix_identity_internal(self);
+  matrix_identity_internal(*self);
 
   if (BaseMath_WriteCallback(self) == -1) {
     return nullptr;
@@ -2353,9 +2353,9 @@ static PyObject *Matrix_identity(MatrixObject *self)
  * \{ */
 
 /** Copy `Matrix.copy()` */
-static PyObject *Matrix_copy_notest(MatrixObject *self, const float *matrix)
+static PyObject *Matrix_copy_notest(MatrixObject &self, const float *matrix)
 {
-  return Matrix_CreatePyObject(matrix, self->col_num, self->row_num, Py_TYPE(self));
+  return Matrix_CreatePyObject(matrix, self.col_num, self.row_num, Py_TYPE(&self));
 }
 
 PyDoc_STRVAR(
@@ -2373,7 +2373,7 @@ static PyObject *Matrix_copy(MatrixObject *self)
     return nullptr;
   }
 
-  return Matrix_copy_notest(self, self->matrix);
+  return Matrix_copy_notest(*self, self->matrix);
 }
 
 /** Deep-copy `Matrix.deepcopy()` */
@@ -2969,11 +2969,11 @@ static PyObject *Matrix_sub(PyObject *m1, PyObject *m2)
 }
 
 /** Multiplication (element-wise): `object * object`. */
-static PyObject *matrix_mul_float(MatrixObject *mat, const float scalar)
+static PyObject *matrix_mul_float(MatrixObject &mat, const float scalar)
 {
   float tmat[MATRIX_MAX_DIM * MATRIX_MAX_DIM];
-  mul_vn_vn_fl(tmat, mat->matrix, mat->col_num * mat->row_num, scalar);
-  return Matrix_CreatePyObject(tmat, mat->col_num, mat->row_num, Py_TYPE(mat));
+  mul_vn_vn_fl(tmat, mat.matrix, mat.col_num * mat.row_num, scalar);
+  return Matrix_CreatePyObject(tmat, mat.col_num, mat.row_num, Py_TYPE(&mat));
 }
 
 static PyObject *Matrix_mul(PyObject *m1, PyObject *m2)
@@ -3013,13 +3013,13 @@ static PyObject *Matrix_mul(PyObject *m1, PyObject *m2)
   if (mat2) {
     /* FLOAT/INT * MATRIX */
     if (((scalar = PyFloat_AsDouble(m1)) == -1.0f && PyErr_Occurred()) == 0) {
-      return matrix_mul_float(mat2, scalar);
+      return matrix_mul_float(*mat2, scalar);
     }
   }
   else if (mat1) {
     /* MATRIX * FLOAT/INT */
     if (((scalar = PyFloat_AsDouble(m2)) == -1.0f && PyErr_Occurred()) == 0) {
-      return matrix_mul_float(mat1, scalar);
+      return matrix_mul_float(*mat1, scalar);
     }
   }
 
@@ -3133,7 +3133,7 @@ static PyObject *Matrix_matmul(PyObject *m1, PyObject *m2)
       if (BaseMath_ReadCallback(vec2) == -1) {
         return nullptr;
       }
-      if (column_vector_multiplication(tvec, vec2, mat1) == -1) {
+      if (column_vector_multiplication(tvec, *vec2, mat1) == -1) {
         return nullptr;
       }
 
@@ -3348,7 +3348,7 @@ PyDoc_STRVAR(
     ":type: :class:`MatrixAccess`\n");
 static PyObject *Matrix_row_get(MatrixObject *self, void * /*closure*/)
 {
-  return MatrixAccess_CreatePyObject(self, MAT_ACCESS_ROW);
+  return &MatrixAccess_CreatePyObject(self, MAT_ACCESS_ROW);
 }
 
 PyDoc_STRVAR(
@@ -3359,7 +3359,7 @@ PyDoc_STRVAR(
     ":type: :class:`MatrixAccess`\n");
 static PyObject *Matrix_col_get(MatrixObject *self, void * /*closure*/)
 {
-  return MatrixAccess_CreatePyObject(self, MAT_ACCESS_COL);
+  return &MatrixAccess_CreatePyObject(self, MAT_ACCESS_COL);
 }
 
 PyDoc_STRVAR(
@@ -3824,7 +3824,7 @@ PyObject *Matrix_CreatePyObject(const float *mat,
     }
     else if (col_num == row_num) {
       /* or if no arguments are passed return identity matrix for square matrices */
-      matrix_identity_internal(self);
+      matrix_identity_internal(*self);
     }
     else {
       /* otherwise zero everything */
@@ -4035,16 +4035,16 @@ static Py_ssize_t MatrixAccess_len(MatrixAccessObject *self)
  * Slice get: `mat.row[i:j]` / `mat.row[i:j:step]` (or `.col`).
  * \return a tuple of `Vector` row/column wrappers.
  */
-static PyObject *MatrixAccess_slice(MatrixAccessObject *self,
+static PyObject *MatrixAccess_slice(MatrixAccessObject &self,
                                     Py_ssize_t start,
                                     Py_ssize_t step,
                                     Py_ssize_t slice_length)
 {
-  MatrixObject *matrix_user = self->matrix_user;
+  MatrixObject *matrix_user = self.matrix_user;
   int matrix_access_len;
   PyObject *(*Matrix_item_new)(MatrixObject *, Py_ssize_t);
 
-  if (self->type == MAT_ACCESS_ROW) {
+  if (self.type == MAT_ACCESS_ROW) {
     matrix_access_len = matrix_user->row_num;
     Matrix_item_new = Matrix_item_row;
   }
@@ -4068,17 +4068,17 @@ static PyObject *MatrixAccess_slice(MatrixAccessObject *self,
  * Length of `value` must equal `slice_length` and each item must be a sequence
  * of `axis_size` floats (Python list semantics: extended slice cannot resize).
  */
-static int MatrixAccess_ass_slice(MatrixAccessObject *self,
+static int MatrixAccess_ass_slice(MatrixAccessObject &self,
                                   Py_ssize_t start,
                                   Py_ssize_t step,
                                   Py_ssize_t slice_length,
                                   PyObject *value)
 {
-  MatrixObject *matrix_user = self->matrix_user;
+  MatrixObject *matrix_user = self.matrix_user;
   int matrix_access_len;
   int axis_size;
 
-  if (self->type == MAT_ACCESS_ROW) {
+  if (self.type == MAT_ACCESS_ROW) {
     matrix_access_len = matrix_user->row_num;
     axis_size = matrix_user->col_num;
   }
@@ -4109,7 +4109,7 @@ static int MatrixAccess_ass_slice(MatrixAccessObject *self,
     Py_DECREF(value_fast);
     PyErr_Format(PyExc_ValueError,
                  "matrix.%s[slice] = value: sequence size is %zd, expected %zd",
-                 (self->type == MAT_ACCESS_ROW) ? "row" : "col",
+                 (self.type == MAT_ACCESS_ROW) ? "row" : "col",
                  value_num,
                  slice_length);
     return -1;
@@ -4138,7 +4138,7 @@ static int MatrixAccess_ass_slice(MatrixAccessObject *self,
 
   /* Commit. */
   Py_ssize_t index = start;
-  if (self->type == MAT_ACCESS_ROW) {
+  if (self.type == MAT_ACCESS_ROW) {
     for (Py_ssize_t i = 0; i < slice_length; i++, index += step) {
       BLI_assert(index >= 0 && index < matrix_access_len);
       for (int col = 0; col < axis_size; col++) {
@@ -4190,7 +4190,7 @@ static PyObject *MatrixAccess_subscript(MatrixAccessObject *self, PyObject *item
       return nullptr;
     }
 
-    return MatrixAccess_slice(self, start, step, slice_length);
+    return MatrixAccess_slice(*self, start, step, slice_length);
   }
 
   PyErr_Format(
@@ -4229,7 +4229,7 @@ static int MatrixAccess_ass_subscript(MatrixAccessObject *self, PyObject *item, 
       return -1;
     }
 
-    return MatrixAccess_ass_slice(self, start, step, slice_length, value);
+    return MatrixAccess_ass_slice(*self, start, step, slice_length, value);
   }
 
   PyErr_Format(
@@ -4242,7 +4242,7 @@ static PyObject *MatrixAccess_iter(MatrixAccessObject *self)
   /* Try get values from a collection. */
   PyObject *ret;
   PyObject *iter = nullptr;
-  ret = MatrixAccess_slice(self, 0, 1, MatrixAccess_len(self));
+  ret = MatrixAccess_slice(*self, 0, 1, MatrixAccess_len(self));
 
   /* We know this is a tuple so no need to #PyIter_Check
    * otherwise it could be nullptr (unlikely) if conversion failed. */
@@ -4329,17 +4329,17 @@ PyTypeObject matrix_access_Type = {
 /** \name Matrix-Access Type: C/API Constructor
  * \{ */
 
-static PyObject *MatrixAccess_CreatePyObject(MatrixObject *matrix, const eMatrixAccess_t type)
+static PyObject &MatrixAccess_CreatePyObject(MatrixObject *matrix, const eMatrixAccess_t type)
 {
-  MatrixAccessObject *matrix_access = reinterpret_cast<MatrixAccessObject *> PyObject_GC_New(
+  MatrixAccessObject &matrix_access = *reinterpret_cast<MatrixAccessObject *> PyObject_GC_New(
       MatrixObject, &matrix_access_Type);
 
-  matrix_access->matrix_user = matrix;
+  matrix_access.matrix_user = matrix;
   Py_INCREF(matrix);
 
-  matrix_access->type = type;
+  matrix_access.type = type;
 
-  return reinterpret_cast<PyObject *>(matrix_access);
+  return reinterpret_cast<PyObject &>(matrix_access);
 }
 
 /** \} */

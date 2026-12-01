@@ -183,29 +183,27 @@ void Controller::setView(AppView *iView)
   _Canvas->setViewer(_pView);
 }
 
-void Controller::setRenderMonitor(RenderMonitor *iRenderMonitor)
+void Controller::setRenderMonitor(RenderMonitor &iRenderMonitor)
 {
-  _pRenderMonitor = iRenderMonitor;
+  _pRenderMonitor = &iRenderMonitor;
 }
 
 void Controller::setPassDiffuse(float *buf, int width, int height)
 {
-  AppCanvas *app_canvas = dynamic_cast<AppCanvas *>(_Canvas);
-  BLI_assert(app_canvas != nullptr);
-  app_canvas->setPassDiffuse(buf, width, height);
+  AppCanvas &app_canvas = *dynamic_cast<AppCanvas *>(_Canvas);
+  app_canvas.setPassDiffuse(buf, width, height);
 }
 
 void Controller::setPassZ(float *buf, int width, int height)
 {
-  AppCanvas *app_canvas = dynamic_cast<AppCanvas *>(_Canvas);
-  BLI_assert(app_canvas != nullptr);
-  app_canvas->setPassZ(buf, width, height);
+  AppCanvas &app_canvas = *dynamic_cast<AppCanvas *>(_Canvas);
+  app_canvas.setPassZ(buf, width, height);
 }
 
-void Controller::setContext(blender::bContext *C)
+void Controller::setContext(blender::bContext &C)
 {
-  PythonInterpreter *py_inter = dynamic_cast<PythonInterpreter *>(_inter);
-  py_inter->setContext(C);
+  PythonInterpreter &py_inter = *dynamic_cast<PythonInterpreter *>(_inter);
+  py_inter.setContext(C);
 }
 
 bool Controller::hitViewMapCache()
@@ -220,9 +218,9 @@ bool Controller::hitViewMapCache()
   return false;
 }
 
-int Controller::LoadMesh(blender::Render *re,
-                         blender::ViewLayer *view_layer,
-                         blender::Depsgraph *depsgraph)
+int Controller::LoadMesh(blender::Render &re,
+                         blender::ViewLayer &view_layer,
+                         blender::Depsgraph &depsgraph)
 {
   BlenderFileLoader loader(re, view_layer, depsgraph);
 
@@ -294,7 +292,7 @@ int Controller::LoadMesh(blender::Render *re,
     }
     cam->setProjectionMatrix(proj);
     _RootNode->AddChild(cam);
-    _RootNode->AddChild(new NodeViewLayer(*re->scene, *view_layer));
+    _RootNode->AddChild(new NodeViewLayer(*re.scene, view_layer));
 
     sceneHashFunc.reset();
     // blenderScene->accept(sceneHashFunc);
@@ -566,7 +564,7 @@ void Controller::ComputeViewMap()
   vmBuilder.setTransform(
       mv, proj, viewport, _pView->GetFocalLength(), _pView->GetAspect(), _pView->GetFovyRadian());
   vmBuilder.setFrustum(_pView->znear(), _pView->zfar());
-  vmBuilder.setGrid(&_Grid);
+  vmBuilder.setGrid(_Grid);
   vmBuilder.setRenderMonitor(_pRenderMonitor);
 
 #if 0
@@ -723,7 +721,7 @@ void Controller::ComputeSteerableViewMap()
 
 void Controller::saveSteerableViewMapImages()
 {
-  SteerableViewMap *svm = _Canvas->getSteerableViewMap();
+  const SteerableViewMap *svm = _Canvas->getSteerableViewMap();
   if (!svm) {
     cerr << "the Steerable ViewMap has not been computed yet" << endl;
     return;
@@ -771,7 +769,7 @@ void Controller::setVisibilityAlgo(int algo)
   }
 }
 
-int Controller::getVisibilityAlgo()
+int Controller::getVisibilityAlgo() const
 {
   switch (_VisibilityAlgo) {
     case ViewMapBuilder::ray_casting:
@@ -892,13 +890,13 @@ void Controller::ResetRenderCount()
   _render_count = 0;
 }
 
-blender::Render *Controller::RenderStrokes(blender::Render *re, bool render)
+blender::Render &Controller::RenderStrokes(blender::Render &re, bool render)
 {
   int totmesh = 0;
   _Chrono.start();
   BlenderStrokeRenderer *blenderRenderer = new BlenderStrokeRenderer(re, ++_render_count);
   if (render) {
-    _Canvas->Render(blenderRenderer);
+    _Canvas->Render(*blenderRenderer);
     totmesh = blenderRenderer->GenerateScene();
   }
   real d = _Chrono.stop();
@@ -906,7 +904,7 @@ blender::Render *Controller::RenderStrokes(blender::Render *re, bool render)
     cout << "Temporary scene generation: " << d << endl;
   }
   _Chrono.start();
-  blender::Render *freestyle_render = blenderRenderer->RenderScene(re, render);
+  blender::Render &freestyle_render = blenderRenderer->RenderScene(re, render);
   d = _Chrono.stop();
   if (blender::G.debug & blender::G_DEBUG_FREESTYLE) {
     cout << "Stroke rendering  : " << d << endl;
@@ -947,7 +945,7 @@ void Controller::InsertStyleModule(uint index, const char *iName, blender::Text 
   _Canvas->InsertStyleModule(index, sm);
 }
 
-void Controller::AddStyleModule(const char * /*iFileName*/)
+void Controller::AddStyleModule(const char * /*iFileName*/) const
 {
   //_pStyleWindow->Add(iFileName);
 }
@@ -1001,15 +999,15 @@ void Controller::resetModified(bool iMod)
   _Canvas->resetModified(iMod);
 }
 
-NodeGroup *Controller::BuildRep(vector<ViewEdge *>::iterator vedges_begin,
-                                vector<ViewEdge *>::iterator vedges_end)
+NodeGroup &Controller::BuildRep(vector<ViewEdge *>::iterator vedges_begin,
+                                vector<ViewEdge *>::iterator vedges_end) const
 {
   ViewMapTesselator2D tesselator2D;
   FrsMaterial mat;
   mat.setDiffuse(1, 1, 0.3, 1);
   tesselator2D.setFrsMaterial(mat);
 
-  return tesselator2D.Tesselate(vedges_begin, vedges_end);
+  return *tesselator2D.Tesselate(vedges_begin, vedges_end);
 }
 
 void Controller::toggleEdgeTesselationNature(Nature::EdgeNature iNature)
@@ -1018,7 +1016,7 @@ void Controller::toggleEdgeTesselationNature(Nature::EdgeNature iNature)
   ComputeViewMap();
 }
 
-void Controller::setModelsDir(const string & /*dir*/)
+void Controller::setModelsDir(const string & /*dir*/) const
 {
   //_current_dirs->setValue("models/dir", dir);
 }
@@ -1030,7 +1028,7 @@ string Controller::getModelsDir() const
   return dir;
 }
 
-void Controller::setModulesDir(const string & /*dir*/)
+void Controller::setModulesDir(const string & /*dir*/) const
 {
   //_current_dirs->setValue("modules/dir", dir);
 }
@@ -1042,7 +1040,7 @@ string Controller::getModulesDir() const
   return dir;
 }
 
-void Controller::resetInterpreter()
+void Controller::resetInterpreter() const
 {
   if (_inter) {
     _inter->reset();
@@ -1051,7 +1049,7 @@ void Controller::resetInterpreter()
 
 void Controller::displayDensityCurves(int x, int y)
 {
-  SteerableViewMap *svm = _Canvas->getSteerableViewMap();
+  const SteerableViewMap *svm = _Canvas->getSteerableViewMap();
   if (!svm) {
     return;
   }
@@ -1100,11 +1098,11 @@ void Controller::init_options()
   // from AppOptionsWindow.cpp
   // Default init options
 
-  Config::Path *cpath = Config::Path::getInstance();
+  const Config::Path &cpath = *Config::Path::getInstance();
 
   // Directories
-  TextureManager::Options::setPatternsPath(cpath->getPatternsPath());
-  TextureManager::Options::setBrushesPath(cpath->getModelsPath());
+  TextureManager::Options::setPatternsPath(cpath.getPatternsPath());
+  TextureManager::Options::setBrushesPath(cpath.getModelsPath());
 
   // ViewMap Format
   setComputeSteerableViewMapFlag(false);

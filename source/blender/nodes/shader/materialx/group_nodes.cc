@@ -26,14 +26,14 @@ GroupNodeParser::GroupNodeParser(NodeGraph &graph,
 
 NodeItem GroupNodeParser::compute()
 {
-  const bNodeTree *ngroup = reinterpret_cast<const bNodeTree *>(node_->id);
-  ngroup->ensure_topology_cache();
-  const bNode *node_out = ngroup->group_output_node();
+  const bNodeTree &ngroup = *reinterpret_cast<const bNodeTree *>(node_->id);
+  ngroup.ensure_topology_cache();
+  const bNode *node_out = ngroup.group_output_node();
   if (!node_out) {
     return empty();
   }
 
-  NodeGraph group_graph(graph_, ngroup->id.name + 2);
+  NodeGraph group_graph(graph_, ngroup.id.name + 2);
 
   NodeItem out = GroupOutputNodeParser(
                      group_graph, node_out, socket_out_, to_type_, this, use_group_default_)
@@ -107,9 +107,9 @@ NodeItem GroupOutputNodeParser::compute_full()
 #endif
 }
 
-std::string GroupOutputNodeParser::out_name(const bNodeSocket *out_socket)
+std::string GroupOutputNodeParser::out_name(const bNodeSocket &out_socket)
 {
-  return MaterialX::createValidName(std::string("out_") + out_socket->identifier);
+  return MaterialX::createValidName(std::string("out_") + out_socket.identifier);
 }
 
 NodeItem GroupInputNodeParser::compute()

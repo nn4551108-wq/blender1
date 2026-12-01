@@ -131,10 +131,10 @@ struct Material {
 
   static uint32_t pack_data(float metallic, float roughness, float alpha);
 
-  bool is_transparent();
+  bool is_transparent() const;
 };
 
-inline bool Material::is_transparent()
+inline bool Material::is_transparent() const
 {
   uint32_t full_alpha_ref = 0x00ff0000;
   return (packed_data & full_alpha_ref) != full_alpha_ref;
@@ -197,7 +197,7 @@ struct SceneState {
 
   bool show_paint_bvh_debug = false;
 
-  void init(const DRWContext *context, bool scene_updated, Object *camera_ob = nullptr);
+  void init(const DRWContext &context, bool scene_updated, Object *camera_ob = nullptr);
 };
 
 struct MaterialTexture {
@@ -209,7 +209,7 @@ struct MaterialTexture {
 
   MaterialTexture() = default;
   MaterialTexture(Manager &manager, Object *ob, int material_index);
-  MaterialTexture(Manager &manager, blender::Image *image, ImageUser *user = nullptr);
+  MaterialTexture(Manager &manager, blender::Image &image, ImageUser *user = nullptr);
 };
 
 struct SceneResources;
@@ -222,10 +222,10 @@ struct ObjectState {
   bool use_per_material_batches = false;
   bool sculpt_pbvh = false;
 
-  ObjectState(const DRWContext *draw_ctx,
+  ObjectState(const DRWContext &draw_ctx,
               const SceneState &scene_state,
               const SceneResources &resources,
-              Object *ob,
+              Object &ob,
               Manager &manager);
 };
 
@@ -290,7 +290,7 @@ struct SceneResources {
     }
   }
 
-  void init(const SceneState &scene_state, const DRWContext *ctx);
+  void init(const SceneState &scene_state, const DRWContext &ctx);
   void load_jitter_tx(int total_samples);
 };
 
@@ -418,7 +418,7 @@ class ShadowPass {
    public:
     ShadowView() : View("ShadowPass.View") {};
 
-    void setup(View &view, float3 light_direction, bool force_fail_method);
+    void setup(const View &view, float3 light_direction, bool force_fail_method);
     bool debug_object_culling(Object *ob);
     void set_mode(PassType type);
 
@@ -458,7 +458,7 @@ class ShadowPass {
   void init(const SceneState &scene_state, SceneResources &resources);
   void update();
   void sync(SceneResources &resources);
-  void object_sync(SceneState &scene_state,
+  void object_sync(const SceneState &scene_state,
                    ObjectRef &ob_ref,
                    ResourceHandleRange handle,
                    const bool has_transp_mat);
@@ -472,7 +472,7 @@ class ShadowPass {
             /* Needed when there are opaque "In Front" objects in the scene */
             bool force_fail_method);
 
-  bool is_debug();
+  bool is_debug() const;
 };
 
 class VolumePass {
@@ -494,14 +494,14 @@ class VolumePass {
   void object_sync_volume(Manager &manager,
                           SceneResources &resources,
                           const SceneState &scene_state,
-                          ObjectRef &ob_ref,
+                          const ObjectRef &ob_ref,
                           float3 color);
 
   void object_sync_modifier(Manager &manager,
                             SceneResources &resources,
                             const SceneState &scene_state,
-                            ObjectRef &ob_ref,
-                            ModifierData *md);
+                            const ObjectRef &ob_ref,
+                            ModifierData &md);
 
   void draw(Manager &manager, View &view, SceneResources &resources);
 
@@ -509,17 +509,17 @@ class VolumePass {
   void draw_slice_ps(Manager &manager,
                      SceneResources &resources,
                      PassMain::Sub &ps,
-                     ObjectRef &ob_ref,
+                     const ObjectRef &ob_ref,
                      int slice_axis_enum,
-                     float slice_depth);
+                     float slice_depth) const;
 
   void draw_volume_ps(Manager &manager,
                       SceneResources &resources,
                       PassMain::Sub &ps,
-                      ObjectRef &ob_ref,
+                      const ObjectRef &ob_ref,
                       int taa_sample,
                       float3 slice_count,
-                      float3 world_size);
+                      float3 world_size) const;
 };
 
 class OutlinePass {
@@ -575,7 +575,7 @@ class DofPass {
   void init(const SceneState &scene_state, const DRWContext *draw_ctx);
   void sync(SceneResources &resources, const DRWContext *draw_ctx);
   void draw(Manager &manager, View &view, SceneResources &resources, int2 resolution);
-  bool is_enabled();
+  bool is_enabled() const;
 
  private:
   void setup_samples();

@@ -511,8 +511,8 @@ const bTheme *theme_get();
 /**
  * For the rare case we need to temp swap in a different theme (off-screen render).
  */
-void theme_store(bThemeState *theme_state);
-void theme_restore(const bThemeState *theme_state);
+void theme_store(bThemeState &theme_state);
+void theme_restore(const bThemeState &theme_state);
 
 /**
  * Return shadow width outside menus and popups.

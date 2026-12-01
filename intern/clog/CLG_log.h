@@ -116,11 +116,11 @@ void CLG_level_set(CLG_Level level);
 
 void CLG_logref_init(CLG_LogRef *clg_ref);
 
-void CLG_logref_register(CLG_LogRef *clg_ref);
+void CLG_logref_register(CLG_LogRef &clg_ref);
 void CLG_logref_list_all(void (*callback)(const char *identifier, void *user_data),
                          void *user_data);
 
-int CLG_color_support_get(CLG_LogRef *clg_ref);
+int CLG_color_support_get(CLG_LogRef &clg_ref);
 
 /* When true, quiet any NOCHECK logs that would otherwise be printed regardless of log filters
  * and levels. This is used so command line tools can control output without unnecessary noise.
@@ -132,7 +132,7 @@ bool CLG_quiet_get();
 inline CLG_LogRef::CLG_LogRef(const char *identifier)
     : identifier(identifier), type(nullptr), next(nullptr)
 {
-  CLG_logref_register(this);
+  CLG_logref_register(*this);
 }
 
 /** Declare outside function, declare as extern in header. */

@@ -39,18 +39,18 @@ namespace blender {
 namespace ed::greasepencil {
 
 /* This utility function is modified from `BKE_object_get_parent_matrix()`. */
-static float4x4 get_bone_mat(const Object *parent, const char *parsubstr)
+static float4x4 get_bone_mat(const Object &parent, const char *parsubstr)
 {
-  if (parent->type != OB_ARMATURE) {
+  if (parent.type != OB_ARMATURE) {
     return float4x4::identity();
   }
 
-  const bPoseChannel *pchan = BKE_pose_channel_find_name(parent->pose, parsubstr);
+  const bPoseChannel *pchan = BKE_pose_channel_find_name(parent.pose, parsubstr);
   if (!pchan) {
     return float4x4::identity();
   }
 
-  const Bone *bone = pchan->bone_get(*parent);
+  const Bone *bone = pchan->bone_get(parent);
   if (!bone) {
     BLI_assert_unreachable();
     return float4x4::identity();
@@ -77,7 +77,7 @@ bool grease_pencil_layer_parent_set(bke::greasepencil::Layer &layer,
   if (parent) {
     float4x4 inverse = parent->world_to_object();
     if (layer.parsubstr) {
-      const float4x4 bone_mat = get_bone_mat(parent, layer.parsubstr);
+      const float4x4 bone_mat = get_bone_mat(*parent, layer.parsubstr);
       inverse = math::invert(bone_mat) * inverse;
     }
     copy_m4_m4(layer.parentinv, inverse.ptr());
@@ -113,7 +113,7 @@ void select_layer_channel(GreasePencil &grease_pencil, bke::greasepencil::Layer 
   }
 
   if (grease_pencil.get_active_layer() != layer) {
-    grease_pencil.set_active_layer(layer);
+    grease_pencil.set_active_layer(*layer);
     WM_main_add_notifier(NC_GPENCIL | ND_DATA | NA_EDITED, &grease_pencil);
   }
 }
@@ -121,13 +121,13 @@ void select_layer_channel(GreasePencil &grease_pencil, bke::greasepencil::Layer 
 static wmOperatorStatus grease_pencil_layer_add_exec(bContext *C, wmOperator *op)
 {
   using namespace blender::bke::greasepencil;
-  Scene *scene = CTX_data_scene(C);
+  const Scene &scene = *CTX_data_scene(C);
   GreasePencil &grease_pencil = *ed::greasepencil::from_context(*C);
 
   std::string new_layer_name = RNA_string_get(op->ptr, "new_layer_name");
   Layer &new_layer = grease_pencil.add_layer(new_layer_name);
   WM_msg_publish_rna_prop(
-      CTX_wm_message_bus(C), &grease_pencil.id, &grease_pencil, GreasePencil, layers);
+      *CTX_wm_message_bus(*C), &grease_pencil.id, &grease_pencil, GreasePencil, layers);
 
   if (grease_pencil.has_active_layer()) {
     grease_pencil.move_node_after(new_layer.as_node(),
@@ -135,21 +135,21 @@ static wmOperatorStatus grease_pencil_layer_add_exec(bContext *C, wmOperator *op
   }
   else if (grease_pencil.has_active_group()) {
     grease_pencil.move_node_into(new_layer.as_node(), *grease_pencil.get_active_group());
-    WM_msg_publish_rna_prop(CTX_wm_message_bus(C),
+    WM_msg_publish_rna_prop(*CTX_wm_message_bus(*C),
                             &grease_pencil.id,
                             &grease_pencil,
                             GreasePencilv3LayerGroup,
                             active);
   }
 
-  grease_pencil.set_active_layer(&new_layer);
+  grease_pencil.set_active_layer(new_layer);
   WM_msg_publish_rna_prop(
-      CTX_wm_message_bus(C), &grease_pencil.id, &grease_pencil, GreasePencilv3Layers, active);
+      *CTX_wm_message_bus(*C), &grease_pencil.id, &grease_pencil, GreasePencilv3Layers, active);
 
-  grease_pencil.insert_frame(new_layer, scene->r.cfra);
+  grease_pencil.insert_frame(new_layer, scene.r.cfra);
 
   DEG_id_tag_update(&grease_pencil.id, ID_RECALC_GEOMETRY);
-  WM_event_add_notifier(C, NC_GPENCIL | ND_DATA | NA_SELECTED, &grease_pencil);
+  WM_event_add_notifier(*C, NC_GPENCIL | ND_DATA | NA_SELECTED, &grease_pencil);
 
   return OPERATOR_FINISHED;
 }
@@ -159,7 +159,7 @@ static wmOperatorStatus grease_pencil_layer_add_invoke(bContext *C,
                                                        const wmEvent *event)
 {
   return WM_operator_props_popup_confirm_ex(C,
-                                            op,
+                                            *op,
                                             event,
                                             IFACE_("Add New Grease Pencil Layer"),
                                             CTX_IFACE_(BLT_I18NCONTEXT_OPERATOR_DEFAULT, "Add"));
@@ -179,10 +179,10 @@ static void GREASE_PENCIL_OT_layer_add(wmOperatorType *ot)
 
   ot->flag = OPTYPE_REGISTER | OPTYPE_UNDO;
 
-  PropertyRNA *prop = RNA_def_string(
+  PropertyRNA &prop = *RNA_def_string(
       ot->srna, "new_layer_name", "Layer", INT16_MAX, "Name", "Name of the new layer");
-  RNA_def_property_flag(prop, PROP_SKIP_SAVE);
-  ot->prop = prop;
+  RNA_def_property_flag(&prop, PROP_SKIP_SAVE);
+  ot->prop = &prop;
 }
 
 static wmOperatorStatus grease_pencil_layer_remove_exec(bContext *C, wmOperator * /*op*/)
@@ -197,12 +197,12 @@ static wmOperatorStatus grease_pencil_layer_remove_exec(bContext *C, wmOperator 
   grease_pencil.remove_layer(*grease_pencil.get_active_layer());
 
   WM_msg_publish_rna_prop(
-      CTX_wm_message_bus(C), &grease_pencil.id, &grease_pencil, GreasePencilv3Layers, active);
+      *CTX_wm_message_bus(*C), &grease_pencil.id, &grease_pencil, GreasePencilv3Layers, active);
   WM_msg_publish_rna_prop(
-      CTX_wm_message_bus(C), &grease_pencil.id, &grease_pencil, GreasePencil, layers);
+      *CTX_wm_message_bus(*C), &grease_pencil.id, &grease_pencil, GreasePencil, layers);
 
   DEG_id_tag_update(&grease_pencil.id, ID_RECALC_GEOMETRY);
-  WM_event_add_notifier(C, NC_GPENCIL | ND_DATA | NA_SELECTED, &grease_pencil);
+  WM_event_add_notifier(*C, NC_GPENCIL | ND_DATA | NA_SELECTED, &grease_pencil);
 
   return OPERATOR_FINISHED;
 }
@@ -236,7 +236,7 @@ static bool grease_pencil_layer_move_poll(bContext *C)
     return false;
   }
 
-  GreasePencil &grease_pencil = *ed::greasepencil::from_context(*C);
+  const GreasePencil &grease_pencil = *ed::greasepencil::from_context(*C);
   const TreeNode *active_node = grease_pencil.get_active_node();
 
   if (active_node == nullptr) {
@@ -269,11 +269,11 @@ static wmOperatorStatus grease_pencil_layer_move_exec(bContext *C, wmOperator *o
   }
 
   DEG_id_tag_update(&grease_pencil.id, ID_RECALC_GEOMETRY);
-  WM_event_add_notifier(C, NC_GEOM | ND_DATA, &grease_pencil);
-  WM_event_add_notifier(C, NC_GPENCIL | NA_EDITED, nullptr);
+  WM_event_add_notifier(*C, NC_GEOM | ND_DATA, &grease_pencil);
+  WM_event_add_notifier(*C, NC_GPENCIL | NA_EDITED, nullptr);
 
   WM_msg_publish_rna_prop(
-      CTX_wm_message_bus(C), &grease_pencil.id, &grease_pencil, GreasePencil, layers);
+      *CTX_wm_message_bus(*C), &grease_pencil.id, &grease_pencil, GreasePencil, layers);
 
   return OPERATOR_FINISHED;
 }
@@ -297,8 +297,8 @@ static void GREASE_PENCIL_OT_layer_move(wmOperatorType *ot)
 static wmOperatorStatus grease_pencil_layer_active_exec(bContext *C, wmOperator *op)
 {
   using namespace blender::bke::greasepencil;
-  Object *object = CTX_data_active_object(C);
-  GreasePencil &grease_pencil = *id_cast<GreasePencil *>(object->data);
+  Object &object = *CTX_data_active_object(C);
+  GreasePencil &grease_pencil = *id_cast<GreasePencil *>(object.data);
   int layer_index = RNA_int_get(op->ptr, "layer");
 
   if (!grease_pencil.layers().index_range().contains(layer_index)) {
@@ -311,18 +311,18 @@ static wmOperatorStatus grease_pencil_layer_active_exec(bContext *C, wmOperator 
   }
 
   if (grease_pencil.has_active_group()) {
-    WM_msg_publish_rna_prop(CTX_wm_message_bus(C),
+    WM_msg_publish_rna_prop(*CTX_wm_message_bus(*C),
                             &grease_pencil.id,
                             &grease_pencil,
                             GreasePencilv3LayerGroup,
                             active);
   }
-  grease_pencil.set_active_layer(&layer);
+  grease_pencil.set_active_layer(layer);
 
   WM_msg_publish_rna_prop(
-      CTX_wm_message_bus(C), &grease_pencil.id, &grease_pencil, GreasePencilv3Layers, active);
+      *CTX_wm_message_bus(*C), &grease_pencil.id, &grease_pencil, GreasePencilv3Layers, active);
 
-  WM_event_add_notifier(C, NC_GPENCIL | ND_DATA | NA_SELECTED, &grease_pencil);
+  WM_event_add_notifier(*C, NC_GPENCIL | ND_DATA | NA_SELECTED, &grease_pencil);
 
   return OPERATOR_FINISHED;
 }
@@ -354,17 +354,17 @@ static wmOperatorStatus grease_pencil_layer_group_add_exec(bContext *C, wmOperat
 
   LayerGroup &new_group = grease_pencil.add_layer_group(new_layer_group_name);
   WM_msg_publish_rna_prop(
-      CTX_wm_message_bus(C), &grease_pencil.id, &grease_pencil, GreasePencil, layer_groups);
+      *CTX_wm_message_bus(*C), &grease_pencil.id, &grease_pencil, GreasePencil, layer_groups);
 
   if (grease_pencil.has_active_layer()) {
     grease_pencil.move_node_after(new_group.as_node(),
                                   grease_pencil.get_active_layer()->as_node());
     WM_msg_publish_rna_prop(
-        CTX_wm_message_bus(C), &grease_pencil.id, &grease_pencil, GreasePencilv3Layers, active);
+        *CTX_wm_message_bus(*C), &grease_pencil.id, &grease_pencil, GreasePencilv3Layers, active);
   }
   else if (grease_pencil.has_active_group()) {
     grease_pencil.move_node_into(new_group.as_node(), *grease_pencil.get_active_group());
-    WM_msg_publish_rna_prop(CTX_wm_message_bus(C),
+    WM_msg_publish_rna_prop(*CTX_wm_message_bus(*C),
                             &grease_pencil.id,
                             &grease_pencil,
                             GreasePencilv3LayerGroup,
@@ -373,12 +373,15 @@ static wmOperatorStatus grease_pencil_layer_group_add_exec(bContext *C, wmOperat
 
   grease_pencil.set_active_node(&new_group.as_node());
 
-  WM_msg_publish_rna_prop(
-      CTX_wm_message_bus(C), &grease_pencil.id, &grease_pencil, GreasePencilv3LayerGroup, active);
+  WM_msg_publish_rna_prop(*CTX_wm_message_bus(*C),
+                          &grease_pencil.id,
+                          &grease_pencil,
+                          GreasePencilv3LayerGroup,
+                          active);
 
   DEG_id_tag_update(&grease_pencil.id, ID_RECALC_GEOMETRY);
-  WM_event_add_notifier(C, NC_GEOM | ND_DATA, &grease_pencil);
-  WM_event_add_notifier(C, NC_GPENCIL | NA_EDITED, nullptr);
+  WM_event_add_notifier(*C, NC_GEOM | ND_DATA, &grease_pencil);
+  WM_event_add_notifier(*C, NC_GPENCIL | NA_EDITED, nullptr);
 
   return OPERATOR_FINISHED;
 }
@@ -396,10 +399,10 @@ static void GREASE_PENCIL_OT_layer_group_add(wmOperatorType *ot)
 
   ot->flag = OPTYPE_REGISTER | OPTYPE_UNDO;
 
-  PropertyRNA *prop = RNA_def_string(
+  PropertyRNA &prop = *RNA_def_string(
       ot->srna, "new_layer_group_name", nullptr, INT16_MAX, "Name", "Name of the new layer group");
-  RNA_def_property_flag(prop, PROP_SKIP_SAVE);
-  ot->prop = prop;
+  RNA_def_property_flag(&prop, PROP_SKIP_SAVE);
+  ot->prop = &prop;
 }
 
 static wmOperatorStatus grease_pencil_layer_group_remove_exec(bContext *C, wmOperator *op)
@@ -415,12 +418,15 @@ static wmOperatorStatus grease_pencil_layer_group_remove_exec(bContext *C, wmOpe
   grease_pencil.remove_group(*grease_pencil.get_active_group(), keep_children);
 
   DEG_id_tag_update(&grease_pencil.id, ID_RECALC_GEOMETRY);
-  WM_event_add_notifier(C, NC_GPENCIL | ND_DATA | NA_SELECTED, &grease_pencil);
+  WM_event_add_notifier(*C, NC_GPENCIL | ND_DATA | NA_SELECTED, &grease_pencil);
 
+  WM_msg_publish_rna_prop(*CTX_wm_message_bus(*C),
+                          &grease_pencil.id,
+                          &grease_pencil,
+                          GreasePencilv3LayerGroup,
+                          active);
   WM_msg_publish_rna_prop(
-      CTX_wm_message_bus(C), &grease_pencil.id, &grease_pencil, GreasePencilv3LayerGroup, active);
-  WM_msg_publish_rna_prop(
-      CTX_wm_message_bus(C), &grease_pencil.id, &grease_pencil, GreasePencil, layer_groups);
+      *CTX_wm_message_bus(*C), &grease_pencil.id, &grease_pencil, GreasePencil, layer_groups);
 
   return OPERATOR_FINISHED;
 }
@@ -485,8 +491,8 @@ static wmOperatorStatus grease_pencil_layer_hide_exec(bContext *C, wmOperator *o
 
   /* notifiers */
   DEG_id_tag_update(&grease_pencil.id, ID_RECALC_GEOMETRY);
-  WM_event_add_notifier(C, NC_GEOM | ND_DATA, &grease_pencil);
-  WM_event_add_notifier(C, NC_GPENCIL | NA_EDITED, nullptr);
+  WM_event_add_notifier(*C, NC_GEOM | ND_DATA, &grease_pencil);
+  WM_event_add_notifier(*C, NC_GPENCIL | NA_EDITED, nullptr);
 
   return OPERATOR_FINISHED;
 }
@@ -506,10 +512,10 @@ static void GREASE_PENCIL_OT_layer_hide(wmOperatorType *ot)
   ot->flag = OPTYPE_REGISTER | OPTYPE_UNDO;
 
   /* props */
-  PropertyRNA *prop = RNA_def_boolean(
+  PropertyRNA &prop = *RNA_def_boolean(
       ot->srna, "unselected", false, "Unselected", "Hide unselected rather than selected layers");
-  RNA_def_property_flag(prop, PROP_SKIP_SAVE);
-  ot->prop = prop;
+  RNA_def_property_flag(&prop, PROP_SKIP_SAVE);
+  ot->prop = &prop;
 }
 
 static wmOperatorStatus grease_pencil_layer_reveal_exec(bContext *C, wmOperator * /*op*/)
@@ -527,8 +533,8 @@ static wmOperatorStatus grease_pencil_layer_reveal_exec(bContext *C, wmOperator 
 
   /* notifiers */
   DEG_id_tag_update(&grease_pencil.id, ID_RECALC_GEOMETRY);
-  WM_event_add_notifier(C, NC_GEOM | ND_DATA, &grease_pencil);
-  WM_event_add_notifier(C, NC_GPENCIL | NA_EDITED, nullptr);
+  WM_event_add_notifier(*C, NC_GEOM | ND_DATA, &grease_pencil);
+  WM_event_add_notifier(*C, NC_GPENCIL | NA_EDITED, nullptr);
 
   return OPERATOR_FINISHED;
 }
@@ -581,8 +587,8 @@ static wmOperatorStatus grease_pencil_layer_isolate_exec(bContext *C, wmOperator
   }
 
   DEG_id_tag_update(&grease_pencil.id, ID_RECALC_GEOMETRY);
-  WM_event_add_notifier(C, NC_GEOM | ND_DATA, &grease_pencil);
-  WM_event_add_notifier(C, NC_GPENCIL | NA_EDITED, nullptr);
+  WM_event_add_notifier(*C, NC_GEOM | ND_DATA, &grease_pencil);
+  WM_event_add_notifier(*C, NC_GPENCIL | NA_EDITED, nullptr);
 
   return OPERATOR_FINISHED;
 }
@@ -621,8 +627,8 @@ static wmOperatorStatus grease_pencil_layer_lock_all_exec(bContext *C, wmOperato
   }
 
   DEG_id_tag_update(&grease_pencil.id, ID_RECALC_GEOMETRY);
-  WM_event_add_notifier(C, NC_GEOM | ND_DATA, &grease_pencil);
-  WM_event_add_notifier(C, NC_GPENCIL | NA_EDITED, nullptr);
+  WM_event_add_notifier(*C, NC_GEOM | ND_DATA, &grease_pencil);
+  WM_event_add_notifier(*C, NC_GPENCIL | NA_EDITED, nullptr);
 
   return OPERATOR_FINISHED;
 }
@@ -665,16 +671,16 @@ static wmOperatorStatus grease_pencil_layer_duplicate_exec(bContext *C, wmOperat
       active_layer, duplicate_frames, duplicate_drawings);
 
   WM_msg_publish_rna_prop(
-      CTX_wm_message_bus(C), &grease_pencil.id, &grease_pencil, GreasePencil, layers);
+      *CTX_wm_message_bus(*C), &grease_pencil.id, &grease_pencil, GreasePencil, layers);
 
   grease_pencil.move_node_after(new_layer.as_node(), active_layer.as_node());
-  grease_pencil.set_active_layer(&new_layer);
+  grease_pencil.set_active_layer(new_layer);
 
   DEG_id_tag_update(&grease_pencil.id, ID_RECALC_GEOMETRY);
-  WM_event_add_notifier(C, NC_GPENCIL | ND_DATA | NA_SELECTED, nullptr);
+  WM_event_add_notifier(*C, NC_GPENCIL | ND_DATA | NA_SELECTED, nullptr);
 
   WM_msg_publish_rna_prop(
-      CTX_wm_message_bus(C), &grease_pencil.id, &grease_pencil, GreasePencilv3Layers, active);
+      *CTX_wm_message_bus(*C), &grease_pencil.id, &grease_pencil, GreasePencilv3Layers, active);
 
   return OPERATOR_FINISHED;
 }
@@ -707,8 +713,8 @@ static wmOperatorStatus grease_pencil_merge_layer_exec(bContext *C, wmOperator *
 {
   using namespace blender::bke::greasepencil;
   Main *bmain = CTX_data_main(C);
-  Object *object = CTX_data_active_object(C);
-  GreasePencil &grease_pencil = *id_cast<GreasePencil *>(object->data);
+  Object &object = *CTX_data_active_object(C);
+  GreasePencil &grease_pencil = *id_cast<GreasePencil *>(object.data);
   const MergeMode mode = RNA_enum_get<MergeMode>(op->ptr, "mode");
 
   Vector<Vector<int>> src_layer_indices_by_dst_layer;
@@ -719,7 +725,7 @@ static wmOperatorStatus grease_pencil_merge_layer_exec(bContext *C, wmOperator *
       return OPERATOR_CANCELLED;
     }
     const Layer &active_layer = *grease_pencil.get_active_layer();
-    GreasePencilLayerTreeNode *prev_node = active_layer.as_node().prev;
+    const GreasePencilLayerTreeNode *prev_node = active_layer.as_node().prev;
     if (prev_node == nullptr || !prev_node->wrap().is_layer()) {
       /* No layer below the active one. */
       return OPERATOR_CANCELLED;
@@ -785,7 +791,7 @@ static wmOperatorStatus grease_pencil_merge_layer_exec(bContext *C, wmOperator *
 
     /* Remove the active group. */
     grease_pencil.remove_group(active_group, true);
-    WM_msg_publish_rna_prop(CTX_wm_message_bus(C),
+    WM_msg_publish_rna_prop(*CTX_wm_message_bus(*C),
                             &grease_pencil.id,
                             &grease_pencil,
                             GreasePencilv3LayerGroup,
@@ -819,27 +825,27 @@ static wmOperatorStatus grease_pencil_merge_layer_exec(bContext *C, wmOperator *
     BLI_assert_unreachable();
   }
 
-  GreasePencil *merged_grease_pencil = BKE_grease_pencil_new_nomain();
-  BKE_grease_pencil_copy_parameters(grease_pencil, *merged_grease_pencil);
+  GreasePencil &merged_grease_pencil = *BKE_grease_pencil_new_nomain();
+  BKE_grease_pencil_copy_parameters(grease_pencil, merged_grease_pencil);
   ed::greasepencil::merge_layers(
-      grease_pencil, src_layer_indices_by_dst_layer, *merged_grease_pencil);
-  BKE_grease_pencil_nomain_to_grease_pencil(merged_grease_pencil, &grease_pencil);
+      grease_pencil, src_layer_indices_by_dst_layer, merged_grease_pencil);
+  BKE_grease_pencil_nomain_to_grease_pencil(merged_grease_pencil, grease_pencil);
 
   WM_msg_publish_rna_prop(
-      CTX_wm_message_bus(C), &grease_pencil.id, &grease_pencil, GreasePencil, layers);
+      *CTX_wm_message_bus(*C), &grease_pencil.id, &grease_pencil, GreasePencil, layers);
 
   /* Try to set the active (merged) layer. */
   TreeNode *node = grease_pencil.find_node_by_name(merged_layer_name);
   if (node && node->is_layer()) {
     Layer &layer = node->as_layer();
-    grease_pencil.set_active_layer(&layer);
+    grease_pencil.set_active_layer(layer);
 
     WM_msg_publish_rna_prop(
-        CTX_wm_message_bus(C), &grease_pencil.id, &grease_pencil, GreasePencilv3Layers, active);
+        *CTX_wm_message_bus(*C), &grease_pencil.id, &grease_pencil, GreasePencilv3Layers, active);
   }
 
   DEG_id_tag_update(&grease_pencil.id, ID_RECALC_GEOMETRY);
-  WM_event_add_notifier(C, NC_GPENCIL | ND_DATA | NA_SELECTED, nullptr);
+  WM_event_add_notifier(*C, NC_GPENCIL | ND_DATA | NA_SELECTED, nullptr);
 
   return OPERATOR_FINISHED;
 }
@@ -885,7 +891,7 @@ static wmOperatorStatus grease_pencil_layer_mask_add_exec(bContext *C, wmOperato
 
   std::string mask_name = RNA_string_get(op->ptr, "name");
 
-  if (TreeNode *node = grease_pencil.find_node_by_name(mask_name)) {
+  if (const TreeNode *node = grease_pencil.find_node_by_name(mask_name)) {
     if (grease_pencil.is_layer_active(&node->as_layer())) {
       BKE_report(op->reports, RPT_ERROR, "Cannot add active layer as mask");
       return OPERATOR_CANCELLED;
@@ -910,7 +916,7 @@ static wmOperatorStatus grease_pencil_layer_mask_add_exec(bContext *C, wmOperato
   }
 
   DEG_id_tag_update(&grease_pencil.id, ID_RECALC_GEOMETRY);
-  WM_event_add_notifier(C, NC_GPENCIL | ND_DATA | NA_SELECTED, &grease_pencil);
+  WM_event_add_notifier(*C, NC_GPENCIL | ND_DATA | NA_SELECTED, &grease_pencil);
 
   return OPERATOR_FINISHED;
 }
@@ -939,8 +945,8 @@ static bool grease_pencil_layer_mask_poll(bContext *C)
     return false;
   }
 
-  GreasePencil &grease_pencil = *ed::greasepencil::from_context(*C);
-  Layer &active_layer = *grease_pencil.get_active_layer();
+  const GreasePencil &grease_pencil = *ed::greasepencil::from_context(*C);
+  const Layer &active_layer = *grease_pencil.get_active_layer();
 
   return !active_layer.masks.is_empty();
 }
@@ -967,7 +973,7 @@ static wmOperatorStatus grease_pencil_layer_mask_remove_exec(bContext *C, wmOper
   }
 
   DEG_id_tag_update(&grease_pencil.id, ID_RECALC_GEOMETRY);
-  WM_event_add_notifier(C, NC_GPENCIL | ND_DATA | NA_SELECTED, &grease_pencil);
+  WM_event_add_notifier(*C, NC_GPENCIL | ND_DATA | NA_SELECTED, &grease_pencil);
 
   return OPERATOR_FINISHED;
 }
@@ -993,8 +999,8 @@ static bool grease_pencil_layer_mask_reorder_poll(bContext *C)
     return false;
   }
 
-  GreasePencil &grease_pencil = *ed::greasepencil::from_context(*C);
-  Layer &active_layer = *grease_pencil.get_active_layer();
+  const GreasePencil &grease_pencil = *ed::greasepencil::from_context(*C);
+  const Layer &active_layer = *grease_pencil.get_active_layer();
 
   return active_layer.masks.count() > 1;
 }
@@ -1025,7 +1031,7 @@ static wmOperatorStatus grease_pencil_layer_mask_reorder_exec(bContext *C, wmOpe
 
   if (changed) {
     DEG_id_tag_update(&grease_pencil.id, ID_RECALC_GEOMETRY);
-    WM_event_add_notifier(C, NC_GPENCIL | ND_DATA | NA_SELECTED, &grease_pencil);
+    WM_event_add_notifier(*C, NC_GPENCIL | ND_DATA | NA_SELECTED, &grease_pencil);
   }
 
   return OPERATOR_FINISHED;
@@ -1067,11 +1073,11 @@ static wmOperatorStatus grease_pencil_layer_group_color_tag_exec(bContext *C, wm
   GreasePencil &grease_pencil = *ed::greasepencil::from_context(*C);
 
   const GroupColorTag color_tag = RNA_enum_get<GroupColorTag>(op->ptr, "color_tag");
-  LayerGroup *active_group = grease_pencil.get_active_group();
-  active_group->color_tag = color_tag;
+  LayerGroup &active_group = *grease_pencil.get_active_group();
+  active_group.color_tag = color_tag;
 
   DEG_id_tag_update(&grease_pencil.id, ID_RECALC_GEOMETRY);
-  WM_event_add_notifier(C, NC_GPENCIL | ND_DATA | NA_SELECTED, &grease_pencil);
+  WM_event_add_notifier(*C, NC_GPENCIL | ND_DATA | NA_SELECTED, &grease_pencil);
 
   return OPERATOR_FINISHED;
 }
@@ -1142,15 +1148,15 @@ static void copy_layer_and_frames_to_target_object(GreasePencil &dst_grease_penc
 static wmOperatorStatus grease_pencil_layer_duplicate_object_exec(bContext *C, wmOperator *op)
 {
   using namespace blender::bke::greasepencil;
-  Object *src_object = CTX_data_active_object(C);
-  const Scene *scene = CTX_data_scene(C);
-  const int current_frame = scene->r.cfra;
-  const GreasePencil &src_grease_pencil = *id_cast<GreasePencil *>(src_object->data);
+  Object &src_object = *CTX_data_active_object(C);
+  const Scene &scene = *CTX_data_scene(C);
+  const int current_frame = scene.r.cfra;
+  const GreasePencil &src_grease_pencil = *id_cast<GreasePencil *>(src_object.data);
   const bool only_active = RNA_boolean_get(op->ptr, "only_active");
   const DuplicateCopyMode copy_frame_mode = RNA_enum_get<DuplicateCopyMode>(op->ptr, "mode");
 
   CTX_DATA_BEGIN (C, Object *, ob, selected_objects) {
-    if (ob == src_object || ob->type != OB_GREASE_PENCIL) {
+    if (ob == &src_object || ob->type != OB_GREASE_PENCIL) {
       continue;
     }
     GreasePencil &dst_grease_pencil = *id_cast<GreasePencil *>(ob->data);
@@ -1168,7 +1174,7 @@ static wmOperatorStatus grease_pencil_layer_duplicate_object_exec(bContext *C, w
     }
 
     DEG_id_tag_update(&dst_grease_pencil.id, ID_RECALC_GEOMETRY);
-    WM_event_add_notifier(C, NC_GPENCIL | ND_DATA | NA_SELECTED, nullptr);
+    WM_event_add_notifier(*C, NC_GPENCIL | ND_DATA | NA_SELECTED, nullptr);
   }
   CTX_DATA_END;
 

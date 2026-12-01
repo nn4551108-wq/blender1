@@ -140,7 +140,7 @@ static void template_recent_files_tooltip_func(bContext & /*C*/,
 
   if (!thumb) {
     /* try to load from the blend file itself. */
-    BlendThumbnail *data = BLO_thumbnail_from_file(path);
+    const BlendThumbnail *data = BLO_thumbnail_from_file(path);
     thumb = BKE_main_thumbnail_to_imbuf(nullptr, data);
     if (data) {
       MEM_delete(data);
@@ -213,15 +213,15 @@ static RecentFilesList recent_files_get(const std::optional<std::string> &projec
   return list;
 }
 
-static void template_recent_file(Layout *layout, const std::string &filepath)
+static void template_recent_file(Layout &layout, const std::string &filepath)
 {
   const char *filename = BLI_path_basename(filepath.c_str());
-  PointerRNA ptr = layout->op("WM_OT_open_mainfile",
-                              filename,
-                              BKE_blendfile_extension_check(filename) ? ICON_FILE_BLEND :
-                                                                        ICON_FILE_BACKUP,
-                              wm::OpCallContext::InvokeDefault,
-                              UI_ITEM_NONE);
+  PointerRNA ptr = layout.op("WM_OT_open_mainfile",
+                             filename,
+                             BKE_blendfile_extension_check(filename) ? ICON_FILE_BLEND :
+                                                                       ICON_FILE_BACKUP,
+                             wm::OpCallContext::InvokeDefault,
+                             UI_ITEM_NONE);
   RNA_string_set(&ptr, "filepath", filepath.c_str());
   RNA_boolean_set(&ptr, "display_file_selector", false);
   RNA_boolean_set(&ptr,
@@ -233,7 +233,7 @@ static void template_recent_file(Layout *layout, const std::string &filepath)
                                                         .strip_filename = true,
                                                     }));
 
-  Block *block = layout->block();
+  const Block &block = *layout.block();
   Button *but = button_last(block);
   button_func_tooltip_custom_set(
       but, template_recent_files_tooltip_func, MEM_new<std::string>(__func__, filepath));
@@ -258,13 +258,13 @@ int template_recent_files(Layout *layout,
   int found = 0;
   if (filter != RecentFilesFilter::Other) {
     for (const std::string &filepath : list.project_files) {
-      template_recent_file(layout, filepath);
+      template_recent_file(*layout, filepath);
       found++;
     }
   }
   if (filter != RecentFilesFilter::Project) {
     for (const std::string &filepath : list.other_files) {
-      template_recent_file(layout, filepath);
+      template_recent_file(*layout, filepath);
       found++;
     }
   }
@@ -311,13 +311,13 @@ int template_recent_projects(Layout *layout, int rows)
                                   UI_ITEM_NONE);
       RNA_string_set(&ptr, "directory", project.path.c_str());
 
-      Block *block = layout->block();
+      const Block &block = *layout->block();
       Button *but = button_last(block);
       button_func_tooltip_custom_set(but,
                                      template_recent_projects_tooltip_func,
                                      MEM_new<std::string>(__func__, project.path));
       if (is_active) {
-        button_disable(but, TIP_("Project is already open"));
+        button_disable(*but, TIP_("Project is already open"));
       }
     }
     else {

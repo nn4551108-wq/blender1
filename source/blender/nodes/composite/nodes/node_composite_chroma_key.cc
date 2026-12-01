@@ -53,13 +53,13 @@ static void node_declare(NodeDeclarationBuilder &b)
 
 using namespace blender::compositor;
 
-static int node_gpu_material(GPUMaterial *material,
-                             bNode *node,
+static int node_gpu_material(GPUMaterial &material,
+                             bNode &node,
                              bNodeExecData * /*execdata*/,
                              GPUNodeStack *inputs,
                              GPUNodeStack *outputs)
 {
-  return GPU_stack_link(material, node, "node_composite_chroma_matte", inputs, outputs);
+  return GPU_stack_link(material, &node, "node_composite_chroma_matte", inputs, outputs);
 }
 
 /* Algorithm from the book Video Demystified. Chapter 7. Chroma Keying. */
@@ -73,10 +73,10 @@ static void chroma_matte(const float4 &color,
 {
   float3 color_ycca;
   rgb_to_ycc(
-      color.x, color.y, color.z, &color_ycca.x, &color_ycca.y, &color_ycca.z, BLI_YCC_ITU_BT709);
+      color.x, color.y, color.z, color_ycca.x, color_ycca.y, color_ycca.z, BLI_YCC_ITU_BT709);
   color_ycca /= 255.0f;
   float3 key_ycca;
-  rgb_to_ycc(key.x, key.y, key.z, &key_ycca.x, &key_ycca.y, &key_ycca.z, BLI_YCC_ITU_BT709);
+  rgb_to_ycc(key.x, key.y, key.z, key_ycca.x, key_ycca.y, key_ycca.z, BLI_YCC_ITU_BT709);
   key_ycca /= 255.0f;
 
   /* Normalize the CrCb components into the [-1, 1] range. */
@@ -133,7 +133,7 @@ static void node_register()
 {
   static bke::bNodeType ntype;
 
-  cmp_node_type_base(&ntype, "CompositorNodeChromaMatte"_ustr, CMP_NODE_CHROMA_MATTE);
+  cmp_node_type_base(ntype, "CompositorNodeChromaMatte"_ustr, CMP_NODE_CHROMA_MATTE);
   ntype.ui_name = "Chroma Key";
   ntype.ui_description = "Create matte based on chroma values";
   ntype.enum_name_legacy = "CHROMA_MATTE";

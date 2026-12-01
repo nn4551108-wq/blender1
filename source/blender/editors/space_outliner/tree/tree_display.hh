@@ -296,7 +296,9 @@ class TreeDisplayViewLayer final : public AbstractTreeDisplay {
   void add_layer_collections_recursive(ListBaseT<TreeElement> &,
                                        ListBaseT<LayerCollection> &,
                                        TreeElement &);
-  void add_layer_collection_objects(ListBaseT<TreeElement> &, LayerCollection &, TreeElement &);
+  void add_layer_collection_objects(ListBaseT<TreeElement> &,
+                                    const LayerCollection &,
+                                    TreeElement &);
   void add_layer_collection_objects_children(TreeElement &);
 };
 
@@ -371,7 +373,7 @@ class TreeDisplaySequencer final : public AbstractTreeDisplay {
   /**
    * Helped function to put duplicate sequence in the same tree.
    */
-  StripAddOp need_add_strip_dup(Strip *strip) const;
+  StripAddOp need_add_strip_dup(const Strip &strip) const;
   void add_strip_dup(Strip *strip, TreeElement *te, short index);
 };
 

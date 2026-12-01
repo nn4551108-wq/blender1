@@ -39,12 +39,12 @@ struct BPyPath_UnicodeAsBytesAndSize_Data {
 
 static int bpy_path_parse_unicode_as_bytes_and_size(PyObject *o, void *p)
 {
-  BPyPath_UnicodeAsBytesAndSize_Data *data = static_cast<BPyPath_UnicodeAsBytesAndSize_Data *>(p);
+  BPyPath_UnicodeAsBytesAndSize_Data &data = *static_cast<BPyPath_UnicodeAsBytesAndSize_Data *>(p);
   /* A null `o` signals cleanup, keep the source argument. */
   if (o != nullptr) {
-    data->value_src = o;
+    data.value_src = o;
   }
-  return PyC_ParseUnicodeAsBytesAndSize(o, &data->data);
+  return PyC_ParseUnicodeAsBytesAndSize(o, &data.data);
 }
 
 /** \} */

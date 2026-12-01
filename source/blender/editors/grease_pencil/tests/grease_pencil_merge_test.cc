@@ -26,7 +26,7 @@ struct GreasePencilIDTestContext {
 
   GreasePencilIDTestContext()
   {
-    this->bmain = BKE_main_new();
+    this->bmain = &BKE_main_new();
     this->grease_pencil = BKE_id_new<GreasePencil>(this->bmain, "GP");
   }
   ~GreasePencilIDTestContext()
@@ -51,18 +51,18 @@ TEST_F(GreasePencilMergeTest, merge_simple)
   grease_pencil.insert_frame(layer2, 0);
   grease_pencil.insert_frame(layer2, 2);
 
-  GreasePencil *merged_grease_pencil = BKE_grease_pencil_new_nomain();
+  GreasePencil &merged_grease_pencil = *BKE_grease_pencil_new_nomain();
 
   /* Merge Layer1 and Layer2. */
   Array<Vector<int>> src_layer_indices_by_dst_layer({{0, 1}});
   ed::greasepencil::merge_layers(
-      grease_pencil, src_layer_indices_by_dst_layer, *merged_grease_pencil);
+      grease_pencil, src_layer_indices_by_dst_layer, merged_grease_pencil);
 
-  EXPECT_EQ(merged_grease_pencil->layers().size(), 1);
-  EXPECT_EQ(merged_grease_pencil->layer(0).frames().size(), 2);
-  EXPECT_STREQ(merged_grease_pencil->layer(0).name().c_str(), "Layer1");
+  EXPECT_EQ(merged_grease_pencil.layers().size(), 1);
+  EXPECT_EQ(merged_grease_pencil.layer(0).frames().size(), 2);
+  EXPECT_STREQ(merged_grease_pencil.layer(0).name().c_str(), "Layer1");
 
-  BKE_id_free(nullptr, merged_grease_pencil);
+  BKE_id_free(nullptr, &merged_grease_pencil);
 }
 
 TEST_F(GreasePencilMergeTest, merge_in_same_group)
@@ -92,29 +92,29 @@ TEST_F(GreasePencilMergeTest, merge_in_same_group)
   grease_pencil.insert_frame(layer4, 1);
   grease_pencil.insert_frame(layer4, 3);
 
-  GreasePencil *merged_grease_pencil = BKE_grease_pencil_new_nomain();
-  BKE_grease_pencil_copy_parameters(grease_pencil, *merged_grease_pencil);
+  GreasePencil &merged_grease_pencil = *BKE_grease_pencil_new_nomain();
+  BKE_grease_pencil_copy_parameters(grease_pencil, merged_grease_pencil);
 
   /* Merge "Layer3" and "Layer4" */
   Array<Vector<int>> src_layer_indices_by_dst_layer({{0, 1}, {2}, {3}, {4}});
   ed::greasepencil::merge_layers(
-      grease_pencil, src_layer_indices_by_dst_layer, *merged_grease_pencil);
+      grease_pencil, src_layer_indices_by_dst_layer, merged_grease_pencil);
 
-  EXPECT_EQ(merged_grease_pencil->layers().size(), 4);
+  EXPECT_EQ(merged_grease_pencil.layers().size(), 4);
 
   Array<std::string> expected_layer_names({"Layer3", "Layer2", "Layer5", "Layer1"});
-  for (const int i : merged_grease_pencil->layers().index_range()) {
-    const Layer &layer = merged_grease_pencil->layer(i);
+  for (const int i : merged_grease_pencil.layers().index_range()) {
+    const Layer &layer = merged_grease_pencil.layer(i);
     EXPECT_STREQ(layer.name().c_str(), expected_layer_names[i].c_str());
   }
 
   Array<int> expected_layer3_keyframes({0, 1, 3});
-  for (const int i : merged_grease_pencil->layer(0).sorted_keys().index_range()) {
-    const int key = merged_grease_pencil->layer(0).sorted_keys()[i];
+  for (const int i : merged_grease_pencil.layer(0).sorted_keys().index_range()) {
+    const int key = merged_grease_pencil.layer(0).sorted_keys()[i];
     EXPECT_EQ(key, expected_layer3_keyframes[i]);
   }
 
-  BKE_id_free(nullptr, merged_grease_pencil);
+  BKE_id_free(nullptr, &merged_grease_pencil);
 }
 
 TEST_F(GreasePencilMergeTest, merge_in_different_group)
@@ -147,16 +147,16 @@ TEST_F(GreasePencilMergeTest, merge_in_different_group)
   grease_pencil.insert_frame(layer4, 1);
   grease_pencil.insert_frame(layer4, 3);
 
-  GreasePencil *merged_grease_pencil = BKE_grease_pencil_new_nomain();
-  BKE_grease_pencil_copy_parameters(grease_pencil, *merged_grease_pencil);
+  GreasePencil &merged_grease_pencil = *BKE_grease_pencil_new_nomain();
+  BKE_grease_pencil_copy_parameters(grease_pencil, merged_grease_pencil);
 
   Array<Vector<int>> src_layer_indices_by_dst_layer({{0, 2}, {1}, {3}, {4}});
   ed::greasepencil::merge_layers(
-      grease_pencil, src_layer_indices_by_dst_layer, *merged_grease_pencil);
+      grease_pencil, src_layer_indices_by_dst_layer, merged_grease_pencil);
 
-  EXPECT_EQ(merged_grease_pencil->layers().size(), 4);
+  EXPECT_EQ(merged_grease_pencil.layers().size(), 4);
 
-  TreeNode *node = merged_grease_pencil->find_node_by_name("Layer3");
+  TreeNode *node = merged_grease_pencil.find_node_by_name("Layer3");
   EXPECT_TRUE(node != nullptr);
   EXPECT_TRUE(node->is_layer());
   EXPECT_TRUE(node->parent_group() && node->parent_group()->name() == "Group1");
@@ -170,12 +170,12 @@ TEST_F(GreasePencilMergeTest, merge_in_different_group)
   }
 
   Array<std::string> expected_layer_names({"Layer4", "Layer3", "Layer5", "Layer1"});
-  for (const int i : merged_grease_pencil->layers().index_range()) {
-    const Layer &layer = merged_grease_pencil->layer(i);
+  for (const int i : merged_grease_pencil.layers().index_range()) {
+    const Layer &layer = merged_grease_pencil.layer(i);
     EXPECT_STREQ(layer.name().c_str(), expected_layer_names[i].c_str());
   }
 
-  BKE_id_free(nullptr, merged_grease_pencil);
+  BKE_id_free(nullptr, &merged_grease_pencil);
 }
 
 TEST_F(GreasePencilMergeTest, merge_keyframes)
@@ -215,25 +215,25 @@ TEST_F(GreasePencilMergeTest, merge_keyframes)
   drawing->strokes_for_write().resize(70, 8);
   drawing->strokes_for_write().update_curve_types();
 
-  GreasePencil *merged_grease_pencil = BKE_grease_pencil_new_nomain();
-  BKE_grease_pencil_copy_parameters(grease_pencil, *merged_grease_pencil);
+  GreasePencil &merged_grease_pencil = *BKE_grease_pencil_new_nomain();
+  BKE_grease_pencil_copy_parameters(grease_pencil, merged_grease_pencil);
 
   Array<Vector<int>> src_layer_indices_by_dst_layer({{0}, {1, 2}, {3}, {4}});
   ed::greasepencil::merge_layers(
-      grease_pencil, src_layer_indices_by_dst_layer, *merged_grease_pencil);
+      grease_pencil, src_layer_indices_by_dst_layer, merged_grease_pencil);
 
-  EXPECT_EQ(merged_grease_pencil->layers().size(), 4);
+  EXPECT_EQ(merged_grease_pencil.layers().size(), 4);
 
-  Layer &expected_layer_1 = merged_grease_pencil->find_node_by_name("Layer1")->as_layer();
-  EXPECT_EQ(merged_grease_pencil->get_drawing_at(expected_layer_1, 0)->strokes().points_num(), 10);
+  Layer &expected_layer_1 = merged_grease_pencil.find_node_by_name("Layer1")->as_layer();
+  EXPECT_EQ(merged_grease_pencil.get_drawing_at(expected_layer_1, 0)->strokes().points_num(), 10);
 
-  Layer &expected_layer_2 = merged_grease_pencil->find_node_by_name("Layer2")->as_layer();
-  EXPECT_EQ(merged_grease_pencil->get_drawing_at(expected_layer_2, 0)->strokes().points_num(), 60);
+  Layer &expected_layer_2 = merged_grease_pencil.find_node_by_name("Layer2")->as_layer();
+  EXPECT_EQ(merged_grease_pencil.get_drawing_at(expected_layer_2, 0)->strokes().points_num(), 60);
 
-  Layer &expected_layer_4 = merged_grease_pencil->find_node_by_name("Layer4")->as_layer();
-  EXPECT_EQ(merged_grease_pencil->get_drawing_at(expected_layer_4, 3)->strokes().points_num(), 70);
+  Layer &expected_layer_4 = merged_grease_pencil.find_node_by_name("Layer4")->as_layer();
+  EXPECT_EQ(merged_grease_pencil.get_drawing_at(expected_layer_4, 3)->strokes().points_num(), 70);
 
-  BKE_id_free(nullptr, merged_grease_pencil);
+  BKE_id_free(nullptr, &merged_grease_pencil);
 }
 
 TEST_F(GreasePencilMergeTest, merge_layer_attributes)
@@ -255,22 +255,22 @@ TEST_F(GreasePencilMergeTest, merge_layer_attributes)
   test_attribute.span.copy_from(test_float_values);
   test_attribute.finish();
 
-  GreasePencil *merged_grease_pencil = BKE_grease_pencil_new_nomain();
+  GreasePencil &merged_grease_pencil = *BKE_grease_pencil_new_nomain();
 
   /* Merge Layer1 and Layer2. */
   Array<Vector<int>> src_layer_indices_by_dst_layer({{0, 1}, {2}});
   ed::greasepencil::merge_layers(
-      grease_pencil, src_layer_indices_by_dst_layer, *merged_grease_pencil);
+      grease_pencil, src_layer_indices_by_dst_layer, merged_grease_pencil);
 
-  EXPECT_EQ(merged_grease_pencil->layers().size(), 2);
+  EXPECT_EQ(merged_grease_pencil.layers().size(), 2);
 
-  VArray<float> merged_values = *merged_grease_pencil->attributes().lookup<float>("test");
+  VArray<float> merged_values = *merged_grease_pencil.attributes().lookup<float>("test");
   Array<float> expected_float_values({2.6, -12.0f});
-  for (const int i : merged_grease_pencil->layers().index_range()) {
+  for (const int i : merged_grease_pencil.layers().index_range()) {
     EXPECT_FLOAT_EQ(merged_values[i], expected_float_values[i]);
   }
 
-  BKE_id_free(nullptr, merged_grease_pencil);
+  BKE_id_free(nullptr, &merged_grease_pencil);
 }
 
 }  // namespace blender::ed::greasepencil::tests

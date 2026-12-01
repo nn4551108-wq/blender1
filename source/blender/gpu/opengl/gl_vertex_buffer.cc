@@ -94,7 +94,7 @@ void GLVertBuf::bind_as_texture(uint binding)
   bind();
   BLI_assert(vbo_id_ != 0);
   if (buffer_texture_ == nullptr) {
-    buffer_texture_ = GPU_texture_create_from_vertbuf("vertbuf_as_texture", this);
+    buffer_texture_ = GPU_texture_create_from_vertbuf("vertbuf_as_texture", *this);
   }
   GPU_texture_bind(buffer_texture_, binding);
 }
@@ -102,7 +102,7 @@ void GLVertBuf::bind_as_texture(uint binding)
 void GLVertBuf::read(void *data) const
 {
   BLI_assert(is_active());
-  void *result = glMapBuffer(GL_ARRAY_BUFFER, GL_READ_ONLY);
+  const void *result = glMapBuffer(GL_ARRAY_BUFFER, GL_READ_ONLY);
   memcpy(data, result, size_used_get());
   glUnmapBuffer(GL_ARRAY_BUFFER);
 }

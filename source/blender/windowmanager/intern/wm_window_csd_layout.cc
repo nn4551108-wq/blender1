@@ -111,17 +111,17 @@ int WM_window_csd_layout_callback(const int window_size[2],
   return decor_num;
 }
 
-void WM_window_csd_rect_calc(const wmWindow *win, rcti *r_rect)
+void WM_window_csd_rect_calc(const wmWindow &win, rcti &r_rect)
 {
-  const GHOST_CSD_Layout *csd_layout = WM_window_csd_layout_get();
-  GHOST_IWindow *ghost_window = static_cast<GHOST_IWindow *>(win->runtime->ghostwin);
-  const int fractional_scale[2] = {GHOST_CSD_DPI_FRACTIONAL_BASE, ghost_window->getDPIHint()};
+  const GHOST_CSD_Layout *csd_layout = &WM_window_csd_layout_get();
+  GHOST_IWindow &ghost_window = *static_cast<GHOST_IWindow *>(win.runtime->ghostwin);
+  const int fractional_scale[2] = {GHOST_CSD_DPI_FRACTIONAL_BASE, ghost_window.getDPIHint()};
 
   GHOST_CSD_Elem csd_elems[GHOST_kCSDType_NUM];
 
   const int2 win_size = WM_window_native_pixel_size(win);
   const int decor_num = WM_window_csd_layout_callback(
-      win_size, fractional_scale, GHOST_TWindowState(win->windowstate), csd_layout, csd_elems);
+      win_size, fractional_scale, GHOST_TWindowState(win.windowstate), csd_layout, csd_elems);
 
   const GHOST_CSD_Elem *elem = nullptr;
   for (int i = 0; i < decor_num; i++) {
@@ -137,10 +137,10 @@ void WM_window_csd_rect_calc(const wmWindow *win, rcti *r_rect)
   }
 
   /* Flip the Y. */
-  r_rect->xmin = elem->bounds[0][0];
-  r_rect->xmax = elem->bounds[0][1];
-  r_rect->ymin = win_size.y - elem->bounds[1][1];
-  r_rect->ymax = win_size.y - elem->bounds[1][0];
+  r_rect.xmin = elem->bounds[0][0];
+  r_rect.xmax = elem->bounds[0][1];
+  r_rect.ymin = win_size.y - elem->bounds[1][1];
+  r_rect.ymax = win_size.y - elem->bounds[1][0];
 }
 
 /** \} */

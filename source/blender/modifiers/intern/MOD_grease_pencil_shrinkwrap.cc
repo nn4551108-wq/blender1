@@ -49,81 +49,80 @@ static void init_data(ModifierData *md)
 {
   auto *smd = reinterpret_cast<GreasePencilShrinkwrapModifierData *>(md);
   INIT_DEFAULT_STRUCT_AFTER(smd, modifier);
-  modifier::greasepencil::init_influence_data(&smd->influence, false);
+  modifier::greasepencil::init_influence_data(smd->influence, false);
 }
 
-static void copy_data(const ModifierData *md, ModifierData *target, const int flag)
+static void copy_data(const ModifierData *md, ModifierData &target, const int flag)
 {
-  const auto *smd = reinterpret_cast<const GreasePencilShrinkwrapModifierData *>(md);
-  auto *tsmd = reinterpret_cast<GreasePencilShrinkwrapModifierData *>(target);
+  const auto &smd = *reinterpret_cast<const GreasePencilShrinkwrapModifierData *>(md);
+  auto &tsmd = reinterpret_cast<GreasePencilShrinkwrapModifierData &>(target);
 
-  modifier::greasepencil::free_influence_data(&tsmd->influence);
+  modifier::greasepencil::free_influence_data(tsmd.influence);
 
   BKE_modifier_copydata_generic(md, target, flag);
-  modifier::greasepencil::copy_influence_data(&smd->influence, &tsmd->influence, flag);
+  modifier::greasepencil::copy_influence_data(smd.influence, tsmd.influence, flag);
 }
 
 static void free_data(ModifierData *md)
 {
-  auto *smd = reinterpret_cast<GreasePencilShrinkwrapModifierData *>(md);
-  modifier::greasepencil::free_influence_data(&smd->influence);
+  auto &smd = *reinterpret_cast<GreasePencilShrinkwrapModifierData *>(md);
+  modifier::greasepencil::free_influence_data(smd.influence);
 
-  if (smd->cache_data) {
-    BKE_shrinkwrap_free_tree(smd->cache_data);
-    MEM_delete(smd->cache_data);
+  if (smd.cache_data) {
+    BKE_shrinkwrap_free_tree(smd.cache_data);
+    MEM_delete(smd.cache_data);
   }
 }
 
-static void foreach_ID_link(ModifierData *md, Object *ob, IDWalkFunc walk, void *user_data)
+static void foreach_ID_link(ModifierData &md, Object *ob, IDWalkFunc walk, void *user_data)
 {
-  auto *smd = reinterpret_cast<GreasePencilShrinkwrapModifierData *>(md);
-  modifier::greasepencil::foreach_influence_ID_link(&smd->influence, ob, walk, user_data);
-  walk(user_data, ob, reinterpret_cast<ID **>(&smd->target), IDWALK_CB_NOP);
-  walk(user_data, ob, reinterpret_cast<ID **>(&smd->aux_target), IDWALK_CB_NOP);
+  auto &smd = reinterpret_cast<GreasePencilShrinkwrapModifierData &>(md);
+  modifier::greasepencil::foreach_influence_ID_link(smd.influence, ob, walk, user_data);
+  walk(user_data, ob, reinterpret_cast<ID **>(&smd.target), IDWALK_CB_NOP);
+  walk(user_data, ob, reinterpret_cast<ID **>(&smd.aux_target), IDWALK_CB_NOP);
 }
 
 static bool is_disabled(const Scene * /*scene*/, ModifierData *md, bool /*use_render_params*/)
 {
-  auto *smd = reinterpret_cast<GreasePencilShrinkwrapModifierData *>(md);
+  const auto &smd = *reinterpret_cast<GreasePencilShrinkwrapModifierData *>(md);
 
   /* The object type check is only needed here in case we have a placeholder
    * object assigned (because the library containing the mesh is missing).
    *
    * In other cases it should be impossible to have a type mismatch.
    */
-  if (smd->target == nullptr || smd->target->type != OB_MESH) {
+  if (smd.target == nullptr || smd.target->type != OB_MESH) {
     return true;
   }
-  if (smd->aux_target != nullptr && smd->aux_target->type != OB_MESH) {
+  if (smd.aux_target != nullptr && smd.aux_target->type != OB_MESH) {
     return true;
   }
   return false;
 }
 
-static void update_depsgraph(ModifierData *md, const ModifierUpdateDepsgraphContext *ctx)
+static void update_depsgraph(ModifierData &md, const ModifierUpdateDepsgraphContext &ctx)
 {
-  auto *smd = reinterpret_cast<GreasePencilShrinkwrapModifierData *>(md);
+  const auto &smd = reinterpret_cast<GreasePencilShrinkwrapModifierData &>(md);
 
-  if (smd->target != nullptr) {
+  if (smd.target != nullptr) {
     DEG_add_object_relation(
-        ctx->node, smd->target, DEG_OB_COMP_TRANSFORM, "Grease Pencil Shrinkwrap Modifier");
+        ctx.node, *smd.target, DEG_OB_COMP_TRANSFORM, "Grease Pencil Shrinkwrap Modifier");
     DEG_add_object_relation(
-        ctx->node, smd->target, DEG_OB_COMP_GEOMETRY, "Grease Pencil Shrinkwrap Modifier");
-    if (smd->shrink_type == MOD_SHRINKWRAP_TARGET_PROJECT) {
-      DEG_add_special_eval_flag(ctx->node, &smd->target->id, DAG_EVAL_NEED_SHRINKWRAP_BOUNDARY);
+        ctx.node, *smd.target, DEG_OB_COMP_GEOMETRY, "Grease Pencil Shrinkwrap Modifier");
+    if (smd.shrink_type == MOD_SHRINKWRAP_TARGET_PROJECT) {
+      DEG_add_special_eval_flag(ctx.node, &smd.target->id, DAG_EVAL_NEED_SHRINKWRAP_BOUNDARY);
     }
   }
-  if (smd->aux_target != nullptr) {
+  if (smd.aux_target != nullptr) {
     DEG_add_object_relation(
-        ctx->node, smd->aux_target, DEG_OB_COMP_TRANSFORM, "Grease Pencil Shrinkwrap Modifier");
+        ctx.node, *smd.aux_target, DEG_OB_COMP_TRANSFORM, "Grease Pencil Shrinkwrap Modifier");
     DEG_add_object_relation(
-        ctx->node, smd->aux_target, DEG_OB_COMP_GEOMETRY, "Grease Pencil Shrinkwrap Modifier");
-    if (smd->shrink_type == MOD_SHRINKWRAP_TARGET_PROJECT) {
-      DEG_add_special_eval_flag(
-          ctx->node, &smd->aux_target->id, DAG_EVAL_NEED_SHRINKWRAP_BOUNDARY);
+        ctx.node, *smd.aux_target, DEG_OB_COMP_GEOMETRY, "Grease Pencil Shrinkwrap Modifier");
+    if (smd.shrink_type == MOD_SHRINKWRAP_TARGET_PROJECT) {
+      DEG_add_special_eval_flag(ctx.node, &smd.aux_target->id, DAG_EVAL_NEED_SHRINKWRAP_BOUNDARY);
     }
   }
-  DEG_add_depends_on_transform_relation(ctx->node, "Grease Pencil Shrinkwrap Modifier");
+  DEG_add_depends_on_transform_relation(ctx.node, "Grease Pencil Shrinkwrap Modifier");
 }
 
 static void modify_drawing(const GreasePencilShrinkwrapModifierData &smd,
@@ -135,7 +134,7 @@ static void modify_drawing(const GreasePencilShrinkwrapModifierData &smd,
   const OffsetIndices<int> points_by_curve = curves.points_by_curve();
   const Span<MDeformVert> dverts = curves.deform_verts();
   const MutableSpan<float3> positions = curves.positions_for_write();
-  const int defgrp_idx = BKE_object_defgroup_name_index(ctx.object,
+  const int defgrp_idx = BKE_object_defgroup_name_index(*ctx.object,
                                                         smd.influence.vertex_group_name);
 
   /* Selected source curves. */
@@ -189,12 +188,12 @@ static void ensure_shrinkwrap_cache_data(GreasePencilShrinkwrapModifierData &smd
     MEM_delete(smd.cache_data);
     smd.cache_data = nullptr;
   }
-  Object *target_ob = DEG_get_evaluated(ctx.depsgraph, smd.target);
+  Object &target_ob = *DEG_get_evaluated(ctx.depsgraph, smd.target);
   Mesh *target_mesh = BKE_modifier_get_evaluated_mesh_from_evaluated_object(target_ob);
 
   smd.cache_data = MEM_new<ShrinkwrapTreeData>(__func__);
   const bool tree_ok = BKE_shrinkwrap_init_tree(
-      smd.cache_data, target_mesh, smd.shrink_type, smd.shrink_mode, false);
+      *smd.cache_data, target_mesh, smd.shrink_type, smd.shrink_mode, false);
   if (!tree_ok) {
     MEM_delete(smd.cache_data);
     smd.cache_data = nullptr;
@@ -203,7 +202,7 @@ static void ensure_shrinkwrap_cache_data(GreasePencilShrinkwrapModifierData &smd
 
 static void modify_geometry_set(ModifierData *md,
                                 const ModifierEvalContext *ctx,
-                                bke::GeometrySet *geometry_set)
+                                bke::GeometrySet &geometry_set)
 {
   using bke::greasepencil::Drawing;
   using bke::greasepencil::Layer;
@@ -214,10 +213,10 @@ static void modify_geometry_set(ModifierData *md,
   if (smd.target == ctx->object || smd.aux_target == ctx->object) {
     return;
   }
-  if (!geometry_set->has_grease_pencil()) {
+  if (!geometry_set.has_grease_pencil()) {
     return;
   }
-  GreasePencil &grease_pencil = *geometry_set->get_grease_pencil_for_write();
+  GreasePencil &grease_pencil = *geometry_set.get_grease_pencil_for_write();
   const int frame = grease_pencil.runtime->eval_frame;
 
   ensure_shrinkwrap_cache_data(smd, *ctx);
@@ -243,54 +242,54 @@ static void panel_draw(const bContext *C, Panel *panel)
   ui::Layout &layout = *panel->layout;
 
   PointerRNA ob_ptr;
-  PointerRNA *ptr = modifier_panel_get_property_pointers(panel, &ob_ptr);
-  int wrap_method = RNA_enum_get(ptr, "wrap_method");
+  PointerRNA &ptr = modifier_panel_get_property_pointers(*panel, &ob_ptr);
+  int wrap_method = RNA_enum_get(&ptr, "wrap_method");
 
   layout.use_property_split_set(true);
 
-  layout.prop(ptr, "wrap_method", UI_ITEM_NONE, std::nullopt, ICON_NONE);
+  layout.prop(&ptr, "wrap_method", UI_ITEM_NONE, std::nullopt, ICON_NONE);
 
   if (ELEM(wrap_method,
            MOD_SHRINKWRAP_PROJECT,
            MOD_SHRINKWRAP_NEAREST_SURFACE,
            MOD_SHRINKWRAP_TARGET_PROJECT))
   {
-    layout.prop(ptr, "wrap_mode", UI_ITEM_NONE, std::nullopt, ICON_NONE);
+    layout.prop(&ptr, "wrap_mode", UI_ITEM_NONE, std::nullopt, ICON_NONE);
   }
 
   if (wrap_method == MOD_SHRINKWRAP_PROJECT) {
-    layout.prop(ptr, "project_limit", UI_ITEM_NONE, IFACE_("Limit"), ICON_NONE);
-    layout.prop(ptr, "subsurf_levels", UI_ITEM_NONE, std::nullopt, ICON_NONE);
+    layout.prop(&ptr, "project_limit", UI_ITEM_NONE, IFACE_("Limit"), ICON_NONE);
+    layout.prop(&ptr, "subsurf_levels", UI_ITEM_NONE, std::nullopt, ICON_NONE);
 
     ui::Layout *col = &layout.column(false);
     ui::Layout &row = col->row(true, IFACE_("Axis"));
-    row.prop(ptr, "use_project_x", toggles_flag, std::nullopt, ICON_NONE);
-    row.prop(ptr, "use_project_y", toggles_flag, std::nullopt, ICON_NONE);
-    row.prop(ptr, "use_project_z", toggles_flag, std::nullopt, ICON_NONE);
+    row.prop(&ptr, "use_project_x", toggles_flag, std::nullopt, ICON_NONE);
+    row.prop(&ptr, "use_project_y", toggles_flag, std::nullopt, ICON_NONE);
+    row.prop(&ptr, "use_project_z", toggles_flag, std::nullopt, ICON_NONE);
 
-    col->prop(ptr, "use_negative_direction", UI_ITEM_NONE, std::nullopt, ICON_NONE);
-    col->prop(ptr, "use_positive_direction", UI_ITEM_NONE, std::nullopt, ICON_NONE);
+    col->prop(&ptr, "use_negative_direction", UI_ITEM_NONE, std::nullopt, ICON_NONE);
+    col->prop(&ptr, "use_positive_direction", UI_ITEM_NONE, std::nullopt, ICON_NONE);
 
-    layout.prop(ptr, "cull_face", ui::ITEM_R_EXPAND, std::nullopt, ICON_NONE);
+    layout.prop(&ptr, "cull_face", ui::ITEM_R_EXPAND, std::nullopt, ICON_NONE);
     col = &layout.column(false);
-    col->active_set(RNA_boolean_get(ptr, "use_negative_direction") &&
-                    RNA_enum_get(ptr, "cull_face") != 0);
-    col->prop(ptr, "use_invert_cull", UI_ITEM_NONE, std::nullopt, ICON_NONE);
+    col->active_set(RNA_boolean_get(&ptr, "use_negative_direction") &&
+                    RNA_enum_get(&ptr, "cull_face") != 0);
+    col->prop(&ptr, "use_invert_cull", UI_ITEM_NONE, std::nullopt, ICON_NONE);
   }
 
-  layout.prop(ptr, "target", UI_ITEM_NONE, std::nullopt, ICON_NONE);
+  layout.prop(&ptr, "target", UI_ITEM_NONE, std::nullopt, ICON_NONE);
   if (wrap_method == MOD_SHRINKWRAP_PROJECT) {
-    layout.prop(ptr, "auxiliary_target", UI_ITEM_NONE, std::nullopt, ICON_NONE);
+    layout.prop(&ptr, "auxiliary_target", UI_ITEM_NONE, std::nullopt, ICON_NONE);
   }
-  layout.prop(ptr, "offset", UI_ITEM_NONE, std::nullopt, ICON_NONE);
+  layout.prop(&ptr, "offset", UI_ITEM_NONE, std::nullopt, ICON_NONE);
 
   layout.use_property_split_set(true);
 
-  layout.prop(ptr, "smooth_factor", UI_ITEM_NONE, std::nullopt, ICON_NONE);
-  layout.prop(ptr, "smooth_step", UI_ITEM_NONE, IFACE_("Repeat"), ICON_NONE);
+  layout.prop(&ptr, "smooth_factor", UI_ITEM_NONE, std::nullopt, ICON_NONE);
+  layout.prop(&ptr, "smooth_step", UI_ITEM_NONE, IFACE_("Repeat"), ICON_NONE);
 
   if (ui::Layout *influence_panel = layout.panel_prop(
-          C, ptr, "open_influence_panel", IFACE_("Influence")))
+          C, &ptr, "open_influence_panel", IFACE_("Influence")))
   {
     modifier::greasepencil::draw_layer_filter_settings(C, *influence_panel, ptr);
     modifier::greasepencil::draw_material_filter_settings(C, *influence_panel, ptr);
@@ -300,24 +299,24 @@ static void panel_draw(const bContext *C, Panel *panel)
   modifier_error_message_draw(layout, ptr);
 }
 
-static void panel_register(ARegionType *region_type)
+static void panel_register(ARegionType &region_type)
 {
   modifier_panel_register(region_type, eModifierType_GreasePencilShrinkwrap, panel_draw);
 }
 
-static void blend_write(BlendWriter *writer, const ID * /*id_owner*/, const ModifierData *md)
+static void blend_write(BlendWriter &writer, const ID * /*id_owner*/, const ModifierData &md)
 {
-  const auto *smd = reinterpret_cast<const GreasePencilShrinkwrapModifierData *>(md);
+  const auto &smd = reinterpret_cast<const GreasePencilShrinkwrapModifierData &>(md);
 
-  writer->write_struct(smd);
-  modifier::greasepencil::write_influence_data(writer, &smd->influence);
+  writer.write_struct(&smd);
+  modifier::greasepencil::write_influence_data(writer, smd.influence);
 }
 
-static void blend_read(BlendDataReader *reader, ModifierData *md)
+static void blend_read(BlendDataReader &reader, ModifierData &md)
 {
-  auto *smd = reinterpret_cast<GreasePencilShrinkwrapModifierData *>(md);
+  auto &smd = reinterpret_cast<GreasePencilShrinkwrapModifierData &>(md);
 
-  modifier::greasepencil::read_influence_data(reader, &smd->influence);
+  modifier::greasepencil::read_influence_data(reader, smd.influence);
 }
 
 ModifierTypeInfo modifierType_GreasePencilShrinkwrap = {

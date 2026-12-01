@@ -90,12 +90,12 @@ class PatchMap {
     return _patchesAreTriangular;
   }
 
-  const std::vector<Handle> &getHandles()
+  const std::vector<Handle> &getHandles() const
   {
     return _handles;
   }
 
-  const std::vector<QuadNode> &nodes()
+  const std::vector<QuadNode> &nodes() const
   {
     return _quadtree;
   }
@@ -107,8 +107,8 @@ class PatchMap {
   using QuadTree = std::vector<QuadNode>;
 
   // Internal methods supporting quadtree construction and queries
-  void assignRootNode(QuadNode *node, int index);
-  QuadNode *assignLeafOrChildNode(QuadNode *node, bool isLeaf, int quadrant, int index);
+  void assignRootNode(QuadNode &node, int index) const;
+  QuadNode &assignLeafOrChildNode(QuadNode &node, bool isLeaf, int quadrant, int index);
 
   template<class T> static int transformUVToQuadQuadrant(T const &median, T &u, T &v);
   template<class T>

@@ -76,7 +76,7 @@ std::optional<int> getname_anim_fcurve(char *name, ID *id, FCurve *fcu)
   PointerRNA ptr;
   PropertyRNA *prop;
 
-  if (!RNA_path_resolve_property(&id_ptr, parsed_rna_path, &ptr, &prop)) {
+  if (!RNA_path_resolve_property(&id_ptr, parsed_rna_path, ptr, &prop)) {
     /* Could not resolve the path, so just use the path itself as 'name'. */
     BLI_snprintf_utf8(name, name_maxncpy, "\"%s[%d]\"", rna_path.c_str(), fcu->array_index);
 
@@ -120,13 +120,13 @@ std::optional<int> getname_anim_fcurve(char *name, ID *id, FCurve *fcu)
     free_structname = true;
   }
   else if (ptr.data != ptr.owner_id) {
-    PropertyRNA *nameprop = RNA_struct_name_property(ptr.type);
+    PropertyRNA *nameprop = RNA_struct_name_property(*ptr.type);
     if (nameprop) {
-      structname = RNA_property_string_get_alloc(&ptr, nameprop, std::nullopt, nullptr);
+      structname = RNA_property_string_get_alloc(ptr, nameprop, std::nullopt, nullptr);
       free_structname = true;
     }
     else {
-      structname = RNA_struct_ui_name(ptr.type);
+      structname = RNA_struct_ui_name(*ptr.type);
     }
 
     /* For the sequencer, a strip's 'Transform' or 'Crop' is a nested (under Strip)
@@ -152,9 +152,9 @@ std::optional<int> getname_anim_fcurve(char *name, ID *id, FCurve *fcu)
     if (RNA_struct_is_a(ptr.type, RNA_NodeSocket)) {
       /* Display the name/label of a node socket's node to allow distinguishing multiple nodes. */
       BLI_assert(GS(ptr.owner_id->name) == ID_NT);
-      const bNodeTree *ntree = reinterpret_cast<const bNodeTree *>(ptr.owner_id);
-      const bNodeSocket *socket = static_cast<const bNodeSocket *>(ptr.data);
-      const bNode &node = bke::node_find_node(*ntree, *socket);
+      const bNodeTree &ntree = *reinterpret_cast<const bNodeTree *>(ptr.owner_id);
+      const bNodeSocket &socket = *static_cast<const bNodeSocket *>(ptr.data);
+      const bNode &node = bke::node_find_node(ntree, socket);
       if (free_structname) {
         MEM_delete(structname);
       }
@@ -164,11 +164,11 @@ std::optional<int> getname_anim_fcurve(char *name, ID *id, FCurve *fcu)
     else if (RNA_struct_is_a(ptr.type, RNA_Node)) {
       /* Display the label of the node if available to distinguish nodes like "Value". */
       BLI_assert(GS(ptr.owner_id->name) == ID_NT);
-      const bNode *node = static_cast<const bNode *>(ptr.data);
+      const bNode &node = *static_cast<const bNode *>(ptr.data);
       if (free_structname) {
         MEM_delete(structname);
       }
-      structname = node->label_or_name().c_str();
+      structname = node.label_or_name().c_str();
       free_structname = false;
     }
   }
@@ -177,10 +177,10 @@ std::optional<int> getname_anim_fcurve(char *name, ID *id, FCurve *fcu)
 
   if (RNA_struct_is_a(ptr.type, RNA_NodesModifier)) {
     /* Display geometry node properties with node-tree socket labels. */
-    const NodesModifierData *nmd = static_cast<const NodesModifierData *>(ptr.data);
-    if (nmd->node_group && !ID_MISSING(nmd->node_group)) {
+    const NodesModifierData &nmd = *static_cast<const NodesModifierData *>(ptr.data);
+    if (nmd.node_group && !ID_MISSING(nmd.node_group)) {
       if (const bNodeTreeInterfaceSocket *input = bke::node_find_interface_input_by_identifier(
-              *nmd->node_group, propname))
+              *nmd.node_group, propname))
       {
         propname = input->name().c_str();
       }
@@ -188,13 +188,13 @@ std::optional<int> getname_anim_fcurve(char *name, ID *id, FCurve *fcu)
   }
   else if (RNA_struct_is_a(ptr.type, RNA_NodeSocket)) {
     /* Use the socket's name rather than the "Default Value" name of the socket's RNA property. */
-    const bNodeSocket *socket = static_cast<const bNodeSocket *>(ptr.data);
-    propname = socket->name;
+    const bNodeSocket &socket = *static_cast<const bNodeSocket *>(ptr.data);
+    propname = socket.name;
   }
 
   /* Array Index - only if applicable */
-  if (RNA_property_array_check(prop)) {
-    char c = RNA_property_array_item_char(prop, fcu->array_index);
+  if (RNA_property_array_check(*prop)) {
+    char c = RNA_property_array_item_char(*prop, fcu->array_index);
 
     /* we need to write the index to a temp buffer (in py syntax) */
     if (c) {
@@ -286,12 +286,12 @@ std::string getname_anim_fcurve_for_slot(Main &bmain, const animrig::Slot &slot,
   const char *propname = RNA_property_ui_name(prop);
 
   /* Array Index - only if applicable */
-  if (!RNA_property_array_check(prop)) {
+  if (!RNA_property_array_check(*prop)) {
     return propname;
   }
 
   std::string arrayname;
-  char c = RNA_property_array_item_char(prop, fcurve.array_index);
+  char c = RNA_property_array_item_char(*prop, fcurve.array_index);
   if (c) {
     arrayname = std::string(1, c);
   }

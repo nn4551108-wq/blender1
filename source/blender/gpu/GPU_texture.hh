@@ -869,7 +869,7 @@ gpu::Texture *GPU_texture_create_compressed_2d(const char *name,
  * Create a buffer texture that allow access to a buffer \a vertex_buf through a sampler of type
  * `(FLOAT/INT/UINT)_BUFFER`.
  */
-gpu::Texture *GPU_texture_create_from_vertbuf(const char *name, gpu::VertBuf *vertex_buf);
+gpu::Texture *GPU_texture_create_from_vertbuf(const char *name, gpu::VertBuf &vertex_buf);
 
 /**
  * Create an error texture that will bind an pink texture at draw time.
@@ -890,7 +890,7 @@ gpu::Texture *GPU_texture_create_error(int dimension, bool array);
  * This avoids the texture being free between the time it is referenced by the drawing logic and
  * the time it is actually dereferenced.
  */
-void GPU_texture_ref(gpu::Texture *texture);
+void GPU_texture_ref(gpu::Texture &texture);
 
 /**
  * This internally decrement the reference counter.
@@ -937,8 +937,8 @@ void GPU_texture_free(gpu::Texture *texture);
  *
  * TODO(fclem): Target conversion (ex: Texture 2D as Texture 2D Array) is not implemented yet.
  */
-gpu::Texture *GPU_texture_create_view(const char *name,
-                                      gpu::Texture *source_texture,
+gpu::Texture &GPU_texture_create_view(const char *name,
+                                      gpu::Texture &source_texture,
                                       gpu::TextureFormat view_format,
                                       int mip_start,
                                       int mip_len,
@@ -961,7 +961,7 @@ gpu::Texture *GPU_texture_create_view(const char *name,
  * \note This function only update the content of mip 0. Either specify other mips or use
  * `GPU_texture_update_mipmap_chain` to generate them if needed.
  */
-void GPU_texture_update(gpu::Texture *texture, eGPUDataFormat data_format, const void *data);
+void GPU_texture_update(gpu::Texture &texture, eGPUDataFormat data_format, const void *data);
 
 /**
  * Update the content of a region of a texture's base mip-map level (mip 0).
@@ -991,7 +991,7 @@ void GPU_texture_update_sub(gpu::Texture *texture,
  * texture storage.
  * The \a data should be the size of the entire \a mip_level.
  */
-void GPU_texture_update_mipmap(gpu::Texture *texture,
+void GPU_texture_update_mipmap(gpu::Texture &texture,
                                int mip_level,
                                eGPUDataFormat data_format,
                                const void *pixels,
@@ -1005,7 +1005,7 @@ void GPU_texture_update_mipmap(gpu::Texture *texture,
  * \note The format is float for UNORM textures.
  * \param data: 1 pixel worth of data to fill the texture with.
  */
-void GPU_texture_clear(gpu::Texture *texture, eGPUDataFormat data_format, const void *data);
+void GPU_texture_clear(gpu::Texture &texture, eGPUDataFormat data_format, const void *data);
 
 /**
  * Copy a \a src texture content to a similar \a dst texture. Only MIP 0 is copied.
@@ -1142,19 +1142,19 @@ void GPU_texture_anisotropic_filter(gpu::Texture *texture, bool use_aniso);
  * Set \a tex texture sampling method for coordinates outside of the [0..1] uv range along the x
  * axis. See GPUSamplerExtendMode for the available and meaning of different extend modes.
  */
-void GPU_texture_extend_mode_x(gpu::Texture *texture, GPUSamplerExtendMode extend_mode);
+void GPU_texture_extend_mode_x(gpu::Texture &texture, GPUSamplerExtendMode extend_mode);
 
 /**
  * Set \a tex texture sampling method for coordinates outside of the [0..1] uv range along the y
  * axis. See GPUSamplerExtendMode for the available and meaning of different extend modes.
  */
-void GPU_texture_extend_mode_y(gpu::Texture *texture, GPUSamplerExtendMode extend_mode);
+void GPU_texture_extend_mode_y(gpu::Texture &texture, GPUSamplerExtendMode extend_mode);
 
 /**
  * Set \a tex texture sampling method for coordinates outside of the [0..1] uv range along both the
  * x and y axis. See GPUSamplerExtendMode for the available and meaning of different extend modes.
  */
-void GPU_texture_extend_mode(gpu::Texture *texture, GPUSamplerExtendMode extend_mode);
+void GPU_texture_extend_mode(gpu::Texture &texture, GPUSamplerExtendMode extend_mode);
 
 /**
  * Set \a tex texture swizzle state for swizzling sample components.
@@ -1172,7 +1172,7 @@ void GPU_texture_extend_mode(gpu::Texture *texture, GPUSamplerExtendMode extend_
  * - '0': will make the component value to always return 0.
  * - '1': will make the component value to always return 1.
  */
-void GPU_texture_swizzle_set(gpu::Texture *texture, const char swizzle[4]);
+void GPU_texture_swizzle_set(gpu::Texture &texture, const char swizzle[4]);
 
 /** \} */
 
@@ -1184,100 +1184,100 @@ void GPU_texture_swizzle_set(gpu::Texture *texture, const char swizzle[4]);
  * Return the number of dimensions of the texture ignoring dimension of layers (1, 2 or 3).
  * Cube textures are considered 2D.
  */
-int GPU_texture_dimensions(const gpu::Texture *texture);
+int GPU_texture_dimensions(const gpu::Texture &texture);
 
 /**
  * Return the width of \a tex.
  */
-int GPU_texture_width(const gpu::Texture *texture);
+int GPU_texture_width(const gpu::Texture &texture);
 
 /**
  * Return the height of \a tex. Correspond to number of layers for 1D array texture.
  */
-int GPU_texture_height(const gpu::Texture *texture);
+int GPU_texture_height(const gpu::Texture &texture);
 
 /**
  * Return the depth of \a tex . Correspond to number of layers for 2D array texture.
  * NOTE: return 0 for 1D & 2D textures.
  */
-int GPU_texture_depth(const gpu::Texture *texture);
+int GPU_texture_depth(const gpu::Texture &texture);
 
 /**
  * Return the number of layers of \a tex. Return 1 if the texture is not layered.
  */
-int GPU_texture_layer_count(const gpu::Texture *texture);
+int GPU_texture_layer_count(const gpu::Texture &texture);
 
 /**
  * Return the number of mip-map level inside this texture.
  */
-int GPU_texture_mip_count(const gpu::Texture *texture);
+int GPU_texture_mip_count(const gpu::Texture &texture);
 
 /**
  * Return the texture format of \a tex.
  */
-gpu::TextureFormat GPU_texture_format(const gpu::Texture *texture);
+gpu::TextureFormat GPU_texture_format(const gpu::Texture &texture);
 
 /**
  * Return the usage flags of \a tex.
  */
-eGPUTextureUsage GPU_texture_usage(const gpu::Texture *texture);
+eGPUTextureUsage GPU_texture_usage(const gpu::Texture &texture);
 
 /**
  * Return true if the texture is an array texture type (has layers).
  */
-bool GPU_texture_is_array(const gpu::Texture *texture);
+bool GPU_texture_is_array(const gpu::Texture &texture);
 
 /**
  * Return true if the texture is an cube-map texture type.
  */
-bool GPU_texture_is_cube(const gpu::Texture *texture);
+bool GPU_texture_is_cube(const gpu::Texture &texture);
 
 /**
  * Return true if the texture was created with GPU_texture_create_view.
  */
-bool GPU_texture_is_view(const gpu::Texture *texture);
+bool GPU_texture_is_view(const gpu::Texture &texture);
 
 /**
  * Return true if the texture format has a depth component.
  */
-bool GPU_texture_has_depth_format(const gpu::Texture *texture);
+bool GPU_texture_has_depth_format(const gpu::Texture &texture);
 
 /**
  * Return true if the texture format has a stencil component.
  */
-bool GPU_texture_has_stencil_format(const gpu::Texture *texture);
+bool GPU_texture_has_stencil_format(const gpu::Texture &texture);
 
 /**
  * Return true if the texture format is an integer type (non-normalized integers).
  */
-bool GPU_texture_has_integer_format(const gpu::Texture *texture);
+bool GPU_texture_has_integer_format(const gpu::Texture &texture);
 
 /**
  * Return true if the texture format is a float type.
  */
-bool GPU_texture_has_float_format(const gpu::Texture *texture);
+bool GPU_texture_has_float_format(const gpu::Texture &texture);
 
 /**
  * Return true if the texture format is an integer normalized type.
  */
-bool GPU_texture_has_normalized_format(const gpu::Texture *texture);
+bool GPU_texture_has_normalized_format(const gpu::Texture &texture);
 
 /**
  * Return true if the texture format is a signed type.
  */
-bool GPU_texture_has_signed_format(const gpu::Texture *texture);
+bool GPU_texture_has_signed_format(const gpu::Texture &texture);
 
 /**
  * Return true if the texture format is a compressed type.
  */
-bool GPU_texture_has_compressed_format(const gpu::Texture *texture);
+bool GPU_texture_has_compressed_format(const gpu::Texture &texture);
 
 /**
  * Returns the pixel dimensions of a texture's mip-map level.
  * \a size is expected to be a pointer to a vector of dimension matching the texture's dimension
  * (including the array dimension).
  */
-void GPU_texture_get_mipmap_size(gpu::Texture *texture, int mip_level, int *r_size);
+void GPU_texture_get_mipmap_size(const gpu::Texture &texture, int mip_level, int *r_size);
 
 /** \} */
 
@@ -1294,17 +1294,17 @@ void GPU_texture_get_mipmap_size(gpu::Texture *texture, int mip_level, int *r_si
  * (before down-scaling) inside the #gpu::Texture to retrieve the original size later (Ref
  * #59347).
  */
-int GPU_texture_original_width(const gpu::Texture *texture);
-int GPU_texture_original_height(const gpu::Texture *texture);
-void GPU_texture_original_size_set(gpu::Texture *texture, int width, int height);
+int GPU_texture_original_width(const gpu::Texture &texture);
+int GPU_texture_original_height(const gpu::Texture &texture);
+void GPU_texture_original_size_set(gpu::Texture &texture, int width, int height);
 
 /**
  * Reference of a pointer that needs to be cleaned when deallocating the texture.
  * Points to #BPyGPUTexture.tex
  */
 #ifndef GPU_NO_USE_PY_REFERENCES
-void **GPU_texture_py_reference_get(gpu::Texture *texture);
-void GPU_texture_py_reference_set(gpu::Texture *texture, void **py_ref);
+void **GPU_texture_py_reference_get(gpu::Texture &texture);
+void GPU_texture_py_reference_set(gpu::Texture &texture, void **py_ref);
 #endif
 
 /** \} */
@@ -1398,7 +1398,7 @@ GPUPixelBufferNativeHandle GPU_pixel_buffer_get_native_handle(GPUPixelBuffer *pi
  * The \a pix_buf data is expected to be contiguous and big enough to fill the described
  * sub-region.
  */
-void GPU_texture_update_sub_from_pixel_buffer(gpu::Texture *texture,
+void GPU_texture_update_sub_from_pixel_buffer(gpu::Texture &texture,
                                               eGPUDataFormat data_format,
                                               GPUPixelBuffer *pixel_buf,
                                               int offset_x,

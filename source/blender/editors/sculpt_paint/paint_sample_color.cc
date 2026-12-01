@@ -76,18 +76,18 @@
 namespace blender::ed::sculpt_paint {
 
 /* compute uv coordinates of mouse in face */
-static float2 imapaint_pick_uv(const Mesh *mesh_eval,
-                               Scene &scene,
+static float2 imapaint_pick_uv(const Mesh &mesh_eval,
+                               const Scene &scene,
                                Object *ob_eval,
                                const int tri_index,
                                const float3 &bary_coord)
 {
   const ePaintCanvasSource mode = ePaintCanvasSource(scene.toolsettings->imapaint.mode);
 
-  const Span<int3> tris = mesh_eval->corner_tris();
-  const Span<int> tri_faces = mesh_eval->corner_tri_faces();
+  const Span<int3> tris = mesh_eval.corner_tris();
+  const Span<int> tri_faces = mesh_eval.corner_tri_faces();
 
-  const bke::AttributeAccessor attributes = mesh_eval->attributes();
+  const bke::AttributeAccessor attributes = mesh_eval.attributes();
   const VArray<int> material_indices = *attributes.lookup_or_default<int>(
       "material_index", bke::AttrDomain::Face, 0);
 
@@ -97,15 +97,15 @@ static float2 imapaint_pick_uv(const Mesh *mesh_eval,
   VArraySpan<float2> uv_map;
 
   if (mode == PAINT_CANVAS_SOURCE_MATERIAL) {
-    const Material *ma = BKE_object_material_get(ob_eval, material_indices[face_i] + 1);
-    const TexPaintSlot *slot = &ma->texpaintslot[ma->paint_active_slot];
+    const Material &ma = *BKE_object_material_get(ob_eval, material_indices[face_i] + 1);
+    const TexPaintSlot *slot = &ma.texpaintslot[ma.paint_active_slot];
     if (slot && slot->uvname) {
       uv_map = *attributes.lookup<float2>(slot->uvname, bke::AttrDomain::Corner);
     }
   }
 
   if (uv_map.is_empty()) {
-    uv_map = *attributes.lookup<float2>(mesh_eval->active_uv_map_name(), bke::AttrDomain::Corner);
+    uv_map = *attributes.lookup<float2>(mesh_eval.active_uv_map_name(), bke::AttrDomain::Corner);
   }
 
   return bke::mesh_surface_sample::sample_corner_attribute_with_bary_coords(
@@ -113,11 +113,11 @@ static float2 imapaint_pick_uv(const Mesh *mesh_eval,
 }
 
 /* returns 0 if not found, otherwise 1 */
-static bool imapaint_pick_face(ViewContext *vc,
+static bool imapaint_pick_face(const ViewContext &vc,
                                const int mval[2],
-                               int *r_tri_index,
-                               int *r_face_index,
-                               float3 *r_bary_coord,
+                               int &r_tri_index,
+                               int &r_face_index,
+                               float3 &r_bary_coord,
                                const Mesh &mesh)
 {
   if (mesh.faces_num == 0) {
@@ -127,9 +127,9 @@ static bool imapaint_pick_face(ViewContext *vc,
   float3 start_world;
   float3 end_world;
   ED_view3d_win_to_segment_clipped(
-      vc->depsgraph, vc->region, vc->v3d, float2(mval[0], mval[1]), start_world, end_world, true);
+      vc.depsgraph, *vc.region, vc.v3d, float2(mval[0], mval[1]), start_world, end_world, true);
 
-  const float4x4 &world_to_object = vc->obact->world_to_object();
+  const float4x4 &world_to_object = vc.obact->world_to_object();
   const float3 start_object = math::transform_point(world_to_object, start_world);
   const float3 end_object = math::transform_point(world_to_object, end_world);
 
@@ -140,55 +140,57 @@ static bool imapaint_pick_face(ViewContext *vc,
     return false;
   }
 
-  *r_bary_coord = bke::mesh_surface_sample::compute_bary_coord_in_triangle(
+  r_bary_coord = bke::mesh_surface_sample::compute_bary_coord_in_triangle(
       mesh.vert_positions(),
       mesh.corner_verts(),
       mesh.corner_tris()[ray_hit->index],
       ray_hit->position(ray));
 
-  *r_tri_index = ray_hit->index;
-  *r_face_index = mesh.corner_tri_faces()[ray_hit->index];
+  r_tri_index = ray_hit->index;
+  r_face_index = mesh.corner_tri_faces()[ray_hit->index];
   return true;
 }
 
-static std::optional<float3> sample_texture_paint_color(
-    const Depsgraph &depsgraph, Scene &scene, ViewContext &vc, Object *object, const int2 mval)
+static std::optional<float3> sample_texture_paint_color(const Depsgraph &depsgraph,
+                                                        Scene &scene,
+                                                        const ViewContext &vc,
+                                                        Object *object,
+                                                        const int2 mval)
 {
   if (!object) {
     return std::nullopt;
   }
 
-  Object *ob_eval = DEG_get_evaluated(&depsgraph, object);
+  Object &ob_eval = *DEG_get_evaluated(&depsgraph, object);
 
-  const Mesh *mesh_eval = BKE_object_get_evaluated_mesh(ob_eval);
-  const bke::AttributeAccessor attributes = mesh_eval->attributes();
+  const Mesh &mesh_eval = *BKE_object_get_evaluated_mesh(ob_eval);
+  const bke::AttributeAccessor attributes = mesh_eval.attributes();
   const VArray<int> material_indices = *attributes.lookup_or_default<int>(
       "material_index", bke::AttrDomain::Face, 0);
 
-  if (mesh_eval->uv_map_names().is_empty()) {
+  if (mesh_eval.uv_map_names().is_empty()) {
     return std::nullopt;
   }
 
   int tri_index;
   float3 bary_coord;
   int face_index;
-  const VArray<bool> hide_poly = *mesh_eval->attributes().lookup_or_default<bool>(
+  const VArray<bool> hide_poly = *mesh_eval.attributes().lookup_or_default<bool>(
       ".hide_poly", bke::AttrDomain::Face, false);
-  const bool is_hit = imapaint_pick_face(
-                          &vc, mval, &tri_index, &face_index, &bary_coord, *mesh_eval) &&
+  const bool is_hit = imapaint_pick_face(vc, mval, tri_index, face_index, bary_coord, mesh_eval) &&
                       !hide_poly[face_index];
 
   if (!is_hit) {
     return std::nullopt;
   }
 
-  ImagePaintSettings *imapaint = &scene.toolsettings->imapaint;
-  bool use_material = imapaint->mode == IMAGEPAINT_MODE_MATERIAL;
+  ImagePaintSettings &imapaint = scene.toolsettings->imapaint;
+  bool use_material = imapaint.mode == IMAGEPAINT_MODE_MATERIAL;
   Image *image = nullptr;
   int interp = SHD_INTERP_LINEAR;
   if (use_material) {
     /* Image and texture interpolation from material. */
-    Material *ma = BKE_object_material_get(ob_eval, material_indices[face_index] + 1);
+    Material *ma = BKE_object_material_get(&ob_eval, material_indices[face_index] + 1);
 
     /* Force refresh since paint slots are not updated when changing interpolation. */
     BKE_texpaint_slot_refresh_cache(&scene, ma, object);
@@ -200,8 +202,8 @@ static std::optional<float3> sample_texture_paint_color(
   }
   else {
     /* Image and texture interpolation from tool settings. */
-    image = imapaint->canvas;
-    interp = imapaint->interp;
+    image = imapaint.canvas;
+    interp = imapaint.interp;
   }
 
   if (!image) {
@@ -210,13 +212,13 @@ static std::optional<float3> sample_texture_paint_color(
 
   /* XXX get appropriate ImageUser instead */
   ImageUser iuser;
-  BKE_imageuser_default(&iuser);
+  BKE_imageuser_default(iuser);
   iuser.framenr = image->lastframe;
 
-  float2 uv = imapaint_pick_uv(mesh_eval, scene, ob_eval, tri_index, bary_coord);
+  float2 uv = imapaint_pick_uv(mesh_eval, scene, &ob_eval, tri_index, bary_coord);
   if (image->source == IMA_SRC_TILED) {
     float new_uv[2];
-    iuser.tile = BKE_image_get_tile_from_pos(image, uv, new_uv, nullptr);
+    iuser.tile = BKE_image_get_tile_from_pos(*image, uv, new_uv, nullptr);
     uv[0] = new_uv[0];
     uv[1] = new_uv[1];
   }
@@ -236,14 +238,15 @@ static std::optional<float3> sample_texture_paint_color(
 
   float4 rgba_f;
   if (ibuf->float_data()) {
-    rgba_f = interp == SHD_INTERP_CLOSEST ? imbuf::interpolate_nearest_wrap_fl(ibuf, u, v) :
-                                            imbuf::interpolate_bilinear_wrap_fl(ibuf, u, v);
+    rgba_f = interp == SHD_INTERP_CLOSEST ? imbuf::interpolate_nearest_wrap_fl(*ibuf, u, v) :
+                                            imbuf::interpolate_bilinear_wrap_fl(*ibuf, u, v);
     rgba_f = math::clamp(rgba_f, 0.0f, 1.0f);
     straight_to_premul_v4(rgba_f);
   }
   else {
-    uchar4 rgba = interp == SHD_INTERP_CLOSEST ? imbuf::interpolate_nearest_wrap_byte(ibuf, u, v) :
-                                                 imbuf::interpolate_bilinear_wrap_byte(ibuf, u, v);
+    uchar4 rgba = interp == SHD_INTERP_CLOSEST ?
+                      imbuf::interpolate_nearest_wrap_byte(*ibuf, u, v) :
+                      imbuf::interpolate_bilinear_wrap_byte(*ibuf, u, v);
     rgba_uchar_to_float(rgba_f, rgba);
 
     if (!ibuf->colorspace_is_data()) {
@@ -254,7 +257,7 @@ static std::optional<float3> sample_texture_paint_color(
 }
 
 static std::optional<float3> sample_mesh_attribute_color(ViewContext &vc,
-                                                         Object &object,
+                                                         const Object &object,
                                                          int2 mval)
 {
   const Mesh &mesh = *id_cast<const Mesh *>(object.data);
@@ -298,7 +301,7 @@ static void apply_sampled_color(Main &bMain,
       BKE_paint_palette_set(&paint, palette);
     }
 
-    PaletteColor *color = BKE_palette_color_add(palette);
+    PaletteColor &color = BKE_palette_color_add(*palette);
     palette->active_color = palette->colors.count() - 1;
     BKE_palette_color_set(color, sampled_color);
   }
@@ -308,15 +311,15 @@ static void apply_sampled_color(Main &bMain,
   }
 }
 
-static float3 paint_sample_color(bContext *C,
-                                 ARegion *region,
+static float3 paint_sample_color(bContext &C,
+                                 const ARegion *region,
                                  const int2 mval,
                                  const bool use_merged_texture)
 {
-  const Main *bmain = CTX_data_main(C);
-  Scene *scene = CTX_data_scene(C);
-  Depsgraph *depsgraph = CTX_data_ensure_evaluated_depsgraph(C);
-  const PaintMode mode = BKE_paintmode_get_active_from_context(C);
+  const Main *bmain = CTX_data_main(&C);
+  Scene *scene = CTX_data_scene(&C);
+  Depsgraph *depsgraph = CTX_data_ensure_evaluated_depsgraph(&C);
+  const PaintMode mode = BKE_paintmode_get_active_from_context(&C);
 
   SpaceImage *sima = CTX_wm_space_image(C);
   const View3D *v3d = CTX_wm_view3d(C);
@@ -324,7 +327,7 @@ static float3 paint_sample_color(bContext *C,
 
   std::optional<float3> sampled_color;
   if (v3d && !use_merged_texture) {
-    ViewLayer *view_layer = CTX_data_view_layer(C);
+    ViewLayer *view_layer = CTX_data_view_layer(&C);
     BKE_view_layer_synced_ensure(*bmain, scene, view_layer);
     Object *ob = BKE_view_layer_active_object_get(view_layer);
 
@@ -334,7 +337,7 @@ static float3 paint_sample_color(bContext *C,
       sampled_color = sample_texture_paint_color(*depsgraph, *scene, vc, ob, mval);
     }
     else if (ELEM(mode, PaintMode::Sculpt, PaintMode::Vertex)) {
-      BKE_sculptsession_update_for_edit(depsgraph, ob, false);
+      BKE_sculptsession_update_for_edit(depsgraph, *ob, false);
       sampled_color = sample_mesh_attribute_color(vc, *ob, mval);
     }
   }
@@ -343,7 +346,7 @@ static float3 paint_sample_color(bContext *C,
      * Linear Scene Reference Space. */
     float3 rgba_f;
     bool is_data;
-    if (ED_space_image_color_sample(sima, region, mval, rgba_f, &is_data)) {
+    if (ED_space_image_color_sample(*sima, region, mval, rgba_f, &is_data)) {
       sampled_color = rgba_f;
     }
   }
@@ -357,7 +360,7 @@ static float3 paint_sample_color(bContext *C,
                                  rgb_f);
 
     /* The sampled color is in display colorspace, convert to scene linear. */
-    const ColorManagedDisplay *display = IMB_colormanagement_display_get_named(
+    const ColorManagedDisplay &display = *IMB_colormanagement_display_get_named(
         scene->display_settings.display_device);
     IMB_colormanagement_display_to_scene_linear_v3(rgb_f, display);
     sampled_color = rgb_f;
@@ -376,18 +379,18 @@ struct SampleColorData {
   int num_samples;
 };
 
-static void sample_color_update_header(SampleColorData *data, bContext *C)
+static void sample_color_update_header(const SampleColorData &data, bContext &C)
 {
   char msg[UI_MAX_DRAW_STR];
-  ScrArea *area = CTX_wm_area(C);
+  const ScrArea *area = CTX_wm_area(C);
 
   if (area) {
     SNPRINTF_UTF8(msg,
                   IFACE_("Sample color for %s"),
-                  !data->sample_palette ?
+                  !data.sample_palette ?
                       IFACE_("Brush. Use Left Click to sample for palette instead") :
                       IFACE_("Palette. Use Left Click to sample more colors"));
-    ED_workspace_status_text(C, msg);
+    ED_workspace_status_text(&C, msg);
   }
 }
 
@@ -405,13 +408,13 @@ static float3 sample_average_color(SampleColorData *data, const float3 &sampled_
 
 static wmOperatorStatus sample_color_exec(bContext *C, wmOperator *op)
 {
-  Scene &scene = *CTX_data_scene(C);
+  const Scene &scene = *CTX_data_scene(C);
   Object &object = *CTX_data_active_object(C);
   SampleColorData *data = static_cast<SampleColorData *>(op->customdata);
   Paint *paint = BKE_paint_get_active_from_context(C);
   Brush *brush = BKE_paint_brush(paint);
-  ARegion *region = CTX_wm_region(C);
-  wmWindow *win = CTX_wm_window(C);
+  const ARegion *region = CTX_wm_region(*C);
+  const wmWindow *win = CTX_wm_window(*C);
 
   const bool use_merged_texture = RNA_boolean_get(op->ptr, "merged");
   const PaintMode mode = BKE_paintmode_get_active_from_context(C);
@@ -426,7 +429,7 @@ static wmOperatorStatus sample_color_exec(bContext *C, wmOperator *op)
 
   /* force redraw without cursor */
   WM_cursor_overlay_tag_redraw(win, region);
-  WM_redraw_windows(C);
+  WM_redraw_windows(*C);
 
   int2 location;
   RNA_int_get_array(op->ptr, "location", location);
@@ -435,7 +438,7 @@ static wmOperatorStatus sample_color_exec(bContext *C, wmOperator *op)
 
   const bool use_palette = RNA_boolean_get(op->ptr, "palette");
 
-  const float3 sampled_color = paint_sample_color(C, region, location, use_merged_texture);
+  const float3 sampled_color = paint_sample_color(*C, region, location, use_merged_texture);
   const float3 average_color = sample_average_color(data, sampled_color);
   apply_sampled_color(*CTX_data_main(C), *paint, average_color, use_palette);
 
@@ -443,19 +446,19 @@ static wmOperatorStatus sample_color_exec(bContext *C, wmOperator *op)
     paint->flags |= PAINT_SHOW_BRUSH;
   }
 
-  WM_event_add_notifier(C, NC_BRUSH | NA_EDITED, brush);
+  WM_event_add_notifier(*C, NC_BRUSH | NA_EDITED, brush);
 
   return OPERATOR_FINISHED;
 }
 
 static wmOperatorStatus sample_color_invoke(bContext *C, wmOperator *op, const wmEvent *event)
 {
-  Scene &scene = *CTX_data_scene(C);
+  const Scene &scene = *CTX_data_scene(C);
   Object &object = *CTX_data_active_object(C);
   Paint *paint = BKE_paint_get_active_from_context(C);
   Brush *brush = BKE_paint_brush(paint);
-  ARegion *region = CTX_wm_region(C);
-  wmWindow *win = CTX_wm_window(C);
+  const ARegion *region = CTX_wm_region(*C);
+  wmWindow *win = CTX_wm_window(*C);
 
   const bool use_merged_texture = RNA_boolean_get(op->ptr, "merged");
   const PaintMode mode = BKE_paintmode_get_active_from_context(C);
@@ -465,94 +468,94 @@ static wmOperatorStatus sample_color_invoke(bContext *C, wmOperator *op, const w
     }
   }
 
-  SampleColorData *data = MEM_new<SampleColorData>(__func__);
+  SampleColorData &data = *MEM_new<SampleColorData>(__func__);
 
-  data->launch_event = WM_userdef_event_type_from_keymap_type(event->type);
-  data->show_cursor = ((paint->flags & PAINT_SHOW_BRUSH) != 0);
-  data->initial_color = BKE_brush_color_get(paint, brush);
-  data->sample_palette = false;
-  op->customdata = data;
+  data.launch_event = WM_userdef_event_type_from_keymap_type(event->type);
+  data.show_cursor = ((paint->flags & PAINT_SHOW_BRUSH) != 0);
+  data.initial_color = BKE_brush_color_get(paint, brush);
+  data.sample_palette = false;
+  op->customdata = &data;
   paint->flags &= ~PAINT_SHOW_BRUSH;
 
-  data->accum_color = float3(0.0f);
-  data->num_samples = 0;
+  data.accum_color = float3(0.0f);
+  data.num_samples = 0;
 
-  sample_color_update_header(data, C);
+  sample_color_update_header(data, *C);
 
   WM_event_add_modal_handler(C, op);
 
   /* force redraw without cursor */
   WM_cursor_overlay_tag_redraw(win, region);
-  WM_redraw_windows(C);
+  WM_redraw_windows(*C);
 
   RNA_int_set_array(op->ptr, "location", event->mval);
 
   int2 mval(std::clamp(event->mval[0], 0, int(region->winx)),
             std::clamp(event->mval[1], 0, int(region->winy)));
-  const float3 sampled_color = paint_sample_color(C, region, mval, use_merged_texture);
-  const float3 average_color = sample_average_color(data, sampled_color);
+  const float3 sampled_color = paint_sample_color(*C, region, mval, use_merged_texture);
+  const float3 average_color = sample_average_color(&data, sampled_color);
   /* On initial invoke, we never sample to the palette. */
   apply_sampled_color(*CTX_data_main(C), *paint, average_color, false);
 
   WM_cursor_modal_set(win, WM_CURSOR_EYEDROPPER);
 
-  WM_event_add_notifier(C, NC_BRUSH | NA_EDITED, brush);
+  WM_event_add_notifier(*C, NC_BRUSH | NA_EDITED, brush);
 
   return OPERATOR_RUNNING_MODAL;
 }
 
 static wmOperatorStatus sample_color_modal(bContext *C, wmOperator *op, const wmEvent *event)
 {
-  SampleColorData *data = static_cast<SampleColorData *>(op->customdata);
+  SampleColorData &data = *static_cast<SampleColorData *>(op->customdata);
   Paint *paint = BKE_paint_get_active_from_context(C);
   Brush *brush = BKE_paint_brush(paint);
   Main &bmain = *CTX_data_main(C);
 
-  if ((event->type == data->launch_event) && (event->val == KM_RELEASE)) {
-    if (data->show_cursor) {
+  if ((event->type == data.launch_event) && (event->val == KM_RELEASE)) {
+    if (data.show_cursor) {
       paint->flags |= PAINT_SHOW_BRUSH;
     }
 
-    if (data->sample_palette) {
+    if (data.sample_palette) {
       /* If we sampled any colors to the palette, reset the brush to its initial color */
-      BKE_brush_color_set(paint, brush, data->initial_color);
+      BKE_brush_color_set(paint, brush, data.initial_color);
       RNA_boolean_set(op->ptr, "palette", true);
-      WM_event_add_notifier(C, NC_BRUSH | NA_EDITED, brush);
+      WM_event_add_notifier(*C, NC_BRUSH | NA_EDITED, brush);
     }
-    WM_cursor_modal_restore(CTX_wm_window(C));
-    MEM_delete(data);
+    WM_cursor_modal_restore(CTX_wm_window(*C));
+    MEM_delete(&data);
     ED_workspace_status_text(C, nullptr);
 
     return OPERATOR_FINISHED;
   }
-  ARegion *region = CTX_wm_region(C);
-  int2 mval(std::clamp(event->mval[0], 0, int(region->winx)),
-            std::clamp(event->mval[1], 0, int(region->winy)));
+  const ARegion &region = *CTX_wm_region(*C);
+  int2 mval(std::clamp(event->mval[0], 0, int(region.winx)),
+            std::clamp(event->mval[1], 0, int(region.winy)));
 
   const bool use_merged_texture = RNA_boolean_get(op->ptr, "merged");
 
   switch (event->type) {
     case MOUSEMOVE: {
       RNA_int_set_array(op->ptr, "location", event->mval);
-      const float3 sampled_color = paint_sample_color(C, region, mval, use_merged_texture);
-      const float3 average_color = sample_average_color(data, sampled_color);
+      const float3 sampled_color = paint_sample_color(*C, &region, mval, use_merged_texture);
+      const float3 average_color = sample_average_color(&data, sampled_color);
       apply_sampled_color(bmain, *paint, average_color, false);
-      WM_event_add_notifier(C, NC_BRUSH | NA_EDITED, brush);
+      WM_event_add_notifier(*C, NC_BRUSH | NA_EDITED, brush);
       break;
     }
 
     case LEFTMOUSE:
       if (event->val == KM_PRESS) {
         RNA_int_set_array(op->ptr, "location", event->mval);
-        const float3 sampled_color = paint_sample_color(C, region, mval, use_merged_texture);
-        const float3 average_color = sample_average_color(data, sampled_color);
+        const float3 sampled_color = paint_sample_color(*C, &region, mval, use_merged_texture);
+        const float3 average_color = sample_average_color(&data, sampled_color);
         apply_sampled_color(bmain, *paint, average_color, true);
-        if (!data->sample_palette) {
-          data->sample_palette = true;
-          sample_color_update_header(data, C);
+        if (!data.sample_palette) {
+          data.sample_palette = true;
+          sample_color_update_header(data, *C);
           BKE_report(op->reports, RPT_INFO, "Sampling color for palette");
         }
-        WM_event_add_notifier(C, NC_BRUSH | NA_EDITED, brush);
+        WM_event_add_notifier(*C, NC_BRUSH | NA_EDITED, brush);
       }
       break;
     default: {

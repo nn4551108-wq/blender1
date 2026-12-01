@@ -30,11 +30,11 @@ void StripModifierDataBackup::reset()
   params_hash = 0;
 }
 
-void StripModifierDataBackup::init_from_modifier(StripModifierData *smd)
+void StripModifierDataBackup::init_from_modifier(StripModifierData &smd)
 {
-  blender::seq::StripModifierDataRuntime *runtime = smd->runtime;
+  blender::seq::StripModifierDataRuntime *runtime = smd.runtime;
 
-  if (smd->is_type_sound()) {
+  if (smd.is_type_sound()) {
     flag = runtime->flag;
     sound_in = runtime->last_sound_in;
     sound_out = runtime->last_sound_out;
@@ -45,11 +45,11 @@ void StripModifierDataBackup::init_from_modifier(StripModifierData *smd)
   }
 }
 
-void StripModifierDataBackup::restore_to_modifier(StripModifierData *smd)
+void StripModifierDataBackup::restore_to_modifier(StripModifierData &smd)
 {
-  blender::seq::StripModifierDataRuntime *runtime = smd->runtime;
+  blender::seq::StripModifierDataRuntime *runtime = smd.runtime;
 
-  if (smd->is_type_sound()) {
+  if (smd.is_type_sound()) {
     runtime->flag = flag;
     runtime->last_sound_in = sound_in;
     runtime->last_sound_out = sound_out;
@@ -63,7 +63,7 @@ bool StripModifierDataBackup::isEmpty() const
   return sound_in == nullptr && sound_out == nullptr;
 }
 
-StripBackup::StripBackup(const Depsgraph * /*depsgraph*/)
+StripBackup::StripBackup(const Depsgraph & /*depsgraph*/)
 {
   reset();
 }
@@ -76,35 +76,35 @@ void StripBackup::reset()
   modifiers.clear();
 }
 
-void StripBackup::init_from_strip(Strip *strip)
+void StripBackup::init_from_strip(Strip &strip)
 {
-  scene_sound = strip->runtime->scene_sound;
-  sound_time_stretch = strip->runtime->sound_time_stretch;
-  sound_time_stretch_fps = strip->runtime->sound_time_stretch_fps;
+  scene_sound = strip.runtime->scene_sound;
+  sound_time_stretch = strip.runtime->sound_time_stretch;
+  sound_time_stretch_fps = strip.runtime->sound_time_stretch_fps;
 
-  for (StripModifierData &smd : strip->modifiers) {
+  for (StripModifierData &smd : strip.modifiers) {
     StripModifierDataBackup mod_backup;
-    mod_backup.init_from_modifier(&smd);
+    mod_backup.init_from_modifier(smd);
     if (!mod_backup.isEmpty()) {
       modifiers.add(smd.persistent_uid, mod_backup);
     }
   }
 
-  strip->runtime->scene_sound = nullptr;
-  strip->runtime->sound_time_stretch = nullptr;
-  strip->runtime->sound_time_stretch_fps = 0.0f;
+  strip.runtime->scene_sound = nullptr;
+  strip.runtime->sound_time_stretch = nullptr;
+  strip.runtime->sound_time_stretch_fps = 0.0f;
 }
 
-void StripBackup::restore_to_strip(Strip *strip)
+void StripBackup::restore_to_strip(Strip &strip)
 {
-  strip->runtime->scene_sound = scene_sound;
-  strip->runtime->sound_time_stretch = sound_time_stretch;
-  strip->runtime->sound_time_stretch_fps = sound_time_stretch_fps;
+  strip.runtime->scene_sound = scene_sound;
+  strip.runtime->sound_time_stretch = sound_time_stretch;
+  strip.runtime->sound_time_stretch_fps = sound_time_stretch_fps;
 
-  for (StripModifierData &smd : strip->modifiers) {
+  for (StripModifierData &smd : strip.modifiers) {
     std::optional<StripModifierDataBackup> backup = modifiers.pop_try(smd.persistent_uid);
     if (backup) {
-      backup->restore_to_modifier(&smd);
+      backup->restore_to_modifier(smd);
     }
   }
 

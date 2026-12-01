@@ -175,33 +175,33 @@ class SnapData {
   BVHTreeNearest nearest_point;
 
   /* Constructor. */
-  SnapData(SnapObjectContext *sctx, const float4x4 &obmat = float4x4::identity());
+  SnapData(SnapObjectContext &sctx, const float4x4 &obmat = float4x4::identity());
 
-  void clip_planes_enable(SnapObjectContext *sctx,
+  void clip_planes_enable(const SnapObjectContext &sctx,
                           const Object *ob_eval,
                           bool skip_occlusion_plane = false);
   bool snap_boundbox(const float3 &min, const float3 &max);
   bool snap_point(const float3 &co, int index = -1);
   bool snap_edge(const float3 &va, const float3 &vb, int edge_index = -1);
-  eSnapMode snap_edge_points_impl(SnapObjectContext *sctx, int edge_index, float dist_px_sq_orig);
-  static void register_result(SnapObjectContext *sctx,
+  eSnapMode snap_edge_points_impl(SnapObjectContext &sctx, int edge_index, float dist_px_sq_orig);
+  static void register_result(SnapObjectContext &sctx,
                               const Object *ob_eval,
                               const ID *id_eval,
                               const float4x4 &obmat,
-                              BVHTreeNearest *r_nearest);
-  void register_result(SnapObjectContext *sctx, const Object *ob_eval, const ID *id_eval);
-  static void register_result_raycast(SnapObjectContext *sctx,
+                              BVHTreeNearest &r_nearest);
+  void register_result(SnapObjectContext &sctx, const Object *ob_eval, const ID *id_eval);
+  static void register_result_raycast(SnapObjectContext &sctx,
                                       const Object *ob_eval,
-                                      const ID *id_eval,
+                                      const ID &id_eval,
                                       const float4x4 &obmat,
-                                      const BVHTreeRayHit *hit,
+                                      const BVHTreeRayHit &hit,
                                       const bool is_in_front);
 
-  virtual void get_vert_co(const int /*index*/, const float ** /*r_co*/) {};
-  virtual void get_edge_verts_index(const int /*index*/, int /*r_v_index*/[2]) {};
-  virtual void copy_vert_no(const int /*index*/, float /*r_no*/[3]) {};
-  virtual void get_face_center(const int /*face_index*/, float3 & /*r_center*/) {};
-  virtual void copy_face_no(const int /*face_index*/, float /*r_no*/[3]) {};
+  virtual void get_vert_co(const int /*index*/, const float ** /*r_co*/) const {};
+  virtual void get_edge_verts_index(const int /*index*/, int /*r_v_index*/[2]) const {};
+  virtual void copy_vert_no(const int /*index*/, float /*r_no*/[3]) const {};
+  virtual void get_face_center(const int /*face_index*/, float3 & /*r_center*/) const {};
+  virtual void copy_face_no(const int /*face_index*/, float /*r_no*/[3]) const {};
 };
 
 /* `transform_snap_object.cc` */
@@ -216,56 +216,56 @@ void cb_snap_vert(void *userdata,
                   const DistProjectedAABBPrecalc *precalc,
                   const float (*clip_plane)[4],
                   const int clip_plane_len,
-                  BVHTreeNearest *nearest);
+                  BVHTreeNearest &nearest);
 
 void cb_snap_edge(void *userdata,
                   int index,
                   const DistProjectedAABBPrecalc *precalc,
                   const float (*clip_plane)[4],
                   const int clip_plane_len,
-                  BVHTreeNearest *nearest);
+                  BVHTreeNearest &nearest);
 
 void cb_snap_face_midpoint(void *userdata,
                            int face_index,
                            const DistProjectedAABBPrecalc *precalc,
                            const float (*clip_plane)[4],
                            int clip_plane_len,
-                           BVHTreeNearest *nearest);
+                           BVHTreeNearest &nearest);
 
-bool nearest_world_tree(SnapObjectContext *sctx,
+bool nearest_world_tree(const SnapObjectContext &sctx,
                         const BVHTree *tree,
                         BVHTree_NearestPointCallback nearest_cb,
                         const float4x4 &obmat,
                         void *treedata,
-                        BVHTreeNearest *r_nearest);
+                        BVHTreeNearest &r_nearest);
 
-eSnapMode snap_object_center(SnapObjectContext *sctx,
+eSnapMode snap_object_center(SnapObjectContext &sctx,
                              const Object *ob_eval,
                              const float4x4 &obmat,
                              eSnapMode snap_to_flag);
 
 /* `transform_snap_object_armature.cc` */
 
-eSnapMode snapArmature(SnapObjectContext *sctx,
+eSnapMode snapArmature(SnapObjectContext &sctx,
                        const Object *ob_eval,
                        const float4x4 &obmat,
                        bool is_object_active);
 
 /* `transform_snap_object_lattice.cc` */
 
-eSnapMode snapLattice(SnapObjectContext *sctx, const Object *ob_eval, const float4x4 &obmat);
+eSnapMode snapLattice(SnapObjectContext &sctx, const Object *ob_eval, const float4x4 &obmat);
 
 /* `transform_snap_object_camera.cc` */
 
-eSnapMode snapCamera(SnapObjectContext *sctx, const Object *object, const float4x4 &obmat);
+eSnapMode snapCamera(SnapObjectContext &sctx, const Object *object, const float4x4 &obmat);
 
 /* `transform_snap_object_curve.cc` */
 
-eSnapMode snapCurve(SnapObjectContext *sctx, const Object *ob_eval, const float4x4 &obmat);
+eSnapMode snapCurve(SnapObjectContext &sctx, const Object *ob_eval, const float4x4 &obmat);
 
 /* `transform_snap_object_editmesh.cc` */
 
-eSnapMode snap_object_editmesh(SnapObjectContext *sctx,
+eSnapMode snap_object_editmesh(SnapObjectContext &sctx,
                                const Object *ob_eval,
                                const ID *id,
                                const float4x4 &obmat,
@@ -275,7 +275,7 @@ eSnapMode snap_object_editmesh(SnapObjectContext *sctx,
 /* `transform_snap_object_mesh.cc` */
 
 /** Snap to the elements of an evaluated mesh. */
-eSnapMode snap_object_mesh(SnapObjectContext *sctx,
+eSnapMode snap_object_mesh(SnapObjectContext &sctx,
                            const Object *ob_eval,
                            const ID *id,
                            const float4x4 &obmat,
@@ -286,22 +286,22 @@ eSnapMode snap_object_mesh(SnapObjectContext *sctx,
  * Snap to the elements in \a trees, which may be a subset of the elements of \a id.
  * Used for the mesh converted from a mesh in edit-mode.
  */
-eSnapMode snap_object_mesh(SnapObjectContext *sctx,
+eSnapMode snap_object_mesh(SnapObjectContext &sctx,
                            const Object *ob_eval,
-                           const ID *id,
+                           const ID &id,
                            const float4x4 &obmat,
                            eSnapMode snap_to_flag,
                            SnapTargetTrees &trees,
                            bool is_editmesh);
 
-eSnapMode snap_polygon_mesh(SnapObjectContext *sctx,
+eSnapMode snap_polygon_mesh(SnapObjectContext &sctx,
                             const Object *ob_eval,
                             const ID *id,
                             const float4x4 &obmat,
                             eSnapMode snap_to_flag,
                             int face_index);
 
-eSnapMode snap_edge_points_mesh(SnapObjectContext *sctx,
+eSnapMode snap_edge_points_mesh(SnapObjectContext &sctx,
                                 const Object *ob_eval,
                                 const ID *id,
                                 const float4x4 &obmat,

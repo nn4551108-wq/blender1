@@ -35,10 +35,10 @@ namespace {
 //   x^3 - (c+b+a) * x^2 + (a*b+(b+a)*c) * x - a*b*c = 0.
 //           = p               = q              = r
 void CoeffsForCubicZeros(
-    double a, double b, double c, double* p, double* q, double* r) {
-  *p = -(c + b + a);
-  *q = (a * b + (b + a) * c);
-  *r = -a * b * c;
+    double a, double b, double c, double& p, double& q, double& r) {
+  p = -(c + b + a);
+  q = (a * b + (b + a) * c);
+  r = -a * b * c;
 }
 
 TEST(Poly, SolveCubicPolynomial) {
@@ -48,8 +48,8 @@ TEST(Poly, SolveCubicPolynomial) {
   a = 1;
   b = 2;
   c = 3;
-  CoeffsForCubicZeros(a, b, c, &p, &q, &r);
-  ASSERT_EQ(3, SolveCubicPolynomial(p, q, r, &aa, &bb, &cc));
+  CoeffsForCubicZeros(a, b, c, p, q, r);
+  ASSERT_EQ(3, SolveCubicPolynomial(p, q, r, aa, bb, cc));
   EXPECT_NEAR(a, aa, 1e-10);
   EXPECT_NEAR(b, bb, 1e-10);
   EXPECT_NEAR(c, cc, 1e-10);
@@ -57,8 +57,8 @@ TEST(Poly, SolveCubicPolynomial) {
   a = 0;
   b = 1;
   c = 3;
-  CoeffsForCubicZeros(a, b, c, &p, &q, &r);
-  ASSERT_EQ(3, SolveCubicPolynomial(p, q, r, &aa, &bb, &cc));
+  CoeffsForCubicZeros(a, b, c, p, q, r);
+  ASSERT_EQ(3, SolveCubicPolynomial(p, q, r, aa, bb, cc));
   EXPECT_NEAR(a, aa, 1e-10);
   EXPECT_NEAR(b, bb, 1e-10);
   EXPECT_NEAR(c, cc, 1e-10);
@@ -66,8 +66,8 @@ TEST(Poly, SolveCubicPolynomial) {
   a = -10;
   b = 0;
   c = 1;
-  CoeffsForCubicZeros(a, b, c, &p, &q, &r);
-  ASSERT_EQ(3, SolveCubicPolynomial(p, q, r, &aa, &bb, &cc));
+  CoeffsForCubicZeros(a, b, c, p, q, r);
+  ASSERT_EQ(3, SolveCubicPolynomial(p, q, r, aa, bb, cc));
   EXPECT_NEAR(a, aa, 1e-10);
   EXPECT_NEAR(b, bb, 1e-10);
   EXPECT_NEAR(c, cc, 1e-10);
@@ -75,8 +75,8 @@ TEST(Poly, SolveCubicPolynomial) {
   a = -8;
   b = 1;
   c = 3;
-  CoeffsForCubicZeros(a, b, c, &p, &q, &r);
-  ASSERT_EQ(3, SolveCubicPolynomial(p, q, r, &aa, &bb, &cc));
+  CoeffsForCubicZeros(a, b, c, p, q, r);
+  ASSERT_EQ(3, SolveCubicPolynomial(p, q, r, aa, bb, cc));
   EXPECT_NEAR(a, aa, 1e-10);
   EXPECT_NEAR(b, bb, 1e-10);
   EXPECT_NEAR(c, cc, 1e-10);
@@ -84,8 +84,8 @@ TEST(Poly, SolveCubicPolynomial) {
   a = 28;
   b = 28;
   c = 105;
-  CoeffsForCubicZeros(a, b, c, &p, &q, &r);
-  ASSERT_EQ(3, SolveCubicPolynomial(p, q, r, &aa, &bb, &cc));
+  CoeffsForCubicZeros(a, b, c, p, q, r);
+  ASSERT_EQ(3, SolveCubicPolynomial(p, q, r, aa, bb, cc));
   EXPECT_NEAR(a, aa, 1e-10);
   EXPECT_NEAR(b, bb, 1e-10);
   EXPECT_NEAR(c, cc, 1e-10);

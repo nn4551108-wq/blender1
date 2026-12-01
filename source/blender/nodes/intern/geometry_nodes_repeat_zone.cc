@@ -41,7 +41,7 @@ class RepeatBodyNodeExecuteWrapper : public lf::GraphExecutorNodeExecuteWrapper 
                     lf::Params &params,
                     const lf::Context &context) const override
   {
-    GeoNodesUserData &user_data = *static_cast<GeoNodesUserData *>(context.user_data);
+    const GeoNodesUserData &user_data = *static_cast<GeoNodesUserData *>(context.user_data);
     const int iteration = lf_body_nodes_->index_of_try(const_cast<lf::FunctionNode *>(&node));
     const LazyFunction &fn = node.function();
     if (iteration == -1) {
@@ -75,7 +75,7 @@ class RepeatZoneSideEffectProvider : public lf::GraphExecutorSideEffectProvider 
   Vector<const lf::FunctionNode *> get_nodes_with_side_effects(
       const lf::Context &context) const override
   {
-    GeoNodesUserData &user_data = *static_cast<GeoNodesUserData *>(context.user_data);
+    const GeoNodesUserData &user_data = *static_cast<GeoNodesUserData *>(context.user_data);
     const GeoNodesCallData &call_data = *user_data.call_data;
     if (!call_data.side_effect_nodes) {
       return {};
@@ -143,18 +143,18 @@ class LazyFunctionForRepeatZone : public LazyFunction {
 
   void destruct_storage(void *storage) const override
   {
-    RepeatEvalStorage *s = static_cast<RepeatEvalStorage *>(storage);
-    if (s->graph_executor_storage) {
-      s->graph_executor->destruct_storage(s->graph_executor_storage);
+    RepeatEvalStorage &s = *static_cast<RepeatEvalStorage *>(storage);
+    if (s.graph_executor_storage) {
+      s.graph_executor->destruct_storage(s.graph_executor_storage);
     }
-    std::destroy_at(s);
+    std::destroy_at(&s);
   }
 
   void execute_impl(lf::Params &params, const lf::Context &context) const override
   {
     const ScopedNodeTimer node_timer{context, repeat_output_bnode_};
 
-    auto &user_data = *static_cast<GeoNodesUserData *>(context.user_data);
+    const auto &user_data = *static_cast<GeoNodesUserData *>(context.user_data);
     auto &local_user_data = *static_cast<GeoNodesLocalUserData *>(context.local_user_data);
 
     const NodeGeometryRepeatOutput &node_storage = *static_cast<const NodeGeometryRepeatOutput *>(
@@ -195,7 +195,7 @@ class LazyFunctionForRepeatZone : public LazyFunction {
   void initialize_execution_graph(lf::Params &params,
                                   RepeatEvalStorage &eval_storage,
                                   const NodeGeometryRepeatOutput &node_storage,
-                                  GeoNodesUserData &user_data,
+                                  const GeoNodesUserData &user_data,
                                   GeoNodesLocalUserData &local_user_data) const
   {
     const int num_repeat_items = node_storage.items_num;

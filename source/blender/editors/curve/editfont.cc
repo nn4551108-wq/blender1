@@ -70,8 +70,8 @@ namespace blender {
 
 #define MAXTEXT 32766
 
-static int kill_selection(Object *obedit, int ins);
-static char *font_select_to_buffer(Object *obedit);
+static int kill_selection(Object &obedit, int ins);
+static char *font_select_to_buffer(Object &obedit);
 
 /* -------------------------------------------------------------------- */
 /** \name Internal Utilities
@@ -377,69 +377,69 @@ static char32_t findaccent(char32_t char1, const char code)
   return char1;
 }
 
-static int insert_into_textbuf(Object *obedit, uintptr_t c)
+static int insert_into_textbuf(Object &obedit, uintptr_t c)
 {
-  Curve *cu = id_cast<Curve *>(obedit->data);
-  EditFont *ef = cu->editfont;
+  Curve &cu = *id_cast<Curve *>(obedit.data);
+  EditFont &ef = *cu.editfont;
 
-  if (ef->len < MAXTEXT - 1) {
+  if (ef.len < MAXTEXT - 1) {
     int x;
 
-    for (x = ef->len; x > ef->pos; x--) {
-      ef->textbuf[x] = ef->textbuf[x - 1];
+    for (x = ef.len; x > ef.pos; x--) {
+      ef.textbuf[x] = ef.textbuf[x - 1];
     }
-    for (x = ef->len; x > ef->pos; x--) {
-      ef->textbufinfo[x] = ef->textbufinfo[x - 1];
+    for (x = ef.len; x > ef.pos; x--) {
+      ef.textbufinfo[x] = ef.textbufinfo[x - 1];
     }
-    ef->textbuf[ef->pos] = c;
-    ef->textbufinfo[ef->pos] = cu->curinfo;
-    ef->textbufinfo[ef->pos].kern = 0.0f;
-    ef->textbufinfo[ef->pos].mat_nr = obedit->actcol - 1;
+    ef.textbuf[ef.pos] = c;
+    ef.textbufinfo[ef.pos] = cu.curinfo;
+    ef.textbufinfo[ef.pos].kern = 0.0f;
+    ef.textbufinfo[ef.pos].mat_nr = obedit.actcol - 1;
 
-    ef->pos++;
-    ef->len++;
-    ef->textbuf[ef->len] = '\0';
+    ef.pos++;
+    ef.len++;
+    ef.textbuf[ef.len] = '\0';
 
     return 1;
   }
   return 0;
 }
 
-static void text_update_edited(bContext *C, Object *obedit, const eEditFontMode mode)
+static void text_update_edited(const bContext &C, Object &obedit, const eEditFontMode mode)
 {
-  Curve *cu = id_cast<Curve *>(obedit->data);
-  EditFont *ef = cu->editfont;
+  Curve &cu = *id_cast<Curve *>(obedit.data);
+  EditFont &ef = *cu.editfont;
 
-  BLI_assert(ef->len >= 0);
+  BLI_assert(ef.len >= 0);
 
   /* Run update first since it can move the cursor. */
   if (mode == FO_EDIT) {
     /* Re-tessellate. */
-    DEG_id_tag_update(obedit->data, ID_RECALC_GEOMETRY);
+    DEG_id_tag_update(obedit.data, ID_RECALC_GEOMETRY);
   }
   else {
     /* Depsgraph runs above, but since we're not tagging for update, call directly. */
     /* We need evaluated data here. */
-    Depsgraph *depsgraph = CTX_data_ensure_evaluated_depsgraph(C);
-    BKE_vfont_to_curve(DEG_get_evaluated(depsgraph, obedit), mode);
+    const Depsgraph *depsgraph = CTX_data_ensure_evaluated_depsgraph(&C);
+    BKE_vfont_to_curve(*DEG_get_evaluated(depsgraph, &obedit), mode);
   }
 
-  cu->curinfo = ef->textbufinfo[ef->pos ? ef->pos - 1 : 0];
+  cu.curinfo = ef.textbufinfo[ef.pos ? ef.pos - 1 : 0];
 
-  ed::object::material_active_index_set(obedit, cu->curinfo.mat_nr);
+  ed::object::material_active_index_set(obedit, cu.curinfo.mat_nr);
 
-  DEG_id_tag_update(obedit->data, ID_RECALC_SELECT);
-  WM_event_add_notifier(C, NC_GEOM | ND_DATA, obedit->data);
+  DEG_id_tag_update(obedit.data, ID_RECALC_SELECT);
+  WM_event_add_notifier(C, NC_GEOM | ND_DATA, obedit.data);
 }
 
-static int kill_selection(Object *obedit, int ins) /* ins == new character len */
+static int kill_selection(Object &obedit, int ins) /* ins == new character len */
 {
-  Curve *cu = id_cast<Curve *>(obedit->data);
-  EditFont *ef = cu->editfont;
+  Curve &cu = *id_cast<Curve *>(obedit.data);
+  EditFont *ef = cu.editfont;
   int selend, selstart, direction;
   int getfrom;
 
-  direction = BKE_vfont_select_get(cu, &selstart, &selend);
+  direction = BKE_vfont_select_get(cu, selstart, selend);
   if (direction) {
     int size;
     if (ef->pos >= selstart) {
@@ -460,7 +460,7 @@ static int kill_selection(Object *obedit, int ins) /* ins == new character len *
   return direction;
 }
 
-static void font_select_update_primary_clipboard(Object *obedit)
+static void font_select_update_primary_clipboard(Object &obedit)
 {
   if (G.background) {
     return;
@@ -469,7 +469,7 @@ static void font_select_update_primary_clipboard(Object *obedit)
   if ((WM_capabilities_flag() & WM_CAPABILITY_CLIPBOARD_PRIMARY) == 0) {
     return;
   }
-  char *buf = font_select_to_buffer(obedit);
+  const char *buf = font_select_to_buffer(obedit);
   if (buf == nullptr) {
     return;
   }
@@ -483,38 +483,38 @@ static void font_select_update_primary_clipboard(Object *obedit)
 /** \name Generic Paste Functions
  * \{ */
 
-static bool font_paste_wchar(Object *obedit,
+static bool font_paste_wchar(Object &obedit,
                              const char32_t *str,
                              const size_t str_len,
                              /* Optional. */
                              const CharInfo *str_info)
 {
-  Curve *cu = id_cast<Curve *>(obedit->data);
-  EditFont *ef = cu->editfont;
+  Curve &cu = *id_cast<Curve *>(obedit.data);
+  EditFont &ef = *cu.editfont;
   int selend, selstart;
 
-  if (BKE_vfont_select_get(cu, &selstart, &selend) == 0) {
+  if (BKE_vfont_select_get(cu, selstart, selend) == 0) {
     selstart = selend = 0;
   }
 
   /* Verify that the copy buffer => [copy buffer len] + ef->len < MAXTEXT */
-  if ((ef->len + str_len) - (selend - selstart) <= MAXTEXT) {
+  if ((ef.len + str_len) - (selend - selstart) <= MAXTEXT) {
 
     kill_selection(obedit, 0);
 
     if (str_len) {
-      int size = (ef->len * sizeof(*ef->textbuf)) - (ef->pos * sizeof(*ef->textbuf)) +
-                 sizeof(*ef->textbuf);
-      memmove(ef->textbuf + ef->pos + str_len, ef->textbuf + ef->pos, size);
-      memcpy(ef->textbuf + ef->pos, str, str_len * sizeof(*ef->textbuf));
+      int size = (ef.len * sizeof(*ef.textbuf)) - (ef.pos * sizeof(*ef.textbuf)) +
+                 sizeof(*ef.textbuf);
+      memmove(ef.textbuf + ef.pos + str_len, ef.textbuf + ef.pos, size);
+      memcpy(ef.textbuf + ef.pos, str, str_len * sizeof(*ef.textbuf));
 
-      memmove(ef->textbufinfo + ef->pos + str_len,
-              ef->textbufinfo + ef->pos,
-              (ef->len - ef->pos + 1) * sizeof(CharInfo));
+      memmove(ef.textbufinfo + ef.pos + str_len,
+              ef.textbufinfo + ef.pos,
+              (ef.len - ef.pos + 1) * sizeof(CharInfo));
       if (str_info) {
-        const short mat_nr_max = std::max(0, obedit->totcol - 1);
+        const short mat_nr_max = std::max(0, obedit.totcol - 1);
         const CharInfo *info_src = str_info;
-        CharInfo *info_dst = ef->textbufinfo + ef->pos;
+        CharInfo *info_dst = ef.textbufinfo + ef.pos;
 
         for (int i = 0; i < str_len; i++, info_src++, info_dst++) {
           *info_dst = *info_src;
@@ -522,11 +522,11 @@ static bool font_paste_wchar(Object *obedit,
         }
       }
       else {
-        std::fill_n(ef->textbufinfo + ef->pos, str_len, CharInfo{});
+        std::fill_n(ef.textbufinfo + ef.pos, str_len, CharInfo{});
       }
 
-      ef->len += str_len;
-      ef->pos += str_len;
+      ef.len += str_len;
+      ef.pos += str_len;
     }
 
     return true;
@@ -535,9 +535,9 @@ static bool font_paste_wchar(Object *obedit,
   return false;
 }
 
-static bool font_paste_utf8(bContext *C, const char *str, const size_t str_len)
+static bool font_paste_utf8(const bContext *C, const char *str, const size_t str_len)
 {
-  Object *obedit = CTX_data_edit_object(C);
+  Object &obedit = *CTX_data_edit_object(C);
   bool retval;
 
   int tmplen;
@@ -559,15 +559,15 @@ static bool font_paste_utf8(bContext *C, const char *str, const size_t str_len)
 /** \name Generic Copy Functions
  * \{ */
 
-static char *font_select_to_buffer(Object *obedit)
+static char *font_select_to_buffer(Object &obedit)
 {
-  Curve *cu = id_cast<Curve *>(obedit->data);
+  const Curve &cu = *id_cast<Curve *>(obedit.data);
   int selstart, selend;
-  if (!BKE_vfont_select_get(cu, &selstart, &selend)) {
+  if (!BKE_vfont_select_get(cu, selstart, selend)) {
     return nullptr;
   }
-  EditFont *ef = cu->editfont;
-  const char32_t *text_buf = ef->textbuf + selstart;
+  const EditFont &ef = *cu.editfont;
+  const char32_t *text_buf = ef.textbuf + selstart;
   const size_t text_buf_len = selend - selstart;
 
   const size_t len_utf8 = BLI_str_utf32_as_utf8_len_ex(text_buf, text_buf_len + 1);
@@ -582,7 +582,9 @@ static char *font_select_to_buffer(Object *obedit)
 /** \name Paste From File Operator
  * \{ */
 
-static wmOperatorStatus paste_from_file(bContext *C, ReportList *reports, const char *filepath)
+static wmOperatorStatus paste_from_file(const bContext *C,
+                                        ReportList *reports,
+                                        const char *filepath)
 {
   Object *obedit = CTX_data_edit_object(C);
   char *strp;
@@ -597,7 +599,7 @@ static wmOperatorStatus paste_from_file(bContext *C, ReportList *reports, const 
   strp[filelen] = 0;
 
   if (font_paste_utf8(C, strp, filelen)) {
-    text_update_edited(C, obedit, FO_EDIT);
+    text_update_edited(*C, *obedit, FO_EDIT);
     retval = OPERATOR_FINISHED;
   }
   else {
@@ -613,7 +615,7 @@ static wmOperatorStatus paste_from_file(bContext *C, ReportList *reports, const 
 static wmOperatorStatus paste_from_file_exec(bContext *C, wmOperator *op)
 {
   if (op->flag & OP_IS_INVOKE) {
-    if (!WM_operator_poll_or_report_error(C, op->type, op->reports)) {
+    if (!WM_operator_poll_or_report_error(*C, *op->type, op->reports)) {
       return OPERATOR_CANCELLED;
     }
   }
@@ -652,7 +654,7 @@ void FONT_OT_text_paste_from_file(wmOperatorType *ot)
   ot->flag = OPTYPE_REGISTER | OPTYPE_UNDO;
 
   /* properties */
-  WM_operator_properties_filesel(ot,
+  WM_operator_properties_filesel(*ot,
                                  FILE_TYPE_FOLDER | FILE_TYPE_TEXT,
                                  FILE_SPECIAL,
                                  FILE_OPENFILE,
@@ -669,8 +671,8 @@ void FONT_OT_text_paste_from_file(wmOperatorType *ot)
 
 static void text_insert_unicode_cancel(bContext *C, void *arg_block, void * /*arg2*/)
 {
-  ui::Block *block = static_cast<ui::Block *>(arg_block);
-  popup_block_close(C, CTX_wm_window(C), block);
+  ui::Block &block = *static_cast<ui::Block *>(arg_block);
+  popup_block_close(*C, CTX_wm_window(*C), block);
 }
 
 static void text_insert_unicode_confirm(bContext *C, void *arg_block, void *arg_string)
@@ -680,7 +682,7 @@ static void text_insert_unicode_confirm(bContext *C, void *arg_block, void *arg_
 
   if (edit_string[0] == 0) {
     /* Blank text is probably purposeful closure. */
-    popup_block_close(C, CTX_wm_window(C), block);
+    popup_block_close(*C, CTX_wm_window(*C), *block);
     return;
   }
 
@@ -689,10 +691,10 @@ static void text_insert_unicode_confirm(bContext *C, void *arg_block, void *arg_
     Object *obedit = CTX_data_edit_object(C);
     if (obedit) {
       const char32_t utf32[2] = {val, 0};
-      font_paste_wchar(obedit, utf32, 1, nullptr);
-      text_update_edited(C, obedit, FO_EDIT);
+      font_paste_wchar(*obedit, utf32, 1, nullptr);
+      text_update_edited(*C, *obedit, FO_EDIT);
     }
-    popup_block_close(C, CTX_wm_window(C), block);
+    popup_block_close(*C, CTX_wm_window(*C), *block);
   }
   else {
     /* Invalid. Clear text and keep dialog open. */
@@ -702,12 +704,12 @@ static void text_insert_unicode_confirm(bContext *C, void *arg_block, void *arg_
 
 static ui::Block *wm_block_insert_unicode_create(bContext *C, ARegion *region, void *arg_string)
 {
-  ui::Block *block = block_begin(C, region, __func__, ui::EmbossType::Emboss);
+  ui::Block &block = *block_begin(*C, region, __func__, ui::EmbossType::Emboss);
   char *edit_string = static_cast<char *>(arg_string);
 
   ui::block_theme_style_set(block, ui::BLOCK_THEME_STYLE_POPUP);
   ui::block_flag_enable(block, ui::BLOCK_KEEP_OPEN | ui::BLOCK_NO_WIN_CLIP | ui::BLOCK_NUMSELECT);
-  const uiStyle *style = ui::style_get_dpi();
+  const uiStyle &style = *ui::style_get_dpi();
   ui::Layout &layout = ui::block_layout(block,
                                         ui::LayoutDirection::Vertical,
                                         ui::LayoutType::Panel,
@@ -718,10 +720,10 @@ static ui::Block *wm_block_insert_unicode_create(bContext *C, ARegion *region, v
                                         0,
                                         style);
 
-  uiItemL_ex(&layout, IFACE_("Insert Unicode Character"), ICON_NONE, true, false);
+  uiItemL_ex(layout, IFACE_("Insert Unicode Character"), ICON_NONE, true, false);
   layout.label(RPT_("Enter a Unicode codepoint hex value"), ICON_NONE);
 
-  ui::Button *text_but = uiDefBut(block,
+  ui::Button &text_but = uiDefBut(&block,
                                   ui::ButtonType::Text,
                                   "",
                                   0,
@@ -734,7 +736,7 @@ static ui::Block *wm_block_insert_unicode_create(bContext *C, ARegion *region, v
                                   TIP_("Unicode codepoint hex value"));
   button_flag_enable(text_but, ui::BUT_ACTIVATE_ON_INIT);
   /* Hitting Enter in the text input is treated the same as clicking the Confirm button. */
-  button_func_set(text_but, text_insert_unicode_confirm, block, edit_string);
+  button_func_set(text_but, text_insert_unicode_confirm, &block, edit_string);
 
   layout.separator();
 
@@ -752,7 +754,7 @@ static ui::Block *wm_block_insert_unicode_create(bContext *C, ARegion *region, v
   split.column(false);
 
   if (windows_layout) {
-    confirm = uiDefIconTextBut(block,
+    confirm = uiDefIconTextBut(&block,
                                ui::ButtonType::But,
                                0,
                                IFACE_("Insert"),
@@ -766,11 +768,11 @@ static ui::Block *wm_block_insert_unicode_create(bContext *C, ARegion *region, v
   }
 
   cancel = uiDefIconTextBut(
-      block, ui::ButtonType::But, 0, IFACE_("Cancel"), 0, 0, 0, UI_UNIT_Y, nullptr, std::nullopt);
+      &block, ui::ButtonType::But, 0, IFACE_("Cancel"), 0, 0, 0, UI_UNIT_Y, nullptr, std::nullopt);
 
   if (!windows_layout) {
     split.column(false);
-    confirm = uiDefIconTextBut(block,
+    confirm = uiDefIconTextBut(&block,
                                ui::ButtonType::But,
                                0,
                                IFACE_("Insert"),
@@ -783,18 +785,18 @@ static ui::Block *wm_block_insert_unicode_create(bContext *C, ARegion *region, v
   }
 
   block_func_set(block, nullptr, nullptr, nullptr);
-  button_func_set(confirm, text_insert_unicode_confirm, block, edit_string);
-  button_func_set(cancel, text_insert_unicode_cancel, block, nullptr);
-  button_drawflag_disable(confirm, ui::BUT_TEXT_LEFT);
-  button_drawflag_disable(cancel, ui::BUT_TEXT_LEFT);
-  button_flag_enable(confirm, ui::BUT_ACTIVE_DEFAULT);
+  button_func_set(*confirm, text_insert_unicode_confirm, &block, edit_string);
+  button_func_set(*cancel, text_insert_unicode_cancel, &block, nullptr);
+  button_drawflag_disable(*confirm, ui::BUT_TEXT_LEFT);
+  button_drawflag_disable(*cancel, ui::BUT_TEXT_LEFT);
+  button_flag_enable(*confirm, ui::BUT_ACTIVE_DEFAULT);
 
   int bounds_offset[2];
   bounds_offset[0] = layout.width() * -0.2f;
   bounds_offset[1] = UI_UNIT_Y * 2.5;
   block_bounds_set_popup(block, 7 * UI_SCALE_FAC, bounds_offset);
 
-  return block;
+  return &block;
 }
 
 static wmOperatorStatus text_insert_unicode_invoke(bContext *C,
@@ -803,7 +805,7 @@ static wmOperatorStatus text_insert_unicode_invoke(bContext *C,
 {
   char *edit_string = MEM_new_array_uninitialized<char>(24, __func__);
   edit_string[0] = 0;
-  popup_block_invoke_ex(C, wm_block_insert_unicode_create, edit_string, MEM_delete_void, false);
+  popup_block_invoke_ex(*C, wm_block_insert_unicode_create, edit_string, MEM_delete_void, false);
   return OPERATOR_FINISHED;
 }
 
@@ -828,15 +830,15 @@ void FONT_OT_text_insert_unicode(wmOperatorType *ot)
 /** \name Text To Object
  * \{ */
 
-static void txt_add_object(bContext *C,
+static void txt_add_object(const bContext &C,
                            const TextLine *firstline,
                            int totline,
                            const float offset[3])
 {
-  Main *bmain = CTX_data_main(C);
-  Depsgraph *depsgraph = CTX_data_ensure_evaluated_depsgraph(C);
-  Scene *scene = CTX_data_scene(C);
-  ViewLayer *view_layer = CTX_data_view_layer(C);
+  Main &bmain = *CTX_data_main(&C);
+  Depsgraph *depsgraph = CTX_data_ensure_evaluated_depsgraph(&C);
+  Scene *scene = CTX_data_scene(&C);
+  ViewLayer *view_layer = CTX_data_view_layer(&C);
   Curve *cu;
   Object *obedit;
   Object *object;
@@ -846,19 +848,19 @@ static void txt_add_object(bContext *C,
   int a;
   const float rot[3] = {0.0f, 0.0f, 0.0f};
 
-  obedit = BKE_object_add(bmain, scene, view_layer, OB_FONT, nullptr);
-  BKE_view_layer_synced_ensure(*bmain, scene, view_layer);
+  obedit = BKE_object_add(&bmain, scene, view_layer, OB_FONT, nullptr);
+  BKE_view_layer_synced_ensure(bmain, scene, view_layer);
   object = BKE_view_layer_active_object_get(view_layer);
 
   /* seems to assume view align ? TODO: look into this, could be an operator option. */
-  ed::object::init_transform_on_add(object, nullptr, rot);
+  ed::object::init_transform_on_add(*object, nullptr, rot);
 
-  BKE_object_where_is_calc(depsgraph, scene, obedit);
+  BKE_object_where_is_calc(depsgraph, scene, *obedit);
 
   add_v3_v3(obedit->loc, offset);
 
   cu = id_cast<Curve *>(obedit->data);
-  cu->vfont = BKE_vfont_builtin_ensure();
+  cu->vfont = &BKE_vfont_builtin_ensure();
   id_us_plus(&cu->vfont->id);
 
   for (tmp = firstline, a = 0; nbytes < MAXTEXT && a < totline; tmp = tmp->next, a++) {
@@ -906,10 +908,10 @@ static void txt_add_object(bContext *C,
   WM_event_add_notifier(C, NC_OBJECT | NA_ADDED, obedit);
 }
 
-void ED_text_to_object(bContext *C, const Text *text, const bool split_lines)
+void ED_text_to_object(const bContext &C, const Text *text, const bool split_lines)
 {
-  Main *bmain = CTX_data_main(C);
-  RegionView3D *rv3d = CTX_wm_region_view3d(C);
+  Main *bmain = CTX_data_main(&C);
+  const RegionView3D *rv3d = CTX_wm_region_view3d(C);
   float offset[3];
   int linenum = 0;
 
@@ -965,14 +967,14 @@ static const EnumPropertyItem style_items[] = {
     {0, nullptr, 0, nullptr, nullptr},
 };
 
-static wmOperatorStatus set_style(bContext *C, const eCharInfoFlag style, const bool clear)
+static wmOperatorStatus set_style(const bContext *C, const eCharInfoFlag style, const bool clear)
 {
-  Object *obedit = CTX_data_edit_object(C);
-  Curve *cu = id_cast<Curve *>(obedit->data);
-  EditFont *ef = cu->editfont;
+  Object &obedit = *CTX_data_edit_object(C);
+  Curve &cu = *id_cast<Curve *>(obedit.data);
+  EditFont *ef = cu.editfont;
   int i, selstart, selend;
 
-  if (!BKE_vfont_select_get(cu, &selstart, &selend)) {
+  if (!BKE_vfont_select_get(cu, selstart, selend)) {
     return OPERATOR_CANCELLED;
   }
 
@@ -985,8 +987,8 @@ static wmOperatorStatus set_style(bContext *C, const eCharInfoFlag style, const 
     }
   }
 
-  DEG_id_tag_update(obedit->data, ID_RECALC_GEOMETRY);
-  WM_event_add_notifier(C, NC_GEOM | ND_DATA, obedit->data);
+  DEG_id_tag_update(obedit.data, ID_RECALC_GEOMETRY);
+  WM_event_add_notifier(*C, NC_GEOM | ND_DATA, obedit.data);
 
   return OPERATOR_FINISHED;
 }
@@ -1027,14 +1029,14 @@ void FONT_OT_style_set(wmOperatorType *ot)
 
 static wmOperatorStatus toggle_style_exec(bContext *C, wmOperator *op)
 {
-  Object *obedit = CTX_data_edit_object(C);
-  Curve *cu = id_cast<Curve *>(obedit->data);
+  Object &obedit = *CTX_data_edit_object(C);
+  Curve &cu = *id_cast<Curve *>(obedit.data);
   int clear, selstart, selend;
 
   const eCharInfoFlag style = RNA_enum_get<eCharInfoFlag>(op->ptr, "style");
-  cu->curinfo.flag ^= style;
-  if (BKE_vfont_select_get(cu, &selstart, &selend)) {
-    clear = (cu->curinfo.flag & style) == eCharInfoFlag{};
+  cu.curinfo.flag ^= style;
+  if (BKE_vfont_select_get(cu, selstart, selend)) {
+    clear = (cu.curinfo.flag & style) == eCharInfoFlag{};
     return set_style(C, style, clear);
   }
   return OPERATOR_CANCELLED;
@@ -1067,16 +1069,16 @@ void FONT_OT_style_toggle(wmOperatorType *ot)
 
 static wmOperatorStatus font_select_all_exec(bContext *C, wmOperator * /*op*/)
 {
-  Object *obedit = CTX_data_edit_object(C);
-  Curve *cu = id_cast<Curve *>(obedit->data);
-  EditFont *ef = cu->editfont;
+  Object &obedit = *CTX_data_edit_object(C);
+  Curve &cu = *id_cast<Curve *>(obedit.data);
+  EditFont &ef = *cu.editfont;
 
-  if (ef->len) {
-    ef->selstart = 1;
-    ef->selend = ef->len;
-    ef->pos = ef->len;
+  if (ef.len) {
+    ef.selstart = 1;
+    ef.selend = ef.len;
+    ef.pos = ef.len;
 
-    text_update_edited(C, obedit, FO_SELCHANGE);
+    text_update_edited(*C, obedit, FO_SELCHANGE);
     font_select_update_primary_clipboard(obedit);
 
     return OPERATOR_FINISHED;
@@ -1105,20 +1107,20 @@ void FONT_OT_select_all(wmOperatorType *ot)
 /** \name Copy Text Operator
  * \{ */
 
-static void copy_selection(Object *obedit)
+static void copy_selection(Object &obedit)
 {
-  Curve *cu = id_cast<Curve *>(obedit->data);
+  const Curve &cu = *id_cast<Curve *>(obedit.data);
   int selstart, selend;
 
-  if (BKE_vfont_select_get(cu, &selstart, &selend)) {
-    EditFont *ef = cu->editfont;
+  if (BKE_vfont_select_get(cu, selstart, selend)) {
+    const EditFont &ef = *cu.editfont;
     char *buf = nullptr;
     char32_t *text_buf;
     size_t len_utf8;
 
     /* internal clipboard (for style) */
     BKE_vfont_clipboard_set(
-        ef->textbuf + selstart, ef->textbufinfo + selstart, selend - selstart + 1);
+        ef.textbuf + selstart, ef.textbufinfo + selstart, selend - selstart + 1);
     BKE_vfont_clipboard_get(&text_buf, nullptr, &len_utf8, nullptr);
 
     /* system clipboard */
@@ -1133,7 +1135,7 @@ static void copy_selection(Object *obedit)
 
 static wmOperatorStatus copy_text_exec(bContext *C, wmOperator * /*op*/)
 {
-  Object *obedit = CTX_data_edit_object(C);
+  Object &obedit = *CTX_data_edit_object(C);
 
   copy_selection(obedit);
 
@@ -1160,18 +1162,18 @@ void FONT_OT_text_copy(wmOperatorType *ot)
 
 static wmOperatorStatus cut_text_exec(bContext *C, wmOperator * /*op*/)
 {
-  Object *obedit = CTX_data_edit_object(C);
-  Curve *cu = id_cast<Curve *>(obedit->data);
+  Object &obedit = *CTX_data_edit_object(C);
+  const Curve &cu = *id_cast<Curve *>(obedit.data);
   int selstart, selend;
 
-  if (!BKE_vfont_select_get(cu, &selstart, &selend)) {
+  if (!BKE_vfont_select_get(cu, selstart, selend)) {
     return OPERATOR_CANCELLED;
   }
 
   copy_selection(obedit);
   kill_selection(obedit, 0);
 
-  text_update_edited(C, obedit, FO_EDIT);
+  text_update_edited(*C, obedit, FO_EDIT);
 
   return OPERATOR_FINISHED;
 }
@@ -1197,7 +1199,7 @@ void FONT_OT_text_cut(wmOperatorType *ot)
 /** \name Paste Text Operator
  * \{ */
 
-static bool paste_selection(Object *obedit, ReportList *reports)
+static bool paste_selection(Object &obedit, ReportList *reports)
 {
   char32_t *text_buf;
   CharInfo *info_buf;
@@ -1230,7 +1232,7 @@ static wmOperatorStatus paste_text_exec(bContext *C, wmOperator *op)
   } clipboard_system = {nullptr}, clipboard_vfont = {nullptr};
 
   /* No need for UTF8 validation as the conversion handles invalid sequences gracefully. */
-  clipboard_system.buf = WM_clipboard_text_get(selection, false, &clipboard_system.len);
+  clipboard_system.buf = WM_clipboard_text_get(selection, false, clipboard_system.len);
 
   if (clipboard_system.buf == nullptr) {
     return OPERATOR_CANCELLED;
@@ -1250,13 +1252,13 @@ static wmOperatorStatus paste_text_exec(bContext *C, wmOperator *op)
   }
 
   if (clipboard_vfont.buf && STREQ(clipboard_vfont.buf, clipboard_system.buf)) {
-    retval = paste_selection(obedit, op->reports) ? OPERATOR_FINISHED : OPERATOR_CANCELLED;
+    retval = paste_selection(*obedit, op->reports) ? OPERATOR_FINISHED : OPERATOR_CANCELLED;
   }
   else {
     if ((clipboard_system.len <= MAXTEXT) &&
         font_paste_utf8(C, clipboard_system.buf, clipboard_system.len))
     {
-      text_update_edited(C, obedit, FO_EDIT);
+      text_update_edited(*C, *obedit, FO_EDIT);
       retval = OPERATOR_FINISHED;
     }
     else {
@@ -1269,7 +1271,7 @@ static wmOperatorStatus paste_text_exec(bContext *C, wmOperator *op)
   }
 
   if (retval != OPERATOR_CANCELLED) {
-    text_update_edited(C, obedit, FO_EDIT);
+    text_update_edited(*C, *obedit, FO_EDIT);
   }
 
   /* cleanup */
@@ -1333,15 +1335,15 @@ static const EnumPropertyItem move_type_items[] = {
  * where horizontal motion drops the selection and places the cursor at the selection bounds
  * (based on the motion direction) instead of moving the cursor.
  */
-static bool move_cursor_drop_select(Object *obedit, int dir)
+static bool move_cursor_drop_select(Object &obedit, int dir)
 {
-  Curve *cu = id_cast<Curve *>(obedit->data);
+  Curve &cu = *id_cast<Curve *>(obedit.data);
   int selstart, selend;
-  if (!BKE_vfont_select_get(cu, &selstart, &selend)) {
+  if (!BKE_vfont_select_get(cu, selstart, selend)) {
     return false;
   }
 
-  EditFont *ef = cu->editfont;
+  EditFont *ef = cu.editfont;
   if (dir == -1) {
     ef->pos = selstart;
   }
@@ -1356,12 +1358,12 @@ static bool move_cursor_drop_select(Object *obedit, int dir)
   return true;
 }
 
-static wmOperatorStatus move_cursor(bContext *C, int type, const bool select)
+static wmOperatorStatus move_cursor(const bContext *C, int type, const bool select)
 {
-  Depsgraph *depsgraph = CTX_data_ensure_evaluated_depsgraph(C);
-  Object *obedit = CTX_data_edit_object(C);
-  Curve *cu = id_cast<Curve *>(obedit->data);
-  EditFont *ef = cu->editfont;
+  const Depsgraph *depsgraph = CTX_data_ensure_evaluated_depsgraph(C);
+  Object &obedit = *CTX_data_edit_object(C);
+  Curve &cu = *id_cast<Curve *>(obedit.data);
+  EditFont *ef = cu.editfont;
   int cursmove = -1;
 
   if ((select) && (ef->selstart == 0)) {
@@ -1393,7 +1395,7 @@ static wmOperatorStatus move_cursor(bContext *C, int type, const bool select)
       else {
         int pos = ef->pos;
         BLI_str_cursor_step_utf32(
-            ef->textbuf, ef->len, &pos, STRCUR_DIR_PREV, STRCUR_JUMP_DELIM, true);
+            ef->textbuf, ef->len, pos, STRCUR_DIR_PREV, STRCUR_JUMP_DELIM, true);
         ef->pos = pos;
         cursmove = FO_CURS;
       }
@@ -1407,7 +1409,7 @@ static wmOperatorStatus move_cursor(bContext *C, int type, const bool select)
       else {
         int pos = ef->pos;
         BLI_str_cursor_step_utf32(
-            ef->textbuf, ef->len, &pos, STRCUR_DIR_NEXT, STRCUR_JUMP_DELIM, true);
+            ef->textbuf, ef->len, pos, STRCUR_DIR_NEXT, STRCUR_JUMP_DELIM, true);
         ef->pos = pos;
         cursmove = FO_CURS;
       }
@@ -1419,7 +1421,7 @@ static wmOperatorStatus move_cursor(bContext *C, int type, const bool select)
         cursmove = FO_CURS;
       }
       else {
-        BLI_str_cursor_step_prev_utf32(ef->textbuf, ef->len, &ef->pos);
+        BLI_str_cursor_step_prev_utf32(ef->textbuf, ef->len, ef->pos);
         cursmove = FO_CURS;
       }
       break;
@@ -1429,7 +1431,7 @@ static wmOperatorStatus move_cursor(bContext *C, int type, const bool select)
         cursmove = FO_CURS;
       }
       else {
-        BLI_str_cursor_step_next_utf32(ef->textbuf, ef->len, &ef->pos);
+        BLI_str_cursor_step_next_utf32(ef->textbuf, ef->len, ef->pos);
         cursmove = FO_CURS;
       }
       break;
@@ -1468,14 +1470,14 @@ static wmOperatorStatus move_cursor(bContext *C, int type, const bool select)
   /* apply vertical cursor motion to position immediately
    * otherwise the selection will lag behind */
   if (FO_CURS_IS_MOTION(cursmove)) {
-    BKE_vfont_to_curve(DEG_get_evaluated(depsgraph, obedit), eEditFontMode(cursmove));
+    BKE_vfont_to_curve(*DEG_get_evaluated(depsgraph, &obedit), eEditFontMode(cursmove));
     cursmove = FO_CURS;
   }
 
   if (select == 0) {
     if (ef->selstart) {
       ef->selstart = ef->selend = 0;
-      BKE_vfont_to_curve(DEG_get_evaluated(depsgraph, obedit), FO_SELCHANGE);
+      BKE_vfont_to_curve(*DEG_get_evaluated(depsgraph, &obedit), FO_SELCHANGE);
     }
   }
 
@@ -1484,7 +1486,7 @@ static wmOperatorStatus move_cursor(bContext *C, int type, const bool select)
     font_select_update_primary_clipboard(obedit);
   }
 
-  text_update_edited(C, obedit, eEditFontMode(cursmove));
+  text_update_edited(*C, obedit, eEditFontMode(cursmove));
 
   return OPERATOR_FINISHED;
 }
@@ -1558,14 +1560,14 @@ void FONT_OT_move_select(wmOperatorType *ot)
 
 static wmOperatorStatus change_spacing_exec(bContext *C, wmOperator *op)
 {
-  Object *obedit = CTX_data_edit_object(C);
-  Curve *cu = id_cast<Curve *>(obedit->data);
-  EditFont *ef = cu->editfont;
+  Object &obedit = *CTX_data_edit_object(C);
+  Curve &cu = *id_cast<Curve *>(obedit.data);
+  EditFont *ef = cu.editfont;
   float kern, delta = RNA_float_get(op->ptr, "delta");
   int selstart, selend;
   bool changed = false;
 
-  const bool has_select = BKE_vfont_select_get(cu, &selstart, &selend);
+  const bool has_select = BKE_vfont_select_get(cu, selstart, selend);
   if (has_select) {
     selstart -= 1;
   }
@@ -1584,7 +1586,7 @@ static wmOperatorStatus change_spacing_exec(bContext *C, wmOperator *op)
   }
 
   if (changed) {
-    text_update_edited(C, obedit, FO_EDIT);
+    text_update_edited(*C, obedit, FO_EDIT);
 
     return OPERATOR_FINISHED;
   }
@@ -1625,26 +1627,26 @@ void FONT_OT_change_spacing(wmOperatorType *ot)
 
 static wmOperatorStatus change_character_exec(bContext *C, wmOperator *op)
 {
-  Object *obedit = CTX_data_edit_object(C);
-  Curve *cu = id_cast<Curve *>(obedit->data);
-  EditFont *ef = cu->editfont;
+  Object &obedit = *CTX_data_edit_object(C);
+  Curve &cu = *id_cast<Curve *>(obedit.data);
+  EditFont &ef = *cu.editfont;
   int character, delta = RNA_int_get(op->ptr, "delta");
 
-  if (ef->pos <= 0) {
+  if (ef.pos <= 0) {
     return OPERATOR_CANCELLED;
   }
 
-  character = ef->textbuf[ef->pos - 1];
+  character = ef.textbuf[ef.pos - 1];
   character += delta;
   CLAMP(character, 0, 255);
 
-  if (ELEM(character, 0, ef->textbuf[ef->pos - 1])) {
+  if (ELEM(character, 0, ef.textbuf[ef.pos - 1])) {
     return OPERATOR_CANCELLED;
   }
 
-  ef->textbuf[ef->pos - 1] = character;
+  ef.textbuf[ef.pos - 1] = character;
 
-  text_update_edited(C, obedit, FO_EDIT);
+  text_update_edited(*C, obedit, FO_EDIT);
 
   return OPERATOR_FINISHED;
 }
@@ -1683,15 +1685,15 @@ void FONT_OT_change_character(wmOperatorType *ot)
 
 static wmOperatorStatus line_break_exec(bContext *C, wmOperator * /*op*/)
 {
-  Object *obedit = CTX_data_edit_object(C);
-  Curve *cu = id_cast<Curve *>(obedit->data);
-  EditFont *ef = cu->editfont;
+  Object &obedit = *CTX_data_edit_object(C);
+  Curve &cu = *id_cast<Curve *>(obedit.data);
+  EditFont &ef = *cu.editfont;
 
   insert_into_textbuf(obedit, '\n');
 
-  ef->selstart = ef->selend = 0;
+  ef.selstart = ef.selend = 0;
 
-  text_update_edited(C, obedit, FO_EDIT);
+  text_update_edited(*C, obedit, FO_EDIT);
 
   return OPERATOR_FINISHED;
 }
@@ -1731,23 +1733,23 @@ static const EnumPropertyItem delete_type_items[] = {
 static wmOperatorStatus delete_exec(bContext *C, wmOperator *op)
 {
 #ifdef WITH_INPUT_IME
-  if (const std::optional<wmOperatorStatus> status = WM_operator_IME_edit_maybe(C)) {
+  if (const std::optional<wmOperatorStatus> status = WM_operator_IME_edit_maybe(*C)) {
     return *status;
   }
 #endif
 
-  Object *obedit = CTX_data_edit_object(C);
-  Curve *cu = id_cast<Curve *>(obedit->data);
-  EditFont *ef = cu->editfont;
+  Object &obedit = *CTX_data_edit_object(C);
+  Curve &cu = *id_cast<Curve *>(obedit.data);
+  EditFont &ef = *cu.editfont;
   int selstart, selend, type = RNA_enum_get(op->ptr, "type");
   int range[2] = {0, 0};
   bool has_select = false;
 
-  if (ef->len == 0) {
+  if (ef.len == 0) {
     return OPERATOR_CANCELLED;
   }
 
-  if (BKE_vfont_select_get(cu, &selstart, &selend)) {
+  if (BKE_vfont_select_get(cu, selstart, selend)) {
     if (type == DEL_NEXT_SEL) {
       type = DEL_SELECTION;
     }
@@ -1772,39 +1774,37 @@ static wmOperatorStatus delete_exec(bContext *C, wmOperator *op)
       }
       break;
     case DEL_PREV_CHAR:
-      if (ef->pos <= 0) {
+      if (ef.pos <= 0) {
         return OPERATOR_CANCELLED;
       }
 
-      range[1] = ef->pos;
-      BLI_str_cursor_step_prev_utf32(ef->textbuf, ef->len, &ef->pos);
-      range[0] = ef->pos;
+      range[1] = ef.pos;
+      BLI_str_cursor_step_prev_utf32(ef.textbuf, ef.len, ef.pos);
+      range[0] = ef.pos;
       break;
     case DEL_NEXT_CHAR:
-      if (ef->pos >= ef->len) {
+      if (ef.pos >= ef.len) {
         return OPERATOR_CANCELLED;
       }
 
-      range[0] = ef->pos;
-      range[1] = ef->pos;
-      BLI_str_cursor_step_next_utf32(ef->textbuf, ef->len, &range[1]);
+      range[0] = ef.pos;
+      range[1] = ef.pos;
+      BLI_str_cursor_step_next_utf32(ef.textbuf, ef.len, range[1]);
       break;
     case DEL_NEXT_WORD: {
-      int pos = ef->pos;
-      BLI_str_cursor_step_utf32(
-          ef->textbuf, ef->len, &pos, STRCUR_DIR_NEXT, STRCUR_JUMP_DELIM, true);
-      range[0] = ef->pos;
+      int pos = ef.pos;
+      BLI_str_cursor_step_utf32(ef.textbuf, ef.len, pos, STRCUR_DIR_NEXT, STRCUR_JUMP_DELIM, true);
+      range[0] = ef.pos;
       range[1] = pos;
       break;
     }
 
     case DEL_PREV_WORD: {
-      int pos = ef->pos;
-      BLI_str_cursor_step_utf32(
-          ef->textbuf, ef->len, &pos, STRCUR_DIR_PREV, STRCUR_JUMP_DELIM, true);
+      int pos = ef.pos;
+      BLI_str_cursor_step_utf32(ef.textbuf, ef.len, pos, STRCUR_DIR_PREV, STRCUR_JUMP_DELIM, true);
       range[0] = pos;
-      range[1] = ef->pos;
-      ef->pos = pos;
+      range[1] = ef.pos;
+      ef.pos = pos;
       break;
     }
     default:
@@ -1814,36 +1814,35 @@ static wmOperatorStatus delete_exec(bContext *C, wmOperator *op)
   if (range[0] != range[1]) {
     BLI_assert(range[0] < range[1]);
     int len_remove = range[1] - range[0];
-    int len_tail = ef->len - range[1];
+    int len_tail = ef.len - range[1];
     if (has_select) {
       for (int i = 0; i < 2; i++) {
-        int *sel = i ? &ef->selend : &ef->selstart;
-        if (*sel <= range[0]) {
+        int &sel = *(i ? &ef.selend : &ef.selstart);
+        if (sel <= range[0]) {
           /* pass */
         }
-        else if (*sel >= range[1]) {
-          *sel -= len_remove;
+        else if (sel >= range[1]) {
+          sel -= len_remove;
         }
         else {
-          BLI_assert(*sel < range[1]);
+          BLI_assert(sel < range[1]);
           /* pass */
-          *sel = range[0];
+          sel = range[0];
         }
       }
     }
 
-    memmove(&ef->textbuf[range[0]], &ef->textbuf[range[1]], sizeof(*ef->textbuf) * len_tail);
-    memmove(&ef->textbufinfo[range[0]],
-            &ef->textbufinfo[range[1]],
-            sizeof(*ef->textbufinfo) * len_tail);
+    memmove(&ef.textbuf[range[0]], &ef.textbuf[range[1]], sizeof(*ef.textbuf) * len_tail);
+    memmove(
+        &ef.textbufinfo[range[0]], &ef.textbufinfo[range[1]], sizeof(*ef.textbufinfo) * len_tail);
 
-    ef->len -= len_remove;
-    ef->textbuf[ef->len] = '\0';
+    ef.len -= len_remove;
+    ef.textbuf[ef.len] = '\0';
 
     BKE_vfont_select_clamp(cu);
   }
 
-  text_update_edited(C, obedit, FO_EDIT);
+  text_update_edited(*C, obedit, FO_EDIT);
 
   return OPERATOR_FINISHED;
 }
@@ -1895,22 +1894,22 @@ static wmOperatorStatus insert_text_exec(bContext *C, wmOperator *op)
 
   int inserted_len = 0;
   for (a = 0; a < len; a++) {
-    inserted_len += insert_into_textbuf(obedit, inserted_text[a]);
+    inserted_len += insert_into_textbuf(*obedit, inserted_text[a]);
   }
 
   MEM_delete(inserted_text);
 
-  kill_selection(obedit, inserted_len);
-  text_update_edited(C, obedit, FO_EDIT);
+  kill_selection(*obedit, inserted_len);
+  text_update_edited(*C, *obedit, FO_EDIT);
 
   return OPERATOR_FINISHED;
 }
 
 static wmOperatorStatus insert_text_invoke(bContext *C, wmOperator *op, const wmEvent *event)
 {
-  Object *obedit = CTX_data_edit_object(C);
-  Curve *cu = id_cast<Curve *>(obedit->data);
-  EditFont *ef = cu->editfont;
+  Object &obedit = *CTX_data_edit_object(C);
+  Curve &cu = *id_cast<Curve *>(obedit.data);
+  EditFont *ef = cu.editfont;
   static bool accentcode = false;
   const bool alt = event->modifier & KM_ALT;
   const bool shift = event->modifier & KM_SHIFT;
@@ -1938,7 +1937,7 @@ static wmOperatorStatus insert_text_invoke(bContext *C, wmOperator *op, const wm
 
 #ifdef WITH_INPUT_IME
   if (const std::optional<wmOperatorStatus> status = WM_operator_IME_insert_maybe(
-          C, op, event, "text"))
+          *C, op, event, "text"))
   {
     return *status;
   }
@@ -1957,7 +1956,7 @@ static wmOperatorStatus insert_text_invoke(bContext *C, wmOperator *op, const wm
       /* Handle case like TAB ('\t'). */
       inserted_text[0] = insert_char_override;
       insert_into_textbuf(obedit, insert_char_override);
-      text_update_edited(C, obedit, FO_EDIT);
+      text_update_edited(*C, obedit, FO_EDIT);
     }
     else {
       BLI_assert(event->utf8_buf[0]);
@@ -1980,7 +1979,7 @@ static wmOperatorStatus insert_text_invoke(bContext *C, wmOperator *op, const wm
       }
 
       kill_selection(obedit, inserted_len);
-      text_update_edited(C, obedit, FO_EDIT);
+      text_update_edited(*C, obedit, FO_EDIT);
     }
   }
   else {
@@ -2029,69 +2028,71 @@ void FONT_OT_text_insert(wmOperatorType *ot)
 /** \name Font Selection Operator
  * \{ */
 
-static int font_cursor_text_index_from_event(bContext *C, Object *obedit, const wmEvent *event)
+static int font_cursor_text_index_from_event(const bContext &C,
+                                             Object &obedit,
+                                             const wmEvent &event)
 {
   /* Calculate a plane from the text object's orientation. */
   float plane[4];
   plane_from_point_normal_v3(
-      plane, obedit->object_to_world().location(), obedit->object_to_world().ptr()[2]);
+      plane, obedit.object_to_world().location(), obedit.object_to_world().ptr()[2]);
 
   /* Convert Mouse location in region to 3D location in world space. */
-  float mal_fl[2] = {float(event->mval[0]), float(event->mval[1])};
+  float mal_fl[2] = {float(event.mval[0]), float(event.mval[1])};
   float mouse_loc[3];
-  ED_view3d_win_to_3d_on_plane(CTX_wm_region(C), plane, mal_fl, true, mouse_loc);
+  ED_view3d_win_to_3d_on_plane(*CTX_wm_region(C), plane, mal_fl, true, mouse_loc);
 
   /* Convert to object space and scale by font size. */
-  mul_m4_v3(obedit->world_to_object().ptr(), mouse_loc);
+  mul_m4_v3(obedit.world_to_object().ptr(), mouse_loc);
 
   const float2 cursor_location = {mouse_loc[0], mouse_loc[1]};
   return BKE_vfont_cursor_to_text_index(obedit, cursor_location);
 }
 
-static void font_cursor_set_apply(bContext *C, const wmEvent *event)
+static void font_cursor_set_apply(const bContext &C, const wmEvent &event)
 {
-  Depsgraph *depsgraph = CTX_data_ensure_evaluated_depsgraph(C);
-  Object *ob = DEG_get_evaluated(depsgraph, CTX_data_active_object(C));
-  Curve *cu = id_cast<Curve *>(ob->data);
-  EditFont *ef = cu->editfont;
-  BLI_assert(ef->len >= 0);
+  const Depsgraph *depsgraph = CTX_data_ensure_evaluated_depsgraph(&C);
+  Object &ob = *DEG_get_evaluated(depsgraph, CTX_data_active_object(&C));
+  Curve &cu = *id_cast<Curve *>(ob.data);
+  EditFont &ef = *cu.editfont;
+  BLI_assert(ef.len >= 0);
 
   const int string_offset = font_cursor_text_index_from_event(C, ob, event);
 
-  if (string_offset > ef->len || string_offset < 0) {
+  if (string_offset > ef.len || string_offset < 0) {
     return;
   }
 
-  cu->curinfo = ef->textbufinfo[ef->pos ? ef->pos - 1 : 0];
+  cu.curinfo = ef.textbufinfo[ef.pos ? ef.pos - 1 : 0];
 
-  ed::object::material_active_index_set(ob, cu->curinfo.mat_nr);
+  ed::object::material_active_index_set(ob, cu.curinfo.mat_nr);
 
-  if (!ef->selboxes && (ef->selstart == 0)) {
-    if (ef->pos == 0) {
-      ef->selstart = ef->selend = 1;
+  if (!ef.selboxes && (ef.selstart == 0)) {
+    if (ef.pos == 0) {
+      ef.selstart = ef.selend = 1;
     }
     else {
-      ef->selstart = ef->selend = string_offset + 1;
+      ef.selstart = ef.selend = string_offset + 1;
     }
   }
-  ef->selend = string_offset;
-  ef->pos = string_offset;
+  ef.selend = string_offset;
+  ef.pos = string_offset;
 
-  DEG_id_tag_update(ob->data, ID_RECALC_SELECT);
-  WM_event_add_notifier(C, NC_GEOM | ND_DATA, ob->data);
+  DEG_id_tag_update(ob.data, ID_RECALC_SELECT);
+  WM_event_add_notifier(C, NC_GEOM | ND_DATA, ob.data);
 }
 
 static wmOperatorStatus font_selection_set_invoke(bContext *C,
                                                   wmOperator *op,
                                                   const wmEvent *event)
 {
-  Object *obedit = CTX_data_active_object(C);
-  Curve *cu = id_cast<Curve *>(obedit->data);
-  EditFont *ef = cu->editfont;
+  Object &obedit = *CTX_data_active_object(C);
+  Curve &cu = *id_cast<Curve *>(obedit.data);
+  EditFont &ef = *cu.editfont;
 
-  font_cursor_set_apply(C, event);
-  ef->selstart = 0;
-  ef->selend = 0;
+  font_cursor_set_apply(*C, *event);
+  ef.selstart = 0;
+  ef.selend = 0;
   WM_event_add_modal_handler(C, op);
 
   return OPERATOR_RUNNING_MODAL;
@@ -2104,7 +2105,7 @@ static wmOperatorStatus font_selection_set_modal(bContext *C,
   switch (event->type) {
     case LEFTMOUSE:
       if (event->val == KM_RELEASE) {
-        font_cursor_set_apply(C, event);
+        font_cursor_set_apply(*C, *event);
         return OPERATOR_FINISHED;
       }
       break;
@@ -2112,7 +2113,7 @@ static wmOperatorStatus font_selection_set_modal(bContext *C,
     case RIGHTMOUSE:
       return OPERATOR_FINISHED;
     case MOUSEMOVE:
-      font_cursor_set_apply(C, event);
+      font_cursor_set_apply(*C, *event);
       break;
     default: {
       break;
@@ -2142,18 +2143,18 @@ void FONT_OT_selection_set(wmOperatorType *ot)
 
 static wmOperatorStatus font_select_word_exec(bContext *C, wmOperator * /*op*/)
 {
-  Object *obedit = CTX_data_edit_object(C);
-  Curve *cu = id_cast<Curve *>(obedit->data);
-  EditFont *ef = cu->editfont;
+  Object &obedit = *CTX_data_edit_object(C);
+  Curve &cu = *id_cast<Curve *>(obedit.data);
+  EditFont &ef = *cu.editfont;
 
-  BLI_str_cursor_step_bounds_utf32(ef->textbuf, ef->len, ef->pos, &ef->selstart, &ef->selend);
-  ef->pos = ef->selend;
+  BLI_str_cursor_step_bounds_utf32(ef.textbuf, ef.len, ef.pos, ef.selstart, ef.selend);
+  ef.pos = ef.selend;
 
   /* XXX: Text object selection start is 1-based, unlike text processing elsewhere in Blender. */
-  ef->selstart += 1;
+  ef.selstart += 1;
 
   font_select_update_primary_clipboard(obedit);
-  text_update_edited(C, obedit, FO_CURS);
+  text_update_edited(*C, obedit, FO_CURS);
 
   return OPERATOR_FINISHED;
 }
@@ -2178,22 +2179,22 @@ void FONT_OT_select_word(wmOperatorType *ot)
 
 static wmOperatorStatus textbox_add_exec(bContext *C, wmOperator * /*op*/)
 {
-  Object *obedit = ed::object::context_active_object(C);
+  Object &obedit = *ed::object::context_active_object(C);
 
-  Curve *cu = id_cast<Curve *>(obedit->data);
+  Curve &cu = *id_cast<Curve *>(obedit.data);
   int i;
 
-  if (cu->totbox < 256) {
-    for (i = cu->totbox; i > cu->actbox; i--) {
-      cu->tb[i] = cu->tb[i - 1];
+  if (cu.totbox < 256) {
+    for (i = cu.totbox; i > cu.actbox; i--) {
+      cu.tb[i] = cu.tb[i - 1];
     }
-    cu->tb[cu->actbox] = cu->tb[cu->actbox - 1];
-    cu->actbox++;
-    cu->totbox++;
+    cu.tb[cu.actbox] = cu.tb[cu.actbox - 1];
+    cu.actbox++;
+    cu.totbox++;
   }
 
-  DEG_id_tag_update(obedit->data, ID_RECALC_GEOMETRY_ALL_MODES);
-  WM_event_add_notifier(C, NC_GEOM | ND_DATA, obedit->data);
+  DEG_id_tag_update(obedit.data, ID_RECALC_GEOMETRY_ALL_MODES);
+  WM_event_add_notifier(*C, NC_GEOM | ND_DATA, obedit.data);
   return OPERATOR_FINISHED;
 }
 
@@ -2220,23 +2221,23 @@ void FONT_OT_textbox_add(wmOperatorType *ot)
 
 static wmOperatorStatus textbox_remove_exec(bContext *C, wmOperator *op)
 {
-  Object *obedit = ed::object::context_active_object(C);
-  Curve *cu = id_cast<Curve *>(obedit->data);
+  Object &obedit = *ed::object::context_active_object(C);
+  Curve &cu = *id_cast<Curve *>(obedit.data);
   int i;
   int index = RNA_int_get(op->ptr, "index");
 
-  if (cu->totbox > 1) {
-    for (i = index; i < cu->totbox; i++) {
-      cu->tb[i] = cu->tb[i + 1];
+  if (cu.totbox > 1) {
+    for (i = index; i < cu.totbox; i++) {
+      cu.tb[i] = cu.tb[i + 1];
     }
-    cu->totbox--;
-    if (cu->actbox >= index) {
-      cu->actbox--;
+    cu.totbox--;
+    if (cu.actbox >= index) {
+      cu.actbox--;
     }
   }
 
-  DEG_id_tag_update(obedit->data, ID_RECALC_GEOMETRY_ALL_MODES);
-  WM_event_add_notifier(C, NC_GEOM | ND_DATA, obedit->data);
+  DEG_id_tag_update(obedit.data, ID_RECALC_GEOMETRY_ALL_MODES);
+  WM_event_add_notifier(*C, NC_GEOM | ND_DATA, obedit.data);
 
   return OPERATOR_FINISHED;
 }
@@ -2264,79 +2265,79 @@ void FONT_OT_textbox_remove(wmOperatorType *ot)
 /** \name Editmode Enter/Exit
  * \{ */
 
-void ED_curve_editfont_make(Object *obedit)
+void ED_curve_editfont_make(Object &obedit)
 {
-  Curve *cu = id_cast<Curve *>(obedit->data);
-  EditFont *ef = cu->editfont;
+  Curve &cu = *id_cast<Curve *>(obedit.data);
+  EditFont *ef = cu.editfont;
 
   if (ef == nullptr) {
-    ef = cu->editfont = MEM_new_zeroed<EditFont>("editfont");
+    ef = cu.editfont = MEM_new_zeroed<EditFont>("editfont");
 
     ef->textbuf = MEM_new_array_zeroed<char32_t>((MAXTEXT + 4), "texteditbuf");
     ef->textbufinfo = MEM_new_array<CharInfo>((MAXTEXT + 4), "texteditbufinfo");
   }
 
   /* Convert the original text to chat32_t. */
-  if (cu->str) {
-    int len_char32 = BLI_str_utf8_as_utf32(ef->textbuf, cu->str, MAXTEXT + 4);
-    BLI_assert(len_char32 == cu->len_char32);
+  if (cu.str) {
+    int len_char32 = BLI_str_utf8_as_utf32(ef->textbuf, cu.str, MAXTEXT + 4);
+    BLI_assert(len_char32 == cu.len_char32);
     ef->len = len_char32;
     BLI_assert(ef->len >= 0);
   }
 
   /* Old files may not have this initialized (v2.34). Leaving zeroed is OK. */
-  if (cu->strinfo) {
-    memcpy(ef->textbufinfo, cu->strinfo, ef->len * sizeof(CharInfo));
+  if (cu.strinfo) {
+    memcpy(ef->textbufinfo, cu.strinfo, ef->len * sizeof(CharInfo));
   }
 
-  ef->pos = cu->pos;
+  ef->pos = cu.pos;
   ef->pos = std::min(ef->pos, ef->len);
 
-  cu->curinfo = ef->textbufinfo[ef->pos ? ef->pos - 1 : 0];
+  cu.curinfo = ef->textbufinfo[ef->pos ? ef->pos - 1 : 0];
 
   /* Other vars */
-  ef->selstart = cu->selstart;
-  ef->selend = cu->selend;
+  ef->selstart = cu.selstart;
+  ef->selend = cu.selend;
 
   /* text may have been modified by Python */
   BKE_vfont_select_clamp(cu);
 }
 
-void ED_curve_editfont_load(Object *obedit)
+void ED_curve_editfont_load(Object &obedit)
 {
-  Curve *cu = id_cast<Curve *>(obedit->data);
-  EditFont *ef = cu->editfont;
+  Curve &cu = *id_cast<Curve *>(obedit.data);
+  const EditFont &ef = *cu.editfont;
 
   /* Free the old curve string */
-  if (cu->str) {
-    MEM_delete(cu->str);
+  if (cu.str) {
+    MEM_delete(cu.str);
   }
 
   /* Calculate the actual string length in UTF8 variable characters. */
-  cu->len_char32 = ef->len;
-  cu->len = BLI_str_utf32_as_utf8_len(ef->textbuf);
+  cu.len_char32 = ef.len;
+  cu.len = BLI_str_utf32_as_utf8_len(ef.textbuf);
 
   /* Alloc memory for UTF8 variable char length string. */
-  cu->str = MEM_new_array_uninitialized<char>(cu->len + sizeof(char32_t), "str");
+  cu.str = MEM_new_array_uninitialized<char>(cu.len + sizeof(char32_t), "str");
 
   /* Copy the wchar to UTF8. */
-  BLI_str_utf32_as_utf8(MutableCStr(cu->str, cu->len + 1), ef->textbuf);
+  BLI_str_utf32_as_utf8(MutableCStr(cu.str, cu.len + 1), ef.textbuf);
 
-  if (cu->strinfo) {
-    MEM_delete(cu->strinfo);
+  if (cu.strinfo) {
+    MEM_delete(cu.strinfo);
   }
-  cu->strinfo = MEM_new_array<CharInfo>((cu->len_char32 + 4), "texteditinfo");
-  memcpy(cu->strinfo, ef->textbufinfo, cu->len_char32 * sizeof(CharInfo));
+  cu.strinfo = MEM_new_array<CharInfo>((cu.len_char32 + 4), "texteditinfo");
+  memcpy(cu.strinfo, ef.textbufinfo, cu.len_char32 * sizeof(CharInfo));
 
   /* Other vars */
-  cu->pos = ef->pos;
-  cu->selstart = ef->selstart;
-  cu->selend = ef->selend;
+  cu.pos = ef.pos;
+  cu.selstart = ef.selstart;
+  cu.selend = ef.selend;
 }
 
-void ED_curve_editfont_free(Object *obedit)
+void ED_curve_editfont_free(Object &obedit)
 {
-  BKE_curve_editfont_free(id_cast<Curve *>(obedit->data));
+  BKE_curve_editfont_free(*id_cast<Curve *>(obedit.data));
 }
 
 /** \} */
@@ -2351,22 +2352,22 @@ static const EnumPropertyItem case_items[] = {
     {0, nullptr, 0, nullptr, nullptr},
 };
 
-static wmOperatorStatus set_case(bContext *C, int ccase)
+static wmOperatorStatus set_case(const bContext *C, int ccase)
 {
-  Object *obedit = CTX_data_edit_object(C);
-  Curve *cu = id_cast<Curve *>(obedit->data);
+  Object &obedit = *CTX_data_edit_object(C);
+  Curve &cu = *id_cast<Curve *>(obedit.data);
   int selstart, selend;
 
-  if (BKE_vfont_select_get(cu, &selstart, &selend)) {
-    EditFont *ef = cu->editfont;
-    char32_t *str = &ef->textbuf[selstart];
+  if (BKE_vfont_select_get(cu, selstart, selend)) {
+    EditFont &ef = *cu.editfont;
+    char32_t *str = &ef.textbuf[selstart];
 
     for (int len = (selend - selstart) + 1; len; len--, str++) {
       *str = (ccase == CASE_LOWER) ? BLI_str_utf32_char_to_lower(*str) :
                                      BLI_str_utf32_char_to_upper(*str);
     }
 
-    text_update_edited(C, obedit, FO_EDIT);
+    text_update_edited(*C, obedit, FO_EDIT);
   }
 
   return OPERATOR_FINISHED;
@@ -2395,7 +2396,7 @@ void FONT_OT_case_set(wmOperatorType *ot)
 
   /* properties */
   prop = RNA_def_enum(ot->srna, "case", case_items, CASE_LOWER, "Case", "Lower or upper case");
-  RNA_def_property_translation_context(prop, BLT_I18NCONTEXT_ID_TEXT);
+  RNA_def_property_translation_context(*prop, BLT_I18NCONTEXT_ID_TEXT);
 }
 
 /** \} */
@@ -2406,12 +2407,12 @@ void FONT_OT_case_set(wmOperatorType *ot)
 
 static wmOperatorStatus toggle_case_exec(bContext *C, wmOperator * /*op*/)
 {
-  Object *obedit = CTX_data_edit_object(C);
-  Curve *cu = id_cast<Curve *>(obedit->data);
-  EditFont *ef = cu->editfont;
+  Object &obedit = *CTX_data_edit_object(C);
+  const Curve &cu = *id_cast<Curve *>(obedit.data);
+  const EditFont &ef = *cu.editfont;
   int ccase = CASE_UPPER;
 
-  const char32_t *str = ef->textbuf;
+  const char32_t *str = ef.textbuf;
   while (*str) {
     if (*str >= 'a' && *str <= 'z') {
       ccase = CASE_LOWER;
@@ -2445,12 +2446,12 @@ void FONT_OT_case_toggle(wmOperatorType *ot)
 /** \name Open Font
  * \{ */
 
-static void font_ui_template_init(bContext *C, wmOperator *op)
+static void font_ui_template_init(const bContext &C, wmOperator &op)
 {
   PropertyPointerRNA *pprop;
 
-  op->customdata = pprop = MEM_new<PropertyPointerRNA>("OpenPropertyPointerRNA");
-  ui::context_active_but_prop_get_templateID(C, &pprop->ptr, &pprop->prop);
+  op.customdata = pprop = MEM_new<PropertyPointerRNA>("OpenPropertyPointerRNA");
+  ui::context_active_but_prop_get_templateID(C, pprop->ptr, &pprop->prop);
 }
 
 static void font_open_cancel(bContext * /*C*/, wmOperator *op)
@@ -2477,7 +2478,7 @@ static wmOperatorStatus font_open_exec(bContext *C, wmOperator *op)
   }
 
   if (!op->customdata) {
-    font_ui_template_init(C, op);
+    font_ui_template_init(*C, *op);
   }
 
   /* hook into UI */
@@ -2500,13 +2501,13 @@ static wmOperatorStatus font_open_exec(bContext *C, wmOperator *op)
 
 static wmOperatorStatus open_invoke(bContext *C, wmOperator *op, const wmEvent * /*event*/)
 {
-  VFont *vfont = nullptr;
+  const VFont *vfont = nullptr;
   char filepath[FILE_MAX];
 
   PointerRNA idptr;
   PropertyPointerRNA *pprop;
 
-  font_ui_template_init(C, op);
+  font_ui_template_init(*C, *op);
 
   /* hook into UI */
   pprop = static_cast<PropertyPointerRNA *>(op->customdata);
@@ -2521,7 +2522,7 @@ static wmOperatorStatus open_invoke(bContext *C, wmOperator *op, const wmEvent *
     return font_open_exec(C, op);
   }
 
-  if (vfont && !BKE_vfont_is_builtin(vfont)) {
+  if (vfont && !BKE_vfont_is_builtin(*vfont)) {
     STRNCPY(filepath, vfont->filepath);
     BLI_path_abs(filepath, ID_BLEND_PATH_FROM_GLOBAL(&vfont->id));
   }
@@ -2530,7 +2531,7 @@ static wmOperatorStatus open_invoke(bContext *C, wmOperator *op, const wmEvent *
     BLI_path_slash_ensure(filepath);
     /* The file selector will expand the blend-file relative prefix. */
   }
-  RNA_property_string_set(op->ptr, prop_filepath, filepath);
+  RNA_property_string_set(*op->ptr, prop_filepath, filepath);
 
   WM_event_add_fileselect(C, op);
 
@@ -2553,7 +2554,7 @@ void FONT_OT_open(wmOperatorType *ot)
   ot->flag = OPTYPE_REGISTER | OPTYPE_UNDO;
 
   /* properties */
-  WM_operator_properties_filesel(ot,
+  WM_operator_properties_filesel(*ot,
                                  FILE_TYPE_FOLDER | FILE_TYPE_FTFONT,
                                  FILE_SPECIAL,
                                  FILE_OPENFILE,
@@ -2574,14 +2575,14 @@ static wmOperatorStatus font_unlink_exec(bContext *C, wmOperator *op)
 
   PropertyPointerRNA pprop;
 
-  ui::context_active_but_prop_get_templateID(C, &pprop.ptr, &pprop.prop);
+  ui::context_active_but_prop_get_templateID(*C, pprop.ptr, &pprop.prop);
 
   if (pprop.prop == nullptr) {
     BKE_report(op->reports, RPT_ERROR, "Incorrect context for running font unlink");
     return OPERATOR_CANCELLED;
   }
 
-  builtin_font = BKE_vfont_builtin_ensure();
+  builtin_font = &BKE_vfont_builtin_ensure();
 
   PointerRNA idptr = RNA_id_pointer_create(&builtin_font->id);
   RNA_property_pointer_set(&pprop.ptr, pprop.prop, idptr, nullptr);
@@ -2607,31 +2608,31 @@ void FONT_OT_unlink(wmOperatorType *ot)
  * \{ */
 
 bool ED_curve_editfont_select_pick(
-    bContext *C,
+    const bContext &C,
     const int mval[2],
     /* NOTE: `params->deselect_all` is ignored as only one text-box is active at once. */
     const SelectPick_Params &params)
 {
-  Depsgraph *depsgraph = CTX_data_ensure_evaluated_depsgraph(C);
-  Object *obedit = CTX_data_edit_object(C);
-  Curve *cu = id_cast<Curve *>(obedit->data);
+  Depsgraph *depsgraph = CTX_data_ensure_evaluated_depsgraph(&C);
+  Object &obedit = *CTX_data_edit_object(&C);
+  Curve &cu = *id_cast<Curve *>(obedit.data);
   /* bias against the active, in pixels, allows cycling */
   const float active_bias_px = 4.0f;
   const float mval_fl[2] = {float(mval[0]), float(mval[1])};
-  const int i_actbox = max_ii(0, cu->actbox - 1);
+  const int i_actbox = max_ii(0, cu.actbox - 1);
   int i_iter, actbox_select = -1;
   const float dist = ED_view3d_select_dist_px();
   float dist_sq_best = dist * dist;
 
   ViewContext vc = ED_view3d_viewcontext_init(C, depsgraph);
 
-  ED_view3d_init_mats_rv3d(vc.obedit, vc.rv3d);
+  ED_view3d_init_mats_rv3d(*vc.obedit, *vc.rv3d);
 
   /* currently only select active */
   (void)params;
 
-  for (i_iter = 0; i_iter < cu->totbox; i_iter++) {
-    int i = (i_iter + i_actbox) % cu->totbox;
+  for (i_iter = 0; i_iter < cu.totbox; i_iter++) {
+    int i = (i_iter + i_actbox) % cu.totbox;
     float dist_sq_min;
     int j, j_prev;
 
@@ -2640,7 +2641,7 @@ bool ED_curve_editfont_select_pick(
     rctf rect;
     int project_ok = 0;
 
-    BKE_curve_rect_from_textbox(cu, &cu->tb[i], &rect);
+    BKE_curve_rect_from_textbox(cu, cu.tb[i], rect);
 
     copy_v3_fl3(obedit_co[0], rect.xmin, rect.ymin, 0.0f);
     copy_v3_fl3(obedit_co[1], rect.xmin, rect.ymax, 0.0f);
@@ -2649,7 +2650,7 @@ bool ED_curve_editfont_select_pick(
 
     for (j = 0; j < 4; j++) {
       if (ED_view3d_project_float_object(
-              vc.region, obedit_co[j], screen_co[j], V3D_PROJ_TEST_CLIP_BB) == V3D_PROJ_RET_OK)
+              *vc.region, obedit_co[j], screen_co[j], V3D_PROJ_TEST_CLIP_BB) == V3D_PROJ_RET_OK)
       {
         project_ok |= (1 << j);
       }
@@ -2676,11 +2677,11 @@ bool ED_curve_editfont_select_pick(
   }
 
   if (actbox_select != -1) {
-    if (cu->actbox != actbox_select) {
-      cu->actbox = actbox_select;
-      WM_event_add_notifier(C, NC_GEOM | ND_DATA, obedit->data);
+    if (cu.actbox != actbox_select) {
+      cu.actbox = actbox_select;
+      WM_event_add_notifier(C, NC_GEOM | ND_DATA, obedit.data);
       /* TODO: support #ID_RECALC_SELECT. */
-      DEG_id_tag_update(obedit->data, ID_RECALC_SYNC_TO_EVAL);
+      DEG_id_tag_update(obedit.data, ID_RECALC_SYNC_TO_EVAL);
     }
     return true;
   }

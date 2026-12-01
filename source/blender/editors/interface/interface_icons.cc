@@ -139,71 +139,71 @@ static const IconType icontypes[] = {
 /* **************************************************** */
 
 static DrawInfo *def_internal_icon(
-    ImBuf *bbuf, int icon_id, int xofs, int yofs, int size, int type, int theme_color)
+    const ImBuf *bbuf, int icon_id, int xofs, int yofs, int size, int type, int theme_color)
 {
-  Icon *new_icon = MEM_new_zeroed<Icon>(__func__);
+  Icon &new_icon = *MEM_new_zeroed<Icon>(__func__);
 
-  new_icon->obj = nullptr; /* icon is not for library object */
-  new_icon->id_type = 0;
+  new_icon.obj = nullptr; /* icon is not for library object */
+  new_icon.id_type = 0;
 
-  DrawInfo *di = MEM_new_zeroed<DrawInfo>(__func__);
-  di->type = type;
+  DrawInfo &di = *MEM_new_zeroed<DrawInfo>(__func__);
+  di.type = type;
 
   if (type == ICON_TYPE_SVG_MONO) {
-    di->data.texture.theme_color = theme_color;
+    di.data.texture.theme_color = theme_color;
   }
   else if (type == ICON_TYPE_BUFFER) {
-    IconImage *iimg = MEM_new_zeroed<IconImage>(__func__);
-    iimg->w = size;
-    iimg->h = size;
+    IconImage &iimg = *MEM_new_zeroed<IconImage>(__func__);
+    iimg.w = size;
+    iimg.h = size;
 
     /* icon buffers can get initialized runtime now, via datatoc */
     if (bbuf) {
       int y, imgsize;
 
-      iimg->rect = MEM_new_array_uninitialized<uint8_t>(size * size * sizeof(uint), __func__);
+      iimg.rect = MEM_new_array_uninitialized<uint8_t>(size * size * sizeof(uint), __func__);
 
       /* Here we store the rect in the icon - same as before */
       if (size == bbuf->x && size == bbuf->y && xofs == 0 && yofs == 0) {
-        memcpy(iimg->rect, bbuf->byte_data(), size * size * 4 * sizeof(uint8_t));
+        memcpy(iimg.rect, bbuf->byte_data(), size * size * 4 * sizeof(uint8_t));
       }
       else {
         /* this code assumes square images */
         imgsize = bbuf->x;
         const uchar *data = bbuf->byte_data();
         for (y = 0; y < size; y++) {
-          memcpy(&iimg->rect[y * size],
+          memcpy(&iimg.rect[y * size],
                  &data[(y + yofs) * imgsize + xofs],
                  size * 4 * sizeof(uint8_t));
         }
       }
     }
-    di->data.buffer.image = iimg;
+    di.data.buffer.image = &iimg;
   }
 
-  new_icon->drawinfo_free = icons_free_drawinfo;
-  new_icon->drawinfo = di;
+  new_icon.drawinfo_free = icons_free_drawinfo;
+  new_icon.drawinfo = &di;
 
-  BKE_icon_set(icon_id, new_icon);
+  BKE_icon_set(icon_id, &new_icon);
 
-  return di;
+  return &di;
 }
 
 static void def_internal_vicon(int icon_id, VectorDrawFunc drawFunc)
 {
-  Icon *new_icon = MEM_new_zeroed<Icon>("texicon");
+  Icon &new_icon = *MEM_new_zeroed<Icon>("texicon");
 
-  new_icon->obj = nullptr; /* icon is not for library object */
-  new_icon->id_type = 0;
+  new_icon.obj = nullptr; /* icon is not for library object */
+  new_icon.id_type = 0;
 
-  DrawInfo *di = MEM_new_zeroed<DrawInfo>("drawinfo");
-  di->type = ICON_TYPE_VECTOR;
-  di->data.vector.func = drawFunc;
+  DrawInfo &di = *MEM_new_zeroed<DrawInfo>("drawinfo");
+  di.type = ICON_TYPE_VECTOR;
+  di.data.vector.func = drawFunc;
 
-  new_icon->drawinfo_free = icons_free_drawinfo;
-  new_icon->drawinfo = di;
+  new_icon.drawinfo_free = icons_free_drawinfo;
+  new_icon.drawinfo = &di;
 
-  BKE_icon_set(icon_id, new_icon);
+  BKE_icon_set(icon_id, &new_icon);
 }
 
 /* Vector Icon Drawing Routines */
@@ -214,7 +214,7 @@ static void vicon_rgb_color_draw(
   rctf rect = {x, x + w, y, y + h};
   const float color_bg[4] = {color[0], color[1], color[2], bg_alpha};
   draw_roundbox_corner_set(CNR_ALL);
-  draw_roundbox_4fv_ex(&rect, color_bg, nullptr, 1.0f, color, U.pixelsize, 2.0f * UI_SCALE_FAC);
+  draw_roundbox_4fv_ex(rect, color_bg, nullptr, 1.0f, color, U.pixelsize, 2.0f * UI_SCALE_FAC);
 }
 
 static void vicon_rgb_text_draw(
@@ -273,7 +273,7 @@ static void vicon_keytype_draw_wrapper(const float x,
    * (since we're doing this off-screen, free from any particular space_id). */
   theme::bThemeState theme_state;
 
-  theme::theme_store(&theme_state);
+  theme::theme_store(theme_state);
   theme::theme_set(SPACE_ACTION, RGN_TYPE_WINDOW);
 
   /* The "x" and "y" given are the bottom-left coordinates of the icon,
@@ -281,7 +281,7 @@ static void vicon_keytype_draw_wrapper(const float x,
   const float xco = x + (w / 2.0f);
   const float yco = y + (h / 2.0f);
 
-  GPUVertFormat *format = immVertexFormat();
+  GPUVertFormat &format = immVertexFormat();
   KeyframeShaderBindings sh_bindings;
   sh_bindings.pos_id = GPU_vertformat_attr_add(format, "pos", gpu::VertAttrType::SFLOAT_32_32);
   sh_bindings.size_id = GPU_vertformat_attr_add(format, "size", gpu::VertAttrType::SFLOAT_32);
@@ -311,7 +311,7 @@ static void vicon_keytype_draw_wrapper(const float x,
                       key_type,
                       KEYFRAME_SHAPE_BOTH,
                       alpha,
-                      &sh_bindings,
+                      sh_bindings,
                       handle_type,
                       KEYFRAME_EXTREME_NONE);
 
@@ -319,7 +319,7 @@ static void vicon_keytype_draw_wrapper(const float x,
   GPU_program_point_size(false);
   immUnbindProgram();
 
-  theme::theme_restore(&theme_state);
+  theme::theme_restore(theme_state);
 }
 
 static void vicon_keytype_keyframe_draw(
@@ -412,13 +412,13 @@ static void icon_node_socket_draw(
   color_outer[3] = 1.0f;
 
   ed::space_node::node_draw_nodesocket(
-      &rect, color_inner, color_outer, U.pixelsize, SOCK_DISPLAY_SHAPE_CIRCLE, 1.0f);
+      rect, color_inner, color_outer, U.pixelsize, SOCK_DISPLAY_SHAPE_CIRCLE, 1.0f);
 }
 
 static void vicon_colorset_draw(int index, int x, int y, int w, int h, float /*alpha*/)
 {
-  const bTheme *btheme = theme::theme_get();
-  const ThemeWireColor *cs = &btheme->tarm[index];
+  const bTheme &btheme = *theme::theme_get();
+  const ThemeWireColor &cs = btheme.tarm[index];
 
   /* Draw three bands of color: One per color
    *    x-----a-----b-----c
@@ -434,15 +434,15 @@ static void vicon_colorset_draw(int index, int x, int y, int w, int h, float /*a
 
   /* XXX: Include alpha into this... */
   /* normal */
-  immUniformColor3ubv(cs->solid);
+  immUniformColor3ubv(cs.solid);
   immRectf(pos, x, y, a, y + h);
 
   /* selected */
-  immUniformColor3ubv(cs->select);
+  immUniformColor3ubv(cs.select);
   immRectf(pos, a, y, b, y + h);
 
   /* active */
-  immUniformColor3ubv(cs->active);
+  immUniformColor3ubv(cs.active);
   immRectf(pos, b, y, c, y + h);
 
   immUnbindProgram();
@@ -481,8 +481,8 @@ DEF_ICON_VECTOR_COLORSET_DRAW_NTH(20, 19)
 static void vicon_strip_color_draw(
     short color_tag, float x, float y, float w, float /*h*/, float /*alpha*/)
 {
-  const bTheme *btheme = theme::theme_get();
-  const ThemeStripColor *strip_color = &btheme->strip_color[color_tag];
+  const bTheme &btheme = *theme::theme_get();
+  const ThemeStripColor &strip_color = btheme.strip_color[color_tag];
 
   const float aspect = float(ICON_DEFAULT_WIDTH) / w;
 
@@ -492,8 +492,8 @@ static void vicon_strip_color_draw(
                aspect,
                1.0f,
                0.0f,
-               strip_color->color,
-               btheme->tui.icon_border_intensity > 0.0f,
+               strip_color.color,
+               btheme.tui.icon_border_intensity > 0.0f,
                UI_NO_ICON_OVERLAY_TEXT);
 }
 
@@ -569,8 +569,8 @@ static void vicon_strip_color_draw_library_data_override_noneditable(
 static void vicon_layergroup_color_draw(
     short color_tag, float x, float y, float w, float /*h*/, float /*alpha*/)
 {
-  const bTheme *btheme = theme::theme_get();
-  const ThemeCollectionColor *layergroup_color = &btheme->collection_color[color_tag];
+  const bTheme &btheme = *theme::theme_get();
+  const ThemeCollectionColor &layergroup_color = btheme.collection_color[color_tag];
 
   const float aspect = float(ICON_DEFAULT_WIDTH) / w;
 
@@ -580,8 +580,8 @@ static void vicon_layergroup_color_draw(
                aspect,
                1.0f,
                0.0f,
-               layergroup_color->color,
-               btheme->tui.icon_border_intensity > 0.0f,
+               layergroup_color.color,
+               btheme.tui.icon_border_intensity > 0.0f,
                UI_NO_ICON_OVERLAY_TEXT);
 }
 
@@ -640,9 +640,9 @@ DEF_ICON_NODE_SOCKET_DRAW(dynamic, eNodeSocketDatatype::SOCK_DYNAMIC)
  * This is not strictly a "vicon", as it needs access to icon->obj to get the color info,
  * but it works in a very similar way.
  */
-static void vicon_gplayer_color_draw(Icon *icon, int x, int y, int w, int h)
+static void vicon_gplayer_color_draw(Icon &icon, int x, int y, int w, int h)
 {
-  bGPDlayer *gpl = static_cast<bGPDlayer *>(icon->obj);
+  const bGPDlayer &gpl = *static_cast<bGPDlayer *>(icon.obj);
 
   /* Just draw a colored rect - Like for vicon_colorset_draw() */
   /* TODO: Make this have rounded corners, and maybe be a bit smaller.
@@ -651,7 +651,7 @@ static void vicon_gplayer_color_draw(Icon *icon, int x, int y, int w, int h)
   uint pos = GPU_vertformat_attr_add(immVertexFormat(), "pos", gpu::VertAttrType::SFLOAT_32_32);
   immBindBuiltinProgram(GPU_SHADER_3D_UNIFORM_COLOR);
 
-  immUniformColor3fv(gpl->color);
+  immUniformColor3fv(gpl.color);
   immRectf(pos, x, y, x + w - 1, y + h - 1);
 
   immUnbindProgram();
@@ -671,7 +671,7 @@ int icon_from_event_type(short event_type, short event_value)
     event_type = EVT_LEFTALTKEY;
   }
 
-  DrawInfo *di = g_di_event_list;
+  const DrawInfo *di = g_di_event_list;
   do {
     if (di->data.input.event_type == event_type) {
       return di->data.input.icon;
@@ -694,28 +694,28 @@ int icon_from_event_type(short event_type, short event_value)
   return ICON_NONE;
 }
 
-int icon_from_keymap_item(const wmKeyMapItem *kmi, int r_icon_mod[KM_MOD_NUM])
+int icon_from_keymap_item(const wmKeyMapItem &kmi, int r_icon_mod[KM_MOD_NUM])
 {
   if (r_icon_mod) {
     memset(r_icon_mod, 0x0, sizeof(int[KM_MOD_NUM]));
     int i = 0;
-    if (kmi->ctrl == KM_MOD_HELD) {
+    if (kmi.ctrl == KM_MOD_HELD) {
       r_icon_mod[i++] = ICON_EVENT_CTRL;
     }
-    if (kmi->alt == KM_MOD_HELD) {
+    if (kmi.alt == KM_MOD_HELD) {
       r_icon_mod[i++] = ICON_EVENT_ALT;
     }
-    if (kmi->shift == KM_MOD_HELD) {
+    if (kmi.shift == KM_MOD_HELD) {
       r_icon_mod[i++] = ICON_EVENT_SHIFT;
     }
-    if (kmi->oskey == KM_MOD_HELD) {
+    if (kmi.oskey == KM_MOD_HELD) {
       r_icon_mod[i++] = ICON_EVENT_OS;
     }
-    if (!ELEM(kmi->hyper, KM_NOTHING, KM_ANY)) {
+    if (!ELEM(kmi.hyper, KM_NOTHING, KM_ANY)) {
       r_icon_mod[i++] = ICON_EVENT_HYPER;
     }
   }
-  return icon_from_event_type(kmi->type, kmi->val);
+  return icon_from_event_type(kmi.type, kmi.val);
 }
 
 static void init_event_icons()
@@ -913,25 +913,25 @@ static void init_event_icons()
 #  undef INIT_EVENT_ICON
 }
 
-static void icon_verify_datatoc(IconImage *iimg)
+static void icon_verify_datatoc(IconImage &iimg)
 {
   /* if it has own rect, things are all OK */
-  if (iimg->rect) {
+  if (iimg.rect) {
     return;
   }
 
-  if (iimg->datatoc_rect) {
-    ImBuf *bbuf = IMB_load_image_from_memory(
-        iimg->datatoc_rect, iimg->datatoc_size, ImBufFlags::ByteData, "<matcap icon>");
+  if (iimg.datatoc_rect) {
+    ImBuf &bbuf = *IMB_load_image_from_memory(
+        iimg.datatoc_rect, iimg.datatoc_size, ImBufFlags::ByteData, "<matcap icon>");
     /* w and h were set on initialize */
-    if (bbuf->x != iimg->h && bbuf->y != iimg->w) {
-      IMB_scale(bbuf, iimg->w, iimg->h, IMBScaleFilter::Box, false);
+    if (bbuf.x != iimg.h && bbuf.y != iimg.w) {
+      IMB_scale(&bbuf, iimg.w, iimg.h, IMBScaleFilter::Box, false);
     }
 
-    const size_t size_in_bytes = size_t(bbuf->x) * size_t(bbuf->y) * sizeof(uint);
-    iimg->rect = MEM_new_array_uninitialized<uchar>(size_in_bytes, __func__);
-    memcpy(iimg->rect, reinterpret_cast<const uint *>(bbuf->byte_data()), size_in_bytes);
-    IMB_freeImBuf(bbuf);
+    const size_t size_in_bytes = size_t(bbuf.x) * size_t(bbuf.y) * sizeof(uint);
+    iimg.rect = MEM_new_array_uninitialized<uchar>(size_in_bytes, __func__);
+    memcpy(iimg.rect, reinterpret_cast<const uint *>(bbuf.byte_data()), size_in_bytes);
+    IMB_freeImBuf(&bbuf);
   }
 }
 
@@ -1073,9 +1073,9 @@ void icons_free_drawinfo(void *drawinfo)
 /**
  * #Icon.data_type and #Icon.obj
  */
-static DrawInfo *icon_create_drawinfo(Icon *icon)
+static DrawInfo *icon_create_drawinfo(const Icon &icon)
 {
-  const int icon_data_type = icon->obj_type;
+  const int icon_data_type = icon.obj_type;
 
   DrawInfo *di = MEM_new_zeroed<DrawInfo>("di_icon");
 
@@ -1101,14 +1101,14 @@ static DrawInfo *icon_create_drawinfo(Icon *icon)
   return di;
 }
 
-static DrawInfo *icon_ensure_drawinfo(Icon *icon)
+static DrawInfo *icon_ensure_drawinfo(Icon &icon)
 {
-  if (icon->drawinfo) {
-    return static_cast<DrawInfo *>(icon->drawinfo);
+  if (icon.drawinfo) {
+    return static_cast<DrawInfo *>(icon.drawinfo);
   }
   DrawInfo *di = icon_create_drawinfo(icon);
-  icon->drawinfo = di;
-  icon->drawinfo_free = icons_free_drawinfo;
+  icon.drawinfo = di;
+  icon.drawinfo_free = icons_free_drawinfo;
   return di;
 }
 
@@ -1119,8 +1119,8 @@ bool icon_get_theme_color(int icon_id, uchar color[4])
     return false;
   }
 
-  DrawInfo *di = icon_ensure_drawinfo(icon);
-  return theme::get_icon_color_4ubv(di->data.texture.theme_color, color);
+  const DrawInfo &di = *icon_ensure_drawinfo(*icon);
+  return theme::get_icon_color_4ubv(di.data.texture.theme_color, color);
 }
 
 void icons_init()
@@ -1157,7 +1157,7 @@ static void icon_create_rect(PreviewImage *prv_img, enum eIconSizes size)
   else if (!prv_img->rect[size]) {
     prv_img->flag[size] |= PRV_CHANGED;
     prv_img->changed_timestamp[size] = 0;
-    if (!ED_preview_use_image_size(prv_img, size)) {
+    if (!ED_preview_use_image_size(*prv_img, size)) {
       prv_img->w[size] = render_size;
       prv_img->h[size] = render_size;
       prv_img->rect[size] = MEM_new_array_zeroed<uint>(render_size * render_size, "prv_rect");
@@ -1168,21 +1168,20 @@ static void icon_create_rect(PreviewImage *prv_img, enum eIconSizes size)
 static void id_preview_image_render_size(
     const bContext *C, Scene *scene, ID *id, PreviewImage *pi, int size, const bool use_job);
 
-static void studiolight_icon_job_exec(void *customdata, wmJobWorkerStatus * /*worker_status*/)
+static void studiolight_icon_job_exec(void *customdata, wmJobWorkerStatus & /*worker_status*/)
 {
   Icon **tmp = static_cast<Icon **>(customdata);
-  Icon *icon = *tmp;
-  DrawInfo *di = icon_ensure_drawinfo(icon);
-  StudioLight *sl = static_cast<StudioLight *>(icon->obj);
-  BKE_studiolight_preview(
-      reinterpret_cast<uint *>(di->data.buffer.image->rect), sl, icon->id_type);
+  Icon &icon = **tmp;
+  DrawInfo &di = *icon_ensure_drawinfo(icon);
+  StudioLight &sl = *static_cast<StudioLight *>(icon.obj);
+  BKE_studiolight_preview(reinterpret_cast<uint *>(di.data.buffer.image->rect), sl, icon.id_type);
 }
 
-static void studiolight_kill_icon_preview_job(wmWindowManager *wm, int icon_id)
+static void studiolight_kill_icon_preview_job(wmWindowManager &wm, int icon_id)
 {
-  Icon *icon = BKE_icon_get(icon_id);
-  WM_jobs_kill_type(wm, icon, WM_JOB_TYPE_STUDIOLIGHT);
-  icon->obj = nullptr;
+  Icon &icon = *BKE_icon_get(icon_id);
+  WM_jobs_kill_type(wm, &icon, WM_JOB_TYPE_STUDIOLIGHT);
+  icon.obj = nullptr;
 }
 
 static void studiolight_free_function(StudioLight *sl, void *data)
@@ -1196,24 +1195,24 @@ static void studiolight_free_function(StudioLight *sl, void *data)
 
   /* get icons_id, get icons and kill wm jobs */
   if (sl->icon_id_radiance) {
-    studiolight_kill_icon_preview_job(wm, sl->icon_id_radiance);
+    studiolight_kill_icon_preview_job(*wm, sl->icon_id_radiance);
   }
   if (sl->icon_id_irradiance) {
-    studiolight_kill_icon_preview_job(wm, sl->icon_id_irradiance);
+    studiolight_kill_icon_preview_job(*wm, sl->icon_id_irradiance);
   }
   if (sl->icon_id_matcap) {
-    studiolight_kill_icon_preview_job(wm, sl->icon_id_matcap);
+    studiolight_kill_icon_preview_job(*wm, sl->icon_id_matcap);
   }
   if (sl->icon_id_matcap_flipped) {
-    studiolight_kill_icon_preview_job(wm, sl->icon_id_matcap_flipped);
+    studiolight_kill_icon_preview_job(*wm, sl->icon_id_matcap_flipped);
   }
 }
 
 static void studiolight_icon_job_end(void *customdata)
 {
   Icon **tmp = static_cast<Icon **>(customdata);
-  Icon *icon = *tmp;
-  StudioLight *sl = static_cast<StudioLight *>(icon->obj);
+  Icon &icon = **tmp;
+  StudioLight &sl = *static_cast<StudioLight *>(icon.obj);
   BKE_studiolight_set_free_function(sl, &studiolight_free_function, nullptr);
 }
 
@@ -1225,7 +1224,7 @@ void icon_ensure_deferred(const bContext *C, const int icon_id, const bool big)
     return;
   }
 
-  DrawInfo *di = icon_ensure_drawinfo(icon);
+  DrawInfo *di = icon_ensure_drawinfo(*icon);
 
   if (di == nullptr) {
     return;
@@ -1252,20 +1251,20 @@ void icon_ensure_deferred(const bContext *C, const int icon_id, const bool big)
     case ICON_TYPE_BUFFER: {
       if (icon->obj_type == ICON_DATA_STUDIOLIGHT) {
         if (di->data.buffer.image == nullptr) {
-          wmWindowManager *wm = CTX_wm_manager(C);
-          StudioLight *sl = static_cast<StudioLight *>(icon->obj);
+          wmWindowManager *wm = CTX_wm_manager(*C);
+          StudioLight &sl = *static_cast<StudioLight *>(icon->obj);
           BKE_studiolight_set_free_function(sl, &studiolight_free_function, wm);
-          IconImage *img = MEM_new_zeroed<IconImage>(__func__);
+          IconImage &img = *MEM_new_zeroed<IconImage>(__func__);
 
-          img->w = STUDIOLIGHT_ICON_SIZE;
-          img->h = STUDIOLIGHT_ICON_SIZE;
+          img.w = STUDIOLIGHT_ICON_SIZE;
+          img.h = STUDIOLIGHT_ICON_SIZE;
           const size_t size = STUDIOLIGHT_ICON_SIZE * STUDIOLIGHT_ICON_SIZE * sizeof(uint);
-          img->rect = MEM_new_array_uninitialized<uint8_t>(size, __func__);
-          memset(img->rect, 0, size);
-          di->data.buffer.image = img;
+          img.rect = MEM_new_array_uninitialized<uint8_t>(size, __func__);
+          memset(img.rect, 0, size);
+          di->data.buffer.image = &img;
 
-          wmJob *wm_job = WM_jobs_get(wm,
-                                      CTX_wm_window(C),
+          wmJob &wm_job = WM_jobs_get(wm,
+                                      CTX_wm_window(*C),
                                       icon,
                                       "Generating StudioLight icon...",
                                       WM_JOB_BACKGROUND,
@@ -1276,7 +1275,7 @@ void icon_ensure_deferred(const bContext *C, const int icon_id, const bool big)
           WM_jobs_timer(wm_job, 0.01, 0, NC_WINDOW);
           WM_jobs_callbacks(
               wm_job, studiolight_icon_job_exec, nullptr, nullptr, studiolight_icon_job_end);
-          WM_jobs_start(CTX_wm_manager(C), wm_job);
+          WM_jobs_start(CTX_wm_manager(*C), wm_job);
         }
       }
       break;
@@ -1303,7 +1302,7 @@ bool icon_is_preview_deferred_loading(const int icon_id, const bool big)
 
     if (prv) {
       const int size = big ? ICON_SIZE_PREVIEW : ICON_SIZE_ICON;
-      return !BKE_previewimg_is_finished(prv, size);
+      return !BKE_previewimg_is_finished(*prv, size);
     }
   }
 
@@ -1343,16 +1342,16 @@ static void icon_set_image(const bContext *C,
   const bool delay = prv_img->rect[size] != nullptr;
   icon_create_rect(prv_img, size);
 
-  if (use_job && (!id || BKE_previewimg_id_supports_jobs(id))) {
+  if (use_job && (!id || BKE_previewimg_id_supports_jobs(*id))) {
     /* Job (background) version */
-    ED_preview_icon_job(C, prv_img, id, size, delay);
+    ED_preview_icon_job(C, *prv_img, id, size, delay);
   }
   else {
     if (!scene) {
       scene = CTX_data_scene(C);
     }
     /* Immediate version */
-    ED_preview_icon_render(C, scene, prv_img, id, size);
+    ED_preview_icon_render(C, scene, *prv_img, id, size);
   }
 }
 
@@ -1364,7 +1363,7 @@ PreviewImage *icon_to_preview(int icon_id)
     return nullptr;
   }
 
-  DrawInfo *di = static_cast<DrawInfo *>(icon->drawinfo);
+  const DrawInfo *di = static_cast<DrawInfo *>(icon->drawinfo);
 
   if (di == nullptr) {
     return nullptr;
@@ -1387,18 +1386,18 @@ PreviewImage *icon_to_preview(int icon_id)
                                       ImBufFlags::ByteData,
                                       __func__);
     if (bbuf) {
-      PreviewImage *prv = BKE_previewimg_create();
+      PreviewImage &prv = BKE_previewimg_create();
 
       const size_t size = size_t(bbuf->x) * size_t(bbuf->y);
-      prv->rect[0] = MEM_new_array_uninitialized<uint>(size, __func__);
-      memcpy(prv->rect[0], reinterpret_cast<const uint *>(bbuf->byte_data()), size * sizeof(uint));
+      prv.rect[0] = MEM_new_array_uninitialized<uint>(size, __func__);
+      memcpy(prv.rect[0], reinterpret_cast<const uint *>(bbuf->byte_data()), size * sizeof(uint));
 
-      prv->w[0] = bbuf->x;
-      prv->h[0] = bbuf->y;
+      prv.w[0] = bbuf->x;
+      prv.h[0] = bbuf->y;
 
       IMB_freeImBuf(bbuf);
 
-      return prv;
+      return &prv;
     }
   }
 
@@ -1494,7 +1493,7 @@ static void svg_replace_color_attributes(std::string &svg,
                                          const size_t start,
                                          const size_t end)
 {
-  const bTheme *btheme = theme::theme_get();
+  const bTheme &btheme = *theme::theme_get();
 
   uchar white[] = {255, 255, 255, 255};
   uchar black[] = {0, 0, 0, 255};
@@ -1519,8 +1518,8 @@ static void svg_replace_color_attributes(std::string &svg,
       {"blender_black", black},
       {"blender_logo_orange", logo_orange},
       {"blender_logo_blue", logo_blue},
-      {"blender_selected", btheme->tui.wcol_regular.inner},
-      {"blender_mesh_selected", btheme->space_view3d.vertex_select},
+      {"blender_selected", btheme.tui.wcol_regular.inner},
+      {"blender_mesh_selected", btheme.space_view3d.vertex_select},
       {"blender_back", nullptr, TH_BACK},
       {"blender_text", nullptr, TH_TEXT},
       {"blender_text_hi", nullptr, TH_TEXT_HI},
@@ -1530,14 +1529,14 @@ static void svg_replace_color_attributes(std::string &svg,
       {"blender_info", nullptr, TH_INFO},
       {"blender_scene", nullptr, TH_ICON_SCENE},
       {"blender_collection", nullptr, TH_ICON_COLLECTION},
-      {"blender_collection_color_01", btheme->collection_color[0].color},
-      {"blender_collection_color_02", btheme->collection_color[1].color},
-      {"blender_collection_color_03", btheme->collection_color[2].color},
-      {"blender_collection_color_04", btheme->collection_color[3].color},
-      {"blender_collection_color_05", btheme->collection_color[4].color},
-      {"blender_collection_color_06", btheme->collection_color[5].color},
-      {"blender_collection_color_07", btheme->collection_color[6].color},
-      {"blender_collection_color_08", btheme->collection_color[7].color},
+      {"blender_collection_color_01", btheme.collection_color[0].color},
+      {"blender_collection_color_02", btheme.collection_color[1].color},
+      {"blender_collection_color_03", btheme.collection_color[2].color},
+      {"blender_collection_color_04", btheme.collection_color[3].color},
+      {"blender_collection_color_05", btheme.collection_color[4].color},
+      {"blender_collection_color_06", btheme.collection_color[5].color},
+      {"blender_collection_color_07", btheme.collection_color[6].color},
+      {"blender_collection_color_08", btheme.collection_color[7].color},
       {"blender_object", nullptr, TH_ICON_OBJECT},
       {"blender_object_data", nullptr, TH_ICON_OBJECT_DATA},
       {"blender_modifier", nullptr, TH_ICON_MODIFIER},
@@ -1555,9 +1554,9 @@ static void svg_replace_color_attributes(std::string &svg,
       {"blender_crease", nullptr, TH_CREASE},
       {"blender_seam", nullptr, TH_SEAM},
       {"blender_sharp", nullptr, TH_SHARP},
-      {"blender_ipo_linear", btheme->space_action.anim_interpolation_linear},
-      {"blender_ipo_constant", btheme->space_action.anim_interpolation_constant},
-      {"blender_ipo_other", btheme->space_action.anim_interpolation_other},
+      {"blender_ipo_linear", btheme.space_action.anim_interpolation_linear},
+      {"blender_ipo_constant", btheme.space_action.anim_interpolation_constant},
+      {"blender_ipo_other", btheme.space_action.anim_interpolation_other},
   };
 
   for (const ColorItem &item : items) {
@@ -1693,25 +1692,25 @@ static void icon_draw_size(float x,
   int w = int(fdraw_size / aspect + 0.5f);
   int h = int(fdraw_size / aspect + 0.5f);
 
-  DrawInfo *di = icon_ensure_drawinfo(icon);
+  DrawInfo &di = *icon_ensure_drawinfo(*icon);
 
   /* We need to flush widget base first to ensure correct ordering. */
   widgetbase_draw_cache_flush();
 
-  if (di->type == ICON_TYPE_IMBUF) {
-    const ImBuf *ibuf = static_cast<const ImBuf *>(icon->obj);
+  if (di.type == ICON_TYPE_IMBUF) {
+    const ImBuf &ibuf = *static_cast<const ImBuf *>(icon->obj);
 
     GPU_blend(GPU_BLEND_ALPHA_PREMULT);
-    icon_draw_rect(x, y, w, h, ibuf->x, ibuf->y, ibuf->byte_data(), alpha, desaturate);
+    icon_draw_rect(x, y, w, h, ibuf.x, ibuf.y, ibuf.byte_data(), alpha, desaturate);
     GPU_blend(GPU_BLEND_ALPHA);
   }
-  else if (di->type == ICON_TYPE_VECTOR) {
+  else if (di.type == ICON_TYPE_VECTOR) {
     /* vector icons use the Block transformation, they are not drawn
      * with untransformed coordinates like the other icons */
-    di->data.vector.func(
+    di.data.vector.func(
         x, y, float(draw_size) / aspect, float(draw_size) / aspect, alpha, mono_rgba);
   }
-  else if (di->type == ICON_TYPE_GEOM) {
+  else if (di.type == ICON_TYPE_GEOM) {
 #ifdef USE_UI_TOOLBAR_HACK
     /* TODO(@ideasman42): scale icons up for toolbar,
      * we need a way to detect larger buttons and do this automatic. */
@@ -1725,31 +1724,31 @@ static void icon_draw_size(float x,
 
     /* If the theme is light, we will adjust the icon colors. */
     const bool invert = (srgb_to_grayscale_byte(btheme->tui.wcol_toolbar_item.inner) > 128);
-    const bool geom_inverted = di->data.geom.inverted;
+    const bool geom_inverted = di.data.geom.inverted;
 
     /* This could re-generate often if rendered at different sizes in the one interface.
      * TODO(@ideasman42): support caching multiple sizes. */
-    ImBuf *ibuf = di->data.geom.image_cache;
+    ImBuf *ibuf = di.data.geom.image_cache;
     if ((ibuf == nullptr) || (ibuf->x != w) || (ibuf->y != h) || (invert != geom_inverted)) {
       if (ibuf) {
         IMB_freeImBuf(ibuf);
       }
       if (invert != geom_inverted) {
-        BKE_icon_geom_invert_lightness(static_cast<Icon_Geom *>(icon->obj));
+        BKE_icon_geom_invert_lightness(*static_cast<Icon_Geom *>(icon->obj));
       }
-      ibuf = BKE_icon_geom_rasterize(static_cast<Icon_Geom *>(icon->obj), w, h);
-      di->data.geom.image_cache = ibuf;
-      di->data.geom.inverted = invert;
+      ibuf = &BKE_icon_geom_rasterize(*static_cast<Icon_Geom *>(icon->obj), w, h);
+      di.data.geom.image_cache = ibuf;
+      di.data.geom.inverted = invert;
     }
 
     GPU_blend(GPU_BLEND_ALPHA_PREMULT);
     icon_draw_rect(x, y, w, h, w, h, ibuf->byte_data(), alpha, desaturate);
     GPU_blend(GPU_BLEND_ALPHA);
   }
-  else if (di->type == ICON_TYPE_EVENT) {
+  else if (di.type == ICON_TYPE_EVENT) {
     icon_draw_rect_input(x, y, w, h, icon_id, aspect, alpha, inverted);
   }
-  else if (ELEM(di->type, ICON_TYPE_SVG_MONO, ICON_TYPE_SVG_COLOR)) {
+  else if (ELEM(di.type, ICON_TYPE_SVG_MONO, ICON_TYPE_SVG_COLOR)) {
     /* The alpha may be over 1.0, however `outline_intensity` must be in the [0..1] range. */
     const float outline_intensity = mono_border ?
                                         std::min(1.0f,
@@ -1772,7 +1771,7 @@ static void icon_draw_size(float x,
 
     color[3] *= alpha;
 
-    if (di->type == ICON_TYPE_SVG_COLOR) {
+    if (di.type == ICON_TYPE_SVG_COLOR) {
       BLF_draw_svg_icon(uint(icon_id),
                         x,
                         y,
@@ -1810,32 +1809,32 @@ static void icon_draw_size(float x,
       FontStyleDrawParams params = {UI_STYLE_TEXT_RIGHT, 0};
       params.use_shadow = is_light;
       params.use_outline = true;
-      fontstyle_draw(&fstyle_small,
-                     &text_rect,
+      fontstyle_draw(fstyle_small,
+                     text_rect,
                      text_overlay->text,
                      sizeof(text_overlay->text),
                      text_color,
-                     &params);
+                     params);
     }
   }
 
-  else if (di->type == ICON_TYPE_BUFFER) {
+  else if (di.type == ICON_TYPE_BUFFER) {
     /* it is a builtin icon */
-    IconImage *iimg = di->data.buffer.image;
+    IconImage &iimg = *di.data.buffer.image;
 #ifndef WITH_HEADLESS
     icon_verify_datatoc(iimg);
 #endif
-    if (!iimg->rect) {
+    if (!iimg.rect) {
       /* something has gone wrong! */
       return;
     }
 
-    icon_draw_rect(x, y, w, h, iimg->w, iimg->h, iimg->rect, alpha, desaturate);
+    icon_draw_rect(x, y, w, h, iimg.w, iimg.h, iimg.rect, alpha, desaturate);
   }
-  else if (di->type == ICON_TYPE_PREVIEW) {
-    PreviewImage *pi = (icon->id_type != 0) ?
-                           BKE_previewimg_id_ensure(static_cast<ID *>(icon->obj)) :
-                           static_cast<PreviewImage *>(icon->obj);
+  else if (di.type == ICON_TYPE_PREVIEW) {
+    const PreviewImage *pi = (icon->id_type != 0) ?
+                                 BKE_previewimg_id_ensure(static_cast<ID *>(icon->obj)) :
+                                 static_cast<PreviewImage *>(icon->obj);
 
     if (pi) {
       /* If a preview icon isn't available but a bigger version of it is, use that and let drawing
@@ -1844,7 +1843,7 @@ static void icon_draw_size(float x,
        * display the small icon version of it. */
       if (!pi->rect[size]) {
         for (int bigger_size = size + 1; bigger_size < NUM_ICON_SIZES; bigger_size++) {
-          if (pi->rect[bigger_size] && !BKE_previewimg_is_rendering(pi, bigger_size)) {
+          if (pi->rect[bigger_size] && !BKE_previewimg_is_rendering(*pi, bigger_size)) {
             size = eIconSizes(bigger_size);
             break;
           }
@@ -1871,12 +1870,12 @@ static void icon_draw_size(float x,
       GPU_blend(GPU_BLEND_ALPHA);
     }
   }
-  else if (di->type == ICON_TYPE_GPLAYER) {
+  else if (di.type == ICON_TYPE_GPLAYER) {
     BLI_assert(icon->obj != nullptr);
 
     /* Just draw a colored rect - Like for vicon_colorset_draw() */
 #ifndef WITH_HEADLESS
-    vicon_gplayer_color_draw(icon, int(x), int(y), w, h);
+    vicon_gplayer_color_draw(*icon, int(x), int(y), w, h);
 #endif
   }
 }
@@ -1891,7 +1890,7 @@ static void id_preview_image_render_size(
   BLI_assert((id == nullptr) || (BKE_previewimg_id_get(id) == pi));
 
   /* changed only ever set by dynamic icons */
-  if ((pi->flag[size] & PRV_CHANGED) || (!pi->rect[size] && !BKE_previewimg_is_invalid(pi, size)))
+  if ((pi->flag[size] & PRV_CHANGED) || (!pi->rect[size] && !BKE_previewimg_is_invalid(*pi, size)))
   {
     /* create the rect if necessary */
     icon_set_image(C, scene, id, pi, eIconSizes(size), use_job);
@@ -1925,9 +1924,9 @@ void icon_render_id(
 
   /* For objects, first try if a preview can created via the object data. */
   if (GS(id->name) == ID_OB) {
-    Object *ob = id_cast<Object *>(id);
-    if (ED_preview_id_render_is_supported(static_cast<const ID *>(ob->data))) {
-      id_to_render = ob->data;
+    Object &ob = *id_cast<Object *>(id);
+    if (ED_preview_id_render_is_supported(static_cast<const ID *>(ob.data))) {
+      id_to_render = ob.data;
     }
   }
 
@@ -1951,13 +1950,13 @@ static void id_icon_render(const bContext *C, ID *id, bool use_jobs)
   }
 }
 
-static int id_screen_get_icon(const bContext *C, ID *id)
+static int id_screen_get_icon(const bContext *C, ID &id)
 {
-  BKE_icon_id_ensure(id);
+  BKE_icon_id_ensure(&id);
   /* Don't use jobs here, off-screen rendering doesn't like this and crashes. */
-  id_icon_render(C, id, false);
+  id_icon_render(C, &id, false);
 
-  return id->icon_id;
+  return id.icon_id;
 }
 
 int id_icon_get(const bContext *C, ID *id, const bool big)
@@ -1976,13 +1975,13 @@ int id_icon_get(const bContext *C, ID *id, const bool big)
       icon_render_id(C, nullptr, id, big ? ICON_SIZE_PREVIEW : ICON_SIZE_ICON, true);
       break;
     case ID_SCR:
-      iconid = id_screen_get_icon(C, id);
+      iconid = id_screen_get_icon(C, *id);
       break;
     case ID_OB:
-      iconid = icon_from_object_type(id_cast<Object *>(id));
+      iconid = icon_from_object_type(*id_cast<Object *>(id));
       break;
     case ID_GR:
-      iconid = icon_color_from_collection(id_cast<Collection *>(id));
+      iconid = icon_color_from_collection(*id_cast<Collection *>(id));
       break;
     default:
       break;
@@ -2023,50 +2022,50 @@ int icon_from_library(const ID *id)
   return ICON_NONE;
 }
 
-int icon_from_rnaptr(const bContext *C, PointerRNA *ptr, int rnaicon, const bool big)
+int icon_from_rnaptr(const bContext *C, PointerRNA &ptr, int rnaicon, const bool big)
 {
   ID *id = nullptr;
 
-  if (!*ptr) {
+  if (!ptr) {
     return rnaicon;
   }
 
   /* Try ID, material, texture or dynamic-paint slot. */
-  if (RNA_struct_is_ID(ptr->type)) {
-    id = ptr->owner_id;
+  if (RNA_struct_is_ID(*ptr.type)) {
+    id = ptr.owner_id;
   }
-  else if (RNA_struct_is_a(ptr->type, RNA_MaterialSlot)) {
-    id = static_cast<ID *>(RNA_pointer_get(ptr, "material").data);
+  else if (RNA_struct_is_a(ptr.type, RNA_MaterialSlot)) {
+    id = static_cast<ID *>(RNA_pointer_get(&ptr, "material").data);
   }
-  else if (RNA_struct_is_a(ptr->type, RNA_TextureSlot)) {
-    id = static_cast<ID *>(RNA_pointer_get(ptr, "texture").data);
+  else if (RNA_struct_is_a(ptr.type, RNA_TextureSlot)) {
+    id = static_cast<ID *>(RNA_pointer_get(&ptr, "texture").data);
   }
-  else if (RNA_struct_is_a(ptr->type, RNA_FileBrowserFSMenuEntry)) {
-    return RNA_int_get(ptr, "icon");
+  else if (RNA_struct_is_a(ptr.type, RNA_FileBrowserFSMenuEntry)) {
+    return RNA_int_get(&ptr, "icon");
   }
-  else if (RNA_struct_is_a(ptr->type, RNA_DynamicPaintSurface)) {
-    const DynamicPaintSurface *surface = static_cast<const DynamicPaintSurface *>(ptr->data);
+  else if (RNA_struct_is_a(ptr.type, RNA_DynamicPaintSurface)) {
+    const DynamicPaintSurface &surface = *static_cast<const DynamicPaintSurface *>(ptr.data);
 
-    if (surface->format == MOD_DPAINT_SURFACE_F_PTEX) {
+    if (surface.format == MOD_DPAINT_SURFACE_F_PTEX) {
       return ICON_SHADING_TEXTURE;
     }
-    if (surface->format == MOD_DPAINT_SURFACE_F_VERTEX) {
+    if (surface.format == MOD_DPAINT_SURFACE_F_VERTEX) {
       return ICON_OUTLINER_DATA_MESH;
     }
-    if (surface->format == MOD_DPAINT_SURFACE_F_IMAGESEQ) {
+    if (surface.format == MOD_DPAINT_SURFACE_F_IMAGESEQ) {
       return ICON_FILE_IMAGE;
     }
   }
-  else if (RNA_struct_is_a(ptr->type, RNA_StudioLight)) {
-    StudioLight *sl = static_cast<StudioLight *>(ptr->data);
-    switch (sl->flag & STUDIOLIGHT_FLAG_ORIENTATIONS) {
+  else if (RNA_struct_is_a(ptr.type, RNA_StudioLight)) {
+    const StudioLight &sl = *static_cast<StudioLight *>(ptr.data);
+    switch (sl.flag & STUDIOLIGHT_FLAG_ORIENTATIONS) {
       case STUDIOLIGHT_TYPE_STUDIO:
-        return sl->icon_id_irradiance;
+        return sl.icon_id_irradiance;
       case STUDIOLIGHT_TYPE_WORLD:
       default:
-        return sl->icon_id_radiance;
+        return sl.icon_id_radiance;
       case STUDIOLIGHT_TYPE_MATCAP:
-        return sl->icon_id_matcap;
+        return sl.icon_id_matcap;
     }
   }
 
@@ -2195,9 +2194,9 @@ int icon_from_object_mode(const int mode)
   return ICON_NONE;
 }
 
-int icon_from_object_type(const Object *object)
+int icon_from_object_type(const Object &object)
 {
-  switch (object->type) {
+  switch (object.type) {
     case OB_LAMP:
       return ICON_OUTLINER_OB_LIGHT;
     case OB_MESH:
@@ -2227,13 +2226,13 @@ int icon_from_object_type(const Object *object)
     case OB_VOLUME:
       return ICON_OUTLINER_OB_VOLUME;
     case OB_EMPTY:
-      if (object->instance_collection && (object->transflag & OB_DUPLICOLLECTION)) {
+      if (object.instance_collection && (object.transflag & OB_DUPLICOLLECTION)) {
         return ICON_OUTLINER_OB_GROUP_INSTANCE;
       }
-      else if (object->empty_drawtype == OB_EMPTY_IMAGE) {
+      else if (object.empty_drawtype == OB_EMPTY_IMAGE) {
         return ICON_OUTLINER_OB_IMAGE;
       }
-      else if (object->pd && object->pd->forcefield) {
+      else if (object.pd && object.pd->forcefield) {
         return ICON_OUTLINER_OB_FORCE_FIELD;
       }
       else {
@@ -2248,12 +2247,12 @@ int icon_from_object_type(const Object *object)
   return ICON_NONE;
 }
 
-int icon_color_from_collection(const Collection *collection)
+int icon_color_from_collection(const Collection &collection)
 {
   int icon = ICON_OUTLINER_COLLECTION;
 
-  if (collection->color_tag != COLLECTION_COLOR_NONE) {
-    icon = ICON_COLLECTION_COLOR_01 + int(collection->color_tag);
+  if (collection.color_tag != COLLECTION_COLOR_NONE) {
+    icon = ICON_COLLECTION_COLOR_01 + int(collection.color_tag);
   }
 
   return icon;
@@ -2325,10 +2324,10 @@ ImBuf *svg_icon_bitmap(uint icon_id, float size, bool multicolor)
   Array<uchar> bitmap;
 
   if (multicolor) {
-    bitmap = BLF_svg_icon_bitmap(icon_id, size, &width, &height, true, icon_source_edit_cb);
+    bitmap = BLF_svg_icon_bitmap(icon_id, size, width, height, true, icon_source_edit_cb);
   }
   else {
-    bitmap = BLF_svg_icon_bitmap(icon_id, size, &width, &height, false, nullptr);
+    bitmap = BLF_svg_icon_bitmap(icon_id, size, width, height, false, nullptr);
   }
 
   if (!bitmap.is_empty()) {
@@ -2345,15 +2344,15 @@ ImBuf *svg_icon_bitmap(uint icon_id, float size, bool multicolor)
   return ibuf;
 }
 
-void icon_text_overlay_init_from_count(IconTextOverlay *text_overlay,
+void icon_text_overlay_init_from_count(IconTextOverlay &text_overlay,
                                        const int icon_indicator_number)
 {
   /* The icon indicator is used as an aggregator, no need to show if it is 1. */
   if (icon_indicator_number < 2) {
-    text_overlay->text[0] = '\0';
+    text_overlay.text[0] = '\0';
     return;
   }
-  BLI_str_format_integer_unit(text_overlay->text, icon_indicator_number);
+  BLI_str_format_integer_unit(text_overlay.text, icon_indicator_number);
 }
 
 /* ********** Alert Icons ********** */

@@ -23,7 +23,7 @@ namespace blender {
 
 struct MANTA {
  public:
-  MANTA(int *res, struct FluidModifierData *fmd);
+  MANTA(const int *res, struct FluidModifierData &fmd);
   virtual ~MANTA();
 
   /* Mirroring Mantaflow structures for particle data (pVel also used for mesh vert vels). */
@@ -64,109 +64,109 @@ struct MANTA {
   bool initLiquidSndParts(FluidModifierData *fmd = nullptr);
 
   /* Pointer transfer: Mantaflow -> Blender. Use flush to reset all pointers to nullptr. */
-  void updatePointers(FluidModifierData *fmd, bool flush = false);
+  void updatePointers(const FluidModifierData &fmd, bool flush = false);
 
   /* Write cache. */
-  bool writeConfiguration(FluidModifierData *fmd, int framenr);
-  bool writeData(FluidModifierData *fmd, int framenr);
-  bool writeNoise(FluidModifierData *fmd, int framenr);
+  bool writeConfiguration(const FluidModifierData &fmd, int framenr) const;
+  bool writeData(const FluidModifierData &fmd, int framenr) const;
+  bool writeNoise(const FluidModifierData &fmd, int framenr) const;
   /* Write calls for mesh and particles were left in bake calls for now. */
 
   /* Read cache (via Python). */
-  bool readConfiguration(FluidModifierData *fmd, int framenr);
-  bool readData(FluidModifierData *fmd, int framenr, bool resumable);
-  bool readNoise(FluidModifierData *fmd, int framenr, bool resumable);
-  bool readMesh(FluidModifierData *fmd, int framenr);
-  bool readParticles(FluidModifierData *fmd, int framenr, bool resumable);
-  bool readGuiding(FluidModifierData *fmd, int framenr, bool sourceDomain);
+  bool readConfiguration(FluidModifierData &fmd, int framenr) const;
+  bool readData(const FluidModifierData &fmd, int framenr, bool resumable);
+  bool readNoise(const FluidModifierData &fmd, int framenr, bool resumable);
+  bool readMesh(const FluidModifierData &fmd, int framenr);
+  bool readParticles(const FluidModifierData &fmd, int framenr, bool resumable);
+  bool readGuiding(const FluidModifierData *fmd, int framenr, bool sourceDomain) const;
 
   /* Propagate variable changes from RNA to Python. */
   bool updateVariables(FluidModifierData *fmd);
 
   /* Bake cache. */
-  bool bakeData(FluidModifierData *fmd, int framenr);
-  bool bakeNoise(FluidModifierData *fmd, int framenr);
-  bool bakeMesh(FluidModifierData *fmd, int framenr);
-  bool bakeParticles(FluidModifierData *fmd, int framenr);
-  bool bakeGuiding(FluidModifierData *fmd, int framenr);
+  bool bakeData(const FluidModifierData &fmd, int framenr) const;
+  bool bakeNoise(const FluidModifierData &fmd, int framenr) const;
+  bool bakeMesh(const FluidModifierData &fmd, int framenr) const;
+  bool bakeParticles(const FluidModifierData &fmd, int framenr) const;
+  bool bakeGuiding(const FluidModifierData &fmd, int framenr) const;
 
   /* IO for Mantaflow scene script. */
-  bool exportSmokeScript(struct FluidModifierData *fmd);
-  bool exportLiquidScript(struct FluidModifierData *fmd);
+  bool exportSmokeScript(struct FluidModifierData &fmd);
+  bool exportLiquidScript(struct FluidModifierData &fmd);
 
   /* Check cache status by frame. */
-  bool hasConfig(FluidModifierData *fmd, int framenr);
-  bool hasData(FluidModifierData *fmd, int framenr);
-  bool hasNoise(FluidModifierData *fmd, int framenr);
-  bool hasMesh(FluidModifierData *fmd, int framenr);
-  bool hasParticles(FluidModifierData *fmd, int framenr);
-  bool hasGuiding(FluidModifierData *fmd, int framenr, bool sourceDomain);
+  bool hasConfig(const FluidModifierData &fmd, int framenr) const;
+  bool hasData(const FluidModifierData &fmd, int framenr) const;
+  bool hasNoise(const FluidModifierData &fmd, int framenr) const;
+  bool hasMesh(const FluidModifierData &fmd, int framenr) const;
+  bool hasParticles(const FluidModifierData &fmd, int framenr) const;
+  bool hasGuiding(const FluidModifierData &fmd, int framenr, bool sourceDomain) const;
 
-  size_t getTotalCells()
+  size_t getTotalCells() const
   {
     return mTotalCells;
   }
-  size_t getTotalCellsHigh()
+  size_t getTotalCellsHigh() const
   {
     return mTotalCellsHigh;
   }
-  bool usingNoise()
+  bool usingNoise() const
   {
     return mUsingNoise;
   }
-  int getResX()
+  int getResX() const
   {
     return mResX;
   }
-  int getResY()
+  int getResY() const
   {
     return mResY;
   }
-  int getResZ()
+  int getResZ() const
   {
     return mResZ;
   }
-  int getParticleResX()
+  int getParticleResX() const
   {
     return mResXParticle;
   }
-  int getParticleResY()
+  int getParticleResY() const
   {
     return mResYParticle;
   }
-  int getParticleResZ()
+  int getParticleResZ() const
   {
     return mResZParticle;
   }
-  int getMeshResX()
+  int getMeshResX() const
   {
     return mResXMesh;
   }
-  int getMeshResY()
+  int getMeshResY() const
   {
     return mResYMesh;
   }
-  int getMeshResZ()
+  int getMeshResZ() const
   {
     return mResZMesh;
   }
-  int getResXHigh()
+  int getResXHigh() const
   {
     return mResXNoise;
   }
-  int getResYHigh()
+  int getResYHigh() const
   {
     return mResYNoise;
   }
-  int getResZHigh()
+  int getResZHigh() const
   {
     return mResZNoise;
   }
-  int getMeshUpres()
+  int getMeshUpres() const
   {
     return mUpresMesh;
   }
-  int getParticleUpres()
+  int getParticleUpres() const
   {
     return mUpresParticle;
   }
@@ -407,20 +407,20 @@ struct MANTA {
   static int with_debug; /* On or off (1 or 0), also sets manta debug level. */
 
   /* Mesh getters. */
-  int getNumVertices()
+  int getNumVertices() const
   {
     return (mMeshNodes && !mMeshNodes->empty()) ? mMeshNodes->size() : 0;
   }
-  int getNumNormals()
+  int getNumNormals() const
   {
     return (mMeshNodes && !mMeshNodes->empty()) ? mMeshNodes->size() : 0;
   }
-  int getNumTriangles()
+  int getNumTriangles() const
   {
     return (mMeshTriangles && !mMeshTriangles->empty()) ? mMeshTriangles->size() : 0;
   }
 
-  float getVertexXAt(int i)
+  float getVertexXAt(int i) const
   {
     assert(i >= 0);
     if (mMeshNodes && !mMeshNodes->empty()) {
@@ -429,7 +429,7 @@ struct MANTA {
     }
     return 0.0f;
   }
-  float getVertexYAt(int i)
+  float getVertexYAt(int i) const
   {
     assert(i >= 0);
     if (mMeshNodes && !mMeshNodes->empty()) {
@@ -438,7 +438,7 @@ struct MANTA {
     }
     return 0.0f;
   }
-  float getVertexZAt(int i)
+  float getVertexZAt(int i) const
   {
     assert(i >= 0);
     if (mMeshNodes && !mMeshNodes->empty()) {
@@ -448,7 +448,7 @@ struct MANTA {
     return 0.0f;
   }
 
-  float getNormalXAt(int i)
+  float getNormalXAt(int i) const
   {
     assert(i >= 0);
     if (mMeshNodes && !mMeshNodes->empty()) {
@@ -457,7 +457,7 @@ struct MANTA {
     }
     return 0.0f;
   }
-  float getNormalYAt(int i)
+  float getNormalYAt(int i) const
   {
     assert(i >= 0);
     if (mMeshNodes && !mMeshNodes->empty()) {
@@ -466,7 +466,7 @@ struct MANTA {
     }
     return 0.0f;
   }
-  float getNormalZAt(int i)
+  float getNormalZAt(int i) const
   {
     assert(i >= 0);
     if (mMeshNodes && !mMeshNodes->empty()) {
@@ -476,7 +476,7 @@ struct MANTA {
     return 0.0f;
   }
 
-  int getTriangleXAt(int i)
+  int getTriangleXAt(int i) const
   {
     assert(i >= 0);
     if (mMeshTriangles && !mMeshTriangles->empty()) {
@@ -485,7 +485,7 @@ struct MANTA {
     }
     return 0;
   }
-  int getTriangleYAt(int i)
+  int getTriangleYAt(int i) const
   {
     assert(i >= 0);
     if (mMeshTriangles && !mMeshTriangles->empty()) {
@@ -494,7 +494,7 @@ struct MANTA {
     }
     return 0;
   }
-  int getTriangleZAt(int i)
+  int getTriangleZAt(int i) const
   {
     assert(i >= 0);
     if (mMeshTriangles && !mMeshTriangles->empty()) {
@@ -504,7 +504,7 @@ struct MANTA {
     return 0;
   }
 
-  float getVertVelXAt(int i)
+  float getVertVelXAt(int i) const
   {
     assert(i >= 0);
     if (mMeshVelocities && !mMeshVelocities->empty()) {
@@ -513,7 +513,7 @@ struct MANTA {
     }
     return 0.0f;
   }
-  float getVertVelYAt(int i)
+  float getVertVelYAt(int i) const
   {
     assert(i >= 0);
     if (mMeshVelocities && !mMeshVelocities->empty()) {
@@ -522,7 +522,7 @@ struct MANTA {
     }
     return 0.0f;
   }
-  float getVertVelZAt(int i)
+  float getVertVelZAt(int i) const
   {
     assert(i >= 0);
     if (mMeshVelocities && !mMeshVelocities->empty()) {
@@ -533,7 +533,7 @@ struct MANTA {
   }
 
   // Particle getters
-  int getFlipParticleFlagAt(int i)
+  int getFlipParticleFlagAt(int i) const
   {
     assert(i >= 0);
     if (mFlipParticleData && !mFlipParticleData->empty()) {
@@ -542,7 +542,7 @@ struct MANTA {
     }
     return 0;
   }
-  int getSndParticleFlagAt(int i)
+  int getSndParticleFlagAt(int i) const
   {
     assert(i >= 0);
     if (mParticleData && !mParticleData->empty()) {
@@ -552,7 +552,7 @@ struct MANTA {
     return 0;
   }
 
-  float getFlipParticlePositionXAt(int i)
+  float getFlipParticlePositionXAt(int i) const
   {
     assert(i >= 0);
     if (mFlipParticleData && !mFlipParticleData->empty()) {
@@ -561,7 +561,7 @@ struct MANTA {
     }
     return 0.0f;
   }
-  float getFlipParticlePositionYAt(int i)
+  float getFlipParticlePositionYAt(int i) const
   {
     assert(i >= 0);
     if (mFlipParticleData && !mFlipParticleData->empty()) {
@@ -570,7 +570,7 @@ struct MANTA {
     }
     return 0.0f;
   }
-  float getFlipParticlePositionZAt(int i)
+  float getFlipParticlePositionZAt(int i) const
   {
     assert(i >= 0);
     if (mFlipParticleData && !mFlipParticleData->empty()) {
@@ -580,7 +580,7 @@ struct MANTA {
     return 0.0f;
   }
 
-  float getSndParticlePositionXAt(int i)
+  float getSndParticlePositionXAt(int i) const
   {
     assert(i >= 0);
     if (mParticleData && !mParticleData->empty()) {
@@ -589,7 +589,7 @@ struct MANTA {
     }
     return 0.0f;
   }
-  float getSndParticlePositionYAt(int i)
+  float getSndParticlePositionYAt(int i) const
   {
     assert(i >= 0);
     if (mParticleData && !mParticleData->empty()) {
@@ -598,7 +598,7 @@ struct MANTA {
     }
     return 0.0f;
   }
-  float getSndParticlePositionZAt(int i)
+  float getSndParticlePositionZAt(int i) const
   {
     assert(i >= 0);
     if (mParticleData && !mParticleData->empty()) {
@@ -608,7 +608,7 @@ struct MANTA {
     return 0.0f;
   }
 
-  float getFlipParticleVelocityXAt(int i)
+  float getFlipParticleVelocityXAt(int i) const
   {
     assert(i >= 0);
     if (mFlipParticleVelocity && !mFlipParticleVelocity->empty()) {
@@ -617,7 +617,7 @@ struct MANTA {
     }
     return 0.0f;
   }
-  float getFlipParticleVelocityYAt(int i)
+  float getFlipParticleVelocityYAt(int i) const
   {
     assert(i >= 0);
     if (mFlipParticleVelocity && !mFlipParticleVelocity->empty()) {
@@ -626,7 +626,7 @@ struct MANTA {
     }
     return 0.0f;
   }
-  float getFlipParticleVelocityZAt(int i)
+  float getFlipParticleVelocityZAt(int i) const
   {
     assert(i >= 0);
     if (mFlipParticleVelocity && !mFlipParticleVelocity->empty()) {
@@ -636,7 +636,7 @@ struct MANTA {
     return 0.0f;
   }
 
-  float getSndParticleVelocityXAt(int i)
+  float getSndParticleVelocityXAt(int i) const
   {
     assert(i >= 0);
     if (mParticleVelocity && !mParticleVelocity->empty()) {
@@ -645,7 +645,7 @@ struct MANTA {
     }
     return 0.0f;
   }
-  float getSndParticleVelocityYAt(int i)
+  float getSndParticleVelocityYAt(int i) const
   {
     assert(i >= 0);
     if (mParticleVelocity && !mParticleVelocity->empty()) {
@@ -654,7 +654,7 @@ struct MANTA {
     }
     return 0.0f;
   }
-  float getSndParticleVelocityZAt(int i)
+  float getSndParticleVelocityZAt(int i) const
   {
     assert(i >= 0);
     if (mParticleVelocity && !mParticleVelocity->empty()) {
@@ -692,34 +692,34 @@ struct MANTA {
     return (mParticleLife && !mParticleLife->empty()) ? (float *)&mParticleLife->front() : nullptr;
   }
 
-  int getNumFlipParticles()
+  int getNumFlipParticles() const
   {
     return (mFlipParticleData && !mFlipParticleData->empty()) ? mFlipParticleData->size() : 0;
   }
-  int getNumSndParticles()
+  int getNumSndParticles() const
   {
     return (mParticleData && !mParticleData->empty()) ? mParticleData->size() : 0;
   }
 
-  bool usingFlipFromFile()
+  bool usingFlipFromFile() const
   {
     return mFlipFromFile;
   }
-  bool usingMeshFromFile()
+  bool usingMeshFromFile() const
   {
     return mMeshFromFile;
   }
-  bool usingParticleFromFile()
+  bool usingParticleFromFile() const
   {
     return mParticlesFromFile;
   }
 
   /* Direct access to solver time attributes. */
-  int getFrame();
-  float getTimestep();
-  void adaptTimestep();
+  int getFrame() const;
+  float getTimestep() const;
+  void adaptTimestep() const;
 
-  bool needsRealloc(FluidModifierData *fmd);
+  bool needsRealloc(const FluidModifierData &fmd) const;
 
  private:
   /* Simulation constants. */
@@ -860,18 +860,18 @@ struct MANTA {
   bool initMesh(struct FluidModifierData *fmd = nullptr);
   bool initSmoke(struct FluidModifierData *fmd = nullptr);
   bool initSmokeNoise(struct FluidModifierData *fmd = nullptr);
-  void initializeMantaflow();
+  void initializeMantaflow() const;
   void terminateMantaflow();
-  bool runPythonString(vector<string> commands);
+  bool runPythonString(vector<string> commands) const;
   string getRealValue(const string &varName);
   string parseLine(const string &line);
   string parseScript(const string &setup_string, FluidModifierData *fmd = nullptr);
-  string getDirectory(struct FluidModifierData *fmd, string subdirectory);
-  string getFile(struct FluidModifierData *fmd,
+  string getDirectory(const struct FluidModifierData &fmd, string subdirectory) const;
+  string getFile(const struct FluidModifierData &fmd,
                  string subdirectory,
                  string fname,
                  string extension,
-                 int framenr);
+                 int framenr) const;
 };
 
 }  // namespace blender

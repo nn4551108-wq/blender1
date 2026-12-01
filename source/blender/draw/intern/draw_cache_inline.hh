@@ -33,7 +33,7 @@ inline draw::Batch *DRW_batch_request(draw::Batch **mesh)
 {
   /* XXX TODO(fclem): We are writing to batch cache here. Need to make this thread safe. */
   if (*mesh == nullptr) {
-    *mesh = MEM_new<draw::Batch>(__func__, GPU_batch_calloc());
+    *mesh = MEM_new<draw::Batch>(__func__, &GPU_batch_calloc());
   }
   return *mesh;
 }
@@ -45,7 +45,7 @@ inline bool DRW_batch_requested(gpu::Batch *batch, GPUPrimType prim_type)
     /* HACK. We init without a valid VBO and let the first vbo binding
      * fill verts[0]. */
     GPU_batch_init_ex(
-        batch, prim_type, reinterpret_cast<gpu::VertBuf *>(1), nullptr, GPUBatchFlag(0));
+        *batch, prim_type, reinterpret_cast<gpu::VertBuf *>(1), nullptr, GPUBatchFlag(0));
     batch->verts[0] = nullptr;
     return true;
   }
@@ -58,7 +58,7 @@ inline void DRW_ibo_request(gpu::Batch *batch, gpu::IndexBuf **ibo)
     *ibo = GPU_indexbuf_calloc();
   }
   if (batch != nullptr) {
-    GPU_batch_elembuf_set(batch, *ibo, false);
+    GPU_batch_elembuf_set(*batch, *ibo, false);
   }
 }
 
@@ -66,25 +66,25 @@ inline bool DRW_ibo_requested(gpu::IndexBuf *ibo)
 {
   /* TODO: do not rely on data uploaded. This prevents multi-threading.
    * (need access to a GPU context). */
-  return (ibo != nullptr && !GPU_indexbuf_is_init(ibo));
+  return (ibo != nullptr && !GPU_indexbuf_is_init(*ibo));
 }
 
 inline void DRW_vbo_request(gpu::Batch *batch, gpu::VertBuf **vbo)
 {
   if (*vbo == nullptr) {
-    *vbo = GPU_vertbuf_calloc();
+    *vbo = &GPU_vertbuf_calloc();
   }
   if (batch != nullptr) {
     BLI_assert_msg(batch->procedural_vertices == -1,
                    "Request of vertex buffer for procedural batch is not valid operation.");
     /* HACK we set VBO's that may not yet be valid. */
-    GPU_batch_vertbuf_add(batch, *vbo, false);
+    GPU_batch_vertbuf_add(*batch, *vbo, false);
   }
 }
 
 inline bool DRW_vbo_requested(gpu::VertBuf *vbo)
 {
-  return (vbo != nullptr && (GPU_vertbuf_get_status(vbo) & GPU_VERTBUF_INIT) == 0);
+  return (vbo != nullptr && (GPU_vertbuf_get_status(*vbo) & GPU_VERTBUF_INIT) == 0);
 }
 
 inline void DRW_blas_request(gpu::BottomLevelAS **blas)

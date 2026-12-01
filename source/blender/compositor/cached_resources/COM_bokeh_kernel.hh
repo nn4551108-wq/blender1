@@ -62,7 +62,7 @@ class BokehKernel : public CachedResource {
                    const float rotation,
                    const float roundness,
                    const float catadioptric,
-                   const float lens_shift);
+                   const float lens_shift) const;
 
   void compute_cpu(const int sides,
                    const float rotation,

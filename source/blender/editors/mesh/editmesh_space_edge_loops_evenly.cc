@@ -64,11 +64,11 @@ static bool has_connected_selected_edges(BMesh *bm)
 
 static wmOperatorStatus edbm_space_edge_loops_evenly_exec(bContext *C, wmOperator *op)
 {
-  const Main *bmain = CTX_data_main(C);
+  const Main &bmain = *CTX_data_main(C);
   const Scene *scene = CTX_data_scene(C);
   ViewLayer *view_layer = CTX_data_view_layer(C);
   const Vector<Object *> objects = BKE_view_layer_array_from_objects_in_edit_mode_unique_data(
-      *bmain, scene, view_layer, CTX_wm_view3d(C));
+      bmain, scene, view_layer, CTX_wm_view3d(*C));
   const float factor = RNA_float_get(op->ptr, "factor");
   const int interpolation = RNA_enum_get(op->ptr, "interpolation");
   bool lock[3];
@@ -78,25 +78,25 @@ static wmOperatorStatus edbm_space_edge_loops_evenly_exec(bContext *C, wmOperato
   bool changed_multi = false;
 
   for (Object *obedit : objects) {
-    BMesh *bm = BKE_editmesh_bmesh_ensure(obedit);
-    if (bm->totedgesel > 0) {
+    BMesh &bm = *BKE_editmesh_bmesh_ensure(obedit);
+    if (bm.totedgesel > 0) {
       has_edges_selected = true;
     }
-    if (bm->totfacesel > 0) {
+    if (bm.totfacesel > 0) {
       has_faces_selected = true;
       continue;
     }
     /* At least 2 connected edges are needed to form a chain.
      * This check isn't fool-proof since edges may be disconnected. */
-    if (bm->totedgesel < 2) {
+    if (bm.totedgesel < 2) {
       continue;
     }
 
-    if (!has_connected_selected_edges(bm)) {
+    if (!has_connected_selected_edges(&bm)) {
       continue;
     }
 
-    if (!EDBM_op_callf(bm,
+    if (!EDBM_op_callf(&bm,
                        op,
                        "space_edge_loops_evenly geom=%he interpolation=%i factor=%f "
                        "lock_x=%b lock_y=%b lock_z=%b",
@@ -113,7 +113,7 @@ static wmOperatorStatus edbm_space_edge_loops_evenly_exec(bContext *C, wmOperato
     EDBMUpdate_Params params{};
     params.calc_looptris = true;
     params.calc_normals = true;
-    EDBM_update(id_cast<Mesh *>(obedit->data), &params);
+    EDBM_update(*id_cast<Mesh *>(obedit->data), params);
   }
 
   if (!changed_multi) {
@@ -142,10 +142,10 @@ static void edbm_space_edge_loops_evenly_ui(bContext * /*C*/, wmOperator *op)
   layout.prop(op->ptr, "interpolation", UI_ITEM_NONE, std::nullopt, ICON_NONE);
 
   ui::Layout &lock_row = layout.row(true, IFACE_("Lock"));
-  PropertyRNA *lock_prop = RNA_struct_find_property(op->ptr, "lock");
-  lock_row.prop(op->ptr, lock_prop, 0, 0, ui::ITEM_R_TOGGLE, "X", ICON_NONE);
-  lock_row.prop(op->ptr, lock_prop, 1, 0, ui::ITEM_R_TOGGLE, "Y", ICON_NONE);
-  lock_row.prop(op->ptr, lock_prop, 2, 0, ui::ITEM_R_TOGGLE, "Z", ICON_NONE);
+  PropertyRNA &lock_prop = *RNA_struct_find_property(op->ptr, "lock");
+  lock_row.prop(*op->ptr, lock_prop, 0, 0, ui::ITEM_R_TOGGLE, "X", ICON_NONE);
+  lock_row.prop(*op->ptr, lock_prop, 1, 0, ui::ITEM_R_TOGGLE, "Y", ICON_NONE);
+  lock_row.prop(*op->ptr, lock_prop, 2, 0, ui::ITEM_R_TOGGLE, "Z", ICON_NONE);
 }
 
 void MESH_OT_space_edge_loops_evenly(wmOperatorType *ot)

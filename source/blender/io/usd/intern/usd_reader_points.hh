@@ -48,9 +48,9 @@ class USDPointsReader : public USDGeomReader {
                      USDMeshReadParams params,
                      const char **r_err_str) override;
 
-  void read_ids(PointCloud *pointcloud, const pxr::UsdTimeCode time) const;
-  void read_velocities(PointCloud *pointcloud, const pxr::UsdTimeCode time) const;
-  void read_custom_data(PointCloud *pointcloud, const pxr::UsdTimeCode time) const;
+  void read_ids(const PointCloud &pointcloud, const pxr::UsdTimeCode time) const;
+  void read_velocities(const PointCloud &pointcloud, const pxr::UsdTimeCode time) const;
+  void read_custom_data(const PointCloud &pointcloud, const pxr::UsdTimeCode time) const;
 
   /* Return true if the USD data may be time varying. */
   bool is_animated() const;

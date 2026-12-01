@@ -28,7 +28,7 @@ namespace blender::ui {
 /** \name Modal Keymap
  * \{ */
 
-wmKeyMap *eyedropper_modal_keymap(wmKeyConfig *keyconf)
+wmKeyMap *eyedropper_modal_keymap(wmKeyConfig &keyconf)
 {
   static const EnumPropertyItem modal_items[] = {
       {EYE_MODAL_CANCEL, "CANCEL", 0, "Cancel", ""},
@@ -45,7 +45,7 @@ wmKeyMap *eyedropper_modal_keymap(wmKeyConfig *keyconf)
     return nullptr;
   }
 
-  keymap = WM_modalkeymap_ensure(keyconf, "Eyedropper Modal Map", modal_items);
+  keymap = &WM_modalkeymap_ensure(keyconf, "Eyedropper Modal Map", modal_items);
 
   /* assign to operators */
   WM_modalkeymap_assign(keymap, "UI_OT_eyedropper_colorramp");
@@ -59,7 +59,7 @@ wmKeyMap *eyedropper_modal_keymap(wmKeyConfig *keyconf)
   return keymap;
 }
 
-wmKeyMap *eyedropper_colorband_modal_keymap(wmKeyConfig *keyconf)
+wmKeyMap *eyedropper_colorband_modal_keymap(wmKeyConfig &keyconf)
 {
   static const EnumPropertyItem modal_items_point[] = {
       {EYE_MODAL_POINT_CANCEL, "CANCEL", 0, "Cancel", ""},
@@ -74,7 +74,7 @@ wmKeyMap *eyedropper_colorband_modal_keymap(wmKeyConfig *keyconf)
     return keymap;
   }
 
-  keymap = WM_modalkeymap_ensure(
+  keymap = &WM_modalkeymap_ensure(
       keyconf, "Eyedropper ColorRamp PointSampling Map", modal_items_point);
 
   /* assign to operators */
@@ -95,24 +95,24 @@ void eyedropper_draw_cursor_text_region(const int xy[2], const char *name)
     return;
   }
 
-  const uiFontStyle *fstyle = UI_FSTYLE_WIDGET;
+  const uiFontStyle &fstyle = *UI_FSTYLE_WIDGET;
 
   /* Use the theme settings from tooltips. */
-  const bTheme *btheme = theme::theme_get();
-  const uiWidgetColors *wcol = &btheme->tui.wcol_tooltip;
+  const bTheme &btheme = *theme::theme_get();
+  const uiWidgetColors &wcol = btheme.tui.wcol_tooltip;
 
   float col_fg[4], col_bg[4];
-  rgba_uchar_to_float(col_fg, wcol->text);
-  rgba_uchar_to_float(col_bg, wcol->inner);
+  rgba_uchar_to_float(col_fg, wcol.text);
+  rgba_uchar_to_float(col_bg, wcol.inner);
 
   fontstyle_draw_simple_backdrop(fstyle, xy[0], xy[1] + U.widget_unit, name, col_fg, col_bg);
 }
 
-Button *eyedropper_get_property_button_under_mouse(bContext *C, const wmEvent *event)
+Button *eyedropper_get_property_button_under_mouse(const bContext &C, const wmEvent &event)
 {
-  bScreen *screen = CTX_wm_screen(C);
-  ScrArea *area = BKE_screen_find_area_xy(screen, SPACE_TYPE_ANY, event->xy);
-  const ARegion *region = BKE_area_find_region_xy(area, RGN_TYPE_ANY, event->xy);
+  const bScreen *screen = CTX_wm_screen(C);
+  const ScrArea *area = BKE_screen_find_area_xy(screen, SPACE_TYPE_ANY, event.xy);
+  const ARegion *region = BKE_area_find_region_xy(area, RGN_TYPE_ANY, event.xy);
 
   Button *but = but_find_mouse_over(region, event);
 
@@ -122,13 +122,13 @@ Button *eyedropper_get_property_button_under_mouse(bContext *C, const wmEvent *e
   return but;
 }
 
-void eyedropper_win_area_find(const bContext *C,
+void eyedropper_win_area_find(const bContext &C,
                               const int event_xy[2],
                               int r_event_xy[2],
                               wmWindow **r_win,
                               ScrArea **r_area)
 {
-  bScreen *screen = CTX_wm_screen(C);
+  const bScreen *screen = CTX_wm_screen(C);
 
   *r_win = CTX_wm_window(C);
   *r_area = BKE_screen_find_area_xy(screen, SPACE_TYPE_ANY, event_xy);

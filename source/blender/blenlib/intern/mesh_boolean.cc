@@ -374,12 +374,12 @@ class PatchesInfo {
     pp_edge_.add_new(std::pair<int, int>(p2, p1), e);
   }
 
-  Edge patch_patch_edge(int p1, int p2)
+  Edge patch_patch_edge(int p1, int p2) const
   {
     return pp_edge_.lookup_default(std::pair<int, int>(p1, p2), Edge());
   }
 
-  const Map<std::pair<int, int>, Edge> &patch_patch_edge_map()
+  const Map<std::pair<int, int>, Edge> &patch_patch_edge_map() const
   {
     return pp_edge_;
   }
@@ -828,33 +828,33 @@ static PatchesInfo find_patches(const IMesh &tm, const TriMeshTopology &tmtopo)
  * Also, e may be reversed in tri.
  * Set *r_rev to true if it is reversed, else false.
  */
-static const Vert *find_flap_vert(const Face &tri, const Edge e, bool *r_rev)
+static const Vert *find_flap_vert(const Face &tri, const Edge e, bool &r_rev)
 {
-  *r_rev = false;
+  r_rev = false;
   const Vert *flapv;
   if (tri[0] == e.v0()) {
     if (tri[1] == e.v1()) {
-      *r_rev = false;
+      r_rev = false;
       flapv = tri[2];
     }
     else {
       if (tri[2] != e.v1()) {
         return nullptr;
       }
-      *r_rev = true;
+      r_rev = true;
       flapv = tri[1];
     }
   }
   else if (tri[1] == e.v0()) {
     if (tri[2] == e.v1()) {
-      *r_rev = false;
+      r_rev = false;
       flapv = tri[0];
     }
     else {
       if (tri[0] != e.v1()) {
         return nullptr;
       }
-      *r_rev = true;
+      r_rev = true;
       flapv = tri[2];
     }
   }
@@ -863,14 +863,14 @@ static const Vert *find_flap_vert(const Face &tri, const Edge e, bool *r_rev)
       return nullptr;
     }
     if (tri[0] == e.v1()) {
-      *r_rev = false;
+      r_rev = false;
       flapv = tri[1];
     }
     else {
       if (tri[1] != e.v1()) {
         return nullptr;
       }
-      *r_rev = true;
+      r_rev = true;
       flapv = tri[0];
     }
   }
@@ -902,8 +902,8 @@ static int sort_tris_class(const Face &tri, const Face &tri0, const Edge e)
   mpq3 a2 = tri0[2]->co_exact;
   bool rev;
   bool rev0;
-  const Vert *flapv0 = find_flap_vert(tri0, e, &rev0);
-  const Vert *flapv = find_flap_vert(tri, e, &rev);
+  const Vert *flapv0 = find_flap_vert(tri0, e, rev0);
+  const Vert *flapv = find_flap_vert(tri, e, rev);
   if (dbg_level > 0) {
     std::cout << " t0 = " << tri0[0] << " " << tri0[1] << " " << tri0[2];
     std::cout << " rev0 = " << rev0 << " flapv0 = " << flapv0 << "\n";
@@ -947,7 +947,7 @@ static void sort_by_signed_triangle_index(Vector<int> &g,
   for (int i : g.index_range()) {
     const Face &tri = g[i] == EXTRA_TRI_INDEX ? *extra_tri : *tm.face(g[i]);
     bool rev;
-    find_flap_vert(tri, e, &rev);
+    find_flap_vert(tri, e, rev);
     signed_g[i] = rev ? -g[i] : g[i];
   }
   std::ranges::sort(signed_g);
@@ -1087,12 +1087,11 @@ static void find_cells_from_edge(const IMesh &tm,
   if (dbg_level > 0) {
     std::cout << "FIND_CELLS_FROM_EDGE " << e << "\n";
   }
-  const Vector<int> *edge_tris = tmtopo.edge_tris(e);
-  BLI_assert(edge_tris != nullptr);
+  const Vector<int> &edge_tris = *tmtopo.edge_tris(e);
   Array<int> sorted_tris = sort_tris_around_edge(
-      tm, e, Span<int>(*edge_tris), (*edge_tris)[0], nullptr);
+      tm, e, Span<int>(edge_tris), (edge_tris)[0], nullptr);
 
-  int n_edge_tris = edge_tris->size();
+  int n_edge_tris = edge_tris.size();
   Array<int> edge_patches(n_edge_tris);
   for (int i = 0; i < n_edge_tris; ++i) {
     edge_patches[i] = pinfo.tri_patch(sorted_tris[i]);
@@ -1108,23 +1107,23 @@ static void find_cells_from_edge(const IMesh &tm,
     Patch &rnext = pinfo.patch(rnext_index);
     bool r_flipped;
     bool rnext_flipped;
-    find_flap_vert(*tm.face(sorted_tris[i]), e, &r_flipped);
-    find_flap_vert(*tm.face(sorted_tris[inext]), e, &rnext_flipped);
-    int *r_follow_cell = r_flipped ? &r.cell_below : &r.cell_above;
-    int *rnext_prev_cell = rnext_flipped ? &rnext.cell_above : &rnext.cell_below;
+    find_flap_vert(*tm.face(sorted_tris[i]), e, r_flipped);
+    find_flap_vert(*tm.face(sorted_tris[inext]), e, rnext_flipped);
+    int &r_follow_cell = *(r_flipped ? &r.cell_below : &r.cell_above);
+    int &rnext_prev_cell = *(rnext_flipped ? &rnext.cell_above : &rnext.cell_below);
     if (dbg_level > 0) {
       std::cout << "process patch pair " << r_index << " " << rnext_index << "\n";
       std::cout << "  r_flipped = " << r_flipped << " rnext_flipped = " << rnext_flipped << "\n";
       std::cout << "  r_follow_cell (" << (r_flipped ? "below" : "above")
-                << ") = " << *r_follow_cell << "\n";
+                << ") = " << r_follow_cell << "\n";
       std::cout << "  rnext_prev_cell (" << (rnext_flipped ? "above" : "below")
-                << ") = " << *rnext_prev_cell << "\n";
+                << ") = " << rnext_prev_cell << "\n";
     }
-    if (*r_follow_cell == NO_INDEX && *rnext_prev_cell == NO_INDEX) {
+    if (r_follow_cell == NO_INDEX && rnext_prev_cell == NO_INDEX) {
       /* Neither is assigned: make a new cell. */
       int c = cinfo.add_cell();
-      *r_follow_cell = c;
-      *rnext_prev_cell = c;
+      r_follow_cell = c;
+      rnext_prev_cell = c;
       Cell &cell = cinfo.cell(c);
       cell.add_patch(r_index);
       cell.add_patch(rnext_index);
@@ -1137,9 +1136,9 @@ static void find_cells_from_edge(const IMesh &tm,
                   << " = c" << c << "\n";
       }
     }
-    else if (*r_follow_cell != NO_INDEX && *rnext_prev_cell == NO_INDEX) {
-      int c = *r_follow_cell;
-      *rnext_prev_cell = c;
+    else if (r_follow_cell != NO_INDEX && rnext_prev_cell == NO_INDEX) {
+      int c = r_follow_cell;
+      rnext_prev_cell = c;
       Cell &cell = cinfo.cell(c);
       cell.add_patch(rnext_index);
       cell.check_for_zero_volume(pinfo, tm);
@@ -1148,9 +1147,9 @@ static void find_cells_from_edge(const IMesh &tm,
                   << (rnext_flipped ? "cell_above" : "cell_below") << " = c" << c << "\n";
       }
     }
-    else if (*r_follow_cell == NO_INDEX && *rnext_prev_cell != NO_INDEX) {
-      int c = *rnext_prev_cell;
-      *r_follow_cell = c;
+    else if (r_follow_cell == NO_INDEX && rnext_prev_cell != NO_INDEX) {
+      int c = rnext_prev_cell;
+      r_follow_cell = c;
       Cell &cell = cinfo.cell(c);
       cell.add_patch(r_index);
       cell.check_for_zero_volume(pinfo, tm);
@@ -1160,23 +1159,22 @@ static void find_cells_from_edge(const IMesh &tm,
       }
     }
     else {
-      if (*r_follow_cell != *rnext_prev_cell) {
-        int follow_cell_num_patches = cinfo.cell(*r_follow_cell).patches().size();
-        int prev_cell_num_patches = cinfo.cell(*rnext_prev_cell).patches().size();
+      if (r_follow_cell != rnext_prev_cell) {
+        int follow_cell_num_patches = cinfo.cell(r_follow_cell).patches().size();
+        int prev_cell_num_patches = cinfo.cell(rnext_prev_cell).patches().size();
         if (follow_cell_num_patches >= prev_cell_num_patches) {
           if (dbg_level > 0) {
-            std::cout << " merge cell " << *rnext_prev_cell << " into cell " << *r_follow_cell
+            std::cout << " merge cell " << rnext_prev_cell << " into cell " << r_follow_cell
                       << "\n";
           }
-          merge_cells(*r_follow_cell, *rnext_prev_cell, cinfo, pinfo);
+          merge_cells(r_follow_cell, rnext_prev_cell, cinfo, pinfo);
         }
       }
       else {
         if (dbg_level > 0) {
-          std::cout << " merge cell " << *r_follow_cell << " into cell " << *rnext_prev_cell
-                    << "\n";
+          std::cout << " merge cell " << r_follow_cell << " into cell " << rnext_prev_cell << "\n";
         }
-        merge_cells(*rnext_prev_cell, *r_follow_cell, cinfo, pinfo);
+        merge_cells(rnext_prev_cell, r_follow_cell, cinfo, pinfo);
       }
     }
   }
@@ -1409,21 +1407,20 @@ static int find_cell_for_point_near_edge(const mpq3 &p,
                                          const IMesh &tm,
                                          const TriMeshTopology &tmtopo,
                                          const PatchesInfo &pinfo,
-                                         IMeshArena *arena)
+                                         IMeshArena &arena)
 {
   constexpr int dbg_level = 0;
   if (dbg_level > 0) {
     std::cout << "FIND_CELL_FOR_POINT_NEAR_EDGE, p=" << p << " e=" << e << "\n";
   }
-  const Vector<int> *etris = tmtopo.edge_tris(e);
-  const Vert *dummy_vert = arena->add_or_find_vert(p, NO_INDEX);
-  const Face *dummy_tri = arena->add_face({e.v0(), e.v1(), dummy_vert},
-                                          NO_INDEX,
-                                          {NO_INDEX, NO_INDEX, NO_INDEX},
-                                          {false, false, false});
-  BLI_assert(etris != nullptr);
-  Array<int> edge_tris(etris->size() + 1);
-  std::copy(etris->begin(), etris->end(), edge_tris.begin());
+  const Vector<int> &etris = *tmtopo.edge_tris(e);
+  const Vert *dummy_vert = arena.add_or_find_vert(p, NO_INDEX);
+  const Face *dummy_tri = arena.add_face({e.v0(), e.v1(), dummy_vert},
+                                         NO_INDEX,
+                                         {NO_INDEX, NO_INDEX, NO_INDEX},
+                                         {false, false, false});
+  Array<int> edge_tris(etris.size() + 1);
+  std::copy(etris.begin(), etris.end(), edge_tris.begin());
   edge_tris[edge_tris.size() - 1] = EXTRA_TRI_INDEX;
   Array<int> sorted_tris = sort_tris_around_edge(tm, e, edge_tris, edge_tris[0], dummy_tri);
   if (dbg_level > 0) {
@@ -1445,7 +1442,7 @@ static int find_cell_for_point_near_edge(const mpq3 &p,
     std::cout << "prev_patch = " << prev_patch << "\n";
   }
   bool prev_flipped;
-  find_flap_vert(*tm.face(prev_tri), e, &prev_flipped);
+  find_flap_vert(*tm.face(prev_tri), e, prev_flipped);
   int c = prev_flipped ? prev_patch.cell_below : prev_patch.cell_above;
   if (dbg_level > 0) {
     std::cout << "find_cell_for_point_near_edge returns " << c << "\n";
@@ -1471,7 +1468,7 @@ static int find_ambient_cell(const IMesh &tm,
                              const Vector<int> *component_patches,
                              const TriMeshTopology &tmtopo,
                              const PatchesInfo &pinfo,
-                             IMeshArena *arena)
+                             IMeshArena &arena)
 {
   int dbg_level = 0;
   if (dbg_level > 0) {
@@ -1553,8 +1550,8 @@ static int find_ambient_cell(const IMesh &tm,
   Edge ehull;
   mpq_class max_abs_slope = -1;
   for (Edge e : edges) {
-    const Vert *v_other = (e.v0() == v_extreme) ? e.v1() : e.v0();
-    const mpq3 &co_other = v_other->co_exact;
+    const Vert &v_other = *((e.v0() == v_extreme) ? e.v1() : e.v0());
+    const mpq3 &co_other = v_other.co_exact;
     mpq_class delta_x = co_other.x - extreme_x;
     if (delta_x == 0) {
       /* Vertical slope. */
@@ -1590,13 +1587,14 @@ static int find_ambient_cell(const IMesh &tm,
  * and then choose the edge that, when projected, has the maximum absolute
  * slope (regarding the line `testp-closestp` as the x-axis for slope computation).
  */
-static Edge find_good_sorting_edge(const Vert *testp,
-                                   const Vert *closestp,
+static Edge find_good_sorting_edge(const Vert &testp,
+                                   const Vert &closestp,
                                    const TriMeshTopology &tmtopo)
 {
   constexpr int dbg_level = 0;
   if (dbg_level > 0) {
-    std::cout << "FIND_GOOD_SORTING_EDGE testp = " << testp << ", closestp = " << closestp << "\n";
+    std::cout << "FIND_GOOD_SORTING_EDGE testp = " << &testp << ", closestp = " << &closestp
+              << "\n";
   }
   /* We want to project the edges incident to closestp onto a plane
    * whose ordinate direction will be regarded as going from closestp to testp,
@@ -1604,8 +1602,8 @@ static Edge find_good_sorting_edge(const Vert *testp,
    * A perpendicular direction can be found by swapping two coordinates
    * and negating one, and zeroing out the third, being careful that one
    * of the swapped vertices is non-zero. */
-  const mpq3 &co_closest = closestp->co_exact;
-  const mpq3 &co_test = testp->co_exact;
+  const mpq3 &co_closest = closestp.co_exact;
+  const mpq3 &co_test = testp.co_exact;
   BLI_assert(co_test != co_closest);
   mpq3 abscissa = co_test - co_closest;
   /* Find a non-zero-component axis of abscissa. */
@@ -1632,10 +1630,10 @@ static Edge find_good_sorting_edge(const Vert *testp,
   mpq_class nlen2 = math::length_squared(normal);
   mpq_class max_abs_slope = -1;
   Edge esort;
-  const Span<Edge> edges = tmtopo.vert_edges(closestp);
+  const Span<Edge> edges = tmtopo.vert_edges(&closestp);
   for (Edge e : edges) {
-    const Vert *v_other = (e.v0() == closestp) ? e.v1() : e.v0();
-    const mpq3 &co_other = v_other->co_exact;
+    const Vert &v_other = *((e.v0() == &closestp) ? e.v1() : e.v0());
+    const mpq3 &co_other = v_other.co_exact;
     mpq3 evec = co_other - co_closest;
     /* Get projection of evec onto plane of abscissa and ordinate. */
     mpq3 proj_evec = evec - (math::dot(evec, normal) / nlen2) * normal;
@@ -1646,7 +1644,7 @@ static Edge find_good_sorting_edge(const Vert *testp,
     mpq_class evec_o = math::dot(proj_evec, ordinate);
     if (dbg_level > 0) {
       std::cout << "e = " << e << "\n";
-      std::cout << "v_other = " << v_other << "\n";
+      std::cout << "v_other = " << &v_other << "\n";
       std::cout << "evec = " << evec << ", proj_evec = " << proj_evec << "\n";
       std::cout << "evec_a = " << evec_a << ", evec_o = " << evec_o << "\n";
     }
@@ -1689,7 +1687,7 @@ static int find_containing_cell(const Vert *v,
                                 const PatchesInfo &pinfo,
                                 const IMesh &tm,
                                 const TriMeshTopology &tmtopo,
-                                IMeshArena *arena)
+                                IMeshArena &arena)
 {
   constexpr int dbg_level = 0;
   if (dbg_level > 0) {
@@ -1728,7 +1726,7 @@ static int find_containing_cell(const Vert *v,
       vert_cv = tri[(cv + 1) % 3];
       BLI_assert(vert_cv != v);
     }
-    etest = find_good_sorting_edge(v, vert_cv, tmtopo);
+    etest = find_good_sorting_edge(*v, *vert_cv, tmtopo);
   }
   BLI_assert(etest.v0() != nullptr);
   if (dbg_level > 0) {
@@ -1765,8 +1763,8 @@ static mpq_class closest_on_tri_to_point(const mpq3 &p,
                                          mpq3 &cp,
                                          mpq3 &m,
                                          mpq3 &r,
-                                         int *r_edge,
-                                         int *r_vert)
+                                         int &r_edge,
+                                         int &r_vert)
 {
   constexpr int dbg_level = 0;
   if (dbg_level > 0) {
@@ -1785,8 +1783,8 @@ static mpq_class closest_on_tri_to_point(const mpq3 &p,
   mpq_class d2 = math::dot_with_buffer(ac, ap, m);
   if (d1 <= 0 && d2 <= 0) {
     /* Barycentric coordinates (1,0,0). */
-    *r_edge = -1;
-    *r_vert = 0;
+    r_edge = -1;
+    r_vert = 0;
     if (dbg_level > 0) {
       std::cout << "  answer = a\n";
     }
@@ -1799,8 +1797,8 @@ static mpq_class closest_on_tri_to_point(const mpq3 &p,
   mpq_class d4 = math::dot_with_buffer(ac, bp, m);
   if (d3 >= 0 && d4 <= d3) {
     /* Barycentric coordinates (0,1,0). */
-    *r_edge = -1;
-    *r_vert = 1;
+    r_edge = -1;
+    r_vert = 1;
     if (dbg_level > 0) {
       std::cout << "  answer = b\n";
     }
@@ -1814,8 +1812,8 @@ static mpq_class closest_on_tri_to_point(const mpq3 &p,
     r = ab;
     r *= v;
     r += a;
-    *r_vert = -1;
-    *r_edge = 0;
+    r_vert = -1;
+    r_edge = 0;
     if (dbg_level > 0) {
       std::cout << "  answer = on ab at " << r << "\n";
     }
@@ -1828,8 +1826,8 @@ static mpq_class closest_on_tri_to_point(const mpq3 &p,
   mpq_class d6 = math::dot_with_buffer(ac, cp, m);
   if (d6 >= 0 && d5 <= d6) {
     /* Barycentric coordinates (0,0,1). */
-    *r_edge = -1;
-    *r_vert = 2;
+    r_edge = -1;
+    r_vert = 2;
     if (dbg_level > 0) {
       std::cout << "  answer = c\n";
     }
@@ -1843,8 +1841,8 @@ static mpq_class closest_on_tri_to_point(const mpq3 &p,
     r = ac;
     r *= w;
     r += a;
-    *r_vert = -1;
-    *r_edge = 2;
+    r_vert = -1;
+    r_edge = 2;
     if (dbg_level > 0) {
       std::cout << "  answer = on ac at " << r << "\n";
     }
@@ -1859,8 +1857,8 @@ static mpq_class closest_on_tri_to_point(const mpq3 &p,
     r -= b;
     r *= w;
     r += b;
-    *r_vert = -1;
-    *r_edge = 1;
+    r_vert = -1;
+    r_edge = 1;
     if (dbg_level > 0) {
       std::cout << "  answer = on bc at " << r << "\n";
     }
@@ -1875,8 +1873,8 @@ static mpq_class closest_on_tri_to_point(const mpq3 &p,
   r *= v;
   r += a;
   r += ac;
-  *r_vert = -1;
-  *r_edge = -1;
+  r_vert = -1;
+  r_edge = -1;
   if (dbg_level > 0) {
     std::cout << "  answer = inside at " << r << "\n";
   }
@@ -1919,8 +1917,8 @@ static Vector<ComponentContainer> find_component_containers(int comp,
                                                             const IMesh &tm,
                                                             const PatchesInfo &pinfo,
                                                             const TriMeshTopology &tmtopo,
-                                                            Array<BoundingBox> &comp_bb,
-                                                            IMeshArena *arena)
+                                                            const Array<BoundingBox> &comp_bb,
+                                                            IMeshArena &arena)
 {
   constexpr int dbg_level = 0;
   if (dbg_level > 0) {
@@ -1929,11 +1927,11 @@ static Vector<ComponentContainer> find_component_containers(int comp,
   Vector<ComponentContainer> ans;
   int test_p = components[comp][0];
   int test_t = pinfo.patch(test_p).tri(0);
-  const Vert *test_v = tm.face(test_t)[0].vert[0];
+  const Vert &test_v = *tm.face(test_t)[0].vert[0];
   if (dbg_level > 0) {
-    std::cout << "test vertex in comp: " << test_v << "\n";
+    std::cout << "test vertex in comp: " << &test_v << "\n";
   }
-  const double3 &test_v_d = test_v->co;
+  const double3 &test_v_d = test_v.co;
   float3 test_v_f(test_v_d[0], test_v_d[1], test_v_d[2]);
 
   mpq3 buf[7];
@@ -1971,7 +1969,7 @@ static Vector<ComponentContainer> find_component_containers(int comp,
         if (d2_f - FLT_EPSILON > nearest_tri_dist_squared_float) {
           continue;
         }
-        mpq_class d2 = closest_on_tri_to_point(test_v->co_exact,
+        mpq_class d2 = closest_on_tri_to_point(test_v.co_exact,
                                                tri[0]->co_exact,
                                                tri[1]->co_exact,
                                                tri[2]->co_exact,
@@ -1982,8 +1980,8 @@ static Vector<ComponentContainer> find_component_containers(int comp,
                                                buf[4],
                                                buf[5],
                                                buf[6],
-                                               &close_edge,
-                                               &close_vert);
+                                               close_edge,
+                                               close_vert);
         if (dbg_level > 1) {
           std::cout << "  close_edge=" << close_edge << " close_vert=" << close_vert
                     << "  dsquared=" << d2.get_d() << "\n";
@@ -2000,12 +1998,12 @@ static Vector<ComponentContainer> find_component_containers(int comp,
     if (dbg_level > 0) {
       std::cout << "closest tri to comp=" << comp << " in comp_other=" << comp_other << " is t"
                 << nearest_tri << "\n";
-      const Face *tn = tm.face(nearest_tri);
-      std::cout << "tri = " << tn << "\n";
-      std::cout << "  (" << tn->vert[0]->co << "," << tn->vert[1]->co << "," << tn->vert[2]->co
+      const Face &tn = *tm.face(nearest_tri);
+      std::cout << "tri = " << &tn << "\n";
+      std::cout << "  (" << tn.vert[0]->co << "," << tn.vert[1]->co << "," << tn.vert[2]->co
                 << ")\n";
     }
-    int containing_cell = find_containing_cell(test_v,
+    int containing_cell = find_containing_cell(&test_v,
                                                nearest_tri,
                                                nearest_tri_close_edge,
                                                nearest_tri_close_vert,
@@ -2080,7 +2078,7 @@ static void finish_patch_cell_graph(const IMesh &tm,
                                     CellsInfo &cinfo,
                                     PatchesInfo &pinfo,
                                     const TriMeshTopology &tmtopo,
-                                    IMeshArena *arena)
+                                    IMeshArena &arena)
 {
   constexpr int dbg_level = 0;
   if (dbg_level > 0) {
@@ -2197,7 +2195,7 @@ static void finish_patch_cell_graph(const IMesh &tm,
  * to decide whether that cell is included or excluded from the boolean output.
  * If included, the cell's in_output_volume will be set to true.
  */
-static void propagate_windings_and_in_output_volume(PatchesInfo &pinfo,
+static void propagate_windings_and_in_output_volume(const PatchesInfo &pinfo,
                                                     CellsInfo &cinfo,
                                                     int c_ambient,
                                                     BoolOpType op,
@@ -2220,9 +2218,9 @@ static void propagate_windings_and_in_output_volume(PatchesInfo &pinfo,
     if (dbg_level > 1) {
       std::cout << "process cell " << c << "\n";
     }
-    Cell &cell = cinfo.cell(c);
+    const Cell &cell = cinfo.cell(c);
     for (int p : cell.patches()) {
-      Patch &patch = pinfo.patch(p);
+      const Patch &patch = pinfo.patch(p);
       bool p_above_c = patch.cell_below == c;
       int c_neighbor = p_above_c ? patch.cell_above : patch.cell_below;
       if (dbg_level > 1) {
@@ -2315,7 +2313,7 @@ static void extract_zero_volume_cell_tris(Vector<Face *> &r_tris,
                                           const IMesh &tm_subdivided,
                                           const PatchesInfo &pinfo,
                                           const CellsInfo &cinfo,
-                                          IMeshArena *arena)
+                                          IMeshArena &arena)
 {
   int dbg_level = 0;
   if (dbg_level > 0) {
@@ -2366,7 +2364,7 @@ static void extract_zero_volume_cell_tris(Vector<Face *> &r_tris,
       c = flip ? pwalk_patch->cell_below : pwalk_patch->cell_above;
       cell = &cinfo.cell(c);
     }
-    const Cell *above_stack_cell = cell;
+    const Cell &above_stack_cell = *cell;
     /* Now walk in the below_cell direction from p. */
     pwalk = p;
     pwalk_patch = &pinfo.patch(pwalk);
@@ -2384,7 +2382,7 @@ static void extract_zero_volume_cell_tris(Vector<Face *> &r_tris,
       c = flip ? pwalk_patch->cell_above : pwalk_patch->cell_below;
       cell = &cinfo.cell(c);
     }
-    const Cell *below_stack_cell = cell;
+    const Cell &below_stack_cell = *cell;
     if (dbg_level > 0) {
       std::cout << "process zero-volume patch stack " << stack << "\n";
       std::cout << "flipped = ";
@@ -2393,8 +2391,8 @@ static void extract_zero_volume_cell_tris(Vector<Face *> &r_tris,
       }
       std::cout << "\n";
     }
-    if (above_stack_cell->in_output_volume() ^ below_stack_cell->in_output_volume()) {
-      bool need_flipped_tri = above_stack_cell->in_output_volume();
+    if (above_stack_cell.in_output_volume() ^ below_stack_cell.in_output_volume()) {
+      bool need_flipped_tri = above_stack_cell.in_output_volume();
       if (dbg_level > 0) {
         std::cout << "need tri " << (need_flipped_tri ? "flipped" : "") << "\n";
       }
@@ -2410,16 +2408,16 @@ static void extract_zero_volume_cell_tris(Vector<Face *> &r_tris,
         }
       }
       if (t_to_add == NO_INDEX) {
-        const Face *f = tm_subdivided.face(pinfo.patch(p).tri(0));
-        const Face &tri = *f;
+        const Face &f = *tm_subdivided.face(pinfo.patch(p).tri(0));
+        const Face &tri = f;
         /* We need flipped version or else we would have found it above. */
         std::array<const Vert *, 3> flipped_vs = {tri[0], tri[2], tri[1]};
         std::array<int, 3> flipped_e_origs = {
             tri.edge_orig[2], tri.edge_orig[1], tri.edge_orig[0]};
         std::array<bool, 3> flipped_is_intersect = {
             tri.is_intersect[2], tri.is_intersect[1], tri.is_intersect[0]};
-        Face *flipped_f = arena->add_face(
-            flipped_vs, f->orig, flipped_e_origs, flipped_is_intersect);
+        Face *flipped_f = arena.add_face(
+            flipped_vs, f.orig, flipped_e_origs, flipped_is_intersect);
         r_tris.append(flipped_f);
       }
     }
@@ -2440,7 +2438,7 @@ static void extract_zero_volume_cell_tris(Vector<Face *> &r_tris,
 static IMesh extract_from_in_output_volume_diffs(const IMesh &tm_subdivided,
                                                  const PatchesInfo &pinfo,
                                                  const CellsInfo &cinfo,
-                                                 IMeshArena *arena)
+                                                 IMeshArena &arena)
 {
   constexpr int dbg_level = 0;
   if (dbg_level > 0) {
@@ -2477,7 +2475,7 @@ static IMesh extract_from_in_output_volume_diffs(const IMesh &tm_subdivided,
             tri.edge_orig[2], tri.edge_orig[1], tri.edge_orig[0]};
         std::array<bool, 3> flipped_is_intersect = {
             tri.is_intersect[2], tri.is_intersect[1], tri.is_intersect[0]};
-        Face *flipped_f = arena->add_face(
+        Face *flipped_f = arena.add_face(
             flipped_vs, f->orig, flipped_e_origs, flipped_is_intersect);
         out_tris.append(flipped_f);
       }
@@ -2510,10 +2508,10 @@ static const char *bool_optype_name(BoolOpType op)
 
 static double3 calc_point_inside_tri_db(const Face &tri)
 {
-  const Vert *v0 = tri.vert[0];
-  const Vert *v1 = tri.vert[1];
-  const Vert *v2 = tri.vert[2];
-  double3 ans = v0->co / 3 + v1->co / 3 + v2->co / 3;
+  const Vert &v0 = *tri.vert[0];
+  const Vert &v1 = *tri.vert[1];
+  const Vert &v2 = *tri.vert[2];
+  double3 ans = v0.co / 3 + v1.co / 3 + v2.co / 3;
   return ans;
 }
 class InsideShapeTestData {
@@ -2539,9 +2537,9 @@ static void inside_shape_callback(void *userdata,
   if (dbg_level > 0) {
     std::cout << "inside_shape_callback, index = " << index << "\n";
   }
-  InsideShapeTestData *data = static_cast<InsideShapeTestData *>(userdata);
-  const Face &tri = *data->tm.face(index);
-  int shape = data->shape_fn(tri.orig);
+  InsideShapeTestData &data = *static_cast<InsideShapeTestData *>(userdata);
+  const Face &tri = *data.tm.face(index);
+  int shape = data.shape_fn(tri.orig);
   if (shape == -1) {
     return;
   }
@@ -2560,7 +2558,7 @@ static void inside_shape_callback(void *userdata,
     std::cout << "  fv2=(" << fv2[0] << "," << fv2[1] << "," << fv2[2] << ")\n";
   }
   if (isect_ray_tri_epsilon_v3(
-          ray->origin, ray->direction, fv0, fv1, fv2, &dist, nullptr, FLT_EPSILON))
+          ray->origin, ray->direction, fv0, fv1, fv2, dist, nullptr, FLT_EPSILON))
   {
     /* Count parity as +1 if ray is in the same direction as triangle's normal,
      * and -1 if the directions are opposite. */
@@ -2569,7 +2567,7 @@ static void inside_shape_callback(void *userdata,
     if (dbg_level > 0) {
       std::cout << "origin at " << o_db << ", parity = " << parity << "\n";
     }
-    data->hit_parity[shape] += parity;
+    data.hit_parity[shape] += parity;
   }
 }
 
@@ -2586,7 +2584,7 @@ static void test_tri_inside_shapes(const IMesh &tm,
                                    FunctionRef<int(int)> shape_fn,
                                    int nshapes,
                                    int test_t_index,
-                                   BVHTree *tree,
+                                   const BVHTree &tree,
                                    Array<float> &in_shape)
 {
   const int dbg_level = 0;
@@ -2664,9 +2662,9 @@ static void test_tri_inside_shapes(const IMesh &tm,
  * (We could possible reuse the BVH tree(s) built in TriOverlaps,
  * in the mesh intersect function. A future TODO.)
  */
-static BVHTree *raycast_tree(const IMesh &tm)
+static BVHTree &raycast_tree(const IMesh &tm)
 {
-  BVHTree *tree = BLI_bvhtree_new(tm.face_size(), FLT_EPSILON, 4, 6);
+  BVHTree &tree = *BLI_bvhtree_new(tm.face_size(), FLT_EPSILON, 4, 6);
   for (int i : tm.face_index_range()) {
     const Face *f = tm.face(i);
     float t_cos[9];
@@ -2686,7 +2684,7 @@ static BVHTree *raycast_tree(const IMesh &tm)
  * Should a face with given shape and given winding array be removed for given boolean op?
  * Also return true in *r_do_flip if it retained by normals need to be flipped.
  */
-static bool raycast_test_remove(BoolOpType op, Array<int> &winding, int shape, bool *r_do_flip)
+static bool raycast_test_remove(BoolOpType op, Array<int> &winding, int shape, bool &r_do_flip)
 {
   constexpr int dbg_level = 0;
   /* Find out the "in the output volume" flag for each of the cases of winding[shape] == 0
@@ -2707,19 +2705,19 @@ static bool raycast_test_remove(BoolOpType op, Array<int> &winding, int shape, b
     std::cout << "\niv0=" << in_output_volume_0 << ", iv1=" << in_output_volume_1 << "\n";
     std::cout << " remove=" << do_remove << ", flip=" << do_flip << "\n";
   }
-  *r_do_flip = do_flip;
+  r_do_flip = do_flip;
   return do_remove;
 }
 
 /** Add triangle a flipped version of tri to out_faces. */
-static void raycast_add_flipped(Vector<Face *> &out_faces, const Face &tri, IMeshArena *arena)
+static void raycast_add_flipped(Vector<Face *> &out_faces, const Face &tri, IMeshArena &arena)
 {
 
   Array<const Vert *> flipped_vs = {tri[0], tri[2], tri[1]};
   Array<int> flipped_e_origs = {tri.edge_orig[2], tri.edge_orig[1], tri.edge_orig[0]};
   Array<bool> flipped_is_intersect = {
       tri.is_intersect[2], tri.is_intersect[1], tri.is_intersect[0]};
-  Face *flipped_f = arena->add_face(flipped_vs, tri.orig, flipped_e_origs, flipped_is_intersect);
+  Face *flipped_f = arena.add_face(flipped_vs, tri.orig, flipped_e_origs, flipped_is_intersect);
   out_faces.append(flipped_f);
 }
 
@@ -2732,14 +2730,14 @@ static void raycast_add_flipped(Vector<Face *> &out_faces, const Face &tri, IMes
  * some shapes (e.g., a plane cutting through Suzanne's open eyes).
  */
 static IMesh raycast_tris_boolean(
-    const IMesh &tm, BoolOpType op, int nshapes, FunctionRef<int(int)> shape_fn, IMeshArena *arena)
+    const IMesh &tm, BoolOpType op, int nshapes, FunctionRef<int(int)> shape_fn, IMeshArena &arena)
 {
   constexpr int dbg_level = 0;
   if (dbg_level > 0) {
     std::cout << "RAYCAST_TRIS_BOOLEAN\n";
   }
   IMesh ans;
-  BVHTree *tree = raycast_tree(tm);
+  BVHTree &tree = raycast_tree(tm);
   Vector<Face *> out_faces;
   out_faces.reserve(tm.face_size());
 #  ifdef WITH_TBB
@@ -2778,7 +2776,7 @@ static IMesh raycast_tris_boolean(
         winding[other_shape] = inside;
       }
       bool do_flip;
-      bool do_remove = raycast_test_remove(op, winding, shape, &do_flip);
+      bool do_remove = raycast_test_remove(op, winding, shape, do_flip);
       {
 #  ifdef WITH_TBB
         tbb::spin_mutex::scoped_lock lock(mtx);
@@ -2794,7 +2792,7 @@ static IMesh raycast_tris_boolean(
       }
     }
   });
-  BLI_bvhtree_free(tree);
+  BLI_bvhtree_free(&tree);
   ans.set_faces(out_faces);
   return ans;
 }
@@ -2808,14 +2806,14 @@ static IMesh raycast_patches_boolean(const IMesh &tm,
                                      int nshapes,
                                      FunctionRef<int(int)> shape_fn,
                                      const PatchesInfo &pinfo,
-                                     IMeshArena *arena)
+                                     IMeshArena &arena)
 {
   constexpr int dbg_level = 0;
   if (dbg_level > 0) {
     std::cout << "RAYCAST_PATCHES_BOOLEAN\n";
   }
   IMesh ans;
-  BVHTree *tree = raycast_tree(tm);
+  BVHTree &tree = raycast_tree(tm);
   Vector<Face *> out_faces;
   out_faces.reserve(tm.face_size());
   Array<float> in_shape(nshapes, 0);
@@ -2825,7 +2823,7 @@ static IMesh raycast_patches_boolean(const IMesh &tm,
     /* For test triangle, choose one in the middle of patch list
      * as the ones near the beginning may be very near other patches. */
     int test_t_index = patch.tri(patch.tot_tri() / 2);
-    Face &tri_test = *tm.face(test_t_index);
+    const Face &tri_test = *tm.face(test_t_index);
     /* Assume all triangles in a patch are in the same shape. */
     int shape = shape_fn(tri_test.orig);
     if (dbg_level > 0) {
@@ -2851,7 +2849,7 @@ static IMesh raycast_patches_boolean(const IMesh &tm,
       winding[other_shape] = inside;
     }
     bool do_flip;
-    bool do_remove = raycast_test_remove(op, winding, shape, &do_flip);
+    bool do_remove = raycast_test_remove(op, winding, shape, do_flip);
     if (!do_remove) {
       for (int t : patch.tris()) {
         Face *f = tm.face(t);
@@ -2864,7 +2862,7 @@ static IMesh raycast_patches_boolean(const IMesh &tm,
       }
     }
   }
-  BLI_bvhtree_free(tree);
+  BLI_bvhtree_free(&tree);
 
   ans.set_faces(out_faces);
   return ans;
@@ -2903,15 +2901,15 @@ struct MergeEdge {
 
   MergeEdge() = default;
 
-  MergeEdge(const Vert *va, const Vert *vb)
+  MergeEdge(const Vert &va, const Vert &vb)
   {
-    if (va->id < vb->id) {
-      this->v1 = va;
-      this->v2 = vb;
+    if (va.id < vb.id) {
+      this->v1 = &va;
+      this->v2 = &vb;
     }
     else {
-      this->v1 = vb;
-      this->v2 = va;
+      this->v1 = &vb;
+      this->v2 = &va;
     }
   };
 };
@@ -2976,16 +2974,16 @@ static std::ostream &operator<<(std::ostream &os, const FaceMergeState &fms)
  * back on the floating point poly-fill triangulation, which, after which all bets are off.
  * Hence, try to be tolerant of such unexpected topology.
  */
-static void init_face_merge_state(FaceMergeState *fms,
+static void init_face_merge_state(FaceMergeState &fms,
                                   const Span<int> tris,
                                   const IMesh &tm,
                                   const double3 &norm)
 {
   constexpr int dbg_level = 0;
   /* Reserve enough faces and edges so that neither will have to resize. */
-  fms->face.reserve(tris.size() + 1);
-  fms->edge.reserve(3 * tris.size());
-  fms->edge_map.reserve(3 * tris.size());
+  fms.face.reserve(tris.size() + 1);
+  fms.edge.reserve(3 * tris.size());
+  fms.edge_map.reserve(3 * tris.size());
   if (dbg_level > 0) {
     std::cout << "\nINIT_FACE_MERGE_STATE\n";
   }
@@ -3006,15 +3004,15 @@ static void init_face_merge_state(FaceMergeState *fms,
     mf.vert.append(tri[1]);
     mf.vert.append(tri[2]);
     mf.orig = tri.orig;
-    int f = fms->face.append_and_get_index(mf);
+    int f = fms.face.append_and_get_index(mf);
     if (dbg_level > 1) {
       std::cout << "appended MergeFace for tri at f = " << f << "\n";
     }
     for (int i = 0; i < 3; ++i) {
       int inext = (i + 1) % 3;
-      MergeEdge new_me(mf.vert[i], mf.vert[inext]);
+      MergeEdge new_me(*mf.vert[i], *mf.vert[inext]);
       std::pair<int, int> canon_vs(new_me.v1->id, new_me.v2->id);
-      int me_index = fms->edge_map.lookup_default(canon_vs, -1);
+      int me_index = fms.edge_map.lookup_default(canon_vs, -1);
       if (dbg_level > 1) {
         std::cout << "new_me = canon_vs = " << new_me.v1 << ", " << new_me.v2 << "\n";
         std::cout << "me_index lookup = " << me_index << "\n";
@@ -3025,9 +3023,9 @@ static void init_face_merge_state(FaceMergeState *fms,
         new_me.orig = tri.edge_orig[i];
         new_me.is_intersect = tri.is_intersect[i];
         new_me.dissolvable = (new_me.orig == NO_INDEX && !new_me.is_intersect);
-        fms->edge.append(new_me);
-        me_index = fms->edge.size() - 1;
-        fms->edge_map.add_new(canon_vs, me_index);
+        fms.edge.append(new_me);
+        me_index = fms.edge.size() - 1;
+        fms.edge_map.add_new(canon_vs, me_index);
         if (dbg_level > 1) {
           std::cout << "added new me with me_index = " << me_index << "\n";
           std::cout << "  len_squared = " << new_me.len_squared << "  orig = " << new_me.orig
@@ -3035,7 +3033,7 @@ static void init_face_merge_state(FaceMergeState *fms,
                     << ", dissolvable = " << new_me.dissolvable << "\n";
         }
       }
-      MergeEdge &me = fms->edge[me_index];
+      MergeEdge &me = fms.edge[me_index];
       if (dbg_level > 1) {
         std::cout << "retrieved me at index " << me_index << ":\n";
         std::cout << "  v1 = " << me.v1 << " v2 = " << me.v2 << "\n";
@@ -3073,7 +3071,7 @@ static void init_face_merge_state(FaceMergeState *fms,
           me.dissolvable = false;
         }
         else {
-          fms->edge[me_index].left_face = f;
+          fms.edge[me_index].left_face = f;
         }
       }
       else {
@@ -3089,14 +3087,14 @@ static void init_face_merge_state(FaceMergeState *fms,
           me.dissolvable = false;
         }
         else {
-          fms->edge[me_index].right_face = f;
+          fms.edge[me_index].right_face = f;
         }
       }
-      fms->face[f].edge.append(me_index);
+      fms.face[f].edge.append(me_index);
     }
   }
   if (dbg_level > 0) {
-    std::cout << *fms;
+    std::cout << fms;
   }
 }
 
@@ -3106,7 +3104,7 @@ static void init_face_merge_state(FaceMergeState *fms,
  * (which will happen if there's another edge sharing the same two faces);
  * or (b) it would create a face with a repeated vertex.
  */
-static bool dissolve_leaves_valid_bmesh(FaceMergeState *fms,
+static bool dissolve_leaves_valid_bmesh(const FaceMergeState &fms,
                                         const MergeEdge &me,
                                         int me_index,
                                         const MergeFace &mf_left,
@@ -3122,7 +3120,7 @@ static bool dissolve_leaves_valid_bmesh(FaceMergeState *fms,
   for (int a_e_index = (a_edge_start + 1) % alen; ok && a_e_index != a_edge_start;
        a_e_index = (a_e_index + 1) % alen)
   {
-    const MergeEdge &a_me_cur = fms->edge[mf_left.edge[a_e_index]];
+    const MergeEdge &a_me_cur = fms.edge[mf_left.edge[a_e_index]];
     if (a_me_cur.right_face == b_left_face) {
       ok = false;
     }
@@ -3152,7 +3150,7 @@ static bool dissolve_leaves_valid_bmesh(FaceMergeState *fms,
  * We mark the `merge_to` property of `mf_right`, which is now in essence deleted.
  */
 static void splice_faces(
-    FaceMergeState *fms, MergeEdge &me, int me_index, MergeFace &mf_left, MergeFace &mf_right)
+    FaceMergeState &fms, MergeEdge &me, int me_index, MergeFace &mf_left, MergeFace &mf_right)
 {
   int a_edge_start = mf_left.edge.first_index_of_try(me_index);
   int b_edge_start = mf_right.edge.first_index_of_try(me_index);
@@ -3179,11 +3177,11 @@ static void splice_faces(
     }
     splice_vert.append(mf_right.vert[bi]);
     splice_edge.append(mf_right.edge[bi]);
-    if (mf_right.vert[bi] == fms->edge[mf_right.edge[bi]].v1) {
-      fms->edge[mf_right.edge[bi]].left_face = me.left_face;
+    if (mf_right.vert[bi] == fms.edge[mf_right.edge[bi]].v1) {
+      fms.edge[mf_right.edge[bi]].left_face = me.left_face;
     }
     else {
-      fms->edge[mf_right.edge[bi]].right_face = me.left_face;
+      fms.edge[mf_right.edge[bi]].right_face = me.left_face;
     }
     ++bi;
   }
@@ -3207,15 +3205,15 @@ static void splice_faces(
  * We try to dissolve in decreasing order of edge length, so that it is more likely
  * that the final output doesn't have awkward looking long edges with extreme angles.
  */
-static void do_dissolve(FaceMergeState *fms)
+static void do_dissolve(FaceMergeState &fms)
 {
   const int dbg_level = 0;
   if (dbg_level > 1) {
     std::cout << "\nDO_DISSOLVE\n";
   }
   Vector<int> dissolve_edges;
-  for (int e : fms->edge.index_range()) {
-    if (fms->edge[e].dissolvable) {
+  for (int e : fms.edge.index_range()) {
+    if (fms.edge[e].dissolvable) {
       dissolve_edges.append(e);
     }
   }
@@ -3223,19 +3221,19 @@ static void do_dissolve(FaceMergeState *fms)
     return;
   }
   /* Things look nicer if we dissolve the longer edges first. */
-  std::ranges::sort(dissolve_edges, [fms](const int &a, const int &b) -> bool {
-    return (fms->edge[a].len_squared > fms->edge[b].len_squared);
+  std::ranges::sort(dissolve_edges, [&fms](const int &a, const int &b) -> bool {
+    return (fms.edge[a].len_squared > fms.edge[b].len_squared);
   });
   if (dbg_level > 0) {
     std::cout << "Sorted dissolvable edges: " << dissolve_edges << "\n";
   }
   for (int me_index : dissolve_edges) {
-    MergeEdge &me = fms->edge[me_index];
+    MergeEdge &me = fms.edge[me_index];
     if (me.left_face == -1 || me.right_face == -1) {
       continue;
     }
-    MergeFace &mf_left = fms->face[me.left_face];
-    MergeFace &mf_right = fms->face[me.right_face];
+    MergeFace &mf_left = fms.face[me.left_face];
+    MergeFace &mf_right = fms.face[me.right_face];
     if (!dissolve_leaves_valid_bmesh(fms, me, me_index, mf_left, mf_right)) {
       continue;
     }
@@ -3245,7 +3243,7 @@ static void do_dissolve(FaceMergeState *fms)
     splice_faces(fms, me, me_index, mf_left, mf_right);
     if (dbg_level > 1) {
       std::cout << "state after removal:\n";
-      std::cout << *fms;
+      std::cout << fms;
     }
   }
 }
@@ -3263,7 +3261,7 @@ static void do_dissolve(FaceMergeState *fms)
 static Vector<Face *> merge_tris_for_face(const Vector<int> &tris,
                                           const IMesh &tm,
                                           const IMesh &imesh_in,
-                                          IMeshArena *arena)
+                                          IMeshArena &arena)
 {
   constexpr int dbg_level = 0;
   if (dbg_level > 0) {
@@ -3283,8 +3281,8 @@ static Vector<Face *> merge_tris_for_face(const Vector<int> &tris,
   if (tris.size() == 2 && math::dot(first_tri_normal, second_tri_normal) > 0.0) {
     /* Is this a case where quad with one diagonal remained unchanged?
      * Worth special handling because this case will be very common. */
-    Face &tri1 = *tm.face(tris[0]);
-    Face &tri2 = *tm.face(tris[1]);
+    const Face &tri1 = *tm.face(tris[0]);
+    const Face &tri2 = *tm.face(tris[1]);
     Face *in_face = imesh_in.face(tri1.orig);
     if (in_face->size() == 4) {
       std::pair<int, int> estarts = find_tris_common_edge(tri1, tri2);
@@ -3317,8 +3315,8 @@ static Vector<Face *> merge_tris_for_face(const Vector<int> &tris,
   double3 first_tri_normal_rev = -first_tri_normal;
   for (const double3 &norm : {first_tri_normal, first_tri_normal_rev}) {
     FaceMergeState fms;
-    init_face_merge_state(&fms, tris, tm, norm);
-    do_dissolve(&fms);
+    init_face_merge_state(fms, tris, tm, norm);
+    do_dissolve(fms);
     if (dbg_level > 0) {
       std::cout << "faces in merged result:\n";
     }
@@ -3330,7 +3328,7 @@ static Vector<Face *> merge_tris_for_face(const Vector<int> &tris,
           e_orig[i] = fms.edge[mf.edge[i]].orig;
           is_intersect[i] = fms.edge[mf.edge[i]].is_intersect;
         }
-        Face *facep = arena->add_face(mf.vert, mf.orig, e_orig, is_intersect);
+        Face *facep = arena.add_face(mf.vert, mf.orig, e_orig, is_intersect);
         ans.append(facep);
         if (dbg_level > 0) {
           std::cout << "  " << facep << "\n";
@@ -3401,8 +3399,8 @@ static Array<bool> find_dissolve_verts(IMesh &imesh_out, int *r_count_dissolve)
       const std::pair<const Vert *, const Vert *> &nbrs = neighbors[v_out];
       if (nbrs.first != nullptr) {
         BLI_assert(nbrs.second != nullptr);
-        const Vert *v_v_out = imesh_out.vert(v_out);
-        if (approx_in_line(nbrs.first->co, v_v_out->co, nbrs.second->co)) {
+        const Vert &v_v_out = *imesh_out.vert(v_out);
+        if (approx_in_line(nbrs.first->co, v_v_out.co, nbrs.second->co)) {
           dissolve[v_out] = true;
           ++count;
         }
@@ -3420,17 +3418,17 @@ static Array<bool> find_dissolve_verts(IMesh &imesh_out, int *r_count_dissolve)
  * remove the corresponding vertex from the vertices in the faces of
  * `imesh.faces` to account for the close-up of the gaps in `imesh.vert`.
  */
-static void dissolve_verts(IMesh *imesh, const Array<bool> dissolve, IMeshArena *arena)
+static void dissolve_verts(IMesh &imesh, const Array<bool> dissolve, IMeshArena &arena)
 {
   constexpr int inline_face_size = 100;
   Vector<bool, inline_face_size> face_pos_erase;
   bool any_faces_erased = false;
-  for (int f : imesh->face_index_range()) {
-    const Face &face = *imesh->face(f);
+  for (int f : imesh.face_index_range()) {
+    const Face &face = *imesh.face(f);
     face_pos_erase.clear();
     int erase_num = 0;
     for (const Vert *v : face) {
-      int v_index = imesh->lookup_vert(v);
+      int v_index = imesh.lookup_vert(v);
       BLI_assert(v_index != NO_INDEX);
       if (dissolve[v_index]) {
         face_pos_erase.append(true);
@@ -3441,12 +3439,12 @@ static void dissolve_verts(IMesh *imesh, const Array<bool> dissolve, IMeshArena 
       }
     }
     if (erase_num > 0) {
-      any_faces_erased |= imesh->erase_face_positions(f, face_pos_erase, arena);
+      any_faces_erased |= imesh.erase_face_positions(f, face_pos_erase, arena);
     }
   }
-  imesh->set_dirty_verts();
+  imesh.set_dirty_verts();
   if (any_faces_erased) {
-    imesh->remove_null_faces();
+    imesh.remove_null_faces();
   }
 }
 
@@ -3463,7 +3461,7 @@ static void dissolve_verts(IMesh *imesh, const Array<bool> dissolve, IMeshArena 
  */
 static IMesh polymesh_from_trimesh_with_dissolve(const IMesh &tm_out,
                                                  const IMesh &imesh_in,
-                                                 IMeshArena *arena)
+                                                 IMeshArena &arena)
 {
   const int dbg_level = 0;
   if (dbg_level > 1) {
@@ -3526,7 +3524,7 @@ static IMesh polymesh_from_trimesh_with_dissolve(const IMesh &tm_out,
   int count_dissolve;
   Array<bool> v_dissolve = find_dissolve_verts(imesh_out, &count_dissolve);
   if (count_dissolve > 0) {
-    dissolve_verts(&imesh_out, v_dissolve, arena);
+    dissolve_verts(imesh_out, v_dissolve, arena);
   }
   if (dbg_level > 1) {
     write_obj_mesh(imesh_out, "boolean_post_dissolve");
@@ -3541,7 +3539,7 @@ IMesh boolean_trimesh(IMesh &tm_in,
                       FunctionRef<int(int)> shape_fn,
                       bool use_self,
                       bool hole_tolerant,
-                      IMeshArena *arena)
+                      IMeshArena &arena)
 {
   constexpr int dbg_level = 0;
   if (dbg_level > 0) {
@@ -3668,7 +3666,7 @@ IMesh boolean_trimesh(IMesh &tm_in,
   return tm_out;
 }
 
-static void dump_test_spec(IMesh &imesh)
+static void dump_test_spec(const IMesh &imesh)
 {
   std::cout << "test spec = " << imesh.vert_size() << " " << imesh.face_size() << "\n";
   for (const Vert *v : imesh.vertices()) {
@@ -3690,7 +3688,7 @@ IMesh boolean_mesh(IMesh &imesh,
                    bool use_self,
                    bool hole_tolerant,
                    IMesh *imesh_triangulated,
-                   IMeshArena *arena)
+                   IMeshArena &arena)
 {
   constexpr int dbg_level = 0;
   if (dbg_level > 0) {

@@ -146,9 +146,9 @@ struct SlideOperationExecutor {
 
     curves_sculpt_ = ctx_.scene->toolsettings->curves_sculpt;
     brush_ = BKE_paint_brush_for_read(&curves_sculpt_->paint);
-    brush_radius_base_re_ = BKE_brush_radius_get(&curves_sculpt_->paint, brush_);
+    brush_radius_base_re_ = BKE_brush_radius_get(curves_sculpt_->paint, brush_);
     brush_radius_factor_ = brush_radius_factor(*brush_, stroke_extension);
-    brush_strength_ = BKE_brush_alpha_get(&curves_sculpt_->paint, brush_);
+    brush_strength_ = BKE_brush_alpha_get(curves_sculpt_->paint, brush_);
 
     curve_factors_ = *curves_orig_->attributes().lookup_or_default(
         ".selection", bke::AttrDomain::Curve, 1.0f);
@@ -176,7 +176,7 @@ struct SlideOperationExecutor {
     if (surface_ob_eval_ == nullptr) {
       return;
     }
-    surface_eval_ = BKE_object_get_evaluated_mesh(surface_ob_eval_);
+    surface_eval_ = BKE_object_get_evaluated_mesh(*surface_ob_eval_);
     if (surface_eval_ == nullptr) {
       return;
     }
@@ -304,7 +304,7 @@ struct SlideOperationExecutor {
         /* Compute the falloff based on the distance to the brush. */
         const float dist_to_brush_cu = math::distance(old_pos_cu, brush_pos_cu);
         const float radius_falloff = BKE_brush_curve_strength(
-            brush_, dist_to_brush_cu, brush_radius_cu);
+            *brush_, dist_to_brush_cu, brush_radius_cu);
 
         const float2 uv = surface_uv_coords[curve_i];
         ReverseUVSampler::Result result = reverse_uv_sampler_orig.sample(uv);
@@ -348,7 +348,7 @@ struct SlideOperationExecutor {
     MutableSpan<float3> positions_orig_cu = curves_orig_->positions_for_write();
     MutableSpan<float2> surface_uv_coords = curves_orig_->surface_uv_coords_for_write();
 
-    const float4x4 projection = ED_view3d_ob_project_mat_get(ctx_.rv3d, curves_ob_orig_);
+    const float4x4 projection = ED_view3d_ob_project_mat_get(*ctx_.rv3d, *curves_ob_orig_);
 
     const float2 brush_pos_diff_re = brush_pos_re_ - self_->initial_brush_pos_re_;
 
@@ -380,7 +380,7 @@ struct SlideOperationExecutor {
         /* Compute the ray that will be used to find the new position on the surface. */
         float3 ray_start_wo, ray_end_wo;
         ED_view3d_win_to_segment_clipped(ctx_.depsgraph,
-                                         ctx_.region,
+                                         *ctx_.region,
                                          ctx_.v3d,
                                          new_first_symm_pos_eval_re,
                                          ray_start_wo,
@@ -455,7 +455,7 @@ struct SlideOperationExecutor {
                             const float3 &ray_direction_su,
                             const float3 &point_su,
                             int &r_tri_index,
-                            float3 &r_hit_pos)
+                            float3 &r_hit_pos) const
   {
     float best_dist_sq_su = FLT_MAX;
     int best_tri_index_eval;
@@ -482,7 +482,7 @@ struct SlideOperationExecutor {
   float4x4 get_slide_transform(const float3 &old_root_pos,
                                const float3 &new_root_pos,
                                const float3 &old_normal,
-                               const float3 &new_normal)
+                               const float3 &new_normal) const
   {
     float3x3 rotation_3x3;
     rotation_between_vecs_to_mat3(rotation_3x3.ptr(), old_normal, new_normal);

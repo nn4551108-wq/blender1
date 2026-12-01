@@ -35,7 +35,7 @@ class GroupNodeOperation : public NodeOperation {
   GroupNodeOperation(Context &context, const bNode &node) : NodeOperation(context, node)
   {
     for (const bNodeSocket *input : node.input_sockets()) {
-      if (!is_socket_available(input)) {
+      if (!is_socket_available(*input)) {
         continue;
       }
 
@@ -78,25 +78,25 @@ class GroupNodeOperation : public NodeOperation {
 
   /* Sets the reference counts of the node group operation according to the needed status of the
    * outputs of the group node. */
-  void set_reference_counts(Operation &operation)
+  void set_reference_counts(Operation &operation) const
   {
-    const bNodeTree *node_group = this->get_node_group();
-    node_group->ensure_interface_cache();
-    for (const bNodeTreeInterfaceSocket *output_socket : node_group->interface_outputs()) {
+    const bNodeTree &node_group = *this->get_node_group();
+    node_group.ensure_interface_cache();
+    for (const bNodeTreeInterfaceSocket *output_socket : node_group.interface_outputs()) {
       Result &node_group_result = operation.get_result(output_socket->identifier);
-      Result &group_node_result = this->get_result(output_socket->identifier);
+      const Result &group_node_result = this->get_result(output_socket->identifier);
       node_group_result.set_reference_count(group_node_result.should_compute() ? 1 : 0);
     }
   }
 
   /* Maps the input results of the node group operation to this group node's inputs through
    * temporary results that share the data of the this group's inputs. */
-  Vector<std::unique_ptr<Result>> map_inputs(Operation &operation)
+  Vector<std::unique_ptr<Result>> map_inputs(Operation &operation) const
   {
-    const bNodeTree *node_group = this->get_node_group();
+    const bNodeTree &node_group = *this->get_node_group();
     Vector<std::unique_ptr<Result>> temporary_inputs;
-    node_group->ensure_interface_cache();
-    for (const bNodeTreeInterfaceSocket *input_socket : node_group->interface_inputs()) {
+    node_group.ensure_interface_cache();
+    for (const bNodeTreeInterfaceSocket *input_socket : node_group.interface_inputs()) {
       const Result &input_result = this->get_input(input_socket->identifier);
       std::unique_ptr<Result> temporary_input = std::make_unique<Result>(
           this->context().create_result(input_result.type(), input_result.precision()));
@@ -111,9 +111,9 @@ class GroupNodeOperation : public NodeOperation {
    * its data and freeing the results. */
   void write_outputs(Operation &operation)
   {
-    const bNodeTree *node_group = this->get_node_group();
-    node_group->ensure_interface_cache();
-    for (const bNodeTreeInterfaceSocket *output_socket : node_group->interface_outputs()) {
+    const bNodeTree &node_group = *this->get_node_group();
+    node_group.ensure_interface_cache();
+    for (const bNodeTreeInterfaceSocket *output_socket : node_group.interface_outputs()) {
       Result &node_group_result = operation.get_result(output_socket->identifier);
       Result &group_node_result = this->get_result(output_socket->identifier);
       if (group_node_result.should_compute()) {
@@ -123,16 +123,16 @@ class GroupNodeOperation : public NodeOperation {
     }
   }
 
-  const bNodeTree *get_node_group()
+  const bNodeTree *get_node_group() const
   {
     BLI_assert(this->node().is_group());
     return reinterpret_cast<const bNodeTree *>(this->node().id);
   }
 };
 
-NodeOperation *get_group_node_operation(Context &context, const bNode &node)
+NodeOperation &get_group_node_operation(Context &context, const bNode &node)
 {
-  return new GroupNodeOperation(context, node);
+  return *new GroupNodeOperation(context, node);
 }
 
 }  // namespace blender::compositor

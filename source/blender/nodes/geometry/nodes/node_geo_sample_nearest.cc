@@ -26,9 +26,9 @@ static void node_declare(NodeDeclarationBuilder &b)
   b.add_input<decl::Geometry>("Geometry"_ustr)
       .supported_type({GeometryComponent::Type::Mesh, GeometryComponent::Type::PointCloud})
       .description("Mesh or point cloud to find the nearest point on");
-  auto &sample_position = b.add_input<decl::Vector>("Sample Position"_ustr)
-                              .default_input_type(NODE_DEFAULT_INPUT_POSITION_FIELD)
-                              .structure_type(StructureType::Dynamic);
+  const auto &sample_position = b.add_input<decl::Vector>("Sample Position"_ustr)
+                                    .default_input_type(NODE_DEFAULT_INPUT_POSITION_FIELD)
+                                    .structure_type(StructureType::Dynamic);
   const std::array<int, 1> dynamic_inputs = {sample_position.index()};
   b.add_output<decl::Int>("Index"_ustr)
       .inferred_structure_type(dynamic_inputs)
@@ -199,7 +199,7 @@ class SampleNearestFunction : public mf::MultiFunction {
     mf::SignatureBuilder builder{"Sample Nearest", signature_};
     builder.single_input<float3>("Position");
     builder.single_output<int>("Index");
-    this->set_signature(&signature_);
+    this->set_signature(signature_);
   }
 
   void call(const IndexMask &mask, mf::Params params, mf::Context /*context*/) const override
@@ -298,7 +298,7 @@ static void node_register()
 {
   static bke::bNodeType ntype;
 
-  geo_node_type_base(&ntype, "GeometryNodeSampleNearest"_ustr, GEO_NODE_SAMPLE_NEAREST);
+  geo_node_type_base(ntype, "GeometryNodeSampleNearest"_ustr, GEO_NODE_SAMPLE_NEAREST);
   ntype.ui_name = "Sample Nearest";
   ntype.ui_description =
       "Find the element of a geometry closest to a position. Similar to the \"Index of Nearest\" "

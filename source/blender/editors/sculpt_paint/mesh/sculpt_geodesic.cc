@@ -175,7 +175,7 @@ Array<float> distances_create(const Span<float3> vert_positions,
       }
     }
 
-    for (LinkNode *lnk = queue_next; lnk; lnk = lnk->next) {
+    for (const LinkNode *lnk = queue_next; lnk; lnk = lnk->next) {
       const int e = POINTER_AS_INT(lnk->link);
       edge_tag[e].reset();
     }

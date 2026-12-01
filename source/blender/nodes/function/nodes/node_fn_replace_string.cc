@@ -27,7 +27,7 @@ static std::string replace_all(const StringRefNull str,
   if (from.is_empty()) {
     return str;
   }
-  char *new_str_ptr = BLI_string_replaceN(str.c_str(), from.c_str(), to.c_str());
+  const char *new_str_ptr = BLI_string_replaceN(str.c_str(), from.c_str(), to.c_str());
   std::string new_str{new_str_ptr};
   MEM_delete(new_str_ptr);
   return new_str;
@@ -46,7 +46,7 @@ static void node_register()
 {
   static bke::bNodeType ntype;
 
-  common_node_type_base(&ntype, "FunctionNodeReplaceString"_ustr, FN_NODE_REPLACE_STRING);
+  common_node_type_base(ntype, "FunctionNodeReplaceString"_ustr, FN_NODE_REPLACE_STRING);
   ntype.ui_name = "Replace String";
   ntype.ui_description = "Replace a given string segment with another";
   ntype.enum_name_legacy = "REPLACE_STRING";

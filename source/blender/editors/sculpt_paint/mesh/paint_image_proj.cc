@@ -580,7 +580,7 @@ struct VertSeam {
 
 /* Finish projection painting structs */
 
-static int project_paint_face_paint_tile(Image *ima, const float *uv)
+static int project_paint_face_paint_tile(const Image *ima, const float *uv)
 {
   if (ima == nullptr || ima->source != IMA_SRC_TILED) {
     return 0;
@@ -592,60 +592,60 @@ static int project_paint_face_paint_tile(Image *ima, const float *uv)
   return 1001 + 10 * ty + tx;
 }
 
-static Material *tex_get_material(const ProjPaintState *ps, int face_i)
+static Material *tex_get_material(const ProjPaintState &ps, int face_i)
 {
   int mat_nr = 0;
-  if (ps->material_index_single) {
-    mat_nr = ps->material_index_single.value();
+  if (ps.material_index_single) {
+    mat_nr = ps.material_index_single.value();
   }
-  else if (ps->material_indices) {
-    mat_nr = ps->material_indices[face_i];
+  else if (ps.material_indices) {
+    mat_nr = ps.material_indices[face_i];
   }
-  if (mat_nr >= 0 && mat_nr <= ps->ob->totcol) {
-    return ps->mat_array[mat_nr];
+  if (mat_nr >= 0 && mat_nr <= ps.ob->totcol) {
+    return ps.mat_array[mat_nr];
   }
 
   return nullptr;
 }
 
-static TexPaintSlot *project_paint_face_paint_slot(const ProjPaintState *ps, int tri_index)
+static TexPaintSlot *project_paint_face_paint_slot(const ProjPaintState &ps, int tri_index)
 {
-  const int face_i = ps->corner_tri_faces_eval[tri_index];
+  const int face_i = ps.corner_tri_faces_eval[tri_index];
   Material *ma = tex_get_material(ps, face_i);
   return ma ? ma->texpaintslot + ma->paint_active_slot : nullptr;
 }
 
-static Image *project_paint_face_paint_image(const ProjPaintState *ps, int tri_index)
+static Image *project_paint_face_paint_image(const ProjPaintState &ps, int tri_index)
 {
-  if (ps->do_stencil_brush) {
-    return ps->stencil_ima;
+  if (ps.do_stencil_brush) {
+    return ps.stencil_ima;
   }
 
-  const int face_i = ps->corner_tri_faces_eval[tri_index];
+  const int face_i = ps.corner_tri_faces_eval[tri_index];
   Material *ma = tex_get_material(ps, face_i);
   TexPaintSlot *slot = ma ? ma->texpaintslot + ma->paint_active_slot : nullptr;
-  return slot ? slot->ima : ps->canvas_ima;
+  return slot ? slot->ima : ps.canvas_ima;
 }
 
-static TexPaintSlot *project_paint_face_clone_slot(const ProjPaintState *ps, int tri_index)
+static TexPaintSlot *project_paint_face_clone_slot(const ProjPaintState &ps, int tri_index)
 {
-  const int face_i = ps->corner_tri_faces_eval[tri_index];
+  const int face_i = ps.corner_tri_faces_eval[tri_index];
   Material *ma = tex_get_material(ps, face_i);
   return ma ? ma->texpaintslot + ma->paint_clone_slot : nullptr;
 }
 
-static Image *project_paint_face_clone_image(const ProjPaintState *ps, int tri_index)
+static Image *project_paint_face_clone_image(const ProjPaintState &ps, int tri_index)
 {
-  const int face_i = ps->corner_tri_faces_eval[tri_index];
+  const int face_i = ps.corner_tri_faces_eval[tri_index];
   Material *ma = tex_get_material(ps, face_i);
   TexPaintSlot *slot = ma ? ma->texpaintslot + ma->paint_clone_slot : nullptr;
-  return slot ? slot->ima : ps->clone_ima;
+  return slot ? slot->ima : ps.clone_ima;
 }
 
 /**
  * Fast projection bucket array lookup, use the safe version for bound checking.
  */
-static int project_bucket_offset(const ProjPaintState *ps, const float projCoSS[2])
+static int project_bucket_offset(const ProjPaintState &ps, const float projCoSS[2])
 {
   /* If we were not dealing with screen-space 2D coords we could simple do...
    * ps->bucketRect[x + (y*ps->buckets_y)] */
@@ -657,16 +657,15 @@ static int project_bucket_offset(const ProjPaintState *ps, const float projCoSS[
    *
    * Second multiplication does similar but for vertical offset
    */
-  return int(((projCoSS[0] - ps->screenMin[0]) / ps->screen_width) * ps->buckets_x) +
-         (int(((projCoSS[1] - ps->screenMin[1]) / ps->screen_height) * ps->buckets_y) *
-          ps->buckets_x);
+  return int(((projCoSS[0] - ps.screenMin[0]) / ps.screen_width) * ps.buckets_x) +
+         (int(((projCoSS[1] - ps.screenMin[1]) / ps.screen_height) * ps.buckets_y) * ps.buckets_x);
 }
 
-static int project_bucket_offset_safe(const ProjPaintState *ps, const float projCoSS[2])
+static int project_bucket_offset_safe(const ProjPaintState &ps, const float projCoSS[2])
 {
   int bucket_index = project_bucket_offset(ps, projCoSS);
 
-  if (bucket_index < 0 || bucket_index >= ps->buckets_x * ps->buckets_y) {
+  if (bucket_index < 0 || bucket_index >= ps.buckets_x * ps.buckets_y) {
     return -1;
   }
   return bucket_index;
@@ -714,9 +713,9 @@ static float VecZDepthPersp(
 }
 
 /* Return the top-most face index that the screen space coord 'pt' touches (or -1) */
-static int project_paint_PickFace(const ProjPaintState *ps, const float pt[2], float w[3])
+static int project_paint_PickFace(const ProjPaintState &ps, const float pt[2], float w[3])
 {
-  LinkNode *node;
+  const LinkNode *node;
   float w_tmp[3];
   int bucket_index;
   int best_tri_index = -1;
@@ -730,17 +729,17 @@ static int project_paint_PickFace(const ProjPaintState *ps, const float pt[2], f
   /* we could return 0 for 1 face buckets, as long as this function assumes
    * that the point its testing is only every originated from an existing face */
 
-  for (node = ps->bucketFaces[bucket_index]; node; node = node->next) {
+  for (node = ps.bucketFaces[bucket_index]; node; node = node->next) {
     const int tri_index = POINTER_AS_INT(node->link);
-    const int3 &tri = ps->corner_tris_eval[tri_index];
+    const int3 &tri = ps.corner_tris_eval[tri_index];
     const float *vtri_ss[3] = {
-        ps->screenCoords[ps->corner_verts_eval[tri[0]]],
-        ps->screenCoords[ps->corner_verts_eval[tri[1]]],
-        ps->screenCoords[ps->corner_verts_eval[tri[2]]],
+        ps.screenCoords[ps.corner_verts_eval[tri[0]]],
+        ps.screenCoords[ps.corner_verts_eval[tri[1]]],
+        ps.screenCoords[ps.corner_verts_eval[tri[2]]],
     };
 
     if (isect_point_tri_v2(pt, UNPACK3(vtri_ss))) {
-      if (ps->is_ortho) {
+      if (ps.is_ortho) {
         z_depth = VecZDepthOrtho(pt, UNPACK3(vtri_ss), w_tmp);
       }
       else {
@@ -762,7 +761,7 @@ static int project_paint_PickFace(const ProjPaintState *ps, const float pt[2], f
 /* Set the top-most face color that the screen space coord 'pt' touches
  * (or return 0 if none touch) */
 static bool project_paint_PickColor(
-    const ProjPaintState *ps, const float pt[2], float *rgba_fp, uchar *rgba, const bool interp)
+    const ProjPaintState &ps, const float pt[2], float *rgba_fp, uchar *rgba, const bool interp)
 {
   const float *tri_uv[3];
   float w[3], uv[2];
@@ -776,28 +775,28 @@ static bool project_paint_PickColor(
     return false;
   }
 
-  const int3 &tri = ps->corner_tris_eval[tri_index];
-  if (ps->poly_to_loop_uv_single) {
-    copy_v2_v2(uv, ps->poly_to_loop_uv_single.value());
+  const int3 &tri = ps.corner_tris_eval[tri_index];
+  if (ps.poly_to_loop_uv_single) {
+    copy_v2_v2(uv, ps.poly_to_loop_uv_single.value());
   }
   else {
     PS_CORNER_TRI_ASSIGN_UV_3(
-        tri_uv, ps->poly_to_loop_uv, ps->corner_tri_faces_eval[tri_index], tri);
+        tri_uv, ps.poly_to_loop_uv, ps.corner_tri_faces_eval[tri_index], tri);
     interp_v2_v2v2v2(uv, UNPACK3(tri_uv), w);
   }
 
   ima = project_paint_face_paint_image(ps, tri_index);
   /** we must have got the imbuf before getting here. */
   int tile_number;
-  if (ps->poly_to_loop_uv_single) {
-    tile_number = project_paint_face_paint_tile(ima, ps->poly_to_loop_uv_single.value());
+  if (ps.poly_to_loop_uv_single) {
+    tile_number = project_paint_face_paint_tile(ima, ps.poly_to_loop_uv_single.value());
   }
   else {
     tile_number = project_paint_face_paint_tile(ima, tri_uv[0]);
   }
   /* XXX get appropriate ImageUser instead */
   ImageUser iuser;
-  BKE_imageuser_default(&iuser);
+  BKE_imageuser_default(iuser);
   iuser.tile = tile_number;
   iuser.framenr = ima->lastframe;
   ibuf = BKE_image_acquire_ibuf(ima, &iuser, nullptr);
@@ -813,8 +812,8 @@ static bool project_paint_PickColor(
   }
 
   if (ibuf->float_data()) {
-    float4 col = interp ? imbuf::interpolate_bilinear_wrap_fl(ibuf, x, y) :
-                          imbuf::interpolate_nearest_wrap_fl(ibuf, x, y);
+    float4 col = interp ? imbuf::interpolate_bilinear_wrap_fl(*ibuf, x, y) :
+                          imbuf::interpolate_nearest_wrap_fl(*ibuf, x, y);
     col = math::clamp(col, 0.0f, 1.0f);
     if (rgba_fp) {
       memcpy(rgba_fp, &col, sizeof(col));
@@ -824,8 +823,8 @@ static bool project_paint_PickColor(
     }
   }
   else {
-    uchar4 col = interp ? imbuf::interpolate_bilinear_wrap_byte(ibuf, x, y) :
-                          imbuf::interpolate_nearest_wrap_byte(ibuf, x, y);
+    uchar4 col = interp ? imbuf::interpolate_bilinear_wrap_byte(*ibuf, x, y) :
+                          imbuf::interpolate_nearest_wrap_byte(*ibuf, x, y);
     if (rgba) {
       memcpy(rgba, &col, sizeof(col));
     }
@@ -892,7 +891,7 @@ static int project_paint_occlude_ptv_clip(const float pt[3],
                                           const float v3_3d[3],
                                           float w[3],
                                           const bool is_ortho,
-                                          RegionView3D *rv3d)
+                                          const RegionView3D *rv3d)
 {
   float wco[3];
   int ret = project_paint_occlude_ptv(pt, v1, v2, v3, w, is_ortho);
@@ -924,13 +923,13 @@ static int project_paint_occlude_ptv_clip(const float pt[3],
  * check, pixelScreenCo must be in screen-space, its Z-Depth only needs to be used for comparison
  * and doesn't need to be correct in relation to X and Y coords
  * (this is the case in perspective view) */
-static bool project_bucket_point_occluded(const ProjPaintState *ps,
-                                          LinkNode *bucketFace,
+static bool project_bucket_point_occluded(const ProjPaintState &ps,
+                                          const LinkNode *bucketFace,
                                           const int orig_face,
                                           const float pixelScreenCo[4])
 {
   int isect_ret;
-  const bool do_clip = RV3D_CLIPPING_ENABLED(ps->v3d, ps->rv3d);
+  const bool do_clip = RV3D_CLIPPING_ENABLED(ps.v3d, ps.rv3d);
 
   /* we could return false for 1 face buckets, as long as this function assumes
    * that the point its testing is only every originated from an existing face */
@@ -939,25 +938,25 @@ static bool project_bucket_point_occluded(const ProjPaintState *ps,
     const int tri_index = POINTER_AS_INT(bucketFace->link);
 
     if (orig_face != tri_index) {
-      const int3 &tri = ps->corner_tris_eval[tri_index];
+      const int3 &tri = ps.corner_tris_eval[tri_index];
       const float *vtri_ss[3] = {
-          ps->screenCoords[ps->corner_verts_eval[tri[0]]],
-          ps->screenCoords[ps->corner_verts_eval[tri[1]]],
-          ps->screenCoords[ps->corner_verts_eval[tri[2]]],
+          ps.screenCoords[ps.corner_verts_eval[tri[0]]],
+          ps.screenCoords[ps.corner_verts_eval[tri[1]]],
+          ps.screenCoords[ps.corner_verts_eval[tri[2]]],
       };
       float w[3];
 
       if (do_clip) {
         const float *vtri_co[3] = {
-            ps->vert_positions_eval[ps->corner_verts_eval[tri[0]]],
-            ps->vert_positions_eval[ps->corner_verts_eval[tri[1]]],
-            ps->vert_positions_eval[ps->corner_verts_eval[tri[2]]],
+            ps.vert_positions_eval[ps.corner_verts_eval[tri[0]]],
+            ps.vert_positions_eval[ps.corner_verts_eval[tri[1]]],
+            ps.vert_positions_eval[ps.corner_verts_eval[tri[2]]],
         };
         isect_ret = project_paint_occlude_ptv_clip(
-            pixelScreenCo, UNPACK3(vtri_ss), UNPACK3(vtri_co), w, ps->is_ortho, ps->rv3d);
+            pixelScreenCo, UNPACK3(vtri_ss), UNPACK3(vtri_co), w, ps.is_ortho, ps.rv3d);
       }
       else {
-        isect_ret = project_paint_occlude_ptv(pixelScreenCo, UNPACK3(vtri_ss), w, ps->is_ortho);
+        isect_ret = project_paint_occlude_ptv(pixelScreenCo, UNPACK3(vtri_ss), w, ps.is_ortho);
       }
 
       if (isect_ret >= 1) {
@@ -975,18 +974,18 @@ static bool project_bucket_point_occluded(const ProjPaintState *ps,
 #define ISECT_TRUE 1
 #define ISECT_TRUE_P1 2
 #define ISECT_TRUE_P2 3
-static int line_isect_y(const float p1[2], const float p2[2], const float y_level, float *x_isect)
+static int line_isect_y(const float p1[2], const float p2[2], const float y_level, float &x_isect)
 {
   float y_diff;
 
   /* are we touching the first point? - no interpolation needed */
   if (y_level == p1[1]) {
-    *x_isect = p1[0];
+    x_isect = p1[0];
     return ISECT_TRUE_P1;
   }
   /* are we touching the second point? - no interpolation needed */
   if (y_level == p2[1]) {
-    *x_isect = p2[0];
+    x_isect = p2[0];
     return ISECT_TRUE_P2;
   }
 
@@ -994,33 +993,33 @@ static int line_isect_y(const float p1[2], const float p2[2], const float y_leve
   y_diff = fabsf(p1[1] - p2[1]);
 
   if (y_diff < 0.000001f) {
-    *x_isect = (p1[0] + p2[0]) * 0.5f;
+    x_isect = (p1[0] + p2[0]) * 0.5f;
     return ISECT_TRUE;
   }
 
   if (p1[1] > y_level && p2[1] < y_level) {
     /* `p1[1] - p2[1]`. */
-    *x_isect = (p2[0] * (p1[1] - y_level) + p1[0] * (y_level - p2[1])) / y_diff;
+    x_isect = (p2[0] * (p1[1] - y_level) + p1[0] * (y_level - p2[1])) / y_diff;
     return ISECT_TRUE;
   }
   if (p1[1] < y_level && p2[1] > y_level) {
     /* `p2[1] - p1[1]`. */
-    *x_isect = (p2[0] * (y_level - p1[1]) + p1[0] * (p2[1] - y_level)) / y_diff;
+    x_isect = (p2[0] * (y_level - p1[1]) + p1[0] * (p2[1] - y_level)) / y_diff;
     return ISECT_TRUE;
   }
   return 0;
 }
 
-static int line_isect_x(const float p1[2], const float p2[2], const float x_level, float *y_isect)
+static int line_isect_x(const float p1[2], const float p2[2], const float x_level, float &y_isect)
 {
   float x_diff;
 
   if (x_level == p1[0]) { /* are we touching the first point? - no interpolation needed */
-    *y_isect = p1[1];
+    y_isect = p1[1];
     return ISECT_TRUE_P1;
   }
   if (x_level == p2[0]) { /* are we touching the second point? - no interpolation needed */
-    *y_isect = p2[1];
+    y_isect = p2[1];
     return ISECT_TRUE_P2;
   }
 
@@ -1029,18 +1028,18 @@ static int line_isect_x(const float p1[2], const float p2[2], const float x_leve
 
   /* yuck, vertical line, we can't do much here */
   if (x_diff < 0.000001f) {
-    *y_isect = (p1[0] + p2[0]) * 0.5f;
+    y_isect = (p1[0] + p2[0]) * 0.5f;
     return ISECT_TRUE;
   }
 
   if (p1[0] > x_level && p2[0] < x_level) {
     /* `p1[0] - p2[0]`. */
-    *y_isect = (p2[1] * (p1[0] - x_level) + p1[1] * (x_level - p2[0])) / x_diff;
+    y_isect = (p2[1] * (p1[0] - x_level) + p1[1] * (x_level - p2[0])) / x_diff;
     return ISECT_TRUE;
   }
   if (p1[0] < x_level && p2[0] > x_level) {
     /* `p2[0] - p1[0]`. */
-    *y_isect = (p2[1] * (x_level - p1[0]) + p1[1] * (p2[0] - x_level)) / x_diff;
+    y_isect = (p2[1] * (x_level - p1[0]) + p1[1] * (p2[0] - x_level)) / x_diff;
     return ISECT_TRUE;
   }
   return 0;
@@ -1086,7 +1085,7 @@ static bool cmp_uv(const float vec2a[2], const float vec2b[2])
 static bool pixel_bounds_uv(const float uv_quad[4][2],
                             const int ibuf_x,
                             const int ibuf_y,
-                            rcti *r_bounds_px)
+                            rcti &r_bounds_px)
 {
   /* UV bounds */
   float min_uv[2], max_uv[2];
@@ -1098,23 +1097,22 @@ static bool pixel_bounds_uv(const float uv_quad[4][2],
   minmax_v2v2_v2(min_uv, max_uv, uv_quad[2]);
   minmax_v2v2_v2(min_uv, max_uv, uv_quad[3]);
 
-  r_bounds_px->xmin = int(ibuf_x * min_uv[0]);
-  r_bounds_px->ymin = int(ibuf_y * min_uv[1]);
+  r_bounds_px.xmin = int(ibuf_x * min_uv[0]);
+  r_bounds_px.ymin = int(ibuf_y * min_uv[1]);
 
-  r_bounds_px->xmax = int(ibuf_x * max_uv[0]) + 1;
-  r_bounds_px->ymax = int(ibuf_y * max_uv[1]) + 1;
+  r_bounds_px.xmax = int(ibuf_x * max_uv[0]) + 1;
+  r_bounds_px.ymax = int(ibuf_y * max_uv[1]) + 1;
 
   // printf("%d %d %d %d\n", min_px[0], min_px[1], max_px[0], max_px[1]);
 
   /* face uses no UV area when quantized to pixels? */
-  return (r_bounds_px->xmin == r_bounds_px->xmax || r_bounds_px->ymin == r_bounds_px->ymax) ?
-             false :
-             true;
+  return (r_bounds_px.xmin == r_bounds_px.xmax || r_bounds_px.ymin == r_bounds_px.ymax) ? false :
+                                                                                          true;
 }
 #endif
 
 static bool pixel_bounds_array(
-    float (*uv)[2], const int ibuf_x, const int ibuf_y, int tot, rcti *r_bounds_px)
+    float (*uv)[2], const int ibuf_x, const int ibuf_y, int tot, rcti &r_bounds_px)
 {
   /* UV bounds */
   float min_uv[2], max_uv[2];
@@ -1130,44 +1128,43 @@ static bool pixel_bounds_array(
     uv++;
   }
 
-  r_bounds_px->xmin = int(ibuf_x * min_uv[0]);
-  r_bounds_px->ymin = int(ibuf_y * min_uv[1]);
+  r_bounds_px.xmin = int(ibuf_x * min_uv[0]);
+  r_bounds_px.ymin = int(ibuf_y * min_uv[1]);
 
-  r_bounds_px->xmax = int(ibuf_x * max_uv[0]) + 1;
-  r_bounds_px->ymax = int(ibuf_y * max_uv[1]) + 1;
+  r_bounds_px.xmax = int(ibuf_x * max_uv[0]) + 1;
+  r_bounds_px.ymax = int(ibuf_y * max_uv[1]) + 1;
 
   // printf("%d %d %d %d\n", min_px[0], min_px[1], max_px[0], max_px[1]);
 
   /* face uses no UV area when quantized to pixels? */
-  return (r_bounds_px->xmin == r_bounds_px->xmax || r_bounds_px->ymin == r_bounds_px->ymax) ?
-             false :
-             true;
+  return (r_bounds_px.xmin == r_bounds_px.xmax || r_bounds_px.ymin == r_bounds_px.ymax) ? false :
+                                                                                          true;
 }
 
 #ifndef PROJ_DEBUG_NOSEAMBLEED
 
-static void project_face_winding_init(const ProjPaintState *ps, const int tri_index)
+static void project_face_winding_init(const ProjPaintState &ps, const int tri_index)
 {
   /* detect the winding of faces in uv space */
-  const int3 &tri = ps->corner_tris_eval[tri_index];
-  const int face_i = ps->corner_tri_faces_eval[tri_index];
+  const int3 &tri = ps.corner_tris_eval[tri_index];
+  const int face_i = ps.corner_tri_faces_eval[tri_index];
   float winding;
-  if (ps->poly_to_loop_uv_single) {
+  if (ps.poly_to_loop_uv_single) {
     /* Could also just init this to 0 */
-    winding = cross_tri_v2(ps->poly_to_loop_uv_single.value(),
-                           ps->poly_to_loop_uv_single.value(),
-                           ps->poly_to_loop_uv_single.value());
+    winding = cross_tri_v2(ps.poly_to_loop_uv_single.value(),
+                           ps.poly_to_loop_uv_single.value(),
+                           ps.poly_to_loop_uv_single.value());
   }
   else {
-    const float *tri_uv[3] = {PS_CORNER_TRI_AS_UV_3(ps->poly_to_loop_uv, face_i, tri)};
+    const float *tri_uv[3] = {PS_CORNER_TRI_AS_UV_3(ps.poly_to_loop_uv, face_i, tri)};
     winding = cross_tri_v2(tri_uv[0], tri_uv[1], tri_uv[2]);
   }
 
   if (winding > 0) {
-    ps->faceWindingFlags[tri_index] |= PROJ_FACE_WINDING_CW;
+    ps.faceWindingFlags[tri_index] |= PROJ_FACE_WINDING_CW;
   }
 
-  ps->faceWindingFlags[tri_index] |= PROJ_FACE_WINDING_INIT;
+  ps.faceWindingFlags[tri_index] |= PROJ_FACE_WINDING_INIT;
 }
 
 /* This function returns 1 if this face has a seam along the 2 face-vert indices
@@ -1176,8 +1173,8 @@ static bool check_seam(const ProjPaintState *ps,
                        const int orig_face,
                        const int orig_i1_fidx,
                        const int orig_i2_fidx,
-                       int *other_face,
-                       int *orig_fidx)
+                       int &other_face,
+                       int &orig_fidx)
 {
   const int3 &orig_tri = ps->corner_tris_eval[orig_face];
   const int orig_poly_i = ps->corner_tri_faces_eval[orig_face];
@@ -1188,7 +1185,7 @@ static bool check_seam(const ProjPaintState *ps,
   /* vert indices from face vert order indices */
   const uint i1 = ps->corner_verts_eval[orig_tri[orig_i1_fidx]];
   const uint i2 = ps->corner_verts_eval[orig_tri[orig_i2_fidx]];
-  LinkNode *node;
+  const LinkNode *node;
   /* index in face */
   int i1_fidx = -1, i2_fidx = -1;
 
@@ -1214,8 +1211,8 @@ static bool check_seam(const ProjPaintState *ps,
         if (!ps->poly_to_loop_uv_single) {
           PS_CORNER_TRI_ASSIGN_UV_3(tri_uv, ps->poly_to_loop_uv, face_i, tri);
         }
-        Image *tpage = project_paint_face_paint_image(ps, tri_index);
-        Image *orig_tpage = project_paint_face_paint_image(ps, orig_face);
+        const Image *tpage = project_paint_face_paint_image(*ps, tri_index);
+        const Image *orig_tpage = project_paint_face_paint_image(*ps, orig_face);
         int tile;
         int orig_tile;
         if (ps->poly_to_loop_uv_single) {
@@ -1233,14 +1230,14 @@ static bool check_seam(const ProjPaintState *ps,
         /* This IS an adjacent face!, now lets check if the UVs are ok */
 
         /* set up the other face */
-        *other_face = tri_index;
+        other_face = tri_index;
 
         /* we check if difference is 1 here, else we might have a case of edge 2-0 for a tri */
-        *orig_fidx = (i1_fidx < i2_fidx && (i2_fidx - i1_fidx == 1)) ? i1_fidx : i2_fidx;
+        orig_fidx = (i1_fidx < i2_fidx && (i2_fidx - i1_fidx == 1)) ? i1_fidx : i2_fidx;
 
         /* initialize face winding if needed */
         if ((ps->faceWindingFlags[tri_index] & PROJ_FACE_WINDING_INIT) == 0) {
-          project_face_winding_init(ps, tri_index);
+          project_face_winding_init(*ps, tri_index);
         }
 
         bool has_same_image;
@@ -1272,16 +1269,16 @@ static bool check_seam(const ProjPaintState *ps,
     }
   }
   // printf("SEAM (NO FACE)\n");
-  *other_face = -1;
+  other_face = -1;
   return true;
 }
 
-static VertSeam *find_adjacent_seam(const ProjPaintState *ps,
+static VertSeam *find_adjacent_seam(const ProjPaintState &ps,
                                     uint loop_index,
                                     uint vert_index,
                                     VertSeam **r_seam)
 {
-  ListBaseT<VertSeam> *vert_seams = &ps->vertSeams[vert_index];
+  ListBaseT<VertSeam> *vert_seams = &ps.vertSeams[vert_index];
   VertSeam *seam = vert_seams->first();
   VertSeam *adjacent = nullptr;
 
@@ -1319,18 +1316,18 @@ static VertSeam *find_adjacent_seam(const ProjPaintState *ps,
 
 /* Computes the normal of two seams at their intersection,
  * and returns the angle between the seam and its normal. */
-static float compute_seam_normal(VertSeam *seam, VertSeam *adj, float r_no[2])
+static float compute_seam_normal(const VertSeam &seam, const VertSeam *adj, float r_no[2])
 {
   const float PI_2 = M_PI * 2.0f;
   float angle[2];
   float angle_rel, angle_no;
 
-  if (seam->normal_cw) {
+  if (seam.normal_cw) {
     angle[0] = adj->angle;
-    angle[1] = seam->angle;
+    angle[1] = seam.angle;
   }
   else {
-    angle[0] = seam->angle;
+    angle[0] = seam.angle;
     angle[1] = adj->angle;
   }
 
@@ -1357,7 +1354,7 @@ static float compute_seam_normal(VertSeam *seam, VertSeam *adj, float r_no[2])
 /* Calculate outset UVs, this is not the same as simply scaling the UVs,
  * since the outset coords are a margin that keep an even distance from the original UVs,
  * note that the image aspect is taken into account */
-static void uv_image_outset(const ProjPaintState *ps,
+static void uv_image_outset(const ProjPaintState &ps,
                             float (*orig_uv)[2],
                             float (*puv)[2],
                             uint tri_index,
@@ -1367,7 +1364,7 @@ static void uv_image_outset(const ProjPaintState *ps,
   int fidx[2];
   uint loop_index;
   uint vert[2];
-  const int3 &tri = ps->corner_tris_eval[tri_index];
+  const int3 &tri = ps.corner_tris_eval[tri_index];
 
   float ibuf_inv[2];
 
@@ -1379,13 +1376,13 @@ static void uv_image_outset(const ProjPaintState *ps,
     float (*seam_uvs)[2];
     float ang[2];
 
-    if ((ps->faceSeamFlags[tri_index] & (PROJ_FACE_SEAM0 << fidx[0])) == 0) {
+    if ((ps.faceSeamFlags[tri_index] & (PROJ_FACE_SEAM0 << fidx[0])) == 0) {
       continue;
     }
 
     loop_index = tri[fidx[0]];
 
-    seam_data = &ps->loopSeamData[loop_index];
+    seam_data = &ps.loopSeamData[loop_index];
     seam_uvs = seam_data->seam_uvs;
 
     if (seam_uvs[0][0] != FLT_MAX) {
@@ -1394,21 +1391,21 @@ static void uv_image_outset(const ProjPaintState *ps,
 
     fidx[1] = (fidx[0] == 2) ? 0 : fidx[0] + 1;
 
-    vert[0] = ps->corner_verts_eval[loop_index];
-    vert[1] = ps->corner_verts_eval[tri[fidx[1]]];
+    vert[0] = ps.corner_verts_eval[loop_index];
+    vert[1] = ps.corner_verts_eval[tri[fidx[1]]];
 
     for (uint i = 0; i < 2; i++) {
       VertSeam *seam;
-      VertSeam *adj = find_adjacent_seam(ps, loop_index, vert[i], &seam);
+      const VertSeam *adj = find_adjacent_seam(ps, loop_index, vert[i], &seam);
       float no[2];
       float len_fact;
       float tri_ang;
 
-      ang[i] = compute_seam_normal(seam, adj, no);
+      ang[i] = compute_seam_normal(*seam, adj, no);
       tri_ang = ang[i] - M_PI_2;
 
       if (tri_ang > 0.0f) {
-        const float dist = ps->seam_bleed_px * tanf(tri_ang);
+        const float dist = ps.seam_bleed_px * tanf(tri_ang);
         seam_data->corner_dist_sq[i] = square_f(dist);
       }
       else {
@@ -1421,7 +1418,7 @@ static void uv_image_outset(const ProjPaintState *ps,
       /* Clamp the length factor, see: #62236. */
       len_fact = std::min(len_fact, 10.0f);
 
-      mul_v2_fl(no, ps->seam_bleed_px * len_fact);
+      mul_v2_fl(no, ps.seam_bleed_px * len_fact);
 
       add_v2_v2v2(seam_data->seam_puvs[i], puv[fidx[i]], no);
 
@@ -1443,18 +1440,18 @@ static void uv_image_outset(const ProjPaintState *ps,
   }
 }
 
-static void insert_seam_vert_array(const ProjPaintState *ps,
+static void insert_seam_vert_array(const ProjPaintState &ps,
                                    MemArena *arena,
                                    const int tri_index,
                                    const int fidx1,
                                    const int ibuf_x,
                                    const int ibuf_y)
 {
-  const int3 &tri = ps->corner_tris_eval[tri_index];
-  const int face_i = ps->corner_tri_faces_eval[tri_index];
+  const int3 &tri = ps.corner_tris_eval[tri_index];
+  const int face_i = ps.corner_tri_faces_eval[tri_index];
   const float *tri_uv[3];
-  if (!ps->poly_to_loop_uv_single) {
-    PS_CORNER_TRI_ASSIGN_UV_3(tri_uv, ps->poly_to_loop_uv, face_i, tri);
+  if (!ps.poly_to_loop_uv_single) {
+    PS_CORNER_TRI_ASSIGN_UV_3(tri_uv, ps.poly_to_loop_uv, face_i, tri);
   }
   const int fidx[2] = {fidx1, ((fidx1 + 1) % 3)};
   float vec[2];
@@ -1467,8 +1464,8 @@ static void insert_seam_vert_array(const ProjPaintState *ps,
   vseam->tri = tri_index;
   vseam->loop = tri[fidx[0]];
 
-  if (ps->poly_to_loop_uv_single) {
-    copy_v2_v2(vec, ps->poly_to_loop_uv_single.value());
+  if (ps.poly_to_loop_uv_single) {
+    copy_v2_v2(vec, ps.poly_to_loop_uv_single.value());
   }
   else {
     sub_v2_v2v2(vec, tri_uv[fidx[1]], tri_uv[fidx[0]]);
@@ -1479,11 +1476,11 @@ static void insert_seam_vert_array(const ProjPaintState *ps,
   vseam->angle = atan2f(vec[1], vec[0]);
 
   /* If the face winding data is not initialized, something must be wrong. */
-  BLI_assert((ps->faceWindingFlags[tri_index] & PROJ_FACE_WINDING_INIT) != 0);
-  vseam->normal_cw = (ps->faceWindingFlags[tri_index] & PROJ_FACE_WINDING_CW);
+  BLI_assert((ps.faceWindingFlags[tri_index] & PROJ_FACE_WINDING_INIT) != 0);
+  vseam->normal_cw = (ps.faceWindingFlags[tri_index] & PROJ_FACE_WINDING_CW);
 
-  if (ps->poly_to_loop_uv_single) {
-    copy_v2_v2(vseam->uv, ps->poly_to_loop_uv_single.value());
+  if (ps.poly_to_loop_uv_single) {
+    copy_v2_v2(vseam->uv, ps.poly_to_loop_uv_single.value());
   }
   else {
     copy_v2_v2(vseam->uv, tri_uv[fidx[0]]);
@@ -1492,23 +1489,23 @@ static void insert_seam_vert_array(const ProjPaintState *ps,
   vseam[1] = vseam[0];
   vseam[1].angle += vseam[1].angle > 0.0f ? -M_PI : M_PI;
   vseam[1].normal_cw = !vseam[1].normal_cw;
-  if (ps->poly_to_loop_uv_single) {
-    copy_v2_v2(vseam->uv, ps->poly_to_loop_uv_single.value());
+  if (ps.poly_to_loop_uv_single) {
+    copy_v2_v2(vseam->uv, ps.poly_to_loop_uv_single.value());
   }
   else {
     copy_v2_v2(vseam[1].uv, tri_uv[fidx[1]]);
   }
 
   for (uint i = 0; i < 2; i++) {
-    const int vert = ps->corner_verts_eval[tri[fidx[i]]];
-    ListBaseT<VertSeam> *list = &ps->vertSeams[vert];
-    VertSeam *item = list->first();
+    const int vert = ps.corner_verts_eval[tri[fidx[i]]];
+    ListBaseT<VertSeam> &list = ps.vertSeams[vert];
+    VertSeam *item = list.first();
 
     while (item && item->angle < vseam[i].angle) {
       item = item->next;
     }
 
-    BLI_insertlinkbefore(list, item, &vseam[i]);
+    BLI_insertlinkbefore(&list, item, &vseam[i]);
   }
 }
 
@@ -1518,7 +1515,7 @@ static void insert_seam_vert_array(const ProjPaintState *ps,
  *
  * If we're multi-threading, make sure threads are locked when this is called.
  */
-static void project_face_seams_init(const ProjPaintState *ps,
+static void project_face_seams_init(const ProjPaintState &ps,
                                     MemArena *arena,
                                     const int tri_index,
                                     const uint vert_index,
@@ -1530,42 +1527,42 @@ static void project_face_seams_init(const ProjPaintState *ps,
   int other_face, other_fidx;
   /* next fidx in the face (0,1,2,3) -> (1,2,3,0) or (0,1,2) -> (1,2,0) for a tri */
   int fidx[2] = {2, 0};
-  const int3 &tri = ps->corner_tris_eval[tri_index];
-  LinkNode *node;
+  const int3 &tri = ps.corner_tris_eval[tri_index];
+  const LinkNode *node;
 
   /* initialize face winding if needed */
-  if ((ps->faceWindingFlags[tri_index] & PROJ_FACE_WINDING_INIT) == 0) {
+  if ((ps.faceWindingFlags[tri_index] & PROJ_FACE_WINDING_INIT) == 0) {
     project_face_winding_init(ps, tri_index);
   }
 
   do {
-    if (init_all || (ps->corner_verts_eval[tri[fidx[0]]] == vert_index) ||
-        (ps->corner_verts_eval[tri[fidx[1]]] == vert_index))
+    if (init_all || (ps.corner_verts_eval[tri[fidx[0]]] == vert_index) ||
+        (ps.corner_verts_eval[tri[fidx[1]]] == vert_index))
     {
-      if ((ps->faceSeamFlags[tri_index] &
+      if ((ps.faceSeamFlags[tri_index] &
            (PROJ_FACE_SEAM0 << fidx[0] | PROJ_FACE_NOSEAM0 << fidx[0])) == 0)
       {
-        if (check_seam(ps, tri_index, fidx[0], fidx[1], &other_face, &other_fidx)) {
-          ps->faceSeamFlags[tri_index] |= PROJ_FACE_SEAM0 << fidx[0];
+        if (check_seam(&ps, tri_index, fidx[0], fidx[1], other_face, other_fidx)) {
+          ps.faceSeamFlags[tri_index] |= PROJ_FACE_SEAM0 << fidx[0];
           insert_seam_vert_array(ps, arena, tri_index, fidx[0], ibuf_x, ibuf_y);
 
           if (other_face != -1) {
             /* Check if the other seam is already set.
              * We don't want to insert it in the list twice. */
-            if ((ps->faceSeamFlags[other_face] & (PROJ_FACE_SEAM0 << other_fidx)) == 0) {
-              ps->faceSeamFlags[other_face] |= PROJ_FACE_SEAM0 << other_fidx;
+            if ((ps.faceSeamFlags[other_face] & (PROJ_FACE_SEAM0 << other_fidx)) == 0) {
+              ps.faceSeamFlags[other_face] |= PROJ_FACE_SEAM0 << other_fidx;
               insert_seam_vert_array(ps, arena, other_face, other_fidx, ibuf_x, ibuf_y);
             }
           }
         }
         else {
-          ps->faceSeamFlags[tri_index] |= PROJ_FACE_NOSEAM0 << fidx[0];
-          ps->faceSeamFlags[tri_index] |= PROJ_FACE_SEAM_INIT0 << fidx[0];
+          ps.faceSeamFlags[tri_index] |= PROJ_FACE_NOSEAM0 << fidx[0];
+          ps.faceSeamFlags[tri_index] |= PROJ_FACE_SEAM_INIT0 << fidx[0];
 
           if (other_face != -1) {
             /* second 4 bits for disabled */
-            ps->faceSeamFlags[other_face] |= PROJ_FACE_NOSEAM0 << other_fidx;
-            ps->faceSeamFlags[other_face] |= PROJ_FACE_SEAM_INIT0 << other_fidx;
+            ps.faceSeamFlags[other_face] |= PROJ_FACE_NOSEAM0 << other_fidx;
+            ps.faceSeamFlags[other_face] |= PROJ_FACE_SEAM_INIT0 << other_fidx;
           }
         }
       }
@@ -1581,7 +1578,7 @@ static void project_face_seams_init(const ProjPaintState *ps,
     fidx[1] = 0;
 
     do {
-      if ((ps->faceSeamFlags[tri_index] & (PROJ_FACE_SEAM_INIT0 << fidx[0])) == 0) {
+      if ((ps.faceSeamFlags[tri_index] & (PROJ_FACE_SEAM_INIT0 << fidx[0])) == 0) {
         for (uint i = 0; i < 2; i++) {
           uint vert;
 
@@ -1589,9 +1586,9 @@ static void project_face_seams_init(const ProjPaintState *ps,
             continue;
           }
 
-          vert = ps->corner_verts_eval[tri[fidx[i]]];
+          vert = ps.corner_verts_eval[tri[fidx[i]]];
 
-          for (node = ps->vertFaces[vert]; node; node = node->next) {
+          for (node = ps.vertFaces[vert]; node; node = node->next) {
             const int tri = POINTER_AS_INT(node->link);
 
             project_face_seams_init(ps, arena, tri, vert, false, ibuf_x, ibuf_y);
@@ -1600,7 +1597,7 @@ static void project_face_seams_init(const ProjPaintState *ps,
           checked_verts |= 1 << fidx[i];
         }
 
-        ps->faceSeamFlags[tri_index] |= PROJ_FACE_SEAM_INIT0 << fidx[0];
+        ps.faceSeamFlags[tri_index] |= PROJ_FACE_SEAM_INIT0 << fidx[0];
       }
 
       fidx[1] = fidx[0];
@@ -1696,7 +1693,7 @@ static void screen_px_to_vector_persp(int winx,
  * \param p: 2D screen-space location.
  * \param v1, v2: 3D object-space locations.
  */
-static float screen_px_line_point_factor_v2_persp(const ProjPaintState *ps,
+static float screen_px_line_point_factor_v2_persp(const ProjPaintState &ps,
                                                   const float p[2],
                                                   const float v1[3],
                                                   const float v2[3])
@@ -1705,10 +1702,10 @@ static float screen_px_line_point_factor_v2_persp(const ProjPaintState *ps,
   float v1_proj[3], v2_proj[3];
   float dir[3];
 
-  screen_px_to_vector_persp(ps->winx, ps->winy, ps->projectMatInv, ps->viewPos, p, dir);
+  screen_px_to_vector_persp(ps.winx, ps.winy, ps.projectMatInv, ps.viewPos, p, dir);
 
-  sub_v3_v3v3(v1_proj, v1, ps->viewPos);
-  sub_v3_v3v3(v2_proj, v2, ps->viewPos);
+  sub_v3_v3v3(v1_proj, v1, ps.viewPos);
+  sub_v3_v3v3(v2_proj, v2, ps.viewPos);
 
   project_plane_v3_v3v3(v1_proj, v1_proj, dir);
   project_plane_v3_v3v3(v2_proj, v2_proj, dir);
@@ -1716,17 +1713,20 @@ static float screen_px_line_point_factor_v2_persp(const ProjPaintState *ps,
   return line_point_factor_v2(zero, v1_proj, v2_proj);
 }
 
-static void project_face_pixel(
-    const float *tri_uv[3], ImBuf *ibuf_other, const float w[3], uchar rgba_ub[4], float rgba_f[4])
+static void project_face_pixel(const float *tri_uv[3],
+                               const ImBuf &ibuf_other,
+                               const float w[3],
+                               uchar rgba_ub[4],
+                               float rgba_f[4])
 {
   float uv_other[2];
 
   interp_v2_v2v2v2(uv_other, UNPACK3(tri_uv), w);
 
-  float x = uv_other[0] * ibuf_other->x - 0.5f;
-  float y = uv_other[1] * ibuf_other->y - 0.5f;
+  float x = uv_other[0] * ibuf_other.x - 0.5f;
+  float y = uv_other[1] * ibuf_other.y - 0.5f;
 
-  if (ibuf_other->float_data()) {
+  if (ibuf_other.float_data()) {
     float4 col = imbuf::interpolate_bilinear_wrap_fl(ibuf_other, x, y);
     col = math::clamp(col, 0.0f, 1.0f);
     memcpy(rgba_f, &col, sizeof(col));
@@ -1760,7 +1760,7 @@ static float project_paint_uvpixel_mask(const ProjPaintState *ps,
       uchar rgba_ub[4];
       float rgba_f[4];
 
-      project_face_pixel(other_tri_uv, ibuf_other, w, rgba_ub, rgba_f);
+      project_face_pixel(other_tri_uv, *ibuf_other, w, rgba_ub, rgba_f);
 
       if (ibuf_other->float_data()) { /* from float to float */
         mask = ((rgba_f[0] + rgba_f[1] + rgba_f[2]) * (1.0f / 3.0f)) * rgba_f[3];
@@ -1798,7 +1798,7 @@ static float project_paint_uvpixel_mask(const ProjPaintState *ps,
     ca3 = ps->cavities[vert_tri[2]];
 
     ca_mask = w[0] * ca1 + w[1] * ca2 + w[2] * ca3;
-    ca_mask = BKE_curvemapping_evaluateF(ps->cavity_curve, 0, ca_mask);
+    ca_mask = BKE_curvemapping_evaluateF(*ps->cavity_curve, 0, ca_mask);
     CLAMP(ca_mask, 0.0f, 1.0f);
     mask *= ca_mask;
   }
@@ -1878,38 +1878,38 @@ static int project_paint_pixel_sizeof(const short brush_type)
   return sizeof(ProjPixel);
 }
 
-static int project_paint_undo_subtiles(const TileInfo *tinf, int tx, int ty)
+static int project_paint_undo_subtiles(const TileInfo &tinf, int tx, int ty)
 {
-  ProjPaintImage *pjIma = tinf->pjima;
-  int tile_index = tx + ty * tinf->tile_width;
+  ProjPaintImage &pjIma = *tinf.pjima;
+  int tile_index = tx + ty * tinf.tile_width;
   bool generate_tile = false;
 
   /* double check lock to avoid locking */
-  if (!pjIma->undoRect[tile_index]) [[unlikely]] {
-    if (tinf->lock) {
-      BLI_spin_lock(tinf->lock);
+  if (!pjIma.undoRect[tile_index]) [[unlikely]] {
+    if (tinf.lock) {
+      BLI_spin_lock(tinf.lock);
     }
-    if (!pjIma->undoRect[tile_index]) [[likely]] {
-      pjIma->undoRect[tile_index] = TILE_PENDING;
+    if (!pjIma.undoRect[tile_index]) [[likely]] {
+      pjIma.undoRect[tile_index] = TILE_PENDING;
       generate_tile = true;
     }
-    if (tinf->lock) {
-      BLI_spin_unlock(tinf->lock);
+    if (tinf.lock) {
+      BLI_spin_unlock(tinf.lock);
     }
   }
 
   if (generate_tile) {
     PaintTileMap *undo_tiles = ED_image_paint_tile_map_get();
     volatile const void *undorect = nullptr;
-    if (tinf->masked) {
-      if (const ImBuf *ibuf = ED_image_paint_tile_push(undo_tiles,
-                                                       pjIma->ima,
-                                                       pjIma->ibuf,
-                                                       &pjIma->iuser,
+    if (tinf.masked) {
+      if (const ImBuf *ibuf = ED_image_paint_tile_push(*undo_tiles,
+                                                       pjIma.ima,
+                                                       *pjIma.ibuf,
+                                                       pjIma.iuser,
                                                        tx,
                                                        ty,
-                                                       &pjIma->maskRect[tile_index],
-                                                       &pjIma->valid[tile_index]))
+                                                       &pjIma.maskRect[tile_index],
+                                                       &pjIma.valid[tile_index]))
       {
         if (ibuf->float_data()) {
           undorect = ibuf->float_data();
@@ -1920,14 +1920,14 @@ static int project_paint_undo_subtiles(const TileInfo *tinf, int tx, int ty)
       }
     }
     else {
-      if (const ImBuf *ibuf = ED_image_paint_tile_push(undo_tiles,
-                                                       pjIma->ima,
-                                                       pjIma->ibuf,
-                                                       &pjIma->iuser,
+      if (const ImBuf *ibuf = ED_image_paint_tile_push(*undo_tiles,
+                                                       pjIma.ima,
+                                                       *pjIma.ibuf,
+                                                       pjIma.iuser,
                                                        tx,
                                                        ty,
                                                        nullptr,
-                                                       &pjIma->valid[tile_index]))
+                                                       &pjIma.valid[tile_index]))
       {
         if (ibuf->float_data()) {
           undorect = ibuf->float_data();
@@ -1938,14 +1938,14 @@ static int project_paint_undo_subtiles(const TileInfo *tinf, int tx, int ty)
       }
     }
 
-    IMB_mark_dirty(pjIma->ibuf);
+    IMB_mark_dirty(*pjIma.ibuf);
     /* tile ready, publish */
-    if (tinf->lock) {
-      BLI_spin_lock(tinf->lock);
+    if (tinf.lock) {
+      BLI_spin_lock(tinf.lock);
     }
-    pjIma->undoRect[tile_index] = undorect;
-    if (tinf->lock) {
-      BLI_spin_unlock(tinf->lock);
+    pjIma.undoRect[tile_index] = undorect;
+    if (tinf.lock) {
+      BLI_spin_unlock(tinf.lock);
     }
   }
 
@@ -1954,9 +1954,9 @@ static int project_paint_undo_subtiles(const TileInfo *tinf, int tx, int ty)
 
 /* run this function when we know a bucket's, face's pixel can be initialized,
  * return the ProjPixel which is added to 'ps->bucketRect[bucket_index]' */
-static ProjPixel *project_paint_uvpixel_init(const ProjPaintState *ps,
+static ProjPixel *project_paint_uvpixel_init(const ProjPaintState &ps,
                                              MemArena *arena,
-                                             const TileInfo *tinf,
+                                             const TileInfo &tinf,
                                              int x_px,
                                              int y_px,
                                              const float mask,
@@ -1972,15 +1972,15 @@ static ProjPixel *project_paint_uvpixel_init(const ProjPaintState *ps,
   /* Volatile is important here to ensure pending check is not optimized away by compiler. */
   volatile int tile_index;
 
-  ProjPaintImage *projima = tinf->pjima;
-  ImBuf *ibuf = projima->ibuf;
+  ProjPaintImage *projima = tinf.pjima;
+  const ImBuf &ibuf = *projima->ibuf;
   /* wrap pixel location */
 
-  x_px = mod_i(x_px, ibuf->x);
-  y_px = mod_i(y_px, ibuf->y);
+  x_px = mod_i(x_px, ibuf.x);
+  y_px = mod_i(y_px, ibuf.y);
 
-  BLI_assert(ps->pixel_sizeof == project_paint_pixel_sizeof(ps->brush_type));
-  projPixel = static_cast<ProjPixel *>(BLI_memarena_alloc(arena, ps->pixel_sizeof));
+  BLI_assert(ps.pixel_sizeof == project_paint_pixel_sizeof(ps.brush_type));
+  projPixel = static_cast<ProjPixel *>(BLI_memarena_alloc(arena, ps.pixel_sizeof));
 
   /* calculate the undo tile offset of the pixel, used to store the original
    * pixel color and accumulated mask if any */
@@ -1999,14 +1999,13 @@ static ProjPixel *project_paint_uvpixel_init(const ProjPaintState *ps,
     /* pass */
   }
 
-  BLI_assert(tile_index <
-             (ED_IMAGE_UNDO_TILE_NUMBER(ibuf->x) * ED_IMAGE_UNDO_TILE_NUMBER(ibuf->y)));
+  BLI_assert(tile_index < (ED_IMAGE_UNDO_TILE_NUMBER(ibuf.x) * ED_IMAGE_UNDO_TILE_NUMBER(ibuf.y)));
   BLI_assert(tile_offset < (ED_IMAGE_UNDO_TILE_SIZE * ED_IMAGE_UNDO_TILE_SIZE));
 
   projPixel->valid = projima->valid[tile_index];
-  projPixel->pixel_offset = (x_px + y_px * ibuf->x) * 4;
+  projPixel->pixel_offset = (x_px + y_px * ibuf.x) * 4;
 
-  if (ibuf->float_data()) {
+  if (ibuf.float_data()) {
     projPixel->origColor.f_pt = static_cast<float *>(
                                     const_cast<void *>(projima->undoRect[tile_index])) +
                                 4 * tile_offset;
@@ -2020,7 +2019,7 @@ static ProjPixel *project_paint_uvpixel_init(const ProjPaintState *ps,
   }
 
   /* Screen-space unclamped, we could keep its z and w values but don't need them at the moment. */
-  if (ps->brush->mtex.brush_map_mode == MTEX_MAP_MODE_3D) {
+  if (ps.brush->mtex.brush_map_mode == MTEX_MAP_MODE_3D) {
     copy_v3_v3(projPixel->worldCoSS, world_spaceCo);
   }
 
@@ -2030,7 +2029,7 @@ static ProjPixel *project_paint_uvpixel_init(const ProjPaintState *ps,
   projPixel->y_px = y_px;
 
   projPixel->mask = ushort(mask * 65535);
-  if (ps->do_masking) {
+  if (ps.do_masking) {
     projPixel->mask_accum = projima->maskRect[tile_index] + tile_offset;
   }
   else {
@@ -2038,28 +2037,28 @@ static ProjPixel *project_paint_uvpixel_init(const ProjPaintState *ps,
   }
 
   /* which bounding box cell are we in?, needed for undo */
-  projPixel->bb_cell_index = int((float(x_px) / float(ibuf->x)) * PROJ_BOUNDBOX_DIV) +
-                             int((float(y_px) / float(ibuf->y)) * PROJ_BOUNDBOX_DIV) *
+  projPixel->bb_cell_index = int((float(x_px) / float(ibuf.x)) * PROJ_BOUNDBOX_DIV) +
+                             int((float(y_px) / float(ibuf.y)) * PROJ_BOUNDBOX_DIV) *
                                  PROJ_BOUNDBOX_DIV;
 
   /* done with view3d_project_float inline */
-  if (ps->brush_type == IMAGE_PAINT_BRUSH_TYPE_CLONE) {
-    if (ps->poly_to_loop_uv_clone) {
+  if (ps.brush_type == IMAGE_PAINT_BRUSH_TYPE_CLONE) {
+    if (ps.poly_to_loop_uv_clone) {
       ImBuf *ibuf_other;
       Image *other_tpage = project_paint_face_clone_image(ps, tri_index);
 
       if (other_tpage && (ibuf_other = BKE_image_acquire_ibuf(other_tpage, nullptr, nullptr))) {
-        const int3 &tri_other = ps->corner_tris_eval[tri_index];
-        const int poly_other_i = ps->corner_tri_faces_eval[tri_index];
+        const int3 &tri_other = ps.corner_tris_eval[tri_index];
+        const int poly_other_i = ps.corner_tri_faces_eval[tri_index];
         const float *other_tri_uv[3] = {
-            PS_CORNER_TRI_AS_UV_3(ps->poly_to_loop_uv_clone, poly_other_i, tri_other)};
+            PS_CORNER_TRI_AS_UV_3(ps.poly_to_loop_uv_clone, poly_other_i, tri_other)};
 
         /* #BKE_image_acquire_ibuf - TODO: this may be slow. */
 
-        if (ibuf->float_data()) {
+        if (ibuf.float_data()) {
           if (ibuf_other->float_data()) { /* from float to float */
             project_face_pixel(other_tri_uv,
-                               ibuf_other,
+                               *ibuf_other,
                                w,
                                nullptr,
                                (reinterpret_cast<ProjPixelClone *>(projPixel))->clonepx.f);
@@ -2067,7 +2066,7 @@ static ProjPixel *project_paint_uvpixel_init(const ProjPaintState *ps,
           else { /* from char to float */
             uchar rgba_ub[4];
             float rgba[4];
-            project_face_pixel(other_tri_uv, ibuf_other, w, rgba_ub, nullptr);
+            project_face_pixel(other_tri_uv, *ibuf_other, w, rgba_ub, nullptr);
             rgba_uchar_to_float(rgba, rgba_ub);
             IMB_colormanagement_colorspace_to_scene_linear_v3(rgba,
                                                               ibuf_other->byte_buffer.colorspace);
@@ -2078,14 +2077,14 @@ static ProjPixel *project_paint_uvpixel_init(const ProjPaintState *ps,
         else {
           if (ibuf_other->float_data()) { /* float to char */
             float rgba[4];
-            project_face_pixel(other_tri_uv, ibuf_other, w, nullptr, rgba);
+            project_face_pixel(other_tri_uv, *ibuf_other, w, nullptr, rgba);
             premul_to_straight_v4(rgba);
-            IMB_colormanagement_scene_linear_to_colorspace_v3(rgba, ibuf->byte_buffer.colorspace);
+            IMB_colormanagement_scene_linear_to_colorspace_v3(rgba, ibuf.byte_buffer.colorspace);
             rgba_float_to_uchar((reinterpret_cast<ProjPixelClone *>(projPixel))->clonepx.ch, rgba);
           }
           else { /* char to char */
             project_face_pixel(other_tri_uv,
-                               ibuf_other,
+                               *ibuf_other,
                                w,
                                (reinterpret_cast<ProjPixelClone *>(projPixel))->clonepx.ch,
                                nullptr);
@@ -2095,7 +2094,7 @@ static ProjPixel *project_paint_uvpixel_init(const ProjPaintState *ps,
         BKE_image_release_ibuf(other_tpage, ibuf_other, nullptr);
       }
       else {
-        if (ibuf->float_data()) {
+        if (ibuf.float_data()) {
           (reinterpret_cast<ProjPixelClone *>(projPixel))->clonepx.f[3] = 0;
         }
         else {
@@ -2105,11 +2104,11 @@ static ProjPixel *project_paint_uvpixel_init(const ProjPaintState *ps,
     }
     else {
       float co[2];
-      sub_v2_v2v2(co, projPixel->projCoSS, ps->cloneOffset);
+      sub_v2_v2v2(co, projPixel->projCoSS, ps.cloneOffset);
 
       /* no need to initialize the bucket, we're only checking buckets faces and for this
        * the faces are already initialized in project_paint_delayed_face_init(...) */
-      if (ibuf->float_data()) {
+      if (ibuf.float_data()) {
         if (!project_paint_PickColor(
                 ps, co, (reinterpret_cast<ProjPixelClone *>(projPixel))->clonepx.f, nullptr, true))
         {
@@ -2132,13 +2131,13 @@ static ProjPixel *project_paint_uvpixel_init(const ProjPaintState *ps,
   }
 
   /* pointer arithmetic */
-  projPixel->image_index = projima - ps->projImages;
+  projPixel->image_index = projima - ps.projImages;
 
   return projPixel;
 }
 
-static bool line_clip_rect2f(const rctf *cliprect,
-                             const rctf *rect,
+static bool line_clip_rect2f(const rctf &cliprect,
+                             const rctf &rect,
                              const float l1[2],
                              const float l2[2],
                              float l1_clip[2],
@@ -2148,11 +2147,11 @@ static bool line_clip_rect2f(const rctf *cliprect,
   /* Horizontal. */
   if (fabsf(l1[1] - l2[1]) < PROJ_PIXEL_TOLERANCE) {
     /* is the line out of range on its Y axis? */
-    if (l1[1] < rect->ymin || l1[1] > rect->ymax) {
+    if (l1[1] < rect.ymin || l1[1] > rect.ymax) {
       return false;
     }
     /* line is out of range on its X axis */
-    if ((l1[0] < rect->xmin && l2[0] < rect->xmin) || (l1[0] > rect->xmax && l2[0] > rect->xmax)) {
+    if ((l1[0] < rect.xmin && l2[0] < rect.xmin) || (l1[0] > rect.xmax && l2[0] > rect.xmax)) {
       return false;
     }
 
@@ -2168,18 +2167,18 @@ static bool line_clip_rect2f(const rctf *cliprect,
 
     copy_v2_v2(l1_clip, l1);
     copy_v2_v2(l2_clip, l2);
-    CLAMP(l1_clip[0], rect->xmin, rect->xmax);
-    CLAMP(l2_clip[0], rect->xmin, rect->xmax);
+    CLAMP(l1_clip[0], rect.xmin, rect.xmax);
+    CLAMP(l2_clip[0], rect.xmin, rect.xmax);
     return true;
   }
   if (fabsf(l1[0] - l2[0]) < PROJ_PIXEL_TOLERANCE) {
     /* is the line out of range on its X axis? */
-    if (l1[0] < rect->xmin || l1[0] > rect->xmax) {
+    if (l1[0] < rect.xmin || l1[0] > rect.xmax) {
       return false;
     }
 
     /* line is out of range on its Y axis */
-    if ((l1[1] < rect->ymin && l2[1] < rect->ymin) || (l1[1] > rect->ymax && l2[1] > rect->ymax)) {
+    if ((l1[1] < rect.ymin && l2[1] < rect.ymin) || (l1[1] > rect.ymax && l2[1] > rect.ymax)) {
       return false;
     }
 
@@ -2195,8 +2194,8 @@ static bool line_clip_rect2f(const rctf *cliprect,
 
     copy_v2_v2(l1_clip, l1);
     copy_v2_v2(l2_clip, l2);
-    CLAMP(l1_clip[1], rect->ymin, rect->ymax);
-    CLAMP(l2_clip[1], rect->ymin, rect->ymax);
+    CLAMP(l1_clip[1], rect.ymin, rect.ymax);
+    CLAMP(l2_clip[1], rect.ymin, rect.ymax);
     return true;
   }
 
@@ -2223,17 +2222,17 @@ static bool line_clip_rect2f(const rctf *cliprect,
   }
 
   /* top/bottom */
-  if (line_isect_y(l1, l2, rect->ymin, &isect) && (isect >= cliprect->xmin) &&
-      (isect <= cliprect->xmax))
+  if (line_isect_y(l1, l2, rect.ymin, isect) && (isect >= cliprect.xmin) &&
+      (isect <= cliprect.xmax))
   {
     if (l1[1] < l2[1]) { /* line 1 is outside */
       l1_clip[0] = isect;
-      l1_clip[1] = rect->ymin;
+      l1_clip[1] = rect.ymin;
       ok1 = 1;
     }
     else {
       l2_clip[0] = isect;
-      l2_clip[1] = rect->ymin;
+      l2_clip[1] = rect.ymin;
       ok2 = 2;
     }
   }
@@ -2242,17 +2241,17 @@ static bool line_clip_rect2f(const rctf *cliprect,
     return true;
   }
 
-  if (line_isect_y(l1, l2, rect->ymax, &isect) && (isect >= cliprect->xmin) &&
-      (isect <= cliprect->xmax))
+  if (line_isect_y(l1, l2, rect.ymax, isect) && (isect >= cliprect.xmin) &&
+      (isect <= cliprect.xmax))
   {
     if (l1[1] > l2[1]) { /* line 1 is outside */
       l1_clip[0] = isect;
-      l1_clip[1] = rect->ymax;
+      l1_clip[1] = rect.ymax;
       ok1 = 1;
     }
     else {
       l2_clip[0] = isect;
-      l2_clip[1] = rect->ymax;
+      l2_clip[1] = rect.ymax;
       ok2 = 2;
     }
   }
@@ -2262,16 +2261,16 @@ static bool line_clip_rect2f(const rctf *cliprect,
   }
 
   /* left/right */
-  if (line_isect_x(l1, l2, rect->xmin, &isect) && (isect >= cliprect->ymin) &&
-      (isect <= cliprect->ymax))
+  if (line_isect_x(l1, l2, rect.xmin, isect) && (isect >= cliprect.ymin) &&
+      (isect <= cliprect.ymax))
   {
     if (l1[0] < l2[0]) { /* line 1 is outside */
-      l1_clip[0] = rect->xmin;
+      l1_clip[0] = rect.xmin;
       l1_clip[1] = isect;
       ok1 = 1;
     }
     else {
-      l2_clip[0] = rect->xmin;
+      l2_clip[0] = rect.xmin;
       l2_clip[1] = isect;
       ok2 = 2;
     }
@@ -2281,16 +2280,16 @@ static bool line_clip_rect2f(const rctf *cliprect,
     return true;
   }
 
-  if (line_isect_x(l1, l2, rect->xmax, &isect) && (isect >= cliprect->ymin) &&
-      (isect <= cliprect->ymax))
+  if (line_isect_x(l1, l2, rect.xmax, isect) && (isect >= cliprect.ymin) &&
+      (isect <= cliprect.ymax))
   {
     if (l1[0] > l2[0]) { /* line 1 is outside */
-      l1_clip[0] = rect->xmax;
+      l1_clip[0] = rect.xmax;
       l1_clip[1] = isect;
       ok1 = 1;
     }
     else {
-      l2_clip[0] = rect->xmax;
+      l2_clip[0] = rect.xmax;
       l2_clip[1] = isect;
       ok2 = 2;
     }
@@ -2347,7 +2346,7 @@ static float len_squared_v2v2_alt(const float v1[2], const float v2_1, const flo
  */
 static bool project_bucket_isect_circle(const float cent[2],
                                         const float radius_squared,
-                                        const rctf *bucket_bounds)
+                                        const rctf &bucket_bounds)
 {
 
   /* Would normally to a simple intersection test,
@@ -2361,40 +2360,40 @@ static bool project_bucket_isect_circle(const float cent[2],
   }
 #endif
 
-  if ((bucket_bounds->xmin <= cent[0] && bucket_bounds->xmax >= cent[0]) ||
-      (bucket_bounds->ymin <= cent[1] && bucket_bounds->ymax >= cent[1]))
+  if ((bucket_bounds.xmin <= cent[0] && bucket_bounds.xmax >= cent[0]) ||
+      (bucket_bounds.ymin <= cent[1] && bucket_bounds.ymax >= cent[1]))
   {
     return true;
   }
 
   /* out of bounds left */
-  if (cent[0] < bucket_bounds->xmin) {
+  if (cent[0] < bucket_bounds.xmin) {
     /* lower left out of radius test */
-    if (cent[1] < bucket_bounds->ymin) {
-      return (len_squared_v2v2_alt(cent, bucket_bounds->xmin, bucket_bounds->ymin) <
+    if (cent[1] < bucket_bounds.ymin) {
+      return (len_squared_v2v2_alt(cent, bucket_bounds.xmin, bucket_bounds.ymin) <
               radius_squared) ?
                  true :
                  false;
     }
     /* top left test */
-    if (cent[1] > bucket_bounds->ymax) {
-      return (len_squared_v2v2_alt(cent, bucket_bounds->xmin, bucket_bounds->ymax) <
+    if (cent[1] > bucket_bounds.ymax) {
+      return (len_squared_v2v2_alt(cent, bucket_bounds.xmin, bucket_bounds.ymax) <
               radius_squared) ?
                  true :
                  false;
     }
   }
-  else if (cent[0] > bucket_bounds->xmax) {
+  else if (cent[0] > bucket_bounds.xmax) {
     /* lower right out of radius test */
-    if (cent[1] < bucket_bounds->ymin) {
-      return (len_squared_v2v2_alt(cent, bucket_bounds->xmax, bucket_bounds->ymin) <
+    if (cent[1] < bucket_bounds.ymin) {
+      return (len_squared_v2v2_alt(cent, bucket_bounds.xmax, bucket_bounds.ymin) <
               radius_squared) ?
                  true :
                  false;
     }
     /* top right test */
-    if (cent[1] > bucket_bounds->ymax) {
-      return (len_squared_v2v2_alt(cent, bucket_bounds->xmax, bucket_bounds->ymax) <
+    if (cent[1] > bucket_bounds.ymax) {
+      return (len_squared_v2v2_alt(cent, bucket_bounds.xmax, bucket_bounds.ymax) <
               radius_squared) ?
                  true :
                  false;
@@ -2413,7 +2412,7 @@ static bool project_bucket_isect_circle(const float cent[2],
  * functions that only account for points inside the triangle.
  * however switching back to this for ortho is always an option. */
 
-static void rect_to_uvspace_ortho(const rctf *bucket_bounds,
+static void rect_to_uvspace_ortho(const rctf &bucket_bounds,
                                   const float *v1coSS,
                                   const float *v2coSS,
                                   const float *v3coSS,
@@ -2427,23 +2426,23 @@ static void rect_to_uvspace_ortho(const rctf *bucket_bounds,
   float w[3];
 
   /* get the UV space bounding box */
-  uv[0] = bucket_bounds->xmax;
-  uv[1] = bucket_bounds->ymin;
+  uv[0] = bucket_bounds.xmax;
+  uv[1] = bucket_bounds.ymin;
   barycentric_weights_v2(v1coSS, v2coSS, v3coSS, uv, w);
   interp_v2_v2v2v2(bucket_bounds_uv[flip ? 3 : 0], uv1co, uv2co, uv3co, w);
 
   // uv[0] = bucket_bounds->xmax; // set above
-  uv[1] = bucket_bounds->ymax;
+  uv[1] = bucket_bounds.ymax;
   barycentric_weights_v2(v1coSS, v2coSS, v3coSS, uv, w);
   interp_v2_v2v2v2(bucket_bounds_uv[flip ? 2 : 1], uv1co, uv2co, uv3co, w);
 
-  uv[0] = bucket_bounds->xmin;
+  uv[0] = bucket_bounds.xmin;
   // uv[1] = bucket_bounds->ymax; // set above
   barycentric_weights_v2(v1coSS, v2coSS, v3coSS, uv, w);
   interp_v2_v2v2v2(bucket_bounds_uv[flip ? 1 : 2], uv1co, uv2co, uv3co, w);
 
   // uv[0] = bucket_bounds->xmin; // set above
-  uv[1] = bucket_bounds->ymin;
+  uv[1] = bucket_bounds.ymin;
   barycentric_weights_v2(v1coSS, v2coSS, v3coSS, uv, w);
   interp_v2_v2v2v2(bucket_bounds_uv[flip ? 0 : 3], uv1co, uv2co, uv3co, w);
 }
@@ -2451,7 +2450,7 @@ static void rect_to_uvspace_ortho(const rctf *bucket_bounds,
 /**
  * Same as #rect_to_uvspace_ortho but use #barycentric_weights_v2_persp.
  */
-static void rect_to_uvspace_persp(const rctf *bucket_bounds,
+static void rect_to_uvspace_persp(const rctf &bucket_bounds,
                                   const float *v1coSS,
                                   const float *v2coSS,
                                   const float *v3coSS,
@@ -2465,23 +2464,23 @@ static void rect_to_uvspace_persp(const rctf *bucket_bounds,
   float w[3];
 
   /* get the UV space bounding box */
-  uv[0] = bucket_bounds->xmax;
-  uv[1] = bucket_bounds->ymin;
+  uv[0] = bucket_bounds.xmax;
+  uv[1] = bucket_bounds.ymin;
   barycentric_weights_v2_persp(v1coSS, v2coSS, v3coSS, uv, w);
   interp_v2_v2v2v2(bucket_bounds_uv[flip ? 3 : 0], uv1co, uv2co, uv3co, w);
 
   // uv[0] = bucket_bounds->xmax; // set above
-  uv[1] = bucket_bounds->ymax;
+  uv[1] = bucket_bounds.ymax;
   barycentric_weights_v2_persp(v1coSS, v2coSS, v3coSS, uv, w);
   interp_v2_v2v2v2(bucket_bounds_uv[flip ? 2 : 1], uv1co, uv2co, uv3co, w);
 
-  uv[0] = bucket_bounds->xmin;
+  uv[0] = bucket_bounds.xmin;
   // uv[1] = bucket_bounds->ymax; // set above
   barycentric_weights_v2_persp(v1coSS, v2coSS, v3coSS, uv, w);
   interp_v2_v2v2v2(bucket_bounds_uv[flip ? 1 : 2], uv1co, uv2co, uv3co, w);
 
   // uv[0] = bucket_bounds->xmin; // set above
-  uv[1] = bucket_bounds->ymin;
+  uv[1] = bucket_bounds.ymin;
   barycentric_weights_v2_persp(v1coSS, v2coSS, v3coSS, uv, w);
   interp_v2_v2v2v2(bucket_bounds_uv[flip ? 0 : 3], uv1co, uv2co, uv3co, w);
 }
@@ -2538,7 +2537,7 @@ static int float_z_sort(const void *p1, const void *p2)
 }
 
 /* assumes one point is within the rectangle */
-static bool line_rect_clip(const rctf *rect,
+static bool line_rect_clip(const rctf &rect,
                            const float l1[4],
                            const float l2[4],
                            const float uv1[2],
@@ -2552,23 +2551,23 @@ static bool line_rect_clip(const rctf *rect,
 
   /* 0.1 might seem too much, but remember, this is pixels! */
   if (xlen > 0.1f) {
-    if ((l1[0] - rect->xmin) * (l2[0] - rect->xmin) <= 0) {
-      tmp = rect->xmin;
+    if ((l1[0] - rect.xmin) * (l2[0] - rect.xmin) <= 0) {
+      tmp = rect.xmin;
       min = min_ff((tmp - l1[0]) / xlen, min);
     }
-    else if ((l1[0] - rect->xmax) * (l2[0] - rect->xmax) < 0) {
-      tmp = rect->xmax;
+    else if ((l1[0] - rect.xmax) * (l2[0] - rect.xmax) < 0) {
+      tmp = rect.xmax;
       min = min_ff((tmp - l1[0]) / xlen, min);
     }
   }
 
   if (ylen > 0.1f) {
-    if ((l1[1] - rect->ymin) * (l2[1] - rect->ymin) <= 0) {
-      tmp = rect->ymin;
+    if ((l1[1] - rect.ymin) * (l2[1] - rect.ymin) <= 0) {
+      tmp = rect.ymin;
       min = min_ff((tmp - l1[1]) / ylen, min);
     }
-    else if ((l1[1] - rect->ymax) * (l2[1] - rect->ymax) < 0) {
-      tmp = rect->ymax;
+    else if ((l1[1] - rect.ymax) * (l2[1] - rect.ymax) < 0) {
+      tmp = rect.ymax;
       min = min_ff((tmp - l1[1]) / ylen, min);
     }
   }
@@ -2587,8 +2586,8 @@ static bool line_rect_clip(const rctf *rect,
 
 static void project_bucket_clip_face(const bool is_ortho,
                                      const bool is_flip_object,
-                                     const rctf *cliprect,
-                                     const rctf *bucket_bounds,
+                                     const rctf &cliprect,
+                                     const rctf &bucket_bounds,
                                      const float *v1coSS,
                                      const float *v2coSS,
                                      const float *v3coSS,
@@ -2596,7 +2595,7 @@ static void project_bucket_clip_face(const bool is_ortho,
                                      const float *uv2co,
                                      const float *uv3co,
                                      float bucket_bounds_uv[8][2],
-                                     int *tot,
+                                     int &tot,
                                      bool cull)
 {
   int inside_bucket_flag = 0;
@@ -2639,7 +2638,7 @@ static void project_bucket_clip_face(const bool is_ortho,
       copy_v2_v2(bucket_bounds_uv[2], uv3co);
     }
 
-    *tot = 3;
+    tot = 3;
     return;
   }
   /* Handle pathological case here,
@@ -2647,65 +2646,65 @@ static void project_bucket_clip_face(const bool is_ortho,
   if (collinear) {
     int flag;
 
-    (*tot) = 0;
+    (tot) = 0;
 
     if (cull) {
       return;
     }
 
     if (inside_bucket_flag & ISECT_1) {
-      copy_v2_v2(bucket_bounds_uv[*tot], uv1co);
-      (*tot)++;
+      copy_v2_v2(bucket_bounds_uv[tot], uv1co);
+      (tot)++;
     }
 
     flag = inside_bucket_flag & (ISECT_1 | ISECT_2);
     if (flag && flag != (ISECT_1 | ISECT_2)) {
       if (line_rect_clip(
-              bucket_bounds, v1coSS, v2coSS, uv1co, uv2co, bucket_bounds_uv[*tot], is_ortho))
+              bucket_bounds, v1coSS, v2coSS, uv1co, uv2co, bucket_bounds_uv[tot], is_ortho))
       {
-        (*tot)++;
+        (tot)++;
       }
     }
 
     if (inside_bucket_flag & ISECT_2) {
-      copy_v2_v2(bucket_bounds_uv[*tot], uv2co);
-      (*tot)++;
+      copy_v2_v2(bucket_bounds_uv[tot], uv2co);
+      (tot)++;
     }
 
     flag = inside_bucket_flag & (ISECT_2 | ISECT_3);
     if (flag && flag != (ISECT_2 | ISECT_3)) {
       if (line_rect_clip(
-              bucket_bounds, v2coSS, v3coSS, uv2co, uv3co, bucket_bounds_uv[*tot], is_ortho))
+              bucket_bounds, v2coSS, v3coSS, uv2co, uv3co, bucket_bounds_uv[tot], is_ortho))
       {
-        (*tot)++;
+        (tot)++;
       }
     }
 
     if (inside_bucket_flag & ISECT_3) {
-      copy_v2_v2(bucket_bounds_uv[*tot], uv3co);
-      (*tot)++;
+      copy_v2_v2(bucket_bounds_uv[tot], uv3co);
+      (tot)++;
     }
 
     flag = inside_bucket_flag & (ISECT_3 | ISECT_1);
     if (flag && flag != (ISECT_3 | ISECT_1)) {
       if (line_rect_clip(
-              bucket_bounds, v3coSS, v1coSS, uv3co, uv1co, bucket_bounds_uv[*tot], is_ortho))
+              bucket_bounds, v3coSS, v1coSS, uv3co, uv1co, bucket_bounds_uv[tot], is_ortho))
       {
-        (*tot)++;
+        (tot)++;
       }
     }
 
-    if ((*tot) < 3) {
+    if ((tot) < 3) {
       /* no intersections to speak of, but more probable is that all face is just outside the
        * rectangle and culled due to float precision issues. Since above tests have failed,
        * just dump triangle as is for painting */
-      *tot = 0;
-      copy_v2_v2(bucket_bounds_uv[*tot], uv1co);
-      (*tot)++;
-      copy_v2_v2(bucket_bounds_uv[*tot], uv2co);
-      (*tot)++;
-      copy_v2_v2(bucket_bounds_uv[*tot], uv3co);
-      (*tot)++;
+      tot = 0;
+      copy_v2_v2(bucket_bounds_uv[tot], uv1co);
+      (tot)++;
+      copy_v2_v2(bucket_bounds_uv[tot], uv2co);
+      (tot)++;
+      copy_v2_v2(bucket_bounds_uv[tot], uv3co);
+      (tot)++;
       return;
     }
 
@@ -2715,29 +2714,29 @@ static void project_bucket_clip_face(const bool is_ortho,
   /* Get the UV space bounding box. */
   /* Use #IsectPT2Df_limit here so we catch points are touching the triangles edge
    * (or a small fraction over) */
-  bucket_bounds_ss[0][0] = bucket_bounds->xmax;
-  bucket_bounds_ss[0][1] = bucket_bounds->ymin;
+  bucket_bounds_ss[0][0] = bucket_bounds.xmax;
+  bucket_bounds_ss[0][1] = bucket_bounds.ymin;
   inside_face_flag |= (IsectPT2Df_limit(
                            bucket_bounds_ss[0], v1coSS, v2coSS, v3coSS, 1 + PROJ_GEOM_TOLERANCE) ?
                            ISECT_1 :
                            0);
 
-  bucket_bounds_ss[1][0] = bucket_bounds->xmax;
-  bucket_bounds_ss[1][1] = bucket_bounds->ymax;
+  bucket_bounds_ss[1][0] = bucket_bounds.xmax;
+  bucket_bounds_ss[1][1] = bucket_bounds.ymax;
   inside_face_flag |= (IsectPT2Df_limit(
                            bucket_bounds_ss[1], v1coSS, v2coSS, v3coSS, 1 + PROJ_GEOM_TOLERANCE) ?
                            ISECT_2 :
                            0);
 
-  bucket_bounds_ss[2][0] = bucket_bounds->xmin;
-  bucket_bounds_ss[2][1] = bucket_bounds->ymax;
+  bucket_bounds_ss[2][0] = bucket_bounds.xmin;
+  bucket_bounds_ss[2][1] = bucket_bounds.ymax;
   inside_face_flag |= (IsectPT2Df_limit(
                            bucket_bounds_ss[2], v1coSS, v2coSS, v3coSS, 1 + PROJ_GEOM_TOLERANCE) ?
                            ISECT_3 :
                            0);
 
-  bucket_bounds_ss[3][0] = bucket_bounds->xmin;
-  bucket_bounds_ss[3][1] = bucket_bounds->ymin;
+  bucket_bounds_ss[3][0] = bucket_bounds.xmin;
+  bucket_bounds_ss[3][1] = bucket_bounds.ymin;
   inside_face_flag |= (IsectPT2Df_limit(
                            bucket_bounds_ss[3], v1coSS, v2coSS, v3coSS, 1 + PROJ_GEOM_TOLERANCE) ?
                            ISECT_4 :
@@ -2758,7 +2757,7 @@ static void project_bucket_clip_face(const bool is_ortho,
           bucket_bounds, v1coSS, v2coSS, v3coSS, uv1co, uv2co, uv3co, bucket_bounds_uv, flip);
     }
 
-    *tot = 4;
+    tot = 4;
     return;
   }
 
@@ -2791,47 +2790,47 @@ static void project_bucket_clip_face(const bool is_ortho,
     // float up[2] = {0.0f, 1.0f};
     bool doubles;
 
-    (*tot) = 0;
+    (tot) = 0;
 
     if (inside_face_flag & ISECT_1) {
-      copy_v2_v2(isectVCosSS[*tot], bucket_bounds_ss[0]);
-      (*tot)++;
+      copy_v2_v2(isectVCosSS[tot], bucket_bounds_ss[0]);
+      (tot)++;
     }
     if (inside_face_flag & ISECT_2) {
-      copy_v2_v2(isectVCosSS[*tot], bucket_bounds_ss[1]);
-      (*tot)++;
+      copy_v2_v2(isectVCosSS[tot], bucket_bounds_ss[1]);
+      (tot)++;
     }
     if (inside_face_flag & ISECT_3) {
-      copy_v2_v2(isectVCosSS[*tot], bucket_bounds_ss[2]);
-      (*tot)++;
+      copy_v2_v2(isectVCosSS[tot], bucket_bounds_ss[2]);
+      (tot)++;
     }
     if (inside_face_flag & ISECT_4) {
-      copy_v2_v2(isectVCosSS[*tot], bucket_bounds_ss[3]);
-      (*tot)++;
+      copy_v2_v2(isectVCosSS[tot], bucket_bounds_ss[3]);
+      (tot)++;
     }
 
     if (inside_bucket_flag & ISECT_1) {
-      copy_v2_v2(isectVCosSS[*tot], v1coSS);
-      (*tot)++;
+      copy_v2_v2(isectVCosSS[tot], v1coSS);
+      (tot)++;
     }
     if (inside_bucket_flag & ISECT_2) {
-      copy_v2_v2(isectVCosSS[*tot], v2coSS);
-      (*tot)++;
+      copy_v2_v2(isectVCosSS[tot], v2coSS);
+      (tot)++;
     }
     if (inside_bucket_flag & ISECT_3) {
-      copy_v2_v2(isectVCosSS[*tot], v3coSS);
-      (*tot)++;
+      copy_v2_v2(isectVCosSS[tot], v3coSS);
+      (tot)++;
     }
 
     if ((inside_bucket_flag & (ISECT_1 | ISECT_2)) != (ISECT_1 | ISECT_2)) {
       if (line_clip_rect2f(cliprect, bucket_bounds, v1coSS, v2coSS, v1_clipSS, v2_clipSS)) {
         if ((inside_bucket_flag & ISECT_1) == 0) {
-          copy_v2_v2(isectVCosSS[*tot], v1_clipSS);
-          (*tot)++;
+          copy_v2_v2(isectVCosSS[tot], v1_clipSS);
+          (tot)++;
         }
         if ((inside_bucket_flag & ISECT_2) == 0) {
-          copy_v2_v2(isectVCosSS[*tot], v2_clipSS);
-          (*tot)++;
+          copy_v2_v2(isectVCosSS[tot], v2_clipSS);
+          (tot)++;
         }
       }
     }
@@ -2839,12 +2838,12 @@ static void project_bucket_clip_face(const bool is_ortho,
     if ((inside_bucket_flag & (ISECT_2 | ISECT_3)) != (ISECT_2 | ISECT_3)) {
       if (line_clip_rect2f(cliprect, bucket_bounds, v2coSS, v3coSS, v1_clipSS, v2_clipSS)) {
         if ((inside_bucket_flag & ISECT_2) == 0) {
-          copy_v2_v2(isectVCosSS[*tot], v1_clipSS);
-          (*tot)++;
+          copy_v2_v2(isectVCosSS[tot], v1_clipSS);
+          (tot)++;
         }
         if ((inside_bucket_flag & ISECT_3) == 0) {
-          copy_v2_v2(isectVCosSS[*tot], v2_clipSS);
-          (*tot)++;
+          copy_v2_v2(isectVCosSS[tot], v2_clipSS);
+          (tot)++;
         }
       }
     }
@@ -2852,34 +2851,34 @@ static void project_bucket_clip_face(const bool is_ortho,
     if ((inside_bucket_flag & (ISECT_3 | ISECT_1)) != (ISECT_3 | ISECT_1)) {
       if (line_clip_rect2f(cliprect, bucket_bounds, v3coSS, v1coSS, v1_clipSS, v2_clipSS)) {
         if ((inside_bucket_flag & ISECT_3) == 0) {
-          copy_v2_v2(isectVCosSS[*tot], v1_clipSS);
-          (*tot)++;
+          copy_v2_v2(isectVCosSS[tot], v1_clipSS);
+          (tot)++;
         }
         if ((inside_bucket_flag & ISECT_1) == 0) {
-          copy_v2_v2(isectVCosSS[*tot], v2_clipSS);
-          (*tot)++;
+          copy_v2_v2(isectVCosSS[tot], v2_clipSS);
+          (tot)++;
         }
       }
     }
 
-    if ((*tot) < 3) { /* no intersections to speak of */
-      *tot = 0;
+    if ((tot) < 3) { /* no intersections to speak of */
+      tot = 0;
       return;
     }
 
     /* now we have all points we need, collect their angles and sort them clockwise */
 
-    for (int i = 0; i < (*tot); i++) {
+    for (int i = 0; i < (tot); i++) {
       cent[0] += isectVCosSS[i][0];
       cent[1] += isectVCosSS[i][1];
     }
-    cent[0] = cent[0] / float(*tot);
-    cent[1] = cent[1] / float(*tot);
+    cent[0] = cent[0] / float(tot);
+    cent[1] = cent[1] / float(tot);
 
     /* Collect angles for every point around the center point */
 
 #if 0 /* uses a few more cycles than the above loop */
-    for (int i = 0; i < (*tot); i++) {
+    for (int i = 0; i < (tot); i++) {
       isectVCosSS[i][2] = angle_2d_clockwise(up, cent, isectVCosSS[i]);
     }
 #endif
@@ -2888,7 +2887,7 @@ static void project_bucket_clip_face(const bool is_ortho,
     v1_clipSS[0] = cent[0];
     v1_clipSS[1] = cent[1] + 1.0f;
 
-    for (int i = 0; i < (*tot); i++) {
+    for (int i = 0; i < (tot); i++) {
       v2_clipSS[0] = isectVCosSS[i][0] - cent[0];
       v2_clipSS[1] = isectVCosSS[i][1] - cent[1];
       isectVCosSS[i][2] = atan2f(v1_clipSS[0] * v2_clipSS[1] - v1_clipSS[1] * v2_clipSS[0],
@@ -2896,46 +2895,46 @@ static void project_bucket_clip_face(const bool is_ortho,
     }
 
     if (flip) {
-      qsort(isectVCosSS, *tot, sizeof(float[3]), float_z_sort_flip);
+      qsort(isectVCosSS, tot, sizeof(float[3]), float_z_sort_flip);
     }
     else {
-      qsort(isectVCosSS, *tot, sizeof(float[3]), float_z_sort);
+      qsort(isectVCosSS, tot, sizeof(float[3]), float_z_sort);
     }
 
     doubles = true;
     while (doubles == true) {
       doubles = false;
 
-      for (int i = 0; i < (*tot); i++) {
-        if (fabsf(isectVCosSS[(i + 1) % *tot][0] - isectVCosSS[i][0]) < PROJ_PIXEL_TOLERANCE &&
-            fabsf(isectVCosSS[(i + 1) % *tot][1] - isectVCosSS[i][1]) < PROJ_PIXEL_TOLERANCE)
+      for (int i = 0; i < (tot); i++) {
+        if (fabsf(isectVCosSS[(i + 1) % tot][0] - isectVCosSS[i][0]) < PROJ_PIXEL_TOLERANCE &&
+            fabsf(isectVCosSS[(i + 1) % tot][1] - isectVCosSS[i][1]) < PROJ_PIXEL_TOLERANCE)
         {
-          for (int j = i; j < (*tot) - 1; j++) {
+          for (int j = i; j < (tot)-1; j++) {
             isectVCosSS[j][0] = isectVCosSS[j + 1][0];
             isectVCosSS[j][1] = isectVCosSS[j + 1][1];
           }
           /* keep looking for more doubles */
           doubles = true;
-          (*tot)--;
+          (tot)--;
         }
       }
 
       /* its possible there is only a few left after remove doubles */
-      if ((*tot) < 3) {
+      if ((tot) < 3) {
         // printf("removed too many doubles B\n");
-        *tot = 0;
+        tot = 0;
         return;
       }
     }
 
     if (is_ortho) {
-      for (int i = 0; i < (*tot); i++) {
+      for (int i = 0; i < (tot); i++) {
         barycentric_weights_v2(v1coSS, v2coSS, v3coSS, isectVCosSS[i], w);
         interp_v2_v2v2v2(bucket_bounds_uv[i], uv1co, uv2co, uv3co, w);
       }
     }
     else {
-      for (int i = 0; i < (*tot); i++) {
+      for (int i = 0; i < (tot); i++) {
         barycentric_weights_v2_persp(v1coSS, v2coSS, v3coSS, isectVCosSS[i], w);
         interp_v2_v2v2v2(bucket_bounds_uv[i], uv1co, uv2co, uv3co, w);
       }
@@ -2976,7 +2975,7 @@ static void project_bucket_clip_face(const bool is_ortho,
            uv3co[1]);
 
     printf("[");
-    for (int i = 0; i < (*tot); i++) {
+    for (int i = 0; i < (tot); i++) {
       printf("(%f, %f),", bucket_bounds_uv[i][0], bucket_bounds_uv[i][1]);
     }
     printf("]),\\\n");
@@ -3079,20 +3078,20 @@ static void project_paint_face_init(const ProjPaintState *ps,
                                     const int bucket_index,
                                     const int tri_index,
                                     const int image_index,
-                                    const rctf *clip_rect,
-                                    const rctf *bucket_bounds,
-                                    ImBuf *ibuf)
+                                    const rctf &clip_rect,
+                                    const rctf &bucket_bounds,
+                                    const ImBuf &ibuf)
 {
   /* Projection vars, to get the 3D locations into screen space. */
   MemArena *arena = ps->arena_mt[thread_index];
   LinkNode **bucketPixelNodes = ps->bucketRect + bucket_index;
-  LinkNode *bucketFaceNodes = ps->bucketFaces[bucket_index];
+  const LinkNode *bucketFaceNodes = ps->bucketFaces[bucket_index];
   bool threaded = (ps->thread_tot > 1);
 
   TileInfo tinf = {
       ps->tile_lock,
       ps->do_masking,
-      ushort(ED_IMAGE_UNDO_TILE_NUMBER(ibuf->x)),
+      ushort(ED_IMAGE_UNDO_TILE_NUMBER(ibuf.x)),
       ps->projImages + image_index,
   };
 
@@ -3131,7 +3130,7 @@ static void project_paint_face_init(const ProjPaintState *ps,
   /* Bucket bounds in UV space so we can init pixels only for this face. */
   float tri_uv_pxoffset[3][2];
   float xhalfpx, yhalfpx;
-  const float ibuf_xf = float(ibuf->x), ibuf_yf = float(ibuf->y);
+  const float ibuf_xf = float(ibuf.x), ibuf_yf = float(ibuf.y);
 
   /* for early loop exit */
   int has_x_isect = 0, has_isect = 0;
@@ -3200,7 +3199,7 @@ static void project_paint_face_init(const ProjPaintState *ps,
                              uv2co,
                              uv3co,
                              uv_clip,
-                             &uv_clip_tot,
+                             uv_clip_tot,
                              do_backfacecull || ps->do_occlude);
 
     /* Sometimes this happens, better just allow for 8 intersections
@@ -3211,7 +3210,7 @@ static void project_paint_face_init(const ProjPaintState *ps,
     }
 #endif
 
-    if (pixel_bounds_array(uv_clip, ibuf->x, ibuf->y, uv_clip_tot, &bounds_px)) {
+    if (pixel_bounds_array(uv_clip, ibuf.x, ibuf.y, uv_clip_tot, bounds_px)) {
 #if 0
       project_paint_undo_tiles_init(
           &bounds_px, ps->projImages + image_index, tmpibuf, tile_width, threaded, ps->do_masking);
@@ -3265,7 +3264,7 @@ static void project_paint_face_init(const ProjPaintState *ps,
             /* project_paint_PickFace is less complex, use for testing */
             // if (project_paint_PickFace(ps, pixelScreenCo, w, &side) == tri_index) {
             if ((ps->do_occlude == false) ||
-                !project_bucket_point_occluded(ps, bucketFaceNodes, tri_index, pixelScreenCo))
+                !project_bucket_point_occluded(*ps, bucketFaceNodes, tri_index, pixelScreenCo))
             {
               mask = project_paint_uvpixel_mask(ps, tri_index, w);
 
@@ -3273,7 +3272,7 @@ static void project_paint_face_init(const ProjPaintState *ps,
                 BLI_linklist_prepend_arena(
                     bucketPixelNodes,
                     project_paint_uvpixel_init(
-                        ps, arena, &tinf, x, y, mask, tri_index, pixelScreenCo, wco, w),
+                        *ps, arena, tinf, x, y, mask, tri_index, pixelScreenCo, wco, w),
                     arena);
               }
             }
@@ -3313,7 +3312,7 @@ static void project_paint_face_init(const ProjPaintState *ps,
         (face_seam_flag & PROJ_FACE_SEAM_INIT1) == 0 ||
         (face_seam_flag & PROJ_FACE_SEAM_INIT2) == 0)
     {
-      project_face_seams_init(ps, arena, tri_index, 0, true, ibuf->x, ibuf->y);
+      project_face_seams_init(*ps, arena, tri_index, 0, true, ibuf.x, ibuf.y);
       face_seam_flag = ps->faceSeamFlags[tri_index];
 #  if 0
       printf("seams - %d %d %d %d\n",
@@ -3356,20 +3355,20 @@ static void project_paint_face_init(const ProjPaintState *ps,
       /* Pixel-space UVs. */
       float tri_puv[3][2];
 
-      tri_puv[0][0] = tri_uv_pxoffset[0][0] * ibuf->x;
-      tri_puv[0][1] = tri_uv_pxoffset[0][1] * ibuf->y;
+      tri_puv[0][0] = tri_uv_pxoffset[0][0] * ibuf.x;
+      tri_puv[0][1] = tri_uv_pxoffset[0][1] * ibuf.y;
 
-      tri_puv[1][0] = tri_uv_pxoffset[1][0] * ibuf->x;
-      tri_puv[1][1] = tri_uv_pxoffset[1][1] * ibuf->y;
+      tri_puv[1][0] = tri_uv_pxoffset[1][0] * ibuf.x;
+      tri_puv[1][1] = tri_uv_pxoffset[1][1] * ibuf.y;
 
-      tri_puv[2][0] = tri_uv_pxoffset[2][0] * ibuf->x;
-      tri_puv[2][1] = tri_uv_pxoffset[2][1] * ibuf->y;
+      tri_puv[2][0] = tri_uv_pxoffset[2][0] * ibuf.x;
+      tri_puv[2][1] = tri_uv_pxoffset[2][1] * ibuf.y;
 
       if ((ps->faceSeamFlags[tri_index] & PROJ_FACE_SEAM0) ||
           (ps->faceSeamFlags[tri_index] & PROJ_FACE_SEAM1) ||
           (ps->faceSeamFlags[tri_index] & PROJ_FACE_SEAM2))
       {
-        uv_image_outset(ps, tri_uv_pxoffset, tri_puv, tri_index, ibuf->x, ibuf->y);
+        uv_image_outset(*ps, tri_uv_pxoffset, tri_puv, tri_index, ibuf.x, ibuf.y);
       }
 
       /* ps->loopSeamUVs can't be modified when threading, now this is done we can unlock. */
@@ -3405,8 +3404,8 @@ static void project_paint_face_init(const ProjPaintState *ps,
           /* Avoid div by zero. */
           if (len_squared_v2v2(vCoSS[fidx1], vCoSS[fidx2]) > FLT_EPSILON) {
             uint loop_idx = ps->corner_tris_eval[tri_index][fidx1];
-            LoopSeamData *seam_data = &ps->loopSeamData[loop_idx];
-            float (*seam_uvs)[2] = seam_data->seam_uvs;
+            LoopSeamData &seam_data = ps->loopSeamData[loop_idx];
+            float (*seam_uvs)[2] = seam_data.seam_uvs;
 
             if (is_ortho) {
               fac1 = line_point_factor_v2(bucket_clip_edges[0], vCoSS[fidx1], vCoSS[fidx2]);
@@ -3414,9 +3413,9 @@ static void project_paint_face_init(const ProjPaintState *ps,
             }
             else {
               fac1 = screen_px_line_point_factor_v2_persp(
-                  ps, bucket_clip_edges[0], vCo[fidx1], vCo[fidx2]);
+                  *ps, bucket_clip_edges[0], vCo[fidx1], vCo[fidx2]);
               fac2 = screen_px_line_point_factor_v2_persp(
-                  ps, bucket_clip_edges[1], vCo[fidx1], vCo[fidx2]);
+                  *ps, bucket_clip_edges[1], vCo[fidx1], vCo[fidx2]);
             }
 
             interp_v2_v2v2(
@@ -3432,7 +3431,7 @@ static void project_paint_face_init(const ProjPaintState *ps,
             interp_v3_v3v3(edge_verts_inset_clip[0], insetCos[fidx1], insetCos[fidx2], fac1);
             interp_v3_v3v3(edge_verts_inset_clip[1], insetCos[fidx1], insetCos[fidx2], fac2);
 
-            if (pixel_bounds_uv(seam_subsection, ibuf->x, ibuf->y, &bounds_px)) {
+            if (pixel_bounds_uv(seam_subsection, ibuf.x, ibuf.y, bounds_px)) {
               /* bounds between the seam rect and the uvspace bucket pixels */
 
               has_isect = 0;
@@ -3458,16 +3457,16 @@ static void project_paint_face_init(const ProjPaintState *ps,
                   }
 
                   if (in_bounds) {
-                    if ((seam_data->corner_dist_sq[0] > 0.0f) &&
-                        (len_squared_v2v2(puv, seam_data->seam_puvs[0]) <
-                         seam_data->corner_dist_sq[0]) &&
+                    if ((seam_data.corner_dist_sq[0] > 0.0f) &&
+                        (len_squared_v2v2(puv, seam_data.seam_puvs[0]) <
+                         seam_data.corner_dist_sq[0]) &&
                         (len_squared_v2v2(puv, tri_puv[fidx1]) > ps->seam_bleed_px_sq))
                     {
                       in_bounds = false;
                     }
-                    else if ((seam_data->corner_dist_sq[1] > 0.0f) &&
-                             (len_squared_v2v2(puv, seam_data->seam_puvs[1]) <
-                              seam_data->corner_dist_sq[1]) &&
+                    else if ((seam_data.corner_dist_sq[1] > 0.0f) &&
+                             (len_squared_v2v2(puv, seam_data.seam_puvs[1]) <
+                              seam_data.corner_dist_sq[1]) &&
                              (len_squared_v2v2(puv, tri_puv[fidx2]) > ps->seam_bleed_px_sq))
                     {
                       in_bounds = false;
@@ -3506,7 +3505,7 @@ static void project_paint_face_init(const ProjPaintState *ps,
 
                     if ((ps->do_occlude == false) ||
                         !project_bucket_point_occluded(
-                            ps, bucketFaceNodes, tri_index, pixel_on_edge))
+                            *ps, bucketFaceNodes, tri_index, pixel_on_edge))
                     {
                       /* A pity we need to get the world-space pixel location here
                        * because it is a relatively expensive operation. */
@@ -3526,7 +3525,7 @@ static void project_paint_face_init(const ProjPaintState *ps,
                         BLI_linklist_prepend_arena(
                             bucketPixelNodes,
                             project_paint_uvpixel_init(
-                                ps, arena, &tinf, x, y, mask, tri_index, pixelScreenCo, wco, w),
+                                *ps, arena, tinf, x, y, mask, tri_index, pixelScreenCo, wco, w),
                             arena);
                       }
                     }
@@ -3561,7 +3560,7 @@ static void project_paint_face_init(const ProjPaintState *ps,
  * Takes floating point screen-space min/max and
  * returns int min/max to be used as indices for ps->bucketRect, ps->bucketFlags
  */
-static void project_paint_bucket_bounds(const ProjPaintState *ps,
+static void project_paint_bucket_bounds(const ProjPaintState &ps,
                                         const float min[2],
                                         const float max[2],
                                         int bucketMin[2],
@@ -3573,82 +3572,80 @@ static void project_paint_bucket_bounds(const ProjPaintState *ps,
    * is always truncated to 1, is this really correct? */
 
   /* these offsets of 0.5 and 1.5 seem odd but they are correct */
-  bucketMin[0] = int(int((float(min[0] - ps->screenMin[0]) / ps->screen_width) * ps->buckets_x) +
+  bucketMin[0] = int(int((float(min[0] - ps.screenMin[0]) / ps.screen_width) * ps.buckets_x) +
                      0.5f);
-  bucketMin[1] = int(int((float(min[1] - ps->screenMin[1]) / ps->screen_height) * ps->buckets_y) +
+  bucketMin[1] = int(int((float(min[1] - ps.screenMin[1]) / ps.screen_height) * ps.buckets_y) +
                      0.5f);
 
-  bucketMax[0] = int(int((float(max[0] - ps->screenMin[0]) / ps->screen_width) * ps->buckets_x) +
+  bucketMax[0] = int(int((float(max[0] - ps.screenMin[0]) / ps.screen_width) * ps.buckets_x) +
                      1.5f);
-  bucketMax[1] = int(int((float(max[1] - ps->screenMin[1]) / ps->screen_height) * ps->buckets_y) +
+  bucketMax[1] = int(int((float(max[1] - ps.screenMin[1]) / ps.screen_height) * ps.buckets_y) +
                      1.5f);
 
   /* in case the rect is outside the mesh 2d bounds */
-  CLAMP(bucketMin[0], 0, ps->buckets_x);
-  CLAMP(bucketMin[1], 0, ps->buckets_y);
+  CLAMP(bucketMin[0], 0, ps.buckets_x);
+  CLAMP(bucketMin[1], 0, ps.buckets_y);
 
-  CLAMP(bucketMax[0], 0, ps->buckets_x);
-  CLAMP(bucketMax[1], 0, ps->buckets_y);
+  CLAMP(bucketMax[0], 0, ps.buckets_x);
+  CLAMP(bucketMax[1], 0, ps.buckets_y);
 }
 
 /* set bucket_bounds to a screen space-aligned floating point bound-box */
-static void project_bucket_bounds(const ProjPaintState *ps,
+static void project_bucket_bounds(const ProjPaintState &ps,
                                   const int bucket_x,
                                   const int bucket_y,
-                                  rctf *r_bucket_bounds)
+                                  rctf &r_bucket_bounds)
 {
   /* left */
-  r_bucket_bounds->xmin = (ps->screenMin[0] + ((bucket_x) * (ps->screen_width / ps->buckets_x)));
+  r_bucket_bounds.xmin = (ps.screenMin[0] + ((bucket_x) * (ps.screen_width / ps.buckets_x)));
   /* right */
-  r_bucket_bounds->xmax = (ps->screenMin[0] +
-                           ((bucket_x + 1) * (ps->screen_width / ps->buckets_x)));
+  r_bucket_bounds.xmax = (ps.screenMin[0] + ((bucket_x + 1) * (ps.screen_width / ps.buckets_x)));
 
   /* bottom */
-  r_bucket_bounds->ymin = (ps->screenMin[1] + ((bucket_y) * (ps->screen_height / ps->buckets_y)));
+  r_bucket_bounds.ymin = (ps.screenMin[1] + ((bucket_y) * (ps.screen_height / ps.buckets_y)));
   /* top */
-  r_bucket_bounds->ymax = (ps->screenMin[1] +
-                           ((bucket_y + 1) * (ps->screen_height / ps->buckets_y)));
+  r_bucket_bounds.ymax = (ps.screenMin[1] + ((bucket_y + 1) * (ps.screen_height / ps.buckets_y)));
 }
 
 /* Fill this bucket with pixels from the faces that intersect it.
  *
  * have bucket_bounds as an argument so we don't need to give bucket_x/y the rect function needs */
-static void project_bucket_init(const ProjPaintState *ps,
+static void project_bucket_init(const ProjPaintState &ps,
                                 const int thread_index,
                                 const int bucket_index,
-                                const rctf *clip_rect,
-                                const rctf *bucket_bounds)
+                                const rctf &clip_rect,
+                                const rctf &bucket_bounds)
 {
-  LinkNode *node;
+  const LinkNode *node;
   int tri_index, image_index = 0;
   ImBuf *ibuf = nullptr;
   Image *tpage_last = nullptr, *tpage;
   int tile_last = 0;
 
-  if (ps->image_tot == 1) {
+  if (ps.image_tot == 1) {
     /* Simple loop, no context switching */
-    ibuf = ps->projImages[0].ibuf;
+    ibuf = ps.projImages[0].ibuf;
 
-    for (node = ps->bucketFaces[bucket_index]; node; node = node->next) {
-      project_paint_face_init(ps,
+    for (node = ps.bucketFaces[bucket_index]; node; node = node->next) {
+      project_paint_face_init(&ps,
                               thread_index,
                               bucket_index,
                               POINTER_AS_INT(node->link),
                               0,
                               clip_rect,
                               bucket_bounds,
-                              ibuf);
+                              *ibuf);
     }
   }
   else {
 
     /* More complicated loop, switch between images */
-    for (node = ps->bucketFaces[bucket_index]; node; node = node->next) {
+    for (node = ps.bucketFaces[bucket_index]; node; node = node->next) {
       tri_index = POINTER_AS_INT(node->link);
 
-      const int3 &tri = ps->corner_tris_eval[tri_index];
-      const int face_i = ps->corner_tri_faces_eval[tri_index];
-      const float *tri_uv[3] = {PS_CORNER_TRI_AS_UV_3(ps->poly_to_loop_uv, face_i, tri)};
+      const int3 &tri = ps.corner_tris_eval[tri_index];
+      const int face_i = ps.corner_tri_faces_eval[tri_index];
+      const float *tri_uv[3] = {PS_CORNER_TRI_AS_UV_3(ps.poly_to_loop_uv, face_i, tri)};
 
       /* Image context switching */
       tpage = project_paint_face_paint_image(ps, tri_index);
@@ -3658,10 +3655,10 @@ static void project_bucket_init(const ProjPaintState *ps,
         tile_last = tile;
 
         ibuf = nullptr;
-        for (image_index = 0; image_index < ps->image_tot; image_index++) {
-          ProjPaintImage *projIma = &ps->projImages[image_index];
-          if ((projIma->ima == tpage) && (projIma->iuser.tile == tile)) {
-            ibuf = projIma->ibuf;
+        for (image_index = 0; image_index < ps.image_tot; image_index++) {
+          ProjPaintImage &projIma = ps.projImages[image_index];
+          if ((projIma.ima == tpage) && (projIma.iuser.tile == tile)) {
+            ibuf = projIma.ibuf;
             break;
           }
         }
@@ -3669,12 +3666,18 @@ static void project_bucket_init(const ProjPaintState *ps,
       }
       /* context switching done */
 
-      project_paint_face_init(
-          ps, thread_index, bucket_index, tri_index, image_index, clip_rect, bucket_bounds, ibuf);
+      project_paint_face_init(&ps,
+                              thread_index,
+                              bucket_index,
+                              tri_index,
+                              image_index,
+                              clip_rect,
+                              bucket_bounds,
+                              *ibuf);
     }
   }
 
-  ps->bucketFlags[bucket_index] |= PROJ_BUCKET_INIT;
+  ps.bucketFlags[bucket_index] |= PROJ_BUCKET_INIT;
 }
 
 /* We want to know if a bucket and a face overlap in screen-space.
@@ -3683,7 +3686,7 @@ static void project_bucket_init(const ProjPaintState *ps,
  * will have its pixels calculated when it might not be needed later, (at the moment at least)
  * obviously it shouldn't have bugs though. */
 
-static bool project_bucket_face_isect(ProjPaintState *ps,
+static bool project_bucket_face_isect(const ProjPaintState *ps,
                                       int bucket_x,
                                       int bucket_y,
                                       const int3 &tri)
@@ -3696,14 +3699,14 @@ static bool project_bucket_face_isect(ProjPaintState *ps,
   const float *v, *v1, *v2, *v3;
   int fidx;
 
-  project_bucket_bounds(ps, bucket_x, bucket_y, &bucket_bounds);
+  project_bucket_bounds(*ps, bucket_x, bucket_y, bucket_bounds);
 
   /* Is one of the faces verts in the bucket bounds? */
 
   fidx = 2;
   do {
     v = ps->screenCoords[vert_tri[fidx]];
-    if (BLI_rctf_isect_pt_v(&bucket_bounds, v)) {
+    if (BLI_rctf_isect_pt_v(bucket_bounds, v)) {
       return true;
     }
   } while (fidx--);
@@ -3760,7 +3763,7 @@ static void project_paint_delayed_face_init(ProjPaintState *ps,
     minmax_v2v2_v2(min, max, vCoSS);
   } while (fidx--);
 
-  project_paint_bucket_bounds(ps, min, max, bucketMin, bucketMax);
+  project_paint_bucket_bounds(*ps, min, max, bucketMin, bucketMax);
 
   for (bucket_y = bucketMin[1]; bucket_y < bucketMax[1]; bucket_y++) {
     has_x_isect = 0;
@@ -3797,56 +3800,56 @@ static void project_paint_delayed_face_init(ProjPaintState *ps,
 #endif
 }
 
-static void proj_paint_state_viewport_init(ProjPaintState *ps, const char symmetry_flag)
+static void proj_paint_state_viewport_init(ProjPaintState &ps, const char symmetry_flag)
 {
   float mat[3][3];
   float viewmat[4][4];
   float viewinv[4][4];
 
-  ps->viewDir[0] = 0.0f;
-  ps->viewDir[1] = 0.0f;
-  ps->viewDir[2] = 1.0f;
+  ps.viewDir[0] = 0.0f;
+  ps.viewDir[1] = 0.0f;
+  ps.viewDir[2] = 1.0f;
 
-  copy_m4_m4(ps->obmat, ps->ob->object_to_world().ptr());
+  copy_m4_m4(ps.obmat, ps.ob->object_to_world().ptr());
 
   if (symmetry_flag) {
     int i;
     for (i = 0; i < 3; i++) {
       if ((symmetry_flag >> i) & 1) {
-        negate_v3(ps->obmat[i]);
-        ps->is_flip_object = !ps->is_flip_object;
+        negate_v3(ps.obmat[i]);
+        ps.is_flip_object = !ps.is_flip_object;
       }
     }
   }
 
-  invert_m4_m4(ps->obmat_imat, ps->obmat);
+  invert_m4_m4(ps.obmat_imat, ps.obmat);
 
-  if (ELEM(ps->source, PROJ_SRC_VIEW, PROJ_SRC_VIEW_FILL)) {
+  if (ELEM(ps.source, PROJ_SRC_VIEW, PROJ_SRC_VIEW_FILL)) {
     /* normal drawing */
-    ps->winx = ps->region->winx;
-    ps->winy = ps->region->winy;
+    ps.winx = ps.region->winx;
+    ps.winy = ps.region->winy;
 
-    copy_m4_m4(viewmat, ps->rv3d->viewmat);
-    copy_m4_m4(viewinv, ps->rv3d->viewinv);
+    copy_m4_m4(viewmat, ps.rv3d->viewmat);
+    copy_m4_m4(viewinv, ps.rv3d->viewinv);
 
-    float4x4 projection = ED_view3d_ob_project_mat_get_from_obmat(ps->rv3d, float4x4(ps->obmat));
-    copy_m4_m4(ps->projectMat, projection.ptr());
+    float4x4 projection = ED_view3d_ob_project_mat_get_from_obmat(*ps.rv3d, float4x4(ps.obmat));
+    copy_m4_m4(ps.projectMat, projection.ptr());
 
-    ps->is_ortho = ED_view3d_clip_range_get(
-        ps->depsgraph, ps->v3d, ps->rv3d, true, &ps->clip_start, &ps->clip_end);
+    ps.is_ortho = ED_view3d_clip_range_get(
+        ps.depsgraph, *ps.v3d, *ps.rv3d, true, &ps.clip_start, &ps.clip_end);
   }
   else {
     /* re-projection */
     float winmat[4][4];
     float vmat[4][4];
 
-    ps->winx = ps->reproject_ibuf->x;
-    ps->winy = ps->reproject_ibuf->y;
+    ps.winx = ps.reproject_ibuf->x;
+    ps.winy = ps.reproject_ibuf->y;
 
-    if (ps->source == PROJ_SRC_IMAGE_VIEW) {
+    if (ps.source == PROJ_SRC_IMAGE_VIEW) {
       /* image stores camera data, tricky */
-      IDProperty *idgroup = IDP_GetProperties(&ps->reproject_image->id);
-      IDProperty *view_data = IDP_GetPropertyFromGroup(idgroup, PROJ_VIEW_DATA_ID);
+      const IDProperty *idgroup = IDP_GetProperties(&ps.reproject_image->id);
+      const IDProperty *view_data = IDP_GetPropertyFromGroup(idgroup, PROJ_VIEW_DATA_ID);
 
       const float *array = IDP_array_float_get(view_data);
 
@@ -3855,99 +3858,99 @@ static void proj_paint_state_viewport_init(ProjPaintState *ps, const char symmet
       array += sizeof(winmat) / sizeof(float);
       memcpy(viewmat, array, sizeof(viewmat));
       array += sizeof(viewmat) / sizeof(float);
-      ps->clip_start = array[0];
-      ps->clip_end = array[1];
-      ps->is_ortho = bool(array[2]);
+      ps.clip_start = array[0];
+      ps.clip_end = array[1];
+      ps.is_ortho = bool(array[2]);
 
       invert_m4_m4(viewinv, viewmat);
     }
-    else if (ps->source == PROJ_SRC_IMAGE_CAM) {
-      Object *cam_ob_eval = DEG_get_evaluated(ps->depsgraph, ps->scene->camera);
+    else if (ps.source == PROJ_SRC_IMAGE_CAM) {
+      const Object &cam_ob_eval = *DEG_get_evaluated(ps.depsgraph, ps.scene->camera);
       CameraParams params;
 
       /* viewmat & viewinv */
-      copy_m4_m4(viewinv, cam_ob_eval->object_to_world().ptr());
+      copy_m4_m4(viewinv, cam_ob_eval.object_to_world().ptr());
       normalize_m4(viewinv);
       invert_m4_m4(viewmat, viewinv);
 
       /* window matrix, clipping and ortho */
-      BKE_camera_params_init(&params);
-      BKE_camera_params_from_object(&params, cam_ob_eval);
-      BKE_camera_params_compute_viewplane(&params, ps->winx, ps->winy, 1.0f, 1.0f);
-      BKE_camera_params_compute_matrix(&params);
+      BKE_camera_params_init(params);
+      BKE_camera_params_from_object(params, &cam_ob_eval);
+      BKE_camera_params_compute_viewplane(params, ps.winx, ps.winy, 1.0f, 1.0f);
+      BKE_camera_params_compute_matrix(params);
 
       copy_m4_m4(winmat, params.winmat);
-      ps->clip_start = params.clip_start;
-      ps->clip_end = params.clip_end;
-      ps->is_ortho = params.is_ortho;
+      ps.clip_start = params.clip_start;
+      ps.clip_end = params.clip_end;
+      ps.is_ortho = params.is_ortho;
     }
     else {
       BLI_assert(0);
     }
 
     /* same as #ED_view3d_ob_project_mat_get */
-    mul_m4_m4m4(vmat, viewmat, ps->obmat);
-    mul_m4_m4m4(ps->projectMat, winmat, vmat);
+    mul_m4_m4m4(vmat, viewmat, ps.obmat);
+    mul_m4_m4m4(ps.projectMat, winmat, vmat);
   }
 
-  invert_m4_m4(ps->projectMatInv, ps->projectMat);
+  invert_m4_m4(ps.projectMatInv, ps.projectMat);
 
   /* viewDir - object relative */
   copy_m3_m4(mat, viewinv);
-  mul_m3_v3(mat, ps->viewDir);
-  copy_m3_m4(mat, ps->obmat_imat);
-  mul_m3_v3(mat, ps->viewDir);
-  normalize_v3(ps->viewDir);
+  mul_m3_v3(mat, ps.viewDir);
+  copy_m3_m4(mat, ps.obmat_imat);
+  mul_m3_v3(mat, ps.viewDir);
+  normalize_v3(ps.viewDir);
 
-  if (ps->is_flip_object) [[unlikely]] {
-    negate_v3(ps->viewDir);
+  if (ps.is_flip_object) [[unlikely]] {
+    negate_v3(ps.viewDir);
   }
 
   /* viewPos - object relative */
-  copy_v3_v3(ps->viewPos, viewinv[3]);
-  copy_m3_m4(mat, ps->obmat_imat);
-  mul_m3_v3(mat, ps->viewPos);
-  add_v3_v3(ps->viewPos, ps->obmat_imat[3]);
+  copy_v3_v3(ps.viewPos, viewinv[3]);
+  copy_m3_m4(mat, ps.obmat_imat);
+  mul_m3_v3(mat, ps.viewPos);
+  add_v3_v3(ps.viewPos, ps.obmat_imat[3]);
 }
 
-static void proj_paint_state_screen_coords_init(ProjPaintState *ps, const int diameter)
+static void proj_paint_state_screen_coords_init(ProjPaintState &ps, const int diameter)
 {
   float *projScreenCo;
   float projMargin;
   int a;
 
-  INIT_MINMAX2(ps->screenMin, ps->screenMax);
+  INIT_MINMAX2(ps.screenMin, ps.screenMax);
 
-  ps->screenCoords = MEM_new_array_uninitialized<float[4]>(ps->totvert_eval,
-                                                           "ProjectPaint ScreenVerts");
-  projScreenCo = *ps->screenCoords;
+  ps.screenCoords = MEM_new_array_uninitialized<float[4]>(ps.totvert_eval,
+                                                          "ProjectPaint ScreenVerts");
+  projScreenCo = *ps.screenCoords;
 
-  if (ps->is_ortho) {
-    for (a = 0; a < ps->totvert_eval; a++, projScreenCo += 4) {
-      mul_v3_m4v3(projScreenCo, ps->projectMat, ps->vert_positions_eval[a]);
+  if (ps.is_ortho) {
+    for (a = 0; a < ps.totvert_eval; a++, projScreenCo += 4) {
+      mul_v3_m4v3(projScreenCo, ps.projectMat, ps.vert_positions_eval[a]);
 
       /* screen space, not clamped */
-      projScreenCo[0] = float(ps->winx * 0.5f) + (ps->winx * 0.5f) * projScreenCo[0];
-      projScreenCo[1] = float(ps->winy * 0.5f) + (ps->winy * 0.5f) * projScreenCo[1];
-      minmax_v2v2_v2(ps->screenMin, ps->screenMax, projScreenCo);
+      projScreenCo[0] = float(ps.winx * 0.5f) + (ps.winx * 0.5f) * projScreenCo[0];
+      projScreenCo[1] = float(ps.winy * 0.5f) + (ps.winy * 0.5f) * projScreenCo[1];
+      minmax_v2v2_v2(ps.screenMin, ps.screenMax, projScreenCo);
     }
   }
   else {
-    for (a = 0; a < ps->totvert_eval; a++, projScreenCo += 4) {
-      copy_v3_v3(projScreenCo, ps->vert_positions_eval[a]);
+    for (a = 0; a < ps.totvert_eval; a++, projScreenCo += 4) {
+      copy_v3_v3(projScreenCo, ps.vert_positions_eval[a]);
       projScreenCo[3] = 1.0f;
 
-      mul_m4_v4(ps->projectMat, projScreenCo);
+      mul_m4_v4(ps.projectMat, projScreenCo);
 
-      if (projScreenCo[3] > ps->clip_start) {
+      if (projScreenCo[3] > ps.clip_start) {
         /* screen space, not clamped */
-        projScreenCo[0] = float(ps->winx * 0.5f) +
-                          (ps->winx * 0.5f) * projScreenCo[0] / projScreenCo[3];
-        projScreenCo[1] = float(ps->winy * 0.5f) +
-                          (ps->winy * 0.5f) * projScreenCo[1] / projScreenCo[3];
+        projScreenCo[0] = float(ps.winx * 0.5f) +
+                          (ps.winx * 0.5f) * projScreenCo[0] / projScreenCo[3];
+        projScreenCo[1] = float(ps.winy * 0.5f) +
+                          (ps.winy * 0.5f) * projScreenCo[1] / projScreenCo[3];
         /* Use the depth for bucket point occlusion */
         projScreenCo[2] = projScreenCo[2] / projScreenCo[3];
-        minmax_v2v2_v2(ps->screenMin, ps->screenMax, projScreenCo);
+        minmax_v2v2_v2(ps.screenMin, ps.screenMax, projScreenCo);
       }
       else {
         /* TODO: deal with cases where 1 side of a face goes behind the view ?
@@ -3962,59 +3965,59 @@ static void proj_paint_state_screen_coords_init(ProjPaintState *ps, const int di
   /* If this border is not added we get artifacts for faces that
    * have a parallel edge and at the bounds of the 2D projected verts eg
    * - a single screen aligned quad */
-  projMargin = (ps->screenMax[0] - ps->screenMin[0]) * 0.000001f;
-  ps->screenMax[0] += projMargin;
-  ps->screenMin[0] -= projMargin;
-  projMargin = (ps->screenMax[1] - ps->screenMin[1]) * 0.000001f;
-  ps->screenMax[1] += projMargin;
-  ps->screenMin[1] -= projMargin;
+  projMargin = (ps.screenMax[0] - ps.screenMin[0]) * 0.000001f;
+  ps.screenMax[0] += projMargin;
+  ps.screenMin[0] -= projMargin;
+  projMargin = (ps.screenMax[1] - ps.screenMin[1]) * 0.000001f;
+  ps.screenMax[1] += projMargin;
+  ps.screenMin[1] -= projMargin;
 
-  if (ps->source == PROJ_SRC_VIEW) {
+  if (ps.source == PROJ_SRC_VIEW) {
 #ifdef PROJ_DEBUG_WINCLIP
-    CLAMP(ps->screenMin[0], float(-diameter), float(ps->winx + diameter));
-    CLAMP(ps->screenMax[0], float(-diameter), float(ps->winx + diameter));
+    CLAMP(ps.screenMin[0], float(-diameter), float(ps.winx + diameter));
+    CLAMP(ps.screenMax[0], float(-diameter), float(ps.winx + diameter));
 
-    CLAMP(ps->screenMin[1], float(-diameter), float(ps->winy + diameter));
-    CLAMP(ps->screenMax[1], float(-diameter), float(ps->winy + diameter));
+    CLAMP(ps.screenMin[1], float(-diameter), float(ps.winy + diameter));
+    CLAMP(ps.screenMax[1], float(-diameter), float(ps.winy + diameter));
 #else
     UNUSED_VARS(diameter);
 #endif
   }
-  else if (ps->source != PROJ_SRC_VIEW_FILL) { /* re-projection, use bounds */
-    ps->screenMin[0] = 0;
-    ps->screenMax[0] = float(ps->winx);
+  else if (ps.source != PROJ_SRC_VIEW_FILL) { /* re-projection, use bounds */
+    ps.screenMin[0] = 0;
+    ps.screenMax[0] = float(ps.winx);
 
-    ps->screenMin[1] = 0;
-    ps->screenMax[1] = float(ps->winy);
+    ps.screenMin[1] = 0;
+    ps.screenMax[1] = float(ps.winy);
   }
 }
 
-static void proj_paint_state_cavity_init(ProjPaintState *ps)
+static void proj_paint_state_cavity_init(ProjPaintState &ps)
 {
   float *cavities;
   int a;
 
-  if (ps->do_mask_cavity) {
-    int *counter = MEM_new_array_zeroed<int>(ps->totvert_eval, "counter");
-    float (*edges)[3] = MEM_new_array_zeroed<float[3]>(ps->totvert_eval, "edges");
-    ps->cavities = MEM_new_array_uninitialized<float>(ps->totvert_eval, "ProjectPaint Cavities");
-    cavities = ps->cavities;
+  if (ps.do_mask_cavity) {
+    int *counter = MEM_new_array_zeroed<int>(ps.totvert_eval, "counter");
+    float (*edges)[3] = MEM_new_array_zeroed<float[3]>(ps.totvert_eval, "edges");
+    ps.cavities = MEM_new_array_uninitialized<float>(ps.totvert_eval, "ProjectPaint Cavities");
+    cavities = ps.cavities;
 
-    for (const int64_t i : ps->edges_eval.index_range()) {
-      const int2 &edge = ps->edges_eval[i];
+    for (const int64_t i : ps.edges_eval.index_range()) {
+      const int2 &edge = ps.edges_eval[i];
       float e[3];
-      sub_v3_v3v3(e, ps->vert_positions_eval[edge[0]], ps->vert_positions_eval[edge[1]]);
+      sub_v3_v3v3(e, ps.vert_positions_eval[edge[0]], ps.vert_positions_eval[edge[1]]);
       normalize_v3(e);
       add_v3_v3(edges[edge[1]], e);
       counter[edge[1]]++;
       sub_v3_v3(edges[edge[0]], e);
       counter[edge[0]]++;
     }
-    for (a = 0; a < ps->totvert_eval; a++) {
+    for (a = 0; a < ps.totvert_eval; a++) {
       if (counter[a] > 0) {
         mul_v3_fl(edges[a], 1.0f / counter[a]);
         /* Augment the difference. */
-        cavities[a] = safe_acosf(10.0f * dot_v3v3(ps->vert_normals[a], edges[a])) * float(M_1_PI);
+        cavities[a] = safe_acosf(10.0f * dot_v3v3(ps.vert_normals[a], edges[a])) * float(M_1_PI);
       }
       else {
         cavities[a] = 0.0;
@@ -4027,20 +4030,20 @@ static void proj_paint_state_cavity_init(ProjPaintState *ps)
 }
 
 #ifndef PROJ_DEBUG_NOSEAMBLEED
-static void proj_paint_state_seam_bleed_init(ProjPaintState *ps)
+static void proj_paint_state_seam_bleed_init(ProjPaintState &ps)
 {
-  if (ps->seam_bleed_px > 0.0f) {
-    ps->vertFaces = MEM_new_array_zeroed<LinkNode *>(ps->totvert_eval, "paint-vertFaces");
-    ps->faceSeamFlags = MEM_new_array_zeroed<ushort>(ps->corner_tris_eval.size(), __func__);
-    ps->faceWindingFlags = MEM_new_array_zeroed<char>(ps->corner_tris_eval.size(), __func__);
-    ps->loopSeamData = MEM_new_array_uninitialized<LoopSeamData>(ps->totloop_eval,
-                                                                 "paint-loopSeamUVs");
-    ps->vertSeams = MEM_new_array_zeroed<ListBaseT<VertSeam>>(ps->totvert_eval, "paint-vertSeams");
+  if (ps.seam_bleed_px > 0.0f) {
+    ps.vertFaces = MEM_new_array_zeroed<LinkNode *>(ps.totvert_eval, "paint-vertFaces");
+    ps.faceSeamFlags = MEM_new_array_zeroed<ushort>(ps.corner_tris_eval.size(), __func__);
+    ps.faceWindingFlags = MEM_new_array_zeroed<char>(ps.corner_tris_eval.size(), __func__);
+    ps.loopSeamData = MEM_new_array_uninitialized<LoopSeamData>(ps.totloop_eval,
+                                                                "paint-loopSeamUVs");
+    ps.vertSeams = MEM_new_array_zeroed<ListBaseT<VertSeam>>(ps.totvert_eval, "paint-vertSeams");
   }
 }
 #endif
 
-static void proj_paint_state_thread_init(ProjPaintState *ps, const bool reset_threads)
+static void proj_paint_state_thread_init(ProjPaintState &ps, const bool reset_threads)
 {
   /* Thread stuff
    *
@@ -4048,62 +4051,62 @@ static void proj_paint_state_thread_init(ProjPaintState *ps, const bool reset_th
    * threads is being able to fill in multiple buckets at once.
    * Only use threads for bigger brushes. */
 
-  ps->thread_tot = BKE_scene_num_threads(ps->scene);
+  ps.thread_tot = BKE_scene_num_threads(*ps.scene);
 
   /* workaround for #35057, disable threading if diameter is less than is possible for
    * optimum bucket number generation */
   if (reset_threads) {
-    ps->thread_tot = 1;
+    ps.thread_tot = 1;
   }
 
-  if (ps->is_shared_user == false) {
-    if (ps->thread_tot > 1) {
-      ps->tile_lock = MEM_new_uninitialized<SpinLock>("projpaint_tile_lock");
-      BLI_spin_init(ps->tile_lock);
+  if (ps.is_shared_user == false) {
+    if (ps.thread_tot > 1) {
+      ps.tile_lock = MEM_new_uninitialized<SpinLock>("projpaint_tile_lock");
+      BLI_spin_init(ps.tile_lock);
     }
   }
 
-  for (int a = 0; a < ps->thread_tot; a++) {
-    ps->arena_mt[a] = BLI_memarena_new(MEM_SIZE_OPTIMAL(1 << 16), "project paint arena");
+  for (int a = 0; a < ps.thread_tot; a++) {
+    ps.arena_mt[a] = BLI_memarena_new(MEM_SIZE_OPTIMAL(1 << 16), "project paint arena");
   }
 }
 
-static void proj_paint_state_vert_flags_init(ProjPaintState *ps)
+static void proj_paint_state_vert_flags_init(ProjPaintState &ps)
 {
-  if (ps->do_backfacecull && ps->do_mask_normal) {
+  if (ps.do_backfacecull && ps.do_mask_normal) {
     float viewDirPersp[3];
     float no[3];
     int a;
 
-    ps->vertFlags = MEM_new_array_zeroed<char>(ps->totvert_eval, "paint-vertFlags");
+    ps.vertFlags = MEM_new_array_zeroed<char>(ps.totvert_eval, "paint-vertFlags");
 
-    for (a = 0; a < ps->totvert_eval; a++) {
-      copy_v3_v3(no, ps->vert_normals[a]);
-      if (ps->is_flip_object) [[unlikely]] {
+    for (a = 0; a < ps.totvert_eval; a++) {
+      copy_v3_v3(no, ps.vert_normals[a]);
+      if (ps.is_flip_object) [[unlikely]] {
         negate_v3(no);
       }
 
-      if (ps->is_ortho) {
-        if (dot_v3v3(ps->viewDir, no) <= ps->normal_angle__cos) {
+      if (ps.is_ortho) {
+        if (dot_v3v3(ps.viewDir, no) <= ps.normal_angle__cos) {
           /* 1 vert of this face is towards us */
-          ps->vertFlags[a] |= PROJ_VERT_CULL;
+          ps.vertFlags[a] |= PROJ_VERT_CULL;
         }
       }
       else {
-        sub_v3_v3v3(viewDirPersp, ps->viewPos, ps->vert_positions_eval[a]);
+        sub_v3_v3v3(viewDirPersp, ps.viewPos, ps.vert_positions_eval[a]);
         normalize_v3(viewDirPersp);
-        if (ps->is_flip_object) [[unlikely]] {
+        if (ps.is_flip_object) [[unlikely]] {
           negate_v3(viewDirPersp);
         }
-        if (dot_v3v3(viewDirPersp, no) <= ps->normal_angle__cos) {
+        if (dot_v3v3(viewDirPersp, no) <= ps.normal_angle__cos) {
           /* 1 vert of this face is towards us */
-          ps->vertFlags[a] |= PROJ_VERT_CULL;
+          ps.vertFlags[a] |= PROJ_VERT_CULL;
         }
       }
     }
   }
   else {
-    ps->vertFlags = nullptr;
+    ps.vertFlags = nullptr;
   }
 }
 
@@ -4146,84 +4149,84 @@ static void project_paint_bleed_add_face_user(const ProjPaintState *ps,
 #endif
 
 /* Return true if evaluated mesh can be painted on, false otherwise */
-static bool proj_paint_state_mesh_eval_init(const bContext *C, ProjPaintState *ps)
+static bool proj_paint_state_mesh_eval_init(const bContext *C, ProjPaintState &ps)
 {
-  Depsgraph *depsgraph = CTX_data_ensure_evaluated_depsgraph(C);
-  Object *ob = ps->ob;
+  const Depsgraph *depsgraph = CTX_data_ensure_evaluated_depsgraph(C);
+  Object *ob = ps.ob;
 
-  const Object *ob_eval = DEG_get_evaluated(depsgraph, ob);
-  ps->mesh_eval = BKE_object_get_evaluated_mesh(ob_eval);
-  if (!ps->mesh_eval) {
+  const Object &ob_eval = *DEG_get_evaluated(depsgraph, ob);
+  ps.mesh_eval = BKE_object_get_evaluated_mesh(ob_eval);
+  if (!ps.mesh_eval) {
     return false;
   }
 
-  if (ps->mesh_eval->uv_map_names().is_empty()) {
-    ps->mesh_eval = nullptr;
+  if (ps.mesh_eval->uv_map_names().is_empty()) {
+    ps.mesh_eval = nullptr;
     return false;
   }
 
   /* Build final material array, we use this a lot here. */
   /* materials start from 1, default material is 0 */
   const int totmat = ob->totcol + 1;
-  ps->mat_array = MEM_new_array_uninitialized<Material *>(totmat, __func__);
+  ps.mat_array = MEM_new_array_uninitialized<Material *>(totmat, __func__);
   /* We leave last material as empty - rationale here is being able to index
    * the materials by using the mf->mat_nr directly and leaving the last
    * material as nullptr in case no materials exist on mesh, so indexing will not fail. */
   for (int i = 0; i < totmat - 1; i++) {
-    ps->mat_array[i] = BKE_object_material_get(ob, i + 1);
+    ps.mat_array[i] = BKE_object_material_get(ob, i + 1);
   }
-  ps->mat_array[totmat - 1] = nullptr;
+  ps.mat_array[totmat - 1] = nullptr;
 
-  ps->vert_positions_eval = ps->mesh_eval->vert_positions();
-  ps->vert_normals = ps->mesh_eval->vert_normals();
-  ps->corner_normals_eval = ps->mesh_eval->corner_normals();
-  ps->edges_eval = ps->mesh_eval->edges();
-  ps->faces_eval = ps->mesh_eval->faces();
-  ps->corner_verts_eval = ps->mesh_eval->corner_verts();
-  ps->select_poly_eval = nullptr;
-  ps->hide_poly_eval = nullptr;
-  ps->material_indices = nullptr;
-  const bke::AttributeAccessor attributes = ps->mesh_eval->attributes();
+  ps.vert_positions_eval = ps.mesh_eval->vert_positions();
+  ps.vert_normals = ps.mesh_eval->vert_normals();
+  ps.corner_normals_eval = ps.mesh_eval->corner_normals();
+  ps.edges_eval = ps.mesh_eval->edges();
+  ps.faces_eval = ps.mesh_eval->faces();
+  ps.corner_verts_eval = ps.mesh_eval->corner_verts();
+  ps.select_poly_eval = nullptr;
+  ps.hide_poly_eval = nullptr;
+  ps.material_indices = nullptr;
+  const bke::AttributeAccessor attributes = ps.mesh_eval->attributes();
   if (const bke::GAttributeReader attr = attributes.lookup(".select_poly")) {
     if (attr.domain == bke::AttrDomain::Face && attr.varray.type().is<bool>()) {
       if (attr.varray.is_single()) {
-        ps->select_poly_single = attr.varray.typed<bool>().get_internal_single();
+        ps.select_poly_single = attr.varray.typed<bool>().get_internal_single();
       }
       else if (attr.varray.is_span()) {
-        ps->select_poly_eval = attr.varray.get_internal_span().typed<bool>().data();
+        ps.select_poly_eval = attr.varray.get_internal_span().typed<bool>().data();
       }
     }
   }
   if (const bke::GAttributeReader attr = attributes.lookup(".hide_poly")) {
     if (attr.domain == bke::AttrDomain::Face && attr.varray.type().is<bool>()) {
       if (attr.varray.is_single()) {
-        ps->hide_poly_single = attr.varray.typed<bool>().get_internal_single();
+        ps.hide_poly_single = attr.varray.typed<bool>().get_internal_single();
       }
       else if (attr.varray.is_span()) {
-        ps->hide_poly_eval = attr.varray.get_internal_span().typed<bool>().data();
+        ps.hide_poly_eval = attr.varray.get_internal_span().typed<bool>().data();
       }
     }
   }
   if (const bke::GAttributeReader attr = attributes.lookup("material_index")) {
     if (attr.domain == bke::AttrDomain::Face && attr.varray.type().is<int>()) {
       if (attr.varray.is_single()) {
-        ps->material_index_single = attr.varray.typed<int>().get_internal_single();
+        ps.material_index_single = attr.varray.typed<int>().get_internal_single();
       }
       else if (attr.varray.is_span()) {
-        ps->material_indices = attr.varray.get_internal_span().typed<int>().data();
+        ps.material_indices = attr.varray.get_internal_span().typed<int>().data();
       }
     }
   }
 
-  ps->totvert_eval = ps->mesh_eval->verts_num;
-  ps->faces_num_eval = ps->mesh_eval->faces_num;
-  ps->totloop_eval = ps->mesh_eval->corners_num;
+  ps.totvert_eval = ps.mesh_eval->verts_num;
+  ps.faces_num_eval = ps.mesh_eval->faces_num;
+  ps.totloop_eval = ps.mesh_eval->corners_num;
 
-  ps->corner_tris_eval = ps->mesh_eval->corner_tris();
-  ps->corner_tri_faces_eval = ps->mesh_eval->corner_tri_faces();
+  ps.corner_tris_eval = ps.mesh_eval->corner_tris();
+  ps.corner_tri_faces_eval = ps.mesh_eval->corner_tri_faces();
 
-  ps->poly_to_loop_uv = MEM_new_array_uninitialized<const float2 *>(ps->faces_num_eval,
-                                                                    "proj_paint_mtfaces");
+  ps.poly_to_loop_uv = MEM_new_array_uninitialized<const float2 *>(ps.faces_num_eval,
+                                                                   "proj_paint_mtfaces");
 
   return true;
 }
@@ -4234,16 +4237,16 @@ struct ProjPaintLayerClone {
   const TexPaintSlot *slot_clone;
 };
 
-static void proj_paint_layer_clone_init(ProjPaintState *ps, ProjPaintLayerClone *layer_clone)
+static void proj_paint_layer_clone_init(ProjPaintState &ps, ProjPaintLayerClone &layer_clone)
 {
-  const Mesh &mesh_orig = *id_cast<const Mesh *>(ps->ob->data);
-  const bke::AttributeAccessor attributes = ps->mesh_eval->attributes();
+  const Mesh &mesh_orig = *id_cast<const Mesh *>(ps.ob->data);
+  const bke::AttributeAccessor attributes = ps.mesh_eval->attributes();
   const float2 *uv_map_clone_base = nullptr;
 
   /* use clone mtface? */
-  if (ps->do_layer_clone) {
-    ps->poly_to_loop_uv_clone = MEM_new_array_uninitialized<const float2 *>(ps->faces_num_eval,
-                                                                            "proj_paint_mtfaces");
+  if (ps.do_layer_clone) {
+    ps.poly_to_loop_uv_clone = MEM_new_array_uninitialized<const float2 *>(ps.faces_num_eval,
+                                                                           "proj_paint_mtfaces");
 
     if (const bke::GAttributeReader attr = attributes.lookup(mesh_orig.clone_uv_map_attribute)) {
       if (attr.domain == bke::AttrDomain::Corner && attr.varray.type().is<float2>()) {
@@ -4265,56 +4268,56 @@ static void proj_paint_layer_clone_init(ProjPaintState *ps, ProjPaintLayerClone 
     }
   }
 
-  memset(layer_clone, 0, sizeof(*layer_clone));
-  layer_clone->uv_map_clone_base = uv_map_clone_base;
+  memset(&layer_clone, 0, sizeof(layer_clone));
+  layer_clone.uv_map_clone_base = uv_map_clone_base;
 }
 
 /* Return true if face should be skipped, false otherwise */
-static bool project_paint_clone_face_skip(ProjPaintState *ps,
-                                          ProjPaintLayerClone *lc,
+static bool project_paint_clone_face_skip(ProjPaintState &ps,
+                                          ProjPaintLayerClone &lc,
                                           const TexPaintSlot *slot,
                                           const int tri_index)
 {
-  const bke::AttributeAccessor attributes = ps->mesh_eval->attributes();
-  const StringRef active_uv_map_name = ps->mesh_eval->active_uv_map_name();
-  if (ps->do_layer_clone) {
-    if (ps->do_material_slots) {
-      lc->slot_clone = project_paint_face_clone_slot(ps, tri_index);
+  const bke::AttributeAccessor attributes = ps.mesh_eval->attributes();
+  const StringRef active_uv_map_name = ps.mesh_eval->active_uv_map_name();
+  if (ps.do_layer_clone) {
+    if (ps.do_material_slots) {
+      lc.slot_clone = project_paint_face_clone_slot(ps, tri_index);
       /* all faces should have a valid slot, reassert here */
-      if (ELEM(lc->slot_clone, nullptr, slot)) {
+      if (ELEM(lc.slot_clone, nullptr, slot)) {
         return true;
       }
     }
-    else if (ps->clone_ima == ps->canvas_ima) {
+    else if (ps.clone_ima == ps.canvas_ima) {
       return true;
     }
 
-    if (ps->do_material_slots) {
-      if (lc->slot_clone != lc->slot_last_clone) {
-        if (lc->slot_clone->uvname) {
-          if (const bke::GAttributeReader attr = attributes.lookup(lc->slot_clone->uvname)) {
+    if (ps.do_material_slots) {
+      if (lc.slot_clone != lc.slot_last_clone) {
+        if (lc.slot_clone->uvname) {
+          if (const bke::GAttributeReader attr = attributes.lookup(lc.slot_clone->uvname)) {
             if (attr.domain == bke::AttrDomain::Corner && attr.varray.type().is<float2>()) {
               if (attr.varray.is_span()) {
-                lc->uv_map_clone_base = attr.varray.get_internal_span().typed<float2>().data();
+                lc.uv_map_clone_base = attr.varray.get_internal_span().typed<float2>().data();
               }
             }
           }
         }
-        if (!lc->uv_map_clone_base) {
+        if (!lc.uv_map_clone_base) {
           if (const bke::GAttributeReader attr = attributes.lookup(active_uv_map_name)) {
             if (attr.domain == bke::AttrDomain::Corner && attr.varray.type().is<float2>()) {
               if (attr.varray.is_span()) {
-                lc->uv_map_clone_base = attr.varray.get_internal_span().typed<float2>().data();
+                lc.uv_map_clone_base = attr.varray.get_internal_span().typed<float2>().data();
               }
             }
           }
         }
-        lc->slot_last_clone = lc->slot_clone;
+        lc.slot_last_clone = lc.slot_clone;
       }
     }
 
     /* will set multiple times for 4+ sided poly */
-    ps->poly_to_loop_uv_clone[ps->corner_tri_faces_eval[tri_index]] = lc->uv_map_clone_base;
+    ps.poly_to_loop_uv_clone[ps.corner_tri_faces_eval[tri_index]] = lc.uv_map_clone_base;
   }
   return false;
 }
@@ -4325,54 +4328,54 @@ struct ProjPaintFaceLookup {
   const int *index_mp_to_orig;
 };
 
-static void proj_paint_face_lookup_init(const ProjPaintState *ps, ProjPaintFaceLookup *face_lookup)
+static void proj_paint_face_lookup_init(const ProjPaintState &ps, ProjPaintFaceLookup &face_lookup)
 {
-  *face_lookup = {};
-  Mesh *orig_mesh = id_cast<Mesh *>(ps->ob->data);
-  face_lookup->index_mp_to_orig = static_cast<const int *>(
-      CustomData_get_layer(&ps->mesh_eval->face_data, CD_ORIGINDEX));
-  const bke::AttributeAccessor attributes = orig_mesh->attributes();
-  if (ps->do_face_sel) {
-    face_lookup->select_poly_orig = *attributes.lookup_or_default<bool>(
+  face_lookup = {};
+  const Mesh &orig_mesh = *id_cast<Mesh *>(ps.ob->data);
+  face_lookup.index_mp_to_orig = static_cast<const int *>(
+      CustomData_get_layer(ps.mesh_eval->face_data, CD_ORIGINDEX));
+  const bke::AttributeAccessor attributes = orig_mesh.attributes();
+  if (ps.do_face_sel) {
+    face_lookup.select_poly_orig = *attributes.lookup_or_default<bool>(
         ".select_poly", bke::AttrDomain::Face, false);
   }
-  face_lookup->hide_poly_orig = *attributes.lookup_or_default<bool>(
+  face_lookup.hide_poly_orig = *attributes.lookup_or_default<bool>(
       ".hide_poly", bke::AttrDomain::Face, false);
 }
 
 /* Return true if face should be considered paintable, false otherwise */
-static bool project_paint_check_face_paintable(const ProjPaintState *ps,
-                                               const ProjPaintFaceLookup *face_lookup,
+static bool project_paint_check_face_paintable(const ProjPaintState &ps,
+                                               const ProjPaintFaceLookup &face_lookup,
                                                const int tri_i)
 {
-  if (ps->do_face_sel) {
+  if (ps.do_face_sel) {
     int orig_index;
-    const int face_i = ps->corner_tri_faces_eval[tri_i];
-    if ((face_lookup->index_mp_to_orig != nullptr) &&
-        ((orig_index = (face_lookup->index_mp_to_orig[face_i])) != ORIGINDEX_NONE))
+    const int face_i = ps.corner_tri_faces_eval[tri_i];
+    if ((face_lookup.index_mp_to_orig != nullptr) &&
+        ((orig_index = (face_lookup.index_mp_to_orig[face_i])) != ORIGINDEX_NONE))
     {
-      return face_lookup->select_poly_orig[orig_index];
+      return face_lookup.select_poly_orig[orig_index];
     }
-    if (ps->select_poly_single) {
-      return ps->select_poly_single.value();
+    if (ps.select_poly_single) {
+      return ps.select_poly_single.value();
     }
-    if (ps->select_poly_eval) {
-      return ps->select_poly_eval[face_i];
+    if (ps.select_poly_eval) {
+      return ps.select_poly_eval[face_i];
     }
     return false;
   }
   int orig_index;
-  const int face_i = ps->corner_tri_faces_eval[tri_i];
-  if ((face_lookup->index_mp_to_orig != nullptr) &&
-      ((orig_index = (face_lookup->index_mp_to_orig[face_i])) != ORIGINDEX_NONE))
+  const int face_i = ps.corner_tri_faces_eval[tri_i];
+  if ((face_lookup.index_mp_to_orig != nullptr) &&
+      ((orig_index = (face_lookup.index_mp_to_orig[face_i])) != ORIGINDEX_NONE))
   {
-    return !face_lookup->hide_poly_orig[orig_index];
+    return !face_lookup.hide_poly_orig[orig_index];
   }
-  if (ps->hide_poly_single) {
-    return !ps->hide_poly_single.value();
+  if (ps.hide_poly_single) {
+    return !ps.hide_poly_single.value();
   }
-  if (ps->hide_poly_eval) {
-    return !ps->hide_poly_eval[face_i];
+  if (ps.hide_poly_eval) {
+    return !ps.hide_poly_eval[face_i];
   }
   return true;
 }
@@ -4385,19 +4388,19 @@ struct ProjPaintFaceCoSS {
 
 static void proj_paint_face_coSS_init(const ProjPaintState *ps,
                                       const int3 &corner_tri,
-                                      ProjPaintFaceCoSS *coSS)
+                                      ProjPaintFaceCoSS &coSS)
 {
   const int vert_tri[3] = {PS_CORNER_TRI_AS_VERT_INDEX_3(ps, corner_tri)};
-  coSS->v1 = ps->screenCoords[vert_tri[0]];
-  coSS->v2 = ps->screenCoords[vert_tri[1]];
-  coSS->v3 = ps->screenCoords[vert_tri[2]];
+  coSS.v1 = ps->screenCoords[vert_tri[0]];
+  coSS.v2 = ps->screenCoords[vert_tri[1]];
+  coSS.v3 = ps->screenCoords[vert_tri[2]];
 }
 
 /* Return true if face should be culled, false otherwise */
-static bool project_paint_flt_max_cull(const ProjPaintState *ps, const ProjPaintFaceCoSS *coSS)
+static bool project_paint_flt_max_cull(const ProjPaintState &ps, const ProjPaintFaceCoSS &coSS)
 {
-  if (!ps->is_ortho) {
-    if (coSS->v1[0] == FLT_MAX || coSS->v2[0] == FLT_MAX || coSS->v3[0] == FLT_MAX) {
+  if (!ps.is_ortho) {
+    if (coSS.v1[0] == FLT_MAX || coSS.v2[0] == FLT_MAX || coSS.v3[0] == FLT_MAX) {
       return true;
     }
   }
@@ -4406,21 +4409,21 @@ static bool project_paint_flt_max_cull(const ProjPaintState *ps, const ProjPaint
 
 #ifdef PROJ_DEBUG_WINCLIP
 /* Return true if face should be culled, false otherwise */
-static bool project_paint_winclip(const ProjPaintState *ps, const ProjPaintFaceCoSS *coSS)
+static bool project_paint_winclip(const ProjPaintState &ps, const ProjPaintFaceCoSS &coSS)
 {
   /* ignore faces outside the view */
-  return ((ps->source != PROJ_SRC_VIEW_FILL) &&
-          ((coSS->v1[0] < ps->screenMin[0] && coSS->v2[0] < ps->screenMin[0] &&
-            coSS->v3[0] < ps->screenMin[0]) ||
+  return ((ps.source != PROJ_SRC_VIEW_FILL) &&
+          ((coSS.v1[0] < ps.screenMin[0] && coSS.v2[0] < ps.screenMin[0] &&
+            coSS.v3[0] < ps.screenMin[0]) ||
 
-           (coSS->v1[0] > ps->screenMax[0] && coSS->v2[0] > ps->screenMax[0] &&
-            coSS->v3[0] > ps->screenMax[0]) ||
+           (coSS.v1[0] > ps.screenMax[0] && coSS.v2[0] > ps.screenMax[0] &&
+            coSS.v3[0] > ps.screenMax[0]) ||
 
-           (coSS->v1[1] < ps->screenMin[1] && coSS->v2[1] < ps->screenMin[1] &&
-            coSS->v3[1] < ps->screenMin[1]) ||
+           (coSS.v1[1] < ps.screenMin[1] && coSS.v2[1] < ps.screenMin[1] &&
+            coSS.v3[1] < ps.screenMin[1]) ||
 
-           (coSS->v1[1] > ps->screenMax[1] && coSS->v2[1] > ps->screenMax[1] &&
-            coSS->v3[1] > ps->screenMax[1])));
+           (coSS.v1[1] > ps.screenMax[1] && coSS.v2[1] > ps.screenMax[1] &&
+            coSS.v3[1] > ps.screenMax[1])));
 }
 #endif /* PROJ_DEBUG_WINCLIP */
 
@@ -4430,18 +4433,18 @@ struct PrepareImageEntry {
   ImageUser iuser;
 };
 
-static void project_paint_build_proj_ima(ProjPaintState *ps,
+static void project_paint_build_proj_ima(ProjPaintState &ps,
                                          MemArena *arena,
-                                         ListBaseT<PrepareImageEntry> *used_images)
+                                         ListBaseT<PrepareImageEntry> &used_images)
 {
   ProjPaintImage *projIma;
   PrepareImageEntry *entry;
 
   /* build an array of images we use */
-  projIma = ps->projImages = static_cast<ProjPaintImage *>(
-      BLI_memarena_alloc(arena, sizeof(ProjPaintImage) * ps->image_tot));
+  projIma = ps.projImages = static_cast<ProjPaintImage *>(
+      BLI_memarena_alloc(arena, sizeof(ProjPaintImage) * ps.image_tot));
 
-  for (entry = used_images->first(); entry; entry = entry->next, projIma++) {
+  for (entry = used_images.first(); entry; entry = entry->next, projIma++) {
     projIma->iuser = entry->iuser;
     int size;
     projIma->ima = entry->ima;
@@ -4477,7 +4480,7 @@ struct PrepareImageState {
  * Return the index of `tpage` & `tile` in `used_images`,
  * adding it when not found, -1 when the image has no buffer.
  */
-static int project_paint_prepare_image_index(ProjPaintState *ps,
+static int project_paint_prepare_image_index(ProjPaintState &ps,
                                              ListBaseT<PrepareImageEntry> &used_images,
                                              Image *tpage,
                                              const int tile,
@@ -4488,24 +4491,24 @@ static int project_paint_prepare_image_index(ProjPaintState *ps,
   }
 
   int image_index = 0;
-  for (PrepareImageEntry *e = used_images.first(); e; e = e->next, image_index++) {
+  for (const PrepareImageEntry *e = used_images.first(); e; e = e->next, image_index++) {
     if (e->ima == tpage && e->iuser.tile == tile) {
       break;
     }
   }
 
-  if (image_index == ps->image_tot) {
+  if (image_index == ps.image_tot) {
     /* XXX get appropriate ImageUser instead */
     ImageUser iuser;
-    BKE_imageuser_default(&iuser);
+    BKE_imageuser_default(iuser);
     iuser.tile = tile;
     iuser.framenr = tpage->lastframe;
     if (BKE_image_has_ibuf(tpage, &iuser)) {
-      PrepareImageEntry *e = MEM_new<PrepareImageEntry>("PrepareImageEntry");
-      e->ima = tpage;
-      e->iuser = iuser;
-      BLI_addtail(&used_images, e);
-      ps->image_tot++;
+      PrepareImageEntry &e = *MEM_new<PrepareImageEntry>("PrepareImageEntry");
+      e.ima = tpage;
+      e.iuser = iuser;
+      BLI_addtail(&used_images, &e);
+      ps.image_tot++;
     }
     else {
       image_index = -1;
@@ -4518,39 +4521,39 @@ static int project_paint_prepare_image_index(ProjPaintState *ps,
   return image_index;
 }
 
-static void project_paint_prepare_all_faces(ProjPaintState *ps,
+static void project_paint_prepare_all_faces(ProjPaintState &ps,
                                             MemArena *arena,
-                                            const ProjPaintFaceLookup *face_lookup,
-                                            ProjPaintLayerClone *layer_clone,
+                                            const ProjPaintFaceLookup &face_lookup,
+                                            ProjPaintLayerClone &layer_clone,
                                             const float2 *uv_map_base,
                                             const bool is_multi_view)
 {
-  const bke::AttributeAccessor attributes = ps->mesh_eval->attributes();
-  const StringRef active_uv_name = ps->mesh_eval->active_uv_map_name();
+  const bke::AttributeAccessor attributes = ps.mesh_eval->attributes();
+  const StringRef active_uv_name = ps.mesh_eval->active_uv_map_name();
   /* Image Vars - keep track of images we have used */
   ListBaseT<PrepareImageEntry> used_images = {nullptr};
 
   PrepareImageState image_state;
   Image *tpage;
-  TexPaintSlot *slot_last = nullptr;
+  const TexPaintSlot *slot_last = nullptr;
   TexPaintSlot *slot = nullptr;
   int tile;
   int tri_index;
   int prev_poly = -1;
-  const Span<int3> corner_tris = ps->corner_tris_eval;
-  const Span<int> tri_faces = ps->corner_tri_faces_eval;
+  const Span<int3> corner_tris = ps.corner_tris_eval;
+  const Span<int> tri_faces = ps.corner_tri_faces_eval;
 
   std::optional<float2> single_value;
 
-  BLI_assert(ps->image_tot == 0);
+  BLI_assert(ps.image_tot == 0);
 
-  for (tri_index = 0; tri_index < ps->corner_tris_eval.size(); tri_index++) {
+  for (tri_index = 0; tri_index < ps.corner_tris_eval.size(); tri_index++) {
     bool is_face_paintable;
     bool skip_tri = false;
 
     is_face_paintable = project_paint_check_face_paintable(ps, face_lookup, tri_index);
 
-    if (!ps->do_stencil_brush) {
+    if (!ps.do_stencil_brush) {
       slot = project_paint_face_paint_slot(ps, tri_index);
       /* all faces should have a valid slot, reassert here */
       if (slot == nullptr) {
@@ -4564,7 +4567,7 @@ static void project_paint_prepare_all_faces(ProjPaintState *ps,
             }
           }
         }
-        tpage = ps->canvas_ima;
+        tpage = ps.canvas_ima;
       }
       else {
         if (slot != slot_last) {
@@ -4605,7 +4608,7 @@ static void project_paint_prepare_all_faces(ProjPaintState *ps,
         }
 
         /* Don't allow using the same image for painting and stenciling. */
-        if (slot->ima == ps->stencil_ima) {
+        if (slot->ima == ps.stencil_ima) {
           /* Delay continuing the loop until after loop_uvs and bleed faces are initialized.
            * While this shouldn't be used, face-winding reads all faces.
            * It's less trouble to set all faces to valid UVs,
@@ -4619,21 +4622,21 @@ static void project_paint_prepare_all_faces(ProjPaintState *ps,
       }
     }
     else {
-      tpage = ps->stencil_ima;
+      tpage = ps.stencil_ima;
     }
     BLI_assert(uv_map_base != nullptr || single_value.has_value());
 
     if (single_value.has_value()) {
-      ps->poly_to_loop_uv_single = single_value;
+      ps.poly_to_loop_uv_single = single_value;
       tile = project_paint_face_paint_tile(tpage, single_value.value());
     }
     else {
-      ps->poly_to_loop_uv[tri_faces[tri_index]] = uv_map_base;
+      ps.poly_to_loop_uv[tri_faces[tri_index]] = uv_map_base;
       tile = project_paint_face_paint_tile(tpage, uv_map_base[corner_tris[tri_index][0]]);
     }
 
 #ifndef PROJ_DEBUG_NOSEAMBLEED
-    project_paint_bleed_add_face_user(ps, arena, corner_tris[tri_index], tri_index);
+    project_paint_bleed_add_face_user(&ps, arena, corner_tris[tri_index], tri_index);
 #endif
 
     if (skip_tri || project_paint_clone_face_skip(ps, layer_clone, slot, tri_index)) {
@@ -4656,28 +4659,28 @@ static void project_paint_prepare_all_faces(ProjPaintState *ps,
      * see #project_paint_delayed_face_init() below. */
     {
       ProjPaintFaceCoSS coSS;
-      proj_paint_face_coSS_init(ps, corner_tris[tri_index], &coSS);
+      proj_paint_face_coSS_init(&ps, corner_tris[tri_index], coSS);
 
-      if (project_paint_flt_max_cull(ps, &coSS)) {
+      if (project_paint_flt_max_cull(ps, coSS)) {
         continue;
       }
 
 #ifdef PROJ_DEBUG_WINCLIP
-      if (project_paint_winclip(ps, &coSS)) {
+      if (project_paint_winclip(ps, coSS)) {
         continue;
       }
 
 #endif  // PROJ_DEBUG_WINCLIP
 
       /* Back-face culls individual triangles but mask normal will use face. */
-      if (ps->do_backfacecull) {
-        if (ps->do_mask_normal) {
+      if (ps.do_backfacecull) {
+        if (ps.do_mask_normal) {
           if (prev_poly != tri_faces[tri_index]) {
             bool culled = true;
-            const IndexRange poly = ps->faces_eval[tri_faces[tri_index]];
+            const IndexRange poly = ps.faces_eval[tri_faces[tri_index]];
             prev_poly = tri_faces[tri_index];
             for (const int corner : poly) {
-              if (!(ps->vertFlags[ps->corner_verts_eval[corner]] & PROJ_VERT_CULL)) {
+              if (!(ps.vertFlags[ps.corner_verts_eval[corner]] & PROJ_VERT_CULL)) {
                 culled = false;
                 break;
               }
@@ -4693,7 +4696,7 @@ static void project_paint_prepare_all_faces(ProjPaintState *ps,
           }
         }
         else {
-          if ((line_point_side_v2(coSS.v1, coSS.v2, coSS.v3) < 0.0f) != ps->is_flip_object) {
+          if ((line_point_side_v2(coSS.v1, coSS.v2, coSS.v3) < 0.0f) != ps.is_flip_object) {
             continue;
           }
         }
@@ -4707,13 +4710,13 @@ static void project_paint_prepare_all_faces(ProjPaintState *ps,
     if (image_index != -1) {
       /* Initialize the faces screen pixels */
       /* Add this to a list to initialize later */
-      project_paint_delayed_face_init(ps, corner_tris[tri_index], tri_index);
+      project_paint_delayed_face_init(&ps, corner_tris[tri_index], tri_index);
     }
   }
 
   /* Build an array of images we use. */
-  if (ps->is_shared_user == false) {
-    project_paint_build_proj_ima(ps, arena, &used_images);
+  if (ps.is_shared_user == false) {
+    project_paint_build_proj_ima(ps, arena, used_images);
   }
 
   /* we have built the array, discard the linked list */
@@ -4722,7 +4725,7 @@ static void project_paint_prepare_all_faces(ProjPaintState *ps,
 
 /* run once per stroke before projection painting */
 static void project_paint_begin(const bContext *C,
-                                ProjPaintState *ps,
+                                ProjPaintState &ps,
                                 const bool is_multi_view,
                                 const char symmetry_flag)
 {
@@ -4733,62 +4736,62 @@ static void project_paint_begin(const bContext *C,
   /* At the moment this is just ps->arena_mt[0], but use this to show were not multi-threading. */
   MemArena *arena;
 
-  const int diameter = BKE_brush_size_get(ps->paint, ps->brush);
+  const int diameter = BKE_brush_size_get(*ps.paint, ps.brush);
 
   bool reset_threads = false;
 
   /* ---- end defines ---- */
 
-  if (ps->source == PROJ_SRC_VIEW) {
+  if (ps.source == PROJ_SRC_VIEW) {
     /* faster clipping lookups */
-    ED_view3d_clipping_local(ps->rv3d, ps->ob->object_to_world().ptr());
+    ED_view3d_clipping_local(*ps.rv3d, ps.ob->object_to_world().ptr());
   }
 
-  const Mesh &mesh_orig = *id_cast<const Mesh *>(ps->ob->data);
+  const Mesh &mesh_orig = *id_cast<const Mesh *>(ps.ob->data);
 
-  ps->do_face_sel = ((mesh_orig.editflag & ME_EDIT_PAINT_FACE_SEL) != 0);
-  ps->is_flip_object = (ps->ob->transflag & OB_NEG_SCALE) != 0;
+  ps.do_face_sel = ((mesh_orig.editflag & ME_EDIT_PAINT_FACE_SEL) != 0);
+  ps.is_flip_object = (ps.ob->transflag & OB_NEG_SCALE) != 0;
 
   /* paint onto the derived mesh */
-  if (ps->is_shared_user == false) {
+  if (ps.is_shared_user == false) {
     if (!proj_paint_state_mesh_eval_init(C, ps)) {
       return;
     }
   }
 
-  const bke::AttributeAccessor attributes = ps->mesh_eval->attributes();
+  const bke::AttributeAccessor attributes = ps.mesh_eval->attributes();
 
-  proj_paint_face_lookup_init(ps, &face_lookup);
-  proj_paint_layer_clone_init(ps, &layer_clone);
+  proj_paint_face_lookup_init(ps, face_lookup);
+  proj_paint_layer_clone_init(ps, layer_clone);
 
-  if (ps->do_layer_stencil || ps->do_stencil_brush) {
+  if (ps.do_layer_stencil || ps.do_stencil_brush) {
     if (const bke::GAttributeReader attr = attributes.lookup(mesh_orig.stencil_uv_map_attribute)) {
       if (attr.domain == bke::AttrDomain::Corner && attr.varray.type().is<float2>()) {
         if (attr.varray.is_span()) {
-          ps->uv_map_stencil_eval = attr.varray.get_internal_span().typed<float2>().data();
+          ps.uv_map_stencil_eval = attr.varray.get_internal_span().typed<float2>().data();
         }
       }
     }
 
-    if (ps->uv_map_stencil_eval == nullptr) {
+    if (ps.uv_map_stencil_eval == nullptr) {
       /* get active instead */
       if (const bke::GAttributeReader attr = attributes.lookup(mesh_orig.active_uv_map_name())) {
         if (attr.domain == bke::AttrDomain::Corner && attr.varray.type().is<float2>()) {
           if (attr.varray.is_span()) {
-            ps->uv_map_stencil_eval = attr.varray.get_internal_span().typed<float2>().data();
+            ps.uv_map_stencil_eval = attr.varray.get_internal_span().typed<float2>().data();
           }
         }
       }
     }
 
-    if (ps->do_stencil_brush) {
-      uv_map_base = ps->uv_map_stencil_eval;
+    if (ps.do_stencil_brush) {
+      uv_map_base = ps.uv_map_stencil_eval;
     }
   }
 
   /* when using sub-surface or multi-resolution,
    * mesh-data arrays are thrown away, we need to keep a copy. */
-  if (ps->is_shared_user == false) {
+  if (ps.is_shared_user == false) {
     proj_paint_state_cavity_init(ps);
   }
 
@@ -4799,162 +4802,160 @@ static void project_paint_begin(const bContext *C,
   proj_paint_state_screen_coords_init(ps, diameter);
 
   /* only for convenience */
-  ps->screen_width = ps->screenMax[0] - ps->screenMin[0];
-  ps->screen_height = ps->screenMax[1] - ps->screenMin[1];
+  ps.screen_width = ps.screenMax[0] - ps.screenMin[0];
+  ps.screen_height = ps.screenMax[1] - ps.screenMin[1];
 
-  ps->buckets_x = int(ps->screen_width / (float(diameter) / PROJ_BUCKET_BRUSH_DIV));
-  ps->buckets_y = int(ps->screen_height / (float(diameter) / PROJ_BUCKET_BRUSH_DIV));
+  ps.buckets_x = int(ps.screen_width / (float(diameter) / PROJ_BUCKET_BRUSH_DIV));
+  ps.buckets_y = int(ps.screen_height / (float(diameter) / PROJ_BUCKET_BRUSH_DIV));
 
   // printf("\tscreenspace bucket division x:%d y:%d\n", ps->buckets_x, ps->buckets_y);
 
-  if (ps->buckets_x > PROJ_BUCKET_RECT_MAX || ps->buckets_y > PROJ_BUCKET_RECT_MAX) {
+  if (ps.buckets_x > PROJ_BUCKET_RECT_MAX || ps.buckets_y > PROJ_BUCKET_RECT_MAX) {
     reset_threads = true;
   }
 
   /* Really high values could cause problems since it has to allocate a few
    * `(ps->buckets_x * ps->buckets_y)` sized arrays. */
-  CLAMP(ps->buckets_x, PROJ_BUCKET_RECT_MIN, PROJ_BUCKET_RECT_MAX);
-  CLAMP(ps->buckets_y, PROJ_BUCKET_RECT_MIN, PROJ_BUCKET_RECT_MAX);
+  CLAMP(ps.buckets_x, PROJ_BUCKET_RECT_MIN, PROJ_BUCKET_RECT_MAX);
+  CLAMP(ps.buckets_y, PROJ_BUCKET_RECT_MIN, PROJ_BUCKET_RECT_MAX);
 
-  ps->bucketRect = MEM_new_array_zeroed<LinkNode *>(ps->buckets_x * ps->buckets_y,
-                                                    "paint-bucketRect");
-  ps->bucketFaces = MEM_new_array_zeroed<LinkNode *>(ps->buckets_x * ps->buckets_y,
-                                                     "paint-bucketFaces");
+  ps.bucketRect = MEM_new_array_zeroed<LinkNode *>(ps.buckets_x * ps.buckets_y,
+                                                   "paint-bucketRect");
+  ps.bucketFaces = MEM_new_array_zeroed<LinkNode *>(ps.buckets_x * ps.buckets_y,
+                                                    "paint-bucketFaces");
 
-  ps->bucketFlags = MEM_new_array_zeroed<uchar>(ps->buckets_x * ps->buckets_y,
-                                                "paint-bucketFaces");
+  ps.bucketFlags = MEM_new_array_zeroed<uchar>(ps.buckets_x * ps.buckets_y, "paint-bucketFaces");
 #ifndef PROJ_DEBUG_NOSEAMBLEED
-  if (ps->is_shared_user == false) {
+  if (ps.is_shared_user == false) {
     proj_paint_state_seam_bleed_init(ps);
   }
 #endif
 
   proj_paint_state_thread_init(ps, reset_threads);
-  arena = ps->arena_mt[0];
+  arena = ps.arena_mt[0];
 
   proj_paint_state_vert_flags_init(ps);
 
-  project_paint_prepare_all_faces(
-      ps, arena, &face_lookup, &layer_clone, uv_map_base, is_multi_view);
+  project_paint_prepare_all_faces(ps, arena, face_lookup, layer_clone, uv_map_base, is_multi_view);
 }
 
-static void paint_proj_begin_clone(ProjPaintState *ps, const float mouse[2])
+static void paint_proj_begin_clone(ProjPaintState &ps, const float mouse[2])
 {
   /* setup clone offset */
-  if (ps->brush_type == IMAGE_PAINT_BRUSH_TYPE_CLONE) {
+  if (ps.brush_type == IMAGE_PAINT_BRUSH_TYPE_CLONE) {
     float projCo[4];
-    copy_v3_v3(projCo, ps->scene->cursor.location);
-    mul_m4_v3(ps->obmat_imat, projCo);
+    copy_v3_v3(projCo, ps.scene->cursor.location);
+    mul_m4_v3(ps.obmat_imat, projCo);
 
     projCo[3] = 1.0f;
-    mul_m4_v4(ps->projectMat, projCo);
-    ps->cloneOffset[0] = mouse[0] -
-                         (float(ps->winx * 0.5f) + (ps->winx * 0.5f) * projCo[0] / projCo[3]);
-    ps->cloneOffset[1] = mouse[1] -
-                         (float(ps->winy * 0.5f) + (ps->winy * 0.5f) * projCo[1] / projCo[3]);
+    mul_m4_v4(ps.projectMat, projCo);
+    ps.cloneOffset[0] = mouse[0] -
+                        (float(ps.winx * 0.5f) + (ps.winx * 0.5f) * projCo[0] / projCo[3]);
+    ps.cloneOffset[1] = mouse[1] -
+                        (float(ps.winy * 0.5f) + (ps.winy * 0.5f) * projCo[1] / projCo[3]);
   }
 }
 
-static void project_paint_end(ProjPaintState *ps)
+static void project_paint_end(ProjPaintState &ps)
 {
   int a;
 
   /* dereference used image buffers */
-  if (ps->is_shared_user == false) {
+  if (ps.is_shared_user == false) {
     ProjPaintImage *projIma;
-    for (a = 0, projIma = ps->projImages; a < ps->image_tot; a++, projIma++) {
+    for (a = 0, projIma = ps.projImages; a < ps.image_tot; a++, projIma++) {
       BKE_image_release_ibuf(projIma->ima, projIma->ibuf, nullptr);
       DEG_id_tag_update(&projIma->ima->id, 0);
     }
   }
 
-  if (ps->reproject_ibuf_free_float) {
-    IMB_free_float_pixels(ps->reproject_ibuf);
+  if (ps.reproject_ibuf_free_float) {
+    IMB_free_float_pixels(ps.reproject_ibuf);
   }
-  if (ps->reproject_ibuf_free_uchar) {
-    IMB_free_byte_pixels(ps->reproject_ibuf);
+  if (ps.reproject_ibuf_free_uchar) {
+    IMB_free_byte_pixels(ps.reproject_ibuf);
   }
-  BKE_image_release_ibuf(ps->reproject_image, ps->reproject_ibuf, nullptr);
+  BKE_image_release_ibuf(ps.reproject_image, ps.reproject_ibuf, nullptr);
 
-  MEM_delete(ps->screenCoords);
-  MEM_delete(ps->bucketRect);
-  MEM_delete(ps->bucketFaces);
-  MEM_delete(ps->bucketFlags);
+  MEM_delete(ps.screenCoords);
+  MEM_delete(ps.bucketRect);
+  MEM_delete(ps.bucketFaces);
+  MEM_delete(ps.bucketFlags);
 
-  if (ps->is_shared_user == false) {
-    if (ps->mat_array != nullptr) {
-      MEM_delete(ps->mat_array);
+  if (ps.is_shared_user == false) {
+    if (ps.mat_array != nullptr) {
+      MEM_delete(ps.mat_array);
     }
 
     /* must be set for non-shared */
-    BLI_assert(ps->poly_to_loop_uv || ps->poly_to_loop_uv_single || ps->is_shared_user);
-    if (ps->poly_to_loop_uv) {
-      MEM_delete(ps->poly_to_loop_uv);
+    BLI_assert(ps.poly_to_loop_uv || ps.poly_to_loop_uv_single || ps.is_shared_user);
+    if (ps.poly_to_loop_uv) {
+      MEM_delete(ps.poly_to_loop_uv);
     }
 
-    if (ps->do_layer_clone) {
-      MEM_delete(ps->poly_to_loop_uv_clone);
+    if (ps.do_layer_clone) {
+      MEM_delete(ps.poly_to_loop_uv_clone);
     }
-    if (ps->thread_tot > 1) {
-      BLI_spin_end(ps->tile_lock);
+    if (ps.thread_tot > 1) {
+      BLI_spin_end(ps.tile_lock);
       /* The void cast is needed when building without TBB. */
-      MEM_delete_void((void *)ps->tile_lock);
+      MEM_delete_void((void *)ps.tile_lock);
     }
 
 #ifndef PROJ_DEBUG_NOSEAMBLEED
-    if (ps->seam_bleed_px > 0.0f) {
-      MEM_delete(ps->vertFaces);
-      MEM_delete(ps->faceSeamFlags);
-      MEM_delete(ps->faceWindingFlags);
-      MEM_delete(ps->loopSeamData);
-      MEM_delete(ps->vertSeams);
+    if (ps.seam_bleed_px > 0.0f) {
+      MEM_delete(ps.vertFaces);
+      MEM_delete(ps.faceSeamFlags);
+      MEM_delete(ps.faceWindingFlags);
+      MEM_delete(ps.loopSeamData);
+      MEM_delete(ps.vertSeams);
     }
 #endif
 
-    if (ps->do_mask_cavity) {
-      MEM_delete(ps->cavities);
+    if (ps.do_mask_cavity) {
+      MEM_delete(ps.cavities);
     }
 
-    ps->mesh_eval = nullptr;
+    ps.mesh_eval = nullptr;
   }
 
-  if (ps->blurkernel) {
-    paint_delete_blur_kernel(ps->blurkernel);
-    MEM_delete(ps->blurkernel);
+  if (ps.blurkernel) {
+    paint_delete_blur_kernel(*ps.blurkernel);
+    MEM_delete(ps.blurkernel);
   }
 
-  if (ps->vertFlags) {
-    MEM_delete(ps->vertFlags);
+  if (ps.vertFlags) {
+    MEM_delete(ps.vertFlags);
   }
 
-  for (a = 0; a < ps->thread_tot; a++) {
-    BLI_memarena_free(ps->arena_mt[a]);
+  for (a = 0; a < ps.thread_tot; a++) {
+    BLI_memarena_free(ps.arena_mt[a]);
   }
 }
 
 /* 1 = an undo, -1 is a redo. */
-static void partial_redraw_single_init(ImagePaintPartialRedraw *pr)
+static void partial_redraw_single_init(ImagePaintPartialRedraw &pr)
 {
-  BLI_rcti_init_minmax(&pr->dirty_region);
+  BLI_rcti_init_minmax(pr.dirty_region);
 }
 
 static void partial_redraw_array_init(ImagePaintPartialRedraw *pr)
 {
   int tot = PROJ_BOUNDBOX_SQUARED;
   while (tot--) {
-    partial_redraw_single_init(pr);
+    partial_redraw_single_init(*pr);
     pr++;
   }
 }
 
 static bool partial_redraw_array_merge(ImagePaintPartialRedraw *pr,
-                                       ImagePaintPartialRedraw *pr_other,
+                                       const ImagePaintPartialRedraw *pr_other,
                                        int tot)
 {
   bool touch = false;
   while (tot--) {
-    BLI_rcti_do_minmax_rcti(&pr->dirty_region, &pr_other->dirty_region);
-    if (!BLI_rcti_is_empty(&pr->dirty_region)) {
+    BLI_rcti_do_minmax_rcti(pr->dirty_region, pr_other->dirty_region);
+    if (!BLI_rcti_is_empty(pr->dirty_region)) {
       touch = true;
     }
 
@@ -4966,25 +4967,25 @@ static bool partial_redraw_array_merge(ImagePaintPartialRedraw *pr,
 }
 
 /* Loop over all images on this mesh and update any we have touched */
-static bool project_image_refresh_tagged(ProjPaintState *ps)
+static bool project_image_refresh_tagged(ProjPaintState &ps)
 {
   ImagePaintPartialRedraw *pr;
   ProjPaintImage *projIma;
   int a, i;
   bool redraw = false;
 
-  for (a = 0, projIma = ps->projImages; a < ps->image_tot; a++, projIma++) {
+  for (a = 0, projIma = ps.projImages; a < ps.image_tot; a++, projIma++) {
     if (projIma->touch) {
       /* look over each bound cell */
       for (i = 0; i < PROJ_BOUNDBOX_SQUARED; i++) {
         pr = &(projIma->partRedrawRect[i]);
-        if (BLI_rcti_is_valid(&pr->dirty_region)) {
-          set_imapaintpartial(pr);
+        if (BLI_rcti_is_valid(pr->dirty_region)) {
+          set_imapaintpartial(*pr);
           imapaint_image_update(projIma->ibuf);
           redraw = true;
         }
 
-        partial_redraw_single_init(pr);
+        partial_redraw_single_init(*pr);
       }
 
       /* clear for reuse */
@@ -4996,11 +4997,11 @@ static bool project_image_refresh_tagged(ProjPaintState *ps)
 }
 
 /* run this per painting onto each mouse location */
-static bool project_bucket_iter_init(ProjPaintState *ps, const float mval_f[2])
+static bool project_bucket_iter_init(ProjPaintState &ps, const float mval_f[2])
 {
-  if (ps->source == PROJ_SRC_VIEW) {
+  if (ps.source == PROJ_SRC_VIEW) {
     float min_brush[2], max_brush[2];
-    const float radius = ps->brush_size;
+    const float radius = ps.brush_size;
 
     /* so we don't have a bucket bounds that is way too small to paint into */
 #if 0
@@ -5017,49 +5018,49 @@ static bool project_bucket_iter_init(ProjPaintState *ps, const float mval_f[2])
     max_brush[1] = mval_f[1] + radius;
 
     /* offset to make this a valid bucket index */
-    project_paint_bucket_bounds(ps, min_brush, max_brush, ps->bucketMin, ps->bucketMax);
+    project_paint_bucket_bounds(ps, min_brush, max_brush, ps.bucketMin, ps.bucketMax);
 
     /* mouse outside the model areas? */
-    if (ps->bucketMin[0] == ps->bucketMax[0] || ps->bucketMin[1] == ps->bucketMax[1]) {
+    if (ps.bucketMin[0] == ps.bucketMax[0] || ps.bucketMin[1] == ps.bucketMax[1]) {
       return false;
     }
   }
   else { /* reproject: PROJ_SRC_* */
-    ps->bucketMin[0] = 0;
-    ps->bucketMin[1] = 0;
+    ps.bucketMin[0] = 0;
+    ps.bucketMin[1] = 0;
 
-    ps->bucketMax[0] = ps->buckets_x;
-    ps->bucketMax[1] = ps->buckets_y;
+    ps.bucketMax[0] = ps.buckets_x;
+    ps.bucketMax[1] = ps.buckets_y;
   }
 
-  ps->context_bucket_index.store(ps->bucketMin[0] + ps->bucketMin[1] * ps->buckets_x);
+  ps.context_bucket_index.store(ps.bucketMin[0] + ps.bucketMin[1] * ps.buckets_x);
   return true;
 }
 
-static bool project_bucket_iter_next(ProjPaintState *ps,
-                                     int *bucket_index,
-                                     rctf *bucket_bounds,
+static bool project_bucket_iter_next(ProjPaintState &ps,
+                                     int &bucket_index,
+                                     rctf &bucket_bounds,
                                      const float mval[2])
 {
-  const int diameter = 2 * ps->brush_size;
+  const int diameter = 2 * ps.brush_size;
 
-  const int max_bucket_idx = ps->bucketMax[0] + (ps->bucketMax[1] - 1) * ps->buckets_x;
+  const int max_bucket_idx = ps.bucketMax[0] + (ps.bucketMax[1] - 1) * ps.buckets_x;
 
-  for (int bidx = ps->context_bucket_index.fetch_add(1); bidx < max_bucket_idx;
-       bidx = ps->context_bucket_index.fetch_add(1))
+  for (int bidx = ps.context_bucket_index.fetch_add(1); bidx < max_bucket_idx;
+       bidx = ps.context_bucket_index.fetch_add(1))
   {
-    const int bucket_y = bidx / ps->buckets_x;
-    const int bucket_x = bidx - (bucket_y * ps->buckets_x);
+    const int bucket_y = bidx / ps.buckets_x;
+    const int bucket_x = bidx - (bucket_y * ps.buckets_x);
 
-    BLI_assert(bucket_y >= ps->bucketMin[1] && bucket_y < ps->bucketMax[1]);
-    if (bucket_x >= ps->bucketMin[0] && bucket_x < ps->bucketMax[0]) {
+    BLI_assert(bucket_y >= ps.bucketMin[1] && bucket_y < ps.bucketMax[1]);
+    if (bucket_x >= ps.bucketMin[0] && bucket_x < ps.bucketMax[0]) {
       /* Use bucket_bounds for #project_bucket_isect_circle and #project_bucket_init. */
       project_bucket_bounds(ps, bucket_x, bucket_y, bucket_bounds);
 
-      if ((ps->source != PROJ_SRC_VIEW) ||
+      if ((ps.source != PROJ_SRC_VIEW) ||
           project_bucket_isect_circle(mval, float(diameter * diameter), bucket_bounds))
       {
-        *bucket_index = bidx;
+        bucket_index = bidx;
 
         return true;
       }
@@ -5088,10 +5089,10 @@ struct ProjectHandle {
   ImagePool *pool;
 };
 
-static void do_projectpaint_clone(ProjPaintState *ps, ProjPixel *projPixel, float mask)
+static void do_projectpaint_clone(ProjPaintState &ps, ProjPixel &projPixel, float mask)
 {
-  uint8_t *data = ps->projImages[projPixel->image_index].byte_data_mut + projPixel->pixel_offset;
-  const uchar *clone_pt = (reinterpret_cast<ProjPixelClone *>(projPixel))->clonepx.ch;
+  uint8_t *data = ps.projImages[projPixel.image_index].byte_data_mut + projPixel.pixel_offset;
+  const uchar *clone_pt = (reinterpret_cast<ProjPixelClone *>(&projPixel))->clonepx.ch;
 
   if (clone_pt[3]) {
     uchar clone_rgba[4];
@@ -5101,30 +5102,30 @@ static void do_projectpaint_clone(ProjPaintState *ps, ProjPixel *projPixel, floa
     clone_rgba[2] = clone_pt[2];
     clone_rgba[3] = uchar(clone_pt[3] * mask);
 
-    if (ps->do_masking) {
-      IMB_blend_color_byte(data, projPixel->origColor.ch_pt, clone_rgba, IMB_BlendMode(ps->blend));
+    if (ps.do_masking) {
+      IMB_blend_color_byte(data, projPixel.origColor.ch_pt, clone_rgba, IMB_BlendMode(ps.blend));
     }
     else {
-      IMB_blend_color_byte(data, data, clone_rgba, IMB_BlendMode(ps->blend));
+      IMB_blend_color_byte(data, data, clone_rgba, IMB_BlendMode(ps.blend));
     }
   }
 }
 
-static void do_projectpaint_clone_f(ProjPaintState *ps, ProjPixel *projPixel, float mask)
+static void do_projectpaint_clone_f(ProjPaintState &ps, ProjPixel &projPixel, float mask)
 {
-  float *data = ps->projImages[projPixel->image_index].float_data_mut + projPixel->pixel_offset;
-  const float *clone_pt = (reinterpret_cast<ProjPixelClone *>(projPixel))->clonepx.f;
+  float *data = ps.projImages[projPixel.image_index].float_data_mut + projPixel.pixel_offset;
+  const float *clone_pt = (reinterpret_cast<ProjPixelClone *>(&projPixel))->clonepx.f;
 
   if (clone_pt[3]) {
     float clone_rgba[4];
 
     mul_v4_v4fl(clone_rgba, clone_pt, mask);
 
-    if (ps->do_masking) {
-      IMB_blend_color_float(data, projPixel->origColor.f_pt, clone_rgba, IMB_BlendMode(ps->blend));
+    if (ps.do_masking) {
+      IMB_blend_color_float(data, projPixel.origColor.f_pt, clone_rgba, IMB_BlendMode(ps.blend));
     }
     else {
-      IMB_blend_color_float(data, data, clone_rgba, IMB_BlendMode(ps->blend));
+      IMB_blend_color_float(data, data, clone_rgba, IMB_BlendMode(ps.blend));
     }
   }
 }
@@ -5134,15 +5135,15 @@ static void do_projectpaint_clone_f(ProjPaintState *ps, ProjPixel *projPixel, fl
  * accumulation of color greater than 'projPixel->mask' however in the case of smear its not
  * really that important to be correct as it is with clone and painting
  */
-static void do_projectpaint_smear(ProjPaintState *ps,
-                                  ProjPixel *projPixel,
+static void do_projectpaint_smear(const ProjPaintState &ps,
+                                  ProjPixel &projPixel,
                                   float mask,
                                   MemArena *smearArena,
                                   LinkNode **smearPixels,
                                   const float co[2])
 {
-  const uint8_t *data = ps->projImages[projPixel->image_index].byte_data_mut +
-                        projPixel->pixel_offset;
+  const uint8_t *data = ps.projImages[projPixel.image_index].byte_data_mut +
+                        projPixel.pixel_offset;
   uchar rgba_ub[4];
 
   if (project_paint_PickColor(ps, co, nullptr, rgba_ub, true) == 0) {
@@ -5150,19 +5151,18 @@ static void do_projectpaint_smear(ProjPaintState *ps,
   }
 
   blend_color_interpolate_byte(
-      (reinterpret_cast<ProjPixelClone *>(projPixel))->clonepx.ch, data, rgba_ub, mask);
-  BLI_linklist_prepend_arena(smearPixels, static_cast<void *>(projPixel), smearArena);
+      (reinterpret_cast<ProjPixelClone *>(&projPixel))->clonepx.ch, data, rgba_ub, mask);
+  BLI_linklist_prepend_arena(smearPixels, static_cast<void *>(&projPixel), smearArena);
 }
 
-static void do_projectpaint_smear_f(ProjPaintState *ps,
-                                    ProjPixel *projPixel,
+static void do_projectpaint_smear_f(const ProjPaintState &ps,
+                                    ProjPixel &projPixel,
                                     float mask,
                                     MemArena *smearArena,
                                     LinkNode **smearPixels_f,
                                     const float co[2])
 {
-  const float *data = ps->projImages[projPixel->image_index].float_data_mut +
-                      projPixel->pixel_offset;
+  const float *data = ps.projImages[projPixel.image_index].float_data_mut + projPixel.pixel_offset;
   float rgba[4];
 
   if (project_paint_PickColor(ps, co, rgba, nullptr, true) == 0) {
@@ -5170,34 +5170,34 @@ static void do_projectpaint_smear_f(ProjPaintState *ps,
   }
 
   blend_color_interpolate_float(
-      (reinterpret_cast<ProjPixelClone *>(projPixel))->clonepx.f, data, rgba, mask);
-  BLI_linklist_prepend_arena(smearPixels_f, static_cast<void *>(projPixel), smearArena);
+      (reinterpret_cast<ProjPixelClone *>(&projPixel))->clonepx.f, data, rgba, mask);
+  BLI_linklist_prepend_arena(smearPixels_f, static_cast<void *>(&projPixel), smearArena);
 }
 
-static void do_projectpaint_soften_f(ProjPaintState *ps,
-                                     ProjPixel *projPixel,
+static void do_projectpaint_soften_f(ProjPaintState &ps,
+                                     ProjPixel &projPixel,
                                      float mask,
                                      MemArena *softenArena,
                                      LinkNode **softenPixels)
 {
-  float *data = ps->projImages[projPixel->image_index].float_data_mut + projPixel->pixel_offset;
+  float *data = ps.projImages[projPixel.image_index].float_data_mut + projPixel.pixel_offset;
   float accum_tot = 0.0f;
   int xk, yk;
-  BlurKernel *kernel = ps->blurkernel;
-  float *rgba = projPixel->newColor.f;
+  const BlurKernel &kernel = *ps.blurkernel;
+  float *rgba = projPixel.newColor.f;
 
   /* rather than painting, accumulate surrounding colors */
   zero_v4(rgba);
 
-  for (yk = 0; yk < kernel->side; yk++) {
-    for (xk = 0; xk < kernel->side; xk++) {
+  for (yk = 0; yk < kernel.side; yk++) {
+    for (xk = 0; xk < kernel.side; xk++) {
       float rgba_tmp[4];
       float co_ofs[2] = {2.0f * xk - 1.0f, 2.0f * yk - 1.0f};
 
-      add_v2_v2(co_ofs, projPixel->projCoSS);
+      add_v2_v2(co_ofs, projPixel.projCoSS);
 
       if (project_paint_PickColor(ps, co_ofs, rgba_tmp, nullptr, true)) {
-        float weight = kernel->wdata[xk + yk * kernel->side];
+        float weight = kernel.wdata[xk + yk * kernel.side];
         mul_v4_fl(rgba_tmp, weight);
         add_v4_v4(rgba, rgba_tmp);
         accum_tot += weight;
@@ -5208,14 +5208,14 @@ static void do_projectpaint_soften_f(ProjPaintState *ps,
   if (accum_tot != 0) [[likely]] {
     mul_v4_fl(rgba, 1.0f / accum_tot);
 
-    if (ps->mode == BrushStrokeMode::Invert) {
+    if (ps.mode == BrushStrokeMode::Invert) {
       /* subtract blurred image from normal image gives high pass filter */
       sub_v3_v3v3(rgba, data, rgba);
 
       /* now rgba_ub contains the edge result, but this should be converted to luminance to avoid
        * colored speckles appearing in final image, and also to check for threshold */
       rgba[0] = rgba[1] = rgba[2] = IMB_colormanagement_get_luminance(rgba);
-      if (fabsf(rgba[0]) > ps->brush->sharp_threshold) {
+      if (fabsf(rgba[0]) > ps.brush->sharp_threshold) {
         float alpha = data[3];
         data[3] = rgba[3] = mask;
 
@@ -5231,35 +5231,36 @@ static void do_projectpaint_soften_f(ProjPaintState *ps,
       blend_color_interpolate_float(rgba, data, rgba, mask);
     }
 
-    BLI_linklist_prepend_arena(softenPixels, static_cast<void *>(projPixel), softenArena);
+    BLI_linklist_prepend_arena(softenPixels, static_cast<void *>(&projPixel), softenArena);
   }
 }
 
-static void do_projectpaint_soften(ProjPaintState *ps,
-                                   ProjPixel *projPixel,
+static void do_projectpaint_soften(const ProjPaintState &ps,
+                                   ProjPixel &projPixel,
                                    float mask,
                                    MemArena *softenArena,
                                    LinkNode **softenPixels)
 {
-  uint8_t *data = ps->projImages[projPixel->image_index].byte_data_mut + projPixel->pixel_offset;
+  const uint8_t *data = ps.projImages[projPixel.image_index].byte_data_mut +
+                        projPixel.pixel_offset;
   float accum_tot = 0;
   int xk, yk;
-  BlurKernel *kernel = ps->blurkernel;
+  const BlurKernel &kernel = *ps.blurkernel;
   /* convert to byte after */
   float rgba[4];
 
   /* rather than painting, accumulate surrounding colors */
   zero_v4(rgba);
 
-  for (yk = 0; yk < kernel->side; yk++) {
-    for (xk = 0; xk < kernel->side; xk++) {
+  for (yk = 0; yk < kernel.side; yk++) {
+    for (xk = 0; xk < kernel.side; xk++) {
       float rgba_tmp[4];
       float co_ofs[2] = {2.0f * xk - 1.0f, 2.0f * yk - 1.0f};
 
-      add_v2_v2(co_ofs, projPixel->projCoSS);
+      add_v2_v2(co_ofs, projPixel.projCoSS);
 
       if (project_paint_PickColor(ps, co_ofs, rgba_tmp, nullptr, true)) {
-        float weight = kernel->wdata[xk + yk * kernel->side];
+        float weight = kernel.wdata[xk + yk * kernel.side];
         mul_v4_fl(rgba_tmp, weight);
         add_v4_v4(rgba, rgba_tmp);
         accum_tot += weight;
@@ -5268,11 +5269,11 @@ static void do_projectpaint_soften(ProjPaintState *ps,
   }
 
   if (accum_tot != 0) [[likely]] {
-    uchar *rgba_ub = projPixel->newColor.ch;
+    uchar *rgba_ub = projPixel.newColor.ch;
 
     mul_v4_fl(rgba, 1.0f / accum_tot);
 
-    if (ps->mode == BrushStrokeMode::Invert) {
+    if (ps.mode == BrushStrokeMode::Invert) {
       float rgba_pixel[4];
 
       straight_uchar_to_premul_float(rgba_pixel, data);
@@ -5282,7 +5283,7 @@ static void do_projectpaint_soften(ProjPaintState *ps,
       /* now rgba_ub contains the edge result, but this should be converted to luminance to avoid
        * colored speckles appearing in final image, and also to check for threshold */
       rgba[0] = rgba[1] = rgba[2] = IMB_colormanagement_get_luminance(rgba);
-      if (fabsf(rgba[0]) > ps->brush->sharp_threshold) {
+      if (fabsf(rgba[0]) > ps.brush->sharp_threshold) {
         float alpha = rgba_pixel[3];
         rgba[3] = rgba_pixel[3] = mask;
 
@@ -5300,36 +5301,36 @@ static void do_projectpaint_soften(ProjPaintState *ps,
       premul_float_to_straight_uchar(rgba_ub, rgba);
       blend_color_interpolate_byte(rgba_ub, data, rgba_ub, mask);
     }
-    BLI_linklist_prepend_arena(softenPixels, static_cast<void *>(projPixel), softenArena);
+    BLI_linklist_prepend_arena(softenPixels, static_cast<void *>(&projPixel), softenArena);
   }
 }
 
-static void do_projectpaint_draw(ProjPaintState *ps,
-                                 ProjPixel *projPixel,
+static void do_projectpaint_draw(ProjPaintState &ps,
+                                 const ProjPixel &projPixel,
                                  const float texrgb[3],
                                  float mask,
                                  float dither,
                                  int u,
                                  int v)
 {
-  const ProjPaintImage *img = &ps->projImages[projPixel->image_index];
-  uint8_t *data = ps->projImages[projPixel->image_index].byte_data_mut + projPixel->pixel_offset;
+  const ProjPaintImage &img = ps.projImages[projPixel.image_index];
+  uint8_t *data = ps.projImages[projPixel.image_index].byte_data_mut + projPixel.pixel_offset;
   float rgb[3];
   uchar rgba_ub[4];
 
-  if (ps->is_texbrush) {
-    mul_v3_v3v3(rgb, texrgb, ps->paint_color_linear);
-    if (img->is_srgb) {
+  if (ps.is_texbrush) {
+    mul_v3_v3v3(rgb, texrgb, ps.paint_color_linear);
+    if (img.is_srgb) {
       /* Fast-ish path for sRGB. */
       IMB_colormanagement_scene_linear_to_srgb_v3(rgb, rgb);
     }
-    else if (img->byte_colorspace) {
+    else if (img.byte_colorspace) {
       /* Slow path with arbitrary colorspace. */
-      IMB_colormanagement_scene_linear_to_colorspace_v3(rgb, img->byte_colorspace);
+      IMB_colormanagement_scene_linear_to_colorspace_v3(rgb, img.byte_colorspace);
     }
   }
   else {
-    copy_v3_v3(rgb, img->paint_color_byte);
+    copy_v3_v3(rgb, img.paint_color_byte);
   }
 
   if (dither > 0.0f) {
@@ -5340,83 +5341,85 @@ static void do_projectpaint_draw(ProjPaintState *ps,
   }
   rgba_ub[3] = f_to_char(mask);
 
-  if (ps->do_masking) {
-    IMB_blend_color_byte(data, projPixel->origColor.ch_pt, rgba_ub, IMB_BlendMode(ps->blend));
+  if (ps.do_masking) {
+    IMB_blend_color_byte(data, projPixel.origColor.ch_pt, rgba_ub, IMB_BlendMode(ps.blend));
   }
   else {
-    IMB_blend_color_byte(data, data, rgba_ub, IMB_BlendMode(ps->blend));
+    IMB_blend_color_byte(data, data, rgba_ub, IMB_BlendMode(ps.blend));
   }
 }
 
-static void do_projectpaint_draw_f(ProjPaintState *ps,
-                                   ProjPixel *projPixel,
+static void do_projectpaint_draw_f(ProjPaintState &ps,
+                                   const ProjPixel &projPixel,
                                    const float texrgb[3],
                                    float mask)
 {
-  float *data = ps->projImages[projPixel->image_index].float_data_mut + projPixel->pixel_offset;
+  float *data = ps.projImages[projPixel.image_index].float_data_mut + projPixel.pixel_offset;
   float rgba[4];
 
-  copy_v3_v3(rgba, ps->paint_color_linear);
+  copy_v3_v3(rgba, ps.paint_color_linear);
 
-  if (ps->is_texbrush) {
+  if (ps.is_texbrush) {
     mul_v3_v3(rgba, texrgb);
   }
 
   mul_v3_fl(rgba, mask);
   rgba[3] = mask;
 
-  if (ps->do_masking) {
-    IMB_blend_color_float(data, projPixel->origColor.f_pt, rgba, IMB_BlendMode(ps->blend));
+  if (ps.do_masking) {
+    IMB_blend_color_float(data, projPixel.origColor.f_pt, rgba, IMB_BlendMode(ps.blend));
   }
   else {
-    IMB_blend_color_float(data, data, rgba, IMB_BlendMode(ps->blend));
+    IMB_blend_color_float(data, data, rgba, IMB_BlendMode(ps.blend));
   }
 }
 
-static void do_projectpaint_mask(ProjPaintState *ps, ProjPixel *projPixel, float mask)
+static void do_projectpaint_mask(ProjPaintState &ps, const ProjPixel &projPixel, float mask)
 {
-  uint8_t *data = ps->projImages[projPixel->image_index].byte_data_mut + projPixel->pixel_offset;
+  uint8_t *data = ps.projImages[projPixel.image_index].byte_data_mut + projPixel.pixel_offset;
   uchar rgba_ub[4];
-  rgba_ub[0] = rgba_ub[1] = rgba_ub[2] = ps->stencil_value * 255.0f;
+  rgba_ub[0] = rgba_ub[1] = rgba_ub[2] = ps.stencil_value * 255.0f;
   rgba_ub[3] = f_to_char(mask);
 
-  if (ps->do_masking) {
-    IMB_blend_color_byte(data, projPixel->origColor.ch_pt, rgba_ub, IMB_BlendMode(ps->blend));
+  if (ps.do_masking) {
+    IMB_blend_color_byte(data, projPixel.origColor.ch_pt, rgba_ub, IMB_BlendMode(ps.blend));
   }
   else {
-    IMB_blend_color_byte(data, data, rgba_ub, IMB_BlendMode(ps->blend));
+    IMB_blend_color_byte(data, data, rgba_ub, IMB_BlendMode(ps.blend));
   }
 }
 
-static void do_projectpaint_mask_f(ProjPaintState *ps, ProjPixel *projPixel, float mask)
+static void do_projectpaint_mask_f(ProjPaintState &ps, const ProjPixel &projPixel, float mask)
 {
-  float *data = ps->projImages[projPixel->image_index].float_data_mut + projPixel->pixel_offset;
+  float *data = ps.projImages[projPixel.image_index].float_data_mut + projPixel.pixel_offset;
   float rgba[4];
-  rgba[0] = rgba[1] = rgba[2] = ps->stencil_value;
+  rgba[0] = rgba[1] = rgba[2] = ps.stencil_value;
   rgba[3] = mask;
 
-  if (ps->do_masking) {
-    IMB_blend_color_float(data, projPixel->origColor.f_pt, rgba, IMB_BlendMode(ps->blend));
+  if (ps.do_masking) {
+    IMB_blend_color_float(data, projPixel.origColor.f_pt, rgba, IMB_BlendMode(ps.blend));
   }
   else {
-    IMB_blend_color_float(data, data, rgba, IMB_BlendMode(ps->blend));
+    IMB_blend_color_float(data, data, rgba, IMB_BlendMode(ps.blend));
   }
 }
 
-static void image_paint_partial_redraw_expand(ImagePaintPartialRedraw *cell,
-                                              const ProjPixel *projPixel)
+static void image_paint_partial_redraw_expand(ImagePaintPartialRedraw &cell,
+                                              const ProjPixel &projPixel)
 {
   rcti rect_to_add;
   BLI_rcti_init(
-      &rect_to_add, projPixel->x_px, projPixel->x_px + 1, projPixel->y_px, projPixel->y_px + 1);
-  BLI_rcti_do_minmax_rcti(&cell->dirty_region, &rect_to_add);
+      rect_to_add, projPixel.x_px, projPixel.x_px + 1, projPixel.y_px, projPixel.y_px + 1);
+  BLI_rcti_do_minmax_rcti(cell.dirty_region, rect_to_add);
 }
 
-static void copy_original_alpha_channel(ProjPaintState *ps, ProjPixel *pixel, bool is_floatbuf)
+static void copy_original_alpha_channel(ProjPaintState &ps,
+                                        const ProjPixel *pixel,
+                                        bool is_floatbuf)
 {
   /* Use the original alpha channel data instead of the modified one */
   if (is_floatbuf) {
-    float *data = ps->projImages[pixel->image_index].float_data_mut + pixel->pixel_offset;
+    float *data = ps.projImages[pixel->image_index].float_data_mut + pixel->pixel_offset;
     /* slightly more involved case since floats are in premultiplied space we need
      * to make sure alpha is consistent, see #44627 */
     float rgb_straight[4];
@@ -5425,7 +5428,7 @@ static void copy_original_alpha_channel(ProjPaintState *ps, ProjPixel *pixel, bo
     straight_to_premul_v4_v4(data, rgb_straight);
   }
   else {
-    uint8_t *data = ps->projImages[pixel->image_index].byte_data_mut + pixel->pixel_offset;
+    uint8_t *data = ps.projImages[pixel->image_index].byte_data_mut + pixel->pixel_offset;
     data[3] = pixel->origColor.ch_pt[3];
   }
 }
@@ -5434,7 +5437,7 @@ static void copy_original_alpha_channel(ProjPaintState *ps, ProjPixel *pixel, bo
 static void do_projectpaint_thread(TaskPool *__restrict /*pool*/, void *ph_v)
 {
   /* First unpack args from the struct */
-  ProjPaintState *ps = (static_cast<ProjectHandle *>(ph_v))->ps;
+  ProjPaintState &ps = *(static_cast<ProjectHandle *>(ph_v))->ps;
   ProjPaintImage *projImages = (static_cast<ProjectHandle *>(ph_v))->projImages;
   const float *lastpos = (static_cast<ProjectHandle *>(ph_v))->prevmval;
   const float *pos = (static_cast<ProjectHandle *>(ph_v))->mval;
@@ -5444,8 +5447,8 @@ static void do_projectpaint_thread(TaskPool *__restrict /*pool*/, void *ph_v)
 
   LinkNode *node;
   ProjPixel *projPixel;
-  Brush *brush = ps->brush;
-  const MTex *mtex = BKE_brush_mask_texture_get(brush, PaintMode::Texture3D);
+  const Brush &brush = *ps.brush;
+  const MTex *mtex = &BKE_brush_mask_texture_get(&brush, PaintMode::Texture3D);
 
   int last_index = -1;
   ProjPaintImage *last_projIma = nullptr;
@@ -5456,21 +5459,21 @@ static void do_projectpaint_thread(TaskPool *__restrict /*pool*/, void *ph_v)
   float falloff;
   int bucket_index;
   bool is_floatbuf = false;
-  const short brush_type = ps->brush_type;
+  const short brush_type = ps.brush_type;
   rctf bucket_bounds;
 
   /* for smear only */
   float pos_ofs[2] = {0};
   float co[2];
   ushort mask_short;
-  const float brush_alpha = BKE_brush_alpha_get(ps->paint, brush);
-  const float brush_radius = ps->brush_size;
+  const float brush_alpha = BKE_brush_alpha_get(*ps.paint, &brush);
+  const float brush_radius = ps.brush_size;
   /* avoid a square root with every dist comparison */
   const float brush_radius_sq = brush_radius * brush_radius;
 
-  const bool lock_alpha = ELEM(brush->blend, IMB_BLEND_ERASE_ALPHA, IMB_BLEND_ADD_ALPHA) ?
+  const bool lock_alpha = ELEM(brush.blend, IMB_BLEND_ERASE_ALPHA, IMB_BLEND_ADD_ALPHA) ?
                               false :
-                              (brush->flag & BRUSH_LOCK_ALPHA) != 0;
+                              (brush.flag & BRUSH_LOCK_ALPHA) != 0;
 
   LinkNode *smearPixels = nullptr;
   LinkNode *smearPixels_f = nullptr;
@@ -5495,24 +5498,24 @@ static void do_projectpaint_thread(TaskPool *__restrict /*pool*/, void *ph_v)
   // printf("brush bounds %d %d %d %d\n",
   //        bucketMin[0], bucketMin[1], bucketMax[0], bucketMax[1]);
 
-  while (project_bucket_iter_next(ps, &bucket_index, &bucket_bounds, pos)) {
+  while (project_bucket_iter_next(ps, bucket_index, bucket_bounds, pos)) {
 
     /* Check this bucket and its faces are initialized */
-    if (ps->bucketFlags[bucket_index] == PROJ_BUCKET_NULL) {
+    if (ps.bucketFlags[bucket_index] == PROJ_BUCKET_NULL) {
       rctf clip_rect = bucket_bounds;
       clip_rect.xmin -= PROJ_PIXEL_TOLERANCE;
       clip_rect.xmax += PROJ_PIXEL_TOLERANCE;
       clip_rect.ymin -= PROJ_PIXEL_TOLERANCE;
       clip_rect.ymax += PROJ_PIXEL_TOLERANCE;
       /* No pixels initialized */
-      project_bucket_init(ps, thread_index, bucket_index, &clip_rect, &bucket_bounds);
+      project_bucket_init(ps, thread_index, bucket_index, clip_rect, bucket_bounds);
     }
 
-    if (ps->source != PROJ_SRC_VIEW) {
+    if (ps.source != PROJ_SRC_VIEW) {
 
       /* Re-Projection, simple, no brushes! */
 
-      for (node = ps->bucketRect[bucket_index]; node; node = node->next) {
+      for (node = ps.bucketRect[bucket_index]; node; node = node->next) {
         projPixel = static_cast<ProjPixel *>(node->link);
 
         /* copy of code below */
@@ -5524,16 +5527,16 @@ static void do_projectpaint_thread(TaskPool *__restrict /*pool*/, void *ph_v)
           is_floatbuf = (last_projIma->ibuf->float_data() != nullptr);
         }
 
-        uint8_t *byte_data = ps->projImages[projPixel->image_index].byte_data_mut;
-        float *float_data = ps->projImages[projPixel->image_index].float_data_mut;
+        uint8_t *byte_data = ps.projImages[projPixel->image_index].byte_data_mut;
+        float *float_data = ps.projImages[projPixel->image_index].float_data_mut;
 
         BLI_assert(byte_data != nullptr || float_data != nullptr);
 
         /* end copy */
 
         /* fill brushes */
-        if (ps->source == PROJ_SRC_VIEW_FILL) {
-          if (brush->flag & BRUSH_USE_GRADIENT) {
+        if (ps.source == PROJ_SRC_VIEW_FILL) {
+          if (brush.flag & BRUSH_USE_GRADIENT) {
             /* these could probably be cached instead of being done per pixel */
             float tangent[2];
             float line_len_sq_inv, line_len;
@@ -5549,7 +5552,7 @@ static void do_projectpaint_thread(TaskPool *__restrict /*pool*/, void *ph_v)
             line_len_sq_inv = 1.0f / line_len;
             line_len = sqrtf(line_len);
 
-            switch (brush->gradient_fill_mode) {
+            switch (brush.gradient_fill_mode) {
               case BRUSH_GRADIENT_LINEAR: {
                 f = dot_v2v2(p, tangent) * line_len_sq_inv;
                 break;
@@ -5560,7 +5563,7 @@ static void do_projectpaint_thread(TaskPool *__restrict /*pool*/, void *ph_v)
                 break;
               }
             }
-            BKE_colorband_evaluate(brush->gradient, f, color_f);
+            BKE_colorband_evaluate(brush.gradient, f, color_f);
             color_f[3] *= float(projPixel->mask) * (1.0f / 65535.0f) * brush_alpha;
 
             if (is_floatbuf) {
@@ -5569,20 +5572,20 @@ static void do_projectpaint_thread(TaskPool *__restrict /*pool*/, void *ph_v)
               IMB_blend_color_float(float_data + projPixel->pixel_offset,
                                     projPixel->origColor.f_pt,
                                     color_f,
-                                    IMB_BlendMode(ps->blend));
+                                    IMB_BlendMode(ps.blend));
             }
             else {
-              const ProjPaintImage *img = &ps->projImages[projPixel->image_index];
-              if (img->is_srgb) {
+              const ProjPaintImage &img = ps.projImages[projPixel->image_index];
+              if (img.is_srgb) {
                 IMB_colormanagement_scene_linear_to_srgb_v3(color_f, color_f);
               }
-              else if (img->byte_colorspace) {
-                IMB_colormanagement_scene_linear_to_colorspace_v3(color_f, img->byte_colorspace);
+              else if (img.byte_colorspace) {
+                IMB_colormanagement_scene_linear_to_colorspace_v3(color_f, img.byte_colorspace);
               }
 
-              if (ps->dither > 0.0f) {
+              if (ps.dither > 0.0f) {
                 float_to_byte_dither_v3(
-                    projPixel->newColor.ch, color_f, ps->dither, projPixel->x_px, projPixel->y_px);
+                    projPixel->newColor.ch, color_f, ps.dither, projPixel->x_px, projPixel->y_px);
               }
               else {
                 unit_float_to_uchar_clamp_v3(projPixel->newColor.ch, color_f);
@@ -5591,30 +5594,30 @@ static void do_projectpaint_thread(TaskPool *__restrict /*pool*/, void *ph_v)
               IMB_blend_color_byte(byte_data + projPixel->pixel_offset,
                                    projPixel->origColor.ch_pt,
                                    projPixel->newColor.ch,
-                                   IMB_BlendMode(ps->blend));
+                                   IMB_BlendMode(ps.blend));
             }
           }
           else {
             if (is_floatbuf) {
               float newColor_f[4];
               newColor_f[3] = float(projPixel->mask) * (1.0f / 65535.0f) * brush_alpha;
-              copy_v3_v3(newColor_f, ps->paint_color_linear);
+              copy_v3_v3(newColor_f, ps.paint_color_linear);
 
               IMB_blend_color_float(float_data + projPixel->pixel_offset,
                                     projPixel->origColor.f_pt,
                                     newColor_f,
-                                    IMB_BlendMode(ps->blend));
+                                    IMB_BlendMode(ps.blend));
             }
             else {
-              const ProjPaintImage *img = &ps->projImages[projPixel->image_index];
+              const ProjPaintImage &img = ps.projImages[projPixel->image_index];
               float mask = float(projPixel->mask) * (1.0f / 65535.0f);
               projPixel->newColor.ch[3] = mask * 255 * brush_alpha;
 
-              rgb_float_to_uchar(projPixel->newColor.ch, img->paint_color_byte);
+              rgb_float_to_uchar(projPixel->newColor.ch, img.paint_color_byte);
               IMB_blend_color_byte(byte_data + projPixel->pixel_offset,
                                    projPixel->origColor.ch_pt,
                                    projPixel->newColor.ch,
-                                   IMB_BlendMode(ps->blend));
+                                   IMB_BlendMode(ps.blend));
             }
           }
 
@@ -5623,13 +5626,13 @@ static void do_projectpaint_thread(TaskPool *__restrict /*pool*/, void *ph_v)
           }
 
           last_partial_redraw_cell = last_projIma->partRedrawRect + projPixel->bb_cell_index;
-          image_paint_partial_redraw_expand(last_partial_redraw_cell, projPixel);
+          image_paint_partial_redraw_expand(*last_partial_redraw_cell, *projPixel);
         }
         else {
           if (is_floatbuf) {
-            BLI_assert(ps->reproject_ibuf->float_data() != nullptr);
+            BLI_assert(ps.reproject_ibuf->float_data() != nullptr);
 
-            imbuf::interpolate_cubic_bspline_fl(ps->reproject_ibuf,
+            imbuf::interpolate_cubic_bspline_fl(*ps.reproject_ibuf,
                                                 projPixel->newColor.f,
                                                 projPixel->projCoSS[0],
                                                 projPixel->projCoSS[1]);
@@ -5644,8 +5647,8 @@ static void do_projectpaint_thread(TaskPool *__restrict /*pool*/, void *ph_v)
             }
           }
           else {
-            BLI_assert(ps->reproject_ibuf->byte_data() != nullptr);
-            imbuf::interpolate_cubic_bspline_byte(ps->reproject_ibuf,
+            BLI_assert(ps.reproject_ibuf->byte_data() != nullptr);
+            imbuf::interpolate_cubic_bspline_byte(*ps.reproject_ibuf,
                                                   projPixel->newColor.ch,
                                                   projPixel->projCoSS[0],
                                                   projPixel->projCoSS[1]);
@@ -5664,7 +5667,7 @@ static void do_projectpaint_thread(TaskPool *__restrict /*pool*/, void *ph_v)
     else {
       /* Normal brush painting */
 
-      for (node = ps->bucketRect[bucket_index]; node; node = node->next) {
+      for (node = ps.bucketRect[bucket_index]; node; node = node->next) {
 
         projPixel = static_cast<ProjPixel *>(node->link);
 
@@ -5674,7 +5677,7 @@ static void do_projectpaint_thread(TaskPool *__restrict /*pool*/, void *ph_v)
         if (dist_sq <= brush_radius_sq) {
           dist = sqrtf(dist_sq);
 
-          falloff = BKE_brush_curve_strength_clamped(ps->brush, dist, brush_radius);
+          falloff = BKE_brush_curve_strength_clamped(*ps.brush, dist, brush_radius);
 
           if (falloff > 0.0f) {
             float texrgb[3];
@@ -5684,27 +5687,22 @@ static void do_projectpaint_thread(TaskPool *__restrict /*pool*/, void *ph_v)
             float custom_mask = float(projPixel->mask) * (1.0f / 65535.0f);
 
             /* Mask texture. */
-            if (ps->is_maskbrush) {
-              float texmask = BKE_brush_sample_masktex(ps->paint,
-                                                       ps->brush,
-                                                       mtex,
-                                                       projPixel->projCoSS,
-                                                       ps->pressure,
-                                                       thread_index,
-                                                       pool);
+            if (ps.is_maskbrush) {
+              float texmask = BKE_brush_sample_masktex(
+                  ps.paint, ps.brush, mtex, projPixel->projCoSS, ps.pressure, thread_index, pool);
               CLAMP(texmask, 0.0f, 1.0f);
               custom_mask *= texmask;
             }
 
             /* Color texture (alpha used as mask). */
-            if (ps->is_texbrush) {
-              const MTex *mtex = BKE_brush_color_texture_get(brush, PaintMode::Texture3D);
+            if (ps.is_texbrush) {
+              const MTex &mtex = BKE_brush_color_texture_get(&brush, PaintMode::Texture3D);
               float3 samplecos;
               float4 texrgba;
 
               /* taking 3d copy to account for 3D mapping too.
                * It gets concatenated during sampling */
-              if (mtex->brush_map_mode == MTEX_MAP_MODE_3D) {
+              if (mtex.brush_map_mode == MTEX_MAP_MODE_3D) {
                 copy_v3_v3(samplecos, projPixel->worldCoSS);
               }
               else {
@@ -5715,7 +5713,7 @@ static void do_projectpaint_thread(TaskPool *__restrict /*pool*/, void *ph_v)
               /* NOTE: for clone and smear,
                * we only use the alpha, could be a special function */
               BKE_brush_sample_tex_3d(
-                  ps->paint, brush, mtex, samplecos, thread_index, pool, texrgba);
+                  *ps.paint, brush, &mtex, samplecos, thread_index, pool, texrgba);
 
               copy_v3_v3(texrgb, texrgba);
               custom_mask *= texrgba[3];
@@ -5724,7 +5722,7 @@ static void do_projectpaint_thread(TaskPool *__restrict /*pool*/, void *ph_v)
               zero_v3(texrgb);
             }
 
-            if (ps->do_masking) {
+            if (ps.do_masking) {
               /* masking to keep brush contribution to a pixel limited. note we do not do
                * a simple max(mask, mask_accum), as this is very sensitive to spacing and
                * gives poor results for strokes crossing themselves.
@@ -5734,7 +5732,7 @@ static void do_projectpaint_thread(TaskPool *__restrict /*pool*/, void *ph_v)
               float mask_accum = *projPixel->mask_accum;
               float max_mask = brush_alpha * custom_mask * falloff * 65535.0f;
 
-              if (brush->flag & BRUSH_ACCUMULATE) {
+              if (brush.flag & BRUSH_ACCUMULATE) {
                 mask = mask_accum + max_mask;
               }
               else {
@@ -5773,51 +5771,51 @@ static void do_projectpaint_thread(TaskPool *__restrict /*pool*/, void *ph_v)
               *projPixel->valid = true;
 
               last_partial_redraw_cell = last_projIma->partRedrawRect + projPixel->bb_cell_index;
-              image_paint_partial_redraw_expand(last_partial_redraw_cell, projPixel);
+              image_paint_partial_redraw_expand(*last_partial_redraw_cell, *projPixel);
 
               /* texrgb is not used for clone, smear or soften */
               switch (brush_type) {
                 case IMAGE_PAINT_BRUSH_TYPE_CLONE:
                   if (is_floatbuf) {
-                    do_projectpaint_clone_f(ps, projPixel, mask);
+                    do_projectpaint_clone_f(ps, *projPixel, mask);
                   }
                   else {
-                    do_projectpaint_clone(ps, projPixel, mask);
+                    do_projectpaint_clone(ps, *projPixel, mask);
                   }
                   break;
                 case IMAGE_PAINT_BRUSH_TYPE_SMEAR:
                   sub_v2_v2v2(co, projPixel->projCoSS, pos_ofs);
 
                   if (is_floatbuf) {
-                    do_projectpaint_smear_f(ps, projPixel, mask, smearArena, &smearPixels_f, co);
+                    do_projectpaint_smear_f(ps, *projPixel, mask, smearArena, &smearPixels_f, co);
                   }
                   else {
-                    do_projectpaint_smear(ps, projPixel, mask, smearArena, &smearPixels, co);
+                    do_projectpaint_smear(ps, *projPixel, mask, smearArena, &smearPixels, co);
                   }
                   break;
                 case IMAGE_PAINT_BRUSH_TYPE_SOFTEN:
                   if (is_floatbuf) {
-                    do_projectpaint_soften_f(ps, projPixel, mask, softenArena, &softenPixels_f);
+                    do_projectpaint_soften_f(ps, *projPixel, mask, softenArena, &softenPixels_f);
                   }
                   else {
-                    do_projectpaint_soften(ps, projPixel, mask, softenArena, &softenPixels);
+                    do_projectpaint_soften(ps, *projPixel, mask, softenArena, &softenPixels);
                   }
                   break;
                 case IMAGE_PAINT_BRUSH_TYPE_MASK:
                   if (is_floatbuf) {
-                    do_projectpaint_mask_f(ps, projPixel, mask);
+                    do_projectpaint_mask_f(ps, *projPixel, mask);
                   }
                   else {
-                    do_projectpaint_mask(ps, projPixel, mask);
+                    do_projectpaint_mask(ps, *projPixel, mask);
                   }
                   break;
                 default:
                   if (is_floatbuf) {
-                    do_projectpaint_draw_f(ps, projPixel, texrgb, mask);
+                    do_projectpaint_draw_f(ps, *projPixel, texrgb, mask);
                   }
                   else {
                     do_projectpaint_draw(
-                        ps, projPixel, texrgb, mask, ps->dither, projPixel->x_px, projPixel->y_px);
+                        ps, *projPixel, texrgb, mask, ps.dither, projPixel->x_px, projPixel->y_px);
                   }
                   break;
               }
@@ -5838,7 +5836,7 @@ static void do_projectpaint_thread(TaskPool *__restrict /*pool*/, void *ph_v)
 
     for (node = smearPixels; node; node = node->next) { /* this won't run for a float image */
       projPixel = static_cast<ProjPixel *>(node->link);
-      uint8_t *data = ps->projImages[projPixel->image_index].byte_data_mut +
+      uint8_t *data = ps.projImages[projPixel->image_index].byte_data_mut +
                       projPixel->pixel_offset;
       copy_v4_v4_uchar(data, reinterpret_cast<ProjPixelClone *>(projPixel)->clonepx.ch);
       if (lock_alpha) {
@@ -5848,8 +5846,7 @@ static void do_projectpaint_thread(TaskPool *__restrict /*pool*/, void *ph_v)
 
     for (node = smearPixels_f; node; node = node->next) {
       projPixel = static_cast<ProjPixel *>(node->link);
-      float *data = ps->projImages[projPixel->image_index].float_data_mut +
-                    projPixel->pixel_offset;
+      float *data = ps.projImages[projPixel->image_index].float_data_mut + projPixel->pixel_offset;
       copy_v4_v4(data, (reinterpret_cast<ProjPixelClone *>(projPixel))->clonepx.f);
       if (lock_alpha) {
         copy_original_alpha_channel(ps, projPixel, true);
@@ -5862,7 +5859,7 @@ static void do_projectpaint_thread(TaskPool *__restrict /*pool*/, void *ph_v)
 
     for (node = softenPixels; node; node = node->next) { /* this won't run for a float image */
       projPixel = static_cast<ProjPixel *>(node->link);
-      uint8_t *data = ps->projImages[projPixel->image_index].byte_data_mut +
+      uint8_t *data = ps.projImages[projPixel->image_index].byte_data_mut +
                       projPixel->pixel_offset;
       copy_v4_v4_uchar(data, projPixel->newColor.ch);
       if (lock_alpha) {
@@ -5872,8 +5869,7 @@ static void do_projectpaint_thread(TaskPool *__restrict /*pool*/, void *ph_v)
 
     for (node = softenPixels_f; node; node = node->next) {
       projPixel = static_cast<ProjPixel *>(node->link);
-      float *data = ps->projImages[projPixel->image_index].float_data_mut +
-                    projPixel->pixel_offset;
+      float *data = ps.projImages[projPixel->image_index].float_data_mut + projPixel->pixel_offset;
       copy_v4_v4(data, projPixel->newColor.f);
       if (lock_alpha) {
         copy_original_alpha_channel(ps, projPixel, true);
@@ -5896,7 +5892,7 @@ static bool project_paint_op(void *state, const float lastpos[2], const float po
 
   ImagePool *image_pool;
 
-  if (!project_bucket_iter_init(ps, pos)) {
+  if (!project_bucket_iter_init(*ps, pos)) {
     return touch_any;
   }
 
@@ -5904,7 +5900,7 @@ static bool project_paint_op(void *state, const float lastpos[2], const float po
     task_pool = BLI_task_pool_create_suspended(nullptr, TASK_PRIORITY_HIGH);
   }
 
-  image_pool = BKE_image_pool_new();
+  image_pool = &BKE_image_pool_new();
 
   if (!ELEM(ps->source, PROJ_SRC_VIEW, PROJ_SRC_VIEW_FILL)) {
     /* This means we are reprojecting an image, make sure the image has the needed data available.
@@ -5923,11 +5919,11 @@ static bool project_paint_op(void *state, const float lastpos[2], const float po
 
     /* Generate missing data if needed. */
     if (float_dest && ps->reproject_ibuf->float_data() == nullptr) {
-      IMB_float_from_byte(ps->reproject_ibuf);
+      IMB_float_from_byte(*ps->reproject_ibuf);
       ps->reproject_ibuf_free_float = true;
     }
     if (uchar_dest && ps->reproject_ibuf->byte_data() == nullptr) {
-      IMB_byte_from_float(ps->reproject_ibuf);
+      IMB_byte_from_float(*ps->reproject_ibuf);
       ps->reproject_ibuf_free_uchar = true;
     }
   }
@@ -5969,19 +5965,19 @@ static bool project_paint_op(void *state, const float lastpos[2], const float po
     handles[a].pool = image_pool;
 
     if (task_pool != nullptr) {
-      BLI_task_pool_push(task_pool, do_projectpaint_thread, &handles[a], false, nullptr);
+      BLI_task_pool_push(*task_pool, do_projectpaint_thread, &handles[a], false, nullptr);
     }
   }
 
   if (task_pool != nullptr) { /* wait for everything to be done */
-    BLI_task_pool_work_and_wait(task_pool);
+    BLI_task_pool_work_and_wait(*task_pool);
     BLI_task_pool_free(task_pool);
   }
   else {
     do_projectpaint_thread(nullptr, &handles[0]);
   }
 
-  BKE_image_pool_free(image_pool);
+  BKE_image_pool_free(*image_pool);
 
   /* move threaded bounds back into ps->projectPartialRedraws */
   for (i = 0; i < ps->image_tot; i++) {
@@ -6003,7 +5999,7 @@ static bool project_paint_op(void *state, const float lastpos[2], const float po
     float w[3];
     int tri_index;
 
-    tri_index = project_paint_PickFace(ps, pos, w);
+    tri_index = project_paint_PickFace(*ps, pos, w);
 
     if (tri_index != -1) {
       const int3 &tri = ps->corner_tris_eval[tri_index];
@@ -6033,68 +6029,67 @@ static void paint_proj_stroke_ps(const bContext * /*C*/,
                                  float distance,
                                  float size,
                                  /* extra view */
-                                 ProjPaintState *ps)
+                                 ProjPaintState &ps)
 {
   ProjStrokeHandle *ps_handle = static_cast<ProjStrokeHandle *>(ps_handle_p);
-  const Paint *paint = ps->paint;
-  Brush *brush = ps->brush;
-  Scene *scene = ps->scene;
+  const Paint *paint = ps.paint;
+  const Brush &brush = *ps.brush;
+  const Scene *scene = ps.scene;
 
-  ps->brush_size = size;
-  ps->pressure = pressure;
-  ps->blend = brush->blend;
+  ps.brush_size = size;
+  ps.pressure = pressure;
+  ps.blend = brush.blend;
   if (eraser) {
-    ps->blend = IMB_BLEND_ERASE_ALPHA;
+    ps.blend = IMB_BLEND_ERASE_ALPHA;
   }
 
   /* handle gradient and inverted stroke color here */
-  if (ELEM(ps->brush_type, IMAGE_PAINT_BRUSH_TYPE_DRAW, IMAGE_PAINT_BRUSH_TYPE_FILL)) {
+  if (ELEM(ps.brush_type, IMAGE_PAINT_BRUSH_TYPE_DRAW, IMAGE_PAINT_BRUSH_TYPE_FILL)) {
     paint_brush_color_get(paint,
                           brush,
                           ps_handle->initial_hsv_jitter,
-                          ps->mode == BrushStrokeMode::Invert,
+                          ps.mode == BrushStrokeMode::Invert,
                           distance,
                           pressure,
-                          ps->paint_color_linear);
+                          ps.paint_color_linear);
 
     /* Cache colorspace info per image for performance. */
-    for (int i = 0; i < ps->image_tot; i++) {
-      ProjPaintImage *img = &ps->projImages[i];
-      const ImBuf *ibuf = img->ibuf;
+    for (int i = 0; i < ps.image_tot; i++) {
+      ProjPaintImage &img = ps.projImages[i];
+      const ImBuf &ibuf = *img.ibuf;
 
-      copy_v3_v3(img->paint_color_byte, ps->paint_color_linear);
-      img->byte_colorspace = nullptr;
-      img->is_data = false;
-      img->is_srgb = false;
+      copy_v3_v3(img.paint_color_byte, ps.paint_color_linear);
+      img.byte_colorspace = nullptr;
+      img.is_data = false;
+      img.is_srgb = false;
 
-      if (ibuf->colorspace_is_data()) {
-        img->is_data = true;
+      if (ibuf.colorspace_is_data()) {
+        img.is_data = true;
       }
-      else if (ibuf->byte_data() && ibuf->byte_buffer.colorspace) {
-        img->byte_colorspace = ibuf->byte_buffer.colorspace;
-        img->is_srgb = IMB_colormanagement_space_is_srgb(img->byte_colorspace);
-        if (img->is_srgb) {
-          IMB_colormanagement_scene_linear_to_srgb_v3(img->paint_color_byte,
-                                                      img->paint_color_byte);
+      else if (ibuf.byte_data() && ibuf.byte_buffer.colorspace) {
+        img.byte_colorspace = ibuf.byte_buffer.colorspace;
+        img.is_srgb = IMB_colormanagement_space_is_srgb(img.byte_colorspace);
+        if (img.is_srgb) {
+          IMB_colormanagement_scene_linear_to_srgb_v3(img.paint_color_byte, img.paint_color_byte);
         }
         else {
-          IMB_colormanagement_scene_linear_to_colorspace_v3(img->paint_color_byte,
-                                                            img->byte_colorspace);
+          IMB_colormanagement_scene_linear_to_colorspace_v3(img.paint_color_byte,
+                                                            img.byte_colorspace);
         }
       }
     }
   }
-  else if (ps->brush_type == IMAGE_PAINT_BRUSH_TYPE_MASK) {
-    ps->stencil_value = brush->weight;
+  else if (ps.brush_type == IMAGE_PAINT_BRUSH_TYPE_MASK) {
+    ps.stencil_value = brush.weight;
 
-    if ((ps->mode == BrushStrokeMode::Invert) ^
+    if ((ps.mode == BrushStrokeMode::Invert) ^
         ((scene->toolsettings->imapaint.flag & IMAGEPAINT_PROJECT_LAYER_STENCIL_INV) != 0))
     {
-      ps->stencil_value = 1.0f - ps->stencil_value;
+      ps.stencil_value = 1.0f - ps.stencil_value;
     }
   }
 
-  if (project_paint_op(ps, prev_pos, pos)) {
+  if (project_paint_op(&ps, prev_pos, pos)) {
     ps_handle->need_redraw = true;
     project_image_refresh_tagged(ps);
   }
@@ -6110,189 +6105,188 @@ void paint_proj_stroke(const bContext *C,
                        float size)
 {
   int i;
-  ProjStrokeHandle *ps_handle = static_cast<ProjStrokeHandle *>(ps_handle_p);
+  ProjStrokeHandle &ps_handle = *static_cast<ProjStrokeHandle *>(ps_handle_p);
 
   /* clone gets special treatment here to avoid going through image initialization */
-  if (ps_handle->is_clone_cursor_pick) {
-    Scene *scene = ps_handle->scene;
+  if (ps_handle.is_clone_cursor_pick) {
+    Scene &scene = *ps_handle.scene;
     Depsgraph *depsgraph = CTX_data_ensure_evaluated_depsgraph(C);
-    View3D *v3d = CTX_wm_view3d(C);
-    ARegion *region = CTX_wm_region(C);
-    float *cursor = scene->cursor.location;
+    View3D &v3d = *CTX_wm_view3d(*C);
+    ARegion &region = *CTX_wm_region(*C);
+    float *cursor = scene.cursor.location;
     const int mval_i[2] = {int(pos[0]), int(pos[1])};
 
-    view3d_operator_needs_gpu(C);
+    view3d_operator_needs_gpu(*C);
 
     /* Ensure the depth buffer is updated for #ED_view3d_autodist. */
     ED_view3d_depth_override(
-        depsgraph, region, v3d, nullptr, V3D_DEPTH_NO_GPENCIL, false, nullptr);
+        depsgraph, &region, v3d, nullptr, V3D_DEPTH_NO_GPENCIL, false, nullptr);
 
-    if (!ED_view3d_autodist(region, v3d, mval_i, cursor, nullptr)) {
+    if (!ED_view3d_autodist(region, &v3d, mval_i, cursor, nullptr)) {
       return;
     }
 
-    DEG_id_tag_update(&scene->id, ID_RECALC_SYNC_TO_EVAL);
-    ED_region_tag_redraw(region);
+    DEG_id_tag_update(&scene.id, ID_RECALC_SYNC_TO_EVAL);
+    ED_region_tag_redraw(&region);
 
     return;
   }
 
-  for (i = 0; i < ps_handle->ps_views_tot; i++) {
-    ProjPaintState *ps = ps_handle->ps_views[i];
+  for (i = 0; i < ps_handle.ps_views_tot; i++) {
+    ProjPaintState &ps = *ps_handle.ps_views[i];
     paint_proj_stroke_ps(C, ps_handle_p, prev_pos, pos, eraser, pressure, distance, size, ps);
   }
 }
 
 /* initialize project paint settings from context */
-static void project_state_init(bContext *C,
-                               Object *ob,
-                               ProjPaintState *ps,
+static void project_state_init(const bContext &C,
+                               Object &ob,
+                               ProjPaintState &ps,
                                const BrushStrokeMode mode,
                                const BrushSwitchMode brush_switch_mode)
 {
-  Scene *scene = CTX_data_scene(C);
-  ToolSettings *settings = scene->toolsettings;
+  Scene &scene = *CTX_data_scene(&C);
+  ToolSettings &settings = *scene.toolsettings;
 
   /* brush */
-  ps->mode = mode;
-  ps->brush_switch_mode = brush_switch_mode;
-  ps->paint = BKE_paint_get_active_from_context(C);
-  ps->brush = BKE_paint_brush(&settings->imapaint.paint);
-  if (ps->brush) {
-    Brush *brush = ps->brush;
-    ps->brush_type = brush->image_brush_type;
-    ps->blend = brush->blend;
+  ps.mode = mode;
+  ps.brush_switch_mode = brush_switch_mode;
+  ps.paint = BKE_paint_get_active_from_context(&C);
+  ps.brush = BKE_paint_brush(&settings.imapaint.paint);
+  if (ps.brush) {
+    Brush &brush = *ps.brush;
+    ps.brush_type = brush.image_brush_type;
+    ps.blend = brush.blend;
     if (brush_switch_mode == BrushSwitchMode::Smooth) {
-      ps->brush_type = IMAGE_PAINT_BRUSH_TYPE_SOFTEN;
+      ps.brush_type = IMAGE_PAINT_BRUSH_TYPE_SOFTEN;
     }
     /* only check for inversion for the soften brush, elsewhere,
      * a resident brush inversion flag can cause issues */
-    if (ps->brush_type == IMAGE_PAINT_BRUSH_TYPE_SOFTEN) {
-      ps->mode = (ps->mode == BrushStrokeMode::Invert) != ((brush->flag & BRUSH_DIR_IN) != 0) ?
-                     BrushStrokeMode::Invert :
-                     BrushStrokeMode::Normal;
+    if (ps.brush_type == IMAGE_PAINT_BRUSH_TYPE_SOFTEN) {
+      ps.mode = (ps.mode == BrushStrokeMode::Invert) != ((brush.flag & BRUSH_DIR_IN) != 0) ?
+                    BrushStrokeMode::Invert :
+                    BrushStrokeMode::Normal;
 
-      ps->blurkernel = paint_new_blur_kernel(brush, true);
+      ps.blurkernel = paint_new_blur_kernel(brush, true);
     }
 
     /* disable for 3d mapping also because painting on mirrored mesh can create "stripes" */
-    ps->do_masking = paint_use_opacity_masking(ps->paint, brush);
-    ps->is_texbrush = (brush->mtex.tex && ps->brush_type == IMAGE_PAINT_BRUSH_TYPE_DRAW) ? true :
-                                                                                           false;
-    ps->is_maskbrush = (brush->mask_mtex.tex) ? true : false;
+    ps.do_masking = paint_use_opacity_masking(ps.paint, brush);
+    ps.is_texbrush = (brush.mtex.tex && ps.brush_type == IMAGE_PAINT_BRUSH_TYPE_DRAW) ? true :
+                                                                                        false;
+    ps.is_maskbrush = (brush.mask_mtex.tex) ? true : false;
   }
   else {
     /* Brush may be nullptr. */
-    ps->do_masking = false;
-    ps->is_texbrush = false;
-    ps->is_maskbrush = false;
+    ps.do_masking = false;
+    ps.is_texbrush = false;
+    ps.is_maskbrush = false;
   }
 
   /* sizeof(ProjPixel), since we alloc this a _lot_ */
-  ps->pixel_sizeof = project_paint_pixel_sizeof(ps->brush_type);
-  BLI_assert(ps->pixel_sizeof >= sizeof(ProjPixel));
+  ps.pixel_sizeof = project_paint_pixel_sizeof(ps.brush_type);
+  BLI_assert(ps.pixel_sizeof >= sizeof(ProjPixel));
 
   /* these can be nullptr */
-  ps->v3d = CTX_wm_view3d(C);
-  ps->rv3d = CTX_wm_region_view3d(C);
-  ps->region = CTX_wm_region(C);
+  ps.v3d = CTX_wm_view3d(C);
+  ps.rv3d = CTX_wm_region_view3d(C);
+  ps.region = CTX_wm_region(C);
 
-  ps->depsgraph = CTX_data_ensure_evaluated_depsgraph(C);
-  ps->scene = scene;
+  ps.depsgraph = CTX_data_ensure_evaluated_depsgraph(&C);
+  ps.scene = &scene;
   /* allow override of active object */
-  ps->ob = ob;
+  ps.ob = &ob;
 
-  ps->do_material_slots = (settings->imapaint.mode == IMAGEPAINT_MODE_MATERIAL);
-  ps->stencil_ima = settings->imapaint.stencil;
-  ps->canvas_ima = (!ps->do_material_slots) ? settings->imapaint.canvas : nullptr;
-  ps->clone_ima = (!ps->do_material_slots) ? settings->imapaint.clone : nullptr;
+  ps.do_material_slots = (settings.imapaint.mode == IMAGEPAINT_MODE_MATERIAL);
+  ps.stencil_ima = settings.imapaint.stencil;
+  ps.canvas_ima = (!ps.do_material_slots) ? settings.imapaint.canvas : nullptr;
+  ps.clone_ima = (!ps.do_material_slots) ? settings.imapaint.clone : nullptr;
 
-  ps->do_mask_cavity = (settings->imapaint.paint.flags & PAINT_USE_CAVITY_MASK);
-  ps->cavity_curve = settings->imapaint.paint.cavity_curve;
+  ps.do_mask_cavity = (settings.imapaint.paint.flags & PAINT_USE_CAVITY_MASK);
+  ps.cavity_curve = settings.imapaint.paint.cavity_curve;
 
   /* setup projection painting data */
-  if (ps->brush_type != IMAGE_PAINT_BRUSH_TYPE_FILL) {
-    ps->do_backfacecull = !(settings->imapaint.flag & IMAGEPAINT_PROJECT_BACKFACE);
-    ps->do_occlude = !(settings->imapaint.flag & IMAGEPAINT_PROJECT_XRAY);
-    ps->do_mask_normal = !(settings->imapaint.flag & IMAGEPAINT_PROJECT_FLAT);
+  if (ps.brush_type != IMAGE_PAINT_BRUSH_TYPE_FILL) {
+    ps.do_backfacecull = !(settings.imapaint.flag & IMAGEPAINT_PROJECT_BACKFACE);
+    ps.do_occlude = !(settings.imapaint.flag & IMAGEPAINT_PROJECT_XRAY);
+    ps.do_mask_normal = !(settings.imapaint.flag & IMAGEPAINT_PROJECT_FLAT);
   }
   else {
-    ps->do_backfacecull = ps->do_occlude = ps->do_mask_normal = false;
+    ps.do_backfacecull = ps.do_occlude = ps.do_mask_normal = false;
   }
 
-  if (ps->brush_type == IMAGE_PAINT_BRUSH_TYPE_CLONE) {
-    ps->do_layer_clone = (settings->imapaint.flag & IMAGEPAINT_PROJECT_LAYER_CLONE);
+  if (ps.brush_type == IMAGE_PAINT_BRUSH_TYPE_CLONE) {
+    ps.do_layer_clone = (settings.imapaint.flag & IMAGEPAINT_PROJECT_LAYER_CLONE);
   }
 
-  ps->do_stencil_brush = (ps->brush_type == IMAGE_PAINT_BRUSH_TYPE_MASK);
+  ps.do_stencil_brush = (ps.brush_type == IMAGE_PAINT_BRUSH_TYPE_MASK);
   /* deactivate stenciling for the stencil brush :) */
-  ps->do_layer_stencil = ((settings->imapaint.flag & IMAGEPAINT_PROJECT_LAYER_STENCIL) &&
-                          !(ps->do_stencil_brush) && ps->stencil_ima);
-  ps->do_layer_stencil_inv = ((settings->imapaint.flag & IMAGEPAINT_PROJECT_LAYER_STENCIL_INV) !=
-                              0);
+  ps.do_layer_stencil = ((settings.imapaint.flag & IMAGEPAINT_PROJECT_LAYER_STENCIL) &&
+                         !(ps.do_stencil_brush) && ps.stencil_ima);
+  ps.do_layer_stencil_inv = ((settings.imapaint.flag & IMAGEPAINT_PROJECT_LAYER_STENCIL_INV) != 0);
 
 #ifndef PROJ_DEBUG_NOSEAMBLEED
   /* pixel num to bleed */
-  ps->seam_bleed_px = settings->imapaint.seam_bleed;
-  ps->seam_bleed_px_sq = square_s(settings->imapaint.seam_bleed);
+  ps.seam_bleed_px = settings.imapaint.seam_bleed;
+  ps.seam_bleed_px_sq = square_s(settings.imapaint.seam_bleed);
 #endif
 
-  if (ps->do_mask_normal) {
-    ps->normal_angle_inner = settings->imapaint.normal_angle;
-    ps->normal_angle = (ps->normal_angle_inner + 90.0f) * 0.5f;
+  if (ps.do_mask_normal) {
+    ps.normal_angle_inner = settings.imapaint.normal_angle;
+    ps.normal_angle = (ps.normal_angle_inner + 90.0f) * 0.5f;
   }
   else {
-    ps->normal_angle_inner = ps->normal_angle = settings->imapaint.normal_angle;
+    ps.normal_angle_inner = ps.normal_angle = settings.imapaint.normal_angle;
   }
 
-  ps->normal_angle_inner *= float(M_PI_2 / 90);
-  ps->normal_angle *= float(M_PI_2 / 90);
-  ps->normal_angle_range = ps->normal_angle - ps->normal_angle_inner;
+  ps.normal_angle_inner *= float(M_PI_2 / 90);
+  ps.normal_angle *= float(M_PI_2 / 90);
+  ps.normal_angle_range = ps.normal_angle - ps.normal_angle_inner;
 
-  if (ps->normal_angle_range <= 0.0f) {
+  if (ps.normal_angle_range <= 0.0f) {
     /* no need to do blending */
-    ps->do_mask_normal = false;
+    ps.do_mask_normal = false;
   }
 
-  ps->normal_angle__cos = cosf(ps->normal_angle);
-  ps->normal_angle_inner__cos = cosf(ps->normal_angle_inner);
+  ps.normal_angle__cos = cosf(ps.normal_angle);
+  ps.normal_angle_inner__cos = cosf(ps.normal_angle_inner);
 
-  ps->dither = settings->imapaint.dither;
+  ps.dither = settings.imapaint.dither;
 }
 
-void *paint_proj_new_stroke(bContext *C,
-                            Object *ob,
+void *paint_proj_new_stroke(const bContext *C,
+                            Object &ob,
                             const float mouse[2],
                             const BrushStrokeMode mode,
                             const BrushSwitchMode brush_switch_mode)
 {
   ProjStrokeHandle *ps_handle;
-  Scene *scene = CTX_data_scene(C);
-  ToolSettings *settings = scene->toolsettings;
+  Scene &scene = *CTX_data_scene(C);
+  ToolSettings &settings = *scene.toolsettings;
   char symmetry_flag_views[BOUNDED_ARRAY_TYPE_SIZE<decltype(ps_handle->ps_views)>()] = {0};
 
   ps_handle = MEM_new<ProjStrokeHandle>("ProjStrokeHandle");
-  ps_handle->scene = scene;
+  ps_handle->scene = &scene;
   ps_handle->paint = BKE_paint_get_active_from_context(C);
-  ps_handle->brush = BKE_paint_brush(&settings->imapaint.paint);
+  ps_handle->brush = BKE_paint_brush(&settings.imapaint.paint);
 
-  if (BKE_brush_color_jitter_get_settings(&settings->imapaint.paint, ps_handle->brush)) {
+  if (BKE_brush_color_jitter_get_settings(&settings.imapaint.paint, ps_handle->brush)) {
     ps_handle->initial_hsv_jitter = BKE_paint_seed_hsv_jitter();
   }
 
   if (mode == BrushStrokeMode::Invert) {
     /* Bypass regular stroke logic. */
     if (ps_handle->brush->image_brush_type == IMAGE_PAINT_BRUSH_TYPE_CLONE) {
-      view3d_operator_needs_gpu(C);
+      view3d_operator_needs_gpu(*C);
       ps_handle->is_clone_cursor_pick = true;
       return ps_handle;
     }
   }
 
-  ps_handle->orig_brush_size = BKE_brush_size_get(ps_handle->paint, ps_handle->brush);
+  ps_handle->orig_brush_size = BKE_brush_size_get(*ps_handle->paint, ps_handle->brush);
 
-  Mesh *mesh = BKE_mesh_from_object(ob);
-  ps_handle->symmetry_flags = mesh->symmetry & ME_SYMMETRY_XYZ;
+  const Mesh &mesh = *BKE_mesh_from_object(&ob);
+  ps_handle->symmetry_flags = mesh.symmetry & ME_SYMMETRY_XYZ;
   ps_handle->ps_views_tot = 1 + (pow_i(2, count_bits_i(ps_handle->symmetry_flags)) - 1);
   const bool is_multi_view = (ps_handle->ps_views_tot != 1);
 
@@ -6320,11 +6314,11 @@ void *paint_proj_new_stroke(bContext *C,
   }
 
   for (int i = 0; i < ps_handle->ps_views_tot; i++) {
-    ProjPaintState *ps = ps_handle->ps_views[i];
+    ProjPaintState &ps = *ps_handle->ps_views[i];
 
-    project_state_init(C, ob, ps, mode, brush_switch_mode);
+    project_state_init(*C, ob, ps, mode, brush_switch_mode);
 
-    if (ps->ob == nullptr) {
+    if (ps.ob == nullptr) {
       ps_handle->ps_views_tot = i + 1;
       goto fail;
     }
@@ -6332,8 +6326,8 @@ void *paint_proj_new_stroke(bContext *C,
 
   /* TODO: Inspect this further. */
   /* Don't allow brush size below 2 */
-  if (BKE_brush_size_get(&settings->imapaint.paint, ps_handle->brush) < 2) {
-    BKE_brush_size_set(&settings->imapaint.paint, ps_handle->brush, 2 * U.pixelsize);
+  if (BKE_brush_size_get(settings.imapaint.paint, ps_handle->brush) < 2) {
+    BKE_brush_size_set(settings.imapaint.paint, ps_handle->brush, 2 * U.pixelsize);
   }
 
   /* allocate and initialize spatial data structures */
@@ -6343,7 +6337,7 @@ void *paint_proj_new_stroke(bContext *C,
 
     ps->source = (ps->brush_type == IMAGE_PAINT_BRUSH_TYPE_FILL) ? PROJ_SRC_VIEW_FILL :
                                                                    PROJ_SRC_VIEW;
-    project_image_refresh_tagged(ps);
+    project_image_refresh_tagged(*ps);
 
     /* re-use! */
     if (i != 0) {
@@ -6351,14 +6345,14 @@ void *paint_proj_new_stroke(bContext *C,
       PROJ_PAINT_STATE_SHARED_MEMCPY(ps, ps_handle->ps_views[0]);
     }
 
-    project_paint_begin(C, ps, is_multi_view, symmetry_flag_views[i]);
+    project_paint_begin(C, *ps, is_multi_view, symmetry_flag_views[i]);
     if (ps->mesh_eval == nullptr) {
       goto fail;
     }
     /* Shared views index into the first view's `projImages`. */
     BLI_assert(ps->image_tot == ps_handle->ps_views[0]->image_tot);
 
-    paint_proj_begin_clone(ps, mouse);
+    paint_proj_begin_clone(*ps, mouse);
   }
 
   paint_brush_init_tex(ps_handle->brush);
@@ -6375,10 +6369,10 @@ fail:
 
 void paint_proj_redraw(const bContext *C, void *ps_handle_p, bool final)
 {
-  ProjStrokeHandle *ps_handle = static_cast<ProjStrokeHandle *>(ps_handle_p);
+  ProjStrokeHandle &ps_handle = *static_cast<ProjStrokeHandle *>(ps_handle_p);
 
-  if (ps_handle->need_redraw) {
-    ps_handle->need_redraw = false;
+  if (ps_handle.need_redraw) {
+    ps_handle.need_redraw = false;
   }
   else if (!final) {
     return;
@@ -6386,38 +6380,38 @@ void paint_proj_redraw(const bContext *C, void *ps_handle_p, bool final)
 
   if (final) {
     /* compositor listener deals with updating */
-    WM_event_add_notifier(C, NC_IMAGE | NA_EDITED, nullptr);
+    WM_event_add_notifier(*C, NC_IMAGE | NA_EDITED, nullptr);
   }
   else {
-    ED_region_tag_redraw(CTX_wm_region(C));
+    ED_region_tag_redraw(CTX_wm_region(*C));
   }
 }
 
-void paint_proj_stroke_done(void *ps_handle_p, wmCursorOverlay *cursor)
+void paint_proj_stroke_done(void *ps_handle_p, const wmCursorOverlay *cursor)
 {
-  ProjStrokeHandle *ps_handle = static_cast<ProjStrokeHandle *>(ps_handle_p);
+  ProjStrokeHandle &ps_handle = *static_cast<ProjStrokeHandle *>(ps_handle_p);
 
-  if (ps_handle->is_clone_cursor_pick) {
-    MEM_delete(ps_handle);
+  if (ps_handle.is_clone_cursor_pick) {
+    MEM_delete(&ps_handle);
     return;
   }
 
-  for (int i = 1; i < ps_handle->ps_views_tot; i++) {
-    PROJ_PAINT_STATE_SHARED_CLEAR(ps_handle->ps_views[i]);
+  for (int i = 1; i < ps_handle.ps_views_tot; i++) {
+    PROJ_PAINT_STATE_SHARED_CLEAR(ps_handle.ps_views[i]);
   }
 
-  BKE_brush_size_set(ps_handle->paint, ps_handle->brush, ps_handle->orig_brush_size);
+  BKE_brush_size_set(*ps_handle.paint, ps_handle.brush, ps_handle.orig_brush_size);
 
-  paint_brush_exit_tex(ps_handle->brush);
+  paint_brush_exit_tex(ps_handle.brush);
 
-  for (int i = 0; i < ps_handle->ps_views_tot; i++) {
+  for (int i = 0; i < ps_handle.ps_views_tot; i++) {
     ProjPaintState *ps;
-    ps = ps_handle->ps_views[i];
-    project_paint_end(ps);
+    ps = ps_handle.ps_views[i];
+    project_paint_end(*ps);
     MEM_delete(ps);
   }
 
-  MEM_delete(ps_handle);
+  MEM_delete(&ps_handle);
   if (cursor) {
     WM_cursor_overlay_end(cursor);
   }
@@ -6425,16 +6419,15 @@ void paint_proj_stroke_done(void *ps_handle_p, wmCursorOverlay *cursor)
 /* use project paint to re-apply an image */
 static wmOperatorStatus texture_paint_camera_project_exec(bContext *C, wmOperator *op)
 {
-  Main *bmain = CTX_data_main(C);
-  Image *image = static_cast<Image *>(
-      BLI_findlink(&bmain->images, RNA_enum_get(op->ptr, "image")));
+  const Main &bmain = *CTX_data_main(C);
+  Image *image = static_cast<Image *>(BLI_findlink(&bmain.images, RNA_enum_get(op->ptr, "image")));
   Scene &scene = *CTX_data_scene(C);
   ViewLayer &view_layer = *CTX_data_view_layer(C);
   ProjPaintState ps = {nullptr};
   int orig_brush_size;
-  IDProperty *idgroup;
-  IDProperty *view_data = nullptr;
-  BKE_view_layer_synced_ensure(*bmain, &scene, &view_layer);
+  const IDProperty *idgroup;
+  const IDProperty *view_data = nullptr;
+  BKE_view_layer_synced_ensure(bmain, &scene, &view_layer);
   Object *ob = BKE_view_layer_active_object_get(&view_layer);
   bool uvs, mat, tex;
 
@@ -6445,11 +6438,11 @@ static wmOperatorStatus texture_paint_camera_project_exec(bContext *C, wmOperato
 
   if (!ED_paint_proj_mesh_data_check(scene, *ob, &uvs, &mat, &tex, nullptr)) {
     ED_paint_data_warning(op->reports, uvs, mat, tex, true);
-    WM_event_add_notifier(C, NC_SCENE | ND_TOOLSETTINGS, nullptr);
+    WM_event_add_notifier(*C, NC_SCENE | ND_TOOLSETTINGS, nullptr);
     return OPERATOR_CANCELLED;
   }
 
-  project_state_init(C, ob, &ps, BrushStrokeMode::Normal, BrushSwitchMode::None);
+  project_state_init(*C, *ob, ps, BrushStrokeMode::Normal, BrushSwitchMode::None);
 
   if (image == nullptr) {
     BKE_report(op->reports, RPT_ERROR, "Image could not be found");
@@ -6497,9 +6490,9 @@ static wmOperatorStatus texture_paint_camera_project_exec(bContext *C, wmOperato
   ps.is_texbrush = false;
   ps.is_maskbrush = false;
   ps.do_masking = false;
-  orig_brush_size = BKE_brush_size_get(ps.paint, ps.brush);
+  orig_brush_size = BKE_brush_size_get(*ps.paint, ps.brush);
   /* cover the whole image */
-  BKE_brush_size_set(ps.paint, ps.brush, 32 * U.pixelsize);
+  BKE_brush_size_set(*ps.paint, ps.brush, 32 * U.pixelsize);
 
   /* so pixels are initialized with minimal info */
   ps.brush_type = IMAGE_PAINT_BRUSH_TYPE_DRAW;
@@ -6507,10 +6500,10 @@ static wmOperatorStatus texture_paint_camera_project_exec(bContext *C, wmOperato
   scene.toolsettings->imapaint.flag |= IMAGEPAINT_DRAWING;
 
   /* allocate and initialize spatial data structures */
-  project_paint_begin(C, &ps, false, 0);
+  project_paint_begin(C, ps, false, 0);
 
   if (ps.mesh_eval == nullptr) {
-    BKE_brush_size_set(ps.paint, ps.brush, orig_brush_size);
+    BKE_brush_size_set(*ps.paint, ps.brush, orig_brush_size);
     BKE_report(op->reports, RPT_ERROR, "Could not get valid evaluated mesh");
     return OPERATOR_CANCELLED;
   }
@@ -6523,19 +6516,19 @@ static wmOperatorStatus texture_paint_camera_project_exec(bContext *C, wmOperato
 
   project_paint_op(&ps, lastpos, pos);
 
-  project_image_refresh_tagged(&ps);
+  project_image_refresh_tagged(ps);
 
   for (a = 0; a < ps.image_tot; a++) {
-    IMB_partial_update_mark_full(ps.projImages[a].ibuf);
-    WM_event_add_notifier(C, NC_IMAGE | NA_EDITED, ps.projImages[a].ima);
+    IMB_partial_update_mark_full(*ps.projImages[a].ibuf);
+    WM_event_add_notifier(*C, NC_IMAGE | NA_EDITED, ps.projImages[a].ima);
   }
 
-  project_paint_end(&ps);
+  project_paint_end(ps);
 
   ED_image_undo_push_end();
 
   scene.toolsettings->imapaint.flag &= ~IMAGEPAINT_DRAWING;
-  BKE_brush_size_set(ps.paint, ps.brush, orig_brush_size);
+  BKE_brush_size_set(*ps.paint, ps.brush, orig_brush_size);
 
   return OPERATOR_FINISHED;
 }
@@ -6564,9 +6557,9 @@ void PAINT_OT_project_image(wmOperatorType *ot)
 
 static bool texture_paint_image_from_view_poll(bContext *C)
 {
-  bScreen *screen = CTX_wm_screen(C);
-  if (!(screen && BKE_screen_find_big_area(screen, SPACE_VIEW3D, 0))) {
-    CTX_wm_operator_poll_msg_set(C, "No 3D viewport found to create image from");
+  const bScreen *screen = CTX_wm_screen(*C);
+  if (!(screen && BKE_screen_find_big_area(*screen, SPACE_VIEW3D, 0))) {
+    CTX_wm_operator_poll_msg_set(*C, "No 3D viewport found to create image from");
     return false;
   }
   if (G.background || !GPU_is_init()) {
@@ -6583,14 +6576,14 @@ static wmOperatorStatus texture_paint_image_from_view_exec(bContext *C, wmOperat
 
   Main *bmain = CTX_data_main(C);
   Depsgraph *depsgraph = CTX_data_ensure_evaluated_depsgraph(C);
-  Scene *scene = CTX_data_scene(C);
-  ToolSettings *settings = scene->toolsettings;
-  int w = settings->imapaint.screen_grab_size[0];
-  int h = settings->imapaint.screen_grab_size[1];
+  const Scene &scene = *CTX_data_scene(C);
+  const ToolSettings &settings = *scene.toolsettings;
+  int w = settings.imapaint.screen_grab_size[0];
+  int h = settings.imapaint.screen_grab_size[1];
   int maxsize;
   char err_out[256] = "unknown";
 
-  ScrArea *area = BKE_screen_find_big_area(CTX_wm_screen(C), SPACE_VIEW3D, 0);
+  ScrArea *area = BKE_screen_find_big_area(*CTX_wm_screen(*C), SPACE_VIEW3D, 0);
   if (!area) {
     BKE_report(op->reports, RPT_ERROR, "No 3D viewport found to create image from");
     return OPERATOR_CANCELLED;
@@ -6612,8 +6605,8 @@ static wmOperatorStatus texture_paint_image_from_view_exec(bContext *C, wmOperat
 
   /* Create a copy of the overlays where they are all turned off, except the
    * texture paint overlay opacity */
-  View3D *v3d = area->spacedata.first_as<View3D>();
-  View3D v3d_copy = dna::shallow_copy(*v3d);
+  const View3D &v3d = *area->spacedata.first_as<View3D>();
+  View3D v3d_copy = dna::shallow_copy(v3d);
   v3d_copy.gridflag = eView3D_GridFlag{};
   v3d_copy.flag2 = eView3D_Flag2{};
   v3d_copy.flag = V3D_HIDE_HELPLINES;
@@ -6623,20 +6616,20 @@ static wmOperatorStatus texture_paint_image_from_view_exec(bContext *C, wmOperat
   v3d_copy.overlay.flag = V3D_OVERLAY_HIDE_CURSOR | V3D_OVERLAY_HIDE_TEXT |
                           V3D_OVERLAY_HIDE_MOTION_PATHS | V3D_OVERLAY_HIDE_BONES |
                           V3D_OVERLAY_HIDE_OBJECT_XTRAS | V3D_OVERLAY_HIDE_OBJECT_ORIGINS;
-  v3d_copy.overlay.texture_paint_mode_opacity = v3d->overlay.texture_paint_mode_opacity;
+  v3d_copy.overlay.texture_paint_mode_opacity = v3d.overlay.texture_paint_mode_opacity;
 
   Object *paint_ob = BKE_view_layer_active_object_get(CTX_data_view_layer(C));
   std::optional<CanvasImageData> canvas;
   if (paint_ob != nullptr) {
-    canvas = BKE_paint_canvas_image_get(settings->imapaint, *paint_ob);
+    canvas = BKE_paint_canvas_image_get(settings.imapaint, *paint_ob);
   }
   const bool is_float = canvas.has_value() ? BKE_image_is_float(canvas->first) : false;
 
   ibuf = ED_view3d_draw_offscreen_imbuf(depsgraph,
-                                        scene,
+                                        &scene,
                                         eDrawType(v3d_copy.shading.type),
                                         &v3d_copy,
-                                        region,
+                                        *region,
                                         w,
                                         h,
                                         is_float ? ImBufFlags::FloatData : ImBufFlags::ByteData,
@@ -6657,7 +6650,7 @@ static wmOperatorStatus texture_paint_image_from_view_exec(bContext *C, wmOperat
 
   ibuf->filepath = filepath;
 
-  image = BKE_image_add_from_imbuf(bmain, ibuf, "image_view");
+  image = BKE_image_add_from_imbuf(bmain, *ibuf, "image_view");
 
   /* Drop reference to ibuf so that the image owns it */
   IMB_freeImBuf(ibuf);
@@ -6673,7 +6666,7 @@ static wmOperatorStatus texture_paint_image_from_view_exec(bContext *C, wmOperat
     float clip_start;
     float clip_end;
     const bool is_ortho = ED_view3d_clip_range_get(
-        depsgraph, v3d, rv3d, true, &clip_start, &clip_end);
+        depsgraph, v3d, *rv3d, true, &clip_start, &clip_end);
     array.append(clip_start);
     array.append(clip_end);
     /* using float for a bool is dodgy but since its an extra member in the array...
@@ -6775,8 +6768,8 @@ bool ED_paint_proj_mesh_data_check(Scene &scene,
     }
   }
 
-  Mesh *mesh = BKE_mesh_from_object(&ob);
-  int layernum = mesh->uv_map_names().size();
+  const Mesh &mesh = *BKE_mesh_from_object(&ob);
+  int layernum = mesh.uv_map_names().size();
 
   if (layernum == 0) {
     has_uvs = false;
@@ -6847,14 +6840,14 @@ static const EnumPropertyItem layer_type_items[] = {
     {0, nullptr, 0, nullptr, nullptr},
 };
 
-static Material *get_or_create_current_material(bContext *C, Object *ob)
+static Material *get_or_create_current_material(const bContext *C, Object &ob)
 {
-  Material *ma = BKE_object_material_get(ob, ob->actcol);
+  Material *ma = BKE_object_material_get(&ob, ob.actcol);
   if (!ma) {
     Main *bmain = CTX_data_main(C);
     ma = BKE_material_add(bmain, "Material");
-    BKE_object_material_assign(bmain, ob, ma, ob->actcol, BKE_MAT_ASSIGN_USERPREF);
-    nodes::node_tree_shader_default(C, bmain, &ma->id);
+    BKE_object_material_assign(bmain, &ob, ma, ob.actcol, BKE_MAT_ASSIGN_USERPREF);
+    nodes::node_tree_shader_default(C, bmain, ma->id);
   }
   return ma;
 }
@@ -6918,10 +6911,10 @@ static std::optional<std::string> proj_paint_color_attribute_create(wmOperator *
     type = RNA_enum_get<eCustomDataType>(op->ptr, "data_type");
   }
 
-  Mesh *mesh = id_cast<Mesh *>(ob.data);
-  AttributeOwner owner = AttributeOwner::from_id(&mesh->id);
+  Mesh &mesh = *id_cast<Mesh *>(ob.data);
+  AttributeOwner owner = AttributeOwner::from_id(&mesh.id);
   std::string unique_name = BKE_attribute_calc_unique_name(owner, name);
-  bke::MutableAttributeAccessor attributes = mesh->attributes_for_write();
+  bke::MutableAttributeAccessor attributes = mesh.attributes_for_write();
   if (!attributes.add(unique_name,
                       domain,
                       *bke::custom_data_type_to_attr_type(type),
@@ -6930,9 +6923,9 @@ static std::optional<std::string> proj_paint_color_attribute_create(wmOperator *
     return std::nullopt;
   }
 
-  BKE_id_attributes_active_color_set(&mesh->id, unique_name);
-  if (!mesh->default_color_attribute) {
-    BKE_id_attributes_default_color_set(&mesh->id, unique_name);
+  BKE_id_attributes_active_color_set(mesh.id, unique_name);
+  if (!mesh.default_color_attribute) {
+    BKE_id_attributes_default_color_set(mesh.id, unique_name);
   }
 
   ed::sculpt_paint::object_active_color_init(ob, color);
@@ -6964,25 +6957,25 @@ static void default_paint_slot_color_get(int layer_type, Material *ma, float col
       if (!in_node) {
         /* An existing material or Principled BSDF node could not be found.
          * Copy default color values from a default Principled BSDF instead. */
-        ntree = bke::node_tree_add_tree(
+        ntree = &bke::node_tree_add_tree(
             nullptr, "Temporary Shader Nodetree", ntreeType_Shader->idname.ref());
         in_node = bke::node_add_static_node(nullptr, *ntree, SH_NODE_BSDF_PRINCIPLED);
       }
-      bNodeSocket *in_sock = bke::node_find_socket(
+      bNodeSocket &in_sock = *bke::node_find_socket(
           *in_node, SOCK_IN, UString(layer_type_items[layer_type].name));
-      switch (in_sock->type) {
+      switch (in_sock.type) {
         case SOCK_FLOAT: {
-          bNodeSocketValueFloat *socket_data = static_cast<bNodeSocketValueFloat *>(
-              in_sock->default_value);
-          copy_v3_fl(color, socket_data->value);
+          const bNodeSocketValueFloat &socket_data = *static_cast<bNodeSocketValueFloat *>(
+              in_sock.default_value);
+          copy_v3_fl(color, socket_data.value);
           color[3] = 1.0f;
           break;
         }
         case SOCK_VECTOR:
         case SOCK_RGBA: {
-          bNodeSocketValueRGBA *socket_data = static_cast<bNodeSocketValueRGBA *>(
-              in_sock->default_value);
-          copy_v3_v3(color, socket_data->value);
+          const bNodeSocketValueRGBA &socket_data = *static_cast<bNodeSocketValueRGBA *>(
+              in_sock.default_value);
+          copy_v3_v3(color, socket_data.value);
           color[3] = 1.0f;
           break;
         }
@@ -7010,19 +7003,19 @@ static void default_paint_slot_color_get(int layer_type, Material *ma, float col
   }
 }
 
-static bool proj_paint_add_slot(bContext *C, wmOperator *op)
+static bool proj_paint_add_slot(const bContext *C, wmOperator *op)
 {
   Object *ob = ed::object::context_active_object(C);
   Scene *scene = CTX_data_scene(C);
   Material *ma;
   Image *ima = nullptr;
-  CustomDataLayer *layer = nullptr;
+  const CustomDataLayer *layer = nullptr;
 
   if (!ob) {
     return false;
   }
 
-  ma = get_or_create_current_material(C, ob);
+  ma = get_or_create_current_material(C, *ob);
 
   if (ma) {
     Main *bmain = CTX_data_main(C);
@@ -7033,7 +7026,7 @@ static bool proj_paint_add_slot(bContext *C, wmOperator *op)
     bNodeTree *ntree = ma->nodetree;
 
     if (!ntree) {
-      nodes::node_tree_shader_default(C, bmain, &ma->id);
+      nodes::node_tree_shader_default(C, bmain, ma->id);
       ntree = ma->nodetree;
     }
 
@@ -7114,7 +7107,7 @@ static bool proj_paint_add_slot(bContext *C, wmOperator *op)
       }
 
       /* Check if the socket in already connected to something */
-      bNodeLink *link = in_sock ? in_sock->link : nullptr;
+      const bNodeLink *link = in_sock ? in_sock->link : nullptr;
       if (in_sock != nullptr && link == nullptr) {
         bke::node_add_link(*ntree, *out_node, *out_sock, *in_node, *in_sock);
 
@@ -7129,8 +7122,8 @@ static bool proj_paint_add_slot(bContext *C, wmOperator *op)
     if (ima) {
       BKE_texpaint_slot_refresh_cache(scene, ma, ob);
       BKE_image_signal(bmain, ima, nullptr, IMA_SIGNAL_USER_NEW_IMAGE);
-      WM_event_add_notifier(C, NC_IMAGE | NA_ADDED, ima);
-      ED_space_image_sync(bmain, ima, false);
+      WM_event_add_notifier(*C, NC_IMAGE | NA_ADDED, ima);
+      ED_space_image_sync(*bmain, ima, false);
     }
     if (layer) {
       BKE_texpaint_slot_refresh_cache(scene, ma, ob);
@@ -7141,7 +7134,7 @@ static bool proj_paint_add_slot(bContext *C, wmOperator *op)
     DEG_id_tag_update(&ntree->id, 0);
     DEG_id_tag_update(&ma->id, ID_RECALC_SHADING);
     DEG_relations_tag_update(bmain);
-    ED_area_tag_redraw(CTX_wm_area(C));
+    ED_area_tag_redraw(CTX_wm_area(*C));
 
     ED_paint_proj_mesh_data_check(*scene, *ob, nullptr, nullptr, nullptr, nullptr);
 
@@ -7151,9 +7144,9 @@ static bool proj_paint_add_slot(bContext *C, wmOperator *op)
   return false;
 }
 
-static int get_texture_layer_type(wmOperator *op, const char *prop_name)
+static int get_texture_layer_type(wmOperator &op, const char *prop_name)
 {
-  int type_value = RNA_enum_get(op->ptr, prop_name);
+  int type_value = RNA_enum_get(op.ptr, prop_name);
   int type = RNA_enum_from_value(layer_type_items, type_value);
   BLI_assert(type != -1);
   return type;
@@ -7167,12 +7160,12 @@ static wmOperatorStatus texture_paint_add_texture_paint_slot_exec(bContext *C, w
   return OPERATOR_CANCELLED;
 }
 
-static void get_default_texture_layer_name_for_object(Object *ob,
+static void get_default_texture_layer_name_for_object(Object &ob,
                                                       int texture_type,
                                                       MutableCStr dst)
 {
-  Material *ma = BKE_object_material_get(ob, ob->actcol);
-  const char *base_name = ma ? &ma->id.name[2] : &ob->id.name[2];
+  const Material *ma = BKE_object_material_get(&ob, ob.actcol);
+  const char *base_name = ma ? &ma->id.name[2] : &ob.id.name[2];
   SNPRINTF_UTF8(dst, "%s %s", base_name, DATA_(layer_type_items[texture_type].name));
 }
 
@@ -7180,10 +7173,10 @@ static wmOperatorStatus texture_paint_add_texture_paint_slot_invoke(bContext *C,
                                                                     wmOperator *op,
                                                                     const wmEvent * /*event*/)
 {
-  Object *ob = ed::object::context_active_object(C);
-  Material *ma = BKE_object_material_get(ob, ob->actcol);
+  Object &ob = *ed::object::context_active_object(C);
+  Material *ma = BKE_object_material_get(&ob, ob.actcol);
 
-  int type = get_texture_layer_type(op, "type");
+  int type = get_texture_layer_type(*op, "type");
 
   /* Set default name. */
   char imagename[MAX_ID_NAME - 2];
@@ -7198,7 +7191,7 @@ static wmOperatorStatus texture_paint_add_texture_paint_slot_invoke(bContext *C,
   RNA_float_set_array(op->ptr, "color", color);
 
   return WM_operator_props_dialog_popup(
-      C, op, 300, IFACE_("Add Paint Slot"), CTX_IFACE_(BLT_I18NCONTEXT_OPERATOR_DEFAULT, "Add"));
+      *C, op, 300, IFACE_("Add Paint Slot"), CTX_IFACE_(BLT_I18NCONTEXT_OPERATOR_DEFAULT, "Add"));
 }
 
 static void texture_paint_add_texture_paint_slot_ui(bContext *C, wmOperator *op)
@@ -7206,10 +7199,10 @@ static void texture_paint_add_texture_paint_slot_ui(bContext *C, wmOperator *op)
   ui::Layout &layout = *op->layout;
   layout.use_property_split_set(true);
   layout.use_property_decorate_set(false);
-  Object *ob = ed::object::context_active_object(C);
+  const Object &ob = *ed::object::context_active_object(C);
   ePaintCanvasSource slot_type = PAINT_CANVAS_SOURCE_IMAGE;
 
-  if (ob->mode == OB_MODE_SCULPT) {
+  if (ob.mode == OB_MODE_SCULPT) {
     slot_type = RNA_enum_get<ePaintCanvasSource>(op->ptr, "slot_type");
     layout.prop(op->ptr, "slot_type", ui::ITEM_R_EXPAND, std::nullopt, ICON_NONE);
   }
@@ -7292,15 +7285,15 @@ void PAINT_OT_add_texture_paint_slot(wmOperatorType *ot)
 
   prop = RNA_def_float_color(
       ot->srna, "color", 4, nullptr, 0.0f, FLT_MAX, "Color", "Default fill color", 0.0f, 1.0f);
-  RNA_def_property_subtype(prop, PROP_COLOR_GAMMA);
-  RNA_def_property_float_array_default(prop, default_color);
+  RNA_def_property_subtype(*prop, PROP_COLOR_GAMMA);
+  RNA_def_property_float_array_default(*prop, default_color);
 
   /* Image Properties */
   prop = RNA_def_int(ot->srna, "width", 1024, 1, INT_MAX, "Width", "Image width", 1, 16384);
-  RNA_def_property_subtype(prop, PROP_PIXEL);
+  RNA_def_property_subtype(*prop, PROP_PIXEL);
 
   prop = RNA_def_int(ot->srna, "height", 1024, 1, INT_MAX, "Height", "Image height", 1, 16384);
-  RNA_def_property_subtype(prop, PROP_PIXEL);
+  RNA_def_property_subtype(*prop, PROP_PIXEL);
 
   RNA_def_boolean(ot->srna, "alpha", true, "Alpha", "Create an image with an alpha channel");
 
@@ -7345,22 +7338,22 @@ static wmOperatorStatus add_simple_uvs_exec(bContext *C, wmOperator * /*op*/)
 {
   /* no checks here, poll function does them for us */
   Main *bmain = CTX_data_main(C);
-  Object *ob = CTX_data_active_object(C);
-  Scene *scene = CTX_data_scene(C);
+  Object &ob = *CTX_data_active_object(C);
+  Scene &scene = *CTX_data_scene(C);
 
-  ED_uvedit_add_simple_uvs(bmain, scene, ob);
+  ED_uvedit_add_simple_uvs(bmain, scene, &ob);
 
-  ED_paint_proj_mesh_data_check(*scene, *ob, nullptr, nullptr, nullptr, nullptr);
+  ED_paint_proj_mesh_data_check(scene, ob, nullptr, nullptr, nullptr, nullptr);
 
-  DEG_id_tag_update(ob->data, 0);
-  WM_event_add_notifier(C, NC_GEOM | ND_DATA, ob->data);
-  WM_event_add_notifier(C, NC_SCENE | ND_TOOLSETTINGS, scene);
+  DEG_id_tag_update(ob.data, 0);
+  WM_event_add_notifier(*C, NC_GEOM | ND_DATA, ob.data);
+  WM_event_add_notifier(*C, NC_SCENE | ND_TOOLSETTINGS, &scene);
   return OPERATOR_FINISHED;
 }
 
 static bool add_simple_uvs_poll(bContext *C)
 {
-  Object *ob = CTX_data_active_object(C);
+  const Object *ob = CTX_data_active_object(C);
 
   if (!ob || ob->type != OB_MESH || ob->mode != OB_MODE_TEXTURE_PAINT) {
     return false;

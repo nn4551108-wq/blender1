@@ -154,10 +154,10 @@ bool BKE_blendfile_library_path_explode(const char *path,
   return true;
 }
 
-bool BKE_blendfile_is_readable(const char *path, ReportList *reports)
+bool BKE_blendfile_is_readable(const char *path, ReportList &reports)
 {
   BlendFileReadReport readfile_reports;
-  readfile_reports.reports = reports;
+  readfile_reports.reports = &reports;
   BlendHandle *bh = BLO_blendhandle_from_file(path, &readfile_reports);
   if (bh != nullptr) {
     BLO_blendhandle_close(bh);
@@ -172,7 +172,7 @@ bool BKE_blendfile_is_readable(const char *path, ReportList *reports)
 /** \name Blend File IO (High Level)
  * \{ */
 
-static bool foreach_path_clean_cb(BPathForeachPathData * /*bpath_data*/,
+static bool foreach_path_clean_cb(BPathForeachPathData & /*bpath_data*/,
                                   MutableCStr path_dst,
                                   const char *path_src)
 {
@@ -182,24 +182,24 @@ static bool foreach_path_clean_cb(BPathForeachPathData * /*bpath_data*/,
 }
 
 /* make sure path names are correct for OS */
-static void clean_paths(Main *bmain)
+static void clean_paths(Main &bmain)
 {
   BPathForeachPathData foreach_path_data{};
-  foreach_path_data.bmain = bmain;
+  foreach_path_data.bmain = &bmain;
   foreach_path_data.callback_function = foreach_path_clean_cb;
   foreach_path_data.flag = BKE_BPATH_FOREACH_PATH_SKIP_MULTIFILE;
   foreach_path_data.user_data = nullptr;
 
-  BKE_bpath_foreach_path_main(&foreach_path_data);
+  BKE_bpath_foreach_path_main(foreach_path_data);
 
-  for (Scene &scene : bmain->scenes) {
+  for (Scene &scene : bmain.scenes) {
     BLI_path_slash_native(scene.r.pic);
   }
 }
 
-static bool wm_scene_is_visible(wmWindowManager *wm, Scene *scene)
+static bool wm_scene_is_visible(const wmWindowManager &wm, const Scene *scene)
 {
-  for (wmWindow &win : wm->windows) {
+  for (const wmWindow &win : wm.windows) {
     if (win.scene == scene) {
       return true;
     }
@@ -207,12 +207,12 @@ static bool wm_scene_is_visible(wmWindowManager *wm, Scene *scene)
   return false;
 }
 
-static void setup_app_userdef(BlendFileData *bfd)
+static void setup_app_userdef(BlendFileData &bfd)
 {
-  if (bfd->user) {
+  if (bfd.user) {
     /* only here free userdef themes... */
-    BKE_blender_userdef_data_set_and_free(bfd->user);
-    bfd->user = nullptr;
+    BKE_blender_userdef_data_set_and_free(*bfd.user);
+    bfd.user = nullptr;
 
     /* Security issue: any blend file could include a #BLO_CODE_USER block.
      *
@@ -268,21 +268,21 @@ struct ReuseOldBMainData {
  * double of a linked data as a local one, without any known relationships between them. In
  * practice, this latter case is not expected to commonly happen.
  */
-static id::IDRemapper &reuse_bmain_data_remapper_ensure(ReuseOldBMainData *reuse_data)
+static id::IDRemapper &reuse_bmain_data_remapper_ensure(ReuseOldBMainData &reuse_data)
 {
-  if (reuse_data->is_libraries_remapped) {
-    return *reuse_data->remapper;
+  if (reuse_data.is_libraries_remapped) {
+    return *reuse_data.remapper;
   }
 
-  if (reuse_data->remapper == nullptr) {
-    reuse_data->remapper = MEM_new<id::IDRemapper>(__func__);
+  if (reuse_data.remapper == nullptr) {
+    reuse_data.remapper = MEM_new<id::IDRemapper>(__func__);
   }
 
-  Main *new_bmain = reuse_data->new_bmain;
-  Main *old_bmain = reuse_data->old_bmain;
-  id::IDRemapper &remapper = *reuse_data->remapper;
+  Main *new_bmain = reuse_data.new_bmain;
+  Main &old_bmain = *reuse_data.old_bmain;
+  id::IDRemapper &remapper = *reuse_data.remapper;
 
-  for (Library &old_lib_iter : old_bmain->libraries) {
+  for (Library &old_lib_iter : old_bmain.libraries) {
     /* In case newly opened `new_bmain` is a library of the `old_bmain`, remap it to null, since a
      * file should never ever have linked data from itself. */
     if (STREQ(old_lib_iter.runtime->filepath_abs, new_bmain->filepath)) {
@@ -304,11 +304,11 @@ static id::IDRemapper &reuse_bmain_data_remapper_ensure(ReuseOldBMainData *reuse
     }
   }
 
-  reuse_data->is_libraries_remapped = true;
-  return *reuse_data->remapper;
+  reuse_data.is_libraries_remapped = true;
+  return *reuse_data.remapper;
 }
 
-static bool reuse_bmain_data_remapper_is_id_remapped(id::IDRemapper &remapper, ID *id)
+static bool reuse_bmain_data_remapper_is_id_remapped(const id::IDRemapper &remapper, ID *id)
 {
   IDRemapperApplyResult result = remapper.get_mapping_result(id, ID_REMAP_APPLY_DEFAULT, nullptr);
   if (ELEM(result, ID_REMAP_RESULT_SOURCE_REMAPPED, ID_REMAP_RESULT_SOURCE_UNASSIGNED)) {
@@ -322,7 +322,7 @@ static bool reuse_bmain_data_remapper_is_id_remapped(id::IDRemapper &remapper, I
   return false;
 }
 
-static bool reuse_bmain_move_id(ReuseOldBMainData *reuse_data,
+static bool reuse_bmain_move_id(ReuseOldBMainData &reuse_data,
                                 ID *id,
                                 Library *lib,
                                 const bool reuse_existing)
@@ -334,8 +334,8 @@ static bool reuse_bmain_move_id(ReuseOldBMainData *reuse_data,
     return true;
   }
 
-  Main *new_bmain = reuse_data->new_bmain;
-  Main *old_bmain = reuse_data->old_bmain;
+  Main *new_bmain = reuse_data.new_bmain;
+  Main *old_bmain = reuse_data.old_bmain;
   ListBaseT<ID> *new_lb = which_libbase(new_bmain, id->id_type());
   ListBaseT<ID> *old_lb = which_libbase(old_bmain, id->id_type());
 
@@ -386,16 +386,16 @@ static bool reuse_bmain_move_id(ReuseOldBMainData *reuse_data,
         *new_bmain, *new_lb, *id, nullptr, IDNewNameMode::RenameExistingNever, true);
   }
   else {
-    id_sort_by_name(new_lb, id, nullptr);
+    id_sort_by_name(*new_lb, id, nullptr);
   }
-  BKE_lib_libblock_session_uid_renew(id);
+  BKE_lib_libblock_session_uid_renew(*id);
 
   /* Remap to itself, to avoid re-processing this ID again. */
   remapper.add(id, id);
   return true;
 }
 
-static Library *reuse_bmain_data_dependencies_new_library_get(ReuseOldBMainData *reuse_data,
+static Library *reuse_bmain_data_dependencies_new_library_get(ReuseOldBMainData &reuse_data,
                                                               Library *old_lib)
 {
   const id::IDRemapper &remapper = reuse_bmain_data_remapper_ensure(reuse_data);
@@ -449,7 +449,7 @@ static int reuse_editable_asset_bmain_data_dependencies_process_cb(
     return IDWALK_RET_STOP_RECURSION;
   }
 
-  ReuseOldBMainData *reuse_data = static_cast<ReuseOldBMainData *>(cb_data->user_data);
+  ReuseOldBMainData &reuse_data = *static_cast<ReuseOldBMainData *>(cb_data->user_data);
 
   /* First check if it has already been remapped. */
   id::IDRemapper &remapper = reuse_bmain_data_remapper_ensure(reuse_data);
@@ -486,10 +486,10 @@ static int reuse_editable_asset_bmain_data_dependencies_process_cb(
                                                                      IDWALK_RET_NOP;
 }
 
-static bool reuse_editable_asset_needed(ReuseOldBMainData *reuse_data)
+static bool reuse_editable_asset_needed(const ReuseOldBMainData &reuse_data)
 {
-  Main *old_bmain = reuse_data->old_bmain;
-  for (Library &lib : old_bmain->libraries) {
+  const Main &old_bmain = *reuse_data.old_bmain;
+  for (const Library &lib : old_bmain.libraries) {
     if (lib.runtime->tag & LIBRARY_ASSET_EDITABLE) {
       return true;
     }
@@ -510,11 +510,11 @@ static bool reuse_editable_asset_needed(ReuseOldBMainData *reuse_data)
  * NOTE: This function will never remove any original new data from the new Main, it only moves
  * (some of) the old data to the new Main.
  */
-static void reuse_editable_asset_bmain_data_for_blendfile(ReuseOldBMainData *reuse_data,
+static void reuse_editable_asset_bmain_data_for_blendfile(ReuseOldBMainData &reuse_data,
                                                           const short idcode)
 {
-  Main *new_bmain = reuse_data->new_bmain;
-  Main *old_bmain = reuse_data->old_bmain;
+  Main *new_bmain = reuse_data.new_bmain;
+  Main *old_bmain = reuse_data.old_bmain;
 
   id::IDRemapper &remapper = reuse_bmain_data_remapper_ensure(reuse_data);
 
@@ -545,7 +545,7 @@ static void reuse_editable_asset_bmain_data_for_blendfile(ReuseOldBMainData *reu
       BKE_library_foreach_ID_link(new_bmain,
                                   old_id_iter,
                                   reuse_editable_asset_bmain_data_dependencies_process_cb,
-                                  reuse_data,
+                                  &reuse_data,
                                   IDWALK_RECURSE | IDWALK_DO_LIBRARY_POINTER);
     }
   }
@@ -556,18 +556,18 @@ static void reuse_editable_asset_bmain_data_for_blendfile(ReuseOldBMainData *reu
  * Grease pencil brushes may have a material pinned that is from the current file. Moving local
  * scene data to a different #Main is tricky, so in that case, unpin the material.
  */
-static void unpin_file_local_grease_pencil_brush_materials(const ReuseOldBMainData *reuse_data)
+static void unpin_file_local_grease_pencil_brush_materials(const ReuseOldBMainData &reuse_data)
 {
   ID *old_id_iter;
-  FOREACH_MAIN_LISTBASE_ID_BEGIN (&reuse_data->old_bmain->brushes, old_id_iter) {
-    const Brush *brush = reinterpret_cast<Brush *>(old_id_iter);
-    if (brush->gpencil_settings && brush->gpencil_settings->material &&
+  FOREACH_MAIN_LISTBASE_ID_BEGIN (&reuse_data.old_bmain->brushes, old_id_iter) {
+    const Brush &brush = *reinterpret_cast<Brush *>(old_id_iter);
+    if (brush.gpencil_settings && brush.gpencil_settings->material &&
         /* Don't unpin if this material is linked, then it can be preserved for the new file. */
-        !ID_IS_LINKED(brush->gpencil_settings->material))
+        !ID_IS_LINKED(brush.gpencil_settings->material))
     {
       /* Unpin material and clear pointer. */
-      brush->gpencil_settings->flag &= ~GP_BRUSH_MATERIAL_PINNED;
-      brush->gpencil_settings->material = nullptr;
+      brush.gpencil_settings->flag &= ~GP_BRUSH_MATERIAL_PINNED;
+      brush.gpencil_settings->material = nullptr;
     }
   }
   FOREACH_MAIN_LISTBASE_ID_END;
@@ -584,27 +584,27 @@ static void unpin_file_local_grease_pencil_brush_materials(const ReuseOldBMainDa
  * potential dependencies of the IDs moved around. This is not expected to be necessary for the
  * current use cases (UI-related IDs).
  */
-static void swap_old_bmain_data_for_blendfile(ReuseOldBMainData *reuse_data, const short id_code)
+static void swap_old_bmain_data_for_blendfile(ReuseOldBMainData &reuse_data, const short id_code)
 {
-  Main *new_bmain = reuse_data->new_bmain;
-  Main *old_bmain = reuse_data->old_bmain;
+  Main &new_bmain = *reuse_data.new_bmain;
+  Main &old_bmain = *reuse_data.old_bmain;
 
-  ListBaseT<ID> *new_lb = which_libbase(new_bmain, id_code);
-  ListBaseT<ID> *old_lb = which_libbase(old_bmain, id_code);
+  ListBaseT<ID> *new_lb = which_libbase(&new_bmain, id_code);
+  ListBaseT<ID> &old_lb = *which_libbase(&old_bmain, id_code);
 
   id::IDRemapper &remapper = reuse_bmain_data_remapper_ensure(reuse_data);
 
   /* NOTE: Full swapping is only supported for ID types that are assumed to be only local
    * data-blocks (like UI-like ones). Otherwise, the swapping could fail in many funny ways. */
-  BLI_assert(old_lb->is_empty() || !ID_IS_LINKED(old_lb->last()));
+  BLI_assert(old_lb.is_empty() || !ID_IS_LINKED(old_lb.last()));
   BLI_assert(new_lb->is_empty() || !ID_IS_LINKED(new_lb->last()));
 
-  std::swap(*new_lb, *old_lb);
+  std::swap(*new_lb, old_lb);
 
   /* TODO: Could add per-IDType control over name-maps clearing, if this becomes a performances
    * concern. */
-  BKE_main_namemap_clear(*old_bmain);
-  BKE_main_namemap_clear(*new_bmain);
+  BKE_main_namemap_clear(old_bmain);
+  BKE_main_namemap_clear(new_bmain);
 
   /* Original 'new' IDs have been moved into the old listbase and will be discarded (deleted).
    * Original 'old' IDs have been moved into the new listbase and are being reused (kept).
@@ -613,7 +613,7 @@ static void swap_old_bmain_data_for_blendfile(ReuseOldBMainData *reuse_data, con
    *
    * Since both lists are ordered, and they are all local, we can do a smart parallel processing of
    * both lists here instead of doing complete full list searches. */
-  ID *discarded_id_iter = old_lb->first();
+  ID *discarded_id_iter = old_lb.first();
   ID *reused_id_iter = new_lb->first();
   while (!ELEM(nullptr, discarded_id_iter, reused_id_iter)) {
     const int strcmp_result = strcmp(discarded_id_iter->name + 2, reused_id_iter->name + 2);
@@ -641,15 +641,15 @@ static void swap_old_bmain_data_for_blendfile(ReuseOldBMainData *reuse_data, con
     remapper.add(discarded_id_iter, nullptr);
   }
 
-  for (ID &old_id : *old_lb) {
-    BKE_libblock_owner_bmain_set(old_id, old_bmain);
+  for (ID &old_id : old_lb) {
+    BKE_libblock_owner_bmain_set(old_id, &old_bmain);
   }
 
   FOREACH_MAIN_LISTBASE_ID_BEGIN (new_lb, reused_id_iter) {
-    BKE_libblock_owner_bmain_set(*reused_id_iter, new_bmain);
+    BKE_libblock_owner_bmain_set(*reused_id_iter, &new_bmain);
 
     /* Necessary as all `session_uid` are renewed on blendfile loading. */
-    BKE_lib_libblock_session_uid_renew(reused_id_iter);
+    BKE_lib_libblock_session_uid_renew(*reused_id_iter);
 
     /* Ensure that the reused ID is remapped to itself, since it is known to be in the `new_bmain`.
      */
@@ -663,19 +663,19 @@ static void swap_old_bmain_data_for_blendfile(ReuseOldBMainData *reuse_data, con
  * related to further WM post-processing from calling WM code (see #WM_file_read and
  * #wm_homefile_read_ex).
  */
-static void swap_wm_data_for_blendfile(ReuseOldBMainData *reuse_data, const bool load_ui)
+static void swap_wm_data_for_blendfile(ReuseOldBMainData &reuse_data, const bool load_ui)
 {
-  Main *old_bmain = reuse_data->old_bmain;
-  Main *new_bmain = reuse_data->new_bmain;
-  ListBaseT<wmWindowManager> *old_wm_list = &old_bmain->wm;
-  ListBaseT<wmWindowManager> *new_wm_list = &new_bmain->wm;
+  Main &old_bmain = *reuse_data.old_bmain;
+  Main &new_bmain = *reuse_data.new_bmain;
+  ListBaseT<wmWindowManager> &old_wm_list = old_bmain.wm;
+  ListBaseT<wmWindowManager> &new_wm_list = new_bmain.wm;
 
   /* Currently there should never be more than one WM in a main. */
-  BLI_assert(BLI_listbase_count_at_most(new_wm_list, 2) <= 1);
-  BLI_assert(BLI_listbase_count_at_most(old_wm_list, 2) <= 1);
+  BLI_assert(BLI_listbase_count_at_most(&new_wm_list, 2) <= 1);
+  BLI_assert(BLI_listbase_count_at_most(&old_wm_list, 2) <= 1);
 
-  wmWindowManager *old_wm = old_wm_list->first();
-  wmWindowManager *new_wm = new_wm_list->first();
+  wmWindowManager *old_wm = old_wm_list.first();
+  wmWindowManager *new_wm = new_wm_list.first();
 
   if (old_wm == nullptr) {
     /* No current (old) WM. Either (new) WM from file is used, or if none, WM code is responsible
@@ -691,8 +691,8 @@ static void swap_wm_data_for_blendfile(ReuseOldBMainData *reuse_data, const bool
      *
      * This is needed so items such as key-maps can be held by an add-on,
      * without it pointing to invalid memory, see: #86431. */
-    BLI_remlink(old_wm_list, old_wm);
-    BLI_remlink(new_wm_list, new_wm);
+    BLI_remlink(&old_wm_list, old_wm);
+    BLI_remlink(&new_wm_list, new_wm);
     BKE_lib_id_swap_full(nullptr,
                          &old_wm->id,
                          &new_wm->id,
@@ -701,13 +701,13 @@ static void swap_wm_data_for_blendfile(ReuseOldBMainData *reuse_data, const bool
                           ID_REMAP_SKIP_USER_REFCOUNT | ID_REMAP_FORCE_UI_POINTERS));
     /* Not strictly necessary, but helps for readability. */
     std::swap<wmWindowManager *>(old_wm, new_wm);
-    BLI_addhead(new_wm_list, new_wm);
-    BKE_libblock_owner_bmain_set(new_wm->id, new_bmain);
+    BLI_addhead(&new_wm_list, new_wm);
+    BKE_libblock_owner_bmain_set(new_wm->id, &new_bmain);
     /* Do not add old WM back to `old_bmain`, so that it does not get freed when `old_bmain` is
      * freed. Calling WM code will need this old WM to restore some windows etc. data into the
      * new WM, and is responsible to free it properly. */
     BKE_libblock_owner_bmain_set(old_wm->id, nullptr);
-    reuse_data->wm_setup_data->old_wm = old_wm;
+    reuse_data.wm_setup_data->old_wm = old_wm;
 
     id::IDRemapper &remapper = reuse_bmain_data_remapper_ensure(reuse_data);
     remapper.add(&old_wm->id, &new_wm->id);
@@ -717,7 +717,7 @@ static void swap_wm_data_for_blendfile(ReuseOldBMainData *reuse_data, const bool
   else {
     swap_old_bmain_data_for_blendfile(reuse_data, ID_WM);
     old_wm->init_flag &= ~WM_INIT_FLAG_WINDOW;
-    reuse_data->wm_setup_data->old_wm = old_wm;
+    reuse_data.wm_setup_data->old_wm = old_wm;
   }
 }
 
@@ -730,7 +730,7 @@ static int swap_old_bmain_data_for_blendfile_dependencies_process_cb(
     return IDWALK_RET_NOP;
   }
 
-  ReuseOldBMainData *reuse_data = static_cast<ReuseOldBMainData *>(cb_data->user_data);
+  ReuseOldBMainData &reuse_data = *static_cast<ReuseOldBMainData *>(cb_data->user_data);
 
   /* First check if it has already been remapped. */
   id::IDRemapper &remapper = reuse_bmain_data_remapper_ensure(reuse_data);
@@ -738,7 +738,7 @@ static int swap_old_bmain_data_for_blendfile_dependencies_process_cb(
     return IDWALK_RET_NOP;
   }
 
-  IDNameLib_Map *id_map = reuse_data->id_map;
+  IDNameLib_Map *id_map = reuse_data.id_map;
   BLI_assert(id_map != nullptr);
 
   ID *id_new = BKE_main_idmap_lookup_id(id_map, id);
@@ -747,13 +747,13 @@ static int swap_old_bmain_data_for_blendfile_dependencies_process_cb(
   return IDWALK_RET_NOP;
 }
 
-static void swap_old_bmain_data_dependencies_process(ReuseOldBMainData *reuse_data,
+static void swap_old_bmain_data_dependencies_process(ReuseOldBMainData &reuse_data,
                                                      const short id_code)
 {
-  Main *new_bmain = reuse_data->new_bmain;
+  Main *new_bmain = reuse_data.new_bmain;
   ListBaseT<ID> *new_lb = which_libbase(new_bmain, id_code);
 
-  BLI_assert(reuse_data->id_map != nullptr);
+  BLI_assert(reuse_data.id_map != nullptr);
 
   ID *new_id_iter;
   FOREACH_MAIN_LISTBASE_ID_BEGIN (new_lb, new_id_iter) {
@@ -765,7 +765,7 @@ static void swap_old_bmain_data_dependencies_process(ReuseOldBMainData *reuse_da
     BKE_library_foreach_ID_link(new_bmain,
                                 new_id_iter,
                                 swap_old_bmain_data_for_blendfile_dependencies_process_cb,
-                                reuse_data,
+                                &reuse_data,
                                 IDWALK_READONLY | IDWALK_INCLUDE_UI | IDWALK_DO_LIBRARY_POINTER);
   }
   FOREACH_MAIN_LISTBASE_ID_END;
@@ -787,7 +787,7 @@ static int reuse_bmain_data_invalid_local_usages_fix_cb(LibraryIDLinkCallbackDat
   }
 
   if (!ID_IS_LINKED(id)) {
-    ID *owner_id = cb_data->owner_id;
+    const ID *owner_id = cb_data->owner_id;
 
     /* Do not allow linked data to use local data. */
     if (ID_IS_LINKED(owner_id)) {
@@ -813,21 +813,21 @@ static int reuse_bmain_data_invalid_local_usages_fix_cb(LibraryIDLinkCallbackDat
 /**
  * Detect and fix invalid usages of locale IDs by linked ones (or as reference of liboverrides).
  */
-static void reuse_bmain_data_invalid_local_usages_fix(ReuseOldBMainData *reuse_data)
+static void reuse_bmain_data_invalid_local_usages_fix(ReuseOldBMainData &reuse_data)
 {
-  Main *new_bmain = reuse_data->new_bmain;
+  Main *new_bmain = reuse_data.new_bmain;
   ID *id_iter;
   FOREACH_MAIN_ID_BEGIN (new_bmain, id_iter) {
     if (!ID_IS_LINKED(id_iter) && !ID_IS_OVERRIDE_LIBRARY_REAL(id_iter)) {
       continue;
     }
 
-    ID *liboverride_reference = ID_IS_OVERRIDE_LIBRARY_REAL(id_iter) ?
-                                    id_iter->override_library->reference :
-                                    nullptr;
+    const ID *liboverride_reference = ID_IS_OVERRIDE_LIBRARY_REAL(id_iter) ?
+                                          id_iter->override_library->reference :
+                                          nullptr;
 
     BKE_library_foreach_ID_link(
-        new_bmain, id_iter, reuse_bmain_data_invalid_local_usages_fix_cb, reuse_data, IDWALK_NOP);
+        new_bmain, id_iter, reuse_bmain_data_invalid_local_usages_fix_cb, &reuse_data, IDWALK_NOP);
 
     /* Liboverrides who lost their reference should not be liboverrides anymore, but regular IDs.
      */
@@ -842,32 +842,34 @@ static void reuse_bmain_data_invalid_local_usages_fix(ReuseOldBMainData *reuse_d
 
 /* Post-remapping helpers to ensure validity of the UI data. */
 
-static void view3d_data_consistency_ensure(wmWindow *win, Scene *scene, ViewLayer *view_layer)
+static void view3d_data_consistency_ensure(const wmWindow &win,
+                                           Scene *scene,
+                                           ViewLayer *view_layer)
 {
-  bScreen *screen = BKE_workspace_active_screen_get(win->workspace_hook);
+  bScreen &screen = *BKE_workspace_active_screen_get(win.workspace_hook);
 
-  for (ScrArea &area : screen->areabase) {
+  for (ScrArea &area : screen.areabase) {
     for (SpaceLink &sl : area.spacedata) {
       if (sl.spacetype != SPACE_VIEW3D) {
         continue;
       }
 
-      View3D *v3d = reinterpret_cast<View3D *>(&sl);
-      if (v3d->camera == nullptr || v3d->scenelock) {
-        v3d->camera = scene->camera;
+      View3D &v3d = reinterpret_cast<View3D &>(sl);
+      if (v3d.camera == nullptr || v3d.scenelock) {
+        v3d.camera = scene->camera;
       }
-      if (v3d->localvd == nullptr) {
+      if (v3d.localvd == nullptr) {
         continue;
       }
 
-      if (v3d->localvd->camera == nullptr || v3d->scenelock) {
-        v3d->localvd->camera = v3d->camera;
+      if (v3d.localvd->camera == nullptr || v3d.scenelock) {
+        v3d.localvd->camera = v3d.camera;
       }
       /* Local-view can become invalid during undo/redo steps, exit it when no valid object could
        * be found. */
-      Base *base;
+      const Base *base;
       for (base = view_layer->object_bases.first(); base; base = base->next) {
-        if (base->local_view_bits & v3d->local_view_uid) {
+        if (base->local_view_bits & v3d.local_view_uid) {
           break;
         }
       }
@@ -877,27 +879,27 @@ static void view3d_data_consistency_ensure(wmWindow *win, Scene *scene, ViewLaye
       }
 
       /* No valid object found for the local view3D, it has to be cleared off. */
-      MEM_delete(v3d->localvd);
-      v3d->localvd = nullptr;
-      v3d->local_view_uid = 0;
+      MEM_delete(v3d.localvd);
+      v3d.localvd = nullptr;
+      v3d.local_view_uid = 0;
 
       /* Region-base storage is different depending on whether the space is active or not. */
-      ListBaseT<ARegion> *regionbase = (&sl == area.spacedata.first()) ? &area.regionbase :
-                                                                         &sl.regionbase;
-      for (ARegion &region : *regionbase) {
+      ListBaseT<ARegion> &regionbase = *((&sl == area.spacedata.first()) ? &area.regionbase :
+                                                                           &sl.regionbase);
+      for (ARegion &region : regionbase) {
         if (region.regiontype != RGN_TYPE_WINDOW) {
           continue;
         }
 
-        RegionView3D *rv3d = static_cast<RegionView3D *>(region.regiondata);
-        MEM_SAFE_DELETE(rv3d->localvd);
+        RegionView3D &rv3d = *static_cast<RegionView3D *>(region.regiondata);
+        MEM_SAFE_DELETE(rv3d.localvd);
       }
     }
   }
 }
 
 static void wm_data_consistency_ensure(wmWindowManager *curwm,
-                                       Scene *cur_scene,
+                                       Scene &cur_scene,
                                        ViewLayer *cur_view_layer)
 {
   /* There may not be any available WM (e.g. when reading `userpref.blend`). */
@@ -907,13 +909,13 @@ static void wm_data_consistency_ensure(wmWindowManager *curwm,
 
   for (wmWindow &win : curwm->windows) {
     if (win.scene == nullptr) {
-      win.scene = cur_scene;
+      win.scene = &cur_scene;
     }
-    if (BKE_view_layer_find(win.scene, win.view_layer_name) == nullptr) {
+    if (BKE_view_layer_find(*win.scene, win.view_layer_name) == nullptr) {
       STRNCPY_UTF8(win.view_layer_name, cur_view_layer->name);
     }
 
-    view3d_data_consistency_ensure(&win, win.scene, cur_view_layer);
+    view3d_data_consistency_ensure(win, win.scene, cur_view_layer);
   }
 }
 
@@ -929,11 +931,11 @@ static void wm_data_consistency_ensure(wmWindowManager *curwm,
  *
  * \param bfd: Blend file data, freed by this function on exit.
  */
-static void setup_app_data(bContext *C,
-                           BlendFileData *bfd,
-                           const BlendFileReadParams *params,
+static void setup_app_data(bContext &C,
+                           BlendFileData &bfd,
+                           const BlendFileReadParams &params,
                            BlendFileReadWMSetupData *wm_setup_data,
-                           BlendFileReadReport *reports)
+                           BlendFileReadReport &reports)
 {
   Main *bmain = G_MAIN;
   const bool recover = (G.fileflags & G_FILE_RECOVER_READ) != 0;
@@ -943,26 +945,26 @@ static void setup_app_data(bContext *C,
     LOAD_UNDO,
   } mode;
 
-  if (params->undo_direction != STEP_INVALID) {
-    BLI_assert(bfd->curscene != nullptr);
+  if (params.undo_direction != STEP_INVALID) {
+    BLI_assert(bfd.curscene != nullptr);
     mode = LOAD_UNDO;
   }
-  else if (bfd->fileflags & G_FILE_ASSET_EDIT_FILE) {
-    BKE_report(reports->reports,
+  else if (bfd.fileflags & G_FILE_ASSET_EDIT_FILE) {
+    BKE_report(reports.reports,
                RPT_WARNING,
                "This file is managed by the asset system, you cannot overwrite it (using \"Save "
                "As\" is possible)");
     /* From now on the file in memory is a normal file, further saving it will contain a
      * window-manager, scene, ... and potentially user created data. Use #Main.is_asset_edit_file
      * to detect if saving this file needs extra protections. */
-    bfd->fileflags &= ~G_FILE_ASSET_EDIT_FILE;
-    BLI_assert(bfd->main->is_asset_edit_file);
+    bfd.fileflags &= ~G_FILE_ASSET_EDIT_FILE;
+    BLI_assert(bfd.main->is_asset_edit_file);
     mode = LOAD_UI_OFF;
   }
   /* May happen with library files, loading undo-data should never have a null `curscene`
    * (but may have a null `curscreen`). */
-  else if (ELEM(nullptr, bfd->curscreen, bfd->curscene)) {
-    BKE_report(reports->reports, RPT_WARNING, "Library file, loading empty scene");
+  else if (ELEM(nullptr, bfd.curscreen, bfd.curscene)) {
+    BKE_report(reports.reports, RPT_WARNING, "Library file, loading empty scene");
     mode = LOAD_UI_OFF;
   }
   else if (G.fileflags & G_FILE_NO_UI) {
@@ -981,67 +983,67 @@ static void setup_app_data(bContext *C,
 
   /* Only make file-paths compatible when loading for real (not undo). */
   if (mode != LOAD_UNDO) {
-    clean_paths(bfd->main);
+    clean_paths(*bfd.main);
   }
 
-  BLI_assert(BKE_main_namemap_validate(*bfd->main));
+  BLI_assert(BKE_main_namemap_validate(*bfd.main));
 
   /* Temporary data to handle swapping around IDs between old and new mains,
    * and accumulate the required remapping accordingly. */
   ReuseOldBMainData reuse_data = {nullptr};
-  reuse_data.new_bmain = bfd->main;
+  reuse_data.new_bmain = bfd.main;
   reuse_data.old_bmain = bmain;
   reuse_data.wm_setup_data = wm_setup_data;
 
-  const bool reuse_editable_assets = mode != LOAD_UNDO && !params->is_factory_settings &&
-                                     reuse_editable_asset_needed(&reuse_data);
+  const bool reuse_editable_assets = mode != LOAD_UNDO && !params.is_factory_settings &&
+                                     reuse_editable_asset_needed(reuse_data);
 
   if (mode != LOAD_UNDO) {
     /* Convert editable assets to the new file working space. */
     IMB_colormanagement_file_read_post(
-        bfd->main, bmain, params->is_startup, reuse_editable_assets);
+        *bfd.main, *bmain, params.is_startup, reuse_editable_assets);
 
     const short ui_id_codes[]{ID_WS, ID_SCR};
 
     /* WM needs special complex handling, regardless of whether UI is kept or loaded from file. */
-    swap_wm_data_for_blendfile(&reuse_data, mode == LOAD_UI);
+    swap_wm_data_for_blendfile(reuse_data, mode == LOAD_UI);
     if (mode != LOAD_UI) {
       /* Re-use UI data from `old_bmain` if keeping existing UI. */
       for (auto id_code : ui_id_codes) {
-        swap_old_bmain_data_for_blendfile(&reuse_data, id_code);
+        swap_old_bmain_data_for_blendfile(reuse_data, id_code);
       }
     }
 
     /* Needs to happen after all data from `old_bmain` has been moved into new one. */
     BLI_assert(reuse_data.id_map == nullptr);
-    reuse_data.id_map = BKE_main_idmap_create(
+    reuse_data.id_map = &BKE_main_idmap_create(
         reuse_data.new_bmain, true, reuse_data.old_bmain, MAIN_IDMAP_TYPE_NAME);
 
-    swap_old_bmain_data_dependencies_process(&reuse_data, ID_WM);
+    swap_old_bmain_data_dependencies_process(reuse_data, ID_WM);
     if (mode != LOAD_UI) {
       for (auto id_code : ui_id_codes) {
-        swap_old_bmain_data_dependencies_process(&reuse_data, id_code);
+        swap_old_bmain_data_dependencies_process(reuse_data, id_code);
       }
     }
 
     BKE_main_idmap_destroy(reuse_data.id_map);
 
     if (reuse_editable_assets) {
-      unpin_file_local_grease_pencil_brush_materials(&reuse_data);
+      unpin_file_local_grease_pencil_brush_materials(reuse_data);
       /* Keep linked brush asset data, similar to UI data. Only does a known
        * subset know. Could do everything, but that risks dragging along more
        * scene data than we want. */
       for (short idtype_index = 0; idtype_index < INDEX_ID_MAX; idtype_index++) {
-        const IDTypeInfo *idtype_info = BKE_idtype_get_info_from_idtype_index(idtype_index);
-        if (ID_TYPE_SUPPORTS_ASSET_EDITABLE(idtype_info->id_code)) {
-          reuse_editable_asset_bmain_data_for_blendfile(&reuse_data, idtype_info->id_code);
+        const IDTypeInfo &idtype_info = *BKE_idtype_get_info_from_idtype_index(idtype_index);
+        if (ID_TYPE_SUPPORTS_ASSET_EDITABLE(idtype_info.id_code)) {
+          reuse_editable_asset_bmain_data_for_blendfile(reuse_data, idtype_info.id_code);
         }
       }
     }
 
     if (mode != LOAD_UI) {
-      for (bScreen &screen : bfd->main->screens) {
-        BKE_screen_runtime_refresh_for_blendfile(&screen);
+      for (bScreen &screen : bfd.main->screens) {
+        BKE_screen_runtime_refresh_for_blendfile(screen);
       }
     }
   }
@@ -1059,23 +1061,23 @@ static void setup_app_data(bContext *C,
   bool track_undo_scene = false;
 
   /* Always use the Scene and ViewLayer pointers from new file, if possible. */
-  ViewLayer *cur_view_layer = bfd->cur_view_layer;
-  Scene *curscene = bfd->curscene;
+  ViewLayer *cur_view_layer = bfd.cur_view_layer;
+  Scene *curscene = bfd.curscene;
 
   wmWindow *win = nullptr;
   bScreen *curscreen = nullptr;
 
   /* Ensure that there is a valid scene and view-layer. */
   if (curscene == nullptr) {
-    curscene = bfd->main->scenes.first();
+    curscene = bfd.main->scenes.first();
   }
   /* Empty file, add a scene to make Blender work. */
   if (curscene == nullptr) {
-    curscene = BKE_scene_add(bfd->main, "Empty");
+    curscene = &BKE_scene_add(bfd.main, "Empty");
   }
   if (cur_view_layer == nullptr) {
     /* Fallback to the active scene view layer. */
-    cur_view_layer = BKE_view_layer_default_view(curscene);
+    cur_view_layer = BKE_view_layer_default_view(*curscene);
   }
 
   /* If UI is not loaded when opening actual `.blend` file,
@@ -1085,7 +1087,7 @@ static void setup_app_data(bContext *C,
     win = CTX_wm_window(C);
     curscreen = CTX_wm_screen(C);
 
-    track_undo_scene = (mode == LOAD_UNDO && curscreen && curscene && bfd->main->wm.first());
+    track_undo_scene = (mode == LOAD_UNDO && curscreen && curscene && bfd.main->wm.first());
 
     if (track_undo_scene) {
       /* Keep the old (to-be-freed) scene, remapping below will ensure it's remapped to the
@@ -1098,7 +1100,7 @@ static void setup_app_data(bContext *C,
     }
   }
 
-  BLI_assert(BKE_main_namemap_validate(*bfd->main));
+  BLI_assert(BKE_main_namemap_validate(*bfd.main));
 
   /* Apply remapping of ID pointers caused by re-using part of the data from the 'old' main into
    * the new one. */
@@ -1108,7 +1110,7 @@ static void setup_app_data(bContext *C,
     BLI_assert(mode != LOAD_UNDO);
 
     /* Handle all pending remapping from swapping old and new IDs around. */
-    BKE_libblock_remap_multiple_raw(bfd->main,
+    BKE_libblock_remap_multiple_raw(bfd.main,
                                     *reuse_data.remapper,
                                     (ID_REMAP_FORCE_UI_POINTERS | ID_REMAP_SKIP_USER_REFCOUNT |
                                      ID_REMAP_SKIP_UPDATE_TAGGING | ID_REMAP_SKIP_USER_CLEAR));
@@ -1116,12 +1118,12 @@ static void setup_app_data(bContext *C,
     /* Fix potential invalid usages of now-locale-data created by remapping above. Should never
      * be needed in undo case, this is to address cases like:
      * "opening a blend-file that was a library of the previous opened blend-file". */
-    reuse_bmain_data_invalid_local_usages_fix(&reuse_data);
+    reuse_bmain_data_invalid_local_usages_fix(reuse_data);
 
     MEM_delete(reuse_data.remapper);
     reuse_data.remapper = nullptr;
 
-    wm_data_consistency_ensure(CTX_wm_manager(C), curscene, cur_view_layer);
+    wm_data_consistency_ensure(CTX_wm_manager(C), *curscene, cur_view_layer);
   }
 
   if (mode == LOAD_UNDO) {
@@ -1134,10 +1136,10 @@ static void setup_app_data(bContext *C,
      * Another source of potential inconsistency is undoing into a step where the active camera
      * object does not exist (see e.g. #125636).
      */
-    wm_data_consistency_ensure(CTX_wm_manager(C), curscene, cur_view_layer);
+    wm_data_consistency_ensure(CTX_wm_manager(C), *curscene, cur_view_layer);
   }
 
-  BLI_assert(BKE_main_namemap_validate(*bfd->main));
+  BLI_assert(BKE_main_namemap_validate(*bfd.main));
 
   if (mode != LOAD_UI) {
     if (win) {
@@ -1145,13 +1147,13 @@ static void setup_app_data(bContext *C,
     }
 
     if (track_undo_scene) {
-      wmWindowManager *wm = bfd->main->wm.first();
-      if (!wm_scene_is_visible(wm, bfd->curscene)) {
-        curscene = bfd->curscene;
+      const wmWindowManager &wm = *bfd.main->wm.first();
+      if (!wm_scene_is_visible(wm, bfd.curscene)) {
+        curscene = bfd.curscene;
         if (win) {
           win->scene = curscene;
         }
-        BKE_screen_view3d_scene_sync(curscreen, curscene);
+        BKE_screen_view3d_scene_sync(*curscreen, curscene);
       }
     }
 
@@ -1164,15 +1166,15 @@ static void setup_app_data(bContext *C,
   }
   CTX_data_scene_set(C, curscene);
 
-  BLI_assert(BKE_main_namemap_validate(*bfd->main));
+  BLI_assert(BKE_main_namemap_validate(*bfd.main));
 
   /* For undo to preserve some runtime state. */
   const MainColorspace old_colorspace = bmain->colorspace;
 
   /* This frees the `old_bmain`. */
-  BKE_blender_globals_main_replace(bfd->main);
+  BKE_blender_globals_main_replace(*bfd.main);
   bmain = G_MAIN;
-  bfd->main = nullptr;
+  bfd.main = nullptr;
   CTX_data_main_set(C, bmain);
 
   BLI_assert(BKE_main_namemap_validate(*bmain));
@@ -1183,7 +1185,7 @@ static void setup_app_data(bContext *C,
      * So only do it when effectively loading a new #wmWindowManager
      * otherwise just assert that the WM from context is still the same as in `new_bmain`. */
     CTX_wm_manager_set(C, bmain->wm.first());
-    CTX_wm_screen_set(C, bfd->curscreen);
+    CTX_wm_screen_set(C, bfd.curscreen);
     CTX_wm_area_set(C, nullptr);
     CTX_wm_region_set(C, nullptr);
     CTX_wm_region_popup_set(C, nullptr);
@@ -1192,21 +1194,21 @@ static void setup_app_data(bContext *C,
 
   /* Keep state from preferences. */
   const int fileflags_keep = G_FILE_FLAG_ALL_RUNTIME;
-  G.fileflags = (G.fileflags & fileflags_keep) | (bfd->fileflags & ~fileflags_keep);
+  G.fileflags = (G.fileflags & fileflags_keep) | (bfd.fileflags & ~fileflags_keep);
 
   /* Special cases, override any #G_FLAG_ALL_READFILE flags from the blend-file. */
-  if (G.f != bfd->globalf) {
+  if (G.f != bfd.globalf) {
     const int flags_keep = G_FLAG_ALL_RUNTIME;
-    bfd->globalf &= G_FLAG_ALL_READFILE;
-    bfd->globalf = (bfd->globalf & ~flags_keep) | (G.f & flags_keep);
+    bfd.globalf &= G_FLAG_ALL_READFILE;
+    bfd.globalf = (bfd.globalf & ~flags_keep) | (G.f & flags_keep);
   }
 
-  G.f = bfd->globalf;
+  G.f = bfd.globalf;
 
 #ifdef WITH_PYTHON
   /* let python know about new main */
   if (CTX_py_init_get(C)) {
-    BPY_context_update(C);
+    BPY_context_update(&C);
   }
 #endif
 
@@ -1214,7 +1216,7 @@ static void setup_app_data(bContext *C,
     /* Perform complex versioning that involves adding or removing IDs,
      * and/or needs to operate over the whole Main data-base
      * (versioning done in file reading code only operates on a per-library basis). */
-    BLO_read_do_version_after_setup(bmain, nullptr, reports);
+    BLO_read_do_version_after_setup(*bmain, nullptr, reports);
   }
 
   /* Always clear readfile runtime data, keeping this beyond the readfile scope can have unexpected
@@ -1225,14 +1227,14 @@ static void setup_app_data(bContext *C,
   bmain->recovered = false;
 
   /* `startup.blend` or recovered startup. */
-  if (params->is_startup) {
+  if (params.is_startup) {
     bmain->filepath[0] = '\0';
   }
   else if (recover) {
     /* In case of auto-save or `quit.blend`, use original file-path instead
      * (see also #read_global in `readfile.cc`). */
     bmain->recovered = true;
-    STRNCPY(bmain->filepath, bfd->filepath);
+    STRNCPY(bmain->filepath, bfd.filepath);
   }
 
   /* Set the loaded .blend file path for crash recovery. */
@@ -1245,7 +1247,7 @@ static void setup_app_data(bContext *C,
     if (wm) {
       for (wmWindow &win : wm->windows) {
         if (win.scene && win.scene != curscene) {
-          BKE_scene_set_background(bmain, win.scene);
+          BKE_scene_set_background(*bmain, *win.scene);
         }
       }
     }
@@ -1255,11 +1257,11 @@ static void setup_app_data(bContext *C,
    * we need to make sure we ensure scene has correct color management before
    * constructing dependency graph. */
   if (mode == LOAD_UNDO) {
-    IMB_colormanagement_undo_read_post(bmain, old_colorspace);
+    IMB_colormanagement_undo_read_post(*bmain, old_colorspace);
   }
   IMB_colormanagement_check_file_config(bmain);
 
-  BKE_scene_set_background(bmain, curscene);
+  BKE_scene_set_background(*bmain, *curscene);
 
   if (mode != LOAD_UNDO) {
     /* TODO(@sergey): Can this be also move above? */
@@ -1273,22 +1275,22 @@ static void setup_app_data(bContext *C,
   BLI_assert(BKE_main_namemap_validate(*bmain));
 
   if (mode != LOAD_UNDO && liboverride::is_auto_resync_enabled()) {
-    reports->duration.lib_overrides_resync = BLI_time_now_seconds();
+    reports.duration.lib_overrides_resync = BLI_time_now_seconds();
 
     /* Null hierarchy roots are never expected here for regular liboverrides. Attempt to fix them
      * so that resync can perform as best as possible, and report them as errors. */
     BKE_lib_override_library_main_hierarchy_root_ensure(
-        bmain, ONLY_PROCESS_NULL_ROOT_POINTERS | REPORT_NULL_ROOT_POINTERS, reports->reports);
+        bmain, ONLY_PROCESS_NULL_ROOT_POINTERS | REPORT_NULL_ROOT_POINTERS, reports.reports);
 
     BKE_lib_override_library_main_resync(
-        bmain,
+        *bmain,
         nullptr,
         curscene,
-        bfd->cur_view_layer ? bfd->cur_view_layer : BKE_view_layer_default_view(curscene),
+        bfd.cur_view_layer ? bfd.cur_view_layer : BKE_view_layer_default_view(*curscene),
         reports);
 
-    reports->duration.lib_overrides_resync = BLI_time_now_seconds() -
-                                             reports->duration.lib_overrides_resync;
+    reports.duration.lib_overrides_resync = BLI_time_now_seconds() -
+                                            reports.duration.lib_overrides_resync;
 
     /* We need to rebuild some of the deleted override rules (for UI feedback purpose). */
     BKE_lib_override_library_main_operations_create(bmain, true, nullptr);
@@ -1314,56 +1316,56 @@ static void setup_app_data(bContext *C,
       }
     }
     FOREACH_MAIN_ID_END;
-    reports->count.missing_linked_id = missing_linked_ids_num;
+    reports.count.missing_linked_id = missing_linked_ids_num;
   }
 }
 
 static void setup_app_blend_file_data(bContext *C,
-                                      BlendFileData *bfd,
-                                      const BlendFileReadParams *params,
+                                      BlendFileData &bfd,
+                                      const BlendFileReadParams &params,
                                       BlendFileReadWMSetupData *wm_setup_data,
-                                      BlendFileReadReport *reports)
+                                      BlendFileReadReport &reports)
 {
-  if ((params->skip_flags & BLO_READ_SKIP_USERDEF) == 0) {
+  if ((params.skip_flags & BLO_READ_SKIP_USERDEF) == 0) {
     setup_app_userdef(bfd);
   }
-  if ((params->skip_flags & BLO_READ_SKIP_DATA) == 0) {
-    setup_app_data(C, bfd, params, wm_setup_data, reports);
+  if ((params.skip_flags & BLO_READ_SKIP_DATA) == 0) {
+    setup_app_data(*C, bfd, params, wm_setup_data, reports);
   }
 }
 
-static void handle_subversion_warning(Main *main, BlendFileReadReport *reports)
+static void handle_subversion_warning(const Main &main, BlendFileReadReport &reports)
 {
-  if (main->versionfile > BLENDER_FILE_VERSION || (main->versionfile == BLENDER_FILE_VERSION &&
-                                                   main->subversionfile > BLENDER_FILE_SUBVERSION))
+  if (main.versionfile > BLENDER_FILE_VERSION ||
+      (main.versionfile == BLENDER_FILE_VERSION && main.subversionfile > BLENDER_FILE_SUBVERSION))
   {
-    BKE_reportf(reports->reports,
+    BKE_reportf(reports.reports,
                 RPT_WARNING,
                 "File written by newer Blender binary (%d.%d), expect loss of data!",
-                main->versionfile,
-                main->subversionfile);
+                main.versionfile,
+                main.subversionfile);
   }
 }
 
 void BKE_blendfile_read_setup_readfile(bContext *C,
-                                       BlendFileData *bfd,
-                                       const BlendFileReadParams *params,
+                                       BlendFileData &bfd,
+                                       const BlendFileReadParams &params,
                                        BlendFileReadWMSetupData *wm_setup_data,
-                                       BlendFileReadReport *reports,
+                                       BlendFileReadReport &reports,
                                        /* Extra args. */
                                        const bool startup_update_defaults,
                                        const char *startup_app_template)
 {
-  if (bfd->main->is_read_invalid) {
-    BKE_reports_prepend(reports->reports,
+  if (bfd.main->is_read_invalid) {
+    BKE_reports_prepend(reports.reports,
                         "File could not be read, critical data corruption detected");
     BLO_blendfiledata_free(bfd);
     return;
   }
 
   if (startup_update_defaults) {
-    if ((params->skip_flags & BLO_READ_SKIP_DATA) == 0) {
-      BLO_update_defaults_startup_blend(bfd->main, startup_app_template);
+    if ((params.skip_flags & BLO_READ_SKIP_DATA) == 0) {
+      BLO_update_defaults_startup_blend(*bfd.main, startup_app_template);
     }
   }
   setup_app_blend_file_data(C, bfd, params, wm_setup_data, reports);
@@ -1371,9 +1373,9 @@ void BKE_blendfile_read_setup_readfile(bContext *C,
 }
 
 void BKE_blendfile_read_setup_undo(bContext *C,
-                                   BlendFileData *bfd,
-                                   const BlendFileReadParams *params,
-                                   BlendFileReadReport *reports)
+                                   BlendFileData &bfd,
+                                   const BlendFileReadParams &params,
+                                   BlendFileReadReport &reports)
 {
   BKE_blendfile_read_setup_readfile(C, bfd, params, nullptr, reports, false, nullptr);
 }
@@ -1381,37 +1383,37 @@ void BKE_blendfile_read_setup_undo(bContext *C,
 static CLG_LogRef LOG_BLEND = {"blend"};
 
 BlendFileData *BKE_blendfile_read(const char *filepath,
-                                  const BlendFileReadParams *params,
-                                  BlendFileReadReport *reports)
+                                  const BlendFileReadParams &params,
+                                  BlendFileReadReport &reports)
 {
   /* Don't print startup file loading. */
-  if (params->is_startup == false) {
+  if (params.is_startup == false) {
     CLOG_INFO_NOCHECK(&LOG_BLEND, "Read blend: \"%s\"", filepath);
   }
 
-  BlendFileData *bfd = BLO_read_from_file(filepath, eBLOReadSkip(params->skip_flags), reports);
+  BlendFileData *bfd = BLO_read_from_file(filepath, eBLOReadSkip(params.skip_flags), &reports);
   if (bfd && bfd->main->is_read_invalid) {
-    BLO_blendfiledata_free(bfd);
+    BLO_blendfiledata_free(*bfd);
     bfd = nullptr;
   }
   if (bfd) {
-    handle_subversion_warning(bfd->main, reports);
+    handle_subversion_warning(*bfd->main, reports);
   }
   else {
-    BKE_reports_prependf(reports->reports, "Loading \"%s\" failed: ", filepath);
+    BKE_reports_prependf(reports.reports, "Loading \"%s\" failed: ", filepath);
   }
   return bfd;
 }
 
 BlendFileData *BKE_blendfile_read_from_memory(const void *file_buf,
                                               int file_buf_size,
-                                              const BlendFileReadParams *params,
+                                              const BlendFileReadParams &params,
                                               ReportList *reports)
 {
   BlendFileData *bfd = BLO_read_from_memory(
-      file_buf, file_buf_size, eBLOReadSkip(params->skip_flags), reports);
+      file_buf, file_buf_size, eBLOReadSkip(params.skip_flags), reports);
   if (bfd && bfd->main->is_read_invalid) {
-    BLO_blendfiledata_free(bfd);
+    BLO_blendfiledata_free(*bfd);
     bfd = nullptr;
   }
   if (bfd) {
@@ -1425,13 +1427,13 @@ BlendFileData *BKE_blendfile_read_from_memory(const void *file_buf,
 
 BlendFileData *BKE_blendfile_read_from_memfile(Main *bmain,
                                                MemFile *memfile,
-                                               const BlendFileReadParams *params,
+                                               const BlendFileReadParams &params,
                                                ReportList *reports)
 {
   BlendFileData *bfd = BLO_read_from_memfile(
       bmain, BKE_main_blendfile_path(bmain), memfile, params, reports);
   if (bfd && bfd->main->is_read_invalid) {
-    BLO_blendfiledata_free(bfd);
+    BLO_blendfiledata_free(*bfd);
     bfd = nullptr;
   }
   if (bfd == nullptr) {
@@ -1440,7 +1442,7 @@ BlendFileData *BKE_blendfile_read_from_memfile(Main *bmain,
   return bfd;
 }
 
-void BKE_blendfile_read_make_empty(bContext *C)
+void BKE_blendfile_read_make_empty(const bContext *C)
 {
   Main *bmain = CTX_data_main(C);
   ListBaseT<ID> *lb;
@@ -1530,12 +1532,12 @@ UserDef *BKE_blendfile_userdef_read_from_memory(const void *file_buf,
   return userdef;
 }
 
-UserDef *BKE_blendfile_userdef_from_defaults()
+UserDef &BKE_blendfile_userdef_from_defaults()
 {
-  UserDef *userdef = MEM_new<UserDef>(__func__);
+  UserDef &userdef = *MEM_new<UserDef>(__func__);
 
-  userdef->versionfile = BLENDER_FILE_VERSION;
-  userdef->subversionfile = BLENDER_FILE_SUBVERSION;
+  userdef.versionfile = BLENDER_FILE_VERSION;
+  userdef.subversionfile = BLENDER_FILE_SUBVERSION;
 
   /* Add-ons. */
   {
@@ -1550,9 +1552,9 @@ UserDef *BKE_blendfile_userdef_from_defaults()
         "bl_pkg",
     };
     for (int i = 0; i < ARRAY_SIZE(addons); i++) {
-      bAddon *addon = BKE_addon_new();
-      STRNCPY_UTF8(addon->module, addons[i]);
-      BLI_addtail(&userdef->addons, addon);
+      bAddon &addon = BKE_addon_new();
+      STRNCPY_UTF8(addon.module, addons[i]);
+      BLI_addtail(&userdef.addons, &addon);
     }
   }
 
@@ -1561,35 +1563,35 @@ UserDef *BKE_blendfile_userdef_from_defaults()
     bTheme *btheme = MEM_new_uninitialized<bTheme>(__func__);
     memcpy(btheme, &U_theme_default, sizeof(*btheme));
 
-    BLI_addtail(&userdef->themes, btheme);
+    BLI_addtail(&userdef.themes, btheme);
   }
 
 #ifdef WITH_PYTHON_SECURITY
   /* use alternative setting for security nuts
    * otherwise we'd need to patch the binary blob - startup.blend.c */
-  userdef->flag |= USER_SCRIPT_AUTOEXEC_DISABLE;
+  userdef.flag |= USER_SCRIPT_AUTOEXEC_DISABLE;
 #else
-  userdef->flag &= ~USER_SCRIPT_AUTOEXEC_DISABLE;
+  userdef.flag &= ~USER_SCRIPT_AUTOEXEC_DISABLE;
 #endif
 
   /* System-specific fonts directory.
    * NOTE: when not found, leaves as-is (`//` for the blend-file directory). */
-  if (BKE_appdir_font_folder_default(userdef->fontdir)) {
+  if (BKE_appdir_font_folder_default(userdef.fontdir)) {
     /* Not actually needed, just a convention that directory selection
      * adds a trailing slash. */
-    BLI_path_slash_ensure(userdef->fontdir);
+    BLI_path_slash_ensure(userdef.fontdir);
   }
 
-  userdef->memcachelimit = min_ii(BLI_system_memory_max_in_megabytes_int() / 2,
-                                  userdef->memcachelimit);
+  userdef.memcachelimit = min_ii(BLI_system_memory_max_in_megabytes_int() / 2,
+                                 userdef.memcachelimit);
 
   /* Init weight paint range. */
-  BKE_colorband_init(&userdef->coba_weight, true);
+  BKE_colorband_init(userdef.coba_weight, true);
 
   /* Default studio light. */
-  BKE_studiolight_default(userdef->light_param, userdef->light_ambient);
+  BKE_studiolight_default(userdef.light_param, userdef.light_ambient);
 
-  BKE_preferences_asset_library_default_add(userdef);
+  BKE_preferences_asset_library_default_add(&userdef);
 
   BKE_preferences_extension_repo_add_defaults_all(userdef);
 
@@ -1661,7 +1663,7 @@ bool BKE_blendfile_userdef_write(const char *filepath, ReportList *reports)
   BlendFileWriteParams params{};
   params.use_userdef = true;
 
-  if (BLO_write_file(mainb, filepath, 0, &params, reports)) {
+  if (BLO_write_file(mainb, filepath, 0, params, reports)) {
     ok = true;
   }
 
@@ -1680,13 +1682,13 @@ bool BKE_blendfile_userdef_write_app_template(const char *filepath, ReportList *
   UserDef *userdef_default = BLI_exists(filepath) ? BKE_blendfile_userdef_read(filepath, nullptr) :
                                                     nullptr;
   if (userdef_default == nullptr) {
-    userdef_default = BKE_blendfile_userdef_from_defaults();
+    userdef_default = &BKE_blendfile_userdef_from_defaults();
   }
 
   BKE_blender_userdef_app_template_data_swap(&U, userdef_default);
   bool ok = BKE_blendfile_userdef_write(filepath, reports);
   BKE_blender_userdef_app_template_data_swap(&U, userdef_default);
-  BKE_blender_userdef_data_free(userdef_default, false);
+  BKE_blender_userdef_data_free(*userdef_default, false);
   MEM_delete(userdef_default);
   return ok;
 }
@@ -1787,10 +1789,10 @@ WorkspaceConfigFileData *BKE_blendfile_workspace_config_read(const char *filepat
   return workspace_config;
 }
 
-void BKE_blendfile_workspace_config_data_free(WorkspaceConfigFileData *workspace_config)
+void BKE_blendfile_workspace_config_data_free(const WorkspaceConfigFileData &workspace_config)
 {
-  BKE_main_free(workspace_config->main);
-  MEM_delete(workspace_config);
+  BKE_main_free(workspace_config.main);
+  MEM_delete(&workspace_config);
 }
 
 /** \} */
@@ -1803,14 +1805,14 @@ static CLG_LogRef LOG_PARTIALWRITE = {"blend.partial_write"};
 
 namespace bke::blendfile {
 
-PartialWriteContext::PartialWriteContext(Main &reference_main)
+PartialWriteContext::PartialWriteContext(const Main &reference_main)
     : reference_root_filepath_(BKE_main_blendfile_path(&reference_main))
 {
   BKE_main_init_from_reference(this->bmain, reference_main);
   /* Only for IDs matching existing data in current G_MAIN. */
-  matching_uid_map_ = BKE_main_idmap_create(&this->bmain, false, nullptr, MAIN_IDMAP_TYPE_UID);
+  matching_uid_map_ = &BKE_main_idmap_create(&this->bmain, false, nullptr, MAIN_IDMAP_TYPE_UID);
   /* For all IDs existing in the context. */
-  this->bmain.id_map = BKE_main_idmap_create(
+  this->bmain.id_map = &BKE_main_idmap_create(
       &this->bmain, false, nullptr, MAIN_IDMAP_TYPE_UID | MAIN_IDMAP_TYPE_NAME);
 };
 
@@ -1850,7 +1852,7 @@ void PartialWriteContext::preempt_session_uid(ID *ctx_id, uint session_uid)
     BKE_main_idmap_remove_id(this->bmain.id_map, matching_ctx_id);
     /* FIXME: Allow #BKE_lib_libblock_session_uid_renew to work with temp IDs? */
     matching_ctx_id->tag &= ~ID_TAG_TEMP_MAIN;
-    BKE_lib_libblock_session_uid_renew(matching_ctx_id);
+    BKE_lib_libblock_session_uid_renew(*matching_ctx_id);
     matching_ctx_id->tag |= ID_TAG_TEMP_MAIN;
     BKE_main_idmap_insert_id(this->bmain.id_map, matching_ctx_id);
     BLI_assert(BKE_main_idmap_lookup_uid(this->bmain.id_map, session_uid) == nullptr);
@@ -1858,8 +1860,8 @@ void PartialWriteContext::preempt_session_uid(ID *ctx_id, uint session_uid)
   ctx_id->session_uid = session_uid;
 }
 
-void PartialWriteContext::process_added_id(ID *ctx_id,
-                                           const PartialWriteContext::IDAddOperations operations)
+void PartialWriteContext::process_added_id(
+    ID *ctx_id, const PartialWriteContext::IDAddOperations operations) const
 {
   const bool set_fake_user = (operations & SET_FAKE_USER) != 0;
   const bool set_clipboard_mark = (operations & SET_CLIPBOARD_MARK) != 0;
@@ -1878,14 +1880,14 @@ void PartialWriteContext::process_added_id(ID *ctx_id,
   }
 }
 
-ID *PartialWriteContext::id_add_copy(const ID *id, const bool regenerate_session_uid)
+ID *PartialWriteContext::id_add_copy(const ID &id, const bool regenerate_session_uid)
 {
   ID *ctx_root_id = nullptr;
-  BLI_assert(BKE_main_idmap_lookup_uid(matching_uid_map_, id->session_uid) == nullptr);
+  BLI_assert(BKE_main_idmap_lookup_uid(matching_uid_map_, id.session_uid) == nullptr);
   const int copy_flags = (LIB_ID_CREATE_LOCALIZE |
                           /* NOTE: Could make this an option if needed in the future */
                           LIB_ID_COPY_ASSET_METADATA);
-  ctx_root_id = BKE_id_copy_in_lib(nullptr, id->lib, id, std::nullopt, nullptr, copy_flags);
+  ctx_root_id = BKE_id_copy_in_lib(nullptr, id.lib, &id, std::nullopt, nullptr, copy_flags);
   if (!ctx_root_id) {
     return ctx_root_id;
   }
@@ -1893,7 +1895,7 @@ ID *PartialWriteContext::id_add_copy(const ID *id, const bool regenerate_session
   /* It is critical to preserve the deep hash here, as the copy put in the partial write context is
    * expected to be a perfect duplicate of the packed ID (including all of its dependencies). This
    * will also be used on paste for deduplication. */
-  ctx_root_id->deep_hash = id->deep_hash;
+  ctx_root_id->deep_hash = id.deep_hash;
   /* Ensure that the newly copied ID has a library in temp local bmain if it was linked.
    * While this could be optimized out in case the ID is made local in the context, this adds
    * complexity as default ID management code like 'make local' code will create invalid bmain
@@ -1902,14 +1904,14 @@ ID *PartialWriteContext::id_add_copy(const ID *id, const bool regenerate_session
   if (regenerate_session_uid) {
     /* Calling #BKE_lib_libblock_session_uid_renew is not needed here, copying already generated a
      * new one. */
-    BLI_assert(BKE_main_idmap_lookup_uid(matching_uid_map_, id->session_uid) == nullptr);
+    BLI_assert(BKE_main_idmap_lookup_uid(matching_uid_map_, id.session_uid) == nullptr);
   }
   else {
-    this->preempt_session_uid(ctx_root_id, id->session_uid);
+    this->preempt_session_uid(ctx_root_id, id.session_uid);
     BKE_main_idmap_insert_id(matching_uid_map_, ctx_root_id);
   }
   BKE_main_idmap_insert_id(this->bmain.id_map, ctx_root_id);
-  BKE_libblock_management_main_add(&this->bmain, ctx_root_id);
+  BKE_libblock_management_main_add(this->bmain, ctx_root_id);
   /* Note: remapping of external file relative paths is done as part of the 'write' process. */
   return ctx_root_id;
 }
@@ -1945,17 +1947,17 @@ Library *PartialWriteContext::ensure_library(ID *ctx_id)
     return nullptr;
   }
 
-  Library *src_lib = ctx_id->lib;
-  const bool is_archive_lib = (src_lib->flag & LIBRARY_FLAG_IS_ARCHIVE) != 0;
-  Library *src_base_lib = is_archive_lib ? src_lib->archive_parent_library : src_lib;
+  Library &src_lib = *ctx_id->lib;
+  const bool is_archive_lib = (src_lib.flag & LIBRARY_FLAG_IS_ARCHIVE) != 0;
+  Library *src_base_lib = is_archive_lib ? src_lib.archive_parent_library : &src_lib;
   BLI_assert(src_base_lib);
-  BLI_assert((is_archive_lib && src_lib != src_base_lib && !ctx_id->deep_hash.is_null()) ||
-             (!is_archive_lib && src_lib == src_base_lib && ctx_id->deep_hash.is_null()));
+  BLI_assert((is_archive_lib && &src_lib != src_base_lib && !ctx_id->deep_hash.is_null()) ||
+             (!is_archive_lib && &src_lib == src_base_lib && ctx_id->deep_hash.is_null()));
 
   StringRefNull lib_path = src_base_lib->runtime->filepath_abs;
   Library *ctx_base_lib = this->libraries_map_.lookup_default(lib_path, nullptr);
   if (!ctx_base_lib) {
-    ctx_base_lib = reinterpret_cast<Library *>(id_add_copy(&src_base_lib->id, true));
+    ctx_base_lib = reinterpret_cast<Library *>(id_add_copy(src_base_lib->id, true));
     BLI_assert(ctx_base_lib);
     this->libraries_map_.add(lib_path, ctx_base_lib);
   }
@@ -2039,7 +2041,7 @@ ID *PartialWriteContext::id_add(
    * parameter otherwise). */
   Vector<std::pair<ID *, PartialWriteContext::IDAddOperations>> post_process_ids_todo;
 
-  ctx_root_id = id_add_copy(id, false);
+  ctx_root_id = id_add_copy(*id, false);
   if (!ctx_root_id) {
     CLOG_ERROR(&LOG_PARTIALWRITE,
                "Failed to copy ID '%s', could not add it to the partial write context",
@@ -2136,7 +2138,7 @@ ID *PartialWriteContext::id_add(
         *id_ptr = nullptr;
         return IDWALK_RET_NOP;
       }
-      ctx_deps_id = this->id_add_copy(orig_deps_id, duplicate_dependencies);
+      ctx_deps_id = this->id_add_copy(*orig_deps_id, duplicate_dependencies);
       local_ctx_id_map.add(orig_deps_id, ctx_deps_id);
       if (!ctx_deps_id) {
         CLOG_ERROR(&LOG_PARTIALWRITE,
@@ -2180,28 +2182,28 @@ ID *PartialWriteContext::id_add(
   return ctx_root_id;
 }
 
-ID *PartialWriteContext::id_create(const short id_type,
+ID &PartialWriteContext::id_create(const short id_type,
                                    const StringRefNull id_name,
-                                   Library *library,
+                                   const Library *library,
                                    PartialWriteContext::IDAddOptions options)
 {
   Library *ctx_library = nullptr;
   if (library) {
     ctx_library = this->ensure_library(library->runtime->filepath_abs);
   }
-  ID *ctx_id = static_cast<ID *>(
+  ID &ctx_id = *static_cast<ID *>(
       BKE_id_new_in_lib(&this->bmain, ctx_library, id_type, id_name.c_str()));
-  ctx_id->tag |= ID_TAG_TEMP_MAIN;
-  id_us_min(ctx_id);
-  this->process_added_id(ctx_id, options.operations);
+  ctx_id.tag |= ID_TAG_TEMP_MAIN;
+  id_us_min(&ctx_id);
+  this->process_added_id(&ctx_id, options.operations);
   /* See function doc about why handling of #matching_uid_map_ can be skipped here. */
-  BKE_main_idmap_insert_id(this->bmain.id_map, ctx_id);
+  BKE_main_idmap_insert_id(this->bmain.id_map, &ctx_id);
   return ctx_id;
 }
 
-void PartialWriteContext::id_delete(const ID *id)
+void PartialWriteContext::id_delete(const ID &id)
 {
-  if (ID *ctx_id = BKE_main_idmap_lookup_uid(matching_uid_map_, id->session_uid)) {
+  if (ID *ctx_id = BKE_main_idmap_lookup_uid(matching_uid_map_, id.session_uid)) {
     BKE_main_idmap_remove_id(matching_uid_map_, ctx_id);
     BKE_id_delete(&this->bmain, ctx_id);
   }
@@ -2221,7 +2223,7 @@ void PartialWriteContext::remove_unused(const bool clear_extra_user)
     }
     FOREACH_MAIN_ID_END;
   }
-  BKE_lib_query_unused_ids_tag(&this->bmain, ID_TAG_DOIT, parameters);
+  BKE_lib_query_unused_ids_tag(this->bmain, ID_TAG_DOIT, parameters);
 
   CLOG_DEBUG(&LOG_PARTIALWRITE,
              "Removing %d unused IDs from current partial write context",
@@ -2267,8 +2269,8 @@ bool PartialWriteContext::is_valid()
   auto id_validate_dependencies_cb = [&ids_in_context,
                                       &is_valid](LibraryIDLinkCallbackData *cb_data) -> int {
     ID **id_p = cb_data->id_pointer;
-    ID *owner_id = cb_data->owner_id;
-    ID *self_id = cb_data->self_id;
+    const ID *owner_id = cb_data->owner_id;
+    const ID *self_id = cb_data->self_id;
 
     /* By definition, embedded IDs are not in Main, so they are not listed in this context either.
      */
@@ -2335,7 +2337,7 @@ bool PartialWriteContext::write_impl(const char *write_filepath,
               write_filepath);
   }
   for (Library *lib : make_local_libs) {
-    BKE_library_make_local(&this->bmain, lib, nullptr, false, false, false);
+    BKE_library_make_local(this->bmain, lib, nullptr, false, false, false);
     BKE_id_delete(&this->bmain, lib);
   }
   make_local_libs.clear();
@@ -2343,7 +2345,7 @@ bool PartialWriteContext::write_impl(const char *write_filepath,
   BLI_assert(this->is_valid());
 
   return BLO_write_file(
-      &this->bmain, write_filepath, write_flags, &blend_file_write_params, &reports);
+      &this->bmain, write_filepath, write_flags, blend_file_write_params, &reports);
 }
 
 bool PartialWriteContext::write(const char *write_filepath,

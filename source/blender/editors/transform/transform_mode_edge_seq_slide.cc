@@ -60,14 +60,14 @@ static const char *seq_slide_overlap_mode_name(const eSeqOverlapMode overlap_mod
   return "";
 }
 
-static void headerSeqSlide(TransInfo *t, const float val[2], char str[UI_MAX_DRAW_STR])
+static void headerSeqSlide(const TransInfo &t, const float val[2], char str[UI_MAX_DRAW_STR])
 {
-  Scene *scene = CTX_data_sequencer_scene(t->context);
+  Scene &scene = *CTX_data_sequencer_scene(t.context);
   char tvec[NUM_STR_REP_LEN * 3];
   size_t ofs = 0;
 
-  if (hasNumInput(&t->num)) {
-    outputNumInput(&(t->num), tvec, scene->unit);
+  if (hasNumInput(t.num)) {
+    outputNumInput((t.num), tvec, scene.unit);
   }
   else {
     BLI_snprintf_utf8(&tvec[0], NUM_STR_REP_LEN, "%.0f, %.0f", val[0], val[1]);
@@ -78,7 +78,7 @@ static void headerSeqSlide(TransInfo *t, const float val[2], char str[UI_MAX_DRA
                                 UI_MAX_DRAW_STR - ofs,
                                 IFACE_("Sequence Slide: %s%s | Overlap: %s"),
                                 &tvec[0],
-                                t->con.text,
+                                t.con.text,
                                 seq_slide_overlap_mode_name(overlap_mode));
 
   if (overlap_mode == SEQ_OVERLAP_RIPPLE) {
@@ -111,7 +111,7 @@ static void applySeqSlide(TransInfo *t)
   char str[UI_MAX_DRAW_STR];
   float values_final[3] = {0.0f}, values_clamped[3] = {0.0f};
 
-  if (applyNumInput(&t->num, values_final)) {
+  if (applyNumInput(t->num, values_final)) {
     if (t->con.mode & CON_APPLY) {
       if (t->con.mode & CON_AXIS0) {
         mul_v2_v2fl(values_final, t->spacemtx[0], values_final[0]);
@@ -123,10 +123,10 @@ static void applySeqSlide(TransInfo *t)
   }
   else {
     copy_v2_v2(values_final, t->values);
-    transform_snap_mixed_apply(t, values_final);
+    transform_snap_mixed_apply(*t, values_final);
 
     if (t->con.mode & CON_APPLY) {
-      t->con.applyVec(t, nullptr, nullptr, values_final, values_final);
+      t->con.applyVec(*t, nullptr, nullptr, values_final, values_final);
     }
   }
 
@@ -135,12 +135,12 @@ static void applySeqSlide(TransInfo *t)
 
   copy_v2_v2(values_clamped, values_final);
   transform_convert_sequencer_clamp(t, values_clamped);
-  headerSeqSlide(t, values_clamped, str);
+  headerSeqSlide(*t, values_clamped, str);
 
   copy_v2_v2(t->values_final, values_final);
   applySeqSlideValue(t, t->values_final);
 
-  recalc_data(t);
+  recalc_data(*t);
 
   ED_area_status_text(t->area, str);
 }
@@ -151,12 +151,12 @@ static void seq_slide_status(TransInfo *t)
     return;
   }
 
-  Scene *scene = CTX_data_sequencer_scene(t->context);
+  Scene &scene = *CTX_data_sequencer_scene(t->context);
   const wmKeyMap &keymap = *t->keymap;
   const TransSeq *ts = static_cast<const TransSeq *>(
       TRANS_DATA_CONTAINER_FIRST_SINGLE(t)->custom.type.data);
 
-  WorkspaceStatus status(t->context);
+  WorkspaceStatus status(*t->context);
   status.modal_keymap(IFACE_("Confirm"), keymap, TFM_MODAL_CONFIRM);
   status.modal_keymap(IFACE_("Cancel"), keymap, TFM_MODAL_CANCEL);
   status.modal_keymap(IFACE_("Snap"), keymap, TFM_MODAL_SNAP_TOGGLE, t->modifiers & MOD_SNAP);
@@ -209,49 +209,49 @@ static void seq_slide_status(TransInfo *t)
 
 static void initSeqSlide(TransInfo *t, wmOperator *op)
 {
-  SeqSlideParams *ssp = MEM_new_zeroed<SeqSlideParams>(__func__);
-  t->custom.mode.data = ssp;
+  SeqSlideParams &ssp = *MEM_new_zeroed<SeqSlideParams>(__func__);
+  t->custom.mode.data = &ssp;
   t->custom.mode.use_free = true;
-  ssp->op = op;
+  ssp.op = op;
   PropertyRNA *prop = RNA_struct_find_property(op->ptr, "use_restore_handle_selection");
   if (op != nullptr && prop != nullptr) {
-    ssp->use_restore_handle_selection = RNA_property_boolean_get(op->ptr, prop);
+    ssp.use_restore_handle_selection = RNA_property_boolean_get(op->ptr, prop);
   }
 
-  Scene *scene = CTX_data_sequencer_scene(t->context);
+  const Scene &scene = *CTX_data_sequencer_scene(t->context);
 
-  initMouseInputMode(t, &t->mouse, INPUT_VECTOR);
+  initMouseInputMode(*t, t->mouse, INPUT_VECTOR);
 
   t->idx_max = 1;
   t->num.flag = 0;
   t->num.idx_max = t->idx_max;
 
-  t->increment = float3(floorf(scene->r.frs_sec / scene->r.frs_sec_base));
+  t->increment = float3(floorf(scene.r.frs_sec / scene.r.frs_sec_base));
   t->increment_precision = 10.0f / t->increment[0];
 
   copy_v3_fl(t->num.val_inc, t->increment[0]);
-  t->num.unit_sys = scene->unit.system;
+  t->num.unit_sys = scene.unit.system;
   /* Would be nice to have a time handling in units as well
    * (supporting frames in addition to "natural" time...). */
   t->num.unit_type[0] = B_UNIT_NONE;
   t->num.unit_type[1] = B_UNIT_NONE;
 }
 
-bool transform_mode_edge_seq_slide_use_restore_handle_selection(const TransInfo *t)
+bool transform_mode_edge_seq_slide_use_restore_handle_selection(const TransInfo &t)
 {
-  SeqSlideParams *ssp = static_cast<SeqSlideParams *>(t->custom.mode.data);
+  const SeqSlideParams *ssp = static_cast<SeqSlideParams *>(t.custom.mode.data);
   if (ssp == nullptr) {
     return false;
   }
   return ssp->use_restore_handle_selection;
 }
 
-wmOperator *transform_mode_edge_seq_slide_operator_get(const TransInfo *t)
+wmOperator *transform_mode_edge_seq_slide_operator_get(const TransInfo &t)
 {
-  if (t->mode != TFM_SEQ_SLIDE) {
+  if (t.mode != TFM_SEQ_SLIDE) {
     return nullptr;
   }
-  SeqSlideParams *ssp = static_cast<SeqSlideParams *>(t->custom.mode.data);
+  SeqSlideParams *ssp = static_cast<SeqSlideParams *>(t.custom.mode.data);
   if (ssp == nullptr) {
     return nullptr;
   }

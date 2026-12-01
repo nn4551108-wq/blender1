@@ -44,8 +44,8 @@ static bool active_attribute_poll(bContext *C)
   if (!editable_curves_in_edit_mode_poll(C)) {
     return false;
   }
-  const Object *object = CTX_data_active_object(C);
-  const ID &object_data = *static_cast<const ID *>(object->data);
+  const Object &object = *CTX_data_active_object(C);
+  const ID &object_data = *static_cast<const ID *>(object.data);
   if (!geometry::attribute_set_poll(*C, object_data)) {
     return false;
   }
@@ -91,8 +91,8 @@ static void validate_value(const bke::AttributeAccessor attributes,
 
 static wmOperatorStatus set_attribute_exec(bContext *C, wmOperator *op)
 {
-  Object *active_object = CTX_data_active_object(C);
-  Curves &active_curves_id = *id_cast<Curves *>(active_object->data);
+  Object &active_object = *CTX_data_active_object(C);
+  Curves &active_curves_id = *id_cast<Curves *>(active_object.data);
 
   AttributeOwner active_owner = AttributeOwner::from_id(&active_curves_id.id);
   const StringRef name = *BKE_attributes_active_name_get(active_owner);
@@ -109,7 +109,7 @@ static wmOperatorStatus set_attribute_exec(bContext *C, wmOperator *op)
   const bke::DataTypeConversions &conversions = bke::get_implicit_type_conversions();
 
   for (Curves *curves_id : get_unique_editable_curves(*C)) {
-    bke::CurvesGeometry &curves = curves_id->geometry.wrap();
+    const bke::CurvesGeometry &curves = curves_id->geometry.wrap();
     bke::MutableAttributeAccessor attributes = curves.attributes_for_write();
     const std::optional<bke::AttributeMetaData> meta_data = attributes.lookup_meta_data(name);
     if (!meta_data) {
@@ -137,7 +137,7 @@ static wmOperatorStatus set_attribute_exec(bContext *C, wmOperator *op)
     if (selection.size() == attributes.domain_size(meta_data->domain)) {
       if (attributes.assign_data(name, bke::AttributeInitValue(dst_value))) {
         DEG_id_tag_update(&curves_id->id, ID_RECALC_GEOMETRY);
-        WM_event_add_notifier(C, NC_GEOM | ND_DATA, curves_id);
+        WM_event_add_notifier(*C, NC_GEOM | ND_DATA, curves_id);
         continue;
       }
     }
@@ -147,7 +147,7 @@ static wmOperatorStatus set_attribute_exec(bContext *C, wmOperator *op)
     attribute.finish();
 
     DEG_id_tag_update(&curves_id->id, ID_RECALC_GEOMETRY);
-    WM_event_add_notifier(C, NC_GEOM | ND_DATA, curves_id);
+    WM_event_add_notifier(*C, NC_GEOM | ND_DATA, curves_id);
   }
 
   return OPERATOR_FINISHED;
@@ -155,8 +155,8 @@ static wmOperatorStatus set_attribute_exec(bContext *C, wmOperator *op)
 
 static wmOperatorStatus set_attribute_invoke(bContext *C, wmOperator *op, const wmEvent *event)
 {
-  Object *active_object = CTX_data_active_object(C);
-  Curves &active_curves_id = *id_cast<Curves *>(active_object->data);
+  Object &active_object = *CTX_data_active_object(C);
+  Curves &active_curves_id = *id_cast<Curves *>(active_object.data);
 
   AttributeOwner owner = AttributeOwner::from_id(&active_curves_id.id);
   const StringRef name = *BKE_attributes_active_name_get(owner);
@@ -170,9 +170,9 @@ static wmOperatorStatus set_attribute_invoke(bContext *C, wmOperator *op, const 
 
   const CPPType &type = attribute.varray.type();
 
-  PropertyRNA *prop = geometry::rna_property_for_type(*op->ptr,
-                                                      bke::cpp_type_to_attribute_type(type));
-  if (RNA_property_is_set(op->ptr, prop)) {
+  PropertyRNA &prop = *geometry::rna_property_for_type(*op->ptr,
+                                                       bke::cpp_type_to_attribute_type(type));
+  if (RNA_property_is_set(op->ptr, &prop)) {
     return WM_operator_props_popup(C, op, event);
   }
 
@@ -188,7 +188,7 @@ static wmOperatorStatus set_attribute_invoke(bContext *C, wmOperator *op, const 
     }
   });
 
-  geometry::rna_property_for_attribute_type_set_value(*op->ptr, *prop, GPointer(type, buffer));
+  geometry::rna_property_for_attribute_type_set_value(*op->ptr, prop, GPointer(type, buffer));
 
   return WM_operator_props_popup(C, op, event);
 }
@@ -199,8 +199,8 @@ static void set_attribute_ui(bContext *C, wmOperator *op)
   layout.use_property_split_set(true);
   layout.use_property_decorate_set(false);
 
-  Object *object = CTX_data_active_object(C);
-  Curves &curves_id = *id_cast<Curves *>(object->data);
+  Object &object = *CTX_data_active_object(C);
+  Curves &curves_id = *id_cast<Curves *>(object.data);
 
   AttributeOwner owner = AttributeOwner::from_id(&curves_id.id);
   const StringRef name = *BKE_attributes_active_name_get(owner);

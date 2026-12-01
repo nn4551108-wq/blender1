@@ -55,20 +55,20 @@ struct SubDParams {
   } shape_info;
 };
 
-static void bmo_subd_init_shape_info(BMesh *bm, SubDParams *params)
+static void bmo_subd_init_shape_info(const BMesh &bm, SubDParams &params)
 {
-  const int skey = CustomData_number_of_layers(&bm->vdata, CD_SHAPEKEY) - 1;
-  params->shape_info.tmpkey = skey;
-  params->shape_info.cd_vert_shape_offset = CustomData_get_offset(&bm->vdata, CD_SHAPEKEY);
-  params->shape_info.cd_vert_shape_offset_tmp = CustomData_get_n_offset(
-      &bm->vdata, CD_SHAPEKEY, skey);
-  params->shape_info.totlayer = CustomData_number_of_layers(&bm->vdata, CD_SHAPEKEY);
+  const int skey = CustomData_number_of_layers(bm.vdata, CD_SHAPEKEY) - 1;
+  params.shape_info.tmpkey = skey;
+  params.shape_info.cd_vert_shape_offset = CustomData_get_offset(bm.vdata, CD_SHAPEKEY);
+  params.shape_info.cd_vert_shape_offset_tmp = CustomData_get_n_offset(
+      bm.vdata, CD_SHAPEKEY, skey);
+  params.shape_info.totlayer = CustomData_number_of_layers(bm.vdata, CD_SHAPEKEY);
 }
 
-using subd_pattern_fill_fp = void (*)(BMesh *bm,
-                                      BMFace *face,
+using subd_pattern_fill_fp = void (*)(BMesh &bm,
+                                      const BMFace *face,
                                       BMVert **verts,
-                                      const SubDParams *params);
+                                      const SubDParams &params);
 
 /*
  * NOTE: this is a pattern-based edge subdivider.
@@ -123,7 +123,7 @@ struct SubDPattern {
 
 /* connects face with smallest len, which I think should always be correct for
  * edge subdivision */
-static BMEdge *connect_smallest_face(BMesh *bm, BMVert *v_a, BMVert *v_b, BMFace **r_f_new)
+static BMEdge *connect_smallest_face(BMesh &bm, BMVert *v_a, const BMVert *v_b, BMFace **r_f_new)
 {
   BMLoop *l_a, *l_b;
   BMFace *f;
@@ -142,7 +142,7 @@ static BMEdge *connect_smallest_face(BMesh *bm, BMVert *v_a, BMVert *v_b, BMFace
 
     BLI_assert(!BM_loop_is_adjacent(l_a, l_b));
 
-    f_new = BM_face_split(bm, f, l_a, l_b, &l_new, nullptr, false);
+    f_new = BM_face_split(bm, f, *l_a, l_b, &l_new, nullptr, false);
 
     if (r_f_new) {
       *r_f_new = f_new;
@@ -236,22 +236,22 @@ static void interp_slerp_co_no_v3(
 
 /* Calculates offset for co, based on fractal, sphere or smooth settings. */
 static void alter_co(BMVert *v,
-                     BMEdge * /*e_orig*/,
-                     const SubDParams *params,
+                     const BMEdge & /*e_orig*/,
+                     const SubDParams &params,
                      const float perc,
-                     const BMVert *v_a,
-                     const BMVert *v_b)
+                     const BMVert &v_a,
+                     const BMVert &v_b)
 {
   float *co = static_cast<float *>(
-      BM_ELEM_CD_GET_VOID_P(v, params->shape_info.cd_vert_shape_offset_tmp));
+      BM_ELEM_CD_GET_VOID_P(v, params.shape_info.cd_vert_shape_offset_tmp));
   int i;
 
   copy_v3_v3(co, v->co);
 
-  if (params->use_sphere) [[unlikely]] { /* subdivide sphere */
-    normalize_v3_length(co, params->smooth);
+  if (params.use_sphere) [[unlikely]] { /* subdivide sphere */
+    normalize_v3_length(co, params.smooth);
   }
-  else if (params->use_smooth) {
+  else if (params.use_smooth) {
 /* calculating twice and blending gives smoother results,
  * removing visible seams. */
 #define USE_SPHERE_DUAL_BLEND
@@ -264,33 +264,33 @@ static void alter_co(BMVert *v,
     float no_reflect[3], co_a[3], co_b[3];
 #endif
 
-    sub_v3_v3v3(no_dir, v_a->co, v_b->co);
+    sub_v3_v3v3(no_dir, v_a.co, v_b.co);
     normalize_v3(no_dir);
 
 #ifndef USE_SPHERE_DUAL_BLEND
-    if (len_squared_v3v3(v_a->no, v_b->no) < eps_unit_vec) {
-      interp_v3_v3v3(co, v_a->co, v_b->co, perc);
+    if (len_squared_v3v3(v_a.no, v_b.no) < eps_unit_vec) {
+      interp_v3_v3v3(co, v_a.co, v_b.co, perc);
     }
     else {
-      interp_slerp_co_no_v3(v_a->co, v_a->no, v_b->co, v_b->no, no_dir, perc, co);
+      interp_slerp_co_no_v3(v_a.co, v_a.no, v_b.co, v_b.no, no_dir, perc, co);
     }
 #else
     /* sphere-a */
-    reflect_v3_v3v3(no_reflect, v_a->no, no_dir);
-    if (len_squared_v3v3(v_a->no, no_reflect) < eps_unit_vec) {
-      interp_v3_v3v3(co_a, v_a->co, v_b->co, perc);
+    reflect_v3_v3v3(no_reflect, v_a.no, no_dir);
+    if (len_squared_v3v3(v_a.no, no_reflect) < eps_unit_vec) {
+      interp_v3_v3v3(co_a, v_a.co, v_b.co, perc);
     }
     else {
-      interp_slerp_co_no_v3(v_a->co, v_a->no, v_b->co, no_reflect, no_dir, perc, co_a);
+      interp_slerp_co_no_v3(v_a.co, v_a.no, v_b.co, no_reflect, no_dir, perc, co_a);
     }
 
     /* sphere-b */
-    reflect_v3_v3v3(no_reflect, v_b->no, no_dir);
-    if (len_squared_v3v3(v_b->no, no_reflect) < eps_unit_vec) {
-      interp_v3_v3v3(co_b, v_a->co, v_b->co, perc);
+    reflect_v3_v3v3(no_reflect, v_b.no, no_dir);
+    if (len_squared_v3v3(v_b.no, no_reflect) < eps_unit_vec) {
+      interp_v3_v3v3(co_b, v_a.co, v_b.co, perc);
     }
     else {
-      interp_slerp_co_no_v3(v_a->co, no_reflect, v_b->co, v_b->no, no_dir, perc, co_b);
+      interp_slerp_co_no_v3(v_a.co, no_reflect, v_b.co, v_b.no, no_dir, perc, co_b);
     }
 
     /* blend both spheres */
@@ -298,39 +298,39 @@ static void alter_co(BMVert *v,
 #endif /* USE_SPHERE_DUAL_BLEND */
 
     /* apply falloff */
-    if (params->smooth_falloff == SUBD_FALLOFF_LIN) {
+    if (params.smooth_falloff == SUBD_FALLOFF_LIN) {
       smooth = 1.0f;
     }
     else {
       smooth = fabsf(1.0f - 2.0f * fabsf(0.5f - perc));
-      smooth = 1.0f + bmesh_subd_falloff_calc(params->smooth_falloff, smooth);
+      smooth = 1.0f + bmesh_subd_falloff_calc(params.smooth_falloff, smooth);
     }
 
-    if (params->use_smooth_even) {
-      smooth *= shell_v3v3_mid_normalized_to_dist(v_a->no, v_b->no);
+    if (params.use_smooth_even) {
+      smooth *= shell_v3v3_mid_normalized_to_dist(v_a.no, v_b.no);
     }
 
-    smooth *= params->smooth;
+    smooth *= params.smooth;
     if (smooth != 1.0f) {
       float co_flat[3];
-      interp_v3_v3v3(co_flat, v_a->co, v_b->co, perc);
+      interp_v3_v3v3(co_flat, v_a.co, v_b.co, perc);
       interp_v3_v3v3(co, co_flat, co, smooth);
     }
 
 #undef USE_SPHERE_DUAL_BLEND
   }
 
-  if (params->use_fractal) {
+  if (params.use_fractal) {
     float normal[3], co2[3], base1[3], base2[3], tvec[3];
-    const float len = len_v3v3(v_a->co, v_b->co);
+    const float len = len_v3v3(v_a.co, v_b.co);
     float fac;
 
-    fac = params->fractal * len;
+    fac = params.fractal * len;
 
-    mid_v3_v3v3(normal, v_a->no, v_b->no);
+    mid_v3_v3v3(normal, v_a.no, v_b.no);
     ortho_basis_v3v3_v3(base1, base2, normal);
 
-    add_v3_v3v3(co2, v->co, params->fractal_ofs);
+    add_v3_v3v3(co2, v->co, params.fractal_ofs);
     mul_v3_fl(co2, 10.0f);
 
     tvec[0] = fac *
@@ -342,8 +342,8 @@ static void alter_co(BMVert *v,
 
     /* add displacement */
     madd_v3_v3fl(co, normal, tvec[0]);
-    madd_v3_v3fl(co, base1, tvec[1] * (1.0f - params->along_normal));
-    madd_v3_v3fl(co, base2, tvec[2] * (1.0f - params->along_normal));
+    madd_v3_v3fl(co, base1, tvec[1] * (1.0f - params.along_normal));
+    madd_v3_v3fl(co, base2, tvec[2] * (1.0f - params.along_normal));
   }
 
   /* apply the new difference to the rest of the shape keys,
@@ -352,16 +352,16 @@ static void alter_co(BMVert *v,
    * re-calculate the smooth value for each but this is quite involved.
    * for now its ok to simply apply the difference IMHO - campbell */
 
-  if (params->shape_info.totlayer > 1) {
+  if (params.shape_info.totlayer > 1) {
     float tvec[3];
 
     sub_v3_v3v3(tvec, v->co, co);
 
     /* skip the last layer since its the temp */
-    i = params->shape_info.totlayer - 1;
-    co = static_cast<float *>(BM_ELEM_CD_GET_VOID_P(v, params->shape_info.cd_vert_shape_offset));
+    i = params.shape_info.totlayer - 1;
+    co = static_cast<float *>(BM_ELEM_CD_GET_VOID_P(v, params.shape_info.cd_vert_shape_offset));
     while (i--) {
-      BLI_assert(co != BM_ELEM_CD_GET_VOID_P(v, params->shape_info.cd_vert_shape_offset_tmp));
+      BLI_assert(co != BM_ELEM_CD_GET_VOID_P(v, params.shape_info.cd_vert_shape_offset_tmp));
       sub_v3_v3(co += 3, tvec);
     }
   }
@@ -370,61 +370,61 @@ static void alter_co(BMVert *v,
 /* assumes in the edge is the correct interpolated vertices already */
 /* percent defines the interpolation, rad and flag are for special options */
 /* results in new vertex with correct coordinate, vertex normal and weight group info */
-static BMVert *bm_subdivide_edge_addvert(BMesh *bm,
-                                         BMEdge *edge,
-                                         BMEdge *e_orig,
-                                         const SubDParams *params,
+static BMVert &bm_subdivide_edge_addvert(BMesh &bm,
+                                         BMEdge &edge,
+                                         const BMEdge &e_orig,
+                                         const SubDParams &params,
                                          const float factor_edge_split,
                                          const float factor_subd,
-                                         BMVert *v_a,
-                                         BMVert *v_b,
+                                         const BMVert &v_a,
+                                         const BMVert &v_b,
                                          BMEdge **r_edge)
 {
   BMVert *v_new;
 
-  v_new = BM_edge_split(bm, edge, edge->v1, r_edge, factor_edge_split);
+  v_new = BM_edge_split(bm, &edge, edge.v1, r_edge, factor_edge_split);
 
-  BMO_vert_flag_enable(bm, v_new, ELE_INNER);
+  BMO_vert_flag_enable(&bm, v_new, ELE_INNER);
 
   /* offset for smooth or sphere or fractal */
   alter_co(v_new, e_orig, params, factor_subd, v_a, v_b);
 
 #if 0  // BMESH_TODO
   /* clip if needed by mirror modifier */
-  if (edge->v1->f2) {
-    if (edge->v1->f2 & edge->v2->f2 & 1) {
+  if (edge.v1->f2) {
+    if (edge.v1->f2 & edge.v2->f2 & 1) {
       co[0] = 0.0f;
     }
-    if (edge->v1->f2 & edge->v2->f2 & 2) {
+    if (edge.v1->f2 & edge.v2->f2 & 2) {
       co[1] = 0.0f;
     }
-    if (edge->v1->f2 & edge->v2->f2 & 4) {
+    if (edge.v1->f2 & edge.v2->f2 & 4) {
       co[2] = 0.0f;
     }
   }
 #endif
 
-  interp_v3_v3v3(v_new->no, v_a->no, v_b->no, factor_subd);
+  interp_v3_v3v3(v_new->no, v_a.no, v_b.no, factor_subd);
   normalize_v3(v_new->no);
 
-  return v_new;
+  return *v_new;
 }
 
-static BMVert *subdivide_edge_num(BMesh *bm,
-                                  BMEdge *edge,
-                                  BMEdge *e_orig,
+static BMVert &subdivide_edge_num(BMesh &bm,
+                                  BMEdge &edge,
+                                  const BMEdge &e_orig,
                                   int curpoint,
                                   int totpoint,
-                                  const SubDParams *params,
-                                  BMVert *v_a,
-                                  BMVert *v_b,
+                                  const SubDParams &params,
+                                  const BMVert &v_a,
+                                  const BMVert &v_b,
                                   BMEdge **r_edge)
 {
   BMVert *v_new;
   float factor_edge_split, factor_subd;
 
-  if (BMO_edge_flag_test(bm, edge, EDGE_PERCENT) && totpoint == 1) {
-    factor_edge_split = BMO_slot_map_float_get(params->slot_edge_percents, edge);
+  if (BMO_edge_flag_test(&bm, &edge, EDGE_PERCENT) && totpoint == 1) {
+    factor_edge_split = BMO_slot_map_float_get(params.slot_edge_percents, &edge);
     factor_subd = 0.0f;
   }
   else {
@@ -432,27 +432,27 @@ static BMVert *subdivide_edge_num(BMesh *bm,
     factor_subd = float(curpoint + 1) / float(totpoint + 1);
   }
 
-  v_new = bm_subdivide_edge_addvert(
+  v_new = &bm_subdivide_edge_addvert(
       bm, edge, e_orig, params, factor_edge_split, factor_subd, v_a, v_b, r_edge);
-  return v_new;
+  return *v_new;
 }
 
 static void bm_subdivide_multicut(
-    BMesh *bm, BMEdge *edge, const SubDParams *params, BMVert *v_a, BMVert *v_b)
+    BMesh &bm, BMEdge &edge, const SubDParams &params, const BMVert *v_a, const BMVert *v_b)
 {
-  BMEdge *eed = edge, *e_new, e_tmp = *edge;
-  BMVert *v, v1_tmp = *edge->v1, v2_tmp = *edge->v2, *v1 = edge->v1, *v2 = edge->v2;
-  int i, numcuts = params->numcuts;
+  BMEdge *eed = &edge, *e_new, e_tmp = edge;
+  BMVert *v, v1_tmp = *edge.v1, v2_tmp = *edge.v2, *v1 = edge.v1, *v2 = edge.v2;
+  int i, numcuts = params.numcuts;
 
   e_tmp.v1 = &v1_tmp;
   e_tmp.v2 = &v2_tmp;
 
   for (i = 0; i < numcuts; i++) {
-    v = subdivide_edge_num(bm, eed, &e_tmp, i, params->numcuts, params, v_a, v_b, &e_new);
+    v = &subdivide_edge_num(bm, *eed, e_tmp, i, params.numcuts, params, *v_a, *v_b, &e_new);
 
-    BMO_vert_flag_enable(bm, v, SUBD_SPLIT | ELE_SPLIT);
-    BMO_edge_flag_enable(bm, eed, SUBD_SPLIT | ELE_SPLIT);
-    BMO_edge_flag_enable(bm, e_new, SUBD_SPLIT | ELE_SPLIT);
+    BMO_vert_flag_enable(&bm, v, SUBD_SPLIT | ELE_SPLIT);
+    BMO_edge_flag_enable(&bm, eed, SUBD_SPLIT | ELE_SPLIT);
+    BMO_edge_flag_enable(&bm, e_new, SUBD_SPLIT | ELE_SPLIT);
 
     BM_CHECK_ELEMENT(v);
     if (v->e) {
@@ -463,8 +463,8 @@ static void bm_subdivide_multicut(
     }
   }
 
-  alter_co(v1, &e_tmp, params, 0, &v1_tmp, &v2_tmp);
-  alter_co(v2, &e_tmp, params, 1.0, &v1_tmp, &v2_tmp);
+  alter_co(v1, e_tmp, params, 0, v1_tmp, v2_tmp);
+  alter_co(v2, e_tmp, params, 1.0, v1_tmp, v2_tmp);
 }
 
 /* NOTE: the patterns are rotated as necessary to
@@ -481,13 +481,13 @@ static void bm_subdivide_multicut(
  *  v4---v0---v1
  * </pre>
  */
-static void quad_1edge_split(BMesh *bm,
-                             BMFace * /*face*/,
+static void quad_1edge_split(BMesh &bm,
+                             const BMFace * /*face*/,
                              BMVert **verts,
-                             const SubDParams *params)
+                             const SubDParams &params)
 {
   BMFace *f_new;
-  int i, add, numcuts = params->numcuts;
+  int i, add, numcuts = params.numcuts;
 
   /* if it's odd, the middle face is a quad, otherwise it's a triangle */
   if ((numcuts % 2) == 0) {
@@ -527,13 +527,13 @@ static const SubDPattern quad_1edge = {
  *  v7-v0--v1-v2
  * </pre>
  */
-static void quad_2edge_split_path(BMesh *bm,
-                                  BMFace * /*face*/,
+static void quad_2edge_split_path(BMesh &bm,
+                                  const BMFace * /*face*/,
                                   BMVert **verts,
-                                  const SubDParams *params)
+                                  const SubDParams &params)
 {
   BMFace *f_new;
-  int i, numcuts = params->numcuts;
+  int i, numcuts = params.numcuts;
 
   for (i = 0; i < numcuts; i++) {
     connect_smallest_face(bm, verts[i], verts[numcuts + (numcuts - i)], &f_new);
@@ -557,15 +557,15 @@ static const SubDPattern quad_2edge_path = {
  *  v7-v0--v1-v2
  * </pre>
  */
-static void quad_2edge_split_innervert(BMesh *bm,
-                                       BMFace * /*face*/,
+static void quad_2edge_split_innervert(BMesh &bm,
+                                       const BMFace * /*face*/,
                                        BMVert **verts,
-                                       const SubDParams *params)
+                                       const SubDParams &params)
 {
   BMFace *f_new;
   BMVert *v, *v_last;
   BMEdge *e, *e_new, e_tmp;
-  int i, numcuts = params->numcuts;
+  int i, numcuts = params.numcuts;
 
   v_last = verts[numcuts];
 
@@ -573,7 +573,7 @@ static void quad_2edge_split_innervert(BMesh *bm,
     e = connect_smallest_face(bm, verts[i], verts[numcuts + (numcuts - i)], &f_new);
 
     e_tmp = *e;
-    v = bm_subdivide_edge_addvert(bm, e, &e_tmp, params, 0.5f, 0.5f, e->v1, e->v2, &e_new);
+    v = &bm_subdivide_edge_addvert(bm, *e, e_tmp, params, 0.5f, 0.5f, *e->v1, *e->v2, &e_new);
 
     if (i != numcuts - 1) {
       connect_smallest_face(bm, v_last, v, &f_new);
@@ -601,16 +601,16 @@ static const SubDPattern quad_2edge_innervert = {
  *  v7-v0--v1-v2
  * </pre>
  */
-static void quad_2edge_split_fan(BMesh *bm,
-                                 BMFace * /*face*/,
+static void quad_2edge_split_fan(BMesh &bm,
+                                 const BMFace * /*face*/,
                                  BMVert **verts,
-                                 const SubDParams *params)
+                                 const SubDParams &params)
 {
   BMFace *f_new;
   // BMVert *v;                 /* UNUSED */
   // BMVert *v_last = verts[2]; /* UNUSED */
   // BMEdge *e, *e_new;         /* UNUSED */
-  int i, numcuts = params->numcuts;
+  int i, numcuts = params.numcuts;
 
   for (i = 0; i < numcuts; i++) {
     connect_smallest_face(bm, verts[i], verts[numcuts * 2 + 2], &f_new);
@@ -636,13 +636,13 @@ static const SubDPattern quad_2edge_fan = {
  *  v9-v0--v1-v2
  * </pre>
  */
-static void quad_3edge_split(BMesh *bm,
-                             BMFace * /*face*/,
+static void quad_3edge_split(BMesh &bm,
+                             const BMFace * /*face*/,
                              BMVert **verts,
-                             const SubDParams *params)
+                             const SubDParams &params)
 {
   BMFace *f_new;
-  int i, add = 0, numcuts = params->numcuts;
+  int i, add = 0, numcuts = params.numcuts;
 
   for (i = 0; i < numcuts; i++) {
     if (i == numcuts / 2) {
@@ -677,16 +677,16 @@ static const SubDPattern quad_3edge = {
  *            it goes from bottom up
  * </pre>
  */
-static void quad_4edge_subdivide(BMesh *bm,
-                                 BMFace * /*face*/,
+static void quad_4edge_subdivide(BMesh &bm,
+                                 const BMFace * /*face*/,
                                  BMVert **verts,
-                                 const SubDParams *params)
+                                 const SubDParams &params)
 {
   BMFace *f_new;
   BMVert *v, *v1, *v2;
   BMEdge *e, *e_new, e_tmp;
   BMVert **lines;
-  int numcuts = params->numcuts;
+  int numcuts = params.numcuts;
   int i, j, a, b, s = numcuts + 2 /* , totv = numcuts * 4 + 4 */;
 
   lines = MEM_new_array_zeroed<BMVert *>(size_t(numcuts + 2) * size_t(numcuts + 2),
@@ -715,19 +715,19 @@ static void quad_4edge_subdivide(BMesh *bm,
       continue;
     }
 
-    BMO_edge_flag_enable(bm, e, ELE_INNER);
-    BMO_face_flag_enable(bm, f_new, ELE_INNER);
+    BMO_edge_flag_enable(&bm, e, ELE_INNER);
+    BMO_face_flag_enable(&bm, f_new, ELE_INNER);
 
     v1 = lines[(i + 1) * s] = verts[a];
     v2 = lines[(i + 1) * s + s - 1] = verts[b];
 
     e_tmp = *e;
     for (a = 0; a < numcuts; a++) {
-      v = subdivide_edge_num(bm, e, &e_tmp, a, numcuts, params, v1, v2, &e_new);
+      v = &subdivide_edge_num(bm, *e, e_tmp, a, numcuts, params, *v1, *v2, &e_new);
 
       BMESH_ASSERT(v != nullptr);
 
-      BMO_edge_flag_enable(bm, e_new, ELE_INNER);
+      BMO_edge_flag_enable(&bm, e_new, ELE_INNER);
       lines[(i + 1) * s + a + 1] = v;
     }
   }
@@ -741,8 +741,8 @@ static void quad_4edge_subdivide(BMesh *bm,
         continue;
       }
 
-      BMO_edge_flag_enable(bm, e, ELE_INNER);
-      BMO_face_flag_enable(bm, f_new, ELE_INNER);
+      BMO_edge_flag_enable(&bm, e, ELE_INNER);
+      BMO_face_flag_enable(&bm, f_new, ELE_INNER);
     }
   }
 
@@ -761,10 +761,13 @@ static void quad_4edge_subdivide(BMesh *bm,
  *      s    s
  * </pre>
  */
-static void tri_1edge_split(BMesh *bm, BMFace * /*face*/, BMVert **verts, const SubDParams *params)
+static void tri_1edge_split(BMesh &bm,
+                            const BMFace * /*face*/,
+                            BMVert **verts,
+                            const SubDParams &params)
 {
   BMFace *f_new;
-  int i, numcuts = params->numcuts;
+  int i, numcuts = params.numcuts;
 
   for (i = 0; i < numcuts; i++) {
     connect_smallest_face(bm, verts[i], verts[numcuts + 1], &f_new);
@@ -789,16 +792,16 @@ static const SubDPattern tri_1edge = {
  *      s    s
  * </pre>
  */
-static void tri_3edge_subdivide(BMesh *bm,
-                                BMFace * /*face*/,
+static void tri_3edge_subdivide(BMesh &bm,
+                                const BMFace * /*face*/,
                                 BMVert **verts,
-                                const SubDParams *params)
+                                const SubDParams &params)
 {
   BMFace *f_new;
   BMEdge *e, *e_new, e_tmp;
   BMVert ***lines, *v, v1_tmp, v2_tmp;
   void *stackarr[1];
-  int i, j, a, b, numcuts = params->numcuts;
+  int i, j, a, b, numcuts = params.numcuts;
 
   /* number of verts in each lin */
   lines = MEM_new_array_zeroed<BMVert **>((numcuts + 2), "triangle vert table");
@@ -822,8 +825,8 @@ static void tri_3edge_subdivide(BMesh *bm,
       goto cleanup;
     }
 
-    BMO_edge_flag_enable(bm, e, ELE_INNER);
-    BMO_face_flag_enable(bm, f_new, ELE_INNER);
+    BMO_edge_flag_enable(&bm, e, ELE_INNER);
+    BMO_face_flag_enable(&bm, f_new, ELE_INNER);
 
     lines[i + 1][0] = verts[a];
     lines[i + 1][i + 1] = verts[b];
@@ -834,10 +837,10 @@ static void tri_3edge_subdivide(BMesh *bm,
     e_tmp.v1 = &v1_tmp;
     e_tmp.v2 = &v2_tmp;
     for (j = 0; j < i; j++) {
-      v = subdivide_edge_num(bm, e, &e_tmp, j, i, params, verts[a], verts[b], &e_new);
+      v = &subdivide_edge_num(bm, *e, e_tmp, j, i, params, *verts[a], *verts[b], &e_new);
       lines[i + 1][j + 1] = v;
 
-      BMO_edge_flag_enable(bm, e_new, ELE_INNER);
+      BMO_edge_flag_enable(&bm, e_new, ELE_INNER);
     }
   }
 
@@ -857,13 +860,13 @@ static void tri_3edge_subdivide(BMesh *bm,
     for (j = 0; j < i; j++) {
       e = connect_smallest_face(bm, lines[i][j], lines[i + 1][j + 1], &f_new);
 
-      BMO_edge_flag_enable(bm, e, ELE_INNER);
-      BMO_face_flag_enable(bm, f_new, ELE_INNER);
+      BMO_edge_flag_enable(&bm, e, ELE_INNER);
+      BMO_face_flag_enable(&bm, f_new, ELE_INNER);
 
       e = connect_smallest_face(bm, lines[i][j + 1], lines[i + 1][j + 1], &f_new);
 
-      BMO_edge_flag_enable(bm, e, ELE_INNER);
-      BMO_face_flag_enable(bm, f_new, ELE_INNER);
+      BMO_edge_flag_enable(&bm, e, ELE_INNER);
+      BMO_face_flag_enable(&bm, f_new, ELE_INNER);
     }
   }
 
@@ -970,9 +973,9 @@ void bmo_subdivide_edges_exec(BMesh *bm, BMOperator *op)
   }
 
   /* Add a temporary shape-key layer to store displacements on current geometry. */
-  BM_data_layer_add(bm, &bm->vdata, CD_SHAPEKEY);
+  BM_data_layer_add(*bm, bm->vdata, CD_SHAPEKEY);
 
-  bmo_subd_init_shape_info(bm, &params);
+  bmo_subd_init_shape_info(*bm, params);
 
   BM_ITER_MESH (v, &viter, bm, BM_VERTS_OF_MESH) {
     float *co = static_cast<float *>(
@@ -981,7 +984,7 @@ void bmo_subdivide_edges_exec(BMesh *bm, BMOperator *op)
   }
 
   /* first go through and tag edges */
-  BMO_slot_buffer_from_enabled_flag(bm, op, op->slots_in, "edges", BM_EDGE, SUBD_SPLIT);
+  BMO_slot_buffer_from_enabled_flag(bm, *op, op->slots_in, "edges", BM_EDGE, SUBD_SPLIT);
 
   params.numcuts = numcuts;
   params.op = op;
@@ -998,7 +1001,7 @@ void bmo_subdivide_edges_exec(BMesh *bm, BMOperator *op)
   params.use_sphere = use_sphere;
 
   if (params.use_fractal) {
-    RNG *rng = BLI_rng_new_srandom(seed);
+    RNG *rng = &BLI_rng_new_srandom(seed);
 
     params.fractal_ofs[0] = BLI_rng_get_float(rng) * 200.0f;
     params.fractal_ofs[1] = BLI_rng_get_float(rng) * 200.0f;
@@ -1011,7 +1014,7 @@ void bmo_subdivide_edges_exec(BMesh *bm, BMOperator *op)
 
   BMO_slot_map_to_flag(bm, op->slots_in, "edge_percents", BM_EDGE, EDGE_PERCENT);
 
-  facedata = BLI_stack_new(sizeof(SubDFaceData), __func__);
+  facedata = &BLI_stack_new(sizeof(SubDFaceData), __func__);
 
   Vector<BMVert *, BM_DEFAULT_ITER_STACK_SIZE> verts;
   Vector<BMEdge *, BM_DEFAULT_ITER_STACK_SIZE> edges;
@@ -1142,7 +1145,7 @@ void bmo_subdivide_edges_exec(BMesh *bm, BMOperator *op)
   /* go through and split edges */
   for (i = 0; i < einput->len; i++) {
     edge = static_cast<BMEdge *>(einput->data.buf[i]);
-    bm_subdivide_multicut(bm, edge, &params, edge->v1, edge->v2);
+    bm_subdivide_multicut(*bm, *edge, params, edge->v1, edge->v2);
   }
 
   /* copy original-geometry displacements to current coordinates */
@@ -1156,14 +1159,14 @@ void bmo_subdivide_edges_exec(BMesh *bm, BMOperator *op)
   Vector<BMLoop *, BM_DEFAULT_ITER_STACK_SIZE> loops;
   Vector<LoopPair, BM_DEFAULT_ITER_STACK_SIZE> loops_split;
   for (; !BLI_stack_is_empty(facedata); BLI_stack_discard(facedata)) {
-    SubDFaceData *fd = static_cast<SubDFaceData *>(BLI_stack_peek(facedata));
+    SubDFaceData &fd = *static_cast<SubDFaceData *>(BLI_stack_peek(facedata));
 
-    face = fd->face;
+    face = fd.face;
 
     /* figure out which pattern to use */
-    pat = fd->pat;
+    pat = fd.pat;
 
-    if (!pat && fd->totedgesel == 2) {
+    if (!pat && fd.totedgesel == 2) {
       /* ok, no pattern.  we still may be able to do something */
 
       /* for case of two edges, connecting them shouldn't be too hard */
@@ -1256,9 +1259,9 @@ void bmo_subdivide_edges_exec(BMesh *bm, BMOperator *op)
 
       for (const LoopPair &loop_split : loops_split) {
         if (loop_split[0]) {
-          BMFace *f_new;
+          const BMFace *f_new;
           BLI_assert(BM_edge_exists(loop_split[0]->v, loop_split[1]->v) == nullptr);
-          f_new = BM_face_split(bm, face, loop_split[0], loop_split[1], &l_new, nullptr, false);
+          f_new = BM_face_split(*bm, face, *loop_split[0], loop_split[1], &l_new, nullptr, false);
           if (f_new) {
             BMO_edge_flag_enable(bm, l_new->e, ELE_INNER);
           }
@@ -1273,7 +1276,7 @@ void bmo_subdivide_edges_exec(BMesh *bm, BMOperator *op)
 
     a = 0;
     BM_ITER_ELEM_INDEX (l_new, &liter, face, BM_LOOPS_OF_FACE, j) {
-      if (l_new->v == fd->start) {
+      if (l_new->v == fd.start) {
         a = j + 1;
         break;
       }
@@ -1286,7 +1289,7 @@ void bmo_subdivide_edges_exec(BMesh *bm, BMOperator *op)
     }
 
     BM_CHECK_ELEMENT(face);
-    pat->connectexec(bm, face, verts.data(), &params);
+    pat->connectexec(*bm, face, verts.data(), params);
   }
 
   /* copy original-geometry displacements to current coordinates */
@@ -1296,12 +1299,12 @@ void bmo_subdivide_edges_exec(BMesh *bm, BMOperator *op)
     copy_v3_v3(v->co, co);
   }
 
-  BM_data_layer_free_n(bm, &bm->vdata, CD_SHAPEKEY, params.shape_info.tmpkey);
+  BM_data_layer_free_n(*bm, bm->vdata, CD_SHAPEKEY, params.shape_info.tmpkey);
 
   /* Vertex creases should not be interpolated when subdividing edges.
    * See: #154814. */
   const int cd_vert_crease_offset = CustomData_get_offset_named(
-      &bm->vdata, CD_PROP_FLOAT, "crease_vert");
+      bm->vdata, CD_PROP_FLOAT, "crease_vert");
   if (cd_vert_crease_offset != -1) {
     BM_ITER_MESH (v, &viter, bm, BM_VERTS_OF_MESH) {
       if (BMO_vert_flag_test(bm, v, ELE_INNER)) {
@@ -1313,15 +1316,15 @@ void bmo_subdivide_edges_exec(BMesh *bm, BMOperator *op)
   BLI_stack_free(facedata);
 
   BMO_slot_buffer_from_enabled_flag(
-      bm, op, op->slots_out, "geom_inner.out", BM_ALL_NOLOOP, ELE_INNER);
+      bm, *op, op->slots_out, "geom_inner.out", BM_ALL_NOLOOP, ELE_INNER);
   BMO_slot_buffer_from_enabled_flag(
-      bm, op, op->slots_out, "geom_split.out", BM_ALL_NOLOOP, ELE_SPLIT);
+      bm, *op, op->slots_out, "geom_split.out", BM_ALL_NOLOOP, ELE_SPLIT);
 
   BMO_slot_buffer_from_enabled_flag(
-      bm, op, op->slots_out, "geom.out", BM_ALL_NOLOOP, ELE_INNER | ELE_SPLIT | SUBD_SPLIT);
+      bm, *op, op->slots_out, "geom.out", BM_ALL_NOLOOP, ELE_INNER | ELE_SPLIT | SUBD_SPLIT);
 }
 
-void BM_mesh_esubdivide(BMesh *bm,
+void BM_mesh_esubdivide(BMesh &bm,
                         const char edge_hflag,
                         const float smooth,
                         const short smooth_falloff,
@@ -1339,7 +1342,7 @@ void BM_mesh_esubdivide(BMesh *bm,
   BMOperator op;
 
   /* `use_sphere` isn't exposed here since its only used for new primitives. */
-  BMO_op_initf(bm,
+  BMO_op_initf(&bm,
                &op,
                BMO_FLAG_DEFAULTS,
                "subdivide_edges edges=%he "
@@ -1363,7 +1366,7 @@ void BM_mesh_esubdivide(BMesh *bm,
                use_only_quads,
                seed);
 
-  BMO_op_exec(bm, &op);
+  BMO_op_exec(bm, op);
 
   switch (seltype) {
     case SUBDIV_SELECT_NONE: {
@@ -1373,7 +1376,7 @@ void BM_mesh_esubdivide(BMesh *bm,
       /* set the newly created data to be selected */
       if (edge_hflag & BM_ELEM_SELECT) {
         BMO_slot_buffer_hflag_enable(
-            bm, op.slots_out, "geom_inner.out", BM_ALL_NOLOOP, BM_ELEM_SELECT, true);
+            &bm, op.slots_out, "geom_inner.out", BM_ALL_NOLOOP, BM_ELEM_SELECT, true);
         BM_mesh_select_flush_from_verts(bm, true);
       }
       break;
@@ -1381,16 +1384,16 @@ void BM_mesh_esubdivide(BMesh *bm,
     case SUBDIV_SELECT_INNER: {
       if (edge_hflag & BM_ELEM_SELECT) {
         BMO_slot_buffer_hflag_enable(
-            bm, op.slots_out, "geom_inner.out", BM_EDGE | BM_VERT, BM_ELEM_SELECT, true);
+            &bm, op.slots_out, "geom_inner.out", BM_EDGE | BM_VERT, BM_ELEM_SELECT, true);
       }
       break;
     }
     case SUBDIV_SELECT_LOOPCUT: {
       if (edge_hflag & BM_ELEM_SELECT) {
         /* deselect input */
-        BM_mesh_elem_hflag_disable_all(bm, BM_ALL_NOLOOP, BM_ELEM_SELECT, false);
+        BM_mesh_elem_hflag_disable_all(&bm, BM_ALL_NOLOOP, BM_ELEM_SELECT, false);
         BMO_slot_buffer_hflag_enable(
-            bm, op.slots_out, "geom_inner.out", BM_EDGE, BM_ELEM_SELECT, true);
+            &bm, op.slots_out, "geom_inner.out", BM_EDGE, BM_ELEM_SELECT, true);
       }
       break;
     }
@@ -1407,13 +1410,13 @@ void BM_mesh_esubdivide(BMesh *bm,
      * We may want to change the resulting selection after a subdivision
      * to avoid this problem occurring. */
 
-    if (bm->uv_select_sync_valid) {
-      const int cd_loop_uv_offset = CustomData_get_offset(&bm->ldata, CD_PROP_FLOAT2);
+    if (bm.uv_select_sync_valid) {
+      const int cd_loop_uv_offset = CustomData_get_offset(bm.ldata, CD_PROP_FLOAT2);
       BM_mesh_uvselect_flush_post_subdivide(bm, cd_loop_uv_offset);
     }
   }
 
-  BMO_op_finish(bm, &op);
+  BMO_op_finish(&bm, op);
 }
 
 void bmo_bisect_edges_exec(BMesh *bm, BMOperator *op)
@@ -1426,22 +1429,22 @@ void bmo_bisect_edges_exec(BMesh *bm, BMOperator *op)
   params.op = op;
   params.slot_edge_percents = BMO_slot_get(op->slots_in, "edge_percents");
 
-  BM_data_layer_add(bm, &bm->vdata, CD_SHAPEKEY);
+  BM_data_layer_add(*bm, bm->vdata, CD_SHAPEKEY);
 
-  bmo_subd_init_shape_info(bm, &params);
+  bmo_subd_init_shape_info(*bm, params);
 
   /* tag edges in map */
   BMO_slot_map_to_flag(bm, op->slots_in, "edge_percents", BM_EDGE, EDGE_PERCENT);
 
   /* go through and split edges */
   BMO_ITER (e, &siter, op->slots_in, "edges", BM_EDGE) {
-    bm_subdivide_multicut(bm, e, &params, e->v1, e->v2);
+    bm_subdivide_multicut(*bm, *e, params, e->v1, e->v2);
   }
 
   BMO_slot_buffer_from_enabled_flag(
-      bm, op, op->slots_out, "geom_split.out", BM_ALL_NOLOOP, ELE_SPLIT);
+      bm, *op, op->slots_out, "geom_split.out", BM_ALL_NOLOOP, ELE_SPLIT);
 
-  BM_data_layer_free_n(bm, &bm->vdata, CD_SHAPEKEY, params.shape_info.tmpkey);
+  BM_data_layer_free_n(*bm, bm->vdata, CD_SHAPEKEY, params.shape_info.tmpkey);
 }
 
 }  // namespace blender

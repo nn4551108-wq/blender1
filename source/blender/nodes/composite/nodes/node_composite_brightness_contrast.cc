@@ -32,13 +32,13 @@ static void node_declare(NodeDeclarationBuilder &b)
 
 using namespace blender::compositor;
 
-static int node_gpu_material(GPUMaterial *material,
-                             bNode *node,
+static int node_gpu_material(GPUMaterial &material,
+                             bNode &node,
                              bNodeExecData * /*execdata*/,
                              GPUNodeStack *inputs,
                              GPUNodeStack *outputs)
 {
-  return GPU_stack_link(material, node, "node_composite_bright_contrast", inputs, outputs);
+  return GPU_stack_link(material, &node, "node_composite_bright_contrast", inputs, outputs);
 }
 
 /* The algorithm is by Werner D. Streidt, extracted of OpenCV `demhist.c`:
@@ -82,7 +82,7 @@ static void node_register()
 {
   static bke::bNodeType ntype;
 
-  cmp_node_type_base(&ntype, "CompositorNodeBrightContrast"_ustr, CMP_NODE_BRIGHTCONTRAST);
+  cmp_node_type_base(ntype, "CompositorNodeBrightContrast"_ustr, CMP_NODE_BRIGHTCONTRAST);
   ntype.ui_name = "Brightness/Contrast";
   ntype.ui_description = "Adjust brightness and contrast";
   ntype.enum_name_legacy = "BRIGHTCONTRAST";

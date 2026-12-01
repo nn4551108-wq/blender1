@@ -180,7 +180,8 @@ class IndexRangeCyclic {
   /**
    * Next index within the iterable range.
    */
-  template<typename IndexT> constexpr IndexT next_index(const IndexT index, const bool cyclic)
+  template<typename IndexT>
+  constexpr IndexT next_index(const IndexT index, const bool cyclic) const
   {
     static_assert((is_same_any_v<IndexT, int, int>), "Expected signed integer type.");
     const IndexT next_index = index + 1;
@@ -193,7 +194,8 @@ class IndexRangeCyclic {
   /**
    * Previous index within the iterable range.
    */
-  template<typename IndexT> constexpr IndexT previous_index(const IndexT index, const bool cyclic)
+  template<typename IndexT>
+  constexpr IndexT previous_index(const IndexT index, const bool cyclic) const
   {
     static_assert((is_same_any_v<IndexT, int, int64_t>), "Expected signed integer type.");
     const IndexT prev_index = index - 1;

@@ -154,23 +154,23 @@ static float calculate_grid_step_fractions(const int base,
  */
 static void get_parallel_lines_draw_steps(const float line_distance,
                                           const float2 view_bounds,
-                                          float *r_start_value,
-                                          uint *r_steps)
+                                          float &r_start_value,
+                                          uint &r_steps)
 {
   if (view_bounds.x >= view_bounds.y) {
-    *r_start_value = 0;
-    *r_steps = 0;
+    r_start_value = 0;
+    r_steps = 0;
     return;
   }
 
   BLI_assert(line_distance > 0);
-  *r_start_value = ceilf(view_bounds.x / line_distance) * line_distance;
+  r_start_value = ceilf(view_bounds.x / line_distance) * line_distance;
 
-  if (view_bounds.x <= *r_start_value && view_bounds.y >= *r_start_value) {
-    *r_steps = std::max(0.0f, floorf((view_bounds.y - *r_start_value) / line_distance)) + 1;
+  if (view_bounds.x <= r_start_value && view_bounds.y >= r_start_value) {
+    r_steps = std::max(0.0f, floorf((view_bounds.y - r_start_value) / line_distance)) + 1;
   }
   else {
-    *r_steps = 0;
+    r_steps = 0;
   }
 }
 
@@ -179,8 +179,8 @@ static void get_parallel_lines_draw_steps(const float line_distance,
  * \param rect_mask: Region size in pixels.
  */
 static void draw_parallel_lines(const float line_distance,
-                                const rctf *rect,
-                                const rcti *rect_mask,
+                                const rctf &rect,
+                                const rcti &rect_mask,
                                 const uchar color[3],
                                 const char direction)
 {
@@ -188,14 +188,14 @@ static void draw_parallel_lines(const float line_distance,
   uint steps, steps_max;
 
   if (direction == 'v') {
-    const float2 view_bounds = {rect->xmin, rect->xmax};
-    get_parallel_lines_draw_steps(line_distance, view_bounds, &start_value, &steps);
-    steps_max = BLI_rcti_size_x(rect_mask);
+    const float2 view_bounds = {rect.xmin, rect.xmax};
+    get_parallel_lines_draw_steps(line_distance, view_bounds, start_value, steps);
+    steps_max = BLI_rcti_size_x(&rect_mask);
   }
   else {
     BLI_assert(direction == 'h');
-    const float2 view_bounds = {rect->ymin, rect->ymax};
-    get_parallel_lines_draw_steps(line_distance, view_bounds, &start_value, &steps);
+    const float2 view_bounds = {rect.ymin, rect.ymax};
+    get_parallel_lines_draw_steps(line_distance, view_bounds, start_value, steps);
     steps_max = BLI_rcti_size_y(rect_mask);
   }
 
@@ -209,7 +209,7 @@ static void draw_parallel_lines(const float line_distance,
     return;
   }
 
-  GPUVertFormat *format = immVertexFormat();
+  GPUVertFormat &format = immVertexFormat();
   const uint pos = GPU_vertformat_attr_add(format, "pos", gpu::VertAttrType::SFLOAT_32_32);
 
   if (U.pixelsize > 1.0f) {
@@ -231,15 +231,15 @@ static void draw_parallel_lines(const float line_distance,
   if (direction == 'v') {
     for (uint i = 0; i < steps; i++) {
       const float xpos = start_value + i * line_distance;
-      immVertex2f(pos, xpos, rect->ymin);
-      immVertex2f(pos, xpos, rect->ymax);
+      immVertex2f(pos, xpos, rect.ymin);
+      immVertex2f(pos, xpos, rect.ymax);
     }
   }
   else {
     for (uint i = 0; i < steps; i++) {
       const float ypos = start_value + i * line_distance;
-      immVertex2f(pos, rect->xmin, ypos);
-      immVertex2f(pos, rect->xmax, ypos);
+      immVertex2f(pos, rect.xmin, ypos);
+      immVertex2f(pos, rect.xmax, ypos);
     }
   }
 
@@ -247,18 +247,18 @@ static void draw_parallel_lines(const float line_distance,
   immUnbindProgram();
 }
 
-static void view2d_draw_lines_internal(const View2D *v2d,
+static void view2d_draw_lines_internal(const View2D &v2d,
                                        const float line_distance,
                                        const uchar color[3],
                                        char direction)
 {
   GPU_matrix_push_projection();
   view2d_view_ortho(v2d);
-  draw_parallel_lines(line_distance, &v2d->cur, &v2d->mask, color, direction);
+  draw_parallel_lines(line_distance, v2d.cur, v2d.mask, color, direction);
   GPU_matrix_pop_projection();
 }
 
-static void view2d_draw_lines(const View2D *v2d,
+static void view2d_draw_lines(const View2D &v2d,
                               const float major_distance,
                               const bool display_minor_lines,
                               const char direction)
@@ -279,8 +279,8 @@ static void view2d_draw_lines(const View2D *v2d,
     }
     const int divisor = get_divisor(distance_int);
     const float line_distance = major_distance / divisor;
-    const int pixel_width = BLI_rcti_size_x(&v2d->mask) + 1;
-    const float view_width = BLI_rctf_size_x(&v2d->cur);
+    const int pixel_width = BLI_rcti_size_x(&v2d.mask) + 1;
+    const float view_width = BLI_rctf_size_x(v2d.cur);
 
     if ((pixel_width / view_width) * (major_distance / divisor) > MIN_MAJOR_LINE_DISTANCE / 5) {
       view2d_draw_lines_internal(v2d, line_distance, minor_color, direction);
@@ -305,10 +305,10 @@ using PositionToString = void (*)(const Scene *scene, float value, float step, M
 /**
  * \param distance: is the distance between lines in the data unit of the v2d (frame or value).
  */
-static void draw_horizontal_scale_indicators(const ARegion *region,
-                                             const View2D *v2d,
+static void draw_horizontal_scale_indicators(const ARegion &region,
+                                             const View2D &v2d,
                                              const float distance,
-                                             const rcti *rect,
+                                             const rcti &rect,
                                              PositionToString to_string,
                                              const Scene *scene,
                                              const int colorid)
@@ -320,10 +320,10 @@ static void draw_horizontal_scale_indicators(const ARegion *region,
   float start_value;
   uint steps;
   {
-    const float2 view_bounds = {view2d_region_to_view_x(v2d, rect->xmin),
-                                view2d_region_to_view_x(v2d, rect->xmax)};
-    get_parallel_lines_draw_steps(distance, view_bounds, &start_value, &steps);
-    const uint steps_max = BLI_rcti_size_x(&v2d->mask) + 1;
+    const float2 view_bounds = {view2d_region_to_view_x(v2d, rect.xmin),
+                                view2d_region_to_view_x(v2d, rect.xmax)};
+    get_parallel_lines_draw_steps(distance, view_bounds, start_value, steps);
+    const uint steps_max = BLI_rcti_size_x(&v2d.mask) + 1;
     if (steps >= steps_max) [[unlikely]] {
       return;
     }
@@ -337,7 +337,7 @@ static void draw_horizontal_scale_indicators(const ARegion *region,
 
   BLF_batch_draw_begin();
 
-  const float ypos = rect->ymin + 4 * UI_SCALE_FAC;
+  const float ypos = rect.ymin + 4 * UI_SCALE_FAC;
   char text[32];
   for (uint i = 0; i < steps; i++) {
     const float xpos_view = start_value + i * distance;
@@ -352,32 +352,32 @@ static void draw_horizontal_scale_indicators(const ARegion *region,
 }
 
 static void draw_vertical_scale_indicators(const ARegion *region,
-                                           const View2D *v2d,
+                                           const View2D &v2d,
                                            float distance,
                                            float display_offset,
-                                           const rcti *rect,
+                                           const rcti &rect,
                                            PositionToString to_string,
                                            const Scene *scene,
                                            int colorid)
 {
-  if (view2d_scale_get_y(v2d) <= 0.0f) {
+  if (view2d_scale_get_y(&v2d) <= 0.0f) {
     return;
   }
 
   float start;
   uint steps;
   {
-    const float2 view_bounds = {view2d_region_to_view_y(v2d, rect->ymin),
-                                view2d_region_to_view_y(v2d, rect->ymax)};
-    get_parallel_lines_draw_steps(distance, view_bounds, &start, &steps);
-    const uint steps_max = BLI_rcti_size_y(&v2d->mask) + 1;
+    const float2 view_bounds = {view2d_region_to_view_y(v2d, rect.ymin),
+                                view2d_region_to_view_y(v2d, rect.ymax)};
+    get_parallel_lines_draw_steps(distance, view_bounds, start, steps);
+    const uint steps_max = BLI_rcti_size_y(v2d.mask) + 1;
     if (steps >= steps_max) [[unlikely]] {
       return;
     }
   }
 
   GPU_matrix_push_projection();
-  wmOrtho2_region_pixelspace(region);
+  wmOrtho2_region_pixelspace(*region);
 
   const int font_id = BLF_set_default();
   theme::font_theme_color_set(font_id, colorid);
@@ -391,9 +391,9 @@ static void draw_vertical_scale_indicators(const ARegion *region,
   BLF_shadow(font_id, FontShadowType::Outline, shadow_color);
 
   const float x_offset = 8.0f;
-  const float xpos = (rect->xmin + x_offset) * UI_SCALE_FAC;
-  const float ymin = rect->ymin;
-  const float ymax = rect->ymax;
+  const float xpos = (rect.xmin + x_offset) * UI_SCALE_FAC;
+  const float ymin = rect.ymin;
+  const float ymax = rect.ymax;
   const float y_offset = (BLF_height(font_id, "0", 1) / 2.0f) - U.pixelsize;
 
   for (uint i = 0; i < steps; i++) {
@@ -484,11 +484,11 @@ static float get_label_width(PositionToString to_string,
  * Calculate the minimum distance between lines. This depends also on the label that is drawn on
  * the lines since they shouldn't overlap.
  */
-static float get_min_line_distance_x(const View2D *v2d,
+static float get_min_line_distance_x(const View2D &v2d,
                                      const Scene *scene,
                                      const bool display_seconds)
 {
-  const float2 view_range = {v2d->cur.xmin, v2d->cur.xmax};
+  const float2 view_range = {v2d.cur.xmin, v2d.cur.xmax};
   PositionToString to_string;
   if (display_seconds) {
     to_string = frame_to_time_string;
@@ -506,18 +506,18 @@ static float get_min_line_distance_x(const View2D *v2d,
 /** \name Grid Resolution API
  * \{ */
 
-float view2d_grid_resolution_x(const View2D *v2d, const Scene *scene, const bool display_seconds)
+float view2d_grid_resolution_x(const View2D &v2d, const Scene &scene, const bool display_seconds)
 {
-  const float min_line_distance = get_min_line_distance_x(v2d, scene, display_seconds);
-  const int fps = round_db_to_int(scene->frames_per_second());
+  const float min_line_distance = get_min_line_distance_x(v2d, &scene, display_seconds);
+  const int fps = round_db_to_int(scene.frames_per_second());
   return calculate_grid_step_fractions(
-      fps, BLI_rcti_size_x(&v2d->mask) + 1, BLI_rctf_size_x(&v2d->cur), min_line_distance);
+      fps, BLI_rcti_size_x(&v2d.mask) + 1, BLI_rctf_size_x(v2d.cur), min_line_distance);
 }
 
-float view2d_grid_resolution_y__values(const View2D *v2d, const int base)
+float view2d_grid_resolution_y__values(const View2D &v2d, const int base)
 {
   return calculate_grid_step_fractions(
-      base, BLI_rcti_size_y(&v2d->mask) + 1, BLI_rctf_size_y(&v2d->cur), MIN_MAJOR_LINE_DISTANCE);
+      base, BLI_rcti_size_y(v2d.mask) + 1, BLI_rctf_size_y(v2d.cur), MIN_MAJOR_LINE_DISTANCE);
 }
 
 /** \} */
@@ -526,7 +526,7 @@ float view2d_grid_resolution_y__values(const View2D *v2d, const int base)
 /** \name Line Drawing API
  * \{ */
 
-void view2d_draw_lines_x(const View2D *v2d,
+void view2d_draw_lines_x(const View2D &v2d,
                          const Scene *scene,
                          const bool display_seconds,
                          const bool show_fractions,
@@ -538,11 +538,11 @@ void view2d_draw_lines_x(const View2D *v2d,
   /* Fractions are only drawn when not showing a timecode. See `view2d_draw_scale_x`. */
   if (show_fractions && !display_seconds) {
     major_line_distance = calculate_grid_step_fractions(
-        base, BLI_rcti_size_x(&v2d->mask) + 1, BLI_rctf_size_x(&v2d->cur), min_line_distance);
+        base, BLI_rcti_size_x(&v2d.mask) + 1, BLI_rctf_size_x(v2d.cur), min_line_distance);
   }
   else {
     major_line_distance = calculate_grid_step(
-        base, BLI_rcti_size_x(&v2d->mask) + 1, BLI_rctf_size_x(&v2d->cur), min_line_distance);
+        base, BLI_rcti_size_x(&v2d.mask) + 1, BLI_rctf_size_x(v2d.cur), min_line_distance);
     draw_minor_lines = draw_minor_lines && (major_line_distance > 1);
   }
   /* The extra check for minor line drawing here is so minor lines are *not* drawn
@@ -550,30 +550,26 @@ void view2d_draw_lines_x(const View2D *v2d,
   view2d_draw_lines(v2d, major_line_distance, draw_minor_lines, 'v');
 }
 
-void view2d_draw_lines_x_frames(const View2D *v2d,
-                                const Scene *scene,
+void view2d_draw_lines_x_frames(const View2D &v2d,
+                                const Scene &scene,
                                 const bool display_seconds,
                                 const bool show_fractions,
                                 const bool draw_minor_lines)
 {
-  const int fps = round_db_to_int(scene->frames_per_second());
-  view2d_draw_lines_x(v2d, scene, display_seconds, show_fractions, draw_minor_lines, fps);
+  const int fps = round_db_to_int(scene.frames_per_second());
+  view2d_draw_lines_x(v2d, &scene, display_seconds, show_fractions, draw_minor_lines, fps);
 }
 
-void view2d_draw_lines_y(const View2D *v2d, const bool show_fractions, const int base)
+void view2d_draw_lines_y(const View2D &v2d, const bool show_fractions, const int base)
 {
   float major_line_distance;
   if (show_fractions) {
-    major_line_distance = calculate_grid_step_fractions(base,
-                                                        BLI_rcti_size_y(&v2d->mask) + 1,
-                                                        BLI_rctf_size_y(&v2d->cur),
-                                                        MIN_MAJOR_LINE_DISTANCE);
+    major_line_distance = calculate_grid_step_fractions(
+        base, BLI_rcti_size_y(v2d.mask) + 1, BLI_rctf_size_y(v2d.cur), MIN_MAJOR_LINE_DISTANCE);
   }
   else {
-    major_line_distance = calculate_grid_step(base,
-                                              BLI_rcti_size_y(&v2d->mask) + 1,
-                                              BLI_rctf_size_y(&v2d->cur),
-                                              MIN_MAJOR_LINE_DISTANCE);
+    major_line_distance = calculate_grid_step(
+        base, BLI_rcti_size_y(v2d.mask) + 1, BLI_rctf_size_y(v2d.cur), MIN_MAJOR_LINE_DISTANCE);
   }
   view2d_draw_lines(v2d, major_line_distance, true, 'h');
 }
@@ -585,16 +581,16 @@ void view2d_draw_lines_y(const View2D *v2d, const bool show_fractions, const int
  * \{ */
 
 void view2d_draw_scale_y(
-    const ARegion *region, const View2D *v2d, const rcti *rect, const int colorid, const int base)
+    const ARegion *region, const View2D &v2d, const rcti &rect, const int colorid, const int base)
 {
   const float step = calculate_grid_step_fractions(
-      base, BLI_rcti_size_y(&v2d->mask) + 1, BLI_rctf_size_y(&v2d->cur), MIN_MAJOR_LINE_DISTANCE);
+      base, BLI_rcti_size_y(v2d.mask) + 1, BLI_rctf_size_y(v2d.cur), MIN_MAJOR_LINE_DISTANCE);
   draw_vertical_scale_indicators(region, v2d, step, 0.0f, rect, frame_to_string, nullptr, colorid);
 }
 
-void view2d_draw_scale_x(const ARegion *region,
-                         const View2D *v2d,
-                         const rcti *rect,
+void view2d_draw_scale_x(const ARegion &region,
+                         const View2D &v2d,
+                         const rcti &rect,
                          const Scene *scene,
                          const bool display_seconds,
                          const bool show_fractions,
@@ -607,11 +603,11 @@ void view2d_draw_scale_x(const ARegion *region,
    * that. */
   if (show_fractions && !display_seconds) {
     step = calculate_grid_step_fractions(
-        base, BLI_rcti_size_x(&v2d->mask) + 1, BLI_rctf_size_x(&v2d->cur), min_line_distance);
+        base, BLI_rcti_size_x(&v2d.mask) + 1, BLI_rctf_size_x(v2d.cur), min_line_distance);
   }
   else {
     step = calculate_grid_step(
-        base, BLI_rcti_size_x(&v2d->mask) + 1, BLI_rctf_size_x(&v2d->cur), min_line_distance);
+        base, BLI_rcti_size_x(&v2d.mask) + 1, BLI_rctf_size_x(v2d.cur), min_line_distance);
   }
 
   if (display_seconds) {

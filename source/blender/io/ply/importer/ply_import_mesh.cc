@@ -33,7 +33,7 @@ namespace blender {
 static CLG_LogRef LOG = {"io.ply"};
 
 namespace io::ply {
-Mesh *convert_ply_to_mesh(PlyData &data, const PLYImportParams &params)
+Mesh &convert_ply_to_mesh(PlyData &data, const PLYImportParams &params)
 {
   if (!validate::size_fits_in_int(data.vertices.size()) ||
       !validate::size_fits_in_int(data.edges.size()) ||
@@ -44,7 +44,7 @@ Mesh *convert_ply_to_mesh(PlyData &data, const PLYImportParams &params)
     return BKE_mesh_new_nomain(0, 0, 0, 0);
   }
 
-  Mesh *mesh = BKE_mesh_new_nomain(
+  Mesh *mesh = &BKE_mesh_new_nomain(
       data.vertices.size(), data.edges.size(), data.face_sizes.size(), data.face_vertices.size());
   /* Free the new mesh if an exception like std::bad_alloc is thrown. */
   bool success = false;
@@ -115,8 +115,8 @@ Mesh *convert_ply_to_mesh(PlyData &data, const PLYImportParams &params)
       }
     }
     colors.finish();
-    BKE_id_attributes_active_color_set(&mesh->id, "Col");
-    BKE_id_attributes_default_color_set(&mesh->id, "Col");
+    BKE_id_attributes_active_color_set(mesh->id, "Col");
+    BKE_id_attributes_default_color_set(mesh->id, "Col");
   }
 
   /* Uvmap */
@@ -189,7 +189,7 @@ Mesh *convert_ply_to_mesh(PlyData &data, const PLYImportParams &params)
   }
 
   success = true;
-  return mesh;
+  return *mesh;
 }
 }  // namespace io::ply
 }  // namespace blender

@@ -38,7 +38,7 @@
 
 namespace blender::io::ply {
 
-static Mesh *do_triangulation(const Mesh *mesh, bool force_triangulation)
+static Mesh &do_triangulation(const Mesh &mesh, bool force_triangulation)
 {
   const BMeshCreateParams bm_create_params = {false};
   BMeshFromMeshParams bm_convert_params{};
@@ -46,9 +46,9 @@ static Mesh *do_triangulation(const Mesh *mesh, bool force_triangulation)
   bm_convert_params.calc_vert_normal = true;
   const int triangulation_threshold = force_triangulation ? 4 : 255;
 
-  BMesh *bmesh = BKE_mesh_to_bmesh_ex(mesh, &bm_create_params, &bm_convert_params);
+  BMesh &bmesh = BKE_mesh_to_bmesh_ex(&mesh, bm_create_params, &bm_convert_params);
   BM_mesh_triangulate(bmesh, 0, 3, triangulation_threshold, false, nullptr, nullptr, nullptr);
-  Mesh *temp_mesh = BKE_mesh_from_bmesh_for_eval_nomain(bmesh, nullptr, mesh);
+  Mesh &temp_mesh = BKE_mesh_from_bmesh_for_eval_nomain(bmesh, nullptr, mesh);
   BM_mesh_free(bmesh);
   return temp_mesh;
 }
@@ -90,7 +90,7 @@ struct uv_vertex_key {
   }
 };
 
-static void generate_vertex_map(const Mesh *mesh,
+static void generate_vertex_map(const Mesh &mesh,
                                 const PLYExportParams &export_params,
                                 Vector<int> &r_ply_to_vertex,
                                 Vector<int> &r_vertex_to_ply,
@@ -100,24 +100,24 @@ static void generate_vertex_map(const Mesh *mesh,
   bool export_uv = false;
   VArraySpan<float2> uv_map;
   if (export_params.export_uv) {
-    const StringRef uv_name = mesh->active_uv_map_name();
+    const StringRef uv_name = mesh.active_uv_map_name();
     if (!uv_name.is_empty()) {
-      const bke::AttributeAccessor attributes = mesh->attributes();
+      const bke::AttributeAccessor attributes = mesh.attributes();
       uv_map = *attributes.lookup<float2>(uv_name, bke::AttrDomain::Corner);
       export_uv = !uv_map.is_empty();
     }
   }
 
-  const Span<int> corner_verts = mesh->corner_verts();
-  r_vertex_to_ply.resize(mesh->verts_num, -1);
-  r_loop_to_ply.resize(mesh->corners_num, -1);
+  const Span<int> corner_verts = mesh.corner_verts();
+  r_vertex_to_ply.resize(mesh.verts_num, -1);
+  r_loop_to_ply.resize(mesh.corners_num, -1);
 
   /* If we do not export or have UVs, then mapping of vertex indices is simple. */
   if (!export_uv) {
-    r_ply_to_vertex.resize(mesh->verts_num);
+    r_ply_to_vertex.resize(mesh.verts_num);
     array_utils::fill_index_range(r_vertex_to_ply.as_mutable_span());
     array_utils::fill_index_range(r_ply_to_vertex.as_mutable_span());
-    for (int index = 0; index < mesh->corners_num; index++) {
+    for (int index = 0; index < mesh.corners_num; index++) {
       r_loop_to_ply[index] = corner_verts[index];
     }
     return;
@@ -126,9 +126,9 @@ static void generate_vertex_map(const Mesh *mesh,
   /* We are exporting UVs. Need to build mappings of what
    * any unique (vertex, UV) values will map into the PLY data. */
   Map<uv_vertex_key, int> vertex_map;
-  vertex_map.reserve(mesh->verts_num);
-  r_ply_to_vertex.reserve(mesh->verts_num);
-  r_uvs.reserve(mesh->verts_num);
+  vertex_map.reserve(mesh.verts_num);
+  r_ply_to_vertex.reserve(mesh.verts_num);
+  r_uvs.reserve(mesh.verts_num);
 
   for (int loop_index = 0; loop_index < int(corner_verts.size()); loop_index++) {
     int vertex_index = corner_verts[loop_index];
@@ -143,7 +143,7 @@ static void generate_vertex_map(const Mesh *mesh,
   }
 
   /* Add zero UVs for any loose vertices. */
-  for (int vertex_index = 0; vertex_index < mesh->verts_num; vertex_index++) {
+  for (int vertex_index = 0; vertex_index < mesh.verts_num; vertex_index++) {
     if (r_vertex_to_ply[vertex_index] != -1) {
       continue;
     }
@@ -233,15 +233,15 @@ void append_custom_attribute(const StringRef name,
   array_utils::gather(src, ply_to_vertex, dst->data_for_write().slice(vertex_offset, size));
 }
 
-static void load_custom_attributes(const Mesh *mesh,
+static void load_custom_attributes(const Mesh &mesh,
                                    const Span<int> ply_to_vertex,
                                    const uint32_t vertex_offset,
                                    ReportList *reports,
                                    Vector<PlyCustomAttribute> &r_attributes)
 {
-  const bke::AttributeAccessor attributes = mesh->attributes();
-  const StringRef color_name = mesh->active_color_attribute;
-  const StringRef uv_name = mesh->active_uv_map_name();
+  const bke::AttributeAccessor attributes = mesh.attributes();
+  const StringRef color_name = mesh.active_color_attribute;
+  const StringRef uv_name = mesh.active_uv_map_name();
 
   attributes.foreach_attribute([&](const bke::AttributeIter &iter) {
     /* Skip internal, standard and non-vertex domain attributes. */
@@ -258,7 +258,7 @@ static void load_custom_attributes(const Mesh *mesh,
                             *iter.get(),
                             ply_to_vertex,
                             vertex_offset,
-                            mesh->id.name + 2,
+                            mesh.id.name + 2,
                             reports,
                             r_attributes);
   });
@@ -318,14 +318,14 @@ void load_plydata(PlyData &plyData, Depsgraph *depsgraph, const PLYExportParams 
       continue;
     }
 
-    Object *obj_eval = DEG_get_evaluated(depsgraph, object);
+    Object &obj_eval = *DEG_get_evaluated(depsgraph, object);
 
     MeshCoerceForExport coerce;
     const Mesh *mesh = mesh_coerce_for_export_setup(
         coerce, depsgraph, obj_eval, export_params.apply_modifiers);
 
     /* Ensure data exists if currently in edit mode. */
-    BKE_mesh_wrapper_ensure_mdata(const_cast<Mesh *>(mesh));
+    BKE_mesh_wrapper_ensure_mdata(*const_cast<Mesh *>(mesh));
 
     bool force_triangulation = false;
     OffsetIndices faces = mesh->faces();
@@ -339,18 +339,18 @@ void load_plydata(PlyData &plyData, Depsgraph *depsgraph, const PLYExportParams 
     /* Triangulate */
     Mesh *manually_free_mesh = nullptr;
     if (export_params.export_triangulated_mesh || force_triangulation) {
-      manually_free_mesh = do_triangulation(mesh, export_params.export_triangulated_mesh);
+      manually_free_mesh = &do_triangulation(*mesh, export_params.export_triangulated_mesh);
       mesh = manually_free_mesh;
       faces = mesh->faces();
     }
 
     Vector<int> ply_to_vertex, vertex_to_ply, loop_to_ply;
     Vector<float2> uvs;
-    generate_vertex_map(mesh, export_params, ply_to_vertex, vertex_to_ply, loop_to_ply, uvs);
+    generate_vertex_map(*mesh, export_params, ply_to_vertex, vertex_to_ply, loop_to_ply, uvs);
 
     float world_and_axes_transform[4][4];
     float world_and_axes_normal_transform[3][3];
-    set_world_axes_transform(*obj_eval,
+    set_world_axes_transform(obj_eval,
                              export_params.forward_axis,
                              export_params.up_axis,
                              world_and_axes_transform,
@@ -445,7 +445,7 @@ void load_plydata(PlyData &plyData, Depsgraph *depsgraph, const PLYExportParams 
     /* Custom attributes */
     if (export_params.export_attributes) {
       load_custom_attributes(
-          mesh, ply_to_vertex, vertex_offset, export_params.reports, plyData.vertex_custom_attr);
+          *mesh, ply_to_vertex, vertex_offset, export_params.reports, plyData.vertex_custom_attr);
     }
 
     /* Loose edges */

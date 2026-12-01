@@ -23,13 +23,13 @@
 
 namespace libmv {
 
-void P_From_KRt(const Mat3& K, const Mat3& R, const Vec3& t, Mat34* P) {
-  P->block<3, 3>(0, 0) = R;
-  P->col(3) = t;
-  (*P) = K * (*P);
+void P_From_KRt(const Mat3& K, const Mat3& R, const Vec3& t, Mat34& P) {
+  P.block<3, 3>(0, 0) = R;
+  P.col(3) = t;
+  (P) = K * (P);
 }
 
-void KRt_From_P(const Mat34& P, Mat3* Kp, Mat3* Rp, Vec3* tp) {
+void KRt_From_P(const Mat34& P, Mat3& Kp, Mat3& Rp, Vec3& tp) {
   // Decompose using the RQ decomposition HZ A4.1.1 pag.579.
   Mat3 K = P.block(0, 0, 3, 3);
 
@@ -127,29 +127,29 @@ void KRt_From_P(const Mat34& P, Mat3* Kp, Mat3* Rp, Vec3* tp) {
   // scale K so that K(2,2) = 1
   K = K / K(2, 2);
 
-  *Kp = K;
-  *Rp = R;
-  *tp = t;
+  Kp = K;
+  Rp = R;
+  tp = t;
 }
 
 void ProjectionShiftPrincipalPoint(const Mat34& P,
                                    const Vec2& principal_point,
                                    const Vec2& principal_point_new,
-                                   Mat34* P_new) {
+                                   Mat34& P_new) {
   Mat3 T;
   // clang-format off
   T << 1, 0, principal_point_new(0) - principal_point(0),
        0, 1, principal_point_new(1) - principal_point(1),
        0, 0,                                           1;
   // clang-format on
-  *P_new = T * P;
+  P_new = T * P;
 }
 
 void ProjectionChangeAspectRatio(const Mat34& P,
                                  const Vec2& principal_point,
                                  double aspect_ratio,
                                  double aspect_ratio_new,
-                                 Mat34* P_new) {
+                                 Mat34& P_new) {
   Mat3 T;
   // clang-format off
   T << 1,                               0, 0,
@@ -158,70 +158,70 @@ void ProjectionChangeAspectRatio(const Mat34& P,
   // clang-format on
   Mat34 P_temp;
 
-  ProjectionShiftPrincipalPoint(P, principal_point, Vec2(0, 0), &P_temp);
+  ProjectionShiftPrincipalPoint(P, principal_point, Vec2(0, 0), P_temp);
   P_temp = T * P_temp;
   ProjectionShiftPrincipalPoint(P_temp, Vec2(0, 0), principal_point, P_new);
 }
 
-void HomogeneousToEuclidean(const Mat& H, Mat* X) {
+void HomogeneousToEuclidean(const Mat& H, Mat& X) {
   int d = H.rows() - 1;
   int n = H.cols();
-  X->resize(d, n);
+  X.resize(d, n);
   for (size_t i = 0; i < n; ++i) {
     double h = H(d, i);
     for (int j = 0; j < d; ++j) {
-      (*X)(j, i) = H(j, i) / h;
+      (X)(j, i) = H(j, i) / h;
     }
   }
 }
 
-void HomogeneousToEuclidean(const Mat3X& h, Mat2X* e) {
-  e->resize(2, h.cols());
-  e->row(0) = h.row(0).array() / h.row(2).array();
-  e->row(1) = h.row(1).array() / h.row(2).array();
+void HomogeneousToEuclidean(const Mat3X& h, Mat2X& e) {
+  e.resize(2, h.cols());
+  e.row(0) = h.row(0).array() / h.row(2).array();
+  e.row(1) = h.row(1).array() / h.row(2).array();
 }
-void HomogeneousToEuclidean(const Mat4X& h, Mat3X* e) {
-  e->resize(3, h.cols());
-  e->row(0) = h.row(0).array() / h.row(3).array();
-  e->row(1) = h.row(1).array() / h.row(3).array();
-  e->row(2) = h.row(2).array() / h.row(3).array();
+void HomogeneousToEuclidean(const Mat4X& h, Mat3X& e) {
+  e.resize(3, h.cols());
+  e.row(0) = h.row(0).array() / h.row(3).array();
+  e.row(1) = h.row(1).array() / h.row(3).array();
+  e.row(2) = h.row(2).array() / h.row(3).array();
 }
 
-void HomogeneousToEuclidean(const Vec3& H, Vec2* X) {
+void HomogeneousToEuclidean(const Vec3& H, Vec2& X) {
   double w = H(2);
-  *X << H(0) / w, H(1) / w;
+  X << H(0) / w, H(1) / w;
 }
 
-void HomogeneousToEuclidean(const Vec4& H, Vec3* X) {
+void HomogeneousToEuclidean(const Vec4& H, Vec3& X) {
   double w = H(3);
-  *X << H(0) / w, H(1) / w, H(2) / w;
+  X << H(0) / w, H(1) / w, H(2) / w;
 }
 
-void EuclideanToHomogeneous(const Mat& X, Mat* H) {
+void EuclideanToHomogeneous(const Mat& X, Mat& H) {
   int d = X.rows();
   int n = X.cols();
-  H->resize(d + 1, n);
-  H->block(0, 0, d, n) = X;
-  H->row(d).setOnes();
+  H.resize(d + 1, n);
+  H.block(0, 0, d, n) = X;
+  H.row(d).setOnes();
 }
 
-void EuclideanToHomogeneous(const Vec2& X, Vec3* H) {
-  *H << X(0), X(1), 1;
+void EuclideanToHomogeneous(const Vec2& X, Vec3& H) {
+  H << X(0), X(1), 1;
 }
 
-void EuclideanToHomogeneous(const Vec3& X, Vec4* H) {
-  *H << X(0), X(1), X(2), 1;
+void EuclideanToHomogeneous(const Vec3& X, Vec4& H) {
+  H << X(0), X(1), X(2), 1;
 }
 
 // TODO(julien) Call conditioning.h/ApplyTransformationToPoints ?
-void EuclideanToNormalizedCamera(const Mat2X& x, const Mat3& K, Mat2X* n) {
+void EuclideanToNormalizedCamera(const Mat2X& x, const Mat3& K, Mat2X& n) {
   Mat3X x_image_h;
-  EuclideanToHomogeneous(x, &x_image_h);
+  EuclideanToHomogeneous(x, x_image_h);
   Mat3X x_camera_h = K.inverse() * x_image_h;
   HomogeneousToEuclidean(x_camera_h, n);
 }
 
-void HomogeneousToNormalizedCamera(const Mat3X& x, const Mat3& K, Mat2X* n) {
+void HomogeneousToNormalizedCamera(const Mat3X& x, const Mat3& K, Mat2X& n) {
   Mat3X x_camera_h = K.inverse() * x;
   HomogeneousToEuclidean(x_camera_h, n);
 }

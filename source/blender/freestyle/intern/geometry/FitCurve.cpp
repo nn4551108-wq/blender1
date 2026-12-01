@@ -24,83 +24,87 @@ using BezierCurvePoints2D = Vector2 *;
 
 /* Forward declarations */
 static double *Reparameterize(
-    Vector2 *d, int first, int last, double *u, BezierCurvePoints2D bezCurve);
+    const Vector2 *d, int first, int last, const double *u, BezierCurvePoints2D bezCurve);
 static double NewtonRaphsonRootFind(BezierCurvePoints2D Q, Vector2 P, double u);
-static Vector2 BezierII(int degree, Vector2 *V, double t);
+static Vector2 BezierII(int degree, const Vector2 *V, double t);
 static double B0(double u);
 static double B1(double u);
 static double B2(double u);
 static double B3(double u);
-static Vector2 ComputeLeftTangent(Vector2 *d, int end);
-static double ComputeMaxError(
-    Vector2 *d, int first, int last, BezierCurvePoints2D bezCurve, double *u, int *splitPoint);
+static Vector2 ComputeLeftTangent(const Vector2 *d, int end);
+static double ComputeMaxError(const Vector2 *d,
+                              int first,
+                              int last,
+                              BezierCurvePoints2D bezCurve,
+                              const double *u,
+                              int &splitPoint);
 static double *ChordLengthParameterize(Vector2 *d, int first, int last);
 static BezierCurvePoints2D GenerateBezier(
-    Vector2 *d, int first, int last, double *uPrime, Vector2 tHat1, Vector2 tHat2);
+    Vector2 *d, int first, int last, const double *uPrime, Vector2 tHat1, Vector2 tHat2);
 static Vector2 V2AddII(Vector2 a, Vector2 b);
 static Vector2 V2ScaleIII(Vector2 v, double s);
 static Vector2 V2SubII(Vector2 a, Vector2 b);
 
 /* returns squared length of input vector */
-static double V2SquaredLength(Vector2 *a)
+static double V2SquaredLength(Vector2 &a)
 {
-  return (((*a)[0] * (*a)[0]) + ((*a)[1] * (*a)[1]));
+  return (((a)[0] * (a)[0]) + ((a)[1] * (a)[1]));
 }
 
 /* returns length of input vector */
-static double V2Length(Vector2 *a)
+static double V2Length(Vector2 &a)
 {
   return sqrt(V2SquaredLength(a));
 }
 
-static Vector2 *V2Scale(Vector2 *v, double newlen)
+static Vector2 &V2Scale(Vector2 &v, double newlen)
 {
   double len = V2Length(v);
   if (len != 0.0) {
-    (*v)[0] *= newlen / len;
-    (*v)[1] *= newlen / len;
+    (v)[0] *= newlen / len;
+    (v)[1] *= newlen / len;
   }
   return v;
 }
 
 /* return the dot product of vectors a and b */
-static double V2Dot(Vector2 *a, Vector2 *b)
+static double V2Dot(Vector2 &a, Vector2 &b)
 {
-  return (((*a)[0] * (*b)[0]) + ((*a)[1] * (*b)[1]));
+  return (((a)[0] * (b)[0]) + ((a)[1] * (b)[1]));
 }
 
 /* return the distance between two points */
-static double V2DistanceBetween2Points(Vector2 *a, Vector2 *b)
+static double V2DistanceBetween2Points(Vector2 &a, Vector2 &b)
 {
-  double dx = (*a)[0] - (*b)[0];
-  double dy = (*a)[1] - (*b)[1];
+  double dx = (a)[0] - (b)[0];
+  double dy = (a)[1] - (b)[1];
   return sqrt((dx * dx) + (dy * dy));
 }
 
 /* return vector sum c = a+b */
-static Vector2 *V2Add(Vector2 *a, Vector2 *b, Vector2 *c)
+static Vector2 &V2Add(Vector2 &a, Vector2 &b, Vector2 &c)
 {
-  (*c)[0] = (*a)[0] + (*b)[0];
-  (*c)[1] = (*a)[1] + (*b)[1];
+  (c)[0] = (a)[0] + (b)[0];
+  (c)[1] = (a)[1] + (b)[1];
   return c;
 }
 
 /* normalizes the input vector and returns it */
-static Vector2 *V2Normalize(Vector2 *v)
+static Vector2 &V2Normalize(Vector2 &v)
 {
   double len = V2Length(v);
   if (len != 0.0) {
-    (*v)[0] /= len;
-    (*v)[1] /= len;
+    (v)[0] /= len;
+    (v)[1] /= len;
   }
   return v;
 }
 
 /* negates the input vector and returns it */
-static Vector2 *V2Negate(Vector2 *v)
+static Vector2 &V2Negate(Vector2 &v)
 {
-  (*v)[0] = -(*v)[0];
-  (*v)[1] = -(*v)[1];
+  (v)[0] = -(v)[0];
+  (v)[1] = -(v)[1];
   return v;
 }
 
@@ -112,7 +116,7 @@ static Vector2 *V2Negate(Vector2 *v)
  *   Vector2 tHat1, tHat2; Unit tangents at endpoints
  */
 static BezierCurvePoints2D GenerateBezier(
-    Vector2 *d, int first, int last, double *uPrime, Vector2 tHat1, Vector2 tHat2)
+    Vector2 *d, int first, int last, const double *uPrime, Vector2 tHat1, Vector2 tHat2)
 {
   int i;
   Vector2 A[2];     /* rhs for eqn */
@@ -141,14 +145,14 @@ static BezierCurvePoints2D GenerateBezier(
     /* Compute the A's */
     A[0] = tHat1;
     A[1] = tHat2;
-    V2Scale(&A[0], B1(uPrime[i]));
-    V2Scale(&A[1], B2(uPrime[i]));
+    V2Scale(A[0], B1(uPrime[i]));
+    V2Scale(A[1], B2(uPrime[i]));
 
-    C[0][0] += V2Dot(&A[0], &A[0]);
-    C[0][1] += V2Dot(&A[0], &A[1]);
+    C[0][0] += V2Dot(A[0], A[0]);
+    C[0][1] += V2Dot(A[0], A[1]);
     //      C[1][0] += V2Dot(&A[0], &A[1]);
     C[1][0] = C[0][1];
-    C[1][1] += V2Dot(&A[1], &A[1]);
+    C[1][1] += V2Dot(A[1], A[1]);
 
     tmp = V2SubII(d[first + i],
                   V2AddII(V2ScaleIII(d[first], B0(uPrime[i])),
@@ -156,8 +160,8 @@ static BezierCurvePoints2D GenerateBezier(
                                   V2AddII(V2ScaleIII(d[last], B2(uPrime[i])),
                                           V2ScaleIII(d[last], B3(uPrime[i]))))));
 
-    X[0] += V2Dot(&A[0], &tmp);
-    X[1] += V2Dot(&A[1], &tmp);
+    X[0] += V2Dot(A[0], tmp);
+    X[1] += V2Dot(A[1], tmp);
   }
 
   /* Compute the determinants of C and X */
@@ -176,12 +180,12 @@ static BezierCurvePoints2D GenerateBezier(
    * control points that lead to divide by zero in any subsequent NewtonRaphsonRootFind() call).
    */
   if (alpha_l < 1.0e-6 || alpha_r < 1.0e-6) {
-    double dist = V2DistanceBetween2Points(&d[last], &d[first]) / 3.0;
+    double dist = V2DistanceBetween2Points(d[last], d[first]) / 3.0;
 
     bezCurve[0] = d[first];
     bezCurve[3] = d[last];
-    V2Add(&(bezCurve[0]), V2Scale(&(tHat1), dist), &(bezCurve[1]));
-    V2Add(&(bezCurve[3]), V2Scale(&(tHat2), dist), &(bezCurve[2]));
+    V2Add((bezCurve[0]), V2Scale((tHat1), dist), (bezCurve[1]));
+    V2Add((bezCurve[3]), V2Scale((tHat2), dist), (bezCurve[2]));
     return bezCurve;
   }
 
@@ -191,8 +195,8 @@ static BezierCurvePoints2D GenerateBezier(
    */
   bezCurve[0] = d[first];
   bezCurve[3] = d[last];
-  V2Add(&bezCurve[0], V2Scale(&tHat1, alpha_l), &bezCurve[1]);
-  V2Add(&bezCurve[3], V2Scale(&tHat2, alpha_r), &bezCurve[2]);
+  V2Add(bezCurve[0], V2Scale(tHat1, alpha_l), bezCurve[1]);
+  V2Add(bezCurve[3], V2Scale(tHat2, alpha_r), bezCurve[2]);
   return bezCurve;
 }
 
@@ -205,7 +209,7 @@ static BezierCurvePoints2D GenerateBezier(
  *    BezierCurve bezCurve;     Current fitted curve
  */
 static double *Reparameterize(
-    Vector2 *d, int first, int last, double *u, BezierCurvePoints2D bezCurve)
+    const Vector2 *d, int first, int last, const double *u, BezierCurvePoints2D bezCurve)
 {
   int nPts = last - first + 1;
   int i;
@@ -272,7 +276,7 @@ static double NewtonRaphsonRootFind(BezierCurvePoints2D Q, Vector2 P, double u)
  *    Vector2 *V;      Array of control points
  *    double  t;       Parametric value to find point for
  */
-static Vector2 BezierII(int degree, Vector2 *V, double t)
+static Vector2 BezierII(int degree, const Vector2 *V, double t)
 {
   int i, j;
   Vector2 Q;      /* Point on curve at parameter t */
@@ -331,29 +335,29 @@ static double B3(double u)
 /*    Vector2 *d;   Digitized points
  *    int     end;  Index to "left" end of region
  */
-static Vector2 ComputeLeftTangent(Vector2 *d, int end)
+static Vector2 ComputeLeftTangent(const Vector2 *d, int end)
 {
   Vector2 tHat1;
   tHat1 = V2SubII(d[end + 1], d[end]);
-  tHat1 = *V2Normalize(&tHat1);
+  tHat1 = V2Normalize(tHat1);
   return tHat1;
 }
 
 /*    Vector2 *d;   Digitized points
  *    int     end;  Index to "right" end of region
  */
-static Vector2 ComputeRightTangent(Vector2 *d, int end)
+static Vector2 ComputeRightTangent(const Vector2 *d, int end)
 {
   Vector2 tHat2;
   tHat2 = V2SubII(d[end - 1], d[end]);
-  tHat2 = *V2Normalize(&tHat2);
+  tHat2 = V2Normalize(tHat2);
   return tHat2;
 }
 
 /*    Vector2 *d;   Digitized points
  *    int     end;  Index to point inside region
  */
-static Vector2 ComputeCenterTangent(Vector2 *d, int center)
+static Vector2 ComputeCenterTangent(const Vector2 *d, int center)
 {
   Vector2 V1, V2, tHatCenter;
 
@@ -361,11 +365,11 @@ static Vector2 ComputeCenterTangent(Vector2 *d, int center)
   V2 = V2SubII(d[center], d[center + 1]);
   tHatCenter[0] = (V1[0] + V2[0]) / 2.0;
   tHatCenter[1] = (V1[1] + V2[1]) / 2.0;
-  tHatCenter = *V2Normalize(&tHatCenter);
+  tHatCenter = V2Normalize(tHatCenter);
 
   /* avoid numerical singularity in the special case when V1 == -V2 */
-  if (V2Length(&tHatCenter) < M_EPSILON) {
-    tHatCenter = *V2Normalize(&V1);
+  if (V2Length(tHatCenter) < M_EPSILON) {
+    tHatCenter = V2Normalize(V1);
   }
 
   return tHatCenter;
@@ -386,7 +390,7 @@ static double *ChordLengthParameterize(Vector2 *d, int first, int last)
 
   u[0] = 0.0;
   for (i = first + 1; i <= last; i++) {
-    u[i - first] = u[i - first - 1] + V2DistanceBetween2Points(&d[i], &d[i - 1]);
+    u[i - first] = u[i - first - 1] + V2DistanceBetween2Points(d[i], d[i - 1]);
   }
 
   for (i = first + 1; i <= last; i++) {
@@ -405,8 +409,12 @@ static double *ChordLengthParameterize(Vector2 *d, int first, int last)
  *    double      *u;           Parameterization of points
  *    int         *splitPoint;  Point of maximum error
  */
-static double ComputeMaxError(
-    Vector2 *d, int first, int last, BezierCurvePoints2D bezCurve, double *u, int *splitPoint)
+static double ComputeMaxError(const Vector2 *d,
+                              int first,
+                              int last,
+                              BezierCurvePoints2D bezCurve,
+                              const double *u,
+                              int &splitPoint)
 {
   int i;
   double maxDist; /* Maximum error */
@@ -414,15 +422,15 @@ static double ComputeMaxError(
   Vector2 P;      /* Point on curve */
   Vector2 v;      /* Vector from point to curve */
 
-  *splitPoint = (last - first + 1) / 2;
+  splitPoint = (last - first + 1) / 2;
   maxDist = 0.0;
   for (i = first + 1; i < last; i++) {
     P = BezierII(3, bezCurve, u[i - first]);
     v = V2SubII(P, d[i]);
-    dist = V2SquaredLength(&v);
+    dist = V2SquaredLength(v);
     if (dist >= maxDist) {
       maxDist = dist;
-      *splitPoint = i;
+      splitPoint = i;
     }
   }
   return maxDist;
@@ -459,7 +467,7 @@ FitCurveWrapper::~FitCurveWrapper()
   _vertices.clear();
 }
 
-void FitCurveWrapper::DrawBezierCurve(int n, Vector2 *curve)
+void FitCurveWrapper::DrawBezierCurve(int n, const Vector2 *curve)
 {
   for (int i = 0; i <= n; ++i) {
     _vertices.push_back(curve[i]);
@@ -513,13 +521,13 @@ void FitCurveWrapper::FitCubic(
 
   /* Use heuristic if region only has two points in it */
   if (nPts == 2) {
-    double dist = V2DistanceBetween2Points(&d[last], &d[first]) / 3.0;
+    double dist = V2DistanceBetween2Points(d[last], d[first]) / 3.0;
 
     bezCurve = (Vector2 *)malloc(4 * sizeof(Vector2));
     bezCurve[0] = d[first];
     bezCurve[3] = d[last];
-    V2Add(&bezCurve[0], V2Scale(&tHat1, dist), &bezCurve[1]);
-    V2Add(&bezCurve[3], V2Scale(&tHat2, dist), &bezCurve[2]);
+    V2Add(bezCurve[0], V2Scale(tHat1, dist), bezCurve[1]);
+    V2Add(bezCurve[3], V2Scale(tHat2, dist), bezCurve[2]);
     DrawBezierCurve(3, bezCurve);
     free((void *)bezCurve);
     return;
@@ -530,7 +538,7 @@ void FitCurveWrapper::FitCubic(
   bezCurve = GenerateBezier(d, first, last, u, tHat1, tHat2);
 
   /* Find max deviation of points to fitted curve */
-  maxError = ComputeMaxError(d, first, last, bezCurve, u, &splitPoint);
+  maxError = ComputeMaxError(d, first, last, bezCurve, u, splitPoint);
   if (maxError < error) {
     DrawBezierCurve(3, bezCurve);
     free((void *)u);
@@ -548,7 +556,7 @@ void FitCurveWrapper::FitCubic(
       u = uPrime;
 
       bezCurve = GenerateBezier(d, first, last, u, tHat1, tHat2);
-      maxError = ComputeMaxError(d, first, last, bezCurve, u, &splitPoint);
+      maxError = ComputeMaxError(d, first, last, bezCurve, u, splitPoint);
 
       if (maxError < error) {
         DrawBezierCurve(3, bezCurve);
@@ -564,7 +572,7 @@ void FitCurveWrapper::FitCubic(
   free((void *)bezCurve);
   tHatCenter = ComputeCenterTangent(d, splitPoint);
   FitCubic(d, first, splitPoint, tHat1, tHatCenter, error);
-  V2Negate(&tHatCenter);
+  V2Negate(tHatCenter);
   FitCubic(d, splitPoint, last, tHatCenter, tHat2, error);
 }
 

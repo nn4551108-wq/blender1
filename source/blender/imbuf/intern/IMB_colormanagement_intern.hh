@@ -34,12 +34,12 @@ void colormanagement_exit();
 void colormanage_environment_setup_for_test(std::optional<std::string> blender_ocio_env,
                                             std::optional<std::string> ocio_env);
 
-bool colormanage_config_reload(Main *bmain);
+bool colormanage_config_reload(const Main *bmain);
 
 const ColorSpace *colormanage_colorspace_get_named(const char *name);
 const ColorSpace *colormanage_colorspace_get_roled(int role);
 
-void colormanage_imbuf_set_default_spaces(ImBuf *ibuf);
+void colormanage_imbuf_set_default_spaces(ImBuf &ibuf);
 void colormanage_imbuf_make_linear(ImBuf *ibuf,
                                    const char *from_colorspace,
                                    ColorManagedFileOutput output);

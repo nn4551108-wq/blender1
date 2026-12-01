@@ -46,8 +46,8 @@ TEST(Projection, P_From_KRt) {
   t << 1, 2, 3;
 
   Mat34 P;
-  P_From_KRt(K, R, t, &P);
-  KRt_From_P(P, &Kp, &Rp, &tp);
+  P_From_KRt(K, R, t, P);
+  KRt_From_P(P, Kp, Rp, tp);
 
   EXPECT_MATRIX_NEAR(K, Kp, 1e-8);
   EXPECT_MATRIX_NEAR(R, Rp, 1e-8);
@@ -97,8 +97,8 @@ TEST(AutoCalibration, ProjectionShiftPrincipalPoint) {
         0, 0, 1, 0;
   // clang-format on
   Mat34 P1_computed, P2_computed;
-  ProjectionShiftPrincipalPoint(P1, Vec2(0, 0), Vec2(3, 4), &P2_computed);
-  ProjectionShiftPrincipalPoint(P2, Vec2(3, 4), Vec2(0, 0), &P1_computed);
+  ProjectionShiftPrincipalPoint(P1, Vec2(0, 0), Vec2(3, 4), P2_computed);
+  ProjectionShiftPrincipalPoint(P2, Vec2(3, 4), Vec2(0, 0), P1_computed);
 
   EXPECT_MATRIX_EQ(P1, P1_computed);
   EXPECT_MATRIX_EQ(P2, P2_computed);
@@ -115,8 +115,8 @@ TEST(AutoCalibration, ProjectionChangeAspectRatio) {
         0, 0, 1, 0;
   // clang-format on
   Mat34 P1_computed, P2_computed;
-  ProjectionChangeAspectRatio(P1, Vec2(3, 4), 1, 2, &P2_computed);
-  ProjectionChangeAspectRatio(P2, Vec2(3, 4), 2, 1, &P1_computed);
+  ProjectionChangeAspectRatio(P1, Vec2(3, 4), 1, 2, P2_computed);
+  ProjectionChangeAspectRatio(P2, Vec2(3, 4), 2, 1, P1_computed);
 
   EXPECT_MATRIX_EQ(P1, P1_computed);
   EXPECT_MATRIX_EQ(P2, P2_computed);

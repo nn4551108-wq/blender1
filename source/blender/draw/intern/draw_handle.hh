@@ -403,7 +403,7 @@ class ObjectRef {
     float4x4 dupli_mat = float4x4::identity();
     if (dupli_parent_ && dupli_object_) {
       if (dupli_object_->type & OB_DUPLICOLLECTION) {
-        Collection *collection = dupli_parent_->instance_collection;
+        const Collection *collection = dupli_parent_->instance_collection;
         if (collection != nullptr) {
           dupli_mat[3] -= float4(float3(collection->instance_offset), 0.0f);
         }
@@ -453,7 +453,7 @@ class ObjectRef {
       return true;
     }
 
-    if (DRW_object_is_in_edit_mode(dupli_parent_)) {
+    if (DRW_object_is_in_edit_mode(*dupli_parent_)) {
       /* Also check for context mode as the object mode is not 100% reliable. (see T72490) */
       switch (dupli_parent_->type) {
         case OB_MESH:
@@ -514,8 +514,8 @@ class ObjectKey {
     ob_ = DEG_get_original(ob_ref.object);
     hash_value_ = get_default_hash(ob_);
 
-    if (DupliObject *dupli = instance_index ? (*ob_ref.duplis_)[instance_index] :
-                                              ob_ref.dupli_object_)
+    if (const DupliObject *dupli = instance_index ? (*ob_ref.duplis_)[instance_index] :
+                                                    ob_ref.dupli_object_)
     {
       parent_ = ob_ref.dupli_parent_;
       hash_value_ = get_default_hash(hash_value_, get_default_hash(parent_));

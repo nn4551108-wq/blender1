@@ -52,27 +52,27 @@ struct HalfEdge {
 
 static int oedge_cmp(const void *a1, const void *a2)
 {
-  const OrderEdge *x1 = static_cast<const OrderEdge *>(a1);
-  const OrderEdge *x2 = static_cast<const OrderEdge *>(a2);
-  if (x1->verts[0] > x2->verts[0]) {
+  const OrderEdge &x1 = *static_cast<const OrderEdge *>(a1);
+  const OrderEdge &x2 = *static_cast<const OrderEdge *>(a2);
+  if (x1.verts[0] > x2.verts[0]) {
     return 1;
   }
-  if (x1->verts[0] < x2->verts[0]) {
+  if (x1.verts[0] < x2.verts[0]) {
     return -1;
   }
 
-  if (x1->verts[1] > x2->verts[1]) {
+  if (x1.verts[1] > x2.verts[1]) {
     return 1;
   }
-  if (x1->verts[1] < x2->verts[1]) {
+  if (x1.verts[1] < x2.verts[1]) {
     return -1;
   }
 
   /* Only for predictability. */
-  if (x1->e_half > x2->e_half) {
+  if (x1.e_half > x2.e_half) {
     return 1;
   }
-  if (x1->e_half < x2->e_half) {
+  if (x1.e_half < x2.e_half) {
     return -1;
   }
   /* Should never get here, no two edges should be the same. */
@@ -251,31 +251,31 @@ float BLI_polyfill_edge_calc_rotate_beauty__area(const float v1[3],
 
 static float polyedge_rotate_beauty_calc(const float (*coords)[2],
                                          const HalfEdge *edges,
-                                         const HalfEdge *e_a,
+                                         const HalfEdge &e_a,
                                          float *r_area)
 {
-  const HalfEdge *e_b = &edges[e_a->e_radial];
+  const HalfEdge &e_b = edges[e_a.e_radial];
 
-  const HalfEdge *e_a_other = &edges[edges[e_a->e_next].e_next];
-  const HalfEdge *e_b_other = &edges[edges[e_b->e_next].e_next];
+  const HalfEdge &e_a_other = edges[edges[e_a.e_next].e_next];
+  const HalfEdge &e_b_other = edges[edges[e_b.e_next].e_next];
 
   const float *v1, *v2, *v3, *v4;
 
-  v1 = coords[e_a_other->v];
-  v2 = coords[e_a->v];
-  v3 = coords[e_b_other->v];
-  v4 = coords[e_b->v];
+  v1 = coords[e_a_other.v];
+  v2 = coords[e_a.v];
+  v3 = coords[e_b_other.v];
+  v4 = coords[e_b.v];
 
   return BLI_polyfill_beautify_quad_rotate_calc_ex(v1, v2, v3, v4, false, r_area);
 }
 
 static void polyedge_beauty_cost_update_single(const float (*coords)[2],
                                                const HalfEdge *edges,
-                                               HalfEdge *e,
+                                               HalfEdge &e,
                                                Heap *eheap,
                                                HeapNode **eheap_table)
 {
-  const uint i = e->base_index;
+  const uint i = e.base_index;
   /* recalculate edge */
   float area;
   const float cost = polyedge_rotate_beauty_calc(coords, edges, e, &area);
@@ -289,7 +289,7 @@ static void polyedge_beauty_cost_update_single(const float (*coords)[2],
    * now the epsilon is scaled by the face area.
    * See #56532. */
   if (cost < -1e-6f * max_ff(area, 1.0f)) {
-    BLI_heap_insert_or_update(eheap, &eheap_table[i], cost, e);
+    BLI_heap_insert_or_update(eheap, &eheap_table[i], cost, &e);
   }
   else {
     if (eheap_table[i]) {
@@ -299,8 +299,11 @@ static void polyedge_beauty_cost_update_single(const float (*coords)[2],
   }
 }
 
-static void polyedge_beauty_cost_update(
-    const float (*coords)[2], HalfEdge *edges, HalfEdge *e, Heap *eheap, HeapNode **eheap_table)
+static void polyedge_beauty_cost_update(const float (*coords)[2],
+                                        HalfEdge *edges,
+                                        const HalfEdge *e,
+                                        Heap *eheap,
+                                        HeapNode **eheap_table)
 {
   HalfEdge *e_arr[4];
   e_arr[0] = &edges[e->e_next];
@@ -312,7 +315,7 @@ static void polyedge_beauty_cost_update(
 
   for (uint i = 0; i < 4; i++) {
     if (e_arr[i] && e_arr[i]->base_index != UINT_MAX) {
-      polyedge_beauty_cost_update_single(coords, edges, e_arr[i], eheap, eheap_table);
+      polyedge_beauty_cost_update_single(coords, edges, *e_arr[i], eheap, eheap_table);
     }
   }
 }
@@ -415,13 +418,13 @@ void BLI_polyfill_beautify(const float (*coords)[2],
   qsort(order_edges, order_edges_len, sizeof(OrderEdge), oedge_cmp);
 
   for (uint i = 0, base_index = 0; i < order_edges_len; base_index++) {
-    const OrderEdge *oe_a = &order_edges[i++];
-    const OrderEdge *oe_b = &order_edges[i++];
-    BLI_assert(oe_a->verts[0] == oe_b->verts[0] && oe_a->verts[1] == oe_b->verts[1]);
-    half_edges[oe_a->e_half].e_radial = oe_b->e_half;
-    half_edges[oe_b->e_half].e_radial = oe_a->e_half;
-    half_edges[oe_a->e_half].base_index = base_index;
-    half_edges[oe_b->e_half].base_index = base_index;
+    const OrderEdge &oe_a = order_edges[i++];
+    const OrderEdge &oe_b = order_edges[i++];
+    BLI_assert(oe_a.verts[0] == oe_b.verts[0] && oe_a.verts[1] == oe_b.verts[1]);
+    half_edges[oe_a.e_half].e_radial = oe_b.e_half;
+    half_edges[oe_b.e_half].e_radial = oe_a.e_half;
+    half_edges[oe_a.e_half].base_index = base_index;
+    half_edges[oe_b.e_half].base_index = base_index;
   }
   /* order_edges could be freed now. */
 
@@ -440,7 +443,7 @@ void BLI_polyfill_beautify(const float (*coords)[2],
     for (uint i = 0; i < half_edges_len; i++, e++) {
       /* Accounts for boundary edged too (UINT_MAX). */
       if (e->e_radial < i) {
-        const float cost = polyedge_rotate_beauty_calc(coords, half_edges, e, nullptr);
+        const float cost = polyedge_rotate_beauty_calc(coords, half_edges, *e, nullptr);
         if (cost < 0.0f) {
           eheap_table[e->base_index] = BLI_heap_insert(eheap, cost, e);
         }
@@ -452,13 +455,13 @@ void BLI_polyfill_beautify(const float (*coords)[2],
   }
 
   while (BLI_heap_is_empty(eheap) == false) {
-    HalfEdge *e = static_cast<HalfEdge *>(BLI_heap_pop_min(eheap));
-    eheap_table[e->base_index] = nullptr;
+    const HalfEdge &e = *static_cast<HalfEdge *>(BLI_heap_pop_min(eheap));
+    eheap_table[e.base_index] = nullptr;
 
-    polyedge_rotate(half_edges, e);
+    polyedge_rotate(half_edges, &e);
 
     /* recalculate faces connected on the heap */
-    polyedge_beauty_cost_update(coords, half_edges, e, eheap, eheap_table);
+    polyedge_beauty_cost_update(coords, half_edges, &e, eheap, eheap_table);
   }
 
   BLI_heap_clear(eheap, nullptr);

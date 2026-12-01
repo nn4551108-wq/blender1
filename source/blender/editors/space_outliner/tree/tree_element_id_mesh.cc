@@ -22,7 +22,7 @@ TreeElementIDMesh::TreeElementIDMesh(TreeElement &legacy_te_, Mesh &mesh)
 {
 }
 
-void TreeElementIDMesh::expand(SpaceOutliner & /*space_outliner*/) const
+void TreeElementIDMesh::expand(const SpaceOutliner & /*space_outliner*/) const
 {
   expand_animation_data(mesh_.adt);
 

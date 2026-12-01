@@ -48,17 +48,17 @@ struct HeapSimple {
 /** \name HeapSimple Internal Functions
  * \{ */
 
-static void heapsimple_down(HeapSimple *heap, uint start_i, const HeapSimpleNode *init)
+static void heapsimple_down(HeapSimple &heap, uint start_i, const HeapSimpleNode &init)
 {
 #if 1
   /* The compiler isn't smart enough to realize that all computations
    * using index here can be modified to work with byte offset. */
-  uint8_t *const tree_buf = reinterpret_cast<uint8_t *>(heap->tree.data());
+  uint8_t *const tree_buf = reinterpret_cast<uint8_t *>(heap.tree.data());
 
 #  define OFFSET(i) (i * uint(sizeof(HeapSimpleNode)))
 #  define NODE(offset) (*(HeapSimpleNode *)(tree_buf + (offset)))
 #else
-  HeapSimpleNode *const tree = heap->tree.data();
+  HeapSimpleNode *const tree = heap.tree.data();
 
 #  define OFFSET(i) (i)
 #  define NODE(i) tree[i]
@@ -66,12 +66,12 @@ static void heapsimple_down(HeapSimple *heap, uint start_i, const HeapSimpleNode
 
 #define HEAP_LEFT_OFFSET(i) (((i) << 1) + OFFSET(1))
 
-  const uint size = OFFSET(heap->size);
+  const uint size = OFFSET(heap.size);
 
   /* Pull the active node values into locals. This allows spilling
    * the data from registers instead of literally swapping nodes. */
-  float active_val = init->value;
-  void *active_ptr = init->ptr;
+  float active_val = init.value;
+  void *active_ptr = init.ptr;
 
   /* Prepare the first iteration and spill value. */
   uint i = OFFSET(start_i);
@@ -114,9 +114,9 @@ static void heapsimple_down(HeapSimple *heap, uint start_i, const HeapSimpleNode
 #undef HEAP_LEFT_OFFSET
 }
 
-static void heapsimple_up(HeapSimple *heap, uint i, float active_val, void *active_ptr)
+static void heapsimple_up(HeapSimple &heap, uint i, float active_val, void *active_ptr)
 {
-  HeapSimpleNode *const tree = heap->tree.data();
+  HeapSimpleNode *const tree = heap.tree.data();
 
   while (i > 0) [[likely]] {
     const uint p = HEAP_PARENT(i);
@@ -139,15 +139,15 @@ static void heapsimple_up(HeapSimple *heap, uint i, float active_val, void *acti
 /** \name Public HeapSimple API
  * \{ */
 
-HeapSimple *BLI_heapsimple_new_ex(uint reserve_num)
+HeapSimple &BLI_heapsimple_new_ex(uint reserve_num)
 {
-  HeapSimple *heap = MEM_new<HeapSimple>(__func__);
+  HeapSimple &heap = *MEM_new<HeapSimple>(__func__);
   /* ensure we have at least one so we can keep doubling it */
-  heap->tree.resize(std::max(1u, reserve_num));
+  heap.tree.resize(std::max(1u, reserve_num));
   return heap;
 }
 
-HeapSimple *BLI_heapsimple_new()
+HeapSimple &BLI_heapsimple_new()
 {
   return BLI_heapsimple_new_ex(1);
 }
@@ -180,7 +180,7 @@ void BLI_heapsimple_insert(HeapSimple *heap, float value, void *ptr)
     heap->tree.resize(heap->tree.size() * 2);
   }
 
-  heapsimple_up(heap, heap->size++, value, ptr);
+  heapsimple_up(*heap, heap->size++, value, ptr);
 }
 
 bool BLI_heapsimple_is_empty(const HeapSimple *heap)
@@ -207,7 +207,7 @@ void *BLI_heapsimple_pop_min(HeapSimple *heap)
   void *ptr = heap->tree[0].ptr;
 
   if (--heap->size) {
-    heapsimple_down(heap, 0, &heap->tree[heap->size]);
+    heapsimple_down(*heap, 0, heap->tree[heap->size]);
   }
 
   return ptr;

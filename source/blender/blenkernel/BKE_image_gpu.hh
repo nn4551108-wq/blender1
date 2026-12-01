@@ -72,7 +72,7 @@ void BKE_image_ensure_gpu_material_texture(Image *image,
 /**
  * Is the alpha of the `gpu::Texture` for a given image/ibuf premultiplied.
  */
-bool BKE_image_has_gpu_texture_premultiplied_alpha(Image *image, ImBuf *ibuf);
+bool BKE_image_has_gpu_texture_premultiplied_alpha(const Image *image, const ImBuf *ibuf);
 
 /**
  * Put an externally created GPU texture in the image cache. Should not
@@ -89,15 +89,15 @@ void BKE_image_free_gpu_fallback();
 /**
  * Check if image has an associated GPU texture.
  */
-bool BKE_image_has_gpu_texture(Image *ima);
+bool BKE_image_has_gpu_texture(Image &ima);
 
 /**
  * Free GPU textures to recreate them from CPU buffers or reduce memory usage.
  * Most code should use #IMB_partial_update_mark_full instead when making changes
  * to image CPU buffers.
  */
-void BKE_image_free_gpu_texture_caches(Image *ima);
-void BKE_image_free_gpu_udim_textures(Image *ima);
+void BKE_image_free_gpu_texture_caches(Image &ima);
+void BKE_image_free_gpu_udim_textures(Image &ima);
 void BKE_image_free_all_gpu_texture_caches(Main *bmain);
 /**
  * Same as #BKE_image_free_all_gputextures but only free animated images.
@@ -108,6 +108,6 @@ void BKE_image_free_anim_gpu_texture_caches(Main *bmain);
  * Flush partial update for all UDIM tiles and return new changeset ID that
  * can be used for the next update collect.
  */
-int64_t BKE_image_partial_update_flush(Image *ima, const ImageUser *iuser);
+int64_t BKE_image_partial_update_flush(Image &ima, const ImageUser *iuser);
 
 }  // namespace blender

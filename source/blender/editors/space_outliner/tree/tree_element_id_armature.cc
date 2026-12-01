@@ -31,7 +31,7 @@ TreeElementIDArmature::TreeElementIDArmature(TreeElement &legacy_te, bArmature &
 {
 }
 
-void TreeElementIDArmature::expand(SpaceOutliner & /*space_outliner*/) const
+void TreeElementIDArmature::expand(const SpaceOutliner & /*space_outliner*/) const
 {
   expand_animation_data(arm_.adt);
 
@@ -69,10 +69,10 @@ void TreeElementIDArmature::expand_edit_bones() const
                          nullptr;
   while (ten) {
     TreeElement *nten = ten->next, *par;
-    EditBone *ebone = static_cast<EditBone *>(ten->directdata);
-    if (ebone->parent) {
+    EditBone &ebone = *static_cast<EditBone *>(ten->directdata);
+    if (ebone.parent) {
       BLI_remlink(&legacy_te_.subtree, ten);
-      par = static_cast<TreeElement *>(ebone->parent->temp.p);
+      par = static_cast<TreeElement *>(ebone.parent->temp.p);
       BLI_addtail(&par->subtree, ten);
       ten->parent = par;
     }
@@ -83,18 +83,18 @@ void TreeElementIDArmature::expand_edit_bones() const
 /* special handling of hierarchical non-lib data */
 static void outliner_add_bone(AbstractTreeDisplay &tree_display,
                               ListBaseT<TreeElement> *lb,
-                              ID *id,
-                              Bone *curBone,
+                              ID &id,
+                              Bone &curBone,
                               TreeElement *parent,
-                              int *a)
+                              int &a)
 {
   TreeElement *te = tree_display.add_element<TreeElementBone>(
-      {.lb = lb, .parent = parent, .index = *a}, *id, *curBone);
+      {.lb = lb, .parent = parent, .index = a}, id, curBone);
 
-  (*a)++;
+  (a)++;
 
-  for (Bone &child_bone : curBone->childbase) {
-    outliner_add_bone(tree_display, &te->subtree, id, &child_bone, te, a);
+  for (Bone &child_bone : curBone.childbase) {
+    outliner_add_bone(tree_display, &te->subtree, id, child_bone, te, a);
   }
 }
 
@@ -102,7 +102,7 @@ void TreeElementIDArmature::expand_bones() const
 {
   int a = 0;
   for (Bone &bone : arm_.bonebase) {
-    outliner_add_bone(*display_, &legacy_te_.subtree, &arm_.id, &bone, &legacy_te_, &a);
+    outliner_add_bone(*display_, &legacy_te_.subtree, arm_.id, bone, &legacy_te_, a);
   }
 }
 

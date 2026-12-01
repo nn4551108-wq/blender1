@@ -321,7 +321,7 @@ static void node_register()
 {
   static bke::bNodeType ntype;
 
-  geo_node_type_base(&ntype, "GeometryNodeFieldVariance"_ustr);
+  geo_node_type_base(ntype, "GeometryNodeFieldVariance"_ustr);
   ntype.ui_name = "Field Variance";
   ntype.ui_description = "Calculate the standard deviation and variance of a given field";
   ntype.nclass = NODE_CLASS_CONVERTER;

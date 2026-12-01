@@ -53,7 +53,9 @@ class VKSynchronizationNode : public VKNodeInfo<VKNodeType::SYNCHRONIZATION,
    * actual node data (`VKRenderGraphNode` includes all header files.)
    */
   template<typename Node, typename Storage>
-  static void set_node_data(Node &node, Storage & /* storage */, const CreateInfo &create_info)
+  static void set_node_data(Node &node,
+                            const Storage & /* storage */,
+                            const CreateInfo &create_info)
   {
     node.synchronization = {create_info.reset_layout_to_undefined};
   }
@@ -63,7 +65,7 @@ class VKSynchronizationNode : public VKNodeInfo<VKNodeType::SYNCHRONIZATION,
    */
   void build_links(VKResourceStateTracker &resources,
                    VKRenderGraphLinks &links,
-                   const CreateInfo &create_info) override
+                   const CreateInfo &create_info) const override
   {
     ResourceWithStamp resource = resources.get_image_and_increase_stamp(create_info.vk_image);
     links.images.append({{resource, create_info.vk_access_flags},
@@ -77,7 +79,7 @@ class VKSynchronizationNode : public VKNodeInfo<VKNodeType::SYNCHRONIZATION,
   void build_commands(VKCommandBufferInterface &command_buffer,
                       Data &data,
                       Span<uint8_t> /*storage_push_constants*/,
-                      VKBoundPipelines & /*r_bound_pipelines*/) override
+                      VKBoundPipelines & /*r_bound_pipelines*/) const override
   {
     UNUSED_VARS(command_buffer, data);
     /* Intentionally left empty: A pipeline barrier has already been send to the command buffer.

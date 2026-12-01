@@ -33,18 +33,18 @@ struct FolderList {
   char *foldername;
 };
 
-void folderlist_popdir(ListBaseT<FolderList> *folderlist, char *dir)
+void folderlist_popdir(ListBaseT<FolderList> &folderlist, char *dir)
 {
   const char *prev_dir;
   FolderList *folder;
-  folder = folderlist->last();
+  folder = folderlist.last();
 
   if (folder) {
     /* remove the current directory */
     MEM_delete(folder->foldername);
-    BLI_freelinkN(folderlist, folder);
+    BLI_freelinkN(&folderlist, folder);
 
-    folder = folderlist->last();
+    folder = folderlist.last();
     if (folder) {
       prev_dir = folder->foldername;
       BLI_strncpy(dir, prev_dir, FILE_MAXDIR);
@@ -77,31 +77,31 @@ void folderlist_pushdir(ListBaseT<FolderList> *folderlist, const char *dir)
   BLI_addtail(folderlist, folder);
 }
 
-const char *folderlist_peeklastdir(ListBaseT<FolderList> *folderlist)
+const char *folderlist_peeklastdir(ListBaseT<FolderList> &folderlist)
 {
-  FolderList *folder;
+  const FolderList *folder;
 
-  if (!folderlist->last()) {
+  if (!folderlist.last()) {
     return nullptr;
   }
 
-  folder = folderlist->last();
+  folder = folderlist.last();
   return folder->foldername;
 }
 
-bool folderlist_clear_next(SpaceFile *sfile)
+bool folderlist_clear_next(SpaceFile &sfile)
 {
-  const FileSelectParams *params = ED_fileselect_get_active_params(sfile);
-  FolderList *folder;
+  const FileSelectParams *params = ED_fileselect_get_active_params(&sfile);
+  const FolderList *folder;
 
   /* if there is no folder_next there is nothing we can clear */
-  if (sfile->folders_next->is_empty()) {
+  if (sfile.folders_next->is_empty()) {
     return false;
   }
 
   /* if previous_folder, next_folder or refresh_folder operators are executed
    * it doesn't clear folder_next */
-  folder = sfile->folders_prev->last();
+  folder = sfile.folders_prev->last();
   if ((!folder) || (BLI_path_cmp(folder->foldername, params->dir) == 0)) {
     return false;
   }
@@ -113,7 +113,7 @@ bool folderlist_clear_next(SpaceFile *sfile)
 void folderlist_free(ListBaseT<FolderList> *folderlist)
 {
   if (folderlist) {
-    for (FolderList &folder : folderlist->items_mutable()) {
+    for (const FolderList &folder : folderlist->items_mutable()) {
       MEM_delete(folder.foldername);
       MEM_delete(&folder);
     }
@@ -121,7 +121,7 @@ void folderlist_free(ListBaseT<FolderList> *folderlist)
   }
 }
 
-static ListBaseT<FolderList> folderlist_duplicate(ListBaseT<FolderList> *folderlist)
+static ListBaseT<FolderList> folderlist_duplicate(const ListBaseT<FolderList> *folderlist)
 {
   ListBaseT<FolderList> folderlistn = {nullptr};
 
@@ -139,9 +139,9 @@ static ListBaseT<FolderList> folderlist_duplicate(ListBaseT<FolderList> *folderl
 /** \name Folder-History (wraps/owns file list above)
  * \{ */
 
-static FileFolderHistory *folder_history_find(const SpaceFile *sfile, eFileBrowse_Mode browse_mode)
+static FileFolderHistory *folder_history_find(const SpaceFile &sfile, eFileBrowse_Mode browse_mode)
 {
-  for (FileFolderHistory &history : sfile->folder_histories) {
+  for (FileFolderHistory &history : sfile.folder_histories) {
     if (history.browse_mode == browse_mode) {
       return &history;
     }
@@ -150,49 +150,50 @@ static FileFolderHistory *folder_history_find(const SpaceFile *sfile, eFileBrows
   return nullptr;
 }
 
-void folder_history_list_ensure_for_active_browse_mode(SpaceFile *sfile)
+void folder_history_list_ensure_for_active_browse_mode(SpaceFile &sfile)
 {
-  FileFolderHistory *history = folder_history_find(sfile, eFileBrowse_Mode(sfile->browse_mode));
+  FileFolderHistory *history = folder_history_find(sfile, eFileBrowse_Mode(sfile.browse_mode));
 
   if (!history) {
     history = MEM_new<FileFolderHistory>(__func__);
-    history->browse_mode = sfile->browse_mode;
-    BLI_addtail(&sfile->folder_histories, history);
+    history->browse_mode = sfile.browse_mode;
+    BLI_addtail(&sfile.folder_histories, history);
   }
 
-  sfile->folders_next = &history->folders_next;
-  sfile->folders_prev = &history->folders_prev;
+  sfile.folders_next = &history->folders_next;
+  sfile.folders_prev = &history->folders_prev;
 }
 
-static void folder_history_entry_free(SpaceFile *sfile, FileFolderHistory *history)
+static void folder_history_entry_free(SpaceFile &sfile, FileFolderHistory &history)
 {
-  if (sfile->folders_prev == &history->folders_prev) {
-    sfile->folders_prev = nullptr;
+  if (sfile.folders_prev == &history.folders_prev) {
+    sfile.folders_prev = nullptr;
   }
-  if (sfile->folders_next == &history->folders_next) {
-    sfile->folders_next = nullptr;
+  if (sfile.folders_next == &history.folders_next) {
+    sfile.folders_next = nullptr;
   }
-  folderlist_free(&history->folders_prev);
-  folderlist_free(&history->folders_next);
-  BLI_freelinkN(&sfile->folder_histories, history);
+  folderlist_free(&history.folders_prev);
+  folderlist_free(&history.folders_next);
+  BLI_freelinkN(&sfile.folder_histories, &history);
 }
 
-void folder_history_list_free(SpaceFile *sfile)
+void folder_history_list_free(SpaceFile &sfile)
 {
-  for (FileFolderHistory &history : sfile->folder_histories.items_mutable()) {
-    folder_history_entry_free(sfile, &history);
+  for (FileFolderHistory &history : sfile.folder_histories.items_mutable()) {
+    folder_history_entry_free(sfile, history);
   }
 }
 
-ListBaseT<FileFolderHistory> folder_history_list_duplicate(ListBaseT<FileFolderHistory> *listbase)
+ListBaseT<FileFolderHistory> folder_history_list_duplicate(
+    const ListBaseT<FileFolderHistory> &listbase)
 {
   ListBaseT<FileFolderHistory> histories = {nullptr};
 
-  for (FileFolderHistory &history : *listbase) {
-    FileFolderHistory *history_new = MEM_dupalloc(&history);
-    history_new->folders_prev = folderlist_duplicate(&history.folders_prev);
-    history_new->folders_next = folderlist_duplicate(&history.folders_next);
-    BLI_addtail(&histories, history_new);
+  for (const FileFolderHistory &history : listbase) {
+    FileFolderHistory &history_new = *MEM_dupalloc(&history);
+    history_new.folders_prev = folderlist_duplicate(&history.folders_prev);
+    history_new.folders_next = folderlist_duplicate(&history.folders_next);
+    BLI_addtail(&histories, &history_new);
   }
 
   return histories;

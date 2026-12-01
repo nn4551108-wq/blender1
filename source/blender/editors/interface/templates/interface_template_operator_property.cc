@@ -43,28 +43,28 @@ struct uiTemplateOperatorPropertyPollParam {
 #ifdef USE_OP_RESET_BUT
 static void layout_operator_buts__reset_cb(bContext * /*C*/, void *op_pt, void * /*arg_dummy2*/)
 {
-  WM_operator_properties_reset((wmOperator *)op_pt);
+  WM_operator_properties_reset(*((wmOperator *)op_pt));
 }
 #endif
 
-static bool layout_operator_buts_poll_property(PointerRNA * /*ptr*/,
-                                               PropertyRNA *prop,
+static bool layout_operator_buts_poll_property(PointerRNA & /*ptr*/,
+                                               PropertyRNA &prop,
                                                void *user_data)
 {
-  uiTemplateOperatorPropertyPollParam *params = static_cast<uiTemplateOperatorPropertyPollParam *>(
-      user_data);
+  uiTemplateOperatorPropertyPollParam &params =
+      *static_cast<uiTemplateOperatorPropertyPollParam *>(user_data);
 
-  if ((params->flag & TEMPLATE_OP_PROPS_HIDE_ADVANCED) &&
+  if ((params.flag & TEMPLATE_OP_PROPS_HIDE_ADVANCED) &&
       (RNA_property_tags(prop) & OP_PROP_TAG_ADVANCED))
   {
     return false;
   }
-  return params->op->type->poll_property(params->C, params->op, prop);
+  return params.op->type->poll_property(params.C, params.op, prop);
 }
 
 static AutoPropButsReturn template_operator_property_buts_draw_single(
     const bContext *C,
-    wmOperator *op,
+    wmOperator &op,
     Layout &layout,
     const eButLabelAlign label_align,
     int layout_flags)
@@ -72,8 +72,8 @@ static AutoPropButsReturn template_operator_property_buts_draw_single(
   Block *block = layout.block();
   AutoPropButsReturn return_info = AutoPropButsReturn(0);
 
-  if (!op->properties) {
-    op->properties = bke::idprop::create_group("wmOperatorProperties").release();
+  if (!op.properties) {
+    op.properties = bke::idprop::create_group("wmOperatorProperties").release();
   }
 
   /* poll() on this operator may still fail,
@@ -84,49 +84,49 @@ static AutoPropButsReturn template_operator_property_buts_draw_single(
   }
 
   /* useful for macros where only one of the steps can't be re-done */
-  block_lock_clear(block);
+  block_lock_clear(*block);
 
   if (layout_flags & TEMPLATE_OP_PROPS_SHOW_TITLE) {
-    layout.label(WM_operatortype_name(op->type, op->ptr), ICON_NONE);
+    layout.label(WM_operatortype_name(*op.type, op.ptr), ICON_NONE);
   }
 
   /* menu */
-  if ((op->type->flag & OPTYPE_PRESET) && !(layout_flags & TEMPLATE_OP_PROPS_HIDE_PRESETS)) {
+  if ((op.type->flag & OPTYPE_PRESET) && !(layout_flags & TEMPLATE_OP_PROPS_HIDE_PRESETS)) {
     /* XXX, no simple way to get WM_MT_operator_presets.bl_label
      * from python! Label remains the same always! */
     PointerRNA op_ptr;
 
-    block_set_active_operator(block, op, false);
+    block_set_active_operator(*block, op, false);
 
     Layout &row = layout.row(true);
     row.menu("WM_MT_operator_presets", std::nullopt, ICON_NONE);
 
     wmOperatorType *ot = WM_operatortype_find("WM_OT_operator_preset_add", false);
     op_ptr = op_ptr = row.op(ot, "", ICON_ADD, wm::OpCallContext::InvokeDefault, UI_ITEM_NONE);
-    RNA_string_set(&op_ptr, "operator", op->type->idname);
+    RNA_string_set(&op_ptr, "operator", op.type->idname);
 
     op_ptr = row.op(ot, "", ICON_REMOVE, wm::OpCallContext::InvokeDefault, UI_ITEM_NONE);
-    RNA_string_set(&op_ptr, "operator", op->type->idname);
+    RNA_string_set(&op_ptr, "operator", op.type->idname);
     RNA_boolean_set(&op_ptr, "remove_active", true);
   }
 
-  if (op->type->ui) {
-    op->layout = &layout;
-    op->type->ui(const_cast<bContext *>(C), op);
-    op->layout = nullptr;
+  if (op.type->ui) {
+    op.layout = &layout;
+    op.type->ui(const_cast<bContext *>(C), &op);
+    op.layout = nullptr;
 
     /* #UI_LAYOUT_OP_SHOW_EMPTY ignored. return_info is ignored too.
      * We could allow #wmOperatorType.ui callback to return this, but not needed right now. */
   }
   else {
-    wmWindowManager *wm = CTX_wm_manager(C);
+    wmWindowManager &wm = *CTX_wm_manager(*C);
     uiTemplateOperatorPropertyPollParam user_data{};
     user_data.C = C;
-    user_data.op = op;
+    user_data.op = &op;
     user_data.flag = layout_flags;
     const bool use_prop_split = (layout_flags & TEMPLATE_OP_PROPS_NO_SPLIT_LAYOUT) == 0;
 
-    PointerRNA ptr = RNA_pointer_create_discrete(&wm->id, op->type->srna, op->properties);
+    PointerRNA ptr = RNA_pointer_create_discrete(&wm.id, op.type->srna, op.properties);
 
     layout.use_property_split_set(use_prop_split);
     layout.use_property_decorate_set(false);
@@ -134,10 +134,10 @@ static AutoPropButsReturn template_operator_property_buts_draw_single(
     /* main draw call */
     return_info = uiDefAutoButsRNA(&layout,
                                    &ptr,
-                                   op->type->poll_property ? layout_operator_buts_poll_property :
-                                                             nullptr,
-                                   op->type->poll_property ? &user_data : nullptr,
-                                   op->type->prop,
+                                   op.type->poll_property ? layout_operator_buts_poll_property :
+                                                            nullptr,
+                                   op.type->poll_property ? &user_data : nullptr,
+                                   op.type->prop,
                                    label_align,
                                    (layout_flags & TEMPLATE_OP_PROPS_COMPACT));
 
@@ -150,7 +150,7 @@ static AutoPropButsReturn template_operator_property_buts_draw_single(
   /* its possible that reset can do nothing if all have PROP_SKIP_SAVE enabled
    * but this is not so important if this button is drawn in those cases
    * (which isn't all that likely anyway) - campbell */
-  if (op->properties->len) {
+  if (op.properties->len) {
     Button *but;
 
     /* Needed to avoid alignment errors with previous buttons */
@@ -168,7 +168,7 @@ static AutoPropButsReturn template_operator_property_buts_draw_single(
                            0.0,
                            0.0,
                            TIP_("Reset operator defaults"));
-    button_func_set(but, layout_operator_buts__reset_cb, op, nullptr);
+    button_func_set(*but, layout_operator_buts__reset_cb, op, nullptr);
   }
 #endif
 
@@ -179,7 +179,7 @@ static AutoPropButsReturn template_operator_property_buts_draw_single(
   for (Button &but : block->buttons()) {
     /* no undo for buttons for operator redo panels */
     if (!(layout_flags & TEMPLATE_OP_PROPS_ALLOW_UNDO_PUSH)) {
-      button_flag_disable(&but, BUT_UNDO);
+      button_flag_disable(but, BUT_UNDO);
     }
 
     /* Only do this if we're not refreshing an existing UI. */
@@ -189,9 +189,9 @@ static AutoPropButsReturn template_operator_property_buts_draw_single(
       /* if button is operator's default property, and a text-field, enable focus for it
        * - this is used for allowing operators with popups to rename stuff with fewer clicks
        */
-      if (is_popup && op->type->prop) {
-        if ((but.rnaprop == op->type->prop) && ELEM(but.type, ButtonType::Text, ButtonType::Num)) {
-          button_focus_on_enter_event(CTX_wm_window(C), &but);
+      if (is_popup && op.type->prop) {
+        if ((but.rnaprop == op.type->prop) && ELEM(but.type, ButtonType::Text, ButtonType::Num)) {
+          button_focus_on_enter_event(*CTX_wm_window(*C), but);
         }
       }
     }
@@ -201,16 +201,16 @@ static AutoPropButsReturn template_operator_property_buts_draw_single(
 }
 
 static void template_operator_property_buts_draw_recursive(const bContext *C,
-                                                           wmOperator *op,
+                                                           wmOperator &op,
                                                            Layout &layout,
                                                            const eButLabelAlign label_align,
                                                            int layout_flags,
                                                            bool *r_has_advanced)
 {
-  if (op->type->flag & OPTYPE_MACRO) {
-    for (wmOperator &macro_op : op->macro) {
+  if (op.type->flag & OPTYPE_MACRO) {
+    for (wmOperator &macro_op : op.macro) {
       template_operator_property_buts_draw_recursive(
-          C, &macro_op, layout, label_align, layout_flags, r_has_advanced);
+          C, macro_op, layout, label_align, layout_flags, r_has_advanced);
     }
   }
   else {
@@ -225,35 +225,35 @@ static void template_operator_property_buts_draw_recursive(const bContext *C,
   }
 }
 
-static bool layout_operator_properties_only_booleans(const bContext *C,
+static bool layout_operator_properties_only_booleans(const bContext &C,
                                                      wmWindowManager *wm,
-                                                     wmOperator *op,
+                                                     wmOperator &op,
                                                      int layout_flags)
 {
-  if (op->type->flag & OPTYPE_MACRO) {
-    for (wmOperator &macro_op : op->macro) {
-      if (!layout_operator_properties_only_booleans(C, wm, &macro_op, layout_flags)) {
+  if (op.type->flag & OPTYPE_MACRO) {
+    for (wmOperator &macro_op : op.macro) {
+      if (!layout_operator_properties_only_booleans(C, wm, macro_op, layout_flags)) {
         return false;
       }
     }
   }
   else {
     uiTemplateOperatorPropertyPollParam user_data{};
-    user_data.C = C;
-    user_data.op = op;
+    user_data.C = &C;
+    user_data.op = &op;
     user_data.flag = layout_flags;
 
-    PointerRNA ptr = RNA_pointer_create_discrete(&wm->id, op->type->srna, op->properties);
+    PointerRNA ptr = RNA_pointer_create_discrete(&wm->id, op.type->srna, op.properties);
 
     bool all_booleans = true;
     RNA_STRUCT_BEGIN (&ptr, prop) {
-      if (RNA_property_flag(prop) & PROP_HIDDEN) {
+      if (RNA_property_flag(*prop) & PROP_HIDDEN) {
         continue;
       }
-      if (op->type->poll_property && !layout_operator_buts_poll_property(&ptr, prop, &user_data)) {
+      if (op.type->poll_property && !layout_operator_buts_poll_property(ptr, *prop, &user_data)) {
         continue;
       }
-      if (RNA_property_type(prop) != PROP_BOOLEAN) {
+      if (RNA_property_type(*prop) != PROP_BOOLEAN) {
         all_booleans = false;
         break;
       }
@@ -268,7 +268,7 @@ static bool layout_operator_properties_only_booleans(const bContext *C,
 }
 
 void uiTemplateOperatorPropertyButs(
-    const bContext *C, Layout *layout, wmOperator *op, eButLabelAlign label_align, short flag)
+    const bContext &C, Layout &layout, wmOperator &op, eButLabelAlign label_align, short flag)
 {
   wmWindowManager *wm = CTX_wm_manager(C);
 
@@ -278,13 +278,13 @@ void uiTemplateOperatorPropertyButs(
     flag |= TEMPLATE_OP_PROPS_NO_SPLIT_LAYOUT;
   }
 
-  template_operator_property_buts_draw_recursive(C, op, *layout, label_align, flag, nullptr);
+  template_operator_property_buts_draw_recursive(&C, op, layout, label_align, flag, nullptr);
 }
 
-void template_operator_redo_properties(Layout *layout, const bContext *C)
+void template_operator_redo_properties(Layout &layout, const bContext &C)
 {
   wmOperator *op = WM_operator_last_redo(C);
-  Block *block = layout->block();
+  Block *block = layout.block();
 
   if (op == nullptr) {
     return;
@@ -293,14 +293,14 @@ void template_operator_redo_properties(Layout *layout, const bContext *C)
   /* Disable for now, doesn't fit well in popover. */
 #if 0
   /* Repeat button with operator name as text. */
-  layout->op("SCREEN_OT_repeat_last",
-             WM_operatortype_name(op->type, op->ptr),
+  layout.op("SCREEN_OT_repeat_last",
+             WM_operatortype_name(*op->type, op->ptr),
              ICON_NONE,
              wm::OpCallContext::InvokeDefault,
              0);
 #endif
 
-  if (WM_operator_repeat_check(C, op)) {
+  if (WM_operator_repeat_check(&C, *op)) {
     int layout_flags = 0;
     if (block->panel == nullptr) {
       layout_flags = TEMPLATE_OP_PROPS_SHOW_TITLE;
@@ -309,37 +309,40 @@ void template_operator_redo_properties(Layout *layout, const bContext *C)
     bool has_advanced = false;
 #endif
 
-    block_func_handle_set(block, ED_undo_operator_repeat_cb_evt, op);
+    block_func_handle_set(*block, ED_undo_operator_repeat_cb_evt, op);
     template_operator_property_buts_draw_recursive(
-        C, op, *layout, BUT_LABEL_ALIGN_NONE, layout_flags, nullptr /* &has_advanced */);
+        &C, *op, layout, BUT_LABEL_ALIGN_NONE, layout_flags, nullptr /* &has_advanced */);
     /* Warning! this leaves the handle function for any other users of this block. */
 
 #if 0
     if (has_advanced) {
-      layout->op( "SCREEN_OT_redo_last", IFACE_("More..."), ICON_NONE);
+      layout.op( "SCREEN_OT_redo_last", IFACE_("More..."), ICON_NONE);
     }
 #endif
   }
 }
 
-static wmOperator *minimal_operator_create(wmOperatorType *ot, PointerRNA *properties)
+static wmOperator &minimal_operator_create(wmOperatorType &ot, PointerRNA &properties)
 {
   /* Copied from #wm_operator_create.
    * Create a slimmed down operator suitable only for UI drawing. */
-  wmOperator *op = MEM_new<wmOperator>(ot->rna_ext.srna ? __func__ : ot->idname);
-  STRNCPY_UTF8(op->idname, ot->idname);
-  op->type = ot;
+  wmOperator &op = *MEM_new<wmOperator>(ot.rna_ext.srna ? __func__ : ot.idname);
+  STRNCPY_UTF8(op.idname, ot.idname);
+  op.type = &ot;
 
   /* Initialize properties but do not assume ownership of them.
    * This "minimal" operator owns nothing. */
-  op->ptr = MEM_new<PointerRNA>("wmOperatorPtrRNA");
-  op->properties = static_cast<IDProperty *>(properties->data);
-  *op->ptr = *properties;
+  op.ptr = MEM_new<PointerRNA>("wmOperatorPtrRNA");
+  op.properties = static_cast<IDProperty *>(properties.data);
+  *op.ptr = properties;
 
   return op;
 }
 
-static void draw_import_controls(bContext *C, Layout &layout, const std::string &label, bool valid)
+static void draw_import_controls(const bContext *C,
+                                 Layout &layout,
+                                 const std::string &label,
+                                 bool valid)
 {
   layout.label(label, ICON_NONE);
   if (valid) {
@@ -351,11 +354,11 @@ static void draw_import_controls(bContext *C, Layout &layout, const std::string 
   }
 }
 
-static void draw_import_properties(bContext *C,
+static void draw_import_properties(const bContext *C,
                                    Layout &layout,
-                                   const bke::FileHandlerType *fh,
+                                   const bke::FileHandlerType &fh,
                                    PointerRNA &importer_ptr,
-                                   wmOperator *op)
+                                   wmOperator &op)
 {
   Layout &col = layout.column(false);
 
@@ -372,7 +375,7 @@ static void draw_import_properties(bContext *C,
   /* NOTE: This property is used as an alternative to the `filepath` property of `op->ptr`.
    * This property is a wrapper to access that property, see the `CollectionExport::filepath`
    * code comments for details. */
-  const std::optional<std::string> filter_glob = fh->filter_glob_from_extensions();
+  const std::optional<std::string> filter_glob = fh.filter_glob_from_extensions();
   template_filepath(&col,
                     C,
                     &importer_ptr,
@@ -386,10 +389,10 @@ static void draw_import_properties(bContext *C,
       C, op, layout, BUT_LABEL_ALIGN_NONE, TEMPLATE_OP_PROPS_HIDE_PRESETS);
 }
 
-void template_collection_importer(Layout *layout, bContext *C)
+void template_collection_importer(Layout *layout, const bContext *C)
 {
-  Collection *collection = CTX_data_collection(C);
-  CollectionImport *data = collection->importer;
+  Collection &collection = *CTX_data_collection(C);
+  CollectionImport *data = collection.importer;
 
   Layout &col = layout->column(false);
   if (data == nullptr) {
@@ -411,7 +414,7 @@ void template_collection_importer(Layout *layout, bContext *C)
 
   /* Draw the importer. */
   PointerRNA importer_ptr = RNA_pointer_create_discrete(
-      &collection->id, RNA_CollectionImport, data);
+      &collection.id, RNA_CollectionImport, data);
   PanelLayout panel = layout->panel_prop(C, &importer_ptr, "is_open");
 
   const bke::FileHandlerType *fh = bke::file_handler_find(data->fh_idname);
@@ -430,20 +433,20 @@ void template_collection_importer(Layout *layout, bContext *C)
 
   /* Assign temporary operator to uiBlock, which takes ownership. */
   PointerRNA properties = RNA_pointer_create_discrete(
-      &collection->id, ot->srna, data->import_properties);
-  wmOperator *op = minimal_operator_create(ot, &properties);
-  block_set_active_operator(panel.header->block(), op, true);
+      &collection.id, ot->srna, data->import_properties);
+  wmOperator &op = minimal_operator_create(*ot, properties);
+  block_set_active_operator(*panel.header->block(), op, true);
 
   /* Draw panel header and contents. */
   std::string label(fh->label);
   draw_import_controls(C, *panel.header, label, true);
   if (panel.body) {
-    draw_import_properties(C, *panel.body, fh, importer_ptr, op);
+    draw_import_properties(C, *panel.body, *fh, importer_ptr, op);
   }
 }
 
 static void draw_export_controls(
-    bContext *C, Layout &layout, const std::string &label, int index, bool valid)
+    const bContext *C, Layout &layout, const std::string &label, int index, bool valid)
 {
   layout.label(label, ICON_NONE);
   if (valid) {
@@ -455,10 +458,10 @@ static void draw_export_controls(
   }
 }
 
-static void draw_export_properties(bContext *C,
+static void draw_export_properties(const bContext *C,
                                    Layout &layout,
                                    PointerRNA &exporter_ptr,
-                                   wmOperator *op,
+                                   wmOperator &op,
                                    const std::string &filename)
 {
   Layout &col = layout.column(false);
@@ -469,10 +472,10 @@ static void draw_export_properties(bContext *C,
   /* Note this property is used as an alternative to the `filepath` property of `op->ptr`.
    * This property is a wrapper to access that property, see the `CollectionExport::filepath`
    * code comments for details. */
-  PropertyRNA *prop = RNA_struct_find_property(&exporter_ptr, "filepath");
+  PropertyRNA &prop = *RNA_struct_find_property(&exporter_ptr, "filepath");
 
   std::string placeholder = "//" + filename;
-  col.prop(&exporter_ptr,
+  col.prop(exporter_ptr,
            prop,
            RNA_NO_INDEX,
            0,
@@ -505,11 +508,11 @@ static void draw_exporter_item(uiList * /*ui_list*/,
   row.prop(itemptr, "name", UI_ITEM_NONE, "", ICON_NONE);
 }
 
-void template_collection_exporters(Layout *layout, bContext *C)
+void template_collection_exporters(Layout *layout, const bContext *C)
 {
-  Collection *collection = CTX_data_collection(C);
-  ListBaseT<CollectionExport> *exporters = &collection->exporters;
-  const int index = collection->active_exporter_index;
+  Collection &collection = *CTX_data_collection(C);
+  const ListBaseT<CollectionExport> &exporters = collection.exporters;
+  const int index = collection.active_exporter_index;
 
   /* Register the exporter list type on first use. */
   static const uiListType *exporter_item_list = []() {
@@ -521,7 +524,7 @@ void template_collection_exporters(Layout *layout, bContext *C)
   }();
 
   /* Draw exporter list and controls. */
-  PointerRNA collection_ptr = RNA_id_pointer_create(&collection->id);
+  PointerRNA collection_ptr = RNA_id_pointer_create(&collection.id);
   Layout &row = layout->row(false);
   ui::template_uilist(&row,
                       C,
@@ -550,19 +553,19 @@ void template_collection_exporters(Layout *layout, bContext *C)
 
   col = &layout->column(true);
   col->op("COLLECTION_OT_export_all", std::nullopt, ICON_EXPORT);
-  col->enabled_set(!exporters->is_empty());
+  col->enabled_set(!exporters.is_empty());
 
   /* Draw the active exporter. */
-  CollectionExport *data = static_cast<CollectionExport *>(BLI_findlink(exporters, index));
+  CollectionExport *data = static_cast<CollectionExport *>(BLI_findlink(&exporters, index));
   if (!data) {
     return;
   }
 
   PointerRNA exporter_ptr = RNA_pointer_create_discrete(
-      &collection->id, RNA_CollectionExport, data);
+      &collection.id, RNA_CollectionExport, data);
   PanelLayout panel = layout->panel_prop(C, &exporter_ptr, "is_open");
 
-  bke::FileHandlerType *fh = bke::file_handler_find(data->fh_idname);
+  const bke::FileHandlerType *fh = bke::file_handler_find(data->fh_idname);
   if (!fh) {
     std::string label = std::string(IFACE_("Undefined")) + " " + data->fh_idname;
     draw_export_controls(C, *panel.header, label, index, false);
@@ -578,9 +581,9 @@ void template_collection_exporters(Layout *layout, bContext *C)
 
   /* Assign temporary operator to Block, which takes ownership. */
   PointerRNA properties = RNA_pointer_create_discrete(
-      &collection->id, ot->srna, data->export_properties);
-  wmOperator *op = minimal_operator_create(ot, &properties);
-  block_set_active_operator(panel.header->block(), op, true);
+      &collection.id, ot->srna, data->export_properties);
+  wmOperator &op = minimal_operator_create(*ot, properties);
+  block_set_active_operator(*panel.header->block(), op, true);
 
   /* Draw panel header and contents. */
   std::string label(fh->label);
@@ -590,7 +593,7 @@ void template_collection_exporters(Layout *layout, bContext *C)
   layout->block()->panel->runtime->layout_panel_states_storage = &data->layout_panel_states;
   if (panel.body) {
     draw_export_properties(
-        C, *panel.body, exporter_ptr, op, fh->get_default_filename(collection->id.name + 2));
+        C, *panel.body, exporter_ptr, op, fh->get_default_filename(collection.id.name + 2));
   }
   layout->block()->panel->runtime->layout_panel_states_storage = prev_layout_panel_states_storage;
 }

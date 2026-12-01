@@ -72,16 +72,16 @@ namespace blender {
 
 static CLG_LogRef LOG = {"gpu.texture"};
 
-static void free_buffers(MovieClip *clip);
+static void free_buffers(MovieClip &clip);
 
 /** Reset runtime mask fields when data-block is being initialized. */
-static void movie_clip_runtime_reset(MovieClip *clip)
+static void movie_clip_runtime_reset(MovieClip &clip)
 {
   /* TODO: we could store those in undo cache storage as well, and preserve them instead of
    * re-creating them... */
-  clip->runtime.gputextures.clear_no_delete();
+  clip.runtime.gputextures.clear_no_delete();
 
-  clip->runtime.last_update = 0;
+  clip.runtime.last_update = 0;
 }
 
 static void movie_clip_init_data(ID *id)
@@ -89,8 +89,8 @@ static void movie_clip_init_data(ID *id)
   MovieClip *movie_clip = id_cast<MovieClip *>(id);
   INIT_DEFAULT_STRUCT_AFTER(movie_clip, id);
 
-  BKE_tracking_settings_init(&movie_clip->tracking);
-  BKE_color_managed_colorspace_settings_init(&movie_clip->colorspace_settings);
+  BKE_tracking_settings_init(movie_clip->tracking);
+  BKE_color_managed_colorspace_settings_init(movie_clip->colorspace_settings);
 }
 
 static void movie_clip_copy_data(Main * /*bmain*/,
@@ -99,40 +99,40 @@ static void movie_clip_copy_data(Main * /*bmain*/,
                                  const ID *id_src,
                                  const int flag)
 {
-  MovieClip *movie_clip_dst = id_cast<MovieClip *>(id_dst);
-  const MovieClip *movie_clip_src = id_cast<const MovieClip *>(id_src);
+  MovieClip &movie_clip_dst = *id_cast<MovieClip *>(id_dst);
+  const MovieClip &movie_clip_src = *id_cast<const MovieClip *>(id_src);
 
   /* We never handle user-count here for owned data. */
   const int flag_subdata = flag | LIB_ID_CREATE_NO_USER_REFCOUNT;
 
-  movie_clip_dst->anim = nullptr;
-  movie_clip_dst->cache = nullptr;
+  movie_clip_dst.anim = nullptr;
+  movie_clip_dst.cache = nullptr;
 
-  BKE_tracking_copy(&movie_clip_dst->tracking, &movie_clip_src->tracking, flag_subdata);
-  movie_clip_dst->tracking_context = nullptr;
+  BKE_tracking_copy(movie_clip_dst.tracking, movie_clip_src.tracking, flag_subdata);
+  movie_clip_dst.tracking_context = nullptr;
 
-  BKE_color_managed_colorspace_settings_copy(&movie_clip_dst->colorspace_settings,
-                                             &movie_clip_src->colorspace_settings);
+  BKE_color_managed_colorspace_settings_copy(movie_clip_dst.colorspace_settings,
+                                             movie_clip_src.colorspace_settings);
 }
 
 static void movie_clip_free_data(ID *id)
 {
-  MovieClip *movie_clip = id_cast<MovieClip *>(id);
+  MovieClip &movie_clip = *id_cast<MovieClip *>(id);
 
   /* Also frees animation-data. */
   free_buffers(movie_clip);
 
-  BKE_tracking_free(&movie_clip->tracking);
+  BKE_tracking_free(movie_clip.tracking);
 }
 
 static void movie_clip_foreach_id(ID *id, LibraryForeachIDData *data)
 {
-  MovieClip *movie_clip = id_cast<MovieClip *>(id);
-  MovieTracking *tracking = &movie_clip->tracking;
+  MovieClip &movie_clip = *id_cast<MovieClip *>(id);
+  MovieTracking &tracking = movie_clip.tracking;
 
-  BKE_LIB_FOREACHID_PROCESS_IDSUPER(data, movie_clip->gpd, IDWALK_CB_USER);
+  BKE_LIB_FOREACHID_PROCESS_IDSUPER(data, movie_clip.gpd, IDWALK_CB_USER);
 
-  for (MovieTrackingObject &object : tracking->objects) {
+  for (MovieTrackingObject &object : tracking.objects) {
     for (MovieTrackingTrack &track : object.tracks) {
       BKE_LIB_FOREACHID_PROCESS_IDSUPER(data, track.gpd, IDWALK_CB_USER);
     }
@@ -146,145 +146,145 @@ static void movie_clip_foreach_cache(ID *id,
                                      IDTypeForeachCacheFunctionCallback function_callback,
                                      void *user_data)
 {
-  MovieClip *movie_clip = id_cast<MovieClip *>(id);
+  MovieClip &movie_clip = *id_cast<MovieClip *>(id);
   IDCacheKey key{};
   key.id_session_uid = id->session_uid;
   key.identifier = offsetof(MovieClip, cache);
-  function_callback(id, &key, reinterpret_cast<void **>(&movie_clip->cache), 0, user_data);
+  function_callback(id, key, reinterpret_cast<void **>(&movie_clip.cache), 0, user_data);
 
   key.identifier = offsetof(MovieClip, tracking.camera.intrinsics);
-  function_callback(id, &key, (&movie_clip->tracking.camera.intrinsics), 0, user_data);
+  function_callback(id, key, (&movie_clip.tracking.camera.intrinsics), 0, user_data);
 }
 
 static void movie_clip_foreach_path(ID *id, BPathForeachPathData *bpath_data)
 {
-  MovieClip *movie_clip = id_cast<MovieClip *>(id);
-  BKE_bpath_foreach_path_fixed_process(bpath_data, movie_clip->filepath);
+  MovieClip &movie_clip = *id_cast<MovieClip *>(id);
+  BKE_bpath_foreach_path_fixed_process(*bpath_data, movie_clip.filepath);
 }
 
-static void write_movieTracks(BlendWriter *writer, ListBaseT<MovieTrackingTrack> *tracks)
+static void write_movieTracks(BlendWriter &writer, ListBaseT<MovieTrackingTrack> &tracks)
 {
-  MovieTrackingTrack *track;
+  const MovieTrackingTrack *track;
 
-  track = tracks->first();
+  track = tracks.first();
   while (track) {
-    writer->write_struct(track);
+    writer.write_struct(track);
 
     if (track->markers) {
-      writer->write_struct_array(track->markersnr, track->markers);
+      writer.write_struct_array(track->markersnr, track->markers);
     }
 
     track = track->next;
   }
 }
 
-static void write_moviePlaneTracks(BlendWriter *writer,
-                                   ListBaseT<MovieTrackingPlaneTrack> *plane_tracks_base)
+static void write_moviePlaneTracks(BlendWriter &writer,
+                                   const ListBaseT<MovieTrackingPlaneTrack> &plane_tracks_base)
 {
-  for (MovieTrackingPlaneTrack &plane_track : *plane_tracks_base) {
-    writer->write_struct(&plane_track);
+  for (const MovieTrackingPlaneTrack &plane_track : plane_tracks_base) {
+    writer.write_struct(&plane_track);
 
-    writer->write_pointer_array(plane_track.point_tracksnr, plane_track.point_tracks);
-    writer->write_struct_array(plane_track.markersnr, plane_track.markers);
+    writer.write_pointer_array(plane_track.point_tracksnr, plane_track.point_tracks);
+    writer.write_struct_array(plane_track.markersnr, plane_track.markers);
   }
 }
 
-static void write_movieReconstruction(BlendWriter *writer,
-                                      MovieTrackingReconstruction *reconstruction)
+static void write_movieReconstruction(BlendWriter &writer,
+                                      const MovieTrackingReconstruction &reconstruction)
 {
-  if (reconstruction->camnr) {
-    writer->write_struct_array(reconstruction->camnr, reconstruction->cameras);
+  if (reconstruction.camnr) {
+    writer.write_struct_array(reconstruction.camnr, reconstruction.cameras);
   }
 }
 
 static void movieclip_blend_write(BlendWriter *writer, ID *id, const void *id_address)
 {
-  MovieClip *clip = id_cast<MovieClip *>(id);
+  MovieClip &clip = *id_cast<MovieClip *>(id);
 
   /* Clean up, important in undo case to reduce false detection of changed datablocks. */
-  clip->anim = nullptr;
-  clip->tracking_context = nullptr;
-  clip->tracking.stats = nullptr;
+  clip.anim = nullptr;
+  clip.tracking_context = nullptr;
+  clip.tracking.stats = nullptr;
 
-  MovieTracking *tracking = &clip->tracking;
+  MovieTracking &tracking = clip.tracking;
 
-  writer->write_id_struct(id_address, clip, [](BlendStructWriter<MovieClip> &struct_writer) {
+  writer->write_id_struct(id_address, &clip, [](BlendStructWriter<MovieClip> &struct_writer) {
     struct_writer.shallow_data.runtime = {};
   });
-  BKE_id_blend_write(writer, &clip->id);
+  BKE_id_blend_write(*writer, clip.id);
 
-  for (MovieTrackingObject &object : tracking->objects) {
+  for (MovieTrackingObject &object : tracking.objects) {
     writer->write_struct(&object);
-    write_movieTracks(writer, &object.tracks);
-    write_moviePlaneTracks(writer, &object.plane_tracks);
-    write_movieReconstruction(writer, &object.reconstruction);
+    write_movieTracks(*writer, object.tracks);
+    write_moviePlaneTracks(*writer, object.plane_tracks);
+    write_movieReconstruction(*writer, object.reconstruction);
   }
 }
 
 static void direct_link_movieReconstruction(BlendDataReader *reader,
-                                            MovieTrackingReconstruction *reconstruction)
+                                            MovieTrackingReconstruction &reconstruction)
 {
-  BLO_read_array_and_validate_size(reader, &reconstruction->cameras, &reconstruction->camnr);
+  BLO_read_array_and_validate_size(reader, &reconstruction.cameras, &reconstruction.camnr);
 }
 
 static void direct_link_movieTracks(BlendDataReader *reader,
-                                    ListBaseT<MovieTrackingTrack> *tracksbase)
+                                    ListBaseT<MovieTrackingTrack> &tracksbase)
 {
   BLO_read_struct_list(reader, MovieTrackingTrack, tracksbase);
 
-  for (MovieTrackingTrack &track : *tracksbase) {
+  for (MovieTrackingTrack &track : tracksbase) {
     BLO_read_array_and_validate_size(reader, &track.markers, &track.markersnr);
   }
 }
 
-static void direct_link_moviePlaneTracks(BlendDataReader *reader,
-                                         ListBaseT<MovieTrackingPlaneTrack> *plane_tracks_base)
+static void direct_link_moviePlaneTracks(BlendDataReader &reader,
+                                         ListBaseT<MovieTrackingPlaneTrack> &plane_tracks_base)
 {
-  BLO_read_struct_list(reader, MovieTrackingPlaneTrack, plane_tracks_base);
+  BLO_read_struct_list(&reader, MovieTrackingPlaneTrack, plane_tracks_base);
 
-  for (MovieTrackingPlaneTrack &plane_track : *plane_tracks_base) {
+  for (MovieTrackingPlaneTrack &plane_track : plane_tracks_base) {
     BLO_read_pointer_array_and_validate_size(
-        reader, &plane_track.point_tracks, &plane_track.point_tracksnr);
+        &reader, &plane_track.point_tracks, &plane_track.point_tracksnr);
     for (int i = 0; i < plane_track.point_tracksnr; i++) {
       BLO_read_struct(reader, MovieTrackingTrack, &plane_track.point_tracks[i]);
     }
 
-    BLO_read_array_and_validate_size(reader, &plane_track.markers, &plane_track.markersnr);
+    BLO_read_array_and_validate_size(&reader, &plane_track.markers, &plane_track.markersnr);
   }
 }
 
 static void movieclip_blend_read_data(BlendDataReader *reader, ID *id)
 {
-  MovieClip *clip = id_cast<MovieClip *>(id);
-  MovieTracking *tracking = &clip->tracking;
+  MovieClip &clip = *id_cast<MovieClip *>(id);
+  MovieTracking &tracking = clip.tracking;
 
-  direct_link_movieTracks(reader, &tracking->tracks_legacy);
-  direct_link_moviePlaneTracks(reader, &tracking->plane_tracks_legacy);
-  direct_link_movieReconstruction(reader, &tracking->reconstruction_legacy);
+  direct_link_movieTracks(reader, tracking.tracks_legacy);
+  direct_link_moviePlaneTracks(*reader, tracking.plane_tracks_legacy);
+  direct_link_movieReconstruction(reader, tracking.reconstruction_legacy);
 
-  BLO_read_struct(reader, MovieTrackingTrack, &clip->tracking.act_track_legacy);
-  BLO_read_struct(reader, MovieTrackingPlaneTrack, &clip->tracking.act_plane_track_legacy);
+  BLO_read_struct(*reader, MovieTrackingTrack, &clip.tracking.act_track_legacy);
+  BLO_read_struct(*reader, MovieTrackingPlaneTrack, &clip.tracking.act_plane_track_legacy);
 
-  clip->anim = nullptr;
-  clip->tracking_context = nullptr;
-  clip->tracking.stats = nullptr;
+  clip.anim = nullptr;
+  clip.tracking_context = nullptr;
+  clip.tracking.stats = nullptr;
 
   /* Needed for proper versioning, will be nullptr for all newer files anyway. */
-  BLO_read_struct(reader, MovieTrackingTrack, &clip->tracking.stabilization.rot_track_legacy);
+  BLO_read_struct(*reader, MovieTrackingTrack, &clip.tracking.stabilization.rot_track_legacy);
 
-  clip->tracking.dopesheet.ok = 0;
-  clip->tracking.dopesheet.channels.clear_no_delete();
-  clip->tracking.dopesheet.coverage_segments.clear_no_delete();
+  clip.tracking.dopesheet.ok = 0;
+  clip.tracking.dopesheet.channels.clear_no_delete();
+  clip.tracking.dopesheet.coverage_segments.clear_no_delete();
 
-  BLO_read_struct_list(reader, MovieTrackingObject, &tracking->objects);
+  BLO_read_struct_list(reader, MovieTrackingObject, tracking.objects);
 
-  for (MovieTrackingObject &object : tracking->objects) {
-    direct_link_movieTracks(reader, &object.tracks);
-    direct_link_moviePlaneTracks(reader, &object.plane_tracks);
-    direct_link_movieReconstruction(reader, &object.reconstruction);
+  for (MovieTrackingObject &object : tracking.objects) {
+    direct_link_movieTracks(reader, object.tracks);
+    direct_link_moviePlaneTracks(*reader, object.plane_tracks);
+    direct_link_movieReconstruction(reader, object.reconstruction);
 
-    BLO_read_struct(reader, MovieTrackingTrack, &object.active_track);
-    BLO_read_struct(reader, MovieTrackingPlaneTrack, &object.active_plane_track);
+    BLO_read_struct(*reader, MovieTrackingTrack, &object.active_track);
+    BLO_read_struct(*reader, MovieTrackingPlaneTrack, &object.active_plane_track);
   }
 
   movie_clip_runtime_reset(clip);
@@ -334,13 +334,13 @@ static int sequence_guess_offset(const char *full_name, int head_len, ushort num
   return atoi(num);
 }
 
-static int rendersize_to_proxy(const MovieClipUser *user, int flag)
+static int rendersize_to_proxy(const MovieClipUser &user, int flag)
 {
   if ((flag & MCLIP_USE_PROXY) == 0) {
     return IMB_PROXY_NONE;
   }
 
-  switch (user->render_size) {
+  switch (user.render_size) {
     case MCLIP_PROXY_RENDER_SIZE_25:
       return IMB_PROXY_25;
 
@@ -382,7 +382,7 @@ static int rendersize_to_number(int render_size)
   return 100;
 }
 
-static void get_sequence_filepath(const MovieClip *clip,
+static void get_sequence_filepath(const MovieClip &clip,
                                   const int framenr,
                                   char filepath[FILE_MAX])
 {
@@ -390,29 +390,29 @@ static void get_sequence_filepath(const MovieClip *clip,
   char head[FILE_MAX], tail[FILE_MAX];
   int offset;
 
-  BLI_strncpy(filepath, clip->filepath, sizeof(clip->filepath));
+  BLI_strncpy(filepath, clip.filepath, sizeof(clip.filepath));
   BLI_path_sequence_decode(filepath, head, tail, &numlen);
 
   /* Movie-clips always points to first image from sequence, auto-guess offset for now.
    * Could be something smarter in the future. */
-  offset = sequence_guess_offset(clip->filepath, strlen(head), numlen);
+  offset = sequence_guess_offset(clip.filepath, strlen(head), numlen);
 
   if (numlen) {
     BLI_path_sequence_encode(MutableCStr(filepath, FILE_MAX),
                              head,
                              tail,
                              numlen,
-                             offset + framenr - clip->start_frame + clip->frame_offset);
+                             offset + framenr - clip.start_frame + clip.frame_offset);
   }
   else {
-    BLI_strncpy(filepath, clip->filepath, sizeof(clip->filepath));
+    BLI_strncpy(filepath, clip.filepath, sizeof(clip.filepath));
   }
 
-  BLI_path_abs(filepath, ID_BLEND_PATH_FROM_GLOBAL(&clip->id));
+  BLI_path_abs(filepath, ID_BLEND_PATH_FROM_GLOBAL(&clip.id));
 }
 
 /* supposed to work with sequences only */
-static void get_proxy_filepath(const MovieClip *clip,
+static void get_proxy_filepath(const MovieClip &clip,
                                int proxy_render_size,
                                bool undistorted,
                                int framenr,
@@ -420,12 +420,12 @@ static void get_proxy_filepath(const MovieClip *clip,
 {
   int size = rendersize_to_number(proxy_render_size);
   char dir[FILE_MAX], clipdir[FILE_MAX], clipfile[FILE_MAX];
-  int proxynr = framenr - clip->start_frame + 1 + clip->frame_offset;
+  int proxynr = framenr - clip.start_frame + 1 + clip.frame_offset;
 
-  BLI_path_split_dir_file(clip->filepath, clipdir, clipfile);
+  BLI_path_split_dir_file(clip.filepath, clipdir, clipfile);
 
-  if (clip->flag & MCLIP_USE_PROXY_CUSTOM_DIR) {
-    STRNCPY(dir, clip->proxy.dir);
+  if (clip.flag & MCLIP_USE_PROXY_CUSTOM_DIR) {
+    STRNCPY(dir, clip.proxy.dir);
   }
   else {
     SNPRINTF(dir, "%s" SEP_STR "BL_proxy", clipdir);
@@ -456,7 +456,7 @@ static void get_proxy_filepath(const MovieClip *clip,
 }
 
 static ImBuf *movieclip_load_sequence_file(MovieClip *clip,
-                                           const MovieClipUser *user,
+                                           const MovieClipUser &user,
                                            int framenr,
                                            int flag)
 {
@@ -465,10 +465,10 @@ static ImBuf *movieclip_load_sequence_file(MovieClip *clip,
   bool use_proxy = false;
   ColorManagedColorspaceSettings *colorspace_settings;
 
-  use_proxy = (flag & MCLIP_USE_PROXY) && user->render_size != MCLIP_PROXY_RENDER_SIZE_FULL;
+  use_proxy = (flag & MCLIP_USE_PROXY) && user.render_size != MCLIP_PROXY_RENDER_SIZE_FULL;
   if (use_proxy) {
-    int undistort = user->render_flag & MCLIP_PROXY_RENDER_UNDISTORT;
-    get_proxy_filepath(clip, user->render_size, undistort, framenr, filepath);
+    int undistort = user.render_flag & MCLIP_PROXY_RENDER_UNDISTORT;
+    get_proxy_filepath(*clip, user.render_size, undistort, framenr, filepath);
 
     /* Well, this is a bit weird, but proxies for movie sources
      * are built in the same exact color space as the input,
@@ -483,7 +483,7 @@ static ImBuf *movieclip_load_sequence_file(MovieClip *clip,
     }
   }
   else {
-    get_sequence_filepath(clip, framenr, filepath);
+    get_sequence_filepath(*clip, framenr, filepath);
     colorspace_settings = &clip->colorspace_settings;
   }
 
@@ -495,30 +495,30 @@ static ImBuf *movieclip_load_sequence_file(MovieClip *clip,
   return ibuf;
 }
 
-static void movieclip_open_anim_file(MovieClip *clip)
+static void movieclip_open_anim_file(MovieClip &clip)
 {
   char filepath_abs[FILE_MAX];
 
-  if (!clip->anim) {
-    STRNCPY(filepath_abs, clip->filepath);
-    BLI_path_abs(filepath_abs, ID_BLEND_PATH_FROM_GLOBAL(&clip->id));
+  if (!clip.anim) {
+    STRNCPY(filepath_abs, clip.filepath);
+    BLI_path_abs(filepath_abs, ID_BLEND_PATH_FROM_GLOBAL(&clip.id));
 
     /* FIXME: make several stream accessible in image editor, too */
-    clip->anim = openanim(filepath_abs, ImBufFlags::Zero, 0, false, &clip->colorspace_settings);
+    clip.anim = openanim(filepath_abs, ImBufFlags::Zero, 0, false, &clip.colorspace_settings);
 
-    if (clip->anim) {
-      if (clip->flag & MCLIP_USE_PROXY_CUSTOM_DIR) {
+    if (clip.anim) {
+      if (clip.flag & MCLIP_USE_PROXY_CUSTOM_DIR) {
         char dir[FILE_MAX];
-        STRNCPY(dir, clip->proxy.dir);
+        STRNCPY(dir, clip.proxy.dir);
         BLI_path_abs(dir, BKE_main_blendfile_path_from_global());
-        MOV_set_custom_proxy_dir(clip->anim, dir);
+        MOV_set_custom_proxy_dir(*clip.anim, dir);
       }
     }
   }
 }
 
-static ImBuf *movieclip_load_movie_file(MovieClip *clip,
-                                        const MovieClipUser *user,
+static ImBuf *movieclip_load_movie_file(MovieClip &clip,
+                                        const MovieClipUser &user,
                                         int framenr,
                                         int flag)
 {
@@ -527,41 +527,41 @@ static ImBuf *movieclip_load_movie_file(MovieClip *clip,
 
   movieclip_open_anim_file(clip);
 
-  if (clip->anim) {
-    int fra = framenr - clip->start_frame + clip->frame_offset;
+  if (clip.anim) {
+    int fra = framenr - clip.start_frame + clip.frame_offset;
 
-    ibuf = MOV_decode_frame(clip->anim, fra, IMB_Proxy_Size(proxy));
+    ibuf = MOV_decode_frame(clip.anim, fra, IMB_Proxy_Size(proxy));
   }
 
   return ibuf;
 }
 
-static void movieclip_calc_length(MovieClip *clip)
+static void movieclip_calc_length(MovieClip &clip)
 {
-  if (clip->source == MCLIP_SRC_MOVIE) {
+  if (clip.source == MCLIP_SRC_MOVIE) {
     movieclip_open_anim_file(clip);
 
-    if (clip->anim) {
-      clip->len = MOV_get_duration_frames(clip->anim);
+    if (clip.anim) {
+      clip.len = MOV_get_duration_frames(*clip.anim);
     }
   }
-  else if (clip->source == MCLIP_SRC_SEQUENCE) {
+  else if (clip.source == MCLIP_SRC_SEQUENCE) {
     ushort numlen;
     char filepath[FILE_MAX], head[FILE_MAX], tail[FILE_MAX];
 
-    BLI_path_sequence_decode(clip->filepath, head, tail, &numlen);
+    BLI_path_sequence_decode(clip.filepath, head, tail, &numlen);
 
     if (numlen == 0) {
       /* there's no number group in file name, assume it's single framed sequence */
-      clip->len = 1;
+      clip.len = 1;
     }
     else {
-      clip->len = 0;
+      clip.len = 0;
       for (;;) {
-        get_sequence_filepath(clip, clip->len + clip->start_frame, filepath);
+        get_sequence_filepath(clip, clip.len + clip.start_frame, filepath);
 
         if (BLI_exists(filepath)) {
-          clip->len++;
+          clip.len++;
         }
         else {
           break;
@@ -627,24 +627,24 @@ struct MovieClipCachePriorityData {
   int framenr;
 };
 
-static int user_frame_to_cache_frame(MovieClip *clip, int framenr)
+static int user_frame_to_cache_frame(MovieClip &clip, int framenr)
 {
   int index;
 
-  index = framenr - clip->start_frame + clip->frame_offset;
+  index = framenr - clip.start_frame + clip.frame_offset;
 
-  if (clip->source == MCLIP_SRC_SEQUENCE) {
-    if (clip->cache->sequence_offset == -1) {
+  if (clip.source == MCLIP_SRC_SEQUENCE) {
+    if (clip.cache->sequence_offset == -1) {
       ushort numlen;
       char head[FILE_MAX], tail[FILE_MAX];
 
-      BLI_path_sequence_decode(clip->filepath, head, tail, &numlen);
+      BLI_path_sequence_decode(clip.filepath, head, tail, &numlen);
 
       /* see comment in get_sequence_filepath */
-      clip->cache->sequence_offset = sequence_guess_offset(clip->filepath, strlen(head), numlen);
+      clip.cache->sequence_offset = sequence_guess_offset(clip.filepath, strlen(head), numlen);
     }
 
-    index += clip->cache->sequence_offset;
+    index += clip.cache->sequence_offset;
   }
 
   if (index < 0) {
@@ -654,67 +654,67 @@ static int user_frame_to_cache_frame(MovieClip *clip, int framenr)
   return framenr;
 }
 
-static void moviecache_keydata(void *userkey, int *framenr, int *proxy, int *render_flags)
+static void moviecache_keydata(void *userkey, int &framenr, int &proxy, int &render_flags)
 {
-  const MovieClipImBufCacheKey *key = static_cast<const MovieClipImBufCacheKey *>(userkey);
+  const MovieClipImBufCacheKey &key = *static_cast<const MovieClipImBufCacheKey *>(userkey);
 
-  *framenr = key->framenr;
-  *proxy = key->proxy;
-  *render_flags = key->render_flag;
+  framenr = key.framenr;
+  proxy = key.proxy;
+  render_flags = key.render_flag;
 }
 
 static uint movieclip_hashhash(const void *keyv)
 {
-  const MovieClipImBufCacheKey *key = static_cast<const MovieClipImBufCacheKey *>(keyv);
-  int rval = key->framenr;
+  const MovieClipImBufCacheKey &key = *static_cast<const MovieClipImBufCacheKey *>(keyv);
+  int rval = key.framenr;
 
   return rval;
 }
 
 static bool imbufcache_hashcmp(const void *av, const void *bv)
 {
-  const MovieClipImBufCacheKey *a = static_cast<const MovieClipImBufCacheKey *>(av);
-  const MovieClipImBufCacheKey *b = static_cast<const MovieClipImBufCacheKey *>(bv);
+  const MovieClipImBufCacheKey &a = *static_cast<const MovieClipImBufCacheKey *>(av);
+  const MovieClipImBufCacheKey &b = *static_cast<const MovieClipImBufCacheKey *>(bv);
 
-  return ((a->framenr != b->framenr) || (a->proxy != b->proxy) ||
-          (a->render_flag != b->render_flag));
+  return ((a.framenr != b.framenr) || (a.proxy != b.proxy) || (a.render_flag != b.render_flag));
 }
 
 static void *moviecache_getprioritydata(void *key_v)
 {
-  MovieClipImBufCacheKey *key = static_cast<MovieClipImBufCacheKey *>(key_v);
+  const MovieClipImBufCacheKey &key = *static_cast<MovieClipImBufCacheKey *>(key_v);
   MovieClipCachePriorityData *priority_data;
 
   priority_data = MEM_new_zeroed<MovieClipCachePriorityData>("movie cache clip priority data");
-  priority_data->framenr = key->framenr;
+  priority_data->framenr = key.framenr;
 
   return priority_data;
 }
 
 static int moviecache_getitempriority(void *last_userkey_v, void *priority_data_v)
 {
-  MovieClipImBufCacheKey *last_userkey = static_cast<MovieClipImBufCacheKey *>(last_userkey_v);
-  MovieClipCachePriorityData *priority_data = static_cast<MovieClipCachePriorityData *>(
+  const MovieClipImBufCacheKey &last_userkey = *static_cast<MovieClipImBufCacheKey *>(
+      last_userkey_v);
+  const MovieClipCachePriorityData &priority_data = *static_cast<MovieClipCachePriorityData *>(
       priority_data_v);
 
-  return -abs(last_userkey->framenr - priority_data->framenr);
+  return -abs(last_userkey.framenr - priority_data.framenr);
 }
 
 static void moviecache_prioritydeleter(void *priority_data_v)
 {
-  MovieClipCachePriorityData *priority_data = static_cast<MovieClipCachePriorityData *>(
+  const MovieClipCachePriorityData *priority_data = static_cast<MovieClipCachePriorityData *>(
       priority_data_v);
 
   MEM_delete(priority_data);
 }
 
-static ImBuf *get_imbuf_cache(MovieClip *clip, const MovieClipUser *user, int flag)
+static ImBuf *get_imbuf_cache(MovieClip &clip, const MovieClipUser &user, int flag)
 {
-  if (clip->cache) {
+  if (clip.cache) {
     MovieClipImBufCacheKey key;
 
-    if (!clip->cache->is_still_sequence) {
-      key.framenr = user_frame_to_cache_frame(clip, user->framenr);
+    if (!clip.cache->is_still_sequence) {
+      key.framenr = user_frame_to_cache_frame(clip, user.framenr);
     }
     else {
       key.framenr = 1;
@@ -722,74 +722,74 @@ static ImBuf *get_imbuf_cache(MovieClip *clip, const MovieClipUser *user, int fl
 
     if (flag & MCLIP_USE_PROXY) {
       key.proxy = rendersize_to_proxy(user, flag);
-      key.render_flag = user->render_flag;
+      key.render_flag = user.render_flag;
     }
     else {
       key.proxy = IMB_PROXY_NONE;
       key.render_flag = 0;
     }
 
-    return IMB_cache_get(clip->cache->imbufcache, &key, nullptr);
+    return IMB_cache_get(*clip.cache->imbufcache, &key, nullptr);
   }
 
   return nullptr;
 }
 
-static bool has_imbuf_cache(MovieClip *clip, const MovieClipUser *user, int flag)
+static bool has_imbuf_cache(MovieClip &clip, const MovieClipUser &user, int flag)
 {
-  if (clip->cache) {
+  if (clip.cache) {
     MovieClipImBufCacheKey key;
 
-    key.framenr = user_frame_to_cache_frame(clip, user->framenr);
+    key.framenr = user_frame_to_cache_frame(clip, user.framenr);
 
     if (flag & MCLIP_USE_PROXY) {
       key.proxy = rendersize_to_proxy(user, flag);
-      key.render_flag = user->render_flag;
+      key.render_flag = user.render_flag;
     }
     else {
       key.proxy = IMB_PROXY_NONE;
       key.render_flag = 0;
     }
 
-    return IMB_cache_has_frame(clip->cache->imbufcache, &key);
+    return IMB_cache_has_frame(*clip.cache->imbufcache, &key);
   }
 
   return false;
 }
 
 static bool put_imbuf_cache(
-    MovieClip *clip, const MovieClipUser *user, ImBuf *ibuf, int flag, bool destructive)
+    MovieClip &clip, const MovieClipUser &user, ImBuf *ibuf, int flag, bool destructive)
 {
   MovieClipImBufCacheKey key;
 
-  if (clip->cache == nullptr) {
+  if (clip.cache == nullptr) {
     ImBufCache *imbufcache;
 
     // char cache_name[64];
     // SNPRINTF(cache_name, "movie %s", clip->id.name);
 
-    clip->cache = MEM_new_zeroed<MovieClipCache>("movieClipCache");
+    clip.cache = MEM_new_zeroed<MovieClipCache>("movieClipCache");
 
     imbufcache = IMB_cache_create(
         "movieclip", sizeof(MovieClipImBufCacheKey), movieclip_hashhash, imbufcache_hashcmp);
 
-    IMB_cache_set_getdata_callback(imbufcache, moviecache_keydata);
-    IMB_cache_set_priority_callback(imbufcache,
+    IMB_cache_set_getdata_callback(*imbufcache, moviecache_keydata);
+    IMB_cache_set_priority_callback(*imbufcache,
                                     moviecache_getprioritydata,
                                     moviecache_getitempriority,
                                     moviecache_prioritydeleter);
 
-    clip->cache->imbufcache = imbufcache;
-    clip->cache->sequence_offset = -1;
-    if (clip->source == MCLIP_SRC_SEQUENCE) {
+    clip.cache->imbufcache = imbufcache;
+    clip.cache->sequence_offset = -1;
+    if (clip.source == MCLIP_SRC_SEQUENCE) {
       ushort numlen;
-      BLI_path_sequence_decode(clip->filepath, std::nullopt, std::nullopt, &numlen);
-      clip->cache->is_still_sequence = (numlen == 0);
+      BLI_path_sequence_decode(clip.filepath, std::nullopt, std::nullopt, &numlen);
+      clip.cache->is_still_sequence = (numlen == 0);
     }
   }
 
-  if (!clip->cache->is_still_sequence) {
-    key.framenr = user_frame_to_cache_frame(clip, user->framenr);
+  if (!clip.cache->is_still_sequence) {
+    key.framenr = user_frame_to_cache_frame(clip, user.framenr);
   }
   else {
     key.framenr = 1;
@@ -797,7 +797,7 @@ static bool put_imbuf_cache(
 
   if (flag & MCLIP_USE_PROXY) {
     key.proxy = rendersize_to_proxy(user, flag);
-    key.render_flag = user->render_flag;
+    key.render_flag = user.render_flag;
   }
   else {
     key.proxy = IMB_PROXY_NONE;
@@ -805,18 +805,18 @@ static bool put_imbuf_cache(
   }
 
   if (destructive) {
-    IMB_cache_put(clip->cache->imbufcache, &key, ibuf);
+    IMB_cache_put(*clip.cache->imbufcache, &key, ibuf);
     return true;
   }
 
-  return IMB_cache_put_if_possible(clip->cache->imbufcache, &key, ibuf);
+  return IMB_cache_put_if_possible(clip.cache->imbufcache, &key, ibuf);
 }
 
 static bool moviecache_check_free_proxy(ImBuf * /*ibuf*/, void *userkey, void * /*userdata*/)
 {
-  MovieClipImBufCacheKey *key = static_cast<MovieClipImBufCacheKey *>(userkey);
+  const MovieClipImBufCacheKey &key = *static_cast<MovieClipImBufCacheKey *>(userkey);
 
-  return !(key->proxy == IMB_PROXY_NONE && key->render_flag == 0);
+  return !(key.proxy == IMB_PROXY_NONE && key.render_flag == 0);
 }
 
 /*********************** common functions *************************/
@@ -831,7 +831,7 @@ static MovieClip *movieclip_alloc(Main *bmain, const char *name)
   return clip;
 }
 
-static void movieclip_load_get_size(MovieClip *clip)
+static void movieclip_load_get_size(MovieClip &clip)
 {
   int width, height;
   MovieClipUser user = {};
@@ -840,25 +840,25 @@ static void movieclip_load_get_size(MovieClip *clip)
   BKE_movieclip_get_size(clip, &user, &width, &height);
 
   if (!width || !height) {
-    clip->lastsize[0] = clip->lastsize[1] = IMG_SIZE_FALLBACK;
+    clip.lastsize[0] = clip.lastsize[1] = IMG_SIZE_FALLBACK;
   }
 }
 
-static void detect_clip_source(Main *bmain, MovieClip *clip)
+static void detect_clip_source(const Main *bmain, MovieClip &clip)
 {
   ImBuf *ibuf;
   char filepath[FILE_MAX];
 
-  STRNCPY(filepath, clip->filepath);
-  BLI_path_abs(filepath, ID_BLEND_PATH(bmain, &clip->id));
+  STRNCPY(filepath, clip.filepath);
+  BLI_path_abs(filepath, ID_BLEND_PATH(bmain, &clip.id));
 
   ibuf = IMB_load_image_from_filepath(filepath, ImBufFlags::ByteData | ImBufFlags::Test);
   if (ibuf) {
-    clip->source = MCLIP_SRC_SEQUENCE;
+    clip.source = MCLIP_SRC_SEQUENCE;
     IMB_freeImBuf(ibuf);
   }
   else {
-    clip->source = MCLIP_SRC_MOVIE;
+    clip.source = MCLIP_SRC_MOVIE;
   }
 }
 
@@ -884,16 +884,16 @@ MovieClip *BKE_movieclip_file_add(Main *bmain, const char *filepath)
   clip = movieclip_alloc(bmain, BLI_path_basename(filepath));
   STRNCPY(clip->filepath, filepath);
 
-  detect_clip_source(bmain, clip);
+  detect_clip_source(bmain, *clip);
 
-  movieclip_load_get_size(clip);
+  movieclip_load_get_size(*clip);
   if (clip->lastsize[0]) {
     int width = clip->lastsize[0];
 
     clip->tracking.camera.focal = 24.0f * width / clip->tracking.camera.sensor_width;
   }
 
-  movieclip_calc_length(clip);
+  movieclip_calc_length(*clip);
 
   return clip;
 }
@@ -932,26 +932,26 @@ MovieClip *BKE_movieclip_file_add_exists(Main *bmain, const char *filepath)
 }
 
 static void real_ibuf_size(
-    const MovieClip *clip, const MovieClipUser *user, const ImBuf *ibuf, int *width, int *height)
+    const MovieClip &clip, const MovieClipUser *user, const ImBuf &ibuf, int &width, int &height)
 {
-  *width = ibuf->x;
-  *height = ibuf->y;
+  width = ibuf.x;
+  height = ibuf.y;
 
-  if (clip->flag & MCLIP_USE_PROXY) {
+  if (clip.flag & MCLIP_USE_PROXY) {
     switch (user->render_size) {
       case MCLIP_PROXY_RENDER_SIZE_25:
-        (*width) *= 4;
-        (*height) *= 4;
+        (width) *= 4;
+        (height) *= 4;
         break;
 
       case MCLIP_PROXY_RENDER_SIZE_50:
-        (*width) *= 2.0f;
-        (*height) *= 2.0f;
+        (width) *= 2.0f;
+        (height) *= 2.0f;
         break;
 
       case MCLIP_PROXY_RENDER_SIZE_75:
-        *width = float(*width) * 4.0f / 3.0f;
-        *height = float(*height) * 4.0f / 3.0f;
+        width = float(width) * 4.0f / 3.0f;
+        height = float(height) * 4.0f / 3.0f;
         break;
 
       case MCLIP_PROXY_RENDER_SIZE_100:
@@ -961,34 +961,34 @@ static void real_ibuf_size(
   }
 }
 
-static ImBuf *get_undistorted_ibuf(MovieClip *clip, MovieDistortion *distortion, ImBuf *ibuf)
+static ImBuf *get_undistorted_ibuf(MovieClip *clip, MovieDistortion *distortion, ImBuf &ibuf)
 {
   ImBuf *undistibuf;
 
   if (distortion) {
     undistibuf = BKE_tracking_distortion_exec(
-        distortion, &clip->tracking, ibuf, ibuf->x, ibuf->y, 0.0f, true);
+        *distortion, clip->tracking, ibuf, ibuf.x, ibuf.y, 0.0f, true);
   }
   else {
-    undistibuf = BKE_tracking_undistort_frame(&clip->tracking, ibuf, ibuf->x, ibuf->y, 0.0f);
+    undistibuf = BKE_tracking_undistort_frame(clip->tracking, ibuf, ibuf.x, ibuf.y, 0.0f);
   }
 
-  IMB_scale(undistibuf, ibuf->x, ibuf->y, IMBScaleFilter::Box, false);
+  IMB_scale(undistibuf, ibuf.x, ibuf.y, IMBScaleFilter::Box, false);
 
   return undistibuf;
 }
 
-static bool need_undistortion_postprocess(const MovieClipUser *user, int clip_flag)
+static bool need_undistortion_postprocess(const MovieClipUser &user, int clip_flag)
 {
   bool result = false;
   const bool uses_full_frame = ((clip_flag & MCLIP_USE_PROXY) == 0) ||
-                               (user->render_size == MCLIP_PROXY_RENDER_SIZE_FULL);
+                               (user.render_size == MCLIP_PROXY_RENDER_SIZE_FULL);
   /* Only full undistorted render can be used as on-fly undistorting image. */
-  result |= uses_full_frame && (user->render_flag & MCLIP_PROXY_RENDER_UNDISTORT) != 0;
+  result |= uses_full_frame && (user.render_flag & MCLIP_PROXY_RENDER_UNDISTORT) != 0;
   return result;
 }
 
-static bool need_postprocessed_frame(const MovieClipUser *user,
+static bool need_postprocessed_frame(const MovieClipUser &user,
                                      int clip_flag,
                                      MovieClipPostprocFlag postprocess_flag)
 {
@@ -997,66 +997,66 @@ static bool need_postprocessed_frame(const MovieClipUser *user,
   return result;
 }
 
-static bool check_undistortion_cache_flags(const MovieClip *clip)
+static bool check_undistortion_cache_flags(const MovieClip &clip)
 {
-  const MovieClipCache *cache = clip->cache;
-  const MovieTrackingCamera *camera = &clip->tracking.camera;
+  const MovieClipCache &cache = *clip.cache;
+  const MovieTrackingCamera &camera = clip.tracking.camera;
 
-  if (camera->focal != cache->postprocessed.focal_length) {
+  if (camera.focal != cache.postprocessed.focal_length) {
     return false;
   }
 
   /* check for distortion model changes */
-  if (!equals_v2v2(camera->principal_point, cache->postprocessed.principal_point)) {
+  if (!equals_v2v2(camera.principal_point, cache.postprocessed.principal_point)) {
     return false;
   }
 
-  if (camera->distortion_model != cache->postprocessed.distortion_model) {
+  if (camera.distortion_model != cache.postprocessed.distortion_model) {
     return false;
   }
 
-  if (!equals_v3v3(&camera->k1, cache->postprocessed.polynomial_k)) {
+  if (!equals_v3v3(&camera.k1, cache.postprocessed.polynomial_k)) {
     return false;
   }
 
-  if (!equals_v2v2(&camera->division_k1, cache->postprocessed.division_k)) {
+  if (!equals_v2v2(&camera.division_k1, cache.postprocessed.division_k)) {
     return false;
   }
 
-  if (!equals_v2v2(&camera->nuke_k1, cache->postprocessed.nuke_k)) {
+  if (!equals_v2v2(&camera.nuke_k1, cache.postprocessed.nuke_k)) {
     return false;
   }
-  if (!equals_v2v2(&camera->nuke_p1, cache->postprocessed.nuke_p)) {
+  if (!equals_v2v2(&camera.nuke_p1, cache.postprocessed.nuke_p)) {
     return false;
   }
 
-  if (!equals_v4v4(&camera->brown_k1, cache->postprocessed.brown_k)) {
+  if (!equals_v4v4(&camera.brown_k1, cache.postprocessed.brown_k)) {
     return false;
   }
-  if (!equals_v2v2(&camera->brown_p1, cache->postprocessed.brown_p)) {
+  if (!equals_v2v2(&camera.brown_p1, cache.postprocessed.brown_p)) {
     return false;
   }
 
   return true;
 }
 
-static ImBuf *get_postprocessed_cached_frame(const MovieClip *clip,
-                                             const MovieClipUser *user,
+static ImBuf *get_postprocessed_cached_frame(const MovieClip &clip,
+                                             const MovieClipUser &user,
                                              int flag,
                                              MovieClipPostprocFlag postprocess_flag)
 {
-  const MovieClipCache *cache = clip->cache;
-  int framenr = user->framenr;
+  const MovieClipCache *cache = clip.cache;
+  int framenr = user.framenr;
   short proxy = IMB_PROXY_NONE;
   int render_flag = 0;
 
   if (flag & MCLIP_USE_PROXY) {
     proxy = rendersize_to_proxy(user, flag);
-    render_flag = user->render_flag;
+    render_flag = user.render_flag;
   }
 
   /* no cache or no cached postprocessed image */
-  if (!clip->cache || !clip->cache->postprocessed.ibuf) {
+  if (!clip.cache || !clip.cache->postprocessed.ibuf) {
     return nullptr;
   }
 
@@ -1083,13 +1083,13 @@ static ImBuf *get_postprocessed_cached_frame(const MovieClip *clip,
     return nullptr;
   }
 
-  IMB_refImBuf(cache->postprocessed.ibuf);
+  IMB_refImBuf(*cache->postprocessed.ibuf);
 
   return cache->postprocessed.ibuf;
 }
 
 static ImBuf *postprocess_frame(MovieClip *clip,
-                                const MovieClipUser *user,
+                                const MovieClipUser &user,
                                 ImBuf *ibuf,
                                 int flag,
                                 MovieClipPostprocFlag postprocess_flag)
@@ -1097,7 +1097,7 @@ static ImBuf *postprocess_frame(MovieClip *clip,
   ImBuf *postproc_ibuf = nullptr;
 
   if (need_undistortion_postprocess(user, flag)) {
-    postproc_ibuf = get_undistorted_ibuf(clip, nullptr, ibuf);
+    postproc_ibuf = get_undistorted_ibuf(clip, nullptr, *ibuf);
   }
   else {
     postproc_ibuf = IMB_dupImBuf(ibuf);
@@ -1117,60 +1117,60 @@ static ImBuf *postprocess_frame(MovieClip *clip,
   return postproc_ibuf;
 }
 
-static void put_postprocessed_frame_to_cache(MovieClip *clip,
-                                             const MovieClipUser *user,
-                                             ImBuf *ibuf,
+static void put_postprocessed_frame_to_cache(MovieClip &clip,
+                                             const MovieClipUser &user,
+                                             ImBuf &ibuf,
                                              int flag,
                                              MovieClipPostprocFlag postprocess_flag)
 {
-  MovieClipCache *cache = clip->cache;
-  MovieTrackingCamera *camera = &clip->tracking.camera;
+  MovieClipCache &cache = *clip.cache;
+  const MovieTrackingCamera &camera = clip.tracking.camera;
 
-  cache->postprocessed.framenr = user->framenr;
-  cache->postprocessed.flag = postprocess_flag;
+  cache.postprocessed.framenr = user.framenr;
+  cache.postprocessed.flag = postprocess_flag;
 
   if (flag & MCLIP_USE_PROXY) {
-    cache->postprocessed.proxy = rendersize_to_proxy(user, flag);
-    cache->postprocessed.render_flag = user->render_flag;
+    cache.postprocessed.proxy = rendersize_to_proxy(user, flag);
+    cache.postprocessed.render_flag = user.render_flag;
   }
   else {
-    cache->postprocessed.proxy = IMB_PROXY_NONE;
-    cache->postprocessed.render_flag = 0;
+    cache.postprocessed.proxy = IMB_PROXY_NONE;
+    cache.postprocessed.render_flag = 0;
   }
 
   if (need_undistortion_postprocess(user, flag)) {
-    cache->postprocessed.distortion_model = camera->distortion_model;
-    cache->postprocessed.focal_length = camera->focal;
-    copy_v2_v2(cache->postprocessed.principal_point, camera->principal_point);
-    copy_v3_v3(cache->postprocessed.polynomial_k, &camera->k1);
-    copy_v2_v2(cache->postprocessed.division_k, &camera->division_k1);
-    copy_v2_v2(cache->postprocessed.nuke_k, &camera->nuke_k1);
-    copy_v2_v2(cache->postprocessed.nuke_p, &camera->nuke_p1);
-    copy_v4_v4(cache->postprocessed.brown_k, &camera->brown_k1);
-    copy_v2_v2(cache->postprocessed.brown_p, &camera->brown_p1);
-    cache->postprocessed.undistortion_used = true;
+    cache.postprocessed.distortion_model = camera.distortion_model;
+    cache.postprocessed.focal_length = camera.focal;
+    copy_v2_v2(cache.postprocessed.principal_point, camera.principal_point);
+    copy_v3_v3(cache.postprocessed.polynomial_k, &camera.k1);
+    copy_v2_v2(cache.postprocessed.division_k, &camera.division_k1);
+    copy_v2_v2(cache.postprocessed.nuke_k, &camera.nuke_k1);
+    copy_v2_v2(cache.postprocessed.nuke_p, &camera.nuke_p1);
+    copy_v4_v4(cache.postprocessed.brown_k, &camera.brown_k1);
+    copy_v2_v2(cache.postprocessed.brown_p, &camera.brown_p1);
+    cache.postprocessed.undistortion_used = true;
   }
   else {
-    cache->postprocessed.undistortion_used = false;
+    cache.postprocessed.undistortion_used = false;
   }
 
   IMB_refImBuf(ibuf);
 
-  if (cache->postprocessed.ibuf) {
-    IMB_freeImBuf(cache->postprocessed.ibuf);
+  if (cache.postprocessed.ibuf) {
+    IMB_freeImBuf(cache.postprocessed.ibuf);
   }
 
-  cache->postprocessed.ibuf = ibuf;
+  cache.postprocessed.ibuf = &ibuf;
 }
 
 static ImBuf *movieclip_get_postprocessed_ibuf(MovieClip *clip,
-                                               const MovieClipUser *user,
+                                               const MovieClipUser &user,
                                                int flag,
                                                MovieClipPostprocFlag postprocess_flag,
                                                MovieClipCacheFlag cache_flag)
 {
   ImBuf *ibuf = nullptr;
-  int framenr = user->framenr;
+  int framenr = user.framenr;
   bool need_postprocess = false;
 
   /* cache isn't threadsafe itself and also loading of movies
@@ -1179,7 +1179,7 @@ static ImBuf *movieclip_get_postprocessed_ibuf(MovieClip *clip,
 
   /* try to obtain cached postprocessed frame first */
   if (need_postprocessed_frame(user, flag, postprocess_flag)) {
-    ibuf = get_postprocessed_cached_frame(clip, user, flag, postprocess_flag);
+    ibuf = get_postprocessed_cached_frame(*clip, user, flag, postprocess_flag);
 
     if (!ibuf) {
       need_postprocess = true;
@@ -1187,30 +1187,30 @@ static ImBuf *movieclip_get_postprocessed_ibuf(MovieClip *clip,
   }
 
   if (!ibuf) {
-    ibuf = get_imbuf_cache(clip, user, flag);
+    ibuf = get_imbuf_cache(*clip, user, flag);
   }
 
   if (!ibuf) {
     bool use_sequence = false;
 
     /* undistorted proxies for movies should be read as image sequence */
-    use_sequence = (user->render_flag & MCLIP_PROXY_RENDER_UNDISTORT) &&
-                   (user->render_size != MCLIP_PROXY_RENDER_SIZE_FULL);
+    use_sequence = (user.render_flag & MCLIP_PROXY_RENDER_UNDISTORT) &&
+                   (user.render_size != MCLIP_PROXY_RENDER_SIZE_FULL);
 
     if (clip->source == MCLIP_SRC_SEQUENCE || use_sequence) {
       ibuf = movieclip_load_sequence_file(clip, user, framenr, flag);
     }
     else {
-      ibuf = movieclip_load_movie_file(clip, user, framenr, flag);
+      ibuf = movieclip_load_movie_file(*clip, user, framenr, flag);
     }
 
     if (ibuf && !flag_is_set(cache_flag, MovieClipCacheFlag::SkipCache)) {
-      put_imbuf_cache(clip, user, ibuf, flag, true);
+      put_imbuf_cache(*clip, user, ibuf, flag, true);
     }
   }
 
   if (ibuf) {
-    real_ibuf_size(clip, user, ibuf, &clip->lastsize[0], &clip->lastsize[1]);
+    real_ibuf_size(*clip, &user, *ibuf, clip->lastsize[0], clip->lastsize[1]);
 
     /* Post-process frame and put to cache if needed. */
     if (need_postprocess) {
@@ -1218,7 +1218,7 @@ static ImBuf *movieclip_get_postprocessed_ibuf(MovieClip *clip,
       ibuf = postprocess_frame(clip, user, tmpibuf, flag, postprocess_flag);
       IMB_freeImBuf(tmpibuf);
       if (ibuf && !flag_is_set(cache_flag, MovieClipCacheFlag::SkipCache)) {
-        put_postprocessed_frame_to_cache(clip, user, ibuf, flag, postprocess_flag);
+        put_postprocessed_frame_to_cache(*clip, user, *ibuf, flag, postprocess_flag);
       }
     }
   }
@@ -1226,27 +1226,27 @@ static ImBuf *movieclip_get_postprocessed_ibuf(MovieClip *clip,
   BLI_thread_unlock(LOCK_MOVIECLIP);
 
   /* Fallback render in case proxies are not enabled or built */
-  if (!ibuf && user->render_flag & MCLIP_PROXY_RENDER_USE_FALLBACK_RENDER &&
-      user->render_size != MCLIP_PROXY_RENDER_SIZE_FULL)
+  if (!ibuf && user.render_flag & MCLIP_PROXY_RENDER_USE_FALLBACK_RENDER &&
+      user.render_size != MCLIP_PROXY_RENDER_SIZE_FULL)
   {
-    MovieClipUser user_fallback = *user;
+    MovieClipUser user_fallback = user;
     user_fallback.render_size = MCLIP_PROXY_RENDER_SIZE_FULL;
 
     ibuf = movieclip_get_postprocessed_ibuf(
-        clip, &user_fallback, flag, postprocess_flag, cache_flag);
+        clip, user_fallback, flag, postprocess_flag, cache_flag);
   }
 
   return ibuf;
 }
 
-ImBuf *BKE_movieclip_get_ibuf(MovieClip *clip, const MovieClipUser *user)
+ImBuf *BKE_movieclip_get_ibuf(MovieClip &clip, const MovieClipUser &user)
 {
   return BKE_movieclip_get_ibuf_flag(
-      clip, user, MovieClipFlag(clip->flag), MovieClipCacheFlag::None);
+      &clip, user, MovieClipFlag(clip.flag), MovieClipCacheFlag::None);
 }
 
 ImBuf *BKE_movieclip_get_ibuf_flag(MovieClip *clip,
-                                   const MovieClipUser *user,
+                                   const MovieClipUser &user,
                                    const MovieClipFlag flag,
                                    const MovieClipCacheFlag cache_flag)
 {
@@ -1254,131 +1254,131 @@ ImBuf *BKE_movieclip_get_ibuf_flag(MovieClip *clip,
       clip, user, flag, MovieClipPostprocFlag::None, cache_flag);
 }
 
-ImBuf *BKE_movieclip_get_postprocessed_ibuf(MovieClip *clip,
-                                            const MovieClipUser *user,
+ImBuf *BKE_movieclip_get_postprocessed_ibuf(MovieClip &clip,
+                                            const MovieClipUser &user,
                                             const MovieClipPostprocFlag postprocess_flag)
 {
   return movieclip_get_postprocessed_ibuf(
-      clip, user, clip->flag, postprocess_flag, MovieClipCacheFlag::None);
+      &clip, user, clip.flag, postprocess_flag, MovieClipCacheFlag::None);
 }
 
-static ImBuf *get_stable_cached_frame(MovieClip *clip,
-                                      const MovieClipUser *user,
-                                      ImBuf *reference_ibuf,
+static ImBuf *get_stable_cached_frame(MovieClip &clip,
+                                      const MovieClipUser &user,
+                                      const ImBuf *reference_ibuf,
                                       const int framenr,
                                       const MovieClipPostprocFlag postprocess_flag)
 {
-  MovieClipCache *cache = clip->cache;
-  MovieTracking *tracking = &clip->tracking;
+  MovieClipCache &cache = *clip.cache;
+  const MovieTracking &tracking = clip.tracking;
   ImBuf *stableibuf;
   float tloc[2], tscale, tangle;
   short proxy = IMB_PROXY_NONE;
   int render_flag = 0;
   int clip_framenr = BKE_movieclip_remap_scene_to_clip_frame(clip, framenr);
 
-  if (clip->flag & MCLIP_USE_PROXY) {
-    proxy = rendersize_to_proxy(user, clip->flag);
-    render_flag = user->render_flag;
+  if (clip.flag & MCLIP_USE_PROXY) {
+    proxy = rendersize_to_proxy(user, clip.flag);
+    render_flag = user.render_flag;
   }
 
   /* there's no cached frame or it was calculated for another frame */
-  if (!cache->stabilized.ibuf || cache->stabilized.framenr != framenr) {
+  if (!cache.stabilized.ibuf || cache.stabilized.framenr != framenr) {
     return nullptr;
   }
 
-  if (cache->stabilized.reference_ibuf != reference_ibuf) {
+  if (cache.stabilized.reference_ibuf != reference_ibuf) {
     return nullptr;
   }
 
   /* cached ibuf used different proxy settings */
-  if (cache->stabilized.render_flag != render_flag || cache->stabilized.proxy != proxy) {
+  if (cache.stabilized.render_flag != render_flag || cache.stabilized.proxy != proxy) {
     return nullptr;
   }
 
-  if (cache->stabilized.postprocess_flag != postprocess_flag) {
+  if (cache.stabilized.postprocess_flag != postprocess_flag) {
     return nullptr;
   }
 
   /* stabilization also depends on pixel aspect ratio */
-  if (cache->stabilized.aspect != tracking->camera.pixel_aspect) {
+  if (cache.stabilized.aspect != tracking.camera.pixel_aspect) {
     return nullptr;
   }
 
-  if (cache->stabilized.filter != tracking->stabilization.filter) {
+  if (cache.stabilized.filter != tracking.stabilization.filter) {
     return nullptr;
   }
 
-  stableibuf = cache->stabilized.ibuf;
+  stableibuf = cache.stabilized.ibuf;
 
   BKE_tracking_stabilization_data_get(
-      clip, clip_framenr, stableibuf->x, stableibuf->y, tloc, &tscale, &tangle);
+      clip, clip_framenr, stableibuf->x, stableibuf->y, tloc, tscale, tangle);
 
   /* check for stabilization parameters */
-  if (tscale != cache->stabilized.scale || tangle != cache->stabilized.angle ||
-      !equals_v2v2(tloc, cache->stabilized.loc))
+  if (tscale != cache.stabilized.scale || tangle != cache.stabilized.angle ||
+      !equals_v2v2(tloc, cache.stabilized.loc))
   {
     return nullptr;
   }
 
-  IMB_refImBuf(stableibuf);
+  IMB_refImBuf(*stableibuf);
 
   return stableibuf;
 }
 
-static ImBuf *put_stabilized_frame_to_cache(MovieClip *clip,
-                                            const MovieClipUser *user,
-                                            ImBuf *ibuf,
+static ImBuf *put_stabilized_frame_to_cache(MovieClip &clip,
+                                            const MovieClipUser &user,
+                                            ImBuf &ibuf,
                                             const int framenr,
                                             const MovieClipPostprocFlag postprocess_flag)
 {
-  MovieClipCache *cache = clip->cache;
-  MovieTracking *tracking = &clip->tracking;
+  MovieClipCache &cache = *clip.cache;
+  const MovieTracking &tracking = clip.tracking;
   ImBuf *stableibuf;
   float tloc[2], tscale, tangle;
   int clip_framenr = BKE_movieclip_remap_scene_to_clip_frame(clip, framenr);
 
   stableibuf = BKE_tracking_stabilize_frame(clip, clip_framenr, ibuf, tloc, &tscale, &tangle);
 
-  copy_v2_v2(cache->stabilized.loc, tloc);
+  copy_v2_v2(cache.stabilized.loc, tloc);
 
-  cache->stabilized.reference_ibuf = ibuf;
-  cache->stabilized.scale = tscale;
-  cache->stabilized.angle = tangle;
-  cache->stabilized.framenr = framenr;
-  cache->stabilized.aspect = tracking->camera.pixel_aspect;
-  cache->stabilized.filter = tracking->stabilization.filter;
+  cache.stabilized.reference_ibuf = &ibuf;
+  cache.stabilized.scale = tscale;
+  cache.stabilized.angle = tangle;
+  cache.stabilized.framenr = framenr;
+  cache.stabilized.aspect = tracking.camera.pixel_aspect;
+  cache.stabilized.filter = tracking.stabilization.filter;
 
-  if (clip->flag & MCLIP_USE_PROXY) {
-    cache->stabilized.proxy = rendersize_to_proxy(user, clip->flag);
-    cache->stabilized.render_flag = user->render_flag;
+  if (clip.flag & MCLIP_USE_PROXY) {
+    cache.stabilized.proxy = rendersize_to_proxy(user, clip.flag);
+    cache.stabilized.render_flag = user.render_flag;
   }
   else {
-    cache->stabilized.proxy = IMB_PROXY_NONE;
-    cache->stabilized.render_flag = 0;
+    cache.stabilized.proxy = IMB_PROXY_NONE;
+    cache.stabilized.render_flag = 0;
   }
 
-  cache->stabilized.postprocess_flag = postprocess_flag;
+  cache.stabilized.postprocess_flag = postprocess_flag;
 
-  if (cache->stabilized.ibuf) {
-    IMB_freeImBuf(cache->stabilized.ibuf);
+  if (cache.stabilized.ibuf) {
+    IMB_freeImBuf(cache.stabilized.ibuf);
   }
 
-  cache->stabilized.ibuf = stableibuf;
+  cache.stabilized.ibuf = stableibuf;
 
-  IMB_refImBuf(stableibuf);
+  IMB_refImBuf(*stableibuf);
 
   return stableibuf;
 }
 
-ImBuf *BKE_movieclip_get_stable_ibuf(MovieClip *clip,
-                                     const MovieClipUser *user,
+ImBuf *BKE_movieclip_get_stable_ibuf(MovieClip &clip,
+                                     const MovieClipUser &user,
                                      const MovieClipPostprocFlag postprocess_flag,
                                      float r_loc[2],
                                      float *r_scale,
                                      float *r_angle)
 {
   ImBuf *ibuf, *stableibuf = nullptr;
-  int framenr = user->framenr;
+  int framenr = user.framenr;
 
   ibuf = BKE_movieclip_get_postprocessed_ibuf(clip, user, postprocess_flag);
 
@@ -1386,13 +1386,13 @@ ImBuf *BKE_movieclip_get_stable_ibuf(MovieClip *clip,
     return nullptr;
   }
 
-  if (clip->tracking.stabilization.flag & TRACKING_2D_STABILIZATION) {
-    MovieClipCache *cache = clip->cache;
+  if (clip.tracking.stabilization.flag & TRACKING_2D_STABILIZATION) {
+    const MovieClipCache *cache = clip.cache;
 
     stableibuf = get_stable_cached_frame(clip, user, ibuf, framenr, postprocess_flag);
 
     if (!stableibuf) {
-      stableibuf = put_stabilized_frame_to_cache(clip, user, ibuf, framenr, postprocess_flag);
+      stableibuf = put_stabilized_frame_to_cache(clip, user, *ibuf, framenr, postprocess_flag);
     }
 
     if (r_loc) {
@@ -1431,7 +1431,7 @@ ImBuf *BKE_movieclip_get_stable_ibuf(MovieClip *clip,
   return ibuf;
 }
 
-bool BKE_movieclip_has_frame(MovieClip *clip, const MovieClipUser *user)
+bool BKE_movieclip_has_frame(MovieClip &clip, const MovieClipUser &user)
 {
   ImBuf *ibuf = BKE_movieclip_get_ibuf(clip, user);
 
@@ -1443,25 +1443,25 @@ bool BKE_movieclip_has_frame(MovieClip *clip, const MovieClipUser *user)
   return false;
 }
 
-void BKE_movieclip_get_size(MovieClip *clip,
+void BKE_movieclip_get_size(MovieClip &clip,
                             const MovieClipUser *user,
                             int *r_width,
                             int *r_height)
 {
   /* TODO(sergey): Support reading sequences of different resolution. */
-  if (clip->lastsize[0] != 0 && clip->lastsize[1] != 0) {
-    *r_width = clip->lastsize[0];
-    *r_height = clip->lastsize[1];
+  if (clip.lastsize[0] != 0 && clip.lastsize[1] != 0) {
+    *r_width = clip.lastsize[0];
+    *r_height = clip.lastsize[1];
   }
   else {
-    ImBuf *ibuf = BKE_movieclip_get_ibuf(clip, user);
+    ImBuf *ibuf = BKE_movieclip_get_ibuf(clip, *user);
 
     if (ibuf && ibuf->x && ibuf->y) {
-      real_ibuf_size(clip, user, ibuf, r_width, r_height);
+      real_ibuf_size(clip, user, *ibuf, *r_width, *r_height);
     }
     else {
-      *r_width = clip->lastsize[0];
-      *r_height = clip->lastsize[1];
+      *r_width = clip.lastsize[0];
+      *r_height = clip.lastsize[1];
     }
 
     if (ibuf) {
@@ -1469,7 +1469,7 @@ void BKE_movieclip_get_size(MovieClip *clip,
     }
   }
 }
-void BKE_movieclip_get_size_fl(MovieClip *clip, const MovieClipUser *user, float r_size[2])
+void BKE_movieclip_get_size_fl(MovieClip &clip, const MovieClipUser *user, float r_size[2])
 {
   int width, height;
   BKE_movieclip_get_size(clip, user, &width, &height);
@@ -1478,84 +1478,84 @@ void BKE_movieclip_get_size_fl(MovieClip *clip, const MovieClipUser *user, float
   r_size[1] = float(height);
 }
 
-int BKE_movieclip_get_duration(MovieClip *clip)
+int BKE_movieclip_get_duration(MovieClip &clip)
 {
-  if (!clip->len) {
+  if (!clip.len) {
     movieclip_calc_length(clip);
   }
 
-  return clip->len;
+  return clip.len;
 }
 
-float BKE_movieclip_get_fps(MovieClip *clip)
+float BKE_movieclip_get_fps(MovieClip &clip)
 {
-  if (clip->source != MCLIP_SRC_MOVIE) {
+  if (clip.source != MCLIP_SRC_MOVIE) {
     return 0.0f;
   }
   movieclip_open_anim_file(clip);
-  if (clip->anim == nullptr) {
+  if (clip.anim == nullptr) {
     return 0.0f;
   }
-  return MOV_get_fps(clip->anim);
+  return MOV_get_fps(*clip.anim);
 }
 
-void BKE_movieclip_get_aspect(MovieClip *clip, float *aspx, float *aspy)
+void BKE_movieclip_get_aspect(const MovieClip &clip, float &aspx, float &aspy)
 {
-  *aspx = 1.0;
+  aspx = 1.0;
 
   /* x is always 1 */
-  *aspy = clip->aspy / clip->aspx / clip->tracking.camera.pixel_aspect;
+  aspy = clip.aspy / clip.aspx / clip.tracking.camera.pixel_aspect;
 }
 
-void BKE_movieclip_get_cache_segments(MovieClip *clip,
-                                      const MovieClipUser *user,
-                                      int *r_totseg,
+void BKE_movieclip_get_cache_segments(MovieClip &clip,
+                                      const MovieClipUser &user,
+                                      int &r_totseg,
                                       int **r_points)
 {
-  *r_totseg = 0;
+  r_totseg = 0;
   *r_points = nullptr;
 
-  if (clip->cache) {
-    int proxy = rendersize_to_proxy(user, clip->flag);
+  if (clip.cache) {
+    int proxy = rendersize_to_proxy(user, clip.flag);
 
     BLI_thread_lock(LOCK_MOVIECLIP);
     IMB_cache_get_cache_segments(
-        clip->cache->imbufcache, proxy, user->render_flag, r_totseg, r_points);
+        *clip.cache->imbufcache, proxy, user.render_flag, r_totseg, r_points);
     BLI_thread_unlock(LOCK_MOVIECLIP);
   }
 }
 
-void BKE_movieclip_user_set_frame(MovieClipUser *user, int framenr)
+void BKE_movieclip_user_set_frame(MovieClipUser &user, int framenr)
 {
   /* TODO: clamp framenr here? */
 
-  user->framenr = framenr;
+  user.framenr = framenr;
 }
 
-static void free_buffers(MovieClip *clip)
+static void free_buffers(MovieClip &clip)
 {
-  if (clip->cache) {
-    IMB_cache_free(clip->cache->imbufcache);
+  if (clip.cache) {
+    IMB_cache_free(*clip.cache->imbufcache);
 
-    if (clip->cache->postprocessed.ibuf) {
-      IMB_freeImBuf(clip->cache->postprocessed.ibuf);
+    if (clip.cache->postprocessed.ibuf) {
+      IMB_freeImBuf(clip.cache->postprocessed.ibuf);
     }
 
-    if (clip->cache->stabilized.ibuf) {
-      IMB_freeImBuf(clip->cache->stabilized.ibuf);
+    if (clip.cache->stabilized.ibuf) {
+      IMB_freeImBuf(clip.cache->stabilized.ibuf);
     }
 
-    MEM_delete(clip->cache);
-    clip->cache = nullptr;
+    MEM_delete(clip.cache);
+    clip.cache = nullptr;
   }
 
-  if (clip->anim) {
-    MOV_close(clip->anim);
-    clip->anim = nullptr;
+  if (clip.anim) {
+    MOV_close(clip.anim);
+    clip.anim = nullptr;
   }
 
   MovieClip_RuntimeGPUTexture *tex;
-  for (tex = clip->runtime.gputextures.first(); tex;
+  for (tex = clip.runtime.gputextures.first(); tex;
        tex = static_cast<MovieClip_RuntimeGPUTexture *>(tex->next))
   {
     if (tex->gputexture != nullptr) {
@@ -1563,115 +1563,115 @@ static void free_buffers(MovieClip *clip)
       tex->gputexture = nullptr;
     }
   }
-  clip->runtime.gputextures.free_no_destruct();
+  clip.runtime.gputextures.free_no_destruct();
 }
 
-void BKE_movieclip_clear_cache(MovieClip *clip)
+void BKE_movieclip_clear_cache(MovieClip &clip)
 {
   free_buffers(clip);
 }
 
-void BKE_movieclip_clear_proxy_cache(MovieClip *clip)
+void BKE_movieclip_clear_proxy_cache(MovieClip &clip)
 {
-  if (clip->cache && clip->cache->imbufcache) {
-    IMB_cache_cleanup(clip->cache->imbufcache, moviecache_check_free_proxy, nullptr);
+  if (clip.cache && clip.cache->imbufcache) {
+    IMB_cache_cleanup(*clip.cache->imbufcache, moviecache_check_free_proxy, nullptr);
   }
 }
 
-void BKE_movieclip_reload(Main *bmain, MovieClip *clip)
+void BKE_movieclip_reload(Main &bmain, MovieClip &clip)
 {
   /* clear cache */
   free_buffers(clip);
 
   /* update clip source */
-  detect_clip_source(bmain, clip);
+  detect_clip_source(&bmain, clip);
 
   /* Tag for re-calculation of the actual size. */
-  clip->lastsize[0] = clip->lastsize[1] = 0;
+  clip.lastsize[0] = clip.lastsize[1] = 0;
 
   movieclip_load_get_size(clip);
   movieclip_calc_length(clip);
 
-  BKE_ntree_update_tag_id_changed(bmain, &clip->id);
+  BKE_ntree_update_tag_id_changed(bmain, &clip.id);
 }
 
 void BKE_movieclip_update_scopes(MovieClip *clip,
-                                 const MovieClipUser *user,
-                                 MovieClipScopes *scopes)
+                                 const MovieClipUser &user,
+                                 MovieClipScopes &scopes)
 {
-  if (scopes->ok) {
+  if (scopes.ok) {
     return;
   }
 
-  if (scopes->track_preview) {
-    IMB_freeImBuf(scopes->track_preview);
-    scopes->track_preview = nullptr;
+  if (scopes.track_preview) {
+    IMB_freeImBuf(scopes.track_preview);
+    scopes.track_preview = nullptr;
   }
 
-  if (scopes->track_search) {
-    IMB_freeImBuf(scopes->track_search);
-    scopes->track_search = nullptr;
+  if (scopes.track_search) {
+    IMB_freeImBuf(scopes.track_search);
+    scopes.track_search = nullptr;
   }
 
-  scopes->marker = nullptr;
-  scopes->track = nullptr;
-  scopes->track_locked = true;
+  scopes.marker = nullptr;
+  scopes.track = nullptr;
+  scopes.track_locked = true;
 
-  scopes->scene_framenr = user->framenr;
-  scopes->ok = true;
+  scopes.scene_framenr = user.framenr;
+  scopes.ok = true;
 
   if (clip == nullptr) {
     return;
   }
 
-  const MovieTrackingObject *tracking_object = BKE_tracking_object_get_active(&clip->tracking);
-  MovieTrackingTrack *track = tracking_object->active_track;
+  const MovieTrackingObject &tracking_object = *BKE_tracking_object_get_active(clip->tracking);
+  MovieTrackingTrack *track = tracking_object.active_track;
   if (track == nullptr) {
     return;
   }
 
-  const int framenr = BKE_movieclip_remap_scene_to_clip_frame(clip, user->framenr);
-  MovieTrackingMarker *marker = BKE_tracking_marker_get(track, framenr);
+  const int framenr = BKE_movieclip_remap_scene_to_clip_frame(*clip, user.framenr);
+  MovieTrackingMarker &marker = *BKE_tracking_marker_get(*track, framenr);
 
-  scopes->marker = marker;
-  scopes->track = track;
+  scopes.marker = &marker;
+  scopes.track = track;
 
-  if (marker->flag & MARKER_DISABLED) {
-    scopes->track_disabled = true;
+  if (marker.flag & MARKER_DISABLED) {
+    scopes.track_disabled = true;
   }
   else {
-    ImBuf *ibuf = BKE_movieclip_get_ibuf(clip, user);
+    ImBuf *ibuf = BKE_movieclip_get_ibuf(*clip, user);
 
-    scopes->track_disabled = false;
+    scopes.track_disabled = false;
 
     if (ibuf && (ibuf->byte_data() || ibuf->float_data())) {
-      MovieTrackingMarker undist_marker = *marker;
+      MovieTrackingMarker undist_marker = marker;
 
-      if (user->render_flag & MCLIP_PROXY_RENDER_UNDISTORT) {
+      if (user.render_flag & MCLIP_PROXY_RENDER_UNDISTORT) {
         int width, height;
         float aspy = 1.0f / clip->tracking.camera.pixel_aspect;
 
-        BKE_movieclip_get_size(clip, user, &width, &height);
+        BKE_movieclip_get_size(*clip, &user, &width, &height);
 
         undist_marker.pos[0] *= width;
         undist_marker.pos[1] *= height * aspy;
 
         BKE_tracking_undistort_v2(
-            &clip->tracking, width, height, undist_marker.pos, undist_marker.pos);
+            clip->tracking, width, height, undist_marker.pos, undist_marker.pos);
 
         undist_marker.pos[0] /= width;
         undist_marker.pos[1] /= height * aspy;
       }
 
-      scopes->track_search = BKE_tracking_get_search_imbuf(
-          ibuf, track, &undist_marker, true, true);
+      scopes.track_search = BKE_tracking_get_search_imbuf(
+          *ibuf, *track, undist_marker, true, true);
 
-      scopes->undist_marker = undist_marker;
+      scopes.undist_marker = undist_marker;
 
-      scopes->frame_width = ibuf->x;
-      scopes->frame_height = ibuf->y;
+      scopes.frame_width = ibuf->x;
+      scopes.frame_height = ibuf->y;
 
-      scopes->use_track_mask = (track->flag & TRACK_PREVIEW_ALPHA) != 0;
+      scopes.use_track_mask = (track->flag & TRACK_PREVIEW_ALPHA) != 0;
     }
 
     IMB_freeImBuf(ibuf);
@@ -1680,20 +1680,20 @@ void BKE_movieclip_update_scopes(MovieClip *clip,
   if ((track->flag & TRACK_LOCKED) == 0) {
     float pat_min[2], pat_max[2];
 
-    scopes->track_locked = false;
+    scopes.track_locked = false;
 
     /* XXX: would work fine with non-transformed patterns, but would likely fail
      *      with transformed patterns, but that would be easier to debug when
      *      we'll have real pattern sampling (at least to test) */
     BKE_tracking_marker_pattern_minmax(marker, pat_min, pat_max);
 
-    scopes->slide_scale[0] = pat_max[0] - pat_min[0];
-    scopes->slide_scale[1] = pat_max[1] - pat_min[1];
+    scopes.slide_scale[0] = pat_max[0] - pat_min[0];
+    scopes.slide_scale[1] = pat_max[1] - pat_min[1];
   }
 }
 
-static void movieclip_build_proxy_ibuf(const MovieClip *clip,
-                                       const ImBuf *ibuf,
+static void movieclip_build_proxy_ibuf(const MovieClip &clip,
+                                       const ImBuf &ibuf,
                                        int cfra,
                                        int proxy_render_size,
                                        bool undistorted,
@@ -1705,16 +1705,16 @@ static void movieclip_build_proxy_ibuf(const MovieClip *clip,
 
   get_proxy_filepath(clip, proxy_render_size, undistorted, cfra, filepath);
 
-  rectx = ibuf->x * size / 100.0f;
-  recty = ibuf->y * size / 100.0f;
+  rectx = ibuf.x * size / 100.0f;
+  recty = ibuf.y * size / 100.0f;
 
-  ImBuf *scaleibuf = IMB_scale_into_new(ibuf, rectx, recty, IMBScaleFilter::Bilinear, threaded);
+  ImBuf &scaleibuf = *IMB_scale_into_new(&ibuf, rectx, recty, IMBScaleFilter::Bilinear, threaded);
 
-  quality = clip->proxy.quality;
-  scaleibuf->ftype = IMB_FTYPE_JPG;
-  scaleibuf->foptions.quality = quality;
-  if (scaleibuf->can_contain_alpha()) {
-    scaleibuf->color_mode = ImColorMode::RGB;
+  quality = clip.proxy.quality;
+  scaleibuf.ftype = IMB_FTYPE_JPG;
+  scaleibuf.foptions.quality = quality;
+  if (scaleibuf.can_contain_alpha()) {
+    scaleibuf.color_mode = ImColorMode::RGB;
   }
 
   /* TODO: currently the most weak part of multi-threaded proxies,
@@ -1724,13 +1724,13 @@ static void movieclip_build_proxy_ibuf(const MovieClip *clip,
   BLI_thread_lock(LOCK_MOVIECLIP);
 
   BLI_file_ensure_parent_dir_exists(filepath);
-  if (IMB_save_image(scaleibuf, filepath, ImBufFlags::ByteData) == 0) {
+  if (IMB_save_image(&scaleibuf, filepath, ImBufFlags::ByteData) == 0) {
     perror(filepath);
   }
 
   BLI_thread_unlock(LOCK_MOVIECLIP);
 
-  IMB_freeImBuf(scaleibuf);
+  IMB_freeImBuf(&scaleibuf);
 }
 
 void BKE_movieclip_build_proxy_frame(MovieClip *clip,
@@ -1752,18 +1752,18 @@ void BKE_movieclip_build_proxy_frame(MovieClip *clip,
   user.render_flag = {};
   user.render_size = MCLIP_PROXY_RENDER_SIZE_FULL;
 
-  ibuf = BKE_movieclip_get_ibuf_flag(clip, &user, clip_flag, MovieClipCacheFlag::SkipCache);
+  ibuf = BKE_movieclip_get_ibuf_flag(clip, user, clip_flag, MovieClipCacheFlag::SkipCache);
 
   if (ibuf) {
     ImBuf *tmpibuf = ibuf;
     int i;
 
     if (undistorted) {
-      tmpibuf = get_undistorted_ibuf(clip, distortion, ibuf);
+      tmpibuf = get_undistorted_ibuf(clip, distortion, *ibuf);
     }
 
     for (i = 0; i < build_count; i++) {
-      movieclip_build_proxy_ibuf(clip, tmpibuf, cfra, build_sizes[i], undistorted, true);
+      movieclip_build_proxy_ibuf(*clip, *tmpibuf, cfra, build_sizes[i], undistorted, true);
     }
 
     IMB_freeImBuf(ibuf);
@@ -1791,11 +1791,11 @@ void BKE_movieclip_build_proxy_frame_for_ibuf(MovieClip *clip,
     int i;
 
     if (undistorted) {
-      tmpibuf = get_undistorted_ibuf(clip, distortion, ibuf);
+      tmpibuf = get_undistorted_ibuf(clip, distortion, *ibuf);
     }
 
     for (i = 0; i < build_count; i++) {
-      movieclip_build_proxy_ibuf(clip, tmpibuf, cfra, build_sizes[i], undistorted, false);
+      movieclip_build_proxy_ibuf(*clip, *tmpibuf, cfra, build_sizes[i], undistorted, false);
     }
 
     if (tmpibuf != ibuf) {
@@ -1804,115 +1804,116 @@ void BKE_movieclip_build_proxy_frame_for_ibuf(MovieClip *clip,
   }
 }
 
-bool BKE_movieclip_proxy_enabled(MovieClip *clip)
+bool BKE_movieclip_proxy_enabled(const MovieClip &clip)
 {
-  return clip->flag & MCLIP_USE_PROXY;
+  return clip.flag & MCLIP_USE_PROXY;
 }
 
-float BKE_movieclip_remap_scene_to_clip_frame(const MovieClip *clip, const float framenr)
+float BKE_movieclip_remap_scene_to_clip_frame(const MovieClip &clip, const float framenr)
 {
-  return framenr - float(clip->start_frame) + 1.0f;
+  return framenr - float(clip.start_frame) + 1.0f;
 }
 
-float BKE_movieclip_remap_clip_to_scene_frame(const MovieClip *clip, const float framenr)
+float BKE_movieclip_remap_clip_to_scene_frame(const MovieClip &clip, const float framenr)
 {
-  return framenr + float(clip->start_frame) - 1.0f;
+  return framenr + float(clip.start_frame) - 1.0f;
 }
 
-void BKE_movieclip_filepath_for_frame(MovieClip *clip, const MovieClipUser *user, char *filepath)
+void BKE_movieclip_filepath_for_frame(const MovieClip &clip,
+                                      const MovieClipUser &user,
+                                      char *filepath)
 {
-  if (clip->source == MCLIP_SRC_SEQUENCE) {
+  if (clip.source == MCLIP_SRC_SEQUENCE) {
     int use_proxy;
 
-    use_proxy = (clip->flag & MCLIP_USE_PROXY) &&
-                user->render_size != MCLIP_PROXY_RENDER_SIZE_FULL;
+    use_proxy = (clip.flag & MCLIP_USE_PROXY) && user.render_size != MCLIP_PROXY_RENDER_SIZE_FULL;
 
     if (use_proxy) {
-      int undistort = user->render_flag & MCLIP_PROXY_RENDER_UNDISTORT;
-      get_proxy_filepath(clip, user->render_size, undistort, user->framenr, filepath);
+      int undistort = user.render_flag & MCLIP_PROXY_RENDER_UNDISTORT;
+      get_proxy_filepath(clip, user.render_size, undistort, user.framenr, filepath);
     }
     else {
-      get_sequence_filepath(clip, user->framenr, filepath);
+      get_sequence_filepath(clip, user.framenr, filepath);
     }
   }
   else {
-    BLI_strncpy(filepath, clip->filepath, FILE_MAX);
-    BLI_path_abs(filepath, ID_BLEND_PATH_FROM_GLOBAL(&clip->id));
+    BLI_strncpy(filepath, clip.filepath, FILE_MAX);
+    BLI_path_abs(filepath, ID_BLEND_PATH_FROM_GLOBAL(&clip.id));
   }
 }
 
-ImBuf *BKE_movieclip_anim_ibuf_for_frame_no_lock(MovieClip *clip, const MovieClipUser *user)
+ImBuf *BKE_movieclip_anim_ibuf_for_frame_no_lock(MovieClip &clip, const MovieClipUser &user)
 {
   ImBuf *ibuf = nullptr;
 
-  if (clip->source == MCLIP_SRC_MOVIE) {
-    ibuf = movieclip_load_movie_file(clip, user, user->framenr, clip->flag);
+  if (clip.source == MCLIP_SRC_MOVIE) {
+    ibuf = movieclip_load_movie_file(clip, user, user.framenr, clip.flag);
   }
 
   return ibuf;
 }
 
-bool BKE_movieclip_has_cached_frame(MovieClip *clip, const MovieClipUser *user)
+bool BKE_movieclip_has_cached_frame(MovieClip &clip, const MovieClipUser &user)
 {
   bool has_frame = false;
 
   BLI_thread_lock(LOCK_MOVIECLIP);
-  has_frame = has_imbuf_cache(clip, user, clip->flag);
+  has_frame = has_imbuf_cache(clip, user, clip.flag);
   BLI_thread_unlock(LOCK_MOVIECLIP);
 
   return has_frame;
 }
 
-bool BKE_movieclip_put_frame_if_possible(MovieClip *clip, const MovieClipUser *user, ImBuf *ibuf)
+bool BKE_movieclip_put_frame_if_possible(MovieClip &clip, const MovieClipUser &user, ImBuf *ibuf)
 {
   bool result;
 
   BLI_thread_lock(LOCK_MOVIECLIP);
-  result = put_imbuf_cache(clip, user, ibuf, clip->flag, false);
+  result = put_imbuf_cache(clip, user, ibuf, clip.flag, false);
   BLI_thread_unlock(LOCK_MOVIECLIP);
 
   return result;
 }
 
-static void movieclip_eval_update_reload(Depsgraph *depsgraph, Main *bmain, MovieClip *clip)
+static void movieclip_eval_update_reload(const Depsgraph *depsgraph, Main &bmain, MovieClip &clip)
 {
   BKE_movieclip_reload(bmain, clip);
   if (DEG_is_active(depsgraph)) {
-    MovieClip *clip_orig = DEG_get_original(clip);
+    MovieClip &clip_orig = *DEG_get_original(&clip);
     BKE_movieclip_reload(bmain, clip_orig);
   }
 }
 
-static void movieclip_eval_update_generic(Depsgraph *depsgraph, MovieClip *clip)
+static void movieclip_eval_update_generic(const Depsgraph *depsgraph, MovieClip &clip)
 {
-  BKE_tracking_dopesheet_tag_update(&clip->tracking);
+  BKE_tracking_dopesheet_tag_update(clip.tracking);
   if (DEG_is_active(depsgraph)) {
-    MovieClip *clip_orig = DEG_get_original(clip);
-    BKE_tracking_dopesheet_tag_update(&clip_orig->tracking);
+    MovieClip &clip_orig = *DEG_get_original(&clip);
+    BKE_tracking_dopesheet_tag_update(clip_orig.tracking);
   }
 }
 
-void BKE_movieclip_eval_update(Depsgraph *depsgraph, Main *bmain, MovieClip *clip)
+void BKE_movieclip_eval_update(const Depsgraph *depsgraph, Main *bmain, MovieClip &clip)
 {
-  DEG_debug_print_eval(depsgraph, __func__, clip->id.name, clip);
-  if (clip->id.recalc & ID_RECALC_SOURCE) {
-    movieclip_eval_update_reload(depsgraph, bmain, clip);
+  DEG_debug_print_eval(depsgraph, __func__, clip.id.name, &clip);
+  if (clip.id.recalc & ID_RECALC_SOURCE) {
+    movieclip_eval_update_reload(depsgraph, *bmain, clip);
   }
   else {
     movieclip_eval_update_generic(depsgraph, clip);
   }
-  clip->runtime.last_update = DEG_get_update_count(depsgraph);
+  clip.runtime.last_update = DEG_get_update_count(depsgraph);
 }
 
 /* -------------------------------------------------------------------- */
 /** \name GPU textures
  * \{ */
 
-static gpu::Texture **movieclip_get_gputexture_ptr(MovieClip *clip, MovieClipUser *cuser)
+static gpu::Texture **movieclip_get_gputexture_ptr(MovieClip &clip, const MovieClipUser *cuser)
 {
   /* Check if we have an existing entry for that clip user. */
   MovieClip_RuntimeGPUTexture *tex;
-  for (tex = clip->runtime.gputextures.first(); tex;
+  for (tex = clip.runtime.gputextures.first(); tex;
        tex = static_cast<MovieClip_RuntimeGPUTexture *>(tex->next))
   {
     if (memcmp(&tex->user, cuser, sizeof(MovieClipUser)) == 0) {
@@ -1924,25 +1925,25 @@ static gpu::Texture **movieclip_get_gputexture_ptr(MovieClip *clip, MovieClipUse
   if (tex == nullptr) {
     tex = MEM_new<MovieClip_RuntimeGPUTexture>(__func__);
     memcpy(&tex->user, cuser, sizeof(MovieClipUser));
-    BLI_addtail(&clip->runtime.gputextures, tex);
+    BLI_addtail(&clip.runtime.gputextures, tex);
   }
 
   return &tex->gputexture;
 }
 
-gpu::Texture *BKE_movieclip_get_gpu_texture(MovieClip *clip, MovieClipUser *cuser)
+gpu::Texture *BKE_movieclip_get_gpu_texture(MovieClip *clip, const MovieClipUser &cuser)
 {
   if (clip == nullptr) {
     return nullptr;
   }
 
-  gpu::Texture **tex = movieclip_get_gputexture_ptr(clip, cuser);
+  gpu::Texture **tex = movieclip_get_gputexture_ptr(*clip, &cuser);
   if (*tex) {
     return *tex;
   }
 
   /* check if we have a valid image buffer */
-  ImBuf *ibuf = BKE_movieclip_get_ibuf(clip, cuser);
+  ImBuf *ibuf = BKE_movieclip_get_ibuf(*clip, cuser);
   if (ibuf == nullptr) {
     CLOG_ERROR(&LOG, "Failed to create GPU texture from Blender movie clip");
     *tex = GPU_texture_create_error(2, false);
@@ -1955,7 +1956,7 @@ gpu::Texture *BKE_movieclip_get_gpu_texture(MovieClip *clip, MovieClipUser *cuse
   if (!ibuf->float_data()) {
     flags |= GPUTextureCreateFlags::Premultiplied;
   }
-  *tex = IMB_create_gpu_texture(clip->id.name + 2, ibuf, flags);
+  *tex = IMB_create_gpu_texture(clip->id.name + 2, *ibuf, flags);
 
   /* Do not generate mips for movieclips... too slow. */
   GPU_texture_mipmap_mode(*tex, false, true);
@@ -1965,21 +1966,21 @@ gpu::Texture *BKE_movieclip_get_gpu_texture(MovieClip *clip, MovieClipUser *cuse
   return *tex;
 }
 
-void BKE_movieclip_free_gputexture(MovieClip *clip)
+void BKE_movieclip_free_gputexture(MovieClip &clip)
 {
   /* Number of gpu textures to keep around as cache.
    * We don't want to keep too many GPU textures for
    * movie clips around, as they can be large. */
   const int MOVIECLIP_NUM_GPUTEXTURES = 1;
 
-  while (clip->runtime.gputextures.count() > MOVIECLIP_NUM_GPUTEXTURES) {
-    MovieClip_RuntimeGPUTexture *tex = static_cast<MovieClip_RuntimeGPUTexture *>(
-        BLI_pophead(&clip->runtime.gputextures));
+  while (clip.runtime.gputextures.count() > MOVIECLIP_NUM_GPUTEXTURES) {
+    MovieClip_RuntimeGPUTexture &tex = *static_cast<MovieClip_RuntimeGPUTexture *>(
+        BLI_pophead(&clip.runtime.gputextures));
     /* Free GLSL image binding. */
-    if (tex->gputexture) {
-      GPU_texture_free(tex->gputexture);
+    if (tex.gputexture) {
+      GPU_texture_free(tex.gputexture);
     }
-    MEM_delete(tex);
+    MEM_delete(&tex);
   }
 }
 

@@ -125,7 +125,7 @@ static std::string read_temp_file_in_string(const std::string &file_path)
 {
   std::string res;
   size_t buffer_len;
-  char *buffer = BLI_file_read_text_as_mem(file_path.c_str(), 0, &buffer_len);
+  const char *buffer = BLI_file_read_text_as_mem(file_path.c_str(), 0, &buffer_len);
   if (buffer != nullptr) {
     res.assign(buffer, buffer_len);
     MEM_delete(buffer);
@@ -145,7 +145,7 @@ class ObjExporterWriterTest : public testing::Test {
     BKE_tempdir_session_purge();
   }
 
-  std::string get_temp_obj_filename()
+  std::string get_temp_obj_filename() const
   {
     /* Use Latin Capital Letter A with Ogonek, Cyrillic Capital Letter Zhe
      * at the end, to test I/O on non-English file names. */
@@ -155,7 +155,7 @@ class ObjExporterWriterTest : public testing::Test {
   }
 
   std::unique_ptr<OBJWriter> init_writer(const OBJExportParams &params,
-                                         const std::string &out_filepath)
+                                         const std::string &out_filepath) const
   {
     try {
       auto writer = std::make_unique<OBJWriter>(out_filepath.c_str(), params);

@@ -71,7 +71,7 @@ class GPUCodegen {
   uint uniforms_total_ = 0;
 
  public:
-  GPUCodegen(GPUMaterial *mat_, GPUNodeGraph *graph_, const char *debug_name);
+  GPUCodegen(GPUMaterial &mat_, GPUNodeGraph &graph_, const char *debug_name);
   ~GPUCodegen();
 
   void generate_graphs();
@@ -99,9 +99,9 @@ class GPUCodegen {
 
   void node_serialize(Set<StringRefNull> &used_libraries,
                       std::stringstream &eval_ss,
-                      const GPUNode *node);
+                      const GPUNode &node);
   GPUGraphOutput graph_serialize(GPUNodeTag tree_tag,
-                                 GPUNodeLink *output_link,
+                                 const GPUNodeLink *output_link,
                                  const char *output_default = nullptr);
   GPUGraphOutput graph_serialize(GPUNodeTag tree_tag);
 };

@@ -38,7 +38,7 @@ class AbcCurveReader final : public AbcObjectReader {
   void read_curves_sample(Curves *curves_id,
                           const AbcReadGeometryParams &read_params,
                           const Alembic::AbcGeom::ICurvesSchema &schema,
-                          const Alembic::Abc::ISampleSelector &sample_selector);
+                          const Alembic::Abc::ISampleSelector &sample_selector) const;
 };
 
 }  // namespace io::alembic

@@ -232,9 +232,9 @@ static void rna_StripElement_update(Main * /*bmain*/, Scene * /*scene*/, Pointer
     Strip *strip;
 
     /* slow but we can't avoid! */
-    strip = seq::strip_from_strip_elem(&ed->seqbase, se);
+    strip = seq::strip_from_strip_elem(ed->seqbase, se);
     if (strip) {
-      seq::relations_invalidate_cache_raw(scene, strip);
+      seq::relations_invalidate_cache_raw(*scene, *strip);
     }
   }
 }
@@ -242,12 +242,12 @@ static void rna_StripElement_update(Main * /*bmain*/, Scene * /*scene*/, Pointer
 static void rna_Strip_invalidate_raw_update(Main * /*bmain*/, Scene * /*scene*/, PointerRNA *ptr)
 {
   Scene *scene = id_cast<Scene *>(ptr->owner_id);
-  Editing *ed = seq::editing_get(scene);
+  const Editing *ed = seq::editing_get(scene);
 
   if (ed) {
-    Strip *strip = static_cast<Strip *>(ptr->data);
+    Strip &strip = *static_cast<Strip *>(ptr->data);
 
-    seq::relations_invalidate_cache_raw(scene, strip);
+    seq::relations_invalidate_cache_raw(*scene, strip);
     seq::relations_tag_temporary_animation_frame(scene);
   }
 }
@@ -257,12 +257,12 @@ static void rna_Strip_invalidate_preprocessed_update(Main * /*bmain*/,
                                                      PointerRNA *ptr)
 {
   Scene *scene = id_cast<Scene *>(ptr->owner_id);
-  Editing *ed = seq::editing_get(scene);
+  const Editing *ed = seq::editing_get(scene);
 
   if (ed) {
-    Strip *strip = static_cast<Strip *>(ptr->data);
+    Strip &strip = *static_cast<Strip *>(ptr->data);
 
-    seq::relations_invalidate_cache(scene, strip);
+    seq::relations_invalidate_cache(*scene, strip);
     seq::relations_tag_temporary_animation_frame(scene);
   }
 }
@@ -273,57 +273,57 @@ static void rna_Strip_mute_update(bContext *C, PointerRNA *ptr)
   rna_Strip_invalidate_raw_update(nullptr, nullptr, ptr);
 }
 
-static void UNUSED_FUNCTION(rna_Strip_invalidate_composite_update)(Main * /*bmain*/,
-                                                                   Scene * /*scene*/,
-                                                                   PointerRNA *ptr)
+static void UNUSED_FUNCTION(rna_Strip_invalidate_composite_update)(const Main * /*bmain*/,
+                                                                   const Scene * /*scene*/,
+                                                                   PointerRNA &ptr)
 {
-  Scene *scene = id_cast<Scene *>(ptr->owner_id);
-  Editing *ed = seq::editing_get(scene);
+  Scene *scene = id_cast<Scene *>(ptr.owner_id);
+  const Editing *ed = seq::editing_get(scene);
 
   if (ed) {
-    Strip *strip = static_cast<Strip *>(ptr->data);
+    Strip &strip = *static_cast<Strip *>(ptr.data);
 
-    seq::relations_invalidate_cache(scene, strip);
+    seq::relations_invalidate_cache(*scene, strip);
   }
 }
 
 static void rna_Strip_scene_sync_update(bContext *C, PointerRNA *ptr)
 {
   Main *bmain = CTX_data_main(C);
-  Scene *scene = CTX_data_sequencer_scene(C);
+  Scene &scene = *CTX_data_sequencer_scene(C);
   ed::vse::sync_active_scene_and_time_with_scene_strip(*C);
-  rna_Strip_invalidate_raw_update(bmain, scene, ptr);
-  DEG_id_tag_update(&scene->id, ID_RECALC_AUDIO | ID_RECALC_SEQUENCER_STRIPS);
+  rna_Strip_invalidate_raw_update(bmain, &scene, ptr);
+  DEG_id_tag_update(&scene.id, ID_RECALC_AUDIO | ID_RECALC_SEQUENCER_STRIPS);
   DEG_relations_tag_update(bmain);
 }
 
 static void rna_SceneStrip_scene_set(PointerRNA *ptr, PointerRNA value, ReportList * /*reports*/)
 {
-  Strip *strip = static_cast<Strip *>(ptr->data);
+  Strip &strip = *static_cast<Strip *>(ptr->data);
   Scene *new_scene = static_cast<Scene *>(value.data);
 
-  if (strip->scene == new_scene) {
+  if (strip.scene == new_scene) {
     return;
   }
 
-  strip->scene = new_scene;
+  strip.scene = new_scene;
 
-  MEM_SAFE_DELETE(strip->scene_view_layer_name);
+  MEM_SAFE_DELETE(strip.scene_view_layer_name);
   if (new_scene != nullptr) {
-    strip->scene_view_layer_name = BLI_strdup(BKE_view_layer_default_render(new_scene)->name);
+    strip.scene_view_layer_name = BLI_strdup(BKE_view_layer_default_render(*new_scene)->name);
   }
 }
 
 static PointerRNA rna_SceneStrip_view_layer_get(PointerRNA *ptr)
 {
-  const Strip *strip = static_cast<const Strip *>(ptr->data);
-  Scene *scene = strip->scene;
+  const Strip &strip = *static_cast<const Strip *>(ptr->data);
+  Scene *scene = strip.scene;
   if (scene == nullptr) {
     return {};
   }
-  ViewLayer *view_layer = BKE_view_layer_find(scene, strip->scene_view_layer_name);
+  ViewLayer *view_layer = BKE_view_layer_find(*scene, strip.scene_view_layer_name);
   if (view_layer == nullptr) {
-    view_layer = BKE_view_layer_default_render(scene);
+    view_layer = BKE_view_layer_default_render(*scene);
   }
   return RNA_pointer_create_id_subdata(scene->id, RNA_ViewLayer, view_layer);
 }
@@ -355,58 +355,58 @@ static void rna_SceneStrip_view_layer_set(PointerRNA *ptr,
                                           PointerRNA value,
                                           ReportList * /*reports*/)
 {
-  Strip *strip = static_cast<Strip *>(ptr->data);
-  if (strip->scene == nullptr) {
+  Strip &strip = *static_cast<Strip *>(ptr->data);
+  if (strip.scene == nullptr) {
     return;
   }
   const ViewLayer *view_layer = static_cast<const ViewLayer *>(value.data);
   if (view_layer == nullptr) {
-    MEM_delete(strip->scene_view_layer_name);
-    strip->scene_view_layer_name = BLI_strdup(BKE_view_layer_default_render(strip->scene)->name);
+    MEM_delete(strip.scene_view_layer_name);
+    strip.scene_view_layer_name = BLI_strdup(BKE_view_layer_default_render(*strip.scene)->name);
     return;
   }
-  if (!rna_SceneStrip_view_layer_is_compatible(strip->scene, value)) {
+  if (!rna_SceneStrip_view_layer_is_compatible(strip.scene, value)) {
     return;
   }
 
-  MEM_delete(strip->scene_view_layer_name);
-  strip->scene_view_layer_name = BLI_strdup(view_layer->name);
+  MEM_delete(strip.scene_view_layer_name);
+  strip.scene_view_layer_name = BLI_strdup(view_layer->name);
 }
 
 static bool rna_SceneStrip_view_layer_poll(PointerRNA *ptr, PointerRNA value)
 {
-  const Strip *strip = static_cast<const Strip *>(ptr->data);
-  return rna_SceneStrip_view_layer_is_compatible(strip->scene, value);
+  const Strip &strip = *static_cast<const Strip *>(ptr->data);
+  return rna_SceneStrip_view_layer_is_compatible(strip.scene, value);
 }
 
 static void rna_Strip_use_strip(Main *bmain, Scene * /*scene*/, PointerRNA *ptr)
 {
-  Scene *scene = reinterpret_cast<Scene *>(ptr->owner_id);
+  Scene &scene = *reinterpret_cast<Scene *>(ptr->owner_id);
 
   /* General update callback. */
-  rna_Strip_invalidate_raw_update(bmain, scene, ptr);
+  rna_Strip_invalidate_raw_update(bmain, &scene, ptr);
   /* Changing recursion changes set of IDs which needs to be remapped by the copy-on-evaluation.
    * the only way for this currently is to tag the ID for ID_RECALC_SYNC_TO_EVAL. */
-  Editing *ed = seq::editing_get(scene);
+  const Editing *ed = seq::editing_get(&scene);
   if (ed) {
-    Strip *strip = static_cast<Strip *>(ptr->data);
-    if (strip->scene != nullptr) {
-      DEG_id_tag_update(&strip->scene->id, ID_RECALC_SYNC_TO_EVAL);
+    Strip &strip = *static_cast<Strip *>(ptr->data);
+    if (strip.scene != nullptr) {
+      DEG_id_tag_update(&strip.scene->id, ID_RECALC_SYNC_TO_EVAL);
     }
   }
   /* The sequencer scene is to be updated as well, including new relations from the nested
    * sequencer. */
-  DEG_id_tag_update(&scene->id, ID_RECALC_SEQUENCER_STRIPS);
+  DEG_id_tag_update(&scene.id, ID_RECALC_SEQUENCER_STRIPS);
   DEG_relations_tag_update(bmain);
 }
 
-static void add_strips_from_seqbase(const ListBaseT<Strip> *seqbase, Vector<Strip *> &strips)
+static void add_strips_from_seqbase(const ListBaseT<Strip> &seqbase, Vector<Strip *> &strips)
 {
-  for (Strip &strip : *seqbase) {
+  for (Strip &strip : seqbase) {
     strips.append(&strip);
 
     if (strip.type == STRIP_TYPE_META) {
-      add_strips_from_seqbase(&strip.seqbase, strips);
+      add_strips_from_seqbase(strip.seqbase, strips);
     }
   }
 }
@@ -423,32 +423,32 @@ static std::optional<std::string> rna_SequenceEditor_path(const PointerRNA * /*p
 
 static void rna_SequenceEditor_strips_all_begin(CollectionPropertyIterator *iter, PointerRNA *ptr)
 {
-  Scene *scene = id_cast<Scene *>(ptr->owner_id);
-  Editing *ed = seq::editing_get(scene);
+  const Scene *scene = id_cast<Scene *>(ptr->owner_id);
+  const Editing &ed = *seq::editing_get(scene);
 
-  StripsAllIterator *strip_iter = MEM_new<StripsAllIterator>(__func__);
-  strip_iter->index = 0;
-  add_strips_from_seqbase(&ed->seqbase, strip_iter->strips);
+  StripsAllIterator &strip_iter = *MEM_new<StripsAllIterator>(__func__);
+  strip_iter.index = 0;
+  add_strips_from_seqbase(ed.seqbase, strip_iter.strips);
 
-  BLI_Iterator *bli_iter = MEM_new_zeroed<BLI_Iterator>(__func__);
-  iter->internal.custom = bli_iter;
-  bli_iter->data = strip_iter;
+  BLI_Iterator &bli_iter = *MEM_new_zeroed<BLI_Iterator>(__func__);
+  iter->internal.custom = &bli_iter;
+  bli_iter.data = &strip_iter;
 
-  Strip **strip_arr = strip_iter->strips.begin();
-  bli_iter->current = *strip_arr;
-  iter->valid = bli_iter->current != nullptr;
+  Strip **strip_arr = strip_iter.strips.begin();
+  bli_iter.current = *strip_arr;
+  iter->valid = bli_iter.current != nullptr;
 }
 
 static void rna_SequenceEditor_strips_all_next(CollectionPropertyIterator *iter)
 {
-  BLI_Iterator *bli_iter = static_cast<BLI_Iterator *>(iter->internal.custom);
-  StripsAllIterator *strip_iter = static_cast<StripsAllIterator *>(bli_iter->data);
+  BLI_Iterator &bli_iter = *static_cast<BLI_Iterator *>(iter->internal.custom);
+  StripsAllIterator &strip_iter = *static_cast<StripsAllIterator *>(bli_iter.data);
 
-  strip_iter->index++;
-  Strip **strip_arr = strip_iter->strips.begin();
-  bli_iter->current = *(strip_arr + strip_iter->index);
+  strip_iter.index++;
+  Strip **strip_arr = strip_iter.strips.begin();
+  bli_iter.current = *(strip_arr + strip_iter.index);
 
-  iter->valid = bli_iter->current != nullptr && strip_iter->index < strip_iter->strips.size();
+  iter->valid = bli_iter.current != nullptr && strip_iter.index < strip_iter.strips.size();
 }
 
 static PointerRNA rna_SequenceEditor_strips_all_get(CollectionPropertyIterator *iter)
@@ -460,11 +460,11 @@ static PointerRNA rna_SequenceEditor_strips_all_get(CollectionPropertyIterator *
 
 static void rna_SequenceEditor_strips_all_end(CollectionPropertyIterator *iter)
 {
-  BLI_Iterator *bli_iter = static_cast<BLI_Iterator *>(iter->internal.custom);
-  StripsAllIterator *strip_iter = static_cast<StripsAllIterator *>(bli_iter->data);
+  BLI_Iterator &bli_iter = *static_cast<BLI_Iterator *>(iter->internal.custom);
+  const StripsAllIterator *strip_iter = static_cast<StripsAllIterator *>(bli_iter.data);
 
   MEM_delete(strip_iter);
-  MEM_delete(bli_iter);
+  MEM_delete(&bli_iter);
 }
 
 static bool rna_SequenceEditor_strips_all_lookup_string(PointerRNA *ptr,
@@ -472,9 +472,9 @@ static bool rna_SequenceEditor_strips_all_lookup_string(PointerRNA *ptr,
                                                         PointerRNA *r_ptr)
 {
   ID *id = ptr->owner_id;
-  Scene *scene = id_cast<Scene *>(id);
+  Scene &scene = *id_cast<Scene *>(id);
 
-  Strip *strip = seq::lookup_strip_by_name(scene->ed, key);
+  Strip *strip = seq::lookup_strip_by_name(*scene.ed, key);
   if (strip) {
     rna_pointer_create_with_ancestors(*ptr, RNA_Strip, strip, *r_ptr);
     return true;
@@ -484,34 +484,34 @@ static bool rna_SequenceEditor_strips_all_lookup_string(PointerRNA *ptr,
 
 static void rna_SequenceEditor_update_cache(Main * /*bmain*/, Scene * /*scene*/, PointerRNA *ptr)
 {
-  Scene *scene = id_cast<Scene *>(ptr->owner_id);
-  Editing *ed = scene->ed;
+  Scene &scene = *id_cast<Scene *>(ptr->owner_id);
+  Editing &ed = *scene.ed;
 
-  seq::relations_free_imbuf(scene, &ed->seqbase, false);
-  seq::cache_cleanup(scene, seq::CacheCleanup::SourceImage | seq::CacheCleanup::FinalAndIntra);
+  seq::relations_free_imbuf(scene, ed.seqbase, false);
+  seq::cache_cleanup(&scene, seq::CacheCleanup::SourceImage | seq::CacheCleanup::FinalAndIntra);
 }
 
 static void rna_SequenceEditor_cache_settings_changed(Main * /*bmain*/,
                                                       Scene * /*scene*/,
                                                       PointerRNA *ptr)
 {
-  seq::cache_settings_changed(id_cast<Scene *>(ptr->owner_id));
+  seq::cache_settings_changed(*id_cast<Scene *>(ptr->owner_id));
 }
 
 /* internal use */
 static int rna_Strip_elements_length(PointerRNA *ptr)
 {
-  Strip *strip = static_cast<Strip *>(ptr->data);
+  const Strip &strip = *static_cast<Strip *>(ptr->data);
 
-  return strip->data->stripdata_num;
+  return strip.data->stripdata_num;
 }
 
 static void rna_Strip_elements_begin(CollectionPropertyIterator *iter, PointerRNA *ptr)
 {
-  Strip *strip = static_cast<Strip *>(ptr->data);
+  Strip &strip = *static_cast<Strip *>(ptr->data);
   rna_iterator_array_begin(iter,
                            ptr,
-                           static_cast<void *>(strip->data->stripdata),
+                           static_cast<void *>(strip.data->stripdata),
                            sizeof(StripElem),
                            rna_Strip_elements_length(ptr),
                            0,
@@ -520,27 +520,27 @@ static void rna_Strip_elements_begin(CollectionPropertyIterator *iter, PointerRN
 
 static int rna_Strip_retiming_keys_length(PointerRNA *ptr)
 {
-  return seq::retiming_keys_count(static_cast<Strip *>(ptr->data));
+  return seq::retiming_keys_count(*static_cast<Strip *>(ptr->data));
 }
 
 static void rna_Strip_retiming_keys_begin(CollectionPropertyIterator *iter, PointerRNA *ptr)
 {
-  Strip *strip = static_cast<Strip *>(ptr->data);
+  Strip &strip = *static_cast<Strip *>(ptr->data);
   rna_iterator_array_begin(iter,
                            ptr,
-                           static_cast<void *>(strip->retiming_keys),
+                           static_cast<void *>(strip.retiming_keys),
                            sizeof(SeqRetimingKey),
                            seq::retiming_keys_count(strip),
                            0,
                            nullptr);
 }
 
-static Strip *strip_by_key_find(Scene *scene, SeqRetimingKey *key)
+static Strip *strip_by_key_find(const Scene *scene, const SeqRetimingKey *key)
 {
-  Editing *ed = seq::editing_get(scene);
-  VectorSet strips = seq::query_all_strips_recursive(&ed->seqbase);
+  const Editing &ed = *seq::editing_get(scene);
+  VectorSet strips = seq::query_all_strips_recursive(ed.seqbase);
   for (Strip *strip : strips) {
-    if (seq::retiming_keys_get(strip).contains_ptr(key)) {
+    if (seq::retiming_keys_get(*strip).contains_ptr(key)) {
       return strip;
     }
   }
@@ -550,8 +550,8 @@ static Strip *strip_by_key_find(Scene *scene, SeqRetimingKey *key)
 
 static std::optional<std::string> rna_Strip_retiming_key_path(const PointerRNA *ptr)
 {
-  Scene *scene = id_cast<Scene *>(ptr->owner_id);
-  SeqRetimingKey *key = static_cast<SeqRetimingKey *>(ptr->data);
+  const Scene *scene = id_cast<Scene *>(ptr->owner_id);
+  const SeqRetimingKey *key = static_cast<SeqRetimingKey *>(ptr->data);
   const Strip *strip = strip_by_key_find(scene, key);
 
   if (strip == nullptr) {
@@ -562,7 +562,7 @@ static std::optional<std::string> rna_Strip_retiming_key_path(const PointerRNA *
   BLI_str_escape(name_esc, strip->name + 2);
   return fmt::format("sequence_editor.strips_all[\"{}\"].retiming_keys[{}]",
                      name_esc,
-                     seq::retiming_key_index_get(strip, key));
+                     seq::retiming_key_index_get(*strip, key));
 }
 
 static void rna_Strip_retiming_key_remove(ID *id, SeqRetimingKey *key)
@@ -574,23 +574,23 @@ static void rna_Strip_retiming_key_remove(ID *id, SeqRetimingKey *key)
     return;
   }
 
-  seq::retiming_remove_key(strip, key);
+  seq::retiming_remove_key(*strip, *key);
 
-  seq::relations_invalidate_cache_raw(scene, strip);
+  seq::relations_invalidate_cache_raw(*scene, *strip);
   WM_main_add_notifier(NC_SCENE | ND_SEQUENCER, nullptr);
 }
 
 static int rna_Strip_retiming_key_frame_get(PointerRNA *ptr)
 {
-  SeqRetimingKey *key = static_cast<SeqRetimingKey *>(ptr->data);
-  Scene *scene = id_cast<Scene *>(ptr->owner_id);
-  Strip *strip = strip_by_key_find(scene, key);
+  const SeqRetimingKey *key = static_cast<SeqRetimingKey *>(ptr->data);
+  const Scene *scene = id_cast<Scene *>(ptr->owner_id);
+  const Strip *strip = strip_by_key_find(scene, key);
 
   if (strip == nullptr) {
     return 0;
   }
 
-  return seq::retiming_key_frame_get(scene, strip, key);
+  return seq::retiming_key_frame_get(*scene, *strip, *key);
 }
 
 static void rna_Strip_retiming_key_frame_set(PointerRNA *ptr, int value)
@@ -603,13 +603,13 @@ static void rna_Strip_retiming_key_frame_set(PointerRNA *ptr, int value)
     return;
   }
 
-  seq::retiming_key_frame_set(scene, strip, key, value);
-  seq::relations_invalidate_cache_raw(scene, strip);
+  seq::retiming_key_frame_set(scene, strip, *key, value);
+  seq::relations_invalidate_cache_raw(*scene, *strip);
 }
 
 static bool rna_SequenceEditor_selected_retiming_key_get(PointerRNA *ptr)
 {
-  Scene *scene = id_cast<Scene *>(ptr->owner_id);
+  const Scene *scene = id_cast<Scene *>(ptr->owner_id);
   return seq::retiming_selection_get(seq::editing_get(scene)).size() != 0;
 }
 
@@ -649,145 +649,145 @@ static int rna_Strip_left_handle_get(PointerRNA *ptr)
 
 static int rna_Strip_right_handle_get(PointerRNA *ptr)
 {
-  Scene *scene = id_cast<Scene *>(ptr->owner_id);
+  const Scene *scene = id_cast<Scene *>(ptr->owner_id);
   return (static_cast<Strip *>(ptr->data))->right_handle(scene);
 }
 
 static int rna_Strip_content_end_get(PointerRNA *ptr)
 {
-  Scene *scene = id_cast<Scene *>(ptr->owner_id);
+  const Scene &scene = *id_cast<Scene *>(ptr->owner_id);
   return (static_cast<Strip *>(ptr->data))->content_end(scene);
 }
 
 static void rna_Strip_left_handle_set(PointerRNA *ptr, int value)
 {
-  Strip *strip = static_cast<Strip *>(ptr->data);
-  Scene *scene = id_cast<Scene *>(ptr->owner_id);
+  Strip &strip = *static_cast<Strip *>(ptr->data);
+  Scene &scene = *id_cast<Scene *>(ptr->owner_id);
 
-  strip->left_handle_set(scene, value);
-  do_strip_frame_change_update(scene, strip);
+  strip.left_handle_set(scene, value);
+  do_strip_frame_change_update(&scene, &strip);
   seq::relations_invalidate_cache(scene, strip);
 }
 
 static void rna_Strip_right_handle_set(PointerRNA *ptr, int value)
 {
-  Strip *strip = static_cast<Strip *>(ptr->data);
-  Scene *scene = id_cast<Scene *>(ptr->owner_id);
+  Strip &strip = *static_cast<Strip *>(ptr->data);
+  Scene &scene = *id_cast<Scene *>(ptr->owner_id);
 
-  strip->right_handle_set(scene, value);
-  do_strip_frame_change_update(scene, strip);
+  strip.right_handle_set(scene, value);
+  do_strip_frame_change_update(&scene, &strip);
   seq::relations_invalidate_cache(scene, strip);
 }
 
 static void rna_Strip_content_start_set(PointerRNA *ptr, float value)
 {
-  Strip *strip = static_cast<Strip *>(ptr->data);
-  Scene *scene = id_cast<Scene *>(ptr->owner_id);
+  Strip &strip = *static_cast<Strip *>(ptr->data);
+  Scene &scene = *id_cast<Scene *>(ptr->owner_id);
 
-  seq::transform_translate_strip(scene, strip, value - strip->start);
-  do_strip_frame_change_update(scene, strip);
+  seq::transform_translate_strip(&scene, &strip, value - strip.start);
+  do_strip_frame_change_update(&scene, &strip);
   seq::relations_invalidate_cache(scene, strip);
 }
 
 static void rna_Strip_left_handle_offset_set(PointerRNA *ptr, float value)
 {
-  Strip *strip = static_cast<Strip *>(ptr->data);
-  Scene *scene = id_cast<Scene *>(ptr->owner_id);
+  Strip &strip = *static_cast<Strip *>(ptr->data);
+  Scene &scene = *id_cast<Scene *>(ptr->owner_id);
 
   seq::relations_invalidate_cache(scene, strip);
-  strip->startofs = value;
+  strip.startofs = value;
 }
 
 static void rna_Strip_right_handle_offset_set(PointerRNA *ptr, float value)
 {
-  Strip *strip = static_cast<Strip *>(ptr->data);
-  Scene *scene = id_cast<Scene *>(ptr->owner_id);
+  Strip &strip = *static_cast<Strip *>(ptr->data);
+  Scene &scene = *id_cast<Scene *>(ptr->owner_id);
 
   seq::relations_invalidate_cache(scene, strip);
-  strip->end_offset_set(value);
+  strip.end_offset_set(value);
 }
 
-static int strip_content_trim_max(const Strip *strip, const int anim_offset)
+static int strip_content_trim_max(const Strip &strip, const int anim_offset)
 {
   /* Hold frames (negative `startofs`/`end_offset`) must not be counted as available content. */
-  return strip->source_duration() + anim_offset - std::max(0, int(strip->startofs)) -
-         std::max(0, int(strip->end_offset())) - 1;
+  return strip.source_duration() + anim_offset - std::max(0, int(strip.startofs)) -
+         std::max(0, int(strip.end_offset())) - 1;
 }
 
 static void rna_Strip_content_trim_start_set(PointerRNA *ptr, int value)
 {
-  Strip *strip = static_cast<Strip *>(ptr->data);
+  Strip &strip = *static_cast<Strip *>(ptr->data);
   Scene *scene = id_cast<Scene *>(ptr->owner_id);
 
-  value = std::clamp(value, 0, strip_content_trim_max(strip, strip->anim_startofs));
+  value = std::clamp(value, 0, strip_content_trim_max(strip, strip.anim_startofs));
 
   /* As `anim_startofs` is changed, strip shrinks on the right with left handle position unchanged.
    * To give the appearance as if the strip is trimmed from the left, add move compensation. */
-  seq::transform_translate_strip(scene, strip, value - strip->anim_startofs);
-  strip->anim_startofs = value;
+  seq::transform_translate_strip(scene, &strip, value - strip.anim_startofs);
+  strip.anim_startofs = value;
 
   seq::add_update_source_duration(G.main, scene, strip);
-  do_strip_frame_change_update(scene, strip);
+  do_strip_frame_change_update(scene, &strip);
 }
 
 static void rna_Strip_content_trim_end_set(PointerRNA *ptr, int value)
 {
-  Strip *strip = static_cast<Strip *>(ptr->data);
+  Strip &strip = *static_cast<Strip *>(ptr->data);
   Scene *scene = id_cast<Scene *>(ptr->owner_id);
 
-  strip->anim_endofs = std::clamp(value, 0, strip_content_trim_max(strip, strip->anim_endofs));
+  strip.anim_endofs = std::clamp(value, 0, strip_content_trim_max(strip, strip.anim_endofs));
 
   seq::add_update_source_duration(G.main, scene, strip);
-  do_strip_frame_change_update(scene, strip);
+  do_strip_frame_change_update(scene, &strip);
 }
 
 static void rna_Strip_content_trim_end_range(
     PointerRNA *ptr, int *min, int *max, int * /*softmin*/, int * /*softmax*/)
 {
-  Strip *strip = static_cast<Strip *>(ptr->data);
+  const Strip &strip = *static_cast<Strip *>(ptr->data);
 
   *min = 0;
-  *max = strip_content_trim_max(strip, strip->anim_endofs);
+  *max = strip_content_trim_max(strip, strip.anim_endofs);
 }
 
 static void rna_Strip_content_trim_start_range(
     PointerRNA *ptr, int *min, int *max, int * /*softmin*/, int * /*softmax*/)
 {
-  Strip *strip = static_cast<Strip *>(ptr->data);
+  const Strip &strip = *static_cast<Strip *>(ptr->data);
 
   *min = 0;
-  *max = strip_content_trim_max(strip, strip->anim_startofs);
+  *max = strip_content_trim_max(strip, strip.anim_startofs);
 }
 
 static void rna_Strip_left_handle_range(
     PointerRNA *ptr, int *min, int *max, int *softmin, int * /*softmax*/)
 {
-  Strip *strip = static_cast<Strip *>(ptr->data);
-  Scene *scene = id_cast<Scene *>(ptr->owner_id);
+  const Strip &strip = *static_cast<Strip *>(ptr->data);
+  const Scene *scene = id_cast<Scene *>(ptr->owner_id);
 
   *min = INT_MIN;
-  *softmin = (seq::transform_single_image_check(strip)) ? *min : int(strip->content_start());
-  *max = strip->right_handle(scene) - 1;
+  *softmin = (seq::transform_single_image_check(strip)) ? *min : int(strip.content_start());
+  *max = strip.right_handle(scene) - 1;
 }
 
 static void rna_Strip_right_handle_range(
     PointerRNA *ptr, int *min, int *max, int * /*softmin*/, int *softmax)
 {
-  Strip *strip = static_cast<Strip *>(ptr->data);
-  Scene *scene = id_cast<Scene *>(ptr->owner_id);
+  const Strip &strip = *static_cast<Strip *>(ptr->data);
+  const Scene *scene = id_cast<Scene *>(ptr->owner_id);
 
-  *min = strip->left_handle() + 1;
+  *min = strip.left_handle() + 1;
   *max = INT_MAX;
-  *softmax = (seq::transform_single_image_check(strip)) ? *max : int(strip->content_end(scene));
+  *softmax = (seq::transform_single_image_check(strip)) ? *max : int(strip.content_end(*scene));
 }
 
 static void rna_Strip_duration_range(
     PointerRNA *ptr, int *min, int *max, int * /*softmin*/, int *softmax)
 {
-  Strip *strip = static_cast<Strip *>(ptr->data);
-  Scene *scene = id_cast<Scene *>(ptr->owner_id);
+  const Strip &strip = *static_cast<Strip *>(ptr->data);
+  const Scene &scene = *id_cast<Scene *>(ptr->owner_id);
 
-  *softmax = strip->content_duration(scene) - strip->startofs;
+  *softmax = strip.content_duration(scene) - strip.startofs;
   *min = 1;
   *max = INT_MAX;
 }
@@ -795,81 +795,81 @@ static void rna_Strip_duration_range(
 static void rna_Strip_left_handle_offset_range(
     PointerRNA *ptr, float *min, float *max, float * /*softmin*/, float * /*softmax*/)
 {
-  Strip *strip = static_cast<Strip *>(ptr->data);
+  const Strip &strip = *static_cast<Strip *>(ptr->data);
   *min = INT_MIN;
-  *max = strip->source_duration() - strip->end_offset() - 1;
+  *max = strip.source_duration() - strip.end_offset() - 1;
 }
 
 static void rna_Strip_right_handle_offset_range(
     PointerRNA *ptr, float *min, float *max, float * /*softmin*/, float * /*softmax*/)
 {
-  Strip *strip = static_cast<Strip *>(ptr->data);
+  const Strip &strip = *static_cast<Strip *>(ptr->data);
   *min = INT_MIN;
-  *max = strip->source_duration() - strip->startofs - 1;
+  *max = strip.source_duration() - strip.startofs - 1;
 }
 
 static void rna_Strip_duration_set(PointerRNA *ptr, int value)
 {
-  Strip *strip = static_cast<Strip *>(ptr->data);
-  Scene *scene = id_cast<Scene *>(ptr->owner_id);
+  Strip &strip = *static_cast<Strip *>(ptr->data);
+  Scene &scene = *id_cast<Scene *>(ptr->owner_id);
 
-  strip->right_handle_set(scene, strip->left_handle() + value);
-  do_strip_frame_change_update(scene, strip);
+  strip.right_handle_set(scene, strip.left_handle() + value);
+  do_strip_frame_change_update(&scene, &strip);
   seq::relations_invalidate_cache(scene, strip);
 }
 
 static int rna_Strip_duration_get(PointerRNA *ptr)
 {
-  Strip *strip = static_cast<Strip *>(ptr->data);
-  Scene *scene = id_cast<Scene *>(ptr->owner_id);
-  return strip->right_handle(scene) - strip->left_handle();
+  const Strip &strip = *static_cast<Strip *>(ptr->data);
+  const Scene *scene = id_cast<Scene *>(ptr->owner_id);
+  return strip.right_handle(scene) - strip.left_handle();
 }
 
 static int rna_Strip_content_duration_get(PointerRNA *ptr)
 {
-  Strip *strip = static_cast<Strip *>(ptr->data);
-  Scene *scene = reinterpret_cast<Scene *>(ptr->owner_id);
-  return strip->content_duration(scene);
+  const Strip &strip = *static_cast<Strip *>(ptr->data);
+  const Scene &scene = *reinterpret_cast<Scene *>(ptr->owner_id);
+  return strip.content_duration(scene);
 }
 
-static int strip_default_duration(const Strip *strip, const Scene *scene)
+static int strip_default_duration(const Strip &strip, const Scene *scene)
 {
   if (seq::transform_single_image_check(strip)) {
     return seq::default_strip_length(scene->frames_per_second());
   }
-  return strip->content_duration(scene);
+  return strip.content_duration(*scene);
 }
 
 static int rna_Strip_duration_default(PointerRNA *ptr, PropertyRNA * /*prop*/)
 {
-  const Strip *strip = static_cast<Strip *>(ptr->data);
+  const Strip &strip = *static_cast<Strip *>(ptr->data);
   const Scene *scene = id_cast<Scene *>(ptr->owner_id);
   return strip_default_duration(strip, scene);
 }
 
 static int rna_Strip_left_handle_default(PointerRNA *ptr, PropertyRNA * /*prop*/)
 {
-  const Strip *strip = static_cast<Strip *>(ptr->data);
-  return int(strip->content_start());
+  const Strip &strip = *static_cast<Strip *>(ptr->data);
+  return int(strip.content_start());
 }
 
 static int rna_Strip_right_handle_default(PointerRNA *ptr, PropertyRNA * /*prop*/)
 {
-  const Strip *strip = static_cast<Strip *>(ptr->data);
+  const Strip &strip = *static_cast<Strip *>(ptr->data);
   const Scene *scene = id_cast<Scene *>(ptr->owner_id);
-  return int(strip->content_start()) + strip_default_duration(strip, scene);
+  return int(strip.content_start()) + strip_default_duration(strip, scene);
 }
 
 static int rna_Strip_time_editable(const PointerRNA *ptr, const char ** /*r_info*/)
 {
-  Strip *strip = static_cast<Strip *>(ptr->data);
+  const Strip &strip = *static_cast<Strip *>(ptr->data);
   /* Effect strips' start frame and length must be readonly! */
-  return strip->is_effect_with_inputs() ? PropertyFlag(0) : PROP_EDITABLE;
+  return strip.is_effect_with_inputs() ? PropertyFlag(0) : PROP_EDITABLE;
 }
 
 static int rna_Strip_retimable(const PointerRNA *ptr, const char ** /*r_info*/)
 {
-  Strip *strip = static_cast<Strip *>(ptr->data);
+  const Strip &strip = *static_cast<Strip *>(ptr->data);
   /* Effect strips' start frame and length must be readonly! */
   return seq::retiming_is_allowed(strip) ? PROP_EDITABLE : PropertyFlag(0);
 }
@@ -877,23 +877,23 @@ static int rna_Strip_retimable(const PointerRNA *ptr, const char ** /*r_info*/)
 static void rna_Strip_channel_set(PointerRNA *ptr, int value)
 {
   Strip *strip = static_cast<Strip *>(ptr->data);
-  Scene *scene = id_cast<Scene *>(ptr->owner_id);
-  ListBaseT<Strip> *seqbase = seq::get_seqbase_by_strip(scene, strip);
+  Scene &scene = *id_cast<Scene *>(ptr->owner_id);
+  ListBaseT<Strip> *seqbase = seq::get_seqbase_by_strip(&scene, strip);
 
   /* check channel increment or decrement */
   const int channel_delta = (value >= strip->channel) ? 1 : -1;
   strip->channel_set(value);
 
-  seq::transform_shuffle_vertical(seqbase, {strip}, scene, channel_delta);
-  seq::relations_invalidate_cache(scene, strip);
+  seq::transform_shuffle_vertical(seqbase, {strip}, &scene, channel_delta);
+  seq::relations_invalidate_cache(scene, *strip);
 }
 
 static bool rna_Strip_lock_get(PointerRNA *ptr)
 {
-  Scene *scene = reinterpret_cast<Scene *>(ptr->owner_id);
-  Strip *strip = static_cast<Strip *>(ptr->data);
-  Editing *ed = seq::editing_get(scene);
-  const ListBaseT<SeqTimelineChannel> *channels = seq::get_channels_by_strip(ed, strip);
+  const Scene *scene = reinterpret_cast<Scene *>(ptr->owner_id);
+  const Strip &strip = *static_cast<Strip *>(ptr->data);
+  Editing &ed = *seq::editing_get(scene);
+  const ListBaseT<SeqTimelineChannel> *channels = &seq::get_channels_by_strip(ed, &strip);
   return seq::transform_is_locked(channels, strip);
 }
 
@@ -905,7 +905,7 @@ static void rna_Strip_use_proxy_set(PointerRNA *ptr, bool value)
 
 static PointerRNA rna_Strip_active_modifier_get(PointerRNA *ptr)
 {
-  const Strip *strip = ptr->data_as<Strip>();
+  const Strip &strip = *ptr->data_as<Strip>();
   StripModifierData *smd = seq::modifier_get_active(strip);
   return RNA_pointer_create_with_parent(*ptr, RNA_StripModifier, smd);
 }
@@ -918,7 +918,7 @@ static void rna_Strip_active_modifier_set(PointerRNA *ptr, PointerRNA value, Rep
   WM_main_add_notifier(NC_SCENE | ND_SEQUENCER, ptr->owner_id);
 
   if (!value) {
-    seq::modifier_set_active(strip, nullptr);
+    seq::modifier_set_active(*strip, nullptr);
     return;
   }
 
@@ -928,7 +928,7 @@ static void rna_Strip_active_modifier_set(PointerRNA *ptr, PointerRNA value, Rep
     return;
   }
 
-  seq::modifier_set_active(strip, smd);
+  seq::modifier_set_active(*strip, smd);
 }
 
 static bool transform_strip_cmp_fn(Strip *strip, void *arg_pt)
@@ -942,7 +942,7 @@ static bool transform_strip_cmp_fn(Strip *strip, void *arg_pt)
   return true;
 }
 
-static Strip *strip_get_by_transform(Editing *ed, StripTransform *transform)
+static Strip *strip_get_by_transform(Editing &ed, StripTransform *transform)
 {
   StripSearchData data;
 
@@ -950,16 +950,16 @@ static Strip *strip_get_by_transform(Editing *ed, StripTransform *transform)
   data.data = transform;
 
   /* irritating we need to search for our strip! */
-  seq::foreach_strip(&ed->seqbase, transform_strip_cmp_fn, &data);
+  seq::foreach_strip(ed.seqbase, transform_strip_cmp_fn, &data);
 
   return data.strip;
 }
 
 static std::optional<std::string> rna_StripTransform_path(const PointerRNA *ptr)
 {
-  Scene *scene = id_cast<Scene *>(ptr->owner_id);
-  Editing *ed = seq::editing_get(scene);
-  Strip *strip = strip_get_by_transform(ed, static_cast<StripTransform *>(ptr->data));
+  const Scene *scene = id_cast<Scene *>(ptr->owner_id);
+  Editing &ed = *seq::editing_get(scene);
+  const Strip *strip = strip_get_by_transform(ed, static_cast<StripTransform *>(ptr->data));
 
   if (strip) {
     char name_esc[(sizeof(strip->name) - 2) * 2];
@@ -971,12 +971,12 @@ static std::optional<std::string> rna_StripTransform_path(const PointerRNA *ptr)
 
 static void rna_StripTransform_update(Main * /*bmain*/, Scene * /*scene*/, PointerRNA *ptr)
 {
-  Scene *scene = id_cast<Scene *>(ptr->owner_id);
-  Editing *ed = seq::editing_get(scene);
-  Strip *strip = strip_get_by_transform(ed, static_cast<StripTransform *>(ptr->data));
+  Scene &scene = *id_cast<Scene *>(ptr->owner_id);
+  Editing &ed = *seq::editing_get(&scene);
+  Strip &strip = *strip_get_by_transform(ed, static_cast<StripTransform *>(ptr->data));
 
   seq::relations_invalidate_cache(scene, strip);
-  seq::relations_tag_temporary_animation_frame(scene);
+  seq::relations_tag_temporary_animation_frame(&scene);
 }
 
 static bool crop_strip_cmp_fn(Strip *strip, void *arg_pt)
@@ -990,7 +990,7 @@ static bool crop_strip_cmp_fn(Strip *strip, void *arg_pt)
   return true;
 }
 
-static Strip *strip_get_by_crop(Editing *ed, StripCrop *crop)
+static Strip *strip_get_by_crop(Editing &ed, StripCrop *crop)
 {
   StripSearchData data;
 
@@ -998,16 +998,16 @@ static Strip *strip_get_by_crop(Editing *ed, StripCrop *crop)
   data.data = crop;
 
   /* irritating we need to search for our strip! */
-  seq::foreach_strip(&ed->seqbase, crop_strip_cmp_fn, &data);
+  seq::foreach_strip(ed.seqbase, crop_strip_cmp_fn, &data);
 
   return data.strip;
 }
 
 static std::optional<std::string> rna_StripCrop_path(const PointerRNA *ptr)
 {
-  Scene *scene = id_cast<Scene *>(ptr->owner_id);
-  Editing *ed = seq::editing_get(scene);
-  Strip *strip = strip_get_by_crop(ed, static_cast<StripCrop *>(ptr->data));
+  const Scene *scene = id_cast<Scene *>(ptr->owner_id);
+  Editing &ed = *seq::editing_get(scene);
+  const Strip *strip = strip_get_by_crop(ed, static_cast<StripCrop *>(ptr->data));
 
   if (strip) {
     char name_esc[(sizeof(strip->name) - 2) * 2];
@@ -1019,12 +1019,12 @@ static std::optional<std::string> rna_StripCrop_path(const PointerRNA *ptr)
 
 static void rna_StripCrop_update(Main * /*bmain*/, Scene * /*scene*/, PointerRNA *ptr)
 {
-  Scene *scene = id_cast<Scene *>(ptr->owner_id);
-  Editing *ed = seq::editing_get(scene);
-  Strip *strip = strip_get_by_crop(ed, static_cast<StripCrop *>(ptr->data));
+  Scene &scene = *id_cast<Scene *>(ptr->owner_id);
+  Editing &ed = *seq::editing_get(&scene);
+  Strip &strip = *strip_get_by_crop(ed, static_cast<StripCrop *>(ptr->data));
 
   seq::relations_invalidate_cache(scene, strip);
-  seq::relations_tag_temporary_animation_frame(scene);
+  seq::relations_tag_temporary_animation_frame(&scene);
 }
 
 static void rna_Strip_text_font_set(PointerRNA *ptr,
@@ -1039,79 +1039,79 @@ static void rna_Strip_text_font_set(PointerRNA *ptr,
 /* name functions that ignore the first two characters */
 static void rna_Strip_name_get(PointerRNA *ptr, char *value)
 {
-  Strip *strip = static_cast<Strip *>(ptr->data);
-  strcpy(value, strip->name + 2);
+  const Strip &strip = *static_cast<Strip *>(ptr->data);
+  strcpy(value, strip.name + 2);
 }
 
 static int rna_Strip_name_length(PointerRNA *ptr)
 {
-  Strip *strip = static_cast<Strip *>(ptr->data);
-  return strlen(strip->name + 2);
+  const Strip &strip = *static_cast<Strip *>(ptr->data);
+  return strlen(strip.name + 2);
 }
 
 static void rna_Strip_name_set(PointerRNA *ptr, const char *value)
 {
-  Scene *scene = id_cast<Scene *>(ptr->owner_id);
-  Strip *strip = static_cast<Strip *>(ptr->data);
-  char oldname[sizeof(strip->name)];
+  Scene &scene = *id_cast<Scene *>(ptr->owner_id);
+  Strip &strip = *static_cast<Strip *>(ptr->data);
+  char oldname[sizeof(strip.name)];
 
-  seq::prefetch_stop(scene);
+  seq::prefetch_stop(&scene);
 
   /* make a copy of the old name first */
-  STRNCPY(oldname, strip->name + 2);
+  STRNCPY(oldname, strip.name + 2);
 
   /* copy the new name into the name slot */
   seq::edit_strip_name_set(scene, strip, value);
 
   /* make sure the name is unique */
-  seq::strip_unique_name_set(scene, &scene->ed->seqbase, strip);
+  seq::strip_unique_name_set(scene, scene.ed->seqbase, strip);
 
   /* Fix all the animation data which may link to this. */
-  BKE_animdata_fix_paths(scene->id,
+  BKE_animdata_fix_paths(scene.id,
                          "sequence_editor.strips_all",
                          RNA_path_name_to_infix(oldname),
-                         RNA_path_name_to_infix(strip->name + 2),
+                         RNA_path_name_to_infix(strip.name + 2),
                          /*verify_paths=*/true,
-                         *scene->id.owner_bmain_for_write());
+                         *scene.id.owner_bmain_for_write());
 }
 
 static int rna_Strip_text_length(PointerRNA *ptr)
 {
-  Strip *strip = static_cast<Strip *>(ptr->data);
-  TextVars *text = static_cast<TextVars *>(strip->effectdata);
-  return text->text_len_bytes;
+  Strip &strip = *static_cast<Strip *>(ptr->data);
+  const TextVars &text = *static_cast<TextVars *>(strip.effectdata);
+  return text.text_len_bytes;
 }
 
 static void rna_Strip_text_get(PointerRNA *ptr, char *value)
 {
-  Strip *strip = static_cast<Strip *>(ptr->data);
-  TextVars *text = static_cast<TextVars *>(strip->effectdata);
-  memcpy(value, text->text_ptr, text->text_len_bytes + 1);
+  Strip &strip = *static_cast<Strip *>(ptr->data);
+  const TextVars &text = *static_cast<TextVars *>(strip.effectdata);
+  memcpy(value, text.text_ptr, text.text_len_bytes + 1);
 }
 
 static void rna_Strip_text_set(PointerRNA *ptr, const char *value)
 {
-  Strip *strip = static_cast<Strip *>(ptr->data);
-  TextVars *text = static_cast<TextVars *>(strip->effectdata);
+  Strip &strip = *static_cast<Strip *>(ptr->data);
+  TextVars &text = *static_cast<TextVars *>(strip.effectdata);
 
-  if (text->text_ptr) {
-    MEM_delete(text->text_ptr);
+  if (text.text_ptr) {
+    MEM_delete(text.text_ptr);
   }
-  text->text_ptr = BLI_strdup(value);
-  text->text_len_bytes = strlen(text->text_ptr);
+  text.text_ptr = BLI_strdup(value);
+  text.text_len_bytes = strlen(text.text_ptr);
   /* We cannot know where the user's cursor is if they edit text from the properties panel,
    * so just reset it to the end to avoid the cursor getting out of sync with text length. */
-  text->cursor_offset = BLI_strlen_utf8(text->text_ptr);
+  text.cursor_offset = BLI_strlen_utf8(text.text_ptr);
   /* Also clear any selection to avoid weird behavior. */
-  text->selection_start_offset = 0;
-  text->selection_end_offset = 0;
+  text.selection_start_offset = 0;
+  text.selection_end_offset = 0;
 }
 
 static StructRNA *rna_Strip_refine(PointerRNA *ptr)
 {
-  Strip *strip = static_cast<Strip *>(ptr->data);
+  const Strip &strip = *static_cast<Strip *>(ptr->data);
 
-  switch (strip->type) {
+  switch (strip.type) {
     case STRIP_TYPE_IMAGE:
       return RNA_ImageStrip;
     case STRIP_TYPE_META:
@@ -1167,43 +1167,43 @@ static StructRNA *rna_Strip_refine(PointerRNA *ptr)
 
 static std::optional<std::string> rna_Strip_path(const PointerRNA *ptr)
 {
-  const Strip *strip = static_cast<Strip *>(ptr->data);
+  const Strip &strip = *static_cast<Strip *>(ptr->data);
 
   /* sequencer data comes from scene...
    * TODO: would be nice to make SequenceEditor data a data-block of its own (for shorter paths)
    */
-  char name_esc[(sizeof(strip->name) - 2) * 2];
+  char name_esc[(sizeof(strip.name) - 2) * 2];
 
-  BLI_str_escape(name_esc, strip->name + 2);
+  BLI_str_escape(name_esc, strip.name + 2);
   return fmt::format("sequence_editor.strips_all[\"{}\"]", name_esc);
 }
 
 static IDProperty **rna_Strip_idprops(PointerRNA *ptr)
 {
-  Strip *strip = static_cast<Strip *>(ptr->data);
-  return &strip->prop;
+  Strip &strip = *static_cast<Strip *>(ptr->data);
+  return &strip.prop;
 }
 
 static IDProperty **rna_Strip_system_idprops(PointerRNA *ptr)
 {
-  Strip *strip = static_cast<Strip *>(ptr->data);
-  return &strip->system_properties;
+  Strip &strip = *static_cast<Strip *>(ptr->data);
+  return &strip.system_properties;
 }
 
 static bool rna_MovieStrip_reload_if_needed(ID *scene_id, Strip *strip, Main *bmain)
 {
-  Scene *scene = id_cast<Scene *>(scene_id);
+  Scene &scene = *id_cast<Scene *>(scene_id);
 
   bool has_reloaded;
   bool can_produce_frames;
 
-  seq::add_movie_reload_if_needed(bmain, scene, strip, &has_reloaded, &can_produce_frames);
+  seq::add_movie_reload_if_needed(bmain, scene, *strip, has_reloaded, can_produce_frames);
 
   if (has_reloaded && can_produce_frames) {
-    seq::relations_invalidate_cache_raw(scene, strip);
+    seq::relations_invalidate_cache_raw(scene, *strip);
 
-    DEG_id_tag_update(&scene->id, ID_RECALC_SEQUENCER_STRIPS);
-    WM_main_add_notifier(NC_SCENE | ND_SEQUENCER, scene);
+    DEG_id_tag_update(&scene.id, ID_RECALC_SEQUENCER_STRIPS);
+    WM_main_add_notifier(NC_SCENE | ND_SEQUENCER, &scene);
   }
 
   return can_produce_frames;
@@ -1215,7 +1215,7 @@ static PointerRNA rna_MovieStrip_metadata_get(ID *scene_id, Strip *strip)
     return {};
   }
 
-  Scene &scene = *id_cast<Scene *>(scene_id);
+  const Scene &scene = *id_cast<Scene *>(scene_id);
   IDProperty *metadata = seq::movie_metadata_ensure(scene, *strip);
   if (metadata == nullptr) {
     return {};
@@ -1227,61 +1227,61 @@ static PointerRNA rna_MovieStrip_metadata_get(ID *scene_id, Strip *strip)
 
 static PointerRNA rna_SequenceEditor_meta_stack_get(CollectionPropertyIterator *iter)
 {
-  ListBaseIterator *internal = &iter->internal.listbase;
-  MetaStack *ms = reinterpret_cast<MetaStack *>(internal->link);
+  ListBaseIterator &internal = iter->internal.listbase;
+  MetaStack &ms = *reinterpret_cast<MetaStack *>(internal.link);
 
-  return RNA_pointer_create_with_parent(iter->parent, RNA_Strip, ms->parent_strip);
+  return RNA_pointer_create_with_parent(iter->parent, RNA_Strip, ms.parent_strip);
 }
 
 /* TODO: expose strip path setting as a higher level sequencer BKE function. */
 static void rna_Strip_filepath_set(PointerRNA *ptr, const char *value)
 {
-  Strip *strip = static_cast<Strip *>(ptr->data);
-  BLI_path_split_dir_file(value, strip->data->dirpath, strip->data->stripdata->filename);
+  Strip &strip = *static_cast<Strip *>(ptr->data);
+  BLI_path_split_dir_file(value, strip.data->dirpath, strip.data->stripdata->filename);
 }
 
 static void rna_Strip_filepath_get(PointerRNA *ptr, char *value)
 {
-  Strip *strip = static_cast<Strip *>(ptr->data);
+  const Strip &strip = *static_cast<Strip *>(ptr->data);
   char filepath[FILE_MAX];
 
-  BLI_path_join(filepath, strip->data->dirpath, strip->data->stripdata->filename);
+  BLI_path_join(filepath, strip.data->dirpath, strip.data->stripdata->filename);
   strcpy(value, filepath);
 }
 
 static int rna_Strip_filepath_length(PointerRNA *ptr)
 {
-  Strip *strip = static_cast<Strip *>(ptr->data);
+  const Strip &strip = *static_cast<Strip *>(ptr->data);
   char filepath[FILE_MAX];
 
-  return BLI_path_join(filepath, strip->data->dirpath, strip->data->stripdata->filename);
+  return BLI_path_join(filepath, strip.data->dirpath, strip.data->stripdata->filename);
 }
 
 static void rna_Strip_proxy_filepath_set(PointerRNA *ptr, const char *value)
 {
-  StripProxy *proxy = static_cast<StripProxy *>(ptr->data);
-  BLI_path_split_dir_file(value, proxy->dirpath, proxy->filename);
-  if (proxy->anim) {
-    MOV_close(proxy->anim);
-    proxy->anim = nullptr;
+  StripProxy &proxy = *static_cast<StripProxy *>(ptr->data);
+  BLI_path_split_dir_file(value, proxy.dirpath, proxy.filename);
+  if (proxy.anim) {
+    MOV_close(proxy.anim);
+    proxy.anim = nullptr;
   }
 }
 
 static void rna_Strip_proxy_filepath_get(PointerRNA *ptr, char *value)
 {
-  StripProxy *proxy = static_cast<StripProxy *>(ptr->data);
+  const StripProxy &proxy = *static_cast<StripProxy *>(ptr->data);
   char filepath[FILE_MAX];
 
-  BLI_path_join(filepath, proxy->dirpath, proxy->filename);
+  BLI_path_join(filepath, proxy.dirpath, proxy.filename);
   strcpy(value, filepath);
 }
 
 static int rna_Strip_proxy_filepath_length(PointerRNA *ptr)
 {
-  StripProxy *proxy = static_cast<StripProxy *>(ptr->data);
+  const StripProxy &proxy = *static_cast<StripProxy *>(ptr->data);
   char filepath[FILE_MAX];
 
-  return BLI_path_join(filepath, proxy->dirpath, proxy->filename);
+  return BLI_path_join(filepath, proxy.dirpath, proxy.filename);
 }
 
 static void rna_Strip_audio_update(Main * /*bmain*/, Scene * /*scene*/, PointerRNA *ptr)
@@ -1292,27 +1292,27 @@ static void rna_Strip_audio_update(Main * /*bmain*/, Scene * /*scene*/, PointerR
 static void rna_Strip_pan_range(
     PointerRNA *ptr, float *min, float *max, float *softmin, float *softmax)
 {
-  Scene *scene = id_cast<Scene *>(ptr->owner_id);
+  const Scene &scene = *id_cast<Scene *>(ptr->owner_id);
 
   *min = -FLT_MAX;
   *max = FLT_MAX;
-  *softmax = 1 + int(scene->r.ffcodecdata.audio_channels > 2);
+  *softmax = 1 + int(scene.r.ffcodecdata.audio_channels > 2);
   *softmin = -*softmax;
 }
 
 static int rna_Strip_input_count_get(PointerRNA *ptr)
 {
-  Strip *strip = static_cast<Strip *>(ptr->data);
-  return strip->effect_num_inputs_get();
+  const Strip &strip = *static_cast<Strip *>(ptr->data);
+  return strip.effect_num_inputs_get();
 }
 
-static void rna_Strip_input_set(PointerRNA *ptr,
+static void rna_Strip_input_set(PointerRNA &ptr,
                                 const PointerRNA &ptr_value,
                                 ReportList *reports,
                                 int input_num)
 {
 
-  Strip *strip = static_cast<Strip *>(ptr->data);
+  Strip *strip = static_cast<Strip *>(ptr.data);
   Strip *input = static_cast<Strip *>(ptr_value.data);
 
   if (seq::relations_render_loop_check(input, strip)) {
@@ -1329,28 +1329,28 @@ static void rna_Strip_input_set(PointerRNA *ptr,
       break;
   }
 
-  Scene *scene = id_cast<Scene *>(ptr->owner_id);
-  if (Editing *ed = seq::editing_get(scene)) {
+  const Scene *scene = id_cast<Scene *>(ptr.owner_id);
+  if (const Editing *ed = seq::editing_get(scene)) {
     seq::strip_lookup_invalidate(ed);
   }
 }
 
 static void rna_Strip_input_1_set(PointerRNA *ptr, PointerRNA ptr_value, ReportList *reports)
 {
-  rna_Strip_input_set(ptr, ptr_value, reports, 1);
+  rna_Strip_input_set(*ptr, ptr_value, reports, 1);
 }
 
 static void rna_Strip_input_2_set(PointerRNA *ptr, PointerRNA ptr_value, ReportList *reports)
 {
-  rna_Strip_input_set(ptr, ptr_value, reports, 2);
+  rna_Strip_input_set(*ptr, ptr_value, reports, 2);
 }
 
 static PointerRNA rna_Strip_connections_get(CollectionPropertyIterator *iter)
 {
-  ListBaseIterator *internal = &iter->internal.listbase;
+  ListBaseIterator &internal = iter->internal.listbase;
 
-  StripConnection *connection = reinterpret_cast<StripConnection *>(internal->link);
-  return RNA_pointer_create_with_parent(iter->parent, RNA_Strip, connection->strip_ref);
+  StripConnection &connection = *reinterpret_cast<StripConnection *>(internal.link);
+  return RNA_pointer_create_with_parent(iter->parent, RNA_Strip, connection.strip_ref);
 }
 
 #  if 0
@@ -1371,29 +1371,29 @@ static void rna_StripElement_filename_set(PointerRNA *ptr, const char *value)
 
 static void rna_Strip_reopen_files_update(Main *bmain, Scene * /*scene*/, PointerRNA *ptr)
 {
-  Scene *scene = id_cast<Scene *>(ptr->owner_id);
-  Editing *ed = seq::editing_get(scene);
+  Scene &scene = *id_cast<Scene *>(ptr->owner_id);
+  Editing &ed = *seq::editing_get(&scene);
 
-  seq::relations_free_imbuf(scene, &ed->seqbase, false);
-  rna_Strip_invalidate_raw_update(bmain, scene, ptr);
+  seq::relations_free_imbuf(scene, ed.seqbase, false);
+  rna_Strip_invalidate_raw_update(bmain, &scene, ptr);
 
   if (RNA_struct_is_a(ptr->type, RNA_SoundStrip)) {
-    seq::sound_update_bounds(scene, static_cast<Strip *>(ptr->data));
+    seq::sound_update_bounds(scene, *static_cast<Strip *>(ptr->data));
   }
 }
 
 static void rna_Strip_filepath_update(Main *bmain, Scene * /*scene*/, PointerRNA *ptr)
 {
   Scene *scene = id_cast<Scene *>(ptr->owner_id);
-  Strip *strip = static_cast<Strip *>(ptr->data);
+  Strip &strip = *static_cast<Strip *>(ptr->data);
   seq::add_reload_new_file(bmain, scene, strip, true);
   rna_Strip_invalidate_raw_update(bmain, scene, ptr);
 }
 
 static void rna_Strip_sound_update(Main *bmain, Scene * /*active_scene*/, PointerRNA *ptr)
 {
-  Scene *scene = id_cast<Scene *>(ptr->owner_id);
-  DEG_id_tag_update(&scene->id, ID_RECALC_SEQUENCER_STRIPS | ID_RECALC_AUDIO);
+  Scene &scene = *id_cast<Scene *>(ptr->owner_id);
+  DEG_id_tag_update(&scene.id, ID_RECALC_SEQUENCER_STRIPS | ID_RECALC_AUDIO);
   DEG_relations_tag_update(bmain);
 }
 
@@ -1408,48 +1408,48 @@ static bool seqproxy_strip_cmp_fn(Strip *strip, void *arg_pt)
   return true;
 }
 
-static Strip *strip_get_by_proxy(Editing *ed, StripProxy *proxy)
+static Strip *strip_get_by_proxy(Editing &ed, StripProxy *proxy)
 {
   StripSearchData data;
 
   data.strip = nullptr;
   data.data = proxy;
 
-  seq::foreach_strip(&ed->seqbase, seqproxy_strip_cmp_fn, &data);
+  seq::foreach_strip(ed.seqbase, seqproxy_strip_cmp_fn, &data);
   return data.strip;
 }
 
 static void rna_StripProxy_update(Main * /*bmain*/, Scene * /*scene*/, PointerRNA *ptr)
 {
-  Scene *scene = id_cast<Scene *>(ptr->owner_id);
-  Editing *ed = seq::editing_get(scene);
-  Strip *strip = strip_get_by_proxy(ed, static_cast<StripProxy *>(ptr->data));
+  Scene &scene = *id_cast<Scene *>(ptr->owner_id);
+  Editing &ed = *seq::editing_get(&scene);
+  Strip &strip = *strip_get_by_proxy(ed, static_cast<StripProxy *>(ptr->data));
   seq::relations_invalidate_cache(scene, strip);
 }
 
 /* do_versions? */
 static float rna_Strip_opacity_get(PointerRNA *ptr)
 {
-  Strip *strip = static_cast<Strip *>(ptr->data);
-  return strip->blend_opacity / 100.0f;
+  const Strip &strip = *static_cast<Strip *>(ptr->data);
+  return strip.blend_opacity / 100.0f;
 }
 static void rna_Strip_opacity_set(PointerRNA *ptr, float value)
 {
-  Strip *strip = static_cast<Strip *>(ptr->data);
+  Strip &strip = *static_cast<Strip *>(ptr->data);
   CLAMP(value, 0.0f, 1.0f);
-  strip->blend_opacity = value * 100.0f;
+  strip.blend_opacity = value * 100.0f;
 }
 
 static int rna_Strip_color_tag_get(PointerRNA *ptr)
 {
-  Strip *strip = static_cast<Strip *>(ptr->data);
-  return strip->color_tag;
+  const Strip &strip = *static_cast<Strip *>(ptr->data);
+  return strip.color_tag;
 }
 
 static void rna_Strip_color_tag_set(PointerRNA *ptr, int value)
 {
-  Strip *strip = static_cast<Strip *>(ptr->data);
-  strip->color_tag = StripColorTag(value);
+  Strip &strip = *static_cast<Strip *>(ptr->data);
+  strip.color_tag = StripColorTag(value);
 }
 
 static bool colbalance_seq_cmp_fn(Strip *strip, void *arg_pt)
@@ -1458,9 +1458,9 @@ static bool colbalance_seq_cmp_fn(Strip *strip, void *arg_pt)
 
   for (StripModifierData *smd = strip->modifiers.first(); smd; smd = smd->next) {
     if (smd->type == eSeqModifierType_ColorBalance) {
-      ColorBalanceModifierData *cbmd = reinterpret_cast<ColorBalanceModifierData *>(smd);
+      const ColorBalanceModifierData &cbmd = *reinterpret_cast<ColorBalanceModifierData *>(smd);
 
-      if (&cbmd->color_balance == data->data) {
+      if (&cbmd.color_balance == data->data) {
         data->strip = strip;
         data->smd = smd;
         return false; /* done so bail out */
@@ -1471,7 +1471,7 @@ static bool colbalance_seq_cmp_fn(Strip *strip, void *arg_pt)
   return true;
 }
 
-static Strip *strip_get_by_colorbalance(Editing *ed,
+static Strip *strip_get_by_colorbalance(Editing &ed,
                                         StripColorBalance *cb,
                                         StripModifierData **r_smd)
 {
@@ -1482,7 +1482,7 @@ static Strip *strip_get_by_colorbalance(Editing *ed,
   data.data = cb;
 
   /* irritating we need to search for our strip! */
-  seq::foreach_strip(&ed->seqbase, colbalance_seq_cmp_fn, &data);
+  seq::foreach_strip(ed.seqbase, colbalance_seq_cmp_fn, &data);
 
   *r_smd = data.smd;
 
@@ -1491,10 +1491,11 @@ static Strip *strip_get_by_colorbalance(Editing *ed,
 
 static std::optional<std::string> rna_StripColorBalance_path(const PointerRNA *ptr)
 {
-  Scene *scene = id_cast<Scene *>(ptr->owner_id);
+  const Scene *scene = id_cast<Scene *>(ptr->owner_id);
   StripModifierData *smd;
-  Editing *ed = seq::editing_get(scene);
-  Strip *strip = strip_get_by_colorbalance(ed, static_cast<StripColorBalance *>(ptr->data), &smd);
+  Editing &ed = *seq::editing_get(scene);
+  const Strip *strip = strip_get_by_colorbalance(
+      ed, static_cast<StripColorBalance *>(ptr->data), &smd);
 
   if (strip) {
     char name_esc[(sizeof(strip->name) - 2) * 2];
@@ -1518,18 +1519,18 @@ static std::optional<std::string> rna_StripColorBalance_path(const PointerRNA *p
 
 static void rna_StripColorBalance_update(Main * /*bmain*/, Scene * /*scene*/, PointerRNA *ptr)
 {
-  Scene *scene = id_cast<Scene *>(ptr->owner_id);
-  Editing *ed = seq::editing_get(scene);
+  Scene &scene = *id_cast<Scene *>(ptr->owner_id);
+  Editing &ed = *seq::editing_get(&scene);
   StripModifierData *smd;
-  Strip *strip = strip_get_by_colorbalance(ed, static_cast<StripColorBalance *>(ptr->data), &smd);
+  Strip &strip = *strip_get_by_colorbalance(ed, static_cast<StripColorBalance *>(ptr->data), &smd);
 
   seq::relations_invalidate_cache(scene, strip);
-  seq::relations_tag_temporary_animation_frame(scene);
+  seq::relations_tag_temporary_animation_frame(&scene);
 }
 
 static void rna_SequenceEditor_overlay_lock_set(PointerRNA *ptr, bool value)
 {
-  Scene *scene = id_cast<Scene *>(ptr->owner_id);
+  const Scene *scene = id_cast<Scene *>(ptr->owner_id);
   Editing *ed = seq::editing_get(scene);
 
   if (ed == nullptr) {
@@ -1549,8 +1550,8 @@ static void rna_SequenceEditor_overlay_lock_set(PointerRNA *ptr, bool value)
 
 static int rna_SequenceEditor_overlay_frame_get(PointerRNA *ptr)
 {
-  Scene *scene = id_cast<Scene *>(ptr->owner_id);
-  Editing *ed = seq::editing_get(scene);
+  const Scene *scene = id_cast<Scene *>(ptr->owner_id);
+  const Editing *ed = seq::editing_get(scene);
 
   if (ed == nullptr) {
     return scene->r.cfra;
@@ -1566,7 +1567,7 @@ static int rna_SequenceEditor_overlay_frame_get(PointerRNA *ptr)
 
 static void rna_SequenceEditor_overlay_frame_set(PointerRNA *ptr, int value)
 {
-  Scene *scene = id_cast<Scene *>(ptr->owner_id);
+  const Scene *scene = id_cast<Scene *>(ptr->owner_id);
   Editing *ed = seq::editing_get(scene);
 
   if (ed == nullptr) {
@@ -1583,7 +1584,7 @@ static void rna_SequenceEditor_overlay_frame_set(PointerRNA *ptr, int value)
 
 static int rna_SequenceEditor_get_cache_raw_size(PointerRNA *ptr)
 {
-  Scene *scene = id_cast<Scene *>(ptr->owner_id);
+  const Scene *scene = id_cast<Scene *>(ptr->owner_id);
   if (scene == nullptr) {
     return 0;
   }
@@ -1592,7 +1593,7 @@ static int rna_SequenceEditor_get_cache_raw_size(PointerRNA *ptr)
 
 static int rna_SequenceEditor_get_cache_final_size(PointerRNA *ptr)
 {
-  Scene *scene = id_cast<Scene *>(ptr->owner_id);
+  const Scene *scene = id_cast<Scene *>(ptr->owner_id);
   if (scene == nullptr) {
     return 0;
   }
@@ -1606,7 +1607,7 @@ static void rna_SequenceEditor_display_stack(ID *id,
 {
   /* Check for non-meta sequence */
   if (strip_meta != nullptr && strip_meta->type != STRIP_TYPE_META &&
-      seq::exists_in_seqbase(strip_meta, &ed->seqbase))
+      seq::exists_in_seqbase(strip_meta, ed->seqbase))
   {
     BKE_report(reports, RPT_ERROR, "Strip type must be 'META'");
     return;
@@ -1623,17 +1624,17 @@ static void rna_SequenceEditor_display_stack(ID *id,
 
 static bool modifier_strip_cmp_fn(Strip *strip, void *arg_pt)
 {
-  StripSearchData *data = static_cast<StripSearchData *>(arg_pt);
+  StripSearchData &data = *static_cast<StripSearchData *>(arg_pt);
 
-  if (BLI_findindex(&strip->modifiers, data->data) != -1) {
-    data->strip = strip;
+  if (BLI_findindex(&strip->modifiers, data.data) != -1) {
+    data.strip = strip;
     return false; /* done so bail out */
   }
 
   return true;
 }
 
-static Strip *strip_get_by_modifier(Editing *ed, StripModifierData *smd)
+static Strip *strip_get_by_modifier(Editing &ed, StripModifierData *smd)
 {
   StripSearchData data;
 
@@ -1641,16 +1642,16 @@ static Strip *strip_get_by_modifier(Editing *ed, StripModifierData *smd)
   data.data = smd;
 
   /* irritating we need to search for our strip! */
-  seq::foreach_strip(&ed->seqbase, modifier_strip_cmp_fn, &data);
+  seq::foreach_strip(ed.seqbase, modifier_strip_cmp_fn, &data);
 
   return data.strip;
 }
 
 static StructRNA *rna_StripModifier_refine(PointerRNA *ptr)
 {
-  StripModifierData *smd = static_cast<StripModifierData *>(ptr->data);
+  const StripModifierData &smd = *static_cast<StripModifierData *>(ptr->data);
 
-  switch (smd->type) {
+  switch (smd.type) {
     case eSeqModifierType_ColorBalance:
       return RNA_ColorBalanceModifier;
     case eSeqModifierType_Curves:
@@ -1680,10 +1681,10 @@ static StructRNA *rna_StripModifier_refine(PointerRNA *ptr)
 
 static std::optional<std::string> rna_StripModifier_path(const PointerRNA *ptr)
 {
-  Scene *scene = id_cast<Scene *>(ptr->owner_id);
-  Editing *ed = seq::editing_get(scene);
+  const Scene *scene = id_cast<Scene *>(ptr->owner_id);
+  Editing &ed = *seq::editing_get(scene);
   StripModifierData *smd = static_cast<StripModifierData *>(ptr->data);
-  Strip *strip = strip_get_by_modifier(ed, smd);
+  const Strip *strip = strip_get_by_modifier(ed, smd);
 
   if (strip) {
     char name_esc[(sizeof(strip->name) - 2) * 2];
@@ -1699,30 +1700,30 @@ static std::optional<std::string> rna_StripModifier_path(const PointerRNA *ptr)
 
 static void rna_StripModifier_name_set(PointerRNA *ptr, const char *value)
 {
-  StripModifierData *smd = static_cast<StripModifierData *>(ptr->data);
-  Scene *scene = id_cast<Scene *>(ptr->owner_id);
-  Editing *ed = seq::editing_get(scene);
-  Strip *strip = strip_get_by_modifier(ed, smd);
-  char oldname[sizeof(smd->name)];
+  StripModifierData &smd = *static_cast<StripModifierData *>(ptr->data);
+  Scene &scene = *id_cast<Scene *>(ptr->owner_id);
+  Editing &ed = *seq::editing_get(&scene);
+  const Strip &strip = *strip_get_by_modifier(ed, &smd);
+  char oldname[sizeof(smd.name)];
 
   /* make a copy of the old name first */
-  STRNCPY(oldname, smd->name);
+  STRNCPY(oldname, smd.name);
 
   /* copy the new name into the name slot */
-  STRNCPY_UTF8(smd->name, value);
+  STRNCPY_UTF8(smd.name, value);
 
   /* make sure the name is truly unique */
   seq::modifier_unique_name(strip, smd);
 
   /* fix all the animation data which may link to this */
   std::string rna_path_prefix = fmt::format("sequence_editor.strips_all{}.modifiers",
-                                            RNA_path_name_to_infix(strip->name + 2));
-  BKE_animdata_fix_paths(scene->id,
+                                            RNA_path_name_to_infix(strip.name + 2));
+  BKE_animdata_fix_paths(scene.id,
                          rna_path_prefix,
                          RNA_path_name_to_infix(oldname),
-                         RNA_path_name_to_infix(smd->name),
+                         RNA_path_name_to_infix(smd.name),
                          /* verify_paths= */ true,
-                         *scene->id.owner_bmain_for_write());
+                         *scene.id.owner_bmain_for_write());
 }
 
 static void rna_StripModifier_is_active_set(PointerRNA *ptr, bool value)
@@ -1747,15 +1748,15 @@ static void rna_StripModifier_update(Main *bmain, Scene * /*scene*/, PointerRNA 
 {
   /* strip from other scenes could be modified, so using active scene is not reliable */
   Scene *scene = id_cast<Scene *>(ptr->owner_id);
-  Editing *ed = seq::editing_get(scene);
-  Strip *strip = strip_get_by_modifier(ed, static_cast<StripModifierData *>(ptr->data));
+  Editing &ed = *seq::editing_get(scene);
+  Strip &strip = *strip_get_by_modifier(ed, static_cast<StripModifierData *>(ptr->data));
 
-  if (ELEM(strip->type, STRIP_TYPE_SOUND, STRIP_TYPE_SOUND_HD)) {
+  if (ELEM(strip.type, STRIP_TYPE_SOUND, STRIP_TYPE_SOUND_HD)) {
     DEG_id_tag_update(&scene->id, ID_RECALC_SEQUENCER_STRIPS | ID_RECALC_AUDIO);
     DEG_relations_tag_update(bmain);
   }
   else {
-    seq::relations_invalidate_cache(scene, strip);
+    seq::relations_invalidate_cache(*scene, strip);
     seq::relations_tag_temporary_animation_frame(scene);
   }
 }
@@ -1767,9 +1768,9 @@ static void rna_StripModifier_EQCurveMapping_update(Main *bmain,
                                                     Scene * /*scene*/,
                                                     PointerRNA *ptr)
 {
-  Scene *scene = id_cast<Scene *>(ptr->owner_id);
+  Scene &scene = *id_cast<Scene *>(ptr->owner_id);
 
-  DEG_id_tag_update(&scene->id, ID_RECALC_SEQUENCER_STRIPS | ID_RECALC_AUDIO);
+  DEG_id_tag_update(&scene.id, ID_RECALC_SEQUENCER_STRIPS | ID_RECALC_AUDIO);
   DEG_relations_tag_update(bmain);
   WM_main_add_notifier(NC_SCENE | ND_SEQUENCER, NULL);
 }
@@ -1777,9 +1778,9 @@ static void rna_StripModifier_EQCurveMapping_update(Main *bmain,
 static void rna_StripModifier_Pitch_semitones_update(Main *bmain, Scene *scene, PointerRNA *ptr)
 {
   /* Convert semitones and cents to pitch scale factor. */
-  PitchModifierData *pmd = static_cast<PitchModifierData *>(ptr->data);
-  int semitones = pmd->semitones;
-  int &cents = pmd->cents;
+  PitchModifierData &pmd = *static_cast<PitchModifierData *>(ptr->data);
+  int semitones = pmd.semitones;
+  int &cents = pmd.cents;
   if (semitones >= 12 && cents > 0) {
     cents = 0;
   }
@@ -1792,20 +1793,20 @@ static void rna_StripModifier_Pitch_semitones_update(Main *bmain, Scene *scene, 
 
 static void rna_StripModifier_Pitch_mode_update(Main *bmain, Scene *scene, PointerRNA *ptr)
 {
-  PitchModifierData *pmd = static_cast<PitchModifierData *>(ptr->data);
-  int mode = pmd->mode;
+  PitchModifierData &pmd = *static_cast<PitchModifierData *>(ptr->data);
+  int mode = pmd.mode;
   if (mode == PITCH_MODE_SEMITONES) {
     /* Convert ratio into semitones */
-    double pitch_scale = pmd->ratio;
+    double pitch_scale = pmd.ratio;
     double total_semitones = 12.0 * log2(pitch_scale);
     int semitones = int(floor(total_semitones));
     double cents = (total_semitones - semitones) * 100.0;
-    pmd->semitones = semitones;
-    pmd->cents = cents;
+    pmd.semitones = semitones;
+    pmd.cents = cents;
   }
   else if (mode == PITCH_MODE_RATIO) {
     /* Convert semitones into ratio */
-    pmd->ratio = pow(2.0, (pmd->semitones + (pmd->cents / 100.0)) / 12.0);
+    pmd.ratio = pow(2.0, (pmd.semitones + (pmd.cents / 100.0)) / 12.0);
   }
 
   rna_StripModifier_update(bmain, scene, ptr);
@@ -1813,10 +1814,10 @@ static void rna_StripModifier_Pitch_mode_update(Main *bmain, Scene *scene, Point
 
 static bool rna_StripModifier_otherStrip_poll(PointerRNA *ptr, PointerRNA value)
 {
-  Scene *scene = id_cast<Scene *>(ptr->owner_id);
-  Editing *ed = seq::editing_get(scene);
-  Strip *strip = strip_get_by_modifier(ed, static_cast<StripModifierData *>(ptr->data));
-  Strip *cur = static_cast<Strip *>(value.data);
+  const Scene *scene = id_cast<Scene *>(ptr->owner_id);
+  Editing &ed = *seq::editing_get(scene);
+  const Strip *strip = strip_get_by_modifier(ed, static_cast<StripModifierData *>(ptr->data));
+  const Strip *cur = static_cast<Strip *>(value.data);
 
   if ((strip == cur) || (cur->type == STRIP_TYPE_SOUND)) {
     return false;
@@ -1828,19 +1829,19 @@ static bool rna_StripModifier_otherStrip_poll(PointerRNA *ptr, PointerRNA value)
 static StripModifierData *rna_Strip_modifier_new(
     ID *scene_id, Strip *strip, ReportList *reports, const char *name, int type)
 {
-  if (!seq::strip_supports_modifiers(strip)) {
+  if (!seq::strip_supports_modifiers(*strip)) {
     BKE_report(reports, RPT_ERROR, "Strip type does not support modifiers");
 
     return nullptr;
   }
   else {
-    Scene *scene = id_cast<Scene *>(scene_id);
+    Scene &scene = *id_cast<Scene *>(scene_id);
     StripModifierData *smd;
 
-    smd = seq::modifier_new(strip, name, eStripModifierType(type));
+    smd = seq::modifier_new(*strip, name, eStripModifierType(type));
     seq::modifier_persistent_uid_init(*strip, *smd);
 
-    seq::relations_invalidate_cache(scene, strip);
+    seq::relations_invalidate_cache(scene, *strip);
 
     WM_main_add_notifier(NC_SCENE | ND_SEQUENCER, nullptr);
 
@@ -1856,24 +1857,24 @@ static void rna_Strip_modifier_remove(ID *scene_id,
   StripModifierData *smd = static_cast<StripModifierData *>(smd_ptr->data);
   Scene *scene = id_cast<Scene *>(scene_id);
 
-  if (seq::modifier_remove(strip, smd) == false) {
+  if (seq::modifier_remove(*strip, smd) == false) {
     BKE_report(reports, RPT_ERROR, "Modifier was not found in the stack");
     return;
   }
 
   smd_ptr->invalidate();
-  seq::relations_invalidate_cache(scene, strip);
+  seq::relations_invalidate_cache(*scene, *strip);
 
   WM_main_add_notifier(NC_SCENE | ND_SEQUENCER, nullptr);
 }
 
 static void rna_Strip_modifier_clear(ID *scene_id, Strip *strip)
 {
-  Scene *scene = id_cast<Scene *>(scene_id);
+  Scene &scene = *id_cast<Scene *>(scene_id);
 
-  seq::modifier_clear(strip);
+  seq::modifier_clear(*strip);
 
-  seq::relations_invalidate_cache(scene, strip);
+  seq::relations_invalidate_cache(scene, *strip);
 
   WM_main_add_notifier(NC_SCENE | ND_SEQUENCER, nullptr);
 }
@@ -1881,9 +1882,9 @@ static void rna_Strip_modifier_clear(ID *scene_id, Strip *strip)
 static void rna_StripModifier_strip_set(PointerRNA *ptr, PointerRNA value, ReportList *reports)
 {
   StripModifierData *smd = static_cast<StripModifierData *>(ptr->data);
-  Scene *scene = id_cast<Scene *>(ptr->owner_id);
-  Editing *ed = seq::editing_get(scene);
-  Strip *strip = strip_get_by_modifier(ed, smd);
+  const Scene *scene = id_cast<Scene *>(ptr->owner_id);
+  Editing &ed = *seq::editing_get(scene);
+  const Strip *strip = strip_get_by_modifier(ed, smd);
   Strip *target = static_cast<Strip *>(value.data);
 
   if (target != nullptr && seq::relations_render_loop_check(target, strip)) {
@@ -1896,65 +1897,65 @@ static void rna_StripModifier_strip_set(PointerRNA *ptr, PointerRNA value, Repor
 
 static float rna_Strip_fps_get(PointerRNA *ptr)
 {
-  Scene *scene = id_cast<Scene *>(ptr->owner_id);
-  Strip *strip = static_cast<Strip *>(ptr->data);
-  return strip->source_fps(scene);
+  const Scene *scene = id_cast<Scene *>(ptr->owner_id);
+  Strip &strip = *static_cast<Strip *>(ptr->data);
+  return strip.source_fps(scene);
 }
 
 static void rna_Strip_separate(ID *id, Strip *strip_meta, Main *bmain)
 {
-  Scene *scene = id_cast<Scene *>(id);
+  Scene &scene = *id_cast<Scene *>(id);
 
   /* Find the appropriate seqbase */
-  ListBaseT<Strip> *seqbase = seq::get_seqbase_by_strip(scene, strip_meta);
+  ListBaseT<Strip> &seqbase = *seq::get_seqbase_by_strip(&scene, strip_meta);
 
   for (Strip &strip : strip_meta->seqbase.items_mutable()) {
-    seq::edit_move_strip_to_seqbase(scene, &strip_meta->seqbase, &strip, seqbase);
+    seq::edit_move_strip_to_seqbase(scene, &strip_meta->seqbase, &strip, &seqbase);
   }
 
-  seq::edit_flag_for_removal(scene, strip_meta);
-  seq::edit_remove_flagged_strips(scene, seqbase);
+  seq::edit_flag_for_removal(&scene, strip_meta);
+  seq::edit_remove_flagged_strips(&scene, seqbase);
 
   /* Update depsgraph. */
   DEG_relations_tag_update(bmain);
-  DEG_id_tag_update(&scene->id, ID_RECALC_SEQUENCER_STRIPS);
+  DEG_id_tag_update(&scene.id, ID_RECALC_SEQUENCER_STRIPS);
 
-  WM_main_add_notifier(NC_SCENE | ND_SEQUENCER, scene);
+  WM_main_add_notifier(NC_SCENE | ND_SEQUENCER, &scene);
 }
 
 static void rna_SequenceTimelineChannel_name_set(PointerRNA *ptr, const char *value)
 {
-  SeqTimelineChannel *channel = static_cast<SeqTimelineChannel *>(ptr->data);
-  Scene *scene = id_cast<Scene *>(ptr->owner_id);
-  Editing *ed = seq::editing_get(scene);
+  SeqTimelineChannel &channel = *static_cast<SeqTimelineChannel *>(ptr->data);
+  const Scene *scene = id_cast<Scene *>(ptr->owner_id);
+  Editing &ed = *seq::editing_get(scene);
 
-  Strip *channel_owner = seq::lookup_strip_by_channel_owner(ed, channel);
-  ListBaseT<SeqTimelineChannel> *channels_base = &ed->channels;
+  const Strip *channel_owner = seq::lookup_strip_by_channel_owner(ed, &channel);
+  const ListBaseT<SeqTimelineChannel> *channels_base = &ed.channels;
 
   if (channel_owner != nullptr) {
     channels_base = &channel_owner->channels;
   }
 
-  STRNCPY_UTF8(channel->name, value);
+  STRNCPY_UTF8(channel.name, value);
   BLI_uniquename(channels_base,
-                 channel,
+                 &channel,
                  "Channel",
                  '.',
                  offsetof(SeqTimelineChannel, name),
-                 sizeof(channel->name));
+                 sizeof(channel.name));
 }
 
 static void rna_SequenceTimelineChannel_mute_update(bContext *C, PointerRNA *ptr)
 {
   Main *bmain = CTX_data_main(C);
   Scene *scene = id_cast<Scene *>(ptr->owner_id);
-  Editing *ed = seq::editing_get(scene);
-  SeqTimelineChannel *channel = reinterpret_cast<SeqTimelineChannel *>(ptr);
+  Editing &ed = *seq::editing_get(scene);
+  const SeqTimelineChannel *channel = reinterpret_cast<SeqTimelineChannel *>(ptr);
 
   Strip *channel_owner = seq::lookup_strip_by_channel_owner(ed, channel);
   ListBaseT<Strip> *seqbase;
   if (channel_owner == nullptr) {
-    seqbase = &ed->seqbase;
+    seqbase = &ed.seqbase;
   }
   else {
     seqbase = &channel_owner->seqbase;
@@ -1962,7 +1963,7 @@ static void rna_SequenceTimelineChannel_mute_update(bContext *C, PointerRNA *ptr
 
   ed::vse::sync_active_scene_and_time_with_scene_strip(*C);
   for (Strip &strip : *seqbase) {
-    seq::relations_invalidate_cache(scene, &strip);
+    seq::relations_invalidate_cache(*scene, strip);
   }
 
   rna_Strip_sound_update(bmain, scene, ptr);
@@ -1970,19 +1971,19 @@ static void rna_SequenceTimelineChannel_mute_update(bContext *C, PointerRNA *ptr
 
 static int rna_SequenceTimelineChannel_number_get(PointerRNA *ptr)
 {
-  const SeqTimelineChannel *channel = static_cast<SeqTimelineChannel *>(ptr->data);
-  return channel->index;
+  const SeqTimelineChannel &channel = *static_cast<SeqTimelineChannel *>(ptr->data);
+  return channel.index;
 }
 
 static std::optional<std::string> rna_SeqTimelineChannel_path(const PointerRNA *ptr)
 {
-  Scene *scene = id_cast<Scene *>(ptr->owner_id);
-  SeqTimelineChannel *channel = static_cast<SeqTimelineChannel *>(ptr->data);
+  Scene &scene = *id_cast<Scene *>(ptr->owner_id);
+  const SeqTimelineChannel &channel = *static_cast<SeqTimelineChannel *>(ptr->data);
 
-  Strip *channel_owner = seq::lookup_strip_by_channel_owner(scene->ed, channel);
+  const Strip *channel_owner = seq::lookup_strip_by_channel_owner(*scene.ed, &channel);
 
-  char channel_name_esc[(sizeof(channel->name)) * 2];
-  BLI_str_escape(channel_name_esc, channel->name);
+  char channel_name_esc[(sizeof(channel.name)) * 2];
+  BLI_str_escape(channel_name_esc, channel.name);
 
   if (channel_owner == nullptr) {
     return fmt::format("sequence_editor.channels[\"{}\"]", channel_name_esc);
@@ -2012,13 +2013,12 @@ static void rna_Strip_SoundEqualizer_Curve_clear(SoundEqualizerModifierData *sem
 
 static bool rna_CompositorModifier_node_group_poll(PointerRNA * /*ptr*/, PointerRNA value)
 {
-  const bNodeTree *node_tree = value.data_as<bNodeTree>();
-  if (node_tree->type != NTREE_COMPOSIT) {
+  const bNodeTree &node_tree = *value.data_as<bNodeTree>();
+  if (node_tree.type != NTREE_COMPOSIT) {
     return false;
   }
-  if (node_tree->compositor_node_asset_traits) {
-    if ((node_tree->compositor_node_asset_traits->flag & COMPOSIT_NODE_ASSET_STRIP_MODIFIER) == 0)
-    {
+  if (node_tree.compositor_node_asset_traits) {
+    if ((node_tree.compositor_node_asset_traits->flag & COMPOSIT_NODE_ASSET_STRIP_MODIFIER) == 0) {
       return false;
     }
   }
@@ -2027,8 +2027,8 @@ static bool rna_CompositorModifier_node_group_poll(PointerRNA * /*ptr*/, Pointer
 
 static bool rna_CompositorEffect_node_group_poll(PointerRNA * /*ptr*/, PointerRNA value)
 {
-  const bNodeTree *node_tree = value.data_as<bNodeTree>();
-  return node_tree->type == NTREE_COMPOSIT;
+  const bNodeTree &node_tree = *value.data_as<bNodeTree>();
+  return node_tree.type == NTREE_COMPOSIT;
 }
 
 static void rna_CompositorEffect_node_group_update(Main *bmain, Scene *scene, PointerRNA *ptr)
@@ -2042,7 +2042,7 @@ static void rna_CompositorEffect_node_group_update(Main *bmain, Scene *scene, Po
   /* Strips from other scenes could be modified, so use the scene of the strip as opposed to the
    * active scene argument. */
   Scene *sequencer_scene = reinterpret_cast<Scene *>(ptr->owner_id);
-  Editing *ed = seq::editing_get(sequencer_scene);
+  const Editing *ed = seq::editing_get(sequencer_scene);
   if (!ed) {
     return;
   }
@@ -2051,8 +2051,8 @@ static void rna_CompositorEffect_node_group_update(Main *bmain, Scene *scene, Po
    * so we need to invalidate the cache since the node tree changed. */
   seq::strip_lookup_invalidate(ed);
 
-  Strip *strip = ptr->data_as<Strip>();
-  seq::compositor_effect_nodes_update_interface(*bmain, *sequencer_scene, *strip);
+  Strip &strip = *ptr->data_as<Strip>();
+  seq::compositor_effect_nodes_update_interface(*bmain, *sequencer_scene, strip);
 }
 
 static void rna_CompositorModifier_node_group_update(Main *bmain, Scene *scene, PointerRNA *ptr)
@@ -2066,7 +2066,7 @@ static void rna_CompositorModifier_node_group_update(Main *bmain, Scene *scene, 
   /* Strips from other scenes could be modified, so use the scene of the strip as opposed to the
    * active scene argument. */
   Scene *sequencer_scene = reinterpret_cast<Scene *>(ptr->owner_id);
-  Editing *ed = seq::editing_get(sequencer_scene);
+  const Editing *ed = seq::editing_get(sequencer_scene);
   if (!ed) {
     return;
   }
@@ -2075,51 +2075,51 @@ static void rna_CompositorModifier_node_group_update(Main *bmain, Scene *scene, 
    * so we need to invalidate the cache since the node tree changed. */
   seq::strip_lookup_invalidate(ed);
 
-  auto *cmd = ptr->data_as<SequencerCompositorModifierData>();
-  seq::compositor_modifier_nodes_update_interface(*bmain, *sequencer_scene, *cmd);
+  auto &cmd = *ptr->data_as<SequencerCompositorModifierData>();
+  seq::compositor_modifier_nodes_update_interface(*bmain, *sequencer_scene, cmd);
 }
 
 static StructRNA *rna_SequencerCompositorModifierProperties_refine(PointerRNA *ptr)
 {
-  auto *cmd = ptr->data_as<SequencerCompositorModifierData>();
-  if (!cmd->node_group || ID_MISSING(cmd->node_group)) {
+  auto &cmd = *ptr->data_as<SequencerCompositorModifierData>();
+  if (!cmd.node_group || ID_MISSING(cmd.node_group)) {
     return RNA_SequencerCompositorModifierPropertiesEmpty;
   }
-  BLI_assert(cmd->node_group->runtime->compositor_nodes_srna_data);
-  return cmd->node_group->runtime->compositor_nodes_srna_data->properties_struct;
+  BLI_assert(cmd.node_group->runtime->compositor_nodes_srna_data);
+  return cmd.node_group->runtime->compositor_nodes_srna_data->properties_struct;
 }
 
 static std::optional<std::string> rna_SequencerCompositorModifierProperties_path(
     const PointerRNA *ptr)
 {
-  const auto *cmd = ptr->data_as<SequencerCompositorModifierData>();
-  return fmt::format("modifiers[\"{}\"].properties", BLI_str_escape(cmd->modifier.name));
+  const auto &cmd = *ptr->data_as<SequencerCompositorModifierData>();
+  return fmt::format("modifiers[\"{}\"].properties", BLI_str_escape(cmd.modifier.name));
 }
 
 static IDProperty **rna_SequencerCompositorModifier_idprops(PointerRNA *ptr)
 {
-  auto *md = ptr->data_as<StripModifierData>();
-  return &md->system_properties;
+  auto &md = *ptr->data_as<StripModifierData>();
+  return &md.system_properties;
 }
 
 static PointerRNA rna_SequencerCompositorModifierProperties_get(PointerRNA *ptr)
 {
-  auto *cmd = ptr->data_as<SequencerCompositorModifierData>();
-  if (!cmd->node_group) {
+  auto &cmd = *ptr->data_as<SequencerCompositorModifierData>();
+  if (!cmd.node_group) {
     return {};
   }
   return RNA_pointer_create_discrete(
-      ptr->owner_id, RNA_SequencerCompositorModifierProperties, cmd);
+      ptr->owner_id, RNA_SequencerCompositorModifierProperties, &cmd);
 }
 
 static StructRNA *rna_SequencerCompositorEffectProperties_refine(PointerRNA *ptr)
 {
-  auto *comp = ptr->data_as<CompositorEffectVars>();
-  if (!comp->node_group || ID_MISSING(comp->node_group)) {
+  auto &comp = *ptr->data_as<CompositorEffectVars>();
+  if (!comp.node_group || ID_MISSING(comp.node_group)) {
     return RNA_SequencerCompositorEffectPropertiesEmpty;
   }
-  BLI_assert(comp->node_group->runtime->compositor_effect_nodes_srna_data);
-  return comp->node_group->runtime->compositor_effect_nodes_srna_data->properties_struct;
+  BLI_assert(comp.node_group->runtime->compositor_effect_nodes_srna_data);
+  return comp.node_group->runtime->compositor_effect_nodes_srna_data->properties_struct;
 }
 
 static std::optional<std::string> rna_SequencerCompositorEffectProperties_path(
@@ -2130,14 +2130,14 @@ static std::optional<std::string> rna_SequencerCompositorEffectProperties_path(
 
 static IDProperty **rna_SequencerCompositorEffect_idprops(PointerRNA *ptr)
 {
-  auto *comp = ptr->data_as<CompositorEffectVars>();
-  return &comp->system_properties;
+  auto &comp = *ptr->data_as<CompositorEffectVars>();
+  return &comp.system_properties;
 }
 
 static PointerRNA rna_SequencerCompositorEffectProperties_get(PointerRNA *ptr)
 {
-  Strip *strip = ptr->data_as<Strip>();
-  CompositorEffectVars *comp = static_cast<CompositorEffectVars *>(strip->effectdata);
+  Strip &strip = *ptr->data_as<Strip>();
+  CompositorEffectVars *comp = static_cast<CompositorEffectVars *>(strip.effectdata);
   if (!comp || !comp->node_group) {
     return {};
   }
@@ -2146,14 +2146,14 @@ static PointerRNA rna_SequencerCompositorEffectProperties_get(PointerRNA *ptr)
 
 static int rna_ColorStrip_width_default(PointerRNA *ptr, PropertyRNA * /*prop*/)
 {
-  const Scene *scene = id_cast<Scene *>(ptr->owner_id);
-  return scene->r.xsch;
+  const Scene &scene = *id_cast<Scene *>(ptr->owner_id);
+  return scene.r.xsch;
 }
 
 static int rna_ColorStrip_height_default(PointerRNA *ptr, PropertyRNA * /*prop*/)
 {
-  const Scene *scene = id_cast<Scene *>(ptr->owner_id);
-  return scene->r.ysch;
+  const Scene &scene = *id_cast<Scene *>(ptr->owner_id);
+  return scene.r.ysch;
 }
 
 }  // namespace blender
@@ -2168,7 +2168,7 @@ static void rna_def_strip_element(BlenderRNA *brna)
   PropertyRNA *prop;
 
   srna = RNA_def_struct(brna, "StripElement", nullptr);
-  RNA_def_struct_ui_text(srna, "Strip Element", "Sequence strip data for a single frame");
+  RNA_def_struct_ui_text(*srna, "Strip Element", "Sequence strip data for a single frame");
   RNA_def_struct_sdna(srna, "StripElem");
 
   prop = RNA_def_property(srna, "filename", PROP_STRING, PROP_FILENAME);
@@ -2199,7 +2199,7 @@ static void rna_def_retiming_key(BlenderRNA *brna)
 
   srna = RNA_def_struct(brna, "RetimingKey", nullptr);
   RNA_def_struct_ui_text(
-      srna,
+      *srna,
       "Retiming Key",
       "Key mapped to particular frame that can be moved to change playback speed");
   RNA_def_struct_sdna(srna, "SeqRetimingKey");
@@ -2210,7 +2210,7 @@ static void rna_def_retiming_key(BlenderRNA *brna)
       prop, "rna_Strip_retiming_key_frame_get", "rna_Strip_retiming_key_frame_set", nullptr);
   RNA_def_property_ui_text(prop, "Timeline Frame", "Position of retiming key in timeline");
 
-  FunctionRNA *func = RNA_def_function(srna, "remove", "rna_Strip_retiming_key_remove");
+  FunctionRNA &func = *RNA_def_function(*srna, "remove", "rna_Strip_retiming_key_remove");
   RNA_def_function_flag(func, FUNC_USE_SELF_ID);
   RNA_def_function_ui_description(func, "Remove retiming key");
 }
@@ -2221,31 +2221,31 @@ static void rna_def_strip_crop(BlenderRNA *brna)
   PropertyRNA *prop;
 
   srna = RNA_def_struct(brna, "StripCrop", nullptr);
-  RNA_def_struct_ui_text(srna, "Strip Crop", "Cropping parameters for a sequence strip");
+  RNA_def_struct_ui_text(*srna, "Strip Crop", "Cropping parameters for a sequence strip");
   RNA_def_struct_sdna(srna, "StripCrop");
 
   prop = RNA_def_property(srna, "max_y", PROP_INT, PROP_PIXEL);
   RNA_def_property_int_sdna(prop, nullptr, "top");
   RNA_def_property_ui_text(prop, "Top", "Number of pixels to crop from the top");
-  RNA_def_property_ui_range(prop, 0, 4096, 1, -1);
+  RNA_def_property_ui_range(*prop, 0, 4096, 1, -1);
   RNA_def_property_update(prop, NC_SCENE | ND_SEQUENCER, "rna_StripCrop_update");
 
   prop = RNA_def_property(srna, "min_y", PROP_INT, PROP_PIXEL);
   RNA_def_property_int_sdna(prop, nullptr, "bottom");
   RNA_def_property_ui_text(prop, "Bottom", "Number of pixels to crop from the bottom");
-  RNA_def_property_ui_range(prop, 0, 4096, 1, -1);
+  RNA_def_property_ui_range(*prop, 0, 4096, 1, -1);
   RNA_def_property_update(prop, NC_SCENE | ND_SEQUENCER, "rna_StripCrop_update");
 
   prop = RNA_def_property(srna, "min_x", PROP_INT, PROP_PIXEL);
   RNA_def_property_int_sdna(prop, nullptr, "left");
   RNA_def_property_ui_text(prop, "Left", "Number of pixels to crop from the left side");
-  RNA_def_property_ui_range(prop, 0, 4096, 1, -1);
+  RNA_def_property_ui_range(*prop, 0, 4096, 1, -1);
   RNA_def_property_update(prop, NC_SCENE | ND_SEQUENCER, "rna_StripCrop_update");
 
   prop = RNA_def_property(srna, "max_x", PROP_INT, PROP_PIXEL);
   RNA_def_property_int_sdna(prop, nullptr, "right");
   RNA_def_property_ui_text(prop, "Right", "Number of pixels to crop from the right side");
-  RNA_def_property_ui_range(prop, 0, 4096, 1, -1);
+  RNA_def_property_ui_range(*prop, 0, 4096, 1, -1);
   RNA_def_property_update(prop, NC_SCENE | ND_SEQUENCER, "rna_StripCrop_update");
 
   RNA_def_struct_path_func(srna, "rna_StripCrop_path");
@@ -2288,31 +2288,31 @@ static void rna_def_strip_transform(BlenderRNA *brna)
   PropertyRNA *prop;
 
   srna = RNA_def_struct(brna, "StripTransform", nullptr);
-  RNA_def_struct_ui_text(srna, "Strip Transform", "Transform parameters for a sequence strip");
+  RNA_def_struct_ui_text(*srna, "Strip Transform", "Transform parameters for a sequence strip");
   RNA_def_struct_sdna(srna, "StripTransform");
 
   prop = RNA_def_property(srna, "scale_x", PROP_FLOAT, PROP_UNSIGNED);
   RNA_def_property_float_sdna(prop, nullptr, "scale_x");
   RNA_def_property_ui_text(prop, "Scale X", "Scale along X axis");
-  RNA_def_property_ui_range(prop, 0, FLT_MAX, 3, 3);
+  RNA_def_property_ui_range(*prop, 0, FLT_MAX, 3, 3);
   RNA_def_property_update(prop, NC_SCENE | ND_SEQUENCER, "rna_StripTransform_update");
 
   prop = RNA_def_property(srna, "scale_y", PROP_FLOAT, PROP_UNSIGNED);
   RNA_def_property_float_sdna(prop, nullptr, "scale_y");
   RNA_def_property_ui_text(prop, "Scale Y", "Scale along Y axis");
-  RNA_def_property_ui_range(prop, 0, FLT_MAX, 3, 3);
+  RNA_def_property_ui_range(*prop, 0, FLT_MAX, 3, 3);
   RNA_def_property_update(prop, NC_SCENE | ND_SEQUENCER, "rna_StripTransform_update");
 
   prop = RNA_def_property(srna, "offset_x", PROP_FLOAT, PROP_PIXEL);
   RNA_def_property_float_sdna(prop, nullptr, "xofs");
   RNA_def_property_ui_text(prop, "Translate X", "Move along X axis");
-  RNA_def_property_ui_range(prop, -FLT_MAX, FLT_MAX, 100, 3);
+  RNA_def_property_ui_range(*prop, -FLT_MAX, FLT_MAX, 100, 3);
   RNA_def_property_update(prop, NC_SCENE | ND_SEQUENCER, "rna_StripTransform_update");
 
   prop = RNA_def_property(srna, "offset_y", PROP_FLOAT, PROP_PIXEL);
   RNA_def_property_float_sdna(prop, nullptr, "yofs");
   RNA_def_property_ui_text(prop, "Translate Y", "Move along Y axis");
-  RNA_def_property_ui_range(prop, -FLT_MAX, FLT_MAX, 100, 3);
+  RNA_def_property_ui_range(*prop, -FLT_MAX, FLT_MAX, 100, 3);
   RNA_def_property_update(prop, NC_SCENE | ND_SEQUENCER, "rna_StripTransform_update");
 
   prop = RNA_def_property(srna, "rotation", PROP_FLOAT, PROP_ANGLE);
@@ -2323,12 +2323,12 @@ static void rna_def_strip_transform(BlenderRNA *brna)
   prop = RNA_def_property(srna, "origin", PROP_FLOAT, PROP_NONE);
   RNA_def_property_float_sdna(prop, nullptr, "origin");
   RNA_def_property_ui_text(prop, "Origin", "Origin of image for transformation");
-  RNA_def_property_ui_range(prop, 0, 1, 1, 3);
+  RNA_def_property_ui_range(*prop, 0, 1, 1, 3);
   RNA_def_property_update(prop, NC_SCENE | ND_SEQUENCER, "rna_StripTransform_update");
 
   prop = RNA_def_property(srna, "filter", PROP_ENUM, PROP_NONE);
   RNA_def_property_enum_sdna(prop, nullptr, "filter");
-  RNA_def_property_enum_items(prop, transform_filter_items);
+  RNA_def_property_enum_items(*prop, transform_filter_items);
   RNA_def_property_ui_text(prop, "Filter", "Type of filter to use for image transformation");
   RNA_def_property_update(prop, NC_SCENE | ND_SEQUENCER, "rna_StripTransform_update");
 
@@ -2341,7 +2341,7 @@ static void rna_def_strip_proxy(BlenderRNA *brna)
   PropertyRNA *prop;
 
   srna = RNA_def_struct(brna, "StripProxy", nullptr);
-  RNA_def_struct_ui_text(srna, "Strip Proxy", "Proxy parameters for a sequence strip");
+  RNA_def_struct_ui_text(*srna, "Strip Proxy", "Proxy parameters for a sequence strip");
   RNA_def_struct_sdna(srna, "StripProxy");
 
   prop = RNA_def_property(srna, "directory", PROP_STRING, PROP_DIRPATH);
@@ -2352,7 +2352,7 @@ static void rna_def_strip_proxy(BlenderRNA *brna)
 
   prop = RNA_def_property(srna, "filepath", PROP_STRING, PROP_FILEPATH);
   RNA_def_property_ui_text(prop, "Path", "Location of custom proxy file");
-  RNA_def_property_translation_context(prop, BLT_I18NCONTEXT_EDITOR_FILEBROWSER);
+  RNA_def_property_translation_context(*prop, BLT_I18NCONTEXT_EDITOR_FILEBROWSER);
   RNA_def_property_string_funcs(prop,
                                 "rna_Strip_proxy_filepath_get",
                                 "rna_Strip_proxy_filepath_length",
@@ -2383,7 +2383,7 @@ static void rna_def_strip_proxy(BlenderRNA *brna)
   prop = RNA_def_property(srna, "quality", PROP_INT, PROP_UNSIGNED);
   RNA_def_property_int_sdna(prop, nullptr, "quality");
   RNA_def_property_ui_text(prop, "Quality", "Quality of proxies to build");
-  RNA_def_property_ui_range(prop, 1, 100, 1, -1);
+  RNA_def_property_ui_range(*prop, 1, 100, 1, -1);
 
   prop = RNA_def_property(srna, "use_proxy_custom_directory", PROP_BOOLEAN, PROP_NONE);
   RNA_def_property_boolean_sdna(prop, nullptr, "storage", SEQ_STORAGE_PROXY_CUSTOM_DIR);
@@ -2414,46 +2414,46 @@ static void rna_def_color_balance(BlenderRNA *brna)
   };
 
   srna = RNA_def_struct(brna, "StripColorBalanceData", nullptr);
-  RNA_def_struct_ui_text(srna,
+  RNA_def_struct_ui_text(*srna,
                          "Strip Color Balance Data",
                          "Color balance parameters for a sequence strip and its modifiers");
   RNA_def_struct_sdna(srna, "StripColorBalance");
 
   prop = RNA_def_property(srna, "correction_method", PROP_ENUM, PROP_NONE);
   RNA_def_property_enum_sdna(prop, nullptr, "method");
-  RNA_def_property_enum_items(prop, method_items);
+  RNA_def_property_enum_items(*prop, method_items);
   RNA_def_property_ui_text(prop, "Correction Method", "");
   RNA_def_property_update(prop, NC_SCENE | ND_SEQUENCER, "rna_StripColorBalance_update");
 
   prop = RNA_def_property(srna, "lift", PROP_FLOAT, PROP_COLOR_GAMMA);
   RNA_def_property_ui_text(prop, "Lift", "Color balance lift (shadows)");
-  RNA_def_property_ui_range(prop, 0, 2, 0.1, 3);
+  RNA_def_property_ui_range(*prop, 0, 2, 0.1, 3);
   RNA_def_property_update(prop, NC_SCENE | ND_SEQUENCER, "rna_StripColorBalance_update");
 
   prop = RNA_def_property(srna, "gamma", PROP_FLOAT, PROP_COLOR_GAMMA);
   RNA_def_property_ui_text(prop, "Gamma", "Color balance gamma (midtones)");
-  RNA_def_property_ui_range(prop, 0, 2, 0.1, 3);
+  RNA_def_property_ui_range(*prop, 0, 2, 0.1, 3);
   RNA_def_property_update(prop, NC_SCENE | ND_SEQUENCER, "rna_StripColorBalance_update");
 
   prop = RNA_def_property(srna, "gain", PROP_FLOAT, PROP_COLOR_GAMMA);
   RNA_def_property_ui_text(prop, "Gain", "Color balance gain (highlights)");
-  RNA_def_property_ui_range(prop, 0, 2, 0.1, 3);
+  RNA_def_property_ui_range(*prop, 0, 2, 0.1, 3);
   RNA_def_property_update(prop, NC_SCENE | ND_SEQUENCER, "rna_StripColorBalance_update");
 
   prop = RNA_def_property(srna, "slope", PROP_FLOAT, PROP_COLOR_GAMMA);
   RNA_def_property_ui_text(prop, "Slope", "Correction for highlights");
-  RNA_def_property_ui_range(prop, 0, 2, 0.1, 3);
+  RNA_def_property_ui_range(*prop, 0, 2, 0.1, 3);
   RNA_def_property_update(prop, NC_SCENE | ND_SEQUENCER, "rna_StripColorBalance_update");
 
   prop = RNA_def_property(srna, "offset", PROP_FLOAT, PROP_COLOR_GAMMA);
   RNA_def_property_ui_text(prop, "Offset", "Correction for entire tonal range");
-  RNA_def_property_ui_range(prop, 0, 2, 0.1, 3);
+  RNA_def_property_ui_range(*prop, 0, 2, 0.1, 3);
   RNA_def_property_update(prop, NC_SCENE | ND_SEQUENCER, "rna_StripColorBalance_update");
 
   prop = RNA_def_property(srna, "power", PROP_FLOAT, PROP_COLOR_GAMMA);
   RNA_def_property_ui_text(prop, "Power", "Correction for midtones");
-  RNA_def_property_translation_context(prop, BLT_I18NCONTEXT_ID_MOVIECLIP);
-  RNA_def_property_ui_range(prop, 0, 2, 0.1, 3);
+  RNA_def_property_translation_context(*prop, BLT_I18NCONTEXT_ID_MOVIECLIP);
+  RNA_def_property_ui_range(*prop, 0, 2, 0.1, 3);
   RNA_def_property_update(prop, NC_SCENE | ND_SEQUENCER, "rna_StripColorBalance_update");
 
   prop = RNA_def_property(srna, "invert_lift", PROP_BOOLEAN, PROP_NONE);
@@ -2489,12 +2489,12 @@ static void rna_def_color_balance(BlenderRNA *brna)
   /* not yet used */
 #  if 0
   prop = RNA_def_property(srna, "exposure", PROP_FLOAT, PROP_NONE);
-  RNA_def_property_range(prop, 0.0f, 1.0f);
+  RNA_def_property_range(*prop, 0.0f, 1.0f);
   RNA_def_property_ui_text(prop, "Exposure", "");
   RNA_def_property_update(prop, NC_SCENE | ND_SEQUENCER, "rna_StripColorBalance_update");
 
   prop = RNA_def_property(srna, "saturation", PROP_FLOAT, PROP_NONE);
-  RNA_def_property_range(prop, 0.0f, 1.0f);
+  RNA_def_property_range(*prop, 0.0f, 1.0f);
   RNA_def_property_ui_text(prop, "Saturation", "");
   RNA_def_property_update(prop, NC_SCENE | ND_SEQUENCER, "rna_StripColorBalance_update");
 #  endif
@@ -2508,7 +2508,7 @@ static void rna_def_strip_color_balance(BlenderRNA *brna)
 
   srna = RNA_def_struct(brna, "StripColorBalance", "StripColorBalanceData");
   RNA_def_struct_ui_text(
-      srna, "Strip Color Balance", "Color balance parameters for a sequence strip");
+      *srna, "Strip Color Balance", "Color balance parameters for a sequence strip");
   RNA_def_struct_sdna(srna, "StripColorBalance");
 }
 
@@ -2559,14 +2559,14 @@ static void rna_def_strip_modifiers(BlenderRNA *brna, PropertyRNA *cprop)
   RNA_def_property_srna(cprop, "StripModifiers");
   srna = RNA_def_struct(brna, "StripModifiers", nullptr);
   RNA_def_struct_sdna(srna, "Strip");
-  RNA_def_struct_ui_text(srna, "Strip Modifiers", "Collection of strip modifiers");
+  RNA_def_struct_ui_text(*srna, "Strip Modifiers", "Collection of strip modifiers");
 
   /* add modifier */
-  func = RNA_def_function(srna, "new", "rna_Strip_modifier_new");
-  RNA_def_function_flag(func, FUNC_USE_SELF_ID | FUNC_USE_REPORTS);
-  RNA_def_function_ui_description(func, "Add a new modifier");
+  func = RNA_def_function(*srna, "new", "rna_Strip_modifier_new");
+  RNA_def_function_flag(*func, FUNC_USE_SELF_ID | FUNC_USE_REPORTS);
+  RNA_def_function_ui_description(*func, "Add a new modifier");
   parm = RNA_def_string(func, "name", "Name", 0, "", "New name for the modifier");
-  RNA_def_parameter_flags(parm, PropertyFlag(0), PARM_REQUIRED);
+  RNA_def_parameter_flags(*parm, PropertyFlag(0), PARM_REQUIRED);
   /* modifier to add */
   parm = RNA_def_enum(func,
                       "type",
@@ -2574,26 +2574,26 @@ static void rna_def_strip_modifiers(BlenderRNA *brna, PropertyRNA *cprop)
                       eSeqModifierType_ColorBalance,
                       "",
                       "Modifier type to add");
-  RNA_def_property_translation_context(parm, BLT_I18NCONTEXT_ID_SEQUENCE);
-  RNA_def_parameter_flags(parm, PropertyFlag(0), PARM_REQUIRED);
+  RNA_def_property_translation_context(*parm, BLT_I18NCONTEXT_ID_SEQUENCE);
+  RNA_def_parameter_flags(*parm, PropertyFlag(0), PARM_REQUIRED);
   /* return type */
   parm = RNA_def_pointer(func, "modifier", "StripModifier", "", "Newly created modifier");
-  RNA_def_parameter_flags(parm, PROP_NEVER_NULL, ParameterFlag(0));
-  RNA_def_function_return(func, parm);
+  RNA_def_parameter_flags(*parm, PROP_NEVER_NULL, ParameterFlag(0));
+  RNA_def_function_return(func, *parm);
 
   /* remove modifier */
-  func = RNA_def_function(srna, "remove", "rna_Strip_modifier_remove");
-  RNA_def_function_flag(func, FUNC_USE_SELF_ID | FUNC_USE_REPORTS);
-  RNA_def_function_ui_description(func, "Remove an existing modifier from the strip");
+  func = RNA_def_function(*srna, "remove", "rna_Strip_modifier_remove");
+  RNA_def_function_flag(*func, FUNC_USE_SELF_ID | FUNC_USE_REPORTS);
+  RNA_def_function_ui_description(*func, "Remove an existing modifier from the strip");
   /* modifier to remove */
   parm = RNA_def_pointer(func, "modifier", "StripModifier", "", "Modifier to remove");
-  RNA_def_parameter_flags(parm, PROP_NEVER_NULL, PARM_REQUIRED | PARM_RNAPTR);
-  RNA_def_parameter_clear_flags(parm, PROP_THICK_WRAP, ParameterFlag(0));
+  RNA_def_parameter_flags(*parm, PROP_NEVER_NULL, PARM_REQUIRED | PARM_RNAPTR);
+  RNA_def_parameter_clear_flags(*parm, PROP_THICK_WRAP, ParameterFlag(0));
 
   /* clear all modifiers */
-  func = RNA_def_function(srna, "clear", "rna_Strip_modifier_clear");
-  RNA_def_function_flag(func, FUNC_USE_SELF_ID);
-  RNA_def_function_ui_description(func, "Remove all modifiers from the strip");
+  func = RNA_def_function(*srna, "clear", "rna_Strip_modifier_clear");
+  RNA_def_function_flag(*func, FUNC_USE_SELF_ID);
+  RNA_def_function_ui_description(*func, "Remove all modifiers from the strip");
 
   /* Active modifier. */
   prop = RNA_def_property(srna, "active", PROP_POINTER, PROP_NONE);
@@ -2602,7 +2602,7 @@ static void rna_def_strip_modifiers(BlenderRNA *brna, PropertyRNA *cprop)
       prop, "rna_Strip_active_modifier_get", "rna_Strip_active_modifier_set", nullptr, nullptr);
   RNA_def_property_flag(prop, PROP_EDITABLE);
   RNA_def_property_flag(prop, PROP_NO_DEG_UPDATE);
-  RNA_def_property_override_flag(prop, PROPOVERRIDE_OVERRIDABLE_LIBRARY);
+  RNA_def_property_override_flag(*prop, PROPOVERRIDE_OVERRIDABLE_LIBRARY);
   RNA_def_property_ui_text(prop, "Active Modifier", "The active strip modifier in the list");
   RNA_def_property_update(prop, NC_OBJECT | ND_MODIFIER, nullptr);
 }
@@ -2642,10 +2642,10 @@ static void rna_def_strip(BlenderRNA *brna)
 
   srna = RNA_def_struct(brna, "Strip", nullptr);
   RNA_def_struct_ui_text(
-      srna, "Strip", "A single container for content in the Video Sequence Editor");
+      *srna, "Strip", "A single container for content in the Video Sequence Editor");
   RNA_def_struct_refine_func(srna, "rna_Strip_refine");
   RNA_def_struct_path_func(srna, "rna_Strip_path");
-  RNA_def_struct_ui_icon(srna, ICON_SEQ_STRIP);
+  RNA_def_struct_ui_icon(*srna, ICON_SEQ_STRIP);
   RNA_def_struct_idprops_func(srna, "rna_Strip_idprops");
   RNA_def_struct_system_idprops_func(srna, "rna_Strip_system_idprops");
 
@@ -2653,16 +2653,16 @@ static void rna_def_strip(BlenderRNA *brna)
   RNA_def_property_string_funcs(
       prop, "rna_Strip_name_get", "rna_Strip_name_length", "rna_Strip_name_set");
   RNA_def_property_editable_func(prop, "rna_ID_owner_editable_if_in_bmain");
-  RNA_def_property_string_maxlength(prop, sizeof(Strip::name) - 2);
+  RNA_def_property_string_maxlength(*prop, sizeof(Strip::name) - 2);
   RNA_def_property_ui_text(prop, "Name", "");
   RNA_def_struct_name_property(srna, prop);
   RNA_def_property_update(prop, NC_SCENE | ND_SEQUENCER, nullptr);
 
   prop = RNA_def_property(srna, "type", PROP_ENUM, PROP_NONE);
   RNA_def_property_clear_flag(prop, PROP_EDITABLE);
-  RNA_def_property_enum_items(prop, strip_type_items);
+  RNA_def_property_enum_items(*prop, strip_type_items);
   RNA_def_property_ui_text(prop, "Type", "");
-  RNA_def_property_translation_context(prop, BLT_I18NCONTEXT_ID_SEQUENCE);
+  RNA_def_property_translation_context(*prop, BLT_I18NCONTEXT_ID_SEQUENCE);
   RNA_def_property_update(prop, NC_SCENE | ND_SEQUENCER, "rna_Strip_invalidate_raw_update");
 
   /* Flags. */
@@ -2683,7 +2683,7 @@ static void rna_def_strip(BlenderRNA *brna)
 
   prop = RNA_def_property(srna, "mute", PROP_BOOLEAN, PROP_NONE);
   RNA_def_property_boolean_sdna(prop, nullptr, "flag", SEQ_MUTE);
-  RNA_def_property_ui_icon(prop, ICON_CHECKBOX_HLT, -1);
+  RNA_def_property_ui_icon(*prop, ICON_CHECKBOX_HLT, -1);
   RNA_def_property_ui_text(
       prop, "Mute", "Disable strip so that it does not contribute any output");
   RNA_def_property_flag(prop, PROP_CONTEXT_UPDATE);
@@ -2693,7 +2693,7 @@ static void rna_def_strip(BlenderRNA *brna)
   RNA_def_property_boolean_sdna(prop, nullptr, "flag", SEQ_LOCK);
   RNA_def_property_boolean_funcs(prop, "rna_Strip_lock_get", nullptr);
   RNA_def_property_clear_flag(prop, PROP_ANIMATABLE);
-  RNA_def_property_ui_icon(prop, ICON_UNLOCKED, true);
+  RNA_def_property_ui_icon(*prop, ICON_UNLOCKED, true);
   RNA_def_property_ui_text(prop, "Lock", "Lock strip so that it cannot be transformed");
   RNA_def_property_update(prop, NC_SCENE | ND_SEQUENCER, nullptr);
 
@@ -2725,7 +2725,7 @@ static void rna_def_strip(BlenderRNA *brna)
   prop = RNA_def_property(srna, "frame_duration", PROP_INT, PROP_TIME);
   RNA_def_property_int_funcs(prop, "rna_Strip_content_duration_get", nullptr, nullptr);
   RNA_def_property_clear_flag(prop, PROP_EDITABLE | PROP_ANIMATABLE);
-  RNA_def_property_range(prop, 1, MAXFRAME);
+  RNA_def_property_range(*prop, 1, MAXFRAME);
   RNA_def_property_ui_text(
       prop, "Length", "The length of the contents of this strip before the handles are applied");
   RNA_def_property_deprecated(prop, "Replaced by '.content_duration'.", 501, 600);
@@ -2733,7 +2733,7 @@ static void rna_def_strip(BlenderRNA *brna)
   prop = RNA_def_property(srna, "content_duration", PROP_INT, PROP_TIME);
   RNA_def_property_int_funcs(prop, "rna_Strip_content_duration_get", nullptr, nullptr);
   RNA_def_property_clear_flag(prop, PROP_EDITABLE | PROP_ANIMATABLE);
-  RNA_def_property_range(prop, 1, MAXFRAME);
+  RNA_def_property_range(*prop, 1, MAXFRAME);
   RNA_def_property_ui_text(prop,
                            "Content Duration",
                            "Number of timeline frames spanned by the underlying strip source, "
@@ -2744,7 +2744,7 @@ static void rna_def_strip(BlenderRNA *brna)
   RNA_def_property_float_sdna(prop, nullptr, "start");
   RNA_def_property_clear_flag(prop, PROP_ANIMATABLE);
   RNA_def_property_ui_text(prop, "Start Frame", "X position where the strip begins");
-  RNA_def_property_ui_range(prop, MINAFRAME, MAXFRAME, 100.0f, 0);
+  RNA_def_property_ui_range(*prop, MINAFRAME, MAXFRAME, 100.0f, 0);
   RNA_def_property_float_funcs(
       prop, nullptr, "rna_Strip_content_start_set", nullptr); /* overlap tests and calc_seq_disp */
   RNA_def_property_editable_func(prop, "rna_Strip_time_editable");
@@ -2757,7 +2757,7 @@ static void rna_def_strip(BlenderRNA *brna)
   RNA_def_property_clear_flag(prop, PROP_ANIMATABLE);
   RNA_def_property_ui_text(
       prop, "Content Start", "Timeline frame where underlying strip source begins");
-  RNA_def_property_ui_range(prop, MINAFRAME, MAXFRAME, 100.0f, 0);
+  RNA_def_property_ui_range(*prop, MINAFRAME, MAXFRAME, 100.0f, 0);
   RNA_def_property_float_funcs(
       prop, nullptr, "rna_Strip_content_start_set", nullptr); /* overlap tests and calc_seq_disp */
   RNA_def_property_editable_func(prop, "rna_Strip_time_editable");
@@ -2768,7 +2768,7 @@ static void rna_def_strip(BlenderRNA *brna)
   RNA_def_property_clear_flag(prop, PROP_EDITABLE | PROP_ANIMATABLE);
   RNA_def_property_ui_text(
       prop, "Content End", "Timeline frame where underlying strip source ends");
-  RNA_def_property_ui_range(prop, MINAFRAME, MAXFRAME, 100.0f, 0);
+  RNA_def_property_ui_range(*prop, MINAFRAME, MAXFRAME, 100.0f, 0);
   RNA_def_property_int_funcs(prop, "rna_Strip_content_end_get", nullptr, nullptr);
   RNA_def_property_update(
       prop, NC_SCENE | ND_SEQUENCER, "rna_Strip_invalidate_preprocessed_update");
@@ -2877,7 +2877,7 @@ static void rna_def_strip(BlenderRNA *brna)
   prop = RNA_def_property(srna, "channel", PROP_INT, PROP_UNSIGNED);
   RNA_def_property_int_sdna(prop, nullptr, "channel");
   RNA_def_property_clear_flag(prop, PROP_ANIMATABLE);
-  RNA_def_property_range(prop, 1, seq::MAX_CHANNELS);
+  RNA_def_property_range(*prop, 1, seq::MAX_CHANNELS);
   RNA_def_property_ui_text(prop, "Channel", "Vertical position of the strip");
   RNA_def_property_int_funcs(prop, nullptr, "rna_Strip_channel_set", nullptr); /* overlap test */
   RNA_def_property_update(
@@ -2886,16 +2886,16 @@ static void rna_def_strip(BlenderRNA *brna)
   /* Blending. */
   prop = RNA_def_property(srna, "blend_type", PROP_ENUM, PROP_NONE);
   RNA_def_property_enum_sdna(prop, nullptr, "blend_mode");
-  RNA_def_property_enum_items(prop, blend_mode_items);
+  RNA_def_property_enum_items(*prop, blend_mode_items);
   RNA_def_property_ui_text(
       prop, "Blending Mode", "Method for controlling how the strip combines with other strips");
-  RNA_def_property_translation_context(prop, BLT_I18NCONTEXT_COLOR);
+  RNA_def_property_translation_context(*prop, BLT_I18NCONTEXT_COLOR);
   RNA_def_property_update(
       prop, NC_SCENE | ND_SEQUENCER, "rna_Strip_invalidate_preprocessed_update");
 
   prop = RNA_def_property(srna, "blend_alpha", PROP_FLOAT, PROP_FACTOR);
-  RNA_def_property_range(prop, 0.0f, 1.0f);
-  RNA_def_property_float_default(prop, 1.0f);
+  RNA_def_property_range(*prop, 0.0f, 1.0f);
+  RNA_def_property_float_default(*prop, 1.0f);
   RNA_def_property_ui_text(
       prop, "Blend Opacity", "Percentage of how much the strip's colors affect other strips");
   /* stupid 0-100 -> 0-1 */
@@ -2904,8 +2904,8 @@ static void rna_def_strip(BlenderRNA *brna)
       prop, NC_SCENE | ND_SEQUENCER, "rna_Strip_invalidate_preprocessed_update");
 
   prop = RNA_def_property(srna, "effect_fader", PROP_FLOAT, PROP_FACTOR);
-  RNA_def_property_range(prop, 0.0f, 1.0f);
-  RNA_def_property_ui_range(prop, 0.0f, 1.0f, 0.1, 3);
+  RNA_def_property_range(*prop, 0.0f, 1.0f);
+  RNA_def_property_ui_range(*prop, 0.0f, 1.0f, 0.1, 3);
   RNA_def_property_float_sdna(prop, nullptr, "effect_fader");
   RNA_def_property_ui_text(prop, "Effect Fader Position", "Custom fade value");
   RNA_def_property_update(
@@ -2923,7 +2923,7 @@ static void rna_def_strip(BlenderRNA *brna)
   prop = RNA_def_property(srna, "color_tag", PROP_ENUM, PROP_NONE);
   RNA_def_property_enum_sdna(prop, nullptr, "color_tag");
   RNA_def_property_enum_funcs(prop, "rna_Strip_color_tag_get", "rna_Strip_color_tag_set", nullptr);
-  RNA_def_property_enum_items(prop, rna_enum_strip_color_items);
+  RNA_def_property_enum_items(*prop, rna_enum_strip_color_items);
   RNA_def_property_ui_text(prop, "Strip Color", "Color tag for a strip");
   RNA_def_property_update(prop, NC_SCENE | ND_SEQUENCER, nullptr);
 
@@ -2956,7 +2956,7 @@ static void rna_def_strip(BlenderRNA *brna)
   RNA_def_property_ui_text(
       prop, "Connected Strips", "Other strips currently connected to this strip");
 
-  RNA_api_strip(srna);
+  RNA_api_strip(*srna);
 }
 
 static void rna_def_channel(BlenderRNA *brna)
@@ -2967,10 +2967,10 @@ static void rna_def_channel(BlenderRNA *brna)
   srna = RNA_def_struct(brna, "SequenceTimelineChannel", nullptr);
   RNA_def_struct_sdna(srna, "SeqTimelineChannel");
   RNA_def_struct_path_func(srna, "rna_SeqTimelineChannel_path");
-  RNA_def_struct_ui_text(srna, "Channel", "");
+  RNA_def_struct_ui_text(*srna, "Channel", "");
 
   prop = RNA_def_property(srna, "name", PROP_STRING, PROP_NONE);
-  RNA_def_property_string_maxlength(prop, sizeof(SeqTimelineChannel::name));
+  RNA_def_property_string_maxlength(*prop, sizeof(SeqTimelineChannel::name));
   RNA_def_property_ui_text(prop, "Name", "");
   RNA_def_struct_name_property(srna, prop);
   RNA_def_property_string_funcs(prop, nullptr, nullptr, "rna_SequenceTimelineChannel_name_set");
@@ -3000,9 +3000,9 @@ static void rna_def_strips_top_level(BlenderRNA *brna)
 
   srna = RNA_def_struct(brna, "StripsTopLevel", nullptr);
   RNA_def_struct_sdna(srna, "Editing");
-  RNA_def_struct_ui_text(srna, "Strips", "Collection of Strips");
+  RNA_def_struct_ui_text(*srna, "Strips", "Collection of Strips");
 
-  RNA_api_strips(srna, false);
+  RNA_api_strips(*srna, false);
 }
 
 static void rna_def_editor(BlenderRNA *brna)
@@ -3022,9 +3022,9 @@ static void rna_def_editor(BlenderRNA *brna)
       {0, nullptr, 0, nullptr, nullptr},
   };
   srna = RNA_def_struct(brna, "SequenceEditor", nullptr);
-  RNA_def_struct_ui_text(srna, "Sequence Editor", "Sequence editing data for a Scene data-block");
+  RNA_def_struct_ui_text(*srna, "Sequence Editor", "Sequence editing data for a Scene data-block");
   RNA_def_struct_path_func(srna, "rna_SequenceEditor_path");
-  RNA_def_struct_ui_icon(srna, ICON_SEQUENCE);
+  RNA_def_struct_ui_icon(*srna, ICON_SEQUENCE);
   RNA_def_struct_sdna(srna, "Editing");
 
   rna_def_strips_top_level(brna);
@@ -3109,9 +3109,9 @@ static void rna_def_editor(BlenderRNA *brna)
   RNA_def_property_update(prop, NC_SPACE | ND_SPACE_SEQUENCER, nullptr);
 
   prop = RNA_def_property(srna, "proxy_storage", PROP_ENUM, PROP_NONE);
-  RNA_def_property_enum_items(prop, editing_storage_items);
+  RNA_def_property_enum_items(*prop, editing_storage_items);
   RNA_def_property_ui_text(prop, "Proxy Storage", "How to store proxies for this project");
-  RNA_def_property_translation_context(prop, BLT_I18NCONTEXT_ID_SEQUENCE);
+  RNA_def_property_translation_context(*prop, BLT_I18NCONTEXT_ID_SEQUENCE);
   RNA_def_property_update(prop, NC_SPACE | ND_SPACE_SEQUENCER, "rna_SequenceEditor_update_cache");
 
   prop = RNA_def_property(srna, "proxy_dir", PROP_STRING, PROP_DIRPATH);
@@ -3158,12 +3158,12 @@ static void rna_def_editor(BlenderRNA *brna)
 
   /* functions */
 
-  func = RNA_def_function(srna, "display_stack", "rna_SequenceEditor_display_stack");
-  RNA_def_function_flag(func, FUNC_USE_SELF_ID | FUNC_USE_REPORTS);
-  RNA_def_function_ui_description(func, "Display strips stack");
+  func = RNA_def_function(*srna, "display_stack", "rna_SequenceEditor_display_stack");
+  RNA_def_function_flag(*func, FUNC_USE_SELF_ID | FUNC_USE_REPORTS);
+  RNA_def_function_ui_description(*func, "Display strips stack");
   parm = RNA_def_pointer(
       func, "meta_sequence", "Strip", "Meta Strip", "Meta to display its stack");
-  RNA_def_parameter_flags(parm, PropertyFlag(0), PARM_REQUIRED);
+  RNA_def_parameter_flags(*parm, PropertyFlag(0), PARM_REQUIRED);
 }
 
 static void rna_def_filter_video(StructRNA *srna)
@@ -3190,7 +3190,7 @@ static void rna_def_filter_video(StructRNA *srna)
   RNA_def_property_update(prop, NC_SCENE | ND_SEQUENCER, "rna_Strip_reopen_files_update");
 
   prop = RNA_def_property(srna, "alpha_mode", PROP_ENUM, PROP_NONE);
-  RNA_def_property_enum_items(prop, alpha_mode_items);
+  RNA_def_property_enum_items(*prop, alpha_mode_items);
   RNA_def_property_ui_text(
       prop, "Alpha Mode", "Representation of alpha information in the RGBA pixels");
   RNA_def_property_update(prop, NC_SCENE | ND_SEQUENCER, "rna_Strip_invalidate_raw_update");
@@ -3218,7 +3218,7 @@ static void rna_def_filter_video(StructRNA *srna)
 
   prop = RNA_def_property(srna, "color_multiply", PROP_FLOAT, PROP_UNSIGNED);
   RNA_def_property_float_sdna(prop, nullptr, "mul");
-  RNA_def_property_range(prop, 0.0f, 20.0f);
+  RNA_def_property_range(*prop, 0.0f, 20.0f);
   RNA_def_property_ui_text(prop, "Multiply Colors", "");
   RNA_def_property_update(
       prop, NC_SCENE | ND_SEQUENCER, "rna_Strip_invalidate_preprocessed_update");
@@ -3230,14 +3230,14 @@ static void rna_def_filter_video(StructRNA *srna)
 
   prop = RNA_def_property(srna, "color_saturation", PROP_FLOAT, PROP_UNSIGNED);
   RNA_def_property_float_sdna(prop, nullptr, "sat");
-  RNA_def_property_range(prop, 0.0f, 20.0f);
-  RNA_def_property_ui_range(prop, 0.0f, 2.0f, 3, 3);
+  RNA_def_property_range(*prop, 0.0f, 20.0f);
+  RNA_def_property_ui_range(*prop, 0.0f, 2.0f, 3, 3);
   RNA_def_property_ui_text(prop, "Saturation", "Adjust the intensity of the input's color");
   RNA_def_property_update(
       prop, NC_SCENE | ND_SEQUENCER, "rna_Strip_invalidate_preprocessed_update");
 
   prop = RNA_def_property(srna, "strobe", PROP_FLOAT, PROP_NONE);
-  RNA_def_property_range(prop, 1.0f, 30.0f);
+  RNA_def_property_range(*prop, 1.0f, 30.0f);
   RNA_def_property_ui_text(prop, "Strobe", "Only display every nth frame");
   RNA_def_property_update(
       prop, NC_SCENE | ND_SEQUENCER, "rna_Strip_invalidate_preprocessed_update");
@@ -3394,7 +3394,7 @@ static void rna_def_image(BlenderRNA *brna)
   PropertyRNA *prop;
 
   srna = RNA_def_struct(brna, "ImageStrip", "Strip");
-  RNA_def_struct_ui_text(srna, "Image Strip", "Sequence strip to load one or more images");
+  RNA_def_struct_ui_text(*srna, "Image Strip", "Sequence strip to load one or more images");
   RNA_def_struct_sdna(srna, "Strip");
 
   prop = RNA_def_property(srna, "directory", PROP_STRING, PROP_DIRPATH);
@@ -3428,7 +3428,7 @@ static void rna_def_image(BlenderRNA *brna)
 
   prop = RNA_def_property(srna, "views_format", PROP_ENUM, PROP_NONE);
   RNA_def_property_enum_sdna(prop, nullptr, "views_format");
-  RNA_def_property_enum_items(prop, rna_enum_views_format_items);
+  RNA_def_property_enum_items(*prop, rna_enum_views_format_items);
   RNA_def_property_ui_text(prop, "Views Format", "Mode to load image views");
   RNA_def_property_update(prop, NC_IMAGE | ND_DISPLAY, "rna_Strip_views_format_update");
 
@@ -3450,9 +3450,9 @@ static void rna_def_strips_meta(BlenderRNA *brna)
 
   srna = RNA_def_struct(brna, "StripsMeta", nullptr);
   RNA_def_struct_sdna(srna, "Strip");
-  RNA_def_struct_ui_text(srna, "Strips", "Collection of Strips");
+  RNA_def_struct_ui_text(*srna, "Strips", "Collection of Strips");
 
-  RNA_api_strips(srna, true);
+  RNA_api_strips(*srna, true);
 }
 
 static void rna_def_audio_options(StructRNA *srna)
@@ -3461,9 +3461,9 @@ static void rna_def_audio_options(StructRNA *srna)
 
   prop = RNA_def_property(srna, "volume", PROP_FLOAT, PROP_NONE);
   RNA_def_property_float_sdna(prop, nullptr, "volume");
-  RNA_def_property_range(prop, 0.0f, 100.0f);
+  RNA_def_property_range(*prop, 0.0f, 100.0f);
   RNA_def_property_ui_text(prop, "Volume", "Playback volume of the sound");
-  RNA_def_property_translation_context(prop, BLT_I18NCONTEXT_ID_SOUND);
+  RNA_def_property_translation_context(*prop, BLT_I18NCONTEXT_ID_SOUND);
   RNA_def_property_update(prop, NC_SCENE | ND_SEQUENCER, "rna_Strip_audio_update");
 }
 
@@ -3475,7 +3475,7 @@ static void rna_def_meta(BlenderRNA *brna)
 
   srna = RNA_def_struct(brna, "MetaStrip", "Strip");
   RNA_def_struct_ui_text(
-      srna, "Meta Strip", "Sequence strip to group other strips as a single sequence strip");
+      *srna, "Meta Strip", "Sequence strip to group other strips as a single sequence strip");
   RNA_def_struct_sdna(srna, "Strip");
 
   rna_def_strips_meta(brna);
@@ -3491,9 +3491,9 @@ static void rna_def_meta(BlenderRNA *brna)
   RNA_def_property_struct_type(prop, "SequenceTimelineChannel");
   RNA_def_property_ui_text(prop, "Channels", "");
 
-  func = RNA_def_function(srna, "separate", "rna_Strip_separate");
-  RNA_def_function_flag(func, FUNC_USE_SELF_ID | FUNC_USE_MAIN);
-  RNA_def_function_ui_description(func, "Separate meta");
+  func = RNA_def_function(*srna, "separate", "rna_Strip_separate");
+  RNA_def_function_flag(*func, FUNC_USE_SELF_ID | FUNC_USE_MAIN);
+  RNA_def_function_ui_description(*func, "Separate meta");
 
   rna_def_audio_options(srna);
 
@@ -3519,7 +3519,7 @@ static void rna_def_scene(BlenderRNA *brna)
 
   srna = RNA_def_struct(brna, "SceneStrip", "Strip");
   RNA_def_struct_ui_text(
-      srna, "Scene Strip", "Sequence strip using the rendered image of a scene");
+      *srna, "Scene Strip", "Sequence strip using the rendered image of a scene");
   RNA_def_struct_sdna(srna, "Strip");
 
   prop = RNA_def_property(srna, "scene", PROP_POINTER, PROP_NONE);
@@ -3548,7 +3548,7 @@ static void rna_def_scene(BlenderRNA *brna)
 
   prop = RNA_def_property(srna, "scene_input", PROP_ENUM, PROP_NONE);
   RNA_def_property_enum_bitflag_sdna(prop, nullptr, "flag");
-  RNA_def_property_enum_items(prop, scene_input_items);
+  RNA_def_property_enum_items(*prop, scene_input_items);
   RNA_def_property_ui_text(prop, "Input", "Input type to use for the Scene strip");
   RNA_def_property_update(prop, NC_SCENE | ND_SEQUENCER, "rna_Strip_use_strip");
 
@@ -3573,12 +3573,12 @@ static void rna_def_movie(BlenderRNA *brna)
   PropertyRNA *parm;
 
   srna = RNA_def_struct(brna, "MovieStrip", "Strip");
-  RNA_def_struct_ui_text(srna, "Movie Strip", "Sequence strip to load a video");
+  RNA_def_struct_ui_text(*srna, "Movie Strip", "Sequence strip to load a video");
   RNA_def_struct_sdna(srna, "Strip");
 
   prop = RNA_def_property(srna, "stream_index", PROP_INT, PROP_NONE);
   RNA_def_property_int_sdna(prop, nullptr, "streamindex");
-  RNA_def_property_range(prop, 0, 20);
+  RNA_def_property_range(*prop, 0, 20);
   RNA_def_property_ui_text(
       prop,
       "Stream Index",
@@ -3608,25 +3608,25 @@ static void rna_def_movie(BlenderRNA *brna)
   RNA_def_property_flag(prop, PROP_PATH_SUPPORTS_BLEND_RELATIVE);
   RNA_def_property_update(prop, NC_SCENE | ND_SEQUENCER, "rna_Strip_filepath_update");
 
-  func = RNA_def_function(srna, "reload_if_needed", "rna_MovieStrip_reload_if_needed");
-  RNA_def_function_flag(func, FUNC_USE_SELF_ID | FUNC_USE_MAIN);
+  func = RNA_def_function(*srna, "reload_if_needed", "rna_MovieStrip_reload_if_needed");
+  RNA_def_function_flag(*func, FUNC_USE_SELF_ID | FUNC_USE_MAIN);
   /* return type */
   parm = RNA_def_boolean(func,
                          "can_produce_frames",
                          false,
                          "Can Produce Frames",
                          "True if the strip can produce frames, False otherwise");
-  RNA_def_function_return(func, parm);
+  RNA_def_function_return(func, *parm);
 
   /* metadata */
-  func = RNA_def_function(srna, "metadata", "rna_MovieStrip_metadata_get");
-  RNA_def_function_flag(func, FUNC_USE_SELF_ID);
-  RNA_def_function_ui_description(func, "Retrieve metadata of the movie file");
+  func = RNA_def_function(*srna, "metadata", "rna_MovieStrip_metadata_get");
+  RNA_def_function_flag(*func, FUNC_USE_SELF_ID);
+  RNA_def_function_ui_description(*func, "Retrieve metadata of the movie file");
   /* return type */
   parm = RNA_def_pointer(
       func, "metadata", "IDPropertyWrapPtr", "", "Dict-like object containing the metadata");
-  RNA_def_parameter_flags(parm, PropertyFlag(0), PARM_RNAPTR);
-  RNA_def_function_return(func, parm);
+  RNA_def_parameter_flags(*parm, PropertyFlag(0), PARM_RNAPTR);
+  RNA_def_function_return(func, *parm);
 
   /* multiview */
   prop = RNA_def_property(srna, "use_multiview", PROP_BOOLEAN, PROP_NONE);
@@ -3636,7 +3636,7 @@ static void rna_def_movie(BlenderRNA *brna)
 
   prop = RNA_def_property(srna, "views_format", PROP_ENUM, PROP_NONE);
   RNA_def_property_enum_sdna(prop, nullptr, "views_format");
-  RNA_def_property_enum_items(prop, rna_enum_views_format_items);
+  RNA_def_property_enum_items(*prop, rna_enum_views_format_items);
   RNA_def_property_ui_text(prop, "Views Format", "Mode to load movie views");
   RNA_def_property_update(prop, NC_IMAGE | ND_DISPLAY, "rna_Strip_views_format_update");
 
@@ -3660,7 +3660,7 @@ static void rna_def_movieclip(BlenderRNA *brna)
 
   srna = RNA_def_struct(brna, "MovieClipStrip", "Strip");
   RNA_def_struct_ui_text(
-      srna, "MovieClip Strip", "Sequence strip to load a video from the clip editor");
+      *srna, "MovieClip Strip", "Sequence strip to load a video from the clip editor");
   RNA_def_struct_sdna(srna, "Strip");
 
   prop = RNA_def_property(srna, "clip", PROP_POINTER, PROP_NONE);
@@ -3689,7 +3689,7 @@ static void rna_def_mask(BlenderRNA *brna)
   PropertyRNA *prop;
 
   srna = RNA_def_struct(brna, "MaskStrip", "Strip");
-  RNA_def_struct_ui_text(srna, "Mask Strip", "Sequence strip to load a video from a mask");
+  RNA_def_struct_ui_text(*srna, "Mask Strip", "Sequence strip to load a video from a mask");
   RNA_def_struct_sdna(srna, "Strip");
 
   prop = RNA_def_property(srna, "mask", PROP_POINTER, PROP_NONE);
@@ -3708,7 +3708,7 @@ static void rna_def_sound(BlenderRNA *brna)
 
   srna = RNA_def_struct(brna, "SoundStrip", "Strip");
   RNA_def_struct_ui_text(
-      srna, "Sound Strip", "Sequence strip defining a sound to be played over a period of time");
+      *srna, "Sound Strip", "Sequence strip defining a sound to be played over a period of time");
   RNA_def_struct_sdna(srna, "Strip");
 
   prop = RNA_def_property(srna, "sound", PROP_POINTER, PROP_NONE);
@@ -3721,21 +3721,21 @@ static void rna_def_sound(BlenderRNA *brna)
 
   prop = RNA_def_property(srna, "pan", PROP_FLOAT, PROP_NONE);
   RNA_def_property_float_sdna(prop, nullptr, "pan");
-  RNA_def_property_range(prop, -FLT_MAX, FLT_MAX);
-  RNA_def_property_ui_range(prop, -2, 2, 1, 2);
+  RNA_def_property_range(*prop, -FLT_MAX, FLT_MAX);
+  RNA_def_property_ui_range(*prop, -2, 2, 1, 2);
   RNA_def_property_ui_text(prop, "Pan", "Playback panning of the sound (only for Mono sources)");
-  RNA_def_property_translation_context(prop, BLT_I18NCONTEXT_ID_SOUND);
+  RNA_def_property_translation_context(*prop, BLT_I18NCONTEXT_ID_SOUND);
   RNA_def_property_float_funcs(prop, nullptr, nullptr, "rna_Strip_pan_range");
   RNA_def_property_update(prop, NC_SCENE | ND_SEQUENCER, "rna_Strip_audio_update");
 
   prop = RNA_def_property(srna, "sound_offset", PROP_FLOAT, PROP_TIME_ABSOLUTE);
   RNA_def_property_float_sdna(prop, nullptr, "sound_offset");
-  RNA_def_property_range(prop, -FLT_MAX, FLT_MAX);
-  RNA_def_property_ui_range(prop, -FLT_MAX, FLT_MAX, 1, 3);
+  RNA_def_property_range(*prop, -FLT_MAX, FLT_MAX);
+  RNA_def_property_ui_range(*prop, -FLT_MAX, FLT_MAX, 1, 3);
   RNA_def_property_clear_flag(prop, PROP_ANIMATABLE); /* not meant to be animated */
   RNA_def_property_ui_text(
       prop, "Sound Offset", "Subframe offset of the sound source start expressed in seconds");
-  RNA_def_property_translation_context(prop, BLT_I18NCONTEXT_ID_SOUND);
+  RNA_def_property_translation_context(*prop, BLT_I18NCONTEXT_ID_SOUND);
   RNA_def_property_update(prop, NC_SCENE | ND_SEQUENCER, "rna_Strip_audio_update");
 
   prop = RNA_def_property(srna, "show_waveform", PROP_BOOLEAN, PROP_NONE);
@@ -3761,7 +3761,7 @@ static void rna_def_effect(BlenderRNA *brna)
 
   srna = RNA_def_struct(brna, "EffectStrip", "Strip");
   RNA_def_struct_ui_text(
-      srna,
+      *srna,
       "Effect Strip",
       "Sequence strip applying an effect on the images created by other strips");
   RNA_def_struct_sdna(srna, "Strip");
@@ -3776,7 +3776,7 @@ static void rna_def_multicam(StructRNA *srna)
 
   prop = RNA_def_property(srna, "multicam_source", PROP_INT, PROP_UNSIGNED);
   RNA_def_property_int_sdna(prop, nullptr, "multicam_source");
-  RNA_def_property_range(prop, 0, seq::MAX_CHANNELS - 1);
+  RNA_def_property_range(*prop, 0, seq::MAX_CHANNELS - 1);
   RNA_def_property_ui_text(prop, "Multicam Source Channel", "");
   RNA_def_property_update(prop, NC_SCENE | ND_SEQUENCER, "rna_Strip_invalidate_raw_update");
 
@@ -3807,7 +3807,7 @@ static void rna_def_wipe(StructRNA *srna)
 
   prop = RNA_def_property(srna, "blur_width", PROP_FLOAT, PROP_FACTOR);
   RNA_def_property_float_sdna(prop, nullptr, "edgeWidth");
-  RNA_def_property_range(prop, 0.0f, 1.0f);
+  RNA_def_property_range(*prop, 0.0f, 1.0f);
   RNA_def_property_ui_text(
       prop,
       "Blur Width",
@@ -3815,21 +3815,21 @@ static void rna_def_wipe(StructRNA *srna)
   RNA_def_property_update(prop, NC_SCENE | ND_SEQUENCER, "rna_Strip_invalidate_raw_update");
 
   prop = RNA_def_property(srna, "angle", PROP_FLOAT, PROP_ANGLE);
-  RNA_def_property_range(prop, DEG2RADF(-90.0f), DEG2RADF(90.0f));
+  RNA_def_property_range(*prop, DEG2RADF(-90.0f), DEG2RADF(90.0f));
   RNA_def_property_ui_text(prop, "Angle", "Angle of the transition");
   RNA_def_property_update(prop, NC_SCENE | ND_SEQUENCER, "rna_Strip_invalidate_raw_update");
 
   prop = RNA_def_property(srna, "direction", PROP_ENUM, PROP_NONE);
   RNA_def_property_enum_sdna(prop, nullptr, "forward");
-  RNA_def_property_enum_items(prop, wipe_direction_items);
+  RNA_def_property_enum_items(*prop, wipe_direction_items);
   RNA_def_property_ui_text(prop, "Direction", "Whether to fade in or out");
-  RNA_def_property_translation_context(prop, BLT_I18NCONTEXT_ID_SEQUENCE);
+  RNA_def_property_translation_context(*prop, BLT_I18NCONTEXT_ID_SEQUENCE);
   RNA_def_property_update(prop, NC_SCENE | ND_SEQUENCER, "rna_Strip_invalidate_raw_update");
 
   prop = RNA_def_property(srna, "transition_type", PROP_ENUM, PROP_NONE);
   RNA_def_property_enum_sdna(prop, nullptr, "wipetype");
-  RNA_def_property_enum_items(prop, wipe_type_items);
-  RNA_def_property_translation_context(prop, BLT_I18NCONTEXT_ID_SEQUENCE);
+  RNA_def_property_enum_items(*prop, wipe_type_items);
+  RNA_def_property_translation_context(*prop, BLT_I18NCONTEXT_ID_SEQUENCE);
   RNA_def_property_ui_text(prop, "Transition Type", "");
   RNA_def_property_update(prop, NC_SCENE | ND_SEQUENCER, "rna_Strip_invalidate_raw_update");
 }
@@ -3842,31 +3842,31 @@ static void rna_def_glow(StructRNA *srna)
 
   prop = RNA_def_property(srna, "threshold", PROP_FLOAT, PROP_FACTOR);
   RNA_def_property_float_sdna(prop, nullptr, "fMini");
-  RNA_def_property_range(prop, 0.0f, 1.0f);
+  RNA_def_property_range(*prop, 0.0f, 1.0f);
   RNA_def_property_ui_text(prop, "Threshold", "Minimum intensity to trigger a glow");
   RNA_def_property_update(prop, NC_SCENE | ND_SEQUENCER, "rna_Strip_invalidate_raw_update");
 
   prop = RNA_def_property(srna, "clamp", PROP_FLOAT, PROP_FACTOR);
   RNA_def_property_float_sdna(prop, nullptr, "fClamp");
-  RNA_def_property_range(prop, 0.0f, 1.0f);
+  RNA_def_property_range(*prop, 0.0f, 1.0f);
   RNA_def_property_ui_text(prop, "Clamp", "Brightness limit of intensity");
   RNA_def_property_update(prop, NC_SCENE | ND_SEQUENCER, "rna_Strip_invalidate_raw_update");
 
   prop = RNA_def_property(srna, "boost_factor", PROP_FLOAT, PROP_NONE);
   RNA_def_property_float_sdna(prop, nullptr, "fBoost");
-  RNA_def_property_range(prop, 0.0f, 10.0f);
+  RNA_def_property_range(*prop, 0.0f, 10.0f);
   RNA_def_property_ui_text(prop, "Boost Factor", "Brightness multiplier");
   RNA_def_property_update(prop, NC_SCENE | ND_SEQUENCER, "rna_Strip_invalidate_raw_update");
 
   prop = RNA_def_property(srna, "blur_radius", PROP_FLOAT, PROP_NONE);
   RNA_def_property_float_sdna(prop, nullptr, "dDist");
-  RNA_def_property_range(prop, 0.5f, 20.0f);
+  RNA_def_property_range(*prop, 0.5f, 20.0f);
   RNA_def_property_ui_text(prop, "Blur Distance", "Radius of glow effect");
   RNA_def_property_update(prop, NC_SCENE | ND_SEQUENCER, "rna_Strip_invalidate_raw_update");
 
   prop = RNA_def_property(srna, "quality", PROP_INT, PROP_NONE);
   RNA_def_property_int_sdna(prop, nullptr, "dQuality");
-  RNA_def_property_range(prop, 1, 5);
+  RNA_def_property_range(*prop, 1, 5);
   RNA_def_property_ui_text(prop, "Quality", "Accuracy of the blur effect");
   RNA_def_property_update(prop, NC_SCENE | ND_SEQUENCER, "rna_Strip_invalidate_raw_update");
 
@@ -3881,13 +3881,13 @@ static void rna_def_compositor_effect_nodes_properties(BlenderRNA *brna)
   StructRNA *srna;
 
   srna = RNA_def_struct(brna, "SequencerCompositorEffectProperties", nullptr);
-  RNA_def_struct_ui_text(srna, "Sequencer Compositor Effect Properties", "");
+  RNA_def_struct_ui_text(*srna, "Sequencer Compositor Effect Properties", "");
   RNA_def_struct_refine_func(srna, "rna_SequencerCompositorEffectProperties_refine");
   RNA_def_struct_system_idprops_func(srna, "rna_SequencerCompositorEffect_idprops");
   RNA_def_struct_path_func(srna, "rna_SequencerCompositorEffectProperties_path");
 
   srna = RNA_def_struct(brna, "SequencerCompositorEffectPropertiesEmpty", nullptr);
-  RNA_def_struct_ui_text(srna, "Sequencer Compositor Effect Empty Properties", "");
+  RNA_def_struct_ui_text(*srna, "Sequencer Compositor Effect Empty Properties", "");
   RNA_def_struct_system_idprops_func(srna, "rna_SequencerCompositorEffect_idprops");
   RNA_def_struct_path_func(srna, "rna_SequencerCompositorEffectProperties_path");
 }
@@ -3922,14 +3922,14 @@ static void rna_def_solid_color(StructRNA *srna)
 
   prop = RNA_def_property(srna, "width", PROP_INT, PROP_PIXEL);
   RNA_def_property_int_sdna(prop, nullptr, "width");
-  RNA_def_property_range(prop, 1, INT_MAX);
+  RNA_def_property_range(*prop, 1, INT_MAX);
   RNA_def_property_int_default_func(prop, "rna_ColorStrip_width_default");
   RNA_def_property_ui_text(prop, "Width", "Width of the color strip in pixels");
   RNA_def_property_update(prop, NC_SCENE | ND_SEQUENCER, "rna_Strip_invalidate_raw_update");
 
   prop = RNA_def_property(srna, "height", PROP_INT, PROP_PIXEL);
   RNA_def_property_int_sdna(prop, nullptr, "height");
-  RNA_def_property_range(prop, 1, INT_MAX);
+  RNA_def_property_range(*prop, 1, INT_MAX);
   RNA_def_property_int_default_func(prop, "rna_ColorStrip_height_default");
   RNA_def_property_ui_text(prop, "Height", "Height of the color strip in pixels");
   RNA_def_property_update(prop, NC_SCENE | ND_SEQUENCER, "rna_Strip_invalidate_raw_update");
@@ -3959,7 +3959,7 @@ static void rna_def_speed_control(StructRNA *srna)
 
   prop = RNA_def_property(srna, "speed_control", PROP_ENUM, PROP_NONE);
   RNA_def_property_enum_sdna(prop, nullptr, "speed_control_type");
-  RNA_def_property_enum_items(prop, speed_control_items);
+  RNA_def_property_enum_items(*prop, speed_control_items);
   RNA_def_property_clear_flag(prop, PROP_ANIMATABLE);
   RNA_def_property_ui_text(prop, "Speed Control", "Speed control method");
   RNA_def_property_update(prop, NC_SCENE | ND_SEQUENCER, "rna_Strip_invalidate_raw_update");
@@ -3976,13 +3976,13 @@ static void rna_def_speed_control(StructRNA *srna)
   prop = RNA_def_property(srna, "speed_frame_number", PROP_FLOAT, PROP_NONE);
   RNA_def_property_float_sdna(prop, nullptr, "speed_fader_frame_number");
   RNA_def_property_ui_text(prop, "Frame Number", "Frame number of input strip");
-  RNA_def_property_ui_range(prop, 0.0, MAXFRAME, 1.0, -1);
+  RNA_def_property_ui_range(*prop, 0.0, MAXFRAME, 1.0, -1);
   RNA_def_property_update(prop, NC_SCENE | ND_SEQUENCER, "rna_Strip_invalidate_raw_update");
 
   prop = RNA_def_property(srna, "speed_length", PROP_FLOAT, PROP_PERCENTAGE);
   RNA_def_property_float_sdna(prop, nullptr, "speed_fader_length");
   RNA_def_property_ui_text(prop, "Length", "Percentage of input strip length");
-  RNA_def_property_ui_range(prop, 0.0, 100.0, 1, -1);
+  RNA_def_property_ui_range(*prop, 0.0, 100.0, 1, -1);
   RNA_def_property_update(prop, NC_SCENE | ND_SEQUENCER, "rna_Strip_invalidate_raw_update");
 
   prop = RNA_def_property(srna, "use_frame_interpolate", PROP_BOOLEAN, PROP_NONE);
@@ -3999,12 +3999,12 @@ static void rna_def_gaussian_blur(StructRNA *srna)
   RNA_def_struct_sdna_from(srna, "GaussianBlurVars", "effectdata");
   prop = RNA_def_property(srna, "size_x", PROP_FLOAT, PROP_UNSIGNED);
   RNA_def_property_ui_text(prop, "Size X", "Size of the blur along X axis");
-  RNA_def_property_ui_range(prop, 0.0f, FLT_MAX, 1, -1);
+  RNA_def_property_ui_range(*prop, 0.0f, FLT_MAX, 1, -1);
   RNA_def_property_update(prop, NC_SCENE | ND_SEQUENCER, "rna_Strip_invalidate_raw_update");
 
   prop = RNA_def_property(srna, "size_y", PROP_FLOAT, PROP_UNSIGNED);
   RNA_def_property_ui_text(prop, "Size Y", "Size of the blur along Y axis");
-  RNA_def_property_ui_range(prop, 0.0f, FLT_MAX, 1, -1);
+  RNA_def_property_ui_range(*prop, 0.0f, FLT_MAX, 1, -1);
   RNA_def_property_update(prop, NC_SCENE | ND_SEQUENCER, "rna_Strip_invalidate_raw_update");
 }
 
@@ -4037,7 +4037,7 @@ static void rna_def_text(StructRNA *srna)
 
   prop = RNA_def_property(srna, "font", PROP_POINTER, PROP_NONE);
   RNA_def_property_pointer_sdna(prop, nullptr, "text_font");
-  RNA_def_property_ui_icon(prop, ICON_FILE_FONT, false);
+  RNA_def_property_ui_icon(*prop, ICON_FILE_FONT, false);
   RNA_def_property_ui_text(
       prop, "Font", "Font of the text. Falls back to the UI font by default.");
   RNA_def_property_flag(prop, PROP_EDITABLE);
@@ -4047,25 +4047,25 @@ static void rna_def_text(StructRNA *srna)
   prop = RNA_def_property(srna, "font_size", PROP_FLOAT, PROP_UNSIGNED);
   RNA_def_property_float_sdna(prop, nullptr, "text_size");
   RNA_def_property_ui_text(prop, "Size", "Size of the text");
-  RNA_def_property_range(prop, 0.0, 2000);
-  RNA_def_property_ui_range(prop, 0.0f, 2000, 10.0f, 1);
+  RNA_def_property_range(*prop, 0.0, 2000);
+  RNA_def_property_ui_range(*prop, 0.0f, 2000, 10.0f, 1);
   RNA_def_property_update(prop, NC_SCENE | ND_SEQUENCER, "rna_Strip_invalidate_raw_update");
 
   prop = RNA_def_property(srna, "space_line", PROP_FLOAT, PROP_UNSIGNED);
   RNA_def_property_float_sdna(prop, nullptr, "space_line");
   RNA_def_property_ui_text(
       prop, "Line Spacing", "Distance between lines of text in proportion to text size");
-  RNA_def_property_range(prop, 0.0, 50.0f);
-  RNA_def_property_ui_range(prop, 0.0f, 10.0f, 1.0f, 1);
+  RNA_def_property_range(*prop, 0.0, 50.0f);
+  RNA_def_property_ui_range(*prop, 0.0f, 10.0f, 1.0f, 1);
   RNA_def_property_update(prop, NC_SCENE | ND_SEQUENCER, "rna_Strip_invalidate_raw_update");
 
   prop = RNA_def_property(srna, "abs_space_line", PROP_FLOAT, PROP_UNSIGNED);
   RNA_def_property_float_sdna(prop, nullptr, "abs_space_line");
   RNA_def_property_ui_text(
       prop, "Absolute Line Spacing", "Distance between lines of text in pixels");
-  RNA_def_property_subtype(prop, PROP_PIXEL);
-  RNA_def_property_range(prop, 0.0, 5000.0f);
-  RNA_def_property_ui_range(prop, 0.0f, 500.0f, 50.0f, 1);
+  RNA_def_property_subtype(*prop, PROP_PIXEL);
+  RNA_def_property_range(*prop, 0.0, 5000.0f);
+  RNA_def_property_ui_range(*prop, 0.0f, 500.0f, 50.0f, 1);
   RNA_def_property_update(prop, NC_SCENE | ND_SEQUENCER, "rna_Strip_invalidate_raw_update");
 
   prop = RNA_def_property(srna, "use_absolute_line_spacing", PROP_BOOLEAN, PROP_NONE);
@@ -4088,22 +4088,22 @@ static void rna_def_text(StructRNA *srna)
 
   prop = RNA_def_property(srna, "shadow_angle", PROP_FLOAT, PROP_ANGLE);
   RNA_def_property_float_sdna(prop, nullptr, "shadow_angle");
-  RNA_def_property_range(prop, 0, M_PI * 2);
+  RNA_def_property_range(*prop, 0, M_PI * 2);
   RNA_def_property_ui_text(prop, "Shadow Angle", "");
   RNA_def_property_update(prop, NC_SCENE | ND_SEQUENCER, "rna_Strip_invalidate_raw_update");
 
   prop = RNA_def_property(srna, "shadow_offset", PROP_FLOAT, PROP_UNSIGNED);
   RNA_def_property_float_sdna(prop, nullptr, "shadow_offset");
   RNA_def_property_ui_text(prop, "Shadow Offset", "");
-  RNA_def_property_range(prop, 0.0f, 1.0f);
-  RNA_def_property_ui_range(prop, 0.0f, 1.0f, 1.0f, 2);
+  RNA_def_property_range(*prop, 0.0f, 1.0f);
+  RNA_def_property_ui_range(*prop, 0.0f, 1.0f, 1.0f, 2);
   RNA_def_property_update(prop, NC_SCENE | ND_SEQUENCER, "rna_Strip_invalidate_raw_update");
 
   prop = RNA_def_property(srna, "shadow_blur", PROP_FLOAT, PROP_UNSIGNED);
   RNA_def_property_float_sdna(prop, nullptr, "shadow_blur");
   RNA_def_property_ui_text(prop, "Shadow Blur", "");
-  RNA_def_property_range(prop, 0.0f, 1.0f);
-  RNA_def_property_ui_range(prop, 0.0f, 1.0f, 1.0f, 2);
+  RNA_def_property_range(*prop, 0.0f, 1.0f);
+  RNA_def_property_ui_range(*prop, 0.0f, 1.0f, 1.0f, 2);
   RNA_def_property_update(prop, NC_SCENE | ND_SEQUENCER, "rna_Strip_invalidate_raw_update");
 
   prop = RNA_def_property(srna, "outline_color", PROP_FLOAT, PROP_COLOR_GAMMA);
@@ -4114,8 +4114,8 @@ static void rna_def_text(StructRNA *srna)
   prop = RNA_def_property(srna, "outline_width", PROP_FLOAT, PROP_UNSIGNED);
   RNA_def_property_float_sdna(prop, nullptr, "outline_width");
   RNA_def_property_ui_text(prop, "Outline Width", "");
-  RNA_def_property_range(prop, 0.0f, 1.0f);
-  RNA_def_property_ui_range(prop, 0.0f, 1.0f, 1.0f, 2);
+  RNA_def_property_range(*prop, 0.0f, 1.0f);
+  RNA_def_property_ui_range(*prop, 0.0f, 1.0f, 1.0f, 2);
   RNA_def_property_update(prop, NC_SCENE | ND_SEQUENCER, "rna_Strip_invalidate_raw_update");
 
   prop = RNA_def_property(srna, "box_color", PROP_FLOAT, PROP_COLOR_GAMMA);
@@ -4126,46 +4126,46 @@ static void rna_def_text(StructRNA *srna)
   prop = RNA_def_property(srna, "location", PROP_FLOAT, PROP_XYZ);
   RNA_def_property_float_sdna(prop, nullptr, "loc");
   RNA_def_property_ui_text(prop, "Location", "Location of the text");
-  RNA_def_property_range(prop, -FLT_MAX, FLT_MAX);
-  RNA_def_property_ui_range(prop, -10.0, 10.0, 1, -1);
+  RNA_def_property_range(*prop, -FLT_MAX, FLT_MAX);
+  RNA_def_property_ui_range(*prop, -10.0, 10.0, 1, -1);
   RNA_def_property_update(prop, NC_SCENE | ND_SEQUENCER, "rna_Strip_invalidate_raw_update");
 
   prop = RNA_def_property(srna, "wrap_width", PROP_FLOAT, PROP_NONE);
   RNA_def_property_float_sdna(prop, nullptr, "wrap_width");
   RNA_def_property_ui_text(prop, "Wrap Width", "Word wrap width as factor, zero disables");
-  RNA_def_property_range(prop, 0, FLT_MAX);
-  RNA_def_property_ui_range(prop, 0.0, 1.0, 1, -1);
+  RNA_def_property_range(*prop, 0, FLT_MAX);
+  RNA_def_property_ui_range(*prop, 0.0, 1.0, 1, -1);
   RNA_def_property_update(prop, NC_SCENE | ND_SEQUENCER, "rna_Strip_invalidate_raw_update");
 
   prop = RNA_def_property(srna, "box_margin", PROP_FLOAT, PROP_NONE);
   RNA_def_property_float_sdna(prop, nullptr, "box_margin");
   RNA_def_property_ui_text(prop, "Box Margin", "Box margin as factor of image width");
-  RNA_def_property_range(prop, 0, 1.0);
-  RNA_def_property_ui_range(prop, 0.0, 1.0, 1, -1);
+  RNA_def_property_range(*prop, 0, 1.0);
+  RNA_def_property_ui_range(*prop, 0.0, 1.0, 1, -1);
   RNA_def_property_update(prop, NC_SCENE | ND_SEQUENCER, "rna_Strip_invalidate_raw_update");
 
   prop = RNA_def_property(srna, "box_roundness", PROP_FLOAT, PROP_NONE);
   RNA_def_property_float_sdna(prop, nullptr, "box_roundness");
   RNA_def_property_ui_text(prop, "Box Roundness", "Box corner radius as a factor of box height");
-  RNA_def_property_range(prop, 0, 1.0);
+  RNA_def_property_range(*prop, 0, 1.0);
   RNA_def_property_update(prop, NC_SCENE | ND_SEQUENCER, "rna_Strip_invalidate_raw_update");
 
   prop = RNA_def_property(srna, "alignment_x", PROP_ENUM, PROP_NONE);
   RNA_def_property_enum_sdna(prop, nullptr, "align");
-  RNA_def_property_enum_items(prop, text_alignment_x_items);
+  RNA_def_property_enum_items(*prop, text_alignment_x_items);
   RNA_def_property_ui_text(prop, "Align X", "Horizontal text alignment");
   RNA_def_property_update(prop, NC_SCENE | ND_SEQUENCER, "rna_Strip_invalidate_raw_update");
 
   prop = RNA_def_property(srna, "anchor_x", PROP_ENUM, PROP_NONE);
   RNA_def_property_enum_sdna(prop, nullptr, "anchor_x");
-  RNA_def_property_enum_items(prop, text_anchor_x_items);
+  RNA_def_property_enum_items(*prop, text_anchor_x_items);
   RNA_def_property_ui_text(
       prop, "Anchor X", "Horizontal position of the text box relative to Location");
   RNA_def_property_update(prop, NC_SCENE | ND_SEQUENCER, "rna_Strip_invalidate_raw_update");
 
   prop = RNA_def_property(srna, "anchor_y", PROP_ENUM, PROP_NONE);
   RNA_def_property_enum_sdna(prop, nullptr, "anchor_y");
-  RNA_def_property_enum_items(prop, text_anchor_y_items);
+  RNA_def_property_enum_items(*prop, text_anchor_y_items);
   RNA_def_property_ui_text(
       prop, "Anchor Y", "Vertical position of the text box relative to Location");
   RNA_def_property_update(prop, NC_SCENE | ND_SEQUENCER, "rna_Strip_invalidate_raw_update");
@@ -4191,7 +4191,7 @@ static void rna_def_text(StructRNA *srna)
   prop = RNA_def_property(srna, "use_box", PROP_BOOLEAN, PROP_NONE);
   RNA_def_property_boolean_sdna(prop, nullptr, "flag", SEQ_TEXT_BOX);
   RNA_def_property_ui_text(prop, "Box", "Display colored box behind text");
-  RNA_def_property_translation_context(prop, BLT_I18NCONTEXT_ID_SEQUENCE);
+  RNA_def_property_translation_context(*prop, BLT_I18NCONTEXT_ID_SEQUENCE);
   RNA_def_property_update(prop, NC_SCENE | ND_SEQUENCER, "rna_Strip_invalidate_raw_update");
 
   prop = RNA_def_property(srna, "use_bold", PROP_BOOLEAN, PROP_NONE);
@@ -4246,14 +4246,14 @@ static void rna_def_color_mix(StructRNA *srna)
 
   prop = RNA_def_property(srna, "blend_effect", PROP_ENUM, PROP_NONE);
   RNA_def_property_enum_sdna(prop, nullptr, "blend_effect");
-  RNA_def_property_enum_items(prop, blend_color_items);
+  RNA_def_property_enum_items(*prop, blend_color_items);
   RNA_def_property_ui_text(
       prop, "Blending Mode", "Method for controlling how the strip combines with other strips");
-  RNA_def_property_translation_context(prop, BLT_I18NCONTEXT_COLOR);
+  RNA_def_property_translation_context(*prop, BLT_I18NCONTEXT_COLOR);
   RNA_def_property_update(prop, NC_SCENE | ND_SEQUENCER, "rna_Strip_invalidate_raw_update");
 
   prop = RNA_def_property(srna, "factor", PROP_FLOAT, PROP_FACTOR);
-  RNA_def_property_range(prop, 0.0f, 1.0f);
+  RNA_def_property_range(*prop, 0.0f, 1.0f);
   RNA_def_property_ui_text(
       prop, "Blend Factor", "Percentage of how much the strip's colors affect other strips");
   RNA_def_property_update(prop, NC_SCENE | ND_SEQUENCER, "rna_Strip_invalidate_raw_update");
@@ -4309,7 +4309,7 @@ static void rna_def_effects(BlenderRNA *brna)
 
   for (effect = def_effects; effect->struct_name[0] != '\0'; effect++) {
     srna = RNA_def_struct(brna, effect->struct_name, "EffectStrip");
-    RNA_def_struct_ui_text(srna, effect->ui_name, effect->ui_desc);
+    RNA_def_struct_ui_text(*srna, effect->ui_name, effect->ui_desc);
     RNA_def_struct_sdna(srna, "Strip");
 
     rna_def_effect_inputs(srna, effect->inputs);
@@ -4360,7 +4360,7 @@ static void rna_def_modifier(BlenderRNA *brna)
 
   srna = RNA_def_struct(brna, "StripModifier", nullptr);
   RNA_def_struct_sdna(srna, "StripModifierData");
-  RNA_def_struct_ui_text(srna, "Strip Modifier", "Modifier for sequence strip");
+  RNA_def_struct_ui_text(*srna, "Strip Modifier", "Modifier for sequence strip");
   RNA_def_struct_refine_func(srna, "rna_StripModifier_refine");
   RNA_def_struct_path_func(srna, "rna_StripModifier_path");
 
@@ -4373,27 +4373,27 @@ static void rna_def_modifier(BlenderRNA *brna)
 
   prop = RNA_def_property(srna, "type", PROP_ENUM, PROP_NONE);
   RNA_def_property_clear_flag(prop, PROP_EDITABLE);
-  RNA_def_property_enum_items(prop, rna_enum_strip_modifier_type_items);
+  RNA_def_property_enum_items(*prop, rna_enum_strip_modifier_type_items);
   RNA_def_property_ui_text(prop, "Type", "");
-  RNA_def_property_translation_context(prop, BLT_I18NCONTEXT_ID_SEQUENCE);
+  RNA_def_property_translation_context(*prop, BLT_I18NCONTEXT_ID_SEQUENCE);
   RNA_def_property_update(prop, NC_SCENE | ND_SEQUENCER, nullptr);
 
   prop = RNA_def_property(srna, "mute", PROP_BOOLEAN, PROP_NONE);
   RNA_def_property_boolean_sdna(prop, nullptr, "flag", STRIP_MODIFIER_FLAG_MUTE);
   RNA_def_property_ui_text(prop, "Mute", "Mute this modifier");
-  RNA_def_property_ui_icon(prop, ICON_HIDE_OFF, -1);
+  RNA_def_property_ui_icon(*prop, ICON_HIDE_OFF, -1);
   RNA_def_property_update(prop, NC_SCENE | ND_SEQUENCER, "rna_StripModifier_update");
 
   prop = RNA_def_property(srna, "enable", PROP_BOOLEAN, PROP_NONE);
   RNA_def_property_boolean_negative_sdna(prop, nullptr, "flag", STRIP_MODIFIER_FLAG_MUTE);
   RNA_def_property_ui_text(prop, "Render", "Use modifier during render");
-  RNA_def_property_ui_icon(prop, ICON_RESTRICT_RENDER_ON, 1);
+  RNA_def_property_ui_icon(*prop, ICON_RESTRICT_RENDER_ON, 1);
   RNA_def_property_update(prop, NC_SCENE | ND_SEQUENCER, "rna_StripModifier_update");
 
   prop = RNA_def_property(srna, "show_preview", PROP_BOOLEAN, PROP_NONE);
   RNA_def_property_boolean_sdna(prop, nullptr, "flag", STRIP_MODIFIER_FLAG_SHOW_PREVIEW);
   RNA_def_property_ui_text(prop, "Preview", "Display modifier in preview");
-  RNA_def_property_ui_icon(prop, ICON_RESTRICT_VIEW_ON, 1);
+  RNA_def_property_ui_icon(*prop, ICON_RESTRICT_VIEW_ON, 1);
   RNA_def_property_update(prop, NC_SCENE | ND_SEQUENCER, "rna_StripModifier_update");
 
   prop = RNA_def_property(srna, "show_expanded", PROP_BOOLEAN, PROP_NONE);
@@ -4405,13 +4405,13 @@ static void rna_def_modifier(BlenderRNA *brna)
 
   prop = RNA_def_property(srna, "input_mask_type", PROP_ENUM, PROP_NONE);
   RNA_def_property_enum_sdna(prop, nullptr, "mask_input_type");
-  RNA_def_property_enum_items(prop, mask_input_type_items);
+  RNA_def_property_enum_items(*prop, mask_input_type_items);
   RNA_def_property_ui_text(prop, "Type", "Type of input data used for mask");
   RNA_def_property_update(prop, NC_SCENE | ND_SEQUENCER, "rna_StripModifier_update");
 
   prop = RNA_def_property(srna, "mask_time", PROP_ENUM, PROP_NONE);
   RNA_def_property_enum_sdna(prop, nullptr, "mask_time");
-  RNA_def_property_enum_items(prop, mask_time_items);
+  RNA_def_property_enum_items(*prop, mask_time_items);
   RNA_def_property_ui_text(prop, "Mask Time", "Time to use for the Mask animation");
   RNA_def_property_update(prop, NC_SCENE | ND_SEQUENCER, "rna_StripModifier_update");
 
@@ -4434,7 +4434,7 @@ static void rna_def_modifier(BlenderRNA *brna)
   RNA_def_property_boolean_funcs(prop, nullptr, "rna_StripModifier_is_active_set");
   RNA_def_property_flag(prop, PROP_NO_DEG_UPDATE);
   RNA_def_property_clear_flag(prop, PROP_ANIMATABLE);
-  RNA_def_property_override_flag(prop, PROPOVERRIDE_OVERRIDABLE_LIBRARY);
+  RNA_def_property_override_flag(*prop, PROPOVERRIDE_OVERRIDABLE_LIBRARY);
   RNA_def_property_ui_text(prop, "Is Active", "This modifier is active");
   RNA_def_property_update(prop, NC_SCENE | ND_SEQUENCER, "rna_StripModifier_update");
 }
@@ -4445,17 +4445,17 @@ static void rna_def_colorbalance_modifier(BlenderRNA *brna)
   PropertyRNA *prop;
 
   srna = RNA_def_struct(brna, "ColorBalanceModifier", "StripModifier");
-  RNA_def_struct_ui_icon(srna, ICON_MOD_COLOR_BALANCE);
+  RNA_def_struct_ui_icon(*srna, ICON_MOD_COLOR_BALANCE);
   RNA_def_struct_sdna(srna, "ColorBalanceModifierData");
   RNA_def_struct_ui_text(
-      srna, "ColorBalanceModifier", "Color balance modifier for sequence strip");
+      *srna, "ColorBalanceModifier", "Color balance modifier for sequence strip");
 
   prop = RNA_def_property(srna, "color_balance", PROP_POINTER, PROP_NONE);
   RNA_def_property_struct_type(prop, "StripColorBalanceData");
 
   prop = RNA_def_property(srna, "color_multiply", PROP_FLOAT, PROP_UNSIGNED);
   RNA_def_property_float_sdna(prop, nullptr, "color_multiply");
-  RNA_def_property_range(prop, 0.0f, 20.0f);
+  RNA_def_property_range(*prop, 0.0f, 20.0f);
   RNA_def_property_ui_text(prop, "Multiply Colors", "Multiply the intensity of each pixel");
   RNA_def_property_update(prop, NC_SCENE | ND_SEQUENCER, "rna_StripModifier_update");
 
@@ -4469,12 +4469,12 @@ static void rna_def_whitebalance_modifier(BlenderRNA *brna)
 
   srna = RNA_def_struct(brna, "WhiteBalanceModifier", "StripModifier");
   RNA_def_struct_sdna(srna, "WhiteBalanceModifierData");
-  RNA_def_struct_ui_icon(srna, ICON_MOD_WHITE_BALANCE);
+  RNA_def_struct_ui_icon(*srna, ICON_MOD_WHITE_BALANCE);
   RNA_def_struct_ui_text(
-      srna, "WhiteBalanceModifier", "White balance modifier for sequence strip");
+      *srna, "WhiteBalanceModifier", "White balance modifier for sequence strip");
 
   prop = RNA_def_property(srna, "white_value", PROP_FLOAT, PROP_COLOR_GAMMA);
-  RNA_def_property_range(prop, 0.0, 1.0);
+  RNA_def_property_range(*prop, 0.0, 1.0);
   RNA_def_property_float_sdna(prop, nullptr, "white_value");
   RNA_def_property_ui_text(prop, "White Value", "This color defines white in the strip");
   RNA_def_property_update(prop, NC_SCENE | ND_SEQUENCER, "rna_StripModifier_update");
@@ -4489,8 +4489,8 @@ static void rna_def_curves_modifier(BlenderRNA *brna)
 
   srna = RNA_def_struct(brna, "CurvesModifier", "StripModifier");
   RNA_def_struct_sdna(srna, "CurvesModifierData");
-  RNA_def_struct_ui_icon(srna, ICON_MOD_CURVES);
-  RNA_def_struct_ui_text(srna, "CurvesModifier", "RGB curves modifier for sequence strip");
+  RNA_def_struct_ui_icon(*srna, ICON_MOD_CURVES);
+  RNA_def_struct_ui_text(*srna, "CurvesModifier", "RGB curves modifier for sequence strip");
 
   prop = RNA_def_property(srna, "curve_mapping", PROP_POINTER, PROP_NONE);
   RNA_def_property_pointer_sdna(prop, nullptr, "curve_mapping");
@@ -4508,8 +4508,9 @@ static void rna_def_hue_modifier(BlenderRNA *brna)
 
   srna = RNA_def_struct(brna, "HueCorrectModifier", "StripModifier");
   RNA_def_struct_sdna(srna, "HueCorrectModifierData");
-  RNA_def_struct_ui_icon(srna, ICON_MOD_HUE_CORRECT);
-  RNA_def_struct_ui_text(srna, "HueCorrectModifier", "Hue correction modifier for sequence strip");
+  RNA_def_struct_ui_icon(*srna, ICON_MOD_HUE_CORRECT);
+  RNA_def_struct_ui_text(
+      *srna, "HueCorrectModifier", "Hue correction modifier for sequence strip");
 
   prop = RNA_def_property(srna, "curve_mapping", PROP_POINTER, PROP_NONE);
   RNA_def_property_pointer_sdna(prop, nullptr, "curve_mapping");
@@ -4524,8 +4525,8 @@ static void rna_def_mask_modifier(BlenderRNA *brna)
 {
   StructRNA *srna;
   srna = RNA_def_struct(brna, "MaskStripModifier", "StripModifier");
-  RNA_def_struct_ui_icon(srna, ICON_MOD_MASK);
-  RNA_def_struct_ui_text(srna, "Mask Modifier", "Mask modifier for sequence strip");
+  RNA_def_struct_ui_icon(*srna, ICON_MOD_MASK);
+  RNA_def_struct_ui_text(*srna, "Mask Modifier", "Mask modifier for sequence strip");
 
   /* Mask properties are part of #rna_def_modifier. */
 }
@@ -4536,20 +4537,20 @@ static void rna_def_brightcontrast_modifier(BlenderRNA *brna)
   PropertyRNA *prop;
 
   srna = RNA_def_struct(brna, "BrightContrastModifier", "StripModifier");
-  RNA_def_struct_ui_icon(srna, ICON_MOD_BRIGHTNESS_CONTRAST);
+  RNA_def_struct_ui_icon(*srna, ICON_MOD_BRIGHTNESS_CONTRAST);
   RNA_def_struct_sdna(srna, "BrightContrastModifierData");
   RNA_def_struct_ui_text(
-      srna, "BrightContrastModifier", "Bright/contrast modifier data for sequence strip");
+      *srna, "BrightContrastModifier", "Bright/contrast modifier data for sequence strip");
 
   prop = RNA_def_property(srna, "bright", PROP_FLOAT, PROP_UNSIGNED);
   RNA_def_property_float_sdna(prop, nullptr, "bright");
-  RNA_def_property_range(prop, -FLT_MAX, FLT_MAX);
+  RNA_def_property_range(*prop, -FLT_MAX, FLT_MAX);
   RNA_def_property_ui_text(prop, "Brightness", "Adjust the luminosity of the colors");
   RNA_def_property_update(prop, NC_SCENE | ND_SEQUENCER, "rna_StripModifier_update");
 
   prop = RNA_def_property(srna, "contrast", PROP_FLOAT, PROP_UNSIGNED);
   RNA_def_property_float_sdna(prop, nullptr, "contrast");
-  RNA_def_property_range(prop, -100.0f, 100.0f);
+  RNA_def_property_range(*prop, -100.0f, 100.0f);
   RNA_def_property_ui_text(prop, "Contrast", "Adjust the difference in luminosity between pixels");
   RNA_def_property_update(prop, NC_SCENE | ND_SEQUENCER, "rna_StripModifier_update");
 
@@ -4569,22 +4570,22 @@ static void rna_def_tonemap_modifier(BlenderRNA *brna)
 
   srna = RNA_def_struct(brna, "SequencerTonemapModifierData", "StripModifier");
   RNA_def_struct_sdna(srna, "SequencerTonemapModifierData");
-  RNA_def_struct_ui_icon(srna, ICON_MOD_TONEMAP);
-  RNA_def_struct_ui_text(srna, "SequencerTonemapModifierData", "Tone mapping modifier");
+  RNA_def_struct_ui_icon(*srna, ICON_MOD_TONEMAP);
+  RNA_def_struct_ui_text(*srna, "SequencerTonemapModifierData", "Tone mapping modifier");
 
   prop = RNA_def_property(srna, "tonemap_type", PROP_ENUM, PROP_NONE);
   RNA_def_property_enum_sdna(prop, nullptr, "type");
-  RNA_def_property_enum_items(prop, type_items);
+  RNA_def_property_enum_items(*prop, type_items);
   RNA_def_property_ui_text(prop, "Tonemap Type", "Tone mapping algorithm");
   RNA_def_property_update(prop, NC_SCENE | ND_SEQUENCER, "rna_StripModifier_update");
 
   prop = RNA_def_property(srna, "key", PROP_FLOAT, PROP_FACTOR);
-  RNA_def_property_range(prop, 0.0f, 1.0f);
+  RNA_def_property_range(*prop, 0.0f, 1.0f);
   RNA_def_property_ui_text(prop, "Key", "The value the average luminance is mapped to");
   RNA_def_property_update(prop, NC_SCENE | ND_SEQUENCER, "rna_StripModifier_update");
 
   prop = RNA_def_property(srna, "offset", PROP_FLOAT, PROP_NONE);
-  RNA_def_property_range(prop, 0.001f, 10.0f);
+  RNA_def_property_range(*prop, 0.001f, 10.0f);
   RNA_def_property_ui_text(
       prop,
       "Offset",
@@ -4592,28 +4593,28 @@ static void rna_def_tonemap_modifier(BlenderRNA *brna)
   RNA_def_property_update(prop, NC_SCENE | ND_SEQUENCER, "rna_StripModifier_update");
 
   prop = RNA_def_property(srna, "gamma", PROP_FLOAT, PROP_NONE);
-  RNA_def_property_range(prop, 0.001f, 3.0f);
+  RNA_def_property_range(*prop, 0.001f, 3.0f);
   RNA_def_property_ui_text(prop, "Gamma", "If not used, set to 1");
   RNA_def_property_update(prop, NC_SCENE | ND_SEQUENCER, "rna_StripModifier_update");
 
   prop = RNA_def_property(srna, "intensity", PROP_FLOAT, PROP_NONE);
-  RNA_def_property_range(prop, -8.0f, 8.0f);
+  RNA_def_property_range(*prop, -8.0f, 8.0f);
   RNA_def_property_ui_text(
       prop, "Intensity", "If less than zero, darkens image; otherwise, makes it brighter");
   RNA_def_property_update(prop, NC_SCENE | ND_SEQUENCER, "rna_StripModifier_update");
 
   prop = RNA_def_property(srna, "contrast", PROP_FLOAT, PROP_FACTOR);
-  RNA_def_property_range(prop, 0.0f, 1.0f);
+  RNA_def_property_range(*prop, 0.0f, 1.0f);
   RNA_def_property_ui_text(prop, "Contrast", "Set to 0 to use estimate from input image");
   RNA_def_property_update(prop, NC_SCENE | ND_SEQUENCER, "rna_StripModifier_update");
 
   prop = RNA_def_property(srna, "adaptation", PROP_FLOAT, PROP_FACTOR);
-  RNA_def_property_range(prop, 0.0f, 1.0f);
+  RNA_def_property_range(*prop, 0.0f, 1.0f);
   RNA_def_property_ui_text(prop, "Adaptation", "If 0, global; if 1, based on pixel intensity");
   RNA_def_property_update(prop, NC_SCENE | ND_SEQUENCER, "rna_StripModifier_update");
 
   prop = RNA_def_property(srna, "correction", PROP_FLOAT, PROP_FACTOR);
-  RNA_def_property_range(prop, 0.0f, 1.0f);
+  RNA_def_property_range(*prop, 0.0f, 1.0f);
   RNA_def_property_ui_text(
       prop, "Color Correction", "If 0, same for all channels; if 1, each independent");
   RNA_def_property_update(prop, NC_SCENE | ND_SEQUENCER, "rna_StripModifier_update");
@@ -4626,13 +4627,13 @@ static void rna_def_compositor_modifier_nodes_properties(BlenderRNA *brna)
   StructRNA *srna;
 
   srna = RNA_def_struct(brna, "SequencerCompositorModifierProperties", nullptr);
-  RNA_def_struct_ui_text(srna, "Sequencer Compositor Modifier Properties", "");
+  RNA_def_struct_ui_text(*srna, "Sequencer Compositor Modifier Properties", "");
   RNA_def_struct_refine_func(srna, "rna_SequencerCompositorModifierProperties_refine");
   RNA_def_struct_system_idprops_func(srna, "rna_SequencerCompositorModifier_idprops");
   RNA_def_struct_path_func(srna, "rna_SequencerCompositorModifierProperties_path");
 
   srna = RNA_def_struct(brna, "SequencerCompositorModifierPropertiesEmpty", nullptr);
-  RNA_def_struct_ui_text(srna, "Sequencer Compositor Modifier Empty Properties", "");
+  RNA_def_struct_ui_text(*srna, "Sequencer Compositor Modifier Empty Properties", "");
   RNA_def_struct_system_idprops_func(srna, "rna_SequencerCompositorModifier_idprops");
   RNA_def_struct_path_func(srna, "rna_SequencerCompositorModifierProperties_path");
 }
@@ -4643,12 +4644,12 @@ static void rna_def_compositor_modifier(BlenderRNA *brna)
 
   rna_def_compositor_modifier_nodes_properties(brna);
 
-  StructRNA *srna = RNA_def_struct(brna, "SequencerCompositorModifierData", "StripModifier");
-  RNA_def_struct_sdna(srna, "SequencerCompositorModifierData");
+  StructRNA &srna = *RNA_def_struct(brna, "SequencerCompositorModifierData", "StripModifier");
+  RNA_def_struct_sdna(&srna, "SequencerCompositorModifierData");
   RNA_def_struct_ui_icon(srna, ICON_NODE_COMPOSITING);
   RNA_def_struct_ui_text(srna, "SequencerCompositorModifierData", "Compositor Modifier");
 
-  prop = RNA_def_property(srna, "node_group", PROP_POINTER, PROP_NONE);
+  prop = RNA_def_property(&srna, "node_group", PROP_POINTER, PROP_NONE);
   RNA_def_property_ui_text(prop, "Node Group", "Node group that controls what this modifier does");
   RNA_def_property_pointer_funcs(
       prop, nullptr, nullptr, nullptr, "rna_CompositorModifier_node_group_poll");
@@ -4656,16 +4657,16 @@ static void rna_def_compositor_modifier(BlenderRNA *brna)
   RNA_def_property_update(
       prop, NC_SCENE | ND_SEQUENCER, "rna_CompositorModifier_node_group_update");
 
-  prop = RNA_def_property(srna, "show_group_selector", PROP_BOOLEAN, PROP_NONE);
+  prop = RNA_def_property(&srna, "show_group_selector", PROP_BOOLEAN, PROP_NONE);
   RNA_def_property_boolean_negative_sdna(
       prop, nullptr, "flag", SEQ_COMP_MOD_HIDE_DATABLOCK_SELECTOR);
   RNA_def_property_ui_text(prop, "Show Node Group", "");
   RNA_def_property_flag(prop, PROP_NO_DEG_UPDATE);
   RNA_def_property_update(prop, NC_OBJECT | ND_MODIFIER, nullptr);
 
-  rna_def_modifier_panel_open_prop(srna, "open_mask_input_panel", 1);
+  rna_def_modifier_panel_open_prop(&srna, "open_mask_input_panel", 1);
 
-  prop = RNA_def_property(srna, "properties", PROP_POINTER, PROP_NONE);
+  prop = RNA_def_property(&srna, "properties", PROP_POINTER, PROP_NONE);
   RNA_def_property_struct_type(prop, "SequencerCompositorModifierProperties");
   RNA_def_property_ui_text(prop, "Properties", "");
   RNA_def_property_pointer_funcs(
@@ -4694,7 +4695,7 @@ static void rna_def_graphical_sound_equalizer(BlenderRNA *brna)
   /* Define Sound EQ */
   srna = RNA_def_struct(brna, "EQCurveMappingData", nullptr);
   RNA_def_struct_sdna(srna, "EQCurveMappingData");
-  RNA_def_struct_ui_text(srna, "EQCurveMappingData", "EQCurveMappingData");
+  RNA_def_struct_ui_text(*srna, "EQCurveMappingData", "EQCurveMappingData");
 
   prop = RNA_def_property(srna, "curve_mapping", PROP_POINTER, PROP_NONE);
   RNA_def_property_pointer_sdna(prop, nullptr, "curve_mapping");
@@ -4713,7 +4714,7 @@ static void rna_def_sound_equalizer_modifier(BlenderRNA *brna)
 
   srna = RNA_def_struct(brna, "SoundEqualizerModifier", "StripModifier");
   RNA_def_struct_sdna(srna, "SoundEqualizerModifierData");
-  RNA_def_struct_ui_text(srna, "SoundEqualizerModifier", "Equalize audio");
+  RNA_def_struct_ui_text(*srna, "SoundEqualizerModifier", "Equalize audio");
   /* Sound Equalizers. */
   prop = RNA_def_property(srna, "graphics", PROP_COLLECTION, PROP_NONE);
   RNA_def_property_struct_type(prop, "EQCurveMappingData");
@@ -4721,9 +4722,9 @@ static void rna_def_sound_equalizer_modifier(BlenderRNA *brna)
       prop, "Graphical definition equalization", "Graphical definition equalization");
 
   /* Add band. */
-  func = RNA_def_function(srna, "new_graphic", "rna_Strip_SoundEqualizer_Curve_add");
-  RNA_def_function_flag(func, FUNC_USE_CONTEXT);
-  RNA_def_function_ui_description(func, "Add a new EQ band");
+  func = RNA_def_function(*srna, "new_graphic", "rna_Strip_SoundEqualizer_Curve_add");
+  RNA_def_function_flag(*func, FUNC_USE_CONTEXT);
+  RNA_def_function_ui_description(*func, "Add a new EQ band");
 
   parm = RNA_def_float(func,
                        "min_freq",
@@ -4734,7 +4735,7 @@ static void rna_def_sound_equalizer_modifier(BlenderRNA *brna)
                        "Minimum Frequency",
                        0.0,
                        SOUND_EQUALIZER_DEFAULT_MAX_FREQ); /* Soft min and max */
-  RNA_def_parameter_flags(parm, PropertyFlag(0), PARM_REQUIRED);
+  RNA_def_parameter_flags(*parm, PropertyFlag(0), PARM_REQUIRED);
   parm = RNA_def_float(func,
                        "max_freq",
                        SOUND_EQUALIZER_DEFAULT_MAX_FREQ,
@@ -4744,7 +4745,7 @@ static void rna_def_sound_equalizer_modifier(BlenderRNA *brna)
                        "Maximum Frequency",
                        0.0,
                        SOUND_EQUALIZER_DEFAULT_MAX_FREQ); /* Soft min and max */
-  RNA_def_parameter_flags(parm, PropertyFlag(0), PARM_REQUIRED);
+  RNA_def_parameter_flags(*parm, PropertyFlag(0), PARM_REQUIRED);
 
   /* return type */
   parm = RNA_def_pointer(func,
@@ -4752,12 +4753,12 @@ static void rna_def_sound_equalizer_modifier(BlenderRNA *brna)
                          "EQCurveMappingData",
                          "",
                          "Newly created graphical Equalizer definition");
-  RNA_def_function_return(func, parm);
+  RNA_def_function_return(func, *parm);
 
   /* clear all modifiers */
-  func = RNA_def_function(srna, "clear_soundeqs", "rna_Strip_SoundEqualizer_Curve_clear");
-  RNA_def_function_flag(func, FUNC_USE_CONTEXT);
-  RNA_def_function_ui_description(func,
+  func = RNA_def_function(*srna, "clear_soundeqs", "rna_Strip_SoundEqualizer_Curve_clear");
+  RNA_def_function_flag(*func, FUNC_USE_CONTEXT);
+  RNA_def_function_ui_description(*func,
                                   "Remove all graphical equalizers from the Equalizer modifier");
 
   rna_def_graphical_sound_equalizer(brna);
@@ -4769,18 +4770,18 @@ static void rna_def_pitch_modifier(BlenderRNA *brna)
   PropertyRNA *prop;
   srna = RNA_def_struct(brna, "PitchModifier", "StripModifier");
   RNA_def_struct_sdna(srna, "PitchModifierData");
-  RNA_def_struct_ui_text(srna, "PitchModifier", "Shift Audio Pitch");
+  RNA_def_struct_ui_text(*srna, "PitchModifier", "Shift Audio Pitch");
 
   prop = RNA_def_property(srna, "mode", PROP_ENUM, PROP_NONE);
   RNA_def_property_enum_sdna(prop, nullptr, "mode");
-  RNA_def_property_enum_items(prop, rna_enum_pitch_mode_items);
+  RNA_def_property_enum_items(*prop, rna_enum_pitch_mode_items);
   RNA_def_property_ui_text(prop, "Mode", "Mode of the pitch shift");
   RNA_def_property_update(prop, NC_SCENE | ND_SEQUENCER, "rna_StripModifier_Pitch_mode_update");
   RNA_def_property_clear_flag(prop, PROP_ANIMATABLE);
 
   prop = RNA_def_property(srna, "semitones", PROP_INT, PROP_FACTOR);
   RNA_def_property_int_sdna(prop, nullptr, "semitones");
-  RNA_def_property_range(prop, -12, 12);
+  RNA_def_property_range(*prop, -12, 12);
   RNA_def_property_ui_text(prop, "Semitones", "Number of semitones to shift the pitch.");
   RNA_def_property_update(
       prop, NC_SCENE | ND_SEQUENCER, "rna_StripModifier_Pitch_semitones_update");
@@ -4788,7 +4789,7 @@ static void rna_def_pitch_modifier(BlenderRNA *brna)
 
   prop = RNA_def_property(srna, "cents", PROP_INT, PROP_FACTOR);
   RNA_def_property_int_sdna(prop, nullptr, "cents");
-  RNA_def_property_range(prop, -100, 100);
+  RNA_def_property_range(*prop, -100, 100);
   RNA_def_property_ui_text(prop, "Cents", "A cent is one one-hundredth of a semi-tone.");
   RNA_def_property_update(
       prop, NC_SCENE | ND_SEQUENCER, "rna_StripModifier_Pitch_semitones_update");
@@ -4796,8 +4797,8 @@ static void rna_def_pitch_modifier(BlenderRNA *brna)
 
   prop = RNA_def_property(srna, "ratio", PROP_FLOAT, PROP_NONE);
   RNA_def_property_float_sdna(prop, nullptr, "ratio");
-  RNA_def_property_range(prop, 0.5, 2);
-  RNA_def_property_ui_range(prop, 0.5f, 2.0f, 0.1f, -1);
+  RNA_def_property_range(*prop, 0.5, 2);
+  RNA_def_property_ui_range(*prop, 0.5f, 2.0f, 0.1f, -1);
   RNA_def_property_ui_text(prop, "Ratio", "Factor by which the audio pitch is scaled.");
   RNA_def_property_update(prop, NC_SCENE | ND_SEQUENCER, "rna_StripModifier_update");
   RNA_def_property_clear_flag(prop, PROP_ANIMATABLE);
@@ -4812,7 +4813,7 @@ static void rna_def_pitch_modifier(BlenderRNA *brna)
 
   prop = RNA_def_property(srna, "quality", PROP_ENUM, PROP_NONE);
   RNA_def_property_enum_sdna(prop, nullptr, "quality");
-  RNA_def_property_enum_items(prop, rna_enum_pitch_quality_items);
+  RNA_def_property_enum_items(*prop, rna_enum_pitch_quality_items);
   RNA_def_property_ui_text(prop, "Quality", "Quality of the pitch shifting");
   RNA_def_property_update(prop, NC_SCENE | ND_SEQUENCER, "rna_StripModifier_update");
   RNA_def_property_clear_flag(prop, PROP_ANIMATABLE);
@@ -4825,28 +4826,28 @@ static void rna_def_echo_modifier(BlenderRNA *brna)
 
   srna = RNA_def_struct(brna, "EchoModifier", "StripModifier");
   RNA_def_struct_sdna(srna, "EchoModifierData");
-  RNA_def_struct_ui_text(srna, "EchoModifier", "Tooltip");
+  RNA_def_struct_ui_text(*srna, "EchoModifier", "Tooltip");
 
   prop = RNA_def_property(srna, "delay", PROP_FLOAT, PROP_NONE);
   RNA_def_property_float_sdna(prop, nullptr, "delay");
-  RNA_def_property_range(prop, 0.05, 5.0);
-  RNA_def_property_ui_range(prop, 0.05f, 5.0f, 0.2f, -1);
+  RNA_def_property_range(*prop, 0.05, 5.0);
+  RNA_def_property_ui_range(*prop, 0.05f, 5.0f, 0.2f, -1);
   RNA_def_property_ui_text(prop, "Delay", "The delay of the effect in seconds");
   RNA_def_property_update(prop, NC_SCENE | ND_SEQUENCER, "rna_StripModifier_update");
   RNA_def_property_clear_flag(prop, PROP_ANIMATABLE);
 
   prop = RNA_def_property(srna, "feedback", PROP_FLOAT, PROP_FACTOR);
   RNA_def_property_float_sdna(prop, nullptr, "feedback");
-  RNA_def_property_range(prop, 0, 1.0);
-  RNA_def_property_ui_range(prop, 0.0, 1.0f, 0.1f, 2);
+  RNA_def_property_range(*prop, 0, 1.0);
+  RNA_def_property_ui_range(*prop, 0.0, 1.0f, 0.1f, 2);
   RNA_def_property_ui_text(prop, "Feedback", "The feedback of the effect");
   RNA_def_property_update(prop, NC_SCENE | ND_SEQUENCER, "rna_StripModifier_update");
   RNA_def_property_clear_flag(prop, PROP_ANIMATABLE);
 
   prop = RNA_def_property(srna, "mix", PROP_FLOAT, PROP_FACTOR);
   RNA_def_property_float_sdna(prop, nullptr, "mix");
-  RNA_def_property_range(prop, 0, 1.0);
-  RNA_def_property_ui_range(prop, 0.0f, 1.0f, 0.1f, 2);
+  RNA_def_property_range(*prop, 0, 1.0);
+  RNA_def_property_ui_range(*prop, 0.0f, 1.0f, 0.1f, 2);
   RNA_def_property_ui_text(prop, "Mix", "The wet/dry mix of the effect");
   RNA_def_property_update(prop, NC_SCENE | ND_SEQUENCER, "rna_StripModifier_update");
   RNA_def_property_clear_flag(prop, PROP_ANIMATABLE);

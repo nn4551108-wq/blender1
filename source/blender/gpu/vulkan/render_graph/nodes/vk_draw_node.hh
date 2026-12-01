@@ -71,7 +71,7 @@ class VKDrawNode : public VKDrawNodeInfo<VKNodeType::DRAW,
   void build_links(VKResourceStateTracker &resources,
                    VKRenderGraphLinks &links,
                    const CreateInfo &create_info,
-                   Data &data) override
+                   Data &data) const override
   {
     create_info.resources.build_links(resources, links);
     vk_vertex_buffer_bindings_build_links(resources, links, data.vertex_buffers);
@@ -83,7 +83,7 @@ class VKDrawNode : public VKDrawNodeInfo<VKNodeType::DRAW,
   void build_commands(VKCommandBufferInterface &command_buffer,
                       Data &data,
                       Span<uint8_t> storage_push_constants,
-                      VKBoundPipelines &r_bound_pipelines) override
+                      VKBoundPipelines &r_bound_pipelines) const override
   {
     vk_pipeline_dynamic_graphics_build_commands(command_buffer, data.graphics, r_bound_pipelines);
     vk_pipeline_data_build_commands(command_buffer,

@@ -81,7 +81,7 @@ struct BObjectInfo {
 static inline blender::Mesh *object_copy_mesh_data(const BObjectInfo &b_ob_info)
 {
   blender::Mesh *mesh = BKE_mesh_new_from_object(
-      nullptr, b_ob_info.real_object, false, false, !b_ob_info.use_adaptive_subdivision);
+      nullptr, *b_ob_info.real_object, false, false, !b_ob_info.use_adaptive_subdivision);
   return mesh;
 }
 
@@ -183,7 +183,7 @@ static inline void curvemapping_to_array(const blender::CurveMapping &cumap,
   }
   for (int i = 0; i < full_size; i++) {
     const float t = float(i) / float(size);
-    data[i] = BKE_curvemap_evaluateF(&cumap, &curve, t);
+    data[i] = BKE_curvemap_evaluateF(cumap, &curve, t);
   }
 }
 
@@ -209,7 +209,7 @@ static inline void curvemapping_float_to_array(const blender::CurveMapping &cuma
   }
   for (int i = 0; i < full_size; i++) {
     const float t = min + float(i) / float(size) * range;
-    data[i] = BKE_curvemap_evaluateF(&cumap, &map, t);
+    data[i] = BKE_curvemap_evaluateF(cumap, &map, t);
   }
 }
 
@@ -258,9 +258,9 @@ static inline void curvemapping_color_to_array(const blender::CurveMapping &cuma
     for (int i = 0; i < full_size; i++) {
       const float t = min_x + float(i) / float(size) * range_x;
       data[i] = make_float3(
-          BKE_curvemap_evaluateF(&cumap, &mapR, BKE_curvemap_evaluateF(&cumap, &mapI, t)),
-          BKE_curvemap_evaluateF(&cumap, &mapG, BKE_curvemap_evaluateF(&cumap, &mapI, t)),
-          BKE_curvemap_evaluateF(&cumap, &mapB, BKE_curvemap_evaluateF(&cumap, &mapI, t)));
+          BKE_curvemap_evaluateF(cumap, &mapR, BKE_curvemap_evaluateF(cumap, &mapI, t)),
+          BKE_curvemap_evaluateF(cumap, &mapG, BKE_curvemap_evaluateF(cumap, &mapI, t)),
+          BKE_curvemap_evaluateF(cumap, &mapB, BKE_curvemap_evaluateF(cumap, &mapI, t)));
     }
   }
   else {
@@ -270,15 +270,15 @@ static inline void curvemapping_color_to_array(const blender::CurveMapping &cuma
 
     for (int i = 0; i < full_size; i++) {
       const float t = min_x + float(i) / float(size) * range_x;
-      data[i] = make_float3(BKE_curvemap_evaluateF(&cumap, &mapR, t),
-                            BKE_curvemap_evaluateF(&cumap, &mapG, t),
-                            BKE_curvemap_evaluateF(&cumap, &mapB, t));
+      data[i] = make_float3(BKE_curvemap_evaluateF(cumap, &mapR, t),
+                            BKE_curvemap_evaluateF(cumap, &mapG, t),
+                            BKE_curvemap_evaluateF(cumap, &mapB, t));
     }
   }
 }
 
 static inline bool BKE_object_is_deform_modified(BObjectInfo &self,
-                                                 blender::Scene &scene,
+                                                 const blender::Scene &scene,
                                                  bool preview)
 {
   if (!self.is_real_object_data()) {
@@ -303,18 +303,18 @@ static inline int render_resolution_y(const blender::RenderData &b_render)
 
 static inline string image_user_file_path(const blender::Main &data,
                                           blender::ImageUser &iuser,
-                                          blender::Image &ima,
+                                          const blender::Image &ima,
                                           const int cfra)
 {
   char filepath[1024];
   BKE_image_user_frame_calc(&ima, &iuser, cfra);
-  BKE_image_user_file_path_ex(&data, &iuser, &ima, filepath, false, true);
+  BKE_image_user_file_path_ex(&data, &iuser, ima, filepath, false, true);
 
   return string(filepath);
 }
 
 static inline int image_user_frame_number(blender::ImageUser &iuser,
-                                          blender::Image &ima,
+                                          const blender::Image &ima,
                                           const int cfra)
 {
   BKE_image_user_frame_calc(&ima, &iuser, cfra);
@@ -333,15 +333,15 @@ static inline bool image_is_builtin(blender::Image &ima, const blender::RenderEn
     }
   }
 
-  return BKE_image_has_packedfile(&ima) || image_source == blender::IMA_SRC_GENERATED ||
-         image_source == blender::IMA_SRC_MOVIE || BKE_image_is_dirty(&ima) ||
+  return BKE_image_has_packedfile(ima) || image_source == blender::IMA_SRC_GENERATED ||
+         image_source == blender::IMA_SRC_MOVIE || BKE_image_is_dirty(ima) ||
          ((engine.flag & blender::RE_ENGINE_PREVIEW) != 0 &&
           image_source != blender::IMA_SRC_SEQUENCE);
 }
 
 static inline void render_add_metadata(blender::RenderResult &b_rr, string name, string value)
 {
-  BKE_render_result_stamp_data(&b_rr, name.c_str(), value.c_str());
+  BKE_render_result_stamp_data(b_rr, name.c_str(), value.c_str());
 }
 
 /* Utilities */
@@ -471,7 +471,7 @@ static inline void set_enum(blender::PointerRNA &ptr, const char *name, const in
 
 static inline void set_enum(blender::PointerRNA &ptr, const char *name, const string &identifier)
 {
-  RNA_enum_set_identifier(nullptr, &ptr, name, identifier.c_str());
+  RNA_enum_set_identifier(nullptr, ptr, name, identifier.c_str());
 }
 
 static inline string get_string(blender::PointerRNA &ptr, const char *name)
@@ -531,7 +531,7 @@ static inline void mesh_texture_space(const blender::Mesh &b_mesh, float3 &loc, 
 {
   float texspace_location[3];
   float texspace_size[3];
-  BKE_mesh_texspace_get(const_cast<blender::Mesh *>(&b_mesh), texspace_location, texspace_size);
+  BKE_mesh_texspace_get(*const_cast<blender::Mesh *>(&b_mesh), texspace_location, texspace_size);
 
   loc = make_float3(texspace_location[0], texspace_location[1], texspace_location[2]);
   size = make_float3(texspace_size[0], texspace_size[1], texspace_size[2]);

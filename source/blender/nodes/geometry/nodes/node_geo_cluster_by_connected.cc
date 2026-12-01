@@ -154,7 +154,7 @@ static void node_register()
 {
   static bke::bNodeType ntype;
 
-  geo_node_type_base(&ntype, "GeometryNodeClusterByConnected"_ustr);
+  geo_node_type_base(ntype, "GeometryNodeClusterByConnected"_ustr);
   ntype.ui_name = "Cluster by Connected";
   ntype.ui_description =
       "Group mesh vertices connected by edges when they are within a specified distance";

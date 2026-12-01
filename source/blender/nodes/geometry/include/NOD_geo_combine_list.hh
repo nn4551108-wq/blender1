@@ -40,8 +40,8 @@ struct CombineListItemsAccessor : public socket_items::SocketItemsAccessorDefaul
 
   static void destruct_item(CombineListItem * /*item*/) {}
 
-  static void blend_write_item(BlendWriter *writer, const ItemT &item);
-  static void blend_read_data_item(BlendDataReader *reader, ItemT &item);
+  static void blend_write_item(const BlendWriter *writer, const ItemT &item);
+  static void blend_read_data_item(const BlendDataReader *reader, const ItemT &item);
 
   static void init(bNode &node, CombineListItem &item)
   {

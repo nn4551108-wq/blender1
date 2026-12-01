@@ -38,7 +38,7 @@
 
 namespace blender {
 
-bool SELECTID_Context::is_dirty(Depsgraph *depsgraph, RegionView3D *rv3d)
+bool SELECTID_Context::is_dirty(const Depsgraph *depsgraph, const RegionView3D &rv3d)
 {
   uint64_t last_update = this->depsgraph_last_update;
   this->depsgraph_last_update = DEG_get_update_count(depsgraph);
@@ -46,13 +46,13 @@ bool SELECTID_Context::is_dirty(Depsgraph *depsgraph, RegionView3D *rv3d)
   /* Check if the viewport has changed.
    * This can happen when triggering the selection operator *while* playing back animation and
    * looking through an animated camera. */
-  if (!math::is_equal(this->persmat, float4x4(rv3d->persmat), FLT_EPSILON)) {
+  if (!math::is_equal(this->persmat, float4x4(rv3d.persmat), FLT_EPSILON)) {
     return true;
   }
   /* Check if any of the drawn objects have been transformed.
    * This can happen when triggering the selection operator *while* playing back animation on an
    * edited mesh. */
-  for (Object *obj_eval : this->objects) {
+  for (const Object *obj_eval : this->objects) {
     if (obj_eval->runtime->last_update_transform > last_update) {
       return true;
     }
@@ -65,7 +65,7 @@ bool SELECTID_Context::is_dirty(Depsgraph *depsgraph, RegionView3D *rv3d)
  * \{ */
 
 uint *DRW_select_buffer_read(
-    Depsgraph *depsgraph, ARegion *region, View3D *v3d, const rcti *rect, uint *r_buf_len)
+    Depsgraph *depsgraph, ARegion &region, View3D *v3d, const rcti &rect, uint *r_buf_len)
 {
   uint *buf = nullptr;
   uint buf_len = 0;
@@ -73,47 +73,47 @@ uint *DRW_select_buffer_read(
   /* Clamp rect. */
   rcti r{};
   r.xmin = 0;
-  r.xmax = region->winx;
+  r.xmax = region.winx;
   r.ymin = 0;
-  r.ymax = region->winy;
+  r.ymax = region.winy;
 
   /* Make sure that the rect is within the bounds of the viewport.
    * Some GPUs have problems reading pixels off limits. */
-  rcti rect_clamp = *rect;
-  if (BLI_rcti_isect(&r, &rect_clamp, &rect_clamp) && !BLI_rcti_is_empty(&rect_clamp)) {
-    SELECTID_Context *select_ctx = DRW_select_engine_context_get();
-    RegionView3D *rv3d = static_cast<RegionView3D *>(region->regiondata);
+  rcti rect_clamp = rect;
+  if (BLI_rcti_isect(&r, rect_clamp, &rect_clamp) && !BLI_rcti_is_empty(rect_clamp)) {
+    SELECTID_Context &select_ctx = DRW_select_engine_context_get();
+    const RegionView3D &rv3d = *static_cast<RegionView3D *>(region.regiondata);
 
     DRW_gpu_context_enable();
 
-    if (select_ctx->is_dirty(depsgraph, rv3d)) {
+    if (select_ctx.is_dirty(depsgraph, rv3d)) {
       /* Update drawing. */
       DRW_draw_select_id(depsgraph, region, v3d);
     }
 
-    if (select_ctx->max_index_drawn_len > 1) {
-      BLI_assert(region->winx == GPU_texture_width(DRW_engine_select_texture_get()) &&
-                 region->winy == GPU_texture_height(DRW_engine_select_texture_get()));
+    if (select_ctx.max_index_drawn_len > 1) {
+      BLI_assert(region.winx == GPU_texture_width(*DRW_engine_select_texture_get()) &&
+                 region.winy == GPU_texture_height(*DRW_engine_select_texture_get()));
 
       /* Read the UI32 pixels. */
-      buf_len = BLI_rcti_size_x(rect) * BLI_rcti_size_y(rect);
+      buf_len = BLI_rcti_size_x(&rect) * BLI_rcti_size_y(rect);
       buf = MEM_new_array_uninitialized<uint>(buf_len, __func__);
 
-      gpu::FrameBuffer *select_id_fb = DRW_engine_select_framebuffer_get();
+      gpu::FrameBuffer &select_id_fb = *DRW_engine_select_framebuffer_get();
       GPU_framebuffer_bind(select_id_fb);
       GPU_framebuffer_read_color(select_id_fb,
                                  rect_clamp.xmin,
                                  rect_clamp.ymin,
                                  BLI_rcti_size_x(&rect_clamp),
-                                 BLI_rcti_size_y(&rect_clamp),
+                                 BLI_rcti_size_y(rect_clamp),
                                  1,
                                  0,
                                  GPU_DATA_UINT,
                                  buf);
 
-      if (!BLI_rcti_compare(rect, &rect_clamp)) {
+      if (!BLI_rcti_compare(rect, rect_clamp)) {
         /* The rect has been clamped so we need to realign the buffer and fill in the blanks */
-        GPU_select_buffer_stride_realign(rect, &rect_clamp, buf);
+        GPU_select_buffer_stride_realign(rect, rect_clamp, buf);
       }
     }
 
@@ -139,22 +139,22 @@ uint *DRW_select_buffer_read(
  * \{ */
 
 uint *DRW_select_buffer_bitmap_from_rect(
-    Depsgraph *depsgraph, ARegion *region, View3D *v3d, const rcti *rect, uint *r_bitmap_len)
+    Depsgraph *depsgraph, ARegion &region, View3D *v3d, const rcti &rect, uint *r_bitmap_len)
 {
-  SELECTID_Context *select_ctx = DRW_select_engine_context_get();
+  SELECTID_Context &select_ctx = DRW_select_engine_context_get();
 
-  rcti rect_px = *rect;
+  rcti rect_px = rect;
   rect_px.xmax += 1;
   rect_px.ymax += 1;
 
   uint buf_len;
-  uint *buf = DRW_select_buffer_read(depsgraph, region, v3d, &rect_px, &buf_len);
+  const uint *buf = DRW_select_buffer_read(depsgraph, region, v3d, rect_px, &buf_len);
   if (buf == nullptr) {
     return nullptr;
   }
 
-  BLI_assert(select_ctx->max_index_drawn_len > 0);
-  const uint bitmap_len = select_ctx->max_index_drawn_len - 1;
+  BLI_assert(select_ctx.max_index_drawn_len > 0);
+  const uint bitmap_len = select_ctx.max_index_drawn_len - 1;
 
   BLI_bitmap *bitmap_buf = BLI_BITMAP_NEW(bitmap_len, __func__);
   const uint *buf_iter = buf;
@@ -175,13 +175,13 @@ uint *DRW_select_buffer_bitmap_from_rect(
 }
 
 uint *DRW_select_buffer_bitmap_from_circle(Depsgraph *depsgraph,
-                                           ARegion *region,
+                                           ARegion &region,
                                            View3D *v3d,
                                            const int center[2],
                                            const int radius,
                                            uint *r_bitmap_len)
 {
-  SELECTID_Context *select_ctx = DRW_select_engine_context_get();
+  SELECTID_Context &select_ctx = DRW_select_engine_context_get();
 
   rcti rect{};
   rect.xmin = center[0] - radius;
@@ -189,14 +189,14 @@ uint *DRW_select_buffer_bitmap_from_circle(Depsgraph *depsgraph,
   rect.ymin = center[1] - radius;
   rect.ymax = center[1] + radius + 1;
 
-  const uint *buf = DRW_select_buffer_read(depsgraph, region, v3d, &rect, nullptr);
+  const uint *buf = DRW_select_buffer_read(depsgraph, region, v3d, rect, nullptr);
 
   if (buf == nullptr) {
     return nullptr;
   }
 
-  BLI_assert(select_ctx->max_index_drawn_len > 0);
-  const uint bitmap_len = select_ctx->max_index_drawn_len - 1;
+  BLI_assert(select_ctx.max_index_drawn_len > 0);
+  const uint bitmap_len = select_ctx.max_index_drawn_len - 1;
 
   BLI_bitmap *bitmap_buf = BLI_BITMAP_NEW(bitmap_len, __func__);
   const uint *buf_iter = buf;
@@ -228,9 +228,9 @@ struct PolyMaskData {
 
 static void drw_select_mask_px_cb(int x, int x_end, int y, void *user_data)
 {
-  PolyMaskData *data = static_cast<PolyMaskData *>(user_data);
-  BLI_bitmap *px = data->px;
-  int i = (y * data->width) + x;
+  PolyMaskData &data = *static_cast<PolyMaskData *>(user_data);
+  BLI_bitmap *px = data.px;
+  int i = (y * data.width) + x;
   do {
     BLI_BITMAP_ENABLE(px, i);
     i++;
@@ -238,20 +238,20 @@ static void drw_select_mask_px_cb(int x, int x_end, int y, void *user_data)
 }
 
 uint *DRW_select_buffer_bitmap_from_poly(Depsgraph *depsgraph,
-                                         ARegion *region,
+                                         ARegion &region,
                                          View3D *v3d,
                                          const Span<int2> poly,
-                                         const rcti *rect,
+                                         const rcti &rect,
                                          uint *r_bitmap_len)
 {
-  SELECTID_Context *select_ctx = DRW_select_engine_context_get();
+  SELECTID_Context &select_ctx = DRW_select_engine_context_get();
 
-  rcti rect_px = *rect;
+  rcti rect_px = rect;
   rect_px.xmax += 1;
   rect_px.ymax += 1;
 
   uint buf_len;
-  uint *buf = DRW_select_buffer_read(depsgraph, region, v3d, &rect_px, &buf_len);
+  const uint *buf = DRW_select_buffer_read(depsgraph, region, v3d, rect_px, &buf_len);
   if (buf == nullptr) {
     return nullptr;
   }
@@ -260,7 +260,7 @@ uint *DRW_select_buffer_bitmap_from_poly(Depsgraph *depsgraph,
 
   PolyMaskData poly_mask_data;
   poly_mask_data.px = buf_mask;
-  poly_mask_data.width = (rect->xmax - rect->xmin) + 1;
+  poly_mask_data.width = (rect.xmax - rect.xmin) + 1;
 
   BLI_bitmap_draw_2d_poly_v2i_n(rect_px.xmin,
                                 rect_px.ymin,
@@ -270,8 +270,8 @@ uint *DRW_select_buffer_bitmap_from_poly(Depsgraph *depsgraph,
                                 drw_select_mask_px_cb,
                                 &poly_mask_data);
 
-  BLI_assert(select_ctx->max_index_drawn_len > 0);
-  const uint bitmap_len = select_ctx->max_index_drawn_len - 1;
+  BLI_assert(select_ctx.max_index_drawn_len > 0);
+  const uint bitmap_len = select_ctx.max_index_drawn_len - 1;
 
   BLI_bitmap *bitmap_buf = BLI_BITMAP_NEW(bitmap_len, __func__);
   const uint *buf_iter = buf;
@@ -304,7 +304,7 @@ uint *DRW_select_buffer_bitmap_from_poly(Depsgraph *depsgraph,
  * \{ */
 
 uint DRW_select_buffer_sample_point(Depsgraph *depsgraph,
-                                    ARegion *region,
+                                    ARegion &region,
                                     View3D *v3d,
                                     const int center[2])
 {
@@ -317,7 +317,7 @@ uint DRW_select_buffer_sample_point(Depsgraph *depsgraph,
   rect.ymax = center[1] + 1;
 
   uint buf_len;
-  uint *buf = DRW_select_buffer_read(depsgraph, region, v3d, &rect, &buf_len);
+  const uint *buf = DRW_select_buffer_read(depsgraph, region, v3d, rect, &buf_len);
   if (buf) {
     BLI_assert(0 != buf_len);
     ret = buf[0];
@@ -348,18 +348,18 @@ static bool select_buffer_test_fn(const void *__restrict value, void *__restrict
 }
 
 uint DRW_select_buffer_find_nearest_to_point(Depsgraph *depsgraph,
-                                             ARegion *region,
+                                             ARegion &region,
                                              View3D *v3d,
                                              const int center[2],
                                              const uint id_min,
                                              const uint id_max,
-                                             uint *dist)
+                                             uint &dist)
 {
   /* Create region around center (typically the mouse cursor).
    * This must be square and have an odd width. */
 
   rcti rect;
-  BLI_rcti_init_pt_radius(&rect, center, *dist);
+  BLI_rcti_init_pt_radius(rect, center, dist);
   rect.xmax += 1;
   rect.ymax += 1;
 
@@ -369,7 +369,7 @@ uint DRW_select_buffer_find_nearest_to_point(Depsgraph *depsgraph,
   /* Read from selection framebuffer. */
 
   uint buf_len;
-  const uint *buf = DRW_select_buffer_read(depsgraph, region, v3d, &rect, &buf_len);
+  const uint *buf = DRW_select_buffer_read(depsgraph, region, v3d, rect, &buf_len);
 
   if (buf == nullptr) {
     return 0;
@@ -384,7 +384,7 @@ uint DRW_select_buffer_find_nearest_to_point(Depsgraph *depsgraph,
     size_t offset = (size_t(data.val_ptr) - size_t(buf)) / sizeof(*buf);
     int hit_x = offset % width;
     int hit_y = offset / width;
-    *dist = uint(abs(hit_y - center_yx[0]) + abs(hit_x - center_yx[1]));
+    dist = uint(abs(hit_y - center_yx[0]) + abs(hit_x - center_yx[1]));
   }
 
   MEM_delete(buf);
@@ -402,9 +402,9 @@ bool DRW_select_buffer_elem_get(const uint sel_id,
                                 uint &r_base_index,
                                 char &r_elem_type)
 {
-  SELECTID_Context *select_ctx = DRW_select_engine_context_get();
+  SELECTID_Context &select_ctx = DRW_select_engine_context_get();
 
-  for (const auto &item : select_ctx->elem_ranges.items()) {
+  for (const auto &item : select_ctx.elem_ranges.items()) {
     const ElemIndexRanges &ranges = item.value;
     Object *ob = item.key;
     if (!ranges.total.contains(sel_id)) {
@@ -413,35 +413,35 @@ bool DRW_select_buffer_elem_get(const uint sel_id,
     if (ranges.face.contains(sel_id)) {
       r_elem = sel_id - ranges.face.start();
       r_elem_type = SCE_SELECT_FACE;
-      r_base_index = select_ctx->objects.first_index_of_try(ob);
+      r_base_index = select_ctx.objects.first_index_of_try(ob);
       return r_base_index != -1;
     }
     if (ranges.edge.contains(sel_id)) {
       r_elem = sel_id - ranges.edge.start();
       r_elem_type = SCE_SELECT_EDGE;
-      r_base_index = select_ctx->objects.first_index_of_try(ob);
+      r_base_index = select_ctx.objects.first_index_of_try(ob);
       return r_base_index != -1;
     }
     if (ranges.vert.contains(sel_id)) {
       r_elem = sel_id - ranges.vert.start();
       r_elem_type = SCE_SELECT_VERTEX;
-      r_base_index = select_ctx->objects.first_index_of_try(ob);
+      r_base_index = select_ctx.objects.first_index_of_try(ob);
       return r_base_index != -1;
     }
   }
   return false;
 }
 
-uint DRW_select_buffer_context_offset_for_object_elem(Depsgraph *depsgraph,
+uint DRW_select_buffer_context_offset_for_object_elem(const Depsgraph *depsgraph,
                                                       Object *object,
                                                       char elem_type)
 {
-  SELECTID_Context *select_ctx = DRW_select_engine_context_get();
+  const SELECTID_Context &select_ctx = DRW_select_engine_context_get();
 
   Object *ob_eval = DEG_get_evaluated(depsgraph, object);
 
-  const ElemIndexRanges base_ofs = select_ctx->elem_ranges.lookup_default(ob_eval,
-                                                                          ElemIndexRanges{});
+  const ElemIndexRanges base_ofs = select_ctx.elem_ranges.lookup_default(ob_eval,
+                                                                         ElemIndexRanges{});
 
   if (elem_type == SCE_SELECT_VERTEX) {
     return base_ofs.vert.start();
@@ -462,21 +462,21 @@ uint DRW_select_buffer_context_offset_for_object_elem(Depsgraph *depsgraph,
 /** \name Context
  * \{ */
 
-void DRW_select_buffer_context_create(Depsgraph *depsgraph,
+void DRW_select_buffer_context_create(const Depsgraph *depsgraph,
                                       const Span<Base *> bases,
                                       short select_mode)
 {
-  SELECTID_Context *select_ctx = DRW_select_engine_context_get();
+  SELECTID_Context &select_ctx = DRW_select_engine_context_get();
 
-  select_ctx->objects.reinitialize(bases.size());
+  select_ctx.objects.reinitialize(bases.size());
 
   for (const int i : bases.index_range()) {
     Object *obj = bases[i]->object;
-    select_ctx->objects[i] = DEG_get_evaluated(depsgraph, obj);
+    select_ctx.objects[i] = DEG_get_evaluated(depsgraph, obj);
   }
 
-  select_ctx->select_mode = select_mode;
-  select_ctx->persmat = float4x4::zero();
+  select_ctx.select_mode = select_mode;
+  select_ctx.persmat = float4x4::zero();
 }
 
 /** \} */

@@ -371,7 +371,7 @@ struct bNodeTreeInterfaceItemReference {
   int items_count;
 };
 
-void item_reference_free(bNodeTreeInterfaceItemReference *item_reference);
+void item_reference_free(const bNodeTreeInterfaceItemReference *item_reference);
 
 }  // namespace node_interface
 

@@ -162,9 +162,9 @@ static std::optional<std::string> rna_RigidBodyWorld_path(const PointerRNA * /*p
 
 static void rna_RigidBodyWorld_num_solver_iterations_set(PointerRNA *ptr, int value)
 {
-  RigidBodyWorld *rbw = static_cast<RigidBodyWorld *>(ptr->data);
+  RigidBodyWorld &rbw = *static_cast<RigidBodyWorld *>(ptr->data);
 
-  rbw->num_solver_iterations = value;
+  rbw.num_solver_iterations = value;
 
 #  ifdef WITH_BULLET
   rbDynamicsWorld *physics_world = BKE_rigidbody_world_physics(rbw);
@@ -176,9 +176,9 @@ static void rna_RigidBodyWorld_num_solver_iterations_set(PointerRNA *ptr, int va
 
 static void rna_RigidBodyWorld_split_impulse_set(PointerRNA *ptr, bool value)
 {
-  RigidBodyWorld *rbw = static_cast<RigidBodyWorld *>(ptr->data);
+  RigidBodyWorld &rbw = *static_cast<RigidBodyWorld *>(ptr->data);
 
-  SET_FLAG_FROM_TEST(rbw->flag, value, RBW_FLAG_USE_SPLIT_IMPULSE);
+  SET_FLAG_FROM_TEST(rbw.flag, value, RBW_FLAG_USE_SPLIT_IMPULSE);
 
 #  ifdef WITH_BULLET
   rbDynamicsWorld *physics_world = BKE_rigidbody_world_physics(rbw);
@@ -192,7 +192,7 @@ static void rna_RigidBodyWorld_objects_collection_update(Main *bmain,
                                                          Scene *scene,
                                                          PointerRNA *ptr)
 {
-  RigidBodyWorld *rbw = static_cast<RigidBodyWorld *>(ptr->data);
+  RigidBodyWorld &rbw = *static_cast<RigidBodyWorld *>(ptr->data);
   BKE_rigidbody_objects_collection_validate(bmain, scene, rbw);
   rna_RigidBodyWorld_reset(bmain, scene, ptr);
 }
@@ -201,7 +201,7 @@ static void rna_RigidBodyWorld_constraints_collection_update(Main *bmain,
                                                              Scene *scene,
                                                              PointerRNA *ptr)
 {
-  RigidBodyWorld *rbw = static_cast<RigidBodyWorld *>(ptr->data);
+  RigidBodyWorld &rbw = *static_cast<RigidBodyWorld *>(ptr->data);
   BKE_rigidbody_constraints_collection_validate(scene, rbw);
   rna_RigidBodyWorld_reset(bmain, scene, ptr);
 }
@@ -233,9 +233,9 @@ static void rna_RigidBodyOb_shape_reset(Main * /*bmain*/, Scene *scene, PointerR
     BKE_rigidbody_cache_reset(rbw);
   }
 
-  RigidBodyOb *rbo = static_cast<RigidBodyOb *>(ptr->data);
-  if (rbo->shared->physics_shape) {
-    rbo->flag |= RBO_FLAG_NEEDS_RESHAPE;
+  RigidBodyOb &rbo = *static_cast<RigidBodyOb *>(ptr->data);
+  if (rbo.shared->physics_shape) {
+    rbo.flag |= RBO_FLAG_NEEDS_RESHAPE;
   }
 }
 
@@ -257,18 +257,18 @@ static std::optional<std::string> rna_RigidBodyOb_path(const PointerRNA * /*ptr*
 
 static void rna_RigidBodyOb_type_set(PointerRNA *ptr, int value)
 {
-  RigidBodyOb *rbo = static_cast<RigidBodyOb *>(ptr->data);
+  RigidBodyOb &rbo = *static_cast<RigidBodyOb *>(ptr->data);
 
-  rbo->type = eRigidBodyOb_Type(value);
-  rbo->flag |= RBO_FLAG_NEEDS_VALIDATE;
+  rbo.type = eRigidBodyOb_Type(value);
+  rbo.flag |= RBO_FLAG_NEEDS_VALIDATE;
 }
 
 static void rna_RigidBodyOb_shape_set(PointerRNA *ptr, int value)
 {
-  RigidBodyOb *rbo = static_cast<RigidBodyOb *>(ptr->data);
+  RigidBodyOb &rbo = *static_cast<RigidBodyOb *>(ptr->data);
 
-  rbo->shape = eRigidBody_Shape(value);
-  rbo->flag |= RBO_FLAG_NEEDS_VALIDATE;
+  rbo.shape = eRigidBody_Shape(value);
+  rbo.flag |= RBO_FLAG_NEEDS_VALIDATE;
 }
 
 static void rna_RigidBodyOb_disabled_set(PointerRNA *ptr, bool value)
@@ -303,25 +303,25 @@ static void rna_RigidBodyOb_mass_set(PointerRNA *ptr, float value)
 
 static void rna_RigidBodyOb_friction_set(PointerRNA *ptr, float value)
 {
-  RigidBodyOb *rbo = static_cast<RigidBodyOb *>(ptr->data);
+  RigidBodyOb &rbo = *static_cast<RigidBodyOb *>(ptr->data);
 
-  rbo->friction = value;
+  rbo.friction = value;
 
 #  ifdef WITH_BULLET
-  if (rbo->shared->physics_object) {
-    RB_body_set_friction(static_cast<rbRigidBody *>(rbo->shared->physics_object), value);
+  if (rbo.shared->physics_object) {
+    RB_body_set_friction(static_cast<rbRigidBody *>(rbo.shared->physics_object), value);
   }
 #  endif
 }
 
 static void rna_RigidBodyOb_restitution_set(PointerRNA *ptr, float value)
 {
-  RigidBodyOb *rbo = static_cast<RigidBodyOb *>(ptr->data);
+  RigidBodyOb &rbo = *static_cast<RigidBodyOb *>(ptr->data);
 
-  rbo->restitution = value;
+  rbo.restitution = value;
 #  ifdef WITH_BULLET
-  if (rbo->shared->physics_object) {
-    RB_body_set_restitution(static_cast<rbRigidBody *>(rbo->shared->physics_object), value);
+  if (rbo.shared->physics_object) {
+    RB_body_set_restitution(static_cast<rbRigidBody *>(rbo.shared->physics_object), value);
   }
 #  endif
 }
@@ -342,18 +342,18 @@ static void rna_RigidBodyOb_collision_margin_set(PointerRNA *ptr, float value)
 
 static void rna_RigidBodyOb_collision_collections_set(PointerRNA *ptr, const bool *values)
 {
-  RigidBodyOb *rbo = static_cast<RigidBodyOb *>(ptr->data);
+  RigidBodyOb &rbo = *static_cast<RigidBodyOb *>(ptr->data);
   int i;
 
   for (i = 0; i < 20; i++) {
     if (values[i]) {
-      rbo->col_groups |= (1 << i);
+      rbo.col_groups |= (1 << i);
     }
     else {
-      rbo->col_groups &= ~(1 << i);
+      rbo.col_groups &= ~(1 << i);
     }
   }
-  rbo->flag |= RBO_FLAG_NEEDS_VALIDATE;
+  rbo.flag |= RBO_FLAG_NEEDS_VALIDATE;
 }
 
 static void rna_RigidBodyOb_kinematic_state_set(PointerRNA *ptr, bool value)
@@ -374,43 +374,42 @@ static void rna_RigidBodyOb_kinematic_state_set(PointerRNA *ptr, bool value)
 
 static void rna_RigidBodyOb_activation_state_set(PointerRNA *ptr, bool value)
 {
-  RigidBodyOb *rbo = static_cast<RigidBodyOb *>(ptr->data);
+  RigidBodyOb &rbo = *static_cast<RigidBodyOb *>(ptr->data);
 
-  SET_FLAG_FROM_TEST(rbo->flag, value, RBO_FLAG_USE_DEACTIVATION);
+  SET_FLAG_FROM_TEST(rbo.flag, value, RBO_FLAG_USE_DEACTIVATION);
 
 #  ifdef WITH_BULLET
   /* update activation state if necessary - only active bodies can be deactivated */
-  if ((rbo->shared->physics_object) && (rbo->type == RBO_TYPE_ACTIVE)) {
-    RB_body_set_activation_state(static_cast<rbRigidBody *>(rbo->shared->physics_object), value);
+  if ((rbo.shared->physics_object) && (rbo.type == RBO_TYPE_ACTIVE)) {
+    RB_body_set_activation_state(static_cast<rbRigidBody *>(rbo.shared->physics_object), value);
   }
 #  endif
 }
 
 static void rna_RigidBodyOb_linear_sleepThresh_set(PointerRNA *ptr, float value)
 {
-  RigidBodyOb *rbo = static_cast<RigidBodyOb *>(ptr->data);
+  RigidBodyOb &rbo = *static_cast<RigidBodyOb *>(ptr->data);
 
-  rbo->lin_sleep_thresh = value;
+  rbo.lin_sleep_thresh = value;
 
 #  ifdef WITH_BULLET
   /* only active bodies need sleep threshold update */
-  if ((rbo->shared->physics_object) && (rbo->type == RBO_TYPE_ACTIVE)) {
-    RB_body_set_linear_sleep_thresh(static_cast<rbRigidBody *>(rbo->shared->physics_object),
-                                    value);
+  if ((rbo.shared->physics_object) && (rbo.type == RBO_TYPE_ACTIVE)) {
+    RB_body_set_linear_sleep_thresh(static_cast<rbRigidBody *>(rbo.shared->physics_object), value);
   }
 #  endif
 }
 
 static void rna_RigidBodyOb_angular_sleepThresh_set(PointerRNA *ptr, float value)
 {
-  RigidBodyOb *rbo = static_cast<RigidBodyOb *>(ptr->data);
+  RigidBodyOb &rbo = *static_cast<RigidBodyOb *>(ptr->data);
 
-  rbo->ang_sleep_thresh = value;
+  rbo.ang_sleep_thresh = value;
 
 #  ifdef WITH_BULLET
   /* only active bodies need sleep threshold update */
-  if ((rbo->shared->physics_object) && (rbo->type == RBO_TYPE_ACTIVE)) {
-    RB_body_set_angular_sleep_thresh(static_cast<rbRigidBody *>(rbo->shared->physics_object),
+  if ((rbo.shared->physics_object) && (rbo.type == RBO_TYPE_ACTIVE)) {
+    RB_body_set_angular_sleep_thresh(static_cast<rbRigidBody *>(rbo.shared->physics_object),
                                      value);
   }
 #  endif
@@ -418,28 +417,28 @@ static void rna_RigidBodyOb_angular_sleepThresh_set(PointerRNA *ptr, float value
 
 static void rna_RigidBodyOb_linear_damping_set(PointerRNA *ptr, float value)
 {
-  RigidBodyOb *rbo = static_cast<RigidBodyOb *>(ptr->data);
+  RigidBodyOb &rbo = *static_cast<RigidBodyOb *>(ptr->data);
 
-  rbo->lin_damping = value;
+  rbo.lin_damping = value;
 
 #  ifdef WITH_BULLET
   /* only active bodies need damping update */
-  if ((rbo->shared->physics_object) && (rbo->type == RBO_TYPE_ACTIVE)) {
-    RB_body_set_linear_damping(static_cast<rbRigidBody *>(rbo->shared->physics_object), value);
+  if ((rbo.shared->physics_object) && (rbo.type == RBO_TYPE_ACTIVE)) {
+    RB_body_set_linear_damping(static_cast<rbRigidBody *>(rbo.shared->physics_object), value);
   }
 #  endif
 }
 
 static void rna_RigidBodyOb_angular_damping_set(PointerRNA *ptr, float value)
 {
-  RigidBodyOb *rbo = static_cast<RigidBodyOb *>(ptr->data);
+  RigidBodyOb &rbo = *static_cast<RigidBodyOb *>(ptr->data);
 
-  rbo->ang_damping = value;
+  rbo.ang_damping = value;
 
 #  ifdef WITH_BULLET
   /* only active bodies need damping update */
-  if ((rbo->shared->physics_object) && (rbo->type == RBO_TYPE_ACTIVE)) {
-    RB_body_set_angular_damping(static_cast<rbRigidBody *>(rbo->shared->physics_object), value);
+  if ((rbo.shared->physics_object) && (rbo.type == RBO_TYPE_ACTIVE)) {
+    RB_body_set_angular_damping(static_cast<rbRigidBody *>(rbo.shared->physics_object), value);
   }
 #  endif
 }
@@ -452,40 +451,40 @@ static std::optional<std::string> rna_RigidBodyCon_path(const PointerRNA * /*ptr
 
 static void rna_RigidBodyCon_type_set(PointerRNA *ptr, int value)
 {
-  RigidBodyCon *rbc = static_cast<RigidBodyCon *>(ptr->data);
+  RigidBodyCon &rbc = *static_cast<RigidBodyCon *>(ptr->data);
 
-  rbc->type = eRigidBodyCon_Type(value);
-  rbc->flag |= RBC_FLAG_NEEDS_VALIDATE;
+  rbc.type = eRigidBodyCon_Type(value);
+  rbc.flag |= RBC_FLAG_NEEDS_VALIDATE;
 }
 
 static void rna_RigidBodyCon_spring_type_set(PointerRNA *ptr, int value)
 {
-  RigidBodyCon *rbc = static_cast<RigidBodyCon *>(ptr->data);
+  RigidBodyCon &rbc = *static_cast<RigidBodyCon *>(ptr->data);
 
-  rbc->spring_type = eRigidBodyCon_SpringType(value);
-  rbc->flag |= RBC_FLAG_NEEDS_VALIDATE;
+  rbc.spring_type = eRigidBodyCon_SpringType(value);
+  rbc.flag |= RBC_FLAG_NEEDS_VALIDATE;
 }
 
 static void rna_RigidBodyCon_enabled_set(PointerRNA *ptr, bool value)
 {
-  RigidBodyCon *rbc = static_cast<RigidBodyCon *>(ptr->data);
+  RigidBodyCon &rbc = *static_cast<RigidBodyCon *>(ptr->data);
 
-  SET_FLAG_FROM_TEST(rbc->flag, value, RBC_FLAG_ENABLED);
+  SET_FLAG_FROM_TEST(rbc.flag, value, RBC_FLAG_ENABLED);
 
 #  ifdef WITH_BULLET
-  if (rbc->physics_constraint) {
-    RB_constraint_set_enabled(static_cast<rbConstraint *>(rbc->physics_constraint), value);
+  if (rbc.physics_constraint) {
+    RB_constraint_set_enabled(static_cast<rbConstraint *>(rbc.physics_constraint), value);
   }
 #  endif
 }
 
 static void rna_RigidBodyCon_disable_collisions_set(PointerRNA *ptr, bool value)
 {
-  RigidBodyCon *rbc = static_cast<RigidBodyCon *>(ptr->data);
+  RigidBodyCon &rbc = *static_cast<RigidBodyCon *>(ptr->data);
 
-  SET_FLAG_FROM_TEST(rbc->flag, value, RBC_FLAG_DISABLE_COLLISIONS);
+  SET_FLAG_FROM_TEST(rbc.flag, value, RBC_FLAG_DISABLE_COLLISIONS);
 
-  rbc->flag |= RBC_FLAG_NEEDS_VALIDATE;
+  rbc.flag |= RBC_FLAG_NEEDS_VALIDATE;
 }
 
 static void rna_RigidBodyCon_use_breaking_set(PointerRNA *ptr, bool value)
@@ -514,13 +513,13 @@ static void rna_RigidBodyCon_use_breaking_set(PointerRNA *ptr, bool value)
 
 static void rna_RigidBodyCon_breaking_threshold_set(PointerRNA *ptr, float value)
 {
-  RigidBodyCon *rbc = static_cast<RigidBodyCon *>(ptr->data);
+  RigidBodyCon &rbc = *static_cast<RigidBodyCon *>(ptr->data);
 
-  rbc->breaking_threshold = value;
+  rbc.breaking_threshold = value;
 
 #  ifdef WITH_BULLET
-  if (rbc->physics_constraint && (rbc->flag & RBC_FLAG_USE_BREAKING)) {
-    RB_constraint_set_breaking_threshold(static_cast<rbConstraint *>(rbc->physics_constraint),
+  if (rbc.physics_constraint && (rbc.flag & RBC_FLAG_USE_BREAKING)) {
+    RB_constraint_set_breaking_threshold(static_cast<rbConstraint *>(rbc.physics_constraint),
                                          value);
   }
 #  endif
@@ -552,33 +551,33 @@ static void rna_RigidBodyCon_override_solver_iterations_set(PointerRNA *ptr, boo
 
 static void rna_RigidBodyCon_num_solver_iterations_set(PointerRNA *ptr, int value)
 {
-  RigidBodyCon *rbc = static_cast<RigidBodyCon *>(ptr->data);
+  RigidBodyCon &rbc = *static_cast<RigidBodyCon *>(ptr->data);
 
-  rbc->num_solver_iterations = value;
+  rbc.num_solver_iterations = value;
 
 #  ifdef WITH_BULLET
-  if (rbc->physics_constraint && (rbc->flag & RBC_FLAG_OVERRIDE_SOLVER_ITERATIONS)) {
-    RB_constraint_set_solver_iterations(static_cast<rbConstraint *>(rbc->physics_constraint),
+  if (rbc.physics_constraint && (rbc.flag & RBC_FLAG_OVERRIDE_SOLVER_ITERATIONS)) {
+    RB_constraint_set_solver_iterations(static_cast<rbConstraint *>(rbc.physics_constraint),
                                         value);
   }
 #  endif
 }
 
 #  ifdef WITH_BULLET
-static void rna_RigidBodyCon_do_set_spring_stiffness(RigidBodyCon *rbc,
+static void rna_RigidBodyCon_do_set_spring_stiffness(RigidBodyCon &rbc,
                                                      float value,
                                                      int flag,
                                                      int axis)
 {
-  if (rbc->physics_constraint && rbc->type == RBC_TYPE_6DOF_SPRING && (rbc->flag & flag)) {
-    switch (rbc->spring_type) {
+  if (rbc.physics_constraint && rbc.type == RBC_TYPE_6DOF_SPRING && (rbc.flag & flag)) {
+    switch (rbc.spring_type) {
       case RBC_SPRING_TYPE1:
         RB_constraint_set_stiffness_6dof_spring(
-            static_cast<rbConstraint *>(rbc->physics_constraint), axis, value);
+            static_cast<rbConstraint *>(rbc.physics_constraint), axis, value);
         break;
       case RBC_SPRING_TYPE2:
         RB_constraint_set_stiffness_6dof_spring2(
-            static_cast<rbConstraint *>(rbc->physics_constraint), axis, value);
+            static_cast<rbConstraint *>(rbc.physics_constraint), axis, value);
         break;
     }
   }
@@ -587,9 +586,9 @@ static void rna_RigidBodyCon_do_set_spring_stiffness(RigidBodyCon *rbc,
 
 static void rna_RigidBodyCon_spring_stiffness_x_set(PointerRNA *ptr, float value)
 {
-  RigidBodyCon *rbc = static_cast<RigidBodyCon *>(ptr->data);
+  RigidBodyCon &rbc = *static_cast<RigidBodyCon *>(ptr->data);
 
-  rbc->spring_stiffness_x = value;
+  rbc.spring_stiffness_x = value;
 
 #  ifdef WITH_BULLET
   rna_RigidBodyCon_do_set_spring_stiffness(rbc, value, RBC_FLAG_USE_SPRING_X, RB_LIMIT_LIN_X);
@@ -598,9 +597,9 @@ static void rna_RigidBodyCon_spring_stiffness_x_set(PointerRNA *ptr, float value
 
 static void rna_RigidBodyCon_spring_stiffness_y_set(PointerRNA *ptr, float value)
 {
-  RigidBodyCon *rbc = static_cast<RigidBodyCon *>(ptr->data);
+  RigidBodyCon &rbc = *static_cast<RigidBodyCon *>(ptr->data);
 
-  rbc->spring_stiffness_y = value;
+  rbc.spring_stiffness_y = value;
 
 #  ifdef WITH_BULLET
   rna_RigidBodyCon_do_set_spring_stiffness(rbc, value, RBC_FLAG_USE_SPRING_Y, RB_LIMIT_LIN_Y);
@@ -609,9 +608,9 @@ static void rna_RigidBodyCon_spring_stiffness_y_set(PointerRNA *ptr, float value
 
 static void rna_RigidBodyCon_spring_stiffness_z_set(PointerRNA *ptr, float value)
 {
-  RigidBodyCon *rbc = static_cast<RigidBodyCon *>(ptr->data);
+  RigidBodyCon &rbc = *static_cast<RigidBodyCon *>(ptr->data);
 
-  rbc->spring_stiffness_z = value;
+  rbc.spring_stiffness_z = value;
 
 #  ifdef WITH_BULLET
   rna_RigidBodyCon_do_set_spring_stiffness(rbc, value, RBC_FLAG_USE_SPRING_Z, RB_LIMIT_LIN_Z);
@@ -620,9 +619,9 @@ static void rna_RigidBodyCon_spring_stiffness_z_set(PointerRNA *ptr, float value
 
 static void rna_RigidBodyCon_spring_stiffness_ang_x_set(PointerRNA *ptr, float value)
 {
-  RigidBodyCon *rbc = static_cast<RigidBodyCon *>(ptr->data);
+  RigidBodyCon &rbc = *static_cast<RigidBodyCon *>(ptr->data);
 
-  rbc->spring_stiffness_ang_x = value;
+  rbc.spring_stiffness_ang_x = value;
 
 #  ifdef WITH_BULLET
   rna_RigidBodyCon_do_set_spring_stiffness(rbc, value, RBC_FLAG_USE_SPRING_ANG_X, RB_LIMIT_ANG_X);
@@ -631,9 +630,9 @@ static void rna_RigidBodyCon_spring_stiffness_ang_x_set(PointerRNA *ptr, float v
 
 static void rna_RigidBodyCon_spring_stiffness_ang_y_set(PointerRNA *ptr, float value)
 {
-  RigidBodyCon *rbc = static_cast<RigidBodyCon *>(ptr->data);
+  RigidBodyCon &rbc = *static_cast<RigidBodyCon *>(ptr->data);
 
-  rbc->spring_stiffness_ang_y = value;
+  rbc.spring_stiffness_ang_y = value;
 
 #  ifdef WITH_BULLET
   rna_RigidBodyCon_do_set_spring_stiffness(rbc, value, RBC_FLAG_USE_SPRING_ANG_Y, RB_LIMIT_ANG_Y);
@@ -642,9 +641,9 @@ static void rna_RigidBodyCon_spring_stiffness_ang_y_set(PointerRNA *ptr, float v
 
 static void rna_RigidBodyCon_spring_stiffness_ang_z_set(PointerRNA *ptr, float value)
 {
-  RigidBodyCon *rbc = static_cast<RigidBodyCon *>(ptr->data);
+  RigidBodyCon &rbc = *static_cast<RigidBodyCon *>(ptr->data);
 
-  rbc->spring_stiffness_ang_z = value;
+  rbc.spring_stiffness_ang_z = value;
 
 #  ifdef WITH_BULLET
   rna_RigidBodyCon_do_set_spring_stiffness(rbc, value, RBC_FLAG_USE_SPRING_ANG_Z, RB_LIMIT_ANG_Z);
@@ -652,20 +651,20 @@ static void rna_RigidBodyCon_spring_stiffness_ang_z_set(PointerRNA *ptr, float v
 }
 
 #  ifdef WITH_BULLET
-static void rna_RigidBodyCon_do_set_spring_damping(RigidBodyCon *rbc,
+static void rna_RigidBodyCon_do_set_spring_damping(RigidBodyCon &rbc,
                                                    float value,
                                                    int flag,
                                                    int axis)
 {
-  if (rbc->physics_constraint && rbc->type == RBC_TYPE_6DOF_SPRING && (rbc->flag & flag)) {
-    switch (rbc->spring_type) {
+  if (rbc.physics_constraint && rbc.type == RBC_TYPE_6DOF_SPRING && (rbc.flag & flag)) {
+    switch (rbc.spring_type) {
       case RBC_SPRING_TYPE1:
         RB_constraint_set_damping_6dof_spring(
-            static_cast<rbConstraint *>(rbc->physics_constraint), axis, value);
+            static_cast<rbConstraint *>(rbc.physics_constraint), axis, value);
         break;
       case RBC_SPRING_TYPE2:
         RB_constraint_set_damping_6dof_spring2(
-            static_cast<rbConstraint *>(rbc->physics_constraint), axis, value);
+            static_cast<rbConstraint *>(rbc.physics_constraint), axis, value);
         break;
     }
   }
@@ -674,9 +673,9 @@ static void rna_RigidBodyCon_do_set_spring_damping(RigidBodyCon *rbc,
 
 static void rna_RigidBodyCon_spring_damping_x_set(PointerRNA *ptr, float value)
 {
-  RigidBodyCon *rbc = static_cast<RigidBodyCon *>(ptr->data);
+  RigidBodyCon &rbc = *static_cast<RigidBodyCon *>(ptr->data);
 
-  rbc->spring_damping_x = value;
+  rbc.spring_damping_x = value;
 
 #  ifdef WITH_BULLET
   rna_RigidBodyCon_do_set_spring_damping(rbc, value, RBC_FLAG_USE_SPRING_X, RB_LIMIT_LIN_X);
@@ -685,9 +684,9 @@ static void rna_RigidBodyCon_spring_damping_x_set(PointerRNA *ptr, float value)
 
 static void rna_RigidBodyCon_spring_damping_y_set(PointerRNA *ptr, float value)
 {
-  RigidBodyCon *rbc = static_cast<RigidBodyCon *>(ptr->data);
+  RigidBodyCon &rbc = *static_cast<RigidBodyCon *>(ptr->data);
 
-  rbc->spring_damping_y = value;
+  rbc.spring_damping_y = value;
 #  ifdef WITH_BULLET
   rna_RigidBodyCon_do_set_spring_damping(rbc, value, RBC_FLAG_USE_SPRING_Y, RB_LIMIT_LIN_Y);
 #  endif
@@ -695,9 +694,9 @@ static void rna_RigidBodyCon_spring_damping_y_set(PointerRNA *ptr, float value)
 
 static void rna_RigidBodyCon_spring_damping_z_set(PointerRNA *ptr, float value)
 {
-  RigidBodyCon *rbc = static_cast<RigidBodyCon *>(ptr->data);
+  RigidBodyCon &rbc = *static_cast<RigidBodyCon *>(ptr->data);
 
-  rbc->spring_damping_z = value;
+  rbc.spring_damping_z = value;
 #  ifdef WITH_BULLET
   rna_RigidBodyCon_do_set_spring_damping(rbc, value, RBC_FLAG_USE_SPRING_Z, RB_LIMIT_LIN_Z);
 #  endif
@@ -705,9 +704,9 @@ static void rna_RigidBodyCon_spring_damping_z_set(PointerRNA *ptr, float value)
 
 static void rna_RigidBodyCon_spring_damping_ang_x_set(PointerRNA *ptr, float value)
 {
-  RigidBodyCon *rbc = static_cast<RigidBodyCon *>(ptr->data);
+  RigidBodyCon &rbc = *static_cast<RigidBodyCon *>(ptr->data);
 
-  rbc->spring_damping_ang_x = value;
+  rbc.spring_damping_ang_x = value;
 
 #  ifdef WITH_BULLET
   rna_RigidBodyCon_do_set_spring_damping(rbc, value, RBC_FLAG_USE_SPRING_ANG_X, RB_LIMIT_ANG_X);
@@ -716,9 +715,9 @@ static void rna_RigidBodyCon_spring_damping_ang_x_set(PointerRNA *ptr, float val
 
 static void rna_RigidBodyCon_spring_damping_ang_y_set(PointerRNA *ptr, float value)
 {
-  RigidBodyCon *rbc = static_cast<RigidBodyCon *>(ptr->data);
+  RigidBodyCon &rbc = *static_cast<RigidBodyCon *>(ptr->data);
 
-  rbc->spring_damping_ang_y = value;
+  rbc.spring_damping_ang_y = value;
 #  ifdef WITH_BULLET
   rna_RigidBodyCon_do_set_spring_damping(rbc, value, RBC_FLAG_USE_SPRING_ANG_Y, RB_LIMIT_ANG_Y);
 #  endif
@@ -726,9 +725,9 @@ static void rna_RigidBodyCon_spring_damping_ang_y_set(PointerRNA *ptr, float val
 
 static void rna_RigidBodyCon_spring_damping_ang_z_set(PointerRNA *ptr, float value)
 {
-  RigidBodyCon *rbc = static_cast<RigidBodyCon *>(ptr->data);
+  RigidBodyCon &rbc = *static_cast<RigidBodyCon *>(ptr->data);
 
-  rbc->spring_damping_ang_z = value;
+  rbc.spring_damping_ang_z = value;
 #  ifdef WITH_BULLET
   rna_RigidBodyCon_do_set_spring_damping(rbc, value, RBC_FLAG_USE_SPRING_ANG_Z, RB_LIMIT_ANG_Z);
 #  endif
@@ -736,88 +735,86 @@ static void rna_RigidBodyCon_spring_damping_ang_z_set(PointerRNA *ptr, float val
 
 static void rna_RigidBodyCon_motor_lin_max_impulse_set(PointerRNA *ptr, float value)
 {
-  RigidBodyCon *rbc = static_cast<RigidBodyCon *>(ptr->data);
+  RigidBodyCon &rbc = *static_cast<RigidBodyCon *>(ptr->data);
 
-  rbc->motor_lin_max_impulse = value;
+  rbc.motor_lin_max_impulse = value;
 
 #  ifdef WITH_BULLET
-  if (rbc->physics_constraint && rbc->type == RBC_TYPE_MOTOR) {
+  if (rbc.physics_constraint && rbc.type == RBC_TYPE_MOTOR) {
     RB_constraint_set_max_impulse_motor(
-        static_cast<rbConstraint *>(rbc->physics_constraint), value, rbc->motor_ang_max_impulse);
+        static_cast<rbConstraint *>(rbc.physics_constraint), value, rbc.motor_ang_max_impulse);
   }
 #  endif
 }
 
 static void rna_RigidBodyCon_use_motor_lin_set(PointerRNA *ptr, bool value)
 {
-  RigidBodyCon *rbc = static_cast<RigidBodyCon *>(ptr->data);
+  RigidBodyCon &rbc = *static_cast<RigidBodyCon *>(ptr->data);
 
-  SET_FLAG_FROM_TEST(rbc->flag, value, RBC_FLAG_USE_MOTOR_LIN);
+  SET_FLAG_FROM_TEST(rbc.flag, value, RBC_FLAG_USE_MOTOR_LIN);
 
 #  ifdef WITH_BULLET
-  if (rbc->physics_constraint) {
-    RB_constraint_set_enable_motor(static_cast<rbConstraint *>(rbc->physics_constraint),
-                                   rbc->flag & RBC_FLAG_USE_MOTOR_LIN,
-                                   rbc->flag & RBC_FLAG_USE_MOTOR_ANG);
+  if (rbc.physics_constraint) {
+    RB_constraint_set_enable_motor(static_cast<rbConstraint *>(rbc.physics_constraint),
+                                   rbc.flag & RBC_FLAG_USE_MOTOR_LIN,
+                                   rbc.flag & RBC_FLAG_USE_MOTOR_ANG);
   }
 #  endif
 }
 
 static void rna_RigidBodyCon_use_motor_ang_set(PointerRNA *ptr, bool value)
 {
-  RigidBodyCon *rbc = static_cast<RigidBodyCon *>(ptr->data);
+  RigidBodyCon &rbc = *static_cast<RigidBodyCon *>(ptr->data);
 
-  SET_FLAG_FROM_TEST(rbc->flag, value, RBC_FLAG_USE_MOTOR_ANG);
+  SET_FLAG_FROM_TEST(rbc.flag, value, RBC_FLAG_USE_MOTOR_ANG);
 
 #  ifdef WITH_BULLET
-  if (rbc->physics_constraint) {
-    RB_constraint_set_enable_motor(static_cast<rbConstraint *>(rbc->physics_constraint),
-                                   rbc->flag & RBC_FLAG_USE_MOTOR_LIN,
-                                   rbc->flag & RBC_FLAG_USE_MOTOR_ANG);
+  if (rbc.physics_constraint) {
+    RB_constraint_set_enable_motor(static_cast<rbConstraint *>(rbc.physics_constraint),
+                                   rbc.flag & RBC_FLAG_USE_MOTOR_LIN,
+                                   rbc.flag & RBC_FLAG_USE_MOTOR_ANG);
   }
 #  endif
 }
 
 static void rna_RigidBodyCon_motor_lin_target_velocity_set(PointerRNA *ptr, float value)
 {
-  RigidBodyCon *rbc = static_cast<RigidBodyCon *>(ptr->data);
+  RigidBodyCon &rbc = *static_cast<RigidBodyCon *>(ptr->data);
 
-  rbc->motor_lin_target_velocity = value;
+  rbc.motor_lin_target_velocity = value;
 
 #  ifdef WITH_BULLET
-  if (rbc->physics_constraint && rbc->type == RBC_TYPE_MOTOR) {
-    RB_constraint_set_target_velocity_motor(static_cast<rbConstraint *>(rbc->physics_constraint),
-                                            value,
-                                            rbc->motor_ang_target_velocity);
+  if (rbc.physics_constraint && rbc.type == RBC_TYPE_MOTOR) {
+    RB_constraint_set_target_velocity_motor(
+        static_cast<rbConstraint *>(rbc.physics_constraint), value, rbc.motor_ang_target_velocity);
   }
 #  endif
 }
 
 static void rna_RigidBodyCon_motor_ang_max_impulse_set(PointerRNA *ptr, float value)
 {
-  RigidBodyCon *rbc = static_cast<RigidBodyCon *>(ptr->data);
+  RigidBodyCon &rbc = *static_cast<RigidBodyCon *>(ptr->data);
 
-  rbc->motor_ang_max_impulse = value;
+  rbc.motor_ang_max_impulse = value;
 
 #  ifdef WITH_BULLET
-  if (rbc->physics_constraint && rbc->type == RBC_TYPE_MOTOR) {
+  if (rbc.physics_constraint && rbc.type == RBC_TYPE_MOTOR) {
     RB_constraint_set_max_impulse_motor(
-        static_cast<rbConstraint *>(rbc->physics_constraint), rbc->motor_lin_max_impulse, value);
+        static_cast<rbConstraint *>(rbc.physics_constraint), rbc.motor_lin_max_impulse, value);
   }
 #  endif
 }
 
 static void rna_RigidBodyCon_motor_ang_target_velocity_set(PointerRNA *ptr, float value)
 {
-  RigidBodyCon *rbc = static_cast<RigidBodyCon *>(ptr->data);
+  RigidBodyCon &rbc = *static_cast<RigidBodyCon *>(ptr->data);
 
-  rbc->motor_ang_target_velocity = value;
+  rbc.motor_ang_target_velocity = value;
 
 #  ifdef WITH_BULLET
-  if (rbc->physics_constraint && rbc->type == RBC_TYPE_MOTOR) {
-    RB_constraint_set_target_velocity_motor(static_cast<rbConstraint *>(rbc->physics_constraint),
-                                            rbc->motor_lin_target_velocity,
-                                            value);
+  if (rbc.physics_constraint && rbc.type == RBC_TYPE_MOTOR) {
+    RB_constraint_set_target_velocity_motor(
+        static_cast<rbConstraint *>(rbc.physics_constraint), rbc.motor_lin_target_velocity, value);
   }
 #  endif
 }
@@ -835,7 +832,7 @@ static void rna_RigidBodyWorld_convex_sweep_test(RigidBodyWorld *rbw,
 {
 #  ifdef WITH_BULLET
   RigidBodyOb *rob = object->rigidbody_object;
-  rbDynamicsWorld *physics_world = BKE_rigidbody_world_physics(rbw);
+  const rbDynamicsWorld *physics_world = BKE_rigidbody_world_physics(*rbw);
 
   if (physics_world != nullptr && rob->shared->physics_object != nullptr) {
     RB_world_convex_sweep_test(physics_world,
@@ -866,8 +863,8 @@ static void rna_RigidBodyWorld_convex_sweep_test(RigidBodyWorld *rbw,
 
 static PointerRNA rna_RigidBodyWorld_PointCache_get(PointerRNA *ptr)
 {
-  RigidBodyWorld *rbw = static_cast<RigidBodyWorld *>(ptr->data);
-  return RNA_pointer_create_with_parent(*ptr, RNA_PointCache, rbw->shared->pointcache);
+  RigidBodyWorld &rbw = *static_cast<RigidBodyWorld *>(ptr->data);
+  return RNA_pointer_create_with_parent(*ptr, RNA_PointCache, rbw.shared->pointcache);
 }
 
 }  // namespace blender
@@ -887,7 +884,7 @@ static void rna_def_rigidbody_world(BlenderRNA *brna)
   srna = RNA_def_struct(brna, "RigidBodyWorld", nullptr);
   RNA_def_struct_sdna(srna, "RigidBodyWorld");
   RNA_def_struct_ui_text(
-      srna, "Rigid Body World", "Self-contained rigid body simulation environment and settings");
+      *srna, "Rigid Body World", "Self-contained rigid body simulation environment and settings");
   RNA_def_struct_path_func(srna, "rna_RigidBodyWorld_path");
 
   /* groups */
@@ -895,7 +892,7 @@ static void rna_def_rigidbody_world(BlenderRNA *brna)
   RNA_def_property_struct_type(prop, "Collection");
   RNA_def_property_pointer_sdna(prop, nullptr, "group");
   RNA_def_property_flag(prop, PROP_EDITABLE | PROP_ID_SELF_CHECK | PROP_ID_REFCOUNT);
-  RNA_def_property_override_flag(prop, PROPOVERRIDE_OVERRIDABLE_LIBRARY);
+  RNA_def_property_override_flag(*prop, PROPOVERRIDE_OVERRIDABLE_LIBRARY);
   RNA_def_property_ui_text(
       prop, "Collection", "Collection containing objects participating in this simulation");
   RNA_def_property_update(prop, NC_SCENE, "rna_RigidBodyWorld_objects_collection_update");
@@ -903,7 +900,7 @@ static void rna_def_rigidbody_world(BlenderRNA *brna)
   prop = RNA_def_property(srna, "constraints", PROP_POINTER, PROP_NONE);
   RNA_def_property_struct_type(prop, "Collection");
   RNA_def_property_flag(prop, PROP_EDITABLE | PROP_ID_SELF_CHECK | PROP_ID_REFCOUNT);
-  RNA_def_property_override_flag(prop, PROPOVERRIDE_OVERRIDABLE_LIBRARY);
+  RNA_def_property_override_flag(*prop, PROPOVERRIDE_OVERRIDABLE_LIBRARY);
   RNA_def_property_ui_text(
       prop, "Constraints", "Collection containing rigid body constraint objects");
   RNA_def_property_update(prop, NC_SCENE, "rna_RigidBodyWorld_constraints_collection_update");
@@ -917,18 +914,18 @@ static void rna_def_rigidbody_world(BlenderRNA *brna)
   /* time scale */
   prop = RNA_def_property(srna, "time_scale", PROP_FLOAT, PROP_NONE);
   RNA_def_property_float_sdna(prop, nullptr, "time_scale");
-  RNA_def_property_range(prop, 0.0f, 100.0f);
-  RNA_def_property_ui_range(prop, 0.0f, 10.0f, 1, 3);
-  RNA_def_property_float_default(prop, 1.0f);
+  RNA_def_property_range(*prop, 0.0f, 100.0f);
+  RNA_def_property_ui_range(*prop, 0.0f, 10.0f, 1, 3);
+  RNA_def_property_float_default(*prop, 1.0f);
   RNA_def_property_ui_text(prop, "Time Scale", "Change the speed of the simulation");
   RNA_def_property_update(prop, NC_SCENE, "rna_RigidBodyWorld_reset");
 
   /* timestep */
   prop = RNA_def_property(srna, "substeps_per_frame", PROP_INT, PROP_NONE);
   RNA_def_property_int_sdna(prop, nullptr, "substeps_per_frame");
-  RNA_def_property_range(prop, 1, SHRT_MAX);
-  RNA_def_property_ui_range(prop, 1, 1000, 1, -1);
-  RNA_def_property_int_default(prop, 10);
+  RNA_def_property_range(*prop, 1, SHRT_MAX);
+  RNA_def_property_ui_range(*prop, 1, 1000, 1, -1);
+  RNA_def_property_int_default(*prop, 10);
   RNA_def_property_ui_text(
       prop,
       "Substeps Per Frame",
@@ -939,9 +936,9 @@ static void rna_def_rigidbody_world(BlenderRNA *brna)
   /* constraint solver iterations */
   prop = RNA_def_property(srna, "solver_iterations", PROP_INT, PROP_NONE);
   RNA_def_property_int_sdna(prop, nullptr, "num_solver_iterations");
-  RNA_def_property_range(prop, 1, 1000);
-  RNA_def_property_ui_range(prop, 10, 100, 1, -1);
-  RNA_def_property_int_default(prop, 10);
+  RNA_def_property_range(*prop, 1, 1000);
+  RNA_def_property_ui_range(*prop, 10, 100, 1, -1);
+  RNA_def_property_int_default(*prop, 10);
   RNA_def_property_int_funcs(
       prop, nullptr, "rna_RigidBodyWorld_num_solver_iterations_set", nullptr);
   RNA_def_property_ui_text(
@@ -974,23 +971,23 @@ static void rna_def_rigidbody_world(BlenderRNA *brna)
   prop = RNA_def_property(srna, "effector_weights", PROP_POINTER, PROP_NONE);
   RNA_def_property_struct_type(prop, "EffectorWeights");
   RNA_def_property_clear_flag(prop, PROP_EDITABLE);
-  RNA_def_property_override_flag(prop, PROPOVERRIDE_OVERRIDABLE_LIBRARY);
+  RNA_def_property_override_flag(*prop, PROPOVERRIDE_OVERRIDABLE_LIBRARY);
   RNA_def_property_ui_text(prop, "Effector Weights", "");
 
   /* Sweep test */
-  func = RNA_def_function(srna, "convex_sweep_test", "rna_RigidBodyWorld_convex_sweep_test");
+  func = RNA_def_function(*srna, "convex_sweep_test", "rna_RigidBodyWorld_convex_sweep_test");
   RNA_def_function_ui_description(
-      func, "Sweep test convex rigidbody against the current rigidbody world");
-  RNA_def_function_flag(func, FUNC_USE_REPORTS);
+      *func, "Sweep test convex rigidbody against the current rigidbody world");
+  RNA_def_function_flag(*func, FUNC_USE_REPORTS);
   parm = RNA_def_pointer(
       func, "object", "Object", "", "Rigidbody object with a convex collision shape");
-  RNA_def_parameter_flags(parm, PROP_NEVER_NULL, PARM_REQUIRED);
-  RNA_def_parameter_clear_flags(parm, PROP_THICK_WRAP, ParameterFlag(0));
+  RNA_def_parameter_flags(*parm, PROP_NEVER_NULL, PARM_REQUIRED);
+  RNA_def_parameter_clear_flags(*parm, PROP_THICK_WRAP, ParameterFlag(0));
   /* ray start and end */
   parm = RNA_def_float_vector(func, "start", 3, nullptr, -FLT_MAX, FLT_MAX, "", "", -1e4, 1e4);
-  RNA_def_parameter_flags(parm, PropertyFlag(0), PARM_REQUIRED);
+  RNA_def_parameter_flags(*parm, PropertyFlag(0), PARM_REQUIRED);
   parm = RNA_def_float_vector(func, "end", 3, nullptr, -FLT_MAX, FLT_MAX, "", "", -1e4, 1e4);
-  RNA_def_parameter_flags(parm, PropertyFlag(0), PARM_REQUIRED);
+  RNA_def_parameter_flags(*parm, PropertyFlag(0), PARM_REQUIRED);
   parm = RNA_def_float_vector(func,
                               "object_location",
                               3,
@@ -1001,8 +998,8 @@ static void rna_def_rigidbody_world(BlenderRNA *brna)
                               "The hit location of this sweep test",
                               -1e4,
                               1e4);
-  RNA_def_parameter_flags(parm, PROP_THICK_WRAP, ParameterFlag(0));
-  RNA_def_function_output(func, parm);
+  RNA_def_parameter_flags(*parm, PROP_THICK_WRAP, ParameterFlag(0));
+  RNA_def_function_output(func, *parm);
   parm = RNA_def_float_vector(func,
                               "hitpoint",
                               3,
@@ -1013,8 +1010,8 @@ static void rna_def_rigidbody_world(BlenderRNA *brna)
                               "The hit location of this sweep test",
                               -1e4,
                               1e4);
-  RNA_def_parameter_flags(parm, PROP_THICK_WRAP, ParameterFlag(0));
-  RNA_def_function_output(func, parm);
+  RNA_def_parameter_flags(*parm, PROP_THICK_WRAP, ParameterFlag(0));
+  RNA_def_function_output(func, *parm);
   parm = RNA_def_float_vector(func,
                               "normal",
                               3,
@@ -1025,8 +1022,8 @@ static void rna_def_rigidbody_world(BlenderRNA *brna)
                               "The face normal at the sweep test hit location",
                               -1e4,
                               1e4);
-  RNA_def_parameter_flags(parm, PROP_THICK_WRAP, ParameterFlag(0));
-  RNA_def_function_output(func, parm);
+  RNA_def_parameter_flags(*parm, PROP_THICK_WRAP, ParameterFlag(0));
+  RNA_def_function_output(func, *parm);
   parm = RNA_def_int(func,
                      "has_hit",
                      0,
@@ -1036,7 +1033,7 @@ static void rna_def_rigidbody_world(BlenderRNA *brna)
                      "If the function has found collision point, value is 1, otherwise 0",
                      0,
                      0);
-  RNA_def_function_output(func, parm);
+  RNA_def_function_output(func, *parm);
 }
 
 static void rna_def_rigidbody_object(BlenderRNA *brna)
@@ -1047,13 +1044,13 @@ static void rna_def_rigidbody_object(BlenderRNA *brna)
   srna = RNA_def_struct(brna, "RigidBodyObject", nullptr);
   RNA_def_struct_sdna(srna, "RigidBodyOb");
   RNA_def_struct_ui_text(
-      srna, "Rigid Body Object", "Settings for object participating in Rigid Body Simulation");
+      *srna, "Rigid Body Object", "Settings for object participating in Rigid Body Simulation");
   RNA_def_struct_path_func(srna, "rna_RigidBodyOb_path");
 
   /* Enums */
   prop = RNA_def_property(srna, "type", PROP_ENUM, PROP_NONE);
   RNA_def_property_enum_sdna(prop, nullptr, "type");
-  RNA_def_property_enum_items(prop, rna_enum_rigidbody_object_type_items);
+  RNA_def_property_enum_items(*prop, rna_enum_rigidbody_object_type_items);
   RNA_def_property_enum_funcs(prop, nullptr, "rna_RigidBodyOb_type_set", nullptr);
   RNA_def_property_ui_text(prop, "Type", "Role of object in Rigid Body Simulations");
   RNA_def_property_clear_flag(prop, PROP_ANIMATABLE);
@@ -1061,7 +1058,7 @@ static void rna_def_rigidbody_object(BlenderRNA *brna)
 
   prop = RNA_def_property(srna, "mesh_source", PROP_ENUM, PROP_NONE);
   RNA_def_property_enum_sdna(prop, nullptr, "mesh_source");
-  RNA_def_property_enum_items(prop, rigidbody_mesh_source_items);
+  RNA_def_property_enum_items(*prop, rigidbody_mesh_source_items);
   RNA_def_property_ui_text(
       prop, "Mesh Source", "Source of the mesh used to create collision shape");
   RNA_def_property_clear_flag(prop, PROP_ANIMATABLE);
@@ -1076,7 +1073,7 @@ static void rna_def_rigidbody_object(BlenderRNA *brna)
 
   prop = RNA_def_property(srna, "collision_shape", PROP_ENUM, PROP_NONE);
   RNA_def_property_enum_sdna(prop, nullptr, "shape");
-  RNA_def_property_enum_items(prop, rna_enum_rigidbody_object_shape_items);
+  RNA_def_property_enum_items(*prop, rna_enum_rigidbody_object_shape_items);
   RNA_def_property_enum_funcs(prop, nullptr, "rna_RigidBodyOb_shape_set", nullptr);
   RNA_def_property_ui_text(
       prop, "Collision Shape", "Collision Shape of object in Rigid Body Simulations");
@@ -1098,8 +1095,9 @@ static void rna_def_rigidbody_object(BlenderRNA *brna)
   /* Physics Parameters */
   prop = RNA_def_property(srna, "mass", PROP_FLOAT, PROP_MASS);
   RNA_def_property_float_sdna(prop, nullptr, "mass");
-  RNA_def_property_range(prop, 0.001f, FLT_MAX); /* range must always be positive (and non-zero) */
-  RNA_def_property_float_default(prop, 1.0f);
+  RNA_def_property_range(
+      *prop, 0.001f, FLT_MAX); /* range must always be positive (and non-zero) */
+  RNA_def_property_float_default(*prop, 1.0f);
   RNA_def_property_float_funcs(prop, nullptr, "rna_RigidBodyOb_mass_set", nullptr);
   RNA_def_property_ui_text(prop, "Mass", "How much the object 'weighs' irrespective of gravity");
   RNA_def_property_update(prop, NC_OBJECT | ND_POINTCACHE, "rna_RigidBodyOb_reset");
@@ -1110,7 +1108,7 @@ static void rna_def_rigidbody_object(BlenderRNA *brna)
   /* Dynamics Parameters - Deactivation */
   prop = RNA_def_property(srna, "use_deactivation", PROP_BOOLEAN, PROP_NONE);
   RNA_def_property_boolean_sdna(prop, nullptr, "flag", RBO_FLAG_USE_DEACTIVATION);
-  RNA_def_property_boolean_default(prop, true);
+  RNA_def_property_boolean_default(*prop, true);
   RNA_def_property_boolean_funcs(prop, nullptr, "rna_RigidBodyOb_activation_state_set");
   RNA_def_property_ui_text(
       prop,
@@ -1129,8 +1127,8 @@ static void rna_def_rigidbody_object(BlenderRNA *brna)
   prop = RNA_def_property(srna, "deactivate_linear_velocity", PROP_FLOAT, PROP_UNIT_VELOCITY);
   RNA_def_property_float_sdna(prop, nullptr, "lin_sleep_thresh");
   RNA_def_property_range(
-      prop, FLT_MIN, FLT_MAX); /* range must always be positive (and non-zero) */
-  RNA_def_property_float_default(prop, 0.4f);
+      *prop, FLT_MIN, FLT_MAX); /* range must always be positive (and non-zero) */
+  RNA_def_property_float_default(*prop, 0.4f);
   RNA_def_property_float_funcs(prop, nullptr, "rna_RigidBodyOb_linear_sleepThresh_set", nullptr);
   RNA_def_property_ui_text(prop,
                            "Linear Velocity Deactivation Threshold",
@@ -1140,8 +1138,8 @@ static void rna_def_rigidbody_object(BlenderRNA *brna)
   prop = RNA_def_property(srna, "deactivate_angular_velocity", PROP_FLOAT, PROP_UNIT_VELOCITY);
   RNA_def_property_float_sdna(prop, nullptr, "ang_sleep_thresh");
   RNA_def_property_range(
-      prop, FLT_MIN, FLT_MAX); /* range must always be positive (and non-zero) */
-  RNA_def_property_float_default(prop, 0.5f);
+      *prop, FLT_MIN, FLT_MAX); /* range must always be positive (and non-zero) */
+  RNA_def_property_float_default(*prop, 0.5f);
   RNA_def_property_float_funcs(prop, nullptr, "rna_RigidBodyOb_angular_sleepThresh_set", nullptr);
   RNA_def_property_ui_text(prop,
                            "Angular Velocity Deactivation Threshold",
@@ -1151,8 +1149,8 @@ static void rna_def_rigidbody_object(BlenderRNA *brna)
   /* Dynamics Parameters - Damping Parameters */
   prop = RNA_def_property(srna, "linear_damping", PROP_FLOAT, PROP_FACTOR);
   RNA_def_property_float_sdna(prop, nullptr, "lin_damping");
-  RNA_def_property_range(prop, 0.0f, 1.0f);
-  RNA_def_property_float_default(prop, 0.04f);
+  RNA_def_property_range(*prop, 0.0f, 1.0f);
+  RNA_def_property_float_default(*prop, 0.04f);
   RNA_def_property_float_funcs(prop, nullptr, "rna_RigidBodyOb_linear_damping_set", nullptr);
   RNA_def_property_ui_text(
       prop, "Linear Damping", "Amount of linear velocity that is lost over time");
@@ -1160,8 +1158,8 @@ static void rna_def_rigidbody_object(BlenderRNA *brna)
 
   prop = RNA_def_property(srna, "angular_damping", PROP_FLOAT, PROP_FACTOR);
   RNA_def_property_float_sdna(prop, nullptr, "ang_damping");
-  RNA_def_property_range(prop, 0.0f, 1.0f);
-  RNA_def_property_float_default(prop, 0.1f);
+  RNA_def_property_range(*prop, 0.0f, 1.0f);
+  RNA_def_property_float_default(*prop, 0.1f);
   RNA_def_property_float_funcs(prop, nullptr, "rna_RigidBodyOb_angular_damping_set", nullptr);
   RNA_def_property_ui_text(
       prop, "Angular Damping", "Amount of angular velocity that is lost over time");
@@ -1170,18 +1168,18 @@ static void rna_def_rigidbody_object(BlenderRNA *brna)
   /* Collision Parameters - Surface Parameters */
   prop = RNA_def_property(srna, "friction", PROP_FLOAT, PROP_FACTOR);
   RNA_def_property_float_sdna(prop, nullptr, "friction");
-  RNA_def_property_range(prop, 0.0f, FLT_MAX);
-  RNA_def_property_ui_range(prop, 0.0f, 1.0f, 1, 3);
-  RNA_def_property_float_default(prop, 0.5f);
+  RNA_def_property_range(*prop, 0.0f, FLT_MAX);
+  RNA_def_property_ui_range(*prop, 0.0f, 1.0f, 1, 3);
+  RNA_def_property_float_default(*prop, 0.5f);
   RNA_def_property_float_funcs(prop, nullptr, "rna_RigidBodyOb_friction_set", nullptr);
   RNA_def_property_ui_text(prop, "Friction", "Resistance of object to movement");
   RNA_def_property_update(prop, NC_OBJECT | ND_POINTCACHE, "rna_RigidBodyOb_reset");
 
   prop = RNA_def_property(srna, "restitution", PROP_FLOAT, PROP_FACTOR);
   RNA_def_property_float_sdna(prop, nullptr, "restitution");
-  RNA_def_property_range(prop, 0.0f, FLT_MAX);
-  RNA_def_property_ui_range(prop, 0.0f, 1.0f, 1, 3);
-  RNA_def_property_float_default(prop, 0.0f);
+  RNA_def_property_range(*prop, 0.0f, FLT_MAX);
+  RNA_def_property_ui_range(*prop, 0.0f, 1.0f, 1, 3);
+  RNA_def_property_float_default(*prop, 0.0f);
   RNA_def_property_float_funcs(prop, nullptr, "rna_RigidBodyOb_restitution_set", nullptr);
   RNA_def_property_ui_text(prop,
                            "Bounciness",
@@ -1192,7 +1190,7 @@ static void rna_def_rigidbody_object(BlenderRNA *brna)
   /* Collision Parameters - Sensitivity */
   prop = RNA_def_property(srna, "use_margin", PROP_BOOLEAN, PROP_NONE);
   RNA_def_property_boolean_sdna(prop, nullptr, "flag", RBO_FLAG_USE_MARGIN);
-  RNA_def_property_boolean_default(prop, false);
+  RNA_def_property_boolean_default(*prop, false);
   RNA_def_property_ui_text(
       prop,
       "Collision Margin",
@@ -1201,9 +1199,9 @@ static void rna_def_rigidbody_object(BlenderRNA *brna)
 
   prop = RNA_def_property(srna, "collision_margin", PROP_FLOAT, PROP_UNIT_LENGTH);
   RNA_def_property_float_sdna(prop, nullptr, "margin");
-  RNA_def_property_range(prop, 0.0f, 1.0f);
-  RNA_def_property_ui_range(prop, 0.0f, 1.0f, 0.01, 3);
-  RNA_def_property_float_default(prop, 0.04f);
+  RNA_def_property_range(*prop, 0.0f, 1.0f);
+  RNA_def_property_ui_range(*prop, 0.0f, 1.0f, 0.01, 3);
+  RNA_def_property_float_default(*prop, 0.04f);
   RNA_def_property_float_funcs(prop, nullptr, "rna_RigidBodyOb_collision_margin_set", nullptr);
   RNA_def_property_ui_text(
       prop,
@@ -1228,7 +1226,7 @@ static void rna_def_rigidbody_constraint(BlenderRNA *brna)
 
   srna = RNA_def_struct(brna, "RigidBodyConstraint", nullptr);
   RNA_def_struct_sdna(srna, "RigidBodyCon");
-  RNA_def_struct_ui_text(srna,
+  RNA_def_struct_ui_text(*srna,
                          "Rigid Body Constraint",
                          "Constraint influencing Objects inside Rigid Body Simulation");
   RNA_def_struct_path_func(srna, "rna_RigidBodyCon_path");
@@ -1236,7 +1234,7 @@ static void rna_def_rigidbody_constraint(BlenderRNA *brna)
   /* Enums */
   prop = RNA_def_property(srna, "type", PROP_ENUM, PROP_NONE);
   RNA_def_property_enum_sdna(prop, nullptr, "type");
-  RNA_def_property_enum_items(prop, rna_enum_rigidbody_constraint_type_items);
+  RNA_def_property_enum_items(*prop, rna_enum_rigidbody_constraint_type_items);
   RNA_def_property_enum_funcs(prop, nullptr, "rna_RigidBodyCon_type_set", nullptr);
   RNA_def_property_ui_text(prop, "Type", "Type of Rigid Body Constraint");
   RNA_def_property_clear_flag(prop, PROP_ANIMATABLE);
@@ -1244,7 +1242,7 @@ static void rna_def_rigidbody_constraint(BlenderRNA *brna)
 
   prop = RNA_def_property(srna, "spring_type", PROP_ENUM, PROP_NONE);
   RNA_def_property_enum_sdna(prop, nullptr, "spring_type");
-  RNA_def_property_enum_items(prop, rna_enum_rigidbody_constraint_spring_type_items);
+  RNA_def_property_enum_items(*prop, rna_enum_rigidbody_constraint_spring_type_items);
   RNA_def_property_enum_funcs(prop, nullptr, "rna_RigidBodyCon_spring_type_set", nullptr);
   RNA_def_property_ui_text(prop, "Spring Type", "Which implementation of spring to use");
   RNA_def_property_clear_flag(prop, PROP_ANIMATABLE);
@@ -1266,14 +1264,14 @@ static void rna_def_rigidbody_constraint(BlenderRNA *brna)
   prop = RNA_def_property(srna, "object1", PROP_POINTER, PROP_NONE);
   RNA_def_property_pointer_sdna(prop, nullptr, "ob1");
   RNA_def_property_flag(prop, PROP_EDITABLE);
-  RNA_def_property_override_flag(prop, PROPOVERRIDE_OVERRIDABLE_LIBRARY);
+  RNA_def_property_override_flag(*prop, PROPOVERRIDE_OVERRIDABLE_LIBRARY);
   RNA_def_property_ui_text(prop, "Object 1", "First Rigid Body Object to be constrained");
   RNA_def_property_update(prop, NC_OBJECT | ND_POINTCACHE, "rna_RigidBodyOb_reset");
 
   prop = RNA_def_property(srna, "object2", PROP_POINTER, PROP_NONE);
   RNA_def_property_pointer_sdna(prop, nullptr, "ob2");
   RNA_def_property_flag(prop, PROP_EDITABLE);
-  RNA_def_property_override_flag(prop, PROPOVERRIDE_OVERRIDABLE_LIBRARY);
+  RNA_def_property_override_flag(*prop, PROPOVERRIDE_OVERRIDABLE_LIBRARY);
   RNA_def_property_ui_text(prop, "Object 2", "Second Rigid Body Object to be constrained");
   RNA_def_property_update(prop, NC_OBJECT | ND_POINTCACHE, "rna_RigidBodyOb_reset");
 
@@ -1287,9 +1285,9 @@ static void rna_def_rigidbody_constraint(BlenderRNA *brna)
 
   prop = RNA_def_property(srna, "breaking_threshold", PROP_FLOAT, PROP_NONE);
   RNA_def_property_float_sdna(prop, nullptr, "breaking_threshold");
-  RNA_def_property_range(prop, 0.0f, FLT_MAX);
-  RNA_def_property_ui_range(prop, 0.0f, 1000.0f, 100.0, 2);
-  RNA_def_property_float_default(prop, 10.0f);
+  RNA_def_property_range(*prop, 0.0f, FLT_MAX);
+  RNA_def_property_ui_range(*prop, 0.0f, 1000.0f, 100.0, 2);
+  RNA_def_property_float_default(*prop, 10.0f);
   RNA_def_property_float_funcs(prop, nullptr, "rna_RigidBodyCon_breaking_threshold_set", nullptr);
   RNA_def_property_ui_text(prop,
                            "Breaking Threshold",
@@ -1307,9 +1305,9 @@ static void rna_def_rigidbody_constraint(BlenderRNA *brna)
 
   prop = RNA_def_property(srna, "solver_iterations", PROP_INT, PROP_NONE);
   RNA_def_property_int_sdna(prop, nullptr, "num_solver_iterations");
-  RNA_def_property_range(prop, 1, 1000);
-  RNA_def_property_ui_range(prop, 1, 100, 1, -1);
-  RNA_def_property_int_default(prop, 10);
+  RNA_def_property_range(*prop, 1, 1000);
+  RNA_def_property_ui_range(*prop, 1, 100, 1, -1);
+  RNA_def_property_int_default(*prop, 10);
   RNA_def_property_int_funcs(prop, nullptr, "rna_RigidBodyCon_num_solver_iterations_set", nullptr);
   RNA_def_property_ui_text(
       prop,
@@ -1393,114 +1391,114 @@ static void rna_def_rigidbody_constraint(BlenderRNA *brna)
 
   prop = RNA_def_property(srna, "limit_lin_x_lower", PROP_FLOAT, PROP_UNIT_LENGTH);
   RNA_def_property_float_sdna(prop, nullptr, "limit_lin_x_lower");
-  RNA_def_property_float_default(prop, -1.0f);
+  RNA_def_property_float_default(*prop, -1.0f);
   RNA_def_property_ui_text(prop, "Lower X Limit", "Lower limit of X axis translation");
   RNA_def_property_update(prop, NC_OBJECT | ND_DRAW, "rna_RigidBodyOb_reset");
 
   prop = RNA_def_property(srna, "limit_lin_x_upper", PROP_FLOAT, PROP_UNIT_LENGTH);
   RNA_def_property_float_sdna(prop, nullptr, "limit_lin_x_upper");
-  RNA_def_property_float_default(prop, 1.0f);
+  RNA_def_property_float_default(*prop, 1.0f);
   RNA_def_property_ui_text(prop, "Upper X Limit", "Upper limit of X axis translation");
   RNA_def_property_update(prop, NC_OBJECT | ND_DRAW, "rna_RigidBodyOb_reset");
 
   prop = RNA_def_property(srna, "limit_lin_y_lower", PROP_FLOAT, PROP_UNIT_LENGTH);
   RNA_def_property_float_sdna(prop, nullptr, "limit_lin_y_lower");
-  RNA_def_property_float_default(prop, -1.0f);
+  RNA_def_property_float_default(*prop, -1.0f);
   RNA_def_property_ui_text(prop, "Lower Y Limit", "Lower limit of Y axis translation");
   RNA_def_property_update(prop, NC_OBJECT | ND_DRAW, "rna_RigidBodyOb_reset");
 
   prop = RNA_def_property(srna, "limit_lin_y_upper", PROP_FLOAT, PROP_UNIT_LENGTH);
   RNA_def_property_float_sdna(prop, nullptr, "limit_lin_y_upper");
-  RNA_def_property_float_default(prop, 1.0f);
+  RNA_def_property_float_default(*prop, 1.0f);
   RNA_def_property_ui_text(prop, "Upper Y Limit", "Upper limit of Y axis translation");
   RNA_def_property_update(prop, NC_OBJECT | ND_DRAW, "rna_RigidBodyOb_reset");
 
   prop = RNA_def_property(srna, "limit_lin_z_lower", PROP_FLOAT, PROP_UNIT_LENGTH);
   RNA_def_property_float_sdna(prop, nullptr, "limit_lin_z_lower");
-  RNA_def_property_float_default(prop, -1.0f);
+  RNA_def_property_float_default(*prop, -1.0f);
   RNA_def_property_ui_text(prop, "Lower Z Limit", "Lower limit of Z axis translation");
   RNA_def_property_update(prop, NC_OBJECT | ND_DRAW, "rna_RigidBodyOb_reset");
 
   prop = RNA_def_property(srna, "limit_lin_z_upper", PROP_FLOAT, PROP_UNIT_LENGTH);
   RNA_def_property_float_sdna(prop, nullptr, "limit_lin_z_upper");
-  RNA_def_property_float_default(prop, 1.0f);
+  RNA_def_property_float_default(*prop, 1.0f);
   RNA_def_property_ui_text(prop, "Upper Z Limit", "Upper limit of Z axis translation");
   RNA_def_property_update(prop, NC_OBJECT | ND_DRAW, "rna_RigidBodyOb_reset");
 
   prop = RNA_def_property(srna, "limit_ang_x_lower", PROP_FLOAT, PROP_ANGLE);
   RNA_def_property_float_sdna(prop, nullptr, "limit_ang_x_lower");
-  RNA_def_property_range(prop, -M_PI * 2, M_PI * 2);
-  RNA_def_property_float_default(prop, -M_PI_4);
+  RNA_def_property_range(*prop, -M_PI * 2, M_PI * 2);
+  RNA_def_property_float_default(*prop, -M_PI_4);
   RNA_def_property_ui_text(prop, "Lower X Angle Limit", "Lower limit of X axis rotation");
   RNA_def_property_update(prop, NC_OBJECT | ND_DRAW, "rna_RigidBodyOb_reset");
 
   prop = RNA_def_property(srna, "limit_ang_x_upper", PROP_FLOAT, PROP_ANGLE);
   RNA_def_property_float_sdna(prop, nullptr, "limit_ang_x_upper");
-  RNA_def_property_range(prop, -M_PI * 2, M_PI * 2);
-  RNA_def_property_float_default(prop, M_PI_4);
+  RNA_def_property_range(*prop, -M_PI * 2, M_PI * 2);
+  RNA_def_property_float_default(*prop, M_PI_4);
   RNA_def_property_ui_text(prop, "Upper X Angle Limit", "Upper limit of X axis rotation");
   RNA_def_property_update(prop, NC_OBJECT | ND_DRAW, "rna_RigidBodyOb_reset");
 
   prop = RNA_def_property(srna, "limit_ang_y_lower", PROP_FLOAT, PROP_ANGLE);
   RNA_def_property_float_sdna(prop, nullptr, "limit_ang_y_lower");
-  RNA_def_property_range(prop, -M_PI * 2, M_PI * 2);
-  RNA_def_property_float_default(prop, -M_PI_4);
+  RNA_def_property_range(*prop, -M_PI * 2, M_PI * 2);
+  RNA_def_property_float_default(*prop, -M_PI_4);
   RNA_def_property_ui_text(prop, "Lower Y Angle Limit", "Lower limit of Y axis rotation");
   RNA_def_property_update(prop, NC_OBJECT | ND_DRAW, "rna_RigidBodyOb_reset");
 
   prop = RNA_def_property(srna, "limit_ang_y_upper", PROP_FLOAT, PROP_ANGLE);
   RNA_def_property_float_sdna(prop, nullptr, "limit_ang_y_upper");
-  RNA_def_property_range(prop, -M_PI * 2, M_PI * 2);
-  RNA_def_property_float_default(prop, M_PI_4);
+  RNA_def_property_range(*prop, -M_PI * 2, M_PI * 2);
+  RNA_def_property_float_default(*prop, M_PI_4);
   RNA_def_property_ui_text(prop, "Upper Y Angle Limit", "Upper limit of Y axis rotation");
   RNA_def_property_update(prop, NC_OBJECT | ND_DRAW, "rna_RigidBodyOb_reset");
 
   prop = RNA_def_property(srna, "limit_ang_z_lower", PROP_FLOAT, PROP_ANGLE);
   RNA_def_property_float_sdna(prop, nullptr, "limit_ang_z_lower");
-  RNA_def_property_range(prop, -M_PI * 2, M_PI * 2);
-  RNA_def_property_float_default(prop, -M_PI_4);
+  RNA_def_property_range(*prop, -M_PI * 2, M_PI * 2);
+  RNA_def_property_float_default(*prop, -M_PI_4);
   RNA_def_property_ui_text(prop, "Lower Z Angle Limit", "Lower limit of Z axis rotation");
   RNA_def_property_update(prop, NC_OBJECT | ND_DRAW, "rna_RigidBodyOb_reset");
 
   prop = RNA_def_property(srna, "limit_ang_z_upper", PROP_FLOAT, PROP_ANGLE);
   RNA_def_property_float_sdna(prop, nullptr, "limit_ang_z_upper");
-  RNA_def_property_range(prop, -M_PI * 2, M_PI * 2);
-  RNA_def_property_float_default(prop, M_PI_4);
+  RNA_def_property_range(*prop, -M_PI * 2, M_PI * 2);
+  RNA_def_property_float_default(*prop, M_PI_4);
   RNA_def_property_ui_text(prop, "Upper Z Angle Limit", "Upper limit of Z axis rotation");
   RNA_def_property_update(prop, NC_OBJECT | ND_DRAW, "rna_RigidBodyOb_reset");
 
   prop = RNA_def_property(srna, "spring_stiffness_x", PROP_FLOAT, PROP_NONE);
   RNA_def_property_float_sdna(prop, nullptr, "spring_stiffness_x");
-  RNA_def_property_range(prop, 0.0f, FLT_MAX);
-  RNA_def_property_ui_range(prop, 0.0f, 100.0f, 1, 3);
-  RNA_def_property_float_default(prop, 10.0f);
+  RNA_def_property_range(*prop, 0.0f, FLT_MAX);
+  RNA_def_property_ui_range(*prop, 0.0f, 100.0f, 1, 3);
+  RNA_def_property_float_default(*prop, 10.0f);
   RNA_def_property_float_funcs(prop, nullptr, "rna_RigidBodyCon_spring_stiffness_x_set", nullptr);
   RNA_def_property_ui_text(prop, "X Axis Stiffness", "Stiffness on the X axis");
   RNA_def_property_update(prop, NC_OBJECT, "rna_RigidBodyOb_reset");
 
   prop = RNA_def_property(srna, "spring_stiffness_y", PROP_FLOAT, PROP_NONE);
   RNA_def_property_float_sdna(prop, nullptr, "spring_stiffness_y");
-  RNA_def_property_range(prop, 0.0f, FLT_MAX);
-  RNA_def_property_ui_range(prop, 0.0f, 100.0f, 1, 3);
-  RNA_def_property_float_default(prop, 10.0f);
+  RNA_def_property_range(*prop, 0.0f, FLT_MAX);
+  RNA_def_property_ui_range(*prop, 0.0f, 100.0f, 1, 3);
+  RNA_def_property_float_default(*prop, 10.0f);
   RNA_def_property_float_funcs(prop, nullptr, "rna_RigidBodyCon_spring_stiffness_y_set", nullptr);
   RNA_def_property_ui_text(prop, "Y Axis Stiffness", "Stiffness on the Y axis");
   RNA_def_property_update(prop, NC_OBJECT, "rna_RigidBodyOb_reset");
 
   prop = RNA_def_property(srna, "spring_stiffness_z", PROP_FLOAT, PROP_NONE);
   RNA_def_property_float_sdna(prop, nullptr, "spring_stiffness_z");
-  RNA_def_property_range(prop, 0.0f, FLT_MAX);
-  RNA_def_property_ui_range(prop, 0.0f, 100.0f, 1, 3);
-  RNA_def_property_float_default(prop, 10.0f);
+  RNA_def_property_range(*prop, 0.0f, FLT_MAX);
+  RNA_def_property_ui_range(*prop, 0.0f, 100.0f, 1, 3);
+  RNA_def_property_float_default(*prop, 10.0f);
   RNA_def_property_float_funcs(prop, nullptr, "rna_RigidBodyCon_spring_stiffness_z_set", nullptr);
   RNA_def_property_ui_text(prop, "Z Axis Stiffness", "Stiffness on the Z axis");
   RNA_def_property_update(prop, NC_OBJECT, "rna_RigidBodyOb_reset");
 
   prop = RNA_def_property(srna, "spring_stiffness_ang_x", PROP_FLOAT, PROP_NONE);
   RNA_def_property_float_sdna(prop, nullptr, "spring_stiffness_ang_x");
-  RNA_def_property_range(prop, 0.0f, FLT_MAX);
-  RNA_def_property_ui_range(prop, 0.0f, 100.0f, 1, 3);
-  RNA_def_property_float_default(prop, 10.0f);
+  RNA_def_property_range(*prop, 0.0f, FLT_MAX);
+  RNA_def_property_ui_range(*prop, 0.0f, 100.0f, 1, 3);
+  RNA_def_property_float_default(*prop, 10.0f);
   RNA_def_property_float_funcs(
       prop, nullptr, "rna_RigidBodyCon_spring_stiffness_ang_x_set", nullptr);
   RNA_def_property_ui_text(prop, "X Angle Stiffness", "Stiffness on the X rotational axis");
@@ -1508,9 +1506,9 @@ static void rna_def_rigidbody_constraint(BlenderRNA *brna)
 
   prop = RNA_def_property(srna, "spring_stiffness_ang_y", PROP_FLOAT, PROP_NONE);
   RNA_def_property_float_sdna(prop, nullptr, "spring_stiffness_ang_y");
-  RNA_def_property_range(prop, 0.0f, FLT_MAX);
-  RNA_def_property_ui_range(prop, 0.0f, 100.0f, 1, 3);
-  RNA_def_property_float_default(prop, 10.0f);
+  RNA_def_property_range(*prop, 0.0f, FLT_MAX);
+  RNA_def_property_ui_range(*prop, 0.0f, 100.0f, 1, 3);
+  RNA_def_property_float_default(*prop, 10.0f);
   RNA_def_property_float_funcs(
       prop, nullptr, "rna_RigidBodyCon_spring_stiffness_ang_y_set", nullptr);
   RNA_def_property_ui_text(prop, "Y Angle Stiffness", "Stiffness on the Y rotational axis");
@@ -1518,9 +1516,9 @@ static void rna_def_rigidbody_constraint(BlenderRNA *brna)
 
   prop = RNA_def_property(srna, "spring_stiffness_ang_z", PROP_FLOAT, PROP_NONE);
   RNA_def_property_float_sdna(prop, nullptr, "spring_stiffness_ang_z");
-  RNA_def_property_range(prop, 0.0f, FLT_MAX);
-  RNA_def_property_ui_range(prop, 0.0f, 100.0f, 1, 3);
-  RNA_def_property_float_default(prop, 10.0f);
+  RNA_def_property_range(*prop, 0.0f, FLT_MAX);
+  RNA_def_property_ui_range(*prop, 0.0f, 100.0f, 1, 3);
+  RNA_def_property_float_default(*prop, 10.0f);
   RNA_def_property_float_funcs(
       prop, nullptr, "rna_RigidBodyCon_spring_stiffness_ang_z_set", nullptr);
   RNA_def_property_ui_text(prop, "Z Angle Stiffness", "Stiffness on the Z rotational axis");
@@ -1528,32 +1526,32 @@ static void rna_def_rigidbody_constraint(BlenderRNA *brna)
 
   prop = RNA_def_property(srna, "spring_damping_x", PROP_FLOAT, PROP_NONE);
   RNA_def_property_float_sdna(prop, nullptr, "spring_damping_x");
-  RNA_def_property_range(prop, 0.0f, FLT_MAX);
-  RNA_def_property_float_default(prop, 0.5f);
+  RNA_def_property_range(*prop, 0.0f, FLT_MAX);
+  RNA_def_property_float_default(*prop, 0.5f);
   RNA_def_property_float_funcs(prop, nullptr, "rna_RigidBodyCon_spring_damping_x_set", nullptr);
   RNA_def_property_ui_text(prop, "Damping X", "Damping on the X axis");
   RNA_def_property_update(prop, NC_OBJECT, "rna_RigidBodyOb_reset");
 
   prop = RNA_def_property(srna, "spring_damping_y", PROP_FLOAT, PROP_NONE);
   RNA_def_property_float_sdna(prop, nullptr, "spring_damping_y");
-  RNA_def_property_range(prop, 0.0f, FLT_MAX);
-  RNA_def_property_float_default(prop, 0.5f);
+  RNA_def_property_range(*prop, 0.0f, FLT_MAX);
+  RNA_def_property_float_default(*prop, 0.5f);
   RNA_def_property_float_funcs(prop, nullptr, "rna_RigidBodyCon_spring_damping_y_set", nullptr);
   RNA_def_property_ui_text(prop, "Damping Y", "Damping on the Y axis");
   RNA_def_property_update(prop, NC_OBJECT, "rna_RigidBodyOb_reset");
 
   prop = RNA_def_property(srna, "spring_damping_z", PROP_FLOAT, PROP_NONE);
   RNA_def_property_float_sdna(prop, nullptr, "spring_damping_z");
-  RNA_def_property_range(prop, 0.0f, FLT_MAX);
-  RNA_def_property_float_default(prop, 0.5f);
+  RNA_def_property_range(*prop, 0.0f, FLT_MAX);
+  RNA_def_property_float_default(*prop, 0.5f);
   RNA_def_property_float_funcs(prop, nullptr, "rna_RigidBodyCon_spring_damping_z_set", nullptr);
   RNA_def_property_ui_text(prop, "Damping Z", "Damping on the Z axis");
   RNA_def_property_update(prop, NC_OBJECT, "rna_RigidBodyOb_reset");
 
   prop = RNA_def_property(srna, "spring_damping_ang_x", PROP_FLOAT, PROP_NONE);
   RNA_def_property_float_sdna(prop, nullptr, "spring_damping_ang_x");
-  RNA_def_property_range(prop, 0.0f, FLT_MAX);
-  RNA_def_property_float_default(prop, 0.5f);
+  RNA_def_property_range(*prop, 0.0f, FLT_MAX);
+  RNA_def_property_float_default(*prop, 0.5f);
   RNA_def_property_float_funcs(
       prop, nullptr, "rna_RigidBodyCon_spring_damping_ang_x_set", nullptr);
   RNA_def_property_ui_text(prop, "Damping X Angle", "Damping on the X rotational axis");
@@ -1561,8 +1559,8 @@ static void rna_def_rigidbody_constraint(BlenderRNA *brna)
 
   prop = RNA_def_property(srna, "spring_damping_ang_y", PROP_FLOAT, PROP_NONE);
   RNA_def_property_float_sdna(prop, nullptr, "spring_damping_ang_y");
-  RNA_def_property_range(prop, 0.0f, FLT_MAX);
-  RNA_def_property_float_default(prop, 0.5f);
+  RNA_def_property_range(*prop, 0.0f, FLT_MAX);
+  RNA_def_property_float_default(*prop, 0.5f);
   RNA_def_property_float_funcs(
       prop, nullptr, "rna_RigidBodyCon_spring_damping_ang_y_set", nullptr);
   RNA_def_property_ui_text(prop, "Damping Y Angle", "Damping on the Y rotational axis");
@@ -1570,8 +1568,8 @@ static void rna_def_rigidbody_constraint(BlenderRNA *brna)
 
   prop = RNA_def_property(srna, "spring_damping_ang_z", PROP_FLOAT, PROP_NONE);
   RNA_def_property_float_sdna(prop, nullptr, "spring_damping_ang_z");
-  RNA_def_property_range(prop, 0.0f, FLT_MAX);
-  RNA_def_property_float_default(prop, 0.5f);
+  RNA_def_property_range(*prop, 0.0f, FLT_MAX);
+  RNA_def_property_float_default(*prop, 0.5f);
   RNA_def_property_float_funcs(
       prop, nullptr, "rna_RigidBodyCon_spring_damping_ang_z_set", nullptr);
   RNA_def_property_ui_text(prop, "Damping Z Angle", "Damping on the Z rotational axis");
@@ -1579,9 +1577,9 @@ static void rna_def_rigidbody_constraint(BlenderRNA *brna)
 
   prop = RNA_def_property(srna, "motor_lin_target_velocity", PROP_FLOAT, PROP_UNIT_VELOCITY);
   RNA_def_property_float_sdna(prop, nullptr, "motor_lin_target_velocity");
-  RNA_def_property_range(prop, -FLT_MAX, FLT_MAX);
-  RNA_def_property_ui_range(prop, -100.0f, 100.0f, 1, 3);
-  RNA_def_property_float_default(prop, 1.0f);
+  RNA_def_property_range(*prop, -FLT_MAX, FLT_MAX);
+  RNA_def_property_ui_range(*prop, -100.0f, 100.0f, 1, 3);
+  RNA_def_property_float_default(*prop, 1.0f);
   RNA_def_property_float_funcs(
       prop, nullptr, "rna_RigidBodyCon_motor_lin_target_velocity_set", nullptr);
   RNA_def_property_ui_text(prop, "Target Velocity", "Target linear motor velocity");
@@ -1589,9 +1587,9 @@ static void rna_def_rigidbody_constraint(BlenderRNA *brna)
 
   prop = RNA_def_property(srna, "motor_lin_max_impulse", PROP_FLOAT, PROP_NONE);
   RNA_def_property_float_sdna(prop, nullptr, "motor_lin_max_impulse");
-  RNA_def_property_range(prop, 0.0f, FLT_MAX);
-  RNA_def_property_ui_range(prop, 0.0f, 100.0f, 1, 3);
-  RNA_def_property_float_default(prop, 1.0f);
+  RNA_def_property_range(*prop, 0.0f, FLT_MAX);
+  RNA_def_property_ui_range(*prop, 0.0f, 100.0f, 1, 3);
+  RNA_def_property_float_default(*prop, 1.0f);
   RNA_def_property_float_funcs(
       prop, nullptr, "rna_RigidBodyCon_motor_lin_max_impulse_set", nullptr);
   RNA_def_property_ui_text(prop, "Max Impulse", "Maximum linear motor impulse");
@@ -1599,9 +1597,9 @@ static void rna_def_rigidbody_constraint(BlenderRNA *brna)
 
   prop = RNA_def_property(srna, "motor_ang_target_velocity", PROP_FLOAT, PROP_NONE);
   RNA_def_property_float_sdna(prop, nullptr, "motor_ang_target_velocity");
-  RNA_def_property_range(prop, -FLT_MAX, FLT_MAX);
-  RNA_def_property_ui_range(prop, -100.0f, 100.0f, 1, 3);
-  RNA_def_property_float_default(prop, 1.0f);
+  RNA_def_property_range(*prop, -FLT_MAX, FLT_MAX);
+  RNA_def_property_ui_range(*prop, -100.0f, 100.0f, 1, 3);
+  RNA_def_property_float_default(*prop, 1.0f);
   RNA_def_property_float_funcs(
       prop, nullptr, "rna_RigidBodyCon_motor_ang_target_velocity_set", nullptr);
   RNA_def_property_ui_text(prop, "Target Velocity", "Target angular motor velocity");
@@ -1609,9 +1607,9 @@ static void rna_def_rigidbody_constraint(BlenderRNA *brna)
 
   prop = RNA_def_property(srna, "motor_ang_max_impulse", PROP_FLOAT, PROP_NONE);
   RNA_def_property_float_sdna(prop, nullptr, "motor_ang_max_impulse");
-  RNA_def_property_range(prop, 0.0f, FLT_MAX);
-  RNA_def_property_ui_range(prop, 0.0f, 100.0f, 1, 3);
-  RNA_def_property_float_default(prop, 1.0f);
+  RNA_def_property_range(*prop, 0.0f, FLT_MAX);
+  RNA_def_property_ui_range(*prop, 0.0f, 100.0f, 1, 3);
+  RNA_def_property_float_default(*prop, 1.0f);
   RNA_def_property_float_funcs(
       prop, nullptr, "rna_RigidBodyCon_motor_ang_max_impulse_set", nullptr);
   RNA_def_property_ui_text(prop, "Max Impulse", "Maximum angular motor impulse");

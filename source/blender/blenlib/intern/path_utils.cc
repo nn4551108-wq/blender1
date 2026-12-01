@@ -935,7 +935,7 @@ bool BLI_path_parent_dir_until_exists(char *path)
  *
  * \return true if a frame sequence range was found.
  */
-static bool path_frame_chars_find_range(const char *path, int *r_char_start, int *r_char_end)
+static bool path_frame_chars_find_range(const char *path, int &r_char_start, int &r_char_end)
 {
   uint ch_sta, ch_end, i;
   /* Insert current frame: `file###` -> `file001`. */
@@ -957,13 +957,13 @@ static bool path_frame_chars_find_range(const char *path, int *r_char_start, int
   }
 
   if (ch_end) {
-    *r_char_start = ch_sta;
-    *r_char_end = ch_end;
+    r_char_start = ch_sta;
+    r_char_end = ch_end;
     return true;
   }
 
-  *r_char_start = -1;
-  *r_char_end = -1;
+  r_char_start = -1;
+  r_char_end = -1;
   return false;
 }
 
@@ -1000,7 +1000,7 @@ bool BLI_path_frame(MutableCStr path, int frame, int digits)
     return false;
   }
 
-  if (path_frame_chars_find_range(path.data(), &ch_sta, &ch_end)) {
+  if (path_frame_chars_find_range(path.data(), ch_sta, ch_end)) {
     char frame_str[FILENAME_FRAME_CHARS_MAX + 1]; /* One for null. */
     const int ch_span = std::min(ch_end - ch_sta, FILENAME_FRAME_CHARS_MAX);
     SNPRINTF(frame_str, "%.*d", ch_span, frame);
@@ -1020,7 +1020,7 @@ bool BLI_path_frame_range(MutableCStr path, int sta, int end, int digits)
     return false;
   }
 
-  if (path_frame_chars_find_range(path.data(), &ch_sta, &ch_end)) {
+  if (path_frame_chars_find_range(path.data(), ch_sta, ch_end)) {
     char frame_str[(FILENAME_FRAME_CHARS_MAX * 2) + 1 + 1]; /* One for null, one for the '-' */
     const int ch_span = std::min(ch_end - ch_sta, FILENAME_FRAME_CHARS_MAX);
     SNPRINTF(frame_str, "%.*d-%.*d", ch_span, sta, ch_span, end);
@@ -1066,7 +1066,7 @@ bool BLI_path_frame_get(const char *path, int *r_frame, int *r_digits_len)
   return true;
 }
 
-void BLI_path_frame_strip(char *path, MutableCStr r_ext)
+void BLI_path_frame_strip(const char *path, MutableCStr r_ext)
 {
   BLI_string_debug_size(r_ext);
   r_ext[0] = '\0';
@@ -1074,7 +1074,7 @@ void BLI_path_frame_strip(char *path, MutableCStr r_ext)
     return;
   }
 
-  char *file = const_cast<char *>(BLI_path_basename(path));
+  const char *file = const_cast<char *>(BLI_path_basename(path));
   char *file_ext = const_cast<char *>(BLI_path_extension_or_end(file));
   STRNCPY(r_ext, file_ext);
 
@@ -1108,7 +1108,7 @@ void BLI_path_frame_strip(char *path, MutableCStr r_ext)
 bool BLI_path_frame_check_chars(const char *path)
 {
   int ch_sta_dummy, ch_end_dummy;
-  return path_frame_chars_find_range(path, &ch_sta_dummy, &ch_end_dummy);
+  return path_frame_chars_find_range(path, ch_sta_dummy, ch_end_dummy);
 }
 
 void BLI_path_to_display_name(MutableCStr display_name, const char *name)
@@ -1576,7 +1576,7 @@ bool BLI_path_extension_replace(MutableCStr path, const char *ext)
   return true;
 }
 
-bool BLI_path_extension_strip(char *path)
+bool BLI_path_extension_strip(const char *path)
 {
   char *path_ext = const_cast<char *>(BLI_path_extension(path));
   if (path_ext == nullptr) {
@@ -1837,8 +1837,8 @@ const char *BLI_path_basename(const char *path)
 
 static bool path_name_at_index_forward(const char *__restrict path,
                                        const int index,
-                                       int *__restrict r_offset,
-                                       int *__restrict r_len)
+                                       int &r_offset,
+                                       int &r_len)
 {
   BLI_assert(index >= 0);
   int index_step = 0;
@@ -1852,8 +1852,8 @@ static bool path_name_at_index_forward(const char *__restrict path,
         /* Skip `/./` (behave as if they don't exist). */
         if (!((i - prev == 1) && (prev != 0) && (path[prev] == '.'))) {
           if (index_step == index) {
-            *r_offset = prev;
-            *r_len = i - prev;
+            r_offset = prev;
+            r_len = i - prev;
             return true;
           }
           index_step += 1;
@@ -1871,8 +1871,8 @@ static bool path_name_at_index_forward(const char *__restrict path,
 
 static bool path_name_at_index_backward(const char *__restrict path,
                                         const int index,
-                                        int *__restrict r_offset,
-                                        int *__restrict r_len)
+                                        int &r_offset,
+                                        int &r_len)
 {
   /* Negative number, reverse where -1 is the last element. */
   BLI_assert(index < 0);
@@ -1887,8 +1887,8 @@ static bool path_name_at_index_backward(const char *__restrict path,
         /* Skip `/./` (behave as if they don't exist). */
         if (!((prev - i == 1) && (i != 0) && (path[i] == '.'))) {
           if (index_step == index) {
-            *r_offset = i;
-            *r_len = prev - i;
+            r_offset = i;
+            r_len = prev - i;
             return true;
           }
           index_step -= 1;
@@ -1909,8 +1909,8 @@ bool BLI_path_name_at_index(const char *__restrict path,
                             int *__restrict r_offset,
                             int *__restrict r_len)
 {
-  return (index >= 0) ? path_name_at_index_forward(path, index, r_offset, r_len) :
-                        path_name_at_index_backward(path, index, r_offset, r_len);
+  return (index >= 0) ? path_name_at_index_forward(path, index, *r_offset, *r_len) :
+                        path_name_at_index_backward(path, index, *r_offset, *r_len);
 }
 
 bool BLI_path_contains(const char *container_path, const char *containee_path)

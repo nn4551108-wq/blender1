@@ -46,7 +46,7 @@ struct WorkSpaceRuntime {
 /** \name Create, Delete, Initialize
  * \{ */
 
-WorkSpace *BKE_workspace_add(Main *bmain, const char *name);
+WorkSpace &BKE_workspace_add(Main *bmain, const char *name);
 /**
  * Remove \a workspace by freeing itself and its data. This is a higher-level wrapper that
  * calls #workspace_free_data (through #BKE_id_free) to free the workspace data, and frees
@@ -54,29 +54,29 @@ WorkSpace *BKE_workspace_add(Main *bmain, const char *name);
  *
  * Always use this to remove (and free) workspaces. Don't free non-ID workspace members here.
  */
-void BKE_workspace_remove(Main *bmain, WorkSpace *workspace);
+void BKE_workspace_remove(Main *bmain, WorkSpace &workspace);
 
-WorkSpaceInstanceHook *BKE_workspace_instance_hook_create(const Main *bmain, int winid);
-void BKE_workspace_instance_hook_free(const Main *bmain, WorkSpaceInstanceHook *hook);
+WorkSpaceInstanceHook &BKE_workspace_instance_hook_create(const Main &bmain, int winid);
+void BKE_workspace_instance_hook_free(const Main &bmain, const WorkSpaceInstanceHook *hook);
 
 /**
  * Add a new layout to \a workspace for \a screen.
  */
-WorkSpaceLayout *BKE_workspace_layout_add(Main *bmain,
+WorkSpaceLayout &BKE_workspace_layout_add(Main *bmain,
                                           WorkSpace &workspace,
                                           bScreen &screen,
                                           const char *name);
 /**
  * Add a copy of the given \a layout_src to the given \a layout_dst.
  */
-WorkSpaceLayout *BKE_workspace_layout_add_from_layout(Main *bmain,
+WorkSpaceLayout &BKE_workspace_layout_add_from_layout(Main *bmain,
                                                       WorkSpace &workspace_dst,
                                                       const WorkSpaceLayout &layout_src,
                                                       const int id_copy_flags);
 void BKE_workspace_layout_remove(Main *bmain, WorkSpace *workspace, WorkSpaceLayout *layout)
     ATTR_NONNULL();
 
-void BKE_workspace_relations_free(ListBaseT<WorkSpaceDataRelation> *relation_list);
+void BKE_workspace_relations_free(ListBaseT<WorkSpaceDataRelation> &relation_list);
 
 /** \} */
 
@@ -108,9 +108,9 @@ WorkSpaceLayout *BKE_workspace_layout_find_global(const Main *bmain,
  */
 WorkSpaceLayout *BKE_workspace_layout_iter_circular(const WorkSpace *workspace,
                                                     WorkSpaceLayout *start,
-                                                    bool (*callback)(const WorkSpaceLayout *layout,
-                                                                     void *arg),
-                                                    void *arg,
+                                                    bool (*callback)(const WorkSpaceLayout &layout,
+                                                                     const void *arg),
+                                                    const void *arg,
                                                     bool iter_backward);
 
 void BKE_workspace_tool_remove(WorkSpace *workspace, bToolRef *tref) ATTR_NONNULL(1, 2);
@@ -161,16 +161,16 @@ WorkSpaceLayout *BKE_workspace_active_layout_get(const WorkSpaceInstanceHook *ho
  */
 void BKE_workspace_active_layout_set(WorkSpaceInstanceHook *hook,
                                      int winid,
-                                     WorkSpace *workspace,
+                                     WorkSpace &workspace,
                                      WorkSpaceLayout *layout) SETTER_ATTRS;
 bScreen *BKE_workspace_active_screen_get(const WorkSpaceInstanceHook *hook) GETTER_ATTRS;
 void BKE_workspace_active_screen_set(WorkSpaceInstanceHook *hook,
                                      int winid,
-                                     WorkSpace *workspace,
-                                     bScreen *screen) SETTER_ATTRS;
+                                     WorkSpace &workspace,
+                                     const bScreen *screen) SETTER_ATTRS;
 
 const char *BKE_workspace_layout_name_get(const WorkSpaceLayout *layout) GETTER_ATTRS;
-void BKE_workspace_layout_name_set(WorkSpace *workspace,
+void BKE_workspace_layout_name_set(const WorkSpace *workspace,
                                    WorkSpaceLayout *layout,
                                    const char *new_name) ATTR_NONNULL();
 bScreen *BKE_workspace_layout_screen_get(const WorkSpaceLayout *layout) GETTER_ATTRS;
@@ -188,7 +188,7 @@ void BKE_workspace_id_tag_all_visible(Main *bmain, eID_Tag tag) ATTR_NONNULL();
 /**
  * Empty the Workspace status items to clear the status bar.
  */
-void BKE_workspace_status_clear(WorkSpace *workspace);
+void BKE_workspace_status_clear(WorkSpace &workspace);
 
 #undef GETTER_ATTRS
 #undef SETTER_ATTRS

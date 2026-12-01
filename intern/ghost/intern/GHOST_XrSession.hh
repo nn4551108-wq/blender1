@@ -34,7 +34,7 @@ class GHOST_XrSession {
   LifeExpectancy handleStateChangeEvent(const XrEventDataSessionStateChanged &lifecycle);
 
   bool isRunning() const;
-  void getRuntimeName(char *r_runtime_name);
+  void getRuntimeName(char *r_runtime_name) const;
   bool needsUpsideDownDrawing() const;
 
   void unbindGraphicsContext(); /* Public so context can ensure it's unbound as needed. */
@@ -116,7 +116,7 @@ class GHOST_XrSession {
                 uint32_t view_idx,
                 void *draw_customdata);
   void beginFrameDrawing();
-  void endFrameDrawing(std::vector<XrCompositionLayerBaseHeader *> &layers);
+  void endFrameDrawing(const std::vector<XrCompositionLayerBaseHeader *> &layers);
 
   /** Meta Quest Passthrough. */
   void enablePassthrough();

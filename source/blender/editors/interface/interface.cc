@@ -103,16 +103,16 @@ static void def_but_rna__menu_type(bContext * /*C*/, Layout *layout, void *but_p
  * `blah_blah()` internal function.
  */
 
-static void but_free(const bContext *C, Button *but);
+static void but_free(const bContext *C, Button &but);
 
-static bool but_is_unit_radians_ex(const UnitSettings *unit, const int unit_type)
+static bool but_is_unit_radians_ex(const UnitSettings &unit, const int unit_type)
 {
-  return (unit->system_rotation == USER_UNIT_ROT_RADIANS && unit_type == PROP_UNIT_ROTATION);
+  return (unit.system_rotation == USER_UNIT_ROT_RADIANS && unit_type == PROP_UNIT_ROTATION);
 }
 
-static bool but_is_unit_radians(const Button *but)
+static bool but_is_unit_radians(const Button &but)
 {
-  const UnitSettings *unit = but->block->unit;
+  const UnitSettings &unit = *but.block->unit;
   const int unit_type = button_unit_type_get(but);
 
   return but_is_unit_radians_ex(unit, unit_type);
@@ -122,155 +122,155 @@ static bool but_is_unit_radians(const Button *but)
 /** \name Window Matrix
  * \{ */
 
-void block_to_region_fl(const ARegion *region, const Block *block, float *x, float *y)
+void block_to_region_fl(const ARegion &region, const Block &block, float &x, float &y)
 {
-  const int getsizex = BLI_rcti_size_x(&region->winrct) + 1;
-  const int getsizey = BLI_rcti_size_y(&region->winrct) + 1;
+  const int getsizex = BLI_rcti_size_x(&region.winrct) + 1;
+  const int getsizey = BLI_rcti_size_y(region.winrct) + 1;
 
-  float gx = *x;
-  float gy = *y;
+  float gx = x;
+  float gy = y;
 
-  if (block->panel) {
-    gx += block->panel->ofsx;
-    gy += block->panel->ofsy;
+  if (block.panel) {
+    gx += block.panel->ofsx;
+    gy += block.panel->ofsy;
   }
 
-  *x = float(getsizex) *
-       (0.5f + 0.5f * (gx * block->winmat[0][0] + gy * block->winmat[1][0] + block->winmat[3][0]));
-  *y = float(getsizey) *
-       (0.5f + 0.5f * (gx * block->winmat[0][1] + gy * block->winmat[1][1] + block->winmat[3][1]));
+  x = float(getsizex) *
+      (0.5f + 0.5f * (gx * block.winmat[0][0] + gy * block.winmat[1][0] + block.winmat[3][0]));
+  y = float(getsizey) *
+      (0.5f + 0.5f * (gx * block.winmat[0][1] + gy * block.winmat[1][1] + block.winmat[3][1]));
 }
 
-void block_to_window_fl(const ARegion *region, const Block *block, float *x, float *y)
+void block_to_window_fl(const ARegion &region, const Block &block, float &x, float &y)
 {
   block_to_region_fl(region, block, x, y);
-  *x += region->winrct.xmin;
-  *y += region->winrct.ymin;
+  x += region.winrct.xmin;
+  y += region.winrct.ymin;
 }
 
-void block_to_window(const ARegion *region, const Block *block, int *x, int *y)
+void block_to_window(const ARegion &region, const Block &block, int &x, int &y)
 {
-  float fx = *x;
-  float fy = *y;
+  float fx = x;
+  float fy = y;
 
-  block_to_window_fl(region, block, &fx, &fy);
+  block_to_window_fl(region, block, fx, fy);
 
-  *x = int(lround(fx));
-  *y = int(lround(fy));
+  x = int(lround(fx));
+  y = int(lround(fy));
 }
 
-void block_to_region_rctf(const ARegion *region,
-                          const Block *block,
-                          rctf *rct_dst,
-                          const rctf *rct_src)
+void block_to_region_rctf(const ARegion &region,
+                          const Block &block,
+                          rctf &rct_dst,
+                          const rctf &rct_src)
 {
-  *rct_dst = *rct_src;
-  block_to_region_fl(region, block, &rct_dst->xmin, &rct_dst->ymin);
-  block_to_region_fl(region, block, &rct_dst->xmax, &rct_dst->ymax);
+  rct_dst = rct_src;
+  block_to_region_fl(region, block, rct_dst.xmin, rct_dst.ymin);
+  block_to_region_fl(region, block, rct_dst.xmax, rct_dst.ymax);
 }
 
-void block_to_window_rctf(const ARegion *region,
-                          const Block *block,
-                          rctf *rct_dst,
-                          const rctf *rct_src)
+void block_to_window_rctf(const ARegion &region,
+                          const Block &block,
+                          rctf &rct_dst,
+                          const rctf &rct_src)
 {
-  *rct_dst = *rct_src;
-  block_to_window_fl(region, block, &rct_dst->xmin, &rct_dst->ymin);
-  block_to_window_fl(region, block, &rct_dst->xmax, &rct_dst->ymax);
+  rct_dst = rct_src;
+  block_to_window_fl(region, block, rct_dst.xmin, rct_dst.ymin);
+  block_to_window_fl(region, block, rct_dst.xmax, rct_dst.ymax);
 }
 
-float block_to_window_scale(const ARegion *region, const Block *block)
+float block_to_window_scale(const ARegion &region, const Block &block)
 {
   /* We could have function for this to avoid dummy arg. */
   float min_y = 0, max_y = 1;
   float dummy_x = 0.0f;
-  block_to_window_fl(region, block, &dummy_x, &min_y);
+  block_to_window_fl(region, block, dummy_x, min_y);
   dummy_x = 0.0f;
-  block_to_window_fl(region, block, &dummy_x, &max_y);
+  block_to_window_fl(region, block, dummy_x, max_y);
   return max_y - min_y;
 }
 
-void window_to_block_fl(const ARegion *region, const Block *block, float *x, float *y)
+void window_to_block_fl(const ARegion &region, const Block &block, float &x, float &y)
 {
-  const int getsizex = BLI_rcti_size_x(&region->winrct) + 1;
-  const int getsizey = BLI_rcti_size_y(&region->winrct) + 1;
-  const int sx = region->winrct.xmin;
-  const int sy = region->winrct.ymin;
+  const int getsizex = BLI_rcti_size_x(&region.winrct) + 1;
+  const int getsizey = BLI_rcti_size_y(region.winrct) + 1;
+  const int sx = region.winrct.xmin;
+  const int sy = region.winrct.ymin;
 
-  const float a = 0.5f * float(getsizex) * block->winmat[0][0];
-  const float b = 0.5f * float(getsizex) * block->winmat[1][0];
-  const float c = 0.5f * float(getsizex) * (1.0f + block->winmat[3][0]);
+  const float a = 0.5f * float(getsizex) * block.winmat[0][0];
+  const float b = 0.5f * float(getsizex) * block.winmat[1][0];
+  const float c = 0.5f * float(getsizex) * (1.0f + block.winmat[3][0]);
 
-  const float d = 0.5f * float(getsizey) * block->winmat[0][1];
-  const float e = 0.5f * float(getsizey) * block->winmat[1][1];
-  const float f = 0.5f * float(getsizey) * (1.0f + block->winmat[3][1]);
+  const float d = 0.5f * float(getsizey) * block.winmat[0][1];
+  const float e = 0.5f * float(getsizey) * block.winmat[1][1];
+  const float f = 0.5f * float(getsizey) * (1.0f + block.winmat[3][1]);
 
-  const float px = *x - sx;
-  const float py = *y - sy;
+  const float px = x - sx;
+  const float py = y - sy;
 
-  *y = (a * (py - f) + d * (c - px)) / (a * e - d * b);
-  *x = (px - b * (*y) - c) / a;
+  y = (a * (py - f) + d * (c - px)) / (a * e - d * b);
+  x = (px - b * (y)-c) / a;
 
-  if (block->panel) {
-    *x -= block->panel->ofsx;
-    *y -= block->panel->ofsy;
+  if (block.panel) {
+    x -= block.panel->ofsx;
+    y -= block.panel->ofsy;
   }
 }
 
-void window_to_block_rctf(const ARegion *region,
-                          const Block *block,
-                          rctf *rct_dst,
-                          const rctf *rct_src)
+void window_to_block_rctf(const ARegion &region,
+                          const Block &block,
+                          rctf &rct_dst,
+                          const rctf &rct_src)
 {
-  *rct_dst = *rct_src;
-  window_to_block_fl(region, block, &rct_dst->xmin, &rct_dst->ymin);
-  window_to_block_fl(region, block, &rct_dst->xmax, &rct_dst->ymax);
+  rct_dst = rct_src;
+  window_to_block_fl(region, block, rct_dst.xmin, rct_dst.ymin);
+  window_to_block_fl(region, block, rct_dst.xmax, rct_dst.ymax);
 }
 
-void window_to_block(const ARegion *region, const Block *block, int *x, int *y)
+void window_to_block(const ARegion &region, const Block &block, int &x, int &y)
 {
-  float fx = *x;
-  float fy = *y;
+  float fx = x;
+  float fy = y;
 
-  window_to_block_fl(region, block, &fx, &fy);
+  window_to_block_fl(region, block, fx, fy);
 
-  *x = int(lround(fx));
-  *y = int(lround(fy));
+  x = int(lround(fx));
+  y = int(lround(fy));
 }
 
-void window_to_region(const ARegion *region, int *x, int *y)
+void window_to_region(const ARegion &region, int &x, int &y)
 {
-  *x -= region->winrct.xmin;
-  *y -= region->winrct.ymin;
+  x -= region.winrct.xmin;
+  y -= region.winrct.ymin;
 }
 
-void window_to_region_rcti(const ARegion *region, rcti *rect_dst, const rcti *rct_src)
+void window_to_region_rcti(const ARegion &region, rcti &rect_dst, const rcti &rct_src)
 {
-  rect_dst->xmin = rct_src->xmin - region->winrct.xmin;
-  rect_dst->xmax = rct_src->xmax - region->winrct.xmin;
-  rect_dst->ymin = rct_src->ymin - region->winrct.ymin;
-  rect_dst->ymax = rct_src->ymax - region->winrct.ymin;
+  rect_dst.xmin = rct_src.xmin - region.winrct.xmin;
+  rect_dst.xmax = rct_src.xmax - region.winrct.xmin;
+  rect_dst.ymin = rct_src.ymin - region.winrct.ymin;
+  rect_dst.ymax = rct_src.ymax - region.winrct.ymin;
 }
 
-void window_to_region_rctf(const ARegion *region, rctf *rect_dst, const rctf *rct_src)
+void window_to_region_rctf(const ARegion &region, rctf &rect_dst, const rctf &rct_src)
 {
-  rect_dst->xmin = rct_src->xmin - region->winrct.xmin;
-  rect_dst->xmax = rct_src->xmax - region->winrct.xmin;
-  rect_dst->ymin = rct_src->ymin - region->winrct.ymin;
-  rect_dst->ymax = rct_src->ymax - region->winrct.ymin;
+  rect_dst.xmin = rct_src.xmin - region.winrct.xmin;
+  rect_dst.xmax = rct_src.xmax - region.winrct.xmin;
+  rect_dst.ymin = rct_src.ymin - region.winrct.ymin;
+  rect_dst.ymax = rct_src.ymax - region.winrct.ymin;
 }
 
-void region_to_window(const ARegion *region, int *x, int *y)
+void region_to_window(const ARegion &region, int &x, int &y)
 {
-  *x += region->winrct.xmin;
-  *y += region->winrct.ymin;
+  x += region.winrct.xmin;
+  y += region.winrct.ymin;
 }
 
 void region_to_window(
-    const ARegion *region, int region_x, int region_y, int *r_window_x, int *r_window_y)
+    const ARegion &region, int region_x, int region_y, int &r_window_x, int &r_window_y)
 {
-  *r_window_x = region_x + region->winrct.xmin;
-  *r_window_y = region_y + region->winrct.ymin;
+  r_window_x = region_x + region.winrct.xmin;
+  r_window_y = region_y + region.winrct.ymin;
 }
 
 int Block::but_index(const Button *but) const
@@ -313,10 +313,10 @@ Button *Block::last_but() const
   return !this->buttons_ptrs.is_empty() ? this->buttons_ptrs.last().get() : nullptr;
 }
 
-static void update_flexible_spacing(const ARegion *region, Block *block)
+static void update_flexible_spacing(const ARegion *region, Block &block)
 {
   int sepr_flex_len = 0;
-  for (const Button &but : block->buttons()) {
+  for (const Button &but : block.buttons()) {
     if (but.type == ButtonType::SeprSpacer) {
       sepr_flex_len++;
     }
@@ -327,7 +327,7 @@ static void update_flexible_spacing(const ARegion *region, Block *block)
   }
 
   rcti rect;
-  button_to_pixelrect(&rect, region, block, block->buttons_ptrs.last().get());
+  button_to_pixelrect(rect, *region, block, block.buttons_ptrs.last().get());
   const float buttons_width = std::ceil(float(rect.xmax) + 8.0f * UI_SCALE_FAC);
   const float region_width = float(region->winx);
 
@@ -337,19 +337,19 @@ static void update_flexible_spacing(const ARegion *region, Block *block)
 
   /* We could get rid of this loop if we agree on a max number of spacer */
   Vector<int, 8> spacers_pos;
-  for (const Button &but : block->buttons()) {
+  for (const Button &but : block.buttons()) {
     if (but.type == ButtonType::SeprSpacer) {
-      button_to_pixelrect(&rect, region, block, &but);
+      button_to_pixelrect(rect, *region, block, &but);
       spacers_pos.append(rect.xmax + int(8.0f * UI_SCALE_FAC));
     }
   }
 
-  const float view_scale_x = view2d_scale_get_x(&region->v2d);
+  const float view_scale_x = view2d_scale_get_x(region->v2d);
   const float segment_width = region_width / float(sepr_flex_len);
   float offset = 0, remaining_space = region_width - buttons_width;
   int i = 0;
-  for (Button &but : block->buttons()) {
-    BLI_rctf_translate(&but.rect, std::floor(offset / view_scale_x), 0.0f);
+  for (Button &but : block.buttons()) {
+    BLI_rctf_translate(but.rect, std::floor(offset / view_scale_x), 0.0f);
     if (but.type == ButtonType::SeprSpacer) {
       /* How much the next block overlap with the current segment */
       int overlap = ((i == sepr_flex_len - 1) ? buttons_width - spacers_pos[i] :
@@ -368,34 +368,34 @@ static void update_flexible_spacing(const ARegion *region, Block *block)
   block_bounds_calc(block);
 }
 
-static void update_window_matrix(const wmWindow *window, const ARegion *region, Block *block)
+static void update_window_matrix(const wmWindow *window, const ARegion *region, Block &block)
 {
   /* window matrix and aspect */
   if (region && region->runtime->visible) {
     /* Get projection matrix which includes View2D translation and zoom. */
-    GPU_matrix_projection_get(block->winmat);
-    block->aspect = 2.0f / fabsf(region->winx * block->winmat[0][0]);
+    GPU_matrix_projection_get(block.winmat);
+    block.aspect = 2.0f / fabsf(region->winx * block.winmat[0][0]);
   }
   else {
     /* No sub-window created yet, for menus for example, so we use the main
      * window instead, since buttons are created there anyway. */
-    const int2 win_size = WM_window_native_pixel_size(window);
+    const int2 win_size = WM_window_native_pixel_size(*window);
     const rcti winrct = {0, win_size[0] - 1, 0, win_size[1] - 1};
 
-    wmGetProjectionMatrix(block->winmat, &winrct);
-    block->aspect = 2.0f / fabsf(win_size[0] * block->winmat[0][0]);
+    wmGetProjectionMatrix(block.winmat, winrct);
+    block.aspect = 2.0f / fabsf(win_size[0] * block.winmat[0][0]);
   }
 }
 
-void region_winrct_get_no_margin(const ARegion *region, rcti *r_rect)
+void region_winrct_get_no_margin(const ARegion &region, rcti &r_rect)
 {
-  Block *block = region->runtime->uiblocks.first();
+  const Block *block = region.runtime->uiblocks.first();
   if (block && (block->flag & BLOCK_LOOP) && (block->flag & BLOCK_PIE_MENU) == 0) {
-    BLI_rcti_rctf_copy_floor(r_rect, &block->rect);
-    BLI_rcti_translate(r_rect, region->winrct.xmin, region->winrct.ymin);
+    BLI_rcti_rctf_copy_floor(r_rect, block->rect);
+    BLI_rcti_translate(r_rect, region.winrct.xmin, region.winrct.ymin);
   }
   else {
-    *r_rect = region->winrct;
+    r_rect = region.winrct;
   }
 }
 
@@ -405,37 +405,37 @@ void region_winrct_get_no_margin(const ARegion *region, rcti *r_rect)
 /** \name Block Calculation
  * \{ */
 
-void block_translate(Block *block, float x, float y)
+void block_translate(Block &block, float x, float y)
 {
-  for (Button &but : block->buttons()) {
-    BLI_rctf_translate(&but.rect, x, y);
+  for (Button &but : block.buttons()) {
+    BLI_rctf_translate(but.rect, x, y);
   }
 
-  BLI_rctf_translate(&block->rect, x, y);
+  BLI_rctf_translate(block.rect, x, y);
 }
 
-static bool but_is_row_alignment_group(const Button *left, const Button *right)
+static bool but_is_row_alignment_group(const Button &left, const Button *right)
 {
-  const bool is_same_align_group = (left->alignnr && (left->alignnr == right->alignnr));
-  return is_same_align_group && (left->rect.xmin < right->rect.xmin);
+  const bool is_same_align_group = (left.alignnr && (left.alignnr == right->alignnr));
+  return is_same_align_group && (left.rect.xmin < right->rect.xmin);
 }
 
-static void block_bounds_calc_text(Block *block, float offset)
+static void block_bounds_calc_text(Block &block, float offset)
 {
-  if (block->buttons_ptrs.is_empty()) {
+  if (block.buttons_ptrs.is_empty()) {
     return;
   }
-  const uiStyle *style = style_get();
+  const uiStyle &style = *style_get();
   std::unique_ptr<Button> *col_bt;
   int i = 0, j, x1addval = offset;
 
-  fontstyle_set(&style->widget);
-  std::unique_ptr<Button> *end = block->buttons_ptrs.end();
+  fontstyle_set(style.widget);
+  const std::unique_ptr<Button> *end = block.buttons_ptrs.end();
 
-  std::unique_ptr<Button> *init_col_bt = block->buttons_ptrs.begin();
+  std::unique_ptr<Button> *init_col_bt = block.buttons_ptrs.begin();
   for (std::unique_ptr<Button> *bt = init_col_bt; bt < end; bt++) {
     if (!ELEM((*bt)->type, ButtonType::Sepr, ButtonType::SeprLine, ButtonType::SeprSpacer)) {
-      j = BLF_width(style->widget.uifont_id, (*bt)->drawstr.c_str(), (*bt)->drawstr.size());
+      j = BLF_width(style.widget.uifont_id, (*bt)->drawstr.c_str(), (*bt)->drawstr.size());
 
       i = std::max(j, i);
     }
@@ -443,11 +443,11 @@ static void block_bounds_calc_text(Block *block, float offset)
     /* Skip all buttons that are in a horizontal alignment group.
      * We don't want to split them apart (but still check the row's width and apply current
      * offsets). */
-    if (bt + 1 < end && but_is_row_alignment_group((*bt).get(), bt[1].get())) {
+    if (bt + 1 < end && but_is_row_alignment_group(*(*bt).get(), bt[1].get())) {
       int width = 0;
       const int alignnr = (*bt)->alignnr;
       for (col_bt = bt; col_bt < end && (*col_bt)->alignnr == alignnr; col_bt++) {
-        width += BLI_rctf_size_x(&(*col_bt)->rect);
+        width += BLI_rctf_size_x((*col_bt)->rect);
         (*col_bt)->rect.xmin += x1addval;
         (*col_bt)->rect.xmax += x1addval;
       }
@@ -461,13 +461,13 @@ static void block_bounds_calc_text(Block *block, float offset)
       /* End of this column, and it's not the last one. */
       for (col_bt = init_col_bt; (col_bt - 1) != bt; col_bt++) {
         (*col_bt)->rect.xmin = x1addval;
-        (*col_bt)->rect.xmax = x1addval + i + block->bounds;
+        (*col_bt)->rect.xmax = x1addval + i + block.bounds;
 
-        button_update((*col_bt).get()); /* clips text again */
+        button_update(*(*col_bt).get()); /* clips text again */
       }
 
       /* And we prepare next column. */
-      x1addval += i + block->bounds;
+      x1addval += i + block.bounds;
       i = 0;
       init_col_bt = col_bt;
     }
@@ -476,7 +476,7 @@ static void block_bounds_calc_text(Block *block, float offset)
   /* Last column. */
   for (col_bt = init_col_bt; col_bt < end; col_bt++) {
     /* Recognize a horizontally arranged alignment group and skip its items. */
-    if ((col_bt + 1 < end) && but_is_row_alignment_group((*col_bt).get(), col_bt[1].get())) {
+    if ((col_bt + 1 < end) && but_is_row_alignment_group(*(*col_bt).get(), col_bt[1].get())) {
       const int alignnr = (*col_bt)->alignnr;
       for (; col_bt < end && (*col_bt)->alignnr == alignnr; col_bt++) {
         /* pass */
@@ -487,49 +487,49 @@ static void block_bounds_calc_text(Block *block, float offset)
     }
 
     (*col_bt)->rect.xmin = x1addval;
-    (*col_bt)->rect.xmax = max_ff(x1addval + i + block->bounds, offset + block->minbounds);
+    (*col_bt)->rect.xmax = max_ff(x1addval + i + block.bounds, offset + block.minbounds);
 
-    button_update((*col_bt).get()); /* clips text again */
+    button_update(*(*col_bt).get()); /* clips text again */
   }
 }
 
-void block_bounds_calc(Block *block)
+void block_bounds_calc(Block &block)
 {
-  if (block->buttons_ptrs.is_empty()) {
-    if (block->panel) {
-      block->rect.xmin = 0.0;
-      block->rect.xmax = block->panel->sizex;
-      block->rect.ymin = 0.0;
-      block->rect.ymax = block->panel->sizey;
+  if (block.buttons_ptrs.is_empty()) {
+    if (block.panel) {
+      block.rect.xmin = 0.0;
+      block.rect.xmax = block.panel->sizex;
+      block.rect.ymin = 0.0;
+      block.rect.ymax = block.panel->sizey;
     }
   }
   else {
 
-    BLI_rctf_init_minmax(&block->rect);
+    BLI_rctf_init_minmax(block.rect);
 
-    for (const Button &bt : block->buttons()) {
-      BLI_rctf_union(&block->rect, &bt.rect);
+    for (const Button &bt : block.buttons()) {
+      BLI_rctf_union(block.rect, bt.rect);
     }
 
-    block->rect.xmin -= block->bounds;
-    block->rect.ymin -= block->bounds;
-    block->rect.xmax += block->bounds;
-    block->rect.ymax += block->bounds;
+    block.rect.xmin -= block.bounds;
+    block.rect.ymin -= block.bounds;
+    block.rect.xmax += block.bounds;
+    block.rect.ymax += block.bounds;
   }
 
-  block->rect.xmax = block->rect.xmin + max_ff(BLI_rctf_size_x(&block->rect), block->minbounds);
+  block.rect.xmax = block.rect.xmin + max_ff(BLI_rctf_size_x(block.rect), block.minbounds);
 
   /* hardcoded exception... but that one is annoying with larger safety */
-  Button *bt = block->first_but();
+  const Button *bt = block.first_but();
   const int xof = ((bt && STRPREFIX(bt->str.c_str(), "ERROR")) ? 10 : 40) * UI_SCALE_FAC;
 
-  block->safety.xmin = block->rect.xmin - xof;
-  block->safety.ymin = block->rect.ymin - xof;
-  block->safety.xmax = block->rect.xmax + xof;
-  block->safety.ymax = block->rect.ymax + xof;
+  block.safety.xmin = block.rect.xmin - xof;
+  block.safety.ymin = block.rect.ymin - xof;
+  block.safety.xmax = block.rect.xmax + xof;
+  block.safety.ymax = block.rect.ymax + xof;
 }
 
-static void block_bounds_calc_centered(wmWindow *window, Block *block)
+static void block_bounds_calc_centered(const wmWindow &window, Block &block)
 {
   /* NOTE: this is used for the splash where window bounds event has not been
    * updated by ghost, get the window bounds from ghost directly */
@@ -539,32 +539,32 @@ static void block_bounds_calc_centered(wmWindow *window, Block *block)
 
   block_bounds_calc(block);
 
-  const int width = BLI_rctf_size_x(&block->rect);
-  const int height = BLI_rctf_size_y(&block->rect);
+  const int width = BLI_rctf_size_x(block.rect);
+  const int height = BLI_rctf_size_y(block.rect);
 
   const int startx = (win_size[0] * 0.5f) - (width * 0.5f);
   const int starty = (win_size[1] * 0.5f) - (height * 0.5f);
 
-  block_translate(block, startx - block->rect.xmin, starty - block->rect.ymin);
+  block_translate(block, startx - block.rect.xmin, starty - block.rect.ymin);
 
   /* now recompute bounds and safety */
   block_bounds_calc(block);
 }
 
-static void block_bounds_calc_post_centered(Block *block)
+static void block_bounds_calc_post_centered(Block &block)
 {
-  const int2 xy(block->handle->region->winrct.xmin, block->handle->region->winrct.ymin);
+  const int2 xy(block.handle->region->winrct.xmin, block.handle->region->winrct.ymin);
   const int margin = int(12.0f * UI_SCALE_FAC);
   block_bounds_calc(block);
-  block_translate(block, xy[0] - block->rect.xmin + margin, xy[1] - block->rect.ymin + margin);
+  block_translate(block, xy[0] - block.rect.xmin + margin, xy[1] - block.rect.ymin + margin);
   block_bounds_calc(block);
 }
 
-static void block_bounds_calc_centered_pie(Block *block)
+static void block_bounds_calc_centered_pie(Block &block)
 {
   const int xy[2] = {
-      int(block->pie_data->pie_center_spawned[0]),
-      int(block->pie_data->pie_center_spawned[1]),
+      int(block.pie_data->pie_center_spawned[0]),
+      int(block.pie_data->pie_center_spawned[1]),
   };
 
   block_translate(block, xy[0], xy[1]);
@@ -573,16 +573,19 @@ static void block_bounds_calc_centered_pie(Block *block)
   block_bounds_calc(block);
 }
 
-static void block_bounds_calc_popup(
-    wmWindow *window, Block *block, BlockBoundsCalc bounds_calc, const int xy[2], int r_xy[2])
+static void block_bounds_calc_popup(const wmWindow &window,
+                                    Block &block,
+                                    BlockBoundsCalc bounds_calc,
+                                    const int xy[2],
+                                    int r_xy[2])
 {
-  const int oldbounds = block->bounds;
+  const int oldbounds = block.bounds;
 
   /* Place the default button under the cursor. */
   if (bounds_calc == BLOCK_BOUNDS_POPUP_MOUSE) {
     if (const Button *but = block_active_default_button_find(block)) {
-      block->bounds_offset[0] = -(but->rect.xmin + 0.8f * BLI_rctf_size_x(&but->rect));
-      block->bounds_offset[1] = -BLI_rctf_cent_y(&but->rect);
+      block.bounds_offset[0] = -(but->rect.xmin + 0.8f * BLI_rctf_size_x(but->rect));
+      block.bounds_offset[1] = -BLI_rctf_cent_y(but->rect);
     }
   }
 
@@ -592,24 +595,24 @@ static void block_bounds_calc_popup(
   /* Clamp to the window size. */
   const int2 win_size = WM_window_native_pixel_size(window);
 
-  int oldwidth = BLI_rctf_size_x(&block->rect);
-  int oldheight = BLI_rctf_size_y(&block->rect);
+  int oldwidth = BLI_rctf_size_x(block.rect);
+  int oldheight = BLI_rctf_size_y(block.rect);
 
   /* first we ensure wide enough text bounds */
   if (bounds_calc == BLOCK_BOUNDS_POPUP_MENU) {
-    if (block->flag & BLOCK_LOOP) {
-      block->bounds = 2.5f * UI_UNIT_X;
-      block_bounds_calc_text(block, block->rect.xmin);
+    if (block.flag & BLOCK_LOOP) {
+      block.bounds = 2.5f * UI_UNIT_X;
+      block_bounds_calc_text(block, block.rect.xmin);
     }
   }
 
   /* next we recompute bounds */
-  block->bounds = oldbounds;
+  block.bounds = oldbounds;
   block_bounds_calc(block);
 
   /* and we adjust the position to fit within window */
-  const int width = BLI_rctf_size_x(&block->rect);
-  const int height = BLI_rctf_size_y(&block->rect);
+  const int width = BLI_rctf_size_x(block.rect);
+  const int height = BLI_rctf_size_y(block.rect);
 
   /* avoid divide by zero below, caused by calling with no UI, but better not crash */
   oldwidth = oldwidth > 0 ? oldwidth : std::max(1, width);
@@ -618,10 +621,9 @@ static void block_bounds_calc_popup(
   /* offset block based on mouse position, user offset is scaled
    * along in case we resized the block in block_bounds_calc_text */
   rcti rect;
-  const int raw_x = rect.xmin = xy[0] + block->rect.xmin +
-                                (block->bounds_offset[0] * width) / oldwidth;
-  int raw_y = rect.ymin = xy[1] + block->rect.ymin +
-                          (block->bounds_offset[1] * height) / oldheight;
+  const int raw_x = rect.xmin = xy[0] + block.rect.xmin +
+                                (block.bounds_offset[0] * width) / oldwidth;
+  int raw_y = rect.ymin = xy[1] + block.rect.ymin + (block.bounds_offset[1] * height) / oldheight;
   rect.xmax = rect.xmin + width;
   rect.ymax = rect.ymin + height;
 
@@ -633,8 +635,8 @@ static void block_bounds_calc_popup(
   rect_bounds.ymax = win_size[1] - UI_POPUP_MENU_TOP;
 
   int ofs_dummy[2];
-  BLI_rcti_clamp(&rect, &rect_bounds, ofs_dummy);
-  block_translate(block, rect.xmin - block->rect.xmin, rect.ymin - block->rect.ymin);
+  BLI_rcti_clamp(rect, rect_bounds, ofs_dummy);
+  block_translate(block, rect.xmin - block.rect.xmin, rect.ymin - block.rect.ymin);
 
   /* now recompute bounds and safety */
   block_bounds_calc(block);
@@ -643,8 +645,8 @@ static void block_bounds_calc_popup(
    * Needed to handle correctly floating panels once they have been dragged around,
    * see #52999. */
   if (r_xy) {
-    r_xy[0] = xy[0] + block->rect.xmin - raw_x;
-    r_xy[1] = xy[1] + block->rect.ymin - raw_y;
+    r_xy[0] = xy[0] + block.rect.xmin - raw_x;
+    r_xy[1] = xy[1] + block.rect.ymin - raw_y;
   }
 }
 
@@ -658,51 +660,51 @@ void block_bounds_set_normal(Block *block, int addval)
   block->bounds_type = BLOCK_BOUNDS;
 }
 
-void block_bounds_set_text(Block *block, int addval)
+void block_bounds_set_text(Block &block, int addval)
 {
-  block->bounds = addval;
-  block->bounds_type = BLOCK_BOUNDS_TEXT;
+  block.bounds = addval;
+  block.bounds_type = BLOCK_BOUNDS_TEXT;
 }
 
-void block_bounds_set_popup(Block *block, int addval, const int bounds_offset[2])
+void block_bounds_set_popup(Block &block, int addval, const int bounds_offset[2])
 {
-  block->bounds = addval;
-  block->bounds_type = BLOCK_BOUNDS_POPUP_MOUSE;
+  block.bounds = addval;
+  block.bounds_type = BLOCK_BOUNDS_POPUP_MOUSE;
   if (bounds_offset != nullptr) {
-    block->bounds_offset[0] = bounds_offset[0];
-    block->bounds_offset[1] = bounds_offset[1];
+    block.bounds_offset[0] = bounds_offset[0];
+    block.bounds_offset[1] = bounds_offset[1];
   }
   else {
-    block->bounds_offset[0] = 0;
-    block->bounds_offset[1] = 0;
+    block.bounds_offset[0] = 0;
+    block.bounds_offset[1] = 0;
   }
 }
 
-void block_bounds_set_menu(Block *block, int addval, const int bounds_offset[2])
+void block_bounds_set_menu(Block &block, int addval, const int bounds_offset[2])
 {
-  block->bounds = addval;
-  block->bounds_type = BLOCK_BOUNDS_POPUP_MENU;
+  block.bounds = addval;
+  block.bounds_type = BLOCK_BOUNDS_POPUP_MENU;
   if (bounds_offset != nullptr) {
-    copy_v2_v2_int(block->bounds_offset, bounds_offset);
+    copy_v2_v2_int(block.bounds_offset, bounds_offset);
   }
   else {
-    zero_v2_int(block->bounds_offset);
+    zero_v2_int(block.bounds_offset);
   }
 }
 
-void block_bounds_set_centered(Block *block, int addval)
+void block_bounds_set_centered(Block &block, int addval)
 {
-  block->bounds = addval;
-  block->bounds_type = BLOCK_BOUNDS_POPUP_CENTER;
+  block.bounds = addval;
+  block.bounds_type = BLOCK_BOUNDS_POPUP_CENTER;
 }
 
-void block_bounds_set_explicit(Block *block, int minx, int miny, int maxx, int maxy)
+void block_bounds_set_explicit(Block &block, int minx, int miny, int maxx, int maxy)
 {
-  block->rect.xmin = minx;
-  block->rect.ymin = miny;
-  block->rect.xmax = maxx;
-  block->rect.ymax = maxy;
-  block->bounds_type = BLOCK_BOUNDS_NONE;
+  block.rect.xmin = minx;
+  block.rect.ymin = miny;
+  block.rect.xmax = maxx;
+  block.rect.ymax = maxy;
+  block.bounds_type = BLOCK_BOUNDS_NONE;
 }
 
 /** \} */
@@ -711,31 +713,31 @@ void block_bounds_set_explicit(Block *block, int minx, int miny, int maxx, int m
 /** \name Button Float Precision
  * \{ */
 
-static float but_get_float_precision(Button *but)
+static float but_get_float_precision(Button &but)
 {
-  if (but->type == ButtonType::Num) {
-    return (static_cast<ButtonNumber *>(but))->precision;
+  if (but.type == ButtonType::Num) {
+    return (static_cast<ButtonNumber *>(&but))->precision;
   }
-  if (but->type == ButtonType::NumSlider) {
-    return (static_cast<ButtonNumberSlider *>(but))->precision;
+  if (but.type == ButtonType::NumSlider) {
+    return (static_cast<ButtonNumberSlider *>(&but))->precision;
   }
   BLI_assert_unreachable();
   return 1.0f;
 }
 
-static float but_get_float_step_size(Button *but)
+static float but_get_float_step_size(Button &but)
 {
-  if (but->type == ButtonType::Num) {
-    return (static_cast<ButtonNumber *>(but))->step_size;
+  if (but.type == ButtonType::Num) {
+    return (static_cast<ButtonNumber *>(&but))->step_size;
   }
-  if (but->type == ButtonType::NumSlider) {
-    return (static_cast<ButtonNumberSlider *>(but))->step_size;
+  if (but.type == ButtonType::NumSlider) {
+    return (static_cast<ButtonNumberSlider *>(&but))->step_size;
   }
   BLI_assert_unreachable();
   return 1.0f;
 }
 
-static bool but_hide_fraction(Button *but, double value)
+static bool but_hide_fraction(Button &but, double value)
 {
   /* Hide the fraction if both the value and the step are exact integers. */
   if (floor(value) == value) {
@@ -757,7 +759,7 @@ static bool but_hide_fraction(Button *but, double value)
   return false;
 }
 
-static int but_calc_float_precision(Button *but, double value)
+static int but_calc_float_precision(Button &but, double value)
 {
   if (but_hide_fraction(but, value)) {
     return 0;
@@ -772,7 +774,7 @@ static int but_calc_float_precision(Button *but, double value)
     prec = 5;
   }
   else if (prec == -1) {
-    prec = (but->hardmax < 10.001f) ? 3 : 2;
+    prec = (but.hardmax < 10.001f) ? 3 : 2;
   }
   else {
     CLAMP(prec, 0, UI_PRECISION_FLOAT_MAX);
@@ -787,20 +789,20 @@ static int but_calc_float_precision(Button *but, double value)
 /** \name Button Matching from Old Block
  * \{ */
 
-bool button_rna_equals(const Button *a, const Button *b)
+bool button_rna_equals(const Button &a, const Button &b)
 {
-  return button_rna_equals_ex(a, &b->rnapoin, b->rnaprop, b->rnaindex);
+  return button_rna_equals_ex(a, b.rnapoin, b.rnaprop, b.rnaindex);
 }
 
-bool button_rna_equals_ex(const Button *but,
-                          const PointerRNA *ptr,
+bool button_rna_equals_ex(const Button &but,
+                          const PointerRNA &ptr,
                           const PropertyRNA *prop,
                           int index)
 {
-  if (but->rnapoin.data != ptr->data) {
+  if (but.rnapoin.data != ptr.data) {
     return false;
   }
-  if (but->rnaprop != prop || but->rnaindex != index) {
+  if (but.rnaprop != prop || but.rnaindex != index) {
     return false;
   }
 
@@ -808,110 +810,110 @@ bool button_rna_equals_ex(const Button *but,
 }
 
 /* NOTE: if `but->poin` is allocated memory for every `uiDefBut*`, things fail. */
-static bool but_equals_old(const Button *but, const Button *oldbut)
+static bool but_equals_old(const Button &but, const Button &oldbut)
 {
-  if (but->type != oldbut->type) {
+  if (but.type != oldbut.type) {
     return false;
   }
 
-  if (but->identity_cmp_func) {
+  if (but.identity_cmp_func) {
     /* If the buttons have their own identity comparator callbacks (and they match), use this to
      * determine equality. */
-    if (but->identity_cmp_func && (but->type == oldbut->type) &&
-        (but->identity_cmp_func == oldbut->identity_cmp_func))
+    if (but.identity_cmp_func && (but.type == oldbut.type) &&
+        (but.identity_cmp_func == oldbut.identity_cmp_func))
     {
       /* Test if the comparison is symmetrical (if a == b then b == a), may help catch some issues.
        */
-      BLI_assert(but->identity_cmp_func(but, oldbut) == but->identity_cmp_func(oldbut, but));
+      BLI_assert(but.identity_cmp_func(but, oldbut) == but.identity_cmp_func(oldbut, but));
 
-      return but->identity_cmp_func(but, oldbut);
+      return but.identity_cmp_func(but, oldbut);
     }
   }
 
   /* various properties are being compared here, hopefully sufficient
    * to catch all cases, but it is simple to add more checks later */
-  if (but->retval != oldbut->retval) {
+  if (but.retval != oldbut.retval) {
     return false;
   }
   if (!button_rna_equals(but, oldbut)) {
     return false;
   }
-  if (but->func != oldbut->func) {
+  if (but.func != oldbut.func) {
     return false;
   }
   /* Compares the contained function pointers. Buttons with different apply functions can be
    * considered to do different things, and as such do not equal each other. */
-  if (but->apply_func.target<void(bContext &)>() != oldbut->apply_func.target<void(bContext &)>())
+  if (but.apply_func.target<void(bContext &)>() != oldbut.apply_func.target<void(bContext &)>()) {
+    return false;
+  }
+  if (but.funcN != oldbut.funcN) {
+    return false;
+  }
+  if (!ELEM(oldbut.func_arg1, &oldbut, but.func_arg1)) {
+    return false;
+  }
+  if (!ELEM(oldbut.func_arg2, &oldbut, but.func_arg2)) {
+    return false;
+  }
+  if (but.block_create_func != oldbut.block_create_func) {
+    return false;
+  }
+  if (!but.funcN &&
+      ((but.poin != oldbut.poin && reinterpret_cast<Button *>(oldbut.poin) != &oldbut) ||
+       (but.pointype != oldbut.pointype)))
   {
     return false;
   }
-  if (but->funcN != oldbut->funcN) {
+  if (but.optype != oldbut.optype) {
     return false;
   }
-  if (!ELEM(oldbut->func_arg1, oldbut, but->func_arg1)) {
-    return false;
-  }
-  if (!ELEM(oldbut->func_arg2, oldbut, but->func_arg2)) {
-    return false;
-  }
-  if (but->block_create_func != oldbut->block_create_func) {
-    return false;
-  }
-  if (!but->funcN &&
-      ((but->poin != oldbut->poin && reinterpret_cast<Button *>(oldbut->poin) != oldbut) ||
-       (but->pointype != oldbut->pointype)))
-  {
-    return false;
-  }
-  if (but->optype != oldbut->optype) {
-    return false;
-  }
-  if (but->dragtype != oldbut->dragtype) {
+  if (but.dragtype != oldbut.dragtype) {
     return false;
   }
 
-  if (but->type == ButtonType::ViewItem) {
-    ButtonViewItem *but_item = static_cast<ButtonViewItem *>(const_cast<Button *>(but));
-    ButtonViewItem *oldbut_item = static_cast<ButtonViewItem *>(const_cast<Button *>(oldbut));
-    if (!but_item->view_item || !oldbut_item->view_item ||
-        !view_item_matches(*but_item->view_item, *oldbut_item->view_item))
+  if (but.type == ButtonType::ViewItem) {
+    const ButtonViewItem &but_item = *static_cast<ButtonViewItem *>(const_cast<Button *>(&but));
+    const ButtonViewItem &oldbut_item = *static_cast<ButtonViewItem *>(
+        const_cast<Button *>(&oldbut));
+    if (!but_item.view_item || !oldbut_item.view_item ||
+        !view_item_matches(*but_item.view_item, *oldbut_item.view_item))
     {
       return false;
     }
   }
 
-  if (but->type == ButtonType::Label) {
-    return static_cast<const ButtonLabel *>(but)->label_type ==
-           static_cast<const ButtonLabel *>(oldbut)->label_type;
+  if (but.type == ButtonType::Label) {
+    return static_cast<const ButtonLabel *>(&but)->label_type ==
+           static_cast<const ButtonLabel *>(&oldbut)->label_type;
   }
 
   return true;
 }
 
-static Button *but_find_old(Block *block_old,
+static Button *but_find_old(const Block &block_old,
                             const Button *but_new,
                             const Set<const Button *> &ignore_old_buttons)
 {
-  for (Button &but : block_old->buttons()) {
-    if (!ignore_old_buttons.contains(&but) && but_equals_old(but_new, &but)) {
+  for (Button &but : block_old.buttons()) {
+    if (!ignore_old_buttons.contains(&but) && but_equals_old(*but_new, but)) {
       return &but;
     }
   }
   return nullptr;
 }
 
-Button *button_find_old(Block *block_old, const Button *but_new)
+Button *button_find_old(const Block &block_old, const Button *but_new)
 {
   return but_find_old(block_old, but_new, {});
 }
 
-static std::optional<int64_t> but_find_old_idx(Block *block_old,
+static std::optional<int64_t> but_find_old_idx(const Block &block_old,
                                                const Button *but_new,
                                                const Set<const Button *> &ignore_old_buttons = {})
 {
   int64_t i = 0;
-  for (const Button &but : block_old->buttons()) {
-    if (!ignore_old_buttons.contains(&but) && but_equals_old(but_new, &but)) {
+  for (const Button &but : block_old.buttons()) {
+    if (!ignore_old_buttons.contains(&but) && but_equals_old(*but_new, but)) {
       return i;
     }
     i++;
@@ -919,41 +921,41 @@ static std::optional<int64_t> but_find_old_idx(Block *block_old,
   return std::nullopt;
 }
 
-Button *button_find_new(Block *block_new, const Button *but_old)
+Button *button_find_new(const Block &block_new, const Button *but_old)
 {
-  for (Button &but : block_new->buttons()) {
-    if (but_equals_old(&but, but_old)) {
+  for (Button &but : block_new.buttons()) {
+    if (but_equals_old(but, *but_old)) {
       return &but;
     }
   }
   return nullptr;
 }
 
-static bool but_extra_icons_equals_old(const ButtonExtraOpIcon *new_extra_icon,
-                                       const ButtonExtraOpIcon *old_extra_icon)
+static bool but_extra_icons_equals_old(const ButtonExtraOpIcon &new_extra_icon,
+                                       const ButtonExtraOpIcon &old_extra_icon)
 {
-  return (new_extra_icon->optype_params->optype == old_extra_icon->optype_params->optype) &&
-         (new_extra_icon->icon == old_extra_icon->icon);
+  return (new_extra_icon.optype_params->optype == old_extra_icon.optype_params->optype) &&
+         (new_extra_icon.icon == old_extra_icon.icon);
 }
 
-static ButtonExtraOpIcon *but_extra_icon_find_old(const ButtonExtraOpIcon *new_extra_icon,
-                                                  const Button *old_but)
+static ButtonExtraOpIcon *but_extra_icon_find_old(const ButtonExtraOpIcon &new_extra_icon,
+                                                  const Button &old_but)
 {
-  for (ButtonExtraOpIcon &op_icon : old_but->extra_op_icons) {
-    if (but_extra_icons_equals_old(new_extra_icon, &op_icon)) {
+  for (ButtonExtraOpIcon &op_icon : old_but.extra_op_icons) {
+    if (but_extra_icons_equals_old(new_extra_icon, op_icon)) {
       return &op_icon;
     }
   }
   return nullptr;
 }
 
-static void but_extra_icons_update_from_old_but(const Button *new_but, const Button *old_but)
+static void but_extra_icons_update_from_old_but(const Button &new_but, const Button &old_but)
 {
   /* Specifically for keeping some state info for the active button. */
-  BLI_assert(old_but->active || old_but->semi_modal_state);
+  BLI_assert(old_but.active || old_but.semi_modal_state);
 
-  for (ButtonExtraOpIcon &new_extra_icon : new_but->extra_op_icons) {
-    ButtonExtraOpIcon *old_extra_icon = but_extra_icon_find_old(&new_extra_icon, old_but);
+  for (ButtonExtraOpIcon &new_extra_icon : new_but.extra_op_icons) {
+    const ButtonExtraOpIcon *old_extra_icon = but_extra_icon_find_old(new_extra_icon, old_but);
     /* Keep the highlighting state, and let handling update it later. */
     if (old_extra_icon) {
       new_extra_icon.highlighted = old_extra_icon->highlighted;
@@ -971,115 +973,115 @@ static void but_extra_icons_update_from_old_but(const Button *new_but, const But
  * \note #Button has ownership of many of its pointers. When the button is freed all these
  * pointers are freed as well, so ownership has to be moved out of \a but in order to free it.
  */
-static void but_update_old_active_from_new(Button *oldbut, Button *but)
+static void but_update_old_active_from_new(Button &oldbut, Button &but)
 {
-  BLI_assert(oldbut->active || oldbut->semi_modal_state);
+  BLI_assert(oldbut.active || oldbut.semi_modal_state);
 
   /* flags from the buttons we want to refresh, may want to add more here... */
   const int64_t flag_copy = BUT_REDALERT | BUT_DISABLED | UI_HAS_ICON | UI_SELECT_DRAW;
   const int drawflag_copy = BUT_HAS_QUICK_TOOLTIP | BUT_NO_TOOLTIP;
 
   /* still stuff needs to be copied */
-  oldbut->rect = but->rect;
-  oldbut->context = but->context; /* set by Layout */
+  oldbut.rect = but.rect;
+  oldbut.context = but.context; /* set by Layout */
 
   /* drawing */
-  oldbut->icon = but->icon;
-  oldbut->iconadd = but->iconadd;
-  oldbut->alignnr = but->alignnr;
-  oldbut->custom_data = but->custom_data;
+  oldbut.icon = but.icon;
+  oldbut.iconadd = but.iconadd;
+  oldbut.alignnr = but.alignnr;
+  oldbut.custom_data = but.custom_data;
 
-  oldbut->text_direction = but->text_direction;
+  oldbut.text_direction = but.text_direction;
 
   /* typically the same pointers, but not on undo/redo */
   /* XXX some menu buttons store button itself in but->poin. Ugly */
-  if (oldbut->poin != reinterpret_cast<char *>(oldbut)) {
-    std::swap(oldbut->poin, but->poin);
-    std::swap(oldbut->func_argN, but->func_argN);
+  if (oldbut.poin != reinterpret_cast<char *>(&oldbut)) {
+    std::swap(oldbut.poin, but.poin);
+    std::swap(oldbut.func_argN, but.func_argN);
   }
 
-  std::swap(oldbut->apply_func, but->apply_func);
+  std::swap(oldbut.apply_func, but.apply_func);
 
-  std::swap(oldbut->pushed_state_func, but->pushed_state_func);
+  std::swap(oldbut.pushed_state_func, but.pushed_state_func);
 
   /* Move tooltip from new to old. */
-  std::swap(oldbut->tip_func, but->tip_func);
-  std::swap(oldbut->tip_arg, but->tip_arg);
-  std::swap(oldbut->tip_custom_func, but->tip_custom_func);
-  std::swap(oldbut->tip_arg_free, but->tip_arg_free);
-  std::swap(oldbut->tip_quick_func, but->tip_quick_func);
+  std::swap(oldbut.tip_func, but.tip_func);
+  std::swap(oldbut.tip_arg, but.tip_arg);
+  std::swap(oldbut.tip_custom_func, but.tip_custom_func);
+  std::swap(oldbut.tip_arg_free, but.tip_arg_free);
+  std::swap(oldbut.tip_quick_func, but.tip_quick_func);
 
-  oldbut->flag = (oldbut->flag & ~flag_copy) | (but->flag & flag_copy);
-  oldbut->drawflag = (oldbut->drawflag & ~drawflag_copy) | (but->drawflag & drawflag_copy);
+  oldbut.flag = (oldbut.flag & ~flag_copy) | (but.flag & flag_copy);
+  oldbut.drawflag = (oldbut.drawflag & ~drawflag_copy) | (but.drawflag & drawflag_copy);
 
   but_extra_icons_update_from_old_but(but, oldbut);
-  std::swap(but->extra_op_icons, oldbut->extra_op_icons);
+  std::swap(but.extra_op_icons, oldbut.extra_op_icons);
 
-  std::swap(but->icon_overlay_text, oldbut->icon_overlay_text);
+  std::swap(but.icon_overlay_text, oldbut.icon_overlay_text);
 
-  if (oldbut->type == ButtonType::SearchMenu) {
-    ButtonSearch *search_oldbut = static_cast<ButtonSearch *>(oldbut),
-                 *search_but = static_cast<ButtonSearch *>(but);
+  if (oldbut.type == ButtonType::SearchMenu) {
+    ButtonSearch *search_oldbut = static_cast<ButtonSearch *>(&oldbut),
+                 *search_but = static_cast<ButtonSearch *>(&but);
 
     std::swap(search_oldbut->arg, search_but->arg);
   }
-  if (oldbut->type == ButtonType::Label) {
-    auto *label_oldbut = static_cast<ButtonLabel *>(oldbut);
-    auto *label_but = static_cast<ButtonLabel *>(but);
-    std::swap(label_oldbut->wrap_cache, label_but->wrap_cache);
-    std::swap(label_oldbut->markdown_cache, label_but->markdown_cache);
-    std::swap(label_oldbut->max_lines, label_but->max_lines);
+  if (oldbut.type == ButtonType::Label) {
+    auto &label_oldbut = static_cast<ButtonLabel &>(oldbut);
+    auto &label_but = static_cast<ButtonLabel &>(but);
+    std::swap(label_oldbut.wrap_cache, label_but.wrap_cache);
+    std::swap(label_oldbut.markdown_cache, label_but.markdown_cache);
+    std::swap(label_oldbut.max_lines, label_but.max_lines);
   }
 
   /* copy hardmin for list rows to prevent 'sticking' highlight to mouse position
    * when scrolling without moving mouse (see #28432) */
-  if (ELEM(oldbut->type, ButtonType::Row, ButtonType::ListRow)) {
-    oldbut->hardmax = but->hardmax;
+  if (ELEM(oldbut.type, ButtonType::Row, ButtonType::ListRow)) {
+    oldbut.hardmax = but.hardmax;
   }
 
-  switch (oldbut->type) {
+  switch (oldbut.type) {
     case ButtonType::Progress: {
-      ButtonProgress *progress_oldbut = static_cast<ButtonProgress *>(oldbut);
-      ButtonProgress *progress_but = static_cast<ButtonProgress *>(but);
-      progress_oldbut->progress_factor = progress_but->progress_factor;
+      ButtonProgress &progress_oldbut = static_cast<ButtonProgress &>(oldbut);
+      const ButtonProgress &progress_but = static_cast<ButtonProgress &>(but);
+      progress_oldbut.progress_factor = progress_but.progress_factor;
       break;
     }
     case ButtonType::SeprLine: {
-      ButtonSeparatorLine *line_oldbut = static_cast<ButtonSeparatorLine *>(oldbut);
-      ButtonSeparatorLine *line_but = static_cast<ButtonSeparatorLine *>(but);
-      line_oldbut->is_vertical = line_but->is_vertical;
+      ButtonSeparatorLine &line_oldbut = static_cast<ButtonSeparatorLine &>(oldbut);
+      const ButtonSeparatorLine &line_but = static_cast<ButtonSeparatorLine &>(but);
+      line_oldbut.is_vertical = line_but.is_vertical;
       break;
     }
     case ButtonType::Label: {
-      ButtonLabel *label_oldbut = static_cast<ButtonLabel *>(oldbut);
-      ButtonLabel *label_but = static_cast<ButtonLabel *>(but);
-      label_oldbut->alpha_factor = label_but->alpha_factor;
+      ButtonLabel &label_oldbut = static_cast<ButtonLabel &>(oldbut);
+      const ButtonLabel &label_but = static_cast<ButtonLabel &>(but);
+      label_oldbut.alpha_factor = label_but.alpha_factor;
       break;
     }
     case ButtonType::Scroll: {
-      ButtonScrollBar *scroll_oldbut = static_cast<ButtonScrollBar *>(oldbut);
-      ButtonScrollBar *scroll_but = static_cast<ButtonScrollBar *>(but);
-      scroll_oldbut->visual_height = scroll_but->visual_height;
+      ButtonScrollBar &scroll_oldbut = static_cast<ButtonScrollBar &>(oldbut);
+      const ButtonScrollBar &scroll_but = static_cast<ButtonScrollBar &>(but);
+      scroll_oldbut.visual_height = scroll_but.visual_height;
       break;
     }
     case ButtonType::Image: {
-      ButtonImage *image_oldbut = static_cast<ButtonImage *>(oldbut);
-      ButtonImage *image_but = static_cast<ButtonImage *>(but);
-      std::swap(image_oldbut->key, image_but->key);
+      ButtonImage &image_oldbut = static_cast<ButtonImage &>(oldbut);
+      ButtonImage &image_but = static_cast<ButtonImage &>(but);
+      std::swap(image_oldbut.key, image_but.key);
       break;
     }
     case ButtonType::ViewItem: {
-      ButtonViewItem *view_item_oldbut = static_cast<ButtonViewItem *>(oldbut);
-      ButtonViewItem *view_item_newbut = static_cast<ButtonViewItem *>(but);
-      view_item_swap_button_pointers(*view_item_newbut->view_item, *view_item_oldbut->view_item);
-      std::swap(view_item_newbut->view_item, view_item_oldbut->view_item);
+      ButtonViewItem &view_item_oldbut = static_cast<ButtonViewItem &>(oldbut);
+      ButtonViewItem &view_item_newbut = static_cast<ButtonViewItem &>(but);
+      view_item_swap_button_pointers(*view_item_newbut.view_item, *view_item_oldbut.view_item);
+      std::swap(view_item_newbut.view_item, view_item_oldbut.view_item);
       break;
     }
     case ButtonType::Text: {
-      ButtonText *text_oldbut = static_cast<ButtonText *>(oldbut);
-      ButtonText *text_newbut = static_cast<ButtonText *>(but);
-      std::swap(text_oldbut->rename_func, text_newbut->rename_func);
-      std::swap(text_oldbut->rename_full_func, text_newbut->rename_full_func);
+      ButtonText &text_oldbut = static_cast<ButtonText &>(oldbut);
+      ButtonText &text_newbut = static_cast<ButtonText &>(but);
+      std::swap(text_oldbut.rename_func, text_newbut.rename_func);
+      std::swap(text_oldbut.rename_full_func, text_newbut.rename_full_func);
       break;
     }
     default:
@@ -1088,13 +1090,13 @@ static void but_update_old_active_from_new(Button *oldbut, Button *but)
 
   /* move/copy string from the new button to the old */
   /* needed for alt+mouse wheel over enums */
-  std::swap(but->str, oldbut->str);
+  std::swap(but.str, oldbut.str);
 
-  if (but->dragpoin) {
-    std::swap(but->dragpoin, oldbut->dragpoin);
+  if (but.dragpoin) {
+    std::swap(but.dragpoin, oldbut.dragpoin);
   }
-  if (but->imb) {
-    std::swap(but->imb, oldbut->imb);
+  if (but.imb) {
+    std::swap(but.imb, oldbut.imb);
   }
 
   /* NOTE: if layout hasn't been applied yet, it uses old button pointers... */
@@ -1123,41 +1125,41 @@ static void but_update_old_active_from_new(Button *oldbut, Button *but)
  * \return true when the button pointed to by \a but_uptr is replaced (only done for active
  * buttons).
  */
-static bool but_update_from_old_block(Block *block,
+static bool but_update_from_old_block(Block &block,
                                       Set<const Button *> &matched_old_buttons,
-                                      std::unique_ptr<Button> *but_uptr,
-                                      std::optional<int64_t> *but_old_idx)
+                                      std::unique_ptr<Button> &but_uptr,
+                                      std::optional<int64_t> &but_old_idx)
 {
-  Block *oldblock = block->oldblock;
-  Button *but = but_uptr->get();
+  Block *oldblock = block.oldblock;
+  Button *but = but_uptr.get();
 
 #if 0
   /* Simple method - search every time. Keep this for easy testing of the "fast path." */
-  Button *oldbut = but_find_old(oldblock, but, matched_old_buttons);
+  Button *oldbut = but_find_old(*oldblock, but, matched_old_buttons);
   UNUSED_VARS(but_old_p);
 #else
-  BLI_assert(!but_old_idx->has_value() ||
-             oldblock->buttons_ptrs.index_range().contains(**but_old_idx));
+  BLI_assert(!but_old_idx.has_value() ||
+             oldblock->buttons_ptrs.index_range().contains(*but_old_idx));
 
   /* As long as old and new buttons are aligned, avoid loop-in-loop (calling #but_find_old). */
   std::unique_ptr<Button> *oldbut_uptr;
-  if (but_old_idx->has_value() &&
+  if (but_old_idx.has_value() &&
       /* Ignore previously matched buttons. */
-      !matched_old_buttons.contains(oldblock->buttons_ptrs[**but_old_idx].get()) &&
-      but_equals_old(but, oldblock->buttons_ptrs[**but_old_idx].get())) [[likely]]
+      !matched_old_buttons.contains(oldblock->buttons_ptrs[*but_old_idx].get()) &&
+      but_equals_old(*but, *oldblock->buttons_ptrs[*but_old_idx].get())) [[likely]]
   {
-    oldbut_uptr = &oldblock->buttons_ptrs[**but_old_idx];
+    oldbut_uptr = &oldblock->buttons_ptrs[*but_old_idx];
   }
   else {
     /* Fall back to block search. */
-    *but_old_idx = but_find_old_idx(oldblock, but, matched_old_buttons);
-    oldbut_uptr = but_old_idx->has_value() ? &oldblock->buttons_ptrs[**but_old_idx] : nullptr;
+    but_old_idx = but_find_old_idx(*oldblock, but, matched_old_buttons);
+    oldbut_uptr = but_old_idx.has_value() ? &oldblock->buttons_ptrs[*but_old_idx] : nullptr;
   }
   /* Increase for next iteration. */
-  *but_old_idx = (but_old_idx->has_value() &&
-                  (but_old_idx->value() + 1 < oldblock->buttons_ptrs.size())) ?
-                     std::optional{but_old_idx->value() + 1} :
-                     std::nullopt;
+  but_old_idx = (but_old_idx.has_value() &&
+                 (but_old_idx.value() + 1 < oldblock->buttons_ptrs.size())) ?
+                    std::optional{but_old_idx.value() + 1} :
+                    std::nullopt;
 #endif
 
   bool found_active = false;
@@ -1170,31 +1172,31 @@ static bool but_update_from_old_block(Block *block,
   BLI_assert(!matched_old_buttons.contains(oldbut));
 
   if (oldbut->type == ButtonType::TextBox) {
-    ButtonTextBox *textbox = static_cast<ButtonTextBox *>(but);
-    ButtonTextBox *old_textbox = static_cast<ButtonTextBox *>(oldbut);
-    textbox->last_total_lines = old_textbox->last_total_lines;
+    ButtonTextBox &textbox = *static_cast<ButtonTextBox *>(but);
+    ButtonTextBox &old_textbox = *static_cast<ButtonTextBox *>(oldbut);
+    textbox.last_total_lines = old_textbox.last_total_lines;
     /* Steal text wrap cache if the old textbox is not active. */
     if (!(oldbut->active || oldbut->semi_modal_state)) {
-      textbox->wrap_cache = std::move(old_textbox->wrap_cache);
-      textbox->placeholder_wrap_cache = std::move(old_textbox->placeholder_wrap_cache);
+      textbox.wrap_cache = std::move(old_textbox.wrap_cache);
+      textbox.placeholder_wrap_cache = std::move(old_textbox.placeholder_wrap_cache);
     }
   }
 
   if (oldbut->active || oldbut->semi_modal_state) {
     /* Move button over from oldblock to new block. */
-    oldbut_uptr->swap(*but_uptr);
-    BLI_assert(but_uptr->get() == oldbut);
+    oldbut_uptr->swap(but_uptr);
+    BLI_assert(but_uptr.get() == oldbut);
     /* `but` was moved to oldblock, taking oldbut place. */
     BLI_assert(!matched_old_buttons.contains(but));
     matched_old_buttons.add(but);
 
     /* Add the old button to the button groups in the new block. */
     button_group_replace_but_ptr(block, but, oldbut);
-    oldbut->block = block;
+    oldbut->block = &block;
 
-    but_update_old_active_from_new(oldbut, but);
+    but_update_old_active_from_new(*oldbut, *but);
 
-    if (!block->butstore.is_empty()) {
+    if (!block.butstore.is_empty()) {
       butstore_register_update(block, oldbut, but);
     }
 
@@ -1223,16 +1225,16 @@ static bool but_update_from_old_block(Block *block,
  * \{ */
 
 bool button_active_only_ex(
-    const bContext *C, ARegion *region, Block *block, Button *but, const bool remove_on_failure)
+    const bContext *C, ARegion *region, Block &block, Button *but, const bool remove_on_failure)
 {
   bool activate = false, found = false, isactive = false;
 
-  Block *oldblock = block->oldblock;
+  const Block *oldblock = block.oldblock;
   if (!oldblock) {
     activate = true;
   }
   else {
-    Button *oldbut = button_find_old(oldblock, but);
+    const Button *oldbut = button_find_old(*oldblock, but);
     if (oldbut) {
       found = true;
 
@@ -1243,20 +1245,20 @@ bool button_active_only_ex(
   }
   if ((activate == true) || (found == false)) {
     /* There might still be another active button. */
-    Button *old_active = region_find_active_but(region);
+    Button *old_active = region_find_active_but(*region);
     if (old_active) {
-      button_active_free(C, old_active);
+      button_active_free(C, *old_active);
     }
 
-    button_activate_event(const_cast<bContext *>(C), region, but);
+    button_activate_event(*const_cast<bContext *>(C), region, *but);
   }
   else if ((found == true) && (isactive == false)) {
     if (remove_on_failure) {
       if (but->layout) {
-        layout_remove_but(but->layout, but);
+        layout_remove_but(*but->layout, but);
       }
-      but_free(C, but);
-      block->remove_but(but);
+      but_free(C, *but);
+      block.remove_but(but);
     }
     return false;
   }
@@ -1264,22 +1266,22 @@ bool button_active_only_ex(
   return true;
 }
 
-bool button_active_only(const bContext *C, ARegion *region, Block *block, Button *but)
+bool button_active_only(const bContext *C, ARegion *region, Block &block, Button *but)
 {
   return button_active_only_ex(C, region, block, but, true);
 }
 
-bool block_active_only_flagged_buttons(const bContext *C, ARegion *region, Block *block)
+bool block_active_only_flagged_buttons(const bContext *C, ARegion *region, Block &block)
 {
   /* Running this command before end-block has run, means buttons that open menus
    * won't have those menus correctly positioned, see #83539. */
-  BLI_assert(block->endblock);
+  BLI_assert(block.endblock);
 
   bool done = false;
-  for (Button &but : block->buttons()) {
+  for (Button &but : block.buttons()) {
     if (but.flag & BUT_ACTIVATE_ON_INIT) {
       but.flag &= ~BUT_ACTIVATE_ON_INIT;
-      if (button_is_editable(&but)) {
+      if (button_is_editable(but)) {
         if (button_active_only_ex(C, region, block, &but, false)) {
           done = true;
           break;
@@ -1291,7 +1293,7 @@ bool block_active_only_flagged_buttons(const bContext *C, ARegion *region, Block
   if (done) {
     /* Run this in a second pass since it's possible activating the button
      * removes the buttons being looped over. */
-    for (Button &but : block->buttons()) {
+    for (Button &but : block.buttons()) {
       but.flag &= ~BUT_ACTIVATE_ON_INIT;
     }
   }
@@ -1299,30 +1301,30 @@ bool block_active_only_flagged_buttons(const bContext *C, ARegion *region, Block
   return done;
 }
 
-void button_execute(const bContext *C, ARegion *region, Button *but)
+void button_execute(const bContext *C, ARegion &region, Button &but)
 {
   void *active_back;
   button_execute_begin(const_cast<bContext *>(C), region, but, &active_back);
   /* Value is applied in begin. No further action required. */
-  button_execute_end(const_cast<bContext *>(C), region, but, active_back);
+  button_execute_end(const_cast<bContext *>(C), &region, but, active_back);
 }
 
 /* use to check if we need to disable undo, but don't make any changes
  * returns false if undo needs to be disabled. */
-static bool but_is_rna_undo(const Button *but)
+static bool but_is_rna_undo(const Button &but)
 {
-  if (but->rnaprop == nullptr) {
+  if (but.rnaprop == nullptr) {
     return true;
   }
 
   /* No owner or type known. Assume we do not undo push as it may be a property from
    * the preferences stored outside datablocks. */
-  if (!but->rnapoin.has_owner_id() || !but->rnapoin.has_type()) {
+  if (!but.rnapoin.has_owner_id() || !but.rnapoin.has_type()) {
     return false;
   }
 
-  return ID_CHECK_UNDO(but->rnapoin.owner_id) &&
-         RNA_property_undo_check(but->rnaprop, but->rnapoin.type);
+  return ID_CHECK_UNDO(but.rnapoin.owner_id) &&
+         RNA_property_undo_check(but.rnaprop, *but.rnapoin.type);
 }
 
 /** \} */
@@ -1333,13 +1335,13 @@ static bool but_is_rna_undo(const Button *but)
 
 /* assigns automatic keybindings to menu items for fast access
  * (underline key in menu) */
-static void menu_block_set_keyaccels(Block *block)
+static void menu_block_set_keyaccels(const Block &block)
 {
   uint menu_key_mask = 0;
   int tot_missing = 0;
 
   /* only do it before bounding */
-  if (block->rect.xmin != block->rect.xmax) {
+  if (block.rect.xmin != block.rect.xmax) {
     return;
   }
 
@@ -1347,7 +1349,7 @@ static void menu_block_set_keyaccels(Block *block)
     /* 2 Passes: One for first letter only, second for any letter if the first pass fails.
      * Run first pass on all buttons so first word chars always get first priority. */
 
-    for (Button &but : block->buttons()) {
+    for (Button &but : block.buttons()) {
       if (!ELEM(but.type,
                 ButtonType::But,
                 ButtonType::ButMenu,
@@ -1442,7 +1444,7 @@ void button_add_shortcut(Button *but, const char *shortcut_str, const bool do_st
 
   but->str = fmt::format("{}" UI_SEP_CHAR_S "{}", but->str, shortcut_str);
   but->flag |= BUT_HAS_SEP_CHAR;
-  button_update(but);
+  button_update(*but);
 }
 
 /** \} */
@@ -1455,26 +1457,25 @@ void button_add_shortcut(Button *but, const char *shortcut_str, const bool do_st
  * \{ */
 
 static std::optional<std::string> but_event_operator_string_from_operator(
-    const bContext *C, wmOperatorCallParams *op_call_params)
+    const bContext &C, wmOperatorCallParams &op_call_params)
 {
-  BLI_assert(op_call_params->optype != nullptr);
-  IDProperty *prop = op_call_params->opptr ?
-                         static_cast<IDProperty *>(op_call_params->opptr->data) :
-                         nullptr;
+  BLI_assert(op_call_params.optype != nullptr);
+  const IDProperty *prop = op_call_params.opptr ?
+                               static_cast<IDProperty *>(op_call_params.opptr->data) :
+                               nullptr;
 
   return WM_key_event_operator_string(
-      C, op_call_params->optype->idname, op_call_params->opcontext, prop, true);
+      C, op_call_params.optype->idname, op_call_params.opcontext, prop, true);
 }
 
-static std::optional<std::string> but_event_operator_string_from_menu(const bContext *C,
-                                                                      Button *but)
+static std::optional<std::string> but_event_operator_string_from_menu(const bContext &C,
+                                                                      const Button &but)
 {
-  MenuType *mt = button_menutype_get(but);
-  BLI_assert(mt != nullptr);
+  MenuType &mt = *button_menutype_get(but);
 
   /* Dummy, name is unimportant. */
   IDProperty *prop_menu = bke::idprop::create_group(__func__).release();
-  IDP_AddToGroup(prop_menu, IDP_NewStringMaxSize(mt->idname, sizeof(mt->idname), "name"));
+  IDP_AddToGroup(prop_menu, &IDP_NewStringMaxSize(mt.idname, sizeof(mt.idname), "name"));
 
   const std::optional<std::string> result = WM_key_event_operator_string(
       C, "WM_OT_call_menu", wm::OpCallContext::InvokeRegionWin, prop_menu, true);
@@ -1483,18 +1484,17 @@ static std::optional<std::string> but_event_operator_string_from_menu(const bCon
   return result;
 }
 
-static std::optional<std::string> but_event_operator_string_from_panel(const bContext *C,
-                                                                       Button *but)
+static std::optional<std::string> but_event_operator_string_from_panel(const bContext &C,
+                                                                       const Button &but)
 {
   /** Nearly exact copy of #but_event_operator_string_from_menu */
-  PanelType *pt = button_paneltype_get(but);
-  BLI_assert(pt != nullptr);
+  PanelType &pt = *button_paneltype_get(but);
 
   /* Dummy, name is unimportant. */
   IDProperty *prop_panel = bke::idprop::create_group(__func__).release();
-  IDP_AddToGroup(prop_panel, IDP_NewStringMaxSize(pt->idname, sizeof(pt->idname), "name"));
-  IDP_AddToGroup(prop_panel, bke::idprop::create("space_type", pt->space_type).release());
-  IDP_AddToGroup(prop_panel, bke::idprop::create("region_type", pt->region_type).release());
+  IDP_AddToGroup(prop_panel, &IDP_NewStringMaxSize(pt.idname, sizeof(pt.idname), "name"));
+  IDP_AddToGroup(prop_panel, bke::idprop::create("space_type", pt.space_type).release());
+  IDP_AddToGroup(prop_panel, bke::idprop::create("region_type", pt.region_type).release());
   BLI_SCOPED_DEFER([&]() { IDP_FreeProperty(prop_panel); });
 
   for (int i = 0; i < 2; i++) {
@@ -1510,14 +1510,14 @@ static std::optional<std::string> but_event_operator_string_from_panel(const bCo
   return std::nullopt;
 }
 
-static std::optional<std::string> but_event_operator_string(const bContext *C, Button *but)
+static std::optional<std::string> but_event_operator_string(const bContext &C, Button &but)
 {
-  if (but->optype != nullptr) {
+  if (but.optype != nullptr) {
     wmOperatorCallParams params = {};
-    params.optype = but->optype;
-    params.opptr = but->opptr;
-    params.opcontext = but->opcontext;
-    return but_event_operator_string_from_operator(C, &params);
+    params.optype = but.optype;
+    params.opptr = but.opptr;
+    params.opcontext = but.opcontext;
+    return but_event_operator_string_from_operator(C, params);
   }
   if (button_menutype_get(but) != nullptr) {
     return but_event_operator_string_from_menu(C, but);
@@ -1530,18 +1530,18 @@ static std::optional<std::string> but_event_operator_string(const bContext *C, B
 }
 
 static std::optional<std::string> but_extra_icon_event_operator_string(
-    const bContext *C, const ButtonExtraOpIcon *extra_icon)
+    const bContext &C, const ButtonExtraOpIcon &extra_icon)
 {
-  wmOperatorType *extra_icon_optype = button_extra_operator_icon_optype_get(extra_icon);
+  const wmOperatorType *extra_icon_optype = button_extra_operator_icon_optype_get(&extra_icon);
 
   if (extra_icon_optype) {
-    return but_event_operator_string_from_operator(C, extra_icon->optype_params);
+    return but_event_operator_string_from_operator(C, *extra_icon.optype_params);
   }
 
   return std::nullopt;
 }
 
-static std::optional<std::string> but_event_property_operator_string(const bContext *C,
+static std::optional<std::string> but_event_property_operator_string(const bContext &C,
                                                                      Button *but)
 {
   /* Context toggle operator names to check. */
@@ -1581,7 +1581,7 @@ static std::optional<std::string> but_event_property_operator_string(const bCont
   if ((but->type == ButtonType::ButMenu) && (but->block->handle != nullptr)) {
     Button *but_parent = but->block->handle->popup_create_vars.but;
     if ((but_parent && but_parent->rnaprop) &&
-        (RNA_property_type(but_parent->rnaprop) == PROP_ENUM) &&
+        (RNA_property_type(*but_parent->rnaprop) == PROP_ENUM) &&
         ELEM(but_parent->menu_create_func,
              def_but_rna__menu,
              def_but_rna__panel_type,
@@ -1608,9 +1608,9 @@ static std::optional<std::string> but_event_property_operator_string(const bCont
    * manipulated using operators (see #ctx_toggle_opnames). */
 
   if (ptr->owner_id) {
-    ID *id = ptr->owner_id;
+    const ID &id = *ptr->owner_id;
 
-    if (GS(id->name) == ID_SCR) {
+    if (GS(id.name) == ID_SCR) {
       if (RNA_struct_is_a(ptr->type, RNA_Area)) {
         /* data should be directly on here... */
         const char *prop_id = RNA_property_identifier(prop);
@@ -1643,7 +1643,7 @@ static std::optional<std::string> but_event_property_operator_string(const bCont
 
   {
     std::optional<std::string> data_path = WM_context_path_resolve_property_full(
-        C, ptr, prop, prop_index);
+        &C, *ptr, prop, prop_index);
 
     /* Always iterate once, even if data-path isn't set. */
     data_path_variations.append(data_path.value_or(""));
@@ -1669,7 +1669,7 @@ static std::optional<std::string> but_event_property_operator_string(const bCont
       if (prop_enum_value_ok) {
         const EnumPropertyItem *item;
         bool free;
-        RNA_property_enum_items(const_cast<bContext *>(C), ptr, prop, &item, nullptr, &free);
+        RNA_property_enum_items(const_cast<bContext *>(&C), ptr, prop, &item, nullptr, free);
         const int index = RNA_enum_from_value(item, prop_enum_value);
         if (index != -1) {
           IDProperty *prop_value;
@@ -1749,10 +1749,10 @@ const char radial_dir_order[8] = {
 const char radial_dir_to_numpad[8] = {8, 9, 6, 3, 2, 1, 4, 7};
 const short radial_dir_to_angle[8] = {90, 45, 0, 315, 270, 225, 180, 135};
 
-static std::string but_pie_direction_string(const Button *but)
+static std::string but_pie_direction_string(const Button &but)
 {
-  BLI_assert(but->pie_dir < ARRAY_SIZE(radial_dir_to_numpad));
-  return fmt::to_string(int(radial_dir_to_numpad[but->pie_dir]));
+  BLI_assert(but.pie_dir < ARRAY_SIZE(radial_dir_to_numpad));
+  return fmt::to_string(int(radial_dir_to_numpad[but.pie_dir]));
 }
 
 /** \} */
@@ -1761,34 +1761,34 @@ static std::string but_pie_direction_string(const Button *but)
 /** \name Menu Block Shortcuts
  * \{ */
 
-static void menu_block_set_keymaps(const bContext *C, Block *block)
+static void menu_block_set_keymaps(const bContext &C, Block &block)
 {
-  BLI_assert(block->flag & (BLOCK_LOOP | BLOCK_SHOW_SHORTCUT_ALWAYS));
+  BLI_assert(block.flag & (BLOCK_LOOP | BLOCK_SHOW_SHORTCUT_ALWAYS));
 
   /* only do it before bounding */
-  if (block->rect.xmin != block->rect.xmax) {
+  if (block.rect.xmin != block.rect.xmax) {
     return;
   }
-  if (block->name == "splash") {
+  if (block.name == "splash") {
     return;
   }
 
-  if (block->flag & BLOCK_PIE_MENU) {
-    for (Button &but : block->buttons()) {
+  if (block.flag & BLOCK_PIE_MENU) {
+    for (Button &but : block.buttons()) {
       if (but.pie_dir != UI_RADIAL_NONE) {
-        const std::string str = but_pie_direction_string(&but);
+        const std::string str = but_pie_direction_string(but);
         button_add_shortcut(&but, str.c_str(), false);
       }
     }
   }
   else {
-    for (Button &but : block->buttons()) {
-      if (block->flag & BLOCK_SHOW_SHORTCUT_ALWAYS) {
+    for (Button &but : block.buttons()) {
+      if (block.flag & BLOCK_SHOW_SHORTCUT_ALWAYS) {
         /* Skip icon-only buttons (as used in the toolbar). */
         if (but.drawstr[0] == '\0') {
           continue;
         }
-        if (((block->flag & BLOCK_POPOVER) == 0) && but_is_tool(&but)) {
+        if (((block.flag & BLOCK_POPOVER) == 0) && but_is_tool(but)) {
           /* For non-popovers, shown in shortcut only
            * (has special shortcut handling code). */
           continue;
@@ -1798,7 +1798,7 @@ static void menu_block_set_keymaps(const bContext *C, Block *block)
         continue;
       }
 
-      if (const std::optional<std::string> str = but_event_operator_string(C, &but)) {
+      if (const std::optional<std::string> str = but_event_operator_string(C, but)) {
         button_add_shortcut(&but, str->c_str(), false);
       }
       else if (const std::optional<std::string> str = but_event_property_operator_string(C, &but))
@@ -1815,16 +1815,16 @@ static void menu_block_set_keymaps(const bContext *C, Block *block)
 /** \name Button Library Override Flag
  * \{ */
 
-void button_override_flag(Main *bmain, Button *but)
+void button_override_flag(const Main *bmain, Button &but)
 {
   const eRNAOverrideStatus override_status = RNA_property_override_library_status(
-      bmain, &but->rnapoin, but->rnaprop, but->rnaindex);
+      bmain, &but.rnapoin, but.rnaprop, but.rnaindex);
 
   if (flag_is_set(override_status, eRNAOverrideStatus::LibOverridden)) {
-    but->flag |= BUT_OVERRIDDEN;
+    but.flag |= BUT_OVERRIDDEN;
   }
   else {
-    but->flag &= ~BUT_OVERRIDDEN;
+    but.flag &= ~BUT_OVERRIDDEN;
   }
 }
 
@@ -1849,41 +1849,41 @@ enum PredefinedExtraOpIconType {
   PREDEFINED_EXTRA_OP_ICON_BONE_EYEDROPPER
 };
 
-static PointerRNA *but_extra_operator_icon_add_ptr(Button *but,
+static PointerRNA *but_extra_operator_icon_add_ptr(Button &but,
                                                    wmOperatorType *optype,
                                                    wm::OpCallContext opcontext,
                                                    int icon)
 {
-  auto *extra_op_icon = MEM_new_zeroed<ButtonExtraOpIcon>(__func__);
+  auto &extra_op_icon = *MEM_new_zeroed<ButtonExtraOpIcon>(__func__);
 
-  extra_op_icon->icon = icon;
-  extra_op_icon->optype_params = MEM_new_zeroed<wmOperatorCallParams>(__func__);
-  extra_op_icon->optype_params->optype = optype;
-  extra_op_icon->optype_params->opptr = MEM_new<PointerRNA>(
-      __func__, WM_operator_properties_create_ptr(extra_op_icon->optype_params->optype));
-  extra_op_icon->optype_params->opcontext = opcontext;
-  extra_op_icon->highlighted = false;
-  extra_op_icon->disabled = false;
+  extra_op_icon.icon = icon;
+  extra_op_icon.optype_params = MEM_new_zeroed<wmOperatorCallParams>(__func__);
+  extra_op_icon.optype_params->optype = optype;
+  extra_op_icon.optype_params->opptr = MEM_new<PointerRNA>(
+      __func__, WM_operator_properties_create_ptr(*extra_op_icon.optype_params->optype));
+  extra_op_icon.optype_params->opcontext = opcontext;
+  extra_op_icon.highlighted = false;
+  extra_op_icon.disabled = false;
 
-  BLI_addtail(&but->extra_op_icons, extra_op_icon);
+  BLI_addtail(&but.extra_op_icons, &extra_op_icon);
 
-  return extra_op_icon->optype_params->opptr;
+  return extra_op_icon.optype_params->opptr;
 }
 
-static void but_extra_operator_icon_free(ButtonExtraOpIcon *extra_icon)
+static void but_extra_operator_icon_free(ButtonExtraOpIcon &extra_icon)
 {
-  WM_operator_properties_free(extra_icon->optype_params->opptr);
-  MEM_delete(extra_icon->optype_params->opptr);
-  MEM_delete(extra_icon->optype_params);
-  MEM_delete(extra_icon);
+  WM_operator_properties_free(*extra_icon.optype_params->opptr);
+  MEM_delete(extra_icon.optype_params->opptr);
+  MEM_delete(extra_icon.optype_params);
+  MEM_delete(&extra_icon);
 }
 
-void button_extra_operator_icons_free(Button *but)
+void button_extra_operator_icons_free(Button &but)
 {
-  for (ButtonExtraOpIcon &op_icon : but->extra_op_icons.items_mutable()) {
-    but_extra_operator_icon_free(&op_icon);
+  for (ButtonExtraOpIcon &op_icon : but.extra_op_icons.items_mutable()) {
+    but_extra_operator_icon_free(op_icon);
   }
-  but->extra_op_icons.clear_no_delete();
+  but.extra_op_icons.clear_no_delete();
 }
 
 PointerRNA *button_extra_operator_icon_add(Button *but,
@@ -1894,7 +1894,7 @@ PointerRNA *button_extra_operator_icon_add(Button *but,
   wmOperatorType *optype = WM_operatortype_find(opname.c_str(), false);
 
   if (optype) {
-    return but_extra_operator_icon_add_ptr(but, optype, opcontext, icon);
+    return but_extra_operator_icon_add_ptr(*but, optype, opcontext, icon);
   }
 
   return nullptr;
@@ -1905,67 +1905,67 @@ wmOperatorType *button_extra_operator_icon_optype_get(const ButtonExtraOpIcon *e
   return extra_icon ? extra_icon->optype_params->optype : nullptr;
 }
 
-PointerRNA *button_extra_operator_icon_opptr_get(const ButtonExtraOpIcon *extra_icon)
+PointerRNA *button_extra_operator_icon_opptr_get(const ButtonExtraOpIcon &extra_icon)
 {
-  return extra_icon->optype_params->opptr;
+  return extra_icon.optype_params->opptr;
 }
 
-static bool but_icon_extra_is_visible_text_clear(const Button *but)
+static bool but_icon_extra_is_visible_text_clear(const Button &but)
 {
-  BLI_assert(but->type == ButtonType::Text);
-  return ((but->flag & BUT_VALUE_CLEAR) && but->drawstr[0]);
+  BLI_assert(but.type == ButtonType::Text);
+  return ((but.flag & BUT_VALUE_CLEAR) && but.drawstr[0]);
 }
 
-static bool but_icon_extra_is_visible_search_unlink(const Button *but)
+static bool but_icon_extra_is_visible_search_unlink(const Button &but)
 {
-  BLI_assert(ELEM(but->type, ButtonType::SearchMenu));
-  return ((but->editstr == nullptr) && (but->drawstr[0] != '\0') && (but->flag & BUT_VALUE_CLEAR));
+  BLI_assert(ELEM(but.type, ButtonType::SearchMenu));
+  return ((but.editstr == nullptr) && (but.drawstr[0] != '\0') && (but.flag & BUT_VALUE_CLEAR));
 }
 
-static bool but_icon_extra_is_visible_search_eyedropper(Button *but)
+static bool but_icon_extra_is_visible_search_eyedropper(Button &but)
 {
-  BLI_assert(but->type == ButtonType::SearchMenu && (but->flag & BUT_VALUE_CLEAR));
+  BLI_assert(but.type == ButtonType::SearchMenu && (but.flag & BUT_VALUE_CLEAR));
 
-  if (but->rnaprop == nullptr) {
+  if (but.rnaprop == nullptr) {
     return false;
   }
 
-  StructRNA *type = RNA_property_pointer_type(&but->rnapoin, but->rnaprop);
+  const StructRNA *type = RNA_property_pointer_type(&but.rnapoin, but.rnaprop);
   const short idcode = RNA_type_to_ID_code(type);
 
-  return ((but->editstr == nullptr) && (idcode == ID_OB || OB_DATA_SUPPORT_ID(idcode)));
+  return ((but.editstr == nullptr) && (idcode == ID_OB || OB_DATA_SUPPORT_ID(idcode)));
 }
 
-static bool but_icon_extra_is_visible_bone_eyedropper(Button *but)
+static bool but_icon_extra_is_visible_bone_eyedropper(Button &but)
 {
-  if (but->type != ButtonType::SearchMenu || !(but->flag & BUT_VALUE_CLEAR)) {
+  if (but.type != ButtonType::SearchMenu || !(but.flag & BUT_VALUE_CLEAR)) {
     return false;
   }
-  if (but->editstr != nullptr) {
+  if (but.editstr != nullptr) {
     return false;
   }
-  if (!ELEM(RNA_property_type(but->rnaprop), PROP_STRING, PROP_POINTER)) {
+  if (!ELEM(RNA_property_type(*but.rnaprop), PROP_STRING, PROP_POINTER)) {
     return false;
   }
-  ButtonSearch *search_but = static_cast<ButtonSearch *>(but);
-  if (!search_but->rnasearchprop) {
+  ButtonSearch &search_but = static_cast<ButtonSearch &>(but);
+  if (!search_but.rnasearchprop) {
     return false;
   }
-  const StructRNA *type = RNA_property_pointer_type(&search_but->rnasearchpoin,
-                                                    search_but->rnasearchprop);
+  const StructRNA *type = RNA_property_pointer_type(&search_but.rnasearchpoin,
+                                                    search_but.rnasearchprop);
   return type == RNA_Bone || type == RNA_EditBone || type == RNA_PoseBone;
 }
 
-static PredefinedExtraOpIconType but_icon_extra_get(Button *but)
+static PredefinedExtraOpIconType but_icon_extra_get(Button &but)
 {
-  switch (but->type) {
+  switch (but.type) {
     case ButtonType::Text:
       if (but_icon_extra_is_visible_text_clear(but)) {
         return PREDEFINED_EXTRA_OP_ICON_CLEAR;
       }
       break;
     case ButtonType::SearchMenu:
-      if ((but->flag & BUT_VALUE_CLEAR) == 0) {
+      if ((but.flag & BUT_VALUE_CLEAR) == 0) {
         /* pass */
       }
       else if (but_icon_extra_is_visible_search_unlink(but)) {
@@ -1990,7 +1990,7 @@ static PredefinedExtraOpIconType but_icon_extra_get(Button *but)
  * some generic ones based on button data. Currently these are mutually exclusive, so there's only
  * ever one predefined extra icon.
  */
-static void but_predefined_extra_operator_icons_add(Button *but)
+static void but_predefined_extra_operator_icons_add(Button &but)
 {
   const PredefinedExtraOpIconType extra_icon = but_icon_extra_get(but);
   wmOperatorType *optype = nullptr;
@@ -2037,7 +2037,7 @@ static void but_predefined_extra_operator_icons_add(Button *but)
   }
 
   if (optype) {
-    for (ButtonExtraOpIcon &op_icon : but->extra_op_icons) {
+    for (const ButtonExtraOpIcon &op_icon : but.extra_op_icons) {
       if ((op_icon.optype_params->optype == optype) && (op_icon.icon == icon)) {
         /* Don't add the same operator icon twice (happens if button is kept alive while active).
          */
@@ -2054,64 +2054,64 @@ static void but_predefined_extra_operator_icons_add(Button *but)
 /** \name Block Ending
  * \{ */
 
-void block_update_from_old(const bContext *C, Block *block)
+void block_update_from_old(const bContext *C, Block &block)
 {
-  if (!block->oldblock) {
+  if (!block.oldblock) {
     return;
   }
 
-  if (block->oldblock->butstore.is_empty() == false) {
+  if (block.oldblock->butstore.is_empty() == false) {
     butstore_update(block);
   }
 
-  std::optional<int64_t> but_old_idx = block->oldblock->buttons_ptrs.is_empty() ? std::nullopt :
-                                                                                  std::optional{0};
+  std::optional<int64_t> but_old_idx = block.oldblock->buttons_ptrs.is_empty() ? std::nullopt :
+                                                                                 std::optional{0};
   Set<const Button *> matched_old_buttons;
-  matched_old_buttons.reserve(block->oldblock->buttons_ptrs.size());
-  for (std::unique_ptr<Button> &but : block->buttons_ptrs) {
-    if (but_update_from_old_block(block, matched_old_buttons, &but, &but_old_idx)) {
-      button_update(but.get());
+  matched_old_buttons.reserve(block.oldblock->buttons_ptrs.size());
+  for (std::unique_ptr<Button> &but : block.buttons_ptrs) {
+    if (but_update_from_old_block(block, matched_old_buttons, but, but_old_idx)) {
+      button_update(*but.get());
 
       /* redraw dynamic tooltip if we have one open */
       if (but->tip_func) {
-        button_tooltip_refresh(const_cast<bContext *>(C), but.get());
+        button_tooltip_refresh(*const_cast<bContext *>(C), *but.get());
       }
     }
   }
-  for (Button &but : block->oldblock->buttons()) {
-    but_free(C, &but);
+  for (Button &but : block.oldblock->buttons()) {
+    but_free(C, but);
   }
-  block->oldblock->buttons_ptrs.clear_and_shrink();
+  block.oldblock->buttons_ptrs.clear_and_shrink();
 
-  block->auto_open = block->oldblock->auto_open;
-  block->auto_open_last = block->oldblock->auto_open_last;
-  block->tooltipdisabled = block->oldblock->tooltipdisabled;
-  BLI_movelisttolist(&block->color_pickers.list, &block->oldblock->color_pickers.list);
+  block.auto_open = block.oldblock->auto_open;
+  block.auto_open_last = block.oldblock->auto_open_last;
+  block.tooltipdisabled = block.oldblock->tooltipdisabled;
+  BLI_movelisttolist(&block.color_pickers.list, &block.oldblock->color_pickers.list);
 
-  block->oldblock = nullptr;
+  block.oldblock = nullptr;
 }
 
 #ifndef NDEBUG
 /**
  * Extra sanity checks for invariants (debug builds only).
  */
-static void button_validate(const Button *but)
+static void button_validate(const Button &but)
 {
   /* Number buttons must have a click-step,
    * assert instead of correcting the value to ensure the caller knows what they're doing. */
-  if (but->type == ButtonType::Num) {
-    ButtonNumber *number_but = static_cast<ButtonNumber *>(const_cast<Button *>(but));
+  if (but.type == ButtonType::Num) {
+    ButtonNumber &number_but = *static_cast<ButtonNumber *>(const_cast<Button *>(&but));
 
-    if (ELEM(but->pointype, ButPointerType::Char, ButPointerType::Short, ButPointerType::Int)) {
-      BLI_assert(int(number_but->step_size) > 0);
+    if (ELEM(but.pointype, ButPointerType::Char, ButPointerType::Short, ButPointerType::Int)) {
+      BLI_assert(int(number_but.step_size) > 0);
     }
   }
 }
 #endif
 
-bool button_context_poll_operator_ex(bContext *C,
+bool button_context_poll_operator_ex(bContext &C,
                                      const Button *but,
-                                     const wmOperatorCallParams *optype_params)
+                                     const wmOperatorCallParams &optype_params)
 {
   bool result;
   int64_t old_but_flag = 0;
@@ -2129,7 +2129,7 @@ bool button_context_poll_operator_ex(bContext *C,
     }
   }
 
-  result = WM_operator_poll_context(C, optype_params->optype, optype_params->opcontext);
+  result = WM_operator_poll_context(C, optype_params.optype, optype_params.opcontext);
 
   if (but) {
     BLI_assert_msg((but->flag & ~BUT_ACTIVE_OVERRIDE) == (old_but_flag & ~BUT_ACTIVE_OVERRIDE),
@@ -2145,100 +2145,101 @@ bool button_context_poll_operator_ex(bContext *C,
   return result;
 }
 
-bool button_context_poll_operator(bContext *C, wmOperatorType *ot, const Button *but)
+bool button_context_poll_operator(bContext &C, wmOperatorType &ot, const Button *but)
 {
   const wm::OpCallContext opcontext = but ? but->opcontext : wm::OpCallContext::InvokeDefault;
   wmOperatorCallParams params = {};
-  params.optype = ot;
+  params.optype = &ot;
   params.opcontext = opcontext;
-  return button_context_poll_operator_ex(C, but, &params);
+  return button_context_poll_operator_ex(C, but, params);
 }
 
-void block_post_layout_callbacks_exec(const bContext *C, ARegion *region, Block *block)
+void block_post_layout_callbacks_exec(const bContext &C, ARegion *region, Block &block)
 {
   BLI_assert(region);
-  BLI_assert(block->active);
+  BLI_assert(block.active);
   for (const std::function<void(const bContext &C, ui::Block &block)> &callback :
        region->runtime->post_block_layout_fns)
   {
     if (!block_is_search_only(block)) {
-      callback(*C, *block);
+      callback(C, block);
     }
   }
-  block->post_block_layout_fns_pending = false;
+  block.post_block_layout_fns_pending = false;
 }
 
-void block_end_ex(const bContext *C,
-                  Main *bmain,
-                  wmWindow *window,
-                  Scene *scene,
+void block_end_ex(const bContext &C,
+                  const Main *bmain,
+                  const wmWindow *window,
+                  const Scene *scene,
                   ARegion *region,
                   Depsgraph *depsgraph,
-                  Block *block,
+                  Block &block,
                   const int xy[2],
                   int r_xy[2],
                   bool postpone_callbacks)
 {
-  BLI_assert(block->active);
+  BLI_assert(block.active);
 
   /* Extend button data. This needs to be done before the block updating. */
-  for (Button &but : block->buttons()) {
-    but_predefined_extra_operator_icons_add(&but);
+  for (Button &but : block.buttons()) {
+    but_predefined_extra_operator_icons_add(but);
   }
 
-  block_update_from_old(C, block);
+  block_update_from_old(&C, block);
 
   /* inherit flags from 'old' buttons that was drawn here previous, based
    * on matching buttons, we need this to make button event handling non
    * blocking, while still allowing buttons to be remade each redraw as it
    * is expected by blender code */
-  for (Button &but : block->buttons()) {
+  for (Button &but : block.buttons()) {
     /* temp? Proper check for graying out */
     if (but.optype) {
       wmOperatorType *ot = but.optype;
 
-      if (ot == nullptr || !button_context_poll_operator(const_cast<bContext *>(C), ot, &but)) {
+      if (ot == nullptr || !button_context_poll_operator(*const_cast<bContext *>(&C), *ot, &but)) {
         but.flag |= BUT_DISABLED;
       }
     }
 
     for (ButtonExtraOpIcon &op_icon : but.extra_op_icons) {
-      if (!button_context_poll_operator_ex(const_cast<bContext *>(C), &but, op_icon.optype_params))
+      if (!button_context_poll_operator_ex(
+              *const_cast<bContext *>(&C), &but, *op_icon.optype_params))
       {
         op_icon.disabled = true;
       }
     }
 
     const AnimationEvalContext anim_eval_context = BKE_animsys_eval_context_construct(
-        depsgraph, (scene) ? BKE_scene_frame_get(scene) : 0.0f);
-    button_anim_flag(&but, &anim_eval_context);
-    button_override_flag(bmain, &but);
+        depsgraph, (scene) ? BKE_scene_frame_get(*scene) : 0.0f);
+    button_anim_flag(but, anim_eval_context);
+    button_override_flag(bmain, but);
     if (button_is_decorator(&but)) {
-      button_anim_decorate_update_from_flag(static_cast<ButtonDecorator *>(&but));
+      button_anim_decorate_update_from_flag(static_cast<ButtonDecorator &>(but));
     }
 
 #ifndef NDEBUG
-    button_validate(&but);
+    button_validate(but);
 #endif
   }
 
   /* handle pending stuff */
-  if (block->layouts.first_) {
+  if (block.layouts.first_) {
     block_layout_resolve(block);
   }
   block_align_calc(block, region);
-  if ((block->flag & BLOCK_LOOP) && (block->flag & BLOCK_NUMSELECT) &&
-      (block->flag & BLOCK_NO_ACCELERATOR_KEYS) == 0)
+  if ((block.flag & BLOCK_LOOP) && (block.flag & BLOCK_NUMSELECT) &&
+      (block.flag & BLOCK_NO_ACCELERATOR_KEYS) == 0)
   {
     menu_block_set_keyaccels(block); /* could use a different flag to check */
   }
 
-  if (block->flag & (BLOCK_LOOP | BLOCK_SHOW_SHORTCUT_ALWAYS)) {
+  if (block.flag & (BLOCK_LOOP | BLOCK_SHOW_SHORTCUT_ALWAYS)) {
     menu_block_set_keymaps(C, block);
   }
 
   /* after keymaps! */
-  switch (block->bounds_type) {
+  switch (block.bounds_type) {
     case BLOCK_BOUNDS_NONE:
       break;
     case BLOCK_BOUNDS:
@@ -2248,8 +2249,8 @@ void block_end_ex(const bContext *C,
       block_bounds_calc_text(block, 0.0f);
       break;
     case BLOCK_BOUNDS_POPUP_CENTER:
-      if (block->handle->grab_xy_prev[0] == 0 && block->handle->grab_xy_prev[1] == 0) {
-        block_bounds_calc_centered(window, block);
+      if (block.handle->grab_xy_prev[0] == 0 && block.handle->grab_xy_prev[1] == 0) {
+        block_bounds_calc_centered(*window, block);
       }
       else {
         block_bounds_calc_post_centered(block);
@@ -2262,26 +2263,26 @@ void block_end_ex(const bContext *C,
       /* fallback */
     case BLOCK_BOUNDS_POPUP_MOUSE:
     case BLOCK_BOUNDS_POPUP_MENU:
-      block_bounds_calc_popup(window, block, block->bounds_type, xy, r_xy);
+      block_bounds_calc_popup(*window, block, block.bounds_type, xy, r_xy);
       break;
   }
 
   /* Update bounds of all views in this block. If this block is a panel, this will be done later in
    * #panels_end(), because buttons are offset there. */
-  if (!block->panel) {
+  if (!block.panel) {
     block_views_end(region, block);
   }
 
-  if (block->rect.xmin == 0.0f && block->rect.xmax == 0.0f) {
-    block_bounds_set_normal(block, 0);
+  if (block.rect.xmin == 0.0f && block.rect.xmax == 0.0f) {
+    block_bounds_set_normal(&block, 0);
   }
-  if (block->flag & BUT_ALIGN) {
+  if (block.flag & BUT_ALIGN) {
     block_align_end(block);
   }
 
   update_flexible_spacing(region, block);
 
-  block->endblock = true;
+  block.endblock = true;
   if (!postpone_callbacks) {
     /* Post layout callbacks are stored in region data, skip blocks created without a region (like
      * the `F3` search menu).  */
@@ -2290,22 +2291,22 @@ void block_end_ex(const bContext *C,
     }
   }
   else {
-    block->post_block_layout_fns_pending = true;
+    block.post_block_layout_fns_pending = true;
   }
 }
 
-void block_end(const bContext *C, Block *block, bool postpone_callbacks)
+void block_end(const bContext &C, Block &block, bool postpone_callbacks)
 {
-  wmWindow *window = CTX_wm_window(C);
+  const wmWindow &window = *CTX_wm_window(C);
 
   block_end_ex(C,
-               CTX_data_main(C),
-               window,
-               CTX_data_scene(C),
+               CTX_data_main(&C),
+               &window,
+               CTX_data_scene(&C),
                CTX_wm_region(C),
-               CTX_data_depsgraph_pointer(C),
+               CTX_data_depsgraph_pointer(&C),
                block,
-               window->runtime->eventstate->xy,
+               window.runtime->eventstate->xy,
                nullptr,
                postpone_callbacks);
 }
@@ -2316,34 +2317,34 @@ void block_end(const bContext *C, Block *block, bool postpone_callbacks)
 /** \name Block Drawing
  * \{ */
 
-void fontscale(float *points, float aspect)
+void fontscale(float &points, float aspect)
 {
-  *points /= aspect;
+  points /= aspect;
 }
 
-void button_to_pixelrect(rcti *rect, const ARegion *region, const Block *block, const Button *but)
+void button_to_pixelrect(rcti &rect, const ARegion &region, const Block &block, const Button *but)
 {
-  *rect = rect_to_pixelrect(region, block, (but) ? &but->rect : &block->rect);
+  rect = rect_to_pixelrect(region, block, *((but) ? &but->rect : &block.rect));
 }
 
-rcti rect_to_pixelrect(const ARegion *region, const Block *block, const rctf *src_rect)
+rcti rect_to_pixelrect(const ARegion &region, const Block &block, const rctf &src_rect)
 {
   rctf rectf;
-  block_to_window_rctf(region, block, &rectf, src_rect);
+  block_to_window_rctf(region, block, rectf, src_rect);
   rcti recti;
-  BLI_rcti_rctf_copy_round(&recti, &rectf);
-  BLI_rcti_translate(&recti, -region->winrct.xmin, -region->winrct.ymin);
+  BLI_rcti_rctf_copy_round(recti, rectf);
+  BLI_rcti_translate(recti, -region.winrct.xmin, -region.winrct.ymin);
   return recti;
 }
 
-static bool but_pixelrect_in_view(const ARegion *region, const rcti *rect)
+static bool but_pixelrect_in_view(const ARegion &region, const rcti &rect)
 {
-  rcti rect_winspace = *rect;
-  BLI_rcti_translate(&rect_winspace, region->winrct.xmin, region->winrct.ymin);
-  return BLI_rcti_isect(&region->winrct, &rect_winspace, nullptr);
+  rcti rect_winspace = rect;
+  BLI_rcti_translate(rect_winspace, region.winrct.xmin, region.winrct.ymin);
+  return BLI_rcti_isect(&region.winrct, rect_winspace, nullptr);
 }
 
-void block_draw(const bContext *C, Block *block)
+void block_draw(const bContext &C, Block &block)
 {
   uiStyle style = *style_get_dpi(); /* XXX pass on as arg */
 
@@ -2353,7 +2354,7 @@ void block_draw(const bContext *C, Block *block)
     region = CTX_wm_region(C);
   }
 
-  if (!block->endblock) {
+  if (!block.endblock) {
     block_end(C, block);
   }
 
@@ -2361,80 +2362,80 @@ void block_draw(const bContext *C, Block *block)
   GPU_blend(GPU_BLEND_ALPHA);
 
   /* scale fonts */
-  fontscale(&style.paneltitle.points, block->aspect);
-  fontscale(&style.grouplabel.points, block->aspect);
-  fontscale(&style.widget.points, block->aspect);
-  fontscale(&style.tooltip.points, block->aspect);
+  fontscale(style.paneltitle.points, block.aspect);
+  fontscale(style.grouplabel.points, block.aspect);
+  fontscale(style.widget.points, block.aspect);
+  fontscale(style.tooltip.points, block.aspect);
 
   /* scale block min/max to rect */
   rcti rect;
-  button_to_pixelrect(&rect, region, block, nullptr);
+  button_to_pixelrect(rect, *region, block, nullptr);
 
   /* pixel space for AA widgets */
   GPU_matrix_push_projection();
   GPU_matrix_push();
   GPU_matrix_identity_set();
 
-  wmOrtho2_region_pixelspace(region);
+  wmOrtho2_region_pixelspace(*region);
 
   int scissor[4];
   GPU_scissor_get(scissor);
 
   /* back */
-  if (block->flag & BLOCK_PIE_MENU) {
+  if (block.flag & BLOCK_PIE_MENU) {
     draw_pie_center(block);
   }
-  else if (block->flag & BLOCK_POPOVER) {
-    draw_popover_back(region, &style, block, &rect);
+  else if (block.flag & BLOCK_POPOVER) {
+    draw_popover_back(*region, style, block, rect);
   }
-  else if (block->flag & BLOCK_LOOP) {
-    draw_menu_back(&style, block, &rect);
+  else if (block.flag & BLOCK_LOOP) {
+    draw_menu_back(&style, &block, rect);
   }
-  else if (block->panel) {
-    draw_aligned_panel(region,
-                       &style,
+  else if (block.panel) {
+    draw_aligned_panel(*region,
+                       style,
                        block,
-                       &rect,
-                       panel_category_tabs_is_visible(region),
-                       panel_should_show_background(region, block->panel->type),
+                       rect,
+                       panel_category_tabs_is_visible(*region),
+                       panel_should_show_background(*region, block.panel->type),
                        region->flag & RGN_FLAG_SEARCH_FILTER_ACTIVE);
   }
   /* Shared layout panel backdrop style between redo region and popups. */
-  if (block->panel && ELEM(region->regiontype, RGN_TYPE_HUD, RGN_TYPE_TEMPORARY)) {
+  if (block.panel && ELEM(region->regiontype, RGN_TYPE_HUD, RGN_TYPE_TEMPORARY)) {
     /* TODO: Add as theme color. */
     float subpanel_backcolor[4]{0.2f, 0.3f, 0.33f, 0.05f};
-    const bTheme *btheme = theme::theme_get();
-    const float aspect = block->panel->runtime->block->aspect;
-    const float radius = btheme->tui.panel_roundness * U.widget_unit * 0.5f / aspect;
-    draw_layout_panels_backdrop(region, block->panel, radius, subpanel_backcolor);
+    const bTheme &btheme = *theme::theme_get();
+    const float aspect = block.panel->runtime->block->aspect;
+    const float radius = btheme.tui.panel_roundness * U.widget_unit * 0.5f / aspect;
+    draw_layout_panels_backdrop(*region, *block.panel, radius, subpanel_backcolor);
   }
 
   BLF_batch_draw_begin();
   widgetbase_draw_cache_begin();
 
-  if (block->flag & (BLOCK_CLIPTOP | BLOCK_CLIPBOTTOM)) {
-    const int arrow_size = UI_MENU_SCROLL_MOUSE / block->aspect;
-    const int ymax = rect.ymax - ((block->flag & BLOCK_CLIPTOP) ? arrow_size : 0.0f);
-    const int ymin = rect.ymin + ((block->flag & BLOCK_CLIPBOTTOM) ? arrow_size : 0.0f);
+  if (block.flag & (BLOCK_CLIPTOP | BLOCK_CLIPBOTTOM)) {
+    const int arrow_size = UI_MENU_SCROLL_MOUSE / block.aspect;
+    const int ymax = rect.ymax - ((block.flag & BLOCK_CLIPTOP) ? arrow_size : 0.0f);
+    const int ymin = rect.ymin + ((block.flag & BLOCK_CLIPBOTTOM) ? arrow_size : 0.0f);
     GPU_scissor(rect.xmin, ymin, BLI_rcti_size_x(&rect), ymax - ymin);
   }
   /* widgets */
-  for (Button &but : block->buttons()) {
+  for (Button &but : block.buttons()) {
     if (but.flag & (UI_HIDDEN | UI_SCROLLED)) {
       continue;
     }
 
-    button_to_pixelrect(&rect, region, block, &but);
+    button_to_pixelrect(rect, *region, block, &but);
     /* Optimization: Don't draw buttons that are not visible (outside view bounds). */
-    if (!but_pixelrect_in_view(region, &rect)) {
+    if (!but_pixelrect_in_view(*region, rect)) {
       continue;
     }
 
     /* Don't draw buttons that are wider than enclosing panel. #150173 */
-    if (block->panel && block->panel->sizex > 0) {
-      int panel_width = int(ceil(float(block->panel->sizex) / block->aspect));
-      if (panel_should_show_background(region, block->panel->type)) {
-        panel_width -= int(floor(UI_PANEL_MARGIN_X / block->aspect * 2.0f));
+    if (block.panel && block.panel->sizex > 0) {
+      int panel_width = int(ceil(float(block.panel->sizex) / block.aspect));
+      if (panel_should_show_background(*region, block.panel->type)) {
+        panel_width -= int(floor(UI_PANEL_MARGIN_X / block.aspect * 2.0f));
       }
       if (BLI_rcti_size_x(&rect) > int(float(panel_width) * 1.2f)) {
         continue;
@@ -2444,13 +2445,13 @@ void block_draw(const bContext *C, Block *block)
     /* XXX: figure out why invalid coordinates happen when closing render window */
     /* and material preview is redrawn in main window (temp fix for bug #23848) */
     if (rect.xmin < rect.xmax && rect.ymin < rect.ymax) {
-      draw_button(C, region, &style, &but, &rect);
+      draw_button(&C, *region, style, but, rect);
     }
   }
 
   widgetbase_draw_cache_end();
   BLF_batch_draw_end();
-  block_views_draw_overlays(region, block);
+  block_views_draw_overlays(*region, block);
   GPU_scissor(scissor[0], scissor[1], scissor[2], scissor[3]);
 
   /* restore matrix */
@@ -2464,11 +2465,11 @@ void block_draw(const bContext *C, Block *block)
 /** \name Message Bus Subscription
  * \{ */
 
-static void block_message_subscribe(ARegion *region, wmMsgBus *mbus, Block *block)
+static void block_message_subscribe(ARegion &region, wmMsgBus *mbus, const Block &block)
 {
-  Button *but_prev = nullptr;
+  const Button *but_prev = nullptr;
   /* possibly we should keep the region this block is contained in? */
-  for (Button &but : block->buttons()) {
+  for (const Button &but : block.buttons()) {
     if (but.rnapoin.type && but.rnaprop) {
       /* quick check to avoid adding buttons representing a vector, multiple times. */
       if ((but_prev && (but_prev->rnaprop == but.rnaprop) &&
@@ -2478,20 +2479,20 @@ static void block_message_subscribe(ARegion *region, wmMsgBus *mbus, Block *bloc
       {
         /* TODO: could make this into utility function. */
         wmMsgSubscribeValue value = {};
-        value.owner = region;
-        value.user_data = region;
+        value.owner = &region;
+        value.user_data = &region;
         value.notify = ED_region_do_msg_notify_tag_redraw;
-        WM_msg_subscribe_rna(mbus, &but.rnapoin, but.rnaprop, &value, __func__);
+        WM_msg_subscribe_rna(*mbus, but.rnapoin, but.rnaprop, value, __func__);
         but_prev = &but;
       }
     }
   }
 }
 
-void region_message_subscribe(ARegion *region, wmMsgBus *mbus)
+void region_message_subscribe(ARegion &region, wmMsgBus *mbus)
 {
-  for (Block &block : region->runtime->uiblocks) {
-    block_message_subscribe(region, mbus, &block);
+  for (const Block &block : region.runtime->uiblocks) {
+    block_message_subscribe(region, mbus, block);
   }
 }
 
@@ -2501,20 +2502,20 @@ void region_message_subscribe(ARegion *region, wmMsgBus *mbus)
 /** \name Button Pushed State
  * \{ */
 
-int button_is_pushed_ex(Button *but, double *value)
+int button_is_pushed_ex(Button &but, double &value)
 {
   int is_push = 0;
-  if (but->pushed_state_func) {
-    return but->pushed_state_func(*but);
+  if (but.pushed_state_func) {
+    return but.pushed_state_func(but);
   }
 
-  if (but->bit) {
+  if (but.bit) {
     const bool state = !ELEM(
-        but->type, ButtonType::ToggleN, ButtonType::IconToggleN, ButtonType::CheckboxN);
+        but.type, ButtonType::ToggleN, ButtonType::IconToggleN, ButtonType::CheckboxN);
     int lvalue;
-    UI_GET_BUT_VALUE_INIT(but, *value);
-    lvalue = int(*value);
-    if (UI_BITBUT_TEST(lvalue, (but->bitnr))) {
+    UI_GET_BUT_VALUE_INIT(but, value);
+    lvalue = int(value);
+    if (UI_BITBUT_TEST(lvalue, (but.bitnr))) {
       is_push = state;
     }
     else {
@@ -2522,7 +2523,7 @@ int button_is_pushed_ex(Button *but, double *value)
     }
   }
   else {
-    switch (but->type) {
+    switch (but.type) {
       case ButtonType::But:
       case ButtonType::HotkeyEvent:
       case ButtonType::KeyEvent:
@@ -2534,56 +2535,56 @@ int button_is_pushed_ex(Button *but, double *value)
       case ButtonType::Toggle:
       case ButtonType::IconToggle:
       case ButtonType::Checkbox:
-        UI_GET_BUT_VALUE_INIT(but, *value);
-        if (*value != double(but->hardmin)) {
+        UI_GET_BUT_VALUE_INIT(but, value);
+        if (value != double(but.hardmin)) {
           is_push = true;
         }
         break;
       case ButtonType::IconToggleN:
       case ButtonType::ToggleN:
       case ButtonType::CheckboxN:
-        UI_GET_BUT_VALUE_INIT(but, *value);
-        if (*value == 0.0) {
+        UI_GET_BUT_VALUE_INIT(but, value);
+        if (value == 0.0) {
           is_push = true;
         }
         break;
       case ButtonType::Row:
       case ButtonType::ListRow:
       case ButtonType::Tab:
-        if ((but->type == ButtonType::Tab) && but->rnaprop && but->custom_data) {
+        if ((but.type == ButtonType::Tab) && but.rnaprop && but.custom_data) {
           /* Button.custom_data points to data this tab represents (e.g. workspace).
            * Button.rnapoin/prop store an active value (e.g. active workspace). */
-          if (RNA_property_type(but->rnaprop) == PROP_POINTER) {
-            const PointerRNA active_ptr = RNA_property_pointer_get(&but->rnapoin, but->rnaprop);
-            if (active_ptr.data == but->custom_data) {
+          if (RNA_property_type(*but.rnaprop) == PROP_POINTER) {
+            const PointerRNA active_ptr = RNA_property_pointer_get(&but.rnapoin, but.rnaprop);
+            if (active_ptr.data == but.custom_data) {
               is_push = true;
             }
           }
           break;
         }
-        else if (but->optype) {
+        else if (but.optype) {
           break;
         }
 
-        UI_GET_BUT_VALUE_INIT(but, *value);
+        UI_GET_BUT_VALUE_INIT(but, value);
         /* support for rna enum buts */
-        if (but->rnaprop && (RNA_property_flag(but->rnaprop) & PROP_ENUM_FLAG)) {
-          if (int(*value) & int(but->hardmax)) {
+        if (but.rnaprop && (RNA_property_flag(*but.rnaprop) & PROP_ENUM_FLAG)) {
+          if (int(value) & int(but.hardmax)) {
             is_push = true;
           }
         }
         else {
-          if (*value == double(but->hardmax)) {
+          if (value == double(but.hardmax)) {
             is_push = true;
           }
         }
         break;
       case ButtonType::ViewItem: {
-        const auto *view_item_but = static_cast<const ButtonViewItem *>(but);
+        const auto &view_item_but = static_cast<const ButtonViewItem &>(but);
 
         is_push = -1;
-        if (view_item_but->view_item) {
-          is_push = view_item_but->view_item->is_active();
+        if (view_item_but.view_item) {
+          is_push = view_item_but.view_item->is_active();
         }
         break;
       }
@@ -2593,25 +2594,25 @@ int button_is_pushed_ex(Button *but, double *value)
     }
   }
 
-  if ((but->drawflag & BUT_CHECKBOX_INVERT) && (is_push != -1)) {
+  if ((but.drawflag & BUT_CHECKBOX_INVERT) && (is_push != -1)) {
     is_push = !bool(is_push);
   }
   return is_push;
 }
-int button_is_pushed(Button *but)
+int button_is_pushed(Button &but)
 {
   double value = BUT_VALUE_UNSET;
-  return button_is_pushed_ex(but, &value);
+  return button_is_pushed_ex(but, value);
 }
 
-static void but_update_select_flag(Button *but, double *value)
+static void but_update_select_flag(Button &but, double &value)
 {
   switch (button_is_pushed_ex(but, value)) {
     case true:
-      but->flag |= UI_SELECT;
+      but.flag |= UI_SELECT;
       break;
     case false:
-      but->flag &= ~UI_SELECT;
+      but.flag &= ~UI_SELECT;
       break;
   }
 }
@@ -2630,10 +2631,10 @@ void block_lock_set(Block *block, bool val, const char *lockstr)
   }
 }
 
-void block_lock_clear(Block *block)
+void block_lock_clear(Block &block)
 {
-  block->lock = false;
-  block->lockstr = nullptr;
+  block.lock = false;
+  block.lockstr = nullptr;
 }
 
 /** \} */
@@ -2645,156 +2646,156 @@ void block_lock_clear(Block *block)
  * an edit override pointer while dragging for example.
  * \{ */
 
-void button_v3_get(Button *but, float vec[3])
+void button_v3_get(Button &but, float vec[3])
 {
-  if (but->editvec) {
-    copy_v3_v3(vec, but->editvec);
+  if (but.editvec) {
+    copy_v3_v3(vec, but.editvec);
   }
 
-  if (but->rnaprop) {
-    PropertyRNA *prop = but->rnaprop;
+  if (but.rnaprop) {
+    PropertyRNA &prop = *but.rnaprop;
 
     zero_v3(vec);
 
     if (RNA_property_type(prop) == PROP_FLOAT) {
-      BLI_assert(RNA_property_array_length(&but->rnapoin, prop) > 0);
-      RNA_property_float_get_array_at_most(&but->rnapoin, prop, vec, 3);
+      BLI_assert(RNA_property_array_length(&but.rnapoin, prop) > 0);
+      RNA_property_float_get_array_at_most(but.rnapoin, prop, vec, 3);
     }
   }
-  else if (but->pointype == ButPointerType::Char) {
-    const char *cp = but->poin;
+  else if (but.pointype == ButPointerType::Char) {
+    const char *cp = but.poin;
     vec[0] = float(cp[0]) / 255.0f;
     vec[1] = float(cp[1]) / 255.0f;
     vec[2] = float(cp[2]) / 255.0f;
   }
-  else if (but->pointype == ButPointerType::Float) {
-    const float *fp = reinterpret_cast<float *>(but->poin);
+  else if (but.pointype == ButPointerType::Float) {
+    const float *fp = reinterpret_cast<float *>(but.poin);
     copy_v3_v3(vec, fp);
   }
   else {
-    if (but->editvec == nullptr) {
+    if (but.editvec == nullptr) {
       CLOG_WARN(&LOG, "%s: cannot get color, should never happen", __func__);
       zero_v3(vec);
     }
   }
 
-  if (but->type == ButtonType::Unitvec) {
+  if (but.type == ButtonType::Unitvec) {
     normalize_v3(vec);
   }
 }
 
-void button_v3_set(Button *but, const float vec[3])
+void button_v3_set(Button &but, const float vec[3])
 {
-  if (but->editvec) {
-    copy_v3_v3(but->editvec, vec);
+  if (but.editvec) {
+    copy_v3_v3(but.editvec, vec);
   }
 
-  if (but->rnaprop) {
-    PropertyRNA *prop = but->rnaprop;
+  if (but.rnaprop) {
+    PropertyRNA &prop = *but.rnaprop;
 
     if (RNA_property_type(prop) == PROP_FLOAT) {
-      BLI_assert(RNA_property_array_length(&but->rnapoin, prop) > 0);
-      RNA_property_float_set_array_at_most(&but->rnapoin, prop, vec, 3);
+      BLI_assert(RNA_property_array_length(&but.rnapoin, prop) > 0);
+      RNA_property_float_set_array_at_most(but.rnapoin, prop, vec, 3);
     }
   }
-  else if (but->pointype == ButPointerType::Char) {
-    char *cp = but->poin;
+  else if (but.pointype == ButPointerType::Char) {
+    char *cp = but.poin;
     cp[0] = char(lround(vec[0] * 255.0f));
     cp[1] = char(lround(vec[1] * 255.0f));
     cp[2] = char(lround(vec[2] * 255.0f));
   }
-  else if (but->pointype == ButPointerType::Float) {
-    float *fp = reinterpret_cast<float *>(but->poin);
+  else if (but.pointype == ButPointerType::Float) {
+    float *fp = reinterpret_cast<float *>(but.poin);
     copy_v3_v3(fp, vec);
   }
 }
 
-void button_v4_get(Button *but, float vec[4])
+void button_v4_get(Button &but, float vec[4])
 {
-  if (but->editvec) {
-    copy_v4_v4(vec, but->editvec);
+  if (but.editvec) {
+    copy_v4_v4(vec, but.editvec);
   }
 
-  if (but->rnaprop) {
-    PropertyRNA *prop = but->rnaprop;
+  if (but.rnaprop) {
+    PropertyRNA &prop = *but.rnaprop;
 
     zero_v4(vec);
 
     if (RNA_property_type(prop) == PROP_FLOAT) {
-      BLI_assert(RNA_property_array_length(&but->rnapoin, prop) > 0);
-      RNA_property_float_get_array_at_most(&but->rnapoin, prop, vec, 4);
+      BLI_assert(RNA_property_array_length(&but.rnapoin, prop) > 0);
+      RNA_property_float_get_array_at_most(but.rnapoin, prop, vec, 4);
     }
   }
-  else if (but->pointype == ButPointerType::Char) {
-    const char *cp = but->poin;
+  else if (but.pointype == ButPointerType::Char) {
+    const char *cp = but.poin;
     vec[0] = float(cp[0]) / 255.0f;
     vec[1] = float(cp[1]) / 255.0f;
     vec[2] = float(cp[2]) / 255.0f;
     vec[3] = float(cp[3]) / 255.0f;
   }
-  else if (but->pointype == ButPointerType::Float) {
-    const float *fp = reinterpret_cast<float *>(but->poin);
+  else if (but.pointype == ButPointerType::Float) {
+    const float *fp = reinterpret_cast<float *>(but.poin);
     copy_v4_v4(vec, fp);
   }
   else {
-    if (but->editvec == nullptr) {
+    if (but.editvec == nullptr) {
       CLOG_WARN(&LOG, "%s: can't get color, should never happen", __func__);
       zero_v4(vec);
     }
   }
 }
 
-void button_v4_set(Button *but, const float vec[4])
+void button_v4_set(Button &but, const float vec[4])
 {
-  if (but->editvec) {
-    copy_v4_v4(but->editvec, vec);
+  if (but.editvec) {
+    copy_v4_v4(but.editvec, vec);
   }
 
-  if (but->rnaprop) {
-    PropertyRNA *prop = but->rnaprop;
+  if (but.rnaprop) {
+    PropertyRNA &prop = *but.rnaprop;
 
     if (RNA_property_type(prop) == PROP_FLOAT) {
-      BLI_assert(RNA_property_array_length(&but->rnapoin, prop) > 0);
-      RNA_property_float_set_array_at_most(&but->rnapoin, prop, vec, 4);
+      BLI_assert(RNA_property_array_length(&but.rnapoin, prop) > 0);
+      RNA_property_float_set_array_at_most(but.rnapoin, prop, vec, 4);
     }
   }
-  else if (but->pointype == ButPointerType::Char) {
-    char *cp = but->poin;
+  else if (but.pointype == ButPointerType::Char) {
+    char *cp = but.poin;
     cp[0] = char(lround(vec[0] * 255.0f));
     cp[1] = char(lround(vec[1] * 255.0f));
     cp[2] = char(lround(vec[2] * 255.0f));
     cp[3] = char(lround(vec[3] * 255.0f));
   }
-  else if (but->pointype == ButPointerType::Float) {
-    float *fp = reinterpret_cast<float *>(but->poin);
+  else if (but.pointype == ButPointerType::Float) {
+    float *fp = reinterpret_cast<float *>(but.poin);
     copy_v4_v4(fp, vec);
   }
 }
 
-bool button_is_float(const Button *but)
+bool button_is_float(const Button &but)
 {
-  if (but->pointype == ButPointerType::Float && but->poin) {
+  if (but.pointype == ButPointerType::Float && but.poin) {
     return true;
   }
 
-  if (but->rnaprop && RNA_property_type(but->rnaprop) == PROP_FLOAT) {
+  if (but.rnaprop && RNA_property_type(*but.rnaprop) == PROP_FLOAT) {
     return true;
   }
 
   return false;
 }
 
-PropertyScaleType button_scale_type(const Button *but)
+PropertyScaleType button_scale_type(const Button &but)
 {
-  if (but->rnaprop) {
-    return RNA_property_ui_scale(but->rnaprop);
+  if (but.rnaprop) {
+    return RNA_property_ui_scale(*but.rnaprop);
   }
   return PROP_SCALE_LINEAR;
 }
 
-bool button_is_bool(const Button *but)
+bool button_is_bool(const Button &but)
 {
-  if (ELEM(but->type,
+  if (ELEM(but.type,
            ButtonType::Toggle,
            ButtonType::ToggleN,
            ButtonType::IconToggle,
@@ -2807,12 +2808,12 @@ bool button_is_bool(const Button *but)
     return true;
   }
 
-  if (but->rnaprop && RNA_property_type(but->rnaprop) == PROP_BOOLEAN) {
+  if (but.rnaprop && RNA_property_type(*but.rnaprop) == PROP_BOOLEAN) {
     return true;
   }
 
-  if ((but->rnaprop && RNA_property_type(but->rnaprop) == PROP_ENUM) &&
-      (but->type == ButtonType::Row))
+  if ((but.rnaprop && RNA_property_type(*but.rnaprop) == PROP_ENUM) &&
+      (but.type == ButtonType::Row))
   {
     return true;
   }
@@ -2820,9 +2821,9 @@ bool button_is_bool(const Button *but)
   return false;
 }
 
-bool button_is_unit(const Button *but)
+bool button_is_unit(const Button &but)
 {
-  const UnitSettings *unit = but->block->unit;
+  const UnitSettings *unit = but.block->unit;
   const int unit_type = button_unit_type_get(but);
 
   if (unit_type == PROP_UNIT_NONE) {
@@ -2830,7 +2831,7 @@ bool button_is_unit(const Button *but)
   }
 
 #if 1 /* removed so angle buttons get correct snapping */
-  if (but_is_unit_radians_ex(unit, unit_type)) {
+  if (but_is_unit_radians_ex(*unit, unit_type)) {
     return false;
   }
 #endif
@@ -2850,20 +2851,20 @@ bool button_is_unit(const Button *but)
   return true;
 }
 
-bool button_is_compatible(const Button *but_a, const Button *but_b)
+bool button_is_compatible(const Button &but_a, const Button &but_b)
 {
-  if (but_a->type != but_b->type) {
+  if (but_a.type != but_b.type) {
     return false;
   }
-  if (but_a->pointype != but_b->pointype) {
+  if (but_a.pointype != but_b.pointype) {
     return false;
   }
 
-  if (but_a->rnaprop) {
-    if (RNA_property_type(but_a->rnaprop) != RNA_property_type(but_b->rnaprop)) {
+  if (but_a.rnaprop) {
+    if (RNA_property_type(*but_a.rnaprop) != RNA_property_type(*but_b.rnaprop)) {
       return false;
     }
-    if (RNA_property_subtype(but_a->rnaprop) != RNA_property_subtype(but_b->rnaprop)) {
+    if (RNA_property_subtype(*but_a.rnaprop) != RNA_property_subtype(*but_b.rnaprop)) {
       return false;
     }
   }
@@ -2871,134 +2872,134 @@ bool button_is_compatible(const Button *but_a, const Button *but_b)
   return true;
 }
 
-bool button_is_rna_valid(Button *but)
+bool button_is_rna_valid(Button &but)
 {
-  if (but->rnaprop == nullptr || RNA_struct_contains_property(&but->rnapoin, but->rnaprop)) {
+  if (but.rnaprop == nullptr || RNA_struct_contains_property(but.rnapoin, but.rnaprop)) {
     return true;
   }
-  printf("property removed %s: %p\n", but->drawstr.c_str(), but->rnaprop);
+  printf("property removed %s: %p\n", but.drawstr.c_str(), but.rnaprop);
   return false;
 }
 
-bool button_supports_cycling(const Button *but)
+bool button_supports_cycling(const Button &but)
 {
-  return (ELEM(but->type,
+  return (ELEM(but.type,
                ButtonType::Row,
                ButtonType::Num,
                ButtonType::NumSlider,
                ButtonType::ListBox) ||
-          (but->type == ButtonType::Menu && button_menu_step_poll(but)) ||
-          (but->type == ButtonType::Color &&
-           (static_cast<ButtonColor *>(const_cast<Button *>(but)))->is_palette_color) ||
-          (but->menu_step_func != nullptr));
+          (but.type == ButtonType::Menu && button_menu_step_poll(but)) ||
+          (but.type == ButtonType::Color &&
+           (static_cast<ButtonColor *>(const_cast<Button *>(&but)))->is_palette_color) ||
+          (but.menu_step_func != nullptr));
 }
 
-double button_value_get(Button *but)
+double button_value_get(Button &but)
 {
   double value = 0.0;
 
-  if (but->editval) {
-    return *(but->editval);
+  if (but.editval) {
+    return *(but.editval);
   }
-  if (but->poin == nullptr && !but->rnapoin) {
+  if (but.poin == nullptr && !but.rnapoin) {
     return 0.0;
   }
 
-  if (but->rnaprop) {
-    PropertyRNA *prop = but->rnaprop;
+  if (but.rnaprop) {
+    PropertyRNA &prop = *but.rnaprop;
 
-    BLI_assert(but->rnaindex != -1);
+    BLI_assert(but.rnaindex != -1);
 
     switch (RNA_property_type(prop)) {
       case PROP_BOOLEAN:
         if (RNA_property_array_check(prop)) {
-          value = double(RNA_property_boolean_get_index(&but->rnapoin, prop, but->rnaindex));
+          value = double(RNA_property_boolean_get_index(&but.rnapoin, &prop, but.rnaindex));
         }
         else {
-          value = double(RNA_property_boolean_get(&but->rnapoin, prop));
+          value = double(RNA_property_boolean_get(&but.rnapoin, &prop));
         }
         break;
       case PROP_INT:
         if (RNA_property_array_check(prop)) {
-          value = RNA_property_int_get_index(&but->rnapoin, prop, but->rnaindex);
+          value = RNA_property_int_get_index(&but.rnapoin, &prop, but.rnaindex);
         }
         else {
-          value = RNA_property_int_get(&but->rnapoin, prop);
+          value = RNA_property_int_get(&but.rnapoin, &prop);
         }
         break;
       case PROP_FLOAT:
         if (RNA_property_array_check(prop)) {
-          value = RNA_property_float_get_index(&but->rnapoin, prop, but->rnaindex);
+          value = RNA_property_float_get_index(&but.rnapoin, &prop, but.rnaindex);
         }
         else {
-          value = RNA_property_float_get(&but->rnapoin, prop);
+          value = RNA_property_float_get(&but.rnapoin, &prop);
         }
         break;
       case PROP_ENUM:
-        value = RNA_property_enum_get(&but->rnapoin, prop);
+        value = RNA_property_enum_get(&but.rnapoin, &prop);
         break;
       default:
         value = 0.0;
         break;
     }
   }
-  else if (but->pointype == ButPointerType::Char) {
-    value = *static_cast<char *>(but->poin);
+  else if (but.pointype == ButPointerType::Char) {
+    value = *static_cast<char *>(but.poin);
   }
-  else if (but->pointype == ButPointerType::Short) {
-    value = *reinterpret_cast<short *>(but->poin);
+  else if (but.pointype == ButPointerType::Short) {
+    value = *reinterpret_cast<short *>(but.poin);
   }
-  else if (but->pointype == ButPointerType::Int) {
-    value = *reinterpret_cast<int *>(but->poin);
+  else if (but.pointype == ButPointerType::Int) {
+    value = *reinterpret_cast<int *>(but.poin);
   }
-  else if (but->pointype == ButPointerType::Float) {
-    value = *reinterpret_cast<float *>(but->poin);
+  else if (but.pointype == ButPointerType::Float) {
+    value = *reinterpret_cast<float *>(but.poin);
   }
 
   return value;
 }
 
-void button_value_set(Button *but, double value)
+void button_value_set(Button &but, double value)
 {
   /* Value is a HSV value: convert to RGB. */
-  if (but->rnaprop) {
-    PropertyRNA *prop = but->rnaprop;
+  if (but.rnaprop) {
+    PropertyRNA &prop = *but.rnaprop;
 
-    if (RNA_property_editable(&but->rnapoin, prop)) {
+    if (RNA_property_editable(but.rnapoin, prop)) {
       switch (RNA_property_type(prop)) {
         case PROP_BOOLEAN:
           if (RNA_property_array_check(prop)) {
-            RNA_property_boolean_set_index(&but->rnapoin, prop, but->rnaindex, value);
+            RNA_property_boolean_set_index(&but.rnapoin, &prop, but.rnaindex, value);
           }
           else {
-            RNA_property_boolean_set(&but->rnapoin, prop, value);
+            RNA_property_boolean_set(&but.rnapoin, &prop, value);
           }
           break;
         case PROP_INT:
           if (RNA_property_array_check(prop)) {
-            RNA_property_int_set_index(&but->rnapoin, prop, but->rnaindex, int(value));
+            RNA_property_int_set_index(&but.rnapoin, &prop, but.rnaindex, int(value));
           }
           else {
-            RNA_property_int_set(&but->rnapoin, prop, int(value));
+            RNA_property_int_set(&but.rnapoin, &prop, int(value));
           }
           break;
         case PROP_FLOAT:
           if (RNA_property_array_check(prop)) {
-            RNA_property_float_set_index(&but->rnapoin, prop, but->rnaindex, value);
+            RNA_property_float_set_index(&but.rnapoin, &prop, but.rnaindex, value);
           }
           else {
-            RNA_property_float_set(&but->rnapoin, prop, value);
+            RNA_property_float_set(&but.rnapoin, &prop, value);
           }
           break;
         case PROP_ENUM:
           if (RNA_property_flag(prop) & PROP_ENUM_FLAG) {
             int ivalue = int(value);
             /* toggle for enum/flag buttons */
-            ivalue ^= RNA_property_enum_get(&but->rnapoin, prop);
-            RNA_property_enum_set(&but->rnapoin, prop, ivalue);
+            ivalue ^= RNA_property_enum_get(&but.rnapoin, &prop);
+            RNA_property_enum_set(&but.rnapoin, &prop, ivalue);
           }
           else {
-            RNA_property_enum_set(&but->rnapoin, prop, value);
+            RNA_property_enum_set(&but.rnapoin, &prop, value);
           }
           break;
         default:
@@ -3010,21 +3011,21 @@ void button_value_set(Button *but, double value)
      * so leave this unset */
     value = BUT_VALUE_UNSET;
   }
-  else if (!bool(but->pointype)) {
+  else if (!bool(but.pointype)) {
     /* pass */
   }
   else {
     /* first do rounding */
-    if (but->pointype == ButPointerType::Char) {
+    if (but.pointype == ButPointerType::Char) {
       value = round_db_to_uchar_clamp(value);
     }
-    else if (but->pointype == ButPointerType::Short) {
+    else if (but.pointype == ButPointerType::Short) {
       value = round_db_to_short_clamp(value);
     }
-    else if (but->pointype == ButPointerType::Int) {
+    else if (but.pointype == ButPointerType::Int) {
       value = round_db_to_int_clamp(value);
     }
-    else if (but->pointype == ButPointerType::Float) {
+    else if (but.pointype == ButPointerType::Float) {
       float fval = float(value);
       if (fval >= -0.00001f && fval <= 0.00001f) {
         /* prevent negative zero */
@@ -3034,41 +3035,41 @@ void button_value_set(Button *but, double value)
     }
 
     /* then set value with possible edit override */
-    if (but->editval) {
-      value = *but->editval = value;
+    if (but.editval) {
+      value = *but.editval = value;
     }
-    else if (but->pointype == ButPointerType::Char) {
-      value = *(static_cast<char *>(but->poin)) = char(value);
+    else if (but.pointype == ButPointerType::Char) {
+      value = *(static_cast<char *>(but.poin)) = char(value);
     }
-    else if (but->pointype == ButPointerType::Short) {
-      value = *(reinterpret_cast<short *>(but->poin)) = short(value);
+    else if (but.pointype == ButPointerType::Short) {
+      value = *(reinterpret_cast<short *>(but.poin)) = short(value);
     }
-    else if (but->pointype == ButPointerType::Int) {
-      value = *(reinterpret_cast<int *>(but->poin)) = int(value);
+    else if (but.pointype == ButPointerType::Int) {
+      value = *(reinterpret_cast<int *>(but.poin)) = int(value);
     }
-    else if (but->pointype == ButPointerType::Float) {
-      value = *(reinterpret_cast<float *>(but->poin)) = float(value);
+    else if (but.pointype == ButPointerType::Float) {
+      value = *(reinterpret_cast<float *>(but.poin)) = float(value);
     }
   }
 
-  but_update_select_flag(but, &value);
+  but_update_select_flag(but, value);
 }
 
-int button_string_get_maxncpy(Button *but)
+int button_string_get_maxncpy(const Button &but)
 {
-  if (ELEM(but->type, ButtonType::Text, ButtonType::TextBox, ButtonType::SearchMenu)) {
-    return but->hardmax;
+  if (ELEM(but.type, ButtonType::Text, ButtonType::TextBox, ButtonType::SearchMenu)) {
+    return but.hardmax;
   }
   return UI_MAX_DRAW_STR;
 }
 
-Button *button_drag_multi_edit_get(Button *but)
+Button *button_drag_multi_edit_get(Button &but)
 {
   Button *return_but = nullptr;
 
-  BLI_assert(but->flag & BUT_DRAG_MULTI);
+  BLI_assert(but.flag & BUT_DRAG_MULTI);
 
-  for (Button &but_iter : but->block->buttons()) {
+  for (Button &but_iter : but.block->buttons()) {
     if (but_iter.editstr) {
       return_but = &but_iter;
       break;
@@ -3078,32 +3079,32 @@ Button *button_drag_multi_edit_get(Button *but)
   return return_but;
 }
 
-static double get_but_scale_unit(Button *but, double value)
+static double get_but_scale_unit(const Button &but, double value)
 {
-  const UnitSettings *unit = but->block->unit;
+  const UnitSettings *unit = but.block->unit;
   const int unit_type = button_unit_type_get(but);
 
   /* Time unit is a bit special, not handled by #BKE_unit_value_scale() for now. */
   if (unit_type == PROP_UNIT_TIME) { /* WARNING: using evil_C :| */
-    Scene *scene = CTX_data_scene(static_cast<const bContext *>(but->block->evil_C));
+    const Scene *scene = CTX_data_scene(static_cast<const bContext *>(but.block->evil_C));
     return FRA2TIME(value);
   }
   return BKE_unit_value_scale(*unit, RNA_SUBTYPE_UNIT_VALUE(unit_type), value);
 }
 
-void button_convert_to_unit_alt_name(Button *but, MutableCStr str)
+void button_convert_to_unit_alt_name(const Button *but, MutableCStr str)
 {
-  if (!button_is_unit(but)) {
+  if (!button_is_unit(*but)) {
     return;
   }
 
-  const UnitSettings *unit = but->block->unit;
-  const int unit_type = button_unit_type_get(but);
-  char *orig_str;
+  const UnitSettings &unit = *but->block->unit;
+  const int unit_type = button_unit_type_get(*but);
+  const char *orig_str;
 
   orig_str = BLI_strdup(str.data());
 
-  BKE_unit_name_to_alt(str, orig_str, unit->system, RNA_SUBTYPE_UNIT_VALUE(unit_type));
+  BKE_unit_name_to_alt(str, orig_str, unit.system, RNA_SUBTYPE_UNIT_VALUE(unit_type));
 
   MEM_delete(orig_str);
 }
@@ -3112,13 +3113,13 @@ void button_convert_to_unit_alt_name(Button *but, MutableCStr str)
  * \param float_precision: Override the button precision.
  */
 static void get_but_string_unit(
-    Button *but, MutableCStr str, double value, bool pad, int float_precision, bool do_suffix)
+    Button &but, MutableCStr str, double value, bool pad, int float_precision, bool do_suffix)
 {
-  const UnitSettings *unit = but->block->unit;
+  const UnitSettings &unit = *but.block->unit;
   const int unit_type = RNA_SUBTYPE_UNIT_VALUE(button_unit_type_get(but));
   int precision;
 
-  BLI_assert(unit->scale_length > 0.0f);
+  BLI_assert(unit.scale_length > 0.0f);
 
   /* Use precision override? */
   if (float_precision == -1) {
@@ -3136,17 +3137,17 @@ static void get_but_string_unit(
   }
 
   BKE_unit_value_as_string(
-      str, get_but_scale_unit(but, value), precision, unit_type, *unit, pad, do_suffix);
+      str, get_but_scale_unit(but, value), precision, unit_type, unit, pad, do_suffix);
 }
 
-static float get_but_step_unit(Button *but, float step_default)
+static float get_but_step_unit(const Button &but, float step_default)
 {
   const int unit_type = RNA_SUBTYPE_UNIT_VALUE(button_unit_type_get(but));
   const double step_orig = double(step_default) * double(UI_PRECISION_FLOAT_SCALE);
   /* Scaling up 'step_orig ' here is a bit arbitrary,
    * its just giving better scales from user POV */
   const double scale_step = get_but_scale_unit(but, step_orig * 10);
-  const double step = BKE_unit_closest_scalar(scale_step, but->block->unit->system, unit_type);
+  const double step = BKE_unit_closest_scalar(scale_step, but.block->unit->system, unit_type);
 
   /* -1 is an error value */
   if (step == -1.0f) {
@@ -3154,8 +3155,7 @@ static float get_but_step_unit(Button *but, float step_default)
   }
 
   const double scale_unit = get_but_scale_unit(but, 1.0);
-  const double step_unit = BKE_unit_closest_scalar(
-      scale_unit, but->block->unit->system, unit_type);
+  const double step_unit = BKE_unit_closest_scalar(scale_unit, but.block->unit->system, unit_type);
   double step_final;
 
   BLI_assert(step > 0.0);
@@ -3175,26 +3175,26 @@ static float get_but_step_unit(Button *but, float step_default)
   return float(step_final);
 }
 
-static std::string textbox_string_get(ButtonTextBox *textbox)
+static std::string textbox_string_get(ButtonTextBox &textbox)
 {
-  BLI_assert(textbox->rnaprop);
-  BLI_assert((RNA_property_type(textbox->rnaprop) == PROP_STRING));
-  return RNA_property_string_get(&textbox->rnapoin, textbox->rnaprop);
+  BLI_assert(textbox.rnaprop);
+  BLI_assert((RNA_property_type(*textbox.rnaprop) == PROP_STRING));
+  return RNA_property_string_get(textbox.rnapoin, textbox.rnaprop);
 }
 
 /**
  * Returns true if the unit should be included in the number edit string.
  */
-static bool button_edit_string_include_unit_suffix(const Button *button)
+static bool button_edit_string_include_unit_suffix(const Button &button)
 {
   const int unit_type = RNA_SUBTYPE_UNIT_VALUE(button_unit_type_get(button));
-  if (BKE_unit_is_adaptive(*button->block->unit, unit_type)) {
+  if (BKE_unit_is_adaptive(*button.block->unit, unit_type)) {
     /* Include the unit in the edit string when the unit is adaptive. */
     return true;
   }
   PropertySubType subtype = PROP_NONE;
-  if (button->rnaprop) {
-    subtype = RNA_property_subtype(button->rnaprop);
+  if (button.rnaprop) {
+    subtype = RNA_property_subtype(*button.rnaprop);
   }
   if (subtype == PROP_TIME_ABSOLUTE) {
     /* Include the unit in the edit string when the property uses absolute time (independent of the
@@ -3215,7 +3215,7 @@ void button_string_get_ex(Button *but,
   }
 
   if (but->rnaprop && ELEM(but->type, ButtonType::Text, ButtonType::SearchMenu, ButtonType::Tab)) {
-    const PropertyType type = RNA_property_type(but->rnaprop);
+    const PropertyType type = RNA_property_type(*but->rnaprop);
 
     int buf_len;
     const char *buf = nullptr;
@@ -3226,11 +3226,11 @@ void button_string_get_ex(Button *but,
        * Button.rnapoin/prop store an active value (e.g. active workspace). */
       PointerRNA ptr = RNA_pointer_create_discrete(
           but->rnapoin.owner_id, ptr_type, but->custom_data);
-      buf = RNA_struct_name_get_alloc(&ptr, str, &buf_len);
+      buf = RNA_struct_name_get_alloc(ptr, str, &buf_len);
     }
     else if (type == PROP_STRING) {
       /* RNA string */
-      buf = RNA_property_string_get_alloc(&but->rnapoin, but->rnaprop, str, &buf_len);
+      buf = RNA_property_string_get_alloc(but->rnapoin, but->rnaprop, str, &buf_len);
     }
     else if (type == PROP_ENUM) {
       /* RNA enum */
@@ -3248,7 +3248,7 @@ void button_string_get_ex(Button *but,
     else if (type == PROP_POINTER) {
       /* RNA pointer */
       PointerRNA ptr = RNA_property_pointer_get(&but->rnapoin, but->rnaprop);
-      buf = RNA_struct_name_get_alloc(&ptr, str, &buf_len);
+      buf = RNA_struct_name_get_alloc(ptr, str, &buf_len);
     }
     else {
       BLI_assert(0);
@@ -3260,7 +3260,7 @@ void button_string_get_ex(Button *but,
     else if (buf != str.data()) {
       BLI_assert(str.size() <= buf_len + 1);
       /* string was too long, we have to truncate */
-      if (but_is_utf8(but)) {
+      if (but_is_utf8(*but)) {
         STRNCPY_UTF8(str, buf);
       }
       else {
@@ -3270,13 +3270,13 @@ void button_string_get_ex(Button *but,
     }
   }
   else if (but->rnaprop && but->type == ButtonType::TextBox) {
-    BLI_assert(RNA_property_type(but->rnaprop) == PROP_STRING);
-    std::string buf = RNA_property_string_get(&but->rnapoin, but->rnaprop);
+    BLI_assert(RNA_property_type(*but->rnaprop) == PROP_STRING);
+    std::string buf = RNA_property_string_get(but->rnapoin, but->rnaprop);
     STRNCPY_UTF8(str, buf.data());
   }
   else if (ELEM(but->type, ButtonType::Text, ButtonType::SearchMenu)) {
     /* string */
-    if (but_is_utf8(but)) {
+    if (but_is_utf8(*but)) {
       STRNCPY_UTF8(str, but->poin);
     }
     else {
@@ -3284,31 +3284,31 @@ void button_string_get_ex(Button *but,
     }
     return;
   }
-  else if (button_anim_expression_get(but, str)) {
+  else if (button_anim_expression_get(*but, str)) {
     /* driver expression */
   }
   else {
     /* number editing */
-    const double value = button_value_get(but);
+    const double value = button_value_get(*but);
 
     PropertySubType subtype = PROP_NONE;
     if (but->rnaprop) {
-      subtype = RNA_property_subtype(but->rnaprop);
+      subtype = RNA_property_subtype(*but->rnaprop);
     }
 
-    if (button_is_float(but)) {
+    if (button_is_float(*but)) {
       int prec = float_precision;
 
       if (float_precision == -1) {
-        prec = but_calc_float_precision(but, value);
+        prec = but_calc_float_precision(*but, value);
       }
-      else if (!use_exp_float && but_hide_fraction(but, value)) {
+      else if (!use_exp_float && but_hide_fraction(*but, value)) {
         prec = 0;
       }
 
-      if (button_is_unit(but)) {
-        const bool include_unit_suffix = button_edit_string_include_unit_suffix(but);
-        get_but_string_unit(but, str, value, false, prec, include_unit_suffix);
+      if (button_is_unit(*but)) {
+        const bool include_unit_suffix = button_edit_string_include_unit_suffix(*but);
+        get_but_string_unit(*but, str, value, false, prec, include_unit_suffix);
       }
       else if (subtype == PROP_FACTOR) {
         if (U.factor_display_type == USER_FACTOR_AS_FACTOR) {
@@ -3350,49 +3350,49 @@ void button_string_get(Button *but, MutableCStr str)
   button_string_get_ex(but, str, -1, false, nullptr);
 }
 
-char *button_string_get_dynamic(Button *but, int *r_str_size)
+char *button_string_get_dynamic(Button &but, int &r_str_size)
 {
   char *str = nullptr;
-  *r_str_size = 1;
+  r_str_size = 1;
 
-  if (but->rnaprop && ELEM(but->type, ButtonType::Text, ButtonType::SearchMenu)) {
-    const PropertyType type = RNA_property_type(but->rnaprop);
+  if (but.rnaprop && ELEM(but.type, ButtonType::Text, ButtonType::SearchMenu)) {
+    const PropertyType type = RNA_property_type(*but.rnaprop);
 
     if (type == PROP_STRING) {
       /* RNA string */
-      str = RNA_property_string_get_alloc(&but->rnapoin, but->rnaprop, std::nullopt, r_str_size);
-      (*r_str_size) += 1;
+      str = RNA_property_string_get_alloc(but.rnapoin, but.rnaprop, std::nullopt, &r_str_size);
+      (r_str_size) += 1;
     }
     else if (type == PROP_ENUM) {
       /* RNA enum */
-      const int value = RNA_property_enum_get(&but->rnapoin, but->rnaprop);
+      const int value = RNA_property_enum_get(&but.rnapoin, but.rnaprop);
       const char *value_id;
-      if (!RNA_property_enum_name(static_cast<bContext *>(but->block->evil_C),
-                                  &but->rnapoin,
-                                  but->rnaprop,
+      if (!RNA_property_enum_name(static_cast<bContext *>(but.block->evil_C),
+                                  &but.rnapoin,
+                                  but.rnaprop,
                                   value,
                                   &value_id))
       {
         value_id = "";
       }
 
-      *r_str_size = strlen(value_id) + 1;
-      str = BLI_strdupn(value_id, *r_str_size);
+      r_str_size = strlen(value_id) + 1;
+      str = BLI_strdupn(value_id, r_str_size);
     }
     else if (type == PROP_POINTER) {
       /* RNA pointer */
-      PointerRNA ptr = RNA_property_pointer_get(&but->rnapoin, but->rnaprop);
-      str = RNA_struct_name_get_alloc(&ptr, std::nullopt, r_str_size);
-      (*r_str_size) += 1;
+      PointerRNA ptr = RNA_property_pointer_get(&but.rnapoin, but.rnaprop);
+      str = RNA_struct_name_get_alloc(ptr, std::nullopt, &r_str_size);
+      (r_str_size) += 1;
     }
     else {
       BLI_assert(0);
     }
   }
-  else if (but->rnaprop && but->type == ButtonType::TextBox) {
-    BLI_assert(RNA_property_type(but->rnaprop) == PROP_STRING);
-    str = RNA_property_string_get_alloc(&but->rnapoin, but->rnaprop, std::nullopt, r_str_size);
-    *r_str_size += 1;
+  else if (but.rnaprop && but.type == ButtonType::TextBox) {
+    BLI_assert(RNA_property_type(*but.rnaprop) == PROP_STRING);
+    str = RNA_property_string_get_alloc(but.rnapoin, but.rnaprop, std::nullopt, &r_str_size);
+    r_str_size += 1;
   }
   else {
     BLI_assert(0);
@@ -3400,7 +3400,7 @@ char *button_string_get_dynamic(Button *but, int *r_str_size)
 
   if (str == nullptr) [[unlikely]] {
     /* should never happen, paranoid check */
-    *r_str_size = 1;
+    r_str_size = 1;
     str = BLI_strdup("");
     BLI_assert(0);
   }
@@ -3415,12 +3415,12 @@ char *button_string_get_dynamic(Button *but, int *r_str_size)
 #define UI_NUMBER_EVAL_ERROR_PREFIX RPT_("Error evaluating number, see Info editor for details")
 
 static bool number_from_string_units(
-    bContext *C, const char *str, const int unit_type, const UnitSettings *unit, double *r_value)
+    bContext *C, const char *str, const int unit_type, const UnitSettings &unit, double &r_value)
 {
   char *error = nullptr;
-  const bool ok = user_string_to_number(C, str, *unit, unit_type, r_value, nullptr, true, &error);
+  const bool ok = user_string_to_number(C, str, unit, unit_type, r_value, nullptr, true, &error);
   if (error) {
-    ReportList *reports = CTX_wm_reports(C);
+    ReportList *reports = CTX_wm_reports(*C);
     BKE_reportf(reports, RPT_ERROR, "%s: %s", UI_NUMBER_EVAL_ERROR_PREFIX, error);
     MEM_delete(error);
   }
@@ -3429,45 +3429,45 @@ static bool number_from_string_units(
 
 static bool number_from_string_units_with_but(bContext *C,
                                               const char *str,
-                                              const Button *but,
-                                              double *r_value)
+                                              const Button &but,
+                                              double &r_value)
 {
   const int unit_type = RNA_SUBTYPE_UNIT_VALUE(button_unit_type_get(but));
-  const UnitSettings *unit = but->block->unit;
+  const UnitSettings &unit = *but.block->unit;
   return number_from_string_units(C, str, unit_type, unit, r_value);
 }
 
-static bool number_from_string(bContext *C, const char *str, double *r_value)
+static bool number_from_string(bContext &C, const char *str, double *r_value)
 {
   bool ok;
 #ifdef WITH_PYTHON
   BPy_RunErrInfo err_info = {};
   err_info.reports = CTX_wm_reports(C);
   err_info.report_prefix = UI_NUMBER_EVAL_ERROR_PREFIX;
-  ok = BPY_run_string_as_number(C, nullptr, str, &err_info, r_value);
+  ok = BPY_run_string_as_number(&C, nullptr, str, &err_info, r_value);
 #else
-  UNUSED_VARS(C);
+  UNUSED_VARS(&C);
   *r_value = atof(str);
   ok = true;
 #endif
   return ok;
 }
 
-static bool number_from_string_factor(bContext *C, const char *str, double *r_value)
+static bool number_from_string_factor(bContext *C, const char *str, double &r_value)
 {
   const int len = strlen(str);
   if (BLI_strn_endswith(str, "%", len)) {
-    char *str_new = BLI_strdupn(str, len - 1);
-    const bool success = number_from_string(C, str_new, r_value);
+    const char *str_new = BLI_strdupn(str, len - 1);
+    const bool success = number_from_string(*C, str_new, &r_value);
     MEM_delete(str_new);
-    *r_value /= 100.0;
+    r_value /= 100.0;
     return success;
   }
-  if (!number_from_string(C, str, r_value)) {
+  if (!number_from_string(*C, str, &r_value)) {
     return false;
   }
   if (U.factor_display_type == USER_FACTOR_AS_PERCENTAGE) {
-    *r_value /= 100.0;
+    r_value /= 100.0;
   }
   return true;
 }
@@ -3476,12 +3476,12 @@ static bool number_from_string_percentage(bContext *C, const char *str, double *
 {
   const int len = strlen(str);
   if (BLI_strn_endswith(str, "%", len)) {
-    char *str_new = BLI_strdupn(str, len - 1);
-    const bool success = number_from_string(C, str_new, r_value);
+    const char *str_new = BLI_strdupn(str, len - 1);
+    const bool success = number_from_string(*C, str_new, r_value);
     MEM_delete(str_new);
     return success;
   }
-  return number_from_string(C, str, r_value);
+  return number_from_string(*C, str, r_value);
 }
 
 bool button_string_eval_number(bContext *C, const Button *but, const char *str, double *r_value)
@@ -3493,22 +3493,22 @@ bool button_string_eval_number(bContext *C, const Button *but, const char *str, 
 
   PropertySubType subtype = PROP_NONE;
   if (but->rnaprop) {
-    subtype = RNA_property_subtype(but->rnaprop);
+    subtype = RNA_property_subtype(*but->rnaprop);
   }
 
-  if (button_is_float(but)) {
-    if (button_is_unit(but)) {
-      return number_from_string_units_with_but(C, str, but, r_value);
+  if (button_is_float(*but)) {
+    if (button_is_unit(*but)) {
+      return number_from_string_units_with_but(C, str, *but, *r_value);
     }
     if (subtype == PROP_FACTOR) {
-      return number_from_string_factor(C, str, r_value);
+      return number_from_string_factor(C, str, *r_value);
     }
     if (subtype == PROP_PERCENTAGE) {
       return number_from_string_percentage(C, str, r_value);
     }
-    return number_from_string(C, str, r_value);
+    return number_from_string(*C, str, r_value);
   }
-  return number_from_string(C, str, r_value);
+  return number_from_string(*C, str, r_value);
 }
 
 bool button_string_set(bContext *C, Button *but, const char *str)
@@ -3516,8 +3516,8 @@ bool button_string_set(bContext *C, Button *but, const char *str)
   if (but->rnaprop && but->rnapoin &&
       ELEM(but->type, ButtonType::Text, ButtonType::TextBox, ButtonType::SearchMenu))
   {
-    if (RNA_property_editable(&but->rnapoin, but->rnaprop)) {
-      const PropertyType type = RNA_property_type(but->rnaprop);
+    if (RNA_property_editable(but->rnapoin, *but->rnaprop)) {
+      const PropertyType type = RNA_property_type(*but->rnaprop);
 
       if (type == PROP_STRING) {
         /* RNA string, only set it if full rename callback is not defined, otherwise just store the
@@ -3528,7 +3528,7 @@ bool button_string_set(bContext *C, Button *but, const char *str)
           text_button->rename_full_new = str;
         }
         else {
-          RNA_property_string_set(&but->rnapoin, but->rnaprop, str);
+          RNA_property_string_set(but->rnapoin, but->rnaprop, str);
         }
         return true;
       }
@@ -3553,7 +3553,7 @@ bool button_string_set(bContext *C, Button *but, const char *str)
          * is utterly weak and should be redesigned IMHO, but that's not a simple task. */
         if (search_but && search_but->rnasearchprop &&
             RNA_property_collection_lookup_string(
-                &search_but->rnasearchpoin, search_but->rnasearchprop, str, &rptr))
+                search_but->rnasearchpoin, *search_but->rnasearchprop, str, rptr))
         {
           RNA_property_pointer_set(&but->rnapoin, but->rnaprop, rptr, nullptr);
         }
@@ -3574,7 +3574,7 @@ bool button_string_set(bContext *C, Button *but, const char *str)
                                     &but->rnapoin,
                                     but->rnaprop,
                                     str,
-                                    &value))
+                                    value))
         {
           RNA_property_enum_set(&but->rnapoin, but->rnaprop, value);
           return true;
@@ -3586,16 +3586,16 @@ bool button_string_set(bContext *C, Button *but, const char *str)
   }
   else if (but->type == ButtonType::Tab) {
     if (but->rnaprop && but->custom_data) {
-      StructRNA *ptr_type = RNA_property_pointer_type(&but->rnapoin, but->rnaprop);
+      StructRNA &ptr_type = *RNA_property_pointer_type(&but->rnapoin, but->rnaprop);
       PropertyRNA *prop;
 
       /* Button.custom_data points to data this tab represents (e.g. workspace).
        * Button.rnapoin/prop store an active value (e.g. active workspace). */
       PointerRNA ptr = RNA_pointer_create_discrete(
-          but->rnapoin.owner_id, ptr_type, but->custom_data);
+          but->rnapoin.owner_id, &ptr_type, but->custom_data);
       prop = RNA_struct_name_property(ptr_type);
-      if (RNA_property_editable(&ptr, prop)) {
-        RNA_property_string_set(&ptr, prop, str);
+      if (RNA_property_editable(ptr, *prop)) {
+        RNA_property_string_set(ptr, prop, str);
       }
     }
   }
@@ -3604,7 +3604,7 @@ bool button_string_set(bContext *C, Button *but, const char *str)
     if (!but->poin) {
       str = "";
     }
-    else if (but_is_utf8(but)) {
+    else if (but_is_utf8(*but)) {
       BLI_strncpy_utf8(but->poin, str, but->hardmax);
     }
     else {
@@ -3615,7 +3615,7 @@ bool button_string_set(bContext *C, Button *but, const char *str)
   }
   else if (but->type == ButtonType::SearchMenu) {
     /* string */
-    if (but_is_utf8(but)) {
+    if (but_is_utf8(*but)) {
       BLI_strncpy_utf8(but->poin, str, but->hardmax);
     }
     else {
@@ -3623,24 +3623,24 @@ bool button_string_set(bContext *C, Button *but, const char *str)
     }
     return true;
   }
-  else if (button_anim_expression_set(but, str)) {
+  else if (button_anim_expression_set(*but, str)) {
     /* driver expression */
     return true;
   }
   else if (str[0] == '#') {
     /* Shortcut to create new driver expression (versus immediate Python-execution). */
-    return button_anim_expression_create(but, str + 1);
+    return button_anim_expression_create(*but, str + 1);
   }
   else {
     /* number editing */
     double value;
 
     if (button_string_eval_number(C, but, str, &value) == false) {
-      WM_report_banner_show(CTX_wm_manager(C), CTX_wm_window(C));
+      WM_report_banner_show(CTX_wm_manager(*C), CTX_wm_window(*C));
       return false;
     }
 
-    if (!button_is_float(but)) {
+    if (!button_is_float(*but)) {
       value = floor(value + 0.5);
     }
 
@@ -3652,7 +3652,7 @@ bool button_string_set(bContext *C, Button *but, const char *str)
       value = but->hardmax;
     }
 
-    button_value_set(but, value);
+    button_value_set(*but, value);
     return true;
   }
 
@@ -3689,29 +3689,29 @@ static double soft_range_round_down(double value, double max)
   return newmax;
 }
 
-void button_range_set_hard(Button *but)
+void button_range_set_hard(Button &but)
 {
-  if (but->rnaprop == nullptr) {
+  if (but.rnaprop == nullptr) {
     return;
   }
 
-  const PropertyType type = RNA_property_type(but->rnaprop);
+  const PropertyType type = RNA_property_type(*but.rnaprop);
 
   if (type == PROP_INT) {
     int imin, imax;
-    RNA_property_int_range(&but->rnapoin, but->rnaprop, &imin, &imax);
-    but->hardmin = imin;
-    but->hardmax = imax;
+    RNA_property_int_range(&but.rnapoin, *but.rnaprop, imin, imax);
+    but.hardmin = imin;
+    but.hardmax = imax;
   }
   else if (type == PROP_FLOAT) {
     float fmin, fmax;
-    RNA_property_float_range(&but->rnapoin, but->rnaprop, &fmin, &fmax);
-    but->hardmin = fmin;
-    but->hardmax = fmax;
+    RNA_property_float_range(&but.rnapoin, *but.rnaprop, fmin, fmax);
+    but.hardmin = fmin;
+    but.hardmax = fmax;
   }
 }
 
-void button_range_set_soft(Button *but)
+void button_range_set_soft(Button &but)
 {
   /* This could be split up into functions which handle arrays and not. */
 
@@ -3719,9 +3719,9 @@ void button_range_set_soft(Button *but)
    * enough. Worst case is very long vectors won't use a smart soft-range,
    * which isn't so bad. */
 
-  if (but->rnaprop) {
-    const PropertyType type = RNA_property_type(but->rnaprop);
-    const PropertySubType subtype = RNA_property_subtype(but->rnaprop);
+  if (but.rnaprop) {
+    const PropertyType type = RNA_property_type(*but.rnaprop);
+    const PropertySubType subtype = RNA_property_subtype(*but.rnaprop);
     double softmin, softmax;
     // double step, precision; /* UNUSED. */
     double value_min;
@@ -3730,10 +3730,10 @@ void button_range_set_soft(Button *but)
     /* clamp button range to something reasonable in case
      * we get -inf/inf from RNA properties */
     if (type == PROP_INT) {
-      const bool is_array = RNA_property_array_check(but->rnaprop);
+      const bool is_array = RNA_property_array_check(*but.rnaprop);
       int imin, imax, istep;
 
-      RNA_property_int_ui_range(&but->rnapoin, but->rnaprop, &imin, &imax, &istep);
+      RNA_property_int_ui_range(&but.rnapoin, *but.rnaprop, imin, imax, istep);
       softmin = std::max(imin, INT_MIN);
       softmax = std::min(imax, INT_MAX);
       // step = istep;  /* UNUSED */
@@ -3741,7 +3741,7 @@ void button_range_set_soft(Button *but)
 
       if (is_array) {
         int value_range[2];
-        RNA_property_int_get_array_range(&but->rnapoin, but->rnaprop, value_range);
+        RNA_property_int_get_array_range(but.rnapoin, *but.rnaprop, value_range);
         value_min = double(value_range[0]);
         value_max = double(value_range[1]);
       }
@@ -3750,19 +3750,19 @@ void button_range_set_soft(Button *but)
       }
     }
     else if (type == PROP_FLOAT) {
-      const bool is_array = RNA_property_array_check(but->rnaprop);
+      const bool is_array = RNA_property_array_check(*but.rnaprop);
       float fmin, fmax, fstep, fprecision;
 
-      RNA_property_float_ui_range(&but->rnapoin, but->rnaprop, &fmin, &fmax, &fstep, &fprecision);
+      RNA_property_float_ui_range(&but.rnapoin, *but.rnaprop, fmin, fmax, fstep, fprecision);
       softmin = (fmin == -FLT_MAX) ? float(-1e4) : fmin;
       softmax = (fmax == FLT_MAX) ? float(1e4) : fmax;
       // step = fstep;           /* UNUSED */
       // precision = fprecision; /* UNUSED */
 
       /* Use shared min/max for array values, except for color alpha. */
-      if (is_array && !(subtype == PROP_COLOR && but->rnaindex == 3)) {
+      if (is_array && !(subtype == PROP_COLOR && but.rnaindex == 3)) {
         float value_range[2];
-        RNA_property_float_get_array_range(&but->rnapoin, but->rnaprop, value_range);
+        RNA_property_float_get_array_range(but.rnapoin, *but.rnaprop, value_range);
         value_min = double(value_range[0]);
         value_max = double(value_range[1]);
       }
@@ -3783,7 +3783,7 @@ void button_range_set_soft(Button *but)
         softmin = soft_range_round_down(value_min, softmin);
       }
 
-      softmin = std::max(softmin, double(but->hardmin));
+      softmin = std::max(softmin, double(but.hardmin));
     }
     if (value_max - 1e-10 > softmax) {
       if (value_max < 0.0) {
@@ -3793,20 +3793,20 @@ void button_range_set_soft(Button *but)
         softmax = soft_range_round_up(value_max, softmax);
       }
 
-      if (softmax > double(but->hardmax)) {
-        softmax = but->hardmax;
+      if (softmax > double(but.hardmax)) {
+        softmax = but.hardmax;
       }
     }
 
-    but->softmin = softmin;
-    but->softmax = softmax;
+    but.softmin = softmin;
+    but.softmax = softmax;
   }
-  else if (but->poin && bool(but->pointype & BUT_POIN_TYPES)) {
+  else if (but.poin && bool(but.pointype & BUT_POIN_TYPES)) {
     float value = button_value_get(but);
     if (isfinite(value)) {
-      CLAMP(value, but->hardmin, but->hardmax);
-      but->softmin = min_ff(but->softmin, value);
-      but->softmax = max_ff(but->softmax, value);
+      CLAMP(value, but.hardmin, but.hardmax);
+      but.softmin = min_ff(but.softmin, value);
+      but.softmax = max_ff(but.softmax, value);
     }
   }
 }
@@ -3822,12 +3822,12 @@ void button_range_set_soft(Button *but)
  * For now just do in a switch-case, we could instead have a callback stored in #Button and set
  * that in #but_alloc_info().
  */
-static void but_free_type_specific(Button *but)
+static void but_free_type_specific(Button &but)
 {
-  switch (but->type) {
+  switch (but.type) {
     case ButtonType::SearchMenu: {
-      ButtonSearch *search_but = static_cast<ButtonSearch *>(but);
-      MEM_SAFE_DELETE(search_but->item_active_str);
+      ButtonSearch &search_but = static_cast<ButtonSearch &>(but);
+      MEM_SAFE_DELETE(search_but.item_active_str);
 
       break;
     }
@@ -3841,40 +3841,40 @@ static void but_free_type_specific(Button *but)
  * #but is managed with a #std::unique_ptr, this must be called before the #std::unique_ptr owner
  * is destroyed.
  */
-static void but_free(const bContext *C, Button *but)
+static void but_free(const bContext *C, Button &but)
 {
-  if (but->opptr) {
-    WM_operator_properties_free(but->opptr);
-    MEM_delete(but->opptr);
+  if (but.opptr) {
+    WM_operator_properties_free(*but.opptr);
+    MEM_delete(but.opptr);
   }
 
-  if (but->func_argN) {
-    but->func_argN_free_fn(but->func_argN);
+  if (but.func_argN) {
+    but.func_argN_free_fn(but.func_argN);
   }
 
-  if (but->tip_arg_free) {
-    but->tip_arg_free(but->tip_arg);
+  if (but.tip_arg_free) {
+    but.tip_arg_free(but.tip_arg);
   }
 
-  MEM_delete(but->hold_arg);
+  MEM_delete(but.hold_arg);
 
-  if (but->placeholder) {
-    MEM_delete(but->placeholder);
+  if (but.placeholder) {
+    MEM_delete(but.placeholder);
   }
 
   but_free_type_specific(but);
 
-  if (but->semi_modal_state && but->semi_modal_state != but->active) {
+  if (but.semi_modal_state && but.semi_modal_state != but.active) {
     if (C) {
       /* XXX without this we're stuck in modal state with text edit cursor after closing popup.
        * Should exit active buttons as part of popup closing. */
       button_semi_modal_state_free(C, but);
     }
     else {
-      but_handle_data_free(&but->semi_modal_state);
+      but_handle_data_free(&but.semi_modal_state);
     }
   }
-  if (but->active) {
+  if (but.active) {
     /* XXX solve later, buttons should be free-able without context ideally,
      * however they may have open tooltips or popup windows, which need to
      * be closed using a context pointer */
@@ -3882,71 +3882,71 @@ static void but_free(const bContext *C, Button *but)
       button_active_free(C, but);
     }
     else {
-      but_handle_data_free(&but->active);
+      but_handle_data_free(&but.active);
     }
   }
 
-  if ((but->type == ButtonType::Image) && but->poin) {
-    IMB_freeImBuf(reinterpret_cast<ImBuf *>(but->poin));
+  if ((but.type == ButtonType::Image) && but.poin) {
+    IMB_freeImBuf(reinterpret_cast<ImBuf *>(but.poin));
   }
 
   button_drag_free(but);
   button_extra_operator_icons_free(but);
 
-  BLI_assert(butstore_is_registered(but->block, but) == false);
+  BLI_assert(butstore_is_registered(*but.block, &but) == false);
 }
 
-static void block_free_active_operator(Block *block)
+static void block_free_active_operator(Block &block)
 {
-  if (block->ui_operator_free) {
+  if (block.ui_operator_free) {
     /* This assumes the operator instance owns the pointer. This is not
      * true for all operators by default, but it can be copied when needed. */
-    MEM_delete(block->ui_operator->ptr);
-    MEM_delete(block->ui_operator);
+    MEM_delete(block.ui_operator->ptr);
+    MEM_delete(block.ui_operator);
   }
 
-  block->ui_operator_free = false;
-  block->ui_operator = nullptr;
+  block.ui_operator_free = false;
+  block.ui_operator = nullptr;
 }
 
-void block_set_active_operator(Block *block, wmOperator *op, const bool free)
+void block_set_active_operator(Block &block, wmOperator &op, const bool free)
 {
-  if (op != block->ui_operator) {
+  if (&op != block.ui_operator) {
     block_free_active_operator(block);
 
-    block->ui_operator = op;
-    block->ui_operator_free = free;
+    block.ui_operator = &op;
+    block.ui_operator_free = free;
   }
 }
 
-void block_free(const bContext *C, Block *block)
+void block_free(const bContext *C, Block &block)
 {
-  BLI_assert(!block->post_block_layout_fns_pending);
+  BLI_assert(!block.post_block_layout_fns_pending);
 
   butstore_clear(block);
 
-  for (Button &but : block->buttons()) {
-    but_free(C, &but);
+  for (Button &but : block.buttons()) {
+    but_free(C, but);
   }
-  block->buttons_ptrs.clear();
+  block.buttons_ptrs.clear();
 
-  if (block->unit) {
-    MEM_delete(block->unit);
+  if (block.unit) {
+    MEM_delete(block.unit);
   }
 
-  if (block->func_argN) {
-    block->func_argN_free_fn(block->func_argN);
+  if (block.func_argN) {
+    block.func_argN_free_fn(block.func_argN);
   }
 
   block_free_active_operator(block);
 
-  block->saferct.free_no_destruct();
-  block->color_pickers.list.free_no_destruct();
-  block->dynamic_listeners.free_no_destruct();
+  block.saferct.free_no_destruct();
+  block.color_pickers.list.free_no_destruct();
+  block.dynamic_listeners.free_no_destruct();
 
   block_free_views(block);
 
-  MEM_delete(block);
+  MEM_delete(&block);
 }
 
 /** \} */
@@ -3955,72 +3955,72 @@ void block_free(const bContext *C, Block *block)
 /** \name Block List
  * \{ */
 
-void block_listen(const Block *block, const wmRegionListenerParams *listener_params)
+void block_listen(const Block &block, const wmRegionListenerParams &listener_params)
 {
   /* Note that #Block.active shouldn't be checked here, since notifier listening happens before
    * drawing, so there are no active blocks at this point. */
 
-  for (BlockDynamicListener &listener : block->dynamic_listeners) {
+  for (BlockDynamicListener &listener : block.dynamic_listeners) {
     listener.listener_func(listener_params);
   }
 
   block_views_listen(block, listener_params);
 }
 
-void blocklist_update_window_matrix(const bContext *C, const ListBaseT<Block> *lb)
+void blocklist_update_window_matrix(const bContext &C, const ListBaseT<Block> &lb)
 {
-  ARegion *region = CTX_wm_region(C);
-  wmWindow *window = CTX_wm_window(C);
+  const ARegion *region = CTX_wm_region(C);
+  const wmWindow *window = CTX_wm_window(C);
 
-  for (Block &block : *lb) {
+  for (Block &block : lb) {
     if (block.active) {
-      update_window_matrix(window, region, &block);
+      update_window_matrix(window, region, block);
     }
   }
 }
 
-void blocklist_update_view_for_buttons(const bContext *C, const ListBaseT<Block> *lb)
+void blocklist_update_view_for_buttons(const bContext *C, const ListBaseT<Block> &lb)
 {
-  for (Block &block : *lb) {
+  for (const Block &block : lb) {
     if (block.active) {
-      button_update_view_for_active(C, &block);
+      button_update_view_for_active(C, block);
     }
   }
 }
 
-void blocklist_draw(const bContext *C, const ListBaseT<Block> *lb)
+void blocklist_draw(const bContext *C, const ListBaseT<Block> &lb)
 {
-  for (Block &block : *lb) {
+  for (Block &block : lb) {
     if (block.active) {
-      block_draw(C, &block);
+      block_draw(*C, block);
     }
   }
 }
 
-void blocklist_free(const bContext *C, ARegion *region)
+void blocklist_free(const bContext *C, ARegion &region)
 {
-  ListBaseT<Block> *lb = &region->runtime->uiblocks;
+  ListBaseT<Block> *lb = &region.runtime->uiblocks;
   while (Block *block = static_cast<Block *>(BLI_pophead(lb))) {
-    block_free(C, block);
+    block_free(C, *block);
   }
-  region->runtime->block_name_map.clear();
+  region.runtime->block_name_map.clear();
 }
 
-void blocklist_free_inactive(const bContext *C, ARegion *region)
+void blocklist_free_inactive(const bContext *C, ARegion &region)
 {
-  ListBaseT<Block> *lb = &region->runtime->uiblocks;
+  ListBaseT<Block> &lb = region.runtime->uiblocks;
 
-  for (Block &block : lb->items_mutable()) {
+  for (Block &block : lb.items_mutable()) {
     if (!block.handle) {
       if (block.active) {
         block.active = false;
       }
       else {
-        if (region->runtime->block_name_map.lookup_default(block.name, nullptr) == &block) {
-          region->runtime->block_name_map.remove_as(block.name);
+        if (region.runtime->block_name_map.lookup_default(block.name, nullptr) == &block) {
+          region.runtime->block_name_map.remove_as(block.name);
         }
-        BLI_remlink(lb, &block);
-        block_free(C, &block);
+        BLI_remlink(&lb, &block);
+        block_free(C, block);
       }
     }
   }
@@ -4032,15 +4032,15 @@ void blocklist_free_inactive(const bContext *C, ARegion *region)
 /** \name Block Begin
  * \{ */
 
-void block_region_set(Block *block, ARegion *region)
+void block_region_set(Block *block, ARegion &region)
 {
-  ListBaseT<Block> *lb = &region->runtime->uiblocks;
+  ListBaseT<Block> *lb = &region.runtime->uiblocks;
   Block *oldblock = nullptr;
 
   /* each listbase only has one block with this name, free block
    * if is already there so it can be rebuilt from scratch */
   if (lb) {
-    oldblock = region->runtime->block_name_map.lookup_default(block->name, nullptr);
+    oldblock = region.runtime->block_name_map.lookup_default(block->name, nullptr);
 
     if (oldblock) {
       oldblock->active = false;
@@ -4050,23 +4050,23 @@ void block_region_set(Block *block, ARegion *region)
 
     /* at the beginning of the list! for dynamical menus/blocks */
     BLI_addhead(lb, block);
-    region->runtime->block_name_map.add_overwrite_as(block->name, block);
+    region.runtime->block_name_map.add_overwrite_as(block->name, block);
   }
 
   block->oldblock = oldblock;
 }
 
-Block *block_begin(const bContext *C,
-                   Scene *scene,
-                   wmWindow *window,
+Block &block_begin(const bContext *C,
+                   const Scene *scene,
+                   const wmWindow *window,
                    ARegion *region,
                    std::string name,
                    EmbossType emboss)
 {
-  Block *block = MEM_new<Block>(__func__);
-  block->active = true;
-  block->emboss = emboss;
-  block->evil_C = (void *)C; /* XXX */
+  Block &block = *MEM_new<Block>(__func__);
+  block.active = true;
+  block.emboss = emboss;
+  block.evil_C = (void *)C; /* XXX */
 
   if (scene) {
     /* store display device name, don't lookup for transformations yet
@@ -4074,26 +4074,26 @@ Block *block_begin(const bContext *C,
      * would slow down redraw, so only lookup for actual transform when it's indeed
      * needed
      */
-    STRNCPY_UTF8(block->display_device, scene->display_settings.display_device);
+    STRNCPY_UTF8(block.display_device, scene->display_settings.display_device);
 
     /* Copy to avoid crash when scene gets deleted with UI still open. */
-    UnitSettings *unit = MEM_new<UnitSettings>(__func__);
-    memcpy(unit, &scene->unit, sizeof(scene->unit));
-    block->unit = unit;
+    UnitSettings &unit = *MEM_new<UnitSettings>(__func__);
+    memcpy(&unit, &scene->unit, sizeof(scene->unit));
+    block.unit = &unit;
   }
   else {
-    STRNCPY_UTF8(block->display_device, IMB_colormanagement_display_get_default_name());
+    STRNCPY_UTF8(block.display_device, IMB_colormanagement_display_get_default_name());
   }
 
-  block->name = std::move(name);
+  block.name = std::move(name);
 
   if (region) {
-    block_region_set(block, region);
+    block_region_set(&block, *region);
   }
 
   /* Prevent reallocations on redraw, most of the time blocks layout will be the same. */
-  if (block->oldblock) {
-    block->buttons_ptrs.reserve(block->oldblock->buttons_ptrs.size());
+  if (block.oldblock) {
+    block.buttons_ptrs.reserve(block.oldblock->buttons_ptrs.size());
   }
 
   /* Set window matrix and aspect for region and OpenGL state. */
@@ -4101,44 +4101,44 @@ Block *block_begin(const bContext *C,
 
   /* Tag as popup menu if not created within a region. */
   if (!(region && region->runtime->visible)) {
-    block->auto_open = true;
-    block->flag |= BLOCK_LOOP;
+    block.auto_open = true;
+    block.flag |= BLOCK_LOOP;
   }
 
   return block;
 }
 
-Block *block_begin(const bContext *C, ARegion *region, std::string name, EmbossType emboss)
+Block *block_begin(const bContext &C, ARegion *region, std::string name, EmbossType emboss)
 {
-  return block_begin(C, CTX_data_scene(C), CTX_wm_window(C), region, std::move(name), emboss);
+  return &block_begin(&C, CTX_data_scene(&C), CTX_wm_window(C), region, std::move(name), emboss);
 }
 
-void block_add_dynamic_listener(Block *block,
-                                void (*listener_func)(const wmRegionListenerParams *params))
+void block_add_dynamic_listener(Block &block,
+                                void (*listener_func)(const wmRegionListenerParams &params))
 {
-  BlockDynamicListener *listener = MEM_new_uninitialized<BlockDynamicListener>(__func__);
-  listener->listener_func = listener_func;
-  BLI_addtail(&block->dynamic_listeners, listener);
+  BlockDynamicListener &listener = *MEM_new_uninitialized<BlockDynamicListener>(__func__);
+  listener.listener_func = listener_func;
+  BLI_addtail(&block.dynamic_listeners, &listener);
 }
 
-EmbossType block_emboss_get(Block *block)
+EmbossType block_emboss_get(const Block &block)
 {
-  return block->emboss;
+  return block.emboss;
 }
 
-void block_emboss_set(Block *block, EmbossType emboss)
+void block_emboss_set(Block &block, EmbossType emboss)
 {
-  block->emboss = emboss;
+  block.emboss = emboss;
 }
 
-void block_theme_style_set(Block *block, char theme_style)
+void block_theme_style_set(Block &block, char theme_style)
 {
-  block->theme_style = theme_style;
+  block.theme_style = theme_style;
 }
 
-bool block_is_search_only(const Block *block)
+bool block_is_search_only(const Block &block)
 {
-  return block->flag & BLOCK_SEARCH_ONLY;
+  return block.flag & BLOCK_SEARCH_ONLY;
 }
 
 void block_set_search_only(Block *block, bool search_only)
@@ -4152,65 +4152,65 @@ void block_set_search_only(Block *block, bool search_only)
 /** \name Button Update
  * \{ */
 
-static void but_build_drawstr_float(Button *but, double value)
+static void but_build_drawstr_float(Button &but, double value)
 {
   PropertySubType subtype = PROP_NONE;
-  if (but->rnaprop) {
-    subtype = RNA_property_subtype(but->rnaprop);
+  if (but.rnaprop) {
+    subtype = RNA_property_subtype(*but.rnaprop);
   }
 
   /* Change negative zero to regular zero, without altering anything else. */
   value += +0.0f;
 
   if (value >= double(UI_FLOAT_VALUE_DISPLAY_MAX)) {
-    but->drawstr = but->str + "inf";
+    but.drawstr = but.str + "inf";
   }
   else if (value <= double(UI_FLOAT_VALUE_DISPLAY_MIN)) {
-    but->drawstr = but->str + "-inf";
+    but.drawstr = but.str + "-inf";
   }
   else if (subtype == PROP_PERCENTAGE) {
     const int prec = but_calc_float_precision(but, value);
-    but->drawstr = fmt::format("{}{:.{}f}%", but->str, value, prec);
+    but.drawstr = fmt::format("{}{:.{}f}%", but.str, value, prec);
   }
   else if (ELEM(subtype, PROP_PIXEL, PROP_PIXEL_DIAMETER)) {
     const int prec = but_calc_float_precision(but, value);
-    but->drawstr = fmt::format("{}{:.{}f} px", but->str, value, prec);
+    but.drawstr = fmt::format("{}{:.{}f} px", but.str, value, prec);
   }
   else if (subtype == PROP_FACTOR) {
     const int precision = but_calc_float_precision(but, value);
 
     if (U.factor_display_type == USER_FACTOR_AS_FACTOR) {
-      but->drawstr = fmt::format("{}{:.{}f}", but->str, value, precision);
+      but.drawstr = fmt::format("{}{:.{}f}", but.str, value, precision);
     }
     else {
-      but->drawstr = fmt::format("{}{:.{}f}", but->str, value * 100, std::max(0, precision - 2));
+      but.drawstr = fmt::format("{}{:.{}f}", but.str, value * 100, std::max(0, precision - 2));
     }
   }
   else if (button_is_unit(but)) {
     char new_str[UI_MAX_DRAW_STR];
     get_but_string_unit(but, new_str, value, true, -1, true);
-    but->drawstr = but->str + new_str;
+    but.drawstr = but.str + new_str;
   }
   else {
     const int prec = but_calc_float_precision(but, value);
-    but->drawstr = fmt::format("{}{:.{}f}", but->str, value, prec);
+    but.drawstr = fmt::format("{}{:.{}f}", but.str, value, prec);
   }
 }
 
-static void but_build_drawstr_int(Button *but, int value)
+static void but_build_drawstr_int(Button &but, int value)
 {
   PropertySubType subtype = PROP_NONE;
-  if (but->rnaprop) {
-    subtype = RNA_property_subtype(but->rnaprop);
+  if (but.rnaprop) {
+    subtype = RNA_property_subtype(*but.rnaprop);
   }
 
-  but->drawstr = but->str + std::to_string(value);
+  but.drawstr = but.str + std::to_string(value);
 
   if (subtype == PROP_PERCENTAGE) {
-    but->drawstr += "%";
+    but.drawstr += "%";
   }
   else if (ELEM(subtype, PROP_PIXEL, PROP_PIXEL_DIAMETER)) {
-    but->drawstr += " px";
+    but.drawstr += " px";
   }
 }
 
@@ -4219,48 +4219,47 @@ static void but_build_drawstr_int(Button *but, int value)
  * \param validate: When set, this function may change the button value.
  * Otherwise treat the button value as read-only.
  */
-static void but_update_ex(Button *but, const bool validate)
+static void but_update_ex(Button &but, const bool validate)
 {
   /* if something changed in the button */
   double value = BUT_VALUE_UNSET;
 
-  but_update_select_flag(but, &value);
+  but_update_select_flag(but, value);
 
   /* only update soft range while not editing */
   if (!button_is_editing(but)) {
-    if ((but->rnaprop != nullptr) || (but->poin && bool(but->pointype & BUT_POIN_TYPES))) {
+    if ((but.rnaprop != nullptr) || (but.poin && bool(but.pointype & BUT_POIN_TYPES))) {
       button_range_set_soft(but);
     }
   }
 
   /* test for min and max, icon sliders, etc */
-  switch (but->type) {
+  switch (but.type) {
     case ButtonType::Num:
     case ButtonType::Scroll:
     case ButtonType::NumSlider:
       if (validate) {
         UI_GET_BUT_VALUE_INIT(but, value);
-        if (value < double(but->hardmin)) {
-          button_value_set(but, but->hardmin);
+        if (value < double(but.hardmin)) {
+          button_value_set(but, but.hardmin);
         }
-        else if (value > double(but->hardmax)) {
-          button_value_set(but, but->hardmax);
+        else if (value > double(but.hardmax)) {
+          button_value_set(but, but.hardmax);
         }
 
         /* max must never be smaller than min! Both being equal is allowed though */
-        BLI_assert(but->softmin <= but->softmax && but->hardmin <= but->hardmax);
+        BLI_assert(but.softmin <= but.softmax && but.hardmin <= but.hardmax);
       }
       break;
 
     case ButtonType::IconToggle:
     case ButtonType::IconToggleN:
-      if ((but->rnaprop == nullptr) || (RNA_property_flag(but->rnaprop) & PROP_ICONS_CONSECUTIVE))
-      {
-        if (but->rnaprop && RNA_property_flag(but->rnaprop) & PROP_ICONS_REVERSE) {
-          but->drawflag |= BUT_ICON_REVERSE;
+      if ((but.rnaprop == nullptr) || (RNA_property_flag(*but.rnaprop) & PROP_ICONS_CONSECUTIVE)) {
+        if (but.rnaprop && RNA_property_flag(*but.rnaprop) & PROP_ICONS_REVERSE) {
+          but.drawflag |= BUT_ICON_REVERSE;
         }
 
-        but->iconadd = (but->flag & UI_SELECT) ? 1 : 0;
+        but.iconadd = (but.flag & UI_SELECT) ? 1 : 0;
       }
       break;
 
@@ -4269,34 +4268,34 @@ static void but_update_ex(Button *but, const bool validate)
       break;
   }
 
-  switch (but->type) {
+  switch (but.type) {
     case ButtonType::Menu:
-      if (BLI_rctf_size_x(&but->rect) >= (UI_UNIT_X * 2)) {
+      if (BLI_rctf_size_x(but.rect) >= (UI_UNIT_X * 2)) {
         /* only needed for menus in popup blocks that don't recreate buttons on redraw */
-        if (but->block->flag & BLOCK_LOOP) {
-          if (but->rnaprop && (RNA_property_type(but->rnaprop) == PROP_ENUM)) {
-            const int value_enum = RNA_property_enum_get(&but->rnapoin, but->rnaprop);
+        if (but.block->flag & BLOCK_LOOP) {
+          if (but.rnaprop && (RNA_property_type(*but.rnaprop) == PROP_ENUM)) {
+            const int value_enum = RNA_property_enum_get(&but.rnapoin, but.rnaprop);
 
             EnumPropertyItem item;
             if (RNA_property_enum_item_from_value_gettexted(
-                    static_cast<bContext *>(but->block->evil_C),
-                    &but->rnapoin,
-                    but->rnaprop,
+                    static_cast<bContext *>(but.block->evil_C),
+                    &but.rnapoin,
+                    but.rnaprop,
                     value_enum,
-                    &item))
+                    item))
             {
-              but->str = item.name;
-              but->icon = item.icon;
+              but.str = item.name;
+              but.icon = item.icon;
             }
           }
         }
-        but->drawstr = but->str;
+        but.drawstr = but.str;
       }
       break;
 
     case ButtonType::Num:
     case ButtonType::NumSlider:
-      if (but->editstr) {
+      if (but.editstr) {
         break;
       }
       UI_GET_BUT_VALUE_INIT(but, value);
@@ -4312,61 +4311,61 @@ static void but_update_ex(Button *but, const bool validate)
       if (button_is_float(but)) {
         UI_GET_BUT_VALUE_INIT(but, value);
         const int prec = but_calc_float_precision(but, value);
-        but->drawstr = fmt::format("{}{:.{}f}", but->str, value, prec);
+        but.drawstr = fmt::format("{}{:.{}f}", but.str, value, prec);
       }
       else {
-        but->drawstr = but->str;
+        but.drawstr = but.str;
       }
 
       break;
 
     case ButtonType::TextBox:
-      if (!but->editstr) {
-        but->drawstr = textbox_string_get(static_cast<ButtonTextBox *>(but));
+      if (!but.editstr) {
+        but.drawstr = textbox_string_get(static_cast<ButtonTextBox &>(but));
       }
       break;
     case ButtonType::Text:
     case ButtonType::SearchMenu:
-      if (!but->editstr) {
+      if (!but.editstr) {
         char str[UI_MAX_DRAW_STR];
-        button_string_get(but, str);
-        but->drawstr = fmt::format("{}{}", but->str, str);
+        button_string_get(&but, str);
+        but.drawstr = fmt::format("{}{}", but.str, str);
       }
       break;
 
     case ButtonType::KeyEvent: {
       const char *str;
-      if (but->flag & UI_SELECT) {
+      if (but.flag & UI_SELECT) {
         str = IFACE_("Press a key");
       }
       else {
         UI_GET_BUT_VALUE_INIT(but, value);
         str = WM_key_event_string(short(value), false);
       }
-      but->drawstr = fmt::format("{}{}", but->str, str);
+      but.drawstr = fmt::format("{}{}", but.str, str);
       break;
     }
     case ButtonType::HotkeyEvent:
-      if (but->flag & UI_SELECT) {
-        const ButtonHotkeyEvent *hotkey_but = static_cast<ButtonHotkeyEvent *>(but);
+      if (but.flag & UI_SELECT) {
+        const ButtonHotkeyEvent &hotkey_but = static_cast<ButtonHotkeyEvent &>(but);
 
-        if (hotkey_but->modifier_key) {
+        if (hotkey_but.modifier_key) {
           /* Rely on #KM_NOTHING being zero for `type`, `val` ... etc. */
           wmKeyMapItem kmi_dummy = {nullptr};
-          kmi_dummy.shift = (hotkey_but->modifier_key & KM_SHIFT) ? KM_MOD_HELD : KM_NOTHING;
-          kmi_dummy.ctrl = (hotkey_but->modifier_key & KM_CTRL) ? KM_MOD_HELD : KM_NOTHING;
-          kmi_dummy.alt = (hotkey_but->modifier_key & KM_ALT) ? KM_MOD_HELD : KM_NOTHING;
-          kmi_dummy.oskey = (hotkey_but->modifier_key & KM_OSKEY) ? KM_MOD_HELD : KM_NOTHING;
-          kmi_dummy.hyper = (hotkey_but->modifier_key & KM_HYPER) ? KM_MOD_HELD : KM_NOTHING;
+          kmi_dummy.shift = (hotkey_but.modifier_key & KM_SHIFT) ? KM_MOD_HELD : KM_NOTHING;
+          kmi_dummy.ctrl = (hotkey_but.modifier_key & KM_CTRL) ? KM_MOD_HELD : KM_NOTHING;
+          kmi_dummy.alt = (hotkey_but.modifier_key & KM_ALT) ? KM_MOD_HELD : KM_NOTHING;
+          kmi_dummy.oskey = (hotkey_but.modifier_key & KM_OSKEY) ? KM_MOD_HELD : KM_NOTHING;
+          kmi_dummy.hyper = (hotkey_but.modifier_key & KM_HYPER) ? KM_MOD_HELD : KM_NOTHING;
 
-          but->drawstr = WM_keymap_item_to_string(&kmi_dummy, true).value_or("");
+          but.drawstr = WM_keymap_item_to_string(kmi_dummy, true).value_or("");
         }
         else {
-          but->drawstr = IFACE_("Press a key");
+          but.drawstr = IFACE_("Press a key");
         }
       }
       else {
-        but->drawstr = but->str;
+        but.drawstr = but.str;
       }
 
       break;
@@ -4375,54 +4374,54 @@ static void but_update_ex(Button *but, const bool validate)
     case ButtonType::HsvCircle:
       break;
     default:
-      but->drawstr = but->str;
+      but.drawstr = but.str;
       break;
   }
 
   /* if we are doing text editing, this will override the drawstr */
-  if (but->editstr) {
-    but->drawstr.clear();
+  if (but.editstr) {
+    but.drawstr.clear();
   }
 
   /* text clipping moved to widget drawing code itself */
 }
 
-void button_update(Button *but)
+void button_update(Button &but)
 {
   but_update_ex(but, false);
 }
 
-void button_update_edited(Button *but)
+void button_update_edited(Button &but)
 {
   but_update_ex(but, true);
 }
 
-void block_align_begin(Block *block)
+void block_align_begin(Block &block)
 {
   /* if other align was active, end it */
-  if (block->flag & BUT_ALIGN) {
+  if (block.flag & BUT_ALIGN) {
     block_align_end(block);
   }
 
-  block->flag |= BUT_ALIGN_DOWN;
-  block->alignnr++;
+  block.flag |= BUT_ALIGN_DOWN;
+  block.alignnr++;
 
   /* Buttons declared after this call will get this `alignnr`. */ /* XXX flag? */
 }
 
-void block_align_end(Block *block)
+void block_align_end(Block &block)
 {
-  block->flag &= ~BUT_ALIGN; /* all 4 flags */
+  block.flag &= ~BUT_ALIGN; /* all 4 flags */
 }
 
-const ColorManagedDisplay *block_cm_display_get(Block *block)
+const ColorManagedDisplay *block_cm_display_get(const Block &block)
 {
-  return IMB_colormanagement_display_get_named(block->display_device);
+  return IMB_colormanagement_display_get_named(block.display_device);
 }
 
-void block_cm_to_display_space_v3(Block *block, float pixel[3])
+void block_cm_to_display_space_v3(const Block &block, float pixel[3])
 {
-  const ColorManagedDisplay *display = block_cm_display_get(block);
+  const ColorManagedDisplay &display = *block_cm_display_get(block);
 
   IMB_colormanagement_scene_linear_to_display_v3(pixel, display);
 }
@@ -4547,65 +4546,65 @@ static Button *def_but(Block *block,
   }
 
   block->buttons_ptrs.append(but_new(but_and_ptr_type.but_type));
-  Button *but = block->buttons_ptrs.last().get();
+  Button &but = *block->buttons_ptrs.last().get();
 
-  but->pointype = but_and_ptr_type.pointer_type & BUT_POIN_TYPES;
-  but->bit = flag_is_set(but_and_ptr_type.pointer_type, ButPointerType::Bit);
-  but->bitnr = but_and_ptr_type.bit_index;
+  but.pointype = but_and_ptr_type.pointer_type & BUT_POIN_TYPES;
+  but.bit = flag_is_set(but_and_ptr_type.pointer_type, ButPointerType::Bit);
+  but.bitnr = but_and_ptr_type.bit_index;
 
-  but->retval = 0;
+  but.retval = 0;
 
-  but->str = str;
+  but.str = str;
 
-  but->rect.xmin = x;
-  but->rect.ymin = y;
-  but->rect.xmax = but->rect.xmin + width;
-  but->rect.ymax = but->rect.ymin + height;
+  but.rect.xmin = x;
+  but.rect.ymin = y;
+  but.rect.xmax = but.rect.xmin + width;
+  but.rect.ymax = but.rect.ymin + height;
 
-  but->poin = static_cast<char *>(poin);
-  but->hardmin = but->softmin = min;
-  but->hardmax = but->softmax = max;
-  but->tip = tip.value_or("");
+  but.poin = static_cast<char *>(poin);
+  but.hardmin = but.softmin = min;
+  but.hardmax = but.softmax = max;
+  but.tip = tip.value_or("");
 
-  but->disabled_info = block->lockstr;
-  but->emboss = block->emboss;
+  but.disabled_info = block->lockstr;
+  but.emboss = block->emboss;
 
-  but->block = block; /* pointer back, used for front-buffer status, and picker. */
+  but.block = block; /* pointer back, used for front-buffer status, and picker. */
 
   if ((block->flag & BUT_ALIGN) && button_can_align(but)) {
-    but->alignnr = block->alignnr;
+    but.alignnr = block->alignnr;
   }
 
-  but->func = block->func;
-  but->func_arg1 = block->func_arg1;
-  but->func_arg2 = block->func_arg2;
+  but.func = block->func;
+  but.func_arg1 = block->func_arg1;
+  but.func_arg2 = block->func_arg2;
 
-  but->funcN = block->funcN;
+  but.funcN = block->funcN;
   if (block->func_argN) {
-    but->func_argN = block->func_argN_copy_fn(block->func_argN);
-    but->func_argN_free_fn = block->func_argN_free_fn;
-    but->func_argN_copy_fn = block->func_argN_copy_fn;
+    but.func_argN = block->func_argN_copy_fn(block->func_argN);
+    but.func_argN_free_fn = block->func_argN_free_fn;
+    but.func_argN_copy_fn = block->func_argN_copy_fn;
   }
 
-  but->pos = -1; /* cursor invisible */
+  but.pos = -1; /* cursor invisible */
 
-  if (ELEM(but->type, ButtonType::Num, ButtonType::NumSlider)) { /* add a space to name */
-    if (!but->str.empty() && but->str.size() < UI_MAX_NAME_STR - 2) {
-      if (but->str[but->str.size() - 1] != ' ') {
-        but->str += ' ';
+  if (ELEM(but.type, ButtonType::Num, ButtonType::NumSlider)) { /* add a space to name */
+    if (!but.str.empty() && but.str.size() < UI_MAX_NAME_STR - 2) {
+      if (but.str[but.str.size() - 1] != ' ') {
+        but.str += ' ';
       }
     }
   }
 
   if (block->flag & BLOCK_PIE_MENU) {
-    but->drawflag |= BUT_TEXT_LEFT;
-    if (!but->str.empty()) {
-      but->drawflag |= BUT_ICON_LEFT;
+    but.drawflag |= BUT_TEXT_LEFT;
+    if (!but.str.empty()) {
+      but.drawflag |= BUT_ICON_LEFT;
     }
   }
-  else if (((block->flag & BLOCK_LOOP) && !block_is_popover(block) &&
+  else if (((block->flag & BLOCK_LOOP) && !block_is_popover(*block) &&
             !(block->flag & BLOCK_QUICK_SETUP)) ||
-           ELEM(but->type,
+           ELEM(but.type,
                 ButtonType::Menu,
                 ButtonType::Text,
                 ButtonType::TextBox,
@@ -4615,24 +4614,24 @@ static Button *def_but(Block *block,
                 ButtonType::SearchMenu,
                 ButtonType::Popover))
   {
-    but->drawflag |= (BUT_TEXT_LEFT | BUT_ICON_LEFT);
+    but.drawflag |= (BUT_TEXT_LEFT | BUT_ICON_LEFT);
   }
 #ifdef USE_NUMBUTS_LR_ALIGN
-  else if (ELEM(but->type, ButtonType::Num, ButtonType::NumSlider)) {
-    if (!but->str.empty()) {
-      but->drawflag |= BUT_TEXT_LEFT;
+  else if (ELEM(but.type, ButtonType::Num, ButtonType::NumSlider)) {
+    if (!but.str.empty()) {
+      but.drawflag |= BUT_TEXT_LEFT;
     }
   }
 #endif
 
-  but->drawflag |= (block->flag & BUT_ALIGN);
+  but.drawflag |= (block->flag & BUT_ALIGN);
 
   if (block->lock == true) {
-    but->flag |= BUT_DISABLED;
+    but.flag |= BUT_DISABLED;
   }
 
   /* Keep track of `UI_interface_c.hh`. */
-  if (ELEM(but->type,
+  if (ELEM(but.type,
            ButtonType::Block,
            ButtonType::But,
            ButtonType::Decorator,
@@ -4646,59 +4645,59 @@ static Button *def_but(Block *block,
            ButtonType::Sepr,
            ButtonType::SeprLine,
            ButtonType::SeprSpacer) ||
-      (but->type >= ButtonType::SearchMenu))
+      (but.type >= ButtonType::SearchMenu))
   {
     /* pass */
   }
   else {
-    but->flag |= BUT_UNDO;
+    but.flag |= BUT_UNDO;
   }
 
-  if (ELEM(but->type, ButtonType::Color)) {
-    but->dragflag |= BUT_DRAG_FULL_BUT;
+  if (ELEM(but.type, ButtonType::Color)) {
+    but.dragflag |= BUT_DRAG_FULL_BUT;
   }
 
   if (block->curlayout) {
-    layout_add_but(block->curlayout, but);
+    layout_add_but(*block->curlayout, but);
   }
 
 #ifdef WITH_PYTHON
   /* If the `UI_OT_editsource` is running, extract the source info from the button. */
   if (editsource_enable_check()) {
-    editsource_active_but_test(but);
+    editsource_active_but_test(&but);
   }
 #endif
 
-  return but;
+  return &but;
 }
 
-void def_but_icon(Button *but, const int icon, const int64_t flag)
+void def_but_icon(Button &but, const int icon, const int64_t flag)
 {
   if (icon) {
     icon_ensure_deferred(
-        static_cast<const bContext *>(but->block->evil_C), icon, (flag & BUT_ICON_PREVIEW) != 0);
+        static_cast<const bContext *>(but.block->evil_C), icon, (flag & BUT_ICON_PREVIEW) != 0);
   }
-  but->icon = icon;
-  but->flag |= flag;
+  but.icon = icon;
+  but.flag |= flag;
 
-  if (!but->str.empty()) {
-    but->drawflag |= BUT_ICON_LEFT;
+  if (!but.str.empty()) {
+    but.drawflag |= BUT_ICON_LEFT;
   }
 }
 
-void def_but_icon_clear(Button *but)
+void def_but_icon_clear(Button &but)
 {
-  but->icon = ICON_NONE;
-  but->flag &= ~UI_HAS_ICON;
-  but->drawflag &= ~BUT_ICON_LEFT;
+  but.icon = ICON_NONE;
+  but.flag &= ~UI_HAS_ICON;
+  but.drawflag &= ~BUT_ICON_LEFT;
 }
 
 static void def_but_rna__menu(bContext *C, Layout *layout, void *but_p)
 {
-  Block *block = layout->block();
-  PopupBlockHandle *handle = block->handle;
-  Button *but = static_cast<Button *>(but_p);
-  const int current_value = RNA_property_enum_get(&but->rnapoin, but->rnaprop);
+  Block &block = *layout->block();
+  PopupBlockHandle *handle = block.handle;
+  Button &but = *static_cast<Button *>(but_p);
+  const int current_value = RNA_property_enum_get(&but.rnapoin, but.rnaprop);
 
   /* see comment in ui_item_enum_expand, re: `uiname`. */
   const EnumPropertyItem *item_array;
@@ -4706,12 +4705,12 @@ static void def_but_rna__menu(bContext *C, Layout *layout, void *but_p)
   block_flag_enable(block, BLOCK_MOVEMOUSE_QUIT);
 
   bool free;
-  RNA_property_enum_items_gettexted(static_cast<bContext *>(block->evil_C),
-                                    &but->rnapoin,
-                                    but->rnaprop,
+  RNA_property_enum_items_gettexted(static_cast<bContext *>(block.evil_C),
+                                    &but.rnapoin,
+                                    *but.rnaprop,
                                     &item_array,
                                     nullptr,
-                                    &free);
+                                    free);
 
   /* We don't want nested rows, cols in menus. */
   block_layout_set_current(block, layout);
@@ -4722,10 +4721,10 @@ static void def_but_rna__menu(bContext *C, Layout *layout, void *but_p)
   int columns = 1;
   int rows = 0;
 
-  const wmWindow *win = CTX_wm_window(C);
+  const wmWindow &win = *CTX_wm_window(*C);
 
   /* Calculate the maximum number of rows that can fit in half the height of this window. */
-  const float row_height = float(UI_UNIT_Y) / but->block->aspect;
+  const float row_height = float(UI_UNIT_Y) / but.block->aspect;
   const float vertical_space = (float(WM_window_native_pixel_y(win)) / 2.0f) - (UI_UNIT_Y * 3.0f);
   const int max_rows = std::max(int(vertical_space / row_height) - 1, 1);
 
@@ -4757,7 +4756,7 @@ static void def_but_rna__menu(bContext *C, Layout *layout, void *but_p)
     rows = std::max(rows, col_rows);
   }
   text_width += col_width;
-  text_width /= but->block->aspect;
+  text_width /= but.block->aspect;
 
   if (categories == 0) {
     /* Long lists without categories (section titles) can be wrapped
@@ -4785,12 +4784,12 @@ static void def_but_rna__menu(bContext *C, Layout *layout, void *but_p)
     rows = totitems;
   }
 
-  const char *title = RNA_property_ui_name(but->rnaprop, but->rnapoin ? &but->rnapoin : nullptr);
+  const char *title = RNA_property_ui_name(but.rnaprop, but.rnapoin ? &but.rnapoin : nullptr);
 
   /* Is there a non-blank label before this button on the same row? */
-  Button *but_prev = but->block->prev_but(but);
+  const Button *but_prev = but.block->prev_but(&but);
   const bool prior_label = but_prev && but_prev->type == ButtonType::Label && but_prev->str[0] &&
-                           but_prev->alignnr == but->alignnr;
+                           but_prev->alignnr == but.alignnr;
 
   /* When true, store a copy of the description and use the tool-tip callback to return that copy.
    * This way, further calls to #EnumPropertyRNA::item_fn which occur when evaluating shortcuts
@@ -4804,13 +4803,13 @@ static void def_but_rna__menu(bContext *C, Layout *layout, void *but_p)
    *   playback or other situations where the overhead would be noticeable.
    */
   const bool use_enum_copy_description = free &&
-                                         ((RNA_property_is_idprop(but->rnaprop) == false) &&
-                                          (RNA_property_py_data_get(but->rnaprop) != nullptr));
+                                         ((RNA_property_is_idprop(*but.rnaprop) == false) &&
+                                          (RNA_property_py_data_get(*but.rnaprop) != nullptr));
 
-  if (title && title[0] && (categories == 0) && (!but->str[0] || !prior_label)) {
+  if (title && title[0] && (categories == 0) && (!but.str[0] || !prior_label)) {
     /* Show title when no categories and calling button has no text or prior label. */
     uiDefBut(
-        block, ButtonType::Label, title, 0, 0, UI_UNIT_X * 5, UI_UNIT_Y, nullptr, 0.0, 0.0, "");
+        &block, ButtonType::Label, title, 0, 0, UI_UNIT_X * 5, UI_UNIT_Y, nullptr, 0.0, 0.0, "");
     layout->separator();
   }
 
@@ -4831,10 +4830,10 @@ static void def_but_rna__menu(bContext *C, Layout *layout, void *but_p)
       column_end = totitems;
 
       for (int b = a + 1; b < totitems; b++) {
-        const EnumPropertyItem *item = &item_array[b];
+        const EnumPropertyItem &item = item_array[b];
 
         /* new column on N rows or on separation label */
-        if (((b - a) % rows == 0) || (columns > 1 && !item->identifier[0] && item->name)) {
+        if (((b - a) % rows == 0) || (columns > 1 && !item.identifier[0] && item.name)) {
           column_end = b;
           break;
         }
@@ -4843,24 +4842,24 @@ static void def_but_rna__menu(bContext *C, Layout *layout, void *but_p)
       column = &split.column(false);
     }
 
-    const EnumPropertyItem *item = &item_array[a];
+    const EnumPropertyItem &item = item_array[a];
 
-    if (new_column && (categories > 0) && (columns > 1) && item->identifier[0]) {
+    if (new_column && (categories > 0) && (columns > 1) && item.identifier[0]) {
       column->label("", ICON_NONE);
       column->separator();
     }
 
-    if (!item->identifier[0]) {
-      if (item->name || columns > 1) {
-        if (item->icon) {
-          column->label(item->name, item->icon);
+    if (!item.identifier[0]) {
+      if (item.name || columns > 1) {
+        if (item.icon) {
+          column->label(item.name, item.icon);
         }
-        else if (item->name) {
+        else if (item.name) {
           /* Do not use Layout::label here, as our root layout is a menu one,
            * it will add a fake blank icon! */
-          uiDefBut(block,
+          uiDefBut(&block,
                    ButtonType::Label,
-                   item->name,
+                   item.name,
                    0,
                    0,
                    UI_UNIT_X * 5,
@@ -4874,10 +4873,10 @@ static void def_but_rna__menu(bContext *C, Layout *layout, void *but_p)
       column->separator();
     }
     else {
-      int icon = item->icon;
+      int icon = item.icon;
       std::optional<StringRef> description_static;
       if (!use_enum_copy_description) {
-        description_static = item->description;
+        description_static = item.description;
       }
 
       /* Use blank icon if there is none for this item (but for some other one) to make sure labels
@@ -4888,10 +4887,10 @@ static void def_but_rna__menu(bContext *C, Layout *layout, void *but_p)
 
       Button *item_but;
       if (icon) {
-        item_but = uiDefIconTextBut(block,
+        item_but = uiDefIconTextBut(&block,
                                     ButtonType::ButMenu,
                                     icon,
-                                    item->name,
+                                    item.name,
                                     0,
                                     0,
                                     UI_UNIT_X * 5,
@@ -4900,32 +4899,32 @@ static void def_but_rna__menu(bContext *C, Layout *layout, void *but_p)
                                     description_static);
       }
       else {
-        item_but = uiDefButV(block,
-                             ButtonType::ButMenu,
-                             item->name,
-                             0,
-                             0,
-                             UI_UNIT_X * 5,
-                             UI_UNIT_X,
-                             &handle->retvalue,
-                             0.0,
-                             0.0,
-                             description_static);
+        item_but = &uiDefButV(&block,
+                              ButtonType::ButMenu,
+                              item.name,
+                              0,
+                              0,
+                              UI_UNIT_X * 5,
+                              UI_UNIT_X,
+                              &handle->retvalue,
+                              0.0,
+                              0.0,
+                              description_static);
       }
-      if (item->value == current_value) {
+      if (item.value == current_value) {
         item_but->flag |= UI_SELECT_DRAW;
       }
 
-      button_enum_prop_value_set(item_but, item->value);
+      button_enum_prop_value_set(*item_but, item.value);
 
       if (use_enum_copy_description) {
-        if (item->description && item->description[0]) {
+        if (item.description && item.description[0]) {
           button_func_tooltip_set(
               item_but,
               [](bContext * /*C*/, void *argN, const StringRef /*tip*/) -> std::string {
                 return *static_cast<const std::string *>(argN);
               },
-              MEM_new<std::string>(__func__, item->description));
+              MEM_new<std::string>(__func__, item.description));
         }
       }
     }
@@ -4949,33 +4948,33 @@ static void def_but_rna__panel_type(bContext *C, Layout *layout, void *arg)
   }
 }
 
-void button_rna_menu_convert_to_panel_type(Button *but, const char *panel_type)
+void button_rna_menu_convert_to_panel_type(Button &but, const char *panel_type)
 {
-  BLI_assert(ELEM(but->type, ButtonType::Menu, ButtonType::Color));
+  BLI_assert(ELEM(but.type, ButtonType::Menu, ButtonType::Color));
   //  BLI_assert(but->menu_create_func == ui_def_but_rna__menu);
   //  BLI_assert((void *)but->poin == but);
 
   /* Any existing function argument and callback using it gets overwritten. */
-  if (but->func_argN && but->func_argN_free_fn) {
-    but->func_argN_free_fn(but->func_argN);
+  if (but.func_argN && but.func_argN_free_fn) {
+    but.func_argN_free_fn(but.func_argN);
   }
-  but->funcN = nullptr;
+  but.funcN = nullptr;
 
-  but->menu_create_func = def_but_rna__panel_type;
-  but->func_argN = MEM_new<std::string>(__func__, panel_type);
-  but->func_argN_free_fn = but_func_argN_free<std::string>;
-  but->func_argN_copy_fn = but_func_argN_copy<std::string>;
+  but.menu_create_func = def_but_rna__panel_type;
+  but.func_argN = MEM_new<std::string>(__func__, panel_type);
+  but.func_argN_free_fn = but_func_argN_free<std::string>;
+  but.func_argN_copy_fn = but_func_argN_copy<std::string>;
 }
 
-bool button_menu_draw_as_popover(const Button *but)
+bool button_menu_draw_as_popover(const Button &but)
 {
-  return (but->menu_create_func == def_but_rna__panel_type);
+  return (but.menu_create_func == def_but_rna__panel_type);
 }
 
 static void def_but_rna__menu_type(bContext *C, Layout *layout, void *but_p)
 {
-  Button *but = static_cast<Button *>(but_p);
-  const std::string &menu_type = *static_cast<const std::string *>(but->func_argN);
+  const Button &but = *static_cast<Button *>(but_p);
+  const std::string &menu_type = *static_cast<const std::string *>(but.func_argN);
   MenuType *mt = WM_menutype_find(menu_type, true);
   if (mt) {
     item_menutype_func(C, layout, mt);
@@ -5005,10 +5004,10 @@ void button_rna_menu_convert_to_menu_type(Button *but, const char *menu_type)
   but->func_argN = MEM_new<std::string>(__func__, menu_type);
 }
 
-static void but_submenu_enable(Block *block, Button *but)
+static void but_submenu_enable(Block &block, Button &but)
 {
-  but->flag |= BUT_ICON_SUBMENU;
-  block->content_hints |= BLOCK_CONTAINS_SUBMENU_BUT;
+  but.flag |= BUT_ICON_SUBMENU;
+  block.content_hints |= BLOCK_CONTAINS_SUBMENU_BUT;
 }
 
 /**
@@ -5019,15 +5018,15 @@ static void but_submenu_enable(Block *block, Button *but)
  * When this kind of change won't disrupt branches, best look into making more
  * of our UI functions take prop rather than propname.
  */
-static Button *def_but_rna(Block *block,
+static Button &def_but_rna(Block *block,
                            ButtonType type,
                            std::optional<StringRef> str,
                            int x,
                            int y,
                            short width,
                            short height,
-                           PointerRNA *ptr,
-                           PropertyRNA *prop,
+                           PointerRNA &ptr,
+                           PropertyRNA &prop,
                            int index,
                            float min,
                            float max,
@@ -5048,12 +5047,12 @@ static Button *def_but_rna(Block *block,
     bool free;
     const EnumPropertyItem *item;
     RNA_property_enum_items(
-        static_cast<bContext *>(block->evil_C), ptr, prop, &item, nullptr, &free);
+        static_cast<bContext *>(block->evil_C), &ptr, &prop, &item, nullptr, free);
 
     int value;
     /* ButtonType::Menu is handled a little differently here */
     if (type == ButtonType::Menu) {
-      value = RNA_property_enum_get(ptr, prop);
+      value = RNA_property_enum_get(&ptr, &prop);
     }
     else {
       value = int(max);
@@ -5065,7 +5064,7 @@ static Button *def_but_rna(Block *block,
       if (!str) {
         str = item[i].name;
 #ifdef WITH_INTERNATIONAL
-        str = CTX_IFACE_(RNA_property_translation_context(prop), *str);
+        str = CTX_IFACE_(RNA_property_translation_context(&prop), *str);
 #endif
       }
 
@@ -5077,7 +5076,7 @@ static Button *def_but_rna(Block *block,
           str = "";
         }
         else {
-          str = RNA_property_ui_name(prop);
+          str = RNA_property_ui_name(&prop);
         }
       }
     }
@@ -5092,13 +5091,13 @@ static Button *def_but_rna(Block *block,
   }
   else {
     if (!str) {
-      str = RNA_property_ui_name(prop);
+      str = RNA_property_ui_name(&prop);
     }
-    icon = RNA_property_ui_icon(prop);
+    icon = RNA_property_ui_icon(&prop);
   }
 
   if (!tip && proptype != PROP_ENUM) {
-    tip = RNA_property_ui_description(prop, ptr);
+    tip = RNA_property_ui_description(&prop, &ptr);
   }
 
   float step = -1.0f;
@@ -5106,8 +5105,8 @@ static Button *def_but_rna(Block *block,
   if (proptype == PROP_INT) {
     int hardmin, hardmax, softmin, softmax, int_step;
 
-    RNA_property_int_range(ptr, prop, &hardmin, &hardmax);
-    RNA_property_int_ui_range(ptr, prop, &softmin, &softmax, &int_step);
+    RNA_property_int_range(&ptr, prop, hardmin, hardmax);
+    RNA_property_int_ui_range(&ptr, prop, softmin, softmax, int_step);
 
     if (!ELEM(type, ButtonType::Row, ButtonType::ListRow) && min == max) {
       min = hardmin;
@@ -5119,8 +5118,8 @@ static Button *def_but_rna(Block *block,
   else if (proptype == PROP_FLOAT) {
     float hardmin, hardmax, softmin, softmax;
 
-    RNA_property_float_range(ptr, prop, &hardmin, &hardmax);
-    RNA_property_float_ui_range(ptr, prop, &softmin, &softmax, &step, &precision);
+    RNA_property_float_range(&ptr, prop, hardmin, hardmax);
+    RNA_property_float_ui_range(&ptr, prop, softmin, softmax, step, precision);
 
     if (!ELEM(type, ButtonType::Row, ButtonType::ListRow) && min == max) {
       min = hardmin;
@@ -5134,27 +5133,27 @@ static Button *def_but_rna(Block *block,
   }
 
   /* now create button */
-  Button *but = def_but(block, type, *str, x, y, width, height, nullptr, min, max, tip);
+  Button &but = *def_but(block, type, *str, x, y, width, height, nullptr, min, max, tip);
 
-  if (but->type == ButtonType::Num) {
+  if (but.type == ButtonType::Num) {
     /* Set default values, can be overridden later. */
     button_number_step_size_set(but, step);
     button_number_precision_set(but, precision);
   }
-  else if (but->type == ButtonType::NumSlider) {
+  else if (but.type == ButtonType::NumSlider) {
     /* Set default values, can be overridden later. */
     button_number_slider_step_size_set(but, step);
     button_number_slider_precision_set(but, precision);
   }
 
-  but->rnapoin = *ptr;
-  but->rnaprop = prop;
+  but.rnapoin = ptr;
+  but.rnaprop = &prop;
 
-  if (RNA_property_array_check(but->rnaprop)) {
-    but->rnaindex = index;
+  if (RNA_property_array_check(*but.rnaprop)) {
+    but.rnaindex = index;
   }
   else {
-    but->rnaindex = 0;
+    but.rnaindex = 0;
   }
 
   if (icon) {
@@ -5162,50 +5161,50 @@ static Button *def_but_rna(Block *block,
   }
 
   if (type == ButtonType::Menu) {
-    if (but->emboss == EmbossType::Pulldown) {
-      but_submenu_enable(block, but);
+    if (but.emboss == EmbossType::Pulldown) {
+      but_submenu_enable(*block, but);
     }
   }
   else if (type == ButtonType::SearchMenu) {
     if (proptype == PROP_POINTER) {
       /* Search buttons normally don't get undo, see: #54580. */
-      but->flag |= BUT_UNDO;
+      but.flag |= BUT_UNDO;
     }
   }
 
   const char *info;
-  if (but->rnapoin && !RNA_property_editable_info(&but->rnapoin, prop, &info)) {
+  if (but.rnapoin && !RNA_property_editable_info(but.rnapoin, prop, &info)) {
     button_disable(but, info);
   }
 
   if (proptype == PROP_POINTER) {
     /* If the button shows an ID, automatically set it as focused in context so operators can
      * access it. */
-    const PointerRNA pptr = RNA_property_pointer_get(ptr, prop);
-    if (pptr && RNA_struct_is_ID(pptr.type)) {
-      but->context = CTX_store_add(block->contexts, "id", &pptr);
+    const PointerRNA pptr = RNA_property_pointer_get(&ptr, &prop);
+    if (pptr && RNA_struct_is_ID(*pptr.type)) {
+      but.context = &CTX_store_add(block->contexts, "id", pptr);
     }
   }
 
-  if (but->flag & BUT_UNDO && (but_is_rna_undo(but) == false)) {
-    but->flag &= ~BUT_UNDO;
+  if (but.flag & BUT_UNDO && (but_is_rna_undo(but) == false)) {
+    but.flag &= ~BUT_UNDO;
   }
 
   /* If this button uses units, calculate the step from this */
   if ((proptype == PROP_FLOAT) && button_is_unit(but)) {
     if (type == ButtonType::Num) {
-      ButtonNumber *number_but = static_cast<ButtonNumber *>(but);
-      number_but->step_size = get_but_step_unit(but, number_but->step_size);
+      ButtonNumber &number_but = static_cast<ButtonNumber &>(but);
+      number_but.step_size = get_but_step_unit(but, number_but.step_size);
     }
     if (type == ButtonType::NumSlider) {
-      ButtonNumberSlider *number_but = static_cast<ButtonNumberSlider *>(but);
-      number_but->step_size = get_but_step_unit(but, number_but->step_size);
+      ButtonNumberSlider &number_but = static_cast<ButtonNumberSlider &>(but);
+      number_but.step_size = get_but_step_unit(but, number_but.step_size);
     }
   }
 
   if (func) {
-    but->menu_create_func = func;
-    but->poin = reinterpret_cast<char *>(but);
+    but.menu_create_func = func;
+    but.poin = reinterpret_cast<char *>(&but);
   }
 
   return but;
@@ -5229,18 +5228,18 @@ static Button *def_but_rna_propname(Block *block,
 
   Button *but;
   if (prop) {
-    but = def_but_rna(block, type, str, x, y, width, height, ptr, prop, index, min, max, tip);
+    but = &def_but_rna(block, type, str, x, y, width, height, *ptr, *prop, index, min, max, tip);
   }
   else {
     but = def_but(block, type, propname, x, y, width, height, nullptr, min, max, tip);
 
-    button_disable(but, N_("Unknown Property"));
+    button_disable(*but, N_("Unknown Property"));
   }
 
   return but;
 }
 
-static Button *def_but_operator_ptr(Block *block,
+static Button &def_but_operator_ptr(Block *block,
                                     ButtonType type,
                                     wmOperatorType *ot,
                                     wm::OpCallContext opcontext,
@@ -5252,14 +5251,14 @@ static Button *def_but_operator_ptr(Block *block,
                                     std::optional<StringRef> tip)
 {
   if ((!tip || tip->is_empty()) && ot && ot->srna && !ot->get_description) {
-    tip = RNA_struct_ui_description(ot->srna);
+    tip = RNA_struct_ui_description(*ot->srna);
   }
 
-  Button *but = def_but(block, type, str, x, y, width, height, nullptr, 0, 0, tip);
+  Button &but = *def_but(block, type, str, x, y, width, height, nullptr, 0, 0, tip);
   button_operator_set(but, ot, opcontext);
 
   /* Enable quick tooltip label if this is a tool button without a label. */
-  if (str.is_empty() && !block_is_popover(block) && but_is_tool(but)) {
+  if (str.is_empty() && !block_is_popover(*block) && but_is_tool(but)) {
     button_drawflag_enable(but, BUT_HAS_QUICK_TOOLTIP);
   }
 
@@ -5276,7 +5275,7 @@ static Button *def_but_operator_ptr(Block *block,
 /** \name Button Definition Wrappers
  * \{ */
 
-Button *uiDefBut(Block *block,
+Button &uiDefBut(Block *block,
                  ButtonTypeWithPointerType but_and_ptr_type,
                  const StringRef str,
                  int x,
@@ -5288,25 +5287,25 @@ Button *uiDefBut(Block *block,
                  float max,
                  const std::optional<StringRef> tip)
 {
-  Button *but = def_but(block, but_and_ptr_type, str, x, y, width, height, poin, min, max, tip);
+  Button &but = *def_but(block, but_and_ptr_type, str, x, y, width, height, poin, min, max, tip);
 
   button_update(but);
 
   return but;
 }
 
-Button *uiDefButImage(
+Button &uiDefButImage(
     Block *block, void *imbuf, int x, int y, short width, short height, const uchar color[4])
 {
-  Button *but = def_but(block, ButtonType::Image, "", x, y, width, height, imbuf, 0, 0, "");
+  Button &but = *def_but(block, ButtonType::Image, "", x, y, width, height, imbuf, 0, 0, "");
   if (color) {
-    copy_v4_v4_uchar(but->col, color);
+    copy_v4_v4_uchar(but.col, color);
   }
   else {
-    but->col[0] = 255;
-    but->col[1] = 255;
-    but->col[2] = 255;
-    but->col[3] = 255;
+    but.col[0] = 255;
+    but.col[1] = 255;
+    but.col[2] = 255;
+    but.col[3] = 255;
   }
   button_update(but);
   return but;
@@ -5319,22 +5318,22 @@ Button *uiDefButAlert(Block *block, AlertIcon icon, int x, int y, short width, s
     if (icon == AlertIcon::Error) {
       uchar color[4];
       theme::get_color_4ubv(TH_ERROR, color);
-      return uiDefButImage(block, ibuf, x, y, ibuf->x, ibuf->y, color);
+      return &uiDefButImage(block, ibuf, x, y, ibuf->x, ibuf->y, color);
     }
-    const bTheme *btheme = theme::theme_get();
-    return uiDefButImage(block, ibuf, x, y, ibuf->x, ibuf->y, btheme->tui.wcol_menu_back.text);
+    const bTheme &btheme = *theme::theme_get();
+    return &uiDefButImage(block, ibuf, x, y, ibuf->x, ibuf->y, btheme.tui.wcol_menu_back.text);
   }
   return nullptr;
 }
 
-void button_enum_prop_value_set(Button *but, int retval)
+void button_enum_prop_value_set(Button &but, int retval)
 {
-  but->retval = retval;
+  but.retval = retval;
 }
 
-void button_retval_set(Button *but, int retval)
+void button_retval_set(Button &but, int retval)
 {
-  but->retval = retval;
+  but.retval = retval;
 }
 
 /** \} */
@@ -5350,7 +5349,7 @@ struct AutoComplete {
   bool is_utf8;
 };
 
-AutoComplete *autocomplete_begin(const char *startname, size_t maxncpy, bool is_utf8)
+AutoComplete &autocomplete_begin(const char *startname, size_t maxncpy, bool is_utf8)
 {
   AutoComplete *autocpl;
 
@@ -5360,14 +5359,14 @@ AutoComplete *autocomplete_begin(const char *startname, size_t maxncpy, bool is_
   autocpl->startname = startname;
   autocpl->is_utf8 = is_utf8;
 
-  return autocpl;
+  return *autocpl;
 }
 
-void autocomplete_update_name(AutoComplete *autocpl, const StringRef name)
+void autocomplete_update_name(AutoComplete &autocpl, const StringRef name)
 {
-  char *truncate = autocpl->truncate.data();
-  const char *startname = autocpl->startname;
-  const int len_max = int(autocpl->truncate.size()) - 1;
+  char *truncate = autocpl.truncate.data();
+  const char *startname = autocpl.startname;
+  const int len_max = int(autocpl.truncate.size()) - 1;
   int match_index = 0;
   for (int a = 0; a < len_max; a++) {
     /* Past the end of `name`, compare with its null terminator. */
@@ -5380,10 +5379,10 @@ void autocomplete_update_name(AutoComplete *autocpl, const StringRef name)
 
   /* found a match */
   if (startname[match_index] == 0) {
-    autocpl->matches++;
+    autocpl.matches++;
     /* first match */
     if (truncate[0] == 0) {
-      name.copy_utf8_truncated(autocpl->truncate);
+      name.copy_utf8_truncated(autocpl.truncate);
     }
     else {
       /* remove from truncate what is not in bone->name */
@@ -5400,34 +5399,34 @@ void autocomplete_update_name(AutoComplete *autocpl, const StringRef name)
   }
 }
 
-int autocomplete_end(AutoComplete *autocpl, char *autoname)
+int autocomplete_end(AutoComplete &autocpl, char *autoname)
 {
-  if (autocpl->is_utf8) {
+  if (autocpl.is_utf8) {
     /* Byte-wise matching can stop part way through a multi-byte character. */
-    char *truncate = autocpl->truncate.data();
+    char *truncate = autocpl.truncate.data();
     size_t len_bytes;
     BLI_strnlen_utf8_ex(truncate, strlen(truncate), &len_bytes);
     truncate[len_bytes] = '\0';
   }
 
   int match = AUTOCOMPLETE_NO_MATCH;
-  if (autocpl->truncate[0]) {
-    if (autocpl->matches == 1) {
+  if (autocpl.truncate[0]) {
+    if (autocpl.matches == 1) {
       match = AUTOCOMPLETE_FULL_MATCH;
     }
     else {
       match = AUTOCOMPLETE_PARTIAL_MATCH;
     }
-    BLI_strncpy(autoname, autocpl->truncate.data(), autocpl->truncate.size());
+    BLI_strncpy(autoname, autocpl.truncate.data(), autocpl.truncate.size());
   }
   else {
-    if (autoname != autocpl->startname) { /* don't copy a string over itself */
-      BLI_strncpy(autoname, autocpl->startname, autocpl->truncate.size());
+    if (autoname != autocpl.startname) { /* don't copy a string over itself */
+      BLI_strncpy(autoname, autocpl.startname, autocpl.truncate.size());
     }
   }
 
-  MEM_delete(autocpl->truncate.data());
-  MEM_delete(autocpl);
+  MEM_delete(autocpl.truncate.data());
+  MEM_delete(&autocpl);
   return match;
 }
 
@@ -5468,7 +5467,7 @@ int preview_tile_size_y_no_label(const int size_px)
 /** \name RNA & Operator Button Wrappers
  * \{ */
 
-static void but_update_and_icon_set(Button *but, int icon)
+static void but_update_and_icon_set(Button &but, int icon)
 {
   if (icon) {
     def_but_icon(but, icon, UI_HAS_ICON);
@@ -5477,7 +5476,7 @@ static void but_update_and_icon_set(Button *but, int icon)
   button_update(but);
 }
 
-Button *uiDefButR(Block *block,
+Button &uiDefButR(Block *block,
                   ButtonType type,
                   const std::optional<StringRef> str,
                   int x,
@@ -5491,32 +5490,32 @@ Button *uiDefButR(Block *block,
                   float max,
                   const std::optional<StringRef> tip)
 {
-  Button *but = def_but_rna_propname(
+  Button &but = *def_but_rna_propname(
       block, type, str, x, y, width, height, ptr, propname, index, min, max, tip);
   button_update(but);
   return but;
 }
-Button *uiDefButR_prop(Block *block,
+Button &uiDefButR_prop(Block *block,
                        ButtonType type,
                        const std::optional<StringRef> str,
                        int x,
                        int y,
                        short width,
                        short height,
-                       PointerRNA *ptr,
-                       PropertyRNA *prop,
+                       PointerRNA &ptr,
+                       PropertyRNA &prop,
                        int index,
                        float min,
                        float max,
                        const std::optional<StringRef> tip)
 {
-  Button *but = def_but_rna(
+  Button &but = def_but_rna(
       block, type, str, x, y, width, height, ptr, prop, index, min, max, tip);
   button_update(but);
   return but;
 }
 
-Button *uiDefButO_ptr(Block *block,
+Button &uiDefButO_ptr(Block *block,
                       ButtonType type,
                       wmOperatorType *ot,
                       wm::OpCallContext opcontext,
@@ -5527,11 +5526,11 @@ Button *uiDefButO_ptr(Block *block,
                       short height,
                       const std::optional<StringRef> tip)
 {
-  Button *but = def_but_operator_ptr(block, type, ot, opcontext, str, x, y, width, height, tip);
+  Button &but = def_but_operator_ptr(block, type, ot, opcontext, str, x, y, width, height, tip);
   button_update(but);
   return but;
 }
-Button *uiDefButO(Block *block,
+Button &uiDefButO(Block *block,
                   ButtonType type,
                   const StringRefNull opname,
                   wm::OpCallContext opcontext,
@@ -5549,7 +5548,7 @@ Button *uiDefButO(Block *block,
   return uiDefButO_ptr(block, type, ot, opcontext, *str, x, y, width, height, tip);
 }
 
-Button *uiDefIconBut(Block *block,
+Button &uiDefIconBut(Block *block,
                      ButtonTypeWithPointerType but_and_ptr_type,
                      int icon,
                      int x,
@@ -5561,11 +5560,11 @@ Button *uiDefIconBut(Block *block,
                      float max,
                      const std::optional<StringRef> tip)
 {
-  Button *but = def_but(block, but_and_ptr_type, "", x, y, width, height, poin, min, max, tip);
+  Button &but = *def_but(block, but_and_ptr_type, "", x, y, width, height, poin, min, max, tip);
   but_update_and_icon_set(but, icon);
   return but;
 }
-Button *uiDefIconPreviewBut(Block *block,
+Button &uiDefIconPreviewBut(Block *block,
                             ButtonType type,
                             int icon,
                             int x,
@@ -5577,19 +5576,19 @@ Button *uiDefIconPreviewBut(Block *block,
                             float max,
                             const std::optional<StringRef> tip)
 {
-  Button *but = def_but(block, type, "", x, y, width, height, poin, min, max, tip);
+  Button &but = *def_but(block, type, "", x, y, width, height, poin, min, max, tip);
   if (icon) {
     def_but_icon(but, icon, UI_HAS_ICON | BUT_ICON_PREVIEW);
 
     /* Use the exact button size for the preview. Or do we need to let the caller control this? */
-    but->drawflag |= BUT_NO_PREVIEW_PADDING;
-    but->drawflag &= ~BUT_ICON_LEFT;
+    but.drawflag |= BUT_NO_PREVIEW_PADDING;
+    but.drawflag &= ~BUT_ICON_LEFT;
   }
 
   button_update(but);
   return but;
 }
-Button *uiDefIconButR(Block *block,
+Button &uiDefIconButR(Block *block,
                       ButtonType type,
                       int icon,
                       int x,
@@ -5603,31 +5602,31 @@ Button *uiDefIconButR(Block *block,
                       float max,
                       const std::optional<StringRef> tip)
 {
-  Button *but = def_but_rna_propname(
+  Button &but = *def_but_rna_propname(
       block, type, "", x, y, width, height, ptr, propname, index, min, max, tip);
   but_update_and_icon_set(but, icon);
   return but;
 }
-Button *uiDefIconButR_prop(Block *block,
+Button &uiDefIconButR_prop(Block *block,
                            ButtonType type,
                            int icon,
                            int x,
                            int y,
                            short width,
                            short height,
-                           PointerRNA *ptr,
-                           PropertyRNA *prop,
+                           PointerRNA &ptr,
+                           PropertyRNA &prop,
                            int index,
                            float min,
                            float max,
                            const std::optional<StringRef> tip)
 {
-  Button *but = def_but_rna(block, type, "", x, y, width, height, ptr, prop, index, min, max, tip);
+  Button &but = def_but_rna(block, type, "", x, y, width, height, ptr, prop, index, min, max, tip);
   but_update_and_icon_set(but, icon);
   return but;
 }
 
-Button *uiDefIconButO_ptr(Block *block,
+Button &uiDefIconButO_ptr(Block *block,
                           ButtonType type,
                           wmOperatorType *ot,
                           wm::OpCallContext opcontext,
@@ -5638,11 +5637,11 @@ Button *uiDefIconButO_ptr(Block *block,
                           short height,
                           const std::optional<StringRef> tip)
 {
-  Button *but = def_but_operator_ptr(block, type, ot, opcontext, "", x, y, width, height, tip);
+  Button &but = def_but_operator_ptr(block, type, ot, opcontext, "", x, y, width, height, tip);
   but_update_and_icon_set(but, icon);
   return but;
 }
-Button *uiDefIconButO(Block *block,
+Button &uiDefIconButO(Block *block,
                       ButtonType type,
                       const StringRefNull opname,
                       wm::OpCallContext opcontext,
@@ -5668,12 +5667,12 @@ Button *uiDefIconTextBut(Block *block,
                          void *poin,
                          const std::optional<StringRef> tip)
 {
-  Button *but = def_but(block, but_and_ptr_type, str, x, y, width, height, poin, 0.0f, 0.0f, tip);
+  Button &but = *def_but(block, but_and_ptr_type, str, x, y, width, height, poin, 0.0f, 0.0f, tip);
   but_update_and_icon_set(but, icon);
-  but->drawflag |= BUT_ICON_LEFT;
-  return but;
+  but.drawflag |= BUT_ICON_LEFT;
+  return &but;
 }
-Button *uiDefIconTextButR(Block *block,
+Button &uiDefIconTextButR(Block *block,
                           ButtonType type,
                           int icon,
                           const std::optional<StringRefNull> str,
@@ -5686,13 +5685,13 @@ Button *uiDefIconTextButR(Block *block,
                           int index,
                           const std::optional<StringRef> tip)
 {
-  Button *but = def_but_rna_propname(
+  Button &but = *def_but_rna_propname(
       block, type, str, x, y, width, height, ptr, propname, index, 0.0f, 0.0f, tip);
   but_update_and_icon_set(but, icon);
-  but->drawflag |= BUT_ICON_LEFT;
+  but.drawflag |= BUT_ICON_LEFT;
   return but;
 }
-Button *uiDefIconTextButR_prop(Block *block,
+Button &uiDefIconTextButR_prop(Block *block,
                                ButtonType type,
                                int icon,
                                const std::optional<StringRef> str,
@@ -5700,20 +5699,20 @@ Button *uiDefIconTextButR_prop(Block *block,
                                int y,
                                short width,
                                short height,
-                               PointerRNA *ptr,
-                               PropertyRNA *prop,
+                               PointerRNA &ptr,
+                               PropertyRNA &prop,
                                int index,
                                float min,
                                float max,
                                const std::optional<StringRef> tip)
 {
-  Button *but = def_but_rna(
+  Button &but = def_but_rna(
       block, type, str, x, y, width, height, ptr, prop, index, min, max, tip);
   but_update_and_icon_set(but, icon);
-  but->drawflag |= BUT_ICON_LEFT;
+  but.drawflag |= BUT_ICON_LEFT;
   return but;
 }
-Button *uiDefIconTextButO_ptr(Block *block,
+Button &uiDefIconTextButO_ptr(Block *block,
                               ButtonType type,
                               wmOperatorType *ot,
                               wm::OpCallContext opcontext,
@@ -5725,12 +5724,12 @@ Button *uiDefIconTextButO_ptr(Block *block,
                               short height,
                               const std::optional<StringRef> tip)
 {
-  Button *but = def_but_operator_ptr(block, type, ot, opcontext, str, x, y, width, height, tip);
+  Button &but = def_but_operator_ptr(block, type, ot, opcontext, str, x, y, width, height, tip);
   but_update_and_icon_set(but, icon);
-  but->drawflag |= BUT_ICON_LEFT;
+  but.drawflag |= BUT_ICON_LEFT;
   return but;
 }
-Button *uiDefIconTextButO(Block *block,
+Button &uiDefIconTextButO(Block *block,
                           ButtonType type,
                           const StringRefNull opname,
                           wm::OpCallContext opcontext,
@@ -5749,27 +5748,27 @@ Button *uiDefIconTextButO(Block *block,
   return uiDefIconTextButO_ptr(block, type, ot, opcontext, icon, str, x, y, width, height, tip);
 }
 
-void button_operator_set(Button *but,
+void button_operator_set(Button &but,
                          wmOperatorType *optype,
                          wm::OpCallContext opcontext,
                          const PointerRNA *opptr)
 {
-  but->optype = optype;
-  but->opcontext = opcontext;
-  but->flag &= ~BUT_UNDO; /* no need for but_is_rna_undo(), we never need undo here */
+  but.optype = optype;
+  but.opcontext = opcontext;
+  but.flag &= ~BUT_UNDO; /* no need for but_is_rna_undo(), we never need undo here */
 
-  if (but->opptr) {
-    MEM_delete(but->opptr);
-    but->opptr = nullptr;
+  if (but.opptr) {
+    MEM_delete(but.opptr);
+    but.opptr = nullptr;
   }
   if (opptr) {
-    but->opptr = MEM_new<PointerRNA>(__func__, *opptr);
+    but.opptr = MEM_new<PointerRNA>(__func__, *opptr);
   }
 }
 
-void button_operator_set_never_call(Button *but)
+void button_operator_set_never_call(Button &but)
 {
-  but->operator_never_call = true;
+  but.operator_never_call = true;
 }
 
 /** \} */
@@ -5778,12 +5777,12 @@ void button_operator_set_never_call(Button *but)
 /** \name Block & Button Flags
  * \{ */
 
-int blocklist_min_y_get(ListBaseT<Block> *lb)
+int blocklist_min_y_get(const ListBaseT<Block> &lb)
 {
   int min = 0;
 
-  for (Block &block : *lb) {
-    if (&block == lb->first_ || block.rect.ymin < min) {
+  for (const Block &block : lb) {
+    if (&block == lb.first_ || block.rect.ymin < min) {
       min = block.rect.ymin;
     }
   }
@@ -5791,76 +5790,76 @@ int blocklist_min_y_get(ListBaseT<Block> *lb)
   return min;
 }
 
-void block_direction_set(Block *block, char direction)
+void block_direction_set(Block &block, char direction)
 {
-  block->direction = direction;
+  block.direction = direction;
 }
 
-void block_flag_enable(Block *block, int flag)
+void block_flag_enable(Block &block, int flag)
 {
-  block->flag |= flag;
+  block.flag |= flag;
 }
 
-void block_flag_disable(Block *block, int flag)
+void block_flag_disable(Block &block, int flag)
 {
-  block->flag &= ~flag;
+  block.flag &= ~flag;
 }
 
-void button_flag_enable(Button *but, int64_t flag)
+void button_flag_enable(Button &but, int64_t flag)
 {
-  but->flag |= flag;
+  but.flag |= flag;
 }
 
-void button_flag_disable(Button *but, int64_t flag)
+void button_flag_disable(Button &but, int64_t flag)
 {
-  but->flag &= ~flag;
+  but.flag &= ~flag;
 }
 
-bool button_flag_is_set(Button *but, int64_t flag)
+bool button_flag_is_set(const Button &but, int64_t flag)
 {
-  return (but->flag & flag) != 0;
+  return (but.flag & flag) != 0;
 }
 
-void button_drawflag_enable(Button *but, int flag)
+void button_drawflag_enable(Button &but, int flag)
 {
-  but->drawflag |= flag;
+  but.drawflag |= flag;
 }
 
-void button_drawflag_disable(Button *but, int flag)
+void button_drawflag_disable(Button &but, int flag)
 {
-  but->drawflag &= ~flag;
+  but.drawflag &= ~flag;
 }
 
-void button_dragflag_enable(Button *but, int flag)
+void button_dragflag_enable(Button &but, int flag)
 {
-  but->dragflag |= flag;
+  but.dragflag |= flag;
 }
 
-void button_dragflag_disable(Button *but, int flag)
+void button_dragflag_disable(Button &but, int flag)
 {
-  but->dragflag &= ~flag;
+  but.dragflag &= ~flag;
 }
 
-void button_disable(Button *but, const char *disabled_hint)
+void button_disable(Button &but, const char *disabled_hint)
 {
   button_flag_enable(but, BUT_DISABLED);
 
   /* Only one disabled hint at a time currently. Don't override the previous one here. */
-  if (but->disabled_info && but->disabled_info[0]) {
+  if (but.disabled_info && but.disabled_info[0]) {
     return;
   }
 
-  but->disabled_info = disabled_hint;
+  but.disabled_info = disabled_hint;
 }
 
-void button_color_set(Button *but, const uchar color[4])
+void button_color_set(Button &but, const uchar color[4])
 {
-  copy_v4_v4_uchar(but->col, color);
+  copy_v4_v4_uchar(but.col, color);
 }
 
-const ColorManagedDisplay *button_cm_display_get(Button &but)
+const ColorManagedDisplay *button_cm_display_get(const Button &but)
 {
-  return block_cm_display_get(but.block);
+  return block_cm_display_get(*but.block);
 }
 
 bool button_is_color_gamma(Button &but)
@@ -5868,34 +5867,34 @@ bool button_is_color_gamma(Button &but)
   return button_is_color_gamma(&but);
 }
 
-void button_placeholder_set(Button *but, const StringRef placeholder_text)
+void button_placeholder_set(Button &but, const StringRef placeholder_text)
 {
-  MEM_SAFE_DELETE(but->placeholder);
+  MEM_SAFE_DELETE(but.placeholder);
   if (placeholder_text.is_empty()) {
-    but->placeholder = nullptr;
+    but.placeholder = nullptr;
   }
   else {
-    but->placeholder = BLI_strdupn(placeholder_text.data(), placeholder_text.size());
+    but.placeholder = BLI_strdupn(placeholder_text.data(), placeholder_text.size());
   }
 }
 
-const char *button_placeholder_get(Button *but)
+const char *button_placeholder_get(Button &but)
 {
-  const char *placeholder = (but->placeholder) ? but->placeholder : nullptr;
+  const char *placeholder = (but.placeholder) ? but.placeholder : nullptr;
 
-  if (!placeholder && but->rnaprop) {
-    if (but->type == ButtonType::SearchMenu) {
-      StructRNA *type = RNA_property_pointer_type(&but->rnapoin, but->rnaprop);
+  if (!placeholder && but.rnaprop) {
+    if (but.type == ButtonType::SearchMenu) {
+      const StructRNA *type = RNA_property_pointer_type(&but.rnapoin, but.rnaprop);
       const short idcode = RNA_type_to_ID_code(type);
       if (idcode != 0) {
         RNA_enum_name(rna_enum_id_type_items, idcode, &placeholder);
         placeholder = CTX_IFACE_(BLT_I18NCONTEXT_ID_ID, placeholder);
       }
       else if (type && !STREQ(RNA_struct_identifier(type), "UnknownType")) {
-        placeholder = RNA_struct_ui_name(type);
+        placeholder = RNA_struct_ui_name(*type);
       }
     }
-    else if (but->type == ButtonType::Text && but->icon == ICON_VIEWZOOM) {
+    else if (but.type == ButtonType::Text && but.icon == ICON_VIEWZOOM) {
       placeholder = CTX_IFACE_(BLT_I18NCONTEXT_ID_WINDOWMANAGER, "Search");
     }
   }
@@ -5903,26 +5902,26 @@ const char *button_placeholder_get(Button *but)
   return placeholder;
 }
 
-void button_type_set_menu_from_pulldown(Button *but)
+void button_type_set_menu_from_pulldown(Button &but)
 {
-  BLI_assert(but->type == ButtonType::Pulldown);
-  but->type = ButtonType::Menu;
+  BLI_assert(but.type == ButtonType::Pulldown);
+  but.type = ButtonType::Menu;
   button_drawflag_disable(but, BUT_TEXT_RIGHT);
   button_drawflag_enable(but, BUT_TEXT_LEFT);
 }
 
-int button_return_value_get(Button *but)
+int button_return_value_get(const Button &but)
 {
-  return but->retval;
+  return but.retval;
 }
 
-PointerRNA *button_operator_ptr_ensure(Button *but)
+PointerRNA *button_operator_ptr_ensure(Button &but)
 {
-  if (but->optype && !but->opptr) {
-    but->opptr = MEM_new<PointerRNA>(__func__, WM_operator_properties_create_ptr(but->optype));
+  if (but.optype && !but.opptr) {
+    but.opptr = MEM_new<PointerRNA>(__func__, WM_operator_properties_create_ptr(*but.optype));
   }
 
-  return but->opptr;
+  return but.opptr;
 }
 
 /** \} */
@@ -5931,219 +5930,219 @@ PointerRNA *button_operator_ptr_ensure(Button *but)
 /** \name Button Context & Callbacks
  * \{ */
 
-void button_context_ptr_set(Block *block, Button *but, const StringRef name, const PointerRNA *ptr)
+void button_context_ptr_set(Block &block, Button &but, const StringRef name, const PointerRNA &ptr)
 {
-  bContextStore *ctx = CTX_store_add(block->contexts, name, ptr);
-  ctx->used = true;
-  but->context = ctx;
+  bContextStore &ctx = CTX_store_add(block.contexts, name, ptr);
+  ctx.used = true;
+  but.context = &ctx;
 }
 
-void button_context_int_set(Block *block, Button *but, const StringRef name, const int64_t value)
+void button_context_int_set(Block &block, Button &but, const StringRef name, const int64_t value)
 {
-  bContextStore *ctx = CTX_store_add(block->contexts, name, value);
-  ctx->used = true;
-  but->context = ctx;
+  bContextStore &ctx = CTX_store_add(block.contexts, name, value);
+  ctx.used = true;
+  but.context = &ctx;
 }
 
-const PointerRNA *button_context_ptr_get(const Button *but,
+const PointerRNA *button_context_ptr_get(const Button &but,
                                          const StringRef name,
                                          const StructRNA *type)
 {
-  return CTX_store_ptr_lookup(but->context, name, type);
+  return CTX_store_ptr_lookup(*but.context, name, type);
 }
 
-std::optional<StringRefNull> button_context_string_get(const Button *but, const StringRef name)
+std::optional<StringRefNull> button_context_string_get(const Button &but, const StringRef name)
 {
-  if (!but->context) {
+  if (!but.context) {
     return {};
   }
-  return CTX_store_string_lookup(but->context, name);
+  return CTX_store_string_lookup(but.context, name);
 }
 
-std::optional<int64_t> button_context_int_get(const Button *but, const StringRef name)
+std::optional<int64_t> button_context_int_get(const Button &but, const StringRef name)
 {
-  if (!but->context) {
+  if (!but.context) {
     return {};
   }
-  return CTX_store_int_lookup(but->context, name);
+  return CTX_store_int_lookup(but.context, name);
 }
 
-const bContextStore *button_context_get(const Button *but)
+const bContextStore *button_context_get(const Button &but)
 {
-  return but->context;
+  return but.context;
 }
 
-void button_unit_type_set(Button *but, const int unit_type)
+void button_unit_type_set(Button &but, const int unit_type)
 {
-  but->unit_type = uchar(RNA_SUBTYPE_UNIT_VALUE(unit_type));
+  but.unit_type = uchar(RNA_SUBTYPE_UNIT_VALUE(unit_type));
 }
 
-int button_unit_type_get(const Button *but)
+int button_unit_type_get(const Button &but)
 {
-  const int ownUnit = int(but->unit_type);
+  const int ownUnit = int(but.unit_type);
 
   /* own unit define always takes precedence over RNA provided, allowing for overriding
    * default value provided in RNA in a few special cases (i.e. Active Keyframe in Graph Edit)
    */
   /* XXX: this doesn't allow clearing unit completely, though the same could be said for icons */
-  if ((ownUnit != 0) || (but->rnaprop == nullptr)) {
+  if ((ownUnit != 0) || (but.rnaprop == nullptr)) {
     return ownUnit << 16;
   }
-  return RNA_SUBTYPE_UNIT(RNA_property_subtype(but->rnaprop));
+  return RNA_SUBTYPE_UNIT(RNA_property_subtype(*but.rnaprop));
 }
 
-void block_func_handle_set(Block *block, BlockHandleFunc func, void *arg)
+void block_func_handle_set(Block &block, BlockHandleFunc func, void *arg)
 {
-  block->handle_func = func;
-  block->handle_func_arg = arg;
+  block.handle_func = func;
+  block.handle_func_arg = arg;
 }
 
-void block_func_set(Block *block, ButtonHandleFunc func, void *arg1, void *arg2)
+void block_func_set(Block &block, ButtonHandleFunc func, void *arg1, void *arg2)
 {
-  block->func = func;
-  block->func_arg1 = arg1;
-  block->func_arg2 = arg2;
+  block.func = func;
+  block.func_arg1 = arg1;
+  block.func_arg2 = arg2;
 }
 
-void block_funcN_set(Block *block,
+void block_funcN_set(Block &block,
                      ButtonHandleNFunc funcN,
                      void *argN,
                      void *arg2,
                      ButtonArgNFree func_argN_free_fn,
                      ButtonArgNCopy func_argN_copy_fn)
 {
-  if (block->func_argN) {
-    block->func_argN_free_fn(block->func_argN);
+  if (block.func_argN) {
+    block.func_argN_free_fn(block.func_argN);
   }
 
-  block->funcN = funcN;
-  block->func_argN = argN;
-  block->func_argN_free_fn = func_argN_free_fn;
-  block->func_argN_copy_fn = func_argN_copy_fn;
-  block->func_arg2 = arg2;
+  block.funcN = funcN;
+  block.func_argN = argN;
+  block.func_argN_free_fn = func_argN_free_fn;
+  block.func_argN_copy_fn = func_argN_copy_fn;
+  block.func_arg2 = arg2;
 }
 
-void *button_func_argN_get(const Button *but)
+void *button_func_argN_get(const Button &but)
 {
-  return but->func_argN;
+  return but.func_argN;
 }
 
-void button_poin_menu_argN_set(Button *but,
+void button_poin_menu_argN_set(Button &but,
                                void *poin,
                                void *argN,
                                ButtonArgNFree func_argN_free_fn,
                                ButtonArgNCopy func_argN_copy_fn)
 {
-  BLI_assert(but->type == ButtonType::Menu);
-  but->poin = reinterpret_cast<char *>(poin);
-  if (but->func_argN) {
-    but->func_argN_free_fn(but->func_argN);
+  BLI_assert(but.type == ButtonType::Menu);
+  but.poin = reinterpret_cast<char *>(poin);
+  if (but.func_argN) {
+    but.func_argN_free_fn(but.func_argN);
   }
-  but->func_argN = argN;
-  but->func_argN_free_fn = func_argN_free_fn;
-  but->func_argN_copy_fn = func_argN_copy_fn;
+  but.func_argN = argN;
+  but.func_argN_free_fn = func_argN_free_fn;
+  but.func_argN_copy_fn = func_argN_copy_fn;
 }
 
 void text_button_func_rename_set(
-    Button *but, std::function<void(bContext &C, StringRefNull oldname)> rename_func)
+    Button &but, std::function<void(bContext &C, StringRefNull oldname)> rename_func)
 {
-  BLI_assert(but->type == ButtonType::Text);
-  auto *text_button = static_cast<ButtonText *>(but);
-  text_button->rename_func = std::move(rename_func);
+  BLI_assert(but.type == ButtonType::Text);
+  auto &text_button = static_cast<ButtonText &>(but);
+  text_button.rename_func = std::move(rename_func);
 }
 
-void text_button_func_rename_full_set(Button *but,
+void text_button_func_rename_full_set(Button &but,
                                       std::function<void(StringRefNull new_name)> rename_full_fun)
 {
-  BLI_assert(but->type == ButtonType::Text);
-  auto *text_button = static_cast<ButtonText *>(but);
-  text_button->rename_full_func = std::move(rename_full_fun);
+  BLI_assert(but.type == ButtonType::Text);
+  auto &text_button = static_cast<ButtonText &>(but);
+  text_button.rename_full_func = std::move(rename_full_fun);
 }
 
-void button_func_drawextra_set(Block *block,
+void button_func_drawextra_set(Block &block,
                                std::function<void(const bContext *C, rcti *rect)> func)
 {
-  block->drawextra = std::move(func);
+  block.drawextra = std::move(func);
 }
 
-void button_func_set(Button *but, ButtonHandleFunc func, void *arg1, void *arg2)
+void button_func_set(Button &but, ButtonHandleFunc func, void *arg1, void *arg2)
 {
-  but->func = func;
-  but->func_arg1 = arg1;
-  but->func_arg2 = arg2;
+  but.func = func;
+  but.func_arg1 = arg1;
+  but.func_arg2 = arg2;
 }
 
-void button_func_set(Button *but, std::function<void(bContext &)> func)
+void button_func_set(Button &but, std::function<void(bContext &)> func)
 {
-  but->apply_func = std::move(func);
+  but.apply_func = std::move(func);
 }
 
-void button_funcN_set(Button *but,
+void button_funcN_set(Button &but,
                       ButtonHandleNFunc funcN,
                       void *argN,
                       void *arg2,
                       ButtonArgNFree func_argN_free_fn,
                       ButtonArgNCopy func_argN_copy_fn)
 {
-  if (but->func_argN) {
-    but->func_argN_free_fn(but->func_argN);
+  if (but.func_argN) {
+    but.func_argN_free_fn(but.func_argN);
   }
 
-  but->funcN = funcN;
-  but->func_argN = argN;
-  but->func_argN_free_fn = func_argN_free_fn;
-  but->func_argN_copy_fn = func_argN_copy_fn;
-  but->func_arg2 = arg2;
+  but.funcN = funcN;
+  but.func_argN = argN;
+  but.func_argN_free_fn = func_argN_free_fn;
+  but.func_argN_copy_fn = func_argN_copy_fn;
+  but.func_arg2 = arg2;
 }
 
-void button_func_complete_set(Button *but, ButtonCompleteFunc func, void *arg)
+void button_func_complete_set(Button &but, ButtonCompleteFunc func, void *arg)
 {
-  but->autocomplete_func = func;
-  but->autofunc_arg = arg;
+  but.autocomplete_func = func;
+  but.autofunc_arg = arg;
 }
 
-void button_func_menu_step_set(Button *but, MenuStepFunc func)
+void button_func_menu_step_set(Button &but, MenuStepFunc func)
 {
-  but->menu_step_func = func;
+  but.menu_step_func = func;
 }
 
-void button_menu_disable_hover_open(Button *but)
+void button_menu_disable_hover_open(Button &but)
 {
-  but->menu_no_hover_open = true;
+  but.menu_no_hover_open = true;
 }
 
-void button_func_quick_tooltip_set(Button *but, std::function<std::string(const Button *but)> func)
+void button_func_quick_tooltip_set(Button &but, std::function<std::string(const Button *but)> func)
 {
-  but->tip_quick_func = std::move(func);
+  but.tip_quick_func = std::move(func);
   button_drawflag_enable(but, BUT_HAS_QUICK_TOOLTIP);
 }
 
-void button_func_tooltip_set(Button *but, ButtonToolTipFunc func, void *arg, FreeArgFunc free_arg)
+void button_func_tooltip_set(Button &but, ButtonToolTipFunc func, void *arg, FreeArgFunc free_arg)
 {
-  but->tip_func = func;
-  if (but->tip_arg_free) {
-    but->tip_arg_free(but->tip_arg);
+  but.tip_func = func;
+  if (but.tip_arg_free) {
+    but.tip_arg_free(but.tip_arg);
   }
-  but->tip_arg = arg;
-  but->tip_arg_free = free_arg;
+  but.tip_arg = arg;
+  but.tip_arg_free = free_arg;
 }
 
-void button_func_tooltip_custom_set(Button *but,
+void button_func_tooltip_custom_set(Button &but,
                                     ButtonToolTipCustomFunc func,
                                     void *arg,
                                     FreeArgFunc free_arg)
 {
-  but->tip_custom_func = func;
-  if (but->tip_arg_free) {
-    but->tip_arg_free(but->tip_arg);
+  but.tip_custom_func = func;
+  if (but.tip_arg_free) {
+    but.tip_arg_free(but.tip_arg);
   }
-  but->tip_arg = arg;
-  but->tip_arg_free = free_arg;
+  but.tip_arg = arg;
+  but.tip_arg_free = free_arg;
 }
 
-void button_func_pushed_state_set(Button *but, std::function<bool(const Button &)> func)
+void button_func_pushed_state_set(Button &but, std::function<bool(const Button &)> func)
 {
-  but->pushed_state_func = std::move(func);
+  but.pushed_state_func = std::move(func);
   button_update(but);
 }
 
@@ -6153,7 +6152,7 @@ void button_func_pushed_state_set(Button *but, std::function<bool(const Button &
 /** \name Menu & Block Buttons
  * \{ */
 
-Button *uiDefBlockBut(Block *block,
+Button &uiDefBlockBut(Block *block,
                       BlockCreateFunc func,
                       void *arg,
                       const StringRef str,
@@ -6163,8 +6162,8 @@ Button *uiDefBlockBut(Block *block,
                       short height,
                       const std::optional<StringRef> tip)
 {
-  Button *but = def_but(block, ButtonType::Block, str, x, y, width, height, arg, 0.0, 0.0, tip);
-  but->block_create_func = func;
+  Button &but = *def_but(block, ButtonType::Block, str, x, y, width, height, arg, 0.0, 0.0, tip);
+  but.block_create_func = func;
   button_update(but);
   return but;
 }
@@ -6181,20 +6180,20 @@ Button *uiDefBlockButN(Block *block,
                        ButtonArgNFree func_argN_free_fn,
                        ButtonArgNCopy func_argN_copy_fn)
 {
-  Button *but = def_but(
+  Button &but = *def_but(
       block, ButtonType::Block, str, x, y, width, height, nullptr, 0.0, 0.0, tip);
-  but->block_create_func = func;
-  if (but->func_argN) {
-    but->func_argN_free_fn(but->func_argN);
+  but.block_create_func = func;
+  if (but.func_argN) {
+    but.func_argN_free_fn(but.func_argN);
   }
-  but->func_argN = argN;
-  but->func_argN_free_fn = func_argN_free_fn;
-  but->func_argN_copy_fn = func_argN_copy_fn;
+  but.func_argN = argN;
+  but.func_argN_free_fn = func_argN_free_fn;
+  but.func_argN_copy_fn = func_argN_copy_fn;
   button_update(but);
-  return but;
+  return &but;
 }
 
-Button *uiDefMenuBut(Block *block,
+Button &uiDefMenuBut(Block *block,
                      MenuCreateFunc func,
                      void *arg,
                      const StringRef str,
@@ -6204,13 +6203,14 @@ Button *uiDefMenuBut(Block *block,
                      short height,
                      const std::optional<StringRef> tip)
 {
-  Button *but = def_but(block, ButtonType::Pulldown, str, x, y, width, height, arg, 0.0, 0.0, tip);
-  but->menu_create_func = func;
+  Button &but = *def_but(
+      block, ButtonType::Pulldown, str, x, y, width, height, arg, 0.0, 0.0, tip);
+  but.menu_create_func = func;
   button_update(but);
   return but;
 }
 
-Button *uiDefIconTextMenuBut(Block *block,
+Button &uiDefIconTextMenuBut(Block &block,
                              MenuCreateFunc func,
                              void *arg,
                              int icon,
@@ -6221,20 +6221,21 @@ Button *uiDefIconTextMenuBut(Block *block,
                              short height,
                              const std::optional<StringRef> tip)
 {
-  Button *but = def_but(block, ButtonType::Pulldown, str, x, y, width, height, arg, 0.0, 0.0, tip);
+  Button &but = *def_but(
+      &block, ButtonType::Pulldown, str, x, y, width, height, arg, 0.0, 0.0, tip);
 
   def_but_icon(but, icon, UI_HAS_ICON);
 
-  but->drawflag |= BUT_ICON_LEFT;
+  but.drawflag |= BUT_ICON_LEFT;
   but_submenu_enable(block, but);
 
-  but->menu_create_func = func;
+  but.menu_create_func = func;
   button_update(but);
 
   return but;
 }
 
-Button *uiDefIconMenuBut(Block *block,
+Button &uiDefIconMenuBut(Block *block,
                          MenuCreateFunc func,
                          void *arg,
                          int icon,
@@ -6244,18 +6245,18 @@ Button *uiDefIconMenuBut(Block *block,
                          short height,
                          const std::optional<StringRef> tip)
 {
-  Button *but = def_but(block, ButtonType::Pulldown, "", x, y, width, height, arg, 0.0, 0.0, tip);
+  Button &but = *def_but(block, ButtonType::Pulldown, "", x, y, width, height, arg, 0.0, 0.0, tip);
 
   def_but_icon(but, icon, UI_HAS_ICON);
-  but->drawflag &= ~BUT_ICON_LEFT;
+  but.drawflag &= ~BUT_ICON_LEFT;
 
-  but->menu_create_func = func;
+  but.menu_create_func = func;
   button_update(but);
 
   return but;
 }
 
-Button *uiDefIconBlockBut(Block *block,
+Button &uiDefIconBlockBut(Block *block,
                           BlockCreateFunc func,
                           void *arg,
                           int icon,
@@ -6265,13 +6266,13 @@ Button *uiDefIconBlockBut(Block *block,
                           short height,
                           const std::optional<StringRef> tip)
 {
-  Button *but = def_but(block, ButtonType::Block, "", x, y, width, height, arg, 0.0, 0.0, tip);
+  Button &but = *def_but(block, ButtonType::Block, "", x, y, width, height, arg, 0.0, 0.0, tip);
 
   def_but_icon(but, icon, UI_HAS_ICON);
 
-  but->drawflag |= BUT_ICON_LEFT;
+  but.drawflag |= BUT_ICON_LEFT;
 
-  but->block_create_func = func;
+  but.block_create_func = func;
   button_update(but);
 
   return but;
@@ -6283,7 +6284,7 @@ Button *uiDefIconBlockBut(Block *block,
 /** \name Search Buttons
  * \{ */
 
-Button *uiDefSearchBut(Block *block,
+Button &uiDefSearchBut(Block *block,
                        MutableCStr arg,
                        int icon,
                        int x,
@@ -6292,19 +6293,19 @@ Button *uiDefSearchBut(Block *block,
                        short height,
                        const std::optional<StringRef> tip)
 {
-  Button *but = def_but(
+  Button &but = *def_but(
       block, ButtonType::SearchMenu, "", x, y, width, height, arg.data(), 0.0, arg.size(), tip);
 
   def_but_icon(but, icon, UI_HAS_ICON);
 
-  but->drawflag |= BUT_ICON_LEFT | BUT_TEXT_LEFT;
+  but.drawflag |= BUT_ICON_LEFT | BUT_TEXT_LEFT;
 
   button_update(but);
 
   return but;
 }
 
-void button_func_search_set(Button *but,
+void button_func_search_set(Button &but,
                             ButtonSearchCreateFn search_create_fn,
                             ButtonSearchUpdateFn search_update_fn,
                             void *arg,
@@ -6313,9 +6314,9 @@ void button_func_search_set(Button *but,
                             ButtonHandleFunc search_exec_fn,
                             void *active)
 {
-  ButtonSearch *search_but = static_cast<ButtonSearch *>(but);
+  ButtonSearch &search_but = static_cast<ButtonSearch &>(but);
 
-  BLI_assert(but->type == ButtonType::SearchMenu);
+  BLI_assert(but.type == ButtonType::SearchMenu);
 
   /* needed since callers don't have access to internal functions
    * (as an alternative we could expose it) */
@@ -6323,11 +6324,11 @@ void button_func_search_set(Button *but,
     search_create_fn = searchbox_create_generic;
   }
 
-  search_but->popup_create_fn = search_create_fn;
-  search_but->items_update_fn = search_update_fn;
-  search_but->item_active = active;
+  search_but.popup_create_fn = search_create_fn;
+  search_but.items_update_fn = search_update_fn;
+  search_but.item_active = active;
 
-  search_but->arg = std::shared_ptr<void>(
+  search_but.arg = std::shared_ptr<void>(
       arg,
       search_arg_free_fn ?
           search_arg_free_fn :
@@ -6335,7 +6336,7 @@ void button_func_search_set(Button *but,
 
   if (search_exec_fn) {
 #ifndef NDEBUG
-    if (but->func) {
+    if (but.func) {
       /* watch this, can be cause of much confusion, see: #47691 */
       printf("%s: warning, overwriting button callback with search function callback!\n",
              __func__);
@@ -6351,89 +6352,89 @@ void button_func_search_set(Button *but,
       BLI_assert(search_arg_free_fn);
       button_funcN_set(but,
                        search_exec_fn,
-                       search_arg_copy_fn(search_but->arg.get()),
+                       search_arg_copy_fn(search_but.arg.get()),
                        nullptr,
                        search_arg_free_fn,
                        search_arg_copy_fn);
     }
     else {
-      button_func_set(but, search_exec_fn, search_but->arg.get(), nullptr);
+      button_func_set(but, search_exec_fn, search_but.arg.get(), nullptr);
     }
   }
 
   /* search buttons show red-alert if item doesn't exist, not for menus. Don't do this for
    * buttons where any result is valid anyway, since any string will be valid anyway. */
-  if (0 == (but->block->flag & BLOCK_LOOP) && !search_but->results_are_suggestions) {
+  if (0 == (but.block->flag & BLOCK_LOOP) && !search_but.results_are_suggestions) {
     /* skip empty buttons, not all buttons need input, we only show invalid */
-    if (!but->drawstr.empty()) {
+    if (!but.drawstr.empty()) {
       button_search_refresh(search_but);
     }
   }
 }
 
-void button_func_search_set_context_menu(Button *but, ButtonSearchContextMenuFn context_menu_fn)
+void button_func_search_set_context_menu(Button &but, ButtonSearchContextMenuFn context_menu_fn)
 {
-  ButtonSearch *but_search = static_cast<ButtonSearch *>(but);
-  BLI_assert(but->type == ButtonType::SearchMenu);
+  ButtonSearch &but_search = static_cast<ButtonSearch &>(but);
+  BLI_assert(but.type == ButtonType::SearchMenu);
 
-  but_search->item_context_menu_fn = context_menu_fn;
+  but_search.item_context_menu_fn = context_menu_fn;
 }
 
-void button_func_search_set_sep_string(Button *but, const char *search_sep_string)
+void button_func_search_set_sep_string(Button &but, const char *search_sep_string)
 {
-  ButtonSearch *but_search = static_cast<ButtonSearch *>(but);
-  BLI_assert(but->type == ButtonType::SearchMenu);
+  ButtonSearch &but_search = static_cast<ButtonSearch &>(but);
+  BLI_assert(but.type == ButtonType::SearchMenu);
 
-  but_search->item_sep_string = search_sep_string;
+  but_search.item_sep_string = search_sep_string;
 }
 
-void button_func_search_set_tooltip(Button *but, ButtonSearchTooltipFn tooltip_fn)
+void button_func_search_set_tooltip(Button &but, ButtonSearchTooltipFn tooltip_fn)
 {
-  ButtonSearch *but_search = static_cast<ButtonSearch *>(but);
-  BLI_assert(but->type == ButtonType::SearchMenu);
+  ButtonSearch &but_search = static_cast<ButtonSearch &>(but);
+  BLI_assert(but.type == ButtonType::SearchMenu);
 
-  but_search->item_tooltip_fn = tooltip_fn;
+  but_search.item_tooltip_fn = tooltip_fn;
 }
 
-void button_func_search_set_listen(Button *but, ButtonSearchListenFn listen_fn)
+void button_func_search_set_listen(Button &but, ButtonSearchListenFn listen_fn)
 {
-  ButtonSearch *but_search = static_cast<ButtonSearch *>(but);
-  BLI_assert(but->type == ButtonType::SearchMenu);
-  but_search->listen_fn = listen_fn;
+  ButtonSearch &but_search = static_cast<ButtonSearch &>(but);
+  BLI_assert(but.type == ButtonType::SearchMenu);
+  but_search.listen_fn = listen_fn;
 }
 
-void button_func_search_set_results_are_suggestions(Button *but, const bool value)
+void button_func_search_set_results_are_suggestions(Button &but, const bool value)
 {
-  ButtonSearch *but_search = static_cast<ButtonSearch *>(but);
-  BLI_assert(but->type == ButtonType::SearchMenu);
+  ButtonSearch &but_search = static_cast<ButtonSearch &>(but);
+  BLI_assert(but.type == ButtonType::SearchMenu);
 
-  but_search->results_are_suggestions = value;
+  but_search.results_are_suggestions = value;
 }
 
 /* Callbacks for operator search button. */
 static void operator_enum_search_update_fn(
     const bContext *C, void *but, const char *str, SearchItems *items, const bool /*is_first*/)
 {
-  wmOperatorType *ot = (static_cast<Button *>(but))->optype;
-  PropertyRNA *prop = ot->prop;
+  wmOperatorType &ot = *(static_cast<Button *>(but))->optype;
+  PropertyRNA *prop = ot.prop;
 
   if (prop == nullptr) {
-    printf("%s: %s has no enum property set\n", __func__, ot->idname);
+    printf("%s: %s has no enum property set\n", __func__, ot.idname);
   }
-  else if (RNA_property_type(prop) != PROP_ENUM) {
+  else if (RNA_property_type(*prop) != PROP_ENUM) {
     printf("%s: %s \"%s\" is not an enum property\n",
            __func__,
-           ot->idname,
+           ot.idname,
            RNA_property_identifier(prop));
   }
   else {
     /* Will create it if needed! */
-    PointerRNA *ptr = button_operator_ptr_ensure(static_cast<Button *>(but));
+    PointerRNA *ptr = button_operator_ptr_ensure(*static_cast<Button *>(but));
 
     bool do_free;
     const EnumPropertyItem *all_items;
     RNA_property_enum_items_gettexted(
-        const_cast<bContext *>(C), ptr, prop, &all_items, nullptr, &do_free);
+        const_cast<bContext *>(C), ptr, *prop, &all_items, nullptr, do_free);
 
     string_search::StringSearch<const EnumPropertyItem> search;
 
@@ -6445,7 +6446,7 @@ static void operator_enum_search_update_fn(
     for (const EnumPropertyItem *item : filtered_items) {
       /* NOTE: need to give the index rather than the
        * identifier because the enum can be freed */
-      if (!search_item_add(items, item->name, POINTER_FROM_INT(item->value), item->icon, 0, 0)) {
+      if (!search_item_add(*items, item->name, POINTER_FROM_INT(item->value), item->icon, 0, 0)) {
         break;
       }
     }
@@ -6460,7 +6461,7 @@ static void operator_enum_search_exec_fn(bContext * /*C*/, void *but, void *arg2
 {
   wmOperatorType *ot = (static_cast<Button *>(but))->optype;
   /* Will create it if needed! */
-  PointerRNA *opptr = button_operator_ptr_ensure(static_cast<Button *>(but));
+  PointerRNA *opptr = button_operator_ptr_ensure(*static_cast<Button *>(but));
 
   if (ot) {
     if (ot->prop) {
@@ -6476,9 +6477,9 @@ static void operator_enum_search_exec_fn(bContext * /*C*/, void *but, void *arg2
   }
 }
 
-Button *uiDefSearchButO_ptr(Block *block,
+Button &uiDefSearchButO_ptr(Block *block,
                             wmOperatorType *ot,
-                            IDProperty *properties,
+                            const IDProperty *properties,
                             MutableCStr arg,
                             int icon,
                             int x,
@@ -6487,23 +6488,23 @@ Button *uiDefSearchButO_ptr(Block *block,
                             short height,
                             const std::optional<StringRef> tip)
 {
-  Button *but = uiDefSearchBut(block, arg, icon, x, y, width, height, tip);
+  Button &but = uiDefSearchBut(block, arg, icon, x, y, width, height, tip);
   button_func_search_set(but,
                          searchbox_create_generic,
                          operator_enum_search_update_fn,
-                         but,
+                         &but,
                          nullptr,
                          nullptr,
                          operator_enum_search_exec_fn,
                          nullptr);
 
-  but->optype = ot;
-  but->opcontext = wm::OpCallContext::ExecDefault;
+  but.optype = ot;
+  but.opcontext = wm::OpCallContext::ExecDefault;
 
   if (properties) {
-    PointerRNA *ptr = button_operator_ptr_ensure(but);
+    PointerRNA &ptr = *button_operator_ptr_ensure(but);
     /* Copy id-properties. */
-    ptr->data = IDP_CopyProperty(properties);
+    ptr.data = &IDP_CopyProperty(properties);
   }
 
   return but;
@@ -6520,130 +6521,130 @@ void button_hint_drawstr_set(Button *but, const char *string)
   button_add_shortcut(but, string, false);
 }
 
-void button_icon_scale_set(Button *but, const float scale)
+void button_icon_scale_set(Button &but, const float scale)
 {
-  but->icon_scale = scale;
+  but.icon_scale = scale;
 }
 
-void button_icon_indicator_number_set(Button *but, const int indicator_number)
+void button_icon_indicator_number_set(Button &but, const int indicator_number)
 {
-  icon_text_overlay_init_from_count(&but->icon_overlay_text, indicator_number);
+  icon_text_overlay_init_from_count(but.icon_overlay_text, indicator_number);
 }
 
-void button_icon_indicator_set(Button *but, const char *string)
+void button_icon_indicator_set(Button &but, const char *string)
 {
-  STRNCPY_UTF8(but->icon_overlay_text.text, string);
+  STRNCPY_UTF8(but.icon_overlay_text.text, string);
 }
 
-void button_icon_indicator_color_set(Button *but, const uchar color[4])
+void button_icon_indicator_color_set(Button &but, const uchar color[4])
 {
-  copy_v4_v4_uchar(but->icon_overlay_text.color, color);
+  copy_v4_v4_uchar(but.icon_overlay_text.color, color);
 }
 
-void button_node_link_set(Button *but, bNodeSocket *socket, const float draw_color[4])
+void button_node_link_set(Button &but, bNodeSocket &socket, const float draw_color[4])
 {
-  but->flag |= BUT_NODE_LINK;
-  but->custom_data = socket;
-  rgba_float_to_uchar(but->col, draw_color);
+  but.flag |= BUT_NODE_LINK;
+  but.custom_data = &socket;
+  rgba_float_to_uchar(but.col, draw_color);
 }
 
-void button_pushbutton_draw_as_overlay_set(Button *but, const bool value)
+void button_pushbutton_draw_as_overlay_set(Button &but, const bool value)
 {
-  ButtonPush *but_push = static_cast<ButtonPush *>(but);
-  BLI_assert(but->type == ButtonType::But);
+  ButtonPush &but_push = static_cast<ButtonPush &>(but);
+  BLI_assert(but.type == ButtonType::But);
 
-  but_push->draw_as_overlay = value;
+  but_push.draw_as_overlay = value;
 }
 
-void button_number_step_size_set(Button *but, float step_size)
+void button_number_step_size_set(Button &but, float step_size)
 {
-  ButtonNumber *but_number = static_cast<ButtonNumber *>(but);
-  BLI_assert(but->type == ButtonType::Num);
+  ButtonNumber &but_number = static_cast<ButtonNumber &>(but);
+  BLI_assert(but.type == ButtonType::Num);
 
-  but_number->step_size = step_size;
+  but_number.step_size = step_size;
   BLI_assert(step_size > 0);
 }
 
-void button_number_precision_set(Button *but, float precision)
+void button_number_precision_set(Button &but, float precision)
 {
-  ButtonNumber *but_number = static_cast<ButtonNumber *>(but);
-  BLI_assert(but->type == ButtonType::Num);
+  ButtonNumber &but_number = static_cast<ButtonNumber &>(but);
+  BLI_assert(but.type == ButtonType::Num);
 
-  but_number->precision = precision;
+  but_number.precision = precision;
   /* -1 is a valid value, UI code figures out an appropriate precision then. */
   BLI_assert(precision > -2);
 }
 
-void button_number_slider_step_size_set(Button *but, float step_size)
+void button_number_slider_step_size_set(Button &but, float step_size)
 {
-  ButtonNumberSlider *but_number = static_cast<ButtonNumberSlider *>(but);
-  BLI_assert(but->type == ButtonType::NumSlider);
+  ButtonNumberSlider &but_number = static_cast<ButtonNumberSlider &>(but);
+  BLI_assert(but.type == ButtonType::NumSlider);
 
-  but_number->step_size = step_size;
+  but_number.step_size = step_size;
   BLI_assert(step_size > 0);
 }
 
-void button_number_slider_precision_set(Button *but, float precision)
+void button_number_slider_precision_set(Button &but, float precision)
 {
-  ButtonNumberSlider *but_number = static_cast<ButtonNumberSlider *>(but);
-  BLI_assert(but->type == ButtonType::NumSlider);
+  ButtonNumberSlider &but_number = static_cast<ButtonNumberSlider &>(but);
+  BLI_assert(but.type == ButtonType::NumSlider);
 
-  but_number->precision = precision;
+  but_number.precision = precision;
   /* -1 is a valid value, UI code figures out an appropriate precision then. */
   BLI_assert(precision > -2);
 }
 
-void button_label_alpha_factor_set(Button *but, const float alpha_factor)
+void button_label_alpha_factor_set(Button &but, const float alpha_factor)
 {
-  ButtonLabel *but_label = reinterpret_cast<ButtonLabel *>(but);
-  BLI_assert(but->type == ButtonType::Label);
-  but_label->alpha_factor = alpha_factor;
+  ButtonLabel &but_label = reinterpret_cast<ButtonLabel &>(but);
+  BLI_assert(but.type == ButtonType::Label);
+  but_label.alpha_factor = alpha_factor;
 }
 
-void button_label_draw_icon_border_set(Button *but, const bool use_icon_border)
+void button_label_draw_icon_border_set(Button &but, const bool use_icon_border)
 {
-  ButtonLabel *but_label = reinterpret_cast<ButtonLabel *>(but);
-  BLI_assert(but->type == ButtonType::Label);
-  but_label->draw_icon_border = use_icon_border;
+  ButtonLabel &but_label = reinterpret_cast<ButtonLabel &>(but);
+  BLI_assert(but.type == ButtonType::Label);
+  but_label.draw_icon_border = use_icon_border;
 }
 
-void button_search_preview_grid_size_set(Button *but, int rows, int cols)
+void button_search_preview_grid_size_set(Button &but, int rows, int cols)
 {
-  BLI_assert(but->type == ButtonType::SearchMenu);
-  ButtonSearch *but_search = reinterpret_cast<ButtonSearch *>(but);
-  but_search->preview_rows = rows;
-  but_search->preview_cols = cols;
+  BLI_assert(but.type == ButtonType::SearchMenu);
+  ButtonSearch &but_search = reinterpret_cast<ButtonSearch &>(but);
+  but_search.preview_rows = rows;
+  but_search.preview_cols = cols;
 }
 
-void button_view_item_draw_size_set(Button *but,
+void button_view_item_draw_size_set(Button &but,
                                     const std::optional<int> draw_width,
                                     const std::optional<int> draw_height)
 {
-  BLI_assert(but->type == ButtonType::ViewItem);
-  ButtonViewItem *but_view_item = reinterpret_cast<ButtonViewItem *>(but);
-  but_view_item->draw_width = draw_width.value_or(0);
-  but_view_item->draw_height = draw_height.value_or(0);
+  BLI_assert(but.type == ButtonType::ViewItem);
+  ButtonViewItem &but_view_item = reinterpret_cast<ButtonViewItem &>(but);
+  but_view_item.draw_width = draw_width.value_or(0);
+  but_view_item.draw_height = draw_height.value_or(0);
 }
 
-void button_focus_on_enter_event(wmWindow *win, Button *but)
+void button_focus_on_enter_event(wmWindow &win, Button &but)
 {
   wmEvent event;
-  wm_event_init_from_window(win, &event);
+  wm_event_init_from_window(win, event);
 
   event.type = EVT_BUT_OPEN;
   event.val = KM_PRESS;
   event.flag = static_cast<eWM_EventFlag>(0);
-  event.customdata = but;
+  event.customdata = &but;
   event.customdata_free = false;
 
-  WM_event_add(win, &event);
+  WM_event_add(&win, &event);
 }
 
-void button_func_hold_set(Button *but, ButtonHandleHoldFunc func, std::string arg)
+void button_func_hold_set(Button &but, ButtonHandleHoldFunc func, std::string arg)
 {
-  but->hold_func = func;
-  MEM_delete(but->hold_arg);
-  but->hold_arg = MEM_new<std::string>(__func__, std::move(arg));
+  but.hold_func = func;
+  MEM_delete(but.hold_arg);
+  but.hold_arg = MEM_new<std::string>(__func__, std::move(arg));
 }
 
 /** \} */
@@ -6657,27 +6658,27 @@ std::optional<EnumPropertyItem> button_rna_enum_item_get(bContext &C, Button &bu
   PointerRNA *ptr = nullptr;
   PropertyRNA *prop = nullptr;
   int value = 0;
-  if (but.rnaprop && RNA_property_type(but.rnaprop) == PROP_ENUM) {
+  if (but.rnaprop && RNA_property_type(*but.rnaprop) == PROP_ENUM) {
     ptr = &but.rnapoin;
     prop = but.rnaprop;
     value = ELEM(but.type, ButtonType::Row, ButtonType::Tab) ? int(but.hardmax) :
-                                                               int(button_value_get(&but));
+                                                               int(button_value_get(but));
   }
   else if (but.optype) {
-    wmOperatorType *ot = but.optype;
+    wmOperatorType &ot = *but.optype;
 
     /* So the context is passed to `itemf` functions. */
-    PointerRNA *opptr = button_operator_ptr_ensure(&but);
-    WM_operator_properties_sanitize(opptr, false);
+    PointerRNA &opptr = *button_operator_ptr_ensure(but);
+    WM_operator_properties_sanitize(&opptr, false);
 
     /* If the default property of the operator is an enum and is set, fetch the tooltip of the
      * selected value so that "Snap" and "Mirror" operator menus in the Animation Editors will
      * show tooltips for the different operations instead of the meaningless generic tooltip. */
-    if (ot->prop && RNA_property_type(ot->prop) == PROP_ENUM) {
-      if (RNA_struct_contains_property(opptr, ot->prop)) {
-        ptr = opptr;
-        prop = ot->prop;
-        value = RNA_property_enum_get(opptr, ot->prop);
+    if (ot.prop && RNA_property_type(*ot.prop) == PROP_ENUM) {
+      if (RNA_struct_contains_property(opptr, ot.prop)) {
+        ptr = &opptr;
+        prop = ot.prop;
+        value = RNA_property_enum_get(&opptr, ot.prop);
       }
     }
   }
@@ -6687,7 +6688,7 @@ std::optional<EnumPropertyItem> button_rna_enum_item_get(bContext &C, Button &bu
   }
 
   EnumPropertyItem item;
-  if (!RNA_property_enum_item_from_value_gettexted(&C, ptr, prop, value, &item)) {
+  if (!RNA_property_enum_item_from_value_gettexted(&C, ptr, prop, value, item)) {
     return std::nullopt;
   }
 
@@ -6711,12 +6712,12 @@ std::string button_string_get_rna_struct_identifier(const Button &but)
     return but.optype->idname;
   }
   if (ELEM(but.type, ButtonType::Menu, ButtonType::Pulldown)) {
-    if (MenuType *mt = button_menutype_get(&but)) {
+    if (const MenuType *mt = button_menutype_get(but)) {
       return mt->idname;
     }
   }
   if (but.type == ButtonType::Popover) {
-    if (PanelType *pt = button_paneltype_get(&but)) {
+    if (const PanelType *pt = button_paneltype_get(but)) {
       return pt->idname;
     }
   }
@@ -6766,19 +6767,19 @@ std::string button_string_get_rna_label(Button &but)
     return RNA_property_ui_name(but.rnaprop, &but.rnapoin);
   }
   if (but.optype) {
-    PointerRNA *opptr = button_operator_ptr_ensure(&but);
-    return WM_operatortype_name(but.optype, opptr);
+    PointerRNA *opptr = button_operator_ptr_ensure(but);
+    return WM_operatortype_name(*but.optype, opptr);
   }
   if (ELEM(but.type, ButtonType::Menu, ButtonType::Pulldown, ButtonType::Popover)) {
-    if (MenuType *mt = button_menutype_get(&but)) {
+    if (const MenuType *mt = button_menutype_get(but)) {
       return CTX_TIP_(mt->translation_context, mt->label);
     }
 
-    if (wmOperatorType *ot = button_operatortype_get_from_enum_menu(&but, nullptr)) {
-      return WM_operatortype_name(ot, nullptr);
+    if (wmOperatorType *ot = button_operatortype_get_from_enum_menu(but, nullptr)) {
+      return WM_operatortype_name(*ot, nullptr);
     }
 
-    if (PanelType *pt = button_paneltype_get(&but)) {
+    if (const PanelType *pt = button_paneltype_get(but)) {
       return CTX_TIP_(pt->translation_context, pt->label);
     }
   }
@@ -6791,11 +6792,11 @@ std::string button_string_get_rna_label_context(const Button &but)
     return RNA_property_translation_context(but.rnaprop);
   }
   if (but.optype) {
-    return RNA_struct_translation_context(but.optype->srna);
+    return RNA_struct_translation_context(*but.optype->srna);
   }
   if (ELEM(but.type, ButtonType::Menu, ButtonType::Pulldown)) {
-    if (MenuType *mt = button_menutype_get(&but)) {
-      return RNA_struct_translation_context(mt->rna_ext.srna);
+    if (const MenuType *mt = button_menutype_get(but)) {
+      return RNA_struct_translation_context(*mt->rna_ext.srna);
     }
   }
   return BLT_I18NCONTEXT_DEFAULT_BPYRNA;
@@ -6821,60 +6822,60 @@ std::string button_string_get_rna_tooltip(bContext &C, Button &but)
     }
   }
   else if (but.optype) {
-    PointerRNA *opptr = button_operator_ptr_ensure(&but);
-    const bContextStore *previous_ctx = CTX_store_get(&C);
-    CTX_store_set(&C, but.context);
-    std::string tmp = WM_operatortype_description(&C, but.optype, opptr);
-    CTX_store_set(&C, previous_ctx);
+    PointerRNA *opptr = button_operator_ptr_ensure(but);
+    const bContextStore *previous_ctx = CTX_store_get(C);
+    CTX_store_set(C, but.context);
+    std::string tmp = WM_operatortype_description(&C, *but.optype, opptr);
+    CTX_store_set(C, previous_ctx);
     return tmp;
   }
   if (ELEM(but.type, ButtonType::Menu, ButtonType::Pulldown, ButtonType::Popover)) {
-    if (MenuType *mt = button_menutype_get(&but)) {
+    if (const MenuType *mt = button_menutype_get(but)) {
       /* Not all menus are from Python. */
       if (mt->rna_ext.srna) {
-        const char *t = RNA_struct_ui_description(mt->rna_ext.srna);
+        const char *t = RNA_struct_ui_description(*mt->rna_ext.srna);
         if (t && t[0]) {
           return t;
         }
       }
     }
 
-    if (wmOperatorType *ot = button_operatortype_get_from_enum_menu(&but, nullptr)) {
-      return WM_operatortype_description(&C, ot, nullptr);
+    if (wmOperatorType *ot = button_operatortype_get_from_enum_menu(but, nullptr)) {
+      return WM_operatortype_description(&C, *ot, nullptr);
     }
   }
 
   return {};
 }
 
-std::string button_string_get_operator_keymap(bContext &C, Button &but)
+std::string button_string_get_operator_keymap(const bContext &C, Button &but)
 {
-  return but_event_operator_string(&C, &but).value_or("");
+  return but_event_operator_string(C, but).value_or("");
 }
 
-std::string button_string_get_property_keymap(bContext &C, Button &but)
+std::string button_string_get_property_keymap(const bContext &C, Button &but)
 {
-  return but_event_property_operator_string(&C, &but).value_or("");
+  return but_event_property_operator_string(C, &but).value_or("");
 }
 
 std::string button_extra_icon_string_get_label(const ButtonExtraOpIcon &extra_icon)
 {
-  wmOperatorType *optype = button_extra_operator_icon_optype_get(&extra_icon);
-  PointerRNA *opptr = button_extra_operator_icon_opptr_get(&extra_icon);
+  wmOperatorType &optype = *button_extra_operator_icon_optype_get(&extra_icon);
+  PointerRNA *opptr = button_extra_operator_icon_opptr_get(extra_icon);
   return WM_operatortype_name(optype, opptr);
 }
 
 std::string button_extra_icon_string_get_tooltip(bContext &C, const ButtonExtraOpIcon &extra_icon)
 {
-  wmOperatorType *optype = button_extra_operator_icon_optype_get(&extra_icon);
-  PointerRNA *opptr = button_extra_operator_icon_opptr_get(&extra_icon);
+  wmOperatorType &optype = *button_extra_operator_icon_optype_get(&extra_icon);
+  PointerRNA *opptr = button_extra_operator_icon_opptr_get(extra_icon);
   return WM_operatortype_description(&C, optype, opptr);
 }
 
 std::string button_extra_icon_string_get_operator_keymap(const bContext &C,
                                                          const ButtonExtraOpIcon &extra_icon)
 {
-  return but_extra_icon_event_operator_string(&C, &extra_icon).value_or("");
+  return but_extra_icon_event_operator_string(C, extra_icon).value_or("");
 }
 
 /** \} */
@@ -6905,12 +6906,12 @@ void update_text_styles()
     return;
   }
 
-  uiStyle *style = U.uistyles.first();
+  uiStyle &style = *U.uistyles.first();
   const int weight = BLF_default_weight(0);
-  style->paneltitle.character_weight = weight;
-  style->grouplabel.character_weight = weight;
-  style->widget.character_weight = weight;
-  style->tooltip.character_weight = weight;
+  style.paneltitle.character_weight = weight;
+  style.grouplabel.character_weight = weight;
+  style.widget.character_weight = weight;
+  style.tooltip.character_weight = weight;
 }
 
 void exit()
@@ -6930,26 +6931,26 @@ void interface_tag_script_reload()
 /** \name Button Utilities
  * \{ */
 
-int button_text_padding(const Button *button)
+int button_text_padding(const Button &button)
 {
-  return round_fl_to_int((UI_TEXT_MARGIN_X * U.widget_unit) / button->block->aspect);
+  return round_fl_to_int((UI_TEXT_MARGIN_X * U.widget_unit) / button.block->aspect);
 }
 
-std::string button_get_link(const Button *button, bContext *C)
+std::string button_get_link(const Button &button, bContext *C)
 {
   BLI_assert(button_opens_link(button));
-  if (STREQ(button->optype->idname, "WM_OT_url_open")) {
-    return RNA_string_get(button->opptr, "url");
+  if (STREQ(button.optype->idname, "WM_OT_url_open")) {
+    return RNA_string_get(button.opptr, "url");
   }
 #ifdef WITH_PYTHON
   const char *expr_imports[] = {"bpy", nullptr};
   char expr[256];
 
-  PropertyRNA *prop = RNA_struct_find_property(button->opptr, "type");
+  PropertyRNA *prop = RNA_struct_find_property(button.opptr, "type");
 
-  const int active_item = RNA_property_enum_get(button->opptr, prop);
+  const int active_item = RNA_property_enum_get(button.opptr, prop);
   EnumPropertyItem item;
-  const bool found = RNA_property_enum_item_from_value(C, button->opptr, prop, active_item, &item);
+  const bool found = RNA_property_enum_item_from_value(C, button.opptr, prop, active_item, item);
   if (!found) {
     return "";
   }

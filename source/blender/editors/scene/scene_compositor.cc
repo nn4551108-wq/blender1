@@ -65,11 +65,11 @@ namespace blender {
 /* If the "name" property is not set, fill the name property with the name of the effect with a UI
  * panel below the mouse cursor, unless a specific effect is set with a context pointer. Used in
  * order to apply effect operators on hover over their panels. */
-static wmOperatorStatus compositor_effect_invoke_properties_with_hover(bContext *C,
-                                                                       wmOperator *op,
+static wmOperatorStatus compositor_effect_invoke_properties_with_hover(const bContext *C,
+                                                                       wmOperator &op,
                                                                        const wmEvent *event)
 {
-  if (RNA_struct_property_is_set(op->ptr, "name")) {
+  if (RNA_struct_property_is_set(op.ptr, "name")) {
     return OPERATOR_FINISHED;
   }
 
@@ -77,12 +77,12 @@ static wmOperatorStatus compositor_effect_invoke_properties_with_hover(bContext 
    * panel_context_pointer_set calls in effect panel draw functions. */
   PointerRNA ctx_ptr = CTX_data_pointer_get_type(C, "effect", RNA_SceneCompositorEffect);
   if (ctx_ptr) {
-    SceneCompositorEffect *effect = static_cast<SceneCompositorEffect *>(ctx_ptr.data);
-    RNA_string_set(op->ptr, "name", effect->name);
+    const SceneCompositorEffect &effect = *static_cast<SceneCompositorEffect *>(ctx_ptr.data);
+    RNA_string_set(op.ptr, "name", effect.name);
     return OPERATOR_FINISHED;
   }
 
-  PointerRNA *panel_ptr = ui::region_panel_custom_data_under_cursor(C, event);
+  const PointerRNA *panel_ptr = ui::region_panel_custom_data_under_cursor(*C, event);
   if (panel_ptr == nullptr || !*panel_ptr) {
     /* The operators using this function can typically be called from UIs that aren't related to
      * the effects UI at all. So include #OPERATOR_PASS_THROUGH to not block events from reaching
@@ -97,9 +97,9 @@ static wmOperatorStatus compositor_effect_invoke_properties_with_hover(bContext 
     return OPERATOR_PASS_THROUGH | OPERATOR_CANCELLED;
   }
 
-  const SceneCompositorEffect *effect = static_cast<const SceneCompositorEffect *>(
+  const SceneCompositorEffect &effect = *static_cast<const SceneCompositorEffect *>(
       panel_ptr->data);
-  RNA_string_set(op->ptr, "name", effect->name);
+  RNA_string_set(op.ptr, "name", effect.name);
   return OPERATOR_FINISHED;
 }
 
@@ -111,10 +111,10 @@ static wmOperatorStatus compositor_effect_invoke_properties_with_hover(bContext 
 
 static wmOperatorStatus add_compositor_effect_exec(bContext *C, wmOperator * /*op*/)
 {
-  Scene *scene = CTX_data_scene(C);
-  bke::compositor::new_effect(*scene, "Scene Effect");
+  Scene &scene = *CTX_data_scene(C);
+  bke::compositor::new_effect(scene, "Scene Effect");
 
-  WM_event_add_notifier(C, NC_SCENE | ND_COMPO_RESULT, scene);
+  WM_event_add_notifier(*C, NC_SCENE | ND_COMPO_RESULT, &scene);
 
   return OPERATOR_FINISHED;
 }
@@ -138,21 +138,21 @@ static void SCENE_OT_add_compositor_effect(wmOperatorType *ot)
 
 static wmOperatorStatus remove_compositor_effect_exec(bContext *C, wmOperator *op)
 {
-  Scene *scene = CTX_data_scene(C);
+  Scene &scene = *CTX_data_scene(C);
 
   const std::string name = RNA_string_get(op->ptr, "name");
-  SceneCompositorEffect *effect = bke::compositor::get_effect(*scene, name);
+  SceneCompositorEffect *effect = bke::compositor::get_effect(scene, name);
   if (!effect) {
     BKE_reportf(op->reports, RPT_ERROR, "No effect '%s' in scene", name.c_str());
     return OPERATOR_CANCELLED;
   }
 
-  bke::compositor::remove_effect(*scene, *effect);
+  bke::compositor::remove_effect(scene, *effect);
 
   Main *bmain = CTX_data_main(C);
   DEG_relations_tag_update(bmain);
-  DEG_id_tag_update(&scene->id, ID_RECALC_COMPOSITOR);
-  WM_event_add_notifier(C, NC_SCENE | ND_COMPO_RESULT, scene);
+  DEG_id_tag_update(&scene.id, ID_RECALC_COMPOSITOR);
+  WM_event_add_notifier(*C, NC_SCENE | ND_COMPO_RESULT, &scene);
 
   return OPERATOR_FINISHED;
 }
@@ -161,7 +161,7 @@ static wmOperatorStatus remove_compositor_effect_invoke(bContext *C,
                                                         wmOperator *op,
                                                         const wmEvent *event)
 {
-  wmOperatorStatus status = compositor_effect_invoke_properties_with_hover(C, op, event);
+  wmOperatorStatus status = compositor_effect_invoke_properties_with_hover(C, *op, event);
   if (!(status & OPERATOR_CANCELLED)) {
     return remove_compositor_effect_exec(C, op);
   }
@@ -194,15 +194,15 @@ static void SCENE_OT_remove_compositor_effect(wmOperatorType *ot)
 
 static wmOperatorStatus duplicate_compositor_effect_exec(bContext *C, wmOperator *op)
 {
-  Scene *scene = CTX_data_scene(C);
-  if (scene->compositor_effects.is_empty()) {
+  Scene &scene = *CTX_data_scene(C);
+  if (scene.compositor_effects.is_empty()) {
     BKE_report(op->reports, RPT_ERROR, "No effect to duplicate");
     return OPERATOR_CANCELLED;
   }
 
   std::string name = RNA_string_get(op->ptr, "name");
-  SceneCompositorEffect *effect = name.empty() ? bke::compositor::get_active_effect(*scene) :
-                                                 bke::compositor::get_effect(*scene, name);
+  const SceneCompositorEffect *effect = name.empty() ? bke::compositor::get_active_effect(scene) :
+                                                       bke::compositor::get_effect(scene, name);
   if (!effect) {
     if (name.empty()) {
       BKE_reportf(op->reports, RPT_ERROR, "No active effect in scene");
@@ -213,12 +213,12 @@ static wmOperatorStatus duplicate_compositor_effect_exec(bContext *C, wmOperator
     return OPERATOR_CANCELLED;
   }
 
-  bke::compositor::duplicate_effect(*scene, *effect);
+  bke::compositor::duplicate_effect(scene, *effect);
 
   Main *bmain = CTX_data_main(C);
   DEG_relations_tag_update(bmain);
-  DEG_id_tag_update(&scene->id, ID_RECALC_COMPOSITOR);
-  WM_event_add_notifier(C, NC_SCENE | ND_COMPO_RESULT, scene);
+  DEG_id_tag_update(&scene.id, ID_RECALC_COMPOSITOR);
+  WM_event_add_notifier(*C, NC_SCENE | ND_COMPO_RESULT, &scene);
 
   return OPERATOR_FINISHED;
 }
@@ -227,7 +227,7 @@ static wmOperatorStatus duplicate_compositor_effect_invoke(bContext *C,
                                                            wmOperator *op,
                                                            const wmEvent *event)
 {
-  wmOperatorStatus status = compositor_effect_invoke_properties_with_hover(C, op, event);
+  wmOperatorStatus status = compositor_effect_invoke_properties_with_hover(C, *op, event);
   if (!(status & OPERATOR_CANCELLED)) {
     return duplicate_compositor_effect_exec(C, op);
   }
@@ -263,25 +263,25 @@ static void SCENE_OT_duplicate_compositor_effect(wmOperatorType *ot)
 
 static wmOperatorStatus move_compositor_effect_to_index_exec(bContext *C, wmOperator *op)
 {
-  Scene *scene = CTX_data_scene(C);
+  Scene &scene = *CTX_data_scene(C);
   const std::string name = RNA_string_get(op->ptr, "name");
-  SceneCompositorEffect *effect = bke::compositor::get_effect(*scene, name);
+  const SceneCompositorEffect *effect = bke::compositor::get_effect(scene, name);
   if (!effect) {
     BKE_reportf(op->reports, RPT_ERROR, "No effect '%s' in scene", name.c_str());
     return OPERATOR_CANCELLED;
   }
 
-  const int current_index = BLI_findindex(&scene->compositor_effects, effect);
+  const int current_index = BLI_findindex(&scene.compositor_effects, effect);
   const int new_index = RNA_int_get(op->ptr, "index");
   const bool successful = BLI_listbase_move_index(
-      &scene->compositor_effects, current_index, new_index);
+      &scene.compositor_effects, current_index, new_index);
   if (!successful) {
     BKE_report(op->reports, RPT_ERROR, "Index is out of range");
     return OPERATOR_CANCELLED;
   }
 
-  DEG_id_tag_update(&scene->id, ID_RECALC_COMPOSITOR);
-  WM_event_add_notifier(C, NC_SCENE | ND_COMPO_RESULT, scene);
+  DEG_id_tag_update(&scene.id, ID_RECALC_COMPOSITOR);
+  WM_event_add_notifier(*C, NC_SCENE | ND_COMPO_RESULT, &scene);
 
   return OPERATOR_FINISHED;
 }
@@ -321,17 +321,17 @@ static void SCENE_OT_move_compositor_effect_to_index(wmOperatorType *ot)
 
 static wmOperatorStatus set_active_compositor_effect_exec(bContext *C, wmOperator *op)
 {
-  Scene *scene = CTX_data_scene(C);
+  Scene &scene = *CTX_data_scene(C);
   const std::string name = RNA_string_get(op->ptr, "name");
-  SceneCompositorEffect *effect = bke::compositor::get_effect(*scene, name);
+  SceneCompositorEffect *effect = bke::compositor::get_effect(scene, name);
   if (!effect) {
     BKE_reportf(op->reports, RPT_ERROR, "No effect '%s' in scene", name.c_str());
     return OPERATOR_CANCELLED;
   }
-  bke::compositor::set_active_effect(*scene, *effect);
+  bke::compositor::set_active_effect(scene, *effect);
 
-  DEG_id_tag_update(&scene->id, ID_RECALC_COMPOSITOR);
-  WM_event_add_notifier(C, NC_SCENE | ND_COMPO_RESULT, scene);
+  DEG_id_tag_update(&scene.id, ID_RECALC_COMPOSITOR);
+  WM_event_add_notifier(*C, NC_SCENE | ND_COMPO_RESULT, &scene);
 
   return OPERATOR_FINISHED;
 }
@@ -340,7 +340,7 @@ static wmOperatorStatus set_active_compositor_effect_invoke(bContext *C,
                                                             wmOperator *op,
                                                             const wmEvent *event)
 {
-  wmOperatorStatus status = compositor_effect_invoke_properties_with_hover(C, op, event);
+  wmOperatorStatus status = compositor_effect_invoke_properties_with_hover(C, *op, event);
   if (!(status & OPERATOR_CANCELLED)) {
     return set_active_compositor_effect_exec(C, op);
   }
@@ -372,36 +372,36 @@ static void SCENE_OT_set_active_compositor_effect(wmOperatorType *ot)
 static wmOperatorStatus new_compositor_effect_node_group_exec(bContext *C, wmOperator * /*op*/)
 {
   Main *bmain = CTX_data_main(C);
-  bNodeTree *node_group = bke::node_tree_add_tree(bmain, "Scene Compositor", "CompositorNodeTree");
-  nodes::node_tree_composit_default_init(C, node_group);
+  bNodeTree &node_group = bke::node_tree_add_tree(bmain, "Scene Compositor", "CompositorNodeTree");
+  nodes::node_tree_composit_default_init(C, &node_group);
 
-  if (!node_group->compositor_node_asset_traits) {
-    node_group->compositor_node_asset_traits = MEM_new<CompositorNodeAssetTraits>(__func__);
+  if (!node_group.compositor_node_asset_traits) {
+    node_group.compositor_node_asset_traits = MEM_new<CompositorNodeAssetTraits>(__func__);
   }
-  node_group->compositor_node_asset_traits->flag |= COMPOSIT_NODE_ASSET_SCENE_EFFECT;
-  bke::node_update_asset_metadata(*node_group);
+  node_group.compositor_node_asset_traits->flag |= COMPOSIT_NODE_ASSET_SCENE_EFFECT;
+  bke::node_update_asset_metadata(node_group);
 
-  Scene *scene = CTX_data_scene(C);
+  Scene &scene = *CTX_data_scene(C);
 
   SceneCompositorEffect *effect = nullptr;
   if (PointerRNA ctx_ptr = CTX_data_pointer_get_type(C, "effect", RNA_SceneCompositorEffect)) {
     effect = static_cast<SceneCompositorEffect *>(ctx_ptr.data);
   }
   else {
-    effect = bke::compositor::get_active_effect(*scene);
+    effect = bke::compositor::get_active_effect(scene);
   }
   if (!effect) {
-    effect = &bke::compositor::new_effect(*scene, "Scene Effect");
+    effect = &bke::compositor::new_effect(scene, "Scene Effect");
   }
 
   if (effect->node_group) {
     id_us_min(&effect->node_group->id);
   }
-  effect->node_group = node_group;
+  effect->node_group = &node_group;
 
   DEG_relations_tag_update(bmain);
-  DEG_id_tag_update(&scene->id, ID_RECALC_COMPOSITOR);
-  WM_event_add_notifier(C, NC_SCENE | ND_COMPO_RESULT, scene);
+  DEG_id_tag_update(&scene.id, ID_RECALC_COMPOSITOR);
+  WM_event_add_notifier(*C, NC_SCENE | ND_COMPO_RESULT, &scene);
 
   return OPERATOR_FINISHED;
 }
@@ -456,7 +456,7 @@ static wmOperatorStatus duplicate_compositor_effect_node_group_exec(bContext *C,
   Main *bmain = CTX_data_main(C);
   DEG_relations_tag_update(bmain);
   DEG_id_tag_update(&scene->id, ID_RECALC_COMPOSITOR);
-  WM_event_add_notifier(C, NC_SCENE | ND_COMPO_RESULT, scene);
+  WM_event_add_notifier(*C, NC_SCENE | ND_COMPO_RESULT, scene);
 
   return OPERATOR_FINISHED;
 }
@@ -536,13 +536,13 @@ static wmOperatorStatus add_compositor_effect_node_group_asset_exec(bContext *C,
   Main *bmain = CTX_data_main(C);
   DEG_relations_tag_update(bmain);
   DEG_id_tag_update(&scene->id, ID_RECALC_COMPOSITOR);
-  WM_event_add_notifier(C, NC_SCENE | ND_COMPO_RESULT, scene);
+  WM_event_add_notifier(*C, NC_SCENE | ND_COMPO_RESULT, scene);
 
   return OPERATOR_FINISHED;
 }
 
 static std::string add_compositor_effect_node_group_asset_get_description(
-    bContext *C, wmOperatorType * /*ot*/, PointerRNA *properties_ptr)
+    bContext *C, wmOperatorType & /*ot*/, PointerRNA *properties_ptr)
 {
   const asset_system::AssetRepresentation *asset =
       ed::asset::operator_asset_reference_props_get_asset_from_all_library(
@@ -568,7 +568,7 @@ static void SCENE_OT_add_compositor_effect_node_group_asset(wmOperatorType *ot)
   ot->flag = OPTYPE_REGISTER | OPTYPE_UNDO;
 
   ed::asset::operator_asset_reference_props_register(*ot->srna);
-  WM_operator_properties_id_lookup(ot, false);
+  WM_operator_properties_id_lookup(*ot, false);
 }
 
 /** \} */
@@ -588,12 +588,12 @@ static ed::asset::AssetItemTree build_catalog_tree(const bContext &C)
   ed::asset::AssetFilterSettings type_filter{};
   type_filter.id_types = FILTER_ID_NT;
   auto meta_data_filter = [&](const AssetMetaData &meta_data) {
-    const IDProperty *tree_type = BKE_asset_metadata_idprop_find(&meta_data, "type");
+    const IDProperty *tree_type = BKE_asset_metadata_idprop_find(meta_data, "type");
     if (tree_type == nullptr || IDP_int_get(tree_type) != NTREE_COMPOSIT) {
       return false;
     }
     const IDProperty *traits_flag = BKE_asset_metadata_idprop_find(
-        &meta_data, "compositor_node_asset_traits_flag");
+        meta_data, "compositor_node_asset_traits_flag");
     if (traits_flag == nullptr || !(IDP_int_get(traits_flag) & COMPOSIT_NODE_ASSET_SCENE_EFFECT)) {
       return false;
     }
@@ -627,7 +627,7 @@ static void root_catalogs_draw(const bContext *C, Menu *menu)
   ui::Layout &layout = *menu->layout;
 
   AssetLibraryReference all_library_ref = asset_system::all_library_reference();
-  const bool loading_finished = ed::asset::list::is_loaded(&all_library_ref);
+  const bool loading_finished = ed::asset::list::is_loaded(all_library_ref);
 
   ed::asset::AssetItemTree &tree = get_static_item_tree();
   tree = build_catalog_tree(*C);
@@ -698,11 +698,11 @@ static void catalog_assets_draw(const bContext *C, Menu *menu)
     }
   };
 
-  wmOperatorType *ot = WM_operatortype_find("SCENE_OT_add_compositor_effect_node_group_asset",
-                                            true);
+  const wmOperatorType *ot = WM_operatortype_find(
+      "SCENE_OT_add_compositor_effect_node_group_asset", true);
   for (const asset_system::AssetRepresentation *asset : assets) {
     ensure_separator();
-    ed::asset::draw_asset_menu_item(asset, ot->idname, wm::OpCallContext::InvokeDefault, layout);
+    ed::asset::draw_asset_menu_item(*asset, ot->idname, wm::OpCallContext::InvokeDefault, layout);
   }
 
   catalog_item->foreach_child([&](const asset_system::AssetCatalogTreeItem &item) {
@@ -730,13 +730,13 @@ static MenuType SCENE_MT_add_compositor_effect_catalog_assets()
 
 static void unassigned_assets_draw(const bContext *C, Menu *menu)
 {
-  Main &bmain = *CTX_data_main(C);
-  ed::asset::AssetItemTree &tree = get_static_item_tree();
+  const Main &bmain = *CTX_data_main(C);
+  const ed::asset::AssetItemTree &tree = get_static_item_tree();
   ui::Layout &layout = *menu->layout;
   wmOperatorType *ot = WM_operatortype_find("SCENE_OT_add_compositor_effect_node_group_asset",
                                             true);
   for (const asset_system::AssetRepresentation *asset : tree.unassigned_assets) {
-    ed::asset::draw_asset_menu_item(asset, ot->idname, wm::OpCallContext::InvokeDefault, layout);
+    ed::asset::draw_asset_menu_item(*asset, ot->idname, wm::OpCallContext::InvokeDefault, layout);
   }
 
   bool first = true;
@@ -763,7 +763,7 @@ static void unassigned_assets_draw(const bContext *C, Menu *menu)
 
     PointerRNA props_ptr = layout.op(
         ot, group.id.name + 2, ICON_NONE, wm::OpCallContext::InvokeDefault, UI_ITEM_NONE);
-    WM_operator_properties_id_lookup_set_from_id(&props_ptr, &group.id);
+    WM_operator_properties_id_lookup_set_from_id(&props_ptr, group.id);
   }
 }
 

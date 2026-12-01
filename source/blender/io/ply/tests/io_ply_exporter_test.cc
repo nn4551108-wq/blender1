@@ -58,13 +58,13 @@ class PLYExportTest : public BlendfileLoadingBaseTest {
     BKE_tempdir_session_purge();
   }
 
-  std::string get_temp_ply_filename(const std::string &filename)
+  std::string get_temp_ply_filename(const std::string &filename) const
   {
     return std::string(BKE_tempdir_session()) + SEP_STR + filename;
   }
 };
 
-static std::unique_ptr<PlyData> load_cube(PLYExportParams &params)
+static std::unique_ptr<PlyData> load_cube(const PLYExportParams &params)
 {
   std::unique_ptr<PlyData> plyData = std::make_unique<PlyData>();
   plyData->vertices = {
@@ -107,7 +107,7 @@ static std::string read_temp_file_in_string(const std::string &file_path)
 {
   std::string res;
   size_t buffer_len;
-  char *buffer = BLI_file_read_text_as_mem(file_path.c_str(), 0, &buffer_len);
+  const char *buffer = BLI_file_read_text_as_mem(file_path.c_str(), 0, &buffer_len);
   if (buffer != nullptr) {
     res.assign(buffer, buffer_len);
     MEM_delete(buffer);
@@ -669,7 +669,7 @@ TEST_F(PLYExportTest, AppendCustomAttributeSkipsDuplicatePropertyNames)
 
 class PLYExportPLYDataTest : public PLYExportTest {
  public:
-  PlyData load_ply_data_from_blendfile(const std::string &blendfile, PLYExportParams &params)
+  PlyData load_ply_data_from_blendfile(const std::string &blendfile, const PLYExportParams &params)
   {
     PlyData data;
     if (!load_file_and_depsgraph(blendfile)) {

@@ -415,7 +415,7 @@ size_t BLI_strncpy_utf8_rlen(char *__restrict dst, const char *__restrict src, s
   BLI_assert(dst_maxncpy != 0);
   BLI_string_debug_size(dst, dst_maxncpy);
 
-  char *r_dst = dst;
+  const char *r_dst = dst;
   dst = str_utf8_copy_max_bytes_impl(dst, src, dst_maxncpy - 1);
   *dst = '\0';
 
@@ -426,7 +426,7 @@ size_t BLI_strncpy_utf8_rlen_unterminated(MutableCStr dst, const char *__restric
 {
   BLI_string_debug_size(dst);
 
-  char *dst_end = str_utf8_copy_max_bytes_impl(dst.data(), src, size_t(dst.size()));
+  const char *dst_end = str_utf8_copy_max_bytes_impl(dst.data(), src, size_t(dst.size()));
 
   return size_t(dst_end - dst.data());
 }
@@ -1344,9 +1344,10 @@ size_t BLI_str_partition_ex_utf8(const char *str,
   /* Note that here, we assume end points to a valid UTF8 char! */
   BLI_assert((end >= str) && (BLI_str_utf8_as_unicode_or_error(end) != BLI_UTF8_ERR));
 
-  char *suf = const_cast<char *>(str + str_len);
+  const char *suf = const_cast<char *>(str + str_len);
   size_t index = 0;
-  for (char *sep = const_cast<char *>(from_right ? BLI_str_find_prev_char_utf8(end, str) : str);
+  for (const char *sep =
+           const_cast<char *>(from_right ? BLI_str_find_prev_char_utf8(end, str) : str);
        from_right ? ((sep != nullptr) && (sep < end)) : ((sep < end) && (*sep != '\0'));
        sep = const_cast<char *>(
            from_right ? (str != sep ? BLI_str_find_prev_char_utf8(sep, str) : nullptr) :

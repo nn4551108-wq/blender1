@@ -89,8 +89,8 @@ PyDoc_STRVAR(
 /* Receive a Python Tuple as parameter to represent the region range. */
 static PyObject *bpy_rna_region_as_string(PyObject *self, PyObject *args, PyObject *kwds)
 {
-  BPy_StructRNA *pyrna = reinterpret_cast<BPy_StructRNA *>(self);
-  Text *text = static_cast<Text *>(pyrna->ptr->data);
+  BPy_StructRNA &pyrna = *reinterpret_cast<BPy_StructRNA *>(self);
+  Text *text = static_cast<Text *>(pyrna.ptr->data);
   /* Parse the region range. */
   std::optional<TextRegion> region;
 
@@ -107,14 +107,14 @@ static PyObject *bpy_rna_region_as_string(PyObject *self, PyObject *args, PyObje
   }
 
   if (region) {
-    txt_sel_set(text, region->curl, region->curc, region->sell, region->selc);
+    txt_sel_set(*text, region->curl, region->curc, region->sell, region->selc);
   }
 
   /* Return an empty string if there is no selection. */
-  if (!txt_has_sel(text)) {
+  if (!txt_has_sel(*text)) {
     return PyUnicode_FromString("");
   }
-  char *buf = txt_sel_to_buf(text, nullptr);
+  const char *buf = txt_sel_to_buf(*text, nullptr);
   PyObject *sel_text = PyUnicode_FromString(buf);
   MEM_delete(buf);
   /* Return the selected text. */
@@ -162,8 +162,8 @@ PyDoc_STRVAR(
     "   :type range: tuple[tuple[int, int], tuple[int, int]] | None\n");
 static PyObject *bpy_rna_region_from_string(PyObject *self, PyObject *args, PyObject *kwds)
 {
-  BPy_StructRNA *pyrna = reinterpret_cast<BPy_StructRNA *>(self);
-  Text *text = static_cast<Text *>(pyrna->ptr->data);
+  BPy_StructRNA &pyrna = *reinterpret_cast<BPy_StructRNA *>(self);
+  Text *text = static_cast<Text *>(pyrna.ptr->data);
 
   /* Parse the region range. */
   const char *buf;
@@ -186,7 +186,7 @@ static PyObject *bpy_rna_region_from_string(PyObject *self, PyObject *args, PyOb
   }
 
   if (region) {
-    txt_sel_set(text, region->curl, region->curc, region->sell, region->selc);
+    txt_sel_set(*text, region->curl, region->curc, region->sell, region->selc);
   }
 
   /* Set the selected text. */

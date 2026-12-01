@@ -39,7 +39,7 @@ class SphericalGrid {
  public:
   // Helper classes
   struct OccluderData {
-    explicit OccluderData(OccluderSource &source, Polygon3r &p);
+    explicit OccluderData(OccluderSource &source, const Polygon3r &p);
     Polygon3r poly;
     Polygon3r cameraSpacePolygon;
     real shallowest, deepest;
@@ -62,7 +62,7 @@ class SphericalGrid {
     static bool compareOccludersByShallowestPoint(const OccluderData *a, const OccluderData *b);
 
     void setDimensions(real x, real y, real sizeX, real sizeY);
-    void checkAndInsert(OccluderSource &source, Polygon3r &poly, OccluderData *&occluder);
+    void checkAndInsert(OccluderSource &source, const Polygon3r &poly, OccluderData *&occluder);
     void indexPolygons();
 
     real boundary[4];
@@ -89,7 +89,7 @@ class SphericalGrid {
    public:
     // epsilon is not used in this class, but other grids with the same interface may need an
     // epsilon
-    explicit Iterator(SphericalGrid &grid, Vec3r &center, real epsilon = 1.0e-06);
+    explicit Iterator(SphericalGrid &grid, const Vec3r &center, real epsilon = 1.0e-06);
     void initBeforeTarget();
     void initAfterTarget();
     void nextOccluder();
@@ -129,14 +129,16 @@ class SphericalGrid {
 
  public:
   explicit SphericalGrid(OccluderSource &source,
-                         GridDensityProvider &density,
-                         ViewMap *viewMap,
-                         Vec3r &viewpoint,
+                         const GridDensityProvider &density,
+                         ViewMap &viewMap,
+                         const Vec3r &viewpoint,
                          bool enableQI);
   virtual ~SphericalGrid();
 
   // Generate Cell structure
-  void assignCells(OccluderSource &source, GridDensityProvider &density, ViewMap *viewMap);
+  void assignCells(const OccluderSource &source,
+                   const GridDensityProvider &density,
+                   ViewMap &viewMap);
   // Fill Cells
   void distributePolygons(OccluderSource &source);
   // Insert one polygon into each matching cell, return true if any cell consumes the polygon
@@ -152,7 +154,7 @@ class SphericalGrid {
   bool enableQI() const;
 
  private:
-  void getCellCoordinates(const Vec3r &point, uint &x, uint &y);
+  void getCellCoordinates(const Vec3r &point, uint &x, uint &y) const;
 
   typedef PointerSequence<vector<Cell *>, Cell *> cellContainer;
   // typedef PointerSequence<deque<OccluderData*>, OccluderData*> occluderContainer;
@@ -356,7 +358,7 @@ inline Polygon3r *SphericalGrid::Iterator::getCameraSpacePolygon()
   return &((*_current)->cameraSpacePolygon);
 }
 
-inline SphericalGrid::OccluderData::OccluderData(OccluderSource &source, Polygon3r &p)
+inline SphericalGrid::OccluderData::OccluderData(OccluderSource &source, const Polygon3r &p)
     : poly(p), cameraSpacePolygon(source.getCameraSpacePolygon()), face(source.getWFace())
 {
   const Vec3r viewpoint(0, 0, 0);
@@ -376,7 +378,7 @@ inline SphericalGrid::OccluderData::OccluderData(OccluderSource &source, Polygon
 }
 
 inline void SphericalGrid::Cell::checkAndInsert(OccluderSource &source,
-                                                Polygon3r &poly,
+                                                const Polygon3r &poly,
                                                 OccluderData *&occluder)
 {
   if (GridHelpers::insideProscenium(boundary, poly)) {
@@ -391,7 +393,7 @@ inline void SphericalGrid::Cell::checkAndInsert(OccluderSource &source,
 
 inline bool SphericalGrid::insertOccluder(OccluderSource &source, OccluderData *&occluder)
 {
-  Polygon3r &poly(source.getGridSpacePolygon());
+  const Polygon3r &poly(source.getGridSpacePolygon());
   occluder = nullptr;
 
   Vec3r bbMin, bbMax;

@@ -45,7 +45,7 @@ static void node_register()
 {
   static bke::bNodeType ntype;
 
-  common_node_type_base(&ntype, "FunctionNodeReverseString"_ustr);
+  common_node_type_base(ntype, "FunctionNodeReverseString"_ustr);
   ntype.ui_name = "Reverse String";
   ntype.ui_description = "Reverse the order of the characters in a string";
   ntype.nclass = NODE_CLASS_CONVERTER;

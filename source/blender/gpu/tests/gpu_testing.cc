@@ -77,9 +77,9 @@ void GPUTest::TearDownTestSuite()
 
 void GPUTest::SetUp()
 {
-  const ::testing::TestInfo *info = ::testing::UnitTest::GetInstance()->current_test_info();
+  const ::testing::TestInfo &info = *::testing::UnitTest::GetInstance()->current_test_info();
   std::stringstream ss;
-  ss << info->test_suite_name() << "." << info->name();
+  ss << info.test_suite_name() << "." << info.name();
   debug_group_name_ = ss.str();
   GPU_debug_group_begin(debug_group_name_.c_str());
 }

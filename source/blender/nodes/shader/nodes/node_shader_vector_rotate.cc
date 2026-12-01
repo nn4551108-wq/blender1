@@ -73,17 +73,17 @@ static const char *gpu_shader_get_name(int mode)
   return nullptr;
 }
 
-static int gpu_shader_vector_rotate(GPUMaterial *mat,
-                                    bNode *node,
+static int gpu_shader_vector_rotate(GPUMaterial &mat,
+                                    bNode &node,
                                     bNodeExecData * /*execdata*/,
                                     GPUNodeStack *in,
                                     GPUNodeStack *out)
 {
-  const char *name = gpu_shader_get_name(node->custom1);
+  const char *name = gpu_shader_get_name(node.custom1);
 
   if (name != nullptr) {
-    float invert = (node->custom2) ? -1.0 : 1.0;
-    return GPU_stack_link(mat, node, name, in, out, GPU_constant(&invert));
+    float invert = (node.custom2) ? -1.0 : 1.0;
+    return GPU_stack_link(mat, &node, name, in, out, GPU_constant(&invert));
   }
 
   return 0;
@@ -211,15 +211,15 @@ static void sh_node_vector_rotate_build_multi_function(NodeMultiFunctionBuilder 
 
 static void node_shader_update_vector_rotate(bNodeTree *ntree, bNode *node)
 {
-  bNodeSocket *sock_rotation = bke::node_find_socket(*node, SOCK_IN, "Rotation"_ustr);
+  bNodeSocket &sock_rotation = *bke::node_find_socket(*node, SOCK_IN, "Rotation"_ustr);
   bke::node_set_socket_availability(
-      *ntree, *sock_rotation, ELEM(node->custom1, NODE_VECTOR_ROTATE_TYPE_EULER_XYZ));
-  bNodeSocket *sock_axis = bke::node_find_socket(*node, SOCK_IN, "Axis"_ustr);
+      *ntree, sock_rotation, ELEM(node->custom1, NODE_VECTOR_ROTATE_TYPE_EULER_XYZ));
+  bNodeSocket &sock_axis = *bke::node_find_socket(*node, SOCK_IN, "Axis"_ustr);
   bke::node_set_socket_availability(
-      *ntree, *sock_axis, ELEM(node->custom1, NODE_VECTOR_ROTATE_TYPE_AXIS));
-  bNodeSocket *sock_angle = bke::node_find_socket(*node, SOCK_IN, "Angle"_ustr);
+      *ntree, sock_axis, ELEM(node->custom1, NODE_VECTOR_ROTATE_TYPE_AXIS));
+  bNodeSocket &sock_angle = *bke::node_find_socket(*node, SOCK_IN, "Angle"_ustr);
   bke::node_set_socket_availability(
-      *ntree, *sock_angle, !ELEM(node->custom1, NODE_VECTOR_ROTATE_TYPE_EULER_XYZ));
+      *ntree, sock_angle, !ELEM(node->custom1, NODE_VECTOR_ROTATE_TYPE_EULER_XYZ));
 }
 
 NODE_SHADER_MATERIALX_BEGIN
@@ -273,7 +273,7 @@ void register_node_type_sh_vector_rotate()
 
   static bke::bNodeType ntype;
 
-  common_node_type_base(&ntype, "ShaderNodeVectorRotate"_ustr, SH_NODE_VECTOR_ROTATE);
+  common_node_type_base(ntype, "ShaderNodeVectorRotate"_ustr, SH_NODE_VECTOR_ROTATE);
   ntype.ui_name = "Vector Rotate";
   ntype.ui_description = "Rotate a vector around a pivot point (center)";
   ntype.enum_name_legacy = "VECTOR_ROTATE";

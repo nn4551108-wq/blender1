@@ -159,19 +159,19 @@ struct UndoType {
    */
   void (*step_encode_init)(bContext *C, UndoStep *us);
 
-  bool (*step_encode)(bContext *C, Main *bmain, UndoStep *us);
+  bool (*step_encode)(bContext *C, Main *bmain, UndoStep &us);
 
   /**
    * \param is_final: whether the step being decoded is the target undo step being restored.
    */
-  void (*step_decode)(bContext *C, Main *bmain, UndoStep *us, eUndoStepDir dir, bool is_final);
+  void (*step_decode)(bContext &C, Main *bmain, UndoStep &us, eUndoStepDir dir, bool is_final);
 
   /**
    * \note When freeing all steps,
    * free from the last since #BKE_UNDOSYS_TYPE_MEMFILE
    * will merge with the next undo type in the list.
    */
-  void (*step_free)(UndoStep *us);
+  void (*step_free)(UndoStep &us);
 
   /**
    * This callback ensures data-block (ID) references are valid before use.
@@ -185,7 +185,7 @@ struct UndoType {
    *
    * \see #UndoRefID for implementation details.
    */
-  void (*step_foreach_ID_ref)(UndoStep *us,
+  void (*step_foreach_ID_ref)(UndoStep &us,
                               UndoTypeForEachIDRefFn foreach_ID_ref_fn,
                               void *user_data);
 
@@ -239,20 +239,20 @@ extern const UndoType *BKE_UNDOSYS_TYPE_TEXT;
 #define BKE_UNDOSYS_TYPE_IS_MEMFILE_SKIP(ty) ELEM(ty, BKE_UNDOSYS_TYPE_IMAGE)
 
 UndoStack *BKE_undosys_stack_create();
-void BKE_undosys_stack_destroy(UndoStack *ustack);
-void BKE_undosys_stack_clear(UndoStack *ustack);
-void BKE_undosys_stack_clear_active(UndoStack *ustack);
+void BKE_undosys_stack_destroy(UndoStack &ustack);
+void BKE_undosys_stack_clear(UndoStack &ustack);
+void BKE_undosys_stack_clear_active(UndoStack &ustack);
 /* name optional */
-bool BKE_undosys_stack_has_undo(const UndoStack *ustack, const char *name);
+bool BKE_undosys_stack_has_undo(const UndoStack &ustack, const char *name);
 /**
  * Returns true if there is a redo step from the stack's active step.
  */
-bool BKE_undosys_stack_has_redo(const UndoStack *ustack);
-void BKE_undosys_stack_init_from_main(UndoStack *ustack, Main *bmain);
+bool BKE_undosys_stack_has_redo(const UndoStack &ustack);
+void BKE_undosys_stack_init_from_main(UndoStack &ustack, Main *bmain);
 /* Called after #BKE_undosys_stack_init_from_main. */
 void BKE_undosys_stack_init_from_context(UndoStack *ustack, bContext *C);
-UndoStep *BKE_undosys_stack_active_with_type(UndoStack *ustack, const UndoType *ut);
-UndoStep *BKE_undosys_stack_init_or_active_with_type(UndoStack *ustack, const UndoType *ut);
+UndoStep *BKE_undosys_stack_active_with_type(UndoStack &ustack, const UndoType *ut);
+UndoStep *BKE_undosys_stack_init_or_active_with_type(UndoStack &ustack, const UndoType *ut);
 /**
  * \param steps: Limit the number of undo steps.
  * \param memory_limit: Limit the amount of memory used by the undo stack.
@@ -261,8 +261,8 @@ void BKE_undosys_stack_limit_steps_and_memory(UndoStack *ustack, int steps, size
 #define BKE_undosys_stack_limit_steps_and_memory_defaults(ustack) \
   BKE_undosys_stack_limit_steps_and_memory(ustack, U.undosteps, size_t(U.undomemory) * 1024 * 1024)
 
-void BKE_undosys_stack_group_begin(UndoStack *ustack);
-void BKE_undosys_stack_group_end(UndoStack *ustack);
+void BKE_undosys_stack_group_begin(UndoStack &ustack);
+void BKE_undosys_stack_group_end(UndoStack &ustack);
 
 /**
  * Only some UndoType's require init.
@@ -270,24 +270,24 @@ void BKE_undosys_stack_group_end(UndoStack *ustack);
 UndoStep *BKE_undosys_step_push_init_with_type(UndoStack *ustack,
                                                bContext *C,
                                                const char *name,
-                                               const UndoType *ut);
+                                               const UndoType &ut);
 UndoStep *BKE_undosys_step_push_init(UndoStack *ustack, bContext *C, const char *name);
 
 /**
  * \param C: Can be nullptr from some callers if their encoding function doesn't need it
  */
 eUndoPushReturn BKE_undosys_step_push_with_type(
-    UndoStack *ustack, bContext *C, const char *name, UndoEncodeHints hints, const UndoType *ut);
-eUndoPushReturn BKE_undosys_step_push(UndoStack *ustack,
+    UndoStack &ustack, bContext *C, const char *name, UndoEncodeHints hints, const UndoType &ut);
+eUndoPushReturn BKE_undosys_step_push(UndoStack &ustack,
                                       bContext *C,
                                       const char *name,
                                       UndoEncodeHints hints);
 
-UndoStep *BKE_undosys_step_find_by_name_with_type(UndoStack *ustack,
+UndoStep *BKE_undosys_step_find_by_name_with_type(UndoStack &ustack,
                                                   const char *name,
                                                   const UndoType *ut);
-UndoStep *BKE_undosys_step_find_by_type(UndoStack *ustack, const UndoType *ut);
-UndoStep *BKE_undosys_step_find_by_name(UndoStack *ustack, const char *name);
+UndoStep *BKE_undosys_step_find_by_type(UndoStack &ustack, const UndoType *ut);
+UndoStep *BKE_undosys_step_find_by_name(const UndoStack &ustack, const char *name);
 
 /**
  * Return direction of the undo/redo from `us_reference` (or `ustack->step_active` if nullptr), and
@@ -314,17 +314,20 @@ eUndoStepDir BKE_undosys_step_calc_direction(const UndoStack *ustack,
  * Otherwise, it is assumed to match the current state, and will be used as basis for the undo/redo
  * process (i.e. all steps in-between `us_reference` and `us_target` will be processed).
  */
-bool BKE_undosys_step_load_data_ex(
-    UndoStack *ustack, bContext *C, UndoStep *us_target, UndoStep *us_reference, bool use_skip);
+bool BKE_undosys_step_load_data_ex(UndoStack *ustack,
+                                   bContext &C,
+                                   const UndoStep *us_target,
+                                   UndoStep *us_reference,
+                                   bool use_skip);
 /**
  * Undo/Redo until the given `us_target` step becomes the active (currently loaded) one.
  */
-bool BKE_undosys_step_load_data(UndoStack *ustack, bContext *C, UndoStep *us_target);
+bool BKE_undosys_step_load_data(UndoStack *ustack, bContext &C, const UndoStep *us_target);
 /**
  * Undo/Redo until the step matching given `index` in the undo stack becomes the active
  * (currently loaded) one.
  */
-void BKE_undosys_step_load_from_index(UndoStack *ustack, bContext *C, int index);
+void BKE_undosys_step_load_from_index(UndoStack &ustack, bContext &C, int index);
 
 /**
  * Undo until `us_target` step becomes the active (currently loaded) one.
@@ -337,8 +340,8 @@ void BKE_undosys_step_load_from_index(UndoStack *ustack, bContext *C, int index)
  * \note In case `use_skip` is true, the final target will always be **before** the given one
  * (if the given one has to be skipped).
  */
-bool BKE_undosys_step_undo_with_data_ex(UndoStack *ustack,
-                                        bContext *C,
+bool BKE_undosys_step_undo_with_data_ex(UndoStack &ustack,
+                                        bContext &C,
                                         UndoStep *us_target,
                                         bool use_skip);
 /**
@@ -346,11 +349,11 @@ bool BKE_undosys_step_undo_with_data_ex(UndoStack *ustack,
  *
  * \note See #BKE_undosys_step_undo_with_data_ex for details.
  */
-bool BKE_undosys_step_undo_with_data(UndoStack *ustack, bContext *C, UndoStep *us_target);
+bool BKE_undosys_step_undo_with_data(UndoStack &ustack, bContext &C, UndoStep *us_target);
 /**
  * Undo one step from current active (currently loaded) one.
  */
-bool BKE_undosys_step_undo(UndoStack *ustack, bContext *C);
+bool BKE_undosys_step_undo(UndoStack &ustack, bContext &C);
 
 /**
  * Redo until `us_target` step becomes the active (currently loaded) one.
@@ -363,8 +366,8 @@ bool BKE_undosys_step_undo(UndoStack *ustack, bContext *C);
  * \note In case `use_skip` is true, the final target will always be **after** the given one
  * (if the given one has to be skipped).
  */
-bool BKE_undosys_step_redo_with_data_ex(UndoStack *ustack,
-                                        bContext *C,
+bool BKE_undosys_step_redo_with_data_ex(UndoStack &ustack,
+                                        bContext &C,
                                         UndoStep *us_target,
                                         bool use_skip);
 /**
@@ -372,11 +375,11 @@ bool BKE_undosys_step_redo_with_data_ex(UndoStack *ustack,
  *
  * \note See #BKE_undosys_step_redo_with_data_ex for details.
  */
-bool BKE_undosys_step_redo_with_data(UndoStack *ustack, bContext *C, UndoStep *us_target);
+bool BKE_undosys_step_redo_with_data(UndoStack &ustack, bContext &C, UndoStep *us_target);
 /**
  * Redo one step from current active one.
  */
-bool BKE_undosys_step_redo(UndoStack *ustack, bContext *C);
+bool BKE_undosys_step_redo(UndoStack &ustack, bContext &C);
 
 /**
  * Useful when we want to diff against previous undo data but can't be sure the types match.
@@ -401,7 +404,7 @@ bool BKE_undosys_type_foreach(FunctionRef<bool(const UndoType *ut)> fn);
 /**
  * Similar to #WM_operatortype_append
  */
-UndoType *BKE_undosys_type_append(void (*undosys_fn)(UndoType *));
+UndoType &BKE_undosys_type_append(void (*undosys_fn)(UndoType &));
 void BKE_undosys_type_free_all();
 
 /**

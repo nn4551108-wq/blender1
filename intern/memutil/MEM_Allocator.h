@@ -44,7 +44,7 @@ template<typename _Tp> struct MEM_Allocator {
 
   /* NOTE: `__n` is permitted to be 0.
    * The C++ standard says nothing about what the return value is when `__n == 0`. */
-  _Tp *allocate(size_type __n, const void * /*unused*/ = nullptr)
+  _Tp *allocate(size_type __n, const void * /*unused*/ = nullptr) const
   {
     _Tp *__ret = NULL;
     if (__n) {
@@ -54,7 +54,7 @@ template<typename _Tp> struct MEM_Allocator {
   }
 
   // __p is not permitted to be a null pointer.
-  void deallocate(pointer __p, size_type /*unused*/)
+  void deallocate(pointer __p, size_type /*unused*/) const
   {
     MEM_delete_void(static_cast<void *>(__p));
   }
@@ -64,12 +64,12 @@ template<typename _Tp> struct MEM_Allocator {
     return size_t(-1) / sizeof(_Tp);
   }
 
-  void construct(pointer __p, const _Tp &__val)
+  void construct(pointer __p, const _Tp &__val) const
   {
     new (__p) _Tp(__val);
   }
 
-  void destroy(pointer __p)
+  void destroy(pointer __p) const
   {
     __p->~_Tp();
   }

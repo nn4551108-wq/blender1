@@ -170,33 +170,32 @@ struct RulerInteraction {
 /** \name Internal Ruler Utilities
  * \{ */
 
-static RulerItem *ruler_item_add(wmGizmoGroup *gzgroup)
+static RulerItem &ruler_item_add(wmGizmoGroup &gzgroup)
 {
   /* could pass this as an arg */
-  const wmGizmoType *gzt_ruler = WM_gizmotype_find("VIEW3D_GT_ruler_item", true);
-  RulerItem *ruler_item = reinterpret_cast<RulerItem *>(
+  const wmGizmoType &gzt_ruler = *WM_gizmotype_find("VIEW3D_GT_ruler_item", true);
+  RulerItem &ruler_item = *reinterpret_cast<RulerItem *>(
       WM_gizmo_new_ptr(gzt_ruler, gzgroup, nullptr));
-  WM_gizmo_set_flag(&ruler_item->gz, WM_GIZMO_DRAW_MODAL, true);
+  WM_gizmo_set_flag(&ruler_item.gz, WM_GIZMO_DRAW_MODAL, true);
   return ruler_item;
 }
 
-static void ruler_item_remove(bContext *C, wmGizmoGroup *gzgroup, RulerItem *ruler_item)
+static void ruler_item_remove(bContext *C, wmGizmoGroup &gzgroup, RulerItem &ruler_item)
 {
-  RulerInfo *ruler_info = static_cast<RulerInfo *>(gzgroup->customdata);
-  if (ruler_info->item_active == ruler_item) {
-    ruler_info->item_active = nullptr;
+  RulerInfo &ruler_info = *static_cast<RulerInfo *>(gzgroup.customdata);
+  if (ruler_info.item_active == &ruler_item) {
+    ruler_info.item_active = nullptr;
   }
-  WM_gizmo_unlink(&gzgroup->gizmos, gzgroup->parent_gzmap, &ruler_item->gz, C);
+  WM_gizmo_unlink(&gzgroup.gizmos, *gzgroup.parent_gzmap, &ruler_item.gz, C);
 }
 
-static void ruler_item_as_string(RulerItem *ruler_item,
+static void ruler_item_as_string(RulerItem &ruler_item,
                                  const UnitSettings &unit,
                                  MutableCStr numstr,
                                  int prec)
 {
-  if (ruler_item->flag & RULERITEM_USE_ANGLE) {
-    const float ruler_angle = angle_v3v3v3(
-        ruler_item->co[0], ruler_item->co[1], ruler_item->co[2]);
+  if (ruler_item.flag & RULERITEM_USE_ANGLE) {
+    const float ruler_angle = angle_v3v3v3(ruler_item.co[0], ruler_item.co[1], ruler_item.co[2]);
 
     if (unit.system == USER_UNIT_NONE) {
       SNPRINTF_UTF8(numstr, "%.*f" BLI_STR_UTF8_DEGREE_SIGN, prec, RAD2DEGF(ruler_angle));
@@ -207,7 +206,7 @@ static void ruler_item_as_string(RulerItem *ruler_item,
     }
   }
   else {
-    const float ruler_len = len_v3v3(ruler_item->co[0], ruler_item->co[2]);
+    const float ruler_len = len_v3v3(ruler_item.co[0], ruler_item.co[2]);
 
     if (unit.system == USER_UNIT_NONE) {
       SNPRINTF_UTF8(numstr, "%.*f", prec, ruler_len);
@@ -218,13 +217,13 @@ static void ruler_item_as_string(RulerItem *ruler_item,
   }
 }
 
-static bool view3d_ruler_pick(wmGizmoGroup *gzgroup,
-                              RulerItem *ruler_item,
+static bool view3d_ruler_pick(wmGizmoGroup &gzgroup,
+                              RulerItem &ruler_item,
                               const float2 mval,
-                              int *r_co_index)
+                              int &r_co_index)
 {
-  RulerInfo *ruler_info = static_cast<RulerInfo *>(gzgroup->customdata);
-  ARegion *region = ruler_info->region;
+  const RulerInfo &ruler_info = *static_cast<RulerInfo *>(gzgroup.customdata);
+  const ARegion *region = ruler_info.region;
   bool found = false;
 
   float dist_best = RULER_PICK_DIST_SQ;
@@ -237,10 +236,10 @@ static bool view3d_ruler_pick(wmGizmoGroup *gzgroup,
 
     /* should these be checked? - ok for now not to */
     for (j = 0; j < 3; j++) {
-      ED_view3d_project_float_global(region, ruler_item->co[j], co_ss[j], V3D_PROJ_TEST_NOP);
+      ED_view3d_project_float_global(*region, ruler_item.co[j], co_ss[j], V3D_PROJ_TEST_NOP);
     }
 
-    if (ruler_item->flag & RULERITEM_USE_ANGLE) {
+    if (ruler_item.flag & RULERITEM_USE_ANGLE) {
       dist = min_ff(dist_squared_to_line_segment_v2(mval, co_ss[0], co_ss[1]),
                     dist_squared_to_line_segment_v2(mval, co_ss[1], co_ss[2]));
       if (dist < dist_best) {
@@ -285,7 +284,7 @@ static bool view3d_ruler_pick(wmGizmoGroup *gzgroup,
   }
   UNUSED_VARS(dist_best);
 
-  *r_co_index = co_index_best;
+  r_co_index = co_index_best;
   return found;
 }
 
@@ -293,34 +292,34 @@ static bool view3d_ruler_pick(wmGizmoGroup *gzgroup,
  * Ensure the 'snap_context' is only cached while dragging,
  * needed since the user may toggle modes between tool use.
  */
-static void ruler_state_set(RulerInfo *ruler_info, int state)
+static void ruler_state_set(RulerInfo &ruler_info, int state)
 {
-  if (state == ruler_info->state) {
+  if (state == ruler_info.state) {
     return;
   }
 
   if (state == RULER_STATE_NORMAL) {
-    WM_gizmo_set_flag(ruler_info->snap_data.gizmo, WM_GIZMO_DRAW_VALUE, false);
+    WM_gizmo_set_flag(ruler_info.snap_data.gizmo, WM_GIZMO_DRAW_VALUE, false);
     RNA_property_float_set_array(
-        ruler_info->snap_data.gizmo->ptr, ruler_info->snap_data.prop_prevpoint, nullptr);
+        ruler_info.snap_data.gizmo->ptr, ruler_info.snap_data.prop_prevpoint, nullptr);
   }
   else if (state == RULER_STATE_DRAG) {
-    memset(&ruler_info->drag_state_prev, 0x0, sizeof(ruler_info->drag_state_prev));
+    memset(&ruler_info.drag_state_prev, 0x0, sizeof(ruler_info.drag_state_prev));
 
     /* Force the snap cursor to appear even though it is not highlighted. */
-    WM_gizmo_set_flag(ruler_info->snap_data.gizmo, WM_GIZMO_DRAW_VALUE, true);
+    WM_gizmo_set_flag(ruler_info.snap_data.gizmo, WM_GIZMO_DRAW_VALUE, true);
   }
   else {
     BLI_assert(0);
   }
 
-  ruler_info->state = state;
+  ruler_info.state = state;
 }
 
-static void view3d_ruler_item_project(RulerInfo *ruler_info, float3 &r_co, const int xy[2])
+static void view3d_ruler_item_project(RulerInfo &ruler_info, float3 &r_co, const int xy[2])
 {
   ED_view3d_win_to_3d_int(
-      ruler_info->area->spacedata.first_as<View3D>(), ruler_info->region, r_co, xy, r_co);
+      ruler_info.area->spacedata.first_as<View3D>(), *ruler_info.region, r_co, xy, r_co);
 }
 
 /**
@@ -328,32 +327,33 @@ static void view3d_ruler_item_project(RulerInfo *ruler_info, float3 &r_co, const
  */
 static bool view3d_ruler_item_mousemove(const bContext *C,
                                         Depsgraph *depsgraph,
-                                        RulerInfo *ruler_info,
+                                        RulerInfo &ruler_info,
                                         RulerItem *ruler_item,
                                         const int mval[2],
                                         const bool do_thickness,
                                         const bool do_snap)
 {
-  wmGizmo *snap_gizmo = ruler_info->snap_data.gizmo;
+  wmGizmo *snap_gizmo = ruler_info.snap_data.gizmo;
   constexpr float eps_bias = 0.0002f;
   float dist_px = MVAL_MAX_PX_DIST * U.pixelsize; /* snap dist */
 
   if (ruler_item) {
-    RulerInteraction *inter = static_cast<RulerInteraction *>(ruler_item->gz.interaction_data);
-    float3 &co = ruler_item->co[inter->co_index];
-    eSnapMode *snap_source_type = &ruler_item->snap_type[inter->co_index];
+    const RulerInteraction &inter = *static_cast<RulerInteraction *>(
+        ruler_item->gz.interaction_data);
+    float3 &co = ruler_item->co[inter.co_index];
+    eSnapMode *snap_source_type = &ruler_item->snap_type[inter.co_index];
     /* restore the initial depth */
-    co = inter->drag_start_co;
+    co = inter.drag_start_co;
     view3d_ruler_item_project(ruler_info, co, mval);
-    if (do_thickness && inter->co_index != 1) {
-      Scene *scene = DEG_get_input_scene(depsgraph);
-      View3D *v3d = ruler_info->area->spacedata.first_as<View3D>();
-      ed::transform::SnapObjectContext *snap_context = ED_gizmotypes_snap_3d_context_ensure(
+    if (do_thickness && inter.co_index != 1) {
+      const Scene *scene = DEG_get_input_scene(depsgraph);
+      const View3D *v3d = ruler_info.area->spacedata.first_as<View3D>();
+      ed::transform::SnapObjectContext &snap_context = *ED_gizmotypes_snap_3d_context_ensure(
           scene, snap_gizmo);
       const float2 mval_fl = {float(mval[0]), float(mval[1])};
       float3 ray_normal;
       float3 ray_start;
-      float3 &co_other = ruler_item->co[inter->co_index == 0 ? 2 : 0];
+      float3 &co_other = ruler_item->co[inter.co_index == 0 ? 2 : 0];
 
       ed::transform::SnapObjectParams snap_object_params{};
       snap_object_params.snap_target_select = SCE_SNAP_TARGET_ALL;
@@ -361,10 +361,10 @@ static bool view3d_ruler_item_mousemove(const bContext *C,
 
       eSnapMode hit = ed::transform::snap_object_project_view3d(snap_context,
                                                                 depsgraph,
-                                                                ruler_info->region,
+                                                                ruler_info.region,
                                                                 v3d,
                                                                 SCE_SNAP_TO_FACE,
-                                                                &snap_object_params,
+                                                                snap_object_params,
                                                                 nullptr,
                                                                 mval_fl,
                                                                 nullptr,
@@ -374,10 +374,10 @@ static bool view3d_ruler_item_mousemove(const bContext *C,
       if (hit) {
         /* add some bias */
         ray_start = co - ray_normal * eps_bias;
-        ed::transform::snap_object_project_ray(snap_context,
+        ed::transform::snap_object_project_ray(&snap_context,
                                                depsgraph,
                                                v3d,
-                                               &snap_object_params,
+                                               snap_object_params,
                                                ray_start,
                                                -ray_normal,
                                                nullptr,
@@ -386,18 +386,18 @@ static bool view3d_ruler_item_mousemove(const bContext *C,
       }
     }
     else {
-      View3D *v3d = ruler_info->area->spacedata.first_as<View3D>();
+      const View3D *v3d = ruler_info.area->spacedata.first_as<View3D>();
       if (do_snap) {
         float3 *prev_point = nullptr;
         eSnapMode snap_type;
         BLI_assert(ED_gizmotypes_snap_3d_is_enabled(snap_gizmo));
 
-        if (inter->co_index != 1) {
+        if (inter.co_index != 1) {
           if (ruler_item->flag & RULERITEM_USE_ANGLE) {
             prev_point = &ruler_item->co[1];
             snap_type = ruler_item->snap_type[1];
           }
-          else if (inter->co_index == 0) {
+          else if (inter.co_index == 0) {
             prev_point = &ruler_item->co[2];
             snap_type = ruler_item->snap_type[2];
           }
@@ -408,9 +408,9 @@ static bool view3d_ruler_item_mousemove(const bContext *C,
         }
         if (prev_point != nullptr) {
           RNA_property_float_set_array(
-              snap_gizmo->ptr, ruler_info->snap_data.prop_prevpoint, *prev_point);
+              snap_gizmo->ptr, ruler_info.snap_data.prop_prevpoint, *prev_point);
           RNA_property_enum_set(
-              snap_gizmo->ptr, ruler_info->snap_data.prop_snap_source_type, snap_type);
+              snap_gizmo->ptr, ruler_info.snap_data.prop_snap_source_type, snap_type);
         }
 
         ED_gizmotypes_snap_3d_data_get(C, snap_gizmo, co, nullptr, nullptr, snap_source_type);
@@ -418,29 +418,29 @@ static bool view3d_ruler_item_mousemove(const bContext *C,
 
 #ifdef USE_AXIS_CONSTRAINTS
       if (!(ruler_item->flag & RULERITEM_USE_ANGLE) &&
-          ruler_info->constrain_mode != CONSTRAIN_MODE_OFF)
+          ruler_info.constrain_mode != CONSTRAIN_MODE_OFF)
       {
 
-        const Main *bmain = CTX_data_main(C);
-        Scene *scene = DEG_get_input_scene(depsgraph);
+        const Main &bmain = *CTX_data_main(C);
+        Scene &scene = *DEG_get_input_scene(depsgraph);
         ViewLayer *view_layer = DEG_get_input_view_layer(depsgraph);
-        RegionView3D *rv3d = static_cast<RegionView3D *>(ruler_info->region->regiondata);
-        BKE_view_layer_synced_ensure(*bmain, scene, view_layer);
+        const RegionView3D *rv3d = static_cast<RegionView3D *>(ruler_info.region->regiondata);
+        BKE_view_layer_synced_ensure(bmain, &scene, view_layer);
         Object *ob = BKE_view_layer_active_object_get(view_layer);
         Object *obedit = OBEDIT_FROM_OBACT(ob);
 
         short orient_index = BKE_scene_orientation_get_index(scene, SCE_ORIENT_DEFAULT);
 
-        if (ruler_info->constrain_mode == CONSTRAIN_MODE_2) {
+        if (ruler_info.constrain_mode == CONSTRAIN_MODE_2) {
           orient_index = (orient_index == V3D_ORIENT_GLOBAL) ? V3D_ORIENT_LOCAL :
                                                                V3D_ORIENT_GLOBAL;
         }
 
-        const int pivot_point = scene->toolsettings->transform_pivot_point;
+        const int pivot_point = scene.toolsettings->transform_pivot_point;
         float3x3 mat;
 
-        ed::transform::calc_orientation_from_type_ex(*bmain,
-                                                     scene,
+        ed::transform::calc_orientation_from_type_ex(bmain,
+                                                     &scene,
                                                      view_layer,
                                                      v3d,
                                                      rv3d,
@@ -455,8 +455,8 @@ static bool view3d_ruler_item_mousemove(const bContext *C,
         /* Loop through the axes and constrain the dragged point to the current constrained axis.
          */
         for (int i = 0; i <= 2; i++) {
-          if (ruler_info->constrain_axis != i) {
-            ruler_item->co[inter->co_index][i] = ruler_item->co[(inter->co_index == 0) ? 2 : 0][i];
+          if (ruler_info.constrain_axis != i) {
+            ruler_item->co[inter.co_index][i] = ruler_item->co[(inter.co_index == 0) ? 2 : 0][i];
           }
         }
         ruler_item->co = mat * ruler_item->co;
@@ -476,9 +476,9 @@ static bool view3d_ruler_item_mousemove(const bContext *C,
  * Workaround this crash by checking the gizmo's custom-data has not been cleared.
  * The key-map has also been modified not to trigger this bug, see #95591.
  */
-static bool gizmo_ruler_check_for_operator(const wmGizmoGroup *gzgroup)
+static bool gizmo_ruler_check_for_operator(const wmGizmoGroup &gzgroup)
 {
-  return gzgroup->customdata != nullptr;
+  return gzgroup.customdata != nullptr;
 }
 
 /** \} */
@@ -488,9 +488,9 @@ static bool gizmo_ruler_check_for_operator(const wmGizmoGroup *gzgroup)
  * \{ */
 
 /* Helper: Find the layer created as ruler. */
-static bGPDlayer *view3d_ruler_layer_get(bGPdata *gpd)
+static bGPDlayer *view3d_ruler_layer_get(bGPdata &gpd)
 {
-  for (bGPDlayer &gpl : gpd->layers) {
+  for (bGPDlayer &gpl : gpd.layers) {
     if (gpl.flag & GP_LAYER_IS_RULER) {
       return &gpl;
     }
@@ -498,35 +498,35 @@ static bGPDlayer *view3d_ruler_layer_get(bGPdata *gpd)
   return nullptr;
 }
 
-static RulerItem *gzgroup_ruler_item_first_get(wmGizmoGroup *gzgroup)
+static RulerItem *gzgroup_ruler_item_first_get(wmGizmoGroup &gzgroup)
 {
 #ifndef NDEBUG
-  RulerInfo *ruler_info = static_cast<RulerInfo *>(gzgroup->customdata);
-  BLI_assert(gzgroup->gizmos.first_ == ruler_info->snap_data.gizmo);
+  RulerInfo &ruler_info = *static_cast<RulerInfo *>(gzgroup.customdata);
+  BLI_assert(gzgroup.gizmos.first_ == ruler_info.snap_data.gizmo);
 #endif
-  return reinterpret_cast<RulerItem *>((gzgroup->gizmos.first())->next);
+  return reinterpret_cast<RulerItem *>((gzgroup.gizmos.first())->next);
 }
 
 #define RULER_ID "RulerData3D"
 
 /* GP data creation has to happen before the undo step is stored.
  * See also #116734. */
-static void view3d_ruler_gpencil_ensure(bContext *C)
+static void view3d_ruler_gpencil_ensure(const bContext *C)
 {
   // RulerInfo *ruler_info = gzgroup->customdata;
   Main *bmain = CTX_data_main(C);
-  Scene *scene = CTX_data_scene(C);
-  if (scene->gpd == nullptr) {
-    scene->gpd = BKE_annotations_data_addnew(bmain, "Annotations");
-    DEG_id_tag_update_ex(bmain, &scene->id, ID_RECALC_SYNC_TO_EVAL);
+  Scene &scene = *CTX_data_scene(C);
+  if (scene.gpd == nullptr) {
+    scene.gpd = BKE_annotations_data_addnew(bmain, "Annotations");
+    DEG_id_tag_update_ex(bmain, &scene.id, ID_RECALC_SYNC_TO_EVAL);
     DEG_relations_tag_update(bmain);
   }
 }
 
-static bool view3d_ruler_to_gpencil(bContext *C, wmGizmoGroup *gzgroup)
+static bool view3d_ruler_to_gpencil(const bContext *C, wmGizmoGroup &gzgroup)
 {
   // RulerInfo *ruler_info = gzgroup->customdata;
-  Scene *scene = CTX_data_scene(C);
+  Scene &scene = *CTX_data_scene(C);
 
   bGPdata *gpd;
   bGPDlayer *gpl;
@@ -536,10 +536,10 @@ static bool view3d_ruler_to_gpencil(bContext *C, wmGizmoGroup *gzgroup)
   const char *ruler_name = RULER_ID;
   bool changed = false;
 
-  BLI_assert(scene->gpd != nullptr);
-  gpd = scene->gpd;
+  BLI_assert(scene.gpd != nullptr);
+  gpd = scene.gpd;
 
-  gpl = view3d_ruler_layer_get(gpd);
+  gpl = view3d_ruler_layer_get(*gpd);
   if (gpl == nullptr) {
     gpl = BKE_annotations_layer_addnew(gpd, ruler_name, false, false);
     copy_v4_v4(gpl->color, U.gpencil_new_layer_col);
@@ -547,8 +547,8 @@ static bool view3d_ruler_to_gpencil(bContext *C, wmGizmoGroup *gzgroup)
     gpl->flag |= GP_LAYER_HIDE | GP_LAYER_IS_RULER;
   }
 
-  gpf = BKE_annotations_layer_frame_get(gpl, scene->r.cfra, GP_GETFRAME_ADD_NEW);
-  BKE_annotations_free_strokes(gpf);
+  gpf = BKE_annotations_layer_frame_get(gpl, scene.r.cfra, GP_GETFRAME_ADD_NEW);
+  BKE_annotations_free_strokes(*gpf);
 
   for (ruler_item = gzgroup_ruler_item_first_get(gzgroup); ruler_item;
        ruler_item = reinterpret_cast<RulerItem *>(ruler_item->gz.next))
@@ -592,24 +592,24 @@ static bool view3d_ruler_to_gpencil(bContext *C, wmGizmoGroup *gzgroup)
   return changed;
 }
 
-static bool view3d_ruler_from_gpencil(const bContext *C, wmGizmoGroup *gzgroup)
+static bool view3d_ruler_from_gpencil(const bContext *C, wmGizmoGroup &gzgroup)
 {
-  Scene *scene = CTX_data_scene(C);
+  Scene &scene = *CTX_data_scene(C);
   bool changed = false;
 
-  if (scene->gpd) {
+  if (scene.gpd) {
     bGPDlayer *gpl;
-    gpl = view3d_ruler_layer_get(scene->gpd);
+    gpl = view3d_ruler_layer_get(*scene.gpd);
     if (gpl) {
-      bGPDframe *gpf;
-      gpf = BKE_annotations_layer_frame_get(gpl, scene->r.cfra, GP_GETFRAME_USE_PREV);
+      const bGPDframe *gpf;
+      gpf = BKE_annotations_layer_frame_get(gpl, scene.r.cfra, GP_GETFRAME_USE_PREV);
       if (gpf) {
-        for (bGPDstroke &gps : gpf->strokes) {
-          bGPDspoint *pt = gps.points;
+        for (const bGPDstroke &gps : gpf->strokes) {
+          const bGPDspoint *pt = gps.points;
           int j;
           RulerItem *ruler_item = nullptr;
           if (gps.totpoints == 3) {
-            ruler_item = ruler_item_add(gzgroup);
+            ruler_item = &ruler_item_add(gzgroup);
             for (j = 0; j < 3; j++) {
               copy_v3_v3(ruler_item->co[j], &pt->x);
               pt++;
@@ -618,7 +618,7 @@ static bool view3d_ruler_from_gpencil(const bContext *C, wmGizmoGroup *gzgroup)
             changed = true;
           }
           else if (gps.totpoints == 2) {
-            ruler_item = ruler_item_add(gzgroup);
+            ruler_item = &ruler_item_add(gzgroup);
             for (j = 0; j < 3; j += 2) {
               copy_v3_v3(ruler_item->co[j], &pt->x);
               pt++;
@@ -633,22 +633,22 @@ static bool view3d_ruler_from_gpencil(const bContext *C, wmGizmoGroup *gzgroup)
   return changed;
 }
 
-void ED_view3d_gizmo_ruler_remove_by_gpencil_layer(bContext *C, bGPDlayer *gpl)
+void ED_view3d_gizmo_ruler_remove_by_gpencil_layer(bContext &C, const bGPDlayer *gpl)
 {
-  wmWindowManager *wm = CTX_wm_manager(C);
-  for (wmWindow &win : wm->windows) {
-    const Scene *scene = WM_window_get_active_scene(&win);
-    if (!scene->gpd) {
+  const wmWindowManager &wm = *CTX_wm_manager(C);
+  for (const wmWindow &win : wm.windows) {
+    const Scene &scene = *WM_window_get_active_scene(&win);
+    if (!scene.gpd) {
       continue;
     }
 
-    bGPDlayer *gpl_scene = view3d_ruler_layer_get(scene->gpd);
+    const bGPDlayer *gpl_scene = view3d_ruler_layer_get(*scene.gpd);
     if (gpl_scene != gpl) {
       continue;
     }
 
-    const bScreen *screen = WM_window_get_active_screen(&win);
-    for (ScrArea &area : screen->areabase) {
+    const bScreen &screen = *WM_window_get_active_screen(&win);
+    for (const ScrArea &area : screen.areabase) {
       if (area.spacetype != SPACE_VIEW3D) {
         continue;
       }
@@ -665,8 +665,8 @@ void ED_view3d_gizmo_ruler_remove_by_gpencil_layer(bContext *C, bGPDlayer *gpl)
         continue;
       }
       RulerItem *ruler_item;
-      while ((ruler_item = gzgroup_ruler_item_first_get(gzgroup))) {
-        ruler_item_remove(C, gzgroup, ruler_item);
+      while ((ruler_item = gzgroup_ruler_item_first_get(*gzgroup))) {
+        ruler_item_remove(&C, *gzgroup, *ruler_item);
       }
 
       ED_region_tag_redraw_editor_overlays(region);
@@ -680,14 +680,14 @@ void ED_view3d_gizmo_ruler_remove_by_gpencil_layer(bContext *C, bGPDlayer *gpl)
 /** \name Ruler Item Gizmo Type
  * \{ */
 
-static void gizmo_ruler_draw(const bContext *C, wmGizmo *gz)
+static void gizmo_ruler_draw(const bContext *C, wmGizmo &gz)
 {
-  Scene *scene = CTX_data_scene(C);
-  const UnitSettings &unit = scene->unit;
-  RulerInfo *ruler_info = static_cast<RulerInfo *>(gz->parent_gzgroup->customdata);
-  RulerItem *ruler_item = reinterpret_cast<RulerItem *>(gz);
-  ARegion *region = ruler_info->region;
-  RegionView3D *rv3d = static_cast<RegionView3D *>(region->regiondata);
+  const Scene &scene = *CTX_data_scene(C);
+  const UnitSettings &unit = scene.unit;
+  RulerInfo &ruler_info = *static_cast<RulerInfo *>(gz.parent_gzgroup->customdata);
+  RulerItem &ruler_item = reinterpret_cast<RulerItem &>(gz);
+  ARegion &region = *ruler_info.region;
+  const RegionView3D &rv3d = *static_cast<RegionView3D *>(region.regiondata);
   const float cap_size = 4.0f * UI_SCALE_FAC;
   const float bg_margin = 4.0f * UI_SCALE_FAC;
   const float arc_size = 64.0f * UI_SCALE_FAC;
@@ -720,7 +720,7 @@ static void gizmo_ruler_draw(const bContext *C, wmGizmo *gz)
     copy_v3_fl(color_back, 0.0f);
   }
 
-  const bool is_act = (ruler_info->item_active == ruler_item);
+  const bool is_act = (ruler_info.item_active == &ruler_item);
   float2 dir_ruler;
   float3x2 co_ss;
   bool proj_ok[3];
@@ -729,7 +729,7 @@ static void gizmo_ruler_draw(const bContext *C, wmGizmo *gz)
   /* Check if each corner is behind the near plane. If it is, we do not draw certain lines. */
   for (j = 0; j < 3; j++) {
     eV3DProjStatus status = ED_view3d_project_float_global(
-        region, ruler_item->co[j], co_ss[j], V3D_PROJ_TEST_CLIP_NEAR);
+        region, ruler_item.co[j], co_ss[j], V3D_PROJ_TEST_CLIP_NEAR);
     proj_ok[j] = (status == V3D_PROJ_RET_OK);
   }
 
@@ -737,15 +737,15 @@ static void gizmo_ruler_draw(const bContext *C, wmGizmo *gz)
 
   GPU_matrix_push_projection();
   GPU_matrix_push();
-  GPU_matrix_projection_set(rv3d->winmat);
-  GPU_matrix_set(rv3d->viewmat);
+  GPU_matrix_projection_set(rv3d.winmat);
+  GPU_matrix_set(rv3d.viewmat);
 
   GPU_blend(GPU_BLEND_ALPHA);
 
   const uint shdr_pos_3d = GPU_vertformat_attr_add(
       immVertexFormat(), "pos", gpu::VertAttrType::SFLOAT_32_32_32);
 
-  if (ruler_item->flag & RULERITEM_USE_ANGLE) {
+  if (ruler_item.flag & RULERITEM_USE_ANGLE) {
     immBindBuiltinProgram(GPU_SHADER_3D_LINE_DASHED_UNIFORM_COLOR);
 
     float4 viewport_size(0.0f);
@@ -761,9 +761,9 @@ static void gizmo_ruler_draw(const bContext *C, wmGizmo *gz)
 
     immBegin(GPU_PRIM_LINE_STRIP, 3);
 
-    immVertex3fv(shdr_pos_3d, ruler_item->co[0]);
-    immVertex3fv(shdr_pos_3d, ruler_item->co[1]);
-    immVertex3fv(shdr_pos_3d, ruler_item->co[2]);
+    immVertex3fv(shdr_pos_3d, ruler_item.co[0]);
+    immVertex3fv(shdr_pos_3d, ruler_item.co[1]);
+    immVertex3fv(shdr_pos_3d, ruler_item.co[2]);
 
     immEnd();
 
@@ -781,13 +781,13 @@ static void gizmo_ruler_draw(const bContext *C, wmGizmo *gz)
       float4 quat;
       float3 axis;
       float angle;
-      const float px_scale = (ED_view3d_pixel_size_no_ui_scale(rv3d, ruler_item->co[1]) *
+      const float px_scale = (ED_view3d_pixel_size_no_ui_scale(rv3d, ruler_item.co[1]) *
                               std::min({arc_size,
                                         math::distance(co_ss[0], co_ss[1]) / 2.0f,
                                         math::distance(co_ss[2], co_ss[1]) / 2.0f}));
 
-      dir_a = math::normalize(ruler_item->co[0] - ruler_item->co[1]);
-      dir_b = math::normalize(ruler_item->co[2] - ruler_item->co[1]);
+      dir_a = math::normalize(ruler_item.co[0] - ruler_item.co[1]);
+      dir_b = math::normalize(ruler_item.co[2] - ruler_item.co[1]);
       axis = math::cross(dir_a, dir_b);
       angle = angle_normalized_v3v3(dir_a, dir_b);
 
@@ -800,7 +800,7 @@ static void gizmo_ruler_draw(const bContext *C, wmGizmo *gz)
       immBegin(GPU_PRIM_LINE_STRIP, arc_steps + 1);
 
       for (j = 0; j <= arc_steps; j++) {
-        ar_coord = ruler_item->co[1] + dir_tmp * px_scale;
+        ar_coord = ruler_item.co[1] + dir_tmp * px_scale;
         mul_qt_v3(quat, dir_tmp);
 
         immVertex3fv(shdr_pos_3d, ar_coord);
@@ -827,8 +827,8 @@ static void gizmo_ruler_draw(const bContext *C, wmGizmo *gz)
 
     immBegin(GPU_PRIM_LINES, 2);
 
-    immVertex3fv(shdr_pos_3d, ruler_item->co[0]);
-    immVertex3fv(shdr_pos_3d, ruler_item->co[2]);
+    immVertex3fv(shdr_pos_3d, ruler_item.co[0]);
+    immVertex3fv(shdr_pos_3d, ruler_item.co[2]);
 
     immEnd();
 
@@ -843,7 +843,7 @@ static void gizmo_ruler_draw(const bContext *C, wmGizmo *gz)
   const uint shdr_pos_2d = GPU_vertformat_attr_add(
       immVertexFormat(), "pos", gpu::VertAttrType::SFLOAT_32_32);
 
-  if (ruler_item->flag & RULERITEM_USE_ANGLE) {
+  if (ruler_item.flag & RULERITEM_USE_ANGLE) {
     immBindBuiltinProgram(GPU_SHADER_3D_UNIFORM_COLOR);
     /* capping */
     {
@@ -857,7 +857,7 @@ static void gizmo_ruler_draw(const bContext *C, wmGizmo *gz)
 
       GPU_blend(GPU_BLEND_ALPHA);
 
-      if (proj_ok[1] && is_act && (ruler_item->flag & RULERITEM_USE_ANGLE_ACTIVE)) {
+      if (proj_ok[1] && is_act && (ruler_item.flag & RULERITEM_USE_ANGLE_ACTIVE)) {
         GPU_line_width(3.0f);
         immUniformColor3fv(color_act);
         immBegin(GPU_PRIM_LINES, 4);
@@ -1044,16 +1044,16 @@ static void gizmo_ruler_draw(const bContext *C, wmGizmo *gz)
   GPU_matrix_pop_projection();
 }
 
-static int gizmo_ruler_test_select(bContext * /*C*/, wmGizmo *gz, const int mval[2])
+static int gizmo_ruler_test_select(bContext * /*C*/, wmGizmo &gz, const int mval[2])
 {
-  RulerItem *ruler_item_pick = reinterpret_cast<RulerItem *>(gz);
+  RulerItem &ruler_item_pick = reinterpret_cast<RulerItem &>(gz);
   const float mval_fl[2] = {float(mval[0]), float(mval[1])};
   int co_index;
 
   /* select and drag */
-  if (view3d_ruler_pick(gz->parent_gzgroup, ruler_item_pick, mval_fl, &co_index)) {
+  if (view3d_ruler_pick(*gz.parent_gzgroup, ruler_item_pick, mval_fl, co_index)) {
     if (co_index == -1) {
-      if ((ruler_item_pick->flag & RULERITEM_USE_ANGLE) == 0) {
+      if ((ruler_item_pick.flag & RULERITEM_USE_ANGLE) == 0) {
         return PART_LINE;
       }
     }
@@ -1071,36 +1071,36 @@ static wmOperatorStatus gizmo_ruler_modal(bContext *C,
 {
   bool do_draw = false;
   wmOperatorStatus exit_code = OPERATOR_RUNNING_MODAL;
-  RulerInfo *ruler_info = static_cast<RulerInfo *>(gz->parent_gzgroup->customdata);
+  RulerInfo &ruler_info = *static_cast<RulerInfo *>(gz->parent_gzgroup->customdata);
   RulerItem *ruler_item = reinterpret_cast<RulerItem *>(gz);
-  ARegion *region = CTX_wm_region(C);
+  ARegion *region = CTX_wm_region(*C);
   bool do_cursor_update = (event->val == KM_RELEASE) || (event->type == MOUSEMOVE);
 
-  ruler_info->region = region;
+  ruler_info.region = region;
 
 #ifdef USE_AXIS_CONSTRAINTS
   if ((event->val == KM_PRESS) && ELEM(event->type, EVT_XKEY, EVT_YKEY, EVT_ZKEY)) {
     /* Go to Mode 1 if a new axis is selected. */
-    if (event->type == EVT_XKEY && ruler_info->constrain_axis != CONSTRAIN_AXIS_X) {
-      ruler_info->constrain_axis = CONSTRAIN_AXIS_X;
-      ruler_info->constrain_mode = CONSTRAIN_MODE_1;
+    if (event->type == EVT_XKEY && ruler_info.constrain_axis != CONSTRAIN_AXIS_X) {
+      ruler_info.constrain_axis = CONSTRAIN_AXIS_X;
+      ruler_info.constrain_mode = CONSTRAIN_MODE_1;
     }
-    else if (event->type == EVT_YKEY && ruler_info->constrain_axis != CONSTRAIN_AXIS_Y) {
-      ruler_info->constrain_axis = CONSTRAIN_AXIS_Y;
-      ruler_info->constrain_mode = CONSTRAIN_MODE_1;
+    else if (event->type == EVT_YKEY && ruler_info.constrain_axis != CONSTRAIN_AXIS_Y) {
+      ruler_info.constrain_axis = CONSTRAIN_AXIS_Y;
+      ruler_info.constrain_mode = CONSTRAIN_MODE_1;
     }
-    else if (event->type == EVT_ZKEY && ruler_info->constrain_axis != CONSTRAIN_AXIS_Z) {
-      ruler_info->constrain_axis = CONSTRAIN_AXIS_Z;
-      ruler_info->constrain_mode = CONSTRAIN_MODE_1;
+    else if (event->type == EVT_ZKEY && ruler_info.constrain_axis != CONSTRAIN_AXIS_Z) {
+      ruler_info.constrain_axis = CONSTRAIN_AXIS_Z;
+      ruler_info.constrain_mode = CONSTRAIN_MODE_1;
     }
     else {
       /* Cycle to the next mode if the same key is pressed again. */
-      if (ruler_info->constrain_mode != CONSTRAIN_MODE_2) {
-        ruler_info->constrain_mode++;
+      if (ruler_info.constrain_mode != CONSTRAIN_MODE_2) {
+        ruler_info.constrain_mode++;
       }
       else {
-        ruler_info->constrain_mode = CONSTRAIN_MODE_OFF;
-        ruler_info->constrain_axis = CONSTRAIN_AXIS_NONE;
+        ruler_info.constrain_mode = CONSTRAIN_MODE_OFF;
+        ruler_info.constrain_axis = CONSTRAIN_AXIS_NONE;
       }
     }
     do_cursor_update = true;
@@ -1112,17 +1112,17 @@ static wmOperatorStatus gizmo_ruler_modal(bContext *C,
 #else
   /* Ensure snap is up to date. */
   ED_gizmotypes_snap_3d_data_get(
-      C, ruler_info->snap_data.gizmo, nullptr, nullptr, nullptr, nullptr);
-  const bool do_snap = ED_gizmotypes_snap_3d_is_enabled(ruler_info->snap_data.gizmo);
+      C, ruler_info.snap_data.gizmo, nullptr, nullptr, nullptr, nullptr);
+  const bool do_snap = ED_gizmotypes_snap_3d_is_enabled(ruler_info.snap_data.gizmo);
 #endif
 
   const bool do_thickness = tweak_flag & WM_GIZMO_TWEAK_PRECISE;
-  if (ruler_info->drag_state_prev.do_thickness != do_thickness) {
+  if (ruler_info.drag_state_prev.do_thickness != do_thickness) {
     do_cursor_update = true;
   }
 
   if (do_cursor_update) {
-    if (ruler_info->state == RULER_STATE_DRAG) {
+    if (ruler_info.state == RULER_STATE_DRAG) {
       Depsgraph *depsgraph = CTX_data_ensure_evaluated_depsgraph(C);
       if (view3d_ruler_item_mousemove(
               C, depsgraph, ruler_info, ruler_item, event->mval, do_thickness, do_snap))
@@ -1132,7 +1132,7 @@ static wmOperatorStatus gizmo_ruler_modal(bContext *C,
     }
   }
 
-  ruler_info->drag_state_prev.do_thickness = do_thickness;
+  ruler_info.drag_state_prev.do_thickness = do_thickness;
 
   if (do_draw) {
     ED_region_tag_redraw_editor_overlays(region);
@@ -1140,30 +1140,30 @@ static wmOperatorStatus gizmo_ruler_modal(bContext *C,
   return exit_code;
 }
 
-static wmOperatorStatus gizmo_ruler_invoke(bContext *C, wmGizmo *gz, const wmEvent *event)
+static wmOperatorStatus gizmo_ruler_invoke(bContext *C, wmGizmo &gz, const wmEvent *event)
 {
-  wmGizmoGroup *gzgroup = gz->parent_gzgroup;
-  RulerInfo *ruler_info = static_cast<RulerInfo *>(gzgroup->customdata);
-  RulerItem *ruler_item_pick = reinterpret_cast<RulerItem *>(gz);
-  RulerInteraction *inter = MEM_new_zeroed<RulerInteraction>(__func__);
-  gz->interaction_data = inter;
+  wmGizmoGroup &gzgroup = *gz.parent_gzgroup;
+  RulerInfo &ruler_info = *static_cast<RulerInfo *>(gzgroup.customdata);
+  RulerItem &ruler_item_pick = reinterpret_cast<RulerItem &>(gz);
+  RulerInteraction &inter = *MEM_new_zeroed<RulerInteraction>(__func__);
+  gz.interaction_data = &inter;
 
-  ARegion *region = ruler_info->region;
+  const ARegion &region = *ruler_info.region;
 
   float mval_fl[2];
-  WM_event_drag_start_mval_fl(event, region, mval_fl);
+  WM_event_drag_start_mval_fl(*event, region, mval_fl);
 
 #ifdef USE_AXIS_CONSTRAINTS
-  ruler_info->constrain_axis = CONSTRAIN_AXIS_NONE;
-  ruler_info->constrain_mode = CONSTRAIN_MODE_OFF;
+  ruler_info.constrain_axis = CONSTRAIN_AXIS_NONE;
+  ruler_info.constrain_mode = CONSTRAIN_MODE_OFF;
 #endif
 
   /* select and drag */
-  if (gz->highlight_part == PART_LINE) {
-    if ((ruler_item_pick->flag & RULERITEM_USE_ANGLE) == 0) {
+  if (gz.highlight_part == PART_LINE) {
+    if ((ruler_item_pick.flag & RULERITEM_USE_ANGLE) == 0) {
       /* Add Center Point */
-      ruler_item_pick->flag |= RULERITEM_USE_ANGLE;
-      inter->co_index = 1;
+      ruler_item_pick.flag |= RULERITEM_USE_ANGLE;
+      inter.co_index = 1;
       ruler_state_set(ruler_info, RULER_STATE_DRAG);
 
       /* find the factor */
@@ -1171,69 +1171,66 @@ static wmOperatorStatus gizmo_ruler_invoke(bContext *C, wmGizmo *gz, const wmEve
         float2x2 co_ss;
         float fac;
 
-        ED_view3d_project_float_global(
-            region, ruler_item_pick->co[0], co_ss[0], V3D_PROJ_TEST_NOP);
-        ED_view3d_project_float_global(
-            region, ruler_item_pick->co[2], co_ss[1], V3D_PROJ_TEST_NOP);
+        ED_view3d_project_float_global(region, ruler_item_pick.co[0], co_ss[0], V3D_PROJ_TEST_NOP);
+        ED_view3d_project_float_global(region, ruler_item_pick.co[2], co_ss[1], V3D_PROJ_TEST_NOP);
 
         fac = line_point_factor_v2(mval_fl, co_ss[0], co_ss[1]);
         CLAMP(fac, 0.0f, 1.0f);
 
-        ruler_item_pick->co[1] = math::interpolate(
-            ruler_item_pick->co[0], ruler_item_pick->co[2], fac);
+        ruler_item_pick.co[1] = math::interpolate(
+            ruler_item_pick.co[0], ruler_item_pick.co[2], fac);
       }
 
       /* update the new location */
       Depsgraph *depsgraph = CTX_data_ensure_evaluated_depsgraph(C);
       view3d_ruler_item_mousemove(
-          C, depsgraph, ruler_info, ruler_item_pick, event->mval, false, false);
+          C, depsgraph, ruler_info, &ruler_item_pick, event->mval, false, false);
     }
   }
   else {
-    inter->co_index = gz->highlight_part;
+    inter.co_index = gz.highlight_part;
     ruler_state_set(ruler_info, RULER_STATE_DRAG);
 
     /* store the initial depth */
-    inter->drag_start_co = ruler_item_pick->co[inter->co_index];
+    inter.drag_start_co = ruler_item_pick.co[inter.co_index];
   }
 
-  if (inter->co_index == 1) {
-    ruler_item_pick->flag |= RULERITEM_USE_ANGLE_ACTIVE;
+  if (inter.co_index == 1) {
+    ruler_item_pick.flag |= RULERITEM_USE_ANGLE_ACTIVE;
   }
   else {
-    ruler_item_pick->flag &= ~RULERITEM_USE_ANGLE_ACTIVE;
+    ruler_item_pick.flag &= ~RULERITEM_USE_ANGLE_ACTIVE;
   }
 
   {
     /* Set Snap prev point. */
     float3 *prev_point;
     eSnapMode snap_type;
-    if (ruler_item_pick->flag & RULERITEM_USE_ANGLE) {
-      prev_point = (inter->co_index != 1) ? &ruler_item_pick->co[1] : nullptr;
-      snap_type = (inter->co_index != 1) ? ruler_item_pick->snap_type[1] : SCE_SNAP_TO_VERTEX;
+    if (ruler_item_pick.flag & RULERITEM_USE_ANGLE) {
+      prev_point = (inter.co_index != 1) ? &ruler_item_pick.co[1] : nullptr;
+      snap_type = (inter.co_index != 1) ? ruler_item_pick.snap_type[1] : SCE_SNAP_TO_VERTEX;
     }
-    else if (inter->co_index == 0) {
-      prev_point = &ruler_item_pick->co[2];
-      snap_type = ruler_item_pick->snap_type[2];
+    else if (inter.co_index == 0) {
+      prev_point = &ruler_item_pick.co[2];
+      snap_type = ruler_item_pick.snap_type[2];
     }
     else {
-      prev_point = &ruler_item_pick->co[0];
-      snap_type = ruler_item_pick->snap_type[2];
+      prev_point = &ruler_item_pick.co[0];
+      snap_type = ruler_item_pick.snap_type[2];
     }
 
     if (prev_point) {
       RNA_property_float_set_array(
-          ruler_info->snap_data.gizmo->ptr, ruler_info->snap_data.prop_prevpoint, *prev_point);
-      RNA_property_enum_set(ruler_info->snap_data.gizmo->ptr,
-                            ruler_info->snap_data.prop_snap_source_type,
-                            snap_type);
+          ruler_info.snap_data.gizmo->ptr, ruler_info.snap_data.prop_prevpoint, *prev_point);
+      RNA_property_enum_set(
+          ruler_info.snap_data.gizmo->ptr, ruler_info.snap_data.prop_snap_source_type, snap_type);
     }
     else {
-      RNA_property_unset(ruler_info->snap_data.gizmo->ptr, ruler_info->snap_data.prop_prevpoint);
+      RNA_property_unset(ruler_info.snap_data.gizmo->ptr, ruler_info.snap_data.prop_prevpoint);
     }
   }
 
-  ruler_info->item_active = ruler_item_pick;
+  ruler_info.item_active = &ruler_item_pick;
 
   /* Ensures there is a valid GPencil data in current scene. */
   view3d_ruler_gpencil_ensure(C);
@@ -1241,52 +1238,52 @@ static wmOperatorStatus gizmo_ruler_invoke(bContext *C, wmGizmo *gz, const wmEve
   return OPERATOR_RUNNING_MODAL;
 }
 
-static void gizmo_ruler_exit(bContext *C, wmGizmo *gz, const bool cancel)
+static void gizmo_ruler_exit(bContext *C, wmGizmo &gz, const bool cancel)
 {
-  wmGizmoGroup *gzgroup = gz->parent_gzgroup;
-  RulerInfo *ruler_info = static_cast<RulerInfo *>(gzgroup->customdata);
+  wmGizmoGroup &gzgroup = *gz.parent_gzgroup;
+  RulerInfo &ruler_info = *static_cast<RulerInfo *>(gzgroup.customdata);
 
   if (!cancel) {
-    if (ruler_info->state == RULER_STATE_DRAG) {
-      RNA_property_unset(ruler_info->snap_data.gizmo->ptr, ruler_info->snap_data.prop_prevpoint);
+    if (ruler_info.state == RULER_STATE_DRAG) {
+      RNA_property_unset(ruler_info.snap_data.gizmo->ptr, ruler_info.snap_data.prop_prevpoint);
       ruler_state_set(ruler_info, RULER_STATE_NORMAL);
     }
     /* We could convert only the current gizmo, for now just re-generate. */
     if (view3d_ruler_to_gpencil(C, gzgroup)) {
       /* For immediate update when a ruler annotation layer was added. */
-      WM_event_add_notifier(C, NC_GPENCIL | NA_EDITED, nullptr);
+      WM_event_add_notifier(*C, NC_GPENCIL | NA_EDITED, nullptr);
     }
   }
 
-  RulerInteraction *inter = static_cast<RulerInteraction *>(gz->interaction_data);
+  const RulerInteraction *inter = static_cast<RulerInteraction *>(gz.interaction_data);
   MEM_delete(inter);
-  gz->interaction_data = nullptr;
+  gz.interaction_data = nullptr;
 
   ruler_state_set(ruler_info, RULER_STATE_NORMAL);
 }
 
-static int gizmo_ruler_cursor_get(wmGizmo *gz)
+static int gizmo_ruler_cursor_get(wmGizmo &gz)
 {
-  if (gz->highlight_part == PART_LINE) {
+  if (gz.highlight_part == PART_LINE) {
     return WM_CURSOR_CROSS;
   }
   return WM_CURSOR_NSEW_SCROLL;
 }
 
-void VIEW3D_GT_ruler_item(wmGizmoType *gzt)
+void VIEW3D_GT_ruler_item(wmGizmoType &gzt)
 {
   /* identifiers */
-  gzt->idname = "VIEW3D_GT_ruler_item";
+  gzt.idname = "VIEW3D_GT_ruler_item";
 
   /* API callbacks. */
-  gzt->draw = gizmo_ruler_draw;
-  gzt->test_select = gizmo_ruler_test_select;
-  gzt->modal = gizmo_ruler_modal;
-  gzt->invoke = gizmo_ruler_invoke;
-  gzt->exit = gizmo_ruler_exit;
-  gzt->cursor_get = gizmo_ruler_cursor_get;
+  gzt.draw = gizmo_ruler_draw;
+  gzt.test_select = gizmo_ruler_test_select;
+  gzt.modal = gizmo_ruler_modal;
+  gzt.invoke = gizmo_ruler_invoke;
+  gzt.exit = gizmo_ruler_exit;
+  gzt.cursor_get = gizmo_ruler_cursor_get;
 
-  gzt->struct_size = sizeof(RulerItem);
+  gzt.struct_size = sizeof(RulerItem);
 }
 
 /** \} */
@@ -1295,57 +1292,57 @@ void VIEW3D_GT_ruler_item(wmGizmoType *gzt)
 /** \name Ruler Gizmo Group
  * \{ */
 
-static void WIDGETGROUP_ruler_setup(const bContext *C, wmGizmoGroup *gzgroup)
+static void WIDGETGROUP_ruler_setup(const bContext *C, wmGizmoGroup &gzgroup)
 {
-  RulerInfo *ruler_info = MEM_new_zeroed<RulerInfo>(__func__);
+  RulerInfo &ruler_info = *MEM_new_zeroed<RulerInfo>(__func__);
 
   wmGizmo *gizmo;
   {
     /* The gizmo snap has to be the first gizmo. */
     const wmGizmoType *gzt_snap;
     gzt_snap = WM_gizmotype_find("GIZMO_GT_snap_3d", true);
-    gizmo = WM_gizmo_new_ptr(gzt_snap, gzgroup, nullptr);
+    gizmo = WM_gizmo_new_ptr(*gzt_snap, gzgroup, nullptr);
 
     ED_gizmotypes_snap_3d_flag_set(gizmo, V3D_SNAPCURSOR_SNAP_EDIT_GEOM_CAGE);
-    WM_gizmo_set_color(gizmo, float4(1.0f));
+    WM_gizmo_set_color(*gizmo, float4(1.0f));
 
-    wmOperatorType *ot = WM_operatortype_find("VIEW3D_OT_ruler_add", true);
-    WM_gizmo_operator_set(gizmo, 0, ot, nullptr);
+    wmOperatorType &ot = *WM_operatortype_find("VIEW3D_OT_ruler_add", true);
+    WM_gizmo_operator_set(*gizmo, 0, ot, nullptr);
   }
 
   if (view3d_ruler_from_gpencil(C, gzgroup)) {
     /* nop */
   }
 
-  wmWindowManager *wm = CTX_wm_manager(C);
-  wmWindow *win = CTX_wm_window(C);
-  ScrArea *area = CTX_wm_area(C);
-  ARegion *region = CTX_wm_region(C);
+  wmWindowManager *wm = CTX_wm_manager(*C);
+  wmWindow *win = CTX_wm_window(*C);
+  ScrArea *area = CTX_wm_area(*C);
+  ARegion *region = CTX_wm_region(*C);
 
-  ruler_info->wm = wm;
-  ruler_info->win = win;
-  ruler_info->area = area;
-  ruler_info->region = region;
-  ruler_info->snap_data.gizmo = gizmo;
-  ruler_info->snap_data.prop_prevpoint = RNA_struct_find_property(gizmo->ptr, "prev_point");
-  ruler_info->snap_data.prop_snap_source_type = RNA_struct_find_property(gizmo->ptr,
-                                                                         "snap_source_type");
+  ruler_info.wm = wm;
+  ruler_info.win = win;
+  ruler_info.area = area;
+  ruler_info.region = region;
+  ruler_info.snap_data.gizmo = gizmo;
+  ruler_info.snap_data.prop_prevpoint = RNA_struct_find_property(gizmo->ptr, "prev_point");
+  ruler_info.snap_data.prop_snap_source_type = RNA_struct_find_property(gizmo->ptr,
+                                                                        "snap_source_type");
 
-  gzgroup->customdata = ruler_info;
+  gzgroup.customdata = &ruler_info;
 }
 
-void VIEW3D_GGT_ruler(wmGizmoGroupType *gzgt)
+void VIEW3D_GGT_ruler(wmGizmoGroupType &gzgt)
 {
-  gzgt->name = "Ruler Widgets";
-  gzgt->idname = view3d_gzgt_ruler_id;
+  gzgt.name = "Ruler Widgets";
+  gzgt.idname = view3d_gzgt_ruler_id;
 
-  gzgt->flag |= WM_GIZMOGROUPTYPE_3D | WM_GIZMOGROUPTYPE_SCALE | WM_GIZMOGROUPTYPE_DRAW_MODAL_ALL;
+  gzgt.flag |= WM_GIZMOGROUPTYPE_3D | WM_GIZMOGROUPTYPE_SCALE | WM_GIZMOGROUPTYPE_DRAW_MODAL_ALL;
 
-  gzgt->gzmap_params.spaceid = SPACE_VIEW3D;
-  gzgt->gzmap_params.regionid = RGN_TYPE_WINDOW;
+  gzgt.gzmap_params.spaceid = SPACE_VIEW3D;
+  gzgt.gzmap_params.regionid = RGN_TYPE_WINDOW;
 
-  gzgt->poll = ED_gizmo_poll_or_unlink_delayed_from_tool;
-  gzgt->setup = WIDGETGROUP_ruler_setup;
+  gzgt.poll = ED_gizmo_poll_or_unlink_delayed_from_tool;
+  gzgt.setup = WIDGETGROUP_ruler_setup;
 }
 
 /** \} */
@@ -1356,9 +1353,9 @@ void VIEW3D_GGT_ruler(wmGizmoGroupType *gzgt)
 
 static bool view3d_ruler_poll(bContext *C)
 {
-  bToolRef_Runtime *tref_rt = WM_toolsystem_runtime_from_context(C);
+  const bToolRef_Runtime *tref_rt = WM_toolsystem_runtime_from_context(*C);
   if ((tref_rt == nullptr) || !STREQ(view3d_gzgt_ruler_id, tref_rt->gizmo_group) ||
-      CTX_wm_region_view3d(C) == nullptr)
+      CTX_wm_region_view3d(*C) == nullptr)
   {
     return false;
   }
@@ -1367,56 +1364,55 @@ static bool view3d_ruler_poll(bContext *C)
 
 static wmOperatorStatus view3d_ruler_add_invoke(bContext *C, wmOperator *op, const wmEvent *event)
 {
-  ARegion *region = CTX_wm_region(C);
-  View3D *v3d = CTX_wm_view3d(C);
+  ARegion *region = CTX_wm_region(*C);
+  const View3D &v3d = *CTX_wm_view3d(*C);
 
-  if (v3d->gizmo_flag & (V3D_GIZMO_HIDE | V3D_GIZMO_HIDE_TOOL)) {
+  if (v3d.gizmo_flag & (V3D_GIZMO_HIDE | V3D_GIZMO_HIDE_TOOL)) {
     BKE_report(op->reports, RPT_WARNING, "Gizmos hidden in this view");
     return OPERATOR_CANCELLED;
   }
 
   wmGizmoMap *gzmap = region->runtime->gizmo_map;
-  wmGizmoGroup *gzgroup = WM_gizmomap_group_find(gzmap, view3d_gzgt_ruler_id);
+  wmGizmoGroup &gzgroup = *WM_gizmomap_group_find(gzmap, view3d_gzgt_ruler_id);
 
   if (!gizmo_ruler_check_for_operator(gzgroup)) {
     return OPERATOR_CANCELLED;
   }
 
   int mval[2];
-  WM_event_drag_start_mval(event, region, mval);
+  WM_event_drag_start_mval(*event, *region, mval);
 
   /* Create new line */
   RulerItem *ruler_item;
-  ruler_item = ruler_item_add(gzgroup);
+  ruler_item = &ruler_item_add(gzgroup);
 
   /* This is a little weak, but there is no real good way to tweak directly. */
-  WM_gizmo_highlight_set(gzmap, &ruler_item->gz);
+  WM_gizmo_highlight_set(*gzmap, &ruler_item->gz);
   const wmOperatorStatus status = WM_operator_name_call(
       C, "GIZMOGROUP_OT_gizmo_tweak", wm::OpCallContext::InvokeRegionWin, nullptr, event);
   if (status == OPERATOR_RUNNING_MODAL) {
-    RulerInfo *ruler_info = static_cast<RulerInfo *>(gzgroup->customdata);
-    RulerInteraction *inter = static_cast<RulerInteraction *>(ruler_item->gz.interaction_data);
+    RulerInfo &ruler_info = *static_cast<RulerInfo *>(gzgroup.customdata);
+    RulerInteraction &inter = *static_cast<RulerInteraction *>(ruler_item->gz.interaction_data);
     Depsgraph *depsgraph = CTX_data_ensure_evaluated_depsgraph(C);
-    inter->co_index = 0;
+    inter.co_index = 0;
 
 #ifndef USE_SNAP_DETECT_FROM_KEYMAP_HACK
     /* Snap the first point added, not essential but handy. */
     const bool do_snap = true;
 #else
-    const bool do_snap = ED_gizmotypes_snap_3d_is_enabled(ruler_info->snap_data.gizmo);
+    const bool do_snap = ED_gizmotypes_snap_3d_is_enabled(ruler_info.snap_data.gizmo);
 #endif
 
     view3d_ruler_item_mousemove(C, depsgraph, ruler_info, ruler_item, mval, false, do_snap);
-    copy_v3_v3(inter->drag_start_co, ruler_item->co[inter->co_index]);
-    RNA_property_float_set_array(ruler_info->snap_data.gizmo->ptr,
-                                 ruler_info->snap_data.prop_prevpoint,
-                                 inter->drag_start_co);
-    RNA_property_enum_set(ruler_info->snap_data.gizmo->ptr,
-                          ruler_info->snap_data.prop_snap_source_type,
-                          ruler_item->snap_type[inter->co_index]);
+    copy_v3_v3(inter.drag_start_co, ruler_item->co[inter.co_index]);
+    RNA_property_float_set_array(
+        ruler_info.snap_data.gizmo->ptr, ruler_info.snap_data.prop_prevpoint, inter.drag_start_co);
+    RNA_property_enum_set(ruler_info.snap_data.gizmo->ptr,
+                          ruler_info.snap_data.prop_snap_source_type,
+                          ruler_item->snap_type[inter.co_index]);
 
     copy_v3_v3(ruler_item->co[2], ruler_item->co[0]);
-    ruler_item->gz.highlight_part = inter->co_index = 2;
+    ruler_item->gz.highlight_part = inter.co_index = 2;
   }
   return OPERATOR_FINISHED;
 }
@@ -1445,10 +1441,10 @@ static wmOperatorStatus view3d_ruler_remove_invoke(bContext *C,
                                                    wmOperator *op,
                                                    const wmEvent * /*event*/)
 {
-  ARegion *region = CTX_wm_region(C);
-  View3D *v3d = CTX_wm_view3d(C);
+  ARegion *region = CTX_wm_region(*C);
+  const View3D &v3d = *CTX_wm_view3d(*C);
 
-  if (v3d->gizmo_flag & (V3D_GIZMO_HIDE | V3D_GIZMO_HIDE_TOOL)) {
+  if (v3d.gizmo_flag & (V3D_GIZMO_HIDE | V3D_GIZMO_HIDE_TOOL)) {
     BKE_report(op->reports, RPT_WARNING, "Gizmos hidden in this view");
     return OPERATOR_PASS_THROUGH;
   }
@@ -1456,24 +1452,24 @@ static wmOperatorStatus view3d_ruler_remove_invoke(bContext *C,
   wmGizmoMap *gzmap = region->runtime->gizmo_map;
   wmGizmoGroup *gzgroup = WM_gizmomap_group_find(gzmap, view3d_gzgt_ruler_id);
   if (gzgroup) {
-    if (!gizmo_ruler_check_for_operator(gzgroup)) {
+    if (!gizmo_ruler_check_for_operator(*gzgroup)) {
       return OPERATOR_CANCELLED;
     }
-    RulerInfo *ruler_info = static_cast<RulerInfo *>(gzgroup->customdata);
-    if (ruler_info->item_active) {
-      RulerItem *ruler_item = ruler_info->item_active;
-      if ((ruler_item->flag & RULERITEM_USE_ANGLE) &&
-          (ruler_item->flag & RULERITEM_USE_ANGLE_ACTIVE))
+    RulerInfo &ruler_info = *static_cast<RulerInfo *>(gzgroup->customdata);
+    if (ruler_info.item_active) {
+      RulerItem &ruler_item = *ruler_info.item_active;
+      if ((ruler_item.flag & RULERITEM_USE_ANGLE) &&
+          (ruler_item.flag & RULERITEM_USE_ANGLE_ACTIVE))
       {
-        ruler_item->flag &= ~(RULERITEM_USE_ANGLE | RULERITEM_USE_ANGLE_ACTIVE);
+        ruler_item.flag &= ~(RULERITEM_USE_ANGLE | RULERITEM_USE_ANGLE_ACTIVE);
       }
       else {
-        ruler_item_remove(C, gzgroup, ruler_item);
+        ruler_item_remove(C, *gzgroup, ruler_item);
       }
 
       /* Update the annotation layer. */
       view3d_ruler_gpencil_ensure(C);
-      view3d_ruler_to_gpencil(C, gzgroup);
+      view3d_ruler_to_gpencil(C, *gzgroup);
 
       ED_region_tag_redraw_editor_overlays(region);
       return OPERATOR_FINISHED;

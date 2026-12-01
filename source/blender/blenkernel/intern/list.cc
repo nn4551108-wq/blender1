@@ -16,10 +16,10 @@ namespace blender::bke {
 /** Create array data that owns the array's buffer. */
 static GList::ArrayData array_data_from_garray(GArray<> array)
 {
-  auto *sharing_info = new ImplicitSharedValue<GArray<>>(std::move(array));
+  const auto &sharing_info = *new ImplicitSharedValue<GArray<>>(std::move(array));
   GList::ArrayData data;
-  data.data = sharing_info->data.data();
-  data.sharing_info = ImplicitSharingPtr<>(sharing_info);
+  data.data = sharing_info.data.data();
+  data.sharing_info = ImplicitSharingPtr<>(&sharing_info);
   return data;
 }
 
@@ -59,10 +59,10 @@ GList::SingleData GList::SingleData::ForValue(const GPointer &value)
   /* Use an array with a single element to store the value. */
   GArray<> array(type, 1, NoInitialization());
   type.copy_construct(value.get(), array.data());
-  auto *sharing_info = new ImplicitSharedValue<GArray<>>(std::move(array));
+  const auto &sharing_info = *new ImplicitSharedValue<GArray<>>(std::move(array));
   GList::SingleData data;
-  data.value = sharing_info->data.data();
-  data.sharing_info = ImplicitSharingPtr<>(sharing_info);
+  data.value = sharing_info.data.data();
+  data.sharing_info = ImplicitSharingPtr<>(&sharing_info);
   return data;
 }
 

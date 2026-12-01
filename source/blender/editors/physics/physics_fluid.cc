@@ -82,60 +82,60 @@ struct FluidJob {
   int *pause_frame;
 };
 
-static inline bool fluid_is_bake_all(FluidJob *job)
+static inline bool fluid_is_bake_all(const FluidJob &job)
 {
-  return STREQ(job->type, FLUID_JOB_BAKE_ALL);
+  return STREQ(job.type, FLUID_JOB_BAKE_ALL);
 }
-static inline bool fluid_is_bake_data(FluidJob *job)
+static inline bool fluid_is_bake_data(const FluidJob &job)
 {
-  return STREQ(job->type, FLUID_JOB_BAKE_DATA);
+  return STREQ(job.type, FLUID_JOB_BAKE_DATA);
 }
-static inline bool fluid_is_bake_noise(FluidJob *job)
+static inline bool fluid_is_bake_noise(const FluidJob &job)
 {
-  return STREQ(job->type, FLUID_JOB_BAKE_NOISE);
+  return STREQ(job.type, FLUID_JOB_BAKE_NOISE);
 }
-static inline bool fluid_is_bake_mesh(FluidJob *job)
+static inline bool fluid_is_bake_mesh(const FluidJob &job)
 {
-  return STREQ(job->type, FLUID_JOB_BAKE_MESH);
+  return STREQ(job.type, FLUID_JOB_BAKE_MESH);
 }
-static inline bool fluid_is_bake_particle(FluidJob *job)
+static inline bool fluid_is_bake_particle(const FluidJob &job)
 {
-  return STREQ(job->type, FLUID_JOB_BAKE_PARTICLES);
+  return STREQ(job.type, FLUID_JOB_BAKE_PARTICLES);
 }
-static inline bool fluid_is_bake_guiding(FluidJob *job)
+static inline bool fluid_is_bake_guiding(const FluidJob &job)
 {
-  return STREQ(job->type, FLUID_JOB_BAKE_GUIDES);
+  return STREQ(job.type, FLUID_JOB_BAKE_GUIDES);
 }
-static inline bool fluid_is_free_all(FluidJob *job)
+static inline bool fluid_is_free_all(const FluidJob &job)
 {
-  return STREQ(job->type, FLUID_JOB_FREE_ALL);
+  return STREQ(job.type, FLUID_JOB_FREE_ALL);
 }
-static inline bool fluid_is_free_data(FluidJob *job)
+static inline bool fluid_is_free_data(const FluidJob &job)
 {
-  return STREQ(job->type, FLUID_JOB_FREE_DATA);
+  return STREQ(job.type, FLUID_JOB_FREE_DATA);
 }
-static inline bool fluid_is_free_noise(FluidJob *job)
+static inline bool fluid_is_free_noise(const FluidJob &job)
 {
-  return STREQ(job->type, FLUID_JOB_FREE_NOISE);
+  return STREQ(job.type, FLUID_JOB_FREE_NOISE);
 }
-static inline bool fluid_is_free_mesh(FluidJob *job)
+static inline bool fluid_is_free_mesh(const FluidJob &job)
 {
-  return STREQ(job->type, FLUID_JOB_FREE_MESH);
+  return STREQ(job.type, FLUID_JOB_FREE_MESH);
 }
-static inline bool fluid_is_free_particles(FluidJob *job)
+static inline bool fluid_is_free_particles(const FluidJob &job)
 {
-  return STREQ(job->type, FLUID_JOB_FREE_PARTICLES);
+  return STREQ(job.type, FLUID_JOB_FREE_PARTICLES);
 }
-static inline bool fluid_is_free_guiding(FluidJob *job)
+static inline bool fluid_is_free_guiding(const FluidJob &job)
 {
-  return STREQ(job->type, FLUID_JOB_FREE_GUIDES);
+  return STREQ(job.type, FLUID_JOB_FREE_GUIDES);
 }
 
-static bool fluid_job_init(bContext *C, FluidJob *job, wmOperator *op, MutableCStr error_msg)
+static bool fluid_job_init(const bContext *C, FluidJob *job, wmOperator *op, MutableCStr error_msg)
 {
   FluidModifierData *fmd = nullptr;
-  FluidDomainSettings *fds;
-  Object *ob = ed::object::context_active_object(C);
+  const FluidDomainSettings *fds;
+  Object &ob = *ed::object::context_active_object(C);
 
   fmd = reinterpret_cast<FluidModifierData *>(BKE_modifiers_findby_type(ob, eModifierType_Fluid));
   if (!fmd) {
@@ -157,7 +157,7 @@ static bool fluid_job_init(bContext *C, FluidJob *job, wmOperator *op, MutableCS
   job->bmain = CTX_data_main(C);
   job->scene = CTX_data_scene(C);
   job->depsgraph = CTX_data_depsgraph_pointer(C);
-  job->ob = ob;
+  job->ob = &ob;
   job->fmd = fmd;
   job->type = op->type->idname;
   job->name = op->type->name;
@@ -165,27 +165,27 @@ static bool fluid_job_init(bContext *C, FluidJob *job, wmOperator *op, MutableCS
   return true;
 }
 
-static bool fluid_validate_paths(FluidJob *job, ReportList *reports)
+static bool fluid_validate_paths(FluidJob &job, ReportList *reports)
 {
-  FluidDomainSettings *fds = job->fmd->domain;
+  FluidDomainSettings &fds = *job.fmd->domain;
   char temp_dir[FILE_MAX];
   temp_dir[0] = '\0';
   bool is_relative = false;
 
-  const char *relbase = BKE_modifier_path_relbase(job->bmain, job->ob);
+  const char *relbase = BKE_modifier_path_relbase(job.bmain, job.ob);
 
   /* We do not accept empty paths, they can end in random places silently, see #51176. */
-  if (fds->cache_directory[0] == '\0') {
+  if (fds.cache_directory[0] == '\0') {
     char cache_name[64];
     BKE_fluid_cache_new_name_for_current_session(cache_name);
-    BKE_modifier_path_init(fds->cache_directory, cache_name);
+    BKE_modifier_path_init(fds.cache_directory, cache_name);
     BKE_reportf(reports,
                 RPT_WARNING,
                 "Fluid: Empty cache path, reset to default '%s'",
-                fds->cache_directory);
+                fds.cache_directory);
   }
 
-  BLI_strncpy(temp_dir, fds->cache_directory, FILE_MAXDIR);
+  BLI_strncpy(temp_dir, fds.cache_directory, FILE_MAXDIR);
   is_relative = BLI_path_abs(temp_dir, relbase);
 
   /* Ensure whole path exists */
@@ -196,13 +196,13 @@ static bool fluid_validate_paths(FluidJob *job, ReportList *reports)
   if (!dir_exists) {
     char cache_name[64];
     BKE_fluid_cache_new_name_for_current_session(cache_name);
-    BKE_modifier_path_init(fds->cache_directory, cache_name);
+    BKE_modifier_path_init(fds.cache_directory, cache_name);
 
     BKE_reportf(reports,
                 RPT_ERROR,
                 "Fluid: Could not create cache directory '%s', reset to default '%s'",
                 temp_dir,
-                fds->cache_directory);
+                fds.cache_directory);
 
     /* Ensure whole path exists and is writable. */
     if (!BLI_dir_create_recursive(temp_dir)) {
@@ -214,7 +214,7 @@ static bool fluid_validate_paths(FluidJob *job, ReportList *reports)
       return false;
     }
     /* Copy final dir back into domain settings */
-    BLI_strncpy(fds->cache_directory, temp_dir, FILE_MAXDIR);
+    BLI_strncpy(fds.cache_directory, temp_dir, FILE_MAXDIR);
 
     return false;
   }
@@ -225,17 +225,17 @@ static bool fluid_validate_paths(FluidJob *job, ReportList *reports)
   }
 
   /* Copy final dir back into domain settings */
-  BLI_strncpy(fds->cache_directory, temp_dir, FILE_MAXDIR);
+  BLI_strncpy(fds.cache_directory, temp_dir, FILE_MAXDIR);
   return true;
 }
 
 static void fluid_job_free(void *customdata)
 {
-  FluidJob *job = static_cast<FluidJob *>(customdata);
+  const FluidJob *job = static_cast<FluidJob *>(customdata);
   MEM_delete(job);
 }
 
-static FluidJob *fluid_job_create(bContext *C, wmOperator *op)
+static FluidJob *fluid_job_create(const bContext *C, wmOperator *op)
 {
   FluidJob *job = MEM_new_uninitialized<FluidJob>("FluidJob");
   char error_msg[256] = "\0";
@@ -247,75 +247,75 @@ static FluidJob *fluid_job_create(bContext *C, wmOperator *op)
     fluid_job_free(job);
     return nullptr;
   }
-  if (!fluid_validate_paths(job, op->reports)) {
+  if (!fluid_validate_paths(*job, op->reports)) {
     fluid_job_free(job);
     return nullptr;
   }
-  WM_report_banners_cancel(job->bmain);
+  WM_report_banners_cancel(*job->bmain);
   return job;
 }
 
-static void fluid_bake_sequence(FluidJob *job)
+static void fluid_bake_sequence(FluidJob &job)
 {
-  FluidDomainSettings *fds = job->fmd->domain;
-  Scene *scene = job->scene;
+  FluidDomainSettings &fds = *job.fmd->domain;
+  Scene *scene = job.scene;
   int frame = 1, orig_frame;
   int frames;
   int *pause_frame = nullptr;
   bool is_first_frame;
 
-  frames = fds->cache_frame_end - fds->cache_frame_start + 1;
+  frames = fds.cache_frame_end - fds.cache_frame_start + 1;
 
   if (frames <= 0) {
-    STRNCPY_UTF8(fds->error, N_("No frames to bake"));
+    STRNCPY_UTF8(fds.error, N_("No frames to bake"));
     return;
   }
 
   /* Show progress bar. */
-  if (job->do_update) {
-    *(job->do_update) = true;
+  if (job.do_update) {
+    *(job.do_update) = true;
   }
 
   /* Get current pause frame (pointer) - depending on bake type. */
-  pause_frame = job->pause_frame;
+  pause_frame = job.pause_frame;
 
   /* Set frame to start point (depending on current pause frame value). */
   is_first_frame = ((*pause_frame) == 0);
-  frame = is_first_frame ? fds->cache_frame_start : (*pause_frame);
+  frame = is_first_frame ? fds.cache_frame_start : (*pause_frame);
 
   /* Save orig frame and update scene frame. */
   orig_frame = scene->r.cfra;
   scene->r.cfra = frame;
 
   /* Loop through selected frames. */
-  for (; frame <= fds->cache_frame_end; frame++) {
-    const float progress = (frame - fds->cache_frame_start) / float(frames);
+  for (; frame <= fds.cache_frame_end; frame++) {
+    const float progress = (frame - fds.cache_frame_start) / float(frames);
 
     /* Keep track of pause frame - needed to init future loop. */
     (*pause_frame) = frame;
 
     /* If user requested stop, quit baking. */
     if (G.is_break) {
-      job->success = 0;
+      job.success = 0;
       return;
     }
 
     /* Update progress bar. */
-    if (job->do_update) {
-      *(job->do_update) = true;
+    if (job.do_update) {
+      *(job.do_update) = true;
     }
-    if (job->progress) {
-      *(job->progress) = progress;
+    if (job.progress) {
+      *(job.progress) = progress;
     }
 
     scene->r.cfra = frame;
 
     /* Update animation system. */
-    ED_update_for_newframe(job->bmain, job->depsgraph);
+    ED_update_for_newframe(*job.bmain, job.depsgraph);
 
     /* If user requested stop, quit baking. */
     if (G.is_break) {
-      job->success = 0;
+      job.success = 0;
       return;
     }
   }
@@ -326,8 +326,8 @@ static void fluid_bake_sequence(FluidJob *job)
 
 static void fluid_bake_endjob(void *customdata)
 {
-  FluidJob *job = static_cast<FluidJob *>(customdata);
-  FluidDomainSettings *fds = job->fmd->domain;
+  FluidJob &job = *static_cast<FluidJob *>(customdata);
+  FluidDomainSettings *fds = job.fmd->domain;
 
   if (fluid_is_bake_noise(job) || fluid_is_bake_all(job)) {
     fds->cache_flag &= ~FLUID_DOMAIN_BAKING_NOISE;
@@ -354,50 +354,50 @@ static void fluid_bake_endjob(void *customdata)
     fds->cache_flag |= FLUID_DOMAIN_BAKED_DATA;
     fds->cache_flag &= ~FLUID_DOMAIN_OUTDATED_DATA;
   }
-  DEG_id_tag_update(&job->ob->id, ID_RECALC_GEOMETRY);
+  DEG_id_tag_update(&job.ob->id, ID_RECALC_GEOMETRY);
 
   G.is_rendering = false;
-  WM_locked_interface_set(G_MAIN->wm.first(), false);
+  WM_locked_interface_set(*G_MAIN->wm.first(), false);
 
   /* Bake was successful:
    * Report for ended bake and how long it took. */
-  if (job->success) {
+  if (job.success) {
     /* Show bake info. */
     WM_global_reportf(RPT_INFO,
                       "Fluid: %s complete (%.2fs)",
-                      CTX_RPT_(BLT_I18NCONTEXT_OPERATOR_DEFAULT, job->name),
-                      BLI_time_now_seconds() - job->start);
+                      CTX_RPT_(BLT_I18NCONTEXT_OPERATOR_DEFAULT, job.name),
+                      BLI_time_now_seconds() - job.start);
   }
   else {
     if (fds->error[0] != '\0') {
       WM_global_reportf(RPT_ERROR,
                         "Fluid: %s failed at frame %d: %s",
-                        CTX_RPT_(BLT_I18NCONTEXT_OPERATOR_DEFAULT, job->name),
-                        *job->pause_frame,
+                        CTX_RPT_(BLT_I18NCONTEXT_OPERATOR_DEFAULT, job.name),
+                        *job.pause_frame,
                         fds->error);
     }
     else { /* User canceled the bake. */
       WM_global_reportf(RPT_WARNING,
                         "Fluid: %s canceled at frame %d!",
-                        CTX_RPT_(BLT_I18NCONTEXT_OPERATOR_DEFAULT, job->name),
-                        *job->pause_frame);
+                        CTX_RPT_(BLT_I18NCONTEXT_OPERATOR_DEFAULT, job.name),
+                        *job.pause_frame);
     }
   }
 }
 
-static void fluid_bake_startjob(void *customdata, wmJobWorkerStatus *worker_status)
+static void fluid_bake_startjob(void *customdata, wmJobWorkerStatus &worker_status)
 {
-  FluidJob *job = static_cast<FluidJob *>(customdata);
-  FluidDomainSettings *fds = job->fmd->domain;
+  FluidJob &job = *static_cast<FluidJob *>(customdata);
+  FluidDomainSettings *fds = job.fmd->domain;
 
   char temp_dir[FILE_MAX];
-  const char *relbase = BKE_modifier_path_relbase_from_global(job->ob);
+  const char *relbase = BKE_modifier_path_relbase_from_global(job.ob);
 
-  job->stop = &worker_status->stop;
-  job->do_update = &worker_status->do_update;
-  job->progress = &worker_status->progress;
-  job->start = BLI_time_now_seconds();
-  job->success = 1;
+  job.stop = &worker_status.stop;
+  job.do_update = &worker_status.do_update;
+  job.progress = &worker_status.progress;
+  job.start = BLI_time_now_seconds();
+  job.success = 1;
 
   G.is_break = false;
   G.is_rendering = true;
@@ -409,7 +409,7 @@ static void fluid_bake_startjob(void *customdata, wmJobWorkerStatus *worker_stat
     BLI_dir_create_recursive(temp_dir); /* Create 'noise' subdir if it does not exist already */
     fds->cache_flag &= ~(FLUID_DOMAIN_BAKED_NOISE | FLUID_DOMAIN_OUTDATED_NOISE);
     fds->cache_flag |= FLUID_DOMAIN_BAKING_NOISE;
-    job->pause_frame = &fds->cache_frame_pause_noise;
+    job.pause_frame = &fds->cache_frame_pause_noise;
   }
   if (fluid_is_bake_mesh(job) || fluid_is_bake_all(job)) {
     BLI_path_join(temp_dir, fds->cache_directory, FLUID_DOMAIN_DIR_MESH);
@@ -417,7 +417,7 @@ static void fluid_bake_startjob(void *customdata, wmJobWorkerStatus *worker_stat
     BLI_dir_create_recursive(temp_dir); /* Create 'mesh' subdir if it does not exist already */
     fds->cache_flag &= ~(FLUID_DOMAIN_BAKED_MESH | FLUID_DOMAIN_OUTDATED_MESH);
     fds->cache_flag |= FLUID_DOMAIN_BAKING_MESH;
-    job->pause_frame = &fds->cache_frame_pause_mesh;
+    job.pause_frame = &fds->cache_frame_pause_mesh;
   }
   if (fluid_is_bake_particle(job) || fluid_is_bake_all(job)) {
     BLI_path_join(temp_dir, fds->cache_directory, FLUID_DOMAIN_DIR_PARTICLES);
@@ -428,7 +428,7 @@ static void fluid_bake_startjob(void *customdata, wmJobWorkerStatus *worker_stat
 
     fds->cache_flag &= ~(FLUID_DOMAIN_BAKED_PARTICLES | FLUID_DOMAIN_OUTDATED_PARTICLES);
     fds->cache_flag |= FLUID_DOMAIN_BAKING_PARTICLES;
-    job->pause_frame = &fds->cache_frame_pause_particles;
+    job.pause_frame = &fds->cache_frame_pause_particles;
   }
   if (fluid_is_bake_guiding(job) || fluid_is_bake_all(job)) {
     BLI_path_join(temp_dir, fds->cache_directory, FLUID_DOMAIN_DIR_GUIDE);
@@ -436,7 +436,7 @@ static void fluid_bake_startjob(void *customdata, wmJobWorkerStatus *worker_stat
     BLI_dir_create_recursive(temp_dir); /* Create 'guiding' subdir if it does not exist already */
     fds->cache_flag &= ~(FLUID_DOMAIN_BAKED_GUIDE | FLUID_DOMAIN_OUTDATED_GUIDE);
     fds->cache_flag |= FLUID_DOMAIN_BAKING_GUIDE;
-    job->pause_frame = &fds->cache_frame_pause_guide;
+    job.pause_frame = &fds->cache_frame_pause_guide;
   }
   if (fluid_is_bake_data(job) || fluid_is_bake_all(job)) {
     BLI_path_join(temp_dir, fds->cache_directory, FLUID_DOMAIN_DIR_CONFIG);
@@ -448,7 +448,7 @@ static void fluid_bake_startjob(void *customdata, wmJobWorkerStatus *worker_stat
     BLI_dir_create_recursive(temp_dir); /* Create 'data' subdir if it does not exist already */
     fds->cache_flag &= ~(FLUID_DOMAIN_BAKED_DATA | FLUID_DOMAIN_OUTDATED_DATA);
     fds->cache_flag |= FLUID_DOMAIN_BAKING_DATA;
-    job->pause_frame = &fds->cache_frame_pause_data;
+    job.pause_frame = &fds->cache_frame_pause_data;
 
     if (fds->flags & FLUID_DOMAIN_EXPORT_MANTA_SCRIPT) {
       BLI_path_join(temp_dir, fds->cache_directory, FLUID_DOMAIN_DIR_SCRIPT);
@@ -456,61 +456,61 @@ static void fluid_bake_startjob(void *customdata, wmJobWorkerStatus *worker_stat
       BLI_dir_create_recursive(temp_dir); /* Create 'script' subdir if it does not exist already */
     }
   }
-  DEG_id_tag_update(&job->ob->id, ID_RECALC_GEOMETRY);
+  DEG_id_tag_update(&job.ob->id, ID_RECALC_GEOMETRY);
 
   fluid_bake_sequence(job);
 
-  worker_status->do_update = true;
-  worker_status->stop = false;
+  worker_status.do_update = true;
+  worker_status.stop = false;
 }
 
 static void fluid_free_endjob(void *customdata)
 {
-  FluidJob *job = static_cast<FluidJob *>(customdata);
-  FluidDomainSettings *fds = job->fmd->domain;
+  FluidJob &job = *static_cast<FluidJob *>(customdata);
+  const FluidDomainSettings *fds = job.fmd->domain;
 
   G.is_rendering = false;
-  WM_locked_interface_set(G_MAIN->wm.first(), false);
+  WM_locked_interface_set(*G_MAIN->wm.first(), false);
 
   /* Reflect the now empty cache in the viewport too. */
-  DEG_id_tag_update(&job->ob->id, ID_RECALC_GEOMETRY);
+  DEG_id_tag_update(&job.ob->id, ID_RECALC_GEOMETRY);
 
   /* Free was successful:
    *  Report for ended free job and how long it took */
-  if (job->success) {
+  if (job.success) {
     /* Show free job info */
     WM_global_reportf(RPT_INFO,
                       "Fluid: %s complete (%.2fs)",
-                      CTX_RPT_(BLT_I18NCONTEXT_OPERATOR_DEFAULT, job->name),
-                      BLI_time_now_seconds() - job->start);
+                      CTX_RPT_(BLT_I18NCONTEXT_OPERATOR_DEFAULT, job.name),
+                      BLI_time_now_seconds() - job.start);
   }
   else {
     if (fds->error[0] != '\0') {
       WM_global_reportf(RPT_ERROR,
                         "Fluid: %s failed at frame %d: %s",
-                        CTX_RPT_(BLT_I18NCONTEXT_OPERATOR_DEFAULT, job->name),
-                        *job->pause_frame,
+                        CTX_RPT_(BLT_I18NCONTEXT_OPERATOR_DEFAULT, job.name),
+                        *job.pause_frame,
                         fds->error);
     }
     else { /* User canceled the free job */
       WM_global_reportf(RPT_WARNING,
                         "Fluid: %s canceled at frame %d!",
-                        CTX_RPT_(BLT_I18NCONTEXT_OPERATOR_DEFAULT, job->name),
-                        *job->pause_frame);
+                        CTX_RPT_(BLT_I18NCONTEXT_OPERATOR_DEFAULT, job.name),
+                        *job.pause_frame);
     }
   }
 }
 
-static void fluid_free_startjob(void *customdata, wmJobWorkerStatus *worker_status)
+static void fluid_free_startjob(void *customdata, wmJobWorkerStatus &worker_status)
 {
-  FluidJob *job = static_cast<FluidJob *>(customdata);
-  FluidDomainSettings *fds = job->fmd->domain;
+  FluidJob &job = *static_cast<FluidJob *>(customdata);
+  FluidDomainSettings *fds = job.fmd->domain;
 
-  job->stop = &worker_status->stop;
-  job->do_update = &worker_status->do_update;
-  job->progress = &worker_status->progress;
-  job->start = BLI_time_now_seconds();
-  job->success = 1;
+  job.stop = &worker_status.stop;
+  job.do_update = &worker_status.do_update;
+  job.progress = &worker_status.progress;
+  job.start = BLI_time_now_seconds();
+  job.success = 1;
 
   G.is_break = false;
   G.is_rendering = true;
@@ -537,17 +537,17 @@ static void fluid_free_startjob(void *customdata, wmJobWorkerStatus *worker_stat
                   FLUID_DOMAIN_OUTDATED_GUIDE);
   }
 #ifdef WITH_FLUID
-  BKE_fluid_cache_free(fds, job->ob, cache_map);
+  BKE_fluid_cache_free(*fds, job.ob, cache_map);
 #else
   UNUSED_VARS(fds);
   UNUSED_VARS(cache_map);
 #endif
 
-  worker_status->do_update = true;
-  worker_status->stop = false;
+  worker_status.do_update = true;
+  worker_status.stop = false;
 
   /* Update scene so that viewport shows freed up scene */
-  ED_update_for_newframe(job->bmain, job->depsgraph);
+  ED_update_for_newframe(*job.bmain, job.depsgraph);
 }
 
 /***************************** Operators ******************************/
@@ -560,7 +560,7 @@ static wmOperatorStatus fluid_bake_exec(bContext *C, wmOperator *op)
   }
 
   wmJobWorkerStatus worker_status = {};
-  fluid_bake_startjob(job, &worker_status);
+  fluid_bake_startjob(job, worker_status);
   fluid_bake_endjob(job);
   fluid_job_free(job);
 
@@ -574,8 +574,8 @@ static wmOperatorStatus fluid_bake_invoke(bContext *C, wmOperator *op, const wmE
     return OPERATOR_CANCELLED;
   }
 
-  wmJob *wm_job = WM_jobs_get(CTX_wm_manager(C),
-                              CTX_wm_window(C),
+  wmJob &wm_job = WM_jobs_get(CTX_wm_manager(*C),
+                              CTX_wm_window(*C),
                               CTX_data_scene(C),
                               "Baking fluid...",
                               WM_JOB_PROGRESS,
@@ -585,9 +585,9 @@ static wmOperatorStatus fluid_bake_invoke(bContext *C, wmOperator *op, const wmE
   WM_jobs_timer(wm_job, 0.01, NC_OBJECT | ND_MODIFIER, NC_OBJECT | ND_MODIFIER);
   WM_jobs_callbacks(wm_job, fluid_bake_startjob, nullptr, nullptr, fluid_bake_endjob);
 
-  WM_locked_interface_set_with_flags(CTX_wm_manager(C), REGION_DRAW_LOCK_BAKING);
+  WM_locked_interface_set_with_flags(*CTX_wm_manager(*C), REGION_DRAW_LOCK_BAKING);
 
-  WM_jobs_start(CTX_wm_manager(C), wm_job);
+  WM_jobs_start(CTX_wm_manager(*C), wm_job);
   WM_event_add_modal_handler(C, op);
 
   return OPERATOR_RUNNING_MODAL;
@@ -596,7 +596,7 @@ static wmOperatorStatus fluid_bake_invoke(bContext *C, wmOperator *op, const wmE
 static wmOperatorStatus fluid_bake_modal(bContext *C, wmOperator * /*op*/, const wmEvent *event)
 {
   /* No running blender, remove handler and pass through. */
-  if (!WM_jobs_has_running(CTX_wm_manager(C), CTX_data_scene(C), WM_JOB_TYPE_OBJECT_SIM_FLUID)) {
+  if (!WM_jobs_has_running(*CTX_wm_manager(*C), CTX_data_scene(C), WM_JOB_TYPE_OBJECT_SIM_FLUID)) {
     return OPERATOR_FINISHED | OPERATOR_PASS_THROUGH;
   }
 
@@ -618,7 +618,7 @@ static wmOperatorStatus fluid_free_exec(bContext *C, wmOperator *op)
   }
 
   wmJobWorkerStatus worker_status = {};
-  fluid_free_startjob(job, &worker_status);
+  fluid_free_startjob(job, worker_status);
   fluid_free_endjob(job);
   fluid_job_free(job);
 
@@ -632,8 +632,8 @@ static wmOperatorStatus fluid_free_invoke(bContext *C, wmOperator *op, const wmE
     return OPERATOR_CANCELLED;
   }
 
-  wmJob *wm_job = WM_jobs_get(CTX_wm_manager(C),
-                              CTX_wm_window(C),
+  wmJob &wm_job = WM_jobs_get(CTX_wm_manager(*C),
+                              CTX_wm_window(*C),
                               CTX_data_scene(C),
                               "Freeing fluid...",
                               WM_JOB_PROGRESS,
@@ -643,9 +643,9 @@ static wmOperatorStatus fluid_free_invoke(bContext *C, wmOperator *op, const wmE
   WM_jobs_timer(wm_job, 0.01, NC_OBJECT | ND_MODIFIER, NC_OBJECT | ND_MODIFIER);
   WM_jobs_callbacks(wm_job, fluid_free_startjob, nullptr, nullptr, fluid_free_endjob);
 
-  WM_locked_interface_set_with_flags(CTX_wm_manager(C), REGION_DRAW_LOCK_BAKING);
+  WM_locked_interface_set_with_flags(*CTX_wm_manager(*C), REGION_DRAW_LOCK_BAKING);
 
-  WM_jobs_start(CTX_wm_manager(C), wm_job);
+  WM_jobs_start(CTX_wm_manager(*C), wm_job);
   WM_event_add_modal_handler(C, op);
 
   return OPERATOR_RUNNING_MODAL;
@@ -654,7 +654,7 @@ static wmOperatorStatus fluid_free_invoke(bContext *C, wmOperator *op, const wmE
 static wmOperatorStatus fluid_free_modal(bContext *C, wmOperator * /*op*/, const wmEvent *event)
 {
   /* No running blender, remove handler and pass through. */
-  if (!WM_jobs_has_running(CTX_wm_manager(C), CTX_data_scene(C), WM_JOB_TYPE_OBJECT_SIM_FLUID)) {
+  if (!WM_jobs_has_running(*CTX_wm_manager(*C), CTX_data_scene(C), WM_JOB_TYPE_OBJECT_SIM_FLUID)) {
     return OPERATOR_FINISHED | OPERATOR_PASS_THROUGH;
   }
 
@@ -670,9 +670,9 @@ static wmOperatorStatus fluid_free_modal(bContext *C, wmOperator * /*op*/, const
 
 static wmOperatorStatus fluid_pause_exec(bContext *C, wmOperator *op)
 {
-  FluidModifierData *fmd = nullptr;
-  FluidDomainSettings *fds;
-  Object *ob = ed::object::context_active_object(C);
+  const FluidModifierData *fmd = nullptr;
+  const FluidDomainSettings *fds;
+  const Object &ob = *ed::object::context_active_object(C);
 
   /*
    * Get modifier data

@@ -27,7 +27,7 @@ void libmv_homography2DFromCorrespondencesEuc(/* const */ double (*x1)[2],
 
   libmv::EstimateHomographyOptions options;
   libmv::EstimateHomography2DFromCorrespondences(
-      x1_mat, x2_mat, options, &H_mat);
+      x1_mat, x2_mat, options, H_mat);
 
   LG << "H: " << H_mat;
 

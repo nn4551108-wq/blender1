@@ -125,23 +125,23 @@ static CLG_LogRef LOG = {"ghost.dbus"};
 /** \name Forward Declarations
  * \{ */
 
-static void keyboard_handle_key_repeat_cancel(GWL_Seat *seat);
+static void keyboard_handle_key_repeat_cancel(GWL_Seat &seat);
 
 static void output_handle_done(void *data, wl_output *wl_output);
 
-static void gwl_seat_capability_pointer_disable(GWL_Seat *seat);
-static void gwl_seat_capability_keyboard_disable(GWL_Seat *seat);
-static void gwl_seat_capability_touch_disable(GWL_Seat *seat);
+static void gwl_seat_capability_pointer_disable(GWL_Seat &seat);
+static void gwl_seat_capability_keyboard_disable(GWL_Seat &seat);
+static void gwl_seat_capability_touch_disable(GWL_Seat &seat);
 
-static bool gwl_registry_entry_remove_by_name(GWL_Display *display,
+static bool gwl_registry_entry_remove_by_name(GWL_Display &display,
                                               uint32_t name,
                                               int *r_interface_slot);
-static void gwl_registry_entry_remove_all(GWL_Display *display);
+static void gwl_registry_entry_remove_all(GWL_Display &display);
 
 struct GWL_RegistryHandler;
 static int gwl_registry_handler_interface_slot_max();
 static int gwl_registry_handler_interface_slot_from_string(const char *interface);
-static const GWL_RegistryHandler *gwl_registry_handler_from_interface_slot(int interface_slot);
+static const GWL_RegistryHandler &gwl_registry_handler_from_interface_slot(int interface_slot);
 
 static bool xkb_compose_state_feed_and_get_utf8(
     xkb_compose_state *compose_state,
@@ -150,7 +150,7 @@ static bool xkb_compose_state_feed_and_get_utf8(
     char r_utf8_buf[sizeof(GHOST_TEventKeyData::utf8_buf)]);
 
 #ifdef USE_EVENT_BACKGROUND_THREAD
-static void gwl_display_event_thread_destroy(GWL_Display *display);
+static void gwl_display_event_thread_destroy(GWL_Display &display);
 
 /** Default size for pending event vector. */
 constexpr size_t events_pending_default_size = 4096 / sizeof(void *);
@@ -441,20 +441,20 @@ struct GWL_SimpleBuffer {
   size_t data_size = 0;
 };
 
-static void gwl_simple_buffer_free_data(GWL_SimpleBuffer *buffer)
+static void gwl_simple_buffer_free_data(GWL_SimpleBuffer &buffer)
 {
-  free(const_cast<char *>(buffer->data));
-  buffer->data = nullptr;
-  buffer->data_size = 0;
+  free(const_cast<char *>(buffer.data));
+  buffer.data = nullptr;
+  buffer.data_size = 0;
 }
 
-static void gwl_simple_buffer_set_from_string(GWL_SimpleBuffer *buffer, const char *str)
+static void gwl_simple_buffer_set_from_string(GWL_SimpleBuffer &buffer, const char *str)
 {
-  free(const_cast<char *>(buffer->data));
-  buffer->data_size = strlen(str);
-  char *data = static_cast<char *>(malloc(buffer->data_size));
-  std::memcpy(data, str, buffer->data_size);
-  buffer->data = data;
+  free(const_cast<char *>(buffer.data));
+  buffer.data_size = strlen(str);
+  char *data = static_cast<char *>(malloc(buffer.data_size));
+  std::memcpy(data, str, buffer.data_size);
+  buffer.data = data;
 }
 
 /** \} */
@@ -613,25 +613,25 @@ struct GWL_TabletTool {
   } frame_pending;
 };
 
-static void gwl_tablet_tool_frame_event_add(GWL_TabletTool *tablet_tool,
+static void gwl_tablet_tool_frame_event_add(GWL_TabletTool &tablet_tool,
                                             const GWL_TabletTool_EventTypes ty,
                                             const uint32_t serial)
 {
   const int ty_mask = 1 << int(ty);
   /* Motion callback may run multiple times. */
-  if (tablet_tool->frame_pending.frame_types_mask & ty_mask) {
+  if (tablet_tool.frame_pending.frame_types_mask & ty_mask) {
     return;
   }
-  tablet_tool->frame_pending.frame_types_mask |= ty_mask;
-  int i = tablet_tool->frame_pending.frame_types_num++;
-  tablet_tool->frame_pending.frame_types[i] = ty;
-  tablet_tool->frame_pending.frame_serial[i] = serial;
+  tablet_tool.frame_pending.frame_types_mask |= ty_mask;
+  int i = tablet_tool.frame_pending.frame_types_num++;
+  tablet_tool.frame_pending.frame_types[i] = ty;
+  tablet_tool.frame_pending.frame_serial[i] = serial;
 }
 
-static void gwl_tablet_tool_frame_event_reset(GWL_TabletTool *tablet_tool)
+static void gwl_tablet_tool_frame_event_reset(GWL_TabletTool &tablet_tool)
 {
-  tablet_tool->frame_pending.frame_types_num = 0;
-  tablet_tool->frame_pending.frame_types_mask = 0;
+  tablet_tool.frame_pending.frame_types_num = 0;
+  tablet_tool.frame_pending.frame_types_mask = 0;
 }
 
 /** \} */
@@ -838,7 +838,7 @@ struct GWL_SeatStatePointer_Events {
   } frame_pending;
 };
 
-static void gwl_pointer_handle_frame_event_add(GWL_SeatStatePointer_Events *pointer_events,
+static void gwl_pointer_handle_frame_event_add(GWL_SeatStatePointer_Events &pointer_events,
                                                const GWL_Pointer_EventTypes ty,
                                                const uint32_t serial,
                                                const uint64_t event_ms)
@@ -855,20 +855,20 @@ static void gwl_pointer_handle_frame_event_add(GWL_SeatStatePointer_Events *poin
 
   const int ty_mask = 1 << int(ty);
   /* Motion callback may run multiple times. */
-  if (pointer_events->frame_pending.frame_types_mask & ty_mask) {
+  if (pointer_events.frame_pending.frame_types_mask & ty_mask) {
     return;
   }
-  pointer_events->frame_pending.frame_types_mask |= ty_mask;
-  int i = pointer_events->frame_pending.frame_types_num++;
-  pointer_events->frame_pending.frame_types[i] = ty;
-  pointer_events->frame_pending.frame_serial[i] = serial;
-  pointer_events->frame_pending.frame_event_ms[i] = event_ms;
+  pointer_events.frame_pending.frame_types_mask |= ty_mask;
+  int i = pointer_events.frame_pending.frame_types_num++;
+  pointer_events.frame_pending.frame_types[i] = ty;
+  pointer_events.frame_pending.frame_serial[i] = serial;
+  pointer_events.frame_pending.frame_event_ms[i] = event_ms;
 }
 
-static void gwl_pointer_handle_frame_event_reset(GWL_SeatStatePointer_Events *pointer_events)
+static void gwl_pointer_handle_frame_event_reset(GWL_SeatStatePointer_Events &pointer_events)
 {
-  pointer_events->frame_pending.frame_types_num = 0;
-  pointer_events->frame_pending.frame_types_mask = 0;
+  pointer_events.frame_pending.frame_types_num = 0;
+  pointer_events.frame_pending.frame_types_mask = 0;
 }
 
 /**
@@ -924,12 +924,12 @@ struct GWL_ScaledFixedT {
   wl_fixed_t factor = 1;
 };
 
-static int gwl_scaled_fixed_t_add_and_calc_rounded_delta(GWL_ScaledFixedT *sf,
+static int gwl_scaled_fixed_t_add_and_calc_rounded_delta(GWL_ScaledFixedT &sf,
                                                          const wl_fixed_t add)
 {
-  const int result_prev = wl_fixed_to_int(sf->value * sf->factor);
-  sf->value += add;
-  const int result_curr = wl_fixed_to_int(sf->value * sf->factor);
+  const int result_prev = wl_fixed_to_int(sf.value * sf.factor);
+  sf.value += add;
+  const int result_curr = wl_fixed_to_int(sf.value * sf.factor);
   return result_curr - result_prev;
 }
 
@@ -977,7 +977,7 @@ struct GWL_XDG_Decor_System {
   uint32_t manager_name = WL_NAME_UNSET;
 };
 
-static void gwl_xdg_decor_system_destroy(GWL_Display *display, GWL_XDG_Decor_System *decor)
+static void gwl_xdg_decor_system_destroy(GWL_Display &display, GWL_XDG_Decor_System *decor)
 {
   if (decor->manager) {
     gwl_registry_entry_remove_by_name(display, decor->manager_name, nullptr);
@@ -1020,28 +1020,28 @@ struct GWL_PrimarySelection {
   std::mutex data_offer_mutex;
 };
 
-static void gwl_primary_selection_discard_offer(GWL_PrimarySelection *primary)
+static void gwl_primary_selection_discard_offer(GWL_PrimarySelection &primary)
 {
-  if (primary->data_offer == nullptr) {
+  if (primary.data_offer == nullptr) {
     return;
   }
-  zwp_primary_selection_offer_v1_destroy(primary->data_offer->wp.id);
-  delete primary->data_offer;
-  primary->data_offer = nullptr;
+  zwp_primary_selection_offer_v1_destroy(primary.data_offer->wp.id);
+  delete primary.data_offer;
+  primary.data_offer = nullptr;
 }
 
-static void gwl_primary_selection_discard_source(GWL_PrimarySelection *primary)
+static void gwl_primary_selection_discard_source(GWL_PrimarySelection &primary)
 {
-  GWL_PrimarySelection_DataSource *data_source = primary->data_source;
+  GWL_PrimarySelection_DataSource *data_source = primary.data_source;
   if (data_source == nullptr) {
     return;
   }
-  gwl_simple_buffer_free_data(&data_source->buffer_out);
+  gwl_simple_buffer_free_data(data_source->buffer_out);
   if (data_source->wp.source) {
     zwp_primary_selection_source_v1_destroy(data_source->wp.source);
   }
-  delete primary->data_source;
-  primary->data_source = nullptr;
+  delete primary.data_source;
+  primary.data_source = nullptr;
 }
 
 #ifdef WITH_INPUT_IME
@@ -1298,28 +1298,28 @@ struct GWL_Seat {
   uint32_t data_source_serial = 0;
 };
 
-static GWL_SeatStatePointer *gwl_seat_state_pointer_active(GWL_Seat *seat)
+static GWL_SeatStatePointer *gwl_seat_state_pointer_active(GWL_Seat &seat)
 {
-  if (seat->pointer.serial == seat->cursor_source_serial) {
-    return &seat->pointer;
+  if (seat.pointer.serial == seat.cursor_source_serial) {
+    return &seat.pointer;
   }
-  if (seat->tablet.serial == seat->cursor_source_serial) {
-    return &seat->tablet;
+  if (seat.tablet.serial == seat.cursor_source_serial) {
+    return &seat.tablet;
   }
-  if (seat->touch.serial == seat->cursor_source_serial) {
-    return &seat->touch;
+  if (seat.touch.serial == seat.cursor_source_serial) {
+    return &seat.touch;
   }
   return nullptr;
 }
 
 static GWL_SeatStatePointer *gwl_seat_state_pointer_from_cursor_surface(
-    GWL_Seat *seat, const wl_surface *wl_surface)
+    GWL_Seat &seat, const wl_surface *wl_surface)
 {
   if (ghost_wl_surface_own_cursor_pointer(wl_surface)) {
-    return &seat->pointer;
+    return &seat.pointer;
   }
   if (ghost_wl_surface_own_cursor_tablet(wl_surface)) {
-    return &seat->tablet;
+    return &seat.tablet;
   }
   GHOST_ASSERT(0, "Surface found without pointer/tablet tag");
   return nullptr;
@@ -1329,12 +1329,12 @@ static GWL_SeatStatePointer *gwl_seat_state_pointer_from_cursor_surface(
  * Set the window surface receiving this device's input,
  * clearing the mutually exclusive CSD margin surface (null clears both).
  */
-static void gwl_seat_state_pointer_surface_window_set(GWL_SeatStatePointer *seat_state_pointer,
+static void gwl_seat_state_pointer_surface_window_set(GWL_SeatStatePointer &seat_state_pointer,
                                                       wl_surface *wl_surface)
 {
-  seat_state_pointer->wl.surface_window = wl_surface;
+  seat_state_pointer.wl.surface_window = wl_surface;
 #ifdef WITH_GHOST_CSD
-  seat_state_pointer->wl.surface_window_csd_margin = nullptr;
+  seat_state_pointer.wl.surface_window_csd_margin = nullptr;
 #endif
 }
 
@@ -1349,86 +1349,86 @@ static xkb_layout_index_t xkb_keymap_get_fallback_layout(xkb_keymap *keymap,
  *
  * This is also used when initializing the states.
  */
-static void gwl_seat_key_layout_active_state_update_mask(GWL_Seat *seat)
+static void gwl_seat_key_layout_active_state_update_mask(GWL_Seat &seat)
 {
-  const xkb_layout_index_t group = seat->xkb.layout_active;
-  const xkb_mod_index_t mod_shift = seat->xkb_keymap_mod_index[MOD_INDEX_SHIFT];
-  const xkb_mod_index_t mod_mod2 = seat->xkb_keymap_mod_index_mod2;
-  const xkb_mod_index_t mod_numlock = seat->xkb_keymap_mod_index_numlock;
+  const xkb_layout_index_t group = seat.xkb.layout_active;
+  const xkb_mod_index_t mod_shift = seat.xkb_keymap_mod_index[MOD_INDEX_SHIFT];
+  const xkb_mod_index_t mod_mod2 = seat.xkb_keymap_mod_index_mod2;
+  const xkb_mod_index_t mod_numlock = seat.xkb_keymap_mod_index_numlock;
 
   /* Handle `state_empty`. */
-  xkb_state_update_mask(seat->xkb.state_empty, 0, 0, 0, 0, 0, group);
+  xkb_state_update_mask(seat.xkb.state_empty, 0, 0, 0, 0, 0, group);
 
   /* Handle `state_empty_with_shift`. */
-  GHOST_ASSERT((mod_shift == XKB_MOD_INVALID) == (seat->xkb.state_empty_with_shift == nullptr),
+  GHOST_ASSERT((mod_shift == XKB_MOD_INVALID) == (seat.xkb.state_empty_with_shift == nullptr),
                "Invalid state for SHIFT");
-  if (seat->xkb.state_empty_with_shift) {
-    xkb_state_update_mask(seat->xkb.state_empty_with_shift, 1 << mod_shift, 0, 0, 0, 0, group);
+  if (seat.xkb.state_empty_with_shift) {
+    xkb_state_update_mask(seat.xkb.state_empty_with_shift, 1 << mod_shift, 0, 0, 0, 0, group);
   }
 
   /* Handle `state_empty_with_numlock`. */
   GHOST_ASSERT((mod_mod2 == XKB_MOD_INVALID || mod_numlock == XKB_MOD_INVALID) ==
-                   (seat->xkb.state_empty_with_numlock == nullptr),
+                   (seat.xkb.state_empty_with_numlock == nullptr),
                "Invalid state for NUMLOCK");
-  if (seat->xkb.state_empty_with_numlock) {
+  if (seat.xkb.state_empty_with_numlock) {
     xkb_state_update_mask(
-        seat->xkb.state_empty_with_numlock, 1 << mod_mod2, 0, 1 << mod_numlock, 0, 0, group);
+        seat.xkb.state_empty_with_numlock, 1 << mod_mod2, 0, 1 << mod_numlock, 0, 0, group);
   }
 
 #ifdef USE_NON_LATIN_KB_WORKAROUND
   /* Re-evaluate against the now-current active layout. The flag must track the active layout
    * (not just layout 0) because `state_empty_with_shift` follows the active layout and the
    * digit-row workaround reads from it. */
-  seat->xkb_use_non_latin_workaround = false;
-  if (seat->xkb.state_empty_with_shift) {
-    seat->xkb_use_non_latin_workaround = true;
+  seat.xkb_use_non_latin_workaround = false;
+  if (seat.xkb.state_empty_with_shift) {
+    seat.xkb_use_non_latin_workaround = true;
     for (xkb_keycode_t key_code = KEY_1 + EVDEV_OFFSET; key_code <= KEY_0 + EVDEV_OFFSET;
          key_code++)
     {
-      const xkb_keysym_t sym_test = xkb_state_key_get_one_sym(seat->xkb.state_empty_with_shift,
+      const xkb_keysym_t sym_test = xkb_state_key_get_one_sym(seat.xkb.state_empty_with_shift,
                                                               key_code);
       if (!(sym_test >= XKB_KEY_0 && sym_test <= XKB_KEY_9)) {
-        seat->xkb_use_non_latin_workaround = false;
+        seat.xkb_use_non_latin_workaround = false;
         break;
       }
     }
   }
 
   /* The fall-back layout is selected relative to the active layout, so recompute on change. */
-  seat->xkb.layout_fallback = xkb_keymap_get_fallback_layout(xkb_state_get_keymap(seat->xkb.state),
-                                                             group);
+  seat.xkb.layout_fallback = xkb_keymap_get_fallback_layout(xkb_state_get_keymap(seat.xkb.state),
+                                                            group);
 #endif
 }
 
 /** Callback that runs from GHOST's timer. */
-static void gwl_seat_key_repeat_timer_fn(GHOST_ITimerTask *task, uint64_t time_ms)
+static void gwl_seat_key_repeat_timer_fn(const GHOST_ITimerTask &task, uint64_t time_ms)
 {
-  GWL_KeyRepeatPlayload *payload = static_cast<GWL_KeyRepeatPlayload *>(task->getUserData());
+  GWL_KeyRepeatPlayload &payload = *static_cast<GWL_KeyRepeatPlayload *>(task.getUserData());
 
-  GWL_Seat *seat = payload->seat;
-  wl_surface *wl_surface_focus = seat->keyboard.wl.surface_window;
+  GWL_Seat &seat = *payload.seat;
+  wl_surface *wl_surface_focus = seat.keyboard.wl.surface_window;
   if (wl_surface_focus == nullptr) [[unlikely]] {
     return;
   }
 
   GHOST_IWindow *win = ghost_wl_surface_user_data(wl_surface_focus);
-  GHOST_SystemWayland *system = seat->system;
-  const uint64_t event_ms = payload->time_ms_init + time_ms;
+  GHOST_SystemWayland &system = *seat.system;
+  const uint64_t event_ms = payload.time_ms_init + time_ms;
   /* Calculate this value every time in case modifier keys are pressed. */
 
   char utf8_buf[sizeof(GHOST_TEventKeyData::utf8_buf)] = {'\0'};
-  if (seat->xkb.compose_state &&
+  if (seat.xkb.compose_state &&
       xkb_compose_state_feed_and_get_utf8(
-          seat->xkb.compose_state, seat->xkb.state, payload->key_code, utf8_buf))
+          seat.xkb.compose_state, seat.xkb.state, payload.key_code, utf8_buf))
   {
     /* `utf8_buf` has been filled by a compose action. */
   }
   else {
-    xkb_state_key_get_utf8(seat->xkb.state, payload->key_code, utf8_buf, sizeof(utf8_buf));
+    xkb_state_key_get_utf8(seat.xkb.state, payload.key_code, utf8_buf, sizeof(utf8_buf));
   }
 
-  system->pushEvent_maybe_pending(std::make_unique<GHOST_EventKey>(
-      event_ms, GHOST_kEventKeyDown, win, payload->key_data.gkey, true, utf8_buf));
+  system.pushEvent_maybe_pending(std::make_unique<GHOST_EventKey>(
+      event_ms, GHOST_kEventKeyDown, win, payload.key_data.gkey, true, utf8_buf));
 }
 
 /**
@@ -1438,82 +1438,82 @@ static void gwl_seat_key_repeat_timer_fn(GHOST_ITimerTask *task, uint64_t time_m
  * the compositor may generate repeat events.
  * The caller must ensure this function isn't called in that case.
  */
-static void gwl_seat_key_repeat_timer_add(GWL_Seat *seat,
+static void gwl_seat_key_repeat_timer_add(GWL_Seat &seat,
                                           GHOST_TimerProcPtr key_repeat_fn,
                                           GHOST_TUserDataPtr payload,
                                           const bool use_delay)
 {
   /* Caller is expected to ensure this. */
-  GHOST_ASSERT(seat->key_repeat.rate > 0, "invalid rate");
-  GHOST_SystemWayland *system = seat->system;
-  const uint64_t time_now = system->getMilliSeconds();
-  const uint64_t time_step = 1000 / seat->key_repeat.rate;
-  const uint64_t time_start = use_delay ? seat->key_repeat.delay : time_step;
+  GHOST_ASSERT(seat.key_repeat.rate > 0, "invalid rate");
+  GHOST_SystemWayland &system = *seat.system;
+  const uint64_t time_now = system.getMilliSeconds();
+  const uint64_t time_step = 1000 / seat.key_repeat.rate;
+  const uint64_t time_start = use_delay ? seat.key_repeat.delay : time_step;
 
   static_cast<GWL_KeyRepeatPlayload *>(payload)->time_ms_init = time_now;
 
-  GHOST_TimerTask *timer = new GHOST_TimerTask(
+  GHOST_TimerTask &timer = *new GHOST_TimerTask(
       time_now + time_start, time_step, key_repeat_fn, payload);
-  seat->key_repeat.timer = timer;
-  system->key_repeat_timer_manager()->addTimer(timer);
+  seat.key_repeat.timer = &timer;
+  system.key_repeat_timer_manager()->addTimer(&timer);
 }
 
 /**
  * \note The caller must lock `timer_mutex`.
  */
-static void gwl_seat_key_repeat_timer_remove(GWL_Seat *seat)
+static void gwl_seat_key_repeat_timer_remove(GWL_Seat &seat)
 {
-  GHOST_SystemWayland *system = seat->system;
-  system->key_repeat_timer_manager()->removeTimer(
-      static_cast<GHOST_TimerTask *>(seat->key_repeat.timer));
-  seat->key_repeat.timer = nullptr;
+  GHOST_SystemWayland &system = *seat.system;
+  system.key_repeat_timer_manager()->removeTimer(
+      static_cast<GHOST_TimerTask *>(seat.key_repeat.timer));
+  seat.key_repeat.timer = nullptr;
 }
 
 #ifdef WITH_INPUT_IME
 
-static void gwl_seat_ime_full_reset(GWL_Seat *seat)
+static void gwl_seat_ime_full_reset(GWL_Seat &seat)
 {
   const GWL_SeatIME ime_default{};
   /* Preserve the following members since they represent the state of the connection to Wayland.
    * or which callbacks have run (which shouldn't be reset). */
-  wl_surface *surface_window = seat->ime.surface_window;
-  const bool is_enabled = seat->ime.is_enabled;
-  const bool has_preedit_string_callback = seat->ime.has_preedit_string_callback;
-  const bool has_commit_string_callback = seat->ime.has_commit_string_callback;
+  wl_surface *surface_window = seat.ime.surface_window;
+  const bool is_enabled = seat.ime.is_enabled;
+  const bool has_preedit_string_callback = seat.ime.has_preedit_string_callback;
+  const bool has_commit_string_callback = seat.ime.has_commit_string_callback;
 
-  seat->ime = ime_default;
+  seat.ime = ime_default;
 
-  seat->ime.surface_window = surface_window;
-  seat->ime.is_enabled = is_enabled;
-  seat->ime.has_preedit_string_callback = has_preedit_string_callback;
-  seat->ime.has_commit_string_callback = has_commit_string_callback;
+  seat.ime.surface_window = surface_window;
+  seat.ime.is_enabled = is_enabled;
+  seat.ime.has_preedit_string_callback = has_preedit_string_callback;
+  seat.ime.has_commit_string_callback = has_commit_string_callback;
 }
 
-static void gwl_seat_ime_result_reset(GWL_Seat *seat)
+static void gwl_seat_ime_result_reset(GWL_Seat &seat)
 {
-  GHOST_TEventImeData &event_ime_data = seat->ime.event_ime_data;
+  GHOST_TEventImeData &event_ime_data = seat.ime.event_ime_data;
   event_ime_data.result.clear();
-  seat->ime.result_is_null = false;
+  seat.ime.result_is_null = false;
 }
 
-static void gwl_seat_ime_preedit_reset(GWL_Seat *seat)
+static void gwl_seat_ime_preedit_reset(GWL_Seat &seat)
 {
 
-  GHOST_TEventImeData &event_ime_data = seat->ime.event_ime_data;
+  GHOST_TEventImeData &event_ime_data = seat.ime.event_ime_data;
   event_ime_data.composite.clear();
-  seat->ime.composite_is_null = false;
+  seat.ime.composite_is_null = false;
 
   event_ime_data.cursor_position = -1;
   event_ime_data.target_start = -1;
   event_ime_data.target_end = -1;
 }
 
-static void gwl_seat_ime_rect_reset(GWL_Seat *seat)
+static void gwl_seat_ime_rect_reset(GWL_Seat &seat)
 {
-  seat->ime.rect.x = -1;
-  seat->ime.rect.y = -1;
-  seat->ime.rect.w = -1;
-  seat->ime.rect.h = -1;
+  seat.ime.rect.x = -1;
+  seat.ime.rect.y = -1;
+  seat.ime.rect.w = -1;
+  seat.ime.rect.h = -1;
 }
 
 #endif /* WITH_INPUT_IME */
@@ -1761,7 +1761,7 @@ static void gwl_display_destroy(GWL_Display *display)
   /* End the event thread first, everything below frees memory it accesses. */
   if (!display->background) {
     if (display->events_pthread) {
-      gwl_display_event_thread_destroy(display);
+      gwl_display_event_thread_destroy(*display);
     }
   }
 #endif
@@ -1774,9 +1774,9 @@ static void gwl_display_destroy(GWL_Display *display)
   }
 
   /* Unregister items in reverse order. */
-  gwl_registry_entry_remove_all(display);
+  gwl_registry_entry_remove_all(*display);
   if (display->xdg_decor) {
-    gwl_xdg_decor_system_destroy(display, display->xdg_decor);
+    gwl_xdg_decor_system_destroy(*display, display->xdg_decor);
     display->xdg_decor = nullptr;
   }
 
@@ -1801,10 +1801,10 @@ static void gwl_display_destroy(GWL_Display *display)
   delete display;
 }
 
-static int gwl_display_seat_index(GWL_Display *display, const GWL_Seat *seat)
+static int gwl_display_seat_index(GWL_Display &display, const GWL_Seat *seat)
 {
-  const auto iter = std::ranges::find(display->seats, seat);
-  const int index = (iter != display->seats.cend()) ? int(iter - display->seats.begin()) : -1;
+  const auto iter = std::ranges::find(display.seats, seat);
+  const int index = (iter != display.seats.cend()) ? int(iter - display.seats.begin()) : -1;
   GHOST_ASSERT(index != -1, "invalid internal state");
   return index;
 }
@@ -1816,24 +1816,24 @@ static int gwl_display_seat_index(GWL_Display *display, const GWL_Seat *seat)
  * called with `--backend=headless` causes there to be no seats.
  * CMake's `WITH_UI_TESTS` does this.
  */
-static GWL_Seat *gwl_display_seat_active_get(const GWL_Display *display)
+static GWL_Seat *gwl_display_seat_active_get(const GWL_Display &display)
 {
-  if (display->seats.empty()) [[unlikely]] {
+  if (display.seats.empty()) [[unlikely]] {
     return nullptr;
   }
-  return display->seats[display->seats_active_index];
+  return display.seats[display.seats_active_index];
 }
 
-static bool gwl_display_seat_active_set(GWL_Display *display, const GWL_Seat *seat)
+static bool gwl_display_seat_active_set(GWL_Display &display, const GWL_Seat *seat)
 {
-  if (display->seats.empty()) [[unlikely]] {
+  if (display.seats.empty()) [[unlikely]] {
     return false;
   }
   const int index = gwl_display_seat_index(display, seat);
-  if (index == display->seats_active_index) {
+  if (index == display.seats_active_index) {
     return false;
   }
-  display->seats_active_index = index;
+  display.seats_active_index = index;
   return true;
 }
 
@@ -1858,7 +1858,7 @@ struct GWL_RegistryAdd_Params {
  * \param display: The display which holds a reference to the global object.
  * \param params: Various arguments needed for registration.
  */
-using GWL_RegistryHandler_AddFn = void (*)(GWL_Display *display,
+using GWL_RegistryHandler_AddFn = void (*)(GWL_Display &display,
                                            const GWL_RegistryAdd_Params &params);
 
 struct GWL_RegistryUpdate_Params {
@@ -1877,7 +1877,7 @@ struct GWL_RegistryUpdate_Params {
  * \param display: The display which holds a reference to the global object.
  * \param params: Various arguments needed for updating.
  */
-using GWL_RegistryHandler_UpdateFn = void (*)(GWL_Display *display,
+using GWL_RegistryHandler_UpdateFn = void (*)(GWL_Display &display,
                                               const GWL_RegistryUpdate_Params &params);
 
 /**
@@ -1890,7 +1890,7 @@ using GWL_RegistryHandler_UpdateFn = void (*)(GWL_Display *display,
  * Otherwise it can be assumed that all objects will be freed and none will be used again,
  * so there is no need to ensure a valid state.
  */
-using GWL_RegistryEntry_RemoveFn = void (*)(GWL_Display *display, void *user_data, bool on_exit);
+using GWL_RegistryEntry_RemoveFn = void (*)(GWL_Display &display, void *user_data, bool on_exit);
 
 struct GWL_RegistryHandler {
   /** Pointer to the name (not the name itself), needed as the values aren't set on startup. */
@@ -1937,27 +1937,27 @@ struct GWL_RegistryEntry {
   int interface_slot = 0;
 };
 
-static void gwl_registry_entry_add(GWL_Display *display,
+static void gwl_registry_entry_add(GWL_Display &display,
                                    const GWL_RegistryAdd_Params &params,
                                    void *user_data)
 {
-  GWL_RegistryEntry *reg = new GWL_RegistryEntry;
+  GWL_RegistryEntry &reg = *new GWL_RegistryEntry;
 
-  reg->interface_slot = params.interface_slot;
-  reg->name = params.name;
-  reg->version = params.version;
-  reg->user_data = user_data;
+  reg.interface_slot = params.interface_slot;
+  reg.name = params.name;
+  reg.version = params.version;
+  reg.user_data = user_data;
 
-  reg->next = display->registry_entry;
-  display->registry_entry = reg;
+  reg.next = display.registry_entry;
+  display.registry_entry = &reg;
 }
 
-static bool gwl_registry_entry_remove_by_name(GWL_Display *display,
+static bool gwl_registry_entry_remove_by_name(GWL_Display &display,
                                               uint32_t name,
                                               int *r_interface_slot)
 {
-  GWL_RegistryEntry *reg = display->registry_entry;
-  GWL_RegistryEntry **reg_link_p = &display->registry_entry;
+  GWL_RegistryEntry *reg = display.registry_entry;
+  GWL_RegistryEntry **reg_link_p = &display.registry_entry;
   bool found = false;
 
   if (r_interface_slot) {
@@ -1967,9 +1967,9 @@ static bool gwl_registry_entry_remove_by_name(GWL_Display *display,
   while (reg) {
     if (reg->name == name) {
       GWL_RegistryEntry *reg_next = reg->next;
-      const GWL_RegistryHandler *handler = gwl_registry_handler_from_interface_slot(
+      const GWL_RegistryHandler &handler = gwl_registry_handler_from_interface_slot(
           reg->interface_slot);
-      handler->remove_fn(display, reg->user_data, false);
+      handler.remove_fn(display, reg->user_data, false);
       if (r_interface_slot) {
         *r_interface_slot = reg->interface_slot;
       }
@@ -1984,20 +1984,20 @@ static bool gwl_registry_entry_remove_by_name(GWL_Display *display,
   return found;
 }
 
-static bool gwl_registry_entry_remove_by_interface_slot(GWL_Display *display,
+static bool gwl_registry_entry_remove_by_interface_slot(GWL_Display &display,
                                                         const int interface_slot,
                                                         const bool on_exit)
 {
-  GWL_RegistryEntry *reg = display->registry_entry;
-  GWL_RegistryEntry **reg_link_p = &display->registry_entry;
+  GWL_RegistryEntry *reg = display.registry_entry;
+  GWL_RegistryEntry **reg_link_p = &display.registry_entry;
   bool found = false;
 
   while (reg) {
     if (reg->interface_slot == interface_slot) {
       GWL_RegistryEntry *reg_next = reg->next;
-      const GWL_RegistryHandler *handler = gwl_registry_handler_from_interface_slot(
+      const GWL_RegistryHandler &handler = gwl_registry_handler_from_interface_slot(
           interface_slot);
-      handler->remove_fn(display, reg->user_data, on_exit);
+      handler.remove_fn(display, reg->user_data, on_exit);
       delete reg;
       *reg_link_p = reg_next;
       reg = reg_next;
@@ -2013,7 +2013,7 @@ static bool gwl_registry_entry_remove_by_interface_slot(GWL_Display *display,
 /**
  * Remove all global objects (on exit).
  */
-static void gwl_registry_entry_remove_all(GWL_Display *display)
+static void gwl_registry_entry_remove_all(GWL_Display &display)
 {
   const bool on_exit = true;
 
@@ -2033,8 +2033,8 @@ static void gwl_registry_entry_remove_all(GWL_Display *display)
     gwl_registry_entry_remove_by_interface_slot(display, interface_slot, on_exit);
   }
 
-  GHOST_ASSERT(display->registry_entry == nullptr, "Failed to remove all entries!");
-  display->registry_entry = nullptr;
+  GHOST_ASSERT(display.registry_entry == nullptr, "Failed to remove all entries!");
+  display.registry_entry = nullptr;
 }
 
 /**
@@ -2063,9 +2063,9 @@ static void gwl_registry_entry_update_all(GWL_Display *display, const int interf
     if (reg->interface_slot == interface_slot_exclude) {
       continue;
     }
-    const GWL_RegistryHandler *handler = gwl_registry_handler_from_interface_slot(
+    const GWL_RegistryHandler &handler = gwl_registry_handler_from_interface_slot(
         reg->interface_slot);
-    if (handler->update_fn == nullptr) {
+    if (handler.update_fn == nullptr) {
       continue;
     }
 
@@ -2075,7 +2075,7 @@ static void gwl_registry_entry_update_all(GWL_Display *display, const int interf
     params.version = reg->version;
     params.user_data = reg->user_data;
 
-    handler->update_fn(display, params);
+    handler.update_fn(*display, params);
   }
 }
 
@@ -2741,11 +2741,11 @@ static const wl_callback_listener surface_frame_apply_listener = {
  * \note Caller must lock `server_mutex`.
  * \return true when the commit was applied, false on time-out or error.
  */
-static bool ghost_wl_surface_commit_and_wait_for_apply(GHOST_SystemWayland *system,
+static bool ghost_wl_surface_commit_and_wait_for_apply(GHOST_SystemWayland &system,
                                                        wl_surface *surface,
                                                        const int timeout_ms)
 {
-  wl_display *wl_display = system->wl_display_get();
+  wl_display *wl_display = system.wl_display_get();
 
   /* A dedicated event queue is used so only the frame callback is dispatched while
    * waiting, leaving all other events queued for the main event loop.
@@ -2761,7 +2761,7 @@ static bool ghost_wl_surface_commit_and_wait_for_apply(GHOST_SystemWayland *syst
   wl_callback_add_listener(frame_callback, &surface_frame_apply_listener, &apply_done);
   wl_surface_commit(surface);
 
-  const uint64_t time_end = system->getMilliSeconds() + uint64_t(timeout_ms);
+  const uint64_t time_end = system.getMilliSeconds() + uint64_t(timeout_ms);
   const int fd = wl_display_get_fd(wl_display);
   while (!apply_done) {
     /* Ignore errors: on `EAGAIN` (a full send buffer) the flush is retried next iteration,
@@ -2778,7 +2778,7 @@ static bool ghost_wl_surface_commit_and_wait_for_apply(GHOST_SystemWayland *syst
       continue;
     }
 
-    const uint64_t time_now = system->getMilliSeconds();
+    const uint64_t time_now = system.getMilliSeconds();
     if (time_now >= time_end) {
       wl_display_cancel_read(wl_display);
       break;
@@ -2893,7 +2893,7 @@ static wl_buffer *ghost_wl_buffer_create_for_image(wl_shm *shm,
                                                    const int32_t size_xy[2],
                                                    enum wl_shm_format format,
                                                    void **r_buffer_data,
-                                                   size_t *r_buffer_data_size)
+                                                   size_t &r_buffer_data_size)
 {
   const int fd = memfd_create_sealed("ghost-wl-buffer");
   wl_buffer *buffer = nullptr;
@@ -2908,7 +2908,7 @@ static wl_buffer *ghost_wl_buffer_create_for_image(wl_shm *shm,
           wl_shm_pool_destroy(pool);
           if (buffer) {
             *r_buffer_data = buffer_data;
-            *r_buffer_data_size = size_t(buffer_size);
+            r_buffer_data_size = size_t(buffer_size);
           }
         }
         if (buffer == nullptr) [[unlikely]] {
@@ -2927,7 +2927,7 @@ wl_buffer *ghost_wl_buffer_create_transparent_pixel(wl_shm *shm)
   void *buffer_data = nullptr;
   size_t buffer_data_size = 0;
   wl_buffer *buffer = ghost_wl_buffer_create_for_image(
-      shm, size_xy, WL_SHM_FORMAT_ARGB8888, &buffer_data, &buffer_data_size);
+      shm, size_xy, WL_SHM_FORMAT_ARGB8888, &buffer_data, buffer_data_size);
   if (buffer == nullptr) [[unlikely]] {
     return nullptr;
   }
@@ -2968,7 +2968,7 @@ static ssize_t read_exhaustive(const int fd, void *data, size_t nbytes)
  * \return the buffer or null on failure.
  * On failure `errno` will be set.
  */
-static char *read_file_as_buffer(const int fd, const bool nil_terminate, size_t *r_len)
+static char *read_file_as_buffer(const int fd, const bool nil_terminate, size_t &r_len)
 {
   struct ByteChunk {
     ByteChunk *next;
@@ -3021,13 +3021,13 @@ static char *read_file_as_buffer(const int fd, const bool nil_terminate, size_t 
   }
 
   if (ok) {
-    *r_len = len;
+    r_len = len;
     if (nil_terminate) {
       buf[len] = '\0';
     }
   }
   else {
-    *r_len = 0;
+    r_len = 0;
   }
 
   char *buf_stride = buf;
@@ -3072,13 +3072,13 @@ static bool string_elem_split_by_delim(std::string_view haystack,
 /** \name Private Cursor API
  * \{ */
 
-static void cursor_buffer_set_surface_impl(const wl_cursor_image *wl_image,
+static void cursor_buffer_set_surface_impl(const wl_cursor_image &wl_image,
                                            wl_buffer *buffer,
                                            wl_surface *wl_surface,
                                            const int scale)
 {
-  const int32_t image_size_x = int32_t(wl_image->width);
-  const int32_t image_size_y = int32_t(wl_image->height);
+  const int32_t image_size_x = int32_t(wl_image.width);
+  const int32_t image_size_y = int32_t(wl_image.height);
   GHOST_ASSERT((image_size_x % scale) == 0 && (image_size_y % scale) == 0,
                "The size must be a multiple of the scale!");
   (void)image_size_x;
@@ -3227,14 +3227,14 @@ static std::optional<wp_cursor_shape_device_v1_shape> gwl_seat_cursor_find_wl_sh
  * Note that a per pointing device buffer would be better,
  * this is more of a low priority to-do.
  */
-static int gwl_seat_cursor_buffer_scale_calc(const GWL_Seat *seat)
+static int gwl_seat_cursor_buffer_scale_calc(const GWL_Seat &seat)
 {
   int scale = 1;
-  if (seat->wl.pointer) {
-    scale = std::max(scale, seat->pointer.buffer_scale);
+  if (seat.wl.pointer) {
+    scale = std::max(scale, seat.pointer.buffer_scale);
   }
-  if (seat->wp.tablet_seat) {
-    scale = std::max(scale, seat->tablet.buffer_scale);
+  if (seat.wp.tablet_seat) {
+    scale = std::max(scale, seat.tablet.buffer_scale);
   }
   return scale;
 }
@@ -3245,47 +3245,47 @@ static int gwl_seat_cursor_buffer_scale_calc(const GWL_Seat *seat)
  *
  * The caller is responsible for setting `seat->cursor.visible`.
  */
-static void gwl_seat_cursor_buffer_show(GWL_Seat *seat)
+static void gwl_seat_cursor_buffer_show(GWL_Seat &seat)
 {
-  const GWL_Cursor *cursor = &seat->cursor;
+  const GWL_Cursor &cursor = seat.cursor;
 
-  if (seat->wl.pointer) {
-    if (seat->cursor.shape.device) {
+  if (seat.wl.pointer) {
+    if (seat.cursor.shape.device) {
       wp_cursor_shape_device_v1_set_shape(
-          seat->cursor.shape.device, seat->pointer.serial, seat->cursor.shape.enum_id);
+          seat.cursor.shape.device, seat.pointer.serial, seat.cursor.shape.enum_id);
     }
     else {
       /* TODO: use `seat->pointer.buffer_scale`, give each device it's own buffer. */
       const int scale = gwl_seat_cursor_buffer_scale_calc(seat);
 
-      const int32_t hotspot_x = int32_t(cursor->wl.image.hotspot_x) / scale;
-      const int32_t hotspot_y = int32_t(cursor->wl.image.hotspot_y) / scale;
+      const int32_t hotspot_x = int32_t(cursor.wl.image.hotspot_x) / scale;
+      const int32_t hotspot_y = int32_t(cursor.wl.image.hotspot_y) / scale;
       wl_pointer_set_cursor(
-          seat->wl.pointer, seat->pointer.serial, cursor->wl.surface_cursor, hotspot_x, hotspot_y);
+          seat.wl.pointer, seat.pointer.serial, cursor.wl.surface_cursor, hotspot_x, hotspot_y);
     }
   }
 
-  if (!seat->wp.tablet_tools.empty()) {
+  if (!seat.wp.tablet_tools.empty()) {
     /* TODO: use `seat->tablet.buffer_scale`, give each device it's own buffer. */
     const int scale = gwl_seat_cursor_buffer_scale_calc(seat);
-    const int32_t hotspot_x = int32_t(cursor->wl.image.hotspot_x) / scale;
-    const int32_t hotspot_y = int32_t(cursor->wl.image.hotspot_y) / scale;
-    for (zwp_tablet_tool_v2 *zwp_tablet_tool_v2 : seat->wp.tablet_tools) {
-      GWL_TabletTool *tablet_tool = static_cast<GWL_TabletTool *>(
+    const int32_t hotspot_x = int32_t(cursor.wl.image.hotspot_x) / scale;
+    const int32_t hotspot_y = int32_t(cursor.wl.image.hotspot_y) / scale;
+    for (zwp_tablet_tool_v2 *zwp_tablet_tool_v2 : seat.wp.tablet_tools) {
+      GWL_TabletTool &tablet_tool = *static_cast<GWL_TabletTool *>(
           zwp_tablet_tool_v2_get_user_data(zwp_tablet_tool_v2));
-      if (tablet_tool->shape.device) {
+      if (tablet_tool.shape.device) {
         wp_cursor_shape_device_v1_set_shape(
-            tablet_tool->shape.device, tablet_tool->serial, tablet_tool->shape.enum_id);
+            tablet_tool.shape.device, tablet_tool.serial, tablet_tool.shape.enum_id);
       }
       else {
         zwp_tablet_tool_v2_set_cursor(zwp_tablet_tool_v2,
-                                      tablet_tool->serial,
-                                      tablet_tool->wl.surface_cursor,
+                                      tablet_tool.serial,
+                                      tablet_tool.wl.surface_cursor,
                                       hotspot_x,
                                       hotspot_y);
 #ifdef USE_KDE_TABLET_HIDDEN_CURSOR_HACK
         if (use_kde_tablet_hidden_cursor_hack) {
-          wl_surface_commit(tablet_tool->wl.surface_cursor);
+          wl_surface_commit(tablet_tool.wl.surface_cursor);
         }
 #endif
       }
@@ -3299,59 +3299,59 @@ static void gwl_seat_cursor_buffer_show(GWL_Seat *seat)
  *
  * The caller is responsible for setting `seat->cursor.visible`.
  */
-static void gwl_seat_cursor_buffer_hide(GWL_Seat *seat)
+static void gwl_seat_cursor_buffer_hide(GWL_Seat &seat)
 {
-  wl_pointer_set_cursor(seat->wl.pointer, seat->pointer.serial, nullptr, 0, 0);
-  for (zwp_tablet_tool_v2 *zwp_tablet_tool_v2 : seat->wp.tablet_tools) {
-    GWL_TabletTool *tablet_tool = static_cast<GWL_TabletTool *>(
+  wl_pointer_set_cursor(seat.wl.pointer, seat.pointer.serial, nullptr, 0, 0);
+  for (zwp_tablet_tool_v2 *zwp_tablet_tool_v2 : seat.wp.tablet_tools) {
+    const GWL_TabletTool &tablet_tool = *static_cast<GWL_TabletTool *>(
         zwp_tablet_tool_v2_get_user_data(zwp_tablet_tool_v2));
-    zwp_tablet_tool_v2_set_cursor(zwp_tablet_tool_v2, tablet_tool->serial, nullptr, 0, 0);
+    zwp_tablet_tool_v2_set_cursor(zwp_tablet_tool_v2, tablet_tool.serial, nullptr, 0, 0);
   }
 }
 
-static void gwl_seat_cursor_buffer_set(const GWL_Seat *seat,
-                                       const wl_cursor_image *wl_image,
+static void gwl_seat_cursor_buffer_set(const GWL_Seat &seat,
+                                       const wl_cursor_image &wl_image,
                                        wl_buffer *buffer)
 {
-  const GWL_Cursor *cursor = &seat->cursor;
-  const bool visible = (cursor->visible && cursor->is_hardware);
+  const GWL_Cursor &cursor = seat.cursor;
+  const bool visible = (cursor.visible && cursor.is_hardware);
 
   const int scale = gwl_seat_cursor_buffer_scale_calc(seat);
 
   /* This is a requirement of WAYLAND, when this isn't the case,
    * it causes Blender's window to close intermittently. */
-  if (seat->wl.pointer) {
-    const int32_t hotspot_x = int32_t(wl_image->hotspot_x) / scale;
-    const int32_t hotspot_y = int32_t(wl_image->hotspot_y) / scale;
-    cursor_buffer_set_surface_impl(wl_image, buffer, cursor->wl.surface_cursor, scale);
-    wl_pointer_set_cursor(seat->wl.pointer,
-                          seat->pointer.serial,
-                          visible ? cursor->wl.surface_cursor : nullptr,
+  if (seat.wl.pointer) {
+    const int32_t hotspot_x = int32_t(wl_image.hotspot_x) / scale;
+    const int32_t hotspot_y = int32_t(wl_image.hotspot_y) / scale;
+    cursor_buffer_set_surface_impl(wl_image, buffer, cursor.wl.surface_cursor, scale);
+    wl_pointer_set_cursor(seat.wl.pointer,
+                          seat.pointer.serial,
+                          visible ? cursor.wl.surface_cursor : nullptr,
                           hotspot_x,
                           hotspot_y);
   }
 
   /* Set the cursor for all tablet tools as well. */
-  if (!seat->wp.tablet_tools.empty()) {
-    const int32_t hotspot_x = int32_t(wl_image->hotspot_x) / scale;
-    const int32_t hotspot_y = int32_t(wl_image->hotspot_y) / scale;
-    for (zwp_tablet_tool_v2 *zwp_tablet_tool_v2 : seat->wp.tablet_tools) {
-      GWL_TabletTool *tablet_tool = static_cast<GWL_TabletTool *>(
+  if (!seat.wp.tablet_tools.empty()) {
+    const int32_t hotspot_x = int32_t(wl_image.hotspot_x) / scale;
+    const int32_t hotspot_y = int32_t(wl_image.hotspot_y) / scale;
+    for (zwp_tablet_tool_v2 *zwp_tablet_tool_v2 : seat.wp.tablet_tools) {
+      GWL_TabletTool &tablet_tool = *static_cast<GWL_TabletTool *>(
           zwp_tablet_tool_v2_get_user_data(zwp_tablet_tool_v2));
-      cursor_buffer_set_surface_impl(wl_image, buffer, tablet_tool->wl.surface_cursor, scale);
+      cursor_buffer_set_surface_impl(wl_image, buffer, tablet_tool.wl.surface_cursor, scale);
       zwp_tablet_tool_v2_set_cursor(zwp_tablet_tool_v2,
-                                    tablet_tool->serial,
-                                    visible ? tablet_tool->wl.surface_cursor : nullptr,
+                                    tablet_tool.serial,
+                                    visible ? tablet_tool.wl.surface_cursor : nullptr,
                                     hotspot_x,
                                     hotspot_y);
     }
   }
 }
 
-static void gwl_seat_cursor_buffer_set_current(GWL_Seat *seat)
+static void gwl_seat_cursor_buffer_set_current(const GWL_Seat &seat)
 {
-  const GWL_Cursor *cursor = &seat->cursor;
-  gwl_seat_cursor_buffer_set(seat, &cursor->wl.image, cursor->wl.buffer);
+  const GWL_Cursor &cursor = seat.cursor;
+  gwl_seat_cursor_buffer_set(seat, cursor.wl.image, cursor.wl.buffer);
 }
 
 enum eCursorSetMode {
@@ -3360,13 +3360,13 @@ enum eCursorSetMode {
   CURSOR_VISIBLE_ONLY_SHOW,
 };
 
-static void gwl_seat_cursor_visible_set(GWL_Seat *seat,
+static void gwl_seat_cursor_visible_set(GWL_Seat &seat,
                                         const bool visible,
                                         const bool is_hardware,
                                         const enum eCursorSetMode set_mode)
 {
-  GWL_Cursor *cursor = &seat->cursor;
-  const bool was_visible = cursor->is_hardware && cursor->visible;
+  GWL_Cursor &cursor = seat.cursor;
+  const bool was_visible = cursor.is_hardware && cursor.visible;
   const bool use_visible = is_hardware && visible;
 
   if (set_mode == CURSOR_VISIBLE_ALWAYS_SET) {
@@ -3393,8 +3393,8 @@ static void gwl_seat_cursor_visible_set(GWL_Seat *seat,
       gwl_seat_cursor_buffer_hide(seat);
     }
   }
-  cursor->visible = visible;
-  cursor->is_hardware = is_hardware;
+  cursor.visible = visible;
+  cursor.is_hardware = is_hardware;
 }
 
 /** \} */
@@ -3410,20 +3410,20 @@ static void gwl_seat_cursor_visible_set(GWL_Seat *seat,
 static CLG_LogRef LOG_WL_KEYBOARD_DEPRESSED_STATE = {"ghost.wl.keyboard.depressed"};
 #define LOG (&LOG_WL_KEYBOARD_DEPRESSED_STATE)
 
-static void keyboard_depressed_state_reset(GWL_Seat *seat)
+static void keyboard_depressed_state_reset(GWL_Seat &seat)
 {
   for (int i = 0; i < GHOST_KEY_MODIFIER_NUM; i++) {
-    seat->key_depressed.mods[i] = 0;
+    seat.key_depressed.mods[i] = 0;
   }
 }
 
-static void keyboard_depressed_state_key_event(GWL_Seat *seat,
+static void keyboard_depressed_state_key_event(GWL_Seat &seat,
                                                const GHOST_TKey gkey,
                                                const GHOST_TEventType etype)
 {
   if (GHOST_KEY_MODIFIER_CHECK(gkey)) {
     const int index = GHOST_KEY_MODIFIER_TO_INDEX(gkey);
-    int16_t &value = seat->key_depressed.mods[index];
+    int16_t &value = seat.key_depressed.mods[index];
     if (etype == GHOST_kEventKeyUp) {
       value -= 1;
       if (value < 0) [[unlikely]] {
@@ -3438,7 +3438,7 @@ static void keyboard_depressed_state_key_event(GWL_Seat *seat,
 }
 
 static void keyboard_depressed_state_push_events_from_change(
-    GWL_Seat *seat,
+    GWL_Seat &seat,
     GHOST_IWindow *win,
     const uint64_t event_ms,
     const GWL_KeyboardDepressedState &key_depressed_prev)
@@ -3448,9 +3448,9 @@ static void keyboard_depressed_state_push_events_from_change(
    * if the modifier is held instead of counting modifiers pressed as is done here,
    * this isn't perfect but works well enough in practice. */
   for (int i = 0; i < GHOST_KEY_MODIFIER_NUM; i++) {
-    for (int d = seat->key_depressed.mods[i] - key_depressed_prev.mods[i]; d < 0; d++) {
+    for (int d = seat.key_depressed.mods[i] - key_depressed_prev.mods[i]; d < 0; d++) {
       const GHOST_TKey gkey = GHOST_KEY_MODIFIER_FROM_INDEX(i);
-      seat->system->pushEvent_maybe_pending(
+      seat.system->pushEvent_maybe_pending(
           std::make_unique<GHOST_EventKey>(event_ms, GHOST_kEventKeyUp, win, gkey, false));
 
       CLOG_DEBUG(LOG, "modifier (%d) up", i);
@@ -3458,9 +3458,9 @@ static void keyboard_depressed_state_push_events_from_change(
   }
 
   for (int i = 0; i < GHOST_KEY_MODIFIER_NUM; i++) {
-    for (int d = seat->key_depressed.mods[i] - key_depressed_prev.mods[i]; d > 0; d--) {
+    for (int d = seat.key_depressed.mods[i] - key_depressed_prev.mods[i]; d > 0; d--) {
       const GHOST_TKey gkey = GHOST_KEY_MODIFIER_FROM_INDEX(i);
-      seat->system->pushEvent_maybe_pending(
+      seat.system->pushEvent_maybe_pending(
           std::make_unique<GHOST_EventKey>(event_ms, GHOST_kEventKeyDown, win, gkey, false));
       CLOG_DEBUG(LOG, "modifier (%d) down", i);
     }
@@ -3477,10 +3477,10 @@ static void keyboard_depressed_state_push_events_from_change(
 
 #ifdef WITH_GHOST_CSD
 
-static int32_t gwl_window_dpi_scale_value(GHOST_WindowWayland *win, const int32_t value)
+static int32_t gwl_window_dpi_scale_value(GHOST_WindowWayland &win, const int32_t value)
 {
   /* NOTE: `getDPIHint` should be `const` so `win` can be `const` too. */
-  return (value * win->getDPIHint()) / GHOST_CSD_DPI_FRACTIONAL_BASE;
+  return (value * win.getDPIHint()) / GHOST_CSD_DPI_FRACTIONAL_BASE;
 }
 
 /**
@@ -3488,20 +3488,20 @@ static int32_t gwl_window_dpi_scale_value(GHOST_WindowWayland *win, const int32_
  * Return true if the element changed (and the cursor was set).
  */
 static bool gwl_window_csd_active_elem_type_apply(GWL_Seat *seat,
-                                                  GHOST_WindowWayland *win,
+                                                  GHOST_WindowWayland &win,
                                                   const GHOST_TCSD_Type type)
 {
-  if (type == win->csd_elem_active_type_get()) {
+  if (type == win.csd_elem_active_type_get()) {
     return false;
   }
-  win->csd_elem_active_type_set(type);
+  win.csd_elem_active_type_set(type);
 
   /* Set the cursor unless grabbed. */
-  if (win->getCursorGrabMode() == GHOST_kGrabDisable) {
+  if (win.getCursorGrabMode() == GHOST_kGrabDisable) {
     GHOST_TStandardCursor cursor = GHOST_kStandardCursorCustom;
     switch (type) {
       case GHOST_kCSDTypeBody: {
-        win->cursor_shape_refresh();
+        win.cursor_shape_refresh();
         break;
       }
       case GHOST_kCSDTypeBorderTopLeft: {
@@ -3572,14 +3572,14 @@ static bool gwl_window_csd_active_elem_type_apply(GWL_Seat *seat,
  * Return true if an active region was found (and the cursor is set).
  */
 static bool gwl_window_csd_active_elem_motion(GWL_Seat *seat,
-                                              GHOST_WindowWayland *win,
+                                              GHOST_WindowWayland &win,
                                               const int event_xy[2])
 {
   /* Caller must lock `server_mutex`. */
 
   GHOST_TCSD_Type active_type_next = GHOST_kCSDTypeBody;
   int elems_num = 0;
-  const GHOST_CSD_Elem *csd_elems = win->csd_layout(&elems_num);
+  const GHOST_CSD_Elem *csd_elems = win.csd_layout(elems_num);
 
   int i;
   for (i = 0; i < elems_num; i++) {
@@ -3598,21 +3598,21 @@ static bool gwl_window_csd_active_elem_motion(GWL_Seat *seat,
   }
 
   /* Update motion. */
-  GHOST_CSD_EventState &event_state = win->csd_eventstate_get();
+  GHOST_CSD_EventState &event_state = win.csd_eventstate_get();
   event_state.event_xy[0] = event_xy[0];
   event_state.event_xy[1] = event_xy[1];
 
   {
     /* Detect press-drag. */
-    GHOST_CSD_EventState_Button &event_button = event_state.buttons[GHOST_kButtonMaskLeft];
+    const GHOST_CSD_EventState_Button &event_button = event_state.buttons[GHOST_kButtonMaskLeft];
     if (event_button.action_history_num > 0) {
-      GHOST_CSD_EventState_ButtonAction &press = event_button.action_history[0];
+      const GHOST_CSD_EventState_ButtonAction &press = event_button.action_history[0];
       if (press.is_press && (press.type == GHOST_kCSDTypeTitlebar)) {
         const GHOST_CSD_Params &params = seat->system->getWindowCSD();
         if ((std::abs(press.xy[0] - event_xy[0]) + std::abs(press.xy[1] - event_xy[1])) >
             gwl_window_dpi_scale_value(win, params.cursor_drag_threshold))
         {
-          xdg_toplevel_move(win->xdg_toplevel_get(), seat->wl.seat, press.serial);
+          xdg_toplevel_move(win.xdg_toplevel_get(), seat->wl.seat, press.serial);
         }
       }
     }
@@ -3624,13 +3624,13 @@ static bool gwl_window_csd_active_elem_motion(GWL_Seat *seat,
 /**
  * The surface has been left.
  */
-static void gwl_window_csd_active_elem_clear(GHOST_WindowWayland *win)
+static void gwl_window_csd_active_elem_clear(GHOST_WindowWayland &win)
 {
-  win->csd_elem_active_type_set(GHOST_kCSDTypeBody);
+  win.csd_elem_active_type_set(GHOST_kCSDTypeBody);
 }
-static void gwl_window_csd_buttons_clear(GHOST_WindowWayland *win)
+static void gwl_window_csd_buttons_clear(GHOST_WindowWayland &win)
 {
-  GHOST_CSD_EventState &event_state = win->csd_eventstate_get();
+  GHOST_CSD_EventState &event_state = win.csd_eventstate_get();
   for (int i = 0; i < ARRAY_SIZE(event_state.buttons); i += 1) {
     GHOST_CSD_EventState_Button &event_button = event_state.buttons[i];
     event_button.action_history_num = 0;
@@ -3690,7 +3690,7 @@ static void gwl_window_csd_active_elem_button(GWL_Seat *seat,
           {
             if ((std::abs(actions[0].xy[0] - actions[2].xy[0]) +
                  std::abs(actions[0].xy[1] - actions[2].xy[1])) <=
-                gwl_window_dpi_scale_value(win, params.cursor_drag_threshold))
+                gwl_window_dpi_scale_value(*win, params.cursor_drag_threshold))
             {
               is_double_click = true;
             }
@@ -3830,7 +3830,7 @@ static void gwl_window_csd_active_elem_button(GWL_Seat *seat,
             const GHOST_CSD_EventState_ButtonAction &action = event_button.action_history[1];
             if (action.is_press && (active_type == action.type)) {
               int elems_num;
-              const GHOST_CSD_Elem *csd_elems = win->csd_layout(&elems_num);
+              const GHOST_CSD_Elem *csd_elems = win->csd_layout(elems_num);
               int i_menu = -1;
               for (int i = 0; i < elems_num; i += 1) {
                 if (csd_elems[i].type == GHOST_kCSDTypeButtonMenu) {
@@ -3905,25 +3905,25 @@ static GHOST_WindowWayland *ghost_wl_surface_csd_margin_user_data(wl_surface *wl
  * Set the margin surface as this input device's focus & reset the CSD state,
  * shared between pointer "enter", tablet "proximity_in" & touch "down" handling.
  */
-static GHOST_WindowWayland *gwl_window_csd_margin_focus_set(
-    GWL_Seat *seat,
-    GWL_SeatStatePointer *seat_state_pointer,
+static GHOST_WindowWayland &gwl_window_csd_margin_focus_set(
+    GWL_Seat &seat,
+    GWL_SeatStatePointer &seat_state_pointer,
     const uint32_t serial,
     wl_surface *wl_surface)
 {
-  GHOST_WindowWayland *win = ghost_wl_surface_csd_margin_user_data(wl_surface);
+  GHOST_WindowWayland &win = *ghost_wl_surface_csd_margin_user_data(wl_surface);
 
-  seat->cursor_source_serial = serial;
-  seat_state_pointer->serial = serial;
-  seat_state_pointer->wl.surface_window = nullptr;
-  seat_state_pointer->wl.surface_window_csd_margin = wl_surface;
+  seat.cursor_source_serial = serial;
+  seat_state_pointer.serial = serial;
+  seat_state_pointer.wl.surface_window = nullptr;
+  seat_state_pointer.wl.surface_window_csd_margin = wl_surface;
 
-  seat->system->seat_active_set(seat);
+  seat.system->seat_active_set(&seat);
 
   /* On enter there is logically no prior state that needs to be taken into account.
    * Note that this is mostly likely cleared when leaving, setting here to account
    * for badly behaved compositors. */
-  win->csd_elem_active_type_set(GHOST_kCSDTypeBody);
+  win.csd_elem_active_type_set(GHOST_kCSDTypeBody);
   gwl_window_csd_buttons_clear(win);
 
   return win;
@@ -3933,13 +3933,13 @@ static GHOST_WindowWayland *gwl_window_csd_margin_focus_set(
  * Clear the state set by #gwl_window_csd_margin_focus_set,
  * shared between pointer "leave", tablet "proximity_out" & touch "up"/"cancel" handling.
  */
-static void gwl_window_csd_margin_focus_clear(GWL_SeatStatePointer *seat_state_pointer,
+static void gwl_window_csd_margin_focus_clear(GWL_SeatStatePointer &seat_state_pointer,
                                               wl_surface *wl_surface)
 {
-  GHOST_WindowWayland *win = ghost_wl_surface_csd_margin_user_data(wl_surface);
+  GHOST_WindowWayland &win = *ghost_wl_surface_csd_margin_user_data(wl_surface);
   gwl_window_csd_active_elem_clear(win);
   gwl_window_csd_buttons_clear(win);
-  seat_state_pointer->wl.surface_window_csd_margin = nullptr;
+  seat_state_pointer.wl.surface_window_csd_margin = nullptr;
 }
 
 /**
@@ -3952,12 +3952,12 @@ static void gwl_window_csd_margin_focus_clear(GWL_SeatStatePointer *seat_state_p
  * leaving dead-zones at the margin boundaries.
  */
 static bool gwl_window_csd_margin_elem_motion(GWL_Seat *seat,
-                                              GHOST_WindowWayland *win,
+                                              GHOST_WindowWayland &win,
                                               const wl_fixed_t xy[2])
 {
   int32_t margin_size = 0;
   int32_t window_size[2] = {0, 0};
-  win->csd_margin_geometry_get(margin_size, window_size);
+  win.csd_margin_geometry_get(margin_size, window_size);
 
   /* The window rectangle in margin surface local coordinates. */
   const wl_fixed_t xy_min = wl_fixed_from_int(margin_size);
@@ -4038,16 +4038,16 @@ static CLG_LogRef LOG_WL_RELATIVE_POINTER = {"ghost.wl.handle.relative_pointer"}
 /**
  * The caller is responsible for setting the value of `seat->xy`.
  */
-static void relative_pointer_handle_relative_motion_impl(GWL_Seat *seat,
+static void relative_pointer_handle_relative_motion_impl(GWL_Seat &seat,
                                                          GHOST_WindowWayland *win,
                                                          const wl_fixed_t xy[2],
                                                          const uint64_t event_ms)
 {
-  seat->pointer.xy[0] = xy[0];
-  seat->pointer.xy[1] = xy[1];
+  seat.pointer.xy[0] = xy[0];
+  seat.pointer.xy[1] = xy[1];
 
 #ifdef USE_GNOME_CONFINE_HACK
-  if (seat->use_pointer_software_confine) {
+  if (seat.use_pointer_software_confine) {
     GHOST_Rect bounds;
     win->getClientBounds(bounds);
     /* Needed or the cursor is considered outside the window and doesn't restore the location. */
@@ -4057,11 +4057,11 @@ static void relative_pointer_handle_relative_motion_impl(GWL_Seat *seat,
     bounds.t_ = win->wl_fixed_from_window(wl_fixed_from_int(bounds.t_));
     bounds.r_ = win->wl_fixed_from_window(wl_fixed_from_int(bounds.r_));
     bounds.b_ = win->wl_fixed_from_window(wl_fixed_from_int(bounds.b_));
-    bounds.clampPoint(UNPACK2(seat->pointer.xy));
+    bounds.clampPoint(UNPACK2(seat.pointer.xy));
   }
 #endif
-  const int event_xy[2] = {WL_FIXED_TO_INT_FOR_WINDOW_V2(win, seat->pointer.xy)};
-  seat->system->pushEvent_maybe_pending(std::make_unique<GHOST_EventCursor>(
+  const int event_xy[2] = {WL_FIXED_TO_INT_FOR_WINDOW_V2(win, seat.pointer.xy)};
+  seat.system->pushEvent_maybe_pending(std::make_unique<GHOST_EventCursor>(
       event_ms, GHOST_kEventCursorMove, win, UNPACK2(event_xy), GHOST_TABLET_DATA_NONE));
 }
 
@@ -4075,19 +4075,19 @@ static void relative_pointer_handle_relative_motion(
     const wl_fixed_t /*dx_unaccel*/,
     const wl_fixed_t /*dy_unaccel*/)
 {
-  GWL_Seat *seat = static_cast<GWL_Seat *>(data);
+  GWL_Seat &seat = *static_cast<GWL_Seat *>(data);
   const uint64_t time = ghost_wl_ms_from_utime_pair(utime_hi, utime_lo);
-  const uint64_t event_ms = seat->system->ms_from_input_time(time);
+  const uint64_t event_ms = seat.system->ms_from_input_time(time);
 
-  if (wl_surface *wl_surface_focus = seat->pointer.wl.surface_window) {
+  if (wl_surface *wl_surface_focus = seat.pointer.wl.surface_window) {
     CLOG_DEBUG(LOG, "relative_motion");
     GHOST_WindowWayland *win = ghost_wl_surface_user_data(wl_surface_focus);
     /* In most cases `wl_fixed_t` values are scaled by the window: `win->wl_fixed_from_window(..)`
      * In this case however, it's desired behavior that the mouse moves faster on outputs that
      * use scaling, scaling here makes the pointers relative motion too slow, see: #129230. */
     const wl_fixed_t xy_next[2] = {
-        seat->pointer.xy[0] + dx,
-        seat->pointer.xy[1] + dy,
+        seat.pointer.xy[0] + dx,
+        seat.pointer.xy[1] + dy,
     };
     relative_pointer_handle_relative_motion_impl(seat, win, xy_next, event_ms);
   }
@@ -4111,17 +4111,15 @@ static const zwp_relative_pointer_v1_listener relative_pointer_listener = {
 static CLG_LogRef LOG_WL_DATA_SOURCE = {"ghost.wl.handle.data_source"};
 #define LOG (&LOG_WL_DATA_SOURCE)
 
-static void dnd_events(const GWL_Seat *const seat,
-                       const GHOST_TEventType event,
-                       const uint64_t event_ms)
+static void dnd_events(const GWL_Seat &seat, const GHOST_TEventType event, const uint64_t event_ms)
 {
   /* NOTE: `seat->data_offer_dnd_mutex` must already be locked. */
-  if (wl_surface *wl_surface_focus = seat->wl.surface_window_focus_dnd) {
+  if (wl_surface *wl_surface_focus = seat.wl.surface_window_focus_dnd) {
     GHOST_WindowWayland *win = ghost_wl_surface_user_data(wl_surface_focus);
-    const int event_xy[2] = {WL_FIXED_TO_INT_FOR_WINDOW_V2(win, seat->data_offer_dnd->dnd.xy)};
+    const int event_xy[2] = {WL_FIXED_TO_INT_FOR_WINDOW_V2(win, seat.data_offer_dnd->dnd.xy)};
     for (size_t i = 0; i < ARRAY_SIZE(ghost_wl_mime_preference_order_type); i++) {
       const GHOST_TDragnDropTypes type = ghost_wl_mime_preference_order_type[i];
-      seat->system->pushEvent_maybe_pending(std::make_unique<GHOST_EventDragnDrop>(
+      seat.system->pushEvent_maybe_pending(std::make_unique<GHOST_EventDragnDrop>(
           event_ms, event, type, win, UNPACK2(event_xy), nullptr));
     }
   }
@@ -4131,7 +4129,7 @@ static char *read_buffer_from_data_offer(GWL_DataOffer *data_offer,
                                          const char *mime_receive,
                                          std::mutex *mutex,
                                          const bool nil_terminate,
-                                         size_t *r_len)
+                                         size_t &r_len)
 {
   int pipefd[2];
   const bool pipefd_ok = pipe(pipefd) == 0;
@@ -4160,7 +4158,7 @@ static char *read_buffer_from_data_offer(GWL_DataOffer *data_offer,
     close(pipefd[0]);
   }
   else {
-    *r_len = 0;
+    r_len = 0;
   }
   return buf;
 }
@@ -4169,7 +4167,7 @@ static char *read_buffer_from_primary_selection_offer(GWL_PrimarySelection_DataO
                                                       const char *mime_receive,
                                                       std::mutex *mutex,
                                                       const bool nil_terminate,
-                                                      size_t *r_len)
+                                                      size_t &r_len)
 {
   int pipefd[2];
   const bool pipefd_ok = pipe(pipefd) == 0;
@@ -4214,7 +4212,7 @@ static void data_source_handle_send(void *data,
                                     const char * /*mime_type*/,
                                     const int32_t fd)
 {
-  GWL_Seat *seat = static_cast<GWL_Seat *>(data);
+  GWL_Seat &seat = *static_cast<GWL_Seat *>(data);
 
   CLOG_DEBUG(LOG, "send");
 
@@ -4228,19 +4226,19 @@ static void data_source_handle_send(void *data,
     seat->data_source_mutex.unlock();
   };
 
-  seat->data_source_mutex.lock();
-  std::thread write_thread(write_file_fn, seat, fd);
+  seat.data_source_mutex.lock();
+  std::thread write_thread(write_file_fn, &seat, fd);
   write_thread.detach();
 }
 
 static void data_source_handle_cancelled(void *data, wl_data_source *wl_data_source)
 {
   CLOG_DEBUG(LOG, "cancelled");
-  GWL_Seat *seat = static_cast<GWL_Seat *>(data);
-  std::lock_guard lock{seat->data_source_mutex};
+  GWL_Seat &seat = *static_cast<GWL_Seat *>(data);
+  std::lock_guard lock{seat.data_source_mutex};
 
-  GWL_DataSource *data_source = seat->data_source;
-  if (seat->data_source->wl.source == wl_data_source) {
+  GWL_DataSource *data_source = seat.data_source;
+  if (seat.data_source->wl.source == wl_data_source) {
     data_source->wl.source = nullptr;
   }
 
@@ -4312,8 +4310,8 @@ static void data_offer_handle_offer(void *data,
 {
   /* NOTE: locking isn't needed as the #GWL_DataOffer wont have been assigned to the #GWL_Seat. */
   CLOG_DEBUG(LOG, "offer (mime_type=%s)", mime_type);
-  GWL_DataOffer *data_offer = static_cast<GWL_DataOffer *>(data);
-  data_offer->types.insert(mime_type);
+  GWL_DataOffer &data_offer = *static_cast<GWL_DataOffer *>(data);
+  data_offer.types.insert(mime_type);
 }
 
 static void data_offer_handle_source_actions(void *data,
@@ -4322,8 +4320,8 @@ static void data_offer_handle_source_actions(void *data,
 {
   /* NOTE: locking isn't needed as the #GWL_DataOffer wont have been assigned to the #GWL_Seat. */
   CLOG_DEBUG(LOG, "source_actions (%u)", source_actions);
-  GWL_DataOffer *data_offer = static_cast<GWL_DataOffer *>(data);
-  data_offer->dnd.source_actions = (enum wl_data_device_manager_dnd_action)source_actions;
+  GWL_DataOffer &data_offer = *static_cast<GWL_DataOffer *>(data);
+  data_offer.dnd.source_actions = (enum wl_data_device_manager_dnd_action)source_actions;
 }
 
 static void data_offer_handle_action(void *data,
@@ -4332,8 +4330,8 @@ static void data_offer_handle_action(void *data,
 {
   /* NOTE: locking isn't needed as the #GWL_DataOffer wont have been assigned to the #GWL_Seat. */
   CLOG_DEBUG(LOG, "actions (%u)", dnd_action);
-  GWL_DataOffer *data_offer = static_cast<GWL_DataOffer *>(data);
-  data_offer->dnd.action = (enum wl_data_device_manager_dnd_action)dnd_action;
+  GWL_DataOffer &data_offer = *static_cast<GWL_DataOffer *>(data);
+  data_offer.dnd.action = (enum wl_data_device_manager_dnd_action)dnd_action;
 }
 
 static const wl_data_offer_listener data_offer_listener = {
@@ -4370,9 +4368,9 @@ static void data_device_handle_data_offer(void * /*data*/,
    * - #GWL_Seat::data_offer_dnd
    * - #GWL_Seat::data_offer_copy_paste
    */
-  GWL_DataOffer *data_offer = new GWL_DataOffer;
-  data_offer->wl.id = id;
-  wl_data_offer_add_listener(id, &data_offer_listener, data_offer);
+  GWL_DataOffer &data_offer = *new GWL_DataOffer;
+  data_offer.wl.id = id;
+  wl_data_offer_add_listener(id, &data_offer_listener, &data_offer);
 }
 
 static void data_device_handle_enter(void *data,
@@ -4384,14 +4382,14 @@ static void data_device_handle_enter(void *data,
                                      wl_data_offer *id)
 {
   /* Always clear the current data-offer no matter what else happens. */
-  GWL_Seat *seat = static_cast<GWL_Seat *>(data);
-  const uint64_t event_ms = seat->system->getMilliSeconds();
+  GWL_Seat &seat = *static_cast<GWL_Seat *>(data);
+  const uint64_t event_ms = seat.system->getMilliSeconds();
 
-  std::lock_guard lock{seat->data_offer_dnd_mutex};
-  if (seat->data_offer_dnd) {
-    wl_data_offer_destroy(seat->data_offer_dnd->wl.id);
-    delete seat->data_offer_dnd;
-    seat->data_offer_dnd = nullptr;
+  std::lock_guard lock{seat.data_offer_dnd_mutex};
+  if (seat.data_offer_dnd) {
+    wl_data_offer_destroy(seat.data_offer_dnd->wl.id);
+    delete seat.data_offer_dnd;
+    seat.data_offer_dnd = nullptr;
   }
   /* Clearing complete. */
 
@@ -4406,7 +4404,7 @@ static void data_device_handle_enter(void *data,
   CLOG_DEBUG(LOG, "enter");
 
   /* Transfer ownership of the `data_offer`. */
-  seat->data_offer_dnd = data_offer;
+  seat.data_offer_dnd = data_offer;
 
   data_offer->dnd.xy[0] = x;
   data_offer->dnd.xy[1] = y;
@@ -4426,32 +4424,32 @@ static void data_device_handle_enter(void *data,
     wl_data_offer_accept(id, serial, type);
   }
 
-  seat->wl.surface_window_focus_dnd = wl_surface;
+  seat.wl.surface_window_focus_dnd = wl_surface;
 
-  seat->system->seat_active_set(seat);
+  seat.system->seat_active_set(&seat);
 
   dnd_events(seat, GHOST_kEventDraggingEntered, event_ms);
 }
 
 static void data_device_handle_leave(void *data, wl_data_device * /*wl_data_device*/)
 {
-  GWL_Seat *seat = static_cast<GWL_Seat *>(data);
-  const uint64_t event_ms = seat->system->getMilliSeconds();
+  GWL_Seat &seat = *static_cast<GWL_Seat *>(data);
+  const uint64_t event_ms = seat.system->getMilliSeconds();
 
-  std::lock_guard lock{seat->data_offer_dnd_mutex};
+  std::lock_guard lock{seat.data_offer_dnd_mutex};
   /* The user may have only dragged over the window decorations. */
-  if (seat->data_offer_dnd == nullptr) {
+  if (seat.data_offer_dnd == nullptr) {
     return;
   }
   CLOG_DEBUG(LOG, "leave");
 
   dnd_events(seat, GHOST_kEventDraggingExited, event_ms);
-  seat->wl.surface_window_focus_dnd = nullptr;
+  seat.wl.surface_window_focus_dnd = nullptr;
 
-  if (seat->data_offer_dnd) {
-    wl_data_offer_destroy(seat->data_offer_dnd->wl.id);
-    delete seat->data_offer_dnd;
-    seat->data_offer_dnd = nullptr;
+  if (seat.data_offer_dnd) {
+    wl_data_offer_destroy(seat.data_offer_dnd->wl.id);
+    delete seat.data_offer_dnd;
+    seat.data_offer_dnd = nullptr;
   }
 }
 
@@ -4461,35 +4459,35 @@ static void data_device_handle_motion(void *data,
                                       const wl_fixed_t x,
                                       const wl_fixed_t y)
 {
-  GWL_Seat *seat = static_cast<GWL_Seat *>(data);
-  const uint64_t event_ms = seat->system->ms_from_input_time(time);
+  GWL_Seat &seat = *static_cast<GWL_Seat *>(data);
+  const uint64_t event_ms = seat.system->ms_from_input_time(time);
 
-  std::lock_guard lock{seat->data_offer_dnd_mutex};
+  std::lock_guard lock{seat.data_offer_dnd_mutex};
   /* The user may have only dragged over the window decorations. */
-  if (seat->data_offer_dnd == nullptr) {
+  if (seat.data_offer_dnd == nullptr) {
     return;
   }
 
   CLOG_DEBUG(LOG, "motion");
 
-  seat->data_offer_dnd->dnd.xy[0] = x;
-  seat->data_offer_dnd->dnd.xy[1] = y;
+  seat.data_offer_dnd->dnd.xy[0] = x;
+  seat.data_offer_dnd->dnd.xy[1] = y;
 
   dnd_events(seat, GHOST_kEventDraggingUpdated, event_ms);
 }
 
 static void data_device_handle_drop(void *data, wl_data_device * /*wl_data_device*/)
 {
-  GWL_Seat *seat = static_cast<GWL_Seat *>(data);
-  std::lock_guard lock{seat->data_offer_dnd_mutex};
+  GWL_Seat &seat = *static_cast<GWL_Seat *>(data);
+  std::lock_guard lock{seat.data_offer_dnd_mutex};
 
   /* No need to check this for null (as other callbacks do).
    * because the data-offer has not been accepted (actions set... etc). */
-  GWL_DataOffer *data_offer = seat->data_offer_dnd;
+  GWL_DataOffer *data_offer = seat.data_offer_dnd;
 
   /* Take ownership of `data_offer` to prevent a double-free, see: #128766.
    * The thread this function spawns is responsible for freeing it. */
-  seat->data_offer_dnd = nullptr;
+  seat.data_offer_dnd = nullptr;
 
   /* Use a blank string for  `mime_receive` to prevent crashes, although could also be `nullptr`.
    * Failure to set this to a known type just means the file won't have any special handling.
@@ -4517,7 +4515,7 @@ static void data_device_handle_drop(void *data, wl_data_device * /*wl_data_devic
     const bool nil_terminate = (mime_receive != ghost_wl_mime_text_uri_list);
     size_t data_buf_len = 0;
     const char *data_buf = read_buffer_from_data_offer(
-        data_offer, mime_receive, nullptr, nil_terminate, &data_buf_len);
+        data_offer, mime_receive, nullptr, nil_terminate, data_buf_len);
 
     CLOG_DEBUG(LOG, "read_drop_data mime_receive=%s, data_len=%zu", mime_receive, data_buf_len);
 
@@ -4582,7 +4580,7 @@ static void data_device_handle_drop(void *data, wl_data_device * /*wl_data_devic
   /* Pass in `seat->wl_surface_window_focus_dnd` instead of accessing it from `seat` since the
    * leave callback (#data_device_handle_leave) will clear the value once this function starts. */
   std::thread read_thread(
-      read_drop_data_fn, seat, data_offer, seat->wl.surface_window_focus_dnd, mime_receive);
+      read_drop_data_fn, &seat, data_offer, seat.wl.surface_window_focus_dnd, mime_receive);
   read_thread.detach();
 }
 
@@ -4591,13 +4589,13 @@ static void data_device_handle_selection(void *data,
                                          wl_data_offer *id)
 {
   /* Always clear the current data-offer no matter what else happens. */
-  GWL_Seat *seat = static_cast<GWL_Seat *>(data);
-  std::lock_guard lock{seat->data_offer_copy_paste_mutex};
-  if (seat->data_offer_copy_paste) {
-    wl_data_offer_destroy(seat->data_offer_copy_paste->wl.id);
-    delete seat->data_offer_copy_paste;
-    seat->data_offer_copy_paste = nullptr;
-    seat->data_offer_copy_paste_has_image = std::nullopt;
+  GWL_Seat &seat = *static_cast<GWL_Seat *>(data);
+  std::lock_guard lock{seat.data_offer_copy_paste_mutex};
+  if (seat.data_offer_copy_paste) {
+    wl_data_offer_destroy(seat.data_offer_copy_paste->wl.id);
+    delete seat.data_offer_copy_paste;
+    seat.data_offer_copy_paste = nullptr;
+    seat.data_offer_copy_paste_has_image = std::nullopt;
   }
   /* Clearing complete. */
 
@@ -4610,8 +4608,8 @@ static void data_device_handle_selection(void *data,
   CLOG_DEBUG(LOG, "selection");
   GWL_DataOffer *data_offer = static_cast<GWL_DataOffer *>(wl_data_offer_get_user_data(id));
   /* Transfer ownership of the `data_offer`. */
-  seat->data_offer_copy_paste = data_offer;
-  seat->data_offer_copy_paste_has_image = std::nullopt;
+  seat.data_offer_copy_paste = data_offer;
+  seat.data_offer_copy_paste_has_image = std::nullopt;
 }
 
 static const wl_data_device_listener data_device_listener = {
@@ -4638,12 +4636,12 @@ static void cursor_buffer_handle_release(void *data, wl_buffer *wl_buffer)
 {
   CLOG_DEBUG(LOG, "release");
 
-  GWL_Cursor *cursor = static_cast<GWL_Cursor *>(data);
+  GWL_Cursor &cursor = *static_cast<GWL_Cursor *>(data);
   wl_buffer_destroy(wl_buffer);
 
-  if (wl_buffer == cursor->wl.buffer) {
+  if (wl_buffer == cursor.wl.buffer) {
     /* The mapped buffer was from a custom cursor. */
-    cursor->wl.buffer = nullptr;
+    cursor.wl.buffer = nullptr;
   }
 }
 
@@ -4665,13 +4663,13 @@ static CLG_LogRef LOG_WL_CURSOR_SURFACE = {"ghost.wl.handle.cursor_surface"};
 /**
  * Re-render the custom cursor on the focused surface of `seat_state_pointer`.
  */
-static void cursor_shape_refresh_for_pointer(const GWL_Seat *seat,
-                                             const GWL_SeatStatePointer *seat_state_pointer)
+static void cursor_shape_refresh_for_pointer(const GWL_Seat &seat,
+                                             const GWL_SeatStatePointer &seat_state_pointer)
 {
-  if (!seat->cursor.is_custom) {
+  if (!seat.cursor.is_custom) {
     return;
   }
-  wl_surface *wl_surface_focus = seat_state_pointer->wl.surface_window;
+  wl_surface *wl_surface_focus = seat_state_pointer.wl.surface_window;
   if (!wl_surface_focus) {
     return;
   }
@@ -4681,19 +4679,19 @@ static void cursor_shape_refresh_for_pointer(const GWL_Seat *seat,
   }
 }
 
-static bool update_cursor_scale(GWL_Seat *seat,
+static bool update_cursor_scale(const GWL_Seat &seat,
                                 GWL_Cursor &cursor,
-                                GWL_SeatStatePointer *seat_state_pointer)
+                                GWL_SeatStatePointer &seat_state_pointer)
 {
   /* NOTE: currently there is no special handling for fractional scaling.
    * This could be supported however the default behavior of generating a cursor
    * rounded up to the nearest integer scaling works fairly well. */
   int scale = 0;
-  for (const GWL_Output *output : seat_state_pointer->outputs) {
+  for (const GWL_Output *output : seat_state_pointer.outputs) {
     scale = std::max(scale, output->scale);
   }
-  if (scale > 0 && seat_state_pointer->buffer_scale != scale) {
-    seat_state_pointer->buffer_scale = scale;
+  if (scale > 0 && seat_state_pointer.buffer_scale != scale) {
+    seat_state_pointer.buffer_scale = scale;
   }
 
   scale = gwl_seat_cursor_buffer_scale_calc(seat);
@@ -4708,14 +4706,14 @@ static bool update_cursor_scale(GWL_Seat *seat,
 
 #ifdef WITH_GHOST_DBUS
 /** Apply a new cursor size, re-rendering the custom cursor for both the pointer & tablet. */
-static void cursor_size_set(GWL_Seat *seat, const int size_new)
+static void cursor_size_set(GWL_Seat &seat, const int size_new)
 {
-  if (seat->cursor.theme_size == size_new) {
+  if (seat.cursor.theme_size == size_new) {
     return;
   }
-  seat->cursor.theme_size = size_new;
-  cursor_shape_refresh_for_pointer(seat, &seat->pointer);
-  cursor_shape_refresh_for_pointer(seat, &seat->tablet);
+  seat.cursor.theme_size = size_new;
+  cursor_shape_refresh_for_pointer(seat, seat.pointer);
+  cursor_shape_refresh_for_pointer(seat, seat.tablet);
 }
 #endif /* WITH_GHOST_DBUS */
 
@@ -4727,12 +4725,12 @@ static void cursor_surface_handle_enter(void *data, wl_surface *wl_surface, wl_o
   }
   CLOG_DEBUG(LOG, "handle_enter");
 
-  GWL_Seat *seat = static_cast<GWL_Seat *>(data);
-  GWL_SeatStatePointer *seat_state_pointer = gwl_seat_state_pointer_from_cursor_surface(
+  GWL_Seat &seat = *static_cast<GWL_Seat *>(data);
+  GWL_SeatStatePointer &seat_state_pointer = *gwl_seat_state_pointer_from_cursor_surface(
       seat, wl_surface);
   const GWL_Output *reg_output = ghost_wl_output_user_data(wl_output);
-  seat_state_pointer->outputs.insert(reg_output);
-  update_cursor_scale(seat, seat->cursor, seat_state_pointer);
+  seat_state_pointer.outputs.insert(reg_output);
+  update_cursor_scale(seat, seat.cursor, seat_state_pointer);
 }
 
 static void cursor_surface_handle_leave(void *data, wl_surface *wl_surface, wl_output *wl_output)
@@ -4743,12 +4741,12 @@ static void cursor_surface_handle_leave(void *data, wl_surface *wl_surface, wl_o
   }
   CLOG_DEBUG(LOG, "handle_leave");
 
-  GWL_Seat *seat = static_cast<GWL_Seat *>(data);
-  GWL_SeatStatePointer *seat_state_pointer = gwl_seat_state_pointer_from_cursor_surface(
+  GWL_Seat &seat = *static_cast<GWL_Seat *>(data);
+  GWL_SeatStatePointer &seat_state_pointer = *gwl_seat_state_pointer_from_cursor_surface(
       seat, wl_surface);
   const GWL_Output *reg_output = ghost_wl_output_user_data(wl_output);
-  seat_state_pointer->outputs.erase(reg_output);
-  update_cursor_scale(seat, seat->cursor, seat_state_pointer);
+  seat_state_pointer.outputs.erase(reg_output);
+  update_cursor_scale(seat, seat.cursor, seat_state_pointer);
 }
 
 static void cursor_surface_handle_preferred_buffer_scale(void * /*data*/,
@@ -4800,24 +4798,24 @@ static CLG_LogRef LOG_WL_POINTER = {"ghost.wl.handle.pointer"};
  * (the resize cursor & border resize), window events are never generated,
  * as if the pointer were just outside the window.
  */
-static void pointer_handle_enter_csd_margin(GWL_Seat *seat,
+static void pointer_handle_enter_csd_margin(GWL_Seat &seat,
                                             const uint32_t serial,
                                             wl_surface *wl_surface,
                                             const wl_fixed_t surface_x,
                                             const wl_fixed_t surface_y)
 {
-  GHOST_WindowWayland *win = gwl_window_csd_margin_focus_set(
-      seat, &seat->pointer, serial, wl_surface);
+  GHOST_WindowWayland &win = gwl_window_csd_margin_focus_set(
+      seat, seat.pointer, serial, wl_surface);
 
-  seat->pointer.xy[0] = surface_x;
-  seat->pointer.xy[1] = surface_y;
+  seat.pointer.xy[0] = surface_x;
+  seat.pointer.xy[1] = surface_y;
 
   /* Resetting scroll events is likely unnecessary,
    * do this to avoid any possible problems as it's harmless. */
-  seat->pointer_scroll = GWL_SeatStatePointerScroll{};
+  seat.pointer_scroll = GWL_SeatStatePointerScroll{};
 
-  if (!gwl_window_csd_margin_elem_motion(seat, win, seat->pointer.xy)) {
-    win->cursor_shape_refresh();
+  if (!gwl_window_csd_margin_elem_motion(&seat, win, seat.pointer.xy)) {
+    win.cursor_shape_refresh();
   }
 }
 #endif /* WITH_GHOST_CSD */
@@ -4834,7 +4832,7 @@ static void pointer_handle_enter(void *data,
 #ifdef WITH_GHOST_CSD
   if (ghost_wl_surface_own_csd_margin_with_null_check(wl_surface)) {
     CLOG_DEBUG(LOG, "enter (csd margin)");
-    pointer_handle_enter_csd_margin(seat, serial, wl_surface, surface_x, surface_y);
+    pointer_handle_enter_csd_margin(*seat, serial, wl_surface, surface_x, surface_y);
     return;
   }
 #endif
@@ -4859,7 +4857,7 @@ static void pointer_handle_enter(void *data,
    * do this to avoid any possible problems as it's harmless. */
   seat->pointer_scroll = GWL_SeatStatePointerScroll{};
 
-  gwl_seat_state_pointer_surface_window_set(&seat->pointer, wl_surface);
+  gwl_seat_state_pointer_surface_window_set(seat->pointer, wl_surface);
 
   seat->system->seat_active_set(seat);
 
@@ -4872,9 +4870,9 @@ static void pointer_handle_enter(void *data,
      * Note that this is mostly likely cleared when leaving, setting here to account
      * for badly behaved compositors. */
     win->csd_elem_active_type_set(GHOST_kCSDTypeBody);
-    gwl_window_csd_buttons_clear(win);
+    gwl_window_csd_buttons_clear(*win);
 
-    if (gwl_window_csd_active_elem_motion(seat, win, event_xy)) {
+    if (gwl_window_csd_active_elem_motion(seat, *win, event_xy)) {
       /* Already handled. */
       cursor_shape_refresh = false;
     }
@@ -4893,13 +4891,13 @@ static void pointer_handle_leave(void *data,
                                  wl_surface *wl_surface)
 {
   /* First clear the `pointer.wl_surface`, since the window won't exist when closing the window. */
-  GWL_Seat *seat = static_cast<GWL_Seat *>(data);
-  gwl_seat_state_pointer_surface_window_set(&seat->pointer, nullptr);
+  GWL_Seat &seat = *static_cast<GWL_Seat *>(data);
+  gwl_seat_state_pointer_surface_window_set(seat.pointer, nullptr);
 
 #ifdef WITH_GHOST_CSD
   if (ghost_wl_surface_own_csd_margin_with_null_check(wl_surface)) {
     CLOG_DEBUG(LOG, "leave (csd margin)");
-    gwl_window_csd_margin_focus_clear(&seat->pointer, wl_surface);
+    gwl_window_csd_margin_focus_clear(seat.pointer, wl_surface);
     return;
   }
 #endif
@@ -4911,8 +4909,8 @@ static void pointer_handle_leave(void *data,
   CLOG_DEBUG(LOG, "leave");
 
 #ifdef WITH_GHOST_CSD
-  if (seat->system->use_window_frame_csd_get()) {
-    GHOST_WindowWayland *win = ghost_wl_surface_user_data(wl_surface);
+  if (seat.system->use_window_frame_csd_get()) {
+    GHOST_WindowWayland &win = *ghost_wl_surface_user_data(wl_surface);
     gwl_window_csd_active_elem_clear(win);
     gwl_window_csd_buttons_clear(win);
   }
@@ -4925,11 +4923,11 @@ static void pointer_handle_motion(void *data,
                                   const wl_fixed_t surface_x,
                                   const wl_fixed_t surface_y)
 {
-  GWL_Seat *seat = static_cast<GWL_Seat *>(data);
-  const uint64_t event_ms = seat->system->ms_from_input_time(time);
+  GWL_Seat &seat = *static_cast<GWL_Seat *>(data);
+  const uint64_t event_ms = seat.system->ms_from_input_time(time);
 
-  seat->pointer.xy[0] = surface_x;
-  seat->pointer.xy[1] = surface_y;
+  seat.pointer.xy[0] = surface_x;
+  seat.pointer.xy[1] = surface_y;
 
   CLOG_DEBUG(LOG, "motion");
 
@@ -4944,7 +4942,7 @@ static void pointer_handle_motion(void *data,
 #endif
 
   gwl_pointer_handle_frame_event_add(
-      &seat->pointer_events, GWL_Pointer_EventTypes::Motion, WL_SERIAL_NONE, event_ms);
+      seat.pointer_events, GWL_Pointer_EventTypes::Motion, WL_SERIAL_NONE, event_ms);
 }
 
 static void pointer_handle_button(void *data,
@@ -4954,12 +4952,12 @@ static void pointer_handle_button(void *data,
                                   const uint32_t button,
                                   const uint32_t state)
 {
-  GWL_Seat *seat = static_cast<GWL_Seat *>(data);
+  GWL_Seat &seat = *static_cast<GWL_Seat *>(data);
 
   CLOG_DEBUG(LOG, "button (button=%u, state=%u)", button, state);
 
   /* Always set the serial, even if the button event is not sent. */
-  seat->data_source_serial = serial;
+  seat.data_source_serial = serial;
 
   int button_release;
   switch (state) {
@@ -4984,8 +4982,8 @@ static void pointer_handle_button(void *data,
   const GWL_Pointer_EventTypes ty = GWL_Pointer_EventTypes(
       int(GWL_Pointer_EventTypes::Button0_Down) + ((button_index * 2) + button_release));
 
-  const uint64_t event_ms = seat->system->ms_from_input_time(time);
-  gwl_pointer_handle_frame_event_add(&seat->pointer_events, ty, serial, event_ms);
+  const uint64_t event_ms = seat.system->ms_from_input_time(time);
+  gwl_pointer_handle_frame_event_add(seat.pointer_events, ty, serial, event_ms);
 }
 
 static void pointer_handle_axis(void *data,
@@ -4994,9 +4992,9 @@ static void pointer_handle_axis(void *data,
                                 const uint32_t axis,
                                 const wl_fixed_t value)
 {
-  GWL_Seat *seat = static_cast<GWL_Seat *>(data);
-  seat->pointer_scroll.event_ms = seat->system->ms_from_input_time(time);
-  seat->pointer_scroll.has_event_ms = true;
+  GWL_Seat &seat = *static_cast<GWL_Seat *>(data);
+  seat.pointer_scroll.event_ms = seat.system->ms_from_input_time(time);
+  seat.pointer_scroll.has_event_ms = true;
 
   /* NOTE: this is used for touch based scrolling - or other input that doesn't scroll with
    * discrete "steps". This allows supporting smooth-scrolling without "touch" gesture support. */
@@ -5005,10 +5003,10 @@ static void pointer_handle_axis(void *data,
   if (index == -1) [[unlikely]] {
     return;
   }
-  seat->pointer_scroll.smooth_xy[index] = value;
+  seat.pointer_scroll.smooth_xy[index] = value;
 
   gwl_pointer_handle_frame_event_add(
-      &seat->pointer_events, GWL_Pointer_EventTypes::Scroll, WL_SERIAL_NONE, 0);
+      seat.pointer_events, GWL_Pointer_EventTypes::Scroll, WL_SERIAL_NONE, 0);
 }
 
 #ifdef WITH_GHOST_CSD
@@ -5019,19 +5017,19 @@ static void pointer_handle_axis(void *data,
  * Only motion & button events apply, others (scroll for example) are ignored,
  * as they would be just outside the window.
  */
-static void pointer_handle_frame_csd_margin(GWL_Seat *seat, wl_surface *wl_surface)
+static void pointer_handle_frame_csd_margin(GWL_Seat &seat, wl_surface *wl_surface)
 {
   GHOST_WindowWayland *win = ghost_wl_surface_csd_margin_user_data(wl_surface);
 
-  for (int ty_index = 0; ty_index < seat->pointer_events.frame_pending.frame_types_num; ty_index++)
+  for (int ty_index = 0; ty_index < seat.pointer_events.frame_pending.frame_types_num; ty_index++)
   {
-    const GWL_Pointer_EventTypes ty = seat->pointer_events.frame_pending.frame_types[ty_index];
-    const uint64_t event_ms = seat->pointer_events.frame_pending.frame_event_ms[ty_index];
-    const uint32_t serial = seat->pointer_events.frame_pending.frame_serial[ty_index];
+    const GWL_Pointer_EventTypes ty = seat.pointer_events.frame_pending.frame_types[ty_index];
+    const uint64_t event_ms = seat.pointer_events.frame_pending.frame_event_ms[ty_index];
+    const uint32_t serial = seat.pointer_events.frame_pending.frame_serial[ty_index];
     switch (ty) {
       using enum GWL_Pointer_EventTypes;
       case Motion: {
-        gwl_window_csd_margin_elem_motion(seat, win, seat->pointer.xy);
+        gwl_window_csd_margin_elem_motion(&seat, *win, seat.pointer.xy);
         break;
       }
       case Scroll: {
@@ -5062,7 +5060,7 @@ static void pointer_handle_frame_csd_margin(GWL_Seat *seat, wl_surface *wl_surfa
         const GHOST_TButton ebutton = gwl_pointer_events_ebutton[button_index];
         GHOST_ASSERT(serial != WL_SERIAL_NONE || !button_down,
                      "Button down events must have a serial");
-        gwl_window_csd_active_elem_button(seat, win, ebutton, button_down, serial, event_ms);
+        gwl_window_csd_active_elem_button(&seat, win, ebutton, button_down, serial, event_ms);
         break;
       }
     }
@@ -5072,38 +5070,38 @@ static void pointer_handle_frame_csd_margin(GWL_Seat *seat, wl_surface *wl_surfa
 
 static void pointer_handle_frame(void *data, wl_pointer * /*wl_pointer*/)
 {
-  GWL_Seat *seat = static_cast<GWL_Seat *>(data);
+  GWL_Seat &seat = *static_cast<GWL_Seat *>(data);
 
   CLOG_DEBUG(LOG, "frame");
 
 #ifdef WITH_GHOST_CSD
-  if (wl_surface *wl_surface_focus = seat->pointer.wl.surface_window_csd_margin) {
+  if (wl_surface *wl_surface_focus = seat.pointer.wl.surface_window_csd_margin) {
     pointer_handle_frame_csd_margin(seat, wl_surface_focus);
-    gwl_pointer_handle_frame_event_reset(&seat->pointer_events);
+    gwl_pointer_handle_frame_event_reset(seat.pointer_events);
     return;
   }
 #endif
 
-  if (wl_surface *wl_surface_focus = seat->pointer.wl.surface_window) {
+  if (wl_surface *wl_surface_focus = seat.pointer.wl.surface_window) {
     GHOST_WindowWayland *win = ghost_wl_surface_user_data(wl_surface_focus);
-    for (int ty_index = 0; ty_index < seat->pointer_events.frame_pending.frame_types_num;
+    for (int ty_index = 0; ty_index < seat.pointer_events.frame_pending.frame_types_num;
          ty_index++)
     {
-      const GWL_Pointer_EventTypes ty = seat->pointer_events.frame_pending.frame_types[ty_index];
-      const uint64_t event_ms = seat->pointer_events.frame_pending.frame_event_ms[ty_index];
+      const GWL_Pointer_EventTypes ty = seat.pointer_events.frame_pending.frame_types[ty_index];
+      const uint64_t event_ms = seat.pointer_events.frame_pending.frame_event_ms[ty_index];
 #ifdef WITH_GHOST_CSD
-      const uint32_t serial = seat->pointer_events.frame_pending.frame_serial[ty_index];
+      const uint32_t serial = seat.pointer_events.frame_pending.frame_serial[ty_index];
 #endif
       switch (ty) {
         using enum GWL_Pointer_EventTypes;
         /* Use motion for pressure and tilt as there are no explicit event types for these. */
         case Motion: {
-          const int event_xy[2] = {WL_FIXED_TO_INT_FOR_WINDOW_V2(win, seat->pointer.xy)};
-          seat->system->pushEvent_maybe_pending(std::make_unique<GHOST_EventCursor>(
+          const int event_xy[2] = {WL_FIXED_TO_INT_FOR_WINDOW_V2(win, seat.pointer.xy)};
+          seat.system->pushEvent_maybe_pending(std::make_unique<GHOST_EventCursor>(
               event_ms, GHOST_kEventCursorMove, win, UNPACK2(event_xy), GHOST_TABLET_DATA_NONE));
 #ifdef WITH_GHOST_CSD
-          if (seat->system->use_window_frame_csd_get()) {
-            if (gwl_window_csd_active_elem_motion(seat, win, event_xy)) {
+          if (seat.system->use_window_frame_csd_get()) {
+            if (gwl_window_csd_active_elem_motion(&seat, *win, event_xy)) {
               /* Already handled. */
             }
           }
@@ -5111,7 +5109,7 @@ static void pointer_handle_frame(void *data, wl_pointer * /*wl_pointer*/)
           break;
         }
         case Scroll: {
-          GWL_SeatStatePointerScroll &ps = seat->pointer_scroll;
+          GWL_SeatStatePointerScroll &ps = seat.pointer_scroll;
 
           /* The scroll data is "interpreted" before generating the events,
            * this is needed because data is accumulated
@@ -5143,7 +5141,7 @@ static void pointer_handle_frame(void *data, wl_pointer * /*wl_pointer*/)
             ps.smooth_xy[1] = 0;
           }
           else if (ps.axis_source == WL_POINTER_AXIS_SOURCE_FINGER) {
-            if (seat->use_pointer_scroll_smooth_as_discrete) {
+            if (seat.use_pointer_scroll_smooth_as_discrete) {
               GWL_SeatStatePointerScroll_SmoothAsDiscrete &smooth_as_discrete =
                   ps.smooth_as_discrete;
               /* If discrete steps have been sent, use them as-is. */
@@ -5188,15 +5186,15 @@ static void pointer_handle_frame(void *data, wl_pointer * /*wl_pointer*/)
           /* Done evaluating scroll input, generate the events. */
           if (ps.discrete_xy[0] || ps.discrete_xy[1]) {
             if (ps.discrete_xy[0]) {
-              seat->system->pushEvent_maybe_pending(std::make_unique<GHOST_EventWheel>(
-                  ps.has_event_ms ? ps.event_ms : seat->system->getMilliSeconds(),
+              seat.system->pushEvent_maybe_pending(std::make_unique<GHOST_EventWheel>(
+                  ps.has_event_ms ? ps.event_ms : seat.system->getMilliSeconds(),
                   win,
                   GHOST_kEventWheelAxisHorizontal,
                   ps.discrete_xy[0]));
             }
             if (ps.discrete_xy[1]) {
-              seat->system->pushEvent_maybe_pending(std::make_unique<GHOST_EventWheel>(
-                  ps.has_event_ms ? ps.event_ms : seat->system->getMilliSeconds(),
+              seat.system->pushEvent_maybe_pending(std::make_unique<GHOST_EventWheel>(
+                  ps.has_event_ms ? ps.event_ms : seat.system->getMilliSeconds(),
                   win,
                   GHOST_kEventWheelAxisVertical,
                   -ps.discrete_xy[1]));
@@ -5206,9 +5204,9 @@ static void pointer_handle_frame(void *data, wl_pointer * /*wl_pointer*/)
           }
 
           if (ps.smooth_xy[0] || ps.smooth_xy[1]) {
-            const int event_xy[2] = {WL_FIXED_TO_INT_FOR_WINDOW_V2(win, seat->pointer.xy)};
-            seat->system->pushEvent_maybe_pending(std::make_unique<GHOST_EventTrackpad>(
-                ps.has_event_ms ? ps.event_ms : seat->system->getMilliSeconds(),
+            const int event_xy[2] = {WL_FIXED_TO_INT_FOR_WINDOW_V2(win, seat.pointer.xy)};
+            seat.system->pushEvent_maybe_pending(std::make_unique<GHOST_EventTrackpad>(
+                ps.has_event_ms ? ps.event_ms : seat.system->getMilliSeconds(),
                 win,
                 GHOST_kTrackpadEventScroll,
                 UNPACK2(event_xy),
@@ -5260,13 +5258,13 @@ static void pointer_handle_frame(void *data, wl_pointer * /*wl_pointer*/)
           const GHOST_TButton ebutton = gwl_pointer_events_ebutton[button_index];
           const GHOST_TEventType etype = button_down ? GHOST_kEventButtonDown :
                                                        GHOST_kEventButtonUp;
-          seat->pointer.buttons.set(ebutton, button_down);
-          seat->system->pushEvent_maybe_pending(std::make_unique<GHOST_EventButton>(
+          seat.pointer.buttons.set(ebutton, button_down);
+          seat.system->pushEvent_maybe_pending(std::make_unique<GHOST_EventButton>(
               event_ms, etype, win, ebutton, GHOST_TABLET_DATA_NONE));
 
 #ifdef WITH_GHOST_CSD
-          if (seat->system->use_window_frame_csd_get()) {
-            gwl_window_csd_active_elem_button(seat, win, ebutton, button_down, serial, event_ms);
+          if (seat.system->use_window_frame_csd_get()) {
+            gwl_window_csd_active_elem_button(&seat, win, ebutton, button_down, serial, event_ms);
           }
 #endif
           break;
@@ -5275,31 +5273,31 @@ static void pointer_handle_frame(void *data, wl_pointer * /*wl_pointer*/)
     }
   }
 
-  gwl_pointer_handle_frame_event_reset(&seat->pointer_events);
+  gwl_pointer_handle_frame_event_reset(seat.pointer_events);
 }
 static void pointer_handle_axis_source(void *data,
                                        wl_pointer * /*wl_pointer*/,
                                        const uint32_t axis_source)
 {
   CLOG_DEBUG(LOG, "axis_source (axis_source=%u)", axis_source);
-  GWL_Seat *seat = static_cast<GWL_Seat *>(data);
-  seat->pointer_scroll.axis_source = (enum wl_pointer_axis_source)axis_source;
+  GWL_Seat &seat = *static_cast<GWL_Seat *>(data);
+  seat.pointer_scroll.axis_source = (enum wl_pointer_axis_source)axis_source;
 }
 static void pointer_handle_axis_stop(void *data,
                                      wl_pointer * /*wl_pointer*/,
                                      const uint32_t time,
                                      const uint32_t axis)
 {
-  GWL_Seat *seat = static_cast<GWL_Seat *>(data);
-  seat->pointer_scroll.event_ms = seat->system->ms_from_input_time(time);
-  seat->pointer_scroll.has_event_ms = true;
+  GWL_Seat &seat = *static_cast<GWL_Seat *>(data);
+  seat.pointer_scroll.event_ms = seat.system->ms_from_input_time(time);
+  seat.pointer_scroll.has_event_ms = true;
 
-  if (seat->use_pointer_scroll_smooth_as_discrete) {
+  if (seat.use_pointer_scroll_smooth_as_discrete) {
     /* Reset the scroll steps when the touch event ends.
      * Done so the user doesn't accidentally bump smooth scroll input a small number of steps
      * causing an unexpected discrete step caused by a very small amount of smooth-scrolling. */
     GWL_SeatStatePointerScroll_SmoothAsDiscrete &smooth_as_discrete =
-        seat->pointer_scroll.smooth_as_discrete;
+        seat.pointer_scroll.smooth_as_discrete;
     smooth_as_discrete.smooth_xy_accum[0] = 0;
     smooth_as_discrete.smooth_xy_accum[1] = 0;
   }
@@ -5318,11 +5316,11 @@ static void pointer_handle_axis_discrete(void *data,
   if (index == -1) [[unlikely]] {
     return;
   }
-  GWL_Seat *seat = static_cast<GWL_Seat *>(data);
-  seat->pointer_scroll.discrete_xy[index] = discrete;
+  GWL_Seat &seat = *static_cast<GWL_Seat *>(data);
+  seat.pointer_scroll.discrete_xy[index] = discrete;
 
   gwl_pointer_handle_frame_event_add(
-      &seat->pointer_events, GWL_Pointer_EventTypes::Scroll, WL_SERIAL_NONE, 0);
+      seat.pointer_events, GWL_Pointer_EventTypes::Scroll, WL_SERIAL_NONE, 0);
 }
 static void pointer_handle_axis_value120(void *data,
                                          wl_pointer * /*wl_pointer*/,
@@ -5335,11 +5333,11 @@ static void pointer_handle_axis_value120(void *data,
   if (index == -1) [[unlikely]] {
     return;
   }
-  GWL_Seat *seat = static_cast<GWL_Seat *>(data);
-  seat->pointer_scroll.discrete120_xy[index] = value120;
+  GWL_Seat &seat = *static_cast<GWL_Seat *>(data);
+  seat.pointer_scroll.discrete120_xy[index] = value120;
 
   gwl_pointer_handle_frame_event_add(
-      &seat->pointer_events, GWL_Pointer_EventTypes::Scroll, WL_SERIAL_NONE, 0);
+      seat.pointer_events, GWL_Pointer_EventTypes::Scroll, WL_SERIAL_NONE, 0);
 }
 #ifdef WL_POINTER_AXIS_RELATIVE_DIRECTION_ENUM /* Requires WAYLAND 1.22 or newer. */
 static void pointer_handle_axis_relative_direction(void *data,
@@ -5353,9 +5351,9 @@ static void pointer_handle_axis_relative_direction(void *data,
   if (index == -1) [[unlikely]] {
     return;
   }
-  GWL_Seat *seat = static_cast<GWL_Seat *>(data);
-  seat->pointer_scroll.inverted_xy[index] = (direction ==
-                                             WL_POINTER_AXIS_RELATIVE_DIRECTION_INVERTED);
+  GWL_Seat &seat = *static_cast<GWL_Seat *>(data);
+  seat.pointer_scroll.inverted_xy[index] = (direction ==
+                                            WL_POINTER_AXIS_RELATIVE_DIRECTION_INVERTED);
 }
 #endif /* WL_POINTER_AXIS_RELATIVE_DIRECTION_ENUM */
 
@@ -5432,16 +5430,16 @@ static void gesture_pinch_handle_begin(void *data,
                                        wl_surface * /*surface*/,
                                        const uint32_t fingers)
 {
-  GWL_Seat *seat = static_cast<GWL_Seat *>(data);
-  (void)seat->system->ms_from_input_time(time); /* Only update internal time. */
+  GWL_Seat &seat = *static_cast<GWL_Seat *>(data);
+  (void)seat.system->ms_from_input_time(time); /* Only update internal time. */
 
   CLOG_DEBUG(LOG, "begin (fingers=%u)", fingers);
 
   /* Reset defaults. */
-  seat->pointer_gesture_pinch = GWL_SeatStatePointerGesture_Pinch{};
+  seat.pointer_gesture_pinch = GWL_SeatStatePointerGesture_Pinch{};
 
   const GHOST_WindowWayland *win = nullptr;
-  if (wl_surface *wl_surface_focus = seat->pointer.wl.surface_window) {
+  if (wl_surface *wl_surface_focus = seat.pointer.wl.surface_window) {
     win = ghost_wl_surface_user_data(wl_surface_focus);
   }
 
@@ -5455,13 +5453,13 @@ static void gesture_pinch_handle_begin(void *data,
    * Similarly with zoom, the scale value from the pinch action can be mapped to a zoom level
    * although unlike rotation, an inexact mapping is less noticeable.
    * Users may even prefer the zoom level to be scaled - which could be a preference. */
-  seat->pointer_gesture_pinch.scale.value = wl_fixed_from_int(1);
+  seat.pointer_gesture_pinch.scale.value = wl_fixed_from_int(1);
   /* The value 300 matches a value used in clip & image zoom operators.
    * It seems OK for the 3D view too. */
-  seat->pointer_gesture_pinch.scale.factor = 300;
+  seat.pointer_gesture_pinch.scale.factor = 300;
   /* The value 5 is used on macOS and roughly maps 1:1 with turntable rotation,
    * although preferences can scale the sensitivity (which would be skipped ideally). */
-  seat->pointer_gesture_pinch.rotation.factor = 5;
+  seat.pointer_gesture_pinch.rotation.factor = 5;
 
   if (win) {
     /* NOTE(@ideasman42): Blender's use of trackpad coordinates is inconsistent and needs work.
@@ -5475,10 +5473,10 @@ static void gesture_pinch_handle_begin(void *data,
      * it would be better to resolve this by passing rotation & zoom levels directly,
      * instead of attempting to handle them as cursor coordinates. */
     const GWL_WindowScaleParams &scale_params = win->scale_params_get();
-    seat->pointer_gesture_pinch.scale.factor = gwl_window_scale_int_to(
-        scale_params, seat->pointer_gesture_pinch.scale.factor);
-    seat->pointer_gesture_pinch.rotation.factor = gwl_window_scale_int_to(
-        scale_params, seat->pointer_gesture_pinch.rotation.factor);
+    seat.pointer_gesture_pinch.scale.factor = gwl_window_scale_int_to(
+        scale_params, seat.pointer_gesture_pinch.scale.factor);
+    seat.pointer_gesture_pinch.rotation.factor = gwl_window_scale_int_to(
+        scale_params, seat.pointer_gesture_pinch.rotation.factor);
   }
 }
 
@@ -5490,8 +5488,8 @@ static void gesture_pinch_handle_update(void *data,
                                         const wl_fixed_t scale,
                                         const wl_fixed_t rotation)
 {
-  GWL_Seat *seat = static_cast<GWL_Seat *>(data);
-  const uint64_t event_ms = seat->system->ms_from_input_time(time);
+  GWL_Seat &seat = *static_cast<GWL_Seat *>(data);
+  const uint64_t event_ms = seat.system->ms_from_input_time(time);
 
   CLOG_DEBUG(LOG,
              "update (dx=%.3f, dy=%.3f, scale=%.3f, rotation=%.3f)",
@@ -5502,24 +5500,24 @@ static void gesture_pinch_handle_update(void *data,
 
   GHOST_WindowWayland *win = nullptr;
 
-  if (wl_surface *wl_surface_focus = seat->pointer.wl.surface_window) {
+  if (wl_surface *wl_surface_focus = seat.pointer.wl.surface_window) {
     win = ghost_wl_surface_user_data(wl_surface_focus);
   }
 
   /* Scale defaults to `wl_fixed_from_int(1)` which may change while pinching.
    * This needs to be converted to a delta. */
-  const wl_fixed_t scale_delta = scale - seat->pointer_gesture_pinch.scale.value;
+  const wl_fixed_t scale_delta = scale - seat.pointer_gesture_pinch.scale.value;
   const int scale_as_delta_px = gwl_scaled_fixed_t_add_and_calc_rounded_delta(
-      &seat->pointer_gesture_pinch.scale, scale_delta);
+      seat.pointer_gesture_pinch.scale, scale_delta);
 
   /* Rotation in degrees, unlike scale this is a delta. */
   const int rotation_as_delta_px = gwl_scaled_fixed_t_add_and_calc_rounded_delta(
-      &seat->pointer_gesture_pinch.rotation, rotation);
+      seat.pointer_gesture_pinch.rotation, rotation);
 
   if (win) {
-    const int event_xy[2] = {WL_FIXED_TO_INT_FOR_WINDOW_V2(win, seat->pointer.xy)};
+    const int event_xy[2] = {WL_FIXED_TO_INT_FOR_WINDOW_V2(win, seat.pointer.xy)};
     if (scale_as_delta_px) {
-      seat->system->pushEvent_maybe_pending(
+      seat.system->pushEvent_maybe_pending(
           std::make_unique<GHOST_EventTrackpad>(event_ms,
                                                 win,
                                                 GHOST_kTrackpadEventMagnify,
@@ -5531,7 +5529,7 @@ static void gesture_pinch_handle_update(void *data,
     }
 
     if (rotation_as_delta_px) {
-      seat->system->pushEvent_maybe_pending(
+      seat.system->pushEvent_maybe_pending(
           std::make_unique<GHOST_EventTrackpad>(event_ms,
                                                 win,
                                                 GHOST_kTrackpadEventRotate,
@@ -5550,8 +5548,8 @@ static void gesture_pinch_handle_end(void *data,
                                      const uint32_t time,
                                      const int32_t cancelled)
 {
-  GWL_Seat *seat = static_cast<GWL_Seat *>(data);
-  (void)seat->system->ms_from_input_time(time); /* Only update internal time. */
+  GWL_Seat &seat = *static_cast<GWL_Seat *>(data);
+  (void)seat.system->ms_from_input_time(time); /* Only update internal time. */
 
   CLOG_DEBUG(LOG, "end (cancelled=%i)", cancelled);
 }
@@ -5643,7 +5641,7 @@ static CLG_LogRef LOG_WL_TOUCH = {"ghost.wl.handle.touch"};
  * see #pointer_handle_enter_csd_margin.
  * Actions run on the next frame event, see #touch_seat_handle_frame_csd_margin.
  */
-static void touch_seat_handle_down_csd_margin(GWL_Seat *seat,
+static void touch_seat_handle_down_csd_margin(GWL_Seat &seat,
                                               const uint32_t serial,
                                               const uint32_t time,
                                               const int32_t id,
@@ -5651,20 +5649,20 @@ static void touch_seat_handle_down_csd_margin(GWL_Seat *seat,
                                               const wl_fixed_t x,
                                               const wl_fixed_t y)
 {
-  const uint64_t event_ms = seat->system->ms_from_input_time(time);
+  const uint64_t event_ms = seat.system->ms_from_input_time(time);
 
-  gwl_window_csd_margin_focus_set(seat, &seat->touch, serial, wl_surface);
-  seat->touch.xy[0] = x;
-  seat->touch.xy[1] = y;
+  gwl_window_csd_margin_focus_set(seat, seat.touch, serial, wl_surface);
+  seat.touch.xy[0] = x;
+  seat.touch.xy[1] = y;
 
   /* Set touch-tracking state. */
-  seat->touch_state.is_touching = true;
-  seat->touch_state.down_id = id;
-  seat->touch_state.motion_pending = true;
-  seat->touch_state.motion_event_time_ms = event_ms;
-  seat->touch_state.down_pending = true;
-  seat->touch_state.down_event_time_ms = event_ms;
-  seat->touch_state.down_event_serial = serial;
+  seat.touch_state.is_touching = true;
+  seat.touch_state.down_id = id;
+  seat.touch_state.motion_pending = true;
+  seat.touch_state.motion_event_time_ms = event_ms;
+  seat.touch_state.down_pending = true;
+  seat.touch_state.down_event_time_ms = event_ms;
+  seat.touch_state.down_event_serial = serial;
 }
 #endif /* WITH_GHOST_CSD */
 
@@ -5689,7 +5687,7 @@ static void touch_seat_handle_down(void *data,
       return;
     }
     CLOG_DEBUG(LOG, "down (csd margin)");
-    touch_seat_handle_down_csd_margin(seat, serial, time, id, surface, x, y);
+    touch_seat_handle_down_csd_margin(*seat, serial, time, id, surface, x, y);
     return;
   }
 #endif
@@ -5712,7 +5710,7 @@ static void touch_seat_handle_down(void *data,
   seat->touch.xy[0] = x;
   seat->touch.xy[1] = y;
   seat->touch.serial = serial;
-  gwl_seat_state_pointer_surface_window_set(&seat->touch, surface);
+  gwl_seat_state_pointer_surface_window_set(seat->touch, surface);
 
   /* Set the active pointer. */
   seat->cursor_source_serial = serial;
@@ -5728,26 +5726,26 @@ static void touch_seat_handle_down(void *data,
 
   /* Signal the window manager to update the cursor shape
    * into whatever shape it considers correct for the touchscreen's pointer. */
-  GHOST_WindowWayland *win = ghost_wl_surface_user_data(seat->touch.wl.surface_window);
-  win->cursor_shape_refresh();
+  GHOST_WindowWayland &win = *ghost_wl_surface_user_data(seat->touch.wl.surface_window);
+  win.cursor_shape_refresh();
 }
 
 static void touch_seat_handle_up(
     void *data, wl_touch * /*touch*/, const uint32_t serial, const uint32_t time, const int32_t id)
 {
   CLOG_DEBUG(LOG, "up");
-  GWL_Seat *seat = static_cast<GWL_Seat *>(data);
+  GWL_Seat &seat = *static_cast<GWL_Seat *>(data);
 
   /* Only track one contact point at a time. */
-  if (seat->touch_state.down_id != id) {
+  if (seat.touch_state.down_id != id) {
     return;
   }
 
-  const uint64_t event_ms = seat->system->ms_from_input_time(time);
-  seat->touch_state.is_touching = false;
-  seat->touch_state.up_pending = true;
-  seat->touch_state.up_event_time_ms = event_ms;
-  seat->touch_state.up_event_serial = serial;
+  const uint64_t event_ms = seat.system->ms_from_input_time(time);
+  seat.touch_state.is_touching = false;
+  seat.touch_state.up_pending = true;
+  seat.touch_state.up_event_time_ms = event_ms;
+  seat.touch_state.up_event_serial = serial;
 }
 
 static void touch_seat_handle_motion(void *data,
@@ -5758,22 +5756,22 @@ static void touch_seat_handle_motion(void *data,
                                      const wl_fixed_t y)
 {
   CLOG_DEBUG(LOG, "motion");
-  GWL_Seat *seat = static_cast<GWL_Seat *>(data);
+  GWL_Seat &seat = *static_cast<GWL_Seat *>(data);
 
   /* Only track one contact point at a time. */
-  if (seat->touch_state.down_id != id) {
+  if (seat.touch_state.down_id != id) {
     return;
   }
-  if (seat->touch_state.is_touching == false) {
+  if (seat.touch_state.is_touching == false) {
     return;
   }
 
-  const uint64_t event_ms = seat->system->ms_from_input_time(time);
-  seat->touch.xy[0] = x;
-  seat->touch.xy[1] = y;
+  const uint64_t event_ms = seat.system->ms_from_input_time(time);
+  seat.touch.xy[0] = x;
+  seat.touch.xy[1] = y;
 
-  seat->touch_state.motion_event_time_ms = event_ms;
-  seat->touch_state.motion_pending = true;
+  seat.touch_state.motion_event_time_ms = event_ms;
+  seat.touch_state.motion_pending = true;
 }
 
 #ifdef WITH_GHOST_CSD
@@ -5781,39 +5779,39 @@ static void touch_seat_handle_motion(void *data,
  * A version of #touch_seat_handle_frame for #GWL_WindowCSD::margin_surface,
  * see #pointer_handle_frame_csd_margin.
  */
-static void touch_seat_handle_frame_csd_margin(GWL_Seat *seat, wl_surface *wl_surface)
+static void touch_seat_handle_frame_csd_margin(GWL_Seat &seat, wl_surface *wl_surface)
 {
   GHOST_WindowWayland *win = ghost_wl_surface_csd_margin_user_data(wl_surface);
 
   /* Run before the "down" handling so pressing resolves to a border element. */
-  if (seat->touch_state.motion_pending == true) {
-    gwl_window_csd_margin_elem_motion(seat, win, seat->touch.xy);
+  if (seat.touch_state.motion_pending == true) {
+    gwl_window_csd_margin_elem_motion(&seat, *win, seat.touch.xy);
 
-    seat->touch_state.motion_pending = false;
-    seat->touch_state.motion_event_time_ms = 0;
+    seat.touch_state.motion_pending = false;
+    seat.touch_state.motion_event_time_ms = 0;
   }
 
-  if (seat->touch_state.down_pending == true) {
-    const uint32_t serial = seat->touch_state.down_event_serial;
+  if (seat.touch_state.down_pending == true) {
+    const uint32_t serial = seat.touch_state.down_event_serial;
     GHOST_ASSERT(serial != WL_SERIAL_NONE, "Button down events must have a serial");
     gwl_window_csd_active_elem_button(
-        seat, win, GHOST_kButtonMaskLeft, true, serial, seat->touch_state.down_event_time_ms);
+        &seat, win, GHOST_kButtonMaskLeft, true, serial, seat.touch_state.down_event_time_ms);
 
-    seat->touch_state.down_pending = false;
-    seat->touch_state.down_event_time_ms = 0;
-    seat->touch_state.down_event_serial = WL_SERIAL_NONE;
+    seat.touch_state.down_pending = false;
+    seat.touch_state.down_event_time_ms = 0;
+    seat.touch_state.down_event_serial = WL_SERIAL_NONE;
   }
 
-  if (seat->touch_state.up_pending == true) {
-    const uint32_t serial = seat->touch_state.up_event_serial;
+  if (seat.touch_state.up_pending == true) {
+    const uint32_t serial = seat.touch_state.up_event_serial;
     GHOST_ASSERT(serial != WL_SERIAL_NONE, "Button up events must have a serial");
     gwl_window_csd_active_elem_button(
-        seat, win, GHOST_kButtonMaskLeft, false, serial, seat->touch_state.up_event_time_ms);
-    gwl_window_csd_margin_focus_clear(&seat->touch, wl_surface);
+        &seat, win, GHOST_kButtonMaskLeft, false, serial, seat.touch_state.up_event_time_ms);
+    gwl_window_csd_margin_focus_clear(seat.touch, wl_surface);
 
-    seat->touch_state.up_pending = false;
-    seat->touch_state.up_event_time_ms = 0;
-    seat->touch_state.up_event_serial = WL_SERIAL_NONE;
+    seat.touch_state.up_pending = false;
+    seat.touch_state.up_event_time_ms = 0;
+    seat.touch_state.up_event_serial = WL_SERIAL_NONE;
   }
 }
 #endif /* WITH_GHOST_CSD */
@@ -5821,89 +5819,89 @@ static void touch_seat_handle_frame_csd_margin(GWL_Seat *seat, wl_surface *wl_su
 static void touch_seat_handle_frame(void *data, wl_touch * /*touch*/)
 {
   CLOG_DEBUG(LOG, "frame");
-  GWL_Seat *seat = static_cast<GWL_Seat *>(data);
+  GWL_Seat &seat = *static_cast<GWL_Seat *>(data);
 
 #ifdef WITH_GHOST_CSD
-  if (wl_surface *wl_surface_focus = seat->touch.wl.surface_window_csd_margin) {
+  if (wl_surface *wl_surface_focus = seat.touch.wl.surface_window_csd_margin) {
     touch_seat_handle_frame_csd_margin(seat, wl_surface_focus);
     return;
   }
 #endif
 
-  if (wl_surface *wl_surface_focus = seat->touch.wl.surface_window) {
+  if (wl_surface *wl_surface_focus = seat.touch.wl.surface_window) {
     GHOST_WindowWayland *win = ghost_wl_surface_user_data(wl_surface_focus);
 
     std::unique_ptr<GHOST_Event> touch_events[3];
     int touch_events_num = 0;
 
     /* For a finger move, generate a cursor move. */
-    if (seat->touch_state.motion_pending == true) {
-      const int event_xy[2] = {WL_FIXED_TO_INT_FOR_WINDOW_V2(win, seat->touch.xy)};
+    if (seat.touch_state.motion_pending == true) {
+      const int event_xy[2] = {WL_FIXED_TO_INT_FOR_WINDOW_V2(win, seat.touch.xy)};
       touch_events[touch_events_num++] = std::make_unique<GHOST_EventCursor>(
-          seat->touch_state.motion_event_time_ms,
+          seat.touch_state.motion_event_time_ms,
           GHOST_kEventCursorMove,
           win,
           UNPACK2(event_xy),
           GHOST_TABLET_DATA_NONE);
 
 #ifdef WITH_GHOST_CSD
-      if (seat->system->use_window_frame_csd_get()) {
-        if (gwl_window_csd_active_elem_motion(seat, win, event_xy)) {
+      if (seat.system->use_window_frame_csd_get()) {
+        if (gwl_window_csd_active_elem_motion(&seat, *win, event_xy)) {
           /* Already handled. */
         }
       }
 #endif /* WITH_GHOST_CSD */
 
-      seat->touch_state.motion_pending = false;
-      seat->touch_state.motion_event_time_ms = 0;
+      seat.touch_state.motion_pending = false;
+      seat.touch_state.motion_event_time_ms = 0;
     }
 
     /* For a finger press, generate left-mouse button press. */
-    if (seat->touch_state.down_pending == true) {
-      seat->touch.buttons.set(GHOST_kButtonMaskLeft, true);
+    if (seat.touch_state.down_pending == true) {
+      seat.touch.buttons.set(GHOST_kButtonMaskLeft, true);
 
       touch_events[touch_events_num++] = std::make_unique<GHOST_EventButton>(
-          seat->touch_state.down_event_time_ms,
+          seat.touch_state.down_event_time_ms,
           GHOST_kEventButtonDown,
           win,
           GHOST_kButtonMaskLeft,
           GHOST_TABLET_DATA_NONE);
 
 #ifdef WITH_GHOST_CSD
-      if (seat->system->use_window_frame_csd_get()) {
-        const uint32_t serial = seat->touch_state.down_event_serial;
+      if (seat.system->use_window_frame_csd_get()) {
+        const uint32_t serial = seat.touch_state.down_event_serial;
         GHOST_ASSERT(serial != WL_SERIAL_NONE, "Button down events must have a serial");
         gwl_window_csd_active_elem_button(
-            seat, win, GHOST_kButtonMaskLeft, true, serial, seat->touch_state.down_event_time_ms);
+            &seat, win, GHOST_kButtonMaskLeft, true, serial, seat.touch_state.down_event_time_ms);
       }
 #endif
-      seat->touch_state.down_pending = false;
-      seat->touch_state.down_event_time_ms = 0;
-      seat->touch_state.down_event_serial = WL_SERIAL_NONE;
+      seat.touch_state.down_pending = false;
+      seat.touch_state.down_event_time_ms = 0;
+      seat.touch_state.down_event_serial = WL_SERIAL_NONE;
     }
 
     /* For a finger release, generate a left-mouse button release. */
-    if (seat->touch_state.up_pending == true) {
-      seat->touch.buttons.set(GHOST_kButtonMaskLeft, false);
+    if (seat.touch_state.up_pending == true) {
+      seat.touch.buttons.set(GHOST_kButtonMaskLeft, false);
 
       touch_events[touch_events_num++] = std::make_unique<GHOST_EventButton>(
-          seat->touch_state.up_event_time_ms,
+          seat.touch_state.up_event_time_ms,
           GHOST_kEventButtonUp,
           win,
           GHOST_kButtonMaskLeft,
           GHOST_TABLET_DATA_NONE);
 #ifdef WITH_GHOST_CSD
-      if (seat->system->use_window_frame_csd_get()) {
-        const uint32_t serial = seat->touch_state.up_event_serial;
+      if (seat.system->use_window_frame_csd_get()) {
+        const uint32_t serial = seat.touch_state.up_event_serial;
         GHOST_ASSERT(serial != WL_SERIAL_NONE, "Button up events must have a serial");
         gwl_window_csd_active_elem_button(
-            seat, win, GHOST_kButtonMaskLeft, false, serial, seat->touch_state.up_event_time_ms);
+            &seat, win, GHOST_kButtonMaskLeft, false, serial, seat.touch_state.up_event_time_ms);
       }
 #endif
-      seat->touch_state.up_pending = false;
-      seat->touch_state.up_event_time_ms = 0;
-      seat->touch_state.up_event_serial = WL_SERIAL_NONE;
-      seat->touch.wl.surface_window = nullptr;
+      seat.touch_state.up_pending = false;
+      seat.touch_state.up_event_time_ms = 0;
+      seat.touch_state.up_event_serial = WL_SERIAL_NONE;
+      seat.touch.wl.surface_window = nullptr;
     }
 
     GHOST_ASSERT(touch_events_num <= ARRAY_SIZE(touch_events), "Buffer overflow");
@@ -5918,7 +5916,7 @@ static void touch_seat_handle_frame(void *data, wl_touch * /*touch*/)
     }
 
     for (int i = 0; i < touch_events_num; i++) {
-      seat->system->pushEvent_maybe_pending(std::move(touch_events[i]));
+      seat.system->pushEvent_maybe_pending(std::move(touch_events[i]));
     }
   }
 }
@@ -5928,14 +5926,14 @@ static void touch_seat_handle_cancel(void *data, wl_touch * /*wl_touch*/)
   CLOG_DEBUG(LOG, "cancel");
 
 #ifdef WITH_GHOST_CSD
-  GWL_Seat *seat = static_cast<GWL_Seat *>(data);
+  GWL_Seat &seat = *static_cast<GWL_Seat *>(data);
   /* Starting a border resize cancels the touch (no further events arrive),
    * reset tracking so new contact points aren't ignored.
    * Cancellation with a window surface focused is left as-is,
    * it would involve generating a button release for the window. */
-  if (wl_surface *wl_surface_focus = seat->touch.wl.surface_window_csd_margin) {
-    gwl_window_csd_margin_focus_clear(&seat->touch, wl_surface_focus);
-    seat->touch_state = {};
+  if (wl_surface *wl_surface_focus = seat.touch.wl.surface_window_csd_margin) {
+    gwl_window_csd_margin_focus_clear(seat.touch, wl_surface_focus);
+    seat.touch_state = {};
   }
 #else
   (void)data;
@@ -5986,9 +5984,9 @@ static void tablet_tool_handle_type(void *data,
 {
   CLOG_DEBUG(LOG, "type (type=%u)", tool_type);
 
-  GWL_TabletTool *tablet_tool = static_cast<GWL_TabletTool *>(data);
+  GWL_TabletTool &tablet_tool = *static_cast<GWL_TabletTool *>(data);
 
-  tablet_tool->data.Active = tablet_tool_map_type((enum zwp_tablet_tool_v2_type)tool_type);
+  tablet_tool.data.Active = tablet_tool_map_type((enum zwp_tablet_tool_v2_type)tool_type);
 }
 
 static void tablet_tool_handle_hardware_serial(void * /*data*/,
@@ -6029,7 +6027,7 @@ static void tablet_tool_handle_removed(void *data, zwp_tablet_tool_v2 *zwp_table
   CLOG_DEBUG(LOG, "removed");
 
   GWL_TabletTool *tablet_tool = static_cast<GWL_TabletTool *>(data);
-  GWL_Seat *seat = tablet_tool->seat;
+  GWL_Seat &seat = *tablet_tool->seat;
 
   if (tablet_tool->wl.surface_cursor) {
     wl_surface_destroy(tablet_tool->wl.surface_cursor);
@@ -6037,7 +6035,7 @@ static void tablet_tool_handle_removed(void *data, zwp_tablet_tool_v2 *zwp_table
   if (tablet_tool->shape.device) {
     wp_cursor_shape_device_v1_destroy(tablet_tool->shape.device);
   }
-  seat->wp.tablet_tools.erase(zwp_tablet_tool_v2);
+  seat.wp.tablet_tools.erase(zwp_tablet_tool_v2);
 
   delete tablet_tool;
 }
@@ -6047,18 +6045,18 @@ static void tablet_tool_handle_removed(void *data, zwp_tablet_tool_v2 *zwp_table
  * see #pointer_handle_enter_csd_margin.
  * Hit-testing runs on the first motion as proximity events carry no coordinates.
  */
-static void tablet_tool_handle_proximity_in_csd_margin(GWL_TabletTool *tablet_tool,
+static void tablet_tool_handle_proximity_in_csd_margin(GWL_TabletTool &tablet_tool,
                                                        const uint32_t serial,
                                                        wl_surface *wl_surface)
 {
-  GWL_Seat *seat = tablet_tool->seat;
+  GWL_Seat &seat = *tablet_tool.seat;
 
-  tablet_tool->proximity = true;
-  tablet_tool->serial = serial;
+  tablet_tool.proximity = true;
+  tablet_tool.serial = serial;
 
-  gwl_window_csd_margin_focus_set(seat, &seat->tablet, serial, wl_surface);
+  gwl_window_csd_margin_focus_set(seat, seat.tablet, serial, wl_surface);
 
-  seat->data_source_serial = serial;
+  seat.data_source_serial = serial;
 }
 #endif /* WITH_GHOST_CSD */
 
@@ -6073,7 +6071,7 @@ static void tablet_tool_handle_proximity_in(void *data,
 #ifdef WITH_GHOST_CSD
   if (ghost_wl_surface_own_csd_margin_with_null_check(wl_surface)) {
     CLOG_DEBUG(LOG, "proximity_in (csd margin)");
-    tablet_tool_handle_proximity_in_csd_margin(tablet_tool, serial, wl_surface);
+    tablet_tool_handle_proximity_in_csd_margin(*tablet_tool, serial, wl_surface);
     return;
   }
 #endif
@@ -6087,17 +6085,17 @@ static void tablet_tool_handle_proximity_in(void *data,
   tablet_tool->proximity = true;
   tablet_tool->serial = serial;
 
-  GWL_Seat *seat = tablet_tool->seat;
-  seat->cursor_source_serial = serial;
-  gwl_seat_state_pointer_surface_window_set(&seat->tablet, wl_surface);
-  seat->tablet.serial = serial;
+  GWL_Seat &seat = *tablet_tool->seat;
+  seat.cursor_source_serial = serial;
+  gwl_seat_state_pointer_surface_window_set(seat.tablet, wl_surface);
+  seat.tablet.serial = serial;
 
-  seat->data_source_serial = serial;
+  seat.data_source_serial = serial;
 
-  seat->system->seat_active_set(seat);
+  seat.system->seat_active_set(&seat);
 
-  GHOST_WindowWayland *win = ghost_wl_surface_user_data(seat->tablet.wl.surface_window);
-  win->cursor_shape_refresh();
+  GHOST_WindowWayland &win = *ghost_wl_surface_user_data(seat.tablet.wl.surface_window);
+  win.cursor_shape_refresh();
 
   /* Update #GHOST_TabletData. */
   GHOST_TabletData &td = tablet_tool->data;
@@ -6111,30 +6109,30 @@ static void tablet_tool_handle_proximity_out(void *data,
                                              zwp_tablet_tool_v2 * /*zwp_tablet_tool_v2*/)
 {
   CLOG_DEBUG(LOG, "proximity_out");
-  GWL_TabletTool *tablet_tool = static_cast<GWL_TabletTool *>(data);
+  GWL_TabletTool &tablet_tool = *static_cast<GWL_TabletTool *>(data);
   /* Defer clearing the wl_surface until the frame is handled.
    * Without this, the frame can not access the wl_surface. */
-  tablet_tool->proximity = false;
-  tablet_tool->serial = 0;
+  tablet_tool.proximity = false;
+  tablet_tool.serial = 0;
 }
 
 static void tablet_tool_handle_down(void *data,
                                     zwp_tablet_tool_v2 * /*zwp_tablet_tool_v2*/,
                                     const uint32_t serial)
 {
-  GWL_TabletTool *tablet_tool = static_cast<GWL_TabletTool *>(data);
-  GWL_Seat *seat = tablet_tool->seat;
+  GWL_TabletTool &tablet_tool = *static_cast<GWL_TabletTool *>(data);
+  GWL_Seat &seat = *tablet_tool.seat;
 
   CLOG_DEBUG(LOG, "down");
 
-  seat->data_source_serial = serial;
+  seat.data_source_serial = serial;
 
   gwl_tablet_tool_frame_event_add(tablet_tool, GWL_TabletTool_EventTypes::Stylus0_Down, serial);
 }
 
 static void tablet_tool_handle_up(void *data, zwp_tablet_tool_v2 * /*zwp_tablet_tool_v2*/)
 {
-  GWL_TabletTool *tablet_tool = static_cast<GWL_TabletTool *>(data);
+  GWL_TabletTool &tablet_tool = *static_cast<GWL_TabletTool *>(data);
 
   CLOG_DEBUG(LOG, "up");
 
@@ -6147,13 +6145,13 @@ static void tablet_tool_handle_motion(void *data,
                                       const wl_fixed_t x,
                                       const wl_fixed_t y)
 {
-  GWL_TabletTool *tablet_tool = static_cast<GWL_TabletTool *>(data);
+  GWL_TabletTool &tablet_tool = *static_cast<GWL_TabletTool *>(data);
 
   CLOG_DEBUG(LOG, "motion");
 
-  tablet_tool->xy[0] = x;
-  tablet_tool->xy[1] = y;
-  tablet_tool->has_xy = true;
+  tablet_tool.xy[0] = x;
+  tablet_tool.xy[1] = y;
+  tablet_tool.has_xy = true;
 
   gwl_tablet_tool_frame_event_add(tablet_tool, GWL_TabletTool_EventTypes::Motion, WL_SERIAL_NONE);
 }
@@ -6165,8 +6163,8 @@ static void tablet_tool_handle_pressure(void *data,
   const float pressure_unit = float(pressure) / 65535;
   CLOG_DEBUG(LOG, "pressure (%.4f)", pressure_unit);
 
-  GWL_TabletTool *tablet_tool = static_cast<GWL_TabletTool *>(data);
-  GHOST_TabletData &td = tablet_tool->data;
+  GWL_TabletTool &tablet_tool = *static_cast<GWL_TabletTool *>(data);
+  GHOST_TabletData &td = tablet_tool.data;
   td.Pressure = pressure_unit;
 
   gwl_tablet_tool_frame_event_add(
@@ -6192,8 +6190,8 @@ static void tablet_tool_handle_tilt(void *data,
       float(wl_fixed_to_double(tilt_y) / 90.0f),
   };
   CLOG_DEBUG(LOG, "tilt (x=%.4f, y=%.4f)", UNPACK2(tilt_unit));
-  GWL_TabletTool *tablet_tool = static_cast<GWL_TabletTool *>(data);
-  GHOST_TabletData &td = tablet_tool->data;
+  GWL_TabletTool &tablet_tool = *static_cast<GWL_TabletTool *>(data);
+  GHOST_TabletData &td = tablet_tool.data;
   td.Xtilt = std::clamp(tilt_unit[0], -1.0f, 1.0f);
   td.Ytilt = std::clamp(tilt_unit[1], -1.0f, 1.0f);
 
@@ -6222,11 +6220,11 @@ static void tablet_tool_handle_wheel(void *data,
     return;
   }
 
-  GWL_TabletTool *tablet_tool = static_cast<GWL_TabletTool *>(data);
+  GWL_TabletTool &tablet_tool = *static_cast<GWL_TabletTool *>(data);
 
   CLOG_DEBUG(LOG, "wheel (clicks=%d)", clicks);
 
-  tablet_tool->frame_pending.wheel.clicks = clicks;
+  tablet_tool.frame_pending.wheel.clicks = clicks;
 
   gwl_tablet_tool_frame_event_add(tablet_tool, GWL_TabletTool_EventTypes::Wheel, WL_SERIAL_NONE);
 }
@@ -6237,8 +6235,8 @@ static void tablet_tool_handle_button(void *data,
                                       const uint32_t button,
                                       const uint32_t state)
 {
-  GWL_TabletTool *tablet_tool = static_cast<GWL_TabletTool *>(data);
-  GWL_Seat *seat = tablet_tool->seat;
+  GWL_TabletTool &tablet_tool = *static_cast<GWL_TabletTool *>(data);
+  GWL_Seat &seat = *tablet_tool.seat;
 
   CLOG_DEBUG(LOG, "button (button=%u, state=%u)", button, state);
 
@@ -6254,7 +6252,7 @@ static void tablet_tool_handle_button(void *data,
     }
   }
 
-  seat->data_source_serial = serial;
+  seat.data_source_serial = serial;
 
   GWL_TabletTool_EventTypes ty = GWL_TabletTool_EventTypes::Motion;
   switch (button) {
@@ -6285,27 +6283,27 @@ static void tablet_tool_handle_button(void *data,
  * see #pointer_handle_frame_csd_margin.
  * Only motion & button events apply, pressure, tilt & wheel are ignored.
  */
-static void tablet_tool_handle_frame_csd_margin(GWL_TabletTool *tablet_tool,
+static void tablet_tool_handle_frame_csd_margin(GWL_TabletTool &tablet_tool,
                                                 wl_surface *wl_surface,
                                                 const uint64_t event_ms)
 {
-  GWL_Seat *seat = tablet_tool->seat;
+  GWL_Seat *seat = tablet_tool.seat;
   GHOST_WindowWayland *win = ghost_wl_surface_csd_margin_user_data(wl_surface);
 
-  for (int ty_index = 0; ty_index < tablet_tool->frame_pending.frame_types_num; ty_index++) {
-    const GWL_TabletTool_EventTypes ty = tablet_tool->frame_pending.frame_types[ty_index];
-    const uint32_t serial = tablet_tool->frame_pending.frame_serial[ty_index];
+  for (int ty_index = 0; ty_index < tablet_tool.frame_pending.frame_types_num; ty_index++) {
+    const GWL_TabletTool_EventTypes ty = tablet_tool.frame_pending.frame_types[ty_index];
+    const uint32_t serial = tablet_tool.frame_pending.frame_serial[ty_index];
     switch (ty) {
       using enum GWL_TabletTool_EventTypes;
       case Motion: {
         /* Can happen when there is pressure/tilt without motion. */
-        if (tablet_tool->has_xy == false) {
+        if (tablet_tool.has_xy == false) {
           break;
         }
-        seat->tablet.xy[0] = tablet_tool->xy[0];
-        seat->tablet.xy[1] = tablet_tool->xy[1];
+        seat->tablet.xy[0] = tablet_tool.xy[0];
+        seat->tablet.xy[1] = tablet_tool.xy[1];
 
-        gwl_window_csd_margin_elem_motion(seat, win, tablet_tool->xy);
+        gwl_window_csd_margin_elem_motion(seat, *win, tablet_tool.xy);
         break;
       }
       case Pressure:
@@ -6344,17 +6342,17 @@ static void tablet_tool_handle_frame(void *data,
                                      zwp_tablet_tool_v2 * /*zwp_tablet_tool_v2*/,
                                      const uint32_t time)
 {
-  GWL_TabletTool *tablet_tool = static_cast<GWL_TabletTool *>(data);
-  GWL_Seat *seat = tablet_tool->seat;
-  const uint64_t event_ms = seat->system->ms_from_input_time(time);
+  GWL_TabletTool &tablet_tool = *static_cast<GWL_TabletTool *>(data);
+  GWL_Seat &seat = *tablet_tool.seat;
+  const uint64_t event_ms = seat.system->ms_from_input_time(time);
 
   CLOG_DEBUG(LOG, "frame");
 
 #ifdef WITH_GHOST_CSD
-  if (wl_surface *wl_surface_focus = seat->tablet.wl.surface_window_csd_margin) {
+  if (wl_surface *wl_surface_focus = seat.tablet.wl.surface_window_csd_margin) {
     tablet_tool_handle_frame_csd_margin(tablet_tool, wl_surface_focus, event_ms);
-    if (tablet_tool->proximity == false) {
-      gwl_window_csd_margin_focus_clear(&seat->tablet, wl_surface_focus);
+    if (tablet_tool.proximity == false) {
+      gwl_window_csd_margin_focus_clear(seat.tablet, wl_surface_focus);
     }
     gwl_tablet_tool_frame_event_reset(tablet_tool);
     return;
@@ -6362,14 +6360,14 @@ static void tablet_tool_handle_frame(void *data,
 #endif
 
   /* No need to check the surfaces origin, it's already known to be owned by GHOST. */
-  if (wl_surface *wl_surface_focus = seat->tablet.wl.surface_window) {
+  if (wl_surface *wl_surface_focus = seat.tablet.wl.surface_window) {
     GHOST_WindowWayland *win = ghost_wl_surface_user_data(wl_surface_focus);
     bool has_motion = false;
 
-    for (int ty_index = 0; ty_index < tablet_tool->frame_pending.frame_types_num; ty_index++) {
-      const GWL_TabletTool_EventTypes ty = tablet_tool->frame_pending.frame_types[ty_index];
+    for (int ty_index = 0; ty_index < tablet_tool.frame_pending.frame_types_num; ty_index++) {
+      const GWL_TabletTool_EventTypes ty = tablet_tool.frame_pending.frame_types[ty_index];
 #ifdef WITH_GHOST_CSD
-      const uint32_t serial = tablet_tool->frame_pending.frame_serial[ty_index];
+      const uint32_t serial = tablet_tool.frame_pending.frame_serial[ty_index];
 #endif
       switch (ty) {
         using enum GWL_TabletTool_EventTypes;
@@ -6382,21 +6380,21 @@ static void tablet_tool_handle_frame(void *data,
             break;
           }
           /* Can happen when there is pressure/tilt without motion. */
-          if (tablet_tool->has_xy == false) {
+          if (tablet_tool.has_xy == false) {
             break;
           }
 
-          seat->tablet.xy[0] = tablet_tool->xy[0];
-          seat->tablet.xy[1] = tablet_tool->xy[1];
+          seat.tablet.xy[0] = tablet_tool.xy[0];
+          seat.tablet.xy[1] = tablet_tool.xy[1];
 
-          const int event_xy[2] = {WL_FIXED_TO_INT_FOR_WINDOW_V2(win, tablet_tool->xy)};
-          seat->system->pushEvent_maybe_pending(std::make_unique<GHOST_EventCursor>(
-              event_ms, GHOST_kEventCursorMove, win, UNPACK2(event_xy), tablet_tool->data));
+          const int event_xy[2] = {WL_FIXED_TO_INT_FOR_WINDOW_V2(win, tablet_tool.xy)};
+          seat.system->pushEvent_maybe_pending(std::make_unique<GHOST_EventCursor>(
+              event_ms, GHOST_kEventCursorMove, win, UNPACK2(event_xy), tablet_tool.data));
           has_motion = true;
 
 #ifdef WITH_GHOST_CSD
-          if (seat->system->use_window_frame_csd_get()) {
-            if (gwl_window_csd_active_elem_motion(seat, win, event_xy)) {
+          if (seat.system->use_window_frame_csd_get()) {
+            if (gwl_window_csd_active_elem_motion(&seat, *win, event_xy)) {
               /* Already handled. */
             }
           }
@@ -6422,37 +6420,37 @@ static void tablet_tool_handle_frame(void *data,
           const GHOST_TButton ebutton = gwl_tablet_tool_ebutton[button_index];
           const GHOST_TEventType etype = button_down ? GHOST_kEventButtonDown :
                                                        GHOST_kEventButtonUp;
-          seat->tablet.buttons.set(ebutton, button_down);
-          seat->system->pushEvent_maybe_pending(std::make_unique<GHOST_EventButton>(
-              event_ms, etype, win, ebutton, tablet_tool->data));
+          seat.tablet.buttons.set(ebutton, button_down);
+          seat.system->pushEvent_maybe_pending(std::make_unique<GHOST_EventButton>(
+              event_ms, etype, win, ebutton, tablet_tool.data));
 
 #ifdef WITH_GHOST_CSD
           GHOST_ASSERT(serial != WL_SERIAL_NONE || !button_down,
                        "Button down events must have a serial");
-          if (seat->system->use_window_frame_csd_get()) {
-            gwl_window_csd_active_elem_button(seat, win, ebutton, button_down, serial, event_ms);
+          if (seat.system->use_window_frame_csd_get()) {
+            gwl_window_csd_active_elem_button(&seat, win, ebutton, button_down, serial, event_ms);
           }
 #endif
           break;
         }
         case Wheel: {
-          seat->system->pushEvent_maybe_pending(
+          seat.system->pushEvent_maybe_pending(
               std::make_unique<GHOST_EventWheel>(event_ms,
                                                  win,
                                                  GHOST_kEventWheelAxisVertical,
-                                                 -tablet_tool->frame_pending.wheel.clicks));
+                                                 -tablet_tool.frame_pending.wheel.clicks));
           break;
         }
       }
     }
 
-    if (tablet_tool->proximity == false) {
+    if (tablet_tool.proximity == false) {
       win->cursor_shape_refresh();
     }
   }
 
-  if (tablet_tool->proximity == false) {
-    seat->tablet.wl.surface_window = nullptr;
+  if (tablet_tool.proximity == false) {
+    seat.tablet.wl.surface_window = nullptr;
   }
 
   gwl_tablet_tool_frame_event_reset(tablet_tool);
@@ -6504,20 +6502,20 @@ static void tablet_seat_handle_tool_added(void *data,
 {
   CLOG_DEBUG(LOG, "tool_added (id=%p)", id);
 
-  GWL_Seat *seat = static_cast<GWL_Seat *>(data);
-  GWL_TabletTool *tablet_tool = new GWL_TabletTool();
-  tablet_tool->seat = seat;
+  GWL_Seat &seat = *static_cast<GWL_Seat *>(data);
+  GWL_TabletTool &tablet_tool = *new GWL_TabletTool();
+  tablet_tool.seat = &seat;
 
   /* Every tool has its own cursor wl_surface. */
-  tablet_tool->wl.surface_cursor = wl_compositor_create_surface(seat->system->wl_compositor_get());
-  ghost_wl_surface_tag_cursor_tablet(tablet_tool->wl.surface_cursor);
+  tablet_tool.wl.surface_cursor = wl_compositor_create_surface(seat.system->wl_compositor_get());
+  ghost_wl_surface_tag_cursor_tablet(tablet_tool.wl.surface_cursor);
 
   wl_surface_add_listener(
-      tablet_tool->wl.surface_cursor, &cursor_surface_listener, static_cast<void *>(seat));
+      tablet_tool.wl.surface_cursor, &cursor_surface_listener, static_cast<void *>(&seat));
 
-  zwp_tablet_tool_v2_add_listener(id, &tablet_tool_listener, tablet_tool);
+  zwp_tablet_tool_v2_add_listener(id, &tablet_tool_listener, &tablet_tool);
 
-  seat->wp.tablet_tools.insert(id);
+  seat.wp.tablet_tools.insert(id);
 }
 
 static void tablet_seat_handle_pad_added(void * /*data*/,
@@ -6556,7 +6554,7 @@ static void keyboard_handle_keymap(void *data,
     return;
   }
 
-  GWL_Seat *seat = static_cast<GWL_Seat *>(data);
+  GWL_Seat &seat = *static_cast<GWL_Seat *>(data);
 
   char *map_str = static_cast<char *>(mmap(nullptr, size, PROT_READ, MAP_PRIVATE, fd, 0));
   if (map_str == MAP_FAILED) {
@@ -6566,7 +6564,7 @@ static void keyboard_handle_keymap(void *data,
   }
 
   xkb_keymap *keymap = xkb_keymap_new_from_string(
-      seat->xkb.context, map_str, XKB_KEYMAP_FORMAT_TEXT_V1, XKB_KEYMAP_COMPILE_NO_FLAGS);
+      seat.xkb.context, map_str, XKB_KEYMAP_FORMAT_TEXT_V1, XKB_KEYMAP_COMPILE_NO_FLAGS);
   munmap(map_str, size);
   close(fd);
 
@@ -6582,42 +6580,42 @@ static void keyboard_handle_keymap(void *data,
    * the first modifier will run #xkb_state_update_mask again (if the active layout is non-zero)
    * however as this is only done when the layout changed, it's harmless.
    * With a single layout - in practice the active layout will be zero. */
-  seat->xkb.layout_active = 0;
+  seat.xkb.layout_active = 0;
 
-  if (seat->xkb.compose_state) {
-    xkb_compose_state_reset(seat->xkb.compose_state);
+  if (seat.xkb.compose_state) {
+    xkb_compose_state_reset(seat.xkb.compose_state);
   }
-  else if (seat->xkb.compose_table) {
-    seat->xkb.compose_state = xkb_compose_state_new(seat->xkb.compose_table,
-                                                    XKB_COMPOSE_STATE_NO_FLAGS);
+  else if (seat.xkb.compose_table) {
+    seat.xkb.compose_state = xkb_compose_state_new(seat.xkb.compose_table,
+                                                   XKB_COMPOSE_STATE_NO_FLAGS);
   }
 
   /* In practice we can assume `xkb_state_new` always succeeds. */
-  xkb_state_unref(seat->xkb.state);
-  seat->xkb.state = xkb_state_new(keymap);
+  xkb_state_unref(seat.xkb.state);
+  seat.xkb.state = xkb_state_new(keymap);
 
-  xkb_state_unref(seat->xkb.state_empty);
-  seat->xkb.state_empty = xkb_state_new(keymap);
+  xkb_state_unref(seat.xkb.state_empty);
+  seat.xkb.state_empty = xkb_state_new(keymap);
 
   for (int i = 0; i < MOD_INDEX_NUM; i++) {
     const GWL_ModifierInfo &mod_info = g_modifier_info_table[i];
-    seat->xkb_keymap_mod_index[i] = xkb_keymap_mod_get_index(keymap, mod_info.xkb_id);
+    seat.xkb_keymap_mod_index[i] = xkb_keymap_mod_get_index(keymap, mod_info.xkb_id);
   }
-  seat->xkb_keymap_mod_index_mod2 = xkb_keymap_mod_get_index(keymap, XKB_MOD_NAME_NUM);
-  seat->xkb_keymap_mod_index_numlock = xkb_keymap_mod_get_index(keymap, "NumLock");
+  seat.xkb_keymap_mod_index_mod2 = xkb_keymap_mod_get_index(keymap, XKB_MOD_NAME_NUM);
+  seat.xkb_keymap_mod_index_numlock = xkb_keymap_mod_get_index(keymap, "NumLock");
 
-  xkb_state_unref(seat->xkb.state_empty_with_shift);
-  seat->xkb.state_empty_with_shift = nullptr;
-  if (seat->xkb_keymap_mod_index[MOD_INDEX_SHIFT] != XKB_MOD_INVALID) {
-    seat->xkb.state_empty_with_shift = xkb_state_new(keymap);
+  xkb_state_unref(seat.xkb.state_empty_with_shift);
+  seat.xkb.state_empty_with_shift = nullptr;
+  if (seat.xkb_keymap_mod_index[MOD_INDEX_SHIFT] != XKB_MOD_INVALID) {
+    seat.xkb.state_empty_with_shift = xkb_state_new(keymap);
   }
 
-  xkb_state_unref(seat->xkb.state_empty_with_numlock);
-  seat->xkb.state_empty_with_numlock = nullptr;
-  if ((seat->xkb_keymap_mod_index_mod2 != XKB_MOD_INVALID) &&
-      (seat->xkb_keymap_mod_index_numlock != XKB_MOD_INVALID))
+  xkb_state_unref(seat.xkb.state_empty_with_numlock);
+  seat.xkb.state_empty_with_numlock = nullptr;
+  if ((seat.xkb_keymap_mod_index_mod2 != XKB_MOD_INVALID) &&
+      (seat.xkb_keymap_mod_index_numlock != XKB_MOD_INVALID))
   {
-    seat->xkb.state_empty_with_numlock = xkb_state_new(keymap);
+    seat.xkb.state_empty_with_numlock = xkb_state_new(keymap);
   }
 
   gwl_seat_key_layout_active_state_update_mask(seat);
@@ -6645,18 +6643,18 @@ static void keyboard_handle_enter(void *data,
   }
   CLOG_DEBUG(LOG, "enter");
 
-  GWL_Seat *seat = static_cast<GWL_Seat *>(data);
+  GWL_Seat &seat = *static_cast<GWL_Seat *>(data);
   GHOST_IWindow *win = ghost_wl_surface_user_data(wl_surface);
 
-  seat->keyboard.serial = serial;
-  seat->keyboard.wl.surface_window = wl_surface;
+  seat.keyboard.serial = serial;
+  seat.keyboard.wl.surface_window = wl_surface;
 
-  seat->system->seat_active_set(seat);
+  seat.system->seat_active_set(&seat);
 
   /* If there are any keys held when activating the window,
    * modifiers will be compared against the seat state,
    * only enabling modifiers that were previously disabled. */
-  GWL_KeyboardDepressedState key_depressed_prev = seat->key_depressed;
+  GWL_KeyboardDepressedState key_depressed_prev = seat.key_depressed;
   keyboard_depressed_state_reset(seat);
 
   /* Keep track of the last held repeating key, start the repeat timer if one exists. */
@@ -6670,45 +6668,45 @@ static void keyboard_handle_enter(void *data,
     const xkb_keycode_t key_code = *key + EVDEV_OFFSET;
     CLOG_DEBUG(LOG, "enter (key_held=%d)", int(key_code));
     const xkb_keysym_t sym = xkb_state_key_get_one_sym_with_fallback(
-        seat->xkb.state, key_code, seat->xkb.layout_fallback);
+        seat.xkb.state, key_code, seat.xkb.layout_fallback);
     const GHOST_TKey gkey = xkb_map_gkey_or_scan_code(sym, *key);
     if (gkey != GHOST_kKeyUnknown) {
       keyboard_depressed_state_key_event(seat, gkey, GHOST_kEventKeyDown);
     }
 
-    if (xkb_keymap_key_repeats(xkb_state_get_keymap(seat->xkb.state), key_code)) {
+    if (xkb_keymap_key_repeats(xkb_state_get_keymap(seat.xkb.state), key_code)) {
       repeat.key = *key;
       repeat.sym = sym;
     }
   }
 
   /* Caller has no time-stamp, set from system. */
-  const uint64_t event_ms = seat->system->getMilliSeconds();
+  const uint64_t event_ms = seat.system->getMilliSeconds();
   keyboard_depressed_state_push_events_from_change(seat, win, event_ms, key_depressed_prev);
 
-  if ((repeat.key != std::numeric_limits<uint32_t>::max()) && (seat->key_repeat.rate > 0)) {
+  if ((repeat.key != std::numeric_limits<uint32_t>::max()) && (seat.key_repeat.rate > 0)) {
     /* Since the key has been held, immediately send a press event.
      * This also ensures the key will be registered as pressed, see #117896. */
 #ifdef USE_EVENT_BACKGROUND_THREAD
-    std::lock_guard lock_timer_guard{*seat->system->timer_mutex};
+    std::lock_guard lock_timer_guard{*seat.system->timer_mutex};
 #endif
     /* Should have been cleared on leave, set here just in case. */
-    if (seat->key_repeat.timer) [[unlikely]] {
+    if (seat.key_repeat.timer) [[unlikely]] {
       keyboard_handle_key_repeat_cancel(seat);
     }
 
     const xkb_keycode_t key_code = repeat.key + EVDEV_OFFSET;
     const GHOST_TKey gkey = xkb_map_gkey_or_scan_code(repeat.sym, repeat.key);
 
-    GWL_KeyRepeatPlayload *key_repeat_payload = new GWL_KeyRepeatPlayload();
-    key_repeat_payload->seat = seat;
-    key_repeat_payload->key_code = key_code;
-    key_repeat_payload->key_data.gkey = gkey;
+    GWL_KeyRepeatPlayload &key_repeat_payload = *new GWL_KeyRepeatPlayload();
+    key_repeat_payload.seat = &seat;
+    key_repeat_payload.key_code = key_code;
+    key_repeat_payload.key_data.gkey = gkey;
 
-    gwl_seat_key_repeat_timer_add(seat, gwl_seat_key_repeat_timer_fn, key_repeat_payload, false);
+    gwl_seat_key_repeat_timer_add(seat, gwl_seat_key_repeat_timer_fn, &key_repeat_payload, false);
     /* Ensure there is a press event on enter so this is known to be held before any mouse
      * button events which may use a key-binding that depends on this key being held. */
-    gwl_seat_key_repeat_timer_fn(seat->key_repeat.timer, 0);
+    gwl_seat_key_repeat_timer_fn(*seat.key_repeat.timer, 0);
   }
 }
 
@@ -6728,15 +6726,15 @@ static void keyboard_handle_leave(void *data,
   }
   CLOG_DEBUG(LOG, "leave");
 
-  GWL_Seat *seat = static_cast<GWL_Seat *>(data);
-  seat->keyboard.wl.surface_window = nullptr;
+  GWL_Seat &seat = *static_cast<GWL_Seat *>(data);
+  seat.keyboard.wl.surface_window = nullptr;
 
   {
 #ifdef USE_EVENT_BACKGROUND_THREAD
-    std::lock_guard lock_timer_guard{*seat->system->timer_mutex};
+    std::lock_guard lock_timer_guard{*seat.system->timer_mutex};
 #endif
     /* Losing focus must stop repeating text. */
-    if (seat->key_repeat.timer) {
+    if (seat.key_repeat.timer) {
       keyboard_handle_key_repeat_cancel(seat);
     }
   }
@@ -6858,10 +6856,10 @@ static bool xkb_compose_state_feed_and_get_utf8(
 /**
  * \note Caller must lock `timer_mutex`.
  */
-static void keyboard_handle_key_repeat_cancel(GWL_Seat *seat)
+static void keyboard_handle_key_repeat_cancel(GWL_Seat &seat)
 {
-  GHOST_ASSERT(seat->key_repeat.timer != nullptr, "Caller must check for timer");
-  delete static_cast<GWL_KeyRepeatPlayload *>(seat->key_repeat.timer->getUserData());
+  GHOST_ASSERT(seat.key_repeat.timer != nullptr, "Caller must check for timer");
+  delete static_cast<GWL_KeyRepeatPlayload *>(seat.key_repeat.timer->getUserData());
 
   gwl_seat_key_repeat_timer_remove(seat);
 }
@@ -6873,11 +6871,11 @@ static void keyboard_handle_key_repeat_cancel(GWL_Seat *seat)
  *
  * \note Caller must lock `timer_mutex`.
  */
-static void keyboard_handle_key_repeat_reset(GWL_Seat *seat, const bool use_delay)
+static void keyboard_handle_key_repeat_reset(GWL_Seat &seat, const bool use_delay)
 {
-  GHOST_ASSERT(seat->key_repeat.timer != nullptr, "Caller must check for timer");
-  GHOST_TimerProcPtr key_repeat_fn = seat->key_repeat.timer->getTimerProc();
-  GHOST_TUserDataPtr payload = seat->key_repeat.timer->getUserData();
+  GHOST_ASSERT(seat.key_repeat.timer != nullptr, "Caller must check for timer");
+  GHOST_TimerProcPtr key_repeat_fn = seat.key_repeat.timer->getTimerProc();
+  GHOST_TUserDataPtr payload = seat.key_repeat.timer->getUserData();
 
   gwl_seat_key_repeat_timer_remove(seat);
   gwl_seat_key_repeat_timer_add(seat, key_repeat_fn, payload, use_delay);
@@ -6890,18 +6888,18 @@ static void keyboard_handle_key(void *data,
                                 const uint32_t key,
                                 const uint32_t state)
 {
-  GWL_Seat *seat = static_cast<GWL_Seat *>(data);
-  const uint64_t event_ms = seat->system->ms_from_input_time(time);
+  GWL_Seat &seat = *static_cast<GWL_Seat *>(data);
+  const uint64_t event_ms = seat.system->ms_from_input_time(time);
 
   const xkb_keycode_t key_code = key + EVDEV_OFFSET;
 
   const xkb_keysym_t sym = xkb_state_key_get_one_sym_without_modifiers(
-      seat->xkb.state_empty,
-      seat->xkb.state_empty_with_numlock,
-      seat->xkb.state_empty_with_shift,
-      seat->xkb.layout_fallback,
+      seat.xkb.state_empty,
+      seat.xkb.state_empty_with_numlock,
+      seat.xkb.state_empty_with_shift,
+      seat.xkb.layout_fallback,
 #ifdef USE_NON_LATIN_KB_WORKAROUND
-      seat->xkb_use_non_latin_workaround,
+      seat.xkb_use_non_latin_workaround,
 #else
       false,
 #endif
@@ -6934,18 +6932,18 @@ static void keyboard_handle_key(void *data,
 
 #ifdef USE_EVENT_BACKGROUND_THREAD
   /* Any access to `seat->key_repeat.timer` must lock. */
-  std::lock_guard lock_timer_guard{*seat->system->timer_mutex};
+  std::lock_guard lock_timer_guard{*seat.system->timer_mutex};
 #endif
 
   GWL_KeyRepeatPlayload *key_repeat_payload = nullptr;
 
   /* Delete previous timer. */
-  if (seat->key_repeat.timer) {
+  if (seat.key_repeat.timer) {
     enum { NOP = 1, RESET, CANCEL } timer_action = NOP;
     key_repeat_payload = static_cast<GWL_KeyRepeatPlayload *>(
-        seat->key_repeat.timer->getUserData());
+        seat.key_repeat.timer->getUserData());
 
-    if (seat->key_repeat.rate == 0) {
+    if (seat.key_repeat.rate == 0) {
       /* Repeat was disabled (unlikely but possible). */
       timer_action = CANCEL;
     }
@@ -6953,7 +6951,7 @@ static void keyboard_handle_key(void *data,
       /* Releasing the key that was held always cancels. */
       timer_action = CANCEL;
     }
-    else if (xkb_keymap_key_repeats(xkb_state_get_keymap(seat->xkb.state), key_code)) {
+    else if (xkb_keymap_key_repeats(xkb_state_get_keymap(seat.xkb.state), key_code)) {
       if (etype == GHOST_kEventKeyDown) {
         /* Any other key-down always cancels (and may start its own repeat timer). */
         timer_action = CANCEL;
@@ -6993,35 +6991,34 @@ static void keyboard_handle_key(void *data,
   char utf8_buf[sizeof(GHOST_TEventKeyData::utf8_buf)] = {'\0'};
   if (etype == GHOST_kEventKeyDown) {
     /* Handle key-compose (dead-keys). */
-    if (seat->xkb.compose_state &&
-        xkb_compose_state_feed_and_get_utf8(
-            seat->xkb.compose_state, seat->xkb.state, key_code, utf8_buf))
+    if (seat.xkb.compose_state && xkb_compose_state_feed_and_get_utf8(
+                                      seat.xkb.compose_state, seat.xkb.state, key_code, utf8_buf))
     {
       /* `utf8_buf` has been filled by a compose action. */
     }
     else {
-      xkb_state_key_get_utf8(seat->xkb.state, key_code, utf8_buf, sizeof(utf8_buf));
+      xkb_state_key_get_utf8(seat.xkb.state, key_code, utf8_buf, sizeof(utf8_buf));
     }
   }
 
-  seat->data_source_serial = serial;
+  seat.data_source_serial = serial;
 
   keyboard_depressed_state_key_event(seat, gkey, etype);
 
-  if (wl_surface *wl_surface_focus = seat->keyboard.wl.surface_window) {
+  if (wl_surface *wl_surface_focus = seat.keyboard.wl.surface_window) {
     GHOST_IWindow *win = ghost_wl_surface_user_data(wl_surface_focus);
-    seat->system->pushEvent_maybe_pending(
+    seat.system->pushEvent_maybe_pending(
         std::make_unique<GHOST_EventKey>(event_ms, etype, win, gkey, is_repeat, utf8_buf));
   }
 
   /* An existing payload means the key repeat timer is reset and will be added again. */
   if (key_repeat_payload == nullptr) {
     /* Start timer for repeating key, if applicable. */
-    if ((seat->key_repeat.rate > 0) && (etype == GHOST_kEventKeyDown) &&
-        xkb_keymap_key_repeats(xkb_state_get_keymap(seat->xkb.state), key_code))
+    if ((seat.key_repeat.rate > 0) && (etype == GHOST_kEventKeyDown) &&
+        xkb_keymap_key_repeats(xkb_state_get_keymap(seat.xkb.state), key_code))
     {
       key_repeat_payload = new GWL_KeyRepeatPlayload();
-      key_repeat_payload->seat = seat;
+      key_repeat_payload->seat = &seat;
       key_repeat_payload->key_code = key_code;
       key_repeat_payload->key_data.gkey = gkey;
     }
@@ -7047,13 +7044,13 @@ static void keyboard_handle_modifiers(void *data,
              mods_locked,
              group);
 
-  GWL_Seat *seat = static_cast<GWL_Seat *>(data);
-  xkb_state_update_mask(seat->xkb.state, mods_depressed, mods_latched, mods_locked, 0, 0, group);
+  GWL_Seat &seat = *static_cast<GWL_Seat *>(data);
+  xkb_state_update_mask(seat.xkb.state, mods_depressed, mods_latched, mods_locked, 0, 0, group);
 
   /* Account for the active layout changing within the same key-map,
    * needed so modifiers are detected from the expected layout, see: #115160. */
-  if (group != seat->xkb.layout_active) {
-    seat->xkb.layout_active = group;
+  if (group != seat.xkb.layout_active) {
+    seat.xkb.layout_active = group;
     gwl_seat_key_layout_active_state_update_mask(seat);
   }
 
@@ -7061,14 +7058,14 @@ static void keyboard_handle_modifiers(void *data,
    * see comment in #keyboard_handle_key regarding this behavior. */
   {
 #ifdef USE_EVENT_BACKGROUND_THREAD
-    std::lock_guard lock_timer_guard{*seat->system->timer_mutex};
+    std::lock_guard lock_timer_guard{*seat.system->timer_mutex};
 #endif
-    if (seat->key_repeat.timer) {
+    if (seat.key_repeat.timer) {
       keyboard_handle_key_repeat_reset(seat, true);
     }
   }
 
-  seat->data_source_serial = serial;
+  seat.data_source_serial = serial;
 }
 
 static void keyboard_handle_repeat_info(void *data,
@@ -7078,15 +7075,15 @@ static void keyboard_handle_repeat_info(void *data,
 {
   CLOG_DEBUG(LOG, "info (rate=%d, delay=%d)", rate, delay);
 
-  GWL_Seat *seat = static_cast<GWL_Seat *>(data);
+  GWL_Seat &seat = *static_cast<GWL_Seat *>(data);
 #ifdef USE_EVENT_BACKGROUND_THREAD
-  std::lock_guard lock_timer_guard{*seat->system->timer_mutex};
+  std::lock_guard lock_timer_guard{*seat.system->timer_mutex};
 #endif
-  seat->key_repeat.rate = rate;
-  seat->key_repeat.delay = delay;
+  seat.key_repeat.rate = rate;
+  seat.key_repeat.delay = delay;
 
   /* Unlikely possible this setting changes while repeating. */
-  if (seat->key_repeat.timer) {
+  if (seat.key_repeat.timer) {
     if (rate > 0) {
       keyboard_handle_key_repeat_reset(seat, false);
     }
@@ -7122,13 +7119,14 @@ static void primary_selection_offer_offer(void *data,
                                           const char *type)
 {
   /* NOTE: locking isn't needed as the #GWL_DataOffer wont have been assigned to the #GWL_Seat. */
-  GWL_PrimarySelection_DataOffer *data_offer = static_cast<GWL_PrimarySelection_DataOffer *>(data);
-  if (data_offer->wp.id != id) {
+  GWL_PrimarySelection_DataOffer &data_offer = *static_cast<GWL_PrimarySelection_DataOffer *>(
+      data);
+  if (data_offer.wp.id != id) {
     CLOG_DEBUG(LOG, "offer: %p: offer for unknown selection %p of %s (skipped)", data, id, type);
     return;
   }
 
-  data_offer->types.insert(std::string(type));
+  data_offer.types.insert(std::string(type));
 }
 
 static const zwp_primary_selection_offer_v1_listener primary_selection_offer_listener = {
@@ -7153,9 +7151,9 @@ static void primary_selection_device_handle_data_offer(
 {
   CLOG_DEBUG(LOG, "data_offer");
 
-  GWL_PrimarySelection_DataOffer *data_offer = new GWL_PrimarySelection_DataOffer;
-  data_offer->wp.id = id;
-  zwp_primary_selection_offer_v1_add_listener(id, &primary_selection_offer_listener, data_offer);
+  GWL_PrimarySelection_DataOffer &data_offer = *new GWL_PrimarySelection_DataOffer;
+  data_offer.wp.id = id;
+  zwp_primary_selection_offer_v1_add_listener(id, &primary_selection_offer_listener, &data_offer);
 }
 
 static void primary_selection_device_handle_selection(
@@ -7163,12 +7161,12 @@ static void primary_selection_device_handle_selection(
     zwp_primary_selection_device_v1 * /*zwp_primary_selection_device_v1*/,
     zwp_primary_selection_offer_v1 *id)
 {
-  GWL_PrimarySelection *primary = static_cast<GWL_PrimarySelection *>(data);
+  GWL_PrimarySelection &primary = *static_cast<GWL_PrimarySelection *>(data);
 
-  std::lock_guard lock{primary->data_offer_mutex};
+  std::lock_guard lock{primary.data_offer_mutex};
 
   /* Delete old data offer. */
-  if (primary->data_offer != nullptr) {
+  if (primary.data_offer != nullptr) {
     gwl_primary_selection_discard_offer(primary);
   }
 
@@ -7180,7 +7178,7 @@ static void primary_selection_device_handle_selection(
   /* Transfer ownership of the `data_offer`. */
   GWL_PrimarySelection_DataOffer *data_offer = static_cast<GWL_PrimarySelection_DataOffer *>(
       zwp_primary_selection_offer_v1_get_user_data(id));
-  primary->data_offer = data_offer;
+  primary.data_offer = data_offer;
 }
 
 static const zwp_primary_selection_device_v1_listener primary_selection_device_listener = {
@@ -7206,7 +7204,7 @@ static void primary_selection_source_send(void *data,
 {
   CLOG_DEBUG(LOG, "send");
 
-  GWL_PrimarySelection *primary = static_cast<GWL_PrimarySelection *>(data);
+  GWL_PrimarySelection &primary = *static_cast<GWL_PrimarySelection *>(data);
 
   auto write_file_fn = [](GWL_PrimarySelection *primary, const int fd) {
     if (write(fd,
@@ -7219,8 +7217,8 @@ static void primary_selection_source_send(void *data,
     primary->data_source_mutex.unlock();
   };
 
-  primary->data_source_mutex.lock();
-  std::thread write_thread(write_file_fn, primary, fd);
+  primary.data_source_mutex.lock();
+  std::thread write_thread(write_file_fn, &primary, fd);
   write_thread.detach();
 }
 
@@ -7228,10 +7226,10 @@ static void primary_selection_source_cancelled(void *data, zwp_primary_selection
 {
   CLOG_DEBUG(LOG, "cancelled");
 
-  GWL_PrimarySelection *primary = static_cast<GWL_PrimarySelection *>(data);
-  std::lock_guard lock{primary->data_source_mutex};
+  GWL_PrimarySelection &primary = *static_cast<GWL_PrimarySelection *>(data);
+  std::lock_guard lock{primary.data_source_mutex};
 
-  if (source == primary->data_source->wp.source) {
+  if (source == primary.data_source->wp.source) {
     gwl_primary_selection_discard_source(primary);
   }
 }
@@ -7288,13 +7286,13 @@ static void text_input_handle_enter(void *data,
     return;
   }
   CLOG_DEBUG(LOG, "enter");
-  GWL_Seat *seat = static_cast<GWL_Seat *>(data);
-  seat->ime.surface_window = surface;
+  GWL_Seat &seat = *static_cast<GWL_Seat *>(data);
+  seat.ime.surface_window = surface;
   /* If text input is enabled, should call `enable` after receive `enter` event.
    * This support switch input method during input, otherwise input method will not work. */
-  if (seat->ime.is_enabled) {
-    zwp_text_input_v3_enable(seat->wp.text_input);
-    zwp_text_input_v3_commit(seat->wp.text_input);
+  if (seat.ime.is_enabled) {
+    zwp_text_input_v3_enable(seat.wp.text_input);
+    zwp_text_input_v3_commit(seat.wp.text_input);
   }
 }
 
@@ -7307,13 +7305,13 @@ static void text_input_handle_leave(void *data,
     return;
   }
   CLOG_DEBUG(LOG, "leave");
-  GWL_Seat *seat = static_cast<GWL_Seat *>(data);
-  if (seat->ime.surface_window == surface) {
-    seat->ime.surface_window = nullptr;
+  GWL_Seat &seat = *static_cast<GWL_Seat *>(data);
+  if (seat.ime.surface_window == surface) {
+    seat.ime.surface_window = nullptr;
   }
   /* Always call `disable` after receive `leave` event. */
-  zwp_text_input_v3_disable(seat->wp.text_input);
-  zwp_text_input_v3_commit(seat->wp.text_input);
+  zwp_text_input_v3_disable(seat.wp.text_input);
+  zwp_text_input_v3_commit(seat.wp.text_input);
 }
 
 static void text_input_handle_preedit_string(void *data,
@@ -7328,22 +7326,22 @@ static void text_input_handle_preedit_string(void *data,
              cursor_begin,
              cursor_end);
 
-  GWL_Seat *seat = static_cast<GWL_Seat *>(data);
-  if (seat->ime.has_preedit == false) {
+  GWL_Seat &seat = *static_cast<GWL_Seat *>(data);
+  if (seat.ime.has_preedit == false) {
     /* Starting IME input. */
     gwl_seat_ime_full_reset(seat);
   }
 
-  seat->ime.composite_is_null = (text == nullptr);
-  if (!seat->ime.composite_is_null) {
-    seat->ime.event_ime_data.composite = text;
+  seat.ime.composite_is_null = (text == nullptr);
+  if (!seat.ime.composite_is_null) {
+    seat.ime.event_ime_data.composite = text;
 
-    seat->ime.event_ime_data.cursor_position = cursor_begin;
-    seat->ime.event_ime_data.target_start = cursor_begin;
-    seat->ime.event_ime_data.target_end = cursor_end;
+    seat.ime.event_ime_data.cursor_position = cursor_begin;
+    seat.ime.event_ime_data.target_start = cursor_begin;
+    seat.ime.event_ime_data.target_end = cursor_end;
   }
 
-  seat->ime.has_preedit_string_callback = true;
+  seat.ime.has_preedit_string_callback = true;
 }
 
 static void text_input_handle_commit_string(void *data,
@@ -7352,12 +7350,12 @@ static void text_input_handle_commit_string(void *data,
 {
   CLOG_DEBUG(LOG, "commit_string (text=\"%s\")", text ? text : "<null>");
 
-  GWL_Seat *seat = static_cast<GWL_Seat *>(data);
-  seat->ime.result_is_null = (text == nullptr);
-  seat->ime.event_ime_data.result = text ? text : "";
-  seat->ime.event_ime_data.cursor_position = seat->ime.event_ime_data.result.size();
+  GWL_Seat &seat = *static_cast<GWL_Seat *>(data);
+  seat.ime.result_is_null = (text == nullptr);
+  seat.ime.event_ime_data.result = text ? text : "";
+  seat.ime.event_ime_data.cursor_position = seat.ime.event_ime_data.result.size();
 
-  seat->ime.has_commit_string_callback = true;
+  seat.ime.has_commit_string_callback = true;
 }
 
 static void text_input_handle_delete_surrounding_text(void * /*data*/,
@@ -7378,68 +7376,68 @@ static void text_input_handle_done(void *data,
                                    zwp_text_input_v3 * /*zwp_text_input_v3*/,
                                    const uint32_t /*serial*/)
 {
-  GWL_Seat *seat = static_cast<GWL_Seat *>(data);
-  GHOST_SystemWayland *system = seat->system;
-  const uint64_t event_ms = seat->system->getMilliSeconds();
+  GWL_Seat &seat = *static_cast<GWL_Seat *>(data);
+  GHOST_SystemWayland *system = seat.system;
+  const uint64_t event_ms = seat.system->getMilliSeconds();
 
   CLOG_DEBUG(LOG, "done");
 
-  GHOST_WindowWayland *win = seat->ime.surface_window ?
-                                 ghost_wl_surface_user_data(seat->ime.surface_window) :
+  GHOST_WindowWayland *win = seat.ime.surface_window ?
+                                 ghost_wl_surface_user_data(seat.ime.surface_window) :
                                  nullptr;
-  if (seat->ime.has_commit_string_callback) {
-    if (seat->ime.has_preedit) {
-      const bool is_end = seat->ime.composite_is_null;
+  if (seat.ime.has_commit_string_callback) {
+    if (seat.ime.has_preedit) {
+      const bool is_end = seat.ime.composite_is_null;
       if (is_end) {
-        seat->ime.has_preedit = false;
+        seat.ime.has_preedit = false;
         /* `commit_string` (end). */
         system->pushEvent_maybe_pending(std::make_unique<GHOST_EventIME>(
-            event_ms, GHOST_kEventImeComposition, win, &seat->ime.event_ime_data));
+            event_ms, GHOST_kEventImeComposition, win, &seat.ime.event_ime_data));
         system->pushEvent_maybe_pending(std::make_unique<GHOST_EventIME>(
-            event_ms, GHOST_kEventImeCompositionEnd, win, &seat->ime.event_ime_data));
+            event_ms, GHOST_kEventImeCompositionEnd, win, &seat.ime.event_ime_data));
       }
       else {
         /* `commit_string` (continues). */
         system->pushEvent_maybe_pending(std::make_unique<GHOST_EventIME>(
-            event_ms, GHOST_kEventImeComposition, win, &seat->ime.event_ime_data));
+            event_ms, GHOST_kEventImeComposition, win, &seat.ime.event_ime_data));
       }
     }
     else {
       /* `commit_string` ran with no active IME popup, start & end to insert text. */
       system->pushEvent_maybe_pending(std::make_unique<GHOST_EventIME>(
-          event_ms, GHOST_kEventImeCompositionStart, win, &seat->ime.event_ime_data));
+          event_ms, GHOST_kEventImeCompositionStart, win, &seat.ime.event_ime_data));
       system->pushEvent_maybe_pending(std::make_unique<GHOST_EventIME>(
-          event_ms, GHOST_kEventImeComposition, win, &seat->ime.event_ime_data));
+          event_ms, GHOST_kEventImeComposition, win, &seat.ime.event_ime_data));
       system->pushEvent_maybe_pending(std::make_unique<GHOST_EventIME>(
-          event_ms, GHOST_kEventImeCompositionEnd, win, &seat->ime.event_ime_data));
+          event_ms, GHOST_kEventImeCompositionEnd, win, &seat.ime.event_ime_data));
     }
 
-    if (seat->ime.has_preedit == false) {
+    if (seat.ime.has_preedit == false) {
       gwl_seat_ime_preedit_reset(seat);
     }
   }
-  else if (seat->ime.has_preedit_string_callback) {
-    const bool is_end = seat->ime.composite_is_null;
+  else if (seat.ime.has_preedit_string_callback) {
+    const bool is_end = seat.ime.composite_is_null;
     if (is_end) {
       /* `preedit_string` (end). */
-      seat->ime.has_preedit = false;
+      seat.ime.has_preedit = false;
       system->pushEvent_maybe_pending(std::make_unique<GHOST_EventIME>(
-          event_ms, GHOST_kEventImeCompositionEnd, win, &seat->ime.event_ime_data));
+          event_ms, GHOST_kEventImeCompositionEnd, win, &seat.ime.event_ime_data));
     }
     else {
-      const bool is_start = seat->ime.has_preedit == false;
+      const bool is_start = seat.ime.has_preedit == false;
       /* `preedit_string` (start or continue). */
-      seat->ime.has_preedit = true;
+      seat.ime.has_preedit = true;
       system->pushEvent_maybe_pending(std::make_unique<GHOST_EventIME>(
           event_ms,
           is_start ? GHOST_kEventImeCompositionStart : GHOST_kEventImeComposition,
           win,
-          &seat->ime.event_ime_data));
+          &seat.ime.event_ime_data));
     }
   }
 
-  seat->ime.has_preedit_string_callback = false;
-  seat->ime.has_commit_string_callback = false;
+  seat.ime.has_preedit_string_callback = false;
+  seat.ime.has_commit_string_callback = false;
 }
 
 static zwp_text_input_v3_listener text_input_listener = {
@@ -7464,33 +7462,33 @@ static zwp_text_input_v3_listener text_input_listener = {
 static CLG_LogRef LOG_WL_SEAT = {"ghost.wl.handle.seat"};
 #define LOG (&LOG_WL_SEAT)
 
-static bool gwl_seat_capability_pointer_multitouch_check(const GWL_Seat *seat, const bool fallback)
+static bool gwl_seat_capability_pointer_multitouch_check(const GWL_Seat &seat, const bool fallback)
 {
-  const zwp_pointer_gestures_v1 *pointer_gestures = seat->system->wp_pointer_gestures_get();
+  const zwp_pointer_gestures_v1 *pointer_gestures = seat.system->wp_pointer_gestures_get();
   if (pointer_gestures == nullptr) {
     return fallback;
   }
 
   bool found = false;
 #ifdef ZWP_POINTER_GESTURE_HOLD_V1_INTERFACE
-  if (seat->wp.pointer_gesture_hold) {
+  if (seat.wp.pointer_gesture_hold) {
     return true;
   }
   found = true;
 #endif
 #ifdef ZWP_POINTER_GESTURE_PINCH_V1_INTERFACE
-  if (seat->wp.pointer_gesture_pinch) {
+  if (seat.wp.pointer_gesture_pinch) {
     return true;
   }
   found = true;
 #endif
 #ifdef ZWP_POINTER_GESTURE_SWIPE_V1_INTERFACE
-  if (seat->wp.pointer_gesture_swipe) {
+  if (seat.wp.pointer_gesture_swipe) {
     return true;
   }
   found = true;
 #endif
-  if (seat->use_pointer_scroll_smooth_as_discrete == false) {
+  if (seat.use_pointer_scroll_smooth_as_discrete == false) {
     return true;
   }
 
@@ -7500,13 +7498,13 @@ static bool gwl_seat_capability_pointer_multitouch_check(const GWL_Seat *seat, c
   return false;
 }
 
-static void gwl_seat_capability_pointer_multitouch_enable(GWL_Seat *seat)
+static void gwl_seat_capability_pointer_multitouch_enable(GWL_Seat &seat)
 {
   /* Smooth to discrete handling. */
-  seat->use_pointer_scroll_smooth_as_discrete = false;
-  seat->pointer_scroll.smooth_as_discrete = GWL_SeatStatePointerScroll_SmoothAsDiscrete{};
+  seat.use_pointer_scroll_smooth_as_discrete = false;
+  seat.pointer_scroll.smooth_as_discrete = GWL_SeatStatePointerScroll_SmoothAsDiscrete{};
 
-  zwp_pointer_gestures_v1 *pointer_gestures = seat->system->wp_pointer_gestures_get();
+  zwp_pointer_gestures_v1 *pointer_gestures = seat.system->wp_pointer_gestures_get();
   if (pointer_gestures == nullptr) {
     return;
   }
@@ -7517,47 +7515,47 @@ static void gwl_seat_capability_pointer_multitouch_enable(GWL_Seat *seat)
 
   { /* Hold gesture. */
     zwp_pointer_gesture_hold_v1 *gesture = zwp_pointer_gestures_v1_get_hold_gesture(
-        pointer_gestures, seat->wl.pointer);
-    zwp_pointer_gesture_hold_v1_set_user_data(gesture, seat);
-    zwp_pointer_gesture_hold_v1_add_listener(gesture, &gesture_hold_listener, seat);
-    seat->wp.pointer_gesture_hold = gesture;
+        pointer_gestures, seat.wl.pointer);
+    zwp_pointer_gesture_hold_v1_set_user_data(gesture, &seat);
+    zwp_pointer_gesture_hold_v1_add_listener(gesture, &gesture_hold_listener, &seat);
+    seat.wp.pointer_gesture_hold = gesture;
   }
 #endif
 #ifdef ZWP_POINTER_GESTURE_PINCH_V1_INTERFACE
   { /* Pinch gesture. */
     zwp_pointer_gesture_pinch_v1 *gesture = zwp_pointer_gestures_v1_get_pinch_gesture(
-        pointer_gestures, seat->wl.pointer);
-    zwp_pointer_gesture_pinch_v1_set_user_data(gesture, seat);
-    zwp_pointer_gesture_pinch_v1_add_listener(gesture, &gesture_pinch_listener, seat);
-    seat->wp.pointer_gesture_pinch = gesture;
+        pointer_gestures, seat.wl.pointer);
+    zwp_pointer_gesture_pinch_v1_set_user_data(gesture, &seat);
+    zwp_pointer_gesture_pinch_v1_add_listener(gesture, &gesture_pinch_listener, &seat);
+    seat.wp.pointer_gesture_pinch = gesture;
   }
 #endif
 #ifdef ZWP_POINTER_GESTURE_SWIPE_V1_INTERFACE
   { /* Swipe gesture. */
     zwp_pointer_gesture_swipe_v1 *gesture = zwp_pointer_gestures_v1_get_swipe_gesture(
-        pointer_gestures, seat->wl.pointer);
-    zwp_pointer_gesture_swipe_v1_set_user_data(gesture, seat);
-    zwp_pointer_gesture_swipe_v1_add_listener(gesture, &gesture_swipe_listener, seat);
-    seat->wp.pointer_gesture_swipe = gesture;
+        pointer_gestures, seat.wl.pointer);
+    zwp_pointer_gesture_swipe_v1_set_user_data(gesture, &seat);
+    zwp_pointer_gesture_swipe_v1_add_listener(gesture, &gesture_swipe_listener, &seat);
+    seat.wp.pointer_gesture_swipe = gesture;
   }
 #endif
 }
 
-static void gwl_seat_capability_pointer_multitouch_disable(GWL_Seat *seat)
+static void gwl_seat_capability_pointer_multitouch_disable(GWL_Seat &seat)
 {
   /* Smooth to discrete handling. */
-  seat->use_pointer_scroll_smooth_as_discrete = true;
-  seat->pointer_scroll.smooth_as_discrete = GWL_SeatStatePointerScroll_SmoothAsDiscrete{};
-  seat->pointer_scroll.smooth_xy[0] = 0;
-  seat->pointer_scroll.smooth_xy[1] = 0;
+  seat.use_pointer_scroll_smooth_as_discrete = true;
+  seat.pointer_scroll.smooth_as_discrete = GWL_SeatStatePointerScroll_SmoothAsDiscrete{};
+  seat.pointer_scroll.smooth_xy[0] = 0;
+  seat.pointer_scroll.smooth_xy[1] = 0;
 
-  const zwp_pointer_gestures_v1 *pointer_gestures = seat->system->wp_pointer_gestures_get();
+  const zwp_pointer_gestures_v1 *pointer_gestures = seat.system->wp_pointer_gestures_get();
   if (pointer_gestures == nullptr) {
     return;
   }
 #ifdef ZWP_POINTER_GESTURE_HOLD_V1_INTERFACE
   { /* Hold gesture. */
-    zwp_pointer_gesture_hold_v1 **gesture_p = &seat->wp.pointer_gesture_hold;
+    zwp_pointer_gesture_hold_v1 **gesture_p = &seat.wp.pointer_gesture_hold;
     if (*gesture_p) {
       zwp_pointer_gesture_hold_v1_destroy(*gesture_p);
       *gesture_p = nullptr;
@@ -7566,7 +7564,7 @@ static void gwl_seat_capability_pointer_multitouch_disable(GWL_Seat *seat)
 #endif
 #ifdef ZWP_POINTER_GESTURE_PINCH_V1_INTERFACE
   { /* Pinch gesture. */
-    zwp_pointer_gesture_pinch_v1 **gesture_p = &seat->wp.pointer_gesture_pinch;
+    zwp_pointer_gesture_pinch_v1 **gesture_p = &seat.wp.pointer_gesture_pinch;
     if (*gesture_p) {
       zwp_pointer_gesture_pinch_v1_destroy(*gesture_p);
       *gesture_p = nullptr;
@@ -7575,7 +7573,7 @@ static void gwl_seat_capability_pointer_multitouch_disable(GWL_Seat *seat)
 #endif
 #ifdef ZWP_POINTER_GESTURE_SWIPE_V1_INTERFACE
   { /* Swipe gesture. */
-    zwp_pointer_gesture_swipe_v1 **gesture_p = &seat->wp.pointer_gesture_swipe;
+    zwp_pointer_gesture_swipe_v1 **gesture_p = &seat.wp.pointer_gesture_swipe;
     if (*gesture_p) {
       zwp_pointer_gesture_swipe_v1_destroy(*gesture_p);
       *gesture_p = nullptr;
@@ -7584,96 +7582,96 @@ static void gwl_seat_capability_pointer_multitouch_disable(GWL_Seat *seat)
 #endif
 }
 
-static void gwl_seat_capability_pointer_enable(GWL_Seat *seat)
+static void gwl_seat_capability_pointer_enable(GWL_Seat &seat)
 {
-  if (seat->wl.pointer) {
+  if (seat.wl.pointer) {
     return;
   }
-  seat->wl.pointer = wl_seat_get_pointer(seat->wl.seat);
-  seat->cursor.wl.surface_cursor = wl_compositor_create_surface(seat->system->wl_compositor_get());
-  seat->cursor.visible = true;
-  seat->cursor.wl.buffer = nullptr;
-  wl_pointer_add_listener(seat->wl.pointer, &pointer_listener, seat);
+  seat.wl.pointer = wl_seat_get_pointer(seat.wl.seat);
+  seat.cursor.wl.surface_cursor = wl_compositor_create_surface(seat.system->wl_compositor_get());
+  seat.cursor.visible = true;
+  seat.cursor.wl.buffer = nullptr;
+  wl_pointer_add_listener(seat.wl.pointer, &pointer_listener, &seat);
 
-  wl_surface_add_listener(seat->cursor.wl.surface_cursor, &cursor_surface_listener, seat);
-  ghost_wl_surface_tag_cursor_pointer(seat->cursor.wl.surface_cursor);
+  wl_surface_add_listener(seat.cursor.wl.surface_cursor, &cursor_surface_listener, &seat);
+  ghost_wl_surface_tag_cursor_pointer(seat.cursor.wl.surface_cursor);
 
   gwl_seat_capability_pointer_multitouch_enable(seat);
   {
-    seat->cursor.theme_size = seat->system->preferences_cursor_size_get();
+    seat.cursor.theme_size = seat.system->preferences_cursor_size_get();
 
     /* TODO: detect this from the system.
      * We *could* have weak support based on checking for known themes. */
-    seat->cursor.use_dark_theme = true;
+    seat.cursor.use_dark_theme = true;
   }
 }
 
-static void gwl_seat_capability_pointer_disable(GWL_Seat *seat)
+static void gwl_seat_capability_pointer_disable(GWL_Seat &seat)
 {
-  if (!seat->wl.pointer) {
+  if (!seat.wl.pointer) {
     return;
   }
 
-  if (seat->cursor.shape.device) {
-    wp_cursor_shape_device_v1_destroy(seat->cursor.shape.device);
-    seat->cursor.shape.device = nullptr;
+  if (seat.cursor.shape.device) {
+    wp_cursor_shape_device_v1_destroy(seat.cursor.shape.device);
+    seat.cursor.shape.device = nullptr;
   }
 
   gwl_seat_capability_pointer_multitouch_disable(seat);
 
-  if (seat->cursor.wl.surface_cursor) {
-    wl_surface_destroy(seat->cursor.wl.surface_cursor);
-    seat->cursor.wl.surface_cursor = nullptr;
+  if (seat.cursor.wl.surface_cursor) {
+    wl_surface_destroy(seat.cursor.wl.surface_cursor);
+    seat.cursor.wl.surface_cursor = nullptr;
   }
 
-  wl_pointer_destroy(seat->wl.pointer);
-  seat->wl.pointer = nullptr;
+  wl_pointer_destroy(seat.wl.pointer);
+  seat.wl.pointer = nullptr;
 }
 
-static void gwl_seat_capability_keyboard_enable(GWL_Seat *seat)
+static void gwl_seat_capability_keyboard_enable(GWL_Seat &seat)
 {
-  if (seat->wl.keyboard) {
+  if (seat.wl.keyboard) {
     return;
   }
-  seat->wl.keyboard = wl_seat_get_keyboard(seat->wl.seat);
-  wl_keyboard_add_listener(seat->wl.keyboard, &keyboard_listener, seat);
+  seat.wl.keyboard = wl_seat_get_keyboard(seat.wl.seat);
+  wl_keyboard_add_listener(seat.wl.keyboard, &keyboard_listener, &seat);
 }
 
-static void gwl_seat_capability_keyboard_disable(GWL_Seat *seat)
+static void gwl_seat_capability_keyboard_disable(GWL_Seat &seat)
 {
-  if (!seat->wl.keyboard) {
+  if (!seat.wl.keyboard) {
     return;
   }
 
   {
 #ifdef USE_EVENT_BACKGROUND_THREAD
-    std::lock_guard lock_timer_guard{*seat->system->timer_mutex};
+    std::lock_guard lock_timer_guard{*seat.system->timer_mutex};
 #endif
-    if (seat->key_repeat.timer) {
+    if (seat.key_repeat.timer) {
       keyboard_handle_key_repeat_cancel(seat);
     }
   }
-  wl_keyboard_destroy(seat->wl.keyboard);
-  seat->wl.keyboard = nullptr;
+  wl_keyboard_destroy(seat.wl.keyboard);
+  seat.wl.keyboard = nullptr;
 }
 
-static void gwl_seat_capability_touch_enable(GWL_Seat *seat)
+static void gwl_seat_capability_touch_enable(GWL_Seat &seat)
 {
-  if (seat->wl.touch) {
+  if (seat.wl.touch) {
     return;
   }
-  seat->wl.touch = wl_seat_get_touch(seat->wl.seat);
-  wl_touch_set_user_data(seat->wl.touch, seat);
-  wl_touch_add_listener(seat->wl.touch, &touch_seat_listener, seat);
+  seat.wl.touch = wl_seat_get_touch(seat.wl.seat);
+  wl_touch_set_user_data(seat.wl.touch, &seat);
+  wl_touch_add_listener(seat.wl.touch, &touch_seat_listener, &seat);
 }
 
-static void gwl_seat_capability_touch_disable(GWL_Seat *seat)
+static void gwl_seat_capability_touch_disable(GWL_Seat &seat)
 {
-  if (!seat->wl.touch) {
+  if (!seat.wl.touch) {
     return;
   }
-  wl_touch_destroy(seat->wl.touch);
-  seat->wl.touch = nullptr;
+  wl_touch_destroy(seat.wl.touch);
+  seat.wl.touch = nullptr;
 }
 
 static void seat_handle_capabilities(void *data,
@@ -7687,8 +7685,8 @@ static void seat_handle_capabilities(void *data,
              (capabilities & WL_SEAT_CAPABILITY_KEYBOARD) != 0,
              (capabilities & WL_SEAT_CAPABILITY_TOUCH) != 0);
 
-  GWL_Seat *seat = static_cast<GWL_Seat *>(data);
-  GHOST_ASSERT(seat->wl.seat == wl_seat, "Seat mismatch");
+  GWL_Seat &seat = *static_cast<GWL_Seat *>(data);
+  GHOST_ASSERT(seat.wl.seat == wl_seat, "Seat mismatch");
 
   if (capabilities & WL_SEAT_CAPABILITY_POINTER) {
     gwl_seat_capability_pointer_enable(seat);
@@ -7741,10 +7739,10 @@ static void xdg_output_handle_logical_position(void *data,
 {
   CLOG_DEBUG(LOG, "logical_position [%d, %d]", x, y);
 
-  GWL_Output *output = static_cast<GWL_Output *>(data);
-  output->position_logical[0] = x;
-  output->position_logical[1] = y;
-  output->has_position_logical = true;
+  GWL_Output &output = *static_cast<GWL_Output *>(data);
+  output.position_logical[0] = x;
+  output.position_logical[1] = y;
+  output.has_position_logical = true;
 }
 
 static void xdg_output_handle_logical_size(void *data,
@@ -7754,8 +7752,8 @@ static void xdg_output_handle_logical_size(void *data,
 {
   CLOG_DEBUG(LOG, "logical_size [%d, %d]", width, height);
 
-  GWL_Output *output = static_cast<GWL_Output *>(data);
-  if (output->size_native[0] != 0 && output->size_native[1] != 0) {
+  GWL_Output &output = *static_cast<GWL_Output *>(data);
+  if (output.size_native[0] != 0 && output.size_native[1] != 0) {
     /* Original comment from SDL. */
     /* FIXME(@flibit): GNOME has a bug where the logical size does not account for
      * scale, resulting in bogus viewport sizes.
@@ -7763,8 +7761,8 @@ static void xdg_output_handle_logical_size(void *data,
      * Until this is fixed, validate that _some_ kind of scaling is being
      * done (we can't match exactly because fractional scaling can't be
      * detected otherwise), then override if necessary. */
-    int width_native = output->size_native[(output->transform & WL_OUTPUT_TRANSFORM_90) ? 1 : 0];
-    if ((width_native == width) && (output->scale_fractional == (1 * FRACTIONAL_DENOMINATOR))) {
+    int width_native = output.size_native[(output.transform & WL_OUTPUT_TRANSFORM_90) ? 1 : 0];
+    if ((width_native == width) && (output.scale_fractional == (1 * FRACTIONAL_DENOMINATOR))) {
       GHOST_PRINT("xdg_output scale did not match, overriding with wl_output scale\n");
 
 #ifdef USE_GNOME_CONFINE_HACK
@@ -7776,9 +7774,9 @@ static void xdg_output_handle_logical_size(void *data,
     }
   }
 
-  output->size_logical[0] = width;
-  output->size_logical[1] = height;
-  output->has_size_logical = true;
+  output.size_logical[0] = width;
+  output.size_logical[1] = height;
+  output.has_size_logical = true;
 }
 
 static void xdg_output_handle_done(void *data, zxdg_output_v1 * /*xdg_output*/)
@@ -7786,9 +7784,9 @@ static void xdg_output_handle_done(void *data, zxdg_output_v1 * /*xdg_output*/)
   CLOG_DEBUG(LOG, "done");
   /* NOTE: `xdg-output.done` events are deprecated and only apply below version 3 of the protocol.
    * `wl-output.done` event will be emitted in version 3 or higher. */
-  GWL_Output *output = static_cast<GWL_Output *>(data);
-  if (zxdg_output_v1_get_version(output->xdg.output) < 3) {
-    output_handle_done(data, output->wl.output);
+  GWL_Output &output = *static_cast<GWL_Output *>(data);
+  if (zxdg_output_v1_get_version(output.xdg.output) < 3) {
+    output_handle_done(data, output.wl.output);
   }
 }
 
@@ -7844,12 +7842,12 @@ static void output_handle_geometry(void *data,
              physical_width,
              physical_height);
 
-  GWL_Output *output = static_cast<GWL_Output *>(data);
-  output->transform = transform;
-  output->make = std::string(make);
-  output->model = std::string(model);
-  output->size_mm[0] = physical_width;
-  output->size_mm[1] = physical_height;
+  GWL_Output &output = *static_cast<GWL_Output *>(data);
+  output.transform = transform;
+  output.make = std::string(make);
+  output.model = std::string(model);
+  output.size_mm[0] = physical_width;
+  output.size_mm[1] = physical_height;
 }
 
 static void output_handle_mode(void *data,
@@ -7865,9 +7863,9 @@ static void output_handle_mode(void *data,
   }
   CLOG_DEBUG(LOG, "mode (size=[%d, %d], flags=%u)", width, height, flags);
 
-  GWL_Output *output = static_cast<GWL_Output *>(data);
-  output->size_native[0] = width;
-  output->size_native[1] = height;
+  GWL_Output &output = *static_cast<GWL_Output *>(data);
+  output.size_native[0] = width;
+  output.size_native[1] = height;
 }
 
 /**
@@ -7882,32 +7880,32 @@ static void output_handle_done(void *data, wl_output * /*wl_output*/)
 {
   CLOG_DEBUG(LOG, "done");
 
-  GWL_Output *output = static_cast<GWL_Output *>(data);
-  int32_t size_native[2] = {UNPACK2(output->size_native)};
-  if (output->transform & WL_OUTPUT_TRANSFORM_90) {
+  GWL_Output &output = *static_cast<GWL_Output *>(data);
+  int32_t size_native[2] = {UNPACK2(output.size_native)};
+  if (output.transform & WL_OUTPUT_TRANSFORM_90) {
     std::swap(size_native[0], size_native[1]);
   }
 
   /* If `xdg-output` is present, calculate the true scale of the desktop */
-  if (output->has_size_logical) {
+  if (output.has_size_logical) {
 
     /* NOTE: it's not necessary to divide these values by their greatest-common-denominator
      * as even a 64k screen resolution doesn't approach overflowing an `int32_t`. */
 
-    GHOST_ASSERT(size_native[0] && output->size_logical[0],
+    GHOST_ASSERT(size_native[0] && output.size_logical[0],
                  "Screen size values were not set when they were expected to be.");
 
-    output->scale_fractional = (size_native[0] * FRACTIONAL_DENOMINATOR) / output->size_logical[0];
-    output->has_scale_fractional = true;
+    output.scale_fractional = (size_native[0] * FRACTIONAL_DENOMINATOR) / output.size_logical[0];
+    output.has_scale_fractional = true;
   }
 }
 
 static void output_handle_scale(void *data, wl_output * /*wl_output*/, const int32_t factor)
 {
   CLOG_DEBUG(LOG, "scale");
-  GWL_Output *output = static_cast<GWL_Output *>(data);
-  output->scale = factor;
-  output->system->output_scale_update(output);
+  GWL_Output &output = *static_cast<GWL_Output *>(data);
+  output.scale = factor;
+  output.system->output_scale_update(&output);
 }
 
 static void output_handle_name(void * /*data*/, wl_output * /*wl_output*/, const char *name)
@@ -7944,29 +7942,29 @@ static void color_manager_v1_supported_intent(void *data,
                                               wp_color_manager_v1 * /*wp_color_manager_v1*/,
                                               uint32_t render_intent)
 {
-  ColorManagerV1Data *cm_data = static_cast<ColorManagerV1Data *>(data);
-  cm_data->supported_intents.insert(render_intent);
+  ColorManagerV1Data &cm_data = *static_cast<ColorManagerV1Data *>(data);
+  cm_data.supported_intents.insert(render_intent);
 }
 
 static void color_manager_v1_supported_feature(void *data,
                                                wp_color_manager_v1 * /*wp_color_manager_v1*/,
                                                uint32_t feature)
 {
-  ColorManagerV1Data *cm_data = static_cast<ColorManagerV1Data *>(data);
-  cm_data->supported_features.insert(feature);
+  ColorManagerV1Data &cm_data = *static_cast<ColorManagerV1Data *>(data);
+  cm_data.supported_features.insert(feature);
 }
 static void color_manager_v1_supported_tf_named(void *data,
                                                 wp_color_manager_v1 * /*wp_color_manager_v1*/,
                                                 uint32_t tf)
 {
-  ColorManagerV1Data *cm_data = static_cast<ColorManagerV1Data *>(data);
-  cm_data->supported_transfers.insert(tf);
+  ColorManagerV1Data &cm_data = *static_cast<ColorManagerV1Data *>(data);
+  cm_data.supported_transfers.insert(tf);
 }
 static void color_manager_v1_supported_primaries_named(
     void *data, wp_color_manager_v1 * /*wp_color_manager_v1*/, uint32_t primaries)
 {
-  ColorManagerV1Data *cm_data = static_cast<ColorManagerV1Data *>(data);
-  cm_data->supported_primaries.insert(primaries);
+  ColorManagerV1Data &cm_data = *static_cast<ColorManagerV1Data *>(data);
+  cm_data.supported_primaries.insert(primaries);
 }
 static void color_manager_v1_done(void *data, wp_color_manager_v1 * /*wp_color_manager_v1*/)
 {
@@ -8032,97 +8030,97 @@ static CLG_LogRef LOG_WL_REGISTRY = {"ghost.wl.handle.registry"};
 
 /* #GWL_Display.wl_compositor */
 
-static void gwl_registry_compositor_add(GWL_Display *display, const GWL_RegistryAdd_Params &params)
+static void gwl_registry_compositor_add(GWL_Display &display, const GWL_RegistryAdd_Params &params)
 {
   const uint version = GWL_IFACE_VERSION_CLAMP(params.version, 3u, 6u);
 
-  display->wl.compositor = static_cast<wl_compositor *>(
-      wl_registry_bind(display->wl.registry, params.name, &wl_compositor_interface, version));
+  display.wl.compositor = static_cast<wl_compositor *>(
+      wl_registry_bind(display.wl.registry, params.name, &wl_compositor_interface, version));
   gwl_registry_entry_add(display, params, nullptr);
 }
-static void gwl_registry_compositor_remove(GWL_Display *display,
+static void gwl_registry_compositor_remove(GWL_Display &display,
                                            void * /*user_data*/,
                                            const bool /*on_exit*/)
 {
-  wl_compositor **value_p = &display->wl.compositor;
+  wl_compositor **value_p = &display.wl.compositor;
   wl_compositor_destroy(*value_p);
   *value_p = nullptr;
 }
 
 /* #GWL_Display.wl_subcompositor */
 
-static void gwl_registry_subcompositor_add(GWL_Display *display,
+static void gwl_registry_subcompositor_add(GWL_Display &display,
                                            const GWL_RegistryAdd_Params &params)
 {
   const uint version = GWL_IFACE_VERSION_CLAMP(params.version, 1u, 1u);
 
-  display->wl.subcompositor = static_cast<wl_subcompositor *>(
-      wl_registry_bind(display->wl.registry, params.name, &wl_subcompositor_interface, version));
+  display.wl.subcompositor = static_cast<wl_subcompositor *>(
+      wl_registry_bind(display.wl.registry, params.name, &wl_subcompositor_interface, version));
   gwl_registry_entry_add(display, params, nullptr);
 }
-static void gwl_registry_subcompositor_remove(GWL_Display *display,
+static void gwl_registry_subcompositor_remove(GWL_Display &display,
                                               void * /*user_data*/,
                                               const bool /*on_exit*/)
 {
-  wl_subcompositor **value_p = &display->wl.subcompositor;
+  wl_subcompositor **value_p = &display.wl.subcompositor;
   wl_subcompositor_destroy(*value_p);
   *value_p = nullptr;
 }
 
 /* #GWL_Display.xdg_decor.shell */
 
-static void gwl_registry_xdg_wm_base_add(GWL_Display *display,
+static void gwl_registry_xdg_wm_base_add(GWL_Display &display,
                                          const GWL_RegistryAdd_Params &params)
 {
   const uint version = GWL_IFACE_VERSION_CLAMP(params.version, 1u, 6u);
 
-  GWL_XDG_Decor_System &decor = *display->xdg_decor;
+  GWL_XDG_Decor_System &decor = *display.xdg_decor;
   decor.shell = static_cast<xdg_wm_base *>(
-      wl_registry_bind(display->wl.registry, params.name, &xdg_wm_base_interface, version));
+      wl_registry_bind(display.wl.registry, params.name, &xdg_wm_base_interface, version));
   xdg_wm_base_add_listener(decor.shell, &shell_listener, nullptr);
   decor.shell_name = params.name;
   gwl_registry_entry_add(display, params, nullptr);
 }
-static void gwl_registry_xdg_wm_base_remove(GWL_Display *display,
+static void gwl_registry_xdg_wm_base_remove(GWL_Display &display,
                                             void * /*user_data*/,
                                             const bool /*on_exit*/)
 {
-  GWL_XDG_Decor_System &decor = *display->xdg_decor;
+  GWL_XDG_Decor_System &decor = *display.xdg_decor;
   xdg_wm_base **value_p = &decor.shell;
-  uint32_t *name_p = &decor.shell_name;
+  uint32_t &name_p = decor.shell_name;
   xdg_wm_base_destroy(*value_p);
   *value_p = nullptr;
-  *name_p = WL_NAME_UNSET;
+  name_p = WL_NAME_UNSET;
 }
 
 /* #GWL_Display.xdg_decor.manager */
 
-static void gwl_registry_xdg_decoration_manager_add(GWL_Display *display,
+static void gwl_registry_xdg_decoration_manager_add(GWL_Display &display,
                                                     const GWL_RegistryAdd_Params &params)
 {
   const uint version = GWL_IFACE_VERSION_CLAMP(params.version, 1u, 1u);
 
-  GWL_XDG_Decor_System &decor = *display->xdg_decor;
+  GWL_XDG_Decor_System &decor = *display.xdg_decor;
   decor.manager = static_cast<zxdg_decoration_manager_v1 *>(wl_registry_bind(
-      display->wl.registry, params.name, &zxdg_decoration_manager_v1_interface, version));
+      display.wl.registry, params.name, &zxdg_decoration_manager_v1_interface, version));
   decor.manager_name = params.name;
   gwl_registry_entry_add(display, params, nullptr);
 }
-static void gwl_registry_xdg_decoration_manager_remove(GWL_Display *display,
+static void gwl_registry_xdg_decoration_manager_remove(GWL_Display &display,
                                                        void * /*user_data*/,
                                                        const bool /*on_exit*/)
 {
-  GWL_XDG_Decor_System &decor = *display->xdg_decor;
+  GWL_XDG_Decor_System &decor = *display.xdg_decor;
   zxdg_decoration_manager_v1 **value_p = &decor.manager;
-  uint32_t *name_p = &decor.manager_name;
+  uint32_t &name_p = decor.manager_name;
   zxdg_decoration_manager_v1_destroy(*value_p);
   *value_p = nullptr;
-  *name_p = WL_NAME_UNSET;
+  name_p = WL_NAME_UNSET;
 }
 
 /* #GWL_Display.xdg_output_manager */
 
-static void gwl_registry_xdg_output_manager_add(GWL_Display *display,
+static void gwl_registry_xdg_output_manager_add(GWL_Display &display,
                                                 const GWL_RegistryAdd_Params &params)
 {
   /* NOTE(@ideasman42): only version 3 and over is well supported.
@@ -8130,43 +8128,43 @@ static void gwl_registry_xdg_output_manager_add(GWL_Display *display,
    * Use `zxdg_output_v1_get_version` to ensure feature support at runtime. */
   const uint version = GWL_IFACE_VERSION_CLAMP(params.version, 1u, 3u);
 
-  display->xdg.output_manager = static_cast<zxdg_output_manager_v1 *>(wl_registry_bind(
-      display->wl.registry, params.name, &zxdg_output_manager_v1_interface, version));
+  display.xdg.output_manager = static_cast<zxdg_output_manager_v1 *>(wl_registry_bind(
+      display.wl.registry, params.name, &zxdg_output_manager_v1_interface, version));
   gwl_registry_entry_add(display, params, nullptr);
 }
-static void gwl_registry_xdg_output_manager_remove(GWL_Display *display,
+static void gwl_registry_xdg_output_manager_remove(GWL_Display &display,
                                                    void * /*user_data*/,
                                                    const bool /*on_exit*/)
 {
-  zxdg_output_manager_v1 **value_p = &display->xdg.output_manager;
+  zxdg_output_manager_v1 **value_p = &display.xdg.output_manager;
   zxdg_output_manager_v1_destroy(*value_p);
   *value_p = nullptr;
 }
 
 /* #GWL_Display.wl_output */
 
-static void gwl_registry_wl_output_add(GWL_Display *display, const GWL_RegistryAdd_Params &params)
+static void gwl_registry_wl_output_add(GWL_Display &display, const GWL_RegistryAdd_Params &params)
 {
   const uint version = GWL_IFACE_VERSION_CLAMP(params.version, 2u, 4u);
 
   GWL_Output *output = new GWL_Output;
-  output->system = display->system;
+  output->system = display.system;
   output->wl.output = static_cast<wl_output *>(
-      wl_registry_bind(display->wl.registry, params.name, &wl_output_interface, version));
+      wl_registry_bind(display.wl.registry, params.name, &wl_output_interface, version));
   ghost_wl_output_tag(output->wl.output);
   wl_output_set_user_data(output->wl.output, output);
 
-  display->outputs.push_back(output);
+  display.outputs.push_back(output);
   wl_output_add_listener(output->wl.output, &output_listener, output);
   gwl_registry_entry_add(display, params, static_cast<void *>(output));
 }
-static void gwl_registry_wl_output_update(GWL_Display *display,
+static void gwl_registry_wl_output_update(GWL_Display &display,
                                           const GWL_RegistryUpdate_Params &params)
 {
   GWL_Output *output = static_cast<GWL_Output *>(params.user_data);
-  if (display->xdg.output_manager) {
+  if (display.xdg.output_manager) {
     if (output->xdg.output == nullptr) {
-      output->xdg.output = zxdg_output_manager_v1_get_xdg_output(display->xdg.output_manager,
+      output->xdg.output = zxdg_output_manager_v1_get_xdg_output(display.xdg.output_manager,
                                                                  output->wl.output);
       zxdg_output_v1_add_listener(output->xdg.output, &xdg_output_listener, output);
     }
@@ -8175,7 +8173,7 @@ static void gwl_registry_wl_output_update(GWL_Display *display,
     output->xdg.output = nullptr;
   }
 }
-static void gwl_registry_wl_output_remove(GWL_Display *display,
+static void gwl_registry_wl_output_remove(GWL_Display &display,
                                           void *user_data,
                                           const bool on_exit)
 {
@@ -8201,48 +8199,48 @@ static void gwl_registry_wl_output_remove(GWL_Display *display,
   }
   wl_output_destroy(output->wl.output);
   /* NOTE: always erase even when `on_exit` because `output->xdg_output` is cleared later. */
-  GHOST_ASSERT(std::ranges::find(display->outputs, output) != display->outputs.end(),
+  GHOST_ASSERT(std::ranges::find(display.outputs, output) != display.outputs.end(),
                "invalid internal state");
-  std::erase(display->outputs, output);
+  std::erase(display.outputs, output);
   delete output;
 }
 
 /* #GWL_Display.wp_color_manager */
 
-static void gwl_registry_wp_color_manager_add(GWL_Display *display,
+static void gwl_registry_wp_color_manager_add(GWL_Display &display,
                                               const GWL_RegistryAdd_Params &params)
 {
   const uint version = GWL_IFACE_VERSION_CLAMP(params.version, 1u, 1u);
-  ColorManagerV1Data *data = new ColorManagerV1Data();
-  data->display = display;
+  ColorManagerV1Data &data = *new ColorManagerV1Data();
+  data.display = &display;
 
-  display->wp.color_manager = static_cast<wp_color_manager_v1 *>(wl_registry_bind(
-      display->wl.registry, params.name, &wp_color_manager_v1_interface, version));
-  wp_color_manager_v1_add_listener(display->wp.color_manager, &color_manager_v1_listener, data);
-  display->wp.color_manager_queue = wl_display_create_queue(display->wl.display);
+  display.wp.color_manager = static_cast<wp_color_manager_v1 *>(
+      wl_registry_bind(display.wl.registry, params.name, &wp_color_manager_v1_interface, version));
+  wp_color_manager_v1_add_listener(display.wp.color_manager, &color_manager_v1_listener, &data);
+  display.wp.color_manager_queue = wl_display_create_queue(display.wl.display);
   gwl_registry_entry_add(display, params, nullptr);
 }
-static void gwl_registry_wp_color_manager_remove(GWL_Display *display,
+static void gwl_registry_wp_color_manager_remove(GWL_Display &display,
                                                  void * /*user_data*/,
                                                  const bool /*on_exit*/)
 {
-  if (display->wp.color_manager_queue) {
-    wl_event_queue_destroy(display->wp.color_manager_queue);
-    display->wp.color_manager_queue = nullptr;
+  if (display.wp.color_manager_queue) {
+    wl_event_queue_destroy(display.wp.color_manager_queue);
+    display.wp.color_manager_queue = nullptr;
   }
-  wp_color_manager_v1 **value_p = &display->wp.color_manager;
+  wp_color_manager_v1 **value_p = &display.wp.color_manager;
   wp_color_manager_v1_destroy(*value_p);
   *value_p = nullptr;
 }
 
 /* #GWL_Display.seats */
 
-static void gwl_registry_wl_seat_add(GWL_Display *display, const GWL_RegistryAdd_Params &params)
+static void gwl_registry_wl_seat_add(GWL_Display &display, const GWL_RegistryAdd_Params &params)
 {
   const uint version = GWL_IFACE_VERSION_CLAMP(params.version, 5u, 9u);
 
   GWL_Seat *seat = new GWL_Seat;
-  seat->system = display->system;
+  seat->system = display.system;
   seat->xkb.context = xkb_context_new(XKB_CONTEXT_NO_FLAGS);
 
   /* May be null (skip dead-key support in this case). */
@@ -8251,23 +8249,23 @@ static void gwl_registry_wl_seat_add(GWL_Display *display, const GWL_RegistryAdd
 
   seat->data_source = new GWL_DataSource;
   seat->wl.seat = static_cast<wl_seat *>(
-      wl_registry_bind(display->wl.registry, params.name, &wl_seat_interface, version));
-  display->seats.push_back(seat);
+      wl_registry_bind(display.wl.registry, params.name, &wl_seat_interface, version));
+  display.seats.push_back(seat);
   wl_seat_add_listener(seat->wl.seat, &seat_listener, seat);
   gwl_registry_entry_add(display, params, static_cast<void *>(seat));
 
   has_wl_trackpad_physical_direction = version >= 9;
 }
-static void gwl_registry_wl_seat_update(GWL_Display *display,
+static void gwl_registry_wl_seat_update(GWL_Display &display,
                                         const GWL_RegistryUpdate_Params &params)
 {
   GWL_Seat *seat = static_cast<GWL_Seat *>(params.user_data);
 
   /* Register data device per seat for IPC between WAYLAND clients. */
-  if (display->wl.data_device_manager) {
+  if (display.wl.data_device_manager) {
     if (seat->wl.data_device == nullptr) {
-      seat->wl.data_device = wl_data_device_manager_get_data_device(
-          display->wl.data_device_manager, seat->wl.seat);
+      seat->wl.data_device = wl_data_device_manager_get_data_device(display.wl.data_device_manager,
+                                                                    seat->wl.seat);
       wl_data_device_add_listener(seat->wl.data_device, &data_device_listener, seat);
     }
   }
@@ -8275,9 +8273,9 @@ static void gwl_registry_wl_seat_update(GWL_Display *display,
     seat->wl.data_device = nullptr;
   }
 
-  if (display->wp.tablet_manager) {
+  if (display.wp.tablet_manager) {
     if (seat->wp.tablet_seat == nullptr) {
-      seat->wp.tablet_seat = zwp_tablet_manager_v2_get_tablet_seat(display->wp.tablet_manager,
+      seat->wp.tablet_seat = zwp_tablet_manager_v2_get_tablet_seat(display.wp.tablet_manager,
                                                                    seat->wl.seat);
       zwp_tablet_seat_v2_add_listener(seat->wp.tablet_seat, &tablet_seat_listener, seat);
     }
@@ -8286,10 +8284,10 @@ static void gwl_registry_wl_seat_update(GWL_Display *display,
     seat->wp.tablet_seat = nullptr;
   }
 
-  if (display->wp.primary_selection_device_manager) {
+  if (display.wp.primary_selection_device_manager) {
     if (seat->wp.primary_selection_device == nullptr) {
       seat->wp.primary_selection_device = zwp_primary_selection_device_manager_v1_get_device(
-          display->wp.primary_selection_device_manager, seat->wl.seat);
+          display.wp.primary_selection_device_manager, seat->wl.seat);
 
       zwp_primary_selection_device_v1_add_listener(seat->wp.primary_selection_device,
                                                    &primary_selection_device_listener,
@@ -8301,10 +8299,10 @@ static void gwl_registry_wl_seat_update(GWL_Display *display,
   }
 
 #ifdef WITH_INPUT_IME
-  if (display->wp.text_input_manager) {
+  if (display.wp.text_input_manager) {
     if (seat->wp.text_input == nullptr) {
-      seat->wp.text_input = zwp_text_input_manager_v3_get_text_input(
-          display->wp.text_input_manager, seat->wl.seat);
+      seat->wp.text_input = zwp_text_input_manager_v3_get_text_input(display.wp.text_input_manager,
+                                                                     seat->wl.seat);
       zwp_text_input_v3_set_user_data(seat->wp.text_input, seat);
       zwp_text_input_v3_add_listener(seat->wp.text_input, &text_input_listener, seat);
     }
@@ -8314,7 +8312,7 @@ static void gwl_registry_wl_seat_update(GWL_Display *display,
   }
 #endif /* WITH_INPUT_IME */
 }
-static void gwl_registry_wl_seat_remove(GWL_Display *display, void *user_data, const bool on_exit)
+static void gwl_registry_wl_seat_remove(GWL_Display &display, void *user_data, const bool on_exit)
 {
   GWL_Seat *seat = static_cast<GWL_Seat *>(user_data);
 
@@ -8323,7 +8321,7 @@ static void gwl_registry_wl_seat_remove(GWL_Display *display, void *user_data, c
   {
     std::lock_guard lock{seat->data_source_mutex};
     if (seat->data_source) {
-      gwl_simple_buffer_free_data(&seat->data_source->buffer_out);
+      gwl_simple_buffer_free_data(seat->data_source->buffer_out);
       if (seat->data_source->wl.source) {
         wl_data_source_destroy(seat->data_source->wl.source);
       }
@@ -8348,14 +8346,14 @@ static void gwl_registry_wl_seat_remove(GWL_Display *display, void *user_data, c
   }
 
   {
-    GWL_PrimarySelection *primary = &seat->primary_selection;
-    std::lock_guard lock{primary->data_offer_mutex};
+    GWL_PrimarySelection &primary = seat->primary_selection;
+    std::lock_guard lock{primary.data_offer_mutex};
     gwl_primary_selection_discard_offer(primary);
   }
 
   {
-    GWL_PrimarySelection *primary = &seat->primary_selection;
-    std::lock_guard lock{primary->data_source_mutex};
+    GWL_PrimarySelection &primary = seat->primary_selection;
+    std::lock_guard lock{primary.data_source_mutex};
     gwl_primary_selection_discard_source(primary);
   }
 
@@ -8382,9 +8380,9 @@ static void gwl_registry_wl_seat_remove(GWL_Display *display, void *user_data, c
    * - `seat.wl_touch`.
    * - `seat.wl_keyboard`.
    */
-  gwl_seat_capability_pointer_disable(seat);
-  gwl_seat_capability_keyboard_disable(seat);
-  gwl_seat_capability_touch_disable(seat);
+  gwl_seat_capability_pointer_disable(*seat);
+  gwl_seat_capability_keyboard_disable(*seat);
+  gwl_seat_capability_touch_disable(*seat);
 
   /* Run after tablet & input devices have been disabled
    * to ensure the buffer from a *visible* cursor never destroyed.
@@ -8414,158 +8412,158 @@ static void gwl_registry_wl_seat_remove(GWL_Display *display, void *user_data, c
   /* Remove the seat. */
   wl_seat_destroy(seat->wl.seat);
 
-  const auto iter = std::ranges::find(display->seats, seat);
-  GHOST_ASSERT(iter != display->seats.end(), "invalid internal state");
+  const auto iter = std::ranges::find(display.seats, seat);
+  GHOST_ASSERT(iter != display.seats.end(), "invalid internal state");
 
   if (!on_exit) {
-    const int index = int(iter - display->seats.begin());
-    if (display->seats_active_index >= index) {
-      display->seats_active_index -= 1;
+    const int index = int(iter - display.seats.begin());
+    if (display.seats_active_index >= index) {
+      display.seats_active_index -= 1;
     }
-    display->seats.erase(iter);
+    display.seats.erase(iter);
   }
   delete seat;
 }
 
 /* #GWL_Display.wl_shm */
 
-static void gwl_registry_wl_shm_add(GWL_Display *display, const GWL_RegistryAdd_Params &params)
+static void gwl_registry_wl_shm_add(GWL_Display &display, const GWL_RegistryAdd_Params &params)
 {
   const uint version = GWL_IFACE_VERSION_CLAMP(params.version, 1u, 1u);
 
-  display->wl.shm = static_cast<wl_shm *>(
-      wl_registry_bind(display->wl.registry, params.name, &wl_shm_interface, version));
+  display.wl.shm = static_cast<wl_shm *>(
+      wl_registry_bind(display.wl.registry, params.name, &wl_shm_interface, version));
   gwl_registry_entry_add(display, params, nullptr);
 }
-static void gwl_registry_wl_shm_remove(GWL_Display *display,
+static void gwl_registry_wl_shm_remove(GWL_Display &display,
                                        void * /*user_data*/,
                                        const bool /*on_exit*/)
 {
-  wl_shm **value_p = &display->wl.shm;
+  wl_shm **value_p = &display.wl.shm;
   wl_shm_destroy(*value_p);
   *value_p = nullptr;
 }
 
 /* #GWL_Display.wl_data_device_manager */
 
-static void gwl_registry_wl_data_device_manager_add(GWL_Display *display,
+static void gwl_registry_wl_data_device_manager_add(GWL_Display &display,
                                                     const GWL_RegistryAdd_Params &params)
 {
   const uint version = GWL_IFACE_VERSION_CLAMP(params.version, 3u, 3u);
 
-  display->wl.data_device_manager = static_cast<wl_data_device_manager *>(wl_registry_bind(
-      display->wl.registry, params.name, &wl_data_device_manager_interface, version));
+  display.wl.data_device_manager = static_cast<wl_data_device_manager *>(wl_registry_bind(
+      display.wl.registry, params.name, &wl_data_device_manager_interface, version));
   gwl_registry_entry_add(display, params, nullptr);
 }
-static void gwl_registry_wl_data_device_manager_remove(GWL_Display *display,
+static void gwl_registry_wl_data_device_manager_remove(GWL_Display &display,
                                                        void * /*user_data*/,
                                                        const bool /*on_exit*/)
 {
-  wl_data_device_manager **value_p = &display->wl.data_device_manager;
+  wl_data_device_manager **value_p = &display.wl.data_device_manager;
   wl_data_device_manager_destroy(*value_p);
   *value_p = nullptr;
 }
 
 /* #GWL_Display.wp_tablet_manager */
 
-static void gwl_registry_wp_tablet_manager_add(GWL_Display *display,
+static void gwl_registry_wp_tablet_manager_add(GWL_Display &display,
                                                const GWL_RegistryAdd_Params &params)
 {
   const uint version = GWL_IFACE_VERSION_CLAMP(params.version, 1u, 1u);
 
-  display->wp.tablet_manager = static_cast<zwp_tablet_manager_v2 *>(wl_registry_bind(
-      display->wl.registry, params.name, &zwp_tablet_manager_v2_interface, version));
+  display.wp.tablet_manager = static_cast<zwp_tablet_manager_v2 *>(wl_registry_bind(
+      display.wl.registry, params.name, &zwp_tablet_manager_v2_interface, version));
   gwl_registry_entry_add(display, params, nullptr);
 }
-static void gwl_registry_wp_tablet_manager_remove(GWL_Display *display,
+static void gwl_registry_wp_tablet_manager_remove(GWL_Display &display,
                                                   void * /*user_data*/,
                                                   const bool /*on_exit*/)
 {
-  zwp_tablet_manager_v2 **value_p = &display->wp.tablet_manager;
+  zwp_tablet_manager_v2 **value_p = &display.wp.tablet_manager;
   zwp_tablet_manager_v2_destroy(*value_p);
   *value_p = nullptr;
 }
 
 /* #GWL_Display.wp_relative_pointer_manager */
 
-static void gwl_registry_wp_relative_pointer_manager_add(GWL_Display *display,
+static void gwl_registry_wp_relative_pointer_manager_add(GWL_Display &display,
                                                          const GWL_RegistryAdd_Params &params)
 {
   const uint version = GWL_IFACE_VERSION_CLAMP(params.version, 1u, 1u);
 
-  display->wp.relative_pointer_manager = static_cast<zwp_relative_pointer_manager_v1 *>(
+  display.wp.relative_pointer_manager = static_cast<zwp_relative_pointer_manager_v1 *>(
       wl_registry_bind(
-          display->wl.registry, params.name, &zwp_relative_pointer_manager_v1_interface, version));
+          display.wl.registry, params.name, &zwp_relative_pointer_manager_v1_interface, version));
   gwl_registry_entry_add(display, params, nullptr);
 }
-static void gwl_registry_wp_relative_pointer_manager_remove(GWL_Display *display,
+static void gwl_registry_wp_relative_pointer_manager_remove(GWL_Display &display,
                                                             void * /*user_data*/,
                                                             const bool /*on_exit*/)
 {
-  zwp_relative_pointer_manager_v1 **value_p = &display->wp.relative_pointer_manager;
+  zwp_relative_pointer_manager_v1 **value_p = &display.wp.relative_pointer_manager;
   zwp_relative_pointer_manager_v1_destroy(*value_p);
   *value_p = nullptr;
 }
 
 /* #GWL_Display.wp_pointer_constraints */
 
-static void gwl_registry_wp_pointer_constraints_add(GWL_Display *display,
+static void gwl_registry_wp_pointer_constraints_add(GWL_Display &display,
                                                     const GWL_RegistryAdd_Params &params)
 {
   const uint version = GWL_IFACE_VERSION_CLAMP(params.version, 1u, 1u);
 
-  display->wp.pointer_constraints = static_cast<zwp_pointer_constraints_v1 *>(wl_registry_bind(
-      display->wl.registry, params.name, &zwp_pointer_constraints_v1_interface, version));
+  display.wp.pointer_constraints = static_cast<zwp_pointer_constraints_v1 *>(wl_registry_bind(
+      display.wl.registry, params.name, &zwp_pointer_constraints_v1_interface, version));
   gwl_registry_entry_add(display, params, nullptr);
 }
-static void gwl_registry_wp_pointer_constraints_remove(GWL_Display *display,
+static void gwl_registry_wp_pointer_constraints_remove(GWL_Display &display,
                                                        void * /*user_data*/,
                                                        const bool /*on_exit*/)
 {
-  zwp_pointer_constraints_v1 **value_p = &display->wp.pointer_constraints;
+  zwp_pointer_constraints_v1 **value_p = &display.wp.pointer_constraints;
   zwp_pointer_constraints_v1_destroy(*value_p);
   *value_p = nullptr;
 }
 
 /* #GWL_Display.wp_pointer_gestures */
 
-static void gwl_registry_wp_pointer_gestures_add(GWL_Display *display,
+static void gwl_registry_wp_pointer_gestures_add(GWL_Display &display,
                                                  const GWL_RegistryAdd_Params &params)
 {
   const uint version = GWL_IFACE_VERSION_CLAMP(params.version, 3u, 3u);
 
-  display->wp.pointer_gestures = static_cast<zwp_pointer_gestures_v1 *>(
-      wl_registry_bind(display->wl.registry,
+  display.wp.pointer_gestures = static_cast<zwp_pointer_gestures_v1 *>(
+      wl_registry_bind(display.wl.registry,
                        params.name,
                        &zwp_pointer_gestures_v1_interface,
                        std::min(params.version, version)));
   gwl_registry_entry_add(display, params, nullptr);
 }
-static void gwl_registry_wp_pointer_gestures_remove(GWL_Display *display,
+static void gwl_registry_wp_pointer_gestures_remove(GWL_Display &display,
                                                     void * /*user_data*/,
                                                     const bool /*on_exit*/)
 {
-  zwp_pointer_gestures_v1 **value_p = &display->wp.pointer_gestures;
+  zwp_pointer_gestures_v1 **value_p = &display.wp.pointer_gestures;
   zwp_pointer_gestures_v1_destroy(*value_p);
   *value_p = nullptr;
 }
 
 /* #GWL_Display.xdg_activation */
 
-static void gwl_registry_xdg_activation_add(GWL_Display *display,
+static void gwl_registry_xdg_activation_add(GWL_Display &display,
                                             const GWL_RegistryAdd_Params &params)
 {
   const uint version = GWL_IFACE_VERSION_CLAMP(params.version, 1u, 1u);
 
-  display->xdg.activation_manager = static_cast<xdg_activation_v1 *>(
-      wl_registry_bind(display->wl.registry, params.name, &xdg_activation_v1_interface, version));
+  display.xdg.activation_manager = static_cast<xdg_activation_v1 *>(
+      wl_registry_bind(display.wl.registry, params.name, &xdg_activation_v1_interface, version));
   gwl_registry_entry_add(display, params, nullptr);
 }
-static void gwl_registry_xdg_activation_remove(GWL_Display *display,
+static void gwl_registry_xdg_activation_remove(GWL_Display &display,
                                                void * /*user_data*/,
                                                const bool /*on_exit*/)
 {
-  xdg_activation_v1 **value_p = &display->xdg.activation_manager;
+  xdg_activation_v1 **value_p = &display.xdg.activation_manager;
   xdg_activation_v1_destroy(*value_p);
   *value_p = nullptr;
 }
@@ -8576,10 +8574,10 @@ static void xdg_toplevel_icon_manager_handle_icon_size(void *data,
                                                        xdg_toplevel_icon_manager_v1 * /*manager*/,
                                                        int32_t size)
 {
-  GWL_Display *display = static_cast<GWL_Display *>(data);
+  GWL_Display &display = *static_cast<GWL_Display *>(data);
   /* Use the largest size the compositor requests. */
-  if (size > display->xdg.toplevel_icon_logical_size_max) {
-    display->xdg.toplevel_icon_logical_size_max = size;
+  if (size > display.xdg.toplevel_icon_logical_size_max) {
+    display.xdg.toplevel_icon_logical_size_max = size;
   }
 }
 
@@ -8593,64 +8591,63 @@ static const xdg_toplevel_icon_manager_v1_listener xdg_toplevel_icon_manager_lis
     /*done*/ xdg_toplevel_icon_manager_handle_done,
 };
 
-static void gwl_registry_xdg_toplevel_icon_manager_add(GWL_Display *display,
+static void gwl_registry_xdg_toplevel_icon_manager_add(GWL_Display &display,
                                                        const GWL_RegistryAdd_Params &params)
 {
   const uint version = GWL_IFACE_VERSION_CLAMP(params.version, 1u, 1u);
 
-  display->xdg.toplevel_icon_manager = static_cast<xdg_toplevel_icon_manager_v1 *>(
-      wl_registry_bind(
-          display->wl.registry, params.name, &xdg_toplevel_icon_manager_v1_interface, version));
+  display.xdg.toplevel_icon_manager = static_cast<xdg_toplevel_icon_manager_v1 *>(wl_registry_bind(
+      display.wl.registry, params.name, &xdg_toplevel_icon_manager_v1_interface, version));
   xdg_toplevel_icon_manager_v1_add_listener(
-      display->xdg.toplevel_icon_manager, &xdg_toplevel_icon_manager_listener, display);
+      display.xdg.toplevel_icon_manager, &xdg_toplevel_icon_manager_listener, &display);
   gwl_registry_entry_add(display, params, nullptr);
 }
-static void gwl_registry_xdg_toplevel_icon_manager_remove(GWL_Display *display,
+static void gwl_registry_xdg_toplevel_icon_manager_remove(GWL_Display &display,
                                                           void * /*user_data*/,
                                                           const bool /*on_exit*/)
 {
-  xdg_toplevel_icon_manager_v1 **value_p = &display->xdg.toplevel_icon_manager;
+  xdg_toplevel_icon_manager_v1 **value_p = &display.xdg.toplevel_icon_manager;
   xdg_toplevel_icon_manager_v1_destroy(*value_p);
   *value_p = nullptr;
 }
 
 /* #GWL_Display.wp_fractional_scale_manger */
 
-static void gwl_registry_wp_fractional_scale_manager_add(GWL_Display *display,
+static void gwl_registry_wp_fractional_scale_manager_add(GWL_Display &display,
                                                          const GWL_RegistryAdd_Params &params)
 {
   const uint version = GWL_IFACE_VERSION_CLAMP(params.version, 1u, 1u);
 
-  display->wp.fractional_scale_manager = static_cast<wp_fractional_scale_manager_v1 *>(
+  display.wp.fractional_scale_manager = static_cast<wp_fractional_scale_manager_v1 *>(
       wl_registry_bind(
-          display->wl.registry, params.name, &wp_fractional_scale_manager_v1_interface, version));
+          display.wl.registry, params.name, &wp_fractional_scale_manager_v1_interface, version));
   gwl_registry_entry_add(display, params, nullptr);
 }
-static void gwl_registry_wp_fractional_scale_manager_remove(GWL_Display *display,
+static void gwl_registry_wp_fractional_scale_manager_remove(GWL_Display &display,
                                                             void * /*user_data*/,
                                                             const bool /*on_exit*/)
 {
-  wp_fractional_scale_manager_v1 **value_p = &display->wp.fractional_scale_manager;
+  wp_fractional_scale_manager_v1 **value_p = &display.wp.fractional_scale_manager;
   wp_fractional_scale_manager_v1_destroy(*value_p);
   *value_p = nullptr;
 }
 
 /* #GWL_Display.wl_viewport */
 
-static void gwl_registry_wp_viewporter_add(GWL_Display *display,
+static void gwl_registry_wp_viewporter_add(GWL_Display &display,
                                            const GWL_RegistryAdd_Params &params)
 {
   const uint version = GWL_IFACE_VERSION_CLAMP(params.version, 1u, 1u);
 
-  display->wp.viewporter = static_cast<wp_viewporter *>(
-      wl_registry_bind(display->wl.registry, params.name, &wp_viewporter_interface, version));
+  display.wp.viewporter = static_cast<wp_viewporter *>(
+      wl_registry_bind(display.wl.registry, params.name, &wp_viewporter_interface, version));
   gwl_registry_entry_add(display, params, nullptr);
 }
-static void gwl_registry_wp_viewporter_remove(GWL_Display *display,
+static void gwl_registry_wp_viewporter_remove(GWL_Display &display,
                                               void * /*user_data*/,
                                               const bool /*on_exit*/)
 {
-  wp_viewporter **value_p = &display->wp.viewporter;
+  wp_viewporter **value_p = &display.wp.viewporter;
   wp_viewporter_destroy(*value_p);
   *value_p = nullptr;
 }
@@ -8658,24 +8655,23 @@ static void gwl_registry_wp_viewporter_remove(GWL_Display *display,
 /* #GWL_Display.wp_primary_selection_device_manager */
 
 static void gwl_registry_wp_primary_selection_device_manager_add(
-    GWL_Display *display, const GWL_RegistryAdd_Params &params)
+    GWL_Display &display, const GWL_RegistryAdd_Params &params)
 {
   const uint version = GWL_IFACE_VERSION_CLAMP(params.version, 1u, 1u);
 
-  display->wp.primary_selection_device_manager =
+  display.wp.primary_selection_device_manager =
       static_cast<zwp_primary_selection_device_manager_v1 *>(
-          wl_registry_bind(display->wl.registry,
+          wl_registry_bind(display.wl.registry,
                            params.name,
                            &zwp_primary_selection_device_manager_v1_interface,
                            version));
   gwl_registry_entry_add(display, params, nullptr);
 }
-static void gwl_registry_wp_primary_selection_device_manager_remove(GWL_Display *display,
+static void gwl_registry_wp_primary_selection_device_manager_remove(GWL_Display &display,
                                                                     void * /*user_data*/,
                                                                     const bool /*on_exit*/)
 {
-  zwp_primary_selection_device_manager_v1 **value_p =
-      &display->wp.primary_selection_device_manager;
+  zwp_primary_selection_device_manager_v1 **value_p = &display.wp.primary_selection_device_manager;
   zwp_primary_selection_device_manager_v1_destroy(*value_p);
   *value_p = nullptr;
 }
@@ -8684,20 +8680,20 @@ static void gwl_registry_wp_primary_selection_device_manager_remove(GWL_Display 
 
 /* #GWL_Display.wp_text_input_manager */
 
-static void gwl_registry_wp_text_input_manager_add(GWL_Display *display,
+static void gwl_registry_wp_text_input_manager_add(GWL_Display &display,
                                                    const GWL_RegistryAdd_Params &params)
 {
   const uint version = GWL_IFACE_VERSION_CLAMP(params.version, 1u, 1u);
 
-  display->wp.text_input_manager = static_cast<zwp_text_input_manager_v3 *>(wl_registry_bind(
-      display->wl.registry, params.name, &zwp_text_input_manager_v3_interface, version));
+  display.wp.text_input_manager = static_cast<zwp_text_input_manager_v3 *>(wl_registry_bind(
+      display.wl.registry, params.name, &zwp_text_input_manager_v3_interface, version));
   gwl_registry_entry_add(display, params, nullptr);
 }
-static void gwl_registry_wp_text_input_manager_remove(GWL_Display *display,
+static void gwl_registry_wp_text_input_manager_remove(GWL_Display &display,
                                                       void * /*user_data*/,
                                                       const bool /*on_exit*/)
 {
-  zwp_text_input_manager_v3 **value_p = &display->wp.text_input_manager;
+  zwp_text_input_manager_v3 **value_p = &display.wp.text_input_manager;
   zwp_text_input_manager_v3_destroy(*value_p);
   *value_p = nullptr;
 }
@@ -8706,20 +8702,20 @@ static void gwl_registry_wp_text_input_manager_remove(GWL_Display *display,
 
 /* #GWL_Display.wp_cursor_shape_manager */
 
-static void gwl_registry_wp_cursor_shape_manager_add(GWL_Display *display,
+static void gwl_registry_wp_cursor_shape_manager_add(GWL_Display &display,
                                                      const GWL_RegistryAdd_Params &params)
 {
   const uint version = GWL_IFACE_VERSION_CLAMP(params.version, 1u, 1u);
 
-  display->wp.cursor_shape_manager = static_cast<wp_cursor_shape_manager_v1 *>(wl_registry_bind(
-      display->wl.registry, params.name, &wp_cursor_shape_manager_v1_interface, version));
+  display.wp.cursor_shape_manager = static_cast<wp_cursor_shape_manager_v1 *>(wl_registry_bind(
+      display.wl.registry, params.name, &wp_cursor_shape_manager_v1_interface, version));
   gwl_registry_entry_add(display, params, nullptr);
 }
-static void gwl_registry_wp_cursor_shape_manager_remove(GWL_Display *display,
+static void gwl_registry_wp_cursor_shape_manager_remove(GWL_Display &display,
                                                         void * /*user_data*/,
                                                         const bool /*on_exit*/)
 {
-  wp_cursor_shape_manager_v1 **value_p = &display->wp.cursor_shape_manager;
+  wp_cursor_shape_manager_v1 **value_p = &display.wp.cursor_shape_manager;
   wp_cursor_shape_manager_v1_destroy(*value_p);
   *value_p = nullptr;
 }
@@ -8895,11 +8891,11 @@ static int gwl_registry_handler_interface_slot_from_string(const char *interface
   return -1;
 }
 
-static const GWL_RegistryHandler *gwl_registry_handler_from_interface_slot(int interface_slot)
+static const GWL_RegistryHandler &gwl_registry_handler_from_interface_slot(int interface_slot)
 {
   GHOST_ASSERT(uint32_t(interface_slot) < uint32_t(gwl_registry_handler_interface_slot_max()),
                "Index out of range");
-  return &gwl_registry_handlers[interface_slot];
+  return gwl_registry_handlers[interface_slot];
 }
 
 static void global_handle_add(void *data,
@@ -8909,15 +8905,15 @@ static void global_handle_add(void *data,
                               const uint32_t version)
 {
   /* Log last since it's useful to know if the interface was handled or not. */
-  GWL_Display *display = static_cast<GWL_Display *>(data);
-  GHOST_ASSERT(display->wl.registry == wl_registry, "Registry argument must match!");
+  GWL_Display &display = *static_cast<GWL_Display *>(data);
+  GHOST_ASSERT(display.wl.registry == wl_registry, "Registry argument must match!");
 
   const int interface_slot = gwl_registry_handler_interface_slot_from_string(interface);
   bool added = false;
 
   if (interface_slot != -1) {
-    const GWL_RegistryHandler *handler = &gwl_registry_handlers[interface_slot];
-    const GWL_RegistryEntry *registry_entry_prev = display->registry_entry;
+    const GWL_RegistryHandler &handler = gwl_registry_handlers[interface_slot];
+    const GWL_RegistryEntry *registry_entry_prev = display.registry_entry;
 
     /* The interface name that is ensured not to be freed. */
     GWL_RegistryAdd_Params params{};
@@ -8925,9 +8921,9 @@ static void global_handle_add(void *data,
     params.interface_slot = interface_slot;
     params.version = version;
 
-    handler->add_fn(display, params);
+    handler.add_fn(display, params);
 
-    added = display->registry_entry != registry_entry_prev;
+    added = display.registry_entry != registry_entry_prev;
   }
 
   CLOG_DEBUG(LOG,
@@ -8939,9 +8935,9 @@ static void global_handle_add(void *data,
 
   /* Initialization avoids excessive calls by calling update after all have been initialized. */
   if (added) {
-    if (display->registry_skip_update_all == false) {
+    if (display.registry_skip_update_all == false) {
       /* See docstring for rationale on updating all on add/removal. */
-      gwl_registry_entry_update_all(display, interface_slot);
+      gwl_registry_entry_update_all(&display, interface_slot);
     }
   }
 }
@@ -8959,8 +8955,8 @@ static void global_handle_remove(void *data,
                                  [[maybe_unused]] wl_registry *wl_registry,
                                  const uint32_t name)
 {
-  GWL_Display *display = static_cast<GWL_Display *>(data);
-  GHOST_ASSERT(display->wl.registry == wl_registry, "Registry argument must match!");
+  GWL_Display &display = *static_cast<GWL_Display *>(data);
+  GHOST_ASSERT(display.wl.registry == wl_registry, "Registry argument must match!");
 
   int interface_slot = 0;
   const bool removed = gwl_registry_entry_remove_by_name(display, name, &interface_slot);
@@ -8971,9 +8967,9 @@ static void global_handle_remove(void *data,
              removed ? *gwl_registry_handlers[interface_slot].interface_p : "(unknown)");
 
   if (removed) {
-    if (display->registry_skip_update_all == false) {
+    if (display.registry_skip_update_all == false) {
       /* See docstring for rationale on updating all on add/removal. */
-      gwl_registry_entry_update_all(display, interface_slot);
+      gwl_registry_entry_update_all(&display, interface_slot);
     }
   }
 }
@@ -8995,14 +8991,14 @@ static const wl_registry_listener registry_listener = {
 
 static void *gwl_display_event_thread_fn(void *display_voidp)
 {
-  GWL_Display *display = static_cast<GWL_Display *>(display_voidp);
-  GHOST_ASSERT(!display->background, "Foreground only");
+  GWL_Display &display = *static_cast<GWL_Display *>(display_voidp);
+  GHOST_ASSERT(!display.background, "Foreground only");
 
   /* Read once, the main thread joins before freeing these. */
-  wl_display *wl_display = display->wl.display;
-  std::mutex *server_mutex = display->system->server_mutex;
+  wl_display *wl_display = display.wl.display;
+  std::mutex *server_mutex = display.system->server_mutex;
   const int fd = wl_display_get_fd(wl_display);
-  const int fd_stop = display->events_pipe[0];
+  const int fd_stop = display.events_pipe[0];
 
   /* Wait for events, this thread is dedicated to event handling.
    * Ends via `fd_stop`, see #gwl_display_event_thread_destroy. */
@@ -9014,50 +9010,50 @@ static void *gwl_display_event_thread_fn(void *display_voidp)
 }
 
 /* Event reading thread. */
-static bool gwl_display_event_thread_create(GWL_Display *display)
+static bool gwl_display_event_thread_create(GWL_Display &display)
 {
-  GHOST_ASSERT(!display->background, "Foreground only");
-  GHOST_ASSERT(display->events_pthread == 0, "Only call once");
+  GHOST_ASSERT(!display.background, "Foreground only");
+  GHOST_ASSERT(display.events_pthread == 0, "Only call once");
 
   /* Fatal, the thread can't be ended without a way to wake it. Only expected on descriptor
    * exhaustion, where start-up is doomed anyway.
    *
    * `O_CLOEXEC` is not optional, a sub-process inheriting the write end would keep it
    * open, so closing it here wouldn't end the thread & the join would never return. */
-  if (pipe2(display->events_pipe, O_CLOEXEC) != 0) {
-    display->events_pipe[0] = display->events_pipe[1] = -1;
+  if (pipe2(display.events_pipe, O_CLOEXEC) != 0) {
+    display.events_pipe[0] = display.events_pipe[1] = -1;
     return false;
   }
 
-  display->events_pending.reserve(events_pending_default_size);
-  if (pthread_create(&display->events_pthread, nullptr, gwl_display_event_thread_fn, display) != 0)
+  display.events_pending.reserve(events_pending_default_size);
+  if (pthread_create(&display.events_pthread, nullptr, gwl_display_event_thread_fn, &display) != 0)
   {
-    close(display->events_pipe[0]);
-    close(display->events_pipe[1]);
-    display->events_pipe[0] = display->events_pipe[1] = -1;
-    display->events_pthread = 0;
+    close(display.events_pipe[0]);
+    close(display.events_pipe[1]);
+    display.events_pipe[0] = display.events_pipe[1] = -1;
+    display.events_pthread = 0;
     return false;
   }
   /* Application logic should take priority, this only ensures events don't accumulate when busy
    * which typically takes a while (5+ seconds of frantic mouse motion for example). */
-  pthread_set_min_priority(display->events_pthread);
+  pthread_set_min_priority(display.events_pthread);
   return true;
 }
 
-static void gwl_display_event_thread_destroy(GWL_Display *display)
+static void gwl_display_event_thread_destroy(GWL_Display &display)
 {
-  GHOST_ASSERT(!display->background, "Foreground only");
+  GHOST_ASSERT(!display.background, "Foreground only");
 
   /* Close the write end, the read end then reports end-of-file.
    * Closing the read end wouldn't do, that doesn't wake the threads `poll`. */
-  close(display->events_pipe[1]);
-  display->events_pipe[1] = -1;
+  close(display.events_pipe[1]);
+  display.events_pipe[1] = -1;
 
-  pthread_join(display->events_pthread, nullptr);
-  display->events_pthread = 0;
+  pthread_join(display.events_pthread, nullptr);
+  display.events_pthread = 0;
 
-  close(display->events_pipe[0]);
-  display->events_pipe[0] = -1;
+  close(display.events_pipe[0]);
+  display.events_pipe[0] = -1;
 }
 
 #endif /* USE_EVENT_BACKGROUND_THREAD */
@@ -9183,7 +9179,7 @@ GHOST_SystemWayland::GHOST_SystemWayland(const bool background)
   if (background) {
     GHOST_ASSERT(display_->events_pthread == 0, "Expected to be unset");
   }
-  else if (!gwl_display_event_thread_create(display_)) {
+  else if (!gwl_display_event_thread_create(*display_)) {
     display_destroy_and_free_all();
     throw std::runtime_error("unable to create the event thread!");
   }
@@ -9238,8 +9234,8 @@ bool GHOST_SystemWayland::processEvents(bool waitForEvent)
   if (has_pending_actions_for_window.exchange(false)) [[unlikely]] {
     std::lock_guard lock_server_guard{*server_mutex};
     for (GHOST_IWindow *iwin : getWindowManager()->getWindows()) {
-      GHOST_WindowWayland *win = static_cast<GHOST_WindowWayland *>(iwin);
-      win->pending_actions_handle();
+      GHOST_WindowWayland &win = *static_cast<GHOST_WindowWayland *>(iwin);
+      win.pending_actions_handle();
     }
   }
 
@@ -9350,7 +9346,7 @@ GHOST_TSuccess GHOST_SystemWayland::getModifierKeys(GHOST_ModifierKeys &keys) co
   std::lock_guard lock_server_guard{*server_mutex};
 #endif
 
-  GWL_Seat *seat = gwl_display_seat_active_get(display_);
+  GWL_Seat *seat = gwl_display_seat_active_get(*display_);
   if (!seat) [[unlikely]] {
     return GHOST_kFailure;
   }
@@ -9437,11 +9433,11 @@ GHOST_TSuccess GHOST_SystemWayland::getButtons(GHOST_Buttons &buttons) const
   std::lock_guard lock_server_guard{*server_mutex};
 #endif
 
-  GWL_Seat *seat = gwl_display_seat_active_get(display_);
+  GWL_Seat *seat = gwl_display_seat_active_get(*display_);
   if (!seat) [[unlikely]] {
     return GHOST_kFailure;
   }
-  const GWL_SeatStatePointer *seat_state_pointer = gwl_seat_state_pointer_active(seat);
+  const GWL_SeatStatePointer *seat_state_pointer = gwl_seat_state_pointer_active(*seat);
   if (!seat_state_pointer) {
     return GHOST_kFailure;
   }
@@ -9466,23 +9462,23 @@ static const char *system_clipboard_text_mime_type(
   return nullptr;
 }
 
-static char *system_clipboard_get_primary_selection(GWL_Display *display,
+static char *system_clipboard_get_primary_selection(GWL_Display &display,
                                                     const bool nil_terminate,
                                                     const char *mime_receive_override,
-                                                    size_t *r_data_len)
+                                                    size_t &r_data_len)
 {
   GWL_Seat *seat = gwl_display_seat_active_get(display);
   if (!seat) [[unlikely]] {
     return nullptr;
   }
-  GWL_PrimarySelection *primary = &seat->primary_selection;
-  std::mutex &mutex = primary->data_offer_mutex;
+  GWL_PrimarySelection &primary = seat->primary_selection;
+  std::mutex &mutex = primary.data_offer_mutex;
 
   mutex.lock();
   bool mutex_locked = true;
   char *data = nullptr;
 
-  GWL_PrimarySelection_DataOffer *data_offer = primary->data_offer;
+  GWL_PrimarySelection_DataOffer *data_offer = primary.data_offer;
   if (data_offer != nullptr) {
     const char *mime_receive = mime_receive_override ?
                                    mime_receive_override :
@@ -9505,7 +9501,7 @@ static char *system_clipboard_get_primary_selection(GWL_Display *display,
                                   std::mutex *mutex,
                                   ThreadResult *thread_result) {
         thread_result->data = read_buffer_from_primary_selection_offer(
-            data_offer, mime_receive, mutex, nil_terminate, &thread_result->data_len);
+            data_offer, mime_receive, mutex, nil_terminate, thread_result->data_len);
         thread_result->done = true;
       };
       std::thread read_thread(
@@ -9513,10 +9509,10 @@ static char *system_clipboard_get_primary_selection(GWL_Display *display,
       read_thread.detach();
 
       while (!thread_result.done) {
-        wl_display_roundtrip(display->wl.display);
+        wl_display_roundtrip(display.wl.display);
       }
       data = thread_result.data;
-      *r_data_len = thread_result.data_len;
+      r_data_len = thread_result.data_len;
 
       /* Reading the data offer unlocks the mutex. */
       mutex_locked = false;
@@ -9528,10 +9524,10 @@ static char *system_clipboard_get_primary_selection(GWL_Display *display,
   return data;
 }
 
-static char *system_clipboard_get(GWL_Display *display,
+static char *system_clipboard_get(GWL_Display &display,
                                   const bool nil_terminate,
                                   const char *mime_receive_override,
-                                  size_t *r_data_len)
+                                  size_t &r_data_len)
 {
   GWL_Seat *seat = gwl_display_seat_active_get(display);
   if (!seat) [[unlikely]] {
@@ -9566,7 +9562,7 @@ static char *system_clipboard_get(GWL_Display *display,
                                   std::mutex *mutex,
                                   ThreadResult *thread_result) {
         thread_result->data = read_buffer_from_data_offer(
-            data_offer, mime_receive, mutex, nil_terminate, &thread_result->data_len);
+            data_offer, mime_receive, mutex, nil_terminate, thread_result->data_len);
         thread_result->done = true;
       };
       std::thread read_thread(
@@ -9574,10 +9570,10 @@ static char *system_clipboard_get(GWL_Display *display,
       read_thread.detach();
 
       while (!thread_result.done) {
-        wl_display_roundtrip(display->wl.display);
+        wl_display_roundtrip(display.wl.display);
       }
       data = thread_result.data;
-      *r_data_len = thread_result.data_len;
+      r_data_len = thread_result.data_len;
 
       /* Reading the data offer unlocks the mutex. */
       mutex_locked = false;
@@ -9599,54 +9595,54 @@ char *GHOST_SystemWayland::getClipboard(const bool selection) const
   char *data = nullptr;
   size_t data_len = 0;
   if (selection) {
-    data = system_clipboard_get_primary_selection(display_, nil_terminate, nullptr, &data_len);
+    data = system_clipboard_get_primary_selection(*display_, nil_terminate, nullptr, data_len);
   }
   else {
-    data = system_clipboard_get(display_, nil_terminate, nullptr, &data_len);
+    data = system_clipboard_get(*display_, nil_terminate, nullptr, data_len);
   }
   return data;
 }
 
-static void system_clipboard_put_primary_selection(GWL_Display *display, const char *buffer)
+static void system_clipboard_put_primary_selection(GWL_Display &display, const char *buffer)
 {
-  if (!display->wp.primary_selection_device_manager) {
+  if (!display.wp.primary_selection_device_manager) {
     return;
   }
   GWL_Seat *seat = gwl_display_seat_active_get(display);
   if (!seat) [[unlikely]] {
     return;
   }
-  GWL_PrimarySelection *primary = &seat->primary_selection;
+  GWL_PrimarySelection &primary = seat->primary_selection;
 
-  std::lock_guard lock{primary->data_source_mutex};
+  std::lock_guard lock{primary.data_source_mutex};
 
   gwl_primary_selection_discard_source(primary);
 
-  GWL_PrimarySelection_DataSource *data_source = new GWL_PrimarySelection_DataSource;
-  primary->data_source = data_source;
+  GWL_PrimarySelection_DataSource &data_source = *new GWL_PrimarySelection_DataSource;
+  primary.data_source = &data_source;
 
   /* Copy buffer. */
-  gwl_simple_buffer_set_from_string(&data_source->buffer_out, buffer);
+  gwl_simple_buffer_set_from_string(data_source.buffer_out, buffer);
 
-  data_source->wp.source = zwp_primary_selection_device_manager_v1_create_source(
-      display->wp.primary_selection_device_manager);
+  data_source.wp.source = zwp_primary_selection_device_manager_v1_create_source(
+      display.wp.primary_selection_device_manager);
 
   zwp_primary_selection_source_v1_add_listener(
-      data_source->wp.source, &primary_selection_source_listener, primary);
+      data_source.wp.source, &primary_selection_source_listener, &primary);
 
   for (size_t i = 0; i < ARRAY_SIZE(ghost_wl_mime_send); i++) {
-    zwp_primary_selection_source_v1_offer(data_source->wp.source, ghost_wl_mime_send[i]);
+    zwp_primary_selection_source_v1_offer(data_source.wp.source, ghost_wl_mime_send[i]);
   }
 
   if (seat->wp.primary_selection_device) {
     zwp_primary_selection_device_v1_set_selection(
-        seat->wp.primary_selection_device, data_source->wp.source, seat->data_source_serial);
+        seat->wp.primary_selection_device, data_source.wp.source, seat->data_source_serial);
   }
 }
 
-static void system_clipboard_put(GWL_Display *display, const char *buffer)
+static void system_clipboard_put(GWL_Display &display, const char *buffer)
 {
-  if (!display->wl.data_device_manager) {
+  if (!display.wl.data_device_manager) {
     return;
   }
   GWL_Seat *seat = gwl_display_seat_active_get(display);
@@ -9655,23 +9651,23 @@ static void system_clipboard_put(GWL_Display *display, const char *buffer)
   }
   std::lock_guard lock{seat->data_source_mutex};
 
-  GWL_DataSource *data_source = seat->data_source;
+  GWL_DataSource &data_source = *seat->data_source;
 
   /* Copy buffer. */
-  gwl_simple_buffer_set_from_string(&data_source->buffer_out, buffer);
+  gwl_simple_buffer_set_from_string(data_source.buffer_out, buffer);
 
-  data_source->wl.source = wl_data_device_manager_create_data_source(
-      display->wl.data_device_manager);
+  data_source.wl.source = wl_data_device_manager_create_data_source(
+      display.wl.data_device_manager);
 
-  wl_data_source_add_listener(data_source->wl.source, &data_source_listener, seat);
+  wl_data_source_add_listener(data_source.wl.source, &data_source_listener, seat);
 
   for (size_t i = 0; i < ARRAY_SIZE(ghost_wl_mime_send); i++) {
-    wl_data_source_offer(data_source->wl.source, ghost_wl_mime_send[i]);
+    wl_data_source_offer(data_source.wl.source, ghost_wl_mime_send[i]);
   }
 
   if (seat->wl.data_device) {
     wl_data_device_set_selection(
-        seat->wl.data_device, data_source->wl.source, seat->data_source_serial);
+        seat->wl.data_device, data_source.wl.source, seat->data_source_serial);
   }
 }
 
@@ -9682,10 +9678,10 @@ void GHOST_SystemWayland::putClipboard(const char *buffer, const bool selection)
 #endif
 
   if (selection) {
-    system_clipboard_put_primary_selection(display_, buffer);
+    system_clipboard_put_primary_selection(*display_, buffer);
   }
   else {
-    system_clipboard_put(display_, buffer);
+    system_clipboard_put(*display_, buffer);
   }
 }
 
@@ -9697,7 +9693,7 @@ GHOST_TSuccess GHOST_SystemWayland::hasClipboardImage() const
   std::lock_guard lock_server_guard{*server_mutex};
 #endif
 
-  GWL_Seat *seat = gwl_display_seat_active_get(display_);
+  GWL_Seat *seat = gwl_display_seat_active_get(*display_);
   if (!seat) [[unlikely]] {
     return GHOST_kFailure;
   }
@@ -9708,7 +9704,7 @@ GHOST_TSuccess GHOST_SystemWayland::hasClipboardImage() const
 
   GHOST_TSuccess result = GHOST_kFailure;
 
-  GWL_DataOffer *data_offer = seat->data_offer_copy_paste;
+  const GWL_DataOffer *data_offer = seat->data_offer_copy_paste;
   if (data_offer) {
     if (data_offer->types.contains(ghost_wl_mime_img_png)) {
       result = GHOST_kSuccess;
@@ -9717,7 +9713,7 @@ GHOST_TSuccess GHOST_SystemWayland::hasClipboardImage() const
       const bool nil_terminate = true;
       size_t data_buf_len = 0;
       char *data = system_clipboard_get(
-          display_, nil_terminate, ghost_wl_mime_text_uri_list, &data_buf_len);
+          *display_, nil_terminate, ghost_wl_mime_text_uri_list, data_buf_len);
 
       if (data) {
         std::vector<std::string_view> uris = gwl_clipboard_uri_ranges(data, data_buf_len);
@@ -9745,14 +9741,14 @@ uint *GHOST_SystemWayland::getClipboardImage(int *r_width, int *r_height) const
   std::lock_guard lock_server_guard{*server_mutex};
 #endif
 
-  GWL_Seat *seat = gwl_display_seat_active_get(display_);
+  const GWL_Seat *seat = gwl_display_seat_active_get(*display_);
   if (!seat) [[unlikely]] {
     return nullptr;
   }
 
   uint *rgba = nullptr;
 
-  GWL_DataOffer *data_offer = seat->data_offer_copy_paste;
+  const GWL_DataOffer *data_offer = seat->data_offer_copy_paste;
   if (data_offer) {
     blender::ImBuf *ibuf = nullptr;
 
@@ -9761,7 +9757,7 @@ uint *GHOST_SystemWayland::getClipboardImage(int *r_width, int *r_height) const
      * otherwise. */
     if (data_offer->types.contains(ghost_wl_mime_img_png)) {
       size_t data_len = 0;
-      char *data = system_clipboard_get(display_, false, ghost_wl_mime_img_png, &data_len);
+      char *data = system_clipboard_get(*display_, false, ghost_wl_mime_img_png, data_len);
 
       if (data) {
         /* Generate the image buffer with the received data. */
@@ -9774,7 +9770,7 @@ uint *GHOST_SystemWayland::getClipboardImage(int *r_width, int *r_height) const
       const bool nil_terminate = true;
       size_t data_len = 0;
       char *data = system_clipboard_get(
-          display_, nil_terminate, ghost_wl_mime_text_uri_list, &data_len);
+          *display_, nil_terminate, ghost_wl_mime_text_uri_list, data_len);
 
       if (data) {
         std::vector<std::string_view> uris = gwl_clipboard_uri_ranges(data, data_len);
@@ -9808,7 +9804,7 @@ GHOST_TSuccess GHOST_SystemWayland::putClipboardImage(uint *rgba, int width, int
 #endif
 
   /* Create a #wl_data_source object. */
-  GWL_Seat *seat = gwl_display_seat_active_get(display_);
+  GWL_Seat *seat = gwl_display_seat_active_get(*display_);
   if (!seat) [[unlikely]] {
     return GHOST_kFailure;
   }
@@ -9817,24 +9813,24 @@ GHOST_TSuccess GHOST_SystemWayland::putClipboardImage(uint *rgba, int width, int
   GWL_DataSource *data_source = seat->data_source;
 
   /* Load buffer into an #ImBuf and convert to PNG. */
-  blender::ImBuf *ibuf = blender::IMB_allocFromBuffer(
+  blender::ImBuf &ibuf = *blender::IMB_allocFromBuffer(
       reinterpret_cast<uint8_t *>(rgba), nullptr, width, height, 32);
-  ibuf->ftype = blender::IMB_FTYPE_PNG;
-  ibuf->foptions.quality = 15;
+  ibuf.ftype = blender::IMB_FTYPE_PNG;
+  ibuf.foptions.quality = 15;
   blender::Vector<uint8_t> encoded = blender::IMB_save_image_to_buffer(
-      ibuf, blender::ImBufFlags::ByteData);
+      &ibuf, blender::ImBufFlags::ByteData);
   if (encoded.is_empty()) {
-    blender::IMB_freeImBuf(ibuf);
+    blender::IMB_freeImBuf(&ibuf);
     return GHOST_kFailure;
   }
 
   /* Copy encoded buffer to data source. */
-  GWL_SimpleBuffer *imgbuffer = &data_source->buffer_out;
+  GWL_SimpleBuffer &imgbuffer = data_source->buffer_out;
   gwl_simple_buffer_free_data(imgbuffer);
-  imgbuffer->data_size = encoded.size();
-  char *data = static_cast<char *>(malloc(imgbuffer->data_size));
+  imgbuffer.data_size = encoded.size();
+  char *data = static_cast<char *>(malloc(imgbuffer.data_size));
   std::memcpy(data, encoded.data(), encoded.size());
-  imgbuffer->data = data;
+  imgbuffer.data = data;
 
   data_source->wl.source = wl_data_device_manager_create_data_source(
       display_->wl.data_device_manager);
@@ -9848,7 +9844,7 @@ GHOST_TSuccess GHOST_SystemWayland::putClipboardImage(uint *rgba, int width, int
         seat->wl.data_device, data_source->wl.source, seat->data_source_serial);
   }
 
-  blender::IMB_freeImBuf(ibuf);
+  blender::IMB_freeImBuf(&ibuf);
   return GHOST_kSuccess;
 }
 
@@ -9870,44 +9866,44 @@ uint64_t GHOST_SystemWayland::getMilliSeconds() const
 }
 
 [[nodiscard]] static GHOST_TSuccess getCursorPositionClientRelative_impl(
-    const GWL_SeatStatePointer *seat_state_pointer,
-    const GHOST_WindowWayland *win,
+    const GWL_SeatStatePointer &seat_state_pointer,
+    const GHOST_WindowWayland &win,
     int32_t &x,
     int32_t &y)
 {
 
-  if (win->getCursorGrabModeIsWarp()) {
+  if (win.getCursorGrabModeIsWarp()) {
     /* As the cursor is restored at the warped location,
      * apply warping when requesting the cursor location. */
     GHOST_Rect wrap_bounds{};
-    if (win->getCursorGrabBounds(wrap_bounds) == GHOST_kFailure) {
-      win->getClientBounds(wrap_bounds);
+    if (win.getCursorGrabBounds(wrap_bounds) == GHOST_kFailure) {
+      win.getClientBounds(wrap_bounds);
     }
     wl_fixed_t xy_wrap[2] = {
-        seat_state_pointer->xy[0],
-        seat_state_pointer->xy[1],
+        seat_state_pointer.xy[0],
+        seat_state_pointer.xy[1],
     };
 
     GHOST_Rect wrap_bounds_scale;
 
-    wrap_bounds_scale.l_ = win->wl_fixed_from_window(wl_fixed_from_int(wrap_bounds.l_));
-    wrap_bounds_scale.t_ = win->wl_fixed_from_window(wl_fixed_from_int(wrap_bounds.t_));
-    wrap_bounds_scale.r_ = win->wl_fixed_from_window(wl_fixed_from_int(wrap_bounds.r_));
-    wrap_bounds_scale.b_ = win->wl_fixed_from_window(wl_fixed_from_int(wrap_bounds.b_));
-    wrap_bounds_scale.wrapPoint(UNPACK2(xy_wrap), 0, win->getCursorGrabAxis());
+    wrap_bounds_scale.l_ = win.wl_fixed_from_window(wl_fixed_from_int(wrap_bounds.l_));
+    wrap_bounds_scale.t_ = win.wl_fixed_from_window(wl_fixed_from_int(wrap_bounds.t_));
+    wrap_bounds_scale.r_ = win.wl_fixed_from_window(wl_fixed_from_int(wrap_bounds.r_));
+    wrap_bounds_scale.b_ = win.wl_fixed_from_window(wl_fixed_from_int(wrap_bounds.b_));
+    wrap_bounds_scale.wrapPoint(UNPACK2(xy_wrap), 0, win.getCursorGrabAxis());
 
-    x = wl_fixed_to_int(win->wl_fixed_to_window(xy_wrap[0]));
-    y = wl_fixed_to_int(win->wl_fixed_to_window(xy_wrap[1]));
+    x = wl_fixed_to_int(win.wl_fixed_to_window(xy_wrap[0]));
+    y = wl_fixed_to_int(win.wl_fixed_to_window(xy_wrap[1]));
   }
   else {
-    x = wl_fixed_to_int(win->wl_fixed_to_window(seat_state_pointer->xy[0]));
-    y = wl_fixed_to_int(win->wl_fixed_to_window(seat_state_pointer->xy[1]));
+    x = wl_fixed_to_int(win.wl_fixed_to_window(seat_state_pointer.xy[0]));
+    y = wl_fixed_to_int(win.wl_fixed_to_window(seat_state_pointer.xy[1]));
   }
 
   return GHOST_kSuccess;
 }
 
-[[nodiscard]] static GHOST_TSuccess setCursorPositionClientRelative_impl(GWL_Seat *seat,
+[[nodiscard]] static GHOST_TSuccess setCursorPositionClientRelative_impl(GWL_Seat &seat,
                                                                          GHOST_WindowWayland *win,
                                                                          const int32_t x,
                                                                          const int32_t y)
@@ -9937,7 +9933,7 @@ uint64_t GHOST_SystemWayland::getMilliSeconds() const
 
   /* When grab is enabled, we already simulate a cursor location,
    * so cursor warping can be supported in this case. */
-  if (!seat->wp.relative_pointer) {
+  if (!seat.wp.relative_pointer) {
     return GHOST_kFailure;
   }
   const wl_fixed_t xy_next[2]{
@@ -9946,7 +9942,7 @@ uint64_t GHOST_SystemWayland::getMilliSeconds() const
   };
 
   /* As the cursor was "warped" generate an event at the new location. */
-  const uint64_t event_ms = seat->system->getMilliSeconds();
+  const uint64_t event_ms = seat.system->getMilliSeconds();
   relative_pointer_handle_relative_motion_impl(seat, win, xy_next, event_ms);
 
   return GHOST_kSuccess;
@@ -9960,16 +9956,16 @@ GHOST_TSuccess GHOST_SystemWayland::getCursorPositionClientRelative(const GHOST_
   std::lock_guard lock_server_guard{*server_mutex};
 #endif
 
-  GWL_Seat *seat = gwl_display_seat_active_get(display_);
+  GWL_Seat *seat = gwl_display_seat_active_get(*display_);
   if (!seat) [[unlikely]] {
     return GHOST_kFailure;
   }
-  const GWL_SeatStatePointer *seat_state_pointer = gwl_seat_state_pointer_active(seat);
+  const GWL_SeatStatePointer *seat_state_pointer = gwl_seat_state_pointer_active(*seat);
   if (!seat_state_pointer || !seat_state_pointer->wl.surface_window) {
     return GHOST_kFailure;
   }
-  const GHOST_WindowWayland *win = static_cast<const GHOST_WindowWayland *>(window);
-  return getCursorPositionClientRelative_impl(seat_state_pointer, win, x, y);
+  const GHOST_WindowWayland &win = *static_cast<const GHOST_WindowWayland *>(window);
+  return getCursorPositionClientRelative_impl(*seat_state_pointer, win, x, y);
 }
 
 GHOST_TSuccess GHOST_SystemWayland::setCursorPositionClientRelative(GHOST_IWindow *window,
@@ -9980,12 +9976,12 @@ GHOST_TSuccess GHOST_SystemWayland::setCursorPositionClientRelative(GHOST_IWindo
   std::lock_guard lock_server_guard{*server_mutex};
 #endif
 
-  GWL_Seat *seat = gwl_display_seat_active_get(display_);
+  GWL_Seat *seat = gwl_display_seat_active_get(*display_);
   if (!seat) [[unlikely]] {
     return GHOST_kFailure;
   }
   GHOST_WindowWayland *win = static_cast<GHOST_WindowWayland *>(window);
-  return setCursorPositionClientRelative_impl(seat, win, x, y);
+  return setCursorPositionClientRelative_impl(*seat, win, x, y);
 }
 
 GHOST_TSuccess GHOST_SystemWayland::getCursorPosition(int32_t &x, int32_t &y) const
@@ -9994,18 +9990,18 @@ GHOST_TSuccess GHOST_SystemWayland::getCursorPosition(int32_t &x, int32_t &y) co
   std::lock_guard lock_server_guard{*server_mutex};
 #endif
 
-  GWL_Seat *seat = gwl_display_seat_active_get(display_);
+  GWL_Seat *seat = gwl_display_seat_active_get(*display_);
   if (!seat) [[unlikely]] {
     return GHOST_kFailure;
   }
-  const GWL_SeatStatePointer *seat_state_pointer = gwl_seat_state_pointer_active(seat);
+  const GWL_SeatStatePointer *seat_state_pointer = gwl_seat_state_pointer_active(*seat);
   if (!seat_state_pointer) {
     return GHOST_kFailure;
   }
 
   if (wl_surface *wl_surface_focus = seat_state_pointer->wl.surface_window) {
-    const GHOST_WindowWayland *win = ghost_wl_surface_user_data(wl_surface_focus);
-    return getCursorPositionClientRelative_impl(seat_state_pointer, win, x, y);
+    const GHOST_WindowWayland &win = *ghost_wl_surface_user_data(wl_surface_focus);
+    return getCursorPositionClientRelative_impl(*seat_state_pointer, win, x, y);
   }
   return GHOST_kFailure;
 }
@@ -10019,7 +10015,7 @@ GHOST_TSuccess GHOST_SystemWayland::setCursorPosition(const int32_t x, const int
   std::lock_guard lock_server_guard{*server_mutex};
 #endif
 
-  GWL_Seat *seat = gwl_display_seat_active_get(display_);
+  GWL_Seat *seat = gwl_display_seat_active_get(*display_);
   if (!seat) [[unlikely]] {
     return GHOST_kFailure;
   }
@@ -10028,7 +10024,7 @@ GHOST_TSuccess GHOST_SystemWayland::setCursorPosition(const int32_t x, const int
    * In the case of setting the cursor location, tablets don't support this. */
   if (wl_surface *wl_surface_focus = seat->pointer.wl.surface_window) {
     GHOST_WindowWayland *win = ghost_wl_surface_user_data(wl_surface_focus);
-    return setCursorPositionClientRelative_impl(seat, win, x, y);
+    return setCursorPositionClientRelative_impl(*seat, win, x, y);
   }
   return GHOST_kFailure;
 }
@@ -10038,8 +10034,8 @@ uint32_t GHOST_SystemWayland::getCursorPreferredLogicalSize() const
 #ifdef USE_EVENT_BACKGROUND_THREAD
   std::lock_guard lock_server_guard{*server_mutex};
 #endif
-  GWL_Seat *seat = gwl_display_seat_active_get(display_);
-  return seat->cursor.theme_size;
+  const GWL_Seat &seat = *gwl_display_seat_active_get(*display_);
+  return seat.cursor.theme_size;
 }
 
 void GHOST_SystemWayland::getMainDisplayDimensions(uint32_t &width, uint32_t &height) const
@@ -10050,9 +10046,9 @@ void GHOST_SystemWayland::getMainDisplayDimensions(uint32_t &width, uint32_t &he
 
   if (!display_->outputs.empty()) {
     /* We assume first output as main. */
-    const GWL_Output *output = display_->outputs[0];
-    int32_t size_native[2] = {UNPACK2(output->size_native)};
-    if (output->transform & WL_OUTPUT_TRANSFORM_90) {
+    const GWL_Output &output = *display_->outputs[0];
+    int32_t size_native[2] = {UNPACK2(output.size_native)};
+    if (output.transform & WL_OUTPUT_TRANSFORM_90) {
       std::swap(size_native[0], size_native[1]);
     }
     width = uint32_t(size_native[0]);
@@ -10241,7 +10237,7 @@ GHOST_IWindow *GHOST_SystemWayland::createWindow(const char *title,
 #endif
 
   /* Globally store pointer to window manager. */
-  GHOST_WindowWayland *window = new GHOST_WindowWayland(this,
+  GHOST_WindowWayland *window = new GHOST_WindowWayland(*this,
                                                         title,
                                                         left,
                                                         top,
@@ -10292,7 +10288,7 @@ GHOST_TSuccess GHOST_SystemWayland::cursor_shape_set(const GHOST_TStandardCursor
 {
   /* Caller must lock `server_mutex`. */
 
-  GWL_Seat *seat = gwl_display_seat_active_get(display_);
+  GWL_Seat *seat = gwl_display_seat_active_get(*display_);
   if (!seat) [[unlikely]] {
     return GHOST_kFailure;
   }
@@ -10322,35 +10318,36 @@ GHOST_TSuccess GHOST_SystemWayland::cursor_shape_set(const GHOST_TStandardCursor
     /* Set this to make sure we remember which shape we set when unhiding cursors. */
     seat->cursor.shape.enum_id = *wl_shape;
 
-    GWL_Cursor *cursor = &seat->cursor;
-    cursor->visible = true;
-    cursor->is_custom = false;
+    GWL_Cursor &cursor = seat->cursor;
+    cursor.visible = true;
+    cursor.is_custom = false;
   }
 
   /* Set cursor for all tablet tool devices. */
   for (zwp_tablet_tool_v2 *zwp_tablet_tool_v2 : seat->wp.tablet_tools) {
-    GWL_TabletTool *tablet_tool = static_cast<GWL_TabletTool *>(
+    GWL_TabletTool &tablet_tool = *static_cast<GWL_TabletTool *>(
         zwp_tablet_tool_v2_get_user_data(zwp_tablet_tool_v2));
-    if (tablet_tool->shape.device == nullptr) {
-      tablet_tool->shape.device = wp_cursor_shape_manager_v1_get_tablet_tool_v2(
+    if (tablet_tool.shape.device == nullptr) {
+      tablet_tool.shape.device = wp_cursor_shape_manager_v1_get_tablet_tool_v2(
           display_->wp.cursor_shape_manager, zwp_tablet_tool_v2);
     }
-    if (tablet_tool->shape.device) {
+    if (tablet_tool.shape.device) {
       if (seat->cursor.is_hardware) {
         wp_cursor_shape_device_v1_set_shape(
-            tablet_tool->shape.device, tablet_tool->serial, *wl_shape);
+            tablet_tool.shape.device, tablet_tool.serial, *wl_shape);
       }
     }
     /* Set this to make sure we remember which shape we set when unhiding cursors. */
-    tablet_tool->shape.enum_id = *wl_shape;
+    tablet_tool.shape.enum_id = *wl_shape;
   }
   return GHOST_kSuccess;
 }
 
-GHOST_TSuccess GHOST_SystemWayland::cursor_shape_check(const GHOST_TStandardCursor cursor_shape)
+GHOST_TSuccess GHOST_SystemWayland::cursor_shape_check(
+    const GHOST_TStandardCursor cursor_shape) const
 {
   /* No need to lock `server_mutex`. */
-  GWL_Seat *seat = gwl_display_seat_active_get(display_);
+  const GWL_Seat *seat = gwl_display_seat_active_get(*display_);
   if (!seat) [[unlikely]] {
     return GHOST_kFailure;
   }
@@ -10370,7 +10367,7 @@ GHOST_TSuccess GHOST_SystemWayland::cursor_shape_check(const GHOST_TStandardCurs
 static wl_buffer *ghost_wl_buffer_from_cursor_generator(const GHOST_CursorGenerator &cg,
                                                         wl_shm *shm,
                                                         void **buffer_data_p,
-                                                        size_t *buffer_data_size_p,
+                                                        size_t &buffer_data_size_p,
                                                         const int cursor_size,
                                                         const int cursor_size_max,
                                                         const int use_dark_theme,
@@ -10379,9 +10376,9 @@ static wl_buffer *ghost_wl_buffer_from_cursor_generator(const GHOST_CursorGenera
                                                         int r_hot_spot[2])
 {
   if (*buffer_data_p) {
-    munmap(*buffer_data_p, *buffer_data_size_p);
+    munmap(*buffer_data_p, buffer_data_size_p);
     *buffer_data_p = nullptr;
-    *buffer_data_size_p = 0; /* Not needed, but the value is no longer meaningful. */
+    buffer_data_size_p = 0; /* Not needed, but the value is no longer meaningful. */
   }
 
   int bitmap_size_src[2];
@@ -10474,7 +10471,7 @@ static wl_buffer *ghost_wl_buffer_from_cursor_generator(const GHOST_CursorGenera
 GHOST_TSuccess GHOST_SystemWayland::cursor_shape_custom_set(const GHOST_CursorGenerator &cg)
 {
   /* Caller needs to lock `server_mutex`. */
-  GWL_Seat *seat = gwl_display_seat_active_get(display_);
+  GWL_Seat *seat = gwl_display_seat_active_get(*display_);
   if (!seat) [[unlikely]] {
     return GHOST_kFailure;
   }
@@ -10488,11 +10485,11 @@ GHOST_TSuccess GHOST_SystemWayland::cursor_shape_custom_set(const GHOST_CursorGe
   /* If we were using a wayland cursor shape, be sure to free it for the tablet tools
    * before we try to use any custom shapes. */
   for (zwp_tablet_tool_v2 *zwp_tablet_tool_v2 : seat->wp.tablet_tools) {
-    GWL_TabletTool *tablet_tool = static_cast<GWL_TabletTool *>(
+    GWL_TabletTool &tablet_tool = *static_cast<GWL_TabletTool *>(
         zwp_tablet_tool_v2_get_user_data(zwp_tablet_tool_v2));
-    if (tablet_tool->shape.device) {
-      wp_cursor_shape_device_v1_destroy(tablet_tool->shape.device);
-      tablet_tool->shape.device = nullptr;
+    if (tablet_tool.shape.device) {
+      wp_cursor_shape_device_v1_destroy(tablet_tool.shape.device);
+      tablet_tool.shape.device = nullptr;
     }
   }
 
@@ -10502,7 +10499,7 @@ GHOST_TSuccess GHOST_SystemWayland::cursor_shape_custom_set(const GHOST_CursorGe
   int bitmap_size[2] = {0, 0};
   int hot_spot[2] = {0, 0};
 
-  const int scale = gwl_seat_cursor_buffer_scale_calc(seat);
+  const int scale = gwl_seat_cursor_buffer_scale_calc(*seat);
   const int cursor_size = seat->cursor.theme_size * scale;
   /* NOTE: Regarding the maximum cursor size.
    * - 256 seems to be a hardware limit.
@@ -10514,7 +10511,7 @@ GHOST_TSuccess GHOST_SystemWayland::cursor_shape_custom_set(const GHOST_CursorGe
   wl_buffer *buffer = ghost_wl_buffer_from_cursor_generator(cg,
                                                             display_->wl.shm,
                                                             &cursor.custom_data,
-                                                            &cursor.custom_data_size,
+                                                            cursor.custom_data_size,
                                                             cursor_size,
                                                             cursor_size_max,
                                                             cursor.use_dark_theme,
@@ -10536,54 +10533,54 @@ GHOST_TSuccess GHOST_SystemWayland::cursor_shape_custom_set(const GHOST_CursorGe
   cursor.wl.image.hotspot_x = uint32_t(hot_spot[0]);
   cursor.wl.image.hotspot_y = uint32_t(hot_spot[1]);
 
-  gwl_seat_cursor_buffer_set_current(seat);
+  gwl_seat_cursor_buffer_set_current(*seat);
 
   return GHOST_kSuccess;
 }
 
-GHOST_TSuccess GHOST_SystemWayland::cursor_bitmap_get(GHOST_CursorBitmapRef *bitmap)
+GHOST_TSuccess GHOST_SystemWayland::cursor_bitmap_get(GHOST_CursorBitmapRef &bitmap) const
 {
   /* Caller must lock `server_mutex`. */
-  GWL_Seat *seat = gwl_display_seat_active_get(display_);
+  const GWL_Seat *seat = gwl_display_seat_active_get(*display_);
   if (!seat) [[unlikely]] {
     return GHOST_kFailure;
   }
 
-  GWL_Cursor *cursor = &seat->cursor;
-  if (cursor->custom_data == nullptr) {
+  const GWL_Cursor &cursor = seat->cursor;
+  if (cursor.custom_data == nullptr) {
     return GHOST_kFailure;
   }
-  if (!cursor->is_custom) {
+  if (!cursor.is_custom) {
     return GHOST_kFailure;
   }
 
-  bitmap->data_size[0] = cursor->wl.image.width;
-  bitmap->data_size[1] = cursor->wl.image.height;
+  bitmap.data_size[0] = cursor.wl.image.width;
+  bitmap.data_size[1] = cursor.wl.image.height;
 
-  bitmap->hot_spot[0] = cursor->wl.image.hotspot_x;
-  bitmap->hot_spot[1] = cursor->wl.image.hotspot_y;
+  bitmap.hot_spot[0] = cursor.wl.image.hotspot_x;
+  bitmap.hot_spot[1] = cursor.wl.image.hotspot_y;
 
-  bitmap->data = static_cast<const uint8_t *>(cursor->custom_data);
+  bitmap.data = static_cast<const uint8_t *>(cursor.custom_data);
 
   return GHOST_kSuccess;
 }
 
-GHOST_TSuccess GHOST_SystemWayland::cursor_visibility_set(const bool visible)
+GHOST_TSuccess GHOST_SystemWayland::cursor_visibility_set(const bool visible) const
 {
   /* Caller must lock `server_mutex`. */
-  GWL_Seat *seat = gwl_display_seat_active_get(display_);
+  GWL_Seat *seat = gwl_display_seat_active_get(*display_);
   if (!seat) [[unlikely]] {
     return GHOST_kFailure;
   }
 
-  gwl_seat_cursor_visible_set(seat, visible, seat->cursor.is_hardware, CURSOR_VISIBLE_ALWAYS_SET);
+  gwl_seat_cursor_visible_set(*seat, visible, seat->cursor.is_hardware, CURSOR_VISIBLE_ALWAYS_SET);
   return GHOST_kSuccess;
 }
 
 GHOST_TCapabilityFlag GHOST_SystemWayland::getCapabilities() const
 {
   /* It's possible there are no seats, ignore the value in this case. */
-  GHOST_ASSERT(((gwl_display_seat_active_get(display_) == nullptr) ||
+  GHOST_ASSERT(((gwl_display_seat_active_get(*display_) == nullptr) ||
                 (has_wl_trackpad_physical_direction != -1)),
                "The trackpad direction was expected to be initialized");
 
@@ -10630,7 +10627,7 @@ GHOST_TCapabilityFlag GHOST_SystemWayland::getCapabilities() const
 bool GHOST_SystemWayland::cursor_grab_use_software_display_get(const GHOST_TGrabCursorMode mode)
 {
   /* Caller must lock `server_mutex`. */
-  const GWL_Seat *seat = gwl_display_seat_active_get(display_);
+  const GWL_Seat *seat = gwl_display_seat_active_get(*display_);
   if (!seat) [[unlikely]] {
     return false;
   }
@@ -10693,14 +10690,14 @@ void GHOST_SystemWayland::setMultitouchGestures(const bool use)
   std::lock_guard lock_server_guard{*server_mutex};
 #endif
   for (GWL_Seat *seat : display_->seats) {
-    if (use == gwl_seat_capability_pointer_multitouch_check(seat, use)) {
+    if (use == gwl_seat_capability_pointer_multitouch_check(*seat, use)) {
       continue;
     }
     if (use) {
-      gwl_seat_capability_pointer_multitouch_enable(seat);
+      gwl_seat_capability_pointer_multitouch_enable(*seat);
     }
     else {
-      gwl_seat_capability_pointer_multitouch_disable(seat);
+      gwl_seat_capability_pointer_multitouch_disable(*seat);
     }
   }
 }
@@ -10920,7 +10917,7 @@ void GHOST_SystemWayland::xdg_toplevel_icon_update(GHOST_WindowWayland *window,
    * scale to physical pixels using the window's scale. */
   int buffer_scale;
   const int icon_pixel_size = gwl_window_scale_buffer_size_to(
-      window->scale_params_get(), icon_logical_size, &buffer_scale);
+      window->scale_params_get(), icon_logical_size, buffer_scale);
   GHOST_ASSERT(icon_pixel_size > 0, "Scale must be initialized before setting the icon!");
 
   GWL_XDG_WindowIcon &icon = window->gwl_xdg_icon_get();
@@ -10933,7 +10930,7 @@ void GHOST_SystemWayland::xdg_toplevel_icon_update(GHOST_WindowWayland *window,
     void *buffer_data = nullptr;
     size_t buffer_data_size = 0;
     wl_buffer *buffer = ghost_wl_buffer_create_for_image(
-        display_->wl.shm, size_xy, WL_SHM_FORMAT_ARGB8888, &buffer_data, &buffer_data_size);
+        display_->wl.shm, size_xy, WL_SHM_FORMAT_ARGB8888, &buffer_data, buffer_data_size);
     /* SHM buffer allocation should practically never fail. */
     if (buffer == nullptr) [[unlikely]] {
       return;
@@ -10944,7 +10941,7 @@ void GHOST_SystemWayland::xdg_toplevel_icon_update(GHOST_WindowWayland *window,
      * swapping R and B since ARGB8888 stores B,G,R,A bytes on little-endian. */
     const int pixel_count = icon_pixel_size * icon_pixel_size;
     icon_generator_->generate_fn(
-        icon_generator_, window, static_cast<uint8_t *>(buffer_data), icon_pixel_size);
+        *icon_generator_, window, static_cast<uint8_t *>(buffer_data), icon_pixel_size);
     uint32_t *pixels = static_cast<uint32_t *>(buffer_data);
     for (int i = 0; i < pixel_count; i++) {
       uint8_t *bytes = reinterpret_cast<uint8_t *>(&pixels[i]);
@@ -11005,14 +11002,14 @@ static bool csd_layout_is_equal(const GHOST_CSD_Layout &a, const GHOST_CSD_Layou
 
 #ifdef WITH_INPUT_IME
 
-void GHOST_SystemWayland::ime_begin(const GHOST_WindowWayland *win,
+void GHOST_SystemWayland::ime_begin(const GHOST_WindowWayland &win,
                                     const int32_t x,
                                     const int32_t y,
                                     const int32_t w,
                                     const int32_t h,
                                     const bool completed) const
 {
-  GWL_Seat *seat = gwl_display_seat_active_get(display_);
+  GWL_Seat *seat = gwl_display_seat_active_get(*display_);
   if (!seat) [[unlikely]] {
     return;
   }
@@ -11023,7 +11020,7 @@ void GHOST_SystemWayland::ime_begin(const GHOST_WindowWayland *win,
   /* Prevent a feedback loop because the commits from this function cause
    * #zwp_text_input_v3_listener::preedit_string to run again which sends an event,
    * refreshing the position, running this function again. */
-  gwl_seat_ime_result_reset(seat);
+  gwl_seat_ime_result_reset(*seat);
 
   /* Don't re-enable if we're already enabled. */
   if (seat->ime.is_enabled && completed) {
@@ -11044,7 +11041,7 @@ void GHOST_SystemWayland::ime_begin(const GHOST_WindowWayland *win,
                                        ZWP_TEXT_INPUT_V3_CONTENT_HINT_NONE,
                                        ZWP_TEXT_INPUT_V3_CONTENT_PURPOSE_NORMAL);
 
-    gwl_seat_ime_rect_reset(seat);
+    gwl_seat_ime_rect_reset(*seat);
     force_rect_update = true;
   }
 
@@ -11057,10 +11054,10 @@ void GHOST_SystemWayland::ime_begin(const GHOST_WindowWayland *win,
     /* Only re-update the rectangle as needed. */
   }
   else {
-    const int rect_x = wl_fixed_to_int(win->wl_fixed_from_window(wl_fixed_from_int(x)));
-    const int rect_y = wl_fixed_to_int(win->wl_fixed_from_window(wl_fixed_from_int(y)));
-    const int rect_w = wl_fixed_to_int(win->wl_fixed_from_window(wl_fixed_from_int(w))) + 1;
-    const int rect_h = wl_fixed_to_int(win->wl_fixed_from_window(wl_fixed_from_int(h))) + 1;
+    const int rect_x = wl_fixed_to_int(win.wl_fixed_from_window(wl_fixed_from_int(x)));
+    const int rect_y = wl_fixed_to_int(win.wl_fixed_from_window(wl_fixed_from_int(y)));
+    const int rect_w = wl_fixed_to_int(win.wl_fixed_from_window(wl_fixed_from_int(w))) + 1;
+    const int rect_h = wl_fixed_to_int(win.wl_fixed_from_window(wl_fixed_from_int(h))) + 1;
 
     zwp_text_input_v3_set_cursor_rectangle(seat->wp.text_input, rect_x, rect_y, rect_w, rect_h);
 
@@ -11073,16 +11070,16 @@ void GHOST_SystemWayland::ime_begin(const GHOST_WindowWayland *win,
   }
 }
 
-void GHOST_SystemWayland::ime_end(const GHOST_WindowWayland * /*window*/) const
+void GHOST_SystemWayland::ime_end(const GHOST_WindowWayland & /*window*/) const
 {
-  GWL_Seat *seat = gwl_display_seat_active_get(display_);
+  GWL_Seat *seat = gwl_display_seat_active_get(*display_);
   if (!seat) [[unlikely]] {
     return;
   }
 
   seat->ime.is_enabled = false;
 
-  gwl_seat_ime_rect_reset(seat);
+  gwl_seat_ime_rect_reset(*seat);
 
   if (seat->wp.text_input == nullptr) {
     return;
@@ -11213,7 +11210,7 @@ void GHOST_SystemWayland::dbus_event_handle(const GWL_DBusEvent &dbus_event)
     display_->preferences.cursor_size = value->size;
 
     for (GWL_Seat *seat : display_->seats) {
-      cursor_size_set(seat, value->size);
+      cursor_size_set(*seat, value->size);
     }
   }
 #  ifdef WITH_GHOST_CSD
@@ -11324,12 +11321,12 @@ GHOST_TSuccess GHOST_SystemWayland::pushEvent_maybe_pending(
 
 void GHOST_SystemWayland::seat_active_set(const GWL_Seat *seat)
 {
-  gwl_display_seat_active_set(display_, seat);
+  gwl_display_seat_active_set(*display_, seat);
 }
 
-wl_seat *GHOST_SystemWayland::wl_seat_active_get_with_input_serial(uint32_t &serial)
+wl_seat *GHOST_SystemWayland::wl_seat_active_get_with_input_serial(uint32_t &serial) const
 {
-  GWL_Seat *seat = gwl_display_seat_active_get(display_);
+  GWL_Seat *seat = gwl_display_seat_active_get(*display_);
   if (!seat) [[unlikely]] {
     return nullptr;
   }
@@ -11338,7 +11335,7 @@ wl_seat *GHOST_SystemWayland::wl_seat_active_get_with_input_serial(uint32_t &ser
   return seat->wl.seat;
 }
 
-bool GHOST_SystemWayland::window_surface_unref(const wl_surface *wl_surface)
+bool GHOST_SystemWayland::window_surface_unref(const wl_surface *wl_surface) const
 {
   bool changed = false;
 #define SURFACE_CLEAR_PTR(surface_test) \
@@ -11369,7 +11366,7 @@ bool GHOST_SystemWayland::window_surface_unref(const wl_surface *wl_surface)
   return changed;
 }
 
-bool GHOST_SystemWayland::output_unref(wl_output *wl_output)
+bool GHOST_SystemWayland::output_unref(wl_output *wl_output) const
 {
   bool changed = false;
   if (!ghost_wl_output_own(wl_output)) {
@@ -11381,9 +11378,9 @@ bool GHOST_SystemWayland::output_unref(wl_output *wl_output)
   const GHOST_WindowManager *window_manager = getWindowManager();
   if (window_manager) {
     for (GHOST_IWindow *iwin : window_manager->getWindows()) {
-      GHOST_WindowWayland *win = static_cast<GHOST_WindowWayland *>(iwin);
-      if (win->outputs_leave(output)) {
-        win->outputs_changed_update_scale_tag();
+      GHOST_WindowWayland &win = *static_cast<GHOST_WindowWayland *>(iwin);
+      if (win.outputs_leave(output)) {
+        win.outputs_changed_update_scale_tag();
         changed = true;
       }
     }
@@ -11399,26 +11396,26 @@ bool GHOST_SystemWayland::output_unref(wl_output *wl_output)
   return changed;
 }
 
-void GHOST_SystemWayland::output_scale_update(GWL_Output *output)
+void GHOST_SystemWayland::output_scale_update(const GWL_Output *output) const
 {
   /* NOTE: keep in sync with `output_unref`. */
   const GHOST_WindowManager *window_manager = getWindowManager();
   if (window_manager) {
     for (GHOST_IWindow *iwin : window_manager->getWindows()) {
-      GHOST_WindowWayland *win = static_cast<GHOST_WindowWayland *>(iwin);
-      const std::span<GWL_Output *const> outputs = win->outputs_get();
+      GHOST_WindowWayland &win = *static_cast<GHOST_WindowWayland *>(iwin);
+      const std::span<GWL_Output *const> outputs = win.outputs_get();
       if (std::ranges::find(outputs, output) != outputs.end()) {
-        win->outputs_changed_update_scale_tag();
+        win.outputs_changed_update_scale_tag();
       }
     }
   }
   for (GWL_Seat *seat : display_->seats) {
     if (seat->pointer.outputs.contains(output)) {
-      update_cursor_scale(seat, seat->cursor, &seat->pointer);
+      update_cursor_scale(*seat, seat->cursor, seat->pointer);
     }
 
     if (seat->tablet.outputs.contains(output)) {
-      update_cursor_scale(seat, seat->cursor, &seat->tablet);
+      update_cursor_scale(*seat, seat->cursor, seat->tablet);
     }
   }
 }
@@ -11439,7 +11436,7 @@ bool GHOST_SystemWayland::window_cursor_grab_set(const GHOST_TGrabCursorMode mod
     return false;
   }
 
-  GWL_Seat *seat = gwl_display_seat_active_get(display_);
+  GWL_Seat *seat = gwl_display_seat_active_get(*display_);
   if (!seat) [[unlikely]] {
     return false;
   }
@@ -11470,7 +11467,7 @@ bool GHOST_SystemWayland::window_cursor_grab_set(const GHOST_TGrabCursorMode mod
 
   /* Only hide so the cursor is not made visible before it's location is restored.
    * This function is called again at the end of this function which only shows. */
-  gwl_seat_cursor_visible_set(seat, use_visible, is_hardware_cursor, CURSOR_VISIBLE_ONLY_HIDE);
+  gwl_seat_cursor_visible_set(*seat, use_visible, is_hardware_cursor, CURSOR_VISIBLE_ONLY_HIDE);
 
   /* Switching from one grab mode to another,
    * in this case disable the current locks as it makes logic confusing,
@@ -11578,7 +11575,7 @@ bool GHOST_SystemWayland::window_cursor_grab_set(const GHOST_TGrabCursorMode mod
            * of the visual location the software cursor is shown.
            * (not great but not terrible), see define for details. */
           const int timeout_ms = 500;
-          ghost_wl_surface_commit_and_wait_for_apply(this, wl_surface, timeout_ms);
+          ghost_wl_surface_commit_and_wait_for_apply(*this, wl_surface, timeout_ms);
         }
         else
 #endif /* USE_KDE_VULKAN_UNGRAB_CURSOR_HACK */
@@ -11642,7 +11639,7 @@ bool GHOST_SystemWayland::window_cursor_grab_set(const GHOST_TGrabCursorMode mod
   }
 
   /* Only show so the cursor is made visible as the last step. */
-  gwl_seat_cursor_visible_set(seat, use_visible, is_hardware_cursor, CURSOR_VISIBLE_ONLY_SHOW);
+  gwl_seat_cursor_visible_set(*seat, use_visible, is_hardware_cursor, CURSOR_VISIBLE_ONLY_SHOW);
 
 #ifdef USE_GNOME_CONFINE_HACK
   seat->use_pointer_software_confine = use_software_confine;

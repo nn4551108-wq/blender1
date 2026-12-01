@@ -100,7 +100,7 @@ static void iterate_properties_to_display(ID &id,
   {
     int rnaprop_index = 0;
     const bool is_rna_path_valid = BKE_lib_override_rna_property_find(
-        &idpoin, override_prop, &override_rna_ptr, &override_rna_prop, &rnaprop_index);
+        idpoin, *override_prop, override_rna_ptr, &override_rna_prop, &rnaprop_index);
 
     /* Check for conditions where the liboverride property should be considered as a system
      * override, if needed. */
@@ -110,9 +110,9 @@ static void iterate_properties_to_display(ID &id,
 
       /* Matching ID pointers are considered as system overrides. */
       if (ELEM(override_prop->rna_prop_type, PROP_POINTER, PROP_COLLECTION) &&
-          RNA_struct_is_ID(RNA_property_pointer_type(&override_rna_ptr, override_rna_prop)))
+          RNA_struct_is_ID(*RNA_property_pointer_type(&override_rna_ptr, override_rna_prop)))
       {
-        for (IDOverrideLibraryPropertyOperation *override_prop_op :
+        for (const IDOverrideLibraryPropertyOperation *override_prop_op :
              ListBaseWrapper<IDOverrideLibraryPropertyOperation>(override_prop->operations))
         {
           if ((override_prop_op->flag & LIBOVERRIDE_OP_FLAG_IDPOINTER_MATCH_REFERENCE) == 0) {
@@ -142,7 +142,7 @@ static void iterate_properties_to_display(ID &id,
   }
 }
 
-void TreeElementOverridesBase::expand(SpaceOutliner &space_outliner) const
+void TreeElementOverridesBase::expand(const SpaceOutliner &space_outliner) const
 {
   BLI_assert(id.override_library != nullptr);
 
@@ -206,7 +206,7 @@ IDOverrideLibraryProperty *TreeElementOverridesProperty::get_override_property_f
     ID &id) const
 {
   BLI_assert(ID_IS_OVERRIDE_LIBRARY_REAL(&id));
-  return BKE_lib_override_library_property_find(id.override_library, this->rna_path.c_str());
+  return BKE_lib_override_library_property_find(*id.override_library, this->rna_path.c_str());
 }
 
 /** \} */
@@ -222,7 +222,7 @@ TreeElementOverridesPropertyOperation::TreeElementOverridesPropertyOperation(
     : TreeElementOverridesProperty(legacy_te, override_data)
 {
   BLI_assert(legacy_te.store_elem->type == TSE_LIBRARY_OVERRIDE_OPERATION);
-  BLI_assert_msg(RNA_property_type(&override_rna_prop) == PROP_COLLECTION,
+  BLI_assert_msg(RNA_property_type(override_rna_prop) == PROP_COLLECTION,
                  "Override operations are only supported for collections right now");
   /* Quiet Clang Static Analyzer warning by throwing instead of asserting (possible
    * null-dereference). */
@@ -235,13 +235,13 @@ TreeElementOverridesPropertyOperation::TreeElementOverridesPropertyOperation(
   operation_->next = operation_->prev = nullptr;
 
   if (std::optional<PointerRNA> col_item_ptr = get_collection_ptr()) {
-    const char *dyn_name = RNA_struct_name_get_alloc(&*col_item_ptr, std::nullopt, nullptr);
+    const char *dyn_name = RNA_struct_name_get_alloc(*col_item_ptr, std::nullopt, nullptr);
     if (dyn_name) {
       legacy_te.name = dyn_name;
       legacy_te.flag |= TE_FREE_NAME;
     }
     else {
-      legacy_te.name = RNA_struct_ui_name(col_item_ptr->type);
+      legacy_te.name = RNA_struct_ui_name(*col_item_ptr->type);
     }
   }
 }
@@ -297,7 +297,8 @@ short TreeElementOverridesPropertyOperation::get_operation_type() const
 }
 
 IDOverrideLibraryPropertyOperation *TreeElementOverridesPropertyOperation::
-    get_override_operation_from_id(ID &id, IDOverrideLibraryProperty &override_property) const
+    get_override_operation_from_id(const ID &id,
+                                   IDOverrideLibraryProperty &override_property) const
 {
   BLI_assert(ID_IS_OVERRIDE_LIBRARY_REAL(&id));
   UNUSED_VARS_NDEBUG(id);
@@ -312,10 +313,10 @@ IDOverrideLibraryPropertyOperation *TreeElementOverridesPropertyOperation::
 std::optional<PointerRNA> TreeElementOverridesPropertyOperation::get_collection_ptr() const
 {
   PointerRNA col_item_ptr;
-  if (RNA_property_collection_lookup_int(const_cast<PointerRNA *>(&override_rna_ptr),
-                                         &override_rna_prop,
+  if (RNA_property_collection_lookup_int(*const_cast<PointerRNA *>(&override_rna_ptr),
+                                         override_rna_prop,
                                          operation_->subitem_local_index,
-                                         &col_item_ptr))
+                                         col_item_ptr))
   {
     return col_item_ptr;
   }
@@ -360,7 +361,7 @@ void OverrideRNAPathTreeBuilder::build_path(TreeElement &parent,
   PointerRNA idpoin = RNA_id_pointer_create(&override_data.id);
 
   Vector<PropertyElemRNA> path_elems;
-  if (!RNA_path_resolve_elements(&idpoin, override_data.override_property.rna_path, &path_elems)) {
+  if (!RNA_path_resolve_elements(idpoin, override_data.override_property.rna_path, &path_elems)) {
     return;
   }
 
@@ -373,7 +374,7 @@ void OverrideRNAPathTreeBuilder::build_path(TreeElement &parent,
     PropertyElemRNA &elem = path_elems[i];
     PropertyElemRNA &next_elem = path_elems[i + 1];
     const char *previous_path = elem_path;
-    const char *new_path = RNA_path_append(previous_path, &elem.ptr, elem.prop, -1, nullptr);
+    const char *new_path = RNA_path_append(previous_path, &elem.ptr, *elem.prop, -1, nullptr);
 
     te_to_expand = &ensure_label_element_for_prop(
         *te_to_expand, new_path, elem.ptr, *elem.prop, index);
@@ -381,12 +382,12 @@ void OverrideRNAPathTreeBuilder::build_path(TreeElement &parent,
     /* Above the collection property was added (e.g. "Modifiers"), to get the actual collection
      * item the path refers to, we have to peek at the following path element and add a tree
      * element for its pointer (e.g. "My Subdiv Modifier"). */
-    if (RNA_property_type(elem.prop) == PROP_COLLECTION) {
+    if (RNA_property_type(*elem.prop) == PROP_COLLECTION) {
       const int coll_item_idx = RNA_property_collection_lookup_index(
           &elem.ptr, elem.prop, &next_elem.ptr);
-      name = RNA_struct_name_get_alloc(&next_elem.ptr, name_buf, nullptr);
+      name = RNA_struct_name_get_alloc(next_elem.ptr, name_buf, nullptr);
       const char *coll_item_path = RNA_path_append(
-          previous_path, &elem.ptr, elem.prop, coll_item_idx, name);
+          previous_path, &elem.ptr, *elem.prop, coll_item_idx, name);
       if (name && (name != name_buf)) {
         MEM_delete(name);
       }
@@ -408,7 +409,7 @@ void OverrideRNAPathTreeBuilder::build_path(TreeElement &parent,
    * elements for all collection items to show full context, and indicate which ones were
    * added/removed (currently added only). Note that a single collection override may add/remove
    * multiple items. */
-  if (RNA_property_type(&override_data.override_rna_prop) == PROP_COLLECTION) {
+  if (RNA_property_type(override_data.override_rna_prop) == PROP_COLLECTION) {
     /* Tree element for the actual collection item (e.g. "Modifiers"). Can just use the override
      * ptr & prop here, since they point to the collection property (e.g. `modifiers`). */
     te_to_expand = &ensure_label_element_for_prop(*te_to_expand,
@@ -443,10 +444,10 @@ void OverrideRNAPathTreeBuilder::ensure_entire_collection(
   int item_idx = 0;
   char name_buf[128], *name;
   RNA_PROP_BEGIN (&override_data.override_rna_ptr, itemptr, &override_data.override_rna_prop) {
-    name = RNA_struct_name_get_alloc(&itemptr, name_buf, nullptr);
+    name = RNA_struct_name_get_alloc(itemptr, name_buf, nullptr);
     const char *coll_item_path = RNA_path_append(coll_prop_path,
                                                  &override_data.override_rna_ptr,
-                                                 &override_data.override_rna_prop,
+                                                 override_data.override_rna_prop,
                                                  item_idx,
                                                  name);
     if (name && (name != name_buf)) {
@@ -507,7 +508,7 @@ static BIFIconID get_property_icon(PointerRNA &ptr, PropertyRNA &prop)
 
   /* Try if the collection item type has a dedicated icon (e.g. #ICON_MODIFIER for the
    * #Object.modifiers property). */
-  if (RNA_property_type(&prop) == PROP_COLLECTION) {
+  if (RNA_property_type(prop) == PROP_COLLECTION) {
     const StructRNA *coll_ptr_type = RNA_property_pointer_type(&ptr, &prop);
     icon = RNA_struct_ui_icon(coll_ptr_type);
     if (icon != ICON_DOT) {
@@ -537,10 +538,11 @@ TreeElement &OverrideRNAPathTreeBuilder::ensure_label_element_for_ptr(TreeElemen
                                                                       short &index)
 {
   return *path_te_map.lookup_or_add_cb(elem_path, [&]() {
-    const char *dyn_name = RNA_struct_name_get_alloc(&ptr, std::nullopt, nullptr);
+    const char *dyn_name = RNA_struct_name_get_alloc(ptr, std::nullopt, nullptr);
 
     TreeElement *new_te = tree_display_.add_element<TreeElementLabel>(
-        {.parent = &parent, .index = index++}, dyn_name ? dyn_name : RNA_struct_ui_name(ptr.type));
+        {.parent = &parent, .index = index++},
+        dyn_name ? dyn_name : RNA_struct_ui_name(*ptr.type));
     TreeElementLabel *te_label = tree_element_cast<TreeElementLabel>(new_te);
     te_label->set_icon(RNA_struct_ui_icon(ptr.type));
 

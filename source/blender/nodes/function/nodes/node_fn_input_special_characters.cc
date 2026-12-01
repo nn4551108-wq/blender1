@@ -24,7 +24,7 @@ class MF_SpecialCharacters : public mf::MultiFunction {
       builder.single_output<std::string>("Tab");
       return signature;
     }();
-    this->set_signature(&signature);
+    this->set_signature(signature);
   }
 
   void call(const IndexMask &mask, mf::Params params, mf::Context /*context*/) const override
@@ -50,7 +50,7 @@ static void node_register()
   static bke::bNodeType ntype;
 
   common_node_type_base(
-      &ntype, "FunctionNodeInputSpecialCharacters"_ustr, FN_NODE_INPUT_SPECIAL_CHARACTERS);
+      ntype, "FunctionNodeInputSpecialCharacters"_ustr, FN_NODE_INPUT_SPECIAL_CHARACTERS);
   ntype.ui_name = "Special Characters";
   ntype.ui_description =
       "Output string characters that cannot be typed directly with the keyboard";

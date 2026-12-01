@@ -49,7 +49,7 @@ CurvesFieldContext::CurvesFieldContext(const Curves &curves_id, const AttrDomain
 
 GVArray GreasePencilLayerFieldContext::get_varray_for_input(const fn::FieldInput &field_input,
                                                             const IndexMask &mask,
-                                                            ResourceScope &scope) const
+                                                            const ResourceScope &scope) const
 {
   if (const CurvesFieldInput *curves_field_input = dynamic_cast<const CurvesFieldInput *>(
           &field_input))
@@ -305,7 +305,7 @@ static std::optional<GeometryFieldContext> try_get_geometry_field_context(
 
 GVArray GeometryFieldInput::get_varray_for_context(const fn::FieldContext &context,
                                                    const IndexMask &mask,
-                                                   ResourceScope & /*scope*/) const
+                                                   const ResourceScope & /*scope*/) const
 {
   if (const std::optional<GeometryFieldContext> geometry_context = try_get_geometry_field_context(
           context))
@@ -329,7 +329,7 @@ NativeFieldDomain GeometryFieldInput::native_domain_info(
 
 GVArray MeshFieldInput::get_varray_for_context(const fn::FieldContext &context,
                                                const IndexMask &mask,
-                                               ResourceScope & /*scope*/) const
+                                               const ResourceScope & /*scope*/) const
 {
   if (const GeometryFieldContext *geometry_context = dynamic_cast<const GeometryFieldContext *>(
           &context))
@@ -356,7 +356,7 @@ NativeFieldDomain MeshFieldInput::native_domain_info(const Mesh & /*mesh*/) cons
 
 GVArray CurvesFieldInput::get_varray_for_context(const fn::FieldContext &context,
                                                  const IndexMask &mask,
-                                                 ResourceScope & /*scope*/) const
+                                                 const ResourceScope & /*scope*/) const
 {
   if (const GeometryFieldContext *geometry_context = dynamic_cast<const GeometryFieldContext *>(
           &context))
@@ -381,7 +381,7 @@ std::optional<AttrDomain> CurvesFieldInput::preferred_domain(
 
 GVArray PointCloudFieldInput::get_varray_for_context(const fn::FieldContext &context,
                                                      const IndexMask &mask,
-                                                     ResourceScope & /*scope*/) const
+                                                     const ResourceScope & /*scope*/) const
 {
   if (const GeometryFieldContext *geometry_context = dynamic_cast<const GeometryFieldContext *>(
           &context))
@@ -400,7 +400,7 @@ GVArray PointCloudFieldInput::get_varray_for_context(const fn::FieldContext &con
 
 GVArray InstancesFieldInput::get_varray_for_context(const fn::FieldContext &context,
                                                     const IndexMask &mask,
-                                                    ResourceScope & /*scope*/) const
+                                                    const ResourceScope & /*scope*/) const
 {
   if (const GeometryFieldContext *geometry_context = dynamic_cast<const GeometryFieldContext *>(
           &context))
@@ -466,8 +466,8 @@ GVArray AttributeExistsFieldInput::get_varray_for_context(const bke::GeometryFie
       const int domain_size = layer_attributes.domain_size(AttrDomain::Layer);
       return VArray<bool>::from_single(exists, domain_size);
     }
-    const greasepencil::Drawing *drawing = context.grease_pencil_layer_drawing();
-    const AttributeAccessor curve_attributes = drawing->strokes().attributes();
+    const greasepencil::Drawing &drawing = *context.grease_pencil_layer_drawing();
+    const AttributeAccessor curve_attributes = drawing.strokes().attributes();
     const bool exists = layer_attributes.contains(name_) || curve_attributes.contains(name_);
     const int domain_size = curve_attributes.domain_size(domain);
     return VArray<bool>::from_single(exists, domain_size);
@@ -648,7 +648,7 @@ GVArray EvaluateAtIndexInput::get_varray_for_context(const bke::GeometryFieldCon
   value_evaluator.evaluate();
   const GVArray &values = value_evaluator.get_evaluated(0);
 
-  fn::FieldEvaluator index_evaluator{context, &mask};
+  fn::FieldEvaluator index_evaluator{context, mask};
   index_evaluator.add(index_field_);
   index_evaluator.evaluate();
   const VArraySpan<int> indices = index_evaluator.get_evaluated<int>(0);
@@ -714,7 +714,7 @@ SampleIndexFunction::SampleIndexFunction(GeometrySet geometry,
   mf::SignatureBuilder builder{"Sample Index", signature_};
   builder.single_input<int>("Index");
   builder.single_output("Value", src_field_.cpp_type());
-  this->set_signature(&signature_);
+  this->set_signature(signature_);
 }
 
 void SampleIndexFunction::prepare_for_execution() const
@@ -786,7 +786,7 @@ GVArray EvaluateOnDomainInput::get_varray_for_context(const bke::GeometryFieldCo
       const int layer_index = context.grease_pencil_layer_index();
 
       const IndexMask single_layer_mask = IndexRange(layer_index, 1);
-      fn::FieldEvaluator value_evaluator{src_domain_context, &single_layer_mask};
+      fn::FieldEvaluator value_evaluator{src_domain_context, single_layer_mask};
       value_evaluator.add(src_field_);
       value_evaluator.evaluate();
 
@@ -979,7 +979,7 @@ static bool try_assign_single_value(MutableAttributeAccessor &attributes,
   return attributes.assign_data(name, AttributeInitValue(value));
 }
 
-static void initialize_new_data(MutableAttributeAccessor &attributes,
+static void initialize_new_data(const MutableAttributeAccessor &attributes,
                                 const AttrDomain domain,
                                 const int domain_size,
                                 const StringRef name,
@@ -1086,15 +1086,15 @@ bool try_capture_fields_on_geometry(MutableAttributeAccessor attributes,
     if (field.depends_on_input() || !selection_is_full) {
       /* Could avoid allocating a new buffer if:
        * - The field does not depend on that attribute (we can't easily check for that yet). */
-      auto *data = new ImplicitSharedValue<GArray<>>(type, domain_size, NoInitialization());
-      void *buffer = data->data.data();
+      auto &data = *new ImplicitSharedValue<GArray<>>(type, domain_size, NoInitialization());
+      void *buffer = data.data.data();
       if (!selection_is_full) {
         initialize_new_data(attributes, domain, domain_size, name, type, data_type, buffer);
       }
 
       GMutableSpan dst(type, buffer, domain_size);
       evaluator.add_with_destination(field, dst);
-      results_to_add.append({input_index, AddResult::Array{ImplicitSharingPtr(data)}});
+      results_to_add.append({input_index, AddResult::Array{ImplicitSharingPtr(&data)}});
     }
     else {
       void *value = scope.allocate_owned(field.cpp_type());
@@ -1130,7 +1130,7 @@ bool try_capture_fields_on_geometry(MutableAttributeAccessor attributes,
     attributes.remove(name);
     const CPPType &type = fields[result.input_index].cpp_type();
     const bke::AttrType data_type = bke::cpp_type_to_attribute_type(type);
-    if (auto *array = std::get_if<AddResult::Array>(&result.new_data)) {
+    if (const auto *array = std::get_if<AddResult::Array>(&result.new_data)) {
       const ImplicitSharedValue<GArray<>> &data = *array->data;
       if (!attributes.add(name, domain, data_type, AttributeInitShared(data.data.data(), data))) {
         /* If the name corresponds to a builtin attribute, removing the attribute might fail if

@@ -62,33 +62,33 @@ static bool memfile_undosys_poll(bContext *C)
   }
 
   /* Allow a single memfile undo step (the first). */
-  UndoStack *ustack = ED_undo_stack_get();
-  if ((ustack->step_active != nullptr) && (ED_undo_is_memfile_compatible(C) == false)) {
+  const UndoStack &ustack = *ED_undo_stack_get();
+  if ((ustack.step_active != nullptr) && (ED_undo_is_memfile_compatible(C) == false)) {
     return false;
   }
   return true;
 }
 
-static bool memfile_undosys_step_encode(bContext * /*C*/, Main *bmain, UndoStep *us_p)
+static bool memfile_undosys_step_encode(bContext * /*C*/, Main *bmain, UndoStep &us_p)
 {
-  MemFileUndoStep *us = reinterpret_cast<MemFileUndoStep *>(us_p);
+  MemFileUndoStep &us = reinterpret_cast<MemFileUndoStep &>(us_p);
 
   /* Important we only use 'main' from the context (see: BKE_undosys_stack_init_from_main). */
-  UndoStack *ustack = ED_undo_stack_get();
+  UndoStack &ustack = *ED_undo_stack_get();
 
   if (bmain->is_memfile_undo_flush_needed) {
-    ED_editors_flush_edits_ex(bmain, true);
+    ED_editors_flush_edits_ex(*bmain, true);
   }
 
   /* can be null, use when set. */
   MemFileUndoStep *us_prev = reinterpret_cast<MemFileUndoStep *>(
       BKE_undosys_step_find_by_type(ustack, BKE_UNDOSYS_TYPE_MEMFILE));
-  us->data = BKE_memfile_undo_encode(bmain, us_prev ? us_prev->data : nullptr);
-  us->step.data_size = us->data->undo_size;
+  us.data = &BKE_memfile_undo_encode(*bmain, us_prev ? us_prev->data : nullptr);
+  us.step.data_size = us.data->undo_size;
 
   /* Store the fact that we should not re-use old data with that undo step, and reset the Main
    * flag. */
-  us->step.use_old_bmain_data = !bmain->use_memfile_full_barrier;
+  us.step.use_old_bmain_data = !bmain->use_memfile_full_barrier;
   bmain->use_memfile_full_barrier = false;
 
   return true;
@@ -97,7 +97,7 @@ static bool memfile_undosys_step_encode(bContext * /*C*/, Main *bmain, UndoStep 
 static int memfile_undosys_step_id_reused_cb(LibraryIDLinkCallbackData *cb_data)
 {
   ID *self_id = cb_data->self_id;
-  ID *owner_id = cb_data->owner_id;
+  ID &owner_id = *cb_data->owner_id;
   ID **id_pointer = cb_data->id_pointer;
   /* Embedded IDs do not get tagged with #ID_TAG_UNDO_OLD_ID_REUSED_UNCHANGED currently (could be,
    * but would add extra processing, and by definition they always share that state with their
@@ -107,21 +107,21 @@ static int memfile_undosys_step_id_reused_cb(LibraryIDLinkCallbackData *cb_data)
    * never caught before. However, if using `self_id` here, this assert gets triggered with
    * upcoming packed data. Probably because while packed data remains unchanged, it is handled like
    * regular local data by undo code, and like regular linked data. */
-  BLI_assert((owner_id->tag & ID_TAG_UNDO_OLD_ID_REUSED_UNCHANGED) != 0);
+  BLI_assert((owner_id.tag & ID_TAG_UNDO_OLD_ID_REUSED_UNCHANGED) != 0);
   UNUSED_VARS_NDEBUG(owner_id);
 
   ID *id = *id_pointer;
   if (id != nullptr && !ID_IS_LINKED(id) && (id->tag & ID_TAG_UNDO_OLD_ID_REUSED_UNCHANGED) == 0) {
     bool do_stop_iter = true;
     if (self_id->id_type() == ID_OB) {
-      Object *ob_self = id_cast<Object *>(self_id);
-      if (ob_self->type == OB_ARMATURE) {
-        if (ob_self->data == id) {
+      Object &ob_self = *id_cast<Object *>(self_id);
+      if (ob_self.type == OB_ARMATURE) {
+        if (ob_self.data == id) {
           BLI_assert(id->id_type() == ID_AR);
-          if (ob_self->pose != nullptr) {
+          if (ob_self.pose != nullptr) {
             /* We have a changed/re-read armature used by an unchanged armature object: our beloved
              * Bone pointers from the object's pose need their usual special treatment. */
-            ob_self->pose->flag |= POSE_RECALC;
+            ob_self.pose->flag |= POSE_RECALC;
           }
         }
         else {
@@ -138,7 +138,7 @@ static int memfile_undosys_step_id_reused_cb(LibraryIDLinkCallbackData *cb_data)
 }
 
 static void memfile_undosys_step_decode(
-    bContext *C, Main *bmain, UndoStep *us_p, const eUndoStepDir undo_direction, bool /*is_final*/)
+    bContext &C, Main *bmain, UndoStep &us_p, const eUndoStepDir undo_direction, bool /*is_final*/)
 {
   BLI_assert(undo_direction != STEP_INVALID);
 
@@ -152,7 +152,7 @@ static void memfile_undosys_step_decode(
      * redo barrier.
      * If previous step was not a memfile one should not matter here, current data in old bmain
      * should still always be valid for unchanged data-blocks. */
-    if (us_p->use_old_bmain_data == false) {
+    if (us_p.use_old_bmain_data == false) {
       use_old_bmain_data = false;
     }
   }
@@ -164,7 +164,7 @@ static void memfile_undosys_step_decode(
      * Note that non-memfile undo steps **should** not be an issue anymore, since we handle
      * fine-grained update flags now.
      */
-    UndoStep *us_next = us_p->next;
+    const UndoStep *us_next = us_p.next;
     if (us_next != nullptr) {
       if (us_next->use_old_bmain_data == false) {
         use_old_bmain_data = false;
@@ -176,7 +176,7 @@ static void memfile_undosys_step_decode(
    * and store them for re-use. */
   GHash *depsgraphs = nullptr;
   if (use_old_bmain_data) {
-    depsgraphs = BKE_scene_undo_depsgraphs_extract(bmain);
+    depsgraphs = &BKE_scene_undo_depsgraphs_extract(*bmain);
   }
 
   ED_editors_exit(bmain, false);
@@ -185,16 +185,16 @@ static void memfile_undosys_step_decode(
   ED_preview_kill_jobs_for_undo(CTX_wm_manager(C), bmain);
   const bool need_preview_render_restart = bmain->need_preview_render_restart;
 
-  MemFileUndoStep *us = reinterpret_cast<MemFileUndoStep *>(us_p);
-  BKE_memfile_undo_decode(us->data, undo_direction, use_old_bmain_data, C);
+  MemFileUndoStep &us = reinterpret_cast<MemFileUndoStep &>(us_p);
+  BKE_memfile_undo_decode(*us.data, undo_direction, use_old_bmain_data, &C);
 
-  for (UndoStep *us_iter = us_p->next; us_iter; us_iter = us_iter->next) {
+  for (UndoStep *us_iter = us_p.next; us_iter; us_iter = us_iter->next) {
     if (BKE_UNDOSYS_TYPE_IS_MEMFILE_SKIP(us_iter->type)) {
       continue;
     }
     us_iter->is_applied = false;
   }
-  for (UndoStep *us_iter = us_p; us_iter; us_iter = us_iter->prev) {
+  for (UndoStep *us_iter = &us_p; us_iter; us_iter = us_iter->prev) {
     if (BKE_UNDOSYS_TYPE_IS_MEMFILE_SKIP(us_iter->type)) {
       continue;
     }
@@ -202,8 +202,8 @@ static void memfile_undosys_step_decode(
   }
 
   /* bmain has been freed. */
-  bmain = CTX_data_main(C);
-  ED_editors_init_for_undo(bmain);
+  bmain = CTX_data_main(&C);
+  ED_editors_init_for_undo(*bmain);
 
   /* Cancelled preview jobs set this on the old bmain, carry it over to
    * restart previews that were interrupted. */
@@ -211,7 +211,7 @@ static void memfile_undosys_step_decode(
 
   if (use_old_bmain_data) {
     /* Restore previous depsgraphs into current bmain. */
-    BKE_scene_undo_depsgraphs_restore(bmain, depsgraphs);
+    BKE_scene_undo_depsgraphs_restore(*bmain, *depsgraphs);
 
     /* We need to inform depsgraph about re-used old IDs that would be using newly read
      * data-blocks, at least evaluated copies need to be updated... */
@@ -223,22 +223,22 @@ static void memfile_undosys_step_decode(
       }
 
       if (id->id_type() == ID_SCE) {
-        Scene *scene = reinterpret_cast<Scene *>(id);
+        Scene &scene = *reinterpret_cast<Scene *>(id);
         /* TODO: We should be able to restore these depsgraphs properly as part of
          * #BKE_scene_undo_depsgraphs_restore but this is currently only done for depsgraphs in the
          * scene.depsgraph_hash map. So the safest option is to just delete the following
          * depsgraphs for now. */
-        if (bke::compositor::is_enabled(*scene, bke::compositor::ExecutionMode::Preview)) {
+        if (bke::compositor::is_enabled(scene, bke::compositor::ExecutionMode::Preview)) {
           /* Ensure undo calls from the UI update the interactive compositor preview depsgraph, see
            * #compo_initjob. */
-          bke::CompositorRuntime &compositor_runtime = scene->runtime->compositor;
+          bke::CompositorRuntime &compositor_runtime = scene.runtime->compositor;
           DEG_graph_free(compositor_runtime.preview_depsgraph);
           compositor_runtime.preview_depsgraph = nullptr;
         }
 
-        if (scene->runtime->sequencer.depsgraph) {
+        if (scene.runtime->sequencer.depsgraph) {
           /* Ensure that the depsgraph created in #get_depsgraph_for_scene_strip are updated. */
-          bke::SequencerRuntime &seq_runtime = scene->runtime->sequencer;
+          bke::SequencerRuntime &seq_runtime = scene.runtime->sequencer;
           DEG_graph_free(seq_runtime.depsgraph);
           seq_runtime.depsgraph = nullptr;
         }
@@ -284,36 +284,36 @@ static void memfile_undosys_step_decode(
     FOREACH_MAIN_ID_END;
   }
 
-  WM_event_add_notifier(C, NC_SCENE | ND_LAYER_CONTENT, CTX_data_scene(C));
+  WM_event_add_notifier(C, NC_SCENE | ND_LAYER_CONTENT, CTX_data_scene(&C));
 }
 
-static void memfile_undosys_step_free(UndoStep *us_p)
+static void memfile_undosys_step_free(UndoStep &us_p)
 {
   /* To avoid unnecessary slow down, free backwards
    * (so we don't need to merge when clearing all). */
-  MemFileUndoStep *us = reinterpret_cast<MemFileUndoStep *>(us_p);
-  if (us_p->next != nullptr) {
-    UndoStep *us_next_p = BKE_undosys_step_same_type_next(us_p);
+  MemFileUndoStep &us = reinterpret_cast<MemFileUndoStep &>(us_p);
+  if (us_p.next != nullptr) {
+    UndoStep *us_next_p = BKE_undosys_step_same_type_next(&us_p);
     if (us_next_p != nullptr) {
-      MemFileUndoStep *us_next = reinterpret_cast<MemFileUndoStep *>(us_next_p);
-      BLO_memfile_merge(&us->data->memfile, &us_next->data->memfile);
+      MemFileUndoStep &us_next = *reinterpret_cast<MemFileUndoStep *>(us_next_p);
+      BLO_memfile_merge(us.data->memfile, us_next.data->memfile);
     }
   }
 
-  BKE_memfile_undo_free(us->data);
+  BKE_memfile_undo_free(us.data);
 }
 
-void ED_memfile_undosys_type(UndoType *ut)
+void ED_memfile_undosys_type(UndoType &ut)
 {
-  ut->identifier = "GLOBAL_UNDO";
-  ut->poll = memfile_undosys_poll;
-  ut->step_encode = memfile_undosys_step_encode;
-  ut->step_decode = memfile_undosys_step_decode;
-  ut->step_free = memfile_undosys_step_free;
+  ut.identifier = "GLOBAL_UNDO";
+  ut.poll = memfile_undosys_poll;
+  ut.step_encode = memfile_undosys_step_encode;
+  ut.step_decode = memfile_undosys_step_decode;
+  ut.step_free = memfile_undosys_step_free;
 
-  ut->flags = 0;
+  ut.flags = 0;
 
-  ut->step_size = sizeof(MemFileUndoStep);
+  ut.step_size = sizeof(MemFileUndoStep);
 }
 
 /** \} */
@@ -321,24 +321,24 @@ void ED_memfile_undosys_type(UndoType *ut)
 /* -------------------------------------------------------------------- */
 /** \name Utilities
  * \{ */
-bool ED_undosys_autosave_compatible(UndoStack *ustack)
+bool ED_undosys_autosave_compatible(const UndoStack &ustack)
 {
-  if (!ustack->step_active) {
+  if (!ustack.step_active) {
     return false;
   }
 
-  return ELEM(ustack->step_active->type, BKE_UNDOSYS_TYPE_MEMFILE, BKE_UNDOSYS_TYPE_IMAGE);
+  return ELEM(ustack.step_active->type, BKE_UNDOSYS_TYPE_MEMFILE, BKE_UNDOSYS_TYPE_IMAGE);
 }
 
-void ED_undosys_stack_memfile_id_changed_tag(UndoStack *ustack, ID *id)
+void ED_undosys_stack_memfile_id_changed_tag(UndoStack &ustack, const ID *id)
 {
-  UndoStep *us = ustack->step_active;
+  UndoStep *us = ustack.step_active;
   if (id == nullptr || us == nullptr || us->type != BKE_UNDOSYS_TYPE_MEMFILE) {
     return;
   }
 
-  MemFile *memfile = &(reinterpret_cast<MemFileUndoStep *>(us))->data->memfile;
-  for (MemFileChunk &mem_chunk : memfile->chunks) {
+  MemFile &memfile = (reinterpret_cast<MemFileUndoStep *>(us))->data->memfile;
+  for (MemFileChunk &mem_chunk : memfile.chunks) {
     if (mem_chunk.id_session_uid == id->session_uid) {
       mem_chunk.is_identical_future = false;
       break;

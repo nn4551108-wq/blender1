@@ -44,7 +44,7 @@ class PDFExporter : public GreasePencilExporter {
                                   const bke::greasepencil::Drawing &drawing);
 
   bool create_document();
-  bool add_page(Scene &scene);
+  bool add_page(const Scene &scene);
 
   void write_path(const float4x4 &transform,
                   Span<float3> positions,
@@ -92,7 +92,7 @@ bool PDFExporter::export_scene(Scene &scene, StringRefNull filepath)
             if (!ob_eval) {
               break;
             }
-            GreasePencil &grease_pencil = *id_cast<GreasePencil *>(ob_eval->data);
+            const GreasePencil &grease_pencil = *id_cast<GreasePencil *>(ob_eval->data);
             if (!this->is_selected_frame(grease_pencil, frame_number)) {
               continue;
             }
@@ -110,7 +110,7 @@ bool PDFExporter::export_scene(Scene &scene, StringRefNull filepath)
 
         /* Back to original frame. */
         scene.r.cfra = orig_frame;
-        BKE_scene_camera_switch_update(&scene);
+        BKE_scene_camera_switch_update(scene);
         BKE_scene_graph_update_for_newframe(context_.depsgraph);
         break;
     }
@@ -131,15 +131,15 @@ void PDFExporter::export_grease_pencil_objects(const int frame_number)
     const Object *ob = info.object;
 
     /* Use evaluated version to get strokes with modifiers. */
-    const Object *ob_eval = DEG_get_evaluated(context_.depsgraph, ob);
-    BLI_assert(ob_eval->type == OB_GREASE_PENCIL);
-    const GreasePencil *grease_pencil_eval = id_cast<const GreasePencil *>(ob_eval->data);
+    const Object &ob_eval = *DEG_get_evaluated(context_.depsgraph, ob);
+    BLI_assert(ob_eval.type == OB_GREASE_PENCIL);
+    const GreasePencil &grease_pencil_eval = *id_cast<const GreasePencil *>(ob_eval.data);
 
-    for (const bke::greasepencil::Layer *layer : grease_pencil_eval->layers()) {
+    for (const bke::greasepencil::Layer *layer : grease_pencil_eval.layers()) {
       if (!layer->is_visible()) {
         continue;
       }
-      const Drawing *drawing = grease_pencil_eval->get_drawing_at(*layer, frame_number);
+      const Drawing *drawing = grease_pencil_eval.get_drawing_at(*layer, frame_number);
       if (drawing == nullptr) {
         continue;
       }
@@ -155,10 +155,10 @@ void PDFExporter::export_grease_pencil_objects(const int frame_number)
         export_drawing.strokes_for_write() = geometry::resample_to_evaluated(curves,
                                                                              non_poly_selection);
         export_drawing.tag_topology_changed();
-        export_grease_pencil_layer(*ob_eval, *layer, export_drawing);
+        export_grease_pencil_layer(ob_eval, *layer, export_drawing);
       }
       else {
-        export_grease_pencil_layer(*ob_eval, *layer, *drawing);
+        export_grease_pencil_layer(ob_eval, *layer, *drawing);
       }
     }
   }
@@ -217,7 +217,7 @@ bool PDFExporter::create_document()
 constexpr double meter_to_inches_factor = 1000.0 / 25.4;
 constexpr double default_pdf_ppi = 72.0;
 
-bool PDFExporter::add_page(Scene &scene)
+bool PDFExporter::add_page(const Scene &scene)
 {
   page_ = HPDF_AddPage(pdf_);
   if (!page_) {
@@ -227,7 +227,7 @@ bool PDFExporter::add_page(Scene &scene)
 
   /* Pixels per meter. */
   double2 ppm;
-  BKE_scene_ppm_get(&scene.r, ppm);
+  BKE_scene_ppm_get(scene.r, ppm);
 
   /* Covert pixels per meter to pixels per inch. */
   double2 ppi = ppm / meter_to_inches_factor;

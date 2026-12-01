@@ -52,7 +52,7 @@ static void node_geo_exec(GeoNodeExecParams params)
 static void node_register()
 {
   static bke::bNodeType ntype;
-  geo_node_type_base(&ntype, "GeometryNodePointsSetType"_ustr);
+  geo_node_type_base(ntype, "GeometryNodePointsSetType"_ustr);
   ntype.ui_name = "Set Point Cloud Type";
   ntype.ui_description = "Change the type of point cloud";
   ntype.nclass = NODE_CLASS_GEOMETRY;

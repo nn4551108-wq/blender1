@@ -74,7 +74,7 @@ static void test_compute_indirect()
                                                 GPU_TEXTURE_USAGE_GENERAL,
                                                 nullptr);
   EXPECT_NE(texture, nullptr);
-  GPU_texture_clear(texture, GPU_DATA_FLOAT, float4(0.0f));
+  GPU_texture_clear(*texture, GPU_DATA_FLOAT, float4(0.0f));
 
   GPU_shader_bind(shader);
   GPU_texture_image_bind(texture, GPU_shader_get_sampler_binding(shader, "img_output"));

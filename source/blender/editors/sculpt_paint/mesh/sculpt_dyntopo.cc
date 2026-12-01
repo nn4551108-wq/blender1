@@ -47,7 +47,7 @@ namespace blender::ed::sculpt_paint::dyntopo {
 void triangulate(BMesh *bm)
 {
   if (bm->totloop != bm->totface * 3) {
-    BM_mesh_triangulate(bm,
+    BM_mesh_triangulate(*bm,
                         MOD_TRIANGULATE_QUAD_BEAUTY,
                         MOD_TRIANGULATE_NGON_EARCLIP,
                         4,
@@ -65,15 +65,15 @@ void enable_ex(Main &bmain, Depsgraph &depsgraph, Object &ob)
   const BMAllocTemplate allocsize = BMALLOC_TEMPLATE_FROM_ME(mesh);
 
   BKE_sculptsession_free_pbvh(ob);
-  BKE_sculptsession_free_deformMats(&ss);
+  BKE_sculptsession_free_deformMats(ss);
 
   /* Dynamic topology doesn't ensure selection state is valid, so remove #36280. */
-  BKE_mesh_mselect_clear(mesh);
+  BKE_mesh_mselect_clear(*mesh);
 
   /* Create triangles-only BMesh. */
   BMeshCreateParams create_params{};
   create_params.use_toolflags = false;
-  ss.bm = BM_mesh_create(&allocsize, &create_params);
+  ss.bm = &BM_mesh_create(allocsize, create_params);
 
   BMeshFromMeshParams convert_params{};
   convert_params.calc_face_normal = true;
@@ -83,18 +83,18 @@ void enable_ex(Main &bmain, Depsgraph &depsgraph, Object &ob)
   BM_mesh_bm_from_me(ss.bm, mesh, &convert_params);
   triangulate(ss.bm);
 
-  BM_data_layer_ensure_named(ss.bm, &ss.bm->vdata, CD_PROP_FLOAT, ".sculpt_mask");
+  BM_data_layer_ensure_named(ss.bm, ss.bm->vdata, CD_PROP_FLOAT, ".sculpt_mask");
 
   /* Make sure the data for existing faces are initialized. */
   if (mesh->faces_num != ss.bm->totface) {
-    BM_mesh_normals_update(ss.bm);
+    BM_mesh_normals_update(*ss.bm);
   }
 
   /* Enable dynamic topology. */
   mesh->flag |= ME_SCULPT_DYNAMIC_TOPOLOGY;
 
   /* Enable logging for undo/redo. */
-  ss.bm_log = BM_log_create(ss.bm);
+  ss.bm_log = &BM_log_create(*ss.bm);
 
   /* Update dependency graph, so modifiers that depend on dyntopo being enabled
    * are re-evaluated and the #bke::pbvh::Tree is re-created. */
@@ -112,37 +112,37 @@ static void disable(
     Main &bmain, Depsgraph &depsgraph, Scene &scene, Object &ob, undo::StepData *undo_step)
 {
   SculptSession &ss = *ob.runtime->sculpt_session;
-  Mesh *mesh = id_cast<Mesh *>(ob.data);
+  Mesh &mesh = *id_cast<Mesh *>(ob.data);
 
   if (BMesh *bm = ss.bm) {
-    BM_data_layer_free_named(bm, &bm->vdata, ".sculpt_dyntopo_node_id_vertex");
-    BM_data_layer_free_named(bm, &bm->pdata, ".sculpt_dyntopo_node_id_face");
+    BM_data_layer_free_named(bm, bm->vdata, ".sculpt_dyntopo_node_id_vertex");
+    BM_data_layer_free_named(bm, bm->pdata, ".sculpt_dyntopo_node_id_face");
   }
 
   BKE_sculptsession_free_pbvh(ob);
 
   if (undo_step) {
-    undo::restore_from_bmesh_enter_geometry(*undo_step, *mesh);
+    undo::restore_from_bmesh_enter_geometry(*undo_step, mesh);
   }
   else {
     BKE_sculptsession_bm_to_me(&ob);
   }
 
   /* Clear data. */
-  mesh->flag &= ~ME_SCULPT_DYNAMIC_TOPOLOGY;
+  mesh.flag &= ~ME_SCULPT_DYNAMIC_TOPOLOGY;
 
   /* Typically valid but with global-undo they can be nullptr, see: #36234. */
   if (ss.bm) {
-    BM_mesh_free(ss.bm);
+    BM_mesh_free(*ss.bm);
     ss.bm = nullptr;
   }
   if (ss.bm_log) {
-    BM_log_free(ss.bm_log);
+    BM_log_free(*ss.bm_log);
     ss.bm_log = nullptr;
   }
 
-  BKE_particlesystem_reset_all(&ob);
-  BKE_ptcache_object_reset(&scene, &ob, PTCACHE_RESET_OUTDATED);
+  BKE_particlesystem_reset_all(ob);
+  BKE_ptcache_object_reset(scene, ob, PTCACHE_RESET_OUTDATED);
 
   /* Update dependency graph, so modifiers that depend on dyntopo being enabled
    * are re-evaluated and the #bke::pbvh::Tree is re-created. */
@@ -152,11 +152,11 @@ static void disable(
 
 void disable(bContext *C, undo::StepData *undo_step)
 {
-  Main *bmain = CTX_data_main(C);
-  Depsgraph *depsgraph = CTX_data_ensure_evaluated_depsgraph(C);
-  Scene *scene = CTX_data_scene(C);
-  Object *ob = CTX_data_active_object(C);
-  disable(*bmain, *depsgraph, *scene, *ob, undo_step);
+  Main &bmain = *CTX_data_main(C);
+  Depsgraph &depsgraph = *CTX_data_ensure_evaluated_depsgraph(C);
+  Scene &scene = *CTX_data_scene(C);
+  Object &ob = *CTX_data_active_object(C);
+  disable(bmain, depsgraph, scene, ob, undo_step);
 }
 
 void disable_with_undo(Main &bmain, Depsgraph &depsgraph, Scene &scene, Object &ob)
@@ -179,7 +179,7 @@ void disable_with_undo(Main &bmain, Depsgraph &depsgraph, Scene &scene, Object &
 
 static void enable_with_undo(Main &bmain, Depsgraph &depsgraph, const Scene &scene, Object &ob)
 {
-  SculptSession &ss = *ob.runtime->sculpt_session;
+  const SculptSession &ss = *ob.runtime->sculpt_session;
   if (ss.bm == nullptr) {
     /* May be false in background mode. */
     const bool use_undo = G.background ? (ED_undo_stack_get() != nullptr) : true;
@@ -200,7 +200,7 @@ static wmOperatorStatus sculpt_dynamic_topology_toggle_exec(bContext *C, wmOpera
   Depsgraph &depsgraph = *CTX_data_ensure_evaluated_depsgraph(C);
   Scene &scene = *CTX_data_scene(C);
   Object &ob = *CTX_data_active_object(C);
-  SculptSession &ss = *ob.runtime->sculpt_session;
+  const SculptSession &ss = *ob.runtime->sculpt_session;
 
   WM_cursor_wait(true);
 
@@ -225,9 +225,9 @@ static bool dyntopo_supports_layer(const bke::AttributeIter &iter)
   return BM_attribute_stored_in_bmesh_builtin(iter.name);
 }
 
-WarnFlag check_attribute_warning(Scene &scene, Object &ob)
+WarnFlag check_attribute_warning(const Scene &scene, Object &ob)
 {
-  Mesh *mesh = id_cast<Mesh *>(ob.data);
+  const Mesh &mesh = *id_cast<Mesh *>(ob.data);
   SculptSession &ss = *ob.runtime->sculpt_session;
 
   WarnFlag flag = WarnFlag::OKAY;
@@ -235,7 +235,7 @@ WarnFlag check_attribute_warning(Scene &scene, Object &ob)
   BLI_assert(ss.bm == nullptr);
   UNUSED_VARS_NDEBUG(ss);
 
-  const bke::AttributeAccessor attributes = mesh->attributes();
+  const bke::AttributeAccessor attributes = mesh.attributes();
   attributes.foreach_attribute([&](const bke::AttributeIter &iter) {
     if (!dyntopo_supports_layer(iter)) {
       flag |= ATTRIBUTES;
@@ -244,12 +244,12 @@ WarnFlag check_attribute_warning(Scene &scene, Object &ob)
 
   {
     VirtualModifierData virtual_modifier_data;
-    ModifierData *md = BKE_modifiers_get_virtual_modifierlist(&ob, &virtual_modifier_data);
+    ModifierData *md = BKE_modifiers_get_virtual_modifierlist(ob, virtual_modifier_data);
 
     /* Exception for shape keys because we can edit those. */
     for (; md; md = md->next) {
       const ModifierTypeInfo *mti = BKE_modifier_get_info(md->type);
-      if (!BKE_modifier_is_enabled(&scene, md, eModifierMode_Realtime)) {
+      if (!BKE_modifier_is_enabled(&scene, *md, eModifierMode_Realtime)) {
         continue;
       }
 
@@ -268,10 +268,10 @@ static wmOperatorStatus sculpt_dynamic_topology_toggle_invoke(bContext *C,
                                                               const wmEvent * /*event*/)
 {
   Object &ob = *CTX_data_active_object(C);
-  SculptSession &ss = *ob.runtime->sculpt_session;
+  const SculptSession &ss = *ob.runtime->sculpt_session;
 
   if (!ss.bm) {
-    Scene &scene = *CTX_data_scene(C);
+    const Scene &scene = *CTX_data_scene(C);
     const WarnFlag flag = check_attribute_warning(scene, ob);
 
     if (flag & ATTRIBUTES) {
@@ -282,7 +282,7 @@ static wmOperatorStatus sculpt_dynamic_topology_toggle_invoke(bContext *C,
 
     if (flag & MODIFIER) {
       return WM_operator_confirm_ex(
-          C,
+          *C,
           op,
           RPT_("Generative Modifiers Detected!"),
           RPT_("Keeping the modifiers will increase polycount when returning to object mode"),

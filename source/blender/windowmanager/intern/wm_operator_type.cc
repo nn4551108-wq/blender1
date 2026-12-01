@@ -45,7 +45,7 @@ namespace blender {
 
 #define UNDOCUMENTED_OPERATOR_TIP N_("(undocumented operator)")
 
-static void wm_operatortype_free_macro(wmOperatorType *ot);
+static void wm_operatortype_free_macro(wmOperatorType &ot);
 
 /* -------------------------------------------------------------------- */
 /** \name Operator Type Registry
@@ -106,18 +106,18 @@ wmOperatorType *WM_operatortype_find(const char *idname, bool quiet)
 /** \name Operator Type Append
  * \{ */
 
-static wmOperatorType *wm_operatortype_append__begin()
+static wmOperatorType &wm_operatortype_append__begin()
 {
-  wmOperatorType *ot = MEM_new<wmOperatorType>(__func__);
+  wmOperatorType &ot = *MEM_new<wmOperatorType>(__func__);
 
   BLI_assert(ot_prop_basic_count == -1);
 
-  ot->srna = RNA_def_struct_ptr(&RNA_blender_rna_get(), "", RNA_OperatorProperties);
-  RNA_def_struct_property_tags(ot->srna, rna_enum_operator_property_tag_items);
+  ot.srna = RNA_def_struct_ptr(RNA_blender_rna_get(), "", RNA_OperatorProperties);
+  RNA_def_struct_property_tags(*ot.srna, rna_enum_operator_property_tag_items);
   /* Set the default i18n context now, so that opfunc can redefine it if needed! */
-  RNA_def_struct_translation_context(ot->srna, BLT_I18NCONTEXT_OPERATOR_DEFAULT);
-  ot->translation_context = BLT_I18NCONTEXT_OPERATOR_DEFAULT;
-  ot->cursor_pending = WM_CURSOR_PICK_AREA;
+  RNA_def_struct_translation_context(*ot.srna, BLT_I18NCONTEXT_OPERATOR_DEFAULT);
+  ot.translation_context = BLT_I18NCONTEXT_OPERATOR_DEFAULT;
+  ot.cursor_pending = WM_CURSOR_PICK_AREA;
 
   return ot;
 }
@@ -129,12 +129,12 @@ static void wm_operatortype_append__end(wmOperatorType *ot)
   BLI_assert((ot->description == nullptr) || (ot->description[0]));
 
   /* Allow calling _begin without _end in operatortype creation. */
-  WM_operatortype_props_advanced_end(ot);
+  WM_operatortype_props_advanced_end(*ot);
 
   /* XXX All ops should have a description but for now allow them not to. */
   RNA_def_struct_ui_text(
-      ot->srna, ot->name, ot->description ? ot->description : UNDOCUMENTED_OPERATOR_TIP);
-  RNA_def_struct_identifier(&RNA_blender_rna_get(), ot->srna, ot->idname);
+      *ot->srna, ot->name, ot->description ? ot->description : UNDOCUMENTED_OPERATOR_TIP);
+  RNA_def_struct_identifier(RNA_blender_rna_get(), ot->srna, ot->idname);
 
   BLI_assert(WM_operator_bl_idname_is_valid(ot->idname));
   get_operators_map().add_new(ot);
@@ -151,14 +151,14 @@ static void wm_operatortype_append__end(wmOperatorType *ot)
 
 void WM_operatortype_append(void (*opfunc)(wmOperatorType *))
 {
-  wmOperatorType *ot = wm_operatortype_append__begin();
+  wmOperatorType *ot = &wm_operatortype_append__begin();
   opfunc(ot);
   wm_operatortype_append__end(ot);
 }
 
 void WM_operatortype_append_ptr(void (*opfunc)(wmOperatorType *, void *), void *userdata)
 {
-  wmOperatorType *ot = wm_operatortype_append__begin();
+  wmOperatorType *ot = &wm_operatortype_append__begin();
   opfunc(ot, userdata);
   wm_operatortype_append__end(ot);
 }
@@ -178,17 +178,17 @@ void WM_operatortype_remove_ptr(wmOperatorType *ot)
    * properties may have had a python type representation created. This needs to be dereferenced
    * manually here, as other #bpy_class_free (which is part of the unregistering code for runtime
    * operators) will not be able to handle it. */
-  BPY_free_srna_pytype(ot->srna);
+  BPY_free_srna_pytype(*ot->srna);
 #endif
 
-  RNA_struct_free(&RNA_blender_rna_get(), ot->srna);
+  RNA_struct_free(RNA_blender_rna_get(), *ot->srna);
 
   if (ot->last_properties) {
     IDP_FreeProperty(ot->last_properties);
   }
 
   if (ot->macro.first()) {
-    wm_operatortype_free_macro(ot);
+    wm_operatortype_free_macro(*ot);
   }
 
   get_operators_map().remove(ot);
@@ -211,41 +211,41 @@ bool WM_operatortype_remove(const char *idname)
   return true;
 }
 
-static void operatortype_ghash_free_cb(wmOperatorType *ot)
+static void operatortype_ghash_free_cb(wmOperatorType &ot)
 {
-  if (ot->last_properties) {
-    IDP_FreeProperty(ot->last_properties);
+  if (ot.last_properties) {
+    IDP_FreeProperty(ot.last_properties);
   }
 
-  if (ot->macro.first()) {
+  if (ot.macro.first()) {
     wm_operatortype_free_macro(ot);
   }
 
-  if (ot->rna_ext.srna) {
+  if (ot.rna_ext.srna) {
     /* A Python operator, allocates its own string. */
-    MEM_delete(ot->idname);
+    MEM_delete(ot.idname);
   }
 
-  MEM_delete(ot);
+  MEM_delete(&ot);
 }
 
 void wm_operatortype_free()
 {
   for (wmOperatorType *ot : get_operators_map()) {
-    operatortype_ghash_free_cb(ot);
+    operatortype_ghash_free_cb(*ot);
   }
   get_operators_map().clear();
 }
 
-void WM_operatortype_props_advanced_begin(wmOperatorType *ot)
+void WM_operatortype_props_advanced_begin(wmOperatorType &ot)
 {
   if (ot_prop_basic_count == -1) {
     /* Don't do anything if _begin was called before, but not _end. */
-    ot_prop_basic_count = RNA_struct_count_properties(ot->srna);
+    ot_prop_basic_count = RNA_struct_count_properties(ot.srna);
   }
 }
 
-void WM_operatortype_props_advanced_end(wmOperatorType *ot)
+void WM_operatortype_props_advanced_end(wmOperatorType &ot)
 {
   int counter = 0;
 
@@ -305,16 +305,16 @@ struct MacroData {
   wmOperatorStatus retval;
 };
 
-static void wm_macro_start(wmOperator *op)
+static void wm_macro_start(wmOperator &op)
 {
-  if (op->customdata == nullptr) {
-    op->customdata = MEM_new_zeroed<MacroData>("MacroData");
+  if (op.customdata == nullptr) {
+    op.customdata = MEM_new_zeroed<MacroData>("MacroData");
   }
 }
 
-static wmOperatorStatus wm_macro_end(wmOperator *op, wmOperatorStatus retval)
+static wmOperatorStatus wm_macro_end(wmOperator &op, wmOperatorStatus retval)
 {
-  MacroData *md = static_cast<MacroData *>(op->customdata);
+  const MacroData *md = static_cast<MacroData *>(op.customdata);
 
   if (retval & (OPERATOR_CANCELLED | OPERATOR_INTERFACE)) {
     if (md && (md->retval & OPERATOR_FINISHED)) {
@@ -327,7 +327,7 @@ static wmOperatorStatus wm_macro_end(wmOperator *op, wmOperatorStatus retval)
   if (retval & (OPERATOR_FINISHED | OPERATOR_CANCELLED)) {
     if (md) {
       MEM_delete(md);
-      op->customdata = nullptr;
+      op.customdata = nullptr;
     }
   }
 
@@ -340,7 +340,7 @@ static wmOperatorStatus wm_macro_exec(bContext *C, wmOperator *op)
   wmOperatorStatus retval = OPERATOR_FINISHED;
   const eOperator_Flag op_inherited_flag = op->flag & (OP_IS_REPEAT | OP_IS_REPEAT_LAST);
 
-  wm_macro_start(op);
+  wm_macro_start(*op);
 
   for (wmOperator &opm : op->macro) {
     if (opm.type->exec == nullptr) {
@@ -355,24 +355,24 @@ static wmOperatorStatus wm_macro_exec(bContext *C, wmOperator *op)
     OPERATOR_RETVAL_CHECK(retval);
 
     if (retval & OPERATOR_FINISHED) {
-      MacroData *md = static_cast<MacroData *>(op->customdata);
-      md->retval = OPERATOR_FINISHED; /* Keep in mind that at least one operator finished. */
+      MacroData &md = *static_cast<MacroData *>(op->customdata);
+      md.retval = OPERATOR_FINISHED; /* Keep in mind that at least one operator finished. */
     }
     else {
       break; /* Operator didn't finish, end macro. */
     }
   }
 
-  return wm_macro_end(op, retval);
+  return wm_macro_end(*op, retval);
 }
 
 static wmOperatorStatus wm_macro_invoke_internal(bContext *C,
-                                                 wmOperator *op,
+                                                 wmOperator &op,
                                                  const wmEvent *event,
                                                  wmOperator *opm)
 {
   wmOperatorStatus retval = OPERATOR_FINISHED;
-  const eOperator_Flag op_inherited_flag = op->flag & (OP_IS_REPEAT | OP_IS_REPEAT_LAST);
+  const eOperator_Flag op_inherited_flag = op.flag & (OP_IS_REPEAT | OP_IS_REPEAT_LAST);
 
   /* Start from operator received as argument. */
   for (; opm; opm = opm->next) {
@@ -388,11 +388,11 @@ static wmOperatorStatus wm_macro_invoke_internal(bContext *C,
 
     OPERATOR_RETVAL_CHECK(retval);
 
-    BLI_movelisttolist(&op->reports->list, &opm->reports->list);
+    BLI_movelisttolist(&op.reports->list, &opm->reports->list);
 
     if (retval & OPERATOR_FINISHED) {
-      MacroData *md = static_cast<MacroData *>(op->customdata);
-      md->retval = OPERATOR_FINISHED; /* Keep in mind that at least one operator finished. */
+      MacroData &md = *static_cast<MacroData *>(op.customdata);
+      md.retval = OPERATOR_FINISHED; /* Keep in mind that at least one operator finished. */
     }
     else {
       break; /* Operator didn't finish, end macro. */
@@ -404,8 +404,8 @@ static wmOperatorStatus wm_macro_invoke_internal(bContext *C,
 
 static wmOperatorStatus wm_macro_invoke(bContext *C, wmOperator *op, const wmEvent *event)
 {
-  wm_macro_start(op);
-  return wm_macro_invoke_internal(C, op, event, op->macro.first());
+  wm_macro_start(*op);
+  return wm_macro_invoke_internal(C, *op, event, op->macro.first());
 }
 
 static wmOperatorStatus wm_macro_modal(bContext *C, wmOperator *op, const wmEvent *event)
@@ -422,26 +422,26 @@ static wmOperatorStatus wm_macro_modal(bContext *C, wmOperator *op, const wmEven
 
     /* If we're halfway through using a tool and cancel it, clear the options, see: #37149. */
     if (retval & OPERATOR_CANCELLED) {
-      WM_operator_properties_clear(opm->ptr);
+      WM_operator_properties_clear(*opm->ptr);
     }
 
     /* If this one is done but it's not the last operator in the macro. */
     if ((retval & OPERATOR_FINISHED) && opm->next) {
-      MacroData *md = static_cast<MacroData *>(op->customdata);
+      MacroData &md = *static_cast<MacroData *>(op->customdata);
 
-      md->retval = OPERATOR_FINISHED; /* Keep in mind that at least one operator finished. */
+      md.retval = OPERATOR_FINISHED; /* Keep in mind that at least one operator finished. */
 
-      retval = wm_macro_invoke_internal(C, op, event, opm->next);
+      retval = wm_macro_invoke_internal(C, *op, event, opm->next);
 
       /* If new operator is modal and also added its own handler. */
       if (retval & OPERATOR_RUNNING_MODAL && op->opm != opm) {
-        wmWindow *win = CTX_wm_window(C);
+        wmWindow &win = *CTX_wm_window(*C);
         wmEventHandler_Op *handler;
 
         handler = static_cast<wmEventHandler_Op *>(
-            BLI_findptr(&win->runtime->modalhandlers, op, offsetof(wmEventHandler_Op, op)));
+            BLI_findptr(&win.runtime->modalhandlers, op, offsetof(wmEventHandler_Op, op)));
         if (handler) {
-          BLI_remlink(&win->runtime->modalhandlers, handler);
+          BLI_remlink(&win.runtime->modalhandlers, handler);
           wm_event_free_handler(&handler->head);
         }
 
@@ -464,19 +464,19 @@ static wmOperatorStatus wm_macro_modal(bContext *C, wmOperator *op, const wmEven
           }
 
           if (wrap) {
-            ARegion *region = CTX_wm_region(C);
+            const ARegion *region = CTX_wm_region(*C);
             if (region) {
               wrap_region = &region->winrct;
             }
           }
 
-          WM_cursor_grab_enable(win, eWM_CursorWrapAxis(wrap), wrap_region, false);
+          WM_cursor_grab_enable(&win, eWM_CursorWrapAxis(wrap), wrap_region, false);
         }
       }
     }
   }
 
-  return wm_macro_end(op, retval);
+  return wm_macro_end(*op, retval);
 }
 
 static void wm_macro_cancel(bContext *C, wmOperator *op)
@@ -486,7 +486,7 @@ static void wm_macro_cancel(bContext *C, wmOperator *op)
     op->opm->type->cancel(C, op->opm);
   }
 
-  wm_macro_end(op, OPERATOR_CANCELLED);
+  wm_macro_end(*op, OPERATOR_CANCELLED);
 }
 
 wmOperatorType *WM_operatortype_append_macro(const char *idname,
@@ -503,7 +503,7 @@ wmOperatorType *WM_operatortype_append_macro(const char *idname,
   }
 
   ot = MEM_new<wmOperatorType>(__func__);
-  ot->srna = RNA_def_struct_ptr(&RNA_blender_rna_get(), "", RNA_OperatorProperties);
+  ot->srna = RNA_def_struct_ptr(RNA_blender_rna_get(), "", RNA_OperatorProperties);
 
   ot->idname = idname;
   ot->name = name;
@@ -520,12 +520,12 @@ wmOperatorType *WM_operatortype_append_macro(const char *idname,
   BLI_assert((ot->description == nullptr) || (ot->description[0]));
 
   RNA_def_struct_ui_text(
-      ot->srna, ot->name, ot->description ? ot->description : UNDOCUMENTED_OPERATOR_TIP);
-  RNA_def_struct_identifier(&RNA_blender_rna_get(), ot->srna, ot->idname);
+      *ot->srna, ot->name, ot->description ? ot->description : UNDOCUMENTED_OPERATOR_TIP);
+  RNA_def_struct_identifier(RNA_blender_rna_get(), ot->srna, ot->idname);
   /* Use i18n context from rna_ext.srna if possible (py operators). */
-  i18n_context = ot->rna_ext.srna ? RNA_struct_translation_context(ot->rna_ext.srna) :
+  i18n_context = ot->rna_ext.srna ? RNA_struct_translation_context(*ot->rna_ext.srna) :
                                     BLT_I18NCONTEXT_OPERATOR_DEFAULT;
-  RNA_def_struct_translation_context(ot->srna, i18n_context);
+  RNA_def_struct_translation_context(*ot->srna, i18n_context);
   ot->translation_context = i18n_context;
 
   BLI_assert(WM_operator_bl_idname_is_valid(ot->idname));
@@ -540,7 +540,7 @@ void WM_operatortype_append_macro_ptr(void (*opfunc)(wmOperatorType *ot, void *u
   wmOperatorType *ot;
 
   ot = MEM_new<wmOperatorType>(__func__);
-  ot->srna = RNA_def_struct_ptr(&RNA_blender_rna_get(), "", RNA_OperatorProperties);
+  ot->srna = RNA_def_struct_ptr(RNA_blender_rna_get(), "", RNA_OperatorProperties);
 
   ot->flag = OPTYPE_MACRO;
   ot->exec = wm_macro_exec;
@@ -553,69 +553,69 @@ void WM_operatortype_append_macro_ptr(void (*opfunc)(wmOperatorType *ot, void *u
   BLI_assert((ot->description == nullptr) || (ot->description[0]));
 
   /* Set the default i18n context now, so that opfunc can redefine it if needed! */
-  RNA_def_struct_translation_context(ot->srna, BLT_I18NCONTEXT_OPERATOR_DEFAULT);
+  RNA_def_struct_translation_context(*ot->srna, BLT_I18NCONTEXT_OPERATOR_DEFAULT);
   ot->translation_context = BLT_I18NCONTEXT_OPERATOR_DEFAULT;
   opfunc(ot, userdata);
 
   RNA_def_struct_ui_text(
-      ot->srna, ot->name, ot->description ? ot->description : UNDOCUMENTED_OPERATOR_TIP);
-  RNA_def_struct_identifier(&RNA_blender_rna_get(), ot->srna, ot->idname);
+      *ot->srna, ot->name, ot->description ? ot->description : UNDOCUMENTED_OPERATOR_TIP);
+  RNA_def_struct_identifier(RNA_blender_rna_get(), ot->srna, ot->idname);
 
   BLI_assert(WM_operator_bl_idname_is_valid(ot->idname));
   get_operators_map().add_new(ot);
 }
 
-wmOperatorTypeMacro *WM_operatortype_macro_define(wmOperatorType *ot, const char *idname)
+wmOperatorTypeMacro &WM_operatortype_macro_define(wmOperatorType &ot, const char *idname)
 {
-  wmOperatorTypeMacro *otmacro = MEM_new<wmOperatorTypeMacro>("wmOperatorTypeMacro");
+  wmOperatorTypeMacro &otmacro = *MEM_new<wmOperatorTypeMacro>("wmOperatorTypeMacro");
 
-  STRNCPY_UTF8(otmacro->idname, idname);
+  STRNCPY_UTF8(otmacro.idname, idname);
 
   /* Do this on first use, since operator definitions might have been not done yet. */
-  WM_operator_properties_alloc(&(otmacro->ptr), &(otmacro->properties), idname);
-  WM_operator_properties_sanitize(otmacro->ptr, true);
+  WM_operator_properties_alloc(&(otmacro.ptr), &(otmacro.properties), idname);
+  WM_operator_properties_sanitize(otmacro.ptr, true);
 
-  BLI_addtail(&ot->macro, otmacro);
+  BLI_addtail(&ot.macro, &otmacro);
 
   /* Operator should always be found but in the event its not. don't segfault. */
   if (wmOperatorType *otsub = WM_operatortype_find(idname, false)) {
-    RNA_def_pointer_runtime(ot->srna, otsub->idname, otsub->srna, otsub->name, otsub->description);
+    RNA_def_pointer_runtime(ot.srna, otsub->idname, *otsub->srna, otsub->name, otsub->description);
   }
 
   return otmacro;
 }
 
-static void wm_operatortype_free_macro(wmOperatorType *ot)
+static void wm_operatortype_free_macro(wmOperatorType &ot)
 {
-  for (wmOperatorTypeMacro &otmacro : ot->macro) {
+  for (wmOperatorTypeMacro &otmacro : ot.macro) {
     if (otmacro.ptr) {
-      WM_operator_properties_free(otmacro.ptr);
+      WM_operator_properties_free(*otmacro.ptr);
       MEM_delete(otmacro.ptr);
     }
   }
-  ot->macro.free_no_destruct();
+  ot.macro.free_no_destruct();
 }
 
-std::string WM_operatortype_name(wmOperatorType *ot, PointerRNA *properties)
+std::string WM_operatortype_name(wmOperatorType &ot, PointerRNA *properties)
 {
   std::string name;
-  if (ot->get_name && properties) {
-    name = ot->get_name(ot, properties);
+  if (ot.get_name && properties) {
+    name = ot.get_name(ot, properties);
   }
 
-  return name.empty() ? std::string(RNA_struct_ui_name(ot->srna)) : name;
+  return name.empty() ? std::string(RNA_struct_ui_name(*ot.srna)) : name;
 }
 
-std::string WM_operatortype_description(bContext *C, wmOperatorType *ot, PointerRNA *properties)
+std::string WM_operatortype_description(bContext *C, wmOperatorType &ot, PointerRNA *properties)
 {
-  if (ot->get_description && properties) {
-    std::string description = ot->get_description(C, ot, properties);
+  if (ot.get_description && properties) {
+    std::string description = ot.get_description(C, ot, properties);
     if (!description.empty()) {
       return description;
     }
   }
 
-  const char *info = RNA_struct_ui_description(ot->srna);
+  const char *info = RNA_struct_ui_description(*ot.srna);
   if (info && info[0]) {
     return info;
   }
@@ -623,7 +623,7 @@ std::string WM_operatortype_description(bContext *C, wmOperatorType *ot, Pointer
 }
 
 std::string WM_operatortype_description_or_name(bContext *C,
-                                                wmOperatorType *ot,
+                                                wmOperatorType &ot,
                                                 PointerRNA *properties)
 {
   std::string text = WM_operatortype_description(C, ot, properties);
@@ -636,7 +636,7 @@ std::string WM_operatortype_description_or_name(bContext *C,
   return text;
 }
 
-bool WM_operator_depends_on_cursor(bContext &C, wmOperatorType &ot, PointerRNA *properties)
+bool WM_operator_depends_on_cursor(const bContext &C, wmOperatorType &ot, PointerRNA *properties)
 {
   if (ot.flag & OPTYPE_DEPENDS_ON_CURSOR) {
     return true;

@@ -51,8 +51,8 @@ struct DepsgraphEvalState;
 
 void deg_task_run_func(TaskPool *pool, void *taskdata);
 
-void schedule_children(DepsgraphEvalState *state,
-                       OperationNode *node,
+void schedule_children(DepsgraphEvalState &state,
+                       const OperationNode &node,
                        FunctionRef<void(OperationNode *node)> schedule_fn);
 
 /* Denotes which part of dependency graph is being evaluated. */
@@ -83,78 +83,78 @@ struct DepsgraphEvalState {
   bool need_single_thread_pass = false;
 };
 
-void evaluate_node(const DepsgraphEvalState *state, OperationNode *operation_node)
+void evaluate_node(const DepsgraphEvalState &state, OperationNode &operation_node)
 {
-  blender::Depsgraph *depsgraph = reinterpret_cast<blender::Depsgraph *>(state->graph);
+  blender::Depsgraph *depsgraph = reinterpret_cast<blender::Depsgraph *>(state.graph);
 
   /* Sanity checks. */
-  BLI_assert_msg(!operation_node->is_noop(), "NOOP nodes should not actually be scheduled");
+  BLI_assert_msg(!operation_node.is_noop(), "NOOP nodes should not actually be scheduled");
   /* Perform operation. */
-  if (state->do_stats) {
+  if (state.do_stats) {
     const double start_time = BLI_time_now_seconds();
-    operation_node->evaluate(depsgraph);
-    operation_node->stats.current_time += BLI_time_now_seconds() - start_time;
+    operation_node.evaluate(depsgraph);
+    operation_node.stats.current_time += BLI_time_now_seconds() - start_time;
   }
   else {
-    operation_node->evaluate(depsgraph);
+    operation_node.evaluate(depsgraph);
   }
 
   /* Clear the flag early on, allowing partial updates without re-evaluating the same node multiple
    * times.
    * This is a thread-safe modification as the node's flags are only read for a non-scheduled nodes
    * and this node has been scheduled. */
-  operation_node->flag &= ~DEPSOP_FLAG_CLEAR_ON_EVAL;
+  operation_node.flag &= ~DEPSOP_FLAG_CLEAR_ON_EVAL;
 }
 
 void deg_task_run_func(TaskPool *pool, void *taskdata)
 {
-  void *userdata_v = BLI_task_pool_user_data(pool);
-  DepsgraphEvalState *state = static_cast<DepsgraphEvalState *>(userdata_v);
+  void *userdata_v = BLI_task_pool_user_data(*pool);
+  DepsgraphEvalState &state = *static_cast<DepsgraphEvalState *>(userdata_v);
 
   /* Evaluate node. */
-  OperationNode *operation_node = reinterpret_cast<OperationNode *>(taskdata);
+  OperationNode &operation_node = *reinterpret_cast<OperationNode *>(taskdata);
   evaluate_node(state, operation_node);
 
   /* Schedule children. */
   schedule_children(state, operation_node, [&](OperationNode *node) {
-    BLI_task_pool_push(pool, deg_task_run_func, node, false, nullptr);
+    BLI_task_pool_push(*pool, deg_task_run_func, node, false, nullptr);
   });
 }
 
-bool check_operation_node_visible(const DepsgraphEvalState *state, OperationNode *op_node)
+bool check_operation_node_visible(const DepsgraphEvalState &state, const OperationNode &op_node)
 {
-  const ComponentNode *comp_node = op_node->owner;
+  const ComponentNode &comp_node = *op_node.owner;
   /* Special case for copy-on-eval component: it is to be always evaluated, to keep copied
    * "database" in a consistent state. */
-  if (comp_node->type == NodeType::COPY_ON_EVAL) {
+  if (comp_node.type == NodeType::COPY_ON_EVAL) {
     return true;
   }
 
   /* Special case for dynamic visibility pass: the actual visibility is not yet known, so limit to
    * only operations which affects visibility. */
-  if (state->stage == EvaluationStage::DYNAMIC_VISIBILITY) {
-    return op_node->flag & OperationFlag::DEPSOP_FLAG_AFFECTS_VISIBILITY;
+  if (state.stage == EvaluationStage::DYNAMIC_VISIBILITY) {
+    return op_node.flag & OperationFlag::DEPSOP_FLAG_AFFECTS_VISIBILITY;
   }
 
-  return comp_node->affects_visible_id;
+  return comp_node.affects_visible_id;
 }
 
-void calculate_pending_parents_for_node(const DepsgraphEvalState *state, OperationNode *node)
+void calculate_pending_parents_for_node(const DepsgraphEvalState &state, OperationNode &node)
 {
   /* Update counters, applies for both visible and invisible IDs. */
-  node->num_links_pending = 0;
-  node->scheduled = false;
+  node.num_links_pending = 0;
+  node.scheduled = false;
   /* Invisible IDs requires no pending operations. */
   if (!check_operation_node_visible(state, node)) {
     return;
   }
   /* No need to bother with anything if node is not tagged for update. */
-  if ((node->flag & DEPSOP_FLAG_NEEDS_UPDATE) == 0) {
+  if ((node.flag & DEPSOP_FLAG_NEEDS_UPDATE) == 0) {
     return;
   }
-  for (Relation *rel : node->inlinks) {
+  for (Relation *rel : node.inlinks) {
     if (rel->from->type == NodeType::OPERATION && (rel->flag & RELATION_FLAG_CYCLIC) == 0) {
-      OperationNode *from = static_cast<OperationNode *>(rel->from);
+      const OperationNode &from = *static_cast<OperationNode *>(rel->from);
       /* TODO(sergey): This is how old layer system was checking for the
        * calculation, but how is it possible that visible object depends
        * on an invisible? This is something what is prohibited after
@@ -163,65 +163,65 @@ void calculate_pending_parents_for_node(const DepsgraphEvalState *state, Operati
         continue;
       }
       /* No need to wait for operation which is up to date. */
-      if ((from->flag & DEPSOP_FLAG_NEEDS_UPDATE) == 0) {
+      if ((from.flag & DEPSOP_FLAG_NEEDS_UPDATE) == 0) {
         continue;
       }
-      ++node->num_links_pending;
+      ++node.num_links_pending;
     }
   }
 }
 
-void calculate_pending_parents_if_needed(DepsgraphEvalState *state)
+void calculate_pending_parents_if_needed(DepsgraphEvalState &state)
 {
-  if (!state->need_update_pending_parents) {
+  if (!state.need_update_pending_parents) {
     return;
   }
 
-  for (OperationNode *node : state->graph->operations) {
-    calculate_pending_parents_for_node(state, node);
+  for (OperationNode *node : state.graph->operations) {
+    calculate_pending_parents_for_node(state, *node);
   }
 
-  state->need_update_pending_parents = false;
+  state.need_update_pending_parents = false;
 }
 
-void initialize_execution(DepsgraphEvalState *state, Depsgraph *graph)
+void initialize_execution(const DepsgraphEvalState &state, const Depsgraph &graph)
 {
   /* Clear tags and other things which needs to be clear. */
-  if (state->do_stats) {
-    for (OperationNode *node : graph->operations) {
+  if (state.do_stats) {
+    for (OperationNode *node : graph.operations) {
       node->stats.reset_current();
     }
   }
 }
 
-bool is_metaball_object_operation(const OperationNode *operation_node)
+bool is_metaball_object_operation(const OperationNode &operation_node)
 {
-  const ComponentNode *component_node = operation_node->owner;
-  const IDNode *id_node = component_node->owner;
+  const ComponentNode &component_node = *operation_node.owner;
+  const IDNode &id_node = *component_node.owner;
   /* This runs after the COPY_ON_EVAL stage which creates id_cow. */
-  BLI_assert(id_node->id_cow);
-  if (GS(id_node->id_cow->name) != ID_OB) {
+  BLI_assert(id_node.id_cow);
+  if (GS(id_node.id_cow->name) != ID_OB) {
     return false;
   }
-  const Object *object = reinterpret_cast<const Object *>(id_node->id_cow);
-  return object->type == OB_MBALL;
+  const Object &object = *reinterpret_cast<const Object *>(id_node.id_cow);
+  return object.type == OB_MBALL;
 }
 
 /* Simulation modifiers with sub-frames (fluid domain, dynamic paint canvas) perform direct updates
  * of other objects, which can cause race conditions over certain data (#115636). Unless and until
  * sub-steps are fully supported in depsgraph evaluation such objects must use single-threaded
  * evaluation. */
-bool is_modifier_subframe_operation(const OperationNode *operation_node)
+bool is_modifier_subframe_operation(const OperationNode &operation_node)
 {
-  const ComponentNode *component_node = operation_node->owner;
-  const IDNode *id_node = component_node->owner;
+  const ComponentNode &component_node = *operation_node.owner;
+  const IDNode &id_node = *component_node.owner;
   /* This runs after the COPY_ON_EVAL stage which creates id_cow. */
-  BLI_assert(id_node->id_cow);
-  if (GS(id_node->id_cow->name) != ID_OB) {
+  BLI_assert(id_node.id_cow);
+  if (GS(id_node.id_cow->name) != ID_OB) {
     return false;
   }
-  const Object *object = reinterpret_cast<const Object *>(id_node->id_cow);
-  for (const ModifierData &md : object->modifiers) {
+  const Object &object = *reinterpret_cast<const Object *>(id_node.id_cow);
+  for (const ModifierData &md : object.modifiers) {
     if (md.type == eModifierType_Fluid) {
       const auto &fmd = reinterpret_cast<const FluidModifierData &>(md);
       if (fmd.type == MOD_FLUID_TYPE_DOMAIN) {
@@ -238,24 +238,24 @@ bool is_modifier_subframe_operation(const OperationNode *operation_node)
   return false;
 }
 
-bool need_evaluate_operation_at_stage(DepsgraphEvalState *state,
-                                      const OperationNode *operation_node)
+bool need_evaluate_operation_at_stage(DepsgraphEvalState &state,
+                                      const OperationNode &operation_node)
 {
-  const ComponentNode *component_node = operation_node->owner;
-  switch (state->stage) {
+  const ComponentNode *component_node = operation_node.owner;
+  switch (state.stage) {
     case EvaluationStage::COPY_ON_EVAL:
       return (component_node->type == NodeType::COPY_ON_EVAL);
 
     case EvaluationStage::DYNAMIC_VISIBILITY:
-      return operation_node->flag & OperationFlag::DEPSOP_FLAG_AFFECTS_VISIBILITY;
+      return operation_node.flag & OperationFlag::DEPSOP_FLAG_AFFECTS_VISIBILITY;
 
     case EvaluationStage::THREADED_EVALUATION:
       if (is_metaball_object_operation(operation_node)) {
-        state->need_single_thread_pass = true;
+        state.need_single_thread_pass = true;
         return false;
       }
       if (is_modifier_subframe_operation(operation_node)) {
-        state->need_single_thread_pass = true;
+        state.need_single_thread_pass = true;
         return false;
       }
       return true;
@@ -271,8 +271,8 @@ bool need_evaluate_operation_at_stage(DepsgraphEvalState *state,
  *   dec_parents: Decrement pending parents count, true when child nodes are
  *                scheduled after a task has been completed.
  */
-void schedule_node(DepsgraphEvalState *state,
-                   OperationNode *node,
+void schedule_node(DepsgraphEvalState &state,
+                   OperationNode &node,
                    bool dec_parents,
                    const FunctionRef<void(OperationNode *node)> schedule_fn)
 {
@@ -282,18 +282,18 @@ void schedule_node(DepsgraphEvalState *state,
   }
   /* No need to schedule operations which are not tagged for update, they are
    * considered to be up to date. */
-  if ((node->flag & DEPSOP_FLAG_NEEDS_UPDATE) == 0) {
+  if ((node.flag & DEPSOP_FLAG_NEEDS_UPDATE) == 0) {
     return;
   }
   /* TODO(sergey): This is not strictly speaking safe to read
    * num_links_pending. */
   if (dec_parents) {
-    BLI_assert(node->num_links_pending > 0);
-    std::atomic_ref(node->num_links_pending).fetch_sub(1);
+    BLI_assert(node.num_links_pending > 0);
+    std::atomic_ref(node.num_links_pending).fetch_sub(1);
   }
   /* Cal not schedule operation while its dependencies are not yet
    * evaluated. */
-  if (node->num_links_pending != 0) {
+  if (node.num_links_pending != 0) {
     return;
   }
   /* During the copy-on-eval stage only schedule copy-on-eval nodes. */
@@ -301,39 +301,39 @@ void schedule_node(DepsgraphEvalState *state,
     return;
   }
   /* Actually schedule the node. */
-  const bool is_scheduled = std::atomic_ref(node->scheduled).exchange(true);
+  const bool is_scheduled = std::atomic_ref(node.scheduled).exchange(true);
   if (!is_scheduled) {
-    if (node->is_noop()) {
+    if (node.is_noop()) {
       /* Clear flags to avoid affecting subsequent update propagation.
        * For normal nodes these are cleared when it is evaluated. */
-      node->flag &= ~DEPSOP_FLAG_CLEAR_ON_EVAL;
+      node.flag &= ~DEPSOP_FLAG_CLEAR_ON_EVAL;
 
       /* skip NOOP node, schedule children right away */
       schedule_children(state, node, schedule_fn);
     }
     else {
       /* children are scheduled once this task is completed */
-      schedule_fn(node);
+      schedule_fn(&node);
     }
   }
 }
 
-void schedule_graph(DepsgraphEvalState *state,
+void schedule_graph(DepsgraphEvalState &state,
                     const FunctionRef<void(OperationNode *node)> schedule_fn)
 {
-  for (OperationNode *node : state->graph->operations) {
-    schedule_node(state, node, false, schedule_fn);
+  for (OperationNode *node : state.graph->operations) {
+    schedule_node(state, *node, false, schedule_fn);
   }
 }
 
-void schedule_children(DepsgraphEvalState *state,
-                       OperationNode *node,
+void schedule_children(DepsgraphEvalState &state,
+                       const OperationNode &node,
                        const FunctionRef<void(OperationNode *node)> schedule_fn)
 {
-  for (Relation *rel : node->outlinks) {
-    OperationNode *child = static_cast<OperationNode *>(rel->to);
-    BLI_assert(child->type == NodeType::OPERATION);
-    if (child->scheduled) {
+  for (Relation *rel : node.outlinks) {
+    OperationNode &child = *static_cast<OperationNode *>(rel->to);
+    BLI_assert(child.type == NodeType::OPERATION);
+    if (child.scheduled) {
       /* Happens when having cyclic dependencies. */
       continue;
     }
@@ -344,11 +344,11 @@ void schedule_children(DepsgraphEvalState *state,
 /* Evaluate given stage of the dependency graph evaluation using multiple threads.
  *
  * NOTE: Will assign the `state->stage` to the given stage. */
-void evaluate_graph_threaded_stage(DepsgraphEvalState *state,
-                                   TaskPool *task_pool,
+void evaluate_graph_threaded_stage(DepsgraphEvalState &state,
+                                   TaskPool &task_pool,
                                    const EvaluationStage stage)
 {
-  state->stage = stage;
+  state.stage = stage;
 
   calculate_pending_parents_if_needed(state);
 
@@ -359,17 +359,17 @@ void evaluate_graph_threaded_stage(DepsgraphEvalState *state,
 }
 
 /* Evaluate remaining operations of the dependency graph in a single threaded manner. */
-void evaluate_graph_single_threaded_if_needed(DepsgraphEvalState *state)
+void evaluate_graph_single_threaded_if_needed(DepsgraphEvalState &state)
 {
-  if (!state->need_single_thread_pass) {
+  if (!state.need_single_thread_pass) {
     return;
   }
 
-  BLI_assert(!state->need_update_pending_parents);
+  BLI_assert(!state.need_update_pending_parents);
 
-  state->stage = EvaluationStage::SINGLE_THREADED_WORKAROUND;
+  state.stage = EvaluationStage::SINGLE_THREADED_WORKAROUND;
 
-  GSQueue *evaluation_queue = BLI_gsqueue_new(sizeof(OperationNode *));
+  GSQueue &evaluation_queue = BLI_gsqueue_new(sizeof(OperationNode *));
   auto schedule_node_to_queue = [&](OperationNode *node) {
     BLI_gsqueue_push(evaluation_queue, &node);
   };
@@ -379,27 +379,27 @@ void evaluate_graph_single_threaded_if_needed(DepsgraphEvalState *state)
     OperationNode *operation_node;
     BLI_gsqueue_pop(evaluation_queue, &operation_node);
 
-    evaluate_node(state, operation_node);
-    schedule_children(state, operation_node, schedule_node_to_queue);
+    evaluate_node(state, *operation_node);
+    schedule_children(state, *operation_node, schedule_node_to_queue);
   }
 
   BLI_gsqueue_free(evaluation_queue);
 }
 
-void depsgraph_ensure_view_layer(Depsgraph *graph)
+void depsgraph_ensure_view_layer(const Depsgraph &graph)
 {
   /* We update evaluated scene in the following cases:
    * - It was not expanded yet.
    * - It was tagged for update of evaluated component.
    * This allows us to have proper view layer pointer. */
-  Scene *scene_cow = graph->scene_cow;
-  if (deg_eval_copy_is_expanded(&scene_cow->id) &&
-      (scene_cow->id.recalc & ID_RECALC_SYNC_TO_EVAL) == 0)
+  const Scene &scene_cow = *graph.scene_cow;
+  if (deg_eval_copy_is_expanded(scene_cow.id) &&
+      (scene_cow.id.recalc & ID_RECALC_SYNC_TO_EVAL) == 0)
   {
     return;
   }
 
-  const IDNode *scene_id_node = graph->find_id_node(&graph->scene->id);
+  const IDNode &scene_id_node = *graph.find_id_node(&graph.scene->id);
   deg_update_eval_copy_datablock(graph, scene_id_node);
 }
 
@@ -414,10 +414,10 @@ TaskPool *deg_evaluate_task_pool_create(DepsgraphEvalState *state)
 
 }  // namespace
 
-void deg_evaluate_on_refresh(Depsgraph *graph)
+void deg_evaluate_on_refresh(Depsgraph &graph)
 {
   /* Nothing to update, early out. */
-  if (graph->entry_tags.is_empty()) {
+  if (graph.entry_tags.is_empty()) {
     return;
   }
 
@@ -430,25 +430,25 @@ void deg_evaluate_on_refresh(Depsgraph *graph)
    * same running engine instances. This can happen when using a brute force update pattern (see
    * #135635). */
   static std::atomic<uint64_t> global_update_count = 0;
-  graph->update_count = global_update_count.fetch_add(1) + 1;
+  graph.update_count = global_update_count.fetch_add(1) + 1;
 
-  graph->debug.begin_graph_evaluation();
+  graph.debug.begin_graph_evaluation();
 
 #ifdef WITH_PYTHON
   /* Release the GIL so that Python drivers can be evaluated. See #91046. */
   BPy_BEGIN_ALLOW_THREADS;
 #endif
 
-  graph->is_evaluating = true;
+  graph.is_evaluating = true;
   depsgraph_ensure_view_layer(graph);
 
   /* Set up evaluation state. */
   DepsgraphEvalState state;
-  state.graph = graph;
-  state.do_stats = graph->debug.do_time_debug();
+  state.graph = &graph;
+  state.do_stats = graph.debug.do_time_debug();
 
   /* Prepare all nodes for evaluation. */
-  initialize_execution(&state, graph);
+  initialize_execution(state, graph);
 
   /* Evaluation happens in several incremental steps:
    *
@@ -467,16 +467,16 @@ void deg_evaluate_on_refresh(Depsgraph *graph)
    *
    * - Single-threaded pass of all remaining operations. */
 
-  TaskPool *task_pool = deg_evaluate_task_pool_create(&state);
+  TaskPool &task_pool = *deg_evaluate_task_pool_create(&state);
 
-  evaluate_graph_threaded_stage(&state, task_pool, EvaluationStage::COPY_ON_EVAL);
+  evaluate_graph_threaded_stage(state, task_pool, EvaluationStage::COPY_ON_EVAL);
 
-  if (graph->has_animated_visibility || graph->need_update_nodes_visibility) {
+  if (graph.has_animated_visibility || graph.need_update_nodes_visibility) {
     /* Update pending parents including only the ones which are affecting operations which are
      * affecting visibility. */
     state.need_update_pending_parents = true;
 
-    evaluate_graph_threaded_stage(&state, task_pool, EvaluationStage::DYNAMIC_VISIBILITY);
+    evaluate_graph_threaded_stage(state, task_pool, EvaluationStage::DYNAMIC_VISIBILITY);
 
     deg_graph_flush_visibility_flags_if_needed(graph);
 
@@ -488,11 +488,11 @@ void deg_evaluate_on_refresh(Depsgraph *graph)
     state.need_update_pending_parents = true;
   }
 
-  evaluate_graph_threaded_stage(&state, task_pool, EvaluationStage::THREADED_EVALUATION);
+  evaluate_graph_threaded_stage(state, task_pool, EvaluationStage::THREADED_EVALUATION);
 
-  BLI_task_pool_free(task_pool);
+  BLI_task_pool_free(&task_pool);
 
-  evaluate_graph_single_threaded_if_needed(&state);
+  evaluate_graph_single_threaded_if_needed(state);
 
   /* Finalize statistics gathering. This is because we only gather single
    * operation timing here, without aggregating anything to avoid any extra
@@ -503,13 +503,13 @@ void deg_evaluate_on_refresh(Depsgraph *graph)
 
   /* Clear any uncleared tags. */
   deg_graph_clear_tags(graph);
-  graph->is_evaluating = false;
+  graph.is_evaluating = false;
 
 #ifdef WITH_PYTHON
   BPy_END_ALLOW_THREADS;
 #endif
 
-  graph->debug.end_graph_evaluation();
+  graph.debug.end_graph_evaluation();
 }
 
 }  // namespace blender::deg

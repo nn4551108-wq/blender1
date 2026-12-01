@@ -29,7 +29,7 @@ struct OTIOImportParams {
   ReportList *reports = nullptr;
 };
 
-void OTIO_export(bContext *C, const OTIOExportParams &params);
-Scene *OTIO_import(bContext *C, const OTIOImportParams &params);
+void OTIO_export(const bContext *C, const OTIOExportParams &params);
+Scene *OTIO_import(const bContext *C, const OTIOImportParams &params);
 
 }  // namespace blender

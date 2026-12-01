@@ -65,154 +65,154 @@ bool BM_face_uvselect_test(const BMFace *f)
 /** \name UV Selection Connectivity Checks
  * \{ */
 
-bool BM_loop_vert_uvselect_check_other_loop_vert(BMLoop *l,
+bool BM_loop_vert_uvselect_check_other_loop_vert(BMLoop &l,
                                                  const char hflag,
                                                  const int cd_loop_uv_offset)
 {
   BLI_assert(ELEM(hflag, BM_ELEM_SELECT_UV, BM_ELEM_TAG));
-  BMVert *v = l->v;
-  BLI_assert(v->e);
+  BMVert &v = *l.v;
+  BLI_assert(v.e);
   const BMEdge *e_iter, *e_first;
-  e_iter = e_first = v->e;
+  e_iter = e_first = v.e;
   do {
     if (e_iter->l == nullptr) {
       continue;
     }
-    BMLoop *l_first = e_iter->l;
-    BMLoop *l_iter = l_first;
+    const BMLoop *l_first = e_iter->l;
+    const BMLoop *l_iter = l_first;
     do {
       if (BM_elem_flag_test(l_iter->f, BM_ELEM_HIDDEN)) {
         continue;
       }
-      if (l_iter->v != v) {
+      if (l_iter->v != &v) {
         continue;
       }
-      if (l_iter != l) {
+      if (l_iter != &l) {
         if (BM_elem_flag_test(l_iter, hflag)) {
-          if (BM_loop_uv_share_vert_check(l, l_iter, cd_loop_uv_offset)) {
+          if (BM_loop_uv_share_vert_check(&l, l_iter, cd_loop_uv_offset)) {
             return true;
           }
         }
       }
     } while ((l_iter = l_iter->radial_next) != l_first);
-  } while ((e_iter = bmesh_disk_edge_next(e_iter, v)) != e_first);
+  } while ((e_iter = bmesh_disk_edge_next(e_iter, &v)) != e_first);
   return false;
 }
 
-bool BM_loop_vert_uvselect_check_other_loop_edge(BMLoop *l,
+bool BM_loop_vert_uvselect_check_other_loop_edge(BMLoop &l,
                                                  const char hflag,
                                                  const int cd_loop_uv_offset)
 {
   BLI_assert(ELEM(hflag, BM_ELEM_SELECT_UV_EDGE, BM_ELEM_TAG));
-  BMVert *v = l->v;
-  BLI_assert(v->e);
+  BMVert &v = *l.v;
+  BLI_assert(v.e);
   const BMEdge *e_iter, *e_first;
-  e_iter = e_first = v->e;
+  e_iter = e_first = v.e;
   do {
     if (e_iter->l == nullptr) {
       continue;
     }
-    BMLoop *l_first = e_iter->l;
-    BMLoop *l_iter = l_first;
+    const BMLoop *l_first = e_iter->l;
+    const BMLoop *l_iter = l_first;
     do {
       if (BM_elem_flag_test(l_iter->f, BM_ELEM_HIDDEN)) {
         continue;
       }
-      if (l_iter->v != v) {
+      if (l_iter->v != &v) {
         continue;
       }
       /* Connected to a selected edge. */
-      if (l_iter != l) {
+      if (l_iter != &l) {
         if (BM_elem_flag_test(l_iter, hflag) || BM_elem_flag_test(l_iter->prev, hflag)) {
-          if (BM_loop_uv_share_vert_check(l, l_iter, cd_loop_uv_offset)) {
+          if (BM_loop_uv_share_vert_check(&l, l_iter, cd_loop_uv_offset)) {
             return true;
           }
         }
       }
     } while ((l_iter = l_iter->radial_next) != l_first);
-  } while ((e_iter = bmesh_disk_edge_next(e_iter, v)) != e_first);
+  } while ((e_iter = bmesh_disk_edge_next(e_iter, &v)) != e_first);
   return false;
 }
 
-bool BM_loop_vert_uvselect_check_other_edge(BMLoop *l,
+bool BM_loop_vert_uvselect_check_other_edge(BMLoop &l,
                                             const char hflag,
                                             const int cd_loop_uv_offset)
 {
   BLI_assert(ELEM(hflag, BM_ELEM_SELECT, BM_ELEM_TAG));
-  BMVert *v = l->v;
-  BLI_assert(v->e);
+  BMVert &v = *l.v;
+  BLI_assert(v.e);
   const BMEdge *e_iter, *e_first;
-  e_iter = e_first = v->e;
+  e_iter = e_first = v.e;
   do {
     if (e_iter->l == nullptr) {
       continue;
     }
-    BMLoop *l_first = e_iter->l;
-    BMLoop *l_iter = l_first;
+    const BMLoop *l_first = e_iter->l;
+    const BMLoop *l_iter = l_first;
     do {
       if (BM_elem_flag_test(l_iter->f, BM_ELEM_HIDDEN)) {
         continue;
       }
-      if (l_iter->v != v) {
+      if (l_iter->v != &v) {
         continue;
       }
       /* Connected to a selected edge. */
-      if (l_iter != l) {
+      if (l_iter != &l) {
         if (((!BM_elem_flag_test(l_iter->e, BM_ELEM_HIDDEN)) &&
              BM_elem_flag_test(l_iter->e, hflag)) ||
             ((!BM_elem_flag_test(l_iter->prev->e, BM_ELEM_HIDDEN)) &&
              BM_elem_flag_test(l_iter->prev->e, hflag)))
         {
-          if (BM_loop_uv_share_vert_check(l, l_iter, cd_loop_uv_offset)) {
+          if (BM_loop_uv_share_vert_check(&l, l_iter, cd_loop_uv_offset)) {
             return true;
           }
         }
       }
     } while ((l_iter = l_iter->radial_next) != l_first);
-  } while ((e_iter = bmesh_disk_edge_next(e_iter, v)) != e_first);
+  } while ((e_iter = bmesh_disk_edge_next(e_iter, &v)) != e_first);
   return false;
 }
 
-bool BM_loop_vert_uvselect_check_other_face(BMLoop *l,
+bool BM_loop_vert_uvselect_check_other_face(BMLoop &l,
                                             const char hflag,
                                             const int cd_loop_uv_offset)
 {
   BLI_assert(ELEM(hflag, BM_ELEM_SELECT, BM_ELEM_SELECT_UV, BM_ELEM_TAG));
-  BMVert *v = l->v;
-  BLI_assert(v->e);
+  BMVert &v = *l.v;
+  BLI_assert(v.e);
   const BMEdge *e_iter, *e_first;
-  e_iter = e_first = v->e;
+  e_iter = e_first = v.e;
   do {
     if (e_iter->l == nullptr) {
       continue;
     }
-    BMLoop *l_first = e_iter->l;
-    BMLoop *l_iter = l_first;
+    const BMLoop *l_first = e_iter->l;
+    const BMLoop *l_iter = l_first;
     do {
       if (BM_elem_flag_test(l_iter->f, BM_ELEM_HIDDEN)) {
         continue;
       }
-      if (l_iter->v != v) {
+      if (l_iter->v != &v) {
         continue;
       }
-      if (l_iter != l) {
+      if (l_iter != &l) {
         if (BM_elem_flag_test(l_iter->f, hflag)) {
-          if (BM_loop_uv_share_vert_check(l, l_iter, cd_loop_uv_offset)) {
+          if (BM_loop_uv_share_vert_check(&l, l_iter, cd_loop_uv_offset)) {
             return true;
           }
         }
       }
     } while ((l_iter = l_iter->radial_next) != l_first);
-  } while ((e_iter = bmesh_disk_edge_next(e_iter, v)) != e_first);
+  } while ((e_iter = bmesh_disk_edge_next(e_iter, &v)) != e_first);
   return false;
 }
 
-bool BM_loop_edge_uvselect_check_other_loop_edge(BMLoop *l,
+bool BM_loop_edge_uvselect_check_other_loop_edge(const BMLoop *l,
                                                  const char hflag,
                                                  const int cd_loop_uv_offset)
 {
   BLI_assert(ELEM(hflag, BM_ELEM_SELECT, BM_ELEM_SELECT_UV_EDGE, BM_ELEM_TAG));
-  BMLoop *l_iter = l;
+  const BMLoop *l_iter = l;
   do {
     if (BM_elem_flag_test(l_iter->f, BM_ELEM_HIDDEN)) {
       continue;
@@ -228,12 +228,12 @@ bool BM_loop_edge_uvselect_check_other_loop_edge(BMLoop *l,
   return false;
 }
 
-bool BM_loop_edge_uvselect_check_other_face(BMLoop *l,
+bool BM_loop_edge_uvselect_check_other_face(const BMLoop *l,
                                             const char hflag,
                                             const int cd_loop_uv_offset)
 {
   BLI_assert(ELEM(hflag, BM_ELEM_SELECT, BM_ELEM_SELECT_UV));
-  BMLoop *l_iter = l;
+  const BMLoop *l_iter = l;
   do {
     if (BM_elem_flag_test(l_iter->f, BM_ELEM_HIDDEN)) {
       continue;
@@ -270,10 +270,10 @@ bool BM_face_uvselect_check_edges_all(BMFace *f)
 /** \name UV Selection Functions
  * \{ */
 
-void BM_loop_vert_uvselect_set_noflush(BMesh *bm, BMLoop *l, bool select)
+void BM_loop_vert_uvselect_set_noflush(BMesh &bm, BMLoop *l, bool select)
 {
   /* Only select if it's valid, otherwise the result wont be used. */
-  BLI_assert(bm->uv_select_sync_valid);
+  BLI_assert(bm.uv_select_sync_valid);
   UNUSED_VARS_NDEBUG(bm);
 
   /* Selecting when hidden must be prevented by the caller.
@@ -285,10 +285,10 @@ void BM_loop_vert_uvselect_set_noflush(BMesh *bm, BMLoop *l, bool select)
   BM_elem_flag_set(l, BM_ELEM_SELECT_UV, select);
 }
 
-void BM_loop_edge_uvselect_set_noflush(BMesh *bm, BMLoop *l, bool select)
+void BM_loop_edge_uvselect_set_noflush(BMesh &bm, BMLoop *l, bool select)
 {
   /* Only select if it's valid, otherwise the result wont be used. */
-  BLI_assert(bm->uv_select_sync_valid);
+  BLI_assert(bm.uv_select_sync_valid);
   UNUSED_VARS_NDEBUG(bm);
 
   /* Selecting when hidden must be prevented by the caller.
@@ -300,18 +300,18 @@ void BM_loop_edge_uvselect_set_noflush(BMesh *bm, BMLoop *l, bool select)
   BM_elem_flag_set(l, BM_ELEM_SELECT_UV_EDGE, select);
 }
 
-void BM_loop_edge_uvselect_set(BMesh *bm, BMLoop *l, bool select)
+void BM_loop_edge_uvselect_set(BMesh &bm, BMLoop &l, bool select)
 {
-  BM_loop_edge_uvselect_set_noflush(bm, l, select);
+  BM_loop_edge_uvselect_set_noflush(bm, &l, select);
 
-  BM_loop_vert_uvselect_set_noflush(bm, l, select);
-  BM_loop_vert_uvselect_set_noflush(bm, l->next, select);
+  BM_loop_vert_uvselect_set_noflush(bm, &l, select);
+  BM_loop_vert_uvselect_set_noflush(bm, l.next, select);
 }
 
-void BM_face_uvselect_set_noflush(BMesh *bm, BMFace *f, bool select)
+void BM_face_uvselect_set_noflush(BMesh &bm, BMFace *f, bool select)
 {
   /* Only select if it's valid, otherwise the result wont be used. */
-  BLI_assert(bm->uv_select_sync_valid);
+  BLI_assert(bm.uv_select_sync_valid);
   UNUSED_VARS_NDEBUG(bm);
 
   /* Selecting when hidden must be prevented by the caller.
@@ -323,7 +323,7 @@ void BM_face_uvselect_set_noflush(BMesh *bm, BMFace *f, bool select)
   BM_elem_flag_set(f, BM_ELEM_SELECT_UV, select);
 }
 
-void BM_face_uvselect_set(BMesh *bm, BMFace *f, bool select)
+void BM_face_uvselect_set(BMesh &bm, BMFace *f, bool select)
 {
   BM_face_uvselect_set_noflush(bm, f, select);
   BMLoop *l_iter, *l_first;
@@ -334,12 +334,12 @@ void BM_face_uvselect_set(BMesh *bm, BMFace *f, bool select)
   } while ((l_iter = l_iter->next) != l_first);
 }
 
-bool BM_mesh_uvselect_clear(BMesh *bm)
+bool BM_mesh_uvselect_clear(BMesh &bm)
 {
-  if (bm->uv_select_sync_valid == false) {
+  if (bm.uv_select_sync_valid == false) {
     return false;
   }
-  bm->uv_select_sync_valid = false;
+  bm.uv_select_sync_valid = false;
   return true;
 }
 
@@ -349,17 +349,17 @@ bool BM_mesh_uvselect_clear(BMesh *bm)
 /** \name UV Selection Functions (Shared)
  * \{ */
 
-void BM_loop_vert_uvselect_set_shared(BMesh *bm,
-                                      BMLoop *l,
+void BM_loop_vert_uvselect_set_shared(BMesh &bm,
+                                      BMLoop &l,
                                       bool select,
                                       const int cd_loop_uv_offset)
 {
-  BM_loop_vert_uvselect_set_noflush(bm, l, select);
+  BM_loop_vert_uvselect_set_noflush(bm, &l, select);
 
-  BMVert *v = l->v;
-  BLI_assert(v->e);
+  BMVert &v = *l.v;
+  BLI_assert(v.e);
   const BMEdge *e_iter, *e_first;
-  e_iter = e_first = v->e;
+  e_iter = e_first = v.e;
   do {
     if (e_iter->l == nullptr) {
       continue;
@@ -370,51 +370,51 @@ void BM_loop_vert_uvselect_set_shared(BMesh *bm,
       if (BM_elem_flag_test(l_iter->f, BM_ELEM_HIDDEN)) {
         continue;
       }
-      if (l_iter->v != v) {
+      if (l_iter->v != &v) {
         continue;
       }
-      if (l_iter != l) {
+      if (l_iter != &l) {
         if (BM_elem_flag_test_bool(l_iter, BM_ELEM_SELECT_UV) != select) {
-          if (BM_loop_uv_share_vert_check(l, l_iter, cd_loop_uv_offset)) {
+          if (BM_loop_uv_share_vert_check(&l, l_iter, cd_loop_uv_offset)) {
             BM_loop_vert_uvselect_set_noflush(bm, l_iter, select);
           }
         }
       }
     } while ((l_iter = l_iter->radial_next) != l_first);
-  } while ((e_iter = bmesh_disk_edge_next(e_iter, v)) != e_first);
+  } while ((e_iter = bmesh_disk_edge_next(e_iter, &v)) != e_first);
 }
 
-void BM_loop_edge_uvselect_set_shared(BMesh *bm,
-                                      BMLoop *l,
+void BM_loop_edge_uvselect_set_shared(BMesh &bm,
+                                      BMLoop &l,
                                       bool select,
                                       const int cd_loop_uv_offset)
 {
-  BM_loop_edge_uvselect_set_noflush(bm, l, select);
+  BM_loop_edge_uvselect_set_noflush(bm, &l, select);
 
-  BMLoop *l_iter = l->radial_next;
+  BMLoop *l_iter = l.radial_next;
   /* Check it's not a boundary. */
-  if (l_iter != l) {
+  if (l_iter != &l) {
     do {
       if (BM_elem_flag_test(l_iter->f, BM_ELEM_HIDDEN)) {
         continue;
       }
       if (BM_elem_flag_test_bool(l_iter, BM_ELEM_SELECT_UV_EDGE) != select) {
-        if (BM_loop_uv_share_edge_check(l, l_iter, cd_loop_uv_offset)) {
+        if (BM_loop_uv_share_edge_check(&l, l_iter, cd_loop_uv_offset)) {
           BM_loop_edge_uvselect_set_noflush(bm, l_iter, select);
         }
       }
-    } while ((l_iter = l_iter->radial_next) != l);
+    } while ((l_iter = l_iter->radial_next) != &l);
   }
 }
 
-void BM_face_uvselect_set_shared(BMesh *bm, BMFace *f, bool select, const int cd_loop_uv_offset)
+void BM_face_uvselect_set_shared(BMesh &bm, BMFace *f, bool select, const int cd_loop_uv_offset)
 {
   BM_face_uvselect_set_noflush(bm, f, select);
   BMLoop *l_iter, *l_first;
   l_iter = l_first = BM_FACE_FIRST_LOOP(f);
   do {
-    BM_loop_vert_uvselect_set_shared(bm, l_iter, select, cd_loop_uv_offset);
-    BM_loop_edge_uvselect_set_shared(bm, l_iter, select, cd_loop_uv_offset);
+    BM_loop_vert_uvselect_set_shared(bm, *l_iter, select, cd_loop_uv_offset);
+    BM_loop_edge_uvselect_set_shared(bm, *l_iter, select, cd_loop_uv_offset);
   } while ((l_iter = l_iter->next) != l_first);
 }
 
@@ -428,22 +428,22 @@ void BM_mesh_uvselect_set_elem_shared(BMesh *bm,
   /* TODO: this could be optimized to reduce traversal of connected UV's for every element. */
 
   for (BMLoop *l_vert : loop_verts) {
-    BM_loop_vert_uvselect_set_shared(bm, l_vert, select, cd_loop_uv_offset);
+    BM_loop_vert_uvselect_set_shared(*bm, *l_vert, select, cd_loop_uv_offset);
   }
   for (BMLoop *l_edge : loop_edges) {
-    BM_loop_edge_uvselect_set_shared(bm, l_edge, select, cd_loop_uv_offset);
+    BM_loop_edge_uvselect_set_shared(*bm, *l_edge, select, cd_loop_uv_offset);
 
     if (select) {
-      BM_loop_vert_uvselect_set_shared(bm, l_edge, select, cd_loop_uv_offset);
-      BM_loop_vert_uvselect_set_shared(bm, l_edge->next, select, cd_loop_uv_offset);
+      BM_loop_vert_uvselect_set_shared(*bm, *l_edge, select, cd_loop_uv_offset);
+      BM_loop_vert_uvselect_set_shared(*bm, *l_edge->next, select, cd_loop_uv_offset);
     }
   }
   for (BMFace *f : faces) {
     if (select) {
-      BM_face_uvselect_set_shared(bm, f, select, cd_loop_uv_offset);
+      BM_face_uvselect_set_shared(*bm, f, select, cd_loop_uv_offset);
     }
     else {
-      BM_face_uvselect_set_noflush(bm, f, select);
+      BM_face_uvselect_set_noflush(*bm, f, select);
     }
   }
 
@@ -460,9 +460,9 @@ void BM_mesh_uvselect_set_elem_shared(BMesh *bm,
         const BMLoop *l_edge_other = (l_edge_vert == l_edge) ? l_edge->prev : l_edge->next;
         if (!BM_elem_flag_test(l_edge_other, BM_ELEM_SELECT_UV_EDGE) &&
             !BM_loop_vert_uvselect_check_other_loop_edge(
-                l_edge_vert, BM_ELEM_SELECT_UV_EDGE, cd_loop_uv_offset))
+                *l_edge_vert, BM_ELEM_SELECT_UV_EDGE, cd_loop_uv_offset))
         {
-          BM_loop_vert_uvselect_set_shared(bm, l_edge_vert, false, cd_loop_uv_offset);
+          BM_loop_vert_uvselect_set_shared(*bm, *l_edge_vert, false, cd_loop_uv_offset);
         }
       }
     }
@@ -482,7 +482,7 @@ void BM_mesh_uvselect_set_elem_shared(BMesh *bm,
         }
         if (!BM_loop_edge_uvselect_check_other_face(l_iter, BM_ELEM_SELECT_UV, cd_loop_uv_offset))
         {
-          BM_loop_edge_uvselect_set_shared(bm, l_iter, false, cd_loop_uv_offset);
+          BM_loop_edge_uvselect_set_shared(*bm, *l_iter, false, cd_loop_uv_offset);
         }
       } while ((l_iter = l_iter->next) != l_first);
     }
@@ -506,9 +506,9 @@ void BM_mesh_uvselect_set_elem_shared(BMesh *bm,
           continue;
         }
         if (!BM_loop_vert_uvselect_check_other_loop_edge(
-                l_iter, BM_ELEM_SELECT_UV_EDGE, cd_loop_uv_offset))
+                *l_iter, BM_ELEM_SELECT_UV_EDGE, cd_loop_uv_offset))
         {
-          BM_loop_vert_uvselect_set_shared(bm, l_iter, false, cd_loop_uv_offset);
+          BM_loop_vert_uvselect_set_shared(*bm, *l_iter, false, cd_loop_uv_offset);
         }
       } while ((l_iter = l_iter->next) != l_first);
     }
@@ -538,8 +538,8 @@ void BM_mesh_uvselect_set_elem_shared(BMesh *bm,
  * which corrects "isolated" elements which should not be selected based on the selection-mode.
  * \{ */
 
-static void bm_vert_uvselect_set_pick(BMesh *bm,
-                                      BMVert *v,
+static void bm_vert_uvselect_set_pick(BMesh &bm,
+                                      const BMVert *v,
                                       const bool select,
                                       const BMUVSelectPickParams & /*uv_pick_params*/,
                                       bool caller_handles_edge_or_face_mode)
@@ -547,7 +547,7 @@ static void bm_vert_uvselect_set_pick(BMesh *bm,
   if (caller_handles_edge_or_face_mode == false) {
     /* With de-selection, isolated vertices/edges wont be de-selected.
      * In practice users should not be picking edges when in face select mode. */
-    BLI_assert_msg(bm->selectmode & (SCE_SELECT_VERTEX),
+    BLI_assert_msg(bm.selectmode & (SCE_SELECT_VERTEX),
                    "Picking verts in edge or face-select mode is not supported.");
   }
   /* NOTE: it doesn't make sense to check `uv_pick_params.shared` in this context because,
@@ -628,7 +628,7 @@ static void bm_vert_uvselect_set_pick(BMesh *bm,
   }
 }
 
-static void bm_edge_uvselect_set_pick(BMesh *bm,
+static void bm_edge_uvselect_set_pick(BMesh &bm,
                                       BMEdge *e,
                                       const bool select,
                                       const BMUVSelectPickParams &uv_pick_params,
@@ -637,7 +637,7 @@ static void bm_edge_uvselect_set_pick(BMesh *bm,
   if (caller_handles_face_mode == false) {
     /* With de-selection, isolated vertices/edges wont be de-selected.
      * In practice users should not be picking edges when in face select mode. */
-    BLI_assert_msg(bm->selectmode & (SCE_SELECT_VERTEX | SCE_SELECT_EDGE),
+    BLI_assert_msg(bm.selectmode & (SCE_SELECT_VERTEX | SCE_SELECT_EDGE),
                    "Picking edges in face-select mode is not supported.");
   }
 
@@ -646,7 +646,7 @@ static void bm_edge_uvselect_set_pick(BMesh *bm,
   }
 
   if (select == false) {
-    if (bm->selectmode & SCE_SELECT_VERTEX) {
+    if (bm.selectmode & SCE_SELECT_VERTEX) {
       /* Match #BM_edge_select_set which de-selects the vertices in this mode. */
       bm_vert_uvselect_set_pick(bm, e->v1, false, uv_pick_params, false);
       bm_vert_uvselect_set_pick(bm, e->v2, false, uv_pick_params, false);
@@ -744,8 +744,8 @@ static void bm_edge_uvselect_set_pick(BMesh *bm,
 
       BM_loop_edge_uvselect_set_noflush(bm, l_iter, true);
 
-      BM_loop_vert_uvselect_set_shared(bm, l_iter, true, uv_pick_params.cd_loop_uv_offset);
-      BM_loop_vert_uvselect_set_shared(bm, l_iter->next, true, uv_pick_params.cd_loop_uv_offset);
+      BM_loop_vert_uvselect_set_shared(bm, *l_iter, true, uv_pick_params.cd_loop_uv_offset);
+      BM_loop_vert_uvselect_set_shared(bm, *l_iter->next, true, uv_pick_params.cd_loop_uv_offset);
 
       if (any_faces_unselected == false) {
         if (!BM_elem_flag_test(l_iter->f, BM_ELEM_SELECT_UV)) {
@@ -797,7 +797,7 @@ static void bm_edge_uvselect_set_pick(BMesh *bm,
           continue;
         }
         if (BM_loop_vert_uvselect_check_other_loop_edge(
-                l_edge_vert, BM_ELEM_SELECT_UV_EDGE, uv_pick_params.cd_loop_uv_offset))
+                *l_edge_vert, BM_ELEM_SELECT_UV_EDGE, uv_pick_params.cd_loop_uv_offset))
         {
           BM_loop_vert_uvselect_set_noflush(bm, l_edge_vert, true);
         }
@@ -805,14 +805,14 @@ static void bm_edge_uvselect_set_pick(BMesh *bm,
           /* It's possible there are isolated selected vertices,
            * although in edge select mode this should not happen. */
           BM_loop_vert_uvselect_set_shared(
-              bm, l_edge_vert, false, uv_pick_params.cd_loop_uv_offset);
+              bm, *l_edge_vert, false, uv_pick_params.cd_loop_uv_offset);
         }
       }
     } while ((l_iter = l_iter->radial_next) != l_first);
   }
 }
 
-static void bm_face_uvselect_set_pick(BMesh *bm,
+static void bm_face_uvselect_set_pick(BMesh &bm,
                                       BMFace *f,
                                       const bool select,
                                       const BMUVSelectPickParams &uv_pick_params)
@@ -826,14 +826,14 @@ static void bm_face_uvselect_set_pick(BMesh *bm,
 
   if (select == false) {
     /* Match #BM_face_select_set which de-selects the vertices or edges in these modes. */
-    if (bm->selectmode & SCE_SELECT_VERTEX) {
+    if (bm.selectmode & SCE_SELECT_VERTEX) {
       l_iter = l_first = BM_FACE_FIRST_LOOP(f);
       do {
         bm_vert_uvselect_set_pick(bm, l_iter->v, false, uv_pick_params, false);
       } while ((l_iter = l_iter->next) != l_first);
       return;
     }
-    if (bm->selectmode & SCE_SELECT_EDGE) {
+    if (bm.selectmode & SCE_SELECT_EDGE) {
       l_iter = l_first = BM_FACE_FIRST_LOOP(f);
       do {
         bm_edge_uvselect_set_pick(bm, l_iter->e, false, uv_pick_params, false);
@@ -860,8 +860,8 @@ static void bm_face_uvselect_set_pick(BMesh *bm,
     /* Set other values. */
     l_iter = l_first = BM_FACE_FIRST_LOOP(f);
     do {
-      BM_loop_vert_uvselect_set_shared(bm, l_iter, true, uv_pick_params.cd_loop_uv_offset);
-      BM_loop_edge_uvselect_set_shared(bm, l_iter, true, uv_pick_params.cd_loop_uv_offset);
+      BM_loop_vert_uvselect_set_shared(bm, *l_iter, true, uv_pick_params.cd_loop_uv_offset);
+      BM_loop_edge_uvselect_set_shared(bm, *l_iter, true, uv_pick_params.cd_loop_uv_offset);
     } while ((l_iter = l_iter->next) != l_first);
   }
   else {
@@ -873,12 +873,12 @@ static void bm_face_uvselect_set_pick(BMesh *bm,
       BM_loop_edge_uvselect_set_noflush(bm, l_iter, false);
       /* Vertex. */
       if (BM_loop_vert_uvselect_check_other_face(
-              l_iter, BM_ELEM_SELECT_UV, uv_pick_params.cd_loop_uv_offset))
+              *l_iter, BM_ELEM_SELECT_UV, uv_pick_params.cd_loop_uv_offset))
       {
         BM_loop_vert_uvselect_set_noflush(bm, l_iter, true);
       }
       else {
-        BM_loop_vert_uvselect_set_shared(bm, l_iter, false, uv_pick_params.cd_loop_uv_offset);
+        BM_loop_vert_uvselect_set_shared(bm, *l_iter, false, uv_pick_params.cd_loop_uv_offset);
       }
       /* Edge. */
       if (BM_loop_edge_uvselect_check_other_face(
@@ -887,21 +887,21 @@ static void bm_face_uvselect_set_pick(BMesh *bm,
         BM_loop_edge_uvselect_set_noflush(bm, l_iter, true);
       }
       else {
-        BM_loop_edge_uvselect_set_shared(bm, l_iter, false, uv_pick_params.cd_loop_uv_offset);
+        BM_loop_edge_uvselect_set_shared(bm, *l_iter, false, uv_pick_params.cd_loop_uv_offset);
       }
     } while ((l_iter = l_iter->next) != l_first);
   }
 }
 
-void BM_vert_uvselect_set_pick(BMesh *bm,
-                               BMVert *v,
+void BM_vert_uvselect_set_pick(BMesh &bm,
+                               const BMVert *v,
                                bool select,
                                const BMUVSelectPickParams &params)
 {
   const bool caller_handles_edge_or_face_mode = false;
   bm_vert_uvselect_set_pick(bm, v, select, params, caller_handles_edge_or_face_mode);
 }
-void BM_edge_uvselect_set_pick(BMesh *bm,
+void BM_edge_uvselect_set_pick(BMesh &bm,
                                BMEdge *e,
                                bool select,
                                const BMUVSelectPickParams &params)
@@ -909,7 +909,7 @@ void BM_edge_uvselect_set_pick(BMesh *bm,
   const bool caller_handles_face_mode = false;
   bm_edge_uvselect_set_pick(bm, e, select, params, caller_handles_face_mode);
 }
-void BM_face_uvselect_set_pick(BMesh *bm,
+void BM_face_uvselect_set_pick(BMesh &bm,
                                BMFace *f,
                                bool select,
                                const BMUVSelectPickParams &params)
@@ -987,7 +987,7 @@ static void bm_mesh_uvselect_mode_flush_down_deselect_only(BMesh *bm,
               BM_elem_flag_test(l_iter->prev, BM_ELEM_SELECT_UV_EDGE)))
         {
           if ((shared == false) || !BM_loop_vert_uvselect_check_other_loop_edge(
-                                       l_iter, BM_ELEM_SELECT_UV_EDGE, cd_loop_uv_offset))
+                                       *l_iter, BM_ELEM_SELECT_UV_EDGE, cd_loop_uv_offset))
           {
             BM_elem_flag_disable(l_iter, BM_ELEM_SELECT_UV);
           }
@@ -1025,7 +1025,7 @@ static void bm_mesh_uvselect_mode_flush_down_deselect_only(BMesh *bm,
         /* Skip the UV check if either edge is selected. */
         if (BM_elem_flag_test(l_iter, BM_ELEM_SELECT_UV) && !(e_prev_select || e_iter_select)) {
           if ((shared == false) || !BM_loop_vert_uvselect_check_other_face(
-                                       l_iter, BM_ELEM_SELECT_UV, cd_loop_uv_offset))
+                                       *l_iter, BM_ELEM_SELECT_UV, cd_loop_uv_offset))
           {
             BM_elem_flag_disable(l_iter, BM_ELEM_SELECT_UV);
           }
@@ -1036,7 +1036,7 @@ static void bm_mesh_uvselect_mode_flush_down_deselect_only(BMesh *bm,
   }
 }
 
-void BM_mesh_uvselect_set_elem_from_mesh(BMesh *bm,
+void BM_mesh_uvselect_set_elem_from_mesh(BMesh &bm,
                                          const bool select,
                                          const BMUVSelectPickParams &params,
                                          const VectorList<BMVert *> &verts,
@@ -1053,7 +1053,7 @@ void BM_mesh_uvselect_set_elem_from_mesh(BMesh *bm,
   /* TODO(@ideasman42): select picking may be slow because it does flushing too.
    * Although in practice it seems fast-enough. This should be handled more efficiently. */
 
-  for (BMVert *v : verts) {
+  for (const BMVert *v : verts) {
     bm_vert_uvselect_set_pick(bm, v, select, params, true);
   }
   for (BMEdge *e : edges) {
@@ -1069,10 +1069,10 @@ void BM_mesh_uvselect_set_elem_from_mesh(BMesh *bm,
   }
 
   bm_mesh_uvselect_mode_flush_down_deselect_only(
-      bm, bm->selectmode, params.cd_loop_uv_offset, params.shared, check_verts, check_edges);
+      &bm, bm.selectmode, params.cd_loop_uv_offset, params.shared, check_verts, check_edges);
 }
 
-void BM_mesh_uvselect_set_elem_from_mesh(BMesh *bm,
+void BM_mesh_uvselect_set_elem_from_mesh(BMesh &bm,
                                          bool select,
                                          const BMUVSelectPickParams &params,
                                          Span<BMVert *> verts,
@@ -1086,7 +1086,7 @@ void BM_mesh_uvselect_set_elem_from_mesh(BMesh *bm,
     return;
   }
 
-  for (BMVert *v : verts) {
+  for (const BMVert *v : verts) {
     BM_vert_uvselect_set_pick(bm, v, select, params);
   }
   for (BMEdge *e : edges) {
@@ -1102,7 +1102,7 @@ void BM_mesh_uvselect_set_elem_from_mesh(BMesh *bm,
   }
 
   bm_mesh_uvselect_mode_flush_down_deselect_only(
-      bm, bm->selectmode, params.cd_loop_uv_offset, params.shared, check_verts, check_edges);
+      &bm, bm.selectmode, params.cd_loop_uv_offset, params.shared, check_verts, check_edges);
 }
 
 /** \} */
@@ -1127,23 +1127,23 @@ void BM_mesh_uvselect_flush_from_loop_verts_only_select(BMesh *bm)
       if (BM_elem_flag_test(l_iter, BM_ELEM_SELECT_UV) &&
           BM_elem_flag_test(l_iter->next, BM_ELEM_SELECT_UV))
       {
-        BM_loop_edge_uvselect_set_noflush(bm, l_iter, true);
+        BM_loop_edge_uvselect_set_noflush(*bm, l_iter, true);
       }
       else {
         all_select = false;
       }
     } while ((l_iter = l_iter->next) != l_first);
     if (all_select) {
-      BM_face_uvselect_set_noflush(bm, f, true);
+      BM_face_uvselect_set_noflush(*bm, f, true);
     }
   }
 }
 
-void BM_mesh_uvselect_flush_from_loop_verts_only_deselect(BMesh *bm)
+void BM_mesh_uvselect_flush_from_loop_verts_only_deselect(BMesh &bm)
 {
   BMIter iter;
   BMFace *f;
-  BM_ITER_MESH (f, &iter, bm, BM_FACES_OF_MESH) {
+  BM_ITER_MESH (f, &iter, &bm, BM_FACES_OF_MESH) {
     if (BM_elem_flag_test(f, BM_ELEM_HIDDEN)) {
       continue;
     }
@@ -1168,11 +1168,11 @@ void BM_mesh_uvselect_flush_from_loop_verts_only_deselect(BMesh *bm)
   }
 }
 
-void BM_mesh_uvselect_flush_from_loop_edges_only_select(BMesh *bm)
+void BM_mesh_uvselect_flush_from_loop_edges_only_select(BMesh &bm)
 {
   BMIter iter;
   BMFace *f;
-  BM_ITER_MESH (f, &iter, bm, BM_FACES_OF_MESH) {
+  BM_ITER_MESH (f, &iter, &bm, BM_FACES_OF_MESH) {
     if (BM_elem_flag_test(f, BM_ELEM_HIDDEN)) {
       continue;
     }
@@ -1182,7 +1182,7 @@ void BM_mesh_uvselect_flush_from_loop_edges_only_select(BMesh *bm)
     bool all_select = true;
     do {
       if (BM_elem_flag_test(l_iter, BM_ELEM_SELECT_UV_EDGE)) {
-        BM_loop_edge_uvselect_set(bm, l_iter, true);
+        BM_loop_edge_uvselect_set(bm, *l_iter, true);
       }
       else {
         all_select = false;
@@ -1207,7 +1207,7 @@ void BM_mesh_uvselect_flush_from_loop_edges_only_deselect(BMesh *bm)
     l_iter = l_first = BM_FACE_FIRST_LOOP(f);
     bool all_select = true;
     do {
-      BM_loop_vert_uvselect_set_noflush(bm,
+      BM_loop_vert_uvselect_set_noflush(*bm,
                                         l_iter,
                                         (BM_elem_flag_test(l_iter->prev, BM_ELEM_SELECT_UV_EDGE) ||
                                          BM_elem_flag_test(l_iter, BM_ELEM_SELECT_UV_EDGE)));
@@ -1216,21 +1216,21 @@ void BM_mesh_uvselect_flush_from_loop_edges_only_deselect(BMesh *bm)
         /* Pass. */
       }
       else {
-        BM_loop_edge_uvselect_set_noflush(bm, l_iter, false);
+        BM_loop_edge_uvselect_set_noflush(*bm, l_iter, false);
         all_select = false;
       }
     } while ((l_iter = l_iter->next) != l_first);
     if (all_select == false) {
-      BM_face_uvselect_set_noflush(bm, f, false);
+      BM_face_uvselect_set_noflush(*bm, f, false);
     }
   }
 }
 
-void BM_mesh_uvselect_flush_from_faces_only_select(BMesh *bm)
+void BM_mesh_uvselect_flush_from_faces_only_select(BMesh &bm)
 {
   BMIter iter;
   BMFace *f;
-  BM_ITER_MESH (f, &iter, bm, BM_FACES_OF_MESH) {
+  BM_ITER_MESH (f, &iter, &bm, BM_FACES_OF_MESH) {
     if (BM_elem_flag_test(f, BM_ELEM_HIDDEN)) {
       continue;
     }
@@ -1247,11 +1247,11 @@ void BM_mesh_uvselect_flush_from_faces_only_select(BMesh *bm)
   }
 }
 
-void BM_mesh_uvselect_flush_from_faces_only_deselect(BMesh *bm)
+void BM_mesh_uvselect_flush_from_faces_only_deselect(BMesh &bm)
 {
   BMIter iter;
   BMFace *f;
-  BM_ITER_MESH (f, &iter, bm, BM_FACES_OF_MESH) {
+  BM_ITER_MESH (f, &iter, &bm, BM_FACES_OF_MESH) {
     if (BM_elem_flag_test(f, BM_ELEM_HIDDEN)) {
       continue;
     }
@@ -1283,28 +1283,28 @@ void BM_mesh_uvselect_flush_shared_only_select(BMesh *bm, const int cd_loop_uv_o
     do {
       if (!BM_elem_flag_test(l_iter, BM_ELEM_SELECT_UV)) {
         if (BM_loop_vert_uvselect_check_other_loop_vert(
-                l_iter, BM_ELEM_SELECT_UV, cd_loop_uv_offset))
+                *l_iter, BM_ELEM_SELECT_UV, cd_loop_uv_offset))
         {
-          BM_loop_vert_uvselect_set_noflush(bm, l_iter, true);
+          BM_loop_vert_uvselect_set_noflush(*bm, l_iter, true);
         }
       }
       if (!BM_elem_flag_test(l_iter, BM_ELEM_SELECT_UV_EDGE)) {
         if (BM_loop_edge_uvselect_check_other_loop_edge(
                 l_iter, BM_ELEM_SELECT_UV_EDGE, cd_loop_uv_offset))
         {
-          BM_loop_edge_uvselect_set_noflush(bm, l_iter, true);
+          BM_loop_edge_uvselect_set_noflush(*bm, l_iter, true);
         }
       }
     } while ((l_iter = l_iter->next) != l_first);
   }
 }
 
-void BM_mesh_uvselect_flush_shared_only_deselect(BMesh *bm, const int cd_loop_uv_offset)
+void BM_mesh_uvselect_flush_shared_only_deselect(BMesh &bm, const int cd_loop_uv_offset)
 {
   BLI_assert(cd_loop_uv_offset >= 0);
   BMIter iter;
   BMFace *f;
-  BM_ITER_MESH (f, &iter, bm, BM_FACES_OF_MESH) {
+  BM_ITER_MESH (f, &iter, &bm, BM_FACES_OF_MESH) {
     if (BM_elem_flag_test(f, BM_ELEM_HIDDEN)) {
       continue;
     }
@@ -1314,7 +1314,7 @@ void BM_mesh_uvselect_flush_shared_only_deselect(BMesh *bm, const int cd_loop_uv
     do {
       if (BM_elem_flag_test(l_iter, BM_ELEM_SELECT_UV)) {
         if (!BM_loop_vert_uvselect_check_other_loop_vert(
-                l_iter, BM_ELEM_SELECT_UV, cd_loop_uv_offset))
+                *l_iter, BM_ELEM_SELECT_UV, cd_loop_uv_offset))
         {
           BM_loop_vert_uvselect_set_noflush(bm, l_iter, false);
         }
@@ -1336,11 +1336,11 @@ void BM_mesh_uvselect_flush_shared_only_deselect(BMesh *bm, const int cd_loop_uv
 /** \name UV Selection Flushing (Between Elements)
  * \{ */
 
-void BM_mesh_uvselect_flush_from_loop_verts(BMesh *bm)
+void BM_mesh_uvselect_flush_from_loop_verts(BMesh &bm)
 {
   BMIter iter;
   BMFace *f;
-  BM_ITER_MESH (f, &iter, bm, BM_FACES_OF_MESH) {
+  BM_ITER_MESH (f, &iter, &bm, BM_FACES_OF_MESH) {
     if (BM_elem_flag_test(f, BM_ELEM_HIDDEN)) {
       continue;
     }
@@ -1360,13 +1360,13 @@ void BM_mesh_uvselect_flush_from_loop_verts(BMesh *bm)
   }
 }
 
-void BM_mesh_uvselect_flush_from_loop_edges(BMesh *bm, bool flush_down)
+void BM_mesh_uvselect_flush_from_loop_edges(BMesh &bm, bool flush_down)
 {
   BMIter iter;
   BMFace *f;
 
   /* Clear vert/face select. */
-  BM_ITER_MESH (f, &iter, bm, BM_FACES_OF_MESH) {
+  BM_ITER_MESH (f, &iter, &bm, BM_FACES_OF_MESH) {
     if (BM_elem_flag_test(f, BM_ELEM_HIDDEN)) {
       continue;
     }
@@ -1381,7 +1381,7 @@ void BM_mesh_uvselect_flush_from_loop_edges(BMesh *bm, bool flush_down)
     BM_face_uvselect_set_noflush(bm, f, false);
   }
 
-  BM_ITER_MESH (f, &iter, bm, BM_FACES_OF_MESH) {
+  BM_ITER_MESH (f, &iter, &bm, BM_FACES_OF_MESH) {
     if (BM_elem_flag_test(f, BM_ELEM_HIDDEN)) {
       continue;
     }
@@ -1407,7 +1407,7 @@ void BM_mesh_uvselect_flush_from_loop_edges(BMesh *bm, bool flush_down)
   }
 }
 
-void BM_mesh_uvselect_flush_from_faces(BMesh *bm, bool flush_down)
+void BM_mesh_uvselect_flush_from_faces(BMesh &bm, bool flush_down)
 {
   if (!flush_down) {
     return; /* NOP. */
@@ -1415,7 +1415,7 @@ void BM_mesh_uvselect_flush_from_faces(BMesh *bm, bool flush_down)
 
   BMIter iter;
   BMFace *f;
-  BM_ITER_MESH (f, &iter, bm, BM_FACES_OF_MESH) {
+  BM_ITER_MESH (f, &iter, &bm, BM_FACES_OF_MESH) {
     if (BM_elem_flag_test(f, BM_ELEM_HIDDEN)) {
       continue;
     }
@@ -1430,10 +1430,10 @@ void BM_mesh_uvselect_flush_from_faces(BMesh *bm, bool flush_down)
   }
 }
 
-void BM_mesh_uvselect_flush_from_verts(BMesh *bm, const bool select)
+void BM_mesh_uvselect_flush_from_verts(BMesh &bm, const bool select)
 {
   if (select) {
-    BM_mesh_uvselect_flush_from_loop_verts_only_select(bm);
+    BM_mesh_uvselect_flush_from_loop_verts_only_select(&bm);
   }
   else {
     BM_mesh_uvselect_flush_from_loop_verts_only_deselect(bm);
@@ -1446,7 +1446,7 @@ void BM_mesh_uvselect_flush_from_verts(BMesh *bm, const bool select)
 /** \name UV Selection Flushing (Selection Mode Aware)
  * \{ */
 
-void BM_mesh_uvselect_mode_flush_ex(BMesh *bm, const short selectmode, const bool flush_down)
+void BM_mesh_uvselect_mode_flush_ex(BMesh &bm, const short selectmode, const bool flush_down)
 {
   if (selectmode & SCE_SELECT_VERTEX) {
     BM_mesh_uvselect_flush_from_loop_verts(bm);
@@ -1459,17 +1459,17 @@ void BM_mesh_uvselect_mode_flush_ex(BMesh *bm, const short selectmode, const boo
   }
 }
 
-void BM_mesh_uvselect_mode_flush(BMesh *bm)
+void BM_mesh_uvselect_mode_flush(BMesh &bm)
 {
-  BM_mesh_uvselect_mode_flush_ex(bm, bm->selectmode, false);
+  BM_mesh_uvselect_mode_flush_ex(bm, bm.selectmode, false);
 }
 
-void BM_mesh_uvselect_mode_flush_only_select(BMesh *bm)
+void BM_mesh_uvselect_mode_flush_only_select(BMesh &bm)
 {
-  if (bm->selectmode & SCE_SELECT_VERTEX) {
-    BM_mesh_uvselect_flush_from_loop_verts_only_select(bm);
+  if (bm.selectmode & SCE_SELECT_VERTEX) {
+    BM_mesh_uvselect_flush_from_loop_verts_only_select(&bm);
   }
-  else if (bm->selectmode & SCE_SELECT_EDGE) {
+  else if (bm.selectmode & SCE_SELECT_EDGE) {
     BM_mesh_uvselect_flush_from_loop_edges_only_select(bm);
   }
   else {
@@ -1477,7 +1477,7 @@ void BM_mesh_uvselect_mode_flush_only_select(BMesh *bm)
   }
 }
 
-void BM_mesh_uvselect_mode_flush_update(BMesh *bm,
+void BM_mesh_uvselect_mode_flush_update(BMesh &bm,
                                         const short selectmode_old,
                                         const short selectmode_new,
                                         const int cd_loop_uv_offset)
@@ -1530,7 +1530,7 @@ void BM_mesh_uvselect_mode_flush_update(BMesh *bm,
   /* First pass: match underlying mesh. */
   BMIter iter;
   BMFace *f;
-  BM_ITER_MESH (f, &iter, bm, BM_FACES_OF_MESH) {
+  BM_ITER_MESH (f, &iter, &bm, BM_FACES_OF_MESH) {
     if (BM_elem_flag_test(f, BM_ELEM_HIDDEN)) {
       continue;
     }
@@ -1563,30 +1563,30 @@ void BM_mesh_uvselect_mode_flush_update(BMesh *bm,
   /* Second Pass: Ensure isolated elements are not selected. */
   if (cd_loop_uv_offset != -1) {
     const bool shared = true;
-    const bool check_verts = (bm->totvertsel != 0);
-    const bool check_edges = (bm->totedgesel != 0);
+    const bool check_verts = (bm.totvertsel != 0);
+    const bool check_edges = (bm.totedgesel != 0);
     bm_mesh_uvselect_mode_flush_down_deselect_only(
-        bm, selectmode_new, cd_loop_uv_offset, shared, check_verts, check_edges);
+        &bm, selectmode_new, cd_loop_uv_offset, shared, check_verts, check_edges);
   }
 }
 
-void BM_mesh_uvselect_flush_post_subdivide(BMesh *bm, const int cd_loop_uv_offset)
+void BM_mesh_uvselect_flush_post_subdivide(BMesh &bm, const int cd_loop_uv_offset)
 {
   {
     BMIter iter;
     BMFace *f;
-    BM_ITER_MESH (f, &iter, bm, BM_FACES_OF_MESH) {
+    BM_ITER_MESH (f, &iter, &bm, BM_FACES_OF_MESH) {
       if (BM_elem_flag_test(f, BM_ELEM_SELECT)) {
         BM_face_uvselect_set(bm, f, true);
       }
     }
   }
 
-  const bool use_edges = bm->selectmode & (SCE_SELECT_VERTEX | SCE_SELECT_EDGE);
+  const bool use_edges = bm.selectmode & (SCE_SELECT_VERTEX | SCE_SELECT_EDGE);
   if (use_edges) {
     BMIter iter;
     BMEdge *e;
-    BM_ITER_MESH (e, &iter, bm, BM_EDGES_OF_MESH) {
+    BM_ITER_MESH (e, &iter, &bm, BM_EDGES_OF_MESH) {
       if (e->l == nullptr) {
         continue;
       }
@@ -1600,7 +1600,7 @@ void BM_mesh_uvselect_flush_post_subdivide(BMesh *bm, const int cd_loop_uv_offse
           if (BM_elem_flag_test(l_radial_iter->f, BM_ELEM_HIDDEN)) {
             continue;
           }
-          BM_loop_edge_uvselect_set(bm, l_radial_iter, true);
+          BM_loop_edge_uvselect_set(bm, *l_radial_iter, true);
         } while ((l_radial_iter = l_radial_iter->radial_next) != l_radial_first);
       }
     }
@@ -1610,7 +1610,7 @@ void BM_mesh_uvselect_flush_post_subdivide(BMesh *bm, const int cd_loop_uv_offse
   if (cd_loop_uv_offset != -1) {
     BMIter iter;
     BMFace *f;
-    BM_ITER_MESH (f, &iter, bm, BM_FACES_OF_MESH) {
+    BM_ITER_MESH (f, &iter, &bm, BM_FACES_OF_MESH) {
       if (BM_elem_flag_test(f, BM_ELEM_HIDDEN)) {
         continue;
       }
@@ -1623,20 +1623,20 @@ void BM_mesh_uvselect_flush_post_subdivide(BMesh *bm, const int cd_loop_uv_offse
       l_iter = l_first = BM_FACE_FIRST_LOOP(f);
       do {
         /* With vertex select mode, only handle vertices, then flush to edges -> faces. */
-        if ((bm->selectmode & SCE_SELECT_VERTEX) == 0) {
+        if ((bm.selectmode & SCE_SELECT_VERTEX) == 0) {
           /* Check edges first, since a selected edge also indicates a selected vertex. */
           if (!BM_elem_flag_test(l_iter, BM_ELEM_SELECT_UV_EDGE) &&
               BM_loop_edge_uvselect_check_other_loop_edge(
                   l_iter, BM_ELEM_SELECT_UV_EDGE, cd_loop_uv_offset))
           {
             /* Check the other radial edge. */
-            BM_loop_edge_uvselect_set(bm, l_iter, true);
+            BM_loop_edge_uvselect_set(bm, *l_iter, true);
           }
         }
         /* Check the other radial vertex (a selected edge will have done this). */
         if (!BM_elem_flag_test(l_iter, BM_ELEM_SELECT_UV)) {
           if (BM_loop_vert_uvselect_check_other_loop_vert(
-                  l_iter, BM_ELEM_SELECT_UV, cd_loop_uv_offset))
+                  *l_iter, BM_ELEM_SELECT_UV, cd_loop_uv_offset))
           {
             BM_loop_vert_uvselect_set_noflush(bm, l_iter, true);
           }
@@ -1658,13 +1658,13 @@ void BM_mesh_uvselect_flush_post_subdivide(BMesh *bm, const int cd_loop_uv_offse
 
 /* Sticky Vertex. */
 
-static void bm_mesh_uvselect_flush_from_mesh_sticky_vert_for_vert_mode(BMesh *bm)
+static void bm_mesh_uvselect_flush_from_mesh_sticky_vert_for_vert_mode(BMesh &bm)
 {
   BMIter iter;
   BMFace *f;
 
   /* UV select flags may be dirty, overwrite all. */
-  BM_ITER_MESH (f, &iter, bm, BM_FACES_OF_MESH) {
+  BM_ITER_MESH (f, &iter, &bm, BM_FACES_OF_MESH) {
     if (BM_elem_flag_test(f, BM_ELEM_HIDDEN)) {
       continue;
     }
@@ -1678,19 +1678,19 @@ static void bm_mesh_uvselect_flush_from_mesh_sticky_vert_for_vert_mode(BMesh *bm
     } while ((l_iter = l_iter->next) != l_first);
     BM_elem_flag_set(f, BM_ELEM_SELECT_UV, BM_elem_flag_test(f, BM_ELEM_SELECT));
   }
-  bm->uv_select_sync_valid = true;
+  bm.uv_select_sync_valid = true;
 }
 
-static void bm_mesh_uvselect_flush_from_mesh_sticky_vert_for_edge_mode(BMesh *bm)
+static void bm_mesh_uvselect_flush_from_mesh_sticky_vert_for_edge_mode(BMesh &bm)
 {
   BMIter iter;
   BMFace *f;
 
   /* Clearing all makes the following logic simpler as
    * since we only need to select UV's connected to selected edges. */
-  bm_mesh_uvselect_disable_all(bm);
+  bm_mesh_uvselect_disable_all(&bm);
 
-  BM_ITER_MESH (f, &iter, bm, BM_FACES_OF_MESH) {
+  BM_ITER_MESH (f, &iter, &bm, BM_FACES_OF_MESH) {
     if (BM_elem_flag_test(f, BM_ELEM_HIDDEN)) {
       continue;
     }
@@ -1712,19 +1712,19 @@ static void bm_mesh_uvselect_flush_from_mesh_sticky_vert_for_edge_mode(BMesh *bm
       BM_elem_flag_enable(f, BM_ELEM_SELECT_UV);
     }
   }
-  bm->uv_select_sync_valid = true;
+  bm.uv_select_sync_valid = true;
 }
 
-static void bm_mesh_uvselect_flush_from_mesh_sticky_vert_for_face_mode(BMesh *bm)
+static void bm_mesh_uvselect_flush_from_mesh_sticky_vert_for_face_mode(BMesh &bm)
 {
   BMIter iter;
   BMFace *f;
 
   /* Clearing all makes the following logic simpler as
    * since we only need to select UV's connected to selected edges. */
-  bm_mesh_uvselect_disable_all(bm);
+  bm_mesh_uvselect_disable_all(&bm);
 
-  BM_ITER_MESH (f, &iter, bm, BM_FACES_OF_MESH) {
+  BM_ITER_MESH (f, &iter, &bm, BM_FACES_OF_MESH) {
     if (BM_elem_flag_test(f, BM_ELEM_HIDDEN)) {
       continue;
     }
@@ -1740,13 +1740,13 @@ static void bm_mesh_uvselect_flush_from_mesh_sticky_vert_for_face_mode(BMesh *bm
       BM_elem_flag_enable(f, BM_ELEM_SELECT_UV);
     }
   }
-  bm->uv_select_sync_valid = true;
+  bm.uv_select_sync_valid = true;
 }
 
 /* Sticky Location. */
 
 static void bm_mesh_uvselect_flush_from_mesh_sticky_location_for_vert_mode(
-    BMesh *bm, const int /*cd_loop_uv_offset*/)
+    BMesh &bm, const int /*cd_loop_uv_offset*/)
 {
   /* In this particular case use the same logic for sticky vertices,
    * unlike faces & edges we can't know which island a selected vertex belongs to.
@@ -1761,13 +1761,13 @@ static void bm_mesh_uvselect_flush_from_mesh_sticky_location_for_vert_mode(
 }
 
 static void bm_mesh_uvselect_flush_from_mesh_sticky_location_for_edge_mode(
-    BMesh *bm, const int cd_loop_uv_offset)
+    BMesh &bm, const int cd_loop_uv_offset)
 {
   BMIter iter;
   BMFace *f;
 
   /* UV select flags may be dirty, overwrite all. */
-  BM_ITER_MESH (f, &iter, bm, BM_FACES_OF_MESH) {
+  BM_ITER_MESH (f, &iter, &bm, BM_FACES_OF_MESH) {
     if (BM_elem_flag_test(f, BM_ELEM_HIDDEN)) {
       continue;
     }
@@ -1781,7 +1781,7 @@ static void bm_mesh_uvselect_flush_from_mesh_sticky_location_for_edge_mode(
                                   ((e_prev_select || e_iter_select) ||
                                    /* This is a more expensive check, order last. */
                                    BM_loop_vert_uvselect_check_other_edge(
-                                       l_iter, BM_ELEM_SELECT, cd_loop_uv_offset)));
+                                       *l_iter, BM_ELEM_SELECT, cd_loop_uv_offset)));
 
       BM_elem_flag_set(l_iter, BM_ELEM_SELECT_UV, v_iter_select);
       BM_elem_flag_set(l_iter, BM_ELEM_SELECT_UV_EDGE, e_iter_select);
@@ -1791,17 +1791,17 @@ static void bm_mesh_uvselect_flush_from_mesh_sticky_location_for_edge_mode(
     const bool f_select = BM_elem_flag_test(f, BM_ELEM_SELECT);
     BM_elem_flag_set(f, BM_ELEM_SELECT_UV, f_select);
   }
-  bm->uv_select_sync_valid = true;
+  bm.uv_select_sync_valid = true;
 }
 
 static void bm_mesh_uvselect_flush_from_mesh_sticky_location_for_face_mode(
-    BMesh *bm, const int cd_loop_uv_offset)
+    BMesh &bm, const int cd_loop_uv_offset)
 {
   BMIter iter;
   BMFace *f;
 
   /* UV select flags may be dirty, overwrite all. */
-  BM_ITER_MESH (f, &iter, bm, BM_FACES_OF_MESH) {
+  BM_ITER_MESH (f, &iter, &bm, BM_FACES_OF_MESH) {
     if (BM_elem_flag_test(f, BM_ELEM_HIDDEN)) {
       continue;
     }
@@ -1820,7 +1820,7 @@ static void bm_mesh_uvselect_flush_from_mesh_sticky_location_for_face_mode(
       do {
         const bool v_iter_select = (BM_elem_flag_test(l_iter->v, BM_ELEM_SELECT) &&
                                     BM_loop_vert_uvselect_check_other_face(
-                                        l_iter, BM_ELEM_SELECT, cd_loop_uv_offset));
+                                        *l_iter, BM_ELEM_SELECT, cd_loop_uv_offset));
         const bool e_iter_select = (BM_elem_flag_test(l_iter->e, BM_ELEM_SELECT) &&
                                     BM_loop_edge_uvselect_check_other_face(
                                         l_iter, BM_ELEM_SELECT, cd_loop_uv_offset));
@@ -1831,46 +1831,46 @@ static void bm_mesh_uvselect_flush_from_mesh_sticky_location_for_face_mode(
       BM_elem_flag_disable(f, BM_ELEM_SELECT_UV);
     }
   }
-  bm->uv_select_sync_valid = true;
+  bm.uv_select_sync_valid = true;
 }
 
 /* Public API. */
 
-void BM_mesh_uvselect_sync_from_mesh_sticky_location(BMesh *bm, const int cd_loop_uv_offset)
+void BM_mesh_uvselect_sync_from_mesh_sticky_location(BMesh &bm, const int cd_loop_uv_offset)
 {
-  if (bm->selectmode & SCE_SELECT_VERTEX) {
+  if (bm.selectmode & SCE_SELECT_VERTEX) {
     bm_mesh_uvselect_flush_from_mesh_sticky_location_for_vert_mode(bm, cd_loop_uv_offset);
   }
-  else if (bm->selectmode & SCE_SELECT_EDGE) {
+  else if (bm.selectmode & SCE_SELECT_EDGE) {
     bm_mesh_uvselect_flush_from_mesh_sticky_location_for_edge_mode(bm, cd_loop_uv_offset);
   }
   else { /* `SCE_SELECT_FACE` */
     bm_mesh_uvselect_flush_from_mesh_sticky_location_for_face_mode(bm, cd_loop_uv_offset);
   }
 
-  BLI_assert(bm->uv_select_sync_valid);
+  BLI_assert(bm.uv_select_sync_valid);
 }
 
-void BM_mesh_uvselect_sync_from_mesh_sticky_disabled(BMesh *bm)
+void BM_mesh_uvselect_sync_from_mesh_sticky_disabled(BMesh &bm)
 {
   /* The mode is ignored when sticky selection is disabled,
    * Always use the selection from the mesh. */
   bm_mesh_uvselect_flush_from_mesh_sticky_vert_for_vert_mode(bm);
-  BLI_assert(bm->uv_select_sync_valid);
+  BLI_assert(bm.uv_select_sync_valid);
 }
 
-void BM_mesh_uvselect_sync_from_mesh_sticky_vert(BMesh *bm)
+void BM_mesh_uvselect_sync_from_mesh_sticky_vert(BMesh &bm)
 {
-  if (bm->selectmode & SCE_SELECT_VERTEX) {
+  if (bm.selectmode & SCE_SELECT_VERTEX) {
     bm_mesh_uvselect_flush_from_mesh_sticky_vert_for_vert_mode(bm);
   }
-  else if (bm->selectmode & SCE_SELECT_EDGE) {
+  else if (bm.selectmode & SCE_SELECT_EDGE) {
     bm_mesh_uvselect_flush_from_mesh_sticky_vert_for_edge_mode(bm);
   }
   else { /* `SCE_SELECT_FACE` */
     bm_mesh_uvselect_flush_from_mesh_sticky_vert_for_face_mode(bm);
   }
-  BLI_assert(bm->uv_select_sync_valid);
+  BLI_assert(bm.uv_select_sync_valid);
 }
 
 void BM_mesh_uvselect_sync_to_mesh(BMesh *bm)
@@ -1903,7 +1903,7 @@ void BM_mesh_uvselect_sync_to_mesh(BMesh *bm)
       } while ((l_iter = l_iter->next) != l_first);
     }
 
-    BM_mesh_select_flush_from_verts(bm, true);
+    BM_mesh_select_flush_from_verts(*bm, true);
   }
   else if (bm->selectmode & SCE_SELECT_EDGE) {
     BMIter iter;
@@ -1940,7 +1940,7 @@ void BM_mesh_uvselect_sync_to_mesh(BMesh *bm)
         }
       } while ((l_iter = l_iter->next) != l_first);
       if (face_select) {
-        BM_face_select_set_noflush(bm, f, true);
+        BM_face_select_set_noflush(*bm, f, true);
       }
     }
 
@@ -1968,7 +1968,7 @@ void BM_mesh_uvselect_sync_to_mesh(BMesh *bm)
       } while ((l_iter = l_iter->next) != l_first);
 
       if (face_select) {
-        BM_face_select_set_noflush(bm, f, true);
+        BM_face_select_set_noflush(*bm, f, true);
       }
     }
   }
@@ -1987,7 +1987,7 @@ void BM_mesh_uvselect_sync_to_mesh(BMesh *bm)
 
   BM_SELECT_HISTORY_RESTORE(bm);
 
-  BM_select_history_validate(bm);
+  BM_select_history_validate(*bm);
 }
 
 /** \} */
@@ -2055,7 +2055,7 @@ static void bm_mesh_loop_clear_tag(BMesh *bm)
  *
  * UV face selection isn't checked here since this is handled as part of flushing checks.
  */
-static bool bm_mesh_uvselect_check_viewport_sync(BMesh *bm, UVSelectValidateInfo_Sync &info_sub)
+static bool bm_mesh_uvselect_check_viewport_sync(BMesh &bm, UVSelectValidateInfo_Sync &info_sub)
 {
   bool is_valid = true;
 
@@ -2065,7 +2065,7 @@ static bool bm_mesh_uvselect_check_viewport_sync(BMesh *bm, UVSelectValidateInfo
     BLI_assert(error_count == 0);
     BMIter fiter;
     BMFace *f;
-    BM_ITER_MESH (f, &fiter, bm, BM_FACES_OF_MESH) {
+    BM_ITER_MESH (f, &fiter, &bm, BM_FACES_OF_MESH) {
       if (BM_elem_flag_test(f, BM_ELEM_HIDDEN)) {
         continue;
       }
@@ -2092,7 +2092,7 @@ static bool bm_mesh_uvselect_check_viewport_sync(BMesh *bm, UVSelectValidateInfo
     BMIter liter;
 
     BMVert *v;
-    BM_ITER_MESH (v, &viter, bm, BM_VERTS_OF_MESH) {
+    BM_ITER_MESH (v, &viter, &bm, BM_VERTS_OF_MESH) {
       if (BM_elem_flag_test(v, BM_ELEM_HIDDEN)) {
         continue;
       }
@@ -2126,7 +2126,7 @@ static bool bm_mesh_uvselect_check_viewport_sync(BMesh *bm, UVSelectValidateInfo
     BLI_assert(error_count == 0);
     BMIter fiter;
     BMFace *f;
-    BM_ITER_MESH (f, &fiter, bm, BM_FACES_OF_MESH) {
+    BM_ITER_MESH (f, &fiter, &bm, BM_FACES_OF_MESH) {
       if (BM_elem_flag_test(f, BM_ELEM_HIDDEN)) {
         continue;
       }
@@ -2149,13 +2149,13 @@ static bool bm_mesh_uvselect_check_viewport_sync(BMesh *bm, UVSelectValidateInfo
   /* When vertex selection is enabled, it's possible for UV's
    * that don't form a selected UV edge to form a selected viewport edge.
    * So, it only makes sense to perform this check in edge selection mode. */
-  if ((bm->selectmode & SCE_SELECT_VERTEX) == 0) {
+  if ((bm.selectmode & SCE_SELECT_VERTEX) == 0) {
     int &error_count = info_sub.count_uv_edge_none_selected_with_edge_selected;
     BLI_assert(error_count == 0);
     BMIter eiter;
 
     BMEdge *e;
-    BM_ITER_MESH (e, &eiter, bm, BM_EDGES_OF_MESH) {
+    BM_ITER_MESH (e, &eiter, &bm, BM_EDGES_OF_MESH) {
       if (BM_elem_flag_test(e, BM_ELEM_HIDDEN)) {
         continue;
       }
@@ -2166,7 +2166,7 @@ static bool bm_mesh_uvselect_check_viewport_sync(BMesh *bm, UVSelectValidateInfo
         continue;
       }
       bool any_loop_selected = false;
-      BMLoop *l_iter = e->l;
+      const BMLoop *l_iter = e->l;
       do {
         if (BM_elem_flag_test(l_iter->f, BM_ELEM_HIDDEN)) {
           continue;
@@ -2371,7 +2371,7 @@ static bool bm_mesh_uvselect_check_contiguous(BMesh *bm,
 
       int select_test = 0;
       if (l_base->radial_next != l_base) {
-        BMLoop *l_other = l_base->radial_next;
+        const BMLoop *l_other = l_base->radial_next;
         do {
           /* Ignore all hidden. */
           if (BM_elem_flag_test(l_other->f, BM_ELEM_HIDDEN)) {
@@ -2421,20 +2421,20 @@ static bool bm_mesh_uvselect_check_contiguous(BMesh *bm,
  * Checks using both flush & contiguous.
  */
 static bool bm_mesh_uvselect_check_flush_and_contiguous(
-    BMesh *bm, const int cd_loop_uv_offset, UVSelectValidateInfo_FlushAndContiguous &info_sub)
+    BMesh &bm, const int cd_loop_uv_offset, UVSelectValidateInfo_FlushAndContiguous &info_sub)
 {
   bool is_valid = true;
 
   /* Check isolated selection. */
-  if ((bm->selectmode & SCE_SELECT_EDGE) && (bm->selectmode & SCE_SELECT_VERTEX) == 0) {
+  if ((bm.selectmode & SCE_SELECT_EDGE) && (bm.selectmode & SCE_SELECT_VERTEX) == 0) {
     int &error_count = info_sub.count_uv_vert_isolated_in_edge_or_face_mode;
     BLI_assert(error_count == 0);
 
-    if (bm->selectmode & SCE_SELECT_EDGE) {
+    if (bm.selectmode & SCE_SELECT_EDGE) {
       /* All selected UV's must have at least one selected edge. */
       BMIter fiter;
       BMFace *f;
-      BM_ITER_MESH (f, &fiter, bm, BM_FACES_OF_MESH) {
+      BM_ITER_MESH (f, &fiter, &bm, BM_FACES_OF_MESH) {
         if (BM_elem_flag_test(f, BM_ELEM_HIDDEN)) {
           continue;
         }
@@ -2446,7 +2446,7 @@ static bool bm_mesh_uvselect_check_flush_and_contiguous(
             if (!BM_elem_flag_test(l_iter, BM_ELEM_SELECT_UV_EDGE) &&
                 !BM_elem_flag_test(l_iter->prev, BM_ELEM_SELECT_UV_EDGE) &&
                 !BM_loop_vert_uvselect_check_other_loop_edge(
-                    l_iter, BM_ELEM_SELECT_UV_EDGE, cd_loop_uv_offset))
+                    *l_iter, BM_ELEM_SELECT_UV_EDGE, cd_loop_uv_offset))
             {
               INCF_MAYBE_ASSERT(error_count);
             }
@@ -2459,8 +2459,8 @@ static bool bm_mesh_uvselect_check_flush_and_contiguous(
     }
   }
 
-  if ((bm->selectmode & SCE_SELECT_FACE) &&
-      (bm->selectmode & (SCE_SELECT_VERTEX | SCE_SELECT_EDGE)) == 0)
+  if ((bm.selectmode & SCE_SELECT_FACE) &&
+      (bm.selectmode & (SCE_SELECT_VERTEX | SCE_SELECT_EDGE)) == 0)
   {
     int &error_count_vert = info_sub.count_uv_vert_isolated_in_face_mode;
     int &error_count_edge = info_sub.count_uv_edge_isolated_in_face_mode;
@@ -2469,7 +2469,7 @@ static bool bm_mesh_uvselect_check_flush_and_contiguous(
     /* All selected UV's must have at least one selected edge. */
     BMIter fiter;
     BMFace *f;
-    BM_ITER_MESH (f, &fiter, bm, BM_FACES_OF_MESH) {
+    BM_ITER_MESH (f, &fiter, &bm, BM_FACES_OF_MESH) {
       if (BM_elem_flag_test(f, BM_ELEM_HIDDEN)) {
         continue;
       }
@@ -2483,7 +2483,7 @@ static bool bm_mesh_uvselect_check_flush_and_contiguous(
         /* Only check selected vertices. */
         if (BM_elem_flag_test(l_iter, BM_ELEM_SELECT_UV)) {
           if (!BM_loop_vert_uvselect_check_other_face(
-                  l_iter, BM_ELEM_SELECT_UV, cd_loop_uv_offset))
+                  *l_iter, BM_ELEM_SELECT_UV, cd_loop_uv_offset))
           {
             INCF_MAYBE_ASSERT(error_count_vert);
           }
@@ -2540,7 +2540,7 @@ bool BM_mesh_uvselect_is_valid(BMesh *bm,
   bool is_valid = true;
   if (check_sync) {
     BLI_assert(bm->uv_select_sync_valid);
-    if (!bm_mesh_uvselect_check_viewport_sync(bm, info.sync)) {
+    if (!bm_mesh_uvselect_check_viewport_sync(*bm, info.sync)) {
       is_valid = false;
     }
   }
@@ -2558,7 +2558,8 @@ bool BM_mesh_uvselect_is_valid(BMesh *bm,
   }
 
   if (check_flush && check_contiguous) {
-    if (!bm_mesh_uvselect_check_flush_and_contiguous(bm, cd_loop_uv_offset, info.flush_contiguous))
+    if (!bm_mesh_uvselect_check_flush_and_contiguous(
+            *bm, cd_loop_uv_offset, info.flush_contiguous))
     {
       is_valid = false;
     }

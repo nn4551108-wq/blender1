@@ -229,7 +229,7 @@ class Empties : Overlay {
       return;
     }
 
-    GPU_framebuffer_bind(framebuffer);
+    GPU_framebuffer_bind(*framebuffer);
     manager.submit(ps_, view);
   }
 
@@ -239,7 +239,7 @@ class Empties : Overlay {
       return;
     }
 
-    GPU_framebuffer_bind(framebuffer);
+    GPU_framebuffer_bind(*framebuffer);
     manager.submit_only(images_back_ps_, view);
   }
 
@@ -249,7 +249,7 @@ class Empties : Overlay {
       return;
     }
 
-    GPU_framebuffer_bind(framebuffer);
+    GPU_framebuffer_bind(*framebuffer);
 
     manager.submit_only(images_ps_, view);
     manager.submit_only(images_blend_ps_, view);
@@ -261,7 +261,7 @@ class Empties : Overlay {
       return;
     }
 
-    GPU_framebuffer_bind(framebuffer);
+    GPU_framebuffer_bind(*framebuffer);
 
     manager.submit_only(images_front_ps_, view);
   }
@@ -274,14 +274,14 @@ class Empties : Overlay {
                   const State &state,
                   EmptyInstanceBuf &empty_image_buf)
   {
-    Object *ob = ob_ref.object;
+    const Object &ob = *ob_ref.object;
     gpu::Texture *tex = nullptr;
     blender::Image *ima = id_cast<blender::Image *>(ob_ref.object->data);
     float4x4 mat;
 
-    const bool show_frame = BKE_object_empty_image_frame_is_visible_in_view3d(ob, state.rv3d);
+    const bool show_frame = BKE_object_empty_image_frame_is_visible_in_view3d(ob, *state.rv3d);
     const bool show_image = show_frame &&
-                            BKE_object_empty_image_data_is_visible_in_view3d(ob, state.rv3d);
+                            BKE_object_empty_image_data_is_visible_in_view3d(ob, *state.rv3d);
     const bool use_alpha_blend = (ob_ref.object->empty_image_flag &
                                   OB_EMPTY_IMAGE_USE_ALPHA_BLEND) != 0;
     const bool use_alpha_premult = ima && (ima->alpha_mode == IMA_ALPHA_PREMUL);
@@ -295,16 +295,16 @@ class Empties : Overlay {
        * see: #59347 */
       int2 size = int2(0);
       if (ima != nullptr) {
-        ImageUser iuser = *ob->iuser;
+        ImageUser iuser = *ob.iuser;
         /* Match the depsgraph, which keeps the stored frame without Auto Refresh. */
         if (iuser.flag & (IMA_ANIM_ALWAYS | IMA_NEED_FRAME_RECALC)) {
           BKE_image_user_frame_calc(ima, &iuser, state.cfra);
         }
-        Images::stereo_setup(state.scene, state.v3d, ima, &iuser);
+        Images::stereo_setup(state.scene, state.v3d, *ima, iuser);
         tex = BKE_image_acquire_gpu_texture(ima, &iuser);
         if (tex) {
           DRW_manager_get()->hold_texture(tex);
-          size = int2(GPU_texture_original_width(tex), GPU_texture_original_height(tex));
+          size = int2(GPU_texture_original_width(*tex), GPU_texture_original_height(*tex));
         }
       }
       CLAMP_MIN(size.x, 1);
@@ -313,11 +313,11 @@ class Empties : Overlay {
       float2 image_aspect;
       calc_image_aspect(ima, size, image_aspect);
 
-      mat = ob->object_to_world();
-      mat.x_axis() *= image_aspect.x * 0.5f * ob->empty_drawsize;
-      mat.y_axis() *= image_aspect.y * 0.5f * ob->empty_drawsize;
-      mat.location() += (mat.x_axis() * (ob->ima_ofs[0] * 2.0f + 1.0f) +
-                         mat.y_axis() * (ob->ima_ofs[1] * 2.0f + 1.0f));
+      mat = ob.object_to_world();
+      mat.x_axis() *= image_aspect.x * 0.5f * ob.empty_drawsize;
+      mat.y_axis() *= image_aspect.y * 0.5f * ob.empty_drawsize;
+      mat.location() += (mat.x_axis() * (ob.ima_ofs[0] * 2.0f + 1.0f) +
+                         mat.y_axis() * (ob.ima_ofs[1] * 2.0f + 1.0f));
     }
 
     if (show_frame) {
@@ -325,19 +325,19 @@ class Empties : Overlay {
       empty_image_buf.append(ExtraInstanceData(mat, color, 1.0f), select_id);
     }
 
-    if (show_image && tex && ((ob->color[3] > 0.0f) || !use_alpha_blend)) {
+    if (show_image && tex && ((ob.color[3] > 0.0f) || !use_alpha_blend)) {
       /* Use the actual depth if we are doing depth tests to determine the distance to the
        * object. */
       const eObject_EmptyImageDepth depth_mode = state.is_depth_only_drawing ?
                                                      OB_EMPTY_IMAGE_DEPTH_DEFAULT :
-                                                     ob->empty_image_depth;
-      PassMain::Sub &pass = create_subpass(state, *ob, use_alpha_blend, mat, res);
+                                                     ob.empty_image_depth;
+      PassMain::Sub &pass = create_subpass(state, ob, use_alpha_blend, mat, res);
       pass.bind_texture("img_tx", tex);
       pass.push_constant("img_premultiplied", use_alpha_premult);
       pass.push_constant("img_alpha_blend", use_alpha_blend);
       pass.push_constant("is_camera_background", false);
       pass.push_constant("depth_set", depth_mode != OB_EMPTY_IMAGE_DEPTH_DEFAULT);
-      pass.push_constant("ucolor", float4(ob->color));
+      pass.push_constant("ucolor", float4(ob.color));
       ResourceHandleRange res_handle = manager.resource_handle(mat);
       pass.draw(res.shapes.quad_solid.get(), res_handle, select_id.get());
     }
@@ -372,7 +372,7 @@ class Empties : Overlay {
                                 const float4x4 &mat,
                                 Resources &res,
                                 PassSortable &parent,
-                                bool depth_bias)
+                                bool depth_bias) const
   {
     const float3 tmp = state.camera_position - mat.location();
     const float z = -math::dot(state.camera_forward, tmp);
@@ -389,7 +389,9 @@ class Empties : Overlay {
     return sub;
   };
 
-  static void calc_image_aspect(blender::Image *ima, const int2 &size, float2 &r_image_aspect)
+  static void calc_image_aspect(const blender::Image *ima,
+                                const int2 &size,
+                                float2 &r_image_aspect)
   {
     /* if no image, make it a 1x1 empty square, honor scale & offset */
     const float2 ima_dim = ima ? float2(size.x, size.y) : float2(1.0f);

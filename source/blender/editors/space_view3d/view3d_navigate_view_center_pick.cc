@@ -24,29 +24,30 @@ namespace blender {
 
 static wmOperatorStatus viewcenter_pick_invoke(bContext *C, wmOperator *op, const wmEvent *event)
 {
-  View3D *v3d = CTX_wm_view3d(C);
-  RegionView3D *rv3d = CTX_wm_region_view3d(C);
-  ARegion *region = CTX_wm_region(C);
+  View3D *v3d = CTX_wm_view3d(*C);
+  const RegionView3D *rv3d = CTX_wm_region_view3d(*C);
+  ARegion *region = CTX_wm_region(*C);
 
   if (rv3d) {
     Depsgraph *depsgraph = CTX_data_ensure_evaluated_depsgraph(C);
     float ofs_new[3];
-    const int smooth_viewtx = WM_operator_smooth_viewtx_get(op);
+    const int smooth_viewtx = WM_operator_smooth_viewtx_get(*op);
 
-    ED_view3d_smooth_view_force_finish(C, v3d, region);
+    ED_view3d_smooth_view_force_finish(C, v3d, *region);
 
-    view3d_operator_needs_gpu(C);
+    view3d_operator_needs_gpu(*C);
 
     /* Ensure the depth buffer is updated for #ED_view3d_autodist. */
-    ED_view3d_depth_override(depsgraph, region, v3d, nullptr, V3D_DEPTH_NO_GPENCIL, true, nullptr);
+    ED_view3d_depth_override(
+        depsgraph, region, *v3d, nullptr, V3D_DEPTH_NO_GPENCIL, true, nullptr);
 
-    if (ED_view3d_autodist(region, v3d, event->mval, ofs_new, nullptr)) {
+    if (ED_view3d_autodist(*region, v3d, event->mval, ofs_new, nullptr)) {
       /* pass */
     }
     else {
       /* fall back to simple pan */
       negate_v3_v3(ofs_new, rv3d->ofs);
-      ED_view3d_win_to_3d_int(v3d, region, ofs_new, event->mval, ofs_new);
+      ED_view3d_win_to_3d_int(v3d, *region, ofs_new, event->mval, ofs_new);
     }
     negate_v3(ofs_new);
 
@@ -54,7 +55,7 @@ static wmOperatorStatus viewcenter_pick_invoke(bContext *C, wmOperator *op, cons
     sview.ofs = ofs_new;
     sview.undo_str = op->type->name;
 
-    ED_view3d_smooth_view(C, v3d, region, smooth_viewtx, &sview);
+    ED_view3d_smooth_view(*C, *v3d, *region, smooth_viewtx, sview);
   }
 
   return OPERATOR_FINISHED;

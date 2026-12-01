@@ -26,8 +26,8 @@ static void colorfn(float *out, TexParams *p, bNode * /*node*/, bNodeStack **in,
   float new_co[3];
   np.co = new_co;
 
-  tex_input_vec(new_co, in[1], p, thread);
-  tex_input_rgba(out, in[0], &np, thread);
+  tex_input_vec(new_co, *in[1], p, thread);
+  tex_input_rgba(out, *in[0], &np, thread);
 }
 
 static void exec(void *data,

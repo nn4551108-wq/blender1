@@ -79,63 +79,72 @@ struct LoadData {
  * \param path: File used as strip input, can be null.
  */
 void add_load_data_init(
-    LoadData *load_data, const char *name, const char *path, int start_frame, int channel);
+    LoadData &load_data, const char *name, const char *path, int start_frame, int channel);
 /**
  * Add image strip.
  * \note Use #add_image_set_directory() and #add_image_load_file() to load image sequences.
  */
-Strip *add_image_strip(Main *bmain, Scene *scene, ListBaseT<Strip> *seqbase, LoadData *load_data);
+Strip &add_image_strip(const Main *bmain,
+                       Scene &scene,
+                       ListBaseT<Strip> *seqbase,
+                       const LoadData &load_data);
 /**
  * Add sound strip.
  */
-Strip *add_sound_strip(Main *bmain, Scene *scene, ListBaseT<Strip> *seqbase, LoadData *load_data);
+Strip *add_sound_strip(Main *bmain, Scene *scene, ListBaseT<Strip> *seqbase, LoadData &load_data);
 
 /**
  * Add meta strip.
  */
-Strip *add_meta_strip(Scene *scene, ListBaseT<Strip> *seqbase, LoadData *load_data);
+Strip &add_meta_strip(Scene &scene, ListBaseT<Strip> *seqbase, const LoadData &load_data);
 /**
  * Add movie strip.
  *
  * NOTE: This function can change the scene FPS if `SEQ_LOAD_MOVIE_SYNC_FPS` is set, take caution!
  */
-Strip *add_movie_strip(Main *bmain, Scene *scene, ListBaseT<Strip> *seqbase, LoadData *load_data);
+Strip *add_movie_strip(const Main *bmain,
+                       Scene &scene,
+                       ListBaseT<Strip> *seqbase,
+                       LoadData &load_data);
 /**
  * Add scene strip.
  */
-Strip *add_scene_strip(Scene *scene, ListBaseT<Strip> *seqbase, LoadData *load_data);
+Strip &add_scene_strip(Scene &scene, ListBaseT<Strip> *seqbase, LoadData &load_data);
 /**
  * Add movieclip strip.
  */
-Strip *add_movieclip_strip(Scene *scene, ListBaseT<Strip> *seqbase, LoadData *load_data);
+Strip &add_movieclip_strip(Scene &scene, ListBaseT<Strip> *seqbase, LoadData &load_data);
 /**
  * Add mask strip.
  */
-Strip *add_mask_strip(Scene *scene, ListBaseT<Strip> *seqbase, LoadData *load_data);
+Strip &add_mask_strip(Scene &scene, ListBaseT<Strip> *seqbase, LoadData &load_data);
 /**
  * Add effect strip.
  */
-Strip *add_effect_strip(Scene *scene, ListBaseT<Strip> *seqbase, LoadData *load_data);
+Strip &add_effect_strip(Scene &scene, ListBaseT<Strip> *seqbase, LoadData &load_data);
 /**
  * Set directory used by image strip.
  */
-void add_image_set_directory(Strip *strip, const char *dirpath);
+void add_image_set_directory(Strip &strip, const char *dirpath);
 /**
  * Set file name of one image strip element.
  *
  * \param strip_frame: Frame relative to the strip's content start.
  * \param filename: File name only, without the directory.
  */
-void add_image_load_file(Scene *scene, Strip *strip, size_t strip_frame, const char *filename);
+void add_image_load_file(const Scene *scene,
+                         const Strip &strip,
+                         size_t strip_frame,
+                         const char *filename);
 /**
  * Set image strip alpha mode.
  */
-void add_image_init_alpha_mode(Main *bmain, Scene *scene, Strip *strip);
-void add_reload_new_file(Main *bmain, Scene *scene, Strip *strip, bool lock_range);
+void add_image_init_alpha_mode(const Main *bmain, const Scene *scene, Strip &strip);
+void add_reload_new_file(Main *bmain, Scene *scene, Strip &strip, bool lock_range);
 /** Recalculate content length without reopening an unchanged source. */
-void add_update_source_duration(Main *bmain, Scene *scene, Strip *strip);
+void add_update_source_duration(Main *bmain, Scene *scene, Strip &strip);
 void add_movie_reload_if_needed(
-    Main *bmain, Scene *scene, Strip *strip, bool *r_was_reloaded, bool *r_can_produce_frames);
+    Main *bmain, Scene &scene, Strip &strip, bool &r_was_reloaded, bool &r_can_produce_frames);
 
 }  // namespace seq
 }  // namespace blender

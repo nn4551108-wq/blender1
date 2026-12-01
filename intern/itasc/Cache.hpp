@@ -116,14 +116,14 @@ public:
 	   data, length: the cache item and length in bytes
 	                 If data is NULL, the memory is allocated in the cache but not written
 	   return: error: NULL, success: pointer to item in cache */
-	void *addCacheItem(const void *device, int channel, CacheTS timestamp, void *data, unsigned int length);
+	void *addCacheItem(const void *device, int channel, CacheTS timestamp, const void *data, unsigned int length);
 
 	/* specialized function to add a vector of double in the cache
 	   It will first check if a vector exist already in the cache for the same timestamp
 	   and compared the cached vector with the new values. 
 	   If all values are within threshold, the vector is updated but the cache is not deleted
 	   for the future timestamps. */
-	double *addCacheVectorIfDifferent(const void *device, int channel, CacheTS timestamp, double *data, unsigned int length, double threshold);
+	double *addCacheVectorIfDifferent(const void *device, int channel, CacheTS timestamp, const double *data, unsigned int length, double threshold);
 
 	/* returns the cache item with timestamp that is just before the given timestamp.
 	   returns the data pointer or NULL if there is no cache item before timestamp.
@@ -132,7 +132,7 @@ public:
 	   the data so that length can be retrieved from the data if needed.
 	   Device can NULL, it will then just look the first channel available, useful to 
 	   test the status of the cache. */
-	const void *getPreviousCacheItem(const void *device, int channel, CacheTS *timestamp);
+	const void *getPreviousCacheItem(const void *device, int channel, CacheTS &timestamp);
 
 	/* returns the cache item with the timestamp that is exactly equal to the given timestamp
 	   If there is no cache item for this timestamp, returns NULL.*/
@@ -165,13 +165,13 @@ struct CacheChannel
 	unsigned int m_lastTimestamp;			// timestamp of the last item that was written
 	unsigned int m_lastItemPositionW;		// position in words in lastBuffer of the last item written
 	void clear();
-	CacheBuffer* allocBuffer();
+	CacheBuffer* allocBuffer() const;
 	CacheItem* findItemOrLater(unsigned int timestamp, CacheBuffer **rBuffer);
 	CacheItem* findItemEarlier(unsigned int timestamp, CacheBuffer **rBuffer);
 	// Internal function: finds an item in a buffer that is < timeOffset
 	// timeOffset must be a valid offset for the buffer and the buffer must not be empty
 	// on return highBlock contains the block with items above or equal to timeOffset
-	CacheItem *_findBlock(CacheBuffer *buffer, unsigned short timeOffset, unsigned int *highBlock);
+	CacheItem &_findBlock(CacheBuffer *buffer, unsigned short timeOffset, unsigned int &highBlock) const;
 };
 
 struct CacheBlock {

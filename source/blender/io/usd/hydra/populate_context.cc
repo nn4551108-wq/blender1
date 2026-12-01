@@ -46,21 +46,21 @@ uint64_t EmittedGeometryKey::hash() const
   return get_default_hash(id, type);
 }
 
-static bool object_disables_geometry_sharing(Scene *scene, eEvaluationMode mode, Object *ob)
+static bool object_disables_geometry_sharing(const Scene *scene, eEvaluationMode mode, Object &ob)
 {
   /* Meta-balls are merged together. */
-  if (ob->type == OB_MBALL) {
+  if (ob.type == OB_MBALL) {
     return true;
   }
   /* Modifiers can create different geometry per object. */
   const int settings = (mode == DAG_EVAL_VIEWPORT) ? eModifierMode_Realtime : eModifierMode_Render;
-  if ((BKE_object_is_modified(scene, ob) & settings) != 0) {
+  if ((BKE_object_is_modified(scene, &ob) & settings) != 0) {
     return true;
   }
   /* Object-level material links are difficult to share. */
   const int mat_count = BKE_object_material_count_eval(ob);
   for (int i = 0; i < mat_count; i++) {
-    if (i < ob->totcol && ob->matbits && ob->matbits[i] != 0) {
+    if (i < ob.totcol && ob.matbits && ob.matbits[i] != 0) {
       return true;
     }
   }
@@ -70,10 +70,10 @@ static bool object_disables_geometry_sharing(Scene *scene, eEvaluationMode mode,
 EmittedGeometryKey PopulateContext::emitted_geometry_key(const BObjectInfo &info,
                                                          const pxr::TfToken &type) const
 {
-  Scene *scene_ptr = scene;
+  const Scene *scene_ptr = scene;
   const eEvaluationMode mode = DEG_get_mode(depsgraph);
   const bool can_share = info.is_real_object_data() &&
-                         !object_disables_geometry_sharing(scene_ptr, mode, info.real_object);
+                         !object_disables_geometry_sharing(scene_ptr, mode, *info.real_object);
   const ID *key_id = can_share ? info.object_data : &info.real_object->id;
   return EmittedGeometryKey{key_id, type};
 }
@@ -84,31 +84,31 @@ EmittedGeometryKey PopulateContext::emitted_geometry_key(const BObjectInfo &info
 /** \name Path naming scheme for each prim
  * \{ */
 
-pxr::SdfPath PopulateContext::object_prim_id(const Object *object) const
+pxr::SdfPath PopulateContext::object_prim_id(const Object &object) const
 {
   char name[32];
-  SNPRINTF(name, "O_%p", &object->id);
+  SNPRINTF(name, "O_%p", &object.id);
   return root_path.AppendElementString(name);
 }
 
-pxr::SdfPath PopulateContext::submesh_prim_id(const Object *object, const int submesh_index) const
+pxr::SdfPath PopulateContext::submesh_prim_id(const Object &object, const int submesh_index) const
 {
   char name[16];
   SNPRINTF(name, "SM_%04d", submesh_index);
   return object_prim_id(object).AppendElementString(name);
 }
 
-pxr::SdfPath PopulateContext::hair_prim_id(const Object *object, const ParticleSystem *psys) const
+pxr::SdfPath PopulateContext::hair_prim_id(const Object &object, const ParticleSystem *psys) const
 {
   char name[64];
-  SNPRINTF(name, "O_%p_PS_%p", &object->id, psys);
+  SNPRINTF(name, "O_%p_PS_%p", &object.id, psys);
   return root_path.AppendElementString(name);
 }
 
-pxr::SdfPath PopulateContext::material_prim_id(const Material *material) const
+pxr::SdfPath PopulateContext::material_prim_id(const Material &material) const
 {
   char name[32];
-  SNPRINTF(name, "M_%p", &material->id);
+  SNPRINTF(name, "M_%p", &material.id);
   return root_path.AppendElementString(name);
 }
 
@@ -117,14 +117,14 @@ pxr::SdfPath PopulateContext::instancer_prim_id() const
   return root_path.AppendElementString("Instancer");
 }
 
-pxr::SdfPath PopulateContext::instancer_proto_root(const Object *source) const
+pxr::SdfPath PopulateContext::instancer_proto_root(const Object &source) const
 {
   char name[32];
-  SNPRINTF(name, "O_%p", &source->id);
+  SNPRINTF(name, "O_%p", &source.id);
   return instancer_prim_id().AppendElementString(name);
 }
 
-pxr::SdfPath PopulateContext::instancer_proto_submesh(const Object *source,
+pxr::SdfPath PopulateContext::instancer_proto_submesh(const Object &source,
                                                       const int submesh_index) const
 {
   char name[16];
@@ -132,7 +132,7 @@ pxr::SdfPath PopulateContext::instancer_proto_submesh(const Object *source,
   return instancer_proto_root(source).AppendElementString(name);
 }
 
-pxr::SdfPath PopulateContext::instance_clone_prim_id(const Object *source,
+pxr::SdfPath PopulateContext::instance_clone_prim_id(const Object &source,
                                                      const int instance_index) const
 {
   char name[16];
@@ -196,7 +196,7 @@ const EmittedMaterial *PopulateContext::get_or_create_material(const Material *m
     return existing;
   }
   new_emitted_materials.append(material);
-  emitted_materials.add_new(material, build_emitted_material(*this, material));
+  emitted_materials.add_new(material, build_emitted_material(*this, *material));
   return emitted_materials.lookup_ptr(material);
 }
 
@@ -206,7 +206,7 @@ const EmittedMaterial *PopulateContext::get_or_create_material(const Material *m
 /** \name Instances and Prototypes
  * \{ */
 
-pxr::HdContainerDataSourceHandle PopulateContext::proto_instanced_by(const Object *source) const
+pxr::HdContainerDataSourceHandle PopulateContext::proto_instanced_by(const Object &source) const
 {
   return pxr::HdRetainedContainerDataSource::New(
       pxr::HdInstancedBySchema::GetSchemaToken(),

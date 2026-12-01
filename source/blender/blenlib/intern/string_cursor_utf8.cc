@@ -137,41 +137,41 @@ static eStrCursorDelimType cursor_delim_type_utf8(const char *ch_utf8,
   return cursor_delim_type_unicode(uch);
 }
 
-bool BLI_str_cursor_step_next_utf8(const char *str, const int str_maxlen, int *pos)
+bool BLI_str_cursor_step_next_utf8(const char *str, const int str_maxlen, int &pos)
 {
   /* NOTE: Keep in sync with #BLI_str_cursor_step_next_utf32. */
   BLI_assert(str_maxlen >= 0);
-  BLI_assert(*pos >= 0);
+  BLI_assert(pos >= 0);
 
-  if (*pos >= str_maxlen) {
+  if (pos >= str_maxlen) {
     return false;
   }
   const char *str_end = str + (str_maxlen + 1);
-  const char *str_pos = str + *pos;
+  const char *str_pos = str + pos;
   const char *str_next = str_pos;
   do {
     str_next = BLI_str_find_next_char_utf8(str_next, str_end);
   } while ((str_next < str_end) && (str_next[0] != 0) &&
            (BLI_str_utf8_char_width_or_error(str_next) == 0));
-  *pos += int(str_next - str_pos);
-  *pos = std::min(*pos, str_maxlen);
+  pos += int(str_next - str_pos);
+  pos = std::min(pos, str_maxlen);
 
   return true;
 }
 
-bool BLI_str_cursor_step_prev_utf8(const char *str, const int str_maxlen, int *pos)
+bool BLI_str_cursor_step_prev_utf8(const char *str, const int str_maxlen, int &pos)
 {
   /* NOTE: Keep in sync with #BLI_str_cursor_step_prev_utf32. */
   BLI_assert(str_maxlen >= 0);
-  BLI_assert(*pos >= 0);
+  BLI_assert(pos >= 0);
 
-  if ((*pos > 0) && (*pos <= str_maxlen)) {
-    const char *str_pos = str + *pos;
+  if ((pos > 0) && (pos <= str_maxlen)) {
+    const char *str_pos = str + pos;
     const char *str_prev = str_pos;
     do {
       str_prev = BLI_str_find_prev_char_utf8(str_prev, str);
     } while ((str_prev > str) && (BLI_str_utf8_char_width_or_error(str_prev) == 0));
-    *pos -= int(str_pos - str_prev);
+    pos -= int(str_pos - str_prev);
     return true;
   }
 
@@ -180,13 +180,13 @@ bool BLI_str_cursor_step_prev_utf8(const char *str, const int str_maxlen, int *p
 
 void BLI_str_cursor_step_utf8(const char *str,
                               const int str_maxlen,
-                              int *pos,
+                              int &pos,
                               eStrCursorJumpDirection direction,
                               eStrCursorJumpType jump,
                               bool use_init_step)
 {
   BLI_assert(str_maxlen >= 0);
-  const int pos_orig = *pos;
+  const int pos_orig = pos;
 
   if (direction == STRCUR_DIR_NEXT) {
     if (use_init_step) {
@@ -197,19 +197,19 @@ void BLI_str_cursor_step_utf8(const char *str,
     }
 
     if (jump != STRCUR_JUMP_NONE) {
-      const eStrCursorDelimType delim_type = (*pos < str_maxlen) ?
-                                                 cursor_delim_type_utf8(str, str_maxlen, *pos) :
+      const eStrCursorDelimType delim_type = (pos < str_maxlen) ?
+                                                 cursor_delim_type_utf8(str, str_maxlen, pos) :
                                                  STRCUR_DELIM_NONE;
       /* jump between special characters (/,\,_,-, etc.),
        * look at function cursor_delim_type() for complete
        * list of special character, ctr -> */
-      while (*pos < str_maxlen) {
+      while (pos < str_maxlen) {
         if (BLI_str_cursor_step_next_utf8(str, str_maxlen, pos)) {
-          if (*pos == str_maxlen) {
+          if (pos == str_maxlen) {
             break;
           }
           if ((jump != STRCUR_JUMP_ALL) &&
-              (delim_type != cursor_delim_type_utf8(str, str_maxlen, *pos)))
+              (delim_type != cursor_delim_type_utf8(str, str_maxlen, pos)))
           {
             break;
           }
@@ -229,21 +229,21 @@ void BLI_str_cursor_step_utf8(const char *str,
     }
 
     if (jump != STRCUR_JUMP_NONE) {
-      const eStrCursorDelimType delim_type = (*pos > 0) ? cursor_delim_type_utf8(
-                                                              str, str_maxlen, *pos - 1) :
-                                                          STRCUR_DELIM_NONE;
+      const eStrCursorDelimType delim_type = (pos > 0) ?
+                                                 cursor_delim_type_utf8(str, str_maxlen, pos - 1) :
+                                                 STRCUR_DELIM_NONE;
       /* jump between special characters (/,\,_,-, etc.),
        * look at function cursor_delim_type() for complete
        * list of special character, ctr -> */
-      while (*pos > 0) {
-        const int pos_prev = *pos;
+      while (pos > 0) {
+        const int pos_prev = pos;
         if (BLI_str_cursor_step_prev_utf8(str, str_maxlen, pos)) {
           if ((jump != STRCUR_JUMP_ALL) &&
-              (delim_type != cursor_delim_type_utf8(str, str_maxlen, *pos)))
+              (delim_type != cursor_delim_type_utf8(str, str_maxlen, pos)))
           {
             /* left only: compensate for index/change in direction */
-            if ((pos_orig - *pos) >= 1) {
-              *pos = pos_prev;
+            if ((pos_orig - pos) >= 1) {
+              pos = pos_prev;
             }
             break;
           }
@@ -259,48 +259,48 @@ void BLI_str_cursor_step_utf8(const char *str,
   }
 }
 
-bool BLI_str_cursor_step_next_utf32(const char32_t *str, const int str_maxlen, int *pos)
+bool BLI_str_cursor_step_next_utf32(const char32_t *str, const int str_maxlen, int &pos)
 {
   /* NOTE: Keep in sync with #BLI_str_cursor_step_next_utf8. */
   BLI_assert(str_maxlen >= 0);
-  BLI_assert(*pos >= 0);
+  BLI_assert(pos >= 0);
 
-  if (*pos >= str_maxlen) {
+  if (pos >= str_maxlen) {
     return false;
   }
   do {
-    (*pos)++;
-  } while ((*pos < str_maxlen) && (str[*pos] != 0) && (BLI_wcwidth_or_error(str[*pos]) == 0));
+    (pos)++;
+  } while ((pos < str_maxlen) && (str[pos] != 0) && (BLI_wcwidth_or_error(str[pos]) == 0));
 
   return true;
 }
 
-bool BLI_str_cursor_step_prev_utf32(const char32_t *str, const int str_maxlen, int *pos)
+bool BLI_str_cursor_step_prev_utf32(const char32_t *str, const int str_maxlen, int &pos)
 {
   /* NOTE: Keep in sync with #BLI_str_cursor_step_prev_utf8. */
   BLI_assert(str_maxlen >= 0);
-  BLI_assert(*pos >= 0);
+  BLI_assert(pos >= 0);
   UNUSED_VARS_NDEBUG(str_maxlen);
 
-  if (*pos <= 0) {
+  if (pos <= 0) {
     return false;
   }
   do {
-    (*pos)--;
-  } while ((*pos > 0) && (BLI_wcwidth_or_error(str[*pos]) == 0));
+    (pos)--;
+  } while ((pos > 0) && (BLI_wcwidth_or_error(str[pos]) == 0));
 
   return true;
 }
 
 void BLI_str_cursor_step_utf32(const char32_t *str,
                                const int str_maxlen,
-                               int *pos,
+                               int &pos,
                                eStrCursorJumpDirection direction,
                                eStrCursorJumpType jump,
                                bool use_init_step)
 {
   BLI_assert(str_maxlen >= 0);
-  const int pos_orig = *pos;
+  const int pos_orig = pos;
 
   if (direction == STRCUR_DIR_NEXT) {
     if (use_init_step) {
@@ -311,16 +311,16 @@ void BLI_str_cursor_step_utf32(const char32_t *str,
     }
 
     if (jump != STRCUR_JUMP_NONE) {
-      const eStrCursorDelimType delim_type = (*pos < str_maxlen) ?
-                                                 cursor_delim_type_unicode(uint(str[*pos])) :
+      const eStrCursorDelimType delim_type = (pos < str_maxlen) ?
+                                                 cursor_delim_type_unicode(uint(str[pos])) :
                                                  STRCUR_DELIM_NONE;
       /* jump between special characters (/,\,_,-, etc.),
        * look at function cursor_delim_type_unicode() for complete
        * list of special character, ctr -> */
-      while (*pos < str_maxlen) {
+      while (pos < str_maxlen) {
         if (BLI_str_cursor_step_next_utf32(str, str_maxlen, pos)) {
           if ((jump != STRCUR_JUMP_ALL) &&
-              (delim_type != cursor_delim_type_unicode(uint(str[*pos]))))
+              (delim_type != cursor_delim_type_unicode(uint(str[pos]))))
           {
             break;
           }
@@ -340,21 +340,21 @@ void BLI_str_cursor_step_utf32(const char32_t *str,
     }
 
     if (jump != STRCUR_JUMP_NONE) {
-      const eStrCursorDelimType delim_type = (*pos > 0) ?
-                                                 cursor_delim_type_unicode(uint(str[(*pos) - 1])) :
+      const eStrCursorDelimType delim_type = (pos > 0) ?
+                                                 cursor_delim_type_unicode(uint(str[(pos)-1])) :
                                                  STRCUR_DELIM_NONE;
       /* jump between special characters (/,\,_,-, etc.),
        * look at function cursor_delim_type() for complete
        * list of special character, ctr -> */
-      while (*pos > 0) {
-        const int pos_prev = *pos;
+      while (pos > 0) {
+        const int pos_prev = pos;
         if (BLI_str_cursor_step_prev_utf32(str, str_maxlen, pos)) {
           if ((jump != STRCUR_JUMP_ALL) &&
-              (delim_type != cursor_delim_type_unicode(uint(str[*pos]))))
+              (delim_type != cursor_delim_type_unicode(uint(str[pos]))))
           {
             /* left only: compensate for index/change in direction */
-            if ((pos_orig - *pos) >= 1) {
-              *pos = pos_prev;
+            if ((pos_orig - pos) >= 1) {
+              pos = pos_prev;
             }
             break;
           }
@@ -371,7 +371,7 @@ void BLI_str_cursor_step_utf32(const char32_t *str,
 }
 
 void BLI_str_cursor_step_bounds_utf8(
-    const char *str, const int str_maxlen, const int pos, int *r_start, int *r_end)
+    const char *str, const int str_maxlen, const int pos, int &r_start, int &r_end)
 {
   BLI_assert(str_maxlen >= 0);
   BLI_assert(pos >= 0 && pos <= str_maxlen);
@@ -381,8 +381,8 @@ void BLI_str_cursor_step_bounds_utf8(
   const eStrCursorDelimType next = (pos < str_maxlen) ?
                                        cursor_delim_type_utf8(str, str_maxlen, pos) :
                                        STRCUR_DELIM_NONE;
-  *r_start = pos;
-  *r_end = pos;
+  r_start = pos;
+  r_end = pos;
 
   if (prev != STRCUR_DELIM_NONE) {
     if ((prev <= next) || (next == STRCUR_DELIM_NONE)) {
@@ -400,7 +400,7 @@ void BLI_str_cursor_step_bounds_utf8(
 }
 
 void BLI_str_cursor_step_bounds_utf32(
-    const char32_t *str, const int str_maxlen, const int pos, int *r_start, int *r_end)
+    const char32_t *str, const int str_maxlen, const int pos, int &r_start, int &r_end)
 {
   BLI_assert(str_maxlen >= 0);
   BLI_assert(pos >= 0 && pos <= str_maxlen);
@@ -409,8 +409,8 @@ void BLI_str_cursor_step_bounds_utf32(
                                                STRCUR_DELIM_NONE;
   const eStrCursorDelimType next = (pos < str_maxlen) ? cursor_delim_type_unicode(str[pos]) :
                                                         STRCUR_DELIM_NONE;
-  *r_start = pos;
-  *r_end = pos;
+  r_start = pos;
+  r_end = pos;
 
   if (prev != STRCUR_DELIM_NONE) {
     if ((prev <= next) || (next == STRCUR_DELIM_NONE)) {

@@ -37,7 +37,7 @@ namespace libmv {
 //
 // The GSL cubic solver was used as a reference for this routine.
 template <typename Real>
-int SolveCubicPolynomial(Real a, Real b, Real c, Real* x0, Real* x1, Real* x2) {
+int SolveCubicPolynomial(Real a, Real b, Real c, Real& x0, Real& x1, Real& x2) {
   Real q = a * a - 3 * b;
   Real r = 2 * a * a * a - 9 * a * b + 27 * c;
 
@@ -52,7 +52,7 @@ int SolveCubicPolynomial(Real a, Real b, Real c, Real* x0, Real* x1, Real* x2) {
 
   if (R == 0 && Q == 0) {
     // Triple root in one place.
-    *x0 = *x1 = *x2 = -a / 3;
+    x0 = x1 = x2 = -a / 3;
     return 3;
 
   } else if (CR2 == CQ3) {
@@ -64,13 +64,13 @@ int SolveCubicPolynomial(Real a, Real b, Real c, Real* x0, Real* x1, Real* x2) {
     // axis.
     Real sqrtQ = sqrt(Q);
     if (R > 0) {
-      *x0 = -2 * sqrtQ - a / 3;
-      *x1 = sqrtQ - a / 3;
-      *x2 = sqrtQ - a / 3;
+      x0 = -2 * sqrtQ - a / 3;
+      x1 = sqrtQ - a / 3;
+      x2 = sqrtQ - a / 3;
     } else {
-      *x0 = -sqrtQ - a / 3;
-      *x1 = -sqrtQ - a / 3;
-      *x2 = 2 * sqrtQ - a / 3;
+      x0 = -sqrtQ - a / 3;
+      x1 = -sqrtQ - a / 3;
+      x2 = 2 * sqrtQ - a / 3;
     }
     return 3;
 
@@ -80,18 +80,18 @@ int SolveCubicPolynomial(Real a, Real b, Real c, Real* x0, Real* x1, Real* x2) {
     Real sqrtQ3 = sqrtQ * sqrtQ * sqrtQ;
     Real theta = acos(R / sqrtQ3);
     Real norm = -2 * sqrtQ;
-    *x0 = norm * cos(theta / 3) - a / 3;
-    *x1 = norm * cos((theta + 2.0 * M_PI) / 3) - a / 3;
-    *x2 = norm * cos((theta - 2.0 * M_PI) / 3) - a / 3;
+    x0 = norm * cos(theta / 3) - a / 3;
+    x1 = norm * cos((theta + 2.0 * M_PI) / 3) - a / 3;
+    x2 = norm * cos((theta - 2.0 * M_PI) / 3) - a / 3;
 
     // Put the roots in ascending order.
-    if (*x0 > *x1) {
-      std::swap(*x0, *x1);
+    if (x0 > x1) {
+      std::swap(x0, x1);
     }
-    if (*x1 > *x2) {
-      std::swap(*x1, *x2);
-      if (*x0 > *x1) {
-        std::swap(*x0, *x1);
+    if (x1 > x2) {
+      std::swap(x1, x2);
+      if (x0 > x1) {
+        std::swap(x0, x1);
       }
     }
     return 3;
@@ -99,7 +99,7 @@ int SolveCubicPolynomial(Real a, Real b, Real c, Real* x0, Real* x1, Real* x2) {
   Real sgnR = (R >= 0 ? 1 : -1);
   Real A = -sgnR * pow(fabs(R) + sqrt(R2 - Q3), 1.0 / 3.0);
   Real B = Q / A;
-  *x0 = A + B - a / 3;
+  x0 = A + B - a / 3;
   return 1;
 }
 
@@ -115,7 +115,7 @@ int SolveCubicPolynomial(const Real* coeffs, Real* solutions) {
   Real b = coeffs[1] / coeffs[3];
   Real c = coeffs[0] / coeffs[3];
   return SolveCubicPolynomial(
-      a, b, c, solutions + 0, solutions + 1, solutions + 2);
+      a, b, c, solutions[0], solutions[1], solutions[2]);
 }
 }  // namespace libmv
 #endif  // LIBMV_NUMERIC_POLY_H_

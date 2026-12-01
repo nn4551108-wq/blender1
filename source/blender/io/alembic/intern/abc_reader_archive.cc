@@ -143,7 +143,7 @@ bool ArchiveReader::valid() const
   return m_archive.valid();
 }
 
-Alembic::Abc::IObject ArchiveReader::getTop()
+Alembic::Abc::IObject ArchiveReader::getTop() const
 {
   return m_archive.getTop();
 }

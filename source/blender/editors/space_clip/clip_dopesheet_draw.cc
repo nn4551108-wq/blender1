@@ -39,13 +39,15 @@
 
 namespace blender {
 
-static void track_channel_color(MovieTrackingTrack *track, bool default_color, float color[3])
+static void track_channel_color(const MovieTrackingTrack &track,
+                                bool default_color,
+                                float color[3])
 {
-  if (track->flag & TRACK_CUSTOMCOLOR) {
+  if (track.flag & TRACK_CUSTOMCOLOR) {
     float bg[3];
     ui::theme::get_color_3fv(TH_HEADER, bg);
 
-    interp_v3_v3v3(color, track->color, bg, 0.5);
+    interp_v3_v3v3(color, track.color, bg, 0.5);
   }
   else {
     if (default_color) {
@@ -73,13 +75,16 @@ static void draw_keyframe_shape(
   immVertex2f(pos_id, x, y);
 }
 
-static void clip_draw_dopesheet_background(ARegion *region, MovieClip *clip, uint pos_id)
+static void clip_draw_dopesheet_background(const ARegion &region,
+                                           const MovieClip &clip,
+                                           uint pos_id)
 {
-  View2D *v2d = &region->v2d;
-  MovieTracking *tracking = &clip->tracking;
-  MovieTrackingDopesheet *dopesheet = &tracking->dopesheet;
+  const View2D &v2d = region.v2d;
+  const MovieTracking &tracking = clip.tracking;
+  const MovieTrackingDopesheet &dopesheet = tracking.dopesheet;
 
-  for (MovieTrackingDopesheetCoverageSegment &coverage_segment : dopesheet->coverage_segments) {
+  for (const MovieTrackingDopesheetCoverageSegment &coverage_segment : dopesheet.coverage_segments)
+  {
     if (coverage_segment.coverage < TRACKING_COVERAGE_OK) {
       int start_frame = BKE_movieclip_remap_clip_to_scene_frame(clip,
                                                                 coverage_segment.start_frame);
@@ -92,37 +97,37 @@ static void clip_draw_dopesheet_background(ARegion *region, MovieClip *clip, uin
         immUniformColor4f(1.0f, 1.0f, 0.0f, 0.07f);
       }
 
-      immRectf(pos_id, start_frame, v2d->cur.ymin, end_frame, v2d->cur.ymax);
+      immRectf(pos_id, start_frame, v2d.cur.ymin, end_frame, v2d.cur.ymax);
     }
   }
 }
 
-void clip_draw_dopesheet_main(SpaceClip *sc, ARegion *region, Scene *scene)
+void clip_draw_dopesheet_main(const SpaceClip &sc, ARegion &region, const Scene &scene)
 {
-  MovieClip *clip = ED_space_clip_get_clip(sc);
-  View2D *v2d = &region->v2d;
+  const MovieClip *clip = ED_space_clip_get_clip(sc);
+  View2D &v2d = region.v2d;
 
   /* Frame and preview range. */
   ui::view2d_view_ortho(v2d);
   ANIM_draw_framerange(scene, v2d);
-  ANIM_draw_previewrange(scene, v2d, 0);
+  ANIM_draw_previewrange(&scene, &v2d, 0);
 
   if (clip) {
-    MovieTracking *tracking = &clip->tracking;
-    MovieTrackingDopesheet *dopesheet = &tracking->dopesheet;
+    const MovieTracking &tracking = clip->tracking;
+    const MovieTrackingDopesheet &dopesheet = tracking.dopesheet;
     float strip[4], selected_strip[4];
-    float height = (dopesheet->tot_channel * CHANNEL_STEP) + CHANNEL_HEIGHT;
+    float height = (dopesheet.tot_channel * CHANNEL_STEP) + CHANNEL_HEIGHT;
 
     uint keyframe_len = 0;
 
-    GPUVertFormat *format = immVertexFormat();
-    uint pos_id = GPU_vertformat_attr_add(format, "pos", gpu::VertAttrType::SFLOAT_32_32);
+    GPUVertFormat *format = &immVertexFormat();
+    uint pos_id = GPU_vertformat_attr_add(*format, "pos", gpu::VertAttrType::SFLOAT_32_32);
     immBindBuiltinProgram(GPU_SHADER_3D_UNIFORM_COLOR);
 
     /* don't use totrect set, as the width stays the same
      * (NOTE: this is ok here, the configuration is pretty straightforward)
      */
-    v2d->tot.ymin = (-height);
+    v2d.tot.ymin = (-height);
 
     float y = (CHANNEL_FIRST);
 
@@ -132,19 +137,19 @@ void clip_draw_dopesheet_main(SpaceClip *sc, ARegion *region, Scene *scene)
 
     GPU_blend(GPU_BLEND_ALPHA);
 
-    clip_draw_dopesheet_background(region, clip, pos_id);
+    clip_draw_dopesheet_background(region, *clip, pos_id);
 
-    for (MovieTrackingDopesheetChannel &channel : dopesheet->channels) {
+    for (const MovieTrackingDopesheetChannel &channel : dopesheet.channels) {
       float yminc = (y - CHANNEL_HEIGHT_HALF);
       float ymaxc = (y + CHANNEL_HEIGHT_HALF);
 
       /* check if visible */
-      if (IN_RANGE(yminc, v2d->cur.ymin, v2d->cur.ymax) ||
-          IN_RANGE(ymaxc, v2d->cur.ymin, v2d->cur.ymax))
+      if (IN_RANGE(yminc, v2d.cur.ymin, v2d.cur.ymax) ||
+          IN_RANGE(ymaxc, v2d.cur.ymin, v2d.cur.ymax))
       {
-        MovieTrackingTrack *track = channel.track;
+        const MovieTrackingTrack &track = *channel.track;
         int i;
-        bool sel = (track->flag & TRACK_DOPE_SEL) != 0;
+        bool sel = (track.flag & TRACK_DOPE_SEL) != 0;
 
         /* selection background */
         if (sel) {
@@ -154,16 +159,17 @@ void clip_draw_dopesheet_main(SpaceClip *sc, ARegion *region, Scene *scene)
           immUniformColor4fv(color);
 
           immRectf(pos_id,
-                   v2d->cur.xmin,
+                   v2d.cur.xmin,
                    y - CHANNEL_HEIGHT_HALF,
-                   v2d->cur.xmax + EXTRA_SCROLL_PAD,
+                   v2d.cur.xmax + EXTRA_SCROLL_PAD,
                    y + CHANNEL_HEIGHT_HALF);
         }
 
         /* tracked segments */
         for (i = 0; i < channel.tot_segment; i++) {
-          int start_frame = BKE_movieclip_remap_clip_to_scene_frame(clip, channel.segments[2 * i]);
-          int end_frame = BKE_movieclip_remap_clip_to_scene_frame(clip,
+          int start_frame = BKE_movieclip_remap_clip_to_scene_frame(*clip,
+                                                                    channel.segments[2 * i]);
+          int end_frame = BKE_movieclip_remap_clip_to_scene_frame(*clip,
                                                                   channel.segments[2 * i + 1]);
 
           immUniformColor4fv(sel ? selected_strip : strip);
@@ -179,10 +185,10 @@ void clip_draw_dopesheet_main(SpaceClip *sc, ARegion *region, Scene *scene)
 
         /* keyframes */
         i = 0;
-        while (i < track->markersnr) {
-          MovieTrackingMarker *marker = &track->markers[i];
+        while (i < track.markersnr) {
+          const MovieTrackingMarker &marker = track.markers[i];
 
-          if ((marker->flag & (MARKER_DISABLED | MARKER_TRACKED)) == 0) {
+          if ((marker.flag & (MARKER_DISABLED | MARKER_TRACKED)) == 0) {
             keyframe_len++;
           }
 
@@ -198,20 +204,19 @@ void clip_draw_dopesheet_main(SpaceClip *sc, ARegion *region, Scene *scene)
 
     if (keyframe_len > 0) {
       /* draw keyframe markers */
-      format = immVertexFormat();
-      pos_id = GPU_vertformat_attr_add(format, "pos", gpu::VertAttrType::SFLOAT_32_32);
-      uint size_id = GPU_vertformat_attr_add(format, "size", gpu::VertAttrType::SFLOAT_32);
+      format = &immVertexFormat();
+      pos_id = GPU_vertformat_attr_add(*format, "pos", gpu::VertAttrType::SFLOAT_32_32);
+      uint size_id = GPU_vertformat_attr_add(*format, "size", gpu::VertAttrType::SFLOAT_32);
       uint color_id = GPU_vertformat_attr_add(
-          format, "color", gpu::VertAttrType::SFLOAT_32_32_32_32);
+          *format, "color", gpu::VertAttrType::SFLOAT_32_32_32_32);
       uint outline_color_id = GPU_vertformat_attr_add(
-          format, "outlineColor", gpu::VertAttrType::UNORM_8_8_8_8);
-      uint flags_id = GPU_vertformat_attr_add(format, "flags", gpu::VertAttrType::UINT_32);
+          *format, "outlineColor", gpu::VertAttrType::UNORM_8_8_8_8);
+      uint flags_id = GPU_vertformat_attr_add(*format, "flags", gpu::VertAttrType::UINT_32);
 
       GPU_program_point_size(true);
       immBindBuiltinProgram(GPU_SHADER_KEYFRAME_SHAPE);
       immUniform1f("outline_scale", 1.0f);
-      immUniform2f(
-          "ViewportSize", BLI_rcti_size_x(&v2d->mask) + 1, BLI_rcti_size_y(&v2d->mask) + 1);
+      immUniform2f("ViewportSize", BLI_rcti_size_x(&v2d.mask) + 1, BLI_rcti_size_y(v2d.mask) + 1);
       immBegin(GPU_PRIM_POINTS, keyframe_len);
 
       /* all same size with black outline */
@@ -220,24 +225,24 @@ void clip_draw_dopesheet_main(SpaceClip *sc, ARegion *region, Scene *scene)
       immAttr1u(flags_id, 0);
 
       y = (CHANNEL_FIRST); /* start again at the top */
-      for (MovieTrackingDopesheetChannel &channel : dopesheet->channels) {
+      for (const MovieTrackingDopesheetChannel &channel : dopesheet.channels) {
         float yminc = (y - CHANNEL_HEIGHT_HALF);
         float ymaxc = (y + CHANNEL_HEIGHT_HALF);
 
         /* check if visible */
-        if (IN_RANGE(yminc, v2d->cur.ymin, v2d->cur.ymax) ||
-            IN_RANGE(ymaxc, v2d->cur.ymin, v2d->cur.ymax))
+        if (IN_RANGE(yminc, v2d.cur.ymin, v2d.cur.ymax) ||
+            IN_RANGE(ymaxc, v2d.cur.ymin, v2d.cur.ymax))
         {
-          MovieTrackingTrack *track = channel.track;
+          const MovieTrackingTrack &track = *channel.track;
           int i;
-          bool sel = (track->flag & TRACK_DOPE_SEL) != 0;
-          float alpha = (track->flag & TRACK_LOCKED) ? 0.5f : 1.0f;
+          bool sel = (track.flag & TRACK_DOPE_SEL) != 0;
+          float alpha = (track.flag & TRACK_LOCKED) ? 0.5f : 1.0f;
 
           /* tracked segments */
           for (i = 0; i < channel.tot_segment; i++) {
-            int start_frame = BKE_movieclip_remap_clip_to_scene_frame(clip,
+            int start_frame = BKE_movieclip_remap_clip_to_scene_frame(*clip,
                                                                       channel.segments[2 * i]);
-            int end_frame = BKE_movieclip_remap_clip_to_scene_frame(clip,
+            int end_frame = BKE_movieclip_remap_clip_to_scene_frame(*clip,
                                                                     channel.segments[2 * i + 1]);
 
             if (start_frame != end_frame) {
@@ -251,11 +256,11 @@ void clip_draw_dopesheet_main(SpaceClip *sc, ARegion *region, Scene *scene)
 
           /* keyframes */
           i = 0;
-          while (i < track->markersnr) {
-            MovieTrackingMarker *marker = &track->markers[i];
+          while (i < track.markersnr) {
+            const MovieTrackingMarker &marker = track.markers[i];
 
-            if ((marker->flag & (MARKER_DISABLED | MARKER_TRACKED)) == 0) {
-              int framenr = BKE_movieclip_remap_clip_to_scene_frame(clip, marker->framenr);
+            if ((marker.flag & (MARKER_DISABLED | MARKER_TRACKED)) == 0) {
+              int framenr = BKE_movieclip_remap_clip_to_scene_frame(*clip, marker.framenr);
 
               draw_keyframe_shape(framenr, y, sel, alpha, pos_id, color_id);
             }
@@ -277,28 +282,28 @@ void clip_draw_dopesheet_main(SpaceClip *sc, ARegion *region, Scene *scene)
   }
 }
 
-void clip_draw_dopesheet_channels(const bContext *C, ARegion *region)
+void clip_draw_dopesheet_channels(const bContext &C, ARegion &region)
 {
   ScrArea *area = CTX_wm_area(C);
-  SpaceClip *sc = CTX_wm_space_clip(C);
-  View2D *v2d = &region->v2d;
+  const SpaceClip &sc = *CTX_wm_space_clip(C);
+  View2D &v2d = region.v2d;
   MovieClip *clip = ED_space_clip_get_clip(sc);
-  const uiStyle *style = ui::style_get();
-  int fontid = style->widget.uifont_id;
+  const uiStyle &style = *ui::style_get();
+  int fontid = style.widget.uifont_id;
 
   if (!clip) {
     return;
   }
 
-  MovieTracking *tracking = &clip->tracking;
-  MovieTrackingDopesheet *dopesheet = &tracking->dopesheet;
-  int height = (dopesheet->tot_channel * CHANNEL_STEP) + CHANNEL_HEIGHT;
+  MovieTracking &tracking = clip->tracking;
+  MovieTrackingDopesheet &dopesheet = tracking.dopesheet;
+  int height = (dopesheet.tot_channel * CHANNEL_STEP) + CHANNEL_HEIGHT;
 
-  if (height > BLI_rcti_size_y(&v2d->mask)) {
+  if (height > BLI_rcti_size_y(v2d.mask)) {
     /* don't use totrect set, as the width stays the same
      * (NOTE: this is ok here, the configuration is pretty straightforward)
      */
-    v2d->tot.ymin = float(-height);
+    v2d.tot.ymin = float(-height);
   }
 
   /* need to do a view-sync here, so that the keys area doesn't jump around
@@ -310,28 +315,27 @@ void clip_draw_dopesheet_channels(const bContext *C, ARegion *region)
    */
   float y = (CHANNEL_FIRST);
 
-  GPUVertFormat *format = immVertexFormat();
+  GPUVertFormat &format = immVertexFormat();
   uint pos = GPU_vertformat_attr_add(format, "pos", gpu::VertAttrType::SFLOAT_32_32);
 
   immBindBuiltinProgram(GPU_SHADER_3D_UNIFORM_COLOR);
 
-  for (MovieTrackingDopesheetChannel &channel : dopesheet->channels) {
+  for (const MovieTrackingDopesheetChannel &channel : dopesheet.channels) {
     float yminc = (y - CHANNEL_HEIGHT_HALF);
     float ymaxc = (y + CHANNEL_HEIGHT_HALF);
 
     /* check if visible */
-    if (IN_RANGE(yminc, v2d->cur.ymin, v2d->cur.ymax) ||
-        IN_RANGE(ymaxc, v2d->cur.ymin, v2d->cur.ymax))
+    if (IN_RANGE(yminc, v2d.cur.ymin, v2d.cur.ymax) || IN_RANGE(ymaxc, v2d.cur.ymin, v2d.cur.ymax))
     {
-      MovieTrackingTrack *track = channel.track;
+      const MovieTrackingTrack &track = *channel.track;
       float color[3];
       track_channel_color(track, false, color);
       immUniformColor3fv(color);
 
       immRectf(pos,
-               v2d->cur.xmin,
+               v2d.cur.xmin,
                y - CHANNEL_HEIGHT_HALF,
-               v2d->cur.xmax + EXTRA_SCROLL_PAD,
+               v2d.cur.xmax + EXTRA_SCROLL_PAD,
                y + CHANNEL_HEIGHT_HALF);
     }
 
@@ -345,21 +349,20 @@ void clip_draw_dopesheet_channels(const bContext *C, ARegion *region)
 
   BLF_size(fontid, 11.0f * UI_SCALE_FAC);
 
-  for (MovieTrackingDopesheetChannel &channel : dopesheet->channels) {
+  for (const MovieTrackingDopesheetChannel &channel : dopesheet.channels) {
     float yminc = (y - CHANNEL_HEIGHT_HALF);
     float ymaxc = (y + CHANNEL_HEIGHT_HALF);
 
     /* check if visible */
-    if (IN_RANGE(yminc, v2d->cur.ymin, v2d->cur.ymax) ||
-        IN_RANGE(ymaxc, v2d->cur.ymin, v2d->cur.ymax))
+    if (IN_RANGE(yminc, v2d.cur.ymin, v2d.cur.ymax) || IN_RANGE(ymaxc, v2d.cur.ymin, v2d.cur.ymax))
     {
-      MovieTrackingTrack *track = channel.track;
-      bool sel = (track->flag & TRACK_DOPE_SEL) != 0;
+      const MovieTrackingTrack &track = *channel.track;
+      bool sel = (track.flag & TRACK_DOPE_SEL) != 0;
 
       ui::theme::font_theme_color_set(fontid, sel ? TH_TEXT_HI : TH_TEXT);
 
       float font_height = BLF_height(fontid, channel.name, sizeof(channel.name));
-      BLF_position(fontid, v2d->cur.xmin + CHANNEL_PAD, y - font_height / 2.0f, 0.0f);
+      BLF_position(fontid, v2d.cur.xmin + CHANNEL_PAD, y - font_height / 2.0f, 0.0f);
       BLF_draw(fontid, channel.name, strlen(channel.name));
     }
 
@@ -368,7 +371,7 @@ void clip_draw_dopesheet_channels(const bContext *C, ARegion *region)
   }
 
   /* third pass: widgets */
-  ui::Block *block = block_begin(C, region, __func__, ui::EmbossType::Emboss);
+  ui::Block &block = *block_begin(C, &region, __func__, ui::EmbossType::Emboss);
   y = (CHANNEL_FIRST);
 
   /* get RNA properties (once) */
@@ -376,28 +379,27 @@ void clip_draw_dopesheet_channels(const bContext *C, ARegion *region)
   BLI_assert(chan_prop_lock);
 
   GPU_blend(GPU_BLEND_ALPHA);
-  for (MovieTrackingDopesheetChannel &channel : dopesheet->channels) {
+  for (MovieTrackingDopesheetChannel &channel : dopesheet.channels) {
     float yminc = (y - CHANNEL_HEIGHT_HALF);
     float ymaxc = (y + CHANNEL_HEIGHT_HALF);
 
     /* check if visible */
-    if (IN_RANGE(yminc, v2d->cur.ymin, v2d->cur.ymax) ||
-        IN_RANGE(ymaxc, v2d->cur.ymin, v2d->cur.ymax))
+    if (IN_RANGE(yminc, v2d.cur.ymin, v2d.cur.ymax) || IN_RANGE(ymaxc, v2d.cur.ymin, v2d.cur.ymax))
     {
-      MovieTrackingTrack *track = channel.track;
-      const int icon = (track->flag & TRACK_LOCKED) ? ICON_LOCKED : ICON_UNLOCKED;
-      PointerRNA ptr = RNA_pointer_create_discrete(&clip->id, RNA_MovieTrackingTrack, track);
+      MovieTrackingTrack &track = *channel.track;
+      const int icon = (track.flag & TRACK_LOCKED) ? ICON_LOCKED : ICON_UNLOCKED;
+      PointerRNA ptr = RNA_pointer_create_discrete(&clip->id, RNA_MovieTrackingTrack, &track);
 
       block_emboss_set(block, ui::EmbossType::None);
-      uiDefIconButR_prop(block,
+      uiDefIconButR_prop(&block,
                          ui::ButtonType::IconToggle,
                          icon,
-                         v2d->cur.xmax - UI_UNIT_X - CHANNEL_PAD,
+                         v2d.cur.xmax - UI_UNIT_X - CHANNEL_PAD,
                          y - UI_UNIT_Y / 2.0f,
                          UI_UNIT_X,
                          UI_UNIT_Y,
-                         &ptr,
-                         chan_prop_lock,
+                         ptr,
+                         *chan_prop_lock,
                          0,
                          0,
                          0,

@@ -40,16 +40,16 @@ namespace blender {
 
 /* **************** support for memory-write, for undo buffers *************** */
 
-void BLO_memfile_free(MemFile *memfile)
+void BLO_memfile_free(MemFile &memfile)
 {
-  while (MemFileChunk *chunk = static_cast<MemFileChunk *>(BLI_pophead(&memfile->chunks))) {
+  while (const MemFileChunk *chunk = static_cast<MemFileChunk *>(BLI_pophead(&memfile.chunks))) {
     if (chunk->is_identical == false) {
       MEM_delete(chunk->buf);
     }
     MEM_delete(chunk);
   }
-  MEM_SAFE_DELETE(memfile->shared_storage);
-  memfile->size = 0;
+  MEM_SAFE_DELETE(memfile.shared_storage);
+  memfile.size = 0;
 }
 
 MemFileSharedStorage::~MemFileSharedStorage()
@@ -60,14 +60,14 @@ MemFileSharedStorage::~MemFileSharedStorage()
   }
 }
 
-void BLO_memfile_merge(MemFile *first, MemFile *second)
+void BLO_memfile_merge(MemFile &first, MemFile &second)
 {
   /* We use this mapping to store the memory buffers from second memfile chunks which are not owned
    * by it (i.e. shared with some previous memory steps). */
   Map<const char *, MemFileChunk *> buffer_to_second_memchunk;
 
   /* First, detect all memchunks in second memfile that are not owned by it. */
-  for (MemFileChunk &sc : second->chunks) {
+  for (MemFileChunk &sc : second.chunks) {
     if (sc.is_identical) {
       buffer_to_second_memchunk.add(sc.buf, &sc);
     }
@@ -75,7 +75,7 @@ void BLO_memfile_merge(MemFile *first, MemFile *second)
 
   /* Now, check all chunks from first memfile (the one we are removing), and if a memchunk owned by
    * it is also used by the second memfile, transfer the ownership. */
-  for (MemFileChunk &fc : first->chunks) {
+  for (MemFileChunk &fc : first.chunks) {
     if (!fc.is_identical) {
       if (MemFileChunk *sc = buffer_to_second_memchunk.lookup_default(fc.buf, nullptr)) {
         BLI_assert(sc->is_identical);
@@ -91,25 +91,25 @@ void BLO_memfile_merge(MemFile *first, MemFile *second)
   BLO_memfile_free(first);
 }
 
-void BLO_memfile_clear_future(MemFile *memfile)
+void BLO_memfile_clear_future(MemFile &memfile)
 {
-  for (MemFileChunk &chunk : memfile->chunks) {
+  for (MemFileChunk &chunk : memfile.chunks) {
     chunk.is_identical_future = false;
   }
 }
 
-void BLO_memfile_write_init(WriteData *wd,
-                            MemFileWriteData *mem_data,
-                            MemFile *written_memfile,
+void BLO_memfile_write_init(WriteData &wd,
+                            MemFileWriteData &mem_data,
+                            MemFile &written_memfile,
                             MemFile *reference_memfile)
 {
-  wd->use_memfile = true;
+  wd.use_memfile = true;
 
-  mem_data->written_memfile = written_memfile;
-  mem_data->reference_memfile = reference_memfile;
-  mem_data->reference_current_chunk = reference_memfile ? static_cast<MemFileChunk *>(
-                                                              reference_memfile->chunks.first_) :
-                                                          nullptr;
+  mem_data.written_memfile = &written_memfile;
+  mem_data.reference_memfile = reference_memfile;
+  mem_data.reference_current_chunk = reference_memfile ? static_cast<MemFileChunk *>(
+                                                             reference_memfile->chunks.first_) :
+                                                         nullptr;
 
   /* If we have a reference memfile, we generate a mapping between the session_uid's of the
    * IDs stored in that previous undo step, and its first matching memchunk. This will allow
@@ -121,52 +121,52 @@ void BLO_memfile_write_init(WriteData *wd,
     for (MemFileChunk &mem_chunk : reference_memfile->chunks) {
       if (!ELEM(mem_chunk.id_session_uid, MAIN_ID_SESSION_UID_UNSET, current_session_uid)) {
         current_session_uid = mem_chunk.id_session_uid;
-        mem_data->id_session_uid_mapping.add_new(current_session_uid, &mem_chunk);
+        mem_data.id_session_uid_mapping.add_new(current_session_uid, &mem_chunk);
       }
     }
   }
 }
 
-void BLO_memfile_write_finalize(WriteData * /*wd*/, MemFileWriteData *mem_data)
+void BLO_memfile_write_finalize(const WriteData & /*wd*/, MemFileWriteData &mem_data)
 {
-  mem_data->id_session_uid_mapping.clear();
+  mem_data.id_session_uid_mapping.clear();
 }
 
-void BLO_memfile_chunk_add(MemFileWriteData *mem_data, const char *buf, size_t size)
+void BLO_memfile_chunk_add(MemFileWriteData &mem_data, const char *buf, size_t size)
 {
-  MemFile *memfile = mem_data->written_memfile;
-  MemFileChunk **compchunk_step = &mem_data->reference_current_chunk;
+  MemFile &memfile = *mem_data.written_memfile;
+  MemFileChunk **compchunk_step = &mem_data.reference_current_chunk;
 
-  MemFileChunk *curchunk = MEM_new_uninitialized<MemFileChunk>("MemFileChunk");
-  curchunk->size = size;
-  curchunk->buf = nullptr;
-  curchunk->is_identical = false;
+  MemFileChunk &curchunk = *MEM_new_uninitialized<MemFileChunk>("MemFileChunk");
+  curchunk.size = size;
+  curchunk.buf = nullptr;
+  curchunk.is_identical = false;
   /* This is unsafe in the sense that an app handler or other code that does not
    * perform an undo push may make changes after the last undo push that
    * will then not be undo. Though it's not entirely clear that is wrong behavior. */
-  curchunk->is_identical_future = true;
-  curchunk->id_session_uid = mem_data->current_id_session_uid;
-  BLI_addtail(&memfile->chunks, curchunk);
+  curchunk.is_identical_future = true;
+  curchunk.id_session_uid = mem_data.current_id_session_uid;
+  BLI_addtail(&memfile.chunks, &curchunk);
 
   /* we compare compchunk with buf */
   if (*compchunk_step != nullptr) {
-    MemFileChunk *compchunk = *compchunk_step;
-    if (compchunk->size == curchunk->size) {
-      if (memcmp(compchunk->buf, buf, size) == 0) {
-        curchunk->buf = compchunk->buf;
-        curchunk->is_identical = true;
-        compchunk->is_identical_future = true;
+    MemFileChunk &compchunk = **compchunk_step;
+    if (compchunk.size == curchunk.size) {
+      if (memcmp(compchunk.buf, buf, size) == 0) {
+        curchunk.buf = compchunk.buf;
+        curchunk.is_identical = true;
+        compchunk.is_identical_future = true;
       }
     }
-    *compchunk_step = static_cast<MemFileChunk *>(compchunk->next);
+    *compchunk_step = static_cast<MemFileChunk *>(compchunk.next);
   }
 
   /* not equal... */
-  if (curchunk->buf == nullptr) {
+  if (curchunk.buf == nullptr) {
     char *buf_new = MEM_new_array_uninitialized<char>(size, "Chunk buffer");
     memcpy(buf_new, buf, size);
-    curchunk->buf = buf_new;
-    memfile->size += size;
+    curchunk.buf = buf_new;
+    memfile.size += size;
   }
 }
 
@@ -175,7 +175,7 @@ Main *BLO_memfile_main_get(MemFile *memfile, Main *bmain, Scene **r_scene)
   Main *bmain_undo = nullptr;
   BlendFileReadParams read_params{};
   BlendFileData *bfd = BLO_read_from_memfile(
-      bmain, BKE_main_blendfile_path(bmain), memfile, &read_params, nullptr);
+      bmain, BKE_main_blendfile_path(bmain), memfile, read_params, nullptr);
 
   if (bfd) {
     bmain_undo = bfd->main;
@@ -191,32 +191,32 @@ Main *BLO_memfile_main_get(MemFile *memfile, Main *bmain, Scene **r_scene)
 
 static int64_t undo_read(FileReader *reader, void *buffer, size_t size)
 {
-  UndoReader *undo = reinterpret_cast<UndoReader *>(reader);
+  UndoReader &undo = *reinterpret_cast<UndoReader *>(reader);
 
   static size_t seek = SIZE_MAX; /* The current position. */
   static size_t offset = 0;      /* Size of previous chunks. */
   static MemFileChunk *chunk = nullptr;
   size_t chunkoffset, readsize, totread;
 
-  undo->memchunk_identical = true;
+  undo.memchunk_identical = true;
 
   if (size == 0) {
     return 0;
   }
 
-  if (seek != size_t(undo->reader.offset)) {
-    chunk = undo->memfile->chunks.first();
+  if (seek != size_t(undo.reader.offset)) {
+    chunk = undo.memfile->chunks.first();
     seek = 0;
 
     while (chunk) {
-      if (seek + chunk->size > size_t(undo->reader.offset)) {
+      if (seek + chunk->size > size_t(undo.reader.offset)) {
         break;
       }
       seek += chunk->size;
       chunk = static_cast<MemFileChunk *>(chunk->next);
     }
     offset = seek;
-    seek = size_t(undo->reader.offset);
+    seek = size_t(undo.reader.offset);
   }
 
   if (chunk) {
@@ -247,15 +247,15 @@ static int64_t undo_read(FileReader *reader, void *buffer, size_t size)
 
       memcpy(POINTER_OFFSET(buffer, totread), chunk->buf + chunkoffset, readsize);
       totread += readsize;
-      undo->reader.offset += off64_t(readsize);
+      undo.reader.offset += off64_t(readsize);
       seek += readsize;
 
       /* `is_identical` of current chunk represents whether it changed compared to previous undo
        * step. this is fine in redo case, but not in undo case, where we need an extra flag
        * defined when saving the next (future) step after the one we want to restore, as we are
        * supposed to 'come from' that future undo step, and not the one before current one. */
-      undo->memchunk_identical &= undo->undo_direction == STEP_REDO ? chunk->is_identical :
-                                                                      chunk->is_identical_future;
+      undo.memchunk_identical &= undo.undo_direction == STEP_REDO ? chunk->is_identical :
+                                                                    chunk->is_identical_future;
     } while (totread < size);
 
     return int64_t(totread);
@@ -269,18 +269,18 @@ static void undo_close(FileReader *reader)
   MEM_delete(reader);
 }
 
-FileReader *BLO_memfile_new_filereader(MemFile *memfile, int undo_direction)
+FileReader &BLO_memfile_new_filereader(MemFile &memfile, int undo_direction)
 {
-  UndoReader *undo = MEM_new_zeroed<UndoReader>(__func__);
+  UndoReader &undo = *MEM_new_zeroed<UndoReader>(__func__);
 
-  undo->memfile = memfile;
-  undo->undo_direction = undo_direction;
+  undo.memfile = &memfile;
+  undo.undo_direction = undo_direction;
 
-  undo->reader.read = undo_read;
-  undo->reader.seek = nullptr;
-  undo->reader.close = undo_close;
+  undo.reader.read = undo_read;
+  undo.reader.seek = nullptr;
+  undo.reader.close = undo_close;
 
-  return reinterpret_cast<FileReader *>(undo);
+  return reinterpret_cast<FileReader &>(undo);
 }
 
 }  // namespace blender

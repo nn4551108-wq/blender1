@@ -44,19 +44,19 @@ static const char *get_shader_name(const ResultType type, const PaddingMethod pa
 
 static void zero_pad_gpu(Context &context,
                          const Result &input,
-                         Result &output,
+                         const Result &output,
                          const int2 size,
                          const PaddingMethod padding_method)
 {
-  gpu::Shader *shader = context.get_shader(get_shader_name(input.type(), padding_method));
-  GPU_shader_bind(shader);
+  gpu::Shader &shader = *context.get_shader(get_shader_name(input.type(), padding_method));
+  GPU_shader_bind(&shader);
 
   GPU_shader_uniform_2iv(shader, "size", size);
 
-  input.bind_as_texture(shader, "input_tx");
-  output.bind_as_image(shader, "output_img");
+  input.bind_as_texture(&shader, "input_tx");
+  output.bind_as_image(&shader, "output_img");
 
-  compute_dispatch_threads_at_least(shader, output.domain().data_size);
+  compute_dispatch_threads_at_least(&shader, output.domain().data_size);
 
   GPU_shader_unbind();
   input.unbind_as_texture();

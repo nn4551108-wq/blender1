@@ -253,13 +253,13 @@ struct USDImportParams {
  */
 bool USD_export(const bContext *C,
                 const char *filepath,
-                const USDExportParams *params,
+                const USDExportParams &params,
                 bool as_background_job,
                 ReportList *reports);
 
-bool USD_import(bContext *C,
+bool USD_import(bContext &C,
                 const char *filepath,
-                const USDImportParams *params,
+                const USDImportParams &params,
                 bool as_background_job,
                 ReportList *reports);
 

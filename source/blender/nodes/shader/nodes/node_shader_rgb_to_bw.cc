@@ -22,15 +22,15 @@ static void sh_node_rgbtobw_declare(NodeDeclarationBuilder &b)
   b.add_output<decl::Float>("Val"_ustr);
 }
 
-static int gpu_shader_rgbtobw(GPUMaterial *mat,
-                              bNode *node,
+static int gpu_shader_rgbtobw(GPUMaterial &mat,
+                              bNode &node,
                               bNodeExecData * /*execdata*/,
                               GPUNodeStack *in,
                               GPUNodeStack *out)
 {
   float coefficients[3];
   IMB_colormanagement_get_luminance_coefficients(coefficients);
-  return GPU_stack_link(mat, node, "rgbtobw", in, out, GPU_constant(coefficients));
+  return GPU_stack_link(mat, &node, "rgbtobw", in, out, GPU_constant(coefficients));
 }
 
 NODE_SHADER_MATERIALX_BEGIN
@@ -50,7 +50,7 @@ void register_node_type_sh_rgbtobw()
 
   static bke::bNodeType ntype;
 
-  sh_node_type_base(&ntype, "ShaderNodeRGBToBW"_ustr, SH_NODE_RGBTOBW);
+  sh_node_type_base(ntype, "ShaderNodeRGBToBW"_ustr, SH_NODE_RGBTOBW);
   ntype.ui_name = "RGB to BW";
   ntype.ui_description = "Convert a color's luminance to a grayscale value";
   ntype.enum_name_legacy = "RGBTOBW";

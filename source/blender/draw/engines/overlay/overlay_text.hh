@@ -140,7 +140,7 @@ class Text : Overlay {
     View::OffsetData offset;
     view_edit_text.sync(view.viewmat(), offset.winmat_polygon_offset(view.winmat(), -5.0f));
 
-    GPU_framebuffer_bind(framebuffer);
+    GPU_framebuffer_bind(*framebuffer);
     manager.submit(ps_, view_edit_text);
   }
 
@@ -161,34 +161,34 @@ class Text : Overlay {
 
   void add_select(Manager &manager, const Curve &cu, const float4x4 &ob_to_world)
   {
-    EditFont *ef = cu.editfont;
-    for (const int i : IndexRange(ef->selboxes_len)) {
-      EditFontSelBox *sb = &ef->selboxes[i];
+    const EditFont &ef = *cu.editfont;
+    for (const int i : IndexRange(ef.selboxes_len)) {
+      const EditFontSelBox &sb = ef.selboxes[i];
 
       float selboxw;
-      if (i + 1 != ef->selboxes_len) {
-        if (ef->selboxes[i + 1].y == sb->y) {
-          selboxw = ef->selboxes[i + 1].x - sb->x;
+      if (i + 1 != ef.selboxes_len) {
+        if (ef.selboxes[i + 1].y == sb.y) {
+          selboxw = ef.selboxes[i + 1].x - sb.x;
         }
         else {
-          selboxw = sb->w;
+          selboxw = sb.w;
         }
       }
       else {
-        selboxw = sb->w;
+        selboxw = sb.w;
       }
       float4x2 box;
       /* NOTE: v2_quad_corners_to_mat4 don't need the 3rd corner. */
-      if (sb->rotate == 0.0f) {
-        box[0] = float2(sb->x, sb->y);
-        box[1] = float2(sb->x + selboxw, sb->y);
-        box[3] = float2(sb->x, sb->y + sb->h);
+      if (sb.rotate == 0.0f) {
+        box[0] = float2(sb.x, sb.y);
+        box[1] = float2(sb.x + selboxw, sb.y);
+        box[3] = float2(sb.x, sb.y + sb.h);
       }
       else {
-        float2x2 mat = math::from_rotation<float2x2>(sb->rotate);
-        box[0] = float2(sb->x, sb->y);
-        box[1] = mat[0] * selboxw + float2(&sb->x);
-        box[3] = mat[1] * sb->h + float2(&sb->x);
+        float2x2 mat = math::from_rotation<float2x2>(sb.rotate);
+        box[0] = float2(sb.x, sb.y);
+        box[1] = mat[0] * selboxw + float2(&sb.x);
+        box[3] = mat[1] * sb.h + float2(&sb.x);
       }
       float4x4 mat;
       v2_quad_corners_to_mat4(box, mat);
@@ -200,8 +200,8 @@ class Text : Overlay {
 
   void add_cursor(Manager &manager, const Curve &cu, const float4x4 &ob_to_world)
   {
-    EditFont *edit_font = cu.editfont;
-    float4x2 cursor = float4x2(&edit_font->textcurs[0][0]);
+    const EditFont &edit_font = *cu.editfont;
+    float4x2 cursor = float4x2(&edit_font.textcurs[0][0]);
     float4x4 mat;
     v2_quad_corners_to_mat4(cursor, mat);
     ResourceHandleRange res_handle = manager.resource_handle(ob_to_world * mat);

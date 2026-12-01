@@ -14,7 +14,7 @@ namespace blender::bke {
 
 static void tag_component_reference_index_changed(void *owner)
 {
-  Instances &instances = *static_cast<Instances *>(owner);
+  const Instances &instances = *static_cast<Instances *>(owner);
   instances.tag_reference_handles_changed();
 }
 

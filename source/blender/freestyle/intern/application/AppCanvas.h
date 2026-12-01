@@ -21,7 +21,7 @@ class AppCanvas : public Canvas {
   virtual ~AppCanvas();
 
   /** operations that need to be done before a draw */
-  virtual void preDraw();
+  virtual void preDraw() const;
 
   /** operations that need to be done after a draw */
   virtual void postDraw();
@@ -40,8 +40,8 @@ class AppCanvas : public Canvas {
   virtual BBox<Vec3r> scene3DBBox() const;
 
   /* abstract */
-  virtual void RenderStroke(Stroke *);
-  virtual void update();
+  virtual void RenderStroke(Stroke *) const;
+  virtual void update() const;
 
   /** accessors */
   virtual int width() const;

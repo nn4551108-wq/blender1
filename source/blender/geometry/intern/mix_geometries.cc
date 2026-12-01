@@ -217,10 +217,10 @@ static void mix_socket_values_same_type(bke::SocketValueVariant &a,
     std::variant<GMutableSpan, GMutablePointer> a_values = a_list.values_for_write();
     /* Like attributes without IDs, only mix lists with the same size. */
     if (a_list.size() == b_list->size()) {
-      if (auto *a_span = std::get_if<GMutableSpan>(&a_values)) {
+      if (const auto *a_span = std::get_if<GMutableSpan>(&a_values)) {
         mix_multiple(*a_span, b_list->varray(), factor);
       }
-      else if (auto *a_pointer = std::get_if<GMutablePointer>(&a_values)) {
+      else if (const auto *a_pointer = std::get_if<GMutablePointer>(&a_values)) {
         if (b_list->size() > 0) {
           mix_multiple(GMutableSpan(*a_pointer->type(), a_pointer->get(), 1),
                        b_list->varray().slice(IndexRange(1)),
@@ -280,7 +280,7 @@ void mix_bundles(nodes::Bundle &a, const nodes::Bundle &b, const float factor)
 
 void mix_geometries(bke::GeometrySet &a, const bke::GeometrySet &b, const float factor)
 {
-  if (Mesh *mesh_a = a.get_mesh_for_write()) {
+  if (const Mesh *mesh_a = a.get_mesh_for_write()) {
     if (const Mesh *mesh_b = b.get_mesh()) {
       Array<int> vert_map = create_id_index_map(
           mesh_a->attributes(), mesh_b->attributes(), bke::AttrDomain::Point);
@@ -292,7 +292,7 @@ void mix_geometries(bke::GeometrySet &a, const bke::GeometrySet &b, const float 
                      {});
     }
   }
-  if (PointCloud *points_a = a.get_pointcloud_for_write()) {
+  if (const PointCloud *points_a = a.get_pointcloud_for_write()) {
     if (const PointCloud *points_b = b.get_pointcloud()) {
       const Array<int> index_map = create_id_index_map(
           points_a->attributes(), points_b->attributes(), bke::AttrDomain::Point);
@@ -303,7 +303,7 @@ void mix_geometries(bke::GeometrySet &a, const bke::GeometrySet &b, const float 
                      factor);
     }
   }
-  if (Curves *curves_a = a.get_curves_for_write()) {
+  if (const Curves *curves_a = a.get_curves_for_write()) {
     if (const Curves *curves_b = b.get_curves()) {
       bke::MutableAttributeAccessor a = curves_a->geometry.wrap().attributes_for_write();
       const bke::AttributeAccessor b = curves_b->geometry.wrap().attributes();
@@ -317,7 +317,7 @@ void mix_geometries(bke::GeometrySet &a, const bke::GeometrySet &b, const float 
           {"curve_type", "nurbs_order", "knots_mode", "handle_type_left", "handle_type_right"});
     }
   }
-  if (bke::Instances *instances_a = a.get_instances_for_write()) {
+  if (const bke::Instances *instances_a = a.get_instances_for_write()) {
     if (const bke::Instances *instances_b = b.get_instances()) {
       const Array<int> index_map = create_id_index_map(
           instances_a->attributes(), instances_b->attributes(), bke::AttrDomain::Instance);

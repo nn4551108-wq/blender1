@@ -36,7 +36,7 @@ namespace blender {
 /**
  * \note #BaseMath_ReadCallback must be called beforehand.
  */
-static PyObject *Color_to_tuple_ex(ColorObject *self, int ndigits)
+static PyObject *Color_to_tuple_ex(const ColorObject &self, int ndigits)
 {
   PyObject *ret;
   int i;
@@ -45,12 +45,12 @@ static PyObject *Color_to_tuple_ex(ColorObject *self, int ndigits)
 
   if (ndigits >= 0) {
     for (i = 0; i < COLOR_SIZE; i++) {
-      PyTuple_SET_ITEM(ret, i, PyFloat_FromDouble(double_round(double(self->col[i]), ndigits)));
+      PyTuple_SET_ITEM(ret, i, PyFloat_FromDouble(double_round(double(self.col[i]), ndigits)));
     }
   }
   else {
     for (i = 0; i < COLOR_SIZE; i++) {
-      PyTuple_SET_ITEM(ret, i, PyFloat_FromDouble(self->col[i]));
+      PyTuple_SET_ITEM(ret, i, PyFloat_FromDouble(self.col[i]));
     }
   }
 
@@ -363,7 +363,7 @@ static PyObject *Color_repr(ColorObject *self)
     return nullptr;
   }
 
-  tuple = Color_to_tuple_ex(self, -1);
+  tuple = Color_to_tuple_ex(*self, -1);
 
   ret = PyUnicode_FromFormat("Color(%R)", tuple);
 
@@ -796,11 +796,11 @@ static PyObject *Color_isub(PyObject *v1, PyObject *v2)
   return v1;
 }
 
-static PyObject *color_mul_float(ColorObject *color, const float scalar)
+static PyObject *color_mul_float(ColorObject &color, const float scalar)
 {
   float tcol[COLOR_SIZE];
-  mul_vn_vn_fl(tcol, color->col, COLOR_SIZE, scalar);
-  return Color_CreatePyObject(tcol, Py_TYPE(color));
+  mul_vn_vn_fl(tcol, color.col, COLOR_SIZE, scalar);
+  return Color_CreatePyObject(tcol, Py_TYPE(&color));
 }
 
 /** Multiplication: `object * object`. */
@@ -828,12 +828,12 @@ static PyObject *Color_mul(PyObject *v1, PyObject *v2)
   }
   else if (color1) {
     if (((scalar = PyFloat_AsDouble(v2)) == -1.0f && PyErr_Occurred()) == 0) { /* COLOR * FLOAT */
-      return color_mul_float(color1, scalar);
+      return color_mul_float(*color1, scalar);
     }
   }
   else if (color2) {
     if (((scalar = PyFloat_AsDouble(v1)) == -1.0f && PyErr_Occurred()) == 0) { /* FLOAT * COLOR */
-      return color_mul_float(color2, scalar);
+      return color_mul_float(*color2, scalar);
     }
   }
   else {
@@ -871,7 +871,7 @@ static PyObject *Color_div(PyObject *v1, PyObject *v2)
       PyErr_SetString(PyExc_ZeroDivisionError, "Color division: divide by zero error");
       return nullptr;
     }
-    return color_mul_float(color1, 1.0f / scalar);
+    return color_mul_float(*color1, 1.0f / scalar);
   }
 
   PyErr_Format(PyExc_TypeError,

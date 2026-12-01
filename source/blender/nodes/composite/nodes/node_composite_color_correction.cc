@@ -191,8 +191,8 @@ static void node_declare(NodeDeclarationBuilder &b)
 
 using namespace blender::compositor;
 
-static int node_gpu_material(GPUMaterial *material,
-                             bNode *node,
+static int node_gpu_material(GPUMaterial &material,
+                             bNode &node,
                              bNodeExecData * /*execdata*/,
                              GPUNodeStack *inputs,
                              GPUNodeStack *outputs)
@@ -201,7 +201,7 @@ static int node_gpu_material(GPUMaterial *material,
   IMB_colormanagement_get_luminance_coefficients(luminance_coefficients);
 
   return GPU_stack_link(material,
-                        node,
+                        &node,
                         "node_composite_color_correction",
                         inputs,
                         outputs,
@@ -402,7 +402,7 @@ static void node_register()
 {
   static bke::bNodeType ntype;
 
-  cmp_node_type_base(&ntype, "CompositorNodeColorCorrection"_ustr, CMP_NODE_COLORCORRECTION);
+  cmp_node_type_base(ntype, "CompositorNodeColorCorrection"_ustr, CMP_NODE_COLORCORRECTION);
   ntype.ui_name = "Color Correction";
   ntype.ui_description =
       "Adjust the color of an image, separately in several tonal ranges (highlights, midtones and "

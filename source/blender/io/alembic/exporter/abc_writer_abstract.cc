@@ -84,13 +84,13 @@ void ABCAbstractWriter::ensure_custom_properties_exporter(const HierarchyContext
 
 const IDProperty *ABCAbstractWriter::get_id_properties(const HierarchyContext &context) const
 {
-  Object *object = context.object;
-  if (object->data == nullptr) {
+  const Object &object = *context.object;
+  if (object.data == nullptr) {
     return nullptr;
   }
 
   /* Most subclasses write object data, so default to the object data's ID properties. */
-  return object->data->properties;
+  return object.data->properties;
 }
 
 uint32_t ABCAbstractWriter::timesample_index() const
@@ -103,11 +103,11 @@ const Imath::Box3d &ABCAbstractWriter::bounding_box() const
   return bounding_box_;
 }
 
-void ABCAbstractWriter::update_bounding_box(Object *object)
+void ABCAbstractWriter::update_bounding_box(const Object &object)
 {
   const std::optional<Bounds<float3>> bounds = BKE_object_boundbox_get(object);
   if (!bounds) {
-    if (object->type != OB_CAMERA) {
+    if (object.type != OB_CAMERA) {
       CLOG_WARN(&LOG, "Bounding box is null!");
     }
     bounding_box_.min.x = bounding_box_.min.y = bounding_box_.min.z = 0;

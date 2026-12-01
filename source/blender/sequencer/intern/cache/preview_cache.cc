@@ -116,17 +116,17 @@ gpu::Texture *preview_cache_get_gpu_scope_texture(
   return nullptr;
 }
 
-static PreviewCacheItem *find_slot(PreviewCache *cache,
+static PreviewCacheItem *find_slot(PreviewCache &cache,
                                    int timeline_frame,
                                    int view_id,
                                    int display_channel,
                                    int width,
                                    int height)
 {
-  cache->tick_count++;
+  cache.tick_count++;
 
   /* Try to find an exact frame match. */
-  for (PreviewCacheItem &item : cache->items) {
+  for (PreviewCacheItem &item : cache.items) {
     if (item.timeline_frame == timeline_frame && item.view_id == view_id &&
         item.display_channel == display_channel && item.width == width && item.height == height)
     {
@@ -137,11 +137,11 @@ static PreviewCacheItem *find_slot(PreviewCache *cache,
   /* Find unused or least recently used slot. */
   PreviewCacheItem *best_slot = nullptr;
   int64_t best_score = -1;
-  for (PreviewCacheItem &item : cache->items) {
+  for (PreviewCacheItem &item : cache.items) {
     if (item.texture == nullptr && item.scope_texture == nullptr) {
       return &item;
     }
-    int64_t score = cache->tick_count - item.last_used;
+    int64_t score = cache.tick_count - item.last_used;
     if (score >= best_score) {
       best_score = score;
       best_slot = &item;
@@ -158,10 +158,10 @@ void preview_cache_set_gpu_texture(
   if (cache == nullptr || texture == nullptr) {
     return;
   }
-  const int width = GPU_texture_width(texture);
-  const int height = GPU_texture_height(texture);
+  const int width = GPU_texture_width(*texture);
+  const int height = GPU_texture_height(*texture);
   PreviewCacheItem *slot = find_slot(
-      cache, timeline_frame, view_id, display_channel, width, height);
+      *cache, timeline_frame, view_id, display_channel, width, height);
   if (slot == nullptr) {
     return;
   }
@@ -185,10 +185,10 @@ void preview_cache_set_gpu_scope_texture(
   if (cache == nullptr || texture == nullptr) {
     return;
   }
-  const int width = GPU_texture_width(texture);
-  const int height = GPU_texture_height(texture);
+  const int width = GPU_texture_width(*texture);
+  const int height = GPU_texture_height(*texture);
   PreviewCacheItem *slot = find_slot(
-      cache, timeline_frame, view_id, display_channel, width, height);
+      *cache, timeline_frame, view_id, display_channel, width, height);
   if (slot == nullptr) {
     return;
   }
@@ -211,11 +211,11 @@ void preview_cache_invalidate(Scene *scene)
   }
 }
 
-void preview_cache_destroy(Scene *scene)
+void preview_cache_destroy(Scene &scene)
 {
-  PreviewCache *cache = query_preview_cache(scene);
+  const PreviewCache *cache = query_preview_cache(&scene);
   if (cache != nullptr) {
-    MEM_SAFE_DELETE(scene->ed->runtime->preview_cache);
+    MEM_SAFE_DELETE(scene.ed->runtime->preview_cache);
   }
 }
 

@@ -124,13 +124,13 @@ static void init_data(ModifierData *md)
   INIT_DEFAULT_STRUCT_AFTER(wmd, modifier);
 }
 
-static void required_data_mask(ModifierData *md, CustomData_MeshMasks *r_cddata_masks)
+static void required_data_mask(ModifierData *md, CustomData_MeshMasks &r_cddata_masks)
 {
-  WeldModifierData *wmd = reinterpret_cast<WeldModifierData *>(md);
+  const WeldModifierData &wmd = *reinterpret_cast<WeldModifierData *>(md);
 
   /* Ask for vertex-groups if we need them. */
-  if (wmd->defgrp_name[0] != '\0') {
-    r_cddata_masks->vmask |= CD_MASK_MDEFORMVERT;
+  if (wmd.defgrp_name[0] != '\0') {
+    r_cddata_masks.vmask |= CD_MASK_MDEFORMVERT;
   }
 }
 
@@ -139,22 +139,22 @@ static void panel_draw(const bContext * /*C*/, Panel *panel)
   ui::Layout &layout = *panel->layout;
 
   PointerRNA ob_ptr;
-  PointerRNA *ptr = modifier_panel_get_property_pointers(panel, &ob_ptr);
-  int weld_mode = RNA_enum_get(ptr, "mode");
+  PointerRNA &ptr = modifier_panel_get_property_pointers(*panel, &ob_ptr);
+  int weld_mode = RNA_enum_get(&ptr, "mode");
 
   layout.use_property_split_set(true);
 
-  layout.prop(ptr, "mode", UI_ITEM_NONE, std::nullopt, ICON_NONE);
-  layout.prop(ptr, "merge_threshold", UI_ITEM_NONE, IFACE_("Distance"), ICON_NONE);
+  layout.prop(&ptr, "mode", UI_ITEM_NONE, std::nullopt, ICON_NONE);
+  layout.prop(&ptr, "merge_threshold", UI_ITEM_NONE, IFACE_("Distance"), ICON_NONE);
   if (weld_mode == MOD_WELD_MODE_CONNECTED) {
-    layout.prop(ptr, "loose_edges", UI_ITEM_NONE, std::nullopt, ICON_NONE);
+    layout.prop(&ptr, "loose_edges", UI_ITEM_NONE, std::nullopt, ICON_NONE);
   }
-  modifier_vgroup_ui(layout, ptr, &ob_ptr, "vertex_group", "invert_vertex_group", std::nullopt);
+  modifier_vgroup_ui(layout, &ptr, &ob_ptr, "vertex_group", "invert_vertex_group", std::nullopt);
 
   modifier_error_message_draw(layout, ptr);
 }
 
-static void panel_register(ARegionType *region_type)
+static void panel_register(ARegionType &region_type)
 {
   modifier_panel_register(region_type, eModifierType_Weld, panel_draw);
 }

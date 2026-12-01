@@ -188,7 +188,7 @@ class LookdevModule {
  public:
   LookdevModule(Instance &inst);
 
-  void init(const rcti *visible_rect);
+  void init(const rcti &visible_rect);
   void sync();
 
   void draw(View &view);
@@ -206,17 +206,17 @@ class LookdevModule {
                                const SphereProbeAtlasCoord &atlas_coord,
                                StorageBuffer<SphereProbeHarmonic, true> &dst_volume_probe,
                                UniformArrayBuffer<LightData, 2> &dst_sunlight,
-                               float4x4 &rotation);
+                               const float4x4 &rotation);
 
  private:
   void sync_pass(PassSimple &pass,
                  draw::Batch *geom,
-                 blender::Material *mat,
+                 blender::Material &mat,
                  ResourceHandleRange res_handle);
   void sync_display();
 
-  float calc_viewport_scale();
-  SphereLOD calc_level_of_detail(const float viewport_scale);
+  float calc_viewport_scale() const;
+  SphereLOD calc_level_of_detail(const float viewport_scale) const;
   draw::Batch *sphere_get(const SphereLOD level_of_detail);
 
   friend class LookdevView;

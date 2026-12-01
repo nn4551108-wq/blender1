@@ -44,7 +44,7 @@ namespace libmv {
  * (-x2*a+x1*d)*y1 + (-x2*b+x1*e)*y2 + -x2*c+x1*f  |0|
  */
 static bool Homography2DFromCorrespondencesLinearEuc(
-    const Mat& x1, const Mat& x2, Mat3* H, double expected_precision) {
+    const Mat& x1, const Mat& x2, Mat3& H, double expected_precision) {
   assert(2 == x1.rows());
   assert(4 <= x1.cols());
   assert(x1.rows() == x2.rows());
@@ -102,7 +102,7 @@ static bool Homography2DFromCorrespondencesLinearEuc(
 // clang-format on
 bool Homography2DFromCorrespondencesLinear(const Mat& x1,
                                            const Mat& x2,
-                                           Mat3* H,
+                                           Mat3& H,
                                            double expected_precision) {
   if (x1.rows() == 2) {
     return Homography2DFromCorrespondencesLinearEuc(
@@ -165,11 +165,11 @@ EstimateHomographyOptions::EstimateHomographyOptions()
 
 namespace {
 void GetNormalizedPoints(const Mat& original_points,
-                         Mat* normalized_points,
-                         Mat3* normalization_matrix) {
+                         Mat& normalized_points,
+                         Mat3& normalization_matrix) {
   IsotropicPreconditionerFromPoints(original_points, normalization_matrix);
   ApplyTransformationToPoints(
-      original_points, *normalization_matrix, normalized_points);
+      original_points, normalization_matrix, normalized_points);
 }
 
 // Cost functor which computes symmetric geometric distance
@@ -221,8 +221,8 @@ class TerminationCheckingCallback : public ceres::IterationCallback {
   TerminationCheckingCallback(const Mat& x1,
                               const Mat& x2,
                               const EstimateHomographyOptions& options,
-                              Mat3* H)
-      : options_(options), x1_(x1), x2_(x2), H_(H) {}
+                              Mat3& H)
+      : options_(options), x1_(x1), x2_(x2), H_(&H) {}
 
   virtual ceres::CallbackReturnType operator()(
       const ceres::IterationSummary& summary) {
@@ -261,7 +261,7 @@ bool EstimateHomography2DFromCorrespondences(
     const Mat& x1,
     const Mat& x2,
     const EstimateHomographyOptions& options,
-    Mat3* H) {
+    Mat3& H) {
   // TODO(sergey): Support homogenous coordinates, not just euclidean.
 
   assert(2 == x1.rows());
@@ -276,8 +276,8 @@ bool EstimateHomography2DFromCorrespondences(
 
   if (options.use_normalization) {
     LG << "Estimating homography using normalization.";
-    GetNormalizedPoints(x1, &x1_normalized, &T1);
-    GetNormalizedPoints(x2, &x2_normalized, &T2);
+    GetNormalizedPoints(x1, x1_normalized, T1);
+    GetNormalizedPoints(x2, x2_normalized, T2);
   } else {
     x1_normalized = x1;
     x2_normalized = x2;
@@ -288,10 +288,10 @@ bool EstimateHomography2DFromCorrespondences(
 
   // Denormalize the homography matrix.
   if (options.use_normalization) {
-    *H = T2.inverse() * (*H) * T1;
+    H = T2.inverse() * (H)*T1;
   }
 
-  LG << "Estimated matrix after algebraic estimation:\n" << *H;
+  LG << "Estimated matrix after algebraic estimation:\n" << H;
 
   // Step 2: Refine matrix using Ceres minimizer.
   ceres::Problem problem;
@@ -306,7 +306,7 @@ bool EstimateHomography2DFromCorrespondences(
                                         9>(
             homography_symmetric_geometric_cost_function),
         NULL,
-        H->data());
+        H.data());
   }
 
   // Configure the solve.
@@ -325,7 +325,7 @@ bool EstimateHomography2DFromCorrespondences(
 
   VLOG(1) << "Summary:\n" << summary.FullReport();
 
-  LG << "Final refined matrix:\n" << *H;
+  LG << "Final refined matrix:\n" << H;
 
   return summary.IsSolutionUsable();
 }
@@ -361,7 +361,7 @@ bool EstimateHomography2DFromCorrespondences(
 // clang-format on
 bool Homography3DFromCorrespondencesLinear(const Mat& x1,
                                            const Mat& x2,
-                                           Mat4* H,
+                                           Mat4& H,
                                            double expected_precision) {
   assert(4 == x1.rows());
   assert(5 <= x1.cols());

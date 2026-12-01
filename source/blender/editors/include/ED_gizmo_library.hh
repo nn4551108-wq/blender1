@@ -56,7 +56,7 @@ void ED_gizmo_draw_preset_circle(const wmGizmo *gz,
 
 /* `button2d_gizmo.cc` */
 
-void ED_gizmo_button2d_group_background(const bContext *C, wmGizmoGroup *gzgroup);
+void ED_gizmo_button2d_group_background(const bContext *C, wmGizmoGroup &gzgroup);
 
 /* -------------------------------------------------------------------- */
 /* 3D Arrow Gizmo */
@@ -89,13 +89,13 @@ enum {
  *
  * \note Needs to be called before #WM_gizmo_target_property_def_rna!
  */
-void ED_gizmo_arrow3d_set_ui_range(wmGizmo *gz, float min, float max);
+void ED_gizmo_arrow3d_set_ui_range(wmGizmo &gz, float min, float max);
 /**
  * Define a custom factor for arrow min/max distance.
  *
  * \note Needs to be called before #WM_gizmo_target_property_def_rna!
  */
-void ED_gizmo_arrow3d_set_range_fac(wmGizmo *gz, float range_fac);
+void ED_gizmo_arrow3d_set_range_fac(wmGizmo &gz, float range_fac);
 
 /**
  * Reset the offset of the arrow gizmo.
@@ -255,7 +255,8 @@ enum {
 
 /* `snap3d_gizmo.cc` */
 
-ed::transform::SnapObjectContext *ED_gizmotypes_snap_3d_context_ensure(Scene *scene, wmGizmo *gz);
+ed::transform::SnapObjectContext *ED_gizmotypes_snap_3d_context_ensure(const Scene *scene,
+                                                                       const wmGizmo *gz);
 
 void ED_gizmotypes_snap_3d_flag_set(wmGizmo *gz, int flag);
 

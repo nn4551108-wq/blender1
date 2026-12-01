@@ -46,55 +46,55 @@ static void init_data(ModifierData *md)
 {
   auto *gpmd = reinterpret_cast<GreasePencilBuildModifierData *>(md);
   INIT_DEFAULT_STRUCT_AFTER(gpmd, modifier);
-  modifier::greasepencil::init_influence_data(&gpmd->influence, false);
+  modifier::greasepencil::init_influence_data(gpmd->influence, false);
 }
 
-static void copy_data(const ModifierData *md, ModifierData *target, int flags)
+static void copy_data(const ModifierData *md, ModifierData &target, int flags)
 {
-  const auto *omd = reinterpret_cast<const GreasePencilBuildModifierData *>(md);
-  auto *tomd = reinterpret_cast<GreasePencilBuildModifierData *>(target);
+  const auto &omd = *reinterpret_cast<const GreasePencilBuildModifierData *>(md);
+  auto &tomd = reinterpret_cast<GreasePencilBuildModifierData &>(target);
 
-  modifier::greasepencil::free_influence_data(&tomd->influence);
+  modifier::greasepencil::free_influence_data(tomd.influence);
 
   BKE_modifier_copydata_generic(md, target, flags);
-  modifier::greasepencil::copy_influence_data(&omd->influence, &tomd->influence, flags);
+  modifier::greasepencil::copy_influence_data(omd.influence, tomd.influence, flags);
 }
 
 static void free_data(ModifierData *md)
 {
-  auto *omd = reinterpret_cast<GreasePencilBuildModifierData *>(md);
-  modifier::greasepencil::free_influence_data(&omd->influence);
+  auto &omd = *reinterpret_cast<GreasePencilBuildModifierData *>(md);
+  modifier::greasepencil::free_influence_data(omd.influence);
 }
 
-static void foreach_ID_link(ModifierData *md, Object *ob, IDWalkFunc walk, void *user_data)
+static void foreach_ID_link(ModifierData &md, Object *ob, IDWalkFunc walk, void *user_data)
 {
-  auto *omd = reinterpret_cast<GreasePencilBuildModifierData *>(md);
-  modifier::greasepencil::foreach_influence_ID_link(&omd->influence, ob, walk, user_data);
-  walk(user_data, ob, reinterpret_cast<ID **>(&omd->object), IDWALK_CB_NOP);
+  auto &omd = reinterpret_cast<GreasePencilBuildModifierData &>(md);
+  modifier::greasepencil::foreach_influence_ID_link(omd.influence, ob, walk, user_data);
+  walk(user_data, ob, reinterpret_cast<ID **>(&omd.object), IDWALK_CB_NOP);
 }
 
-static void update_depsgraph(ModifierData *md, const ModifierUpdateDepsgraphContext *ctx)
+static void update_depsgraph(ModifierData &md, const ModifierUpdateDepsgraphContext &ctx)
 {
-  auto *mmd = reinterpret_cast<GreasePencilBuildModifierData *>(md);
-  if (mmd->object != nullptr) {
-    DEG_add_object_relation(ctx->node, mmd->object, DEG_OB_COMP_TRANSFORM, "Build Modifier");
+  const auto &mmd = reinterpret_cast<GreasePencilBuildModifierData &>(md);
+  if (mmd.object != nullptr) {
+    DEG_add_object_relation(ctx.node, *mmd.object, DEG_OB_COMP_TRANSFORM, "Build Modifier");
   }
-  DEG_add_object_relation(ctx->node, ctx->object, DEG_OB_COMP_TRANSFORM, "Build Modifier");
+  DEG_add_object_relation(ctx.node, *ctx.object, DEG_OB_COMP_TRANSFORM, "Build Modifier");
 }
 
-static void blend_write(BlendWriter *writer, const ID * /*id_owner*/, const ModifierData *md)
+static void blend_write(BlendWriter &writer, const ID * /*id_owner*/, const ModifierData &md)
 {
-  const auto *mmd = reinterpret_cast<const GreasePencilBuildModifierData *>(md);
+  const auto &mmd = reinterpret_cast<const GreasePencilBuildModifierData &>(md);
 
-  writer->write_struct(mmd);
-  modifier::greasepencil::write_influence_data(writer, &mmd->influence);
+  writer.write_struct(&mmd);
+  modifier::greasepencil::write_influence_data(writer, mmd.influence);
 }
 
-static void blend_read(BlendDataReader *reader, ModifierData *md)
+static void blend_read(BlendDataReader &reader, ModifierData &md)
 {
-  auto *mmd = reinterpret_cast<GreasePencilBuildModifierData *>(md);
+  auto &mmd = reinterpret_cast<GreasePencilBuildModifierData &>(md);
 
-  modifier::greasepencil::read_influence_data(reader, &mmd->influence);
+  modifier::greasepencil::read_influence_data(reader, mmd.influence);
 }
 
 static Array<int> point_counts_to_keep_concurrent(
@@ -168,7 +168,7 @@ static Array<int> point_counts_to_keep_concurrent(
 }
 
 static bke::CurvesGeometry build_concurrent(bke::greasepencil::Drawing &drawing,
-                                            bke::CurvesGeometry &curves,
+                                            const bke::CurvesGeometry &curves,
                                             const IndexMask &selection,
                                             const GreasePencilBuildTimeAlignment time_alignment,
                                             const GreasePencilBuildTransition transition,
@@ -324,7 +324,7 @@ static void points_info_sequential(const bke::CurvesGeometry &curves,
 }
 
 static bke::CurvesGeometry build_sequential(bke::greasepencil::Drawing &drawing,
-                                            bke::CurvesGeometry &curves,
+                                            const bke::CurvesGeometry &curves,
                                             const IndexMask &selection,
                                             const GreasePencilBuildTransition transition,
                                             const float factor,
@@ -731,15 +731,15 @@ static void build_drawing(const GreasePencilBuildModifierData &mmd,
 
 static void modify_geometry_set(ModifierData *md,
                                 const ModifierEvalContext *ctx,
-                                bke::GeometrySet *geometry_set)
+                                bke::GeometrySet &geometry_set)
 {
   const auto *mmd = reinterpret_cast<GreasePencilBuildModifierData *>(md);
 
-  if (!geometry_set->has_grease_pencil()) {
+  if (!geometry_set.has_grease_pencil()) {
     return;
   }
 
-  GreasePencil &grease_pencil = *geometry_set->get_grease_pencil_for_write();
+  GreasePencil &grease_pencil = *geometry_set.get_grease_pencil_for_write();
   const int eval_frame = grease_pencil.runtime->eval_frame;
 
   IndexMaskMemory mask_memory;
@@ -796,86 +796,86 @@ static void panel_draw(const bContext *C, Panel *panel)
   ui::Layout &layout = *panel->layout;
 
   PointerRNA ob_ptr;
-  PointerRNA *ptr = modifier_panel_get_property_pointers(panel, &ob_ptr);
+  PointerRNA &ptr = modifier_panel_get_property_pointers(*panel, &ob_ptr);
 
-  const GreasePencilBuildMode mode = RNA_enum_get<GreasePencilBuildMode>(ptr, "mode");
-  GreasePencilBuildTimeMode time_mode = RNA_enum_get<GreasePencilBuildTimeMode>(ptr, "time_mode");
+  const GreasePencilBuildMode mode = RNA_enum_get<GreasePencilBuildMode>(&ptr, "mode");
+  GreasePencilBuildTimeMode time_mode = RNA_enum_get<GreasePencilBuildTimeMode>(&ptr, "time_mode");
 
   layout.use_property_split_set(true);
 
   /* First: Build mode and build settings. */
-  layout.prop(ptr, "mode", UI_ITEM_NONE, std::nullopt, ICON_NONE);
+  layout.prop(&ptr, "mode", UI_ITEM_NONE, std::nullopt, ICON_NONE);
   if (mode == MOD_GREASE_PENCIL_BUILD_MODE_SEQUENTIAL) {
-    layout.prop(ptr, "transition", UI_ITEM_NONE, std::nullopt, ICON_NONE);
+    layout.prop(&ptr, "transition", UI_ITEM_NONE, std::nullopt, ICON_NONE);
   }
   if (mode == MOD_GREASE_PENCIL_BUILD_MODE_CONCURRENT) {
     /* Concurrent mode doesn't support MOD_GREASE_PENCIL_BUILD_TIMEMODE_DRAWSPEED, so unset it. */
     if (time_mode == MOD_GREASE_PENCIL_BUILD_TIMEMODE_DRAWSPEED) {
-      RNA_enum_set(ptr, "time_mode", MOD_GREASE_PENCIL_BUILD_TIMEMODE_FRAMES);
+      RNA_enum_set(&ptr, "time_mode", MOD_GREASE_PENCIL_BUILD_TIMEMODE_FRAMES);
       time_mode = MOD_GREASE_PENCIL_BUILD_TIMEMODE_FRAMES;
     }
-    layout.prop(ptr, "transition", UI_ITEM_NONE, std::nullopt, ICON_NONE);
+    layout.prop(&ptr, "transition", UI_ITEM_NONE, std::nullopt, ICON_NONE);
   }
   layout.separator();
 
   /* Second: Time mode and time settings. */
 
-  layout.prop(ptr, "time_mode", UI_ITEM_NONE, std::nullopt, ICON_NONE);
+  layout.prop(&ptr, "time_mode", UI_ITEM_NONE, std::nullopt, ICON_NONE);
   if (mode == MOD_GREASE_PENCIL_BUILD_MODE_CONCURRENT) {
-    layout.prop(ptr, "concurrent_time_alignment", UI_ITEM_NONE, std::nullopt, ICON_NONE);
+    layout.prop(&ptr, "concurrent_time_alignment", UI_ITEM_NONE, std::nullopt, ICON_NONE);
   }
   switch (time_mode) {
     case MOD_GREASE_PENCIL_BUILD_TIMEMODE_DRAWSPEED:
-      layout.prop(ptr, "speed_factor", UI_ITEM_NONE, std::nullopt, ICON_NONE);
-      layout.prop(ptr, "speed_maxgap", UI_ITEM_NONE, std::nullopt, ICON_NONE);
+      layout.prop(&ptr, "speed_factor", UI_ITEM_NONE, std::nullopt, ICON_NONE);
+      layout.prop(&ptr, "speed_maxgap", UI_ITEM_NONE, std::nullopt, ICON_NONE);
       break;
     case MOD_GREASE_PENCIL_BUILD_TIMEMODE_FRAMES:
-      layout.prop(ptr, "length", UI_ITEM_NONE, IFACE_("Frames"), ICON_NONE);
+      layout.prop(&ptr, "length", UI_ITEM_NONE, IFACE_("Frames"), ICON_NONE);
       if (mode != MOD_GREASE_PENCIL_BUILD_MODE_ADDITIVE) {
-        layout.prop(ptr, "start_delay", UI_ITEM_NONE, std::nullopt, ICON_NONE);
+        layout.prop(&ptr, "start_delay", UI_ITEM_NONE, std::nullopt, ICON_NONE);
       }
       break;
     case MOD_GREASE_PENCIL_BUILD_TIMEMODE_PERCENTAGE:
-      layout.prop(ptr, "percentage_factor", UI_ITEM_NONE, std::nullopt, ICON_NONE);
+      layout.prop(&ptr, "percentage_factor", UI_ITEM_NONE, std::nullopt, ICON_NONE);
       break;
     default:
       break;
   }
   layout.separator();
-  layout.prop(ptr, "object", UI_ITEM_NONE, std::nullopt, ICON_NONE);
+  layout.prop(&ptr, "object", UI_ITEM_NONE, std::nullopt, ICON_NONE);
   ui::PanelLayout restrict_frame_range_layout = layout.panel_prop_with_bool_header(
       C,
-      ptr,
+      &ptr,
       "open_frame_range_panel",
-      ptr,
+      &ptr,
       "use_restrict_frame_range",
       IFACE_("Effective Range"));
   if (ui::Layout *panel = restrict_frame_range_layout.body) {
-    const bool active = RNA_boolean_get(ptr, "use_restrict_frame_range");
+    const bool active = RNA_boolean_get(&ptr, "use_restrict_frame_range");
     ui::Layout &col = panel->column(false);
     col.active_set(active);
-    col.prop(ptr, "frame_start", UI_ITEM_NONE, IFACE_("Start"), ICON_NONE);
-    col.prop(ptr, "frame_end", UI_ITEM_NONE, IFACE_("End"), ICON_NONE);
+    col.prop(&ptr, "frame_start", UI_ITEM_NONE, IFACE_("Start"), ICON_NONE);
+    col.prop(&ptr, "frame_end", UI_ITEM_NONE, IFACE_("End"), ICON_NONE);
   }
   ui::PanelLayout fading_layout = layout.panel_prop_with_bool_header(
-      C, ptr, "open_fading_panel", ptr, "use_fading", IFACE_("Fading"));
+      C, &ptr, "open_fading_panel", &ptr, "use_fading", IFACE_("Fading"));
   if (ui::Layout *panel = fading_layout.body) {
-    const bool active = RNA_boolean_get(ptr, "use_fading");
+    const bool active = RNA_boolean_get(&ptr, "use_fading");
     ui::Layout &col = panel->column(false);
     col.active_set(active);
 
-    col.prop(ptr, "fade_factor", UI_ITEM_NONE, IFACE_("Factor"), ICON_NONE);
+    col.prop(&ptr, "fade_factor", UI_ITEM_NONE, IFACE_("Factor"), ICON_NONE);
 
     ui::Layout &subcol = col.column(true);
-    subcol.prop(ptr, "fade_thickness_strength", UI_ITEM_NONE, IFACE_("Thickness"), ICON_NONE);
-    subcol.prop(ptr, "fade_opacity_strength", UI_ITEM_NONE, IFACE_("Opacity"), ICON_NONE);
+    subcol.prop(&ptr, "fade_thickness_strength", UI_ITEM_NONE, IFACE_("Thickness"), ICON_NONE);
+    subcol.prop(&ptr, "fade_opacity_strength", UI_ITEM_NONE, IFACE_("Opacity"), ICON_NONE);
 
     col.prop_search(
-        ptr, "target_vertex_group", &ob_ptr, "vertex_groups", IFACE_("Weight Output"), ICON_NONE);
+        &ptr, "target_vertex_group", &ob_ptr, "vertex_groups", IFACE_("Weight Output"), ICON_NONE);
   }
 
   if (ui::Layout *influence_panel = layout.panel_prop(
-          C, ptr, "open_influence_panel", IFACE_("Influence")))
+          C, &ptr, "open_influence_panel", IFACE_("Influence")))
   {
     modifier::greasepencil::draw_layer_filter_settings(C, *influence_panel, ptr);
     modifier::greasepencil::draw_material_filter_settings(C, *influence_panel, ptr);
@@ -884,7 +884,7 @@ static void panel_draw(const bContext *C, Panel *panel)
   modifier_error_message_draw(layout, ptr);
 }
 
-static void panel_register(ARegionType *region_type)
+static void panel_register(ARegionType &region_type)
 {
   modifier_panel_register(region_type, eModifierType_GreasePencilBuild, panel_draw);
 }

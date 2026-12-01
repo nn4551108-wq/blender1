@@ -75,7 +75,7 @@ using Vector4 = float[4];
 struct IK_Target;
 using ErrorCallback = void (*)(const iTaSC::ConstraintValues *values,
                                uint nvalues,
-                               IK_Target *iktarget);
+                               IK_Target &iktarget);
 
 /* one structure for each target in the scene */
 struct IK_Target {
@@ -223,15 +223,15 @@ enum IK_SegmentAxis {
   IK_TRANS_Z = 5,
 };
 
-static int initialize_chain(Object * /*ob*/, bPoseChannel *pchan_tip, bConstraint *con)
+static int initialize_chain(const Object & /*ob*/, bPoseChannel *pchan_tip, bConstraint &con)
 {
   bPoseChannel *curchan, *pchan_root = nullptr, *chanlist[256], **oldchan;
   PoseTree *tree;
   PoseTarget *target;
-  bKinematicConstraint *data;
+  const bKinematicConstraint *data;
   int a, t, segcount = 0, size, newsize, *oldparent, parent, rootbone, treecount;
 
-  data = static_cast<bKinematicConstraint *>(con->data);
+  data = static_cast<bKinematicConstraint *>(con.data);
 
   /* exclude tip from chain? */
   if (!(data->flag & CONSTRAINT_IK_TIP)) {
@@ -283,7 +283,7 @@ static int initialize_chain(Object * /*ob*/, bPoseChannel *pchan_tip, bConstrain
   /* setup the chain data */
   /* create a target */
   target = MEM_new_zeroed<PoseTarget>("posetarget");
-  target->con = con;
+  target->con = &con;
   /* by construction there can be only one tree per channel
    * and each channel can be part of at most one tree. */
   tree = pchan_root->iktree.first();
@@ -378,62 +378,62 @@ static int initialize_chain(Object * /*ob*/, bPoseChannel *pchan_tip, bConstrain
   return treecount;
 }
 
-static bool is_cartesian_constraint(bConstraint * /*con*/)
+static bool is_cartesian_constraint(const bConstraint * /*con*/)
 {
   // bKinematicConstraint* data=(bKinematicConstraint *)con->data;
 
   return true;
 }
 
-static bool constraint_valid(bConstraint *con)
+static bool constraint_valid(bConstraint &con)
 {
-  bKinematicConstraint *data = static_cast<bKinematicConstraint *>(con->data);
+  const bKinematicConstraint &data = *static_cast<bKinematicConstraint *>(con.data);
 
-  if (data->flag & CONSTRAINT_IK_AUTO) {
+  if (data.flag & CONSTRAINT_IK_AUTO) {
     return true;
   }
-  if (con->flag & (CONSTRAINT_DISABLE | CONSTRAINT_OFF)) {
+  if (con.flag & (CONSTRAINT_DISABLE | CONSTRAINT_OFF)) {
     return false;
   }
-  if (is_cartesian_constraint(con)) {
+  if (is_cartesian_constraint(&con)) {
     /* cartesian space constraint */
-    if (data->tar == nullptr) {
+    if (data.tar == nullptr) {
       return false;
     }
-    if (data->tar->type == OB_ARMATURE && data->subtarget[0] == 0) {
+    if (data.tar->type == OB_ARMATURE && data.subtarget[0] == 0) {
       return false;
     }
   }
   return true;
 }
 
-static int initialize_scene(Object *ob, bPoseChannel *pchan_tip)
+static int initialize_scene(const Object &ob, bPoseChannel &pchan_tip)
 {
   /* Find all IK constraints and validate them. */
   int treecount = 0;
-  for (bConstraint &con : pchan_tip->constraints) {
+  for (bConstraint &con : pchan_tip.constraints) {
     if (con.type == CONSTRAINT_TYPE_KINEMATIC) {
-      if (constraint_valid(&con)) {
-        treecount += initialize_chain(ob, pchan_tip, &con);
+      if (constraint_valid(con)) {
+        treecount += initialize_chain(ob, &pchan_tip, con);
       }
     }
   }
   return treecount;
 }
 
-static IK_Data *get_ikdata(bPose *pose)
+static IK_Data *get_ikdata(bPose &pose)
 {
-  if (pose->runtime->ikdata) {
-    return static_cast<IK_Data *>(pose->runtime->ikdata);
+  if (pose.runtime->ikdata) {
+    return static_cast<IK_Data *>(pose.runtime->ikdata);
   }
-  pose->runtime->ikdata = MEM_new_zeroed<IK_Data>("iTaSC ikdata");
+  pose.runtime->ikdata = MEM_new_zeroed<IK_Data>("iTaSC ikdata");
   /* here init ikdata if needed
    * now that we have scene, make sure the default param are initialized */
   if (!DefIKParam.iksolver) {
     BKE_pose_itasc_init(&DefIKParam);
   }
 
-  return static_cast<IK_Data *>(pose->runtime->ikdata);
+  return static_cast<IK_Data *>(pose.runtime->ikdata);
 }
 static double EulerAngleFromMatrix(const KDL::Rotation &R, int axis)
 {
@@ -571,41 +571,41 @@ static bool target_callback(const iTaSC::Timestamp & /*timestamp*/,
                             iTaSC::Frame &next,
                             void *param)
 {
-  IK_Target *target = static_cast<IK_Target *>(param);
+  IK_Target &target = *static_cast<IK_Target *>(param);
   /* compute next target position
    * get target matrix from constraint. */
-  bConstraint *constraint = target->blenderConstraint;
+  bConstraint &constraint = *target.blenderConstraint;
   float tarmat[4][4];
 
-  BKE_constraint_target_matrix_get(target->bldepsgraph,
-                                   target->blscene,
-                                   constraint,
+  BKE_constraint_target_matrix_get(target.bldepsgraph,
+                                   target.blscene,
+                                   &constraint,
                                    0,
                                    CONSTRAINT_OBTYPE_OBJECT,
-                                   target->owner,
+                                   target.owner,
                                    tarmat,
                                    1.0);
 
   /* rootmat contains the target pose in world coordinate
    * if enforce is != 1.0, blend the target position with the end effector position
    * if the armature was in rest position. This information is available in eeRest */
-  if (constraint->enforce != 1.0f && target->eeBlend) {
+  if (constraint.enforce != 1.0f && target.eeBlend) {
     /* eeRest is relative to the reference frame of the IK root
      * get this frame in world reference */
     float restmat[4][4];
-    bPoseChannel *pchan = target->rootChannel;
+    const bPoseChannel *pchan = target.rootChannel;
     if (pchan->parent) {
       pchan = pchan->parent;
       float chanmat[4][4];
       copy_m4_m4(chanmat, pchan->pose_mat);
       copy_v3_v3(chanmat[3], pchan->pose_tail);
-      mul_m4_series(restmat, target->owner->object_to_world().ptr(), chanmat, target->eeRest);
+      mul_m4_series(restmat, target.owner->object_to_world().ptr(), chanmat, target.eeRest);
     }
     else {
-      mul_m4_m4m4(restmat, target->owner->object_to_world().ptr(), target->eeRest);
+      mul_m4_m4m4(restmat, target.owner->object_to_world().ptr(), target.eeRest);
     }
     /* blend the target */
-    blend_m4_m4m4(tarmat, restmat, tarmat, constraint->enforce);
+    blend_m4_m4m4(tarmat, restmat, tarmat, constraint.enforce);
   }
   next.setValue(&tarmat[0][0]);
   return true;
@@ -616,13 +616,13 @@ static bool base_callback(const iTaSC::Timestamp &timestamp,
                           iTaSC::Frame &next,
                           void *param)
 {
-  IK_Scene *ikscene = static_cast<IK_Scene *>(param);
+  IK_Scene &ikscene = *static_cast<IK_Scene *>(param);
   /* compute next armature base pose
    * algorithm:
    * ikscene->pchan[0] is the root channel of the tree
    * if it has a parent, get the pose matrix from it and replace [3] by parent pchan->tail
    * then multiply by the armature matrix to get ikscene->armature base position */
-  bPoseChannel *pchan = ikscene->channels[0].pchan;
+  const bPoseChannel *pchan = ikscene.channels[0].pchan;
   float rootmat[4][4];
   if (pchan->parent) {
     pchan = pchan->parent;
@@ -630,62 +630,62 @@ static bool base_callback(const iTaSC::Timestamp &timestamp,
     copy_m4_m4(chanmat, pchan->pose_mat);
     copy_v3_v3(chanmat[3], pchan->pose_tail);
     /* save the base as a frame too so that we can compute deformation after simulation */
-    ikscene->baseFrame.setValue(&chanmat[0][0]);
+    ikscene.baseFrame.setValue(&chanmat[0][0]);
     /* iTaSC armature is scaled to object scale, scale the base frame too */
-    ikscene->baseFrame.p *= ikscene->blScale;
-    mul_m4_m4m4(rootmat, ikscene->blArmature->object_to_world().ptr(), chanmat);
+    ikscene.baseFrame.p *= ikscene.blScale;
+    mul_m4_m4m4(rootmat, ikscene.blArmature->object_to_world().ptr(), chanmat);
   }
   else {
-    copy_m4_m4(rootmat, ikscene->blArmature->object_to_world().ptr());
-    ikscene->baseFrame = iTaSC::F_identity;
+    copy_m4_m4(rootmat, ikscene.blArmature->object_to_world().ptr());
+    ikscene.baseFrame = iTaSC::F_identity;
   }
   next.setValue(&rootmat[0][0]);
   /* If there is a polar target (only during solving otherwise we don't have end effector). */
-  if (ikscene->polarConstraint && timestamp.update) {
+  if (ikscene.polarConstraint && timestamp.update) {
     /* compute additional rotation of base frame so that armature follows the polar target */
     float imat[4][4];    /* IK tree base inverse matrix */
     float polemat[4][4]; /* polar target in IK tree base frame */
     float goalmat[4][4]; /* target in IK tree base frame */
     float mat[4][4];     /* temp matrix */
-    bKinematicConstraint *poledata = static_cast<bKinematicConstraint *>(
-        ikscene->polarConstraint->data);
+    const bKinematicConstraint &poledata = *static_cast<bKinematicConstraint *>(
+        ikscene.polarConstraint->data);
 
     invert_m4_m4(imat, rootmat);
     /* polar constraint imply only one target */
-    IK_Target *iktarget = ikscene->targets[0];
+    const IK_Target &iktarget = *ikscene.targets[0];
     /* root channel from which we take the bone initial orientation */
-    IK_Channel &rootchan = ikscene->channels[0];
+    const IK_Channel &rootchan = ikscene.channels[0];
 
     /* get polar target matrix in world space */
-    BKE_constraint_target_matrix_get(ikscene->bldepsgraph,
-                                     ikscene->blscene,
-                                     ikscene->polarConstraint,
+    BKE_constraint_target_matrix_get(ikscene.bldepsgraph,
+                                     ikscene.blscene,
+                                     ikscene.polarConstraint,
                                      1,
                                      CONSTRAINT_OBTYPE_OBJECT,
-                                     ikscene->blArmature,
+                                     ikscene.blArmature,
                                      mat,
                                      1.0);
     /* convert to armature space */
     mul_m4_m4m4(polemat, imat, mat);
     /* get the target in world space
      * (was computed before as target object are defined before base object). */
-    iktarget->target->getPose().getValue(mat[0]);
+    iktarget.target->getPose().getValue(mat[0]);
     /* convert to armature space */
     mul_m4_m4m4(goalmat, imat, mat);
     /* take position of target, polar target, end effector, in armature space */
     KDL::Vector goalpos(goalmat[3]);
     KDL::Vector polepos(polemat[3]);
-    KDL::Vector endpos = ikscene->armature->getPose(iktarget->ee).p;
+    KDL::Vector endpos = ikscene.armature->getPose(iktarget.ee).p;
     /* get root bone orientation */
     KDL::Frame rootframe;
-    ikscene->armature->getRelativeFrame(rootframe, rootchan.tail);
+    ikscene.armature->getRelativeFrame(rootframe, rootchan.tail);
     KDL::Vector rootx = rootframe.M.UnitX();
     KDL::Vector rootz = rootframe.M.UnitZ();
     /* and compute root bone head */
     double q_rest[3], q[3], length;
     const KDL::Joint *joint;
     const KDL::Frame *tip;
-    ikscene->armature->getSegment(rootchan.tail, 3, joint, q_rest[0], q[0], tip);
+    ikscene.armature->getSegment(rootchan.tail, 3, joint, q_rest[0], q[0], tip);
     length = (joint->getType() == KDL::Joint::TransY) ? q[0] : tip->p(1);
     KDL::Vector rootpos = rootframe.p - length * rootframe.M.UnitY();
 
@@ -694,7 +694,7 @@ static bool base_callback(const iTaSC::Timestamp &timestamp,
     KDL::Vector poledir = KDL::Normalize(goalpos - rootpos);
     /* compute up directions */
     KDL::Vector poleup = KDL::Normalize(polepos - rootpos);
-    KDL::Vector up = rootx * KDL::cos(poledata->poleangle) + rootz * KDL::sin(poledata->poleangle);
+    KDL::Vector up = rootx * KDL::cos(poledata.poleangle) + rootz * KDL::sin(poledata.poleangle);
     /* from which we build rotation matrix */
     KDL::Rotation endrot, polerot;
     /* for the armature, using the root bone orientation */
@@ -711,7 +711,7 @@ static bool base_callback(const iTaSC::Timestamp &timestamp,
     KDL::Rotation result(polerot * endrot.Inverse());
     /* apply on base frame as this is an artificial additional rotation */
     next.M = next.M * result;
-    ikscene->baseFrame.M = ikscene->baseFrame.M * result;
+    ikscene.baseFrame.M = ikscene.baseFrame.M * result;
   }
   return true;
 }
@@ -721,42 +721,42 @@ static bool copypose_callback(const iTaSC::Timestamp & /*timestamp*/,
                               uint /*nvalues*/,
                               void *_param)
 {
-  IK_Target *iktarget = static_cast<IK_Target *>(_param);
-  bKinematicConstraint *condata = static_cast<bKinematicConstraint *>(
-      iktarget->blenderConstraint->data);
+  IK_Target &iktarget = *static_cast<IK_Target *>(_param);
+  const bKinematicConstraint *condata = static_cast<bKinematicConstraint *>(
+      iktarget.blenderConstraint->data);
   iTaSC::ConstraintValues *values = _values;
-  bItasc *ikparam = static_cast<bItasc *>(iktarget->owner->pose->ikparam);
+  const bItasc *ikparam = static_cast<bItasc *>(iktarget.owner->pose->ikparam);
 
   /* we need default parameters */
   if (!ikparam) {
     ikparam = &DefIKParam;
   }
 
-  if (iktarget->blenderConstraint->flag & CONSTRAINT_OFF) {
-    if (iktarget->controlType & iTaSC::CopyPose::CTL_POSITION) {
+  if (iktarget.blenderConstraint->flag & CONSTRAINT_OFF) {
+    if (iktarget.controlType & iTaSC::CopyPose::CTL_POSITION) {
       values->alpha = 0.0;
       values->action = iTaSC::ACT_ALPHA;
       values++;
     }
-    if (iktarget->controlType & iTaSC::CopyPose::CTL_ROTATION) {
+    if (iktarget.controlType & iTaSC::CopyPose::CTL_ROTATION) {
       values->alpha = 0.0;
       values->action = iTaSC::ACT_ALPHA;
       values++;
     }
   }
   else {
-    if (iktarget->controlType & iTaSC::CopyPose::CTL_POSITION) {
+    if (iktarget.controlType & iTaSC::CopyPose::CTL_POSITION) {
       /* update error */
       values->alpha = condata->weight;
       values->action = iTaSC::ACT_ALPHA | iTaSC::ACT_FEEDBACK;
-      values->feedback = (iktarget->simulation) ? ikparam->feedback : ANIM_FEEDBACK;
+      values->feedback = (iktarget.simulation) ? ikparam->feedback : ANIM_FEEDBACK;
       values++;
     }
-    if (iktarget->controlType & iTaSC::CopyPose::CTL_ROTATION) {
+    if (iktarget.controlType & iTaSC::CopyPose::CTL_ROTATION) {
       /* update error */
       values->alpha = condata->orientweight;
       values->action = iTaSC::ACT_ALPHA | iTaSC::ACT_FEEDBACK;
-      values->feedback = (iktarget->simulation) ? ikparam->feedback : ANIM_FEEDBACK;
+      values->feedback = (iktarget.simulation) ? ikparam->feedback : ANIM_FEEDBACK;
       values++;
     }
   }
@@ -765,26 +765,26 @@ static bool copypose_callback(const iTaSC::Timestamp & /*timestamp*/,
 
 static void copypose_error(const iTaSC::ConstraintValues *values,
                            uint /*nvalues*/,
-                           IK_Target *iktarget)
+                           IK_Target &iktarget)
 {
-  iTaSC::ConstraintSingleValue *value;
+  const iTaSC::ConstraintSingleValue *value;
   double error;
   int i;
 
-  if (iktarget->controlType & iTaSC::CopyPose::CTL_POSITION) {
+  if (iktarget.controlType & iTaSC::CopyPose::CTL_POSITION) {
     /* update error */
     for (i = 0, error = 0.0, value = values->values; i < values->number; i++, value++) {
       error += KDL::sqr(value->y - value->yd);
     }
-    iktarget->blenderConstraint->lin_error = float(KDL::sqrt(error));
+    iktarget.blenderConstraint->lin_error = float(KDL::sqrt(error));
     values++;
   }
-  if (iktarget->controlType & iTaSC::CopyPose::CTL_ROTATION) {
+  if (iktarget.controlType & iTaSC::CopyPose::CTL_ROTATION) {
     /* update error */
     for (i = 0, error = 0.0, value = values->values; i < values->number; i++, value++) {
       error += KDL::sqr(value->y - value->yd);
     }
-    iktarget->blenderConstraint->rot_error = float(KDL::sqrt(error));
+    iktarget.blenderConstraint->rot_error = float(KDL::sqrt(error));
     values++;
   }
 }
@@ -794,58 +794,58 @@ static bool distance_callback(const iTaSC::Timestamp &timestamp,
                               uint /*nvalues*/,
                               void *_param)
 {
-  IK_Target *iktarget = static_cast<IK_Target *>(_param);
-  bKinematicConstraint *condata = static_cast<bKinematicConstraint *>(
-      iktarget->blenderConstraint->data);
-  iTaSC::ConstraintValues *values = _values;
-  bItasc *ikparam = static_cast<bItasc *>(iktarget->owner->pose->ikparam);
+  IK_Target &iktarget = *static_cast<IK_Target *>(_param);
+  const bKinematicConstraint *condata = static_cast<bKinematicConstraint *>(
+      iktarget.blenderConstraint->data);
+  iTaSC::ConstraintValues &values = *_values;
+  const bItasc *ikparam = static_cast<bItasc *>(iktarget.owner->pose->ikparam);
   /* we need default parameters */
   if (!ikparam) {
     ikparam = &DefIKParam;
   }
 
   /* update weight according to mode */
-  if (iktarget->blenderConstraint->flag & CONSTRAINT_OFF) {
-    values->alpha = 0.0;
+  if (iktarget.blenderConstraint->flag & CONSTRAINT_OFF) {
+    values.alpha = 0.0;
   }
   else {
     switch (condata->mode) {
       case LIMITDIST_INSIDE:
-        values->alpha = (values->values[0].y > condata->dist) ? condata->weight : 0.0;
+        values.alpha = (values.values[0].y > condata->dist) ? condata->weight : 0.0;
         break;
       case LIMITDIST_OUTSIDE:
-        values->alpha = (values->values[0].y < condata->dist) ? condata->weight : 0.0;
+        values.alpha = (values.values[0].y < condata->dist) ? condata->weight : 0.0;
         break;
       default:
-        values->alpha = condata->weight;
+        values.alpha = condata->weight;
         break;
     }
     if (!timestamp.substep) {
       /* only update value on first timestep */
       switch (condata->mode) {
         case LIMITDIST_INSIDE:
-          values->values[0].yd = condata->dist * 0.95;
+          values.values[0].yd = condata->dist * 0.95;
           break;
         case LIMITDIST_OUTSIDE:
-          values->values[0].yd = condata->dist * 1.05;
+          values.values[0].yd = condata->dist * 1.05;
           break;
         default:
-          values->values[0].yd = condata->dist;
+          values.values[0].yd = condata->dist;
           break;
       }
-      values->values[0].action = iTaSC::ACT_VALUE | iTaSC::ACT_FEEDBACK;
-      values->feedback = (iktarget->simulation) ? ikparam->feedback : ANIM_FEEDBACK;
+      values.values[0].action = iTaSC::ACT_VALUE | iTaSC::ACT_FEEDBACK;
+      values.feedback = (iktarget.simulation) ? ikparam->feedback : ANIM_FEEDBACK;
     }
   }
-  values->action |= iTaSC::ACT_ALPHA;
+  values.action |= iTaSC::ACT_ALPHA;
   return true;
 }
 
 static void distance_error(const iTaSC::ConstraintValues *values,
                            uint /*nvalues*/,
-                           IK_Target *iktarget)
+                           IK_Target &iktarget)
 {
-  iktarget->blenderConstraint->lin_error = float(values->values[0].y - values->values[0].yd);
+  iktarget.blenderConstraint->lin_error = float(values->values[0].y - values->values[0].yd);
 }
 
 static bool joint_callback(const iTaSC::Timestamp & /*timestamp*/,
@@ -853,9 +853,9 @@ static bool joint_callback(const iTaSC::Timestamp & /*timestamp*/,
                            uint _nvalues,
                            void *_param)
 {
-  IK_Channel *ikchan = static_cast<IK_Channel *>(_param);
-  bItasc *ikparam = static_cast<bItasc *>(ikchan->owner->pose->ikparam);
-  bPoseChannel *chan = ikchan->pchan;
+  IK_Channel &ikchan = *static_cast<IK_Channel *>(_param);
+  const bItasc *ikparam = static_cast<bItasc *>(ikchan.owner->pose->ikparam);
+  bPoseChannel *chan = ikchan.pchan;
   int dof;
 
   /* a channel can be split into multiple joints, so we get called multiple
@@ -863,7 +863,7 @@ static bool joint_callback(const iTaSC::Timestamp & /*timestamp*/,
    * the IK_JointTarget structure is shared between multiple joint constraint
    * and the target joint values is computed only once, remember this in jointValid
    * Don't forget to reset it before each frame */
-  if (!ikchan->jointValid) {
+  if (!ikchan.jointValid) {
     float rmat[3][3];
 
     if (chan->rotmode > 0) {
@@ -890,12 +890,12 @@ static bool joint_callback(const iTaSC::Timestamp & /*timestamp*/,
                            rmat[0][2],
                            rmat[1][2],
                            rmat[2][2]);
-    GetJointRotation(jointRot, ikchan->jointType, ikchan->jointValue);
-    ikchan->jointValid = 1;
+    GetJointRotation(jointRot, ikchan.jointType, ikchan.jointValue);
+    ikchan.jointValid = 1;
   }
   /* determine which part of jointValue is used for this joint
    * closely related to the way the joints are defined */
-  switch (ikchan->jointType & ~IK_TRANSY) {
+  switch (ikchan.jointType & ~IK_TRANSY) {
     case IK_XDOF:
     case IK_YDOF:
     case IK_ZDOF:
@@ -926,7 +926,7 @@ static bool joint_callback(const iTaSC::Timestamp & /*timestamp*/,
   }
   if (dof >= 0) {
     for (uint i = 0; i < _nvalues; i++, dof++) {
-      _values[i].values[0].yd = ikchan->jointValue[dof];
+      _values[i].values[0].yd = ikchan.jointValue[dof];
       _values[i].alpha = chan->ikrotweight;
       _values[i].feedback = ikparam->feedback;
     }
@@ -935,24 +935,24 @@ static bool joint_callback(const iTaSC::Timestamp & /*timestamp*/,
 }
 
 /* build array of joint corresponding to IK chain */
-static int convert_channels(Depsgraph *depsgraph, IK_Scene *ikscene, PoseTree *tree, float ctime)
+static int convert_channels(Depsgraph *depsgraph, IK_Scene &ikscene, PoseTree &tree, float ctime)
 {
   IK_Channel *ikchan;
   bPoseChannel *pchan;
   int a, flag, njoint;
 
   njoint = 0;
-  for (a = 0, ikchan = ikscene->channels; a < ikscene->numchan; a++, ikchan++) {
-    pchan = tree->pchan[a];
+  for (a = 0, ikchan = ikscene.channels; a < ikscene.numchan; a++, ikchan++) {
+    pchan = tree.pchan[a];
     ikchan->pchan = pchan;
-    ikchan->parent = (a > 0) ? tree->parent[a] : -1;
-    ikchan->owner = ikscene->blArmature;
+    ikchan->parent = (a > 0) ? tree.parent[a] : -1;
+    ikchan->owner = ikscene.blArmature;
 
     /* the constraint and channels must be applied before we build the iTaSC scene,
      * this is because some of the pose data (e.g. pose head) don't have corresponding
      * joint angles and can't be applied to the iTaSC armature dynamically */
     if (!(pchan->flag & POSE_DONE)) {
-      BKE_pose_where_is_bone(depsgraph, ikscene->blscene, ikscene->blArmature, pchan, ctime, true);
+      BKE_pose_where_is_bone(depsgraph, ikscene.blscene, *ikscene.blArmature, *pchan, ctime, true);
     }
     /* tell blender that this channel was controlled by IK,
      * it's cleared on each BKE_pose_where_is() */
@@ -979,7 +979,7 @@ static int convert_channels(Depsgraph *depsgraph, IK_Scene *ikscene, PoseTree *t
       flag |= IK_ZDOF;
     }
 
-    if (tree->stretch && (pchan->ikstretch > 0.0)) {
+    if (tree.stretch && (pchan->ikstretch > 0.0)) {
       flag |= IK_TRANSY;
     }
     /*
@@ -1062,18 +1062,18 @@ static int convert_channels(Depsgraph *depsgraph, IK_Scene *ikscene, PoseTree *t
     njoint += ikchan->ndof;
   }
   /* njoint is the joint coordinate, create the Joint Array */
-  ikscene->jointArray.resize(njoint);
-  ikscene->numjoint = njoint;
+  ikscene.jointArray.resize(njoint);
+  ikscene.numjoint = njoint;
   return njoint;
 }
 
 /* compute array of joint value corresponding to current pose */
-static void convert_pose(IK_Scene *ikscene)
+static void convert_pose(IK_Scene &ikscene)
 {
   KDL::Rotation boneRot;
   bPoseChannel *pchan;
   IK_Channel *ikchan;
-  Bone *bone;
+  const Bone *bone;
   float rmat[4][4]; /* rest pose of bone with parent taken into account */
   float bmat[4][4]; /* difference */
   float scale;
@@ -1081,14 +1081,13 @@ static void convert_pose(IK_Scene *ikscene)
   int a, joint;
 
   /* assume uniform scaling and take Y scale as general scale for the armature */
-  scale = len_v3(ikscene->blArmature->object_to_world().ptr()[1]);
-  rot = ikscene->jointArray(0);
-  for (joint = a = 0, ikchan = ikscene->channels;
-       a < ikscene->numchan && joint < ikscene->numjoint;
+  scale = len_v3(ikscene.blArmature->object_to_world().ptr()[1]);
+  rot = ikscene.jointArray(0);
+  for (joint = a = 0, ikchan = ikscene.channels; a < ikscene.numchan && joint < ikscene.numjoint;
        a++, ikchan++)
   {
     pchan = ikchan->pchan;
-    bone = pchan->bone_get(*ikscene->blArmature);
+    bone = pchan->bone_get(*ikscene.blArmature);
 
     if (pchan->parent) {
       unit_m4(bmat);
@@ -1112,27 +1111,26 @@ static void convert_pose(IK_Scene *ikscene)
 }
 
 /* compute array of joint value corresponding to current pose */
-static void pose_rest(IK_Scene *ikscene)
+static void pose_rest(IK_Scene &ikscene)
 {
   bPoseChannel *pchan;
   IK_Channel *ikchan;
-  Bone *bone;
+  const Bone *bone;
   float scale;
   double *rot;
   int a, joint;
 
   /* assume uniform scaling and take Y scale as general scale for the armature */
-  scale = len_v3(ikscene->blArmature->object_to_world().ptr()[1]);
+  scale = len_v3(ikscene.blArmature->object_to_world().ptr()[1]);
   /* rest pose is 0 */
-  SetToZero(ikscene->jointArray);
+  SetToZero(ikscene.jointArray);
   /* except for transY joints */
-  rot = ikscene->jointArray(0);
-  for (joint = a = 0, ikchan = ikscene->channels;
-       a < ikscene->numchan && joint < ikscene->numjoint;
+  rot = ikscene.jointArray(0);
+  for (joint = a = 0, ikchan = ikscene.channels; a < ikscene.numchan && joint < ikscene.numjoint;
        a++, ikchan++)
   {
     pchan = ikchan->pchan;
-    bone = pchan->bone_get(*ikscene->blArmature);
+    bone = pchan->bone_get(*ikscene.blArmature);
 
     if (ikchan->jointType & IK_TRANSY) {
       rot[ikchan->ndof - 1] = bone->length * scale;
@@ -1143,13 +1141,13 @@ static void pose_rest(IK_Scene *ikscene)
 }
 
 static IK_Scene *convert_tree(
-    Depsgraph *depsgraph, Scene *blscene, Object *ob, bPoseChannel *pchan, float ctime)
+    Depsgraph *depsgraph, Scene *blscene, Object &ob, bPoseChannel *pchan, float ctime)
 {
-  PoseTree *tree = pchan->iktree.first();
+  PoseTree &tree = *pchan->iktree.first();
   PoseTarget *target;
-  bKinematicConstraint *condata;
+  const bKinematicConstraint *condata;
   bConstraint *polarcon;
-  bItasc *ikparam;
+  const bItasc *ikparam;
   iTaSC::Armature *arm;
   iTaSC::Scene *scene;
   IK_Scene *ikscene;
@@ -1160,10 +1158,10 @@ static IK_Scene *convert_tree(
   uint t;
   float length;
   bool ret = true;
-  double *rot;
+  const double *rot;
   float start[3];
 
-  if (tree->totchannel == 0) {
+  if (tree.totchannel == 0) {
     return nullptr;
   }
 
@@ -1172,11 +1170,11 @@ static IK_Scene *convert_tree(
   ikscene->bldepsgraph = depsgraph;
   arm = new iTaSC::Armature();
   scene = new iTaSC::Scene();
-  ikscene->channels = new IK_Channel[tree->totchannel];
-  ikscene->numchan = tree->totchannel;
+  ikscene->channels = new IK_Channel[tree.totchannel];
+  ikscene->numchan = tree.totchannel;
   ikscene->armature = arm;
   ikscene->scene = scene;
-  ikparam = static_cast<bItasc *>(ob->pose->ikparam);
+  ikparam = static_cast<bItasc *>(ob.pose->ikparam);
 
   if (!ikparam) {
     /* you must have our own copy */
@@ -1199,9 +1197,9 @@ static IK_Scene *convert_tree(
       delete ikscene;
       return nullptr;
   }
-  ikscene->blArmature = ob;
+  ikscene->blArmature = &ob;
   /* assume uniform scaling and take Y scale as general scale for the armature */
-  ikscene->blScale = len_v3(ob->object_to_world().ptr()[1]);
+  ikscene->blScale = len_v3(ob.object_to_world().ptr()[1]);
   ikscene->blInvScale = (ikscene->blScale < KDL::epsilon) ? 0.0f : 1.0f / ikscene->blScale;
 
   std::string joint;
@@ -1210,14 +1208,14 @@ static IK_Scene *convert_tree(
   std::vector<double> weights;
   double weight[3];
   /* build the array of joints corresponding to the IK chain */
-  convert_channels(depsgraph, ikscene, tree, ctime);
+  convert_channels(depsgraph, *ikscene, tree, ctime);
   /* in Blender, the rest pose is always 0 for joints */
-  pose_rest(ikscene);
+  pose_rest(*ikscene);
   rot = ikscene->jointArray(0);
 
-  for (a = 0, ikchan = ikscene->channels; a < tree->totchannel; a++, ikchan++) {
+  for (a = 0, ikchan = ikscene->channels; a < tree.totchannel; a++, ikchan++) {
     pchan = ikchan->pchan;
-    bone = pchan->bone_get(*ob);
+    bone = pchan->bone_get(ob);
 
     KDL::Frame tip(iTaSC::F_identity);
     /* compute the position and rotation of the head from previous segment */
@@ -1255,7 +1253,7 @@ static IK_Scene *convert_tree(
 
     /* rest pose length of the bone taking scaling into account */
     length = bone->length * ikscene->blScale;
-    parent = (a > 0) ? ikscene->channels[tree->parent[a]].tail : root;
+    parent = (a > 0) ? ikscene->channels[tree.parent[a]].tail : root;
     /* first the fixed segment to the bone head */
     if (!(bone->flag & BONE_CONNECTED) || head.M.GetRot().Norm() > KDL::epsilon) {
       joint = bone->name;
@@ -1446,11 +1444,11 @@ static IK_Scene *convert_tree(
     return nullptr;
   }
   /* for each target, we need to add an end effector in the armature */
-  for (numtarget = 0, polarcon = nullptr, ret = true, target = tree->targets.first(); target;
+  for (numtarget = 0, polarcon = nullptr, ret = true, target = tree.targets.first(); target;
        target = target->next)
   {
     condata = static_cast<bKinematicConstraint *>(target->con->data);
-    pchan = tree->pchan[target->tip];
+    pchan = tree.pchan[target->tip];
 
     if (is_cartesian_constraint(target->con)) {
       /* add the end effector */
@@ -1462,16 +1460,16 @@ static IK_Scene *convert_tree(
         break;
       }
       /* initialize all the fields that we can set at this time */
-      const Bone *bone = pchan->bone_get(*ob);
+      const Bone &bone = *pchan->bone_get(ob);
       iktarget->blenderConstraint = target->con;
       iktarget->channel = target->tip;
       iktarget->simulation = (ikparam->flag & ITASC_SIMULATION);
       iktarget->rootChannel = ikscene->channels[0].pchan;
-      iktarget->owner = ob;
-      iktarget->targetName = bone->name;
+      iktarget->owner = &ob;
+      iktarget->targetName = bone.name;
       iktarget->targetName += ":T:";
       iktarget->targetName += target->con->name;
-      iktarget->constraintName = bone->name;
+      iktarget->constraintName = bone.name;
       iktarget->constraintName += ":C:";
       iktarget->constraintName += target->con->name;
       numtarget++;
@@ -1492,13 +1490,13 @@ static IK_Scene *convert_tree(
   ikscene->base = new iTaSC::MovingFrame(initPose);
   ikscene->base->setCallback(base_callback, ikscene);
   std::string armname;
-  armname = ob->id.name;
+  armname = ob.id.name;
   armname += ":B";
-  ret = scene->addObject(armname, ikscene->base);
-  armname = ob->id.name;
+  ret = scene->addObject(armname, *ikscene->base);
+  armname = ob.id.name;
   armname += ":AR";
   if (ret) {
-    ret = scene->addObject(armname, ikscene->armature, ikscene->base);
+    ret = scene->addObject(armname, *ikscene->armature, ikscene->base);
   }
   if (!ret) {
     delete ikscene;
@@ -1520,10 +1518,10 @@ static IK_Scene *convert_tree(
     /* it has a parent, get the pose matrix from it */
     float baseFrame[4][4];
     pchan = pchan->parent;
-    const Bone *bone = pchan->bone_get(*ob);
-    copy_m4_m4(baseFrame, bone->arm_mat);
+    const Bone &bone = *pchan->bone_get(ob);
+    copy_m4_m4(baseFrame, bone.arm_mat);
     /* move to the tail and scale to get rest pose of armature base */
-    copy_v3_v3(baseFrame[3], bone->arm_tail);
+    copy_v3_v3(baseFrame[3], bone.arm_tail);
     invert_m4_m4(invBaseFrame, baseFrame);
   }
   else {
@@ -1531,40 +1529,40 @@ static IK_Scene *convert_tree(
   }
   /* finally add the constraint */
   for (t = 0; t < ikscene->targets.size(); t++) {
-    IK_Target *iktarget = ikscene->targets[t];
-    iktarget->blscene = blscene;
-    iktarget->bldepsgraph = depsgraph;
-    condata = static_cast<bKinematicConstraint *>(iktarget->blenderConstraint->data);
-    pchan = tree->pchan[iktarget->channel];
+    IK_Target &iktarget = *ikscene->targets[t];
+    iktarget.blscene = blscene;
+    iktarget.bldepsgraph = depsgraph;
+    condata = static_cast<bKinematicConstraint *>(iktarget.blenderConstraint->data);
+    pchan = tree.pchan[iktarget.channel];
     uint controltype, bone_count;
     double bone_length;
     float mat[4][4];
 
     /* add the end effector
      * estimate the average bone length, used to clamp feedback error */
-    for (bone_count = 0, bone_length = 0.0f, a = iktarget->channel; a >= 0;
-         a = tree->parent[a], bone_count++)
+    for (bone_count = 0, bone_length = 0.0f, a = iktarget.channel; a >= 0;
+         a = tree.parent[a], bone_count++)
     {
-      const bPoseChannel *pchan = tree->pchan[a];
-      const Bone *bone = pchan->bone_get(*ob);
-      bone_length += ikscene->blScale * bone->length;
+      const bPoseChannel &pchan = *tree.pchan[a];
+      const Bone &bone = *pchan.bone_get(ob);
+      bone_length += ikscene->blScale * bone.length;
     }
     bone_length /= bone_count;
 
     /* store the rest pose of the end effector to compute enforce target */
-    const Bone *bone = pchan->bone_get(*ob);
-    copy_m4_m4(mat, bone->arm_mat);
-    copy_v3_v3(mat[3], bone->arm_tail);
+    const Bone &bone = *pchan->bone_get(ob);
+    copy_m4_m4(mat, bone.arm_mat);
+    copy_v3_v3(mat[3], bone.arm_tail);
     /* get the rest pose relative to the armature base */
-    mul_m4_m4m4(iktarget->eeRest, invBaseFrame, mat);
-    iktarget->eeBlend = (!ikscene->polarConstraint && condata->type == CONSTRAINT_IK_COPYPOSE) ?
-                            true :
-                            false;
+    mul_m4_m4m4(iktarget.eeRest, invBaseFrame, mat);
+    iktarget.eeBlend = (!ikscene->polarConstraint && condata->type == CONSTRAINT_IK_COPYPOSE) ?
+                           true :
+                           false;
     /* use target_callback to make sure the initPose includes enforce coefficient */
-    target_callback(iTaSC::Timestamp(), iTaSC::F_identity, initPose, iktarget);
-    iktarget->target = new iTaSC::MovingFrame(initPose);
-    iktarget->target->setCallback(target_callback, iktarget);
-    ret = scene->addObject(iktarget->targetName, iktarget->target);
+    target_callback(iTaSC::Timestamp(), iTaSC::F_identity, initPose, &iktarget);
+    iktarget.target = new iTaSC::MovingFrame(initPose);
+    iktarget.target->setCallback(target_callback, &iktarget);
+    ret = scene->addObject(iktarget.targetName, *iktarget.target);
     if (!ret) {
       break;
     }
@@ -1595,51 +1593,51 @@ static IK_Scene *convert_tree(
           }
         }
         if (controltype) {
-          iktarget->constraint = new iTaSC::CopyPose(controltype, controltype, bone_length);
+          iktarget.constraint = new iTaSC::CopyPose(controltype, controltype, bone_length);
           /* set the gain */
           if (controltype & iTaSC::CopyPose::CTL_POSITION) {
-            iktarget->constraint->setControlParameter(
+            iktarget.constraint->setControlParameter(
                 iTaSC::CopyPose::ID_POSITION, iTaSC::ACT_ALPHA, condata->weight);
           }
           if (controltype & iTaSC::CopyPose::CTL_ROTATION) {
-            iktarget->constraint->setControlParameter(
+            iktarget.constraint->setControlParameter(
                 iTaSC::CopyPose::ID_ROTATION, iTaSC::ACT_ALPHA, condata->orientweight);
           }
-          iktarget->constraint->registerCallback(copypose_callback, iktarget);
-          iktarget->errorCallback = copypose_error;
-          iktarget->controlType = controltype;
+          iktarget.constraint->registerCallback(copypose_callback, &iktarget);
+          iktarget.errorCallback = copypose_error;
+          iktarget.controlType = controltype;
           /* add the constraint */
           if (condata->flag & CONSTRAINT_IK_TARGETAXIS) {
-            ret = scene->addConstraintSet(iktarget->constraintName,
-                                          iktarget->constraint,
-                                          iktarget->targetName,
+            ret = scene->addConstraintSet(iktarget.constraintName,
+                                          iktarget.constraint,
+                                          iktarget.targetName,
                                           armname,
                                           "",
-                                          ikscene->channels[iktarget->channel].tail);
+                                          ikscene->channels[iktarget.channel].tail);
           }
           else {
-            ret = scene->addConstraintSet(iktarget->constraintName,
-                                          iktarget->constraint,
+            ret = scene->addConstraintSet(iktarget.constraintName,
+                                          iktarget.constraint,
                                           armname,
-                                          iktarget->targetName,
-                                          ikscene->channels[iktarget->channel].tail);
+                                          iktarget.targetName,
+                                          ikscene->channels[iktarget.channel].tail);
           }
         }
         break;
       case CONSTRAINT_IK_DISTANCE:
-        iktarget->constraint = new iTaSC::Distance(bone_length);
-        iktarget->constraint->setControlParameter(
+        iktarget.constraint = new iTaSC::Distance(bone_length);
+        iktarget.constraint->setControlParameter(
             iTaSC::Distance::ID_DISTANCE, iTaSC::ACT_VALUE, condata->dist);
-        iktarget->constraint->registerCallback(distance_callback, iktarget);
-        iktarget->errorCallback = distance_error;
+        iktarget.constraint->registerCallback(distance_callback, &iktarget);
+        iktarget.errorCallback = distance_error;
         /* we can update the weight on each substep */
-        iktarget->constraint->substep(true);
+        iktarget.constraint->substep(true);
         /* add the constraint */
-        ret = scene->addConstraintSet(iktarget->constraintName,
-                                      iktarget->constraint,
+        ret = scene->addConstraintSet(iktarget.constraintName,
+                                      iktarget.constraint,
                                       armname,
-                                      iktarget->targetName,
-                                      ikscene->channels[iktarget->channel].tail);
+                                      iktarget.targetName,
+                                      ikscene->channels[iktarget.channel].tail);
         break;
     }
     if (!ret) {
@@ -1655,14 +1653,14 @@ static IK_Scene *convert_tree(
   return ikscene;
 }
 
-static void create_scene(Depsgraph *depsgraph, Scene *scene, Object *ob, float ctime)
+static void create_scene(Depsgraph *depsgraph, Scene *scene, Object &ob, float ctime)
 {
   /* create the IK scene */
-  for (bPoseChannel &pchan : ob->pose->chanbase) {
+  for (bPoseChannel &pchan : ob.pose->chanbase) {
     /* by construction there is only one tree */
     PoseTree *tree = (PoseTree *)pchan.iktree.first_;
     if (tree) {
-      IK_Data *ikdata = get_ikdata(ob->pose);
+      IK_Data *ikdata = get_ikdata(*ob.pose);
       /* convert tree in iTaSC::Scene */
       IK_Scene *ikscene = convert_tree(depsgraph, scene, ob, &pchan, ctime);
       if (ikscene) {
@@ -1690,14 +1688,14 @@ static void create_scene(Depsgraph *depsgraph, Scene *scene, Object *ob, float c
 }
 
 /* returns 1 if scaling has changed and tree must be reinitialized */
-static int init_scene(Object *ob)
+static int init_scene(Object &ob)
 {
   /* check also if scaling has changed */
-  float scale = len_v3(ob->object_to_world().ptr()[1]);
+  float scale = len_v3(ob.object_to_world().ptr()[1]);
   IK_Scene *scene;
 
-  if (ob->pose->runtime->ikdata) {
-    for (scene = (static_cast<IK_Data *>(ob->pose->runtime->ikdata))->first; scene != nullptr;
+  if (ob.pose->runtime->ikdata) {
+    for (scene = (static_cast<IK_Data *>(ob.pose->runtime->ikdata))->first; scene != nullptr;
          scene = scene->next)
     {
       if (fabs(scene->blScale - scale) > KDL::epsilon) {
@@ -1711,15 +1709,15 @@ static int init_scene(Object *ob)
 
 static void execute_scene(Depsgraph *depsgraph,
                           Scene *blscene,
-                          IK_Scene *ikscene,
-                          bItasc *ikparam,
+                          IK_Scene &ikscene,
+                          const bItasc &ikparam,
                           float ctime,
                           float frtime)
 {
   int i;
   IK_Channel *ikchan;
-  if (ikparam->flag & ITASC_SIMULATION) {
-    for (i = 0, ikchan = ikscene->channels; i < ikscene->numchan; i++, ikchan++) {
+  if (ikparam.flag & ITASC_SIMULATION) {
+    for (i = 0, ikchan = ikscene.channels; i < ikscene.numchan; i++, ikchan++) {
       /* In simulation mode we don't allow external constraint to change our bones,
        * mark the channel done also tell Blender that this channel is part of IK tree.
        * Cleared on each BKE_pose_where_is() */
@@ -1729,10 +1727,10 @@ static void execute_scene(Depsgraph *depsgraph,
   }
   else {
     /* in animation mode, we must get the bone position from action and constraints */
-    for (i = 0, ikchan = ikscene->channels; i < ikscene->numchan; i++, ikchan++) {
+    for (i = 0, ikchan = ikscene.channels; i < ikscene.numchan; i++, ikchan++) {
       if (!(ikchan->pchan->flag & POSE_DONE)) {
         BKE_pose_where_is_bone(
-            depsgraph, blscene, ikscene->blArmature, ikchan->pchan, ctime, true);
+            depsgraph, blscene, *ikscene.blArmature, *ikchan->pchan, ctime, true);
       }
       /* tell blender that this channel was controlled by IK,
        * it's cleared on each BKE_pose_where_is() */
@@ -1741,13 +1739,13 @@ static void execute_scene(Depsgraph *depsgraph,
     }
   }
   /* only run execute the scene if at least one of our target is enabled */
-  for (i = ikscene->targets.size(); i > 0; i--) {
-    IK_Target *iktarget = ikscene->targets[i - 1];
-    if (!(iktarget->blenderConstraint->flag & CONSTRAINT_OFF)) {
+  for (i = ikscene.targets.size(); i > 0; i--) {
+    const IK_Target &iktarget = *ikscene.targets[i - 1];
+    if (!(iktarget.blenderConstraint->flag & CONSTRAINT_OFF)) {
       break;
     }
   }
-  if (i == 0 && ikscene->armature->getNrOfConstraints() == 0) {
+  if (i == 0 && ikscene.armature->getNrOfConstraints() == 0) {
     /* all constraint disabled */
     return;
   }
@@ -1755,17 +1753,17 @@ static void execute_scene(Depsgraph *depsgraph,
   /* compute timestep */
   double timestamp = ctime * frtime + 2147483.648;
   double timestep = frtime;
-  bool reiterate = (ikparam->flag & ITASC_REITERATION) ? true : false;
-  int numstep = (ikparam->flag & ITASC_AUTO_STEP) ? 0 : ikparam->numstep;
+  bool reiterate = (ikparam.flag & ITASC_REITERATION) ? true : false;
+  int numstep = (ikparam.flag & ITASC_AUTO_STEP) ? 0 : ikparam.numstep;
   bool simulation = true;
 
-  if (ikparam->flag & ITASC_SIMULATION) {
-    ikscene->solver->setParam(iTaSC::Solver::DLS_QMAX, ikparam->maxvel);
+  if (ikparam.flag & ITASC_SIMULATION) {
+    ikscene.solver->setParam(iTaSC::Solver::DLS_QMAX, ikparam.maxvel);
   }
   else {
     /* in animation mode we start from the pose after action and constraint */
     convert_pose(ikscene);
-    ikscene->armature->setJointArray(ikscene->jointArray);
+    ikscene.armature->setJointArray(ikscene.jointArray);
     /* and we don't handle velocity */
     reiterate = true;
     simulation = false;
@@ -1776,12 +1774,12 @@ static void execute_scene(Depsgraph *depsgraph,
     numstep = 0;
   }
 
-  if (ikscene->cache && !reiterate && simulation) {
+  if (ikscene.cache && !reiterate && simulation) {
     iTaSC::CacheTS sts, cts;
     sts = cts = (iTaSC::CacheTS)std::round(timestamp * 1000.0);
-    if (ikscene->cache->getPreviousCacheItem(ikscene->armature, 0, &cts) == nullptr || cts == 0) {
+    if (ikscene.cache->getPreviousCacheItem(ikscene.armature, 0, cts) == nullptr || cts == 0) {
       /* the cache is empty before this time, reiterate */
-      if (ikparam->flag & ITASC_INITIAL_REITERATION) {
+      if (ikparam.flag & ITASC_INITIAL_REITERATION) {
         reiterate = true;
       }
     }
@@ -1792,30 +1790,30 @@ static void execute_scene(Depsgraph *depsgraph,
     }
   }
   /* don't cache if we are reiterating because we don't want to destroy the cache unnecessarily */
-  ikscene->scene->update(timestamp, timestep, numstep, false, !reiterate, simulation);
+  ikscene.scene->update(timestamp, timestep, numstep, false, !reiterate, simulation);
   if (reiterate) {
     /* how many times do we reiterate? */
-    for (i = 0; i < ikparam->numiter; i++) {
-      if (ikscene->armature->getMaxJointChange() < ikparam->precision ||
-          ikscene->armature->getMaxEndEffectorChange() < ikparam->precision)
+    for (i = 0; i < ikparam.numiter; i++) {
+      if (ikscene.armature->getMaxJointChange() < ikparam.precision ||
+          ikscene.armature->getMaxEndEffectorChange() < ikparam.precision)
       {
         break;
       }
-      ikscene->scene->update(timestamp, timestep, numstep, true, false, simulation);
+      ikscene.scene->update(timestamp, timestep, numstep, true, false, simulation);
     }
     if (simulation) {
       /* one more fake iteration to cache */
-      ikscene->scene->update(timestamp, 0.0, 1, true, true, true);
+      ikscene.scene->update(timestamp, 0.0, 1, true, true, true);
     }
   }
   /* compute constraint error */
-  for (i = ikscene->targets.size(); i > 0; i--) {
-    IK_Target *iktarget = ikscene->targets[i - 1];
-    if (!(iktarget->blenderConstraint->flag & CONSTRAINT_OFF) && iktarget->constraint) {
+  for (i = ikscene.targets.size(); i > 0; i--) {
+    IK_Target &iktarget = *ikscene.targets[i - 1];
+    if (!(iktarget.blenderConstraint->flag & CONSTRAINT_OFF) && iktarget.constraint) {
       uint nvalues;
       const iTaSC::ConstraintValues *values;
-      values = iktarget->constraint->getControlParameters(&nvalues);
-      iktarget->errorCallback(values, nvalues, iktarget);
+      values = iktarget.constraint->getControlParameters(&nvalues);
+      iktarget.errorCallback(values, nvalues, iktarget);
     }
   }
   /* Apply result to bone:
@@ -1824,7 +1822,7 @@ static void execute_scene(Depsgraph *depsgraph,
    * combine the parent and the joint frame to get the frame relative to armature
    * a backward translation of the bone length gives the head
    * if TY, compute the scale as the ratio of the joint length with rest pose length */
-  iTaSC::Armature *arm = ikscene->armature;
+  iTaSC::Armature *arm = ikscene.armature;
   KDL::Frame frame;
   double q_rest[3], q[3];
   const KDL::Joint *joint;
@@ -1833,20 +1831,20 @@ static void execute_scene(Depsgraph *depsgraph,
   float scale;
   float length;
   float yaxis[3];
-  for (i = 0, ikchan = ikscene->channels; i < ikscene->numchan; i++, ikchan++) {
+  for (i = 0, ikchan = ikscene.channels; i < ikscene.numchan; i++, ikchan++) {
     if (i == 0) {
       if (!arm->getRelativeFrame(frame, ikchan->tail)) {
         break;
       }
       /* this frame is relative to base, make it relative to object */
-      ikchan->frame = ikscene->baseFrame * frame;
+      ikchan->frame = ikscene.baseFrame * frame;
     }
     else {
-      if (!arm->getRelativeFrame(frame, ikchan->tail, ikscene->channels[ikchan->parent].tail)) {
+      if (!arm->getRelativeFrame(frame, ikchan->tail, ikscene.channels[ikchan->parent].tail)) {
         break;
       }
       /* combine with parent frame to get frame relative to object */
-      ikchan->frame = ikscene->channels[ikchan->parent].frame * frame;
+      ikchan->frame = ikscene.channels[ikchan->parent].frame * frame;
     }
     /* ikchan->frame is the tail frame relative to object
      * get bone length */
@@ -1870,8 +1868,8 @@ static void execute_scene(Depsgraph *depsgraph,
     ikchan->frame.getValue(&pchan->pose_mat[0][0]);
     /* the scale of the object was included in the ik scene, take it out now
      * because the pose channels are relative to the object */
-    mul_v3_fl(pchan->pose_mat[3], ikscene->blInvScale);
-    length *= ikscene->blInvScale;
+    mul_v3_fl(pchan->pose_mat[3], ikscene.blInvScale);
+    length *= ikscene.blInvScale;
     copy_v3_v3(pchan->pose_tail, pchan->pose_mat[3]);
     /* shift to head */
     copy_v3_v3(yaxis, pchan->pose_mat[1]);
@@ -1883,7 +1881,7 @@ static void execute_scene(Depsgraph *depsgraph,
     mul_v3_fl(pchan->pose_mat[1], scale);
     mul_v3_fl(pchan->pose_mat[2], scale);
   }
-  if (i < ikscene->numchan) {
+  if (i < ikscene.numchan) {
     /* big problem */
   }
 }
@@ -1892,22 +1890,22 @@ static void execute_scene(Depsgraph *depsgraph,
 /** \name Plugin Interface
  * \{ */
 
-void itasc_initialize_tree(Depsgraph *depsgraph, Scene *scene, Object *ob, float ctime)
+void itasc_initialize_tree(Depsgraph *depsgraph, Scene *scene, Object &ob, float ctime)
 {
   int count = 0;
 
-  if (ob->pose->runtime->ikdata != nullptr && !(ob->pose->flag & POSE_WAS_REBUILT)) {
+  if (ob.pose->runtime->ikdata != nullptr && !(ob.pose->flag & POSE_WAS_REBUILT)) {
     if (!init_scene(ob)) {
       return;
     }
   }
   /* first remove old scene */
-  itasc_clear_data(ob->pose);
+  itasc_clear_data(*ob.pose);
   /* we should handle all the constraint and mark them all disabled
    * for blender but we'll start with the IK constraint alone */
-  for (bPoseChannel &pchan : ob->pose->chanbase) {
+  for (bPoseChannel &pchan : ob.pose->chanbase) {
     if (pchan.constflag & PCHAN_HAS_IK) {
-      count += initialize_scene(ob, &pchan);
+      count += initialize_scene(ob, pchan);
     }
   }
   /* if at least one tree, create the scenes from the PoseTree stored in the channels
@@ -1915,55 +1913,55 @@ void itasc_initialize_tree(Depsgraph *depsgraph, Scene *scene, Object *ob, float
   if (count) {
     create_scene(depsgraph, scene, ob, ctime);
   }
-  itasc_update_param(ob->pose);
+  itasc_update_param(*ob.pose);
   /* make sure we don't rebuilt until the user changes something important */
-  ob->pose->flag &= ~POSE_WAS_REBUILT;
+  ob.pose->flag &= ~POSE_WAS_REBUILT;
 }
 
 void itasc_execute_tree(
-    Depsgraph *depsgraph, Scene *scene, Object *ob, bPoseChannel *pchan_root, float ctime)
+    Depsgraph *depsgraph, Scene *scene, Object &ob, bPoseChannel &pchan_root, float ctime)
 {
-  if (ob->pose->runtime->ikdata) {
-    IK_Data *ikdata = static_cast<IK_Data *>(ob->pose->runtime->ikdata);
-    bItasc *ikparam = static_cast<bItasc *>(ob->pose->ikparam);
+  if (ob.pose->runtime->ikdata) {
+    IK_Data &ikdata = *static_cast<IK_Data *>(ob.pose->runtime->ikdata);
+    const bItasc *ikparam = static_cast<bItasc *>(ob.pose->ikparam);
     /* we need default parameters */
     if (!ikparam) {
       ikparam = &DefIKParam;
     }
 
-    for (IK_Scene *ikscene = ikdata->first; ikscene; ikscene = ikscene->next) {
-      if (ikscene->channels[0].pchan == pchan_root) {
+    for (IK_Scene *ikscene = ikdata.first; ikscene; ikscene = ikscene->next) {
+      if (ikscene->channels[0].pchan == &pchan_root) {
         float timestep = scene->r.frs_sec_base / scene->r.frs_sec;
-        execute_scene(depsgraph, scene, ikscene, ikparam, ctime, timestep);
+        execute_scene(depsgraph, scene, *ikscene, *ikparam, ctime, timestep);
         break;
       }
     }
   }
 }
 
-void itasc_release_tree(Scene * /*scene*/, Object * /*ob*/, float /*ctime*/)
+void itasc_release_tree(const Scene * /*scene*/, Object & /*ob*/, float /*ctime*/)
 {
   /* not used for iTaSC */
 }
 
-void itasc_clear_data(bPose *pose)
+void itasc_clear_data(bPose &pose)
 {
-  if (pose->runtime->ikdata) {
-    IK_Data *ikdata = static_cast<IK_Data *>(pose->runtime->ikdata);
-    for (IK_Scene *scene = ikdata->first; scene; scene = ikdata->first) {
-      ikdata->first = scene->next;
+  if (pose.runtime->ikdata) {
+    IK_Data &ikdata = *static_cast<IK_Data *>(pose.runtime->ikdata);
+    for (IK_Scene *scene = ikdata.first; scene; scene = ikdata.first) {
+      ikdata.first = scene->next;
       delete scene;
     }
-    MEM_delete(ikdata);
-    pose->runtime->ikdata = nullptr;
+    MEM_delete(&ikdata);
+    pose.runtime->ikdata = nullptr;
   }
 }
 
-void itasc_clear_cache(bPose *pose)
+void itasc_clear_cache(bPose &pose)
 {
-  if (pose->runtime->ikdata) {
-    IK_Data *ikdata = static_cast<IK_Data *>(pose->runtime->ikdata);
-    for (IK_Scene *scene = ikdata->first; scene; scene = scene->next) {
+  if (pose.runtime->ikdata) {
+    IK_Data &ikdata = *static_cast<IK_Data *>(pose.runtime->ikdata);
+    for (IK_Scene *scene = ikdata.first; scene; scene = scene->next) {
       if (scene->cache) {
         /* clear all cache but leaving the timestamp 0 (=rest pose) */
         scene->cache->clearCacheFrom(nullptr, 1);
@@ -1972,12 +1970,12 @@ void itasc_clear_cache(bPose *pose)
   }
 }
 
-void itasc_update_param(bPose *pose)
+void itasc_update_param(bPose &pose)
 {
-  if (pose->runtime->ikdata && pose->ikparam) {
-    IK_Data *ikdata = static_cast<IK_Data *>(pose->runtime->ikdata);
-    bItasc *ikparam = static_cast<bItasc *>(pose->ikparam);
-    for (IK_Scene *ikscene = ikdata->first; ikscene; ikscene = ikscene->next) {
+  if (pose.runtime->ikdata && pose.ikparam) {
+    IK_Data &ikdata = *static_cast<IK_Data *>(pose.runtime->ikdata);
+    const bItasc *ikparam = static_cast<bItasc *>(pose.ikparam);
+    for (IK_Scene *ikscene = ikdata.first; ikscene; ikscene = ikscene->next) {
       double armlength = ikscene->armature->getArmLength();
       ikscene->solver->setParam(iTaSC::Solver::DLS_LAMBDA_MAX, ikparam->dampmax * armlength);
       ikscene->solver->setParam(iTaSC::Solver::DLS_EPSILON, ikparam->dampeps * armlength);
@@ -2001,12 +1999,12 @@ void itasc_update_param(bPose *pose)
   }
 }
 
-void itasc_test_constraint(Object * /*ob*/, bConstraint *cons)
+void itasc_test_constraint(const Object & /*ob*/, bConstraint &cons)
 {
-  bKinematicConstraint *data = static_cast<bKinematicConstraint *>(cons->data);
+  const bKinematicConstraint *data = static_cast<bKinematicConstraint *>(cons.data);
 
   /* only for IK constraint */
-  if (cons->type != CONSTRAINT_TYPE_KINEMATIC || data == nullptr) {
+  if (cons.type != CONSTRAINT_TYPE_KINEMATIC || data == nullptr) {
     return;
   }
 

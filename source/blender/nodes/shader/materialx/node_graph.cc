@@ -165,7 +165,7 @@ void NodeGraph::set_output_node_name(const NodeItem &item) const
   }
 }
 
-std::string NodeGraph::unique_anonymous_node_name(MaterialX::GraphElement *graph_element)
+std::string NodeGraph::unique_anonymous_node_name(const MaterialX::GraphElement *graph_element)
 {
   return BLI_uniquename_cb(
       [graph_element](const StringRef check_name) {

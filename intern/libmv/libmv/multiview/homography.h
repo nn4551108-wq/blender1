@@ -52,7 +52,7 @@ namespace libmv {
 bool Homography2DFromCorrespondencesLinear(
     const Mat& x1,
     const Mat& x2,
-    Mat3* H,
+    Mat3& H,
     double expected_precision = EigenDouble::dummy_precision());
 
 /**
@@ -104,7 +104,7 @@ bool EstimateHomography2DFromCorrespondences(
     const Mat& x1,
     const Mat& x2,
     const EstimateHomographyOptions& options,
-    Mat3* H);
+    Mat3& H);
 
 /**
  * 3D Homography transformation estimation.
@@ -132,7 +132,7 @@ bool EstimateHomography2DFromCorrespondences(
 bool Homography3DFromCorrespondencesLinear(
     const Mat& x1,
     const Mat& x2,
-    Mat4* H,
+    Mat4& H,
     double expected_precision = EigenDouble::dummy_precision());
 
 /**

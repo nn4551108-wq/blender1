@@ -26,8 +26,8 @@ static void node_declare(NodeDeclarationBuilder &b)
   b.add_output<decl::Shader>("BSDF"_ustr);
 }
 
-static int node_shader_gpu_bsdf_ray_portal(GPUMaterial *mat,
-                                           bNode *node,
+static int node_shader_gpu_bsdf_ray_portal(GPUMaterial &mat,
+                                           bNode &node,
                                            bNodeExecData * /*execdata*/,
                                            GPUNodeStack *in,
                                            GPUNodeStack *out)
@@ -36,7 +36,7 @@ static int node_shader_gpu_bsdf_ray_portal(GPUMaterial *mat,
     GPU_material_flag_set(mat, GPU_MATFLAG_TRANSPARENT);
   }
   return GPU_stack_link(
-      mat, node, "node_bsdf_ray_portal", in, out, GPU_kernel_globals(), GPU_shading_data());
+      mat, &node, "node_bsdf_ray_portal", in, out, &GPU_kernel_globals(), &GPU_shading_data());
 }
 
 NODE_SHADER_MATERIALX_BEGIN
@@ -70,7 +70,7 @@ void register_node_type_sh_bsdf_ray_portal()
 
   static bke::bNodeType ntype;
 
-  sh_node_type_base(&ntype, "ShaderNodeBsdfRayPortal"_ustr, SH_NODE_BSDF_RAY_PORTAL);
+  sh_node_type_base(ntype, "ShaderNodeBsdfRayPortal"_ustr, SH_NODE_BSDF_RAY_PORTAL);
   ntype.ui_name = "Ray Portal BSDF";
   ntype.ui_description = "Continue tracing from an arbitrary new position and in a new direction";
   ntype.enum_name_legacy = "BSDF_RAY_PORTAL";

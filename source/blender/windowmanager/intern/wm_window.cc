@@ -195,8 +195,8 @@ enum ModSide {
 /** \name Window Open
  * \{ */
 
-static void wm_window_set_drawable(wmWindowManager *wm, wmWindow *win, bool activate);
-static bool wm_window_timers_process(const bContext *C, int *sleep_us_p);
+static void wm_window_set_drawable(wmWindowManager &wm, wmWindow &win, bool activate);
+static bool wm_window_timers_process(const bContext &C, int &sleep_us_p);
 static uint8_t wm_ghost_modifier_query(const enum ModSide side);
 
 bool wm_get_screensize(int r_size[2])
@@ -230,11 +230,11 @@ bool wm_get_desktopsize(int r_size[2])
 }
 
 /** Keeps size within monitor bounds. */
-static void wm_window_check_size(rcti *rect)
+static void wm_window_check_size(rcti &rect)
 {
   int2 scr_size;
   if (wm_get_screensize(scr_size)) {
-    if (BLI_rcti_size_x(rect) > scr_size[0]) {
+    if (BLI_rcti_size_x(&rect) > scr_size[0]) {
       BLI_rcti_resize_x(rect, scr_size[0]);
     }
     if (BLI_rcti_size_y(rect) > scr_size[1]) {
@@ -243,9 +243,9 @@ static void wm_window_check_size(rcti *rect)
   }
 }
 
-static void wm_ghostwindow_destroy(wmWindowManager *wm, wmWindow *win)
+static void wm_ghostwindow_destroy(wmWindowManager &wm, wmWindow &win)
 {
-  if (!win->runtime->ghostwin) [[unlikely]] {
+  if (!win.runtime->ghostwin) [[unlikely]] {
     return;
   }
 
@@ -255,66 +255,66 @@ static void wm_ghostwindow_destroy(wmWindowManager *wm, wmWindow *win)
    * drawing context to discard the GW context. */
   wm_window_clear_drawable(wm);
 
-  if (win == wm->runtime->winactive) {
-    wm->runtime->winactive = nullptr;
+  if (&win == wm.runtime->winactive) {
+    wm.runtime->winactive = nullptr;
   }
 
-  GHOST_IWindow *ghost_window = static_cast<GHOST_IWindow *>(win->runtime->ghostwin);
+  GHOST_IWindow &ghost_window = *static_cast<GHOST_IWindow *>(win.runtime->ghostwin);
 
   /* We need this window's GPU context active to discard it. */
-  ghost_window->activateDrawingContext();
-  GPU_context_active_set(static_cast<GPUContext *>(win->runtime->gpuctx));
+  ghost_window.activateDrawingContext();
+  GPU_context_active_set(static_cast<GPUContext *>(win.runtime->gpuctx));
 
   /* Delete local GPU context. */
-  GPU_context_discard(static_cast<GPUContext *>(win->runtime->gpuctx));
+  GPU_context_discard(static_cast<GPUContext *>(win.runtime->gpuctx));
 
-  g_system->disposeWindow(ghost_window);
-  win->runtime->ghostwin = nullptr;
-  win->runtime->gpuctx = nullptr;
+  g_system->disposeWindow(&ghost_window);
+  win.runtime->ghostwin = nullptr;
+  win.runtime->gpuctx = nullptr;
 }
 
-void wm_window_free(bContext *C, wmWindowManager *wm, wmWindow *win)
+void wm_window_free(bContext *C, wmWindowManager &wm, wmWindow &win)
 {
   /* Update context. */
   if (C) {
-    WM_event_remove_handlers(C, &win->runtime->handlers);
-    WM_event_remove_handlers(C, &win->runtime->modalhandlers);
+    WM_event_remove_handlers(*C, &win.runtime->handlers);
+    WM_event_remove_handlers(*C, &win.runtime->modalhandlers);
 
-    if (CTX_wm_window(C) == win) {
-      CTX_wm_window_set(C, nullptr);
+    if (CTX_wm_window(*C) == &win) {
+      CTX_wm_window_set(*C, nullptr);
     }
   }
 
-  BKE_screen_area_map_free(&win->global_areas);
+  BKE_screen_area_map_free(&win.global_areas);
 
   /* End running jobs, a job end also removes its timer. */
-  for (wmTimer &wt : wm->runtime->timers.items_mutable()) {
+  for (const wmTimer &wt : wm.runtime->timers.items_mutable()) {
     if (wt.flags & WM_TIMER_TAGGED_FOR_REMOVAL) {
       continue;
     }
-    if (wt.win == win && wt.event_type == TIMERJOBS) {
+    if (wt.win == &win && wt.event_type == TIMERJOBS) {
       wm_jobs_timer_end(wm, &wt);
     }
   }
 
   /* Timer removing, need to call this API function. */
-  for (wmTimer &wt : wm->runtime->timers.items_mutable()) {
+  for (wmTimer &wt : wm.runtime->timers.items_mutable()) {
     if (wt.flags & WM_TIMER_TAGGED_FOR_REMOVAL) {
       continue;
     }
-    if (wt.win == win) {
-      WM_event_timer_remove(wm, win, &wt);
+    if (wt.win == &win) {
+      WM_event_timer_remove(wm, &win, &wt);
     }
   }
   wm_window_timers_delete_removed(wm);
 
-  if (win->runtime->eventstate) {
-    MEM_delete(win->runtime->eventstate);
+  if (win.runtime->eventstate) {
+    MEM_delete(win.runtime->eventstate);
   }
-  if (win->runtime->event_last_handled) {
-    MEM_delete(win->runtime->event_last_handled);
+  if (win.runtime->event_last_handled) {
+    MEM_delete(win.runtime->event_last_handled);
   }
-  if (win->event_queue_consecutive_gesture_data) {
+  if (win.event_queue_consecutive_gesture_data) {
     WM_event_consecutive_data_free(win);
   }
 
@@ -326,18 +326,18 @@ void wm_window_free(bContext *C, wmWindowManager *wm, wmWindow *win)
 
   wm_ghostwindow_destroy(wm, win);
 
-  BKE_workspace_instance_hook_free(G_MAIN, win->workspace_hook);
-  MEM_delete(win->stereo3d_format);
+  BKE_workspace_instance_hook_free(*G_MAIN, win.workspace_hook);
+  MEM_delete(win.stereo3d_format);
 
-  MEM_delete(win->runtime);
-  MEM_delete(win);
+  MEM_delete(win.runtime);
+  MEM_delete(&win);
 }
 
-static int find_free_winid(wmWindowManager *wm)
+static int find_free_winid(const wmWindowManager &wm)
 {
   int id = 1;
 
-  for (wmWindow &win : wm->windows) {
+  for (const wmWindow &win : wm.windows) {
     if (id <= win.winid) {
       id = win.winid + 1;
     }
@@ -345,67 +345,67 @@ static int find_free_winid(wmWindowManager *wm)
   return id;
 }
 
-wmWindow *wm_window_new(const Main *bmain, wmWindowManager *wm, wmWindow *parent, bool dialog)
+wmWindow &wm_window_new(const Main &bmain, wmWindowManager &wm, wmWindow *parent, bool dialog)
 {
-  wmWindow *win = MEM_new<wmWindow>("window");
+  wmWindow &win = *MEM_new<wmWindow>("window");
 
-  BLI_addtail(&wm->windows, win);
-  win->winid = find_free_winid(wm);
+  BLI_addtail(&wm.windows, &win);
+  win.winid = find_free_winid(wm);
 
   /* Dialogs may have a child window as parent. Otherwise, a child must not be a parent too. */
-  win->parent = (!dialog && parent && parent->parent) ? parent->parent : parent;
-  win->stereo3d_format = MEM_new<Stereo3dFormat>("Stereo 3D Format (window)");
-  win->workspace_hook = BKE_workspace_instance_hook_create(bmain, win->winid);
-  win->runtime = MEM_new<bke::WindowRuntime>(__func__);
+  win.parent = (!dialog && parent && parent->parent) ? parent->parent : parent;
+  win.stereo3d_format = MEM_new<Stereo3dFormat>("Stereo 3D Format (window)");
+  win.workspace_hook = &BKE_workspace_instance_hook_create(bmain, win.winid);
+  win.runtime = MEM_new<bke::WindowRuntime>(__func__);
 
   return win;
 }
 
-wmWindow *wm_window_copy(Main *bmain,
-                         wmWindowManager *wm,
-                         wmWindow *win_src,
+wmWindow &wm_window_copy(Main &bmain,
+                         wmWindowManager &wm,
+                         wmWindow &win_src,
                          const bool duplicate_layout,
                          const bool child)
 {
-  const GHOST_IWindow *ghost_window = static_cast<GHOST_IWindow *>(win_src->runtime->ghostwin);
-  wmWindow *win_parent = (child) ? win_src : win_src->parent;
-  wmWindow *win_dst = wm_window_new(bmain, wm, win_parent, ghost_window->isDialog());
-  WorkSpace *workspace = WM_window_get_active_workspace(win_src);
-  WorkSpaceLayout *layout_old = WM_window_get_active_layout(win_src);
+  const GHOST_IWindow &ghost_window = *static_cast<GHOST_IWindow *>(win_src.runtime->ghostwin);
+  wmWindow *win_parent = (child) ? &win_src : win_src.parent;
+  wmWindow &win_dst = wm_window_new(bmain, wm, win_parent, ghost_window.isDialog());
+  WorkSpace &workspace = *WM_window_get_active_workspace(&win_src);
+  WorkSpaceLayout *layout_old = WM_window_get_active_layout(&win_src);
 
-  win_dst->posx = win_src->posx + 10;
-  win_dst->posy = win_src->posy;
-  win_dst->sizex = win_src->sizex;
-  win_dst->sizey = win_src->sizey;
+  win_dst.posx = win_src.posx + 10;
+  win_dst.posy = win_src.posy;
+  win_dst.sizex = win_src.sizex;
+  win_dst.sizey = win_src.sizey;
 
-  win_dst->scene = win_src->scene;
-  STRNCPY_UTF8(win_dst->view_layer_name, win_src->view_layer_name);
-  BKE_workspace_active_set(win_dst->workspace_hook, workspace);
-  WorkSpaceLayout *layout_new = duplicate_layout ? ED_workspace_layout_duplicate(
-                                                       bmain, workspace, layout_old, win_dst) :
+  win_dst.scene = win_src.scene;
+  STRNCPY_UTF8(win_dst.view_layer_name, win_src.view_layer_name);
+  BKE_workspace_active_set(win_dst.workspace_hook, &workspace);
+  WorkSpaceLayout *layout_new = duplicate_layout ? &ED_workspace_layout_duplicate(
+                                                       &bmain, &workspace, layout_old, &win_dst) :
                                                    layout_old;
-  BKE_workspace_active_layout_set(win_dst->workspace_hook, win_dst->winid, workspace, layout_new);
+  BKE_workspace_active_layout_set(win_dst.workspace_hook, win_dst.winid, workspace, layout_new);
 
-  *win_dst->stereo3d_format = *win_src->stereo3d_format;
+  *win_dst.stereo3d_format = *win_src.stereo3d_format;
 
   return win_dst;
 }
 
-wmWindow *wm_window_copy_test(bContext *C,
-                              wmWindow *win_src,
+wmWindow *wm_window_copy_test(bContext &C,
+                              wmWindow &win_src,
                               const bool duplicate_layout,
                               const bool child)
 {
-  Main *bmain = CTX_data_main(C);
-  wmWindowManager *wm = CTX_wm_manager(C);
+  Main &bmain = *CTX_data_main(&C);
+  wmWindowManager &wm = *CTX_wm_manager(C);
 
-  wmWindow *win_dst = wm_window_copy(bmain, wm, win_src, duplicate_layout, child);
+  wmWindow &win_dst = wm_window_copy(bmain, wm, win_src, duplicate_layout, child);
 
   WM_check(C);
 
-  if (win_dst->runtime->ghostwin) {
-    WM_event_add_notifier_ex(wm, CTX_wm_window(C), NC_WINDOW | NA_ADDED, nullptr);
-    return win_dst;
+  if (win_dst.runtime->ghostwin) {
+    WM_event_add_notifier_ex(&wm, CTX_wm_window(C), NC_WINDOW | NA_ADDED, nullptr);
+    return &win_dst;
   }
   wm_window_close(C, wm, win_dst);
   return nullptr;
@@ -419,44 +419,44 @@ wmWindow *wm_window_copy_test(bContext *C,
 
 static void wm_save_file_on_quit_dialog_callback(bContext *C, void * /*user_data*/)
 {
-  wm_exit_schedule_delayed(C);
+  wm_exit_schedule_delayed(*C);
 }
 
 /**
  * Call the confirm dialog on quitting. It's displayed in the context window so
  * caller should set it as desired.
  */
-static void wm_confirm_quit(bContext *C)
+static void wm_confirm_quit(bContext &C)
 {
-  wmGenericCallback *action = MEM_new<wmGenericCallback>(__func__);
-  action->exec = wm_save_file_on_quit_dialog_callback;
+  wmGenericCallback &action = *MEM_new<wmGenericCallback>(__func__);
+  action.exec = wm_save_file_on_quit_dialog_callback;
   wm_close_file_dialog(C, action);
 }
 
 void wm_quit_with_optional_confirmation_prompt(bContext *C, wmWindow *win)
 {
-  wmWindow *win_ctx = CTX_wm_window(C);
+  wmWindow *win_ctx = CTX_wm_window(*C);
 
   /* The popup will be displayed in the context window which may not be set
    * here (this function gets called outside of normal event handling loop). */
-  CTX_wm_window_set(C, win);
+  CTX_wm_window_set(*C, win);
 
   if (U.uiflag & USER_SAVE_PROMPT) {
-    if (wm_file_or_session_data_has_unsaved_changes(CTX_data_main(C), CTX_wm_manager(C)) &&
+    if (wm_file_or_session_data_has_unsaved_changes(CTX_data_main(C), *CTX_wm_manager(*C)) &&
         !G.background)
     {
-      wm_window_raise(win);
-      wm_confirm_quit(C);
+      wm_window_raise(*win);
+      wm_confirm_quit(*C);
     }
     else {
-      wm_exit_schedule_delayed(C);
+      wm_exit_schedule_delayed(*C);
     }
   }
   else {
-    wm_exit_schedule_delayed(C);
+    wm_exit_schedule_delayed(*C);
   }
 
-  CTX_wm_window_set(C, win_ctx);
+  CTX_wm_window_set(*C, win_ctx);
 }
 
 /** \} */
@@ -465,14 +465,15 @@ void wm_quit_with_optional_confirmation_prompt(bContext *C, wmWindow *win)
 /** \name Window Close
  * \{ */
 
-static bool wm_window_is_last_main_window(wmWindowManager *wm, wmWindow *win)
+static bool wm_window_is_last_main_window(wmWindowManager *wm, const wmWindow &win)
 {
-  if (win->parent) {
+  if (win.parent) {
     return false;
   }
-  wmWindow *win_other;
+  const wmWindow *win_other;
   for (win_other = wm->windows.first(); win_other; win_other = win_other->next) {
-    if (win_other != win && win_other->parent == nullptr && !WM_window_is_temp_screen(win_other)) {
+    if (win_other != &win && win_other->parent == nullptr && !WM_window_is_temp_screen(win_other))
+    {
       return false;
     }
   }
@@ -480,76 +481,76 @@ static bool wm_window_is_last_main_window(wmWindowManager *wm, wmWindow *win)
   return true;
 }
 
-void wm_window_close_request(bContext *C, wmWindowManager *wm, wmWindow *win)
+void wm_window_close_request(bContext *C, wmWindowManager *wm, wmWindow &win)
 {
   /* First check if there is another main window remaining. */
   if (wm_window_is_last_main_window(wm, win)) {
-    wm_quit_with_optional_confirmation_prompt(C, win);
+    wm_quit_with_optional_confirmation_prompt(C, &win);
     return;
   }
 
   if (!(WM_window_is_maximized(win) || WM_window_is_fullscreen(win)) &&
       /* While unlikely, don't crash if the window wasn't initialized properly. */
-      (win->runtime->ghostwin != nullptr))
+      (win.runtime->ghostwin != nullptr))
   {
-    bScreen *screen = WM_window_get_active_screen(win);
-    if (screen && screen->temp && BLI_listbase_is_single(&screen->areabase)) {
-      if (!win->runtime->recents_storage_key.empty()) {
+    const bScreen *screen = WM_window_get_active_screen(&win);
+    if (screen && screen->temp && BLI_listbase_is_single(screen->areabase)) {
+      if (!win.runtime->recents_storage_key.empty()) {
         /* Get DPI and scale from parent window, if there is one. */
-        WM_window_dpi_set_userdef(win->parent ? win->parent : win);
+        WM_window_dpi_set_userdef(*(win.parent ? win.parent : &win));
 
-        GHOST_IWindow *ghost_window = static_cast<GHOST_IWindow *>(win->runtime->ghostwin);
-        const float fac = ghost_window->getNativePixelSize() / UI_SCALE_FAC;
+        const GHOST_IWindow &ghost_window = *static_cast<GHOST_IWindow *>(win.runtime->ghostwin);
+        const float fac = ghost_window.getNativePixelSize() / UI_SCALE_FAC;
 
-        std::vector<float> bounds = {float(win->posx) * fac,
-                                     float(win->posx) * fac + float(win->sizex) * fac,
-                                     float(win->posy) * fac,
-                                     float(win->posy) * fac + float(win->sizey) * fac};
+        std::vector<float> bounds = {float(win.posx) * fac,
+                                     float(win.posx) * fac + float(win.sizex) * fac,
+                                     float(win.posy) * fac,
+                                     float(win.posy) * fac + float(win.sizey) * fac};
 
-        recents::Section("temp.window.dimensions").set(win->runtime->recents_storage_key, bounds);
+        recents::Section("temp.window.dimensions").set(win.runtime->recents_storage_key, bounds);
       }
     }
   }
 
-  wm_window_close(C, wm, win);
+  wm_window_close(*C, *wm, win);
 }
 
-void wm_window_close(bContext *C, wmWindowManager *wm, wmWindow *win)
+void wm_window_close(bContext &C, wmWindowManager &wm, wmWindow &win)
 {
-  bScreen *screen = WM_window_get_active_screen(win);
+  bScreen *screen = WM_window_get_active_screen(&win);
 
   /* Close child windows. */
-  for (wmWindow &iter_win : wm->windows.items_mutable()) {
-    if (iter_win.parent == win) {
-      wm_window_close(C, wm, &iter_win);
+  for (wmWindow &iter_win : wm.windows.items_mutable()) {
+    if (iter_win.parent == &win) {
+      wm_window_close(C, wm, iter_win);
     }
   }
 
-  WorkSpace *workspace = WM_window_get_active_workspace(win);
-  WorkSpaceLayout *layout = BKE_workspace_active_layout_get(win->workspace_hook);
+  WorkSpace *workspace = WM_window_get_active_workspace(&win);
+  WorkSpaceLayout *layout = BKE_workspace_active_layout_get(win.workspace_hook);
 
-  BLI_remlink(&wm->windows, win);
+  BLI_remlink(&wm.windows, &win);
 
-  CTX_wm_window_set(C, win); /* Needed by handlers. */
-  WM_event_remove_handlers(C, &win->runtime->handlers);
+  CTX_wm_window_set(C, &win); /* Needed by handlers. */
+  WM_event_remove_handlers(C, &win.runtime->handlers);
 
-  WM_event_remove_handlers(C, &win->runtime->modalhandlers);
+  WM_event_remove_handlers(C, &win.runtime->modalhandlers);
 
   /* For regular use this will _never_ be nullptr,
    * however we may be freeing an improperly initialized window. */
   if (screen) {
-    ED_screen_exit(C, win, screen);
+    ED_screen_exit(C, win, *screen);
   }
   const bool is_single_editor = !WM_window_is_main_top_level(win) &&
-                                (screen && BLI_listbase_is_single(&screen->areabase));
+                                (screen && BLI_listbase_is_single(screen->areabase));
 
-  wm_window_free(C, wm, win);
+  wm_window_free(&C, wm, win);
 
   /* If temp screen, delete it after window free (it stops jobs that can access it).
    * Also delete windows with single editor. If required, they are easy to restore, see: !132978.
    */
   if ((screen && screen->temp) || is_single_editor) {
-    Main *bmain = CTX_data_main(C);
+    Main *bmain = CTX_data_main(&C);
 
     BLI_assert(BKE_workspace_layout_screen_get(layout) == screen);
     BKE_workspace_layout_remove(bmain, workspace, layout);
@@ -578,18 +579,18 @@ static void wm_window_title_project_append(fmt::memory_buffer &win_title)
  * \param win_title: The title text is appended, the inline buffer avoids allocating in practice.
  * The text is *not* null terminated, callers that need a C string must terminate it.
  */
-static void wm_window_title_text(wmWindowManager *wm,
-                                 wmWindow *win,
+static void wm_window_title_text(const wmWindowManager *wm,
+                                 const wmWindow &win,
                                  std::optional<FunctionRef<void(const char *)>> window_filepath_fn,
                                  fmt::memory_buffer &win_title)
 {
-  if (win->parent || WM_window_is_temp_screen(win)) {
+  if (win.parent || WM_window_is_temp_screen(&win)) {
     /* Not a main window. */
-    bScreen *screen = WM_window_get_active_screen(win);
-    const bool is_single = screen && BLI_listbase_is_single(&screen->areabase);
-    ScrArea *area = (screen) ? screen->areabase.first() : nullptr;
+    bScreen *screen = WM_window_get_active_screen(&win);
+    const bool is_single = screen && BLI_listbase_is_single(screen->areabase);
+    const ScrArea *area = (screen) ? screen->areabase.first() : nullptr;
     if (is_single && area && area->spacetype != SPACE_EMPTY) {
-      win_title.append(StringRef(IFACE_(ED_area_name(area).c_str())));
+      win_title.append(StringRef(IFACE_(ED_area_name(*area).c_str())));
 
       /* Append the project name to the Project Settings editor. */
       if (area->spacetype == SPACE_PROJECT) {
@@ -694,49 +695,49 @@ static void wm_window_title_text(wmWindowManager *wm,
   win_title.append(StringRef(BKE_blender_version_string()));
 }
 
-static void wm_window_title_state_refresh(wmWindowManager *wm, wmWindow *win)
+static void wm_window_title_state_refresh(const wmWindowManager &wm, wmWindow &win)
 {
-  GHOST_IWindow *ghost_window = static_cast<GHOST_IWindow *>(win->runtime->ghostwin);
+  GHOST_IWindow &ghost_window = *static_cast<GHOST_IWindow *>(win.runtime->ghostwin);
 
   /* Informs GHOST of unsaved changes to set the window modified visual indicator (macOS)
    * and to give a hint of unsaved changes for a user warning mechanism in case of OS application
    * terminate request (e.g., OS Shortcut Alt+F4, Command+Q, (...) or session end). */
-  ghost_window->setModifiedState(!wm->file_saved);
+  ghost_window.setModifiedState(!wm.file_saved);
 }
 
-void WM_window_title_set(wmWindow *win, const char *title)
+void WM_window_title_set(wmWindow &win, const char *title)
 {
-  if (win->runtime->ghostwin == nullptr) {
+  if (win.runtime->ghostwin == nullptr) {
     return;
   }
 
-  GHOST_IWindow *ghost_window = static_cast<GHOST_IWindow *>(win->runtime->ghostwin);
-  ghost_window->setTitle(title);
+  GHOST_IWindow &ghost_window = *static_cast<GHOST_IWindow *>(win.runtime->ghostwin);
+  ghost_window.setTitle(title);
 }
 
-void WM_window_title_refresh(wmWindowManager *wm, wmWindow *win)
+void WM_window_title_refresh(const wmWindowManager *wm, wmWindow &win)
 {
-  if (win->runtime->ghostwin == nullptr) {
+  if (win.runtime->ghostwin == nullptr) {
     return;
   }
 
-  GHOST_IWindow *ghost_window = static_cast<GHOST_IWindow *>(win->runtime->ghostwin);
+  GHOST_IWindow &ghost_window = *static_cast<GHOST_IWindow *>(win.runtime->ghostwin);
   auto window_filepath_fn = (WM_capabilities_flag() & WM_CAPABILITY_WINDOW_PATH) ?
                                 std::optional([&ghost_window](const char *filepath) {
-                                  ghost_window->setPath(filepath);
+                                  ghost_window.setPath(filepath);
                                 }) :
                                 std::nullopt;
   fmt::memory_buffer win_title;
   wm_window_title_text(wm, win, window_filepath_fn, win_title);
   win_title.push_back('\0');
-  ghost_window->setTitle(win_title.data());
-  wm_window_title_state_refresh(wm, win);
+  ghost_window.setTitle(win_title.data());
+  wm_window_title_state_refresh(*wm, win);
 }
 
-void WM_window_dpi_set_userdef(const wmWindow *win)
+void WM_window_dpi_set_userdef(const wmWindow &win)
 {
-  GHOST_IWindow *ghost_window = static_cast<GHOST_IWindow *>(win->runtime->ghostwin);
-  float auto_dpi = ghost_window->getDPIHint();
+  GHOST_IWindow &ghost_window = *static_cast<GHOST_IWindow *>(win.runtime->ghostwin);
+  float auto_dpi = ghost_window.getDPIHint();
 
   /* Clamp auto DPI to 96, since our font/interface drawing does not work well
    * with lower sizes. The main case we are interested in supporting is higher
@@ -761,7 +762,7 @@ void WM_window_dpi_set_userdef(const wmWindow *win)
   /* Blender's UI drawing assumes DPI 72 as a good default following macOS
    * while Windows and Linux use DPI 96. GHOST assumes a default 96 so we
    * remap the DPI to Blender's convention. */
-  auto_dpi *= ghost_window->getNativePixelSize();
+  auto_dpi *= ghost_window.getNativePixelSize();
   U.dpi = auto_dpi * U.ui_scale * (72.0 / 96.0f);
 
   /* Automatically set larger pixel size for high DPI. */
@@ -780,16 +781,16 @@ void WM_window_dpi_set_userdef(const wmWindow *win)
   U.widget_unit = int(roundf(18.0f * U.scale_factor)) + (2 * pixelsize);
 }
 
-float WM_window_dpi_get_scale(const wmWindow *win)
+float WM_window_dpi_get_scale(const wmWindow &win)
 {
-  GHOST_IWindow *ghost_window = static_cast<GHOST_IWindow *>(win->runtime->ghostwin);
+  GHOST_IWindow &ghost_window = *static_cast<GHOST_IWindow *>(win.runtime->ghostwin);
 
   const uint16_t dpi_base = 96;
-  const uint16_t dpi_fixed = std::max<uint16_t>(dpi_base, ghost_window->getDPIHint());
+  const uint16_t dpi_fixed = std::max<uint16_t>(dpi_base, ghost_window.getDPIHint());
 
   float dpi = float(dpi_fixed);
   if (OS_MAC) {
-    dpi *= ghost_window->getNativePixelSize();
+    dpi *= ghost_window.getNativePixelSize();
   }
 
   return dpi / float(dpi_base);
@@ -801,11 +802,11 @@ float WM_window_dpi_get_scale(const wmWindow *win)
 /** \name Window Decoration Style
  * \{ */
 
-eWM_WindowDecorationStyleFlag WM_window_decoration_style_flags_get(const wmWindow *win)
+eWM_WindowDecorationStyleFlag WM_window_decoration_style_flags_get(const wmWindow &win)
 {
-  GHOST_IWindow *ghost_window = static_cast<GHOST_IWindow *>(win->runtime->ghostwin);
+  const GHOST_IWindow &ghost_window = *static_cast<GHOST_IWindow *>(win.runtime->ghostwin);
   const GHOST_TWindowDecorationStyleFlags ghost_style_flags =
-      ghost_window->getWindowDecorationStyleFlags();
+      ghost_window.getWindowDecorationStyleFlags();
 
   eWM_WindowDecorationStyleFlag wm_style_flags = WM_WINDOW_DECORATION_STYLE_NONE;
 
@@ -816,7 +817,7 @@ eWM_WindowDecorationStyleFlag WM_window_decoration_style_flags_get(const wmWindo
   return wm_style_flags;
 }
 
-void WM_window_decoration_style_flags_set(const wmWindow *win,
+void WM_window_decoration_style_flags_set(const wmWindow &win,
                                           eWM_WindowDecorationStyleFlag style_flags)
 {
   BLI_assert(WM_capabilities_flag() & WM_CAPABILITY_WINDOW_DECORATION_STYLES);
@@ -826,12 +827,12 @@ void WM_window_decoration_style_flags_set(const wmWindow *win,
     ghost_style_flags |= GHOST_kDecorationColoredTitleBar;
   }
 
-  GHOST_IWindow *ghost_window = static_cast<GHOST_IWindow *>(win->runtime->ghostwin);
-  ghost_window->setWindowDecorationStyleFlags(
+  GHOST_IWindow &ghost_window = *static_cast<GHOST_IWindow *>(win.runtime->ghostwin);
+  ghost_window.setWindowDecorationStyleFlags(
       static_cast<GHOST_TWindowDecorationStyleFlags>(ghost_style_flags));
 }
 
-void wm_window_titlebar_theme_context_set(const wmWindow *win, const bScreen *screen)
+void wm_window_titlebar_theme_context_set(const wmWindow &win, const bScreen *screen)
 {
   /* NOTE: screen may be null. In which case, only the window is used as a theme provider. */
 
@@ -840,9 +841,9 @@ void wm_window_titlebar_theme_context_set(const wmWindow *win, const bScreen *sc
     ui::theme::theme_set(SPACE_TOPBAR, RGN_TYPE_HEADER);
   }
   /* For single editor floating windows, use the editor header color. */
-  else if (screen && BLI_listbase_is_single(&screen->areabase)) {
-    const ScrArea *main_area = screen->areabase.first();
-    ui::theme::theme_set(main_area->spacetype, RGN_TYPE_HEADER);
+  else if (screen && BLI_listbase_is_single(screen->areabase)) {
+    const ScrArea &main_area = *screen->areabase.first();
+    ui::theme::theme_set(main_area.spacetype, RGN_TYPE_HEADER);
   }
   /* For floating window with multiple editors/areas, use the default space color. */
   else {
@@ -850,7 +851,7 @@ void wm_window_titlebar_theme_context_set(const wmWindow *win, const bScreen *sc
   }
 }
 
-static void wm_window_decoration_style_set_from_theme(const wmWindow *win, const bScreen *screen)
+static void wm_window_decoration_style_set_from_theme(const wmWindow &win, const bScreen *screen)
 {
   /* Set the decoration style settings from the current theme colors. */
   GHOST_WindowDecorationStyleSettings decoration_settings = {};
@@ -862,17 +863,17 @@ static void wm_window_decoration_style_set_from_theme(const wmWindow *win, const
   ui::theme::get_color_3fv(TH_BACK, titlebar_bg_color);
   copy_v3_v3(decoration_settings.colored_titlebar_bg_color, titlebar_bg_color);
 
-  GHOST_IWindow *ghost_window = static_cast<GHOST_IWindow *>(win->runtime->ghostwin);
-  ghost_window->setWindowDecorationStyleSettings(decoration_settings);
+  GHOST_IWindow &ghost_window = *static_cast<GHOST_IWindow *>(win.runtime->ghostwin);
+  ghost_window.setWindowDecorationStyleSettings(decoration_settings);
 }
 
-void WM_window_decoration_style_apply(const wmWindow *win, const bScreen *screen)
+void WM_window_decoration_style_apply(const wmWindow &win, const bScreen *screen)
 {
   BLI_assert(WM_capabilities_flag() & WM_CAPABILITY_WINDOW_DECORATION_STYLES);
   wm_window_decoration_style_set_from_theme(win, screen);
 
-  GHOST_IWindow *ghost_window = static_cast<GHOST_IWindow *>(win->runtime->ghostwin);
-  ghost_window->applyWindowDecorationStyle();
+  GHOST_IWindow &ghost_window = *static_cast<GHOST_IWindow *>(win.runtime->ghostwin);
+  ghost_window.applyWindowDecorationStyle();
 }
 
 /**
@@ -886,7 +887,7 @@ void WM_window_decoration_style_apply(const wmWindow *win, const bScreen *screen
  * keys are held. See: #105277.
  */
 static void wm_window_update_eventstate_modifiers(wmWindowManager *wm,
-                                                  wmWindow *win,
+                                                  wmWindow &win,
                                                   const uint64_t event_time_ms)
 {
   const uint8_t keymodifier_sided[2] = {
@@ -894,7 +895,7 @@ static void wm_window_update_eventstate_modifiers(wmWindowManager *wm,
       wm_ghost_modifier_query(MOD_SIDE_RIGHT),
   };
   const uint8_t keymodifier = keymodifier_sided[0] | keymodifier_sided[1];
-  const uint8_t keymodifier_eventstate = win->runtime->eventstate->modifier;
+  const uint8_t keymodifier_eventstate = win.runtime->eventstate->modifier;
   if (keymodifier != keymodifier_eventstate) {
     GHOST_TEventKeyData kdata{};
     kdata.key = GHOST_kKeyUnknown;
@@ -906,7 +907,7 @@ static void wm_window_update_eventstate_modifiers(wmWindowManager *wm,
           for (int side = 0; side < 2; side++) {
             if ((keymodifier_sided[side] & g_modifier_table[i].flag) == 0) {
               kdata.key = g_modifier_table[i].ghost_key_pair[side];
-              wm_event_add_ghostevent(wm, win, GHOST_kEventKeyUp, &kdata, event_time_ms);
+              wm_event_add_ghostevent(wm, &win, GHOST_kEventKeyUp, &kdata, event_time_ms);
               /* Only ever send one release event
                * (currently releasing multiple isn't needed and only confuses logic). */
               break;
@@ -919,7 +920,7 @@ static void wm_window_update_eventstate_modifiers(wmWindowManager *wm,
           for (int side = 0; side < 2; side++) {
             if (keymodifier_sided[side] & g_modifier_table[i].flag) {
               kdata.key = g_modifier_table[i].ghost_key_pair[side];
-              wm_event_add_ghostevent(wm, win, GHOST_kEventKeyDown, &kdata, event_time_ms);
+              wm_event_add_ghostevent(wm, &win, GHOST_kEventKeyDown, &kdata, event_time_ms);
             }
           }
         }
@@ -941,12 +942,12 @@ static void wm_window_update_eventstate_modifiers(wmWindowManager *wm,
  * this happens when using the mouse-wheel over an unfocused window, see: #103722.
  */
 static void wm_window_update_eventstate_modifiers_clear(wmWindowManager *wm,
-                                                        wmWindow *win,
+                                                        wmWindow &win,
                                                         const uint64_t event_time_ms)
 {
   /* Release all held modifiers before de-activating the window. */
-  if (win->runtime->eventstate->modifier != 0) {
-    const uint8_t keymodifier_eventstate = win->runtime->eventstate->modifier;
+  if (win.runtime->eventstate->modifier != 0) {
+    const uint8_t keymodifier_eventstate = win.runtime->eventstate->modifier;
     const uint8_t keymodifier_l = wm_ghost_modifier_query(MOD_SIDE_LEFT);
     const uint8_t keymodifier_r = wm_ghost_modifier_query(MOD_SIDE_RIGHT);
     /* NOTE(@ideasman42): when non-zero, there are modifiers held in
@@ -969,7 +970,7 @@ static void wm_window_update_eventstate_modifiers_clear(wmWindowManager *wm,
         for (int side = 0; side < 2; side++) {
           if ((keymodifier_sided[side] & g_modifier_table[i].flag) == 0) {
             kdata.key = g_modifier_table[i].ghost_key_pair[side];
-            wm_event_add_ghostevent(wm, win, GHOST_kEventKeyUp, &kdata, event_time_ms);
+            wm_event_add_ghostevent(wm, &win, GHOST_kEventKeyUp, &kdata, event_time_ms);
           }
         }
       }
@@ -981,32 +982,32 @@ static void wm_window_update_eventstate(wmWindow *win)
 {
   /* Update mouse position when a window is activated. */
   int xy[2];
-  if (wm_cursor_position_get(win, &xy[0], &xy[1])) {
+  if (wm_cursor_position_get(win, xy[0], xy[1])) {
     copy_v2_v2_int(win->runtime->eventstate->xy, xy);
   }
 }
 
-static void wm_window_ensure_eventstate(wmWindow *win)
+static void wm_window_ensure_eventstate(wmWindow &win)
 {
-  if (win->runtime->eventstate) {
+  if (win.runtime->eventstate) {
     return;
   }
 
-  win->runtime->eventstate = MEM_new<wmEvent>("window event state");
-  wm_window_update_eventstate(win);
+  win.runtime->eventstate = MEM_new<wmEvent>("window event state");
+  wm_window_update_eventstate(&win);
 }
 
-static bool wm_window_update_size_position(wmWindow *win);
+static bool wm_window_update_size_position(wmWindow &win);
 
 /* Belongs to below. */
-static void wm_window_ghostwindow_add(wmWindowManager *wm,
+static void wm_window_ghostwindow_add(wmWindowManager &wm,
                                       const char *title,
-                                      wmWindow *win,
+                                      wmWindow &win,
                                       bool is_dialog)
 {
   /* A new window is created when page-flip mode is required for a window. */
   GHOST_GPUSettings gpu_settings = {0};
-  if (win->stereo3d_format->display_mode == S3D_DISPLAY_PAGEFLIP) {
+  if (win.stereo3d_format->display_mode == S3D_DISPLAY_PAGEFLIP) {
     gpu_settings.flags |= GHOST_gpuStereoVisual;
   }
 
@@ -1031,28 +1032,28 @@ static void wm_window_ghostwindow_add(wmWindowManager *wm,
   if (WM_capabilities_flag() & WM_CAPABILITY_WINDOW_POSITION) {
     int2 scr_size;
     if (wm_get_desktopsize(scr_size)) {
-      posx = win->posx;
-      posy = (scr_size[1] - win->posy - win->sizey);
+      posx = win.posx;
+      posy = (scr_size[1] - win.posy - win.sizey);
     }
   }
 
   /* Clear drawable so we can set the new window. */
-  wmWindow *prev_windrawable = wm->runtime->windrawable;
+  wmWindow *prev_windrawable = wm.runtime->windrawable;
   wm_window_clear_drawable(wm);
   GHOST_IWindow *ghost_window = g_system->createWindow(
       title,
       posx,
       posy,
-      win->sizex,
-      win->sizey,
-      GHOST_TWindowState(win->windowstate),
+      win.sizex,
+      win.sizey,
+      GHOST_TWindowState(win.windowstate),
       gpu_settings,
       false,
       is_dialog,
-      static_cast<GHOST_IWindow *>((win->parent) ? win->parent->runtime->ghostwin : nullptr));
+      static_cast<GHOST_IWindow *>((win.parent) ? win.parent->runtime->ghostwin : nullptr));
 
   if (ghost_window) {
-    win->runtime->gpuctx = GPU_context_create(ghost_window, ghost_window->getDrawingContext());
+    win.runtime->gpuctx = GPU_context_create(ghost_window, ghost_window->getDrawingContext());
     GPU_render_begin();
 
     /* Needed so we can detect the graphics card below. */
@@ -1062,8 +1063,8 @@ static void wm_window_ghostwindow_add(wmWindowManager *wm,
      * it has already been activated by GHOST_CreateWindow. */
     wm_window_set_drawable(wm, win, false);
 
-    win->runtime->ghostwin = ghost_window;
-    ghost_window->setUserData(win); /* Pointer back. */
+    win.runtime->ghostwin = ghost_window;
+    ghost_window->setUserData(&win); /* Pointer back. */
 
     wm_window_ensure_eventstate(win);
 
@@ -1076,7 +1077,7 @@ static void wm_window_ghostwindow_add(wmWindowManager *wm,
 #ifndef __APPLE__
     /* Set the state here, so minimized state comes up correct on windows. */
     if (wm_init_state.window_focus) {
-      ghost_window->setState(GHOST_TWindowState(win->windowstate));
+      ghost_window->setState(GHOST_TWindowState(win.windowstate));
     }
 #endif
 
@@ -1097,7 +1098,7 @@ static void wm_window_ghostwindow_add(wmWindowManager *wm,
     /* This background is presented before anything else is drawn, so it needs its corners cut
      * away too. Without this the window opens as a hard edged rectangle and visibly rounds off
      * once the editors first draw. */
-    if (WM_window_is_csd(win)) {
+    if (WM_window_is_csd(&win)) {
       WM_window_csd_draw_corner_mask(win);
     }
 #endif
@@ -1107,7 +1108,7 @@ static void wm_window_ghostwindow_add(wmWindowManager *wm,
     /* Clear double buffer to avoids flickering of new windows on certain drivers, see #97600. */
     GPU_clear_color(window_bg_color[0], window_bg_color[1], window_bg_color[2], 1.0f);
 #ifdef WITH_GHOST_CSD
-    if (WM_window_is_csd(win)) {
+    if (WM_window_is_csd(&win)) {
       WM_window_csd_draw_corner_mask(win);
     }
 #endif
@@ -1116,42 +1117,42 @@ static void wm_window_ghostwindow_add(wmWindowManager *wm,
   }
   else {
     if (prev_windrawable != nullptr) {
-      wm_window_set_drawable(wm, prev_windrawable, false);
+      wm_window_set_drawable(wm, *prev_windrawable, false);
     }
   }
 }
 
-static void wm_window_ghostwindow_ensure(wmWindowManager *wm, wmWindow *win, bool is_dialog)
+static void wm_window_ghostwindow_ensure(wmWindowManager &wm, wmWindow &win, bool is_dialog)
 {
   bool new_window = false;
   char win_filepath[FILE_MAX];
   win_filepath[0] = '\0';
 
-  if (win->runtime->ghostwin == nullptr) {
+  if (win.runtime->ghostwin == nullptr) {
     new_window = true;
-    if ((win->sizex == 0) || (wm_init_state.override_flag & WIN_OVERRIDE_GEOM)) {
-      win->posx = wm_init_state.start[0];
-      win->posy = wm_init_state.start[1];
-      win->sizex = wm_init_state.size[0];
-      win->sizey = wm_init_state.size[1];
+    if ((win.sizex == 0) || (wm_init_state.override_flag & WIN_OVERRIDE_GEOM)) {
+      win.posx = wm_init_state.start[0];
+      win.posy = wm_init_state.start[1];
+      win.sizex = wm_init_state.size[0];
+      win.sizey = wm_init_state.size[1];
 
       if (wm_init_state.override_flag & WIN_OVERRIDE_GEOM) {
-        win->windowstate = GHOST_kWindowStateNormal;
+        win.windowstate = GHOST_kWindowStateNormal;
         wm_init_state.override_flag &= ~WIN_OVERRIDE_GEOM;
       }
       else {
-        win->windowstate = GHOST_WINDOW_STATE_DEFAULT;
+        win.windowstate = GHOST_WINDOW_STATE_DEFAULT;
       }
     }
 
     if (wm_init_state.override_flag & WIN_OVERRIDE_WINSTATE) {
-      win->windowstate = wm_init_state.windowstate;
+      win.windowstate = wm_init_state.windowstate;
       wm_init_state.override_flag &= ~WIN_OVERRIDE_WINSTATE;
     }
 
     /* Without this, cursor restore may fail, see: #45456. */
-    if (win->cursor == 0) {
-      win->cursor = WM_CURSOR_DEFAULT;
+    if (win.cursor == 0) {
+      win.cursor = WM_CURSOR_DEFAULT;
     }
 
     /* As the window has not yet been created: #GHOST_IWindow::setPath cannot be called yet.
@@ -1163,12 +1164,12 @@ static void wm_window_ghostwindow_ensure(wmWindowManager *wm, wmWindow *win, boo
                                   }) :
                                   std::nullopt;
     fmt::memory_buffer win_title;
-    wm_window_title_text(wm, win, window_filepath_fn, win_title);
+    wm_window_title_text(&wm, win, window_filepath_fn, win_title);
     win_title.push_back('\0');
     wm_window_ghostwindow_add(wm, win_title.data(), win, is_dialog);
   }
 
-  if (win->runtime->ghostwin != nullptr) {
+  if (win.runtime->ghostwin != nullptr) {
     /* If we have no `ghostwin` this is a buggy window that should be removed.
      * However we still need to initialize it correctly so the screen doesn't hang. */
 
@@ -1186,40 +1187,40 @@ static void wm_window_ghostwindow_ensure(wmWindowManager *wm, wmWindow *win, boo
 
   /* Add key-map handlers (1 handler for all keys in map!). */
   wmKeyMap *keymap = WM_keymap_ensure(
-      wm->runtime->defaultconf, "Window", SPACE_EMPTY, RGN_TYPE_WINDOW);
-  WM_event_add_keymap_handler(&win->runtime->handlers, keymap);
+      *wm.runtime->defaultconf, "Window", SPACE_EMPTY, RGN_TYPE_WINDOW);
+  WM_event_add_keymap_handler(win.runtime->handlers, keymap);
 
-  keymap = WM_keymap_ensure(wm->runtime->defaultconf, "Screen", SPACE_EMPTY, RGN_TYPE_WINDOW);
-  WM_event_add_keymap_handler(&win->runtime->handlers, keymap);
+  keymap = WM_keymap_ensure(*wm.runtime->defaultconf, "Screen", SPACE_EMPTY, RGN_TYPE_WINDOW);
+  WM_event_add_keymap_handler(win.runtime->handlers, keymap);
 
   keymap = WM_keymap_ensure(
-      wm->runtime->defaultconf, "Screen Editing", SPACE_EMPTY, RGN_TYPE_WINDOW);
-  WM_event_add_keymap_handler(&win->runtime->modalhandlers, keymap);
+      *wm.runtime->defaultconf, "Screen Editing", SPACE_EMPTY, RGN_TYPE_WINDOW);
+  WM_event_add_keymap_handler(win.runtime->modalhandlers, keymap);
 
   /* Add drop boxes. */
   {
-    ListBaseT<wmDropBox> *lb = WM_dropboxmap_find("Window", SPACE_EMPTY, RGN_TYPE_WINDOW);
-    WM_event_add_dropbox_handler(&win->runtime->handlers, lb);
+    ListBaseT<wmDropBox> &lb = WM_dropboxmap_find("Window", SPACE_EMPTY, RGN_TYPE_WINDOW);
+    WM_event_add_dropbox_handler(win.runtime->handlers, lb);
   }
 
   if (new_window) {
-    if (win->runtime->ghostwin != nullptr) {
+    if (win.runtime->ghostwin != nullptr) {
       if (win_filepath[0]) {
-        GHOST_IWindow *ghost_window = static_cast<GHOST_IWindow *>(win->runtime->ghostwin);
-        ghost_window->setPath(win_filepath);
+        GHOST_IWindow &ghost_window = *static_cast<GHOST_IWindow *>(win.runtime->ghostwin);
+        ghost_window.setPath(win_filepath);
       }
       wm_window_title_state_refresh(wm, win);
     }
   }
   else {
-    WM_window_title_refresh(wm, win);
+    WM_window_title_refresh(&wm, win);
   }
 
   /* Add top-bar. */
   ED_screen_global_areas_refresh(win);
 }
 
-void wm_window_ghostwindows_ensure(wmWindowManager *wm)
+void wm_window_ghostwindows_ensure(wmWindowManager &wm)
 {
   BLI_assert(G.background == false);
 
@@ -1239,29 +1240,29 @@ void wm_window_ghostwindows_ensure(wmWindowManager *wm)
     wm_init_state.start = int2(0);
   }
 
-  for (wmWindow &win : wm->windows) {
-    wm_window_ghostwindow_ensure(wm, &win, false);
+  for (wmWindow &win : wm.windows) {
+    wm_window_ghostwindow_ensure(wm, win, false);
   }
 }
 
-void wm_window_ghostwindows_remove_invalid(bContext *C, wmWindowManager *wm)
+void wm_window_ghostwindows_remove_invalid(bContext &C, wmWindowManager &wm)
 {
   BLI_assert(G.background == false);
 
-  for (wmWindow &win : wm->windows.items_mutable()) {
+  for (wmWindow &win : wm.windows.items_mutable()) {
     if (win.runtime->ghostwin == nullptr) {
-      wm_window_close(C, wm, &win);
+      wm_window_close(C, wm, win);
     }
   }
 }
 
 /* Update window size and position based on data from GHOST window. */
-static bool wm_window_update_size_position(wmWindow *win)
+static bool wm_window_update_size_position(wmWindow &win)
 {
-  const GHOST_IWindow *ghost_window = static_cast<GHOST_IWindow *>(win->runtime->ghostwin);
+  const GHOST_IWindow &ghost_window = *static_cast<GHOST_IWindow *>(win.runtime->ghostwin);
 
   GHOST_Rect client_rect;
-  ghost_window->getClientBounds(client_rect);
+  ghost_window.getClientBounds(client_rect);
 
   int sizex = client_rect.getWidth();
   int sizey = client_rect.getHeight();
@@ -1273,15 +1274,15 @@ static bool wm_window_update_size_position(wmWindow *win)
     int2 scr_size;
     if (wm_get_desktopsize(scr_size)) {
       posx = client_rect.l_;
-      posy = scr_size[1] - client_rect.t_ - win->sizey;
+      posy = scr_size[1] - client_rect.t_ - win.sizey;
     }
   }
 
-  if (win->sizex != sizex || win->sizey != sizey || win->posx != posx || win->posy != posy) {
-    win->sizex = sizex;
-    win->sizey = sizey;
-    win->posx = posx;
-    win->posy = posy;
+  if (win.sizex != sizex || win.sizey != sizey || win.posx != posx || win.posy != posy) {
+    win.sizex = sizex;
+    win.sizey = sizey;
+    win.posx = posx;
+    win.posy = posy;
     return true;
   }
   return false;
@@ -1295,24 +1296,26 @@ wmWindow *WM_window_open(bContext *C,
                          bool dialog,
                          bool temp,
                          eWindowAlignment alignment,
-                         void (*area_setup_fn)(bScreen *screen, ScrArea *area, void *user_data),
+                         void (*area_setup_fn)(const bScreen &screen,
+                                               ScrArea &area,
+                                               void *user_data),
                          void *area_setup_user_data)
 {
   Main *bmain = CTX_data_main(C);
-  wmWindowManager *wm = CTX_wm_manager(C);
-  wmWindow *win_prev = CTX_wm_window(C);
+  wmWindowManager *wm = CTX_wm_manager(*C);
+  wmWindow &win_prev = *CTX_wm_window(*C);
   Scene *scene = CTX_data_scene(C);
-  ViewLayer *view_layer = CTX_data_view_layer(C);
+  const ViewLayer &view_layer = *CTX_data_view_layer(C);
   int x = rect_unscaled->xmin;
   int y = rect_unscaled->ymin;
   /* Duplicated windows are created at Area size, so duplicated
    * minimized areas can init at 2 pixels high before being
    * resized at the end of window creation. Therefore minimums. */
   int sizex = std::max(BLI_rcti_size_x(rect_unscaled), 200);
-  int sizey = std::max(BLI_rcti_size_y(rect_unscaled), 150);
+  int sizey = std::max(BLI_rcti_size_y(*rect_unscaled), 150);
   rcti rect;
 
-  GHOST_IWindow *ghost_window = static_cast<GHOST_IWindow *>(win_prev->runtime->ghostwin);
+  const GHOST_IWindow *ghost_window = static_cast<GHOST_IWindow *>(win_prev.runtime->ghostwin);
   const float native_pixel_size = ghost_window ? ghost_window->getNativePixelSize() : 1.0f;
   /* Convert to native OS window coordinates. */
   rect.xmin = x / native_pixel_size;
@@ -1322,13 +1325,13 @@ wmWindow *WM_window_open(bContext *C,
 
   if (alignment == WIN_ALIGN_LOCATION_CENTER) {
     /* Window centered around x,y location. */
-    rect.xmin += win_prev->posx - (sizex / 2);
-    rect.ymin += win_prev->posy - (sizey / 2);
+    rect.xmin += win_prev.posx - (sizex / 2);
+    rect.ymin += win_prev.posy - (sizey / 2);
   }
   else if (alignment == WIN_ALIGN_PARENT_CENTER) {
     /* Centered within parent. X,Y as offsets from there. */
-    rect.xmin += win_prev->posx + ((win_prev->sizex - sizex) / 2);
-    rect.ymin += win_prev->posy + ((win_prev->sizey - sizey) / 2);
+    rect.xmin += win_prev.posx + ((win_prev.sizex - sizex) / 2);
+    rect.ymin += win_prev.posy + ((win_prev.sizey - sizey) / 2);
   }
   else if (alignment == WIN_ALIGN_ABSOLUTE) {
     /* Positioned absolutely in desktop coordinates. */
@@ -1338,16 +1341,16 @@ wmWindow *WM_window_open(bContext *C,
   rect.ymax = rect.ymin + sizey;
 
   /* Changes rect to fit within desktop. */
-  wm_window_check_size(&rect);
+  wm_window_check_size(rect);
 
   /* Reuse temporary windows when they share the same single area. */
   wmWindow *win = nullptr;
   if (temp) {
     for (wmWindow &win_iter : wm->windows) {
       const bScreen *screen = WM_window_get_active_screen(&win_iter);
-      if (screen && screen->temp && BLI_listbase_is_single(&screen->areabase)) {
-        ScrArea *area = screen->areabase.first();
-        if (space_type == (area->butspacetype ? area->butspacetype : area->spacetype)) {
+      if (screen && screen->temp && BLI_listbase_is_single(screen->areabase)) {
+        const ScrArea &area = *screen->areabase.first();
+        if (space_type == (area.butspacetype ? area.butspacetype : area.spacetype)) {
           win = &win_iter;
           break;
         }
@@ -1358,49 +1361,49 @@ wmWindow *WM_window_open(bContext *C,
   if (win != nullptr) {
     /* If reusing a window that is currently minimized we need to
      * restore it now, before dealing with any resizing. #153569. */
-    GHOST_IWindow *ghost_window = static_cast<GHOST_IWindow *>(win->runtime->ghostwin);
-    if (ghost_window->getState() == GHOST_kWindowStateMinimized) {
-      ghost_window->setState(GHOST_kWindowStateNormal);
+    GHOST_IWindow &ghost_window = *static_cast<GHOST_IWindow *>(win->runtime->ghostwin);
+    if (ghost_window.getState() == GHOST_kWindowStateMinimized) {
+      ghost_window.setState(GHOST_kWindowStateNormal);
     }
   }
 
   /* Add new window? */
   if (win == nullptr) {
-    win = wm_window_new(bmain, wm, toplevel ? nullptr : win_prev, dialog);
+    win = &wm_window_new(*bmain, *wm, toplevel ? nullptr : &win_prev, dialog);
     win->posx = rect.xmin;
     win->posy = rect.ymin;
     win->sizex = BLI_rcti_size_x(&rect);
-    win->sizey = BLI_rcti_size_y(&rect);
-    *win->stereo3d_format = *win_prev->stereo3d_format;
+    win->sizey = BLI_rcti_size_y(rect);
+    *win->stereo3d_format = *win_prev.stereo3d_format;
   }
 
   bScreen *screen = WM_window_get_active_screen(win);
 
   if (WM_window_get_active_workspace(win) == nullptr) {
-    WorkSpace *workspace = WM_window_get_active_workspace(win_prev);
+    WorkSpace *workspace = WM_window_get_active_workspace(&win_prev);
     BKE_workspace_active_set(win->workspace_hook, workspace);
   }
 
   if (screen == nullptr) {
     /* Add new screen layout. */
-    WorkSpace *workspace = WM_window_get_active_workspace(win);
-    WorkSpaceLayout *layout = ED_workspace_layout_add(bmain, workspace, win, "temp");
+    WorkSpace &workspace = *WM_window_get_active_workspace(win);
+    WorkSpaceLayout *layout = &ED_workspace_layout_add(bmain, &workspace, win, "temp");
 
     screen = BKE_workspace_layout_screen_get(layout);
     WM_window_set_active_layout(win, workspace, layout);
   }
 
   /* Set scene and view layer to match original window. */
-  STRNCPY_UTF8(win->view_layer_name, view_layer->name);
+  STRNCPY_UTF8(win->view_layer_name, view_layer.name);
   if (WM_window_get_active_scene(win) != scene) {
     /* No need to refresh the tool-system as the window has not yet finished being setup. */
-    ED_screen_scene_change(C, win, scene, false);
+    ED_screen_scene_change(*C, *win, scene, false);
   }
 
   screen->temp = temp;
 
   /* Make window active, and validate/resize. */
-  CTX_wm_window_set(C, win);
+  CTX_wm_window_set(*C, win);
   const bool new_window = (win->runtime->ghostwin == nullptr);
 
   if (area_setup_fn) {
@@ -1413,60 +1416,60 @@ wmWindow *WM_window_open(bContext *C,
      * While refreshing the window could be postponed this makes the state of the
      * window less predictable to the caller. */
     ScrArea *area = screen->areabase.first();
-    area_setup_fn(screen, area, area_setup_user_data);
-    CTX_wm_area_set(C, area);
+    area_setup_fn(*screen, *area, area_setup_user_data);
+    CTX_wm_area_set(*C, area);
   }
   else if (space_type != SPACE_EMPTY) {
     /* Ensure it shows the right space-type editor. */
-    ScrArea *area = screen->areabase.first();
-    CTX_wm_area_set(C, area);
-    ED_area_newspace(C, area, space_type, false);
+    ScrArea &area = *screen->areabase.first();
+    CTX_wm_area_set(*C, &area);
+    ED_area_newspace(*C, area, space_type, false);
   }
 
   if (new_window) {
-    wm_window_ghostwindow_ensure(wm, win, dialog);
+    wm_window_ghostwindow_ensure(*wm, *win, dialog);
   }
-  WM_check(C);
+  WM_check(*C);
 
   /* It's possible `win->runtime->ghostwin == nullptr`.
    * instead of attempting to cleanup here (in a half finished state),
    * finish setting up the screen, then free it at the end of the function,
    * to avoid having to take into account a partially-created window.
    */
-  ED_screen_change(C, screen);
+  ED_screen_change(*C, screen);
 
   if (!new_window) {
     /* Set size in GHOST window and then update size and position from GHOST,
      * in case they where changed by GHOST to fit the monitor/screen. */
-    wm_window_set_size(win, win->sizex, win->sizey);
-    wm_window_update_size_position(win);
+    wm_window_set_size(*win, win->sizex, win->sizey);
+    wm_window_update_size_position(*win);
   }
 
   /* Refresh screen dimensions, after the effective window size is known. */
-  ED_screen_refresh(C, wm, win);
+  ED_screen_refresh(C, wm, *win);
 
   if (win->runtime->ghostwin) {
-    wm_window_raise(win);
+    wm_window_raise(*win);
     if (title) {
-      WM_window_title_set(win, title);
+      WM_window_title_set(*win, title);
     }
     else {
-      WM_window_title_refresh(wm, win);
+      WM_window_title_refresh(wm, *win);
     }
     return win;
   }
 
   /* Very unlikely! but opening a new window can fail. */
-  wm_window_close(C, wm, win);
-  CTX_wm_window_set(C, win_prev);
+  wm_window_close(*C, *wm, *win);
+  CTX_wm_window_set(*C, &win_prev);
 
   return nullptr;
 }
 
-wmWindow *WM_window_open_temp(bContext *C, const char *title, int space_type, bool dialog)
+wmWindow *WM_window_open_temp(bContext &C, const char *title, int space_type, bool dialog)
 {
   rcti rect;
-  WM_window_dpi_set_userdef(CTX_wm_window(C));
+  WM_window_dpi_set_userdef(*CTX_wm_window(C));
   eWindowAlignment align;
 
   const int index = RNA_enum_from_value(rna_enum_space_type_items, space_type);
@@ -1487,20 +1490,20 @@ wmWindow *WM_window_open_temp(bContext *C, const char *title, int space_type, bo
     align = WIN_ALIGN_ABSOLUTE;
   }
   else {
-    wmWindow *win_cur = CTX_wm_window(C);
+    const wmWindow &win_cur = *CTX_wm_window(C);
     const int width = int((bounds_valid ? int(bounds[1] - bounds[0]) : 800.0f) * UI_SCALE_FAC);
     const int height = int((bounds_valid ? int(bounds[3] - bounds[2]) : 600.0f) * UI_SCALE_FAC);
     /* Use eventstate, not event from _invoke, so this can be called through exec(). */
-    const wmEvent *event = win_cur->runtime->eventstate;
-    rect.xmin = event->xy[0];
-    rect.ymin = event->xy[1];
-    rect.xmax = event->xy[0] + width;
-    rect.ymax = event->xy[1] + height;
+    const wmEvent &event = *win_cur.runtime->eventstate;
+    rect.xmin = event.xy[0];
+    rect.ymin = event.xy[1];
+    rect.xmax = event.xy[0] + width;
+    rect.ymax = event.xy[1] + height;
     align = WIN_ALIGN_LOCATION_CENTER;
   }
 
   wmWindow *win = WM_window_open(
-      C, title, &rect, space_type, false, dialog, true, align, nullptr, nullptr);
+      &C, title, &rect, space_type, false, dialog, true, align, nullptr, nullptr);
   if (win) {
     win->runtime->recents_storage_key = std::move(key);
   }
@@ -1515,27 +1518,27 @@ wmWindow *WM_window_open_temp(bContext *C, const char *title, int space_type, bo
 
 wmOperatorStatus wm_window_close_exec(bContext *C, wmOperator * /*op*/)
 {
-  wmWindowManager *wm = CTX_wm_manager(C);
-  wmWindow *win = CTX_wm_window(C);
+  wmWindowManager *wm = CTX_wm_manager(*C);
+  wmWindow &win = *CTX_wm_window(*C);
   wm_window_close_request(C, wm, win);
   return OPERATOR_FINISHED;
 }
 
 wmOperatorStatus wm_window_new_exec(bContext *C, wmOperator *op)
 {
-  wmWindow *win_src = CTX_wm_window(C);
-  ScrArea *area = BKE_screen_find_big_area(CTX_wm_screen(C), SPACE_TYPE_ANY, 0);
+  const wmWindow &win_src = *CTX_wm_window(*C);
+  const ScrArea &area = *BKE_screen_find_big_area(*CTX_wm_screen(*C), SPACE_TYPE_ANY, 0);
   const rcti window_rect = {
       /*xmin*/ 0,
-      /*xmax*/ int(win_src->sizex * 0.95f),
+      /*xmax*/ int(win_src.sizex * 0.95f),
       /*ymin*/ 0,
-      /*ymax*/ int(win_src->sizey * 0.9f),
+      /*ymax*/ int(win_src.sizey * 0.9f),
   };
 
   bool ok = (WM_window_open(C,
                             nullptr,
                             &window_rect,
-                            area->spacetype,
+                            area.spacetype,
                             false,
                             false,
                             false,
@@ -1552,9 +1555,9 @@ wmOperatorStatus wm_window_new_exec(bContext *C, wmOperator *op)
 
 wmOperatorStatus wm_window_new_main_exec(bContext *C, wmOperator *op)
 {
-  wmWindow *win_src = CTX_wm_window(C);
+  wmWindow &win_src = *CTX_wm_window(*C);
 
-  bool ok = (wm_window_copy_test(C, win_src, true, false) != nullptr);
+  bool ok = (wm_window_copy_test(*C, win_src, true, false) != nullptr);
   if (!ok) {
     BKE_report(op->reports, RPT_ERROR, "Failed to create window");
     return OPERATOR_CANCELLED;
@@ -1564,7 +1567,7 @@ wmOperatorStatus wm_window_new_main_exec(bContext *C, wmOperator *op)
 
 wmOperatorStatus wm_window_fullscreen_toggle_exec(bContext *C, wmOperator * /*op*/)
 {
-  GHOST_IWindow *ghost_window = static_cast<GHOST_IWindow *>(CTX_wm_window(C)->runtime->ghostwin);
+  GHOST_IWindow *ghost_window = static_cast<GHOST_IWindow *>(CTX_wm_window(*C)->runtime->ghostwin);
 
   if (G.background) {
     return OPERATOR_CANCELLED;
@@ -1587,53 +1590,53 @@ wmOperatorStatus wm_window_fullscreen_toggle_exec(bContext *C, wmOperator * /*op
 /** \name Events
  * \{ */
 
-void wm_cursor_position_from_ghost_client_coords(wmWindow *win, int *x, int *y)
+void wm_cursor_position_from_ghost_client_coords(wmWindow &win, int &x, int &y)
 {
-  GHOST_IWindow *ghost_window = static_cast<GHOST_IWindow *>(win->runtime->ghostwin);
-  const float fac = ghost_window->getNativePixelSize();
+  const GHOST_IWindow &ghost_window = *static_cast<GHOST_IWindow *>(win.runtime->ghostwin);
+  const float fac = ghost_window.getNativePixelSize();
 
-  *x *= fac;
-  *y = (win->sizey - 1) - *y;
-  *y *= fac;
+  x *= fac;
+  y = (win.sizey - 1) - y;
+  y *= fac;
 }
 
-void wm_cursor_position_to_ghost_client_coords(wmWindow *win, int *x, int *y)
+void wm_cursor_position_to_ghost_client_coords(wmWindow &win, int &x, int &y)
 {
-  GHOST_IWindow *ghost_window = static_cast<GHOST_IWindow *>(win->runtime->ghostwin);
-  const float fac = ghost_window->getNativePixelSize();
+  const GHOST_IWindow &ghost_window = *static_cast<GHOST_IWindow *>(win.runtime->ghostwin);
+  const float fac = ghost_window.getNativePixelSize();
 
-  *x /= fac;
-  *y /= fac;
-  *y = win->sizey - *y - 1;
+  x /= fac;
+  y /= fac;
+  y = win.sizey - y - 1;
 }
 
-void wm_cursor_position_from_ghost_screen_coords(wmWindow *win, int *x, int *y)
+void wm_cursor_position_from_ghost_screen_coords(wmWindow &win, int &x, int &y)
 {
-  const GHOST_IWindow *ghost_window = static_cast<GHOST_IWindow *>(win->runtime->ghostwin);
-  ghost_window->screenToClient(*x, *y, *x, *y);
+  const GHOST_IWindow &ghost_window = *static_cast<GHOST_IWindow *>(win.runtime->ghostwin);
+  ghost_window.screenToClient(x, y, x, y);
 
   wm_cursor_position_from_ghost_client_coords(win, x, y);
 }
 
-void wm_cursor_position_to_ghost_screen_coords(wmWindow *win, int *x, int *y)
+void wm_cursor_position_to_ghost_screen_coords(wmWindow &win, int &x, int &y)
 {
   wm_cursor_position_to_ghost_client_coords(win, x, y);
 
-  const GHOST_IWindow *ghost_window = static_cast<GHOST_IWindow *>(win->runtime->ghostwin);
-  ghost_window->clientToScreen(*x, *y, *x, *y);
+  const GHOST_IWindow &ghost_window = *static_cast<GHOST_IWindow *>(win.runtime->ghostwin);
+  ghost_window.clientToScreen(x, y, x, y);
 }
 
-bool wm_cursor_position_get(wmWindow *win, int *r_x, int *r_y)
+bool wm_cursor_position_get(wmWindow *win, int &r_x, int &r_y)
 {
   if (G.f & G_FLAG_EVENT_SIMULATE) [[unlikely]] {
-    *r_x = win->runtime->eventstate->xy[0];
-    *r_y = win->runtime->eventstate->xy[1];
+    r_x = win->runtime->eventstate->xy[0];
+    r_y = win->runtime->eventstate->xy[1];
     return true;
   }
 
   const GHOST_IWindow *ghost_window = static_cast<GHOST_IWindow *>(win->runtime->ghostwin);
-  if (g_system->getCursorPositionClientRelative(ghost_window, *r_x, *r_y)) {
-    wm_cursor_position_from_ghost_client_coords(win, r_x, r_y);
+  if (g_system->getCursorPositionClientRelative(ghost_window, r_x, r_y)) {
+    wm_cursor_position_from_ghost_client_coords(*win, r_x, r_y);
     return true;
   }
 
@@ -1654,42 +1657,42 @@ static uint8_t wm_ghost_modifier_query(const enum ModSide side)
   return result;
 }
 
-static void wm_window_set_drawable(wmWindowManager *wm, wmWindow *win, bool activate)
+static void wm_window_set_drawable(wmWindowManager &wm, wmWindow &win, bool activate)
 {
-  BLI_assert(ELEM(wm->runtime->windrawable, nullptr, win));
+  BLI_assert(ELEM(wm.runtime->windrawable, nullptr, &win));
 
-  wm->runtime->windrawable = win;
+  wm.runtime->windrawable = &win;
   if (activate) {
-    GHOST_IWindow *ghost_window = static_cast<GHOST_IWindow *>(win->runtime->ghostwin);
-    ghost_window->activateDrawingContext();
-    GPU_context_active_set(static_cast<GPUContext *>(win->runtime->gpuctx));
+    GHOST_IWindow &ghost_window = *static_cast<GHOST_IWindow *>(win.runtime->ghostwin);
+    ghost_window.activateDrawingContext();
+    GPU_context_active_set(static_cast<GPUContext *>(win.runtime->gpuctx));
   }
 }
 
-void wm_window_clear_drawable(wmWindowManager *wm)
+void wm_window_clear_drawable(wmWindowManager &wm)
 {
-  if (wm->runtime->windrawable) {
-    wm->runtime->windrawable = nullptr;
+  if (wm.runtime->windrawable) {
+    wm.runtime->windrawable = nullptr;
     GPU_context_active_set(nullptr);
   }
 }
 
-void wm_window_make_drawable(wmWindowManager *wm, wmWindow *win)
+void wm_window_make_drawable(wmWindowManager &wm, wmWindow &win)
 {
   BLI_assert(GPU_framebuffer_active_get() == GPU_framebuffer_back_get());
 
-  if (win != wm->runtime->windrawable && win->runtime->ghostwin) {
+  if (&win != wm.runtime->windrawable && win.runtime->ghostwin) {
     // win->lmbut = 0; /* Keeps hanging when mouse-pressed while other window opened. */
     wm_window_clear_drawable(wm);
 
     if (G.debug & G_DEBUG_EVENTS) {
-      printf("%s: set drawable %d\n", __func__, win->winid);
+      printf("%s: set drawable %d\n", __func__, win.winid);
     }
 
     wm_window_set_drawable(wm, win, true);
   }
 
-  if (win->runtime->ghostwin) {
+  if (win.runtime->ghostwin) {
     /* This can change per window. */
     WM_window_dpi_set_userdef(win);
   }
@@ -1707,8 +1710,8 @@ void wm_window_reset_drawable()
   wmWindow *win = wm->runtime->windrawable;
 
   if (win && win->runtime->ghostwin) {
-    wm_window_clear_drawable(wm);
-    wm_window_set_drawable(wm, win, true);
+    wm_window_clear_drawable(*wm);
+    wm_window_set_drawable(*wm, *win, true);
   }
 }
 
@@ -1717,7 +1720,7 @@ void wm_window_reset_drawable()
  * Time-stamp validation that uses basic heuristics to warn about bad time-stamps.
  * Issues here should be resolved in GHOST.
  */
-static void ghost_event_proc_timestamp_warning(const GHOST_IEvent *ghost_event)
+static void ghost_event_proc_timestamp_warning(const GHOST_IEvent &ghost_event)
 {
   /* NOTE: The following time constants can be tweaked if they're reporting false positives. */
 
@@ -1727,7 +1730,7 @@ static void ghost_event_proc_timestamp_warning(const GHOST_IEvent *ghost_event)
   constexpr uint64_t event_time_error_ms = 5000;
 
   static uint64_t event_ms_ref_last = std::numeric_limits<uint64_t>::max();
-  const uint64_t event_ms = ghost_event->getTime();
+  const uint64_t event_ms = ghost_event.getTime();
   const uint64_t event_ms_ref = event_ms_ref_last;
 
   /* Assign first (allow early returns). */
@@ -1786,7 +1789,7 @@ static void ghost_event_proc_timestamp_warning(const GHOST_IEvent *ghost_event)
                     time_unit,
                     event_ms,
                     now_ms,
-                    int(ghost_event->getType()));
+                    int(ghost_event.getType()));
 }
 #endif /* !NDEBUG */
 
@@ -1795,13 +1798,13 @@ static void ghost_event_proc_timestamp_warning(const GHOST_IEvent *ghost_event)
  *
  * Mouse coordinate conversion happens here.
  */
-static bool ghost_event_proc(const GHOST_IEvent *ghost_event, GHOST_TUserDataPtr C_void_ptr)
+static bool ghost_event_proc(const GHOST_IEvent &ghost_event, GHOST_TUserDataPtr C_void_ptr)
 {
   bContext *C = static_cast<bContext *>(C_void_ptr);
-  wmWindowManager *wm = CTX_wm_manager(C);
+  wmWindowManager *wm = CTX_wm_manager(*C);
 
-  const GHOST_TEventType type = ghost_event->getType();
-  GHOST_IWindow *ghost_window = ghost_event->getWindow();
+  const GHOST_TEventType type = ghost_event.getType();
+  const GHOST_IWindow *ghost_window = ghost_event.getWindow();
 
 #ifndef NDEBUG
   ghost_event_proc_timestamp_warning(ghost_event);
@@ -1810,7 +1813,7 @@ static bool ghost_event_proc(const GHOST_IEvent *ghost_event, GHOST_TUserDataPtr
   if (type == GHOST_kEventQuitRequest) {
     /* Find an active window to display quit dialog in. */
     wmWindow *win;
-    if (ghost_window && g_system->validWindow(ghost_window)) {
+    if (ghost_window && g_system->validWindow(*ghost_window)) {
       win = static_cast<wmWindow *>(ghost_window->getUserData());
     }
     else {
@@ -1822,13 +1825,13 @@ static bool ghost_event_proc(const GHOST_IEvent *ghost_event, GHOST_TUserDataPtr
       wm_quit_with_optional_confirmation_prompt(C, win);
     }
     else {
-      wm_exit_schedule_delayed(C);
+      wm_exit_schedule_delayed(*C);
     }
     return true;
   }
 
-  GHOST_TEventDataPtr data = ghost_event->getData();
-  const uint64_t event_time_ms = ghost_event->getTime();
+  GHOST_TEventDataPtr data = ghost_event.getData();
+  const uint64_t event_time_ms = ghost_event.getTime();
 
   /* Ghost now can call this function for life resizes,
    * but it should return if WM didn't initialize yet.
@@ -1841,7 +1844,7 @@ static bool ghost_event_proc(const GHOST_IEvent *ghost_event, GHOST_TUserDataPtr
     puts("<!> event has no window");
     return true;
   }
-  if (!g_system->validWindow(ghost_window)) {
+  if (!g_system->validWindow(*ghost_window)) {
     /* XXX: should be checked, why are we getting an event here, and what is it? */
     puts("<!> event has invalid window");
     return true;
@@ -1851,7 +1854,7 @@ static bool ghost_event_proc(const GHOST_IEvent *ghost_event, GHOST_TUserDataPtr
 
   switch (type) {
     case GHOST_kEventWindowDeactivate: {
-      wm_window_update_eventstate_modifiers_clear(wm, win, event_time_ms);
+      wm_window_update_eventstate_modifiers_clear(wm, *win, event_time_ms);
 
       wm_event_add_ghostevent(wm, win, type, data, event_time_ms);
       win->active = 0;
@@ -1860,7 +1863,7 @@ static bool ghost_event_proc(const GHOST_IEvent *ghost_event, GHOST_TUserDataPtr
     }
     case GHOST_kEventWindowActivate: {
       /* Ensure the event state matches modifiers (window was inactive). */
-      wm_window_update_eventstate_modifiers(wm, win, event_time_ms);
+      wm_window_update_eventstate_modifiers(wm, *win, event_time_ms);
 
       /* Entering window, update mouse position (without sending an event). */
       wm_window_update_eventstate(win);
@@ -1875,7 +1878,7 @@ static bool ghost_event_proc(const GHOST_IEvent *ghost_event, GHOST_TUserDataPtr
 
       win->addmousemove = 1; /* Enables highlighted buttons. */
 
-      wm_window_make_drawable(wm, win);
+      wm_window_make_drawable(*wm, *win);
 
       /* NOTE(@sergey): Window might be focused by mouse click in configuration of window manager
        * when focus is not following mouse
@@ -1887,7 +1890,7 @@ static bool ghost_event_proc(const GHOST_IEvent *ghost_event, GHOST_TUserDataPtr
        * we'll need utility function for this?
        */
       wmEvent event;
-      wm_event_init_from_window(win, &event);
+      wm_event_init_from_window(*win, event);
       event.type = MOUSEMOVE;
       event.val = KM_NOTHING;
       copy_v2_v2_int(event.prev_xy, event.xy);
@@ -1898,7 +1901,7 @@ static bool ghost_event_proc(const GHOST_IEvent *ghost_event, GHOST_TUserDataPtr
       break;
     }
     case GHOST_kEventWindowClose: {
-      wm_window_close_request(C, wm, win);
+      wm_window_close_request(C, wm, *win);
       break;
     }
     case GHOST_kEventWindowUpdate: {
@@ -1906,7 +1909,7 @@ static bool ghost_event_proc(const GHOST_IEvent *ghost_event, GHOST_TUserDataPtr
         printf("%s: ghost redraw %d\n", __func__, win->winid);
       }
 
-      wm_window_make_drawable(wm, win);
+      wm_window_make_drawable(*wm, *win);
       WM_event_add_notifier_ex(wm, win, NC_WINDOW, nullptr);
 
       break;
@@ -1919,7 +1922,7 @@ static bool ghost_event_proc(const GHOST_IEvent *ghost_event, GHOST_TUserDataPtr
        * show the correct state. */
       win->windowstate = ghost_window->getState();
 
-      wm_window_make_drawable(wm, win);
+      wm_window_make_drawable(*wm, *win);
 
       /* When using CSD, the un-maximized state and maximized state has different padding.
        * We need to redraw the content of the window to make sure it fits with the new padding. */
@@ -1933,7 +1936,7 @@ static bool ghost_event_proc(const GHOST_IEvent *ghost_event, GHOST_TUserDataPtr
       GHOST_TWindowState state = ghost_window->getState();
       win->windowstate = state;
 
-      WM_window_dpi_set_userdef(win);
+      WM_window_dpi_set_userdef(*win);
 
       /* WIN32: gives undefined window size when minimized. */
       if (state != GHOST_kWindowStateMinimized) {
@@ -1944,8 +1947,8 @@ static bool ghost_event_proc(const GHOST_IEvent *ghost_event, GHOST_TUserDataPtr
          *
          * It might be good to eventually do that at GHOST level, but that is for another time.
          */
-        if (wm_window_update_size_position(win)) {
-          const bScreen *screen = WM_window_get_active_screen(win);
+        if (wm_window_update_size_position(*win)) {
+          const bScreen &screen = *WM_window_get_active_screen(win);
 
           /* Debug prints. */
           if (G.debug & G_DEBUG_EVENTS) {
@@ -1979,18 +1982,18 @@ static bool ghost_event_proc(const GHOST_IEvent *ghost_event, GHOST_TUserDataPtr
             }
           }
 
-          wm_window_make_drawable(wm, win);
-          BKE_icon_changed(screen->id.icon_id);
+          wm_window_make_drawable(*wm, *win);
+          BKE_icon_changed(screen.id.icon_id);
           WM_event_add_notifier_ex(wm, win, NC_SCREEN | NA_EDITED, nullptr);
           WM_event_add_notifier_ex(wm, win, NC_WINDOW | NA_EDITED, nullptr);
 
 #if defined(__APPLE__) || defined(WIN32)
           /* MACOS and WIN32 don't return to the main-loop while resize. */
           int dummy_sleep_ms = 0;
-          wm_window_timers_process(C, &dummy_sleep_ms);
-          wm_event_do_handlers(C);
-          wm_event_do_notifiers(C);
-          wm_draw_update(C);
+          wm_window_timers_process(*C, dummy_sleep_ms);
+          wm_event_do_handlers(*C);
+          wm_event_do_notifiers(*C);
+          wm_draw_update(*C);
 #endif
         }
       }
@@ -1998,7 +2001,7 @@ static bool ghost_event_proc(const GHOST_IEvent *ghost_event, GHOST_TUserDataPtr
     }
 
     case GHOST_kEventWindowDPIHintChanged: {
-      WM_window_dpi_set_userdef(win);
+      WM_window_dpi_set_userdef(*win);
       /* Font's are stored at each DPI level, without this we can easy load 100's of fonts. */
       BLF_cache_clear();
 
@@ -2011,9 +2014,9 @@ static bool ghost_event_proc(const GHOST_IEvent *ghost_event, GHOST_TUserDataPtr
       const char *path = static_cast<const char *>(data);
 
       if (path && path[0] != '\0') {
-        wmOperatorType *ot = WM_operatortype_find("WM_OT_open_mainfile", false);
+        wmOperatorType &ot = *WM_operatortype_find("WM_OT_open_mainfile", false);
         /* Operator needs a valid window in context, ensures it is correctly set. */
-        CTX_wm_window_set(C, win);
+        CTX_wm_window_set(*C, win);
 
         PointerRNA props_ptr = WM_operator_properties_create_ptr(ot);
         RNA_string_set(&props_ptr, "filepath", path);
@@ -2027,31 +2030,31 @@ static bool ghost_event_proc(const GHOST_IEvent *ghost_event, GHOST_TUserDataPtr
                                                               .canonicalize = true,
                                                               .strip_filename = true,
                                                           }));
-        WM_operator_name_call_ptr(C, ot, wm::OpCallContext::InvokeDefault, &props_ptr, nullptr);
-        WM_operator_properties_free(&props_ptr);
+        WM_operator_name_call_ptr(*C, ot, wm::OpCallContext::InvokeDefault, &props_ptr, nullptr);
+        WM_operator_properties_free(props_ptr);
 
-        CTX_wm_window_set(C, nullptr);
+        CTX_wm_window_set(*C, nullptr);
       }
       break;
     }
     case GHOST_kEventDraggingDropDone: {
-      const GHOST_TEventDragnDropData *ddd = static_cast<const GHOST_TEventDragnDropData *>(data);
+      const GHOST_TEventDragnDropData &ddd = *static_cast<const GHOST_TEventDragnDropData *>(data);
 
       /* Ensure the event state matches modifiers (window was inactive). */
-      wm_window_update_eventstate_modifiers(wm, win, event_time_ms);
+      wm_window_update_eventstate_modifiers(wm, *win, event_time_ms);
       /* Entering window, update mouse position (without sending an event). */
       wm_window_update_eventstate(win);
 
       wmEvent event;
-      wm_event_init_from_window(win, &event); /* Copy last state, like mouse coords. */
+      wm_event_init_from_window(*win, event); /* Copy last state, like mouse coords. */
 
       /* Activate region. */
       event.type = MOUSEMOVE;
       event.val = KM_NOTHING;
       copy_v2_v2_int(event.prev_xy, event.xy);
 
-      copy_v2_v2_int(event.xy, &ddd->x);
-      wm_cursor_position_from_ghost_screen_coords(win, &event.xy[0], &event.xy[1]);
+      copy_v2_v2_int(event.xy, &ddd.x);
+      wm_cursor_position_from_ghost_screen_coords(*win, event.xy[0], event.xy[1]);
 
       /* The values from #wm_window_update_eventstate may not match (under WAYLAND they don't)
        * Write this into the event state. */
@@ -2079,26 +2082,26 @@ static bool ghost_event_proc(const GHOST_IEvent *ghost_event, GHOST_TUserDataPtr
 
       /* Add drag data to wm for paths. */
 
-      if (ddd->dataType == GHOST_kDragnDropTypeFilenames) {
-        const GHOST_TStringArray *stra = static_cast<const GHOST_TStringArray *>(ddd->data);
+      if (ddd.dataType == GHOST_kDragnDropTypeFilenames) {
+        const GHOST_TStringArray &stra = *static_cast<const GHOST_TStringArray *>(ddd.data);
 
-        if (stra->count) {
-          CLOG_INFO(WM_LOG_EVENTS, "Drop %d files:", stra->count);
-          for (const char *path : Span(reinterpret_cast<char **>(stra->strings), stra->count)) {
+        if (stra.count) {
+          CLOG_INFO(WM_LOG_EVENTS, "Drop %d files:", stra.count);
+          for (const char *path : Span(reinterpret_cast<char **>(stra.strings), stra.count)) {
             CLOG_INFO(WM_LOG_EVENTS, "%s", path);
           }
           /* Try to get icon type from extension of the first path. */
-          int icon = ED_file_extension_icon(reinterpret_cast<char *>(stra->strings[0]));
-          wmDragPath *path_data = WM_drag_create_path_data(
-              Span(reinterpret_cast<char **>(stra->strings), stra->count));
-          WM_event_start_drag(C, icon, WM_DRAG_PATH, path_data, WM_DRAG_NOP);
+          int icon = ED_file_extension_icon(reinterpret_cast<char *>(stra.strings[0]));
+          wmDragPath *path_data = &WM_drag_create_path_data(
+              Span(reinterpret_cast<char **>(stra.strings), stra.count));
+          WM_event_start_drag(*C, icon, WM_DRAG_PATH, path_data, WM_DRAG_NOP);
           /* Void pointer should point to string, it makes a copy. */
         }
       }
-      else if (ddd->dataType == GHOST_kDragnDropTypeString) {
+      else if (ddd.dataType == GHOST_kDragnDropTypeString) {
         /* Drop an arbitrary string. */
-        std::string *str = MEM_new<std::string>(__func__, static_cast<const char *>(ddd->data));
-        WM_event_start_drag(C, ICON_NONE, WM_DRAG_STRING, str, WM_DRAG_FREE_DATA);
+        std::string *str = MEM_new<std::string>(__func__, static_cast<const char *>(ddd.data));
+        WM_event_start_drag(*C, ICON_NONE, WM_DRAG_STRING, str, WM_DRAG_FREE_DATA);
       }
 
       break;
@@ -2106,18 +2109,18 @@ static bool ghost_event_proc(const GHOST_IEvent *ghost_event, GHOST_TUserDataPtr
     case GHOST_kEventNativeResolutionChange: {
       /* Only update if the actual pixel size changes. */
       float prev_pixelsize = U.pixelsize;
-      WM_window_dpi_set_userdef(win);
+      WM_window_dpi_set_userdef(*win);
 
       if (U.pixelsize != prev_pixelsize) {
         BKE_icon_changed(WM_window_get_active_screen(win)->id.icon_id);
 
         /* Close all popups since they are positioned with the pixel
          * size baked in and it's difficult to correct them. */
-        CTX_wm_window_set(C, win);
-        ui::popup_handlers_remove_all(C, &win->runtime->modalhandlers);
-        CTX_wm_window_set(C, nullptr);
+        CTX_wm_window_set(*C, win);
+        ui::popup_handlers_remove_all(C, win->runtime->modalhandlers);
+        CTX_wm_window_set(*C, nullptr);
 
-        wm_window_make_drawable(wm, win);
+        wm_window_make_drawable(*wm, *win);
 
         WM_event_add_notifier_ex(wm, win, NC_SCREEN | NA_EDITED, nullptr);
         WM_event_add_notifier_ex(wm, win, NC_WINDOW | NA_EDITED, nullptr);
@@ -2130,7 +2133,7 @@ static bool ghost_event_proc(const GHOST_IEvent *ghost_event, GHOST_TUserDataPtr
       if (win->active == 0) {
         /* Entering window, update cursor/tablet state & modifiers.
          * (ghost sends win-activate *after* the mouse-click in window!). */
-        wm_window_update_eventstate_modifiers(wm, win, event_time_ms);
+        wm_window_update_eventstate_modifiers(wm, *win, event_time_ms);
         wm_window_update_eventstate(win);
       }
 
@@ -2155,19 +2158,19 @@ static bool ghost_event_proc(const GHOST_IEvent *ghost_event, GHOST_TUserDataPtr
  * \param sleep_us_p: The number of microseconds to sleep which may be reduced by this function
  * to account for timers that would run during the anticipated sleep period.
  */
-static bool wm_window_timers_process(const bContext *C, int *sleep_us_p)
+static bool wm_window_timers_process(const bContext &C, int &sleep_us_p)
 {
-  Main *bmain = CTX_data_main(C);
-  wmWindowManager *wm = CTX_wm_manager(C);
+  Main *bmain = CTX_data_main(&C);
+  wmWindowManager &wm = *CTX_wm_manager(C);
   const double time = BLI_time_now_seconds();
   bool has_event = false;
 
-  const int sleep_us = *sleep_us_p;
+  const int sleep_us = sleep_us_p;
   /* The nearest time an active timer is scheduled to run. */
   double ntime_min = DBL_MAX;
 
   /* Mutable in case the timer gets removed. */
-  for (wmTimer &wt : wm->runtime->timers.items_mutable()) {
+  for (wmTimer &wt : wm.runtime->timers.items_mutable()) {
     if (wt.flags & WM_TIMER_TAGGED_FOR_REMOVAL) {
       continue;
     }
@@ -2197,14 +2200,14 @@ static bool wm_window_timers_process(const bContext *C, int *sleep_us_p)
       wm_jobs_timer(wm, &wt);
     }
     else if (wt.event_type == TIMERAUTOSAVE) {
-      wm_autosave_timer(bmain, wm, &wt);
+      wm_autosave_timer(bmain, wm, wt);
     }
     else if (wt.event_type == TIMERNOTIFIER) {
       WM_main_add_notifier(POINTER_AS_UINT(wt.customdata), nullptr);
     }
     else if (wmWindow *win = wt.win) {
       wmEvent event;
-      wm_event_init_from_window(win, &event);
+      wm_event_init_from_window(*win, event);
 
       event.type = wt.event_type;
       event.val = KM_NOTHING;
@@ -2228,7 +2231,7 @@ static bool wm_window_timers_process(const bContext *C, int *sleep_us_p)
     const double sleep_sec_next = ntime_min - time;
 
     if (sleep_sec_next < sleep_sec) {
-      *sleep_us_p = int(std::ceil(sleep_sec_next * microseconds));
+      sleep_us_p = int(std::ceil(sleep_sec_next * microseconds));
     }
   }
 
@@ -2238,7 +2241,7 @@ static bool wm_window_timers_process(const bContext *C, int *sleep_us_p)
   return has_event;
 }
 
-void wm_window_events_process(const bContext *C)
+void wm_window_events_process(const bContext &C)
 {
   PRF_scope(ProfileCategory::Core);
   BLI_assert(BLI_thread_is_main());
@@ -2255,11 +2258,11 @@ void wm_window_events_process(const bContext *C)
   /* When there is no event, sleep 5 milliseconds not to use too much CPU when idle. */
   const int sleep_us_default = 5000;
   int sleep_us = has_event ? 0 : sleep_us_default;
-  has_event |= wm_window_timers_process(C, &sleep_us);
+  has_event |= wm_window_timers_process(C, sleep_us);
 #ifdef WITH_XR_OPENXR
   /* XR events don't use the regular window queues. So here we don't only trigger
    * processing/dispatching but also handling. */
-  has_event |= wm_xr_events_handle(CTX_wm_manager(C));
+  has_event |= wm_xr_events_handle(*CTX_wm_manager(C));
 #endif
   GPU_render_end();
 
@@ -2280,11 +2283,11 @@ void wm_window_events_process(const bContext *C)
 static int32_t wm_window_csd_layout_callback(const int32_t window_size[2],
                                              const int32_t fractional_scale[2],
                                              GHOST_TWindowState window_state,
-                                             const GHOST_CSD_Layout *csd_layout,
+                                             const GHOST_CSD_Layout &csd_layout,
                                              GHOST_CSD_Elem *csd_elems)
 {
   return WM_window_csd_layout_callback(
-      window_size, fractional_scale, char(window_state), csd_layout, csd_elems);
+      window_size, fractional_scale, char(window_state), &csd_layout, csd_elems);
 }
 
 void WM_window_csd_params_update()
@@ -2304,9 +2307,9 @@ void WM_window_csd_params_update()
   g_system->setWindowCSD(csd_params);
 }
 
-const GHOST_CSD_Layout *WM_window_csd_layout_get()
+const GHOST_CSD_Layout &WM_window_csd_layout_get()
 {
-  return &g_system->getWindowCSD_Layout();
+  return g_system->getWindowCSD_Layout();
 }
 
 #endif /* WITH_GHOST_CSD */
@@ -2357,7 +2360,7 @@ void wm_ghost_init(bContext *C)
   g_system->useWindowFocus(wm_init_state.window_focus);
 
 #ifdef WITH_GHOST_WAYLAND
-  g_system->setIconGenerator(&wm_ghost_icon_generator);
+  g_system->setIconGenerator(wm_ghost_icon_generator);
 #endif
 
 #ifdef WITH_GHOST_CSD
@@ -2443,7 +2446,7 @@ GHOST_TDrawingContextType wm_ghost_drawing_context_type(const GPUBackendType gpu
   return GHOST_kDrawingContextTypeNone;
 }
 
-void wm_test_gpu_backend_fallback(bContext *C)
+void wm_test_gpu_backend_fallback(bContext &C)
 {
   if (!bool(G.f & G_FLAG_GPU_BACKEND_FALLBACK)) {
     return;
@@ -2455,9 +2458,9 @@ void wm_test_gpu_backend_fallback(bContext *C)
   }
   G.f |= G_FLAG_GPU_BACKEND_FALLBACK_QUIET;
 
-  wmWindowManager *wm = CTX_wm_manager(C);
-  wmWindow *win = static_cast<wmWindow *>((wm->runtime->winactive) ? wm->runtime->winactive :
-                                                                     wm->windows.first());
+  wmWindowManager &wm = *CTX_wm_manager(C);
+  wmWindow *win = static_cast<wmWindow *>((wm.runtime->winactive) ? wm.runtime->winactive :
+                                                                    wm.windows.first());
 
   if (win) {
     /* We want this warning on the Main window, not a child window even if active. See #118765. */
@@ -2470,7 +2473,7 @@ void wm_test_gpu_backend_fallback(bContext *C)
     std::string message = RPT_("Updating GPU drivers may solve this issue.");
     message += RPT_(
         "The graphics backend can be changed in the System section of the Preferences.");
-    alert(C,
+    alert(&C,
           RPT_("Failed to load using Vulkan, using OpenGL instead."),
           message,
           ui::AlertIcon::Error,
@@ -2551,10 +2554,13 @@ eWM_CapabilitiesFlag WM_capabilities_flag()
 /** \name Event Timer
  * \{ */
 
-void WM_event_timer_sleep(wmWindowManager *wm, wmWindow * /*win*/, wmTimer *timer, bool do_sleep)
+void WM_event_timer_sleep(const wmWindowManager &wm,
+                          const wmWindow & /*win*/,
+                          wmTimer *timer,
+                          bool do_sleep)
 {
   /* Extra security check. */
-  if (BLI_findindex(&wm->runtime->timers, timer) == -1) {
+  if (BLI_findindex(&wm.runtime->timers, timer) == -1) {
     return;
   }
   /* It's disputable if this is needed, when tagged for removal,
@@ -2566,90 +2572,90 @@ void WM_event_timer_sleep(wmWindowManager *wm, wmWindow * /*win*/, wmTimer *time
 }
 
 /** Start the timer's cycle from now, keeping its step. */
-static void wm_window_timer_reset(wmTimer *wt)
+static void wm_window_timer_reset(wmTimer &wt)
 {
-  wt->time_last = BLI_time_now_seconds();
-  wt->time_next = wt->time_last + wt->time_step;
-  wt->time_start = wt->time_last;
-  wt->time_duration = 0.0;
+  wt.time_last = BLI_time_now_seconds();
+  wt.time_next = wt.time_last + wt.time_step;
+  wt.time_start = wt.time_last;
+  wt.time_duration = 0.0;
 }
 
-wmTimer *WM_event_timer_add(wmWindowManager *wm,
+wmTimer &WM_event_timer_add(wmWindowManager &wm,
                             wmWindow *win,
                             const wmEventType event_type,
                             const double time_step)
 {
   BLI_assert(ISTIMER(event_type));
 
-  wmTimer *wt = MEM_new_zeroed<wmTimer>("window timer");
+  wmTimer &wt = *MEM_new_zeroed<wmTimer>("window timer");
   BLI_assert(time_step >= 0.0f);
 
-  wt->event_type = event_type;
-  wt->time_step = time_step;
+  wt.event_type = event_type;
+  wt.time_step = time_step;
   wm_window_timer_reset(wt);
-  wt->win = win;
+  wt.win = win;
 
-  BLI_addtail(&wm->runtime->timers, wt);
+  BLI_addtail(&wm.runtime->timers, &wt);
 
   return wt;
 }
 
-wmTimer *WM_event_timer_add_notifier(wmWindowManager *wm,
+wmTimer &WM_event_timer_add_notifier(wmWindowManager &wm,
                                      wmWindow *win,
                                      const uint type,
                                      const double time_step)
 {
-  wmTimer *wt = MEM_new_zeroed<wmTimer>("window timer");
+  wmTimer &wt = *MEM_new_zeroed<wmTimer>("window timer");
   BLI_assert(time_step >= 0.0f);
 
-  wt->event_type = TIMERNOTIFIER;
-  wt->time_step = time_step;
+  wt.event_type = TIMERNOTIFIER;
+  wt.time_step = time_step;
   wm_window_timer_reset(wt);
-  wt->win = win;
-  wt->customdata = POINTER_FROM_UINT(type);
-  wt->flags |= WM_TIMER_NO_FREE_CUSTOM_DATA;
+  wt.win = win;
+  wt.customdata = POINTER_FROM_UINT(type);
+  wt.flags |= WM_TIMER_NO_FREE_CUSTOM_DATA;
 
-  BLI_addtail(&wm->runtime->timers, wt);
+  BLI_addtail(&wm.runtime->timers, &wt);
 
   return wt;
 }
 
-void wm_window_timers_delete_removed(wmWindowManager *wm)
+void wm_window_timers_delete_removed(wmWindowManager &wm)
 {
-  for (wmTimer &wt : wm->runtime->timers.items_mutable()) {
+  for (wmTimer &wt : wm.runtime->timers.items_mutable()) {
     if ((wt.flags & WM_TIMER_TAGGED_FOR_REMOVAL) == 0) {
       continue;
     }
 
     /* Actual removal and freeing of the timer. */
-    BLI_remlink(&wm->runtime->timers, &wt);
+    BLI_remlink(&wm.runtime->timers, &wt);
     MEM_delete(&wt);
   }
 }
 
-void WM_event_timer_free_data(wmTimer *timer)
+void WM_event_timer_free_data(wmTimer &timer)
 {
-  if (timer->customdata != nullptr && (timer->flags & WM_TIMER_NO_FREE_CUSTOM_DATA) == 0) {
-    MEM_delete_void(timer->customdata);
-    timer->customdata = nullptr;
+  if (timer.customdata != nullptr && (timer.flags & WM_TIMER_NO_FREE_CUSTOM_DATA) == 0) {
+    MEM_delete_void(timer.customdata);
+    timer.customdata = nullptr;
   }
 }
 
-void WM_event_timer_remove(wmWindowManager *wm, wmWindow * /*win*/, wmTimer *timer)
+void WM_event_timer_remove(wmWindowManager &wm, const wmWindow * /*win*/, wmTimer *timer)
 {
   /* Extra security check. */
-  if (BLI_findindex(&wm->runtime->timers, timer) == -1) {
+  if (BLI_findindex(&wm.runtime->timers, timer) == -1) {
     return;
   }
 
   timer->flags |= WM_TIMER_TAGGED_FOR_REMOVAL;
 
   /* Clear existing references to the timer. */
-  if (wm->runtime->reports.reporttimer == timer) {
-    wm->runtime->reports.reporttimer = nullptr;
+  if (wm.runtime->reports.reporttimer == timer) {
+    wm.runtime->reports.reporttimer = nullptr;
   }
   /* There might be events in queue with this timer as customdata. */
-  for (wmWindow &win : wm->windows) {
+  for (wmWindow &win : wm.windows) {
     for (wmEvent &event : win.runtime->event_queue) {
       if (event.customdata == timer) {
         event.customdata = nullptr;
@@ -2660,13 +2666,13 @@ void WM_event_timer_remove(wmWindowManager *wm, wmWindow * /*win*/, wmTimer *tim
 
   /* Immediately free `customdata` if requested, so that invalid usages of that data after
    * calling `WM_event_timer_remove` can be easily spotted (through ASAN errors e.g.). */
-  WM_event_timer_free_data(timer);
+  WM_event_timer_free_data(*timer);
 }
 
-void WM_event_timer_remove_notifier(wmWindowManager *wm, wmWindow *win, wmTimer *timer)
+void WM_event_timer_remove_notifier(wmWindowManager &wm, const wmWindow *win, wmTimer &timer)
 {
-  timer->customdata = nullptr;
-  WM_event_timer_remove(wm, win, timer);
+  timer.customdata = nullptr;
+  WM_event_timer_remove(wm, win, &timer);
 }
 
 /** \} */
@@ -2689,7 +2695,7 @@ void wm_clipboard_free()
     return;
   }
   for (int i = 0; i < ARRAY_SIZE(g_wm_clipboard_text_simulate->buffers); i++) {
-    char *buf = g_wm_clipboard_text_simulate->buffers[i];
+    const char *buf = g_wm_clipboard_text_simulate->buffers[i];
     if (buf) {
       MEM_delete(buf);
     }
@@ -2740,18 +2746,18 @@ static void wm_clipboard_text_set_impl(const char *buf, bool selection)
  * \{ */
 
 static char *wm_clipboard_text_get_ex(bool selection,
-                                      int *r_len,
+                                      int &r_len,
                                       const bool ensure_utf8,
                                       const bool firstline)
 {
   if (G.background) {
-    *r_len = 0;
+    r_len = 0;
     return nullptr;
   }
 
   char *buf = wm_clipboard_text_get_impl(selection);
   if (!buf) {
-    *r_len = 0;
+    r_len = 0;
     return nullptr;
   }
 
@@ -2771,7 +2777,7 @@ static char *wm_clipboard_text_get_ex(bool selection,
 
   if (firstline) {
     /* Will return an over-allocated value in the case there are newlines. */
-    for (char *p = buf; *p; p++) {
+    for (const char *p = buf; *p; p++) {
       if (!ELEM(*p, '\n', '\r')) {
         *(p2++) = *p;
       }
@@ -2781,7 +2787,7 @@ static char *wm_clipboard_text_get_ex(bool selection,
     }
   }
   else {
-    for (char *p = buf; *p; p++) {
+    for (const char *p = buf; *p; p++) {
       if (*p != '\r') {
         *(p2++) = *p;
       }
@@ -2792,17 +2798,17 @@ static char *wm_clipboard_text_get_ex(bool selection,
 
   free(buf); /* GHOST uses regular malloc. */
 
-  *r_len = (p2 - newbuf);
+  r_len = (p2 - newbuf);
 
   return newbuf;
 }
 
-char *WM_clipboard_text_get(bool selection, bool ensure_utf8, int *r_len)
+char *WM_clipboard_text_get(bool selection, bool ensure_utf8, int &r_len)
 {
   return wm_clipboard_text_get_ex(selection, r_len, ensure_utf8, false);
 }
 
-char *WM_clipboard_text_get_firstline(bool selection, bool ensure_utf8, int *r_len)
+char *WM_clipboard_text_get_firstline(bool selection, bool ensure_utf8, int &r_len)
 {
   return wm_clipboard_text_get_ex(selection, r_len, ensure_utf8, true);
 }
@@ -2894,20 +2900,20 @@ bool WM_clipboard_image_set_byte_buffer(ImBuf *ibuf)
 /** \name Progress Bar
  * \{ */
 
-void WM_progress_set(wmWindow *win, float progress)
+void WM_progress_set(wmWindow &win, float progress)
 {
   /* In background mode we may have windows, but not actual GHOST windows. */
-  if (win->runtime->ghostwin) {
-    GHOST_IWindow *ghost_window = static_cast<GHOST_IWindow *>(win->runtime->ghostwin);
-    ghost_window->setProgressBar(progress);
+  if (win.runtime->ghostwin) {
+    GHOST_IWindow &ghost_window = *static_cast<GHOST_IWindow *>(win.runtime->ghostwin);
+    ghost_window.setProgressBar(progress);
   }
 }
 
-void WM_progress_clear(wmWindow *win)
+void WM_progress_clear(wmWindow &win)
 {
-  if (win->runtime->ghostwin) {
-    GHOST_IWindow *ghost_window = static_cast<GHOST_IWindow *>(win->runtime->ghostwin);
-    ghost_window->endProgressBar();
+  if (win.runtime->ghostwin) {
+    GHOST_IWindow &ghost_window = *static_cast<GHOST_IWindow *>(win.runtime->ghostwin);
+    ghost_window.endProgressBar();
   }
 }
 
@@ -2917,10 +2923,10 @@ void WM_progress_clear(wmWindow *win)
 /** \name Window Position/Size (internal)
  * \{ */
 
-void wm_window_set_size(wmWindow *win, int width, int height)
+void wm_window_set_size(wmWindow &win, int width, int height)
 {
-  GHOST_IWindow *ghost_window = static_cast<GHOST_IWindow *>(win->runtime->ghostwin);
-  ghost_window->setClientSize(width, height);
+  GHOST_IWindow &ghost_window = *static_cast<GHOST_IWindow *>(win.runtime->ghostwin);
+  ghost_window.setClientSize(width, height);
 }
 
 /** \} */
@@ -2929,20 +2935,20 @@ void wm_window_set_size(wmWindow *win, int width, int height)
 /** \name Window Depth (Raise/Lower)
  * \{ */
 
-void wm_window_lower(wmWindow *win)
+void wm_window_lower(wmWindow &win)
 {
-  GHOST_IWindow *ghost_window = static_cast<GHOST_IWindow *>(win->runtime->ghostwin);
-  ghost_window->setOrder(GHOST_kWindowOrderBottom);
+  GHOST_IWindow &ghost_window = *static_cast<GHOST_IWindow *>(win.runtime->ghostwin);
+  ghost_window.setOrder(GHOST_kWindowOrderBottom);
 }
 
-void wm_window_raise(wmWindow *win)
+void wm_window_raise(wmWindow &win)
 {
-  GHOST_IWindow *ghost_window = static_cast<GHOST_IWindow *>(win->runtime->ghostwin);
+  GHOST_IWindow &ghost_window = *static_cast<GHOST_IWindow *>(win.runtime->ghostwin);
   /* Restore window if minimized. */
-  if (ghost_window->getState() == GHOST_kWindowStateMinimized) {
-    ghost_window->setState(GHOST_kWindowStateNormal);
+  if (ghost_window.getState() == GHOST_kWindowStateMinimized) {
+    ghost_window.setState(GHOST_kWindowStateNormal);
   }
-  ghost_window->setOrder(GHOST_kWindowOrderTop);
+  ghost_window.setOrder(GHOST_kWindowOrderTop);
 }
 
 /** \} */
@@ -2951,28 +2957,28 @@ void wm_window_raise(wmWindow *win)
 /** \name Window Buffers
  * \{ */
 
-void wm_window_swap_buffer_acquire(wmWindow *win)
+void wm_window_swap_buffer_acquire(wmWindow &win)
 {
-  GHOST_IWindow *ghost_window = static_cast<GHOST_IWindow *>(win->runtime->ghostwin);
-  ghost_window->swapBufferAcquire();
+  GHOST_IWindow &ghost_window = *static_cast<GHOST_IWindow *>(win.runtime->ghostwin);
+  ghost_window.swapBufferAcquire();
 }
 
-void wm_window_swap_buffer_release(wmWindow *win)
+void wm_window_swap_buffer_release(wmWindow &win)
 {
-  GHOST_IWindow *ghost_window = static_cast<GHOST_IWindow *>(win->runtime->ghostwin);
-  ghost_window->swapBufferRelease();
+  GHOST_IWindow &ghost_window = *static_cast<GHOST_IWindow *>(win.runtime->ghostwin);
+  ghost_window.swapBufferRelease();
 }
 
-void wm_window_set_swap_interval(wmWindow *win, int interval)
+void wm_window_set_swap_interval(wmWindow &win, int interval)
 {
-  GHOST_IWindow *ghost_window = static_cast<GHOST_IWindow *>(win->runtime->ghostwin);
-  ghost_window->setSwapInterval(interval);
+  GHOST_IWindow &ghost_window = *static_cast<GHOST_IWindow *>(win.runtime->ghostwin);
+  ghost_window.setSwapInterval(interval);
 }
 
-bool wm_window_get_swap_interval(wmWindow *win, int *r_interval)
+bool wm_window_get_swap_interval(wmWindow &win, int &r_interval)
 {
-  GHOST_IWindow *ghost_window = static_cast<GHOST_IWindow *>(win->runtime->ghostwin);
-  return ghost_window->getSwapInterval(*r_interval);
+  GHOST_IWindow &ghost_window = *static_cast<GHOST_IWindow *>(win.runtime->ghostwin);
+  return ghost_window.getSwapInterval(r_interval);
 }
 
 /** \} */
@@ -2989,7 +2995,7 @@ wmWindow *WM_window_find_under_cursor(wmWindow *win,
     /* Window positions are unsupported, so this function can't work as intended.
      * Perform the bare minimum, return the active window if the event is within it. */
     rcti rect;
-    WM_window_rect_calc(win, &rect);
+    WM_window_rect_calc(win, rect);
     if (!BLI_rcti_isect_pt_v(&rect, event_xy)) {
       return nullptr;
     }
@@ -2999,7 +3005,7 @@ wmWindow *WM_window_find_under_cursor(wmWindow *win,
 
   int temp_xy[2];
   copy_v2_v2_int(temp_xy, event_xy);
-  wm_cursor_position_to_ghost_screen_coords(win, &temp_xy[0], &temp_xy[1]);
+  wm_cursor_position_to_ghost_screen_coords(*win, temp_xy[0], temp_xy[1]);
 
   const GHOST_IWindow *ghost_window = g_system->getWindowUnderCursor(temp_xy[0], temp_xy[1]);
 
@@ -3007,17 +3013,17 @@ wmWindow *WM_window_find_under_cursor(wmWindow *win,
     return nullptr;
   }
 
-  wmWindow *win_other = static_cast<wmWindow *>(ghost_window->getUserData());
-  wm_cursor_position_from_ghost_screen_coords(win_other, &temp_xy[0], &temp_xy[1]);
+  wmWindow &win_other = *static_cast<wmWindow *>(ghost_window->getUserData());
+  wm_cursor_position_from_ghost_screen_coords(win_other, temp_xy[0], temp_xy[1]);
   copy_v2_v2_int(r_event_xy_other, temp_xy);
-  return win_other;
+  return &win_other;
 }
 
-wmWindow *WM_window_find_by_area(wmWindowManager *wm, const ScrArea *area)
+wmWindow *WM_window_find_by_area(wmWindowManager &wm, const ScrArea *area)
 {
-  for (wmWindow &win : wm->windows) {
-    bScreen *sc = WM_window_get_active_screen(&win);
-    if (BLI_findindex(&sc->areabase, area) != -1) {
+  for (wmWindow &win : wm.windows) {
+    const bScreen &sc = *WM_window_get_active_screen(&win);
+    if (BLI_findindex(&sc.areabase, area) != -1) {
       return &win;
     }
   }
@@ -3112,7 +3118,7 @@ void WM_cursor_warp(wmWindow *win, int x, int y)
 
   int oldx = x, oldy = y;
 
-  wm_cursor_position_to_ghost_client_coords(win, &x, &y);
+  wm_cursor_position_to_ghost_client_coords(*win, x, y);
 
   GHOST_IWindow *ghost_window = static_cast<GHOST_IWindow *>(win->runtime->ghostwin);
   g_system->setCursorPositionClientRelative(ghost_window, x, y);
@@ -3145,36 +3151,36 @@ uint WM_cursor_preferred_logical_size(const bool hardware_cursor)
 /** \name Window Size (public)
  * \{ */
 
-int WM_window_native_pixel_x(const wmWindow *win)
+int WM_window_native_pixel_x(const wmWindow &win)
 {
-  GHOST_IWindow *ghost_window = static_cast<GHOST_IWindow *>(win->runtime->ghostwin);
+  const GHOST_IWindow *ghost_window = static_cast<GHOST_IWindow *>(win.runtime->ghostwin);
   const float fac = ghost_window ? ghost_window->getNativePixelSize() : 1.0f;
 
-  return int(fac * float(win->sizex));
+  return int(fac * float(win.sizex));
 }
-int WM_window_native_pixel_y(const wmWindow *win)
+int WM_window_native_pixel_y(const wmWindow &win)
 {
-  GHOST_IWindow *ghost_window = static_cast<GHOST_IWindow *>(win->runtime->ghostwin);
+  const GHOST_IWindow *ghost_window = static_cast<GHOST_IWindow *>(win.runtime->ghostwin);
   const float fac = ghost_window ? ghost_window->getNativePixelSize() : 1.0f;
 
-  return int(fac * float(win->sizey));
-}
-
-int2 WM_window_native_pixel_size(const wmWindow *win)
-{
-  GHOST_IWindow *ghost_window = static_cast<GHOST_IWindow *>(win->runtime->ghostwin);
-  const float fac = ghost_window ? ghost_window->getNativePixelSize() : 1.0f;
-
-  return int2(int(fac * float(win->sizex)), int(fac * float(win->sizey)));
+  return int(fac * float(win.sizey));
 }
 
-void WM_window_native_pixel_coords(const wmWindow *win, int *x, int *y)
+int2 WM_window_native_pixel_size(const wmWindow &win)
 {
-  GHOST_IWindow *ghost_window = static_cast<GHOST_IWindow *>(win->runtime->ghostwin);
+  const GHOST_IWindow *ghost_window = static_cast<GHOST_IWindow *>(win.runtime->ghostwin);
   const float fac = ghost_window ? ghost_window->getNativePixelSize() : 1.0f;
 
-  *x *= fac;
-  *y *= fac;
+  return int2(int(fac * float(win.sizex)), int(fac * float(win.sizey)));
+}
+
+void WM_window_native_pixel_coords(const wmWindow &win, int &x, int &y)
+{
+  const GHOST_IWindow *ghost_window = static_cast<GHOST_IWindow *>(win.runtime->ghostwin);
+  const float fac = ghost_window ? ghost_window->getNativePixelSize() : 1.0f;
+
+  x *= fac;
+  y *= fac;
 }
 
 static void wm_window_csd_title_redraw_tag(wmWindowManager *wm, wmWindow *win)
@@ -3201,7 +3207,7 @@ bool WM_window_csd_is_active()
 bool WM_window_is_csd(const wmWindow *win)
 {
 #ifdef WITH_GHOST_CSD
-  if (g_system_use_csd && !WM_window_is_fullscreen(win)) {
+  if (g_system_use_csd && !WM_window_is_fullscreen(*win)) {
     return true;
   }
 #else
@@ -3210,7 +3216,7 @@ bool WM_window_is_csd(const wmWindow *win)
   return false;
 }
 
-void WM_window_rect_calc(const wmWindow *win, rcti *r_rect)
+void WM_window_rect_calc(const wmWindow *win, rcti &r_rect)
 {
 #ifdef WITH_GHOST_CSD
   if (WM_window_is_csd(win) &&
@@ -3218,24 +3224,24 @@ void WM_window_rect_calc(const wmWindow *win, rcti *r_rect)
        * So we can't calculate CSD here. */
       (win->runtime->ghostwin != nullptr))
   {
-    WM_window_csd_rect_calc(win, r_rect);
+    WM_window_csd_rect_calc(*win, r_rect);
     return;
   }
 #endif /* WITH_GHOST_CSD */
 
-  const int2 win_size = WM_window_native_pixel_size(win);
+  const int2 win_size = WM_window_native_pixel_size(*win);
   BLI_rcti_init(r_rect, 0, win_size[0], 0, win_size[1]);
 }
-void WM_window_screen_rect_calc(const wmWindow *win, rcti *r_rect)
+void WM_window_screen_rect_calc(const wmWindow &win, rcti &r_rect)
 {
   rcti window_rect, screen_rect;
 
-  WM_window_rect_calc(win, &window_rect);
+  WM_window_rect_calc(&win, window_rect);
   screen_rect = window_rect;
 
   /* Subtract global areas from screen rectangle. */
-  for (ScrArea &global_area : win->global_areas.areabase) {
-    int height = ED_area_global_size_y(&global_area) - 1;
+  for (const ScrArea &global_area : win.global_areas.areabase) {
+    int height = ED_area_global_size_y(global_area) - 1;
 
     if (global_area.global->flag & GLOBAL_AREA_IS_HIDDEN) {
       continue;
@@ -3254,29 +3260,29 @@ void WM_window_screen_rect_calc(const wmWindow *win, rcti *r_rect)
     }
   }
 
-  BLI_assert(BLI_rcti_is_valid(&screen_rect));
+  BLI_assert(BLI_rcti_is_valid(screen_rect));
 
-  *r_rect = screen_rect;
+  r_rect = screen_rect;
 }
 
-bool WM_window_is_fullscreen(const wmWindow *win)
+bool WM_window_is_fullscreen(const wmWindow &win)
 {
-  return win->windowstate == GHOST_kWindowStateFullScreen;
+  return win.windowstate == GHOST_kWindowStateFullScreen;
 }
 
-bool WM_window_is_maximized(const wmWindow *win)
+bool WM_window_is_maximized(const wmWindow &win)
 {
-  return win->windowstate == GHOST_kWindowStateMaximized;
+  return win.windowstate == GHOST_kWindowStateMaximized;
 }
 
-bool WM_window_is_main_top_level(const wmWindow *win)
+bool WM_window_is_main_top_level(const wmWindow &win)
 {
   /**
    * Return whether the window is a main/top-level window. In which case it is expected to contain
    * global areas (top-bar/status-bar).
    */
-  const bScreen *screen = BKE_workspace_active_screen_get(win->workspace_hook);
-  if ((win->parent != nullptr) || screen->temp) {
+  const bScreen *screen = BKE_workspace_active_screen_get(win.workspace_hook);
+  if ((win.parent != nullptr) || screen->temp) {
     return false;
   }
   return true;
@@ -3288,8 +3294,8 @@ bool WM_window_support_hdr_color(const wmWindow *win)
     return false;
   }
 
-  GHOST_IWindow *ghost_window = static_cast<GHOST_IWindow *>(win->runtime->ghostwin);
-  return ghost_window->getHDRInfo().hdr_enabled;
+  const GHOST_IWindow &ghost_window = *static_cast<GHOST_IWindow *>(win->runtime->ghostwin);
+  return ghost_window.getHDRInfo().hdr_enabled;
 }
 
 /** \} */
@@ -3300,7 +3306,7 @@ bool WM_window_support_hdr_color(const wmWindow *win)
 
 void WM_windows_scene_data_sync(const ListBaseT<wmWindow> *win_lb, Scene *scene)
 {
-  for (wmWindow &win : *win_lb) {
+  for (const wmWindow &win : *win_lb) {
     if (WM_window_get_active_scene(&win) == scene) {
       ED_workspace_scene_data_sync(win.workspace_hook, scene);
     }
@@ -3309,7 +3315,7 @@ void WM_windows_scene_data_sync(const ListBaseT<wmWindow> *win_lb, Scene *scene)
 
 Scene *WM_windows_scene_get_from_screen(const wmWindowManager *wm, const bScreen *screen)
 {
-  for (wmWindow &win : wm->windows) {
+  for (const wmWindow &win : wm->windows) {
     if (WM_window_get_active_screen(&win) == screen) {
       return WM_window_get_active_scene(&win);
     }
@@ -3320,7 +3326,7 @@ Scene *WM_windows_scene_get_from_screen(const wmWindowManager *wm, const bScreen
 
 ViewLayer *WM_windows_view_layer_get_from_screen(const wmWindowManager *wm, const bScreen *screen)
 {
-  for (wmWindow &win : wm->windows) {
+  for (const wmWindow &win : wm->windows) {
     if (WM_window_get_active_screen(&win) == screen) {
       return WM_window_get_active_view_layer(&win);
     }
@@ -3331,7 +3337,7 @@ ViewLayer *WM_windows_view_layer_get_from_screen(const wmWindowManager *wm, cons
 
 WorkSpace *WM_windows_workspace_get_from_screen(const wmWindowManager *wm, const bScreen *screen)
 {
-  for (wmWindow &win : wm->windows) {
+  for (const wmWindow &win : wm->windows) {
     if (WM_window_get_active_screen(&win) == screen) {
       return WM_window_get_active_workspace(&win);
     }
@@ -3346,66 +3352,66 @@ Scene *WM_window_get_active_scene(const wmWindow *win)
 
 void WM_window_set_active_scene(Main *bmain, bContext *C, wmWindow *win, Scene *scene)
 {
-  wmWindowManager *wm = CTX_wm_manager(C);
-  wmWindow *win_parent = (win->parent) ? win->parent : win;
+  wmWindowManager &wm = *CTX_wm_manager(*C);
+  wmWindow &win_parent = *((win->parent) ? win->parent : win);
   bool changed = false;
 
   /* Set scene in parent and its child windows. */
-  if (win_parent->scene != scene) {
-    ED_screen_scene_change(C, win_parent, scene, true);
+  if (win_parent.scene != scene) {
+    ED_screen_scene_change(*C, win_parent, scene, true);
     changed = true;
   }
 
-  for (wmWindow &win_child : wm->windows) {
-    if (win_child.parent == win_parent && win_child.scene != scene) {
-      ED_screen_scene_change(C, &win_child, scene, true);
+  for (wmWindow &win_child : wm.windows) {
+    if (win_child.parent == &win_parent && win_child.scene != scene) {
+      ED_screen_scene_change(*C, win_child, scene, true);
       changed = true;
     }
   }
 
   if (changed) {
     /* Update depsgraph and renderers for scene change. */
-    ViewLayer *view_layer = WM_window_get_active_view_layer(win_parent);
+    ViewLayer *view_layer = WM_window_get_active_view_layer(&win_parent);
     ED_scene_change_update(bmain, scene, view_layer);
 
     /* Complete redraw. */
-    WM_event_add_notifier(C, NC_WINDOW, nullptr);
+    WM_event_add_notifier(*C, NC_WINDOW, nullptr);
   }
 }
 
 ViewLayer *WM_window_get_active_view_layer(const wmWindow *win)
 {
-  Scene *scene = WM_window_get_active_scene(win);
+  const Scene *scene = WM_window_get_active_scene(win);
   if (scene == nullptr) {
     return nullptr;
   }
 
-  ViewLayer *view_layer = BKE_view_layer_find(scene, win->view_layer_name);
+  ViewLayer *view_layer = BKE_view_layer_find(*scene, win->view_layer_name);
   if (view_layer) {
     return view_layer;
   }
 
-  view_layer = BKE_view_layer_default_view(scene);
+  view_layer = BKE_view_layer_default_view(*scene);
   if (view_layer) {
-    WM_window_set_active_view_layer(const_cast<wmWindow *>(win), view_layer);
+    WM_window_set_active_view_layer(const_cast<wmWindow *>(win), *view_layer);
   }
 
   return view_layer;
 }
 
-void WM_window_set_active_view_layer(wmWindow *win, ViewLayer *view_layer)
+void WM_window_set_active_view_layer(wmWindow *win, ViewLayer &view_layer)
 {
-  BLI_assert(BKE_view_layer_find(WM_window_get_active_scene(win), view_layer->name) != nullptr);
-  Main *bmain = G_MAIN;
+  BLI_assert(BKE_view_layer_find(*WM_window_get_active_scene(win), view_layer.name) != nullptr);
+  Main &bmain = *G_MAIN;
 
-  wmWindowManager *wm = bmain->wm.first();
-  wmWindow *win_parent = (win->parent) ? win->parent : win;
+  wmWindowManager &wm = *bmain.wm.first();
+  const wmWindow *win_parent = (win->parent) ? win->parent : win;
 
   /* Set view layer in parent and child windows. */
-  for (wmWindow &win_iter : wm->windows) {
+  for (wmWindow &win_iter : wm.windows) {
     if ((&win_iter == win_parent) || (win_iter.parent == win_parent)) {
-      STRNCPY_UTF8(win_iter.view_layer_name, view_layer->name);
-      bScreen *screen = BKE_workspace_active_screen_get(win_iter.workspace_hook);
+      STRNCPY_UTF8(win_iter.view_layer_name, view_layer.name);
+      bScreen &screen = *BKE_workspace_active_screen_get(win_iter.workspace_hook);
       ED_render_view_layer_changed(bmain, screen);
     }
   }
@@ -3414,11 +3420,11 @@ void WM_window_set_active_view_layer(wmWindow *win, ViewLayer *view_layer)
 void WM_window_ensure_active_view_layer(wmWindow *win)
 {
   /* Update layer name is correct after scene changes, load without UI, etc. */
-  Scene *scene = WM_window_get_active_scene(win);
+  const Scene *scene = WM_window_get_active_scene(win);
 
-  if (scene && BKE_view_layer_find(scene, win->view_layer_name) == nullptr) {
-    ViewLayer *view_layer = BKE_view_layer_default_view(scene);
-    STRNCPY_UTF8(win->view_layer_name, view_layer->name);
+  if (scene && BKE_view_layer_find(*scene, win->view_layer_name) == nullptr) {
+    const ViewLayer &view_layer = *BKE_view_layer_default_view(*scene);
+    STRNCPY_UTF8(win->view_layer_name, view_layer.name);
   }
 }
 
@@ -3427,21 +3433,21 @@ WorkSpace *WM_window_get_active_workspace(const wmWindow *win)
   return BKE_workspace_active_get(win->workspace_hook);
 }
 
-void WM_window_set_active_workspace(bContext *C, wmWindow *win, WorkSpace *workspace)
+void WM_window_set_active_workspace(bContext *C, wmWindow &win, WorkSpace *workspace)
 {
-  wmWindowManager *wm = CTX_wm_manager(C);
-  wmWindow *win_parent = (win->parent) ? win->parent : win;
+  wmWindowManager &wm = *CTX_wm_manager(*C);
+  const wmWindow *win_parent = (win.parent) ? win.parent : &win;
 
-  ED_workspace_change(workspace, C, wm, win);
+  ED_workspace_change(workspace, C, &wm, &win);
 
-  for (wmWindow &win_child : wm->windows) {
+  for (wmWindow &win_child : wm.windows) {
     if (win_child.parent == win_parent) {
-      bScreen *screen = WM_window_get_active_screen(&win_child);
+      const bScreen &screen = *WM_window_get_active_screen(&win_child);
       /* Don't change temporary screens, they only serve a single purpose. */
-      if (screen->temp) {
+      if (screen.temp) {
         continue;
       }
-      ED_workspace_change(workspace, C, wm, &win_child);
+      ED_workspace_change(workspace, C, &wm, &win_child);
     }
   }
 }
@@ -3452,7 +3458,7 @@ WorkSpaceLayout *WM_window_get_active_layout(const wmWindow *win)
   return (LIKELY(workspace != nullptr) ? BKE_workspace_active_layout_get(win->workspace_hook) :
                                          nullptr);
 }
-void WM_window_set_active_layout(wmWindow *win, WorkSpace *workspace, WorkSpaceLayout *layout)
+void WM_window_set_active_layout(wmWindow *win, WorkSpace &workspace, WorkSpaceLayout *layout)
 {
   BKE_workspace_active_layout_set(win->workspace_hook, win->winid, workspace, layout);
 }
@@ -3464,7 +3470,7 @@ bScreen *WM_window_get_active_screen(const wmWindow *win)
   return (LIKELY(workspace != nullptr) ? BKE_workspace_active_screen_get(win->workspace_hook) :
                                          nullptr);
 }
-void WM_window_set_active_screen(wmWindow *win, WorkSpace *workspace, bScreen *screen)
+void WM_window_set_active_screen(wmWindow *win, WorkSpace &workspace, const bScreen *screen)
 {
   BKE_workspace_active_screen_set(win->workspace_hook, win->winid, workspace, screen);
 }
@@ -3489,13 +3495,13 @@ static void wm_window_ime_position_set(
   BLI_assert(win);
 
   /* Convert to native OS window coordinates. */
-  GHOST_IWindow *ghost_window = static_cast<GHOST_IWindow *>(win->runtime->ghostwin);
-  const float fac = ghost_window->getNativePixelSize();
+  GHOST_IWindow &ghost_window = *static_cast<GHOST_IWindow *>(win->runtime->ghostwin);
+  const float fac = ghost_window.getNativePixelSize();
   x /= fac;
   y /= fac;
   w /= fac;
   h /= fac;
-  ghost_window->beginIME(x, win->sizey - y, w, h, complete);
+  ghost_window.beginIME(x, win->sizey - y, w, h, complete);
 }
 
 void WM_window_IME_begin(
@@ -3508,15 +3514,15 @@ void WM_window_IME_begin(
   wm_window_ime_position_set(win, x, y, w, h, true);
 }
 
-void WM_window_IME_reposition(wmWindow *win, int x, int y, int w, int h)
+void WM_window_IME_reposition(wmWindow &win, int x, int y, int w, int h)
 {
   if ((WM_capabilities_flag() & WM_CAPABILITY_INPUT_IME) == 0) {
     return;
   }
   /* Callers only reposition a session they know exists. */
-  BLI_assert(win->runtime->ime_owner.has_value());
+  BLI_assert(win.runtime->ime_owner.has_value());
   /* `complete = false` moves the IME window without completing the composition. */
-  wm_window_ime_position_set(win, x, y, w, h, false);
+  wm_window_ime_position_set(&win, x, y, w, h, false);
 }
 
 void WM_window_IME_end(wmWindow *win)
@@ -3548,20 +3554,20 @@ void WM_window_IME_end(wmWindow *win)
   }
 #  endif
 
-  GHOST_IWindow *ghost_window = static_cast<GHOST_IWindow *>(win->runtime->ghostwin);
-  ghost_window->endIME();
+  GHOST_IWindow &ghost_window = *static_cast<GHOST_IWindow *>(win->runtime->ghostwin);
+  ghost_window.endIME();
 
   MEM_delete(win->runtime->ime_data);
   win->runtime->ime_data = nullptr;
   win->runtime->ime_data_is_composing = false;
 }
 
-std::optional<ARegionIMECursor> WM_window_IME_region_refresh(wmWindow *win,
+std::optional<ARegionIMECursor> WM_window_IME_region_refresh(wmWindow &win,
                                                              const ScrArea *area,
                                                              const ARegion *region,
                                                              const bool keep_composing)
 {
-  if (win->runtime->ime_owner == bke::wmIMEOwnerType::Button) {
+  if (win.runtime->ime_owner == bke::wmIMEOwnerType::Button) {
     /* A text button owns the session, possibly in a popup over this region,
      * see #textedit_ime_begin. */
     return std::nullopt;
@@ -3571,9 +3577,9 @@ std::optional<ARegionIMECursor> WM_window_IME_region_refresh(wmWindow *win,
    * otherwise any redraw while the popup is open re-enables the IME, see #ED_region_do_draw.
    * Tool-tips are excluded, they take no input and may outlive the cursor leaving
    * their region (gizmo tool-tips for e.g.), which would prevent beginning the IME. */
-  const bScreen *screen = WM_window_get_active_screen(win);
-  const ARegion *tooltip_region = screen->tool_tip ? screen->tool_tip->region : nullptr;
-  for (const ARegion &region_iter : screen->regionbase) {
+  const bScreen &screen = *WM_window_get_active_screen(&win);
+  const ARegion *tooltip_region = screen.tool_tip ? screen.tool_tip->region : nullptr;
+  for (const ARegion &region_iter : screen.regionbase) {
     if ((region_iter.regiontype == RGN_TYPE_TEMPORARY) && (&region_iter != tooltip_region)) {
       return std::nullopt;
     }
@@ -3585,12 +3591,12 @@ std::optional<ARegionIMECursor> WM_window_IME_region_refresh(wmWindow *win,
    *
    * Composing while the session has no `Region` owner is unlikely. Treat it as not composing
    * so the end + begin below still runs, otherwise the candidate window is never positioned. */
-  const bool composing = keep_composing && win->runtime->ime_data_is_composing &&
-                         (win->runtime->ime_owner == bke::wmIMEOwnerType::Region) && region &&
+  const bool composing = keep_composing && win.runtime->ime_data_is_composing &&
+                         (win.runtime->ime_owner == bke::wmIMEOwnerType::Region) && region &&
                          region->runtime->type->cursor_ime;
 
   if (!composing) {
-    WM_window_IME_end(win);
+    WM_window_IME_end(&win);
 
     if (!region || !region->runtime->type->cursor_ime) {
       return std::nullopt;
@@ -3599,12 +3605,12 @@ std::optional<ARegionIMECursor> WM_window_IME_region_refresh(wmWindow *win,
 
   ARegionIMECursor cursor;
   const std::optional<ARegionIMECursorState> cursor_state = region->runtime->type->cursor_ime(
-      win, area, region, &cursor);
+      win, area, *region, cursor);
   if (!cursor_state) {
     /* The region stopped accepting IME (e.g. exited edit mode), end the session when composing.
      * Leaving it open would keep the OS IME enabled with input silently dropped. */
     if (composing) {
-      WM_window_IME_end(win);
+      WM_window_IME_end(&win);
     }
     return std::nullopt;
   }
@@ -3618,55 +3624,54 @@ std::optional<ARegionIMECursor> WM_window_IME_region_refresh(wmWindow *win,
   const int x = region->winrct.xmin +
                 std::clamp(cursor.rect.xmin, 0, BLI_rcti_size_x(&region->winrct));
   const int y = region->winrct.ymin +
-                std::clamp(cursor.rect.ymin, 0, BLI_rcti_size_y(&region->winrct));
+                std::clamp(cursor.rect.ymin, 0, BLI_rcti_size_y(region->winrct));
   /* A caret has no width, its height is the preview's, see #ARegionType::cursor_ime. */
   BLI_assert(BLI_rcti_size_x(&cursor.rect) == 0);
-  BLI_assert(BLI_rcti_size_y(&cursor.rect) != 0);
+  BLI_assert(BLI_rcti_size_y(cursor.rect) != 0);
   const int w = 0;
-  const int h = BLI_rcti_size_y(&cursor.rect);
+  const int h = BLI_rcti_size_y(cursor.rect);
 
   if (composing) {
     WM_window_IME_reposition(win, x, y, w, h);
   }
   else {
     /* #WM_window_IME_end above ended any session, so this is always a fresh begin. */
-    WM_window_IME_begin(win, x, y, w, h, bke::wmIMEOwnerType::Region);
+    WM_window_IME_begin(&win, x, y, w, h, bke::wmIMEOwnerType::Region);
   }
   return cursor;
 }
 
-const wmIMEData *WM_window_IME_data_get(const wmWindow *win, const ARegion *region)
+const wmIMEData *WM_window_IME_data_get(const wmWindow &win, const ARegion *region)
 {
-  if (!win->runtime->ime_data_is_composing) {
+  if (!win.runtime->ime_data_is_composing) {
     return nullptr;
   }
   /* The IME state is per-window, so don't preview a composition a text button owns,
    * as it may be in a popup over this region. */
-  if (win->runtime->ime_owner != bke::wmIMEOwnerType::Region) {
+  if (win.runtime->ime_owner != bke::wmIMEOwnerType::Region) {
     return nullptr;
   }
   /* Only the focused region previews, otherwise every editor showing the same data would.
    * The screen may be null while tearing down, see #WM_window_get_active_screen. */
-  const bScreen *screen = WM_window_get_active_screen(win);
+  const bScreen *screen = WM_window_get_active_screen(&win);
   if (!screen || region != screen->active_region) {
     return nullptr;
   }
-  const wmIMEData *ime_data = win->runtime->ime_data;
+  const wmIMEData *ime_data = win.runtime->ime_data;
   if (ime_data == nullptr || ime_data->composite.empty()) {
     return nullptr;
   }
   return ime_data;
 }
 
-std::optional<IndexRange> WM_window_IME_composite_select_range(const wmIMEData *ime_data)
+std::optional<IndexRange> WM_window_IME_composite_select_range(const wmIMEData &ime_data)
 {
-  BLI_assert(ime_data != nullptr);
-  if ((ime_data->sel_start == -1) || (ime_data->sel_end == -1)) {
+  if ((ime_data.sel_start == -1) || (ime_data.sel_end == -1)) {
     return std::nullopt;
   }
-  const int composite_len = int(ime_data->composite.size());
-  const int sel_start = std::clamp(ime_data->sel_start, 0, composite_len);
-  const int sel_end = std::clamp(ime_data->sel_end, 0, composite_len);
+  const int composite_len = int(ime_data.composite.size());
+  const int sel_start = std::clamp(ime_data.sel_start, 0, composite_len);
+  const int sel_end = std::clamp(ime_data.sel_end, 0, composite_len);
   if (sel_start >= sel_end) {
     return std::nullopt;
   }
@@ -3718,16 +3723,16 @@ void WM_system_gpu_context_dispose(GHOST_IContext *context)
   g_system->disposeContext(context);
 }
 
-void WM_system_gpu_context_activate(GHOST_IContext *context)
+void WM_system_gpu_context_activate(GHOST_IContext &context)
 {
   BLI_assert(GPU_framebuffer_active_get() == GPU_framebuffer_back_get());
-  context->activateDrawingContext();
+  context.activateDrawingContext();
 }
 
-void WM_system_gpu_context_release(GHOST_IContext *context)
+void WM_system_gpu_context_release(GHOST_IContext &context)
 {
   BLI_assert(GPU_framebuffer_active_get() == GPU_framebuffer_back_get());
-  context->releaseDrawingContext();
+  context.releaseDrawingContext();
 }
 
 void WM_ghost_show_message_box(const char *title,

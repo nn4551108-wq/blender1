@@ -49,13 +49,13 @@ static void rna_window_update_all(Main * /*bmain*/, Scene * /*scene*/, PointerRN
 
 void rna_workspace_screens_begin(CollectionPropertyIterator *iter, PointerRNA *ptr)
 {
-  WorkSpace *workspace = id_cast<WorkSpace *>(ptr->owner_id);
-  rna_iterator_listbase_begin(iter, ptr, &workspace->layouts, nullptr);
+  WorkSpace &workspace = *id_cast<WorkSpace *>(ptr->owner_id);
+  rna_iterator_listbase_begin(iter, ptr, &workspace.layouts, nullptr);
 }
 
 static PointerRNA rna_workspace_screens_item_get(CollectionPropertyIterator *iter)
 {
-  WorkSpaceLayout *layout = static_cast<WorkSpaceLayout *>(rna_iterator_listbase_get(iter));
+  const WorkSpaceLayout *layout = static_cast<WorkSpaceLayout *>(rna_iterator_listbase_get(iter));
   bScreen *screen = BKE_workspace_layout_screen_get(layout);
 
   return RNA_id_pointer_create(reinterpret_cast<ID *>(screen));
@@ -65,11 +65,11 @@ static PointerRNA rna_workspace_screens_item_get(CollectionPropertyIterator *ite
 
 static wmOwnerID *rna_WorkSpace_owner_ids_new(WorkSpace *workspace, const char *name)
 {
-  wmOwnerID *owner_id = MEM_new<wmOwnerID>(__func__);
-  BLI_addtail(&workspace->owner_ids, owner_id);
-  STRNCPY(owner_id->name, name);
+  wmOwnerID &owner_id = *MEM_new<wmOwnerID>(__func__);
+  BLI_addtail(&workspace->owner_ids, &owner_id);
+  STRNCPY(owner_id.name, name);
   WM_main_add_notifier(NC_WINDOW, nullptr);
-  return owner_id;
+  return &owner_id;
 }
 
 static void rna_WorkSpace_owner_ids_remove(WorkSpace *workspace,
@@ -100,26 +100,26 @@ static void rna_WorkSpace_owner_ids_clear(WorkSpace *workspace)
 
 static int rna_WorkSpace_asset_library_get(PointerRNA *ptr)
 {
-  const WorkSpace *workspace = static_cast<WorkSpace *>(ptr->data);
-  return ed::asset::library_reference_to_enum_value(&workspace->asset_library_ref);
+  const WorkSpace &workspace = *static_cast<WorkSpace *>(ptr->data);
+  return ed::asset::library_reference_to_enum_value(workspace.asset_library_ref);
 }
 
 static void rna_WorkSpace_asset_library_set(PointerRNA *ptr, int value)
 {
-  WorkSpace *workspace = static_cast<WorkSpace *>(ptr->data);
-  workspace->asset_library_ref = ed::asset::library_reference_from_enum_value(value);
+  WorkSpace &workspace = *static_cast<WorkSpace *>(ptr->data);
+  workspace.asset_library_ref = ed::asset::library_reference_from_enum_value(value);
 }
 
 static bToolRef *rna_WorkSpace_tools_from_tkey(WorkSpace *workspace,
-                                               const bToolKey *tkey,
+                                               const bToolKey &tkey,
                                                bool create)
 {
   if (create) {
     bToolRef *tref;
-    WM_toolsystem_ref_ensure(workspace, tkey, &tref);
+    WM_toolsystem_ref_ensure(*workspace, tkey, &tref);
     return tref;
   }
-  return WM_toolsystem_ref_find(workspace, tkey);
+  return WM_toolsystem_ref_find(*workspace, tkey);
 }
 
 static bToolRef *rna_WorkSpace_tools_from_space_view3d_mode(WorkSpace *workspace,
@@ -129,7 +129,7 @@ static bToolRef *rna_WorkSpace_tools_from_space_view3d_mode(WorkSpace *workspace
   bToolKey key{};
   key.space_type = SPACE_VIEW3D;
   key.mode = mode;
-  return rna_WorkSpace_tools_from_tkey(workspace, &key, create);
+  return rna_WorkSpace_tools_from_tkey(workspace, key, create);
 }
 
 static bToolRef *rna_WorkSpace_tools_from_space_image_mode(WorkSpace *workspace,
@@ -139,7 +139,7 @@ static bToolRef *rna_WorkSpace_tools_from_space_image_mode(WorkSpace *workspace,
   bToolKey key{};
   key.space_type = SPACE_IMAGE;
   key.mode = mode;
-  return rna_WorkSpace_tools_from_tkey(workspace, &key, create);
+  return rna_WorkSpace_tools_from_tkey(workspace, key, create);
 }
 
 static bToolRef *rna_WorkSpace_tools_from_space_node(WorkSpace *workspace, bool create)
@@ -147,7 +147,7 @@ static bToolRef *rna_WorkSpace_tools_from_space_node(WorkSpace *workspace, bool 
   bToolKey key{};
   key.space_type = SPACE_NODE;
   key.mode = 0;
-  return rna_WorkSpace_tools_from_tkey(workspace, &key, create);
+  return rna_WorkSpace_tools_from_tkey(workspace, key, create);
 }
 static bToolRef *rna_WorkSpace_tools_from_space_sequencer(WorkSpace *workspace,
                                                           int mode,
@@ -156,15 +156,15 @@ static bToolRef *rna_WorkSpace_tools_from_space_sequencer(WorkSpace *workspace,
   bToolKey key{};
   key.space_type = SPACE_SEQ;
   key.mode = mode;
-  return rna_WorkSpace_tools_from_tkey(workspace, &key, create);
+  return rna_WorkSpace_tools_from_tkey(workspace, key, create);
 }
 const EnumPropertyItem *rna_WorkSpace_tools_mode_itemf(bContext * /*C*/,
                                                        PointerRNA *ptr,
                                                        PropertyRNA * /*prop*/,
                                                        bool * /*r_free*/)
 {
-  bToolRef *tref = static_cast<bToolRef *>(ptr->data);
-  switch (tref->space_type) {
+  const bToolRef &tref = *static_cast<bToolRef *>(ptr->data);
+  switch (tref.space_type) {
     case SPACE_VIEW3D:
       return rna_enum_context_mode_items;
     case SPACE_IMAGE:
@@ -183,26 +183,26 @@ static bool rna_WorkSpaceTool_use_paint_canvas_get(PointerRNA *ptr)
 
 static int rna_WorkSpaceTool_index_get(PointerRNA *ptr)
 {
-  bToolRef *tref = static_cast<bToolRef *>(ptr->data);
-  return (tref->runtime) ? tref->runtime->index : 0;
+  const bToolRef &tref = *static_cast<bToolRef *>(ptr->data);
+  return (tref.runtime) ? tref.runtime->index : 0;
 }
 
 static bool rna_WorkSpaceTool_has_datablock_get(PointerRNA *ptr)
 {
-  bToolRef *tref = static_cast<bToolRef *>(ptr->data);
-  return (tref->runtime) ? (tref->runtime->data_block[0] != '\0') : false;
+  const bToolRef &tref = *static_cast<bToolRef *>(ptr->data);
+  return (tref.runtime) ? (tref.runtime->data_block[0] != '\0') : false;
 }
 
 static bool rna_WorkSpaceTool_use_brushes_get(PointerRNA *ptr)
 {
-  bToolRef *tref = static_cast<bToolRef *>(ptr->data);
-  return (tref->runtime) ? ((tref->runtime->flag & TOOLREF_FLAG_USE_BRUSHES) != 0) : false;
+  const bToolRef &tref = *static_cast<bToolRef *>(ptr->data);
+  return (tref.runtime) ? ((tref.runtime->flag & TOOLREF_FLAG_USE_BRUSHES) != 0) : false;
 }
 
 static int rna_WorkSpaceTool_brush_type_get(PointerRNA *ptr)
 {
-  bToolRef *tref = static_cast<bToolRef *>(ptr->data);
-  return tref->runtime ? tref->runtime->brush_type : -1;
+  const bToolRef &tref = *static_cast<bToolRef *>(ptr->data);
+  return tref.runtime ? tref.runtime->brush_type : -1;
 }
 
 const EnumPropertyItem *rna_WorkSpaceTool_brush_type_itemf(bContext *C,
@@ -214,7 +214,7 @@ const EnumPropertyItem *rna_WorkSpaceTool_brush_type_itemf(bContext *C,
   PaintMode paint_mode = [&]() {
     if (ptr->type == RNA_WorkSpaceTool) {
       const bToolRef *tref = static_cast<bToolRef *>(ptr->data);
-      return BKE_paintmode_get_from_tool(tref);
+      return BKE_paintmode_get_from_tool(*tref);
     }
     return C ? BKE_paintmode_get_active_from_context(C) : PaintMode::Invalid;
   }();
@@ -224,14 +224,14 @@ const EnumPropertyItem *rna_WorkSpaceTool_brush_type_itemf(bContext *C,
 
   EnumPropertyItem unset_item = {
       -1, "ANY", 0, "Any", "Do not limit this tool to a specific brush type"};
-  RNA_enum_item_add(&items, &totitem, &unset_item);
+  RNA_enum_item_add(&items, totitem, unset_item);
 
   if (paint_mode != PaintMode::Invalid) {
     const EnumPropertyItem *valid_items = BKE_paint_get_tool_enum_from_paintmode(paint_mode);
-    RNA_enum_items_add(&items, &totitem, valid_items);
+    RNA_enum_items_add(&items, totitem, valid_items);
   }
 
-  RNA_enum_item_end(&items, &totitem);
+  RNA_enum_item_end(&items, totitem);
 
   *r_free = true;
   return items;
@@ -239,25 +239,25 @@ const EnumPropertyItem *rna_WorkSpaceTool_brush_type_itemf(bContext *C,
 
 static void rna_WorkSpaceTool_widget_get(PointerRNA *ptr, char *value)
 {
-  bToolRef *tref = static_cast<bToolRef *>(ptr->data);
-  strcpy(value, tref->runtime ? tref->runtime->gizmo_group : "");
+  const bToolRef &tref = *static_cast<bToolRef *>(ptr->data);
+  strcpy(value, tref.runtime ? tref.runtime->gizmo_group : "");
 }
 
 static int rna_WorkSpaceTool_widget_length(PointerRNA *ptr)
 {
-  bToolRef *tref = static_cast<bToolRef *>(ptr->data);
-  return tref->runtime ? strlen(tref->runtime->gizmo_group) : 0;
+  const bToolRef &tref = *static_cast<bToolRef *>(ptr->data);
+  return tref.runtime ? strlen(tref.runtime->gizmo_group) : 0;
 }
 
 static void rna_workspace_sync_scene_time_update(bContext *C, PointerRNA *ptr)
 {
   ed::vse::sync_active_scene_and_time_with_scene_strip(*C);
-  ed::vse::sync_sequencer_scene_strip_range(CTX_data_main(C), ptr->data_as<WorkSpace>());
+  ed::vse::sync_sequencer_scene_strip_range(*CTX_data_main(C), *ptr->data_as<WorkSpace>());
 }
 
 static void rna_workspace_strip_scene_range_update(bContext *C, PointerRNA *ptr)
 {
-  ed::vse::sync_sequencer_scene_strip_range(CTX_data_main(C), ptr->data_as<WorkSpace>());
+  ed::vse::sync_sequencer_scene_strip_range(*CTX_data_main(C), *ptr->data_as<WorkSpace>());
 }
 
 }  // namespace blender
@@ -273,7 +273,7 @@ static void rna_def_workspace_owner(BlenderRNA *brna)
 
   srna = RNA_def_struct(brna, "wmOwnerID", nullptr);
   RNA_def_struct_sdna(srna, "wmOwnerID");
-  RNA_def_struct_ui_text(srna, "Work Space UI Tag", "");
+  RNA_def_struct_ui_text(*srna, "Work Space UI Tag", "");
 
   prop = RNA_def_property(srna, "name", PROP_STRING, PROP_NONE);
   RNA_def_property_ui_text(prop, "Name", "");
@@ -290,30 +290,30 @@ static void rna_def_workspace_owner_ids(BlenderRNA *brna, PropertyRNA *cprop)
   RNA_def_property_srna(cprop, "wmOwnerIDs");
   srna = RNA_def_struct(brna, "wmOwnerIDs", nullptr);
   RNA_def_struct_sdna(srna, "WorkSpace");
-  RNA_def_struct_ui_text(srna, "WorkSpace UI Tags", "");
+  RNA_def_struct_ui_text(*srna, "WorkSpace UI Tags", "");
 
   /* add owner_id */
-  func = RNA_def_function(srna, "new", "rna_WorkSpace_owner_ids_new");
-  RNA_def_function_ui_description(func, "Add ui tag");
+  func = RNA_def_function(*srna, "new", "rna_WorkSpace_owner_ids_new");
+  RNA_def_function_ui_description(*func, "Add ui tag");
   parm = RNA_def_string(func, "name", "Name", 0, "", "New name for the tag");
-  RNA_def_parameter_flags(parm, PropertyFlag(0), PARM_REQUIRED);
+  RNA_def_parameter_flags(*parm, PropertyFlag(0), PARM_REQUIRED);
   /* return type */
   parm = RNA_def_pointer(func, "owner_id", "wmOwnerID", "", "");
-  RNA_def_parameter_flags(parm, PROP_NEVER_NULL, ParameterFlag(0));
-  RNA_def_function_return(func, parm);
+  RNA_def_parameter_flags(*parm, PROP_NEVER_NULL, ParameterFlag(0));
+  RNA_def_function_return(func, *parm);
 
   /* remove owner_id */
-  func = RNA_def_function(srna, "remove", "rna_WorkSpace_owner_ids_remove");
-  RNA_def_function_flag(func, FUNC_USE_REPORTS);
-  RNA_def_function_ui_description(func, "Remove ui tag");
+  func = RNA_def_function(*srna, "remove", "rna_WorkSpace_owner_ids_remove");
+  RNA_def_function_flag(*func, FUNC_USE_REPORTS);
+  RNA_def_function_ui_description(*func, "Remove ui tag");
   /* owner_id to remove */
   parm = RNA_def_pointer(func, "owner_id", "wmOwnerID", "", "Tag to remove");
-  RNA_def_parameter_flags(parm, PROP_NEVER_NULL, PARM_REQUIRED | PARM_RNAPTR);
-  RNA_def_parameter_clear_flags(parm, PROP_THICK_WRAP, ParameterFlag(0));
+  RNA_def_parameter_flags(*parm, PROP_NEVER_NULL, PARM_REQUIRED | PARM_RNAPTR);
+  RNA_def_parameter_clear_flags(*parm, PROP_THICK_WRAP, ParameterFlag(0));
 
   /* clear all modifiers */
-  func = RNA_def_function(srna, "clear", "rna_WorkSpace_owner_ids_clear");
-  RNA_def_function_ui_description(func, "Remove all tags");
+  func = RNA_def_function(*srna, "clear", "rna_WorkSpace_owner_ids_clear");
+  RNA_def_function_ui_description(*func, "Remove all tags");
 }
 
 static void rna_def_workspace_tool(BlenderRNA *brna)
@@ -323,7 +323,7 @@ static void rna_def_workspace_tool(BlenderRNA *brna)
 
   srna = RNA_def_struct(brna, "WorkSpaceTool", nullptr);
   RNA_def_struct_sdna(srna, "bToolRef");
-  RNA_def_struct_ui_text(srna, "Work Space Tool", "");
+  RNA_def_struct_ui_text(*srna, "Work Space Tool", "");
 
   prop = RNA_def_property(srna, "idname", PROP_STRING, PROP_NONE);
   RNA_def_property_ui_text(prop, "Identifier", "");
@@ -340,12 +340,12 @@ static void rna_def_workspace_tool(BlenderRNA *brna)
   prop = RNA_def_property(srna, "space_type", PROP_ENUM, PROP_NONE);
   RNA_def_property_enum_sdna(prop, nullptr, "space_type");
   RNA_def_property_clear_flag(prop, PROP_EDITABLE);
-  RNA_def_property_enum_items(prop, rna_enum_space_type_items);
+  RNA_def_property_enum_items(*prop, rna_enum_space_type_items);
   RNA_def_property_ui_text(prop, "Space Type", "");
 
   prop = RNA_def_property(srna, "mode", PROP_ENUM, PROP_NONE);
   RNA_def_property_enum_sdna(prop, nullptr, "mode");
-  RNA_def_property_enum_items(prop, rna_enum_dummy_DEFAULT_items);
+  RNA_def_property_enum_items(*prop, rna_enum_dummy_DEFAULT_items);
   RNA_def_property_enum_funcs(prop, nullptr, nullptr, "rna_WorkSpace_tools_mode_itemf");
   RNA_def_property_ui_text(prop, "Tool Mode", "");
   RNA_def_property_clear_flag(prop, PROP_EDITABLE);
@@ -374,7 +374,7 @@ static void rna_def_workspace_tool(BlenderRNA *brna)
                            "Brush Type",
                            "If the tool uses brushes and is limited to a specific brush type, the "
                            "identifier of the brush type");
-  RNA_def_property_enum_items(prop, rna_enum_dummy_DEFAULT_items);
+  RNA_def_property_enum_items(*prop, rna_enum_dummy_DEFAULT_items);
   RNA_def_property_enum_funcs(
       prop, "rna_WorkSpaceTool_brush_type_get", nullptr, "rna_WorkSpaceTool_brush_type_itemf");
 
@@ -386,7 +386,7 @@ static void rna_def_workspace_tool(BlenderRNA *brna)
   RNA_def_property_string_funcs(
       prop, "rna_WorkSpaceTool_widget_get", "rna_WorkSpaceTool_widget_length", nullptr);
 
-  RNA_api_workspace_tool(srna);
+  RNA_api_workspace_tool(*srna);
 }
 
 static void rna_def_workspace_tools(BlenderRNA *brna, PropertyRNA *cprop)
@@ -399,47 +399,47 @@ static void rna_def_workspace_tools(BlenderRNA *brna, PropertyRNA *cprop)
   RNA_def_property_srna(cprop, "wmTools");
   srna = RNA_def_struct(brna, "wmTools", nullptr);
   RNA_def_struct_sdna(srna, "WorkSpace");
-  RNA_def_struct_ui_text(srna, "WorkSpace UI Tags", "");
+  RNA_def_struct_ui_text(*srna, "WorkSpace UI Tags", "");
 
   /* add owner_id */
   func = RNA_def_function(
-      srna, "from_space_view3d_mode", "rna_WorkSpace_tools_from_space_view3d_mode");
-  RNA_def_function_ui_description(func, "");
+      *srna, "from_space_view3d_mode", "rna_WorkSpace_tools_from_space_view3d_mode");
+  RNA_def_function_ui_description(*func, "");
   parm = RNA_def_enum(func, "mode", rna_enum_context_mode_items, 0, "", "Object mode");
-  RNA_def_parameter_flags(parm, PropertyFlag(0), PARM_REQUIRED);
+  RNA_def_parameter_flags(*parm, PropertyFlag(0), PARM_REQUIRED);
   RNA_def_boolean(func, "create", false, "Create", "");
   /* return type */
   parm = RNA_def_pointer(func, "result", "WorkSpaceTool", "", "");
-  RNA_def_function_return(func, parm);
+  RNA_def_function_return(func, *parm);
 
   func = RNA_def_function(
-      srna, "from_space_image_mode", "rna_WorkSpace_tools_from_space_image_mode");
-  RNA_def_function_ui_description(func, "");
+      *srna, "from_space_image_mode", "rna_WorkSpace_tools_from_space_image_mode");
+  RNA_def_function_ui_description(*func, "");
   parm = RNA_def_enum(
       func, "mode", rna_enum_space_image_mode_all_items, 0, "", "Image space mode");
-  RNA_def_parameter_flags(parm, PropertyFlag(0), PARM_REQUIRED);
+  RNA_def_parameter_flags(*parm, PropertyFlag(0), PARM_REQUIRED);
   RNA_def_boolean(func, "create", false, "Create", "");
   /* return type */
   parm = RNA_def_pointer(func, "result", "WorkSpaceTool", "", "");
-  RNA_def_function_return(func, parm);
+  RNA_def_function_return(func, *parm);
 
-  func = RNA_def_function(srna, "from_space_node", "rna_WorkSpace_tools_from_space_node");
-  RNA_def_function_ui_description(func, "");
+  func = RNA_def_function(*srna, "from_space_node", "rna_WorkSpace_tools_from_space_node");
+  RNA_def_function_ui_description(*func, "");
   RNA_def_boolean(func, "create", false, "Create", "");
   /* return type */
   parm = RNA_def_pointer(func, "result", "WorkSpaceTool", "", "");
-  RNA_def_function_return(func, parm);
+  RNA_def_function_return(func, *parm);
 
   func = RNA_def_function(
-      srna, "from_space_sequencer", "rna_WorkSpace_tools_from_space_sequencer");
-  RNA_def_function_ui_description(func, "");
+      *srna, "from_space_sequencer", "rna_WorkSpace_tools_from_space_sequencer");
+  RNA_def_function_ui_description(*func, "");
   parm = RNA_def_enum(
       func, "mode", rna_enum_space_sequencer_view_type_items, 0, "", "Sequencer view type");
-  RNA_def_parameter_flags(parm, PropertyFlag(0), PARM_REQUIRED);
+  RNA_def_parameter_flags(*parm, PropertyFlag(0), PARM_REQUIRED);
   RNA_def_boolean(func, "create", false, "Create", "");
   /* return type */
   parm = RNA_def_pointer(func, "result", "WorkSpaceTool", "", "");
-  RNA_def_function_return(func, parm);
+  RNA_def_function_return(func, *parm);
 }
 
 static void rna_def_workspace(BlenderRNA *brna)
@@ -450,9 +450,9 @@ static void rna_def_workspace(BlenderRNA *brna)
   srna = RNA_def_struct(brna, "WorkSpace", "ID");
   RNA_def_struct_sdna(srna, "WorkSpace");
   RNA_def_struct_ui_text(
-      srna, "Workspace", "Workspace data-block, defining the working environment for the user");
+      *srna, "Workspace", "Workspace data-block, defining the working environment for the user");
   /* TODO: real icon, just to show something */
-  RNA_def_struct_ui_icon(srna, ICON_WORKSPACE);
+  RNA_def_struct_ui_icon(*srna, ICON_WORKSPACE);
 
   prop = RNA_def_property(srna, "screens", PROP_COLLECTION, PROP_NONE);
   RNA_def_property_collection_sdna(prop, nullptr, "layouts", nullptr);
@@ -480,7 +480,7 @@ static void rna_def_workspace(BlenderRNA *brna)
   rna_def_workspace_tools(brna, prop);
 
   prop = RNA_def_property(srna, "object_mode", PROP_ENUM, PROP_NONE);
-  RNA_def_property_enum_items(prop, rna_enum_workspace_object_mode_items);
+  RNA_def_property_enum_items(*prop, rna_enum_workspace_object_mode_items);
   RNA_def_property_ui_text(
       prop, "Object Mode", "Switch to this object mode when activating the workspace");
 
@@ -499,7 +499,7 @@ static void rna_def_workspace(BlenderRNA *brna)
   RNA_def_property_ui_text(prop, "Use UI Tags", "Filter the UI by tags");
   RNA_def_property_update(prop, 0, "rna_window_update_all");
 
-  prop = rna_def_asset_library_ui_reference_common(
+  prop = &rna_def_asset_library_ui_reference_common(
       srna, "rna_WorkSpace_asset_library_get", "rna_WorkSpace_asset_library_set");
   RNA_def_property_ui_text(prop,
                            "Asset Library",
@@ -532,7 +532,7 @@ static void rna_def_workspace(BlenderRNA *brna)
   RNA_def_property_flag(prop, PROP_CONTEXT_UPDATE);
   RNA_def_property_update(prop, NC_WINDOW, "rna_workspace_strip_scene_range_update");
 
-  RNA_api_workspace(srna);
+  RNA_api_workspace(*srna);
 }
 
 void RNA_def_workspace(BlenderRNA *brna)

@@ -34,22 +34,22 @@ class GridDensityProvider {
 
   virtual ~GridDensityProvider() {};
 
-  float cellSize()
+  float cellSize() const
   {
     return _cellSize;
   }
 
-  uint cellsX()
+  uint cellsX() const
   {
     return _cellsX;
   }
 
-  uint cellsY()
+  uint cellsY() const
   {
     return _cellsY;
   }
 
-  float cellOrigin(int index)
+  float cellOrigin(int index) const
   {
     if (index < 2) {
       return _cellOrigin[index];
@@ -127,14 +127,14 @@ class GridDensityProviderFactory {
   GridDensityProviderFactory() {}
 
   virtual AutoPtr<GridDensityProvider> newGridDensityProvider(OccluderSource &source,
-                                                              const real proscenium[4]) = 0;
+                                                              const real proscenium[4]) const = 0;
 
   virtual AutoPtr<GridDensityProvider> newGridDensityProvider(
       OccluderSource &source,
       const BBox<Vec3r> &bbox,
-      const GridHelpers::Transform &transform) = 0;
+      const GridHelpers::Transform &transform) const = 0;
 
-  virtual AutoPtr<GridDensityProvider> newGridDensityProvider(OccluderSource &source) = 0;
+  virtual AutoPtr<GridDensityProvider> newGridDensityProvider(OccluderSource &source) const = 0;
 
   virtual ~GridDensityProviderFactory() {}
 

@@ -181,16 +181,16 @@ static void draw_ticks(const float start_factor,
     tick_rect.ymax = line_start[1] + (tick_height / 2);
 
     if (tick_percentage < 0 || tick_percentage > 100) {
-      ui::draw_roundbox_3ub_alpha(&tick_rect, true, 1, color_overshoot, 255);
+      ui::draw_roundbox_3ub_alpha(tick_rect, true, 1, color_overshoot, 255);
     }
     else {
-      ui::draw_roundbox_3ub_alpha(&tick_rect, true, 1, color_line, 255);
+      ui::draw_roundbox_3ub_alpha(tick_rect, true, 1, color_line, 255);
     }
     tick_percentage += tick_increment;
   }
 }
 
-static void draw_main_line(const rctf *main_line_rect,
+static void draw_main_line(const rctf &main_line_rect,
                            const float factor,
                            const bool overshoot,
                            const uint8_t color_overshoot[4],
@@ -198,36 +198,36 @@ static void draw_main_line(const rctf *main_line_rect,
 {
   if (overshoot) {
     /* In overshoot mode, draw the 0-100% range differently to provide a visual reference. */
-    const float line_zero_percent = main_line_rect->xmin -
+    const float line_zero_percent = main_line_rect.xmin -
                                     ((factor - 0.5f - OVERSHOOT_RANGE_DELTA) *
                                      SLIDE_PIXEL_DISTANCE);
 
     const float clamped_line_zero_percent = clamp_f(
-        line_zero_percent, main_line_rect->xmin, main_line_rect->xmax);
+        line_zero_percent, main_line_rect.xmin, main_line_rect.xmax);
     const float clamped_line_hundred_percent = clamp_f(
-        line_zero_percent + SLIDE_PIXEL_DISTANCE, main_line_rect->xmin, main_line_rect->xmax);
+        line_zero_percent + SLIDE_PIXEL_DISTANCE, main_line_rect.xmin, main_line_rect.xmax);
 
     rctf left_overshoot_line_rect{};
-    left_overshoot_line_rect.xmin = main_line_rect->xmin;
+    left_overshoot_line_rect.xmin = main_line_rect.xmin;
     left_overshoot_line_rect.xmax = clamped_line_zero_percent;
-    left_overshoot_line_rect.ymin = main_line_rect->ymin;
-    left_overshoot_line_rect.ymax = main_line_rect->ymax;
+    left_overshoot_line_rect.ymin = main_line_rect.ymin;
+    left_overshoot_line_rect.ymax = main_line_rect.ymax;
 
     rctf right_overshoot_line_rect{};
     right_overshoot_line_rect.xmin = clamped_line_hundred_percent;
-    right_overshoot_line_rect.xmax = main_line_rect->xmax;
-    right_overshoot_line_rect.ymin = main_line_rect->ymin;
-    right_overshoot_line_rect.ymax = main_line_rect->ymax;
+    right_overshoot_line_rect.xmax = main_line_rect.xmax;
+    right_overshoot_line_rect.ymin = main_line_rect.ymin;
+    right_overshoot_line_rect.ymax = main_line_rect.ymax;
 
-    ui::draw_roundbox_3ub_alpha(&left_overshoot_line_rect, true, 0, color_overshoot, 255);
-    ui::draw_roundbox_3ub_alpha(&right_overshoot_line_rect, true, 0, color_overshoot, 255);
+    ui::draw_roundbox_3ub_alpha(left_overshoot_line_rect, true, 0, color_overshoot, 255);
+    ui::draw_roundbox_3ub_alpha(right_overshoot_line_rect, true, 0, color_overshoot, 255);
 
     rctf non_overshoot_line_rect{};
     non_overshoot_line_rect.xmin = clamped_line_zero_percent;
     non_overshoot_line_rect.xmax = clamped_line_hundred_percent;
-    non_overshoot_line_rect.ymin = main_line_rect->ymin;
-    non_overshoot_line_rect.ymax = main_line_rect->ymax;
-    ui::draw_roundbox_3ub_alpha(&non_overshoot_line_rect, true, 0, color_line, 255);
+    non_overshoot_line_rect.ymin = main_line_rect.ymin;
+    non_overshoot_line_rect.ymax = main_line_rect.ymax;
+    ui::draw_roundbox_3ub_alpha(non_overshoot_line_rect, true, 0, color_line, 255);
   }
   else {
     ui::draw_roundbox_3ub_alpha(main_line_rect, true, 0, color_line, 255);
@@ -235,7 +235,7 @@ static void draw_main_line(const rctf *main_line_rect,
 }
 
 static void draw_backdrop(const int fontid,
-                          const rctf *main_line_rect,
+                          const rctf &main_line_rect,
                           const uint8_t color_bg[4],
                           const short region_y_size,
                           const float base_tick_height,
@@ -258,12 +258,12 @@ static void draw_backdrop(const int fontid,
   const float pad[2] = {(region_y_size - base_tick_height) / 2 + 12.0f * UI_SCALE_FAC,
                         3.0f * UI_SCALE_FAC};
   rctf backdrop_rect{};
-  backdrop_rect.xmin = main_line_rect->xmin - property_name_pixel_size[0] - pad[0];
-  backdrop_rect.xmax = main_line_rect->xmax + percent_string_pixel_size[0] + pad[0];
+  backdrop_rect.xmin = main_line_rect.xmin - property_name_pixel_size[0] - pad[0];
+  backdrop_rect.xmax = main_line_rect.xmax + percent_string_pixel_size[0] + pad[0];
   backdrop_rect.ymin = pad[1];
   backdrop_rect.ymax = region_y_size - pad[1];
   ui::draw_roundbox_corner_set(ui::CNR_ALL);
-  ui::draw_roundbox_3ub_alpha(&backdrop_rect, true, 4.0f, color_bg, color_bg[3]);
+  ui::draw_roundbox_3ub_alpha(backdrop_rect, true, 4.0f, color_bg, color_bg[3]);
 }
 
 /**
@@ -271,10 +271,10 @@ static void draw_backdrop(const int fontid,
  */
 static void slider_draw(const bContext * /*C*/, ARegion *region, void *arg)
 {
-  tSlider *slider = static_cast<tSlider *>(arg);
+  const tSlider &slider = *static_cast<tSlider *>(arg);
 
   /* Only draw in region from which the Operator was started. */
-  if (region != slider->region_header) {
+  if (region != slider.region_header) {
     return;
   }
 
@@ -297,9 +297,9 @@ static void slider_draw(const bContext * /*C*/, ARegion *region, void *arg)
   color_bg[3] = 160;
 
   /* Get the default font. */
-  const uiStyle *style = ui::style_get();
-  const uiFontStyle *fstyle = &style->widget;
-  const int fontid = fstyle->uifont_id;
+  const uiStyle &style = *ui::style_get();
+  const uiFontStyle &fstyle = style.widget;
+  const int fontid = fstyle.uifont_id;
   BLF_color3ubv(fontid, color_text);
   BLF_rotation(fontid, 0.0f);
 
@@ -315,29 +315,29 @@ static void slider_draw(const bContext * /*C*/, ARegion *region, void *arg)
 
   float line_start_factor = 0;
   int handle_pos_x;
-  if (slider->overshoot) {
+  if (slider.overshoot) {
     main_line_rect.xmin = main_line_rect.xmin - SLIDE_PIXEL_DISTANCE * OVERSHOOT_RANGE_DELTA;
     main_line_rect.xmax = main_line_rect.xmax + SLIDE_PIXEL_DISTANCE * OVERSHOOT_RANGE_DELTA;
-    line_start_factor = slider->factor - 0.5f - OVERSHOOT_RANGE_DELTA;
+    line_start_factor = slider.factor - 0.5f - OVERSHOOT_RANGE_DELTA;
     handle_pos_x = region->winx / 2;
   }
   else {
-    const float total_range = slider->factor_bounds[1] - slider->factor_bounds[0];
+    const float total_range = slider.factor_bounds[1] - slider.factor_bounds[0];
     /* 0-1 value of the representing the position of the slider in the allowed range. */
-    const float range_factor = (slider->factor - slider->factor_bounds[0]) / total_range;
+    const float range_factor = (slider.factor - slider.factor_bounds[0]) / total_range;
     handle_pos_x = main_line_rect.xmin + SLIDE_PIXEL_DISTANCE * range_factor;
   }
 
   draw_backdrop(fontid,
-                &main_line_rect,
+                main_line_rect,
                 color_bg,
-                slider->region_header->winy,
+                slider.region_header->winy,
                 base_tick_height,
-                slider->property_label);
+                slider.property_label);
 
-  draw_main_line(&main_line_rect, slider->factor, slider->overshoot, color_overshoot, color_line);
+  draw_main_line(main_line_rect, slider.factor, slider.overshoot, color_overshoot, color_line);
 
-  const float factor_range = slider->overshoot ? 1 + OVERSHOOT_RANGE_DELTA * 2 : 1;
+  const float factor_range = slider.overshoot ? 1 + OVERSHOOT_RANGE_DELTA * 2 : 1;
   const float line_start_position[2] = {main_line_rect.xmin, line_y};
   draw_ticks(line_start_factor,
              line_start_factor + factor_range,
@@ -349,11 +349,11 @@ static void slider_draw(const bContext * /*C*/, ARegion *region, void *arg)
 
   /* Draw triangles at the ends of the line in overshoot mode to indicate direction of 0-100%
    * range. */
-  if (slider->overshoot) {
-    if (slider->factor > 1 + OVERSHOOT_RANGE_DELTA + 0.5) {
+  if (slider.overshoot) {
+    if (slider.factor > 1 + OVERSHOOT_RANGE_DELTA + 0.5) {
       draw_overshoot_triangle(color_line, false, main_line_rect.xmin, line_y);
     }
-    if (slider->factor < 0 - OVERSHOOT_RANGE_DELTA - 0.5) {
+    if (slider.factor < 0 - OVERSHOOT_RANGE_DELTA - 0.5) {
       draw_overshoot_triangle(color_line, true, main_line_rect.xmax, line_y);
     }
   }
@@ -365,15 +365,15 @@ static void slider_draw(const bContext * /*C*/, ARegion *region, void *arg)
   handle_rect.ymin = line_y - (base_tick_height / 2);
   handle_rect.ymax = line_y + (base_tick_height / 2);
 
-  ui::draw_roundbox_3ub_alpha(&handle_rect, true, 1, color_handle, 255);
+  ui::draw_roundbox_3ub_alpha(handle_rect, true, 1, color_handle, 255);
 
   char factor_string[256];
-  switch (slider->slider_mode) {
+  switch (slider.slider_mode) {
     case SLIDER_MODE_PERCENT:
-      SNPRINTF_UTF8(factor_string, "%.0f %s", slider->factor * 100, slider->unit_string);
+      SNPRINTF_UTF8(factor_string, "%.0f %s", slider.factor * 100, slider.unit_string);
       break;
     case SLIDER_MODE_FLOAT:
-      SNPRINTF_UTF8(factor_string, "%.1f %s", slider->factor, slider->unit_string);
+      SNPRINTF_UTF8(factor_string, "%.1f %s", slider.factor, slider.unit_string);
       break;
   }
 
@@ -391,122 +391,122 @@ static void slider_draw(const bContext * /*C*/, ARegion *region, void *arg)
       fontid, factor_string_pos_x, (region->winy / 2) - factor_string_pixel_size[1] / 2, 0.0f);
   BLF_draw(fontid, factor_string, sizeof(factor_string));
 
-  if (!slider->property_label.empty()) {
+  if (!slider.property_label.empty()) {
     float property_name_pixel_size[2];
     BLF_width_and_height(fontid,
-                         slider->property_label.c_str(),
-                         slider->property_label.length(),
+                         slider.property_label.c_str(),
+                         slider.property_label.length(),
                          &property_name_pixel_size[0],
                          &property_name_pixel_size[1]);
     BLF_position(fontid,
                  main_line_rect.xmin - text_padding - property_name_pixel_size[0],
                  (region->winy / 2) - property_name_pixel_size[1] / 2,
                  0.0f);
-    BLF_draw(fontid, slider->property_label.c_str(), slider->property_label.length());
+    BLF_draw(fontid, slider.property_label.c_str(), slider.property_label.length());
   }
 }
 
-static void slider_update_factor(tSlider *slider, const wmEvent *event)
+static void slider_update_factor(tSlider &slider, const wmEvent &event)
 {
   /* Normalize so no matter the factor bounds, the mouse distance traveled from min to max is
    * constant. */
-  const float slider_range = slider->factor_bounds[1] - slider->factor_bounds[0];
-  const float factor_delta = (event->xy[0] - slider->last_cursor[0]) /
+  const float slider_range = slider.factor_bounds[1] - slider.factor_bounds[0];
+  const float factor_delta = (event.xy[0] - slider.last_cursor[0]) /
                              (SLIDE_PIXEL_DISTANCE / slider_range);
   /* Reduced factor delta in precision mode (shift held). */
-  slider->raw_factor += slider->precision ? (factor_delta / 8) : factor_delta;
-  slider->factor = slider->raw_factor;
-  copy_v2fl_v2i(slider->last_cursor, event->xy);
+  slider.raw_factor += slider.precision ? (factor_delta / 8) : factor_delta;
+  slider.factor = slider.raw_factor;
+  copy_v2fl_v2i(slider.last_cursor, event.xy);
 
-  if (slider->increments) {
-    slider->factor = round(slider->factor / slider->increment_step) * slider->increment_step;
+  if (slider.increments) {
+    slider.factor = round(slider.factor / slider.increment_step) * slider.increment_step;
   }
 
-  if (!slider->overshoot) {
-    slider->factor = clamp_f(slider->factor, slider->factor_bounds[0], slider->factor_bounds[1]);
+  if (!slider.overshoot) {
+    slider.factor = clamp_f(slider.factor, slider.factor_bounds[0], slider.factor_bounds[1]);
   }
   else {
-    if (!slider->allow_overshoot_lower) {
-      slider->factor = max_ff(slider->factor, slider->factor_bounds[0]);
+    if (!slider.allow_overshoot_lower) {
+      slider.factor = max_ff(slider.factor, slider.factor_bounds[0]);
     }
-    if (!slider->allow_overshoot_upper) {
-      slider->factor = min_ff(slider->factor, slider->factor_bounds[1]);
+    if (!slider.allow_overshoot_upper) {
+      slider.factor = min_ff(slider.factor, slider.factor_bounds[1]);
     }
   }
 }
 
-tSlider *ED_slider_create(bContext *C)
+tSlider &ED_slider_create(const bContext &C)
 {
-  tSlider *slider = MEM_new<tSlider>(__func__);
-  slider->scene = CTX_data_scene(C);
-  slider->area = CTX_wm_area(C);
-  slider->region_header = CTX_wm_region(C);
+  tSlider &slider = *MEM_new<tSlider>(__func__);
+  slider.scene = CTX_data_scene(&C);
+  slider.area = CTX_wm_area(C);
+  slider.region_header = CTX_wm_region(C);
 
   /* Default is true, caller needs to manually set to false. */
-  slider->allow_overshoot_lower = true;
-  slider->allow_overshoot_upper = true;
-  slider->allow_increments = true;
+  slider.allow_overshoot_lower = true;
+  slider.allow_overshoot_upper = true;
+  slider.allow_increments = true;
 
-  slider->factor_bounds[0] = 0;
-  slider->factor_bounds[1] = 1;
+  slider.factor_bounds[0] = 0;
+  slider.factor_bounds[1] = 1;
 
-  slider->unit_string[0] = '%';
+  slider.unit_string[0] = '%';
 
-  slider->slider_mode = SLIDER_MODE_PERCENT;
+  slider.slider_mode = SLIDER_MODE_PERCENT;
 
   /* Set initial factor. */
-  slider->raw_factor = 0.5f;
-  slider->factor = 0.5;
+  slider.raw_factor = 0.5f;
+  slider.factor = 0.5;
 
-  slider->increment_step = 0.1f;
+  slider.increment_step = 0.1f;
 
   /* Add draw callback. Always in header. */
-  if (slider->area) {
-    for (ARegion &region : slider->area->regionbase) {
+  if (slider.area) {
+    for (ARegion &region : slider.area->regionbase) {
       /* Keep logic in sync with ED_area_status_text. */
       if (region.regiontype == RGN_TYPE_HEADER && region.runtime->visible) {
-        slider->region_header = &region;
+        slider.region_header = &region;
         /* Hide the area menu bar contents, as the slider will be drawn on top. Only for the header
          * since the tool header is already empty in the center.*/
-        ED_area_status_text(slider->area, "");
+        ED_area_status_text(slider.area, "");
       }
       else if (region.regiontype == RGN_TYPE_TOOL_HEADER && region.runtime->visible) {
-        slider->region_header = &region;
+        slider.region_header = &region;
         break;
       }
     }
-    if (slider->region_header && !G.background) {
-      slider->draw_handle = ED_region_draw_cb_activate(
-          slider->region_header->runtime->type, slider_draw, slider, REGION_DRAW_POST_PIXEL);
+    if (slider.region_header && !G.background) {
+      slider.draw_handle = ED_region_draw_cb_activate(
+          *slider.region_header->runtime->type, slider_draw, &slider, REGION_DRAW_POST_PIXEL);
     }
   }
 
   return slider;
 }
 
-void ED_slider_init(tSlider *slider, const wmEvent *event)
+void ED_slider_init(tSlider &slider, const wmEvent &event)
 {
-  copy_v2fl_v2i(slider->last_cursor, event->xy);
+  copy_v2fl_v2i(slider.last_cursor, event.xy);
 }
 
-bool ED_slider_modal(tSlider *slider, const wmEvent *event)
+bool ED_slider_modal(tSlider &slider, const wmEvent &event)
 {
   bool event_handled = true;
   /* Handle key presses. */
-  switch (event->type) {
+  switch (event.type) {
     case EVT_EKEY:
-      if (slider->allow_overshoot_lower || slider->allow_overshoot_upper) {
-        slider->overshoot = event->val == KM_PRESS ? !slider->overshoot : slider->overshoot;
+      if (slider.allow_overshoot_lower || slider.allow_overshoot_upper) {
+        slider.overshoot = event.val == KM_PRESS ? !slider.overshoot : slider.overshoot;
         slider_update_factor(slider, event);
       }
       break;
     case EVT_LEFTSHIFTKEY:
     case EVT_RIGHTSHIFTKEY:
-      slider->precision = event->val == KM_PRESS;
+      slider.precision = event.val == KM_PRESS;
       break;
     case EVT_LEFTCTRLKEY:
     case EVT_RIGHTCTRLKEY:
-      slider->increments = slider->allow_increments && event->val == KM_PRESS;
+      slider.increments = slider.allow_increments && event.val == KM_PRESS;
       break;
     case MOUSEMOVE:;
       /* Update factor. */
@@ -517,20 +517,20 @@ bool ED_slider_modal(tSlider *slider, const wmEvent *event)
       break;
   }
 
-  ED_region_tag_redraw(slider->region_header);
+  ED_region_tag_redraw(slider.region_header);
 
   return event_handled;
 }
 
-void ED_slider_status_string_get(const tSlider *slider, MutableCStr status_string)
+void ED_slider_status_string_get(const tSlider &slider, MutableCStr status_string)
 {
   /* 50 characters is enough to fit the individual setting strings. Extend if message is longer. */
   char overshoot_str[50];
   char precision_str[50];
   char increments_str[50];
 
-  if (slider->allow_overshoot_lower || slider->allow_overshoot_upper) {
-    if (slider->overshoot) {
+  if (slider.allow_overshoot_lower || slider.allow_overshoot_upper) {
+    if (slider.overshoot) {
       STRNCPY_UTF8(overshoot_str, IFACE_("[E] - Disable overshoot"));
     }
     else {
@@ -541,15 +541,15 @@ void ED_slider_status_string_get(const tSlider *slider, MutableCStr status_strin
     STRNCPY_UTF8(overshoot_str, IFACE_("Overshoot disabled"));
   }
 
-  if (slider->precision) {
+  if (slider.precision) {
     STRNCPY_UTF8(precision_str, IFACE_("[Shift] - Precision active"));
   }
   else {
     STRNCPY_UTF8(precision_str, IFACE_("Shift - Hold for precision"));
   }
 
-  if (slider->allow_increments) {
-    if (slider->increments) {
+  if (slider.allow_increments) {
+    if (slider.increments) {
       STRNCPY_UTF8(increments_str, IFACE_(" | [Ctrl] - Increments active"));
     }
     else {
@@ -563,46 +563,46 @@ void ED_slider_status_string_get(const tSlider *slider, MutableCStr status_strin
   SNPRINTF_UTF8(status_string, "%s | %s%s", overshoot_str, precision_str, increments_str);
 }
 
-void ED_slider_status_get(const tSlider *slider, WorkspaceStatus &status)
+void ED_slider_status_get(const tSlider &slider, WorkspaceStatus &status)
 {
-  if (slider->allow_overshoot_lower || slider->allow_overshoot_upper) {
-    status.item_bool(IFACE_("Overshoot"), slider->overshoot, ICON_EVENT_E);
+  if (slider.allow_overshoot_lower || slider.allow_overshoot_upper) {
+    status.item_bool(IFACE_("Overshoot"), slider.overshoot, ICON_EVENT_E);
   }
   else {
     status.item(IFACE_("Overshoot Disabled"), ICON_STATUS_INFO);
   }
 
-  status.item_bool(IFACE_("Precision"), slider->precision, ICON_EVENT_SHIFT);
+  status.item_bool(IFACE_("Precision"), slider.precision, ICON_EVENT_SHIFT);
 
-  if (slider->allow_increments) {
-    status.item_bool(IFACE_("Snap"), slider->increments, ICON_EVENT_CTRL);
+  if (slider.allow_increments) {
+    status.item_bool(IFACE_("Snap"), slider.increments, ICON_EVENT_CTRL);
   }
 }
 
-void ED_slider_destroy(bContext *C, tSlider *slider)
+void ED_slider_destroy(bContext *C, tSlider &slider)
 {
   /* Remove draw callback. */
-  if (slider->draw_handle) {
-    ED_region_draw_cb_exit(slider->region_header->runtime->type, slider->draw_handle);
+  if (slider.draw_handle) {
+    ED_region_draw_cb_exit(*slider.region_header->runtime->type, slider.draw_handle);
   }
-  ED_area_status_text(slider->area, nullptr);
+  ED_area_status_text(slider.area, nullptr);
   ED_workspace_status_text(C, nullptr);
-  MEM_delete(slider);
+  MEM_delete(&slider);
 }
 
 /* Setters & Getters */
 
-float ED_slider_factor_get(const tSlider *slider)
+float ED_slider_factor_get(const tSlider &slider)
 {
-  return slider->factor;
+  return slider.factor;
 }
 
-void ED_slider_factor_set(tSlider *slider, const float factor)
+void ED_slider_factor_set(tSlider &slider, const float factor)
 {
-  slider->raw_factor = factor;
-  slider->factor = factor;
-  if (!slider->overshoot) {
-    slider->factor = clamp_f(slider->factor, slider->factor_bounds[0], slider->factor_bounds[1]);
+  slider.raw_factor = factor;
+  slider.factor = factor;
+  if (!slider.overshoot) {
+    slider.factor = clamp_f(slider.factor, slider.factor_bounds[0], slider.factor_bounds[1]);
   }
 }
 
@@ -616,59 +616,59 @@ void ED_slider_increment_step_set(tSlider *slider, const float increment_step)
   slider->increment_step = increment_step;
 }
 
-void ED_slider_allow_overshoot_set(tSlider *slider, const bool lower, const bool upper)
+void ED_slider_allow_overshoot_set(tSlider &slider, const bool lower, const bool upper)
 {
-  slider->allow_overshoot_lower = lower;
-  slider->allow_overshoot_upper = upper;
+  slider.allow_overshoot_lower = lower;
+  slider.allow_overshoot_upper = upper;
 }
 
-bool ED_slider_allow_increments_get(const tSlider *slider)
+bool ED_slider_allow_increments_get(const tSlider &slider)
 {
-  return slider->allow_increments;
+  return slider.allow_increments;
 }
 
-void ED_slider_allow_increments_set(tSlider *slider, const bool value)
+void ED_slider_allow_increments_set(tSlider &slider, const bool value)
 {
-  slider->allow_increments = value;
+  slider.allow_increments = value;
 }
 
-void ED_slider_factor_bounds_set(tSlider *slider,
+void ED_slider_factor_bounds_set(tSlider &slider,
                                  float factor_bound_lower,
                                  float factor_bound_upper)
 {
-  slider->factor_bounds[0] = factor_bound_lower;
-  slider->factor_bounds[1] = factor_bound_upper;
+  slider.factor_bounds[0] = factor_bound_lower;
+  slider.factor_bounds[1] = factor_bound_upper;
 }
 
-void ED_slider_mode_set(tSlider *slider, SliderMode mode)
+void ED_slider_mode_set(tSlider &slider, SliderMode mode)
 {
-  slider->slider_mode = mode;
+  slider.slider_mode = mode;
 }
 
-SliderMode ED_slider_mode_get(const tSlider *slider)
+SliderMode ED_slider_mode_get(const tSlider &slider)
 {
-  return slider->slider_mode;
+  return slider.slider_mode;
 }
 
-void ED_slider_unit_set(tSlider *slider, const char *unit)
+void ED_slider_unit_set(tSlider &slider, const char *unit)
 {
-  STRNCPY_UTF8(slider->unit_string, unit);
+  STRNCPY_UTF8(slider.unit_string, unit);
 }
 
-void ED_slider_property_label_set(tSlider *slider, const char *property_label)
+void ED_slider_property_label_set(tSlider &slider, const char *property_label)
 {
-  slider->property_label.assign(property_label);
+  slider.property_label.assign(property_label);
 }
 
 /** \} */
 
 void ED_region_draw_mouse_line_cb(const bContext *C, ARegion *region, void *arg_info)
 {
-  wmWindow *win = CTX_wm_window(C);
+  const wmWindow &win = *CTX_wm_window(*C);
   const float *mval_src = static_cast<float *>(arg_info);
   const float mval_dst[2] = {
-      float(win->runtime->eventstate->xy[0] - region->winrct.xmin),
-      float(win->runtime->eventstate->xy[1] - region->winrct.ymin),
+      float(win.runtime->eventstate->xy[0] - region->winrct.xmin),
+      float(win.runtime->eventstate->xy[1] - region->winrct.ymin),
   };
 
   const uint shdr_pos = GPU_vertformat_attr_add(
@@ -710,9 +710,9 @@ static const char *meta_data_list[] = {
     "Scene",
 };
 
-BLI_INLINE bool metadata_is_valid(const ImBuf *ibuf, char *r_str, short index, int offset)
+BLI_INLINE bool metadata_is_valid(const ImBuf &ibuf, char *r_str, short index, int offset)
 {
-  return (IMB_metadata_get_field(ibuf->metadata(),
+  return (IMB_metadata_get_field(ibuf.metadata(),
                                  meta_data_list[index],
                                  MutableCStr(r_str + offset, MAX_METADATA_STR - offset)) &&
           r_str[0]);
@@ -746,15 +746,15 @@ static void metadata_custom_draw_fields(const char *field, const char *value, vo
   if (!metadata_is_custom_drawable(field)) {
     return;
   }
-  MetadataCustomDrawContext *ctx = static_cast<MetadataCustomDrawContext *>(ctx_v);
+  MetadataCustomDrawContext &ctx = *static_cast<MetadataCustomDrawContext *>(ctx_v);
   char temp_str[MAX_METADATA_STR];
   SNPRINTF_UTF8(temp_str, "%s: %s", field, value);
-  BLF_position(ctx->fontid, ctx->xmin, ctx->ymin + ctx->current_y, 0.0f);
-  BLF_draw(ctx->fontid, temp_str, sizeof(temp_str));
-  ctx->current_y += ctx->vertical_offset;
+  BLF_position(ctx.fontid, ctx.xmin, ctx.ymin + ctx.current_y, 0.0f);
+  BLF_draw(ctx.fontid, temp_str, sizeof(temp_str));
+  ctx.current_y += ctx.vertical_offset;
 }
 
-static void metadata_draw_imbuf(const ImBuf *ibuf, const rctf *rect, int fontid, const bool is_top)
+static void metadata_draw_imbuf(const ImBuf &ibuf, const rctf &rect, int fontid, const bool is_top)
 {
   char temp_str[MAX_METADATA_STR];
   int ofs_y = 0;
@@ -764,10 +764,10 @@ static void metadata_draw_imbuf(const ImBuf *ibuf, const rctf *rect, int fontid,
 
   /* values taking margins into account */
   const float descender = BLF_descender(fontid);
-  const float xmin = (rect->xmin + margin);
-  const float xmax = (rect->xmax - margin);
-  const float ymin = (rect->ymin + margin) - descender;
-  const float ymax = (rect->ymax - margin) - descender;
+  const float xmin = (rect.xmin + margin);
+  const float xmax = (rect.xmax - margin);
+  const float ymin = (rect.ymin + margin) - descender;
+  const float ymax = (rect.ymax - margin) - descender;
 
   if (is_top) {
     for (int i = 0; i < 4; i++) {
@@ -806,7 +806,7 @@ static void metadata_draw_imbuf(const ImBuf *ibuf, const rctf *rect, int fontid,
         if (metadata_is_valid(ibuf, temp_str, i + 1, len)) {
           ResultBLF info;
           BLF_enable(fontid, BLF_WORD_WRAP);
-          BLF_wordwrap(fontid, ibuf->x - (margin * 2));
+          BLF_wordwrap(fontid, ibuf.x - (margin * 2));
           BLF_position(fontid, xmin, ymax - vertical_offset - ofs_y, 0.0f);
           BLF_draw(fontid, temp_str, sizeof(temp_str), &info);
           BLF_wordwrap(fontid, 0);
@@ -856,11 +856,11 @@ static void metadata_custom_count_fields(const char *field, const char * /*value
   if (!metadata_is_custom_drawable(field)) {
     return;
   }
-  MetadataCustomCountContext *ctx = static_cast<MetadataCustomCountContext *>(ctx_v);
-  ctx->count++;
+  MetadataCustomCountContext &ctx = *static_cast<MetadataCustomCountContext *>(ctx_v);
+  ctx.count++;
 }
 
-static float metadata_box_height_get(const ImBuf *ibuf, int fontid, const bool is_top)
+static float metadata_box_height_get(const ImBuf &ibuf, int fontid, const bool is_top)
 {
   const float height = BLF_height_max(fontid);
   const float margin = (height / 8);
@@ -880,7 +880,7 @@ static float metadata_box_height_get(const ImBuf *ibuf, int fontid, const bool i
           } wrap;
 
           BLF_enable(fontid, BLF_WORD_WRAP);
-          BLF_wordwrap(fontid, ibuf->x - (margin * 2));
+          BLF_wordwrap(fontid, ibuf.x - (margin * 2));
           BLF_boundbox(fontid, str, sizeof(str), &wrap.rect, &wrap.info);
           BLF_wordwrap(fontid, 0);
           BLF_disable(fontid, BLF_WORD_WRAP);
@@ -982,26 +982,26 @@ void ED_region_overlay_info_text_draw(const int render_size_x,
 }
 
 void ED_region_render_region_draw(
-    int x, int y, const rcti *frame, float zoomx, float zoomy, float passepartout_alpha)
+    int x, int y, const rcti &frame, float zoomx, float zoomy, float passepartout_alpha)
 {
   GPU_matrix_push();
 
   /* Offset and zoom using GPU viewport. */
-  const auto frame_width = BLI_rcti_size_x(frame);
+  const auto frame_width = BLI_rcti_size_x(&frame);
   const auto frame_height = BLI_rcti_size_y(frame);
   GPU_matrix_translate_2f(x, y);
   GPU_matrix_scale_2f(zoomx, zoomy);
 
-  GPUVertFormat *format = immVertexFormat();
+  GPUVertFormat &format = immVertexFormat();
   uint pos = GPU_vertformat_attr_add(format, "pos", gpu::VertAttrType::SFLOAT_32_32);
 
   immBindBuiltinProgram(GPU_SHADER_3D_UNIFORM_COLOR);
   GPU_blend(GPU_BLEND_ALPHA);
 
-  const float x1 = frame->xmin - frame_width / 2;
-  const float x2 = frame->xmax - frame_width / 2;
-  const float y1 = frame->ymin - frame_height / 2;
-  const float y2 = frame->ymax - frame_height / 2;
+  const float x1 = frame.xmin - frame_width / 2;
+  const float x2 = frame.xmax - frame_width / 2;
+  const float y1 = frame.ymin - frame_height / 2;
+  const float y2 = frame.ymax - frame_height / 2;
 
   /* Darken the area outside the frame. */
   if (passepartout_alpha > 0) {
@@ -1030,11 +1030,11 @@ void ED_region_render_region_draw(
 }
 
 void ED_region_image_metadata_draw(
-    int x, int y, const ImBuf *ibuf, const rctf *frame, float zoomx, float zoomy)
+    int x, int y, const ImBuf &ibuf, const rctf &frame, float zoomx, float zoomy)
 {
-  const uiStyle *style = ui::style_get_dpi();
+  const uiStyle &style = *ui::style_get_dpi();
 
-  if (!ibuf->metadata()) {
+  if (!ibuf.metadata()) {
     return;
   }
 
@@ -1045,7 +1045,7 @@ void ED_region_image_metadata_draw(
   GPU_matrix_translate_2f(x, y);
   GPU_matrix_scale_2f(zoomx, zoomy);
 
-  BLF_size(blf_mono_font, style->widget.points * UI_SCALE_FAC);
+  BLF_size(blf_mono_font, style.widget.points * UI_SCALE_FAC);
 
   /* *** upper box*** */
 
@@ -1055,9 +1055,9 @@ void ED_region_image_metadata_draw(
   if (box_y) {
     /* set up rect */
     rctf rect;
-    BLI_rctf_init(&rect, frame->xmin, frame->xmax, frame->ymax, frame->ymax + box_y);
+    BLI_rctf_init(rect, frame.xmin, frame.xmax, frame.ymax, frame.ymax + box_y);
     /* draw top box */
-    GPUVertFormat *format = immVertexFormat();
+    GPUVertFormat &format = immVertexFormat();
     uint pos = GPU_vertformat_attr_add(format, "pos", gpu::VertAttrType::SFLOAT_32_32);
     immBindBuiltinProgram(GPU_SHADER_3D_UNIFORM_COLOR);
     immUniformThemeColorAlpha(TH_METADATA_BG, 1.0f);
@@ -1068,7 +1068,7 @@ void ED_region_image_metadata_draw(
     BLF_enable(blf_mono_font, BLF_CLIPPING);
 
     ui::theme::font_theme_color_set(blf_mono_font, TH_METADATA_TEXT);
-    metadata_draw_imbuf(ibuf, &rect, blf_mono_font, true);
+    metadata_draw_imbuf(ibuf, rect, blf_mono_font, true);
 
     BLF_disable(blf_mono_font, BLF_CLIPPING);
   }
@@ -1080,9 +1080,9 @@ void ED_region_image_metadata_draw(
   if (box_y) {
     /* set up box rect */
     rctf rect;
-    BLI_rctf_init(&rect, frame->xmin, frame->xmax, frame->ymin - box_y, frame->ymin);
+    BLI_rctf_init(rect, frame.xmin, frame.xmax, frame.ymin - box_y, frame.ymin);
     /* draw top box */
-    GPUVertFormat *format = immVertexFormat();
+    GPUVertFormat &format = immVertexFormat();
     uint pos = GPU_vertformat_attr_add(format, "pos", gpu::VertAttrType::SFLOAT_32_32);
     immBindBuiltinProgram(GPU_SHADER_3D_UNIFORM_COLOR);
     immUniformThemeColorAlpha(TH_METADATA_BG, 1.0f);
@@ -1093,7 +1093,7 @@ void ED_region_image_metadata_draw(
     BLF_enable(blf_mono_font, BLF_CLIPPING);
 
     ui::theme::font_theme_color_set(blf_mono_font, TH_METADATA_TEXT);
-    metadata_draw_imbuf(ibuf, &rect, blf_mono_font, false);
+    metadata_draw_imbuf(ibuf, rect, blf_mono_font, false);
 
     BLF_disable(blf_mono_font, BLF_CLIPPING);
   }
@@ -1188,7 +1188,7 @@ static void drawviewborder_triangle(uint shdr_pos, rctf rect, const bool golden,
 
 void ED_draw_composition_guides(uint shdr_pos,
                                 eCompositionGuideFlags flag,
-                                const rctf *rect,
+                                const rctf &rect,
                                 const float color[4])
 {
   immUniformColor4fv(color);
@@ -1196,16 +1196,16 @@ void ED_draw_composition_guides(uint shdr_pos,
   if (flag & COMPOSITION_GUIDES_CENTER) {
     float xmid, ymid;
 
-    xmid = rect->xmin + 0.5f * (rect->xmax - rect->xmin);
-    ymid = rect->ymin + 0.5f * (rect->ymax - rect->ymin);
+    xmid = rect.xmin + 0.5f * (rect.xmax - rect.xmin);
+    ymid = rect.ymin + 0.5f * (rect.ymax - rect.ymin);
 
     immBegin(GPU_PRIM_LINES, 4);
 
-    immVertex2f(shdr_pos, rect->xmin, ymid);
-    immVertex2f(shdr_pos, rect->xmax, ymid);
+    immVertex2f(shdr_pos, rect.xmin, ymid);
+    immVertex2f(shdr_pos, rect.xmax, ymid);
 
-    immVertex2f(shdr_pos, xmid, rect->ymin);
-    immVertex2f(shdr_pos, xmid, rect->ymax);
+    immVertex2f(shdr_pos, xmid, rect.ymin);
+    immVertex2f(shdr_pos, xmid, rect.ymax);
 
     immEnd();
   }
@@ -1213,37 +1213,37 @@ void ED_draw_composition_guides(uint shdr_pos,
   if (flag & COMPOSITION_GUIDES_CENTER_DIAG) {
     immBegin(GPU_PRIM_LINES, 4);
 
-    immVertex2f(shdr_pos, rect->xmin, rect->ymin);
-    immVertex2f(shdr_pos, rect->xmax, rect->ymax);
+    immVertex2f(shdr_pos, rect.xmin, rect.ymin);
+    immVertex2f(shdr_pos, rect.xmax, rect.ymax);
 
-    immVertex2f(shdr_pos, rect->xmin, rect->ymax);
-    immVertex2f(shdr_pos, rect->xmax, rect->ymin);
+    immVertex2f(shdr_pos, rect.xmin, rect.ymax);
+    immVertex2f(shdr_pos, rect.xmax, rect.ymin);
 
     immEnd();
   }
 
   if (flag & COMPOSITION_GUIDES_THIRDS) {
-    drawviewborder_grid3(shdr_pos, *rect, 1.0f / 3.0f);
+    drawviewborder_grid3(shdr_pos, rect, 1.0f / 3.0f);
   }
 
   if (flag & COMPOSITION_GUIDES_GOLDEN) {
-    drawviewborder_grid3(shdr_pos, *rect, 1.0f - M_GOLDEN_RATIO_CONJUGATE);
+    drawviewborder_grid3(shdr_pos, rect, 1.0f - M_GOLDEN_RATIO_CONJUGATE);
   }
 
   if (flag & COMPOSITION_GUIDES_GOLDEN_TRI_A) {
-    drawviewborder_triangle(shdr_pos, *rect, false, 'A');
+    drawviewborder_triangle(shdr_pos, rect, false, 'A');
   }
 
   if (flag & COMPOSITION_GUIDES_GOLDEN_TRI_B) {
-    drawviewborder_triangle(shdr_pos, *rect, false, 'B');
+    drawviewborder_triangle(shdr_pos, rect, false, 'B');
   }
 
   if (flag & COMPOSITION_GUIDES_HARMONY_TRI_A) {
-    drawviewborder_triangle(shdr_pos, *rect, true, 'A');
+    drawviewborder_triangle(shdr_pos, rect, true, 'A');
   }
 
   if (flag & COMPOSITION_GUIDES_HARMONY_TRI_B) {
-    drawviewborder_triangle(shdr_pos, *rect, true, 'B');
+    drawviewborder_triangle(shdr_pos, rect, true, 'B');
   }
 }
 

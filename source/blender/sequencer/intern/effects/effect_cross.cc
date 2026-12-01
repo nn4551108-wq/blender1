@@ -46,8 +46,8 @@ struct CrossEffectOp {
   float factor;
 };
 
-static SeqResult do_cross_effect(const RenderData *context,
-                                 SeqRenderState * /*state*/,
+static SeqResult do_cross_effect(const RenderData &context,
+                                 SeqRenderState & /*state*/,
                                  Strip * /*strip*/,
                                  float /*timeline_frame*/,
                                  float fac,
@@ -103,8 +103,8 @@ struct GammaCrossEffectOp {
   float factor;
 };
 
-static SeqResult do_gammacross_effect(const RenderData *context,
-                                      SeqRenderState * /*state*/,
+static SeqResult do_gammacross_effect(const RenderData &context,
+                                      SeqRenderState & /*state*/,
                                       Strip * /*strip*/,
                                       float /*timeline_frame*/,
                                       float fac,

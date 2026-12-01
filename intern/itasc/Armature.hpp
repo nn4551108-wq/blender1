@@ -28,14 +28,14 @@ public:
 	// specific limit constraint on joint
 	int addLimitConstraint(const std::string& segment_name, unsigned int dof, double _min, double _max);
 	double getMaxJointChange();
-	double getMaxEndEffectorChange();
+	double getMaxEndEffectorChange() const;
 	bool getSegment(const std::string& segment_name, const unsigned int q_size, const Joint* &p_joint, double &q_rest, double &q, const Frame* &p_tip);
-	bool getRelativeFrame(Frame& result, const std::string& segment_name, const std::string& base_name=m_root);
+	bool getRelativeFrame(Frame& result, const std::string& segment_name, const std::string& base_name=m_root) const;
 
 	virtual bool finalize();
 
 	virtual int addEndEffector(const std::string& name);
-	virtual const Frame& getPose(const unsigned int end_effector);
+	virtual const Frame& getPose(const unsigned int end_effector) const;
 	virtual bool updateJoint(const Timestamp& timestamp, JointLockCallback& callback);
     virtual void updateKinematics(const Timestamp& timestamp);
     virtual void pushCache(const Timestamp& timestamp);
@@ -43,9 +43,9 @@ public:
 	virtual bool setControlParameter(unsigned int constraintId, unsigned int valueId, ConstraintAction action, double value, double timestep=0.0);
 	virtual void initCache(Cache *_cache);
 	virtual bool setJointArray(const KDL::JntArray& joints);
-	virtual const KDL::JntArray& getJointArray();
+	virtual const KDL::JntArray& getJointArray() const;
 
-	virtual double getArmLength()
+	virtual double getArmLength() const
 	{
 		return m_armlength;
 	}

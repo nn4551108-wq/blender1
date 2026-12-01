@@ -69,7 +69,7 @@ optional<TokenException> SymbolClass::get_flat_members_recursive(const SymbolCla
                                                                  vector<MemberNode> &out_buffer)
 {
   /* Iterate through variables in their declaration order */
-  for (SymbolVariable *var : cls.non_static_variables_in_declaration_order()) {
+  for (const SymbolVariable *var : cls.non_static_variables_in_declaration_order()) {
     if (var->bit_offset != 0) {
       continue;
     }
@@ -124,7 +124,7 @@ void SymbolClass::ensure_size_and_align(NodeErrorHandler *err_handler, bool chec
   align = 1;
   is_std140_compatible = !this->has_inheritance();
   is_std430_compatible = !this->has_inheritance();
-  for (SymbolVariable *var : non_static_variables_in_declaration_order()) {
+  for (const SymbolVariable *var : non_static_variables_in_declaration_order()) {
     if (var->bit_offset != 0) {
       /* Aliased to the first member of the bitfield, which is the only one taking storage. */
       continue;

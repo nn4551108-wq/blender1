@@ -26,7 +26,7 @@ class NodeTreeLog;
 }
 
 void draw_geometry_nodes_modifier_ui(const bContext &C,
-                                     PointerRNA *modifier_ptr,
+                                     PointerRNA &modifier_ptr,
                                      ui::Layout &layout);
 
 void draw_geometry_nodes_operator_redo_ui(const bContext &C,

@@ -40,19 +40,19 @@ void VolumePass::sync(SceneResources &resources)
 void VolumePass::object_sync_volume(Manager &manager,
                                     SceneResources &resources,
                                     const SceneState &scene_state,
-                                    ObjectRef &ob_ref,
+                                    const ObjectRef &ob_ref,
                                     float3 color)
 {
-  Object *ob = ob_ref.object;
+  const Object &ob = *ob_ref.object;
   /* Create 3D textures. */
-  Volume &volume = DRW_object_get_data_for_drawing<Volume>(*ob);
-  BKE_volume_load(&volume, G.main);
-  const bke::VolumeGridData *volume_grid = BKE_volume_grid_active_get_for_read(&volume);
+  Volume &volume = DRW_object_get_data_for_drawing<Volume>(ob);
+  BKE_volume_load(volume, G.main);
+  const bke::VolumeGridData *volume_grid = BKE_volume_grid_active_get_for_read(volume);
   if (volume_grid == nullptr) {
     return;
   }
 
-  DRWVolumeGrid *grid = DRW_volume_batch_cache_get_grid(&volume, volume_grid);
+  DRWVolumeGrid *grid = DRW_volume_batch_cache_get_grid(volume, *volume_grid);
   if (grid == nullptr) {
     return;
   }
@@ -69,7 +69,7 @@ void VolumePass::object_sync_volume(Manager &manager,
   sub_ps.push_constant("do_depth_test", scene_state.shading.type >= OB_SOLID);
 
   const float density_fac = volume.display.density *
-                            BKE_volume_density_scale(&volume, ob->object_to_world().ptr());
+                            BKE_volume_density_scale(volume, ob.object_to_world().ptr());
 
   sub_ps.bind_texture("depth_buffer", &resources.depth_tx);
   sub_ps.bind_texture("stencil_tx", &stencil_tx_);
@@ -86,11 +86,11 @@ void VolumePass::object_sync_volume(Manager &manager,
         manager, resources, sub_ps, ob_ref, volume.display.slice_axis, volume.display.slice_depth);
   }
   else {
-    float4x4 texture_to_world = ob->object_to_world() * float4x4(grid->texture_to_object);
+    float4x4 texture_to_world = ob.object_to_world() * float4x4(grid->texture_to_object);
     float3 world_size = math::to_scale(texture_to_world);
 
     int3 resolution;
-    GPU_texture_get_mipmap_size(grid->texture, 0, resolution);
+    GPU_texture_get_mipmap_size(*grid->texture, 0, resolution);
     float3 slice_count = float3(resolution) * 5.0f;
 
     draw_volume_ps(
@@ -101,13 +101,13 @@ void VolumePass::object_sync_volume(Manager &manager,
 void VolumePass::object_sync_modifier(Manager &manager,
                                       SceneResources &resources,
                                       const SceneState &scene_state,
-                                      ObjectRef &ob_ref,
-                                      ModifierData *md)
+                                      const ObjectRef &ob_ref,
+                                      ModifierData &md)
 {
-  Object *ob = ob_ref.object;
+  const Object *ob = ob_ref.object;
 
-  FluidModifierData *modifier = reinterpret_cast<FluidModifierData *>(md);
-  FluidDomainSettings &settings = *modifier->domain;
+  FluidModifierData &modifier = reinterpret_cast<FluidModifierData &>(md);
+  FluidDomainSettings &settings = *modifier.domain;
 
   if (!settings.fluid) {
     return;
@@ -193,7 +193,7 @@ void VolumePass::object_sync_modifier(Manager &manager,
   }
   else {
     float3 world_size;
-    BKE_object_dimensions_get(ob, world_size);
+    BKE_object_dimensions_get(*ob, world_size);
 
     float3 slice_count = float3(settings.res) * std::max(0.001f, settings.slice_per_voxel);
 
@@ -218,9 +218,9 @@ void VolumePass::draw(Manager &manager, View &view, SceneResources &resources)
 void VolumePass::draw_slice_ps(Manager &manager,
                                SceneResources &resources,
                                PassSortable::Sub &ps,
-                               ObjectRef &ob_ref,
+                               const ObjectRef &ob_ref,
                                int slice_axis_enum,
-                               float slice_depth)
+                               float slice_depth) const
 {
   float4x4 view_mat_inv = draw::View::default_get().viewinv();
 
@@ -229,7 +229,7 @@ void VolumePass::draw_slice_ps(Manager &manager,
                        slice_axis_enum - 1;
 
   float3 dimensions;
-  BKE_object_dimensions_get(ob_ref.object, dimensions);
+  BKE_object_dimensions_get(*ob_ref.object, dimensions);
   /* 0.05f to achieve somewhat the same opacity as the full view. */
   float step_length = std::max(1e-16f, dimensions[axis] * 0.05f);
 
@@ -244,13 +244,13 @@ void VolumePass::draw_slice_ps(Manager &manager,
 void VolumePass::draw_volume_ps(Manager &manager,
                                 SceneResources &resources,
                                 PassSortable::Sub &ps,
-                                ObjectRef &ob_ref,
+                                const ObjectRef &ob_ref,
                                 int taa_sample,
                                 float3 slice_count,
-                                float3 world_size)
+                                float3 world_size) const
 {
   double noise_offset;
-  BLI_halton_1d(3, 0.0, taa_sample, &noise_offset);
+  BLI_halton_1d(3, 0.0, taa_sample, noise_offset);
 
   int max_slice = std::max({UNPACK3(slice_count)});
   float step_length = math::length((1.0f / slice_count) * world_size);

@@ -55,7 +55,7 @@ BlenderSession::BlenderSession(blender::RenderEngine &b_engine,
       b_engine(b_engine),
       b_userpref(b_userpref),
       b_data(&b_data),
-      b_render(RE_engine_get_render_data(b_engine.re)),
+      b_render(&RE_engine_get_render_data(*b_engine.re)),
       b_depsgraph(nullptr),
       b_scene(nullptr),
       b_screen(nullptr),
@@ -182,7 +182,7 @@ void BlenderSession::reset_session(blender::Main &b_data, blender::Depsgraph &b_
     this->b_render = &b_scene->r;
   }
   else {
-    this->b_render = RE_engine_get_render_data(b_engine.re);
+    this->b_render = &RE_engine_get_render_data(*b_engine.re);
     width = render_resolution_x(*b_render);
     height = render_resolution_y(*b_render);
   }
@@ -288,7 +288,7 @@ void BlenderSession::stamp_view_layer_metadata(const Scene &scene, const string 
 
   /* Configured number of samples for the view layer. */
   BKE_render_result_stamp_data(
-      b_rr, (prefix + "samples").c_str(), to_string(session->params.samples).c_str());
+      *b_rr, (prefix + "samples").c_str(), to_string(session->params.samples).c_str());
 
   /* Store ranged samples information. */
   /* TODO(sergey): Need to bring this information back. */
@@ -322,12 +322,13 @@ void BlenderSession::stamp_view_layer_metadata(const Scene &scene, const string 
   double total_time;
   double render_time;
   session->progress.get_time(total_time, render_time);
-  BKE_render_result_stamp_data(
-      b_rr, (prefix + "total_time").c_str(), time_human_readable_from_seconds(total_time).c_str());
-  BKE_render_result_stamp_data(b_rr,
+  BKE_render_result_stamp_data(*b_rr,
+                               (prefix + "total_time").c_str(),
+                               time_human_readable_from_seconds(total_time).c_str());
+  BKE_render_result_stamp_data(*b_rr,
                                (prefix + "render_time").c_str(),
                                time_human_readable_from_seconds(render_time).c_str());
-  BKE_render_result_stamp_data(b_rr,
+  BKE_render_result_stamp_data(*b_rr,
                                (prefix + "synchronization_time").c_str(),
                                time_human_readable_from_seconds(total_time - render_time).c_str());
 }

@@ -69,7 +69,7 @@ static std::array<IndexMask, 3> transverts_curves_selection(const bke::CurvesGeo
 }
 
 void transverts_from_curves_positions_create(bke::CurvesGeometry &curves,
-                                             TransVertStore *tvs,
+                                             TransVertStore &tvs,
                                              const bool skip_handles)
 {
   IndexMaskMemory memory;
@@ -78,15 +78,15 @@ void transverts_from_curves_positions_create(bke::CurvesGeometry &curves,
   if (size == 0) {
     return;
   }
-  tvs->transverts = MEM_new_array_zeroed<TransVert>(size, __func__);
-  tvs->transverts_tot = size;
+  tvs.transverts = MEM_new_array_zeroed<TransVert>(size, __func__);
+  tvs.transverts_tot = size;
 
   int offset = 0;
   const Vector<MutableSpan<float3>> positions = ed::curves::get_curves_positions_for_write(curves);
   for (const int attribute_i : positions.index_range()) {
     selection[attribute_i].foreach_index(
         [&](const int64_t i, const int64_t pos) {
-          TransVert &tv = tvs->transverts[pos + offset];
+          TransVert &tv = tvs.transverts[pos + offset];
           tv.loc = positions[attribute_i][i];
           tv.flag = SELECT;
           copy_v3_v3(tv.oldloc, tv.loc);
@@ -98,19 +98,19 @@ void transverts_from_curves_positions_create(bke::CurvesGeometry &curves,
 }
 
 void transverts_update_curves(bke::CurvesGeometry &curves,
-                              const TransVertStore *tvs,
+                              const TransVertStore &tvs,
                               const bool skip_handles)
 {
   IndexMaskMemory memory;
   std::array<IndexMask, 3> selection = transverts_curves_selection(curves, skip_handles, memory);
   const int size = selection[0].size() + selection[1].size() + selection[2].size();
-  if (size == 0 || size != tvs->transverts_tot) {
+  if (size == 0 || size != tvs.transverts_tot) {
     return;
   }
 
   int offset = 0;
   const Vector<MutableSpan<float3>> positions = ed::curves::get_curves_positions_for_write(curves);
-  const Span<TransVert> all_transverts = {tvs->transverts, tvs->transverts_tot};
+  const Span<TransVert> all_transverts = {tvs.transverts, tvs.transverts_tot};
   for (const int attribute_i : positions.index_range()) {
     const Span<TransVert> transverts = all_transverts.slice_safe(offset,
                                                                  selection[attribute_i].size());
@@ -128,9 +128,9 @@ void transverts_update_curves(bke::CurvesGeometry &curves,
   curves.calculate_bezier_auto_handles();
 }
 
-float (*point_normals_array_create(const Curves *curves_id))[3]
+float (*point_normals_array_create(const Curves &curves_id))[3]
 {
-  const bke::CurvesGeometry &curves = curves_id->geometry.wrap();
+  const bke::CurvesGeometry &curves = curves_id.geometry.wrap();
   const int size = curves.points_num();
   float3 *data = MEM_new_array_uninitialized<float3>(size, __func__);
   bke::curves_normals_point_domain_calc(curves, {data, size});

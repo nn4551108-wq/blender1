@@ -31,7 +31,7 @@ static void node_declare(NodeDeclarationBuilder &b)
 
 static void node_geo_exec(GeoNodeExecParams params)
 {
-  Material *material = params.extract_input<Material *>("Material"_ustr);
+  const Material *material = params.extract_input<Material *>("Material"_ustr);
 
   if (material == nullptr) {
     params.set_default_remaining_outputs();
@@ -59,7 +59,7 @@ static void node_register()
 {
   static bke::bNodeType ntype;
 
-  geo_node_type_base(&ntype, "GeometryNodeGreasePencilMaterialInfo"_ustr);
+  geo_node_type_base(ntype, "GeometryNodeGreasePencilMaterialInfo"_ustr);
   ntype.ui_name = "Grease Pencil Material Info";
   ntype.ui_description = "Retrieve information from a Grease Pencil material";
   ntype.nclass = NODE_CLASS_INPUT;

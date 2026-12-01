@@ -158,42 +158,43 @@ class SourceProcessor {
 
   /** Remove single and multi-line comments to avoid this complexity during parsing. */
   std::string remove_comments(const std::string &str);
-  void remove_comments(Parser &parser);
+  void remove_comments(Parser &parser) const;
   /* Lower preprocessor directives containing `GPU_SHADER`.
    * Avoid processing code that is not destined to be shader code and could contain unsupported
    * syntax. */
   std::string disabled_code_mutation(const std::string &str);
   void disabled_code_mutation(Parser &parser, bool new_bsl_compiler = false);
   /* Remove trailing white spaces. */
-  template<typename ParserT> void cleanup_whitespace(ParserT &parser, bool do_leading = false);
+  template<typename ParserT>
+  void cleanup_whitespace(ParserT &parser, bool do_leading = false) const;
   /* Successive mutations can introduce a lot of unneeded line directives. */
-  void cleanup_line_directives(Parser &parser);
+  void cleanup_line_directives(Parser &parser) const;
   /* Successive mutations can introduce a lot of unneeded blank lines. */
-  void cleanup_empty_lines(Parser &parser);
+  void cleanup_empty_lines(Parser &parser) const;
 
   /* --- Parsing --- */
 
   /* Parse defines in order to output them with the create infos.
    * This allow the create infos to use shared defines values. */
-  void parse_defines(Parser &parser);
+  void parse_defines(const Parser &parser);
   /* Populates metadata::symbol_table by scanning all namespaces.
    * Does not parse global symbols. */
-  void parse_local_symbols(Parser &parser);
+  void parse_local_symbols(const Parser &parser);
   /* Legacy create info parsing and removing. */
   void parse_legacy_create_info(Parser &parser);
   /* Populates metadata::dependencies by scanning include directives. */
   void parse_includes(Parser &parser);
   /* Parse special pragma. */
-  void parse_pragma_runtime_generated(Parser &parser);
+  void parse_pragma_runtime_generated(const Parser &parser);
   /** Populate metadata::functions for runtime node-tree compilation. */
-  void parse_library_functions(Parser &parser);
-  void parse_library_functions_ast(Parser &parser);
+  void parse_library_functions(const Parser &parser);
+  void parse_library_functions_ast(const Parser &parser);
   /* Populate metadata::builtins by scanning source for keywords. Can trigger false positive.
    * This is mostly legacy path as most builtin should be explicitly defined inside the BSL entry
    * points. */
   void parse_builtins(const std::string &str, const std::string &filename, bool pure_glsl = false);
   void parse_builtins(Parser &parser, const std::string &filename);
-  void parse_draw_debug(Parser &parser, const std::string &filename);
+  void parse_draw_debug(const Parser &parser, const std::string &filename);
 
   /* Legacy shared variable support. */
   std::string threadgroup_variables_parse_and_remove(const std::string &str);
@@ -206,41 +207,41 @@ class SourceProcessor {
   /* --- Linting --- */
 
   /* Make sure `if`, `else`, `for` statements are followed by braces. */
-  void lint_unbraced_statements(Parser &parser);
+  void lint_unbraced_statements(const Parser &parser);
   /* Lint for BSL reserved tokens. */
-  void lint_reserved_tokens(Parser &parser);
+  void lint_reserved_tokens(const Parser &parser);
   /* Lint for valid BSL attributes. */
   void lint_attributes(Parser &parser);
-  void lint_attributes_ast(Parser &parser);
+  void lint_attributes_ast(const Parser &parser);
   /* Assume formatted source with our code style. Cannot be applied to python shaders. */
-  void lint_global_scope_constants(Parser &parser);
-  void lint_global_scope_constants_ast(Parser &parser);
+  void lint_global_scope_constants(const Parser &parser);
+  void lint_global_scope_constants_ast(const Parser &parser);
   /* Search for constructor definition in active code. These are not supported. */
-  void lint_constructors(Parser &parser);
+  void lint_constructors(const Parser &parser);
   /* Forward declaration of types are not supported and makes no sense in a shader program where
    * there is no pointers. */
-  void lint_forward_declared_structs(Parser &parser);
+  void lint_forward_declared_structs(const Parser &parser);
 
   /* --- Lowering --- */
 
   /* Remove `maybe_unused` attribute. */
-  void lower_noop_attributes(Parser &parser);
+  void lower_noop_attributes(Parser &parser) const;
   /* Lower parameters that have no name (invalid in GLSL). */
-  void lower_namesless_parameters(Parser &parser);
-  void lower_namesless_parameters_ast(Parser &parser);
+  void lower_namesless_parameters(Parser &parser) const;
+  void lower_namesless_parameters_ast(Parser &parser) const;
   /**
    * Given our code-style, we don't need the disambiguation.
    * Example: `x.template foo<int>()` > `x.foo<int>()`
    */
-  void lower_template_dependent_names(Parser &parser);
+  void lower_template_dependent_names(Parser &parser) const;
   /* Lower template definition and instantiation by doing simple copy paste + argument
    * substitution. */
   void lower_templates(Parser &parser);
-  void lower_template_calls(Parser &parser);
+  void lower_template_calls(Parser &parser) const;
   void lower_template_calls_ast(Parser &parser);
-  void lower_template_specialization(Parser &parser);
+  void lower_template_specialization(Parser &parser) const;
   /* Ensures pragma once is present in headers to comply to our include semantic. */
-  void lint_pragma_once(Parser &parser, const std::string &filename);
+  void lint_pragma_once(const Parser &parser, const std::string &filename);
   /* Unroll loops by copy pasting content. */
   void lower_loop_unroll(Parser &parser);
   /* Convert if statements marked as static to preprocessor #if statements. */
@@ -266,18 +267,18 @@ class SourceProcessor {
    */
   void lower_using(Parser &parser);
   /* Example: `A::B` --> `A_B` */
-  void lower_scope_resolution_operators(Parser &parser);
+  void lower_scope_resolution_operators(Parser &parser) const;
   /* Remove preprocessor directives unsupported by target shading languages.
    * Examples `#includes`, `#pragma once`. */
-  void lower_preprocessor(Parser &parser);
-  void lower_preprocessor_ast(Parser &parser);
+  void lower_preprocessor(Parser &parser) const;
+  void lower_preprocessor_ast(Parser &parser) const;
   /* Support for BLI swizzle syntax.
    * Examples `a.xy()` --> `a.xy`. */
-  void lower_swizzle_methods(Parser &parser);
-  void lower_swizzle_methods_ast(Parser &parser);
+  void lower_swizzle_methods(Parser &parser) const;
+  void lower_swizzle_methods_ast(Parser &parser) const;
   /* Support for binary literals.
    * Examples `0b1001` --> `0x9`. */
-  void lower_binary_literals(Parser &parser);
+  void lower_binary_literals(Parser &parser) const;
   /* Change printf calls to "recursive" call to implementation functions.
    * This allows to emulate the variadic arguments of printf. */
   void lower_printf(Parser &parser);
@@ -287,21 +288,21 @@ class SourceProcessor {
   /* Parse SRT and interfaces, remove their attributes and create init function for SRT structs. */
   void lower_resource_table(Parser &parser);
   /* Examples `string_t s = "a" "b"` --> `string_t s = "ab"`. */
-  void lower_strings_sequences(Parser &parser);
+  void lower_strings_sequences(Parser &parser) const;
   void lower_strings_sequences_ast(Parser &parser);
   /* Replace string literals by their hash and store the original string in the file metadata. */
   void lower_strings(Parser &parser);
   /* `class` -> `struct` */
-  void lower_classes(Parser &parser);
+  void lower_classes(Parser &parser) const;
   /* Create default initializer (empty brace) for all classes. */
   void lower_default_constructors(Parser &parser);
   /* Make all members of a class to be referenced using `this->`. */
   void lower_implicit_member(Parser &parser);
   /* Move all method definition outside of struct definition blocks. */
   void lower_method_definitions(Parser &parser);
-  void lower_this_keyword(Parser &parser);
+  void lower_this_keyword(Parser &parser) const;
   /* Add padding member to empty structs. */
-  void lower_empty_struct(Parser &parser);
+  void lower_empty_struct(Parser &parser) const;
   /* Transform `a.fn(b)` into `fn(a, b)`. */
   void lower_method_calls(Parser &parser, bool with_prefix = true);
   void lower_constructors(Parser &parser);
@@ -310,10 +311,10 @@ class SourceProcessor {
   /* Parse, convert to create infos, and erase declaration. */
   void lower_pipeline_definition(Parser &parser, const std::string &filename);
   /* Remove `[vertex|fragment|compute]` function attribute and add appropriate guards. */
-  void lower_stage_function(Parser &parser);
+  void lower_stage_function(Parser &parser) const;
   /* Add #ifdef directive around functions using SRT arguments.
    * Need to run after `lower_entry_points_signature`. */
-  void lower_srt_arguments(Parser &parser);
+  void lower_srt_arguments(Parser &parser) const;
   /* Add ifdefs guards around scopes using resource accessors. */
   void lower_resource_access_functions(Parser &parser);
   /* Lower enums to constants. */
@@ -322,26 +323,26 @@ class SourceProcessor {
   /* Merge attribute scopes. They are equivalent in the C++ standard.
    * This allow to simplify parsing later on.
    * `[[a]] [[b]]` > `[[a, b]]` */
-  void lower_attribute_sequences(Parser &parser);
-  void lower_attribute_sequences_ast(Parser &parser);
+  void lower_attribute_sequences(Parser &parser) const;
+  void lower_attribute_sequences_ast(Parser &parser) const;
   /* Lint host shared structure for padding and alignment.
    * Remove the [[host_shared]] attribute. */
   void lower_host_shared_structures(Parser &parser);
   /* Remove noop keywords that makes subsequent lowering passes more complicated. */
   void lower_noop_keywords(Parser &parser);
-  void lower_noop_keywords_ast(Parser &parser);
+  void lower_noop_keywords_ast(Parser &parser) const;
   /* Example: `int a[] = {1,2,};` --> `int a[] = {1,2 };` */
-  void lower_trailing_comma_in_list(Parser &parser);
-  void lower_trailing_comma_in_list_ast(Parser &parser);
+  void lower_trailing_comma_in_list(Parser &parser) const;
+  void lower_trailing_comma_in_list_ast(Parser &parser) const;
   /* Allow easier parsing of struct member declaration.
    * Example: `int a, b;` --> `int a; int b;` */
-  void lower_comma_separated_declarations(Parser &parser);
+  void lower_comma_separated_declarations(Parser &parser) const;
   /* Example: `return {1, 2};` --> `T tmp = T{1, 2}; return tmp;`. */
-  void lower_implicit_return_types(Parser &parser);
-  void lower_implicit_return_types_ast(Parser &parser);
+  void lower_implicit_return_types(Parser &parser) const;
+  void lower_implicit_return_types_ast(Parser &parser) const;
   /* Example: `int a{1};` --> `int a = int{1};`. */
-  void lower_initializer_implicit_types(Parser &parser);
-  void lower_initializer_implicit_types_ast(Parser &parser);
+  void lower_initializer_implicit_types(Parser &parser) const;
+  void lower_initializer_implicit_types_ast(Parser &parser) const;
   /* Example: `T a{.a=1};` --> `T a; a.a=1;`. */
   void lower_designated_initializers(Parser &parser);
   /* Support for **full** aggregate initialization.
@@ -356,7 +357,7 @@ class SourceProcessor {
    * Expand functions with default arguments to function overloads.
    * Expects formatted input and that function bodies are followed by newline.
    */
-  void lower_function_default_arguments(Parser &parser);
+  void lower_function_default_arguments(Parser &parser) const;
   /**
    * Move the instantiated templated function forward declaration up to where their class were
    * defined. Needed step in order to support proper intra class calls of templated method with
@@ -373,14 +374,14 @@ class SourceProcessor {
    * Need to run before lower_unions.
    */
   void lower_union_accessor_templates(Parser &parser);
-  void lower_union_accessor_templates_ast(Parser &parser);
-  void lower_union_setters(Parser &parser);
+  void lower_union_accessor_templates_ast(Parser &parser) const;
+  void lower_union_setters(Parser &parser) const;
   /**
    * Convert bitfieldExtract into bitfieldInsert when assigned to.
    *
    * Need to run after lower_union_setters.
    */
-  void lower_bitfield_setters(Parser &parser);
+  void lower_bitfield_setters(Parser &parser) const;
   /**
    * For safety reason, nested resource tables need to be declared with the srt_t template.
    * This avoid chained member access which isn't well defined with the preprocessing we are doing.
@@ -399,19 +400,19 @@ class SourceProcessor {
   void lower_entry_points(Parser &parser);
   /* Removes entry point arguments to make it compatible with the legacy code.
    * Has to run after mutation related to function arguments. */
-  void lower_entry_points_signature(Parser &parser);
+  void lower_entry_points_signature(Parser &parser) const;
   /* To be run after `lower_reference_arguments()`. */
   void lower_reference_variables(Parser &parser);
   /* To be run before `argument_decorator_macro_injection()`. */
-  void lower_reference_arguments(Parser &parser);
+  void lower_reference_arguments(Parser &parser) const;
   /* Example: `out float var[2]` > `_ref(float, var)[2]` */
-  void lower_argument_qualifiers(Parser &parser);
+  void lower_argument_qualifiers(Parser &parser) const;
   /* Example: `textureGather(t,c,1)` > `textureGather1(t,c)` */
-  void lower_gather_component(Parser &parser);
+  void lower_gather_component(Parser &parser) const;
   /* Lower test expect clauses to SSBO assignments. */
-  void lower_tests(Parser &parser, const std::string &prefix = "");
+  void lower_tests(Parser &parser, const std::string &prefix = "") const;
   /* Lower resource pragmas to macros (breaks BSL parsing). */
-  void lower_resource_macro_placeholder_ast(Parser &parser);
+  void lower_resource_macro_placeholder_ast(Parser &parser) const;
 
   /* --- Legacy passes for GLSL --- */
 
@@ -430,10 +431,10 @@ class SourceProcessor {
   int static_array_size(const Scope &array, int fallback_value);
 
   /* Process struct declaration and instantiate it in this file. */
-  void process_template_struct(metadata::TemplateDefinition &template_def,
+  void process_template_struct(const metadata::TemplateDefinition &template_def,
                                SourceProcessor::Parser &parser);
   /* Process templated function (or class method) declaration and instantiate it in this file. */
-  void process_template_function(metadata::TemplateDefinition &template_def,
+  void process_template_function(const metadata::TemplateDefinition &template_def,
                                  SourceProcessor::Parser &parser,
                                  /* If method, the end token of the template inside the struct. */
                                  const Token method_end);
@@ -452,22 +453,22 @@ class SourceProcessor {
       const std::string &fn_decl,
       const bool all_template_args_in_function_signature);
 
-  metadata::TemplateDefinition parse_template_definition(SourceProcessor::Parser &parser,
+  metadata::TemplateDefinition parse_template_definition(const SourceProcessor::Parser &parser,
                                                          Token template_tok,
                                                          bool is_method,
                                                          Scope ns_scope,
-                                                         const std::string &filepath);
+                                                         const std::string &filepath) const;
 
-  void parse_namespace_symbols(SourceProcessor::Parser &parser,
+  void parse_namespace_symbols(const SourceProcessor::Parser &parser,
                                Scope ns,
                                metadata::Source &metadata,
-                               const std::string &filepath);
+                               const std::string &filepath) const;
 
-  std::string template_full_specified_name(metadata::TemplateDefinition &template_def);
+  std::string template_full_specified_name(const metadata::TemplateDefinition &template_def);
 
  public:
   /* Check for existence of preprocessor pragma in file. */
-  static bool has_pragma(Parser &parser, std::string_view pragma_str);
+  static bool has_pragma(const Parser &parser, std::string_view pragma_str);
 
   /** Remove trailing white-spaces. */
   static std::string strip_whitespace(const std::string &str);

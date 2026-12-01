@@ -127,7 +127,7 @@ struct MeshRenderData {
 inline const Mesh &editmesh_final_or_this(const Object &object, const Mesh &mesh)
 {
   if (mesh.runtime->edit_mesh != nullptr) {
-    if (const Mesh *editmesh_eval_final = BKE_object_get_editmesh_eval_final(&object)) {
+    if (const Mesh *editmesh_eval_final = BKE_object_get_editmesh_eval_final(object)) {
       return *editmesh_eval_final;
     }
   }
@@ -148,19 +148,19 @@ inline int orig_index_get(const int *orig_index, const int index)
 BLI_INLINE BMFace *bm_original_face_get(const MeshRenderData &mr, int idx)
 {
   const int orig = orig_index_get(mr.orig_index_face, idx);
-  return orig == ORIGINDEX_NONE ? nullptr : BM_face_at_index(mr.bm, orig);
+  return orig == ORIGINDEX_NONE ? nullptr : BM_face_at_index(*mr.bm, orig);
 }
 
 BLI_INLINE BMEdge *bm_original_edge_get(const MeshRenderData &mr, int idx)
 {
   const int orig = orig_index_get(mr.orig_index_edge, idx);
-  return orig == ORIGINDEX_NONE ? nullptr : BM_edge_at_index(mr.bm, orig);
+  return orig == ORIGINDEX_NONE ? nullptr : BM_edge_at_index(*mr.bm, orig);
 }
 
 BLI_INLINE BMVert *bm_original_vert_get(const MeshRenderData &mr, int idx)
 {
   const int orig = orig_index_get(mr.orig_index_vert, idx);
-  return orig == ORIGINDEX_NONE ? nullptr : BM_vert_at_index(mr.bm, orig);
+  return orig == ORIGINDEX_NONE ? nullptr : BM_vert_at_index(*mr.bm, orig);
 }
 
 BLI_INLINE const float *bm_vert_co_get(const MeshRenderData &mr, const BMVert *eve)
@@ -201,8 +201,8 @@ BLI_INLINE const float *bm_face_no_get(const MeshRenderData &mr, const BMFace *e
  * \param is_editmode: When true, use the modifiers from the edit-data,
  * otherwise don't use modifiers as they are not from this object.
  */
-MeshRenderData mesh_render_data_create(Object &object,
-                                       Mesh &mesh,
+MeshRenderData mesh_render_data_create(const Object &object,
+                                       const Mesh &mesh,
                                        bool is_editmode,
                                        bool is_paint_mode,
                                        bool do_final,
@@ -296,10 +296,10 @@ void loose_data_upload(const MeshRenderData &mr, const Span<T> loose_data, gpu::
   if (loose_data.is_empty()) {
     return;
   }
-  BLI_assert(GPU_vertbuf_get_format(&dst)->stride == sizeof(T));
-  GPU_vertbuf_use(&dst);
+  BLI_assert(GPU_vertbuf_get_format(dst).stride == sizeof(T));
+  GPU_vertbuf_use(dst);
   GPU_vertbuf_update_sub(
-      &dst, mr.corners_num * sizeof(T), loose_data.size_in_bytes(), loose_data.data());
+      dst, mr.corners_num * sizeof(T), loose_data.size_in_bytes(), loose_data.data());
 }
 
 /** \} */

@@ -22,7 +22,7 @@ static void node_register()
   static bke::bNodeType ntype;
 
   geo_node_type_base(
-      &ntype, "GeometryNodeInstanceTransform"_ustr, GEO_NODE_INPUT_INSTANCE_TRANSFORM);
+      ntype, "GeometryNodeInstanceTransform"_ustr, GEO_NODE_INPUT_INSTANCE_TRANSFORM);
   ntype.ui_name = "Instance Transform";
   ntype.ui_description = "Retrieve the full transformation of each instance in the geometry";
   ntype.enum_name_legacy = "INPUT_INSTANCE_TRANSFORM";

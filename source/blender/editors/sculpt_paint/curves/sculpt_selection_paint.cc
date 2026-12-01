@@ -96,7 +96,7 @@ struct SelectionPaintOperationExecutor {
 
     curves_sculpt_ = ctx_.scene->toolsettings->curves_sculpt;
     brush_ = BKE_paint_brush_for_read(&curves_sculpt_->paint);
-    brush_radius_base_re_ = BKE_brush_radius_get(&curves_sculpt_->paint, brush_);
+    brush_radius_base_re_ = BKE_brush_radius_get(curves_sculpt_->paint, brush_);
     brush_radius_factor_ = brush_radius_factor(*brush_, stroke_extension);
     brush_strength_ = brush_strength_get(curves_sculpt_->paint, *brush_, stroke_extension);
 
@@ -147,7 +147,7 @@ struct SelectionPaintOperationExecutor {
     ED_region_tag_redraw(ctx_.region);
   }
 
-  void paint_point_selection_projected_with_symmetry(MutableSpan<float> selection)
+  void paint_point_selection_projected_with_symmetry(MutableSpan<float> selection) const
   {
     const Vector<float4x4> symmetry_brush_transforms = get_symmetry_brush_transforms(
         eCurvesSymmetryType(curves_id_->symmetry));
@@ -157,11 +157,11 @@ struct SelectionPaintOperationExecutor {
   }
 
   void paint_point_selection_projected(const float4x4 &brush_transform,
-                                       MutableSpan<float> selection)
+                                       MutableSpan<float> selection) const
   {
     const float4x4 brush_transform_inv = math::invert(brush_transform);
 
-    const float4x4 projection = ED_view3d_ob_project_mat_get(ctx_.rv3d, object_);
+    const float4x4 projection = ED_view3d_ob_project_mat_get(*ctx_.rv3d, *object_);
 
     const bke::crazyspace::GeometryDeformation deformation =
         bke::crazyspace::get_evaluated_curves_deformation(*ctx_.depsgraph, *object_);
@@ -186,7 +186,7 @@ struct SelectionPaintOperationExecutor {
         const float distance_to_brush_re = std::sqrt(distance_to_brush_sq_re);
         /* A falloff that is based on how far away the point is from the stroke. */
         const float radius_falloff = BKE_brush_curve_strength(
-            brush_, distance_to_brush_re, brush_radius_re);
+            *brush_, distance_to_brush_re, brush_radius_re);
         /* Combine the falloff and brush strength. */
         const float weight = brush_strength_ * radius_falloff;
 
@@ -200,7 +200,7 @@ struct SelectionPaintOperationExecutor {
     float3 brush_wo;
     ED_view3d_win_to_3d(
         ctx_.v3d,
-        ctx_.region,
+        *ctx_.region,
         math::transform_point(transforms_.curves_to_world, self_->brush_3d_.position_cu),
         brush_pos_re_,
         brush_wo);
@@ -215,7 +215,7 @@ struct SelectionPaintOperationExecutor {
     }
   }
 
-  void paint_point_selection_spherical(MutableSpan<float> selection, const float3 &brush_cu)
+  void paint_point_selection_spherical(MutableSpan<float> selection, const float3 &brush_cu) const
   {
     const bke::crazyspace::GeometryDeformation deformation =
         bke::crazyspace::get_evaluated_curves_deformation(*ctx_.depsgraph, *object_);
@@ -238,7 +238,7 @@ struct SelectionPaintOperationExecutor {
 
         /* A falloff that is based on how far away the point is from the stroke. */
         const float radius_falloff = BKE_brush_curve_strength(
-            brush_, distance_to_brush_cu, brush_radius_cu);
+            *brush_, distance_to_brush_cu, brush_radius_cu);
         /* Combine the falloff and brush strength. */
         const float weight = brush_strength_ * radius_falloff;
 
@@ -265,7 +265,7 @@ struct SelectionPaintOperationExecutor {
         bke::crazyspace::get_evaluated_curves_deformation(*ctx_.depsgraph, *object_);
     const OffsetIndices points_by_curve = curves_->points_by_curve();
 
-    const float4x4 projection = ED_view3d_ob_project_mat_get(ctx_.rv3d, object_);
+    const float4x4 projection = ED_view3d_ob_project_mat_get(*ctx_.rv3d, *object_);
 
     const float brush_radius_re = brush_radius_base_re_ * brush_radius_factor_;
     const float brush_radius_sq_re = pow2f(brush_radius_re);
@@ -295,7 +295,7 @@ struct SelectionPaintOperationExecutor {
                   continue;
                 }
                 const float radius_falloff = BKE_brush_curve_strength(
-                    brush_, std::sqrt(distance_sq_re), brush_radius_re);
+                    *brush_, std::sqrt(distance_sq_re), brush_radius_re);
                 const float weight = brush_strength_ * radius_falloff;
                 max_weight = std::max(max_weight, weight);
               }
@@ -312,7 +312,7 @@ struct SelectionPaintOperationExecutor {
     float3 brush_wo;
     ED_view3d_win_to_3d(
         ctx_.v3d,
-        ctx_.region,
+        *ctx_.region,
         math::transform_point(transforms_.curves_to_world, self_->brush_3d_.position_cu),
         brush_pos_re_,
         brush_wo);
@@ -327,7 +327,7 @@ struct SelectionPaintOperationExecutor {
     }
   }
 
-  void paint_curve_selection_spherical(MutableSpan<float> selection, const float3 &brush_cu)
+  void paint_curve_selection_spherical(MutableSpan<float> selection, const float3 &brush_cu) const
   {
     const bke::crazyspace::GeometryDeformation deformation =
         bke::crazyspace::get_evaluated_curves_deformation(*ctx_.depsgraph, *object_);
@@ -354,7 +354,7 @@ struct SelectionPaintOperationExecutor {
                   continue;
                 }
                 const float radius_falloff = BKE_brush_curve_strength(
-                    brush_, std::sqrt(distance_sq_cu), brush_radius_cu);
+                    *brush_, std::sqrt(distance_sq_cu), brush_radius_cu);
                 const float weight = brush_strength_ * radius_falloff;
                 max_weight = std::max(max_weight, weight);
               }
@@ -394,7 +394,7 @@ void SelectionPaintOperation::on_stroke_extended(const PaintStroke &stroke,
 std::unique_ptr<CurvesSculptStrokeOperation> new_selection_paint_operation(
     const BrushStrokeMode brush_mode, const BrushSwitchMode brush_switch_mode, const Scene &scene)
 {
-  Brush &brush = *BKE_paint_brush(&scene.toolsettings->curves_sculpt->paint);
+  const Brush &brush = *BKE_paint_brush(&scene.toolsettings->curves_sculpt->paint);
   const bool use_select = ELEM(brush_mode, BrushStrokeMode::Invert) ==
                           ((brush.flag & BRUSH_DIR_IN) != 0);
   const bool clear_selection = use_select && brush_switch_mode != BrushSwitchMode::Smooth;

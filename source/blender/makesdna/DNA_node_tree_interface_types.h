@@ -180,7 +180,7 @@ struct bNodeTreeInterfaceSocket {
    * Use an existing socket to define an interface socket.
    * Replaces the current \a socket_type and any existing \a socket data if called again.
    */
-  void init_from_socket_instance(const bNodeSocket *socket);
+  void init_from_socket_instance(const bNodeSocket &socket);
 #endif
 };
 
@@ -260,7 +260,7 @@ struct bNodeTreeInterfacePanel {
    * Move item to a new position within the panel.
    * \return True if the item was found.
    */
-  bool move_item(bNodeTreeInterfaceItem &item, int new_position);
+  bool move_item(const bNodeTreeInterfaceItem &item, int new_position);
 
   /**
    * Apply a function to every item in the panel, including child panels.
@@ -308,8 +308,8 @@ struct bNodeTreeInterface {
   void free_data();
 
   /** Read/write blend file data. */
-  void write(BlendWriter *writer);
-  void read_data(BlendDataReader *reader);
+  void write(BlendWriter &writer);
+  void read_data(BlendDataReader &reader);
 
   bNodeTreeInterfaceItem *active_item();
   const bNodeTreeInterfaceItem *active_item() const;
@@ -398,7 +398,7 @@ struct bNodeTreeInterface {
    * \param parent: Panel in which the new panel is added as a child. If parent is null the new
    * panel is made a child of the root panel.
    */
-  bNodeTreeInterfacePanel *add_panel(StringRef name,
+  bNodeTreeInterfacePanel &add_panel(StringRef name,
                                      StringRef description,
                                      NodeTreeInterfacePanelFlag flag,
                                      bNodeTreeInterfacePanel *parent);
@@ -408,7 +408,7 @@ struct bNodeTreeInterface {
    * panel is made a child of the root panel.
    * \param position: Position of the child panel within the parent panel.
    */
-  bNodeTreeInterfacePanel *insert_panel(StringRef name,
+  bNodeTreeInterfacePanel &insert_panel(StringRef name,
                                         StringRef description,
                                         NodeTreeInterfacePanelFlag flag,
                                         bNodeTreeInterfacePanel *parent,
@@ -419,7 +419,7 @@ struct bNodeTreeInterface {
    * \param parent: Add the item inside the parent panel. If parent is null the item is made a
    * child of the root panel.
    */
-  bNodeTreeInterfaceItem *add_item_copy(const bNodeTreeInterfaceItem &item,
+  bNodeTreeInterfaceItem &add_item_copy(const bNodeTreeInterfaceItem &item,
                                         bNodeTreeInterfacePanel *parent);
   /**
    * Insert a copy of an item.
@@ -427,7 +427,7 @@ struct bNodeTreeInterface {
    * child of the root panel.
    * \param position: Position of the item within the parent panel.
    */
-  bNodeTreeInterfaceItem *insert_item_copy(const bNodeTreeInterfaceItem &item,
+  bNodeTreeInterfaceItem &insert_item_copy(const bNodeTreeInterfaceItem &item,
                                            bNodeTreeInterfacePanel *parent,
                                            int position);
 

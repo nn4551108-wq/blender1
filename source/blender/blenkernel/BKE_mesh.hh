@@ -278,8 +278,8 @@ class NormalJoinInfo {
  * \param corner_normals: Is mutable because zero vectors are replaced with automatically
  * computed normals.
  */
-void mesh_set_custom_normals(Mesh &mesh, MutableSpan<float3> corner_normals);
-void mesh_set_custom_normals_normalized(Mesh &mesh, MutableSpan<float3> corner_normals);
+void mesh_set_custom_normals(const Mesh &mesh, MutableSpan<float3> corner_normals);
+void mesh_set_custom_normals_normalized(const Mesh &mesh, MutableSpan<float3> corner_normals);
 
 /**
  * Higher level functions hiding most of the code needed around call to
@@ -288,13 +288,14 @@ void mesh_set_custom_normals_normalized(Mesh &mesh, MutableSpan<float3> corner_n
  * \param vert_normals: Is mutable because zero vectors are replaced with automatically
  * computed normals.
  */
-void mesh_set_custom_normals_from_verts(Mesh &mesh, MutableSpan<float3> vert_normals);
-void mesh_set_custom_normals_from_verts_normalized(Mesh &mesh, MutableSpan<float3> vert_normals);
+void mesh_set_custom_normals_from_verts(const Mesh &mesh, MutableSpan<float3> vert_normals);
+void mesh_set_custom_normals_from_verts_normalized(const Mesh &mesh,
+                                                   MutableSpan<float3> vert_normals);
 
 /** Convert tangent-space custom normals to free custom normals. */
-void mesh_custom_normals_to_free(Mesh &mesh);
+void mesh_custom_normals_to_free(const Mesh &mesh);
 /** Convert free custom normals to tangent-space custom normals. */
-void mesh_custom_normals_to_tangent_space(Mesh &mesh);
+void mesh_custom_normals_to_tangent_space(const Mesh &mesh);
 
 /** \} */
 
@@ -394,7 +395,7 @@ bool is_color_attribute(const std::optional<AttributeMetaData> &meta_data);
 }  // namespace mesh
 
 /** Create a mesh with no built-in attributes. */
-Mesh *mesh_new_no_attributes(int verts_num, int edges_num, int faces_num, int corners_num);
+Mesh &mesh_new_no_attributes(int verts_num, int edges_num, int faces_num, int corners_num);
 
 /** Calculate edges from faces. */
 void mesh_calc_edges(Mesh &mesh, bool keep_existing_edges, bool select_new_edges);
@@ -410,7 +411,7 @@ void mesh_transform(Mesh &mesh, const float4x4 &transform, bool do_shape_keys);
 
 void mesh_flip_faces(Mesh &mesh, const IndexMask &selection);
 
-void mesh_ensure_required_data_layers(Mesh &mesh);
+void mesh_ensure_required_data_layers(const Mesh &mesh);
 
 /** Set mesh vertex normals to known-correct values, avoiding future lazy computation. */
 void mesh_vert_normals_assign(Mesh &mesh, Span<float3> vert_normals);
@@ -418,8 +419,8 @@ void mesh_vert_normals_assign(Mesh &mesh, Span<float3> vert_normals);
 /** Set mesh vertex normals to known-correct values, avoiding future lazy computation. */
 void mesh_vert_normals_assign(Mesh &mesh, Vector<float3> vert_normals);
 
-void mesh_smooth_set(Mesh &mesh, bool use_smooth, bool keep_sharp_edges = false);
-void mesh_sharp_edges_set_from_angle(Mesh &mesh, float angle, bool keep_sharp_edges = false);
+void mesh_smooth_set(const Mesh &mesh, bool use_smooth, bool keep_sharp_edges = false);
+void mesh_sharp_edges_set_from_angle(const Mesh &mesh, float angle, bool keep_sharp_edges = false);
 
 /**
  * Calculate edge visibility based on vertex visibility, hides an edge when either of its
@@ -434,16 +435,16 @@ void mesh_face_hide_from_vert(OffsetIndices<int> faces,
                               MutableSpan<bool> hide_poly);
 
 /** Make edge and face visibility consistent with vertices. */
-void mesh_hide_vert_flush(Mesh &mesh);
+void mesh_hide_vert_flush(const Mesh &mesh);
 /** Make vertex and edge visibility consistent with faces. */
-void mesh_hide_face_flush(Mesh &mesh);
+void mesh_hide_face_flush(const Mesh &mesh);
 
 /** Make edge and face selection consistent with vertices. */
-void mesh_select_vert_flush(Mesh &mesh);
+void mesh_select_vert_flush(const Mesh &mesh);
 /** Make vertex and face selection consistent with edges. */
-void mesh_select_edge_flush(Mesh &mesh);
+void mesh_select_edge_flush(const Mesh &mesh);
 /** Make vertex and edge selection consistent with faces. */
-void mesh_select_face_flush(Mesh &mesh);
+void mesh_select_face_flush(const Mesh &mesh);
 
 /** Set the default name when adding a color attribute if there is no default yet. */
 void mesh_ensure_default_color_attribute_on_add(Mesh &mesh,

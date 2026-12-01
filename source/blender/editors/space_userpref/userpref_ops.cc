@@ -61,10 +61,10 @@ namespace blender {
 
 static wmOperatorStatus preferences_reset_default_theme_exec(bContext *C, wmOperator * /*op*/)
 {
-  Main *bmain = CTX_data_main(C);
+  Main &bmain = *CTX_data_main(C);
   ui::theme::init_default();
   WM_reinit_gizmomap_all(bmain);
-  WM_event_add_notifier(C, NC_WINDOW, nullptr);
+  WM_event_add_notifier(*C, NC_WINDOW, nullptr);
   U.runtime.is_dirty = true;
   return OPERATOR_FINISHED;
 }
@@ -152,25 +152,25 @@ static wmOperatorStatus preferences_asset_library_add_exec(bContext *C, wmOperat
   char name[sizeof(bUserAssetLibrary::name)] = "";
   PropertyRNA *prop = RNA_struct_find_property(op->ptr, "name");
   if (RNA_property_is_set(op->ptr, prop)) {
-    RNA_property_string_get(op->ptr, prop, name);
+    RNA_property_string_get(*op->ptr, prop, name);
   }
 
   switch (library_type) {
     case bUserAssetLibraryAddType::Local: {
-      char *dirpath = RNA_string_get_alloc(op->ptr, "directory", std::nullopt, nullptr);
-      ED_userpref_asset_library_new(C, name, dirpath, library_type, false, {}, {});
+      const char *dirpath = RNA_string_get_alloc(op->ptr, "directory", std::nullopt, nullptr);
+      ED_userpref_asset_library_new(*C, name, dirpath, library_type, false, {}, {});
       MEM_delete(dirpath);
       break;
     }
     case bUserAssetLibraryAddType::Remote: {
-      char *remote_url = RNA_string_get_alloc(op->ptr, "remote_url", std::nullopt, nullptr);
+      const char *remote_url = RNA_string_get_alloc(op->ptr, "remote_url", std::nullopt, nullptr);
       char *auth_token_str = RNA_string_get_alloc(op->ptr, "auth_token", std::nullopt, nullptr);
       const bool use_auth_token = RNA_boolean_get(op->ptr, "use_auth_token");
       std::optional<char *> auth_token = {};
       if (use_auth_token) {
         auth_token = auth_token_str;
       }
-      ED_userpref_asset_library_new(C, name, remote_url, library_type, false, {}, auth_token);
+      ED_userpref_asset_library_new(*C, name, remote_url, library_type, false, {}, auth_token);
       MEM_delete(remote_url);
       MEM_delete(auth_token_str);
       break;
@@ -196,28 +196,28 @@ static wmOperatorStatus preferences_asset_library_add_invoke(bContext *C,
   }
 
   return WM_operator_props_popup_confirm_ex(
-      C, op, event, IFACE_("Add Asset Library"), IFACE_("Create"));
+      C, *op, event, IFACE_("Add Asset Library"), IFACE_("Create"));
 }
 
 static void preferences_asset_library_add_ui(bContext * /*C*/, wmOperator *op)
 {
-  blender::ui::Layout *layout = op->layout;
-  layout->use_property_split_set(true);
-  layout->use_property_decorate_set(false);
+  blender::ui::Layout &layout = *op->layout;
+  layout.use_property_split_set(true);
+  layout.use_property_decorate_set(false);
 
   PointerRNA *ptr = op->ptr;
   const bUserAssetLibraryAddType library_type = RNA_enum_get<bUserAssetLibraryAddType>(ptr,
                                                                                        "type");
   switch (library_type) {
     case bUserAssetLibraryAddType::Remote: {
-      layout->prop(op->ptr, "remote_url", ui::ITEM_R_IMMEDIATE, std::nullopt, ICON_NONE);
+      layout.prop(op->ptr, "remote_url", ui::ITEM_R_IMMEDIATE, std::nullopt, ICON_NONE);
 
       const bool use_auth_token = RNA_boolean_get(ptr, "use_auth_token");
       const int token_icon = (use_auth_token && RNA_string_length(ptr, "auth_token")) ?
                                  ICON_LOCKED :
                                  ICON_UNLOCKED;
 
-      ui::Layout &col = layout->column(true, IFACE_("Authentication"));
+      ui::Layout &col = layout.column(true, IFACE_("Authentication"));
       col.prop(ptr, "use_auth_token", UI_ITEM_NONE, std::nullopt, ICON_NONE);
       if (use_auth_token) {
         ui::Layout &row = col.row(false);
@@ -227,7 +227,7 @@ static void preferences_asset_library_add_ui(bContext * /*C*/, wmOperator *op)
       break;
     }
     case bUserAssetLibraryAddType::Local: {
-      layout->prop(op->ptr, "name", ui::ITEM_R_IMMEDIATE, std::nullopt, ICON_NONE);
+      layout.prop(op->ptr, "name", ui::ITEM_R_IMMEDIATE, std::nullopt, ICON_NONE);
       break;
     }
   }
@@ -263,7 +263,7 @@ static void PREFERENCES_OT_asset_library_add(wmOperatorType *ot)
 
   ot->flag = OPTYPE_INTERNAL | OPTYPE_REGISTER;
 
-  WM_operator_properties_filesel(ot,
+  WM_operator_properties_filesel(*ot,
                                  FILE_TYPE_FOLDER,
                                  FILE_SPECIAL,
                                  FILE_OPENFILE,
@@ -310,13 +310,13 @@ static void PREFERENCES_OT_asset_library_add(wmOperatorType *ot)
   { /* Authentication Token (dynamic length). */
     const char *prop_id = "auth_token";
     const PropertyRNA *prop_ref = RNA_struct_type_find_property(type_ref, prop_id);
-    PropertyRNA *prop = RNA_def_string(ot->srna,
-                                       prop_id,
-                                       nullptr,
-                                       0,
-                                       RNA_property_ui_name_raw(prop_ref),
-                                       RNA_property_ui_description_raw(prop_ref));
-    RNA_def_property_flag(prop, PROP_SKIP_SAVE);
+    PropertyRNA &prop = *RNA_def_string(ot->srna,
+                                        prop_id,
+                                        nullptr,
+                                        0,
+                                        RNA_property_ui_name_raw(prop_ref),
+                                        RNA_property_ui_description_raw(prop_ref));
+    RNA_def_property_flag(&prop, PROP_SKIP_SAVE);
     RNA_def_property_subtype(prop, PROP_PASSWORD);
   }
 
@@ -339,7 +339,7 @@ static void PREFERENCES_OT_asset_library_add(wmOperatorType *ot)
 static bool preferences_asset_library_remove_poll(bContext *C)
 {
   if (U.asset_libraries.is_empty()) {
-    CTX_wm_operator_poll_msg_set(C, "There is no asset library to remove");
+    CTX_wm_operator_poll_msg_set(*C, "There is no asset library to remove");
     return false;
   }
   return true;
@@ -361,7 +361,7 @@ static wmOperatorStatus preferences_asset_library_remove_exec(bContext *C, wmOpe
     return OPERATOR_CANCELLED;
   }
 
-  ED_userpref_asset_library_remove(C, library);
+  ED_userpref_asset_library_remove(*C, *library);
   U.runtime.is_dirty = true;
 
   return OPERATOR_FINISHED;
@@ -447,7 +447,7 @@ static wmOperatorStatus preferences_extension_repo_add_exec(bContext *C, wmOpera
   {
     PropertyRNA *prop = RNA_struct_find_property(op->ptr, "name");
     if (RNA_property_is_set(op->ptr, prop)) {
-      RNA_property_string_get(op->ptr, prop, name);
+      RNA_property_string_get(*op->ptr, prop, name);
     }
 
     /* Unset or empty, auto-name based on remote URL or local directory. */
@@ -491,35 +491,35 @@ static wmOperatorStatus preferences_extension_repo_add_exec(bContext *C, wmOpera
     module = module_buf;
   }
 
-  bUserExtensionRepo *new_repo = BKE_preferences_extension_repo_add(
-      &U, name, module, custom_directory);
+  bUserExtensionRepo &new_repo = BKE_preferences_extension_repo_add(
+      U, name, module, custom_directory);
 
   if (use_sync_on_startup) {
-    new_repo->flag |= USER_EXTENSION_REPO_FLAG_SYNC_ON_STARTUP;
+    new_repo.flag |= USER_EXTENSION_REPO_FLAG_SYNC_ON_STARTUP;
   }
   if (use_custom_directory) {
-    new_repo->flag |= USER_EXTENSION_REPO_FLAG_USE_CUSTOM_DIRECTORY;
+    new_repo.flag |= USER_EXTENSION_REPO_FLAG_USE_CUSTOM_DIRECTORY;
   }
 
   if (repo_type == bUserExtensionRepoAddType::Remote) {
-    STRNCPY_UTF8(new_repo->remote_url, remote_url);
-    new_repo->flag |= USER_EXTENSION_REPO_FLAG_USE_REMOTE_URL;
+    STRNCPY_UTF8(new_repo.remote_url, remote_url);
+    new_repo.flag |= USER_EXTENSION_REPO_FLAG_USE_REMOTE_URL;
 
     if (use_access_token) {
-      new_repo->flag |= USER_EXTENSION_REPO_FLAG_USE_ACCESS_TOKEN;
+      new_repo.flag |= USER_EXTENSION_REPO_FLAG_USE_ACCESS_TOKEN;
     }
     if (access_token) {
-      new_repo->access_token = access_token;
+      new_repo.access_token = access_token;
     }
   }
 
   /* Activate new repository in the UI for further setup. */
-  U.active_extension_repo = BLI_findindex(&U.extension_repos, new_repo);
+  U.active_extension_repo = BLI_findindex(&U.extension_repos, &new_repo);
   U.runtime.is_dirty = true;
 
   {
     PointerRNA new_repo_ptr = RNA_pointer_create_discrete(
-        nullptr, RNA_UserExtensionRepo, new_repo);
+        nullptr, RNA_UserExtensionRepo, &new_repo);
     PointerRNA *pointers[] = {&new_repo_ptr};
 
     BKE_callback_exec_null(bmain, BKE_CB_EVT_EXTENSION_REPOS_UPDATE_POST);
@@ -527,7 +527,7 @@ static wmOperatorStatus preferences_extension_repo_add_exec(bContext *C, wmOpera
   }
 
   /* There's no dedicated notifier for the Preferences. */
-  WM_event_add_notifier(C, NC_WINDOW, nullptr);
+  WM_event_add_notifier(*C, NC_WINDOW, nullptr);
 
   /* Mainly useful when adding a repository from a popup since it's not as obvious
    * the repository was added compared to the repository popover. */
@@ -535,7 +535,7 @@ static wmOperatorStatus preferences_extension_repo_add_exec(bContext *C, wmOpera
               RPT_INFO,
               "Added %s \"%s\"",
               preferences_extension_repo_default_name_from_type(repo_type),
-              new_repo->name);
+              new_repo.name);
 
   return OPERATOR_FINISHED;
 }
@@ -553,11 +553,11 @@ static wmOperatorStatus preferences_extension_repo_add_invoke(bContext *C,
     if (repo_type == bUserExtensionRepoAddType::Remote) {
       name_default = nullptr;
     }
-    RNA_property_string_set(op->ptr, prop_name, name_default);
+    RNA_property_string_set(*op->ptr, prop_name, name_default);
   }
 
   return WM_operator_props_popup_confirm_ex(
-      C, op, event, IFACE_("Add New Extension Repository"), IFACE_("Create"));
+      C, *op, event, IFACE_("Add New Extension Repository"), IFACE_("Create"));
 }
 
 static void preferences_extension_repo_add_ui(bContext * /*C*/, wmOperator *op)
@@ -684,13 +684,13 @@ static void PREFERENCES_OT_extension_repo_add(wmOperatorType *ot)
   { /* Access Token (dynamic length). */
     const char *prop_id = "access_token";
     const PropertyRNA *prop_ref = RNA_struct_type_find_property(type_ref, prop_id);
-    PropertyRNA *prop = RNA_def_string(ot->srna,
-                                       prop_id,
-                                       nullptr,
-                                       0,
-                                       RNA_property_ui_name_raw(prop_ref),
-                                       RNA_property_ui_description_raw(prop_ref));
-    RNA_def_property_flag(prop, PROP_SKIP_SAVE);
+    PropertyRNA &prop = *RNA_def_string(ot->srna,
+                                        prop_id,
+                                        nullptr,
+                                        0,
+                                        RNA_property_ui_name_raw(prop_ref),
+                                        RNA_property_ui_description_raw(prop_ref));
+    RNA_def_property_flag(&prop, PROP_SKIP_SAVE);
     RNA_def_property_subtype(prop, PROP_PASSWORD);
   }
 
@@ -742,7 +742,7 @@ static void PREFERENCES_OT_extension_repo_add(wmOperatorType *ot)
 static bool preferences_extension_repo_remove_poll(bContext *C)
 {
   if (U.extension_repos.is_empty()) {
-    CTX_wm_operator_poll_msg_set(C, "There is no extension repository to remove");
+    CTX_wm_operator_poll_msg_set(*C, "There is no extension repository to remove");
     return false;
   }
   return true;
@@ -773,8 +773,8 @@ static wmOperatorStatus preferences_extension_repo_remove_invoke(bContext *C,
   if (remove_files) {
     char dirpath[FILE_MAX];
     char user_dirpath[FILE_MAX];
-    BKE_preferences_extension_repo_dirpath_get(repo, dirpath);
-    BKE_preferences_extension_repo_user_dirpath_get(repo, user_dirpath);
+    BKE_preferences_extension_repo_dirpath_get(*repo, dirpath);
+    BKE_preferences_extension_repo_user_dirpath_get(*repo, user_dirpath);
 
     if (dirpath[0] || user_dirpath[0]) {
       message = IFACE_("Remove all files in:");
@@ -799,7 +799,7 @@ static wmOperatorStatus preferences_extension_repo_remove_invoke(bContext *C,
                                             IFACE_("Remove Repository");
 
   return WM_operator_confirm_ex(
-      C, op, nullptr, message.c_str(), confirm_text, ui::AlertIcon::Warning, true);
+      *C, op, nullptr, message.c_str(), confirm_text, ui::AlertIcon::Warning, true);
 }
 
 static wmOperatorStatus preferences_extension_repo_remove_exec(bContext *C, wmOperator *op)
@@ -826,7 +826,7 @@ static wmOperatorStatus preferences_extension_repo_remove_exec(bContext *C, wmOp
   }
 
   if (remove_files) {
-    if (!BKE_preferences_extension_repo_module_is_valid(repo)) {
+    if (!BKE_preferences_extension_repo_module_is_valid(*repo)) {
       BKE_reportf(op->reports,
                   RPT_WARNING,
                   /* Account for it not being null terminated. */
@@ -840,7 +840,7 @@ static wmOperatorStatus preferences_extension_repo_remove_exec(bContext *C, wmOp
 
   if (remove_files) {
     char dirpath[FILE_MAX];
-    BKE_preferences_extension_repo_dirpath_get(repo, dirpath);
+    BKE_preferences_extension_repo_dirpath_get(*repo, dirpath);
     if (dirpath[0] && BLI_is_dir(dirpath)) {
 
       /* Removing custom directories has the potential to remove user data
@@ -866,7 +866,7 @@ static wmOperatorStatus preferences_extension_repo_remove_exec(bContext *C, wmOp
       }
     }
 
-    BKE_preferences_extension_repo_user_dirpath_get(repo, dirpath);
+    BKE_preferences_extension_repo_user_dirpath_get(*repo, dirpath);
     if (dirpath[0] && BLI_is_dir(dirpath)) {
       if (BLI_delete(dirpath, true, true) != 0) {
         BKE_reportf(op->reports,
@@ -877,7 +877,7 @@ static wmOperatorStatus preferences_extension_repo_remove_exec(bContext *C, wmOp
     }
   }
 
-  BKE_preferences_extension_repo_remove(&U, repo);
+  BKE_preferences_extension_repo_remove(U, *repo);
   const int count_remaining = U.extension_repos.count();
   /* Update active repo index to be in range. */
   CLAMP(U.active_extension_repo, 0, count_remaining - 1);
@@ -886,7 +886,7 @@ static wmOperatorStatus preferences_extension_repo_remove_exec(bContext *C, wmOp
   BKE_callback_exec_null(bmain, BKE_CB_EVT_EXTENSION_REPOS_UPDATE_POST);
 
   /* There's no dedicated notifier for the Preferences. */
-  WM_event_add_notifier(C, NC_WINDOW, nullptr);
+  WM_event_add_notifier(*C, NC_WINDOW, nullptr);
 
   return OPERATOR_FINISHED;
 }
@@ -944,12 +944,12 @@ static wmOperatorStatus preferences_extension_url_drop_invoke(bContext *C,
   wmOperatorType *ot = WM_operatortype_find(idname_external, true);
   wmOperatorStatus retval;
   if (ot) {
-    PointerRNA props_ptr = WM_operator_properties_create_ptr(ot);
+    PointerRNA props_ptr = WM_operator_properties_create_ptr(*ot);
     if (use_url) {
       RNA_string_set(&props_ptr, "url", url.c_str());
     }
-    WM_operator_name_call_ptr(C, ot, wm::OpCallContext::InvokeDefault, &props_ptr, event);
-    WM_operator_properties_free(&props_ptr);
+    WM_operator_name_call_ptr(*C, *ot, wm::OpCallContext::InvokeDefault, &props_ptr, event);
+    WM_operator_properties_free(props_ptr);
     retval = OPERATOR_FINISHED;
   }
   else {
@@ -982,12 +982,12 @@ static bool associate_blend_poll(bContext *C)
 {
 #ifdef WIN32
   if (BLI_windows_is_store_install()) {
-    CTX_wm_operator_poll_msg_set(C, "Not available for Microsoft Store installations");
+    CTX_wm_operator_poll_msg_set(*C, "Not available for Microsoft Store installations");
     return false;
   }
   return true;
 #elif defined(__APPLE__)
-  CTX_wm_operator_poll_msg_set(C, "Windows & Linux only operator");
+  CTX_wm_operator_poll_msg_set(*C, "Windows & Linux only operator");
   return false;
 #else
   UNUSED_VARS(C);
@@ -1116,9 +1116,11 @@ static void PREFERENCES_OT_unassociate_blend(wmOperatorType *ot)
 /** \name Drag & Drop URL
  * \{ */
 
-static bool drop_extension_url_poll(bContext * /*C*/, wmDrag *drag, const wmEvent * /*event*/)
+static bool drop_extension_url_poll(const bContext & /*C*/,
+                                    wmDrag &drag,
+                                    const wmEvent * /*event*/)
 {
-  if (drag->type != WM_DRAG_STRING) {
+  if (drag.type != WM_DRAG_STRING) {
     return false;
   }
 
@@ -1162,7 +1164,7 @@ static bool drop_extension_url_poll(bContext * /*C*/, wmDrag *drag, const wmEven
   /* Check the URL has a `.zip` suffix OR has a known repository as a prefix.
    * This is needed to support redirects which don't contain an extension. */
   if (!has_known_extension &&
-      !BKE_preferences_extension_repo_find_by_remote_url_prefix(&U, cstr, true))
+      !BKE_preferences_extension_repo_find_by_remote_url_prefix(U, cstr, true))
   {
     return false;
   }
@@ -1170,11 +1172,11 @@ static bool drop_extension_url_poll(bContext * /*C*/, wmDrag *drag, const wmEven
   return true;
 }
 
-static void drop_extension_url_copy(bContext * /*C*/, wmDrag *drag, wmDropBox *drop)
+static void drop_extension_url_copy(bContext & /*C*/, wmDrag &drag, wmDropBox &drop)
 {
   /* Copy drag URL to properties. */
   const std::string &str = WM_drag_get_string(drag);
-  RNA_string_set(drop->ptr, "url", str.c_str());
+  RNA_string_set(drop.ptr, "url", str.c_str());
 }
 
 /** \} */
@@ -1183,9 +1185,11 @@ static void drop_extension_url_copy(bContext * /*C*/, wmDrag *drag, wmDropBox *d
 /** \name Drag & Drop Paths
  * \{ */
 
-static bool drop_extension_path_poll(bContext * /*C*/, wmDrag *drag, const wmEvent * /*event*/)
+static bool drop_extension_path_poll(const bContext & /*C*/,
+                                     wmDrag &drag,
+                                     const wmEvent * /*event*/)
 {
-  if (drag->type != WM_DRAG_PATH) {
+  if (drag.type != WM_DRAG_PATH) {
     return false;
   }
 
@@ -1198,18 +1202,18 @@ static bool drop_extension_path_poll(bContext * /*C*/, wmDrag *drag, const wmEve
   return true;
 }
 
-static void drop_extension_path_copy(bContext * /*C*/, wmDrag *drag, wmDropBox *drop)
+static void drop_extension_path_copy(bContext & /*C*/, wmDrag &drag, wmDropBox &drop)
 {
   /* Copy drag URL to properties. */
   const char *cstr = WM_drag_get_single_path(drag);
-  RNA_string_set(drop->ptr, "url", cstr);
+  RNA_string_set(drop.ptr, "url", cstr);
 }
 
 /** \} */
 
 static void ED_dropbox_drop_extension()
 {
-  ListBaseT<wmDropBox> *lb = WM_dropboxmap_find("Window", SPACE_EMPTY, RGN_TYPE_WINDOW);
+  ListBaseT<wmDropBox> *lb = &WM_dropboxmap_find("Window", SPACE_EMPTY, RGN_TYPE_WINDOW);
   WM_dropbox_add(lb,
                  "PREFERENCES_OT_extension_url_drop",
                  drop_extension_url_poll,
@@ -1232,9 +1236,9 @@ static void ED_dropbox_drop_extension()
 
 static wmOperatorStatus preferences_start_filter_exec(bContext *C, wmOperator * /*op*/)
 {
-  SpaceUserPref *space = CTX_wm_space_userpref(C);
-  ScrArea *area = CTX_wm_area(C);
-  ARegion *region = BKE_area_find_region_type(area, RGN_TYPE_UI);
+  const SpaceUserPref *space = CTX_wm_space_userpref(*C);
+  const ScrArea *area = CTX_wm_area(*C);
+  ARegion &region = *BKE_area_find_region_type(area, RGN_TYPE_UI);
   ED_region_activate_rna_prop(C, region, space, "search_filter");
   return OPERATOR_FINISHED;
 }
@@ -1250,10 +1254,10 @@ void PREFERENCES_OT_start_filter(wmOperatorType *ot)
 
 static wmOperatorStatus preferences_clear_filter_exec(bContext *C, wmOperator * /*op*/)
 {
-  SpaceUserPref *space = CTX_wm_space_userpref(C);
-  space->runtime->search_string[0] = '\0';
-  ScrArea *area = CTX_wm_area(C);
-  ARegion *main_region = BKE_area_find_region_type(area, RGN_TYPE_WINDOW);
+  SpaceUserPref &space = *CTX_wm_space_userpref(*C);
+  space.runtime->search_string[0] = '\0';
+  ScrArea *area = CTX_wm_area(*C);
+  ARegion &main_region = *BKE_area_find_region_type(area, RGN_TYPE_WINDOW);
   ED_region_search_filter_update(area, main_region);
   ED_area_tag_redraw(area);
   return OPERATOR_FINISHED;

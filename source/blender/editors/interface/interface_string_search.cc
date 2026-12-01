@@ -48,7 +48,7 @@ const RecentCache *get_recent_cache_or_null()
   if (U.flag & USER_FLAG_RECENT_SEARCHES_DISABLE) {
     return nullptr;
   }
-  RecentCacheStorage &storage = get_recent_cache_storage();
+  const RecentCacheStorage &storage = get_recent_cache_storage();
   return &storage.cache;
 }
 

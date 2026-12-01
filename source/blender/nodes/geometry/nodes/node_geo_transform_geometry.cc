@@ -60,7 +60,7 @@ static bool use_translate(const math::Quaternion &rotation, const float3 scale)
   return true;
 }
 
-static void report_errors(GeoNodeExecParams &params,
+static void report_errors(const GeoNodeExecParams &params,
                           const geometry::TransformGeometryErrors &errors)
 {
   if (errors.bad_volume_transform) {
@@ -108,7 +108,7 @@ static void node_geo_exec(GeoNodeExecParams params)
 static void register_node()
 {
   static bke::bNodeType ntype;
-  geo_node_type_base(&ntype, "GeometryNodeTransform"_ustr, GEO_NODE_TRANSFORM_GEOMETRY);
+  geo_node_type_base(ntype, "GeometryNodeTransform"_ustr, GEO_NODE_TRANSFORM_GEOMETRY);
   ntype.ui_name = "Transform Geometry";
   ntype.ui_description = "Translate, rotate or scale the geometry";
   ntype.enum_name_legacy = "TRANSFORM_GEOMETRY";

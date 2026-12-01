@@ -149,7 +149,7 @@ class VKResourceStateTracker {
      * - handle isn't an image resource or
      * - handle doesn't have subresource tracking enabled.
      */
-    bool use_subresource_tracking()
+    bool use_subresource_tracking() const
     {
       if (type == VKResourceType::BUFFER) {
         return false;

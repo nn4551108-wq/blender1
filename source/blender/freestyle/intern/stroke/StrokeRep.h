@@ -78,7 +78,7 @@ class StrokeVertexRep {
     return _color;
   }
 
-  inline float alpha()
+  inline float alpha() const
   {
     return _alpha;
   }
@@ -176,14 +176,14 @@ class StrokeRep {
  public:
   StrokeRep();
   StrokeRep(const StrokeRep &);
-  StrokeRep(Stroke *iStroke);
+  StrokeRep(Stroke &iStroke);
   virtual ~StrokeRep();
 
   /** Creates the strips */
   virtual void create();
 
   /** Renders the stroke using a Renderer */
-  virtual void Render(const StrokeRenderer *iRenderer);
+  virtual void Render(const StrokeRenderer &iRenderer);
 
   /** accessors */
   inline Stroke::MediumType getMediumType() const

@@ -17,16 +17,16 @@
 
 namespace blender {
 
-bool multires_reshape_assign_final_coords_from_ccg(const MultiresReshapeContext *reshape_context,
-                                                   SubdivCCG *subdiv_ccg)
+bool multires_reshape_assign_final_coords_from_ccg(const MultiresReshapeContext &reshape_context,
+                                                   const SubdivCCG &subdiv_ccg)
 {
-  const CCGKey reshape_level_key = BKE_subdiv_ccg_key(*subdiv_ccg, reshape_context->reshape.level);
+  const CCGKey reshape_level_key = BKE_subdiv_ccg_key(subdiv_ccg, reshape_context.reshape.level);
 
-  const int reshape_grid_size = reshape_context->reshape.grid_size;
+  const int reshape_grid_size = reshape_context.reshape.grid_size;
   const float reshape_grid_size_1_inv = 1.0f / (float(reshape_grid_size) - 1.0f);
 
-  const Span<float3> positions = subdiv_ccg->positions;
-  const Span<float> masks = subdiv_ccg->masks;
+  const Span<float3> positions = subdiv_ccg.positions;
+  const Span<float> masks = subdiv_ccg.masks;
 
   /* NOTE: The sculpt mode might have SubdivCCG's data out of sync from what is stored in
    * the original object. This happens in the following scenario:
@@ -56,7 +56,7 @@ bool multires_reshape_assign_final_coords_from_ccg(const MultiresReshapeContext 
   const int grain_size = std::max(1, 2048 / (reshape_grid_size * reshape_grid_size));
 
   threading::parallel_for(
-      IndexRange(subdiv_ccg->grids_num), grain_size, [&](const IndexRange range) {
+      IndexRange(subdiv_ccg.grids_num), grain_size, [&](const IndexRange range) {
         for (const int grid_index : range) {
           for (int y = 0; y < reshape_grid_size; ++y) {
             const float v = float(y) * reshape_grid_size_1_inv;
@@ -70,7 +70,7 @@ bool multires_reshape_assign_final_coords_from_ccg(const MultiresReshapeContext 
               grid_coord.v = v;
 
               ReshapeGridElement grid_element = multires_reshape_grid_element_for_grid_coord(
-                  reshape_context, &grid_coord);
+                  reshape_context, grid_coord);
 
               BLI_assert(grid_element.displacement != nullptr);
               *grid_element.displacement = positions[vert];

@@ -208,7 +208,7 @@ void VKVertexAttributeObject::update_bindings(const GPUVertFormat &vertex_format
     }
 
     for (uint32_t name_index = 0; name_index < attribute.name_len; name_index++) {
-      const char *name = GPU_vertformat_attr_name_get(&vertex_format, &attribute, name_index);
+      const char *name = GPU_vertformat_attr_name_get(vertex_format, attribute, name_index);
       const ShaderInput *shader_input = interface.attr_get(name);
       if (shader_input == nullptr || shader_input->location == -1) {
         continue;

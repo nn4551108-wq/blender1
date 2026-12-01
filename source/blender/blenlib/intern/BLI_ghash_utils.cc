@@ -154,30 +154,30 @@ bool BLI_ghashutil_strcmp(const void *a, const void *b)
   return (a == b) ? false : !STREQ(static_cast<const char *>(a), static_cast<const char *>(b));
 }
 
-GHashPair *BLI_ghashutil_pairalloc(const void *first, const void *second)
+GHashPair &BLI_ghashutil_pairalloc(const void *first, const void *second)
 {
-  GHashPair *pair = MEM_new_uninitialized<GHashPair>("GHashPair");
-  pair->first = first;
-  pair->second = second;
+  GHashPair &pair = *MEM_new_uninitialized<GHashPair>("GHashPair");
+  pair.first = first;
+  pair.second = second;
   return pair;
 }
 
 uint BLI_ghashutil_pairhash(const void *ptr)
 {
-  const GHashPair *pair = static_cast<const GHashPair *>(ptr);
-  uint hash = BLI_ghashutil_ptrhash(pair->first);
-  return hash ^ BLI_ghashutil_ptrhash(pair->second);
+  const GHashPair &pair = *static_cast<const GHashPair *>(ptr);
+  uint hash = BLI_ghashutil_ptrhash(pair.first);
+  return hash ^ BLI_ghashutil_ptrhash(pair.second);
 }
 
 bool BLI_ghashutil_paircmp(const void *a, const void *b)
 {
-  const GHashPair *A = static_cast<const GHashPair *>(a);
-  const GHashPair *B = static_cast<const GHashPair *>(b);
+  const GHashPair &A = *static_cast<const GHashPair *>(a);
+  const GHashPair &B = *static_cast<const GHashPair *>(b);
 
-  return ((A->first != B->first) || (A->second != B->second));
+  return ((A.first != B.first) || (A.second != B.second));
 }
 
-void BLI_ghashutil_pairfree(void *ptr)
+void BLI_ghashutil_pairfree(const void *ptr)
 {
   MEM_delete(static_cast<const GHashPair *>(ptr));
 }
@@ -188,38 +188,38 @@ void BLI_ghashutil_pairfree(void *ptr)
 /** \name Convenience GHash Creation Functions
  * \{ */
 
-GHash *BLI_ghash_ptr_new_ex(const char *info, const uint nentries_reserve)
+GHash &BLI_ghash_ptr_new_ex(const char *info, const uint nentries_reserve)
 {
   return BLI_ghash_new_ex(BLI_ghashutil_ptrhash, BLI_ghashutil_ptrcmp, info, nentries_reserve);
 }
-GHash *BLI_ghash_ptr_new(const char *info)
+GHash &BLI_ghash_ptr_new(const char *info)
 {
   return BLI_ghash_ptr_new_ex(info, 0);
 }
 
-GHash *BLI_ghash_str_new_ex(const char *info, const uint nentries_reserve)
+GHash &BLI_ghash_str_new_ex(const char *info, const uint nentries_reserve)
 {
   return BLI_ghash_new_ex(BLI_ghashutil_strhash_p, BLI_ghashutil_strcmp, info, nentries_reserve);
 }
-GHash *BLI_ghash_str_new(const char *info)
+GHash &BLI_ghash_str_new(const char *info)
 {
   return BLI_ghash_str_new_ex(info, 0);
 }
 
-GHash *BLI_ghash_int_new_ex(const char *info, const uint nentries_reserve)
+GHash &BLI_ghash_int_new_ex(const char *info, const uint nentries_reserve)
 {
   return BLI_ghash_new_ex(BLI_ghashutil_inthash_p, BLI_ghashutil_intcmp, info, nentries_reserve);
 }
-GHash *BLI_ghash_int_new(const char *info)
+GHash &BLI_ghash_int_new(const char *info)
 {
   return BLI_ghash_int_new_ex(info, 0);
 }
 
-GHash *BLI_ghash_pair_new_ex(const char *info, const uint nentries_reserve)
+GHash &BLI_ghash_pair_new_ex(const char *info, const uint nentries_reserve)
 {
   return BLI_ghash_new_ex(BLI_ghashutil_pairhash, BLI_ghashutil_paircmp, info, nentries_reserve);
 }
-GHash *BLI_ghash_pair_new(const char *info)
+GHash &BLI_ghash_pair_new(const char *info)
 {
   return BLI_ghash_pair_new_ex(info, 0);
 }
@@ -230,38 +230,38 @@ GHash *BLI_ghash_pair_new(const char *info)
 /** \name Convenience GSet Creation Functions
  * \{ */
 
-GSet *BLI_gset_ptr_new_ex(const char *info, const uint nentries_reserve)
+GSet &BLI_gset_ptr_new_ex(const char *info, const uint nentries_reserve)
 {
   return BLI_gset_new_ex(BLI_ghashutil_ptrhash, BLI_ghashutil_ptrcmp, info, nentries_reserve);
 }
-GSet *BLI_gset_ptr_new(const char *info)
+GSet &BLI_gset_ptr_new(const char *info)
 {
   return BLI_gset_ptr_new_ex(info, 0);
 }
 
-GSet *BLI_gset_str_new_ex(const char *info, const uint nentries_reserve)
+GSet &BLI_gset_str_new_ex(const char *info, const uint nentries_reserve)
 {
   return BLI_gset_new_ex(BLI_ghashutil_strhash_p, BLI_ghashutil_strcmp, info, nentries_reserve);
 }
-GSet *BLI_gset_str_new(const char *info)
+GSet &BLI_gset_str_new(const char *info)
 {
   return BLI_gset_str_new_ex(info, 0);
 }
 
-GSet *BLI_gset_pair_new_ex(const char *info, const uint nentries_reserve)
+GSet &BLI_gset_pair_new_ex(const char *info, const uint nentries_reserve)
 {
   return BLI_gset_new_ex(BLI_ghashutil_pairhash, BLI_ghashutil_paircmp, info, nentries_reserve);
 }
-GSet *BLI_gset_pair_new(const char *info)
+GSet &BLI_gset_pair_new(const char *info)
 {
   return BLI_gset_pair_new_ex(info, 0);
 }
 
-GSet *BLI_gset_int_new_ex(const char *info, const uint nentries_reserve)
+GSet &BLI_gset_int_new_ex(const char *info, const uint nentries_reserve)
 {
   return BLI_gset_new_ex(BLI_ghashutil_inthash_p, BLI_ghashutil_intcmp, info, nentries_reserve);
 }
-GSet *BLI_gset_int_new(const char *info)
+GSet &BLI_gset_int_new(const char *info)
 {
   return BLI_gset_int_new_ex(info, 0);
 }

@@ -33,7 +33,7 @@ SeqResult intra_frame_cache_get_composite(Scene *scene, const Strip *strip);
 void intra_frame_cache_put_preprocessed(Scene *scene, const Strip *strip, const SeqResult &result);
 void intra_frame_cache_put_composite(Scene *scene, const Strip *strip, const SeqResult &result);
 
-void intra_frame_cache_destroy(Scene *scene);
+void intra_frame_cache_destroy(Scene &scene);
 
 void intra_frame_cache_invalidate(Scene *scene, const Strip *strip);
 void intra_frame_cache_invalidate(Scene *scene);

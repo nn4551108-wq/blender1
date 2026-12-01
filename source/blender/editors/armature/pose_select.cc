@@ -72,18 +72,18 @@ static void pose_do_bone_select(const bke::PChanBone pchanbone, const int select
   switch (select_mode) {
     case SEL_SELECT:
       if (!(bone->flag & BONE_UNSELECTABLE)) {
-        animrig::bone_select(pchan);
+        animrig::bone_select(*pchan);
       }
       break;
     case SEL_DESELECT:
-      animrig::bone_deselect(pchan);
+      animrig::bone_deselect(*pchan);
       break;
     case SEL_INVERT:
       if (pchan->flag & POSE_SELECTED) {
-        animrig::bone_deselect(pchan);
+        animrig::bone_deselect(*pchan);
       }
       else if (!(bone->flag & BONE_UNSELECTABLE)) {
-        animrig::bone_select(pchan);
+        animrig::bone_select(*pchan);
       }
       break;
   }
@@ -93,7 +93,7 @@ static void pose_do_bone_select(const bke::PChanBone pchanbone, const int select
 static Set<bPoseChannel *> get_selected_pose_bones(Object &pose_object)
 {
   Set<bPoseChannel *> selected_pose_bones;
-  bArmature *arm = id_cast<bArmature *>(pose_object.data);
+  const bArmature *arm = id_cast<bArmature *>(pose_object.data);
   for (bPoseChannel &pchan : pose_object.pose->chanbase) {
     if (animrig::bone_is_selected(arm, {&pchan, pchan.bone_get(pose_object)})) {
       selected_pose_bones.add(&pchan);
@@ -126,13 +126,13 @@ static void deselect_pose_bones(const Set<bPoseChannel *> &pose_bones)
       /* There may be a nullptr in the set if selecting siblings of root bones. */
       continue;
     }
-    animrig::bone_deselect(pose_bone);
+    animrig::bone_deselect(*pose_bone);
   }
 }
 
 static bool any_parent_to_select(const Set<bPoseChannel *> &pose_bones)
 {
-  for (bPoseChannel *pose_bone : pose_bones) {
+  for (const bPoseChannel *pose_bone : pose_bones) {
     if (pose_bone->parent != nullptr) {
       return true;
     }
@@ -145,9 +145,9 @@ static bool any_parent_to_select(const Set<bPoseChannel *> &pose_bones)
  */
 static bool any_child_to_select(const Set<bPoseChannel *> &pose_bones, const bArmature &armature)
 {
-  for (bPoseChannel *pose_bone : pose_bones) {
-    const Bone *bone = pose_bone->bone_get(armature);
-    if (!bone->childbase.is_empty()) {
+  for (const bPoseChannel *pose_bone : pose_bones) {
+    const Bone &bone = *pose_bone->bone_get(armature);
+    if (!bone.childbase.is_empty()) {
       return true;
     }
   }
@@ -160,19 +160,19 @@ static bool any_child_to_select(const Set<bPoseChannel *> &pose_bones, const bAr
  * \param stop_at_root: If true, selection will remain unchanged if there are no parents to select.
  * \param modify_active: The active bone of an armature will be moved to the parent.
  */
-static bool pose_select_parents(bContext *C,
+static bool pose_select_parents(const bContext &C,
                                 const bool extend,
                                 const bool stop_at_root,
                                 const bool modify_active)
 {
   Vector<Object *> objects = BKE_object_pose_array_get_unique(
-      *CTX_data_main(C), CTX_data_scene(C), CTX_data_view_layer(C), CTX_wm_view3d(C));
+      *CTX_data_main(&C), CTX_data_scene(&C), CTX_data_view_layer(&C), CTX_wm_view3d(C));
 
   bool changed_any_selection = false;
   for (Object *pose_object : objects) {
     bArmature *arm = id_cast<bArmature *>(pose_object->data);
     BLI_assert(arm);
-    Bone *active_bone = arm->act_bone;
+    const Bone *active_bone = arm->act_bone;
     Set<bPoseChannel *> selected_pose_bones = get_selected_pose_bones(*pose_object);
     if (stop_at_root && !any_parent_to_select(selected_pose_bones)) {
       continue;
@@ -184,17 +184,17 @@ static bool pose_select_parents(bContext *C,
       if (!pchan->parent) {
         continue;
       }
-      Bone *parent_bone = pchan->parent->bone_get(*arm);
+      Bone &parent_bone = *pchan->parent->bone_get(*arm);
       if (!animrig::bone_is_selectable(arm, parent_bone)) {
         continue;
       }
-      pose_do_bone_select({pchan->parent, parent_bone}, SEL_SELECT);
+      pose_do_bone_select({pchan->parent, &parent_bone}, SEL_SELECT);
       if (modify_active && pchan->bone_get(*arm) == active_bone) {
-        arm->act_bone = parent_bone;
+        arm->act_bone = &parent_bone;
       }
       changed_any_selection = true;
     }
-    ED_pose_bone_select_tag_update(pose_object);
+    ED_pose_bone_select_tag_update(*pose_object);
   }
   return changed_any_selection;
 }
@@ -222,21 +222,21 @@ static Bone *get_new_active_child(Bone &parent_bone)
  * select.
  * \param modify_active: The active bone of an armature will be moved to the first child.
  */
-static bool pose_select_children(bContext *C,
+static bool pose_select_children(const bContext &C,
                                  const bool all,
                                  const bool extend,
                                  const bool stop_at_leaf,
                                  const bool modify_active)
 {
   Vector<Object *> objects = BKE_object_pose_array_get_unique(
-      *CTX_data_main(C), CTX_data_scene(C), CTX_data_view_layer(C), CTX_wm_view3d(C));
+      *CTX_data_main(&C), CTX_data_scene(&C), CTX_data_view_layer(&C), CTX_wm_view3d(C));
 
   bool changed_any_selection = false;
 
   for (Object *pose_object : objects) {
     bArmature *arm = id_cast<bArmature *>(pose_object->data);
     BLI_assert(arm);
-    Bone *active_bone = arm->act_bone;
+    const Bone *active_bone = arm->act_bone;
     Set<bPoseChannel *> selected_pose_bones = get_selected_pose_bones(*pose_object);
     if (stop_at_leaf && !any_child_to_select(selected_pose_bones, *arm)) {
       continue;
@@ -245,7 +245,7 @@ static bool pose_select_children(bContext *C,
       deselect_pose_bones(selected_pose_bones);
     }
     for (bPoseChannel &pchan : pose_object->pose->chanbase) {
-      if (!animrig::bone_is_selectable(arm, &pchan)) {
+      if (!animrig::bone_is_selectable(arm, pchan)) {
         continue;
       }
       Bone *bone = pchan.bone_get(*arm);
@@ -270,25 +270,25 @@ static bool pose_select_children(bContext *C,
         }
       }
     }
-    ED_pose_bone_select_tag_update(pose_object);
+    ED_pose_bone_select_tag_update(*pose_object);
   }
 
   return changed_any_selection;
 }
 
-void ED_pose_bone_select_tag_update(Object *ob)
+void ED_pose_bone_select_tag_update(Object &ob)
 {
-  BLI_assert(ob->type == OB_ARMATURE);
-  bArmature *arm = id_cast<bArmature *>(ob->data);
-  WM_main_add_notifier(NC_OBJECT | ND_BONE_SELECT, ob);
-  WM_main_add_notifier(NC_GEOM | ND_DATA, ob);
+  BLI_assert(ob.type == OB_ARMATURE);
+  bArmature &arm = *id_cast<bArmature *>(ob.data);
+  WM_main_add_notifier(NC_OBJECT | ND_BONE_SELECT, &ob);
+  WM_main_add_notifier(NC_GEOM | ND_DATA, &ob);
 
-  if (arm->flag & ARM_HAS_VIZ_DEPS) {
+  if (arm.flag & ARM_HAS_VIZ_DEPS) {
     /* mask modifier ('armature' mode), etc. */
-    DEG_id_tag_update(&ob->id, ID_RECALC_GEOMETRY);
+    DEG_id_tag_update(&ob.id, ID_RECALC_GEOMETRY);
   }
 
-  DEG_id_tag_update(&arm->id, ID_RECALC_SELECT);
+  DEG_id_tag_update(&arm.id, ID_RECALC_SELECT);
 }
 
 void ED_pose_bone_select(Object *ob, bPoseChannel *pchan, bool select, bool change_active)
@@ -311,27 +311,27 @@ void ED_pose_bone_select(Object *ob, bPoseChannel *pchan, bool select, bool chan
   if (animrig::bone_is_selectable(arm, {pchan, bone})) {
     /* change selection state - activate too if selected */
     if (select) {
-      animrig::bone_select(pchan);
+      animrig::bone_select(*pchan);
       if (change_active) {
         arm->act_bone = bone;
       }
     }
     else {
-      animrig::bone_deselect(pchan);
+      animrig::bone_deselect(*pchan);
       if (change_active) {
         arm->act_bone = nullptr;
       }
     }
 
     /* TODO: select and activate corresponding vgroup? */
-    ED_pose_bone_select_tag_update(ob);
+    ED_pose_bone_select_tag_update(*ob);
   }
 }
 
 bool ED_armature_pose_select_pick_bone(const Main &bmain,
                                        const Scene *scene,
                                        ViewLayer *view_layer,
-                                       View3D *v3d,
+                                       const View3D *v3d,
                                        Object *ob,
                                        bPoseChannel *pchan,
                                        const SelectPick_Params &params)
@@ -356,8 +356,8 @@ bool ED_armature_pose_select_pick_bone(const Main &bmain,
       /* Don't use #BKE_object_pose_base_array_get_unique
        * because we may be selecting from object mode. */
       FOREACH_VISIBLE_BASE_BEGIN (&bmain, scene, view_layer, v3d, base_iter) {
-        Object *ob_iter = base_iter->object;
-        if ((ob_iter->type == OB_ARMATURE) && (ob_iter->mode & OB_MODE_POSE)) {
+        Object &ob_iter = *base_iter->object;
+        if ((ob_iter.type == OB_ARMATURE) && (ob_iter.mode & OB_MODE_POSE)) {
           if (ED_pose_deselect_all(ob_iter, SEL_DESELECT, true)) {
             ED_pose_bone_select_tag_update(ob_iter);
           }
@@ -387,19 +387,19 @@ bool ED_armature_pose_select_pick_bone(const Main &bmain,
        * from another active object - always select the bone. */
       if (params.sel_op == SEL_OP_SET) {
         /* Re-select the bone again later in this function. */
-        animrig::bone_deselect(pchan);
+        animrig::bone_deselect(*pchan);
       }
     }
 
     Bone *pchan_bone = pchan->bone_get(*ob);
     switch (params.sel_op) {
       case SEL_OP_ADD: {
-        animrig::bone_select(pchan);
+        animrig::bone_select(*pchan);
         arm->act_bone = pchan_bone;
         break;
       }
       case SEL_OP_SUB: {
-        animrig::bone_deselect(pchan);
+        animrig::bone_deselect(*pchan);
         break;
       }
       case SEL_OP_XOR: {
@@ -409,17 +409,17 @@ bool ED_armature_pose_select_pick_bone(const Main &bmain,
             arm->act_bone = pchan_bone;
           }
           else {
-            animrig::bone_deselect(pchan);
+            animrig::bone_deselect(*pchan);
           }
         }
         else {
-          animrig::bone_select(pchan);
+          animrig::bone_select(*pchan);
           arm->act_bone = pchan_bone;
         }
         break;
       }
       case SEL_OP_SET: {
-        animrig::bone_select(pchan);
+        animrig::bone_select(*pchan);
         arm->act_bone = pchan_bone;
         break;
       }
@@ -434,7 +434,7 @@ bool ED_armature_pose_select_pick_bone(const Main &bmain,
       if (ob_act->mode & OB_MODE_ALL_WEIGHT_PAINT) {
         const Bone *bone = pchan->bone_get(*ob);
         if (bone && bone == arm->act_bone) {
-          ed::object::vgroup_select_by_name(ob_act, bone->name);
+          ed::object::vgroup_select_by_name(*ob_act, bone->name);
           DEG_id_tag_update(&ob_act->id, ID_RECALC_GEOMETRY);
         }
       }
@@ -461,7 +461,7 @@ bool ED_armature_pose_select_pick_bone(const Main &bmain,
 bool ED_armature_pose_select_pick_with_buffer(const Main &bmain,
                                               const Scene *scene,
                                               ViewLayer *view_layer,
-                                              View3D *v3d,
+                                              const View3D *v3d,
                                               Base *base,
                                               const GPUSelectResult *hit_results,
                                               const int hits,
@@ -485,20 +485,20 @@ bool ED_armature_pose_select_pick_with_buffer(const Main &bmain,
 
 void ED_armature_pose_select_in_wpaint_mode(const Main &bmain,
                                             const Scene *scene,
-                                            ViewLayer *view_layer,
+                                            ViewLayer &view_layer,
                                             Base *base_select)
 {
   BLI_assert(base_select && (base_select->object->type == OB_ARMATURE));
-  BKE_view_layer_synced_ensure(bmain, scene, view_layer);
-  Object *ob_active = BKE_view_layer_active_object_get(view_layer);
+  BKE_view_layer_synced_ensure(bmain, scene, &view_layer);
+  Object *ob_active = BKE_view_layer_active_object_get(&view_layer);
   BLI_assert(ob_active && (ob_active->mode & OB_MODE_ALL_WEIGHT_PAINT));
 
   VirtualModifierData virtual_modifier_data;
-  ModifierData *md = BKE_modifiers_get_virtual_modifierlist(ob_active, &virtual_modifier_data);
+  ModifierData *md = BKE_modifiers_get_virtual_modifierlist(*ob_active, virtual_modifier_data);
   for (; md; md = md->next) {
     if (md->type == eModifierType_Armature) {
-      ArmatureModifierData *amd = reinterpret_cast<ArmatureModifierData *>(md);
-      Object *ob_arm = amd->object;
+      const ArmatureModifierData &amd = *reinterpret_cast<ArmatureModifierData *>(md);
+      const Object *ob_arm = amd.object;
       if (ob_arm != nullptr) {
         Base *base_arm = BKE_view_layer_base_find(view_layer, ob_arm);
         if ((base_arm != nullptr) && (base_arm != base_select) && (base_arm->flag & BASE_SELECTED))
@@ -513,20 +513,20 @@ void ED_armature_pose_select_in_wpaint_mode(const Main &bmain,
   }
 }
 
-bool ED_pose_deselect_all(Object *ob, int select_mode, const bool ignore_visibility)
+bool ED_pose_deselect_all(Object &ob, int select_mode, const bool ignore_visibility)
 {
-  bArmature *arm = id_cast<bArmature *>(ob->data);
+  const bArmature *arm = id_cast<bArmature *>(ob.data);
 
   /* we call this from outliner too */
-  if (ob->pose == nullptr) {
+  if (ob.pose == nullptr) {
     return false;
   }
 
   /* Determine if we're selecting or deselecting */
   if (select_mode == SEL_TOGGLE) {
     select_mode = SEL_SELECT;
-    for (bPoseChannel &pchan : ob->pose->chanbase) {
-      if (ignore_visibility || animrig::bone_is_visible(arm, {&pchan, pchan.bone_get(*ob)})) {
+    for (bPoseChannel &pchan : ob.pose->chanbase) {
+      if (ignore_visibility || animrig::bone_is_visible(arm, {&pchan, pchan.bone_get(ob)})) {
         if (pchan.flag & POSE_SELECTED) {
           select_mode = SEL_DESELECT;
           break;
@@ -537,8 +537,8 @@ bool ED_pose_deselect_all(Object *ob, int select_mode, const bool ignore_visibil
 
   /* Set the flags accordingly */
   bool changed = false;
-  for (bPoseChannel &pchan : ob->pose->chanbase) {
-    Bone *bone = pchan.bone_get(*ob);
+  for (bPoseChannel &pchan : ob.pose->chanbase) {
+    Bone *bone = pchan.bone_get(ob);
     if (!bone) {
       /* Ignore the pchan if it doesn't have a corresponding bone. */
       continue;
@@ -553,11 +553,11 @@ bool ED_pose_deselect_all(Object *ob, int select_mode, const bool ignore_visibil
   return changed;
 }
 
-static bool ed_pose_is_any_selected(Object *ob, bool ignore_visibility)
+static bool ed_pose_is_any_selected(Object &ob, bool ignore_visibility)
 {
-  bArmature *arm = id_cast<bArmature *>(ob->data);
-  for (bPoseChannel &pchan : ob->pose->chanbase) {
-    if (ignore_visibility || animrig::bone_is_visible(arm, {&pchan, pchan.bone_get(*ob)})) {
+  const bArmature *arm = id_cast<bArmature *>(ob.data);
+  for (bPoseChannel &pchan : ob.pose->chanbase) {
+    if (ignore_visibility || animrig::bone_is_visible(arm, {&pchan, pchan.bone_get(ob)})) {
       if (pchan.flag & POSE_SELECTED) {
         return true;
       }
@@ -569,7 +569,7 @@ static bool ed_pose_is_any_selected(Object *ob, bool ignore_visibility)
 static bool ed_pose_is_any_selected_multi(const Span<Base *> bases, bool ignore_visibility)
 {
   for (Base *base : bases) {
-    Object *ob_iter = base->object;
+    Object &ob_iter = *base->object;
     if (ed_pose_is_any_selected(ob_iter, ignore_visibility)) {
       return true;
     }
@@ -588,7 +588,7 @@ bool ED_pose_deselect_all_multi_ex(const Span<Base *> bases,
 
   bool changed_multi = false;
   for (Base *base : bases) {
-    Object *ob_iter = base->object;
+    Object &ob_iter = *base->object;
     if (ED_pose_deselect_all(ob_iter, select_mode, ignore_visibility)) {
       ED_pose_bone_select_tag_update(ob_iter);
       changed_multi = true;
@@ -597,13 +597,13 @@ bool ED_pose_deselect_all_multi_ex(const Span<Base *> bases,
   return changed_multi;
 }
 
-bool ED_pose_deselect_all_multi(bContext *C, int select_mode, const bool ignore_visibility)
+bool ED_pose_deselect_all_multi(const bContext &C, int select_mode, const bool ignore_visibility)
 {
-  Depsgraph *depsgraph = CTX_data_ensure_evaluated_depsgraph(C);
+  Depsgraph *depsgraph = CTX_data_ensure_evaluated_depsgraph(&C);
   ViewContext vc = ED_view3d_viewcontext_init(C, depsgraph);
 
   Vector<Base *> bases = BKE_object_pose_base_array_get_unique(
-      *vc.bmain, vc.scene, vc.view_layer, vc.v3d);
+      *vc.bmain, vc.scene, *vc.view_layer, vc.v3d);
   return ED_pose_deselect_all_multi_ex(bases, select_mode, ignore_visibility);
 }
 
@@ -614,7 +614,7 @@ static void selectconnected_posebonechildren(Object &ob,
                                              const bool extend)
 {
   animrig::pose_bone_descendent_depth_iterator(ob, pose_bone, [&](bPoseChannel &pose_child) {
-    Bone *bone_child = pose_child.bone_get(ob);
+    const Bone *bone_child = pose_child.bone_get(ob);
     if (!bone_child) {
       BLI_assert_unreachable();
       return false;
@@ -631,10 +631,10 @@ static void selectconnected_posebonechildren(Object &ob,
     }
 
     if (extend) {
-      animrig::bone_deselect(&pose_child);
+      animrig::bone_deselect(pose_child);
     }
     else {
-      animrig::bone_select(&pose_child);
+      animrig::bone_select(pose_child);
     }
     return true;
   });
@@ -649,10 +649,10 @@ static wmOperatorStatus pose_select_connected_invoke(bContext *C,
   bPoseChannel *pchan, *curPChan, *next = nullptr;
   const bool extend = RNA_boolean_get(op->ptr, "extend");
 
-  view3d_operator_needs_gpu(C);
+  view3d_operator_needs_gpu(*C);
 
   Base *base = nullptr;
-  pchan = ED_armature_pick_pchan(C, event->mval, !extend, &base);
+  pchan = ED_armature_pick_pchan(*C, event->mval, !extend, &base);
 
   if (!pchan) {
     return OPERATOR_CANCELLED;
@@ -662,16 +662,16 @@ static wmOperatorStatus pose_select_connected_invoke(bContext *C,
   Object *ob = base->object;
   for (curPChan = pchan; curPChan; curPChan = next) {
     /* ignore bone if cannot be selected */
-    Bone *curBone = curPChan->bone_get(*ob);
-    if ((curBone->flag & BONE_UNSELECTABLE) == 0) {
+    const Bone &curBone = *curPChan->bone_get(*ob);
+    if ((curBone.flag & BONE_UNSELECTABLE) == 0) {
       if (extend) {
-        animrig::bone_deselect(curPChan);
+        animrig::bone_deselect(*curPChan);
       }
       else {
-        animrig::bone_select(curPChan);
+        animrig::bone_select(*curPChan);
       }
 
-      if (curBone->flag & BONE_CONNECTED) {
+      if (curBone.flag & BONE_CONNECTED) {
         next = curPChan->parent;
       }
       else {
@@ -686,9 +686,9 @@ static wmOperatorStatus pose_select_connected_invoke(bContext *C,
   /* Select children */
   selectconnected_posebonechildren(*base->object, *pchan, extend);
 
-  ED_outliner_select_sync_from_pose_bone_tag(C);
+  ED_outliner_select_sync_from_pose_bone_tag(*C);
 
-  ED_pose_bone_select_tag_update(base->object);
+  ED_pose_bone_select_tag_update(*base->object);
 
   return OPERATOR_FINISHED;
 }
@@ -734,12 +734,12 @@ static wmOperatorStatus pose_select_linked_exec(bContext *C, wmOperator * /*op*/
       continue;
     }
 
-    bArmature *arm = id_cast<bArmature *>(ob->data);
+    const bArmature *arm = id_cast<bArmature *>(ob->data);
 
     /* Select parents */
     for (curBone = pchan; curBone; curBone = next) {
-      if (animrig::bone_is_selectable(arm, curBone)) {
-        animrig::bone_select(curBone);
+      if (animrig::bone_is_selectable(arm, *curBone)) {
+        animrig::bone_select(*curBone);
 
         if (curBone->bone_get(*ob)->flag & BONE_CONNECTED) {
           next = curBone->parent;
@@ -755,11 +755,11 @@ static wmOperatorStatus pose_select_linked_exec(bContext *C, wmOperator * /*op*/
 
     /* Select children */
     selectconnected_posebonechildren(*ob, *pchan, false);
-    ED_pose_bone_select_tag_update(ob);
+    ED_pose_bone_select_tag_update(*ob);
   }
   CTX_DATA_END;
 
-  ED_outliner_select_sync_from_pose_bone_tag(C);
+  ED_outliner_select_sync_from_pose_bone_tag(*C);
 
   return OPERATOR_FINISHED;
 }
@@ -786,14 +786,14 @@ static wmOperatorStatus pose_de_select_all_exec(bContext *C, wmOperator *op)
 {
   int action = RNA_enum_get(op->ptr, "action");
 
-  Scene *scene = CTX_data_scene(C);
-  int multipaint = scene->toolsettings->multipaint;
+  const Scene &scene = *CTX_data_scene(C);
+  int multipaint = scene.toolsettings->multipaint;
 
   if (action == SEL_TOGGLE) {
     action = CTX_DATA_COUNT(C, selected_pose_bones) ? SEL_DESELECT : SEL_SELECT;
   }
 
-  Object *ob_prev = nullptr;
+  const Object *ob_prev = nullptr;
 
   /* Set the flags. */
   CTX_DATA_BEGIN_WITH_ID (C, bPoseChannel *, pchan, visible_pose_bones, Object *, ob) {
@@ -813,9 +813,9 @@ static wmOperatorStatus pose_de_select_all_exec(bContext *C, wmOperator *op)
   }
   CTX_DATA_END;
 
-  ED_outliner_select_sync_from_pose_bone_tag(C);
+  ED_outliner_select_sync_from_pose_bone_tag(*C);
 
-  WM_event_add_notifier(C, NC_OBJECT | ND_BONE_SELECT, nullptr);
+  WM_event_add_notifier(*C, NC_OBJECT | ND_BONE_SELECT, nullptr);
 
   return OPERATOR_FINISHED;
 }
@@ -834,15 +834,15 @@ void POSE_OT_select_all(wmOperatorType *ot)
   /* flags */
   ot->flag = OPTYPE_REGISTER | OPTYPE_UNDO;
 
-  WM_operator_properties_select_all(ot);
+  WM_operator_properties_select_all(*ot);
 }
 
 /* -------------------------------------- */
 
 static wmOperatorStatus pose_select_parent_exec(bContext *C, wmOperator * /*op*/)
 {
-  Object *ob = BKE_object_pose_armature_get(CTX_data_active_object(C));
-  bArmature *arm = id_cast<bArmature *>(ob->data);
+  Object &ob = *BKE_object_pose_armature_get(CTX_data_active_object(C));
+  bArmature *arm = id_cast<bArmature *>(ob.data);
   bPoseChannel *pchan, *parent;
 
   /* Determine if there is an active bone */
@@ -853,10 +853,10 @@ static wmOperatorStatus pose_select_parent_exec(bContext *C, wmOperator * /*op*/
       return OPERATOR_CANCELLED;
     }
 
-    Bone *bone = pchan->bone_get(*ob);
-    if (!(bone->flag & BONE_UNSELECTABLE)) {
-      animrig::bone_select(parent);
-      arm->act_bone = bone;
+    Bone &bone = *pchan->bone_get(ob);
+    if (!(bone.flag & BONE_UNSELECTABLE)) {
+      animrig::bone_select(*parent);
+      arm->act_bone = &bone;
     }
     else {
       return OPERATOR_CANCELLED;
@@ -866,7 +866,7 @@ static wmOperatorStatus pose_select_parent_exec(bContext *C, wmOperator * /*op*/
     return OPERATOR_CANCELLED;
   }
 
-  ED_outliner_select_sync_from_pose_bone_tag(C);
+  ED_outliner_select_sync_from_pose_bone_tag(*C);
 
   ED_pose_bone_select_tag_update(ob);
   return OPERATOR_FINISHED;
@@ -904,12 +904,12 @@ static wmOperatorStatus pose_select_constrained_by_selection_exec(bContext *C, w
 {
   bool found = false;
 
-  const Main *bmain = CTX_data_main(C);
+  const Main &bmain = *CTX_data_main(C);
   const Scene *scene = CTX_data_scene(C);
   ViewLayer *view_layer = CTX_data_view_layer(C);
 
   Vector<Object *> objects = BKE_object_pose_array_get_unique(
-      *bmain, scene, view_layer, CTX_wm_view3d(C));
+      bmain, scene, view_layer, CTX_wm_view3d(*C));
 
   Set<bPoseChannel *> selected_bones;
 
@@ -926,33 +926,33 @@ static wmOperatorStatus pose_select_constrained_by_selection_exec(bContext *C, w
     bArmature *arm = id_cast<bArmature *>(pose_object->data);
     BLI_assert(arm);
 
-    ED_pose_deselect_all(pose_object, SEL_DESELECT, false);
+    ED_pose_deselect_all(*pose_object, SEL_DESELECT, false);
 
     for (bPoseChannel &pchan : pose_object->pose->chanbase) {
-      if (!animrig::bone_is_selectable(arm, &pchan)) {
+      if (!animrig::bone_is_selectable(arm, pchan)) {
         continue;
       }
 
       for (bConstraint &con : pchan.constraints) {
         ListBaseT<bConstraintTarget> targets = {nullptr, nullptr};
 
-        if (!BKE_constraint_targets_get(&con, &targets)) {
+        if (!BKE_constraint_targets_get(&con, targets)) {
           continue;
         }
 
-        for (bConstraintTarget &ct : targets) {
+        for (const bConstraintTarget &ct : targets) {
           if (is_constraint_target_selected(ct, selected_bones)) {
-            animrig::bone_select(&pchan);
+            animrig::bone_select(pchan);
             found = true;
             matched = true;
             break;
           }
         }
-        BKE_constraint_targets_flush(&con, &targets, true);
+        BKE_constraint_targets_flush(&con, targets, true);
       }
     }
     if (matched) {
-      ED_pose_bone_select_tag_update(pose_object);
+      ED_pose_bone_select_tag_update(*pose_object);
     }
   }
 
@@ -960,7 +960,7 @@ static wmOperatorStatus pose_select_constrained_by_selection_exec(bContext *C, w
     return OPERATOR_CANCELLED;
   }
 
-  ED_outliner_select_sync_from_pose_bone_tag(C);
+  ED_outliner_select_sync_from_pose_bone_tag(*C);
 
   return OPERATOR_FINISHED;
 }
@@ -987,7 +987,7 @@ static wmOperatorStatus pose_select_constraint_target_exec(bContext *C, wmOperat
     if (pchan->flag & POSE_SELECTED) {
       for (bConstraint &con : pchan->constraints) {
         ListBaseT<bConstraintTarget> targets = {nullptr, nullptr};
-        if (BKE_constraint_targets_get(&con, &targets)) {
+        if (BKE_constraint_targets_get(&con, targets)) {
           for (bConstraintTarget &ct : targets) {
             Object *ob = ct.tar;
 
@@ -997,14 +997,14 @@ static wmOperatorStatus pose_select_constraint_target_exec(bContext *C, wmOperat
             {
               bPoseChannel *pchanc = BKE_pose_channel_find_name(ob->pose, ct.subtarget);
               if ((pchanc) && !(pchanc->bone_get(*ob)->flag & BONE_UNSELECTABLE)) {
-                animrig::bone_select(pchanc);
-                ED_pose_bone_select_tag_update(ob);
+                animrig::bone_select(*pchanc);
+                ED_pose_bone_select_tag_update(*ob);
                 found = true;
               }
             }
           }
 
-          BKE_constraint_targets_flush(&con, &targets, true);
+          BKE_constraint_targets_flush(&con, targets, true);
         }
       }
     }
@@ -1015,7 +1015,7 @@ static wmOperatorStatus pose_select_constraint_target_exec(bContext *C, wmOperat
     return OPERATOR_CANCELLED;
   }
 
-  ED_outliner_select_sync_from_pose_bone_tag(C);
+  ED_outliner_select_sync_from_pose_bone_tag(*C);
 
   return OPERATOR_FINISHED;
 }
@@ -1041,11 +1041,11 @@ enum class BoneScale { NON_UNIT = 0, NON_UNIFORM = 1 };
 
 static wmOperatorStatus pose_select_scaled_exec(bContext *C, wmOperator *op)
 {
-  const Main *bmain = CTX_data_main(C);
+  const Main &bmain = *CTX_data_main(C);
   const Scene *scene = CTX_data_scene(C);
   ViewLayer *view_layer = CTX_data_view_layer(C);
   Vector<Object *> objects = BKE_object_pose_array_get_unique(
-      *bmain, scene, view_layer, CTX_wm_view3d(C));
+      bmain, scene, view_layer, CTX_wm_view3d(*C));
 
   const BoneScale scale_mode = RNA_enum_get<BoneScale>(op->ptr, "scale");
 
@@ -1053,11 +1053,11 @@ static wmOperatorStatus pose_select_scaled_exec(bContext *C, wmOperator *op)
     bArmature *arm = id_cast<bArmature *>(pose_object->data);
     BLI_assert(arm);
 
-    ED_pose_deselect_all(pose_object, SEL_DESELECT, false);
+    ED_pose_deselect_all(*pose_object, SEL_DESELECT, false);
 
     for (bPoseChannel &pchan : pose_object->pose->chanbase) {
       Bone *bone = pchan.bone_get(*pose_object);
-      if (!animrig::bone_is_selectable(arm, &pchan)) {
+      if (!animrig::bone_is_selectable(arm, pchan)) {
         continue;
       }
       const float epsilon = 1.0e-4f; /* Accounts for any rounding errors when the bones
@@ -1086,7 +1086,7 @@ static wmOperatorStatus pose_select_scaled_exec(bContext *C, wmOperator *op)
         pose_do_bone_select({&pchan, bone}, SEL_SELECT);
       }
     }
-    ED_pose_bone_select_tag_update(pose_object);
+    ED_pose_bone_select_tag_update(*pose_object);
   }
 
   return OPERATOR_FINISHED;
@@ -1130,11 +1130,11 @@ enum class BoneDeform { DEFORM = 0, NO_DEFORM = 1 };
 
 static wmOperatorStatus armature_select_deform_exec(bContext *C, wmOperator *op)
 {
-  const Main *bmain = CTX_data_main(C);
+  const Main &bmain = *CTX_data_main(C);
   const Scene *scene = CTX_data_scene(C);
   ViewLayer *view_layer = CTX_data_view_layer(C);
   Vector<Object *> objects = BKE_object_pose_array_get_unique(
-      *bmain, scene, view_layer, CTX_wm_view3d(C));
+      bmain, scene, view_layer, CTX_wm_view3d(*C));
 
   const BoneDeform mode = RNA_enum_get<BoneDeform>(op->ptr, "mode");
 
@@ -1142,7 +1142,7 @@ static wmOperatorStatus armature_select_deform_exec(bContext *C, wmOperator *op)
     bArmature *arm = id_cast<bArmature *>(pose_object->data);
     BLI_assert(arm);
 
-    ED_pose_deselect_all(pose_object, SEL_DESELECT, false);
+    ED_pose_deselect_all(*pose_object, SEL_DESELECT, false);
 
     for (bPoseChannel &pchan : pose_object->pose->chanbase) {
       Bone *bone = pchan.bone_get(*pose_object);
@@ -1150,7 +1150,7 @@ static wmOperatorStatus armature_select_deform_exec(bContext *C, wmOperator *op)
         continue;
       }
 
-      if (!animrig::bone_is_selectable(arm, &pchan)) {
+      if (!animrig::bone_is_selectable(arm, pchan)) {
         continue;
       }
 
@@ -1160,7 +1160,7 @@ static wmOperatorStatus armature_select_deform_exec(bContext *C, wmOperator *op)
         pose_do_bone_select({&pchan, bone}, SEL_SELECT);
       }
     }
-    ED_pose_bone_select_tag_update(pose_object);
+    ED_pose_bone_select_tag_update(*pose_object);
   }
 
   return OPERATOR_FINISHED;
@@ -1204,10 +1204,10 @@ static wmOperatorStatus pose_select_hierarchy_exec(bContext *C, wmOperator *op)
   bool changed = false;
 
   if (direction == BONE_SELECT_PARENT) {
-    changed = pose_select_parents(C, extend, /* stop_at_root= */ true, /* modify_active= */ true);
+    changed = pose_select_parents(*C, extend, /* stop_at_root= */ true, /* modify_active= */ true);
   }
   else { /* direction == BONE_SELECT_CHILD */
-    changed = pose_select_children(C,
+    changed = pose_select_children(*C,
                                    /* all= */ false,
                                    extend,
                                    /* stop_at_leaf= */ true,
@@ -1218,7 +1218,7 @@ static wmOperatorStatus pose_select_hierarchy_exec(bContext *C, wmOperator *op)
     return OPERATOR_CANCELLED;
   }
 
-  ED_outliner_select_sync_from_pose_bone_tag(C);
+  ED_outliner_select_sync_from_pose_bone_tag(*C);
 
   return OPERATOR_FINISHED;
 }
@@ -1262,7 +1262,7 @@ enum class SelectRelatedMode {
   SIBLINGS,
 };
 
-static bool pose_select_same_color(bContext *C, const bool extend)
+static bool pose_select_same_color(const bContext *C, const bool extend)
 {
   /* Get a set of all the colors of the selected bones. */
   Set<animrig::BoneColor> used_colors;
@@ -1281,7 +1281,7 @@ static bool pose_select_same_color(bContext *C, const bool extend)
    */
   if (!extend) {
     CTX_DATA_BEGIN_WITH_ID (C, bPoseChannel *, pchan, selected_pose_bones, Object *, ob) {
-      animrig::bone_deselect(pchan);
+      animrig::bone_deselect(*pchan);
       updated_objects.add(ob);
       changed_any_selection = true;
     }
@@ -1290,26 +1290,26 @@ static bool pose_select_same_color(bContext *C, const bool extend)
 
   /* Use the color of the active pose bone. */
   PointerRNA active_pose_bone_ptr = CTX_data_active_pose_bone_ptr(C);
-  Object *pose_ob = id_cast<Object *>(active_pose_bone_ptr.owner_id);
-  bPoseChannel *active_pose_bone = active_pose_bone_ptr.data_as<bPoseChannel>();
-  Bone *active_bone = active_pose_bone->bone_get(*pose_ob);
-  auto color = animrig::ANIM_bonecolor_posebone_get({active_pose_bone, active_bone});
+  Object &pose_ob = *id_cast<Object *>(active_pose_bone_ptr.owner_id);
+  bPoseChannel &active_pose_bone = *active_pose_bone_ptr.data_as<bPoseChannel>();
+  const Bone *active_bone = active_pose_bone.bone_get(pose_ob);
+  auto color = animrig::ANIM_bonecolor_posebone_get({&active_pose_bone, active_bone});
   used_colors.add(color);
 
   /* Select all visible bones that have the same color. */
   CTX_DATA_BEGIN_WITH_ID (C, bPoseChannel *, pchan, visible_pose_bones, Object *, ob) {
-    Bone *bone = pchan->bone_get(*ob);
-    if ((bone->flag & BONE_UNSELECTABLE) && (pchan->flag & POSE_SELECTED)) {
+    const Bone &bone = *pchan->bone_get(*ob);
+    if ((bone.flag & BONE_UNSELECTABLE) && (pchan->flag & POSE_SELECTED)) {
       /* Skip bones that are unselectable or already selected. */
       continue;
     }
 
-    auto color = animrig::ANIM_bonecolor_posebone_get({pchan, bone});
+    auto color = animrig::ANIM_bonecolor_posebone_get({pchan, &bone});
     if (!used_colors.contains(color)) {
       continue;
     }
 
-    animrig::bone_select(pchan);
+    animrig::bone_select(*pchan);
     changed_any_selection = true;
     updated_objects.add(ob);
   }
@@ -1320,12 +1320,12 @@ static bool pose_select_same_color(bContext *C, const bool extend)
   }
 
   for (Object *ob : updated_objects) {
-    ED_pose_bone_select_tag_update(ob);
+    ED_pose_bone_select_tag_update(*ob);
   }
   return true;
 }
 
-static bool pose_select_same_collection(bContext *C, const bool extend)
+static bool pose_select_same_collection(const bContext *C, const bool extend)
 {
   bool changed_any_selection = false;
   Set<Object *> updated_objects;
@@ -1340,7 +1340,7 @@ static bool pose_select_same_collection(bContext *C, const bool extend)
   if (!extend) {
     /* Deselect all the bones. */
     CTX_DATA_BEGIN_WITH_ID (C, bPoseChannel *, pchan, selected_pose_bones, Object *, ob) {
-      animrig::bone_deselect(pchan);
+      animrig::bone_deselect(*pchan);
       updated_objects.add(ob);
       changed_any_selection = true;
     }
@@ -1348,28 +1348,28 @@ static bool pose_select_same_collection(bContext *C, const bool extend)
   }
 
   /* Build a set of bone collection names, to allow cross-Armature selection. */
-  Object *obpose = id_cast<Object *>(active_pchan_ptr.owner_id);
-  Bone *active_bone = active_pchan->bone_get(*obpose);
+  Object &obpose = *id_cast<Object *>(active_pchan_ptr.owner_id);
+  Bone *active_bone = active_pchan->bone_get(obpose);
   BLI_assert(active_bone);
 
   Set<std::string> collection_names;
-  for (BoneCollectionReference &bcoll_ref : active_bone->runtime.collections) {
+  for (const BoneCollectionReference &bcoll_ref : active_bone->runtime.collections) {
     collection_names.add(bcoll_ref.bcoll->name);
   }
 
   /* Select all bones that match any of the collection names. */
   CTX_DATA_BEGIN_WITH_ID (C, bPoseChannel *, pchan, visible_pose_bones, Object *, ob) {
-    Bone *bone = pchan->bone_get(*ob);
+    const Bone *bone = pchan->bone_get(*ob);
     if ((pchan->flag & POSE_SELECTED) && bone->flag & BONE_UNSELECTABLE) {
       continue;
     }
 
-    for (BoneCollectionReference &bcoll_ref : bone->runtime.collections) {
+    for (const BoneCollectionReference &bcoll_ref : bone->runtime.collections) {
       if (!collection_names.contains(bcoll_ref.bcoll->name)) {
         continue;
       }
 
-      animrig::bone_select(pchan);
+      animrig::bone_select(*pchan);
       changed_any_selection = true;
       updated_objects.add(ob);
     }
@@ -1377,17 +1377,17 @@ static bool pose_select_same_collection(bContext *C, const bool extend)
   CTX_DATA_END;
 
   for (Object *ob : updated_objects) {
-    ED_pose_bone_select_tag_update(ob);
+    ED_pose_bone_select_tag_update(*ob);
   }
 
   return changed_any_selection;
 }
 
-static bool pose_select_siblings(bContext *C, const bool extend)
+static bool pose_select_siblings(const bContext &C, const bool extend)
 {
-  const Main *bmain = CTX_data_main(C);
+  const Main &bmain = *CTX_data_main(&C);
   Vector<Object *> objects = BKE_object_pose_array_get_unique(
-      *bmain, CTX_data_scene(C), CTX_data_view_layer(C), CTX_wm_view3d(C));
+      bmain, CTX_data_scene(&C), CTX_data_view_layer(&C), CTX_wm_view3d(C));
 
   bool changed_any_selection = false;
   for (Object *pose_object : objects) {
@@ -1419,7 +1419,7 @@ static bool pose_select_siblings(bContext *C, const bool extend)
         changed_any_selection = true;
       }
     }
-    ED_pose_bone_select_tag_update(pose_object);
+    ED_pose_bone_select_tag_update(*pose_object);
   }
   return changed_any_selection;
 }
@@ -1428,7 +1428,7 @@ static bool pose_select_same_keyingset(bContext *C, ReportList *reports, bool ex
 {
   using namespace blender::animrig;
   const Main *bmain = CTX_data_main(C);
-  Scene *scene = CTX_data_scene(C);
+  const Scene *scene = CTX_data_scene(C);
   ViewLayer *view_layer = CTX_data_view_layer(C);
   bool changed_multi = false;
   KeyingSet *ks = scene_get_active_keyingset(CTX_data_scene(C));
@@ -1457,19 +1457,19 @@ static bool pose_select_same_keyingset(bContext *C, ReportList *reports, bool ex
   if (extend == false) {
     CTX_DATA_BEGIN_WITH_ID (C, bPoseChannel *, pchan, visible_pose_bones, Object *, pose_ob) {
       if ((pchan->bone_get(*pose_ob)->flag & BONE_UNSELECTABLE) == 0) {
-        animrig::bone_deselect(pchan);
+        animrig::bone_deselect(*pchan);
       }
     }
     CTX_DATA_END;
   }
 
   Vector<Object *> objects = BKE_object_pose_array_get_unique(
-      *bmain, scene, view_layer, CTX_wm_view3d(C));
+      *bmain, scene, view_layer, CTX_wm_view3d(*C));
 
   for (const int ob_index : objects.index_range()) {
     Object *ob = BKE_object_pose_armature_get(objects[ob_index]);
-    bArmature *arm = id_cast<bArmature *>((ob) ? ob->data : nullptr);
-    bPose *pose = (ob) ? ob->pose : nullptr;
+    const bArmature *arm = id_cast<bArmature *>((ob) ? ob->data : nullptr);
+    const bPose *pose = (ob) ? ob->pose : nullptr;
     bool changed = false;
 
     /* Sanity checks. */
@@ -1480,7 +1480,7 @@ static bool pose_select_same_keyingset(bContext *C, ReportList *reports, bool ex
     /* iterate over elements in the Keying Set, setting selection depending on whether
      * that bone is visible or not...
      */
-    for (KS_Path &ksp : ks->paths) {
+    for (const KS_Path &ksp : ks->paths) {
       /* only items related to this object will be relevant */
       if ((ksp.id == &ob->id) && (ksp.rna_path != nullptr)) {
         bPoseChannel *pchan = nullptr;
@@ -1492,8 +1492,8 @@ static bool pose_select_same_keyingset(bContext *C, ReportList *reports, bool ex
 
         if (pchan) {
           /* select if bone is visible and can be affected */
-          if (animrig::bone_is_selectable(arm, pchan)) {
-            animrig::bone_select(pchan);
+          if (animrig::bone_is_selectable(arm, *pchan)) {
+            animrig::bone_select(*pchan);
             changed = true;
           }
         }
@@ -1501,7 +1501,7 @@ static bool pose_select_same_keyingset(bContext *C, ReportList *reports, bool ex
     }
 
     if (changed || !extend) {
-      ED_pose_bone_select_tag_update(ob);
+      ED_pose_bone_select_tag_update(*ob);
       changed_multi = true;
     }
   }
@@ -1511,13 +1511,13 @@ static bool pose_select_same_keyingset(bContext *C, ReportList *reports, bool ex
 
 static wmOperatorStatus pose_select_grouped_exec(bContext *C, wmOperator *op)
 {
-  Object *ob = BKE_object_pose_armature_get(CTX_data_active_object(C));
+  const Object &ob = *BKE_object_pose_armature_get(CTX_data_active_object(C));
   const SelectRelatedMode mode = RNA_enum_get<SelectRelatedMode>(op->ptr, "type");
   const bool extend = RNA_boolean_get(op->ptr, "extend");
   bool changed = false;
 
   /* sanity check */
-  if (ob->pose == nullptr) {
+  if (ob.pose == nullptr) {
     return OPERATOR_CANCELLED;
   }
 
@@ -1537,21 +1537,21 @@ static wmOperatorStatus pose_select_grouped_exec(bContext *C, wmOperator *op)
 
     case SelectRelatedMode::CHILDREN:
       changed = pose_select_children(
-          C, /* all= */ true, extend, /* stop_at_leaf= */ false, /* modify_active= */ false);
+          *C, /* all= */ true, extend, /* stop_at_leaf= */ false, /* modify_active= */ false);
       break;
 
     case SelectRelatedMode::IMMEDIATE_CHILDREN:
       changed = pose_select_children(
-          C, /* all= */ false, extend, /* stop_at_leaf= */ false, /* modify_active= */ false);
+          *C, /* all= */ false, extend, /* stop_at_leaf= */ false, /* modify_active= */ false);
       break;
 
     case SelectRelatedMode::PARENT:
       changed = pose_select_parents(
-          C, extend, /* stop_at_root= */ false, /* modify_active= */ false);
+          *C, extend, /* stop_at_root= */ false, /* modify_active= */ false);
       break;
 
     case SelectRelatedMode::SIBLINGS:
-      changed = pose_select_siblings(C, extend);
+      changed = pose_select_siblings(*C, extend);
       break;
 
     default:
@@ -1561,7 +1561,7 @@ static wmOperatorStatus pose_select_grouped_exec(bContext *C, wmOperator *op)
 
   /* report done status */
   if (changed) {
-    ED_outliner_select_sync_from_pose_bone_tag(C);
+    ED_outliner_select_sync_from_pose_bone_tag(*C);
 
     return OPERATOR_FINISHED;
   }
@@ -1647,12 +1647,12 @@ static void bone_selection_flags_set(bPoseChannel *pchan, const ePchan_Flag new_
  */
 static wmOperatorStatus pose_select_mirror_exec(bContext *C, wmOperator *op)
 {
-  const Main *bmain = CTX_data_main(C);
+  const Main &bmain = *CTX_data_main(C);
   const Scene *scene = CTX_data_scene(C);
   ViewLayer *view_layer = CTX_data_view_layer(C);
-  Object *ob_active = CTX_data_active_object(C);
+  Object &ob_active = *CTX_data_active_object(C);
 
-  const bool is_weight_paint = (ob_active->mode & OB_MODE_WEIGHT_PAINT) != 0;
+  const bool is_weight_paint = (ob_active.mode & OB_MODE_WEIGHT_PAINT) != 0;
   const bool active_only = RNA_boolean_get(op->ptr, "only_active");
   const bool extend = RNA_boolean_get(op->ptr, "extend");
 
@@ -1660,23 +1660,23 @@ static wmOperatorStatus pose_select_mirror_exec(bContext *C, wmOperator *op)
                                                  bone_selection_flags_set;
 
   Vector<Object *> objects = BKE_object_pose_array_get_unique(
-      *bmain, scene, view_layer, CTX_wm_view3d(C));
+      bmain, scene, view_layer, CTX_wm_view3d(*C));
   for (Object *ob : objects) {
-    bArmature *arm = id_cast<bArmature *>(ob->data);
+    bArmature &arm = *id_cast<bArmature *>(ob->data);
     Bone *mirror_bone_act = nullptr;
 
     /* Remember the pre-mirroring selection flags of the bones. */
     Map<bPoseChannel *, ePchan_Flag> old_selection_flags;
     for (bPoseChannel &pchan : ob->pose->chanbase) {
       /* Treat invisible bones as deselected. */
-      const int selection_flags = animrig::bone_is_visible(arm, {&pchan, pchan.bone_get(*ob)}) ?
+      const int selection_flags = animrig::bone_is_visible(&arm, {&pchan, pchan.bone_get(*ob)}) ?
                                       (pchan.flag & POSE_SELECTED_ALL) :
                                       0;
       old_selection_flags.add_new(&pchan, ePchan_Flag(selection_flags));
     }
 
     for (bPoseChannel &pchan : ob->pose->chanbase) {
-      if (!animrig::bone_is_selectable(arm, &pchan)) {
+      if (!animrig::bone_is_selectable(&arm, pchan)) {
         continue;
       }
 
@@ -1688,14 +1688,14 @@ static wmOperatorStatus pose_select_mirror_exec(bContext *C, wmOperator *op)
         continue;
       }
 
-      Bone *pchan_bone = pchan.bone_get(*ob);
+      const Bone *pchan_bone = pchan.bone_get(*ob);
       Bone *mirror_bone = pchan_mirror->bone_get(*ob);
-      if (pchan_bone == arm->act_bone) {
+      if (pchan_bone == arm.act_bone) {
         mirror_bone_act = mirror_bone;
       }
 
       /* If active-only, don't touch unrelated bones. */
-      if (active_only && !ELEM(arm->act_bone, pchan_bone, mirror_bone)) {
+      if (active_only && !ELEM(arm.act_bone, pchan_bone, mirror_bone)) {
         continue;
       }
 
@@ -1704,22 +1704,22 @@ static wmOperatorStatus pose_select_mirror_exec(bContext *C, wmOperator *op)
     }
 
     if (mirror_bone_act) {
-      arm->act_bone = mirror_bone_act;
+      arm.act_bone = mirror_bone_act;
 
       /* In weight-paint we select the associated vertex group too. */
       if (is_weight_paint) {
         ed::object::vgroup_select_by_name(ob_active, mirror_bone_act->name);
-        DEG_id_tag_update(&ob_active->id, ID_RECALC_GEOMETRY);
+        DEG_id_tag_update(&ob_active.id, ID_RECALC_GEOMETRY);
       }
     }
 
-    WM_event_add_notifier(C, NC_OBJECT | ND_BONE_SELECT, ob);
+    WM_event_add_notifier(*C, NC_OBJECT | ND_BONE_SELECT, ob);
 
     /* Need to tag armature for cow updates, or else selection doesn't update. */
-    DEG_id_tag_update(&arm->id, ID_RECALC_SYNC_TO_EVAL);
+    DEG_id_tag_update(&arm.id, ID_RECALC_SYNC_TO_EVAL);
   }
 
-  ED_outliner_select_sync_from_pose_bone_tag(C);
+  ED_outliner_select_sync_from_pose_bone_tag(*C);
 
   return OPERATOR_FINISHED;
 }

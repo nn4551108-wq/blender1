@@ -128,13 +128,13 @@ class SVGExporter : public GreasePencilExporter {
   void export_grease_pencil_layer(pugi::xml_node node,
                                   const Object &object,
                                   const bke::greasepencil::Layer &layer,
-                                  const bke::greasepencil::Drawing &drawing);
+                                  const bke::greasepencil::Drawing &drawing) const;
 
   void write_document_header();
   pugi::xml_node write_main_node();
   pugi::xml_node write_animation_node(pugi::xml_node parent_node,
                                       IndexMask frames,
-                                      float duration);
+                                      float duration) const;
   pugi::xml_node write_path(pugi::xml_node node,
                             const float4x4 &transform,
                             const Span<float3> positions,
@@ -144,7 +144,7 @@ class SVGExporter : public GreasePencilExporter {
                             const Span<int> shape,
                             const VArray<bool> &cyclic,
                             const VArray<int8_t> &types,
-                            std::optional<float> width);
+                            std::optional<float> width) const;
 
   bool write_to_file(StringRefNull filepath);
 };
@@ -220,7 +220,7 @@ ExportStatus SVGExporter::export_scene(Scene &scene, StringRefNull filepath)
 
       /* Back to original frame. */
       scene.r.cfra = orig_frame;
-      BKE_scene_camera_switch_update(&scene);
+      BKE_scene_camera_switch_update(scene);
       BKE_scene_graph_update_for_newframe(context_.depsgraph);
 
       this->write_animation_node(main_node, frames, duration);
@@ -267,25 +267,25 @@ void SVGExporter::export_grease_pencil_objects(pugi::xml_node node, const int fr
   }
 
   for (const ObjectInfo &info : objects) {
-    const Object *ob = info.object;
+    const Object &ob = *info.object;
 
     pugi::xml_node ob_node = frame_node.append_child("g");
 
     char obtxt[15 + (MAX_ID_NAME - 2) + 1 + 11 + 1]; /* Final +1 for the null terminator. */
-    SNPRINTF_UTF8(obtxt, "blender_object.%s.%d", ob->id.name + 2, frame_number);
+    SNPRINTF_UTF8(obtxt, "blender_object.%s.%d", ob.id.name + 2, frame_number);
     std::string object_id = std::string(obtxt) + this->get_node_uuid_string();
     ob_node.append_attribute("id").set_value(object_id.c_str());
 
     /* Use evaluated version to get strokes with modifiers. */
-    const Object *ob_eval = DEG_get_evaluated(context_.depsgraph, ob);
-    BLI_assert(ob_eval->type == OB_GREASE_PENCIL);
-    const GreasePencil *grease_pencil_eval = id_cast<const GreasePencil *>(ob_eval->data);
+    const Object &ob_eval = *DEG_get_evaluated(context_.depsgraph, &ob);
+    BLI_assert(ob_eval.type == OB_GREASE_PENCIL);
+    const GreasePencil &grease_pencil_eval = *id_cast<const GreasePencil *>(ob_eval.data);
 
-    for (const bke::greasepencil::Layer *layer : grease_pencil_eval->layers()) {
+    for (const bke::greasepencil::Layer *layer : grease_pencil_eval.layers()) {
       if (!layer->is_visible()) {
         continue;
       }
-      const Drawing *drawing = grease_pencil_eval->get_drawing_at(*layer, frame_number);
+      const Drawing *drawing = grease_pencil_eval.get_drawing_at(*layer, frame_number);
       if (drawing == nullptr) {
         continue;
       }
@@ -312,10 +312,10 @@ void SVGExporter::export_grease_pencil_objects(pugi::xml_node node, const int fr
         export_drawing.strokes_for_write() = geometry::convert_curves(
             curves, non_poly_selection, CURVE_TYPE_BEZIER, {}, options);
         export_drawing.tag_topology_changed();
-        export_grease_pencil_layer(layer_node, *ob_eval, *layer, export_drawing);
+        export_grease_pencil_layer(layer_node, ob_eval, *layer, export_drawing);
       }
       else {
-        export_grease_pencil_layer(layer_node, *ob_eval, *layer, *drawing);
+        export_grease_pencil_layer(layer_node, ob_eval, *layer, *drawing);
       }
     }
   }
@@ -324,7 +324,7 @@ void SVGExporter::export_grease_pencil_objects(pugi::xml_node node, const int fr
 void SVGExporter::export_grease_pencil_layer(pugi::xml_node layer_node,
                                              const Object &object,
                                              const bke::greasepencil::Layer &layer,
-                                             const bke::greasepencil::Drawing &drawing)
+                                             const bke::greasepencil::Drawing &drawing) const
 {
   using bke::greasepencil::Drawing;
 
@@ -420,7 +420,7 @@ pugi::xml_node SVGExporter::write_main_node()
 
 pugi::xml_node SVGExporter::write_animation_node(pugi::xml_node parent_node,
                                                  IndexMask frames,
-                                                 const float duration)
+                                                 const float duration) const
 {
   pugi::xml_node use_node = parent_node.append_child("use");
   use_node.append_attribute("id").set_value("blender_animation");
@@ -458,7 +458,7 @@ pugi::xml_node SVGExporter::write_path(pugi::xml_node node,
                                        const Span<int> shape,
                                        const VArray<bool> &cyclic,
                                        const VArray<int8_t> &types,
-                                       const std::optional<float> width)
+                                       const std::optional<float> width) const
 {
   pugi::xml_node element_node = node.append_child("path");
 

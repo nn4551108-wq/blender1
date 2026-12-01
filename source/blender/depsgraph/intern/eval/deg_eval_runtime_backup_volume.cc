@@ -17,22 +17,22 @@
 
 namespace blender::deg {
 
-VolumeBackup::VolumeBackup(const Depsgraph * /*depsgraph*/) : grids(nullptr) {}
+VolumeBackup::VolumeBackup(const Depsgraph & /*depsgraph*/) : grids(nullptr) {}
 
-void VolumeBackup::init_from_volume(Volume *volume)
+void VolumeBackup::init_from_volume(Volume &volume)
 {
-  STRNCPY(filepath, volume->filepath);
-  BLI_STATIC_ASSERT(sizeof(filepath) == sizeof(volume->filepath),
+  STRNCPY(filepath, volume.filepath);
+  BLI_STATIC_ASSERT(sizeof(filepath) == sizeof(volume.filepath),
                     "VolumeBackup filepath length wrong");
 
-  grids = volume->runtime->grids;
-  volume->runtime->grids = nullptr;
+  grids = volume.runtime->grids;
+  volume.runtime->grids = nullptr;
 }
 
 void VolumeBackup::restore_to_volume(Volume *volume)
 {
   if (grids) {
-    BKE_volume_grids_backup_restore(volume, grids, filepath);
+    BKE_volume_grids_backup_restore(*volume, grids, filepath);
     grids = nullptr;
   }
 }

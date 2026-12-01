@@ -127,7 +127,7 @@ class Film {
   void sync();
   void end_sync();
 
-  const FilmData &get_data()
+  const FilmData &get_data() const
   {
     return data_;
   }
@@ -142,10 +142,10 @@ class Film {
   void display();
 
   float *read_pass(eViewLayerEEVEEPassType pass_type, int layer_offset);
-  float *read_aov(ViewLayerAOV *aov);
+  float *read_aov(const ViewLayerAOV &aov);
 
   gpu::Texture *get_pass_texture(eViewLayerEEVEEPassType pass_type, int layer_offset);
-  gpu::Texture *get_aov_texture(ViewLayerAOV *aov);
+  gpu::Texture *get_aov_texture(const ViewLayerAOV &aov);
 
   void write_viewport_compositor_passes();
 

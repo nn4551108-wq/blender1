@@ -24,19 +24,21 @@ namespace blender {
 /**
  * Calculates how non-planar the face subset is.
  */
-static float bm_face_subset_calc_planar(BMLoop *l_first, BMLoop *l_last, const float no[3])
+static float bm_face_subset_calc_planar(const BMLoop *l_first,
+                                        const BMLoop &l_last,
+                                        const float no[3])
 {
   float axis_mat[3][3];
   float z_prev;
   float delta_z = 0.0f;
 
   /* Newell's Method */
-  BMLoop *l_iter = l_first;
-  BMLoop *l_term = l_last->next;
+  const BMLoop *l_iter = l_first;
+  const BMLoop *l_term = l_last.next;
 
   axis_dominant_v3_to_m3(axis_mat, no);
 
-  z_prev = dot_m3_v3_row_z(axis_mat, l_last->v->co);
+  z_prev = dot_m3_v3_row_z(axis_mat, l_last.v->co);
   do {
     const float z_curr = dot_m3_v3_row_z(axis_mat, l_iter->v->co);
     delta_z += fabsf(z_curr - z_prev);
@@ -46,7 +48,7 @@ static float bm_face_subset_calc_planar(BMLoop *l_first, BMLoop *l_last, const f
   return delta_z;
 }
 
-static bool bm_face_split_find(BMesh *bm, BMFace *f, BMLoop *l_pair[2], float *r_angle_cos)
+static bool bm_face_split_find(BMesh *bm, BMFace *f, BMLoop *l_pair[2], float &r_angle_cos)
 {
   BMLoop *l_iter, *l_first;
   Array<BMLoop *, BM_DEFAULT_NGON_STACK_SIZE> l_arr(f->len);
@@ -78,8 +80,8 @@ static bool bm_face_split_find(BMesh *bm, BMFace *f, BMLoop *l_pair[2], float *r
         if (BM_face_calc_normal_subset(l_a, l_b, no_a) != 0.0f &&
             BM_face_calc_normal_subset(l_b, l_a, no_b) != 0.0f)
         {
-          const float err_a = bm_face_subset_calc_planar(l_a, l_b, no_a);
-          const float err_b = bm_face_subset_calc_planar(l_b, l_a, no_b);
+          const float err_a = bm_face_subset_calc_planar(l_a, *l_b, no_a);
+          const float err_b = bm_face_subset_calc_planar(l_b, *l_a, no_b);
           const float err_test = err_a + err_b;
 
           if (err_test < err_best) {
@@ -100,12 +102,12 @@ static bool bm_face_split_find(BMesh *bm, BMFace *f, BMLoop *l_pair[2], float *r
     }
   }
 
-  *r_angle_cos = angle_best_cos;
+  r_angle_cos = angle_best_cos;
 
   return found;
 }
 
-static bool bm_face_split_by_angle(BMesh *bm,
+static bool bm_face_split_by_angle(BMesh &bm,
                                    BMFace *f,
                                    BMFace *r_f_pair[2],
                                    const float angle_limit_cos)
@@ -113,18 +115,18 @@ static bool bm_face_split_by_angle(BMesh *bm,
   BMLoop *l_pair[2];
   float angle_cos;
 
-  if (bm_face_split_find(bm, f, l_pair, &angle_cos) && (angle_cos < angle_limit_cos)) {
+  if (bm_face_split_find(&bm, f, l_pair, angle_cos) && (angle_cos < angle_limit_cos)) {
     BMFace *f_new;
     BMLoop *l_new;
 
-    f_new = BM_face_split(bm, f, l_pair[0], l_pair[1], &l_new, nullptr, false);
+    f_new = BM_face_split(bm, f, *l_pair[0], l_pair[1], &l_new, nullptr, false);
     if (f_new) {
       r_f_pair[0] = f;
       r_f_pair[1] = f_new;
 
-      BMO_face_flag_enable(bm, f, FACE_OUT);
-      BMO_face_flag_enable(bm, f_new, FACE_OUT);
-      BMO_edge_flag_enable(bm, l_new->e, EDGE_OUT);
+      BMO_face_flag_enable(&bm, f, FACE_OUT);
+      BMO_face_flag_enable(&bm, f_new, FACE_OUT);
+      BMO_edge_flag_enable(&bm, l_new->e, EDGE_OUT);
       return true;
     }
   }
@@ -151,7 +153,7 @@ void bmo_connect_verts_nonplanar_exec(BMesh *bm, BMOperator *op)
 
   while ((f = BLI_LINKSTACK_POP(fstack))) {
     BMFace *f_pair[2];
-    if (bm_face_split_by_angle(bm, f, f_pair, angle_limit_cos)) {
+    if (bm_face_split_by_angle(*bm, f, f_pair, angle_limit_cos)) {
       int j;
       for (j = 0; j < 2; j++) {
         BM_face_normal_update(f_pair[j]);
@@ -166,8 +168,8 @@ void bmo_connect_verts_nonplanar_exec(BMesh *bm, BMOperator *op)
   BLI_LINKSTACK_FREE(fstack);
 
   if (changed) {
-    BMO_slot_buffer_from_enabled_flag(bm, op, op->slots_out, "edges.out", BM_EDGE, EDGE_OUT);
-    BMO_slot_buffer_from_enabled_flag(bm, op, op->slots_out, "faces.out", BM_FACE, FACE_OUT);
+    BMO_slot_buffer_from_enabled_flag(bm, *op, op->slots_out, "edges.out", BM_EDGE, EDGE_OUT);
+    BMO_slot_buffer_from_enabled_flag(bm, *op, op->slots_out, "faces.out", BM_FACE, FACE_OUT);
   }
 }
 

@@ -56,7 +56,7 @@ class ArchiveReader {
 
   bool valid() const;
 
-  Alembic::Abc::IObject getTop();
+  Alembic::Abc::IObject getTop() const;
 
   /* Detect if the Archive was written by Blender prior to 4.4. */
   bool is_blender_archive_version_prior_44();

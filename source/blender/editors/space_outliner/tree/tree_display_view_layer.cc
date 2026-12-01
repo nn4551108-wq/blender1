@@ -50,7 +50,7 @@ class ObjectsChildrenBuilder {
   void operator()(TreeElement &collection_tree_elem);
 
  private:
-  void object_tree_elements_lookup_create_recursive(TreeElement *te_parent);
+  void object_tree_elements_lookup_create_recursive(TreeElement &te_parent);
   void make_object_parent_hierarchy_collections();
   void add_object_and_parents_in_order(Object *ob);
 };
@@ -72,12 +72,12 @@ bool TreeDisplayViewLayer::supports_mode_column() const
 ListBaseT<TreeElement> TreeDisplayViewLayer::build_tree(const TreeSourceData &source_data)
 {
   ListBaseT<TreeElement> tree = {nullptr};
-  Scene *scene = source_data.scene;
-  scene_ = scene;
+  Scene &scene = *source_data.scene;
+  scene_ = &scene;
   bmain_ = source_data.bmain;
   show_objects_ = !(space_outliner_.filter & SO_FILTER_NO_OBJECT);
 
-  for (auto *view_layer : ListBaseWrapper<ViewLayer>(scene->view_layers)) {
+  for (auto *view_layer : ListBaseWrapper<ViewLayer>(scene.view_layers)) {
     view_layer_ = view_layer;
 
     if (space_outliner_.filter & SO_FILTER_NO_VIEW_LAYERS) {
@@ -85,22 +85,22 @@ ListBaseT<TreeElement> TreeDisplayViewLayer::build_tree(const TreeSourceData &so
         continue;
       }
 
-      add_view_layer(*scene, tree, static_cast<TreeElement *>(nullptr));
+      add_view_layer(scene, tree, static_cast<TreeElement *>(nullptr));
     }
     else {
       TreeElement &te_view_layer = *add_element<TreeElementViewLayer>(
-          {.lb = &tree}, *scene, *view_layer);
+          {.lb = &tree}, scene, *view_layer);
 
-      TreeStoreElem *tselem = TREESTORE(&te_view_layer);
+      TreeStoreElem &tselem = *TREESTORE(&te_view_layer);
 
-      if (!tselem->used) {
-        tselem->flag &= ~TSE_CLOSED;
+      if (!tselem.used) {
+        tselem.flag &= ~TSE_CLOSED;
       }
 
       te_view_layer.name = view_layer->name;
       te_view_layer.directdata = view_layer;
 
-      add_view_layer(*scene, te_view_layer.subtree, &te_view_layer);
+      add_view_layer(scene, te_view_layer.subtree, &te_view_layer);
     }
   }
 
@@ -117,13 +117,13 @@ void TreeDisplayViewLayer::add_view_layer(Scene &scene,
     /* Show objects in the view layer. */
     BKE_view_layer_synced_ensure(*bmain_, &scene, view_layer_);
     for (Base &base : *BKE_view_layer_object_bases_get(view_layer_)) {
-      TreeElement *te_object = add_id_element({.lb = &tree, .parent = parent},
-                                              reinterpret_cast<ID *>(base.object));
-      te_object->directdata = &base;
+      TreeElement &te_object = *add_id_element({.lb = &tree, .parent = parent},
+                                               reinterpret_cast<ID *>(base.object));
+      te_object.directdata = &base;
     }
 
     if (show_children) {
-      outliner_make_object_parent_hierarchy(&tree);
+      outliner_make_object_parent_hierarchy(tree);
     }
   }
   else {
@@ -161,13 +161,13 @@ void TreeDisplayViewLayer::add_layer_collections_recursive(
       ten = &parent_ten;
     }
     else {
-      ID *id = &lc.collection->id;
+      const ID *id = &lc.collection->id;
       ten = add_element<TreeElementLayerCollection>({.lb = &tree, .parent = &parent_ten}, lc);
 
       /* Open by default, except linked collections, which may contain many elements. */
-      TreeStoreElem *tselem = TREESTORE(ten);
-      if (!(tselem->used || !ID_IS_EDITABLE(id) || ID_IS_OVERRIDE_LIBRARY(id))) {
-        tselem->flag &= ~TSE_CLOSED;
+      TreeStoreElem &tselem = *TREESTORE(ten);
+      if (!(tselem.used || !ID_IS_EDITABLE(id) || ID_IS_OVERRIDE_LIBRARY(id))) {
+        tselem.flag &= ~TSE_CLOSED;
       }
     }
 
@@ -179,15 +179,15 @@ void TreeDisplayViewLayer::add_layer_collections_recursive(
 }
 
 void TreeDisplayViewLayer::add_layer_collection_objects(ListBaseT<TreeElement> &tree,
-                                                        LayerCollection &lc,
+                                                        const LayerCollection &lc,
                                                         TreeElement &ten)
 {
   BKE_view_layer_synced_ensure(*bmain_, scene_, view_layer_);
-  for (CollectionObject &cob : lc.collection->gobject) {
-    Base *base = BKE_view_layer_base_find(view_layer_, cob.ob);
-    TreeElement *te_object = add_id_element({.lb = &tree, .parent = &ten},
-                                            reinterpret_cast<ID *>(base->object));
-    te_object->directdata = base;
+  for (const CollectionObject &cob : lc.collection->gobject) {
+    Base &base = *BKE_view_layer_base_find(*view_layer_, cob.ob);
+    TreeElement &te_object = *add_id_element({.lb = &tree, .parent = &ten},
+                                             reinterpret_cast<ID *>(base.object));
+    te_object.directdata = &base;
   }
 }
 
@@ -215,30 +215,30 @@ ObjectsChildrenBuilder::ObjectsChildrenBuilder(AbstractTreeDisplay &tree_display
 
 void ObjectsChildrenBuilder::operator()(TreeElement &collection_tree_elem)
 {
-  object_tree_elements_lookup_create_recursive(&collection_tree_elem);
+  object_tree_elements_lookup_create_recursive(collection_tree_elem);
   make_object_parent_hierarchy_collections();
 }
 
 /**
  * Build a map from Object* to a list of TreeElement* matching the object.
  */
-void ObjectsChildrenBuilder::object_tree_elements_lookup_create_recursive(TreeElement *te_parent)
+void ObjectsChildrenBuilder::object_tree_elements_lookup_create_recursive(TreeElement &te_parent)
 {
-  for (TreeElement &te : te_parent->subtree) {
-    TreeStoreElem *tselem = TREESTORE(&te);
+  for (TreeElement &te : te_parent.subtree) {
+    TreeStoreElem &tselem = *TREESTORE(&te);
 
-    if (tselem->type == TSE_LAYER_COLLECTION) {
-      object_tree_elements_lookup_create_recursive(&te);
+    if (tselem.type == TSE_LAYER_COLLECTION) {
+      object_tree_elements_lookup_create_recursive(te);
       continue;
     }
 
-    if ((tselem->type == TSE_SOME_ID) && (te.idcode == ID_OB)) {
-      Object *ob = id_cast<Object *>(tselem->id);
+    if ((tselem.type == TSE_SOME_ID) && (te.idcode == ID_OB)) {
+      Object *ob = id_cast<Object *>(tselem.id);
       /* Lookup children or add new, empty children vector. */
       Vector<TreeElement *> &tree_elements = object_tree_elements_map_.lookup_or_add(ob, {});
       add_object_and_parents_in_order(ob);
       tree_elements.append(&te);
-      object_tree_elements_lookup_create_recursive(&te);
+      object_tree_elements_lookup_create_recursive(te);
     }
   }
 }
@@ -256,7 +256,7 @@ void ObjectsChildrenBuilder::make_object_parent_hierarchy_collections()
       continue;
     }
 
-    Vector<TreeElement *> *parent_ob_tree_elements = object_tree_elements_map_.lookup_ptr(
+    const Vector<TreeElement *> *parent_ob_tree_elements = object_tree_elements_map_.lookup_ptr(
         ob->parent);
     Vector<TreeElement *> *child_ob_tree_elements = object_tree_elements_map_.lookup_ptr(ob);
 

@@ -16,7 +16,7 @@ namespace blender::gpu {
 
 VKQueryPool::~VKQueryPool()
 {
-  VKBackend &backend = VKBackend::get();
+  const VKBackend &backend = VKBackend::get();
   const VKDevice &device = backend.device;
 
   while (!vk_query_pools_.is_empty()) {
@@ -39,7 +39,7 @@ void VKQueryPool::init(GPUQueryType type)
 
 void VKQueryPool::begin_query()
 {
-  VKBackend &backend = VKBackend::get();
+  const VKBackend &backend = VKBackend::get();
   const VKDevice &device = backend.device;
 
   uint32_t pool_index = queries_issued_ / query_chunk_len_;
@@ -98,7 +98,7 @@ void VKQueryPool::get_occlusion_result(MutableSpan<uint32_t> r_values)
 
   int queries_left = queries_issued_;
   int pool_index = 0;
-  VKBackend &backend = VKBackend::get();
+  const VKBackend &backend = VKBackend::get();
   const VKDevice &device = backend.device;
   while (queries_left) {
     VkQueryPool vk_query_pool = vk_query_pools_[pool_index];

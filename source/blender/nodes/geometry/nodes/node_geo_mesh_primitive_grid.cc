@@ -50,7 +50,7 @@ static void node_geo_exec(GeoNodeExecParams params)
   std::optional<std::string> uv_map_id = params.get_output_anonymous_attribute_id_if_needed(
       "UV Map"_ustr);
 
-  Mesh *mesh = geometry::create_grid_mesh(verts_x, verts_y, size_x, size_y, uv_map_id);
+  Mesh *mesh = &geometry::create_grid_mesh(verts_x, verts_y, size_x, size_y, uv_map_id);
   BKE_id_material_eval_ensure_default_slot(reinterpret_cast<ID *>(mesh));
 
   params.set_output("Mesh"_ustr, GeometrySet::from_mesh(mesh));
@@ -60,7 +60,7 @@ static void node_register()
 {
   static bke::bNodeType ntype;
 
-  geo_node_type_base(&ntype, "GeometryNodeMeshGrid"_ustr, GEO_NODE_MESH_PRIMITIVE_GRID);
+  geo_node_type_base(ntype, "GeometryNodeMeshGrid"_ustr, GEO_NODE_MESH_PRIMITIVE_GRID);
   ntype.ui_name = "Grid";
   ntype.ui_description = "Generate a planar mesh on the XY plane";
   ntype.enum_name_legacy = "MESH_PRIMITIVE_GRID";

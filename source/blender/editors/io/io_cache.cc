@@ -35,18 +35,18 @@
 
 namespace blender {
 
-static void reload_cachefile(bContext *C, CacheFile *cache_file)
+static void reload_cachefile(const bContext *C, CacheFile &cache_file)
 {
-  Depsgraph *depsgraph = CTX_data_ensure_evaluated_depsgraph(C);
+  const Depsgraph *depsgraph = CTX_data_ensure_evaluated_depsgraph(C);
   BKE_cachefile_reload(depsgraph, cache_file);
 }
 
-static void cachefile_init(bContext *C, wmOperator *op)
+static void cachefile_init(const bContext &C, wmOperator &op)
 {
   PropertyPointerRNA *pprop;
 
-  op->customdata = pprop = MEM_new<PropertyPointerRNA>("OpenPropertyPointerRNA");
-  ui::context_active_but_prop_get_templateID(C, &pprop->ptr, &pprop->prop);
+  op.customdata = pprop = MEM_new<PropertyPointerRNA>("OpenPropertyPointerRNA");
+  ui::context_active_but_prop_get_templateID(C, pprop->ptr, &pprop->prop);
 }
 
 static wmOperatorStatus cachefile_open_invoke(bContext *C,
@@ -55,14 +55,14 @@ static wmOperatorStatus cachefile_open_invoke(bContext *C,
 {
   if (!RNA_struct_property_is_set(op->ptr, "filepath")) {
     char filepath[FILE_MAX];
-    Main *bmain = CTX_data_main(C);
+    const Main *bmain = CTX_data_main(C);
 
     /* Default to the same directory as the blend file. */
     BLI_path_split_dir_part(BKE_main_blendfile_path(bmain), filepath);
     RNA_string_set(op->ptr, "filepath", filepath);
   }
 
-  cachefile_init(C, op);
+  cachefile_init(*C, *op);
 
   WM_event_add_fileselect(C, op);
 
@@ -72,7 +72,7 @@ static wmOperatorStatus cachefile_open_invoke(bContext *C,
 static void open_cancel(bContext * /*C*/, wmOperator *op)
 {
   if (op->customdata) {
-    PropertyPointerRNA *prop_ptr = static_cast<PropertyPointerRNA *>(op->customdata);
+    const PropertyPointerRNA *prop_ptr = static_cast<PropertyPointerRNA *>(op->customdata);
     op->customdata = nullptr;
     MEM_delete(prop_ptr);
   }
@@ -90,27 +90,27 @@ static wmOperatorStatus cachefile_open_exec(bContext *C, wmOperator *op)
 
   Main *bmain = CTX_data_main(C);
 
-  CacheFile *cache_file = static_cast<CacheFile *>(
+  CacheFile &cache_file = *static_cast<CacheFile *>(
       BKE_libblock_alloc(bmain, ID_CF, BLI_path_basename(filepath), 0));
-  STRNCPY(cache_file->filepath, filepath);
-  DEG_id_tag_update(&cache_file->id, ID_RECALC_SYNC_TO_EVAL);
+  STRNCPY(cache_file.filepath, filepath);
+  DEG_id_tag_update(&cache_file.id, ID_RECALC_SYNC_TO_EVAL);
 
   /* Will be set when running invoke, not exec directly. */
   if (op->customdata != nullptr) {
     /* hook into UI */
-    PropertyPointerRNA *pprop = static_cast<PropertyPointerRNA *>(op->customdata);
-    if (pprop->prop != nullptr) {
+    PropertyPointerRNA &pprop = *static_cast<PropertyPointerRNA *>(op->customdata);
+    if (pprop.prop != nullptr) {
       /* When creating new ID blocks, use is already 1, but RNA
        * pointer see also increases user, so this compensates it. */
-      id_us_min(&cache_file->id);
+      id_us_min(&cache_file.id);
 
-      PointerRNA idptr = RNA_id_pointer_create(&cache_file->id);
-      RNA_property_pointer_set(&pprop->ptr, pprop->prop, idptr, nullptr);
-      RNA_property_update(C, &pprop->ptr, pprop->prop);
+      PointerRNA idptr = RNA_id_pointer_create(&cache_file.id);
+      RNA_property_pointer_set(&pprop.ptr, pprop.prop, idptr, nullptr);
+      RNA_property_update(C, &pprop.ptr, pprop.prop);
     }
 
     op->customdata = nullptr;
-    MEM_delete(pprop);
+    MEM_delete(&pprop);
   }
 
   return OPERATOR_FINISHED;
@@ -126,7 +126,7 @@ void CACHEFILE_OT_open(wmOperatorType *ot)
   ot->exec = cachefile_open_exec;
   ot->cancel = open_cancel;
 
-  WM_operator_properties_filesel(ot,
+  WM_operator_properties_filesel(*ot,
                                  FILE_TYPE_ALEMBIC | FILE_TYPE_USD | FILE_TYPE_FOLDER,
                                  FILE_BLENDER,
                                  FILE_OPENFILE,
@@ -145,7 +145,7 @@ static wmOperatorStatus cachefile_reload_exec(bContext *C, wmOperator * /*op*/)
     return OPERATOR_CANCELLED;
   }
 
-  reload_cachefile(C, cache_file);
+  reload_cachefile(C, *cache_file);
 
   return OPERATOR_FINISHED;
 }
@@ -171,7 +171,7 @@ static wmOperatorStatus cachefile_layer_open_invoke(bContext *C,
 {
   if (!RNA_struct_property_is_set(op->ptr, "filepath")) {
     char filepath[FILE_MAX];
-    Main *bmain = CTX_data_main(C);
+    const Main *bmain = CTX_data_main(C);
 
     /* Default to the same directory as the blend file. */
     BLI_path_split_dir_part(BKE_main_blendfile_path(bmain), filepath);
@@ -202,14 +202,14 @@ static wmOperatorStatus cachefile_layer_add_exec(bContext *C, wmOperator *op)
   char filepath[FILE_MAX];
   RNA_string_get(op->ptr, "filepath", filepath);
 
-  CacheFileLayer *layer = BKE_cachefile_add_layer(cache_file, filepath);
+  const CacheFileLayer *layer = BKE_cachefile_add_layer(*cache_file, filepath);
 
   if (layer == nullptr) {
     WM_global_report(RPT_ERROR, "Could not add a layer to the cache file");
     return OPERATOR_CANCELLED;
   }
 
-  reload_cachefile(C, cache_file);
+  reload_cachefile(C, *cache_file);
   WM_main_add_notifier(NC_OBJECT | ND_DRAW, nullptr);
   return OPERATOR_FINISHED;
 }
@@ -224,7 +224,7 @@ void CACHEFILE_OT_layer_add(wmOperatorType *ot)
   ot->invoke = cachefile_layer_open_invoke;
   ot->exec = cachefile_layer_add_exec;
 
-  WM_operator_properties_filesel(ot,
+  WM_operator_properties_filesel(*ot,
                                  FILE_TYPE_ALEMBIC | FILE_TYPE_USD | FILE_TYPE_FOLDER,
                                  FILE_BLENDER,
                                  FILE_OPENFILE,
@@ -243,10 +243,10 @@ static wmOperatorStatus cachefile_layer_remove_exec(bContext *C, wmOperator * /*
     return OPERATOR_CANCELLED;
   }
 
-  CacheFileLayer *layer = BKE_cachefile_get_active_layer(cache_file);
-  BKE_cachefile_remove_layer(cache_file, layer);
+  CacheFileLayer *layer = BKE_cachefile_get_active_layer(*cache_file);
+  BKE_cachefile_remove_layer(*cache_file, layer);
 
-  reload_cachefile(C, cache_file);
+  reload_cachefile(C, *cache_file);
   WM_main_add_notifier(NC_OBJECT | ND_DRAW, nullptr);
   return OPERATOR_FINISHED;
 }
@@ -274,7 +274,7 @@ static wmOperatorStatus cachefile_layer_move_exec(bContext *C, wmOperator *op)
     return OPERATOR_CANCELLED;
   }
 
-  CacheFileLayer *layer = BKE_cachefile_get_active_layer(cache_file);
+  CacheFileLayer *layer = BKE_cachefile_get_active_layer(*cache_file);
 
   if (layer == nullptr) {
     return OPERATOR_CANCELLED;
@@ -285,7 +285,7 @@ static wmOperatorStatus cachefile_layer_move_exec(bContext *C, wmOperator *op)
   if (BLI_listbase_link_move(&cache_file->layers, layer, dir)) {
     cache_file->active_layer = BLI_findindex(&cache_file->layers, layer) + 1;
     /* Only reload if something moved, might be expensive. */
-    reload_cachefile(C, cache_file);
+    reload_cachefile(C, *cache_file);
     WM_main_add_notifier(NC_OBJECT | ND_DRAW, nullptr);
   }
 

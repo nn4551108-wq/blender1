@@ -26,11 +26,11 @@ namespace blender::workbench {
 
 static bool get_matcap_tx(Texture &matcap_tx, StudioLight &studio_light)
 {
-  BKE_studiolight_ensure_flag(&studio_light,
+  BKE_studiolight_ensure_flag(studio_light,
                               STUDIOLIGHT_MATCAP_DIFFUSE_GPUTEXTURE |
                                   STUDIOLIGHT_MATCAP_SPECULAR_GPUTEXTURE);
-  ImBuf *matcap_diffuse = studio_light.matcap_diffuse.ibuf;
-  ImBuf *matcap_specular = studio_light.matcap_specular.ibuf;
+  const ImBuf *matcap_diffuse = studio_light.matcap_diffuse.ibuf;
+  const ImBuf *matcap_specular = studio_light.matcap_specular.ibuf;
   if (matcap_diffuse && matcap_diffuse->float_data()) {
     int layers = 1;
     const float *buffer = matcap_diffuse->float_data();
@@ -113,17 +113,17 @@ void SceneResources::load_jitter_tx(int total_samples)
                       jitter[0][0]);
 }
 
-void SceneResources::init(const SceneState &scene_state, const DRWContext *ctx)
+void SceneResources::init(const SceneState &scene_state, const DRWContext &ctx)
 {
   const View3DShading &shading = scene_state.shading;
 
-  world_buf.viewport_size = ctx->viewport_size_get();
+  world_buf.viewport_size = ctx.viewport_size_get();
   world_buf.viewport_size_inv = 1.0f / world_buf.viewport_size;
   world_buf.xray_mode = scene_state.xray_mode;
   world_buf.xray_alpha = shading.xray_alpha;
   world_buf.background_color = scene_state.background_color;
   world_buf.object_outline_color = float4(float3(shading.object_outline_color), 1.0f);
-  world_buf.ui_scale = ctx->is_image_render() ? 1.0f : U.pixelsize;
+  world_buf.ui_scale = ctx.is_image_render() ? 1.0f : U.pixelsize;
   world_buf.matcap_orientation = (shading.flag & V3D_SHADING_MATCAP_FLIP_X) != 0;
 
   StudioLight *studio_light = nullptr;
@@ -131,7 +131,7 @@ void SceneResources::init(const SceneState &scene_state, const DRWContext *ctx)
     /* Do not use this for MATCAP.
      * matcap is also stored as StudioLight data but it needs its selected matcap texture loaded
      * through the normal matcap path. */
-    studio_light = BKE_studiolight_studio_edit_get();
+    studio_light = &BKE_studiolight_studio_edit_get();
   }
   else {
     if (shading.light == V3D_LIGHTING_MATCAP) {
@@ -162,7 +162,7 @@ void SceneResources::init(const SceneState &scene_state, const DRWContext *ctx)
   }
 
   for (int i = 0; i < 4; i++) {
-    SolidLight *sl = (studio_light) ? &studio_light->light[i] : nullptr;
+    const SolidLight *sl = (studio_light) ? &studio_light->light[i] : nullptr;
     world_buf.lights[i] = get_light_data_from_studio_solidlight(sl, world_shading_rotation);
   }
 
@@ -219,7 +219,7 @@ void SceneResources::init(const SceneState &scene_state, const DRWContext *ctx)
                                      float4(0.0f, 0.0f, 0.0f, 0.0f));
 
   if (volume_cube_batch == nullptr) {
-    volume_cube_batch = make_batch(GPU_batch_unit_cube());
+    volume_cube_batch = make_batch(&GPU_batch_unit_cube());
   }
 }
 

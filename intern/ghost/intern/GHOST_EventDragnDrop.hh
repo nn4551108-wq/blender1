@@ -83,15 +83,15 @@ class GHOST_EventDragnDrop : public GHOST_Event {
         blender::IMB_freeImBuf((blender::ImBuf *)dragn_drop_event_data_.data);
         break;
       case GHOST_kDragnDropTypeFilenames: {
-        GHOST_TStringArray *strArray = (GHOST_TStringArray *)dragn_drop_event_data_.data;
+        GHOST_TStringArray &strArray = *(GHOST_TStringArray *)dragn_drop_event_data_.data;
         int i;
 
-        for (i = 0; i < strArray->count; i++) {
-          free(strArray->strings[i]);
+        for (i = 0; i < strArray.count; i++) {
+          free(strArray.strings[i]);
         }
 
-        free(strArray->strings);
-        free(strArray);
+        free(strArray.strings);
+        free(&strArray);
         break;
       }
       case GHOST_kDragnDropTypeString:

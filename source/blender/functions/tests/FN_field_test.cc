@@ -39,7 +39,7 @@ class IndexFieldInput final : public FieldInput {
 
   GVArray get_varray_for_context(const FieldContext & /*context*/,
                                  const IndexMask &mask,
-                                 ResourceScope & /*scope*/) const final
+                                 const ResourceScope & /*scope*/) const final
   {
     auto index_func = [](int i) { return i; };
     return VArray<int>::from_func(mask.min_array_size(), index_func);
@@ -68,7 +68,7 @@ TEST_F(FieldTest, VArrayInput)
   IndexMaskMemory memory;
   const IndexMask mask = IndexMask::from_indices<int64_t>(indices, memory);
 
-  FieldEvaluator evaluator_2{context, &mask};
+  FieldEvaluator evaluator_2{context, mask};
   evaluator_2.add_with_destination(index_field, result_2.as_mutable_span());
   evaluator_2.evaluate();
   EXPECT_EQ(result_2[2], 2);
@@ -91,7 +91,7 @@ TEST_F(FieldTest, VArrayInputMultipleOutputs)
   const IndexMask mask = IndexMask::from_indices<int64_t>(indices, memory);
 
   FieldContext context;
-  FieldEvaluator evaluator{context, &mask};
+  FieldEvaluator evaluator{context, mask};
   evaluator.add_with_destination(field_1, result_1.as_mutable_span());
   evaluator.add_with_destination(field_2, result_2.as_mutable_span());
   evaluator.evaluate();
@@ -119,7 +119,7 @@ TEST_F(FieldTest, InputAndFunction)
   const IndexMask mask = IndexMask::from_indices<int64_t>(indices, memory);
 
   FieldContext context;
-  FieldEvaluator evaluator{context, &mask};
+  FieldEvaluator evaluator{context, mask};
   evaluator.add_with_destination(output_field, result.as_mutable_span());
   evaluator.evaluate();
   EXPECT_EQ(result[2], 4);
@@ -145,7 +145,7 @@ TEST_F(FieldTest, TwoFunctions)
   const IndexMask mask = IndexMask::from_indices<int64_t>(indices, memory);
 
   FieldContext context;
-  FieldEvaluator evaluator{context, &mask};
+  FieldEvaluator evaluator{context, mask};
   evaluator.add_with_destination(result_field, result.as_mutable_span());
   evaluator.evaluate();
   EXPECT_EQ(result[2], 14);
@@ -166,7 +166,7 @@ class TwoOutputFunction : public mf::MultiFunction {
     builder.single_input<int>("In2");
     builder.single_output<int>("Add");
     builder.single_output<int>("Add10");
-    this->set_signature(&signature_);
+    this->set_signature(signature_);
   }
 
   void call(const IndexMask &mask, mf::Params params, mf::Context /*context*/) const override
@@ -202,7 +202,7 @@ TEST_F(FieldTest, FunctionTwoOutputs)
   const IndexMask mask = IndexMask::from_indices<int64_t>(indices, memory);
 
   FieldContext context;
-  FieldEvaluator evaluator{context, &mask};
+  FieldEvaluator evaluator{context, mask};
   evaluator.add_with_destination(result_field_1, result_1.as_mutable_span());
   evaluator.add_with_destination(result_field_2, result_2.as_mutable_span());
   evaluator.evaluate();
@@ -234,7 +234,7 @@ TEST_F(FieldTest, TwoFunctionsTwoOutputs)
   Field<int> result_field_2{FieldOperation::from(add_10_fn, {intermediate_field}), 0};
 
   FieldContext field_context;
-  FieldEvaluator field_evaluator{field_context, &mask};
+  FieldEvaluator field_evaluator{field_context, mask};
   VArray<int> result_1;
   VArray<int> result_2;
   field_evaluator.add(result_field_1, &result_1);

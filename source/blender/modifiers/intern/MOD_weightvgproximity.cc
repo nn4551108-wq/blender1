@@ -103,22 +103,22 @@ static float distance_to_closest_point(const bke::bvh::Tree &tree, const float3 
  */
 static void vert2geom_task_cb_ex(void *__restrict userdata,
                                  const int iter,
-                                 const TaskParallelTLS *__restrict /*tls*/)
+                                 const TaskParallelTLS & /*tls*/)
 {
-  Vert2GeomData *data = static_cast<Vert2GeomData *>(userdata);
+  Vert2GeomData &data = *static_cast<Vert2GeomData *>(userdata);
 
   /* Convert the vertex to tree coordinates. */
-  float3 tmp_co = data->positions[data->indices ? data->indices[iter] : iter];
-  BLI_space_transform_apply(data->loc2trgt, tmp_co);
+  float3 tmp_co = data.positions[data.indices ? data.indices[iter] : iter];
+  BLI_space_transform_apply(data.loc2trgt, tmp_co);
 
-  if (data->dist_v) {
-    data->dist_v[iter] = distance_to_closest_point(*data->verts_tree, tmp_co);
+  if (data.dist_v) {
+    data.dist_v[iter] = distance_to_closest_point(*data.verts_tree, tmp_co);
   }
-  if (data->dist_e) {
-    data->dist_e[iter] = distance_to_closest_point(*data->edges_tree, tmp_co);
+  if (data.dist_e) {
+    data.dist_e[iter] = distance_to_closest_point(*data.edges_tree, tmp_co);
   }
-  if (data->dist_f) {
-    data->dist_f[iter] = distance_to_closest_point(*data->tris_tree, tmp_co);
+  if (data.dist_f) {
+    data.dist_f[iter] = distance_to_closest_point(*data.tris_tree, tmp_co);
   }
 }
 
@@ -131,35 +131,35 @@ static void get_vert2geom_distance(int verts_num,
                                    float *dist_v,
                                    float *dist_e,
                                    float *dist_f,
-                                   Mesh *target,
-                                   const SpaceTransform *loc2trgt)
+                                   const Mesh &target,
+                                   const SpaceTransform &loc2trgt)
 {
   Vert2GeomData data{};
 
   if (dist_v) {
     /* Create a BVH-tree of the given target's verts. */
-    data.verts_tree = &target->bvh_verts();
+    data.verts_tree = &target.bvh_verts();
   }
   if (dist_e) {
     /* Create a BVH-tree of the given target's edges. */
-    data.edges_tree = &target->bvh_edges();
+    data.edges_tree = &target.bvh_edges();
   }
   if (dist_f) {
     /* Create a BVH-tree of the given target's faces. */
-    data.tris_tree = &target->bvh_tris();
+    data.tris_tree = &target.bvh_tris();
   }
 
   data.positions = positions;
   data.indices = indices;
-  data.loc2trgt = loc2trgt;
+  data.loc2trgt = &loc2trgt;
   data.dist_v = dist_v;
   data.dist_e = dist_e;
   data.dist_f = dist_f;
 
   TaskParallelSettings settings;
-  BLI_parallel_range_settings_defaults(&settings);
+  BLI_parallel_range_settings_defaults(settings);
   settings.use_threading = (verts_num > 10000);
-  BLI_task_parallel_range(0, verts_num, &data, vert2geom_task_cb_ex, &settings);
+  BLI_task_parallel_range(0, verts_num, &data, vert2geom_task_cb_ex, settings);
 }
 
 /**
@@ -170,8 +170,8 @@ static void get_vert2ob_distance(int verts_num,
                                  const Span<float3> positions,
                                  const int *indices,
                                  float *dist,
-                                 Object *ob,
-                                 Object *obr)
+                                 const Object *ob,
+                                 const Object *obr)
 {
   /* Vertex and ref object coordinates. */
   float v_wco[3];
@@ -189,15 +189,15 @@ static void get_vert2ob_distance(int verts_num,
  * Returns the real distance between an object and another reference object.
  * Note that it works in final world space (i.e. with constraints etc. applied).
  */
-static float get_ob2ob_distance(const Object *ob, const Object *obr)
+static float get_ob2ob_distance(const Object &ob, const Object &obr)
 {
-  return len_v3v3(ob->object_to_world().location(), obr->object_to_world().location());
+  return len_v3v3(ob.object_to_world().location(), obr.object_to_world().location());
 }
 
 /**
  * Maps distances to weights, with an optional "smoothing" mapping.
  */
-static void do_map(Object *ob,
+static void do_map(const Object *ob,
                    float *weights,
                    const int nidx,
                    const float min_d,
@@ -244,7 +244,7 @@ static void do_map(Object *ob,
     RNG *rng = nullptr;
 
     if (mode == MOD_WVG_MAPPING_RANDOM) {
-      rng = BLI_rng_new_srandom(BLI_ghashutil_strhash(ob->id.name + 2));
+      rng = &BLI_rng_new_srandom(BLI_ghashutil_strhash(ob->id.name + 2));
     }
 
     weightvg_do_map(nidx, weights, mode, do_invert_mapping, cmap, rng);
@@ -266,117 +266,119 @@ static void init_data(ModifierData *md)
   WeightVGProximityModifierData *wmd = reinterpret_cast<WeightVGProximityModifierData *>(md);
   INIT_DEFAULT_STRUCT_AFTER(wmd, modifier);
 
-  wmd->cmap_curve = BKE_curvemapping_add(1, 0.0, 0.0, 1.0, 1.0);
+  wmd->cmap_curve = &BKE_curvemapping_add(1, 0.0, 0.0, 1.0, 1.0);
   BKE_curvemapping_init(wmd->cmap_curve);
 }
 
 static void free_data(ModifierData *md)
 {
-  WeightVGProximityModifierData *wmd = reinterpret_cast<WeightVGProximityModifierData *>(md);
-  BKE_curvemapping_free(wmd->cmap_curve);
+  WeightVGProximityModifierData &wmd = *reinterpret_cast<WeightVGProximityModifierData *>(md);
+  BKE_curvemapping_free(wmd.cmap_curve);
 }
 
-static void copy_data(const ModifierData *md, ModifierData *target, const int flag)
+static void copy_data(const ModifierData *md, ModifierData &target, const int flag)
 {
-  const WeightVGProximityModifierData *wmd =
-      reinterpret_cast<const WeightVGProximityModifierData *>(md);
-  WeightVGProximityModifierData *twmd = reinterpret_cast<WeightVGProximityModifierData *>(target);
+  const WeightVGProximityModifierData &wmd =
+      *reinterpret_cast<const WeightVGProximityModifierData *>(md);
+  WeightVGProximityModifierData &twmd = reinterpret_cast<WeightVGProximityModifierData &>(target);
 
   BKE_modifier_copydata_generic(md, target, flag);
 
-  twmd->cmap_curve = BKE_curvemapping_copy(wmd->cmap_curve);
+  twmd.cmap_curve = BKE_curvemapping_copy(wmd.cmap_curve);
 }
 
-static void required_data_mask(ModifierData *md, CustomData_MeshMasks *r_cddata_masks)
+static void required_data_mask(ModifierData *md, CustomData_MeshMasks &r_cddata_masks)
 {
-  WeightVGProximityModifierData *wmd = reinterpret_cast<WeightVGProximityModifierData *>(md);
+  const WeightVGProximityModifierData &wmd = *reinterpret_cast<WeightVGProximityModifierData *>(
+      md);
 
   /* We need vertex groups! */
-  r_cddata_masks->vmask |= CD_MASK_MDEFORMVERT;
+  r_cddata_masks.vmask |= CD_MASK_MDEFORMVERT;
 
   /* Ask for UV coordinates if we need them. */
-  if (wmd->mask_tex_mapping == MOD_DISP_MAP_UV) {
-    r_cddata_masks->fmask |= CD_MASK_MTFACE;
+  if (wmd.mask_tex_mapping == MOD_DISP_MAP_UV) {
+    r_cddata_masks.fmask |= CD_MASK_MTFACE;
   }
 }
 
-static bool depends_on_time(Scene * /*scene*/, ModifierData *md)
+static bool depends_on_time(const Scene * /*scene*/, ModifierData &md)
 {
-  WeightVGProximityModifierData *wmd = reinterpret_cast<WeightVGProximityModifierData *>(md);
+  const WeightVGProximityModifierData &wmd = reinterpret_cast<WeightVGProximityModifierData &>(md);
 
-  if (wmd->mask_texture) {
-    return BKE_texture_dependsOnTime(wmd->mask_texture);
+  if (wmd.mask_texture) {
+    return BKE_texture_dependsOnTime(*wmd.mask_texture);
   }
   return false;
 }
 
-static void foreach_ID_link(ModifierData *md, Object *ob, IDWalkFunc walk, void *user_data)
+static void foreach_ID_link(ModifierData &md, Object *ob, IDWalkFunc walk, void *user_data)
 {
-  WeightVGProximityModifierData *wmd = reinterpret_cast<WeightVGProximityModifierData *>(md);
+  WeightVGProximityModifierData &wmd = reinterpret_cast<WeightVGProximityModifierData &>(md);
 
-  walk(user_data, ob, reinterpret_cast<ID **>(&wmd->mask_texture), IDWALK_CB_USER);
-  walk(user_data, ob, reinterpret_cast<ID **>(&wmd->proximity_ob_target), IDWALK_CB_NOP);
-  walk(user_data, ob, reinterpret_cast<ID **>(&wmd->mask_tex_map_obj), IDWALK_CB_NOP);
+  walk(user_data, ob, reinterpret_cast<ID **>(&wmd.mask_texture), IDWALK_CB_USER);
+  walk(user_data, ob, reinterpret_cast<ID **>(&wmd.proximity_ob_target), IDWALK_CB_NOP);
+  walk(user_data, ob, reinterpret_cast<ID **>(&wmd.mask_tex_map_obj), IDWALK_CB_NOP);
 }
 
-static void foreach_tex_link(ModifierData *md, Object *ob, TexWalkFunc walk, void *user_data)
+static void foreach_tex_link(ModifierData &md, Object &ob, TexWalkFunc walk, void *user_data)
 {
-  PointerRNA ptr = RNA_pointer_create_discrete(&ob->id, RNA_Modifier, md);
+  PointerRNA ptr = RNA_pointer_create_discrete(&ob.id, RNA_Modifier, &md);
   PropertyRNA *prop = RNA_struct_find_property(&ptr, "mask_texture");
-  walk(user_data, ob, md, &ptr, prop);
+  walk(user_data, ob, md, ptr, prop);
 }
 
-static void update_depsgraph(ModifierData *md, const ModifierUpdateDepsgraphContext *ctx)
+static void update_depsgraph(ModifierData &md, const ModifierUpdateDepsgraphContext &ctx)
 {
-  WeightVGProximityModifierData *wmd = reinterpret_cast<WeightVGProximityModifierData *>(md);
+  const WeightVGProximityModifierData &wmd = reinterpret_cast<WeightVGProximityModifierData &>(md);
   bool need_transform_relation = false;
 
-  if (wmd->proximity_ob_target != nullptr) {
+  if (wmd.proximity_ob_target != nullptr) {
     DEG_add_object_relation(
-        ctx->node, wmd->proximity_ob_target, DEG_OB_COMP_TRANSFORM, "WeightVGProximity Modifier");
-    if (wmd->proximity_ob_target->data != nullptr &&
-        wmd->proximity_mode == MOD_WVG_PROXIMITY_GEOMETRY)
+        ctx.node, *wmd.proximity_ob_target, DEG_OB_COMP_TRANSFORM, "WeightVGProximity Modifier");
+    if (wmd.proximity_ob_target->data != nullptr &&
+        wmd.proximity_mode == MOD_WVG_PROXIMITY_GEOMETRY)
     {
       DEG_add_object_relation(
-          ctx->node, wmd->proximity_ob_target, DEG_OB_COMP_GEOMETRY, "WeightVGProximity Modifier");
+          ctx.node, *wmd.proximity_ob_target, DEG_OB_COMP_GEOMETRY, "WeightVGProximity Modifier");
     }
     need_transform_relation = true;
   }
 
-  if (wmd->mask_texture != nullptr) {
-    DEG_add_generic_id_relation(ctx->node, &wmd->mask_texture->id, "WeightVGProximity Modifier");
+  if (wmd.mask_texture != nullptr) {
+    DEG_add_generic_id_relation(ctx.node, &wmd.mask_texture->id, "WeightVGProximity Modifier");
 
-    if (wmd->mask_tex_map_obj != nullptr && wmd->mask_tex_mapping == MOD_DISP_MAP_OBJECT) {
+    if (wmd.mask_tex_map_obj != nullptr && wmd.mask_tex_mapping == MOD_DISP_MAP_OBJECT) {
       MOD_depsgraph_update_object_bone_relation(
-          ctx->node, wmd->mask_tex_map_obj, wmd->mask_tex_map_bone, "WeightVGProximity Modifier");
+          ctx.node, wmd.mask_tex_map_obj, wmd.mask_tex_map_bone, "WeightVGProximity Modifier");
       need_transform_relation = true;
     }
-    else if (wmd->mask_tex_mapping == MOD_DISP_MAP_GLOBAL) {
+    else if (wmd.mask_tex_mapping == MOD_DISP_MAP_GLOBAL) {
       need_transform_relation = true;
     }
   }
 
   if (need_transform_relation) {
-    DEG_add_depends_on_transform_relation(ctx->node, "WeightVGProximity Modifier");
+    DEG_add_depends_on_transform_relation(ctx.node, "WeightVGProximity Modifier");
   }
 }
 
 static bool is_disabled(const Scene * /*scene*/, ModifierData *md, bool /*use_render_params*/)
 {
-  WeightVGProximityModifierData *wmd = reinterpret_cast<WeightVGProximityModifierData *>(md);
+  const WeightVGProximityModifierData &wmd = *reinterpret_cast<WeightVGProximityModifierData *>(
+      md);
   /* If no vertex group, bypass. */
-  if (wmd->defgrp_name[0] == '\0') {
+  if (wmd.defgrp_name[0] == '\0') {
     return true;
   }
   /* If no target object, bypass. */
-  return (wmd->proximity_ob_target == nullptr);
+  return (wmd.proximity_ob_target == nullptr);
 }
 
 static Mesh *modify_mesh(ModifierData *md, const ModifierEvalContext *ctx, Mesh *mesh)
 {
   BLI_assert(mesh != nullptr);
 
-  WeightVGProximityModifierData *wmd = reinterpret_cast<WeightVGProximityModifierData *>(md);
+  WeightVGProximityModifierData &wmd = *reinterpret_cast<WeightVGProximityModifierData *>(md);
   MDeformWeight **dw, **tdw;
   Object *ob = ctx->object;
   Object *obr = nullptr; /* Our target object. */
@@ -387,12 +389,12 @@ static Mesh *modify_mesh(ModifierData *md, const ModifierEvalContext *ctx, Mesh 
   int *tidx, *indices = nullptr;
   int index_num = 0;
   int i;
-  const bool invert_vgroup_mask = (wmd->proximity_flags & MOD_WVG_PROXIMITY_INVERT_VGROUP_MASK) !=
+  const bool invert_vgroup_mask = (wmd.proximity_flags & MOD_WVG_PROXIMITY_INVERT_VGROUP_MASK) !=
                                   0;
-  const bool do_normalize = (wmd->proximity_flags & MOD_WVG_PROXIMITY_WEIGHTS_NORMALIZE) != 0;
+  const bool do_normalize = (wmd.proximity_flags & MOD_WVG_PROXIMITY_WEIGHTS_NORMALIZE) != 0;
   /* Flags. */
 #if 0
-  const bool do_prev = (wmd->modifier.mode & eModifierMode_DoWeightPreview) != 0;
+  const bool do_prev = (wmd.modifier.mode & eModifierMode_DoWeightPreview) != 0;
 #endif
 
 #ifdef USE_TIMEIT
@@ -410,13 +412,13 @@ static Mesh *modify_mesh(ModifierData *md, const ModifierEvalContext *ctx, Mesh 
   }
 
   /* Get our target object. */
-  obr = wmd->proximity_ob_target;
+  obr = wmd.proximity_ob_target;
   if (obr == nullptr) {
     return mesh;
   }
 
   /* Get vgroup idx from its name. */
-  defgrp_index = BKE_id_defgroup_name_index(&mesh->id, wmd->defgrp_name);
+  defgrp_index = BKE_id_defgroup_name_index(&mesh->id, wmd.defgrp_name);
   if (defgrp_index == -1) {
     return mesh;
   }
@@ -472,26 +474,26 @@ static Mesh *modify_mesh(ModifierData *md, const ModifierEvalContext *ctx, Mesh 
   const Span<float3> positions = mesh->vert_positions();
 
   /* Compute wanted distances. */
-  if (wmd->proximity_mode == MOD_WVG_PROXIMITY_OBJECT) {
-    const float dist = get_ob2ob_distance(ob, obr);
+  if (wmd.proximity_mode == MOD_WVG_PROXIMITY_OBJECT) {
+    const float dist = get_ob2ob_distance(*ob, *obr);
     for (i = 0; i < index_num; i++) {
       new_w[i] = dist;
     }
   }
-  else if (wmd->proximity_mode == MOD_WVG_PROXIMITY_GEOMETRY) {
-    const bool use_trgt_verts = (wmd->proximity_flags & MOD_WVG_PROXIMITY_GEOM_VERTS) != 0;
-    const bool use_trgt_edges = (wmd->proximity_flags & MOD_WVG_PROXIMITY_GEOM_EDGES) != 0;
-    const bool use_trgt_faces = (wmd->proximity_flags & MOD_WVG_PROXIMITY_GEOM_FACES) != 0;
+  else if (wmd.proximity_mode == MOD_WVG_PROXIMITY_GEOMETRY) {
+    const bool use_trgt_verts = (wmd.proximity_flags & MOD_WVG_PROXIMITY_GEOM_VERTS) != 0;
+    const bool use_trgt_edges = (wmd.proximity_flags & MOD_WVG_PROXIMITY_GEOM_EDGES) != 0;
+    const bool use_trgt_faces = (wmd.proximity_flags & MOD_WVG_PROXIMITY_GEOM_FACES) != 0;
 
     if (use_trgt_verts || use_trgt_edges || use_trgt_faces) {
-      Mesh *target_mesh = BKE_modifier_get_evaluated_mesh_from_evaluated_object(obr);
+      Mesh *target_mesh = BKE_modifier_get_evaluated_mesh_from_evaluated_object(*obr);
 
       /* We must check that we do have a valid target_mesh! */
       if (target_mesh != nullptr) {
 
         /* TODO: edit-mode versions of the BVH lookup functions are available so it could be
          * avoided. */
-        BKE_mesh_wrapper_ensure_mdata(target_mesh);
+        BKE_mesh_wrapper_ensure_mdata(*target_mesh);
 
         SpaceTransform loc2trgt;
         float *dists_v = use_trgt_verts ?
@@ -506,7 +508,7 @@ static Mesh *modify_mesh(ModifierData *md, const ModifierEvalContext *ctx, Mesh 
 
         BLI_SPACE_TRANSFORM_SETUP(&loc2trgt, ob, obr);
         get_vert2geom_distance(
-            index_num, positions, indices, dists_v, dists_e, dists_f, target_mesh, &loc2trgt);
+            index_num, positions, indices, dists_v, dists_e, dists_f, *target_mesh, loc2trgt);
         for (i = 0; i < index_num; i++) {
           new_w[i] = dists_v ? dists_v[i] : FLT_MAX;
           if (dists_e) {
@@ -535,14 +537,14 @@ static Mesh *modify_mesh(ModifierData *md, const ModifierEvalContext *ctx, Mesh 
   do_map(ob,
          new_w,
          index_num,
-         wmd->min_dist,
-         wmd->max_dist,
-         wmd->falloff_type,
-         (wmd->proximity_flags & MOD_WVG_PROXIMITY_INVERT_FALLOFF) != 0,
-         wmd->cmap_curve);
+         wmd.min_dist,
+         wmd.max_dist,
+         wmd.falloff_type,
+         (wmd.proximity_flags & MOD_WVG_PROXIMITY_INVERT_FALLOFF) != 0,
+         wmd.cmap_curve);
 
   /* Do masking. */
-  Scene *scene = DEG_get_evaluated_scene(ctx->depsgraph);
+  const Scene *scene = DEG_get_evaluated_scene(ctx->depsgraph);
   weightvg_do_mask(ctx,
                    index_num,
                    indices,
@@ -550,15 +552,15 @@ static Mesh *modify_mesh(ModifierData *md, const ModifierEvalContext *ctx, Mesh 
                    new_w,
                    ob,
                    mesh,
-                   wmd->mask_constant,
-                   wmd->mask_defgrp_name,
+                   wmd.mask_constant,
+                   wmd.mask_defgrp_name,
                    scene,
-                   wmd->mask_texture,
-                   wmd->mask_tex_use_channel,
-                   wmd->mask_tex_mapping,
-                   wmd->mask_tex_map_obj,
-                   wmd->mask_tex_map_bone,
-                   wmd->mask_tex_uvlayer_name,
+                   wmd.mask_texture,
+                   wmd.mask_tex_use_channel,
+                   wmd.mask_tex_mapping,
+                   wmd.mask_tex_map_obj,
+                   wmd.mask_tex_map_bone,
+                   wmd.mask_tex_uvlayer_name,
                    invert_vgroup_mask);
 
   /* Update vgroup. Note we never add nor remove vertices from vgroup here. */
@@ -593,7 +595,7 @@ static void panel_draw(const bContext * /*C*/, Panel *panel)
   ui::Layout &layout = *panel->layout;
 
   PointerRNA ob_ptr;
-  PointerRNA *ptr = modifier_panel_get_property_pointers(panel, &ob_ptr);
+  PointerRNA *ptr = &modifier_panel_get_property_pointers(*panel, &ob_ptr);
 
   layout.use_property_split_set(true);
 
@@ -621,18 +623,18 @@ static void falloff_panel_draw(const bContext * /*C*/, Panel *panel)
   ui::Layout &layout = *panel->layout;
 
   PointerRNA ob_ptr;
-  PointerRNA *ptr = modifier_panel_get_property_pointers(panel, &ob_ptr);
+  PointerRNA &ptr = modifier_panel_get_property_pointers(*panel, &ob_ptr);
 
   layout.use_property_split_set(true);
 
   ui::Layout &row = layout.row(true);
-  row.prop(ptr, "falloff_type", UI_ITEM_NONE, IFACE_("Type"), ICON_NONE);
+  row.prop(&ptr, "falloff_type", UI_ITEM_NONE, IFACE_("Type"), ICON_NONE);
   ui::Layout &sub = row.row(true);
   sub.use_property_split_set(false);
-  row.prop(ptr, "invert_falloff", UI_ITEM_NONE, "", ICON_ARROW_LEFTRIGHT);
-  if (RNA_enum_get(ptr, "falloff_type") == MOD_WVG_MAPPING_CURVE) {
-    template_curve_mapping(&layout,
-                           ptr,
+  row.prop(&ptr, "invert_falloff", UI_ITEM_NONE, "", ICON_ARROW_LEFTRIGHT);
+  if (RNA_enum_get(&ptr, "falloff_type") == MOD_WVG_MAPPING_CURVE) {
+    template_curve_mapping(layout,
+                           &ptr,
                            "map_curve",
                            ui::CurveMappingLabels::None,
                            false,
@@ -649,14 +651,14 @@ static void influence_panel_draw(const bContext *C, Panel *panel)
   ui::Layout &layout = *panel->layout;
 
   PointerRNA ob_ptr;
-  PointerRNA *ptr = modifier_panel_get_property_pointers(panel, &ob_ptr);
+  PointerRNA *ptr = &modifier_panel_get_property_pointers(*panel, &ob_ptr);
 
   weightvg_ui_common(C, &ob_ptr, ptr, layout);
 }
 
-static void panel_register(ARegionType *region_type)
+static void panel_register(ARegionType &region_type)
 {
-  PanelType *panel_type = modifier_panel_register(
+  PanelType &panel_type = modifier_panel_register(
       region_type, eModifierType_WeightVGProximity, panel_draw);
   modifier_subpanel_register(
       region_type, "falloff", "Falloff", nullptr, falloff_panel_draw, panel_type);
@@ -664,25 +666,25 @@ static void panel_register(ARegionType *region_type)
       region_type, "influence", "Influence", nullptr, influence_panel_draw, panel_type);
 }
 
-static void blend_write(BlendWriter *writer, const ID * /*id_owner*/, const ModifierData *md)
+static void blend_write(BlendWriter &writer, const ID * /*id_owner*/, const ModifierData &md)
 {
-  const WeightVGProximityModifierData *wmd =
-      reinterpret_cast<const WeightVGProximityModifierData *>(md);
+  const WeightVGProximityModifierData &wmd =
+      reinterpret_cast<const WeightVGProximityModifierData &>(md);
 
-  writer->write_struct(wmd);
+  writer.write_struct(&wmd);
 
-  if (wmd->cmap_curve) {
-    BKE_curvemapping_blend_write(writer, wmd->cmap_curve);
+  if (wmd.cmap_curve) {
+    BKE_curvemapping_blend_write(writer, wmd.cmap_curve);
   }
 }
 
-static void blend_read(BlendDataReader *reader, ModifierData *md)
+static void blend_read(BlendDataReader &reader, ModifierData &md)
 {
-  WeightVGProximityModifierData *wmd = reinterpret_cast<WeightVGProximityModifierData *>(md);
+  WeightVGProximityModifierData &wmd = reinterpret_cast<WeightVGProximityModifierData &>(md);
 
-  BLO_read_struct(reader, CurveMapping, &wmd->cmap_curve);
-  if (wmd->cmap_curve) {
-    BKE_curvemapping_blend_read(reader, wmd->cmap_curve);
+  BLO_read_struct(reader, CurveMapping, &wmd.cmap_curve);
+  if (wmd.cmap_curve) {
+    BKE_curvemapping_blend_read(&reader, *wmd.cmap_curve);
   }
 }
 

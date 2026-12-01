@@ -95,14 +95,14 @@ void NormalsCache::store_vector(Vector<float3> &&data)
 
 }  // namespace bke
 
-bool BKE_mesh_vert_normals_are_dirty(const Mesh *mesh)
+bool BKE_mesh_vert_normals_are_dirty(const Mesh &mesh)
 {
-  return mesh->runtime->vert_normals_cache.is_dirty();
+  return mesh.runtime->vert_normals_cache.is_dirty();
 }
 
-bool BKE_mesh_face_normals_are_dirty(const Mesh *mesh)
+bool BKE_mesh_face_normals_are_dirty(const Mesh &mesh)
 {
-  return mesh->runtime->face_normals_cache.is_dirty();
+  return mesh.runtime->face_normals_cache.is_dirty();
 }
 
 /** \} */
@@ -514,77 +514,77 @@ Span<float3> Mesh::corner_normals() const
   return this->runtime->corner_normals_cache.data().get_span();
 }
 
-void BKE_lnor_spacearr_init(MLoopNorSpaceArray *lnors_spacearr,
+void BKE_lnor_spacearr_init(MLoopNorSpaceArray &lnors_spacearr,
                             const int numLoops,
                             const char data_type)
 {
-  if (!(lnors_spacearr->lspacearr && lnors_spacearr->loops_pool)) {
+  if (!(lnors_spacearr.lspacearr && lnors_spacearr.loops_pool)) {
     MemArena *mem;
 
-    if (!lnors_spacearr->mem) {
-      lnors_spacearr->mem = BLI_memarena_new(BLI_MEMARENA_STD_BUFSIZE, __func__);
+    if (!lnors_spacearr.mem) {
+      lnors_spacearr.mem = BLI_memarena_new(BLI_MEMARENA_STD_BUFSIZE, __func__);
     }
-    mem = lnors_spacearr->mem;
+    mem = lnors_spacearr.mem;
     if (numLoops > 0) {
-      lnors_spacearr->lspacearr = static_cast<MLoopNorSpace **>(
+      lnors_spacearr.lspacearr = static_cast<MLoopNorSpace **>(
           BLI_memarena_calloc(mem, sizeof(MLoopNorSpace *) * size_t(numLoops)));
-      lnors_spacearr->loops_pool = static_cast<LinkNode *>(
+      lnors_spacearr.loops_pool = static_cast<LinkNode *>(
           BLI_memarena_alloc(mem, sizeof(LinkNode) * size_t(numLoops)));
     }
     else {
-      lnors_spacearr->lspacearr = nullptr;
-      lnors_spacearr->loops_pool = nullptr;
+      lnors_spacearr.lspacearr = nullptr;
+      lnors_spacearr.loops_pool = nullptr;
     }
 
-    lnors_spacearr->spaces_num = 0;
+    lnors_spacearr.spaces_num = 0;
   }
   BLI_assert(ELEM(data_type, MLNOR_SPACEARR_BMLOOP_PTR, MLNOR_SPACEARR_LOOP_INDEX));
-  lnors_spacearr->data_type = data_type;
+  lnors_spacearr.data_type = data_type;
 }
 
-void BKE_lnor_spacearr_tls_init(MLoopNorSpaceArray *lnors_spacearr,
-                                MLoopNorSpaceArray *lnors_spacearr_tls)
+void BKE_lnor_spacearr_tls_init(const MLoopNorSpaceArray &lnors_spacearr,
+                                MLoopNorSpaceArray &lnors_spacearr_tls)
 {
-  *lnors_spacearr_tls = *lnors_spacearr;
-  lnors_spacearr_tls->mem = BLI_memarena_new(BLI_MEMARENA_STD_BUFSIZE, __func__);
+  lnors_spacearr_tls = lnors_spacearr;
+  lnors_spacearr_tls.mem = BLI_memarena_new(BLI_MEMARENA_STD_BUFSIZE, __func__);
 }
 
-void BKE_lnor_spacearr_tls_join(MLoopNorSpaceArray *lnors_spacearr,
-                                MLoopNorSpaceArray *lnors_spacearr_tls)
+void BKE_lnor_spacearr_tls_join(MLoopNorSpaceArray &lnors_spacearr,
+                                MLoopNorSpaceArray &lnors_spacearr_tls)
 {
-  BLI_assert(lnors_spacearr->data_type == lnors_spacearr_tls->data_type);
-  BLI_assert(lnors_spacearr->mem != lnors_spacearr_tls->mem);
-  lnors_spacearr->spaces_num += lnors_spacearr_tls->spaces_num;
-  BLI_memarena_merge(lnors_spacearr->mem, lnors_spacearr_tls->mem);
-  BLI_memarena_free(lnors_spacearr_tls->mem);
-  lnors_spacearr_tls->mem = nullptr;
+  BLI_assert(lnors_spacearr.data_type == lnors_spacearr_tls.data_type);
+  BLI_assert(lnors_spacearr.mem != lnors_spacearr_tls.mem);
+  lnors_spacearr.spaces_num += lnors_spacearr_tls.spaces_num;
+  BLI_memarena_merge(lnors_spacearr.mem, lnors_spacearr_tls.mem);
+  BLI_memarena_free(lnors_spacearr_tls.mem);
+  lnors_spacearr_tls.mem = nullptr;
   BKE_lnor_spacearr_clear(lnors_spacearr_tls);
 }
 
-void BKE_lnor_spacearr_clear(MLoopNorSpaceArray *lnors_spacearr)
+void BKE_lnor_spacearr_clear(MLoopNorSpaceArray &lnors_spacearr)
 {
-  lnors_spacearr->spaces_num = 0;
-  lnors_spacearr->lspacearr = nullptr;
-  lnors_spacearr->loops_pool = nullptr;
-  if (lnors_spacearr->mem != nullptr) {
-    BLI_memarena_clear(lnors_spacearr->mem);
+  lnors_spacearr.spaces_num = 0;
+  lnors_spacearr.lspacearr = nullptr;
+  lnors_spacearr.loops_pool = nullptr;
+  if (lnors_spacearr.mem != nullptr) {
+    BLI_memarena_clear(lnors_spacearr.mem);
   }
 }
 
-void BKE_lnor_spacearr_free(MLoopNorSpaceArray *lnors_spacearr)
+void BKE_lnor_spacearr_free(MLoopNorSpaceArray &lnors_spacearr)
 {
-  lnors_spacearr->spaces_num = 0;
-  lnors_spacearr->lspacearr = nullptr;
-  lnors_spacearr->loops_pool = nullptr;
-  BLI_memarena_free(lnors_spacearr->mem);
-  lnors_spacearr->mem = nullptr;
+  lnors_spacearr.spaces_num = 0;
+  lnors_spacearr.lspacearr = nullptr;
+  lnors_spacearr.loops_pool = nullptr;
+  BLI_memarena_free(lnors_spacearr.mem);
+  lnors_spacearr.mem = nullptr;
 }
 
-MLoopNorSpace *BKE_lnor_space_create(MLoopNorSpaceArray *lnors_spacearr)
+MLoopNorSpace *BKE_lnor_space_create(MLoopNorSpaceArray &lnors_spacearr)
 {
-  lnors_spacearr->spaces_num++;
+  lnors_spacearr.spaces_num++;
   return static_cast<MLoopNorSpace *>(
-      BLI_memarena_calloc(lnors_spacearr->mem, sizeof(MLoopNorSpace)));
+      BLI_memarena_calloc(lnors_spacearr.mem, sizeof(MLoopNorSpace)));
 }
 
 /* This threshold is a bit touchy (usual float precision issue), this value seems OK. */
@@ -656,7 +656,7 @@ static CornerNormalSpace corner_fan_space_define(const float3 &lnor,
 
 }  // namespace bke::mesh
 
-void BKE_lnor_space_define(MLoopNorSpace *lnor_space,
+void BKE_lnor_space_define(MLoopNorSpace &lnor_space,
                            const float lnor[3],
                            const float vec_ref[3],
                            const float vec_other[3],
@@ -664,23 +664,23 @@ void BKE_lnor_space_define(MLoopNorSpace *lnor_space,
 {
   using namespace blender::bke::mesh;
   const CornerNormalSpace space = corner_fan_space_define(lnor, vec_ref, vec_other, edge_vectors);
-  copy_v3_v3(lnor_space->vec_lnor, space.vec_lnor);
-  copy_v3_v3(lnor_space->vec_ref, space.vec_ref);
-  copy_v3_v3(lnor_space->vec_ortho, space.vec_ortho);
-  lnor_space->ref_alpha = space.ref_alpha;
-  lnor_space->ref_beta = space.ref_beta;
+  copy_v3_v3(lnor_space.vec_lnor, space.vec_lnor);
+  copy_v3_v3(lnor_space.vec_ref, space.vec_ref);
+  copy_v3_v3(lnor_space.vec_ortho, space.vec_ortho);
+  lnor_space.ref_alpha = space.ref_alpha;
+  lnor_space.ref_beta = space.ref_beta;
 }
 
-void BKE_lnor_space_add_loop(MLoopNorSpaceArray *lnors_spacearr,
+void BKE_lnor_space_add_loop(MLoopNorSpaceArray &lnors_spacearr,
                              MLoopNorSpace *lnor_space,
                              const int corner,
                              void *bm_loop,
                              const bool is_single)
 {
-  BLI_assert((lnors_spacearr->data_type == MLNOR_SPACEARR_LOOP_INDEX && bm_loop == nullptr) ||
-             (lnors_spacearr->data_type == MLNOR_SPACEARR_BMLOOP_PTR && bm_loop != nullptr));
+  BLI_assert((lnors_spacearr.data_type == MLNOR_SPACEARR_LOOP_INDEX && bm_loop == nullptr) ||
+             (lnors_spacearr.data_type == MLNOR_SPACEARR_BMLOOP_PTR && bm_loop != nullptr));
 
-  lnors_spacearr->lspacearr[corner] = lnor_space;
+  lnors_spacearr.lspacearr[corner] = lnor_space;
   if (bm_loop == nullptr) {
     bm_loop = POINTER_FROM_INT(corner);
   }
@@ -691,7 +691,7 @@ void BKE_lnor_space_add_loop(MLoopNorSpaceArray *lnors_spacearr,
   }
   else {
     BLI_assert((lnor_space->flags & MLNOR_SPACE_IS_SINGLE) == 0);
-    BLI_linklist_prepend_nlink(&lnor_space->loops, bm_loop, &lnors_spacearr->loops_pool[corner]);
+    BLI_linklist_prepend_nlink(&lnor_space->loops, bm_loop, &lnors_spacearr.loops_pool[corner]);
   }
 }
 
@@ -744,17 +744,17 @@ static float3 corner_space_custom_data_to_normal(const CornerNormalSpace &lnor_s
 
 }  // namespace bke::mesh
 
-void BKE_lnor_space_custom_data_to_normal(const MLoopNorSpace *lnor_space,
+void BKE_lnor_space_custom_data_to_normal(const MLoopNorSpace &lnor_space,
                                           const short clnor_data[2],
                                           float r_custom_lnor[3])
 {
   using namespace blender::bke::mesh;
   CornerNormalSpace space;
-  space.vec_lnor = lnor_space->vec_lnor;
-  space.vec_ref = lnor_space->vec_ref;
-  space.vec_ortho = lnor_space->vec_ortho;
-  space.ref_alpha = lnor_space->ref_alpha;
-  space.ref_beta = lnor_space->ref_beta;
+  space.vec_lnor = lnor_space.vec_lnor;
+  space.vec_ref = lnor_space.vec_ref;
+  space.vec_ortho = lnor_space.vec_ortho;
+  space.ref_alpha = lnor_space.ref_alpha;
+  space.ref_beta = lnor_space.ref_beta;
   copy_v3_v3(r_custom_lnor, corner_space_custom_data_to_normal(space, clnor_data));
 }
 
@@ -810,17 +810,17 @@ short2 corner_space_custom_normal_to_data(const CornerNormalSpace &lnor_space,
 
 }  // namespace bke::mesh
 
-void BKE_lnor_space_custom_normal_to_data(const MLoopNorSpace *lnor_space,
+void BKE_lnor_space_custom_normal_to_data(const MLoopNorSpace &lnor_space,
                                           const float custom_lnor[3],
                                           short r_clnor_data[2])
 {
   using namespace blender::bke::mesh;
   CornerNormalSpace space;
-  space.vec_lnor = lnor_space->vec_lnor;
-  space.vec_ref = lnor_space->vec_ref;
-  space.vec_ortho = lnor_space->vec_ortho;
-  space.ref_alpha = lnor_space->ref_alpha;
-  space.ref_beta = lnor_space->ref_beta;
+  space.vec_lnor = lnor_space.vec_lnor;
+  space.vec_ref = lnor_space.vec_ref;
+  space.vec_ortho = lnor_space.vec_ortho;
+  space.ref_alpha = lnor_space.ref_alpha;
+  space.ref_beta = lnor_space.ref_beta;
   copy_v2_v2_short(r_clnor_data, corner_space_custom_normal_to_data(space, custom_lnor));
 }
 
@@ -1193,7 +1193,7 @@ BLI_NOINLINE static void handle_fan_result_and_custom_normals(
     const Span<float3> edge_dirs,
     const Span<int> local_corners_in_fan,
     float3 &fan_normal,
-    CornerNormalSpaceArray *r_fan_spaces,
+    const CornerNormalSpaceArray *r_fan_spaces,
     Vector<CornerSpaceGroup, 0> *r_local_space_groups)
 {
   const int local_edge_first = corner_infos[local_corners_in_fan.first()].local_edge_next;
@@ -1497,7 +1497,7 @@ static void mesh_normals_corner_custom_set(const Span<float3> positions,
 
       for (int i = fan_corners.index_range().last(); i >= 0; i--) {
         const int corner = fan_corners[i];
-        float *nor = r_custom_corner_normals[corner];
+        const float *nor = r_custom_corner_normals[corner];
 
         if (!org_nor) {
           org_nor = nor;
@@ -1527,7 +1527,7 @@ static void mesh_normals_corner_custom_set(const Span<float3> positions,
        * See #45984. */
       if (fan_corners.size() > 1 && org_nor) {
         const int corner = fan_corners.last();
-        float *nor = r_custom_corner_normals[corner];
+        const float *nor = r_custom_corner_normals[corner];
 
         if (dot_v3v3(org_nor, nor) < LNOR_SPACE_TRIGO_THRESHOLD) {
           const IndexRange face = faces[corner_to_face[corner]];
@@ -1649,7 +1649,7 @@ void normals_corner_custom_set_from_verts(const Span<float3> vert_positions,
                                  r_clnors_data);
 }
 
-static void mesh_set_custom_normals(Mesh &mesh,
+static void mesh_set_custom_normals(const Mesh &mesh,
                                     MutableSpan<float3> r_custom_nors,
                                     const bool use_vertices)
 {
@@ -1689,43 +1689,44 @@ static void normalize_vecs(MutableSpan<float3> normals)
   });
 }
 
-void mesh_set_custom_normals(Mesh &mesh, MutableSpan<float3> corner_normals)
+void mesh_set_custom_normals(const Mesh &mesh, MutableSpan<float3> corner_normals)
 {
   normalize_vecs(corner_normals);
   mesh::mesh_set_custom_normals(mesh, corner_normals, false);
 }
 
-void mesh_set_custom_normals_normalized(Mesh &mesh, MutableSpan<float3> corner_normals)
+void mesh_set_custom_normals_normalized(const Mesh &mesh, MutableSpan<float3> corner_normals)
 {
   mesh::mesh_set_custom_normals(mesh, corner_normals, false);
 }
 
-void mesh_set_custom_normals_from_verts(Mesh &mesh, MutableSpan<float3> vert_normals)
+void mesh_set_custom_normals_from_verts(const Mesh &mesh, MutableSpan<float3> vert_normals)
 {
   normalize_vecs(vert_normals);
   mesh::mesh_set_custom_normals(mesh, vert_normals, true);
 }
 
-void mesh_set_custom_normals_from_verts_normalized(Mesh &mesh, MutableSpan<float3> vert_normals)
+void mesh_set_custom_normals_from_verts_normalized(const Mesh &mesh,
+                                                   MutableSpan<float3> vert_normals)
 {
   mesh::mesh_set_custom_normals(mesh, vert_normals, true);
 }
 
-void mesh_custom_normals_to_free(Mesh &mesh)
+void mesh_custom_normals_to_free(const Mesh &mesh)
 {
   MutableAttributeAccessor attributes = mesh.attributes_for_write();
   if (!attributes.contains("custom_normal")) {
     return;
   }
-  auto *normals = new ImplicitSharedValue<Array<float3>>(mesh.corner_normals());
+  const auto &normals = *new ImplicitSharedValue<Array<float3>>(mesh.corner_normals());
   attributes.add_override("custom_normal",
                           AttrDomain::Corner,
                           AttrType::Float3,
-                          AttributeInitShared(normals->data.data(), *normals));
-  normals->remove_user_and_delete_if_last();
+                          AttributeInitShared(normals.data.data(), normals));
+  normals.remove_user_and_delete_if_last();
 }
 
-void mesh_custom_normals_to_tangent_space(Mesh &mesh)
+void mesh_custom_normals_to_tangent_space(const Mesh &mesh)
 {
   MutableAttributeAccessor attributes = mesh.attributes_for_write();
   if (!attributes.contains("custom_normal")) {

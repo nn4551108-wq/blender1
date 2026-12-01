@@ -29,11 +29,11 @@ static bke::bNodeSocketTemplate outputs[] = {
 
 static void colorfn(float *out, TexParams *p, bNode *node, bNodeStack **in, short thread)
 {
-  float fac = tex_input_value(in[0], p, thread);
+  float fac = tex_input_value(*in[0], p, thread);
   float col1[4], col2[4];
 
-  tex_input_rgba(col1, in[1], p, thread);
-  tex_input_rgba(col2, in[2], p, thread);
+  tex_input_rgba(col1, *in[1], p, thread);
+  tex_input_rgba(col2, *in[2], p, thread);
 
   /* use alpha */
   if (node->custom2 & 1) {

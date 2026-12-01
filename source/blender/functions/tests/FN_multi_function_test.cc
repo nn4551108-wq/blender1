@@ -27,7 +27,7 @@ class AddFunction : public MultiFunction {
       builder.single_output<int>("Result");
       return signature;
     }();
-    this->set_signature(&signature);
+    this->set_signature(signature);
   }
 
   void call(const IndexMask &mask, Params params, Context /*context*/) const override

@@ -33,13 +33,13 @@ ID *TreeElementSceneObjectsBase::owner_id(Scene &scene)
   return &scene.id;
 }
 
-void TreeElementSceneObjectsBase::expand(SpaceOutliner & /*space_outliner*/) const
+void TreeElementSceneObjectsBase::expand(const SpaceOutliner & /*space_outliner*/) const
 {
   FOREACH_SCENE_OBJECT_BEGIN (&scene_, ob) {
     add_id_element({}, reinterpret_cast<ID *>(ob));
   }
   FOREACH_SCENE_OBJECT_END;
-  outliner_make_object_parent_hierarchy(&legacy_te_.subtree);
+  outliner_make_object_parent_hierarchy(legacy_te_.subtree);
 }
 
 }  // namespace blender::ed::outliner

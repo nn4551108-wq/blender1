@@ -126,7 +126,7 @@ const Vector<std::string> &BKE_cryptomatte_layer_names_get(const CryptomatteSess
 CryptomatteLayer *BKE_cryptomatte_layer_get(CryptomatteSession &session, StringRef layer_name);
 
 struct CryptomatteSessionDeleter {
-  void operator()(CryptomatteSession *session)
+  void operator()(CryptomatteSession *session) const
   {
     BKE_cryptomatte_free(session);
   }

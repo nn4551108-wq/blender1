@@ -108,7 +108,7 @@ struct BuildDirCtx {
 /**
  * Scans the directory named *dirname and appends entries for its contents to files.
  */
-static void bli_builddir(BuildDirCtx *dir_ctx, const char *dirname)
+static void bli_builddir(BuildDirCtx &dir_ctx, const char *dirname)
 {
   BLI_assert(!BLI_path_is_rel(dirname));
   DIR *dir = opendir(dirname);
@@ -175,16 +175,16 @@ static void bli_builddir(BuildDirCtx *dir_ctx, const char *dirname)
 
   if (newnum) {
     /* The context is only used for a single directory. */
-    BLI_assert(dir_ctx->files == nullptr);
-    dir_ctx->files = MEM_new_array_uninitialized<direntry>(size_t(newnum), __func__);
+    BLI_assert(dir_ctx.files == nullptr);
+    dir_ctx.files = MEM_new_array_uninitialized<direntry>(size_t(newnum), __func__);
 
-    if (dir_ctx->files == nullptr) [[unlikely]] {
+    if (dir_ctx.files == nullptr) [[unlikely]] {
       fprintf(stderr, "Couldn't get memory for dir: %s\n", dirname);
-      dir_ctx->files_num = 0;
+      dir_ctx.files_num = 0;
     }
     else {
-      dirlink *dlink = dirbase.first();
-      direntry *file = &dir_ctx->files[dir_ctx->files_num];
+      const dirlink *dlink = dirbase.first();
+      direntry *file = &dir_ctx.files[dir_ctx.files_num];
 
       while (dlink) {
         memset(file, 0, sizeof(direntry));
@@ -198,13 +198,13 @@ static void bli_builddir(BuildDirCtx *dir_ctx, const char *dirname)
            * which does not support `stat` on `\\SERVER\foo\..`. */
           file->type |= S_IFDIR;
         }
-        dir_ctx->files_num++;
+        dir_ctx.files_num++;
         file++;
         dlink = dlink->next;
       }
 
-      qsort(dir_ctx->files,
-            dir_ctx->files_num,
+      qsort(dir_ctx.files,
+            dir_ctx.files_num,
             sizeof(direntry),
             reinterpret_cast<int (*)(const void *, const void *)>(direntry_cmp));
     }
@@ -222,7 +222,7 @@ uint BLI_filelist_dir_contents(const char *dirname, direntry **r_filelist)
   dir_ctx.files_num = 0;
   dir_ctx.files = nullptr;
 
-  bli_builddir(&dir_ctx, dirname);
+  bli_builddir(dir_ctx, dirname);
 
   if (dir_ctx.files) {
     *r_filelist = dir_ctx.files;
@@ -255,7 +255,7 @@ void BLI_filelist_entry_size_to_string(const struct stat *st,
   }
 }
 
-void BLI_filelist_entry_mode_to_string(const struct stat *st,
+void BLI_filelist_entry_mode_to_string(const struct stat &st,
                                        const bool /*compact*/,
                                        char r_mode1[FILELIST_DIRENTRY_MODE_LEN],
                                        char r_mode2[FILELIST_DIRENTRY_MODE_LEN],
@@ -264,12 +264,12 @@ void BLI_filelist_entry_mode_to_string(const struct stat *st,
   const char *types[8] = {"---", "--x", "-w-", "-wx", "r--", "r-x", "rw-", "rwx"};
 
 #ifdef WIN32
-  UNUSED_VARS(st);
+  UNUSED_VARS(&st);
   BLI_strncpy(r_mode1, types[0], sizeof(*r_mode1) * FILELIST_DIRENTRY_MODE_LEN);
   BLI_strncpy(r_mode2, types[0], sizeof(*r_mode2) * FILELIST_DIRENTRY_MODE_LEN);
   BLI_strncpy(r_mode3, types[0], sizeof(*r_mode3) * FILELIST_DIRENTRY_MODE_LEN);
 #else
-  const int mode = st->st_mode;
+  const int mode = st.st_mode;
 
   BLI_strncpy(r_mode1, types[(mode & 0700) >> 6], sizeof(*r_mode1) * FILELIST_DIRENTRY_MODE_LEN);
   BLI_strncpy(r_mode2, types[(mode & 0070) >> 3], sizeof(*r_mode2) * FILELIST_DIRENTRY_MODE_LEN);
@@ -303,65 +303,65 @@ void BLI_filelist_entry_mode_to_string(const struct stat *st,
 #endif
 }
 
-void BLI_filelist_entry_owner_to_string(const struct stat *st,
+void BLI_filelist_entry_owner_to_string(const struct stat &st,
                                         const bool /*compact*/,
                                         char r_owner[FILELIST_DIRENTRY_OWNER_LEN])
 {
 #ifdef WIN32
-  UNUSED_VARS(st);
+  UNUSED_VARS(&st);
   BLI_strncpy(r_owner, "unknown", FILELIST_DIRENTRY_OWNER_LEN);
 #else
-  const passwd *pwuser = getpwuid(st->st_uid);
+  const passwd *pwuser = getpwuid(st.st_uid);
 
   if (pwuser) {
     BLI_strncpy(r_owner, pwuser->pw_name, sizeof(*r_owner) * FILELIST_DIRENTRY_OWNER_LEN);
   }
   else {
-    BLI_snprintf(r_owner, sizeof(*r_owner) * FILELIST_DIRENTRY_OWNER_LEN, "%u", st->st_uid);
+    BLI_snprintf(r_owner, sizeof(*r_owner) * FILELIST_DIRENTRY_OWNER_LEN, "%u", st.st_uid);
   }
 #endif
 }
 
-void BLI_filelist_entry_duplicate(direntry *dst, const direntry *src)
+void BLI_filelist_entry_duplicate(direntry &dst, const direntry &src)
 {
-  *dst = *src;
-  if (dst->relname) {
-    dst->relname = MEM_dupalloc(src->relname);
+  dst = src;
+  if (dst.relname) {
+    dst.relname = MEM_dupalloc(src.relname);
   }
-  if (dst->path) {
-    dst->path = MEM_dupalloc(src->path);
+  if (dst.path) {
+    dst.path = MEM_dupalloc(src.path);
   }
 }
 
 void BLI_filelist_duplicate(direntry **dest_filelist,
-                            direntry *const src_filelist,
+                            const direntry *const src_filelist,
                             const uint nrentries)
 {
   uint i;
 
   *dest_filelist = MEM_new_array_uninitialized<direntry>(size_t(nrentries), __func__);
   for (i = 0; i < nrentries; i++) {
-    const direntry *src = &src_filelist[i];
-    direntry *dst = &(*dest_filelist)[i];
+    const direntry &src = src_filelist[i];
+    direntry &dst = (*dest_filelist)[i];
     BLI_filelist_entry_duplicate(dst, src);
   }
 }
 
-void BLI_filelist_entry_free(direntry *entry)
+void BLI_filelist_entry_free(const direntry &entry)
 {
-  if (entry->relname) {
-    MEM_delete(entry->relname);
+  if (entry.relname) {
+    MEM_delete(entry.relname);
   }
-  if (entry->path) {
-    MEM_delete(entry->path);
+  if (entry.path) {
+    MEM_delete(entry.path);
   }
 }
 
-void BLI_filelist_free(direntry *filelist, const uint nrentries)
+void BLI_filelist_free(const direntry *filelist, const uint nrentries)
 {
   uint i;
   for (i = 0; i < nrentries; i++) {
-    BLI_filelist_entry_free(&filelist[i]);
+    BLI_filelist_entry_free(filelist[i]);
   }
 
   if (filelist != nullptr) {

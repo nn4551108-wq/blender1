@@ -58,31 +58,31 @@ struct StripUniqueInfo {
   int match;
 };
 
-static void seqbase_unique_name(ListBaseT<Strip> *seqbasep, StripUniqueInfo *sui)
+static void seqbase_unique_name(const ListBaseT<Strip> &seqbasep, StripUniqueInfo &sui)
 {
-  for (Strip &strip : *seqbasep) {
-    if ((sui->strip != &strip) && STREQ(sui->name_dest, strip.name + 2)) {
+  for (const Strip &strip : seqbasep) {
+    if ((sui.strip != &strip) && STREQ(sui.name_dest, strip.name + 2)) {
       /* STRIP_NAME_MAXSTR -4 for the number, -1 for \0, - 2 for r_prefix */
       SNPRINTF(
-          sui->name_dest, "%.*s.%03d", STRIP_NAME_MAXSTR - 4 - 1 - 2, sui->name_src, sui->count++);
-      sui->match = 1; /* be sure to re-scan */
+          sui.name_dest, "%.*s.%03d", STRIP_NAME_MAXSTR - 4 - 1 - 2, sui.name_src, sui.count++);
+      sui.match = 1; /* be sure to re-scan */
     }
   }
 }
 
-void strip_unique_name_set(Scene *scene, ListBaseT<Strip> *seqbasep, Strip *strip)
+void strip_unique_name_set(const Scene &scene, ListBaseT<Strip> &seqbasep, Strip &strip)
 {
   StripUniqueInfo sui;
   char *dot;
-  sui.strip = strip;
-  STRNCPY(sui.name_src, strip->name + 2);
+  sui.strip = &strip;
+  STRNCPY(sui.name_src, strip.name + 2);
   STRNCPY(sui.name_dest, sui.name_src);
   sui.count = 1;
   sui.match = 1; /* assume the worst to start the loop */
 
   /* Strip off the suffix only if it is purely numeric. */
   if ((dot = strrchr(sui.name_src, '.'))) {
-    char *suffix = dot + 1;
+    const char *suffix = dot + 1;
     if (BLI_string_is_decimal(suffix)) {
       *dot = '\0';
       sui.count = atoi(suffix) + 1;
@@ -91,10 +91,10 @@ void strip_unique_name_set(Scene *scene, ListBaseT<Strip> *seqbasep, Strip *stri
 
   while (sui.match) {
     sui.match = 0;
-    seqbase_unique_name(seqbasep, &sui);
-    foreach_strip(seqbasep, [&](Strip *strip) {
+    seqbase_unique_name(seqbasep, sui);
+    foreach_strip(seqbasep, [&](const Strip *strip) {
       if (!strip->seqbase.is_empty()) {
-        seqbase_unique_name(&strip->seqbase, &sui);
+        seqbase_unique_name(strip->seqbase, sui);
       }
       return true;
     });
@@ -159,13 +159,13 @@ const char *get_default_stripname_by_type(int type)
   }
 }
 
-const char *strip_give_name(const Strip *strip)
+const char *strip_give_name(const Strip &strip)
 {
-  const char *name = get_default_stripname_by_type(strip->type);
+  const char *name = get_default_stripname_by_type(strip.type);
 
   if (!name) {
-    if (!strip->is_effect()) {
-      return strip->data->dirpath;
+    if (!strip.is_effect()) {
+      return strip.data->dirpath;
     }
 
     return DATA_("Effect");
@@ -173,26 +173,26 @@ const char *strip_give_name(const Strip *strip)
   return name;
 }
 
-ListBaseT<Strip> *get_seqbase_from_strip(Strip *strip,
+ListBaseT<Strip> *get_seqbase_from_strip(Strip &strip,
                                          ListBaseT<SeqTimelineChannel> **r_channels,
-                                         int *r_offset)
+                                         int &r_offset)
 {
   ListBaseT<Strip> *seqbase = nullptr;
 
-  switch (strip->type) {
+  switch (strip.type) {
     case STRIP_TYPE_META: {
-      seqbase = &strip->seqbase;
-      *r_channels = &strip->channels;
-      *r_offset = strip->content_start();
+      seqbase = &strip.seqbase;
+      *r_channels = &strip.channels;
+      r_offset = strip.content_start();
       break;
     }
     case STRIP_TYPE_SCENE: {
-      if (strip->flag & SEQ_SCENE_STRIPS && strip->scene) {
-        Editing *ed = editing_get(strip->scene);
+      if (strip.flag & SEQ_SCENE_STRIPS && strip.scene) {
+        Editing *ed = editing_get(strip.scene);
         if (ed) {
           seqbase = &ed->seqbase;
           *r_channels = &ed->channels;
-          *r_offset = strip->scene->r.sfra;
+          r_offset = strip.scene->r.sfra;
         }
       }
       break;
@@ -221,12 +221,12 @@ void movie_metadata_invalidate(Strip &strip)
 void movie_metadata_set_from_reader(Strip &strip, MovieReader &reader)
 {
   movie_metadata_invalidate(strip);
-  const IDProperty *metadata = MOV_load_metadata(&reader);
-  strip.runtime->movie_metadata = metadata != nullptr ? IDP_CopyProperty(metadata) : nullptr;
+  const IDProperty *metadata = MOV_load_metadata(reader);
+  strip.runtime->movie_metadata = metadata != nullptr ? &IDP_CopyProperty(metadata) : nullptr;
   strip.runtime->movie_metadata_is_loaded = true;
 }
 
-IDProperty *movie_metadata_ensure(Scene &scene, Strip &strip)
+IDProperty *movie_metadata_ensure(const Scene &scene, Strip &strip)
 {
   if (!strip.runtime->movie_metadata_is_loaded) {
     MovieReaderAccessor reader = movie_reader_cache_acquire_any(scene, strip);
@@ -237,20 +237,20 @@ IDProperty *movie_metadata_ensure(Scene &scene, Strip &strip)
   return strip.runtime->movie_metadata;
 }
 
-const Strip *strip_topmost_get(const Scene *scene, int frame)
+const Strip *strip_topmost_get(const Scene &scene, int frame)
 {
-  Editing *ed = scene->ed;
+  Editing *ed = scene.ed;
 
   if (!ed) {
     return nullptr;
   }
 
-  ListBaseT<SeqTimelineChannel> *channels = channels_displayed_get(ed);
+  const ListBaseT<SeqTimelineChannel> *channels = channels_displayed_get(ed);
   const Strip *best_strip = nullptr;
   int best_channel = -1;
 
   for (const Strip &strip : *ed->current_strips()) {
-    if (render_is_muted(channels, &strip) || !strip.intersects_frame(scene, frame)) {
+    if (render_is_muted(channels, strip) || !strip.intersects_frame(&scene, frame)) {
       continue;
     }
     /* Only use strips that generate an image, not ones that combine
@@ -272,10 +272,10 @@ const Strip *strip_topmost_get(const Scene *scene, int frame)
   return best_strip;
 }
 
-ListBaseT<Strip> *get_seqbase_by_strip(const Scene *scene, Strip *strip)
+ListBaseT<Strip> *get_seqbase_by_strip(const Scene *scene, const Strip *strip)
 {
-  Editing *ed = editing_get(scene);
-  ListBaseT<Strip> *main_seqbase = &ed->seqbase;
+  Editing &ed = *editing_get(scene);
+  ListBaseT<Strip> *main_seqbase = &ed.seqbase;
   Strip *strip_meta = lookup_meta_by_strip(ed, strip);
 
   if (strip_meta != nullptr) {
@@ -287,15 +287,15 @@ ListBaseT<Strip> *get_seqbase_by_strip(const Scene *scene, Strip *strip)
   return nullptr;
 }
 
-Strip *strip_from_strip_elem(ListBaseT<Strip> *seqbase, StripElem *se)
+Strip *strip_from_strip_elem(ListBaseT<Strip> &seqbase, StripElem *se)
 {
-  for (Strip &istrip : *seqbase) {
+  for (Strip &istrip : seqbase) {
     if ((istrip.data && istrip.data->stripdata) &&
         ARRAY_HAS_ITEM(se, istrip.data->stripdata, istrip.source_duration()))
     {
       return &istrip;
     }
-    if (Strip *strip_found = strip_from_strip_elem(&istrip.seqbase, se)) {
+    if (Strip *strip_found = strip_from_strip_elem(istrip.seqbase, se)) {
       return strip_found;
     }
   }
@@ -303,14 +303,14 @@ Strip *strip_from_strip_elem(ListBaseT<Strip> *seqbase, StripElem *se)
   return nullptr;
 }
 
-Strip *get_strip_by_name(ListBaseT<Strip> *seqbase, const char *name, bool recursive)
+Strip *get_strip_by_name(ListBaseT<Strip> &seqbase, const char *name, bool recursive)
 {
-  for (Strip &istrip : *seqbase) {
+  for (Strip &istrip : seqbase) {
     if (STREQ(name, istrip.name + 2)) {
       return &istrip;
     }
     if (recursive && !istrip.seqbase.is_empty()) {
-      Strip *rseq = get_strip_by_name(&istrip.seqbase, name, true);
+      Strip *rseq = get_strip_by_name(istrip.seqbase, name, true);
       if (rseq != nullptr) {
         return rseq;
       }
@@ -320,7 +320,7 @@ Strip *get_strip_by_name(ListBaseT<Strip> *seqbase, const char *name, bool recur
   return nullptr;
 }
 
-Mask *active_mask_get(Scene *scene)
+Mask *active_mask_get(const Scene *scene)
 {
   Strip *strip_act = select_active_get(scene);
 
@@ -331,33 +331,33 @@ Mask *active_mask_get(Scene *scene)
   return nullptr;
 }
 
-void alpha_mode_from_file_extension(Strip *strip)
+void alpha_mode_from_file_extension(Strip &strip)
 {
-  if (strip->data && strip->data->stripdata) {
-    const char *filename = strip->data->stripdata->filename;
-    strip->alpha_mode = eStripAlphaMode(BKE_image_alpha_mode_from_extension_ex(filename));
+  if (strip.data && strip.data->stripdata) {
+    const char *filename = strip.data->stripdata->filename;
+    strip.alpha_mode = eStripAlphaMode(BKE_image_alpha_mode_from_extension_ex(filename));
   }
 }
 
-bool strip_has_valid_data(const Strip *strip)
+bool strip_has_valid_data(const Strip &strip)
 {
-  switch (strip->type) {
+  switch (strip.type) {
     case STRIP_TYPE_MASK:
-      return (strip->mask != nullptr);
+      return (strip.mask != nullptr);
     case STRIP_TYPE_MOVIECLIP:
-      return (strip->clip != nullptr);
+      return (strip.clip != nullptr);
     case STRIP_TYPE_SCENE:
-      return (strip->scene != nullptr);
+      return (strip.scene != nullptr);
     case STRIP_TYPE_SOUND:
-      return (strip->sound != nullptr);
+      return (strip.sound != nullptr);
     default:
       return true;
   }
 }
 
-bool sequencer_strip_generates_image(Strip *strip)
+bool sequencer_strip_generates_image(const Strip &strip)
 {
-  switch (strip->type) {
+  switch (strip.type) {
     case STRIP_TYPE_IMAGE:
     case STRIP_TYPE_SCENE:
     case STRIP_TYPE_MOVIE:
@@ -371,14 +371,14 @@ bool sequencer_strip_generates_image(Strip *strip)
   }
 }
 
-void set_scale_to_fit(const Strip *strip,
+void set_scale_to_fit(const Strip &strip,
                       const int image_width,
                       const int image_height,
                       const int preview_width,
                       const int preview_height,
                       const eSeqImageFitMethod fit_method)
 {
-  StripTransform *transform = strip->data->transform;
+  StripTransform *transform = strip.data->transform;
 
   switch (fit_method) {
     case SEQ_SCALE_TO_FIT:
@@ -402,22 +402,22 @@ void set_scale_to_fit(const Strip *strip,
   }
 }
 
-void ensure_unique_name(Strip *strip, Scene *scene, const DriverMap &driver_map)
+void ensure_unique_name(Strip &strip, Scene &scene, const DriverMap &driver_map)
 {
   char name[STRIP_NAME_MAXSTR];
 
-  STRNCPY_UTF8(name, strip->name + 2);
-  strip_unique_name_set(scene, &scene->ed->seqbase, strip);
-  BKE_animdata_fix_paths(scene->id,
+  STRNCPY_UTF8(name, strip.name + 2);
+  strip_unique_name_set(scene, scene.ed->seqbase, strip);
+  BKE_animdata_fix_paths(scene.id,
                          "sequence_editor.strips_all",
                          RNA_path_name_to_infix(name),
-                         RNA_path_name_to_infix(strip->name + 2),
+                         RNA_path_name_to_infix(strip.name + 2),
                          /*verify_paths=*/false,
                          driver_map);
 
-  if (strip->type == STRIP_TYPE_META) {
-    for (Strip &strip_child : strip->seqbase) {
-      ensure_unique_name(&strip_child, scene, driver_map);
+  if (strip.type == STRIP_TYPE_META) {
+    for (Strip &strip_child : strip.seqbase) {
+      ensure_unique_name(strip_child, scene, driver_map);
     }
   }
 }

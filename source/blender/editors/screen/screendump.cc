@@ -58,7 +58,7 @@ struct ScreenshotData {
 };
 
 /* call from both exec and invoke */
-static int screenshot_data_create(bContext *C, wmOperator *op, ScrArea *area)
+static int screenshot_data_create(bContext &C, wmOperator *op, const ScrArea *area)
 {
   int dumprect_size[2];
 
@@ -67,21 +67,21 @@ static int screenshot_data_create(bContext *C, wmOperator *op, ScrArea *area)
   /* do redraw so we don't show popups/menus */
   WM_redraw_windows(C);
 
-  uint8_t *dumprect = WM_window_pixels_read(C, win, dumprect_size);
+  uint8_t *dumprect = WM_window_pixels_read(&C, win, dumprect_size);
 
   if (dumprect) {
-    ScreenshotData *scd = MEM_new<ScreenshotData>("screenshot");
+    ScreenshotData &scd = *MEM_new<ScreenshotData>("screenshot");
 
-    scd->dumpsx = dumprect_size[0];
-    scd->dumpsy = dumprect_size[1];
-    scd->dumprect = dumprect;
+    scd.dumpsx = dumprect_size[0];
+    scd.dumpsy = dumprect_size[1];
+    scd.dumprect = dumprect;
     if (area) {
-      scd->crop = area->totrct;
+      scd.crop = area->totrct;
     }
 
-    BKE_image_format_init(&scd->im_format);
+    BKE_image_format_init(scd.im_format);
 
-    op->customdata = scd;
+    op->customdata = &scd;
 
     return true;
   }
@@ -89,10 +89,10 @@ static int screenshot_data_create(bContext *C, wmOperator *op, ScrArea *area)
   return false;
 }
 
-static void screenshot_data_free(wmOperator *op)
+static void screenshot_data_free(wmOperator &op)
 {
-  MEM_delete(static_cast<ScreenshotData *>(op->customdata));
-  op->customdata = nullptr;
+  MEM_delete(static_cast<ScreenshotData *>(op.customdata));
+  op.customdata = nullptr;
 }
 
 static wmOperatorStatus screenshot_exec(bContext *C, wmOperator *op)
@@ -103,7 +103,7 @@ static wmOperatorStatus screenshot_exec(bContext *C, wmOperator *op)
 
   if (scd == nullptr) {
     /* when running exec directly */
-    screenshot_data_create(C, op, use_crop ? CTX_wm_area(C) : nullptr);
+    screenshot_data_create(*C, op, use_crop ? CTX_wm_area(*C) : nullptr);
     scd = static_cast<ScreenshotData *>(op->customdata);
   }
 
@@ -123,18 +123,18 @@ static wmOperatorStatus screenshot_exec(bContext *C, wmOperator *op)
 
       /* crop to show only single editor */
       if (use_crop) {
-        IMB_crop(ibuf,
+        IMB_crop(*ibuf,
                  int2(scd->crop.xmin, scd->crop.ymin),
-                 int2(BLI_rcti_size_x(&scd->crop) + 1, BLI_rcti_size_y(&scd->crop) + 1));
+                 int2(BLI_rcti_size_x(&scd->crop) + 1, BLI_rcti_size_y(scd->crop) + 1));
       }
 
       if ((scd->im_format.color_mode == ImColorMode::BW) &&
           (scd->im_format.imtype != R_IMF_IMTYPE_MULTILAYER))
       {
         /* bw screenshot? - users will notice if it fails! */
-        IMB_color_to_bw(ibuf);
+        IMB_color_to_bw(*ibuf);
       }
-      if (BKE_imbuf_write(ibuf, filepath, &scd->im_format)) {
+      if (BKE_imbuf_write(ibuf, filepath, scd->im_format)) {
         ok = true;
       }
       else {
@@ -145,7 +145,7 @@ static wmOperatorStatus screenshot_exec(bContext *C, wmOperator *op)
     }
   }
 
-  screenshot_data_free(op);
+  screenshot_data_free(*op);
 
   return ok ? OPERATOR_FINISHED : OPERATOR_CANCELLED;
 }
@@ -153,17 +153,17 @@ static wmOperatorStatus screenshot_exec(bContext *C, wmOperator *op)
 static wmOperatorStatus screenshot_invoke(bContext *C, wmOperator *op, const wmEvent *event)
 {
   const bool use_crop = STREQ(op->idname, "SCREEN_OT_screenshot_area");
-  ScrArea *area = nullptr;
+  const ScrArea *area = nullptr;
   if (use_crop) {
-    area = CTX_wm_area(C);
-    bScreen *screen = CTX_wm_screen(C);
-    ScrArea *area_test = BKE_screen_find_area_xy(screen, SPACE_TYPE_ANY, event->xy);
+    area = CTX_wm_area(*C);
+    const bScreen *screen = CTX_wm_screen(*C);
+    const ScrArea *area_test = BKE_screen_find_area_xy(screen, SPACE_TYPE_ANY, event->xy);
     if (area_test != nullptr) {
       area = area_test;
     }
   }
 
-  if (screenshot_data_create(C, op, area)) {
+  if (screenshot_data_create(*C, op, area)) {
     if (RNA_struct_property_is_set(op->ptr, "filepath")) {
       return screenshot_exec(C, op);
     }
@@ -190,20 +190,20 @@ static wmOperatorStatus screenshot_invoke(bContext *C, wmOperator *op, const wmE
 
 static bool screenshot_check(bContext * /*C*/, wmOperator *op)
 {
-  ScreenshotData *scd = static_cast<ScreenshotData *>(op->customdata);
-  return WM_operator_filesel_ensure_ext_imtype(op, &scd->im_format);
+  const ScreenshotData &scd = *static_cast<ScreenshotData *>(op->customdata);
+  return WM_operator_filesel_ensure_ext_imtype(*op, scd.im_format);
 }
 
 static void screenshot_cancel(bContext * /*C*/, wmOperator *op)
 {
-  screenshot_data_free(op);
+  screenshot_data_free(*op);
 }
 
-static bool screenshot_draw_check_prop(PointerRNA * /*ptr*/,
-                                       PropertyRNA *prop,
+static bool screenshot_draw_check_prop(PointerRNA & /*ptr*/,
+                                       PropertyRNA &prop,
                                        void * /*user_data*/)
 {
-  const char *prop_id = RNA_property_identifier(prop);
+  const char *prop_id = RNA_property_identifier(&prop);
 
   return !STREQ(prop_id, "filepath");
 }
@@ -211,13 +211,13 @@ static bool screenshot_draw_check_prop(PointerRNA * /*ptr*/,
 static void screenshot_draw(bContext *C, wmOperator *op)
 {
   ui::Layout &layout = *op->layout;
-  ScreenshotData *scd = static_cast<ScreenshotData *>(op->customdata);
+  ScreenshotData &scd = *static_cast<ScreenshotData *>(op->customdata);
 
   layout.use_property_split_set(true);
   layout.use_property_decorate_set(false);
 
   /* image template */
-  PointerRNA ptr = RNA_pointer_create_discrete(nullptr, RNA_ImageFormatSettings, &scd->im_format);
+  PointerRNA ptr = RNA_pointer_create_discrete(nullptr, RNA_ImageFormatSettings, &scd.im_format);
   uiTemplateImageSettings(&layout, C, &ptr, false);
 
   /* main draw call */
@@ -239,14 +239,14 @@ static bool screenshot_poll(bContext *C)
   return WM_operator_winactive(C);
 }
 
-static void screen_screenshot_impl(wmOperatorType *ot)
+static void screen_screenshot_impl(wmOperatorType &ot)
 {
-  ot->invoke = screenshot_invoke;
-  ot->check = screenshot_check;
-  ot->exec = screenshot_exec;
-  ot->cancel = screenshot_cancel;
-  ot->ui = screenshot_draw;
-  ot->poll = screenshot_poll;
+  ot.invoke = screenshot_invoke;
+  ot.check = screenshot_check;
+  ot.exec = screenshot_exec;
+  ot.cancel = screenshot_cancel;
+  ot.ui = screenshot_draw;
+  ot.poll = screenshot_poll;
 
   WM_operator_properties_filesel(ot,
                                  FILE_TYPE_FOLDER | FILE_TYPE_IMAGE,
@@ -263,7 +263,7 @@ void SCREEN_OT_screenshot(wmOperatorType *ot)
   ot->idname = "SCREEN_OT_screenshot";
   ot->description = "Capture a picture of the whole Blender window";
 
-  screen_screenshot_impl(ot);
+  screen_screenshot_impl(*ot);
 
   ot->flag = 0;
 }
@@ -275,7 +275,7 @@ void SCREEN_OT_screenshot_area(wmOperatorType *ot)
   ot->idname = "SCREEN_OT_screenshot_area";
   ot->description = "Capture a picture of an editor";
 
-  screen_screenshot_impl(ot);
+  screen_screenshot_impl(*ot);
 
   ot->flag = OPTYPE_DEPENDS_ON_CURSOR;
 }

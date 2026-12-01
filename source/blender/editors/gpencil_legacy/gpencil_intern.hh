@@ -83,11 +83,11 @@ bool gpencil_stroke_inside_circle(const float mval[2], int rad, int x0, int y0, 
  * \warning This assumes that the caller has already checked
  * whether the stroke in question can be drawn.
  */
-void gpencil_point_to_xy(const GP_SpaceConversion *gsc,
-                         const bGPDstroke *gps,
+void gpencil_point_to_xy(const GP_SpaceConversion &gsc,
+                         const bGPDstroke &gps,
                          const bGPDspoint *pt,
-                         int *r_x,
-                         int *r_y);
+                         int &r_x,
+                         int &r_y);
 
 /* Copy/Paste Buffer --------------------------------- */
 /* `gpencil_edit.cc` */

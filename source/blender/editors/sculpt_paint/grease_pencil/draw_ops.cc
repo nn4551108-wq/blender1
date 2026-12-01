@@ -83,7 +83,7 @@ namespace ed::sculpt_paint {
 
 struct GreasePencilPaintStroke final : public PaintStroke {
   GreasePencilPaintStroke(bContext *C, wmOperator *op, const wmEvent *event, PaintMode mode)
-      : PaintStroke(C, op, event, mode)
+      : PaintStroke(*C, *op, event, mode)
   {
   }
 
@@ -91,7 +91,7 @@ struct GreasePencilPaintStroke final : public PaintStroke {
   bool test_start(wmOperator *op, float2 mouse) override;
   void update_step(wmOperator *op, const StrokeStep &stroke_step) override;
   void redraw(bool final) override;
-  bool test_cancel() override;
+  bool test_cancel() const override;
   void done(bool is_cancel, bool stroke_started) override;
 };
 
@@ -101,14 +101,14 @@ std::optional<float3> GreasePencilPaintStroke::get_location(const float2 mouse,
   return float3(mouse.x, mouse.y, 0);
 }
 
-static std::unique_ptr<GreasePencilStrokeOperation> get_stroke_operation(bContext &C,
-                                                                         wmOperator *op)
+static std::unique_ptr<GreasePencilStrokeOperation> get_stroke_operation(const bContext &C,
+                                                                         wmOperator &op)
 {
   const Paint *paint = BKE_paint_get_active_from_context(&C);
   const Brush &brush = *BKE_paint_brush_for_read(paint);
   const PaintMode mode = BKE_paintmode_get_active_from_context(&C);
-  const auto stroke_mode = RNA_enum_get<BrushStrokeMode>(op->ptr, "mode");
-  const auto brush_switch_mode = RNA_enum_get<BrushSwitchMode>(op->ptr, "brush_toggle");
+  const auto stroke_mode = RNA_enum_get<BrushStrokeMode>(op.ptr, "mode");
+  const auto brush_switch_mode = RNA_enum_get<BrushSwitchMode>(op.ptr, "brush_toggle");
 
   if (mode == PaintMode::GPencil) {
     if (brush.gpencil_brush_type == GPAINT_BRUSH_TYPE_DRAW &&
@@ -206,7 +206,7 @@ void GreasePencilPaintStroke::update_step(wmOperator *op, const StrokeStep &stro
 
   if (!operation) {
     std::unique_ptr<GreasePencilStrokeOperation> new_operation = get_stroke_operation(
-        *this->evil_C, op);
+        *this->evil_C, *op);
     BLI_assert(new_operation != nullptr);
     new_operation->on_stroke_begin(*this->evil_C, sample);
     mode_data_ = std::move(new_operation);
@@ -218,10 +218,10 @@ void GreasePencilPaintStroke::update_step(wmOperator *op, const StrokeStep &stro
 
 void GreasePencilPaintStroke::redraw(bool /*final*/)
 {
-  ED_region_tag_redraw(CTX_wm_region(this->evil_C));
+  ED_region_tag_redraw(CTX_wm_region(*this->evil_C));
 }
 
-bool GreasePencilPaintStroke::test_cancel()
+bool GreasePencilPaintStroke::test_cancel() const
 {
   return false;
 }
@@ -252,12 +252,12 @@ static bool grease_pencil_brush_stroke_poll(bContext *C)
   return true;
 }
 
-static bool use_duplicate_previous_key(bContext *C, wmOperator *op)
+static bool use_duplicate_previous_key(const bContext *C, wmOperator &op)
 {
   const Paint *paint = BKE_paint_get_active_from_context(C);
   const Brush *brush = BKE_paint_brush_for_read(paint);
   const PaintMode mode = BKE_paintmode_get_active_from_context(C);
-  const auto brush_switch_mode = RNA_enum_get<BrushSwitchMode>(op->ptr, "brush_toggle");
+  const auto brush_switch_mode = RNA_enum_get<BrushSwitchMode>(op.ptr, "brush_toggle");
 
   if (brush && mode == PaintMode::GPencil) {
     /* For the eraser and tint tool, we don't want auto-key to create an empty keyframe, so we
@@ -278,18 +278,18 @@ static bool use_duplicate_previous_key(bContext *C, wmOperator *op)
 static wmOperatorStatus grease_pencil_brush_stroke_exec(bContext *C, wmOperator *op)
 {
   if (!ed::greasepencil::grease_pencil_draw_operator_begin(
-          C, op, use_duplicate_previous_key(C, op)))
+          C, op, use_duplicate_previous_key(C, *op)))
   {
     return OPERATOR_CANCELLED;
   }
-  GreasePencilPaintStroke *stroke = MEM_new<GreasePencilPaintStroke>(
+  GreasePencilPaintStroke &stroke = *MEM_new<GreasePencilPaintStroke>(
       __func__, C, op, nullptr, PaintMode::GPencil);
-  op->customdata = stroke;
+  op->customdata = &stroke;
 
-  const wmOperatorStatus retval = stroke->exec(C, op);
+  const wmOperatorStatus retval = stroke.exec(*C, *op);
   OPERATOR_RETVAL_CHECK(retval);
 
-  MEM_delete(stroke);
+  MEM_delete(&stroke);
 
   return OPERATOR_FINISHED;
 }
@@ -303,20 +303,20 @@ static wmOperatorStatus grease_pencil_brush_stroke_invoke(bContext *C,
   }
 
   if (!ed::greasepencil::grease_pencil_draw_operator_begin(
-          C, op, use_duplicate_previous_key(C, op)))
+          C, op, use_duplicate_previous_key(C, *op)))
   {
     return OPERATOR_CANCELLED;
   }
 
-  GreasePencilPaintStroke *stroke = MEM_new<GreasePencilPaintStroke>(
+  GreasePencilPaintStroke &stroke = *MEM_new<GreasePencilPaintStroke>(
       __func__, C, op, event, PaintMode::GPencil);
-  op->customdata = stroke;
+  op->customdata = &stroke;
 
   const wmOperatorStatus retval = op->type->modal(C, op, event);
   OPERATOR_RETVAL_CHECK(retval);
 
   if (retval == OPERATOR_FINISHED) {
-    MEM_delete(stroke);
+    MEM_delete(&stroke);
     return OPERATOR_FINISHED;
   }
 
@@ -328,11 +328,11 @@ static wmOperatorStatus grease_pencil_brush_stroke_modal(bContext *C,
                                                          wmOperator *op,
                                                          const wmEvent *event)
 {
-  GreasePencilPaintStroke *stroke = static_cast<GreasePencilPaintStroke *>(op->customdata);
-  const wmOperatorStatus retval = stroke->modal(C, op, event);
+  GreasePencilPaintStroke &stroke = *static_cast<GreasePencilPaintStroke *>(op->customdata);
+  const wmOperatorStatus retval = stroke.modal(C, op, event);
 
   if (ELEM(retval, OPERATOR_FINISHED, OPERATOR_CANCELLED)) {
-    MEM_delete(stroke);
+    MEM_delete(&stroke);
   }
 
   return retval;
@@ -340,8 +340,8 @@ static wmOperatorStatus grease_pencil_brush_stroke_modal(bContext *C,
 
 static void grease_pencil_brush_stroke_cancel(bContext *C, wmOperator *op)
 {
-  GreasePencilPaintStroke *stroke = static_cast<GreasePencilPaintStroke *>(op->customdata);
-  stroke->cancel(C);
+  GreasePencilPaintStroke &stroke = *static_cast<GreasePencilPaintStroke *>(op->customdata);
+  stroke.cancel(*C);
 }
 
 static void GREASE_PENCIL_OT_brush_stroke(wmOperatorType *ot)
@@ -360,7 +360,7 @@ static void GREASE_PENCIL_OT_brush_stroke(wmOperatorType *ot)
    * would run #exec with an empty stroke. */
   ot->flag = OPTYPE_UNDO;
 
-  paint_stroke_operator_properties(ot);
+  paint_stroke_operator_properties(*ot);
 }
 
 /** \} */
@@ -419,17 +419,17 @@ static wmOperatorStatus grease_pencil_sculpt_paint_invoke(bContext *C,
     BKE_report(op->reports, RPT_ERROR, "No Grease Pencil frame to draw on");
     return OPERATOR_CANCELLED;
   }
-  WM_event_add_notifier(C, NC_GPENCIL | NA_EDITED, nullptr);
+  WM_event_add_notifier(*C, NC_GPENCIL | NA_EDITED, nullptr);
 
-  GreasePencilPaintStroke *stroke = MEM_new<GreasePencilPaintStroke>(
+  GreasePencilPaintStroke &stroke = *MEM_new<GreasePencilPaintStroke>(
       __func__, C, op, event, PaintMode::SculptGPencil);
-  op->customdata = stroke;
+  op->customdata = &stroke;
 
   const wmOperatorStatus retval = op->type->modal(C, op, event);
   OPERATOR_RETVAL_CHECK(retval);
 
   if (retval == OPERATOR_FINISHED) {
-    GreasePencilPaintStroke *stroke = static_cast<GreasePencilPaintStroke *>(op->customdata);
+    const GreasePencilPaintStroke *stroke = static_cast<GreasePencilPaintStroke *>(op->customdata);
     if (stroke) {
       MEM_delete(stroke);
     }
@@ -444,11 +444,11 @@ static wmOperatorStatus grease_pencil_sculpt_paint_modal(bContext *C,
                                                          wmOperator *op,
                                                          const wmEvent *event)
 {
-  GreasePencilPaintStroke *stroke = static_cast<GreasePencilPaintStroke *>(op->customdata);
-  const wmOperatorStatus retval = stroke->modal(C, op, event);
+  GreasePencilPaintStroke &stroke = *static_cast<GreasePencilPaintStroke *>(op->customdata);
+  const wmOperatorStatus retval = stroke.modal(C, op, event);
 
   if (ELEM(retval, OPERATOR_FINISHED, OPERATOR_CANCELLED)) {
-    MEM_delete(stroke);
+    MEM_delete(&stroke);
     op->customdata = nullptr;
   }
 
@@ -457,8 +457,8 @@ static wmOperatorStatus grease_pencil_sculpt_paint_modal(bContext *C,
 
 static void grease_pencil_sculpt_paint_cancel(bContext *C, wmOperator *op)
 {
-  GreasePencilPaintStroke *stroke = static_cast<GreasePencilPaintStroke *>(op->customdata);
-  stroke->cancel(C);
+  GreasePencilPaintStroke &stroke = *static_cast<GreasePencilPaintStroke *>(op->customdata);
+  stroke.cancel(*C);
 }
 
 static void GREASE_PENCIL_OT_sculpt_paint(wmOperatorType *ot)
@@ -474,7 +474,7 @@ static void GREASE_PENCIL_OT_sculpt_paint(wmOperatorType *ot)
 
   ot->flag = OPTYPE_REGISTER | OPTYPE_UNDO;
 
-  paint_stroke_operator_properties(ot);
+  paint_stroke_operator_properties(*ot);
 }
 
 /** \} */
@@ -518,21 +518,21 @@ static wmOperatorStatus grease_pencil_weight_brush_stroke_invoke(bContext *C,
     return OPERATOR_CANCELLED;
   }
 
-  const int active_defgroup_nr = BKE_object_defgroup_active_index_get(object) - 1;
-  if (active_defgroup_nr >= 0 && BKE_object_defgroup_active_is_locked(object)) {
+  const int active_defgroup_nr = BKE_object_defgroup_active_index_get(*object) - 1;
+  if (active_defgroup_nr >= 0 && BKE_object_defgroup_active_is_locked(*object)) {
     BKE_report(op->reports, RPT_WARNING, "Active group is locked, aborting");
     return OPERATOR_CANCELLED;
   }
 
-  GreasePencilPaintStroke *stroke = MEM_new<GreasePencilPaintStroke>(
+  GreasePencilPaintStroke &stroke = *MEM_new<GreasePencilPaintStroke>(
       __func__, C, op, event, PaintMode::WeightGPencil);
-  op->customdata = stroke;
+  op->customdata = &stroke;
 
   const wmOperatorStatus retval = op->type->modal(C, op, event);
   OPERATOR_RETVAL_CHECK(retval);
 
   if (retval == OPERATOR_FINISHED) {
-    MEM_delete(stroke);
+    MEM_delete(&stroke);
     return OPERATOR_FINISHED;
   }
 
@@ -544,11 +544,11 @@ static wmOperatorStatus grease_pencil_weight_brush_stroke_modal(bContext *C,
                                                                 wmOperator *op,
                                                                 const wmEvent *event)
 {
-  GreasePencilPaintStroke *stroke = static_cast<GreasePencilPaintStroke *>(op->customdata);
-  const wmOperatorStatus retval = stroke->modal(C, op, event);
+  GreasePencilPaintStroke &stroke = *static_cast<GreasePencilPaintStroke *>(op->customdata);
+  const wmOperatorStatus retval = stroke.modal(C, op, event);
 
   if (ELEM(retval, OPERATOR_FINISHED, OPERATOR_CANCELLED)) {
-    MEM_delete(stroke);
+    MEM_delete(&stroke);
   }
 
   return retval;
@@ -556,8 +556,8 @@ static wmOperatorStatus grease_pencil_weight_brush_stroke_modal(bContext *C,
 
 static void grease_pencil_weight_brush_stroke_cancel(bContext *C, wmOperator *op)
 {
-  GreasePencilPaintStroke *stroke = static_cast<GreasePencilPaintStroke *>(op->customdata);
-  stroke->cancel(C);
+  GreasePencilPaintStroke &stroke = *static_cast<GreasePencilPaintStroke *>(op->customdata);
+  stroke.cancel(*C);
 }
 
 static void GREASE_PENCIL_OT_weight_brush_stroke(wmOperatorType *ot)
@@ -573,7 +573,7 @@ static void GREASE_PENCIL_OT_weight_brush_stroke(wmOperatorType *ot)
 
   ot->flag = OPTYPE_REGISTER | OPTYPE_UNDO;
 
-  paint_stroke_operator_properties(ot);
+  paint_stroke_operator_properties(*ot);
 }
 
 /** \} */
@@ -632,17 +632,17 @@ static wmOperatorStatus grease_pencil_vertex_brush_stroke_invoke(bContext *C,
     BKE_report(op->reports, RPT_ERROR, "No Grease Pencil frame to draw on");
     return OPERATOR_CANCELLED;
   }
-  WM_event_add_notifier(C, NC_GPENCIL | NA_EDITED, nullptr);
+  WM_event_add_notifier(*C, NC_GPENCIL | NA_EDITED, nullptr);
 
-  GreasePencilPaintStroke *stroke = MEM_new<GreasePencilPaintStroke>(
+  GreasePencilPaintStroke &stroke = *MEM_new<GreasePencilPaintStroke>(
       __func__, C, op, event, PaintMode::VertexGPencil);
-  op->customdata = stroke;
+  op->customdata = &stroke;
 
   const wmOperatorStatus retval = op->type->modal(C, op, event);
   OPERATOR_RETVAL_CHECK(retval);
 
   if (retval == OPERATOR_FINISHED) {
-    MEM_delete(stroke);
+    MEM_delete(&stroke);
     return OPERATOR_FINISHED;
   }
 
@@ -654,11 +654,11 @@ static wmOperatorStatus grease_pencil_vertex_brush_stroke_modal(bContext *C,
                                                                 wmOperator *op,
                                                                 const wmEvent *event)
 {
-  GreasePencilPaintStroke *stroke = static_cast<GreasePencilPaintStroke *>(op->customdata);
-  const wmOperatorStatus retval = stroke->modal(C, op, event);
+  GreasePencilPaintStroke &stroke = *static_cast<GreasePencilPaintStroke *>(op->customdata);
+  const wmOperatorStatus retval = stroke.modal(C, op, event);
 
   if (ELEM(retval, OPERATOR_FINISHED, OPERATOR_CANCELLED)) {
-    MEM_delete(stroke);
+    MEM_delete(&stroke);
   }
 
   return retval;
@@ -666,8 +666,8 @@ static wmOperatorStatus grease_pencil_vertex_brush_stroke_modal(bContext *C,
 
 static void grease_pencil_vertex_brush_stroke_cancel(bContext *C, wmOperator *op)
 {
-  GreasePencilPaintStroke *stroke = static_cast<GreasePencilPaintStroke *>(op->customdata);
-  stroke->cancel(C);
+  GreasePencilPaintStroke &stroke = *static_cast<GreasePencilPaintStroke *>(op->customdata);
+  stroke.cancel(*C);
 }
 
 static void GREASE_PENCIL_OT_vertex_brush_stroke(wmOperatorType *ot)
@@ -683,7 +683,7 @@ static void GREASE_PENCIL_OT_vertex_brush_stroke(wmOperatorType *ot)
 
   ot->flag = OPTYPE_REGISTER | OPTYPE_UNDO;
 
-  paint_stroke_operator_properties(ot);
+  paint_stroke_operator_properties(*ot);
 }
 
 /** \} */
@@ -729,7 +729,7 @@ struct GreasePencilFillOpData {
   /* Overlay draw callback for helper lines, etc. */
   void *overlay_cb_handle;
 
-  static GreasePencilFillOpData from_context(bContext &C,
+  static GreasePencilFillOpData from_context(const bContext &C,
                                              bke::greasepencil::Layer &layer,
                                              const int material_index,
                                              const bool invert,
@@ -773,7 +773,7 @@ static void grease_pencil_fill_extension_cut(const bContext &C,
                                              Span<int> origin_drawings,
                                              Span<int> origin_points)
 {
-  const RegionView3D &rv3d = *CTX_wm_region_view3d(&C);
+  const RegionView3D &rv3d = *CTX_wm_region_view3d(C);
   const Scene &scene = *CTX_data_scene(&C);
   const Object &object = *CTX_data_active_object(&C);
   const GreasePencil &grease_pencil = *id_cast<const GreasePencil *>(object.data);
@@ -798,8 +798,8 @@ static void grease_pencil_fill_extension_cut(const bContext &C,
   Array<float2> view_starts(max_bvh_lines);
   Array<float2> view_ends(max_bvh_lines);
 
-  BVHTree *tree = BLI_bvhtree_new(max_bvh_lines, 0.0f, 4, 6);
-  BLI_SCOPED_DEFER([&]() { BLI_bvhtree_free(tree); });
+  BVHTree &tree = *BLI_bvhtree_new(max_bvh_lines, 0.0f, 4, 6);
+  BLI_SCOPED_DEFER([&]() { BLI_bvhtree_free(&tree); });
 
   /* Insert extension lines for intersection.
    * Note: These are added first, so that the extension index matches its index in BVH data. */
@@ -943,7 +943,7 @@ static void grease_pencil_fill_extension_lines_from_circles(
     Span<int> /*origin_drawings*/,
     Span<int> /*origin_points*/)
 {
-  const RegionView3D &rv3d = *CTX_wm_region_view3d(&C);
+  const RegionView3D &rv3d = *CTX_wm_region_view3d(C);
   const Scene &scene = *CTX_data_scene(&C);
   const Object &object = *CTX_data_active_object(&C);
   const GreasePencil &grease_pencil = *id_cast<const GreasePencil *>(object.data);
@@ -1166,12 +1166,12 @@ static ed::greasepencil::ExtensionData grease_pencil_fill_get_extension_data(
   return extension_data;
 }
 
-static void grease_pencil_fill_status_indicators(bContext &C,
+static void grease_pencil_fill_status_indicators(const bContext &C,
                                                  const GreasePencilFillOpData &op_data)
 {
   const bool is_extend = (op_data.extension_mode == GP_FILL_EMODE_EXTEND);
 
-  WorkspaceStatus status(&C);
+  WorkspaceStatus status(C);
   status.item(IFACE_("Cancel"), ICON_EVENT_ESC);
   status.item(IFACE_("Fill"), ICON_MOUSE_LMB);
 
@@ -1192,8 +1192,8 @@ static void grease_pencil_fill_status_indicators(bContext &C,
 static void grease_pencil_fill_overlay_pixel_cb(const bContext &C,
                                                 const GreasePencilFillOpData &op_data)
 {
-  const ARegion &region = *CTX_wm_region(&C);
-  const RegionView3D &rv3d = *CTX_wm_region_view3d(&C);
+  const ARegion &region = *CTX_wm_region(C);
+  const RegionView3D &rv3d = *CTX_wm_region_view3d(C);
   const Scene &scene = *CTX_data_scene(&C);
   const Object &object = *CTX_data_active_object(&C);
   const GreasePencil &grease_pencil = *id_cast<const GreasePencil *>(object.data);
@@ -1272,9 +1272,9 @@ static void grease_pencil_fill_overlay_pixel_cb(const bContext &C,
 static void grease_pencil_fill_overlay_delaunay_cb(const bContext &C,
                                                    const GreasePencilFillOpData &op_data)
 {
-  const ARegion &region = *CTX_wm_region(&C);
-  const RegionView3D &rv3d = *CTX_wm_region_view3d(&C);
-  const View3D &view3d = *CTX_wm_view3d(&C);
+  const ARegion &region = *CTX_wm_region(C);
+  const RegionView3D &rv3d = *CTX_wm_region_view3d(C);
+  const View3D &view3d = *CTX_wm_view3d(C);
   const ToolSettings &ts = *CTX_data_tool_settings(&C);
   Main &bmain = *CTX_data_main(&C);
   Object &object = *CTX_data_active_object(&C);
@@ -1286,13 +1286,13 @@ static void grease_pencil_fill_overlay_delaunay_cb(const bContext &C,
   ed::greasepencil::image_render::clear_view_matrix();
 
   float4 color;
-  if (ed::sculpt_paint::greasepencil::brush_using_vertex_color(ts.gp_paint, &brush)) {
+  if (ed::sculpt_paint::greasepencil::brush_using_vertex_color(ts.gp_paint, brush)) {
     color = float4(BKE_brush_color_get(&paint, &brush), 1.0f);
   }
   else {
-    Material *material = BKE_grease_pencil_object_material_ensure_from_brush(
+    const Material &material = *BKE_grease_pencil_object_material_ensure_from_brush(
         &bmain, &object, &brush);
-    color = float4(material->gp_style->fill_rgba);
+    color = float4(material.gp_style->fill_rgba);
   }
 
   const float line_width = 2.0f;
@@ -1304,7 +1304,7 @@ static void grease_pencil_fill_overlay_delaunay_cb(const bContext &C,
         for (const int64_t point_i : range) {
           const float2 co = op_data.mouse_positions[point_i];
 
-          ED_view3d_win_to_3d(&view3d, &region, float3(0.0f), co, line_positions[point_i]);
+          ED_view3d_win_to_3d(&view3d, region, float3(0.0f), co, line_positions[point_i]);
         }
       });
 
@@ -1322,7 +1322,7 @@ static void grease_pencil_fill_overlay_delaunay_cb(const bContext &C,
 /* Draw callback for fill tool overlay. */
 static void grease_pencil_fill_overlay_cb(const bContext *C, ARegion * /*region*/, void *arg)
 {
-  auto &op_data = *static_cast<GreasePencilFillOpData *>(arg);
+  const auto &op_data = *static_cast<GreasePencilFillOpData *>(arg);
 
   if (op_data.is_delaunay_method) {
     grease_pencil_fill_overlay_delaunay_cb(*C, op_data);
@@ -1341,22 +1341,22 @@ static void grease_pencil_fill_update_overlay(const ARegion &region,
   if (needs_overlay) {
     if (op_data.overlay_cb_handle == nullptr) {
       op_data.overlay_cb_handle = ED_region_draw_cb_activate(
-          region.runtime->type, grease_pencil_fill_overlay_cb, &op_data, REGION_DRAW_POST_VIEW);
+          *region.runtime->type, grease_pencil_fill_overlay_cb, &op_data, REGION_DRAW_POST_VIEW);
     }
   }
   else {
     if (op_data.overlay_cb_handle) {
-      ED_region_draw_cb_exit(region.runtime->type, op_data.overlay_cb_handle);
+      ED_region_draw_cb_exit(*region.runtime->type, op_data.overlay_cb_handle);
       op_data.overlay_cb_handle = nullptr;
     }
   }
 }
 
-static void grease_pencil_update_extend(bContext &C, GreasePencilFillOpData &op_data)
+static void grease_pencil_update_extend(const bContext &C, GreasePencilFillOpData &op_data)
 {
-  grease_pencil_fill_update_overlay(*CTX_wm_region(&C), op_data);
+  grease_pencil_fill_update_overlay(*CTX_wm_region(C), op_data);
   grease_pencil_fill_status_indicators(C, op_data);
-  WM_event_add_notifier(&C, NC_GPENCIL | NA_EDITED, nullptr);
+  WM_event_add_notifier(C, NC_GPENCIL | NA_EDITED, nullptr);
 }
 
 /* Layer mode defines layers where only marked boundary strokes are used. */
@@ -1414,9 +1414,9 @@ static Vector<FillToolTargetInfo> ensure_editable_drawings(const Scene &scene,
   using ed::greasepencil::DrawingInfo;
   using ed::greasepencil::MutableDrawingInfo;
 
-  const ToolSettings *toolsettings = scene.toolsettings;
-  const bool use_multi_frame_editing = (toolsettings->gpencil_flags &
-                                        GP_USE_MULTI_FRAME_EDITING) != 0;
+  const ToolSettings &toolsettings = *scene.toolsettings;
+  const bool use_multi_frame_editing = (toolsettings.gpencil_flags & GP_USE_MULTI_FRAME_EDITING) !=
+                                       0;
   const bool use_autokey = animrig::is_autokey_on(&scene);
   const bool use_duplicate_frame = (scene.toolsettings->gpencil_flags & GP_TOOL_FLAG_RETAIN_LAST);
   const int target_layer_index = *grease_pencil.get_layer_index(target_layer);
@@ -1481,7 +1481,7 @@ static Vector<FillToolTargetInfo> ensure_editable_drawings(const Scene &scene,
   return drawings;
 }
 
-static void smooth_fill_strokes(bke::CurvesGeometry &curves, const IndexMask &stroke_mask)
+static void smooth_fill_strokes(const bke::CurvesGeometry &curves, const IndexMask &stroke_mask)
 {
   const int iterations = 20;
   if (curves.is_empty()) {
@@ -1510,7 +1510,7 @@ static void smooth_fill_strokes(bke::CurvesGeometry &curves, const IndexMask &st
   curves.tag_positions_changed();
 }
 
-static bke::CurvesGeometry simplify_fixed(bke::CurvesGeometry &curves, const int step)
+static bke::CurvesGeometry simplify_fixed(const bke::CurvesGeometry &curves, const int step)
 {
   const OffsetIndices points_by_curve = curves.points_by_curve();
   const Array<int> point_to_curve_map = curves.point_to_curve_map();
@@ -1530,7 +1530,7 @@ static bke::CurvesGeometry simplify_fixed(bke::CurvesGeometry &curves, const int
   return bke::curves_copy_point_selection(curves, points_to_keep, {});
 }
 
-static void set_fill_attributes(bke::CurvesGeometry &fill_curves,
+static void set_fill_attributes(const bke::CurvesGeometry &fill_curves,
                                 const ViewContext &view_context,
                                 const Paint &paint,
                                 const Brush &brush,
@@ -1558,13 +1558,13 @@ static void set_fill_attributes(bke::CurvesGeometry &fill_curves,
     radii.span[point_i] = ed::greasepencil::radius_from_input_sample(view_context.rv3d,
                                                                      view_context.region,
                                                                      paint,
-                                                                     &brush,
+                                                                     brush,
                                                                      pressure,
                                                                      positions[point_i],
                                                                      to_world,
                                                                      brush.gpencil_settings);
     opacities.span[point_i] = ed::greasepencil::opacity_from_input_sample(
-        pressure, paint, &brush, brush.gpencil_settings);
+        pressure, paint, brush, brush.gpencil_settings);
   }
 
   radii.finish();
@@ -1579,7 +1579,7 @@ static void set_fill_attributes(bke::CurvesGeometry &fill_curves,
   attributes.add<float>("fill_opacity", bke::AttrDomain::Curve, bke::AttributeInitValue(1.0f));
 
   const bool use_vertex_color = ed::sculpt_paint::greasepencil::brush_using_vertex_color(
-      scene.toolsettings->gp_paint, &brush);
+      scene.toolsettings->gp_paint, brush);
   if (use_vertex_color) {
     ColorGeometry4f vertex_color;
     copy_v3_v3(vertex_color, BKE_brush_color_get(&paint, &brush));
@@ -1612,7 +1612,7 @@ static void set_fill_attributes(bke::CurvesGeometry &fill_curves,
                                     fill_curves.points_range());
 }
 
-static bool grease_pencil_apply_fill(bContext &C, wmOperator &op, const wmEvent &event)
+static bool grease_pencil_apply_fill(const bContext &C, wmOperator &op, const wmEvent &event)
 {
   using bke::greasepencil::Layer;
   using ed::greasepencil::DrawingInfo;
@@ -1623,19 +1623,19 @@ static bool grease_pencil_apply_fill(bContext &C, wmOperator &op, const wmEvent 
   /* Debug setting: keep image data blocks for inspection. */
   constexpr const bool keep_images = false;
 
-  ARegion &region = *CTX_wm_region(&C);
+  const ARegion &region = *CTX_wm_region(C);
   /* Perform bounds check. */
   const bool in_bounds = BLI_rcti_isect_pt_v(&region.winrct, event.xy);
   if (!in_bounds) {
     return false;
   }
 
-  wmWindow &win = *CTX_wm_window(&C);
-  const ViewContext view_context = ED_view3d_viewcontext_init(&C, CTX_data_depsgraph_pointer(&C));
+  wmWindow &win = *CTX_wm_window(C);
+  const ViewContext view_context = ED_view3d_viewcontext_init(C, CTX_data_depsgraph_pointer(&C));
   const Scene &scene = *CTX_data_scene(&C);
   Object &object = *CTX_data_active_object(&C);
   GreasePencil &grease_pencil = *id_cast<GreasePencil *>(object.data);
-  auto &op_data = *static_cast<GreasePencilFillOpData *>(op.customdata);
+  const auto &op_data = *static_cast<GreasePencilFillOpData *>(op.customdata);
   const ToolSettings &ts = *CTX_data_tool_settings(&C);
   Paint &paint = ts.gp_paint->paint;
   Brush &brush = *BKE_paint_brush(&paint);
@@ -1759,8 +1759,8 @@ static bool grease_pencil_apply_fill(bContext &C, wmOperator &op, const wmEvent 
       fill_opacities.finish();
     }
 
-    Curves *dst_curves_id = curves_new_nomain(dst_curves);
-    Curves *fill_curves_id = curves_new_nomain(fill_curves);
+    Curves *dst_curves_id = &curves_new_nomain(dst_curves);
+    Curves *fill_curves_id = &curves_new_nomain(fill_curves);
     const Array<bke::GeometrySet> geometry_sets = {
         bke::GeometrySet::from_curves(on_back ? fill_curves_id : dst_curves_id),
         bke::GeometrySet::from_curves(on_back ? dst_curves_id : fill_curves_id)};
@@ -1778,7 +1778,7 @@ static bool grease_pencil_apply_fill(bContext &C, wmOperator &op, const wmEvent 
       const ed::greasepencil::DrawingPlacement placement(
           scene, region, *view_context.v3d, object, &layer);
       const float4x2 texture_space = ed::greasepencil::calculate_texture_space(
-          &scene, &region, mouse_position, placement);
+          scene, &region, mouse_position, placement);
       Array<float4x2> texture_matrices(num_new_curves, texture_space);
       info.target.drawing.set_texture_matrices(texture_matrices, new_curves_range);
     }
@@ -1807,7 +1807,7 @@ static bool grease_pencil_apply_fill(bContext &C, wmOperator &op, const wmEvent 
   return true;
 }
 
-static bool grease_pencil_fill_init(bContext &C, wmOperator &op)
+static bool grease_pencil_fill_init(const bContext &C, wmOperator &op)
 {
   using bke::greasepencil::Layer;
 
@@ -1828,7 +1828,7 @@ static bool grease_pencil_fill_init(bContext &C, wmOperator &op)
   }
 
   if (brush.gpencil_settings == nullptr) {
-    BKE_brush_init_gpencil_settings(&brush);
+    BKE_brush_init_gpencil_settings(brush);
   }
   BKE_curvemapping_init(brush.gpencil_settings->curve_sensitivity);
   BKE_curvemapping_init(brush.gpencil_settings->curve_strength);
@@ -1840,9 +1840,10 @@ static bool grease_pencil_fill_init(bContext &C, wmOperator &op)
   BKE_curvemapping_init(brush.curve_rand_saturation);
   BKE_curvemapping_init(brush.curve_rand_value);
 
-  Material *material = BKE_grease_pencil_object_material_ensure_from_brush(&bmain, &ob, &brush);
-  const int material_index = BKE_object_material_index_get(&ob, material);
-  if (material->gp_style->fill_rgba[3] == 0.0f) {
+  const Material &material = *BKE_grease_pencil_object_material_ensure_from_brush(
+      &bmain, &ob, &brush);
+  const int material_index = BKE_object_material_index_get(ob, &material);
+  if (material.gp_style->fill_rgba[3] == 0.0f) {
     BKE_report(op.reports, RPT_WARNING, "Fill is fully transparent");
   }
 
@@ -1857,17 +1858,17 @@ static bool grease_pencil_fill_init(bContext &C, wmOperator &op)
 
 static void grease_pencil_fill_exit(bContext &C, wmOperator &op)
 {
-  const ARegion &region = *CTX_wm_region(&C);
+  const ARegion &region = *CTX_wm_region(C);
   Object &ob = *CTX_data_active_object(&C);
   GreasePencil &grease_pencil = *id_cast<GreasePencil *>(ob.data);
 
-  WM_cursor_modal_restore(CTX_wm_window(&C));
+  WM_cursor_modal_restore(CTX_wm_window(C));
 
   if (op.customdata) {
     auto &op_data = *static_cast<GreasePencilFillOpData *>(op.customdata);
 
     if (op_data.overlay_cb_handle) {
-      ED_region_draw_cb_exit(region.runtime->type, op_data.overlay_cb_handle);
+      ED_region_draw_cb_exit(*region.runtime->type, op_data.overlay_cb_handle);
       op_data.overlay_cb_handle = nullptr;
     }
 
@@ -1881,16 +1882,16 @@ static void grease_pencil_fill_exit(bContext &C, wmOperator &op)
   DEG_id_tag_update(&grease_pencil.id, ID_RECALC_TRANSFORM | ID_RECALC_GEOMETRY);
 
   WM_main_add_notifier(NC_GEOM | ND_DATA, nullptr);
-  WM_event_add_notifier(&C, NC_GPENCIL | ND_DATA | NA_EDITED, nullptr);
+  WM_event_add_notifier(C, NC_GPENCIL | ND_DATA | NA_EDITED, nullptr);
 }
 
 static wmOperatorStatus grease_pencil_fill_invoke(bContext *C,
                                                   wmOperator *op,
                                                   const wmEvent * /*event*/)
 {
-  const ARegion &region = *CTX_wm_region(C);
+  const ARegion &region = *CTX_wm_region(*C);
   ToolSettings &ts = *CTX_data_tool_settings(C);
-  Brush &brush = *BKE_paint_brush(&ts.gp_paint->paint);
+  const Brush &brush = *BKE_paint_brush(&ts.gp_paint->paint);
   Object &ob = *CTX_data_active_object(C);
   GreasePencil &grease_pencil = *id_cast<GreasePencil *>(ob.data);
 
@@ -1905,7 +1906,7 @@ static wmOperatorStatus grease_pencil_fill_invoke(bContext *C,
     BKE_report(op->reports, RPT_ERROR, "Fill tool needs active material");
     return OPERATOR_CANCELLED;
   }
-  if (ed::greasepencil::check_brush_needs_new_material(&ob, &brush) &&
+  if (ed::greasepencil::check_brush_needs_new_material(ob, &brush) &&
       (!ID_IS_EDITABLE(&ob.id) || ID_IS_OVERRIDE_LIBRARY(&ob.id)))
   {
     BKE_report(op->reports, RPT_ERROR, "Cannot create new material on linked object");
@@ -1917,12 +1918,12 @@ static wmOperatorStatus grease_pencil_fill_invoke(bContext *C,
   }
   auto &op_data = *static_cast<GreasePencilFillOpData *>(op->customdata);
 
-  WM_cursor_modal_set(CTX_wm_window(C), WM_CURSOR_PAINT_BRUSH);
+  WM_cursor_modal_set(CTX_wm_window(*C), WM_CURSOR_PAINT_BRUSH);
   grease_pencil_fill_status_indicators(*C, op_data);
   grease_pencil_fill_update_overlay(region, op_data);
 
   DEG_id_tag_update(&grease_pencil.id, ID_RECALC_TRANSFORM | ID_RECALC_GEOMETRY);
-  WM_event_add_notifier(C, NC_GPENCIL | NA_EDITED, nullptr);
+  WM_event_add_notifier(*C, NC_GPENCIL | NA_EDITED, nullptr);
 
   /* Add a modal handler for this operator. */
   WM_event_add_modal_handler(C, op);
@@ -1942,15 +1943,15 @@ enum class FillToolModalKey : int8_t {
   Precision,
 };
 
-static wmOperatorStatus grease_pencil_fill_event_modal_map(bContext *C,
-                                                           wmOperator *op,
-                                                           const wmEvent *event)
+static wmOperatorStatus grease_pencil_fill_event_modal_map(const bContext *C,
+                                                           wmOperator &op,
+                                                           const wmEvent &event)
 {
-  auto &op_data = *static_cast<GreasePencilFillOpData *>(op->customdata);
+  auto &op_data = *static_cast<GreasePencilFillOpData *>(op.customdata);
   /* Extension line length increment, for normal and precise mode respectively. */
   const float extension_delta = (op_data.precision ? 0.002f : 0.02f);
 
-  switch (event->val) {
+  switch (event.val) {
     case int(FillToolModalKey::Cancel):
       return OPERATOR_CANCELLED;
 
@@ -1960,8 +1961,8 @@ static wmOperatorStatus grease_pencil_fill_event_modal_map(bContext *C,
         break;
       }
 
-      op_data.fill_mouse_pos = float2(event->mval);
-      return (grease_pencil_apply_fill(*C, *op, *event) ? OPERATOR_FINISHED : OPERATOR_CANCELLED);
+      op_data.fill_mouse_pos = float2(event.mval);
+      return (grease_pencil_apply_fill(*C, op, event) ? OPERATOR_FINISHED : OPERATOR_CANCELLED);
     }
 
     case int(FillToolModalKey::ExtensionModeToggle):
@@ -1988,25 +1989,25 @@ static wmOperatorStatus grease_pencil_fill_event_modal_map(bContext *C,
       break;
 
     case int(FillToolModalKey::ExtensionDrag): {
-      if (event->val == KM_PRESS) {
+      if (event.val == KM_PRESS) {
         /* Consider initial offset as zero position. */
         op_data.is_extension_drag_active = true;
         /* TODO This is the GPv2 logic and it's weird. Should be reconsidered, for now use the
          * same method. */
-        const float2 base_pos = float2(event->mval);
+        const float2 base_pos = float2(event.mval);
         constexpr const float gap = 300.0f;
         op_data.extension_mouse_pos = (math::distance(base_pos, op_data.fill_mouse_pos) >= gap ?
                                            base_pos :
                                            base_pos - float2(gap, 0));
-        WM_cursor_set(CTX_wm_window(C), WM_CURSOR_EW_ARROW);
+        WM_cursor_set(CTX_wm_window(*C), WM_CURSOR_EW_ARROW);
       }
-      if (event->val == KM_RELEASE) {
-        WM_cursor_modal_set(CTX_wm_window(C), WM_CURSOR_PAINT_BRUSH);
+      if (event.val == KM_RELEASE) {
+        WM_cursor_modal_set(CTX_wm_window(*C), WM_CURSOR_PAINT_BRUSH);
         op_data.is_extension_drag_active = false;
       }
       /* Update cursor line. */
       WM_main_add_notifier(NC_GEOM | ND_DATA, nullptr);
-      WM_event_add_notifier(C, NC_GPENCIL | ND_DATA | NA_EDITED, nullptr);
+      WM_event_add_notifier(*C, NC_GPENCIL | ND_DATA | NA_EDITED, nullptr);
       break;
     }
 
@@ -2034,7 +2035,7 @@ static wmOperatorStatus grease_pencil_fill_event_modal_map(bContext *C,
 
 static wmOperatorStatus grease_pencil_fill_modal(bContext *C, wmOperator *op, const wmEvent *event)
 {
-  const RegionView3D &rv3d = *CTX_wm_region_view3d(C);
+  const RegionView3D &rv3d = *CTX_wm_region_view3d(*C);
 
   auto &op_data = *static_cast<GreasePencilFillOpData *>(op->customdata);
 
@@ -2069,7 +2070,7 @@ static wmOperatorStatus grease_pencil_fill_modal(bContext *C, wmOperator *op, co
       estate = OPERATOR_RUNNING_MODAL;
       switch (event->type) {
         case EVT_MODAL_MAP:
-          estate = grease_pencil_fill_event_modal_map(C, op, event);
+          estate = grease_pencil_fill_event_modal_map(C, *op, *event);
           break;
         case MOUSEMOVE: {
           if (!op_data.is_extension_drag_active) {
@@ -2077,7 +2078,7 @@ static wmOperatorStatus grease_pencil_fill_modal(bContext *C, wmOperator *op, co
           }
 
           const Object &ob = *CTX_data_active_object(C);
-          const float pixel_size = ED_view3d_pixel_size(&rv3d, ob.loc);
+          const float pixel_size = ED_view3d_pixel_size(rv3d, ob.loc);
           const float2 mouse_pos = float2(event->mval);
           const float initial_dist = math::distance(op_data.extension_mouse_pos,
                                                     op_data.fill_mouse_pos);
@@ -2088,7 +2089,7 @@ static wmOperatorStatus grease_pencil_fill_modal(bContext *C, wmOperator *op, co
 
           /* Update cursor line and extend lines. */
           WM_main_add_notifier(NC_GEOM | ND_DATA, nullptr);
-          WM_event_add_notifier(C, NC_GPENCIL | ND_DATA | NA_EDITED, nullptr);
+          WM_event_add_notifier(*C, NC_GPENCIL | ND_DATA | NA_EDITED, nullptr);
 
           grease_pencil_update_extend(*C, op_data);
           break;
@@ -2103,7 +2104,7 @@ static wmOperatorStatus grease_pencil_fill_modal(bContext *C, wmOperator *op, co
   switch (estate) {
     case OPERATOR_FINISHED:
       grease_pencil_fill_exit(*C, *op);
-      WM_event_add_notifier(C, NC_GPENCIL | NA_EDITED, nullptr);
+      WM_event_add_notifier(*C, NC_GPENCIL | NA_EDITED, nullptr);
       break;
 
     case OPERATOR_CANCELLED:
@@ -2148,7 +2149,7 @@ static void GREASE_PENCIL_OT_fill(wmOperatorType *ot)
 
 /* Ensure a drawing at the current frame up front. For erasing, we don't want the auto-key to
  * create an empty keyframe, so we duplicate the previous key. */
-static void ensure_drawing_for_autokey(bContext *C, GreasePencil &grease_pencil)
+static void ensure_drawing_for_autokey(const bContext *C, GreasePencil &grease_pencil)
 {
   const Scene *scene = CTX_data_scene(C);
 
@@ -2167,7 +2168,7 @@ static void ensure_drawing_for_autokey(bContext *C, GreasePencil &grease_pencil)
           SET_FLAG_FROM_TEST(frame.flag, select_keyframe, GP_FRAME_SELECTED);
         }
       }
-      WM_event_add_notifier(C, NC_GPENCIL | NA_EDITED, nullptr);
+      WM_event_add_notifier(*C, NC_GPENCIL | NA_EDITED, nullptr);
     }
   }
 }
@@ -2225,12 +2226,12 @@ static wmOperatorStatus grease_pencil_erase_lasso_exec(bContext *C, wmOperator *
   using namespace ed::greasepencil;
   const Scene *scene = CTX_data_scene(C);
   const Depsgraph *depsgraph = CTX_data_depsgraph_pointer(C);
-  const ARegion *region = CTX_wm_region(C);
-  Object *object = CTX_data_active_object(C);
-  const Object *ob_eval = DEG_get_evaluated(depsgraph, object);
-  GreasePencil &grease_pencil = *id_cast<GreasePencil *>(object->data);
+  const ARegion *region = CTX_wm_region(*C);
+  Object &object = *CTX_data_active_object(C);
+  const Object *ob_eval = DEG_get_evaluated(depsgraph, &object);
+  GreasePencil &grease_pencil = *id_cast<GreasePencil *>(object.data);
 
-  const Array<int2> lasso = WM_gesture_lasso_path_to_array(C, op);
+  const Array<int2> lasso = WM_gesture_lasso_path_to_array(C, *op);
   if (lasso.is_empty()) {
     return OPERATOR_FINISHED;
   }
@@ -2250,24 +2251,24 @@ static wmOperatorStatus grease_pencil_erase_lasso_exec(bContext *C, wmOperator *
       const bke::greasepencil::Layer &layer = grease_pencil.layer(info.layer_index);
       const bke::crazyspace::GeometryDeformation deformation =
           bke::crazyspace::get_evaluated_grease_pencil_drawing_deformation(
-              ob_eval, *object, info.drawing);
+              ob_eval, object, info.drawing);
       const float4x4 layer_to_world = layer.to_world_space(*ob_eval);
 
       const bke::CurvesGeometry &curves = info.drawing.strokes();
       Array<float2> screen_space_positions(curves.points_num(), float2(0));
       IndexMaskMemory &memory = memories[drawing_i];
       const IndexMask editable_points = retrieve_editable_points(
-          *object, info.drawing, info.layer_index, memory);
+          object, info.drawing, info.layer_index, memory);
       editable_points.foreach_index(
           [&](const int point) {
             const float3 pos = math::transform_point(layer_to_world, deformation.positions[point]);
             ED_view3d_project_float_global(
-                region, pos, screen_space_positions[point], V3D_PROJ_TEST_NOP);
+                *region, pos, screen_space_positions[point], V3D_PROJ_TEST_NOP);
           },
           exec_mode::grain_size(4096));
 
       const IndexMask editable_strokes = retrieve_editable_strokes(
-          *object, info.drawing, info.layer_index, memory);
+          object, info.drawing, info.layer_index, memory);
       const OffsetIndices<int> points_by_curve = curves.points_by_curve();
       Array<Bounds<float2>> screen_space_curve_bounds(curves.curves_num(),
                                                       {float2(0.0f), float2(0.0f)});
@@ -2308,7 +2309,7 @@ static wmOperatorStatus grease_pencil_erase_lasso_exec(bContext *C, wmOperator *
                                                              points_to_remove_per_drawing);
   if (changed) {
     DEG_id_tag_update(&grease_pencil.id, ID_RECALC_GEOMETRY);
-    WM_event_add_notifier(C, NC_GPENCIL | ND_DATA | NA_EDITED, nullptr);
+    WM_event_add_notifier(*C, NC_GPENCIL | ND_DATA | NA_EDITED, nullptr);
   }
 
   return OPERATOR_FINISHED;
@@ -2328,7 +2329,7 @@ static void GREASE_PENCIL_OT_erase_lasso(wmOperatorType *ot)
 
   ot->flag = OPTYPE_UNDO | OPTYPE_REGISTER;
 
-  WM_operator_properties_gesture_lasso(ot);
+  WM_operator_properties_gesture_lasso(*ot);
 }
 
 static wmOperatorStatus grease_pencil_erase_box_exec(bContext *C, wmOperator *op)
@@ -2337,12 +2338,12 @@ static wmOperatorStatus grease_pencil_erase_box_exec(bContext *C, wmOperator *op
   using namespace ed::greasepencil;
   const Scene *scene = CTX_data_scene(C);
   const Depsgraph *depsgraph = CTX_data_depsgraph_pointer(C);
-  const ARegion *region = CTX_wm_region(C);
-  Object *object = CTX_data_active_object(C);
-  const Object *ob_eval = DEG_get_evaluated(depsgraph, object);
-  GreasePencil &grease_pencil = *id_cast<GreasePencil *>(object->data);
+  const ARegion *region = CTX_wm_region(*C);
+  Object &object = *CTX_data_active_object(C);
+  const Object *ob_eval = DEG_get_evaluated(depsgraph, &object);
+  GreasePencil &grease_pencil = *id_cast<GreasePencil *>(object.data);
 
-  const Bounds<int2> box_bounds = WM_operator_properties_border_to_bounds(op);
+  const Bounds<int2> box_bounds = WM_operator_properties_border_to_bounds(*op);
   if (box_bounds.is_empty()) {
     return OPERATOR_FINISHED;
   }
@@ -2359,19 +2360,19 @@ static wmOperatorStatus grease_pencil_erase_box_exec(bContext *C, wmOperator *op
       const bke::greasepencil::Layer &layer = grease_pencil.layer(info.layer_index);
       const bke::crazyspace::GeometryDeformation deformation =
           bke::crazyspace::get_evaluated_grease_pencil_drawing_deformation(
-              ob_eval, *object, info.drawing);
+              ob_eval, object, info.drawing);
       const float4x4 layer_to_world = layer.to_world_space(*ob_eval);
 
       const bke::CurvesGeometry &curves = info.drawing.strokes();
       Array<float2> screen_space_positions(curves.points_num(), float2(0));
       IndexMaskMemory &memory = memories[drawing_i];
       const IndexMask editable_points = retrieve_editable_points(
-          *object, info.drawing, info.layer_index, memory);
+          object, info.drawing, info.layer_index, memory);
       editable_points.foreach_index(
           [&](const int point) {
             const float3 pos = math::transform_point(layer_to_world, deformation.positions[point]);
             ED_view3d_project_float_global(
-                region, pos, screen_space_positions[point], V3D_PROJ_TEST_NOP);
+                *region, pos, screen_space_positions[point], V3D_PROJ_TEST_NOP);
           },
           exec_mode::grain_size(4096));
 
@@ -2386,7 +2387,7 @@ static wmOperatorStatus grease_pencil_erase_box_exec(bContext *C, wmOperator *op
                                                              points_to_remove_per_drawing);
   if (changed) {
     DEG_id_tag_update(&grease_pencil.id, ID_RECALC_GEOMETRY);
-    WM_event_add_notifier(C, NC_GPENCIL | ND_DATA | NA_EDITED, nullptr);
+    WM_event_add_notifier(*C, NC_GPENCIL | ND_DATA | NA_EDITED, nullptr);
   }
 
   return OPERATOR_FINISHED;
@@ -2406,7 +2407,7 @@ static void GREASE_PENCIL_OT_erase_box(wmOperatorType *ot)
 
   ot->flag = OPTYPE_UNDO | OPTYPE_REGISTER;
 
-  WM_operator_properties_border(ot);
+  WM_operator_properties_border(*ot);
 }
 
 /** \} */
@@ -2429,7 +2430,7 @@ void ED_operatortypes_grease_pencil_draw()
   WM_operatortype_append(GREASE_PENCIL_OT_erase_box);
 }
 
-void ED_filltool_modal_keymap(wmKeyConfig *keyconf)
+void ED_filltool_modal_keymap(wmKeyConfig &keyconf)
 {
   using namespace blender::ed::greasepencil;
   using ed::sculpt_paint::FillToolModalKey;
@@ -2462,7 +2463,7 @@ void ED_filltool_modal_keymap(wmKeyConfig *keyconf)
     return;
   }
 
-  keymap = WM_modalkeymap_ensure(keyconf, "Fill Tool Modal Map", modal_items);
+  keymap = &WM_modalkeymap_ensure(keyconf, "Fill Tool Modal Map", modal_items);
 
   WM_modalkeymap_assign(keymap, "GREASE_PENCIL_OT_fill");
 }

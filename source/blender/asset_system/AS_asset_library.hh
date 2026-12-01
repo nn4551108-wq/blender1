@@ -255,16 +255,17 @@ class AssetLibrary {
    * catalog definition file is corrupt/lost" scenario that the simple name is
    * meant to help recover from.
    */
-  void refresh_catalog_simplename(AssetMetaData *asset_data);
+  void refresh_catalog_simplename(AssetMetaData &asset_data) const;
 
   void load_or_reload_catalogs();
 
   void on_blend_save_handler_register();
   void on_blend_save_handler_unregister();
 
-  void on_blend_save_post(Main *bmain, PointerRNA **pointers, int num_pointers);
+  void on_blend_save_post(const Main *bmain, PointerRNA **pointers, int num_pointers) const;
 
-  std::string resolve_asset_weak_reference_to_full_path(const AssetWeakReference &asset_reference);
+  std::string resolve_asset_weak_reference_to_full_path(
+      const AssetWeakReference &asset_reference) const;
 
   eAssetLibraryType library_type() const;
   StringRefNull name() const;
@@ -354,7 +355,7 @@ std::string AS_asset_library_find_suitable_root_path_from_path(StringRefNull inp
  *         r_library_path. If \a bmain wasn't saved into a file yet, the return value will be
  *         false.
  */
-std::string AS_asset_library_find_suitable_root_path_from_main(const Main *bmain);
+std::string AS_asset_library_find_suitable_root_path_from_main(const Main &bmain);
 
 /**
  * Force clearing of all asset library data. After calling this, new asset libraries can be loaded
@@ -407,7 +408,7 @@ void AS_asset_library_remap_ids(const bke::id::IDRemapper &mappings);
  *                 null is allowed).
  * \param r_name: Returns the ID name on success. Optional (passing null is allowed).
  */
-void AS_asset_full_path_explode_from_weak_ref(const AssetWeakReference *asset_reference,
+void AS_asset_full_path_explode_from_weak_ref(const AssetWeakReference &asset_reference,
                                               char r_path_buffer[/*FILE_MAX_LIBEXTRA*/ 1282],
                                               char **r_dir,
                                               char **r_group,

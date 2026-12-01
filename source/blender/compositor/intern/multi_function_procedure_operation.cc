@@ -156,7 +156,7 @@ Vector<mf::Variable *> MultiFunctionProcedureOperation::get_input_variables(
   int available_inputs_index = 0;
   Vector<mf::Variable *> input_variables;
   for (const bNodeSocket *input : node.input_sockets()) {
-    if (!is_socket_available(input)) {
+    if (!is_socket_available(*input)) {
       continue;
     }
 
@@ -170,7 +170,7 @@ Vector<mf::Variable *> MultiFunctionProcedureOperation::get_input_variables(
 
     const bNodeSocket *output = get_output_linked_to_input(*input);
     if (!output) {
-      const InputDescriptor input_descriptor = input_descriptor_from_input_socket(input);
+      const InputDescriptor input_descriptor = input_descriptor_from_input_socket(*input);
       if (!input_descriptor.implicit_input.has_value()) {
         /* No implicit input, so get a constant variable that holds the socket value. */
         input_variables.append(this->get_constant_input_variable(*input));
@@ -284,9 +284,9 @@ mf::Variable *MultiFunctionProcedureOperation::get_constant_input_variable(
       break;
     }
     case SOCK_ROTATION: {
-      const bNodeSocketValueRotation *rotation =
-          input.default_value_typed<bNodeSocketValueRotation>();
-      const math::EulerXYZ euler(float3(rotation->value_euler));
+      const bNodeSocketValueRotation &rotation =
+          *input.default_value_typed<bNodeSocketValueRotation>();
+      const math::EulerXYZ euler(float3(rotation.value_euler));
       const math::Quaternion value = math::to_quaternion(euler);
       constant_function = &procedure_.construct_function<mf::CustomMF_Constant<math::Quaternion>>(
           value);
@@ -341,7 +341,7 @@ mf::Variable *MultiFunctionProcedureOperation::get_constant_input_variable(
 mf::Variable *MultiFunctionProcedureOperation::get_implicit_input_variable(
     const bNodeSocket &input)
 {
-  const InputDescriptor input_descriptor = input_descriptor_from_input_socket(&input);
+  const InputDescriptor input_descriptor = input_descriptor_from_input_socket(input);
   const ImplicitInputType implicit_input = input_descriptor.implicit_input.value();
 
   /* An input was already declared for that implicit input, so no need to declare it again and we
@@ -404,7 +404,7 @@ mf::Variable *MultiFunctionProcedureOperation::get_multi_function_input_variable
     InputDescriptor &input_descriptor = this->get_input_descriptor(input_identifier);
     input_descriptor.domain_priority = math::min(
         input_descriptor.domain_priority,
-        input_descriptor_from_input_socket(&input_socket).domain_priority);
+        input_descriptor_from_input_socket(input_socket).domain_priority);
 
     /* Increment the input's reference count. */
     inputs_to_reference_counts_map_.lookup(input_identifier)++;
@@ -418,7 +418,7 @@ mf::Variable *MultiFunctionProcedureOperation::get_multi_function_input_variable
   /* Declare the input descriptor for this input and prefer to declare its type to be the same as
    * the type of the output because doing type conversion in the multi-function procedure is
    * cheaper. */
-  InputDescriptor input_descriptor = input_descriptor_from_input_socket(&input_socket);
+  InputDescriptor input_descriptor = input_descriptor_from_input_socket(input_socket);
   input_descriptor.type = result.type();
   declare_input_descriptor(input_identifier, input_descriptor);
 
@@ -458,7 +458,7 @@ void MultiFunctionProcedureOperation::assign_output_variables(const bNode &node,
 
   int available_outputs_index = 0;
   for (const bNodeSocket *output : node.output_sockets()) {
-    if (!is_socket_available(output)) {
+    if (!is_socket_available(*output)) {
       continue;
     }
 
@@ -497,7 +497,7 @@ void MultiFunctionProcedureOperation::populate_operation_result(const bNodeSocke
   const uint output_id = output_sockets_to_output_identifiers_map_.size();
   const std::string output_identifier = "output" + std::to_string(output_id);
 
-  const ResultType result_type = get_node_socket_result_type(&output_socket);
+  const ResultType result_type = get_node_socket_result_type(output_socket);
   populate_result(output_identifier, result_type);
 
   /* Map the output socket to the identifier of the newly populated result. */

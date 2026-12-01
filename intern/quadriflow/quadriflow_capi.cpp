@@ -43,16 +43,16 @@ struct ObjVertexHash {
 using VertexMap = std::unordered_map<ObjVertex, uint32_t, ObjVertexHash>;
 
 static int check_if_canceled(float progress,
-                             void (*update_cb)(void *, float progress, int *cancel),
+                             void (*update_cb)(void *, float progress, int &cancel),
                              void *update_cb_data)
 {
   int cancel = 0;
-  update_cb(update_cb_data, progress, &cancel);
+  update_cb(update_cb_data, progress, cancel);
   return cancel;
 }
 
 void QFLOW_quadriflow_remesh(QuadriflowRemeshData *qrd,
-                             void (*update_cb)(void *, float progress, int *cancel),
+                             void (*update_cb)(void *, float progress, int &cancel),
                              void *update_cb_data)
 {
   Parametrizer field;

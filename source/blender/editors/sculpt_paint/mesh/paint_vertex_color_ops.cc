@@ -46,7 +46,7 @@ namespace blender {
 static bool vertex_weight_paint_mode_poll(bContext *C)
 {
   Object *ob = CTX_data_active_object(C);
-  Mesh *mesh = BKE_mesh_from_object(ob);
+  const Mesh *mesh = BKE_mesh_from_object(ob);
   return (ob && ELEM(ob->mode, OB_MODE_VERTEX_PAINT, OB_MODE_WEIGHT_PAINT)) &&
          (mesh && mesh->faces_num && !mesh->deform_verts().is_empty());
 }
@@ -57,7 +57,7 @@ static void tag_object_after_update(Object &object)
   Mesh &mesh = *id_cast<Mesh *>(object.data);
   DEG_id_tag_update(&mesh.id, ID_RECALC_SYNC_TO_EVAL);
   /* NOTE: Original mesh is used for display, so tag it directly here. */
-  BKE_mesh_batch_cache_dirty_tag(&mesh, BKE_MESH_BATCH_DIRTY_ALL);
+  BKE_mesh_batch_cache_dirty_tag(mesh, BKE_MESH_BATCH_DIRTY_ALL);
 }
 
 /** \} */
@@ -70,7 +70,7 @@ static bool vertex_paint_from_weight(Object &ob)
 {
   Mesh *mesh;
   if ((mesh = BKE_mesh_from_object(&ob)) == nullptr ||
-      ED_mesh_color_ensure(mesh, nullptr) == false)
+      ED_mesh_color_ensure(*mesh, nullptr) == false)
   {
     return false;
   }
@@ -120,9 +120,9 @@ static bool vertex_paint_from_weight(Object &ob)
 
 static wmOperatorStatus vertex_paint_from_weight_exec(bContext *C, wmOperator * /*op*/)
 {
-  Object *obact = CTX_data_active_object(C);
-  if (vertex_paint_from_weight(*obact)) {
-    WM_event_add_notifier(C, NC_OBJECT | ND_DRAW, obact);
+  Object &obact = *CTX_data_active_object(C);
+  if (vertex_paint_from_weight(obact)) {
+    WM_event_add_notifier(*C, NC_OBJECT | ND_DRAW, &obact);
     return OPERATOR_FINISHED;
   }
   return OPERATOR_CANCELLED;
@@ -175,7 +175,7 @@ static IndexMask get_selected_indices(const Mesh &mesh,
   return visible;
 }
 
-static void face_corner_color_equalize_verts(Mesh &mesh, const IndexMask selection)
+static void face_corner_color_equalize_verts(const Mesh &mesh, const IndexMask selection)
 {
   const StringRef name = mesh.active_color_attribute;
   bke::MutableAttributeAccessor attributes = mesh.attributes_for_write();
@@ -197,7 +197,7 @@ static bool vertex_color_smooth(Object &ob)
 {
   Mesh *mesh;
   if (((mesh = BKE_mesh_from_object(&ob)) == nullptr) ||
-      (ED_mesh_color_ensure(mesh, nullptr) == false))
+      (ED_mesh_color_ensure(*mesh, nullptr) == false))
   {
     return false;
   }
@@ -214,9 +214,9 @@ static bool vertex_color_smooth(Object &ob)
 
 static wmOperatorStatus vertex_color_smooth_exec(bContext *C, wmOperator * /*op*/)
 {
-  Object *obact = CTX_data_active_object(C);
-  if (vertex_color_smooth(*obact)) {
-    WM_event_add_notifier(C, NC_OBJECT | ND_DRAW, obact);
+  Object &obact = *CTX_data_active_object(C);
+  if (vertex_color_smooth(obact)) {
+    WM_event_add_notifier(*C, NC_OBJECT | ND_DRAW, &obact);
     return OPERATOR_FINISHED;
   }
   return OPERATOR_CANCELLED;
@@ -289,14 +289,14 @@ static void transform_active_color_data(
   DEG_id_tag_update(&mesh.id, ID_RECALC_GEOMETRY);
 }
 
-static void transform_active_color(bContext *C,
+static void transform_active_color(const bContext &C,
                                    const FunctionRef<void(ColorGeometry4f &color)> transform_fn)
 {
   using namespace blender::ed::sculpt_paint;
-  Object &obact = *CTX_data_active_object(C);
+  Object &obact = *CTX_data_active_object(&C);
 
   /* Ensure valid sculpt state. */
-  BKE_sculptsession_update_for_edit(CTX_data_ensure_evaluated_depsgraph(C), &obact, true);
+  BKE_sculptsession_update_for_edit(CTX_data_ensure_evaluated_depsgraph(&C), obact, true);
 
   bke::pbvh::Tree &pbvh = *bke::object::pbvh_get(obact);
 
@@ -340,12 +340,12 @@ static wmOperatorStatus vertex_color_brightness_contrast_exec(bContext *C, wmOpe
 
   Mesh *mesh;
   if (((mesh = BKE_mesh_from_object(obact)) == nullptr) ||
-      (ED_mesh_color_ensure(mesh, nullptr) == false))
+      (ED_mesh_color_ensure(*mesh, nullptr) == false))
   {
     return OPERATOR_CANCELLED;
   }
 
-  transform_active_color(C, [&](ColorGeometry4f &color) {
+  transform_active_color(*C, [&](ColorGeometry4f &color) {
     for (int i = 0; i < 3; i++) {
       color[i] = gain * color[i] + offset;
     }
@@ -374,7 +374,7 @@ void PAINT_OT_vertex_color_brightness_contrast(wmOperatorType *ot)
   const float min = -100, max = +100;
   prop = RNA_def_float(ot->srna, "brightness", 0.0f, min, max, "Brightness", "", min, max);
   prop = RNA_def_float(ot->srna, "contrast", 0.0f, min, max, "Contrast", "", min, max);
-  RNA_def_property_ui_range(prop, min, max, 1, 1);
+  RNA_def_property_ui_range(*prop, min, max, 1, 1);
 }
 
 static wmOperatorStatus vertex_color_hsv_exec(bContext *C, wmOperator *op)
@@ -387,12 +387,12 @@ static wmOperatorStatus vertex_color_hsv_exec(bContext *C, wmOperator *op)
 
   Mesh *mesh;
   if (((mesh = BKE_mesh_from_object(obact)) == nullptr) ||
-      (ED_mesh_color_ensure(mesh, nullptr) == false))
+      (ED_mesh_color_ensure(*mesh, nullptr) == false))
   {
     return OPERATOR_CANCELLED;
   }
 
-  transform_active_color(C, [&](ColorGeometry4f &color) {
+  transform_active_color(*C, [&](ColorGeometry4f &color) {
     float hsv[3];
     rgb_to_hsv_v(color, hsv);
 
@@ -431,7 +431,7 @@ void PAINT_OT_vertex_color_hsv(wmOperatorType *ot)
   RNA_def_float(ot->srna, "s", 1.0f, 0.0f, 2.0f, "Saturation", "", 0.0f, 2.0f);
 
   ot->prop = RNA_def_float(ot->srna, "v", 1.0f, 0.0f, 2.0f, "Value", "", 0.0f, 2.0f);
-  RNA_def_property_translation_context(ot->prop, BLT_I18NCONTEXT_COLOR);
+  RNA_def_property_translation_context(*ot->prop, BLT_I18NCONTEXT_COLOR);
 }
 
 static wmOperatorStatus vertex_color_invert_exec(bContext *C, wmOperator * /*op*/)
@@ -440,12 +440,12 @@ static wmOperatorStatus vertex_color_invert_exec(bContext *C, wmOperator * /*op*
 
   Mesh *mesh;
   if (((mesh = BKE_mesh_from_object(obact)) == nullptr) ||
-      (ED_mesh_color_ensure(mesh, nullptr) == false))
+      (ED_mesh_color_ensure(*mesh, nullptr) == false))
   {
     return OPERATOR_CANCELLED;
   }
 
-  transform_active_color(C, [&](ColorGeometry4f &color) {
+  transform_active_color(*C, [&](ColorGeometry4f &color) {
     for (int i = 0; i < 3; i++) {
       color[i] = 1.0f - color[i];
     }
@@ -478,18 +478,18 @@ static wmOperatorStatus vertex_color_levels_exec(bContext *C, wmOperator *op)
 
   Mesh *mesh;
   if (((mesh = BKE_mesh_from_object(obact)) == nullptr) ||
-      (ED_mesh_color_ensure(mesh, nullptr) == false))
+      (ED_mesh_color_ensure(*mesh, nullptr) == false))
   {
     return OPERATOR_CANCELLED;
   }
 
-  transform_active_color(C, [&](ColorGeometry4f &color) {
+  transform_active_color(*C, [&](ColorGeometry4f &color) {
     for (int i = 0; i < 3; i++) {
       color[i] = gain * (color[i] + offset);
     }
   });
 
-  WM_event_add_notifier(C, NC_OBJECT | ND_DRAW, obact);
+  WM_event_add_notifier(*C, NC_OBJECT | ND_DRAW, obact);
 
   return OPERATOR_FINISHED;
 }

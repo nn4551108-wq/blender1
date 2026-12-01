@@ -110,7 +110,7 @@ template<class T> class MEM_CacheLimiterHandle {
 
   void touch()
   {
-    parent->touch(this);
+    parent->touch(*this);
   }
 
  private:
@@ -216,18 +216,18 @@ template<class T> class MEM_CacheLimiter {
     }
   }
 
-  void touch(MEM_CacheLimiterHandle<T> *handle)
+  void touch(MEM_CacheLimiterHandle<T> &handle)
   {
     /* If we're using custom priority callback re-arranging the queue
      * doesn't make much sense because we'll iterate it all to get
      * least priority element anyway.
      */
     if (item_priority_func == nullptr) {
-      queue[handle->pos] = queue.back();
-      queue[handle->pos]->pos = handle->pos;
+      queue[handle.pos] = queue.back();
+      queue[handle.pos]->pos = handle.pos;
       queue.pop_back();
-      queue.push_back(handle);
-      handle->pos = queue.size() - 1;
+      queue.push_back(&handle);
+      handle.pos = queue.size() - 1;
     }
   }
 

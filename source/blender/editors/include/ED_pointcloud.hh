@@ -39,8 +39,8 @@ namespace ed::pointcloud {
 
 void operatortypes_pointcloud();
 void operatormacros_pointcloud();
-void keymap_pointcloud(wmKeyConfig *keyconf);
-void undosys_type_register(UndoType *ut);
+void keymap_pointcloud(wmKeyConfig &keyconf);
+void undosys_type_register(UndoType &ut);
 
 VectorSet<PointCloud *> get_unique_editable_pointclouds(const bContext &C);
 
@@ -72,27 +72,27 @@ bool has_anything_selected(const PointCloud &pointcloud);
  * \param action: One of #SEL_TOGGLE, #SEL_SELECT, #SEL_DESELECT, or #SEL_INVERT.
  * See `ED_select_utils.hh`.
  */
-void select_all(PointCloud &pointcloud, int action);
+void select_all(const PointCloud &pointcloud, int action);
 
 /**
  * If the selection_id attribute doesn't exist, create it with the requested type (bool or float).
  */
-bke::GSpanAttributeWriter ensure_selection_attribute(PointCloud &pointcloud,
+bke::GSpanAttributeWriter ensure_selection_attribute(const PointCloud &pointcloud,
                                                      bke::AttrType create_type);
 
-bool select_box(PointCloud &pointcloud,
+bool select_box(const PointCloud &pointcloud,
                 const ARegion &region,
                 const float4x4 &projection,
                 const rcti &rect,
                 const eSelectOp sel_op);
 
-bool select_lasso(PointCloud &pointcloud,
+bool select_lasso(const PointCloud &pointcloud,
                   const ARegion &region,
                   const float4x4 &projection,
                   const Span<int2> lasso_coords,
                   const eSelectOp sel_op);
 
-bool select_circle(PointCloud &pointcloud,
+bool select_circle(const PointCloud &pointcloud,
                    const ARegion &region,
                    const float4x4 &projection,
                    const int2 coord,
@@ -146,7 +146,7 @@ void POINTCLOUD_OT_attribute_set(wmOperatorType *ot);
 void POINTCLOUD_OT_duplicate(wmOperatorType *ot);
 void POINTCLOUD_OT_separate(wmOperatorType *ot);
 
-wmOperatorStatus join_objects_exec(bContext *C, wmOperator *op);
+wmOperatorStatus join_objects_exec(const bContext *C, wmOperator *op);
 
 /** \} */
 

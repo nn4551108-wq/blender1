@@ -19,7 +19,7 @@ namespace blender::gpu {
 class GLWorkInFlight : public WorkInFlight {
   size_t work_index_ = 0;
   Vector<GLsync> async_fences_;
-  void delete_fences();
+  void delete_fences() const;
 
  public:
   GLWorkInFlight(unsigned int max_in_flight);

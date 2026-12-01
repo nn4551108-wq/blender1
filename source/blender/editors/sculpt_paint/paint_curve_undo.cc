@@ -43,25 +43,25 @@ struct UndoCurve {
 
 }  // namespace
 
-static void undocurve_from_paintcurve(UndoCurve *uc, const PaintCurve *pc)
+static void undocurve_from_paintcurve(UndoCurve *uc, const PaintCurve &pc)
 {
   BLI_assert(BLI_array_is_zeroed(uc, 1));
-  uc->points = MEM_dupalloc(pc->points);
-  uc->tot_points = pc->tot_points;
-  uc->add_index = pc->add_index;
+  uc->points = MEM_dupalloc(pc.points);
+  uc->tot_points = pc.tot_points;
+  uc->add_index = pc.add_index;
 }
 
-static void undocurve_to_paintcurve(const UndoCurve *uc, PaintCurve *pc)
+static void undocurve_to_paintcurve(const UndoCurve &uc, PaintCurve &pc)
 {
-  MEM_SAFE_DELETE(pc->points);
-  pc->points = MEM_dupalloc(uc->points);
-  pc->tot_points = uc->tot_points;
-  pc->add_index = uc->add_index;
+  MEM_SAFE_DELETE(pc.points);
+  pc.points = MEM_dupalloc(uc.points);
+  pc.tot_points = uc.tot_points;
+  pc.add_index = uc.add_index;
 }
 
-static void undocurve_free_data(UndoCurve *uc)
+static void undocurve_free_data(UndoCurve &uc)
 {
-  MEM_SAFE_DELETE(uc->points);
+  MEM_SAFE_DELETE(uc.points);
 }
 
 /** \} */
@@ -84,7 +84,7 @@ static bool paintcurve_undosys_poll(bContext *C)
     return false;
   }
   Paint *paint = BKE_paint_get_active_from_context(C);
-  Brush *brush = BKE_paint_brush(paint);
+  const Brush *brush = BKE_paint_brush(paint);
   return (brush && brush->paint_curve);
 }
 
@@ -94,7 +94,7 @@ static void paintcurve_undosys_step_encode_init(bContext *C, UndoStep *us_p)
   UNUSED_VARS(C, us_p);
 }
 
-static bool paintcurve_undosys_step_encode(bContext *C, Main * /*bmain*/, UndoStep *us_p)
+static bool paintcurve_undosys_step_encode(bContext *C, Main * /*bmain*/, UndoStep &us_p)
 {
   /* FIXME Double check this, it should not be needed here at all? undo system is supposed to
    * ensure that. */
@@ -109,53 +109,53 @@ static bool paintcurve_undosys_step_encode(bContext *C, Main * /*bmain*/, UndoSt
     return false;
   }
 
-  PaintCurveUndoStep *us = reinterpret_cast<PaintCurveUndoStep *>(us_p);
-  BLI_assert(us->step.data_size == 0);
+  PaintCurveUndoStep &us = reinterpret_cast<PaintCurveUndoStep &>(us_p);
+  BLI_assert(us.step.data_size == 0);
 
-  us->pc_ref.ptr = pc;
-  undocurve_from_paintcurve(&us->data, pc);
+  us.pc_ref.ptr = pc;
+  undocurve_from_paintcurve(&us.data, *pc);
 
   return true;
 }
 
-static void paintcurve_undosys_step_decode(bContext * /*C*/,
+static void paintcurve_undosys_step_decode(bContext & /*C*/,
                                            Main * /*bmain*/,
-                                           UndoStep *us_p,
+                                           UndoStep &us_p,
                                            const eUndoStepDir /*dir*/,
                                            bool /*is_final*/)
 {
-  PaintCurveUndoStep *us = reinterpret_cast<PaintCurveUndoStep *>(us_p);
-  undocurve_to_paintcurve(&us->data, us->pc_ref.ptr);
+  PaintCurveUndoStep &us = reinterpret_cast<PaintCurveUndoStep &>(us_p);
+  undocurve_to_paintcurve(us.data, *us.pc_ref.ptr);
 }
 
-static void paintcurve_undosys_step_free(UndoStep *us_p)
+static void paintcurve_undosys_step_free(UndoStep &us_p)
 {
-  PaintCurveUndoStep *us = reinterpret_cast<PaintCurveUndoStep *>(us_p);
-  undocurve_free_data(&us->data);
+  PaintCurveUndoStep &us = reinterpret_cast<PaintCurveUndoStep &>(us_p);
+  undocurve_free_data(us.data);
 }
 
-static void paintcurve_undosys_foreach_ID_ref(UndoStep *us_p,
+static void paintcurve_undosys_foreach_ID_ref(UndoStep &us_p,
                                               UndoTypeForEachIDRefFn foreach_ID_ref_fn,
                                               void *user_data)
 {
-  PaintCurveUndoStep *us = reinterpret_cast<PaintCurveUndoStep *>(us_p);
-  foreach_ID_ref_fn(user_data, (reinterpret_cast<UndoRefID *>(&us->pc_ref)));
+  PaintCurveUndoStep &us = reinterpret_cast<PaintCurveUndoStep &>(us_p);
+  foreach_ID_ref_fn(user_data, (reinterpret_cast<UndoRefID *>(&us.pc_ref)));
 }
 
-void ED_paintcurve_undosys_type(UndoType *ut)
+void ED_paintcurve_undosys_type(UndoType &ut)
 {
-  ut->identifier = "PAINT_CURVE";
-  ut->poll = paintcurve_undosys_poll;
-  ut->step_encode_init = paintcurve_undosys_step_encode_init;
-  ut->step_encode = paintcurve_undosys_step_encode;
-  ut->step_decode = paintcurve_undosys_step_decode;
-  ut->step_free = paintcurve_undosys_step_free;
+  ut.identifier = "PAINT_CURVE";
+  ut.poll = paintcurve_undosys_poll;
+  ut.step_encode_init = paintcurve_undosys_step_encode_init;
+  ut.step_encode = paintcurve_undosys_step_encode;
+  ut.step_decode = paintcurve_undosys_step_decode;
+  ut.step_free = paintcurve_undosys_step_free;
 
-  ut->step_foreach_ID_ref = paintcurve_undosys_foreach_ID_ref;
+  ut.step_foreach_ID_ref = paintcurve_undosys_foreach_ID_ref;
 
-  ut->flags = 0;
+  ut.flags = 0;
 
-  ut->step_size = sizeof(PaintCurveUndoStep);
+  ut.step_size = sizeof(PaintCurveUndoStep);
 }
 
 /** \} */
@@ -168,14 +168,14 @@ void ED_paintcurve_undo_push_begin(const char *name)
 {
   UndoStack *ustack = ED_undo_stack_get();
   bContext *C = nullptr; /* special case, we never read from this. */
-  BKE_undosys_step_push_init_with_type(ustack, C, name, BKE_UNDOSYS_TYPE_PAINTCURVE);
+  BKE_undosys_step_push_init_with_type(ustack, C, name, *BKE_UNDOSYS_TYPE_PAINTCURVE);
 }
 
 void ED_paintcurve_undo_push_end(bContext *C)
 {
-  UndoStack *ustack = ED_undo_stack_get();
+  UndoStack &ustack = *ED_undo_stack_get();
   BKE_undosys_step_push(ustack, C, nullptr, UndoEncodeHints::None);
-  BKE_undosys_stack_limit_steps_and_memory_defaults(ustack);
+  BKE_undosys_stack_limit_steps_and_memory_defaults(&ustack);
   WM_file_tag_modified();
 }
 

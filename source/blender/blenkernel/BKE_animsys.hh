@@ -63,7 +63,7 @@ struct AnimationEvalContext {
 AnimationEvalContext BKE_animsys_eval_context_construct(Depsgraph *depsgraph,
                                                         float eval_time) ATTR_WARN_UNUSED_RESULT;
 AnimationEvalContext BKE_animsys_eval_context_construct_at(
-    const AnimationEvalContext *anim_eval_context, float eval_time) ATTR_WARN_UNUSED_RESULT;
+    const AnimationEvalContext &anim_eval_context, float eval_time) ATTR_WARN_UNUSED_RESULT;
 
 /* ************************************* */
 /* KeyingSets API */
@@ -72,7 +72,7 @@ AnimationEvalContext BKE_animsys_eval_context_construct_at(
  * Used to create a new 'custom' KeyingSet for the user,
  * that will be automatically added to the stack.
  */
-KeyingSet *BKE_keyingset_add(ListBaseT<KeyingSet> *list,
+KeyingSet &BKE_keyingset_add(ListBaseT<KeyingSet> *list,
                              const char idname[],
                              const char name[],
                              eKS_Settings flag,
@@ -95,20 +95,20 @@ KS_Path *BKE_keyingset_add_path(KeyingSet *ks,
  * TODO: do we want some method to perform partial matches too?
  */
 KS_Path *BKE_keyingset_find_path(KeyingSet *ks,
-                                 ID *id,
+                                 const ID *id,
                                  const char group_name[],
                                  const char rna_path[],
                                  int array_index,
                                  int group_mode);
 
 /** Copy all KeyingSets in the given list. */
-void BKE_keyingsets_copy(ListBaseT<KeyingSet> *newlist, const ListBaseT<KeyingSet> *list);
+void BKE_keyingsets_copy(ListBaseT<KeyingSet> &newlist, const ListBaseT<KeyingSet> *list);
 
 /**
  * Process the ID pointers inside a scene's keying-sets, in.
  * see `BKE_lib_query.hh` for details.
  */
-void BKE_keyingsets_foreach_id(LibraryForeachIDData *data, const ListBaseT<KeyingSet> *keyingsets);
+void BKE_keyingsets_foreach_id(LibraryForeachIDData *data, const ListBaseT<KeyingSet> &keyingsets);
 
 /** Free the given Keying Set path. */
 void BKE_keyingset_free_path(KeyingSet *ks, KS_Path *ksp);
@@ -119,8 +119,8 @@ void BKE_keyingset_free_paths(KeyingSet *ks);
 /** Free all the KeyingSets in the given list. */
 void BKE_keyingsets_free(ListBaseT<KeyingSet> *list);
 
-void BKE_keyingsets_blend_write(BlendWriter *writer, ListBaseT<KeyingSet> *list);
-void BKE_keyingsets_blend_read_data(BlendDataReader *reader, ListBaseT<KeyingSet> *list);
+void BKE_keyingsets_blend_write(BlendWriter &writer, const ListBaseT<KeyingSet> &list);
+void BKE_keyingsets_blend_read_data(BlendDataReader *reader, ListBaseT<KeyingSet> &list);
 
 /* ************************************* */
 /* Path Fixing API */
@@ -209,14 +209,14 @@ void BKE_animdata_fix_paths(ID &id,
  *
  * Return true if any animation data was affected.
  */
-bool BKE_animdata_fix_paths_remove(ID *id, const char *prefix);
+bool BKE_animdata_fix_paths_remove(const ID *id, const char *prefix);
 
 /**
  * Remove drivers that have an RNA path starting with `prefix`.
  *
  * \return true if any driver was removed.
  */
-bool BKE_animdata_driver_path_remove(ID *id, StringRefNull prefix);
+bool BKE_animdata_driver_path_remove(const ID *id, StringRefNull prefix);
 
 /**
  * Remove all drivers from the given struct.
@@ -263,9 +263,9 @@ struct NlaKeyframingContext;
  */
 NlaKeyframingContext *BKE_animsys_get_nla_keyframing_context(
     ListBaseT<NlaKeyframingContext> *cache,
-    PointerRNA *ptr,
+    PointerRNA &ptr,
     AnimData *adt,
-    const AnimationEvalContext *anim_eval_context);
+    const AnimationEvalContext &anim_eval_context);
 /**
  * Apply correction from the NLA context to the values about to be keyframed.
  *
@@ -282,18 +282,18 @@ NlaKeyframingContext *BKE_animsys_get_nla_keyframing_context(
  * mask for the indices that can get keyed.
  */
 void BKE_animsys_nla_remap_keyframe_values(NlaKeyframingContext *context,
-                                           PointerRNA *prop_ptr,
+                                           PointerRNA &prop_ptr,
                                            PropertyRNA *prop,
                                            const MutableSpan<float> values,
                                            int index,
-                                           const AnimationEvalContext *anim_eval_context,
+                                           const AnimationEvalContext &anim_eval_context,
                                            bool *r_force_all,
                                            BitVector<> &r_values_mask);
 
 /**
  * Free all cached contexts from the list.
  */
-void BKE_animsys_free_nla_keyframing_context_cache(ListBaseT<NlaKeyframingContext> *cache);
+void BKE_animsys_free_nla_keyframing_context_cache(ListBaseT<NlaKeyframingContext> &cache);
 
 /* ************************************* */
 /* Evaluation API */
@@ -308,11 +308,11 @@ enum eAnimData_Recalc {
   ADT_RECALC_ALL = (ADT_RECALC_DRIVERS | ADT_RECALC_ANIM),
 };
 
-bool BKE_animsys_rna_path_resolve(PointerRNA *ptr,
+bool BKE_animsys_rna_path_resolve(const PointerRNA &ptr,
                                   ParsedRNAPathRef rna_path,
                                   int array_index,
-                                  PathResolvedRNA *r_result);
-bool BKE_animsys_read_from_rna_path(PathResolvedRNA *anim_rna, float *r_value);
+                                  PathResolvedRNA &r_result);
+bool BKE_animsys_read_from_rna_path(PathResolvedRNA &anim_rna, float *r_value);
 /**
  * Write the given value to a setting using RNA, and return success.
  *
@@ -320,7 +320,7 @@ bool BKE_animsys_read_from_rna_path(PathResolvedRNA *anim_rna, float *r_value);
  * different from the property's current value. When true, this function will skip that check and
  * always call the RNA setter.
  */
-bool BKE_animsys_write_to_rna_path(PathResolvedRNA *anim_rna,
+bool BKE_animsys_write_to_rna_path(PathResolvedRNA &anim_rna,
                                    float value,
                                    bool force_write = false);
 
@@ -344,7 +344,7 @@ void BKE_animsys_evaluate_action_nla(OwnedAnimData owned_adt,
  */
 void BKE_animsys_evaluate_animdata(ID *id,
                                    AnimData *adt,
-                                   const AnimationEvalContext *anim_eval_context,
+                                   const AnimationEvalContext &anim_eval_context,
                                    eAnimData_Recalc recalc,
                                    bool flush_to_original);
 
@@ -359,32 +359,32 @@ void BKE_animsys_evaluate_animdata(ID *id,
 /**
  * Evaluate Action (F-Curve Bag).
  */
-void animsys_evaluate_action(PointerRNA *ptr,
+void animsys_evaluate_action(const PointerRNA &ptr,
                              bAction *act,
                              int32_t action_slot_handle,
                              const AnimationEvalContext *anim_eval_context,
                              bool flush_to_original);
 
 /** Evaluate Action Group. */
-void animsys_evaluate_action_group(PointerRNA *ptr,
-                                   bAction *act,
-                                   bActionGroup *agrp,
+void animsys_evaluate_action_group(const PointerRNA &ptr,
+                                   const bAction *act,
+                                   const bActionGroup *agrp,
                                    const AnimationEvalContext *anim_eval_context);
 
 /* ************************************* */
 
 /* ------------ Evaluation API --------------- */
 
-void BKE_animsys_eval_animdata(Depsgraph *depsgraph, ID *id);
-void BKE_animsys_eval_driver_unshare(Depsgraph *depsgraph, ID *id);
-void BKE_animsys_eval_driver(Depsgraph *depsgraph, ID *id, int driver_index, FCurve *fcu_orig);
+void BKE_animsys_eval_animdata(Depsgraph *depsgraph, ID &id);
+void BKE_animsys_eval_driver_unshare(const Depsgraph *depsgraph, ID *id);
+void BKE_animsys_eval_driver(Depsgraph *depsgraph, ID *id, int driver_index, FCurve &fcu_orig);
 
-void BKE_animsys_update_driver_array(ID *id);
+void BKE_animsys_update_driver_array(const ID *id);
 
 /* ************************************* */
 
-void BKE_time_markers_blend_write(BlendWriter *writer, ListBaseT<TimeMarker> &markers);
-void BKE_time_markers_blend_read(BlendDataReader *reader, ListBaseT<TimeMarker> &markers);
+void BKE_time_markers_blend_write(BlendWriter &writer, const ListBaseT<TimeMarker> &markers);
+void BKE_time_markers_blend_read(BlendDataReader &reader, ListBaseT<TimeMarker> &markers);
 
 /**
  * Copy a time marker and its ID properties.
@@ -393,7 +393,7 @@ void BKE_time_markers_blend_read(BlendDataReader *reader, ListBaseT<TimeMarker> 
  *
  * \param flag: ID copy flags. Corresponds to the `flag` parameter of `BKE_id_copy_ex()`.
  */
-TimeMarker *BKE_copy_time_marker(const TimeMarker &marker_src, int flag);
+TimeMarker &BKE_copy_time_marker(const TimeMarker &marker_src, int flag);
 
 /**
  * Copy a list of time markers and their ID properties.

@@ -117,7 +117,7 @@ static void node_geo_exec(GeoNodeExecParams params)
   const AttrDomain domain = AttrDomain(params.node().custom1);
   const bke::DataTypeConversions &conversions = bke::get_implicit_type_conversions();
   geometry::foreach_real_geometry(geometry, [&](GeometrySet &geometry) {
-    if (Mesh *mesh = geometry.get_mesh_for_write()) {
+    if (const Mesh *mesh = geometry.get_mesh_for_write()) {
       bke::MutableAttributeAccessor attributes = mesh->attributes_for_write();
       remove_with_wrong_domain(attributes, ".select_vert", AttrDomain::Point);
       remove_with_wrong_domain(attributes, ".select_edge", AttrDomain::Edge);
@@ -233,7 +233,7 @@ static void node_rna(StructRNA *srna)
 static void node_register()
 {
   static bke::bNodeType ntype;
-  geo_node_type_base(&ntype, "GeometryNodeToolSetSelection"_ustr, GEO_NODE_TOOL_SET_SELECTION);
+  geo_node_type_base(ntype, "GeometryNodeToolSetSelection"_ustr, GEO_NODE_TOOL_SET_SELECTION);
   ntype.ui_name = "Set Selection";
   ntype.ui_description = "Set selection of the edited geometry, for tool execution";
   ntype.enum_name_legacy = "TOOL_SELECTION_SET";

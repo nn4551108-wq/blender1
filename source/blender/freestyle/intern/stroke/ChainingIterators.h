@@ -40,13 +40,13 @@ class AdjacencyIterator : public Iterator {
     _restrictToUnvisited = true;
   }
 
-  AdjacencyIterator(ViewVertex *iVertex,
+  AdjacencyIterator(ViewVertex &iVertex,
                     bool iRestrictToSelection = true,
                     bool iRestrictToUnvisited = true)
   {
     _restrictToSelection = iRestrictToSelection;
     _restrictToUnvisited = iRestrictToUnvisited;
-    _internalIterator = iVertex->edgesBegin();
+    _internalIterator = iVertex.edgesBegin();
     while ((!_internalIterator.isEnd()) && (!isValid((*_internalIterator).first))) {
       ++_internalIterator;
     }
@@ -118,7 +118,7 @@ class AdjacencyIterator : public Iterator {
   }
 
  protected:
-  bool isValid(ViewEdge *edge);
+  bool isValid(const ViewEdge *edge) const;
 };
 
 //

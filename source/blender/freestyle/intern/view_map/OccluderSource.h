@@ -28,7 +28,7 @@ class OccluderSource {
 
   void begin();
   virtual bool next();
-  bool isValid();
+  bool isValid() const;
 
   WFace *getWFace();
   Polygon3r getCameraSpacePolygon();

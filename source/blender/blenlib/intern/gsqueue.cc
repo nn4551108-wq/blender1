@@ -41,16 +41,16 @@ struct GSQueue {
   size_t elem_num;          /* total number of elements */
 };
 
-static void *queue_get_first_elem(GSQueue *queue)
+static void *queue_get_first_elem(GSQueue &queue)
 {
-  return (static_cast<char *>((queue)->chunk_first->data)) +
-         ((queue)->elem_size * (queue)->chunk_first_index);
+  return (static_cast<char *>((queue).chunk_first->data)) +
+         ((queue).elem_size * (queue).chunk_first_index);
 }
 
-static void *queue_get_last_elem(GSQueue *queue)
+static void *queue_get_last_elem(GSQueue &queue)
 {
-  return (static_cast<char *>((queue)->chunk_last->data)) +
-         ((queue)->elem_size * (queue)->chunk_last_index);
+  return (static_cast<char *>((queue).chunk_last->data)) +
+         ((queue).elem_size * (queue).chunk_last_index);
 }
 
 /**
@@ -73,100 +73,100 @@ static size_t queue_chunk_elem_max_calc(const size_t elem_size, size_t chunk_siz
   return chunk_size / elem_size;
 }
 
-GSQueue *BLI_gsqueue_new(const size_t elem_size)
+GSQueue &BLI_gsqueue_new(const size_t elem_size)
 {
-  GSQueue *queue = MEM_new_zeroed<GSQueue>("BLI_gsqueue_new");
+  GSQueue &queue = *MEM_new_zeroed<GSQueue>("BLI_gsqueue_new");
 
-  queue->chunk_elem_max = queue_chunk_elem_max_calc(elem_size, CHUNK_SIZE_DEFAULT);
-  queue->elem_size = elem_size;
+  queue.chunk_elem_max = queue_chunk_elem_max_calc(elem_size, CHUNK_SIZE_DEFAULT);
+  queue.elem_size = elem_size;
   /* force init */
-  queue->chunk_last_index = queue->chunk_elem_max - 1;
+  queue.chunk_last_index = queue.chunk_elem_max - 1;
 
   return queue;
 }
 
-static void queue_free_chunk(QueueChunk *data)
+static void queue_free_chunk(const QueueChunk *data)
 {
   while (data) {
-    QueueChunk *data_next = data->next;
+    const QueueChunk *data_next = data->next;
     MEM_delete(data);
     data = data_next;
   }
 }
 
-void BLI_gsqueue_free(GSQueue *queue)
+void BLI_gsqueue_free(const GSQueue &queue)
 {
-  queue_free_chunk(queue->chunk_first);
-  queue_free_chunk(queue->chunk_free);
-  MEM_delete(queue);
+  queue_free_chunk(queue.chunk_first);
+  queue_free_chunk(queue.chunk_free);
+  MEM_delete(&queue);
 }
 
-void BLI_gsqueue_push(GSQueue *queue, const void *item)
+void BLI_gsqueue_push(GSQueue &queue, const void *item)
 {
-  queue->chunk_last_index++;
-  queue->elem_num++;
+  queue.chunk_last_index++;
+  queue.elem_num++;
 
-  if (queue->chunk_last_index == queue->chunk_elem_max) [[unlikely]] {
+  if (queue.chunk_last_index == queue.chunk_elem_max) [[unlikely]] {
     QueueChunk *chunk;
-    if (queue->chunk_free) {
-      chunk = queue->chunk_free;
-      queue->chunk_free = chunk->next;
+    if (queue.chunk_free) {
+      chunk = queue.chunk_free;
+      queue.chunk_free = chunk->next;
     }
     else {
       chunk = static_cast<QueueChunk *>(MEM_new_uninitialized(
-          sizeof(*chunk) + (queue->elem_size * queue->chunk_elem_max), __func__));
+          sizeof(*chunk) + (queue.elem_size * queue.chunk_elem_max), __func__));
     }
 
     chunk->next = nullptr;
 
-    if (queue->chunk_last == nullptr) {
-      queue->chunk_first = chunk;
+    if (queue.chunk_last == nullptr) {
+      queue.chunk_first = chunk;
     }
     else {
-      queue->chunk_last->next = chunk;
+      queue.chunk_last->next = chunk;
     }
 
-    queue->chunk_last = chunk;
-    queue->chunk_last_index = 0;
+    queue.chunk_last = chunk;
+    queue.chunk_last_index = 0;
   }
 
-  BLI_assert(queue->chunk_last_index < queue->chunk_elem_max);
+  BLI_assert(queue.chunk_last_index < queue.chunk_elem_max);
 
   /* Return last of queue */
-  memcpy(queue_get_last_elem(queue), item, queue->elem_size);
+  memcpy(queue_get_last_elem(queue), item, queue.elem_size);
 }
 
-void BLI_gsqueue_pop(GSQueue *queue, void *r_item)
+void BLI_gsqueue_pop(GSQueue &queue, void *r_item)
 {
   BLI_assert(BLI_gsqueue_is_empty(queue) == false);
 
-  memcpy(r_item, queue_get_first_elem(queue), queue->elem_size);
-  queue->chunk_first_index++;
-  queue->elem_num--;
+  memcpy(r_item, queue_get_first_elem(queue), queue.elem_size);
+  queue.chunk_first_index++;
+  queue.elem_num--;
 
-  if (queue->chunk_first_index == queue->chunk_elem_max || queue->elem_num == 0) [[unlikely]] {
-    QueueChunk *chunk_free = queue->chunk_first;
+  if (queue.chunk_first_index == queue.chunk_elem_max || queue.elem_num == 0) [[unlikely]] {
+    QueueChunk &chunk_free = *queue.chunk_first;
 
-    queue->chunk_first = queue->chunk_first->next;
-    queue->chunk_first_index = 0;
-    if (queue->chunk_first == nullptr) {
-      queue->chunk_last = nullptr;
-      queue->chunk_last_index = queue->chunk_elem_max - 1;
+    queue.chunk_first = queue.chunk_first->next;
+    queue.chunk_first_index = 0;
+    if (queue.chunk_first == nullptr) {
+      queue.chunk_last = nullptr;
+      queue.chunk_last_index = queue.chunk_elem_max - 1;
     }
 
-    chunk_free->next = queue->chunk_free;
-    queue->chunk_free = chunk_free;
+    chunk_free.next = queue.chunk_free;
+    queue.chunk_free = &chunk_free;
   }
 }
 
-size_t BLI_gsqueue_len(const GSQueue *queue)
+size_t BLI_gsqueue_len(const GSQueue &queue)
 {
-  return queue->elem_num;
+  return queue.elem_num;
 }
 
-bool BLI_gsqueue_is_empty(const GSQueue *queue)
+bool BLI_gsqueue_is_empty(const GSQueue &queue)
 {
-  return (queue->chunk_first == nullptr);
+  return (queue.chunk_first == nullptr);
 }
 
 }  // namespace blender

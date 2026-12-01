@@ -61,8 +61,8 @@ class Section {
   template<typename T> T get(const std::string &item_key) const;
   template<typename T> void set(const std::string &item_key, const T &value);
 
-  void remove(const std::string &item_key);
-  void remove_section();
+  void remove(const std::string &item_key) const;
+  void remove_section() const;
 };
 
 void init();

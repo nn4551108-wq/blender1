@@ -275,7 +275,7 @@ static std::optional<PreprocessedSampleData> preprocess_sample(
   try {
     smp = schema.getValue(sample_sel);
   }
-  catch (Alembic::Util::Exception &ex) {
+  catch (const Alembic::Util::Exception &ex) {
     CLOG_WARN(&LOG,
               "Error reading curve sample for '%s/%s' at time %f: %s",
               iobject_name.c_str(),
@@ -502,7 +502,7 @@ static void add_bezier_control_point(int cp,
 void AbcCurveReader::read_curves_sample(Curves *curves_id,
                                         const AbcReadGeometryParams &read_params,
                                         const ICurvesSchema &schema,
-                                        const ISampleSelector &sample_sel)
+                                        const ISampleSelector &sample_sel) const
 {
   std::optional<PreprocessedSampleData> opt_preprocess = preprocess_sample(
       m_iobject.getFullName(), read_params, schema, sample_sel);

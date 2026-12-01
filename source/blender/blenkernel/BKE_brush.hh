@@ -43,7 +43,7 @@ void BKE_brush_system_exit();
  * \note Resulting brush will have two users: one as a fake user,
  * another is assumed to be used by the caller.
  */
-Brush *BKE_brush_add(Main *bmain, const char *name, eObjectMode ob_mode);
+Brush &BKE_brush_add(Main *bmain, const char *name, eObjectMode ob_mode);
 /**
  * Delete a Brush.
  */
@@ -67,18 +67,18 @@ bool BKE_brush_delete(Main *bmain, Brush *brush);
  *
  * \note Caller MUST handle updates of the depsgraph (#DAG_relations_tag_update).
  */
-Brush *BKE_brush_duplicate(Main *bmain,
-                           Brush *brush,
+Brush &BKE_brush_duplicate(Main *bmain,
+                           Brush &brush,
                            eDupli_ID_Flags dupflag,
                            /*eLibIDDuplicateFlags*/ uint duplicate_options);
 /**
  * Add grease pencil settings.
  */
-void BKE_brush_init_gpencil_settings(Brush *brush);
+void BKE_brush_init_gpencil_settings(Brush &brush);
 
-void BKE_brush_init_mesh_automasking_settings(Brush *brush);
+void BKE_brush_init_mesh_automasking_settings(Brush &brush);
 
-void BKE_brush_init_curves_sculpt_settings(Brush *brush);
+void BKE_brush_init_curves_sculpt_settings(Brush &brush);
 
 /**
  * Tag a linked brush as having changed settings so an indicator can be displayed to the user,
@@ -94,14 +94,14 @@ void BKE_brush_init_curves_sculpt_settings(Brush *brush);
 void BKE_brush_tag_unsaved_changes(Brush *brush);
 
 float2 BKE_brush_jitter_pos(const Paint &paint, const Brush &brush, const float2 &pos);
-void BKE_brush_randomize_texture_coords(Paint *paint, bool mask);
+void BKE_brush_randomize_texture_coords(Paint &paint, bool mask);
 
 /* Brush curve. */
 
 /**
  * Library Operations
  */
-void BKE_brush_curve_preset(Brush *b, eCurveMappingPreset preset);
+void BKE_brush_curve_preset(Brush &b, eCurveMappingPreset preset);
 
 namespace bke::brush {
 void common_pressure_curves_init(Brush &brush);
@@ -118,7 +118,7 @@ void BKE_brush_calc_curve_factors(eBrushCurvePreset preset,
 /**
  * Uses the brush curve control to find a strength value between 0 and 1.
  */
-float BKE_brush_curve_strength_clamped(const Brush *br, float p, float len);
+float BKE_brush_curve_strength_clamped(const Brush &br, float p, float len);
 /**
  * Uses the brush curve control to find a strength value.
  */
@@ -126,7 +126,7 @@ float BKE_brush_curve_strength(eBrushCurvePreset preset,
                                const CurveMapping *cumap,
                                float distance,
                                float brush_radius);
-float BKE_brush_curve_strength(const Brush *br, float p, float len);
+float BKE_brush_curve_strength(const Brush &br, float p, float len);
 
 /* Sampling. */
 
@@ -137,15 +137,15 @@ float BKE_brush_curve_strength(const Brush *br, float p, float len);
  *
  * RGBA outputs straight alpha.
  */
-float BKE_brush_sample_tex_3d(const Paint *paint,
-                              const Brush *br,
+float BKE_brush_sample_tex_3d(const Paint &paint,
+                              const Brush &br,
                               const MTex *mtex,
                               const float3 &point,
                               int thread,
                               ImagePool *pool,
                               float4 &r_rgba);
 float BKE_brush_sample_masktex(const Paint *paint,
-                               Brush *br,
+                               const Brush *br,
                                const MTex *mtex,
                                const float2 &point,
                                float pressure,
@@ -158,7 +158,7 @@ float BKE_brush_sample_masktex(const Paint *paint,
  * This is preferred above using mtex/mask_mtex attributes directly as due to legacy these
  * attributes got switched in sculpt mode and subsequently vertex paint.
  */
-const MTex *BKE_brush_mask_texture_get(const Brush *brush, PaintMode paint_mode);
+const MTex &BKE_brush_mask_texture_get(const Brush *brush, PaintMode paint_mode);
 
 /**
  * Get the color texture for this given object mode.
@@ -166,17 +166,17 @@ const MTex *BKE_brush_mask_texture_get(const Brush *brush, PaintMode paint_mode)
  * This is preferred above using mtex/mask_mtex attributes directly as due to legacy these
  * attributes got switched in sculpt mode and subsequently vertex paint.
  */
-const MTex *BKE_brush_color_texture_get(const Brush *brush, PaintMode paint_mode);
+const MTex &BKE_brush_color_texture_get(const Brush *brush, PaintMode paint_mode);
 
 /**
  * Radial control.
  */
-ImBuf *BKE_brush_gen_radial_control_imbuf(Brush *br, bool secondary, bool display_gradient);
+ImBuf &BKE_brush_gen_radial_control_imbuf(Brush &br, bool secondary, bool display_gradient);
 
 /* Unified strength size and color. */
 
-bool BKE_brush_use_unified_size(const Paint *paint, const Brush *brush);
-bool BKE_brush_use_unified_strength(const Paint *paint, const Brush *brush);
+bool BKE_brush_use_unified_size(const Paint &paint, const Brush *brush);
+bool BKE_brush_use_unified_strength(const Paint &paint, const Brush *brush);
 bool BKE_brush_use_unified_color(const Paint *paint, const Brush *brush);
 
 struct BrushColorJitterSettings {
@@ -198,40 +198,40 @@ std::optional<BrushColorJitterSettings> BKE_brush_color_jitter_get_settings(cons
 float3 BKE_brush_secondary_color_get(const Paint *paint, const Brush *brush);
 void BKE_brush_color_set(Paint *paint, Brush *brush, const float3 &color);
 
-void BKE_brush_color_sync_legacy(Brush *brush);
-void BKE_brush_color_sync_legacy(UnifiedPaintSettings *ups);
+void BKE_brush_color_sync_legacy(Brush &brush);
+void BKE_brush_color_sync_legacy(UnifiedPaintSettings &ups);
 
-int BKE_brush_size_get(const Paint *paint, const Brush *brush);
-void BKE_brush_size_set(Paint *paint, Brush *brush, int size);
-float BKE_brush_radius_get(const Paint *paint, const Brush *brush);
+int BKE_brush_size_get(const Paint &paint, const Brush *brush);
+void BKE_brush_size_set(Paint &paint, Brush *brush, int size);
+float BKE_brush_radius_get(const Paint &paint, const Brush *brush);
 
-float BKE_brush_unprojected_size_get(const Paint *paint, const Brush *brush);
-void BKE_brush_unprojected_size_set(Paint *paint, Brush *brush, float unprojected_size);
-float BKE_brush_unprojected_radius_get(const Paint *paint, const Brush *brush);
+float BKE_brush_unprojected_size_get(const Paint &paint, const Brush *brush);
+void BKE_brush_unprojected_size_set(Paint &paint, Brush &brush, float unprojected_size);
+float BKE_brush_unprojected_radius_get(const Paint &paint, const Brush *brush);
 
-float BKE_brush_alpha_get(const Paint *paint, const Brush *brush);
-void BKE_brush_alpha_set(Paint *paint, Brush *brush, float alpha);
-float BKE_brush_weight_get(const Paint *paint, const Brush *brush);
-void BKE_brush_weight_set(Paint *paint, Brush *brush, float value);
+float BKE_brush_alpha_get(const Paint &paint, const Brush *brush);
+void BKE_brush_alpha_set(Paint &paint, Brush &brush, float alpha);
+float BKE_brush_weight_get(const Paint &paint, const Brush &brush);
+void BKE_brush_weight_set(Paint &paint, Brush &brush, float value);
 
-int BKE_brush_input_samples_get(const Paint *paint, const Brush *brush);
-void BKE_brush_input_samples_set(Paint *paint, Brush *brush, int value);
+int BKE_brush_input_samples_get(const Paint &paint, const Brush &brush);
+void BKE_brush_input_samples_set(Paint &paint, Brush &brush, int value);
 
-bool BKE_brush_use_locked_size(const Paint *paint, const Brush *brush);
-bool BKE_brush_use_alpha_pressure(const Brush *brush);
-bool BKE_brush_use_size_pressure(const Brush *brush);
+bool BKE_brush_use_locked_size(const Paint &paint, const Brush &brush);
+bool BKE_brush_use_alpha_pressure(const Brush &brush);
+bool BKE_brush_use_size_pressure(const Brush &brush);
 
 /**
  * Scale unprojected radius to reflect a change in the brush's 2D size.
  */
-void BKE_brush_scale_unprojected_size(float *unprojected_size,
+void BKE_brush_scale_unprojected_size(float &unprojected_size,
                                       int new_brush_size,
                                       int old_brush_size);
 
 /**
  * Scale brush size to reflect a change in the brush's unprojected radius.
  */
-void BKE_brush_scale_size(int *r_brush_size,
+void BKE_brush_scale_size(int &r_brush_size,
                           float new_unprojected_size,
                           float old_unprojected_size);
 
@@ -246,7 +246,7 @@ float tip_rotation_get(const Paint &paint, const Brush &brush);
 }  // namespace bke::brush
 
 /* debugging only */
-void BKE_brush_debug_print_state(Brush *br);
+void BKE_brush_debug_print_state(const Brush *br);
 
 namespace bke::brush {
 bool implements_3d_texture_paint(const Brush &brush);

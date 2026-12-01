@@ -54,8 +54,8 @@ static Color sample_pixel_gpu(Context &context,
     GPU_texture_filter_mode(input, use_bilinear);
   }
 
-  GPU_texture_extend_mode_x(input, map_extension_mode_to_extend_mode(extension_mode_x));
-  GPU_texture_extend_mode_y(input, map_extension_mode_to_extend_mode(extension_mode_y));
+  GPU_texture_extend_mode_x(*input, map_extension_mode_to_extend_mode(extension_mode_x));
+  GPU_texture_extend_mode_y(*input, map_extension_mode_to_extend_mode(extension_mode_y));
 
   input.bind_as_texture(shader, "input_tx");
   output.bind_as_image(shader, "output_img");
@@ -67,7 +67,7 @@ static Color sample_pixel_gpu(Context &context,
   GPU_shader_unbind();
 
   GPU_memory_barrier(GPU_BARRIER_TEXTURE_UPDATE);
-  float *pixel = static_cast<float *>(GPU_texture_read(output, GPU_DATA_FLOAT, 0));
+  const float *pixel = static_cast<float *>(GPU_texture_read(output, GPU_DATA_FLOAT, 0));
   output.release();
 
   Color sampled_color = Color(pixel);

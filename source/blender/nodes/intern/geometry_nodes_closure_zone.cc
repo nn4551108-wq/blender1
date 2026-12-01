@@ -92,11 +92,12 @@ class LazyFunctionForClosureZone : public LazyFunction {
   std::weak_ptr<const GeometryNodesLazyFunctionGraphInfo> lf_graph_info_;
 
  public:
-  LazyFunctionForClosureZone(const bNodeTree &btree,
-                             const bke::bNodeTreeZone &zone,
-                             ZoneBuildInfo &zone_info,
-                             const ZoneBodyFunction &body_fn,
-                             std::shared_ptr<GeometryNodesLazyFunctionGraphInfo> &lf_graph_info)
+  LazyFunctionForClosureZone(
+      const bNodeTree &btree,
+      const bke::bNodeTreeZone &zone,
+      ZoneBuildInfo &zone_info,
+      const ZoneBodyFunction &body_fn,
+      const std::shared_ptr<GeometryNodesLazyFunctionGraphInfo> &lf_graph_info)
       : btree_(btree),
         zone_(zone),
         output_bnode_(*zone.output_node()),
@@ -147,7 +148,7 @@ class LazyFunctionForClosureZone : public LazyFunction {
 
   void execute_impl(lf::Params &params, const lf::Context &context) const override
   {
-    auto &user_data = *static_cast<GeoNodesUserData *>(context.user_data);
+    const auto &user_data = *static_cast<GeoNodesUserData *>(context.user_data);
 
     /* All border links are captured currently. */
     for (const int i : zone_.border_links.index_range()) {
@@ -202,10 +203,10 @@ class LazyFunctionForClosureZone : public LazyFunction {
 
     Vector<const bke::SocketValueVariant *> captured_values;
     for (const int i : zone_.border_links.index_range()) {
-      bke::SocketValueVariant *input_ptr = params.try_get_input_data_ptr<bke::SocketValueVariant>(
+      bke::SocketValueVariant &input_ptr = *params.try_get_input_data_ptr<bke::SocketValueVariant>(
           zone_info_.indices.inputs.border_links[i]);
       bke::SocketValueVariant &stored_ptr = closure_scope->construct<bke::SocketValueVariant>(
-          std::move(*input_ptr));
+          std::move(input_ptr));
       /* The value is captured here and we need to make sure that it doesn't reference data which
        * may become dangling. */
       stored_ptr.ensure_owns_direct_data();
@@ -235,7 +236,7 @@ class LazyFunctionForClosureZone : public LazyFunction {
 
       auto &input_reference_set = *params.try_get_input_data_ptr<bke::GeometryNodesReferenceSet>(
           zone_info_.indices.inputs.reference_sets.lookup(item.key));
-      auto &stored = closure_scope->construct<bke::GeometryNodesReferenceSet>(
+      const auto &stored = closure_scope->construct<bke::GeometryNodesReferenceSet>(
           std::move(input_reference_set));
       lf_body_node.input(body_fn_.indices.inputs.reference_sets.lookup(item.key))
           .set_default_value(&stored);
@@ -259,7 +260,7 @@ class LazyFunctionForClosureZone : public LazyFunction {
 
     const auto &side_effect_provider =
         closure_scope->construct<ClosureIntermediateGraphSideEffectProvider>(lf_body_node);
-    lf::GraphExecutor &lf_graph_executor = closure_scope->construct<lf::GraphExecutor>(
+    const lf::GraphExecutor &lf_graph_executor = closure_scope->construct<lf::GraphExecutor>(
         lf_graph, nullptr, &side_effect_provider, nullptr);
     ClosureSourceLocation source_location{
         &btree_,
@@ -343,18 +344,18 @@ class LazyFunctionForEvaluateClosureNode : public LazyFunction {
 
   void destruct_storage(void *storage) const override
   {
-    auto *s = static_cast<EvaluateClosureEvalStorage *>(storage);
-    if (s->graph_executor_storage) {
-      s->graph_executor->destruct_storage(s->graph_executor_storage);
+    auto &s = *static_cast<EvaluateClosureEvalStorage *>(storage);
+    if (s.graph_executor_storage) {
+      s.graph_executor->destruct_storage(s.graph_executor_storage);
     }
-    std::destroy_at(s);
+    std::destroy_at(&s);
   }
 
   void execute_impl(lf::Params &params, const lf::Context &context) const override
   {
     const ScopedNodeTimer node_timer{context, bnode_};
 
-    auto &user_data = *static_cast<GeoNodesUserData *>(context.user_data);
+    const auto &user_data = *static_cast<GeoNodesUserData *>(context.user_data);
     auto &eval_storage = *static_cast<EvaluateClosureEvalStorage *>(context.storage);
     auto local_user_data = *static_cast<GeoNodesLocalUserData *>(context.local_user_data);
 
@@ -787,7 +788,7 @@ void evaluate_closure_eagerly(const Closure &closure, ClosureEagerEvalParams &pa
   }
 
   for (const int input_item_i : params.inputs.index_range()) {
-    ClosureEagerEvalParams::InputItem &item = params.inputs[input_item_i];
+    const ClosureEagerEvalParams::InputItem &item = params.inputs[input_item_i];
     if (const std::optional<int> mapped_i = inputs_map[input_item_i]) {
       const bke::bNodeSocketType &from_type = *item.type;
       const bke::bNodeSocketType &to_type = *signature.inputs[*mapped_i].type;
@@ -892,7 +893,7 @@ LazyFunction &build_closure_zone_lazy_function(
     const bke::bNodeTreeZone &zone,
     ZoneBuildInfo &zone_info,
     const ZoneBodyFunction &body_fn,
-    std::shared_ptr<GeometryNodesLazyFunctionGraphInfo> &lf_graph_info)
+    const std::shared_ptr<GeometryNodesLazyFunctionGraphInfo> &lf_graph_info)
 {
   return scope.construct<LazyFunctionForClosureZone>(
       btree, zone, zone_info, body_fn, lf_graph_info);
@@ -902,7 +903,7 @@ EvaluateClosureFunction build_evaluate_closure_node_lazy_function(ResourceScope 
                                                                   const bNode &bnode)
 {
   EvaluateClosureFunction info;
-  auto &fn = scope.construct<LazyFunctionForEvaluateClosureNode>(bnode);
+  const auto &fn = scope.construct<LazyFunctionForEvaluateClosureNode>(bnode);
   info.lazy_function = &fn;
   info.indices = fn.indices();
   return info;

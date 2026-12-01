@@ -86,52 +86,52 @@ namespace blender {
 #define U (*((const UserDef *)&U))
 
 /* 2.50 patch */
-static void area_add_header_region(ScrArea *area, ListBaseT<ARegion> *lb)
+static void area_add_header_region(const ScrArea &area, ListBaseT<ARegion> *lb)
 {
-  ARegion *region = BKE_area_region_new();
+  ARegion &region = BKE_area_region_new();
 
-  BLI_addtail(lb, region);
-  region->regiontype = RGN_TYPE_HEADER;
-  if (area->headertype == 1) {
-    region->alignment = RGN_ALIGN_BOTTOM;
+  BLI_addtail(lb, &region);
+  region.regiontype = RGN_TYPE_HEADER;
+  if (area.headertype == 1) {
+    region.alignment = RGN_ALIGN_BOTTOM;
   }
   else {
-    region->alignment = RGN_ALIGN_TOP;
+    region.alignment = RGN_ALIGN_TOP;
   }
 
   /* initialize view2d data for header region, to allow panning */
   /* is copy from ui_view2d.c */
-  region->v2d.keepzoom = (V2D_LOCKZOOM_X | V2D_LOCKZOOM_Y | V2D_LIMITZOOM | V2D_KEEPASPECT);
-  region->v2d.keepofs = V2D_LOCKOFS_Y;
-  region->v2d.keeptot = V2D_KEEPTOT_STRICT;
-  region->v2d.align = V2D_ALIGN_NO_NEG_X | V2D_ALIGN_NO_NEG_Y;
-  region->v2d.flag = (V2D_PIXELOFS_X | V2D_PIXELOFS_Y);
+  region.v2d.keepzoom = (V2D_LOCKZOOM_X | V2D_LOCKZOOM_Y | V2D_LIMITZOOM | V2D_KEEPASPECT);
+  region.v2d.keepofs = V2D_LOCKOFS_Y;
+  region.v2d.keeptot = V2D_KEEPTOT_STRICT;
+  region.v2d.align = V2D_ALIGN_NO_NEG_X | V2D_ALIGN_NO_NEG_Y;
+  region.v2d.flag = (V2D_PIXELOFS_X | V2D_PIXELOFS_Y);
 }
 
-void sequencer_init_preview_region(ARegion *region)
+void sequencer_init_preview_region(ARegion &region)
 {
   /* XXX a bit ugly still, copied from space_sequencer */
   /* NOTE: if you change values here, also change them in `space_sequencer.cc`, sequencer_new */
-  region->regiontype = RGN_TYPE_PREVIEW;
-  region->alignment = RGN_ALIGN_TOP;
-  region->flag &= ~RGN_FLAG_HIDDEN;
-  region->v2d.keepzoom = V2D_KEEPASPECT | V2D_KEEPZOOM | V2D_LIMITZOOM;
-  region->v2d.minzoom = 0.001f;
-  region->v2d.maxzoom = 1000.0f;
-  region->v2d.tot.xmin = -960.0f; /* 1920 width centered */
-  region->v2d.tot.ymin = -540.0f; /* 1080 height centered */
-  region->v2d.tot.xmax = 960.0f;
-  region->v2d.tot.ymax = 540.0f;
-  region->v2d.min[0] = 0.0f;
-  region->v2d.min[1] = 0.0f;
-  region->v2d.max[0] = 12000.0f;
-  region->v2d.max[1] = 12000.0f;
-  region->v2d.cur = region->v2d.tot;
-  region->v2d.align = V2D_ALIGN_FREE; /* `(V2D_ALIGN_NO_NEG_X|V2D_ALIGN_NO_NEG_Y)` */
-  region->v2d.keeptot = V2D_KEEPTOT_FREE;
+  region.regiontype = RGN_TYPE_PREVIEW;
+  region.alignment = RGN_ALIGN_TOP;
+  region.flag &= ~RGN_FLAG_HIDDEN;
+  region.v2d.keepzoom = V2D_KEEPASPECT | V2D_KEEPZOOM | V2D_LIMITZOOM;
+  region.v2d.minzoom = 0.001f;
+  region.v2d.maxzoom = 1000.0f;
+  region.v2d.tot.xmin = -960.0f; /* 1920 width centered */
+  region.v2d.tot.ymin = -540.0f; /* 1080 height centered */
+  region.v2d.tot.xmax = 960.0f;
+  region.v2d.tot.ymax = 540.0f;
+  region.v2d.min[0] = 0.0f;
+  region.v2d.min[1] = 0.0f;
+  region.v2d.max[0] = 12000.0f;
+  region.v2d.max[1] = 12000.0f;
+  region.v2d.cur = region.v2d.tot;
+  region.v2d.align = V2D_ALIGN_FREE; /* `(V2D_ALIGN_NO_NEG_X|V2D_ALIGN_NO_NEG_Y)` */
+  region.v2d.keeptot = V2D_KEEPTOT_FREE;
 }
 
-static void area_add_window_regions(ScrArea *area, SpaceLink *sl, ListBaseT<ARegion> *lb)
+static void area_add_window_regions(const ScrArea &area, SpaceLink *sl, ListBaseT<ARegion> &lb)
 {
   ARegion *region;
 
@@ -139,15 +139,15 @@ static void area_add_window_regions(ScrArea *area, SpaceLink *sl, ListBaseT<AReg
     /* first channels for ipo action nla... */
     switch (sl->spacetype) {
       case SPACE_GRAPH:
-        region = BKE_area_region_new();
-        BLI_addtail(lb, region);
+        region = &BKE_area_region_new();
+        BLI_addtail(&lb, region);
         region->regiontype = RGN_TYPE_CHANNELS;
         region->alignment = RGN_ALIGN_LEFT;
         region->v2d.scroll = (V2D_SCROLL_RIGHT | V2D_SCROLL_BOTTOM);
 
         /* for some reason, this doesn't seem to go auto like for NLA... */
-        region = BKE_area_region_new();
-        BLI_addtail(lb, region);
+        region = &BKE_area_region_new();
+        BLI_addtail(&lb, region);
         region->regiontype = RGN_TYPE_UI;
         region->alignment = RGN_ALIGN_RIGHT;
         region->v2d.scroll = V2D_SCROLL_RIGHT;
@@ -155,8 +155,8 @@ static void area_add_window_regions(ScrArea *area, SpaceLink *sl, ListBaseT<AReg
         break;
 
       case SPACE_ACTION:
-        region = BKE_area_region_new();
-        BLI_addtail(lb, region);
+        region = &BKE_area_region_new();
+        BLI_addtail(&lb, region);
         region->regiontype = RGN_TYPE_CHANNELS;
         region->alignment = RGN_ALIGN_LEFT;
         region->v2d.scroll = V2D_SCROLL_BOTTOM;
@@ -164,16 +164,16 @@ static void area_add_window_regions(ScrArea *area, SpaceLink *sl, ListBaseT<AReg
         break;
 
       case SPACE_NLA:
-        region = BKE_area_region_new();
-        BLI_addtail(lb, region);
+        region = &BKE_area_region_new();
+        BLI_addtail(&lb, region);
         region->regiontype = RGN_TYPE_CHANNELS;
         region->alignment = RGN_ALIGN_LEFT;
         region->v2d.scroll = V2D_SCROLL_BOTTOM;
         region->v2d.flag = V2D_VIEWSYNC_AREA_VERTICAL;
 
         /* for some reason, some files still don't get this auto */
-        region = BKE_area_region_new();
-        BLI_addtail(lb, region);
+        region = &BKE_area_region_new();
+        BLI_addtail(&lb, region);
         region->regiontype = RGN_TYPE_UI;
         region->alignment = RGN_ALIGN_RIGHT;
         region->v2d.scroll = V2D_SCROLL_RIGHT;
@@ -181,8 +181,8 @@ static void area_add_window_regions(ScrArea *area, SpaceLink *sl, ListBaseT<AReg
         break;
 
       case SPACE_NODE:
-        region = BKE_area_region_new();
-        BLI_addtail(lb, region);
+        region = &BKE_area_region_new();
+        BLI_addtail(&lb, region);
         region->regiontype = RGN_TYPE_UI;
         region->alignment = RGN_ALIGN_LEFT;
         region->v2d.scroll = (V2D_SCROLL_RIGHT | V2D_SCROLL_BOTTOM);
@@ -191,50 +191,50 @@ static void area_add_window_regions(ScrArea *area, SpaceLink *sl, ListBaseT<AReg
         region->flag = RGN_FLAG_HIDDEN;
         break;
       case SPACE_FILE:
-        region = BKE_area_region_new();
-        BLI_addtail(lb, region);
+        region = &BKE_area_region_new();
+        BLI_addtail(&lb, region);
         region->regiontype = RGN_TYPE_CHANNELS;
         region->alignment = RGN_ALIGN_LEFT;
 
-        region = BKE_area_region_new();
-        BLI_addtail(lb, region);
+        region = &BKE_area_region_new();
+        BLI_addtail(&lb, region);
         region->regiontype = RGN_TYPE_UI;
         region->alignment = RGN_ALIGN_TOP;
         break;
       case SPACE_SEQ: {
         ARegion *region_main = nullptr;
-        for (ARegion &region_iter : *lb) {
+        for (ARegion &region_iter : lb) {
           if (region_iter.regiontype == RGN_TYPE_WINDOW) {
             region_main = &region_iter;
             break;
           }
         }
-        region = BKE_area_region_new();
-        BLI_insertlinkbefore(lb, region_main, region);
-        sequencer_init_preview_region(region);
+        region = &BKE_area_region_new();
+        BLI_insertlinkbefore(&lb, region_main, region);
+        sequencer_init_preview_region(*region);
         break;
       }
       case SPACE_VIEW3D:
         /* toolbar */
-        region = BKE_area_region_new();
+        region = &BKE_area_region_new();
 
-        BLI_addtail(lb, region);
+        BLI_addtail(&lb, region);
         region->regiontype = RGN_TYPE_TOOLS;
         region->alignment = RGN_ALIGN_LEFT;
         region->flag = RGN_FLAG_HIDDEN;
 
         /* tool properties */
-        region = BKE_area_region_new();
+        region = &BKE_area_region_new();
 
-        BLI_addtail(lb, region);
+        BLI_addtail(&lb, region);
         region->regiontype = RGN_TYPE_TOOL_PROPS;
         region->alignment = RGN_ALIGN_BOTTOM | RGN_SPLIT_PREV;
         region->flag = RGN_FLAG_HIDDEN;
 
         /* buttons/list view */
-        region = BKE_area_region_new();
+        region = &BKE_area_region_new();
 
-        BLI_addtail(lb, region);
+        BLI_addtail(&lb, region);
         region->regiontype = RGN_TYPE_UI;
         region->alignment = RGN_ALIGN_RIGHT;
         region->flag = RGN_FLAG_HIDDEN;
@@ -242,7 +242,7 @@ static void area_add_window_regions(ScrArea *area, SpaceLink *sl, ListBaseT<AReg
       case SPACE_PROPERTIES:
         /* context UI region */
         region = BKE_area_region_new();
-        BLI_addtail(lb, region);
+        BLI_addtail(&lb, region);
         region->regiontype = RGN_TYPE_UI;
         region->alignment = RGN_ALIGN_RIGHT;
 
@@ -252,10 +252,10 @@ static void area_add_window_regions(ScrArea *area, SpaceLink *sl, ListBaseT<AReg
   }
 
   /* main region */
-  region = BKE_area_region_new();
+  region = &BKE_area_region_new();
 
-  BLI_addtail(lb, region);
-  region->winrct = area->totrct;
+  BLI_addtail(&lb, region);
+  region->winrct = area.totrct;
 
   region->regiontype = RGN_TYPE_WINDOW;
 
@@ -264,13 +264,13 @@ static void area_add_window_regions(ScrArea *area, SpaceLink *sl, ListBaseT<AReg
     /* and we split view3d */
     switch (sl->spacetype) {
       case SPACE_VIEW3D:
-        BKE_screen_view3d_do_versions_250(reinterpret_cast<View3D *>(sl), lb);
+        BKE_screen_view3d_do_versions_250(*reinterpret_cast<View3D *>(sl), lb);
         break;
 
       case SPACE_OUTLINER: {
-        SpaceOutliner *space_outliner = reinterpret_cast<SpaceOutliner *>(sl);
+        const SpaceOutliner &space_outliner = *reinterpret_cast<SpaceOutliner *>(sl);
 
-        memcpy(&region->v2d, &space_outliner->v2d, sizeof(View2D));
+        memcpy(&region->v2d, &space_outliner.v2d, sizeof(View2D));
 
         region->v2d.scroll &= ~V2D_SCROLL_LEFT;
         region->v2d.scroll |= (V2D_SCROLL_RIGHT | V2D_SCROLL_BOTTOM);
@@ -282,8 +282,8 @@ static void area_add_window_regions(ScrArea *area, SpaceLink *sl, ListBaseT<AReg
         break;
       }
       case SPACE_GRAPH: {
-        SpaceGraph *sipo = reinterpret_cast<SpaceGraph *>(sl);
-        memcpy(&region->v2d, &sipo->v2d, sizeof(View2D));
+        const SpaceGraph &sipo = *reinterpret_cast<SpaceGraph *>(sl);
+        memcpy(&region->v2d, &sipo.v2d, sizeof(View2D));
 
         /* Initialize main-area view2d. */
         region->v2d.scroll |= (V2D_SCROLL_BOTTOM | V2D_SCROLL_HORIZONTAL_HANDLES);
@@ -299,10 +299,10 @@ static void area_add_window_regions(ScrArea *area, SpaceLink *sl, ListBaseT<AReg
         break;
       }
       case SPACE_NLA: {
-        SpaceNla *snla = reinterpret_cast<SpaceNla *>(sl);
-        memcpy(&region->v2d, &snla->v2d, sizeof(View2D));
+        const SpaceNla &snla = *reinterpret_cast<SpaceNla *>(sl);
+        memcpy(&region->v2d, &snla.v2d, sizeof(View2D));
 
-        region->v2d.tot.ymin = float(-area->winy) / 3.0f;
+        region->v2d.tot.ymin = float(-area.winy) / 3.0f;
         region->v2d.tot.ymax = 0.0f;
 
         region->v2d.scroll |= (V2D_SCROLL_BOTTOM | V2D_SCROLL_HORIZONTAL_HANDLES);
@@ -312,13 +312,13 @@ static void area_add_window_regions(ScrArea *area, SpaceLink *sl, ListBaseT<AReg
         break;
       }
       case SPACE_ACTION: {
-        SpaceAction *saction = reinterpret_cast<SpaceAction *>(sl);
+        SpaceAction &saction = *reinterpret_cast<SpaceAction *>(sl);
 
         /* We totally reinitialize the view for the Action Editor,
          * as some old instances had some weird cruft set. */
         region->v2d.tot.xmin = -20.0f;
-        region->v2d.tot.ymin = float(-area->winy) / 3.0f;
-        region->v2d.tot.xmax = float((area->winx > 120) ? (area->winx) : 120);
+        region->v2d.tot.ymin = float(-area.winy) / 3.0f;
+        region->v2d.tot.xmax = float((area.winx > 120) ? (area.winx) : 120);
         region->v2d.tot.ymax = 0.0f;
 
         region->v2d.cur = region->v2d.tot;
@@ -341,14 +341,14 @@ static void area_add_window_regions(ScrArea *area, SpaceLink *sl, ListBaseT<AReg
          * it doesn't make sense in the new system (i.e. violates concept that ShapeKey edit
          * only shows ShapeKey-rooted actions only)
          */
-        if (saction->mode == SACTCONT_SHAPEKEY) {
-          saction->action = nullptr;
+        if (saction.mode == SACTCONT_SHAPEKEY) {
+          saction.action = nullptr;
         }
         break;
       }
       case SPACE_SEQ: {
-        SpaceSeq *sseq = reinterpret_cast<SpaceSeq *>(sl);
-        memcpy(&region->v2d, &sseq->v2d, sizeof(View2D));
+        const SpaceSeq &sseq = *reinterpret_cast<SpaceSeq *>(sl);
+        memcpy(&region->v2d, &sseq.v2d, sizeof(View2D));
 
         region->v2d.scroll |= (V2D_SCROLL_BOTTOM | V2D_SCROLL_HORIZONTAL_HANDLES);
         region->v2d.scroll |= (V2D_SCROLL_LEFT | V2D_SCROLL_VERTICAL_HANDLES);
@@ -357,16 +357,16 @@ static void area_add_window_regions(ScrArea *area, SpaceLink *sl, ListBaseT<AReg
         break;
       }
       case SPACE_NODE: {
-        SpaceNode *snode = reinterpret_cast<SpaceNode *>(sl);
-        memcpy(&region->v2d, &snode->v2d, sizeof(View2D));
+        const SpaceNode &snode = *reinterpret_cast<SpaceNode *>(sl);
+        memcpy(&region->v2d, &snode.v2d, sizeof(View2D));
 
         region->v2d.scroll = (V2D_SCROLL_RIGHT | V2D_SCROLL_BOTTOM);
         region->v2d.keepzoom = V2D_LIMITZOOM | V2D_KEEPASPECT;
         break;
       }
       case SPACE_PROPERTIES: {
-        SpaceProperties *sbuts = reinterpret_cast<SpaceProperties *>(sl);
-        memcpy(&region->v2d, &sbuts->v2d, sizeof(View2D));
+        const SpaceProperties &sbuts = *reinterpret_cast<SpaceProperties *>(sl);
+        memcpy(&region->v2d, &sbuts.v2d, sizeof(View2D));
 
         region->v2d.scroll |= (V2D_SCROLL_RIGHT | V2D_SCROLL_BOTTOM);
         break;
@@ -384,8 +384,8 @@ static void area_add_window_regions(ScrArea *area, SpaceLink *sl, ListBaseT<AReg
         break;
       }
       case SPACE_TEXT: {
-        SpaceText *st = reinterpret_cast<SpaceText *>(sl);
-        st->flags |= ST_FIND_WRAP;
+        SpaceText &st = *reinterpret_cast<SpaceText *>(sl);
+        st.flags |= ST_FIND_WRAP;
       }
         // case SPACE_XXX: // FIXME... add other ones
         //  memcpy(&region->v2d, &((SpaceXxx *)sl)->v2d, sizeof(View2D));
@@ -394,16 +394,16 @@ static void area_add_window_regions(ScrArea *area, SpaceLink *sl, ListBaseT<AReg
   }
 }
 
-static void do_versions_windowmanager_2_50(bScreen *screen)
+static void do_versions_windowmanager_2_50(bScreen &screen)
 {
   /* add regions */
-  for (ScrArea &area : screen->areabase) {
+  for (ScrArea &area : screen.areabase) {
     /* we keep headertype variable to convert old files only */
     if (area.headertype) {
-      area_add_header_region(&area, &area.regionbase);
+      area_add_header_region(area, &area.regionbase);
     }
 
-    area_add_window_regions(&area, area.spacedata.first(), &area.regionbase);
+    area_add_window_regions(area, area.spacedata.first(), area.regionbase);
 
     /* Space image-select is deprecated. */
     for (SpaceLink &sl : area.spacedata) {
@@ -424,131 +424,131 @@ static void do_versions_windowmanager_2_50(bScreen *screen)
       SpaceLink *sl = area.spacedata.first_as<SpaceLink>();
       for (sl = sl->next; sl; sl = sl->next) {
         if (area.headertype) {
-          area_add_header_region(&area, &sl->regionbase);
+          area_add_header_region(area, &sl->regionbase);
         }
-        area_add_window_regions(&area, sl, &sl->regionbase);
+        area_add_window_regions(area, sl, sl->regionbase);
       }
     }
   }
 }
 
-static void versions_gpencil_add_main(Main *bmain,
-                                      ListBaseT<bGPdata> *lb,
-                                      ID *id,
+static void versions_gpencil_add_main(Main &bmain,
+                                      ListBaseT<bGPdata> &lb,
+                                      ID &id,
                                       const char *name)
 {
-  id->us = 1;
-  id->flag = ID_FLAG_FAKEUSER;
-  *(reinterpret_cast<short *>(id->name)) = ID_GD_LEGACY;
-  BLI_addtail(lb, id);
-  BKE_libblock_owner_bmain_set(*id, bmain);
+  id.us = 1;
+  id.flag = ID_FLAG_FAKEUSER;
+  *(reinterpret_cast<short *>(id.name)) = ID_GD_LEGACY;
+  BLI_addtail(&lb, &id);
+  BKE_libblock_owner_bmain_set(id, &bmain);
 
   BKE_id_new_name_validate(
-      *bmain, lb->cast<ID>(), *id, name, IDNewNameMode::RenameExistingNever, false);
+      bmain, lb.cast<ID>(), id, name, IDNewNameMode::RenameExistingNever, false);
   /* alphabetic insertion: is in BKE_id_new_name_validate */
 
-  if ((id->tag & ID_TAG_TEMP_MAIN) == 0) {
+  if ((id.tag & ID_TAG_TEMP_MAIN) == 0) {
     BKE_lib_libblock_session_uid_ensure(id);
   }
 
   if (G.debug & G_DEBUG) {
-    printf("Converted GPencil to ID: %s\n", id->name + 2);
+    printf("Converted GPencil to ID: %s\n", id.name + 2);
   }
 }
 
-static void do_versions_gpencil_2_50(Main *main, bScreen *screen)
+static void do_versions_gpencil_2_50(Main &main, bScreen &screen)
 {
   /* add regions */
-  for (ScrArea &area : screen->areabase) {
+  for (ScrArea &area : screen.areabase) {
     for (SpaceLink &sl : area.spacedata) {
       if (sl.spacetype == SPACE_VIEW3D) {
-        View3D *v3d = reinterpret_cast<View3D *>(&sl);
-        if (v3d->gpd) {
+        View3D &v3d = reinterpret_cast<View3D &>(sl);
+        if (v3d.gpd) {
           versions_gpencil_add_main(
-              main, &main->gpencils, reinterpret_cast<ID *>(v3d->gpd), "GPencil View3D");
-          v3d->gpd = nullptr;
+              main, main.gpencils, *reinterpret_cast<ID *>(v3d.gpd), "GPencil View3D");
+          v3d.gpd = nullptr;
         }
       }
       else if (sl.spacetype == SPACE_NODE) {
-        SpaceNode *snode = reinterpret_cast<SpaceNode *>(&sl);
-        if (snode->gpd) {
+        SpaceNode &snode = reinterpret_cast<SpaceNode &>(sl);
+        if (snode.gpd) {
           versions_gpencil_add_main(
-              main, &main->gpencils, reinterpret_cast<ID *>(snode->gpd), "GPencil Node");
-          snode->gpd = nullptr;
+              main, main.gpencils, *reinterpret_cast<ID *>(snode.gpd), "GPencil Node");
+          snode.gpd = nullptr;
         }
       }
       else if (sl.spacetype == SPACE_SEQ) {
-        SpaceSeq *sseq = reinterpret_cast<SpaceSeq *>(&sl);
-        if (sseq->gpd) {
+        SpaceSeq &sseq = reinterpret_cast<SpaceSeq &>(sl);
+        if (sseq.gpd) {
           versions_gpencil_add_main(
-              main, &main->gpencils, reinterpret_cast<ID *>(sseq->gpd), "GPencil Node");
-          sseq->gpd = nullptr;
+              main, main.gpencils, *reinterpret_cast<ID *>(sseq.gpd), "GPencil Node");
+          sseq.gpd = nullptr;
         }
       }
       else if (sl.spacetype == SPACE_IMAGE) {
-        SpaceImage *sima = reinterpret_cast<SpaceImage *>(&sl);
+        SpaceImage &sima = reinterpret_cast<SpaceImage &>(sl);
 #if 0 /* see comment on r28002 */
-        if (sima->gpd) {
-          versions_gpencil_add_main(main, &main->gpencil, (ID *)sima->gpd, "GPencil Image");
-          sima->gpd = nullptr;
+        if (sima.gpd) {
+          versions_gpencil_add_main(main, main.gpencil, *((ID *)sima.gpd), "GPencil Image");
+          sima.gpd = nullptr;
         }
 #else
-        sima->gpd = nullptr;
+        sima.gpd = nullptr;
 #endif
       }
     }
   }
 }
 
-static void do_version_mdef_250(Main *main)
+static void do_version_mdef_250(Main &main)
 {
-  for (Object &ob : main->objects) {
+  for (Object &ob : main.objects) {
     for (ModifierData &md : ob.modifiers) {
       if (md.type == eModifierType_MeshDeform) {
-        MeshDeformModifierData *mmd = reinterpret_cast<MeshDeformModifierData *>(&md);
+        MeshDeformModifierData &mmd = reinterpret_cast<MeshDeformModifierData &>(md);
 
-        if (mmd->bindcos) {
+        if (mmd.bindcos) {
           /* make bindcos nullptr in order to trick older versions
            * into thinking that the mesh was not bound yet */
-          mmd->bindcagecos = mmd->bindcos;
-          mmd->bindcos = nullptr;
+          mmd.bindcagecos = mmd.bindcos;
+          mmd.bindcos = nullptr;
 
-          BKE_modifier_mdef_compact_influences(&md);
+          BKE_modifier_mdef_compact_influences(md);
         }
       }
     }
   }
 }
 
-static void do_version_constraints_radians_degrees_250(ListBaseT<bConstraint> *lb)
+static void do_version_constraints_radians_degrees_250(ListBaseT<bConstraint> &lb)
 {
-  for (bConstraint &con : *lb) {
+  for (bConstraint &con : lb) {
     if (con.type == CONSTRAINT_TYPE_KINEMATIC) {
-      bKinematicConstraint *data = static_cast<bKinematicConstraint *>(con.data);
-      data->poleangle *= float(M_PI / 180.0);
+      bKinematicConstraint &data = *static_cast<bKinematicConstraint *>(con.data);
+      data.poleangle *= float(M_PI / 180.0);
     }
     else if (con.type == CONSTRAINT_TYPE_ROTLIMIT) {
-      bRotLimitConstraint *data = static_cast<bRotLimitConstraint *>(con.data);
+      bRotLimitConstraint &data = *static_cast<bRotLimitConstraint *>(con.data);
 
-      data->xmin *= float(M_PI / 180.0);
-      data->xmax *= float(M_PI / 180.0);
-      data->ymin *= float(M_PI / 180.0);
-      data->ymax *= float(M_PI / 180.0);
-      data->zmin *= float(M_PI / 180.0);
-      data->zmax *= float(M_PI / 180.0);
+      data.xmin *= float(M_PI / 180.0);
+      data.xmax *= float(M_PI / 180.0);
+      data.ymin *= float(M_PI / 180.0);
+      data.ymax *= float(M_PI / 180.0);
+      data.zmin *= float(M_PI / 180.0);
+      data.zmax *= float(M_PI / 180.0);
     }
   }
 }
 
-static void do_version_bone_roll_256(Bone *bone)
+static void do_version_bone_roll_256(Bone &bone)
 {
   float submat[3][3];
 
-  copy_m3_m4(submat, bone->arm_mat);
-  mat3_to_vec_roll(submat, nullptr, &bone->arm_roll);
+  copy_m3_m4(submat, bone.arm_mat);
+  mat3_to_vec_roll(submat, nullptr, &bone.arm_roll);
 
-  for (Bone &child : bone->childbase) {
-    do_version_bone_roll_256(&child);
+  for (Bone &child : bone.childbase) {
+    do_version_bone_roll_256(child);
   }
 }
 
@@ -559,29 +559,29 @@ static void do_version_bone_roll_256(Bone *bone)
  * for do_versions of pre-2.56.2 code (r35033), so later proxy nodes
  * can be generated consistently from ntree socket lists.
  */
-static bNodeSocket *do_versions_node_group_add_socket_2_56_2(bNodeTree *ngroup,
+static bNodeSocket &do_versions_node_group_add_socket_2_56_2(bNodeTree &ngroup,
                                                              const char *name,
                                                              int type,
                                                              int in_out)
 {
   //  bNodeSocketType *stype = ntreeGetSocketType(type);
-  bNodeSocket *gsock = MEM_new<bNodeSocket>("bNodeSocket");
+  bNodeSocket &gsock = *MEM_new<bNodeSocket>("bNodeSocket");
 
-  STRNCPY_UTF8(gsock->name, name);
-  gsock->type = eNodeSocketDatatype(type);
+  STRNCPY_UTF8(gsock.name, name);
+  gsock.type = eNodeSocketDatatype(type);
 
-  gsock->next = gsock->prev = nullptr;
-  gsock->link = nullptr;
+  gsock.next = gsock.prev = nullptr;
+  gsock.link = nullptr;
   /* assign new unique index */
-  gsock->own_index = ngroup->cur_index++;
-  gsock->limit = (in_out == SOCK_IN ? 0xFFF : 1);
+  gsock.own_index = ngroup.cur_index++;
+  gsock.limit = (in_out == SOCK_IN ? 0xFFF : 1);
 
   //  if (stype->value_structsize > 0)
   //      gsock->default_value = MEM_new_zeroed(stype->value_structsize, "default socket value");
 
-  BLI_addtail(in_out == SOCK_IN ? &ngroup->inputs_legacy : &ngroup->outputs_legacy, gsock);
+  BLI_addtail(in_out == SOCK_IN ? &ngroup.inputs_legacy : &ngroup.outputs_legacy, &gsock);
 
-  ngroup->tree_interface.tag_items_changed();
+  ngroup.tree_interface.tag_items_changed();
 
   return gsock;
 }
@@ -594,37 +594,37 @@ static bNodeSocket *do_versions_node_group_add_socket_2_56_2(bNodeTree *ngroup,
  *
  * Node compatibility code is gross ...
  */
-static void do_versions_socket_default_value_259(bNodeSocket *sock)
+static void do_versions_socket_default_value_259(bNodeSocket &sock)
 {
   bNodeSocketValueFloat *valfloat;
   bNodeSocketValueVector *valvector;
   bNodeSocketValueRGBA *valrgba;
 
-  if (sock->default_value) {
+  if (sock.default_value) {
     return;
   }
 
-  switch (sock->type) {
+  switch (sock.type) {
     case SOCK_FLOAT:
       valfloat = MEM_new<bNodeSocketValueFloat>("default socket value");
-      valfloat->value = sock->ns.vec[0];
-      valfloat->min = sock->ns.min;
-      valfloat->max = sock->ns.max;
+      valfloat->value = sock.ns.vec[0];
+      valfloat->min = sock.ns.min;
+      valfloat->max = sock.ns.max;
       valfloat->subtype = PROP_NONE;
-      sock->default_value = valfloat;
+      sock.default_value = valfloat;
       break;
     case SOCK_VECTOR:
       valvector = MEM_new<bNodeSocketValueVector>("default socket value");
-      copy_v3_v3(valvector->value, sock->ns.vec);
-      valvector->min = sock->ns.min;
-      valvector->max = sock->ns.max;
+      copy_v3_v3(valvector->value, sock.ns.vec);
+      valvector->min = sock.ns.min;
+      valvector->max = sock.ns.max;
       valvector->subtype = PROP_NONE;
-      sock->default_value = valvector;
+      sock.default_value = valvector;
       break;
     case SOCK_RGBA:
       valrgba = MEM_new<bNodeSocketValueRGBA>("default socket value");
-      copy_v4_v4(valrgba->value, sock->ns.vec);
-      sock->default_value = valrgba;
+      copy_v4_v4(valrgba->value, sock.ns.vec);
+      sock.default_value = valrgba;
       break;
     default:
       break;
@@ -665,7 +665,7 @@ static bool strip_set_pitch_cb(Strip *strip, void * /*user_data*/)
 }
 
 /* NOLINTNEXTLINE: readability-function-size */
-void blo_do_versions_250(FileData *fd, Library * /*lib*/, Main *bmain)
+void blo_do_versions_250(FileData *fd, const Library * /*lib*/, Main *bmain)
 {
   /* WATCH IT!!!: pointers from libdata have not been converted */
 
@@ -683,13 +683,13 @@ void blo_do_versions_250(FileData *fd, Library * /*lib*/, Main *bmain)
 
     for (Scene &scene : bmain->scenes) {
       if (scene.ed) {
-        seq::foreach_strip(&scene.ed->seqbase, strip_sound_proxy_update_cb, bmain);
+        seq::foreach_strip(scene.ed->seqbase, strip_sound_proxy_update_cb, bmain);
       }
     }
 
     for (bScreen &screen : bmain->screens) {
-      do_versions_windowmanager_2_50(&screen);
-      do_versions_gpencil_2_50(bmain, &screen);
+      do_versions_windowmanager_2_50(screen);
+      do_versions_gpencil_2_50(*bmain, screen);
     }
 
     /* shader, composite and texture node trees have id.name empty, put something in
@@ -710,13 +710,13 @@ void blo_do_versions_250(FileData *fd, Library * /*lib*/, Main *bmain)
 
       /* move to cameras */
       if (sce.r.mode & R_PANORAMA) {
-        for (Base &base : sce.base) {
+        for (const Base &base : sce.base) {
           Object *ob = static_cast<Object *>(
-              blo_do_versions_newlibadr(fd, &sce.id, ID_IS_LINKED(&sce), base.object));
+              blo_do_versions_newlibadr(*fd, &sce.id, ID_IS_LINKED(&sce), base.object));
           if (ob->type == OB_CAMERA && !ob->id.lib) {
-            Camera *cam = static_cast<Camera *>(
-                blo_do_versions_newlibadr(fd, &ob->id, ID_IS_LINKED(ob), ob->data));
-            cam->flag |= CAM_PANORAMA;
+            Camera &cam = *static_cast<Camera *>(
+                blo_do_versions_newlibadr(*fd, &ob->id, ID_IS_LINKED(ob), ob->data));
+            cam.flag |= CAM_PANORAMA;
           }
         }
 
@@ -809,19 +809,19 @@ void blo_do_versions_250(FileData *fd, Library * /*lib*/, Main *bmain)
     }
 
     for (Scene &sce : bmain->scenes) {
-      ToolSettings *ts = sce.toolsettings;
-      if (!int(ts->uv_selectmode) || ts->vgroup_weight == 0.0f) {
-        ts->selectmode = SCE_SELECT_VERTEX;
+      ToolSettings &ts = *sce.toolsettings;
+      if (!int(ts.uv_selectmode) || ts.vgroup_weight == 0.0f) {
+        ts.selectmode = SCE_SELECT_VERTEX;
 
         /* The auto-keying setting should be taken from the user-preferences
          * but the user-preferences version may not have correct flags set
          * (i.e. will result in blank box when enabled). */
-        ts->autokey_mode = U.autokey_mode;
-        if (ts->autokey_mode == 0) {
-          ts->autokey_mode = eAutokey_Mode(2); /* 'add/replace' but not on */
+        ts.autokey_mode = U.autokey_mode;
+        if (ts.autokey_mode == 0) {
+          ts.autokey_mode = eAutokey_Mode(2); /* 'add/replace' but not on */
         }
-        ts->uv_selectmode = UV_SELECT_VERT;
-        ts->vgroup_weight = 1.0f;
+        ts.uv_selectmode = UV_SELECT_VERT;
+        ts.vgroup_weight = 1.0f;
       }
     }
   }
@@ -846,7 +846,7 @@ void blo_do_versions_250(FileData *fd, Library * /*lib*/, Main *bmain)
     for (Object &ob : bmain->objects) {
       /* fluid-sim stuff */
       FluidsimModifierData *fluidmd = reinterpret_cast<FluidsimModifierData *>(
-          BKE_modifiers_findby_type(&ob, eModifierType_Fluidsim));
+          BKE_modifiers_findby_type(ob, eModifierType_Fluidsim));
       if (fluidmd) {
         fluidmd->fss->fmd = fluidmd;
       }
@@ -946,13 +946,13 @@ void blo_do_versions_250(FileData *fd, Library * /*lib*/, Main *bmain)
      * to the evaluated #Mesh, so here we ensure that the basis
      * shape key is always set in the mesh coordinates. */
     for (Mesh &me : bmain->meshes) {
-      Key *key = static_cast<Key *>(
-          blo_do_versions_newlibadr(fd, &me.id, ID_IS_LINKED(&me), me.key));
+      const Key *key = static_cast<Key *>(
+          blo_do_versions_newlibadr(*fd, &me.id, ID_IS_LINKED(&me), me.key));
       if (key && key->refkey) {
         data = static_cast<const float *>(key->refkey->data);
         tot = std::min(me.verts_num, key->refkey->totelem);
         MVert *verts = static_cast<MVert *>(
-            CustomData_get_layer_for_write(&me.vert_data, CD_MVERT, me.verts_num));
+            CustomData_get_layer_for_write(me.vert_data, CD_MVERT, me.verts_num));
         for (a = 0; a < tot; a++, data += 3) {
           copy_v3_v3(verts[a].co_legacy, data);
         }
@@ -960,8 +960,8 @@ void blo_do_versions_250(FileData *fd, Library * /*lib*/, Main *bmain)
     }
 
     for (Lattice &lt : bmain->lattices) {
-      Key *key = static_cast<Key *>(
-          blo_do_versions_newlibadr(fd, &lt.id, ID_IS_LINKED(&lt), lt.key));
+      const Key *key = static_cast<Key *>(
+          blo_do_versions_newlibadr(*fd, &lt.id, ID_IS_LINKED(&lt), lt.key));
       if (key && key->refkey) {
         data = static_cast<const float *>(key->refkey->data);
         tot = std::min(lt.pntsu * lt.pntsv * lt.pntsw, key->refkey->totelem);
@@ -973,8 +973,8 @@ void blo_do_versions_250(FileData *fd, Library * /*lib*/, Main *bmain)
     }
 
     for (Curve &cu : bmain->curves) {
-      Key *key = static_cast<Key *>(
-          blo_do_versions_newlibadr(fd, &cu.id, ID_IS_LINKED(&cu), cu.key));
+      const Key *key = static_cast<Key *>(
+          blo_do_versions_newlibadr(*fd, &cu.id, ID_IS_LINKED(&cu), cu.key));
       if (key && key->refkey) {
         data = static_cast<const float *>(key->refkey->data);
 
@@ -1051,9 +1051,9 @@ void blo_do_versions_250(FileData *fd, Library * /*lib*/, Main *bmain)
         for (ScrArea &area : screen.areabase) {
           for (SpaceLink &sl : area.spacedata) {
             if (sl.spacetype == SPACE_VIEW3D) {
-              View3D *v3d = reinterpret_cast<View3D *>(&sl);
-              if (v3d->drawtype == OB_MATERIAL) {
-                v3d->drawtype = OB_SOLID;
+              View3D &v3d = reinterpret_cast<View3D &>(sl);
+              if (v3d.drawtype == OB_MATERIAL) {
+                v3d.drawtype = OB_SOLID;
               }
             }
           }
@@ -1090,9 +1090,9 @@ void blo_do_versions_250(FileData *fd, Library * /*lib*/, Main *bmain)
 
         while (tex) {
           if (tex->coba) {
-            ColorBand *band = static_cast<ColorBand *>(tex->coba);
-            for (i = 0; i < band->tot; i++) {
-              CBData *data = band->data + i;
+            ColorBand &band = *static_cast<ColorBand *>(tex->coba);
+            for (i = 0; i < band.tot; i++) {
+              CBData *data = band.data + i;
               srgb_to_linearrgb_v3_v3(&data->r, &data->r);
             }
           }
@@ -1111,12 +1111,12 @@ void blo_do_versions_250(FileData *fd, Library * /*lib*/, Main *bmain)
 
     if (bmain->versionfile == 250 && bmain->subversionfile > 1) {
       for (Mesh &me : bmain->meshes) {
-        CustomData_free_layer_active(&me.fdata_legacy, CD_MDISPS);
+        CustomData_free_layer_active(me.fdata_legacy, CD_MDISPS);
       }
 
       for (Object &ob : bmain->objects) {
         MultiresModifierData *mmd = reinterpret_cast<MultiresModifierData *>(
-            BKE_modifiers_findby_type(&ob, eModifierType_Multires));
+            BKE_modifiers_findby_type(ob, eModifierType_Multires));
 
         if (mmd) {
           mmd->totlvl--;
@@ -1133,9 +1133,9 @@ void blo_do_versions_250(FileData *fd, Library * /*lib*/, Main *bmain)
     for (Object &ob : bmain->objects) {
       for (ModifierData &md : ob.modifiers) {
         if (md.type == eModifierType_Cloth) {
-          ClothModifierData *clmd = reinterpret_cast<ClothModifierData *>(&md);
-          if (clmd->sim_parms->velocity_smooth < 0.01f) {
-            clmd->sim_parms->velocity_smooth = 0.0f;
+          ClothModifierData &clmd = reinterpret_cast<ClothModifierData &>(md);
+          if (clmd.sim_parms->velocity_smooth < 0.01f) {
+            clmd.sim_parms->velocity_smooth = 0.0f;
           }
         }
       }
@@ -1161,8 +1161,8 @@ void blo_do_versions_250(FileData *fd, Library * /*lib*/, Main *bmain)
 
             for (ARegion &region : *regionbase) {
               if (region.regiontype == RGN_TYPE_PREVIEW) {
-                SpaceType *st = BKE_spacetype_from_id(SPACE_SEQ);
-                BKE_area_region_free(st, &region);
+                const SpaceType *st = BKE_spacetype_from_id(SPACE_SEQ);
+                BKE_area_region_free(st, region);
                 BLI_freelinkN(regionbase, &region);
                 break;
               }
@@ -1181,7 +1181,7 @@ void blo_do_versions_250(FileData *fd, Library * /*lib*/, Main *bmain)
           for (SpaceLink &sl : area.spacedata) {
             if (sl.spacetype == SPACE_SEQ) {
               ListBaseT<ARegion> *regionbase;
-              SpaceSeq *sseq = reinterpret_cast<SpaceSeq *>(&sl);
+              SpaceSeq &sseq = reinterpret_cast<SpaceSeq &>(sl);
 
               if (&sl == area.spacedata.first_) {
                 regionbase = &area.regionbase;
@@ -1190,11 +1190,11 @@ void blo_do_versions_250(FileData *fd, Library * /*lib*/, Main *bmain)
                 regionbase = &sl.regionbase;
               }
 
-              if (sseq->view == 0) {
-                sseq->view = SEQ_VIEW_SEQUENCE;
+              if (sseq.view == 0) {
+                sseq.view = SEQ_VIEW_SEQUENCE;
               }
-              if (sseq->mainb == 0) {
-                sseq->mainb = SEQ_DRAW_IMG_IMBUF;
+              if (sseq.mainb == 0) {
+                sseq.mainb = SEQ_DRAW_IMG_IMBUF;
               }
 
               ARegion *region_main = nullptr;
@@ -1204,8 +1204,8 @@ void blo_do_versions_250(FileData *fd, Library * /*lib*/, Main *bmain)
                   break;
                 }
               }
-              ARegion *region = BKE_area_region_new();
-              BLI_insertlinkbefore(regionbase, region_main, region);
+              ARegion &region = BKE_area_region_new();
+              BLI_insertlinkbefore(regionbase, region_main, &region);
               sequencer_init_preview_region(region);
             }
           }
@@ -1224,42 +1224,42 @@ void blo_do_versions_250(FileData *fd, Library * /*lib*/, Main *bmain)
        * performing initialization where appropriate
        */
       if (ob.pose && ob.data) {
-        bArmature *arm = static_cast<bArmature *>(
-            blo_do_versions_newlibadr(fd, &ob.id, ID_IS_LINKED(&ob), ob.data));
+        const bArmature *arm = static_cast<bArmature *>(
+            blo_do_versions_newlibadr(*fd, &ob.id, ID_IS_LINKED(&ob), ob.data));
         if (arm) { /* XXX: why does this fail in some cases? */
-          bAnimVizSettings *avs = &ob.pose->avs;
+          bAnimVizSettings &avs = ob.pose->avs;
 
           /* path settings --------------------- */
           /* ranges */
-          avs->path_bc = 10;
-          avs->path_ac = 10;
+          avs.path_bc = 10;
+          avs.path_ac = 10;
 
-          avs->path_sf = 1;
-          avs->path_ef = 250;
+          avs.path_sf = 1;
+          avs.path_ef = 250;
 
           /* flags */
           if (arm->pathflag & ARM_PATH_FNUMS) {
-            avs->path_viewflag |= MOTIONPATH_VIEW_FNUMS;
+            avs.path_viewflag |= MOTIONPATH_VIEW_FNUMS;
           }
           if (arm->pathflag & ARM_PATH_KFRAS) {
-            avs->path_viewflag |= MOTIONPATH_VIEW_KFRAS;
+            avs.path_viewflag |= MOTIONPATH_VIEW_KFRAS;
           }
           if (arm->pathflag & ARM_PATH_KFNOS) {
-            avs->path_viewflag |= MOTIONPATH_VIEW_KFNOS;
+            avs.path_viewflag |= MOTIONPATH_VIEW_KFNOS;
           }
 
           /* bake flags */
           if (arm->pathflag & ARM_PATH_HEADS) {
-            avs->path_bakeflag |= MOTIONPATH_BAKE_HEADS;
+            avs.path_bakeflag |= MOTIONPATH_BAKE_HEADS;
           }
 
           /* type */
           if (arm->pathflag & ARM_PATH_ACFRA) {
-            avs->path_type = MOTIONPATH_TYPE_ACFRA;
+            avs.path_type = MOTIONPATH_TYPE_ACFRA;
           }
 
           /* stepsize */
-          avs->path_step = 1;
+          avs.path_step = 1;
         }
         else {
           bke::animviz::settings_init(&ob.pose->avs);
@@ -1269,8 +1269,8 @@ void blo_do_versions_250(FileData *fd, Library * /*lib*/, Main *bmain)
 
     /* brush texture changes */
     for (Brush &brush : bmain->brushes) {
-      BKE_texture_mtex_default(&brush.mtex);
-      BKE_texture_mtex_default(&brush.mask_mtex);
+      BKE_texture_mtex_default(brush.mtex);
+      BKE_texture_mtex_default(brush.mask_mtex);
     }
   }
 
@@ -1279,7 +1279,7 @@ void blo_do_versions_250(FileData *fd, Library * /*lib*/, Main *bmain)
      * increase subversion again, otherwise it will not be correct */
     /* convert degrees to radians for internal use */
     for (Object &ob : bmain->objects) {
-      do_version_constraints_radians_degrees_250(&ob.constraints);
+      do_version_constraints_radians_degrees_250(ob.constraints);
 
       if (ob.pose) {
         for (bPoseChannel &pchan : ob.pose->chanbase) {
@@ -1290,7 +1290,7 @@ void blo_do_versions_250(FileData *fd, Library * /*lib*/, Main *bmain)
           pchan.limitmax[1] *= float(M_PI / 180.0);
           pchan.limitmax[2] *= float(M_PI / 180.0);
 
-          do_version_constraints_radians_degrees_250(&pchan.constraints);
+          do_version_constraints_radians_degrees_250(pchan.constraints);
         }
       }
     }
@@ -1339,17 +1339,17 @@ void blo_do_versions_250(FileData *fd, Library * /*lib*/, Main *bmain)
         sce.r.ffcodecdata.audio_codec = 0x0; /* `CODEC_ID_NONE` */
       }
       if (sce.ed) {
-        seq::foreach_strip(&sce.ed->seqbase, strip_set_volume_cb, nullptr);
+        seq::foreach_strip(sce.ed->seqbase, strip_set_volume_cb, nullptr);
       }
     }
 
     /* particle brush strength factor was changed from int to float */
     for (Scene &sce : bmain->scenes) {
-      ParticleEditSettings *pset = &sce.toolsettings->particle;
+      ParticleEditSettings &pset = sce.toolsettings->particle;
       int a;
 
-      for (a = 0; a < ARRAY_SIZE(pset->brush); a++) {
-        pset->brush[a].strength /= 100.0f;
+      for (a = 0; a < ARRAY_SIZE(pset.brush); a++) {
+        pset.brush[a].strength /= 100.0f;
       }
     }
 
@@ -1370,7 +1370,7 @@ void blo_do_versions_250(FileData *fd, Library * /*lib*/, Main *bmain)
 
               for (ARegion &region_preview : *regionbase) {
                 if (region_preview.regiontype == RGN_TYPE_PREVIEW) {
-                  sequencer_init_preview_region(&region_preview);
+                  sequencer_init_preview_region(region_preview);
                   break;
                 }
               }
@@ -1390,8 +1390,8 @@ void blo_do_versions_250(FileData *fd, Library * /*lib*/, Main *bmain)
       for (ScrArea &area : screen.areabase) {
         for (SpaceLink &sl : area.spacedata) {
           if (sl.spacetype == SPACE_VIEW3D) {
-            View3D *v3d = reinterpret_cast<View3D *>(&sl);
-            v3d->flag2 &= ~V3D_HIDE_OVERLAYS;
+            View3D &v3d = reinterpret_cast<View3D &>(sl);
+            v3d.flag2 &= ~V3D_HIDE_OVERLAYS;
           }
         }
       }
@@ -1409,9 +1409,9 @@ void blo_do_versions_250(FileData *fd, Library * /*lib*/, Main *bmain)
     for (Object &ob : bmain->objects) {
       for (ModifierData &md : ob.modifiers) {
         if (md.type == eModifierType_Fluidsim) {
-          FluidsimModifierData *fmd = reinterpret_cast<FluidsimModifierData *>(&md);
-          fmd->fss->flag |= OB_FLUIDSIM_ACTIVE;
-          fmd->fss->flag |= OB_FLUIDSIM_OVERRIDE_TIME;
+          FluidsimModifierData &fmd = reinterpret_cast<FluidsimModifierData &>(md);
+          fmd.fss->flag |= OB_FLUIDSIM_ACTIVE;
+          fmd.fss->flag |= OB_FLUIDSIM_OVERRIDE_TIME;
         }
       }
     }
@@ -1424,10 +1424,10 @@ void blo_do_versions_250(FileData *fd, Library * /*lib*/, Main *bmain)
         while (node) {
           if (node->type_legacy == CMP_NODE_COLORBALANCE) {
             if (version_node_ensure_storage_or_invalidate(*node)) {
-              NodeColorBalance *n = static_cast<NodeColorBalance *>(node->storage);
-              n->lift[0] += 1.0f;
-              n->lift[1] += 1.0f;
-              n->lift[2] += 1.0f;
+              NodeColorBalance &n = *static_cast<NodeColorBalance *>(node->storage);
+              n.lift[0] += 1.0f;
+              n.lift[1] += 1.0f;
+              n.lift[2] += 1.0f;
             }
           }
           node = node->next;
@@ -1441,10 +1441,10 @@ void blo_do_versions_250(FileData *fd, Library * /*lib*/, Main *bmain)
       while (node) {
         if (node->type_legacy == CMP_NODE_COLORBALANCE) {
           if (version_node_ensure_storage_or_invalidate(*node)) {
-            NodeColorBalance *n = static_cast<NodeColorBalance *>(node->storage);
-            n->lift[0] += 1.0f;
-            n->lift[1] += 1.0f;
-            n->lift[2] += 1.0f;
+            NodeColorBalance &n = *static_cast<NodeColorBalance *>(node->storage);
+            n.lift[0] += 1.0f;
+            n.lift[1] += 1.0f;
+            n.lift[2] += 1.0f;
           }
         }
 
@@ -1456,7 +1456,7 @@ void blo_do_versions_250(FileData *fd, Library * /*lib*/, Main *bmain)
   /* old-track -> constraints (this time we're really doing it!) */
   if (!MAIN_VERSION_FILE_ATLEAST(bmain, 252, 2)) {
     for (Object &ob : bmain->objects) {
-      blo_do_version_old_trackto_to_constraints(&ob);
+      blo_do_version_old_trackto_to_constraints(ob);
     }
   }
 
@@ -1466,8 +1466,8 @@ void blo_do_versions_250(FileData *fd, Library * /*lib*/, Main *bmain)
       for (ScrArea &area : screen.areabase) {
         for (SpaceLink &sl : area.spacedata) {
           if (sl.spacetype == SPACE_IMAGE) {
-            SpaceImage *sima = reinterpret_cast<SpaceImage *>(&sl);
-            BKE_scopes_new(&sima->scopes);
+            SpaceImage &sima = reinterpret_cast<SpaceImage &>(sl);
+            BKE_scopes_new(sima.scopes);
           }
         }
       }
@@ -1479,7 +1479,7 @@ void blo_do_versions_250(FileData *fd, Library * /*lib*/, Main *bmain)
       for (ScrArea &area : screen.areabase) {
         for (SpaceLink &sl : area.spacedata) {
           if (sl.spacetype == SPACE_NODE) {
-            SpaceNode *snode = reinterpret_cast<SpaceNode *>(&sl);
+            SpaceNode &snode = reinterpret_cast<SpaceNode &>(sl);
             ListBaseT<ARegion> *regionbase;
 
             if (&sl == area.spacedata.first_) {
@@ -1489,8 +1489,8 @@ void blo_do_versions_250(FileData *fd, Library * /*lib*/, Main *bmain)
               regionbase = &sl.regionbase;
             }
 
-            snode->v2d.minzoom = std::min(snode->v2d.minzoom, 0.09f);
-            snode->v2d.maxzoom = std::max(snode->v2d.maxzoom, 2.31f);
+            snode.v2d.minzoom = std::min(snode.v2d.minzoom, 0.09f);
+            snode.v2d.maxzoom = std::max(snode.v2d.maxzoom, 2.31f);
 
             for (ARegion &region : *regionbase) {
               if (region.regiontype == RGN_TYPE_WINDOW) {
@@ -1503,31 +1503,32 @@ void blo_do_versions_250(FileData *fd, Library * /*lib*/, Main *bmain)
       }
     }
 
-    do_version_mdef_250(bmain);
+    do_version_mdef_250(*bmain);
 
     /* parent type to modifier */
     for (Object &ob : bmain->objects) {
       if (ob.parent) {
-        Object *parent = static_cast<Object *>(
-            blo_do_versions_newlibadr(fd, &ob.id, ID_IS_LINKED(&ob), ob.parent));
+        const Object *parent = static_cast<Object *>(
+            blo_do_versions_newlibadr(*fd, &ob.id, ID_IS_LINKED(&ob), ob.parent));
         if (parent) { /* parent may not be in group */
           constexpr eObject_Partype PARCURVE = eObject_Partype(1);
           if (parent->type == OB_ARMATURE && ob.partype == PARSKEL) {
             ArmatureModifierData *amd;
-            bArmature *arm = static_cast<bArmature *>(
-                blo_do_versions_newlibadr(fd, &parent->id, ID_IS_LINKED(parent), parent->data));
+            const bArmature &arm = *static_cast<bArmature *>(
+                blo_do_versions_newlibadr(*fd, &parent->id, ID_IS_LINKED(parent), parent->data));
 
             amd = reinterpret_cast<ArmatureModifierData *>(
-                BKE_modifier_new(eModifierType_Armature));
+                &BKE_modifier_new(eModifierType_Armature));
             amd->object = ob.parent;
             BLI_addtail((&ob.modifiers), amd);
-            amd->deformflag = arm->deformflag;
+            amd->deformflag = arm.deformflag;
             ob.partype = PAROBJECT;
           }
           else if (parent->type == OB_LATTICE && ob.partype == PARSKEL) {
             LatticeModifierData *lmd;
 
-            lmd = reinterpret_cast<LatticeModifierData *>(BKE_modifier_new(eModifierType_Lattice));
+            lmd = reinterpret_cast<LatticeModifierData *>(
+                &BKE_modifier_new(eModifierType_Lattice));
             lmd->object = ob.parent;
             BLI_addtail((&ob.modifiers), lmd);
             ob.partype = PAROBJECT;
@@ -1535,7 +1536,7 @@ void blo_do_versions_250(FileData *fd, Library * /*lib*/, Main *bmain)
           else if (parent->type == OB_CURVES_LEGACY && ob.partype == PARCURVE) {
             CurveModifierData *cmd;
 
-            cmd = reinterpret_cast<CurveModifierData *>(BKE_modifier_new(eModifierType_Curve));
+            cmd = reinterpret_cast<CurveModifierData *>(&BKE_modifier_new(eModifierType_Curve));
             cmd->object = ob.parent;
             BLI_addtail((&ob.modifiers), cmd);
             ob.partype = PAROBJECT;
@@ -1569,7 +1570,7 @@ void blo_do_versions_250(FileData *fd, Library * /*lib*/, Main *bmain)
 
     for (Scene &scene : bmain->scenes) {
       if (scene.ed) {
-        seq::foreach_strip(&scene.ed->seqbase, strip_set_sat_cb, nullptr);
+        seq::foreach_strip(scene.ed->seqbase, strip_set_sat_cb, nullptr);
       }
     }
 
@@ -1673,34 +1674,34 @@ void blo_do_versions_250(FileData *fd, Library * /*lib*/, Main *bmain)
     for (Object &ob : bmain->objects) {
       for (ModifierData &md : ob.modifiers) {
         if (md.type == eModifierType_Fluid) {
-          FluidModifierData *fmd = reinterpret_cast<FluidModifierData *>(&md);
+          FluidModifierData &fmd = reinterpret_cast<FluidModifierData &>(md);
 
-          if ((fmd->type & MOD_FLUID_TYPE_DOMAIN) && fmd->domain) {
-            fmd->domain->vorticity = 2.0f;
-            fmd->domain->time_scale = 1.0f;
+          if ((fmd.type & MOD_FLUID_TYPE_DOMAIN) && fmd.domain) {
+            fmd.domain->vorticity = 2.0f;
+            fmd.domain->time_scale = 1.0f;
 
-            if (!(fmd->domain->flags & (1 << 4))) {
+            if (!(fmd.domain->flags & (1 << 4))) {
               continue;
             }
 
             /* delete old MOD_SMOKE_INITVELOCITY flag */
-            fmd->domain->flags &= ~eFluidDomain_Flags(1 << 4);
+            fmd.domain->flags &= ~eFluidDomain_Flags(1 << 4);
 
             /* for now just add it to all flow objects in the scene */
             for (Object &ob2 : bmain->objects) {
               for (ModifierData &md2 : ob2.modifiers) {
                 if (md2.type == eModifierType_Fluid) {
-                  FluidModifierData *fmd2 = reinterpret_cast<FluidModifierData *>(&md2);
+                  FluidModifierData &fmd2 = reinterpret_cast<FluidModifierData &>(md2);
 
-                  if ((fmd2->type & MOD_FLUID_TYPE_FLOW) && fmd2->flow) {
-                    fmd2->flow->flags |= FLUID_FLOW_INITVELOCITY;
+                  if ((fmd2.type & MOD_FLUID_TYPE_FLOW) && fmd2.flow) {
+                    fmd2.flow->flags |= FLUID_FLOW_INITVELOCITY;
                   }
                 }
               }
             }
           }
-          else if ((fmd->type & MOD_FLUID_TYPE_FLOW) && fmd->flow) {
-            fmd->flow->vel_multi = 1.0f;
+          else if ((fmd.type & MOD_FLUID_TYPE_FLOW) && fmd.flow) {
+            fmd.flow->vel_multi = 1.0f;
           }
         }
       }
@@ -1727,9 +1728,9 @@ void blo_do_versions_250(FileData *fd, Library * /*lib*/, Main *bmain)
       for (ScrArea &area : screen.areabase) {
         for (SpaceLink &sl : area.spacedata) {
           if (sl.spacetype == SPACE_INFO) {
-            SpaceInfo *sinfo = reinterpret_cast<SpaceInfo *>(&sl);
+            SpaceInfo &sinfo = reinterpret_cast<SpaceInfo &>(sl);
 
-            sinfo->rpt_mask = INFO_RPT_OP;
+            sinfo.rpt_mask = INFO_RPT_OP;
 
             for (ARegion &region : area.regionbase) {
               if (region.regiontype == RGN_TYPE_WINDOW) {
@@ -1753,9 +1754,9 @@ void blo_do_versions_250(FileData *fd, Library * /*lib*/, Main *bmain)
     for (Object &ob : bmain->objects) {
       for (ModifierData &md : ob.modifiers) {
         if (md.type == eModifierType_Ocean) {
-          OceanModifierData *omd = reinterpret_cast<OceanModifierData *>(&md);
-          omd->resolution = 7;
-          omd->oceancache = nullptr;
+          OceanModifierData &omd = reinterpret_cast<OceanModifierData &>(md);
+          omd.resolution = 7;
+          omd.oceancache = nullptr;
         }
       }
     }
@@ -1770,9 +1771,9 @@ void blo_do_versions_250(FileData *fd, Library * /*lib*/, Main *bmain)
       while (area) {
         for (SpaceLink &sl : area->spacedata) {
           if (sl.spacetype == SPACE_IMAGE) {
-            SpaceImage *sima = reinterpret_cast<SpaceImage *>(&sl);
-            if (sima->sample_line_hist.height == 0) {
-              sima->sample_line_hist.height = 100;
+            SpaceImage &sima = reinterpret_cast<SpaceImage &>(sl);
+            if (sima.sample_line_hist.height == 0) {
+              sima.sample_line_hist.height = 100;
             }
           }
         }
@@ -1797,7 +1798,7 @@ void blo_do_versions_250(FileData *fd, Library * /*lib*/, Main *bmain)
     /* fix for bones that didn't have arm_roll before */
     for (bArmature &arm : bmain->armatures) {
       for (Bone &bone : arm.bonebase) {
-        do_version_bone_roll_256(&bone);
+        do_version_bone_roll_256(bone);
       }
     }
 
@@ -1808,7 +1809,7 @@ void blo_do_versions_250(FileData *fd, Library * /*lib*/, Main *bmain)
         unit_qt(ob.dquat);
       }
       if (is_zero_v3(ob.drotAxis) && ob.drotAngle == 0.0f) {
-        unit_axis_angle(ob.drotAxis, &ob.drotAngle);
+        unit_axis_angle(ob.drotAxis, ob.drotAngle);
       }
     }
   }
@@ -1821,13 +1822,13 @@ void blo_do_versions_250(FileData *fd, Library * /*lib*/, Main *bmain)
       /* this adds copies and links from all unlinked internal sockets to group inputs/outputs. */
 
       /* first make sure the own_index for new sockets is valid */
-      for (bNode &node : ntree.nodes) {
-        for (bNodeSocket &sock : node.inputs) {
+      for (const bNode &node : ntree.nodes) {
+        for (const bNodeSocket &sock : node.inputs) {
           if (sock.own_index >= ntree.cur_index) {
             ntree.cur_index = sock.own_index + 1;
           }
         }
-        for (bNodeSocket &sock : node.outputs) {
+        for (const bNodeSocket &sock : node.outputs) {
           if (sock.own_index >= ntree.cur_index) {
             ntree.cur_index = sock.own_index + 1;
           }
@@ -1839,50 +1840,50 @@ void blo_do_versions_250(FileData *fd, Library * /*lib*/, Main *bmain)
         for (bNodeSocket &sock : node.inputs) {
           if (!sock.link && !((sock.flag & (SOCK_HIDDEN | SOCK_UNAVAIL)) != 0)) {
 
-            bNodeSocket *gsock = do_versions_node_group_add_socket_2_56_2(
-                &ntree, sock.name, sock.type, SOCK_IN);
+            bNodeSocket &gsock = do_versions_node_group_add_socket_2_56_2(
+                ntree, sock.name, sock.type, SOCK_IN);
 
             /* initialize the default socket value */
-            copy_v4_v4(gsock->ns.vec, sock.ns.vec);
+            copy_v4_v4(gsock.ns.vec, sock.ns.vec);
 
             /* XXX node_add_link does not work with incomplete (node==nullptr) links any longer,
              * have to create these directly here.
              * These links are updated again in subsequent do_version!
              */
-            bNodeLink *link = MEM_new<bNodeLink>("link");
-            BLI_addtail(&ntree.links, link);
-            link->fromnode = nullptr;
-            link->fromsock = gsock;
-            link->tonode = &node;
-            link->tosock = &sock;
-            BKE_ntree_update_tag_link_added(&ntree, link);
+            bNodeLink &link = *MEM_new<bNodeLink>("link");
+            BLI_addtail(&ntree.links, &link);
+            link.fromnode = nullptr;
+            link.fromsock = &gsock;
+            link.tonode = &node;
+            link.tosock = &sock;
+            BKE_ntree_update_tag_link_added(ntree, link);
 
-            sock.link = link;
+            sock.link = &link;
           }
         }
         for (bNodeSocket &sock : node.outputs) {
           if (bke::node_count_socket_links(ntree, sock) == 0 &&
               !((sock.flag & (SOCK_HIDDEN | SOCK_UNAVAIL)) != 0))
           {
-            bNodeSocket *gsock = do_versions_node_group_add_socket_2_56_2(
-                &ntree, sock.name, sock.type, SOCK_OUT);
+            bNodeSocket &gsock = do_versions_node_group_add_socket_2_56_2(
+                ntree, sock.name, sock.type, SOCK_OUT);
 
             /* initialize the default socket value */
-            copy_v4_v4(gsock->ns.vec, sock.ns.vec);
+            copy_v4_v4(gsock.ns.vec, sock.ns.vec);
 
             /* XXX node_add_link does not work with incomplete (node==nullptr) links any longer,
              * have to create these directly here.
              * These links are updated again in subsequent do_version!
              */
-            bNodeLink *link = MEM_new<bNodeLink>("link");
-            BLI_addtail(&ntree.links, link);
-            link->fromnode = &node;
-            link->fromsock = &sock;
-            link->tonode = nullptr;
-            link->tosock = gsock;
-            BKE_ntree_update_tag_link_added(&ntree, link);
+            bNodeLink &link = *MEM_new<bNodeLink>("link");
+            BLI_addtail(&ntree.links, &link);
+            link.fromnode = &node;
+            link.fromsock = &sock;
+            link.tonode = nullptr;
+            link.tosock = &gsock;
+            BKE_ntree_update_tag_link_added(ntree, link);
 
-            gsock->link = link;
+            gsock.link = &link;
           }
         }
       }
@@ -1914,10 +1915,10 @@ void blo_do_versions_250(FileData *fd, Library * /*lib*/, Main *bmain)
     for (Object &ob : bmain->objects) {
       for (ModifierData &md : ob.modifiers) {
         if (md.type == eModifierType_Solidify) {
-          SolidifyModifierData *smd = reinterpret_cast<SolidifyModifierData *>(&md);
-          if (smd->flag & MOD_SOLIDIFY_RIM_MATERIAL) {
-            smd->mat_ofs_rim = 1;
-            smd->flag &= ~MOD_SOLIDIFY_RIM_MATERIAL;
+          SolidifyModifierData &smd = reinterpret_cast<SolidifyModifierData &>(md);
+          if (smd.flag & MOD_SOLIDIFY_RIM_MATERIAL) {
+            smd.mat_ofs_rim = 1;
+            smd.flag &= ~MOD_SOLIDIFY_RIM_MATERIAL;
           }
         }
       }
@@ -1945,9 +1946,9 @@ void blo_do_versions_250(FileData *fd, Library * /*lib*/, Main *bmain)
         for (bNode &node : scene.nodetree->nodes) {
           if (node.type_legacy == CMP_NODE_BLUR) {
             if (version_node_ensure_storage_or_invalidate(node)) {
-              NodeBlurData *nbd = static_cast<NodeBlurData *>(node.storage);
-              nbd->percentx *= 100.0f;
-              nbd->percenty *= 100.0f;
+              NodeBlurData &nbd = *static_cast<NodeBlurData *>(node.storage);
+              nbd.percentx *= 100.0f;
+              nbd.percenty *= 100.0f;
             }
           }
         }
@@ -1963,17 +1964,17 @@ void blo_do_versions_250(FileData *fd, Library * /*lib*/, Main *bmain)
     for (bScreen &screen : bmain->screens) {
       /* add regions */
       for (ScrArea &area : screen.areabase) {
-        SpaceLink *sl_first = area.spacedata.first();
-        if (sl_first->spacetype == SPACE_IMAGE) {
+        const SpaceLink &sl_first = *area.spacedata.first();
+        if (sl_first.spacetype == SPACE_IMAGE) {
           for (ARegion &region : area.regionbase) {
             if (region.regiontype == RGN_TYPE_WINDOW) {
-              View2D *v2d = &region.v2d;
-              v2d->minzoom = v2d->maxzoom = 0;
-              v2d->scroll = {};
-              v2d->keeptot = {};
-              v2d->keepzoom = {};
-              v2d->keepofs = {};
-              v2d->align = {};
+              View2D &v2d = region.v2d;
+              v2d.minzoom = v2d.maxzoom = 0;
+              v2d.scroll = {};
+              v2d.keeptot = {};
+              v2d.keepzoom = {};
+              v2d.keepofs = {};
+              v2d.align = {};
             }
           }
         }
@@ -1982,13 +1983,13 @@ void blo_do_versions_250(FileData *fd, Library * /*lib*/, Main *bmain)
           if (sl.spacetype == SPACE_IMAGE) {
             for (ARegion &region : sl.regionbase) {
               if (region.regiontype == RGN_TYPE_WINDOW) {
-                View2D *v2d = &region.v2d;
-                v2d->minzoom = v2d->maxzoom = 0;
-                v2d->scroll = {};
-                v2d->keeptot = {};
-                v2d->keepzoom = {};
-                v2d->keepofs = {};
-                v2d->align = {};
+                View2D &v2d = region.v2d;
+                v2d.minzoom = v2d.maxzoom = 0;
+                v2d.scroll = {};
+                v2d.keeptot = {};
+                v2d.keepzoom = {};
+                v2d.keepofs = {};
+                v2d.align = {};
               }
             }
           }
@@ -2007,15 +2008,15 @@ void blo_do_versions_250(FileData *fd, Library * /*lib*/, Main *bmain)
       scene.r.ffcodecdata.audio_channels = eFFMpegAudioChannels(2);
       scene.audio.volume = 1.0f;
       if (scene.ed) {
-        seq::foreach_strip(&scene.ed->seqbase, strip_set_pitch_cb, nullptr);
+        seq::foreach_strip(scene.ed->seqbase, strip_set_pitch_cb, nullptr);
       }
     }
 
     for (bScreen &screen : bmain->screens) {
       /* add regions */
       for (ScrArea &area : screen.areabase) {
-        SpaceLink *sl_first = area.spacedata.first();
-        if (sl_first->spacetype == SPACE_SEQ) {
+        const SpaceLink &sl_first = *area.spacedata.first();
+        if (sl_first.spacetype == SPACE_SEQ) {
           for (ARegion &region : area.regionbase) {
             if (region.regiontype == RGN_TYPE_WINDOW) {
               if (region.v2d.min[1] == 4.0f) {
@@ -2076,24 +2077,24 @@ void blo_do_versions_250(FileData *fd, Library * /*lib*/, Main *bmain)
   if (!MAIN_VERSION_FILE_ATLEAST(bmain, 259, 2)) {
     {
       /* Convert default socket values from bNodeStack */
-      FOREACH_NODETREE_BEGIN (bmain, ntree, id) {
+      FOREACH_NODETREE_BEGIN (*bmain, ntree, id) {
         for (bNode &node : ntree->nodes) {
           for (bNodeSocket &sock : node.inputs) {
-            do_versions_socket_default_value_259(&sock);
+            do_versions_socket_default_value_259(sock);
           }
           for (bNodeSocket &sock : node.outputs) {
-            do_versions_socket_default_value_259(&sock);
+            do_versions_socket_default_value_259(sock);
           }
         }
 
         for (bNodeSocket &sock : ntree->inputs_legacy) {
-          do_versions_socket_default_value_259(&sock);
+          do_versions_socket_default_value_259(sock);
         }
         for (bNodeSocket &sock : ntree->outputs_legacy) {
-          do_versions_socket_default_value_259(&sock);
+          do_versions_socket_default_value_259(sock);
         }
 
-        BKE_ntree_update_tag_all(ntree);
+        BKE_ntree_update_tag_all(*ntree);
       }
       FOREACH_NODETREE_END;
     }

@@ -12,7 +12,7 @@ namespace blender {
 
 struct GPUMatrixState;
 
-GPUMatrixState *GPU_matrix_state_create();
-void GPU_matrix_state_discard(GPUMatrixState *state);
+GPUMatrixState &GPU_matrix_state_create();
+void GPU_matrix_state_discard(const GPUMatrixState *state);
 
 }  // namespace blender

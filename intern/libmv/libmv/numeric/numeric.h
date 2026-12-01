@@ -148,7 +148,10 @@ using Eigen::Matrix;
 //   A = U * diag(s) * VT
 //
 template <typename TMat, typename TVec>
-inline void SVD(TMat* /*A*/, Vec* /*s*/, Mat* /*U*/, Mat* /*VT*/) {
+inline void SVD(const TMat* /*A*/,
+                const Vec* /*s*/,
+                const Mat* /*U*/,
+                const Mat* /*VT*/) {
   assert(0);
 }
 
@@ -157,11 +160,11 @@ inline void SVD(TMat* /*A*/, Vec* /*s*/, Mat* /*U*/, Mat* /*VT*/) {
 // Destroys A and resizes x if necessary.
 // TODO(maclean): Take the SVD of the transpose instead of this zero padding.
 template <typename TMat, typename TVec>
-double Nullspace(TMat* A, TVec* nullspace) {
-  Eigen::JacobiSVD<TMat> svd(*A, Eigen::ComputeFullV);
-  (*nullspace) = svd.matrixV().col(A->cols() - 1);
-  if (A->rows() >= A->cols()) {
-    return svd.singularValues()(A->cols() - 1);
+double Nullspace(TMat& A, TVec& nullspace) {
+  Eigen::JacobiSVD<TMat> svd(A, Eigen::ComputeFullV);
+  (nullspace) = svd.matrixV().col(A.cols() - 1);
+  if (A.rows() >= A.cols()) {
+    return svd.singularValues()(A.cols() - 1);
   } else {
     return 0.0;
   }
@@ -173,12 +176,12 @@ double Nullspace(TMat* A, TVec* nullspace) {
 // the singular value corresponding to the solution x1.  Destroys A and resizes
 // x if necessary.
 template <typename TMat, typename TVec1, typename TVec2>
-double Nullspace2(TMat* A, TVec1* x1, TVec2* x2) {
-  Eigen::JacobiSVD<TMat> svd(*A, Eigen::ComputeFullV);
-  *x1 = svd.matrixV().col(A->cols() - 1);
-  *x2 = svd.matrixV().col(A->cols() - 2);
-  if (A->rows() >= A->cols()) {
-    return svd.singularValues()(A->cols() - 1);
+double Nullspace2(TMat& A, TVec1& x1, TVec2& x2) {
+  Eigen::JacobiSVD<TMat> svd(A, Eigen::ComputeFullV);
+  x1 = svd.matrixV().col(A.cols() - 1);
+  x2 = svd.matrixV().col(A.cols() - 2);
+  if (A.rows() >= A.cols()) {
+    return svd.singularValues()(A.cols() - 1);
   } else {
     return 0.0;
   }
@@ -186,8 +189,8 @@ double Nullspace2(TMat* A, TVec1* x1, TVec2* x2) {
 
 // In place transpose for square matrices.
 template <class TA>
-inline void TransposeInPlace(TA* A) {
-  *A = A->transpose().eval();
+inline void TransposeInPlace(TA& A) {
+  A = A.transpose().eval();
 }
 
 template <typename TVec>
@@ -222,18 +225,18 @@ inline double DistanceLInfinity(const TVec& x, const TVec& y) {
 // Normalize a vector with the L1 norm, and return the norm before it was
 // normalized.
 template <typename TVec>
-inline double NormalizeL1(TVec* x) {
-  double norm = NormL1(*x);
-  *x /= norm;
+inline double NormalizeL1(TVec& x) {
+  double norm = NormL1(x);
+  x /= norm;
   return norm;
 }
 
 // Normalize a vector with the L2 norm, and return the norm before it was
 // normalized.
 template <typename TVec>
-inline double NormalizeL2(TVec* x) {
-  double norm = NormL2(*x);
-  *x /= norm;
+inline double NormalizeL2(TVec& x) {
+  double norm = NormL2(x);
+  x /= norm;
   return norm;
 }
 
@@ -288,8 +291,8 @@ inline Vec3 CrossProduct(const Vec3& x, const Vec3& y) {
 Mat3 CrossProductMatrix(const Vec3& x);
 
 void MeanAndVarianceAlongRows(const Mat& A,
-                              Vec* mean_pointer,
-                              Vec* variance_pointer);
+                              Vec& mean_pointer,
+                              Vec& variance_pointer);
 
 #if defined(_WIN32) && !defined(__clang__)
 // TODO(bomboze): un-#if this for both platforms once tested under Windows
@@ -414,23 +417,23 @@ Eigen::Matrix<T, COLS, ROWS> VStack(
 #  undef ROWS
 #endif  // _WIN32
 
-void HorizontalStack(const Mat& left, const Mat& right, Mat* stacked);
+void HorizontalStack(const Mat& left, const Mat& right, Mat& stacked);
 
 template <typename TTop, typename TBot, typename TStacked>
-void VerticalStack(const TTop& top, const TBot& bottom, TStacked* stacked) {
+void VerticalStack(const TTop& top, const TBot& bottom, TStacked& stacked) {
   assert(top.cols() == bottom.cols());
   int n1 = top.rows();
   int n2 = bottom.rows();
   int m = top.cols();
 
-  stacked->resize(n1 + n2, m);
-  stacked->block(0, 0, n1, m) = top;
-  stacked->block(n1, 0, n2, m) = bottom;
+  stacked.resize(n1 + n2, m);
+  stacked.block(0, 0, n1, m) = top;
+  stacked.block(n1, 0, n2, m) = bottom;
 }
 
-void MatrixColumn(const Mat& A, int i, Vec2* v);
-void MatrixColumn(const Mat& A, int i, Vec3* v);
-void MatrixColumn(const Mat& A, int i, Vec4* v);
+void MatrixColumn(const Mat& A, int i, Vec2& v);
+void MatrixColumn(const Mat& A, int i, Vec3& v);
+void MatrixColumn(const Mat& A, int i, Vec4& v);
 
 template <typename TMat, typename TCols>
 TMat ExtractColumns(const TMat& A, const TCols& columns) {
@@ -442,12 +445,12 @@ TMat ExtractColumns(const TMat& A, const TCols& columns) {
 }
 
 template <typename TMat, typename TDest>
-void reshape(const TMat& a, int rows, int cols, TDest* b) {
+void reshape(const TMat& a, int rows, int cols, TDest& b) {
   assert(a.rows() * a.cols() == rows * cols);
-  b->resize(rows, cols);
+  b.resize(rows, cols);
   for (int i = 0; i < rows; i++) {
     for (int j = 0; j < cols; j++) {
-      (*b)(i, j) = a[cols * i + j];
+      (b)(i, j) = a[cols * i + j];
     }
   }
 }

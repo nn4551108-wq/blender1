@@ -87,15 +87,15 @@ enum descriptor {
 void logImageSetVerbose(int verbosity);
 int logImageIsCineon(const void *buffer, unsigned int size);
 LogImageFile *logImageOpenFromMemory(const unsigned char *buffer, unsigned int size);
-void logImageGetSize(const LogImageFile *logImage, int *width, int *height, int *depth);
+void logImageGetSize(const LogImageFile &logImage, int &width, int &height, int &depth);
 /* Create a 10 bit RGB Cineon file. */
 LogImageFile *logImageCreate(const char *filepath, int width, int height, const char *creator);
 void logImageClose(LogImageFile *logImage);
 
 /* Data handling */
 size_t getRowLength(size_t width, const LogImageElement *logElement);
-int logImageSetDataRGBA(LogImageFile *logImage, const float *data, int dataIsLinearRGB);
-int logImageGetDataRGBA(LogImageFile *logImage, float *data, int dataIsLinearRGB);
+int logImageSetDataRGBA(LogImageFile &logImage, const float *data, int dataIsLinearRGB);
+int logImageGetDataRGBA(LogImageFile &logImage, float *data, int dataIsLinearRGB);
 
 /*
  * Inline routines

@@ -225,9 +225,9 @@ static NodeOperation *get_compositor_operation(Context &context, const bNode &no
 
 static void node_node_init(bNodeTree * /*tree*/, bNode *node)
 {
-  NodeGeometryObjectInfo *data = MEM_new<NodeGeometryObjectInfo>(__func__);
-  data->transform_space = GEO_NODE_TRANSFORM_SPACE_ORIGINAL;
-  node->storage = data;
+  NodeGeometryObjectInfo &data = *MEM_new<NodeGeometryObjectInfo>(__func__);
+  data.transform_space = GEO_NODE_TRANSFORM_SPACE_ORIGINAL;
+  node->storage = &data;
 }
 
 static void node_rna(StructRNA *srna)
@@ -249,7 +249,7 @@ static void node_rna(StructRNA *srna)
       {0, nullptr, 0, nullptr, nullptr},
   };
 
-  PropertyRNA *prop = RNA_def_node_enum(srna,
+  PropertyRNA &prop = RNA_def_node_enum(srna,
                                         "transform_space",
                                         "Transform Space",
                                         "The transformation of the vector and geometry outputs",
@@ -274,7 +274,7 @@ static void node_register()
 {
   static bke::bNodeType ntype;
 
-  geo_cmp_node_type_base(&ntype, "GeometryNodeObjectInfo"_ustr, GEO_NODE_OBJECT_INFO);
+  geo_cmp_node_type_base(ntype, "GeometryNodeObjectInfo"_ustr, GEO_NODE_OBJECT_INFO);
   ntype.ui_name = "Object Info";
   ntype.ui_description = "Retrieve information from an object";
   ntype.enum_name_legacy = "OBJECT_INFO";

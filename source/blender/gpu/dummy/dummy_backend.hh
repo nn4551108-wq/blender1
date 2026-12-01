@@ -43,35 +43,35 @@ class DummyBackend : public GPUBackend {
   {
     return new DummyContext;
   }
-  Batch *batch_alloc() override
+  Batch *batch_alloc() const override
   {
     return new DummyBatch;
   }
-  Fence *fence_alloc() override
+  Fence *fence_alloc() const override
   {
     return nullptr;
   }
-  WorkInFlight *work_in_flight_alloc(unsigned int /*max_in_flight*/) override
+  WorkInFlight *work_in_flight_alloc(unsigned int /*max_in_flight*/) const override
   {
     return nullptr;
   }
-  FrameBuffer *framebuffer_alloc(const char *name) override
+  FrameBuffer *framebuffer_alloc(const char *name) const override
   {
     return new DummyFrameBuffer(name);
   }
-  IndexBuf *indexbuf_alloc() override
+  IndexBuf *indexbuf_alloc() const override
   {
     return nullptr;
   }
-  PixelBuffer *pixelbuf_alloc(size_t /*size*/) override
+  PixelBuffer *pixelbuf_alloc(size_t /*size*/) const override
   {
     return nullptr;
   }
-  QueryPool *querypool_alloc() override
+  QueryPool *querypool_alloc() const override
   {
     return nullptr;
   }
-  Shader *shader_alloc(const char * /*name*/) override
+  Shader *shader_alloc(const char * /*name*/) const override
   {
     return nullptr;
   }
@@ -79,29 +79,29 @@ class DummyBackend : public GPUBackend {
   {
     return nullptr;
   }
-  TexturePool *texturepool_alloc() override
+  TexturePool *texturepool_alloc() const override
   {
     return nullptr;
   }
-  UniformBuf *uniformbuf_alloc(size_t /*size*/, const char * /*name*/) override
+  UniformBuf *uniformbuf_alloc(size_t /*size*/, const char * /*name*/) const override
   {
     return nullptr;
   }
   StorageBuf *storagebuf_alloc(size_t /*size*/,
                                GPUUsageType /*usage*/,
-                               const char * /*name*/) override
+                               const char * /*name*/) const override
   {
     return nullptr;
   }
-  VertBuf *vertbuf_alloc() override
+  VertBuf *vertbuf_alloc() const override
   {
     return new DummyVertexBuffer;
   }
-  TopLevelAS *tlas_alloc(const char * /*name*/) override
+  TopLevelAS *tlas_alloc(const char * /*name*/) const override
   {
     return nullptr;
   }
-  BottomLevelAS *blas_alloc(const char * /*name*/) override
+  BottomLevelAS *blas_alloc(const char * /*name*/) const override
   {
     return nullptr;
   }

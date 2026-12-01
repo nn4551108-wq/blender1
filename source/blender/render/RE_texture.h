@@ -85,7 +85,7 @@ int multitex_ext(struct Tex *tex,
  */
 int multitex_ext_safe(struct Tex *tex,
                       const float texvec[3],
-                      struct TexResult *texres,
+                      struct TexResult &texres,
                       struct ImagePool *pool,
                       bool scene_color_manage,
                       bool skip_load_image);
@@ -98,7 +98,7 @@ int multitex_ext_safe(struct Tex *tex,
  */
 int multitex_nodes(struct Tex *tex,
                    const float texvec[3],
-                   struct TexResult *texres,
+                   struct TexResult &texres,
                    short thread,
                    short which_output,
                    const struct MTex *mtex,

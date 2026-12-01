@@ -129,7 +129,7 @@ struct SortInfo {
   list_node *ranks[MAX_RANKS];
 };
 
-inline void init_sort_info(struct SortInfo *si,
+inline void init_sort_info(struct SortInfo &si,
                            CompareFn func
 #ifdef SORT_IMPL_USE_THUNK
                            ,
@@ -137,13 +137,13 @@ inline void init_sort_info(struct SortInfo *si,
 #endif
 )
 {
-  si->min_rank = si->n_ranks = 0;
-  si->func = func;
+  si.min_rank = si.n_ranks = 0;
+  si.func = func;
   /* we don't need to initialize si->ranks,
    * since we never lookup past si->n_ranks. */
 
 #ifdef SORT_IMPL_USE_THUNK
-  si->thunk = thunk;
+  si.thunk = thunk;
 #endif
 }
 
@@ -178,12 +178,12 @@ inline list_node *merge_lists(list_node *first,
  * Pre-condition:
  * `upto <= si->n_ranks, list == NULL || length(list) == 1`
  */
-BLI_INLINE list_node *sweep_up(struct SortInfo *si, list_node *list, unsigned int upto)
+BLI_INLINE list_node *sweep_up(struct SortInfo &si, list_node *list, unsigned int upto)
 {
   unsigned int i;
-  for (i = si->min_rank; i < upto; i++) {
-    list = merge_lists(si->ranks[i], list, BLI_LIST_THUNK_APPEND1(si->func, si->thunk));
-    si->ranks[i] = NULL;
+  for (i = si.min_rank; i < upto; i++) {
+    list = merge_lists(si.ranks[i], list, BLI_LIST_THUNK_APPEND1(si.func, si.thunk));
+    si.ranks[i] = NULL;
   }
   return list;
 }
@@ -217,29 +217,29 @@ BLI_INLINE list_node *sweep_up(struct SortInfo *si, list_node *list, unsigned in
  * `2**(rank+1) <= length(list) < 2**(rank+2)`
  * (therefore: `length(list) >= 2`)
  */
-BLI_INLINE void insert_list(struct SortInfo *si, list_node *list, unsigned int rank)
+BLI_INLINE void insert_list(struct SortInfo &si, list_node *list, unsigned int rank)
 {
   unsigned int i;
 
-  if (rank > si->n_ranks) {
+  if (rank > si.n_ranks) {
     if (rank > MAX_RANKS) [[unlikely]] {
       // printf("Rank '%d' should not exceed " STRINGIFY(MAX_RANKS), rank);
       rank = MAX_RANKS;
     }
     list = merge_lists(
-        sweep_up(si, NULL, si->n_ranks), list, BLI_LIST_THUNK_APPEND1(si->func, si->thunk));
-    for (i = si->n_ranks; i < rank; i++) {
-      si->ranks[i] = NULL;
+        sweep_up(si, NULL, si.n_ranks), list, BLI_LIST_THUNK_APPEND1(si.func, si.thunk));
+    for (i = si.n_ranks; i < rank; i++) {
+      si.ranks[i] = NULL;
     }
   }
   else {
     if (rank) {
       list = merge_lists(
-          sweep_up(si, NULL, rank), list, BLI_LIST_THUNK_APPEND1(si->func, si->thunk));
+          sweep_up(si, NULL, rank), list, BLI_LIST_THUNK_APPEND1(si.func, si.thunk));
     }
-    for (i = rank; i < si->n_ranks && si->ranks[i]; i++) {
-      list = merge_lists(si->ranks[i], list, BLI_LIST_THUNK_APPEND1(si->func, si->thunk));
-      si->ranks[i] = NULL;
+    for (i = rank; i < si.n_ranks && si.ranks[i]; i++) {
+      list = merge_lists(si.ranks[i], list, BLI_LIST_THUNK_APPEND1(si.func, si.thunk));
+      si.ranks[i] = NULL;
     }
   }
 
@@ -248,12 +248,12 @@ BLI_INLINE void insert_list(struct SortInfo *si, list_node *list, unsigned int r
     i--;
   }
 
-  if (i >= si->n_ranks) {
-    si->n_ranks = i + 1;
+  if (i >= si.n_ranks) {
+    si.n_ranks = i + 1;
   }
 
-  si->min_rank = i;
-  si->ranks[i] = list;
+  si.min_rank = i;
+  si.ranks[i] = list;
 }
 
 #undef MAX_RANKS
@@ -272,7 +272,7 @@ BLI_INLINE list_node *list_sort_do(list_node *list,
 {
   struct SortInfo si;
 
-  init_sort_info(&si,
+  init_sort_info(si,
                  func
 #ifdef SORT_IMPL_USE_THUNK
                  ,
@@ -291,12 +291,12 @@ BLI_INLINE list_node *list_sort_do(list_node *list,
     }
     next->next = NULL;
 
-    insert_list(&si, list, 0);
+    insert_list(si, list, 0);
 
     list = tail;
   }
 
-  return sweep_up(&si, list, si.n_ranks);
+  return sweep_up(si, list, si.n_ranks);
 }
 
 #undef _BLI_LIST_SORT_CONCAT_AUX

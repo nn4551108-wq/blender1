@@ -28,10 +28,10 @@ static void node_layout(ui::Layout &layout, bContext * /*C*/, PointerRNA *ptr)
   layout.prop(ptr, "rounding_mode", UI_ITEM_NONE, "", ICON_NONE);
 }
 
-static void node_label(const bNodeTree * /*tree*/, const bNode *node, MutableCStr label)
+static void node_label(const bNodeTree & /*tree*/, const bNode &node, MutableCStr label)
 {
   const char *name;
-  bool enum_label = RNA_enum_name(rna_enum_node_float_to_int_items, node->custom1, &name);
+  bool enum_label = RNA_enum_name(rna_enum_node_float_to_int_items, node.custom1, &name);
   if (!enum_label) {
     name = CTX_N_(BLT_I18NCONTEXT_ID_NODETREE, "Unknown");
   }
@@ -88,26 +88,26 @@ static const char *gpu_shader_get_name(const FloatToIntRoundingMode rounding_mod
   return nullptr;
 }
 
-static int node_gpu_material(GPUMaterial *mat,
-                             bNode *node,
+static int node_gpu_material(GPUMaterial &mat,
+                             bNode &node,
                              bNodeExecData * /*execdata*/,
                              GPUNodeStack *in,
                              GPUNodeStack *out)
 {
-  const char *name = gpu_shader_get_name(FloatToIntRoundingMode(node->custom1));
+  const char *name = gpu_shader_get_name(FloatToIntRoundingMode(node.custom1));
 
   if (name == nullptr) {
     return 0;
   }
 
-  return GPU_stack_link(mat, node, name, in, out);
+  return GPU_stack_link(mat, &node, name, in, out);
 }
 
 static void node_register()
 {
   static bke::bNodeType ntype;
 
-  fn_cmp_node_type_base(&ntype, "FunctionNodeFloatToInt"_ustr, FN_NODE_FLOAT_TO_INT);
+  fn_cmp_node_type_base(ntype, "FunctionNodeFloatToInt"_ustr, FN_NODE_FLOAT_TO_INT);
   ntype.ui_name = "Float to Integer";
   ntype.ui_description =
       "Convert the given floating-point number to an integer, with a choice of methods";

@@ -98,8 +98,8 @@ AnimData *BKE_animdata_from_id(const ID *id)
   /* Only some ID-blocks have this info for now, so we cast the types that do
    * to be of type IdAdtTemplate, and add the AnimData to it using the template. */
   if (id_can_have_animdata(id)) {
-    const IdAdtTemplate *iat = reinterpret_cast<const IdAdtTemplate *>(id);
-    return iat->adt;
+    const IdAdtTemplate &iat = *reinterpret_cast<const IdAdtTemplate *>(id);
+    return iat.adt;
   }
   return nullptr;
 }
@@ -112,20 +112,20 @@ AnimData *BKE_animdata_ensure_id(ID *id)
   /* Only some ID-blocks have this info for now, so we cast the types that do
    * to be of type IdAdtTemplate, and add the AnimData to it using the template. */
   if (id_can_have_animdata(id)) {
-    IdAdtTemplate *iat = reinterpret_cast<IdAdtTemplate *>(id);
+    IdAdtTemplate &iat = *reinterpret_cast<IdAdtTemplate *>(id);
 
     /* check if there's already AnimData, in which case, don't add */
-    if (iat->adt == nullptr) {
+    if (iat.adt == nullptr) {
       AnimData *adt;
 
       /* add animdata */
-      adt = iat->adt = MEM_new<AnimData>("AnimData");
+      adt = iat.adt = MEM_new<AnimData>("AnimData");
 
       /* set default settings */
       adt->act_influence = 1.0f;
     }
 
-    return iat->adt;
+    return iat.adt;
   }
   return nullptr;
 }
@@ -147,7 +147,7 @@ bool BKE_animdata_set_action(ReportList *reports, ID *id, bAction *act)
     return false;
   }
 
-  if (!BKE_animdata_action_editable(adt)) {
+  if (!BKE_animdata_action_editable(*adt)) {
     /* Cannot remove, otherwise things turn to custard. */
     BKE_report(reports, RPT_ERROR, "Cannot change action, as it is still being edited in NLA");
     return false;
@@ -161,11 +161,11 @@ bool BKE_animdata_set_action(ReportList *reports, ID *id, bAction *act)
   return success;
 }
 
-bool BKE_animdata_action_editable(const AnimData *adt)
+bool BKE_animdata_action_editable(const AnimData &adt)
 {
   /* Active action is only editable when it is not a tweaking strip. */
-  const bool is_tweaking_strip = (adt->flag & ADT_NLA_EDIT_ON) || adt->actstrip != nullptr ||
-                                 adt->tmpact != nullptr;
+  const bool is_tweaking_strip = (adt.flag & ADT_NLA_EDIT_ON) || adt.actstrip != nullptr ||
+                                 adt.tmpact != nullptr;
   return !is_tweaking_strip;
 }
 
@@ -177,8 +177,8 @@ void BKE_animdata_free(ID *id, const bool do_id_user)
     return;
   }
 
-  IdAdtTemplate *iat = reinterpret_cast<IdAdtTemplate *>(id);
-  AnimData *adt = iat->adt;
+  IdAdtTemplate &iat = *reinterpret_cast<IdAdtTemplate *>(id);
+  AnimData *adt = iat.adt;
   if (!adt) {
     return;
   }
@@ -218,7 +218,7 @@ void BKE_animdata_free(ID *id, const bool do_id_user)
 
   /* free animdata now */
   MEM_delete(adt);
-  iat->adt = nullptr;
+  iat.adt = nullptr;
 }
 
 bool BKE_animdata_id_is_animated(const ID *id)
@@ -242,18 +242,18 @@ bool BKE_animdata_id_is_animated(const ID *id)
   return !adt->drivers.is_empty() || !adt->nla_tracks.is_empty() || !adt->overrides.is_empty();
 }
 
-void BKE_animdata_foreach_id(AnimData *adt, LibraryForeachIDData *data)
+void BKE_animdata_foreach_id(AnimData &adt, LibraryForeachIDData *data)
 {
-  for (FCurve &fcu : adt->drivers) {
-    BKE_LIB_FOREACHID_PROCESS_FUNCTION_CALL(data, BKE_fcurve_foreach_id(&fcu, data));
+  for (FCurve &fcu : adt.drivers) {
+    BKE_LIB_FOREACHID_PROCESS_FUNCTION_CALL(data, BKE_fcurve_foreach_id(fcu, data));
   }
 
-  BKE_LIB_FOREACHID_PROCESS_IDSUPER(data, adt->action, IDWALK_CB_USER);
-  BKE_LIB_FOREACHID_PROCESS_IDSUPER(data, adt->tmpact, IDWALK_CB_USER);
+  BKE_LIB_FOREACHID_PROCESS_IDSUPER(data, adt.action, IDWALK_CB_USER);
+  BKE_LIB_FOREACHID_PROCESS_IDSUPER(data, adt.tmpact, IDWALK_CB_USER);
 
-  for (NlaTrack &nla_track : adt->nla_tracks) {
+  for (NlaTrack &nla_track : adt.nla_tracks) {
     for (NlaStrip &nla_strip : nla_track.strips) {
-      BKE_nla_strip_foreach_id(&nla_strip, data);
+      BKE_nla_strip_foreach_id(nla_strip, data);
     }
   }
 }
@@ -262,7 +262,7 @@ void BKE_animdata_foreach_id(AnimData *adt, LibraryForeachIDData *data)
 
 AnimData *BKE_animdata_copy_in_lib(Main *bmain,
                                    std::optional<Library *> owner_library,
-                                   AnimData *adt,
+                                   const AnimData *adt,
                                    const int flag)
 {
   AnimData *dadt;
@@ -314,7 +314,7 @@ AnimData *BKE_animdata_copy_in_lib(Main *bmain,
   }
 
   /* duplicate NLA data */
-  BKE_nla_tracks_copy_from_adt(bmain, dadt, adt, flag);
+  BKE_nla_tracks_copy_from_adt(bmain, *dadt, *adt, flag);
 
   /* duplicate drivers (F-Curves) */
   BKE_fcurves_copy(&dadt->drivers, &adt->drivers);
@@ -343,14 +343,14 @@ AnimData *BKE_animdata_copy_in_lib(Main *bmain,
   return dadt;
 }
 
-AnimData *BKE_animdata_copy(Main *bmain, AnimData *adt, const int flag)
+AnimData *BKE_animdata_copy(Main *bmain, const AnimData *adt, const int flag)
 {
   return BKE_animdata_copy_in_lib(bmain, std::nullopt, adt, flag);
 }
 
-bool BKE_animdata_copy_id(Main *bmain, ID *id_to, ID *id_from, const int flag)
+bool BKE_animdata_copy_id(Main *bmain, ID *id_to, const ID *id_from, const int flag)
 {
-  AnimData *adt;
+  const AnimData *adt;
 
   if ((id_to && id_from) && (id_to->id_type() != id_from->id_type())) {
     return false;
@@ -360,21 +360,21 @@ bool BKE_animdata_copy_id(Main *bmain, ID *id_to, ID *id_from, const int flag)
 
   adt = BKE_animdata_from_id(id_from);
   if (adt) {
-    IdAdtTemplate *iat = reinterpret_cast<IdAdtTemplate *>(id_to);
-    iat->adt = BKE_animdata_copy(bmain, adt, flag);
+    IdAdtTemplate &iat = *reinterpret_cast<IdAdtTemplate *>(id_to);
+    iat.adt = BKE_animdata_copy(bmain, adt, flag);
   }
 
   return true;
 }
 
 static void animdata_copy_id_action(Main *bmain,
-                                    ID *id,
+                                    ID &id,
                                     const bool set_newid,
                                     const bool do_linked_id)
 {
   using namespace blender::animrig;
 
-  AnimData *adt = BKE_animdata_from_id(id);
+  AnimData *adt = BKE_animdata_from_id(&id);
   if (adt) {
     if (adt->action && (do_linked_id || !ID_IS_LINKED(adt->action))) {
       bAction *cloned_action = reinterpret_cast<bAction *>(BKE_id_copy(bmain, &adt->action->id));
@@ -386,7 +386,7 @@ static void animdata_copy_id_action(Main *bmain,
 
       /* The Action was cloned, so this should find the same-named slot automatically. */
       const slot_handle_t orig_slot_handle = adt->slot_handle;
-      const bool assign_ok = assign_action(&cloned_action->wrap(), *id);
+      const bool assign_ok = assign_action(&cloned_action->wrap(), id);
       BLI_assert_msg(assign_ok, "Expected action assignment to work when copying animdata");
       BLI_assert(orig_slot_handle == adt->slot_handle);
       UNUSED_VARS_NDEBUG(assign_ok, orig_slot_handle);
@@ -406,7 +406,7 @@ static void animdata_copy_id_action(Main *bmain,
 
       /* The Action was cloned, so this should find the same-named slot automatically. */
       const slot_handle_t orig_slot_handle = adt->tmp_slot_handle;
-      const bool assign_ok = assign_tmpaction(&cloned_action->wrap(), {*id, *adt});
+      const bool assign_ok = assign_tmpaction(&cloned_action->wrap(), {id, *adt});
       BLI_assert_msg(assign_ok, "Expected tmp-action assignment to work when copying animdata");
       BLI_assert(orig_slot_handle == adt->tmp_slot_handle);
       UNUSED_VARS_NDEBUG(assign_ok, orig_slot_handle);
@@ -419,7 +419,7 @@ static void animdata_copy_id_action(Main *bmain,
   }
   bNodeTree *ntree = bke::node_tree_from_id(id);
   if (ntree) {
-    animdata_copy_id_action(bmain, &ntree->id, set_newid, do_linked_id);
+    animdata_copy_id_action(bmain, ntree->id, set_newid, do_linked_id);
   }
   /* Note that collections are not animatable currently, so no need to handle scenes' master
    * collection here. */
@@ -428,7 +428,7 @@ static void animdata_copy_id_action(Main *bmain,
 void BKE_animdata_copy_id_action(Main *bmain, ID *id)
 {
   const bool is_id_liboverride = ID_IS_OVERRIDE_LIBRARY(id);
-  animdata_copy_id_action(bmain, id, false, !is_id_liboverride);
+  animdata_copy_id_action(bmain, *id, false, !is_id_liboverride);
 }
 
 void BKE_animdata_duplicate_id_action(Main *bmain,
@@ -436,15 +436,18 @@ void BKE_animdata_duplicate_id_action(Main *bmain,
                                       const /*eDupli_ID_Flags*/ uint duplicate_flags)
 {
   if (duplicate_flags & USER_DUP_ACT) {
-    animdata_copy_id_action(bmain, id, true, (duplicate_flags & USER_DUP_LINKED_ID) != 0);
+    animdata_copy_id_action(bmain, *id, true, (duplicate_flags & USER_DUP_LINKED_ID) != 0);
   }
 }
 
-void BKE_animdata_merge_copy(
-    Main *bmain, ID *dst_id, ID *src_id, eAnimData_MergeCopy_Modes action_mode, bool fix_drivers)
+void BKE_animdata_merge_copy(Main *bmain,
+                             ID &dst_id,
+                             const ID *src_id,
+                             eAnimData_MergeCopy_Modes action_mode,
+                             bool fix_drivers)
 {
   AnimData *src = BKE_animdata_from_id(src_id);
-  AnimData *dst = BKE_animdata_from_id(dst_id);
+  AnimData *dst = BKE_animdata_from_id(&dst_id);
 
   /* sanity checks */
   if (ELEM(nullptr, dst, src)) {
@@ -497,11 +500,11 @@ void BKE_animdata_merge_copy(
      */
     if (fix_drivers) {
       for (FCurve &fcu : drivers) {
-        ChannelDriver *driver = fcu.driver;
-        for (DriverVar &dvar : driver->variables) {
+        ChannelDriver &driver = *fcu.driver;
+        for (DriverVar &dvar : driver.variables) {
           DRIVER_TARGETS_USED_LOOPER_BEGIN (&dvar) {
             if (dtar->id == src_id) {
-              dtar->id = dst_id;
+              dtar->id = &dst_id;
             }
           }
           DRIVER_TARGETS_LOOPER_END;
@@ -527,18 +530,18 @@ static bool animpath_matches_basepath(const StringRef path, const StringRef base
   return path.startswith(basepath);
 }
 
-static void animpath_update_basepath(FCurve *fcu,
+static void animpath_update_basepath(FCurve &fcu,
                                      const StringRef old_basepath,
                                      const StringRef new_basepath)
 {
-  BLI_assert(animpath_matches_basepath(fcu->rna_path(), old_basepath));
+  BLI_assert(animpath_matches_basepath(fcu.rna_path(), old_basepath));
   if (old_basepath == new_basepath) {
     return;
   }
 
   std::string new_rna_path = new_basepath +
-                             StringRefNull(fcu->rna_path().c_str() + old_basepath.size());
-  fcu->rna_path_set(new_rna_path);
+                             StringRefNull(fcu.rna_path().c_str() + old_basepath.size());
+  fcu.rna_path_set(new_rna_path);
 }
 
 /* Copy or move F-Curves in src action to dst action if their base path matches. */
@@ -573,14 +576,14 @@ static bool action_copy_fcurves_by_basepath(const animrig::Action &src_action,
     if (fcurve->grp) {
       group_name = fcurve->grp->name;
     }
-    FCurve *new_fcurve = BKE_fcurve_copy(fcurve);
+    FCurve &new_fcurve = *BKE_fcurve_copy(fcurve);
     animpath_update_basepath(new_fcurve, src_basepath, dst_basepath);
-    action_fcurve_attach(dst_action, dst_slot_handle, *new_fcurve, group_name);
+    action_fcurve_attach(dst_action, dst_slot_handle, new_fcurve, group_name);
   }
   return result;
 }
 
-static bool animdata_copy_drivers_by_basepath(AnimData &src_adt,
+static bool animdata_copy_drivers_by_basepath(const AnimData &src_adt,
                                               AnimData &dst_adt,
                                               const StringRef src_basepath,
                                               const StringRef dst_basepath)
@@ -588,9 +591,9 @@ static bool animdata_copy_drivers_by_basepath(AnimData &src_adt,
   bool result = false;
   for (const FCurve &fcurve : src_adt.drivers) {
     if (animpath_matches_basepath(fcurve.rna_path(), src_basepath)) {
-      FCurve *fcurve_copy = BKE_fcurve_copy(&fcurve);
+      FCurve &fcurve_copy = *BKE_fcurve_copy(&fcurve);
       animpath_update_basepath(fcurve_copy, src_basepath, dst_basepath);
-      BLI_addtail(&dst_adt.drivers, fcurve_copy);
+      BLI_addtail(&dst_adt.drivers, &fcurve_copy);
 
       result = true;
     }
@@ -696,7 +699,7 @@ static bool check_rna_path_is_valid(ID &owner_id, const StringRefNull path)
   PointerRNA id_ptr = RNA_id_pointer_create(&owner_id);
 
   /* try to resolve */
-  return RNA_path_resolve_property(&id_ptr, path.data(), &ptr, &prop);
+  return RNA_path_resolve_property(&id_ptr, path.data(), ptr, &prop);
 }
 
 /**
@@ -796,20 +799,20 @@ static bool fcurves_path_rename_fix(ID &owner_id,
     PointerRNA ptr = RNA_id_pointer_create(&owner_id);
     PointerRNA resolved_ptr;
     PropertyRNA *resolved_prop;
-    if (!RNA_path_resolve(&ptr, fcu->rna_path().c_str(), &resolved_ptr, &resolved_prop)) {
+    if (!RNA_path_resolve(ptr, fcu->rna_path().c_str(), &resolved_ptr, &resolved_prop)) {
       /* This can happen in versioning code. */
       continue;
     }
     /* If the path changed, make sure to update the fcurve flags to the new property type. See
      * #157234. We assume that the property type didn't change if the path is the same. */
-    animrig::update_autoflags_fcurve_direct(fcu, RNA_property_type(resolved_prop));
+    animrig::update_autoflags_fcurve_direct(*fcu, RNA_property_type(*resolved_prop));
     /* If the path changed and the F-Curve is grouped, check if its group also needs renaming
      * For pose bones, the group is named after it, hence it also needs a name update. */
     bActionGroup *agrp = fcu->grp;
     if (agrp && resolved_ptr.type == RNA_PoseBone) {
       /* Only update the name if the action group name was contained in the old infix. Since groups
        * can be renamed by the user we shouldn't override that data. */
-      bPoseChannel *pchan = static_cast<bPoseChannel *>(resolved_ptr.data);
+      const bPoseChannel *pchan = static_cast<bPoseChannel *>(resolved_ptr.data);
       std::string old_name = infix_to_name(old_infix);
       if (old_name == StringRefNull(agrp->name)) {
         STRNCPY_UTF8(agrp->name, pchan->name);
@@ -819,7 +822,7 @@ static bool fcurves_path_rename_fix(ID &owner_id,
   return is_changed;
 }
 
-static bool rename_paths_action(bAction *dna_action,
+static bool rename_paths_action(bAction &dna_action,
                                 const animrig::slot_handle_t slot_handle,
                                 ID &owner_id,
                                 const StringRef prefix,
@@ -827,7 +830,7 @@ static bool rename_paths_action(bAction *dna_action,
                                 const StringRef new_infix,
                                 const bool verify_paths)
 {
-  animrig::Action &action = dna_action->wrap();
+  animrig::Action &action = dna_action.wrap();
   bool is_changed_action;
   /* Since this code path is used for versioning of actions before they are converted to layered,
    * we have to keep support for legacy actions here. */
@@ -837,12 +840,12 @@ static bool rename_paths_action(bAction *dna_action,
         owner_id, prefix, old_infix, new_infix, fcurves, verify_paths);
   }
   else {
-    const Vector<FCurve *> fcurves = animrig::versioning::fcurves_for_legacy_action(dna_action);
+    const Vector<FCurve *> fcurves = animrig::versioning::fcurves_for_legacy_action(&dna_action);
     is_changed_action = fcurves_path_rename_fix(
         owner_id, prefix, old_infix, new_infix, fcurves, verify_paths);
   }
   if (is_changed_action) {
-    DEG_id_tag_update(&dna_action->id, ID_RECALC_ANIMATION);
+    DEG_id_tag_update(&dna_action.id, ID_RECALC_ANIMATION);
   }
   return is_changed_action;
 }
@@ -860,7 +863,7 @@ static bool nlastrips_path_rename_fix(ID &owner_id,
   for (NlaStrip &strip : strips) {
     /* fix strip's action */
     if (strip.act != nullptr) {
-      const bool is_changed_action = rename_paths_action(strip.act,
+      const bool is_changed_action = rename_paths_action(*strip.act,
                                                          strip.action_slot_handle,
                                                          owner_id,
                                                          prefix,
@@ -980,7 +983,7 @@ static bool driver_target_path_fix(ID &owner_id,
 DriverMap BKE_animdata_build_driver_target_map(Main &bmain)
 {
   DriverMap map;
-  BKE_animdata_main_cb(&bmain, [&](ID * /* id */, AnimData *adt) {
+  BKE_animdata_main_cb(bmain, [&](const ID * /* id */, const AnimData *adt) {
     for (const FCurve &driver : adt->drivers) {
       if (!driver.driver) {
         continue;
@@ -1017,11 +1020,11 @@ void BKE_animdata_fix_paths(ID &id,
 
   if (adt->action && adt->slot_handle != animrig::Slot::unassigned) {
     is_changed |= rename_paths_action(
-        adt->action, adt->slot_handle, id, prefix, old_infix, new_infix, verify_paths);
+        *adt->action, adt->slot_handle, id, prefix, old_infix, new_infix, verify_paths);
   }
   if (adt->tmpact && adt->tmp_slot_handle != animrig::Slot::unassigned) {
     is_changed |= rename_paths_action(
-        adt->tmpact, adt->tmp_slot_handle, id, prefix, old_infix, new_infix, verify_paths);
+        *adt->tmpact, adt->tmp_slot_handle, id, prefix, old_infix, new_infix, verify_paths);
   }
   for (NlaTrack &nlt : adt->nla_tracks) {
     is_changed |= nlastrips_path_rename_fix(
@@ -1055,7 +1058,7 @@ void BKE_animdata_fix_paths(ID &id,
 /* Remove FCurves with Prefix  -------------------------------------- */
 
 /** Remove F-Curves from the listbase when their RNA path starts with `prefix`. */
-static bool fcurves_path_remove_from_listbase(const char *prefix, ListBaseT<FCurve> *curves)
+static bool fcurves_path_remove_from_listbase(const char *prefix, ListBaseT<FCurve> &curves)
 {
   FCurve *fcu, *fcn;
   bool any_removed = false;
@@ -1064,11 +1067,11 @@ static bool fcurves_path_remove_from_listbase(const char *prefix, ListBaseT<FCur
   }
 
   /* we need to check every curve... */
-  for (fcu = curves->first(); fcu; fcu = fcn) {
+  for (fcu = curves.first(); fcu; fcu = fcn) {
     fcn = fcu->next;
     const StringRefNull rna_path = fcu->rna_path();
     if (rna_path.startswith(prefix)) {
-      BLI_remlink(curves, fcu);
+      BLI_remlink(&curves, fcu);
       BKE_fcurve_free(fcu);
       any_removed = true;
     }
@@ -1077,12 +1080,12 @@ static bool fcurves_path_remove_from_listbase(const char *prefix, ListBaseT<FCur
 }
 
 /* Check RNA-Paths for a list of F-Curves */
-static bool nlastrips_path_remove_fix(const char *prefix, ListBaseT<NlaStrip> *strips)
+static bool nlastrips_path_remove_fix(const char *prefix, ListBaseT<NlaStrip> &strips)
 {
   bool any_removed = false;
 
   /* recursively check strips, fixing only actions... */
-  for (NlaStrip &strip : *strips) {
+  for (NlaStrip &strip : strips) {
     /* fix strip's action */
     if (strip.act) {
       any_removed |= animrig::legacy::action_fcurves_remove(
@@ -1090,13 +1093,13 @@ static bool nlastrips_path_remove_fix(const char *prefix, ListBaseT<NlaStrip> *s
     }
 
     /* Check sub-strips (if meta-strips). */
-    any_removed |= nlastrips_path_remove_fix(prefix, &strip.strips);
+    any_removed |= nlastrips_path_remove_fix(prefix, strip.strips);
   }
 
   return any_removed;
 }
 
-bool BKE_animdata_fix_paths_remove(ID *id, const char *prefix)
+bool BKE_animdata_fix_paths_remove(const ID *id, const char *prefix)
 {
   AnimData *adt = BKE_animdata_from_id(id);
   if (!adt) {
@@ -1115,31 +1118,31 @@ bool BKE_animdata_fix_paths_remove(ID *id, const char *prefix)
   }
 
   /* Drivers. */
-  any_removed |= fcurves_path_remove_from_listbase(prefix, &adt->drivers);
+  any_removed |= fcurves_path_remove_from_listbase(prefix, adt->drivers);
 
   /* NLA strips. */
   for (NlaTrack &nlt : adt->nla_tracks) {
-    any_removed |= nlastrips_path_remove_fix(prefix, &nlt.strips);
+    any_removed |= nlastrips_path_remove_fix(prefix, nlt.strips);
   }
 
   return any_removed;
 }
 
-bool BKE_animdata_driver_path_remove(ID *id, const StringRefNull prefix)
+bool BKE_animdata_driver_path_remove(const ID *id, const StringRefNull prefix)
 {
   AnimData *adt = BKE_animdata_from_id(id);
   if (!adt) {
     return false;
   }
 
-  const bool any_removed = fcurves_path_remove_from_listbase(prefix.data(), &adt->drivers);
+  const bool any_removed = fcurves_path_remove_from_listbase(prefix.data(), adt->drivers);
   return any_removed;
 }
 
 bool BKE_animdata_drivers_remove_for_rna_struct(ID &owner_id, StructRNA &type, void *data)
 {
   PointerRNA constraint_ptr = RNA_pointer_create_discrete(&owner_id, &type, data);
-  const std::optional<std::string> base_path = RNA_path_from_ID_to_struct(&constraint_ptr);
+  const std::optional<std::string> base_path = RNA_path_from_ID_to_struct(constraint_ptr);
   if (!base_path.has_value()) {
     /* The data should exist, so the path should always resolve. */
     BLI_assert_unreachable();
@@ -1168,10 +1171,10 @@ static bool fcurves_apply_cb(ID *id, Span<FCurve *> fcurves, const IDFCurveCallb
   return true;
 }
 static bool fcurves_listbase_apply_cb(ID *id,
-                                      ListBaseT<FCurve> *fcurves,
+                                      ListBaseT<FCurve> &fcurves,
                                       const IDFCurveCallback func)
 {
-  for (FCurve &fcu : *fcurves) {
+  for (FCurve &fcu : fcurves) {
     if (!func(id, &fcu)) {
       return false;
     }
@@ -1181,10 +1184,10 @@ static bool fcurves_listbase_apply_cb(ID *id,
 
 /* Helper for adt_apply_all_fcurves_cb() - Recursively go through each NLA strip */
 static bool nlastrips_apply_all_curves_cb(ID *id,
-                                          ListBaseT<NlaStrip> *strips,
+                                          ListBaseT<NlaStrip> &strips,
                                           const IDFCurveCallback func)
 {
-  for (NlaStrip &strip : *strips) {
+  for (NlaStrip &strip : strips) {
     if (strip.act) {
       BLI_assert_msg(strip.act->curves.is_empty(), "Legacy Actions are not supported here");
       const Vector<FCurve *> fcurves = animrig::fcurves_for_action_slot(strip.act->wrap(),
@@ -1195,7 +1198,7 @@ static bool nlastrips_apply_all_curves_cb(ID *id,
     }
 
     /* Check sub-strips (if meta-strips). */
-    if (!nlastrips_apply_all_curves_cb(id, &strip.strips, func)) {
+    if (!nlastrips_apply_all_curves_cb(id, strip.strips, func)) {
       return false;
     }
   }
@@ -1209,37 +1212,37 @@ static bool nlastrips_apply_all_curves_cb(ID *id,
  * \returns whether the loop was completed to the end, so false if any call of the callback
  * returned false.
  */
-static bool adt_apply_all_fcurves_cb(ID *id, AnimData *adt, const IDFCurveCallback func)
+static bool adt_apply_all_fcurves_cb(ID *id, AnimData &adt, const IDFCurveCallback func)
 {
-  if (adt->action) {
-    BLI_assert_msg(adt->action->curves.is_empty(), "Legacy Actions are not supported here");
+  if (adt.action) {
+    BLI_assert_msg(adt.action->curves.is_empty(), "Legacy Actions are not supported here");
     if (!fcurves_apply_cb(
-            id, animrig::fcurves_for_action_slot(adt->action->wrap(), adt->slot_handle), func))
+            id, animrig::fcurves_for_action_slot(adt.action->wrap(), adt.slot_handle), func))
     {
       return false;
     }
   }
 
-  if (adt->tmpact) {
-    BLI_assert_msg(adt->tmpact->curves.is_empty(), "Legacy Actions are not supported here");
+  if (adt.tmpact) {
+    BLI_assert_msg(adt.tmpact->curves.is_empty(), "Legacy Actions are not supported here");
     if (!fcurves_apply_cb(
-            id, animrig::fcurves_for_action_slot(adt->tmpact->wrap(), adt->tmp_slot_handle), func))
+            id, animrig::fcurves_for_action_slot(adt.tmpact->wrap(), adt.tmp_slot_handle), func))
     {
       return false;
     }
   }
 
   /* Drivers, stored as a list of F-Curves. */
-  if (!fcurves_listbase_apply_cb(id, &adt->drivers, func)) {
+  if (!fcurves_listbase_apply_cb(id, adt.drivers, func)) {
     return false;
   }
 
   /* NLA Data - Animation Data for Strips */
-  for (NlaTrack &nlt : adt->nla_tracks) {
-    if (!BKE_nlatrack_is_enabled(*adt, nlt)) {
+  for (NlaTrack &nlt : adt.nla_tracks) {
+    if (!BKE_nlatrack_is_enabled(adt, nlt)) {
       continue;
     }
-    if (!nlastrips_apply_all_curves_cb(id, &nlt.strips, func)) {
+    if (!nlastrips_apply_all_curves_cb(id, nlt.strips, func)) {
       return false;
     }
   }
@@ -1255,11 +1258,11 @@ void BKE_fcurves_id_cb(ID *id, const FunctionRef<void(ID *, FCurve *)> func)
       func(id, fcurve);
       return true;
     };
-    adt_apply_all_fcurves_cb(id, adt, wrapper);
+    adt_apply_all_fcurves_cb(id, *adt, wrapper);
   }
 }
 
-void BKE_fcurves_main_cb(Main *bmain, const FunctionRef<void(ID *, FCurve *)> func)
+void BKE_fcurves_main_cb(Main &bmain, const FunctionRef<void(ID *, FCurve *)> func)
 {
   /* Use a little wrapper function to always return 'true' and thus keep the loop looping. */
   const auto wrapper = [&func](ID *id, FCurve *fcurve) {
@@ -1268,13 +1271,13 @@ void BKE_fcurves_main_cb(Main *bmain, const FunctionRef<void(ID *, FCurve *)> fu
   };
 
   /* Use the AnimData-based function so that we don't have to reimplement all that stuff */
-  BKE_animdata_main_cb(bmain,
-                       [&](ID *id, AnimData *adt) { adt_apply_all_fcurves_cb(id, adt, wrapper); });
+  BKE_animdata_main_cb(
+      bmain, [&](ID *id, AnimData *adt) { adt_apply_all_fcurves_cb(id, *adt, wrapper); });
 }
 
 /* .blend file API -------------------------------------------- */
 
-void BKE_animdata_blend_write(BlendWriter *writer, ID *id)
+void BKE_animdata_blend_write(BlendWriter &writer, const ID *id)
 {
   AnimData *adt = BKE_animdata_from_id(id);
   if (!adt) {
@@ -1282,26 +1285,26 @@ void BKE_animdata_blend_write(BlendWriter *writer, ID *id)
   }
 
   /* firstly, just write the AnimData block */
-  writer->write_struct(adt);
+  writer.write_struct(adt);
 
   /* write drivers */
-  BKE_fcurve_blend_write_listbase(writer, &adt->drivers);
+  BKE_fcurve_blend_write_listbase(writer, adt->drivers);
 
   /* write overrides */
   /* FIXME: are these needed? */
-  for (AnimOverride &aor : adt->overrides) {
+  for (const AnimOverride &aor : adt->overrides) {
     /* overrides consist of base data + rna_path */
-    writer->write_struct(&aor);
-    writer->write_string(aor.rna_path);
+    writer.write_struct(&aor);
+    writer.write_string(aor.rna_path);
   }
 
   /* TODO: write the remaps (if they are needed). */
 
   /* write NLA data */
-  BKE_nla_blend_write(writer, &adt->nla_tracks);
+  BKE_nla_blend_write(writer, adt->nla_tracks);
 }
 
-void BKE_animdata_blend_read_data(BlendDataReader *reader, ID *id)
+void BKE_animdata_blend_read_data(BlendDataReader &reader, ID *id)
 {
   IdAdtTemplate *iat = id_can_have_animdata(id) ? reinterpret_cast<IdAdtTemplate *>(id) : nullptr;
   if (!iat || !iat->adt) {
@@ -1314,16 +1317,16 @@ void BKE_animdata_blend_read_data(BlendDataReader *reader, ID *id)
   }
 
   /* link drivers */
-  BLO_read_struct_list(reader, FCurve, &adt->drivers);
-  BKE_fcurve_blend_read_data_listbase(reader, &adt->drivers);
+  BLO_read_struct_list(&reader, FCurve, adt->drivers);
+  BKE_fcurve_blend_read_data_listbase(reader, adt->drivers);
   adt->driver_array = nullptr;
 
   /* link overrides */
   /* TODO... */
 
   /* link NLA-data */
-  BLO_read_struct_list(reader, NlaTrack, &adt->nla_tracks);
-  BKE_nla_blend_read_data(reader, id, &adt->nla_tracks);
+  BLO_read_struct_list(&reader, NlaTrack, adt->nla_tracks);
+  BKE_nla_blend_read_data(reader, id, adt->nla_tracks);
 
   /* relink active track/strip - even though strictly speaking this should only be used
    * if we're in 'tweaking mode', we need to be able to have this loaded back for
@@ -1336,7 +1339,7 @@ void BKE_animdata_blend_read_data(BlendDataReader *reader, ID *id)
 
   if (ID_IS_LINKED(id)) {
     /* Linked NLAs should never be in tweak mode, as you cannot exit that on linked data. */
-    BKE_nla_tweakmode_exit_nofollowptr(adt);
+    BKE_nla_tweakmode_exit_nofollowptr(*adt);
   }
 }
 
@@ -1368,7 +1371,7 @@ bool prop_is_animated(const AnimData *adt, const StringRefNull rna_path, const i
    * mutable F-Curve and thus gets a mutable AnimData. The function itself is
    * not modifying anything, so this case should be safe. */
   const bool looped_until_end = adt_apply_all_fcurves_cb(
-      nullptr, const_cast<AnimData *>(adt), [&](const ID *, const FCurve *fcurve) {
+      nullptr, *const_cast<AnimData *>(adt), [&](const ID *, const FCurve *fcurve) {
         /* Looping should stop (so return false) when the F-Curve was found. */
         return !(array_index == fcurve->array_index && rna_path == fcurve->rna_path());
       });

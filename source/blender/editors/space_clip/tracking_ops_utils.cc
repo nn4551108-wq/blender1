@@ -20,34 +20,34 @@
 
 namespace blender {
 
-void clip_tracking_clear_invisible_track_selection(SpaceClip *sc, MovieClip *clip)
+void clip_tracking_clear_invisible_track_selection(const SpaceClip &sc, const MovieClip &clip)
 {
   eTrackArea hidden = TRACK_AREA_NONE;
-  if ((sc->flag & SC_SHOW_MARKER_PATTERN) == 0) {
+  if ((sc.flag & SC_SHOW_MARKER_PATTERN) == 0) {
     hidden |= TRACK_AREA_PAT;
   }
-  if ((sc->flag & SC_SHOW_MARKER_SEARCH) == 0) {
+  if ((sc.flag & SC_SHOW_MARKER_SEARCH) == 0) {
     hidden |= TRACK_AREA_SEARCH;
   }
   if (!hidden) {
     return;
   }
 
-  const MovieTrackingObject *tracking_object = BKE_tracking_object_get_active(&clip->tracking);
-  for (MovieTrackingTrack &track : tracking_object->tracks) {
+  const MovieTrackingObject &tracking_object = *BKE_tracking_object_get_active(clip.tracking);
+  for (MovieTrackingTrack &track : tracking_object.tracks) {
     if ((track.flag & TRACK_HIDDEN) == 0) {
       BKE_tracking_track_flag_clear(&track, hidden, TRACK_SELECT);
     }
   }
 }
 
-void clip_tracking_hide_cursor(bContext *C)
+void clip_tracking_hide_cursor(const bContext &C)
 {
   wmWindow *win = CTX_wm_window(C);
   WM_cursor_set(win, WM_CURSOR_NONE);
 }
 
-void clip_tracking_show_cursor(bContext *C)
+void clip_tracking_show_cursor(const bContext &C)
 {
   wmWindow *win = CTX_wm_window(C);
   WM_cursor_set(win, WM_CURSOR_DEFAULT);

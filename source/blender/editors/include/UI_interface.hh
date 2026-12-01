@@ -40,8 +40,8 @@ class AbstractViewItem;
 struct Layout;
 struct SearchItems;
 
-void button_func_set(Button *but, std::function<void(bContext &)> func);
-void button_func_pushed_state_set(Button *but, std::function<bool(const Button &)> func);
+void button_func_set(Button &but, std::function<void(bContext &)> func);
+void button_func_pushed_state_set(Button &but, std::function<bool(const Button &)> func);
 
 class AbstractGridView;
 class AbstractTreeView;
@@ -77,7 +77,7 @@ void template_breadcrumbs(Layout &layout, Span<ContextPathItem> context_path);
 void attribute_search_add_items(StringRef str,
                                 bool can_create_attribute,
                                 Span<const nodes::eval_log::GeometryAttributeInfo *> infos,
-                                SearchItems *items,
+                                SearchItems &items,
                                 bool is_first);
 void grease_pencil_layer_search_add_items(StringRef str,
                                           Span<const std::string *> layer_names,
@@ -177,7 +177,7 @@ class DropTargetInterface {
    * Execute the logic to apply a drop of the data dragged with \a drag onto/into the UI element
    * this drop target is for.
    */
-  virtual bool on_drop(bContext *C, const DragInfo &drag) const = 0;
+  virtual bool on_drop(bContext &C, const DragInfo &drag) const = 0;
 };
 
 /**
@@ -203,7 +203,7 @@ std::string drop_target_tooltip(const ARegion &region,
  * with a drop target.
  * \param xy: Coordinate to find a drop target at, in window space.
  */
-std::unique_ptr<DropTargetInterface> region_views_find_drop_target_at(const ARegion *region,
+std::unique_ptr<DropTargetInterface> region_views_find_drop_target_at(const ARegion &region,
                                                                       const int xy[2]);
 
 enum eUIListFilterResult {
@@ -229,10 +229,10 @@ class uiListNameFilter {
   char *filter_ = nullptr;
 
  public:
-  uiListNameFilter(uiList &list);
+  uiListNameFilter(const uiList &list);
   ~uiListNameFilter();
 
-  eUIListFilterResult operator()(const PointerRNA &itemptr, StringRefNull name, int index);
+  eUIListFilterResult operator()(const PointerRNA &itemptr, StringRefNull name, int index) const;
 };
 
 using uiListItemFilterFn =
@@ -254,7 +254,7 @@ using uiListItemGetNameFn = FunctionRef<std::string(const PointerRNA &itemptr, i
  * \param get_name_fn: In some cases the name cannot be retrieved via RNA. This function can be set
  *                     to provide the name still.
  */
-void uilist_filter_and_sort_items(uiList *ui_list,
+void uilist_filter_and_sort_items(uiList &ui_list,
                                   const bContext *C,
                                   uiListItemFilterFn item_filter_fn,
                                   PointerRNA *dataptr,

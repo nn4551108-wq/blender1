@@ -877,13 +877,13 @@ struct MutableMatView
 
   /** Vector operators. Need to be redefined to avoid operator priority issue. */
 
-  friend col_type operator*(MutableMatView &a, const row_type &b)
+  friend col_type operator*(const MutableMatView &a, const row_type &b)
   {
     return static_cast<const MatViewT &>(a) * b;
   }
 
   /** Multiply by the transposed. */
-  friend row_type operator*(const col_type &a, MutableMatView &b)
+  friend row_type operator*(const col_type &a, const MutableMatView &b)
   {
     return a * static_cast<const MatViewT &>(b);
   }

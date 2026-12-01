@@ -25,8 +25,13 @@ static bke::bNodeSocketTemplate outputs[] = {
     {-1, ""},
 };
 
-static void do_hue_sat_fac(
-    bNode * /*node*/, float *out, float hue, float sat, float val, float *in, float fac)
+static void do_hue_sat_fac(const bNode * /*node*/,
+                           float *out,
+                           float hue,
+                           float sat,
+                           float val,
+                           const float *in,
+                           float fac)
 {
   if (fac != 0 && (hue != 0.5f || sat != 1 || val != 1)) {
     float col[3], hsv[3], mfac = 1.0f - fac;
@@ -66,13 +71,13 @@ static void do_hue_sat_fac(
 
 static void colorfn(float *out, TexParams *p, bNode *node, bNodeStack **in, short thread)
 {
-  float hue = tex_input_value(in[0], p, thread);
-  float sat = tex_input_value(in[1], p, thread);
-  float val = tex_input_value(in[2], p, thread);
-  float fac = tex_input_value(in[3], p, thread);
+  float hue = tex_input_value(*in[0], p, thread);
+  float sat = tex_input_value(*in[1], p, thread);
+  float val = tex_input_value(*in[2], p, thread);
+  float fac = tex_input_value(*in[3], p, thread);
 
   float col[4];
-  tex_input_rgba(col, in[4], p, thread);
+  tex_input_rgba(col, *in[4], p, thread);
 
   hue += 0.5f; /* [-0.5, 0.5] -> [0, 1] */
 

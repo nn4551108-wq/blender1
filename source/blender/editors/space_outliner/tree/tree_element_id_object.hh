@@ -22,7 +22,7 @@ class TreeElementIDObject final : public TreeElementID {
  public:
   TreeElementIDObject(TreeElement &legacy_te, Object &object);
 
-  void expand(SpaceOutliner & /*soops*/) const override;
+  void expand(const SpaceOutliner & /*soops*/) const override;
 
  private:
   void expand_data() const;

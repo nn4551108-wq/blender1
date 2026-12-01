@@ -61,12 +61,13 @@ class LayerNodeDropTarget : public TreeViewItemDropTarget {
       return false;
     }
 
-    wmDragGreasePencilLayer *active_drag_node = static_cast<wmDragGreasePencilLayer *>(drag.poin);
-    if (active_drag_node->node->wrap().is_layer()) {
+    const wmDragGreasePencilLayer &active_drag_node = *static_cast<wmDragGreasePencilLayer *>(
+        drag.poin);
+    if (active_drag_node.node->wrap().is_layer()) {
       return true;
     }
 
-    LayerGroup &group = active_drag_node->node->wrap().as_group();
+    const LayerGroup &group = active_drag_node.node->wrap().as_group();
     if (drop_tree_node_.is_child_of(group)) {
       /* Don't drop group node into its child node. */
       return false;
@@ -76,9 +77,9 @@ class LayerNodeDropTarget : public TreeViewItemDropTarget {
 
   std::string drop_tooltip(const DragInfo &drag_info) const override
   {
-    const wmDragGreasePencilLayer *drag_grease_pencil =
-        static_cast<const wmDragGreasePencilLayer *>(drag_info.drag_data.poin);
-    TreeNode &drag_node = drag_grease_pencil->node->wrap();
+    const wmDragGreasePencilLayer &drag_grease_pencil =
+        *static_cast<const wmDragGreasePencilLayer *>(drag_info.drag_data.poin);
+    const TreeNode &drag_node = drag_grease_pencil.node->wrap();
 
     const StringRef drag_name = drag_node.name();
     const StringRef drop_name = drop_tree_node_.name();
@@ -102,12 +103,12 @@ class LayerNodeDropTarget : public TreeViewItemDropTarget {
     return "";
   }
 
-  bool on_drop(bContext *C, const DragInfo &drag_info) const override
+  bool on_drop(bContext &C, const DragInfo &drag_info) const override
   {
-    const wmDragGreasePencilLayer *drag_grease_pencil =
-        static_cast<const wmDragGreasePencilLayer *>(drag_info.drag_data.poin);
-    GreasePencil &grease_pencil = *drag_grease_pencil->grease_pencil;
-    TreeNode &drag_node = drag_grease_pencil->node->wrap();
+    const wmDragGreasePencilLayer &drag_grease_pencil =
+        *static_cast<const wmDragGreasePencilLayer *>(drag_info.drag_data.poin);
+    GreasePencil &grease_pencil = *drag_grease_pencil.grease_pencil;
+    TreeNode &drag_node = drag_grease_pencil.node->wrap();
 
     if (!drop_tree_node_.parent_group()) {
       /* Root node is not added to the tree view, so there should never be a drop target for this.
@@ -147,18 +148,18 @@ class LayerNodeDropTarget : public TreeViewItemDropTarget {
 
     if (drag_node.is_layer()) {
       WM_msg_publish_rna_prop(
-          CTX_wm_message_bus(C), &grease_pencil.id, &grease_pencil, GreasePencilv3Layers, active);
+          *CTX_wm_message_bus(C), &grease_pencil.id, &grease_pencil, GreasePencilv3Layers, active);
       WM_msg_publish_rna_prop(
-          CTX_wm_message_bus(C), &grease_pencil.id, &grease_pencil, GreasePencil, layers);
+          *CTX_wm_message_bus(C), &grease_pencil.id, &grease_pencil, GreasePencil, layers);
     }
     else if (drag_node.is_group()) {
-      WM_msg_publish_rna_prop(CTX_wm_message_bus(C),
+      WM_msg_publish_rna_prop(*CTX_wm_message_bus(C),
                               &grease_pencil.id,
                               &grease_pencil,
                               GreasePencilv3LayerGroup,
                               active);
       WM_msg_publish_rna_prop(
-          CTX_wm_message_bus(C), &grease_pencil.id, &grease_pencil, GreasePencil, layer_groups);
+          *CTX_wm_message_bus(C), &grease_pencil.id, &grease_pencil, GreasePencil, layer_groups);
     }
 
     ED_undo_push(C, "Reorder Layers");
@@ -193,10 +194,10 @@ class LayerViewItemDragController : public AbstractViewItemDragController {
 
   void *create_drag_data() const override
   {
-    wmDragGreasePencilLayer *drag_data = MEM_new_zeroed<wmDragGreasePencilLayer>(__func__);
-    drag_data->node = &dragged_node_;
-    drag_data->grease_pencil = &grease_pencil_;
-    return drag_data;
+    wmDragGreasePencilLayer &drag_data = *MEM_new_zeroed<wmDragGreasePencilLayer>(__func__);
+    drag_data.node = &dragged_node_;
+    drag_data.grease_pencil = &grease_pencil_;
+    return &drag_data;
   }
 
   void on_drag_start(bContext & /*C*/, AbstractViewItem & /*item*/) override
@@ -249,7 +250,7 @@ class LayerViewItem : public AbstractTreeViewItem {
     PropertyRNA *prop = RNA_struct_find_property(&layers_ptr, "active");
 
     if (grease_pencil_.has_active_group()) {
-      WM_msg_publish_rna_prop(CTX_wm_message_bus(&C),
+      WM_msg_publish_rna_prop(*CTX_wm_message_bus(C),
                               &grease_pencil_.id,
                               &grease_pencil_,
                               GreasePencilv3LayerGroup,
@@ -259,7 +260,7 @@ class LayerViewItem : public AbstractTreeViewItem {
     RNA_property_pointer_set(&layers_ptr, prop, value_ptr, nullptr);
     RNA_property_update(&C, &layers_ptr, prop);
 
-    ED_undo_push(&C, "Active Grease Pencil Layer");
+    ED_undo_push(C, "Active Grease Pencil Layer");
   }
 
   bool supports_renaming() const override
@@ -273,10 +274,10 @@ class LayerViewItem : public AbstractTreeViewItem {
         &grease_pencil_.id, RNA_GreasePencilLayer, &layer_);
     PropertyRNA *prop = RNA_struct_find_property(&layer_ptr, "name");
 
-    RNA_property_string_set(&layer_ptr, prop, new_name.c_str());
+    RNA_property_string_set(layer_ptr, prop, new_name.c_str());
     RNA_property_update(&const_cast<bContext &>(C), &layer_ptr, prop);
 
-    ED_undo_push(&const_cast<bContext &>(C), "Rename Grease Pencil Layer");
+    ED_undo_push(const_cast<bContext &>(C), "Rename Grease Pencil Layer");
     return true;
   }
 
@@ -289,8 +290,8 @@ class LayerViewItem : public AbstractTreeViewItem {
   {
     grease_pencil_.remove_layer(layer_);
     DEG_id_tag_update(&grease_pencil_.id, ID_RECALC_GEOMETRY);
-    WM_event_add_notifier(C, NC_OBJECT | ND_DRAW, nullptr);
-    ED_undo_push(C, "Delete Grease Pencil Layer");
+    WM_event_add_notifier(*C, NC_OBJECT | ND_DRAW, nullptr);
+    ED_undo_push(*C, "Delete Grease Pencil Layer");
   }
 
   std::unique_ptr<AbstractViewItemDragController> create_drag_controller() const override
@@ -308,10 +309,10 @@ class LayerViewItem : public AbstractTreeViewItem {
   GreasePencil &grease_pencil_;
   Layer &layer_;
 
-  void build_layer_name(Layout &row)
+  void build_layer_name(Layout &row) const
   {
-    Button *but = uiItemL_ex(
-        &row, layer_.name().c_str(), ICON_OUTLINER_DATA_GP_LAYER, false, false);
+    Button &but = uiItemL_ex(
+        row, layer_.name().c_str(), ICON_OUTLINER_DATA_GP_LAYER, false, false);
 
     if (ID_IS_LINKED(&grease_pencil_)) {
       button_flag_enable(but, BUT_DISABLED);
@@ -405,7 +406,7 @@ class LayerGroupViewItem : public AbstractTreeViewItem {
     if (!mt) {
       return;
     }
-    menutype_draw(&C, mt, &layout);
+    menutype_draw(C, *mt, layout);
   }
 
   void on_activate(bContext &C) override
@@ -418,7 +419,7 @@ class LayerGroupViewItem : public AbstractTreeViewItem {
     PropertyRNA *prop = RNA_struct_find_property(&grease_pencil_ptr, "active");
 
     if (grease_pencil_.has_active_layer()) {
-      WM_msg_publish_rna_prop(CTX_wm_message_bus(&C),
+      WM_msg_publish_rna_prop(*CTX_wm_message_bus(C),
                               &grease_pencil_.id,
                               &grease_pencil_,
                               GreasePencilv3Layers,
@@ -428,7 +429,7 @@ class LayerGroupViewItem : public AbstractTreeViewItem {
     RNA_property_pointer_set(&grease_pencil_ptr, prop, value_ptr, nullptr);
     RNA_property_update(&C, &grease_pencil_ptr, prop);
 
-    ED_undo_push(&C, "Active Grease Pencil Group");
+    ED_undo_push(C, "Active Grease Pencil Group");
   }
 
   bool supports_renaming() const override
@@ -442,10 +443,10 @@ class LayerGroupViewItem : public AbstractTreeViewItem {
         &grease_pencil_.id, RNA_GreasePencilLayerGroup, &group_);
     PropertyRNA *prop = RNA_struct_find_property(&group_ptr, "name");
 
-    RNA_property_string_set(&group_ptr, prop, new_name.c_str());
+    RNA_property_string_set(group_ptr, prop, new_name.c_str());
     RNA_property_update(&const_cast<bContext &>(C), &group_ptr, prop);
 
-    ED_undo_push(&const_cast<bContext &>(C), "Rename Grease Pencil Layer Group");
+    ED_undo_push(const_cast<bContext &>(C), "Rename Grease Pencil Layer Group");
     return true;
   }
 
@@ -458,8 +459,8 @@ class LayerGroupViewItem : public AbstractTreeViewItem {
   {
     grease_pencil_.remove_group(group_);
     DEG_id_tag_update(&grease_pencil_.id, ID_RECALC_GEOMETRY);
-    WM_event_add_notifier(C, NC_OBJECT | ND_DRAW, nullptr);
-    ED_undo_push(C, "Delete Grease Pencil Group");
+    WM_event_add_notifier(*C, NC_OBJECT | ND_DRAW, nullptr);
+    ED_undo_push(*C, "Delete Grease Pencil Group");
   }
 
   std::unique_ptr<AbstractViewItemDragController> create_drag_controller() const override
@@ -478,14 +479,14 @@ class LayerGroupViewItem : public AbstractTreeViewItem {
   GreasePencil &grease_pencil_;
   LayerGroup &group_;
 
-  void build_layer_group_name(Layout &row)
+  void build_layer_group_name(Layout &row) const
   {
     short icon = ICON_GREASEPENCIL_LAYER_GROUP;
     if (group_.color_tag != LAYERGROUP_COLOR_NONE) {
       icon = ICON_LAYERGROUP_COLOR_01 + int(group_.color_tag);
     }
 
-    Button *but = uiItemL_ex(&row, group_.name(), icon, false, false);
+    Button &but = uiItemL_ex(row, group_.name(), icon, false, false);
     if (ID_IS_LINKED(&grease_pencil_)) {
       button_flag_enable(but, BUT_DISABLED);
     }
@@ -551,7 +552,7 @@ void LayerTreeView::build_tree()
 }
 }  // namespace greasepencil
 
-void template_grease_pencil_layer_tree(Layout *layout, bContext *C)
+void template_grease_pencil_layer_tree(Layout *layout, const bContext *C)
 {
   GreasePencil *grease_pencil = ed::greasepencil::from_context(*C);
 
@@ -559,16 +560,16 @@ void template_grease_pencil_layer_tree(Layout *layout, bContext *C)
     return;
   }
 
-  Block *block = layout->block();
+  Block &block = *layout->block();
 
-  AbstractTreeView *tree_view = block_add_view(
-      *block,
+  AbstractTreeView &tree_view = *block_add_view(
+      block,
       "Grease Pencil Layer Tree View",
       std::make_unique<greasepencil::LayerTreeView>(*grease_pencil));
-  tree_view->set_context_menu_title("Grease Pencil Layer");
-  tree_view->set_default_rows(6);
+  tree_view.set_context_menu_title("Grease Pencil Layer");
+  tree_view.set_default_rows(6);
 
-  TreeViewBuilder::build_tree_view(*C, *tree_view, *layout);
+  TreeViewBuilder::build_tree_view(*C, tree_view, *layout);
 }
 
 }  // namespace blender::ui

@@ -110,7 +110,7 @@ class DirectionalBlurOperation : public NodeOperation {
 
     const Result &input_image = get_input("Image");
     GPU_texture_filter_mode(input_image, true);
-    GPU_texture_extend_mode(input_image, GPU_SAMPLER_EXTEND_MODE_CLAMP_TO_BORDER);
+    GPU_texture_extend_mode(*input_image, GPU_SAMPLER_EXTEND_MODE_CLAMP_TO_BORDER);
     input_image.bind_as_texture(shader, "input_tx");
 
     const Domain domain = compute_domain();
@@ -188,7 +188,7 @@ class DirectionalBlurOperation : public NodeOperation {
   /* Get the delta that will be added to the translation on each iteration. The translation is in
    * the negative x direction rotated in the clock-wise direction, hence the negative sign for the
    * rotation and translation vector. */
-  float2 get_delta_translation()
+  float2 get_delta_translation() const
   {
     const float2 input_size = float2(get_input("Image").domain().data_size);
     const float diagonal_length = math::length(input_size);
@@ -201,18 +201,18 @@ class DirectionalBlurOperation : public NodeOperation {
   }
 
   /* Get the delta that will be added to the rotation on each iteration. */
-  float get_delta_rotation()
+  float get_delta_rotation() const
   {
     return this->get_rotation() / this->get_iterations();
   }
 
   /* Get the delta that will be added to the scale on each iteration. */
-  float get_delta_scale()
+  float get_delta_scale() const
   {
     return (this->get_scale() - 1.0f) / this->get_iterations();
   }
 
-  float2 get_origin()
+  float2 get_origin() const
   {
     const float2 input_size = float2(get_input("Image").domain().data_size);
     return this->get_center() * input_size;
@@ -221,7 +221,7 @@ class DirectionalBlurOperation : public NodeOperation {
   /* The actual number of iterations is 2 to the power of the user supplied iterations. The power
    * is implemented using a bit shift. But also make sure it doesn't exceed the upper limit which
    * is the number of diagonal pixels. */
-  int get_iterations()
+  int get_iterations() const
   {
     const int iterations = 2 << (this->get_samples() - 1);
     const int upper_limit = math::ceil(
@@ -229,7 +229,7 @@ class DirectionalBlurOperation : public NodeOperation {
     return math::min(iterations, upper_limit);
   }
 
-  bool is_identity()
+  bool is_identity() const
   {
     const Result &input = this->get_input("Image");
     if (input.is_single_value()) {
@@ -251,34 +251,34 @@ class DirectionalBlurOperation : public NodeOperation {
     return true;
   }
 
-  int get_samples()
+  int get_samples() const
   {
     return math::clamp(this->get_input("Samples").get_single_value_default<int>(), 1, 29);
   }
 
-  float2 get_center()
+  float2 get_center() const
   {
     return math::clamp(
         this->get_input("Center").get_single_value_default<float2>(), float2(0.0f), float2(1.0f));
   }
 
-  float get_translation_amount()
+  float get_translation_amount() const
   {
     return math::clamp(
         this->get_input("Translation Amount").get_single_value_default<float>(), -1.0f, 1.0f);
   }
 
-  float get_translation_direction()
+  float get_translation_direction() const
   {
     return this->get_input("Translation Direction").get_single_value_default<float>();
   }
 
-  float get_rotation()
+  float get_rotation() const
   {
     return this->get_input("Rotation").get_single_value_default<float>();
   }
 
-  float get_scale()
+  float get_scale() const
   {
     return math::max(10e-6f, this->get_input("Scale").get_single_value_default<float>());
   }
@@ -293,7 +293,7 @@ static void node_register()
 {
   static bke::bNodeType ntype;
 
-  cmp_node_type_base(&ntype, "CompositorNodeDBlur"_ustr, CMP_NODE_DBLUR);
+  cmp_node_type_base(ntype, "CompositorNodeDBlur"_ustr, CMP_NODE_DBLUR);
   ntype.ui_name = "Directional Blur";
   ntype.ui_description = "Blur an image along a direction";
   ntype.enum_name_legacy = "DBLUR";

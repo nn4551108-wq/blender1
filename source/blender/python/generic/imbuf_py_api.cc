@@ -36,7 +36,7 @@ namespace blender {
 
 static PyObject *BPyInit_imbuf_types();
 
-static PyObject *Py_ImBuf_CreatePyObject(ImBuf *ibuf);
+static PyObject &Py_ImBuf_CreatePyObject(ImBuf &ibuf);
 
 struct Py_ImBuf;
 
@@ -163,17 +163,17 @@ static const char *py_imbuf_ftype_to_id_with_fallback(const eImbFileType ftype)
  * \param region: Region to clamp in-place (inverted ranges are clamped to zero area).
  * \return false when the region covers the entire image.
  */
-static bool py_imbuf_region_sanitize(const ImBuf *ibuf, rcti *region)
+static bool py_imbuf_region_sanitize(const ImBuf *ibuf, rcti &region)
 {
   BLI_rcti_sanitize(region);
 
-  CLAMP(region->xmin, 0, ibuf->x);
-  CLAMP(region->xmax, 0, ibuf->x);
-  CLAMP(region->ymin, 0, ibuf->y);
-  CLAMP(region->ymax, 0, ibuf->y);
+  CLAMP(region.xmin, 0, ibuf->x);
+  CLAMP(region.xmax, 0, ibuf->x);
+  CLAMP(region.ymin, 0, ibuf->y);
+  CLAMP(region.ymax, 0, ibuf->y);
 
-  return !((region->xmin == 0 && region->ymin == 0) &&
-           (region->xmax == ibuf->x && region->ymax == ibuf->y));
+  return !((region.xmin == 0 && region.ymin == 0) &&
+           (region.xmax == ibuf->x && region.ymax == ibuf->y));
 }
 
 /**
@@ -181,12 +181,12 @@ static bool py_imbuf_region_sanitize(const ImBuf *ibuf, rcti *region)
  *
  * \note Float takes precedence when both are present.
  */
-static std::optional<ImBufFlags> py_imbuf_buffer_type(const ImBuf *ibuf)
+static std::optional<ImBufFlags> py_imbuf_buffer_type(const ImBuf &ibuf)
 {
-  if (ibuf->float_data() != nullptr) {
+  if (ibuf.float_data() != nullptr) {
     return ImBufFlags::FloatData;
   }
-  if (ibuf->byte_data() != nullptr) {
+  if (ibuf.byte_data() != nullptr) {
     return ImBufFlags::ByteData;
   }
   return std::nullopt;
@@ -197,7 +197,7 @@ static std::optional<ImBufFlags> py_imbuf_buffer_type(const ImBuf *ibuf)
  */
 static std::optional<ImBufFlags> py_imbuf_buffer_type_or_error(const ImBuf *ibuf)
 {
-  std::optional<ImBufFlags> buffer_type = py_imbuf_buffer_type(ibuf);
+  std::optional<ImBufFlags> buffer_type = py_imbuf_buffer_type(*ibuf);
   if (buffer_type == std::nullopt) [[unlikely]] {
     PyErr_SetString(PyExc_ValueError, "ImBuf has no pixel data");
   }
@@ -208,9 +208,9 @@ static std::optional<ImBufFlags> py_imbuf_buffer_type_or_error(const ImBuf *ibuf
  * \return the flags to pass to save functions: the image's existing flags with the
  * buffer-type bits matching the currently-allocated buffer.
  */
-static ImBufFlags py_imbuf_write_flags(const ImBuf *ibuf)
+static ImBufFlags py_imbuf_write_flags(const ImBuf &ibuf)
 {
-  return ibuf->flags | (ibuf->float_data() ? ImBufFlags::FloatData : ImBufFlags::ByteData);
+  return ibuf.flags | (ibuf.float_data() ? ImBufFlags::FloatData : ImBufFlags::ByteData);
 }
 
 /**
@@ -342,9 +342,9 @@ static PyObject *py_imbuf_crop(Py_ImBuf *self, PyObject *args, PyObject *kw)
     return nullptr;
   }
 
-  IMB_crop(self->ibuf,
+  IMB_crop(*self->ibuf,
            int2(crop.xmin, crop.ymin),
-           int2(BLI_rcti_size_x(&crop) + 1, BLI_rcti_size_y(&crop) + 1));
+           int2(BLI_rcti_size_x(&crop) + 1, BLI_rcti_size_y(crop) + 1));
   Py_RETURN_NONE;
 }
 
@@ -368,7 +368,7 @@ static PyObject *py_imbuf_copy(Py_ImBuf *self)
                     "failed to allocate memory");
     return nullptr;
   }
-  return Py_ImBuf_CreatePyObject(ibuf_copy);
+  return &Py_ImBuf_CreatePyObject(*ibuf_copy);
 }
 
 static PyObject *py_imbuf_deepcopy(Py_ImBuf *self, PyObject *args)
@@ -426,11 +426,11 @@ static PyObject *py_imbuf_with_buffer(Py_ImBuf *self, PyObject *args, PyObject *
     return nullptr;
   }
 
-  ImBuf *ibuf = self->ibuf;
+  const ImBuf *ibuf = self->ibuf;
 
   bool use_region = false;
   if (region.has_value()) {
-    use_region = py_imbuf_region_sanitize(ibuf, &region.value());
+    use_region = py_imbuf_region_sanitize(ibuf, region.value());
   }
 
   Py_ImBufBuffer *ctx = PyObject_GC_New(Py_ImBufBuffer, &Py_ImBufBuffer_Type);
@@ -481,7 +481,7 @@ static PyObject *py_imbuf_convert_buffer_type(Py_ImBuf *self, PyObject *args, Py
   }
 
   if (ImBufFlags(buffer_type.value_found) == ImBufFlags::ByteData) {
-    IMB_byte_from_float(ibuf);
+    IMB_byte_from_float(*ibuf);
     if (ibuf->byte_data() == nullptr) [[unlikely]] {
       PyErr_SetString(PyExc_MemoryError, "failed to allocate byte buffer");
       return nullptr;
@@ -489,7 +489,7 @@ static PyObject *py_imbuf_convert_buffer_type(Py_ImBuf *self, PyObject *args, Py
     IMB_free_float_pixels(ibuf);
   }
   else {
-    IMB_float_from_byte(ibuf);
+    IMB_float_from_byte(*ibuf);
     if (ibuf->float_data() == nullptr) [[unlikely]] {
       PyErr_SetString(PyExc_MemoryError, "failed to allocate float buffer");
       return nullptr;
@@ -575,8 +575,8 @@ PyDoc_STRVAR(
 static PyObject *py_imbuf_size_get(Py_ImBuf *self, void * /*closure*/)
 {
   PY_IMBUF_CHECK_OBJ(self);
-  ImBuf *ibuf = self->ibuf;
-  return PyC_Tuple_Pack_I32({ibuf->x, ibuf->y});
+  ImBuf &ibuf = *self->ibuf;
+  return PyC_Tuple_Pack_I32({ibuf.x, ibuf.y});
 }
 
 PyDoc_STRVAR(
@@ -588,8 +588,8 @@ PyDoc_STRVAR(
 static PyObject *py_imbuf_ppm_get(Py_ImBuf *self, void * /*closure*/)
 {
   PY_IMBUF_CHECK_OBJ(self);
-  ImBuf *ibuf = self->ibuf;
-  return PyC_Tuple_Pack_F64({ibuf->ppm[0], ibuf->ppm[1]});
+  ImBuf &ibuf = *self->ibuf;
+  return PyC_Tuple_Pack_F64({ibuf.ppm[0], ibuf.ppm[1]});
 }
 
 static int py_imbuf_ppm_set(Py_ImBuf *self, PyObject *value, void * /*closure*/)
@@ -606,9 +606,9 @@ static int py_imbuf_ppm_set(Py_ImBuf *self, PyObject *value, void * /*closure*/)
     return -1;
   }
 
-  ImBuf *ibuf = self->ibuf;
-  ibuf->ppm[0] = ppm[0];
-  ibuf->ppm[1] = ppm[1];
+  ImBuf &ibuf = *self->ibuf;
+  ibuf.ppm[0] = ppm[0];
+  ibuf.ppm[1] = ppm[1];
   return 0;
 }
 
@@ -621,8 +621,8 @@ PyDoc_STRVAR(
 static PyObject *py_imbuf_filepath_get(Py_ImBuf *self, void * /*closure*/)
 {
   PY_IMBUF_CHECK_OBJ(self);
-  ImBuf *ibuf = self->ibuf;
-  return PyC_UnicodeFromStdStr(ibuf->filepath);
+  const ImBuf &ibuf = *self->ibuf;
+  return PyC_UnicodeFromStdStr(ibuf.filepath);
 }
 
 static int py_imbuf_filepath_set(Py_ImBuf *self, PyObject *value, void * /*closure*/)
@@ -633,7 +633,7 @@ static int py_imbuf_filepath_set(Py_ImBuf *self, PyObject *value, void * /*closu
   const Py_ssize_t value_str_len_max = FILE_MAX;
   PyObject *value_coerce = nullptr;
   Py_ssize_t value_str_len;
-  const char *value_str = PyC_UnicodeAsBytesAndSize(value, &value_str_len, &value_coerce);
+  const char *value_str = PyC_UnicodeAsBytesAndSize(value, value_str_len, &value_coerce);
   if (value_str == nullptr) [[unlikely]] {
     return -1;
   }
@@ -667,8 +667,8 @@ PyDoc_STRVAR(
 static PyObject *py_imbuf_planes_get(Py_ImBuf *self, void * /*closure*/)
 {
   PY_IMBUF_CHECK_OBJ(self);
-  const ImBuf *ibuf = self->ibuf;
-  return PyLong_FromLong(ibuf->color_mode_channels_get() * 8);
+  const ImBuf &ibuf = *self->ibuf;
+  return PyLong_FromLong(ibuf.color_mode_channels_get() * 8);
 }
 
 PyDoc_STRVAR(
@@ -680,8 +680,8 @@ PyDoc_STRVAR(
 static PyObject *py_imbuf_channels_get(Py_ImBuf *self, void * /*closure*/)
 {
   PY_IMBUF_CHECK_OBJ(self);
-  ImBuf *imbuf = self->ibuf;
-  return PyLong_FromLong(imbuf->channels);
+  const ImBuf &imbuf = *self->ibuf;
+  return PyLong_FromLong(imbuf.channels);
 }
 
 PyDoc_STRVAR(
@@ -827,7 +827,7 @@ static PyGetSetDef Py_ImBuf_getseters[] = {
 
 static void py_imbuf_dealloc(Py_ImBuf *self)
 {
-  ImBuf *ibuf = self->ibuf;
+  const ImBuf *ibuf = self->ibuf;
   if (ibuf != nullptr) {
     IMB_freeImBuf(self->ibuf);
     self->ibuf = nullptr;
@@ -906,12 +906,12 @@ PyTypeObject Py_ImBuf_Type = {
     /*tp_vectorcall*/ nullptr,
 };
 
-static PyObject *Py_ImBuf_CreatePyObject(ImBuf *ibuf)
+static PyObject &Py_ImBuf_CreatePyObject(ImBuf &ibuf)
 {
-  Py_ImBuf *self = PyObject_New(Py_ImBuf, &Py_ImBuf_Type);
-  self->ibuf = ibuf;
-  self->buffer_users = 0;
-  return reinterpret_cast<PyObject *>(self);
+  Py_ImBuf &self = *PyObject_New(Py_ImBuf, &Py_ImBuf_Type);
+  self.ibuf = &ibuf;
+  self.buffer_users = 0;
+  return reinterpret_cast<PyObject &>(self);
 }
 
 /** \} */
@@ -966,16 +966,16 @@ static PyObject *py_imbuf_buffer_enter(Py_ImBufBuffer *self)
     return nullptr;
   }
   PY_IMBUF_CHECK_BUFFER_TYPE_OBJ(self->py_ibuf, buffer_type);
-  ImBuf *ibuf = self->py_ibuf->ibuf;
+  ImBuf &ibuf = *self->py_ibuf->ibuf;
   const bool is_byte = (buffer_type == ImBufFlags::ByteData);
 
-  const int channels = is_byte ? 4 : (ibuf->channels ? ibuf->channels : 4);
+  const int channels = is_byte ? 4 : (ibuf.channels ? ibuf.channels : 4);
   const Py_ssize_t itemsize = is_byte ? 1 : Py_ssize_t(sizeof(float));
   const char *format = is_byte ? "B" : "f";
 
   /* The image may have been resized or cropped since the context was created. */
   std::optional<rcti> region_clamped = self->region;
-  if (region_clamped && !py_imbuf_region_sanitize(ibuf, &*region_clamped)) {
+  if (region_clamped && !py_imbuf_region_sanitize(&ibuf, *region_clamped)) {
     region_clamped.reset();
   }
 
@@ -987,25 +987,25 @@ static PyObject *py_imbuf_buffer_enter(Py_ImBufBuffer *self)
   Py_ssize_t offset = 0;
 
   if (region_clamped == std::nullopt) {
-    shape[0] = ibuf->y;
-    shape[1] = ibuf->x;
+    shape[0] = ibuf.y;
+    shape[1] = ibuf.x;
   }
   else {
     const rcti &region = *region_clamped;
     shape[0] = region.ymax - region.ymin;
     shape[1] = region.xmax - region.xmin;
-    offset = (Py_ssize_t(region.ymin) * ibuf->x + region.xmin) * channels * itemsize;
+    offset = (Py_ssize_t(region.ymin) * ibuf.x + region.xmin) * channels * itemsize;
   }
   shape[2] = channels;
-  strides[0] = Py_ssize_t(ibuf->x) * channels * itemsize;
+  strides[0] = Py_ssize_t(ibuf.x) * channels * itemsize;
   strides[1] = Py_ssize_t(channels) * itemsize;
   strides[2] = itemsize;
 
   Py_buffer pybuf;
   memset(&pybuf, 0, sizeof(pybuf));
-  pybuf.buf = is_byte ? static_cast<void *>(ibuf->byte_data_for_write() + offset) :
-                        static_cast<void *>(
-                            reinterpret_cast<char *>(ibuf->float_data_for_write()) + offset);
+  pybuf.buf = is_byte ? static_cast<void *>(ibuf.byte_data_for_write() + offset) :
+                        static_cast<void *>(reinterpret_cast<char *>(ibuf.float_data_for_write()) +
+                                            offset);
   pybuf.len = shape[0] * shape[1] * shape[2] * itemsize;
   pybuf.itemsize = itemsize;
   pybuf.readonly = !self->writable;
@@ -1364,7 +1364,7 @@ static PyObject *M_imbuf_new(PyObject * /*self*/, PyObject *args, PyObject *kw)
     return nullptr;
   }
   ibuf->color_mode = color_mode;
-  return Py_ImBuf_CreatePyObject(ibuf);
+  return &Py_ImBuf_CreatePyObject(*ibuf);
 }
 
 static PyObject *imbuf_load_impl(const char *filepath)
@@ -1388,7 +1388,7 @@ static PyObject *imbuf_load_impl(const char *filepath)
 
   ibuf->filepath = filepath;
 
-  return Py_ImBuf_CreatePyObject(ibuf);
+  return &Py_ImBuf_CreatePyObject(*ibuf);
 }
 
 PyDoc_STRVAR(
@@ -1439,7 +1439,7 @@ static PyObject *imbuf_load_from_memory_impl(const char *buffer,
     return nullptr;
   }
 
-  return Py_ImBuf_CreatePyObject(ibuf);
+  return &Py_ImBuf_CreatePyObject(*ibuf);
 }
 
 PyDoc_STRVAR(
@@ -1494,9 +1494,9 @@ static PyObject *M_imbuf_load_from_buffer(PyObject * /*self*/, PyObject *args, P
   return result;
 }
 
-static PyObject *imbuf_write_impl(ImBuf *ibuf, const char *filepath)
+static PyObject *imbuf_write_impl(ImBuf &ibuf, const char *filepath)
 {
-  const bool ok = IMB_save_image(ibuf, filepath, py_imbuf_write_flags(ibuf));
+  const bool ok = IMB_save_image(&ibuf, filepath, py_imbuf_write_flags(ibuf));
   if (ok == false) {
     PyErr_Format(
         PyExc_IOError, "write: Unable to write image file (%s) '%s'", strerror(errno), filepath);
@@ -1505,16 +1505,16 @@ static PyObject *imbuf_write_impl(ImBuf *ibuf, const char *filepath)
   Py_RETURN_NONE;
 }
 
-static PyObject *py_imbuf_write_impl(Py_ImBuf *py_imb, const char *filepath_or_null)
+static PyObject *py_imbuf_write_impl(Py_ImBuf &py_imb, const char *filepath_or_null)
 {
-  if (py_imbuf_valid_check(py_imb) == -1) [[unlikely]] {
+  if (py_imbuf_valid_check(&py_imb) == -1) [[unlikely]] {
     return nullptr;
   }
 
-  if ((IMB_ftype_capability_write(py_imb->ibuf->ftype) & eImFileTypeCapability::File) ==
+  if ((IMB_ftype_capability_write(py_imb.ibuf->ftype) & eImFileTypeCapability::File) ==
       eImFileTypeCapability::Zero)
   {
-    const char *id = py_imbuf_ftype_to_id_with_fallback(py_imb->ibuf->ftype);
+    const char *id = py_imbuf_ftype_to_id_with_fallback(py_imb.ibuf->ftype);
     PyErr_Format(
         PyExc_ValueError, "write: file type '%.200s' does not support writing to a file", id);
     return nullptr;
@@ -1522,9 +1522,9 @@ static PyObject *py_imbuf_write_impl(Py_ImBuf *py_imb, const char *filepath_or_n
 
   if (filepath_or_null == nullptr) {
     /* Argument omitted, use images path. */
-    filepath_or_null = py_imb->ibuf->filepath.c_str();
+    filepath_or_null = py_imb.ibuf->filepath.c_str();
   }
-  return imbuf_write_impl(py_imb->ibuf, filepath_or_null);
+  return imbuf_write_impl(*py_imb.ibuf, filepath_or_null);
 }
 
 PyDoc_STRVAR(
@@ -1567,7 +1567,7 @@ static PyObject *M_imbuf_write(PyObject * /*self*/, PyObject *args, PyObject *kw
     return nullptr;
   }
 
-  PyObject *result = py_imbuf_write_impl(py_imb, filepath_data.value);
+  PyObject *result = py_imbuf_write_impl(*py_imb, filepath_data.value);
   Py_XDECREF(filepath_data.value_coerce);
   return result;
 }
@@ -1575,12 +1575,12 @@ static PyObject *M_imbuf_write(PyObject * /*self*/, PyObject *args, PyObject *kw
 /**
  * Encode `ibuf` to memory and write the result to `file`.
  */
-static PyObject *imbuf_write_to_buffer_impl(ImBuf *ibuf, PyObject *file)
+static PyObject *imbuf_write_to_buffer_impl(ImBuf &ibuf, PyObject *file)
 {
-  if (ibuf->ftype == IMB_FTYPE_NONE) {
-    ibuf->ftype = IMB_FTYPE_DEFAULT;
+  if (ibuf.ftype == IMB_FTYPE_NONE) {
+    ibuf.ftype = IMB_FTYPE_DEFAULT;
   }
-  Vector<uint8_t> encoded = IMB_save_image_to_buffer(ibuf, py_imbuf_write_flags(ibuf));
+  Vector<uint8_t> encoded = IMB_save_image_to_buffer(&ibuf, py_imbuf_write_flags(ibuf));
   if (encoded.is_empty()) {
     PyErr_SetString(PyExc_RuntimeError, "write_to_buffer: failed to write image to memory");
     return nullptr;
@@ -1654,7 +1654,7 @@ static PyObject *M_imbuf_write_to_buffer(PyObject * /*self*/, PyObject *args, Py
     PyErr_SetString(PyExc_MemoryError, "write_to_buffer: failed to duplicate image buffer");
     return nullptr;
   }
-  PyObject *result = imbuf_write_to_buffer_impl(ibuf, file);
+  PyObject *result = imbuf_write_to_buffer_impl(*ibuf, file);
   IMB_freeImBuf(ibuf);
   return result;
 }
@@ -1707,9 +1707,9 @@ static PyObject *M_imbuf_file_type_from_buffer(PyObject * /*self*/, PyObject *ar
     Py_RETURN_NONE;
   }
 
-  Py_ImBufFileType *val = PyObject_New(Py_ImBufFileType, &Py_ImBufFileType_Type);
-  val->ftype = ftype;
-  return reinterpret_cast<PyObject *>(val);
+  Py_ImBufFileType &val = *PyObject_New(Py_ImBufFileType, &Py_ImBufFileType_Type);
+  val.ftype = ftype;
+  return reinterpret_cast<PyObject *>(&val);
 }
 
 /** \} */
@@ -1806,10 +1806,10 @@ PyObject *BPyInit_imbuf()
       const char *id = (ftype != IMB_FTYPE_NONE) ? IMB_ftype_to_id(eImbFileType(ftype)) :
                                                    py_imbuf_type_none;
       if (id) {
-        Py_ImBufFileType *val = PyObject_New(Py_ImBufFileType, &Py_ImBufFileType_Type);
-        val->ftype = eImbFileType(ftype);
-        PyDict_SetItemString(dict, id, reinterpret_cast<PyObject *>(val));
-        Py_DECREF(val);
+        Py_ImBufFileType &val = *PyObject_New(Py_ImBufFileType, &Py_ImBufFileType_Type);
+        val.ftype = eImbFileType(ftype);
+        PyDict_SetItemString(dict, id, reinterpret_cast<PyObject *>(&val));
+        Py_DECREF(&val);
       }
     }
     PyObject *proxy = PyDictProxy_New(dict);

@@ -314,8 +314,8 @@ int MaterialF0D::operator()(Interface0DIterator &iter)
 
 int ShapeIdF0D::operator()(Interface0DIterator &iter)
 {
-  ViewShape *vshape = getShapeF0D(iter);
-  result = vshape->getId();
+  const ViewShape &vshape = *getShapeF0D(iter);
+  result = vshape.getId();
   return 0;
 }
 

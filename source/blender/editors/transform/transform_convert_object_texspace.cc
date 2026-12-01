@@ -34,11 +34,11 @@ namespace blender::ed::transform {
 
 static void createTransTexspace(bContext * /*C*/, TransInfo *t)
 {
-  ViewLayer *view_layer = t->view_layer;
+  const ViewLayer *view_layer = t->view_layer;
   TransData *td;
   TransDataExtension *td_ext;
   Object *ob;
-  ID *id;
+  const ID *id;
   char *texspace_flag;
 
   BKE_view_layer_synced_ensure(*t->bmain, t->scene, t->view_layer);
@@ -61,10 +61,10 @@ static void createTransTexspace(bContext * /*C*/, TransInfo *t)
 
   {
     BLI_assert(t->data_container_len == 1);
-    TransDataContainer *tc = t->data_container;
-    tc->data_len = 1;
-    td = tc->data = MEM_new_zeroed<TransData>("TransTexspace");
-    td_ext = tc->data_ext = MEM_new_zeroed<TransDataExtension>("TransTexspace");
+    TransDataContainer &tc = *t->data_container;
+    tc.data_len = 1;
+    td = tc.data = MEM_new_zeroed<TransData>("TransTexspace");
+    td_ext = tc.data_ext = MEM_new_zeroed<TransDataExtension>("TransTexspace");
   }
 
   td->flag = TD_SELECTED;
@@ -75,7 +75,7 @@ static void createTransTexspace(bContext * /*C*/, TransInfo *t)
   normalize_m3(td->axismtx);
   pseudoinverse_m3_m3(td->smtx, td->mtx, PSEUDOINVERSE_EPSILON);
 
-  if (BKE_object_obdata_texspace_get(ob, &texspace_flag, &td->loc, &td_ext->scale)) {
+  if (BKE_object_obdata_texspace_get(*ob, &texspace_flag, &td->loc, &td_ext->scale)) {
     ob->dtx |= OB_TEXSPACE;
     *texspace_flag &= ~ME_TEXSPACE_FLAG_AUTO;
   }
@@ -105,8 +105,8 @@ static void recalcData_texspace(TransInfo *t)
       if (td->flag & TD_SKIP) {
         continue;
       }
-      Object *ob = static_cast<Object *>(td->extra);
-      DEG_id_tag_update(&ob->id, ID_RECALC_GEOMETRY);
+      Object &ob = *static_cast<Object *>(td->extra);
+      DEG_id_tag_update(&ob.id, ID_RECALC_GEOMETRY);
     }
   }
 }

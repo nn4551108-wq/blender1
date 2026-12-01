@@ -18,7 +18,7 @@ using namespace shader::parser;
 using namespace shader::parser::ast;
 using namespace metadata;
 
-void SourceProcessor::lower_noop_attributes(Parser &parser)
+void SourceProcessor::lower_noop_attributes(Parser &parser) const
 {
   parser().foreach_token(SquareOpen, [&](Token par_open) {
     if (par_open.next() != '[') {
@@ -170,7 +170,7 @@ void SourceProcessor::lint_attributes(Parser &parser)
   parser.apply_mutations();
 }
 
-void SourceProcessor::lint_attributes_ast(Parser &parser)
+void SourceProcessor::lint_attributes_ast(const Parser &parser)
 {
   struct ArgCount {
     int start, size;
@@ -307,7 +307,7 @@ void SourceProcessor::lint_attributes_ast(Parser &parser)
 /* Merge attribute scopes. They are equivalent in the C++ standard.
  * This allow to simplify parsing later on.
  * `[[a]] [[b]]` > `[[a, b]]` */
-void SourceProcessor::lower_attribute_sequences(Parser &parser)
+void SourceProcessor::lower_attribute_sequences(Parser &parser) const
 {
   do {
     parser().foreach_match("[[..]][[..]]", [&](vector<Token> toks) {
@@ -317,7 +317,7 @@ void SourceProcessor::lower_attribute_sequences(Parser &parser)
   } while (parser.apply_mutations());
 }
 
-void SourceProcessor::lower_attribute_sequences_ast(Parser &parser)
+void SourceProcessor::lower_attribute_sequences_ast(Parser &parser) const
 {
   for (AttrList list : parser.root().descendants_of_type<AttrList>()) {
     if (list.parent().type() == NodeType::AttrList) {

@@ -81,8 +81,8 @@ static void node_declare(NodeDeclarationBuilder &b)
 static void node_init(bNodeTree * /*ntree*/, bNode *node)
 {
   /* Unused, but allocated for forward compatibility. */
-  NodeBlurData *data = MEM_new<NodeBlurData>(__func__);
-  node->storage = data;
+  NodeBlurData &data = *MEM_new<NodeBlurData>(__func__);
+  node->storage = &data;
 }
 
 static math::FilterKernel blur_type_to_kernel(CMPNodeBlurType type)
@@ -148,7 +148,7 @@ class BlurOperation : public NodeOperation {
     }
   }
 
-  void execute_constant_size(const Result &input, Result &output)
+  void execute_constant_size(const Result &input, Result &output) const
   {
     if (this->get_extend_bounds()) {
       Result padded_input = this->context().create_result(input.type());
@@ -176,7 +176,7 @@ class BlurOperation : public NodeOperation {
     }
   }
 
-  void execute_constant_size_gpu(const Result &input, Result &output)
+  void execute_constant_size_gpu(const Result &input, Result &output) const
   {
     gpu::Shader *shader = context().get_shader("compositor_symmetric_blur");
     GPU_shader_bind(shader);
@@ -201,7 +201,7 @@ class BlurOperation : public NodeOperation {
     weights.unbind_as_texture();
   }
 
-  void execute_constant_size_cpu(const Result &input, Result &output)
+  void execute_constant_size_cpu(const Result &input, Result &output) const
   {
     const float2 blur_radius = this->get_blur_size();
     const Result &weights = this->context().cache_manager().symmetric_blur_weights.get(
@@ -263,7 +263,7 @@ class BlurOperation : public NodeOperation {
     });
   }
 
-  void execute_variable_size(const Result &input, const Result &size, Result &output)
+  void execute_variable_size(const Result &input, const Result &size, Result &output) const
   {
     if (this->get_extend_bounds()) {
       Result padded_input = this->context().create_result(input.type());
@@ -294,7 +294,9 @@ class BlurOperation : public NodeOperation {
     }
   }
 
-  void execute_variable_size_gpu(const Result &input, const Result &size_input, Result &output)
+  void execute_variable_size_gpu(const Result &input,
+                                 const Result &size_input,
+                                 Result &output) const
   {
     const float2 pixel_size = input.domain().pixel_size;
     const float2 blur_radius = this->compute_maximum_blur_size() * pixel_size;
@@ -323,7 +325,9 @@ class BlurOperation : public NodeOperation {
     size_input.unbind_as_texture();
   }
 
-  void execute_variable_size_cpu(const Result &input, const Result &size_input, Result &output)
+  void execute_variable_size_cpu(const Result &input,
+                                 const Result &size_input,
+                                 Result &output) const
   {
     const float2 pixel_size = input.domain().pixel_size;
     const float2 blur_radius = this->compute_maximum_blur_size() * pixel_size;
@@ -400,12 +404,12 @@ class BlurOperation : public NodeOperation {
     });
   }
 
-  float2 compute_maximum_blur_size()
+  float2 compute_maximum_blur_size() const
   {
     return math::max(float2(0.0f), maximum_float2(this->context(), this->get_input("Size")));
   }
 
-  bool is_identity()
+  bool is_identity() const
   {
     const Result &input = this->get_input("Image");
     if (input.is_single_value()) {
@@ -430,7 +434,7 @@ class BlurOperation : public NodeOperation {
    * in fact separable, in which case, the used filter is a cheaper approximation to the actual
    * filter. Otherwise, the filter is computed as separable if it is in fact separable and as a
    * normal 2D filter otherwise. */
-  bool use_separable_filter()
+  bool use_separable_filter() const
   {
     if (this->get_separable()) {
       return true;
@@ -446,7 +450,7 @@ class BlurOperation : public NodeOperation {
     }
   }
 
-  float2 get_blur_size()
+  float2 get_blur_size() const
   {
     BLI_assert(this->get_input("Size").is_single_value());
     const float2 size = this->get_input("Size").get_single_value<float2>();
@@ -454,17 +458,17 @@ class BlurOperation : public NodeOperation {
     return math::max(float2(0.0f), size * pixel_size);
   }
 
-  bool get_separable()
+  bool get_separable() const
   {
     return this->get_input("Separable").get_single_value_default<bool>();
   }
 
-  bool get_extend_bounds()
+  bool get_extend_bounds() const
   {
     return this->get_input("Extend Bounds").get_single_value_default<bool>();
   }
 
-  CMPNodeBlurType get_type()
+  CMPNodeBlurType get_type() const
   {
     return CMPNodeBlurType(this->get_input("Type").get_single_value_default<MenuValue>().value);
   }
@@ -479,7 +483,7 @@ static void node_register()
 {
   static bke::bNodeType ntype;
 
-  cmp_node_type_base(&ntype, "CompositorNodeBlur"_ustr, CMP_NODE_BLUR);
+  cmp_node_type_base(ntype, "CompositorNodeBlur"_ustr, CMP_NODE_BLUR);
   ntype.ui_name = "Blur";
   ntype.ui_description = "Blur an image, using several blur modes";
   ntype.enum_name_legacy = "BLUR";

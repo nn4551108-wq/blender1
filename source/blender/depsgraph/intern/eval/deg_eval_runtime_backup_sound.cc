@@ -12,7 +12,7 @@
 
 namespace blender::deg {
 
-SoundBackup::SoundBackup(const Depsgraph * /*depsgraph*/)
+SoundBackup::SoundBackup(const Depsgraph & /*depsgraph*/)
 {
   reset();
 }
@@ -24,13 +24,13 @@ void SoundBackup::reset()
   this->playback_handle = nullptr;
 }
 
-void SoundBackup::init_from_sound(bSound *sound)
+void SoundBackup::init_from_sound(const bSound *sound)
 {
   BKE_sound_runtime_state_get_and_clear(
       sound, &this->cache, &this->playback_handle, &this->waveform);
 }
 
-void SoundBackup::restore_to_sound(bSound *sound)
+void SoundBackup::restore_to_sound(const bSound *sound)
 {
   BKE_sound_runtime_state_set(sound, this->cache, this->playback_handle, this->waveform);
   reset();

@@ -76,24 +76,24 @@ static PointerRNA rna_AnimViz_motion_paths_get(PointerRNA *ptr)
 
 static void rna_AnimViz_path_start_frame_set(PointerRNA *ptr, int value)
 {
-  bAnimVizSettings *data = static_cast<bAnimVizSettings *>(ptr->data);
+  bAnimVizSettings &data = *static_cast<bAnimVizSettings *>(ptr->data);
 
   /* XXX: Watch it! Path Start > MAXFRAME/2 could be a problem. */
-  data->path_sf = value;
-  FRAMENUMBER_MIN_CLAMP(data->path_sf);
+  data.path_sf = value;
+  FRAMENUMBER_MIN_CLAMP(data.path_sf);
 
-  CLAMP(data->path_ef, data->path_sf + 1, MAXFRAME / 2);
+  CLAMP(data.path_ef, data.path_sf + 1, MAXFRAME / 2);
 }
 
 static void rna_AnimViz_path_end_frame_set(PointerRNA *ptr, int value)
 {
-  bAnimVizSettings *data = static_cast<bAnimVizSettings *>(ptr->data);
+  bAnimVizSettings &data = *static_cast<bAnimVizSettings *>(ptr->data);
 
-  data->path_ef = value;
-  CLAMP_MAX(data->path_sf, data->path_ef - 1);
+  data.path_ef = value;
+  CLAMP_MAX(data.path_sf, data.path_ef - 1);
   if (U.flag & USER_NONEGFRAMES) {
-    CLAMP_MIN(data->path_sf, 0);
-    CLAMP_MIN(data->path_ef, 1);
+    CLAMP_MIN(data.path_sf, 0);
+    CLAMP_MIN(data.path_ef, 1);
   }
 }
 
@@ -119,7 +119,7 @@ static void rna_def_animviz_motionpath_vert(BlenderRNA *brna)
 
   srna = RNA_def_struct(brna, "MotionPathVert", nullptr);
   RNA_def_struct_sdna(srna, "bMotionPathVert");
-  RNA_def_struct_ui_text(srna, "Motion Path Cache Point", "Cached location on path");
+  RNA_def_struct_ui_text(*srna, "Motion Path Cache Point", "Cached location on path");
 
   prop = RNA_def_property(srna, "co", PROP_FLOAT, PROP_XYZ);
   RNA_def_property_array(prop, 3);
@@ -138,7 +138,7 @@ static void rna_def_animviz_motion_path(BlenderRNA *brna)
   srna = RNA_def_struct(brna, "MotionPath", nullptr);
   RNA_def_struct_sdna(srna, "bMotionPath");
   RNA_def_struct_ui_text(
-      srna, "Motion Path", "Cache of the world-space positions of an element over a frame range");
+      *srna, "Motion Path", "Cache of the world-space positions of an element over a frame range");
 
   /* Collections */
   prop = RNA_def_property(srna, "points", PROP_COLLECTION, PROP_NONE);
@@ -167,22 +167,22 @@ static void rna_def_animviz_motion_path(BlenderRNA *brna)
   RNA_def_property_ui_text(
       prop, "Color Pre", "Custom color for motion path before the current frame");
   RNA_def_property_update(prop, NC_OBJECT | ND_DRAW_ANIMVIZ, nullptr);
-  RNA_def_property_override_flag(prop, PROPOVERRIDE_OVERRIDABLE_LIBRARY);
+  RNA_def_property_override_flag(*prop, PROPOVERRIDE_OVERRIDABLE_LIBRARY);
 
   prop = RNA_def_property(srna, "color_post", PROP_FLOAT, PROP_COLOR_GAMMA);
   RNA_def_property_array(prop, 3);
   RNA_def_property_ui_text(
       prop, "Color Post", "Custom color for motion path after the current frame");
   RNA_def_property_update(prop, NC_OBJECT | ND_DRAW_ANIMVIZ, nullptr);
-  RNA_def_property_override_flag(prop, PROPOVERRIDE_OVERRIDABLE_LIBRARY);
+  RNA_def_property_override_flag(*prop, PROPOVERRIDE_OVERRIDABLE_LIBRARY);
 
   /* Line width */
   prop = RNA_def_property(srna, "line_thickness", PROP_INT, PROP_NONE);
   RNA_def_property_int_sdna(prop, nullptr, "line_thickness");
-  RNA_def_property_range(prop, 1, 6);
+  RNA_def_property_range(*prop, 1, 6);
   RNA_def_property_ui_text(prop, "Line Thickness", "Line thickness for motion path");
   RNA_def_property_update(prop, NC_OBJECT | ND_DRAW_ANIMVIZ, nullptr);
-  RNA_def_property_override_flag(prop, PROPOVERRIDE_OVERRIDABLE_LIBRARY);
+  RNA_def_property_override_flag(*prop, PROPOVERRIDE_OVERRIDABLE_LIBRARY);
 
   /* Settings */
   prop = RNA_def_property(srna, "use_bone_head", PROP_BOOLEAN, PROP_NONE);
@@ -203,7 +203,7 @@ static void rna_def_animviz_motion_path(BlenderRNA *brna)
   RNA_def_property_boolean_sdna(prop, nullptr, "flag", MOTIONPATH_FLAG_CUSTOM);
   RNA_def_property_ui_text(prop, "Custom Colors", "Use custom color for this motion path");
   RNA_def_property_update(prop, NC_OBJECT | ND_DRAW_ANIMVIZ, nullptr);
-  RNA_def_property_override_flag(prop, PROPOVERRIDE_OVERRIDABLE_LIBRARY);
+  RNA_def_property_override_flag(*prop, PROPOVERRIDE_OVERRIDABLE_LIBRARY);
 
   /* Draw lines between keyframes */
   prop = RNA_def_property(srna, "lines", PROP_BOOLEAN, PROP_NONE);
@@ -214,35 +214,35 @@ static void rna_def_animviz_motion_path(BlenderRNA *brna)
 
 /* --- */
 
-static void rna_def_animviz_paths(BlenderRNA *brna)
+static void rna_def_animviz_paths(BlenderRNA &brna)
 {
   StructRNA *srna;
   PropertyRNA *prop;
 
-  srna = RNA_def_struct(brna, "AnimVizMotionPaths", nullptr);
+  srna = RNA_def_struct(&brna, "AnimVizMotionPaths", nullptr);
   RNA_def_struct_sdna(srna, "bAnimVizSettings");
-  RNA_def_struct_nested(brna, srna, "AnimViz");
+  RNA_def_struct_nested(brna, *srna, "AnimViz");
   RNA_def_struct_ui_text(
-      srna, "Motion Path Settings", "Motion Path settings for animation visualization");
+      *srna, "Motion Path Settings", "Motion Path settings for animation visualization");
 
   RNA_define_lib_overridable(true);
 
   /* Enums */
   prop = RNA_def_property(srna, "type", PROP_ENUM, PROP_NONE);
   RNA_def_property_enum_sdna(prop, nullptr, "path_type");
-  RNA_def_property_enum_items(prop, rna_enum_motionpath_display_type_items);
+  RNA_def_property_enum_items(*prop, rna_enum_motionpath_display_type_items);
   RNA_def_property_ui_text(prop, "Paths Type", "Type of range to show for Motion Paths");
   RNA_def_property_update(prop, NC_OBJECT | ND_DRAW_ANIMVIZ, nullptr);
 
   prop = RNA_def_property(srna, "range", PROP_ENUM, PROP_NONE);
   RNA_def_property_enum_sdna(prop, nullptr, "path_range");
-  RNA_def_property_enum_items(prop, rna_enum_motionpath_range_items);
+  RNA_def_property_enum_items(*prop, rna_enum_motionpath_range_items);
   RNA_def_property_ui_text(prop, "Paths Range", "Type of range to calculate for Motion Paths");
   RNA_def_property_update(prop, NC_OBJECT | ND_DRAW_ANIMVIZ, nullptr);
 
   prop = RNA_def_property(srna, "bake_location", PROP_ENUM, PROP_NONE);
   RNA_def_property_enum_bitflag_sdna(prop, nullptr, "path_bakeflag");
-  RNA_def_property_enum_items(prop, rna_enum_motionpath_bake_location_items);
+  RNA_def_property_enum_items(*prop, rna_enum_motionpath_bake_location_items);
   RNA_def_property_ui_text(prop, "Bake Location", "When calculating Bone Paths, use Head or Tips");
   RNA_def_property_update(prop, NC_OBJECT | ND_DRAW_ANIMVIZ, nullptr);
 
@@ -275,7 +275,7 @@ static void rna_def_animviz_paths(BlenderRNA *brna)
 
   prop = RNA_def_property(srna, "frame_step", PROP_INT, PROP_NONE);
   RNA_def_property_int_sdna(prop, nullptr, "path_step");
-  RNA_def_property_range(prop, 1, 100);
+  RNA_def_property_range(*prop, 1, 100);
   RNA_def_property_ui_text(
       prop,
       "Frame Step",
@@ -304,7 +304,7 @@ static void rna_def_animviz_paths(BlenderRNA *brna)
   /* Around Current Ranges */
   prop = RNA_def_property(srna, "frame_before", PROP_INT, PROP_TIME);
   RNA_def_property_int_sdna(prop, nullptr, "path_bc");
-  RNA_def_property_range(prop, 1, MAXFRAMEF / 2);
+  RNA_def_property_range(*prop, 1, MAXFRAMEF / 2);
   RNA_def_property_ui_text(prop,
                            "Before Current",
                            "Number of frames to show before the current frame "
@@ -313,7 +313,7 @@ static void rna_def_animviz_paths(BlenderRNA *brna)
 
   prop = RNA_def_property(srna, "frame_after", PROP_INT, PROP_TIME);
   RNA_def_property_int_sdna(prop, nullptr, "path_ac");
-  RNA_def_property_range(prop, 1, MAXFRAMEF / 2);
+  RNA_def_property_range(*prop, 1, MAXFRAMEF / 2);
   RNA_def_property_ui_text(prop,
                            "After Current",
                            "Number of frames to show after the current frame "
@@ -350,7 +350,7 @@ void rna_def_animviz_common(StructRNA *srna)
   prop = RNA_def_property(srna, "animation_visualization", PROP_POINTER, PROP_NONE);
   RNA_def_property_flag(prop, PROP_NEVER_NULL);
   RNA_def_property_pointer_sdna(prop, nullptr, "avs");
-  RNA_def_property_override_flag(prop, PROPOVERRIDE_OVERRIDABLE_LIBRARY);
+  RNA_def_property_override_flag(*prop, PROPOVERRIDE_OVERRIDABLE_LIBRARY);
   RNA_def_property_ui_text(prop, "Animation Visualization", "Animation data for this data-block");
 }
 
@@ -362,12 +362,12 @@ static void rna_def_animviz(BlenderRNA *brna)
   srna = RNA_def_struct(brna, "AnimViz", nullptr);
   RNA_def_struct_sdna(srna, "bAnimVizSettings");
   RNA_def_struct_ui_text(
-      srna, "Animation Visualization", "Settings for the visualization of motion");
+      *srna, "Animation Visualization", "Settings for the visualization of motion");
 
   /* motion path settings (nested struct) */
   prop = RNA_def_property(srna, "motion_path", PROP_POINTER, PROP_NONE);
   RNA_def_property_flag(prop, PROP_NEVER_NULL);
-  RNA_def_property_override_flag(prop, PROPOVERRIDE_OVERRIDABLE_LIBRARY);
+  RNA_def_property_override_flag(*prop, PROPOVERRIDE_OVERRIDABLE_LIBRARY);
   RNA_def_property_struct_type(prop, "AnimVizMotionPaths");
   RNA_def_property_pointer_funcs(prop, "rna_AnimViz_motion_paths_get", nullptr, nullptr, nullptr);
   RNA_def_property_ui_text(prop, "Motion Paths", "Motion Path settings for visualization");
@@ -378,7 +378,7 @@ static void rna_def_animviz(BlenderRNA *brna)
 void RNA_def_animviz(BlenderRNA *brna)
 {
   rna_def_animviz(brna);
-  rna_def_animviz_paths(brna);
+  rna_def_animviz_paths(*brna);
 
   rna_def_animviz_motion_path(brna);
   rna_def_animviz_motionpath_vert(brna);

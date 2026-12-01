@@ -108,18 +108,18 @@ void AbcNurbsReader::readObjectData(Main *bmain, const Alembic::Abc::ISampleSele
   std::vector<std::pair<INuPatchSchema, IObject>>::iterator it;
 
   for (it = m_schemas.begin(); it != m_schemas.end(); ++it) {
-    Nurb *nu = MEM_new<Nurb>("abc_getnurb");
-    nu->flag = CU_SMOOTH;
-    nu->type = CU_NURBS;
-    nu->resolu = cu->resolu;
-    nu->resolv = cu->resolv;
+    Nurb &nu = *MEM_new<Nurb>("abc_getnurb");
+    nu.flag = CU_SMOOTH;
+    nu.type = CU_NURBS;
+    nu.resolu = cu->resolu;
+    nu.resolv = cu->resolv;
 
     const INuPatchSchema &schema = it->first;
     INuPatchSchema::Sample smp;
     try {
       smp = schema.getValue(sample_sel);
     }
-    catch (Alembic::Util::Exception &ex) {
+    catch (const Alembic::Util::Exception &ex) {
       CLOG_WARN(&LOG,
                 "Error reading nurbs sample for '%s/%s' at time %f: %s",
                 m_iobject.getFullName().c_str(),
@@ -129,10 +129,10 @@ void AbcNurbsReader::readObjectData(Main *bmain, const Alembic::Abc::ISampleSele
       return;
     }
 
-    nu->orderu = smp.getUOrder() - 1;
-    nu->orderv = smp.getVOrder() - 1;
-    nu->pntsu = smp.getNumU();
-    nu->pntsv = smp.getNumV();
+    nu.orderu = smp.getUOrder() - 1;
+    nu.orderv = smp.getVOrder() - 1;
+    nu.pntsu = smp.getNumU();
+    nu.pntsv = smp.getNumV();
 
     /* Read positions and weights. */
 
@@ -142,9 +142,9 @@ void AbcNurbsReader::readObjectData(Main *bmain, const Alembic::Abc::ISampleSele
     const size_t num_points = positions->size();
     const bool has_weights = weights && weights->size() >= num_points;
 
-    nu->bp = MEM_new_array_zeroed<BPoint>(num_points, "abc_setsplinetype");
+    nu.bp = MEM_new_array_zeroed<BPoint>(num_points, "abc_setsplinetype");
 
-    BPoint *bp = nu->bp;
+    BPoint *bp = nu.bp;
     float posw_in = 1.0f;
 
     for (size_t i = 0; i < num_points; i++, bp++) {
@@ -163,12 +163,12 @@ void AbcNurbsReader::readObjectData(Main *bmain, const Alembic::Abc::ISampleSele
 
     /* Read knots. */
 
-    if (!set_knots(smp.getUKnot(), nu->knotsu)) {
-      BKE_nurb_knot_calc_u(nu);
+    if (!set_knots(smp.getUKnot(), nu.knotsu)) {
+      BKE_nurb_knot_calc_u(&nu);
     }
 
-    if (!set_knots(smp.getVKnot(), nu->knotsv)) {
-      BKE_nurb_knot_calc_v(nu);
+    if (!set_knots(smp.getVKnot(), nu.knotsv)) {
+      BKE_nurb_knot_calc_v(&nu);
     }
 
     /* Read flags. */
@@ -176,22 +176,22 @@ void AbcNurbsReader::readObjectData(Main *bmain, const Alembic::Abc::ISampleSele
     ICompoundProperty user_props = schema.getUserProperties();
 
     if (has_property(user_props, ABC_NURBS_ENDPOINT_U_PROPNAME)) {
-      nu->flagu |= CU_NURB_ENDPOINT;
+      nu.flagu |= CU_NURB_ENDPOINT;
     }
 
     if (has_property(user_props, ABC_NURBS_ENDPOINT_V_PROPNAME)) {
-      nu->flagv |= CU_NURB_ENDPOINT;
+      nu.flagv |= CU_NURB_ENDPOINT;
     }
 
     if (has_property(user_props, ABC_NURBS_CYCLIC_U_PROPNAME)) {
-      nu->flagu |= CU_NURB_CYCLIC;
+      nu.flagu |= CU_NURB_CYCLIC;
     }
 
     if (has_property(user_props, ABC_NURBS_CYCLIC_V_PROPNAME)) {
-      nu->flagv |= CU_NURB_CYCLIC;
+      nu.flagv |= CU_NURB_CYCLIC;
     }
 
-    BLI_addtail(BKE_curve_nurbs_get(cu), nu);
+    BLI_addtail(BKE_curve_nurbs_get(*cu), &nu);
   }
 
   m_object = BKE_object_add_only_object(bmain, OB_SURF, m_object_name.c_str());

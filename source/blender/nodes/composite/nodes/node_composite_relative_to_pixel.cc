@@ -62,29 +62,29 @@ static void node_update(bNodeTree *ntree, bNode *node)
   const auto data_type = CMPNodeRelativeToPixelDataType(node->custom1);
   const auto reference_dimension = CMPNodeRelativeToPixelReferenceDimension(node->custom2);
 
-  bNodeSocket *float_input = bke::node_find_socket(*node, SOCK_IN, "Float Value"_ustr);
+  bNodeSocket &float_input = *bke::node_find_socket(*node, SOCK_IN, "Float Value"_ustr);
   bke::node_set_socket_availability(
-      *ntree, *float_input, data_type == CMP_NODE_RELATIVE_TO_PIXEL_DATA_TYPE_FLOAT);
+      *ntree, float_input, data_type == CMP_NODE_RELATIVE_TO_PIXEL_DATA_TYPE_FLOAT);
 
-  bNodeSocket *vector_input = bke::node_find_socket(*node, SOCK_IN, "Vector Value"_ustr);
+  bNodeSocket &vector_input = *bke::node_find_socket(*node, SOCK_IN, "Vector Value"_ustr);
   bke::node_set_socket_availability(
-      *ntree, *vector_input, data_type == CMP_NODE_RELATIVE_TO_PIXEL_DATA_TYPE_VECTOR);
+      *ntree, vector_input, data_type == CMP_NODE_RELATIVE_TO_PIXEL_DATA_TYPE_VECTOR);
 
   /* The float output doesn't exist if the reference is per dimension, since each dimension can be
    * different. */
   const bool is_per_dimension = reference_dimension ==
                                 CMP_NODE_RELATIVE_TO_PIXEL_REFERENCE_DIMENSION_PER_DIMENSION;
-  bNodeSocket *float_output = bke::node_find_socket(*node, SOCK_OUT, "Float Value"_ustr);
+  bNodeSocket &float_output = *bke::node_find_socket(*node, SOCK_OUT, "Float Value"_ustr);
   bke::node_set_socket_availability(*ntree,
-                                    *float_output,
+                                    float_output,
                                     data_type == CMP_NODE_RELATIVE_TO_PIXEL_DATA_TYPE_FLOAT &&
                                         !is_per_dimension);
 
   /* The vector output exist if the reference is per dimension even if the data type is float,
    * since each dimension can be different. */
-  bNodeSocket *vector_output = bke::node_find_socket(*node, SOCK_OUT, "Vector Value"_ustr);
+  bNodeSocket &vector_output = *bke::node_find_socket(*node, SOCK_OUT, "Vector Value"_ustr);
   bke::node_set_socket_availability(*ntree,
-                                    *vector_output,
+                                    vector_output,
                                     data_type == CMP_NODE_RELATIVE_TO_PIXEL_DATA_TYPE_VECTOR ||
                                         is_per_dimension);
 }
@@ -371,7 +371,7 @@ class RelativeToPixelOperation : public NodeOperation {
     });
   }
 
-  float2 compute_reference_size()
+  float2 compute_reference_size() const
   {
     const Result &input_image = this->get_input("Image");
     if (input_image.is_single_value()) {
@@ -404,7 +404,7 @@ class RelativeToPixelOperation : public NodeOperation {
     return CMPNodeRelativeToPixelDataType(this->node().custom1);
   }
 
-  CMPNodeRelativeToPixelReferenceDimension get_reference_dimension()
+  CMPNodeRelativeToPixelReferenceDimension get_reference_dimension() const
   {
     return CMPNodeRelativeToPixelReferenceDimension(this->node().custom2);
   }
@@ -430,7 +430,7 @@ static void node_register()
 {
   static bke::bNodeType ntype;
 
-  cmp_node_type_base(&ntype, "CompositorNodeRelativeToPixel"_ustr);
+  cmp_node_type_base(ntype, "CompositorNodeRelativeToPixel"_ustr);
   ntype.ui_name = "Relative To Pixel";
   ntype.ui_description =
       "Converts values that are relative to the image size to be in terms of pixels";

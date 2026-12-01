@@ -407,11 +407,11 @@ class ShapeCache {
 
  private:
   /* Caller gets ownership of the #gpu::VertBuf. */
-  template<typename T> gpu::VertBuf *vbo_from_vector(const Vector<T> &vector)
+  template<typename T> gpu::VertBuf &vbo_from_vector(const Vector<T> &vector) const
   {
-    gpu::VertBuf *vbo = GPU_vertbuf_create_with_format(T::format());
-    GPU_vertbuf_data_alloc(*vbo, vector.size());
-    vbo->data<T>().copy_from(vector);
+    gpu::VertBuf &vbo = GPU_vertbuf_create_with_format(T::format());
+    GPU_vertbuf_data_alloc(vbo, vector.size());
+    vbo.data<T>().copy_from(vector);
     return vbo;
   }
 };
@@ -569,9 +569,9 @@ class ShaderModule {
   ShaderModule(const SelectionType selection_type, const bool clipping_enabled)
       : selection_type_(selection_type), clipping_enabled_(clipping_enabled) {};
 
-  StaticShader shader_clippable(const char *create_info_name);
-  StaticShader shader_selectable(const char *create_info_name);
-  StaticShader shader_selectable_no_clip(const char *create_info_name);
+  StaticShader shader_clippable(const char *create_info_name) const;
+  StaticShader shader_selectable(const char *create_info_name) const;
+  StaticShader shader_selectable_no_clip(const char *create_info_name) const;
 };
 
 struct GreasePencilDepthPlane {
@@ -677,7 +677,7 @@ struct Resources : public select::SelectMap {
     free_movieclips_textures();
   }
 
-  void update_theme_settings(const DRWContext *ctx, const State &state);
+  void update_theme_settings(const DRWContext &ctx, const State &state);
   void update_clip_planes(const State &state);
 
   void init(bool clipping_enabled)
@@ -765,10 +765,10 @@ struct Resources : public select::SelectMap {
     free_movieclips_textures();
   }
 
-  void acquire(const DRWContext *draw_ctx, const State &state)
+  void acquire(const DRWContext &draw_ctx, const State &state)
   {
-    DefaultTextureList &viewport_textures = *draw_ctx->viewport_texture_list_get();
-    DefaultFramebufferList &viewport_framebuffers = *draw_ctx->viewport_framebuffer_list_get();
+    DefaultTextureList &viewport_textures = *draw_ctx.viewport_texture_list_get();
+    DefaultFramebufferList &viewport_framebuffers = *draw_ctx.viewport_framebuffer_list_get();
     this->depth_tx.wrap(viewport_textures.depth);
     this->depth_in_front_tx.wrap(viewport_textures.depth_in_front);
     this->color_overlay_tx.wrap(viewport_textures.color_overlay);
@@ -940,7 +940,7 @@ struct Resources : public select::SelectMap {
     return background_blend_color(theme_id);
   }
 
-  float4 background_color_get(const State &state)
+  float4 background_color_get(const State &state) const
   {
     if (state.v3d->shading.background_type == V3D_SHADING_BACKGROUND_WORLD) {
       if (state.scene->world) {
@@ -959,7 +959,7 @@ struct Resources : public select::SelectMap {
   {
     /* Free Movie clip textures after rendering */
     for (MovieClip *clip : bg_movie_clips) {
-      BKE_movieclip_free_gputexture(clip);
+      BKE_movieclip_free_gputexture(*clip);
     }
     bg_movie_clips.clear();
   }
@@ -1004,12 +1004,12 @@ struct FlatObjectRef {
 
     float3 dim;
     if (!ob_ref.is_dupli()) {
-      BKE_object_dimensions_get(ob_ref.object, dim);
+      BKE_object_dimensions_get(*ob_ref.object, dim);
     }
     else {
       /* BKE_object_dimensions_get can't be used with dupli objects.
        * Just use mesh bounds instead of object bounds. */
-      std::optional<Bounds<float3>> bounds = BKE_object_boundbox_get(ob_ref.object);
+      std::optional<Bounds<float3>> bounds = BKE_object_boundbox_get(*ob_ref.object);
       if (!bounds) {
         return -1;
       }
@@ -1203,16 +1203,16 @@ struct LinePrimitiveBuf : public VertexPrimitiveBuf {
 
 /* Consider instance any object form a set or a dupli system.
  * This hides some overlay to avoid making the viewport unreadable. */
-static inline bool is_from_dupli_or_set(const Object *ob)
+static inline bool is_from_dupli_or_set(const Object &ob)
 {
-  return ob->base_flag & (BASE_FROM_SET | BASE_FROM_DUPLI);
+  return ob.base_flag & (BASE_FROM_SET | BASE_FROM_DUPLI);
 }
 
 /* Consider instance any object form a set or a dupli system.
  * This hides some overlay to avoid making the viewport unreadable. */
 static inline bool is_from_dupli_or_set(const ObjectRef &ob_ref)
 {
-  return is_from_dupli_or_set(ob_ref.object);
+  return is_from_dupli_or_set(*ob_ref.object);
 }
 
 }  // namespace draw::overlay

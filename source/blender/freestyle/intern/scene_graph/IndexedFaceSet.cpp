@@ -46,8 +46,8 @@ IndexedFaceSet::IndexedFaceSet(float *iVertices,
                                float *iTexCoords,
                                uint iTSize,
                                uint iNumFaces,
-                               uint *iNumVertexPerFace,
-                               TRIANGLES_STYLE *iFaceStyle,
+                               uint &iNumVertexPerFace,
+                               TRIANGLES_STYLE &iFaceStyle,
                                FaceEdgeMark *iFaceEdgeMarks,
                                uint *iVIndices,
                                uint iVISize,
@@ -85,10 +85,10 @@ IndexedFaceSet::IndexedFaceSet(float *iVertices,
 
     _NumFaces = iNumFaces;
     _NumVertexPerFace = new uint[_NumFaces];
-    memcpy(_NumVertexPerFace, iNumVertexPerFace, _NumFaces * sizeof(uint));
+    memcpy(_NumVertexPerFace, &iNumVertexPerFace, _NumFaces * sizeof(uint));
 
     _FaceStyle = new TRIANGLES_STYLE[_NumFaces];
-    memcpy(_FaceStyle, iFaceStyle, _NumFaces * sizeof(TRIANGLES_STYLE));
+    memcpy(_FaceStyle, &iFaceStyle, _NumFaces * sizeof(TRIANGLES_STYLE));
 
     _FaceEdgeMarks = new FaceEdgeMark[_NumFaces];
     memcpy(_FaceEdgeMarks, iFaceEdgeMarks, _NumFaces * sizeof(FaceEdgeMark));
@@ -131,8 +131,8 @@ IndexedFaceSet::IndexedFaceSet(float *iVertices,
     _TexCoords = iTexCoords;
 
     _NumFaces = iNumFaces;
-    _NumVertexPerFace = iNumVertexPerFace;
-    _FaceStyle = iFaceStyle;
+    _NumVertexPerFace = &iNumVertexPerFace;
+    _FaceStyle = &iFaceStyle;
     _FaceEdgeMarks = iFaceEdgeMarks;
 
     _VISize = iVISize;
@@ -292,7 +292,7 @@ void IndexedFaceSet::ComputeBBox()
   float ZMin = _Vertices[2];
 
   // parse all the coordinates to find the Xmax, YMax, ZMax
-  float *v = _Vertices;
+  const float *v = _Vertices;
 
   for (uint i = 0; i < (_VSize / 3); ++i) {
     if (*v > XMax) {

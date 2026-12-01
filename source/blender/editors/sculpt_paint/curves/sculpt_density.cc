@@ -117,7 +117,7 @@ struct DensityAddOperationExecutor {
     if (surface_ob_eval_ == nullptr) {
       return;
     }
-    surface_eval_ = BKE_object_get_evaluated_mesh(surface_ob_eval_);
+    surface_eval_ = BKE_object_get_evaluated_mesh(*surface_ob_eval_);
     if (surface_eval_->faces_num == 0) {
       report_empty_evaluated_surface(stroke_extension.reports);
       return;
@@ -314,7 +314,7 @@ struct DensityAddOperationExecutor {
                                       Vector<float2> &r_uvs,
                                       Vector<float3> &r_positions_su)
   {
-    const float4x4 projection = ED_view3d_ob_project_mat_get(ctx_.rv3d, curves_ob_orig_);
+    const float4x4 projection = ED_view3d_ob_project_mat_get(*ctx_.rv3d, *curves_ob_orig_);
 
     const Vector<float4x4> symmetry_brush_transforms = get_symmetry_brush_transforms(
         eCurvesSymmetryType(curves_id_orig_->symmetry));
@@ -334,7 +334,7 @@ struct DensityAddOperationExecutor {
           [&](const float2 &pos_re, float3 &r_start_su, float3 &r_end_su) {
             float3 start_wo, end_wo;
             ED_view3d_win_to_segment_clipped(
-                ctx_.depsgraph, ctx_.region, ctx_.v3d, pos_re, start_wo, end_wo, true);
+                ctx_.depsgraph, *ctx_.region, ctx_.v3d, pos_re, start_wo, end_wo, true);
             r_start_su = math::transform_point(transform, start_wo);
             r_end_su = math::transform_point(transform, end_wo);
           },
@@ -353,7 +353,7 @@ struct DensityAddOperationExecutor {
         const float2 pos_re = ED_view3d_project_float_v2_m4(ctx_.region, pos_cu, projection);
         const float dist_to_brush_re = math::distance(brush_pos_re_, pos_re);
         const float radius_falloff = BKE_brush_curve_strength(
-            brush_, dist_to_brush_re, brush_radius_re_);
+            *brush_, dist_to_brush_re, brush_radius_re_);
         const float weight = brush_strength_ * radius_falloff;
         if (rng.get_float() > weight) {
           bary_coords.remove_and_reorder(i);
@@ -373,7 +373,7 @@ struct DensityAddOperationExecutor {
 
   void sample_spherical_with_symmetry(RandomNumberGenerator &rng,
                                       Vector<float2> &r_uvs,
-                                      Vector<float3> &r_positions_su)
+                                      Vector<float3> &r_positions_su) const
   {
     const std::optional<CurvesBrush3D> brush_3d = sample_curves_surface_3d_brush(
         *ctx_.depsgraph,
@@ -427,7 +427,7 @@ struct DensityAddOperationExecutor {
         const float3 pos_cu = math::transform_point(transforms_.surface_to_curves, pos_su);
         const float dist_to_brush_cu = math::distance(pos_cu, brush_pos_cu);
         const float radius_falloff = BKE_brush_curve_strength(
-            brush_, dist_to_brush_cu, brush_3d->radius_cu);
+            *brush_, dist_to_brush_cu, brush_3d->radius_cu);
         const float weight = brush_strength_ * radius_falloff;
         if (rng.get_float() > weight) {
           bary_coords.remove_and_reorder(i);
@@ -528,13 +528,13 @@ struct DensitySubtractOperationExecutor {
     if (surface_ob_eval_ == nullptr) {
       return;
     }
-    surface_eval_ = BKE_object_get_evaluated_mesh(surface_ob_eval_);
+    surface_eval_ = BKE_object_get_evaluated_mesh(*surface_ob_eval_);
 
     surface_bvh_eval_ = &surface_eval_->bvh_tris();
 
     curves_sculpt_ = ctx_.scene->toolsettings->curves_sculpt;
     brush_ = BKE_paint_brush_for_read(&curves_sculpt_->paint);
-    brush_radius_base_re_ = BKE_brush_radius_get(&curves_sculpt_->paint, brush_);
+    brush_radius_base_re_ = BKE_brush_radius_get(curves_sculpt_->paint, brush_);
     brush_radius_factor_ = brush_radius_factor(*brush_, stroke_extension);
     brush_strength_ = brush_strength_get(curves_sculpt_->paint, *brush_, stroke_extension);
     brush_pos_re_ = stroke_extension.mouse_position;
@@ -589,7 +589,7 @@ struct DensitySubtractOperationExecutor {
     ED_region_tag_redraw(ctx_.region);
   }
 
-  void reduce_density_projected_with_symmetry(MutableSpan<bool> curves_to_keep)
+  void reduce_density_projected_with_symmetry(MutableSpan<bool> curves_to_keep) const
   {
     const Vector<float4x4> symmetry_brush_transforms = get_symmetry_brush_transforms(
         eCurvesSymmetryType(curves_id_->symmetry));
@@ -598,12 +598,13 @@ struct DensitySubtractOperationExecutor {
     }
   }
 
-  void reduce_density_projected(const float4x4 &brush_transform, MutableSpan<bool> curves_to_keep)
+  void reduce_density_projected(const float4x4 &brush_transform,
+                                MutableSpan<bool> curves_to_keep) const
   {
     const float brush_radius_re = brush_radius_base_re_ * brush_radius_factor_;
     const float brush_radius_sq_re = pow2f(brush_radius_re);
 
-    const float4x4 projection = ED_view3d_ob_project_mat_get(ctx_.rv3d, object_);
+    const float4x4 projection = ED_view3d_ob_project_mat_get(*ctx_.rv3d, *object_);
 
     /* Randomly select the curves that are allowed to be removed, based on the brush radius and
      * strength. */
@@ -626,7 +627,7 @@ struct DensitySubtractOperationExecutor {
         }
         const float dist_to_brush_re = std::sqrt(dist_to_brush_sq_re);
         const float radius_falloff = BKE_brush_curve_strength(
-            brush_, dist_to_brush_re, brush_radius_re);
+            *brush_, dist_to_brush_re, brush_radius_re);
         const float weight = brush_strength_ * radius_falloff;
         if (rng.get_float() < weight) {
           allow_remove_curve[curve_i] = true;
@@ -665,7 +666,7 @@ struct DensitySubtractOperationExecutor {
     });
   }
 
-  void reduce_density_spherical_with_symmetry(MutableSpan<bool> curves_to_keep)
+  void reduce_density_spherical_with_symmetry(MutableSpan<bool> curves_to_keep) const
   {
     const float brush_radius_re = brush_radius_base_re_ * brush_radius_factor_;
     const std::optional<CurvesBrush3D> brush_3d = sample_curves_surface_3d_brush(
@@ -690,7 +691,7 @@ struct DensitySubtractOperationExecutor {
 
   void reduce_density_spherical(const float3 &brush_pos_cu,
                                 const float brush_radius_cu,
-                                MutableSpan<bool> curves_to_keep)
+                                MutableSpan<bool> curves_to_keep) const
   {
     const float brush_radius_sq_cu = pow2f(brush_radius_cu);
 
@@ -713,7 +714,7 @@ struct DensitySubtractOperationExecutor {
         }
         const float dist_to_brush_cu = std::sqrt(dist_to_brush_sq_cu);
         const float radius_falloff = BKE_brush_curve_strength(
-            brush_, dist_to_brush_cu, brush_radius_cu);
+            *brush_, dist_to_brush_cu, brush_radius_cu);
         const float weight = brush_strength_ * radius_falloff;
         if (rng.get_float() < weight) {
           allow_remove_curve[curve_i] = true;
@@ -788,7 +789,7 @@ static bool use_add_density_mode(const BrushStrokeMode brush_mode,
   if (surface_ob_orig == nullptr) {
     return true;
   }
-  Object *surface_ob_eval = DEG_get_evaluated(&depsgraph, surface_ob_orig);
+  const Object *surface_ob_eval = DEG_get_evaluated(&depsgraph, surface_ob_orig);
   if (surface_ob_eval == nullptr) {
     return true;
   }
@@ -796,7 +797,7 @@ static bool use_add_density_mode(const BrushStrokeMode brush_mode,
   if (curves.curves_num() <= 1) {
     return true;
   }
-  const Mesh *surface_mesh_eval = BKE_object_get_evaluated_mesh(surface_ob_eval);
+  const Mesh *surface_mesh_eval = BKE_object_get_evaluated_mesh(*surface_ob_eval);
   if (surface_mesh_eval == nullptr) {
     return true;
   }
@@ -806,7 +807,7 @@ static bool use_add_density_mode(const BrushStrokeMode brush_mode,
 
   const float2 brush_pos_re = stroke_start.mouse_position;
   /* Reduce radius so that only an inner circle is used to determine the existing density. */
-  const float brush_radius_re = BKE_brush_radius_get(&paint, &brush) * 0.5f;
+  const float brush_radius_re = BKE_brush_radius_get(paint, &brush) * 0.5f;
 
   /* Find the surface point under the brush. */
   const std::optional<CurvesBrush3D> brush_3d = sample_curves_surface_3d_brush(

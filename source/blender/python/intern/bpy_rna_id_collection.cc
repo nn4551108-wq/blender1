@@ -51,15 +51,15 @@ static Main *pyrna_bmain_FromPyObject(PyObject *obj)
                  Py_TYPE(obj)->tp_name);
     return nullptr;
   }
-  BPy_StructRNA *pyrna = reinterpret_cast<BPy_StructRNA *>(obj);
+  BPy_StructRNA &pyrna = *reinterpret_cast<BPy_StructRNA *>(obj);
   PYRNA_STRUCT_CHECK_OBJ(pyrna);
-  if (!(pyrna->ptr && pyrna->ptr->type == RNA_BlendData && *pyrna->ptr)) {
+  if (!(pyrna.ptr && pyrna.ptr->type == RNA_BlendData && *pyrna.ptr)) {
     PyErr_Format(PyExc_TypeError,
                  "Expected a StructRNA of type BlendData, not %.200s",
-                 Py_TYPE(pyrna)->tp_name);
+                 Py_TYPE(&pyrna)->tp_name);
     return nullptr;
   }
-  return static_cast<Main *>(pyrna->ptr->data);
+  return static_cast<Main *>(pyrna.ptr->data);
 }
 
 struct IDUserMapData {
@@ -81,9 +81,9 @@ static int id_code_as_index(const short idcode)
   return int(*(reinterpret_cast<ushort *>(const_cast<short *>(&idcode))));
 }
 
-static bool id_check_type(const ID *id, const BLI_bitmap *types_bitmap)
+static bool id_check_type(const ID &id, const BLI_bitmap *types_bitmap)
 {
-  return BLI_BITMAP_TEST_BOOL(types_bitmap, id_code_as_index(id->id_type()));
+  return BLI_BITMAP_TEST_BOOL(types_bitmap, id_code_as_index(id.id_type()));
 }
 
 static int foreach_libblock_id_user_map_callback(LibraryIDLinkCallbackData *cb_data)
@@ -91,11 +91,11 @@ static int foreach_libblock_id_user_map_callback(LibraryIDLinkCallbackData *cb_d
   ID **id_p = cb_data->id_pointer;
 
   if (*id_p) {
-    IDUserMapData *data = static_cast<IDUserMapData *>(cb_data->user_data);
+    IDUserMapData &data = *static_cast<IDUserMapData *>(cb_data->user_data);
     const LibraryForeachIDCallbackFlag cb_flag = cb_data->cb_flag;
 
-    if (data->types_bitmap) {
-      if (!id_check_type(*id_p, data->types_bitmap)) {
+    if (data.types_bitmap) {
+      if (!id_check_type(**id_p, data.types_bitmap)) {
         return IDWALK_RET_NOP;
       }
     }
@@ -115,24 +115,24 @@ static int foreach_libblock_id_user_map_callback(LibraryIDLinkCallbackData *cb_d
     PyObject *key = pyrna_id_CreatePyObject(*id_p);
 
     PyObject *set;
-    if ((set = PyDict_GetItem(data->user_map, key)) == nullptr) {
+    if ((set = PyDict_GetItem(data.user_map, key)) == nullptr) {
       /* limit to key's added already */
-      if (data->is_subset) {
+      if (data.is_subset) {
         Py_DECREF(key);
         return IDWALK_RET_NOP;
       }
 
       set = PySet_New(nullptr);
-      PyDict_SetItem(data->user_map, key, set);
+      PyDict_SetItem(data.user_map, key, set);
       Py_DECREF(set);
     }
     Py_DECREF(key);
 
-    if (data->py_id_curr == nullptr) {
-      data->py_id_curr = pyrna_id_CreatePyObject(data->id_curr);
+    if (data.py_id_curr == nullptr) {
+      data.py_id_curr = pyrna_id_CreatePyObject(data.id_curr);
     }
 
-    PySet_Add(set, data->py_id_curr);
+    PySet_Add(set, data.py_id_curr);
   }
 
   return IDWALK_RET_NOP;
@@ -175,7 +175,7 @@ static PyObject *bpy_user_map(PyObject *self, PyObject *args, PyObject *kwds)
   PyObject *val_types = nullptr;
   PyC_TypeOrNone val_types_or_none = {&PySet_Type, &val_types};
   BLI_bitmap *key_types_bitmap = nullptr;
-  BLI_bitmap *val_types_bitmap = nullptr;
+  const BLI_bitmap *val_types_bitmap = nullptr;
 
   PyObject *ret = nullptr;
 
@@ -259,14 +259,14 @@ static PyObject *bpy_user_map(PyObject *self, PyObject *args, PyObject *kwds)
     FOREACH_MAIN_LISTBASE_ID_BEGIN (lb, id) {
       /* We cannot skip here in case we have some filter on key types... */
       if (key_types_bitmap == nullptr && val_types_bitmap != nullptr) {
-        if (!id_check_type(id, val_types_bitmap)) {
+        if (!id_check_type(*id, val_types_bitmap)) {
           break;
         }
       }
 
       if (!data_cb.is_subset &&
           /* We do not want to pre-add keys of filtered out types. */
-          (key_types_bitmap == nullptr || id_check_type(id, key_types_bitmap)) &&
+          (key_types_bitmap == nullptr || id_check_type(*id, key_types_bitmap)) &&
           /* We do not want to pre-add keys when we have filter on value types,
            * but not on key types. */
           (val_types_bitmap == nullptr || key_types_bitmap != nullptr))
@@ -284,7 +284,7 @@ static PyObject *bpy_user_map(PyObject *self, PyObject *args, PyObject *kwds)
         Py_DECREF(key);
       }
 
-      if (val_types_bitmap != nullptr && !id_check_type(id, val_types_bitmap)) {
+      if (val_types_bitmap != nullptr && !id_check_type(*id, val_types_bitmap)) {
         continue;
       }
 
@@ -331,14 +331,14 @@ struct IDFilePathMapData {
   PyObject *id_file_path_set;
 };
 
-static bool foreach_id_file_path_map_callback(BPathForeachPathData *bpath_data,
+static bool foreach_id_file_path_map_callback(BPathForeachPathData &bpath_data,
                                               MutableCStr /*path_dst*/,
                                               const char *path_src)
 {
-  IDFilePathMapData &data = *static_cast<IDFilePathMapData *>(bpath_data->user_data);
+  IDFilePathMapData &data = *static_cast<IDFilePathMapData *>(bpath_data.user_data);
   PyObject *id_file_path_set = data.id_file_path_set;
 
-  BLI_assert(data.id == bpath_data->owner_id);
+  BLI_assert(data.id == bpath_data.owner_id);
 
   if (path_src && *path_src) {
     PyObject *path = PyC_UnicodeFromBytes(path_src);
@@ -360,7 +360,7 @@ static void foreach_id_file_path_map(BPathForeachPathData &bpath_data)
     Py_DECREF(path);
   }
 
-  BKE_bpath_foreach_path_id(&bpath_data, id);
+  BKE_bpath_foreach_path_id(bpath_data, id);
 }
 
 PyDoc_STRVAR(
@@ -397,7 +397,7 @@ static PyObject *bpy_file_path_map(PyObject *self, PyObject *args, PyObject *kwd
   PyObject *key_types = nullptr;
   PyC_TypeOrNone key_types_or_none = {&PySet_Type, &key_types};
   PyObject *include_libraries = nullptr;
-  BLI_bitmap *key_types_bitmap = nullptr;
+  const BLI_bitmap *key_types_bitmap = nullptr;
 
   PyObject *ret = nullptr;
 
@@ -485,7 +485,7 @@ static PyObject *bpy_file_path_map(PyObject *self, PyObject *args, PyObject *kwd
     FOREACH_MAIN_LISTBASE_BEGIN (bmain, lb) {
       FOREACH_MAIN_LISTBASE_ID_BEGIN (lb, id) {
         /* We can skip here in case we have some filter on key types. */
-        if (key_types_bitmap && !id_check_type(id, key_types_bitmap)) {
+        if (key_types_bitmap && !id_check_type(*id, key_types_bitmap)) {
           break;
         }
 
@@ -726,24 +726,24 @@ PyObject *BPyInit_blend_data_path_meta_type()
   return reinterpret_cast<PyObject *>(&BPyFilePathMeta_Type);
 }
 
-static PyObject *bpy_file_path_meta_CreatePyObject(const BPathForeachPathData *bpath_data)
+static PyObject *bpy_file_path_meta_CreatePyObject(const BPathForeachPathData &bpath_data)
 {
   BPy_FilePathMeta *self = reinterpret_cast<BPy_FilePathMeta *>(
       BPyFilePathMeta_Type.tp_alloc(&BPyFilePathMeta_Type, 0));
   if (self == nullptr) {
     return nullptr;
   }
-  self->is_expanded = bpath_data->is_expanded;
-  self->is_cache = bpath_data->is_cache;
-  self->is_readonly = bpath_data->is_readonly;
+  self->is_expanded = bpath_data.is_expanded;
+  self->is_cache = bpath_data.is_cache;
+  self->is_readonly = bpath_data.is_readonly;
   return reinterpret_cast<PyObject *>(self);
 }
 
-static bool foreach_id_file_path_foreach_callback(BPathForeachPathData *bpath_data,
+static bool foreach_id_file_path_foreach_callback(BPathForeachPathData &bpath_data,
                                                   MutableCStr path_dst,
                                                   const char *path_src)
 {
-  IDFilePathForeachData &data = *static_cast<IDFilePathForeachData *>(bpath_data->user_data);
+  IDFilePathForeachData &data = *static_cast<IDFilePathForeachData *>(bpath_data.user_data);
 
   if (data.seen_error) {
     /* The Python interpreter is already set up for reporting an exception, so don't touch it. */
@@ -756,10 +756,10 @@ static bool foreach_id_file_path_foreach_callback(BPathForeachPathData *bpath_da
   BLI_assert(path_dst.data());
 
   /* Construct the callback function parameters. */
-  PointerRNA id_ptr = RNA_id_pointer_create(bpath_data->owner_id);
+  PointerRNA id_ptr = RNA_id_pointer_create(bpath_data.owner_id);
   PyObject *args = PyTuple_New(3);
   /* args[0]: */
-  PyObject *py_owner_id = pyrna_struct_CreatePyObject(&id_ptr);
+  PyObject *py_owner_id = pyrna_struct_CreatePyObject(id_ptr);
   /* args[1]: */
   PyObject *py_path_src = PyUnicode_FromString(path_src);
   /* args[2]: */
@@ -789,7 +789,7 @@ static bool foreach_id_file_path_foreach_callback(BPathForeachPathData *bpath_da
                  "visit_path_fn() should return a string or None, but returned %s for "
                  "owner_id=\"%s\" and file_path=\"%s\"",
                  Py_TYPE(result)->tp_name,
-                 bpath_data->owner_id->name,
+                 bpath_data.owner_id->name,
                  path_src);
     data.seen_error = true;
     Py_DECREF(result);
@@ -799,7 +799,7 @@ static bool foreach_id_file_path_foreach_callback(BPathForeachPathData *bpath_da
   Py_ssize_t replacement_path_length = 0;
   PyObject *value_coerce = nullptr;
   const char *replacement_path = PyC_UnicodeAsBytesAndSize(
-      result, &replacement_path_length, &value_coerce);
+      result, replacement_path_length, &value_coerce);
 
   /* Path was unchanged, treat as not edited. */
   if (STREQ(replacement_path, path_src)) {
@@ -808,11 +808,11 @@ static bool foreach_id_file_path_foreach_callback(BPathForeachPathData *bpath_da
     return false;
   }
 
-  if (bpath_data->is_readonly) {
+  if (bpath_data.is_readonly) {
     PyErr_Format(PyExc_RuntimeError,
                  "visit_path_fn() changed a read-only path \"%s\" for owner_id=\"%s\"",
                  path_src,
-                 bpath_data->owner_id->name);
+                 bpath_data.owner_id->name);
     data.seen_error = true;
     Py_XDECREF(value_coerce);
     Py_DECREF(result);
@@ -912,7 +912,7 @@ static PyObject *bpy_file_path_foreach(PyObject *self, PyObject *args, PyObject 
   if (py_flags) {
     if (pyrna_enum_bitfield_from_set(rna_enum_file_path_foreach_flag_items,
                                      py_flags,
-                                     reinterpret_cast<int *>(&bpath_data.flag),
+                                     reinterpret_cast<int &>(bpath_data.flag),
                                      "flags") == -1)
     {
       return nullptr;
@@ -947,7 +947,7 @@ static PyObject *bpy_file_path_foreach(PyObject *self, PyObject *args, PyObject 
         return nullptr;
       }
 
-      BKE_bpath_foreach_path_id(&bpath_data, id);
+      BKE_bpath_foreach_path_id(bpath_data, id);
       if (filepathforeach_data.seen_error) {
         /* Whatever triggered this error should have already set up the Python
          * interpreter for producing an exception. */
@@ -963,11 +963,11 @@ static PyObject *bpy_file_path_foreach(PyObject *self, PyObject *args, PyObject 
     FOREACH_MAIN_LISTBASE_BEGIN (bmain, lb) {
       ID *id;
       FOREACH_MAIN_LISTBASE_ID_BEGIN (lb, id) {
-        if (visit_types_bitmap && !id_check_type(id, visit_types_bitmap.get())) {
+        if (visit_types_bitmap && !id_check_type(*id, visit_types_bitmap.get())) {
           break;
         }
 
-        BKE_bpath_foreach_path_id(&bpath_data, id);
+        BKE_bpath_foreach_path_id(bpath_data, id);
         if (filepathforeach_data.seen_error) {
           /* Whatever triggered this error should have already set up the Python
            * interpreter for producing an exception. */
@@ -1041,7 +1041,7 @@ static PyObject *bpy_batch_remove(PyObject *self, PyObject *args, PyObject *kwds
   }
   Py_DECREF(ids_fast);
 
-  BKE_id_multi_delete(bmain, ids_to_delete);
+  BKE_id_multi_delete(*bmain, ids_to_delete);
   /* Force full redraw, mandatory to avoid crashes when running this from UI... */
   WM_main_add_notifier(NC_WINDOW, nullptr);
 
@@ -1100,7 +1100,7 @@ static PyObject *bpy_orphans_purge(PyObject *self, PyObject *args, PyObject *kwd
   }
 
   /* Tag all IDs to delete. */
-  BKE_lib_query_unused_ids_tag(bmain, ID_TAG_DOIT, unused_ids_data);
+  BKE_lib_query_unused_ids_tag(*bmain, ID_TAG_DOIT, unused_ids_data);
 
   if (unused_ids_data.num_total[INDEX_ID_NULL] == 0) {
     return PyLong_FromSize_t(0);

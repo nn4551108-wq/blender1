@@ -27,7 +27,7 @@ class AssetRepresentation;
 
 namespace ed::asset::list {
 
-void asset_reading_region_listen_fn(const wmRegionListenerParams *params);
+void asset_reading_region_listen_fn(const wmRegionListenerParams &params);
 
 /**
  * Get the asset library being read into an asset-list and identified using \a library_reference.
@@ -56,7 +56,7 @@ void iterate(const AssetLibraryReference &library_reference, AssetListIterFn fn)
  *           there are assertions to catch the case. But it's unclear what library choice is being
  *           shown to the user, and if that matches the empty library that will be presented.
  */
-void storage_fetch(const AssetLibraryReference *library_reference, const bContext *C);
+void storage_fetch(const AssetLibraryReference &library_reference, const bContext *C);
 /**
  * Invoke asset list reading, guaranteed to execute on the same thread.
  *
@@ -64,7 +64,7 @@ void storage_fetch(const AssetLibraryReference *library_reference, const bContex
  *      here too.
  */
 void storage_fetch_blocking(const AssetLibraryReference &library_reference, const bContext &C);
-bool is_loaded(const AssetLibraryReference *library_reference);
+bool is_loaded(const AssetLibraryReference &library_reference);
 /**
  * Clears this asset library and the "All" asset library for reload in both the static asset list
  * storage, as well as for all open asset browsers. Call this whenever the content of the given
@@ -76,21 +76,21 @@ void clear(const AssetLibraryReference *library_reference, const bContext *C);
  * all open asset browsers. Call this whenever any asset library content changed in a way that a
  * reload is necessary.
  */
-void clear_all_library(const bContext *C);
+void clear_all_library(const bContext &C);
 void on_remote_assets_downloaded(wmWindowManager &wm,
                                  StringRef library_url,
                                  StringRef downloaded_file_abspath);
 /**
  * Returns if the given asset library in global asset list storage.
  */
-bool has_list_storage_for_library(const AssetLibraryReference *library_reference);
+bool has_list_storage_for_library(const AssetLibraryReference &library_reference);
 /**
  * Returns if any asset browser is visible showing the given asset library. Asset browsers are not
  * really handled by this API, but for convenience of managing clearing it's handled here together
  * with #has_list_storage_for_library().
  */
-bool has_asset_browser_storage_for_library(const AssetLibraryReference *library_reference,
-                                           const bContext *C);
+bool has_asset_browser_storage_for_library(const AssetLibraryReference &library_reference,
+                                           const bContext &C);
 /**
  * Tag all asset lists in the storage that show main data as needing an update (re-fetch).
  *
@@ -103,7 +103,7 @@ void storage_tag_main_data_dirty();
  * Remapping of ID pointers within the asset lists. Typically called when an ID is deleted to clear
  * all references to it (\a id_new is null then).
  */
-void storage_id_remap(ID *id_old, ID *id_new);
+void storage_id_remap(const ID *id_old, const ID *id_new);
 /**
  * Can't wait for static deallocation to run. There's nested data allocated with our guarded
  * allocator, it will complain about unfreed memory on exit.
@@ -113,7 +113,7 @@ void storage_exit();
 /**
  * \return True if the region needs a UI redraw.
  */
-bool listen(const wmNotifier *notifier);
+bool listen(const wmNotifier &notifier);
 /**
  * \return The number of assets stored in the asset list for \a library_reference, or -1 if there
  *         is no list fetched for it.

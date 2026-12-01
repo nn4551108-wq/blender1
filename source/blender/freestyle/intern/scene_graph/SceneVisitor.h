@@ -50,8 +50,8 @@ class SceneVisitor {
   SceneVisitor() {}
   virtual ~SceneVisitor() {}
 
-  virtual void beginScene() {}
-  virtual void endScene() {}
+  virtual void beginScene() const {}
+  virtual void endScene() const {}
 
   //
   // visitClass methods

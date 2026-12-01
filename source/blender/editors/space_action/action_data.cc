@@ -52,16 +52,16 @@ namespace blender {
 /** \name Utilities
  * \{ */
 
-AnimData *ED_actedit_animdata_from_context(const bContext *C, ID **r_adt_id_owner)
+AnimData *ED_actedit_animdata_from_context(const bContext &C, ID **r_adt_id_owner)
 {
   { /* Support use from the layout.template_action() UI template. */
     PointerRNA ptr = {};
     PropertyRNA *prop = nullptr;
-    ui::context_active_but_prop_get_templateID(C, &ptr, &prop);
+    ui::context_active_but_prop_get_templateID(C, ptr, &prop);
     /* template_action() sets a RNA_AnimData pointer, whereas other code may set
      * other pointer types. This code here only deals with the former. */
     if (prop && ptr.type == RNA_AnimData) {
-      if (!RNA_property_editable(&ptr, prop)) {
+      if (!RNA_property_editable(ptr, *prop)) {
         return nullptr;
       }
       if (r_adt_id_owner) {
@@ -77,12 +77,12 @@ AnimData *ED_actedit_animdata_from_context(const bContext *C, ID **r_adt_id_owne
     return nullptr;
   }
 
-  SpaceAction *saction = reinterpret_cast<SpaceAction *>(space_data);
-  Object *ob = CTX_data_active_object(C);
+  const SpaceAction &saction = *reinterpret_cast<SpaceAction *>(space_data);
+  Object *ob = CTX_data_active_object(&C);
   AnimData *adt = nullptr;
 
   /* Get AnimData block to use */
-  if (saction->mode == SACTCONT_ACTION) {
+  if (saction.mode == SACTCONT_ACTION) {
     /* Currently, "Action Editor" means object-level only... */
     if (ob) {
       adt = ob->adt;
@@ -91,7 +91,7 @@ AnimData *ED_actedit_animdata_from_context(const bContext *C, ID **r_adt_id_owne
       }
     }
   }
-  else if (saction->mode == SACTCONT_SHAPEKEY) {
+  else if (saction.mode == SACTCONT_SHAPEKEY) {
     Key *key = BKE_key_from_object(ob);
     if (key) {
       adt = key->adt;
@@ -110,7 +110,7 @@ AnimData *ED_actedit_animdata_from_context(const bContext *C, ID **r_adt_id_owne
 /** \name Create New Action
  * \{ */
 
-static bAction *action_create_new(bContext *C, bAction *oldact)
+static bAction *action_create_new(const bContext *C, const bAction *oldact)
 {
   bAction *action;
 
@@ -154,23 +154,23 @@ static bool action_new_poll(bContext *C)
   { /* Support use from the layout.template_action() UI template. */
     PointerRNA ptr = {};
     PropertyRNA *prop = nullptr;
-    ui::context_active_but_prop_get_templateID(C, &ptr, &prop);
+    ui::context_active_but_prop_get_templateID(*C, ptr, &prop);
     if (prop) {
-      return RNA_property_editable(&ptr, prop);
+      return RNA_property_editable(ptr, *prop);
     }
   }
 
-  Scene *scene = CTX_data_scene(C);
+  const Scene *scene = CTX_data_scene(C);
 
   /* Check tweak-mode is off (as you don't want to be tampering with the action in that case) */
   /* NOTE: unlike for pushdown,
    * this operator needs to be run when creating an action from nothing... */
   if (ED_operator_action_active(C)) {
-    SpaceAction *saction = reinterpret_cast<SpaceAction *>(CTX_wm_space_data(C));
+    const SpaceAction &saction = *reinterpret_cast<SpaceAction *>(CTX_wm_space_data(*C));
     Object *ob = CTX_data_active_object(C);
 
     /* For now, actions are only for the active object, and on object and shape-key levels... */
-    if (saction->mode == SACTCONT_ACTION) {
+    if (saction.mode == SACTCONT_ACTION) {
       /* XXX: This assumes that actions are assigned to the active object in this mode */
       if (ob) {
         if ((ob->adt == nullptr) || (ob->adt->flag & ADT_NLA_EDIT_ON) == 0) {
@@ -178,8 +178,8 @@ static bool action_new_poll(bContext *C)
         }
       }
     }
-    else if (saction->mode == SACTCONT_SHAPEKEY) {
-      Key *key = BKE_key_from_object(ob);
+    else if (saction.mode == SACTCONT_SHAPEKEY) {
+      const Key *key = BKE_key_from_object(ob);
       if (key) {
         if ((key->adt == nullptr) || (key->adt->flag & ADT_NLA_EDIT_ON) == 0) {
           return true;
@@ -206,7 +206,7 @@ static wmOperatorStatus action_new_exec(bContext *C, wmOperator * /*op*/)
   AnimData *adt = nullptr;
   ID *adt_id_owner = nullptr;
   /* hook into UI */
-  ui::context_active_but_prop_get_templateID(C, &ptr, &prop);
+  ui::context_active_but_prop_get_templateID(*C, ptr, &prop);
 
   if (prop) {
     /* The operator was called from a button. */
@@ -221,11 +221,11 @@ static wmOperatorStatus action_new_exec(bContext *C, wmOperator * /*op*/)
       adt_id_owner = ptr.owner_id;
     }
     else if (ptr.type == RNA_SpaceDopeSheetEditor) {
-      adt = ED_actedit_animdata_from_context(C, &adt_id_owner);
+      adt = ED_actedit_animdata_from_context(*C, &adt_id_owner);
     }
   }
   else {
-    adt = ED_actedit_animdata_from_context(C, &adt_id_owner);
+    adt = ED_actedit_animdata_from_context(*C, &adt_id_owner);
     oldact = adt ? adt->action : nullptr;
   }
   {
@@ -255,7 +255,7 @@ static wmOperatorStatus action_new_exec(bContext *C, wmOperator * /*op*/)
   }
 
   /* set notifier that keyframes have changed */
-  WM_event_add_notifier(C, NC_ANIMATION | ND_KEYFRAME | NA_ADDED, nullptr);
+  WM_event_add_notifier(*C, NC_ANIMATION | ND_KEYFRAME | NA_ADDED, nullptr);
 
   return OPERATOR_FINISHED;
 }
@@ -292,7 +292,7 @@ static bool action_pushdown_poll(bContext *C)
     return false;
   }
 
-  AnimData *adt = ED_actedit_animdata_from_context(C, nullptr);
+  const AnimData *adt = ED_actedit_animdata_from_context(*C, nullptr);
   if (!adt || !adt->action) {
     return false;
   }
@@ -306,7 +306,7 @@ static bool action_pushdown_poll(bContext *C)
 static wmOperatorStatus action_pushdown_exec(bContext *C, wmOperator * /*op*/)
 {
   ID *adt_id_owner = nullptr;
-  AnimData *adt = ED_actedit_animdata_from_context(C, &adt_id_owner);
+  AnimData *adt = ED_actedit_animdata_from_context(*C, &adt_id_owner);
 
   /* Do the deed... */
   if (adt && adt->action) {
@@ -324,7 +324,7 @@ static wmOperatorStatus action_pushdown_exec(bContext *C, wmOperator * /*op*/)
   }
 
   /* Send notifiers that stuff has changed */
-  WM_event_add_notifier(C, NC_ANIMATION | ND_NLA_ACTCHANGE, nullptr);
+  WM_event_add_notifier(*C, NC_ANIMATION | ND_NLA_ACTCHANGE, nullptr);
   return OPERATOR_FINISHED;
 }
 
@@ -352,7 +352,7 @@ void ACTION_OT_push_down(wmOperatorType *ot)
 static wmOperatorStatus action_stash_exec(bContext *C, wmOperator *op)
 {
   ID *adt_id_owner = nullptr;
-  AnimData *adt = ED_actedit_animdata_from_context(C, &adt_id_owner);
+  AnimData *adt = ED_actedit_animdata_from_context(*C, &adt_id_owner);
 
   /* Perform stashing operation */
   if (adt) {
@@ -368,7 +368,7 @@ static wmOperatorStatus action_stash_exec(bContext *C, wmOperator *op)
   }
 
   /* Send notifiers that stuff has changed */
-  WM_event_add_notifier(C, NC_ANIMATION | ND_NLA_ACTCHANGE, nullptr);
+  WM_event_add_notifier(*C, NC_ANIMATION | ND_NLA_ACTCHANGE, nullptr);
   return OPERATOR_FINISHED;
 }
 
@@ -407,7 +407,7 @@ void ACTION_OT_stash(wmOperatorType *ot)
 static bool action_stash_create_poll(bContext *C)
 {
   if (ED_operator_action_active(C)) {
-    AnimData *adt = ED_actedit_animdata_from_context(C, nullptr);
+    const AnimData *adt = ED_actedit_animdata_from_context(*C, nullptr);
 
     /* Check tweak-mode is off (as you don't want to be tampering with the action in that case) */
     /* NOTE: unlike for pushdown,
@@ -422,10 +422,10 @@ static bool action_stash_create_poll(bContext *C)
        * (which may not be totally valid yet if the action editor was used and things are
        * now in an inconsistent state)
        */
-      SpaceAction *saction = reinterpret_cast<SpaceAction *>(CTX_wm_space_data(C));
-      Scene *scene = CTX_data_scene(C);
+      const SpaceAction *saction = reinterpret_cast<SpaceAction *>(CTX_wm_space_data(*C));
+      const Scene &scene = *CTX_data_scene(C);
 
-      if (!(scene->flag & SCE_NLA_EDIT_ON)) {
+      if (!(scene.flag & SCE_NLA_EDIT_ON)) {
         /* For now, actions are only for the active object, and on object and shape-key levels...
          */
         return ELEM(saction->mode, SACTCONT_ACTION, SACTCONT_SHAPEKEY);
@@ -440,7 +440,7 @@ static bool action_stash_create_poll(bContext *C)
 static wmOperatorStatus action_stash_create_exec(bContext *C, wmOperator *op)
 {
   ID *adt_id_owner = nullptr;
-  AnimData *adt = ED_actedit_animdata_from_context(C, &adt_id_owner);
+  AnimData *adt = ED_actedit_animdata_from_context(*C, &adt_id_owner);
 
   /* Check for no action... */
   if (adt->action == nullptr) {
@@ -475,7 +475,7 @@ static wmOperatorStatus action_stash_create_exec(bContext *C, wmOperator *op)
   }
 
   /* Send notifiers that stuff has changed */
-  WM_event_add_notifier(C, NC_ANIMATION | ND_NLA_ACTCHANGE, nullptr);
+  WM_event_add_notifier(*C, NC_ANIMATION | ND_NLA_ACTCHANGE, nullptr);
   return OPERATOR_FINISHED;
 }
 
@@ -510,7 +510,7 @@ void ACTION_OT_stash_and_create(wmOperatorType *ot)
  * \{ */
 
 void ED_animedit_unlink_action(
-    bContext *C, ID *id, AnimData *adt, bAction *act, ReportList *reports, bool force_delete)
+    bContext *C, ID *id, AnimData *adt, bAction &act, ReportList *reports, bool force_delete)
 {
   BLI_assert(id);
 
@@ -520,11 +520,11 @@ void ED_animedit_unlink_action(
    * TODO: Maybe we should just save it for them? But then, there's the problem of
    *       trying to get rid of stuff that's actually unwanted!
    */
-  if (act->id.us == 1) {
+  if (act.id.us == 1) {
     BKE_reportf(reports,
                 RPT_WARNING,
                 "Action '%s' will not be saved, create Fake User or Stash in NLA Stack to retain",
-                act->id.name + 2);
+                act.id.name + 2);
   }
 
   /* Clear Fake User and remove action stashing strip (if present) */
@@ -545,7 +545,7 @@ void ED_animedit_unlink_action(
           for (strip = nlt->strips.first(); strip; strip = nstrip) {
             nstrip = strip->next;
 
-            if (strip->act == act) {
+            if (strip->act == &act) {
               /* Remove this strip, and the track too if it doesn't have anything else */
               BKE_nlastrip_remove_and_free(&nlt->strips, strip, true);
 
@@ -560,7 +560,7 @@ void ED_animedit_unlink_action(
     }
 
     /* Clear Fake User */
-    id_fake_user_clear(&act->id);
+    id_fake_user_clear(&act.id);
   }
 
   /* If in Tweak Mode, don't unlink. Instead, this becomes a shortcut to exit Tweak Mode. */
@@ -587,7 +587,7 @@ void ED_animedit_unlink_action(
 static bool action_unlink_poll(bContext *C)
 {
   ID *animated_id = nullptr;
-  AnimData *adt = ED_actedit_animdata_from_context(C, &animated_id);
+  const AnimData *adt = ED_actedit_animdata_from_context(*C, &animated_id);
   if (!animated_id) {
     return false;
   }
@@ -600,11 +600,11 @@ static bool action_unlink_poll(bContext *C)
 static wmOperatorStatus action_unlink_exec(bContext *C, wmOperator *op)
 {
   ID *animated_id = nullptr;
-  AnimData *adt = ED_actedit_animdata_from_context(C, &animated_id);
+  AnimData *adt = ED_actedit_animdata_from_context(*C, &animated_id);
   bool force_delete = RNA_boolean_get(op->ptr, "force_delete");
 
   if (adt && adt->action) {
-    ED_animedit_unlink_action(C, animated_id, adt, adt->action, op->reports, force_delete);
+    ED_animedit_unlink_action(C, animated_id, adt, *adt->action, op->reports, force_delete);
   }
 
   /* Unlink is also abused to exit NLA tweak mode. */

@@ -105,7 +105,7 @@ static PyObject *ViewVertex_edges_iterator(BPy_ViewVertex *self, PyObject *args,
   {
     return nullptr;
   }
-  ViewEdge *ve = ((BPy_ViewEdge *)py_ve)->ve;
+  const ViewEdge *ve = ((BPy_ViewEdge *)py_ve)->ve;
   ViewVertexInternal::orientedViewEdgeIterator ove_it(self->vv->edgesIterator(ve));
   return BPy_orientedViewEdgeIterator_from_orientedViewEdgeIterator(ove_it, false);
 }

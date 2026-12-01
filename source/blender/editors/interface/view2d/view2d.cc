@@ -44,7 +44,7 @@
 
 namespace blender::ui {
 
-static void view2d_curRect_validate_resize(View2D *v2d, bool resize);
+static void view2d_curRect_validate_resize(View2D &v2d, bool resize);
 
 /* -------------------------------------------------------------------- */
 /** \name Internal Utilities
@@ -68,17 +68,17 @@ BLI_INLINE int clamp_float_to_int(const float f)
  * use instead of #BLI_rcti_rctf_copy so we have consistent behavior
  * with users of #clamp_float_to_int.
  */
-BLI_INLINE void clamp_rctf_to_rcti(rcti *dst, const rctf *src)
+BLI_INLINE void clamp_rctf_to_rcti(rcti &dst, const rctf &src)
 {
-  dst->xmin = clamp_float_to_int(src->xmin);
-  dst->xmax = clamp_float_to_int(src->xmax);
-  dst->ymin = clamp_float_to_int(src->ymin);
-  dst->ymax = clamp_float_to_int(src->ymax);
+  dst.xmin = clamp_float_to_int(src.xmin);
+  dst.xmax = clamp_float_to_int(src.xmax);
+  dst.ymin = clamp_float_to_int(src.ymin);
+  dst.ymax = clamp_float_to_int(src.ymax);
 }
 
 float view2d_page_size_y(const View2D &v2d)
 {
-  return v2d.page_size_y ? v2d.page_size_y : BLI_rcti_size_y(&v2d.mask);
+  return v2d.page_size_y ? v2d.page_size_y : BLI_rcti_size_y(v2d.mask);
 }
 
 /* XXX still unresolved: scrolls hide/unhide vs region mask handling */
@@ -108,12 +108,12 @@ static int view2d_scroll_mapped(int scroll)
   return scroll;
 }
 
-void view2d_mask_from_win(const View2D *v2d, rcti *r_mask)
+void view2d_mask_from_win(const View2D &v2d, rcti &r_mask)
 {
-  r_mask->xmin = 0;
-  r_mask->ymin = 0;
-  r_mask->xmax = v2d->winx - 1; /* -1 yes! masks are pixels */
-  r_mask->ymax = v2d->winy - 1;
+  r_mask.xmin = 0;
+  r_mask.ymin = 0;
+  r_mask.xmax = v2d.winx - 1; /* -1 yes! masks are pixels */
+  r_mask.ymax = v2d.winy - 1;
 }
 
 /**
@@ -121,41 +121,41 @@ void view2d_mask_from_win(const View2D *v2d, rcti *r_mask)
  *
  * \param mask_scroll: Optionally clamp scroll-bars by this region.
  */
-static void view2d_masks(View2D *v2d, const rcti *mask_scroll)
+static void view2d_masks(View2D &v2d, const rcti *mask_scroll)
 {
   int scroll;
 
   /* mask - view frame */
-  view2d_mask_from_win(v2d, &v2d->mask);
+  view2d_mask_from_win(v2d, v2d.mask);
   if (mask_scroll == nullptr) {
-    mask_scroll = &v2d->mask;
+    mask_scroll = &v2d.mask;
   }
 
   /* check size if hiding flag is set: */
-  if (v2d->scroll & V2D_SCROLL_HORIZONTAL_HIDE) {
-    if (!(v2d->scroll & V2D_SCROLL_HORIZONTAL_HANDLES)) {
-      if (BLI_rctf_size_x(&v2d->tot) > BLI_rctf_size_x(&v2d->cur)) {
-        v2d->scroll &= ~V2D_SCROLL_HORIZONTAL_FULLR;
+  if (v2d.scroll & V2D_SCROLL_HORIZONTAL_HIDE) {
+    if (!(v2d.scroll & V2D_SCROLL_HORIZONTAL_HANDLES)) {
+      if (BLI_rctf_size_x(v2d.tot) > BLI_rctf_size_x(v2d.cur)) {
+        v2d.scroll &= ~V2D_SCROLL_HORIZONTAL_FULLR;
       }
       else {
-        v2d->scroll |= V2D_SCROLL_HORIZONTAL_FULLR;
+        v2d.scroll |= V2D_SCROLL_HORIZONTAL_FULLR;
       }
     }
   }
-  if (v2d->scroll & V2D_SCROLL_VERTICAL_HIDE) {
-    if (!(v2d->scroll & V2D_SCROLL_VERTICAL_HANDLES)) {
-      if (BLI_rctf_size_y(&v2d->tot) + 0.01f > BLI_rctf_size_y(&v2d->cur)) {
-        v2d->scroll &= ~V2D_SCROLL_VERTICAL_FULLR;
+  if (v2d.scroll & V2D_SCROLL_VERTICAL_HIDE) {
+    if (!(v2d.scroll & V2D_SCROLL_VERTICAL_HANDLES)) {
+      if (BLI_rctf_size_y(v2d.tot) + 0.01f > BLI_rctf_size_y(v2d.cur)) {
+        v2d.scroll &= ~V2D_SCROLL_VERTICAL_FULLR;
       }
       else {
-        v2d->scroll |= V2D_SCROLL_VERTICAL_FULLR;
+        v2d.scroll |= V2D_SCROLL_VERTICAL_FULLR;
       }
     }
   }
 
   /* Do not use mapped scroll here because we want to update scroller rects
    * even if they are not displayed. For initialization purposes. See #75003. */
-  scroll = v2d->scroll;
+  scroll = v2d.scroll;
 
   /* Scrollers are based off region-size:
    * - they can only be on one to two edges of the region they define
@@ -169,46 +169,46 @@ static void view2d_masks(View2D *v2d, const rcti *mask_scroll)
     /* vertical scroller */
     if (scroll & V2D_SCROLL_LEFT) {
       /* on left-hand edge of region */
-      v2d->vert = *mask_scroll;
-      v2d->vert.xmax = v2d->vert.xmin + scroll_width;
+      v2d.vert = *mask_scroll;
+      v2d.vert.xmax = v2d.vert.xmin + scroll_width;
     }
     else if (scroll & V2D_SCROLL_RIGHT) {
       /* on right-hand edge of region */
-      v2d->vert = *mask_scroll;
-      v2d->vert.xmax++; /* one pixel extra... was leaving a minor gap... */
-      v2d->vert.xmin = v2d->vert.xmax - scroll_width;
+      v2d.vert = *mask_scroll;
+      v2d.vert.xmax++; /* one pixel extra... was leaving a minor gap... */
+      v2d.vert.xmin = v2d.vert.xmax - scroll_width;
     }
 
     /* horizontal scroller */
     if (scroll & V2D_SCROLL_BOTTOM) {
       /* on bottom edge of region */
-      v2d->hor = *mask_scroll;
-      v2d->hor.ymax = scroll_height;
+      v2d.hor = *mask_scroll;
+      v2d.hor.ymax = scroll_height;
     }
     else if (scroll & V2D_SCROLL_TOP) {
       /* on upper edge of region */
-      v2d->hor = *mask_scroll;
-      v2d->hor.ymin = v2d->hor.ymax - scroll_height;
+      v2d.hor = *mask_scroll;
+      v2d.hor.ymin = v2d.hor.ymax - scroll_height;
     }
 
     /* Adjust horizontal scroller to avoid interfering with splitter areas. */
     if (scroll & V2D_SCROLL_HORIZONTAL) {
-      v2d->hor.xmin += UI_AZONESPOTW_LEFT;
-      v2d->hor.xmax -= UI_AZONESPOTW_RIGHT;
+      v2d.hor.xmin += UI_AZONESPOTW_LEFT;
+      v2d.hor.xmax -= UI_AZONESPOTW_RIGHT;
     }
 
     /* Adjust vertical scroller to avoid horizontal scrollers and splitter areas. */
     if (scroll & V2D_SCROLL_VERTICAL) {
       /* Note that top splitter areas are in the header,
        * outside of `mask_scroll`, so we can ignore them. */
-      v2d->vert.ymin += UI_AZONESPOTH;
+      v2d.vert.ymin += UI_AZONESPOTH;
       if (scroll & V2D_SCROLL_BOTTOM) {
         /* on bottom edge of region */
-        v2d->vert.ymin = max_ii(v2d->hor.ymax, v2d->vert.ymin);
+        v2d.vert.ymin = max_ii(v2d.hor.ymax, v2d.vert.ymin);
       }
       else if (scroll & V2D_SCROLL_TOP) {
         /* on upper edge of region */
-        v2d->vert.ymax = v2d->hor.ymin;
+        v2d.vert.ymax = v2d.hor.ymin;
       }
     }
   }
@@ -220,12 +220,12 @@ static void view2d_masks(View2D *v2d, const rcti *mask_scroll)
 /** \name View2D Refresh and Validation (Spatial)
  * \{ */
 
-void view2d_region_reinit(View2D *v2d, short type, int winx, int winy)
+void view2d_region_reinit(View2D &v2d, short type, int winx, int winy)
 {
   bool tot_changed = false, do_init;
   const uiStyle *style = style_get();
 
-  do_init = (v2d->flag & V2D_IS_INIT) == 0;
+  do_init = (v2d.flag & V2D_IS_INIT) == 0;
 
   /* see eView2D_CommonViewTypes in UI_view2d.hh for available view presets */
   switch (type) {
@@ -236,9 +236,9 @@ void view2d_region_reinit(View2D *v2d, short type, int winx, int winy)
     case V2D_COMMONVIEW_STANDARD: {
       /* for now, aspect ratio should be maintained,
        * and zoom is clamped within sane default limits */
-      v2d->keepzoom = (V2D_KEEPASPECT | V2D_LIMITZOOM);
-      v2d->minzoom = 0.01f;
-      v2d->maxzoom = 1000.0f;
+      v2d.keepzoom = (V2D_KEEPASPECT | V2D_LIMITZOOM);
+      v2d.minzoom = 0.01f;
+      v2d.maxzoom = 1000.0f;
 
       /* View2D tot rect and cur should be same size,
        * and aligned using 'standard' OpenGL coordinates for now:
@@ -246,14 +246,14 @@ void view2d_region_reinit(View2D *v2d, short type, int winx, int winy)
        * - keeptot is only within bounds, as strict locking is not that critical
        * - view is aligned for (0,0) -> (winx-1, winy-1) setup
        */
-      v2d->align = (V2D_ALIGN_NO_NEG_X | V2D_ALIGN_NO_NEG_Y);
-      v2d->keeptot = V2D_KEEPTOT_BOUNDS;
+      v2d.align = (V2D_ALIGN_NO_NEG_X | V2D_ALIGN_NO_NEG_Y);
+      v2d.keeptot = V2D_KEEPTOT_BOUNDS;
       if (do_init) {
-        v2d->tot.xmin = v2d->tot.ymin = 0.0f;
-        v2d->tot.xmax = float(winx - 1);
-        v2d->tot.ymax = float(winy - 1);
+        v2d.tot.xmin = v2d.tot.ymin = 0.0f;
+        v2d.tot.xmax = float(winx - 1);
+        v2d.tot.ymax = float(winy - 1);
 
-        v2d->cur = v2d->tot;
+        v2d.cur = v2d.tot;
       }
       /* scrollers - should we have these by default? */
       /* XXX for now, we don't override this, or set it either! */
@@ -262,12 +262,12 @@ void view2d_region_reinit(View2D *v2d, short type, int winx, int winy)
     /* 'list/channel view' - zoom, aspect ratio, and alignment restrictions are set here */
     case V2D_COMMONVIEW_LIST: {
       /* zoom + aspect ratio are locked */
-      v2d->keepzoom = (V2D_LOCKZOOM_X | V2D_LOCKZOOM_Y | V2D_LIMITZOOM | V2D_KEEPASPECT);
-      v2d->minzoom = v2d->maxzoom = 1.0f;
+      v2d.keepzoom = (V2D_LOCKZOOM_X | V2D_LOCKZOOM_Y | V2D_LIMITZOOM | V2D_KEEPASPECT);
+      v2d.minzoom = v2d.maxzoom = 1.0f;
 
       /* tot rect has strictly regulated placement, and must only occur in +/- quadrant */
-      v2d->align = (V2D_ALIGN_NO_NEG_X | V2D_ALIGN_NO_POS_Y);
-      v2d->keeptot = V2D_KEEPTOT_STRICT;
+      v2d.align = (V2D_ALIGN_NO_NEG_X | V2D_ALIGN_NO_POS_Y);
+      v2d.keeptot = V2D_KEEPTOT_STRICT;
       tot_changed = do_init;
 
       /* scroller settings are currently not set here... that is left for regions... */
@@ -278,12 +278,12 @@ void view2d_region_reinit(View2D *v2d, short type, int winx, int winy)
      * Zoom, aspect ratio, and alignment restrictions are set here. */
     case V2D_COMMONVIEW_STACK: {
       /* zoom + aspect ratio are locked */
-      v2d->keepzoom = (V2D_LOCKZOOM_X | V2D_LOCKZOOM_Y | V2D_LIMITZOOM | V2D_KEEPASPECT);
-      v2d->minzoom = v2d->maxzoom = 1.0f;
+      v2d.keepzoom = (V2D_LOCKZOOM_X | V2D_LOCKZOOM_Y | V2D_LIMITZOOM | V2D_KEEPASPECT);
+      v2d.minzoom = v2d.maxzoom = 1.0f;
 
       /* tot rect has strictly regulated placement, and must only occur in +/+ quadrant */
-      v2d->align = (V2D_ALIGN_NO_NEG_X | V2D_ALIGN_NO_NEG_Y);
-      v2d->keeptot = V2D_KEEPTOT_STRICT;
+      v2d.align = (V2D_ALIGN_NO_NEG_X | V2D_ALIGN_NO_NEG_Y);
+      v2d.keeptot = V2D_KEEPTOT_STRICT;
       tot_changed = do_init;
 
       /* scroller settings are currently not set here... that is left for regions... */
@@ -293,29 +293,29 @@ void view2d_region_reinit(View2D *v2d, short type, int winx, int winy)
      * alignment, and panning restrictions are set here */
     case V2D_COMMONVIEW_HEADER: {
       /* zoom + aspect ratio are locked */
-      v2d->keepzoom = (V2D_LOCKZOOM_X | V2D_LOCKZOOM_Y | V2D_LIMITZOOM | V2D_KEEPASPECT);
-      v2d->minzoom = v2d->maxzoom = 1.0f;
+      v2d.keepzoom = (V2D_LOCKZOOM_X | V2D_LOCKZOOM_Y | V2D_LIMITZOOM | V2D_KEEPASPECT);
+      v2d.minzoom = v2d.maxzoom = 1.0f;
 
       if (do_init) {
-        v2d->tot.xmin = 0.0f;
-        v2d->tot.xmax = winx;
-        v2d->tot.ymin = 0.0f;
-        v2d->tot.ymax = winy;
-        v2d->cur = v2d->tot;
+        v2d.tot.xmin = 0.0f;
+        v2d.tot.xmax = winx;
+        v2d.tot.ymin = 0.0f;
+        v2d.tot.ymax = winy;
+        v2d.cur = v2d.tot;
 
-        v2d->min[0] = v2d->max[0] = float(winx - 1);
-        v2d->min[1] = v2d->max[1] = float(winy - 1);
+        v2d.min[0] = v2d.max[0] = float(winx - 1);
+        v2d.min[1] = v2d.max[1] = float(winy - 1);
       }
       /* tot rect has strictly regulated placement, and must only occur in +/+ quadrant */
-      v2d->align = (V2D_ALIGN_NO_NEG_X | V2D_ALIGN_NO_NEG_Y);
-      v2d->keeptot = V2D_KEEPTOT_STRICT;
+      v2d.align = (V2D_ALIGN_NO_NEG_X | V2D_ALIGN_NO_NEG_Y);
+      v2d.keeptot = V2D_KEEPTOT_STRICT;
       tot_changed = do_init;
 
       /* panning in y-axis is prohibited */
-      v2d->keepofs = V2D_LOCKOFS_Y;
+      v2d.keepofs = V2D_LOCKOFS_Y;
 
       /* absolutely no scrollers allowed */
-      v2d->scroll = eView2D_Scroll{};
+      v2d.scroll = eView2D_Scroll{};
       break;
     }
     /* panels view, with horizontal/vertical align */
@@ -323,30 +323,30 @@ void view2d_region_reinit(View2D *v2d, short type, int winx, int winy)
 
       /* for now, aspect ratio should be maintained,
        * and zoom is clamped within sane default limits */
-      v2d->keepzoom = (V2D_KEEPASPECT | V2D_LIMITZOOM | V2D_KEEPZOOM);
-      v2d->minzoom = 0.5f;
-      v2d->maxzoom = 2.0f;
+      v2d.keepzoom = (V2D_KEEPASPECT | V2D_LIMITZOOM | V2D_KEEPZOOM);
+      v2d.minzoom = 0.5f;
+      v2d.maxzoom = 2.0f;
 
-      v2d->align = (V2D_ALIGN_NO_NEG_X | V2D_ALIGN_NO_POS_Y);
-      v2d->keeptot = V2D_KEEPTOT_BOUNDS;
+      v2d.align = (V2D_ALIGN_NO_NEG_X | V2D_ALIGN_NO_POS_Y);
+      v2d.keeptot = V2D_KEEPTOT_BOUNDS;
 
       /* NOTE: scroll is being flipped in #ED_region_panels() drawing. */
-      v2d->scroll |= (V2D_SCROLL_HORIZONTAL_HIDE | V2D_SCROLL_VERTICAL_HIDE);
+      v2d.scroll |= (V2D_SCROLL_HORIZONTAL_HIDE | V2D_SCROLL_VERTICAL_HIDE);
 
       if (do_init) {
         const float panelzoom = (style) ? style->panelzoom : 1.0f;
 
-        v2d->tot.xmin = 0.0f;
-        v2d->tot.xmax = winx;
+        v2d.tot.xmin = 0.0f;
+        v2d.tot.xmax = winx;
 
-        v2d->tot.ymax = 0.0f;
-        v2d->tot.ymin = -winy;
+        v2d.tot.ymax = 0.0f;
+        v2d.tot.ymin = -winy;
 
-        v2d->cur.xmin = 0.0f;
-        v2d->cur.xmax = (winx)*panelzoom;
+        v2d.cur.xmin = 0.0f;
+        v2d.cur.xmax = (winx)*panelzoom;
 
-        v2d->cur.ymax = 0.0f;
-        v2d->cur.ymin = (-winy) * panelzoom;
+        v2d.cur.ymax = 0.0f;
+        v2d.cur.ymin = (-winy) * panelzoom;
       }
       break;
     }
@@ -358,17 +358,17 @@ void view2d_region_reinit(View2D *v2d, short type, int winx, int winy)
   }
 
   /* set initialized flag so that View2D doesn't get reinitialized next time again */
-  v2d->flag |= V2D_IS_INIT;
+  v2d.flag |= V2D_IS_INIT;
 
   /* store view size */
-  v2d->winx = winx;
-  v2d->winy = winy;
+  v2d.winx = winx;
+  v2d.winy = winy;
 
   view2d_masks(v2d, nullptr);
 
   if (do_init) {
     /* Visible by default. */
-    v2d->alpha_hor = v2d->alpha_vert = 255;
+    v2d.alpha_hor = v2d.alpha_vert = 255;
   }
 
   /* set 'tot' rect before setting cur? */
@@ -385,7 +385,7 @@ void view2d_region_reinit(View2D *v2d, short type, int winx, int winy)
  * Ensure View2D rects remain in a viable configuration
  * 'cur' is not allowed to be: larger than max, smaller than min, or outside of 'tot'
  */
-static void view2d_curRect_validate_resize(View2D *v2d, bool resize)
+static void view2d_curRect_validate_resize(View2D &v2d, bool resize)
 {
   /* NOTE: #calculateZfac uses this logic, keep in sync. */
   float curwidth, curheight, width, height;
@@ -393,12 +393,12 @@ static void view2d_curRect_validate_resize(View2D *v2d, bool resize)
 
   /* use mask as size of region that View2D resides in, as it takes into account
    * scroll-bars already - keep in sync with `zoomx/zoomy` in #view_zoomstep_apply_ex! */
-  winx = float(BLI_rcti_size_x(&v2d->mask) + 1);
-  winy = float(BLI_rcti_size_y(&v2d->mask) + 1);
+  winx = float(BLI_rcti_size_x(&v2d.mask) + 1);
+  winy = float(BLI_rcti_size_y(v2d.mask) + 1);
 
   /* get pointers to rcts for less typing */
-  rctf *cur = &v2d->cur;
-  rctf *tot = &v2d->tot;
+  rctf &cur = v2d.cur;
+  const rctf &tot = v2d.tot;
 
   /* we must satisfy the following constraints (in decreasing order of importance):
    * - alignment restrictions are respected
@@ -417,10 +417,10 @@ static void view2d_curRect_validate_resize(View2D *v2d, bool resize)
   curheight = height = BLI_rctf_size_y(cur);
 
   /* if zoom is locked, size on the appropriate axis is reset to mask size */
-  if (v2d->keepzoom & V2D_LOCKZOOM_X) {
+  if (v2d.keepzoom & V2D_LOCKZOOM_X) {
     width = winx;
   }
-  if (v2d->keepzoom & V2D_LOCKZOOM_Y) {
+  if (v2d.keepzoom & V2D_LOCKZOOM_Y) {
     height = winy;
   }
 
@@ -436,29 +436,29 @@ static void view2d_curRect_validate_resize(View2D *v2d, bool resize)
   }
   winx = std::max<float>(winx, 1);
   winy = std::max<float>(winy, 1);
-  if (v2d->oldwinx == 0) {
-    v2d->oldwinx = winx;
+  if (v2d.oldwinx == 0) {
+    v2d.oldwinx = winx;
   }
-  if (v2d->oldwiny == 0) {
-    v2d->oldwiny = winy;
+  if (v2d.oldwiny == 0) {
+    v2d.oldwiny = winy;
   }
 
   /* V2D_KEEPZOOM indicates that zoom level should be preserved when the window size changes. */
-  if (resize && (v2d->keepzoom & V2D_KEEPZOOM)) {
+  if (resize && (v2d.keepzoom & V2D_KEEPZOOM)) {
     float zoom, oldzoom;
 
-    if ((v2d->keepzoom & V2D_LOCKZOOM_X) == 0) {
+    if ((v2d.keepzoom & V2D_LOCKZOOM_X) == 0) {
       zoom = winx / width;
-      oldzoom = v2d->oldwinx / curwidth;
+      oldzoom = v2d.oldwinx / curwidth;
 
       if (oldzoom != zoom) {
         width *= zoom / oldzoom;
       }
     }
 
-    if ((v2d->keepzoom & V2D_LOCKZOOM_Y) == 0) {
+    if ((v2d.keepzoom & V2D_LOCKZOOM_Y) == 0) {
       zoom = winy / height;
-      oldzoom = v2d->oldwiny / curheight;
+      oldzoom = v2d.oldwiny / curheight;
 
       if (oldzoom != zoom) {
         height *= zoom / oldzoom;
@@ -468,49 +468,49 @@ static void view2d_curRect_validate_resize(View2D *v2d, bool resize)
   /* keepzoom (V2D_LIMITZOOM set), indicates that zoom level on each axis must not exceed limits
    * NOTE: in general, it is not expected that the lock-zoom will be used in conjunction with this
    */
-  else if (v2d->keepzoom & V2D_LIMITZOOM) {
+  else if (v2d.keepzoom & V2D_LIMITZOOM) {
 
     /* check if excessive zoom on x-axis */
-    if ((v2d->keepzoom & V2D_LOCKZOOM_X) == 0) {
+    if ((v2d.keepzoom & V2D_LOCKZOOM_X) == 0) {
       const float zoom = winx / width;
-      if (zoom < v2d->minzoom) {
-        width = winx / v2d->minzoom;
+      if (zoom < v2d.minzoom) {
+        width = winx / v2d.minzoom;
       }
-      else if (zoom > v2d->maxzoom) {
-        width = winx / v2d->maxzoom;
+      else if (zoom > v2d.maxzoom) {
+        width = winx / v2d.maxzoom;
       }
     }
 
     /* check if excessive zoom on y-axis */
-    if ((v2d->keepzoom & V2D_LOCKZOOM_Y) == 0) {
+    if ((v2d.keepzoom & V2D_LOCKZOOM_Y) == 0) {
       const float zoom = winy / height;
-      if (zoom < v2d->minzoom) {
-        height = winy / v2d->minzoom;
+      if (zoom < v2d.minzoom) {
+        height = winy / v2d.minzoom;
       }
-      else if (zoom > v2d->maxzoom) {
-        height = winy / v2d->maxzoom;
+      else if (zoom > v2d.maxzoom) {
+        height = winy / v2d.maxzoom;
       }
     }
   }
   else {
     /* make sure sizes don't exceed that of the min/max sizes
      * (even though we're not doing zoom clamping) */
-    CLAMP(width, v2d->min[0], v2d->max[0]);
-    CLAMP(height, v2d->min[1], v2d->max[1]);
+    CLAMP(width, v2d.min[0], v2d.max[0]);
+    CLAMP(height, v2d.min[1], v2d.max[1]);
   }
 
   /* check if we should restore aspect ratio (if view size changed) */
-  if (v2d->keepzoom & V2D_KEEPASPECT) {
+  if (v2d.keepzoom & V2D_KEEPASPECT) {
     bool do_x = false, do_y = false, do_cur;
     float curRatio, winRatio;
 
     /* when a window edge changes, the aspect ratio can't be used to
      * find which is the best new 'cur' rect. that's why it stores 'old'
      */
-    if (winx != v2d->oldwinx) {
+    if (winx != v2d.oldwinx) {
       do_x = true;
     }
-    if (winy != v2d->oldwiny) {
+    if (winy != v2d.oldwiny) {
       do_y = true;
     }
 
@@ -521,7 +521,7 @@ static void view2d_curRect_validate_resize(View2D *v2d, bool resize)
     if (do_x == do_y) {
       if (do_x && do_y) {
         /* here is 1,1 case, so all others must be 0,0 */
-        if (fabsf(winx - v2d->oldwinx) > fabsf(winy - v2d->oldwiny)) {
+        if (fabsf(winx - v2d.oldwinx) > fabsf(winy - v2d.oldwiny)) {
           do_y = false;
         }
         else {
@@ -539,7 +539,7 @@ static void view2d_curRect_validate_resize(View2D *v2d, bool resize)
     // do_win = do_y; /* UNUSED. */
 
     if (do_cur) {
-      if ((v2d->keeptot == V2D_KEEPTOT_STRICT) && (winx != v2d->oldwinx)) {
+      if ((v2d.keeptot == V2D_KEEPTOT_STRICT) && (winx != v2d.oldwinx)) {
         /* Special exception for Outliner (and later channel-lists):
          * - The view may be moved left to avoid contents
          *   being pushed out of view when view shrinks.
@@ -547,11 +547,11 @@ static void view2d_curRect_validate_resize(View2D *v2d, bool resize)
          *   (which cannot be allowed).
          * - width is not adjusted for changed ratios here.
          */
-        if (winx < v2d->oldwinx) {
-          const float temp = v2d->oldwinx - winx;
+        if (winx < v2d.oldwinx) {
+          const float temp = v2d.oldwinx - winx;
 
-          cur->xmin -= temp;
-          cur->xmax -= temp;
+          cur.xmin -= temp;
+          cur.xmax -= temp;
 
           /* Width does not get modified, as keep-aspect here is just set to make
            * sure visible area adjusts to changing view shape! */
@@ -569,54 +569,54 @@ static void view2d_curRect_validate_resize(View2D *v2d, bool resize)
   }
 
   /* Store region size for next time. */
-  v2d->oldwinx = short(winx);
-  v2d->oldwiny = short(winy);
+  v2d.oldwinx = short(winx);
+  v2d.oldwiny = short(winy);
 
   /* Step 2: apply new sizes to cur rect,
    * but need to take into account alignment settings here... */
-  const bool do_keepofs = resize || !(v2d->flag & V2D_ZOOM_IGNORE_KEEPOFS);
+  const bool do_keepofs = resize || !(v2d.flag & V2D_ZOOM_IGNORE_KEEPOFS);
   if ((width != curwidth) || (height != curheight)) {
     float temp, dh;
 
     /* Resize from center-point, unless otherwise specified. */
     if (width != curwidth) {
-      if (v2d->keepofs & V2D_LOCKOFS_X) {
-        cur->xmax += width - BLI_rctf_size_x(cur);
+      if (v2d.keepofs & V2D_LOCKOFS_X) {
+        cur.xmax += width - BLI_rctf_size_x(cur);
       }
-      else if ((v2d->keepofs & V2D_KEEPOFS_X) && do_keepofs) {
-        if (v2d->align & V2D_ALIGN_NO_POS_X) {
-          cur->xmin -= width - BLI_rctf_size_x(cur);
+      else if ((v2d.keepofs & V2D_KEEPOFS_X) && do_keepofs) {
+        if (v2d.align & V2D_ALIGN_NO_POS_X) {
+          cur.xmin -= width - BLI_rctf_size_x(cur);
         }
         else {
-          cur->xmax += width - BLI_rctf_size_x(cur);
+          cur.xmax += width - BLI_rctf_size_x(cur);
         }
       }
       else {
         temp = BLI_rctf_cent_x(cur);
         dh = width * 0.5f;
 
-        cur->xmin = temp - dh;
-        cur->xmax = temp + dh;
+        cur.xmin = temp - dh;
+        cur.xmax = temp + dh;
       }
     }
     if (height != curheight) {
-      if (v2d->keepofs & V2D_LOCKOFS_Y) {
-        cur->ymax += height - BLI_rctf_size_y(cur);
+      if (v2d.keepofs & V2D_LOCKOFS_Y) {
+        cur.ymax += height - BLI_rctf_size_y(cur);
       }
-      else if ((v2d->keepofs & V2D_KEEPOFS_Y) && do_keepofs) {
-        if (v2d->align & V2D_ALIGN_NO_POS_Y) {
-          cur->ymin -= height - BLI_rctf_size_y(cur);
+      else if ((v2d.keepofs & V2D_KEEPOFS_Y) && do_keepofs) {
+        if (v2d.align & V2D_ALIGN_NO_POS_Y) {
+          cur.ymin -= height - BLI_rctf_size_y(cur);
         }
         else {
-          cur->ymax += height - BLI_rctf_size_y(cur);
+          cur.ymax += height - BLI_rctf_size_y(cur);
         }
       }
       else {
         temp = BLI_rctf_cent_y(cur);
         dh = height * 0.5f;
 
-        cur->ymin = temp - dh;
-        cur->ymax = temp + dh;
+        cur.ymin = temp - dh;
+        cur.ymax = temp + dh;
       }
     }
   }
@@ -625,7 +625,7 @@ static void view2d_curRect_validate_resize(View2D *v2d, bool resize)
   const float totheight = BLI_rctf_size_y(tot);
 
   /* Step 3: adjust so that it doesn't fall outside of bounds of 'tot' */
-  if (v2d->keeptot) {
+  if (v2d.keeptot) {
     float temp, diff;
 
     /* recalculate extents of cur */
@@ -633,42 +633,41 @@ static void view2d_curRect_validate_resize(View2D *v2d, bool resize)
     curheight = BLI_rctf_size_y(cur);
 
     /* width */
-    if ((curwidth > totwidth) &&
-        !(v2d->keepzoom & (V2D_KEEPZOOM | V2D_LOCKZOOM_X | V2D_LIMITZOOM)))
+    if ((curwidth > totwidth) && !(v2d.keepzoom & (V2D_KEEPZOOM | V2D_LOCKZOOM_X | V2D_LIMITZOOM)))
     {
       /* if zoom doesn't have to be maintained, just clamp edges */
-      cur->xmin = std::max(cur->xmin, tot->xmin);
-      cur->xmax = std::min(cur->xmax, tot->xmax);
+      cur.xmin = std::max(cur.xmin, tot.xmin);
+      cur.xmax = std::min(cur.xmax, tot.xmax);
     }
-    else if (v2d->keeptot == V2D_KEEPTOT_STRICT) {
+    else if (v2d.keeptot == V2D_KEEPTOT_STRICT) {
       /* This is an exception for the outliner (and later channel-lists, headers)
        * - must clamp within tot rect (absolutely no excuses)
        * --> therefore, cur->xmin must not be less than tot->xmin
        */
-      if (cur->xmin < tot->xmin) {
+      if (cur.xmin < tot.xmin) {
         /* move cur across so that it sits at minimum of tot */
-        temp = tot->xmin - cur->xmin;
+        temp = tot.xmin - cur.xmin;
 
-        cur->xmin += temp;
-        cur->xmax += temp;
+        cur.xmin += temp;
+        cur.xmax += temp;
       }
-      else if (cur->xmax > tot->xmax) {
+      else if (cur.xmax > tot.xmax) {
         /* - only offset by difference of cur-xmax and tot-xmax if that would not move
          *   cur-xmin to lie past tot-xmin
          * - otherwise, simply shift to tot-xmin???
          */
-        temp = cur->xmax - tot->xmax;
+        temp = cur.xmax - tot.xmax;
 
-        if ((cur->xmin - temp) < tot->xmin) {
+        if ((cur.xmin - temp) < tot.xmin) {
           /* only offset by difference from cur-min and tot-min */
-          temp = cur->xmin - tot->xmin;
+          temp = cur.xmin - tot.xmin;
 
-          cur->xmin -= temp;
-          cur->xmax -= temp;
+          cur.xmin -= temp;
+          cur.xmax -= temp;
         }
         else {
-          cur->xmin -= temp;
-          cur->xmax -= temp;
+          cur.xmin -= temp;
+          cur.xmax -= temp;
         }
       }
     }
@@ -681,50 +680,50 @@ static void view2d_curRect_validate_resize(View2D *v2d, bool resize)
        * We favor moving the 'minimum' across, as that's origin for most things.
        * (XXX: in the past, max was favored... if there are bugs, swap!)
        */
-      if ((cur->xmin < tot->xmin) && (cur->xmax > tot->xmax)) {
+      if ((cur.xmin < tot.xmin) && (cur.xmax > tot.xmax)) {
         /* outside boundaries on both sides,
          * so take middle-point of tot, and place in balanced way */
         temp = BLI_rctf_cent_x(tot);
         diff = curwidth * 0.5f;
 
-        cur->xmin = temp - diff;
-        cur->xmax = temp + diff;
+        cur.xmin = temp - diff;
+        cur.xmax = temp + diff;
       }
-      else if (cur->xmin < tot->xmin) {
+      else if (cur.xmin < tot.xmin) {
         /* move cur across so that it sits at minimum of tot */
-        temp = tot->xmin - cur->xmin;
+        temp = tot.xmin - cur.xmin;
 
-        cur->xmin += temp;
-        cur->xmax += temp;
+        cur.xmin += temp;
+        cur.xmax += temp;
       }
-      else if (cur->xmax > tot->xmax) {
+      else if (cur.xmax > tot.xmax) {
         /* - only offset by difference of cur-xmax and tot-xmax if that would not move
          *   cur-xmin to lie past tot-xmin
          * - otherwise, simply shift to tot-xmin???
          */
-        temp = cur->xmax - tot->xmax;
+        temp = cur.xmax - tot.xmax;
 
-        if ((cur->xmin - temp) < tot->xmin) {
+        if ((cur.xmin - temp) < tot.xmin) {
           /* only offset by difference from cur-min and tot-min */
-          temp = cur->xmin - tot->xmin;
+          temp = cur.xmin - tot.xmin;
 
-          cur->xmin -= temp;
-          cur->xmax -= temp;
+          cur.xmin -= temp;
+          cur.xmax -= temp;
         }
         else {
-          cur->xmin -= temp;
-          cur->xmax -= temp;
+          cur.xmin -= temp;
+          cur.xmax -= temp;
         }
       }
     }
 
     /* height */
     if ((curheight > totheight) &&
-        !(v2d->keepzoom & (V2D_KEEPZOOM | V2D_LOCKZOOM_Y | V2D_LIMITZOOM)))
+        !(v2d.keepzoom & (V2D_KEEPZOOM | V2D_LOCKZOOM_Y | V2D_LIMITZOOM)))
     {
       /* if zoom doesn't have to be maintained, just clamp edges */
-      cur->ymin = std::max(cur->ymin, tot->ymin);
-      cur->ymax = std::min(cur->ymax, tot->ymax);
+      cur.ymin = std::max(cur.ymin, tot.ymin);
+      cur.ymax = std::min(cur.ymax, tot.ymax);
     }
     else {
       /* This here occurs when:
@@ -734,34 +733,34 @@ static void view2d_curRect_validate_resize(View2D *v2d, bool resize)
        * So, resolution is to just shift view by the gap between the extremities.
        * We favor moving the 'minimum' across, as that's origin for most things.
        */
-      if ((cur->ymin < tot->ymin) && (cur->ymax > tot->ymax)) {
+      if ((cur.ymin < tot.ymin) && (cur.ymax > tot.ymax)) {
         /* outside boundaries on both sides,
          * so take middle-point of tot, and place in balanced way */
         temp = BLI_rctf_cent_y(tot);
         diff = curheight * 0.5f;
 
-        cur->ymin = temp - diff;
-        cur->ymax = temp + diff;
+        cur.ymin = temp - diff;
+        cur.ymax = temp + diff;
       }
-      else if (cur->ymin < tot->ymin) {
+      else if (cur.ymin < tot.ymin) {
         /* there's still space remaining, so shift up */
-        temp = tot->ymin - cur->ymin;
+        temp = tot.ymin - cur.ymin;
 
-        cur->ymin += temp;
-        cur->ymax += temp;
+        cur.ymin += temp;
+        cur.ymax += temp;
       }
-      else if (cur->ymax > tot->ymax) {
+      else if (cur.ymax > tot.ymax) {
         /* there's still space remaining, so shift down */
-        temp = cur->ymax - tot->ymax;
+        temp = cur.ymax - tot.ymax;
 
-        cur->ymin -= temp;
-        cur->ymax -= temp;
+        cur.ymin -= temp;
+        cur.ymax -= temp;
       }
     }
   }
 
   /* Step 4: Make sure alignment restrictions are respected */
-  if (v2d->align) {
+  if (v2d.align) {
     /* If alignment flags are set (but keeptot is not), they must still be respected, as although
      * they don't specify any particular bounds to stay within, they do define ranges which are
      * invalid.
@@ -771,34 +770,34 @@ static void view2d_curRect_validate_resize(View2D *v2d, bool resize)
      */
 
     /* handle width - posx and negx flags are mutually exclusive, so watch out */
-    if ((v2d->align & V2D_ALIGN_NO_POS_X) && !(v2d->align & V2D_ALIGN_NO_NEG_X)) {
+    if ((v2d.align & V2D_ALIGN_NO_POS_X) && !(v2d.align & V2D_ALIGN_NO_NEG_X)) {
       /* width is in negative-x half */
-      if (v2d->cur.xmax > 0) {
-        v2d->cur.xmin -= v2d->cur.xmax;
-        v2d->cur.xmax = 0.0f;
+      if (v2d.cur.xmax > 0) {
+        v2d.cur.xmin -= v2d.cur.xmax;
+        v2d.cur.xmax = 0.0f;
       }
     }
-    else if ((v2d->align & V2D_ALIGN_NO_NEG_X) && !(v2d->align & V2D_ALIGN_NO_POS_X)) {
+    else if ((v2d.align & V2D_ALIGN_NO_NEG_X) && !(v2d.align & V2D_ALIGN_NO_POS_X)) {
       /* width is in positive-x half */
-      if (v2d->cur.xmin < 0) {
-        v2d->cur.xmax -= v2d->cur.xmin;
-        v2d->cur.xmin = 0.0f;
+      if (v2d.cur.xmin < 0) {
+        v2d.cur.xmax -= v2d.cur.xmin;
+        v2d.cur.xmin = 0.0f;
       }
     }
 
     /* handle height - posx and negx flags are mutually exclusive, so watch out */
-    if ((v2d->align & V2D_ALIGN_NO_POS_Y) && !(v2d->align & V2D_ALIGN_NO_NEG_Y)) {
+    if ((v2d.align & V2D_ALIGN_NO_POS_Y) && !(v2d.align & V2D_ALIGN_NO_NEG_Y)) {
       /* height is in negative-y half */
-      if (v2d->cur.ymax > 0) {
-        v2d->cur.ymin -= v2d->cur.ymax;
-        v2d->cur.ymax = 0.0f;
+      if (v2d.cur.ymax > 0) {
+        v2d.cur.ymin -= v2d.cur.ymax;
+        v2d.cur.ymax = 0.0f;
       }
     }
-    else if ((v2d->align & V2D_ALIGN_NO_NEG_Y) && !(v2d->align & V2D_ALIGN_NO_POS_Y)) {
+    else if ((v2d.align & V2D_ALIGN_NO_NEG_Y) && !(v2d.align & V2D_ALIGN_NO_POS_Y)) {
       /* height is in positive-y half */
-      if (v2d->cur.ymin < 0) {
-        v2d->cur.ymax -= v2d->cur.ymin;
-        v2d->cur.ymin = 0.0f;
+      if (v2d.cur.ymin < 0) {
+        v2d.cur.ymax -= v2d.cur.ymin;
+        v2d.cur.ymin = 0.0f;
       }
     }
   }
@@ -807,69 +806,69 @@ static void view2d_curRect_validate_resize(View2D *v2d, bool resize)
   view2d_masks(v2d, nullptr);
 }
 
-void view2d_curRect_validate(View2D *v2d)
+void view2d_curRect_validate(View2D &v2d)
 {
   view2d_curRect_validate_resize(v2d, false);
 }
 
-void view2d_curRect_changed(const bContext *C, View2D *v2d)
+void view2d_curRect_changed(const bContext &C, View2D &v2d)
 {
   view2d_curRect_validate(v2d);
 
-  ARegion *region = CTX_wm_region(C);
+  ARegion &region = *CTX_wm_region(C);
 
-  if (region->runtime->type->on_view2d_changed != nullptr) {
-    region->runtime->type->on_view2d_changed(C, region);
+  if (region.runtime->type->on_view2d_changed != nullptr) {
+    region.runtime->type->on_view2d_changed(&C, &region);
   }
 
   /* Tag IME cursor refresh after the view changes (pan, zoom, etc). */
-  region->runtime->do_ime = true;
+  region.runtime->do_ime = true;
 }
 
-void view2d_curRect_clamp_y(View2D *v2d)
+void view2d_curRect_clamp_y(View2D &v2d)
 {
-  const float cur_height_y = BLI_rctf_size_y(&v2d->cur);
+  const float cur_height_y = BLI_rctf_size_y(v2d.cur);
 
-  if (BLI_rctf_size_y(&v2d->cur) > BLI_rctf_size_y(&v2d->tot)) {
-    v2d->cur.ymin = -cur_height_y;
-    v2d->cur.ymax = 0;
+  if (BLI_rctf_size_y(v2d.cur) > BLI_rctf_size_y(v2d.tot)) {
+    v2d.cur.ymin = -cur_height_y;
+    v2d.cur.ymax = 0;
   }
-  else if (v2d->cur.ymin < v2d->tot.ymin) {
-    v2d->cur.ymin = v2d->tot.ymin;
-    v2d->cur.ymax = v2d->cur.ymin + cur_height_y;
+  else if (v2d.cur.ymin < v2d.tot.ymin) {
+    v2d.cur.ymin = v2d.tot.ymin;
+    v2d.cur.ymax = v2d.cur.ymin + cur_height_y;
   }
 }
 
 /* ------------------ */
 
-bool view2d_area_supports_sync(ScrArea *area)
+bool view2d_area_supports_sync(const ScrArea &area)
 {
-  return ELEM(area->spacetype, SPACE_ACTION, SPACE_NLA, SPACE_SEQ, SPACE_CLIP, SPACE_GRAPH);
+  return ELEM(area.spacetype, SPACE_ACTION, SPACE_NLA, SPACE_SEQ, SPACE_CLIP, SPACE_GRAPH);
 }
 
-void view2d_sync(bScreen *screen, ScrArea *area, View2D *v2dcur, int flag)
+void view2d_sync(bScreen *screen, ScrArea *area, View2D &v2dcur, int flag)
 {
   /* don't continue if no view syncing to be done */
-  if ((v2dcur->flag & (V2D_VIEWSYNC_SCREEN_TIME | V2D_VIEWSYNC_AREA_VERTICAL)) == 0) {
+  if ((v2dcur.flag & (V2D_VIEWSYNC_SCREEN_TIME | V2D_VIEWSYNC_AREA_VERTICAL)) == 0) {
     return;
   }
 
   /* check if doing within area syncing (i.e. channels/vertical) */
-  if ((v2dcur->flag & V2D_VIEWSYNC_AREA_VERTICAL) && (area)) {
+  if ((v2dcur.flag & V2D_VIEWSYNC_AREA_VERTICAL) && (area)) {
     for (ARegion &region : area->regionbase) {
       /* don't operate on self */
-      if (v2dcur != &region.v2d) {
+      if (&v2dcur != &region.v2d) {
         /* only if view has vertical locks enabled */
         if (region.v2d.flag & V2D_VIEWSYNC_AREA_VERTICAL) {
           if (flag == V2D_LOCK_COPY) {
             /* other views with locks on must copy active */
-            region.v2d.cur.ymin = v2dcur->cur.ymin;
-            region.v2d.cur.ymax = v2dcur->cur.ymax;
+            region.v2d.cur.ymin = v2dcur.cur.ymin;
+            region.v2d.cur.ymax = v2dcur.cur.ymax;
           }
           else { /* V2D_LOCK_SET */
                  /* active must copy others */
-            v2dcur->cur.ymin = region.v2d.cur.ymin;
-            v2dcur->cur.ymax = region.v2d.cur.ymax;
+            v2dcur.cur.ymin = region.v2d.cur.ymin;
+            v2dcur.cur.ymax = region.v2d.cur.ymax;
           }
 
           /* region possibly changed, so refresh */
@@ -880,25 +879,25 @@ void view2d_sync(bScreen *screen, ScrArea *area, View2D *v2dcur, int flag)
   }
 
   /* check if doing whole screen syncing (i.e. time/horizontal) */
-  if ((v2dcur->flag & V2D_VIEWSYNC_SCREEN_TIME) && (screen)) {
+  if ((v2dcur.flag & V2D_VIEWSYNC_SCREEN_TIME) && (screen)) {
     for (ScrArea &area_iter : screen->areabase) {
-      if (!view2d_area_supports_sync(&area_iter)) {
+      if (!view2d_area_supports_sync(area_iter)) {
         continue;
       }
       for (ARegion &region : area_iter.regionbase) {
         /* don't operate on self */
-        if (v2dcur != &region.v2d) {
+        if (&v2dcur != &region.v2d) {
           /* only if view has horizontal locks enabled */
           if (region.v2d.flag & V2D_VIEWSYNC_SCREEN_TIME) {
             if (flag == V2D_LOCK_COPY) {
               /* other views with locks on must copy active */
-              region.v2d.cur.xmin = v2dcur->cur.xmin;
-              region.v2d.cur.xmax = v2dcur->cur.xmax;
+              region.v2d.cur.xmin = v2dcur.cur.xmin;
+              region.v2d.cur.xmax = v2dcur.cur.xmax;
             }
             else { /* V2D_LOCK_SET */
                    /* active must copy others */
-              v2dcur->cur.xmin = region.v2d.cur.xmin;
-              v2dcur->cur.xmax = region.v2d.cur.xmax;
+              v2dcur.cur.xmin = region.v2d.cur.xmin;
+              v2dcur.cur.xmax = region.v2d.cur.xmax;
             }
 
             /* region possibly changed, so refresh */
@@ -910,56 +909,56 @@ void view2d_sync(bScreen *screen, ScrArea *area, View2D *v2dcur, int flag)
   }
 }
 
-void view2d_curRect_reset(View2D *v2d)
+void view2d_curRect_reset(View2D &v2d)
 {
   float width, height;
 
   /* assume width and height of 'cur' rect by default, should be same size as mask */
-  width = float(BLI_rcti_size_x(&v2d->mask) + 1);
-  height = float(BLI_rcti_size_y(&v2d->mask) + 1);
+  width = float(BLI_rcti_size_x(&v2d.mask) + 1);
+  height = float(BLI_rcti_size_y(v2d.mask) + 1);
 
   /* handle width - posx and negx flags are mutually exclusive, so watch out */
-  if ((v2d->align & V2D_ALIGN_NO_POS_X) && !(v2d->align & V2D_ALIGN_NO_NEG_X)) {
+  if ((v2d.align & V2D_ALIGN_NO_POS_X) && !(v2d.align & V2D_ALIGN_NO_NEG_X)) {
     /* width is in negative-x half */
-    v2d->cur.xmin = -width;
-    v2d->cur.xmax = 0.0f;
+    v2d.cur.xmin = -width;
+    v2d.cur.xmax = 0.0f;
   }
-  else if ((v2d->align & V2D_ALIGN_NO_NEG_X) && !(v2d->align & V2D_ALIGN_NO_POS_X)) {
+  else if ((v2d.align & V2D_ALIGN_NO_NEG_X) && !(v2d.align & V2D_ALIGN_NO_POS_X)) {
     /* width is in positive-x half */
-    v2d->cur.xmin = 0.0f;
-    v2d->cur.xmax = width;
+    v2d.cur.xmin = 0.0f;
+    v2d.cur.xmax = width;
   }
   else {
     /* width is centered around (x == 0) */
     const float dx = width / 2.0f;
 
-    v2d->cur.xmin = -dx;
-    v2d->cur.xmax = dx;
+    v2d.cur.xmin = -dx;
+    v2d.cur.xmax = dx;
   }
 
   /* handle height - posx and negx flags are mutually exclusive, so watch out */
-  if ((v2d->align & V2D_ALIGN_NO_POS_Y) && !(v2d->align & V2D_ALIGN_NO_NEG_Y)) {
+  if ((v2d.align & V2D_ALIGN_NO_POS_Y) && !(v2d.align & V2D_ALIGN_NO_NEG_Y)) {
     /* height is in negative-y half */
-    v2d->cur.ymin = -height;
-    v2d->cur.ymax = 0.0f;
+    v2d.cur.ymin = -height;
+    v2d.cur.ymax = 0.0f;
   }
-  else if ((v2d->align & V2D_ALIGN_NO_NEG_Y) && !(v2d->align & V2D_ALIGN_NO_POS_Y)) {
+  else if ((v2d.align & V2D_ALIGN_NO_NEG_Y) && !(v2d.align & V2D_ALIGN_NO_POS_Y)) {
     /* height is in positive-y half */
-    v2d->cur.ymin = 0.0f;
-    v2d->cur.ymax = height;
+    v2d.cur.ymin = 0.0f;
+    v2d.cur.ymax = height;
   }
   else {
     /* height is centered around (y == 0) */
     const float dy = height / 2.0f;
 
-    v2d->cur.ymin = -dy;
-    v2d->cur.ymax = dy;
+    v2d.cur.ymin = -dy;
+    v2d.cur.ymax = dy;
   }
 }
 
 /* ------------------ */
 
-void view2d_totRect_set_resize(View2D *v2d, int width, int height, bool resize)
+void view2d_totRect_set_resize(View2D &v2d, int width, int height, bool resize)
 {
   /* don't do anything if either value is 0 */
   width = abs(width);
@@ -969,7 +968,7 @@ void view2d_totRect_set_resize(View2D *v2d, int width, int height, bool resize)
     if (G.debug & G_DEBUG) {
       /* XXX: temp debug info. */
       printf("Error: View2D totRect set exiting: v2d=%p width=%d height=%d\n",
-             static_cast<void *>(v2d),
+             static_cast<void *>(&v2d),
              width,
              height);
     }
@@ -977,48 +976,48 @@ void view2d_totRect_set_resize(View2D *v2d, int width, int height, bool resize)
   }
 
   /* handle width - posx and negx flags are mutually exclusive, so watch out */
-  if ((v2d->align & V2D_ALIGN_NO_POS_X) && !(v2d->align & V2D_ALIGN_NO_NEG_X)) {
+  if ((v2d.align & V2D_ALIGN_NO_POS_X) && !(v2d.align & V2D_ALIGN_NO_NEG_X)) {
     /* width is in negative-x half */
-    v2d->tot.xmin = float(-width);
-    v2d->tot.xmax = 0.0f;
+    v2d.tot.xmin = float(-width);
+    v2d.tot.xmax = 0.0f;
   }
-  else if ((v2d->align & V2D_ALIGN_NO_NEG_X) && !(v2d->align & V2D_ALIGN_NO_POS_X)) {
+  else if ((v2d.align & V2D_ALIGN_NO_NEG_X) && !(v2d.align & V2D_ALIGN_NO_POS_X)) {
     /* width is in positive-x half */
-    v2d->tot.xmin = 0.0f;
-    v2d->tot.xmax = float(width);
+    v2d.tot.xmin = 0.0f;
+    v2d.tot.xmax = float(width);
   }
   else {
     /* width is centered around (x == 0) */
     const float dx = float(width) / 2.0f;
 
-    v2d->tot.xmin = -dx;
-    v2d->tot.xmax = dx;
+    v2d.tot.xmin = -dx;
+    v2d.tot.xmax = dx;
   }
 
   /* handle height - posx and negx flags are mutually exclusive, so watch out */
-  if ((v2d->align & V2D_ALIGN_NO_POS_Y) && !(v2d->align & V2D_ALIGN_NO_NEG_Y)) {
+  if ((v2d.align & V2D_ALIGN_NO_POS_Y) && !(v2d.align & V2D_ALIGN_NO_NEG_Y)) {
     /* height is in negative-y half */
-    v2d->tot.ymin = float(-height);
-    v2d->tot.ymax = 0.0f;
+    v2d.tot.ymin = float(-height);
+    v2d.tot.ymax = 0.0f;
   }
-  else if ((v2d->align & V2D_ALIGN_NO_NEG_Y) && !(v2d->align & V2D_ALIGN_NO_POS_Y)) {
+  else if ((v2d.align & V2D_ALIGN_NO_NEG_Y) && !(v2d.align & V2D_ALIGN_NO_POS_Y)) {
     /* height is in positive-y half */
-    v2d->tot.ymin = 0.0f;
-    v2d->tot.ymax = float(height);
+    v2d.tot.ymin = 0.0f;
+    v2d.tot.ymax = float(height);
   }
   else {
     /* height is centered around (y == 0) */
     const float dy = float(height) / 2.0f;
 
-    v2d->tot.ymin = -dy;
-    v2d->tot.ymax = dy;
+    v2d.tot.ymin = -dy;
+    v2d.tot.ymax = dy;
   }
 
   /* make sure that 'cur' rect is in a valid state as a result of these changes */
   view2d_curRect_validate_resize(v2d, resize);
 }
 
-void view2d_totRect_set(View2D *v2d, int width, int height)
+void view2d_totRect_set(View2D &v2d, int width, int height)
 {
   view2d_totRect_set_resize(v2d, width, height, false);
 }
@@ -1046,42 +1045,42 @@ void view2d_zoom_cache_reset()
  * \{ */
 
 /* mapping function to ensure 'cur' draws extended over the area where sliders are */
-static void view2d_map_cur_using_mask(const View2D *v2d, rctf *r_curmasked)
+static void view2d_map_cur_using_mask(const View2D &v2d, rctf &r_curmasked)
 {
-  *r_curmasked = v2d->cur;
+  r_curmasked = v2d.cur;
 
-  if (view2d_scroll_mapped(v2d->scroll)) {
-    const float sizex = BLI_rcti_size_x(&v2d->mask);
-    const float sizey = BLI_rcti_size_y(&v2d->mask);
+  if (view2d_scroll_mapped(v2d.scroll)) {
+    const float sizex = BLI_rcti_size_x(&v2d.mask);
+    const float sizey = BLI_rcti_size_y(v2d.mask);
 
     /* prevent tiny or narrow regions to get
      * invalid coordinates - mask can get negative even... */
     if (sizex > 0.0f && sizey > 0.0f) {
-      const float dx = BLI_rctf_size_x(&v2d->cur) / (sizex + 1);
-      const float dy = BLI_rctf_size_y(&v2d->cur) / (sizey + 1);
+      const float dx = BLI_rctf_size_x(v2d.cur) / (sizex + 1);
+      const float dy = BLI_rctf_size_y(v2d.cur) / (sizey + 1);
 
-      if (v2d->mask.xmin != 0) {
-        r_curmasked->xmin -= dx * float(v2d->mask.xmin);
+      if (v2d.mask.xmin != 0) {
+        r_curmasked.xmin -= dx * float(v2d.mask.xmin);
       }
-      if (v2d->mask.xmax + 1 != v2d->winx) {
-        r_curmasked->xmax += dx * float(v2d->winx - v2d->mask.xmax - 1);
+      if (v2d.mask.xmax + 1 != v2d.winx) {
+        r_curmasked.xmax += dx * float(v2d.winx - v2d.mask.xmax - 1);
       }
 
-      if (v2d->mask.ymin != 0) {
-        r_curmasked->ymin -= dy * float(v2d->mask.ymin);
+      if (v2d.mask.ymin != 0) {
+        r_curmasked.ymin -= dy * float(v2d.mask.ymin);
       }
-      if (v2d->mask.ymax + 1 != v2d->winy) {
-        r_curmasked->ymax += dy * float(v2d->winy - v2d->mask.ymax - 1);
+      if (v2d.mask.ymax + 1 != v2d.winy) {
+        r_curmasked.ymax += dy * float(v2d.winy - v2d.mask.ymax - 1);
       }
     }
   }
 }
 
-void view2d_view_ortho(const View2D *v2d)
+void view2d_view_ortho(const View2D &v2d)
 {
   rctf curmasked;
-  const int sizex = BLI_rcti_size_x(&v2d->mask);
-  const int sizey = BLI_rcti_size_y(&v2d->mask);
+  const int sizex = BLI_rcti_size_x(&v2d.mask);
+  const int sizey = BLI_rcti_size_y(v2d.mask);
   const float eps = 0.001f;
   float xofs = 0.0f, yofs = 0.0f;
 
@@ -1092,24 +1091,24 @@ void view2d_view_ortho(const View2D *v2d)
   /* XXX(@brecht): instead of zero at least use a tiny offset, otherwise
    * pixel rounding is effectively random due to float inaccuracy */
   if (sizex > 0) {
-    xofs = eps * BLI_rctf_size_x(&v2d->cur) / sizex;
+    xofs = eps * BLI_rctf_size_x(v2d.cur) / sizex;
   }
   if (sizey > 0) {
-    yofs = eps * BLI_rctf_size_y(&v2d->cur) / sizey;
+    yofs = eps * BLI_rctf_size_y(v2d.cur) / sizey;
   }
 
   /* apply mask-based adjustments to cur rect (due to scrollers),
    * to eliminate scaling artifacts */
-  view2d_map_cur_using_mask(v2d, &curmasked);
+  view2d_map_cur_using_mask(v2d, curmasked);
 
-  BLI_rctf_translate(&curmasked, -xofs, -yofs);
+  BLI_rctf_translate(curmasked, -xofs, -yofs);
 
   /* XXX ton: this flag set by outliner, for icons */
-  if (v2d->flag & V2D_PIXELOFS_X) {
+  if (v2d.flag & V2D_PIXELOFS_X) {
     curmasked.xmin = floorf(curmasked.xmin) - (eps + xofs);
     curmasked.xmax = floorf(curmasked.xmax) - (eps + xofs);
   }
-  if (v2d->flag & V2D_PIXELOFS_Y) {
+  if (v2d.flag & V2D_PIXELOFS_Y) {
     curmasked.ymin = floorf(curmasked.ymin) - (eps + yofs);
     curmasked.ymax = floorf(curmasked.ymax) - (eps + yofs);
   }
@@ -1118,7 +1117,7 @@ void view2d_view_ortho(const View2D *v2d)
   wmOrtho2(curmasked.xmin, curmasked.xmax, curmasked.ymin, curmasked.ymax);
 }
 
-void view2d_view_orthoSpecial(ARegion *region, View2D *v2d, const bool xaxis)
+void view2d_view_orthoSpecial(const ARegion *region, const View2D &v2d, const bool xaxis)
 {
   rctf curmasked;
   float xofs, yofs;
@@ -1133,7 +1132,7 @@ void view2d_view_orthoSpecial(ARegion *region, View2D *v2d, const bool xaxis)
 
   /* apply mask-based adjustments to cur rect (due to scrollers),
    * to eliminate scaling artifacts */
-  view2d_map_cur_using_mask(v2d, &curmasked);
+  view2d_map_cur_using_mask(v2d, curmasked);
 
   /* only set matrix with 'cur' coordinates on relevant axes */
   if (xaxis) {
@@ -1144,11 +1143,11 @@ void view2d_view_orthoSpecial(ARegion *region, View2D *v2d, const bool xaxis)
   }
 }
 
-void view2d_view_restore(const bContext *C)
+void view2d_view_restore(const bContext &C)
 {
-  ARegion *region = CTX_wm_region(C);
-  const int width = BLI_rcti_size_x(&region->winrct) + 1;
-  const int height = BLI_rcti_size_y(&region->winrct) + 1;
+  const ARegion &region = *CTX_wm_region(C);
+  const int width = BLI_rcti_size_x(&region.winrct) + 1;
+  const int height = BLI_rcti_size_y(region.winrct) + 1;
 
   wmOrtho2(0.0f, float(width), 0.0f, float(height));
   GPU_matrix_identity_set();
@@ -1179,7 +1178,7 @@ void view2d_multi_grid_draw(
   vertex_count += 2 * (int((v2d->cur.xmax - v2d->cur.xmin) / lstep) + 1);
   vertex_count += 2 * (int((v2d->cur.ymax - v2d->cur.ymin) / lstep) + 1);
 
-  GPUVertFormat *format = immVertexFormat();
+  GPUVertFormat &format = immVertexFormat();
   const uint pos = GPU_vertformat_attr_add(format, "pos", gpu::VertAttrType::SFLOAT_32_32);
   uint color = GPU_vertformat_attr_add(format, "color", gpu::VertAttrType::UNORM_8_8_8_8);
 
@@ -1250,25 +1249,25 @@ void view2d_multi_grid_draw(
 }
 
 static void grid_axis_start_and_count(
-    const float step, const float min, const float max, float *r_start, int *r_count)
+    const float step, const float min, const float max, float &r_start, int &r_count)
 {
-  *r_start = min;
-  if (*r_start < 0.0f) {
-    *r_start += -fmod(min, step);
+  r_start = min;
+  if (r_start < 0.0f) {
+    r_start += -fmod(min, step);
   }
   else {
-    *r_start += step - fabs(fmod(min, step));
+    r_start += step - fabs(fmod(min, step));
   }
 
-  if (*r_start > max) {
-    *r_count = 0;
+  if (r_start > max) {
+    r_count = 0;
   }
   else {
-    *r_count = (max - *r_start) / step + 1;
+    r_count = (max - r_start) / step + 1;
   }
 }
 
-void view2d_dot_grid_draw(const View2D *v2d,
+void view2d_dot_grid_draw(const View2D &v2d,
                           const int grid_color_id,
                           const float min_step,
                           const int grid_subdivisions)
@@ -1278,9 +1277,9 @@ void view2d_dot_grid_draw(const View2D *v2d,
     return;
   }
 
-  const float zoom_x = float(BLI_rcti_size_x(&v2d->mask) + 1) / BLI_rctf_size_x(&v2d->cur);
+  const float zoom_x = float(BLI_rcti_size_x(&v2d.mask) + 1) / BLI_rctf_size_x(v2d.cur);
 
-  GPUVertFormat *format = immVertexFormat();
+  GPUVertFormat &format = immVertexFormat();
   const uint pos = GPU_vertformat_attr_add(format, "pos", gpu::VertAttrType::SFLOAT_32_32);
   GPU_program_point_size(true);
   immBindBuiltinProgram(GPU_SHADER_2D_POINT_UNIFORM_SIZE_UNIFORM_COLOR_AA);
@@ -1336,10 +1335,10 @@ void view2d_dot_grid_draw(const View2D *v2d,
     float start_x;
 
     /* Count points that fit in viewport. */
-    grid_axis_start_and_count(step, v2d->cur.xmin, v2d->cur.xmax, &start_x, &count_x);
+    grid_axis_start_and_count(step, v2d.cur.xmin, v2d.cur.xmax, start_x, count_x);
     int count_y;
     float start_y;
-    grid_axis_start_and_count(step, v2d->cur.ymin, v2d->cur.ymax, &start_y, &count_y);
+    grid_axis_start_and_count(step, v2d.cur.ymin, v2d.cur.ymax, start_y, count_y);
     if (count_x == 0 || count_y == 0) {
       continue;
     }
@@ -1371,17 +1370,17 @@ void view2d_dot_grid_draw(const View2D *v2d,
 /** \name Scrollers
  * \{ */
 
-void view2d_scrollers_calc(View2D *v2d, const rcti *mask_custom, View2DScrollers *r_scrollers)
+void view2d_scrollers_calc(View2D &v2d, const rcti *mask_custom, View2DScrollers &r_scrollers)
 {
   rcti vert, hor;
   float fac1, fac2, totsize, scrollsize;
-  const int scroll = view2d_scroll_mapped(v2d->scroll);
+  const int scroll = view2d_scroll_mapped(v2d.scroll);
 
   /* Always update before drawing (for dynamically sized scrollers). */
   view2d_masks(v2d, mask_custom);
 
-  vert = v2d->vert;
-  hor = v2d->hor;
+  vert = v2d.vert;
+  hor = v2d.hor;
 
   /* Pad scroll-bar drawing away from region edges. */
   const int edge_pad = int(0.1f * U.widget_unit);
@@ -1403,8 +1402,8 @@ void view2d_scrollers_calc(View2D *v2d, const rcti *mask_custom, View2DScrollers
   CLAMP_MAX(hor.xmin, hor.xmax - V2D_SCROLL_HANDLE_SIZE_HOTSPOT);
 
   /* store in scrollers, used for drawing */
-  r_scrollers->vert = vert;
-  r_scrollers->hor = hor;
+  r_scrollers.vert = vert;
+  r_scrollers.hor = hor;
 
   /* scroller 'buttons':
    * - These should always remain within the visible region of the scroll-bar
@@ -1414,84 +1413,84 @@ void view2d_scrollers_calc(View2D *v2d, const rcti *mask_custom, View2DScrollers
   /* horizontal scrollers */
   if (scroll & V2D_SCROLL_HORIZONTAL) {
     /* scroller 'button' extents */
-    totsize = BLI_rctf_size_x(&v2d->tot);
+    totsize = BLI_rctf_size_x(v2d.tot);
     scrollsize = float(BLI_rcti_size_x(&hor));
     if (totsize == 0.0f) {
       totsize = 1.0f; /* avoid divide by zero */
     }
 
-    fac1 = (v2d->cur.xmin - v2d->tot.xmin) / totsize;
+    fac1 = (v2d.cur.xmin - v2d.tot.xmin) / totsize;
     if (fac1 <= 0.0f) {
-      r_scrollers->hor_min = hor.xmin;
+      r_scrollers.hor_min = hor.xmin;
     }
     else {
-      r_scrollers->hor_min = int(hor.xmin + (fac1 * scrollsize));
+      r_scrollers.hor_min = int(hor.xmin + (fac1 * scrollsize));
     }
 
-    fac2 = (v2d->cur.xmax - v2d->tot.xmin) / totsize;
+    fac2 = (v2d.cur.xmax - v2d.tot.xmin) / totsize;
     if (fac2 >= 1.0f) {
-      r_scrollers->hor_max = hor.xmax;
+      r_scrollers.hor_max = hor.xmax;
     }
     else {
-      r_scrollers->hor_max = int(hor.xmin + (fac2 * scrollsize));
+      r_scrollers.hor_max = int(hor.xmin + (fac2 * scrollsize));
     }
 
     /* prevent inverted sliders */
-    r_scrollers->hor_min = std::min(r_scrollers->hor_min, r_scrollers->hor_max);
+    r_scrollers.hor_min = std::min(r_scrollers.hor_min, r_scrollers.hor_max);
     /* prevent sliders from being too small to grab */
-    if ((r_scrollers->hor_max - r_scrollers->hor_min) < V2D_SCROLL_THUMB_SIZE_MIN) {
-      r_scrollers->hor_max = r_scrollers->hor_min + V2D_SCROLL_THUMB_SIZE_MIN;
+    if ((r_scrollers.hor_max - r_scrollers.hor_min) < V2D_SCROLL_THUMB_SIZE_MIN) {
+      r_scrollers.hor_max = r_scrollers.hor_min + V2D_SCROLL_THUMB_SIZE_MIN;
 
-      CLAMP(r_scrollers->hor_max, hor.xmin + V2D_SCROLL_THUMB_SIZE_MIN, hor.xmax);
-      CLAMP(r_scrollers->hor_min, hor.xmin, hor.xmax - V2D_SCROLL_THUMB_SIZE_MIN);
+      CLAMP(r_scrollers.hor_max, hor.xmin + V2D_SCROLL_THUMB_SIZE_MIN, hor.xmax);
+      CLAMP(r_scrollers.hor_min, hor.xmin, hor.xmax - V2D_SCROLL_THUMB_SIZE_MIN);
     }
   }
 
   /* vertical scrollers */
   if (scroll & V2D_SCROLL_VERTICAL) {
     /* scroller 'button' extents */
-    totsize = BLI_rctf_size_y(&v2d->tot);
-    scrollsize = float(BLI_rcti_size_y(&vert));
+    totsize = BLI_rctf_size_y(v2d.tot);
+    scrollsize = float(BLI_rcti_size_y(vert));
     if (totsize == 0.0f) {
       totsize = 1.0f; /* avoid divide by zero */
     }
 
-    fac1 = (v2d->cur.ymin - v2d->tot.ymin) / totsize;
+    fac1 = (v2d.cur.ymin - v2d.tot.ymin) / totsize;
     if (fac1 <= 0.0f) {
-      r_scrollers->vert_min = vert.ymin;
+      r_scrollers.vert_min = vert.ymin;
     }
     else {
-      r_scrollers->vert_min = int(vert.ymin + (fac1 * scrollsize));
+      r_scrollers.vert_min = int(vert.ymin + (fac1 * scrollsize));
     }
 
-    fac2 = (v2d->cur.ymax - v2d->tot.ymin) / totsize;
+    fac2 = (v2d.cur.ymax - v2d.tot.ymin) / totsize;
     if (fac2 >= 1.0f) {
-      r_scrollers->vert_max = vert.ymax;
+      r_scrollers.vert_max = vert.ymax;
     }
     else {
-      r_scrollers->vert_max = int(vert.ymin + (fac2 * scrollsize));
+      r_scrollers.vert_max = int(vert.ymin + (fac2 * scrollsize));
     }
 
     /* prevent inverted sliders */
-    r_scrollers->vert_min = std::min(r_scrollers->vert_min, r_scrollers->vert_max);
+    r_scrollers.vert_min = std::min(r_scrollers.vert_min, r_scrollers.vert_max);
     /* prevent sliders from being too small to grab */
-    if ((r_scrollers->vert_max - r_scrollers->vert_min) < V2D_SCROLL_THUMB_SIZE_MIN) {
-      r_scrollers->vert_max = r_scrollers->vert_min + V2D_SCROLL_THUMB_SIZE_MIN;
+    if ((r_scrollers.vert_max - r_scrollers.vert_min) < V2D_SCROLL_THUMB_SIZE_MIN) {
+      r_scrollers.vert_max = r_scrollers.vert_min + V2D_SCROLL_THUMB_SIZE_MIN;
 
-      CLAMP(r_scrollers->vert_max, vert.ymin + V2D_SCROLL_THUMB_SIZE_MIN, vert.ymax);
-      CLAMP(r_scrollers->vert_min, vert.ymin, vert.ymax - V2D_SCROLL_THUMB_SIZE_MIN);
+      CLAMP(r_scrollers.vert_max, vert.ymin + V2D_SCROLL_THUMB_SIZE_MIN, vert.ymax);
+      CLAMP(r_scrollers.vert_min, vert.ymin, vert.ymax - V2D_SCROLL_THUMB_SIZE_MIN);
     }
   }
 }
 
-void view2d_scrollers_draw(View2D *v2d, const rcti *mask_custom)
+void view2d_scrollers_draw(View2D &v2d, const rcti *mask_custom)
 {
   View2DScrollers scrollers;
-  view2d_scrollers_calc(v2d, mask_custom, &scrollers);
-  const bTheme *btheme = theme::theme_get();
+  view2d_scrollers_calc(v2d, mask_custom, scrollers);
+  const bTheme &btheme = *theme::theme_get();
   rcti vert, hor;
-  const int scroll = view2d_scroll_mapped(v2d->scroll);
-  const char emboss_alpha = btheme->tui.widget_emboss[3];
+  const int scroll = view2d_scroll_mapped(v2d.scroll);
+  const char emboss_alpha = btheme.tui.widget_emboss[3];
   const float alpha_min = V2D_SCROLL_MIN_ALPHA;
 
   uchar scrollers_back_color[4];
@@ -1505,9 +1504,9 @@ void view2d_scrollers_draw(View2D *v2d, const rcti *mask_custom)
 
   /* Horizontal scroll-bar. */
   if (scroll & V2D_SCROLL_HORIZONTAL) {
-    uiWidgetColors wcol = btheme->tui.wcol_scroll;
+    uiWidgetColors wcol = btheme.tui.wcol_scroll;
     /* 0..255 -> min...1 */
-    const float alpha_fac = ((v2d->alpha_hor / 255.0f) * (1.0f - alpha_min)) + alpha_min;
+    const float alpha_fac = ((v2d.alpha_hor / 255.0f) * (1.0f - alpha_min)) + alpha_min;
     rcti slider;
     int state;
 
@@ -1516,20 +1515,20 @@ void view2d_scrollers_draw(View2D *v2d, const rcti *mask_custom)
     slider.ymin = hor.ymin;
     slider.ymax = hor.ymax;
 
-    state = (v2d->scroll_ui & V2D_SCROLL_H_ACTIVE) ? SCROLL_PRESSED : 0;
+    state = (v2d.scroll_ui & V2D_SCROLL_H_ACTIVE) ? SCROLL_PRESSED : 0;
 
     /* In the case that scroll-bar track is invisible, range from 0 ->`final_alpha` instead to
      * avoid errors with users trying to click into the underlying view. */
     if (wcol.inner[3] == 0) {
       const float final_alpha = 0.25f;
-      wcol.inner[3] = final_alpha * v2d->alpha_hor;
+      wcol.inner[3] = final_alpha * v2d.alpha_hor;
     }
     else {
       wcol.inner[3] *= alpha_fac;
     }
     wcol.item[3] *= alpha_fac;
     wcol.outline[3] = 0;
-    const_cast<bTheme *>(btheme)->tui.widget_emboss[3] = 0; /* will be reset later */
+    const_cast<bTheme *>(&btheme)->tui.widget_emboss[3] = 0; /* will be reset later */
 
     /* show zoom handles if:
      * - zooming on x-axis is allowed (no scroll otherwise)
@@ -1538,21 +1537,21 @@ void view2d_scrollers_draw(View2D *v2d, const rcti *mask_custom)
      *   (workaround to make sure that button windows don't show these,
      *   and only the time-grids with their zoom-ability can do so).
      */
-    if ((v2d->keepzoom & V2D_LOCKZOOM_X) == 0 && (v2d->scroll & V2D_SCROLL_HORIZONTAL_HANDLES) &&
+    if ((v2d.keepzoom & V2D_LOCKZOOM_X) == 0 && (v2d.scroll & V2D_SCROLL_HORIZONTAL_HANDLES) &&
         (BLI_rcti_size_x(&slider) > V2D_SCROLL_HANDLE_SIZE_HOTSPOT))
     {
       state |= SCROLL_ARROWS;
     }
 
-    draw_widget_scroll(&wcol, &hor, &slider, state);
+    draw_widget_scroll(wcol, hor, slider, state);
   }
 
   /* Vertical scroll-bar. */
   if (scroll & V2D_SCROLL_VERTICAL) {
-    uiWidgetColors wcol = btheme->tui.wcol_scroll;
+    uiWidgetColors wcol = btheme.tui.wcol_scroll;
     rcti slider;
     /* 0..255 -> min...1 */
-    const float alpha_fac = ((v2d->alpha_vert / 255.0f) * (1.0f - alpha_min)) + alpha_min;
+    const float alpha_fac = ((v2d.alpha_vert / 255.0f) * (1.0f - alpha_min)) + alpha_min;
     int state;
 
     slider.xmin = vert.xmin;
@@ -1560,20 +1559,20 @@ void view2d_scrollers_draw(View2D *v2d, const rcti *mask_custom)
     slider.ymin = scrollers.vert_min;
     slider.ymax = scrollers.vert_max;
 
-    state = (v2d->scroll_ui & V2D_SCROLL_V_ACTIVE) ? SCROLL_PRESSED : 0;
+    state = (v2d.scroll_ui & V2D_SCROLL_V_ACTIVE) ? SCROLL_PRESSED : 0;
 
     /* In the case that scroll-bar track is invisible, range from 0 ->`final_alpha` instead to
      * avoid errors with users trying to click into the underlying view. */
     if (wcol.inner[3] == 0) {
       const float final_alpha = 0.25f;
-      wcol.inner[3] = final_alpha * v2d->alpha_vert;
+      wcol.inner[3] = final_alpha * v2d.alpha_vert;
     }
     else {
       wcol.inner[3] *= alpha_fac;
     }
     wcol.item[3] *= alpha_fac;
     wcol.outline[3] = 0;
-    const_cast<bTheme *>(btheme)->tui.widget_emboss[3] = 0; /* will be reset later */
+    const_cast<bTheme *>(&btheme)->tui.widget_emboss[3] = 0; /* will be reset later */
 
     /* show zoom handles if:
      * - zooming on y-axis is allowed (no scroll otherwise)
@@ -1582,17 +1581,17 @@ void view2d_scrollers_draw(View2D *v2d, const rcti *mask_custom)
      *   (workaround to make sure that button windows don't show these,
      *   and only the time-grids with their zoomability can do so)
      */
-    if ((v2d->keepzoom & V2D_LOCKZOOM_Y) == 0 && (v2d->scroll & V2D_SCROLL_VERTICAL_HANDLES) &&
-        (BLI_rcti_size_y(&slider) > V2D_SCROLL_HANDLE_SIZE_HOTSPOT))
+    if ((v2d.keepzoom & V2D_LOCKZOOM_Y) == 0 && (v2d.scroll & V2D_SCROLL_VERTICAL_HANDLES) &&
+        (BLI_rcti_size_y(slider) > V2D_SCROLL_HANDLE_SIZE_HOTSPOT))
     {
       state |= SCROLL_ARROWS;
     }
 
-    draw_widget_scroll(&wcol, &vert, &slider, state);
+    draw_widget_scroll(wcol, vert, slider, state);
   }
 
   /* Was changed above, so reset. */
-  const_cast<bTheme *>(btheme)->tui.widget_emboss[3] = emboss_alpha;
+  const_cast<bTheme *>(&btheme)->tui.widget_emboss[3] = emboss_alpha;
 }
 
 /** \} */
@@ -1637,28 +1636,28 @@ void view2d_listview_view_to_cell(float columnwidth,
 /** \name Coordinate Conversions
  * \{ */
 
-float view2d_region_to_view_x(const View2D *v2d, float x)
+float view2d_region_to_view_x(const View2D &v2d, float x)
 {
-  return (v2d->cur.xmin +
-          (BLI_rctf_size_x(&v2d->cur) * (x - v2d->mask.xmin) / BLI_rcti_size_x(&v2d->mask)));
+  return (v2d.cur.xmin +
+          (BLI_rctf_size_x(v2d.cur) * (x - v2d.mask.xmin) / BLI_rcti_size_x(&v2d.mask)));
 }
-float view2d_region_to_view_y(const View2D *v2d, float y)
+float view2d_region_to_view_y(const View2D &v2d, float y)
 {
-  return (v2d->cur.ymin +
-          (BLI_rctf_size_y(&v2d->cur) * (y - v2d->mask.ymin) / BLI_rcti_size_y(&v2d->mask)));
+  return (v2d.cur.ymin +
+          (BLI_rctf_size_y(v2d.cur) * (y - v2d.mask.ymin) / BLI_rcti_size_y(v2d.mask)));
 }
 
 void view2d_region_to_view(const View2D *v2d, float x, float y, float *r_view_x, float *r_view_y)
 {
-  *r_view_x = view2d_region_to_view_x(v2d, x);
-  *r_view_y = view2d_region_to_view_y(v2d, y);
+  *r_view_x = view2d_region_to_view_x(*v2d, x);
+  *r_view_y = view2d_region_to_view_y(*v2d, y);
 }
 
 void view2d_region_to_view_rctf(const View2D *v2d, const rctf *rect_src, rctf *rect_dst)
 {
-  const float cur_size[2] = {BLI_rctf_size_x(&v2d->cur), BLI_rctf_size_y(&v2d->cur)};
+  const float cur_size[2] = {BLI_rctf_size_x(v2d->cur), BLI_rctf_size_y(v2d->cur)};
   const float mask_size[2] = {float(BLI_rcti_size_x(&v2d->mask)),
-                              float(BLI_rcti_size_y(&v2d->mask))};
+                              float(BLI_rcti_size_y(v2d->mask))};
 
   rect_dst->xmin = (v2d->cur.xmin +
                     (cur_size[0] * (rect_src->xmin - v2d->mask.xmin) / mask_size[0]));
@@ -1670,28 +1669,28 @@ void view2d_region_to_view_rctf(const View2D *v2d, const rctf *rect_src, rctf *r
                     (cur_size[1] * (rect_src->ymax - v2d->mask.ymin) / mask_size[1]));
 }
 
-float view2d_view_to_region_x(const View2D *v2d, float x)
+float view2d_view_to_region_x(const View2D &v2d, float x)
 {
-  return (v2d->mask.xmin + (((x - v2d->cur.xmin) / BLI_rctf_size_x(&v2d->cur)) *
-                            float(BLI_rcti_size_x(&v2d->mask) + 1)));
+  return (v2d.mask.xmin + (((x - v2d.cur.xmin) / BLI_rctf_size_x(v2d.cur)) *
+                           float(BLI_rcti_size_x(&v2d.mask) + 1)));
 }
-float view2d_view_to_region_y(const View2D *v2d, float y)
+float view2d_view_to_region_y(const View2D &v2d, float y)
 {
-  return (v2d->mask.ymin + (((y - v2d->cur.ymin) / BLI_rctf_size_y(&v2d->cur)) *
-                            float(BLI_rcti_size_y(&v2d->mask) + 1)));
+  return (v2d.mask.ymin + (((y - v2d.cur.ymin) / BLI_rctf_size_y(v2d.cur)) *
+                           float(BLI_rcti_size_y(v2d.mask) + 1)));
 }
 
 bool view2d_view_to_region_clip(
     const View2D *v2d, float x, float y, int *r_region_x, int *r_region_y)
 {
   /* express given coordinates as proportional values */
-  x = (x - v2d->cur.xmin) / BLI_rctf_size_x(&v2d->cur);
-  y = (y - v2d->cur.ymin) / BLI_rctf_size_y(&v2d->cur);
+  x = (x - v2d->cur.xmin) / BLI_rctf_size_x(v2d->cur);
+  y = (y - v2d->cur.ymin) / BLI_rctf_size_y(v2d->cur);
 
   /* check if values are within bounds */
   if ((x >= 0.0f) && (x <= 1.0f) && (y >= 0.0f) && (y <= 1.0f)) {
     *r_region_x = int(v2d->mask.xmin + (x * BLI_rcti_size_x(&v2d->mask)));
-    *r_region_y = int(v2d->mask.ymin + (y * BLI_rcti_size_y(&v2d->mask)));
+    *r_region_y = int(v2d->mask.ymin + (y * BLI_rcti_size_y(v2d->mask)));
 
     return true;
   }
@@ -1705,12 +1704,12 @@ bool view2d_view_to_region_clip(
 void view2d_view_to_region(const View2D *v2d, float x, float y, int *r_region_x, int *r_region_y)
 {
   /* Step 1: express given coordinates as proportional values. */
-  x = (x - v2d->cur.xmin) / BLI_rctf_size_x(&v2d->cur);
-  y = (y - v2d->cur.ymin) / BLI_rctf_size_y(&v2d->cur);
+  x = (x - v2d->cur.xmin) / BLI_rctf_size_x(v2d->cur);
+  y = (y - v2d->cur.ymin) / BLI_rctf_size_y(v2d->cur);
 
   /* Step 2: convert proportional distances to screen coordinates. */
   x = v2d->mask.xmin + (x * BLI_rcti_size_x(&v2d->mask));
-  y = v2d->mask.ymin + (y * BLI_rcti_size_y(&v2d->mask));
+  y = v2d->mask.ymin + (y * BLI_rcti_size_y(v2d->mask));
 
   /* Although we don't clamp to lie within region bounds, we must avoid exceeding size of ints. */
   *r_region_x = clamp_float_to_int(x);
@@ -1721,12 +1720,12 @@ void view2d_view_to_region_fl(
     const View2D *v2d, float x, float y, float *r_region_x, float *r_region_y)
 {
   /* express given coordinates as proportional values */
-  x = (x - v2d->cur.xmin) / BLI_rctf_size_x(&v2d->cur);
-  y = (y - v2d->cur.ymin) / BLI_rctf_size_y(&v2d->cur);
+  x = (x - v2d->cur.xmin) / BLI_rctf_size_x(v2d->cur);
+  y = (y - v2d->cur.ymin) / BLI_rctf_size_y(v2d->cur);
 
   /* convert proportional distances to screen coordinates */
   *r_region_x = v2d->mask.xmin + (x * BLI_rcti_size_x(&v2d->mask));
-  *r_region_y = v2d->mask.ymin + (y * BLI_rcti_size_y(&v2d->mask));
+  *r_region_y = v2d->mask.ymin + (y * BLI_rcti_size_y(v2d->mask));
 }
 
 bool view2d_view_to_region_segment_clip(const View2D *v2d,
@@ -1741,22 +1740,22 @@ bool view2d_view_to_region_segment_clip(const View2D *v2d,
 
   /* Express given coordinates as proportional values. */
   const float s_a[2] = {
-      (xy_a[0] - v2d->cur.xmin) / BLI_rctf_size_x(&v2d->cur),
-      (xy_a[1] - v2d->cur.ymin) / BLI_rctf_size_y(&v2d->cur),
+      (xy_a[0] - v2d->cur.xmin) / BLI_rctf_size_x(v2d->cur),
+      (xy_a[1] - v2d->cur.ymin) / BLI_rctf_size_y(v2d->cur),
   };
   const float s_b[2] = {
-      (xy_b[0] - v2d->cur.xmin) / BLI_rctf_size_x(&v2d->cur),
-      (xy_b[1] - v2d->cur.ymin) / BLI_rctf_size_y(&v2d->cur),
+      (xy_b[0] - v2d->cur.xmin) / BLI_rctf_size_x(v2d->cur),
+      (xy_b[1] - v2d->cur.ymin) / BLI_rctf_size_y(v2d->cur),
   };
 
   /* Set initial value in case coordinates lie outside bounds. */
   r_region_a[0] = r_region_b[0] = r_region_a[1] = r_region_b[1] = V2D_IS_CLIPPED;
 
-  if (BLI_rctf_isect_segment(&rect_unit, s_a, s_b)) {
+  if (BLI_rctf_isect_segment(rect_unit, s_a, s_b)) {
     r_region_a[0] = int(v2d->mask.xmin + (s_a[0] * BLI_rcti_size_x(&v2d->mask)));
-    r_region_a[1] = int(v2d->mask.ymin + (s_a[1] * BLI_rcti_size_y(&v2d->mask)));
+    r_region_a[1] = int(v2d->mask.ymin + (s_a[1] * BLI_rcti_size_y(v2d->mask)));
     r_region_b[0] = int(v2d->mask.xmin + (s_b[0] * BLI_rcti_size_x(&v2d->mask)));
-    r_region_b[1] = int(v2d->mask.ymin + (s_b[1] * BLI_rcti_size_y(&v2d->mask)));
+    r_region_b[1] = int(v2d->mask.ymin + (s_b[1] * BLI_rcti_size_y(v2d->mask)));
 
     return true;
   }
@@ -1766,9 +1765,9 @@ bool view2d_view_to_region_segment_clip(const View2D *v2d,
 
 void view2d_view_to_region_rcti(const View2D *v2d, const rctf *rect_src, rcti *rect_dst)
 {
-  const float cur_size[2] = {BLI_rctf_size_x(&v2d->cur), BLI_rctf_size_y(&v2d->cur)};
+  const float cur_size[2] = {BLI_rctf_size_x(v2d->cur), BLI_rctf_size_y(v2d->cur)};
   const float mask_size[2] = {float(BLI_rcti_size_x(&v2d->mask)),
-                              float(BLI_rcti_size_y(&v2d->mask))};
+                              float(BLI_rcti_size_y(v2d->mask))};
   rctf rect_tmp;
 
   /* Step 1: express given coordinates as proportional values. */
@@ -1783,22 +1782,22 @@ void view2d_view_to_region_rcti(const View2D *v2d, const rctf *rect_src, rcti *r
   rect_tmp.ymin = v2d->mask.ymin + (rect_tmp.ymin * mask_size[1]);
   rect_tmp.ymax = v2d->mask.ymin + (rect_tmp.ymax * mask_size[1]);
 
-  clamp_rctf_to_rcti(rect_dst, &rect_tmp);
+  clamp_rctf_to_rcti(*rect_dst, rect_tmp);
 }
 
 void view2d_view_to_region_m4(const View2D *v2d, float matrix[4][4])
 {
   rctf mask;
   unit_m4(matrix);
-  BLI_rctf_rcti_copy(&mask, &v2d->mask);
-  BLI_rctf_transform_calc_m4_pivot_min(&v2d->cur, &mask, matrix);
+  BLI_rctf_rcti_copy(mask, v2d->mask);
+  BLI_rctf_transform_calc_m4_pivot_min(v2d->cur, mask, matrix);
 }
 
 bool view2d_view_to_region_rcti_clip(const View2D *v2d, const rctf *rect_src, rcti *rect_dst)
 {
-  const float cur_size[2] = {BLI_rctf_size_x(&v2d->cur), BLI_rctf_size_y(&v2d->cur)};
+  const float cur_size[2] = {BLI_rctf_size_x(v2d->cur), BLI_rctf_size_y(v2d->cur)};
   const float mask_size[2] = {float(BLI_rcti_size_x(&v2d->mask) + 1),
-                              float(BLI_rcti_size_y(&v2d->mask) + 1)};
+                              float(BLI_rcti_size_y(v2d->mask) + 1)};
   rctf rect_tmp;
 
   BLI_assert(rect_src->xmin <= rect_src->xmax && rect_src->ymin <= rect_src->ymax);
@@ -1818,7 +1817,7 @@ bool view2d_view_to_region_rcti_clip(const View2D *v2d, const rctf *rect_src, rc
     rect_tmp.ymin = v2d->mask.ymin + (rect_tmp.ymin * mask_size[1]);
     rect_tmp.ymax = v2d->mask.ymin + (rect_tmp.ymax * mask_size[1]);
 
-    clamp_rctf_to_rcti(rect_dst, &rect_tmp);
+    clamp_rctf_to_rcti(*rect_dst, rect_tmp);
 
     return true;
   }
@@ -1833,9 +1832,9 @@ bool view2d_view_to_region_rcti_clip(const View2D *v2d, const rctf *rect_src, rc
 /** \name Utilities
  * \{ */
 
-View2D *view2d_fromcontext(const bContext *C)
+View2D *view2d_fromcontext(const bContext &C)
 {
-  ScrArea *area = CTX_wm_area(C);
+  const ScrArea *area = CTX_wm_area(C);
   ARegion *region = CTX_wm_region(C);
 
   if (area == nullptr) {
@@ -1847,9 +1846,9 @@ View2D *view2d_fromcontext(const bContext *C)
   return &(region->v2d);
 }
 
-View2D *view2d_fromcontext_rwin(const bContext *C)
+View2D *view2d_fromcontext_rwin(const bContext &C)
 {
-  ScrArea *area = CTX_wm_area(C);
+  const ScrArea *area = CTX_wm_area(C);
   ARegion *region = CTX_wm_region(C);
 
   if (area == nullptr) {
@@ -1865,14 +1864,14 @@ View2D *view2d_fromcontext_rwin(const bContext *C)
   return &(region->v2d);
 }
 
-void view2d_scroller_size_get(const View2D *v2d, bool mapped, float *r_x, float *r_y)
+void view2d_scroller_size_get(const View2D &v2d, bool mapped, float *r_x, float *r_y)
 {
-  const int scroll = (mapped) ? view2d_scroll_mapped(v2d->scroll) : v2d->scroll;
+  const int scroll = (mapped) ? view2d_scroll_mapped(v2d.scroll) : v2d.scroll;
 
   if (r_x) {
     if (scroll & V2D_SCROLL_VERTICAL) {
       *r_x = (scroll & V2D_SCROLL_VERTICAL_HANDLES) ? V2D_SCROLL_HANDLE_WIDTH : V2D_SCROLL_WIDTH;
-      *r_x = ((*r_x - V2D_SCROLL_MIN_WIDTH) * (v2d->alpha_vert / 255.0f)) + V2D_SCROLL_MIN_WIDTH;
+      *r_x = ((*r_x - V2D_SCROLL_MIN_WIDTH) * (v2d.alpha_vert / 255.0f)) + V2D_SCROLL_MIN_WIDTH;
     }
     else {
       *r_x = 0;
@@ -1882,7 +1881,7 @@ void view2d_scroller_size_get(const View2D *v2d, bool mapped, float *r_x, float 
     if (scroll & V2D_SCROLL_HORIZONTAL) {
       *r_y = (scroll & V2D_SCROLL_HORIZONTAL_HANDLES) ? V2D_SCROLL_HANDLE_HEIGHT :
                                                         V2D_SCROLL_HEIGHT;
-      *r_y = ((*r_y - V2D_SCROLL_MIN_WIDTH) * (v2d->alpha_hor / 255.0f)) + V2D_SCROLL_MIN_WIDTH;
+      *r_y = ((*r_y - V2D_SCROLL_MIN_WIDTH) * (v2d.alpha_hor / 255.0f)) + V2D_SCROLL_MIN_WIDTH;
     }
     else {
       *r_y = 0;
@@ -1890,25 +1889,25 @@ void view2d_scroller_size_get(const View2D *v2d, bool mapped, float *r_x, float 
   }
 }
 
-void view2d_scale_get(const View2D *v2d, float *r_x, float *r_y)
+void view2d_scale_get(const View2D &v2d, float *r_x, float *r_y)
 {
   if (r_x) {
     *r_x = view2d_scale_get_x(v2d);
   }
   if (r_y) {
-    *r_y = view2d_scale_get_y(v2d);
+    *r_y = view2d_scale_get_y(&v2d);
   }
 }
-float view2d_scale_get_x(const View2D *v2d)
+float view2d_scale_get_x(const View2D &v2d)
 {
-  return BLI_rcti_size_x(&v2d->mask) / BLI_rctf_size_x(&v2d->cur);
+  return BLI_rcti_size_x(&v2d.mask) / BLI_rctf_size_x(v2d.cur);
 }
 float view2d_scale_get_y(const View2D *v2d)
 {
-  return BLI_rcti_size_y(&v2d->mask) / BLI_rctf_size_y(&v2d->cur);
+  return BLI_rcti_size_y(v2d->mask) / BLI_rctf_size_y(v2d->cur);
 }
 
-void view2d_pixel_size_get(const View2D *v2d, float *r_x, float *r_y)
+void view2d_pixel_size_get(const View2D &v2d, float *r_x, float *r_y)
 {
   if (r_x) {
     *r_x = view2d_pixel_size_get_x(v2d);
@@ -1917,70 +1916,70 @@ void view2d_pixel_size_get(const View2D *v2d, float *r_x, float *r_y)
     *r_y = view2d_pixel_size_get_y(v2d);
   }
 }
-float view2d_pixel_size_get_x(const View2D *v2d)
+float view2d_pixel_size_get_x(const View2D &v2d)
 {
-  return BLI_rctf_size_x(&v2d->cur) / (BLI_rcti_size_x(&v2d->mask) + 1);
+  return BLI_rctf_size_x(v2d.cur) / (BLI_rcti_size_x(&v2d.mask) + 1);
 }
-float view2d_pixel_size_get_y(const View2D *v2d)
+float view2d_pixel_size_get_y(const View2D &v2d)
 {
-  return BLI_rctf_size_y(&v2d->cur) / (BLI_rcti_size_y(&v2d->mask) + 1);
+  return BLI_rctf_size_y(v2d.cur) / (BLI_rcti_size_y(v2d.mask) + 1);
 }
 
-void view2d_center_get(const View2D *v2d, float *r_x, float *r_y)
+void view2d_center_get(const View2D &v2d, float *r_x, float *r_y)
 {
   /* get center */
   if (r_x) {
-    *r_x = BLI_rctf_cent_x(&v2d->cur);
+    *r_x = BLI_rctf_cent_x(v2d.cur);
   }
   if (r_y) {
-    *r_y = BLI_rctf_cent_y(&v2d->cur);
+    *r_y = BLI_rctf_cent_y(v2d.cur);
   }
 }
-void view2d_center_set(View2D *v2d, float x, float y)
+void view2d_center_set(View2D &v2d, float x, float y)
 {
-  BLI_rctf_recenter(&v2d->cur, x, y);
+  BLI_rctf_recenter(v2d.cur, x, y);
 
   /* make sure that 'cur' rect is in a valid state as a result of these changes */
   view2d_curRect_validate(v2d);
 }
 
-void view2d_size_x_set(View2D *v2d, float size_x)
+void view2d_size_x_set(View2D &v2d, float size_x)
 {
-  BLI_assert(BLI_rctf_size_y(&v2d->cur) != 0.0f);
-  const float aspect = BLI_rctf_size_x(&v2d->cur) / BLI_rctf_size_y(&v2d->cur);
-  BLI_rctf_resize(&v2d->cur, size_x, size_x / aspect);
+  BLI_assert(BLI_rctf_size_y(v2d.cur) != 0.0f);
+  const float aspect = BLI_rctf_size_x(v2d.cur) / BLI_rctf_size_y(v2d.cur);
+  BLI_rctf_resize(v2d.cur, size_x, size_x / aspect);
 }
 
-void view2d_offset(View2D *v2d, float xfac, float yfac)
+void view2d_offset(View2D &v2d, float xfac, float yfac)
 {
   if (xfac != -1.0f) {
-    const float xsize = BLI_rctf_size_x(&v2d->cur);
-    const float xmin = v2d->tot.xmin;
-    const float xmax = v2d->tot.xmax - xsize;
+    const float xsize = BLI_rctf_size_x(v2d.cur);
+    const float xmin = v2d.tot.xmin;
+    const float xmax = v2d.tot.xmax - xsize;
 
-    v2d->cur.xmin = (xmin * (1.0f - xfac)) + (xmax * xfac);
-    v2d->cur.xmax = v2d->cur.xmin + xsize;
+    v2d.cur.xmin = (xmin * (1.0f - xfac)) + (xmax * xfac);
+    v2d.cur.xmax = v2d.cur.xmin + xsize;
   }
 
   if (yfac != -1.0f) {
-    const float ysize = BLI_rctf_size_y(&v2d->cur);
-    const float ymin = v2d->tot.ymin;
-    const float ymax = v2d->tot.ymax - ysize;
+    const float ysize = BLI_rctf_size_y(v2d.cur);
+    const float ymin = v2d.tot.ymin;
+    const float ymax = v2d.tot.ymax - ysize;
 
-    v2d->cur.ymin = (ymin * (1.0f - yfac)) + (ymax * yfac);
-    v2d->cur.ymax = v2d->cur.ymin + ysize;
+    v2d.cur.ymin = (ymin * (1.0f - yfac)) + (ymax * yfac);
+    v2d.cur.ymax = v2d.cur.ymin + ysize;
   }
 
   view2d_curRect_validate(v2d);
 }
 
-void view2d_offset_y_snap_to_closest_page(View2D *v2d)
+void view2d_offset_y_snap_to_closest_page(View2D &v2d)
 {
-  const float cur_size_y = BLI_rctf_size_y(&v2d->cur);
-  const float page_size_y = view2d_page_size_y(*v2d);
+  const float cur_size_y = BLI_rctf_size_y(v2d.cur);
+  const float page_size_y = view2d_page_size_y(v2d);
 
-  v2d->cur.ymax = roundf(v2d->cur.ymax / page_size_y) * page_size_y;
-  v2d->cur.ymin = v2d->cur.ymax - cur_size_y;
+  v2d.cur.ymax = roundf(v2d.cur.ymax / page_size_y) * page_size_y;
+  v2d.cur.ymin = v2d.cur.ymax - cur_size_y;
 
   view2d_curRect_validate(v2d);
 }
@@ -2017,22 +2016,22 @@ char view2d_mouse_in_scrollers_ex(const ARegion *region,
 char view2d_rect_in_scrollers_ex(const ARegion *region,
                                  const View2D *v2d,
                                  const rcti *rect,
-                                 int *r_scroll)
+                                 int &r_scroll)
 {
   const int scroll = view2d_scroll_mapped(v2d->scroll);
-  *r_scroll = scroll;
+  r_scroll = scroll;
 
   if (scroll) {
     /* Move to region-coordinates. */
     rcti rect_region = *rect;
-    BLI_rcti_translate(&rect_region, -region->winrct.xmin, region->winrct.ymin);
+    BLI_rcti_translate(rect_region, -region->winrct.xmin, region->winrct.ymin);
     if (scroll & V2D_SCROLL_HORIZONTAL) {
-      if (IN_2D_HORIZ_SCROLL_RECT(v2d, &rect_region)) {
+      if (IN_2D_HORIZ_SCROLL_RECT(v2d, rect_region)) {
         return 'h';
       }
     }
     if (scroll & V2D_SCROLL_VERTICAL) {
-      if (IN_2D_VERT_SCROLL_RECT(v2d, &rect_region)) {
+      if (IN_2D_VERT_SCROLL_RECT(v2d, rect_region)) {
         return 'v';
       }
     }
@@ -2050,7 +2049,7 @@ char view2d_mouse_in_scrollers(const ARegion *region, const View2D *v2d, const i
 char view2d_rect_in_scrollers(const ARegion *region, const View2D *v2d, const rcti *rect)
 {
   int scroll_dummy = 0;
-  return view2d_rect_in_scrollers_ex(region, v2d, rect, &scroll_dummy);
+  return view2d_rect_in_scrollers_ex(region, v2d, rect, scroll_dummy);
 }
 
 /** \} */
@@ -2077,7 +2076,7 @@ static MemArena *g_v2d_strings_arena = nullptr;
 static View2DString *g_v2d_strings = nullptr;
 
 void view2d_text_cache_add(
-    View2D *v2d, float x, float y, const char *str, size_t str_len, const uchar col[4])
+    const View2D *v2d, float x, float y, const char *str, size_t str_len, const uchar col[4])
 {
   int mval[2];
 
@@ -2107,7 +2106,7 @@ void view2d_text_cache_add(
 }
 
 void view2d_text_cache_add_rectf(
-    View2D *v2d, const rctf *rect_view, const char *str, size_t str_len, const uchar col[4])
+    const View2D *v2d, const rctf *rect_view, const char *str, size_t str_len, const uchar col[4])
 {
   rcti rect;
 
@@ -2136,9 +2135,9 @@ void view2d_text_cache_add_rectf(
   }
 }
 
-void view2d_text_cache_draw(ARegion *region)
+void view2d_text_cache_draw(const ARegion &region)
 {
-  View2DString *v2s;
+  const View2DString *v2s;
   int col_pack_prev = 0;
 
   /* investigate using BLF_ascender() */
@@ -2152,7 +2151,7 @@ void view2d_text_cache_draw(ARegion *region)
   for (v2s = g_v2d_strings; v2s; v2s = v2s->next) {
     int xofs = 0, yofs;
 
-    yofs = ceil(0.5f * (BLI_rcti_size_y(&v2s->rect) - default_height));
+    yofs = ceil(0.5f * (BLI_rcti_size_y(v2s->rect) - default_height));
     yofs = std::max(yofs, 1);
 
     if (col_pack_prev != v2s->col.pack) {
@@ -2161,7 +2160,7 @@ void view2d_text_cache_draw(ARegion *region)
     }
 
     /* Don't use clipping if `v2s->rect` is not set. */
-    if (BLI_rcti_size_x(&v2s->rect) == 0 && BLI_rcti_size_y(&v2s->rect) == 0) {
+    if (BLI_rcti_size_x(&v2s->rect) == 0 && BLI_rcti_size_y(v2s->rect) == 0) {
       BLF_draw_default(float(v2s->mval[0] + xofs),
                        float(v2s->mval[1] + yofs),
                        0.0,

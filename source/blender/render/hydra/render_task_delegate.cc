@@ -94,7 +94,7 @@ void RenderTaskDelegate::publish_buffer(pxr::SdfPath const &buf_id,
                                     pxr::HdRenderBufferSchema::GetSchemaToken(), buffer_ds)}});
 }
 
-pxr::HdTaskSharedPtr RenderTaskDelegate::task()
+pxr::HdTaskSharedPtr RenderTaskDelegate::task() const
 {
   return render_index_->GetTask(task_id_);
 }
@@ -108,7 +108,7 @@ void RenderTaskDelegate::set_camera(pxr::SdfPath const &camera_id)
   dirty_task_params();
 }
 
-bool RenderTaskDelegate::is_converged()
+bool RenderTaskDelegate::is_converged() const
 {
   return static_cast<pxr::HdxRenderTask *>(task().get())->IsConverged();
 }
@@ -182,12 +182,12 @@ void RenderTaskDelegate::read_aov(pxr::TfToken const &aov_key, void *data)
   pxr::HdFormat format = buffer->GetFormat();
   size_t len = buffer->GetWidth() * buffer->GetHeight() * pxr::HdGetComponentCount(format);
   if (pxr::HdGetComponentFormat(format) == pxr::HdFormatFloat32) {
-    void *buf_data = buffer->Map();
+    const void *buf_data = buffer->Map();
     memcpy(data, buf_data, len * sizeof(float));
     buffer->Unmap();
   }
   else if (pxr::HdGetComponentFormat(format) == pxr::HdFormatFloat16) {
-    Eigen::half *buf_data = (Eigen::half *)buffer->Map();
+    const Eigen::half *buf_data = (Eigen::half *)buffer->Map();
     float *fdata = static_cast<float *>(data);
     for (size_t i = 0; i < len; ++i) {
       fdata[i] = buf_data[i];
@@ -199,7 +199,7 @@ void RenderTaskDelegate::read_aov(pxr::TfToken const &aov_key, void *data)
   }
 }
 
-pxr::HdRenderBuffer *RenderTaskDelegate::get_aov_buffer(pxr::TfToken const &aov_key)
+pxr::HdRenderBuffer *RenderTaskDelegate::get_aov_buffer(pxr::TfToken const &aov_key) const
 {
   return (pxr::HdRenderBuffer *)render_index_->GetBprim(pxr::HdPrimTypeTokens->renderBuffer,
                                                         buffer_id(aov_key));
@@ -293,7 +293,7 @@ void GPURenderTaskDelegate::read_aov(pxr::TfToken const &aov_key, void *data)
     return;
   }
 
-  int w = GPU_texture_width(tex), h = GPU_texture_height(tex);
+  int w = GPU_texture_width(*tex), h = GPU_texture_height(*tex);
   void *tex_data = GPU_texture_read(tex, GPU_DATA_FLOAT, 0);
   memcpy(data, tex_data, sizeof(float) * w * h * c);
   MEM_delete_void(tex_data);
@@ -306,9 +306,9 @@ void GPURenderTaskDelegate::bind()
   }
   GPU_framebuffer_ensure_config(
       &framebuffer_, {GPU_ATTACHMENT_TEXTURE(tex_depth_), GPU_ATTACHMENT_TEXTURE(tex_color_)});
-  GPU_framebuffer_bind(framebuffer_);
+  GPU_framebuffer_bind(*framebuffer_);
 
-  GPU_framebuffer_clear_color_depth(framebuffer_, {0.0, 0.0, 0.0, 0.0}, 1.0f);
+  GPU_framebuffer_clear_color_depth(*framebuffer_, {0.0, 0.0, 0.0, 0.0}, 1.0f);
 
 #ifdef WITH_OPENGL_BACKEND
   /* Workaround missing/buggy VAOs in hgiGL and hdSt. For OpenGL compatibility

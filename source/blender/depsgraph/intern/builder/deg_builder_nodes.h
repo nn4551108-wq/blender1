@@ -80,7 +80,7 @@ class DepsgraphNodeBuilder : public DepsgraphBuilder {
   ID *get_cow_id(const ID *id_orig) const;
   /* Similar to above, but for the cases when there is no ID node we create
    * one. */
-  ID *ensure_cow_id(ID *id_orig);
+  ID *ensure_cow_id(ID &id_orig);
 
   /* Helper wrapper function which wraps get_cow_id with a needed type cast. */
   template<typename T> T *get_cow_datablock(const T *orig) const
@@ -101,28 +101,30 @@ class DepsgraphNodeBuilder : public DepsgraphBuilder {
    * `id_cow_self` is the user of `id_pointer`,
    * see also `LibraryIDLinkCallbackData` struct definition.
    */
-  int foreach_id_cow_detect_need_for_update_callback(ID *id_cow_self, ID *id_pointer);
+  int foreach_id_cow_detect_need_for_update_callback(ID *id_cow_self, const ID &id_pointer);
 
-  IDNode *add_id_node(ID *id);
-  IDNode *find_id_node(const ID *id);
+  IDNode &add_id_node(ID &id);
+  IDNode *find_id_node(const ID *id) const;
   TimeSourceNode *add_time_source();
 
-  ComponentNode *add_component_node(ID *id, NodeType comp_type, const char *comp_name = "");
-  ComponentNode *find_component_node(const ID *id, NodeType comp_type, const char *comp_name = "");
+  ComponentNode &add_component_node(ID &id, NodeType comp_type, const char *comp_name = "");
+  ComponentNode *find_component_node(const ID *id,
+                                     NodeType comp_type,
+                                     const char *comp_name = "") const;
 
-  OperationNode *add_operation_node(ComponentNode *comp_node,
+  OperationNode *add_operation_node(ComponentNode &comp_node,
                                     OperationCode opcode,
                                     const DepsEvalOperationCb &op = nullptr,
                                     const char *name = "",
                                     int name_tag = -1);
-  OperationNode *add_operation_node(ID *id,
+  OperationNode *add_operation_node(ID &id,
                                     NodeType comp_type,
                                     const char *comp_name,
                                     OperationCode opcode,
                                     const DepsEvalOperationCb &op = nullptr,
                                     const char *name = "",
                                     int name_tag = -1);
-  OperationNode *add_operation_node(ID *id,
+  OperationNode *add_operation_node(ID &id,
                                     NodeType comp_type,
                                     OperationCode opcode,
                                     const DepsEvalOperationCb &op = nullptr,
@@ -143,28 +145,28 @@ class DepsgraphNodeBuilder : public DepsgraphBuilder {
                                        const char *name = "",
                                        int name_tag = -1);
 
-  bool has_operation_node(ID *id,
+  bool has_operation_node(const ID *id,
                           NodeType comp_type,
                           const char *comp_name,
                           OperationCode opcode,
                           const char *name = "",
-                          int name_tag = -1);
-  bool has_operation_node(ID *id, NodeType comp_type, OperationCode opcode);
+                          int name_tag = -1) const;
+  bool has_operation_node(const ID *id, NodeType comp_type, OperationCode opcode) const;
 
   OperationNode *find_operation_node(const ID *id,
                                      NodeType comp_type,
                                      const char *comp_name,
                                      OperationCode opcode,
                                      const char *name = "",
-                                     int name_tag = -1);
+                                     int name_tag = -1) const;
 
   OperationNode *find_operation_node(const ID *id,
                                      NodeType comp_type,
                                      OperationCode opcode,
                                      const char *name = "",
-                                     int name_tag = -1);
+                                     int name_tag = -1) const;
 
-  OperationNode *find_operation_node(const OperationKey &key);
+  OperationNode *find_operation_node(const OperationKey &key) const;
 
   virtual void build_id(ID *id, bool force_be_visible = false);
 
@@ -173,73 +175,74 @@ class DepsgraphNodeBuilder : public DepsgraphBuilder {
 
   virtual void build_idproperties(IDProperty *id_property);
 
-  virtual void build_scene_render(Scene *scene, ViewLayer *view_layer);
-  virtual void build_scene_camera(Scene *scene);
+  virtual void build_scene_render(Scene &scene, ViewLayer *view_layer);
+  virtual void build_scene_camera(Scene &scene);
   virtual void build_scene_parameters(Scene *scene);
   virtual void build_scene_compositor(Scene *scene);
 
-  virtual void build_empty_object(Object *object);
+  virtual void build_empty_object(Object &object);
 
-  virtual void build_layer_collections(ListBaseT<LayerCollection> *lb);
-  virtual void build_view_layer(Scene *scene,
-                                ViewLayer *view_layer,
+  virtual void build_layer_collections(ListBaseT<LayerCollection> &lb);
+  virtual void build_view_layer(Scene &scene,
+                                ViewLayer &view_layer,
                                 eDepsNode_LinkedState_Type linked_state);
-  virtual void build_collection(LayerCollection *from_layer_collection, Collection *collection);
+  virtual void build_collection(const LayerCollection *from_layer_collection,
+                                Collection &collection);
   virtual void build_object(int base_index,
                             Object *object,
                             eDepsNode_LinkedState_Type linked_state,
                             bool is_visible);
-  virtual void build_object_instance_collection(Object *object, bool is_object_visible);
+  virtual void build_object_instance_collection(Object &object, bool is_object_visible);
   virtual void build_object_from_layer(int base_index,
-                                       Object *object,
+                                       Object &object,
                                        eDepsNode_LinkedState_Type linked_state);
   virtual void build_object_flags(int base_index,
                                   Object *object,
                                   eDepsNode_LinkedState_Type linked_state);
-  virtual void build_object_modifiers(Object *object);
-  virtual void build_object_data(Object *object);
-  virtual void build_object_data_camera(Object *object);
-  virtual void build_object_data_geometry(Object *object);
+  virtual void build_object_modifiers(Object &object);
+  virtual void build_object_data(Object &object);
+  virtual void build_object_data_camera(Object &object);
+  virtual void build_object_data_geometry(Object &object);
   virtual void build_object_data_geometry_datablock(ID *obdata);
-  virtual void build_object_data_light(Object *object);
-  virtual void build_object_data_lightprobe(Object *object);
-  virtual void build_object_data_speaker(Object *object);
-  virtual void build_object_data_grease_pencil(Object *object);
-  virtual void build_object_transform(Object *object);
-  virtual void build_object_constraints(Object *object);
-  virtual void build_object_pointcache(Object *object);
-  virtual void build_object_shading(Object *object);
+  virtual void build_object_data_light(Object &object);
+  virtual void build_object_data_lightprobe(Object &object);
+  virtual void build_object_data_speaker(Object &object);
+  virtual void build_object_data_grease_pencil(Object &object);
+  virtual void build_object_transform(Object &object);
+  virtual void build_object_constraints(Object &object);
+  virtual void build_object_pointcache(Object &object);
+  virtual void build_object_shading(Object &object);
 
-  virtual void build_object_light_linking(Object *object);
+  virtual void build_object_light_linking(Object &object);
   virtual void build_light_linking_collection(Collection *collection);
 
-  virtual void build_pose_constraints(Object *object, bPoseChannel *pchan, int pchan_index);
-  virtual void build_rigidbody(Scene *scene);
-  virtual void build_particle_systems(Object *object, bool is_object_visible);
+  virtual void build_pose_constraints(Object &object, bPoseChannel &pchan, int pchan_index);
+  virtual void build_rigidbody(Scene &scene);
+  virtual void build_particle_systems(Object &object, bool is_object_visible);
   virtual void build_particle_settings(ParticleSettings *part);
   /**
    * Build graph nodes for #AnimData block and any animated images used.
    * \param id: ID-Block which hosts the #AnimData
    */
-  virtual void build_animdata(ID *id);
-  virtual void build_animdata_nlastrip_targets(ListBaseT<NlaStrip> *strips);
+  virtual void build_animdata(ID &id);
+  virtual void build_animdata_nlastrip_targets(ListBaseT<NlaStrip> &strips);
   /**
    * Build graph nodes to update the current frame in image users.
    */
-  virtual void build_animation_images(ID *id);
+  virtual void build_animation_images(ID &id);
   virtual void build_action(bAction *action);
 
-  virtual void build_animdata_drivers(ID *id, AnimData *adt);
+  virtual void build_animdata_drivers(ID &id, AnimData &adt);
   /**
    * Build graph node(s) for Driver
    * \param id: ID-Block that driver is attached to
    * \param fcurve: Driver-FCurve
    * \param driver_index: Index in animation data drivers list
    */
-  virtual void build_driver(ID *id, FCurve *fcurve, int driver_index);
+  virtual void build_driver(ID *id, FCurve &fcurve, int driver_index);
 
-  virtual void build_driver_variables(ID *id, FCurve *fcurve);
-  virtual void build_driver_scene_camera_variable(Scene *scene, const char *camera_path);
+  virtual void build_driver_variables(ID *id, FCurve &fcurve);
+  virtual void build_driver_scene_camera_variable(Scene &scene, const char *camera_path);
 
   /* Build operations of a property value from which is read by a driver target.
    *
@@ -254,27 +257,27 @@ class DepsgraphNodeBuilder : public DepsgraphBuilder {
   virtual void build_driver_id_property(const PointerRNA &target_prop,
                                         const char *rna_path_from_target_prop);
 
-  virtual void build_parameters(ID *id);
-  virtual void build_dimensions(Object *object);
+  virtual void build_parameters(ID &id);
+  virtual void build_dimensions(Object &object);
   /** IK Solver Eval Steps. */
-  virtual void build_ik_pose(Object *object, bPoseChannel *pchan, bConstraint *con);
+  virtual void build_ik_pose(Object &object, bPoseChannel *pchan, bConstraint &con);
   /** Spline IK Eval Steps. */
-  virtual void build_splineik_pose(Object *object, bPoseChannel *pchan, bConstraint *con);
+  virtual void build_splineik_pose(Object &object, bPoseChannel *pchan, bConstraint &con);
   /** Pose/Armature Bones Graph. */
-  virtual void build_rig(Object *object);
+  virtual void build_rig(Object &object);
   virtual void build_armature(bArmature *armature);
-  virtual void build_armature_bones(ListBaseT<Bone> *bones);
+  virtual void build_armature_bones(ListBaseT<Bone> &bones);
   virtual void build_armature_bone_collections(Span<BoneCollection *> collections);
   /** Shape-keys. */
   virtual void build_shapekeys(Key *key);
   virtual void build_camera(Camera *camera);
   virtual void build_light(Light *lamp);
   virtual void build_nodetree(bNodeTree *ntree);
-  virtual void build_nodetree_socket(bNodeSocket *socket);
+  virtual void build_nodetree_socket(bNodeSocket &socket);
   /** Recursively build graph for material. */
   virtual void build_material(Material *ma);
   virtual void build_materials(Material **materials, int num_materials);
-  virtual void build_freestyle_lineset(FreestyleLineSet *fls);
+  virtual void build_freestyle_lineset(FreestyleLineSet &fls);
   virtual void build_freestyle_linestyle(FreestyleLineStyle *linestyle);
   /** Recursively build graph for texture. */
   virtual void build_texture(Tex *tex);
@@ -287,10 +290,10 @@ class DepsgraphNodeBuilder : public DepsgraphBuilder {
   virtual void build_lightprobe(LightProbe *probe);
   virtual void build_speaker(Speaker *speaker);
   virtual void build_sound(bSound *sound);
-  virtual void build_scene_sequencer(Scene *scene);
-  virtual void build_scene_audio(Scene *scene);
-  virtual void build_scene_audio_cache(Scene *scene);
-  virtual void build_scene_speakers(Scene *scene, ViewLayer *view_layer);
+  virtual void build_scene_sequencer(Scene &scene);
+  virtual void build_scene_audio(Scene &scene);
+  virtual void build_scene_audio_cache(Scene &scene);
+  virtual void build_scene_speakers(const Scene *scene, ViewLayer *view_layer);
   virtual void build_vfont(VFont *vfont);
 
   virtual Set<const ID *> get_built_ids() const;
@@ -326,7 +329,7 @@ class DepsgraphNodeBuilder : public DepsgraphBuilder {
                             struct Object *object,
                             struct ID **idpoin,
                             LibraryForeachIDCallbackFlag cb_flag);
-  static void constraint_walk(bConstraint *constraint,
+  static void constraint_walk(const bConstraint &constraint,
                               ID **idpoin,
                               bool is_reference,
                               void *user_data);

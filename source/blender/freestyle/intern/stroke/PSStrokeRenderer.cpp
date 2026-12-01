@@ -29,9 +29,9 @@ PSStrokeRenderer::PSStrokeRenderer(const char *iFileName)
   _ofstream << "%%EndComments" << endl;
 }
 
-void PSStrokeRenderer::RenderStrokeRep(StrokeRep *iStrokeRep) const
+void PSStrokeRenderer::RenderStrokeRep(StrokeRep &iStrokeRep) const
 {
-  RenderStrokeRepBasic(iStrokeRep);
+  RenderStrokeRepBasic(&iStrokeRep);
 }
 
 void PSStrokeRenderer::RenderStrokeRepBasic(StrokeRep *iStrokeRep) const

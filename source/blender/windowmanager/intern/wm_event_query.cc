@@ -169,12 +169,12 @@ void WM_event_print(const wmEvent *event)
 #endif /* WITH_INPUT_NDOF */
 
     if (event->tablet.active != EVT_TABLET_NONE) {
-      const wmTabletData *wmtab = &event->tablet;
+      const wmTabletData &wmtab = event->tablet;
       printf(", tablet: active: %d, pressure %.4f, tilt: (%.4f %.4f)",
-             wmtab->active,
-             wmtab->pressure,
-             wmtab->tilt.x,
-             wmtab->tilt.y);
+             wmtab.active,
+             wmtab.pressure,
+             wmtab.tilt.x,
+             wmtab.tilt.y);
     }
     printf("\n");
   }
@@ -275,22 +275,21 @@ bool WM_event_is_modal_drag_exit(const wmEvent *event,
   return false;
 }
 
-bool WM_event_is_mouse_drag(const wmEvent *event)
+bool WM_event_is_mouse_drag(const wmEvent &event)
 {
-  return (ISMOUSE_BUTTON(event->type) && (event->val == KM_PRESS_DRAG));
+  return (ISMOUSE_BUTTON(event.type) && (event.val == KM_PRESS_DRAG));
 }
 
-bool WM_event_is_mouse_drag_or_press(const wmEvent *event)
+bool WM_event_is_mouse_drag_or_press(const wmEvent &event)
 {
-  return WM_event_is_mouse_drag(event) ||
-         (ISMOUSE_BUTTON(event->type) && (event->val == KM_PRESS));
+  return WM_event_is_mouse_drag(event) || (ISMOUSE_BUTTON(event.type) && (event.val == KM_PRESS));
 }
 
-int WM_event_drag_direction(const wmEvent *event)
+int WM_event_drag_direction(const wmEvent &event)
 {
   const int delta[2] = {
-      event->xy[0] - event->prev_press_xy[0],
-      event->xy[1] - event->prev_press_xy[1],
+      event.xy[0] - event.prev_press_xy[0],
+      event.xy[1] - event.prev_press_xy[1],
   };
 
   int theta = round_fl_to_int(4.0f * atan2f(float(delta[1]), float(delta[0])) / float(M_PI));
@@ -362,31 +361,31 @@ bool WM_cursor_test_motion_and_update(const int mval[2])
 /** \name Event Consecutive Checks
  * \{ */
 
-bool WM_event_consecutive_gesture_test(const wmEvent *event)
+bool WM_event_consecutive_gesture_test(const wmEvent &event)
 {
-  return ISMOUSE_GESTURE(event->type) || (event->type == NDOF_MOTION);
+  return ISMOUSE_GESTURE(event.type) || (event.type == NDOF_MOTION);
 }
 
-bool WM_event_consecutive_gesture_test_break(const wmWindow *win, const wmEvent *event)
+bool WM_event_consecutive_gesture_test_break(const wmWindow &win, const wmEvent &event)
 {
   /* Cursor motion breaks the chain. */
-  if (ISMOUSE_MOTION(event->type)) {
+  if (ISMOUSE_MOTION(event.type)) {
     /* Mouse motion is checked because the user may navigate to a new area
      * and perform the same gesture - logically it's best to view this as two separate gestures. */
-    if (len_manhattan_v2v2_int(event->xy, win->event_queue_consecutive_gesture_xy) >
+    if (len_manhattan_v2v2_int(event.xy, win.event_queue_consecutive_gesture_xy) >
         WM_EVENT_CURSOR_MOTION_THRESHOLD)
     {
       return true;
     }
   }
-  else if (ISKEYBOARD_OR_BUTTON(event->type)) {
+  else if (ISKEYBOARD_OR_BUTTON(event.type)) {
     /* Modifiers are excluded because from a user perspective.
      * For example, releasing a modifier should not begin a new action. */
-    if (!ISKEYMODIFIER(event->type)) {
+    if (!ISKEYMODIFIER(event.type)) {
       return true;
     }
   }
-  else if (event->type == WINDEACTIVATE) {
+  else if (event.type == WINDEACTIVATE) {
     return true;
   }
 
@@ -402,11 +401,11 @@ bool WM_event_consecutive_gesture_test_break(const wmWindow *win, const wmEvent 
  *
  * \{ */
 
-int WM_event_drag_threshold(const wmEvent *event)
+int WM_event_drag_threshold(const wmEvent &event)
 {
   int drag_threshold;
-  BLI_assert(event->prev_press_type != MOUSEMOVE);
-  if (ISMOUSE_BUTTON(event->prev_press_type)) {
+  BLI_assert(event.prev_press_type != MOUSEMOVE);
+  if (ISMOUSE_BUTTON(event.prev_press_type)) {
     /* Using the previous type is important is we want to check the last pressed/released button,
      * The `event->type` would include #MOUSEMOVE which is always the case when dragging
      * and does not help us know which threshold to use. */
@@ -424,36 +423,36 @@ int WM_event_drag_threshold(const wmEvent *event)
   return drag_threshold * UI_SCALE_FAC;
 }
 
-bool WM_event_drag_test_with_delta(const wmEvent *event, const int drag_delta[2])
+bool WM_event_drag_test_with_delta(const wmEvent &event, const int drag_delta[2])
 {
   const int drag_threshold = WM_event_drag_threshold(event);
   return abs(drag_delta[0]) > drag_threshold || abs(drag_delta[1]) > drag_threshold;
 }
 
-bool WM_event_drag_test(const wmEvent *event, const int prev_xy[2])
+bool WM_event_drag_test(const wmEvent &event, const int prev_xy[2])
 {
   int drag_delta[2];
-  sub_v2_v2v2_int(drag_delta, prev_xy, event->xy);
+  sub_v2_v2v2_int(drag_delta, prev_xy, event.xy);
   return WM_event_drag_test_with_delta(event, drag_delta);
 }
 
-void WM_event_drag_start_mval(const wmEvent *event, const ARegion *region, int r_mval[2])
+void WM_event_drag_start_mval(const wmEvent &event, const ARegion &region, int r_mval[2])
 {
-  const int *xy = (event->val == KM_PRESS_DRAG) ? event->prev_press_xy : event->xy;
-  r_mval[0] = xy[0] - region->winrct.xmin;
-  r_mval[1] = xy[1] - region->winrct.ymin;
+  const int *xy = (event.val == KM_PRESS_DRAG) ? event.prev_press_xy : event.xy;
+  r_mval[0] = xy[0] - region.winrct.xmin;
+  r_mval[1] = xy[1] - region.winrct.ymin;
 }
 
-void WM_event_drag_start_mval_fl(const wmEvent *event, const ARegion *region, float r_mval[2])
+void WM_event_drag_start_mval_fl(const wmEvent &event, const ARegion &region, float r_mval[2])
 {
-  const int *xy = (event->val == KM_PRESS_DRAG) ? event->prev_press_xy : event->xy;
-  r_mval[0] = xy[0] - region->winrct.xmin;
-  r_mval[1] = xy[1] - region->winrct.ymin;
+  const int *xy = (event.val == KM_PRESS_DRAG) ? event.prev_press_xy : event.xy;
+  r_mval[0] = xy[0] - region.winrct.xmin;
+  r_mval[1] = xy[1] - region.winrct.ymin;
 }
 
-void WM_event_drag_start_xy(const wmEvent *event, int r_xy[2])
+void WM_event_drag_start_xy(const wmEvent &event, int r_xy[2])
 {
-  copy_v2_v2_int(r_xy, (event->val == KM_PRESS_DRAG) ? event->prev_press_xy : event->xy);
+  copy_v2_v2_int(r_xy, (event.val == KM_PRESS_DRAG) ? event.prev_press_xy : event.xy);
 }
 
 /** \} */
@@ -595,9 +594,9 @@ bool WM_event_ndof_translation_has_zoom(const wmNDOFMotionData &ndof)
  * \{ */
 
 #ifdef WITH_XR_OPENXR
-bool WM_event_is_xr(const wmEvent *event)
+bool WM_event_is_xr(const wmEvent &event)
 {
-  return (event->type == EVT_XR_ACTION && event->custom == EVT_DATA_XR);
+  return (event.type == EVT_XR_ACTION && event.custom == EVT_DATA_XR);
 }
 #endif
 
@@ -622,22 +621,22 @@ float wm_pressure_curve(float raw_pressure)
   return raw_pressure;
 }
 
-float WM_event_tablet_data(const wmEvent *event, bool *r_pen_flip, float r_tilt[2])
+float WM_event_tablet_data(const wmEvent &event, bool *r_pen_flip, float r_tilt[2])
 {
   if (r_tilt) {
-    copy_v2_v2(r_tilt, event->tablet.tilt);
+    copy_v2_v2(r_tilt, event.tablet.tilt);
   }
 
   if (r_pen_flip) {
-    (*r_pen_flip) = (event->tablet.active == EVT_TABLET_ERASER);
+    (*r_pen_flip) = (event.tablet.active == EVT_TABLET_ERASER);
   }
 
-  return event->tablet.pressure;
+  return event.tablet.pressure;
 }
 
-bool WM_event_is_tablet(const wmEvent *event)
+bool WM_event_is_tablet(const wmEvent &event)
 {
-  return (event->tablet.active != EVT_TABLET_NONE);
+  return (event.tablet.active != EVT_TABLET_NONE);
 }
 
 /** \} */
@@ -650,22 +649,22 @@ bool WM_event_is_tablet(const wmEvent *event)
  *
  * \{ */
 
-int WM_event_absolute_delta_x(const wmEvent *event)
+int WM_event_absolute_delta_x(const wmEvent &event)
 {
-  int dx = event->xy[0] - event->prev_xy[0];
+  int dx = event.xy[0] - event.prev_xy[0];
 
-  if ((event->flag & WM_EVENT_SCROLL_INVERT) == 0) {
+  if ((event.flag & WM_EVENT_SCROLL_INVERT) == 0) {
     dx = -dx;
   }
 
   return dx;
 }
 
-int WM_event_absolute_delta_y(const wmEvent *event)
+int WM_event_absolute_delta_y(const wmEvent &event)
 {
-  int dy = event->xy[1] - event->prev_xy[1];
+  int dy = event.xy[1] - event.prev_xy[1];
 
-  if ((event->flag & WM_EVENT_SCROLL_INVERT) == 0) {
+  if ((event.flag & WM_EVENT_SCROLL_INVERT) == 0) {
     dy = -dy;
   }
 
@@ -679,15 +678,15 @@ int WM_event_absolute_delta_y(const wmEvent *event)
  * \{ */
 
 #ifdef WITH_INPUT_IME
-bool WM_event_is_ime_switch(const wmEvent *event)
+bool WM_event_is_ime_switch(const wmEvent &event)
 {
   /* Most OS's use `Ctrl+Space` / `OsKey+Space` to switch IME,
    * so don't type in the space character.
    *
    * NOTE: Shift is excluded from this check since it prevented typing `Shift+Space`, see: #85517.
    */
-  return (event->val == KM_PRESS) && (event->type == EVT_SPACEKEY) &&
-         (event->modifier & (KM_CTRL | KM_OSKEY | KM_ALT));
+  return (event.val == KM_PRESS) && (event.type == EVT_SPACEKEY) &&
+         (event.modifier & (KM_CTRL | KM_OSKEY | KM_ALT));
 }
 #endif
 

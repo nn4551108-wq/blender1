@@ -39,16 +39,16 @@ using RemoteLibraryLoadingStatus = asset_system::RemoteLibraryLoadingStatus;
  * listing.
  */
 static void filelist_readjob_remote_asset_library_index_read(
-    FileListReadJob *job_params,
+    FileListReadJob &job_params,
     RemoteLibraryRequest &request,
-    const bool *stop,
-    bool *do_update,
-    float * /*progress*/,
+    const bool &stop,
+    bool &do_update,
+    const float & /*progress*/,
     Map<StringRef, asset_system::AssetRepresentation *> &already_downloaded_assets)
 {
   using namespace ed::asset;
 
-  FileList *filelist = job_params->tmp_filelist; /* Use the thread-safe filelist queue. */
+  FileList *filelist = job_params.tmp_filelist; /* Use the thread-safe filelist queue. */
 
   char dirpath[FILE_MAX];
   StringRef(request.dirpath).copy_utf8_truncated(dirpath);
@@ -61,7 +61,7 @@ static void filelist_readjob_remote_asset_library_index_read(
   /* #index::read_remote_listing() below calls this for every asset entry it finished reading from
    * the asset listing pages. */
   const auto process_asset_fn = [&](index::RemoteListingAssetEntry &entry) {
-    if (*stop || request.cancel) {
+    if (stop || request.cancel) {
       /* Cancel reading when requested. */
       return false;
     }
@@ -93,14 +93,14 @@ static void filelist_readjob_remote_asset_library_index_read(
           (*existing)->online_info_set(std::move(entry.online_info));
         }
         (*existing)->remote_file_status_set(entry.remote_file_status);
-        *do_update = true;
+        do_update = true;
         return true;
       }
     }
 
     ListBaseT<FileListInternEntry> entries = {nullptr};
 
-    STRNCPY(job_params->cur_relbase, asset_file.c_str());
+    STRNCPY(job_params.cur_relbase, asset_file.c_str());
     filelist_readjob_list_lib_add_datablock(job_params,
                                             &entries,
                                             &entry.datablock_info,
@@ -111,15 +111,15 @@ static void filelist_readjob_remote_asset_library_index_read(
 
     int entries_num = 0;
     for (FileListInternEntry &entry : entries) {
-      entry.uid = filelist_uid_generate(filelist);
+      entry.uid = filelist_uid_generate(*filelist);
       char dir[FILE_MAX_LIBEXTRA];
-      entry.name = fileentry_uiname(dirpath, &entry, dir);
+      entry.name = fileentry_uiname(dirpath, entry, dir);
       entry.free_name = true;
       entries_num++;
     }
 
-    if (filelist_readjob_append_entries(job_params, &entries, entries_num)) {
-      *do_update = true;
+    if (filelist_readjob_append_entries(job_params, entries, entries_num)) {
+      do_update = true;
     }
     return true;
   };
@@ -128,7 +128,7 @@ static void filelist_readjob_remote_asset_library_index_read(
    * pages are there (or until this returns false). */
   const auto wait_for_pages_fn = [&]() {
     while (true) {
-      if (*stop || request.cancel) {
+      if (stop || request.cancel) {
         return false;
       }
 
@@ -151,8 +151,8 @@ static void filelist_readjob_remote_asset_library_index_read(
   };
 
   if (!index::read_remote_listing(dirpath,
-                                  job_params->load_asset_library->name(),
-                                  job_params->reports,
+                                  job_params.load_asset_library->name(),
+                                  job_params.reports,
                                   process_asset_fn,
                                   wait_for_pages_fn,
                                   request.request_time))
@@ -162,28 +162,28 @@ static void filelist_readjob_remote_asset_library_index_read(
 }
 
 /* Used by the remote library loading job and the "All" library. */
-void remote_asset_library_load(FileListReadJob *job_params,
+void remote_asset_library_load(FileListReadJob &job_params,
                                RemoteLibraryRequest &request,
-                               bool *stop,
-                               bool *do_update,
-                               float *progress)
+                               const bool &stop,
+                               bool &do_update,
+                               float &progress)
 {
-  FileList *filelist = job_params->tmp_filelist; /* Use the thread-safe filelist queue. */
+  const FileList *filelist = job_params.tmp_filelist; /* Use the thread-safe filelist queue. */
 
   /* Mapping from asset library-relative identifier to its AssetRepresentation. */
   Map<StringRef, asset_system::AssetRepresentation *> already_downloaded_assets;
 
   /* Get assets that were downloaded already. */
   {
-    job_params->on_asset_added =
+    job_params.on_asset_added =
         [&already_downloaded_assets](asset_system::AssetRepresentation &asset) {
           already_downloaded_assets.add(asset.library_relative_identifier(), &asset);
         };
 
     float progress_on_disk = 0.0;
 
-    filelist_readjob_recursive_dir_add_items(true, job_params, stop, do_update, &progress_on_disk);
-    job_params->on_asset_added = std::nullopt;
+    filelist_readjob_recursive_dir_add_items(true, job_params, stop, do_update, progress_on_disk);
+    job_params.on_asset_added = std::nullopt;
 
     /* A bit arbitrary: Let on-disk reading only take up to 10% of the total progress. We don't
      * have enough data here to make a more informed choice. But practically the downloading is
@@ -191,18 +191,18 @@ void remote_asset_library_load(FileListReadJob *job_params,
      * disk. For assets on disk there's the local asset index anyway, so listing them should be
      * fast. Plus, giving 90% to the remaining work can make it feel like there's more steady
      * progress towards the end, which is nicer for users. */
-    *progress = progress_on_disk * 0.1f;
+    progress = progress_on_disk * 0.1f;
   }
 
-  BLI_assert(job_params->load_asset_library &&
-             (job_params->load_asset_library->library_type() != ASSET_LIBRARY_ALL));
+  BLI_assert(job_params.load_asset_library &&
+             (job_params.load_asset_library->library_type() != ASSET_LIBRARY_ALL));
 
   while (request.is_downloading && !request.metafiles_in_place) {
     /* Busy waiting for the metafiles, with some sleeping to avoid wasting a lot of CPU
      * cycles. */
     std::this_thread::sleep_for(std::chrono::milliseconds(20));
 
-    if (*stop || request.cancel) {
+    if (stop || request.cancel) {
       return;
     }
   }
@@ -212,9 +212,9 @@ void remote_asset_library_load(FileListReadJob *job_params,
   }
 
   /* Enforce latest catalogs from the downloader to be used. */
-  job_params->load_asset_library->load_or_reload_catalogs();
+  job_params.load_asset_library->load_or_reload_catalogs();
 
-  if (*stop || request.cancel) {
+  if (stop || request.cancel) {
     return;
   }
 
@@ -242,7 +242,7 @@ static void filelist_remote_asset_library_update_loading_flags(RemoteLibraryRequ
 }
 
 /* Called when starting the job (from the main thread). */
-void remote_asset_library_request(FileListReadJob *job_params,
+void remote_asset_library_request(FileListReadJob &job_params,
                                   const asset_system::RemoteLibraryDefinitionRef &library)
 {
   if (!USER_EXPERIMENTAL_TEST(&U, use_remote_asset_libraries)) {
@@ -251,7 +251,7 @@ void remote_asset_library_request(FileListReadJob *job_params,
   if ((G.f & G_FLAG_INTERNET_ALLOW) == 0) {
     return;
   }
-  if ((job_params->filelist->flags & FL_ASSETS_INCLUDE_ONLINE) == 0) {
+  if ((job_params.filelist->flags & FL_ASSETS_INCLUDE_ONLINE) == 0) {
     return;
   }
 
@@ -267,13 +267,13 @@ void remote_asset_library_request(FileListReadJob *job_params,
 
   filelist_remote_asset_library_update_loading_flags(*request, library.remote_url);
 
-  job_params->remote_library_requests.add(library.remote_url, std::move(request));
+  job_params.remote_library_requests.add(library.remote_url, std::move(request));
 }
 
-static bUserAssetLibrary *lookup_remote_library(const FileListReadJob *job_params)
+static bUserAssetLibrary *lookup_remote_library(const FileListReadJob &job_params)
 {
   bUserAssetLibrary *library = BKE_preferences_asset_library_find_index(
-      &U, job_params->filelist->asset_library_ref->custom_library_index);
+      &U, job_params.filelist->asset_library_ref->custom_library_index);
   if (!library || !(library->flag & ASSET_LIBRARY_USE_REMOTE_URL)) {
     return nullptr;
   }
@@ -281,63 +281,63 @@ static bUserAssetLibrary *lookup_remote_library(const FileListReadJob *job_param
   return library;
 }
 
-static void filelist_start_job_remote_asset_library(FileListReadJob *job_params)
+static void filelist_start_job_remote_asset_library(FileListReadJob &job_params)
 {
-  if (bUserAssetLibrary *library = lookup_remote_library(job_params)) {
+  if (const bUserAssetLibrary *library = lookup_remote_library(job_params)) {
     remote_asset_library_request(job_params, *library);
   }
 }
 
-static void filelist_readjob_remote_asset_library(FileListReadJob *job_params,
-                                                  bool *stop,
-                                                  bool *do_update,
-                                                  float *progress)
+static void filelist_readjob_remote_asset_library(FileListReadJob &job_params,
+                                                  const bool &stop,
+                                                  bool &do_update,
+                                                  float &progress)
 {
-  FileList *filelist = job_params->tmp_filelist; /* Use the thread-safe filelist queue. */
+  FileList &filelist = *job_params.tmp_filelist; /* Use the thread-safe filelist queue. */
 
-  BLI_assert(filelist->filelist.entries.is_empty() &&
-             (filelist->filelist.entries_num == FILEDIR_NBR_ENTRIES_UNSET));
+  BLI_assert(filelist.filelist.entries.is_empty() &&
+             (filelist.filelist.entries_num == FILEDIR_NBR_ENTRIES_UNSET));
 
   /* A valid, but empty file-list from now. */
-  filelist->filelist.entries_num = 0;
+  filelist.filelist.entries_num = 0;
 
   filelist_readjob_load_asset_library_data(job_params, do_update);
 
   /* There are no online requests when internet access is disabled or the online assets filter is
    * disabled. */
-  if (job_params->remote_library_requests.is_empty()) {
+  if (job_params.remote_library_requests.is_empty()) {
     /* Only get assets that were downloaded already. */
     filelist_readjob_recursive_dir_add_items(true, job_params, stop, do_update, progress);
     return;
   }
 
-  BLI_assert_msg(job_params->remote_library_requests.size() == 1,
+  BLI_assert_msg(job_params.remote_library_requests.size() == 1,
                  "reading callback for a single remote library should only have a single remote "
                  "library request registered (check what the starting callback is requesting)");
-  for (auto [url, request] : job_params->remote_library_requests.items()) {
+  for (auto [url, request] : job_params.remote_library_requests.items()) {
     remote_asset_library_load(job_params, *request, stop, do_update, progress);
     break;
   }
 }
 
 /* This may also be called for the "All" asset library. */
-void filelist_timer_step_remote_asset_library(FileListReadJob *job_params)
+void filelist_timer_step_remote_asset_library(FileListReadJob &job_params)
 {
-  for (auto [url, request] : job_params->remote_library_requests.items()) {
+  for (auto [url, request] : job_params.remote_library_requests.items()) {
     filelist_remote_asset_library_update_loading_flags(*request, url);
   }
 }
 
-void filelist_set_readjob_remote_asset_library(FileList *filelist)
+void filelist_set_readjob_remote_asset_library(FileList &filelist)
 {
   /* TODO rename to something like #is_valid_fn(). */
-  filelist->check_dir_fn = filelist_checkdir_return_always_valid;
-  filelist->start_job_fn = filelist_start_job_remote_asset_library;
-  filelist->timer_step_fn = filelist_timer_step_remote_asset_library;
-  filelist->read_job_fn = filelist_readjob_remote_asset_library;
-  filelist->prepare_filter_fn = prepare_filter_asset_library;
-  filelist->filter_fn = is_filtered_asset_library;
-  filelist->tags |= FILELIST_TAGS_APPLY_FUZZY_SEARCH;
+  filelist.check_dir_fn = filelist_checkdir_return_always_valid;
+  filelist.start_job_fn = filelist_start_job_remote_asset_library;
+  filelist.timer_step_fn = filelist_timer_step_remote_asset_library;
+  filelist.read_job_fn = filelist_readjob_remote_asset_library;
+  filelist.prepare_filter_fn = prepare_filter_asset_library;
+  filelist.filter_fn = is_filtered_asset_library;
+  filelist.tags |= FILELIST_TAGS_APPLY_FUZZY_SEARCH;
 }
 
 }  // namespace blender

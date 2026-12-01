@@ -63,7 +63,7 @@ static bool pygpu_buffer_dimensions_tot_len_compare(const Py_ssize_t *shape_a,
 
 static bool pygpu_buffer_pyobj_as_shape(PyObject *shape_obj,
                                         Py_ssize_t r_shape[MAX_DIMENSIONS],
-                                        Py_ssize_t *r_shape_len)
+                                        Py_ssize_t &r_shape_len)
 {
   Py_ssize_t shape_len = 0;
   if (PyLong_Check(shape_obj)) {
@@ -112,7 +112,7 @@ static bool pygpu_buffer_pyobj_as_shape(PyObject *shape_obj,
                  Py_TYPE(shape_obj)->tp_name);
   }
 
-  *r_shape_len = shape_len;
+  r_shape_len = shape_len;
   return true;
 }
 
@@ -142,7 +142,7 @@ static const char *pygpu_buffer_formatstr(eGPUDataFormat data_format)
 /** \name BPyGPUBuffer API
  * \{ */
 
-static BPyGPUBuffer *pygpu_buffer_make_from_data(PyObject *parent,
+static BPyGPUBuffer &pygpu_buffer_make_from_data(PyObject *parent,
                                                  const eGPUDataFormat format,
                                                  const int shape_len,
                                                  const Py_ssize_t *shape,
@@ -163,7 +163,7 @@ static BPyGPUBuffer *pygpu_buffer_make_from_data(PyObject *parent,
     BLI_assert(!PyObject_GC_IsTracked((PyObject *)buffer));
     PyObject_GC_Track(buffer);
   }
-  return buffer;
+  return *buffer;
 }
 
 static PyObject *pygpu_buffer__sq_item(BPyGPUBuffer *self, Py_ssize_t i)
@@ -196,23 +196,23 @@ static PyObject *pygpu_buffer__sq_item(BPyGPUBuffer *self, Py_ssize_t i)
     }
 
     return reinterpret_cast<PyObject *>(
-        pygpu_buffer_make_from_data(reinterpret_cast<PyObject *>(self),
-                                    eGPUDataFormat(self->format),
-                                    self->shape_len - 1,
-                                    self->shape + 1,
-                                    self->buf.as_byte + offset));
+        &pygpu_buffer_make_from_data(reinterpret_cast<PyObject *>(self),
+                                     eGPUDataFormat(self->format),
+                                     self->shape_len - 1,
+                                     self->shape + 1,
+                                     self->buf.as_byte + offset));
   }
 
   return nullptr;
 }
 
-static PyObject *pygpu_buffer_to_list(BPyGPUBuffer *self)
+static PyObject *pygpu_buffer_to_list(BPyGPUBuffer &self)
 {
-  const Py_ssize_t len = self->shape[0];
+  const Py_ssize_t len = self.shape[0];
   PyObject *list = PyList_New(len);
 
   for (Py_ssize_t i = 0; i < len; i++) {
-    PyList_SET_ITEM(list, i, pygpu_buffer__sq_item(self, i));
+    PyList_SET_ITEM(list, i, pygpu_buffer__sq_item(&self, i));
   }
 
   return list;
@@ -245,7 +245,7 @@ static PyObject *pygpu_buffer_to_list_recursive(BPyGPUBuffer *self)
     }
   }
   else {
-    list = pygpu_buffer_to_list(self);
+    list = pygpu_buffer_to_list(*self);
   }
 
   return list;
@@ -276,7 +276,7 @@ static int pygpu_buffer_dimensions_set(BPyGPUBuffer *self, PyObject *value, void
   Py_ssize_t shape[MAX_DIMENSIONS];
   Py_ssize_t shape_len = 0;
 
-  if (!pygpu_buffer_pyobj_as_shape(value, shape, &shape_len)) {
+  if (!pygpu_buffer_pyobj_as_shape(value, shape, shape_len)) {
     return -1;
   }
 
@@ -339,7 +339,7 @@ static PyObject *pygpu_buffer__tp_repr(BPyGPUBuffer *self)
 
 static int pygpu_buffer__sq_ass_item(BPyGPUBuffer *self, Py_ssize_t i, PyObject *v);
 
-static int pygpu_buffer_ass_slice(BPyGPUBuffer *self,
+static int pygpu_buffer_ass_slice(BPyGPUBuffer &self,
                                   Py_ssize_t begin,
                                   Py_ssize_t end,
                                   PyObject *seq)
@@ -348,7 +348,7 @@ static int pygpu_buffer_ass_slice(BPyGPUBuffer *self,
   int count, err = 0;
 
   begin = std::max<Py_ssize_t>(begin, 0);
-  end = std::min(end, self->shape[0]);
+  end = std::min(end, self.shape[0]);
   begin = std::min(begin, end);
 
   if (!PySequence_Check(seq)) {
@@ -372,7 +372,7 @@ static int pygpu_buffer_ass_slice(BPyGPUBuffer *self,
   for (count = begin; count < end; count++) {
     item = PySequence_GetItem(seq, count - begin);
     if (item) {
-      err = pygpu_buffer__sq_ass_item(self, count, item);
+      err = pygpu_buffer__sq_ass_item(&self, count, item);
       Py_DECREF(item);
     }
     else {
@@ -418,7 +418,7 @@ static PyObject *pygpu_buffer__tp_new(PyTypeObject * /*type*/, PyObject *args, P
     PyErr_WarnEx(PyExc_DeprecationWarning, "`UINT_24_8` is deprecated, use `FLOAT` instead", 1);
   }
 
-  if (!pygpu_buffer_pyobj_as_shape(length_ob, shape, &shape_len)) {
+  if (!pygpu_buffer_pyobj_as_shape(length_ob, shape, shape_len)) {
     return nullptr;
   }
 
@@ -430,7 +430,7 @@ static PyObject *pygpu_buffer__tp_new(PyTypeObject * /*type*/, PyObject *args, P
       return nullptr;
     }
 
-    Py_ssize_t *pybuffer_shape = pybuffer.shape;
+    const Py_ssize_t *pybuffer_shape = pybuffer.shape;
     Py_ssize_t pybuffer_ndim = pybuffer.ndim;
     if (!pybuffer_shape) {
       pybuffer_shape = &pybuffer.len;
@@ -438,15 +438,16 @@ static PyObject *pygpu_buffer__tp_new(PyTypeObject * /*type*/, PyObject *args, P
     }
 
     if (pygpu_buffer_dimensions_tot_len_compare(shape, shape_len, pybuffer_shape, pybuffer_ndim)) {
-      buffer = pygpu_buffer_make_from_data(
+      buffer = &pygpu_buffer_make_from_data(
           init, eGPUDataFormat(pygpu_dataformat.value_found), shape_len, shape, pybuffer.buf);
     }
 
     PyBuffer_Release(&pybuffer);
   }
   else {
-    buffer = BPyGPU_Buffer_CreatePyObject(pygpu_dataformat.value_found, shape, shape_len, nullptr);
-    if (init && pygpu_buffer_ass_slice(buffer, 0, shape[0], init)) {
+    buffer = &BPyGPU_Buffer_CreatePyObject(
+        pygpu_dataformat.value_found, shape, shape_len, nullptr);
+    if (init && pygpu_buffer_ass_slice(*buffer, 0, shape[0], init)) {
       Py_DECREF(buffer);
       return nullptr;
     }
@@ -467,19 +468,19 @@ static Py_ssize_t pygpu_buffer__sq_length(BPyGPUBuffer *self)
   return self->shape[0];
 }
 
-static PyObject *pygpu_buffer_slice(BPyGPUBuffer *self, Py_ssize_t begin, Py_ssize_t end)
+static PyObject *pygpu_buffer_slice(BPyGPUBuffer &self, Py_ssize_t begin, Py_ssize_t end)
 {
   PyObject *list;
   Py_ssize_t count;
 
   begin = std::max<Py_ssize_t>(begin, 0);
-  end = std::min(end, self->shape[0]);
+  end = std::min(end, self.shape[0]);
   begin = std::min(begin, end);
 
   list = PyList_New(end - begin);
 
   for (count = begin; count < end; count++) {
-    PyList_SET_ITEM(list, count - begin, pygpu_buffer__sq_item(self, count));
+    PyList_SET_ITEM(list, count - begin, pygpu_buffer__sq_item(&self, count));
   }
   return list;
 }
@@ -495,7 +496,7 @@ static int pygpu_buffer__sq_ass_item(BPyGPUBuffer *self, Py_ssize_t i, PyObject 
     BPyGPUBuffer *row = reinterpret_cast<BPyGPUBuffer *>(pygpu_buffer__sq_item(self, i));
 
     if (row) {
-      const int ret = pygpu_buffer_ass_slice(row, 0, self->shape[1], v);
+      const int ret = pygpu_buffer_ass_slice(*row, 0, self->shape[1], v);
       Py_DECREF(row);
       return ret;
     }
@@ -563,7 +564,7 @@ static PyObject *pygpu_buffer__mp_subscript(BPyGPUBuffer *self, PyObject *item)
       return PyTuple_New(0);
     }
     if (step == 1) {
-      return pygpu_buffer_slice(self, start, stop);
+      return pygpu_buffer_slice(*self, start, stop);
     }
 
     PyErr_SetString(PyExc_IndexError, "slice steps not supported with vectors");
@@ -595,7 +596,7 @@ static int pygpu_buffer__mp_ass_subscript(BPyGPUBuffer *self, PyObject *item, Py
     }
 
     if (step == 1) {
-      return pygpu_buffer_ass_slice(self, start, stop, value);
+      return pygpu_buffer_ass_slice(*self, start, stop, value);
     }
 
     PyErr_SetString(PyExc_IndexError, "slice steps not supported with vectors");
@@ -686,7 +687,7 @@ static int pygpu_buffer__bf_getbuffer(BPyGPUBuffer *self, Py_buffer *view, int f
 
   view->obj = reinterpret_cast<PyObject *>(self);
   view->buf = self->buf.as_void;
-  view->len = bpygpu_Buffer_size(self);
+  view->len = bpygpu_Buffer_size(*self);
   view->readonly = 0;
   view->itemsize = GPU_texture_dataformat_size(eGPUDataFormat(self->format));
   if (flags & PyBUF_FORMAT) {
@@ -801,12 +802,12 @@ static size_t pygpu_buffer_calc_size(const int format,
          GPU_texture_dataformat_size(eGPUDataFormat(format));
 }
 
-size_t bpygpu_Buffer_size(BPyGPUBuffer *buffer)
+size_t bpygpu_Buffer_size(const BPyGPUBuffer &buffer)
 {
-  return pygpu_buffer_calc_size(buffer->format, buffer->shape_len, buffer->shape);
+  return pygpu_buffer_calc_size(buffer.format, buffer.shape_len, buffer.shape);
 }
 
-BPyGPUBuffer *BPyGPU_Buffer_CreatePyObject(const int format,
+BPyGPUBuffer &BPyGPU_Buffer_CreatePyObject(const int format,
                                            const Py_ssize_t *shape,
                                            const int shape_len,
                                            void *buffer)

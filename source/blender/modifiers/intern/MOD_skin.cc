@@ -173,20 +173,20 @@ struct SkinOutput {
   int mat_nr;
 };
 
-static void add_poly(SkinOutput *so, BMVert *v1, BMVert *v2, BMVert *v3, BMVert *v4);
+static void add_poly(SkinOutput &so, BMVert *v1, BMVert *v2, BMVert *v3, BMVert *v4);
 
 /* -------------------------------------------------------------------- */
 /** \name Convex Hull
  * \{ */
 
-static bool is_quad_symmetric(BMVert *quad[4], const SkinModifierData *smd)
+static bool is_quad_symmetric(BMVert *quad[4], const SkinModifierData &smd)
 {
   const float threshold = 0.0001f;
   const float threshold_squared = threshold * threshold;
   int axis;
 
   for (axis = 0; axis < 3; axis++) {
-    if (smd->symmetry_axes & (1 << axis)) {
+    if (smd.symmetry_axes & (1 << axis)) {
       float a[3];
 
       copy_v3_v3(a, quad[0]->co);
@@ -213,12 +213,12 @@ static bool is_quad_symmetric(BMVert *quad[4], const SkinModifierData *smd)
 }
 
 /* Returns true if the quad crosses the plane of symmetry, false otherwise */
-static bool quad_crosses_symmetry_plane(BMVert *quad[4], const SkinModifierData *smd)
+static bool quad_crosses_symmetry_plane(BMVert *quad[4], const SkinModifierData &smd)
 {
   int axis;
 
   for (axis = 0; axis < 3; axis++) {
-    if (smd->symmetry_axes & (1 << axis)) {
+    if (smd.symmetry_axes & (1 << axis)) {
       bool left = false, right = false;
       int i;
 
@@ -244,14 +244,14 @@ static bool quad_crosses_symmetry_plane(BMVert *quad[4], const SkinModifierData 
 
 /* Returns true if the frame is filled by precisely two faces (and
  * outputs those faces to fill_faces), otherwise returns false. */
-static bool skin_frame_find_contained_faces(const Frame *frame, BMFace *fill_faces[2])
+static bool skin_frame_find_contained_faces(const Frame &frame, BMFace *fill_faces[2])
 {
   BMEdge *diag;
 
   /* See if the frame is bisected by a diagonal edge */
-  diag = BM_edge_exists(frame->verts[0], frame->verts[2]);
+  diag = BM_edge_exists(frame.verts[0], frame.verts[2]);
   if (!diag) {
-    diag = BM_edge_exists(frame->verts[1], frame->verts[3]);
+    diag = BM_edge_exists(frame.verts[1], frame.verts[3]);
   }
 
   if (diag) {
@@ -264,10 +264,10 @@ static bool skin_frame_find_contained_faces(const Frame *frame, BMFace *fill_fac
 #endif
 
 /* Returns true if hull is successfully built, false otherwise */
-static bool build_hull(SkinOutput *so, Frame **frames, int totframe)
+static bool build_hull(SkinOutput &so, Frame **frames, int totframe)
 {
 #ifdef WITH_BULLET
-  BMesh *bm = so->bm;
+  BMesh &bm = *so.bm;
   BMOperator op;
   BMIter iter;
   BMOIter oiter;
@@ -276,7 +276,7 @@ static bool build_hull(SkinOutput *so, Frame **frames, int totframe)
   BMEdge *e;
   int i, j;
 
-  BM_mesh_elem_hflag_disable_all(bm, BM_VERT, BM_ELEM_TAG, false);
+  BM_mesh_elem_hflag_disable_all(&bm, BM_VERT, BM_ELEM_TAG, false);
 
   for (i = 0; i < totframe; i++) {
     for (j = 0; j < 4; j++) {
@@ -286,24 +286,27 @@ static bool build_hull(SkinOutput *so, Frame **frames, int totframe)
 
   /* Deselect all faces so that only new hull output faces are
    * selected after the operator is run */
-  BM_mesh_elem_hflag_disable_all(bm, BM_ALL_NOLOOP, BM_ELEM_SELECT, false);
+  BM_mesh_elem_hflag_disable_all(&bm, BM_ALL_NOLOOP, BM_ELEM_SELECT, false);
 
-  BMO_op_initf(
-      bm, &op, (BMO_FLAG_DEFAULTS & ~BMO_FLAG_RESPECT_HIDE), "convex_hull input=%hv", BM_ELEM_TAG);
-  BMO_op_exec(bm, &op);
+  BMO_op_initf(&bm,
+               &op,
+               (BMO_FLAG_DEFAULTS & ~BMO_FLAG_RESPECT_HIDE),
+               "convex_hull input=%hv",
+               BM_ELEM_TAG);
+  BMO_op_exec(bm, op);
 
   if (BMO_error_occurred_at_level(bm, BMO_ERROR_CANCEL)) {
-    BMO_op_finish(bm, &op);
+    BMO_op_finish(&bm, op);
     return false;
   }
 
   /* Apply face attributes to hull output */
   BMO_ITER (f, &oiter, op.slots_out, "geom.out", BM_FACE) {
     BM_face_normal_update(f);
-    if (so->smd->flag & MOD_SKIN_SMOOTH_SHADING) {
+    if (so.smd->flag & MOD_SKIN_SMOOTH_SHADING) {
       BM_elem_flag_enable(f, BM_ELEM_SMOOTH);
     }
-    f->mat_nr = so->mat_nr;
+    f->mat_nr = so.mat_nr;
   }
 
   /* Mark interior frames */
@@ -323,23 +326,23 @@ static bool build_hull(SkinOutput *so, Frame **frames, int totframe)
 
   /* Also mark frames as interior if an edge is not in the hull */
   for (i = 0; i < totframe; i++) {
-    Frame *frame = frames[i];
+    Frame &frame = *frames[i];
 
-    if (!frame->detached && (!BM_edge_exists(frame->verts[0], frame->verts[1]) ||
-                             !BM_edge_exists(frame->verts[1], frame->verts[2]) ||
-                             !BM_edge_exists(frame->verts[2], frame->verts[3]) ||
-                             !BM_edge_exists(frame->verts[3], frame->verts[0])))
+    if (!frame.detached && (!BM_edge_exists(frame.verts[0], frame.verts[1]) ||
+                            !BM_edge_exists(frame.verts[1], frame.verts[2]) ||
+                            !BM_edge_exists(frame.verts[2], frame.verts[3]) ||
+                            !BM_edge_exists(frame.verts[3], frame.verts[0])))
     {
-      frame->detached = true;
+      frame.detached = true;
     }
   }
 
   /* Remove triangles that would fill the original frames -- skip if
    * frame is partially detached */
-  BM_mesh_elem_hflag_disable_all(bm, BM_ALL_NOLOOP, BM_ELEM_TAG, false);
+  BM_mesh_elem_hflag_disable_all(&bm, BM_ALL_NOLOOP, BM_ELEM_TAG, false);
   for (i = 0; i < totframe; i++) {
-    Frame *frame = frames[i];
-    if (!frame->detached) {
+    Frame &frame = *frames[i];
+    if (!frame.detached) {
       BMFace *fill_faces[2];
 
       /* Check if the frame is filled by precisely two
@@ -351,7 +354,7 @@ static bool build_hull(SkinOutput *so, Frame **frames, int totframe)
         BM_elem_flag_enable(fill_faces[1], BM_ELEM_TAG);
       }
       else {
-        frame->detached = true;
+        frame.detached = true;
       }
     }
   }
@@ -371,22 +374,22 @@ static bool build_hull(SkinOutput *so, Frame **frames, int totframe)
     }
   }
 
-  BMO_op_finish(bm, &op);
+  BMO_op_finish(&bm, op);
 
-  BM_mesh_delete_hflag_tagged(bm, BM_ELEM_TAG, BM_EDGE | BM_FACE);
+  BM_mesh_delete_hflag_tagged(&bm, BM_ELEM_TAG, BM_EDGE | BM_FACE);
 
   return true;
 #else
-  UNUSED_VARS(so, frames, totframe);
+  UNUSED_VARS(&so, frames, totframe);
   return false;
 #endif
 }
 
 /* Returns the average frame side length (frames are rectangular, so
  * just the average of two adjacent edge lengths) */
-static float frame_len(const Frame *frame)
+static float frame_len(const Frame &frame)
 {
-  return (len_v3v3(frame->co[0], frame->co[1]) + len_v3v3(frame->co[1], frame->co[2])) * 0.5f;
+  return (len_v3v3(frame.co[0], frame.co[1]) + len_v3v3(frame.co[1], frame.co[2])) * 0.5f;
 }
 
 static void merge_frame_corners(Frame **frames, int totframe)
@@ -395,7 +398,7 @@ static void merge_frame_corners(Frame **frames, int totframe)
   int i, j, k, l;
 
   for (i = 0; i < totframe; i++) {
-    side_a = frame_len(frames[i]);
+    side_a = frame_len(*frames[i]);
 
     /* For each corner of each frame... */
     for (j = 0; j < 4; j++) {
@@ -408,7 +411,7 @@ static void merge_frame_corners(Frame **frames, int totframe)
       for (k = i + 1; k < totframe; k++) {
         BLI_assert(frames[i] != frames[k]);
 
-        side_b = frame_len(frames[k]);
+        side_b = frame_len(*frames[k]);
         thresh = min_ff(side_a, side_b) / 2.0f;
 
         /* Compare with each corner of all other frames... */
@@ -454,14 +457,14 @@ static void merge_frame_corners(Frame **frames, int totframe)
 }
 
 static Frame **collect_hull_frames(
-    int v, SkinNode *frames, GroupedSpan<int> emap, const Span<int2> edges, int *tothullframe)
+    int v, SkinNode *frames, GroupedSpan<int> emap, const Span<int2> edges, int &tothullframe)
 {
   SkinNode *f;
   Frame **hull_frames;
   int hull_frames_num, i;
 
-  (*tothullframe) = emap[v].size();
-  hull_frames = MEM_new_array_zeroed<Frame *>(*tothullframe, __func__);
+  (tothullframe) = emap[v].size();
+  hull_frames = MEM_new_array_zeroed<Frame *>(tothullframe, __func__);
   hull_frames_num = 0;
   for (i = 0; i < emap[v].size(); i++) {
     const int2 &edge = edges[emap[v][i]];
@@ -471,7 +474,7 @@ static Frame **collect_hull_frames(
       hull_frames[hull_frames_num++] = &f->frames[0];
     }
     else {
-      (*tothullframe)--;
+      (tothullframe)--;
     }
   }
 
@@ -484,21 +487,21 @@ static Frame **collect_hull_frames(
 /** \name Create Frames
  * \{ */
 
-static void node_frames_init(SkinNode *nf, int totframe)
+static void node_frames_init(SkinNode &nf, int totframe)
 {
   int i;
 
-  nf->totframe = totframe;
-  memset(nf->frames, 0, sizeof(nf->frames));
+  nf.totframe = totframe;
+  memset(nf.frames, 0, sizeof(nf.frames));
 
-  nf->flag = SkinNodeFlag(0);
+  nf.flag = SkinNodeFlag(0);
   for (i = 0; i < 2; i++) {
-    nf->seam_edges[i] = -1;
+    nf.seam_edges[i] = -1;
   }
 }
 
 static void create_frame(
-    Frame *frame, const float co[3], const float radius[2], const float mat[3][3], float offset)
+    Frame &frame, const float co[3], const float radius[2], const float mat[3][3], float offset)
 {
   float rx[3], ry[3], rz[3];
   int i;
@@ -506,21 +509,21 @@ static void create_frame(
   mul_v3_v3fl(ry, mat[1], radius[0]);
   mul_v3_v3fl(rz, mat[2], radius[1]);
 
-  add_v3_v3v3(frame->co[3], co, ry);
-  add_v3_v3v3(frame->co[3], frame->co[3], rz);
+  add_v3_v3v3(frame.co[3], co, ry);
+  add_v3_v3v3(frame.co[3], frame.co[3], rz);
 
-  sub_v3_v3v3(frame->co[2], co, ry);
-  add_v3_v3v3(frame->co[2], frame->co[2], rz);
+  sub_v3_v3v3(frame.co[2], co, ry);
+  add_v3_v3v3(frame.co[2], frame.co[2], rz);
 
-  sub_v3_v3v3(frame->co[1], co, ry);
-  sub_v3_v3v3(frame->co[1], frame->co[1], rz);
+  sub_v3_v3v3(frame.co[1], co, ry);
+  sub_v3_v3v3(frame.co[1], frame.co[1], rz);
 
-  add_v3_v3v3(frame->co[0], co, ry);
-  sub_v3_v3v3(frame->co[0], frame->co[0], rz);
+  add_v3_v3v3(frame.co[0], co, ry);
+  sub_v3_v3v3(frame.co[0], frame.co[0], rz);
 
   mul_v3_v3fl(rx, mat[0], offset);
   for (i = 0; i < 4; i++) {
-    add_v3_v3v3(frame->co[i], frame->co[i], rx);
+    add_v3_v3v3(frame.co[i], frame.co[i], rx);
   }
 }
 
@@ -534,7 +537,7 @@ static void end_node_frames(int v,
                             const Span<float3> vert_positions,
                             const VArray<float2> &radius,
                             GroupedSpan<int> emap,
-                            EMat *emat)
+                            const EMat *emat)
 {
   const float2 rad = radius[v];
   float mat[3][3];
@@ -543,7 +546,7 @@ static void end_node_frames(int v,
     float avg = half_v2(rad);
 
     /* For solitary nodes, just build a box (two frames) */
-    node_frames_init(&skin_nodes[v], 2);
+    node_frames_init(skin_nodes[v], 2);
     skin_nodes[v].flag |= (CAP_START | CAP_END);
 
     /* Hardcoded basis */
@@ -551,12 +554,12 @@ static void end_node_frames(int v,
     mat[0][2] = mat[1][0] = mat[2][1] = 1;
 
     /* Caps */
-    create_frame(&skin_nodes[v].frames[0], vert_positions[v], rad, mat, avg);
-    create_frame(&skin_nodes[v].frames[1], vert_positions[v], rad, mat, -avg);
+    create_frame(skin_nodes[v].frames[0], vert_positions[v], rad, mat, avg);
+    create_frame(skin_nodes[v].frames[1], vert_positions[v], rad, mat, -avg);
   }
   else {
     /* For nodes with an incoming edge, create a single (capped) frame */
-    node_frames_init(&skin_nodes[v], 1);
+    node_frames_init(skin_nodes[v], 1);
     skin_nodes[v].flag |= CAP_START;
 
     /* Use incoming edge for orientation */
@@ -565,7 +568,7 @@ static void end_node_frames(int v,
       negate_v3(mat[0]);
     }
 
-    Frame *frame = &skin_nodes[v].frames[0];
+    Frame &frame = skin_nodes[v].frames[0];
 
     /* End frame */
     create_frame(frame, vert_positions[v], rad, mat, 0);
@@ -573,7 +576,7 @@ static void end_node_frames(int v,
     /* The caps might need to have their normals inverted. So check if they
      * need to be flipped when creating faces. */
     float normal[3];
-    normal_quad_v3(normal, frame->co[0], frame->co[1], frame->co[2], frame->co[3]);
+    normal_quad_v3(normal, frame.co[0], frame.co[1], frame.co[2], frame.co[3]);
     if (dot_v3v3(mat[0], normal) < 0.0f) {
       skin_nodes[v].flag |= FLIP_NORMAL;
     }
@@ -634,29 +637,29 @@ static void connection_node_frames(int v,
 
     /* Handle seam separately to avoid twisting */
     /* Create two frames, will be hulled to neighbors later */
-    node_frames_init(&skin_nodes[v], 2);
+    node_frames_init(skin_nodes[v], 2);
     skin_nodes[v].flag |= SEAM_FRAME;
 
     copy_m3_m3(mat, e1->mat);
     if (e1->origin != v) {
       negate_v3(mat[0]);
     }
-    create_frame(&skin_nodes[v].frames[0], vert_positions[v], rad, mat, avg);
+    create_frame(skin_nodes[v].frames[0], vert_positions[v], rad, mat, avg);
     skin_nodes[v].seam_edges[0] = emap[v][0];
 
     copy_m3_m3(mat, e2->mat);
     if (e2->origin != v) {
       negate_v3(mat[0]);
     }
-    create_frame(&skin_nodes[v].frames[1], vert_positions[v], rad, mat, avg);
+    create_frame(skin_nodes[v].frames[1], vert_positions[v], rad, mat, avg);
     skin_nodes[v].seam_edges[1] = emap[v][1];
 
     return;
   }
 
   /* Build regular frame */
-  node_frames_init(&skin_nodes[v], 1);
-  create_frame(&skin_nodes[v].frames[0], vert_positions[v], rad, mat, 0);
+  node_frames_init(skin_nodes[v], 1);
+  create_frame(skin_nodes[v].frames[0], vert_positions[v], rad, mat, 0);
 }
 
 static SkinNode *build_frames(const Span<float3> vert_positions,
@@ -812,7 +815,7 @@ static EMat *build_edge_mats(const VArray<bool> &is_root,
                              const int verts_num,
                              const Span<int2> edges,
                              GroupedSpan<int> emap,
-                             bool *has_valid_root)
+                             bool &has_valid_root)
 {
   BLI_Stack *stack;
   EMat *emat;
@@ -820,7 +823,7 @@ static EMat *build_edge_mats(const VArray<bool> &is_root,
   BLI_bitmap *visited_e;
   int i, v;
 
-  stack = BLI_stack_new(sizeof(stack_elem), "build_edge_mats.stack");
+  stack = &BLI_stack_new(sizeof(stack_elem), "build_edge_mats.stack");
 
   visited_e = BLI_BITMAP_NEW(edges.size(), "build_edge_mats.visited_e");
   emat = MEM_new_array_zeroed<EMat>(edges.size(), __func__);
@@ -846,11 +849,11 @@ static EMat *build_edge_mats(const VArray<bool> &is_root,
           BLI_stack_push(stack, &stack_elem);
         }
 
-        *has_valid_root = true;
+        has_valid_root = true;
       }
       else if (edges.is_empty()) {
         /* Vertex-only mesh is valid, mark valid root as well (will display error otherwise). */
-        *has_valid_root = true;
+        has_valid_root = true;
         break;
       }
     }
@@ -932,22 +935,22 @@ static int calc_edge_subdivisions(const Span<float3> vert_positions,
 
 /* Take a Mesh and subdivide its edges to keep skin nodes
  * reasonably close. */
-static Mesh *subdivide_base(const Mesh *orig)
+static Mesh &subdivide_base(const Mesh &orig)
 {
   int subd_num;
   int i, j, k, u, v;
   float radrat;
 
-  const bke::AttributeAccessor orig_attributes = orig->attributes();
+  const bke::AttributeAccessor orig_attributes = orig.attributes();
   const VArray<float2> orig_radius = *orig_attributes.lookup_or_default<float2>(
       "skin_modifier_radius", bke::AttrDomain::Point, float2(0.25f));
   const VArray<bool> orig_loose = *orig_attributes.lookup_or_default<bool>(
       "skin_modifier_loose", bke::AttrDomain::Point, false);
-  const Span<float3> orig_vert_positions = orig->vert_positions();
-  const Span<int2> orig_edges = orig->edges();
-  const MDeformVert *origdvert = orig->deform_verts().data();
-  int orig_vert_num = orig->verts_num;
-  int orig_edge_num = orig->edges_num;
+  const Span<float3> orig_vert_positions = orig.vert_positions();
+  const Span<int2> orig_edges = orig.edges();
+  const MDeformVert *origdvert = orig.deform_verts().data();
+  int orig_vert_num = orig.verts_num;
+  int orig_edge_num = orig.edges_num;
 
   /* Get degree of all vertices */
   Array<int> degree(orig_vert_num, 0);
@@ -963,21 +966,21 @@ static Mesh *subdivide_base(const Mesh *orig)
   }
 
   /* Allocate output mesh */
-  Mesh *result = BKE_mesh_new_nomain_from_template(
+  Mesh &result = BKE_mesh_new_nomain_from_template(
       orig, orig_vert_num + subd_num, orig_edge_num + subd_num, 0, 0);
 
-  MutableSpan<float3> out_vert_positions = result->vert_positions_for_write();
-  MutableSpan<int2> result_edges = result->edges_for_write();
-  bke::MutableAttributeAccessor attributes = result->attributes_for_write();
+  MutableSpan<float3> out_vert_positions = result.vert_positions_for_write();
+  MutableSpan<int2> result_edges = result.edges_for_write();
+  bke::MutableAttributeAccessor attributes = result.attributes_for_write();
   bke::SpanAttributeWriter<float2> outnode = attributes.ensure_for_write_span<float2>(
       "skin_modifier_radius", bke::AttrDomain::Point);
   MDeformVert *outdvert = nullptr;
   if (origdvert) {
-    outdvert = result->deform_verts_for_write().data();
+    outdvert = result.deform_verts_for_write().data();
   }
 
   /* Copy original vertex data */
-  bke::LegacyMeshInterpolator vert_interp(*orig, *result, bke::AttrDomain::Point);
+  bke::LegacyMeshInterpolator vert_interp(orig, result, bke::AttrDomain::Point);
   vert_interp.copy(0, 0, orig_vert_num);
 
   /* Subdivide edges */
@@ -994,15 +997,15 @@ static Mesh *subdivide_base(const Mesh *orig)
     const int2 &edge = orig_edges[i];
 
     if (origdvert) {
-      const MDeformVert *dv1 = &origdvert[edge[0]];
-      const MDeformVert *dv2 = &origdvert[edge[1]];
-      vgroups = MEM_new_array_zeroed<VGroupData>(dv1->totweight, __func__);
+      const MDeformVert &dv1 = origdvert[edge[0]];
+      const MDeformVert &dv2 = origdvert[edge[1]];
+      vgroups = MEM_new_array_zeroed<VGroupData>(dv1.totweight, __func__);
 
       /* Only want vertex groups used by both vertices */
-      for (j = 0; j < dv1->totweight; j++) {
+      for (j = 0; j < dv1.totweight; j++) {
         vg = nullptr;
-        for (k = 0; k < dv2->totweight; k++) {
-          if (dv1->dw[j].def_nr == dv2->dw[k].def_nr) {
+        for (k = 0; k < dv2.totweight; k++) {
+          if (dv1.dw[j].def_nr == dv2.dw[k].def_nr) {
             vg = &vgroups[vgroups_num];
             vgroups_num++;
             break;
@@ -1010,9 +1013,9 @@ static Mesh *subdivide_base(const Mesh *orig)
         }
 
         if (vg) {
-          vg->def_nr = dv1->dw[j].def_nr;
-          vg->w1 = dv1->dw[j].weight;
-          vg->w2 = dv2->dw[k].weight;
+          vg->def_nr = dv1.dw[j].def_nr;
+          vg->w1 = dv1.dw[j].weight;
+          vg->w2 = dv2.dw[k].weight;
         }
       }
     }
@@ -1079,7 +1082,7 @@ static Mesh *subdivide_base(const Mesh *orig)
  * \{ */
 
 /* Can be either quad or triangle */
-static void add_poly(SkinOutput *so, BMVert *v1, BMVert *v2, BMVert *v3, BMVert *v4)
+static void add_poly(SkinOutput &so, BMVert *v1, BMVert *v2, BMVert *v3, BMVert *v4)
 {
   BMVert *verts[4] = {v1, v2, v3, v4};
   BMFace *f;
@@ -1089,15 +1092,15 @@ static void add_poly(SkinOutput *so, BMVert *v1, BMVert *v2, BMVert *v3, BMVert 
   BLI_assert(v3 != v4);
   BLI_assert(v1 && v2 && v3);
 
-  f = BM_face_create_verts(so->bm, verts, v4 ? 4 : 3, nullptr, BM_CREATE_NO_DOUBLE, true);
+  f = BM_face_create_verts(so.bm, verts, v4 ? 4 : 3, nullptr, BM_CREATE_NO_DOUBLE, true);
   BM_face_normal_update(f);
-  if (so->smd->flag & MOD_SKIN_SMOOTH_SHADING) {
+  if (so.smd->flag & MOD_SKIN_SMOOTH_SHADING) {
     BM_elem_flag_enable(f, BM_ELEM_SMOOTH);
   }
-  f->mat_nr = so->mat_nr;
+  f->mat_nr = so.mat_nr;
 }
 
-static void connect_frames(SkinOutput *so, BMVert *frame1[4], BMVert *frame2[4])
+static void connect_frames(SkinOutput &so, BMVert *frame1[4], BMVert *frame2[4])
 {
   BMVert *q[4][4] = {
       {frame2[0], frame2[1], frame1[1], frame1[0]},
@@ -1150,24 +1153,24 @@ static void connect_frames(SkinOutput *so, BMVert *frame1[4], BMVert *frame2[4])
   }
 }
 
-static void output_frames(BMesh *bm, SkinNode *sn, const MDeformVert *input_dvert)
+static void output_frames(BMesh *bm, SkinNode &sn, const MDeformVert *input_dvert)
 {
   Frame *f;
   int i, j;
 
   /* Output all frame verts */
-  for (i = 0; i < sn->totframe; i++) {
-    f = &sn->frames[i];
+  for (i = 0; i < sn.totframe; i++) {
+    f = &sn.frames[i];
     for (j = 0; j < 4; j++) {
       if (!f->merge[j].frame) {
-        BMVert *v = f->verts[j] = BM_vert_create(bm, f->co[j], nullptr, BM_CREATE_NOP);
+        BMVert *v = f->verts[j] = &BM_vert_create(*bm, f->co[j], nullptr, BM_CREATE_NOP);
 
         if (input_dvert) {
-          MDeformVert *dv = static_cast<MDeformVert *>(
-              CustomData_bmesh_get(&bm->vdata, v->head.data, CD_MDEFORMVERT));
+          MDeformVert &dv = *static_cast<MDeformVert *>(
+              CustomData_bmesh_get(bm->vdata, v->head.data, CD_MDEFORMVERT));
 
-          BLI_assert(dv->totweight == 0);
-          BKE_defvert_copy(dv, input_dvert);
+          BLI_assert(dv.totweight == 0);
+          BKE_defvert_copy(dv, *input_dvert);
         }
       }
     }
@@ -1176,11 +1179,11 @@ static void output_frames(BMesh *bm, SkinNode *sn, const MDeformVert *input_dver
 
 #define PRINT_HOLE_INFO 0
 
-static void calc_frame_center(float center[3], const Frame *frame)
+static void calc_frame_center(float center[3], const Frame &frame)
 {
-  add_v3_v3v3(center, frame->verts[0]->co, frame->verts[1]->co);
-  add_v3_v3(center, frame->verts[2]->co);
-  add_v3_v3(center, frame->verts[3]->co);
+  add_v3_v3v3(center, frame.verts[0]->co, frame.verts[1]->co);
+  add_v3_v3(center, frame.verts[2]->co);
+  add_v3_v3(center, frame.verts[3]->co);
   mul_v3_fl(center, 0.25f);
 }
 
@@ -1189,7 +1192,7 @@ static void calc_frame_center(float center[3], const Frame *frame)
 static int isect_ray_poly(const float ray_start[3],
                           const float ray_dir[3],
                           BMFace *f,
-                          float *r_lambda)
+                          float &r_lambda)
 {
   BMVert *v, *v_first = nullptr, *v_prev = nullptr;
   BMIter iter;
@@ -1215,7 +1218,7 @@ static int isect_ray_poly(const float ray_start[3],
     v_prev = v;
   }
 
-  *r_lambda = best_dist;
+  r_lambda = best_dist;
   return hit;
 }
 
@@ -1224,14 +1227,14 @@ static int isect_ray_poly(const float ray_start[3],
  *
  * The orig_verts should contain the vertices of 'f'
  */
-static BMFace *collapse_face_corners(BMesh *bm, BMFace *f, int n, BMVert **orig_verts)
+static BMFace &collapse_face_corners(BMesh &bm, BMFace *f, int n, BMVert **orig_verts)
 {
   int orig_len = f->len;
 
   BLI_assert(n >= 3);
   BLI_assert(f->len > n);
   if (f->len <= n) {
-    return f;
+    return *f;
   }
 
   /* Collapse shortest edge for now */
@@ -1245,7 +1248,7 @@ static BMFace *collapse_face_corners(BMesh *bm, BMFace *f, int n, BMVert **orig_
     BMOpSlot *slot_targetmap;
 
     shortest_edge = BM_face_find_shortest_loop(f)->e;
-    BMO_op_initf(bm, &op, (BMO_FLAG_DEFAULTS & ~BMO_FLAG_RESPECT_HIDE), "weld_verts");
+    BMO_op_initf(&bm, &op, (BMO_FLAG_DEFAULTS & ~BMO_FLAG_RESPECT_HIDE), "weld_verts");
 
     slot_targetmap = BMO_slot_get(op.slots_in, "targetmap");
 
@@ -1256,8 +1259,8 @@ static BMFace *collapse_face_corners(BMesh *bm, BMFace *f, int n, BMVert **orig_
     v_merge = shortest_edge->v2;
     mid_v3_v3v3(v_safe->co, v_safe->co, v_merge->co);
     BMO_slot_map_elem_insert(&op, slot_targetmap, v_merge, v_safe);
-    BMO_op_exec(bm, &op);
-    BMO_op_finish(bm, &op);
+    BMO_op_exec(bm, op);
+    BMO_op_finish(&bm, op);
 
     /* Find the new face */
     f = nullptr;
@@ -1283,12 +1286,12 @@ static BMFace *collapse_face_corners(BMesh *bm, BMFace *f, int n, BMVert **orig_
     BLI_assert(f);
   }
 
-  return f;
+  return *f;
 }
 
 /* Choose a good face to merge the frame with, used in case the frame
  * is completely inside the hull. */
-static BMFace *skin_hole_target_face(BMesh *bm, Frame *frame)
+static BMFace *skin_hole_target_face(BMesh *bm, const Frame &frame)
 {
   BMFace *f, *isect_target_face, *center_target_face;
   BMIter iter;
@@ -1299,10 +1302,10 @@ static BMFace *skin_hole_target_face(BMesh *bm, Frame *frame)
 
   calc_frame_center(frame_center, frame);
   normal_quad_v3(frame_normal,
-                 frame->verts[3]->co,
-                 frame->verts[2]->co,
-                 frame->verts[1]->co,
-                 frame->verts[0]->co);
+                 frame.verts[3]->co,
+                 frame.verts[2]->co,
+                 frame.verts[1]->co,
+                 frame.verts[0]->co);
 
   /* Use a line intersection test and nearest center test against
    * all faces */
@@ -1312,7 +1315,7 @@ static BMFace *skin_hole_target_face(BMesh *bm, Frame *frame)
     int hit;
 
     /* Intersection test */
-    hit = isect_ray_poly(frame_center, frame_normal, f, &dist);
+    hit = isect_ray_poly(frame_center, frame_normal, f, dist);
     if (hit && dist < best_isect_dist) {
       isect_target_face = f;
       best_isect_dist = dist;
@@ -1374,7 +1377,7 @@ static void skin_choose_quad_bridge_order(BMVert *a[4], BMVert *b[4], int best_o
   }
 }
 
-static void skin_fix_hole_no_good_verts(BMesh *bm, Frame *frame, BMFace *split_face)
+static void skin_fix_hole_no_good_verts(BMesh &bm, Frame &frame, BMFace *split_face)
 {
   BMFace *f;
   BMVert *verts[4];
@@ -1386,14 +1389,14 @@ static void skin_fix_hole_no_good_verts(BMesh *bm, Frame *frame, BMFace *split_f
   BLI_assert(split_face->len >= 3);
 
   /* Extrude the split face */
-  BM_mesh_elem_hflag_disable_all(bm, BM_FACE, BM_ELEM_TAG, false);
+  BM_mesh_elem_hflag_disable_all(&bm, BM_FACE, BM_ELEM_TAG, false);
   BM_elem_flag_enable(split_face, BM_ELEM_TAG);
-  BMO_op_initf(bm,
+  BMO_op_initf(&bm,
                &op,
                (BMO_FLAG_DEFAULTS & ~BMO_FLAG_RESPECT_HIDE),
                "extrude_discrete_faces faces=%hf",
                BM_ELEM_TAG);
-  BMO_op_exec(bm, &op);
+  BMO_op_exec(bm, op);
 
   /* Update split face (should only be one new face created
    * during extrusion) */
@@ -1403,7 +1406,7 @@ static void skin_fix_hole_no_good_verts(BMesh *bm, Frame *frame, BMFace *split_f
     split_face = f;
   }
 
-  BMO_op_finish(bm, &op);
+  BMO_op_finish(&bm, op);
 
   Vector<BMVert *> vert_buf;
 
@@ -1414,10 +1417,10 @@ static void skin_fix_hole_no_good_verts(BMesh *bm, Frame *frame, BMFace *split_f
      * face is a triangle */
     longest_edge = BM_face_find_longest_loop(split_face)->e;
 
-    BM_mesh_elem_hflag_disable_all(bm, BM_EDGE, BM_ELEM_TAG, false);
+    BM_mesh_elem_hflag_disable_all(&bm, BM_EDGE, BM_ELEM_TAG, false);
     BM_elem_flag_enable(longest_edge, BM_ELEM_TAG);
 
-    BMO_op_callf(bm,
+    BMO_op_callf(&bm,
                  BMO_FLAG_DEFAULTS,
                  "subdivide_edges edges=%he cuts=%i quad_corner_type=%i",
                  BM_ELEM_TAG,
@@ -1430,7 +1433,7 @@ static void skin_fix_hole_no_good_verts(BMesh *bm, Frame *frame, BMFace *split_f
     vert_buf.reinitialize(split_face->len);
 
     /* Get split face's verts */
-    BM_iter_as_array(bm,
+    BM_iter_as_array(&bm,
                      BM_VERTS_OF_FACE,
                      split_face,
                      reinterpret_cast<void **>(vert_buf.data()),
@@ -1438,7 +1441,7 @@ static void skin_fix_hole_no_good_verts(BMesh *bm, Frame *frame, BMFace *split_f
 
     /* Earlier edge split operations may have turned some quads
      * into higher-degree faces */
-    split_face = collapse_face_corners(bm, split_face, 4, vert_buf.data());
+    split_face = &collapse_face_corners(bm, split_face, 4, vert_buf.data());
   }
 
   /* `split_face` should now be a quad. */
@@ -1448,7 +1451,7 @@ static void skin_fix_hole_no_good_verts(BMesh *bm, Frame *frame, BMFace *split_f
   if (split_face->len != 4) {
     /* Reuse `vert_buf` for updating normals. */
     vert_buf.reinitialize(split_face->len);
-    BM_iter_as_array(bm,
+    BM_iter_as_array(&bm,
                      BM_FACES_OF_VERT,
                      split_face,
                      reinterpret_cast<void **>(vert_buf.data()),
@@ -1461,43 +1464,43 @@ static void skin_fix_hole_no_good_verts(BMesh *bm, Frame *frame, BMFace *split_f
   /* Get split face's verts */
   // BM_iter_as_array(bm, BM_VERTS_OF_FACE, split_face, (void **)verts, 4);
   BM_face_as_array_vert_quad(split_face, verts);
-  skin_choose_quad_bridge_order(verts, frame->verts, best_order);
+  skin_choose_quad_bridge_order(verts, frame.verts, best_order);
 
   /* Delete split face and merge */
-  BM_face_kill(bm, split_face);
-  BMO_op_init(bm, &op, (BMO_FLAG_DEFAULTS & ~BMO_FLAG_RESPECT_HIDE), "weld_verts");
+  BM_face_kill(bm, *split_face);
+  BMO_op_init(&bm, &op, (BMO_FLAG_DEFAULTS & ~BMO_FLAG_RESPECT_HIDE), "weld_verts");
   slot_targetmap = BMO_slot_get(op.slots_in, "targetmap");
   for (i = 0; i < 4; i++) {
-    BMO_slot_map_elem_insert(&op, slot_targetmap, verts[i], frame->verts[best_order[i]]);
+    BMO_slot_map_elem_insert(&op, slot_targetmap, verts[i], frame.verts[best_order[i]]);
   }
-  BMO_op_exec(bm, &op);
-  BMO_op_finish(bm, &op);
+  BMO_op_exec(bm, op);
+  BMO_op_finish(&bm, op);
 
-  vert_array_face_normal_update(frame->verts, 4);
+  vert_array_face_normal_update(frame.verts, 4);
 }
 
 /* If the frame has some vertices that are inside the hull (detached)
  * and some attached, duplicate the attached vertices and take the
  * whole frame off the hull. */
-static void skin_hole_detach_partially_attached_frame(BMesh *bm, Frame *frame)
+static void skin_hole_detach_partially_attached_frame(BMesh *bm, Frame &frame)
 {
   int i, attached[4], totattached = 0;
 
   /* Get/count attached frame corners */
   for (i = 0; i < 4; i++) {
-    if (!frame->inside_hull[i]) {
+    if (!frame.inside_hull[i]) {
       attached[totattached++] = i;
     }
   }
 
   /* Detach everything */
   for (i = 0; i < totattached; i++) {
-    BMVert **av = &frame->verts[attached[i]];
-    (*av) = BM_vert_create(bm, (*av)->co, *av, BM_CREATE_NOP);
+    BMVert **av = &frame.verts[attached[i]];
+    (*av) = &BM_vert_create(*bm, (*av)->co, *av, BM_CREATE_NOP);
   }
 }
 
-static void quad_from_tris(BMEdge *e, BMFace *adj[2], BMVert *ndx[4])
+static void quad_from_tris(const BMEdge *e, BMFace *adj[2], BMVert *ndx[4])
 {
   BMVert *tri[2][3];
   BMVert *opp = nullptr;
@@ -1535,7 +1538,7 @@ static void quad_from_tris(BMEdge *e, BMFace *adj[2], BMVert *ndx[4])
   }
 }
 
-static void add_quad_from_tris(SkinOutput *so, BMEdge *e, BMFace *adj[2])
+static void add_quad_from_tris(SkinOutput &so, const BMEdge *e, BMFace *adj[2])
 {
   BMVert *quad[4];
 
@@ -1544,21 +1547,21 @@ static void add_quad_from_tris(SkinOutput *so, BMEdge *e, BMFace *adj[2])
   add_poly(so, quad[0], quad[1], quad[2], quad[3]);
 }
 
-static void hull_merge_triangles(SkinOutput *so, const SkinModifierData *smd)
+static void hull_merge_triangles(SkinOutput &so, const SkinModifierData &smd)
 {
   BMIter iter;
   BMEdge *e;
   HeapSimple *heap;
   float score;
 
-  heap = BLI_heapsimple_new();
+  heap = &BLI_heapsimple_new();
 
   /* Edges may be tagged by earlier operations,
    * clear them as tagged edges are deleted, see: #165789. */
-  BM_mesh_elem_hflag_disable_all(so->bm, BM_EDGE | BM_FACE, BM_ELEM_TAG, false);
+  BM_mesh_elem_hflag_disable_all(so.bm, BM_EDGE | BM_FACE, BM_ELEM_TAG, false);
 
   /* Build heap */
-  BM_ITER_MESH (e, &iter, so->bm, BM_EDGES_OF_MESH) {
+  BM_ITER_MESH (e, &iter, so.bm, BM_EDGES_OF_MESH) {
     BMFace *adj[2];
 
     /* Only care if the edge is used by exactly two triangles */
@@ -1621,7 +1624,7 @@ static void hull_merge_triangles(SkinOutput *so, const SkinModifierData *smd)
 
   BLI_heapsimple_free(heap, nullptr);
 
-  BM_mesh_delete_hflag_tagged(so->bm, BM_ELEM_TAG, BM_EDGE | BM_FACE);
+  BM_mesh_delete_hflag_tagged(so.bm, BM_ELEM_TAG, BM_EDGE | BM_FACE);
 }
 
 static void skin_merge_close_frame_verts(SkinNode *skin_nodes,
@@ -1635,7 +1638,7 @@ static void skin_merge_close_frame_verts(SkinNode *skin_nodes,
   for (v = 0; v < verts_num; v++) {
     /* Only check branch nodes */
     if (!skin_nodes[v].totframe) {
-      hull_frames = collect_hull_frames(v, skin_nodes, emap, edges, &tothullframe);
+      hull_frames = collect_hull_frames(v, skin_nodes, emap, edges, tothullframe);
       merge_frame_corners(hull_frames, tothullframe);
       MEM_delete(hull_frames);
     }
@@ -1647,18 +1650,18 @@ static void skin_update_merged_vertices(SkinNode *skin_nodes, int verts_num)
   int v;
 
   for (v = 0; v < verts_num; v++) {
-    SkinNode *sn = &skin_nodes[v];
+    SkinNode &sn = skin_nodes[v];
     int i, j;
 
-    for (i = 0; i < sn->totframe; i++) {
-      Frame *f = &sn->frames[i];
+    for (i = 0; i < sn.totframe; i++) {
+      Frame &f = sn.frames[i];
 
       for (j = 0; j < 4; j++) {
-        if (f->merge[j].frame) {
+        if (f.merge[j].frame) {
           /* Merge chaining not allowed */
-          BLI_assert(!f->merge[j].frame->merge[f->merge[j].corner].frame);
+          BLI_assert(!f.merge[j].frame->merge[f.merge[j].corner].frame);
 
-          f->verts[j] = f->merge[j].frame->verts[f->merge[j].corner];
+          f.verts[j] = f.merge[j].frame->verts[f.merge[j].corner];
         }
       }
     }
@@ -1670,74 +1673,74 @@ static void skin_fix_hull_topology(BMesh *bm, SkinNode *skin_nodes, int verts_nu
   int v;
 
   for (v = 0; v < verts_num; v++) {
-    SkinNode *sn = &skin_nodes[v];
+    SkinNode &sn = skin_nodes[v];
     int j;
 
-    for (j = 0; j < sn->totframe; j++) {
-      Frame *f = &sn->frames[j];
+    for (j = 0; j < sn.totframe; j++) {
+      Frame &f = sn.frames[j];
 
-      if (f->detached) {
+      if (f.detached) {
         BMFace *target_face;
 
         skin_hole_detach_partially_attached_frame(bm, f);
 
         target_face = skin_hole_target_face(bm, f);
         if (target_face) {
-          skin_fix_hole_no_good_verts(bm, f, target_face);
+          skin_fix_hole_no_good_verts(*bm, f, target_face);
         }
       }
     }
   }
 }
 
-static void skin_output_end_nodes(SkinOutput *so, SkinNode *skin_nodes, int verts_num)
+static void skin_output_end_nodes(SkinOutput &so, SkinNode *skin_nodes, int verts_num)
 {
   int v;
 
   for (v = 0; v < verts_num; v++) {
-    SkinNode *sn = &skin_nodes[v];
+    SkinNode &sn = skin_nodes[v];
     /* Assuming here just two frames */
-    if (sn->flag & SEAM_FRAME) {
+    if (sn.flag & SEAM_FRAME) {
       BMVert *v_order[4];
       int i, order[4];
 
-      skin_choose_quad_bridge_order(sn->frames[0].verts, sn->frames[1].verts, order);
+      skin_choose_quad_bridge_order(sn.frames[0].verts, sn.frames[1].verts, order);
       for (i = 0; i < 4; i++) {
-        v_order[i] = sn->frames[1].verts[order[i]];
+        v_order[i] = sn.frames[1].verts[order[i]];
       }
-      connect_frames(so, sn->frames[0].verts, v_order);
+      connect_frames(so, sn.frames[0].verts, v_order);
     }
-    else if (sn->totframe == 2) {
-      connect_frames(so, sn->frames[0].verts, sn->frames[1].verts);
+    else if (sn.totframe == 2) {
+      connect_frames(so, sn.frames[0].verts, sn.frames[1].verts);
     }
 
-    if (sn->flag & CAP_START) {
-      if (sn->flag & FLIP_NORMAL) {
+    if (sn.flag & CAP_START) {
+      if (sn.flag & FLIP_NORMAL) {
         add_poly(so,
-                 sn->frames[0].verts[0],
-                 sn->frames[0].verts[1],
-                 sn->frames[0].verts[2],
-                 sn->frames[0].verts[3]);
+                 sn.frames[0].verts[0],
+                 sn.frames[0].verts[1],
+                 sn.frames[0].verts[2],
+                 sn.frames[0].verts[3]);
       }
       else {
         add_poly(so,
-                 sn->frames[0].verts[3],
-                 sn->frames[0].verts[2],
-                 sn->frames[0].verts[1],
-                 sn->frames[0].verts[0]);
+                 sn.frames[0].verts[3],
+                 sn.frames[0].verts[2],
+                 sn.frames[0].verts[1],
+                 sn.frames[0].verts[0]);
       }
     }
-    if (sn->flag & CAP_END) {
+    if (sn.flag & CAP_END) {
       add_poly(so,
-               sn->frames[1].verts[0],
-               sn->frames[1].verts[1],
-               sn->frames[1].verts[2],
-               sn->frames[1].verts[3]);
+               sn.frames[1].verts[0],
+               sn.frames[1].verts[1],
+               sn.frames[1].verts[2],
+               sn.frames[1].verts[3]);
     }
   }
 }
 
-static void skin_output_connections(SkinOutput *so, SkinNode *skin_nodes, const Span<int2> edges)
+static void skin_output_connections(SkinOutput &so, SkinNode *skin_nodes, const Span<int2> edges)
 {
   for (const int e : edges.index_range()) {
     SkinNode *a, *b;
@@ -1773,13 +1776,13 @@ static void skin_output_connections(SkinOutput *so, SkinNode *skin_nodes, const 
 static void skin_smooth_hulls(BMesh *bm,
                               SkinNode *skin_nodes,
                               int verts_num,
-                              const SkinModifierData *smd)
+                              const SkinModifierData &smd)
 {
   BMIter iter, eiter;
   BMVert *v;
   int i, j, k, skey;
 
-  if (smd->branch_smoothing == 0) {
+  if (smd.branch_smoothing == 0) {
     return;
   }
 
@@ -1787,20 +1790,20 @@ static void skin_smooth_hulls(BMesh *bm,
   BM_mesh_elem_hflag_disable_all(bm, BM_VERT, BM_ELEM_TAG, false);
   for (i = 0; i < verts_num; i++) {
     for (j = 0; j < skin_nodes[i].totframe; j++) {
-      Frame *frame = &skin_nodes[i].frames[j];
+      Frame &frame = skin_nodes[i].frames[j];
 
       for (k = 0; k < 4; k++) {
-        BM_elem_flag_enable(frame->verts[k], BM_ELEM_TAG);
+        BM_elem_flag_enable(frame.verts[k], BM_ELEM_TAG);
       }
     }
   }
 
   /* Add temporary shape-key layer to store original coordinates. */
-  BM_data_layer_add(bm, &bm->vdata, CD_SHAPEKEY);
-  skey = CustomData_number_of_layers(&bm->vdata, CD_SHAPEKEY) - 1;
+  BM_data_layer_add(*bm, bm->vdata, CD_SHAPEKEY);
+  skey = CustomData_number_of_layers(bm->vdata, CD_SHAPEKEY) - 1;
   BM_ITER_MESH (v, &iter, bm, BM_VERTS_OF_MESH) {
     copy_v3_v3(
-        static_cast<float *>(CustomData_bmesh_get_n(&bm->vdata, v->head.data, CD_SHAPEKEY, skey)),
+        static_cast<float *>(CustomData_bmesh_get_n(bm->vdata, v->head.data, CD_SHAPEKEY, skey)),
         v->co);
   }
 
@@ -1810,7 +1813,7 @@ static void skin_smooth_hulls(BMesh *bm,
   BM_ITER_MESH (v, &iter, bm, BM_VERTS_OF_MESH) {
     BMEdge *e;
     float avg[3];
-    float weight = smd->branch_smoothing;
+    float weight = smd.branch_smoothing;
     int totv = 1;
 
     if (BM_elem_flag_test(v, BM_ELEM_TAG)) {
@@ -1819,11 +1822,11 @@ static void skin_smooth_hulls(BMesh *bm,
 
     copy_v3_v3(avg, v->co);
     BM_ITER_ELEM (e, &eiter, v, BM_EDGES_OF_VERT) {
-      BMVert *other = BM_edge_other_vert(e, v);
+      BMVert &other = *BM_edge_other_vert(e, v);
 
       add_v3_v3(avg,
                 static_cast<float *>(
-                    CustomData_bmesh_get_n(&bm->vdata, other->head.data, CD_SHAPEKEY, skey)));
+                    CustomData_bmesh_get_n(bm->vdata, other.head.data, CD_SHAPEKEY, skey)));
       totv++;
     }
 
@@ -1834,7 +1837,7 @@ static void skin_smooth_hulls(BMesh *bm,
   }
 
   /* Done with original coordinates */
-  BM_data_layer_free_n(bm, &bm->vdata, CD_SHAPEKEY, skey);
+  BM_data_layer_free_n(*bm, bm->vdata, CD_SHAPEKEY, skey);
 
   BMFace *f;
   BM_ITER_MESH (f, &iter, bm, BM_FACES_OF_MESH) {
@@ -1843,7 +1846,7 @@ static void skin_smooth_hulls(BMesh *bm,
 }
 
 /* Returns true if all hulls are successfully built, false otherwise */
-static bool skin_output_branch_hulls(SkinOutput *so,
+static bool skin_output_branch_hulls(SkinOutput &so,
                                      SkinNode *skin_nodes,
                                      int verts_num,
                                      GroupedSpan<int> emap,
@@ -1853,14 +1856,14 @@ static bool skin_output_branch_hulls(SkinOutput *so,
   int v;
 
   for (v = 0; v < verts_num; v++) {
-    SkinNode *sn = &skin_nodes[v];
+    const SkinNode &sn = skin_nodes[v];
 
     /* Branch node hulls */
-    if (!sn->totframe) {
+    if (!sn.totframe) {
       Frame **hull_frames;
       int tothullframe;
 
-      hull_frames = collect_hull_frames(v, skin_nodes, emap, edges, &tothullframe);
+      hull_frames = collect_hull_frames(v, skin_nodes, emap, edges, tothullframe);
       if (!build_hull(so, hull_frames, tothullframe)) {
         result = false;
       }
@@ -1883,25 +1886,25 @@ static BMesh *build_skin(SkinNode *skin_nodes,
                          GroupedSpan<int> emap,
                          const Span<int2> edges,
                          const MDeformVert *input_dvert,
-                         SkinModifierData *smd,
-                         eSkinErrorFlag *r_error)
+                         SkinModifierData &smd,
+                         eSkinErrorFlag &r_error)
 {
   SkinOutput so;
   int v;
 
-  so.smd = smd;
+  so.smd = &smd;
   BMeshCreateParams create_params{};
   create_params.use_toolflags = true;
-  so.bm = BM_mesh_create(&bm_mesh_allocsize_default, &create_params);
+  so.bm = &BM_mesh_create(bm_mesh_allocsize_default, create_params);
   so.mat_nr = 0;
 
   /* BMESH_TODO: bumping up the stack level (see MOD_array.cc) */
-  BM_mesh_elem_toolflags_ensure(so.bm);
-  BMO_push(so.bm, nullptr);
+  BM_mesh_elem_toolflags_ensure(*so.bm);
+  BMO_push(*so.bm, nullptr);
   bmesh_edit_begin(so.bm, BMOpTypeFlag(0));
 
   if (input_dvert) {
-    BM_data_layer_add(so.bm, &so.bm->vdata, CD_MDEFORMVERT);
+    BM_data_layer_add(*so.bm, so.bm->vdata, CD_MDEFORMVERT);
   }
 
   /* Check for mergeable frame corners around hulls before
@@ -1911,20 +1914,20 @@ static BMesh *build_skin(SkinNode *skin_nodes,
   /* Write out all frame vertices to the mesh */
   for (v = 0; v < verts_num; v++) {
     if (skin_nodes[v].totframe) {
-      output_frames(so.bm, &skin_nodes[v], input_dvert ? &input_dvert[v] : nullptr);
+      output_frames(so.bm, skin_nodes[v], input_dvert ? &input_dvert[v] : nullptr);
     }
   }
 
   /* Update vertex pointers for merged frame corners */
   skin_update_merged_vertices(skin_nodes, verts_num);
 
-  if (!skin_output_branch_hulls(&so, skin_nodes, verts_num, emap, edges)) {
-    *r_error |= SKIN_ERROR_HULL;
+  if (!skin_output_branch_hulls(so, skin_nodes, verts_num, emap, edges)) {
+    r_error |= SKIN_ERROR_HULL;
   }
 
   /* Merge triangles here in the hope of providing better target
    * faces for skin_fix_hull_topology() to connect to */
-  hull_merge_triangles(&so, smd);
+  hull_merge_triangles(so, smd);
 
   /* Using convex hulls may not generate a nice manifold mesh. Two
    * problems can occur: an input frame's edges may be inside the
@@ -1940,21 +1943,21 @@ static BMesh *build_skin(SkinNode *skin_nodes,
 
   skin_smooth_hulls(so.bm, skin_nodes, verts_num, smd);
 
-  skin_output_end_nodes(&so, skin_nodes, verts_num);
-  skin_output_connections(&so, skin_nodes, edges);
-  hull_merge_triangles(&so, smd);
+  skin_output_end_nodes(so, skin_nodes, verts_num);
+  skin_output_connections(so, skin_nodes, edges);
+  hull_merge_triangles(so, smd);
 
   bmesh_edit_end(so.bm, BMOpTypeFlag(0));
-  BMO_pop(so.bm);
+  BMO_pop(*so.bm);
 
   return so.bm;
 }
 
-static void skin_set_orig_indices(Mesh *mesh)
+static void skin_set_orig_indices(Mesh &mesh)
 {
   int *orig = static_cast<int *>(
-      CustomData_add_layer(&mesh->face_data, CD_ORIGINDEX, CD_CONSTRUCT, mesh->faces_num));
-  std::fill_n(orig, mesh->faces_num, ORIGINDEX_NONE);
+      CustomData_add_layer(mesh.face_data, CD_ORIGINDEX, CD_CONSTRUCT, mesh.faces_num));
+  std::fill_n(orig, mesh.faces_num, ORIGINDEX_NONE);
 }
 
 /*
@@ -1963,7 +1966,7 @@ static void skin_set_orig_indices(Mesh *mesh)
  * 2) Generate node frames
  * 3) Output vertices and polygons from frames, connections, and hulls
  */
-static Mesh *base_skin(Mesh *origmesh, SkinModifierData *smd, eSkinErrorFlag *r_error)
+static Mesh *base_skin(const Mesh &origmesh, SkinModifierData &smd, eSkinErrorFlag &r_error)
 {
   Mesh *result;
   BMesh *bm;
@@ -1971,23 +1974,23 @@ static Mesh *base_skin(Mesh *origmesh, SkinModifierData *smd, eSkinErrorFlag *r_
   SkinNode *skin_nodes;
   bool has_valid_root = false;
 
-  const bke::AttributeAccessor attributes = origmesh->attributes();
+  const bke::AttributeAccessor attributes = origmesh.attributes();
   const VArray<float2> radius = *attributes.lookup_or_default<float2>(
       "skin_modifier_radius", bke::AttrDomain::Point, float2(0.25f));
   const VArray<bool> is_root = *attributes.lookup_or_default<bool>(
       "skin_modifier_root", bke::AttrDomain::Point, false);
 
-  const Span<float3> vert_positions = origmesh->vert_positions();
-  const Span<int2> edges = origmesh->edges();
-  const MDeformVert *dvert = origmesh->deform_verts().data();
-  const int verts_num = origmesh->verts_num;
+  const Span<float3> vert_positions = origmesh.vert_positions();
+  const Span<int2> edges = origmesh.edges();
+  const MDeformVert *dvert = origmesh.deform_verts().data();
+  const int verts_num = origmesh.verts_num;
 
   Array<int> vert_to_edge_offsets;
   Array<int> vert_to_edge_indices;
   const GroupedSpan<int> vert_to_edge = bke::mesh::build_vert_to_edge_map(
       edges, verts_num, vert_to_edge_offsets, vert_to_edge_indices);
 
-  emat = build_edge_mats(is_root, vert_positions, verts_num, edges, vert_to_edge, &has_valid_root);
+  emat = build_edge_mats(is_root, vert_positions, verts_num, edges, vert_to_edge, has_valid_root);
   skin_nodes = build_frames(vert_positions, verts_num, radius, vert_to_edge, emat);
   MEM_delete(emat);
   emat = nullptr;
@@ -1997,22 +2000,22 @@ static Mesh *base_skin(Mesh *origmesh, SkinModifierData *smd, eSkinErrorFlag *r_
   MEM_delete(skin_nodes);
 
   if (!has_valid_root) {
-    *r_error |= SKIN_ERROR_NO_VALID_ROOT;
+    r_error |= SKIN_ERROR_NO_VALID_ROOT;
   }
 
   if (!bm) {
     return nullptr;
   }
 
-  result = BKE_mesh_from_bmesh_for_eval_nomain(bm, nullptr, origmesh);
-  BM_mesh_free(bm);
+  result = &BKE_mesh_from_bmesh_for_eval_nomain(*bm, nullptr, origmesh);
+  BM_mesh_free(*bm);
 
-  skin_set_orig_indices(result);
+  skin_set_orig_indices(*result);
 
   return result;
 }
 
-static Mesh *final_skin(SkinModifierData *smd, Mesh *mesh, eSkinErrorFlag *r_error)
+static Mesh *final_skin(SkinModifierData *smd, Mesh *mesh, eSkinErrorFlag &r_error)
 {
   Mesh *result;
 
@@ -2021,8 +2024,8 @@ static Mesh *final_skin(SkinModifierData *smd, Mesh *mesh, eSkinErrorFlag *r_err
     return mesh;
   }
 
-  mesh = subdivide_base(mesh);
-  result = base_skin(mesh, smd, r_error);
+  mesh = &subdivide_base(*mesh);
+  result = base_skin(*mesh, *smd, r_error);
 
   BKE_id_free(nullptr, mesh);
   return result;
@@ -2046,18 +2049,18 @@ static void init_data(ModifierData *md)
 static Mesh *modify_mesh(ModifierData *md, const ModifierEvalContext *ctx, Mesh *mesh)
 {
   eSkinErrorFlag error = eSkinErrorFlag(0);
-  Mesh *result = final_skin(reinterpret_cast<SkinModifierData *>(md), mesh, &error);
+  Mesh *result = final_skin(reinterpret_cast<SkinModifierData *>(md), mesh, error);
 
   if (error & SKIN_ERROR_NO_VALID_ROOT) {
     error &= ~SKIN_ERROR_NO_VALID_ROOT;
     BKE_modifier_set_error(
         ctx->object,
-        md,
+        *md,
         "No valid root vertex found (you need one per mesh island you want to skin)");
   }
   if (error & SKIN_ERROR_HULL) {
     error &= ~SKIN_ERROR_HULL;
-    BKE_modifier_set_error(ctx->object, md, "Hull error");
+    BKE_modifier_set_error(ctx->object, *md, "Hull error");
   }
   BLI_assert(error == 0);
 
@@ -2067,9 +2070,9 @@ static Mesh *modify_mesh(ModifierData *md, const ModifierEvalContext *ctx, Mesh 
   return result;
 }
 
-static void required_data_mask(ModifierData * /*md*/, CustomData_MeshMasks *r_cddata_masks)
+static void required_data_mask(ModifierData * /*md*/, CustomData_MeshMasks &r_cddata_masks)
 {
-  r_cddata_masks->vmask |= CD_MASK_MDEFORMVERT;
+  r_cddata_masks.vmask |= CD_MASK_MDEFORMVERT;
 }
 
 static void panel_draw(const bContext * /*C*/, Panel *panel)
@@ -2078,20 +2081,20 @@ static void panel_draw(const bContext * /*C*/, Panel *panel)
   const ui::eUI_Item_Flag toggles_flag = ui::ITEM_R_TOGGLE | ui::ITEM_R_FORCE_BLANK_DECORATE;
 
   PointerRNA ob_ptr;
-  PointerRNA *ptr = modifier_panel_get_property_pointers(panel, &ob_ptr);
+  PointerRNA &ptr = modifier_panel_get_property_pointers(*panel, &ob_ptr);
 
   PointerRNA op_ptr;
 
   layout.use_property_split_set(true);
 
-  layout.prop(ptr, "branch_smoothing", UI_ITEM_NONE, std::nullopt, ICON_NONE);
+  layout.prop(&ptr, "branch_smoothing", UI_ITEM_NONE, std::nullopt, ICON_NONE);
 
   ui::Layout *row = &layout.row(true, IFACE_("Symmetry"));
-  row->prop(ptr, "use_x_symmetry", toggles_flag, std::nullopt, ICON_NONE);
-  row->prop(ptr, "use_y_symmetry", toggles_flag, std::nullopt, ICON_NONE);
-  row->prop(ptr, "use_z_symmetry", toggles_flag, std::nullopt, ICON_NONE);
+  row->prop(&ptr, "use_x_symmetry", toggles_flag, std::nullopt, ICON_NONE);
+  row->prop(&ptr, "use_y_symmetry", toggles_flag, std::nullopt, ICON_NONE);
+  row->prop(&ptr, "use_z_symmetry", toggles_flag, std::nullopt, ICON_NONE);
 
-  layout.prop(ptr, "use_smooth_shade", UI_ITEM_NONE, std::nullopt, ICON_NONE);
+  layout.prop(&ptr, "use_smooth_shade", UI_ITEM_NONE, std::nullopt, ICON_NONE);
 
   row = &layout.row(false);
   row->op("OBJECT_OT_skin_armature_create", IFACE_("Create Armature"), ICON_NONE);
@@ -2117,7 +2120,7 @@ static void panel_draw(const bContext * /*C*/, Panel *panel)
   modifier_error_message_draw(layout, ptr);
 }
 
-static void panel_register(ARegionType *region_type)
+static void panel_register(ARegionType &region_type)
 {
   modifier_panel_register(region_type, eModifierType_Skin, panel_draw);
 }

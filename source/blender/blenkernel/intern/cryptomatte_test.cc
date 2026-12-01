@@ -135,26 +135,26 @@ static void validate_cryptomatte_session_from_stamp_data(void * /*data*/,
 TEST_F(CryptomatteTest, session_from_stamp_data)
 {
   /* Create CryptomatteSession from stamp data. */
-  RenderResult *render_result = MEM_new<RenderResult>(__func__);
+  RenderResult &render_result = *MEM_new<RenderResult>(__func__);
   BKE_render_result_stamp_data(render_result, "cryptomatte/qwerty/name", "layer1");
   BKE_render_result_stamp_data(
       render_result, "cryptomatte/qwerty/manifest", R"({"Object":"12345678"})");
   BKE_render_result_stamp_data(render_result, "cryptomatte/uiop/name", "layer2");
   BKE_render_result_stamp_data(
       render_result, "cryptomatte/uiop/manifest", R"({"Object2":"87654321"})");
-  CryptomatteSessionPtr session(BKE_cryptomatte_init_from_render_result(render_result));
+  CryptomatteSessionPtr session(&BKE_cryptomatte_init_from_render_result(render_result));
   EXPECT_NE(session.get(), nullptr);
-  RE_FreeRenderResult(render_result);
+  RE_FreeRenderResult(&render_result);
 
   /* Create StampData from CryptomatteSession. */
-  RenderResult *render_result2 = MEM_new<RenderResult>(__func__);
-  BKE_cryptomatte_store_metadata(session.get(), render_result2);
+  RenderResult &render_result2 = *MEM_new<RenderResult>(__func__);
+  BKE_cryptomatte_store_metadata(*session.get(), &render_result2);
 
   /* Validate StampData. */
   BKE_stamp_info_callback(
-      nullptr, render_result2->stamp_data, validate_cryptomatte_session_from_stamp_data, false);
+      nullptr, render_result2.stamp_data, validate_cryptomatte_session_from_stamp_data, false);
 
-  RE_FreeRenderResult(render_result2);
+  RE_FreeRenderResult(&render_result2);
 }
 
 /**

@@ -33,12 +33,12 @@ class ActionTest : public bke::BlenderGTestBase {};
 
 TEST_F(ActionTest, low_level_initialisation)
 {
-  bAction *action = BKE_id_new_nomain<bAction>("NewAction");
+  bAction &action = *BKE_id_new_nomain<bAction>("NewAction");
 
-  EXPECT_NE(action->last_slot_handle, 0)
+  EXPECT_NE(action.last_slot_handle, 0)
       << "bAction::last_slot_handle should not be initialised to 0";
 
-  BKE_id_free(nullptr, action);
+  BKE_id_free(nullptr, &action);
 }
 
 class ActionLayersTest : public bke::BlenderGTestBase {
@@ -51,7 +51,7 @@ class ActionLayersTest : public bke::BlenderGTestBase {
 
   void SetUp() override
   {
-    bmain = BKE_main_new();
+    bmain = &BKE_main_new();
     action = BKE_id_new<Action>(bmain, "ACÄnimåtië");
     cube = BKE_object_add_only_object(bmain, OB_EMPTY, "Küüübus");
     suzanne = BKE_object_add_only_object(bmain, OB_EMPTY, "OBSuzanne");
@@ -68,7 +68,7 @@ TEST_F(ActionLayersTest, add_layer)
 {
   Layer &layer = action->layer_add("layer name");
 
-  EXPECT_EQ(action->layer(0), &layer);
+  EXPECT_EQ(&action->layer(0), &layer);
   EXPECT_EQ("layer name", std::string(layer.name));
   EXPECT_EQ(1.0f, layer.influence) << "Expected DNA defaults to be used.";
   EXPECT_EQ(0, action->layer_active_index)
@@ -103,21 +103,21 @@ TEST_F(ActionLayersTest, remove_layer)
   layer2.strip_add(*action, Strip::Type::Keyframe);
 
   { /* Test removing a layer that is not owned. */
-    Action *other_anim = BKE_id_new<Action>(bmain, "ACOtherAnim");
-    Layer &other_layer = other_anim->layer_add("Another Layer");
+    Action &other_anim = *BKE_id_new<Action>(bmain, "ACOtherAnim");
+    Layer &other_layer = other_anim.layer_add("Another Layer");
     EXPECT_FALSE(action->layer_remove(other_layer))
         << "Removing a layer not owned by the Action should be gracefully rejected";
-    BKE_id_free(bmain, &other_anim->id);
+    BKE_id_free(bmain, &other_anim.id);
   }
 
   EXPECT_TRUE(action->layer_remove(layer1));
   EXPECT_EQ(2, action->layers().size());
-  EXPECT_STREQ(layer0.name, action->layer(0)->name);
-  EXPECT_STREQ(layer2.name, action->layer(1)->name);
+  EXPECT_STREQ(layer0.name, action->layer(0).name);
+  EXPECT_STREQ(layer2.name, action->layer(1).name);
 
   EXPECT_TRUE(action->layer_remove(layer2));
   EXPECT_EQ(1, action->layers().size());
-  EXPECT_STREQ(layer0.name, action->layer(0)->name);
+  EXPECT_STREQ(layer0.name, action->layer(0).name);
 
   EXPECT_TRUE(action->layer_remove(layer0));
   EXPECT_EQ(0, action->layers().size());
@@ -129,7 +129,7 @@ TEST_F(ActionLayersTest, add_strip)
 
   Strip &strip = layer.strip_add(*action, Strip::Type::Keyframe);
   ASSERT_EQ(1, layer.strips().size());
-  EXPECT_EQ(&strip, layer.strip(0));
+  EXPECT_EQ(&strip, &layer.strip(0));
 
   constexpr float inf = std::numeric_limits<float>::infinity();
   EXPECT_EQ(-inf, strip.frame_start) << "Expected strip to be infinite.";
@@ -138,7 +138,7 @@ TEST_F(ActionLayersTest, add_strip)
 
   Strip &another_strip = layer.strip_add(*action, Strip::Type::Keyframe);
   ASSERT_EQ(2, layer.strips().size());
-  EXPECT_EQ(&another_strip, layer.strip(1));
+  EXPECT_EQ(&another_strip, &layer.strip(1));
 
   EXPECT_EQ(-inf, another_strip.frame_start) << "Expected strip to be infinite.";
   EXPECT_EQ(inf, another_strip.frame_end) << "Expected strip to be infinite.";
@@ -146,7 +146,7 @@ TEST_F(ActionLayersTest, add_strip)
 
   /* Add some keys to check that also the strip data is freed correctly. */
   const KeyframeSettings settings = get_keyframe_settings(false);
-  Slot &slot = action->slot_add();
+  const Slot &slot = action->slot_add();
   strip.data<StripKeyframeData>(*action).keyframe_insert(
       bmain, slot, {"location", 0}, {1.0f, 47.0f}, settings);
   another_strip.data<StripKeyframeData>(*action).keyframe_insert(
@@ -167,7 +167,7 @@ TEST_F(ActionLayersTest, remove_strip)
 
   /* Add some keys to check that also the strip data is freed correctly. */
   const KeyframeSettings settings = get_keyframe_settings(false);
-  Slot &slot = action->slot_add();
+  const Slot &slot = action->slot_add();
   strip_data0.keyframe_insert(bmain, slot, {"location", 0}, {1.0f, 47.0f}, settings);
   strip_data1.keyframe_insert(bmain, slot, {"location", 0}, {1.0f, 48.0f}, settings);
   strip_data2.keyframe_insert(bmain, slot, {"location", 0}, {1.0f, 49.0f}, settings);
@@ -182,9 +182,9 @@ TEST_F(ActionLayersTest, remove_strip)
   EXPECT_TRUE(layer.strip_remove(*action, strip1));
   EXPECT_EQ(3, action->strip_keyframe_data().size());
   EXPECT_EQ(3, layer.strips().size());
-  EXPECT_EQ(&strip0, layer.strip(0));
-  EXPECT_EQ(&strip2, layer.strip(1));
-  EXPECT_EQ(&strip3, layer.strip(2));
+  EXPECT_EQ(&strip0, &layer.strip(0));
+  EXPECT_EQ(&strip2, &layer.strip(1));
+  EXPECT_EQ(&strip3, &layer.strip(2));
   EXPECT_EQ(0, strip0.data_index);
   EXPECT_EQ(2, strip2.data_index);
   EXPECT_EQ(1, strip3.data_index); /* Swapped in when removing strip 1's data. */
@@ -195,8 +195,8 @@ TEST_F(ActionLayersTest, remove_strip)
   EXPECT_TRUE(layer.strip_remove(*action, strip2));
   EXPECT_EQ(2, action->strip_keyframe_data().size());
   EXPECT_EQ(2, layer.strips().size());
-  EXPECT_EQ(&strip0, layer.strip(0));
-  EXPECT_EQ(&strip3, layer.strip(1));
+  EXPECT_EQ(&strip0, &layer.strip(0));
+  EXPECT_EQ(&strip3, &layer.strip(1));
   EXPECT_EQ(0, strip0.data_index);
   EXPECT_EQ(1, strip3.data_index);
   EXPECT_EQ(&strip_data0, &strip0.data<StripKeyframeData>(*action));
@@ -205,7 +205,7 @@ TEST_F(ActionLayersTest, remove_strip)
   EXPECT_TRUE(layer.strip_remove(*action, strip3));
   EXPECT_EQ(1, action->strip_keyframe_data().size());
   EXPECT_EQ(1, layer.strips().size());
-  EXPECT_EQ(&strip0, layer.strip(0));
+  EXPECT_EQ(&strip0, &layer.strip(0));
   EXPECT_EQ(0, strip0.data_index);
   EXPECT_EQ(&strip_data0, &strip0.data<StripKeyframeData>(*action));
 
@@ -241,7 +241,7 @@ TEST_F(ActionLayersTest, remove_strip_instances)
 
   /* Add some keys to check that also the strip data is freed correctly. */
   const KeyframeSettings settings = get_keyframe_settings(false);
-  Slot &slot = action->slot_add();
+  const Slot &slot = action->slot_add();
   strip_data_0_1.keyframe_insert(bmain, slot, {"location", 0}, {1.0f, 47.0f}, settings);
   strip_data_2.keyframe_insert(bmain, slot, {"location", 0}, {1.0f, 48.0f}, settings);
 
@@ -255,8 +255,8 @@ TEST_F(ActionLayersTest, remove_strip_instances)
   EXPECT_TRUE(layer.strip_remove(*action, strip1));
   EXPECT_EQ(3, action->strip_keyframe_data().size());
   EXPECT_EQ(2, layer.strips().size());
-  EXPECT_EQ(&strip0, layer.strip(0));
-  EXPECT_EQ(&strip2, layer.strip(1));
+  EXPECT_EQ(&strip0, &layer.strip(0));
+  EXPECT_EQ(&strip2, &layer.strip(1));
   EXPECT_EQ(1, strip0.data_index);
   EXPECT_EQ(2, strip2.data_index);
   EXPECT_EQ(&strip_data_0_1, &strip0.data<StripKeyframeData>(*action));
@@ -266,7 +266,7 @@ TEST_F(ActionLayersTest, remove_strip_instances)
   EXPECT_TRUE(layer.strip_remove(*action, strip0));
   EXPECT_EQ(2, action->strip_keyframe_data().size());
   EXPECT_EQ(1, layer.strips().size());
-  EXPECT_EQ(&strip2, layer.strip(0));
+  EXPECT_EQ(&strip2, &layer.strip(0));
   EXPECT_EQ(1, strip2.data_index);
   EXPECT_EQ(&strip_data_2, &strip2.data<StripKeyframeData>(*action));
 }
@@ -294,8 +294,8 @@ TEST_F(ActionLayersTest, add_slot)
   { /* Creating a Slot for a specific ID that already had a slot assigned before should name it
      * after that previous slot. This should also ensure that the first two characters are actually
      * correct for the ID type. */
-    AnimData *adt = BKE_animdata_ensure_id(&cube->id);
-    STRNCPY_UTF8(adt->last_slot_identifier, "$$Kübuš 😹");
+    AnimData &adt = *BKE_animdata_ensure_id(&cube->id);
+    STRNCPY_UTF8(adt.last_slot_identifier, "$$Kübuš 😹");
     Slot &slot = action->slot_add_for_id(cube->id);
     EXPECT_EQ(DNA_DEFAULT_ACTION_LAST_SLOT_HANDLE + 3, action->last_slot_handle);
     EXPECT_EQ(DNA_DEFAULT_ACTION_LAST_SLOT_HANDLE + 3, slot.handle);
@@ -362,7 +362,7 @@ TEST_F(ActionLayersTest, slot_remove)
 
     /* Create an F-Curve in a Channelbag for the slot. */
     action->layer_keystrip_ensure();
-    StripKeyframeData &strip_data = action->layer(0)->strip(0)->data<StripKeyframeData>(*action);
+    StripKeyframeData &strip_data = action->layer(0).strip(0).data<StripKeyframeData>(*action);
     Channelbag &channelbag = strip_data.channelbag_for_slot_ensure(slot);
     channelbag.fcurve_create_unique(bmain, {"location", 1});
 
@@ -391,7 +391,7 @@ TEST_F(ActionLayersTest, slot_remove)
 
     /* Create a Channel-bag for each slot. */
     action->layer_keystrip_ensure();
-    StripKeyframeData &strip_data = action->layer(0)->strip(0)->data<StripKeyframeData>(*action);
+    StripKeyframeData &strip_data = action->layer(0).strip(0).data<StripKeyframeData>(*action);
     strip_data.channelbag_for_slot_ensure(slot1);
     strip_data.channelbag_for_slot_ensure(slot2);
     strip_data.channelbag_for_slot_ensure(slot3);
@@ -425,7 +425,7 @@ TEST_F(ActionLayersTest, slot_remove)
 
   { /* Creating a slot after removing one should not reuse its handle. */
     action->last_slot_handle = 3; /* To create independence between sub-tests. */
-    Slot &slot1 = action->slot_add();
+    const Slot &slot1 = action->slot_add();
     ASSERT_EQ(4, slot1.handle);
     ASSERT_EQ(4, action->last_slot_handle);
     ASSERT_TRUE(action->slot_remove(slot1));
@@ -451,79 +451,79 @@ TEST_F(ActionLayersTest, slot_move_to_index)
   const slot_handle_t handle_cube = slot_cube.handle;
   const slot_handle_t handle_suzanne = slot_suzanne.handle;
 
-  ASSERT_EQ(action->slot(0)->handle, handle_a);
-  ASSERT_EQ(action->slot(0)->idtype_string(), "ME");
-  ASSERT_EQ(action->slot(1)->handle, handle_b);
-  ASSERT_EQ(action->slot(1)->idtype_string(), "CA");
-  ASSERT_EQ(action->slot(2)->handle, handle_cube);
-  ASSERT_EQ(action->slot(2)->idtype_string(), "OB");
-  ASSERT_EQ(action->slot(2)->users(*bmain)[0], &cube->id);
-  ASSERT_EQ(action->slot(3)->handle, handle_suzanne);
-  ASSERT_EQ(action->slot(3)->idtype_string(), "OB");
-  ASSERT_EQ(action->slot(3)->users(*bmain)[0], &suzanne->id);
+  ASSERT_EQ(action->slot(0).handle, handle_a);
+  ASSERT_EQ(action->slot(0).idtype_string(), "ME");
+  ASSERT_EQ(action->slot(1).handle, handle_b);
+  ASSERT_EQ(action->slot(1).idtype_string(), "CA");
+  ASSERT_EQ(action->slot(2).handle, handle_cube);
+  ASSERT_EQ(action->slot(2).idtype_string(), "OB");
+  ASSERT_EQ(action->slot(2).users(*bmain)[0], &cube->id);
+  ASSERT_EQ(action->slot(3).handle, handle_suzanne);
+  ASSERT_EQ(action->slot(3).idtype_string(), "OB");
+  ASSERT_EQ(action->slot(3).users(*bmain)[0], &suzanne->id);
 
   /* First "move" a slot to its own location, which should do nothing. */
   action->slot_move_to_index(slot_b, 1);
-  EXPECT_EQ(action->slot(0)->handle, handle_a);
-  EXPECT_EQ(action->slot(0)->idtype_string(), "ME");
-  EXPECT_EQ(action->slot(1)->handle, handle_b);
-  EXPECT_EQ(action->slot(1)->idtype_string(), "CA");
-  EXPECT_EQ(action->slot(2)->handle, handle_cube);
-  EXPECT_EQ(action->slot(2)->idtype_string(), "OB");
-  EXPECT_EQ(action->slot(2)->users(*bmain)[0], &cube->id);
-  EXPECT_EQ(action->slot(3)->handle, handle_suzanne);
-  EXPECT_EQ(action->slot(3)->idtype_string(), "OB");
-  EXPECT_EQ(action->slot(3)->users(*bmain)[0], &suzanne->id);
+  EXPECT_EQ(action->slot(0).handle, handle_a);
+  EXPECT_EQ(action->slot(0).idtype_string(), "ME");
+  EXPECT_EQ(action->slot(1).handle, handle_b);
+  EXPECT_EQ(action->slot(1).idtype_string(), "CA");
+  EXPECT_EQ(action->slot(2).handle, handle_cube);
+  EXPECT_EQ(action->slot(2).idtype_string(), "OB");
+  EXPECT_EQ(action->slot(2).users(*bmain)[0], &cube->id);
+  EXPECT_EQ(action->slot(3).handle, handle_suzanne);
+  EXPECT_EQ(action->slot(3).idtype_string(), "OB");
+  EXPECT_EQ(action->slot(3).users(*bmain)[0], &suzanne->id);
 
   /* Then move slots around in various ways. */
 
   action->slot_move_to_index(slot_a, 2);
-  EXPECT_EQ(action->slot(0)->handle, handle_b);
-  EXPECT_EQ(action->slot(0)->idtype_string(), "CA");
-  EXPECT_EQ(action->slot(1)->handle, handle_cube);
-  EXPECT_EQ(action->slot(1)->idtype_string(), "OB");
-  EXPECT_EQ(action->slot(1)->users(*bmain)[0], &cube->id);
-  EXPECT_EQ(action->slot(2)->handle, handle_a);
-  EXPECT_EQ(action->slot(2)->idtype_string(), "ME");
-  EXPECT_EQ(action->slot(3)->handle, handle_suzanne);
-  EXPECT_EQ(action->slot(3)->idtype_string(), "OB");
-  EXPECT_EQ(action->slot(3)->users(*bmain)[0], &suzanne->id);
+  EXPECT_EQ(action->slot(0).handle, handle_b);
+  EXPECT_EQ(action->slot(0).idtype_string(), "CA");
+  EXPECT_EQ(action->slot(1).handle, handle_cube);
+  EXPECT_EQ(action->slot(1).idtype_string(), "OB");
+  EXPECT_EQ(action->slot(1).users(*bmain)[0], &cube->id);
+  EXPECT_EQ(action->slot(2).handle, handle_a);
+  EXPECT_EQ(action->slot(2).idtype_string(), "ME");
+  EXPECT_EQ(action->slot(3).handle, handle_suzanne);
+  EXPECT_EQ(action->slot(3).idtype_string(), "OB");
+  EXPECT_EQ(action->slot(3).users(*bmain)[0], &suzanne->id);
 
   action->slot_move_to_index(slot_suzanne, 1);
-  EXPECT_EQ(action->slot(0)->handle, handle_b);
-  EXPECT_EQ(action->slot(0)->idtype_string(), "CA");
-  EXPECT_EQ(action->slot(1)->handle, handle_suzanne);
-  EXPECT_EQ(action->slot(1)->idtype_string(), "OB");
-  EXPECT_EQ(action->slot(1)->users(*bmain)[0], &suzanne->id);
-  EXPECT_EQ(action->slot(2)->handle, handle_cube);
-  EXPECT_EQ(action->slot(2)->idtype_string(), "OB");
-  EXPECT_EQ(action->slot(2)->users(*bmain)[0], &cube->id);
-  EXPECT_EQ(action->slot(3)->handle, handle_a);
-  EXPECT_EQ(action->slot(3)->idtype_string(), "ME");
+  EXPECT_EQ(action->slot(0).handle, handle_b);
+  EXPECT_EQ(action->slot(0).idtype_string(), "CA");
+  EXPECT_EQ(action->slot(1).handle, handle_suzanne);
+  EXPECT_EQ(action->slot(1).idtype_string(), "OB");
+  EXPECT_EQ(action->slot(1).users(*bmain)[0], &suzanne->id);
+  EXPECT_EQ(action->slot(2).handle, handle_cube);
+  EXPECT_EQ(action->slot(2).idtype_string(), "OB");
+  EXPECT_EQ(action->slot(2).users(*bmain)[0], &cube->id);
+  EXPECT_EQ(action->slot(3).handle, handle_a);
+  EXPECT_EQ(action->slot(3).idtype_string(), "ME");
 
   action->slot_move_to_index(slot_cube, 3);
-  EXPECT_EQ(action->slot(0)->handle, handle_b);
-  EXPECT_EQ(action->slot(0)->idtype_string(), "CA");
-  EXPECT_EQ(action->slot(1)->handle, handle_suzanne);
-  EXPECT_EQ(action->slot(1)->idtype_string(), "OB");
-  EXPECT_EQ(action->slot(1)->users(*bmain)[0], &suzanne->id);
-  EXPECT_EQ(action->slot(2)->handle, handle_a);
-  EXPECT_EQ(action->slot(2)->idtype_string(), "ME");
-  EXPECT_EQ(action->slot(3)->handle, handle_cube);
-  EXPECT_EQ(action->slot(3)->idtype_string(), "OB");
-  EXPECT_EQ(action->slot(3)->users(*bmain)[0], &cube->id);
+  EXPECT_EQ(action->slot(0).handle, handle_b);
+  EXPECT_EQ(action->slot(0).idtype_string(), "CA");
+  EXPECT_EQ(action->slot(1).handle, handle_suzanne);
+  EXPECT_EQ(action->slot(1).idtype_string(), "OB");
+  EXPECT_EQ(action->slot(1).users(*bmain)[0], &suzanne->id);
+  EXPECT_EQ(action->slot(2).handle, handle_a);
+  EXPECT_EQ(action->slot(2).idtype_string(), "ME");
+  EXPECT_EQ(action->slot(3).handle, handle_cube);
+  EXPECT_EQ(action->slot(3).idtype_string(), "OB");
+  EXPECT_EQ(action->slot(3).users(*bmain)[0], &cube->id);
 
   action->slot_move_to_index(slot_suzanne, 0);
-  EXPECT_EQ(action->slot(0)->handle, handle_suzanne);
-  EXPECT_EQ(action->slot(0)->idtype_string(), "OB");
-  EXPECT_EQ(action->slot(0)->users(*bmain)[0], &suzanne->id);
-  EXPECT_EQ(action->slot(1)->handle, handle_b);
-  EXPECT_EQ(action->slot(1)->idtype_string(), "CA");
-  EXPECT_EQ(action->slot(2)->handle, handle_a);
-  EXPECT_EQ(action->slot(2)->idtype_string(), "ME");
-  EXPECT_EQ(action->slot(3)->handle, handle_cube);
-  EXPECT_EQ(action->slot(3)->idtype_string(), "OB");
-  EXPECT_EQ(action->slot(3)->users(*bmain)[0], &cube->id);
+  EXPECT_EQ(action->slot(0).handle, handle_suzanne);
+  EXPECT_EQ(action->slot(0).idtype_string(), "OB");
+  EXPECT_EQ(action->slot(0).users(*bmain)[0], &suzanne->id);
+  EXPECT_EQ(action->slot(1).handle, handle_b);
+  EXPECT_EQ(action->slot(1).idtype_string(), "CA");
+  EXPECT_EQ(action->slot(2).handle, handle_a);
+  EXPECT_EQ(action->slot(2).idtype_string(), "ME");
+  EXPECT_EQ(action->slot(3).handle, handle_cube);
+  EXPECT_EQ(action->slot(3).idtype_string(), "OB");
+  EXPECT_EQ(action->slot(3).users(*bmain)[0], &cube->id);
 }
 
 TEST_F(ActionLayersTest, action_assign_id)
@@ -553,9 +553,9 @@ TEST_F(ActionLayersTest, action_assign_id)
       << "Expecting Suzanne to be registered as animated by the Cube slot.";
 
   { /* Assign Cube to another action+slot without unassigning first. */
-    Action *another_anim = BKE_id_new<Action>(bmain, "ACOtherAnim");
-    Slot &another_slot = another_anim->slot_add();
-    ASSERT_EQ(assign_action_and_slot(another_anim, &another_slot, cube->id),
+    Action &another_anim = *BKE_id_new<Action>(bmain, "ACOtherAnim");
+    Slot &another_slot = another_anim.slot_add();
+    ASSERT_EQ(assign_action_and_slot(&another_anim, &another_slot, cube->id),
               ActionSlotAssignmentResult::OK);
     EXPECT_FALSE(slot_cube.users(*bmain).contains(&cube->id))
         << "Expecting Cube to no longer be registered as user of its old slot.";
@@ -586,9 +586,9 @@ TEST_F(ActionLayersTest, action_assign_id)
         << "Unassigning an Action should lower its user count";
 
     ASSERT_EQ(2, action->slots().size()) << "Expecting the Action to have two Slots";
-    EXPECT_FALSE(action->slot(0)->users(*bmain).contains(&cube->id))
+    EXPECT_FALSE(action->slot(0).users(*bmain).contains(&cube->id))
         << "Expecting Cube to no longer be registered as animated by any slot.";
-    EXPECT_FALSE(action->slot(1)->users(*bmain).contains(&cube->id))
+    EXPECT_FALSE(action->slot(1).users(*bmain).contains(&cube->id))
         << "Expecting Cube to no longer be registered as animated by any slot.";
   }
 
@@ -733,19 +733,19 @@ TEST_F(ActionLayersTest, generic_slot_for_autoassign)
   Slot &other_slot = action->slot_add();
   other_slot.handle = 47;
 
-  AnimData *adt = BKE_animdata_ensure_id(&cube->id);
-  adt->action = nullptr;
+  AnimData &adt = *BKE_animdata_ensure_id(&cube->id);
+  adt.action = nullptr;
   /* Configure adt to use the handle of one slot, and the identifier of the other. */
-  adt->slot_handle = other_slot.handle;
-  STRNCPY_UTF8(adt->last_slot_identifier, slot.identifier);
+  adt.slot_handle = other_slot.handle;
+  STRNCPY_UTF8(adt.last_slot_identifier, slot.identifier);
   EXPECT_EQ(&slot,
             generic_slot_for_autoassign(cube->id, *this->action, cube->adt->last_slot_identifier));
 
   /* ===
    * Assigned slot info exists, but doesn't match anything in the action data of the cube. This
    * should fall back to using the ID name. */
-  adt->slot_handle = 161;
-  STRNCPY_UTF8(adt->last_slot_identifier, "¿¿What's this??");
+  adt.slot_handle = 161;
+  STRNCPY_UTF8(adt.last_slot_identifier, "¿¿What's this??");
   EXPECT_EQ(&slot,
             generic_slot_for_autoassign(cube->id, *this->action, cube->adt->last_slot_identifier));
 }
@@ -757,13 +757,13 @@ TEST_F(ActionLayersTest, generic_slot_for_autoassign_untyped_wildcarding)
 
   /* ===
    * Action has OBSlot, last-used slot is XXSlot. Should pick OBSlot. */
-  AnimData *adt = BKE_animdata_ensure_id(&cube->id);
-  STRNCPY_UTF8(adt->last_slot_identifier, "XXSlot");
+  AnimData &adt = *BKE_animdata_ensure_id(&cube->id);
+  STRNCPY_UTF8(adt.last_slot_identifier, "XXSlot");
   Slot &ob_slot = action->slot_add_for_id_type(ID_OB);
   action->slot_identifier_define(ob_slot, "OBSlot");
 
   EXPECT_EQ(&ob_slot,
-            generic_slot_for_autoassign(cube->id, *this->action, adt->last_slot_identifier));
+            generic_slot_for_autoassign(cube->id, *this->action, adt.last_slot_identifier));
 
   /* ===
    * Action has OBSlot and XXSlot, last-used slot is XXSlot. Should pick OBSlot. */
@@ -771,22 +771,22 @@ TEST_F(ActionLayersTest, generic_slot_for_autoassign_untyped_wildcarding)
   action->slot_identifier_define(xx_slot, "XXSlot");
   ASSERT_FALSE(xx_slot.has_idtype());
   ASSERT_STREQ("XXSlot", xx_slot.identifier);
-  ASSERT_STREQ("XXSlot", adt->last_slot_identifier);
+  ASSERT_STREQ("XXSlot", adt.last_slot_identifier);
   EXPECT_EQ(&ob_slot,
-            generic_slot_for_autoassign(cube->id, *this->action, adt->last_slot_identifier));
+            generic_slot_for_autoassign(cube->id, *this->action, adt.last_slot_identifier));
 
   /* ===
    * Action has OBSlot and XXSlot, last-used slot is OBSlot. Should pick OBSlot. */
-  STRNCPY_UTF8(adt->last_slot_identifier, "OBSlot");
+  STRNCPY_UTF8(adt.last_slot_identifier, "OBSlot");
   EXPECT_EQ(&ob_slot,
-            generic_slot_for_autoassign(cube->id, *this->action, adt->last_slot_identifier));
+            generic_slot_for_autoassign(cube->id, *this->action, adt.last_slot_identifier));
 
   /* ===
    * Action has XXSlot, last-used slot is OBSlot. Should pick XXSlot. */
   action->slot_remove(ob_slot);
-  ASSERT_STREQ("OBSlot", adt->last_slot_identifier);
+  ASSERT_STREQ("OBSlot", adt.last_slot_identifier);
   EXPECT_EQ(&xx_slot,
-            generic_slot_for_autoassign(cube->id, *this->action, adt->last_slot_identifier));
+            generic_slot_for_autoassign(cube->id, *this->action, adt.last_slot_identifier));
 }
 
 TEST_F(ActionLayersTest, active_slot)
@@ -816,7 +816,7 @@ TEST_F(ActionLayersTest, active_slot)
 
   {
     /* Multiple slots case. */
-    Slot &slot_cube = *action->slot(0);
+    Slot &slot_cube = action->slot(0);
     action->slot_active_set(slot_cube.handle);
 
     Slot &slot_suz = *assign_action_ensure_slot_for_keying(*action, suzanne->id);
@@ -959,29 +959,29 @@ TEST_F(ActionLayersTest, KeyframeStrip__keyframe_insert)
 
   /* Check the strip was created correctly, with the channels for the slot. */
   ASSERT_EQ(1, strip_data.channelbags().size());
-  Channelbag *channels = strip_data.channelbag(0);
-  EXPECT_EQ(slot.handle, channels->slot_handle);
+  Channelbag &channels = *strip_data.channelbag(0);
+  EXPECT_EQ(slot.handle, channels.slot_handle);
 
   /* Insert a second key, should insert into the same FCurve as before. */
   SingleKeyingResult result_loc_b = strip_data.keyframe_insert(
       bmain, slot, {"location", 0}, {5.0f, 47.1f}, settings);
   EXPECT_EQ(SingleKeyingResult::SUCCESS, result_loc_b);
-  ASSERT_EQ(1, channels->fcurves().size()) << "Expect insertion with the same (slot/rna "
-                                              "path/array index) tuple to go into the same FCurve";
-  EXPECT_EQ(2, channels->fcurves()[0]->totvert)
+  ASSERT_EQ(1, channels.fcurves().size()) << "Expect insertion with the same (slot/rna "
+                                             "path/array index) tuple to go into the same FCurve";
+  EXPECT_EQ(2, channels.fcurves()[0]->totvert)
       << "Expect insertion with the same (slot/rna path/array index) tuple to go into the same "
          "FCurve";
 
-  EXPECT_EQ(47.0f, evaluate_fcurve(channels->fcurves()[0], 1.0f));
-  EXPECT_EQ(47.1f, evaluate_fcurve(channels->fcurves()[0], 5.0f));
+  EXPECT_EQ(47.0f, evaluate_fcurve(channels.fcurves()[0], 1.0f));
+  EXPECT_EQ(47.1f, evaluate_fcurve(channels.fcurves()[0], 5.0f));
 
   /* Insert another key for another property, should create another FCurve. */
   SingleKeyingResult result_rot = strip_data.keyframe_insert(
       bmain, slot, {"rotation_quaternion", 0}, {1.0f, 0.25f}, settings);
   EXPECT_EQ(SingleKeyingResult::SUCCESS, result_rot);
-  ASSERT_EQ(2, channels->fcurves().size()) << "Expected a second FCurve to be created.";
-  EXPECT_EQ(2, channels->fcurves()[0]->totvert);
-  EXPECT_EQ(1, channels->fcurves()[1]->totvert);
+  ASSERT_EQ(2, channels.fcurves().size()) << "Expected a second FCurve to be created.";
+  EXPECT_EQ(2, channels.fcurves()[0]->totvert);
+  EXPECT_EQ(1, channels.fcurves()[1]->totvert);
 }
 
 TEST_F(ActionLayersTest, action_slot_get_id_for_keying__empty_action)
@@ -1024,13 +1024,13 @@ TEST_F(ActionLayersTest, action_slot_get_id_for_keying__layered_action)
 
 TEST_F(ActionLayersTest, action_move_slot)
 {
-  Action *action_2 = BKE_id_new<Action>(bmain, "Action 2");
+  Action &action_2 = *BKE_id_new<Action>(bmain, "Action 2");
   EXPECT_TRUE(action->is_empty());
 
   Slot &slot_cube = action->slot_add();
-  Slot &slot_suzanne = action_2->slot_add();
+  Slot &slot_suzanne = action_2.slot_add();
   EXPECT_EQ(assign_action_and_slot(action, &slot_cube, cube->id), ActionSlotAssignmentResult::OK);
-  EXPECT_EQ(assign_action_and_slot(action_2, &slot_suzanne, suzanne->id),
+  EXPECT_EQ(assign_action_and_slot(&action_2, &slot_suzanne, suzanne->id),
             ActionSlotAssignmentResult::OK);
 
   PointerRNA cube_rna_pointer = RNA_id_pointer_create(&cube->id);
@@ -1039,37 +1039,37 @@ TEST_F(ActionLayersTest, action_move_slot)
   action_fcurve_ensure_ex(bmain, action, &cube_rna_pointer, {"location", 0});
   action_fcurve_ensure_ex(bmain, action, &cube_rna_pointer, {"rotation_euler", 1});
 
-  action_fcurve_ensure_ex(bmain, action_2, &suzanne_rna_pointer, {"location", 0});
-  action_fcurve_ensure_ex(bmain, action_2, &suzanne_rna_pointer, {"rotation_euler", 1});
+  action_fcurve_ensure_ex(bmain, &action_2, &suzanne_rna_pointer, {"location", 0});
+  action_fcurve_ensure_ex(bmain, &action_2, &suzanne_rna_pointer, {"rotation_euler", 1});
 
   ASSERT_EQ(action->layer_array_num, 1);
-  ASSERT_EQ(action_2->layer_array_num, 1);
+  ASSERT_EQ(action_2.layer_array_num, 1);
 
-  Layer *layer_1 = action->layer(0);
-  Layer *layer_2 = action_2->layer(0);
+  Layer &layer_1 = action->layer(0);
+  Layer &layer_2 = action_2.layer(0);
 
-  ASSERT_EQ(layer_1->strip_array_num, 1);
-  ASSERT_EQ(layer_2->strip_array_num, 1);
+  ASSERT_EQ(layer_1.strip_array_num, 1);
+  ASSERT_EQ(layer_2.strip_array_num, 1);
 
-  StripKeyframeData &strip_data_1 = layer_1->strip(0)->data<StripKeyframeData>(*action);
-  StripKeyframeData &strip_data_2 = layer_2->strip(0)->data<StripKeyframeData>(*action_2);
+  const StripKeyframeData &strip_data_1 = layer_1.strip(0).data<StripKeyframeData>(*action);
+  const StripKeyframeData &strip_data_2 = layer_2.strip(0).data<StripKeyframeData>(action_2);
 
   ASSERT_EQ(strip_data_1.channelbag_array_num, 1);
   ASSERT_EQ(strip_data_2.channelbag_array_num, 1);
 
-  Channelbag *bag_1 = strip_data_1.channelbag(0);
-  Channelbag *bag_2 = strip_data_2.channelbag(0);
+  const Channelbag &bag_1 = *strip_data_1.channelbag(0);
+  const Channelbag &bag_2 = *strip_data_2.channelbag(0);
 
-  ASSERT_EQ(bag_1->fcurve_array_num, 2);
-  ASSERT_EQ(bag_2->fcurve_array_num, 2);
+  ASSERT_EQ(bag_1.fcurve_array_num, 2);
+  ASSERT_EQ(bag_2.fcurve_array_num, 2);
 
-  move_slot(*bmain, slot_suzanne, *action_2, *action);
+  move_slot(*bmain, slot_suzanne, action_2, *action);
 
   ASSERT_EQ(strip_data_1.channelbag_array_num, 2);
   ASSERT_EQ(strip_data_2.channelbag_array_num, 0);
 
   ASSERT_EQ(action->slot_array_num, 2);
-  ASSERT_EQ(action_2->slot_array_num, 0);
+  ASSERT_EQ(action_2.slot_array_num, 0);
 
   /* Action should have been reassigned. */
   ASSERT_EQ(action, cube->adt->action);
@@ -1078,13 +1078,13 @@ TEST_F(ActionLayersTest, action_move_slot)
 
 TEST_F(ActionLayersTest, action_move_slot_without_channelbag)
 {
-  Action *action_2 = BKE_id_new<Action>(bmain, "Action 2");
+  Action &action_2 = *BKE_id_new<Action>(bmain, "Action 2");
   EXPECT_TRUE(action->is_empty());
 
   Slot &slot_cube = action->slot_add();
-  Slot &slot_suzanne = action_2->slot_add();
+  Slot &slot_suzanne = action_2.slot_add();
   EXPECT_EQ(assign_action_and_slot(action, &slot_cube, cube->id), ActionSlotAssignmentResult::OK);
-  EXPECT_EQ(assign_action_and_slot(action_2, &slot_suzanne, suzanne->id),
+  EXPECT_EQ(assign_action_and_slot(&action_2, &slot_suzanne, suzanne->id),
             ActionSlotAssignmentResult::OK);
 
   PointerRNA cube_rna_pointer = RNA_id_pointer_create(&cube->id);
@@ -1094,34 +1094,34 @@ TEST_F(ActionLayersTest, action_move_slot_without_channelbag)
   action_fcurve_ensure_ex(bmain, action, &cube_rna_pointer, {"rotation_euler", 1});
 
   /* Make sure action_2 has a keyframe strip, but without a channelbag. */
-  action_2->layer_add("Bagless").strip_add(*action_2, Strip::Type::Keyframe);
+  action_2.layer_add("Bagless").strip_add(action_2, Strip::Type::Keyframe);
 
   ASSERT_EQ(action->layer_array_num, 1);
-  ASSERT_EQ(action_2->layer_array_num, 1);
+  ASSERT_EQ(action_2.layer_array_num, 1);
 
-  Layer *layer_1 = action->layer(0);
-  Layer *layer_2 = action_2->layer(0);
+  Layer &layer_1 = action->layer(0);
+  Layer &layer_2 = action_2.layer(0);
 
-  ASSERT_EQ(layer_1->strip_array_num, 1);
-  ASSERT_EQ(layer_2->strip_array_num, 1);
+  ASSERT_EQ(layer_1.strip_array_num, 1);
+  ASSERT_EQ(layer_2.strip_array_num, 1);
 
-  StripKeyframeData &strip_data_1 = layer_1->strip(0)->data<StripKeyframeData>(*action);
-  StripKeyframeData &strip_data_2 = layer_2->strip(0)->data<StripKeyframeData>(*action_2);
+  const StripKeyframeData &strip_data_1 = layer_1.strip(0).data<StripKeyframeData>(*action);
+  const StripKeyframeData &strip_data_2 = layer_2.strip(0).data<StripKeyframeData>(action_2);
 
   ASSERT_EQ(strip_data_1.channelbag_array_num, 1);
   ASSERT_EQ(strip_data_2.channelbag_array_num, 0)
       << "the keyframe strip of action_2 should NOT have a channelbag in this test";
 
-  Channelbag *bag_1 = strip_data_1.channelbag(0);
-  ASSERT_EQ(bag_1->fcurve_array_num, 2);
+  const Channelbag &bag_1 = *strip_data_1.channelbag(0);
+  ASSERT_EQ(bag_1.fcurve_array_num, 2);
 
-  move_slot(*bmain, slot_suzanne, *action_2, *action);
+  move_slot(*bmain, slot_suzanne, action_2, *action);
 
   ASSERT_EQ(strip_data_1.channelbag_array_num, 1);
   ASSERT_EQ(strip_data_2.channelbag_array_num, 0);
 
   ASSERT_EQ(action->slot_array_num, 2);
-  ASSERT_EQ(action_2->slot_array_num, 0);
+  ASSERT_EQ(action_2.slot_array_num, 0);
 
   /* Action should have been reassigned. */
   ASSERT_EQ(action, cube->adt->action);
@@ -1141,31 +1141,31 @@ TEST_F(ActionLayersTest, action_duplicate_slot)
   action_fcurve_ensure_ex(bmain, action, &cube_rna_pointer, {"rotation_euler", 1});
 
   ASSERT_EQ(action->layer_array_num, 1);
-  Layer *layer = action->layer(0);
+  Layer &layer = action->layer(0);
 
-  ASSERT_EQ(layer->strip_array_num, 1);
-  StripKeyframeData &strip_data = layer->strip(0)->data<StripKeyframeData>(*action);
+  ASSERT_EQ(layer.strip_array_num, 1);
+  StripKeyframeData &strip_data = layer.strip(0).data<StripKeyframeData>(*action);
 
   ASSERT_EQ(strip_data.channelbag_array_num, 1);
-  Channelbag *bag = strip_data.channelbag(0);
-  ASSERT_EQ(bag->fcurve_array_num, 2);
+  Channelbag &bag = *strip_data.channelbag(0);
+  ASSERT_EQ(bag.fcurve_array_num, 2);
 
   /* Duplicate the slot and check it for uniqueness within the Action. */
   Slot &dupli_slot = duplicate_slot(*action, slot_cube);
   EXPECT_NE(dupli_slot.identifier, slot_cube.identifier);
   EXPECT_NE(dupli_slot.handle, slot_cube.handle);
   ASSERT_EQ(action->slot_array_num, 2);
-  EXPECT_EQ(&dupli_slot, action->slot(1));
+  EXPECT_EQ(&dupli_slot, &action->slot(1));
 
   /* Check the channelbag has been duplicated correctly. */
   ASSERT_EQ(strip_data.channelbag_array_num, 2);
-  Channelbag *dupli_bag = strip_data.channelbag(1);
-  EXPECT_EQ(dupli_bag->slot_handle, dupli_slot.handle);
-  EXPECT_EQ(dupli_bag->fcurve_array_num, 2);
+  Channelbag &dupli_bag = *strip_data.channelbag(1);
+  EXPECT_EQ(dupli_bag.slot_handle, dupli_slot.handle);
+  EXPECT_EQ(dupli_bag.fcurve_array_num, 2);
 
   /* Check the original channelbag is untouched. */
-  EXPECT_EQ(bag->slot_handle, slot_cube.handle);
-  EXPECT_EQ(bag->fcurve_array_num, 2);
+  EXPECT_EQ(bag.slot_handle, slot_cube.handle);
+  EXPECT_EQ(bag.fcurve_array_num, 2);
 
   /* The slot should NOT have been reassigned. */
   EXPECT_EQ(action, cube->adt->action);
@@ -1183,10 +1183,10 @@ TEST_F(ActionLayersTest, action_duplicate_slot_without_channelbag)
   action->layer_keystrip_ensure();
 
   ASSERT_EQ(action->layer_array_num, 1);
-  Layer *layer = action->layer(0);
+  Layer &layer = action->layer(0);
 
-  ASSERT_EQ(layer->strip_array_num, 1);
-  StripKeyframeData &strip_data = layer->strip(0)->data<StripKeyframeData>(*action);
+  ASSERT_EQ(layer.strip_array_num, 1);
+  StripKeyframeData &strip_data = layer.strip(0).data<StripKeyframeData>(*action);
 
   ASSERT_EQ(strip_data.channelbag_array_num, 0);
 
@@ -1195,7 +1195,7 @@ TEST_F(ActionLayersTest, action_duplicate_slot_without_channelbag)
   EXPECT_NE(dupli_slot.identifier, slot_cube.identifier);
   EXPECT_NE(dupli_slot.handle, slot_cube.handle);
   ASSERT_EQ(action->slot_array_num, 2);
-  EXPECT_EQ(&dupli_slot, action->slot(1));
+  EXPECT_EQ(&dupli_slot, &action->slot(1));
 
   /* Check there are still no channelbags. */
   EXPECT_EQ(strip_data.channelbag_array_num, 0);
@@ -1211,7 +1211,7 @@ TEST_F(ActionLayersTest, fcurves_for_action_slot)
   Slot &slot2 = action->slot_add();
 
   action->layer_keystrip_ensure();
-  StripKeyframeData &key_data = action->layer(0)->strip(0)->data<StripKeyframeData>(*action);
+  StripKeyframeData &key_data = action->layer(0).strip(0).data<StripKeyframeData>(*action);
 
   FCurve &fcurve1 = key_data.channelbag_for_slot_ensure(slot1).fcurve_ensure(bmain,
                                                                              {"location", 1});
@@ -1251,9 +1251,9 @@ static void add_keyframe(FCurve &fcu, float x, float y)
 
 static void add_fcurve_to_action(Action &action, FCurve &fcu)
 {
-  Slot &slot = action.slot_array_num > 0 ? *action.slot(0) : action.slot_add();
+  const Slot &slot = action.slot_array_num > 0 ? action.slot(0) : action.slot_add();
   action.layer_keystrip_ensure();
-  StripKeyframeData &strip_data = action.layer(0)->strip(0)->data<StripKeyframeData>(action);
+  StripKeyframeData &strip_data = action.layer(0).strip(0).data<StripKeyframeData>(action);
   Channelbag &cbag = strip_data.channelbag_for_slot_ensure(slot);
   cbag.fcurve_append(fcu);
 }
@@ -1264,7 +1264,7 @@ class ActionQueryTest : public bke::BlenderGTestBase {
 
   void SetUp() override
   {
-    bmain = BKE_main_new();
+    bmain = &BKE_main_new();
   }
 
   void TearDown() override
@@ -1288,7 +1288,7 @@ TEST_F(ActionQueryTest, BKE_action_frame_range_calc)
 
   /* One curve with one key. */
   {
-    FCurve &fcu = *BKE_fcurve_create();
+    FCurve &fcu = BKE_fcurve_create();
     allocate_keyframes(fcu, 1);
     add_keyframe(fcu, 1.0f, 2.0f);
 
@@ -1302,8 +1302,8 @@ TEST_F(ActionQueryTest, BKE_action_frame_range_calc)
 
   /* Two curves with one key each on different frames. */
   {
-    FCurve &fcu1 = *BKE_fcurve_create();
-    FCurve &fcu2 = *BKE_fcurve_create();
+    FCurve &fcu1 = BKE_fcurve_create();
+    FCurve &fcu2 = BKE_fcurve_create();
     allocate_keyframes(fcu1, 1);
     allocate_keyframes(fcu2, 1);
     add_keyframe(fcu1, 1.0f, 2.0f);
@@ -1320,7 +1320,7 @@ TEST_F(ActionQueryTest, BKE_action_frame_range_calc)
 
   /* One curve with two keys. */
   {
-    FCurve &fcu = *BKE_fcurve_create();
+    FCurve &fcu = BKE_fcurve_create();
     allocate_keyframes(fcu, 2);
     add_keyframe(fcu, 1.0f, 2.0f);
     add_keyframe(fcu, 1.5f, 2.0f);
@@ -1347,7 +1347,7 @@ TEST_F(ActionQueryTest, action_has_single_frame)
 
   /* One curve with one key. */
   {
-    FCurve &fcu = *BKE_fcurve_create();
+    FCurve &fcu = BKE_fcurve_create();
     allocate_keyframes(fcu, 1);
     add_keyframe(fcu, 1.0f, 2.0f);
 
@@ -1361,8 +1361,8 @@ TEST_F(ActionQueryTest, action_has_single_frame)
 
   /* Two curves with one key each. */
   {
-    FCurve &fcu1 = *BKE_fcurve_create();
-    FCurve &fcu2 = *BKE_fcurve_create();
+    FCurve &fcu1 = BKE_fcurve_create();
+    FCurve &fcu2 = BKE_fcurve_create();
     allocate_keyframes(fcu1, 1);
     allocate_keyframes(fcu2, 1);
     add_keyframe(fcu1, 1.0f, 327.0f);
@@ -1383,7 +1383,7 @@ TEST_F(ActionQueryTest, action_has_single_frame)
 
   /* One curve with two keys. */
   {
-    FCurve &fcu = *BKE_fcurve_create();
+    FCurve &fcu = BKE_fcurve_create();
     allocate_keyframes(fcu, 2);
     add_keyframe(fcu, 1.0f, 2.0f);
     add_keyframe(fcu, 2.0f, 2.5f);
@@ -1415,9 +1415,9 @@ class ChannelbagTest : public bke::BlenderGTestBase {
 
 TEST_F(ChannelbagTest, fcurve_create_many)
 {
-  FCurve &existing1 = channelbag->fcurve_ensure(nullptr, {"fcu0", 0, {}, {}, "group0"});
-  FCurve &existing2 = channelbag->fcurve_ensure(nullptr, {"fcu0", 1, {}, {}, "group0"});
-  FCurve &existing3 = channelbag->fcurve_ensure(nullptr, {"fcu1", 1, {}, {}, "group1"});
+  const FCurve &existing1 = channelbag->fcurve_ensure(nullptr, {"fcu0", 0, {}, {}, "group0"});
+  const FCurve &existing2 = channelbag->fcurve_ensure(nullptr, {"fcu0", 1, {}, {}, "group0"});
+  const FCurve &existing3 = channelbag->fcurve_ensure(nullptr, {"fcu1", 1, {}, {}, "group1"});
   FCurve &existing4 = channelbag->fcurve_ensure(nullptr, {"fcu_", 0});
   ASSERT_EQ(2, channelbag->channel_groups().size());
   ASSERT_EQ(4, channelbag->fcurves().size());
@@ -2108,7 +2108,7 @@ class ActionFCurveMoveTest : public bke::BlenderGTestBase {
 
   void SetUp() override
   {
-    bmain = BKE_main_new();
+    bmain = &BKE_main_new();
   }
 
   void TearDown() override
@@ -2123,9 +2123,9 @@ TEST_F(ActionFCurveMoveTest, test_fcurve_move_layered)
   Action &action_dst = action_add(*this->bmain, "DestinationAction");
 
   /* Add F-Curves to source Action. */
-  Slot &slot_src = action_src.slot_add();
+  const Slot &slot_src = action_src.slot_add();
   action_src.layer_keystrip_ensure();
-  StripKeyframeData &strip_data_src = action_src.layer(0)->strip(0)->data<StripKeyframeData>(
+  StripKeyframeData &strip_data_src = action_src.layer(0).strip(0).data<StripKeyframeData>(
       action_src);
   Channelbag &cbag_src = strip_data_src.channelbag_for_slot_ensure(slot_src);
 
@@ -2135,9 +2135,9 @@ TEST_F(ActionFCurveMoveTest, test_fcurve_move_layered)
   cbag_src.fcurve_assign_to_channel_group(fcurve_to_move, group_src);
 
   /* Add F-Curves to destination Action. */
-  Slot &slot_dst = action_dst.slot_add();
+  const Slot &slot_dst = action_dst.slot_add();
   action_dst.layer_keystrip_ensure();
-  StripKeyframeData &strip_data_dst = action_dst.layer(0)->strip(0)->data<StripKeyframeData>(
+  StripKeyframeData &strip_data_dst = action_dst.layer(0).strip(0).data<StripKeyframeData>(
       action_dst);
   Channelbag &cbag_dst = strip_data_dst.channelbag_for_slot_ensure(slot_dst);
 

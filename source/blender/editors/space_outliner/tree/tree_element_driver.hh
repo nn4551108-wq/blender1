@@ -27,12 +27,12 @@ class TreeElementDriverBase final : public AbstractTreeElement {
   TreeElementDriverBase(TreeElement &legacy_te, AnimData &anim_data);
 
   /** Driver bases have no owner ID, identify them by the animation data. */
-  static const void *persistent_ptr(AnimData &anim_data)
+  static const void *persistent_ptr(const AnimData &anim_data)
   {
     return &anim_data;
   }
 
-  void expand(SpaceOutliner &space_outliner) const override;
+  void expand(const SpaceOutliner &space_outliner) const override;
 
   std::optional<BIFIconID> get_icon() const override
   {

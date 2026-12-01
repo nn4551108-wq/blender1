@@ -38,10 +38,12 @@ namespace blender {
 
 struct ItemConvertArgData;
 
-using ItemConvertFunc = void (*)(const ItemConvertArgData *arg, PyObject *py_data, char *data);
+using ItemConvertFunc = void (*)(const ItemConvertArgData &arg, PyObject *py_data, char *data);
 using ItemTypeCheckFunc = bool (*)(PyObject *py_data);
-using RNA_SetArrayFunc = void (*)(PointerRNA *ptr, PropertyRNA *prop, const char *data);
-using RNA_SetIndexFunc = void (*)(PointerRNA *ptr, PropertyRNA *prop, int index, void *data_item);
+using RNA_SetArrayFunc = void (*)(const PointerRNA &ptr,
+                                  const PropertyRNA &prop,
+                                  const char *data);
+using RNA_SetIndexFunc = void (*)(PointerRNA &ptr, PropertyRNA &prop, int index, void *data_item);
 
 struct ItemConvertArgData {
   union {
@@ -65,7 +67,7 @@ struct ItemConvert_FuncArg {
 static int validate_array_type(PyObject *seq,
                                int dim,
                                int totdim,
-                               int dimsize[],
+                               const int dimsize[],
                                bool is_dynamic,
                                ItemTypeCheckFunc check_item_type,
                                const char *item_type_str,
@@ -74,7 +76,7 @@ static int validate_array_type(PyObject *seq,
 static int validate_array_type_fast(PyObject *seq_fast,
                                     int dim,
                                     int totdim,
-                                    int dimsize[],
+                                    const int dimsize[],
                                     const bool is_dynamic,
                                     ItemTypeCheckFunc check_item_type,
                                     const char *item_type_str,
@@ -176,7 +178,7 @@ static int validate_array_type_fast(PyObject *seq_fast,
 static int validate_array_type(PyObject *seq,
                                int dim,
                                int totdim,
-                               int dimsize[],
+                               const int dimsize[],
                                const bool is_dynamic,
                                ItemTypeCheckFunc check_item_type,
                                const char *item_type_str,
@@ -227,37 +229,37 @@ static int count_items(PyObject *seq, int dim)
 
 /* Modifies property array length if needed and PROP_DYNAMIC flag is set. */
 static int validate_array_length(PyObject *rvalue,
-                                 PointerRNA *ptr,
-                                 PropertyRNA *prop,
+                                 PointerRNA &ptr,
+                                 PropertyRNA &prop,
                                  const bool prop_is_param_dyn_alloc,
                                  int lvalue_dim,
-                                 int *r_totitem,
+                                 int &r_totitem,
                                  const char *error_prefix)
 {
   int dimsize[MAX_ARRAY_DIMENSION];
   int tot, totdim, len;
 
-  totdim = RNA_property_array_dimension(ptr, prop, dimsize);
+  totdim = RNA_property_array_dimension(&ptr, prop, dimsize);
   tot = count_items(rvalue, totdim - lvalue_dim);
 
   if (tot == -1) {
     PyErr_Format(PyExc_ValueError,
                  "%s %.200s.%.200s, error validating the sequence length",
                  error_prefix,
-                 RNA_struct_identifier(ptr->type),
-                 RNA_property_identifier(prop));
+                 RNA_struct_identifier(ptr.type),
+                 RNA_property_identifier(&prop));
     return -1;
   }
   if ((RNA_property_flag(prop) & PROP_DYNAMIC) && lvalue_dim == 0) {
-    const int tot_expected = RNA_property_array_length(ptr, prop);
+    const int tot_expected = RNA_property_array_length(&ptr, prop);
     if (tot_expected != tot) {
-      *r_totitem = tot;
+      r_totitem = tot;
       if (!prop_is_param_dyn_alloc) {
         PyErr_Format(PyExc_ValueError,
                      "%s %s.%s: array length cannot be changed to %d (expected %d)",
                      error_prefix,
-                     RNA_struct_identifier(ptr->type),
-                     RNA_property_identifier(prop),
+                     RNA_struct_identifier(ptr.type),
+                     RNA_property_identifier(&prop),
                      tot,
                      tot_expected);
         return -1;
@@ -270,7 +272,7 @@ static int validate_array_length(PyObject *rvalue,
   else {
     /* length is a constraint */
     if (!lvalue_dim) {
-      len = RNA_property_array_length(ptr, prop);
+      len = RNA_property_array_length(&ptr, prop);
     }
     /* array item assignment */
     else {
@@ -300,31 +302,31 @@ static int validate_array_length(PyObject *rvalue,
       PyErr_Format(PyExc_ValueError,
                    "%s %.200s.%.200s, sequence must have %d items total, not %d",
                    error_prefix,
-                   RNA_struct_identifier(ptr->type),
-                   RNA_property_identifier(prop),
+                   RNA_struct_identifier(ptr.type),
+                   RNA_property_identifier(&prop),
                    len,
                    tot);
       return -1;
     }
   }
 
-  *r_totitem = len;
+  r_totitem = len;
 
   return 0;
 }
 
 static int validate_array(PyObject *rvalue,
-                          PointerRNA *ptr,
-                          PropertyRNA *prop,
+                          PointerRNA &ptr,
+                          PropertyRNA &prop,
                           const bool prop_is_param_dyn_alloc,
                           int lvalue_dim,
                           ItemTypeCheckFunc check_item_type,
                           const char *item_type_str,
-                          int *r_totitem,
+                          int &r_totitem,
                           const char *error_prefix)
 {
   int dimsize[MAX_ARRAY_DIMENSION];
-  const int totdim = RNA_property_array_dimension(ptr, prop, dimsize);
+  const int totdim = RNA_property_array_dimension(&ptr, prop, dimsize);
 
   /* validate type first because length validation may modify property array length */
 
@@ -341,16 +343,16 @@ static int validate_array(PyObject *rvalue,
         PyErr_Format(PyExc_ValueError,
                      "%s %.200s.%.200s, matrix assign to non float array",
                      error_prefix,
-                     RNA_struct_identifier(ptr->type),
-                     RNA_property_identifier(prop));
+                     RNA_struct_identifier(ptr.type),
+                     RNA_property_identifier(&prop));
         return -1;
       }
       if (totdim != 2) {
         PyErr_Format(PyExc_ValueError,
                      "%s %.200s.%.200s, matrix assign array with %d dimensions",
                      error_prefix,
-                     RNA_struct_identifier(ptr->type),
-                     RNA_property_identifier(prop),
+                     RNA_struct_identifier(ptr.type),
+                     RNA_property_identifier(&prop),
                      totdim);
         return -1;
       }
@@ -359,8 +361,8 @@ static int validate_array(PyObject *rvalue,
                      "%s %.200s.%.200s, matrix assign dimension size mismatch, "
                      "is %dx%d, expected be %dx%d",
                      error_prefix,
-                     RNA_struct_identifier(ptr->type),
-                     RNA_property_identifier(prop),
+                     RNA_struct_identifier(ptr.type),
+                     RNA_property_identifier(&prop),
                      pymat->col_num,
                      pymat->row_num,
                      dimsize[0],
@@ -368,7 +370,7 @@ static int validate_array(PyObject *rvalue,
         return -1;
       }
 
-      *r_totitem = dimsize[0] * dimsize[1];
+      r_totitem = dimsize[0] * dimsize[1];
       return 0;
     }
   }
@@ -394,12 +396,12 @@ static int validate_array(PyObject *rvalue,
 }
 
 static char *copy_value_single(PyObject *item,
-                               PointerRNA *ptr,
-                               PropertyRNA *prop,
+                               PointerRNA &ptr,
+                               PropertyRNA &prop,
                                char *data,
                                uint item_size,
                                int *index,
-                               const ItemConvert_FuncArg *convert_item,
+                               const ItemConvert_FuncArg &convert_item,
                                RNA_SetIndexFunc rna_set_index)
 {
   if (!data) {
@@ -409,12 +411,12 @@ static char *copy_value_single(PyObject *item,
     } value_buf;
     char *value = static_cast<char *>(static_cast<void *>(&value_buf));
 
-    convert_item->func(&convert_item->arg, item, value);
+    convert_item.func(convert_item.arg, item, value);
     rna_set_index(ptr, prop, *index, value);
     (*index) += 1;
   }
   else {
-    convert_item->func(&convert_item->arg, item, data);
+    convert_item.func(convert_item.arg, item, data);
     data += item_size;
   }
 
@@ -425,14 +427,14 @@ static char *copy_value_single(PyObject *item,
  * \param data: Data array, may be null.
  */
 static char *copy_values_fast(PyObject *seq,
-                              PointerRNA *ptr,
-                              PropertyRNA *prop,
+                              PointerRNA &ptr,
+                              PropertyRNA &prop,
                               int dim,
                               int totdim,
                               char *data,
                               uint item_size,
                               int *index,
-                              const ItemConvert_FuncArg *convert_item,
+                              const ItemConvert_FuncArg &convert_item,
                               RNA_SetIndexFunc rna_set_index)
 {
   PyObject *seq_fast = PySequence_Fast(seq, "");
@@ -470,24 +472,24 @@ static char *copy_values_fast(PyObject *seq,
 }
 
 static char *copy_values(PyObject *seq,
-                         PointerRNA *ptr,
-                         PropertyRNA *prop,
+                         PointerRNA &ptr,
+                         PropertyRNA &prop,
                          int dim,
                          char *data,
                          uint item_size,
                          int *index,
-                         const ItemConvert_FuncArg *convert_item,
+                         const ItemConvert_FuncArg &convert_item,
                          RNA_SetIndexFunc rna_set_index)
 {
 #ifdef USE_MATHUTILS
   if (data && dim == 0) {
     if (MatrixObject_Check(seq)) {
-      MatrixObject *pymat = reinterpret_cast<MatrixObject *>(seq);
-      const size_t allocsize = pymat->col_num * pymat->row_num * sizeof(float);
+      const MatrixObject &pymat = *reinterpret_cast<MatrixObject *>(seq);
+      const size_t allocsize = pymat.col_num * pymat.row_num * sizeof(float);
 
       /* read callback already done by validate */
       /* since this is the first iteration we can assume data is allocated */
-      memcpy(data, pymat->matrix, allocsize);
+      memcpy(data, pymat.matrix, allocsize);
 
       /* not really needed but do for completeness */
       data += allocsize;
@@ -497,19 +499,19 @@ static char *copy_values(PyObject *seq,
   }
 #endif /* USE_MATHUTILS */
 
-  const int totdim = RNA_property_array_dimension(ptr, prop, nullptr);
+  const int totdim = RNA_property_array_dimension(&ptr, prop, nullptr);
   return copy_values_fast(
       seq, ptr, prop, dim, totdim, data, item_size, index, convert_item, rna_set_index);
 }
 
 static int py_to_array(PyObject *seq,
-                       PointerRNA *ptr,
-                       PropertyRNA *prop,
+                       PointerRNA &ptr,
+                       PropertyRNA &prop,
                        char *param_data,
                        ItemTypeCheckFunc check_item_type,
                        const char *item_type_str,
                        int item_size,
-                       const ItemConvert_FuncArg *convert_item,
+                       const ItemConvert_FuncArg &convert_item,
                        RNA_SetArrayFunc rna_set_array,
                        const char *error_prefix)
 {
@@ -530,7 +532,7 @@ static int py_to_array(PyObject *seq,
                      0,
                      check_item_type,
                      item_type_str,
-                     &totitem,
+                     totitem,
                      error_prefix) == -1)
   {
     return -1;
@@ -582,21 +584,21 @@ static int py_to_array(PyObject *seq,
 }
 
 static int py_to_array_index(PyObject *py,
-                             PointerRNA *ptr,
-                             PropertyRNA *prop,
+                             PointerRNA &ptr,
+                             PropertyRNA &prop,
                              int lvalue_dim,
                              int arrayoffset,
                              int index,
                              ItemTypeCheckFunc check_item_type,
                              const char *item_type_str,
-                             const ItemConvert_FuncArg *convert_item,
+                             const ItemConvert_FuncArg &convert_item,
                              RNA_SetIndexFunc rna_set_index,
                              const char *error_prefix)
 {
   int totdim, dimsize[MAX_ARRAY_DIMENSION];
   int totitem, i;
 
-  totdim = RNA_property_array_dimension(ptr, prop, dimsize);
+  totdim = RNA_property_array_dimension(&ptr, prop, dimsize);
 
   /* convert index */
 
@@ -621,8 +623,8 @@ static int py_to_array_index(PyObject *py,
       PyErr_Format(PyExc_TypeError,
                    "%s %.200s.%.200s, expected a %s type, not %s",
                    error_prefix,
-                   RNA_struct_identifier(ptr->type),
-                   RNA_property_identifier(prop),
+                   RNA_struct_identifier(ptr.type),
+                   RNA_property_identifier(&prop),
                    item_type_str,
                    Py_TYPE(py)->tp_name);
       return -1;
@@ -638,7 +640,7 @@ static int py_to_array_index(PyObject *py,
                        lvalue_dim,
                        check_item_type,
                        item_type_str,
-                       &totitem,
+                       totitem,
                        error_prefix) == -1)
     {
       return -1;
@@ -651,23 +653,23 @@ static int py_to_array_index(PyObject *py,
   return 0;
 }
 
-static void py_to_float(const ItemConvertArgData *arg, PyObject *py, char *data)
+static void py_to_float(const ItemConvertArgData &arg, PyObject *py, char *data)
 {
-  const float *range = arg->float_data.range;
+  const float *range = arg.float_data.range;
   float value = float(PyFloat_AsDouble(py));
   CLAMP(value, range[0], range[1]);
   *reinterpret_cast<float *>(data) = value;
 }
 
-static void py_to_int(const ItemConvertArgData *arg, PyObject *py, char *data)
+static void py_to_int(const ItemConvertArgData &arg, PyObject *py, char *data)
 {
-  const int *range = arg->int_data.range;
+  const int *range = arg.int_data.range;
   int value = PyC_Long_AsI32(py);
   CLAMP(value, range[0], range[1]);
   *reinterpret_cast<int *>(data) = value;
 }
 
-static void py_to_bool(const ItemConvertArgData * /*arg*/, PyObject *py, char *data)
+static void py_to_bool(const ItemConvertArgData & /*arg*/, PyObject *py, char *data)
 {
   *reinterpret_cast<bool *>(data) = bool(PyObject_IsTrue(py));
 }
@@ -689,54 +691,54 @@ static bool py_bool_check(PyObject *py)
   return PyBool_Check(py);
 }
 
-static void float_set_index(PointerRNA *ptr, PropertyRNA *prop, int index, void *value)
+static void float_set_index(PointerRNA &ptr, PropertyRNA &prop, int index, void *value)
 {
-  RNA_property_float_set_index(ptr, prop, index, *static_cast<float *>(value));
+  RNA_property_float_set_index(&ptr, &prop, index, *static_cast<float *>(value));
 }
 
-static void int_set_index(PointerRNA *ptr, PropertyRNA *prop, int index, void *value)
+static void int_set_index(PointerRNA &ptr, PropertyRNA &prop, int index, void *value)
 {
-  RNA_property_int_set_index(ptr, prop, index, *static_cast<int *>(value));
+  RNA_property_int_set_index(&ptr, &prop, index, *static_cast<int *>(value));
 }
 
-static void bool_set_index(PointerRNA *ptr, PropertyRNA *prop, int index, void *value)
+static void bool_set_index(PointerRNA &ptr, PropertyRNA &prop, int index, void *value)
 {
-  RNA_property_boolean_set_index(ptr, prop, index, *static_cast<bool *>(value));
+  RNA_property_boolean_set_index(&ptr, &prop, index, *static_cast<bool *>(value));
 }
 
 static void convert_item_init_float(PointerRNA *ptr,
-                                    PropertyRNA *prop,
-                                    ItemConvert_FuncArg *convert_item)
+                                    PropertyRNA &prop,
+                                    ItemConvert_FuncArg &convert_item)
 {
-  float *range = convert_item->arg.float_data.range;
-  convert_item->func = py_to_float;
-  RNA_property_float_range(ptr, prop, &range[0], &range[1]);
+  float *range = convert_item.arg.float_data.range;
+  convert_item.func = py_to_float;
+  RNA_property_float_range(ptr, prop, range[0], range[1]);
 }
 
 static void convert_item_init_int(PointerRNA *ptr,
-                                  PropertyRNA *prop,
-                                  ItemConvert_FuncArg *convert_item)
+                                  PropertyRNA &prop,
+                                  ItemConvert_FuncArg &convert_item)
 {
-  int *range = convert_item->arg.int_data.range;
-  convert_item->func = py_to_int;
-  RNA_property_int_range(ptr, prop, &range[0], &range[1]);
+  int *range = convert_item.arg.int_data.range;
+  convert_item.func = py_to_int;
+  RNA_property_int_range(ptr, prop, range[0], range[1]);
 }
 
-static void convert_item_init_bool(PointerRNA * /*ptr*/,
-                                   PropertyRNA * /*prop*/,
-                                   ItemConvert_FuncArg *convert_item)
+static void convert_item_init_bool(const PointerRNA & /*ptr*/,
+                                   const PropertyRNA & /*prop*/,
+                                   ItemConvert_FuncArg &convert_item)
 {
-  convert_item->func = py_to_bool;
+  convert_item.func = py_to_bool;
 }
 
 int pyrna_py_to_array(
-    PointerRNA *ptr, PropertyRNA *prop, char *param_data, PyObject *py, const char *error_prefix)
+    PointerRNA &ptr, PropertyRNA &prop, char *param_data, PyObject *py, const char *error_prefix)
 {
   int ret;
   switch (RNA_property_type(prop)) {
     case PROP_FLOAT: {
       ItemConvert_FuncArg convert_item;
-      convert_item_init_float(ptr, prop, &convert_item);
+      convert_item_init_float(&ptr, prop, convert_item);
 
       ret = py_to_array(py,
                         ptr,
@@ -745,14 +747,14 @@ int pyrna_py_to_array(
                         py_float_check,
                         "float",
                         sizeof(float),
-                        &convert_item,
+                        convert_item,
                         reinterpret_cast<RNA_SetArrayFunc>(RNA_property_float_set_array),
                         error_prefix);
       break;
     }
     case PROP_INT: {
       ItemConvert_FuncArg convert_item;
-      convert_item_init_int(ptr, prop, &convert_item);
+      convert_item_init_int(&ptr, prop, convert_item);
 
       ret = py_to_array(py,
                         ptr,
@@ -761,14 +763,14 @@ int pyrna_py_to_array(
                         py_int_check,
                         "int",
                         sizeof(int),
-                        &convert_item,
+                        convert_item,
                         reinterpret_cast<RNA_SetArrayFunc>(RNA_property_int_set_array),
                         error_prefix);
       break;
     }
     case PROP_BOOLEAN: {
       ItemConvert_FuncArg convert_item;
-      convert_item_init_bool(ptr, prop, &convert_item);
+      convert_item_init_bool(ptr, prop, convert_item);
 
       ret = py_to_array(py,
                         ptr,
@@ -777,7 +779,7 @@ int pyrna_py_to_array(
                         py_bool_check,
                         "boolean",
                         sizeof(bool),
-                        &convert_item,
+                        convert_item,
                         reinterpret_cast<RNA_SetArrayFunc>(RNA_property_boolean_set_array),
                         error_prefix);
       break;
@@ -792,8 +794,8 @@ int pyrna_py_to_array(
   return ret;
 }
 
-int pyrna_py_to_array_index(PointerRNA *ptr,
-                            PropertyRNA *prop,
+int pyrna_py_to_array_index(PointerRNA &ptr,
+                            PropertyRNA &prop,
                             int arraydim,
                             int arrayoffset,
                             int index,
@@ -804,7 +806,7 @@ int pyrna_py_to_array_index(PointerRNA *ptr,
   switch (RNA_property_type(prop)) {
     case PROP_FLOAT: {
       ItemConvert_FuncArg convert_item;
-      convert_item_init_float(ptr, prop, &convert_item);
+      convert_item_init_float(&ptr, prop, convert_item);
 
       ret = py_to_array_index(py,
                               ptr,
@@ -814,14 +816,14 @@ int pyrna_py_to_array_index(PointerRNA *ptr,
                               index,
                               py_float_check,
                               "float",
-                              &convert_item,
+                              convert_item,
                               float_set_index,
                               error_prefix);
       break;
     }
     case PROP_INT: {
       ItemConvert_FuncArg convert_item;
-      convert_item_init_int(ptr, prop, &convert_item);
+      convert_item_init_int(&ptr, prop, convert_item);
 
       ret = py_to_array_index(py,
                               ptr,
@@ -831,14 +833,14 @@ int pyrna_py_to_array_index(PointerRNA *ptr,
                               index,
                               py_int_check,
                               "int",
-                              &convert_item,
+                              convert_item,
                               int_set_index,
                               error_prefix);
       break;
     }
     case PROP_BOOLEAN: {
       ItemConvert_FuncArg convert_item;
-      convert_item_init_bool(ptr, prop, &convert_item);
+      convert_item_init_bool(ptr, prop, convert_item);
 
       ret = py_to_array_index(py,
                               ptr,
@@ -848,7 +850,7 @@ int pyrna_py_to_array_index(PointerRNA *ptr,
                               index,
                               py_bool_check,
                               "boolean",
-                              &convert_item,
+                              convert_item,
                               bool_set_index,
                               error_prefix);
       break;
@@ -863,19 +865,19 @@ int pyrna_py_to_array_index(PointerRNA *ptr,
   return ret;
 }
 
-PyObject *pyrna_array_index(PointerRNA *ptr, PropertyRNA *prop, int index)
+PyObject *pyrna_array_index(PointerRNA *ptr, PropertyRNA &prop, int index)
 {
   PyObject *item;
 
   switch (RNA_property_type(prop)) {
     case PROP_FLOAT:
-      item = PyFloat_FromDouble(RNA_property_float_get_index(ptr, prop, index));
+      item = PyFloat_FromDouble(RNA_property_float_get_index(ptr, &prop, index));
       break;
     case PROP_BOOLEAN:
-      item = PyBool_FromLong(RNA_property_boolean_get_index(ptr, prop, index));
+      item = PyBool_FromLong(RNA_property_boolean_get_index(ptr, &prop, index));
       break;
     case PROP_INT:
-      item = PyLong_FromLong(RNA_property_int_get_index(ptr, prop, index));
+      item = PyLong_FromLong(RNA_property_int_get_index(ptr, &prop, index));
       break;
     default:
       PyErr_SetString(PyExc_TypeError, "not an array type");
@@ -896,9 +898,9 @@ static PyObject *pyrna_py_from_array_internal(PointerRNA *ptr,
 {
   PyObject *tuple;
   int i, len;
-  int totdim = RNA_property_array_dimension(ptr, prop, nullptr);
+  int totdim = RNA_property_array_dimension(ptr, *prop, nullptr);
 
-  len = RNA_property_multi_array_length(ptr, prop, dim);
+  len = RNA_property_multi_array_length(ptr, *prop, dim);
 
   tuple = PyTuple_New(len);
 
@@ -909,7 +911,7 @@ static PyObject *pyrna_py_from_array_internal(PointerRNA *ptr,
       item = pyrna_py_from_array_internal(ptr, prop, dim + 1, index);
     }
     else {
-      item = pyrna_array_index(ptr, prop, *index);
+      item = pyrna_array_index(ptr, *prop, *index);
       *index = *index + 1;
     }
 
@@ -925,9 +927,9 @@ static PyObject *pyrna_py_from_array_internal(PointerRNA *ptr,
 }
 #endif
 
-PyObject *pyrna_py_from_array_index(BPy_PropertyArrayRNA *self,
+PyObject *pyrna_py_from_array_index(const BPy_PropertyArrayRNA *self,
                                     PointerRNA *ptr,
-                                    PropertyRNA *prop,
+                                    PropertyRNA &prop,
                                     int index)
 {
   int totdim, arraydim, arrayoffset, dimsize[MAX_ARRAY_DIMENSION], i, len;
@@ -949,7 +951,7 @@ PyObject *pyrna_py_from_array_index(BPy_PropertyArrayRNA *self,
   totdim = RNA_property_array_dimension(ptr, prop, dimsize);
 
   if (arraydim + 1 < totdim) {
-    ret = reinterpret_cast<BPy_PropertyArrayRNA *>(pyrna_prop_CreatePyObject(ptr, prop));
+    ret = reinterpret_cast<BPy_PropertyArrayRNA *>(pyrna_prop_CreatePyObject(ptr, &prop));
     ret->arraydim = arraydim + 1;
 
     /* arr[3][4][5]
@@ -974,7 +976,7 @@ PyObject *pyrna_py_from_array_index(BPy_PropertyArrayRNA *self,
   return reinterpret_cast<PyObject *>(ret);
 }
 
-PyObject *pyrna_py_from_array(PointerRNA *ptr, PropertyRNA *prop)
+PyObject *pyrna_py_from_array(PointerRNA &ptr, PropertyRNA &prop)
 {
   PyObject *ret;
 
@@ -985,14 +987,14 @@ PyObject *pyrna_py_from_array(PointerRNA *ptr, PropertyRNA *prop)
     return ret;
   }
 
-  return pyrna_prop_CreatePyObject(ptr, prop);
+  return pyrna_prop_CreatePyObject(&ptr, &prop);
 }
 
-int pyrna_array_contains_py(PointerRNA *ptr, PropertyRNA *prop, PyObject *value)
+int pyrna_array_contains_py(PointerRNA &ptr, PropertyRNA &prop, PyObject *value)
 {
   /* TODO: multi-dimensional arrays. */
 
-  const int len = RNA_property_array_length(ptr, prop);
+  const int len = RNA_property_array_length(&ptr, prop);
   int type;
   int i;
 
@@ -1001,7 +1003,7 @@ int pyrna_array_contains_py(PointerRNA *ptr, PropertyRNA *prop, PyObject *value)
     return 0;
   }
 
-  if (RNA_property_array_dimension(ptr, prop, nullptr) > 1) {
+  if (RNA_property_array_dimension(&ptr, prop, nullptr) > 1) {
     PyErr_SetString(PyExc_TypeError, "PropertyRNA - multi dimensional arrays not supported yet");
     return -1;
   }
@@ -1026,7 +1028,7 @@ int pyrna_array_contains_py(PointerRNA *ptr, PropertyRNA *prop, PyObject *value)
         tmp_arr = tmp;
       }
 
-      RNA_property_float_get_array(ptr, prop, tmp_arr);
+      RNA_property_float_get_array(ptr, &prop, tmp_arr);
 
       for (i = 0; i < len; i++) {
         if (tmp_arr[i] == value_f) {
@@ -1057,7 +1059,7 @@ int pyrna_array_contains_py(PointerRNA *ptr, PropertyRNA *prop, PyObject *value)
         tmp_arr = tmp;
       }
 
-      RNA_property_int_get_array(ptr, prop, tmp_arr);
+      RNA_property_int_get_array(ptr, &prop, tmp_arr);
 
       for (i = 0; i < len; i++) {
         if (tmp_arr[i] == value_i) {
@@ -1088,7 +1090,7 @@ int pyrna_array_contains_py(PointerRNA *ptr, PropertyRNA *prop, PyObject *value)
         tmp_arr = tmp;
       }
 
-      RNA_property_boolean_get_array(ptr, prop, tmp_arr);
+      RNA_property_boolean_get_array(ptr, &prop, tmp_arr);
 
       for (i = 0; i < len; i++) {
         if (tmp_arr[i] == bool(value_i)) {

@@ -64,7 +64,7 @@ std::string color_for_pointer(const void *pointer)
     return "";
   }
   int r, g, b;
-  BLI_hash_pointer_to_color(pointer, &r, &g, &b);
+  BLI_hash_pointer_to_color(pointer, r, g, b);
   char buffer[64];
   SNPRINTF(buffer, TRUECOLOR_ANSI_COLOR_FORMAT, r, g, b);
   return std::string(buffer);

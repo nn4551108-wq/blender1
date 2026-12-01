@@ -71,7 +71,7 @@ class Cryptomatte {
 
   /* Register ID to use inside cryptomatte layer and returns associated hash as float. */
   float register_id(const eViewLayerEEVEEPassType layer, const ID &id) const;
-  void store_metadata(RenderResult *render_result);
+  void store_metadata(RenderResult *render_result) const;
 };
 
 /** \} */

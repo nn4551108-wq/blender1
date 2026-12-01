@@ -213,7 +213,7 @@ struct SymbolFunction : SymbolScope {
                                            const SymbolTable &table,
                                            const vector<const SymbolClass *> &arg_types);
 
-  void add_overload(SymbolFunction *fn);
+  void add_overload(SymbolFunction &fn);
   void add_argument(bool is_const, const SymbolClass &type, ast::Expr default_value = {});
 
   void reserve_arguments(int n);

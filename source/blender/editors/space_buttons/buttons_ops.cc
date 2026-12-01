@@ -56,9 +56,9 @@ namespace blender {
 
 static wmOperatorStatus buttons_start_filter_exec(bContext *C, wmOperator * /*op*/)
 {
-  SpaceProperties *space = CTX_wm_space_properties(C);
-  ScrArea *area = CTX_wm_area(C);
-  ARegion *region = BKE_area_find_region_type(area, RGN_TYPE_HEADER);
+  const SpaceProperties *space = CTX_wm_space_properties(*C);
+  const ScrArea *area = CTX_wm_area(*C);
+  ARegion &region = *BKE_area_find_region_type(area, RGN_TYPE_HEADER);
 
   ED_region_activate_rna_prop(C, region, space, "search_filter");
 
@@ -79,12 +79,12 @@ void BUTTONS_OT_start_filter(wmOperatorType *ot)
 
 static wmOperatorStatus buttons_clear_filter_exec(bContext *C, wmOperator * /*op*/)
 {
-  SpaceProperties *space = CTX_wm_space_properties(C);
+  SpaceProperties &space = *CTX_wm_space_properties(*C);
 
-  space->runtime->search_string[0] = '\0';
+  space.runtime->search_string[0] = '\0';
 
-  ScrArea *area = CTX_wm_area(C);
-  ED_region_search_filter_update(area, CTX_wm_region(C));
+  ScrArea *area = CTX_wm_area(*C);
+  ED_region_search_filter_update(area, *CTX_wm_region(*C));
   ED_area_tag_redraw(area);
 
   return OPERATOR_FINISHED;
@@ -110,21 +110,21 @@ void BUTTONS_OT_clear_filter(wmOperatorType *ot)
 
 static wmOperatorStatus toggle_pin_exec(bContext *C, wmOperator * /*op*/)
 {
-  SpaceProperties *sbuts = CTX_wm_space_properties(C);
+  SpaceProperties &sbuts = *CTX_wm_space_properties(*C);
 
-  sbuts->flag ^= SB_PIN_CONTEXT;
+  sbuts.flag ^= SB_PIN_CONTEXT;
 
   /* Create the properties space pointer. */
-  bScreen *screen = CTX_wm_screen(C);
-  PointerRNA sbuts_ptr = RNA_pointer_create_discrete(&screen->id, RNA_SpaceProperties, sbuts);
+  bScreen &screen = *CTX_wm_screen(*C);
+  PointerRNA sbuts_ptr = RNA_pointer_create_discrete(&screen.id, RNA_SpaceProperties, &sbuts);
 
   /* Create the new ID pointer and set the pin ID with RNA
    * so we can use the property's RNA update functionality. */
-  ID *new_id = (sbuts->flag & SB_PIN_CONTEXT) ? buttons_context_id_path(C) : nullptr;
+  ID *new_id = (sbuts.flag & SB_PIN_CONTEXT) ? buttons_context_id_path(*C) : nullptr;
   PointerRNA new_id_ptr = RNA_id_pointer_create(new_id);
-  RNA_pointer_set(&sbuts_ptr, "pin_id", new_id_ptr);
+  RNA_pointer_set(sbuts_ptr, "pin_id", new_id_ptr);
 
-  ED_area_tag_redraw(CTX_wm_area(C));
+  ED_area_tag_redraw(CTX_wm_area(*C));
 
   return OPERATOR_FINISHED;
 }
@@ -151,11 +151,11 @@ static wmOperatorStatus context_menu_invoke(bContext *C,
                                             wmOperator * /*op*/,
                                             const wmEvent * /*event*/)
 {
-  ui::PopupMenu *pup = ui::popup_menu_begin(C, IFACE_("Context Menu"), ICON_NONE);
+  ui::PopupMenu &pup = ui::popup_menu_begin(C, IFACE_("Context Menu"), ICON_NONE);
   ui::Layout &layout = *popup_menu_layout(pup);
 
   layout.menu("INFO_MT_area", std::nullopt, ICON_NONE);
-  popup_menu_end(C, pup);
+  popup_menu_end(*C, pup);
 
   return OPERATOR_INTERFACE;
 }
@@ -185,12 +185,12 @@ struct FileBrowseOp {
   bool is_userdef = false;
 };
 
-static bool file_browse_operator_relative_paths_supported(wmOperator *op)
+static bool file_browse_operator_relative_paths_supported(wmOperator &op)
 {
-  FileBrowseOp *fbo = static_cast<FileBrowseOp *>(op->customdata);
-  const PropertySubType subtype = RNA_property_subtype(fbo->prop);
+  FileBrowseOp &fbo = *static_cast<FileBrowseOp *>(op.customdata);
+  const PropertySubType subtype = RNA_property_subtype(*fbo.prop);
   if (ELEM(subtype, PROP_FILEPATH, PROP_DIRPATH)) {
-    const int flag = RNA_property_flag(fbo->prop);
+    const int flag = RNA_property_flag(*fbo.prop);
     if ((flag & PROP_PATH_SUPPORTS_BLEND_RELATIVE) == 0) {
       return false;
     }
@@ -199,7 +199,7 @@ static bool file_browse_operator_relative_paths_supported(wmOperator *op)
 }
 
 static void file_browse_apply_path_templates(const Main *bmain,
-                                             PropertyRNA *prop,
+                                             PropertyRNA &prop,
                                              std::string &path)
 {
   if (!(RNA_property_flag(prop) & PROP_PATH_SUPPORTS_TEMPLATES)) {
@@ -222,9 +222,9 @@ static void file_browse_apply_path_templates(const Main *bmain,
 
 static wmOperatorStatus file_browse_exec(bContext *C, wmOperator *op)
 {
-  Main *bmain = CTX_data_main(C);
+  const Main *bmain = CTX_data_main(C);
   FileBrowseOp *fbo = static_cast<FileBrowseOp *>(op->customdata);
-  char *path;
+  const char *path;
   const char *path_prop = RNA_struct_find_property(op->ptr, "directory") ? "directory" :
                                                                            "filepath";
 
@@ -243,15 +243,15 @@ static wmOperatorStatus file_browse_exec(bContext *C, wmOperator *op)
      * when it's not supported. In this case the value may have been enabled
      * by default or from the last-used setting.
      * Either way, don't use the blend-file relative prefix when it's not supported. */
-    const PropertySubType prop_subtype = RNA_property_subtype(fbo->prop);
+    const PropertySubType prop_subtype = RNA_property_subtype(*fbo->prop);
     const bool is_relative = BLI_path_is_rel(path);
     const bool make_relative = RNA_boolean_get(op->ptr, "relative_path") &&
-                               file_browse_operator_relative_paths_supported(op);
+                               file_browse_operator_relative_paths_supported(*op);
 
     /* Add slash for directories, important for some properties. */
     if ((prop_subtype == PROP_DIRPATH) || (is_relative || make_relative)) {
       char path_buf[FILE_MAX];
-      ID *id = fbo->ptr.owner_id;
+      const ID *id = fbo->ptr.owner_id;
 
       STRNCPY(path_buf, path);
       MEM_delete(path);
@@ -274,19 +274,19 @@ static wmOperatorStatus file_browse_exec(bContext *C, wmOperator *op)
   std::string path_str = path;
   MEM_delete(path);
 
-  file_browse_apply_path_templates(bmain, fbo->prop, path_str);
+  file_browse_apply_path_templates(bmain, *fbo->prop, path_str);
 
-  RNA_property_string_set(&fbo->ptr, fbo->prop, path_str.c_str());
+  RNA_property_string_set(fbo->ptr, fbo->prop, path_str.c_str());
   RNA_property_update(C, &fbo->ptr, fbo->prop);
 
   if (fbo->is_undo) {
     const char *undostr = RNA_property_identifier(fbo->prop);
-    ED_undo_push(C, undostr);
+    ED_undo_push(*C, undostr);
   }
 
   /* Special annoying exception, filesel on redo panel #26618. */
   {
-    wmOperator *redo_op = WM_operator_last_redo(C);
+    wmOperator *redo_op = WM_operator_last_redo(*C);
     if (redo_op) {
       if (fbo->ptr.data == redo_op->ptr->data) {
         ED_undo_operator_repeat(C, redo_op);
@@ -307,7 +307,7 @@ static wmOperatorStatus file_browse_exec(bContext *C, wmOperator *op)
 
 static void file_browse_cancel(bContext * /*C*/, wmOperator *op)
 {
-  FileBrowseOp *fbo = static_cast<FileBrowseOp *>(op->customdata);
+  const FileBrowseOp *fbo = static_cast<FileBrowseOp *>(op->customdata);
   MEM_delete(fbo);
   op->customdata = nullptr;
 }
@@ -320,21 +320,21 @@ static wmOperatorStatus file_browse_invoke(bContext *C, wmOperator *op, const wm
   bool is_userdef;
   char *path;
 
-  const SpaceFile *sfile = CTX_wm_space_file(C);
+  const SpaceFile *sfile = CTX_wm_space_file(*C);
   if (sfile && sfile->op) {
     BKE_report(op->reports, RPT_ERROR, "Cannot activate a file selector dialog, one already open");
     return OPERATOR_CANCELLED;
   }
 
-  ui::context_active_but_prop_get_filebrowser(C, &ptr, &prop, &is_undo, &is_userdef);
+  ui::context_active_but_prop_get_filebrowser(*C, ptr, &prop, is_undo, is_userdef);
 
   if (!prop) {
     return OPERATOR_CANCELLED;
   }
 
-  path = RNA_property_string_get_alloc(&ptr, prop, std::nullopt, nullptr);
+  path = RNA_property_string_get_alloc(ptr, prop, std::nullopt, nullptr);
 
-  if ((RNA_property_flag(prop) & PROP_PATH_SUPPORTS_TEMPLATES) != 0) {
+  if ((RNA_property_flag(*prop) & PROP_PATH_SUPPORTS_TEMPLATES) != 0) {
     const std::optional<bke::path_templates::VariableMap> variables =
         BKE_build_template_variables_for_prop(C, &ptr, prop);
     BLI_assert(variables.has_value());
@@ -353,16 +353,16 @@ static wmOperatorStatus file_browse_invoke(bContext *C, wmOperator *op, const wm
    * - Alt+Click (or normal click for uneditable paths) opens the containing
    *   folder in the OS's browser.
    */
-  if (event->modifier & (KM_SHIFT | KM_ALT) || !RNA_property_editable(&ptr, prop)) {
-    wmOperatorType *ot = WM_operatortype_find("WM_OT_path_open", true);
+  if (event->modifier & (KM_SHIFT | KM_ALT) || !RNA_property_editable(ptr, *prop)) {
+    wmOperatorType &ot = *WM_operatortype_find("WM_OT_path_open", true);
 
     const bool do_open_directory = event->modifier & KM_ALT ||
                                    (!(event->modifier & KM_SHIFT) &&
-                                    !RNA_property_editable(&ptr, prop));
+                                    !RNA_property_editable(ptr, *prop));
 
     /* We only do this for PROP_FILEPATH because PROP_DIRPATH properties are
      * already a path to a directory. */
-    if (do_open_directory && RNA_property_subtype(prop) == PROP_FILEPATH) {
+    if (do_open_directory && RNA_property_subtype(*prop) == PROP_FILEPATH) {
       char *lslash = const_cast<char *>(BLI_path_slash_rfind(path));
       if (lslash) {
         *lslash = '\0';
@@ -371,8 +371,8 @@ static wmOperatorStatus file_browse_invoke(bContext *C, wmOperator *op, const wm
 
     PointerRNA props_ptr = WM_operator_properties_create_ptr(ot);
     RNA_string_set(&props_ptr, "filepath", path);
-    WM_operator_name_call_ptr(C, ot, wm::OpCallContext::ExecDefault, &props_ptr, nullptr);
-    WM_operator_properties_free(&props_ptr);
+    WM_operator_name_call_ptr(*C, ot, wm::OpCallContext::ExecDefault, &props_ptr, nullptr);
+    WM_operator_properties_free(props_ptr);
 
     MEM_delete(path);
     return OPERATOR_CANCELLED;
@@ -381,13 +381,13 @@ static wmOperatorStatus file_browse_invoke(bContext *C, wmOperator *op, const wm
   PropertyRNA *prop_relpath;
   const char *path_prop = RNA_struct_find_property(op->ptr, "directory") ? "directory" :
                                                                            "filepath";
-  FileBrowseOp *fbo = MEM_new<FileBrowseOp>(__func__);
-  fbo->ptr = ptr;
-  fbo->prop = prop;
-  fbo->is_undo = is_undo;
-  fbo->is_userdef = is_userdef;
+  FileBrowseOp &fbo = *MEM_new<FileBrowseOp>(__func__);
+  fbo.ptr = ptr;
+  fbo.prop = prop;
+  fbo.is_undo = is_undo;
+  fbo.is_userdef = is_userdef;
 
-  op->customdata = fbo;
+  op->customdata = &fbo;
 
   /* NOTE(@ideasman42): Normally #ED_fileselect_get_params would handle this
    * but we need to because of stupid user-preferences exception. */
@@ -449,10 +449,10 @@ static wmOperatorStatus file_browse_invoke(bContext *C, wmOperator *op, const wm
 
   PropertyRNA *prop_check_existing = RNA_struct_find_property(op->ptr, "check_existing");
   if (!RNA_property_is_set(op->ptr, prop_check_existing)) {
-    const bool is_output_path = (RNA_property_flag(prop) & PROP_PATH_OUTPUT) != 0;
+    const bool is_output_path = (RNA_property_flag(*prop) & PROP_PATH_OUTPUT) != 0;
     RNA_property_boolean_set(op->ptr, prop_check_existing, is_output_path);
   }
-  if (std::optional<std::string> filter = RNA_property_string_path_filter(C, &ptr, prop)) {
+  if (std::optional<std::string> filter = RNA_property_string_path_filter(C, ptr, *prop)) {
     RNA_string_set(op->ptr, "filter_glob", filter->c_str());
   }
 
@@ -463,11 +463,11 @@ static wmOperatorStatus file_browse_invoke(bContext *C, wmOperator *op, const wm
 
 static bool file_browse_poll_property(const bContext * /*C*/,
                                       wmOperator *op,
-                                      const PropertyRNA *prop)
+                                      const PropertyRNA &prop)
 {
-  const char *prop_id = RNA_property_identifier(prop);
+  const char *prop_id = RNA_property_identifier(&prop);
   if (STREQ(prop_id, "relative_path")) {
-    if (!file_browse_operator_relative_paths_supported(op)) {
+    if (!file_browse_operator_relative_paths_supported(*op)) {
       return false;
     }
   }
@@ -492,7 +492,7 @@ void BUTTONS_OT_file_browse(wmOperatorType *ot)
   ot->flag = 0;
 
   /* Properties. */
-  WM_operator_properties_filesel(ot,
+  WM_operator_properties_filesel(*ot,
                                  0,
                                  FILE_SPECIAL,
                                  FILE_OPENFILE,
@@ -524,7 +524,7 @@ void BUTTONS_OT_directory_browse(wmOperatorType *ot)
   ot->flag = 0;
 
   /* properties */
-  WM_operator_properties_filesel(ot,
+  WM_operator_properties_filesel(*ot,
                                  0,
                                  FILE_SPECIAL,
                                  FILE_OPENFILE,

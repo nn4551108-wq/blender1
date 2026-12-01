@@ -21,7 +21,7 @@ namespace io::ply {
  * Converts the #PlyData data-structure to a mesh.
  * \return A new mesh that can be used inside blender.
  */
-Mesh *convert_ply_to_mesh(PlyData &data, const PLYImportParams &params);
+Mesh &convert_ply_to_mesh(PlyData &data, const PLYImportParams &params);
 
 }  // namespace io::ply
 }  // namespace blender

@@ -88,18 +88,18 @@ static void node_shader_buts_tex_wave(ui::Layout &layout, bContext * /*C*/, Poin
 
 static void node_shader_init_tex_wave(bNodeTree * /*ntree*/, bNode *node)
 {
-  NodeTexWave *tex = MEM_new<NodeTexWave>(__func__);
-  BKE_texture_mapping_default(&tex->base.tex_mapping, TEXMAP_TYPE_POINT);
-  BKE_texture_colormapping_default(&tex->base.color_mapping);
-  tex->wave_type = SHD_WAVE_BANDS;
-  tex->bands_direction = SHD_WAVE_BANDS_DIRECTION_X;
-  tex->rings_direction = SHD_WAVE_RINGS_DIRECTION_X;
-  tex->wave_profile = SHD_WAVE_PROFILE_SIN;
-  node->storage = tex;
+  NodeTexWave &tex = *MEM_new<NodeTexWave>(__func__);
+  BKE_texture_mapping_default(tex.base.tex_mapping, TEXMAP_TYPE_POINT);
+  BKE_texture_colormapping_default(tex.base.color_mapping);
+  tex.wave_type = SHD_WAVE_BANDS;
+  tex.bands_direction = SHD_WAVE_BANDS_DIRECTION_X;
+  tex.rings_direction = SHD_WAVE_RINGS_DIRECTION_X;
+  tex.wave_profile = SHD_WAVE_PROFILE_SIN;
+  node->storage = &tex;
 }
 
-static int node_shader_gpu_tex_wave(GPUMaterial *mat,
-                                    bNode *node,
+static int node_shader_gpu_tex_wave(GPUMaterial &mat,
+                                    bNode &node,
                                     bNodeExecData * /*execdata*/,
                                     GPUNodeStack *in,
                                     GPUNodeStack *out)
@@ -107,14 +107,14 @@ static int node_shader_gpu_tex_wave(GPUMaterial *mat,
   node_shader_gpu_default_tex_coord(mat, node, &in[0].link);
   node_shader_gpu_tex_mapping(mat, node, in, out);
 
-  NodeTexWave *tex = static_cast<NodeTexWave *>(node->storage);
-  float wave_type = tex->wave_type;
-  float bands_direction = tex->bands_direction;
-  float rings_direction = tex->rings_direction;
-  float wave_profile = tex->wave_profile;
+  const NodeTexWave &tex = *static_cast<NodeTexWave *>(node.storage);
+  float wave_type = tex.wave_type;
+  float bands_direction = tex.bands_direction;
+  float rings_direction = tex.rings_direction;
+  float wave_profile = tex.wave_profile;
 
   return GPU_stack_link(mat,
-                        node,
+                        &node,
                         "node_tex_wave",
                         in,
                         out,
@@ -152,7 +152,7 @@ class WaveFunction : public mf::MultiFunction {
       builder.single_output<float>("Fac");
       return signature;
     }();
-    this->set_signature(&signature);
+    this->set_signature(signature);
   }
 
   void call(const IndexMask &mask, mf::Params params, mf::Context /*context*/) const override
@@ -260,15 +260,15 @@ class WaveFunction : public mf::MultiFunction {
 static void sh_node_wave_tex_build_multi_function(NodeMultiFunctionBuilder &builder)
 {
   const bNode &node = builder.node();
-  NodeTexWave *tex = static_cast<NodeTexWave *>(node.storage);
+  const NodeTexWave &tex = *static_cast<NodeTexWave *>(node.storage);
   builder.construct_and_set_matching_fn<WaveFunction>(
-      tex->wave_type, tex->bands_direction, tex->rings_direction, tex->wave_profile);
+      tex.wave_type, tex.bands_direction, tex.rings_direction, tex.wave_profile);
 }
 
 NODE_SHADER_MATERIALX_BEGIN
 #ifdef WITH_MATERIALX
 {
-  NodeTexWave *tex = (NodeTexWave *)node_->storage;
+  const NodeTexWave &tex = *(NodeTexWave *)node_->storage;
 
   NodeItem scale = get_input_value("Scale", NodeItem::Type::Float);
   NodeItem distortion = get_input_value("Distortion", NodeItem::Type::Float);
@@ -292,9 +292,9 @@ NODE_SHADER_MATERIALX_BEGIN
                                   {"octaves", val(int(detail.value->asA<float>()))},
                                   {"lacunarity", val(2.0f)}});
   NodeItem value = val(0.0f);
-  switch (tex->wave_type) {
+  switch (tex.wave_type) {
     case SHD_WAVE_BANDS:
-      switch (tex->bands_direction) {
+      switch (tex.bands_direction) {
         case SHD_WAVE_BANDS_DIRECTION_X:
           value = pos[0] * val(20.0f);
           break;
@@ -313,7 +313,7 @@ NODE_SHADER_MATERIALX_BEGIN
       break;
     case SHD_WAVE_RINGS:
       NodeItem rpos = pos;
-      switch (tex->rings_direction) {
+      switch (tex.rings_direction) {
         case SHD_WAVE_RINGS_DIRECTION_X:
           rpos = pos * val(MaterialX::Vector3(0.0f, 1.0f, 1.0f));
           break;
@@ -335,7 +335,7 @@ NODE_SHADER_MATERIALX_BEGIN
   value = value + phase_offset + distortion * detail_scale * fractal;
 
   NodeItem res = empty();
-  switch (tex->wave_profile) {
+  switch (tex.wave_profile) {
     case SHD_WAVE_PROFILE_SIN:
       res = val(0.5f) + val(0.5f) * (value - val(float(M_PI_2))).sin();
       break;
@@ -363,7 +363,7 @@ void register_node_type_sh_tex_wave()
 
   static bke::bNodeType ntype;
 
-  common_node_type_base(&ntype, "ShaderNodeTexWave"_ustr, SH_NODE_TEX_WAVE);
+  common_node_type_base(ntype, "ShaderNodeTexWave"_ustr, SH_NODE_TEX_WAVE);
   ntype.ui_name = "Wave Texture";
   ntype.ui_description = "Generate procedural bands or rings with noise";
   ntype.enum_name_legacy = "TEX_WAVE";

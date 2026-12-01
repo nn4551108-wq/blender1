@@ -25,9 +25,9 @@ struct PopulateContext;
 
 /** Build the dome-light parameter container for the active world or studiolight. */
 pxr::HdContainerDataSourceHandle build_world_data_source(Main *bmain,
-                                                         Scene *scene,
+                                                         Scene &scene,
                                                          const View3D *view3d,
-                                                         pxr::GfMatrix4d *r_transform);
+                                                         pxr::GfMatrix4d &r_transform);
 
 /* Caches the inputs that feed the world dome-light prim so we can skip rebuilding it (and
  * dirtying its texture binding every frame) when nothing relevant has changed. Updates to the
@@ -40,7 +40,7 @@ class EmittedWorld {
    * should be true when `ID_RECALC_SHADING` is set on `scene->world`. */
   void emit(PopulateContext &ctx,
             Main *bmain,
-            Scene *scene,
+            Scene &scene,
             const View3D *view3d,
             const pxr::SdfPath &world_path,
             bool world_shading_changed);

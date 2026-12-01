@@ -57,9 +57,9 @@ struct EdgeSlideData {
   float2 win_half;
 
  public:
-  void update_proj_mat(TransInfo *t, const TransDataContainer *tc)
+  void update_proj_mat(TransInfo &t, const TransDataContainer *tc)
   {
-    ARegion *region = t->region;
+    ARegion *region = t.region;
     if (region == nullptr) [[unlikely]] {
       this->win_half = {1.0f, 1.0f};
       this->proj_mat = float4x4::identity();
@@ -68,9 +68,9 @@ struct EdgeSlideData {
 
     this->win_half = {region->winx / 2.0f, region->winy / 2.0f};
 
-    if (t->spacetype == SPACE_VIEW3D) {
-      RegionView3D *rv3d = static_cast<RegionView3D *>(region->regiondata);
-      this->proj_mat = ED_view3d_ob_project_mat_get(rv3d, tc->obedit);
+    if (t.spacetype == SPACE_VIEW3D) {
+      const RegionView3D &rv3d = *static_cast<RegionView3D *>(region->regiondata);
+      this->proj_mat = ED_view3d_ob_project_mat_get(rv3d, *tc->obedit);
 
       for (int i = 0; i < 4; i++) {
         this->proj_mat[i][0] *= this->win_half[0];
@@ -78,18 +78,18 @@ struct EdgeSlideData {
       }
     }
     else {
-      const View2D *v2d = static_cast<View2D *>(t->view);
+      const View2D *v2d = static_cast<View2D *>(t.view);
       ui::view2d_view_to_region_m4(v2d, this->proj_mat.ptr());
       this->proj_mat.location()[0] -= this->win_half[0];
       this->proj_mat.location()[1] -= this->win_half[1];
     }
   }
 
-  void project(const TransDataEdgeSlideVert *svert, float2 &r_sco_a, float2 &r_sco_b) const
+  void project(const TransDataEdgeSlideVert &svert, float2 &r_sco_a, float2 &r_sco_b) const
   {
-    float3 iloc = svert->v_co_orig();
-    r_sco_a = math::project_point(this->proj_mat, iloc + svert->dir_side[0]).xy() + this->win_half;
-    r_sco_b = math::project_point(this->proj_mat, iloc + svert->dir_side[1]).xy() + this->win_half;
+    float3 iloc = svert.v_co_orig();
+    r_sco_a = math::project_point(this->proj_mat, iloc + svert.dir_side[0]).xy() + this->win_half;
+    r_sco_b = math::project_point(this->proj_mat, iloc + svert.dir_side[1]).xy() + this->win_half;
   }
 };
 
@@ -106,20 +106,20 @@ struct EdgeSlideParams {
 
 static EdgeSlideData *edgeSlideFirstGet(TransInfo *t)
 {
-  TransDataContainer *tc = transform_mode_container_first_ok(t);
-  return static_cast<EdgeSlideData *>(tc->custom.mode.data);
+  TransDataContainer &tc = *transform_mode_container_first_ok(t);
+  return static_cast<EdgeSlideData *>(tc.custom.mode.data);
 }
 
-static void calcEdgeSlideCustomPoints(TransInfo *t)
+static void calcEdgeSlideCustomPoints(TransInfo &t)
 {
-  EdgeSlideData *sld = edgeSlideFirstGet(t);
+  const EdgeSlideData &sld = *edgeSlideFirstGet(&t);
 
-  setCustomPoints(t, &t->mouse, sld->mval_end, sld->mval_start);
+  setCustomPoints(t, t.mouse, sld.mval_end, sld.mval_start);
 
   /* #setCustomPoints isn't normally changing as the mouse moves,
    * in this case apply mouse input immediately so we don't refresh
    * with the value from the previous points. */
-  applyMouseInput(t, &t->mouse, t->mval, t->values);
+  applyMouseInput(t, t.mouse, t.mval, t.values);
 }
 
 /* Interpolates along a line made up of 2 segments (used for edge slide). */
@@ -153,7 +153,7 @@ static void interp_line_v3_v3v3v3(
   }
 }
 
-static void edge_slide_data_init_mval(MouseInput *mi, EdgeSlideData *sld, float *mval_dir)
+static void edge_slide_data_init_mval(const MouseInput &mi, EdgeSlideData &sld, float *mval_dir)
 {
   /* Possible all of the edge loops are pointing directly at the view. */
   if (len_squared_v2(mval_dir) < 0.1f) [[unlikely]] {
@@ -170,30 +170,30 @@ static void edge_slide_data_init_mval(MouseInput *mi, EdgeSlideData *sld, float 
   copy_v2_v2(mval_end, mval_dir);
   mul_v2_fl(mval_end, 0.5f);
 
-  sld->mval_start[0] = mi->imval[0] + mval_start[0];
-  sld->mval_start[1] = mi->imval[1] + mval_start[1];
+  sld.mval_start[0] = mi.imval[0] + mval_start[0];
+  sld.mval_start[1] = mi.imval[1] + mval_start[1];
 
-  sld->mval_end[0] = mi->imval[0] + mval_end[0];
-  sld->mval_end[1] = mi->imval[1] + mval_end[1];
+  sld.mval_end[0] = mi.imval[0] + mval_end[0];
+  sld.mval_end[1] = mi.imval[1] + mval_end[1];
 }
 
-static bool is_vert_slide_visible_bmesh(TransInfo *t,
-                                        TransDataContainer *tc,
+static bool is_vert_slide_visible_bmesh(const TransInfo &t,
+                                        const TransDataContainer *tc,
                                         const View3D *v3d,
                                         const BMBVHTree *bmbvh,
-                                        TransDataEdgeSlideVert *sv)
+                                        TransDataEdgeSlideVert &sv)
 {
   /* NOTE: */
   BMIter iter_other;
   BMEdge *e;
 
-  BMVert *v = static_cast<BMVert *>(sv->td->extra);
+  BMVert *v = static_cast<BMVert *>(sv.td->extra);
   BM_ITER_ELEM (e, &iter_other, v, BM_EDGES_OF_VERT) {
     if (BM_elem_flag_test(e, BM_ELEM_SELECT | BM_ELEM_HIDDEN)) {
       continue;
     }
 
-    if (BMBVH_EdgeVisible(bmbvh, e, t->depsgraph, t->region, v3d, tc->obedit)) {
+    if (BMBVH_EdgeVisible(*bmbvh, *e, t.depsgraph, *t.region, v3d, *tc->obedit)) {
       return true;
     }
   }
@@ -203,19 +203,19 @@ static bool is_vert_slide_visible_bmesh(TransInfo *t,
 /**
  * Calculate screen-space `mval_start` / `mval_end`, optionally slide direction.
  */
-static void calcEdgeSlide_mval_range(TransInfo *t,
+static void calcEdgeSlide_mval_range(TransInfo &t,
                                      TransDataContainer *tc,
-                                     EdgeSlideData *sld,
+                                     EdgeSlideData &sld,
                                      const int loop_nr,
                                      const float2 &mval,
                                      const bool use_calc_direction)
 {
-  View3D *v3d = nullptr;
+  const View3D *v3d = nullptr;
 
   /* Use for visibility checks. */
   bool use_occlude_geometry = false;
-  if (t->spacetype == SPACE_VIEW3D) {
-    v3d = static_cast<View3D *>(t->area ? t->area->spacedata.first_ : nullptr);
+  if (t.spacetype == SPACE_VIEW3D) {
+    v3d = static_cast<View3D *>(t.area ? t.area->spacedata.first_ : nullptr);
     if (v3d) {
       if (tc->obedit->type == OB_MESH) {
         use_occlude_geometry = (tc->obedit->dt > OB_WIRE && !XRAY_ENABLED(v3d));
@@ -244,19 +244,19 @@ static void calcEdgeSlide_mval_range(TransInfo *t,
   BMBVHTree *bmbvh = nullptr;
   Array<float3> bmbvh_coord_storage;
   if (use_occlude_geometry) {
-    Scene *scene_eval = DEG_get_evaluated(t->depsgraph, t->scene);
-    Object *obedit_eval = DEG_get_evaluated(t->depsgraph, tc->obedit);
-    EditMesh *em = BKE_editmesh_from_object(tc->obedit);
+    const Scene *scene_eval = DEG_get_evaluated(t.depsgraph, t.scene);
+    Object &obedit_eval = *DEG_get_evaluated(t.depsgraph, tc->obedit);
+    const EditMesh &em = *BKE_editmesh_from_object(*tc->obedit);
 
     const Span<float3> vert_positions = BKE_editmesh_vert_coords_when_deformed(
-        t->depsgraph, scene_eval, obedit_eval, bmbvh_coord_storage);
+        t.depsgraph, scene_eval, obedit_eval, bmbvh_coord_storage);
 
-    bmbvh = BKE_bmbvh_new_from_editmesh(em,
-                                        BKE_editmesh_bmesh_ensure(tc->obedit),
-                                        BMBVH_RESPECT_HIDDEN,
-                                        vert_positions.is_empty() ? nullptr :
-                                                                    vert_positions.data(),
-                                        false);
+    bmbvh = &BKE_bmbvh_new_from_editmesh(em,
+                                         BKE_editmesh_bmesh_ensure(tc->obedit),
+                                         BMBVH_RESPECT_HIDDEN,
+                                         vert_positions.is_empty() ? nullptr :
+                                                                     vert_positions.data(),
+                                         false);
   }
 
   /* Find mouse vectors, the global one, and one per loop in case we have
@@ -274,8 +274,8 @@ static void calcEdgeSlide_mval_range(TransInfo *t,
     std::fill_n(loop_maxdist, loop_nr, FLT_MAX);
   }
 
-  for (int i : sld->sv.index_range()) {
-    TransDataEdgeSlideVert *sv = &sld->sv[i];
+  for (int i : sld.sv.index_range()) {
+    TransDataEdgeSlideVert &sv = sld.sv[i];
     bool is_visible = !use_occlude_geometry || is_vert_slide_visible_bmesh(t, tc, v3d, bmbvh, sv);
 
     /* This test is only relevant if object is not wire-drawn! See #32068. */
@@ -287,7 +287,7 @@ static void calcEdgeSlide_mval_range(TransInfo *t,
      * then use the shared vertex to calculate screen vector. */
     /* Screen-space coords. */
     float2 sco_a, sco_b;
-    sld->project(sv, sco_a, sco_b);
+    sld.project(sv, sco_a, sco_b);
 
     /* Global direction. */
     float dist_sq = dist_squared_to_line_segment_v2(mval, sco_b, sco_a);
@@ -295,13 +295,13 @@ static void calcEdgeSlide_mval_range(TransInfo *t,
       if (dist_sq < dist_best_sq && (len_squared_v2v2(sco_b, sco_a) > 0.1f)) {
         dist_best_sq = dist_sq;
         mval_dir = sco_b - sco_a;
-        sld->curr_sv_index = i;
+        sld.curr_sv_index = i;
       }
     }
 
     if (use_calc_direction) {
       /* Per loop direction. */
-      int l_nr = sv->loop_nr;
+      int l_nr = sv.loop_nr;
       if (dist_sq < loop_maxdist[l_nr]) {
         loop_maxdist[l_nr] = dist_sq;
         loop_dir[l_nr] = sco_b - sco_a;
@@ -310,7 +310,7 @@ static void calcEdgeSlide_mval_range(TransInfo *t,
   }
 
   if (use_calc_direction) {
-    for (TransDataEdgeSlideVert &sv : sld->sv) {
+    for (TransDataEdgeSlideVert &sv : sld.sv) {
       /* Switch a/b if loop direction is different from global direction. */
       int l_nr = sv.loop_nr;
       if (math::dot(loop_dir[l_nr], mval_dir) < 0.0f) {
@@ -322,28 +322,28 @@ static void calcEdgeSlide_mval_range(TransInfo *t,
     MEM_delete(loop_maxdist);
   }
 
-  edge_slide_data_init_mval(&t->mouse, sld, mval_dir);
+  edge_slide_data_init_mval(t.mouse, sld, mval_dir);
 
   if (bmbvh) {
-    BKE_bmbvh_free(bmbvh);
+    BKE_bmbvh_free(*bmbvh);
   }
 }
 
-static EdgeSlideData *createEdgeSlideVerts(TransInfo *t,
+static EdgeSlideData *createEdgeSlideVerts(TransInfo &t,
                                            TransDataContainer *tc,
                                            const bool use_double_side)
 {
   int group_len;
-  EdgeSlideData *sld = MEM_new<EdgeSlideData>("sld");
-  if (t->data_type == &TransConvertType_MeshUV) {
-    sld->sv = transform_mesh_uv_edge_slide_data_create(t, tc, &group_len);
+  EdgeSlideData &sld = *MEM_new<EdgeSlideData>("sld");
+  if (t.data_type == &TransConvertType_MeshUV) {
+    sld.sv = transform_mesh_uv_edge_slide_data_create(t, *tc, group_len);
   }
   else {
-    sld->sv = transform_mesh_edge_slide_data_create(tc, &group_len);
+    sld.sv = transform_mesh_edge_slide_data_create(*tc, group_len);
   }
 
-  if (sld->sv.is_empty()) {
-    MEM_delete(sld);
+  if (sld.sv.is_empty()) {
+    MEM_delete(&sld);
     return nullptr;
   }
 
@@ -357,7 +357,7 @@ static EdgeSlideData *createEdgeSlideVerts(TransInfo *t,
     } zero{};
 
     Array<TMP> array_len(group_len, zero);
-    for (TransDataEdgeSlideVert &sv : sld->sv) {
+    for (const TransDataEdgeSlideVert &sv : sld.sv) {
       array_len[sv.loop_nr].accum += float2(math::length(sv.dir_side[0]),
                                             math::length(sv.dir_side[1]));
       array_len[sv.loop_nr].count++;
@@ -367,7 +367,7 @@ static EdgeSlideData *createEdgeSlideVerts(TransInfo *t,
       accum.accum /= accum.count;
     }
 
-    for (TransDataEdgeSlideVert &sv : sld->sv) {
+    for (TransDataEdgeSlideVert &sv : sld.sv) {
       if (array_len[sv.loop_nr].accum[1] > array_len[sv.loop_nr].accum[0]) {
         sv.dir_side[0] = sv.dir_side[1];
       }
@@ -376,19 +376,19 @@ static EdgeSlideData *createEdgeSlideVerts(TransInfo *t,
     }
   }
 
-  sld->curr_sv_index = 0;
-  sld->update_proj_mat(t, tc);
+  sld.curr_sv_index = 0;
+  sld.update_proj_mat(t, tc);
 
-  calcEdgeSlide_mval_range(t, tc, sld, group_len, t->mval, use_double_side);
+  calcEdgeSlide_mval_range(t, tc, sld, group_len, t.mval, use_double_side);
 
-  return sld;
+  return &sld;
 }
 
 static void freeEdgeSlideVerts(TransInfo * /*t*/,
                                TransDataContainer * /*tc*/,
                                TransCustomData *custom_data)
 {
-  EdgeSlideData *sld = static_cast<EdgeSlideData *>(custom_data->data);
+  const EdgeSlideData *sld = static_cast<EdgeSlideData *>(custom_data->data);
 
   if (sld == nullptr) {
     return;
@@ -410,7 +410,7 @@ static eRedrawFlag handleEventEdgeSlide(TransInfo *t, const wmEvent *event)
       case EVT_EKEY:
         if (event->val == KM_PRESS) {
           slp->use_even = !slp->use_even;
-          calcEdgeSlideCustomPoints(t);
+          calcEdgeSlideCustomPoints(*t);
           slp->update_status_bar = true;
           return TREDRAW_HARD;
         }
@@ -418,7 +418,7 @@ static eRedrawFlag handleEventEdgeSlide(TransInfo *t, const wmEvent *event)
       case EVT_FKEY:
         if (event->val == KM_PRESS) {
           slp->flipped = !slp->flipped;
-          calcEdgeSlideCustomPoints(t);
+          calcEdgeSlideCustomPoints(*t);
           slp->update_status_bar = true;
           return TREDRAW_HARD;
         }
@@ -427,13 +427,13 @@ static eRedrawFlag handleEventEdgeSlide(TransInfo *t, const wmEvent *event)
         /* Use like a modifier key. */
         if (event->val == KM_PRESS) {
           t->flag ^= T_ALT_TRANSFORM;
-          calcEdgeSlideCustomPoints(t);
+          calcEdgeSlideCustomPoints(*t);
           slp->update_status_bar = true;
           return TREDRAW_HARD;
         }
         break;
       case MOUSEMOVE:
-        calcEdgeSlideCustomPoints(t);
+        calcEdgeSlideCustomPoints(*t);
         break;
       default:
         break;
@@ -449,7 +449,7 @@ static void drawEdgeSlide(TransInfo *t)
     return;
   }
 
-  const EdgeSlideParams *slp = static_cast<const EdgeSlideParams *>(t->custom.mode.data);
+  const EdgeSlideParams &slp = *static_cast<const EdgeSlideParams *>(t->custom.mode.data);
   const bool is_clamp = !(t->flag & T_ALT_TRANSFORM);
 
   const float line_size = ui::theme::get_value_f(TH_OUTLINE_WIDTH) + 0.5f;
@@ -467,28 +467,28 @@ static void drawEdgeSlide(TransInfo *t)
 
   immBindBuiltinProgram(GPU_SHADER_3D_UNIFORM_COLOR);
 
-  TransDataEdgeSlideVert *curr_sv = &sld->sv[sld->curr_sv_index];
-  const float3 curr_sv_co_orig = curr_sv->v_co_orig();
+  TransDataEdgeSlideVert &curr_sv = sld->sv[sld->curr_sv_index];
+  const float3 curr_sv_co_orig = curr_sv.v_co_orig();
 
-  if (slp->use_even == true) {
+  if (slp.use_even == true) {
     /* Even mode. */
     float co_a[3], co_b[3], co_mark[3];
-    const float fac = (slp->perc + 1.0f) / 2.0f;
+    const float fac = (slp.perc + 1.0f) / 2.0f;
     const float ctrl_size = ui::theme::get_value_f(TH_FACEDOT_SIZE) + 1.5f;
     const float guide_size = ctrl_size - 0.5f;
     const int alpha_shade = -30;
 
-    add_v3_v3v3(co_a, curr_sv_co_orig, curr_sv->dir_side[0]);
-    add_v3_v3v3(co_b, curr_sv_co_orig, curr_sv->dir_side[1]);
+    add_v3_v3v3(co_a, curr_sv_co_orig, curr_sv.dir_side[0]);
+    add_v3_v3v3(co_b, curr_sv_co_orig, curr_sv.dir_side[1]);
 
     GPU_line_width(line_size);
     immUniformThemeColorShadeAlpha(TH_EDGE_SELECT, 80, alpha_shade);
     immBeginAtMost(GPU_PRIM_LINES, 4);
-    if (!math::is_zero(curr_sv->dir_side[0])) {
+    if (!math::is_zero(curr_sv.dir_side[0])) {
       immVertex3fv(pos, co_a);
       immVertex3fv(pos, curr_sv_co_orig);
     }
-    if (!math::is_zero(curr_sv->dir_side[1])) {
+    if (!math::is_zero(curr_sv.dir_side[1])) {
       immVertex3fv(pos, co_b);
       immVertex3fv(pos, curr_sv_co_orig);
     }
@@ -497,14 +497,14 @@ static void drawEdgeSlide(TransInfo *t)
 
     immBindBuiltinProgram(GPU_SHADER_3D_POINT_UNIFORM_SIZE_UNIFORM_COLOR_AA);
     {
-      float *co_test = nullptr;
-      if (slp->flipped) {
-        if (!math::is_zero(curr_sv->dir_side[1])) {
+      const float *co_test = nullptr;
+      if (slp.flipped) {
+        if (!math::is_zero(curr_sv.dir_side[1])) {
           co_test = co_b;
         }
       }
       else {
-        if (!math::is_zero(curr_sv->dir_side[0])) {
+        if (!math::is_zero(curr_sv.dir_side[0])) {
           co_test = co_a;
         }
       }
@@ -526,7 +526,7 @@ static void drawEdgeSlide(TransInfo *t)
     immEnd();
   }
   else if (is_clamp == false) {
-    const int side_index = slp->curr_side_unclamp;
+    const int side_index = slp.curr_side_unclamp;
     const int alpha_shade = -160;
 
     GPU_line_width(line_size);
@@ -561,7 +561,7 @@ static void drawEdgeSlide(TransInfo *t)
     const int alpha_shade = -160;
 
     float co_dir[3];
-    add_v3_v3v3(co_dir, curr_sv_co_orig, curr_sv->dir_side[slp->curr_side_unclamp]);
+    add_v3_v3v3(co_dir, curr_sv_co_orig, curr_sv.dir_side[slp.curr_side_unclamp]);
 
     GPU_line_width(line_size);
     immUniformThemeColorShadeAlpha(TH_EDGE_SELECT, 80, alpha_shade);
@@ -581,55 +581,55 @@ static void drawEdgeSlide(TransInfo *t)
   GPU_blend(GPU_BLEND_NONE);
 }
 
-static void edge_slide_snap_apply(TransInfo *t, float *value)
+static void edge_slide_snap_apply(TransInfo &t, float *value)
 {
-  TransDataContainer *tc = transform_mode_container_first_ok(t);
-  EdgeSlideParams *slp = static_cast<EdgeSlideParams *>(t->custom.mode.data);
-  EdgeSlideData *sld_active = static_cast<EdgeSlideData *>(tc->custom.mode.data);
-  TransDataEdgeSlideVert *sv = &sld_active->sv[sld_active->curr_sv_index];
+  TransDataContainer &tc = *transform_mode_container_first_ok(&t);
+  const EdgeSlideParams &slp = *static_cast<EdgeSlideParams *>(t.custom.mode.data);
+  EdgeSlideData &sld_active = *static_cast<EdgeSlideData *>(tc.custom.mode.data);
+  TransDataEdgeSlideVert &sv = sld_active.sv[sld_active.curr_sv_index];
   float3 co_orig, co_dest[2], dvec, snap_point;
-  co_orig = sv->v_co_orig();
-  co_dest[0] = co_orig + sv->dir_side[0];
-  co_dest[1] = co_orig + sv->dir_side[1];
+  co_orig = sv.v_co_orig();
+  co_dest[0] = co_orig + sv.dir_side[0];
+  co_dest[1] = co_orig + sv.dir_side[1];
 
-  if (tc->use_local_mat) {
-    mul_m4_v3(tc->mat, co_orig);
-    mul_m4_v3(tc->mat, co_dest[0]);
-    mul_m4_v3(tc->mat, co_dest[1]);
+  if (tc.use_local_mat) {
+    mul_m4_v3(tc.mat, co_orig);
+    mul_m4_v3(tc.mat, co_dest[0]);
+    mul_m4_v3(tc.mat, co_dest[1]);
   }
 
   getSnapPoint(t, dvec);
-  sub_v3_v3(dvec, t->tsnap.snap_source);
+  sub_v3_v3(dvec, t.tsnap.snap_source);
   add_v3_v3v3(snap_point, co_orig, dvec);
 
   float perc = *value;
   int side_index;
   float t_mid;
-  if (slp->use_even == false) {
-    const bool is_clamp = !(t->flag & T_ALT_TRANSFORM);
+  if (slp.use_even == false) {
+    const bool is_clamp = !(t.flag & T_ALT_TRANSFORM);
     if (is_clamp) {
       side_index = perc < 0.0f;
     }
     else {
       /* Use the side indicated in `EdgeSlideParams::curr_side_unclamp` as long as that side is not
        * zero length. */
-      side_index = int(slp->curr_side_unclamp ==
-                       !math::is_zero(sv->dir_side[slp->curr_side_unclamp]));
+      side_index = int(slp.curr_side_unclamp ==
+                       !math::is_zero(sv.dir_side[slp.curr_side_unclamp]));
     }
   }
   else {
     /* Could be pre-calculated. */
-    t_mid = line_point_factor_v3(float3{0.0f, 0.0f, 0.0f}, sv->dir_side[0], sv->dir_side[1]);
+    t_mid = line_point_factor_v3(float3{0.0f, 0.0f, 0.0f}, sv.dir_side[0], sv.dir_side[1]);
 
     float t_snap = line_point_factor_v3(snap_point, co_dest[0], co_dest[1]);
     side_index = t_snap >= t_mid;
   }
 
-  if (t->tsnap.target_type & (SCE_SNAP_TO_EDGE | SCE_SNAP_TO_FACE)) {
+  if (t.tsnap.target_type & (SCE_SNAP_TO_EDGE | SCE_SNAP_TO_FACE)) {
     float co_dir[3];
     sub_v3_v3v3(co_dir, co_dest[side_index], co_orig);
     normalize_v3(co_dir);
-    if (t->tsnap.target_type & SCE_SNAP_TO_EDGE) {
+    if (t.tsnap.target_type & SCE_SNAP_TO_EDGE) {
       transform_constraint_snap_axis_to_edge(t, co_dir, dvec);
     }
     else {
@@ -639,7 +639,7 @@ static void edge_slide_snap_apply(TransInfo *t, float *value)
   }
 
   perc = line_point_factor_v3(snap_point, co_orig, co_dest[side_index]);
-  if (slp->use_even == false) {
+  if (slp.use_even == false) {
     if (side_index) {
       perc *= -1;
     }
@@ -652,13 +652,13 @@ static void edge_slide_snap_apply(TransInfo *t, float *value)
       perc = perc * (1.0f - t_mid) + t_mid;
     }
 
-    if (slp->flipped) {
+    if (slp.flipped) {
       perc = 1.0f - perc;
     }
 
     perc = (2 * perc) - 1.0f;
 
-    if (!slp->flipped) {
+    if (!slp.flipped) {
       perc *= -1;
     }
   }
@@ -722,23 +722,23 @@ static void edge_slide_apply_elem(const TransDataEdgeSlideVert &sv,
 
 static void doEdgeSlide(TransInfo *t, float perc)
 {
-  EdgeSlideParams *slp = static_cast<EdgeSlideParams *>(t->custom.mode.data);
-  EdgeSlideData *sld_active = edgeSlideFirstGet(t);
+  EdgeSlideParams &slp = *static_cast<EdgeSlideParams *>(t->custom.mode.data);
+  const EdgeSlideData *sld_active = edgeSlideFirstGet(t);
 
-  slp->perc = perc;
+  slp.perc = perc;
 
   const bool use_clamp = !(t->flag & T_ALT_TRANSFORM);
-  const bool use_even = slp->use_even;
-  const bool use_flip = slp->flipped;
+  const bool use_even = slp.use_even;
+  const bool use_flip = slp.flipped;
 
-  const int curr_side_unclamp = slp->curr_side_unclamp;
+  const int curr_side_unclamp = slp.curr_side_unclamp;
   float curr_length_fac = 0.0f;
   if (use_even) {
-    TransDataEdgeSlideVert *sv_active = &sld_active->sv[sld_active->curr_sv_index];
-    curr_length_fac = sv_active->edge_len * (((use_flip ? perc : -perc) + 1.0f) / 2.0f);
+    const TransDataEdgeSlideVert &sv_active = sld_active->sv[sld_active->curr_sv_index];
+    curr_length_fac = sv_active.edge_len * (((use_flip ? perc : -perc) + 1.0f) / 2.0f);
   }
   else if (use_clamp) {
-    slp->curr_side_unclamp = (perc < 0.0f);
+    slp.curr_side_unclamp = (perc < 0.0f);
   }
 
   FOREACH_TRANS_DATA_CONTAINER (t, tc) {
@@ -761,13 +761,13 @@ static void applyEdgeSlide(TransInfo *t)
   size_t ofs = 0;
   float final;
   const bool is_clamp = !(t->flag & T_ALT_TRANSFORM);
-  const bool is_constrained = !(is_clamp == false || hasNumInput(&t->num));
+  const bool is_constrained = !(is_clamp == false || hasNumInput(t->num));
 
   final = t->values[0] + t->values_modal_offset[0];
 
-  transform_snap_mixed_apply(t, &final);
-  if (!validSnap(t)) {
-    transform_snap_increment(t, &final);
+  transform_snap_mixed_apply(*t, &final);
+  if (!validSnap(*t)) {
+    transform_snap_increment(*t, &final);
   }
 
   /* Only do this so out of range values are not displayed. */
@@ -775,15 +775,15 @@ static void applyEdgeSlide(TransInfo *t)
     CLAMP(final, -1.0f, 1.0f);
   }
 
-  applyNumInput(&t->num, &final);
+  applyNumInput(t->num, &final);
 
   t->values_final[0] = final;
 
   /* Header string. */
   ofs += STRNCPY_UTF8_RLEN(MutableCStr(str).drop_front(ofs), RPT_("Edge Slide: "));
-  if (hasNumInput(&t->num)) {
+  if (hasNumInput(t->num)) {
     char c[NUM_STR_REP_LEN];
-    outputNumInput(&(t->num), c, t->scene->unit);
+    outputNumInput((t->num), c, t->scene->unit);
     ofs += STRNCPY_UTF8_RLEN(MutableCStr(str).drop_front(ofs), &c[0]);
   }
   else {
@@ -794,7 +794,7 @@ static void applyEdgeSlide(TransInfo *t)
   /* Do stuff here. */
   doEdgeSlide(t, final);
 
-  recalc_data(t);
+  recalc_data(*t);
 
   ED_area_status_text(t->area, str);
 }
@@ -806,20 +806,20 @@ static void edge_slide_status(TransInfo *t)
   }
   const wmKeyMap &keymap = *t->keymap;
 
-  EdgeSlideParams *slp = static_cast<EdgeSlideParams *>(t->custom.mode.data);
-  if (!slp->update_status_bar) {
+  EdgeSlideParams &slp = *static_cast<EdgeSlideParams *>(t->custom.mode.data);
+  if (!slp.update_status_bar) {
     return;
   }
-  slp->update_status_bar = false;
+  slp.update_status_bar = false;
 
-  const bool flipped = slp->flipped;
-  const bool use_even = slp->use_even;
+  const bool flipped = slp.flipped;
+  const bool use_even = slp.use_even;
   const bool is_clamp = !(t->flag & T_ALT_TRANSFORM);
   const bool is_precision = t->modifiers & MOD_PRECISION;
   const bool is_snap = t->modifiers & MOD_SNAP;
   const bool is_snap_invert = t->modifiers & MOD_SNAP_INVERT;
 
-  WorkspaceStatus status(t->context);
+  WorkspaceStatus status(*t->context);
   status.modal_keymap(IFACE_("Confirm"), keymap, TFM_MODAL_CONFIRM);
   status.modal_keymap(IFACE_("Cancel"), keymap, TFM_MODAL_CANCEL);
   status.modal_keymap(IFACE_("Snap"), keymap, TFM_MODAL_SNAP_TOGGLE, is_snap);
@@ -836,35 +836,35 @@ static void edge_slide_status(TransInfo *t)
   }
 }
 
-static void edge_slide_transform_matrix_fn(TransInfo *t, float mat_xform[4][4])
+static void edge_slide_transform_matrix_fn(TransInfo &t, float mat_xform[4][4])
 {
   float delta[3], orig_co[3], final_co[3];
 
-  EdgeSlideParams *slp = static_cast<EdgeSlideParams *>(t->custom.mode.data);
-  TransDataContainer *tc = transform_mode_container_first_ok(t);
-  EdgeSlideData *sld_active = static_cast<EdgeSlideData *>(tc->custom.mode.data);
-  TransDataEdgeSlideVert &sv_active = sld_active->sv[sld_active->curr_sv_index];
+  const EdgeSlideParams &slp = *static_cast<EdgeSlideParams *>(t.custom.mode.data);
+  TransDataContainer &tc = *transform_mode_container_first_ok(&t);
+  const EdgeSlideData &sld_active = *static_cast<EdgeSlideData *>(tc.custom.mode.data);
+  const TransDataEdgeSlideVert &sv_active = sld_active.sv[sld_active.curr_sv_index];
 
   copy_v3_v3(orig_co, sv_active.v_co_orig());
 
-  const float fac = t->values_final[0];
+  const float fac = t.values_final[0];
   float curr_length_fac = 0.0f;
-  if (slp->use_even) {
-    curr_length_fac = sv_active.edge_len * (((slp->flipped ? fac : -fac) + 1.0f) / 2.0f);
+  if (slp.use_even) {
+    curr_length_fac = sv_active.edge_len * (((slp.flipped ? fac : -fac) + 1.0f) / 2.0f);
   }
 
   edge_slide_apply_elem(sv_active,
                         fac,
                         curr_length_fac,
-                        slp->curr_side_unclamp,
-                        !(t->flag & T_ALT_TRANSFORM),
-                        slp->use_even,
-                        slp->flipped,
+                        slp.curr_side_unclamp,
+                        !(t.flag & T_ALT_TRANSFORM),
+                        slp.use_even,
+                        slp.flipped,
                         final_co);
 
-  if (tc->use_local_mat) {
-    mul_m4_v3(tc->mat, orig_co);
-    mul_m4_v3(tc->mat, final_co);
+  if (tc.use_local_mat) {
+    mul_m4_v3(tc.mat, orig_co);
+    mul_m4_v3(tc.mat, final_co);
   }
 
   sub_v3_v3v3(delta, final_co, orig_co);
@@ -886,26 +886,26 @@ static void initEdgeSlide_ex(
   t->mode = TFM_EDGE_SLIDE;
 
   {
-    EdgeSlideParams *slp = MEM_new_zeroed<EdgeSlideParams>(__func__);
-    slp->use_even = use_even;
-    slp->flipped = flipped;
+    EdgeSlideParams &slp = *MEM_new_zeroed<EdgeSlideParams>(__func__);
+    slp.use_even = use_even;
+    slp.flipped = flipped;
     /* Happens to be best for single-sided. */
     if (use_double_side == false) {
-      slp->flipped = !flipped;
+      slp.flipped = !flipped;
     }
-    slp->perc = 0.0f;
-    slp->update_status_bar = true;
+    slp.perc = 0.0f;
+    slp.update_status_bar = true;
 
     if (!use_clamp) {
       t->flag |= T_ALT_TRANSFORM;
     }
 
-    t->custom.mode.data = slp;
+    t->custom.mode.data = &slp;
     t->custom.mode.use_free = true;
   }
 
   FOREACH_TRANS_DATA_CONTAINER (t, tc) {
-    sld = createEdgeSlideVerts(t, tc, use_double_side);
+    sld = createEdgeSlideVerts(*t, tc, use_double_side);
     if (sld) {
       tc->custom.mode.data = sld;
       tc->custom.mode.free_cb = freeEdgeSlideVerts;
@@ -919,8 +919,8 @@ static void initEdgeSlide_ex(
   }
 
   /* Set custom point first if you want value to be initialized by init. */
-  calcEdgeSlideCustomPoints(t);
-  initMouseInputMode(t, &t->mouse, INPUT_CUSTOM_RATIO_FLIP);
+  calcEdgeSlideCustomPoints(*t);
+  initMouseInputMode(*t, t->mouse, INPUT_CUSTOM_RATIO_FLIP);
 
   t->idx_max = 0;
   t->num.idx_max = 0;
@@ -966,18 +966,18 @@ void transform_mode_edge_slide_reproject_input(TransInfo *t)
   FOREACH_TRANS_DATA_CONTAINER (t, tc) {
     EdgeSlideData *sld = static_cast<EdgeSlideData *>(tc->custom.mode.data);
     if (sld) {
-      sld->update_proj_mat(t, tc);
-      TransDataEdgeSlideVert *curr_sv = &sld->sv[sld->curr_sv_index];
+      sld->update_proj_mat(*t, tc);
+      const TransDataEdgeSlideVert &curr_sv = sld->sv[sld->curr_sv_index];
 
       float2 sco_a, sco_b;
       sld->project(curr_sv, sco_a, sco_b);
       float2 mval_dir = sco_b - sco_a;
-      edge_slide_data_init_mval(&t->mouse, sld, mval_dir);
+      edge_slide_data_init_mval(t->mouse, *sld, mval_dir);
     }
   }
 
-  EdgeSlideData *sld = edgeSlideFirstGet(t);
-  setCustomPoints(t, &t->mouse, sld->mval_end, sld->mval_start);
+  const EdgeSlideData &sld = *edgeSlideFirstGet(t);
+  setCustomPoints(*t, t->mouse, sld.mval_end, sld.mval_start);
 }
 
 /** \} */

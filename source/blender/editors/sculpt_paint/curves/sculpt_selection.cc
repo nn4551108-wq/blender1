@@ -11,24 +11,24 @@
 
 namespace blender::ed::sculpt_paint {
 
-bke::SpanAttributeWriter<float> float_selection_ensure(Curves &curves_id)
+bke::SpanAttributeWriter<float> float_selection_ensure(const Curves &curves_id)
 {
   /* TODO: Use a generic attribute conversion utility instead of this function. */
-  bke::CurvesGeometry &curves = curves_id.geometry.wrap();
+  const bke::CurvesGeometry &curves = curves_id.geometry.wrap();
   bke::MutableAttributeAccessor attributes = curves.attributes_for_write();
 
   if (const auto meta_data = attributes.lookup_meta_data(".selection")) {
     if (meta_data->data_type == bke::AttrType::Bool) {
       const VArray<float> selection = *attributes.lookup<float>(".selection");
-      auto *dst = new ImplicitSharedValue<Array<float>>(selection.size());
-      selection.materialize(dst->data);
+      auto &dst = *new ImplicitSharedValue<Array<float>>(selection.size());
+      selection.materialize(dst.data);
 
       attributes.remove(".selection");
       attributes.add(".selection",
                      meta_data->domain,
                      bke::AttrType::Float,
-                     bke::AttributeInitShared(dst->data.data(), *dst));
-      dst->remove_user_and_delete_if_last();
+                     bke::AttributeInitShared(dst.data.data(), dst));
+      dst.remove_user_and_delete_if_last();
     }
   }
   else {

@@ -217,8 +217,8 @@ void BPY_update_rna_module();
 void BPY_rna_types_dict_set(PyObject *dict);
 void BPY_rna_types_finalize_external_types(PyObject *submodule);
 
-[[nodiscard]] PyObject *pyrna_struct_CreatePyObject_with_primitive_support(PointerRNA *ptr);
-[[nodiscard]] PyObject *pyrna_struct_CreatePyObject(PointerRNA *ptr);
+[[nodiscard]] PyObject *pyrna_struct_CreatePyObject_with_primitive_support(PointerRNA &ptr);
+[[nodiscard]] PyObject *pyrna_struct_CreatePyObject(PointerRNA &ptr);
 [[nodiscard]] PyObject *pyrna_prop_CreatePyObject(PointerRNA *ptr, PropertyRNA *prop);
 
 /* Made public for other modules which don't deal closely with RNA. */
@@ -232,9 +232,9 @@ void BPY_rna_types_finalize_external_types(PyObject *submodule);
                                         PyObject *kw,
                                         bool all_args,
                                         const char *error_prefix);
-[[nodiscard]] PyObject *pyrna_prop_to_py(PointerRNA *ptr, PropertyRNA *prop);
+[[nodiscard]] PyObject *pyrna_prop_to_py(PointerRNA &ptr, PropertyRNA &prop);
 
-[[nodiscard]] int pyrna_deferred_register_class(StructRNA *srna, PyTypeObject *py_class);
+[[nodiscard]] int pyrna_deferred_register_class(StructRNA &srna, PyTypeObject *py_class);
 
 const PointerRNA *pyrna_struct_as_ptr(PyObject *py_obj, const StructRNA *srna);
 const PointerRNA *pyrna_struct_as_ptr_or_null(PyObject *py_obj, const StructRNA *srna);
@@ -270,36 +270,36 @@ void pyrna_alloc_types();
 /* Primitive type conversion. */
 
 [[nodiscard]] int pyrna_py_to_array(
-    PointerRNA *ptr, PropertyRNA *prop, char *param_data, PyObject *py, const char *error_prefix);
-[[nodiscard]] int pyrna_py_to_array_index(PointerRNA *ptr,
-                                          PropertyRNA *prop,
+    PointerRNA &ptr, PropertyRNA &prop, char *param_data, PyObject *py, const char *error_prefix);
+[[nodiscard]] int pyrna_py_to_array_index(PointerRNA &ptr,
+                                          PropertyRNA &prop,
                                           int arraydim,
                                           int arrayoffset,
                                           int index,
                                           PyObject *py,
                                           const char *error_prefix);
-[[nodiscard]] PyObject *pyrna_array_index(PointerRNA *ptr, PropertyRNA *prop, int index);
+[[nodiscard]] PyObject *pyrna_array_index(PointerRNA *ptr, PropertyRNA &prop, int index);
 
-[[nodiscard]] PyObject *pyrna_py_from_array(PointerRNA *ptr, PropertyRNA *prop);
-[[nodiscard]] PyObject *pyrna_py_from_array_index(BPy_PropertyArrayRNA *self,
+[[nodiscard]] PyObject *pyrna_py_from_array(PointerRNA &ptr, PropertyRNA &prop);
+[[nodiscard]] PyObject *pyrna_py_from_array_index(const BPy_PropertyArrayRNA *self,
                                                   PointerRNA *ptr,
-                                                  PropertyRNA *prop,
+                                                  PropertyRNA &prop,
                                                   int index);
-[[nodiscard]] PyObject *pyrna_math_object_from_array(PointerRNA *ptr, PropertyRNA *prop);
-[[nodiscard]] int pyrna_array_contains_py(PointerRNA *ptr, PropertyRNA *prop, PyObject *value);
+[[nodiscard]] PyObject *pyrna_math_object_from_array(PointerRNA &ptr, PropertyRNA &prop);
+[[nodiscard]] int pyrna_array_contains_py(PointerRNA &ptr, PropertyRNA &prop, PyObject *value);
 
 [[nodiscard]] bool pyrna_write_check();
 void pyrna_write_set(bool val);
-void pyrna_context_init(bContext *C);
-void pyrna_context_clear(bContext *C);
+void pyrna_context_init(bContext &C);
+void pyrna_context_clear(bContext &C);
 
-void pyrna_invalidate(BPy_DummyPointerRNA *self);
+void pyrna_invalidate(BPy_DummyPointerRNA &self);
 
 [[nodiscard]] int pyrna_struct_validity_check_only(const BPy_StructRNA *pysrna);
 void pyrna_struct_validity_exception_only(const BPy_StructRNA *pysrna);
-[[nodiscard]] int pyrna_struct_validity_check(const BPy_StructRNA *pysrna);
+[[nodiscard]] int pyrna_struct_validity_check(const BPy_StructRNA &pysrna);
 
-[[nodiscard]] int pyrna_prop_validity_check(const BPy_PropertyRNA *self);
+[[nodiscard]] int pyrna_prop_validity_check(const BPy_PropertyRNA &self);
 
 /* bpy.utils.(un)register_class */
 extern PyMethodDef meth_bpy_register_class;

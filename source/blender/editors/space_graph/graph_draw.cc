@@ -94,10 +94,10 @@ static IndexRange get_bounding_bezt_index_range(const FCurve &fcu,
   BLI_assert(min <= max);
   bool replace;
   int first, last;
-  first = BKE_fcurve_bezt_binarysearch_index(fcu.bezt, min, fcu.totvert, &replace);
+  first = BKE_fcurve_bezt_binarysearch_index(fcu.bezt, min, fcu.totvert, replace);
   first = clamp_i(first - 1, 0, fcu.totvert - 1);
 
-  last = BKE_fcurve_bezt_binarysearch_index(fcu.bezt, max, fcu.totvert, &replace);
+  last = BKE_fcurve_bezt_binarysearch_index(fcu.bezt, max, fcu.totvert, replace);
   last = replace ? last + 1 : last;
   last = clamp_i(last, 0, fcu.totvert - 1);
   /* Iterating over index range is exclusive of the last index.
@@ -108,10 +108,10 @@ static IndexRange get_bounding_bezt_index_range(const FCurve &fcu,
 static float2 calculate_pixels_per_unit(const View2D &v2d, const float2 unit_scale)
 {
   const int window_width = BLI_rcti_size_x(&v2d.mask);
-  const int window_height = BLI_rcti_size_y(&v2d.mask);
+  const int window_height = BLI_rcti_size_y(v2d.mask);
 
-  const float v2d_frame_range = BLI_rctf_size_x(&v2d.cur);
-  const float v2d_value_range = BLI_rctf_size_y(&v2d.cur);
+  const float v2d_frame_range = BLI_rctf_size_x(v2d.cur);
+  const float v2d_value_range = BLI_rctf_size_y(v2d.cur);
   const float2 pixels_per_unit = {(window_width / v2d_frame_range) * fabsf(unit_scale[0]),
                                   (window_height / v2d_value_range) * fabsf(unit_scale[1])};
   return pixels_per_unit;
@@ -127,14 +127,14 @@ static float2 calculate_pixels_per_unit(const View2D &v2d, const float2 unit_sca
 /**
  * \param fcu_to_scene_time is used to convert from FCurve time to Scene time for drawing.
  */
-static void draw_fcurve_modifier_controls_envelope(const FModifier *fcm,
+static void draw_fcurve_modifier_controls_envelope(const FModifier &fcm,
                                                    const View2D &v2d,
                                                    const TimeMapping &fcu_to_scene_time,
                                                    const UnitMapping &fcu_to_scene_units)
 {
-  const FMod_Envelope *env = static_cast<FMod_Envelope *>(fcm->data);
-  FCM_EnvelopeData *fed;
-  const float fac = 0.05f * BLI_rctf_size_x(&v2d.cur);
+  const FMod_Envelope &env = *static_cast<FMod_Envelope *>(fcm.data);
+  const FCM_EnvelopeData *fed;
+  const float fac = 0.05f * BLI_rctf_size_x(v2d.cur);
   int i;
 
   const uint shdr_pos = GPU_vertformat_attr_add(
@@ -158,8 +158,8 @@ static void draw_fcurve_modifier_controls_envelope(const FModifier *fcm,
   const TimeRange draw_range = v2d_range.unmap_with(fcu_to_scene_time);
   /* The values for the envelope modifier seem to be already stored in Scene space, not FCurve
    * space. */
-  const float line_min = fcu_to_scene_units.unmap(env->midval + env->min);
-  const float line_max = fcu_to_scene_units.unmap(env->midval + env->max);
+  const float line_min = fcu_to_scene_units.unmap(env.midval + env.min);
+  const float line_max = fcu_to_scene_units.unmap(env.midval + env.max);
 
   /* draw two black lines showing the standard reference levels */
   immBegin(GPU_PRIM_LINES, 4);
@@ -172,7 +172,7 @@ static void draw_fcurve_modifier_controls_envelope(const FModifier *fcm,
 
   immUnbindProgram();
 
-  if (env->totvert > 0) {
+  if (env.totvert > 0) {
     /* set size of vertices (non-adjustable for now) */
     GPU_point_size(2.0f);
 
@@ -181,9 +181,9 @@ static void draw_fcurve_modifier_controls_envelope(const FModifier *fcm,
     /* for now, point color is fixed, and is white */
     immUniformColor3f(1.0f, 1.0f, 1.0f);
 
-    immBeginAtMost(GPU_PRIM_POINTS, env->totvert * 2);
+    immBeginAtMost(GPU_PRIM_POINTS, env.totvert * 2);
 
-    for (i = 0, fed = env->data; i < env->totvert; i++, fed++) {
+    for (i = 0, fed = env.data; i < env.totvert; i++, fed++) {
       /* only draw if visible
        * - min/max here are fixed, not relative
        */
@@ -265,13 +265,13 @@ static void draw_fcurve_selected_keyframe_vertices(const FCurve &fcu,
   immBeginAtMost(GPU_PRIM_POINTS, fcu.totvert);
 
   for (const int i : index_range) {
-    BezTriple *bezt = &fcu.bezt[i];
+    const BezTriple &bezt = fcu.bezt[i];
     /* 'Keyframe' vertex only, as handle lines and handles have already been drawn
      * - only draw those with correct selection state for the current drawing color
      * -
      */
-    if ((bezt->f2 & SELECT) == sel) {
-      immVertex2fv(pos, bezt->vec[1]);
+    if ((bezt.f2 & SELECT) == sel) {
+      immVertex2fv(pos, bezt.vec[1]);
     }
   }
 
@@ -286,27 +286,27 @@ static void draw_fcurve_active_vertex(const FCurve &fcu,
                                       const TimeMapping &fcu_to_scene_time,
                                       const uint pos)
 {
-  const int active_keyframe_index = BKE_fcurve_active_keyframe_index(&fcu);
+  const int active_keyframe_index = BKE_fcurve_active_keyframe_index(fcu);
   if (!(fcu.flag & FCURVE_ACTIVE) || active_keyframe_index == FCURVE_ACTIVE_KEYFRAME_NONE) {
     return;
   }
 
-  const float fac = 0.05f * BLI_rctf_size_x(&v2d.cur);
-  const BezTriple *bezt = &fcu.bezt[active_keyframe_index];
+  const float fac = 0.05f * BLI_rctf_size_x(v2d.cur);
+  const BezTriple &bezt = fcu.bezt[active_keyframe_index];
 
-  if (!IN_RANGE(bezt->vec[1][0],
+  if (!IN_RANGE(bezt.vec[1][0],
                 fcu_to_scene_time.unmap(v2d.cur.xmin - fac),
                 fcu_to_scene_time.unmap(v2d.cur.xmax + fac)))
   {
     return;
   }
-  if (!(bezt->f2 & SELECT)) {
+  if (!(bezt.f2 & SELECT)) {
     return;
   }
 
   immBegin(GPU_PRIM_POINTS, 1);
   immUniformThemeColor(TH_VERTEX_ACTIVE);
-  immVertex2fv(pos, bezt->vec[1]);
+  immVertex2fv(pos, bezt.vec[1]);
   immEnd();
 }
 
@@ -349,9 +349,9 @@ static void draw_fcurve_selected_handle_vertices(const FCurve &fcu,
 
   immBeginAtMost(GPU_PRIM_POINTS, fcu.totvert * 2);
 
-  BezTriple *prevbezt = nullptr;
+  const BezTriple *prevbezt = nullptr;
   for (const int i : bezt_index_range) {
-    BezTriple *bezt = &fcu.bezt[i];
+    const BezTriple *bezt = &fcu.bezt[i];
     /* Draw the editmode handles for a bezier curve (others don't have handles)
      * if their selection status matches the selection status we're drawing for
      * - first handle only if previous beztriple was bezier-mode
@@ -392,7 +392,7 @@ static void draw_fcurve_active_handle_vertices(const FCurve &fcu,
                                                const bool sel_handle_only,
                                                const uint pos)
 {
-  const int active_keyframe_index = BKE_fcurve_active_keyframe_index(&fcu);
+  const int active_keyframe_index = BKE_fcurve_active_keyframe_index(fcu);
   if (!(fcu.flag & FCURVE_ACTIVE) || active_keyframe_index == FCURVE_ACTIVE_KEYFRAME_NONE) {
     return;
   }
@@ -409,9 +409,9 @@ static void draw_fcurve_active_handle_vertices(const FCurve &fcu,
   immUniformColor3fvAlpha(active_col, 0.01f); /* Almost invisible - only keep for smoothness. */
   immBeginAtMost(GPU_PRIM_POINTS, 2);
 
-  const BezTriple *left_bezt = active_keyframe_index > 0 ? &fcu.bezt[active_keyframe_index - 1] :
-                                                           bezt;
-  if (left_bezt->ipo == BEZT_IPO_BEZ && (bezt->f1 & SELECT)) {
+  const BezTriple &left_bezt = *(active_keyframe_index > 0 ? &fcu.bezt[active_keyframe_index - 1] :
+                                                             bezt);
+  if (left_bezt.ipo == BEZT_IPO_BEZ && (bezt->f1 & SELECT)) {
     immVertex2fv(pos, bezt->vec[0]);
   }
   if (bezt->ipo == BEZT_IPO_BEZ && (bezt->f3 & SELECT)) {
@@ -487,20 +487,20 @@ static void draw_fcurve_vertices(const View2D &v2d,
 /** \name F-Curve Handles
  * \{ */
 
-static bool draw_fcurve_handles_check(const SpaceGraph *sipo, const FCurve *fcu)
+static bool draw_fcurve_handles_check(const SpaceGraph &sipo, const FCurve &fcu)
 {
   /* don't draw handle lines if handles are not to be shown */
   if (/* handles shouldn't be shown anywhere */
-      (sipo->flag & SIPO_NOHANDLES) ||
+      (sipo.flag & SIPO_NOHANDLES) ||
       /* keyframes aren't editable */
-      (fcu->flag & FCURVE_PROTECTED) ||
+      (fcu.flag & FCURVE_PROTECTED) ||
 #if 0
       /* handles can still be selected and handle types set, better draw - campbell */
       /* editing the handles here will cause weird/incorrect interpolation issues */
-      (fcu->flag & FCURVE_INT_VALUES) ||
+      (fcu.flag & FCURVE_INT_VALUES) ||
 #endif
       /* group that curve belongs to is not editable */
-      ((fcu->grp) && (fcu->grp->flag & AGRP_PROTECTED)))
+      ((fcu.grp) && (fcu.grp->flag & AGRP_PROTECTED)))
   {
     return false;
   }
@@ -509,12 +509,12 @@ static bool draw_fcurve_handles_check(const SpaceGraph *sipo, const FCurve *fcu)
 
 /* draw lines for F-Curve handles only (this is only done in EditMode)
  * NOTE: draw_fcurve_handles_check must be checked before running this. */
-static void draw_fcurve_handles(const SpaceGraph *sipo,
+static void draw_fcurve_handles(const SpaceGraph &sipo,
                                 const View2D &v2d,
                                 const FCurve &fcu,
                                 const TimeMapping &fcu_to_scene_time)
 {
-  GPUVertFormat *format = immVertexFormat();
+  GPUVertFormat &format = immVertexFormat();
   uint pos = GPU_vertformat_attr_add(format, "pos", gpu::VertAttrType::SFLOAT_32_32);
   uint color = GPU_vertformat_attr_add(format, "color", gpu::VertAttrType::SFLOAT_32_32_32_32);
   immBindBuiltinProgram(GPU_SHADER_3D_FLAT_COLOR);
@@ -538,13 +538,13 @@ static void draw_fcurve_handles(const SpaceGraph *sipo,
     int basecol = (sel) ? TH_HANDLE_SEL_FREE : TH_HANDLE_FREE;
     float col[4];
 
-    BezTriple *prevbezt = nullptr;
+    const BezTriple *prevbezt = nullptr;
     for (const int i : index_range) {
-      BezTriple *bezt = &fcu.bezt[i];
+      const BezTriple *bezt = &fcu.bezt[i];
       /* if only selected keyframes can get their handles shown,
        * check that keyframe is selected
        */
-      if (sipo->flag & SIPO_SELVHANDLESONLY) {
+      if (sipo.flag & SIPO_SELVHANDLESONLY) {
         if (BEZT_ISSEL_ANY(bezt) == 0) {
           prevbezt = bezt;
           continue;
@@ -618,7 +618,7 @@ static void draw_fcurve_handles(const SpaceGraph *sipo,
 
 /* Draw indicators for the first and last point of a sampled FCurve. */
 static void draw_fcurve_samples(const View2D &v2d,
-                                const FCurve *fcu,
+                                const FCurve &fcu,
                                 const float time_scale,
                                 const float unit_scale)
 {
@@ -627,14 +627,14 @@ static void draw_fcurve_samples(const View2D &v2d,
 
   /* get view settings */
   const float hsize = ui::theme::get_value_f(TH_VERTEX_SIZE);
-  ui::view2d_scale_get(&v2d, &scale[0], &scale[1]);
+  ui::view2d_scale_get(v2d, &scale[0], &scale[1]);
 
   scale[0] /= hsize / time_scale;
   scale[1] /= hsize / unit_scale;
 
   /* get verts */
-  first = fcu->fpt;
-  last = (first) ? (first + (fcu->totvert - 1)) : (nullptr);
+  first = fcu.fpt;
+  last = (first) ? (first + (fcu.totvert - 1)) : (nullptr);
 
   /* draw */
   if (first && last) {
@@ -647,7 +647,7 @@ static void draw_fcurve_samples(const View2D &v2d,
     uint pos = GPU_vertformat_attr_add(immVertexFormat(), "pos", gpu::VertAttrType::SFLOAT_32_32);
     immBindBuiltinProgram(GPU_SHADER_3D_UNIFORM_COLOR);
 
-    immUniformThemeColor((fcu->flag & FCURVE_SELECTED) ? TH_TEXT_HI : TH_TEXT);
+    immUniformThemeColor((fcu.flag & FCURVE_SELECTED) ? TH_TEXT_HI : TH_TEXT);
 
     draw_cross(first->vec, scale, pos);
     draw_cross(last->vec, scale, pos);
@@ -671,8 +671,8 @@ static void draw_fcurve_samples(const View2D &v2d,
  * Helper func - just draw the F-Curve by sampling the visible region
  * (for drawing curves with modifiers).
  */
-static void draw_fcurve_curve(const FCurve *fcu,
-                              const View2D *v2d,
+static void draw_fcurve_curve(const FCurve &fcu,
+                              const View2D &v2d,
                               const uint pos,
                               const TimeMapping &fcu_to_scene_time,
                               const bool draw_extrapolation)
@@ -700,7 +700,7 @@ static void draw_fcurve_curve(const FCurve *fcu,
    * as upper limit so that curves don't get too distorted? */
   float pixels_per_sample = 1.5f;
   /* Not passing time scale here so we clamp below. */
-  const float2 pixels_per_unit = calculate_pixels_per_unit(*v2d, {1.0f, 1.0f});
+  const float2 pixels_per_unit = calculate_pixels_per_unit(v2d, {1.0f, 1.0f});
   /* The distance between samples in FCurve frames. */
   float sample_frequency = pixels_per_sample / pixels_per_unit.x;
 
@@ -726,7 +726,7 @@ static void draw_fcurve_curve(const FCurve *fcu,
   }
 
   /* Start and end frame in FCurve time between which we sample. */
-  const TimeRange v2d_range(v2d->cur.xmin, v2d->cur.xmax);
+  const TimeRange v2d_range(v2d.cur.xmin, v2d.cur.xmax);
   TimeRange draw_range = v2d_range.unmap_with(fcu_to_scene_time);
 
   /* If not drawing extrapolation, then change fcurve drawing bounds to its keyframe bounds clamped
@@ -785,7 +785,7 @@ static void draw_fcurve_curve(const FCurve *fcu,
 }
 
 /* helper func - draw a samples-based F-Curve */
-static void draw_fcurve_curve_samples(FCurve &fcu,
+static void draw_fcurve_curve_samples(const FCurve &fcu,
                                       const View2D &v2d,
                                       const TimeMapping &fcu_to_scene_time,
                                       const uint shdr_pos,
@@ -795,8 +795,8 @@ static void draw_fcurve_curve_samples(FCurve &fcu,
     return;
   }
 
-  FPoint *prevfpt = fcu.fpt;
-  FPoint *fpt = prevfpt + 1;
+  const FPoint *prevfpt = fcu.fpt;
+  const FPoint *fpt = prevfpt + 1;
   float fac, v[2];
   int b = fcu.totvert;
   int count = fcu.totvert;
@@ -879,19 +879,19 @@ static void draw_fcurve_curve_samples(FCurve &fcu,
   immEnd();
 }
 
-static int calculate_bezt_draw_resolution(const BezTriple *bezt,
-                                          const BezTriple *prevbezt,
+static int calculate_bezt_draw_resolution(const BezTriple &bezt,
+                                          const BezTriple &prevbezt,
                                           const float2 pixels_per_unit)
 {
   const float points_per_pixel = 0.25f;
-  const int resolution_x = int(((bezt->vec[1][0] - prevbezt->vec[1][0]) * pixels_per_unit[0]) *
+  const int resolution_x = int(((bezt.vec[1][0] - prevbezt.vec[1][0]) * pixels_per_unit[0]) *
                                points_per_pixel);
   /* Include the handles in the resolution calculation to cover the case where keys have the same
    * y-value, but their handles are offset to create an arc. */
   const float min_y = std::min(
-      {bezt->vec[1][1], bezt->vec[2][1], prevbezt->vec[1][1], prevbezt->vec[0][1]});
+      {bezt.vec[1][1], bezt.vec[2][1], prevbezt.vec[1][1], prevbezt.vec[0][1]});
   const float max_y = std::max(
-      {bezt->vec[1][1], bezt->vec[2][1], prevbezt->vec[1][1], prevbezt->vec[0][1]});
+      {bezt.vec[1][1], bezt.vec[2][1], prevbezt.vec[1][1], prevbezt.vec[0][1]});
   const int resolution_y = int(((max_y - min_y) * pixels_per_unit[1]) * points_per_pixel);
 
   /* Using a simple sum instead of calculating the diagonal. This gives a slightly higher
@@ -904,13 +904,13 @@ static int calculate_bezt_draw_resolution(const BezTriple *bezt,
  * Add points on the bezier between `prevbezt` and `bezt` to `curve_vertices`.
  * The amount of points added is based on the given `resolution`.
  */
-static void add_bezt_vertices(const BezTriple *bezt,
-                              const BezTriple *prevbezt,
+static void add_bezt_vertices(const BezTriple &bezt,
+                              const BezTriple &prevbezt,
                               int resolution,
                               Vector<float2> &curve_vertices)
 {
   if (resolution < 2) {
-    curve_vertices.append({prevbezt->vec[1][0], prevbezt->vec[1][1]});
+    curve_vertices.append({prevbezt.vec[1][0], prevbezt.vec[1][1]});
     return;
   }
 
@@ -924,15 +924,15 @@ static void add_bezt_vertices(const BezTriple *bezt,
   float *bezier_diff_points = MEM_new_array_uninitialized<float>(((resolution + 1) * 2),
                                                                  "Draw bezt data");
 
-  prev_key[0] = prevbezt->vec[1][0];
-  prev_key[1] = prevbezt->vec[1][1];
-  prev_handle[0] = prevbezt->vec[2][0];
-  prev_handle[1] = prevbezt->vec[2][1];
+  prev_key[0] = prevbezt.vec[1][0];
+  prev_key[1] = prevbezt.vec[1][1];
+  prev_handle[0] = prevbezt.vec[2][0];
+  prev_handle[1] = prevbezt.vec[2][1];
 
-  bez_handle[0] = bezt->vec[0][0];
-  bez_handle[1] = bezt->vec[0][1];
-  bez_key[0] = bezt->vec[1][0];
-  bez_key[1] = bezt->vec[1][1];
+  bez_handle[0] = bezt.vec[0][0];
+  bez_handle[1] = bezt.vec[0][1];
+  bez_key[0] = bezt.vec[1][0];
+  bez_key[1] = bezt.vec[1][1];
 
   BKE_fcurve_correct_bezpart(prev_key, prev_handle, bez_handle, bez_key);
 
@@ -951,7 +951,7 @@ static void add_bezt_vertices(const BezTriple *bezt,
                                 resolution,
                                 sizeof(float[2]));
 
-  for (float *fp = bezier_diff_points; resolution; resolution--, fp += 2) {
+  for (const float *fp = bezier_diff_points; resolution; resolution--, fp += 2) {
     const float x = *fp;
     const float y = *(fp + 1);
     curve_vertices.append({x, y});
@@ -966,7 +966,7 @@ static void add_extrapolation_point_left(const FCurve &fcu,
   /* left-side of view comes before first keyframe, so need to extend as not cyclic */
   float vertex_position[2];
   vertex_position[0] = v2d_xmin;
-  BezTriple *bezt = &fcu.bezt[0];
+  const BezTriple *bezt = &fcu.bezt[0];
 
   /* y-value depends on the interpolation */
   if ((fcu.extend == FCURVE_EXTRAPOLATE_CONSTANT) || (bezt->ipo == BEZT_IPO_CONST) ||
@@ -976,13 +976,13 @@ static void add_extrapolation_point_left(const FCurve &fcu,
     vertex_position[1] = bezt->vec[1][1];
   }
   else if (bezt->ipo == BEZT_IPO_LIN) {
-    BezTriple *next_bezt = bezt + 1;
+    const BezTriple &next_bezt = bezt[1];
     /* extrapolate linear doesn't use the handle, use the next points center instead */
-    float fac = (bezt->vec[1][0] - next_bezt->vec[1][0]) / (bezt->vec[1][0] - vertex_position[0]);
+    float fac = (bezt->vec[1][0] - next_bezt.vec[1][0]) / (bezt->vec[1][0] - vertex_position[0]);
     if (fac) {
       fac = 1.0f / fac;
     }
-    vertex_position[1] = bezt->vec[1][1] - fac * (bezt->vec[1][1] - next_bezt->vec[1][1]);
+    vertex_position[1] = bezt->vec[1][1] - fac * (bezt->vec[1][1] - next_bezt.vec[1][1]);
   }
   else {
     /* based on angle of handle 1 (relative to keyframe) */
@@ -1002,7 +1002,7 @@ static void add_extrapolation_point_right(const FCurve &fcu,
 {
   float vertex_position[2];
   vertex_position[0] = v2d_xmax;
-  BezTriple *bezt = &fcu.bezt[fcu.totvert - 1];
+  const BezTriple *bezt = &fcu.bezt[fcu.totvert - 1];
 
   /* y-value depends on the interpolation. */
   if ((fcu.extend == FCURVE_EXTRAPOLATE_CONSTANT) || (fcu.flag & FCURVE_INT_VALUES) ||
@@ -1013,12 +1013,12 @@ static void add_extrapolation_point_right(const FCurve &fcu,
   }
   else if (bezt->ipo == BEZT_IPO_LIN) {
     /* Extrapolate linear doesn't use the handle, use the previous points center instead. */
-    BezTriple *prev_bezt = bezt - 1;
-    float fac = (bezt->vec[1][0] - prev_bezt->vec[1][0]) / (bezt->vec[1][0] - vertex_position[0]);
+    const BezTriple &prev_bezt = *(bezt - 1);
+    float fac = (bezt->vec[1][0] - prev_bezt.vec[1][0]) / (bezt->vec[1][0] - vertex_position[0]);
     if (fac) {
       fac = 1.0f / fac;
     }
-    vertex_position[1] = bezt->vec[1][1] - fac * (bezt->vec[1][1] - prev_bezt->vec[1][1]);
+    vertex_position[1] = bezt->vec[1][1] - fac * (bezt->vec[1][1] - prev_bezt.vec[1][1]);
   }
   else {
     /* Based on angle of handle 1 (relative to keyframe). */
@@ -1034,23 +1034,23 @@ static void add_extrapolation_point_right(const FCurve &fcu,
 
 static float calculate_pixel_distance(const rctf &bounds, const float2 pixels_per_unit)
 {
-  return BLI_rctf_size_x(&bounds) * pixels_per_unit[0] +
-         BLI_rctf_size_y(&bounds) * pixels_per_unit[1];
+  return BLI_rctf_size_x(bounds) * pixels_per_unit[0] +
+         BLI_rctf_size_y(bounds) * pixels_per_unit[1];
 }
 
-static void expand_key_bounds(const BezTriple *left_key, const BezTriple *right_key, rctf &bounds)
+static void expand_key_bounds(const BezTriple &left_key, const BezTriple &right_key, rctf &bounds)
 {
-  bounds.xmax = right_key->vec[1][0];
-  if (left_key->ipo == BEZT_IPO_BEZ) {
+  bounds.xmax = right_key.vec[1][0];
+  if (left_key.ipo == BEZT_IPO_BEZ) {
     /* Respect handles of bezier keys. */
     bounds.ymin = std::min(
-        {bounds.ymin, right_key->vec[1][1], right_key->vec[0][1], left_key->vec[2][1]});
+        {bounds.ymin, right_key.vec[1][1], right_key.vec[0][1], left_key.vec[2][1]});
     bounds.ymax = std::max(
-        {bounds.ymax, right_key->vec[1][1], right_key->vec[0][1], left_key->vec[2][1]});
+        {bounds.ymax, right_key.vec[1][1], right_key.vec[0][1], left_key.vec[2][1]});
   }
   else {
-    bounds.ymax = max_ff(bounds.ymax, right_key->vec[1][1]);
-    bounds.ymin = min_ff(bounds.ymin, right_key->vec[1][1]);
+    bounds.ymax = max_ff(bounds.ymax, right_key.vec[1][1]);
+    bounds.ymin = min_ff(bounds.ymin, right_key.vec[1][1]);
   }
 }
 
@@ -1091,9 +1091,9 @@ static void draw_fcurve_curve_keys(FCurve &fcu,
   const float samples_per_pixel = 0.66f;
   const float evaluation_step = pixel_width / samples_per_pixel;
 
-  BezTriple *first_key = &fcu.bezt[index_range.first()];
+  BezTriple &first_key = fcu.bezt[index_range.first()];
   rctf key_bounds = {
-      first_key->vec[1][0], first_key->vec[1][0], first_key->vec[1][1], first_key->vec[1][1]};
+      first_key.vec[1][0], first_key.vec[1][0], first_key.vec[1][1], first_key.vec[1][1]};
   /* Used when skipping keys. */
   bool has_skipped_keys = false;
   const float min_pixel_distance = 3.0f;
@@ -1101,8 +1101,8 @@ static void draw_fcurve_curve_keys(FCurve &fcu,
   /* Draw curve between first and last keyframe (if there are enough to do so). */
   for (const int i : index_range.drop_front(1)) {
     BezTriple *prevbezt = &fcu.bezt[i - 1];
-    BezTriple *bezt = &fcu.bezt[i];
-    expand_key_bounds(prevbezt, bezt, key_bounds);
+    BezTriple &bezt = fcu.bezt[i];
+    expand_key_bounds(*prevbezt, bezt, key_bounds);
     float pixel_distance = calculate_pixel_distance(key_bounds, pixels_per_unit);
 
     if (pixel_distance >= min_pixel_distance && has_skipped_keys) {
@@ -1110,11 +1110,11 @@ static void draw_fcurve_curve_keys(FCurve &fcu,
        * a point. The point position is the average of all keys from INCLUDING prevbezt to
        * EXCLUDING bezt. prevbezt then gets reset to the key before bezt because the distance
        * between those is potentially below the threshold. */
-      curve_vertices.append({BLI_rctf_cent_x(&key_bounds), BLI_rctf_cent_y(&key_bounds)});
+      curve_vertices.append({BLI_rctf_cent_x(key_bounds), BLI_rctf_cent_y(key_bounds)});
       has_skipped_keys = false;
       key_bounds = {
           prevbezt->vec[1][0], prevbezt->vec[1][0], prevbezt->vec[1][1], prevbezt->vec[1][1]};
-      expand_key_bounds(prevbezt, bezt, key_bounds);
+      expand_key_bounds(*prevbezt, bezt, key_bounds);
       /* Calculate again based on the new prevbezt. */
       pixel_distance = calculate_pixel_distance(key_bounds, pixels_per_unit);
     }
@@ -1131,7 +1131,7 @@ static void draw_fcurve_curve_keys(FCurve &fcu,
         /* Constant-Interpolation: draw segment between previous keyframe and next,
          * but holding same value */
         curve_vertices.append({prevbezt->vec[1][0], prevbezt->vec[1][1]});
-        curve_vertices.append({bezt->vec[1][0], prevbezt->vec[1][1]});
+        curve_vertices.append({bezt.vec[1][0], prevbezt->vec[1][1]});
         break;
 
       case BEZT_IPO_LIN:
@@ -1140,8 +1140,8 @@ static void draw_fcurve_curve_keys(FCurve &fcu,
         break;
 
       case BEZT_IPO_BEZ: {
-        const int resolution = calculate_bezt_draw_resolution(bezt, prevbezt, pixels_per_unit);
-        add_bezt_vertices(bezt, prevbezt, resolution, curve_vertices);
+        const int resolution = calculate_bezt_draw_resolution(bezt, *prevbezt, pixels_per_unit);
+        add_bezt_vertices(bezt, *prevbezt, resolution, curve_vertices);
         break;
       }
 
@@ -1149,15 +1149,15 @@ static void draw_fcurve_curve_keys(FCurve &fcu,
         /* In case there is no other way to get curve points, evaluate the FCurve. */
         curve_vertices.append(prevbezt->vec[1]);
         float current_frame = prevbezt->vec[1][0] + evaluation_step;
-        while (current_frame < bezt->vec[1][0]) {
-          curve_vertices.append({current_frame, evaluate_fcurve_only_curve(&fcu, current_frame)});
+        while (current_frame < bezt.vec[1][0]) {
+          curve_vertices.append({current_frame, evaluate_fcurve_only_curve(fcu, current_frame)});
           current_frame += evaluation_step;
         }
         break;
       }
     }
 
-    prevbezt = bezt;
+    prevbezt = &bezt;
   }
 
   /* Always add the last point so the extrapolation line doesn't jump. */
@@ -1180,10 +1180,10 @@ static void draw_fcurve_curve_keys(FCurve &fcu,
   immEnd();
 }
 
-static void draw_fcurve(bAnimContext *ac,
-                        const SpaceGraph *sipo,
+static void draw_fcurve(const bAnimContext &ac,
+                        const SpaceGraph &sipo,
                         const View2D &v2d,
-                        FCurve *fcu,
+                        FCurve &fcu,
                         const TimeMapping &fcu_to_scene_time,
                         const UnitMapping &fcu_to_scene_units)
 {
@@ -1200,12 +1200,12 @@ static void draw_fcurve(bAnimContext *ac,
    */
 
   /* 1) draw curve line */
-  if (((fcu->modifiers.first_) || (fcu->flag & FCURVE_INT_VALUES)) ||
-      (((fcu->bezt) || (fcu->fpt)) && (fcu->totvert)))
+  if (((fcu.modifiers.first_) || (fcu.flag & FCURVE_INT_VALUES)) ||
+      (((fcu.bezt) || (fcu.fpt)) && (fcu.totvert)))
   {
     /* set color/drawing style for curve itself */
     /* draw active F-Curve thicker than the rest to make it stand out */
-    if (fcu->flag & FCURVE_ACTIVE && !BKE_fcurve_is_protected(*fcu)) {
+    if (fcu.flag & FCURVE_ACTIVE && !BKE_fcurve_is_protected(fcu)) {
       GPU_line_width(2.5);
     }
     else {
@@ -1224,7 +1224,7 @@ static void draw_fcurve(bAnimContext *ac,
     float viewport_size[4];
     GPU_viewport_size_get_f(viewport_size);
 
-    if (BKE_fcurve_is_protected(*fcu)) {
+    if (BKE_fcurve_is_protected(fcu)) {
       /* Protected curves (non editable) are drawn with dotted lines. */
       immBindBuiltinProgram(GPU_SHADER_3D_LINE_DASHED_UNIFORM_COLOR);
       immUniform2f(
@@ -1239,7 +1239,7 @@ static void draw_fcurve(bAnimContext *ac,
       immUniform1f("lineWidth", GPU_line_width_get());
     }
 
-    if (((fcu->grp) && (fcu->grp->flag & AGRP_MUTED)) || (fcu->flag & FCURVE_MUTED)) {
+    if (((fcu.grp) && (fcu.grp->flag & AGRP_MUTED)) || (fcu.flag & FCURVE_MUTED)) {
       /* muted curves are drawn in a grayish hue */
       /* XXX should we have some variations? */
       immUniformThemeColorShade(TH_HEADER, 50);
@@ -1248,25 +1248,25 @@ static void draw_fcurve(bAnimContext *ac,
       /* set whatever color the curve has set
        * - unselected curves draw less opaque to help distinguish the selected ones
        */
-      immUniformColor3fvAlpha(fcu->color, fcurve_display_alpha(*fcu));
+      immUniformColor3fvAlpha(fcu.color, fcurve_display_alpha(fcu));
     }
 
-    const bool draw_extrapolation = (sipo->flag & SIPO_NO_DRAW_EXTRAPOLATION) == 0;
+    const bool draw_extrapolation = (sipo.flag & SIPO_NO_DRAW_EXTRAPOLATION) == 0;
     /* draw F-Curve */
-    if ((fcu->modifiers.first_) || (fcu->flag & FCURVE_INT_VALUES)) {
+    if ((fcu.modifiers.first_) || (fcu.flag & FCURVE_INT_VALUES)) {
       /* Draw a curve affected by modifiers or only allowed to have integer values
        * by sampling it at various small-intervals over the visible region.
        */
-      draw_fcurve_curve(fcu, &v2d, shdr_pos, fcu_to_scene_time, draw_extrapolation);
+      draw_fcurve_curve(fcu, v2d, shdr_pos, fcu_to_scene_time, draw_extrapolation);
     }
-    else if (((fcu->bezt) || (fcu->fpt)) && (fcu->totvert)) {
+    else if (((fcu.bezt) || (fcu.fpt)) && (fcu.totvert)) {
       /* just draw curve based on defined data (i.e. no modifiers) */
-      if (fcu->bezt) {
+      if (fcu.bezt) {
         draw_fcurve_curve_keys(
-            *fcu, v2d, fcu_to_scene_units, fcu_to_scene_time, shdr_pos, draw_extrapolation);
+            fcu, v2d, fcu_to_scene_units, fcu_to_scene_time, shdr_pos, draw_extrapolation);
       }
-      else if (fcu->fpt) {
-        draw_fcurve_curve_samples(*fcu, v2d, fcu_to_scene_time, shdr_pos, draw_extrapolation);
+      else if (fcu.fpt) {
+        draw_fcurve_curve_samples(fcu, v2d, fcu_to_scene_time, shdr_pos, draw_extrapolation);
       }
     }
 
@@ -1283,37 +1283,37 @@ static void draw_fcurve(bAnimContext *ac,
    *   we must obey this.
    */
   if (!(U.animation_flag & USER_ANIM_ONLY_SHOW_SELECTED_CURVE_KEYS) ||
-      (fcu->flag & FCURVE_SELECTED))
+      (fcu.flag & FCURVE_SELECTED))
   {
-    if (!BKE_fcurve_are_keyframes_usable(*fcu) && !(fcu->fpt && fcu->totvert)) {
+    if (!BKE_fcurve_are_keyframes_usable(fcu) && !(fcu.fpt && fcu.totvert)) {
       /* only draw controls if this is the active modifier */
-      FModifier *fcm = find_active_fmodifier(&fcu->modifiers);
-      if ((fcu->flag & FCURVE_ACTIVE) && (fcm)) {
+      const FModifier *fcm = find_active_fmodifier(&fcu.modifiers);
+      if ((fcu.flag & FCURVE_ACTIVE) && (fcm)) {
         switch (fcm->type) {
           case FMODIFIER_TYPE_ENVELOPE: /* envelope */
             draw_fcurve_modifier_controls_envelope(
-                fcm, v2d, fcu_to_scene_time, fcu_to_scene_units);
+                *fcm, v2d, fcu_to_scene_time, fcu_to_scene_units);
             break;
           default:
             break;
         }
       }
     }
-    else if (((fcu->bezt) || (fcu->fpt)) && (fcu->totvert)) {
+    else if (((fcu.bezt) || (fcu.fpt)) && (fcu.totvert)) {
       /* Set this once and for all -
        * all handles and handle-verts should use the same thickness. */
       GPU_line_width(1.0);
 
-      if (fcu->bezt) {
+      if (fcu.bezt) {
         bool do_handles = draw_fcurve_handles_check(sipo, fcu);
 
         if (do_handles) {
           /* only draw handles/vertices on keyframes */
-          draw_fcurve_handles(sipo, v2d, *fcu, fcu_to_scene_time);
+          draw_fcurve_handles(sipo, v2d, fcu, fcu_to_scene_time);
         }
 
         draw_fcurve_vertices(
-            v2d, *fcu, fcu_to_scene_time, do_handles, (sipo->flag & SIPO_SELVHANDLESONLY));
+            v2d, fcu, fcu_to_scene_time, do_handles, (sipo.flag & SIPO_SELVHANDLESONLY));
       }
       else {
         /* samples: only draw two indicators at either end as indicators */
@@ -1323,8 +1323,8 @@ static void draw_fcurve(bAnimContext *ac,
   }
 
   /* 3) draw driver debugging stuff */
-  if ((ac->datatype == ANIMCONT_DRIVERS) && (fcu->flag & FCURVE_ACTIVE)) {
-    graph_draw_driver_debug(*fcu, v2d, fcu_to_scene_time, fcu_to_scene_units);
+  if ((ac.datatype == ANIMCONT_DRIVERS) && (fcu.flag & FCURVE_ACTIVE)) {
+    graph_draw_driver_debug(fcu, v2d, fcu_to_scene_time, fcu_to_scene_units);
   }
 
   GPU_matrix_pop();
@@ -1346,7 +1346,7 @@ static void graph_draw_driver_debug(const FCurve &fcu,
                                     const TimeMapping &fcu_to_scene_time,
                                     const UnitMapping &fcu_to_scene_units)
 {
-  const ChannelDriver *driver = fcu.driver;
+  const ChannelDriver &driver = *fcu.driver;
 
   const uint shdr_pos = GPU_vertformat_attr_add(
       immVertexFormat(), "pos", gpu::VertAttrType::SFLOAT_32_32);
@@ -1391,9 +1391,9 @@ static void graph_draw_driver_debug(const FCurve &fcu,
   }
 
   /* draw driver only if actually functional */
-  if ((driver->flag & DRIVER_FLAG_INVALID) == 0) {
+  if ((driver.flag & DRIVER_FLAG_INVALID) == 0) {
     /* grab "coordinates" for driver outputs */
-    const float x = driver->curval;
+    const float x = driver.curval;
     const float y = fcu.runtime->curval;
 
     /* Only draw indicators if the point is in range. */
@@ -1463,7 +1463,7 @@ static void graph_draw_driver_debug(const FCurve &fcu,
 /** \name Public Curve-Drawing API
  * \{ */
 
-void graph_draw_ghost_curves(bAnimContext *ac, const SpaceGraph *sipo, const View2D &v2d)
+void graph_draw_ghost_curves(bAnimContext &ac, const SpaceGraph &sipo, const View2D &v2d)
 {
   /* draw with thick dotted lines */
   GPU_line_width(3.0f);
@@ -1492,14 +1492,14 @@ void graph_draw_ghost_curves(bAnimContext *ac, const SpaceGraph *sipo, const Vie
    * See issue #109920 for details. */
   const bool draw_extrapolation = false;
   /* the ghost curves are simply sampled F-Curves stored in sipo->runtime.ghost_curves */
-  for (FCurve &fcu : sipo->runtime->ghost_curves) {
+  for (FCurve &fcu : sipo.runtime->ghost_curves) {
     /* set whatever color the curve has set
      * - this is set by the function which creates these
      * - draw with a fixed opacity of 2
      */
     immUniformColor3fvAlpha(fcu.color, 0.5f);
     const UnitMapping fcu_to_scene_units = ANIM_unit_mapping_get(
-        ac->scene, nullptr, &fcu, ANIM_get_normalization_flags(ac->sl));
+        ac.scene, nullptr, &fcu, ANIM_get_normalization_flags(*ac.sl));
     GPU_matrix_push();
     GPU_matrix_scale_2f(1.0f, fcu_to_scene_units.scale);
     GPU_matrix_translate_2f(0.0f, fcu_to_scene_units.offset);
@@ -1517,8 +1517,8 @@ void graph_draw_ghost_curves(bAnimContext *ac, const SpaceGraph *sipo, const Vie
   GPU_blend(GPU_BLEND_NONE);
 }
 
-void graph_draw_curves(bAnimContext *ac,
-                       const SpaceGraph *sipo,
+void graph_draw_curves(bAnimContext &ac,
+                       const SpaceGraph &sipo,
                        const View2D &v2d,
                        const short sel)
 {
@@ -1529,7 +1529,7 @@ void graph_draw_curves(bAnimContext *ac,
   filter = (ANIMFILTER_DATA_VISIBLE | ANIMFILTER_CURVE_VISIBLE | ANIMFILTER_FCURVESONLY);
   filter |= ((sel) ? (ANIMFILTER_SEL) : (ANIMFILTER_UNSEL));
   ANIM_animdata_filter(
-      ac, &anim_data, eAnimFilter_Flags(filter), ac->data, eAnimCont_Types(ac->datatype));
+      ac, &anim_data, eAnimFilter_Flags(filter), ac.data, eAnimCont_Types(ac.datatype));
 
   /* for each curve:
    * draw curve, then handle-lines, and finally vertices in this order so that
@@ -1537,29 +1537,29 @@ void graph_draw_curves(bAnimContext *ac,
    */
   bAnimListElem *ale_active_fcurve = nullptr;
   for (bAnimListElem &ale : anim_data) {
-    FCurve *fcu = static_cast<FCurve *>(ale.key_data);
-    if ((fcu->flag & FCURVE_ACTIVE) && !ale_active_fcurve) {
+    FCurve &fcu = *static_cast<FCurve *>(ale.key_data);
+    if ((fcu.flag & FCURVE_ACTIVE) && !ale_active_fcurve) {
       ale_active_fcurve = &ale;
       continue;
     }
     const TimeMapping fcu_to_scene_time = ANIM_nla_time_mapping_get(ale);
     const UnitMapping fcu_to_scene_units = ANIM_unit_mapping_get(
-        ac->scene, ale.id, fcu, ANIM_get_normalization_flags(ac->sl));
+        ac.scene, ale.id, &fcu, ANIM_get_normalization_flags(*ac.sl));
     draw_fcurve(ac, sipo, v2d, fcu, fcu_to_scene_time, fcu_to_scene_units);
   }
 
   /* Draw the active FCurve last so that it (especially the active keyframe)
    * shows on top of the other curves. */
   if (ale_active_fcurve != nullptr) {
-    FCurve *fcu = static_cast<FCurve *>(ale_active_fcurve->key_data);
+    FCurve &fcu = *static_cast<FCurve *>(ale_active_fcurve->key_data);
     const TimeMapping fcu_to_scene_time = ANIM_nla_time_mapping_get(*ale_active_fcurve);
     const UnitMapping fcu_to_scene_units = ANIM_unit_mapping_get(
-        ac->scene, ale_active_fcurve->id, fcu, ANIM_get_normalization_flags(ac->sl));
+        ac.scene, ale_active_fcurve->id, &fcu, ANIM_get_normalization_flags(*ac.sl));
     draw_fcurve(ac, sipo, v2d, fcu, fcu_to_scene_time, fcu_to_scene_units);
   }
 
   /* free list of curves */
-  ANIM_animdata_freelist(&anim_data);
+  ANIM_animdata_freelist(anim_data);
 }
 
 /** \} */
@@ -1568,28 +1568,27 @@ void graph_draw_curves(bAnimContext *ac,
 /** \name Channel List
  * \{ */
 
-void graph_draw_channel_names(bContext *C,
-                              bAnimContext *ac,
-                              ARegion *region,
+void graph_draw_channel_names(const bContext &C,
+                              bAnimContext &ac,
+                              ARegion &region,
                               const ListBaseT<bAnimListElem> &anim_data)
 {
   bAnimListElem *ale;
 
-  View2D *v2d = &region->v2d;
+  const View2D &v2d = region.v2d;
 
   const float channel_step = ANIM_UI_get_channel_step();
 
   /* Loop through channels, and set up drawing depending on their type. */
   { /* first pass: just the standard GL-drawing for backdrop + text */
     size_t channel_index = 0;
-    float ymax = ANIM_UI_get_first_channel_top(v2d);
+    float ymax = ANIM_UI_get_first_channel_top(&v2d);
 
     for (ale = anim_data.first(); ale; ale = ale->next, ymax -= channel_step, channel_index++) {
       const float ymin = ymax - ANIM_UI_get_channel_height();
 
       /* check if visible */
-      if (IN_RANGE(ymin, v2d->cur.ymin, v2d->cur.ymax) ||
-          IN_RANGE(ymax, v2d->cur.ymin, v2d->cur.ymax))
+      if (IN_RANGE(ymin, v2d.cur.ymin, v2d.cur.ymax) || IN_RANGE(ymax, v2d.cur.ymin, v2d.cur.ymax))
       {
         /* draw all channels using standard channel-drawing API */
         ANIM_channel_draw(ac, ale, ymin, ymax, channel_index);
@@ -1597,9 +1596,9 @@ void graph_draw_channel_names(bContext *C,
     }
   }
   { /* second pass: widgets */
-    ui::Block *block = block_begin(C, region, __func__, ui::EmbossType::Emboss);
+    ui::Block &block = *block_begin(C, &region, __func__, ui::EmbossType::Emboss);
     size_t channel_index = 0;
-    float ymax = ANIM_UI_get_first_channel_top(v2d);
+    float ymax = ANIM_UI_get_first_channel_top(&v2d);
 
     /* set blending again, as may not be set in previous step */
     GPU_blend(GPU_BLEND_ALPHA);
@@ -1608,13 +1607,12 @@ void graph_draw_channel_names(bContext *C,
       const float ymin = ymax - ANIM_UI_get_channel_height();
 
       /* check if visible */
-      if (IN_RANGE(ymin, v2d->cur.ymin, v2d->cur.ymax) ||
-          IN_RANGE(ymax, v2d->cur.ymin, v2d->cur.ymax))
+      if (IN_RANGE(ymin, v2d.cur.ymin, v2d.cur.ymax) || IN_RANGE(ymax, v2d.cur.ymin, v2d.cur.ymax))
       {
         /* draw all channels using standard channel-drawing API */
         rctf channel_rect;
-        BLI_rctf_init(&channel_rect, 0, v2d->cur.xmax - V2D_SCROLL_WIDTH, ymin, ymax);
-        ANIM_channel_draw_widgets(C, ac, ale, block, &channel_rect, channel_index);
+        BLI_rctf_init(channel_rect, 0, v2d.cur.xmax - V2D_SCROLL_WIDTH, ymin, ymax);
+        ANIM_channel_draw_widgets(C, ac, ale, &block, channel_rect, channel_index);
       }
     }
 

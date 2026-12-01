@@ -175,8 +175,8 @@ bool BKE_appdir_folder_documents(char *dir)
 {
   dir[0] = '\0';
 
-  const GHOST_ISystemPaths *ghost_system_paths = GHOST_ISystemPaths::get();
-  const std::optional<std::string> documents_path = ghost_system_paths->getUserSpecialDir(
+  const GHOST_ISystemPaths &ghost_system_paths = *GHOST_ISystemPaths::get();
+  const std::optional<std::string> documents_path = ghost_system_paths.getUserSpecialDir(
       GHOST_kUserSpecialDirDocuments);
 
   /* Usual case: Ghost gave us the documents path. We're done here. */
@@ -207,8 +207,8 @@ void BKE_appdir_folder_caches(MutableCStr path)
 {
   path[0] = '\0';
 
-  const GHOST_ISystemPaths *ghost_system_paths = GHOST_ISystemPaths::get();
-  std::optional<std::string> caches_root_path = ghost_system_paths->getUserSpecialDir(
+  const GHOST_ISystemPaths &ghost_system_paths = *GHOST_ISystemPaths::get();
+  std::optional<std::string> caches_root_path = ghost_system_paths.getUserSpecialDir(
       GHOST_kUserSpecialDirCaches);
   if (!caches_root_path || caches_root_path->empty()) [[unlikely]] {
     const char *tempdir = BKE_tempdir_session();
@@ -498,9 +498,9 @@ static bool get_path_user_ex(MutableCStr targetpath,
   else {
     user_path[0] = '\0';
 
-    const GHOST_ISystemPaths *ghost_system_paths = GHOST_ISystemPaths::get();
-    const char *user_base_path = ghost_system_paths->getUserDir(version,
-                                                                blender_version_decimal(version));
+    const GHOST_ISystemPaths &ghost_system_paths = *GHOST_ISystemPaths::get();
+    const char *user_base_path = ghost_system_paths.getUserDir(version,
+                                                               blender_version_decimal(version));
     if (user_base_path) {
       STRNCPY(user_path, user_base_path);
     }
@@ -551,8 +551,8 @@ static bool get_path_system_ex(MutableCStr targetpath,
   }
   else {
     system_path[0] = '\0';
-    const GHOST_ISystemPaths *ghost_system_paths = GHOST_ISystemPaths::get();
-    const char *system_base_path = ghost_system_paths->getSystemDir(
+    const GHOST_ISystemPaths &ghost_system_paths = *GHOST_ISystemPaths::get();
+    const char *system_base_path = ghost_system_paths.getSystemDir(
         version, blender_version_decimal(version));
     if (system_base_path) {
       STRNCPY(system_path, system_base_path);
@@ -595,8 +595,8 @@ static bool get_path_system_libs_ex(MutableCStr targetpath,
 {
   char system_path[FILE_MAX] = "";
 
-  const GHOST_ISystemPaths *ghost_system_paths = GHOST_ISystemPaths::get();
-  const char *system_base_path = ghost_system_paths->getSystemLibsDir(
+  const GHOST_ISystemPaths &ghost_system_paths = *GHOST_ISystemPaths::get();
+  const char *system_base_path = ghost_system_paths.getSystemLibsDir(
       version, blender_version_decimal(version));
   if (system_base_path) {
     STRNCPY(system_path, system_base_path);

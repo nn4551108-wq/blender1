@@ -117,108 +117,108 @@ namespace blender::deg {
 
 namespace {
 
-bool is_time_dependent_scene_driver_target(const DriverTarget *target)
+bool is_time_dependent_scene_driver_target(const DriverTarget &target)
 {
-  return target->rna_path != nullptr && STREQ(target->rna_path, "frame_current");
+  return target.rna_path != nullptr && STREQ(target.rna_path, "frame_current");
 }
 
-bool driver_target_depends_on_time(const DriverVar *variable, const DriverTarget *target)
+bool driver_target_depends_on_time(const DriverVar &variable, const DriverTarget &target)
 {
-  if (variable->type == DVAR_TYPE_CONTEXT_PROP &&
-      target->context_property == DTAR_CONTEXT_PROPERTY_ACTIVE_SCENE)
+  if (variable.type == DVAR_TYPE_CONTEXT_PROP &&
+      target.context_property == DTAR_CONTEXT_PROPERTY_ACTIVE_SCENE)
   {
     return is_time_dependent_scene_driver_target(target);
   }
 
-  if (target->idtype == ID_SCE) {
+  if (target.idtype == ID_SCE) {
     return is_time_dependent_scene_driver_target(target);
   }
 
   return false;
 }
 
-bool driver_variable_depends_on_time(const DriverVar *variable)
+bool driver_variable_depends_on_time(const DriverVar &variable)
 {
-  for (int i = 0; i < variable->num_targets; ++i) {
-    if (driver_target_depends_on_time(variable, &variable->targets[i])) {
+  for (int i = 0; i < variable.num_targets; ++i) {
+    if (driver_target_depends_on_time(variable, variable.targets[i])) {
       return true;
     }
   }
   return false;
 }
 
-bool driver_variables_depends_on_time(const ListBaseT<DriverVar> *variables)
+bool driver_variables_depends_on_time(const ListBaseT<DriverVar> &variables)
 {
-  for (const DriverVar &variable : *variables) {
-    if (driver_variable_depends_on_time(&variable)) {
+  for (const DriverVar &variable : variables) {
+    if (driver_variable_depends_on_time(variable)) {
       return true;
     }
   }
   return false;
 }
 
-bool driver_depends_on_time(ChannelDriver *driver)
+bool driver_depends_on_time(ChannelDriver &driver)
 {
   if (BKE_driver_expression_depends_on_time(driver)) {
     return true;
   }
-  if (driver_variables_depends_on_time(&driver->variables)) {
+  if (driver_variables_depends_on_time(driver.variables)) {
     return true;
   }
   return false;
 }
 
-bool particle_system_depends_on_time(ParticleSystem *psys)
+bool particle_system_depends_on_time(const ParticleSystem &psys)
 {
-  ParticleSettings *part = psys->part;
+  const ParticleSettings &part = *psys.part;
   /* Non-hair particles we always consider dependent on time. */
-  if (part->type != PART_HAIR) {
+  if (part.type != PART_HAIR) {
     return true;
   }
   /* Dynamics always depends on time. */
-  if (psys->flag & PSYS_HAIR_DYNAMICS) {
+  if (psys.flag & PSYS_HAIR_DYNAMICS) {
     return true;
   }
   /* TODO(sergey): Check what else makes hair dependent on time. */
   return false;
 }
 
-bool object_particles_depends_on_time(Object *object)
+bool object_particles_depends_on_time(const Object &object)
 {
-  if (object->type != OB_MESH) {
+  if (object.type != OB_MESH) {
     return false;
   }
-  for (ParticleSystem &psys : object->particlesystem) {
-    if (particle_system_depends_on_time(&psys)) {
+  for (const ParticleSystem &psys : object.particlesystem) {
+    if (particle_system_depends_on_time(psys)) {
       return true;
     }
   }
   return false;
 }
 
-bool check_id_has_anim_component(ID *id)
+bool check_id_has_anim_component(const ID *id)
 {
-  AnimData *adt = BKE_animdata_from_id(id);
+  const AnimData *adt = BKE_animdata_from_id(id);
   if (adt == nullptr) {
     return false;
   }
   return (adt->action != nullptr) || !adt->nla_tracks.is_empty();
 }
 
-bool check_id_has_driver_component(ID *id)
+bool check_id_has_driver_component(const ID *id)
 {
-  AnimData *adt = BKE_animdata_from_id(id);
+  const AnimData *adt = BKE_animdata_from_id(id);
   if (adt == nullptr) {
     return false;
   }
   return !adt->drivers.is_empty();
 }
 
-OperationCode bone_target_opcode(ID *target,
+OperationCode bone_target_opcode(const ID *target,
                                  const char *subtarget,
-                                 ID *id,
+                                 const ID *id,
                                  const char *component_subdata,
-                                 RootPChanMap *root_map)
+                                 const RootPChanMap *root_map)
 {
   /* Same armature. root_map will be nullptr when building object-level constraints, and in that
    * case we don't need to check for the common chains. */
@@ -234,9 +234,9 @@ OperationCode bone_target_opcode(ID *target,
   return OperationCode::BONE_DONE;
 }
 
-bool object_have_geometry_component(const Object *object)
+bool object_have_geometry_component(const Object &object)
 {
-  return ELEM(object->type, OB_MESH, OB_CURVES_LEGACY, OB_FONT, OB_SURF, OB_MBALL, OB_LATTICE);
+  return ELEM(object.type, OB_MESH, OB_CURVES_LEGACY, OB_FONT, OB_SURF, OB_MBALL, OB_LATTICE);
 }
 
 }  // namespace
@@ -246,7 +246,7 @@ bool object_have_geometry_component(const Object *object)
 DepsgraphRelationBuilder::DepsgraphRelationBuilder(Main *bmain,
                                                    Depsgraph *graph,
                                                    DepsgraphBuilderCache *cache)
-    : DepsgraphBuilder(bmain, graph, cache), scene_(nullptr), rna_node_query_(graph, this)
+    : DepsgraphBuilder(bmain, graph, cache), scene_(nullptr), rna_node_query_(graph, *this)
 {
 }
 
@@ -257,7 +257,7 @@ TimeSourceNode *DepsgraphRelationBuilder::get_node(const TimeSourceKey & /*key*/
 
 ComponentNode *DepsgraphRelationBuilder::get_node(const ComponentKey &key) const
 {
-  IDNode *id_node = graph_->find_id_node(key.id);
+  const IDNode *id_node = graph_->find_id_node(key.id);
   if (!id_node) {
     fprintf(stderr,
             "find_node component: Could not find ID %s\n",
@@ -283,12 +283,12 @@ OperationNode *DepsgraphRelationBuilder::get_node(const OperationKey &key) const
 
 Node *DepsgraphRelationBuilder::get_node(const RNAPathKey &key)
 {
-  return rna_node_query_.find_node(&key.ptr, key.prop, key.source);
+  return rna_node_query_.find_node(key.ptr, key.prop, key.source);
 }
 
 ComponentNode *DepsgraphRelationBuilder::find_node(const ComponentKey &key) const
 {
-  IDNode *id_node = graph_->find_id_node(key.id);
+  const IDNode *id_node = graph_->find_id_node(key.id);
   if (!id_node) {
     return nullptr;
   }
@@ -297,11 +297,11 @@ ComponentNode *DepsgraphRelationBuilder::find_node(const ComponentKey &key) cons
 
 OperationNode *DepsgraphRelationBuilder::find_node(const OperationKey &key) const
 {
-  IDNode *id_node = graph_->find_id_node(key.id);
+  const IDNode *id_node = graph_->find_id_node(key.id);
   if (!id_node) {
     return nullptr;
   }
-  ComponentNode *comp_node = id_node->find_component(key.component_type, key.component_name);
+  const ComponentNode *comp_node = id_node->find_component(key.component_type, key.component_name);
   if (!comp_node) {
     return nullptr;
   }
@@ -319,31 +319,31 @@ bool DepsgraphRelationBuilder::has_node(const ComponentKey &key) const
 }
 
 Relation *DepsgraphRelationBuilder::add_node_handle_relation(const TimeSourceKey &key_from,
-                                                             const DepsNodeHandle *handle,
+                                                             const DepsNodeHandle &handle,
                                                              const char *description,
                                                              int flags)
 {
   TimeSourceNode *time_from = get_node(key_from);
-  OperationNode *op_to = handle->node->get_entry_operation();
+  OperationNode *op_to = handle.node->get_entry_operation();
   if (time_from != nullptr && op_to != nullptr) {
     return add_time_relation(time_from, op_to, description, flags);
   }
   return nullptr;
 }
 
-void DepsgraphRelationBuilder::add_depends_on_transform_relation(const DepsNodeHandle *handle,
+void DepsgraphRelationBuilder::add_depends_on_transform_relation(const DepsNodeHandle &handle,
                                                                  const char *description)
 {
-  IDNode *id_node = handle->node->owner->owner;
-  ID *id = id_node->id_orig;
+  IDNode &id_node = *handle.node->owner->owner;
+  ID *id = id_node.id_orig;
   const OperationKey geometry_key(
-      id, NodeType::GEOMETRY, OperationCode::MODIFIER, handle->node->name.c_str());
+      id, NodeType::GEOMETRY, OperationCode::MODIFIER, handle.node->name.c_str());
   /* Wire up the actual relation. */
   add_depends_on_transform_relation(id, geometry_key, description);
 }
 
-void DepsgraphRelationBuilder::add_customdata_mask(Object *object,
-                                                   const DEGCustomDataMeshMasks &customdata_masks)
+void DepsgraphRelationBuilder::add_customdata_mask(
+    const Object *object, const DEGCustomDataMeshMasks &customdata_masks) const
 {
   if (customdata_masks != DEGCustomDataMeshMasks() && object != nullptr && object->type == OB_MESH)
   {
@@ -358,7 +358,7 @@ void DepsgraphRelationBuilder::add_customdata_mask(Object *object,
   }
 }
 
-void DepsgraphRelationBuilder::add_special_eval_flag(ID *id, uint32_t flag)
+void DepsgraphRelationBuilder::add_special_eval_flag(const ID *id, uint32_t flag) const
 {
   IDNode *id_node = graph_->find_id_node(id);
   if (id_node == nullptr) {
@@ -390,7 +390,7 @@ Relation *DepsgraphRelationBuilder::add_time_relation(TimeSourceNode *timesrc,
   return nullptr;
 }
 
-void DepsgraphRelationBuilder::add_visibility_relation(ID *id_from, ID *id_to)
+void DepsgraphRelationBuilder::add_visibility_relation(const ID *id_from, const ID *id_to)
 {
   ComponentKey from_key(id_from, NodeType::VISIBILITY);
   ComponentKey to_key(id_to, NodeType::VISIBILITY);
@@ -419,14 +419,14 @@ Relation *DepsgraphRelationBuilder::add_operation_relation(OperationNode *node_f
 }
 
 void DepsgraphRelationBuilder::add_particle_collision_relations(const OperationKey &key,
-                                                                Object *object,
+                                                                const Object *object,
                                                                 Collection *collection,
                                                                 const char *name)
 {
-  ListBaseT<CollisionRelation> *relations = build_collision_relations(
-      graph_, collection, eModifierType_Collision);
+  const ListBaseT<CollisionRelation> &relations = *build_collision_relations(
+      *graph_, collection, eModifierType_Collision);
 
-  for (CollisionRelation &relation : *relations) {
+  for (const CollisionRelation &relation : relations) {
     if (relation.ob != object) {
       ComponentKey trf_key(&relation.ob->id, NodeType::TRANSFORM);
       add_relation(trf_key, key, name);
@@ -438,24 +438,24 @@ void DepsgraphRelationBuilder::add_particle_collision_relations(const OperationK
 }
 
 void DepsgraphRelationBuilder::add_particle_forcefield_relations(const OperationKey &key,
-                                                                 Object *object,
-                                                                 ParticleSystem *psys,
-                                                                 EffectorWeights *eff,
+                                                                 const Object &object,
+                                                                 const ParticleSystem *psys,
+                                                                 EffectorWeights &eff,
                                                                  bool add_absorption,
                                                                  const char *name)
 {
-  ListBaseT<EffectorRelation> *relations = build_effector_relations(graph_, eff->group);
+  const ListBaseT<EffectorRelation> &relations = *build_effector_relations(*graph_, eff.group);
 
   /* Make sure physics effects like wind are properly re-evaluating the modifier stack. */
-  if (!relations->is_empty()) {
+  if (!relations.is_empty()) {
     TimeSourceKey time_src_key;
-    ComponentKey geometry_key(&object->id, NodeType::GEOMETRY);
+    ComponentKey geometry_key(&object.id, NodeType::GEOMETRY);
     add_relation(
         time_src_key, geometry_key, "Effector Time -> Particle", RELATION_CHECK_BEFORE_ADD);
   }
 
-  for (EffectorRelation &relation : *relations) {
-    if (relation.ob != object) {
+  for (const EffectorRelation &relation : relations) {
+    if (relation.ob != &object) {
       /* Relation to forcefield object, optionally including geometry. */
       ComponentKey eff_key(&relation.ob->id, NodeType::TRANSFORM);
       add_relation(eff_key, key, name);
@@ -485,12 +485,12 @@ void DepsgraphRelationBuilder::add_particle_forcefield_relations(const Operation
 
       /* Absorption forces need collision relation. */
       if (add_absorption && (relation.pd->flag & PFIELD_VISIBILITY)) {
-        add_particle_collision_relations(key, object, nullptr, "Force Absorption");
+        add_particle_collision_relations(key, &object, nullptr, "Force Absorption");
       }
     }
 
     if (relation.psys) {
-      if (relation.ob != object) {
+      if (relation.ob != &object) {
         ComponentKey eff_key(&relation.ob->id, NodeType::PARTICLE_SYSTEM);
         add_relation(eff_key, key, name);
         /* TODO: remove this when/if EVAL_PARTICLES is sufficient
@@ -516,7 +516,7 @@ Depsgraph *DepsgraphRelationBuilder::getGraph()
 
 /* **** Functions to build relations between entities  **** */
 
-void DepsgraphRelationBuilder::begin_build() {}
+void DepsgraphRelationBuilder::begin_build() const {}
 
 void DepsgraphRelationBuilder::build_id(ID *id)
 {
@@ -630,7 +630,7 @@ void DepsgraphRelationBuilder::build_generic_id(ID *id)
 
   build_idproperties(id->properties);
   build_idproperties(id->system_properties);
-  build_animdata(id);
+  build_animdata(*id);
   build_parameters(id);
 }
 
@@ -641,7 +641,7 @@ void DepsgraphRelationBuilder::build_idproperties(IDProperty *id_property)
   });
 }
 
-void DepsgraphRelationBuilder::build_collection(LayerCollection *from_layer_collection,
+void DepsgraphRelationBuilder::build_collection(const LayerCollection *from_layer_collection,
                                                 Collection *collection)
 {
   if (!built_map_.check_is_built_and_tag(collection, BuilderMap::TAG_COLLECTION_PROPERTIES)) {
@@ -665,8 +665,8 @@ void DepsgraphRelationBuilder::build_collection(LayerCollection *from_layer_coll
       OperationNode *collection_hierarchy_exit =
           this->find_node(collection_hierarchy_key)->get_exit_operation();
       for (CollectionObject &cob : collection->gobject) {
-        Object *object = cob.ob;
-        const ComponentKey object_hierarchy_key{&object->id, NodeType::HIERARCHY};
+        Object &object = *cob.ob;
+        const ComponentKey object_hierarchy_key{&object.id, NodeType::HIERARCHY};
         /* Check whether the object hierarchy node exists, because the view layer builder can skip
          * bases if they are constantly excluded from the collections. */
         if (Node *object_hierarchy_node = this->find_node(object_hierarchy_key)) {
@@ -676,7 +676,7 @@ void DepsgraphRelationBuilder::build_collection(LayerCollection *from_layer_coll
            * traversed into at this point.
            * This build_object() is more of a safety measure, which follows the common rule in the
            * dependency graph builder: ensure the entity is built when you encounter it. */
-          build_object(object);
+          build_object(&object);
           this->add_operation_relation(collection_hierarchy_exit,
                                        object_hierarchy_node->get_entry_operation(),
                                        "Collection -> Object hierarchy");
@@ -701,26 +701,26 @@ void DepsgraphRelationBuilder::build_collection(LayerCollection *from_layer_coll
       this->find_node(collection_hierarchy_key)->get_exit_operation();
 
   for (CollectionObject &cob : collection->gobject) {
-    Object *object = cob.ob;
+    Object &object = *cob.ob;
 
-    build_object(object);
+    build_object(&object);
 
     /* Unfortunately this may add duplicates with the hierarchy relations added below above. This
      * is necessary though, for collections that are built as layer collections and otherwise,
      * where an object may not be built yet in the layer collection case. */
-    const ComponentKey object_hierarchy_key{&object->id, NodeType::HIERARCHY};
-    Node *object_hierarchy_node = this->find_node(object_hierarchy_key);
+    const ComponentKey object_hierarchy_key{&object.id, NodeType::HIERARCHY};
+    Node &object_hierarchy_node = *this->find_node(object_hierarchy_key);
     this->add_operation_relation(collection_hierarchy_exit,
-                                 object_hierarchy_node->get_entry_operation(),
+                                 object_hierarchy_node.get_entry_operation(),
                                  "Collection -> Object hierarchy");
 
     const OperationKey object_instance_geometry_key{
-        &object->id, NodeType::INSTANCING, OperationCode::INSTANCE_GEOMETRY};
+        &object.id, NodeType::INSTANCING, OperationCode::INSTANCE_GEOMETRY};
     add_relation(object_instance_geometry_key, collection_geometry_key, "Collection Geometry");
 
     /* An instance is part of the geometry of the collection. */
-    if (object->type == OB_EMPTY) {
-      Collection *collection_instance = cob.ob->instance_collection;
+    if (object.type == OB_EMPTY) {
+      const Collection *collection_instance = cob.ob->instance_collection;
       if (collection_instance != nullptr) {
         const OperationKey collection_instance_key{
             &collection_instance->id, NodeType::GEOMETRY, OperationCode::GEOMETRY_EVAL_DONE};
@@ -762,14 +762,14 @@ void DepsgraphRelationBuilder::build_object(Object *object)
   add_relation(init_transform_key, local_transform_key, "Transform Init");
 
   /* Various flags, flushing from bases/collections. */
-  build_object_layer_component_relations(object);
+  build_object_layer_component_relations(*object);
 
   /* Parenting. */
   if (object->parent != nullptr) {
     /* Make sure parent object's relations are built. */
     build_object(object->parent);
     /* Parent relationship. */
-    build_object_parent(object);
+    build_object_parent(*object);
     /* Local -> parent. */
     add_relation(local_transform_key, parent_transform_key, "ObLocal -> ObParent");
   }
@@ -783,27 +783,27 @@ void DepsgraphRelationBuilder::build_object(Object *object)
                "Transform -> Instance Geometry");
 
   /* Modifiers. */
-  build_object_modifiers(object);
+  build_object_modifiers(*object);
 
   /* Grease Pencil Modifiers. */
   if (object->greasepencil_modifiers.first() != nullptr) {
     BuilderWalkUserData data;
     data.builder = this;
-    BKE_grease_pencil_modifiers_foreach_ID_link(object, modifier_walk, &data);
+    BKE_grease_pencil_modifiers_foreach_ID_link(*object, modifier_walk, &data);
   }
 
   /* Shader FX. */
   if (object->shader_fx.first() != nullptr) {
     BuilderWalkUserData data;
     data.builder = this;
-    BKE_shaderfx_foreach_ID_link(object, modifier_walk, &data);
+    BKE_shaderfx_foreach_ID_link(*object, modifier_walk, &data);
   }
 
   /* Constraints. */
   if (object->constraints.first() != nullptr) {
     BuilderWalkUserData data;
     data.builder = this;
-    BKE_constraints_id_loop(&object->constraints, constraint_walk, IDWALK_NOP, &data);
+    BKE_constraints_id_loop(object->constraints, constraint_walk, IDWALK_NOP, &data);
   }
 
   /* Object constraints. */
@@ -813,7 +813,7 @@ void DepsgraphRelationBuilder::build_object(Object *object)
     OperationKey constraint_key(
         &object->id, NodeType::TRANSFORM, OperationCode::TRANSFORM_CONSTRAINTS);
     /* Constraint relations. */
-    build_constraints(&object->id, NodeType::TRANSFORM, "", &object->constraints, nullptr);
+    build_constraints(object->id, NodeType::TRANSFORM, "", object->constraints, nullptr);
     /* operation order */
     add_relation(base_op_key, constraint_key, "ObBase-> Constraint Stack");
     add_relation(constraint_key, final_transform_key, "ObConstraints -> Done");
@@ -837,14 +837,14 @@ void DepsgraphRelationBuilder::build_object(Object *object)
   build_idproperties(object->id.system_properties);
 
   /* Animation data */
-  build_animdata(&object->id);
+  build_animdata(object->id);
 
   /* Object data. */
-  build_object_data(object);
+  build_object_data(*object);
 
   /* Particle systems. */
   if (object->particlesystem.first() != nullptr) {
-    build_particle_systems(object);
+    build_particle_systems(*object);
   }
 
   /* Force field Texture. */
@@ -854,11 +854,11 @@ void DepsgraphRelationBuilder::build_object(Object *object)
     build_texture(object->pd->tex);
   }
 
-  build_object_instance_collection(object);
-  build_object_pointcache(object);
+  build_object_instance_collection(*object);
+  build_object_pointcache(*object);
 
-  build_object_shading(object);
-  build_object_light_linking(object);
+  build_object_shading(*object);
+  build_object_light_linking(*object);
 
   /* Synchronization back to original object. */
   OperationKey synchronize_key(
@@ -877,7 +877,7 @@ void DepsgraphRelationBuilder::build_object(Object *object)
 }
 
 /* NOTE: Implies that the object has base in the current view layer. */
-void DepsgraphRelationBuilder::build_object_from_view_layer_base(Object *object)
+void DepsgraphRelationBuilder::build_object_from_view_layer_base(Object &object)
 {
   /* It is possible to have situation when an object is pulled into the dependency graph in a
    * few different ways:
@@ -898,22 +898,22 @@ void DepsgraphRelationBuilder::build_object_from_view_layer_base(Object *object)
   OperationKey view_layer_done_key(
       &scene_->id, NodeType::LAYER_COLLECTIONS, OperationCode::VIEW_LAYER_EVAL);
   OperationKey object_from_layer_entry_key(
-      &object->id, NodeType::OBJECT_FROM_LAYER, OperationCode::OBJECT_FROM_LAYER_ENTRY);
+      &object.id, NodeType::OBJECT_FROM_LAYER, OperationCode::OBJECT_FROM_LAYER_ENTRY);
 
   add_relation(view_layer_done_key, object_from_layer_entry_key, "View Layer flags to Object");
 
   /* Regular object building. */
-  build_object(object);
+  build_object(&object);
 }
 
-void DepsgraphRelationBuilder::build_object_layer_component_relations(Object *object)
+void DepsgraphRelationBuilder::build_object_layer_component_relations(const Object &object)
 {
   OperationKey object_from_layer_entry_key(
-      &object->id, NodeType::OBJECT_FROM_LAYER, OperationCode::OBJECT_FROM_LAYER_ENTRY);
+      &object.id, NodeType::OBJECT_FROM_LAYER, OperationCode::OBJECT_FROM_LAYER_ENTRY);
   OperationKey object_from_layer_exit_key(
-      &object->id, NodeType::OBJECT_FROM_LAYER, OperationCode::OBJECT_FROM_LAYER_EXIT);
+      &object.id, NodeType::OBJECT_FROM_LAYER, OperationCode::OBJECT_FROM_LAYER_EXIT);
   OperationKey object_flags_key(
-      &object->id, NodeType::OBJECT_FROM_LAYER, OperationCode::OBJECT_BASE_FLAGS);
+      &object.id, NodeType::OBJECT_FROM_LAYER, OperationCode::OBJECT_BASE_FLAGS);
 
   if (!has_node(object_flags_key)) {
     /* Just connect Entry -> Exit if there is no OBJECT_BASE_FLAGS node. */
@@ -927,23 +927,23 @@ void DepsgraphRelationBuilder::build_object_layer_component_relations(Object *ob
 
   /* Synchronization back to original object. */
   OperationKey synchronize_key(
-      &object->id, NodeType::SYNCHRONIZATION, OperationCode::SYNCHRONIZE_TO_ORIGINAL);
+      &object.id, NodeType::SYNCHRONIZATION, OperationCode::SYNCHRONIZE_TO_ORIGINAL);
   add_relation(object_from_layer_exit_key, synchronize_key, "Synchronize to Original");
 }
 
-void DepsgraphRelationBuilder::build_object_modifiers(Object *object)
+void DepsgraphRelationBuilder::build_object_modifiers(Object &object)
 {
-  if (object->modifiers.is_empty()) {
+  if (object.modifiers.is_empty()) {
     return;
   }
 
   const OperationKey eval_init_key(
-      &object->id, NodeType::GEOMETRY, OperationCode::GEOMETRY_EVAL_INIT);
-  const OperationKey eval_key(&object->id, NodeType::GEOMETRY, OperationCode::GEOMETRY_EVAL);
+      &object.id, NodeType::GEOMETRY, OperationCode::GEOMETRY_EVAL_INIT);
+  const OperationKey eval_key(&object.id, NodeType::GEOMETRY, OperationCode::GEOMETRY_EVAL);
 
-  const ComponentKey object_visibility_key(&object->id, NodeType::VISIBILITY);
+  const ComponentKey object_visibility_key(&object.id, NodeType::VISIBILITY);
   const OperationKey modifier_visibility_key(
-      &object->id, NodeType::GEOMETRY, OperationCode::VISIBILITY);
+      &object.id, NodeType::GEOMETRY, OperationCode::VISIBILITY);
   add_relation(modifier_visibility_key,
                object_visibility_key,
                "modifier -> object visibility",
@@ -953,27 +953,27 @@ void DepsgraphRelationBuilder::build_object_modifiers(Object *object)
 
   ModifierUpdateDepsgraphContext ctx = {};
   ctx.scene = scene_;
-  ctx.object = object;
+  ctx.object = &object;
 
   OperationKey previous_key = eval_init_key;
-  for (ModifierData &modifier : object->modifiers) {
+  for (ModifierData &modifier : object.modifiers) {
     const OperationKey modifier_key(
-        &object->id, NodeType::GEOMETRY, OperationCode::MODIFIER, modifier.name);
+        &object.id, NodeType::GEOMETRY, OperationCode::MODIFIER, modifier.name);
 
     /* Relation for the modifier stack chain. */
     add_relation(previous_key, modifier_key, "Modifier");
 
-    const ModifierTypeInfo *mti = BKE_modifier_get_info(modifier.type);
-    if (mti->update_depsgraph) {
+    const ModifierTypeInfo &mti = *BKE_modifier_get_info(modifier.type);
+    if (mti.update_depsgraph) {
       const BuilderStack::ScopedEntry stack_entry = stack_.trace(modifier);
 
       DepsNodeHandle handle = create_node_handle(modifier_key);
       ctx.node = reinterpret_cast<blender::DepsNodeHandle *>(&handle);
-      mti->update_depsgraph(&modifier, &ctx);
+      mti.update_depsgraph(modifier, ctx);
     }
 
     /* Time dependency. */
-    if (BKE_modifier_depends_ontime(scene_, &modifier)) {
+    if (BKE_modifier_depends_ontime(scene_, modifier)) {
       const TimeSourceKey time_src_key;
       add_relation(time_src_key, modifier_key, "Time Source -> Modifier");
     }
@@ -988,22 +988,22 @@ void DepsgraphRelationBuilder::build_object_modifiers(Object *object)
   BKE_modifiers_foreach_ID_link(object, modifier_walk, &data);
 }
 
-void DepsgraphRelationBuilder::build_object_data(Object *object)
+void DepsgraphRelationBuilder::build_object_data(Object &object)
 {
-  if (object->type == OB_EMPTY && !BLI_listbase_is_empty(&object->modifiers)) {
+  if (object.type == OB_EMPTY && !BLI_listbase_is_empty(object.modifiers)) {
     build_object_data_empty(object);
     return;
   }
-  if (object->data == nullptr) {
+  if (object.data == nullptr) {
     return;
   }
-  ID *obdata_id = object->data;
+  ID *obdata_id = object.data;
   /* Object data animation. */
   if (!built_map_.check_is_built(obdata_id)) {
-    build_animdata(obdata_id);
+    build_animdata(*obdata_id);
   }
   /* type-specific data. */
-  switch (object->type) {
+  switch (object.type) {
     case OB_MESH:
     case OB_CURVES_LEGACY:
     case OB_FONT:
@@ -1017,13 +1017,13 @@ void DepsgraphRelationBuilder::build_object_data(Object *object)
       build_object_data_geometry(object);
       /* TODO(sergey): Only for until we support granular
        * update of curves. */
-      if (object->type == OB_FONT) {
-        Curve *curve = id_cast<Curve *>(object->data);
-        if (curve->textoncurve) {
-          ComponentKey geometry_key(object->data, NodeType::GEOMETRY);
-          ComponentKey transform_key(&object->id, NodeType::TRANSFORM);
+      if (object.type == OB_FONT) {
+        const Curve &curve = *id_cast<Curve *>(object.data);
+        if (curve.textoncurve) {
+          ComponentKey geometry_key(object.data, NodeType::GEOMETRY);
+          ComponentKey transform_key(&object.id, NodeType::TRANSFORM);
           add_relation(transform_key, geometry_key, "Text on Curve own Transform");
-          add_special_eval_flag(&curve->textoncurve->id, DAG_EVAL_NEED_CURVE_PATH);
+          add_special_eval_flag(&curve.textoncurve->id, DAG_EVAL_NEED_CURVE_PATH);
         }
       }
       break;
@@ -1048,59 +1048,59 @@ void DepsgraphRelationBuilder::build_object_data(Object *object)
     case OB_TYPE_MAX:
       break;
   }
-  Key *key = BKE_key_from_object(object);
+  const Key *key = BKE_key_from_object(&object);
   if (key != nullptr) {
-    ComponentKey geometry_key(object->data, NodeType::GEOMETRY);
+    ComponentKey geometry_key(object.data, NodeType::GEOMETRY);
     ComponentKey key_key(&key->id, NodeType::GEOMETRY);
     add_relation(key_key, geometry_key, "Shapekeys");
-    build_nested_shapekey(&object->id, key);
+    build_nested_shapekey(&object.id, key);
   }
   /* Materials. */
   Material ***materials_ptr = BKE_object_material_array_p(object);
   if (materials_ptr != nullptr) {
-    short *num_materials_ptr = BKE_object_material_len_p(object);
-    ID *obdata = object->data;
-    build_materials(obdata, *materials_ptr, *num_materials_ptr);
+    const short &num_materials_ptr = *BKE_object_material_len_p(object);
+    const ID *obdata = object.data;
+    build_materials(obdata, *materials_ptr, num_materials_ptr);
   }
 }
 
-void DepsgraphRelationBuilder::build_object_data_camera(Object *object)
+void DepsgraphRelationBuilder::build_object_data_camera(Object &object)
 {
-  Camera *camera = id_cast<Camera *>(object->data);
-  build_camera(camera);
-  ComponentKey object_parameters_key(&object->id, NodeType::PARAMETERS);
-  ComponentKey camera_parameters_key(&camera->id, NodeType::PARAMETERS);
+  Camera &camera = *id_cast<Camera *>(object.data);
+  build_camera(&camera);
+  ComponentKey object_parameters_key(&object.id, NodeType::PARAMETERS);
+  ComponentKey camera_parameters_key(&camera.id, NodeType::PARAMETERS);
   add_relation(camera_parameters_key, object_parameters_key, "Camera -> Object");
 }
 
-void DepsgraphRelationBuilder::build_object_data_light(Object *object)
+void DepsgraphRelationBuilder::build_object_data_light(Object &object)
 {
-  Light *lamp = id_cast<Light *>(object->data);
-  build_light(lamp);
-  ComponentKey lamp_parameters_key(&lamp->id, NodeType::PARAMETERS);
-  ComponentKey object_parameters_key(&object->id, NodeType::PARAMETERS);
+  Light &lamp = *id_cast<Light *>(object.data);
+  build_light(&lamp);
+  ComponentKey lamp_parameters_key(&lamp.id, NodeType::PARAMETERS);
+  ComponentKey object_parameters_key(&object.id, NodeType::PARAMETERS);
   add_relation(lamp_parameters_key, object_parameters_key, "Light -> Object");
-  OperationKey object_shading_key(&object->id, NodeType::SHADING, OperationCode::SHADING);
+  OperationKey object_shading_key(&object.id, NodeType::SHADING, OperationCode::SHADING);
   add_relation(lamp_parameters_key, object_shading_key, "Light -> Object Shading");
 }
 
-void DepsgraphRelationBuilder::build_object_data_lightprobe(Object *object)
+void DepsgraphRelationBuilder::build_object_data_lightprobe(Object &object)
 {
-  LightProbe *probe = id_cast<LightProbe *>(object->data);
-  build_lightprobe(probe);
-  OperationKey probe_key(&probe->id, NodeType::PARAMETERS, OperationCode::LIGHT_PROBE_EVAL);
-  OperationKey object_key(&object->id, NodeType::PARAMETERS, OperationCode::LIGHT_PROBE_EVAL);
+  LightProbe &probe = *id_cast<LightProbe *>(object.data);
+  build_lightprobe(&probe);
+  OperationKey probe_key(&probe.id, NodeType::PARAMETERS, OperationCode::LIGHT_PROBE_EVAL);
+  OperationKey object_key(&object.id, NodeType::PARAMETERS, OperationCode::LIGHT_PROBE_EVAL);
   add_relation(probe_key, object_key, "LightProbe Update");
-  OperationKey object_shading_key(&object->id, NodeType::SHADING, OperationCode::SHADING);
+  OperationKey object_shading_key(&object.id, NodeType::SHADING, OperationCode::SHADING);
   add_relation(probe_key, object_shading_key, "LightProbe -> Object Shading");
 }
 
-void DepsgraphRelationBuilder::build_object_data_speaker(Object *object)
+void DepsgraphRelationBuilder::build_object_data_speaker(Object &object)
 {
-  Speaker *speaker = id_cast<Speaker *>(object->data);
-  build_speaker(speaker);
-  ComponentKey speaker_key(&speaker->id, NodeType::AUDIO);
-  ComponentKey object_key(&object->id, NodeType::AUDIO);
+  Speaker &speaker = *id_cast<Speaker *>(object.data);
+  build_speaker(&speaker);
+  ComponentKey speaker_key(&speaker.id, NodeType::AUDIO);
+  ComponentKey object_key(&object.id, NodeType::AUDIO);
   add_relation(speaker_key, object_key, "Speaker Update");
 
   /* Speaker handles, including those from nested Scenes, belong to the graph's root Scene.
@@ -1109,38 +1109,38 @@ void DepsgraphRelationBuilder::build_object_data_speaker(Object *object)
   OperationKey scene_cache_key(
       &graph_->scene->id, NodeType::CACHE, OperationCode::AUDIO_CACHE_INVALIDATE);
   const int flags = RELATION_FLAG_FLUSH_USER_EDIT_ONLY | RELATION_CHECK_BEFORE_ADD;
-  add_relation(ComponentKey(&object->id, NodeType::TRANSFORM),
+  add_relation(ComponentKey(&object.id, NodeType::TRANSFORM),
                scene_cache_key,
                "Speaker Transform -> Audio Cache",
                flags);
   /* Speaker data animation targets Parameters, not the Audio placeholder. */
-  add_relation(ComponentKey(&speaker->id, NodeType::PARAMETERS),
+  add_relation(ComponentKey(&speaker.id, NodeType::PARAMETERS),
                scene_cache_key,
                "Speaker Parameters -> Audio Cache",
                flags);
 }
 
-void DepsgraphRelationBuilder::build_object_parent(Object *object)
+void DepsgraphRelationBuilder::build_object_parent(Object &object)
 {
-  Object *parent = object->parent;
-  ID *parent_id = &object->parent->id;
-  ComponentKey object_transform_key(&object->id, NodeType::TRANSFORM);
+  const Object &parent = *object.parent;
+  const ID *parent_id = &object.parent->id;
+  ComponentKey object_transform_key(&object.id, NodeType::TRANSFORM);
   /* Type-specific links. */
-  switch (object->partype) {
+  switch (object.partype) {
     /* Armature Deform (Virtual Modifier) */
     case PARSKEL: {
       ComponentKey parent_transform_key(parent_id, NodeType::TRANSFORM);
       add_relation(parent_transform_key, object_transform_key, "Parent Armature Transform");
 
-      if (parent->type == OB_ARMATURE) {
-        ComponentKey object_geometry_key(&object->id, NodeType::GEOMETRY);
+      if (parent.type == OB_ARMATURE) {
+        ComponentKey object_geometry_key(&object.id, NodeType::GEOMETRY);
         ComponentKey parent_pose_key(parent_id, NodeType::EVAL_POSE);
         add_relation(
             parent_transform_key, object_geometry_key, "Parent Armature Transform -> Geometry");
         add_relation(parent_pose_key, object_geometry_key, "Parent Armature Pose -> Geometry");
 
         add_depends_on_transform_relation(
-            &object->id, object_geometry_key, "Virtual Armature Modifier");
+            &object.id, object_geometry_key, "Virtual Armature Modifier");
       }
 
       break;
@@ -1156,7 +1156,7 @@ void DepsgraphRelationBuilder::build_object_parent(Object *object)
        * TODO(sergey): This optimization got lost at 2.8, so either verify
        * we can get rid of this mask here, or bring the optimization
        * back. */
-      add_customdata_mask(object->parent,
+      add_customdata_mask(object.parent,
                           DEGCustomDataMeshMasks::MaskVert(CD_MASK_ORIGINDEX) |
                               DEGCustomDataMeshMasks::MaskEdge(CD_MASK_ORIGINDEX) |
                               DEGCustomDataMeshMasks::MaskFace(CD_MASK_ORIGINDEX) |
@@ -1168,8 +1168,8 @@ void DepsgraphRelationBuilder::build_object_parent(Object *object)
 
     /* Bone Parent */
     case PARBONE: {
-      if (object->parsubstr[0] != '\0') {
-        ComponentKey parent_bone_key(parent_id, NodeType::BONE, object->parsubstr);
+      if (object.parsubstr[0] != '\0') {
+        ComponentKey parent_bone_key(parent_id, NodeType::BONE, object.parsubstr);
         OperationKey parent_transform_key(
             parent_id, NodeType::TRANSFORM, OperationCode::TRANSFORM_FINAL);
         add_relation(parent_bone_key, object_transform_key, "Bone Parent");
@@ -1179,17 +1179,17 @@ void DepsgraphRelationBuilder::build_object_parent(Object *object)
     }
 
     default: {
-      if (object->parent->type == OB_LATTICE) {
+      if (object.parent->type == OB_LATTICE) {
         /* Lattice Deform Parent - Virtual Modifier. */
         ComponentKey parent_key(parent_id, NodeType::TRANSFORM);
         ComponentKey geom_key(parent_id, NodeType::GEOMETRY);
         add_relation(parent_key, object_transform_key, "Lattice Deform Parent");
         add_relation(geom_key, object_transform_key, "Lattice Deform Parent Geom");
       }
-      else if (object->parent->type == OB_CURVES_LEGACY) {
-        Curve *cu = id_cast<Curve *>(object->parent->data);
+      else if (object.parent->type == OB_CURVES_LEGACY) {
+        const Curve &cu = *id_cast<Curve *>(object.parent->data);
 
-        if (cu->flag & CU_PATH) {
+        if (cu.flag & CU_PATH) {
           /* Follow Path. */
           ComponentKey parent_key(parent_id, NodeType::GEOMETRY);
           add_relation(parent_key, object_transform_key, "Curve Follow Parent");
@@ -1214,7 +1214,7 @@ void DepsgraphRelationBuilder::build_object_parent(Object *object)
    * instance-list (formerly known as dupli-list) during evaluation. This is
    * their way of interacting with all instanced surfaces, making a nice
    * effect when is used form particle system. */
-  if (object->type == OB_MBALL && parent->transflag & OB_DUPLI) {
+  if (object.type == OB_MBALL && parent.transflag & OB_DUPLI) {
     ComponentKey parent_geometry_key(parent_id, NodeType::GEOMETRY);
     /* NOTE: Meta-balls are evaluating geometry only after their transform,
      * so we only hook up to transform channel here. */
@@ -1222,8 +1222,8 @@ void DepsgraphRelationBuilder::build_object_parent(Object *object)
   }
 
   /* Dupliverts uses original vertex index. */
-  if (parent->transflag & OB_DUPLIVERTS) {
-    add_customdata_mask(parent, DEGCustomDataMeshMasks::MaskVert(CD_MASK_ORIGINDEX));
+  if (parent.transflag & OB_DUPLIVERTS) {
+    add_customdata_mask(&parent, DEGCustomDataMeshMasks::MaskVert(CD_MASK_ORIGINDEX));
   }
 }
 
@@ -1245,33 +1245,33 @@ static const ModifierData *get_latter_modifier(const ModifierData *md1, const Mo
   return md1;
 }
 
-void DepsgraphRelationBuilder::build_object_pointcache(Object *object)
+void DepsgraphRelationBuilder::build_object_pointcache(Object &object)
 {
   std::optional<ComponentKey> point_cache_key;
   bool has_rigid_body_relation = false;
   bool has_geometry_eval_relation = false;
   const ModifierData *last_input_modifier = nullptr;
   BKE_ptcache_foreach_object_cache(
-      *object, *scene_, false, [&](PTCacheID &ptcache_id, ModifierData *md) {
+      object, *scene_, false, [&](const PTCacheID &ptcache_id, const ModifierData *md) {
         if (!point_cache_key) {
-          point_cache_key = ComponentKey(&object->id, NodeType::POINT_CACHE);
+          point_cache_key = ComponentKey(&object.id, NodeType::POINT_CACHE);
         }
 
         /* Check which components needs the point cache. */
         if (!has_geometry_eval_relation) {
           has_geometry_eval_relation = true;
 
-          OperationKey geometry_key(&object->id, NodeType::GEOMETRY, OperationCode::GEOMETRY_EVAL);
+          OperationKey geometry_key(&object.id, NodeType::GEOMETRY, OperationCode::GEOMETRY_EVAL);
           add_relation(*point_cache_key, geometry_key, "Point Cache -> Geometry");
         }
         if (!has_rigid_body_relation && ptcache_id.type == PTCACHE_TYPE_RIGIDBODY) {
-          if (object->rigidbody_object->type == RBO_TYPE_PASSIVE) {
+          if (object.rigidbody_object->type == RBO_TYPE_PASSIVE) {
             return true;
           }
           has_rigid_body_relation = true;
 
           OperationKey transform_key(
-              &object->id, NodeType::TRANSFORM, OperationCode::TRANSFORM_SIMULATION_INIT);
+              &object.id, NodeType::TRANSFORM, OperationCode::TRANSFORM_SIMULATION_INIT);
           add_relation(*point_cache_key, transform_key, "Point Cache -> Rigid Body");
           /* Manual changes to effectors need to invalidate simulation.
            *
@@ -1298,7 +1298,7 @@ void DepsgraphRelationBuilder::build_object_pointcache(Object *object)
   /* Manual edits to any dependency (or self) should reset the point cache. */
   if (point_cache_key) {
     OperationKey transform_eval_key(
-        &object->id, NodeType::TRANSFORM, OperationCode::TRANSFORM_EVAL);
+        &object.id, NodeType::TRANSFORM, OperationCode::TRANSFORM_EVAL);
     add_relation(transform_eval_key,
                  *point_cache_key,
                  "Transform Simulation -> Point Cache",
@@ -1308,7 +1308,7 @@ void DepsgraphRelationBuilder::build_object_pointcache(Object *object)
      * Input data changes from previous modifiers require a point cache reset. */
     if (last_input_modifier != nullptr) {
       const OperationKey input_modifier_key(
-          &object->id, NodeType::GEOMETRY, OperationCode::MODIFIER, last_input_modifier->name);
+          &object.id, NodeType::GEOMETRY, OperationCode::MODIFIER, last_input_modifier->name);
       add_relation(input_modifier_key,
                    *point_cache_key,
                    "Previous Modifier -> Point Cache",
@@ -1316,7 +1316,7 @@ void DepsgraphRelationBuilder::build_object_pointcache(Object *object)
     }
     else {
       OperationKey geometry_init_key(
-          &object->id, NodeType::GEOMETRY, OperationCode::GEOMETRY_EVAL_INIT);
+          &object.id, NodeType::GEOMETRY, OperationCode::GEOMETRY_EVAL_INIT);
       add_relation(geometry_init_key,
                    *point_cache_key,
                    "Geometry Init -> Point Cache",
@@ -1325,19 +1325,19 @@ void DepsgraphRelationBuilder::build_object_pointcache(Object *object)
   }
 }
 
-void DepsgraphRelationBuilder::build_object_instance_collection(Object *object)
+void DepsgraphRelationBuilder::build_object_instance_collection(Object &object)
 {
-  if (object->instance_collection == nullptr) {
+  if (object.instance_collection == nullptr) {
     return;
   }
 
-  Collection *instance_collection = object->instance_collection;
+  Collection &instance_collection = *object.instance_collection;
 
-  build_collection(nullptr, instance_collection);
+  build_collection(nullptr, &instance_collection);
 
   const OperationKey object_transform_final_key(
-      &object->id, NodeType::TRANSFORM, OperationCode::TRANSFORM_FINAL);
-  const OperationKey instancer_key(&object->id, NodeType::INSTANCING, OperationCode::INSTANCER);
+      &object.id, NodeType::TRANSFORM, OperationCode::TRANSFORM_FINAL);
+  const OperationKey instancer_key(&object.id, NodeType::INSTANCING, OperationCode::INSTANCER);
 
   FOREACH_COLLECTION_VISIBLE_OBJECT_RECURSIVE_BEGIN (instance_collection, ob, graph_->mode) {
     const ComponentKey dupli_transform_key(&ob->id, NodeType::TRANSFORM);
@@ -1351,11 +1351,11 @@ void DepsgraphRelationBuilder::build_object_instance_collection(Object *object)
   FOREACH_COLLECTION_VISIBLE_OBJECT_RECURSIVE_END;
 }
 
-void DepsgraphRelationBuilder::build_object_shading(Object *object)
+void DepsgraphRelationBuilder::build_object_shading(const Object &object)
 {
-  const OperationKey shading_done_key(&object->id, NodeType::SHADING, OperationCode::SHADING_DONE);
+  const OperationKey shading_done_key(&object.id, NodeType::SHADING, OperationCode::SHADING_DONE);
 
-  const OperationKey shading_key(&object->id, NodeType::SHADING, OperationCode::SHADING);
+  const OperationKey shading_key(&object.id, NodeType::SHADING, OperationCode::SHADING);
   add_relation(shading_key, shading_done_key, "Shading -> Done");
 
   /* Hook up shading component to the instance, so that if the object is instanced by a visible
@@ -1363,31 +1363,30 @@ void DepsgraphRelationBuilder::build_object_shading(Object *object)
    * Don't to flushing to avoid re-evaluation of geometry when the object is used as part of a
    * collection used as a boolean modifier operand. */
   add_relation(shading_done_key,
-               OperationKey(&object->id, NodeType::INSTANCING, OperationCode::INSTANCE),
+               OperationKey(&object.id, NodeType::INSTANCING, OperationCode::INSTANCE),
                "Light Linking -> Instance",
                RELATION_FLAG_NO_FLUSH);
 }
 
-void DepsgraphRelationBuilder::build_object_light_linking(Object *emitter)
+void DepsgraphRelationBuilder::build_object_light_linking(Object &emitter)
 {
-  const ComponentKey hierarchy_key(&emitter->id, NodeType::HIERARCHY);
-  const OperationKey shading_done_key(
-      &emitter->id, NodeType::SHADING, OperationCode::SHADING_DONE);
+  const ComponentKey hierarchy_key(&emitter.id, NodeType::HIERARCHY);
+  const OperationKey shading_done_key(&emitter.id, NodeType::SHADING, OperationCode::SHADING_DONE);
   const OperationKey light_linking_key(
-      &emitter->id, NodeType::SHADING, OperationCode::LIGHT_LINKING_UPDATE);
+      &emitter.id, NodeType::SHADING, OperationCode::LIGHT_LINKING_UPDATE);
 
   add_relation(hierarchy_key, light_linking_key, "Light Linking From Layer");
   add_relation(light_linking_key, shading_done_key, "Light Linking -> Shading Done");
 
-  if (emitter->light_linking) {
-    LightLinking &light_linking = *emitter->light_linking;
+  if (emitter.light_linking) {
+    LightLinking &light_linking = *emitter.light_linking;
 
     build_light_linking_collection(emitter, light_linking.receiver_collection);
     build_light_linking_collection(emitter, light_linking.blocker_collection);
   }
 }
 
-void DepsgraphRelationBuilder::build_light_linking_collection(Object *emitter,
+void DepsgraphRelationBuilder::build_light_linking_collection(const Object &emitter,
                                                               Collection *collection)
 {
   if (collection == nullptr) {
@@ -1400,7 +1399,7 @@ void DepsgraphRelationBuilder::build_light_linking_collection(Object *emitter,
    */
 
   const OperationKey emitter_light_linking_key(
-      &emitter->id, NodeType::SHADING, OperationCode::LIGHT_LINKING_UPDATE);
+      &emitter.id, NodeType::SHADING, OperationCode::LIGHT_LINKING_UPDATE);
 
   const OperationKey collection_parameters_entry_key(
       &collection->id, NodeType::PARAMETERS, OperationCode::PARAMETERS_ENTRY);
@@ -1439,11 +1438,11 @@ void DepsgraphRelationBuilder::build_light_linking_collection(Object *emitter,
                "Collection -> Object Light Linking");
 }
 
-void DepsgraphRelationBuilder::build_constraints(ID *id,
+void DepsgraphRelationBuilder::build_constraints(const ID &id,
                                                  NodeType component_type,
                                                  const char *component_subdata,
-                                                 ListBaseT<bConstraint> *constraints,
-                                                 RootPChanMap *root_map)
+                                                 ListBaseT<bConstraint> &constraints,
+                                                 const RootPChanMap *root_map)
 {
   OperationKey constraint_op_key(id,
                                  component_type,
@@ -1452,7 +1451,7 @@ void DepsgraphRelationBuilder::build_constraints(ID *id,
                                      OperationCode::BONE_CONSTRAINTS :
                                      OperationCode::TRANSFORM_CONSTRAINTS);
   /* Add dependencies for each constraint in turn. */
-  for (bConstraint &con : *constraints) {
+  for (bConstraint &con : constraints) {
     const bConstraintTypeInfo *cti = BKE_constraint_typeinfo_get(&con);
     ListBaseT<bConstraintTarget> targets = {nullptr, nullptr};
     /* Invalid constraint type. */
@@ -1473,13 +1472,13 @@ void DepsgraphRelationBuilder::build_constraints(ID *id,
     {
       bool depends_on_camera = false;
       if (cti->type == CONSTRAINT_TYPE_FOLLOWTRACK) {
-        bFollowTrackConstraint *data = static_cast<bFollowTrackConstraint *>(con.data);
-        if (((data->clip) || (data->flag & FOLLOWTRACK_ACTIVECLIP)) && data->track[0]) {
+        const bFollowTrackConstraint &data = *static_cast<bFollowTrackConstraint *>(con.data);
+        if (((data.clip) || (data.flag & FOLLOWTRACK_ACTIVECLIP)) && data.track[0]) {
           depends_on_camera = true;
         }
-        if (data->depth_ob) {
-          ComponentKey depth_transform_key(&data->depth_ob->id, NodeType::TRANSFORM);
-          ComponentKey depth_geometry_key(&data->depth_ob->id, NodeType::GEOMETRY);
+        if (data.depth_ob) {
+          ComponentKey depth_transform_key(&data.depth_ob->id, NodeType::TRANSFORM);
+          ComponentKey depth_geometry_key(&data.depth_ob->id, NodeType::GEOMETRY);
           add_relation(depth_transform_key, constraint_op_key, cti->name);
           add_relation(depth_geometry_key, constraint_op_key, cti->name);
         }
@@ -1501,14 +1500,14 @@ void DepsgraphRelationBuilder::build_constraints(ID *id,
        * dependency chain. */
       TimeSourceKey time_src_key;
       add_relation(time_src_key, constraint_op_key, "TimeSrc -> Animation");
-      bTransformCacheConstraint *data = static_cast<bTransformCacheConstraint *>(con.data);
-      if (data->cache_file) {
-        ComponentKey cache_key(&data->cache_file->id, NodeType::CACHE);
+      const bTransformCacheConstraint &data = *static_cast<bTransformCacheConstraint *>(con.data);
+      if (data.cache_file) {
+        ComponentKey cache_key(&data.cache_file->id, NodeType::CACHE);
         add_relation(cache_key, constraint_op_key, cti->name);
       }
     }
-    else if (BKE_constraint_targets_get(&con, &targets)) {
-      for (bConstraintTarget &ct : targets) {
+    else if (BKE_constraint_targets_get(&con, targets)) {
+      for (const bConstraintTarget &ct : targets) {
         if (ct.tar == nullptr) {
           continue;
         }
@@ -1526,18 +1525,18 @@ void DepsgraphRelationBuilder::build_constraints(ID *id,
         else if ((ct.tar->type == OB_ARMATURE) && (ct.subtarget[0])) {
           OperationCode opcode;
           /* relation to bone */
-          opcode = bone_target_opcode(&ct.tar->id, ct.subtarget, id, component_subdata, root_map);
+          opcode = bone_target_opcode(&ct.tar->id, ct.subtarget, &id, component_subdata, root_map);
           /* Armature constraint always wants the final position and chan_mat. */
           if (ELEM(con.type, CONSTRAINT_TYPE_ARMATURE)) {
             opcode = OperationCode::BONE_DONE;
           }
           /* if needs bbone shape, reference the segment computation */
-          if (BKE_constraint_target_uses_bbone(&con, &ct) &&
-              check_pchan_has_bbone_segments(ct.tar, ct.subtarget))
+          if (BKE_constraint_target_uses_bbone(con, ct) &&
+              check_pchan_has_bbone_segments(*ct.tar, ct.subtarget))
           {
             opcode = OperationCode::BONE_SEGMENTS;
           }
-          OperationKey target_key(&ct.tar->id, NodeType::BONE, ct.subtarget, opcode);
+          OperationKey target_key(ct.tar->id, NodeType::BONE, ct.subtarget, opcode);
           add_relation(target_key, constraint_op_key, cti->name);
         }
         else if (ELEM(ct.tar->type, OB_MESH, OB_LATTICE) && (ct.subtarget[0])) {
@@ -1552,7 +1551,7 @@ void DepsgraphRelationBuilder::build_constraints(ID *id,
           add_customdata_mask(ct.tar, DEGCustomDataMeshMasks::MaskVert(CD_MASK_MDEFORMVERT));
         }
         else if (con.type == CONSTRAINT_TYPE_SHRINKWRAP) {
-          bShrinkwrapConstraint *scon = static_cast<bShrinkwrapConstraint *>(con.data);
+          const bShrinkwrapConstraint *scon = static_cast<bShrinkwrapConstraint *>(con.data);
 
           /* Constraints which requires the target object surface. */
           ComponentKey target_key(&ct.tar->id, NodeType::GEOMETRY);
@@ -1583,7 +1582,7 @@ void DepsgraphRelationBuilder::build_constraints(ID *id,
         else {
           /* Standard object relation. */
           /* TODO: loc vs rot vs scale? */
-          if (&ct.tar->id == id) {
+          if (&ct.tar->id == &id) {
             /* Constraint targeting its own object:
              * - This case is fine IF we're dealing with a bone
              *   constraint pointing to its own armature. In that
@@ -1622,15 +1621,15 @@ void DepsgraphRelationBuilder::build_constraints(ID *id,
           add_relation(target_transform_key, constraint_op_key, cti->name);
         }
       }
-      BKE_constraint_targets_flush(&con, &targets, true);
+      BKE_constraint_targets_flush(&con, targets, true);
     }
   }
 }
 
-void DepsgraphRelationBuilder::build_animdata(ID *id)
+void DepsgraphRelationBuilder::build_animdata(ID &id)
 {
   /* A Scene's animation can be reached through multiple Scene strips or view layers. */
-  if (id->id_type() == ID_SCE && built_map_.check_is_built_and_tag(id, BuilderMap::TAG_ANIMATION))
+  if (id.id_type() == ID_SCE && built_map_.check_is_built_and_tag(&id, BuilderMap::TAG_ANIMATION))
   {
     return;
   }
@@ -1638,15 +1637,15 @@ void DepsgraphRelationBuilder::build_animdata(ID *id)
   /* Images. */
   build_animation_images(id);
   /* Animation curves, NLA, and Animation datablock. */
-  build_animdata_curves(id);
+  build_animdata_curves(&id);
   /* Drivers. */
   build_animdata_drivers(id);
 
-  if (check_id_has_anim_component(id)) {
-    ComponentKey animation_key(id, NodeType::ANIMATION);
-    ComponentKey parameters_key(id, NodeType::PARAMETERS);
+  if (check_id_has_anim_component(&id)) {
+    ComponentKey animation_key(&id, NodeType::ANIMATION);
+    ComponentKey parameters_key(&id, NodeType::PARAMETERS);
     add_relation(animation_key, parameters_key, "Animation -> Parameters");
-    build_animdata_force(id);
+    build_animdata_force(&id);
   }
 }
 
@@ -1685,44 +1684,47 @@ void DepsgraphRelationBuilder::build_animdata_curves(ID *id)
   BLI_assert(operation_from != nullptr);
   /* Build relations from animation operation to properties it changes. */
   if (adt->action != nullptr) {
-    build_animdata_action_targets(id, adt->slot_handle, adt_key, operation_from, adt->action);
+    build_animdata_action_targets(id, adt->slot_handle, adt_key, operation_from, *adt->action);
   }
   for (NlaTrack &nlt : adt->nla_tracks) {
     if (!BKE_nlatrack_is_enabled(*adt, nlt)) {
       continue;
     }
-    build_animdata_nlastrip_targets(id, adt_key, operation_from, &nlt.strips);
+    build_animdata_nlastrip_targets(id, adt_key, operation_from, nlt.strips);
   }
 }
 
-void DepsgraphRelationBuilder::build_animdata_fcurve_target(
-    ID *id, PointerRNA id_ptr, ComponentKey &adt_key, OperationNode *operation_from, FCurve *fcu)
+void DepsgraphRelationBuilder::build_animdata_fcurve_target(const ID *id,
+                                                            PointerRNA id_ptr,
+                                                            const ComponentKey &adt_key,
+                                                            OperationNode *operation_from,
+                                                            const FCurve &fcu)
 {
   PointerRNA ptr;
   PropertyRNA *prop;
   int index;
-  if (!RNA_path_resolve_full(&id_ptr, fcu->rna_path().c_str(), &ptr, &prop, &index)) {
+  if (!RNA_path_resolve_full(id_ptr, fcu.rna_path().c_str(), ptr, &prop, &index)) {
     return;
   }
-  Node *node_to = rna_node_query_.find_node(&ptr, prop, RNAPointerSource::ENTRY);
+  Node *node_to = rna_node_query_.find_node(ptr, prop, RNAPointerSource::ENTRY);
   if (node_to == nullptr) {
     return;
   }
-  OperationNode *operation_to = node_to->get_entry_operation();
+  OperationNode &operation_to = *node_to->get_entry_operation();
   /* NOTE: Special case for bones, avoid relation from animation to
    * each of the bones. Bone evaluation could only start from pose
    * init anyway. */
-  if (operation_to->opcode == OperationCode::BONE_LOCAL) {
+  if (operation_to.opcode == OperationCode::BONE_LOCAL) {
     OperationKey pose_init_key(id, NodeType::EVAL_POSE, OperationCode::POSE_INIT);
     add_relation(adt_key, pose_init_key, "Animation -> Prop", RELATION_CHECK_BEFORE_ADD);
     return;
   }
   graph_->add_new_relation(
-      operation_from, operation_to, "Animation -> Prop", RELATION_CHECK_BEFORE_ADD);
+      operation_from, &operation_to, "Animation -> Prop", RELATION_CHECK_BEFORE_ADD);
   /* It is possible that animation is writing to a nested ID data-block,
    * need to make sure animation is evaluated after target ID is copied. */
   const IDNode *id_node_from = operation_from->owner->owner;
-  const IDNode *id_node_to = operation_to->owner->owner;
+  const IDNode *id_node_to = operation_to.owner->owner;
   if (id_node_from != id_node_to) {
     ComponentKey cow_key(id_node_to->id_orig, NodeType::COPY_ON_EVAL);
     add_relation(cow_key,
@@ -1734,14 +1736,13 @@ void DepsgraphRelationBuilder::build_animdata_fcurve_target(
 
 void DepsgraphRelationBuilder::build_animdata_action_targets(ID *id,
                                                              const int32_t slot_handle,
-                                                             ComponentKey &adt_key,
+                                                             const ComponentKey &adt_key,
                                                              OperationNode *operation_from,
-                                                             bAction *dna_action)
+                                                             bAction &dna_action)
 {
   BLI_assert(id != nullptr);
   BLI_assert(operation_from != nullptr);
-  BLI_assert(dna_action != nullptr);
-  animrig::Action &action = dna_action->wrap();
+  animrig::Action &action = dna_action.wrap();
 
   if (action.is_empty()) {
     return;
@@ -1765,8 +1766,8 @@ void DepsgraphRelationBuilder::build_animdata_action_targets(ID *id,
             /* Go to next strip. */
             break;
           }
-          for (FCurve *fcu : channels->fcurves()) {
-            build_animdata_fcurve_target(id, id_ptr, adt_key, operation_from, fcu);
+          for (const FCurve *fcu : channels->fcurves()) {
+            build_animdata_fcurve_target(id, id_ptr, adt_key, operation_from, *fcu);
           }
           break;
         }
@@ -1776,11 +1777,11 @@ void DepsgraphRelationBuilder::build_animdata_action_targets(ID *id,
 }
 
 void DepsgraphRelationBuilder::build_animdata_nlastrip_targets(ID *id,
-                                                               ComponentKey &adt_key,
+                                                               const ComponentKey &adt_key,
                                                                OperationNode *operation_from,
-                                                               ListBaseT<NlaStrip> *strips)
+                                                               ListBaseT<NlaStrip> &strips)
 {
-  for (NlaStrip &strip : *strips) {
+  for (NlaStrip &strip : strips) {
     if (strip.act != nullptr) {
       build_action(strip.act);
 
@@ -1788,77 +1789,77 @@ void DepsgraphRelationBuilder::build_animdata_nlastrip_targets(ID *id,
       add_relation(action_key, adt_key, "Action -> Animation");
 
       build_animdata_action_targets(
-          id, strip.action_slot_handle, adt_key, operation_from, strip.act);
+          id, strip.action_slot_handle, adt_key, operation_from, *strip.act);
     }
     else if (strip.strips.first() != nullptr) {
-      build_animdata_nlastrip_targets(id, adt_key, operation_from, &strip.strips);
+      build_animdata_nlastrip_targets(id, adt_key, operation_from, strip.strips);
     }
   }
 }
 
-void DepsgraphRelationBuilder::build_animdata_drivers(ID *id)
+void DepsgraphRelationBuilder::build_animdata_drivers(ID &id)
 {
-  AnimData *adt = BKE_animdata_from_id(id);
+  AnimData *adt = BKE_animdata_from_id(&id);
   if (adt == nullptr || adt->drivers.is_empty()) {
     return;
   }
-  ComponentKey adt_key(id, NodeType::ANIMATION);
-  OperationKey driver_unshare_key(id, NodeType::PARAMETERS, OperationCode::DRIVER_UNSHARE);
+  ComponentKey adt_key(&id, NodeType::ANIMATION);
+  OperationKey driver_unshare_key(&id, NodeType::PARAMETERS, OperationCode::DRIVER_UNSHARE);
 
   for (FCurve &fcu : adt->drivers) {
     OperationKey driver_key(
-        id, NodeType::PARAMETERS, OperationCode::DRIVER, fcu.rna_path().c_str(), fcu.array_index);
+        &id, NodeType::PARAMETERS, OperationCode::DRIVER, fcu.rna_path().c_str(), fcu.array_index);
 
     /* create the driver's relations to targets */
-    build_driver(id, &fcu);
+    build_driver(id, fcu);
 
     /* prevent driver from occurring before its own animation... */
     if (adt->action || adt->nla_tracks.first_) {
       add_relation(adt_key, driver_key, "AnimData Before Drivers");
     }
 
-    if (data_path_maybe_shared(*id, fcu.rna_path())) {
+    if (data_path_maybe_shared(id, fcu.rna_path())) {
       add_relation(driver_unshare_key, driver_key, "Un-share shared data before drivers");
     }
   }
 
   /* Un-sharing writes to the driven properties, which can also be written by the animation. */
-  OperationKey animation_exit_key(id, NodeType::ANIMATION, OperationCode::ANIMATION_EXIT);
+  OperationKey animation_exit_key(&id, NodeType::ANIMATION, OperationCode::ANIMATION_EXIT);
   if (has_node(animation_exit_key) && has_node(driver_unshare_key)) {
     add_relation(animation_exit_key, driver_unshare_key, "AnimData Before Un-share");
   }
 }
 
-void DepsgraphRelationBuilder::build_animation_images(ID *id)
+void DepsgraphRelationBuilder::build_animation_images(ID &id)
 {
   /* See #DepsgraphNodeBuilder::build_animation_images. */
   bool has_image_animation = false;
-  if (ELEM(id->id_type(), ID_MA, ID_WO)) {
-    bNodeTree *ntree = *bke::node_tree_ptr_from_id(id);
+  if (ELEM(id.id_type(), ID_MA, ID_WO)) {
+    const bNodeTree *ntree = *bke::node_tree_ptr_from_id(id);
     if (ntree != nullptr && ntree->runtime->runtime_flag & NTREE_RUNTIME_FLAG_HAS_IMAGE_ANIMATION)
     {
       has_image_animation = true;
     }
   }
 
-  if (has_image_animation || BKE_image_user_id_has_animation(id)) {
+  if (has_image_animation || BKE_image_user_id_has_animation(&id)) {
     OperationKey image_animation_key(
-        id, NodeType::IMAGE_ANIMATION, OperationCode::IMAGE_ANIMATION);
+        &id, NodeType::IMAGE_ANIMATION, OperationCode::IMAGE_ANIMATION);
     TimeSourceKey time_src_key;
     add_relation(time_src_key, image_animation_key, "TimeSrc -> Image Animation");
 
     /* The image users of these ids may change during evaluation. Make sure that the image
      * animation update happens after evaluation. */
-    if (id->id_type() == ID_MA) {
-      OperationKey material_update_key(id, NodeType::SHADING, OperationCode::MATERIAL_UPDATE);
+    if (id.id_type() == ID_MA) {
+      OperationKey material_update_key(&id, NodeType::SHADING, OperationCode::MATERIAL_UPDATE);
       add_relation(material_update_key, image_animation_key, "Material Update -> Image Animation");
     }
-    else if (id->id_type() == ID_WO) {
-      OperationKey world_update_key(id, NodeType::SHADING, OperationCode::WORLD_UPDATE);
+    else if (id.id_type() == ID_WO) {
+      OperationKey world_update_key(&id, NodeType::SHADING, OperationCode::WORLD_UPDATE);
       add_relation(world_update_key, image_animation_key, "World Update -> Image Animation");
     }
-    else if (id->id_type() == ID_NT) {
-      OperationKey ntree_output_key(id, NodeType::NTREE_OUTPUT, OperationCode::NTREE_OUTPUT);
+    else if (id.id_type() == ID_NT) {
+      OperationKey ntree_output_key(&id, NodeType::NTREE_OUTPUT, OperationCode::NTREE_OUTPUT);
       add_relation(ntree_output_key, image_animation_key, "NTree Output -> Image Animation");
     }
   }
@@ -1870,8 +1871,8 @@ void DepsgraphRelationBuilder::build_animdata_force(ID *id)
     return;
   }
 
-  const Object *object = id_cast<Object *>(id);
-  if (object->pd == nullptr || object->pd->forcefield == PFIELD_NULL) {
+  const Object &object = *id_cast<Object *>(id);
+  if (object.pd == nullptr || object.pd->forcefield == PFIELD_NULL) {
     return;
   }
 
@@ -1898,7 +1899,7 @@ void DepsgraphRelationBuilder::build_action(bAction *dna_action)
     build_idproperties(marker.prop);
   }
 
-  animrig::Action &action = dna_action->wrap();
+  const animrig::Action &action = dna_action->wrap();
   if (!action.is_empty()) {
     TimeSourceKey time_src_key;
     ComponentKey animation_key(&dna_action->id, NodeType::ANIMATION);
@@ -1906,11 +1907,11 @@ void DepsgraphRelationBuilder::build_action(bAction *dna_action)
   }
 }
 
-void DepsgraphRelationBuilder::build_driver(ID *id, FCurve *fcu)
+void DepsgraphRelationBuilder::build_driver(ID &id, FCurve &fcu)
 {
-  ChannelDriver *driver = fcu->driver;
+  ChannelDriver &driver = *fcu.driver;
   OperationKey driver_key(
-      id, NodeType::PARAMETERS, OperationCode::DRIVER, fcu->rna_path().c_str(), fcu->array_index);
+      &id, NodeType::PARAMETERS, OperationCode::DRIVER, fcu.rna_path().c_str(), fcu.array_index);
   /* Driver -> data components (for interleaved evaluation
    * bones/constraints/modifiers). */
   build_driver_data(id, fcu);
@@ -1925,10 +1926,10 @@ void DepsgraphRelationBuilder::build_driver(ID *id, FCurve *fcu)
   }
 }
 
-void DepsgraphRelationBuilder::build_driver_data(ID *id, FCurve *fcu)
+void DepsgraphRelationBuilder::build_driver_data(ID &id, const FCurve &fcu)
 {
   /* Validate the RNA path pointer just in case. */
-  const StringRefNull rna_path = fcu->rna_path();
+  const StringRefNull rna_path = fcu.rna_path();
   if (rna_path.is_empty()) {
     return;
   }
@@ -1942,7 +1943,7 @@ void DepsgraphRelationBuilder::build_driver_data(ID *id, FCurve *fcu)
     return;
   }
   OperationKey driver_key(
-      id, NodeType::PARAMETERS, OperationCode::DRIVER, rna_path.c_str(), fcu->array_index);
+      &id, NodeType::PARAMETERS, OperationCode::DRIVER, rna_path.c_str(), fcu.array_index);
   /* If the target of the driver is a Bone property, find the Armature data,
    * and then link the driver to all pose bone evaluation components that use
    * it. This is necessary to provide more granular dependencies specifically for
@@ -1958,7 +1959,7 @@ void DepsgraphRelationBuilder::build_driver_data(ID *id, FCurve *fcu)
   if (is_bone && id_ptr->id_type() == ID_AR) {
     /* Drivers on armature-level bone settings (i.e. bbone stuff),
      * which will affect the evaluation of corresponding pose bones. */
-    Bone *bone = static_cast<Bone *>(property_entry_key.ptr.data);
+    const Bone *bone = static_cast<Bone *>(property_entry_key.ptr.data);
     if (bone == nullptr) {
       fprintf(
           stderr, "Couldn't find armature bone name for driver path - '%s'\n", rna_path.c_str());
@@ -1975,12 +1976,12 @@ void DepsgraphRelationBuilder::build_driver_data(ID *id, FCurve *fcu)
       }
 
       /* We only care about objects with pose data which use this. */
-      Object *object = id_cast<Object *>(to_node->id_orig);
-      if (object->data != id_ptr || object->pose == nullptr) {
+      const Object &object = *id_cast<Object *>(to_node->id_orig);
+      if (object.data != id_ptr || object.pose == nullptr) {
         continue;
       }
 
-      bPoseChannel *pchan = BKE_pose_channel_find_name(object->pose, bone->name);
+      const bPoseChannel *pchan = BKE_pose_channel_find_name(object.pose, bone->name);
       if (pchan == nullptr) {
         continue;
       }
@@ -1990,11 +1991,11 @@ void DepsgraphRelationBuilder::build_driver_data(ID *id, FCurve *fcu)
         target_op = check_pchan_has_bbone_segments(object, pchan) ? OperationCode::BONE_SEGMENTS :
                                                                     OperationCode::BONE_DONE;
       }
-      OperationKey bone_key(&object->id, NodeType::BONE, pchan->name, target_op);
+      OperationKey bone_key(object.id, NodeType::BONE, pchan->name, target_op);
       add_relation(driver_key, bone_key, "Arm Bone -> Driver -> Bone");
     }
     /* Make the driver depend on copy-on-eval, similar to the generic case below. */
-    if (id_ptr != id) {
+    if (id_ptr != &id) {
       ComponentKey cow_key(id_ptr, NodeType::COPY_ON_EVAL);
       add_relation(
           cow_key, driver_key, "Driven Copy-on-Eval -> Driver", RELATION_CHECK_BEFORE_ADD);
@@ -2002,7 +2003,7 @@ void DepsgraphRelationBuilder::build_driver_data(ID *id, FCurve *fcu)
   }
   else {
     /* If it's not a Bone, handle the generic single dependency case. */
-    Node *node_to = get_node(property_entry_key);
+    const Node *node_to = get_node(property_entry_key);
     if (node_to != nullptr) {
       add_relation(driver_key, property_entry_key, "Driver -> Driven Property");
     }
@@ -2011,9 +2012,9 @@ void DepsgraphRelationBuilder::build_driver_data(ID *id, FCurve *fcu)
      * data-block, which means driver execution should wait for that
      * data-block to be copied. */
     {
-      PointerRNA id_ptr = RNA_id_pointer_create(id);
+      PointerRNA id_ptr = RNA_id_pointer_create(&id);
       PointerRNA ptr;
-      if (RNA_path_resolve_full(&id_ptr, rna_path.c_str(), &ptr, nullptr, nullptr)) {
+      if (RNA_path_resolve_full(id_ptr, rna_path.c_str(), ptr, nullptr, nullptr)) {
         if (id_ptr.owner_id != ptr.owner_id) {
           ComponentKey cow_key(ptr.owner_id, NodeType::COPY_ON_EVAL);
           add_relation(
@@ -2021,12 +2022,12 @@ void DepsgraphRelationBuilder::build_driver_data(ID *id, FCurve *fcu)
         }
       }
     }
-    if (rna_prop_affects_parameters_node(&property_entry_key.ptr, property_entry_key.prop)) {
+    if (rna_prop_affects_parameters_node(property_entry_key.ptr, property_entry_key.prop)) {
       RNAPathKey property_exit_key(property_entry_key.id,
                                    property_entry_key.ptr,
                                    property_entry_key.prop,
                                    RNAPointerSource::EXIT);
-      OperationKey parameters_key(id, NodeType::PARAMETERS, OperationCode::PARAMETERS_EVAL);
+      OperationKey parameters_key(&id, NodeType::PARAMETERS, OperationCode::PARAMETERS_EVAL);
       add_relation(property_exit_key, parameters_key, "Driven Property -> Properties");
     }
   }
@@ -2039,18 +2040,18 @@ void DepsgraphRelationBuilder::build_driver_data(ID *id, FCurve *fcu)
     add_relation(driver_key, ntree_output_key, "Drivers -> NTree Output");
     if (reinterpret_cast<bNodeTree *>(id_ptr)->type == NTREE_GEOMETRY) {
       OperationKey ntree_geo_preprocess_key(
-          id, NodeType::NTREE_GEOMETRY_PREPROCESS, OperationCode::NTREE_GEOMETRY_PREPROCESS);
+          &id, NodeType::NTREE_GEOMETRY_PREPROCESS, OperationCode::NTREE_GEOMETRY_PREPROCESS);
       add_relation(driver_key, ntree_geo_preprocess_key, "Drivers -> NTree Geo Preprocess");
     }
   }
 }
 
-void DepsgraphRelationBuilder::build_driver_variables(ID *id, FCurve *fcu)
+void DepsgraphRelationBuilder::build_driver_variables(ID &id, FCurve &fcu)
 {
-  ChannelDriver *driver = fcu->driver;
-  const StringRefNull rna_path = fcu->rna_path();
+  ChannelDriver &driver = *fcu.driver;
+  const StringRefNull rna_path = fcu.rna_path();
   OperationKey driver_key(
-      id, NodeType::PARAMETERS, OperationCode::DRIVER, rna_path.c_str(), fcu->array_index);
+      &id, NodeType::PARAMETERS, OperationCode::DRIVER, rna_path.c_str(), fcu.array_index);
 
   const RNAPathKey self_key(id, rna_path.c_str(), RNAPointerSource::ENTRY);
 
@@ -2058,11 +2059,11 @@ void DepsgraphRelationBuilder::build_driver_variables(ID *id, FCurve *fcu)
   driver_target_context.scene = graph_->scene;
   driver_target_context.view_layer = graph_->view_layer;
 
-  for (DriverVar &dvar : driver->variables) {
+  for (DriverVar &dvar : driver.variables) {
     /* Only used targets. */
     DRIVER_TARGETS_USED_LOOPER_BEGIN (&dvar) {
       PointerRNA target_prop;
-      if (!driver_get_target_property(&driver_target_context, &dvar, dtar, &target_prop)) {
+      if (!driver_get_target_property(driver_target_context, dvar, *dtar, target_prop)) {
         continue;
       }
 
@@ -2075,7 +2076,7 @@ void DepsgraphRelationBuilder::build_driver_variables(ID *id, FCurve *fcu)
       build_id(target_id);
       build_driver_id_property(target_prop, dtar->rna_path);
 
-      Object *object = nullptr;
+      const Object *object = nullptr;
       if (target_id->id_type() == ID_OB) {
         object = id_cast<Object *>(target_id);
       }
@@ -2083,12 +2084,13 @@ void DepsgraphRelationBuilder::build_driver_variables(ID *id, FCurve *fcu)
       if ((dtar->flag & DTAR_FLAG_STRUCT_REF) && (object && object->type == OB_ARMATURE) &&
           (dtar->pchan_name[0]))
       {
-        bPoseChannel *target_pchan = BKE_pose_channel_find_name(object->pose, dtar->pchan_name);
+        const bPoseChannel *target_pchan = BKE_pose_channel_find_name(object->pose,
+                                                                      dtar->pchan_name);
         if (target_pchan == nullptr) {
           continue;
         }
         OperationKey variable_key(
-            target_id, NodeType::BONE, target_pchan->name, OperationCode::BONE_DONE);
+            *target_id, NodeType::BONE, target_pchan->name, OperationCode::BONE_DONE);
         if (is_same_bone_dependency(variable_key, self_key)) {
           continue;
         }
@@ -2096,7 +2098,7 @@ void DepsgraphRelationBuilder::build_driver_variables(ID *id, FCurve *fcu)
       }
       else if (dtar->flag & DTAR_FLAG_STRUCT_REF) {
         /* Get node associated with the object's transforms. */
-        if (target_id == id) {
+        if (target_id == &id) {
           /* Ignore input dependency if we're driving properties of
            * the same ID, otherwise we'll be ending up in a cyclic
            * dependency here. */
@@ -2107,13 +2109,13 @@ void DepsgraphRelationBuilder::build_driver_variables(ID *id, FCurve *fcu)
       }
       else if (dtar->rna_path != nullptr && dtar->rna_path[0] != '\0') {
         build_driver_rna_path_variable(
-            driver_key, self_key, target_id, target_prop, dtar->rna_path);
+            driver_key, self_key, *target_id, target_prop, dtar->rna_path);
 
         /* Add relations to all other cameras used by the scene timeline if applicable. */
         if (const char *camera_path = get_rna_path_relative_to_scene_camera(
                 scene_, target_prop, dtar->rna_path))
         {
-          build_driver_scene_camera_variable(driver_key, self_key, scene_, camera_path);
+          build_driver_scene_camera_variable(driver_key, self_key, *scene_, camera_path);
         }
 
         /* The RNA getter for `object.data` can write to the mesh datablock due
@@ -2143,18 +2145,18 @@ void DepsgraphRelationBuilder::build_driver_variables(ID *id, FCurve *fcu)
 
 void DepsgraphRelationBuilder::build_driver_scene_camera_variable(const OperationKey &driver_key,
                                                                   const RNAPathKey &self_key,
-                                                                  Scene *scene,
+                                                                  Scene &scene,
                                                                   const char *rna_path)
 {
   /* First, add relations to all cameras used in the timeline,
    * excluding scene->camera which was already handled by the caller. */
   bool animated = false;
 
-  for (TimeMarker &marker : scene->markers) {
-    if (!ELEM(marker.camera, nullptr, scene->camera)) {
+  for (TimeMarker &marker : scene.markers) {
+    if (!ELEM(marker.camera, nullptr, scene.camera)) {
       PointerRNA camera_ptr = RNA_id_pointer_create(&marker.camera->id);
       build_driver_id_property(camera_ptr, rna_path);
-      build_driver_rna_path_variable(driver_key, self_key, &scene->id, camera_ptr, rna_path);
+      build_driver_rna_path_variable(driver_key, self_key, scene.id, camera_ptr, rna_path);
       animated = true;
     }
   }
@@ -2168,7 +2170,7 @@ void DepsgraphRelationBuilder::build_driver_scene_camera_variable(const Operatio
 
 void DepsgraphRelationBuilder::build_driver_rna_path_variable(const OperationKey &driver_key,
                                                               const RNAPathKey &self_key,
-                                                              ID *target_id,
+                                                              const ID &target_id,
                                                               const PointerRNA &target_prop,
                                                               const char *rna_path)
 {
@@ -2215,9 +2217,9 @@ void DepsgraphRelationBuilder::build_driver_rna_path_variable(const OperationKey
    * Thus scene has to be excluded as a special case; this is OK because changes to
    * scene.camera not caused by animation should actually force a dependency graph rebuild.
    */
-  if (target_id != variable_exit_key.ptr.owner_id && target_id->id_type() != ID_SCE) {
-    if (deg_eval_copy_is_needed(target_id->id_type())) {
-      ComponentKey target_id_key(target_id, NodeType::COPY_ON_EVAL);
+  if (&target_id != variable_exit_key.ptr.owner_id && target_id.id_type() != ID_SCE) {
+    if (deg_eval_copy_is_needed(target_id.id_type())) {
+      ComponentKey target_id_key(&target_id, NodeType::COPY_ON_EVAL);
       add_relation(target_id_key, driver_key, "Target ID -> Driver");
     }
   }
@@ -2233,13 +2235,13 @@ void DepsgraphRelationBuilder::build_driver_id_property(const PointerRNA &target
   PointerRNA ptr;
   PropertyRNA *prop;
   int index;
-  if (!RNA_path_resolve_full(&target_prop, rna_path_from_target_prop, &ptr, &prop, &index)) {
+  if (!RNA_path_resolve_full(target_prop, rna_path_from_target_prop, ptr, &prop, &index)) {
     return;
   }
   if (prop == nullptr) {
     return;
   }
-  if (!rna_prop_affects_parameters_node(&ptr, prop)) {
+  if (!rna_prop_affects_parameters_node(ptr, prop)) {
     return;
   }
   if (ptr.owner_id) {
@@ -2249,9 +2251,9 @@ void DepsgraphRelationBuilder::build_driver_id_property(const PointerRNA &target
   /* Custom properties of bones are placed in their components to improve granularity. */
   OperationKey id_property_key;
   if (RNA_struct_is_a(ptr.type, RNA_PoseBone)) {
-    const bPoseChannel *pchan = static_cast<const bPoseChannel *>(ptr.data);
+    const bPoseChannel &pchan = *static_cast<const bPoseChannel *>(ptr.data);
     id_property_key = OperationKey(
-        ptr.owner_id, NodeType::BONE, pchan->name, OperationCode::ID_PROPERTY, prop_identifier);
+        ptr.owner_id, NodeType::BONE, pchan.name, OperationCode::ID_PROPERTY, prop_identifier);
     /* Create relation from the parameters component so that tagging armature for parameters update
      * properly propagates updates to all properties on bones and deeper (if needed). */
     OperationKey parameters_init_key(
@@ -2269,7 +2271,7 @@ void DepsgraphRelationBuilder::build_driver_id_property(const PointerRNA &target
       id_property_key, parameters_exit_key, "ID Property -> Done", RELATION_CHECK_BEFORE_ADD);
 }
 
-void DepsgraphRelationBuilder::build_parameters(ID *id)
+void DepsgraphRelationBuilder::build_parameters(const ID *id)
 {
   OperationKey parameters_entry_key(id, NodeType::PARAMETERS, OperationCode::PARAMETERS_ENTRY);
   OperationKey parameters_eval_key(id, NodeType::PARAMETERS, OperationCode::PARAMETERS_EVAL);
@@ -2278,11 +2280,11 @@ void DepsgraphRelationBuilder::build_parameters(ID *id)
   add_relation(parameters_eval_key, parameters_exit_key, "Entry -> Exit");
 }
 
-void DepsgraphRelationBuilder::build_dimensions(Object *object)
+void DepsgraphRelationBuilder::build_dimensions(const Object &object)
 {
-  OperationKey dimensions_key(&object->id, NodeType::PARAMETERS, OperationCode::DIMENSIONS);
-  ComponentKey geometry_key(&object->id, NodeType::GEOMETRY);
-  ComponentKey transform_key(&object->id, NodeType::TRANSFORM);
+  OperationKey dimensions_key(&object.id, NodeType::PARAMETERS, OperationCode::DIMENSIONS);
+  ComponentKey geometry_key(&object.id, NodeType::GEOMETRY);
+  ComponentKey transform_key(&object.id, NodeType::TRANSFORM);
   add_relation(geometry_key, dimensions_key, "Geometry -> Dimensions");
   add_relation(transform_key, dimensions_key, "Transform -> Dimensions");
 }
@@ -2298,7 +2300,7 @@ void DepsgraphRelationBuilder::build_world(World *world)
   build_idproperties(world->id.properties);
   build_idproperties(world->id.system_properties);
   /* animation */
-  build_animdata(&world->id);
+  build_animdata(world->id);
   build_parameters(&world->id);
 
   /* Animated / driven parameters (without nodetree). */
@@ -2316,11 +2318,11 @@ void DepsgraphRelationBuilder::build_world(World *world)
   }
 }
 
-void DepsgraphRelationBuilder::build_rigidbody(Scene *scene)
+void DepsgraphRelationBuilder::build_rigidbody(Scene &scene)
 {
-  RigidBodyWorld *rbw = scene->rigidbody_world;
-  OperationKey rb_init_key(&scene->id, NodeType::TRANSFORM, OperationCode::RIGIDBODY_REBUILD);
-  OperationKey rb_simulate_key(&scene->id, NodeType::TRANSFORM, OperationCode::RIGIDBODY_SIM);
+  RigidBodyWorld &rbw = *scene.rigidbody_world;
+  OperationKey rb_init_key(&scene.id, NodeType::TRANSFORM, OperationCode::RIGIDBODY_REBUILD);
+  OperationKey rb_simulate_key(&scene.id, NodeType::TRANSFORM, OperationCode::RIGIDBODY_SIM);
   /* Simulation depends on time. */
   TimeSourceKey time_src_key;
   add_relation(time_src_key, rb_init_key, "TimeSrc -> Rigidbody Init");
@@ -2332,9 +2334,9 @@ void DepsgraphRelationBuilder::build_rigidbody(Scene *scene)
    * initialized.
    * TODO(sergey): Verify that it indeed goes to initialization and not to a
    * simulation. */
-  ListBaseT<EffectorRelation> *effector_relations = build_effector_relations(
-      graph_, rbw->effector_weights->group);
-  for (EffectorRelation &effector_relation : *effector_relations) {
+  const ListBaseT<EffectorRelation> &effector_relations = *build_effector_relations(
+      *graph_, rbw.effector_weights->group);
+  for (const EffectorRelation &effector_relation : effector_relations) {
     ComponentKey effector_transform_key(&effector_relation.ob->id, NodeType::TRANSFORM);
     add_relation(effector_transform_key, rb_init_key, "RigidBody Field");
     if (effector_relation.pd != nullptr) {
@@ -2352,9 +2354,9 @@ void DepsgraphRelationBuilder::build_rigidbody(Scene *scene)
     }
   }
   /* Objects. */
-  if (rbw->group != nullptr) {
-    build_collection(nullptr, rbw->group);
-    FOREACH_COLLECTION_OBJECT_RECURSIVE_BEGIN (rbw->group, object) {
+  if (rbw.group != nullptr) {
+    build_collection(nullptr, rbw.group);
+    FOREACH_COLLECTION_OBJECT_RECURSIVE_BEGIN (*rbw.group, object) {
       if (object->type != OB_MESH) {
         continue;
       }
@@ -2413,37 +2415,37 @@ void DepsgraphRelationBuilder::build_rigidbody(Scene *scene)
       }
 
       /* Relations between colliders and force fields, needed for force field absorption. */
-      build_collision_relations(graph_, nullptr, eModifierType_Collision);
+      build_collision_relations(*graph_, nullptr, eModifierType_Collision);
     }
     FOREACH_COLLECTION_OBJECT_RECURSIVE_END;
   }
 }
 
-void DepsgraphRelationBuilder::build_particle_systems(Object *object)
+void DepsgraphRelationBuilder::build_particle_systems(Object &object)
 {
-  OperationKey obdata_ubereval_key(&object->id, NodeType::GEOMETRY, OperationCode::GEOMETRY_EVAL);
+  OperationKey obdata_ubereval_key(&object.id, NodeType::GEOMETRY, OperationCode::GEOMETRY_EVAL);
   OperationKey eval_init_key(
-      &object->id, NodeType::PARTICLE_SYSTEM, OperationCode::PARTICLE_SYSTEM_INIT);
+      &object.id, NodeType::PARTICLE_SYSTEM, OperationCode::PARTICLE_SYSTEM_INIT);
   OperationKey eval_done_key(
-      &object->id, NodeType::PARTICLE_SYSTEM, OperationCode::PARTICLE_SYSTEM_DONE);
-  ComponentKey eval_key(&object->id, NodeType::PARTICLE_SYSTEM);
-  if (BKE_ptcache_object_has(scene_, object, 0)) {
-    ComponentKey point_cache_key(&object->id, NodeType::POINT_CACHE);
+      &object.id, NodeType::PARTICLE_SYSTEM, OperationCode::PARTICLE_SYSTEM_DONE);
+  ComponentKey eval_key(&object.id, NodeType::PARTICLE_SYSTEM);
+  if (BKE_ptcache_object_has(scene_, &object, 0)) {
+    ComponentKey point_cache_key(&object.id, NodeType::POINT_CACHE);
     add_relation(
         eval_key, point_cache_key, "Particle Point Cache", RELATION_FLAG_FLUSH_USER_EDIT_ONLY);
   }
   /* Particle systems. */
-  for (ParticleSystem &psys : object->particlesystem) {
-    ParticleSettings *part = psys.part;
+  for (ParticleSystem &psys : object.particlesystem) {
+    ParticleSettings &part = *psys.part;
     /* Build particle settings relations.
      * NOTE: The call itself ensures settings are only build once. */
-    build_particle_settings(part);
+    build_particle_settings(&part);
     /* This particle system. */
     OperationKey psys_key(
-        &object->id, NodeType::PARTICLE_SYSTEM, OperationCode::PARTICLE_SYSTEM_EVAL, psys.name);
+        &object.id, NodeType::PARTICLE_SYSTEM, OperationCode::PARTICLE_SYSTEM_EVAL, psys.name);
     /* Update particle system when settings changes. */
     OperationKey particle_settings_key(
-        &part->id, NodeType::PARTICLE_SETTINGS, OperationCode::PARTICLE_SETTINGS_EVAL);
+        &part.id, NodeType::PARTICLE_SETTINGS, OperationCode::PARTICLE_SETTINGS_EVAL);
     add_relation(particle_settings_key, eval_init_key, "Particle Settings Change");
     add_relation(eval_init_key, psys_key, "Init -> PSys");
     add_relation(psys_key, eval_done_key, "PSys -> Done");
@@ -2452,28 +2454,24 @@ void DepsgraphRelationBuilder::build_particle_systems(Object *object)
      * on playback. */
     add_relation(psys_key, obdata_ubereval_key, "PSys -> UberEval");
     /* Collisions. */
-    if (part->type != PART_HAIR) {
+    if (part.type != PART_HAIR) {
       add_particle_collision_relations(
-          psys_key, object, part->collision_group, "Particle Collision");
+          psys_key, &object, part.collision_group, "Particle Collision");
     }
     else if ((psys.flag & PSYS_HAIR_DYNAMICS) && psys.clmd != nullptr &&
              psys.clmd->coll_parms != nullptr)
     {
       add_particle_collision_relations(
-          psys_key, object, psys.clmd->coll_parms->group, "Hair Collision");
+          psys_key, &object, psys.clmd->coll_parms->group, "Hair Collision");
     }
     /* Effectors. */
-    add_particle_forcefield_relations(psys_key,
-                                      object,
-                                      &psys,
-                                      part->effector_weights,
-                                      part->type == PART_HAIR,
-                                      "Particle Field");
+    add_particle_forcefield_relations(
+        psys_key, object, &psys, *part.effector_weights, part.type == PART_HAIR, "Particle Field");
     /* Boids. */
-    if (part->boids != nullptr) {
-      for (BoidState &state : part->boids->states) {
+    if (part.boids != nullptr) {
+      for (BoidState &state : part.boids->states) {
         for (BoidRule &rule : state.rules) {
-          Object *ruleob = nullptr;
+          const Object *ruleob = nullptr;
           if (rule.type == eBoidRuleType_Avoid) {
             ruleob = (reinterpret_cast<BoidRuleGoalAvoid *>(&rule))->ob;
           }
@@ -2488,9 +2486,9 @@ void DepsgraphRelationBuilder::build_particle_systems(Object *object)
       }
     }
     /* Keyed particle targets. */
-    if (ELEM(part->phystype, PART_PHYS_KEYED, PART_PHYS_BOIDS)) {
+    if (ELEM(part.phystype, PART_PHYS_KEYED, PART_PHYS_BOIDS)) {
       for (ParticleTarget &particle_target : psys.targets) {
-        if (ELEM(particle_target.ob, nullptr, object)) {
+        if (ELEM(particle_target.ob, nullptr, &object)) {
           continue;
         }
         /* Make sure target object is pulled into the graph. */
@@ -2502,20 +2500,20 @@ void DepsgraphRelationBuilder::build_particle_systems(Object *object)
       }
     }
     /* Visualization. */
-    switch (part->ren_as) {
+    switch (part.ren_as) {
       case PART_DRAW_OB:
-        if (part->instance_object != nullptr) {
+        if (part.instance_object != nullptr) {
           /* Make sure object's relations are all built. */
-          build_object(part->instance_object);
+          build_object(part.instance_object);
           /* Build relation for the particle visualization. */
-          build_particle_system_visualization_object(object, &psys, part->instance_object);
+          build_particle_system_visualization_object(object, psys, *part.instance_object);
         }
         break;
       case PART_DRAW_GR:
-        if (part->instance_collection != nullptr) {
-          build_collection(nullptr, part->instance_collection);
-          for (CollectionObject &go : part->instance_collection->gobject) {
-            build_particle_system_visualization_object(object, &psys, go.ob);
+        if (part.instance_collection != nullptr) {
+          build_collection(nullptr, part.instance_collection);
+          for (const CollectionObject &go : part.instance_collection->gobject) {
+            build_particle_system_visualization_object(object, psys, *go.ob);
           }
         }
         break;
@@ -2525,7 +2523,7 @@ void DepsgraphRelationBuilder::build_particle_systems(Object *object)
   }
   /* Particle depends on the object transform, so that channel is to be ready
    * first. */
-  add_depends_on_transform_relation(&object->id, obdata_ubereval_key, "Particle Eval");
+  add_depends_on_transform_relation(&object.id, obdata_ubereval_key, "Particle Eval");
 }
 
 void DepsgraphRelationBuilder::build_particle_settings(ParticleSettings *part)
@@ -2537,7 +2535,7 @@ void DepsgraphRelationBuilder::build_particle_settings(ParticleSettings *part)
   const BuilderStack::ScopedEntry stack_entry = stack_.trace(part->id);
 
   /* Animation data relations. */
-  build_animdata(&part->id);
+  build_animdata(part->id);
   build_parameters(&part->id);
   OperationKey particle_settings_init_key(
       &part->id, NodeType::PARTICLE_SETTINGS, OperationCode::PARTICLE_SETTINGS_INIT);
@@ -2573,17 +2571,16 @@ void DepsgraphRelationBuilder::build_particle_settings(ParticleSettings *part)
   }
 }
 
-void DepsgraphRelationBuilder::build_particle_system_visualization_object(Object *object,
-                                                                          ParticleSystem *psys,
-                                                                          Object *draw_object)
+void DepsgraphRelationBuilder::build_particle_system_visualization_object(
+    const Object &object, const ParticleSystem &psys, const Object &draw_object)
 {
   OperationKey psys_key(
-      &object->id, NodeType::PARTICLE_SYSTEM, OperationCode::PARTICLE_SYSTEM_EVAL, psys->name);
-  OperationKey obdata_ubereval_key(&object->id, NodeType::GEOMETRY, OperationCode::GEOMETRY_EVAL);
-  ComponentKey dup_ob_key(&draw_object->id, NodeType::TRANSFORM);
+      &object.id, NodeType::PARTICLE_SYSTEM, OperationCode::PARTICLE_SYSTEM_EVAL, psys.name);
+  OperationKey obdata_ubereval_key(&object.id, NodeType::GEOMETRY, OperationCode::GEOMETRY_EVAL);
+  ComponentKey dup_ob_key(&draw_object.id, NodeType::TRANSFORM);
   add_relation(dup_ob_key, psys_key, "Particle Object Visualization");
-  if (draw_object->type == OB_MBALL) {
-    ComponentKey dup_geometry_key(&draw_object->id, NodeType::GEOMETRY);
+  if (draw_object.type == OB_MBALL) {
+    ComponentKey dup_geometry_key(&draw_object.id, NodeType::GEOMETRY);
     add_relation(obdata_ubereval_key, dup_geometry_key, "Particle MBall Visualization");
   }
 }
@@ -2600,12 +2597,12 @@ void DepsgraphRelationBuilder::build_shapekeys(Key *key)
   build_idproperties(key->id.properties);
   build_idproperties(key->id.system_properties);
   /* Attach animdata to geometry. */
-  build_animdata(&key->id);
+  build_animdata(key->id);
   build_parameters(&key->id);
   /* Connect all blocks properties to the final result evaluation. */
   ComponentKey geometry_key(&key->id, NodeType::GEOMETRY);
   OperationKey parameters_eval_key(&key->id, NodeType::PARAMETERS, OperationCode::PARAMETERS_EVAL);
-  for (KeyBlock &key_block : key->block) {
+  for (const KeyBlock &key_block : key->block) {
     OperationKey key_block_key(
         &key->id, NodeType::PARAMETERS, OperationCode::PARAMETERS_EVAL, key_block.name);
     add_relation(key_block_key, geometry_key, "Key Block Properties");
@@ -2633,68 +2630,67 @@ void DepsgraphRelationBuilder::build_shapekeys(Key *key)
  *   trigger updates on the obdata geometry component, which then trigger
  *   downstream re-evaluation of the individual instances of this geometry.
  */
-void DepsgraphRelationBuilder::build_object_data_geometry(Object *object)
+void DepsgraphRelationBuilder::build_object_data_geometry(Object &object)
 {
-  ID *obdata = object->data;
+  const ID *obdata = object.data;
   /* Init operation of object-level geometry evaluation. */
-  OperationKey geom_init_key(&object->id, NodeType::GEOMETRY, OperationCode::GEOMETRY_EVAL_INIT);
+  OperationKey geom_init_key(&object.id, NodeType::GEOMETRY, OperationCode::GEOMETRY_EVAL_INIT);
   /* Get nodes for result of obdata's evaluation, and geometry evaluation
    * on object. */
   ComponentKey obdata_geom_key(obdata, NodeType::GEOMETRY);
-  ComponentKey geom_key(&object->id, NodeType::GEOMETRY);
+  ComponentKey geom_key(&object.id, NodeType::GEOMETRY);
   /* Link components to each other. */
   add_relation(obdata_geom_key, geom_key, "Object Geometry Base Data");
-  OperationKey obdata_ubereval_key(&object->id, NodeType::GEOMETRY, OperationCode::GEOMETRY_EVAL);
+  OperationKey obdata_ubereval_key(&object.id, NodeType::GEOMETRY, OperationCode::GEOMETRY_EVAL);
   /* Special case: modifiers evaluation queries scene for various things like
    * data mask to be used. We add relation here to ensure object is never
    * evaluated prior to Scene's evaluated copy is ready. */
   ComponentKey scene_key(&scene_->id, NodeType::SCENE);
   add_relation(scene_key, obdata_ubereval_key, "Copy-on-Eval Relation", RELATION_FLAG_NO_FLUSH);
   /* Relation to the instance, so that instancer can use geometry of this object. */
-  add_relation(ComponentKey(&object->id, NodeType::GEOMETRY),
-               OperationKey(&object->id, NodeType::INSTANCING, OperationCode::INSTANCE_GEOMETRY),
+  add_relation(ComponentKey(&object.id, NodeType::GEOMETRY),
+               OperationKey(&object.id, NodeType::INSTANCING, OperationCode::INSTANCE_GEOMETRY),
                "Transform -> Instance Geometry");
   /* Shader FX. */
-  if (object->shader_fx.first() != nullptr) {
+  if (object.shader_fx.first() != nullptr) {
     ModifierUpdateDepsgraphContext ctx = {};
     ctx.scene = scene_;
-    ctx.object = object;
-    for (ShaderFxData &fx : object->shader_fx) {
-      const ShaderFxTypeInfo *fxi = BKE_shaderfx_get_info(ShaderFxType(fx.type));
-      if (fxi->update_depsgraph) {
+    ctx.object = &object;
+    for (ShaderFxData &fx : object.shader_fx) {
+      const ShaderFxTypeInfo &fxi = *BKE_shaderfx_get_info(ShaderFxType(fx.type));
+      if (fxi.update_depsgraph) {
         DepsNodeHandle handle = create_node_handle(obdata_ubereval_key);
         ctx.node = reinterpret_cast<blender::DepsNodeHandle *>(&handle);
-        fxi->update_depsgraph(&fx, &ctx);
+        fxi.update_depsgraph(fx, ctx);
       }
-      if (BKE_shaderfx_depends_ontime(&fx)) {
+      if (BKE_shaderfx_depends_ontime(fx)) {
         TimeSourceKey time_src_key;
         add_relation(time_src_key, obdata_ubereval_key, "Time Source");
       }
     }
   }
   /* Materials. */
-  build_materials(&object->id, object->mat, object->totcol);
+  build_materials(&object.id, object.mat, object.totcol);
   /* Geometry collision. */
-  if (ELEM(object->type, OB_MESH, OB_CURVES_LEGACY, OB_LATTICE)) {
+  if (ELEM(object.type, OB_MESH, OB_CURVES_LEGACY, OB_LATTICE)) {
     // add geometry collider relations
   }
   /* Make sure uber update is the last in the dependencies.
    * Only do it here unless there are modifiers. This avoids transitive relations. */
-  if (object->modifiers.is_empty()) {
-    OperationKey obdata_ubereval_key(
-        &object->id, NodeType::GEOMETRY, OperationCode::GEOMETRY_EVAL);
+  if (object.modifiers.is_empty()) {
+    OperationKey obdata_ubereval_key(&object.id, NodeType::GEOMETRY, OperationCode::GEOMETRY_EVAL);
     add_relation(geom_init_key, obdata_ubereval_key, "Object Geometry UberEval");
   }
-  if (object->type == OB_MBALL) {
-    Object *mom = BKE_mball_basis_find(*bmain_, scene_, object);
-    ComponentKey mom_geom_key(&mom->id, NodeType::GEOMETRY);
+  if (object.type == OB_MBALL) {
+    const Object &mom = BKE_mball_basis_find(*bmain_, *scene_, &object);
+    ComponentKey mom_geom_key(&mom.id, NodeType::GEOMETRY);
     /* motherball - mom depends on children! */
-    if (mom == object) {
-      ComponentKey mom_transform_key(&mom->id, NodeType::TRANSFORM);
+    if (&mom == &object) {
+      ComponentKey mom_transform_key(&mom.id, NodeType::TRANSFORM);
       add_relation(mom_transform_key, mom_geom_key, "Metaball Motherball Transform -> Geometry");
     }
     else {
-      ComponentKey transform_key(&object->id, NodeType::TRANSFORM);
+      ComponentKey transform_key(&object.id, NodeType::TRANSFORM);
       add_relation(geom_key, mom_geom_key, "Metaball Motherball");
       add_relation(transform_key, mom_geom_key, "Metaball Motherball");
     }
@@ -2708,17 +2704,16 @@ void DepsgraphRelationBuilder::build_object_data_geometry(Object *object)
    * Ideally we need to get rid of this relation. */
   if (object_particles_depends_on_time(object)) {
     TimeSourceKey time_key;
-    OperationKey obdata_ubereval_key(
-        &object->id, NodeType::GEOMETRY, OperationCode::GEOMETRY_EVAL);
+    OperationKey obdata_ubereval_key(&object.id, NodeType::GEOMETRY, OperationCode::GEOMETRY_EVAL);
     add_relation(time_key, obdata_ubereval_key, "Legacy particle time");
   }
   /* Object data data-block. */
-  build_object_data_geometry_datablock(object->data);
-  Key *key = BKE_key_from_object(object);
+  build_object_data_geometry_datablock(object.data);
+  const Key *key = BKE_key_from_object(&object);
   if (key != nullptr) {
     if (key->adt != nullptr) {
       if (key->adt->action || key->adt->nla_tracks.first_) {
-        ComponentKey obdata_key(object->data, NodeType::GEOMETRY);
+        ComponentKey obdata_key(object.data, NodeType::GEOMETRY);
         ComponentKey adt_key(&key->id, NodeType::ANIMATION);
         add_relation(adt_key, obdata_key, "Animation");
       }
@@ -2726,21 +2721,21 @@ void DepsgraphRelationBuilder::build_object_data_geometry(Object *object)
   }
   build_dimensions(object);
   /* Synchronization back to original object. */
-  ComponentKey final_geometry_key(&object->id, NodeType::GEOMETRY);
+  ComponentKey final_geometry_key(&object.id, NodeType::GEOMETRY);
   OperationKey synchronize_key(
-      &object->id, NodeType::SYNCHRONIZATION, OperationCode::SYNCHRONIZE_TO_ORIGINAL);
+      &object.id, NodeType::SYNCHRONIZATION, OperationCode::SYNCHRONIZE_TO_ORIGINAL);
   add_relation(final_geometry_key, synchronize_key, "Synchronize to Original");
   /* Batch cache. */
   OperationKey object_data_select_key(
       obdata, NodeType::BATCH_CACHE, OperationCode::GEOMETRY_SELECT_UPDATE);
   OperationKey object_select_key(
-      &object->id, NodeType::BATCH_CACHE, OperationCode::GEOMETRY_SELECT_UPDATE);
+      &object.id, NodeType::BATCH_CACHE, OperationCode::GEOMETRY_SELECT_UPDATE);
   add_relation(object_data_select_key, object_select_key, "Data Selection -> Object Selection");
   add_relation(
       geom_key, object_select_key, "Object Geometry -> Select Update", RELATION_FLAG_NO_FLUSH);
   /* Shading. */
   ComponentKey geometry_shading_key(obdata, NodeType::SHADING);
-  OperationKey object_shading_key(&object->id, NodeType::SHADING, OperationCode::SHADING);
+  OperationKey object_shading_key(&object.id, NodeType::SHADING, OperationCode::SHADING);
   add_relation(geometry_shading_key, object_shading_key, "Geometry Shading -> Object Shading");
 }
 
@@ -2755,7 +2750,7 @@ void DepsgraphRelationBuilder::build_object_data_geometry_datablock(ID *obdata)
   build_idproperties(obdata->properties);
   build_idproperties(obdata->system_properties);
   /* Animation. */
-  build_animdata(obdata);
+  build_animdata(*obdata);
   build_parameters(obdata);
   /* ShapeKeys. */
   Key *key = BKE_key_from_id(obdata);
@@ -2779,25 +2774,25 @@ void DepsgraphRelationBuilder::build_object_data_geometry_datablock(ID *obdata)
     case ID_MB:
       break;
     case ID_CU_LEGACY: {
-      Curve *cu = id_cast<Curve *>(obdata);
-      if (cu->bevobj != nullptr) {
-        ComponentKey bevob_geom_key(&cu->bevobj->id, NodeType::GEOMETRY);
+      Curve &cu = *id_cast<Curve *>(obdata);
+      if (cu.bevobj != nullptr) {
+        ComponentKey bevob_geom_key(&cu.bevobj->id, NodeType::GEOMETRY);
         add_relation(bevob_geom_key, obdata_geom_eval_key, "Curve Bevel Geometry");
-        ComponentKey bevob_key(&cu->bevobj->id, NodeType::TRANSFORM);
+        ComponentKey bevob_key(&cu.bevobj->id, NodeType::TRANSFORM);
         add_relation(bevob_key, obdata_geom_eval_key, "Curve Bevel Transform");
-        build_object(cu->bevobj);
+        build_object(cu.bevobj);
       }
-      if (cu->taperobj != nullptr) {
-        ComponentKey taperob_key(&cu->taperobj->id, NodeType::GEOMETRY);
+      if (cu.taperobj != nullptr) {
+        ComponentKey taperob_key(&cu.taperobj->id, NodeType::GEOMETRY);
         add_relation(taperob_key, obdata_geom_eval_key, "Curve Taper");
-        build_object(cu->taperobj);
+        build_object(cu.taperobj);
       }
-      if (cu->textoncurve != nullptr) {
-        ComponentKey textoncurve_geom_key(&cu->textoncurve->id, NodeType::GEOMETRY);
+      if (cu.textoncurve != nullptr) {
+        ComponentKey textoncurve_geom_key(&cu.textoncurve->id, NodeType::GEOMETRY);
         add_relation(textoncurve_geom_key, obdata_geom_eval_key, "Text on Curve Geometry");
-        ComponentKey textoncurve_key(&cu->textoncurve->id, NodeType::TRANSFORM);
+        ComponentKey textoncurve_key(&cu.textoncurve->id, NodeType::TRANSFORM);
         add_relation(textoncurve_key, obdata_geom_eval_key, "Text on Curve Transform");
-        build_object(cu->textoncurve);
+        build_object(cu.textoncurve);
       }
       /* Special relation to ensure active spline index gets properly updated.
        *
@@ -2816,7 +2811,7 @@ void DepsgraphRelationBuilder::build_object_data_geometry_datablock(ID *obdata)
       break;
     case ID_GD_LEGACY: /* Grease Pencil */
     {
-      bGPdata *gpd = id_cast<bGPdata *>(obdata);
+      const bGPdata &gpd = *id_cast<bGPdata *>(obdata);
 
       /* Geometry cache needs to be recalculated on frame change
        * (e.g. to fix crashes after scrubbing the timeline when
@@ -2829,8 +2824,8 @@ void DepsgraphRelationBuilder::build_object_data_geometry_datablock(ID *obdata)
       /* Geometry cache also needs to be recalculated when Material
        * settings change (e.g. when fill.opacity changes on/off,
        * we need to rebuild the bGPDstroke->triangles caches). */
-      for (int i = 0; i < gpd->totcol; i++) {
-        Material *ma = gpd->mat[i];
+      for (int i = 0; i < gpd.totcol; i++) {
+        const Material *ma = gpd.mat[i];
         if ((ma != nullptr) && (ma->gp_style != nullptr)) {
           OperationKey material_key(&ma->id, NodeType::SHADING, OperationCode::MATERIAL_UPDATE);
           add_relation(material_key, geometry_key, "Material -> GP Data");
@@ -2838,9 +2833,9 @@ void DepsgraphRelationBuilder::build_object_data_geometry_datablock(ID *obdata)
       }
 
       /* Layer parenting need react to the parent object transformation. */
-      for (bGPDlayer &gpl : gpd->layers) {
+      for (const bGPDlayer &gpl : gpd.layers) {
         if (gpl.parent != nullptr) {
-          ComponentKey gpd_geom_key(&gpd->id, NodeType::GEOMETRY);
+          ComponentKey gpd_geom_key(&gpd.id, NodeType::GEOMETRY);
 
           if (gpl.partype == PARBONE) {
             ComponentKey bone_key(&gpl.parent->id, NodeType::BONE, gpl.parsubstr);
@@ -2859,14 +2854,14 @@ void DepsgraphRelationBuilder::build_object_data_geometry_datablock(ID *obdata)
       break;
     }
     case ID_CV: {
-      Curves *curves_id = reinterpret_cast<Curves *>(obdata);
-      if (curves_id->surface != nullptr) {
-        build_object(curves_id->surface);
+      Curves &curves_id = *reinterpret_cast<Curves *>(obdata);
+      if (curves_id.surface != nullptr) {
+        build_object(curves_id.surface);
 
-        ComponentKey surface_geometry_key(&curves_id->surface->id, NodeType::GEOMETRY);
+        ComponentKey surface_geometry_key(&curves_id.surface->id, NodeType::GEOMETRY);
         add_relation(surface_geometry_key, obdata_geom_eval_key, "Curves Object Surface");
 
-        ComponentKey surface_transform_key(&curves_id->surface->id, NodeType::TRANSFORM);
+        ComponentKey surface_transform_key(&curves_id.surface->id, NodeType::TRANSFORM);
         add_relation(surface_transform_key, obdata_geom_eval_key, "Curves Object Surface");
       }
       break;
@@ -2874,8 +2869,8 @@ void DepsgraphRelationBuilder::build_object_data_geometry_datablock(ID *obdata)
     case ID_PT:
       break;
     case ID_VO: {
-      Volume *volume = id_cast<Volume *>(obdata);
-      if (volume->is_sequence) {
+      const Volume &volume = *id_cast<Volume *>(obdata);
+      if (volume.is_sequence) {
         TimeSourceKey time_key;
         ComponentKey geometry_key(obdata, NodeType::GEOMETRY);
         add_relation(time_key, geometry_key, "Volume sequence time");
@@ -2883,7 +2878,7 @@ void DepsgraphRelationBuilder::build_object_data_geometry_datablock(ID *obdata)
       break;
     }
     case ID_GP: {
-      GreasePencil &grease_pencil = *reinterpret_cast<GreasePencil *>(obdata);
+      const GreasePencil &grease_pencil = *reinterpret_cast<GreasePencil *>(obdata);
 
       /* Update geometry when time is changed. */
       TimeSourceKey time_key;
@@ -2892,7 +2887,7 @@ void DepsgraphRelationBuilder::build_object_data_geometry_datablock(ID *obdata)
 
       /* Add relations for layer parents. */
       for (const bke::greasepencil::Layer *layer : grease_pencil.layers()) {
-        Object *parent = layer->parent;
+        const Object *parent = layer->parent;
         if (parent == nullptr) {
           continue;
         }
@@ -2918,29 +2913,29 @@ void DepsgraphRelationBuilder::build_object_data_geometry_datablock(ID *obdata)
 }
 
 /* Empties can have geometry nodes modifiers which require specific relations to work correctly. */
-void DepsgraphRelationBuilder::build_object_data_empty(Object *object)
+void DepsgraphRelationBuilder::build_object_data_empty(const Object &object)
 {
-  OperationKey obdata_ubereval_key(&object->id, NodeType::GEOMETRY, OperationCode::GEOMETRY_EVAL);
+  OperationKey obdata_ubereval_key(&object.id, NodeType::GEOMETRY, OperationCode::GEOMETRY_EVAL);
   /* Special case: modifiers evaluation queries scene for various things like
    * data mask to be used. We add relation here to ensure object is never
    * evaluated prior to Scene's evaluated copy is ready. */
   ComponentKey scene_key(&scene_->id, NodeType::SCENE);
   add_relation(scene_key, obdata_ubereval_key, "Copy-on-Eval Relation", RELATION_FLAG_NO_FLUSH);
   /* Relation to the instance, so that instancer can use geometry of this object. */
-  add_relation(ComponentKey(&object->id, NodeType::GEOMETRY),
-               OperationKey(&object->id, NodeType::INSTANCING, OperationCode::INSTANCE_GEOMETRY),
+  add_relation(ComponentKey(&object.id, NodeType::GEOMETRY),
+               OperationKey(&object.id, NodeType::INSTANCING, OperationCode::INSTANCE_GEOMETRY),
                "Transform -> Instance Geometry");
   /* Synchronization back to original object. This is needed for the modifier errors to be copied
    * back for example. */
-  ComponentKey final_geometry_key(&object->id, NodeType::GEOMETRY);
+  ComponentKey final_geometry_key(&object.id, NodeType::GEOMETRY);
   OperationKey synchronize_key(
-      &object->id, NodeType::SYNCHRONIZATION, OperationCode::SYNCHRONIZE_TO_ORIGINAL);
+      &object.id, NodeType::SYNCHRONIZATION, OperationCode::SYNCHRONIZE_TO_ORIGINAL);
   add_relation(final_geometry_key, synchronize_key, "Synchronize to Original");
 
   /* If the empty is an instanced collection, the geometry of the empty depends on the geometry of
    * the collection (and hence all the geometry of all contained objects).*/
-  if (object->instance_collection) {
-    ComponentKey collection_geometry_key(&object->instance_collection->id, NodeType::GEOMETRY);
+  if (object.instance_collection) {
+    ComponentKey collection_geometry_key(&object.instance_collection->id, NodeType::GEOMETRY);
     add_relation(
         collection_geometry_key, final_geometry_key, "Collection Geometry -> Empty Geometry");
   }
@@ -2956,18 +2951,18 @@ void DepsgraphRelationBuilder::build_armature(bArmature *armature)
 
   build_idproperties(armature->id.properties);
   build_idproperties(armature->id.system_properties);
-  build_animdata(&armature->id);
+  build_animdata(armature->id);
   build_parameters(&armature->id);
-  build_armature_bones(&armature->bonebase);
+  build_armature_bones(armature->bonebase);
   build_armature_bone_collections(armature->collections_span());
 }
 
-void DepsgraphRelationBuilder::build_armature_bones(ListBaseT<Bone> *bones)
+void DepsgraphRelationBuilder::build_armature_bones(ListBaseT<Bone> &bones)
 {
-  for (Bone &bone : *bones) {
+  for (Bone &bone : bones) {
     build_idproperties(bone.prop);
     build_idproperties(bone.system_properties);
-    build_armature_bones(&bone.childbase);
+    build_armature_bones(bone.childbase);
   }
 }
 
@@ -2989,7 +2984,7 @@ void DepsgraphRelationBuilder::build_camera(Camera *camera)
 
   build_idproperties(camera->id.properties);
   build_idproperties(camera->id.system_properties);
-  build_animdata(&camera->id);
+  build_animdata(camera->id);
   build_parameters(&camera->id);
   if (camera->dof.focus_object != nullptr) {
     build_object(camera->dof.focus_object);
@@ -2997,7 +2992,7 @@ void DepsgraphRelationBuilder::build_camera(Camera *camera)
     ComponentKey dof_ob_key(&camera->dof.focus_object->id, NodeType::TRANSFORM);
     add_relation(dof_ob_key, camera_parameters_key, "Camera DOF");
     if (camera->dof.focus_object->type == OB_ARMATURE && camera->dof.focus_subtarget[0]) {
-      OperationKey target_key(&camera->dof.focus_object->id,
+      OperationKey target_key(camera->dof.focus_object->id,
                               NodeType::BONE,
                               camera->dof.focus_subtarget,
                               OperationCode::BONE_DONE);
@@ -3017,7 +3012,7 @@ void DepsgraphRelationBuilder::build_light(Light *lamp)
 
   build_idproperties(lamp->id.properties);
   build_idproperties(lamp->id.system_properties);
-  build_animdata(&lamp->id);
+  build_animdata(lamp->id);
   build_parameters(&lamp->id);
 
   ComponentKey lamp_parameters_key(&lamp->id, NodeType::PARAMETERS);
@@ -3036,64 +3031,64 @@ void DepsgraphRelationBuilder::build_light(Light *lamp)
   }
 }
 
-void DepsgraphRelationBuilder::build_nodetree_socket(bNodeSocket *socket)
+void DepsgraphRelationBuilder::build_nodetree_socket(bNodeSocket &socket)
 {
-  build_idproperties(socket->prop);
+  build_idproperties(socket.prop);
 
-  if (socket->type == SOCK_OBJECT) {
-    Object *object = (static_cast<bNodeSocketValueObject *>(socket->default_value))->value;
+  if (socket.type == SOCK_OBJECT) {
+    Object *object = (static_cast<bNodeSocketValueObject *>(socket.default_value))->value;
     if (object != nullptr) {
       build_object(object);
     }
   }
-  else if (socket->type == SOCK_IMAGE) {
-    Image *image = (static_cast<bNodeSocketValueImage *>(socket->default_value))->value;
+  else if (socket.type == SOCK_IMAGE) {
+    Image *image = (static_cast<bNodeSocketValueImage *>(socket.default_value))->value;
     if (image != nullptr) {
       build_image(image);
     }
   }
-  else if (socket->type == SOCK_COLLECTION) {
+  else if (socket.type == SOCK_COLLECTION) {
     Collection *collection =
-        (static_cast<bNodeSocketValueCollection *>(socket->default_value))->value;
+        (static_cast<bNodeSocketValueCollection *>(socket.default_value))->value;
     if (collection != nullptr) {
       build_collection(nullptr, collection);
     }
   }
-  else if (socket->type == SOCK_TEXTURE) {
-    Tex *texture = (static_cast<bNodeSocketValueTexture *>(socket->default_value))->value;
+  else if (socket.type == SOCK_TEXTURE) {
+    Tex *texture = (static_cast<bNodeSocketValueTexture *>(socket.default_value))->value;
     if (texture != nullptr) {
       build_texture(texture);
     }
   }
-  else if (socket->type == SOCK_MATERIAL) {
-    Material *material = (static_cast<bNodeSocketValueMaterial *>(socket->default_value))->value;
+  else if (socket.type == SOCK_MATERIAL) {
+    Material *material = (static_cast<bNodeSocketValueMaterial *>(socket.default_value))->value;
     if (material != nullptr) {
       build_material(material);
     }
   }
-  else if (socket->type == SOCK_FONT) {
-    VFont *font = (static_cast<bNodeSocketValueFont *>(socket->default_value))->value;
+  else if (socket.type == SOCK_FONT) {
+    VFont *font = (static_cast<bNodeSocketValueFont *>(socket.default_value))->value;
     if (font != nullptr) {
       build_vfont(font);
     }
   }
-  else if (socket->type == SOCK_SCENE) {
-    Scene *scene = (static_cast<bNodeSocketValueScene *>(socket->default_value))->value;
+  else if (socket.type == SOCK_SCENE) {
+    Scene *scene = (static_cast<bNodeSocketValueScene *>(socket.default_value))->value;
     if (scene != nullptr) {
       build_scene_parameters(scene);
     }
   }
-  else if (socket->type == SOCK_TEXT_ID) {
+  else if (socket.type == SOCK_TEXT_ID) {
     /* Text data-blocks don't use the depsgraph. */
   }
-  else if (socket->type == SOCK_MASK) {
-    Mask *mask = (static_cast<bNodeSocketValueMask *>(socket->default_value))->value;
+  else if (socket.type == SOCK_MASK) {
+    Mask *mask = (static_cast<bNodeSocketValueMask *>(socket.default_value))->value;
     if (mask != nullptr) {
       build_mask(mask);
     }
   }
-  else if (socket->type == SOCK_SOUND) {
-    bSound *sound = (static_cast<bNodeSocketValueSound *>(socket->default_value))->value;
+  else if (socket.type == SOCK_SOUND) {
+    bSound *sound = (static_cast<bNodeSocketValueSound *>(socket.default_value))->value;
     if (sound != nullptr) {
       build_sound(sound);
     }
@@ -3113,7 +3108,7 @@ void DepsgraphRelationBuilder::build_nodetree(bNodeTree *ntree)
 
   build_idproperties(ntree->id.properties);
   build_idproperties(ntree->id.system_properties);
-  build_animdata(&ntree->id);
+  build_animdata(ntree->id);
   build_parameters(&ntree->id);
   OperationKey ntree_output_key(&ntree->id, NodeType::NTREE_OUTPUT, OperationCode::NTREE_OUTPUT);
   OperationKey ntree_geo_preprocess_key(
@@ -3130,15 +3125,15 @@ void DepsgraphRelationBuilder::build_nodetree(bNodeTree *ntree)
   for (bNode *bnode : ntree->all_nodes()) {
     build_idproperties(bnode->prop);
     for (bNodeSocket &socket : bnode->inputs) {
-      build_nodetree_socket(&socket);
+      build_nodetree_socket(socket);
     }
     for (bNodeSocket &socket : bnode->outputs) {
-      build_nodetree_socket(&socket);
+      build_nodetree_socket(socket);
     }
 
     if (ntree->type == NTREE_SHADER && bnode->is_type("ShaderNodeAttribute"_ustr)) {
-      NodeShaderAttribute *attr = static_cast<NodeShaderAttribute *>(bnode->storage);
-      if (attr->type == SHD_ATTRIBUTE_VIEW_LAYER && STREQ(attr->name, "frame_current")) {
+      const NodeShaderAttribute &attr = *static_cast<NodeShaderAttribute *>(bnode->storage);
+      if (attr.type == SHD_ATTRIBUTE_VIEW_LAYER && STREQ(attr.name, "frame_current")) {
         TimeSourceKey time_src_key;
         add_relation(time_src_key, ntree_output_key, "TimeSrc -> Node");
       }
@@ -3168,20 +3163,20 @@ void DepsgraphRelationBuilder::build_nodetree(bNodeTree *ntree)
       build_object(id_cast<Object *>(id));
       ComponentKey object_transform_key(id, NodeType::TRANSFORM);
       add_relation(object_transform_key, ntree_output_key, "Object Transform -> Node");
-      if (object_have_geometry_component(reinterpret_cast<Object *>(id))) {
+      if (object_have_geometry_component(*reinterpret_cast<Object *>(id))) {
         ComponentKey object_geometry_key(id, NodeType::GEOMETRY);
         add_relation(object_geometry_key, ntree_output_key, "Object Geometry -> Node");
       }
     }
     else if (id_type == ID_SCE) {
-      Scene *node_scene = id_cast<Scene *>(id);
-      build_scene_parameters(node_scene);
+      Scene &node_scene = *id_cast<Scene *>(id);
+      build_scene_parameters(&node_scene);
       /* Camera is used by defocus node.
        *
        * On the one hand it's annoying to always pull it in, but on another hand it's also annoying
        * to have hardcoded node-type exception here. */
-      if (node_scene->camera != nullptr) {
-        build_object(node_scene->camera);
+      if (node_scene.camera != nullptr) {
+        build_object(node_scene.camera);
       }
     }
     else if (id_type == ID_TXT) {
@@ -3212,15 +3207,15 @@ void DepsgraphRelationBuilder::build_nodetree(bNodeTree *ntree)
       build_collection(nullptr, reinterpret_cast<Collection *>(id));
     }
     else if (bnode->is_group()) {
-      bNodeTree *group_ntree = id_cast<bNodeTree *>(id);
-      build_nodetree(group_ntree);
-      ComponentKey group_output_key(&group_ntree->id, NodeType::NTREE_OUTPUT);
+      bNodeTree &group_ntree = *id_cast<bNodeTree *>(id);
+      build_nodetree(&group_ntree);
+      ComponentKey group_output_key(&group_ntree.id, NodeType::NTREE_OUTPUT);
       /* This relation is not necessary in all cases (e.g. when the group node is not connected to
        * the output). Currently, we lack the infrastructure to check for these cases efficiently.
        * That can be added later. */
       add_relation(group_output_key, ntree_output_key, "Group Node");
-      if (group_ntree->type == NTREE_GEOMETRY) {
-        OperationKey group_preprocess_key(&group_ntree->id,
+      if (group_ntree.type == NTREE_GEOMETRY) {
+        OperationKey group_preprocess_key(&group_ntree.id,
                                           NodeType::NTREE_GEOMETRY_PREPROCESS,
                                           OperationCode::NTREE_GEOMETRY_PREPROCESS);
         add_relation(group_preprocess_key, ntree_geo_preprocess_key, "Group Node Preprocess");
@@ -3251,7 +3246,7 @@ void DepsgraphRelationBuilder::build_nodetree(bNodeTree *ntree)
 }
 
 /* Recursively build graph for material */
-void DepsgraphRelationBuilder::build_material(Material *material, ID *owner)
+void DepsgraphRelationBuilder::build_material(Material *material, const ID *owner)
 {
   if (owner) {
     ComponentKey material_key(&material->id, NodeType::SHADING);
@@ -3268,7 +3263,7 @@ void DepsgraphRelationBuilder::build_material(Material *material, ID *owner)
   build_idproperties(material->id.properties);
   build_idproperties(material->id.system_properties);
   /* animation */
-  build_animdata(&material->id);
+  build_animdata(material->id);
   build_parameters(&material->id);
 
   /* Animated / driven parameters (without nodetree). */
@@ -3286,7 +3281,9 @@ void DepsgraphRelationBuilder::build_material(Material *material, ID *owner)
   }
 }
 
-void DepsgraphRelationBuilder::build_materials(ID *owner, Material **materials, int num_materials)
+void DepsgraphRelationBuilder::build_materials(const ID *owner,
+                                               Material **materials,
+                                               int num_materials)
 {
   for (int i = 0; i < num_materials; i++) {
     if (materials[i] == nullptr) {
@@ -3309,7 +3306,7 @@ void DepsgraphRelationBuilder::build_texture(Tex *texture)
   ComponentKey texture_key(&texture->id, NodeType::GENERIC_DATABLOCK);
   build_idproperties(texture->id.properties);
   build_idproperties(texture->id.system_properties);
-  build_animdata(&texture->id);
+  build_animdata(texture->id);
   build_parameters(&texture->id);
 
   /* texture's nodetree */
@@ -3366,7 +3363,7 @@ void DepsgraphRelationBuilder::build_cachefile(CacheFile *cache_file)
   build_idproperties(cache_file->id.properties);
   build_idproperties(cache_file->id.system_properties);
   /* Animation. */
-  build_animdata(&cache_file->id);
+  build_animdata(cache_file->id);
   build_parameters(&cache_file->id);
   if (check_id_has_anim_component(&cache_file->id)) {
     ComponentKey animation_key(&cache_file->id, NodeType::ANIMATION);
@@ -3396,27 +3393,27 @@ void DepsgraphRelationBuilder::build_mask(Mask *mask)
 
   const BuilderStack::ScopedEntry stack_entry = stack_.trace(mask->id);
 
-  ID *mask_id = &mask->id;
-  build_idproperties(mask_id->properties);
-  build_idproperties(mask_id->system_properties);
+  ID &mask_id = mask->id;
+  build_idproperties(mask_id.properties);
+  build_idproperties(mask_id.system_properties);
   /* F-Curve animation. */
   build_animdata(mask_id);
-  build_parameters(mask_id);
+  build_parameters(&mask_id);
   /* Own mask animation. */
-  OperationKey mask_animation_key(mask_id, NodeType::ANIMATION, OperationCode::MASK_ANIMATION);
+  OperationKey mask_animation_key(&mask_id, NodeType::ANIMATION, OperationCode::MASK_ANIMATION);
   if (BKE_mask_is_animated(*mask)) {
     TimeSourceKey time_src_key;
     add_relation(time_src_key, mask_animation_key, "TimeSrc -> Mask Animation");
   }
   /* Final mask evaluation. */
-  OperationKey mask_eval_key(mask_id, NodeType::PARAMETERS, OperationCode::MASK_EVAL);
+  OperationKey mask_eval_key(&mask_id, NodeType::PARAMETERS, OperationCode::MASK_EVAL);
   add_relation(mask_animation_key, mask_eval_key, "Mask Animation -> Mask Eval");
   /* Build parents. */
   for (MaskLayer &mask_layer : mask->masklayers) {
     for (MaskSpline &spline : mask_layer.splines) {
       for (int i = 0; i < spline.tot_point; i++) {
-        MaskSplinePoint *point = &spline.points[i];
-        MaskParent *parent = &point->parent;
+        MaskSplinePoint &point = spline.points[i];
+        MaskParent *parent = &point.parent;
         if (parent == nullptr || parent->id == nullptr) {
           continue;
         }
@@ -3439,10 +3436,10 @@ void DepsgraphRelationBuilder::build_freestyle_linestyle(FreestyleLineStyle *lin
 
   const BuilderStack::ScopedEntry stack_entry = stack_.trace(linestyle->id);
 
-  ID *linestyle_id = &linestyle->id;
-  build_parameters(linestyle_id);
-  build_idproperties(linestyle_id->properties);
-  build_idproperties(linestyle_id->system_properties);
+  ID &linestyle_id = linestyle->id;
+  build_parameters(&linestyle_id);
+  build_idproperties(linestyle_id.properties);
+  build_idproperties(linestyle_id.system_properties);
   build_animdata(linestyle_id);
   build_nodetree(linestyle->nodetree);
 }
@@ -3458,7 +3455,7 @@ void DepsgraphRelationBuilder::build_movieclip(MovieClip *clip)
   /* Animation. */
   build_idproperties(clip->id.properties);
   build_idproperties(clip->id.system_properties);
-  build_animdata(&clip->id);
+  build_animdata(clip->id);
   build_parameters(&clip->id);
 }
 
@@ -3472,7 +3469,7 @@ void DepsgraphRelationBuilder::build_lightprobe(LightProbe *probe)
 
   build_idproperties(probe->id.properties);
   build_idproperties(probe->id.system_properties);
-  build_animdata(&probe->id);
+  build_animdata(probe->id);
   build_parameters(&probe->id);
 }
 
@@ -3486,7 +3483,7 @@ void DepsgraphRelationBuilder::build_speaker(Speaker *speaker)
 
   build_idproperties(speaker->id.properties);
   build_idproperties(speaker->id.system_properties);
-  build_animdata(&speaker->id);
+  build_animdata(speaker->id);
   build_parameters(&speaker->id);
   if (speaker->sound != nullptr) {
     build_sound(speaker->sound);
@@ -3506,7 +3503,7 @@ void DepsgraphRelationBuilder::build_sound(bSound *sound)
 
   build_idproperties(sound->id.properties);
   build_idproperties(sound->id.system_properties);
-  build_animdata(&sound->id);
+  build_animdata(sound->id);
   build_parameters(&sound->id);
 
   const ComponentKey parameters_key(&sound->id, NodeType::PARAMETERS);
@@ -3524,56 +3521,57 @@ struct Seq_build_prop_cb_data {
 
 static bool strip_build_prop_cb(Strip *strip, void *user_data)
 {
-  Seq_build_prop_cb_data *cd = static_cast<Seq_build_prop_cb_data *>(user_data);
+  Seq_build_prop_cb_data &cd = *static_cast<Seq_build_prop_cb_data *>(user_data);
 
-  cd->builder->build_idproperties(strip->prop);
-  cd->builder->build_idproperties(strip->system_properties);
+  cd.builder->build_idproperties(strip->prop);
+  cd.builder->build_idproperties(strip->system_properties);
   if (strip->sound != nullptr) {
-    cd->builder->build_sound(strip->sound);
+    cd.builder->build_sound(strip->sound);
     ComponentKey sound_key(&strip->sound->id, NodeType::AUDIO);
-    cd->builder->add_relation(sound_key, cd->sequencer_key, "Sound -> Sequencer");
-    cd->has_audio_strips = true;
+    cd.builder->add_relation(sound_key, cd.sequencer_key, "Sound -> Sequencer");
+    cd.has_audio_strips = true;
   }
   if (strip->scene != nullptr) {
-    cd->builder->build_scene_parameters(strip->scene);
+    cd.builder->build_scene_parameters(strip->scene);
     /* This is to support 3D audio. */
-    cd->has_audio_strips = true;
+    cd.has_audio_strips = true;
   }
   if (strip->type == STRIP_TYPE_SCENE && strip->scene != nullptr) {
     BLI_assert(strip->scene_view_layer_name != nullptr);
     const bool use_child_sequencer = (strip->flag & SEQ_SCENE_STRIPS) &&
                                      strip->scene->ed != nullptr;
     if (use_child_sequencer) {
-      cd->builder->build_animdata(&strip->scene->id);
-      cd->builder->build_scene_sequencer(strip->scene);
+      cd.builder->build_animdata(strip->scene->id);
+      cd.builder->build_scene_sequencer(strip->scene);
       ComponentKey sequence_scene_audio_key(&strip->scene->id, NodeType::AUDIO);
-      cd->builder->add_relation(
-          sequence_scene_audio_key, cd->sequencer_key, "Sequence Scene Audio -> Sequencer");
+      cd.builder->add_relation(
+          sequence_scene_audio_key, cd.sequencer_key, "Sequence Scene Audio -> Sequencer");
       ComponentKey sequence_scene_key(&strip->scene->id, NodeType::SEQUENCER);
-      cd->builder->add_relation(
-          sequence_scene_key, cd->sequencer_key, "Sequence Scene -> Sequencer");
+      cd.builder->add_relation(
+          sequence_scene_key, cd.sequencer_key, "Sequence Scene -> Sequencer");
       OperationKey scene_cache_key(
-          &cd->scene->id, NodeType::CACHE, OperationCode::AUDIO_CACHE_INVALIDATE);
+          &cd.scene->id, NodeType::CACHE, OperationCode::AUDIO_CACHE_INVALIDATE);
       OperationKey strip_scene_cache_key(
           &strip->scene->id, NodeType::CACHE, OperationCode::AUDIO_CACHE_INVALIDATE);
-      cd->builder->add_relation(strip_scene_cache_key,
-                                scene_cache_key,
-                                "Sequence Scene Audio Cache",
-                                RELATION_FLAG_FLUSH_USER_EDIT_ONLY | RELATION_CHECK_BEFORE_ADD);
+      cd.builder->add_relation(strip_scene_cache_key,
+                               scene_cache_key,
+                               "Sequence Scene Audio Cache",
+                               RELATION_FLAG_FLUSH_USER_EDIT_ONLY | RELATION_CHECK_BEFORE_ADD);
     }
-    ViewLayer *strip_view_layer = BKE_view_layer_find(strip->scene, strip->scene_view_layer_name);
+    ViewLayer *strip_view_layer = BKE_view_layer_find(*strip->scene, strip->scene_view_layer_name);
     if (strip_view_layer == nullptr) {
-      strip_view_layer = BKE_view_layer_default_render(strip->scene);
+      strip_view_layer = BKE_view_layer_default_render(*strip->scene);
     }
-    cd->builder->build_scene_speakers(strip->scene, strip_view_layer);
+    cd.builder->build_scene_speakers(strip->scene, strip_view_layer);
   }
   if (strip->type == STRIP_TYPE_COMPOSITOR && strip->effectdata) {
-    const CompositorEffectVars *comp_data = static_cast<CompositorEffectVars *>(strip->effectdata);
-    if (comp_data->node_group) {
-      cd->builder->build_nodetree(comp_data->node_group);
+    const CompositorEffectVars &comp_data = *static_cast<CompositorEffectVars *>(
+        strip->effectdata);
+    if (comp_data.node_group) {
+      cd.builder->build_nodetree(comp_data.node_group);
       OperationKey node_tree_key(
-          &comp_data->node_group->id, NodeType::NTREE_OUTPUT, OperationCode::NTREE_OUTPUT);
-      cd->builder->add_relation(node_tree_key, cd->sequencer_key, "Effect's Node Group");
+          &comp_data.node_group->id, NodeType::NTREE_OUTPUT, OperationCode::NTREE_OUTPUT);
+      cd.builder->add_relation(node_tree_key, cd.sequencer_key, "Effect's Node Group");
     }
   }
   for (StripModifierData &modifier : strip->modifiers) {
@@ -3581,15 +3579,15 @@ static bool strip_build_prop_cb(Strip *strip, void *user_data)
       continue;
     }
 
-    const SequencerCompositorModifierData *modifier_data =
-        reinterpret_cast<SequencerCompositorModifierData *>(&modifier);
-    if (!modifier_data->node_group) {
+    const SequencerCompositorModifierData &modifier_data =
+        reinterpret_cast<SequencerCompositorModifierData &>(modifier);
+    if (!modifier_data.node_group) {
       continue;
     }
-    cd->builder->build_nodetree(modifier_data->node_group);
+    cd.builder->build_nodetree(modifier_data.node_group);
     OperationKey node_tree_key(
-        &modifier_data->node_group->id, NodeType::NTREE_OUTPUT, OperationCode::NTREE_OUTPUT);
-    cd->builder->add_relation(node_tree_key, cd->sequencer_key, "Modifier's Node Group");
+        &modifier_data.node_group->id, NodeType::NTREE_OUTPUT, OperationCode::NTREE_OUTPUT);
+    cd.builder->add_relation(node_tree_key, cd.sequencer_key, "Modifier's Node Group");
   }
   /* TODO(sergey): Movie clip, camera, mask. */
   return true;
@@ -3606,14 +3604,14 @@ void DepsgraphRelationBuilder::build_scene_sequencer(Scene *scene)
 
   /* TODO(sergey): Trace as a scene sequencer. */
 
-  build_scene_audio(scene);
+  build_scene_audio(*scene);
   ComponentKey scene_audio_key(&scene->id, NodeType::AUDIO);
   /* Make sure dependencies from sequences data goes to the sequencer evaluation. */
   ComponentKey sequencer_key(&scene->id, NodeType::SEQUENCER);
 
   Seq_build_prop_cb_data cb_data = {this, scene, sequencer_key, false};
 
-  seq::foreach_strip(&scene->ed->seqbase, strip_build_prop_cb, &cb_data);
+  seq::foreach_strip(scene->ed->seqbase, strip_build_prop_cb, &cb_data);
   if (cb_data.has_audio_strips) {
     add_relation(sequencer_key, scene_audio_key, "Sequencer -> Audio");
   }
@@ -3624,26 +3622,26 @@ void DepsgraphRelationBuilder::build_scene_sequencer(Scene *scene)
                RELATION_FLAG_FLUSH_USER_EDIT_ONLY);
 }
 
-void DepsgraphRelationBuilder::build_scene_audio(Scene *scene)
+void DepsgraphRelationBuilder::build_scene_audio(const Scene &scene)
 {
-  OperationKey scene_audio_entry_key(&scene->id, NodeType::AUDIO, OperationCode::AUDIO_ENTRY);
-  OperationKey scene_audio_volume_key(&scene->id, NodeType::AUDIO, OperationCode::AUDIO_VOLUME);
-  OperationKey scene_sound_eval_key(&scene->id, NodeType::AUDIO, OperationCode::SOUND_EVAL);
+  OperationKey scene_audio_entry_key(&scene.id, NodeType::AUDIO, OperationCode::AUDIO_ENTRY);
+  OperationKey scene_audio_volume_key(&scene.id, NodeType::AUDIO, OperationCode::AUDIO_VOLUME);
+  OperationKey scene_sound_eval_key(&scene.id, NodeType::AUDIO, OperationCode::SOUND_EVAL);
   add_relation(scene_audio_entry_key, scene_audio_volume_key, "Audio Entry -> Volume");
   add_relation(scene_audio_volume_key, scene_sound_eval_key, "Audio Volume -> Sound");
-  OperationKey scene_cache_key(&scene->id, NodeType::CACHE, OperationCode::AUDIO_CACHE_INVALIDATE);
+  OperationKey scene_cache_key(&scene.id, NodeType::CACHE, OperationCode::AUDIO_CACHE_INVALIDATE);
   add_relation(scene_audio_volume_key,
                scene_cache_key,
                "Audio Volume -> Audio Cache",
                RELATION_FLAG_FLUSH_USER_EDIT_ONLY | RELATION_CHECK_BEFORE_ADD);
 }
 
-void DepsgraphRelationBuilder::build_scene_speakers(Scene *scene, ViewLayer *view_layer)
+void DepsgraphRelationBuilder::build_scene_speakers(const Scene *scene, ViewLayer *view_layer)
 {
   BKE_view_layer_synced_ensure(*bmain_, scene, view_layer);
   for (Base &base : *BKE_view_layer_object_bases_get(view_layer)) {
-    Object *object = base.object;
-    if (object->type != OB_SPEAKER || !need_pull_base_into_graph(&base)) {
+    const Object &object = *base.object;
+    if (object.type != OB_SPEAKER || !need_pull_base_into_graph(base)) {
       continue;
     }
     build_object(base.object);
@@ -3666,8 +3664,8 @@ void DepsgraphRelationBuilder::build_scene_audio_cache_invalidation_relations()
     visited_operations.add_new(cache_operation);
 
     while (!operations_to_visit.is_empty()) {
-      OperationNode *operation = operations_to_visit.pop_last();
-      for (Relation *relation : operation->inlinks) {
+      const OperationNode &operation = *operations_to_visit.pop_last();
+      for (Relation *relation : operation.inlinks) {
         if (relation->from->type != NodeType::OPERATION) {
           continue;
         }
@@ -3730,7 +3728,7 @@ void DepsgraphRelationBuilder::build_vfont(VFont *vfont)
 void DepsgraphRelationBuilder::build_copy_on_write_relations()
 {
   for (IDNode *id_node : graph_->id_nodes) {
-    build_copy_on_write_relations(id_node);
+    build_copy_on_write_relations(*id_node);
   }
 }
 
@@ -3740,7 +3738,9 @@ void DepsgraphRelationBuilder::build_copy_on_write_relations()
  *
  * This is similar to what happens in ntree_hack_remap_pointers().
  */
-void DepsgraphRelationBuilder::build_nested_datablock(ID *owner, ID *id, bool flush_cow_changes)
+void DepsgraphRelationBuilder::build_nested_datablock(const ID *owner,
+                                                      const ID *id,
+                                                      bool flush_cow_changes)
 {
   int relation_flag = 0;
   if (!flush_cow_changes) {
@@ -3751,7 +3751,7 @@ void DepsgraphRelationBuilder::build_nested_datablock(ID *owner, ID *id, bool fl
   add_relation(id_copy_on_write_key, owner_copy_on_write_key, "Eval Order", relation_flag);
 }
 
-void DepsgraphRelationBuilder::build_nested_nodetree(ID *owner, bNodeTree *ntree)
+void DepsgraphRelationBuilder::build_nested_nodetree(const ID *owner, const bNodeTree *ntree)
 {
   if (ntree == nullptr) {
     return;
@@ -3762,7 +3762,7 @@ void DepsgraphRelationBuilder::build_nested_nodetree(ID *owner, bNodeTree *ntree
   build_nested_datablock(owner, &ntree->id, false);
 }
 
-void DepsgraphRelationBuilder::build_nested_shapekey(ID *owner, Key *key)
+void DepsgraphRelationBuilder::build_nested_shapekey(const ID *owner, const Key *key)
 {
   if (key == nullptr) {
     return;
@@ -3770,9 +3770,9 @@ void DepsgraphRelationBuilder::build_nested_shapekey(ID *owner, Key *key)
   build_nested_datablock(owner, &key->id, true);
 }
 
-void DepsgraphRelationBuilder::build_copy_on_write_relations(IDNode *id_node)
+void DepsgraphRelationBuilder::build_copy_on_write_relations(IDNode &id_node)
 {
-  ID *id_orig = id_node->id_orig;
+  ID *id_orig = id_node.id_orig;
 
   const ID_Type id_type = id_orig->id_type();
 
@@ -3785,10 +3785,10 @@ void DepsgraphRelationBuilder::build_copy_on_write_relations(IDNode *id_node)
   // add_relation(time_source_key, copy_on_write_key, "Fluxgate capacitor hack");
   /* Resat of code is using rather low level trickery, so need to get some
    * explicit pointers. */
-  Node *node_cow = find_node(copy_on_write_key);
-  OperationNode *op_cow = node_cow->get_exit_operation();
+  Node &node_cow = *find_node(copy_on_write_key);
+  OperationNode *op_cow = node_cow.get_exit_operation();
   /* Plug any other components to this one. */
-  for (ComponentNode *comp_node : id_node->components.values()) {
+  for (ComponentNode *comp_node : id_node.components.values()) {
     if (comp_node->type == NodeType::COPY_ON_EVAL) {
       /* Copy-on-eval component never depends on itself. */
       continue;
@@ -3834,8 +3834,8 @@ void DepsgraphRelationBuilder::build_copy_on_write_relations(IDNode *id_node)
      * copy of ID. */
     OperationNode *op_entry = comp_node->get_entry_operation();
     if (op_entry != nullptr) {
-      Relation *rel = graph_->add_new_relation(op_cow, op_entry, "Copy-on-Eval Dependency");
-      rel->flag |= rel_flag;
+      Relation &rel = *graph_->add_new_relation(op_cow, op_entry, "Copy-on-Eval Dependency");
+      rel.flag |= rel_flag;
     }
     /* All dangling operations should also be executed after copy-on-evaluation. */
     for (OperationNode *op_node : comp_node->operations_map->values()) {
@@ -3843,8 +3843,8 @@ void DepsgraphRelationBuilder::build_copy_on_write_relations(IDNode *id_node)
         continue;
       }
       if (op_node->inlinks.is_empty()) {
-        Relation *rel = graph_->add_new_relation(op_cow, op_node, "Copy-on-Eval Dependency");
-        rel->flag |= rel_flag;
+        Relation &rel = *graph_->add_new_relation(op_cow, op_node, "Copy-on-Eval Dependency");
+        rel.flag |= rel_flag;
       }
       else {
         bool has_same_comp_dependency = false;
@@ -3852,15 +3852,15 @@ void DepsgraphRelationBuilder::build_copy_on_write_relations(IDNode *id_node)
           if (rel_current->from->type != NodeType::OPERATION) {
             continue;
           }
-          OperationNode *op_node_from = static_cast<OperationNode *>(rel_current->from);
-          if (op_node_from->owner == op_node->owner) {
+          const OperationNode &op_node_from = *static_cast<OperationNode *>(rel_current->from);
+          if (op_node_from.owner == op_node->owner) {
             has_same_comp_dependency = true;
             break;
           }
         }
         if (!has_same_comp_dependency) {
-          Relation *rel = graph_->add_new_relation(op_cow, op_node, "Copy-on-Eval Dependency");
-          rel->flag |= rel_flag;
+          Relation &rel = *graph_->add_new_relation(op_cow, op_node, "Copy-on-Eval Dependency");
+          rel.flag |= rel_flag;
         }
       }
     }
@@ -3875,10 +3875,10 @@ void DepsgraphRelationBuilder::build_copy_on_write_relations(IDNode *id_node)
   /* TODO(sergey): This solves crash for now, but causes too many
    * updates potentially. */
   if (id_orig->id_type() == ID_OB) {
-    Object *object = id_cast<Object *>(id_orig);
-    ID *object_data_id = object->data;
+    Object &object = *id_cast<Object *>(id_orig);
+    const ID *object_data_id = object.data;
     if (object_data_id != nullptr) {
-      if (deg_eval_copy_is_needed(object_data_id)) {
+      if (deg_eval_copy_is_needed(*object_data_id)) {
         OperationKey data_copy_on_write_key(
             object_data_id, NodeType::COPY_ON_EVAL, OperationCode::COPY_ON_EVAL);
         add_relation(
@@ -3886,7 +3886,7 @@ void DepsgraphRelationBuilder::build_copy_on_write_relations(IDNode *id_node)
       }
     }
     else {
-      BLI_assert(object->type == OB_EMPTY);
+      BLI_assert(object.type == OB_EMPTY);
     }
   }
 
@@ -3926,7 +3926,7 @@ void DepsgraphRelationBuilder::modifier_walk(void *user_data,
   data->builder->build_id(id);
 }
 
-void DepsgraphRelationBuilder::constraint_walk(bConstraint * /*con*/,
+void DepsgraphRelationBuilder::constraint_walk(const bConstraint & /*con*/,
                                                ID **idpoin,
                                                bool /*is_reference*/,
                                                void *user_data)

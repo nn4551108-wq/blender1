@@ -19,7 +19,7 @@ static CLG_LogRef LOG = {"io.usd"};
 namespace io::usd {
 
 template<typename USDT>
-static void read_face_display_color(Mesh *mesh,
+static void read_face_display_color(const Mesh *mesh,
                                     const pxr::UsdGeomPrimvar &primvar,
                                     const pxr::TfToken &pv_name,
                                     const pxr::UsdTimeCode time)
@@ -95,7 +95,7 @@ static std::optional<bke::AttrDomain> convert_usd_varying_to_blender(const pxr::
   return *value;
 }
 
-void read_generic_mesh_primvar(Mesh *mesh,
+void read_generic_mesh_primvar(const Mesh *mesh,
                                const pxr::UsdGeomPrimvar &primvar,
                                const pxr::UsdTimeCode time,
                                const bool is_left_handed)

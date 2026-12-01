@@ -71,7 +71,7 @@ void texttool_text_clear()
   activeToolText = nullptr;
 }
 
-short texttool_text_is_active(Text *text)
+short texttool_text_is_active(const Text *text)
 {
   return activeToolText == text ? 1 : 0;
 }
@@ -204,9 +204,9 @@ SuggItem *texttool_suggest_selected()
   return suggestions.selected;
 }
 
-int *texttool_suggest_top()
+int &texttool_suggest_top()
 {
-  return &suggestions.top;
+  return suggestions.top;
 }
 
 }  // namespace blender

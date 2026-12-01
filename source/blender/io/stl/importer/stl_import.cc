@@ -132,22 +132,22 @@ void importer_main(Main *bmain,
   }
 
   Mesh *mesh_in_main = BKE_mesh_add(bmain, ob_name);
-  BKE_mesh_nomain_to_mesh(mesh, mesh_in_main, nullptr);
+  BKE_mesh_nomain_to_mesh(*mesh, mesh_in_main, nullptr);
   BKE_view_layer_base_deselect_all(*bmain, scene, view_layer);
-  LayerCollection *lc = BKE_layer_collection_get_active_editable(view_layer);
-  if (!ID_IS_EDITABLE(lc->collection)) {
+  LayerCollection &lc = BKE_layer_collection_get_active_editable(*view_layer);
+  if (!ID_IS_EDITABLE(lc.collection)) {
     BKE_report(import_params.reports,
                RPT_WARNING,
                "Could not find an editable collection in current scene, imported data will not be "
                "instantiated");
   }
-  Object *obj = BKE_object_add_only_object(bmain, OB_MESH, ob_name);
-  obj->data = id_cast<ID *>(mesh_in_main);
-  BKE_collection_object_add(bmain, lc->collection, obj);
+  Object &obj = *BKE_object_add_only_object(bmain, OB_MESH, ob_name);
+  obj.data = id_cast<ID *>(mesh_in_main);
+  BKE_collection_object_add(bmain, lc.collection, &obj);
   BKE_view_layer_synced_ensure(*bmain, scene, view_layer);
-  if (Base *base = BKE_view_layer_base_find(view_layer, obj)) {
+  if (Base *base = BKE_view_layer_base_find(*view_layer, &obj)) {
     /* `base` will be nullptr if the Object could not be instantiated in the current viewlayer. */
-    BKE_view_layer_base_select_and_set_active(view_layer, base);
+    BKE_view_layer_base_select_and_set_active(*view_layer, *base);
   }
 
   float global_scale = import_params.global_scale;
@@ -166,10 +166,10 @@ void importer_main(Main *bmain,
   rescale_m4(obmat4x4, scale_vec);
   BKE_object_apply_mat4(obj, obmat4x4, true, false);
 
-  DEG_id_tag_update(&lc->collection->id, ID_RECALC_SYNC_TO_EVAL);
+  DEG_id_tag_update(&lc.collection->id, ID_RECALC_SYNC_TO_EVAL);
   int flags = ID_RECALC_TRANSFORM | ID_RECALC_GEOMETRY | ID_RECALC_ANIMATION |
               ID_RECALC_BASE_FLAGS;
-  DEG_id_tag_update_ex(bmain, &obj->id, flags);
+  DEG_id_tag_update_ex(bmain, &obj.id, flags);
   DEG_id_tag_update(&scene->id, ID_RECALC_BASE_FLAGS);
   DEG_relations_tag_update(bmain);
 }

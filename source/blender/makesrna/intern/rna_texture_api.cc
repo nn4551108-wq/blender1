@@ -43,14 +43,14 @@ static void texture_evaluate(Tex *tex, const float value[3], float r_color[4])
 
 namespace blender {
 
-void RNA_api_texture(StructRNA *srna)
+void RNA_api_texture(StructRNA &srna)
 {
   FunctionRNA *func;
   PropertyRNA *parm;
 
   func = RNA_def_function(srna, "evaluate", "texture_evaluate");
   RNA_def_function_ui_description(
-      func, "Evaluate the texture at the given coordinate and returns the result");
+      *func, "Evaluate the texture at the given coordinate and returns the result");
 
   parm = RNA_def_float_vector(
       func,
@@ -64,7 +64,7 @@ void RNA_api_texture(StructRNA *srna)
       "",
       -1e4,
       1e4);
-  RNA_def_parameter_flags(parm, PropertyFlag(0), PARM_REQUIRED);
+  RNA_def_parameter_flags(*parm, PropertyFlag(0), PARM_REQUIRED);
 
   /* return location and normal */
   parm = RNA_def_float_vector(
@@ -79,8 +79,8 @@ void RNA_api_texture(StructRNA *srna)
       nullptr,
       -1e4,
       1e4);
-  RNA_def_parameter_flags(parm, PROP_THICK_WRAP, ParameterFlag(0));
-  RNA_def_function_output(func, parm);
+  RNA_def_parameter_flags(*parm, PROP_THICK_WRAP, ParameterFlag(0));
+  RNA_def_function_output(func, *parm);
 }
 
 }  // namespace blender

@@ -41,11 +41,11 @@ static PtexCoord face_vert_ptex_coord(const IndexRange face,
 /** \name Public entry point
  * \{ */
 
-void deform_coarse_vertices(Subdiv *subdiv,
-                            const Mesh *coarse_mesh,
+void deform_coarse_vertices(Subdiv &subdiv,
+                            const Mesh &coarse_mesh,
                             MutableSpan<float3> vert_positions)
 {
-  stats_begin(&subdiv->stats, SUBDIV_STATS_SUBDIV_TO_MESH);
+  stats_begin(subdiv.stats, SUBDIV_STATS_SUBDIV_TO_MESH);
   /* Make sure evaluator is up to date with possible new topology, and that
    * is refined for the new positions of coarse vertices. */
   if (!eval_begin_from_mesh(subdiv, coarse_mesh, SUBDIV_EVALUATOR_TYPE_CPU, vert_positions)) {
@@ -54,19 +54,19 @@ void deform_coarse_vertices(Subdiv *subdiv,
      * - Something totally bad happened, and OpenSubdiv rejected our
      *   topology.
      * In either way, we can't safely continue. */
-    if (coarse_mesh->faces_num) {
-      stats_end(&subdiv->stats, SUBDIV_STATS_SUBDIV_TO_MESH);
+    if (coarse_mesh.faces_num) {
+      stats_end(subdiv.stats, SUBDIV_STATS_SUBDIV_TO_MESH);
       return;
     }
   }
 
-  const OffsetIndices faces = coarse_mesh->faces();
-  const Span<int> corner_verts = coarse_mesh->corner_verts();
-  const GroupedSpan<int> vert_to_face = coarse_mesh->vert_to_face_map();
+  const OffsetIndices faces = coarse_mesh.faces();
+  const Span<int> corner_verts = coarse_mesh.corner_verts();
+  const GroupedSpan<int> vert_to_face = coarse_mesh.vert_to_face_map();
   const Span<int> face_ptex_offset = face_ptex_offset_get(subdiv);
-  const bool have_displacement = subdiv->displacement_evaluator != nullptr;
+  const bool have_displacement = subdiv.displacement_evaluator != nullptr;
 
-  stats_begin(&subdiv->stats, SUBDIV_STATS_SUBDIV_TO_MESH_GEOMETRY);
+  stats_begin(subdiv.stats, SUBDIV_STATS_SUBDIV_TO_MESH_GEOMETRY);
   threading::parallel_for(vert_positions.index_range(), 512, [&](const IndexRange range) {
     /* The vertices used by faces, which are evaluated together. */
     Vector<int> verts;
@@ -95,20 +95,20 @@ void deform_coarse_vertices(Subdiv *subdiv,
     }
 
     Array<float3> positions(coords.size());
-    eval_limit_points(subdiv, coords, positions);
+    eval_limit_points(&subdiv, coords, positions);
     if (have_displacement) {
       Array<float3> displacement(coords.size());
       eval_displacement_averaged(
-          subdiv, displacement_coords, displacement_offsets.as_span(), displacement);
+          &subdiv, displacement_coords, displacement_offsets.as_span(), displacement);
       for (const int i : positions.index_range()) {
         positions[i] += displacement[i];
       }
     }
     array_utils::scatter(positions.as_span(), verts.as_span(), vert_positions, exec_mode::serial);
   });
-  stats_end(&subdiv->stats, SUBDIV_STATS_SUBDIV_TO_MESH_GEOMETRY);
+  stats_end(subdiv.stats, SUBDIV_STATS_SUBDIV_TO_MESH_GEOMETRY);
 
-  stats_end(&subdiv->stats, SUBDIV_STATS_SUBDIV_TO_MESH);
+  stats_end(subdiv.stats, SUBDIV_STATS_SUBDIV_TO_MESH);
 }
 
 /** \} */

@@ -95,10 +95,10 @@ bool foreach_action_slot_use(const ID &animated_id,
                              FunctionRef<bool(Action &action, slot_handle_t slot_handle)> callback)
 {
 
-  const auto forward_to_callback = [&](ID & /* animated_id */,
+  const auto forward_to_callback = [&](const ID & /* animated_id */,
                                        bAction *&action_ptr_ref,
                                        const slot_handle_t &slot_handle_ref,
-                                       char * /*last_slot_identifier*/) -> bool {
+                                       const char * /*last_slot_identifier*/) -> bool {
     if (!action_ptr_ref) {
       return true;
     }
@@ -171,7 +171,7 @@ bool foreach_action_slot_use_with_references(
   };
 
   /* Visit Object constraints. */
-  for (bConstraint &con : object.constraints) {
+  for (const bConstraint &con : object.constraints) {
     if (!visit_constraint(con)) {
       return false;
     }
@@ -181,8 +181,8 @@ bool foreach_action_slot_use_with_references(
   if (object.type == OB_ARMATURE) {
     bArmature *arm = id_cast<bArmature *>(object.data);
     BKE_pose_ensure(nullptr, &object, arm, /*do_id_user=*/DEG_is_original(&object));
-    for (bPoseChannel &pchan : object.pose->chanbase) {
-      for (bConstraint &con : pchan.constraints) {
+    for (const bPoseChannel &pchan : object.pose->chanbase) {
+      for (const bConstraint &con : pchan.constraints) {
         if (!visit_constraint(con)) {
           return false;
         }
@@ -209,8 +209,8 @@ bool foreach_action_slot_use_with_rna(ID &animated_id,
     if (adt->action) {
       /* Direct assignment. */
       PointerRNA ptr = RNA_pointer_create_discrete(&animated_id, RNA_AnimData, adt);
-      PropertyRNA *prop = RNA_struct_find_property(&ptr, "action_slot");
-      if (!callback(animated_id, adt->action, ptr, *prop, adt->last_slot_identifier)) {
+      PropertyRNA &prop = *RNA_struct_find_property(&ptr, "action_slot");
+      if (!callback(animated_id, adt->action, ptr, prop, adt->last_slot_identifier)) {
         return false;
       }
     }

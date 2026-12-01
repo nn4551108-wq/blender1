@@ -566,18 +566,18 @@ void Result::allocate_texture(const Domain domain,
                            context_->use_gpu();
   if (use_gpu) {
     storage_type_ = ResultStorageType::GPUImage;
-    auto *new_texture = new ImplicitSharedValue<GPUData>(
+    auto &new_texture = *new ImplicitSharedValue<GPUData>(
         domain_.data_size, this->type(), this->precision(), from_pool);
-    sharing_info_ = ImplicitSharingPtr<>(new_texture);
-    gpu_texture_ = new_texture->data.texture;
+    sharing_info_ = ImplicitSharingPtr<>(&new_texture);
+    gpu_texture_ = new_texture.data.texture;
     return;
   }
 
   storage_type_ = ResultStorageType::CPUImage;
   const int64_t array_size = int64_t(domain_.data_size.x) * int64_t(domain_.data_size.y);
-  auto *new_array = new ImplicitSharedValue<GArray<>>(this->get_cpp_type(), array_size);
-  sharing_info_ = ImplicitSharingPtr<>(new_array);
-  cpu_data_ = new_array->data.as_span();
+  const auto &new_array = *new ImplicitSharedValue<GArray<>>(this->get_cpp_type(), array_size);
+  sharing_info_ = ImplicitSharingPtr<>(&new_array);
+  cpu_data_ = new_array.data.as_span();
 }
 
 void Result::allocate_single_value()
@@ -687,7 +687,7 @@ Result Result::upload_to_gpu(const bool from_pool) const
     case ResultType::Int4:
     case ResultType::Bool:
     case ResultType::Menu:
-      GPU_texture_update(result, this->get_gpu_data_format(), this->cpu_data().data());
+      GPU_texture_update(*result, this->get_gpu_data_format(), this->cpu_data().data());
       break;
     case ResultType::Int3: {
       /* Int3 is stored as an Int4 on GPU due to hardware limitations, so copy to an Int4 result
@@ -697,7 +697,7 @@ Result Result::upload_to_gpu(const bool from_pool) const
       parallel_for(this->domain().data_size, [&](const int2 texel) {
         temporary_result.store_pixel(texel, int4(this->load_pixel<int3>(texel), 0));
       });
-      GPU_texture_update(result, this->get_gpu_data_format(), temporary_result.cpu_data().data());
+      GPU_texture_update(*result, this->get_gpu_data_format(), temporary_result.cpu_data().data());
       temporary_result.release();
       break;
     }
@@ -709,7 +709,7 @@ Result Result::upload_to_gpu(const bool from_pool) const
       parallel_for(this->domain().data_size, [&](const int2 texel) {
         temporary_result.store_pixel(texel, float4(this->load_pixel<float3>(texel), 0.0f));
       });
-      GPU_texture_update(result, this->get_gpu_data_format(), temporary_result.cpu_data().data());
+      GPU_texture_update(*result, this->get_gpu_data_format(), temporary_result.cpu_data().data());
       temporary_result.release();
       break;
     }
@@ -725,7 +725,7 @@ Result Result::upload_to_gpu(const bool from_pool) const
                                        this->load_pixel<float4x4>(texel)[i]);
         });
       }
-      GPU_texture_update(result, this->get_gpu_data_format(), temporary_result.cpu_data().data());
+      GPU_texture_update(*result, this->get_gpu_data_format(), temporary_result.cpu_data().data());
       temporary_result.release();
       break;
     }
@@ -907,20 +907,20 @@ gpu::Texture *Result::bind_as_texture_or_single_value(gpu::Shader *shader,
     case ResultType::Menu:
     case ResultType::Quaternion:
       GPU_texture_update(
-          single_value_texture, this->get_gpu_data_format(), this->single_value().get());
+          *single_value_texture, this->get_gpu_data_format(), this->single_value().get());
       break;
     case ResultType::Float3: {
       /* Float3 results are stored in 4-component textures due to hardware limitations. So
        * pad the value with a zero before updating. */
       const float4 vector_value = float4(this->get_single_value<float3>(), 0.0f);
-      GPU_texture_update(single_value_texture, GPU_DATA_FLOAT, vector_value);
+      GPU_texture_update(*single_value_texture, GPU_DATA_FLOAT, vector_value);
       break;
     }
     case ResultType::Int3: {
       /* Int3 results are stored in 4-component textures due to hardware limitations. So
        * pad the value with a zero before updating. */
       const int4 vector_value = int4(this->get_single_value<int3>(), 0);
-      GPU_texture_update(single_value_texture, GPU_DATA_INT, vector_value);
+      GPU_texture_update(*single_value_texture, GPU_DATA_INT, vector_value);
       break;
     }
     case ResultType::Float4x4: {
@@ -948,7 +948,7 @@ gpu::Texture *Result::bind_as_texture_or_single_value(gpu::Shader *shader,
   return single_value_texture;
 }
 
-void Result::bind_as_image(gpu::Shader *shader, const char *image_name, bool read) const
+void Result::bind_as_image(const gpu::Shader *shader, const char *image_name, bool read) const
 {
   BLI_assert(storage_type_ == ResultStorageType::GPUImage);
 
@@ -1008,7 +1008,7 @@ void Result::share_data(const Result &source)
 }
 
 /* Returns true if the given GPU texture is compatible with the type of the given result. */
-[[maybe_unused]] static bool is_compatible_texture(const gpu::Texture *texture,
+[[maybe_unused]] static bool is_compatible_texture(const gpu::Texture &texture,
                                                    const Result &result)
 {
   /* Float3 and Int3 types are an exception, see the documentation on the get_gpu_texture_format
@@ -1034,12 +1034,12 @@ void Result::share_data(const Result &source)
          result.get_gpu_texture_format();
 }
 
-void Result::share_data(gpu::Texture *texture, ImplicitSharingPtr<> sharing_info)
+void Result::share_data(gpu::Texture &texture, ImplicitSharingPtr<> sharing_info)
 {
   BLI_assert(is_compatible_texture(texture, *this));
   BLI_assert(!this->is_allocated());
 
-  gpu_texture_ = texture;
+  gpu_texture_ = &texture;
   storage_type_ = ResultStorageType::GPUImage;
   domain_ = Domain(int2(GPU_texture_width(texture), GPU_texture_height(texture)));
   sharing_info_ = std::move(sharing_info);
@@ -1180,7 +1180,7 @@ int Result::reference_count() const
 int64_t Result::channels_count() const
 {
   if (storage_type_ == ResultStorageType::GPUImage) {
-    return GPU_texture_component_len(GPU_texture_format(this->gpu_texture()));
+    return GPU_texture_component_len(GPU_texture_format(*this->gpu_texture()));
   }
 
   switch (type_) {

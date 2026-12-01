@@ -59,8 +59,8 @@ void MovingFrame::pushInternalFrame(CacheTS timestamp)
 bool MovingFrame::popInternalFrame(CacheTS timestamp)
 {
 	if (m_poseCCh >= 0) {
-		char *item;
-		item = (char *)m_cache->getPreviousCacheItem(this, m_poseCCh, &timestamp);
+		const char *item;
+		item = (char *)m_cache->getPreviousCacheItem(this, m_poseCCh, timestamp);
 		if (item && m_poseCTs != timestamp) {
 			memcpy(m_internalPose.p.data, item, sizeof(m_internalPose.p.data));
 			item += sizeof(m_internalPose.p.data);

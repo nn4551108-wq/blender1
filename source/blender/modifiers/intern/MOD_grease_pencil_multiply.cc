@@ -48,34 +48,34 @@ static void init_data(ModifierData *md)
 {
   auto *mmd = reinterpret_cast<GreasePencilMultiModifierData *>(md);
   INIT_DEFAULT_STRUCT_AFTER(mmd, modifier);
-  modifier::greasepencil::init_influence_data(&mmd->influence, true);
+  modifier::greasepencil::init_influence_data(mmd->influence, true);
 }
 
-static void copy_data(const ModifierData *md, ModifierData *target, const int flag)
+static void copy_data(const ModifierData *md, ModifierData &target, const int flag)
 {
-  const auto *mmd = reinterpret_cast<const GreasePencilMultiModifierData *>(md);
-  auto *tmmd = reinterpret_cast<GreasePencilMultiModifierData *>(target);
+  const auto &mmd = *reinterpret_cast<const GreasePencilMultiModifierData *>(md);
+  auto &tmmd = reinterpret_cast<GreasePencilMultiModifierData &>(target);
 
   BKE_modifier_copydata_generic(md, target, flag);
-  modifier::greasepencil::copy_influence_data(&mmd->influence, &tmmd->influence, flag);
+  modifier::greasepencil::copy_influence_data(mmd.influence, tmmd.influence, flag);
 }
 
 static void free_data(ModifierData *md)
 {
-  auto *mmd = reinterpret_cast<GreasePencilMultiModifierData *>(md);
-  modifier::greasepencil::free_influence_data(&mmd->influence);
+  auto &mmd = *reinterpret_cast<GreasePencilMultiModifierData *>(md);
+  modifier::greasepencil::free_influence_data(mmd.influence);
 }
 
-static void foreach_ID_link(ModifierData *md, Object *ob, IDWalkFunc walk, void *user_data)
+static void foreach_ID_link(ModifierData &md, Object *ob, IDWalkFunc walk, void *user_data)
 {
-  auto *mmd = reinterpret_cast<GreasePencilMultiModifierData *>(md);
-  modifier::greasepencil::foreach_influence_ID_link(&mmd->influence, ob, walk, user_data);
+  auto &mmd = reinterpret_cast<GreasePencilMultiModifierData &>(md);
+  modifier::greasepencil::foreach_influence_ID_link(mmd.influence, ob, walk, user_data);
 }
 
 static bool is_disabled(const Scene * /*scene*/, ModifierData *md, bool /*use_render_params*/)
 {
-  auto *mmd = reinterpret_cast<GreasePencilMultiModifierData *>(md);
-  if (mmd->duplications <= 1) {
+  const auto &mmd = *reinterpret_cast<GreasePencilMultiModifierData *>(md);
+  if (mmd.duplications <= 1) {
     return true;
   }
   return false;
@@ -95,8 +95,8 @@ static bke::CurvesGeometry duplicate_strokes(const bke::CurvesGeometry &curves,
   r_original_point_count = masked_curves.points_num();
   r_original_curve_count = masked_curves.curves_num();
 
-  Curves *masked_curves_id = bke::curves_new_nomain(masked_curves);
-  Curves *unselected_curves_id = bke::curves_new_nomain(unselected_curves);
+  Curves *masked_curves_id = &bke::curves_new_nomain(masked_curves);
+  Curves *unselected_curves_id = &bke::curves_new_nomain(unselected_curves);
 
   bke::GeometrySet masked_geo = bke::GeometrySet::from_curves(masked_curves_id);
   bke::GeometrySet unselected_geo = bke::GeometrySet::from_curves(unselected_curves_id);
@@ -122,7 +122,7 @@ static bke::CurvesGeometry duplicate_strokes(const bke::CurvesGeometry &curves,
   return std::move(result_geo.get_curves_for_write()->geometry.wrap());
 }
 
-static void generate_curves(GreasePencilMultiModifierData &mmd,
+static void generate_curves(const GreasePencilMultiModifierData &mmd,
                             const ModifierEvalContext &ctx,
                             Drawing &drawing)
 {
@@ -214,14 +214,14 @@ static void generate_curves(GreasePencilMultiModifierData &mmd,
 
 static void modify_geometry_set(ModifierData *md,
                                 const ModifierEvalContext *ctx,
-                                bke::GeometrySet *geometry_set)
+                                bke::GeometrySet &geometry_set)
 {
-  auto *mmd = reinterpret_cast<GreasePencilMultiModifierData *>(md);
+  const auto *mmd = reinterpret_cast<GreasePencilMultiModifierData *>(md);
 
-  if (!geometry_set->has_grease_pencil()) {
+  if (!geometry_set.has_grease_pencil()) {
     return;
   }
-  GreasePencil &grease_pencil = *geometry_set->get_grease_pencil_for_write();
+  GreasePencil &grease_pencil = *geometry_set.get_grease_pencil_for_write();
   const int frame = grease_pencil.runtime->eval_frame;
 
   IndexMaskMemory memory;
@@ -238,29 +238,29 @@ static void panel_draw(const bContext *C, Panel *panel)
   ui::Layout &layout = *panel->layout;
 
   PointerRNA ob_ptr;
-  PointerRNA *ptr = modifier_panel_get_property_pointers(panel, &ob_ptr);
+  PointerRNA &ptr = modifier_panel_get_property_pointers(*panel, &ob_ptr);
 
   layout.use_property_split_set(true);
 
-  layout.prop(ptr, "duplicates", UI_ITEM_NONE, std::nullopt, ICON_NONE);
+  layout.prop(&ptr, "duplicates", UI_ITEM_NONE, std::nullopt, ICON_NONE);
 
   ui::Layout &col = layout.column(false);
-  col.active_set(RNA_int_get(ptr, "duplicates") > 0);
-  col.prop(ptr, "distance", UI_ITEM_NONE, std::nullopt, ICON_NONE);
-  col.prop(ptr, "offset", ui::ITEM_R_SLIDER, std::nullopt, ICON_NONE);
+  col.active_set(RNA_int_get(&ptr, "duplicates") > 0);
+  col.prop(&ptr, "distance", UI_ITEM_NONE, std::nullopt, ICON_NONE);
+  col.prop(&ptr, "offset", ui::ITEM_R_SLIDER, std::nullopt, ICON_NONE);
   ui::PanelLayout fade_panel_layout = layout.panel_prop_with_bool_header(
-      C, ptr, "open_fading_panel", ptr, "use_fade", IFACE_("Fade"));
+      C, &ptr, "open_fading_panel", &ptr, "use_fade", IFACE_("Fade"));
   if (ui::Layout *fade_panel = fade_panel_layout.body) {
     ui::Layout &sub = fade_panel->column(false);
-    sub.active_set(RNA_boolean_get(ptr, "use_fade"));
+    sub.active_set(RNA_boolean_get(&ptr, "use_fade"));
 
-    sub.prop(ptr, "fading_center", UI_ITEM_NONE, std::nullopt, ICON_NONE);
-    sub.prop(ptr, "fading_thickness", ui::ITEM_R_SLIDER, std::nullopt, ICON_NONE);
-    sub.prop(ptr, "fading_opacity", ui::ITEM_R_SLIDER, std::nullopt, ICON_NONE);
+    sub.prop(&ptr, "fading_center", UI_ITEM_NONE, std::nullopt, ICON_NONE);
+    sub.prop(&ptr, "fading_thickness", ui::ITEM_R_SLIDER, std::nullopt, ICON_NONE);
+    sub.prop(&ptr, "fading_opacity", ui::ITEM_R_SLIDER, std::nullopt, ICON_NONE);
   }
 
   if (ui::Layout *influence_panel = layout.panel_prop(
-          C, ptr, "open_influence_panel", IFACE_("Influence")))
+          C, &ptr, "open_influence_panel", IFACE_("Influence")))
   {
     modifier::greasepencil::draw_layer_filter_settings(C, *influence_panel, ptr);
     modifier::greasepencil::draw_material_filter_settings(C, *influence_panel, ptr);
@@ -269,24 +269,24 @@ static void panel_draw(const bContext *C, Panel *panel)
   modifier_error_message_draw(layout, ptr);
 }
 
-static void panel_register(ARegionType *region_type)
+static void panel_register(ARegionType &region_type)
 {
   modifier_panel_register(region_type, eModifierType_GreasePencilMultiply, panel_draw);
 }
 
-static void blend_write(BlendWriter *writer, const ID * /*id_owner*/, const ModifierData *md)
+static void blend_write(BlendWriter &writer, const ID * /*id_owner*/, const ModifierData &md)
 {
-  const auto *mmd = reinterpret_cast<const GreasePencilMultiModifierData *>(md);
+  const auto &mmd = reinterpret_cast<const GreasePencilMultiModifierData &>(md);
 
-  writer->write_struct(mmd);
-  modifier::greasepencil::write_influence_data(writer, &mmd->influence);
+  writer.write_struct(&mmd);
+  modifier::greasepencil::write_influence_data(writer, mmd.influence);
 }
 
-static void blend_read(BlendDataReader *reader, ModifierData *md)
+static void blend_read(BlendDataReader &reader, ModifierData &md)
 {
-  auto *mmd = reinterpret_cast<GreasePencilMultiModifierData *>(md);
+  auto &mmd = reinterpret_cast<GreasePencilMultiModifierData &>(md);
 
-  modifier::greasepencil::read_influence_data(reader, &mmd->influence);
+  modifier::greasepencil::read_influence_data(reader, mmd.influence);
 }
 
 ModifierTypeInfo modifierType_GreasePencilMultiply = {

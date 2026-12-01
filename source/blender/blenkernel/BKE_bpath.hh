@@ -112,7 +112,7 @@ struct BPathForeachPathData;
  * \return `true` if the path has been changed, and in that case,
  * result must be written to `path_dst`.
  */
-using BPathForeachPathFunctionCallback = bool (*)(BPathForeachPathData *bpath_data,
+using BPathForeachPathFunctionCallback = bool (*)(BPathForeachPathData &bpath_data,
                                                   MutableCStr path_dst,
                                                   const char *path_src);
 
@@ -158,10 +158,10 @@ struct BPathForeachPathData {
 };
 
 /** Run `bpath_data.callback_function` on all paths contained in `id`. */
-void BKE_bpath_foreach_path_id(BPathForeachPathData *bpath_data, ID *id);
+void BKE_bpath_foreach_path_id(BPathForeachPathData &bpath_data, ID *id);
 
 /** Run `bpath_data.callback_function` on all paths of all IDs in `bmain`. */
-void BKE_bpath_foreach_path_main(BPathForeachPathData *bpath_data);
+void BKE_bpath_foreach_path_main(BPathForeachPathData &bpath_data);
 
 /** \} */
 
@@ -179,14 +179,14 @@ void BKE_bpath_foreach_path_main(BPathForeachPathData *bpath_data);
  *
  * \return true is \a path was modified, false otherwise.
  */
-bool BKE_bpath_foreach_path_fixed_process(BPathForeachPathData *bpath_data, MutableCStr path);
+bool BKE_bpath_foreach_path_fixed_process(BPathForeachPathData &bpath_data, MutableCStr path);
 
 /**
  * Run the callback on a read-only path, any edits will be discarded.
  *
  * \param path: A fixed, FILE_MAX-sized char buffer.
  */
-void BKE_bpath_foreach_path_readonly_process(BPathForeachPathData *bpath_data, const char *path);
+void BKE_bpath_foreach_path_readonly_process(BPathForeachPathData &bpath_data, const char *path);
 
 /**
  * Run the callback on every existing file on disk matching a `<head><digits><tail>`
@@ -206,7 +206,7 @@ void BKE_bpath_sequence_filepaths_foreach(
  *
  * \return true is \a path_dir and/or \a path_file were modified, false otherwise.
  */
-bool BKE_bpath_foreach_path_dirfile_fixed_process(BPathForeachPathData *bpath_data,
+bool BKE_bpath_foreach_path_dirfile_fixed_process(BPathForeachPathData &bpath_data,
                                                   MutableCStr path_dir,
                                                   MutableCStr path_file);
 
@@ -219,7 +219,7 @@ bool BKE_bpath_foreach_path_dirfile_fixed_process(BPathForeachPathData *bpath_da
  *
  * \return true is \a path was modified and re-allocated, false otherwise.
  */
-bool BKE_bpath_foreach_path_allocated_process(BPathForeachPathData *bpath_data, char **path);
+bool BKE_bpath_foreach_path_allocated_process(BPathForeachPathData &bpath_data, char **path);
 
 /** \} */
 
@@ -228,7 +228,7 @@ bool BKE_bpath_foreach_path_allocated_process(BPathForeachPathData *bpath_data, 
  * \{ */
 
 /** Check for missing files. */
-void BKE_bpath_missing_files_check(Main *bmain, ReportList *reports);
+void BKE_bpath_missing_files_check(Main *bmain, ReportList &reports);
 
 /** A summary of operating on many paths. */
 struct BPathSummary {
@@ -252,7 +252,7 @@ void BKE_bpath_summary_report(const BPathSummary &summary, ReportList *reports);
  * \param find_all: If `true`, also search for files which current path is still valid, if `false`
  *                  skip those still valid paths.
  */
-void BKE_bpath_missing_files_find(Main *bmain,
+void BKE_bpath_missing_files_find(Main &bmain,
                                   const char *searchpath,
                                   ReportList *reports,
                                   bool find_all,

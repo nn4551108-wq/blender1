@@ -37,32 +37,32 @@ namespace blender {
 /** \name Set Up Drivers Editor
  * \{ */
 
-void ED_drivers_editor_init(bContext *C, ScrArea *area)
+void ED_drivers_editor_init(bContext *C, ScrArea &area)
 {
-  SpaceGraph *sipo = area->spacedata.first_as<SpaceGraph>();
+  SpaceGraph &sipo = *area.spacedata.first_as<SpaceGraph>();
 
   /* Set mode */
-  sipo->mode = SIPO_MODE_DRIVERS;
+  sipo.mode = SIPO_MODE_DRIVERS;
 
   /* Show Properties Region (or else the settings can't be edited) */
-  ARegion *region_props = BKE_area_find_region_type(area, RGN_TYPE_UI);
+  ARegion *region_props = BKE_area_find_region_type(&area, RGN_TYPE_UI);
   if (region_props) {
-    ui::panel_category_active_set(region_props, "Drivers");
+    ui::panel_category_active_set(*region_props, "Drivers");
 
     region_props->flag &= ~RGN_FLAG_HIDDEN;
     /* XXX: Adjust width of this too? */
 
-    ED_region_visibility_change_update(C, area, region_props);
+    ED_region_visibility_change_update(C, &area, *region_props);
   }
   else {
-    printf("%s: Couldn't find properties region for Drivers Editor - %p\n", __func__, area);
+    printf("%s: Couldn't find properties region for Drivers Editor - %p\n", __func__, &area);
   }
 
   /* Adjust framing in graph region */
   /* TODO: Have a way of not resetting this every time?
    * (e.g. So that switching back and forth between editors doesn't keep jumping?)
    */
-  ARegion *region_main = BKE_area_find_region_type(area, RGN_TYPE_WINDOW);
+  ARegion *region_main = BKE_area_find_region_type(&area, RGN_TYPE_WINDOW);
   if (region_main) {
     /* XXX: Ideally we recenter based on the range instead... */
     region_main->v2d.tot.xmin = -2.0f;
@@ -80,13 +80,13 @@ void ED_drivers_editor_init(bContext *C, ScrArea *area)
 /** \name Active F-Curve
  * \{ */
 
-bAnimListElem *get_active_fcurve_channel(bAnimContext *ac)
+bAnimListElem *get_active_fcurve_channel(bAnimContext &ac)
 {
   ListBaseT<bAnimListElem> anim_data = {nullptr, nullptr};
   int filter = (ANIMFILTER_DATA_VISIBLE | ANIMFILTER_FOREDIT | ANIMFILTER_ACTIVE |
                 ANIMFILTER_FCURVESONLY);
   size_t items = ANIM_animdata_filter(
-      ac, &anim_data, eAnimFilter_Flags(filter), ac->data, eAnimCont_Types(ac->datatype));
+      ac, &anim_data, eAnimFilter_Flags(filter), ac.data, eAnimCont_Types(ac.datatype));
 
   /* We take the first F-Curve only, since some other ones may have had 'active' flag set
    * if they were from linked data.
@@ -96,7 +96,7 @@ bAnimListElem *get_active_fcurve_channel(bAnimContext *ac)
 
     /* remove first item from list, then free the rest of the list and return the stored one */
     BLI_remlink(&anim_data, ale);
-    ANIM_animdata_freelist(&anim_data);
+    ANIM_animdata_freelist(anim_data);
 
     return ale;
   }
@@ -115,7 +115,7 @@ bool graphop_visible_keyframes_poll(bContext *C)
 {
   bAnimContext ac;
   ListBaseT<bAnimListElem> anim_data = {nullptr, nullptr};
-  ScrArea *area = CTX_wm_area(C);
+  const ScrArea *area = CTX_wm_area(*C);
   size_t items;
   int filter;
   bool found = false;
@@ -127,7 +127,7 @@ bool graphop_visible_keyframes_poll(bContext *C)
   }
 
   /* try to init Anim-Context stuff ourselves and check */
-  if (ANIM_animdata_get_context(C, &ac) == 0) {
+  if (ANIM_animdata_get_context(*C, &ac) == 0) {
     return found;
   }
 
@@ -136,30 +136,30 @@ bool graphop_visible_keyframes_poll(bContext *C)
    */
   filter = (ANIMFILTER_DATA_VISIBLE | ANIMFILTER_CURVE_VISIBLE | ANIMFILTER_FCURVESONLY);
   items = ANIM_animdata_filter(
-      &ac, &anim_data, eAnimFilter_Flags(filter), ac.data, eAnimCont_Types(ac.datatype));
+      ac, &anim_data, eAnimFilter_Flags(filter), ac.data, eAnimCont_Types(ac.datatype));
   if (items == 0) {
     return found;
   }
 
-  for (bAnimListElem &ale : anim_data) {
-    const FCurve *fcu = static_cast<const FCurve *>(ale.data);
+  for (const bAnimListElem &ale : anim_data) {
+    const FCurve &fcu = *static_cast<const FCurve *>(ale.data);
 
     /* visible curves for selection must fulfill the following criteria:
      * - it has bezier keyframes
      * - F-Curve modifiers do not interfere with the result too much
      *   (i.e. the modifier-control drawing check returns false)
      */
-    if (fcu->bezt == nullptr) {
+    if (fcu.bezt == nullptr) {
       continue;
     }
-    if (BKE_fcurve_are_keyframes_usable(*fcu)) {
+    if (BKE_fcurve_are_keyframes_usable(fcu)) {
       found = true;
       break;
     }
   }
 
   /* cleanup and return findings */
-  ANIM_animdata_freelist(&anim_data);
+  ANIM_animdata_freelist(anim_data);
   return found;
 }
 
@@ -167,7 +167,7 @@ bool graphop_editable_keyframes_poll(bContext *C)
 {
   bAnimContext ac;
   ListBaseT<bAnimListElem> anim_data = {nullptr, nullptr};
-  ScrArea *area = CTX_wm_area(C);
+  const ScrArea *area = CTX_wm_area(*C);
   size_t items;
   int filter;
   bool found = false;
@@ -179,7 +179,7 @@ bool graphop_editable_keyframes_poll(bContext *C)
   }
 
   /* try to init Anim-Context stuff ourselves and check */
-  if (ANIM_animdata_get_context(C, &ac) == 0) {
+  if (ANIM_animdata_get_context(*C, &ac) == 0) {
     return found;
   }
 
@@ -189,14 +189,14 @@ bool graphop_editable_keyframes_poll(bContext *C)
   filter = (ANIMFILTER_DATA_VISIBLE | ANIMFILTER_FOREDIT | ANIMFILTER_CURVE_VISIBLE |
             ANIMFILTER_FCURVESONLY);
   items = ANIM_animdata_filter(
-      &ac, &anim_data, eAnimFilter_Flags(filter), ac.data, eAnimCont_Types(ac.datatype));
+      ac, &anim_data, eAnimFilter_Flags(filter), ac.data, eAnimCont_Types(ac.datatype));
   if (items == 0) {
-    CTX_wm_operator_poll_msg_set(C, "There is no animation data to operate on");
+    CTX_wm_operator_poll_msg_set(*C, "There is no animation data to operate on");
     return found;
   }
 
-  for (bAnimListElem &ale : anim_data) {
-    const FCurve *fcu = static_cast<const FCurve *>(ale.data);
+  for (const bAnimListElem &ale : anim_data) {
+    const FCurve &fcu = *static_cast<const FCurve *>(ale.data);
 
     /* editable curves must fulfill the following criteria:
      * - it has bezier keyframes
@@ -204,26 +204,26 @@ bool graphop_editable_keyframes_poll(bContext *C)
      * - F-Curve modifiers do not interfere with the result too much
      *   (i.e. the modifier-control drawing check returns false)
      */
-    if (fcu->bezt == nullptr && fcu->fpt != nullptr) {
+    if (fcu.bezt == nullptr && fcu.fpt != nullptr) {
       /* This is a baked curve, it is never editable. */
       continue;
     }
-    if (BKE_fcurve_is_keyframable(*fcu)) {
+    if (BKE_fcurve_is_keyframable(fcu)) {
       found = true;
       break;
     }
   }
 
   /* cleanup and return findings */
-  ANIM_animdata_freelist(&anim_data);
+  ANIM_animdata_freelist(anim_data);
   return found;
 }
 
 bool graphop_active_fcurve_poll(bContext *C)
 {
   bAnimContext ac;
-  bAnimListElem *ale;
-  ScrArea *area = CTX_wm_area(C);
+  const bAnimListElem *ale;
+  const ScrArea *area = CTX_wm_area(*C);
   bool has_fcurve = false;
 
   /* firstly, check if in Graph Editor */
@@ -233,12 +233,12 @@ bool graphop_active_fcurve_poll(bContext *C)
   }
 
   /* try to init Anim-Context stuff ourselves and check */
-  if (ANIM_animdata_get_context(C, &ac) == 0) {
+  if (ANIM_animdata_get_context(*C, &ac) == 0) {
     return has_fcurve;
   }
 
   /* try to get the Active F-Curve */
-  ale = get_active_fcurve_channel(&ac);
+  ale = get_active_fcurve_channel(ac);
   if (ale == nullptr) {
     return has_fcurve;
   }
@@ -251,8 +251,8 @@ bool graphop_active_fcurve_poll(bContext *C)
    */
   has_fcurve = ((ale->data) && ELEM(ale->type, ANIMTYPE_FCURVE, ANIMTYPE_NLACURVE));
   if (has_fcurve) {
-    const FCurve *fcu = static_cast<const FCurve *>(ale->data);
-    has_fcurve = (fcu->flag & FCURVE_VISIBLE) != 0;
+    const FCurve &fcu = *static_cast<const FCurve *>(ale->data);
+    has_fcurve = (fcu.flag & FCURVE_VISIBLE) != 0;
   }
 
   /* free temp data... */
@@ -273,7 +273,7 @@ bool graphop_selected_fcurve_poll(bContext *C)
 {
   bAnimContext ac;
   ListBaseT<bAnimListElem> anim_data = {nullptr, nullptr};
-  ScrArea *area = CTX_wm_area(C);
+  const ScrArea *area = CTX_wm_area(*C);
   size_t items;
   int filter;
 
@@ -284,7 +284,7 @@ bool graphop_selected_fcurve_poll(bContext *C)
   }
 
   /* try to init Anim-Context stuff ourselves and check */
-  if (ANIM_animdata_get_context(C, &ac) == 0) {
+  if (ANIM_animdata_get_context(*C, &ac) == 0) {
     return false;
   }
 
@@ -294,13 +294,13 @@ bool graphop_selected_fcurve_poll(bContext *C)
   filter = (ANIMFILTER_DATA_VISIBLE | ANIMFILTER_SEL | ANIMFILTER_FOREDIT |
             ANIMFILTER_FCURVESONLY);
   items = ANIM_animdata_filter(
-      &ac, &anim_data, eAnimFilter_Flags(filter), ac.data, eAnimCont_Types(ac.datatype));
+      ac, &anim_data, eAnimFilter_Flags(filter), ac.data, eAnimCont_Types(ac.datatype));
   if (items == 0) {
     return false;
   }
 
   /* cleanup and return findings */
-  ANIM_animdata_freelist(&anim_data);
+  ANIM_animdata_freelist(anim_data);
   return true;
 }
 

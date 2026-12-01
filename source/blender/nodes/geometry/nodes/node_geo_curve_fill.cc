@@ -179,7 +179,7 @@ static Array<meshintersect::CDT_result<double>> do_group_aware_cdt(
 }
 
 /* Converts multiple CDT results into a single Mesh. */
-static Mesh *cdts_to_mesh(const Span<meshintersect::CDT_result<double>> results)
+static Mesh &cdts_to_mesh(const Span<meshintersect::CDT_result<double>> results)
 {
   /* Converting a single CDT result to a Mesh would be simple because the indices could be re-used.
    * However, in the general case here we need to combine several CDT results into a single Mesh,
@@ -214,15 +214,15 @@ static Mesh *cdts_to_mesh(const Span<meshintersect::CDT_result<double>> results)
   const OffsetIndices face_groups = offset_indices::accumulate_counts_to_offsets(face_groups_data);
   const OffsetIndices loop_groups = offset_indices::accumulate_counts_to_offsets(loop_groups_data);
 
-  Mesh *mesh = BKE_mesh_new_nomain(vert_groups.total_size(),
+  Mesh &mesh = BKE_mesh_new_nomain(vert_groups.total_size(),
                                    edge_groups.total_size(),
                                    face_groups.total_size(),
                                    loop_groups.total_size());
 
-  MutableSpan<float3> all_positions = mesh->vert_positions_for_write();
-  MutableSpan<int2> all_edges = mesh->edges_for_write();
-  MutableSpan<int> all_face_offsets = mesh->face_offsets_for_write();
-  MutableSpan<int> all_corner_verts = mesh->corner_verts_for_write();
+  MutableSpan<float3> all_positions = mesh.vert_positions_for_write();
+  MutableSpan<int2> all_edges = mesh.edges_for_write();
+  MutableSpan<int> all_face_offsets = mesh.face_offsets_for_write();
+  MutableSpan<int> all_corner_verts = mesh.corner_verts_for_write();
 
   threading::parallel_for(results.index_range(), 1024, [&](const IndexRange results_range) {
     for (const int i_result : results_range) {
@@ -257,10 +257,10 @@ static Mesh *cdts_to_mesh(const Span<meshintersect::CDT_result<double>> results)
 
   /* The delaunay triangulation doesn't seem to return all of the necessary all_edges, even in
    * triangulation mode. */
-  bke::mesh_calc_edges(*mesh, true, false);
-  bke::mesh_smooth_set(*mesh, false);
+  bke::mesh_calc_edges(mesh, true, false);
+  bke::mesh_smooth_set(mesh, false);
 
-  mesh->tag_overlapping_none();
+  mesh.tag_overlapping_none();
 
   return mesh;
 }
@@ -305,7 +305,7 @@ static void curve_fill_calculate(GeometrySet &geometry_set,
     if (curves.curves_num() > 0) {
       const Array<meshintersect::CDT_result<double>> results = do_group_aware_cdt(
           curves, output_type, group_index);
-      Mesh *mesh = cdts_to_mesh(results);
+      Mesh *mesh = &cdts_to_mesh(results);
       geometry_set.replace_mesh(mesh);
     }
     geometry_set.replace_curves(nullptr);
@@ -326,7 +326,7 @@ static void curve_fill_calculate(GeometrySet &geometry_set,
       }
       const Array<meshintersect::CDT_result<double>> results = do_group_aware_cdt(
           src_curves, output_type, group_index);
-      mesh_by_layer[layer_index] = cdts_to_mesh(results);
+      mesh_by_layer[layer_index] = &cdts_to_mesh(results);
     }
     if (!mesh_by_layer.is_empty()) {
       auto instances = std::make_unique<bke::Instances>(mesh_by_layer.size());
@@ -373,7 +373,7 @@ static void node_geo_exec(GeoNodeExecParams params)
 static void node_register()
 {
   static bke::bNodeType ntype;
-  geo_node_type_base(&ntype, "GeometryNodeFillCurve"_ustr, GEO_NODE_FILL_CURVE);
+  geo_node_type_base(ntype, "GeometryNodeFillCurve"_ustr, GEO_NODE_FILL_CURVE);
   ntype.ui_name = "Fill Curve";
   ntype.ui_description =
       "Generate a mesh on the XY plane with faces on the inside of input curves";

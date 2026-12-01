@@ -28,7 +28,7 @@ struct wmOperatorType;
 
 /* `text_draw.cc` */
 
-void draw_text_main(SpaceText *st, ARegion *region);
+void draw_text_main(SpaceText *st, const ARegion *region);
 
 /**
  * Return the region-relative pixel position of the text cursor:
@@ -38,17 +38,17 @@ void draw_text_main(SpaceText *st, ARegion *region);
  * Return none when `st` has no text.
  * The position may be outside the region.
  */
-std::optional<int2> space_text_cursor_region_xy_get(const SpaceText *st, const ARegion *region);
+std::optional<int2> space_text_cursor_region_xy_get(const SpaceText &st, const ARegion &region);
 
 void text_update_line_edited(TextLine *line);
-void text_update_edited(Text *text);
+void text_update_edited(Text &text);
 
-void space_text_update_character_width(SpaceText *st);
+void space_text_update_character_width(SpaceText &st);
 /**
  * Takes an area instead of a region, use for listeners.
  */
-void space_text_scroll_to_cursor_with_area(SpaceText *st, ScrArea *area, bool center);
-void space_text_update_cursor_moved(bContext *C);
+void space_text_scroll_to_cursor_with_area(SpaceText *st, const ScrArea *area, bool center);
+void space_text_update_cursor_moved(const bContext &C);
 
 /* Padding around line numbers in character widths. */
 #define TXT_NUMCOL_PAD 1.0f
@@ -78,39 +78,39 @@ void space_text_update_cursor_moved(bContext *C);
 
 #define TOOL_SUGG_LIST 0x01
 
-int space_text_wrap_width(const SpaceText *st, const ARegion *region);
+int space_text_wrap_width(const SpaceText *st, const ARegion &region);
 /**
  * Sets (offl, offc) for transforming (line, curs) to its wrapped position.
  */
-void space_text_wrap_offset(const SpaceText *st,
+void space_text_wrap_offset(const SpaceText &st,
                             const ARegion *region,
-                            TextLine *linein,
+                            const TextLine *linein,
                             int cursin,
-                            int *offl,
-                            int *offc);
+                            int &offl,
+                            int &offc);
 /**
  * cursin - mem, offc - view.
  */
-void space_text_wrap_offset_in_line(const SpaceText *st,
+void space_text_wrap_offset_in_line(const SpaceText &st,
                                     const ARegion *region,
-                                    TextLine *linein,
+                                    const TextLine *linein,
                                     int cursin,
-                                    int *offl,
-                                    int *offc);
-int space_text_get_char_pos(const SpaceText *st, const char *line, int cur);
+                                    int &offl,
+                                    int &offc);
+int space_text_get_char_pos(const SpaceText &st, const char *line, int cur);
 
 void space_text_drawcache_tag_update(SpaceText *st, bool full);
-void space_text_free_caches(SpaceText *st);
+void space_text_free_caches(SpaceText &st);
 
 bool space_text_do_suggest_select(SpaceText *st, const ARegion *region, const int mval[2]);
 void text_pop_suggest_list();
 
-int space_text_get_visible_lines(const SpaceText *st, const ARegion *region, const char *str);
-int space_text_get_span_wrap(const SpaceText *st,
-                             const ARegion *region,
+int space_text_get_visible_lines(const SpaceText &st, const ARegion &region, const char *str);
+int space_text_get_span_wrap(const SpaceText &st,
+                             const ARegion &region,
                              const TextLine *from,
                              const TextLine *to);
-int space_text_get_total_lines(SpaceText *st, const ARegion *region);
+int space_text_get_total_lines(SpaceText &st, const ARegion &region);
 
 /* `text_ops.cc` */
 

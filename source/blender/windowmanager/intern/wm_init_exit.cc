@@ -195,28 +195,28 @@ static void sound_jack_sync_callback(Main *bmain, int mode, double time)
     return;
   }
 
-  wmWindowManager *wm = bmain->wm.first();
+  const wmWindowManager &wm = *bmain->wm.first();
 
-  for (wmWindow &window : wm->windows) {
-    Scene *scene = WM_window_get_active_scene(&window);
-    if ((scene->audio.flag & AUDIO_SYNC) == 0) {
+  for (const wmWindow &window : wm.windows) {
+    const Scene &scene = *WM_window_get_active_scene(&window);
+    if ((scene.audio.flag & AUDIO_SYNC) == 0) {
       continue;
     }
-    ViewLayer *view_layer = WM_window_get_active_view_layer(&window);
-    Depsgraph *depsgraph = BKE_scene_get_depsgraph(scene, view_layer);
+    const ViewLayer *view_layer = WM_window_get_active_view_layer(&window);
+    const Depsgraph *depsgraph = BKE_scene_get_depsgraph(scene, view_layer);
     if (depsgraph == nullptr) {
       continue;
     }
-    Scene *scene_eval = DEG_get_evaluated_scene(depsgraph);
+    Scene &scene_eval = *DEG_get_evaluated_scene(depsgraph);
     BKE_sound_jack_scene_update(scene_eval, mode, time);
   }
 }
 
-void WM_init(bContext *C, int argc, const char **argv)
+void WM_init(bContext &C, int argc, const char **argv)
 {
 
   if (!G.background) {
-    wm_ghost_init(C); /* NOTE: it assigns C to ghost! */
+    wm_ghost_init(&C); /* NOTE: it assigns C to ghost! */
     wm_init_cursor_data();
     BKE_sound_jack_sync_callback_set(sound_jack_sync_callback);
   }
@@ -298,7 +298,7 @@ void WM_init(bContext *C, int argc, const char **argv)
   read_homefile_params.app_template_override = WM_init_state_app_template_get();
   read_homefile_params.is_first_time = true;
 
-  wm_homefile_read_ex(C, &read_homefile_params, nullptr, &params_file_read_post);
+  wm_homefile_read_ex(&C, read_homefile_params, nullptr, &params_file_read_post);
 
   /* NOTE: leave `G_MAIN->filepath` set to an empty string since this
    * matches behavior after loading a new file. */
@@ -313,14 +313,14 @@ void WM_init(bContext *C, int argc, const char **argv)
   if (!G.background) {
     wmWindowManager *wm = CTX_wm_manager(C);
     if (wm != nullptr) {
-      wm_window_ghostwindows_remove_invalid(C, wm);
+      wm_window_ghostwindows_remove_invalid(C, *wm);
     }
     if (wm == nullptr || wm->windows.is_empty()) {
       if (params_file_read_post != nullptr) {
         MEM_delete_void(static_cast<void *>(params_file_read_post));
         params_file_read_post = nullptr;
       }
-      WM_exit(C, EXIT_FAILURE);
+      WM_exit(&C, EXIT_FAILURE);
     }
 
     GPU_render_begin();
@@ -332,7 +332,7 @@ void WM_init(bContext *C, int argc, const char **argv)
     WM_init_gpu_offscreen();
 
     if (!WM_platform_support_perform_checks()) {
-      WM_exit(C, -1);
+      WM_exit(&C, -1);
     }
 
     GPU_context_begin_frame(GPU_context_active_get());
@@ -346,8 +346,8 @@ void WM_init(bContext *C, int argc, const char **argv)
   ED_spacemacros_init();
 
 #ifdef WITH_PYTHON
-  BPY_python_start(C, argc, argv);
-  BPY_python_reset(C);
+  BPY_python_start(&C, argc, argv);
+  BPY_python_reset(&C);
 #else
   UNUSED_VARS(argc, argv);
 #endif
@@ -382,12 +382,12 @@ void WM_init(bContext *C, int argc, const char **argv)
 
   /* Load add-ons after key-maps have been initialized (but before the blend file has been read),
    * important to guarantee default key-maps have been declared & before post-read handlers run. */
-  wm_init_scripts_extensions_once(C);
+  wm_init_scripts_extensions_once(&C);
 
   WM_keyconfig_update_postpone_end();
   WM_keyconfig_update_on_startup(G_MAIN->wm.first());
 
-  wm_homefile_read_post(C, params_file_read_post);
+  wm_homefile_read_post(C, *params_file_read_post);
 }
 
 static bool wm_init_splash_show_on_startup_check()
@@ -412,7 +412,7 @@ static bool wm_init_splash_show_on_startup_check()
   return use_splash;
 }
 
-void WM_init_splash_on_startup(bContext *C)
+void WM_init_splash_on_startup(bContext &C)
 {
   if (!wm_init_splash_show_on_startup_check()) {
     return;
@@ -421,7 +421,7 @@ void WM_init_splash_on_startup(bContext *C)
   WM_init_splash(C);
 }
 
-bool wm_init_last_project_on_startup(Main *bmain)
+bool wm_init_last_project_on_startup(const Main *bmain)
 {
   if (G.background || !(U.pref_flag & USER_PREF_FLAG_PROJECT_REMEMBER)) {
     return false;
@@ -435,7 +435,7 @@ bool wm_init_last_project_on_startup(Main *bmain)
   return BKE_blender_project_init_from_root_path(bmain, root_path);
 }
 
-static void wm_exit_project_data_store(Main *bmain)
+static void wm_exit_project_data_store(const Main *bmain)
 {
   BKE_blender_project_config_autosave(bmain);
 
@@ -446,17 +446,17 @@ static void wm_exit_project_data_store(Main *bmain)
   recents::Section("project").set("last", root_path);
 }
 
-void WM_init_splash(bContext *C)
+void WM_init_splash(bContext &C)
 {
-  wmWindowManager *wm = CTX_wm_manager(C);
+  wmWindowManager &wm = *CTX_wm_manager(C);
   /* NOTE(@ideasman42): this should practically never happen. */
-  if (wm->windows.is_empty()) [[unlikely]] {
+  if (wm.windows.is_empty()) [[unlikely]] {
     return;
   }
 
   wmWindow *prevwin = CTX_wm_window(C);
-  CTX_wm_window_set(C, wm->windows.first());
-  WM_operator_name_call(C, "WM_OT_splash", wm::OpCallContext::InvokeDefault, nullptr, nullptr);
+  CTX_wm_window_set(C, wm.windows.first());
+  WM_operator_name_call(&C, "WM_OT_splash", wm::OpCallContext::InvokeDefault, nullptr, nullptr);
   CTX_wm_window_set(C, prevwin);
 }
 
@@ -474,7 +474,7 @@ static void wm_init_scripts_extensions_once(bContext *C)
 /* Free strings of open recent files. */
 static void free_openrecent()
 {
-  for (RecentFile &recent : G.recent_files) {
+  for (const RecentFile &recent : G.recent_files) {
     MEM_delete(recent.filepath);
   }
 
@@ -495,22 +495,22 @@ static void wm_exit_schedule_delayed_for_window(const bContext *C, wmWindow &win
    * Could add separate WM handlers or so, but probably not worth it. */
   WM_event_add_ui_handler(
       C, &win.runtime->modalhandlers, wm_exit_handler, nullptr, nullptr, eWM_EventHandlerFlag(0));
-  WM_event_add_mousemove(&win); /* Ensure handler actually gets called. */
+  WM_event_add_mousemove(win); /* Ensure handler actually gets called. */
 }
 
-void wm_exit_schedule_delayed(const bContext *C)
+void wm_exit_schedule_delayed(const bContext &C)
 {
   /* What we do here is a little bit hacky, but quite simple and doesn't require bigger
    * changes: Add a handler wrapping WM_exit() to cause a delayed call of it. */
 
   if (wmWindow *win = CTX_wm_window(C)) {
-    wm_exit_schedule_delayed_for_window(C, *win);
+    wm_exit_schedule_delayed_for_window(&C, *win);
   }
   else {
     /* Unlikely but possible, in this case just ensure exit runs as it's not interactive. */
-    wmWindowManager *wm = G_MAIN->wm.first();
-    for (wmWindow &win : wm->windows) {
-      wm_exit_schedule_delayed_for_window(C, win);
+    wmWindowManager &wm = *G_MAIN->wm.first();
+    for (wmWindow &win : wm.windows) {
+      wm_exit_schedule_delayed_for_window(&C, win);
     }
   }
 }
@@ -519,7 +519,7 @@ void UV_clipboard_free();
 
 void WM_exit_ex(bContext *C, const bool do_python_exit, const bool do_user_exit_actions)
 {
-  wmWindowManager *wm = C ? CTX_wm_manager(C) : nullptr;
+  wmWindowManager *wm = C ? CTX_wm_manager(*C) : nullptr;
 
   /* While nothing technically prevents saving user data in background mode,
    * don't do this as not typically useful and more likely to cause problems
@@ -540,7 +540,7 @@ void WM_exit_ex(bContext *C, const bool do_python_exit, const bool do_user_exit_
       wm_exit_project_data_store(CTX_data_main(C));
 
       /* Save quit.blend. */
-      Main *bmain = CTX_data_main(C);
+      Main &bmain = *CTX_data_main(C);
       char filepath[FILE_MAX];
       const int fileflags = G.fileflags | G_FILE_COMPRESS | G_FILE_RECOVER_WRITE;
 
@@ -550,18 +550,18 @@ void WM_exit_ex(bContext *C, const bool do_python_exit, const bool do_user_exit_
       ED_image_internal_autosave_flush(bmain);
 
       BlendFileWriteParams blend_file_write_params{};
-      if (BLO_write_file(bmain, filepath, fileflags, &blend_file_write_params, nullptr)) {
+      if (BLO_write_file(&bmain, filepath, fileflags, blend_file_write_params, nullptr)) {
         CLOG_INFO_NOCHECK(&LOG_BLEND, "Saved session recovery to \"%s\"", filepath);
       }
     }
 
-    WM_jobs_kill_all(wm);
+    WM_jobs_kill_all(*wm);
 
     for (wmWindow &win : wm->windows) {
-      CTX_wm_window_set(C, &win); /* Needed by operator close callbacks. */
-      WM_event_remove_handlers(C, &win.runtime->handlers);
-      WM_event_remove_handlers(C, &win.runtime->modalhandlers);
-      ED_screen_exit(C, &win, WM_window_get_active_screen(&win));
+      CTX_wm_window_set(*C, &win); /* Needed by operator close callbacks. */
+      WM_event_remove_handlers(*C, &win.runtime->handlers);
+      WM_event_remove_handlers(*C, &win.runtime->modalhandlers);
+      ED_screen_exit(*C, win, *WM_window_get_active_screen(&win));
     }
 
     if (!G.background) {
@@ -598,7 +598,7 @@ void WM_exit_ex(bContext *C, const bool do_python_exit, const bool do_user_exit_
    * Check `CTX_py_init_get(C)` in case this function runs before Python has been initialized.
    * Which can happen when the GPU backend fails to initialize.
    */
-  if (C && CTX_py_init_get(C)) {
+  if (C && CTX_py_init_get(*C)) {
     /* Calls `addon_utils.disable_all()` as well as unregistering all "startup" modules. */
     const char *imports[] = {"bpy", "bpy.utils", nullptr};
     BPY_run_string_eval(C, imports, "bpy.utils._on_exit()");
@@ -700,7 +700,7 @@ void WM_exit_ex(bContext *C, const bool do_python_exit, const bool do_user_exit_
 
 #ifdef WITH_PYTHON
   /* Option not to exit Python so this function can be called from 'atexit'. */
-  if ((C == nullptr) || CTX_py_init_get(C)) {
+  if ((C == nullptr) || CTX_py_init_get(*C)) {
     /* NOTE: (old note)
      * before BKE_blender_free so Python's garbage-collection happens while library still exists.
      * Needed at least for a rare crash that can happen in python-drivers.
@@ -731,7 +731,7 @@ void WM_exit_ex(bContext *C, const bool do_python_exit, const bool do_user_exit_
     ui::exit();
   }
 
-  BKE_blender_userdef_data_free(&U, false);
+  BKE_blender_userdef_data_free(U, false);
 
   RNA_exit(); /* Should be after #BPY_python_end so struct python slots are cleared. */
 
@@ -740,7 +740,7 @@ void WM_exit_ex(bContext *C, const bool do_python_exit, const bool do_user_exit_
   wm_ghost_exit();
 
   if (C) {
-    CTX_free(C);
+    CTX_free(*C);
   }
 
   BLI_threadapi_exit();

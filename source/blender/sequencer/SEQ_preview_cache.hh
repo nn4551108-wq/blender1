@@ -32,7 +32,7 @@ void preview_cache_set_gpu_scope_texture(
     Scene *scene, int timeline_frame, int view_id, int display_channel, gpu::Texture *texture);
 
 void preview_cache_invalidate(Scene *scene);
-void preview_cache_destroy(Scene *scene);
+void preview_cache_destroy(Scene &scene);
 
 }  // namespace seq
 }  // namespace blender

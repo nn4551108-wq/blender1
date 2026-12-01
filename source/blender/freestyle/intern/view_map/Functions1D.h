@@ -432,7 +432,7 @@ class TimeStampF1D : public UnaryFunction1D_void {
   }
 
   /** the () operator. */
-  int operator()(Interface1D &inter);
+  int operator()(Interface1D &inter) const;
 };
 
 // IncrementChainingTimeStampF1D
@@ -446,7 +446,7 @@ class IncrementChainingTimeStampF1D : public UnaryFunction1D_void {
   }
 
   /** the () operator. */
-  int operator()(Interface1D &inter);
+  int operator()(Interface1D &inter) const;
 };
 
 // ChainingTimeStampF1D
@@ -460,7 +460,7 @@ class ChainingTimeStampF1D : public UnaryFunction1D_void {
   }
 
   /** the () operator. */
-  int operator()(Interface1D &inter);
+  int operator()(Interface1D &inter) const;
 };
 
 // Curvature2DAngleF1D

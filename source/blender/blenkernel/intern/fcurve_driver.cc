@@ -66,8 +66,8 @@ static CLG_LogRef LOG = {"anim.fcurve"};
 /* TypeInfo for Driver Variables (dvti) */
 struct DriverVarTypeInfo {
   /* Evaluation callback. */
-  float (*get_value)(const AnimationEvalContext *anim_eval_context,
-                     ChannelDriver *driver,
+  float (*get_value)(const AnimationEvalContext &anim_eval_context,
+                     ChannelDriver &driver,
                      DriverVar *dvar);
 
   /* Allocation of target slots. */
@@ -89,30 +89,30 @@ struct DriverVarTypeInfo {
  * \{ */
 
 static DriverTargetContext driver_target_context_from_animation_context(
-    const AnimationEvalContext *anim_eval_context)
+    const AnimationEvalContext &anim_eval_context)
 {
   DriverTargetContext driver_target_context;
 
-  driver_target_context.scene = DEG_get_evaluated_scene(anim_eval_context->depsgraph);
-  driver_target_context.view_layer = DEG_get_evaluated_view_layer(anim_eval_context->depsgraph);
+  driver_target_context.scene = DEG_get_evaluated_scene(anim_eval_context.depsgraph);
+  driver_target_context.view_layer = DEG_get_evaluated_view_layer(anim_eval_context.depsgraph);
 
   return driver_target_context;
 }
 
 /* Specialized implementation of driver_get_target_property() used for the
  * DVAR_TYPE_CONTEXT_PROP variable type. */
-static bool driver_get_target_context_property(const DriverTargetContext *driver_target_context,
-                                               DriverTarget *dtar,
-                                               PointerRNA *r_property_ptr)
+static bool driver_get_target_context_property(const DriverTargetContext &driver_target_context,
+                                               const DriverTarget &dtar,
+                                               PointerRNA &r_property_ptr)
 {
-  switch (dtar->context_property) {
+  switch (dtar.context_property) {
     case DTAR_CONTEXT_PROPERTY_ACTIVE_SCENE:
-      *r_property_ptr = RNA_id_pointer_create(&driver_target_context->scene->id);
+      r_property_ptr = RNA_id_pointer_create(&driver_target_context.scene->id);
       return true;
 
     case DTAR_CONTEXT_PROPERTY_ACTIVE_VIEW_LAYER: {
-      *r_property_ptr = RNA_pointer_create_discrete(
-          &driver_target_context->scene->id, RNA_ViewLayer, driver_target_context->view_layer);
+      r_property_ptr = RNA_pointer_create_discrete(
+          &driver_target_context.scene->id, RNA_ViewLayer, driver_target_context.view_layer);
       return true;
     }
   }
@@ -122,25 +122,25 @@ static bool driver_get_target_context_property(const DriverTargetContext *driver
   /* Reset to a nullptr RNA pointer.
    * This allows to more gracefully handle issues with unsupported configuration (forward
    * compatibility. for example). */
-  *r_property_ptr = {};
+  r_property_ptr = {};
 
   return false;
 }
 
-bool driver_get_target_property(const DriverTargetContext *driver_target_context,
-                                DriverVar *dvar,
-                                DriverTarget *dtar,
-                                PointerRNA *r_prop)
+bool driver_get_target_property(const DriverTargetContext &driver_target_context,
+                                const DriverVar &dvar,
+                                DriverTarget &dtar,
+                                PointerRNA &r_prop)
 {
-  if (dvar->type == DVAR_TYPE_CONTEXT_PROP) {
+  if (dvar.type == DVAR_TYPE_CONTEXT_PROP) {
     return driver_get_target_context_property(driver_target_context, dtar, r_prop);
   }
 
-  if (dtar->id == nullptr) {
+  if (dtar.id == nullptr) {
     return false;
   }
 
-  *r_prop = RNA_id_pointer_create(dtar->id);
+  r_prop = RNA_id_pointer_create(dtar.id);
 
   return true;
 }
@@ -149,14 +149,14 @@ bool driver_get_target_property(const DriverTargetContext *driver_target_context
  * Checks if the fallback value can be used, and if so, sets dtar flags to signal its usage.
  * The caller is expected to immediately return the fallback value if this returns true.
  */
-static bool dtar_try_use_fallback(DriverTarget *dtar)
+static bool dtar_try_use_fallback(DriverTarget &dtar)
 {
-  if ((dtar->options & DTAR_OPTION_USE_FALLBACK) == 0) {
+  if ((dtar.options & DTAR_OPTION_USE_FALLBACK) == 0) {
     return false;
   }
 
-  dtar->flag &= ~DTAR_FLAG_INVALID;
-  dtar->flag |= DTAR_FLAG_FALLBACK_USED;
+  dtar.flag &= ~DTAR_FLAG_INVALID;
+  dtar.flag |= DTAR_FLAG_FALLBACK_USED;
   return true;
 }
 
@@ -164,17 +164,17 @@ static bool dtar_try_use_fallback(DriverTarget *dtar)
  * Helper function to obtain a value using RNA from the specified source
  * (for evaluating drivers).
  */
-static float dtar_get_prop_val(const AnimationEvalContext *anim_eval_context,
+static float dtar_get_prop_val(const AnimationEvalContext &anim_eval_context,
                                ChannelDriver *driver,
-                               DriverVar *dvar,
-                               DriverTarget *dtar)
+                               const DriverVar &dvar,
+                               DriverTarget &dtar)
 {
   /* Sanity check. */
   if (driver == nullptr) {
     return 0.0f;
   }
 
-  dtar->flag &= ~DTAR_FLAG_FALLBACK_USED;
+  dtar.flag &= ~DTAR_FLAG_FALLBACK_USED;
 
   /* Get property to resolve the target from.
    * Naming is a bit confusing, but this is what is exposed as "Prop" or "Context Property" in
@@ -182,13 +182,13 @@ static float dtar_get_prop_val(const AnimationEvalContext *anim_eval_context,
   const DriverTargetContext driver_target_context = driver_target_context_from_animation_context(
       anim_eval_context);
   PointerRNA property_ptr;
-  if (!driver_get_target_property(&driver_target_context, dvar, dtar, &property_ptr)) {
+  if (!driver_get_target_property(driver_target_context, dvar, dtar, property_ptr)) {
     if (G.debug & G_DEBUG) {
-      CLOG_ERROR(&LOG, "driver has an invalid target to use (path = %s)", dtar->rna_path);
+      CLOG_ERROR(&LOG, "driver has an invalid target to use (path = %s)", dtar.rna_path);
     }
 
     driver->flag |= DRIVER_FLAG_INVALID;
-    dtar->flag |= DTAR_FLAG_INVALID;
+    dtar.flag |= DTAR_FLAG_INVALID;
     return 0.0f;
   }
 
@@ -197,11 +197,10 @@ static float dtar_get_prop_val(const AnimationEvalContext *anim_eval_context,
   PropertyRNA *value_prop;
   int index = -1;
   float value = 0.0f;
-  if (!RNA_path_resolve_property_full(
-          &property_ptr, dtar->rna_path, &value_ptr, &value_prop, &index))
+  if (!RNA_path_resolve_property_full(property_ptr, dtar.rna_path, value_ptr, &value_prop, &index))
   {
     if (dtar_try_use_fallback(dtar)) {
-      return dtar->fallback_value;
+      return dtar.fallback_value;
     }
 
     /* Path couldn't be resolved. */
@@ -209,19 +208,19 @@ static float dtar_get_prop_val(const AnimationEvalContext *anim_eval_context,
       CLOG_ERROR(&LOG,
                  "Driver Evaluation Error: cannot resolve target for %s -> %s",
                  property_ptr.owner_id->name,
-                 dtar->rna_path);
+                 dtar.rna_path);
     }
 
     driver->flag |= DRIVER_FLAG_INVALID;
-    dtar->flag |= DTAR_FLAG_INVALID;
+    dtar.flag |= DTAR_FLAG_INVALID;
     return 0.0f;
   }
 
-  if (RNA_property_array_check(value_prop)) {
+  if (RNA_property_array_check(*value_prop)) {
     /* Array. */
-    if (index < 0 || index >= RNA_property_array_length(&value_ptr, value_prop)) {
+    if (index < 0 || index >= RNA_property_array_length(&value_ptr, *value_prop)) {
       if (dtar_try_use_fallback(dtar)) {
-        return dtar->fallback_value;
+        return dtar.fallback_value;
       }
 
       /* Out of bounds. */
@@ -229,16 +228,16 @@ static float dtar_get_prop_val(const AnimationEvalContext *anim_eval_context,
         CLOG_ERROR(&LOG,
                    "Driver Evaluation Error: array index is out of bounds for %s -> %s (%d)",
                    property_ptr.owner_id->name,
-                   dtar->rna_path,
+                   dtar.rna_path,
                    index);
       }
 
       driver->flag |= DRIVER_FLAG_INVALID;
-      dtar->flag |= DTAR_FLAG_INVALID;
+      dtar.flag |= DTAR_FLAG_INVALID;
       return 0.0f;
     }
 
-    switch (RNA_property_type(value_prop)) {
+    switch (RNA_property_type(*value_prop)) {
       case PROP_BOOLEAN:
         value = float(RNA_property_boolean_get_index(&value_ptr, value_prop, index));
         break;
@@ -254,7 +253,7 @@ static float dtar_get_prop_val(const AnimationEvalContext *anim_eval_context,
   }
   else {
     /* Not an array. */
-    switch (RNA_property_type(value_prop)) {
+    switch (RNA_property_type(*value_prop)) {
       case PROP_BOOLEAN:
         value = float(RNA_property_boolean_get(&value_ptr, value_prop));
         break;
@@ -273,18 +272,18 @@ static float dtar_get_prop_val(const AnimationEvalContext *anim_eval_context,
   }
 
   /* If we're still here, we should be ok. */
-  dtar->flag &= ~DTAR_FLAG_INVALID;
+  dtar.flag &= ~DTAR_FLAG_INVALID;
   return value;
 }
 
 eDriverVariablePropertyResult driver_get_variable_property(
-    const AnimationEvalContext *anim_eval_context,
+    const AnimationEvalContext &anim_eval_context,
     ChannelDriver *driver,
-    DriverVar *dvar,
+    const DriverVar &dvar,
     DriverTarget *dtar,
-    PointerRNA *r_ptr,
+    PointerRNA &r_ptr,
     PropertyRNA **r_prop,
-    int *r_index)
+    int &r_index)
 {
   PointerRNA ptr;
   PropertyRNA *prop;
@@ -301,7 +300,7 @@ eDriverVariablePropertyResult driver_get_variable_property(
   const DriverTargetContext driver_target_context = driver_target_context_from_animation_context(
       anim_eval_context);
   PointerRNA target_ptr;
-  if (!driver_get_target_property(&driver_target_context, dvar, dtar, &target_ptr)) {
+  if (!driver_get_target_property(driver_target_context, dvar, *dtar, target_ptr)) {
     if (G.debug & G_DEBUG) {
       CLOG_ERROR(&LOG, "driver has an invalid target to use (path = %s)", dtar->rna_path);
     }
@@ -316,14 +315,14 @@ eDriverVariablePropertyResult driver_get_variable_property(
     ptr = {};
     prop = nullptr; /* OK. */
   }
-  else if (RNA_path_resolve_full(&target_ptr, dtar->rna_path, &ptr, &prop, &index)) {
+  else if (RNA_path_resolve_full(target_ptr, dtar->rna_path, ptr, &prop, &index)) {
     /* OK. */
   }
   else {
-    if (dtar_try_use_fallback(dtar)) {
+    if (dtar_try_use_fallback(*dtar)) {
       ptr = {};
       *r_prop = nullptr;
-      *r_index = -1;
+      r_index = -1;
       return DRIVER_VAR_PROPERTY_FALLBACK;
     }
 
@@ -337,22 +336,22 @@ eDriverVariablePropertyResult driver_get_variable_property(
 
     ptr = {};
     *r_prop = nullptr;
-    *r_index = -1;
+    r_index = -1;
 
     driver->flag |= DRIVER_FLAG_INVALID;
     dtar->flag |= DTAR_FLAG_INVALID;
     return DRIVER_VAR_PROPERTY_INVALID;
   }
 
-  *r_ptr = ptr;
+  r_ptr = ptr;
   *r_prop = prop;
-  *r_index = index;
+  r_index = index;
   const bool allow_no_index = true;
 
   /* Verify the array index and apply fallback if appropriate. */
-  if (prop && RNA_property_array_check(prop)) {
-    if ((index < 0 && !allow_no_index) || index >= RNA_property_array_length(&ptr, prop)) {
-      if (dtar_try_use_fallback(dtar)) {
+  if (prop && RNA_property_array_check(*prop)) {
+    if ((index < 0 && !allow_no_index) || index >= RNA_property_array_length(&ptr, *prop)) {
+      if (dtar_try_use_fallback(*dtar)) {
         return DRIVER_VAR_PROPERTY_FALLBACK;
       }
 
@@ -376,17 +375,17 @@ eDriverVariablePropertyResult driver_get_variable_property(
   return DRIVER_VAR_PROPERTY_SUCCESS;
 }
 
-static short driver_check_valid_targets(ChannelDriver *driver, DriverVar *dvar)
+static short driver_check_valid_targets(ChannelDriver &driver, DriverVar *dvar)
 {
   short valid_targets = 0;
 
   DRIVER_TARGETS_USED_LOOPER_BEGIN (dvar) {
-    Object *ob = id_cast<Object *>(dtar->id);
+    const Object *ob = id_cast<Object *>(dtar->id);
 
     /* Check if this target has valid data. */
     if ((ob == nullptr) || (GS(ob->id.name) != ID_OB)) {
       /* Invalid target, so will not have enough targets. */
-      driver->flag |= DRIVER_FLAG_INVALID;
+      driver.flag |= DRIVER_FLAG_INVALID;
       dtar->flag |= DTAR_FLAG_INVALID;
     }
     else {
@@ -407,17 +406,17 @@ static short driver_check_valid_targets(ChannelDriver *driver, DriverVar *dvar)
  * \{ */
 
 /* Evaluate 'single prop' driver variable. */
-static float dvar_eval_singleProp(const AnimationEvalContext *anim_eval_context,
-                                  ChannelDriver *driver,
+static float dvar_eval_singleProp(const AnimationEvalContext &anim_eval_context,
+                                  ChannelDriver &driver,
                                   DriverVar *dvar)
 {
   /* Just evaluate the first target slot. */
-  return dtar_get_prop_val(anim_eval_context, driver, dvar, &dvar->targets[0]);
+  return dtar_get_prop_val(anim_eval_context, &driver, *dvar, dvar->targets[0]);
 }
 
 /* Evaluate 'rotation difference' driver variable. */
-static float dvar_eval_rotDiff(const AnimationEvalContext * /*anim_eval_context*/,
-                               ChannelDriver *driver,
+static float dvar_eval_rotDiff(const AnimationEvalContext & /*anim_eval_context*/,
+                               ChannelDriver &driver,
                                DriverVar *dvar)
 {
   short valid_targets = driver_check_valid_targets(driver, dvar);
@@ -439,15 +438,15 @@ static float dvar_eval_rotDiff(const AnimationEvalContext * /*anim_eval_context*
   /* NOTE: for now, these are all just world-space. */
   for (int i = 0; i < 2; i++) {
     /* Get pointer to loc values to store in. */
-    DriverTarget *dtar = &dvar->targets[i];
-    Object *ob = id_cast<Object *>(dtar->id);
-    bPoseChannel *pchan;
+    DriverTarget &dtar = dvar->targets[i];
+    Object *ob = id_cast<Object *>(dtar.id);
+    const bPoseChannel *pchan;
 
     /* After the checks above, the targets should be valid here. */
     BLI_assert((ob != nullptr) && (GS(ob->id.name) == ID_OB));
 
     /* Try to get pose-channel. */
-    pchan = BKE_pose_channel_find_name(ob->pose, dtar->pchan_name);
+    pchan = BKE_pose_channel_find_name(ob->pose, dtar.pchan_name);
 
     /* Check if object or bone. */
     if (pchan) {
@@ -479,8 +478,8 @@ static float dvar_eval_rotDiff(const AnimationEvalContext * /*anim_eval_context*
  *
  * TODO: this needs to take into account space conversions.
  */
-static float dvar_eval_locDiff(const AnimationEvalContext * /*anim_eval_context*/,
-                               ChannelDriver *driver,
+static float dvar_eval_locDiff(const AnimationEvalContext & /*anim_eval_context*/,
+                               ChannelDriver &driver,
                                DriverVar *dvar)
 {
   float loc1[3] = {0.0f, 0.0f, 0.0f};
@@ -583,12 +582,12 @@ static float dvar_eval_locDiff(const AnimationEvalContext * /*anim_eval_context*
 /**
  * Evaluate 'transform channel' driver variable.
  */
-static float dvar_eval_transChan(const AnimationEvalContext * /*anim_eval_context*/,
-                                 ChannelDriver *driver,
+static float dvar_eval_transChan(const AnimationEvalContext & /*anim_eval_context*/,
+                                 ChannelDriver &driver,
                                  DriverVar *dvar)
 {
-  DriverTarget *dtar = &dvar->targets[0];
-  Object *ob = id_cast<Object *>(dtar->id);
+  DriverTarget &dtar = dvar->targets[0];
+  Object *ob = id_cast<Object *>(dtar.id);
   bPoseChannel *pchan;
   float mat[4][4];
   float oldEul[3] = {0.0f, 0.0f, 0.0f};
@@ -598,21 +597,21 @@ static float dvar_eval_transChan(const AnimationEvalContext * /*anim_eval_contex
   /* Check if this target has valid data. */
   if ((ob == nullptr) || (GS(ob->id.name) != ID_OB)) {
     /* Invalid target, so will not have enough targets. */
-    driver->flag |= DRIVER_FLAG_INVALID;
-    dtar->flag |= DTAR_FLAG_INVALID;
+    driver.flag |= DRIVER_FLAG_INVALID;
+    dtar.flag |= DTAR_FLAG_INVALID;
     return 0.0f;
   }
 
   /* Try to get pose-channel. */
-  pchan = BKE_pose_channel_find_name(ob->pose, dtar->pchan_name);
-  if (dtar->pchan_name[0] != '\0' && !pchan) {
-    driver->flag |= DRIVER_FLAG_INVALID;
-    dtar->flag |= DTAR_FLAG_INVALID;
+  pchan = BKE_pose_channel_find_name(ob->pose, dtar.pchan_name);
+  if (dtar.pchan_name[0] != '\0' && !pchan) {
+    driver.flag |= DRIVER_FLAG_INVALID;
+    dtar.flag |= DTAR_FLAG_INVALID;
     return 0.0f;
   }
 
   /* Target should be valid now. */
-  dtar->flag &= ~DTAR_FLAG_INVALID;
+  dtar.flag &= ~DTAR_FLAG_INVALID;
 
   /* Check if object or bone, and get transform matrix accordingly:
    * - "use_eulers" code is used to prevent the problems associated with non-uniqueness
@@ -628,8 +627,8 @@ static float dvar_eval_transChan(const AnimationEvalContext * /*anim_eval_contex
       use_eulers = true;
     }
 
-    if (dtar->flag & DTAR_FLAG_LOCALSPACE) {
-      if (dtar->flag & DTAR_FLAG_LOCAL_CONSTS) {
+    if (dtar.flag & DTAR_FLAG_LOCALSPACE) {
+      if (dtar.flag & DTAR_FLAG_LOCAL_CONSTS) {
         /* Just like how the constraints do it! */
         copy_m4_m4(mat, pchan->pose_mat);
         BKE_constraint_mat_convertspace(
@@ -655,8 +654,8 @@ static float dvar_eval_transChan(const AnimationEvalContext * /*anim_eval_contex
       use_eulers = true;
     }
 
-    if (dtar->flag & DTAR_FLAG_LOCALSPACE) {
-      if (dtar->flag & DTAR_FLAG_LOCAL_CONSTS) {
+    if (dtar.flag & DTAR_FLAG_LOCALSPACE) {
+      if (dtar.flag & DTAR_FLAG_LOCAL_CONSTS) {
         /* Just like how the constraints do it! */
         copy_m4_m4(mat, ob->object_to_world().ptr());
         BKE_constraint_mat_convertspace(
@@ -664,7 +663,7 @@ static float dvar_eval_transChan(const AnimationEvalContext * /*anim_eval_contex
       }
       else {
         /* Transforms to matrix. */
-        BKE_object_to_mat4(ob, mat);
+        BKE_object_to_mat4(*ob, mat);
       }
     }
     else {
@@ -674,21 +673,21 @@ static float dvar_eval_transChan(const AnimationEvalContext * /*anim_eval_contex
   }
 
   /* Check which transform. */
-  if (dtar->transChan >= MAX_DTAR_TRANSCHAN_TYPES) {
+  if (dtar.transChan >= MAX_DTAR_TRANSCHAN_TYPES) {
     /* Not valid channel. */
     return 0.0f;
   }
-  if (dtar->transChan == DTAR_TRANSCHAN_SCALE_AVG) {
+  if (dtar.transChan == DTAR_TRANSCHAN_SCALE_AVG) {
     /* Cubic root of the change in volume, equal to the geometric mean
      * of scale over all three axes unless the matrix includes shear. */
     return cbrtf(mat4_to_volume_scale(mat));
   }
-  if (ELEM(dtar->transChan, DTAR_TRANSCHAN_SCALEX, DTAR_TRANSCHAN_SCALEY, DTAR_TRANSCHAN_SCALEZ)) {
+  if (ELEM(dtar.transChan, DTAR_TRANSCHAN_SCALEX, DTAR_TRANSCHAN_SCALEY, DTAR_TRANSCHAN_SCALEZ)) {
     /* Extract scale, and choose the right axis,
      * inline 'mat4_to_size'. */
-    return len_v3(mat[dtar->transChan - DTAR_TRANSCHAN_SCALEX]);
+    return len_v3(mat[dtar.transChan - DTAR_TRANSCHAN_SCALEX]);
   }
-  if (dtar->transChan >= DTAR_TRANSCHAN_ROTX) {
+  if (dtar.transChan >= DTAR_TRANSCHAN_ROTX) {
     /* Extract rotation as eulers (if needed)
      * - definitely if rotation order isn't eulers already
      * - if eulers, then we have 2 options:
@@ -700,18 +699,18 @@ static float dvar_eval_transChan(const AnimationEvalContext * /*anim_eval_contex
     float quat[4];
     int channel;
 
-    if (dtar->transChan == DTAR_TRANSCHAN_ROTW) {
+    if (dtar.transChan == DTAR_TRANSCHAN_ROTW) {
       channel = 0;
     }
     else {
-      channel = 1 + dtar->transChan - DTAR_TRANSCHAN_ROTX;
+      channel = 1 + dtar.transChan - DTAR_TRANSCHAN_ROTX;
       BLI_assert(channel < 4);
     }
 
     BKE_driver_target_matrix_to_rot_channels(
-        mat, rot_order, dtar->rotation_mode, channel, false, quat);
+        mat, rot_order, dtar.rotation_mode, channel, false, quat);
 
-    if (use_eulers && dtar->rotation_mode == DTAR_ROTMODE_AUTO) {
+    if (use_eulers && dtar.rotation_mode == DTAR_ROTMODE_AUTO) {
       compatible_eul(quat + 1, oldEul);
     }
 
@@ -719,16 +718,16 @@ static float dvar_eval_transChan(const AnimationEvalContext * /*anim_eval_contex
   }
 
   /* Extract location and choose right axis. */
-  return mat[3][dtar->transChan];
+  return mat[3][dtar.transChan];
 }
 
 /* Evaluate 'context prop' driver variable. */
-static float dvar_eval_contextProp(const AnimationEvalContext *anim_eval_context,
-                                   ChannelDriver *driver,
+static float dvar_eval_contextProp(const AnimationEvalContext &anim_eval_context,
+                                   ChannelDriver &driver,
                                    DriverVar *dvar)
 {
   /* Just evaluate the first target slot. */
-  return dtar_get_prop_val(anim_eval_context, driver, dvar, &dvar->targets[0]);
+  return dtar_get_prop_val(anim_eval_context, &driver, *dvar, dvar->targets[0]);
 }
 
 /* Convert a quaternion to pseudo-angles representing the weighted amount of rotation. */
@@ -878,21 +877,21 @@ void driver_free_variable(ListBaseT<DriverVar> *variables, DriverVar *dvar)
   BLI_freelinkN(variables, dvar);
 }
 
-void driver_free_variable_ex(ChannelDriver *driver, DriverVar *dvar)
+void driver_free_variable_ex(ChannelDriver &driver, DriverVar *dvar)
 {
   /* Remove and free the driver variable. */
-  driver_free_variable(&driver->variables, dvar);
+  driver_free_variable(&driver.variables, dvar);
 
   /* Since driver variables are cached, the expression needs re-compiling too. */
-  BKE_driver_invalidate_expression(driver, false, true);
+  BKE_driver_invalidate_expression(&driver, false, true);
 }
 
-void driver_variables_copy(ListBaseT<DriverVar> *dst_vars, const ListBaseT<DriverVar> *src_vars)
+void driver_variables_copy(ListBaseT<DriverVar> &dst_vars, const ListBaseT<DriverVar> *src_vars)
 {
-  BLI_assert(dst_vars->is_empty());
-  BLI_duplicatelist(dst_vars, src_vars);
+  BLI_assert(dst_vars.is_empty());
+  BLI_duplicatelist(&dst_vars, src_vars);
 
-  for (DriverVar &dvar : *dst_vars) {
+  for (DriverVar &dvar : dst_vars) {
     /* Need to go over all targets so that we don't leave any dangling paths. */
     DRIVER_TARGETS_LOOPER_BEGIN (&dvar) {
       /* Make a copy of target's rna path if available. */
@@ -976,7 +975,7 @@ void driver_variable_name_validate(DriverVar *dvar)
 
   /* 3) Check for special characters - Either at start, or in the middle */
   for (int i = 0; i < sizeof(special_char_blacklist); i++) {
-    char *match = strchr(dvar->name, special_char_blacklist[i]);
+    const char *match = strchr(dvar->name, special_char_blacklist[i]);
 
     if (match == dvar->name) {
       dvar->flag |= DVAR_FLAG_INVALID_START_CHAR;
@@ -1002,10 +1001,10 @@ void driver_variable_name_validate(DriverVar *dvar)
   }
 }
 
-void driver_variable_unique_name(DriverVar *dvar)
+void driver_variable_unique_name(DriverVar &dvar)
 {
-  ListBaseT<DriverVar> variables = BLI_listbase_from_link(dvar);
-  BLI_uniquename(&variables, dvar, dvar->name, '_', offsetof(DriverVar, name), sizeof(dvar->name));
+  ListBaseT<DriverVar> variables = BLI_listbase_from_link(&dvar);
+  BLI_uniquename(&variables, &dvar, dvar.name, '_', offsetof(DriverVar, name), sizeof(dvar.name));
 }
 
 DriverVar *driver_add_new_variable(ChannelDriver *driver)
@@ -1053,7 +1052,7 @@ void fcurve_free_driver(FCurve *fcu)
   /* Free driver targets. */
   for (dvar = driver->variables.first(); dvar; dvar = dvarn) {
     dvarn = dvar->next;
-    driver_free_variable_ex(driver, dvar);
+    driver_free_variable_ex(*driver, dvar);
   }
 
 #ifdef WITH_PYTHON
@@ -1089,7 +1088,7 @@ ChannelDriver *fcurve_copy_driver(const ChannelDriver *driver)
 
   /* To get rid of refs to non-copied data (that's still used on original). */
   ndriver->variables.clear_no_delete();
-  driver_variables_copy(&ndriver->variables, &driver->variables);
+  driver_variables_copy(ndriver->variables, &driver->variables);
 
   /* Return the new driver. */
   return ndriver;
@@ -1109,21 +1108,21 @@ enum {
   VAR_INDEX_CUSTOM
 };
 
-static ExprPyLike_Parsed *driver_compile_simple_expr_impl(ChannelDriver *driver)
+static ExprPyLike_Parsed &driver_compile_simple_expr_impl(const ChannelDriver &driver)
 {
   /* Prepare parameter names. */
-  int names_len = driver->variables.count();
+  int names_len = driver.variables.count();
   const char **names = static_cast<const char **>(
       BLI_array_alloca(names, names_len + VAR_INDEX_CUSTOM));
   int i = VAR_INDEX_CUSTOM;
 
   names[VAR_INDEX_FRAME] = "frame";
 
-  for (DriverVar &dvar : driver->variables) {
+  for (const DriverVar &dvar : driver.variables) {
     names[i++] = dvar.name;
   }
 
-  return BLI_expr_pylike_parse(driver->expression, names, names_len + VAR_INDEX_CUSTOM);
+  return BLI_expr_pylike_parse(driver.expression, names, names_len + VAR_INDEX_CUSTOM);
 }
 
 static bool driver_check_simple_expr_depends_on_time(const ExprPyLike_Parsed *expr)
@@ -1132,70 +1131,70 @@ static bool driver_check_simple_expr_depends_on_time(const ExprPyLike_Parsed *ex
   return BLI_expr_pylike_is_using_param(expr, VAR_INDEX_FRAME);
 }
 
-static bool driver_evaluate_simple_expr(const AnimationEvalContext *anim_eval_context,
-                                        ChannelDriver *driver,
+static bool driver_evaluate_simple_expr(const AnimationEvalContext &anim_eval_context,
+                                        ChannelDriver &driver,
                                         ExprPyLike_Parsed *expr,
-                                        float *result,
+                                        float &result,
                                         float time)
 {
   /* Prepare parameter values. */
-  int vars_len = driver->variables.count();
+  int vars_len = driver.variables.count();
   double *vars = static_cast<double *>(BLI_array_alloca(vars, vars_len + VAR_INDEX_CUSTOM));
   int i = VAR_INDEX_CUSTOM;
 
   vars[VAR_INDEX_FRAME] = time;
 
-  for (DriverVar &dvar : driver->variables) {
-    vars[i++] = driver_get_variable_value(anim_eval_context, driver, &dvar);
+  for (DriverVar &dvar : driver.variables) {
+    vars[i++] = driver_get_variable_value(anim_eval_context, &driver, &dvar);
   }
 
   /* Evaluate expression. */
   double result_val;
   eExprPyLike_EvalStatus status = BLI_expr_pylike_eval(
-      expr, vars, vars_len + VAR_INDEX_CUSTOM, &result_val);
+      expr, vars, vars_len + VAR_INDEX_CUSTOM, result_val);
   const char *message;
 
   switch (status) {
     case EXPR_PYLIKE_SUCCESS:
       if (isfinite(result_val)) {
-        *result = float(result_val);
+        result = float(result_val);
       }
       return true;
 
     case EXPR_PYLIKE_DIV_BY_ZERO:
     case EXPR_PYLIKE_MATH_ERROR:
       message = (status == EXPR_PYLIKE_DIV_BY_ZERO) ? "Division by Zero" : "Math Domain Error";
-      CLOG_ERROR(&LOG, "%s in Driver: '%s'", message, driver->expression);
+      CLOG_ERROR(&LOG, "%s in Driver: '%s'", message, driver.expression);
 
-      driver->flag |= DRIVER_FLAG_INVALID;
+      driver.flag |= DRIVER_FLAG_INVALID;
       return true;
 
     default:
       /* Arriving here means a bug, not user error. */
-      CLOG_ERROR(&LOG, "simple driver expression evaluation failed: '%s'", driver->expression);
+      CLOG_ERROR(&LOG, "simple driver expression evaluation failed: '%s'", driver.expression);
       return false;
   }
 }
 
 /* Compile and cache the driver expression if necessary, with thread safety. */
-static bool driver_compile_simple_expr(ChannelDriver *driver)
+static bool driver_compile_simple_expr(ChannelDriver &driver)
 {
-  if (driver->expr_simple != nullptr) {
+  if (driver.expr_simple != nullptr) {
     return true;
   }
 
-  if (driver->type != DRIVER_TYPE_PYTHON) {
+  if (driver.type != DRIVER_TYPE_PYTHON) {
     return false;
   }
 
   /* It's safe to parse in multiple threads; at worst it'll
    * waste some effort, but in return avoids mutex contention. */
-  ExprPyLike_Parsed *expr = driver_compile_simple_expr_impl(driver);
+  ExprPyLike_Parsed *expr = &driver_compile_simple_expr_impl(driver);
 
   /* Store the result if the field is still nullptr, or discard
    * it if another thread got here first. */
   ExprPyLike_Parsed *expected = nullptr;
-  if (!std::atomic_ref(driver->expr_simple).compare_exchange_strong(expected, expr)) {
+  if (!std::atomic_ref(driver.expr_simple).compare_exchange_strong(expected, expr)) {
     BLI_expr_pylike_free(expr);
   }
 
@@ -1204,23 +1203,23 @@ static bool driver_compile_simple_expr(ChannelDriver *driver)
 
 /* Try using the simple expression evaluator to compute the result of the driver.
  * On success, stores the result and returns true; on failure result is set to 0. */
-static bool driver_try_evaluate_simple_expr(const AnimationEvalContext *anim_eval_context,
-                                            ChannelDriver *driver,
-                                            ChannelDriver *driver_orig,
-                                            float *result,
+static bool driver_try_evaluate_simple_expr(const AnimationEvalContext &anim_eval_context,
+                                            ChannelDriver &driver,
+                                            ChannelDriver &driver_orig,
+                                            float &result,
                                             float time)
 {
-  *result = 0.0f;
+  result = 0.0f;
 
   return driver_compile_simple_expr(driver_orig) &&
-         BLI_expr_pylike_is_valid(driver_orig->expr_simple) &&
+         BLI_expr_pylike_is_valid(driver_orig.expr_simple) &&
          driver_evaluate_simple_expr(
-             anim_eval_context, driver, driver_orig->expr_simple, result, time);
+             anim_eval_context, driver, driver_orig.expr_simple, result, time);
 }
 
-bool BKE_driver_has_simple_expression(ChannelDriver *driver)
+bool BKE_driver_has_simple_expression(ChannelDriver &driver)
 {
-  return driver_compile_simple_expr(driver) && BLI_expr_pylike_is_valid(driver->expr_simple);
+  return driver_compile_simple_expr(driver) && BLI_expr_pylike_is_valid(driver.expr_simple);
 }
 
 /* TODO(sergey): This is somewhat weak, but we don't want neither false-positive
@@ -1244,19 +1243,19 @@ static bool python_driver_exression_depends_on_time(const char *expression)
   return false;
 }
 
-bool BKE_driver_expression_depends_on_time(ChannelDriver *driver)
+bool BKE_driver_expression_depends_on_time(ChannelDriver &driver)
 {
-  if (driver->type != DRIVER_TYPE_PYTHON) {
+  if (driver.type != DRIVER_TYPE_PYTHON) {
     return false;
   }
 
   if (BKE_driver_has_simple_expression(driver)) {
     /* Simple expressions can be checked exactly. */
-    return driver_check_simple_expr_depends_on_time(driver->expr_simple);
+    return driver_check_simple_expr_depends_on_time(driver.expr_simple);
   }
 
   /* Otherwise, heuristically scan the expression string for certain patterns. */
-  return python_driver_exression_depends_on_time(driver->expression);
+  return python_driver_exression_depends_on_time(driver.expression);
 }
 
 void BKE_driver_invalidate_expression(ChannelDriver *driver,
@@ -1285,7 +1284,7 @@ void BKE_driver_invalidate_expression(ChannelDriver *driver,
 /** \name Driver Evaluation
  * \{ */
 
-float driver_get_variable_value(const AnimationEvalContext *anim_eval_context,
+float driver_get_variable_value(const AnimationEvalContext &anim_eval_context,
                                 ChannelDriver *driver,
                                 DriverVar *dvar)
 {
@@ -1302,7 +1301,7 @@ float driver_get_variable_value(const AnimationEvalContext *anim_eval_context,
   dvti = get_dvar_typeinfo(dvar->type);
 
   if (dvti && dvti->get_value) {
-    dvar->curval = dvti->get_value(anim_eval_context, driver, dvar);
+    dvar->curval = dvti->get_value(anim_eval_context, *driver, dvar);
   }
   else {
     dvar->curval = 0.0f;
@@ -1311,16 +1310,16 @@ float driver_get_variable_value(const AnimationEvalContext *anim_eval_context,
   return dvar->curval;
 }
 
-static void evaluate_driver_sum(const AnimationEvalContext *anim_eval_context,
-                                ChannelDriver *driver)
+static void evaluate_driver_sum(const AnimationEvalContext &anim_eval_context,
+                                ChannelDriver &driver)
 {
   DriverVar *dvar;
 
   /* Check how many variables there are first (i.e. just one?). */
-  if (driver->variables.is_single()) {
+  if (driver.variables.is_single()) {
     /* Just one target, so just use that. */
-    dvar = driver->variables.first();
-    driver->curval = driver_get_variable_value(anim_eval_context, driver, dvar);
+    dvar = driver.variables.first();
+    driver.curval = driver_get_variable_value(anim_eval_context, &driver, dvar);
     return;
   }
 
@@ -1329,34 +1328,34 @@ static void evaluate_driver_sum(const AnimationEvalContext *anim_eval_context,
   int tot = 0;
 
   /* Loop through targets, adding (hopefully we don't get any overflow!). */
-  for (DriverVar &dvar : driver->variables) {
-    value += driver_get_variable_value(anim_eval_context, driver, &dvar);
+  for (DriverVar &dvar : driver.variables) {
+    value += driver_get_variable_value(anim_eval_context, &driver, &dvar);
     tot++;
   }
 
   /* Perform operations on the total if appropriate. */
-  if (driver->type == DRIVER_TYPE_AVERAGE) {
-    driver->curval = tot ? (value / float(tot)) : 0.0f;
+  if (driver.type == DRIVER_TYPE_AVERAGE) {
+    driver.curval = tot ? (value / float(tot)) : 0.0f;
   }
   else {
-    driver->curval = value;
+    driver.curval = value;
   }
 }
 
-static void evaluate_driver_min_max(const AnimationEvalContext *anim_eval_context,
-                                    ChannelDriver *driver)
+static void evaluate_driver_min_max(const AnimationEvalContext &anim_eval_context,
+                                    ChannelDriver &driver)
 {
   float value = 0.0f;
 
   /* Loop through the variables, getting the values and comparing them to existing ones. */
-  for (DriverVar &dvar : driver->variables) {
+  for (DriverVar &dvar : driver.variables) {
     /* Get value. */
-    float tmp_val = driver_get_variable_value(anim_eval_context, driver, &dvar);
+    float tmp_val = driver_get_variable_value(anim_eval_context, &driver, &dvar);
 
     /* Store this value if appropriate. */
     if (dvar.prev) {
       /* Check if greater/smaller than the baseline. */
-      if (driver->type == DRIVER_TYPE_MAX) {
+      if (driver.type == DRIVER_TYPE_MAX) {
         /* Max? */
         value = std::max(tmp_val, value);
       }
@@ -1372,23 +1371,23 @@ static void evaluate_driver_min_max(const AnimationEvalContext *anim_eval_contex
   }
 
   /* Store value in driver. */
-  driver->curval = value;
+  driver.curval = value;
 }
 
-static void evaluate_driver_python(PathResolvedRNA *anim_rna,
+static void evaluate_driver_python(PathResolvedRNA &anim_rna,
                                    ChannelDriver *driver,
-                                   ChannelDriver *driver_orig,
-                                   const AnimationEvalContext *anim_eval_context)
+                                   ChannelDriver &driver_orig,
+                                   const AnimationEvalContext &anim_eval_context)
 {
   /* Check for empty or invalid expression. */
-  if ((driver_orig->expression[0] == '\0') || (driver_orig->flag & DRIVER_FLAG_INVALID)) {
+  if ((driver_orig.expression[0] == '\0') || (driver_orig.flag & DRIVER_FLAG_INVALID)) {
     driver->curval = 0.0f;
   }
   else if (!driver_try_evaluate_simple_expr(anim_eval_context,
-                                            driver,
+                                            *driver,
                                             driver_orig,
-                                            &driver->curval,
-                                            anim_eval_context->eval_time))
+                                            driver->curval,
+                                            anim_eval_context.eval_time))
   {
 #ifdef WITH_PYTHON
     /* This evaluates the expression using Python, and returns its result:
@@ -1398,29 +1397,29 @@ static void evaluate_driver_python(PathResolvedRNA *anim_rna,
     driver->curval = BPY_driver_exec(anim_rna, driver, driver_orig, anim_eval_context);
 
 #else  /* WITH_PYTHON */
-    UNUSED_VARS(anim_rna, anim_eval_context);
+    UNUSED_VARS(&anim_rna, &anim_eval_context);
 #endif /* WITH_PYTHON */
   }
 }
 
-float evaluate_driver(PathResolvedRNA *anim_rna,
+float evaluate_driver(PathResolvedRNA &anim_rna,
                       ChannelDriver *driver,
-                      ChannelDriver *driver_orig,
-                      const AnimationEvalContext *anim_eval_context)
+                      ChannelDriver &driver_orig,
+                      const AnimationEvalContext &anim_eval_context)
 {
   /* Check if driver can be evaluated. */
-  if (driver_orig->flag & DRIVER_FLAG_INVALID) {
+  if (driver_orig.flag & DRIVER_FLAG_INVALID) {
     return 0.0f;
   }
 
   switch (driver->type) {
     case DRIVER_TYPE_AVERAGE: /* Average values of driver targets. */
     case DRIVER_TYPE_SUM:     /* Sum values of driver targets. */
-      evaluate_driver_sum(anim_eval_context, driver);
+      evaluate_driver_sum(anim_eval_context, *driver);
       break;
     case DRIVER_TYPE_MIN: /* Smallest value. */
     case DRIVER_TYPE_MAX: /* Largest value. */
-      evaluate_driver_min_max(anim_eval_context, driver);
+      evaluate_driver_min_max(anim_eval_context, *driver);
       break;
     case DRIVER_TYPE_PYTHON: /* Expression. */
       evaluate_driver_python(anim_rna, driver, driver_orig, anim_eval_context);

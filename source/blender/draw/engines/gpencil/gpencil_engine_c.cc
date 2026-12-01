@@ -94,8 +94,8 @@ void Instance::init()
   this->scene_fb = nullptr;
   this->is_render = this->render_depth_tx.is_valid() || (v3d && v3d->shading.type == OB_RENDER);
   this->is_viewport = (v3d != nullptr);
-  this->global_light_pool = gpencil_light_pool_add(this);
-  this->shadeless_light_pool = gpencil_light_pool_add(this);
+  this->global_light_pool = &gpencil_light_pool_add(*this);
+  this->shadeless_light_pool = &gpencil_light_pool_add(*this);
   /* Small HACK: we don't want the global pool to be reused,
    * so we set the last light pool to nullptr. */
   this->last_light_pool = nullptr;
@@ -140,16 +140,16 @@ void Instance::init()
   this->use_lighting = (v3d && v3d->shading.type > OB_SOLID) || this->is_render;
   this->use_lights = use_scene_lights;
 
-  gpencil_light_ambient_add(this->shadeless_light_pool, float3{1.0f, 1.0f, 1.0f});
+  gpencil_light_ambient_add(*this->shadeless_light_pool, float3{1.0f, 1.0f, 1.0f});
 
-  World *world = draw_ctx->scene->world;
+  const World *world = draw_ctx->scene->world;
   if (world != nullptr && use_scene_world) {
-    gpencil_light_ambient_add(this->global_light_pool, &world->horr);
+    gpencil_light_ambient_add(*this->global_light_pool, &world->horr);
   }
   else if (v3d) {
     float world_light[3];
     copy_v3_fl(world_light, v3d->shading.studiolight_intensity);
-    gpencil_light_ambient_add(this->global_light_pool, world_light);
+    gpencil_light_ambient_add(*this->global_light_pool, world_light);
   }
 
   float4x4 viewmatinv = View::default_get().viewinv();
@@ -174,10 +174,10 @@ void Instance::init()
   if (use_shading_border && BKE_camera_view_render_border(this->scene,
                                                           this->draw_ctx->depsgraph,
                                                           this->v3d,
-                                                          this->draw_ctx->rv3d,
+                                                          *this->draw_ctx->rv3d,
                                                           int(this->draw_ctx->size.x),
                                                           int(this->draw_ctx->size.y),
-                                                          &border,
+                                                          border,
                                                           nullptr))
   {
     this->clipping_rect = float4(border.xmin, border.ymin, border.xmax, border.ymax);
@@ -205,7 +205,7 @@ void Instance::begin_sync()
     const bool hide_overlay = ((draw_ctx->v3d->flag2 & V3D_HIDE_OVERLAYS) != 0);
     const bool show_onion = ((draw_ctx->v3d->gp_flag & V3D_GP_SHOW_ONION_SKIN) != 0);
     const bool playing = (draw_ctx->evil_C != nullptr) ?
-                             ED_screen_animation_playing(CTX_wm_manager(draw_ctx->evil_C)) !=
+                             ED_screen_animation_playing(*CTX_wm_manager(*draw_ctx->evil_C)) !=
                                  nullptr :
                              false;
     this->do_onion = show_onion && !hide_overlay && !playing;
@@ -213,7 +213,7 @@ void Instance::begin_sync()
                                           V3D_GP_ONION_SKIN_ACTIVE_OBJECT) != 0);
     this->playing = playing;
     /* Save simplify flags (can change while drawing, so it's better to save). */
-    Scene *scene = draw_ctx->scene;
+    const Scene *scene = draw_ctx->scene;
     this->simplify_fill = GPENCIL_SIMPLIFY_FILL(scene, playing);
     this->simplify_fx = GPENCIL_SIMPLIFY_FX(scene, playing) ||
                         (draw_ctx->v3d->shading.type < OB_RENDER);
@@ -237,7 +237,7 @@ void Instance::begin_sync()
   }
   else {
     this->do_onion = true;
-    Scene *scene = draw_ctx->scene;
+    const Scene *scene = draw_ctx->scene;
     this->simplify_fill = GPENCIL_SIMPLIFY_FILL(scene, false);
     this->simplify_fx = GPENCIL_SIMPLIFY_FX(scene, false);
     this->fade_layer_opacity = -1.0f;
@@ -287,7 +287,7 @@ void Instance::begin_sync()
     pass.draw_procedural(GPU_PRIM_TRIS, 1, 3);
   }
 
-  Camera *cam = id_cast<Camera *>(
+  const Camera *cam = id_cast<Camera *>(
       (this->camera != nullptr && this->camera->type == OB_CAMERA) ? this->camera->data : nullptr);
 
   /* Pseudo DOF setup. */
@@ -295,7 +295,7 @@ void Instance::begin_sync()
     const float2 vp_size = draw_ctx->viewport_size_get();
     float fstop = cam->dof.aperture_fstop;
     float sensor = BKE_camera_sensor_size(cam->sensor_fit, cam->sensor_x, cam->sensor_y);
-    float focus_dist = BKE_camera_object_dof_distance(this->camera);
+    float focus_dist = BKE_camera_object_dof_distance(*this->camera);
     float focal_len = cam->lens;
 
     const float scale_camera = 0.001f;
@@ -322,7 +322,7 @@ void Instance::begin_sync()
 
 bool Instance::is_used_as_layer_mask_in_viewlayer(const GreasePencil &grease_pencil,
                                                   const bke::greasepencil::Layer &mask_layer,
-                                                  const ViewLayer &view_layer)
+                                                  const ViewLayer &view_layer) const
 {
   using namespace bke::greasepencil;
   for (const Layer *layer : grease_pencil.layers()) {
@@ -336,7 +336,7 @@ bool Instance::is_used_as_layer_mask_in_viewlayer(const GreasePencil &grease_pen
       continue;
     }
 
-    for (GreasePencilLayerMask &mask : layer->masks) {
+    for (const GreasePencilLayerMask &mask : layer->masks) {
       if (STREQ(mask.layer_name, mask_layer.name().c_str())) {
         return true;
       }
@@ -348,7 +348,7 @@ bool Instance::is_used_as_layer_mask_in_viewlayer(const GreasePencil &grease_pen
 bool Instance::use_layer_in_render(const GreasePencil &grease_pencil,
                                    const bke::greasepencil::Layer &layer,
                                    const ViewLayer &view_layer,
-                                   bool &r_is_used_as_mask)
+                                   bool &r_is_used_as_mask) const
 {
   if (!layer.view_layer_name().is_empty() &&
       !STREQ(view_layer.name, layer.view_layer_name().c_str()))
@@ -365,25 +365,25 @@ bool Instance::use_layer_in_render(const GreasePencil &grease_pencil,
   return true;
 }
 
-tObject *Instance::object_sync_do(Object *ob, ResourceHandleRange res_handle)
+tObject &Instance::object_sync_do(Object &ob, ResourceHandleRange res_handle)
 {
   using namespace ed::greasepencil;
   using namespace bke::greasepencil;
-  GreasePencil &grease_pencil = DRW_object_get_data_for_drawing<GreasePencil>(*ob);
-  const bool is_vertex_mode = (ob->mode & OB_MODE_VERTEX_PAINT) != 0;
+  const GreasePencil &grease_pencil = DRW_object_get_data_for_drawing<GreasePencil>(ob);
+  const bool is_vertex_mode = (ob.mode & OB_MODE_VERTEX_PAINT) != 0;
   const Bounds<float3> bounds = grease_pencil.bounds_min_max_eval().value_or(Bounds(float3(0)));
 
   const bool do_onion = !this->is_render && this->do_onion &&
-                        (this->do_onion_only_active_object ? this->obact == ob : true);
+                        (this->do_onion_only_active_object ? this->obact == &ob : true);
   const bool do_multi_frame = (((this->scene->toolsettings->gpencil_flags &
                                  GP_USE_MULTI_FRAME_EDITING) != 0) &&
-                               (ob->mode != OB_MODE_OBJECT));
+                               (ob.mode != OB_MODE_OBJECT));
   const bool use_stroke_order_3d = this->force_stroke_order_3d ||
                                    ((grease_pencil.flag & GREASE_PENCIL_STROKE_ORDER_3D) != 0);
-  tObject *tgp_ob = gpencil_object_cache_add(this, ob, use_stroke_order_3d, bounds);
+  tObject &tgp_ob = gpencil_object_cache_add(*this, ob, use_stroke_order_3d, bounds);
 
   int mat_ofs = 0;
-  MaterialPool *matpool = gpencil_material_pool_create(this, ob, &mat_ofs, is_vertex_mode);
+  MaterialPool *matpool = gpencil_material_pool_create(*this, ob, mat_ofs, is_vertex_mode);
 
   gpu::Texture *tex_fill = this->dummy_tx;
   gpu::Texture *tex_stroke = this->dummy_tx;
@@ -440,9 +440,9 @@ tObject *Instance::object_sync_do(Object *ob, ResourceHandleRange res_handle)
 
     IndexMaskMemory memory;
     const IndexMask visible_strokes = ed::greasepencil::retrieve_visible_strokes(
-        *ob, info.drawing, memory);
+        ob, info.drawing, memory);
     const IndexMask visible_fills = ed::greasepencil::retrieve_visible_fills(
-        *ob, info.drawing, memory);
+        ob, info.drawing, memory);
     const std::optional<GroupedSpan<int>> fills = info.drawing.fills();
     const int num_fills = fills.has_value() ? fills->size() : 0;
 
@@ -483,14 +483,14 @@ tObject *Instance::object_sync_do(Object *ob, ResourceHandleRange res_handle)
       drawcall_flush(*last_pass);
     }
 
-    tLayer *tgp_layer = grease_pencil_layer_cache_add(
-        this, ob, layer, info.onion_id, is_layer_used_as_mask, tgp_ob);
-    PassSimple &pass = *tgp_layer->geom_ps;
+    tLayer &tgp_layer = grease_pencil_layer_cache_add(
+        *this, ob, layer, info.onion_id, is_layer_used_as_mask, tgp_ob);
+    PassSimple &pass = *tgp_layer.geom_ps;
     last_pass = &pass;
 
     const bool use_lights = this->use_lighting &&
                             ((layer.base.flag & GP_LAYER_TREE_NODE_USE_LIGHTS) != 0) &&
-                            (ob->dtx & OB_USE_GPENCIL_LIGHTS);
+                            (ob.dtx & OB_USE_GPENCIL_LIGHTS);
 
     gpu::UniformBuf *lights_ubo = (use_lights) ? this->global_light_pool->ubo :
                                                  this->shadeless_light_pool->ubo;
@@ -517,7 +517,7 @@ tObject *Instance::object_sync_do(Object *ob, ResourceHandleRange res_handle)
     const VArray<int> fill_ids = *attributes.lookup_or_default<int>(
         "fill_id", bke::AttrDomain::Curve, 0);
 
-    const bool only_lines = !ELEM(ob->mode,
+    const bool only_lines = !ELEM(ob.mode,
                                   OB_MODE_PAINT_GREASE_PENCIL,
                                   OB_MODE_WEIGHT_GREASE_PENCIL,
                                   OB_MODE_VERTEX_GREASE_PENCIL) &&
@@ -560,7 +560,8 @@ tObject *Instance::object_sync_do(Object *ob, ResourceHandleRange res_handle)
        * clamp it here to avoid crashing in the rendering code. Any stroke with a material < 0 will
        * use the first material in the first material slot. */
       const int material_index = std::max(stroke_materials[curve_i], 0);
-      const MaterialGPencilStyle *gp_style = BKE_gpencil_material_settings(ob, material_index + 1);
+      const MaterialGPencilStyle *gp_style = BKE_gpencil_material_settings(&ob,
+                                                                           material_index + 1);
 
       const bool is_fill_guide_stroke = is_fill_guide[curve_i];
 
@@ -612,12 +613,12 @@ tObject *Instance::object_sync_do(Object *ob, ResourceHandleRange res_handle)
         }
       }
 
-      Batch *geom = DRW_cache_grease_pencil_get(this->scene, ob);
+      Batch *geom = DRW_cache_grease_pencil_get(*this->scene, ob);
       if (iter_geom != geom) {
         drawcall_flush(pass);
 
-        gpu::VertBuf *position_tx = DRW_cache_grease_pencil_position_buffer_get(this->scene, ob);
-        gpu::VertBuf *color_tx = DRW_cache_grease_pencil_color_buffer_get(this->scene, ob);
+        gpu::VertBuf *position_tx = DRW_cache_grease_pencil_position_buffer_get(*this->scene, ob);
+        gpu::VertBuf *color_tx = DRW_cache_grease_pencil_color_buffer_get(*this->scene, ob);
         pass.bind_texture("gp_pos_tx", position_tx);
         pass.bind_texture("gp_col_tx", color_tx);
       }
@@ -651,22 +652,22 @@ tObject *Instance::object_sync_do(Object *ob, ResourceHandleRange res_handle)
 
 void Instance::object_sync(ObjectRef &ob_ref, Manager &manager)
 {
-  Object *ob = ob_ref.object;
+  Object &ob = *ob_ref.object;
 
   /* object must be visible */
   if (!(DRW_object_visibility_in_active_context(ob) & OB_VISIBLE_SELF)) {
     return;
   }
 
-  if (ob->data && (ob->type == OB_GREASE_PENCIL) && (ob->dt >= OB_SOLID)) {
+  if (ob.data && (ob.type == OB_GREASE_PENCIL) && (ob.dt >= OB_SOLID)) {
     ResourceHandleRange res_handle = manager.unique_handle(ob_ref);
 
-    tObject *tgp_ob = object_sync_do(ob, res_handle);
+    tObject &tgp_ob = object_sync_do(ob, res_handle);
     vfx_sync(ob, tgp_ob);
   }
 
-  if (ob->type == OB_LAMP && this->use_lights) {
-    gpencil_light_pool_populate(this->global_light_pool, ob);
+  if (ob.type == OB_LAMP && this->use_lights) {
+    gpencil_light_pool_populate(*this->global_light_pool, ob);
   }
 }
 
@@ -677,13 +678,13 @@ void Instance::end_sync()
   BLI_memblock_iternew(this->gp_material_pool, &iter);
   MaterialPool *pool;
   while ((pool = static_cast<MaterialPool *>(BLI_memblock_iterstep(&iter)))) {
-    GPU_uniformbuf_update(pool->ubo, pool->mat_data);
+    GPU_uniformbuf_update(*pool->ubo, pool->mat_data);
   }
 
   BLI_memblock_iternew(this->gp_light_pool, &iter);
   LightPool *lpool;
   while ((lpool = static_cast<LightPool *>(BLI_memblock_iterstep(&iter)))) {
-    GPU_uniformbuf_update(lpool->ubo, lpool->light_data);
+    GPU_uniformbuf_update(*lpool->ubo, lpool->light_data);
   }
 }
 
@@ -780,7 +781,7 @@ void Instance::release_resources()
   this->smaa_weight_tx.release();
 }
 
-void Instance::draw_mask(View &view, tObject *ob, tLayer *layer)
+void Instance::draw_mask(View &view, tObject &ob, const tLayer *layer)
 {
   Manager *manager = DRW_manager_get();
 
@@ -791,7 +792,7 @@ void Instance::draw_mask(View &view, tObject *ob, tLayer *layer)
 
   GPU_debug_group_begin("GPencil Mask");
 
-  GPU_framebuffer_bind(this->mask_fb);
+  GPU_framebuffer_bind(*this->mask_fb);
 
   for (int i = 0; i < GP_MAX_MASKBITS; i++) {
     if (!BLI_BITMAP_TEST(layer->mask_bits, i)) {
@@ -808,7 +809,7 @@ void Instance::draw_mask(View &view, tObject *ob, tLayer *layer)
     if (!cleared) {
       cleared = true;
       GPU_framebuffer_clear_color_depth(
-          this->mask_fb, {1.0, 1.0, 1.0, 1.0}, ob->is_drawmode3d ? 1.0f : 0.0f);
+          *this->mask_fb, {1.0, 1.0, 1.0, 1.0}, ob.is_drawmode3d ? 1.0f : 0.0f);
     }
 
     tLayer *mask_layer = grease_pencil_layer_cache_get(ob, i, true);
@@ -828,7 +829,7 @@ void Instance::draw_mask(View &view, tObject *ob, tLayer *layer)
   GPU_debug_group_end();
 }
 
-void Instance::draw_object(View &view, tObject *ob)
+void Instance::draw_object(View &view, tObject &ob)
 {
   Manager *manager = DRW_manager_get();
 
@@ -836,23 +837,23 @@ void Instance::draw_object(View &view, tObject *ob)
 
   GPU_debug_group_begin("GPencil Object");
 
-  gpu::FrameBuffer *fb_object = (ob->vfx.first) ? this->object_fb : this->gpencil_fb;
+  gpu::FrameBuffer &fb_object = *((ob.vfx.first) ? this->object_fb : this->gpencil_fb);
 
   GPU_framebuffer_bind(fb_object);
-  GPU_framebuffer_clear_depth_stencil(fb_object, ob->is_drawmode3d ? 1.0f : 0.0f, 0x00);
+  GPU_framebuffer_clear_depth_stencil(fb_object, ob.is_drawmode3d ? 1.0f : 0.0f, 0x00);
 
-  if (ob->vfx.first) {
+  if (ob.vfx.first) {
     GPU_framebuffer_multi_clear(fb_object, clear_cols);
   }
 
-  for (tLayer *layer = ob->layers.first; layer; layer = layer->next) {
+  for (tLayer *layer = ob.layers.first; layer; layer = layer->next) {
     if (layer->mask_bits) {
       draw_mask(view, ob, layer);
     }
 
     if (layer->blend_ps) {
-      GPU_framebuffer_bind(this->layer_fb);
-      GPU_framebuffer_multi_clear(this->layer_fb, clear_cols);
+      GPU_framebuffer_bind(*this->layer_fb);
+      GPU_framebuffer_multi_clear(*this->layer_fb, clear_cols);
     }
     else {
       GPU_framebuffer_bind(fb_object);
@@ -866,16 +867,16 @@ void Instance::draw_object(View &view, tObject *ob)
     }
   }
 
-  for (tVfx *vfx = ob->vfx.first; vfx; vfx = vfx->next) {
-    GPU_framebuffer_bind(*(vfx->target_fb));
+  for (tVfx *vfx = ob.vfx.first; vfx; vfx = vfx->next) {
+    GPU_framebuffer_bind(**(vfx->target_fb));
     manager->submit(*vfx->vfx_ps);
   }
 
-  this->object_bound_mat = float4x4(ob->plane_mat);
-  this->is_stroke_order_3d = ob->is_drawmode3d;
+  this->object_bound_mat = float4x4(ob.plane_mat);
+  this->is_stroke_order_3d = ob.is_drawmode3d;
 
   if (this->scene_fb) {
-    GPU_framebuffer_bind(this->scene_fb);
+    GPU_framebuffer_bind(*this->scene_fb);
     manager->submit(this->merge_depth_ps, view);
   }
 
@@ -888,16 +889,16 @@ void Instance::draw_object(View &view, tObject *ob)
 
 void Instance::draw(Manager &manager)
 {
-  DefaultTextureList *dtxl = draw_ctx->viewport_texture_list_get();
-  DefaultFramebufferList *dfbl = draw_ctx->viewport_framebuffer_list_get();
+  DefaultTextureList &dtxl = *draw_ctx->viewport_texture_list_get();
+  DefaultFramebufferList &dfbl = *draw_ctx->viewport_framebuffer_list_get();
 
   if (this->render_depth_tx.is_valid()) {
     this->scene_depth_tx = this->render_depth_tx;
     this->scene_fb = this->render_fb;
   }
   else {
-    this->scene_fb = dfbl->default_fb;
-    this->scene_depth_tx = dtxl->depth;
+    this->scene_fb = dfbl.default_fb;
+    this->scene_depth_tx = dtxl.depth;
   }
   BLI_assert(this->scene_depth_tx);
 
@@ -909,7 +910,7 @@ void Instance::draw(Manager &manager)
       ELEM(this->obact->type, OB_GREASE_PENCIL))
   {
     float3 background_color;
-    ED_view3d_background_color_get(this->scene, this->v3d, background_color);
+    ED_view3d_background_color_get(this->scene, *this->v3d, background_color);
     /* Blend color. */
     background_color = math::interpolate(
         background_color, float3(clear_cols[0]), this->fade_3d_object_opacity);
@@ -919,7 +920,7 @@ void Instance::draw(Manager &manager)
   }
 
   /* Sort object by decreasing Z to avoid most of alpha ordering issues. */
-  gpencil_object_cache_sort(this);
+  gpencil_object_cache_sort(*this);
 
   if (this->tobjects.first == nullptr) {
     return;
@@ -932,14 +933,14 @@ void Instance::draw(Manager &manager)
   this->acquire_resources();
 
   if (this->tobjects.first) {
-    GPU_framebuffer_bind(this->gpencil_fb);
-    GPU_framebuffer_multi_clear(this->gpencil_fb, clear_cols);
+    GPU_framebuffer_bind(*this->gpencil_fb);
+    GPU_framebuffer_multi_clear(*this->gpencil_fb, clear_cols);
   }
 
   View &view = View::default_get();
 
   for (tObject *ob = this->tobjects.first; ob; ob = ob->next) {
-    draw_object(view, ob);
+    draw_object(view, *ob);
   }
 
   if (this->scene_fb) {
@@ -951,9 +952,9 @@ void Instance::draw(Manager &manager)
   DRW_submission_end();
 }
 
-DrawEngine *Engine::create_instance()
+DrawEngine &Engine::create_instance() const
 {
-  return new Instance();
+  return *new Instance();
 }
 
 void Engine::free_static()

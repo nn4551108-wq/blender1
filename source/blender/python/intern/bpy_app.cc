@@ -769,13 +769,13 @@ static PyObject *bpy_app_is_job_running(PyObject * /*self*/, PyObject *args, PyO
   {
     return nullptr;
   }
-  wmWindowManager *wm = G_MAIN->wm.first();
+  const wmWindowManager *wm = G_MAIN->wm.first();
   if (job_type_enum.value == WM_JOB_TYPE_SHADER_COMPILATION) {
     /* Shader compilation no longer uses the WM_job API, so we handle this as a special case
      * to avoid breaking the Python API. */
     return PyBool_FromLong(GPU_is_init() && GPU_shader_compiler_has_pending_work());
   }
-  return PyBool_FromLong(WM_jobs_has_running(wm, nullptr, eWM_JobType(job_type_enum.value)));
+  return PyBool_FromLong(WM_jobs_has_running(*wm, nullptr, eWM_JobType(job_type_enum.value)));
 }
 
 char *(*BPY_python_app_help_text_fn)(bool all) = nullptr;
@@ -807,7 +807,7 @@ static PyObject *bpy_app_help_text(PyObject * /*self*/, PyObject *args, PyObject
     return nullptr;
   }
 
-  char *buf = BPY_python_app_help_text_fn(all);
+  const char *buf = BPY_python_app_help_text_fn(all);
   PyObject *result = PyUnicode_FromString(buf);
   MEM_delete(buf);
   return result;
@@ -837,7 +837,7 @@ static PyObject *bpy_app_memory_usage_undo(PyObject * /*self*/, PyObject * /*arg
   size_t total_memory = 0;
   UndoStack *ustack = ED_undo_stack_get();
   if (ustack) {
-    total_memory = ED_undosys_total_memory_calc(ustack);
+    total_memory = ED_undosys_total_memory_calc(*ustack);
   }
   return PyLong_FromSize_t(total_memory);
 }

@@ -103,8 +103,8 @@ static const GPUVertFormat &get_edit_data_format()
   static const GPUVertFormat format = []() {
     GPUVertFormat format{};
     /* WARNING: Adjust #EditLoopData struct accordingly. */
-    GPU_vertformat_attr_add(&format, "data", gpu::VertAttrType::UINT_8_8_8_8);
-    GPU_vertformat_alias_add(&format, "flag");
+    GPU_vertformat_attr_add(format, "data", gpu::VertAttrType::UINT_8_8_8_8);
+    GPU_vertformat_alias_add(format, "flag");
     return format;
   }();
   return format;
@@ -182,7 +182,7 @@ static void extract_edit_data_bmesh(const MeshRenderData &mr, MutableSpan<EditLo
 
   threading::parallel_for(IndexRange(bm.totface), 2048, [&](const IndexRange range) {
     for (const int face_index : range) {
-      const BMFace &face = *BM_face_at_index(&const_cast<BMesh &>(bm), face_index);
+      const BMFace &face = *BM_face_at_index(const_cast<BMesh &>(bm), face_index);
       EditLoopData face_value = {};
       mesh_render_data_face_flag(mr, &face, uv_offsets_none, face_value);
       const BMLoop *loop = BM_FACE_FIRST_LOOP(&face);
@@ -198,7 +198,7 @@ static void extract_edit_data_bmesh(const MeshRenderData &mr, MutableSpan<EditLo
 
   mr.loose_edges.foreach_index(
       [&](const int edge_i, const int pos) {
-        const BMEdge &edge = *BM_edge_at_index(&const_cast<BMesh &>(bm), edge_i);
+        const BMEdge &edge = *BM_edge_at_index(const_cast<BMesh &>(bm), edge_i);
         EditLoopData value_1 = {};
         mesh_render_data_edge_flag(mr, &edge, value_1);
         EditLoopData value_2 = value_1;
@@ -211,7 +211,7 @@ static void extract_edit_data_bmesh(const MeshRenderData &mr, MutableSpan<EditLo
 
   mr.loose_verts.foreach_index(
       [&](const int vert_i, const int pos) {
-        const BMVert &vert = *BM_vert_at_index(&const_cast<BMesh &>(bm), vert_i);
+        const BMVert &vert = *BM_vert_at_index(const_cast<BMesh &>(bm), vert_i);
         EditLoopData value = {};
         mesh_render_data_vert_flag(mr, &vert, value);
         loose_vert_data[pos] = value;
@@ -221,7 +221,7 @@ static void extract_edit_data_bmesh(const MeshRenderData &mr, MutableSpan<EditLo
 
 gpu::VertBufPtr extract_edit_data(const MeshRenderData &mr)
 {
-  gpu::VertBufPtr vbo = gpu::VertBufPtr(GPU_vertbuf_create_with_format(get_edit_data_format()));
+  gpu::VertBufPtr vbo = gpu::VertBufPtr(&GPU_vertbuf_create_with_format(get_edit_data_format()));
   const int size = mr.corners_num + mr.loose_indices_num;
   GPU_vertbuf_data_alloc(*vbo, size);
   MutableSpan vbo_data = vbo->data<EditLoopData>();
@@ -272,7 +272,7 @@ static void extract_edit_subdiv_data_mapped_bmesh(const MeshRenderData &mr,
 
         const int edge_origindex = subdiv_loop_edge_index[subdiv_corner];
         if (edge_origindex != -1) {
-          if (const BMEdge *bm_edge = BM_edge_at_index(mr.bm, edge_origindex)) {
+          if (const BMEdge *bm_edge = BM_edge_at_index(*mr.bm, edge_origindex)) {
             mesh_render_data_edge_flag(mr, bm_edge, value);
           }
         }
@@ -333,7 +333,7 @@ static void extract_edit_subdiv_data_bmesh(const MeshRenderData &mr,
   threading::parallel_for(IndexRange(subdiv_cache.num_subdiv_quads), 2048, [&](IndexRange range) {
     for (const int subdiv_quad : range) {
       const int coarse_face = subdiv_loop_face_index[subdiv_quad * 4];
-      const BMFace *bm_face = BM_face_at_index(&bm, coarse_face);
+      const BMFace *bm_face = BM_face_at_index(bm, coarse_face);
 
       EditLoopData face_value = {};
       mesh_render_data_face_flag(mr, bm_face, uv_offsets_none, face_value);
@@ -344,13 +344,13 @@ static void extract_edit_subdiv_data_bmesh(const MeshRenderData &mr,
 
         const int vert_origindex = subdiv_loop_vert_index[subdiv_corner];
         if (vert_origindex != -1) {
-          const BMVert *bm_vert = BM_vert_at_index(mr.bm, vert_origindex);
+          const BMVert *bm_vert = BM_vert_at_index(*mr.bm, vert_origindex);
           mesh_render_data_vert_flag(mr, bm_vert, value);
         }
 
         const int edge_origindex = subdiv_loop_edge_index[subdiv_corner];
         if (edge_origindex != -1) {
-          const BMEdge *bm_edge = BM_edge_at_index(mr.bm, edge_origindex);
+          const BMEdge *bm_edge = BM_edge_at_index(*mr.bm, edge_origindex);
           mesh_render_data_edge_flag(mr, bm_edge, value);
         }
       }
@@ -361,7 +361,7 @@ static void extract_edit_subdiv_data_bmesh(const MeshRenderData &mr,
       [&](const int edge_i, const int pos) {
         MutableSpan<EditLoopData> data = loose_edge_data.slice(pos * verts_per_edge,
                                                                verts_per_edge);
-        const BMEdge *edge = BM_edge_at_index(&bm, edge_i);
+        const BMEdge *edge = BM_edge_at_index(bm, edge_i);
         EditLoopData value{};
         mesh_render_data_edge_flag(mr, edge, value);
         data.fill(value);
@@ -373,7 +373,7 @@ static void extract_edit_subdiv_data_bmesh(const MeshRenderData &mr,
   mr.loose_verts.foreach_index(
       [&](const int vert_i, const int pos) {
         loose_vert_data[pos] = {};
-        const BMVert *vert = BM_vert_at_index(&bm, vert_i);
+        const BMVert *vert = BM_vert_at_index(bm, vert_i);
         mesh_render_data_vert_flag(mr, vert, loose_vert_data[pos]);
       },
       exec_mode::grain_size(2048));
@@ -382,7 +382,7 @@ static void extract_edit_subdiv_data_bmesh(const MeshRenderData &mr,
 gpu::VertBufPtr extract_edit_data_subdiv(const MeshRenderData &mr,
                                          const DRWSubdivCache &subdiv_cache)
 {
-  gpu::VertBufPtr vbo = gpu::VertBufPtr(GPU_vertbuf_create_with_format(get_edit_data_format()));
+  gpu::VertBufPtr vbo = gpu::VertBufPtr(&GPU_vertbuf_create_with_format(get_edit_data_format()));
   const int size = subdiv_full_vbo_size(mr, subdiv_cache);
   GPU_vertbuf_data_alloc(*vbo, size);
   MutableSpan vbo_data = vbo->data<EditLoopData>();

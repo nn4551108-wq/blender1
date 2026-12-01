@@ -98,7 +98,7 @@ template<typename T> struct DestructValueAtAddress {
 
   template<typename U> DestructValueAtAddress(const U &) {}
 
-  void operator()(T *ptr)
+  void operator()(T *ptr) const
   {
     ptr->~T();
   }

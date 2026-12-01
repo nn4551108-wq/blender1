@@ -68,8 +68,8 @@ static void node_declare(NodeDeclarationBuilder &b)
 
 static void node_init(bNodeTree * /*ntree*/, bNode *node)
 {
-  NodeMapUVData *data = MEM_new<NodeMapUVData>(__func__);
-  node->storage = data;
+  NodeMapUVData &data = *MEM_new<NodeMapUVData>(__func__);
+  node->storage = &data;
 }
 
 using namespace blender::compositor;
@@ -118,9 +118,9 @@ class MapUVOperation : public NodeOperation {
       GPU_texture_filter_mode(input_image, use_bilinear);
     }
 
-    GPU_texture_extend_mode_x(input_image,
+    GPU_texture_extend_mode_x(*input_image,
                               map_extension_mode_to_extend_mode(this->get_extension_mode_x()));
-    GPU_texture_extend_mode_y(input_image,
+    GPU_texture_extend_mode_y(*input_image,
                               map_extension_mode_to_extend_mode(this->get_extension_mode_y()));
 
     input_image.bind_as_texture(shader, "input_tx");
@@ -141,7 +141,7 @@ class MapUVOperation : public NodeOperation {
     GPU_shader_unbind();
   }
 
-  char const *get_shader_name(const Interpolation &interpolation)
+  char const *get_shader_name(const Interpolation &interpolation) const
   {
     switch (interpolation) {
       case Interpolation::Anisotropic:
@@ -302,7 +302,7 @@ class MapUVOperation : public NodeOperation {
     });
   }
 
-  Interpolation get_interpolation()
+  Interpolation get_interpolation() const
   {
     const CMPNodeInterpolation interpolation = CMPNodeInterpolation(
         this->get_input("Interpolation").get_single_value_default<MenuValue>().value);
@@ -320,7 +320,7 @@ class MapUVOperation : public NodeOperation {
     return Interpolation::Nearest;
   }
 
-  Extension get_extension_mode_x()
+  Extension get_extension_mode_x() const
   {
     const CMPExtensionMode extension_x = CMPExtensionMode(
         this->get_input("Extension X").get_single_value_default<MenuValue>().value);
@@ -336,7 +336,7 @@ class MapUVOperation : public NodeOperation {
     return Extension::Clip;
   }
 
-  Extension get_extension_mode_y()
+  Extension get_extension_mode_y() const
   {
     const CMPExtensionMode extension_y = CMPExtensionMode(
         this->get_input("Extension Y").get_single_value_default<MenuValue>().value);
@@ -362,7 +362,7 @@ static void node_register()
 {
   static bke::bNodeType ntype;
 
-  cmp_node_type_base(&ntype, "CompositorNodeMapUV"_ustr, CMP_NODE_MAP_UV);
+  cmp_node_type_base(ntype, "CompositorNodeMapUV"_ustr, CMP_NODE_MAP_UV);
   ntype.ui_name = "Map UV";
   ntype.ui_description =
       "Map a texture using UV coordinates, to apply a texture to objects in compositing";

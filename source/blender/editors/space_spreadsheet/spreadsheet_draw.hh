@@ -42,8 +42,8 @@ class SpreadsheetDrawer {
   virtual int column_width(int column_index) const;
 };
 
-void draw_spreadsheet_in_region(const bContext *C,
-                                ARegion *region,
+void draw_spreadsheet_in_region(const bContext &C,
+                                ARegion &region,
                                 const SpreadsheetDrawer &drawer);
 
 }  // namespace ed::spreadsheet

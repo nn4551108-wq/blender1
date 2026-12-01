@@ -81,28 +81,28 @@ class BokehImageOperation : public NodeOperation {
     return Domain(int2(512));
   }
 
-  int get_flaps()
+  int get_flaps() const
   {
     return math::clamp(this->get_input("Flaps").get_single_value_default<int>(), 3, 24);
   }
 
-  float get_angle()
+  float get_angle() const
   {
     return this->get_input("Angle").get_single_value_default<float>();
   }
 
-  float get_roundness()
+  float get_roundness() const
   {
     return math::clamp(this->get_input("Roundness").get_single_value_default<float>(), 0.0f, 1.0f);
   }
 
-  float get_catadioptric_size()
+  float get_catadioptric_size() const
   {
     return math::clamp(
         this->get_input("Catadioptric Size").get_single_value_default<float>(), 0.0f, 1.0f);
   }
 
-  float get_color_shift()
+  float get_color_shift() const
   {
     return math::clamp(
         this->get_input("Color Shift").get_single_value_default<float>(), -1.0f, 1.0f);
@@ -118,7 +118,7 @@ static void node_register()
 {
   static bke::bNodeType ntype;
 
-  cmp_node_type_base(&ntype, "CompositorNodeBokehImage"_ustr, CMP_NODE_BOKEHIMAGE);
+  cmp_node_type_base(ntype, "CompositorNodeBokehImage"_ustr, CMP_NODE_BOKEHIMAGE);
   ntype.ui_name = "Bokeh Image";
   ntype.ui_description = "Generate image with bokeh shape for use with the Bokeh Blur filter node";
   ntype.enum_name_legacy = "BOKEHIMAGE";

@@ -99,26 +99,26 @@ static void template_ID_set_int_property_session_uid_exec_fn(bContext * /*C*/,
       &template_ui->ptr, template_ui->prop, int(static_cast<ID *>(item)->session_uid));
 }
 
-static bool id_search_allows_id(TemplateID *template_ui, const int flag, ID *id, const char *query)
+static bool id_search_allows_id(TemplateID &template_ui, const int flag, ID &id, const char *query)
 {
-  ID *id_from = template_ui->ptr.owner_id;
+  const ID *id_from = template_ui.ptr.owner_id;
 
   /* Do self check. */
-  if ((flag & PROP_ID_SELF_CHECK) && id == id_from) {
+  if ((flag & PROP_ID_SELF_CHECK) && &id == id_from) {
     return false;
   }
 
   /* Use filter. */
-  if (RNA_property_type(template_ui->prop) == PROP_POINTER) {
-    PointerRNA ptr = RNA_id_pointer_create(id);
-    if (RNA_property_pointer_poll(&template_ui->ptr, template_ui->prop, &ptr) == 0) {
+  if (RNA_property_type(*template_ui.prop) == PROP_POINTER) {
+    PointerRNA ptr = RNA_id_pointer_create(&id);
+    if (RNA_property_pointer_poll(template_ui.ptr, template_ui.prop, ptr) == 0) {
       return false;
     }
   }
 
   /* Hide dot prefixed data-blocks, but only if filter does not force them visible. */
   if (U.flag & USER_HIDE_DOT_DATABLOCK) {
-    if ((id->name[2] == '.') && (query[0] != '.')) {
+    if ((id.name[2] == '.') && (query[0] != '.')) {
       return false;
     }
   }
@@ -126,14 +126,17 @@ static bool id_search_allows_id(TemplateID *template_ui, const int flag, ID *id,
   return true;
 }
 
-static bool id_search_add(const bContext *C, TemplateID *template_ui, SearchItems *items, ID *id)
+static bool id_search_add(const bContext *C,
+                          const TemplateID &template_ui,
+                          SearchItems &items,
+                          ID *id)
 {
   /* +1 is needed because BKE_id_ui_prefix used 3 letter prefix
    * followed by ID_NAME-2 characters from id->name
    */
   char name_ui[MAX_ID_FULL_NAME_UI];
-  int iconid = id_icon_get(C, id, template_ui->preview);
-  const bool use_lib_prefix = template_ui->preview || iconid;
+  int iconid = id_icon_get(C, id, template_ui.preview);
+  const bool use_lib_prefix = template_ui.preview || iconid;
   const bool has_sep_char = ID_IS_LINKED(id);
 
   /* When using previews, the library hint (linked, overridden, missing) is added with a
@@ -164,15 +167,15 @@ static void id_search_cb(const bContext *C,
                          SearchItems *items,
                          const bool /*is_first*/)
 {
-  TemplateID *template_ui = static_cast<TemplateID *>(arg_template);
-  ListBaseT<ID> *lb = template_ui->idlb;
-  const int flag = RNA_property_flag(template_ui->prop);
+  TemplateID &template_ui = *static_cast<TemplateID *>(arg_template);
+  ListBaseT<ID> &lb = *template_ui.idlb;
+  const int flag = RNA_property_flag(*template_ui.prop);
 
   string_search::StringSearch<ID> search;
 
   /* ID listbase */
-  for (ID &id : *lb) {
-    if (id_search_allows_id(template_ui, flag, &id, str)) {
+  for (ID &id : lb) {
+    if (id_search_allows_id(template_ui, flag, id, str)) {
       search.add(id.name + 2, &id);
     }
   }
@@ -180,7 +183,7 @@ static void id_search_cb(const bContext *C,
   const Vector<ID *> filtered_ids = search.query(str);
 
   for (ID *id : filtered_ids) {
-    if (!id_search_add(C, template_ui, items, id)) {
+    if (!id_search_add(C, template_ui, *items, id)) {
       break;
     }
   }
@@ -192,19 +195,19 @@ static void id_search_cb(const bContext *C,
 static void id_search_cb_tagged(const bContext *C,
                                 void *arg_template,
                                 const char *str,
-                                SearchItems *items)
+                                SearchItems &items)
 {
-  TemplateID *template_ui = static_cast<TemplateID *>(arg_template);
-  ListBaseT<ID> *lb = template_ui->idlb;
-  const int flag = RNA_property_flag(template_ui->prop);
+  TemplateID &template_ui = *static_cast<TemplateID *>(arg_template);
+  ListBaseT<ID> &lb = *template_ui.idlb;
+  const int flag = RNA_property_flag(*template_ui.prop);
 
   blender::string_search::StringSearch<ID> search{nullptr,
                                                   blender::string_search::MainWordsHeuristic::All};
 
   /* ID listbase */
-  for (ID &id : *lb) {
+  for (ID &id : lb) {
     if (id.tag & ID_TAG_DOIT) {
-      if (id_search_allows_id(template_ui, flag, &id, str)) {
+      if (id_search_allows_id(template_ui, flag, id, str)) {
         search.add(id.name + 2, &id);
       }
       id.tag &= ~ID_TAG_DOIT;
@@ -229,10 +232,10 @@ static void id_search_cb_objects_from_scene(const bContext *C,
                                             SearchItems *items,
                                             const bool /*is_first*/)
 {
-  TemplateID *template_ui = static_cast<TemplateID *>(arg_template);
-  ListBaseT<ID> *lb = template_ui->idlb;
+  TemplateID &template_ui = *static_cast<TemplateID *>(arg_template);
+  ListBaseT<ID> *lb = template_ui.idlb;
   Scene *scene = nullptr;
-  ID *id_from = template_ui->ptr.owner_id;
+  ID *id_from = template_ui.ptr.owner_id;
 
   if (id_from && GS(id_from->name) == ID_SCE) {
     scene = id_cast<Scene *>(id_from);
@@ -247,11 +250,11 @@ static void id_search_cb_objects_from_scene(const bContext *C,
     ob_iter->id.tag |= ID_TAG_DOIT;
   }
   FOREACH_SCENE_OBJECT_END;
-  id_search_cb_tagged(C, arg_template, str, items);
+  id_search_cb_tagged(C, arg_template, str, *items);
 }
 
 static ARegion *template_ID_search_menu_item_tooltip(
-    bContext *C, ARegion *region, const rcti *item_rect, void * /*arg*/, void *active)
+    bContext &C, const ARegion *region, const rcti &item_rect, void * /*arg*/, void *active)
 {
   ID *active_id = static_cast<ID *>(active);
   return tooltip_create_from_search_item_generic(C, region, item_rect, active_id);
@@ -278,16 +281,16 @@ static Block *id_search_menu(bContext *C, ARegion *region, void *arg_litem)
     }
   }
 
-  return template_common_search_menu(C,
-                                     region,
-                                     id_search_update_fn,
-                                     &template_ui,
-                                     template_ID_set_property_exec_fn,
-                                     active_item_ptr.data,
-                                     template_ID_search_menu_item_tooltip,
-                                     template_ui.prv_rows,
-                                     template_ui.prv_cols,
-                                     template_ui.scale);
+  return &template_common_search_menu(*C,
+                                      region,
+                                      id_search_update_fn,
+                                      &template_ui,
+                                      template_ID_set_property_exec_fn,
+                                      active_item_ptr.data,
+                                      template_ID_search_menu_item_tooltip,
+                                      template_ui.prv_rows,
+                                      template_ui.prv_cols,
+                                      template_ui.scale);
 }
 
 static Block *id_search_menu_session_uid(bContext *C, ARegion *region, void *arg_litem)
@@ -301,30 +304,30 @@ static Block *id_search_menu_session_uid(bContext *C, ARegion *region, void *arg
   ID *active_id = BKE_libblock_find_session_uid(
       CTX_data_main(C), template_ui.idcode, active_session_uid);
 
-  return template_common_search_menu(C,
-                                     region,
-                                     id_search_update_fn,
-                                     &template_ui,
-                                     template_ID_set_int_property_session_uid_exec_fn,
-                                     active_id,
-                                     template_ID_search_menu_item_tooltip,
-                                     template_ui.prv_rows,
-                                     template_ui.prv_cols,
-                                     template_ui.scale);
+  return &template_common_search_menu(*C,
+                                      region,
+                                      id_search_update_fn,
+                                      &template_ui,
+                                      template_ID_set_int_property_session_uid_exec_fn,
+                                      active_id,
+                                      template_ID_search_menu_item_tooltip,
+                                      template_ui.prv_rows,
+                                      template_ui.prv_cols,
+                                      template_ui.scale);
 }
 
-void context_active_but_prop_get_templateID(const bContext *C,
-                                            PointerRNA *r_ptr,
+void context_active_but_prop_get_templateID(const bContext &C,
+                                            PointerRNA &r_ptr,
                                             PropertyRNA **r_prop)
 {
-  Button *but = context_active_but_get(C);
+  const Button *but = context_active_but_get(C);
 
-  *r_ptr = {};
+  r_ptr = {};
   *r_prop = nullptr;
   if (!but || !but->context) {
     return;
   }
-  const PointerRNA *ptr = CTX_store_ptr_lookup(but->context, "template_id_ptr");
+  const PointerRNA *ptr = CTX_store_ptr_lookup(*but->context, "template_id_ptr");
   std::optional<StringRefNull> prop_name = CTX_store_string_lookup(but->context,
                                                                    "template_id_prop");
 
@@ -335,16 +338,16 @@ void context_active_but_prop_get_templateID(const bContext *C,
   PointerRNA ptr_copy = *ptr;
   PropertyRNA *prop = RNA_struct_find_property(&ptr_copy, prop_name->c_str());
 
-  if (!prop || RNA_property_type(prop) != PROP_POINTER) {
+  if (!prop || RNA_property_type(*prop) != PROP_POINTER) {
     return;
   }
 
-  StructRNA *type = RNA_property_pointer_type(&ptr_copy, prop);
-  if (!type || !RNA_struct_is_ID(type)) {
+  const StructRNA *type = RNA_property_pointer_type(&ptr_copy, prop);
+  if (!type || !RNA_struct_is_ID(*type)) {
     return;
   }
 
-  *r_ptr = std::move(ptr_copy);
+  r_ptr = std::move(ptr_copy);
   *r_prop = prop;
 }
 
@@ -352,14 +355,14 @@ static void template_id_liboverride_hierarchy_collection_root_find_recursive(
     Collection *collection,
     const int parent_level,
     Collection **r_collection_parent_best,
-    int *r_parent_level_best)
+    int &r_parent_level_best)
 {
   if (!ID_IS_LINKED(collection) && !ID_IS_OVERRIDE_LIBRARY_REAL(collection)) {
     return;
   }
   if (ID_IS_OVERRIDABLE_LIBRARY(collection) || ID_IS_OVERRIDE_LIBRARY_REAL(collection)) {
-    if (parent_level > *r_parent_level_best) {
-      *r_parent_level_best = parent_level;
+    if (parent_level > r_parent_level_best) {
+      r_parent_level_best = parent_level;
       *r_collection_parent_best = collection;
     }
   }
@@ -375,14 +378,14 @@ static void template_id_liboverride_hierarchy_collection_root_find_recursive(
 }
 
 static void template_id_liboverride_hierarchy_collections_tag_recursive(
-    Collection *root_collection, ID *target_id, const bool do_parents)
+    Collection &root_collection, ID *target_id, const bool do_parents)
 {
-  root_collection->id.tag |= ID_TAG_DOIT;
+  root_collection.id.tag |= ID_TAG_DOIT;
 
   /* Tag all local parents of the root collection, so that usages of the root collection and other
    * linked ones can be replaced by the local overrides in those parents too. */
   if (do_parents) {
-    for (CollectionParent *iter = root_collection->runtime->parents.first(); iter != nullptr;
+    for (CollectionParent *iter = root_collection.runtime->parents.first(); iter != nullptr;
          iter = iter->next)
     {
       if (ID_IS_LINKED(iter->collection)) {
@@ -392,7 +395,7 @@ static void template_id_liboverride_hierarchy_collections_tag_recursive(
     }
   }
 
-  for (CollectionChild *iter = root_collection->children.first(); iter != nullptr;
+  for (CollectionChild *iter = root_collection.children.first(); iter != nullptr;
        iter = iter->next)
   {
     if (ID_IS_LINKED(iter->collection) && iter->collection->id.lib != target_id->lib) {
@@ -404,17 +407,17 @@ static void template_id_liboverride_hierarchy_collections_tag_recursive(
       continue;
     }
     if (GS(target_id->name) == ID_GR &&
-        !BKE_collection_has_collection(iter->collection, id_cast<Collection *>(target_id)))
+        !BKE_collection_has_collection(*iter->collection, id_cast<Collection *>(target_id)))
     {
       continue;
     }
     template_id_liboverride_hierarchy_collections_tag_recursive(
-        iter->collection, target_id, false);
+        *iter->collection, target_id, false);
   }
 }
 
 ID *template_id_liboverride_hierarchy_make(
-    bContext *C, Main *bmain, ID *owner_id, ID *id, const char **r_undo_push_label)
+    const bContext *C, Main *bmain, ID *owner_id, ID *id, const char **r_undo_push_label)
 {
   const char *undo_push_label;
   if (r_undo_push_label == nullptr) {
@@ -436,9 +439,9 @@ ID *template_id_liboverride_hierarchy_make(
       *r_undo_push_label = "Clear Library Override Hierarchy";
     }
 
-    WM_event_add_notifier(C, NC_WM | ND_DATACHANGED, nullptr);
-    WM_event_add_notifier(C, NC_WM | ND_LIB_OVERRIDE_CHANGED, nullptr);
-    WM_event_add_notifier(C, NC_SPACE | ND_SPACE_VIEW3D, nullptr);
+    WM_event_add_notifier(*C, NC_WM | ND_DATACHANGED, nullptr);
+    WM_event_add_notifier(*C, NC_WM | ND_LIB_OVERRIDE_CHANGED, nullptr);
+    WM_event_add_notifier(*C, NC_SPACE | ND_SPACE_VIEW3D, nullptr);
     return id;
   }
 
@@ -487,7 +490,7 @@ ID *template_id_liboverride_hierarchy_make(
         int parent_level_best = -1;
         Collection *collection_parent_best = nullptr;
         template_id_liboverride_hierarchy_collection_root_find_recursive(
-            collection_active, 0, &collection_parent_best, &parent_level_best);
+            collection_active, 0, &collection_parent_best, parent_level_best);
         collection_active = collection_parent_best;
       }
     }
@@ -514,7 +517,7 @@ ID *template_id_liboverride_hierarchy_make(
       int parent_level_best = -1;
       Collection *collection_parent_best = nullptr;
       template_id_liboverride_hierarchy_collection_root_find_recursive(
-          &collection_iter, 0, &collection_parent_best, &parent_level_best);
+          &collection_iter, 0, &collection_parent_best, parent_level_best);
       collection_active = collection_parent_best;
       break;
     }
@@ -526,17 +529,17 @@ ID *template_id_liboverride_hierarchy_make(
   switch (GS(id->name)) {
     case ID_GR:
       if (collection_active != nullptr &&
-          BKE_collection_has_collection(collection_active, id_cast<Collection *>(id)))
+          BKE_collection_has_collection(*collection_active, id_cast<Collection *>(id)))
       {
-        template_id_liboverride_hierarchy_collections_tag_recursive(collection_active, id, true);
+        template_id_liboverride_hierarchy_collections_tag_recursive(*collection_active, id, true);
         if (object_active != nullptr) {
           object_active->id.tag |= ID_TAG_DOIT;
         }
-        BKE_lib_override_library_create(bmain,
+        BKE_lib_override_library_create(*bmain,
                                         scene,
                                         view_layer,
                                         nullptr,
-                                        id,
+                                        *id,
                                         &collection_active->id,
                                         nullptr,
                                         &id_override,
@@ -546,11 +549,11 @@ ID *template_id_liboverride_hierarchy_make(
                &object_active->instance_collection->id == id)
       {
         object_active->id.tag |= ID_TAG_DOIT;
-        BKE_lib_override_library_create(bmain,
+        BKE_lib_override_library_create(*bmain,
                                         scene,
                                         view_layer,
                                         id->lib,
-                                        id,
+                                        *id,
                                         &object_active->id,
                                         &object_active->id,
                                         &id_override,
@@ -561,15 +564,15 @@ ID *template_id_liboverride_hierarchy_make(
       if (collection_active != nullptr &&
           BKE_collection_has_object_recursive(collection_active, id_cast<Object *>(id)))
       {
-        template_id_liboverride_hierarchy_collections_tag_recursive(collection_active, id, true);
+        template_id_liboverride_hierarchy_collections_tag_recursive(*collection_active, id, true);
         if (object_active != nullptr) {
           object_active->id.tag |= ID_TAG_DOIT;
         }
-        BKE_lib_override_library_create(bmain,
+        BKE_lib_override_library_create(*bmain,
                                         scene,
                                         view_layer,
                                         nullptr,
-                                        id,
+                                        *id,
                                         &collection_active->id,
                                         nullptr,
                                         &id_override,
@@ -580,9 +583,9 @@ ID *template_id_liboverride_hierarchy_make(
           object_active->id.tag |= ID_TAG_DOIT;
         }
         BKE_lib_override_library_create(
-            bmain, scene, view_layer, nullptr, id, nullptr, nullptr, &id_override, false);
-        BKE_scene_collections_object_remove(bmain, scene, id_cast<Object *>(id), true);
-        WM_event_add_notifier(C, NC_ID | NA_REMOVED, nullptr);
+            *bmain, scene, view_layer, nullptr, *id, nullptr, nullptr, &id_override, false);
+        BKE_scene_collections_object_remove(*bmain, *scene, id_cast<Object *>(id), true);
+        WM_event_add_notifier(*C, NC_ID | NA_REMOVED, nullptr);
       }
       break;
     case ID_ME:
@@ -602,13 +605,14 @@ ID *template_id_liboverride_hierarchy_make(
         if (collection_active != nullptr &&
             BKE_collection_has_object_recursive(collection_active, object_active))
         {
-          template_id_liboverride_hierarchy_collections_tag_recursive(collection_active, id, true);
+          template_id_liboverride_hierarchy_collections_tag_recursive(
+              *collection_active, id, true);
           object_active->id.tag |= ID_TAG_DOIT;
-          BKE_lib_override_library_create(bmain,
+          BKE_lib_override_library_create(*bmain,
                                           scene,
                                           view_layer,
                                           nullptr,
-                                          id,
+                                          *id,
                                           &collection_active->id,
                                           nullptr,
                                           &id_override,
@@ -616,11 +620,11 @@ ID *template_id_liboverride_hierarchy_make(
         }
         else {
           object_active->id.tag |= ID_TAG_DOIT;
-          BKE_lib_override_library_create(bmain,
+          BKE_lib_override_library_create(*bmain,
                                           scene,
                                           view_layer,
                                           nullptr,
-                                          id,
+                                          *id,
                                           &object_active->id,
                                           nullptr,
                                           &id_override,
@@ -629,7 +633,7 @@ ID *template_id_liboverride_hierarchy_make(
       }
       else {
         BKE_lib_override_library_create(
-            bmain, scene, view_layer, nullptr, id, id, nullptr, &id_override, false);
+            *bmain, scene, view_layer, nullptr, *id, id, nullptr, &id_override, false);
       }
       break;
     case ID_MA:
@@ -653,10 +657,10 @@ ID *template_id_liboverride_hierarchy_make(
 
     /* Ensure that the hierarchy root of the newly overridden data is instantiated in the scene, in
      * case it's a collection or object. */
-    ID *hierarchy_root = id_override->override_library->hierarchy_root;
-    if (GS(hierarchy_root->name) == ID_OB) {
-      Object *object_hierarchy_root = reinterpret_cast<Object *>(hierarchy_root);
-      if (!BKE_scene_has_object(*bmain, scene, object_hierarchy_root)) {
+    ID &hierarchy_root = *id_override->override_library->hierarchy_root;
+    if (GS(hierarchy_root.name) == ID_OB) {
+      Object *object_hierarchy_root = reinterpret_cast<Object *>(&hierarchy_root);
+      if (!BKE_scene_has_object(*bmain, *scene, object_hierarchy_root)) {
         if (!ID_IS_LINKED(collection_active_context)) {
           BKE_collection_object_add(bmain, collection_active_context, object_hierarchy_root);
         }
@@ -665,14 +669,14 @@ ID *template_id_liboverride_hierarchy_make(
         }
       }
     }
-    else if (GS(hierarchy_root->name) == ID_GR) {
-      Collection *collection_hierarchy_root = reinterpret_cast<Collection *>(hierarchy_root);
-      if (!BKE_collection_has_collection(scene->master_collection, collection_hierarchy_root)) {
+    else if (GS(hierarchy_root.name) == ID_GR) {
+      Collection *collection_hierarchy_root = reinterpret_cast<Collection *>(&hierarchy_root);
+      if (!BKE_collection_has_collection(*scene->master_collection, collection_hierarchy_root)) {
         if (!ID_IS_LINKED(collection_active_context)) {
-          BKE_collection_child_add(bmain, collection_active_context, collection_hierarchy_root);
+          BKE_collection_child_add(bmain, *collection_active_context, collection_hierarchy_root);
         }
         else {
-          BKE_collection_child_add(bmain, scene->master_collection, collection_hierarchy_root);
+          BKE_collection_child_add(bmain, *scene->master_collection, collection_hierarchy_root);
         }
       }
     }
@@ -687,19 +691,19 @@ ID *template_id_liboverride_hierarchy_make(
      * rebuild of outliner trees, leading to crashes.
      *
      * So for now, add some extra notifiers here. */
-    WM_event_add_notifier(C, NC_ID | NA_ADDED, nullptr);
-    WM_event_add_notifier(C, NC_SPACE | ND_SPACE_OUTLINER, nullptr);
+    WM_event_add_notifier(*C, NC_ID | NA_ADDED, nullptr);
+    WM_event_add_notifier(*C, NC_SPACE | ND_SPACE_OUTLINER, nullptr);
   }
   return id_override;
 }
 
-static void template_id_liboverride_hierarchy_make(bContext *C,
+static void template_id_liboverride_hierarchy_make(const bContext *C,
                                                    Main *bmain,
                                                    PropertyPointerRNA &pprop,
-                                                   PointerRNA *idptr,
+                                                   PointerRNA &idptr,
                                                    const char **r_undo_push_label)
 {
-  ID *id = static_cast<ID *>(idptr->data);
+  ID *id = static_cast<ID *>(idptr.data);
   ID *owner_id = pprop.ptr.owner_id;
 
   ID *id_override = template_id_liboverride_hierarchy_make(
@@ -714,7 +718,7 @@ static void template_id_liboverride_hierarchy_make(bContext *C,
      * Otherwise, owner ID will also have been overridden, and remapped already to use it's
      * override of the data too. */
     if (!ID_IS_LINKED(owner_id)) {
-      *idptr = RNA_id_pointer_create(id_override);
+      idptr = RNA_id_pointer_create(id_override);
     }
   }
   else {
@@ -743,8 +747,8 @@ static void template_ui_delete(bContext &C, PropertyPointerRNA &pprop, bool dele
   else {
     undo_push_label = CTX_N_(BLT_I18NCONTEXT_OPERATOR_DEFAULT, "Unlink Data-Block");
   }
-  ED_undo_push(&C, undo_push_label);
-  WM_event_add_notifier(&C, NC_SPACE | ND_SPACE_OUTLINER, nullptr);
+  ED_undo_push(C, undo_push_label);
+  WM_event_add_notifier(C, NC_SPACE | ND_SPACE_OUTLINER, nullptr);
 }
 
 static void template_ui_make_local(bContext &C, PropertyPointerRNA &pprop)
@@ -758,12 +762,12 @@ static void template_ui_make_local(bContext &C, PropertyPointerRNA &pprop)
     return;
   }
   Main *bmain = CTX_data_main(&C);
-  if (CTX_wm_window(&C)->runtime->eventstate->modifier & KM_SHIFT) {
-    template_id_liboverride_hierarchy_make(&C, bmain, pprop, &idptr, &undo_push_label);
+  if (CTX_wm_window(C)->runtime->eventstate->modifier & KM_SHIFT) {
+    template_id_liboverride_hierarchy_make(&C, bmain, pprop, idptr, &undo_push_label);
   }
   else {
     if (BKE_lib_id_make_local(bmain, id, LIB_ID_MAKELOCAL_ASSET_DATA_CLEAR)) {
-      BKE_id_newptr_and_tag_clear(id);
+      BKE_id_newptr_and_tag_clear(*id);
 
       /* Reassign to get proper updates/notifiers. */
       idptr = RNA_property_pointer_get(&pprop.ptr, pprop.prop);
@@ -773,8 +777,8 @@ static void template_ui_make_local(bContext &C, PropertyPointerRNA &pprop)
   if (undo_push_label) {
     RNA_property_pointer_set(&pprop.ptr, pprop.prop, idptr, nullptr);
     RNA_property_update(&C, &pprop.ptr, pprop.prop);
-    ED_undo_push(&C, undo_push_label);
-    WM_event_add_notifier(&C, NC_SPACE | ND_SPACE_OUTLINER, nullptr);
+    ED_undo_push(C, undo_push_label);
+    WM_event_add_notifier(C, NC_SPACE | ND_SPACE_OUTLINER, nullptr);
   }
 }
 
@@ -789,8 +793,8 @@ static void template_ui_override(bContext &C, PropertyPointerRNA &pprop)
     return;
   }
   Main *bmain = CTX_data_main(&C);
-  if (CTX_wm_window(&C)->runtime->eventstate->modifier & KM_SHIFT) {
-    template_id_liboverride_hierarchy_make(&C, bmain, pprop, &idptr, &undo_push_label);
+  if (CTX_wm_window(C)->runtime->eventstate->modifier & KM_SHIFT) {
+    template_id_liboverride_hierarchy_make(&C, bmain, pprop, idptr, &undo_push_label);
   }
   else {
     BKE_lib_override_library_make_local(bmain, id);
@@ -802,8 +806,8 @@ static void template_ui_override(bContext &C, PropertyPointerRNA &pprop)
     undo_push_label = CTX_N_(BLT_I18NCONTEXT_OPERATOR_DEFAULT, "Make Local");
   }
   if (undo_push_label != nullptr) {
-    ED_undo_push(&C, undo_push_label);
-    WM_event_add_notifier(&C, NC_SPACE | ND_SPACE_OUTLINER, nullptr);
+    ED_undo_push(C, undo_push_label);
+    WM_event_add_notifier(C, NC_SPACE | ND_SPACE_OUTLINER, nullptr);
   }
 }
 
@@ -819,21 +823,21 @@ static void template_ui_alone(bContext &C, PropertyPointerRNA &pprop)
 
   /* make copy */
   if (do_scene_obj) {
-    Main *bmain = CTX_data_main(&C);
-    Scene *scene = CTX_data_scene(&C);
-    ed::object::object_single_user_make(bmain, scene, id_cast<Object *>(id));
-    WM_event_add_notifier(&C, NC_WINDOW, nullptr);
-    DEG_relations_tag_update(bmain);
+    Main &bmain = *CTX_data_main(&C);
+    Scene &scene = *CTX_data_scene(&C);
+    ed::object::object_single_user_make(bmain, scene, *id_cast<Object *>(id));
+    WM_event_add_notifier(C, NC_WINDOW, nullptr);
+    DEG_relations_tag_update(&bmain);
   }
   else {
     Main *bmain = CTX_data_main(&C);
-    id_single_user(&C, id, &pprop.ptr, pprop.prop);
-    WM_event_add_notifier(&C, NC_SPACE | ND_SPACE_OUTLINER, nullptr);
+    id_single_user(&C, id, pprop.ptr, pprop.prop);
+    WM_event_add_notifier(C, NC_SPACE | ND_SPACE_OUTLINER, nullptr);
     DEG_relations_tag_update(bmain);
   }
   BKE_main_ensure_invariants(*CTX_data_main(&C));
-  ED_undo_push(&C, CTX_N_(BLT_I18NCONTEXT_OPERATOR_DEFAULT, "Make Single User"));
-  WM_event_add_notifier(&C, NC_SPACE | ND_SPACE_OUTLINER, nullptr);
+  ED_undo_push(C, CTX_N_(BLT_I18NCONTEXT_OPERATOR_DEFAULT, "Make Single User"));
+  WM_event_add_notifier(C, NC_SPACE | ND_SPACE_OUTLINER, nullptr);
 }
 
 static StringRef template_id_browse_tip(const StructRNA *type)
@@ -933,12 +937,12 @@ static void template_id_workspace_pin_extra_icon(const TemplateID &template_ui, 
   }
 
   const wmWindow *win = static_cast<const wmWindow *>(template_ui.ptr.data);
-  const WorkSpace *workspace = WM_window_get_active_workspace(win);
+  const WorkSpace &workspace = *WM_window_get_active_workspace(win);
   button_extra_operator_icon_add(but,
                                  "WORKSPACE_OT_scene_pin_toggle",
                                  wm::OpCallContext::InvokeDefault,
-                                 (workspace->flags & WORKSPACE_USE_PIN_SCENE) ? ICON_PINNED :
-                                                                                ICON_UNPINNED);
+                                 (workspace.flags & WORKSPACE_USE_PIN_SCENE) ? ICON_PINNED :
+                                                                               ICON_UNPINNED);
 }
 
 /**
@@ -957,7 +961,7 @@ static const char *template_id_context(StructRNA *type)
 #  define template_id_context(type) 0
 #endif
 
-static Button *template_id_def_new_but(Block *block,
+static Button &template_id_def_new_but(Block *block,
                                        const ID *id,
                                        const TemplateID &template_ui,
                                        StructRNA *type,
@@ -967,7 +971,7 @@ static Button *template_id_def_new_but(Block *block,
                                        const bool use_tab_but,
                                        int but_height)
 {
-  ID *idfrom = template_ui.ptr.owner_id;
+  const ID *idfrom = template_ui.ptr.owner_id;
   Button *but;
   const ButtonType but_type = use_tab_but ? ButtonType::Tab : ButtonType::But;
 
@@ -1020,17 +1024,17 @@ static Button *template_id_def_new_but(Block *block,
   }
 
   if (newop) {
-    but = uiDefIconTextButO(block,
-                            but_type,
-                            newop,
-                            wm::OpCallContext::InvokeDefault,
-                            icon,
-                            button_text,
-                            0,
-                            0,
-                            w,
-                            but_height,
-                            std::nullopt);
+    but = &uiDefIconTextButO(block,
+                             but_type,
+                             newop,
+                             wm::OpCallContext::InvokeDefault,
+                             icon,
+                             button_text,
+                             0,
+                             0,
+                             w,
+                             but_height,
+                             std::nullopt);
   }
   else {
     but = uiDefIconTextBut(
@@ -1038,14 +1042,14 @@ static Button *template_id_def_new_but(Block *block,
   }
 
   if ((idfrom && !ID_IS_EDITABLE(idfrom)) || !editable) {
-    button_flag_enable(but, BUT_DISABLED);
+    button_flag_enable(*but, BUT_DISABLED);
   }
 
 #ifndef WITH_INTERNATIONAL
   UNUSED_VARS(type);
 #endif
 
-  return but;
+  return *but;
 }
 
 static void template_id_menu_draw(const bContext *C, Menu *menu)
@@ -1055,25 +1059,25 @@ static void template_id_menu_draw(const bContext *C, Menu *menu)
 
   PointerRNA ptr;
   PropertyRNA *prop;
-  context_active_but_prop_get_templateID(C, &ptr, &prop);
+  context_active_but_prop_get_templateID(*C, ptr, &prop);
 
-  StructRNA *type = RNA_property_pointer_type(&ptr, prop);
-  if (!ptr.has_data() || !RNA_struct_is_ID(type)) {
+  const StructRNA *type = RNA_property_pointer_type(&ptr, prop);
+  if (!ptr.has_data() || !RNA_struct_is_ID(*type)) {
     return;
   }
   PropertyPointerRNA pprop = {ptr, prop};
   Button *but = nullptr;
-  const bool editable_prop = RNA_property_editable(&ptr, prop);
+  const bool editable_prop = RNA_property_editable(ptr, *prop);
 
   PointerRNA idptr = CTX_data_pointer_get_type(C, "id", RNA_ID);
   if (idptr.has_data()) {
     ID *idfrom = ptr.owner_id;
-    ID *id = static_cast<ID *>(idptr.data);
-    const bool prop_flag = RNA_property_flag(pprop.prop);
+    const ID *id = static_cast<ID *>(idptr.data);
+    const bool prop_flag = RNA_property_flag(*pprop.prop);
     const int real_users = ID_REAL_USERS(id);
     const bool is_object_mode = (idfrom && GS(idfrom->name) == ID_OB &&
                                  ((id_cast<Object *>(idfrom))->mode & OB_MODE_EDIT));
-    const bool not_copy_editable_allowed = !BKE_id_copy_is_allowed(id) ||
+    const bool not_copy_editable_allowed = !BKE_id_copy_is_allowed(*id) ||
                                            (idfrom && !ID_IS_EDITABLE(idfrom)) ||
                                            (!editable_prop) ||
                                            /* object in editmode - don't change data */
@@ -1096,7 +1100,7 @@ static void template_id_menu_draw(const bContext *C, Menu *menu)
                            nullptr,
                            TIP_("Make a copy of the Data-block"));
     but->flag |= BUT_UNDO;
-    button_func_set(but, [pprop = pprop](bContext &C) mutable { template_ui_alone(C, pprop); });
+    button_func_set(*but, [pprop = pprop](bContext &C) mutable { template_ui_alone(C, pprop); });
 
     if (not_copy_editable_allowed || real_users <= 1) {
       StringRefNull disable_str =
@@ -1104,12 +1108,12 @@ static void template_id_menu_draw(const bContext *C, Menu *menu)
           real_users == 1 ? N_("Data-block already has a single user") :
                             N_("Data-block has zero users. Purge unused data or save and "
                                "reload the file to remove it completely");
-      button_disable(but, disable_str.c_str());
+      button_disable(*but, disable_str.c_str());
     }
 
     layout.separator();
     const std::optional<StringRefNull> unlink_opname = CTX_store_string_lookup(
-        CTX_store_get(C), "template_id_unlinkop");
+        CTX_store_get(*C), "template_id_unlinkop");
     if (unlink_opname.has_value()) {
       layout.op(unlink_opname.value(), {}, ICON_X);
     }
@@ -1125,19 +1129,19 @@ static void template_id_menu_draw(const bContext *C, Menu *menu)
                              nullptr,
                              TIP_("Unlink data-block"));
       button_func_set(
-          but, [pprop = pprop](bContext &C) mutable { template_ui_delete(C, pprop, false); });
+          *but, [pprop = pprop](bContext &C) mutable { template_ui_delete(C, pprop, false); });
 
       if (not_copy_editable_allowed) {
-        button_disable(but, N_("This property is not editable"));
+        button_disable(*but, N_("This property is not editable"));
       }
       else if (prop_flag & (PROP_NEVER_NULL | PROP_NEVER_UNLINK)) {
-        button_disable(but, N_("This property can't be unset"));
+        button_disable(*but, N_("This property can't be unset"));
       }
       else if (real_users < 1) {
-        button_disable(but, N_("Data-block has zero users"));
+        button_disable(*but, N_("Data-block has zero users"));
       }
       else if (id_type->flags & IDTYPE_FLAGS_NEVER_UNUSED) {
-        button_disable(but, N_("This ID can't be unlinked"));
+        button_disable(*but, N_("This ID can't be unlinked"));
       }
     }
 
@@ -1151,26 +1155,26 @@ static void template_id_menu_draw(const bContext *C, Menu *menu)
                            UI_UNIT_Y,
                            nullptr,
                            TIP_("Unlink All Users"));
-    button_func_set(but,
+    button_func_set(*but,
                     [pprop = pprop](bContext &C) mutable { template_ui_delete(C, pprop, true); });
     if (not_copy_editable_allowed || id->us < 1) {
       StringRefNull disable_str = not_copy_editable_allowed ? N_("This property is not editable") :
                                                               N_("Data-block has zero users");
-      button_disable(but, disable_str.c_str());
+      button_disable(*but, disable_str.c_str());
     }
     else if (id_type->flags & IDTYPE_FLAGS_NEVER_UNUSED) {
-      button_disable(but, N_("This ID can't be unlinked"));
+      button_disable(*but, N_("This ID can't be unlinked"));
     }
   }
 }
 
 void template_id_menu()
 {
-  MenuType *mt = MEM_new_zeroed<MenuType>("UI_MT_template_id");
-  STRNCPY_UTF8(mt->idname, "UI_MT_template_id");
-  STRNCPY_UTF8(mt->label, N_("ID menu"));
-  mt->draw = template_id_menu_draw;
-  WM_menutype_add(mt);
+  MenuType &mt = *MEM_new_zeroed<MenuType>("UI_MT_template_id");
+  STRNCPY_UTF8(mt.idname, "UI_MT_template_id");
+  STRNCPY_UTF8(mt.label, N_("ID menu"));
+  mt.draw = template_id_menu_draw;
+  WM_menutype_add(&mt);
 }
 
 static void template_ID(const bContext *C,
@@ -1188,7 +1192,7 @@ static void template_ID(const bContext *C,
   Button *but;
   const bool use_new_datablock_id_selector = USER_EXPERIMENTAL_TEST(&U,
                                                                     use_new_datablock_id_selector);
-  const bool editable = RNA_property_editable(&template_ui.ptr, template_ui.prop);
+  const bool editable = RNA_property_editable(template_ui.ptr, *template_ui.prop);
   const bool use_previews = template_ui.preview = (flag & UI_ID_PREVIEWS) != 0;
 
   PointerRNA idptr = RNA_property_pointer_get(&template_ui.ptr, template_ui.prop);
@@ -1199,10 +1203,10 @@ static void template_ID(const bContext *C,
   // lb = template_ui->idlb;
 
   /* Allow operators to take the ID from context. */
-  layout.context_ptr_set("id", &idptr);
-  layout.context_ptr_set("template_id_ptr", &template_ui.ptr);
+  layout.context_ptr_set("id", idptr);
+  layout.context_ptr_set("template_id_ptr", template_ui.ptr);
   std::string prop_identifier = RNA_property_identifier(template_ui.prop);
-  if (RNA_property_is_idprop(template_ui.prop)) {
+  if (RNA_property_is_idprop(*template_ui.prop)) {
     prop_identifier = RNA_path_name_to_infix(prop_identifier);
   }
   layout.context_string_set("template_id_prop", prop_identifier);
@@ -1210,7 +1214,7 @@ static void template_ID(const bContext *C,
     layout.context_string_set("template_id_unlinkop", unlinkop);
   }
 
-  Block *block = layout.block();
+  Block &block = *layout.block();
   block_align_begin(block);
 
   if (idptr.has_type()) {
@@ -1219,14 +1223,14 @@ static void template_ID(const bContext *C,
 
   if (text && !text->is_empty()) {
     /* Add label respecting the separated layout property split state. */
-    uiItemL_respect_property_split(&layout, *text, ICON_NONE);
+    uiItemL_respect_property_split(layout, *text, ICON_NONE);
   }
 
   if (flag & UI_ID_BROWSE) {
     template_add_button_search_menu(C,
                                     layout,
-                                    block,
-                                    &template_ui.ptr,
+                                    &block,
+                                    template_ui.ptr,
                                     template_ui.prop,
                                     id_search_menu,
                                     MEM_new<TemplateID>(__func__, template_ui),
@@ -1241,7 +1245,7 @@ static void template_ID(const bContext *C,
     char name[UI_MAX_NAME_STR];
     const bool user_alert = (id->us <= 0);
 
-    int width = template_search_textbut_width(&idptr, RNA_struct_find_property(&idptr, "name"));
+    int width = template_search_textbut_width(idptr, *RNA_struct_find_property(&idptr, "name"));
 
     if ((template_ui.idcode == ID_SCE) && (template_ui.ptr.type == RNA_Window)) {
       /* More room needed for "pin" icon. */
@@ -1252,33 +1256,33 @@ static void template_ID(const bContext *C,
 
     // text_idbutton(id, name);
     name[0] = '\0';
-    but = uiDefButR(block,
-                    ButtonType::Text,
-                    name,
-                    0,
-                    0,
-                    width,
-                    height,
-                    &idptr,
-                    "name",
-                    -1,
-                    0,
-                    0,
-                    RNA_struct_ui_description(type));
+    but = &uiDefButR(&block,
+                     ButtonType::Text,
+                     name,
+                     0,
+                     0,
+                     width,
+                     height,
+                     &idptr,
+                     "name",
+                     -1,
+                     0,
+                     0,
+                     RNA_struct_ui_description(*type));
     /* Handle undo through the #button_func_set set below. Default undo handling from the button
      * code (see #ui_apply_but_undo) would not work here, as the new name is not yet applied to the
      * ID. */
-    button_flag_disable(but, BUT_UNDO);
+    button_flag_disable(*but, BUT_UNDO);
     Main *bmain = CTX_data_main(C);
     text_button_func_rename_full_set(
-        but, [bmain, id](StringRefNull new_name) { ED_id_rename(*bmain, *id, new_name); });
-    button_func_set(but, [](bContext &C) {
-      ED_undo_push(&C, CTX_N_(BLT_I18NCONTEXT_OPERATOR_DEFAULT, "Rename Data-Block"));
-      WM_event_add_notifier(&C, NC_SPACE | ND_SPACE_OUTLINER, nullptr);
+        *but, [bmain, id](StringRefNull new_name) { ED_id_rename(*bmain, *id, new_name); });
+    button_func_set(*but, [](bContext &C) {
+      ED_undo_push(C, CTX_N_(BLT_I18NCONTEXT_OPERATOR_DEFAULT, "Rename Data-Block"));
+      WM_event_add_notifier(C, NC_SPACE | ND_SPACE_OUTLINER, nullptr);
     });
 
     if (user_alert) {
-      button_flag_enable(but, BUT_REDALERT);
+      button_flag_enable(*but, BUT_REDALERT);
     }
 
     template_id_workspace_pin_extra_icon(template_ui, but);
@@ -1287,54 +1291,54 @@ static void template_ID(const bContext *C,
       if (ID_IS_LINKED(id)) {
         const bool disabled = !BKE_idtype_idcode_is_localizable(GS(id->name));
         if (ID_IS_PACKED(id)) {
-          but = uiDefIconBut(block,
-                             ButtonType::But,
-                             ICON_PACKAGE,
-                             0,
-                             0,
-                             UI_UNIT_X,
-                             UI_UNIT_Y,
-                             nullptr,
-                             0,
-                             0,
-                             TIP_("Packed library data-block, click to unpack and make local"));
+          but = &uiDefIconBut(&block,
+                              ButtonType::But,
+                              ICON_PACKAGE,
+                              0,
+                              0,
+                              UI_UNIT_X,
+                              UI_UNIT_Y,
+                              nullptr,
+                              0,
+                              0,
+                              TIP_("Packed library data-block, click to unpack and make local"));
         }
         else if (id->tag & ID_TAG_INDIRECT) {
-          but = uiDefIconBut(block,
-                             ButtonType::But,
-                             ICON_LIBRARY_DATA_INDIRECT,
-                             0,
-                             0,
-                             UI_UNIT_X,
-                             UI_UNIT_Y,
-                             nullptr,
-                             0,
-                             0,
-                             TIP_("Indirect library data-block, cannot be made local, "
-                                  "Shift + Click to create a library override hierarchy"));
+          but = &uiDefIconBut(&block,
+                              ButtonType::But,
+                              ICON_LIBRARY_DATA_INDIRECT,
+                              0,
+                              0,
+                              UI_UNIT_X,
+                              UI_UNIT_Y,
+                              nullptr,
+                              0,
+                              0,
+                              TIP_("Indirect library data-block, cannot be made local, "
+                                   "Shift + Click to create a library override hierarchy"));
         }
         else {
-          but = uiDefIconBut(block,
-                             ButtonType::But,
-                             ICON_LIBRARY_DATA_DIRECT,
-                             0,
-                             0,
-                             UI_UNIT_X,
-                             UI_UNIT_Y,
-                             nullptr,
-                             0,
-                             0,
-                             TIP_("Direct linked library data-block, click to make local, "
-                                  "Shift + Click to create a library override"));
+          but = &uiDefIconBut(&block,
+                              ButtonType::But,
+                              ICON_LIBRARY_DATA_DIRECT,
+                              0,
+                              0,
+                              UI_UNIT_X,
+                              UI_UNIT_Y,
+                              nullptr,
+                              0,
+                              0,
+                              TIP_("Direct linked library data-block, click to make local, "
+                                   "Shift + Click to create a library override"));
         }
 
         if (disabled) {
-          button_flag_enable(but, BUT_DISABLED);
+          button_flag_enable(*but, BUT_DISABLED);
         }
         /* When displaying the material selector for objects, the material slot may be assigned to
          * the object data instead of the object. In that case disable the button if the object
          * data is non-editable. Otherwise the button does nothing. */
-        else if (Object *object;
+        else if (const Object *object;
                  (GS(idfrom->name) == ID_OB) && (object = id_cast<Object *>(idfrom)) &&
                  (template_ui.idcode == ID_MA) &&
                  /* Trying to assign to linked/packed object data. */
@@ -1342,19 +1346,19 @@ static void template_ID(const bContext *C,
                  /* Means material is assigned to the object data, not the object. */
                  (object->matbits && (object->matbits[math::max(object->actcol - 1, 0)] == 0)))
         {
-          button_disable(but,
+          button_disable(*but,
                          N_("Material is assigned to the object data, which is linked/packed "
                             "and therefore not editable. Change to link this material slot to the "
                             "object instead, or make the object data local."));
         }
         else {
           button_func_set(
-              but, [pprop = pprop](bContext &C) mutable { template_ui_make_local(C, pprop); });
+              *but, [pprop = pprop](bContext &C) mutable { template_ui_make_local(C, pprop); });
         }
       }
       else if (ID_IS_OVERRIDE_LIBRARY(id)) {
-        but = uiDefIconBut(
-            block,
+        but = &uiDefIconBut(
+            &block,
             ButtonType::But,
             ICON_LIBRARY_DATA_OVERRIDE,
             0,
@@ -1366,7 +1370,7 @@ static void template_ID(const bContext *C,
             0,
             TIP_("Library override of linked data-block, click to make fully local, "
                  "Shift + Click to clear the library override and toggle if it can be edited"));
-        button_func_set(but,
+        button_func_set(*but,
                         [pprop = pprop](bContext &C) mutable { template_ui_override(C, pprop); });
       }
     }
@@ -1377,8 +1381,8 @@ static void template_ID(const bContext *C,
 
       numstr_len = SNPRINTF_UTF8_RLEN(numstr, "%d", ID_REAL_USERS(id));
 
-      but = uiDefBut(
-          block,
+      but = &uiDefBut(
+          &block,
           ButtonType::But,
           numstr,
           0,
@@ -1390,24 +1394,24 @@ static void template_ID(const bContext *C,
           0,
           TIP_("Display number of users of this data (click to make a single-user copy)"));
       but->flag |= BUT_UNDO;
-      button_func_set(but, [pprop = pprop](bContext &C) mutable { template_ui_alone(C, pprop); });
+      button_func_set(*but, [pprop = pprop](bContext &C) mutable { template_ui_alone(C, pprop); });
 
-      if (!BKE_id_copy_is_allowed(id) || (idfrom && !ID_IS_EDITABLE(idfrom)) || (!editable) ||
+      if (!BKE_id_copy_is_allowed(*id) || (idfrom && !ID_IS_EDITABLE(idfrom)) || (!editable) ||
           /* object in editmode - don't change data */
           (idfrom && GS(idfrom->name) == ID_OB &&
            ((id_cast<Object *>(idfrom))->mode & OB_MODE_EDIT)))
       {
-        button_flag_enable(but, BUT_DISABLED);
+        button_flag_enable(*but, BUT_DISABLED);
       }
     }
 
     if (user_alert) {
-      button_flag_enable(but, BUT_REDALERT);
+      button_flag_enable(*but, BUT_REDALERT);
     }
 
     if (!ID_IS_LINKED(id)) {
       if (ID_IS_ASSET(id)) {
-        uiDefIconButO(block,
+        uiDefIconButO(&block,
                       /* Using `_N` version allows us to get the 'active' state by default. */
                       ButtonType::IconToggleN,
                       "ASSET_OT_clear_single",
@@ -1423,7 +1427,7 @@ static void template_ID(const bContext *C,
       }
       else if (!ELEM(GS(id->name), ID_GR, ID_SCE, ID_SCR, ID_OB, ID_WS) && (hide_buttons == false))
       {
-        uiDefIconButR(block,
+        uiDefIconButR(&block,
                       ButtonType::IconToggle,
                       ICON_FAKE_USER_OFF,
                       0,
@@ -1442,29 +1446,29 @@ static void template_ID(const bContext *C,
 
   if ((flag & UI_ID_ADD_NEW) && (hide_buttons == false)) {
     template_id_def_new_but(
-        block, id, template_ui, type, newop, editable, flag & UI_ID_OPEN, false, UI_UNIT_X);
+        &block, id, template_ui, type, newop, editable, flag & UI_ID_OPEN, false, UI_UNIT_X);
   }
 
   /* Due to space limit in UI - skip the "open" icon for packed data, and allow to unpack.
    * Only for images, sound and fonts */
   if (id && BKE_packedfile_id_check(id)) {
-    but = uiDefIconButO(block,
-                        ButtonType::But,
-                        "FILE_OT_unpack_item",
-                        wm::OpCallContext::InvokeRegionWin,
-                        ICON_PACKAGE,
-                        0,
-                        0,
-                        UI_UNIT_X,
-                        UI_UNIT_Y,
-                        TIP_("Packed File, click to unpack"));
-    button_operator_ptr_ensure(but);
+    but = &uiDefIconButO(&block,
+                         ButtonType::But,
+                         "FILE_OT_unpack_item",
+                         wm::OpCallContext::InvokeRegionWin,
+                         ICON_PACKAGE,
+                         0,
+                         0,
+                         UI_UNIT_X,
+                         UI_UNIT_Y,
+                         TIP_("Packed File, click to unpack"));
+    button_operator_ptr_ensure(*but);
 
     RNA_string_set(but->opptr, "id_name", id->name + 2);
     RNA_int_set(but->opptr, "id_type", GS(id->name));
 
     if (!ID_IS_EDITABLE(id)) {
-      button_flag_enable(but, BUT_DISABLED);
+      button_flag_enable(*but, BUT_DISABLED);
     }
   }
   else if (flag & UI_ID_OPEN) {
@@ -1477,20 +1481,20 @@ static void template_ID(const bContext *C,
     }
 
     if (openop) {
-      but = uiDefIconTextButO(block,
-                              ButtonType::But,
-                              openop,
-                              wm::OpCallContext::InvokeDefault,
-                              ICON_FILEBROWSER,
-                              (id) ? "" : IFACE_("Open"),
-                              0,
-                              0,
-                              w,
-                              UI_UNIT_Y,
-                              std::nullopt);
+      but = &uiDefIconTextButO(&block,
+                               ButtonType::But,
+                               openop,
+                               wm::OpCallContext::InvokeDefault,
+                               ICON_FILEBROWSER,
+                               (id) ? "" : IFACE_("Open"),
+                               0,
+                               0,
+                               w,
+                               UI_UNIT_Y,
+                               std::nullopt);
     }
     else {
-      but = uiDefIconTextBut(block,
+      but = uiDefIconTextBut(&block,
                              ButtonType::But,
                              ICON_FILEBROWSER,
                              (id) ? "" : IFACE_("Open"),
@@ -1503,7 +1507,7 @@ static void template_ID(const bContext *C,
     }
 
     if ((idfrom && !ID_IS_EDITABLE(idfrom)) || !editable) {
-      button_flag_enable(but, BUT_DISABLED);
+      button_flag_enable(*but, BUT_DISABLED);
     }
   }
 
@@ -1514,22 +1518,22 @@ static void template_ID(const bContext *C,
     but = nullptr;
 
     if (unlinkop) {
-      but = uiDefIconButO(block,
-                          ButtonType::But,
-                          unlinkop,
-                          wm::OpCallContext::InvokeDefault,
-                          ICON_X,
-                          0,
-                          0,
-                          UI_UNIT_X,
-                          UI_UNIT_Y,
-                          std::nullopt);
+      but = &uiDefIconButO(&block,
+                           ButtonType::But,
+                           unlinkop,
+                           wm::OpCallContext::InvokeDefault,
+                           ICON_X,
+                           0,
+                           0,
+                           UI_UNIT_X,
+                           UI_UNIT_Y,
+                           std::nullopt);
       /* so we can access the template from operators, font unlinking needs this */
     }
     else {
-      if ((RNA_property_flag(template_ui.prop) & PROP_NEVER_UNLINK) == 0) {
-        but = uiDefIconBut(
-            block,
+      if ((RNA_property_flag(*template_ui.prop) & PROP_NEVER_UNLINK) == 0) {
+        but = &uiDefIconBut(
+            &block,
             ButtonType::But,
             ICON_X,
             0,
@@ -1541,39 +1545,38 @@ static void template_ID(const bContext *C,
             0,
             TIP_("Unlink data-block "
                  "(Shift + Click to set users to zero, data will then not be saved)"));
-        button_func_set(but, [pprop = pprop](bContext &C) mutable {
-          template_ui_delete(
-              C, pprop, CTX_wm_window(&C)->runtime->eventstate->modifier & KM_SHIFT);
+        button_func_set(*but, [pprop = pprop](bContext &C) mutable {
+          template_ui_delete(C, pprop, CTX_wm_window(C)->runtime->eventstate->modifier & KM_SHIFT);
         });
 
-        if (RNA_property_flag(template_ui.prop) & PROP_NEVER_NULL) {
-          button_flag_enable(but, BUT_DISABLED);
+        if (RNA_property_flag(*template_ui.prop) & PROP_NEVER_NULL) {
+          button_flag_enable(*but, BUT_DISABLED);
         }
       }
     }
 
     if (but) {
       if ((idfrom && !ID_IS_EDITABLE(idfrom)) || !editable) {
-        button_flag_enable(but, BUT_DISABLED);
+        button_flag_enable(*but, BUT_DISABLED);
       }
     }
   }
 
   if (template_ui.idcode == ID_TE) {
-    uiTemplateTextureShow(&layout, C, &template_ui.ptr, template_ui.prop);
+    uiTemplateTextureShow(layout, C, template_ui.ptr, template_ui.prop);
   }
   if (!hide_buttons && id && use_new_datablock_id_selector) {
     layout.menu("UI_MT_template_id", "", ICON_DOWNARROW_HLT);
-    Button *button = block->buttons_ptrs.last().get();
-    if (button->type == ButtonType::Pulldown) {
+    Button &button = *block.buttons_ptrs.last().get();
+    if (button.type == ButtonType::Pulldown) {
       button_type_set_menu_from_pulldown(button);
     }
-    button->emboss = EmbossType::Emboss;
+    button.emboss = EmbossType::Emboss;
   }
   block_align_end(block);
 }
 
-ID *context_active_but_get_tab_ID(bContext *C)
+ID *context_active_but_get_tab_ID(const bContext &C)
 {
   Button *but = context_active_but_get(C);
 
@@ -1583,7 +1586,7 @@ ID *context_active_but_get_tab_ID(bContext *C)
   return nullptr;
 }
 
-static void template_ID_tabs(const bContext *C,
+static void template_ID_tabs(const bContext &C,
                              Layout &layout,
                              TemplateID &template_id,
                              StructRNA *type,
@@ -1591,34 +1594,34 @@ static void template_ID_tabs(const bContext *C,
                              const char *newop,
                              const char *menu)
 {
-  const ARegion *region = CTX_wm_region(C);
+  const ARegion &region = *CTX_wm_region(C);
   const PointerRNA active_ptr = RNA_property_pointer_get(&template_id.ptr, template_id.prop);
   MenuType *mt = menu ? WM_menutype_find(menu, false) : nullptr;
 
   /* When horizontal show the tabs as pills, rounded on all corners. */
   const bool horizontal =
-      (region->regiontype == RGN_TYPE_HEADER &&
-       ELEM(RGN_ALIGN_ENUM_FROM_MASK(region->alignment), RGN_ALIGN_TOP, RGN_ALIGN_BOTTOM));
+      (region.regiontype == RGN_TYPE_HEADER &&
+       ELEM(RGN_ALIGN_ENUM_FROM_MASK(region.alignment), RGN_ALIGN_TOP, RGN_ALIGN_BOTTOM));
   const int but_align = horizontal ? 0 : button_align_opposite_to_area_align_get(region);
 
   const int but_height = UI_UNIT_Y * 1.1;
 
   Block *block = layout.block();
-  const uiStyle *style = style_get_dpi();
+  const uiStyle &style = *style_get_dpi();
 
-  for (ID *id : BKE_id_ordered_list(template_id.idlb)) {
-    const int name_width = fontstyle_string_width(&style->widget, id->name + 2);
+  for (ID *id : BKE_id_ordered_list(*template_id.idlb)) {
+    const int name_width = fontstyle_string_width(&style.widget, id->name + 2);
     const int but_width = name_width + UI_UNIT_X;
 
-    ButtonTab *tab = static_cast<ButtonTab *>(uiDefButR_prop(block,
+    ButtonTab &tab = static_cast<ButtonTab &>(uiDefButR_prop(block,
                                                              ButtonType::Tab,
                                                              id->name + 2,
                                                              0,
                                                              0,
                                                              but_width,
                                                              but_height,
-                                                             &template_id.ptr,
-                                                             template_id.prop,
+                                                             template_id.ptr,
+                                                             *template_id.prop,
                                                              0,
                                                              0.0f,
                                                              sizeof(id->name) - 2,
@@ -1627,30 +1630,30 @@ static void template_ID_tabs(const bContext *C,
       template_ID_set_property_exec_fn(&C, &template_ui, id);
     });
     button_drag_set_id(tab, id);
-    tab->custom_data = static_cast<void *>(id);
-    tab->menu = mt;
+    tab.custom_data = static_cast<void *>(id);
+    tab.menu = mt;
 
     button_drawflag_enable(tab, but_align);
   }
 
   if (flag & UI_ID_ADD_NEW) {
-    const bool editable = RNA_property_editable(&template_id.ptr, template_id.prop);
+    const bool editable = RNA_property_editable(template_id.ptr, *template_id.prop);
     Button *but;
 
     if (active_ptr.has_type()) {
       type = active_ptr.type;
     }
 
-    but = template_id_def_new_but(block,
-                                  static_cast<const ID *>(active_ptr.data),
-                                  template_id,
-                                  type,
-                                  newop,
-                                  editable,
-                                  flag & UI_ID_OPEN,
-                                  true,
-                                  but_height);
-    button_drawflag_enable(but, but_align);
+    but = &template_id_def_new_but(block,
+                                   static_cast<const ID *>(active_ptr.data),
+                                   template_id,
+                                   type,
+                                   newop,
+                                   editable,
+                                   flag & UI_ID_OPEN,
+                                   true,
+                                   but_height);
+    button_drawflag_enable(*but, but_align);
   }
 }
 
@@ -1675,7 +1678,7 @@ static void template_id(Layout &layout,
 {
   PropertyRNA *prop = RNA_struct_find_property(ptr, propname.c_str());
 
-  if (!prop || RNA_property_type(prop) != PROP_POINTER) {
+  if (!prop || RNA_property_type(*prop) != PROP_POINTER) {
     RNA_warning(
         "pointer property not found: %s.%s", RNA_struct_identifier(ptr->type), propname.c_str());
     return;
@@ -1713,7 +1716,7 @@ static void template_id(Layout &layout,
   if (template_ui.idlb) {
     if (use_tabs) {
       Layout &row = layout.row(true);
-      template_ID_tabs(C, row, template_ui, type, flag, newop, menu);
+      template_ID_tabs(*C, row, template_ui, type, flag, newop, menu);
     }
     else {
       Layout &row = layout.row(true);
@@ -1724,11 +1727,11 @@ static void template_id(Layout &layout,
 }
 
 void template_ID_session_uid(
-    Layout &layout, bContext *C, PointerRNA *ptr, const StringRefNull propname, short idcode)
+    Layout &layout, const bContext *C, PointerRNA *ptr, const StringRefNull propname, short idcode)
 {
   PropertyRNA *prop = RNA_struct_find_property(ptr, propname.c_str());
 
-  if (!prop || RNA_property_type(prop) != PROP_INT) {
+  if (!prop || RNA_property_type(*prop) != PROP_INT) {
     RNA_warning(
         "int property not found: %s.%s", RNA_struct_identifier(ptr->type), propname.c_str());
     return;
@@ -1738,7 +1741,7 @@ void template_ID_session_uid(
     RNA_warning("idcode is not an ID type: %d.", idcode);
     return;
   }
-  StructRNA *type = ID_code_to_RNA_type(idcode);
+  const StructRNA *type = ID_code_to_RNA_type(idcode);
   TemplateID template_ui = {};
   template_ui.ptr = *ptr;
   template_ui.prop = prop;
@@ -1751,9 +1754,9 @@ void template_ID_session_uid(
 
   Layout &row = layout.row(true);
   if (layout.use_property_split()) {
-    PropertySplitWrapper split = uiItemPropertySplitWrapperCreate(&row);
+    PropertySplitWrapper split = uiItemPropertySplitWrapperCreate(row);
     split.label_column->label(RNA_property_ui_name(prop), 0);
-    block_layout_set_current(block, split.property_row);
+    block_layout_set_current(*block, split.property_row);
   }
   const uint32_t session_uid = RNA_property_int_get(ptr, prop);
   const ID *id = BKE_libblock_find_session_uid(CTX_data_main(C), template_ui.idcode, session_uid);
@@ -1764,20 +1767,20 @@ void template_ID_session_uid(
   const int width = std::clamp(
       estimated_width, TEMPLATE_SEARCH_TEXTBUT_MIN_WIDTH, TEMPLATE_SEARCH_TEXTBUT_MIN_WIDTH * 4);
 
-  Button *but = uiDefBlockButN(block,
-                               id_search_menu_session_uid,
-                               MEM_new<TemplateID>(__func__, template_ui),
-                               id ? id->name + 2 : nullptr,
-                               0,
-                               0,
-                               width,
-                               UI_UNIT_Y,
-                               nullptr);
+  Button &but = *uiDefBlockButN(block,
+                                id_search_menu_session_uid,
+                                MEM_new<TemplateID>(__func__, template_ui),
+                                id ? id->name + 2 : nullptr,
+                                0,
+                                0,
+                                width,
+                                UI_UNIT_Y,
+                                nullptr);
 
   def_but_icon(but, RNA_struct_ui_icon(type), UI_HAS_ICON);
 }
 
-void template_id(Layout *layout,
+void template_id(Layout &layout,
                  const bContext *C,
                  PointerRNA *ptr,
                  const StringRefNull propname,
@@ -1788,7 +1791,7 @@ void template_id(Layout *layout,
                  const bool live_icon,
                  const std::optional<StringRef> text)
 {
-  template_id(*layout,
+  template_id(layout,
               C,
               ptr,
               propname,
@@ -1821,7 +1824,7 @@ void template_action(Layout *layout,
 
   PropertyRNA *adt_action_prop = RNA_struct_type_find_property(RNA_AnimData, "action");
   BLI_assert(adt_action_prop);
-  BLI_assert(RNA_property_type(adt_action_prop) == PROP_POINTER);
+  BLI_assert(RNA_property_type(*adt_action_prop) == PROP_POINTER);
 
   /* Construct a pointer with the animated ID as owner, even when `adt` may be `nullptr`.
    * This way it is possible to use this RNA pointer to get/set `adt->action`, as that RNA property
@@ -1854,8 +1857,8 @@ void template_action(Layout *layout,
   template_ID(C, row, template_ui, RNA_Action, flag, newop, nullptr, unlinkop, text, false, false);
 }
 
-void template_id_browse(Layout *layout,
-                        bContext *C,
+void template_id_browse(Layout &layout,
+                        const bContext *C,
                         PointerRNA *ptr,
                         const StringRefNull propname,
                         const char *newop,
@@ -1864,7 +1867,7 @@ void template_id_browse(Layout *layout,
                         int filter,
                         const char *text)
 {
-  template_id(*layout,
+  template_id(layout,
               C,
               ptr,
               propname,
@@ -1884,7 +1887,7 @@ void template_id_browse(Layout *layout,
 }
 
 void template_id_preview(Layout *layout,
-                         bContext *C,
+                         const bContext *C,
                          PointerRNA *ptr,
                          const StringRefNull propname,
                          const char *newop,
@@ -1915,7 +1918,7 @@ void template_id_preview(Layout *layout,
 }
 
 void template_greasepencil_color_preview(Layout *layout,
-                                         bContext *C,
+                                         const bContext *C,
                                          PointerRNA *ptr,
                                          const StringRefNull propname,
                                          int rows,
@@ -1943,7 +1946,7 @@ void template_greasepencil_color_preview(Layout *layout,
 }
 
 void template_id_tabs(Layout *layout,
-                      bContext *C,
+                      const bContext *C,
                       PointerRNA *ptr,
                       const StringRefNull propname,
                       const char *newop,
@@ -1979,12 +1982,12 @@ void template_any_id(Layout *layout,
   PropertyRNA *propID = RNA_struct_find_property(ptr, propname.c_str());
   PropertyRNA *propType = RNA_struct_find_property(ptr, proptypename.c_str());
 
-  if (!propID || RNA_property_type(propID) != PROP_POINTER) {
+  if (!propID || RNA_property_type(*propID) != PROP_POINTER) {
     RNA_warning(
         "pointer property not found: %s.%s", RNA_struct_identifier(ptr->type), propname.c_str());
     return;
   }
-  if (!propType || RNA_property_type(propType) != PROP_ENUM) {
+  if (!propType || RNA_property_type(*propType) != PROP_ENUM) {
     RNA_warning("pointer-type property not found: %s.%s",
                 RNA_struct_identifier(ptr->type),
                 proptypename.c_str());
@@ -2019,7 +2022,7 @@ void template_any_id(Layout *layout,
   Layout *sub = &row->row(true);
   sub->alignment_set(LayoutAlign::Left);
 
-  sub->prop(ptr, propType, 0, 0, ITEM_R_ICON_ONLY, "", ICON_NONE);
+  sub->prop(*ptr, *propType, 0, 0, ITEM_R_ICON_ONLY, "", ICON_NONE);
 
   /* ID-Block Selector - just use pointer widget... */
 
@@ -2028,7 +2031,7 @@ void template_any_id(Layout *layout,
   sub = &row->row(true);
   sub->alignment_set(LayoutAlign::Expand);
 
-  sub->prop(ptr, propID, 0, 0, UI_ITEM_NONE, "", ICON_NONE);
+  sub->prop(*ptr, *propID, 0, 0, UI_ITEM_NONE, "", ICON_NONE);
 }
 
 }  // namespace blender::ui

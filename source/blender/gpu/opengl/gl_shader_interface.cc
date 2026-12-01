@@ -97,7 +97,7 @@ static inline int sampler_binding(int32_t program,
 static inline int image_binding(int32_t program,
                                 uint32_t uniform_index,
                                 int32_t uniform_location,
-                                int *image_len)
+                                int &image_len)
 {
   /* Identify image uniforms and assign image units to them. */
   GLint type;
@@ -130,9 +130,9 @@ static inline int image_binding(int32_t program,
     case GL_UNSIGNED_INT_IMAGE_CUBE_MAP_ARRAY: {
       /* For now just assign a consecutive index. In the future, we should set it in
        * the shader using layout(binding = i) and query its value. */
-      int binding = *image_len;
+      int binding = image_len;
       glUniform1i(uniform_location, binding);
-      (*image_len)++;
+      (image_len)++;
       return binding;
     }
     default:
@@ -294,14 +294,14 @@ GLShaderInterface::GLShaderInterface(GLuint program)
       continue;
     }
 
-    ShaderInput *input = &inputs_[attr_len_++];
-    input->location = input->binding = location;
+    ShaderInput &input = inputs_[attr_len_++];
+    input.location = input.binding = location;
 
     name_buffer_offset += set_input_name(input, name, name_len);
-    enabled_attr_mask_ |= (1 << input->location);
+    enabled_attr_mask_ |= (1 << input.location);
 
     /* Used in `GPU_shader_get_attribute_info`. */
-    attr_types_[input->location] = uint8_t(gpu_type_from_gl_type(type));
+    attr_types_[input.location] = uint8_t(gpu_type_from_gl_type(type));
   }
 
   /* Uniform Blocks */
@@ -312,11 +312,11 @@ GLShaderInterface::GLShaderInterface(GLuint program)
 
     glGetActiveUniformBlockName(program, i, remaining_buffer, &name_len, name);
 
-    ShaderInput *input = &inputs_[attr_len_ + ubo_len_++];
-    input->binding = input->location = block_binding(program, i);
+    ShaderInput &input = inputs_[attr_len_ + ubo_len_++];
+    input.binding = input.location = block_binding(program, i);
 
     name_buffer_offset += this->set_input_name(input, name, name_len);
-    enabled_ubo_mask_ |= (1 << input->binding);
+    enabled_ubo_mask_ |= (1 << input.binding);
   }
 
   /* Uniforms & samplers & images */
@@ -330,17 +330,17 @@ GLShaderInterface::GLShaderInterface(GLuint program)
 
     glGetActiveUniformName(program, i, remaining_buffer, &name_len, name);
 
-    ShaderInput *input = &inputs_[attr_len_ + ubo_len_ + uniform_len_++];
-    input->location = glGetUniformLocation(program, name);
-    input->binding = sampler_binding(program, i, input->location, &sampler);
+    ShaderInput &input = inputs_[attr_len_ + ubo_len_ + uniform_len_++];
+    input.location = glGetUniformLocation(program, name);
+    input.binding = sampler_binding(program, i, input.location, &sampler);
 
     name_buffer_offset += this->set_input_name(input, name, name_len);
-    enabled_tex_mask_ |= (input->binding != -1) ? (1lu << input->binding) : 0lu;
+    enabled_tex_mask_ |= (input.binding != -1) ? (1lu << input.binding) : 0lu;
 
-    if (input->binding == -1) {
-      input->binding = image_binding(program, i, input->location, &image);
+    if (input.binding == -1) {
+      input.binding = image_binding(program, i, input.location, image);
 
-      enabled_ima_mask_ |= (input->binding != -1) ? (1lu << input->binding) : 0lu;
+      enabled_ima_mask_ |= (input.binding != -1) ? (1lu << input.binding) : 0lu;
     }
   }
 
@@ -354,11 +354,11 @@ GLShaderInterface::GLShaderInterface(GLuint program)
 
     const GLint binding = ssbo_binding(program, i);
 
-    ShaderInput *input = &inputs_[attr_len_ + ubo_len_ + uniform_len_ + ssbo_len_++];
-    input->binding = input->location = binding;
+    ShaderInput &input = inputs_[attr_len_ + ubo_len_ + uniform_len_ + ssbo_len_++];
+    input.binding = input.location = binding;
 
     name_buffer_offset += this->set_input_name(input, name, name_len);
-    enabled_ssbo_mask_ |= (input->binding != -1) ? (1lu << input->binding) : 0lu;
+    enabled_ssbo_mask_ |= (input.binding != -1) ? (1lu << input.binding) : 0lu;
   }
 
   /* Builtin Uniforms */
@@ -403,7 +403,7 @@ GLShaderInterface::GLShaderInterface(GLuint program, const shader::ShaderCreateI
 
   Vector<ShaderCreateInfo::Resource> all_resources = info.resources_get_all_();
 
-  for (ShaderCreateInfo::Resource &res : all_resources) {
+  for (const ShaderCreateInfo::Resource &res : all_resources) {
     switch (res.bind_type) {
       case ShaderCreateInfo::Resource::BindType::UNIFORM_BUFFER:
         ubo_len_++;
@@ -440,7 +440,7 @@ GLShaderInterface::GLShaderInterface(GLuint program, const shader::ShaderCreateI
 
   /* Attributes */
   for (const ShaderCreateInfo::VertIn &attr : info.vertex_inputs_) {
-    copy_input_name(input, attr.name, name_buffer_, name_buffer_offset);
+    copy_input_name(*input, attr.name, name_buffer_, name_buffer_offset);
     input->location = input->binding = attr.index;
     enabled_attr_mask_ |= (1 << input->location);
     /* Used in `GPU_shader_get_attribute_info`. */
@@ -452,7 +452,7 @@ GLShaderInterface::GLShaderInterface(GLuint program, const shader::ShaderCreateI
   /* Uniform Blocks */
   for (const ShaderCreateInfo::Resource &res : all_resources) {
     if (res.bind_type == ShaderCreateInfo::Resource::BindType::UNIFORM_BUFFER) {
-      copy_input_name(input, res.uniformbuf.name, name_buffer_, name_buffer_offset);
+      copy_input_name(*input, res.uniformbuf.name, name_buffer_, name_buffer_offset);
       input->location = input->binding = res.slot;
       enabled_ubo_mask_ |= (1 << input->binding);
       input++;
@@ -462,20 +462,20 @@ GLShaderInterface::GLShaderInterface(GLuint program, const shader::ShaderCreateI
   /* Uniforms & samplers & images */
   for (const ShaderCreateInfo::Resource &res : all_resources) {
     if (res.bind_type == ShaderCreateInfo::Resource::BindType::SAMPLER) {
-      copy_input_name(input, res.sampler.name, name_buffer_, name_buffer_offset);
+      copy_input_name(*input, res.sampler.name, name_buffer_, name_buffer_offset);
       input->binding = res.slot;
       enabled_tex_mask_ |= (1ull << input->binding);
       input++;
     }
     else if (res.bind_type == ShaderCreateInfo::Resource::BindType::IMAGE) {
-      copy_input_name(input, res.image.name, name_buffer_, name_buffer_offset);
+      copy_input_name(*input, res.image.name, name_buffer_, name_buffer_offset);
       input->binding = res.slot;
       enabled_ima_mask_ |= (1 << input->binding);
       input++;
     }
   }
   for (const ShaderCreateInfo::PushConst &uni : info.push_constants_) {
-    copy_input_name(input, uni.name, name_buffer_, name_buffer_offset);
+    copy_input_name(*input, uni.name, name_buffer_, name_buffer_offset);
     input->location = glGetUniformLocation(program, name_buffer_ + input->name_offset);
     input->binding = -1;
     input++;
@@ -485,7 +485,7 @@ GLShaderInterface::GLShaderInterface(GLuint program, const shader::ShaderCreateI
   /* SSBOs */
   for (const ShaderCreateInfo::Resource &res : all_resources) {
     if (res.bind_type == ShaderCreateInfo::Resource::BindType::STORAGE_BUFFER) {
-      copy_input_name(input, res.storagebuf.name, name_buffer_, name_buffer_offset);
+      copy_input_name(*input, res.storagebuf.name, name_buffer_, name_buffer_offset);
       input->location = input->binding = res.slot;
       enabled_ssbo_mask_ |= (1 << input->binding);
       input++;
@@ -504,7 +504,7 @@ GLShaderInterface::GLShaderInterface(GLuint program, const shader::ShaderCreateI
   /* Constants */
   int constant_id = 0;
   for (const SpecializationConstant &constant : info.specialization_constants_) {
-    copy_input_name(input, constant.name, name_buffer_, name_buffer_offset);
+    copy_input_name(*input, constant.name, name_buffer_, name_buffer_offset);
     input->location = constant_id++;
     input++;
   }
@@ -557,7 +557,7 @@ void GLShaderInterface::ref_add(GLVaoCache *ref)
   refs_.append(ref);
 }
 
-void GLShaderInterface::ref_remove(GLVaoCache *ref)
+void GLShaderInterface::ref_remove(const GLVaoCache *ref)
 {
   for (int i = 0; i < refs_.size(); i++) {
     if (refs_[i] == ref) {

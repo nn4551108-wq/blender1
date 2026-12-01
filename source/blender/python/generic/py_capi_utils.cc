@@ -608,15 +608,15 @@ int PyC_ParseOptionalBool(PyObject *o, void *p)
 
 int PyC_ParseRectI(PyObject *o, void *p)
 {
-  rcti *rect = static_cast<rcti *>(p);
+  rcti &rect = *static_cast<rcti *>(p);
   if (!PyArg_ParseTuple(o,
                         "(ii)" /* `min` */
                         "(ii)" /* `max` */
                         ":rect",
-                        &rect->xmin,
-                        &rect->ymin,
-                        &rect->xmax,
-                        &rect->ymax))
+                        &rect.xmin,
+                        &rect.ymin,
+                        &rect.xmax,
+                        &rect.ymax))
   {
     return 0;
   }
@@ -927,14 +927,14 @@ PyObject *PyC_Err_SetString_Prefix(PyObject *exception_type_prefix, const char *
 void PyC_Err_PrintWithFunc(PyObject *py_func)
 {
   /* since we return to C code we can't leave the error */
-  PyCodeObject *f_code = reinterpret_cast<PyCodeObject *>(PyFunction_GET_CODE(py_func));
+  PyCodeObject &f_code = *reinterpret_cast<PyCodeObject *>(PyFunction_GET_CODE(py_func));
   PyErr_Print();
 
   /* use py style error */
   fprintf(stderr,
           "File \"%s\", line %d, in %s\n",
-          PyUnicode_AsUTF8(f_code->co_filename),
-          f_code->co_firstlineno,
+          PyUnicode_AsUTF8(f_code.co_filename),
+          f_code.co_firstlineno,
           PyUnicode_AsUTF8((reinterpret_cast<PyFunctionObject *>(py_func))->func_name));
 }
 
@@ -1117,11 +1117,11 @@ PyObject *PyC_ExceptionBuffer_Simple()
  * In some cases we need to coerce strings, avoid doing this inline.
  * \{ */
 
-const char *PyC_UnicodeAsBytesAndSize(PyObject *py_str, Py_ssize_t *r_size, PyObject **r_coerce)
+const char *PyC_UnicodeAsBytesAndSize(PyObject *py_str, Py_ssize_t &r_size, PyObject **r_coerce)
 {
   const char *result;
 
-  result = PyUnicode_AsUTF8AndSize(py_str, r_size);
+  result = PyUnicode_AsUTF8AndSize(py_str, &r_size);
 
   if (result) {
     /* 99% of the time this is enough but we better support non unicode
@@ -1132,11 +1132,11 @@ const char *PyC_UnicodeAsBytesAndSize(PyObject *py_str, Py_ssize_t *r_size, PyOb
   PyErr_Clear();
 
   if (PyBytes_Check(py_str)) {
-    *r_size = PyBytes_GET_SIZE(py_str);
+    r_size = PyBytes_GET_SIZE(py_str);
     return PyBytes_AS_STRING(py_str);
   }
   if ((*r_coerce = PyUnicode_EncodeFSDefault(py_str))) {
-    *r_size = PyBytes_GET_SIZE(*r_coerce);
+    r_size = PyBytes_GET_SIZE(*r_coerce);
     return PyBytes_AS_STRING(*r_coerce);
   }
 
@@ -1204,7 +1204,7 @@ int PyC_ParseUnicodeAsBytesAndSize(PyObject *o, void *p)
   }
   /* The value must be cleared. */
   BLI_assert(!(data->value_coerce || data->value || data->value_len));
-  data->value = PyC_UnicodeAsBytesAndSize(o, &data->value_len, &data->value_coerce);
+  data->value = PyC_UnicodeAsBytesAndSize(o, data->value_len, &data->value_coerce);
   if (data->value == nullptr) {
     /* Leave the error as-is. */
     return 0;
@@ -1216,8 +1216,8 @@ int PyC_ParseUnicodeAsBytesAndSize(PyObject *o, void *p)
 int PyC_ParseUnicodeAsBytesAndSize_OrNone(PyObject *o, void *p)
 {
   if (o == Py_None) {
-    PyC_UnicodeAsBytesAndSize_Data *data = static_cast<PyC_UnicodeAsBytesAndSize_Data *>(p);
-    BLI_assert(!(data->value_coerce || data->value || data->value_len));
+    PyC_UnicodeAsBytesAndSize_Data &data = *static_cast<PyC_UnicodeAsBytesAndSize_Data *>(p);
+    BLI_assert(!(data.value_coerce || data.value || data.value_len));
     UNUSED_VARS_NDEBUG(data);
     return 1;
   }
@@ -1516,11 +1516,11 @@ PyObject *PyC_FlagSet_AsString(const PyC_FlagSet *item)
   return py_string;
 }
 
-int PyC_FlagSet_ValueFromID_int(const PyC_FlagSet *item, const char *identifier, int *r_value)
+int PyC_FlagSet_ValueFromID_int(const PyC_FlagSet *item, const char *identifier, int &r_value)
 {
   for (; item->identifier; item++) {
     if (STREQ(item->identifier, identifier)) {
-      *r_value = item->value;
+      r_value = item->value;
       return 1;
     }
   }
@@ -1530,7 +1530,7 @@ int PyC_FlagSet_ValueFromID_int(const PyC_FlagSet *item, const char *identifier,
 
 int PyC_FlagSet_ValueFromID(const PyC_FlagSet *item,
                             const char *identifier,
-                            int *r_value,
+                            int &r_value,
                             const char *error_prefix)
 {
   if (PyC_FlagSet_ValueFromID_int(item, identifier, r_value) == 0) {
@@ -1546,7 +1546,7 @@ int PyC_FlagSet_ValueFromID(const PyC_FlagSet *item,
 
 int PyC_FlagSet_ToBitfield(const PyC_FlagSet *items,
                            PyObject *value,
-                           int *r_value,
+                           int &r_value,
                            const char *error_prefix)
 {
   /* set of enum items, concatenate all values with OR */
@@ -1560,7 +1560,7 @@ int PyC_FlagSet_ToBitfield(const PyC_FlagSet *items,
     return -1;
   }
 
-  *r_value = 0;
+  r_value = 0;
 
   if (PySet_GET_SIZE(value) > 0) {
     PyObject *it = PyObject_GetIter(value);
@@ -1578,7 +1578,7 @@ int PyC_FlagSet_ToBitfield(const PyC_FlagSet *items,
         break;
       }
 
-      if (PyC_FlagSet_ValueFromID(items, param, &ret, error_prefix) < 0) {
+      if (PyC_FlagSet_ValueFromID(items, param, ret, error_prefix) < 0) {
         break;
       }
 
@@ -1590,11 +1590,11 @@ int PyC_FlagSet_ToBitfield(const PyC_FlagSet *items,
     }
   }
 
-  *r_value = flag;
+  r_value = flag;
   return 0;
 }
 
-PyObject *PyC_FlagSet_FromBitfield(PyC_FlagSet *items, int flag)
+PyObject *PyC_FlagSet_FromBitfield(const PyC_FlagSet *items, int flag)
 {
   PyObject *ret = PySet_New(nullptr);
   PyObject *pystr;
@@ -1770,13 +1770,13 @@ bool PyC_RunString_AsStringAndSizeOrNone(const char *imports[],
                                          const char *expr,
                                          const char *filename,
                                          char **r_value,
-                                         size_t *r_value_size)
+                                         size_t &r_value_size)
 {
   int ok = -1;
   if (PyObject *retval = pyc_run_string_as_py_object(imports, nullptr, expr, filename)) {
     if (retval == Py_None) {
       *r_value = nullptr;
-      *r_value_size = 0;
+      r_value_size = 0;
       ok = true;
     }
     else {
@@ -1789,7 +1789,7 @@ bool PyC_RunString_AsStringAndSizeOrNone(const char *imports[],
         char *val_alloc = MEM_new_array_uninitialized<char>(size_t(val_len) + 1, __func__);
         memcpy(val_alloc, val, (size_t(val_len) + 1) * sizeof(*val_alloc));
         *r_value = val_alloc;
-        *r_value_size = val_len;
+        r_value_size = val_len;
         ok = true;
       }
     }
@@ -1808,7 +1808,7 @@ bool PyC_RunString_AsStringOrNone(const char *imports[],
                                   char **r_value)
 {
   size_t value_size;
-  return PyC_RunString_AsStringAndSizeOrNone(imports, expr, filename, r_value, &value_size);
+  return PyC_RunString_AsStringAndSizeOrNone(imports, expr, filename, r_value, value_size);
 }
 
 /** \} */
@@ -2194,34 +2194,34 @@ static PyTypeObject BPyMemoryViewOwned_Type = {
     /*tp_doc*/ nullptr,
 };
 
-PyObject *PyC_MemoryView_FromBufferOwned(const Py_buffer *info)
+PyObject *PyC_MemoryView_FromBufferOwned(const Py_buffer &info)
 {
-  BLI_assert(info->buf != nullptr);
-  BLI_assert(info->ndim >= 1);
-  BLI_assert(info->itemsize > 0);
-  BLI_assert(info->format != nullptr);
-  BLI_assert(info->shape != nullptr);
-  BLI_assert(info->strides != nullptr);
+  BLI_assert(info.buf != nullptr);
+  BLI_assert(info.ndim >= 1);
+  BLI_assert(info.itemsize > 0);
+  BLI_assert(info.format != nullptr);
+  BLI_assert(info.shape != nullptr);
+  BLI_assert(info.strides != nullptr);
 
   if (PyType_Ready(&BPyMemoryViewOwned_Type) < 0) [[unlikely]] {
-    MEM_delete_void(info->buf);
+    MEM_delete_void(info.buf);
     return nullptr;
   }
   BPyMemoryViewOwned *wrapper = PyObject_NewVar(
-      BPyMemoryViewOwned, &BPyMemoryViewOwned_Type, Py_ssize_t(2) * info->ndim);
+      BPyMemoryViewOwned, &BPyMemoryViewOwned_Type, Py_ssize_t(2) * info.ndim);
   if (wrapper == nullptr) [[unlikely]] {
-    MEM_delete_void(info->buf);
+    MEM_delete_void(info.buf);
     return nullptr;
   }
-  wrapper->info = *info;
+  wrapper->info = info;
   wrapper->info.obj = nullptr;
   wrapper->info.shape = wrapper->shape_and_stride;
-  wrapper->info.strides = wrapper->shape_and_stride + info->ndim;
+  wrapper->info.strides = wrapper->shape_and_stride + info.ndim;
   wrapper->info.suboffsets = nullptr;
   wrapper->info.internal = nullptr;
-  const size_t dim_size = size_t(info->ndim) * sizeof(Py_ssize_t);
-  memcpy(wrapper->shape_and_stride, info->shape, dim_size);
-  memcpy(wrapper->shape_and_stride + info->ndim, info->strides, dim_size);
+  const size_t dim_size = size_t(info.ndim) * sizeof(Py_ssize_t);
+  memcpy(wrapper->shape_and_stride, info.shape, dim_size);
+  memcpy(wrapper->shape_and_stride + info.ndim, info.strides, dim_size);
   /* `wrapper` now owns `info->buf`, its `tp_dealloc` will free it. */
 
   PyObject *mv = PyMemoryView_FromObject(reinterpret_cast<PyObject *>(wrapper));

@@ -85,10 +85,10 @@ static void rna_Volume_update_display(Main * /*bmain*/, Scene * /*scene*/, Point
 
 static void rna_Volume_update_filepath(Main * /*bmain*/, Scene * /*scene*/, PointerRNA *ptr)
 {
-  Volume *volume = id_cast<Volume *>(ptr->owner_id);
-  BKE_volume_unload(volume);
-  DEG_id_tag_update(&volume->id, ID_RECALC_SYNC_TO_EVAL);
-  WM_main_add_notifier(NC_GEOM | ND_DATA, volume);
+  Volume &volume = *id_cast<Volume *>(ptr->owner_id);
+  BKE_volume_unload(&volume);
+  DEG_id_tag_update(&volume.id, ID_RECALC_SYNC_TO_EVAL);
+  WM_main_add_notifier(NC_GEOM | ND_DATA, &volume);
 }
 
 static void rna_Volume_update_is_sequence(Main *bmain, Scene *scene, PointerRNA *ptr)
@@ -99,56 +99,56 @@ static void rna_Volume_update_is_sequence(Main *bmain, Scene *scene, PointerRNA 
 
 static void rna_Volume_velocity_grid_set(PointerRNA *ptr, const char *value)
 {
-  Volume *volume = static_cast<Volume *>(ptr->data);
+  Volume &volume = *static_cast<Volume *>(ptr->data);
   if (!BKE_volume_set_velocity_grid_by_name(volume, value)) {
     WM_global_reportf(RPT_ERROR, "Could not find grid with name %s", value);
   }
-  WM_main_add_notifier(NC_GEOM | ND_DATA, volume);
+  WM_main_add_notifier(NC_GEOM | ND_DATA, &volume);
 }
 
 /* Grid */
 
 static void rna_VolumeGrid_name_get(PointerRNA *ptr, char *value)
 {
-  auto *grid = static_cast<const bke::VolumeGridData *>(ptr->data);
-  strcpy(value, bke::volume_grid::get_name(*grid).c_str());
+  auto &grid = *static_cast<const bke::VolumeGridData *>(ptr->data);
+  strcpy(value, bke::volume_grid::get_name(grid).c_str());
 }
 
 static int rna_VolumeGrid_name_length(PointerRNA *ptr)
 {
-  auto *grid = static_cast<const bke::VolumeGridData *>(ptr->data);
-  return bke::volume_grid::get_name(*grid).size();
+  auto &grid = *static_cast<const bke::VolumeGridData *>(ptr->data);
+  return bke::volume_grid::get_name(grid).size();
 }
 
 static int rna_VolumeGrid_data_type_get(PointerRNA *ptr)
 {
-  const auto *grid = static_cast<const bke::VolumeGridData *>(ptr->data);
-  return bke::volume_grid::get_type(*grid);
+  const auto &grid = *static_cast<const bke::VolumeGridData *>(ptr->data);
+  return bke::volume_grid::get_type(grid);
 }
 
 static int rna_VolumeGrid_channels_get(PointerRNA *ptr)
 {
-  const auto *grid = static_cast<const bke::VolumeGridData *>(ptr->data);
-  return bke::volume_grid::get_channels_num(bke::volume_grid::get_type(*grid));
+  const auto &grid = *static_cast<const bke::VolumeGridData *>(ptr->data);
+  return bke::volume_grid::get_channels_num(bke::volume_grid::get_type(grid));
 }
 
 static void rna_VolumeGrid_matrix_object_get(PointerRNA *ptr, float *value)
 {
-  auto *grid = static_cast<const bke::VolumeGridData *>(ptr->data);
-  *reinterpret_cast<float4x4 *>(value) = bke::volume_grid::get_transform_matrix(*grid);
+  auto &grid = *static_cast<const bke::VolumeGridData *>(ptr->data);
+  *reinterpret_cast<float4x4 *>(value) = bke::volume_grid::get_transform_matrix(grid);
 }
 
 static bool rna_VolumeGrid_is_loaded_get(PointerRNA *ptr)
 {
-  auto *grid = static_cast<const bke::VolumeGridData *>(ptr->data);
-  return bke::volume_grid::is_loaded(*grid);
+  auto &grid = *static_cast<const bke::VolumeGridData *>(ptr->data);
+  return bke::volume_grid::is_loaded(grid);
 }
 
 static bool rna_VolumeGrid_load(ID * /*id*/, DummyVolumeGridData *dummy_grid)
 {
-  auto *grid = reinterpret_cast<const bke::VolumeGridData *>(dummy_grid);
-  bke::volume_grid::load(*grid);
-  return bke::volume_grid::error_message_from_load(*grid).empty();
+  auto &grid = *reinterpret_cast<const bke::VolumeGridData *>(dummy_grid);
+  bke::volume_grid::load(grid);
+  return bke::volume_grid::error_message_from_load(grid).empty();
 }
 
 static void rna_VolumeGrid_unload(ID * /*id*/, DummyVolumeGridData * /*dummy_grid*/)
@@ -161,16 +161,16 @@ static void rna_VolumeGrid_unload(ID * /*id*/, DummyVolumeGridData * /*dummy_gri
 
 static void rna_Volume_grids_begin(CollectionPropertyIterator *iter, PointerRNA *ptr)
 {
-  Volume *volume = static_cast<Volume *>(ptr->data);
+  Volume &volume = *static_cast<Volume *>(ptr->data);
   int num_grids = BKE_volume_num_grids(volume);
-  iter->internal.count.ptr = volume;
+  iter->internal.count.ptr = &volume;
   iter->internal.count.item = 0;
   iter->valid = (iter->internal.count.item < num_grids);
 }
 
 static void rna_Volume_grids_next(CollectionPropertyIterator *iter)
 {
-  Volume *volume = static_cast<Volume *>(iter->internal.count.ptr);
+  const Volume &volume = *static_cast<Volume *>(iter->internal.count.ptr);
   int num_grids = BKE_volume_num_grids(volume);
   iter->internal.count.item++;
   iter->valid = (iter->internal.count.item < num_grids);
@@ -180,14 +180,14 @@ static void rna_Volume_grids_end(CollectionPropertyIterator * /*iter*/) {}
 
 static PointerRNA rna_Volume_grids_get(CollectionPropertyIterator *iter)
 {
-  Volume *volume = static_cast<Volume *>(iter->internal.count.ptr);
+  const Volume &volume = *static_cast<Volume *>(iter->internal.count.ptr);
   const bke::VolumeGridData *grid = BKE_volume_grid_get(volume, iter->internal.count.item);
   return RNA_pointer_create_with_parent(iter->parent, RNA_VolumeGrid, (void *)grid);
 }
 
 static int rna_Volume_grids_length(PointerRNA *ptr)
 {
-  Volume *volume = static_cast<Volume *>(ptr->data);
+  const Volume &volume = *static_cast<Volume *>(ptr->data);
   return BKE_volume_num_grids(volume);
 }
 
@@ -196,7 +196,7 @@ static int rna_Volume_grids_length(PointerRNA *ptr)
 static void rna_VolumeGrids_active_index_range(
     PointerRNA *ptr, int *min, int *max, int * /*softmin*/, int * /*softmax*/)
 {
-  Volume *volume = static_cast<Volume *>(ptr->data);
+  const Volume &volume = *static_cast<Volume *>(ptr->data);
   int num_grids = BKE_volume_num_grids(volume);
 
   *min = 0;
@@ -205,22 +205,22 @@ static void rna_VolumeGrids_active_index_range(
 
 static int rna_VolumeGrids_active_index_get(PointerRNA *ptr)
 {
-  Volume *volume = static_cast<Volume *>(ptr->data);
+  const Volume &volume = *static_cast<Volume *>(ptr->data);
   int num_grids = BKE_volume_num_grids(volume);
-  return clamp_i(volume->active_grid, 0, max_ii(num_grids - 1, 0));
+  return clamp_i(volume.active_grid, 0, max_ii(num_grids - 1, 0));
 }
 
 static void rna_VolumeGrids_active_index_set(PointerRNA *ptr, int value)
 {
-  Volume *volume = static_cast<Volume *>(ptr->data);
-  volume->active_grid = value;
+  Volume &volume = *static_cast<Volume *>(ptr->data);
+  volume.active_grid = value;
 }
 
 /* Loading */
 
 static bool rna_VolumeGrids_is_loaded_get(PointerRNA *ptr)
 {
-  Volume *volume = static_cast<Volume *>(ptr->data);
+  const Volume &volume = *static_cast<Volume *>(ptr->data);
   return BKE_volume_is_loaded(volume);
 }
 
@@ -228,37 +228,37 @@ static bool rna_VolumeGrids_is_loaded_get(PointerRNA *ptr)
 
 static void rna_VolumeGrids_error_message_get(PointerRNA *ptr, char *value)
 {
-  Volume *volume = static_cast<Volume *>(ptr->data);
+  const Volume &volume = *static_cast<Volume *>(ptr->data);
   strcpy(value, BKE_volume_grids_error_msg(volume));
 }
 
 static int rna_VolumeGrids_error_message_length(PointerRNA *ptr)
 {
-  Volume *volume = static_cast<Volume *>(ptr->data);
+  const Volume &volume = *static_cast<Volume *>(ptr->data);
   return strlen(BKE_volume_grids_error_msg(volume));
 }
 
 /* Frame Filepath */
 static void rna_VolumeGrids_frame_filepath_get(PointerRNA *ptr, char *value)
 {
-  Volume *volume = static_cast<Volume *>(ptr->data);
+  const Volume &volume = *static_cast<Volume *>(ptr->data);
   strcpy(value, BKE_volume_grids_frame_filepath(volume));
 }
 
 static int rna_VolumeGrids_frame_filepath_length(PointerRNA *ptr)
 {
-  Volume *volume = static_cast<Volume *>(ptr->data);
+  const Volume &volume = *static_cast<Volume *>(ptr->data);
   return strlen(BKE_volume_grids_frame_filepath(volume));
 }
 
 static bool rna_Volume_load(Volume *volume, Main *bmain)
 {
-  return BKE_volume_load(volume, bmain);
+  return BKE_volume_load(*volume, bmain);
 }
 
 static bool rna_Volume_save(Volume *volume, Main *bmain, ReportList *reports, const char *filepath)
 {
-  return BKE_volume_save(volume, bmain, reports, filepath);
+  return BKE_volume_save(*volume, bmain, reports, filepath);
 }
 
 }  // namespace blender
@@ -274,8 +274,8 @@ static void rna_def_volume_grid(BlenderRNA *brna)
 
   srna = RNA_def_struct(brna, "VolumeGrid", nullptr);
   RNA_def_struct_sdna(srna, "DummyVolumeGridData");
-  RNA_def_struct_ui_text(srna, "Volume Grid", "3D volume grid");
-  RNA_def_struct_ui_icon(srna, ICON_VOLUME_DATA);
+  RNA_def_struct_ui_text(*srna, "Volume Grid", "3D volume grid");
+  RNA_def_struct_ui_icon(*srna, ICON_VOLUME_DATA);
 
   prop = RNA_def_property(srna, "name", PROP_STRING, PROP_NONE);
   RNA_def_property_clear_flag(prop, PROP_EDITABLE);
@@ -287,9 +287,9 @@ static void rna_def_volume_grid(BlenderRNA *brna)
   prop = RNA_def_property(srna, "data_type", PROP_ENUM, PROP_NONE);
   RNA_def_property_clear_flag(prop, PROP_EDITABLE);
   RNA_def_property_enum_funcs(prop, "rna_VolumeGrid_data_type_get", nullptr, nullptr);
-  RNA_def_property_enum_items(prop, rna_enum_volume_grid_data_type_items);
+  RNA_def_property_enum_items(*prop, rna_enum_volume_grid_data_type_items);
   RNA_def_property_ui_text(prop, "Data Type", "Data type of voxel values");
-  RNA_def_property_translation_context(prop, BLT_I18NCONTEXT_ID_VOLUME);
+  RNA_def_property_translation_context(*prop, BLT_I18NCONTEXT_ID_VOLUME);
 
   prop = RNA_def_property(srna, "channels", PROP_INT, PROP_UNSIGNED);
   RNA_def_property_clear_flag(prop, PROP_EDITABLE);
@@ -311,16 +311,16 @@ static void rna_def_volume_grid(BlenderRNA *brna)
   FunctionRNA *func;
   PropertyRNA *parm;
 
-  func = RNA_def_function(srna, "load", "rna_VolumeGrid_load");
-  RNA_def_function_ui_description(func, "Load grid tree from file");
-  RNA_def_function_flag(func, FUNC_USE_SELF_ID);
+  func = RNA_def_function(*srna, "load", "rna_VolumeGrid_load");
+  RNA_def_function_ui_description(*func, "Load grid tree from file");
+  RNA_def_function_flag(*func, FUNC_USE_SELF_ID);
   parm = RNA_def_boolean(func, "success", false, "", "True if grid tree was successfully loaded");
-  RNA_def_function_return(func, parm);
+  RNA_def_function_return(func, *parm);
 
-  func = RNA_def_function(srna, "unload", "rna_VolumeGrid_unload");
-  RNA_def_function_flag(func, FUNC_USE_SELF_ID);
+  func = RNA_def_function(*srna, "unload", "rna_VolumeGrid_unload");
+  RNA_def_function_flag(*func, FUNC_USE_SELF_ID);
   RNA_def_function_ui_description(
-      func, "Unload grid tree and voxel data from memory, leaving only metadata");
+      *func, "Unload grid tree and voxel data from memory, leaving only metadata");
 }
 
 static void rna_def_volume_grids(BlenderRNA *brna, PropertyRNA *cprop)
@@ -331,7 +331,7 @@ static void rna_def_volume_grids(BlenderRNA *brna, PropertyRNA *cprop)
   RNA_def_property_srna(cprop, "VolumeGrids");
   srna = RNA_def_struct(brna, "VolumeGrids", nullptr);
   RNA_def_struct_sdna(srna, "Volume");
-  RNA_def_struct_ui_text(srna, "Volume Grids", "3D volume grids");
+  RNA_def_struct_ui_text(*srna, "Volume Grids", "3D volume grids");
 
   prop = RNA_def_property(srna, "active_index", PROP_INT, PROP_UNSIGNED);
   RNA_def_property_int_funcs(prop,
@@ -378,22 +378,22 @@ static void rna_def_volume_grids(BlenderRNA *brna, PropertyRNA *cprop)
   FunctionRNA *func;
   PropertyRNA *parm;
 
-  func = RNA_def_function(srna, "load", "rna_Volume_load");
-  RNA_def_function_ui_description(func, "Load list of grids and metadata from file");
-  RNA_def_function_flag(func, FUNC_USE_MAIN);
+  func = RNA_def_function(*srna, "load", "rna_Volume_load");
+  RNA_def_function_ui_description(*func, "Load list of grids and metadata from file");
+  RNA_def_function_flag(*func, FUNC_USE_MAIN);
   parm = RNA_def_boolean(func, "success", false, "", "True if grid list was successfully loaded");
-  RNA_def_function_return(func, parm);
+  RNA_def_function_return(func, *parm);
 
-  func = RNA_def_function(srna, "unload", "BKE_volume_unload");
-  RNA_def_function_ui_description(func, "Unload all grid and voxel data from memory");
+  func = RNA_def_function(*srna, "unload", "BKE_volume_unload");
+  RNA_def_function_ui_description(*func, "Unload all grid and voxel data from memory");
 
-  func = RNA_def_function(srna, "save", "rna_Volume_save");
-  RNA_def_function_ui_description(func, "Save grids and metadata to file");
-  RNA_def_function_flag(func, FUNC_USE_MAIN | FUNC_USE_REPORTS);
+  func = RNA_def_function(*srna, "save", "rna_Volume_save");
+  RNA_def_function_ui_description(*func, "Save grids and metadata to file");
+  RNA_def_function_flag(*func, FUNC_USE_MAIN | FUNC_USE_REPORTS);
   parm = RNA_def_string_file_path(func, "filepath", nullptr, 0, "", "File path to save to");
-  RNA_def_parameter_flags(parm, PropertyFlag(0), PARM_REQUIRED);
+  RNA_def_parameter_flags(*parm, PropertyFlag(0), PARM_REQUIRED);
   parm = RNA_def_boolean(func, "success", false, "", "True if grid list was successfully loaded");
-  RNA_def_function_return(func, parm);
+  RNA_def_function_return(func, *parm);
 }
 
 static void rna_def_volume_display(BlenderRNA *brna)
@@ -402,14 +402,15 @@ static void rna_def_volume_display(BlenderRNA *brna)
   PropertyRNA *prop;
 
   srna = RNA_def_struct(brna, "VolumeDisplay", nullptr);
-  RNA_def_struct_ui_text(srna, "Volume Display", "Volume object display settings for 3D viewport");
+  RNA_def_struct_ui_text(
+      *srna, "Volume Display", "Volume object display settings for 3D viewport");
   RNA_def_struct_sdna(srna, "VolumeDisplay");
   RNA_def_struct_path_func(srna, "rna_VolumeDisplay_path");
 
   prop = RNA_def_property(srna, "density", PROP_FLOAT, PROP_NONE);
   RNA_def_property_clear_flag(prop, PROP_ANIMATABLE);
-  RNA_def_property_range(prop, 0.00001, FLT_MAX);
-  RNA_def_property_ui_range(prop, 0.1, 100.0, 1, 3);
+  RNA_def_property_range(*prop, 0.00001, FLT_MAX);
+  RNA_def_property_ui_range(*prop, 0.1, 100.0, 1, 3);
   RNA_def_property_ui_text(prop, "Density", "Thickness of volume display in the viewport");
   RNA_def_property_update(prop, 0, "rna_Volume_update_display");
 
@@ -471,17 +472,17 @@ static void rna_def_volume_display(BlenderRNA *brna)
   };
 
   prop = RNA_def_property(srna, "wireframe_type", PROP_ENUM, PROP_NONE);
-  RNA_def_property_enum_items(prop, wireframe_type_items);
+  RNA_def_property_enum_items(*prop, wireframe_type_items);
   RNA_def_property_ui_text(prop, "Wireframe", "Type of wireframe display");
   RNA_def_property_update(prop, 0, "rna_Volume_update_display");
 
   prop = RNA_def_property(srna, "wireframe_detail", PROP_ENUM, PROP_NONE);
-  RNA_def_property_enum_items(prop, wireframe_detail_items);
+  RNA_def_property_enum_items(*prop, wireframe_detail_items);
   RNA_def_property_ui_text(prop, "Wireframe Detail", "Amount of detail for wireframe display");
   RNA_def_property_update(prop, 0, "rna_Volume_update_display");
 
   prop = RNA_def_property(srna, "interpolation_method", PROP_ENUM, PROP_NONE);
-  RNA_def_property_enum_items(prop, interpolation_method_items);
+  RNA_def_property_enum_items(*prop, interpolation_method_items);
   RNA_def_property_ui_text(
       prop, "Interpolation", "Interpolation method to use for volumes in solid mode");
   RNA_def_property_update(prop, 0, "rna_Volume_update_display");
@@ -492,13 +493,13 @@ static void rna_def_volume_display(BlenderRNA *brna)
   RNA_def_property_update(prop, 0, "rna_Volume_update_display");
 
   prop = RNA_def_property(srna, "slice_axis", PROP_ENUM, PROP_NONE);
-  RNA_def_property_enum_items(prop, axis_slice_position_items);
+  RNA_def_property_enum_items(*prop, axis_slice_position_items);
   RNA_def_property_ui_text(prop, "Axis", "");
   RNA_def_property_update(prop, 0, "rna_Volume_update_display");
 
   prop = RNA_def_property(srna, "slice_depth", PROP_FLOAT, PROP_FACTOR);
-  RNA_def_property_range(prop, 0.0, 1.0);
-  RNA_def_property_ui_range(prop, 0.0, 1.0, 0.1, 3);
+  RNA_def_property_range(*prop, 0.0, 1.0);
+  RNA_def_property_ui_range(*prop, 0.0, 1.0, 0.1, 3);
   RNA_def_property_ui_text(prop, "Position", "Position of the slice");
   RNA_def_property_update(prop, 0, "rna_Volume_update_display");
 }
@@ -509,7 +510,7 @@ static void rna_def_volume_render(BlenderRNA *brna)
   PropertyRNA *prop;
 
   srna = RNA_def_struct(brna, "VolumeRender", nullptr);
-  RNA_def_struct_ui_text(srna, "Volume Render", "Volume object render settings");
+  RNA_def_struct_ui_text(*srna, "Volume Render", "Volume object render settings");
   RNA_def_struct_sdna(srna, "VolumeRender");
   RNA_def_struct_path_func(srna, "rna_VolumeRender_path");
 
@@ -521,7 +522,7 @@ static void rna_def_volume_render(BlenderRNA *brna)
   };
 
   prop = RNA_def_property(srna, "precision", PROP_ENUM, PROP_NONE);
-  RNA_def_property_enum_items(prop, precision_items);
+  RNA_def_property_enum_items(*prop, precision_items);
   RNA_def_property_ui_text(prop,
                            "Precision",
                            "Specify volume data precision. Lower values reduce memory consumption "
@@ -543,15 +544,15 @@ static void rna_def_volume_render(BlenderRNA *brna)
   };
 
   prop = RNA_def_property(srna, "space", PROP_ENUM, PROP_NONE);
-  RNA_def_property_enum_items(prop, space_items);
+  RNA_def_property_enum_items(*prop, space_items);
   RNA_def_property_ui_text(
       prop, "Space", "Specify volume density and step size in object or world space");
   RNA_def_property_update(prop, 0, "rna_Volume_update_display");
 
   prop = RNA_def_property(srna, "step_size", PROP_FLOAT, PROP_DISTANCE);
   RNA_def_property_clear_flag(prop, PROP_ANIMATABLE);
-  RNA_def_property_range(prop, 0.0, FLT_MAX);
-  RNA_def_property_ui_range(prop, 0.0, 100.0, 1, 3);
+  RNA_def_property_range(*prop, 0.0, FLT_MAX);
+  RNA_def_property_ui_range(*prop, 0.0, 100.0, 1, 3);
   RNA_def_property_ui_text(prop,
                            "Step Size",
                            "Distance between volume samples. Lower values render more detail at "
@@ -561,8 +562,8 @@ static void rna_def_volume_render(BlenderRNA *brna)
 
   prop = RNA_def_property(srna, "clipping", PROP_FLOAT, PROP_NONE);
   RNA_def_property_float_sdna(prop, nullptr, "clipping");
-  RNA_def_property_range(prop, 0.0, 1.0);
-  RNA_def_property_ui_range(prop, 0.0, 1.0, 0.1, 3);
+  RNA_def_property_range(*prop, 0.0, 1.0);
+  RNA_def_property_ui_range(*prop, 0.0, 1.0, 0.1, 3);
   RNA_def_property_ui_text(
       prop,
       "Clipping",
@@ -576,8 +577,8 @@ static void rna_def_volume(BlenderRNA *brna)
   PropertyRNA *prop;
 
   srna = RNA_def_struct(brna, "Volume", "ID");
-  RNA_def_struct_ui_text(srna, "Volume", "Volume data-block for 3D volume grids");
-  RNA_def_struct_ui_icon(srna, ICON_VOLUME_DATA);
+  RNA_def_struct_ui_text(*srna, "Volume", "Volume data-block for 3D volume grids");
+  RNA_def_struct_ui_icon(*srna, ICON_VOLUME_DATA);
 
   /* File */
   prop = RNA_def_property(srna, "filepath", PROP_STRING, PROP_FILEPATH);
@@ -599,14 +600,14 @@ static void rna_def_volume(BlenderRNA *brna)
 
   prop = RNA_def_property(srna, "frame_start", PROP_INT, PROP_TIME);
   RNA_def_property_clear_flag(prop, PROP_ANIMATABLE);
-  RNA_def_property_range(prop, MINAFRAMEF, MAXFRAMEF);
+  RNA_def_property_range(*prop, MINAFRAMEF, MAXFRAMEF);
   RNA_def_property_ui_text(
       prop, "Start Frame", "Global starting frame of the sequence, assuming first has a #1");
   RNA_def_property_update(prop, 0, "rna_Volume_update_filepath");
 
   prop = RNA_def_property(srna, "frame_duration", PROP_INT, PROP_NONE);
   RNA_def_property_clear_flag(prop, PROP_ANIMATABLE);
-  RNA_def_property_range(prop, 0, MAXFRAMEF);
+  RNA_def_property_range(*prop, 0, MAXFRAMEF);
   RNA_def_property_ui_text(prop, "Frames", "Number of frames of the sequence to use");
   RNA_def_property_update(prop, 0, "rna_Volume_update_filepath");
 
@@ -633,9 +634,9 @@ static void rna_def_volume(BlenderRNA *brna)
 
   prop = RNA_def_property(srna, "sequence_mode", PROP_ENUM, PROP_NONE);
   RNA_def_property_clear_flag(prop, PROP_ANIMATABLE);
-  RNA_def_property_enum_items(prop, sequence_mode_items);
+  RNA_def_property_enum_items(*prop, sequence_mode_items);
   RNA_def_property_ui_text(prop, "Sequence Mode", "Sequence playback mode");
-  RNA_def_property_translation_context(prop, BLT_I18NCONTEXT_ID_VOLUME);
+  RNA_def_property_translation_context(*prop, BLT_I18NCONTEXT_ID_VOLUME);
   RNA_def_property_update(prop, 0, "rna_Volume_update_filepath");
 
   /* Grids */
@@ -692,18 +693,18 @@ static void rna_def_volume(BlenderRNA *brna)
 
   prop = RNA_def_property(srna, "velocity_unit", PROP_ENUM, PROP_NONE);
   RNA_def_property_enum_sdna(prop, nullptr, "velocity_unit");
-  RNA_def_property_enum_items(prop, rna_enum_velocity_unit_items);
+  RNA_def_property_enum_items(*prop, rna_enum_velocity_unit_items);
   RNA_def_property_ui_text(
       prop,
       "Velocity Unit",
       "Define how the velocity vectors are interpreted with regard to time, 'frame' means "
       "the delta time is 1 frame, 'second' means the delta time is 1 / FPS");
-  RNA_def_property_translation_context(prop, BLT_I18NCONTEXT_UNIT);
+  RNA_def_property_translation_context(*prop, BLT_I18NCONTEXT_UNIT);
   RNA_def_property_clear_flag(prop, PROP_ANIMATABLE);
 
   prop = RNA_def_property(srna, "velocity_scale", PROP_FLOAT, PROP_NONE);
   RNA_def_property_float_sdna(prop, nullptr, "velocity_scale");
-  RNA_def_property_range(prop, 0.0f, FLT_MAX);
+  RNA_def_property_range(*prop, 0.0f, FLT_MAX);
   RNA_def_property_ui_text(prop, "Velocity Scale", "Factor to control the amount of motion blur");
 
   /* Scalar grids for velocity. */

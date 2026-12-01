@@ -32,17 +32,17 @@ struct BodyPoint {
 /**
  * Allocates and initializes general main data.
  */
-extern struct SoftBody *sbNew();
+extern struct SoftBody &sbNew();
 
 /**
  * Frees internal data and soft-body itself.
  */
-extern void sbFree(struct Object *ob);
+extern void sbFree(struct Object &ob);
 
 /*
  * Copy soft-body data.
  */
-extern SoftBody *sbCopy(struct SoftBody *sb, int flag);
+extern SoftBody &sbCopy(const struct SoftBody &sb, int flag);
 
 /**
  * Frees simulation data to reset simulation.
@@ -54,7 +54,7 @@ extern void sbFreeSimulation(struct SoftBody *sb);
  */
 extern void sbObjectStep(struct Depsgraph *depsgraph,
                          struct Scene *scene,
-                         struct Object *ob,
+                         struct Object &ob,
                          float cfra,
                          float (*vertexCos)[3],
                          int numVerts);
@@ -62,7 +62,7 @@ extern void sbObjectStep(struct Depsgraph *depsgraph,
 /**
  * Makes totally fresh start situation, resets time.
  */
-extern void sbObjectToSoftbody(struct Object *ob);
+extern void sbObjectToSoftbody(struct Object &ob);
 
 /**
  * Soft-body global visible functions.

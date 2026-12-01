@@ -61,14 +61,15 @@ template<class T> static ID *object_id_safe(T *object)
 ListBaseT<EffectorRelation> *DEG_get_effector_relations(const Depsgraph *graph,
                                                         Collection *collection)
 {
-  const deg::Depsgraph *deg_graph = reinterpret_cast<const deg::Depsgraph *>(graph);
-  Map<const ID *, ListBaseT<EffectorRelation> *> *hash = deg_graph->physics_relations_effector;
+  const deg::Depsgraph &deg_graph = *reinterpret_cast<const deg::Depsgraph *>(graph);
+  const Map<const ID *, ListBaseT<EffectorRelation> *> *hash =
+      deg_graph.physics_relations_effector;
   if (hash == nullptr) {
     return nullptr;
   }
   /* NOTE: nullptr is a valid lookup key here as it means that the relation is not bound to a
    * specific collection. */
-  ID *collection_orig = DEG_get_original(object_id_safe(collection));
+  const ID *collection_orig = DEG_get_original(object_id_safe(collection));
   return hash->lookup_default(collection_orig, nullptr);
 }
 
@@ -76,16 +77,16 @@ ListBaseT<CollisionRelation> *DEG_get_collision_relations(const Depsgraph *graph
                                                           Collection *collection,
                                                           uint modifier_type)
 {
-  const deg::Depsgraph *deg_graph = reinterpret_cast<const deg::Depsgraph *>(graph);
+  const deg::Depsgraph &deg_graph = *reinterpret_cast<const deg::Depsgraph *>(graph);
   const ePhysicsCollisionType type = modifier_to_collision_type(modifier_type);
-  Map<const ID *, ListBaseT<CollisionRelation> *> *hash =
-      deg_graph->physics_relations_collision[type];
+  const Map<const ID *, ListBaseT<CollisionRelation> *> *hash =
+      deg_graph.physics_relations_collision[type];
   if (hash == nullptr) {
     return nullptr;
   }
   /* NOTE: nullptr is a valid lookup key here as it means that the relation is not bound to a
    * specific collection. */
-  ID *collection_orig = DEG_get_original(object_id_safe(collection));
+  const ID *collection_orig = DEG_get_original(object_id_safe(collection));
   return hash->lookup_default(collection_orig, nullptr);
 }
 
@@ -110,15 +111,15 @@ enum class CollisionComponentFlag : uint8_t {
 ENUM_OPERATORS(CollisionComponentFlag);
 
 void DEG_add_collision_relations(DepsNodeHandle *handle,
-                                 Object *object,
+                                 const Object *object,
                                  Collection *collection,
                                  uint modifier_type,
                                  DEG_CollobjFilterFunction filter_function,
                                  const char *name)
 {
   Depsgraph *depsgraph = DEG_get_graph_from_handle(handle);
-  deg::Depsgraph *deg_graph = reinterpret_cast<deg::Depsgraph *>(depsgraph);
-  ListBaseT<CollisionRelation> *relations = build_collision_relations(
+  deg::Depsgraph &deg_graph = *reinterpret_cast<deg::Depsgraph *>(depsgraph);
+  ListBaseT<CollisionRelation> &relations = *build_collision_relations(
       deg_graph, collection, modifier_type);
 
   /* Expand tag objects, matching: #BKE_object_modifier_update_subframe behavior. */
@@ -132,13 +133,13 @@ void DEG_add_collision_relations(DepsNodeHandle *handle,
     object_component_map = MEM_new<Map<Object *, CollisionComponentFlag>>(__func__);
   }
 
-  for (CollisionRelation &relation : *relations) {
+  for (CollisionRelation &relation : relations) {
     Object *ob1 = relation.ob;
     if (ob1 == object) {
       continue;
     }
     if (filter_function &&
-        !filter_function(ob1, BKE_modifiers_findby_type(ob1, ModifierType(modifier_type))))
+        !filter_function(ob1, BKE_modifiers_findby_type(*ob1, ModifierType(modifier_type))))
     {
       continue;
     }
@@ -159,7 +160,7 @@ void DEG_add_collision_relations(DepsNodeHandle *handle,
        * so leave as-is unless the current code is failing in a real world scenario. */
 
       BKE_object_modifier_update_subframe_only_callback(
-          ob1,
+          *ob1,
           true,
           OBJECT_MODIFIER_UPDATE_SUBFRAME_RECURSION_DEFAULT,
           modifier_type,
@@ -169,21 +170,21 @@ void DEG_add_collision_relations(DepsNodeHandle *handle,
               constexpr CollisionComponentFlag test_flag = CollisionComponentFlag::Transform;
               if (!flag_is_set(update_flag, test_flag)) {
                 update_flag |= test_flag;
-                DEG_add_object_pointcache_relation(handle, ob, DEG_OB_COMP_TRANSFORM, name);
+                DEG_add_object_pointcache_relation(handle, *ob, DEG_OB_COMP_TRANSFORM, name);
               }
             }
             if (update_mesh) {
               constexpr CollisionComponentFlag test_flag = CollisionComponentFlag::Geometry;
               if (!flag_is_set(update_flag, test_flag)) {
                 update_flag |= test_flag;
-                DEG_add_object_pointcache_relation(handle, ob, DEG_OB_COMP_GEOMETRY, name);
+                DEG_add_object_pointcache_relation(handle, *ob, DEG_OB_COMP_GEOMETRY, name);
               }
             }
             if (ob->type == OB_ARMATURE) {
               constexpr CollisionComponentFlag test_flag = CollisionComponentFlag::EvalPose;
               if (!flag_is_set(update_flag, test_flag)) {
                 update_flag |= test_flag;
-                DEG_add_object_pointcache_relation(handle, ob, DEG_OB_COMP_EVAL_POSE, name);
+                DEG_add_object_pointcache_relation(handle, *ob, DEG_OB_COMP_EVAL_POSE, name);
               }
             }
           });
@@ -191,8 +192,8 @@ void DEG_add_collision_relations(DepsNodeHandle *handle,
       continue;
     }
 
-    DEG_add_object_pointcache_relation(handle, ob1, DEG_OB_COMP_TRANSFORM, name);
-    DEG_add_object_pointcache_relation(handle, ob1, DEG_OB_COMP_GEOMETRY, name);
+    DEG_add_object_pointcache_relation(handle, *ob1, DEG_OB_COMP_TRANSFORM, name);
+    DEG_add_object_pointcache_relation(handle, *ob1, DEG_OB_COMP_GEOMETRY, name);
   }
 
   if (use_recursive_parents) {
@@ -201,17 +202,17 @@ void DEG_add_collision_relations(DepsNodeHandle *handle,
 }
 
 void DEG_add_forcefield_relations(DepsNodeHandle *handle,
-                                  Object *object,
-                                  EffectorWeights *effector_weights,
+                                  const Object *object,
+                                  EffectorWeights &effector_weights,
                                   bool add_absorption,
                                   int skip_forcefield,
                                   const char *name)
 {
   Depsgraph *depsgraph = DEG_get_graph_from_handle(handle);
-  deg::Depsgraph *deg_graph = reinterpret_cast<deg::Depsgraph *>(depsgraph);
-  ListBaseT<EffectorRelation> *relations = build_effector_relations(deg_graph,
-                                                                    effector_weights->group);
-  for (EffectorRelation &relation : *relations) {
+  deg::Depsgraph &deg_graph = *reinterpret_cast<deg::Depsgraph *>(depsgraph);
+  const ListBaseT<EffectorRelation> &relations = *build_effector_relations(deg_graph,
+                                                                           effector_weights.group);
+  for (const EffectorRelation &relation : relations) {
     if (relation.ob == object) {
       continue;
     }
@@ -221,22 +222,22 @@ void DEG_add_forcefield_relations(DepsNodeHandle *handle,
 
     /* Relation to forcefield object, optionally including geometry.
      * Use special point cache relations for automatic cache clearing. */
-    DEG_add_object_pointcache_relation(handle, relation.ob, DEG_OB_COMP_TRANSFORM, name);
+    DEG_add_object_pointcache_relation(handle, *relation.ob, DEG_OB_COMP_TRANSFORM, name);
 
     if (relation.psys || ELEM(relation.pd->shape, PFIELD_SHAPE_SURFACE, PFIELD_SHAPE_POINTS) ||
         relation.pd->forcefield == PFIELD_GUIDE)
     {
       /* TODO(sergey): Consider going more granular with more dedicated
        * particle system operation. */
-      DEG_add_object_pointcache_relation(handle, relation.ob, DEG_OB_COMP_GEOMETRY, name);
+      DEG_add_object_pointcache_relation(handle, *relation.ob, DEG_OB_COMP_GEOMETRY, name);
     }
 
     /* Smoke flow relations. */
     if (relation.pd->forcefield == PFIELD_FLUIDFLOW && relation.pd->f_source != nullptr) {
       DEG_add_object_pointcache_relation(
-          handle, relation.pd->f_source, DEG_OB_COMP_TRANSFORM, "Fluid Force Domain");
+          handle, *relation.pd->f_source, DEG_OB_COMP_TRANSFORM, "Fluid Force Domain");
       DEG_add_object_pointcache_relation(
-          handle, relation.pd->f_source, DEG_OB_COMP_GEOMETRY, "Fluid Force Domain");
+          handle, *relation.pd->f_source, DEG_OB_COMP_GEOMETRY, "Fluid Force Domain");
     }
 
     /* Absorption forces need collision relation. */
@@ -251,64 +252,64 @@ void DEG_add_forcefield_relations(DepsNodeHandle *handle,
 
 namespace deg {
 
-ListBaseT<EffectorRelation> *build_effector_relations(Depsgraph *graph, Collection *collection)
+ListBaseT<EffectorRelation> *build_effector_relations(Depsgraph &graph, Collection *collection)
 {
-  Map<const ID *, ListBaseT<EffectorRelation> *> *hash = graph->physics_relations_effector;
+  Map<const ID *, ListBaseT<EffectorRelation> *> *hash = graph.physics_relations_effector;
   if (hash == nullptr) {
-    graph->physics_relations_effector = new Map<const ID *, ListBaseT<EffectorRelation> *>();
-    hash = graph->physics_relations_effector;
+    graph.physics_relations_effector = new Map<const ID *, ListBaseT<EffectorRelation> *>();
+    hash = graph.physics_relations_effector;
   }
   /* If collection is nullptr still use it as a key.
    * In this case the BKE_effector_relations_create() will create relates for all bases in the
    * view layer.
    */
-  ID *collection_id = object_id_safe(collection);
+  const ID *collection_id = object_id_safe(collection);
   return hash->lookup_or_add_cb(collection_id, [&]() {
-    ::blender::Depsgraph *depsgraph = reinterpret_cast<::blender::Depsgraph *>(graph);
-    return BKE_effector_relations_create(depsgraph, graph->scene, graph->view_layer, collection);
+    const ::blender::Depsgraph *depsgraph = reinterpret_cast<::blender::Depsgraph *>(&graph);
+    return BKE_effector_relations_create(depsgraph, graph.scene, graph.view_layer, collection);
   });
 }
 
-ListBaseT<CollisionRelation> *build_collision_relations(Depsgraph *graph,
+ListBaseT<CollisionRelation> *build_collision_relations(Depsgraph &graph,
                                                         Collection *collection,
                                                         uint modifier_type)
 {
   const ePhysicsCollisionType type = modifier_to_collision_type(modifier_type);
-  Map<const ID *, ListBaseT<CollisionRelation> *> *hash = graph->physics_relations_collision[type];
+  Map<const ID *, ListBaseT<CollisionRelation> *> *hash = graph.physics_relations_collision[type];
   if (hash == nullptr) {
-    graph->physics_relations_collision[type] =
+    graph.physics_relations_collision[type] =
         new Map<const ID *, ListBaseT<CollisionRelation> *>();
-    hash = graph->physics_relations_collision[type];
+    hash = graph.physics_relations_collision[type];
   }
   /* If collection is nullptr still use it as a key.
    * In this case the BKE_collision_relations_create() will create relates for all bases in the
    * view layer.
    */
-  ID *collection_id = object_id_safe(collection);
+  const ID *collection_id = object_id_safe(collection);
   return hash->lookup_or_add_cb(collection_id, [&]() {
-    ::blender::Depsgraph *depsgraph = reinterpret_cast<::blender::Depsgraph *>(graph);
+    const ::blender::Depsgraph *depsgraph = reinterpret_cast<::blender::Depsgraph *>(&graph);
     return BKE_collision_relations_create(depsgraph, collection, modifier_type);
   });
 }
 
-void clear_physics_relations(Depsgraph *graph)
+void clear_physics_relations(Depsgraph &graph)
 {
-  if (graph->physics_relations_effector) {
-    for (ListBaseT<EffectorRelation> *list : graph->physics_relations_effector->values()) {
+  if (graph.physics_relations_effector) {
+    for (ListBaseT<EffectorRelation> *list : graph.physics_relations_effector->values()) {
       BKE_effector_relations_free(list);
     }
-    delete graph->physics_relations_effector;
-    graph->physics_relations_effector = nullptr;
+    delete graph.physics_relations_effector;
+    graph.physics_relations_effector = nullptr;
   }
 
   for (int i = 0; i < DEG_PHYSICS_COLLISION_NUM; i++) {
-    Map<const ID *, ListBaseT<CollisionRelation> *> *hash = graph->physics_relations_collision[i];
+    Map<const ID *, ListBaseT<CollisionRelation> *> *hash = graph.physics_relations_collision[i];
     if (hash) {
       for (ListBaseT<CollisionRelation> *list : hash->values()) {
         BKE_collision_relations_free(list);
       }
       delete hash;
-      graph->physics_relations_collision[i] = nullptr;
+      graph.physics_relations_collision[i] = nullptr;
     }
   }
 }

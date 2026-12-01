@@ -50,8 +50,8 @@ struct TrkltRegionTracker : public RegionTracker {
                      const FloatImage& image2,
                      double x1,
                      double y1,
-                     double* x2,
-                     double* y2) const;
+                     double& x2,
+                     double& y2) const;
 
   // No point in creating getters or setters.
   int half_window_size;

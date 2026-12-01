@@ -45,12 +45,12 @@ static inline void rna_update_cb(bContext &C, const RNAUpdateCb &cb)
 
 static inline void rna_update_cb(bContext *C, void *arg_cb, void * /*arg*/)
 {
-  RNAUpdateCb *cb = static_cast<RNAUpdateCb *>(arg_cb);
-  rna_update_cb(*C, *cb);
+  const RNAUpdateCb &cb = *static_cast<RNAUpdateCb *>(arg_cb);
+  rna_update_cb(*C, cb);
 }
 
 /* `interface_template.cc` */
-int template_search_textbut_width(PointerRNA *ptr, PropertyRNA *name_prop);
+int template_search_textbut_width(PointerRNA &ptr, PropertyRNA &name_prop);
 int template_search_textbut_height();
 /**
  * Add a block button for the search menu for templateID and templateSearch.
@@ -58,7 +58,7 @@ int template_search_textbut_height();
 void template_add_button_search_menu(const bContext *C,
                                      Layout &layout,
                                      Block *block,
-                                     PointerRNA *ptr,
+                                     PointerRNA &ptr,
                                      PropertyRNA *prop,
                                      BlockCreateFunc block_func,
                                      void *block_argN,
@@ -73,7 +73,7 @@ template<typename T>
 void template_add_button_search_menu(const bContext *C,
                                      Layout &layout,
                                      Block *block,
-                                     PointerRNA *ptr,
+                                     PointerRNA &ptr,
                                      PropertyRNA *prop,
                                      BlockCreateFunc block_func,
                                      T *block_argN,
@@ -97,7 +97,7 @@ void template_add_button_search_menu(const bContext *C,
                                   but_func_argN_copy<T>);
 }
 
-Block *template_common_search_menu(const bContext *C,
+Block &template_common_search_menu(const bContext &C,
                                    ARegion *region,
                                    ButtonSearchUpdateFn search_update_fn,
                                    void *search_arg,

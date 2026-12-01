@@ -31,7 +31,7 @@ namespace blender {
 #define FACE_TAG 2
 #define FACE_EXCLUDE 4
 
-static int bm_face_connect_verts(BMesh *bm, BMFace *f, const bool check_degenerate)
+static int bm_face_connect_verts(BMesh &bm, BMFace *f, const bool check_degenerate)
 {
   const uint pair_split_max = f->len / 2;
   Array<std::array<BMLoop *, 2>, BM_DEFAULT_NGON_STACK_SIZE> loops_split_buf(pair_split_max);
@@ -51,10 +51,10 @@ static int bm_face_connect_verts(BMesh *bm, BMFace *f, const bool check_degenera
 
   l_iter = l_first = BM_FACE_FIRST_LOOP(f);
   do {
-    if (BMO_vert_flag_test(bm, l_iter->v, VERT_INPUT) &&
+    if (BMO_vert_flag_test(&bm, l_iter->v, VERT_INPUT) &&
         /* Ensure this vertex isn't part of a contiguous group. */
-        ((BMO_vert_flag_test(bm, l_iter->prev->v, VERT_INPUT) == 0) ||
-         (BMO_vert_flag_test(bm, l_iter->next->v, VERT_INPUT) == 0)))
+        ((BMO_vert_flag_test(&bm, l_iter->prev->v, VERT_INPUT) == 0) ||
+         (BMO_vert_flag_test(&bm, l_iter->next->v, VERT_INPUT) == 0)))
     {
       if (!l_tag_prev) {
         l_tag_prev = l_tag_first = l_iter;
@@ -62,9 +62,9 @@ static int bm_face_connect_verts(BMesh *bm, BMFace *f, const bool check_degenera
       }
 
       if (!BM_loop_is_adjacent(l_tag_prev, l_iter)) {
-        BMEdge *e;
+        const BMEdge *e;
         e = BM_edge_exists(l_tag_prev->v, l_iter->v);
-        if (e == nullptr || !BMO_edge_flag_test(bm, e, EDGE_OUT)) {
+        if (e == nullptr || !BMO_edge_flag_test(&bm, e, EDGE_OUT)) {
           BMLoop **l_pair = STACK_PUSH_RET(loops_split);
           l_pair[0] = l_tag_prev;
           l_pair[1] = l_iter;
@@ -89,7 +89,7 @@ static int bm_face_connect_verts(BMesh *bm, BMFace *f, const bool check_degenera
   }
 
   if (check_degenerate) {
-    BM_face_splits_check_legal(bm, f, loops_split, STACK_SIZE(loops_split));
+    BM_face_splits_check_legal(&bm, f, loops_split, STACK_SIZE(loops_split));
   }
   else {
     BM_face_splits_check_optimal(f, loops_split, STACK_SIZE(loops_split));
@@ -118,7 +118,7 @@ static int bm_face_connect_verts(BMesh *bm, BMFace *f, const bool check_degenera
     if ((l_pair[0] = BM_face_vert_share_loop(f, verts_pair[i][0])) &&
         (l_pair[1] = BM_face_vert_share_loop(f, verts_pair[i][1])))
     {
-      f_new = BM_face_split(bm, f, l_pair[0], l_pair[1], &l_new, nullptr, edge_exists);
+      f_new = BM_face_split(bm, f, *l_pair[0], l_pair[1], &l_new, nullptr, edge_exists);
 
       /* Check if duplicate faces have been created, store the loops for removal in this case.
        * Note that this matches how triangulate works (newly created duplicates get removed). */
@@ -148,13 +148,13 @@ static int bm_face_connect_verts(BMesh *bm, BMFace *f, const bool check_degenera
 
     f = f_new;
     // BMO_face_flag_enable(bm, f_new, FACE_NEW);
-    BMO_edge_flag_enable(bm, l_new->e, EDGE_OUT);
+    BMO_edge_flag_enable(&bm, l_new->e, EDGE_OUT);
   }
 
   for (i = 0; i < STACK_SIZE(loops_split); i++) {
     for (int j = 0; j < 2; j++) {
       if (loops_split[i][j] != nullptr) {
-        BM_face_kill(bm, loops_split[i][j]->f);
+        BM_face_kill(bm, *loops_split[i][j]->f);
       }
     }
   }
@@ -206,7 +206,7 @@ void bmo_connect_verts_exec(BMesh *bm, BMOperator *op)
 
   /* connect faces */
   while ((f = BLI_LINKSTACK_POP(faces))) {
-    if (bm_face_connect_verts(bm, f, check_degenerate) == -1) {
+    if (bm_face_connect_verts(*bm, f, check_degenerate) == -1) {
       BMO_error_raise(bm, op, BMO_ERROR_FATAL, "Could not connect vertices");
     }
   }
@@ -214,7 +214,7 @@ void bmo_connect_verts_exec(BMesh *bm, BMOperator *op)
   BLI_LINKSTACK_FREE(faces);
 
   BMO_slot_buffer_from_enabled_flag(
-      bm, op, op->slots_out, "edges.out", BM_EDGE, EDGE_OUT | EDGE_OUT_ADJ);
+      bm, *op, op->slots_out, "edges.out", BM_EDGE, EDGE_OUT | EDGE_OUT_ADJ);
 }
 
 }  // namespace blender

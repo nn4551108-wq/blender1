@@ -57,10 +57,10 @@ namespace blender::ed::vse {
 
 /**************************** common state *****************************/
 
-static void sequencer_scopes_tag_refresh(ScrArea *area, const Scene *scene)
+static void sequencer_scopes_tag_refresh(ScrArea &area, const Scene *scene)
 {
-  SpaceSeq *sseq = area->spacedata.first_as<SpaceSeq>();
-  sseq->runtime->scopes.cleanup();
+  SpaceSeq &sseq = *area.spacedata.first_as<SpaceSeq>();
+  sseq.runtime->scopes.cleanup();
   seq::preview_cache_invalidate(const_cast<Scene *>(scene));
 }
 
@@ -78,14 +78,14 @@ static SpaceLink *sequencer_create(const ScrArea * /*area*/, const Scene *scene)
   sseq->spacetype = SPACE_SEQ;
 
   /* Header. */
-  region = BKE_area_region_new();
+  region = &BKE_area_region_new();
 
   BLI_addtail(&sseq->regionbase, static_cast<void *>(region));
   region->regiontype = RGN_TYPE_HEADER;
   region->alignment = (U.uiflag & USER_HEADER_BOTTOM) ? RGN_ALIGN_BOTTOM : RGN_ALIGN_TOP;
 
   /* Tool header. */
-  region = BKE_area_region_new();
+  region = &BKE_area_region_new();
 
   BLI_addtail(&sseq->regionbase, static_cast<void *>(region));
   region->regiontype = RGN_TYPE_TOOL_HEADER;
@@ -93,20 +93,20 @@ static SpaceLink *sequencer_create(const ScrArea * /*area*/, const Scene *scene)
   region->flag = RGN_FLAG_HIDDEN | RGN_FLAG_HIDDEN_BY_USER;
 
   /* Footer. */
-  region = BKE_area_region_new();
+  region = &BKE_area_region_new();
 
   BLI_addtail(&sseq->regionbase, region);
   region->regiontype = RGN_TYPE_FOOTER;
   region->alignment = (U.uiflag & USER_HEADER_BOTTOM) ? RGN_ALIGN_TOP : RGN_ALIGN_BOTTOM;
 
   /* Scrubbing */
-  region = BKE_area_region_new();
+  region = &BKE_area_region_new();
   BLI_addtail(&sseq->regionbase, static_cast<void *>(region));
   region->regiontype = RGN_TYPE_SCRUBBING;
   region->alignment = RGN_ALIGN_BOTTOM | RGN_STACK_ON_PREV | RGN_ALIGN_HIDE_WITH_PREV;
 
   /* Buttons/list view. */
-  region = BKE_area_region_new();
+  region = &BKE_area_region_new();
 
   BLI_addtail(&sseq->regionbase, static_cast<void *>(region));
   region->regiontype = RGN_TYPE_UI;
@@ -114,14 +114,14 @@ static SpaceLink *sequencer_create(const ScrArea * /*area*/, const Scene *scene)
   region->flag = RGN_FLAG_HIDDEN;
 
   /* Toolbar. */
-  region = BKE_area_region_new();
+  region = &BKE_area_region_new();
 
   BLI_addtail(&sseq->regionbase, static_cast<void *>(region));
   region->regiontype = RGN_TYPE_TOOLS;
   region->alignment = RGN_ALIGN_LEFT;
 
   /* Channels. */
-  region = BKE_area_region_new();
+  region = &BKE_area_region_new();
 
   BLI_addtail(&sseq->regionbase, static_cast<void *>(region));
   region->regiontype = RGN_TYPE_CHANNELS;
@@ -130,7 +130,7 @@ static SpaceLink *sequencer_create(const ScrArea * /*area*/, const Scene *scene)
 
   /* Preview region. */
   /* NOTE: if you change values here, also change them in sequencer_init_preview_region. */
-  region = BKE_area_region_new();
+  region = &BKE_area_region_new();
   BLI_addtail(&sseq->regionbase, static_cast<void *>(region));
   region->regiontype = RGN_TYPE_PREVIEW;
   region->alignment = RGN_ALIGN_TOP;
@@ -151,7 +151,7 @@ static SpaceLink *sequencer_create(const ScrArea * /*area*/, const Scene *scene)
   region->v2d.keeptot = V2D_KEEPTOT_FREE;
 
   /* Main region. */
-  region = BKE_area_region_new();
+  region = &BKE_area_region_new();
 
   BLI_addtail(&sseq->regionbase, static_cast<void *>(region));
   region->regiontype = RGN_TYPE_WINDOW;
@@ -186,28 +186,28 @@ static SpaceLink *sequencer_create(const ScrArea * /*area*/, const Scene *scene)
 /* Not spacelink itself. */
 static void sequencer_free(SpaceLink *sl)
 {
-  SpaceSeq *sseq = reinterpret_cast<SpaceSeq *>(sl);
-  MEM_delete(sseq->runtime);
+  SpaceSeq &sseq = *reinterpret_cast<SpaceSeq *>(sl);
+  MEM_delete(sseq.runtime);
 
 #if 0
-  if (sseq->gpd) {
-    BKE_annotations_free_data(sseq->gpd);
+  if (sseq.gpd) {
+    BKE_annotations_free_data(sseq.gpd);
   }
 #endif
 }
 
 /* Space-type init callback. */
-static void sequencer_init(wmWindowManager * /*wm*/, ScrArea * /*area*/) {}
+static void sequencer_init(wmWindowManager * /*wm*/, ScrArea & /*area*/) {}
 
 static void sequencer_refresh(const bContext *C, ScrArea *area)
 {
-  const wmWindow *window = CTX_wm_window(C);
-  SpaceSeq *sseq = area->spacedata.first_as<SpaceSeq>();
+  const wmWindow *window = CTX_wm_window(*C);
+  const SpaceSeq &sseq = *area->spacedata.first_as<SpaceSeq>();
   ARegion *region_main = BKE_area_find_region_type(area, RGN_TYPE_WINDOW);
   ARegion *region_preview = BKE_area_find_region_type(area, RGN_TYPE_PREVIEW);
   bool view_changed = false;
 
-  switch (sseq->view) {
+  switch (sseq.view) {
     case SEQ_VIEW_PREVIEW:
       /* Reset scrolling when preview region just appears. */
       if (!(region_preview->v2d.flag & V2D_IS_INIT)) {
@@ -252,7 +252,7 @@ static void sequencer_refresh(const bContext *C, ScrArea *area)
   }
 
   if (view_changed) {
-    ED_area_init(const_cast<bContext *>(C), window, area);
+    ED_area_init(*const_cast<bContext *>(C), *window, *area);
     ED_area_tag_redraw(area);
   }
 
@@ -266,21 +266,21 @@ static void sequencer_refresh(const bContext *C, ScrArea *area)
   }
 }
 
-static SpaceLink *sequencer_duplicate(SpaceLink *sl)
+static SpaceLink *sequencer_duplicate(SpaceLink &sl)
 {
-  SpaceSeq *sseqn = MEM_dupalloc(reinterpret_cast<SpaceSeq *>(sl));
-  sseqn->runtime = MEM_new<SpaceSeq_Runtime>(__func__);
+  SpaceSeq &sseqn = *MEM_dupalloc(reinterpret_cast<SpaceSeq *>(&sl));
+  sseqn.runtime = MEM_new<SpaceSeq_Runtime>(__func__);
 
   /* Clear or remove stuff from old. */
   // sseq->gpd = gpencil_data_duplicate(sseq->gpd, false);
 
-  return reinterpret_cast<SpaceLink *>(sseqn);
+  return reinterpret_cast<SpaceLink *>(&sseqn);
 }
 
-static void sequencer_deactivate(ScrArea *area)
+static void sequencer_deactivate(ScrArea &area)
 {
   wmWindowManager *wm = G_MAIN->wm.first();
-  wmWindow *win = wm ? WM_window_find_by_area(wm, area) : nullptr;
+  const wmWindow *win = wm ? WM_window_find_by_area(*wm, &area) : nullptr;
   WorkSpace *workspace = win ? WM_window_get_active_workspace(win) : nullptr;
   Scene *scene = workspace ? workspace->sequencer_scene : nullptr;
   if (scene && scene->ed) {
@@ -288,18 +288,18 @@ static void sequencer_deactivate(ScrArea *area)
   }
 }
 
-static void sequencer_listener(const wmSpaceTypeListenerParams *params)
+static void sequencer_listener(const wmSpaceTypeListenerParams &params)
 {
-  ScrArea *area = params->area;
-  const wmNotifier *wmn = params->notifier;
+  ScrArea *area = params.area;
+  const wmNotifier &wmn = *params.notifier;
 
   /* Context changes. */
-  switch (wmn->category) {
+  switch (wmn.category) {
     case NC_SCENE:
-      switch (wmn->data) {
+      switch (wmn.data) {
         case ND_FRAME:
         case ND_SEQUENCER:
-          sequencer_scopes_tag_refresh(area, params->scene);
+          sequencer_scopes_tag_refresh(*area, params.scene);
           break;
         case ND_SEQUENCER_PREFETCH:
           ED_area_tag_redraw(area);
@@ -308,12 +308,12 @@ static void sequencer_listener(const wmSpaceTypeListenerParams *params)
       break;
     case NC_WINDOW:
     case NC_SPACE:
-      if (wmn->data == ND_SPACE_SEQUENCER) {
-        sequencer_scopes_tag_refresh(area, params->scene);
+      if (wmn.data == ND_SPACE_SEQUENCER) {
+        sequencer_scopes_tag_refresh(*area, params.scene);
       }
       break;
     case NC_GPENCIL:
-      if (wmn->data & ND_GPENCIL_EDITMODE) {
+      if (wmn.data & ND_GPENCIL_EDITMODE) {
         ED_area_tag_redraw(area);
       }
       break;
@@ -331,13 +331,13 @@ static int /*eContextResult*/ sequencer_context(const bContext *C,
   Scene *scene = CTX_data_sequencer_scene(C);
 
   if (CTX_data_dir(member)) {
-    CTX_data_dir_set(result, sequencer_context_dir);
+    CTX_data_dir_set(*result, sequencer_context_dir);
 
     return CTX_RESULT_OK;
   }
   if (CTX_data_equals(member, "tool_settings")) {
     if (scene) {
-      CTX_data_pointer_set(result, &scene->id, RNA_ToolSettings, scene->toolsettings);
+      CTX_data_pointer_set(*result, &scene->id, RNA_ToolSettings, scene->toolsettings);
       return CTX_RESULT_OK;
     }
   }
@@ -345,7 +345,7 @@ static int /*eContextResult*/ sequencer_context(const bContext *C,
     if (scene) {
       Mask *mask = seq::active_mask_get(scene);
       if (mask) {
-        CTX_data_id_pointer_set(result, &mask->id);
+        CTX_data_id_pointer_set(*result, &mask->id);
       }
       return CTX_RESULT_OK;
     }
@@ -354,63 +354,63 @@ static int /*eContextResult*/ sequencer_context(const bContext *C,
   return CTX_RESULT_MEMBER_NOT_FOUND;
 }
 
-static void SEQUENCER_GGT_navigate(wmGizmoGroupType *gzgt)
+static void SEQUENCER_GGT_navigate(wmGizmoGroupType &gzgt)
 {
   ui::VIEW2D_GGT_navigate_impl(gzgt, "SEQUENCER_GGT_navigate");
 }
 
-static void SEQUENCER_GGT_gizmo2d(wmGizmoGroupType *gzgt)
+static void SEQUENCER_GGT_gizmo2d(wmGizmoGroupType &gzgt)
 {
-  gzgt->name = "Sequencer Transform Gizmo";
-  gzgt->idname = "SEQUENCER_GGT_gizmo2d";
+  gzgt.name = "Sequencer Transform Gizmo";
+  gzgt.idname = "SEQUENCER_GGT_gizmo2d";
 
-  gzgt->flag |= (WM_GIZMOGROUPTYPE_TOOL_FALLBACK_KEYMAP |
-                 WM_GIZMOGROUPTYPE_DELAY_REFRESH_FOR_TWEAK);
+  gzgt.flag |= (WM_GIZMOGROUPTYPE_TOOL_FALLBACK_KEYMAP |
+                WM_GIZMOGROUPTYPE_DELAY_REFRESH_FOR_TWEAK);
 
-  gzgt->gzmap_params.spaceid = SPACE_SEQ;
-  gzgt->gzmap_params.regionid = RGN_TYPE_PREVIEW;
+  gzgt.gzmap_params.spaceid = SPACE_SEQ;
+  gzgt.gzmap_params.regionid = RGN_TYPE_PREVIEW;
 
   transform::ED_widgetgroup_gizmo2d_xform_callbacks_set(gzgt);
 }
 
-static void SEQUENCER_GGT_gizmo2d_translate(wmGizmoGroupType *gzgt)
+static void SEQUENCER_GGT_gizmo2d_translate(wmGizmoGroupType &gzgt)
 {
-  gzgt->name = "Sequencer Translate Gizmo";
-  gzgt->idname = "SEQUENCER_GGT_gizmo2d_translate";
+  gzgt.name = "Sequencer Translate Gizmo";
+  gzgt.idname = "SEQUENCER_GGT_gizmo2d_translate";
 
-  gzgt->flag |= (WM_GIZMOGROUPTYPE_TOOL_FALLBACK_KEYMAP |
-                 WM_GIZMOGROUPTYPE_DELAY_REFRESH_FOR_TWEAK);
+  gzgt.flag |= (WM_GIZMOGROUPTYPE_TOOL_FALLBACK_KEYMAP |
+                WM_GIZMOGROUPTYPE_DELAY_REFRESH_FOR_TWEAK);
 
-  gzgt->gzmap_params.spaceid = SPACE_SEQ;
-  gzgt->gzmap_params.regionid = RGN_TYPE_PREVIEW;
+  gzgt.gzmap_params.spaceid = SPACE_SEQ;
+  gzgt.gzmap_params.regionid = RGN_TYPE_PREVIEW;
 
   transform::ED_widgetgroup_gizmo2d_xform_no_cage_callbacks_set(gzgt);
 }
 
-static void SEQUENCER_GGT_gizmo2d_resize(wmGizmoGroupType *gzgt)
+static void SEQUENCER_GGT_gizmo2d_resize(wmGizmoGroupType &gzgt)
 {
-  gzgt->name = "Sequencer Transform Gizmo Resize";
-  gzgt->idname = "SEQUENCER_GGT_gizmo2d_resize";
+  gzgt.name = "Sequencer Transform Gizmo Resize";
+  gzgt.idname = "SEQUENCER_GGT_gizmo2d_resize";
 
-  gzgt->flag |= (WM_GIZMOGROUPTYPE_TOOL_FALLBACK_KEYMAP |
-                 WM_GIZMOGROUPTYPE_DELAY_REFRESH_FOR_TWEAK);
+  gzgt.flag |= (WM_GIZMOGROUPTYPE_TOOL_FALLBACK_KEYMAP |
+                WM_GIZMOGROUPTYPE_DELAY_REFRESH_FOR_TWEAK);
 
-  gzgt->gzmap_params.spaceid = SPACE_SEQ;
-  gzgt->gzmap_params.regionid = RGN_TYPE_PREVIEW;
+  gzgt.gzmap_params.spaceid = SPACE_SEQ;
+  gzgt.gzmap_params.regionid = RGN_TYPE_PREVIEW;
 
   transform::ED_widgetgroup_gizmo2d_resize_callbacks_set(gzgt);
 }
 
-static void SEQUENCER_GGT_gizmo2d_rotate(wmGizmoGroupType *gzgt)
+static void SEQUENCER_GGT_gizmo2d_rotate(wmGizmoGroupType &gzgt)
 {
-  gzgt->name = "Sequencer Transform Gizmo Rotate";
-  gzgt->idname = "SEQUENCER_GGT_gizmo2d_rotate";
+  gzgt.name = "Sequencer Transform Gizmo Rotate";
+  gzgt.idname = "SEQUENCER_GGT_gizmo2d_rotate";
 
-  gzgt->flag |= (WM_GIZMOGROUPTYPE_TOOL_FALLBACK_KEYMAP |
-                 WM_GIZMOGROUPTYPE_DELAY_REFRESH_FOR_TWEAK);
+  gzgt.flag |= (WM_GIZMOGROUPTYPE_TOOL_FALLBACK_KEYMAP |
+                WM_GIZMOGROUPTYPE_DELAY_REFRESH_FOR_TWEAK);
 
-  gzgt->gzmap_params.spaceid = SPACE_SEQ;
-  gzgt->gzmap_params.regionid = RGN_TYPE_PREVIEW;
+  gzgt.gzmap_params.spaceid = SPACE_SEQ;
+  gzgt.gzmap_params.regionid = RGN_TYPE_PREVIEW;
 
   transform::ED_widgetgroup_gizmo2d_rotate_callbacks_set(gzgt);
 }
@@ -424,43 +424,43 @@ static void sequencer_gizmos()
   WM_gizmogrouptype_append(SEQUENCER_GGT_blade);
 
   const wmGizmoMapType_Params params_preview = {SPACE_SEQ, RGN_TYPE_PREVIEW};
-  wmGizmoMapType *gzmap_type_preview = WM_gizmomaptype_ensure(&params_preview);
+  wmGizmoMapType &gzmap_type_preview = *WM_gizmomaptype_ensure(params_preview);
   WM_gizmogrouptype_append_and_link(gzmap_type_preview, SEQUENCER_GGT_navigate);
 }
 
 /* *********************** sequencer (main) region ************************ */
 
-static bool sequencer_main_region_poll(const RegionPollParams *params)
+static bool sequencer_main_region_poll(const RegionPollParams &params)
 {
-  const SpaceSeq *sseq = params->area->spacedata.first_as<SpaceSeq>();
-  return ELEM(sseq->view, SEQ_VIEW_SEQUENCE, SEQ_VIEW_SEQUENCE_PREVIEW);
+  const SpaceSeq &sseq = *params.area->spacedata.first_as<SpaceSeq>();
+  return ELEM(sseq.view, SEQ_VIEW_SEQUENCE, SEQ_VIEW_SEQUENCE_PREVIEW);
 }
 
 /* Add handlers, stuff you only do once or on area/region changes. */
-static void sequencer_main_region_init(wmWindowManager *wm, ARegion *region)
+static void sequencer_main_region_init(wmWindowManager *wm, ARegion &region)
 {
   wmKeyMap *keymap;
 
-  view2d_region_reinit(&region->v2d, ui::V2D_COMMONVIEW_CUSTOM, region->winx, region->winy);
+  view2d_region_reinit(region.v2d, ui::V2D_COMMONVIEW_CUSTOM, region.winx, region.winy);
 
 #if 0
-  keymap = WM_keymap_ensure(wm->runtime->defaultconf, "Mask Editing", SPACE_EMPTY, RGN_TYPE_WINDOW);
-  WM_event_add_keymap_handler_v2d_mask(&region->runtime->handlers, keymap);
+  keymap = WM_keymap_ensure(*wm->runtime->defaultconf, "Mask Editing", SPACE_EMPTY, RGN_TYPE_WINDOW);
+  WM_event_add_keymap_handler_v2d_mask(region.runtime->handlers, keymap);
 #endif
 
   keymap = WM_keymap_ensure(
-      wm->runtime->defaultconf, "Video Sequence Editor", SPACE_SEQ, RGN_TYPE_WINDOW);
-  WM_event_add_keymap_handler_v2d_mask(&region->runtime->handlers, keymap);
+      *wm->runtime->defaultconf, "Video Sequence Editor", SPACE_SEQ, RGN_TYPE_WINDOW);
+  WM_event_add_keymap_handler_v2d_mask(region.runtime->handlers, keymap);
 
   /* Own keymap. */
-  keymap = WM_keymap_ensure(wm->runtime->defaultconf, "Sequencer", SPACE_SEQ, RGN_TYPE_WINDOW);
+  keymap = WM_keymap_ensure(*wm->runtime->defaultconf, "Sequencer", SPACE_SEQ, RGN_TYPE_WINDOW);
   WM_event_add_keymap_handler_poll(
-      &region->runtime->handlers, keymap, WM_event_handler_region_v2d_mask_no_marker_poll);
+      region.runtime->handlers, keymap, WM_event_handler_region_v2d_mask_no_marker_poll);
 
   /* Add drop boxes. */
-  ListBaseT<wmDropBox> *lb = WM_dropboxmap_find("Sequencer", SPACE_SEQ, RGN_TYPE_WINDOW);
+  ListBaseT<wmDropBox> &lb = WM_dropboxmap_find("Sequencer", SPACE_SEQ, RGN_TYPE_WINDOW);
 
-  WM_event_add_dropbox_handler(&region->runtime->handlers, lb);
+  WM_event_add_dropbox_handler(region.runtime->handlers, lb);
 
   sequencer_blade_handlers_add(region);
 }
@@ -468,13 +468,13 @@ static void sequencer_main_region_init(wmWindowManager *wm, ARegion *region)
 /* Strip editing timeline. */
 static void sequencer_main_region_draw(const bContext *C, ARegion *region)
 {
-  draw_timeline_seq(C, region);
+  draw_timeline_seq(*C, region);
 
   /* If we have any pending scene strip thumbnail requests, tag the area for a refresh
    * (actual thumbnail rendering needs to happen outside of regular drawing). */
   if (Scene *scene = CTX_data_sequencer_scene(C)) {
     if (seq::thumbnail_cache_has_pending_scene_requests(scene)) {
-      ED_area_tag_refresh(CTX_wm_area(C));
+      ED_area_tag_refresh(CTX_wm_area(*C));
     }
   }
 }
@@ -485,21 +485,21 @@ static void sequencer_main_region_draw_overlay(const bContext *C, ARegion *regio
   draw_timeline_seq_display(C, region);
 }
 
-rctf sequencer_clamped_view_bounds_get(const bContext *C, ARegion *region)
+rctf sequencer_clamped_view_bounds_get(const bContext &C, const ARegion &region)
 {
-  SpaceSeq *sseq = CTX_wm_space_seq(C);
-  View2D *v2d = &region->v2d;
-  Scene *scene = CTX_data_sequencer_scene(C);
+  const SpaceSeq &sseq = *CTX_wm_space_seq(C);
+  const View2D &v2d = region.v2d;
+  const Scene &scene = *CTX_data_sequencer_scene(&C);
 
   rctf strip_boundbox;
 
   /* Initialize default view with 7 channels, that are visible even if empty. */
-  seq::timeline_init_boundbox(scene, &strip_boundbox);
-  Editing *ed = seq::editing_get(scene);
+  seq::timeline_init_boundbox(scene, strip_boundbox);
+  Editing *ed = seq::editing_get(&scene);
   if (ed != nullptr) {
-    seq::timeline_expand_boundbox(scene, ed->current_strips(), &strip_boundbox);
+    seq::timeline_expand_boundbox(&scene, ed->current_strips(), strip_boundbox);
   }
-  if ((sseq->flag & SEQ_CLAMP_VIEW) == 0) {
+  if ((sseq.flag & SEQ_CLAMP_VIEW) == 0) {
     strip_boundbox.ymax = seq::MAX_CHANNELS + 1.0f;
   }
   /* We need to calculate how much the current view is padded and add this padding to our
@@ -517,28 +517,28 @@ rctf sequencer_clamped_view_bounds_get(const bContext *C, ARegion *region)
 
   /* If a strip has been deleted, don't move the view automatically, keep current range until it is
    * changed. */
-  strip_boundbox.ymax = max_ff(sseq->runtime->timeline_clamp_custom_range, strip_boundbox.ymax);
+  strip_boundbox.ymax = max_ff(sseq.runtime->timeline_clamp_custom_range, strip_boundbox.ymax);
 
   return strip_boundbox;
 }
 
-static void sequencer_main_clamp_view(const bContext *C, ARegion *region)
+static void sequencer_main_clamp_view(const bContext *C, ARegion &region)
 {
-  View2D *v2d = &region->v2d;
-  Scene *scene = CTX_data_sequencer_scene(C);
+  View2D &v2d = region.v2d;
+  const Scene *scene = CTX_data_sequencer_scene(C);
   if (!scene) {
     return;
   }
 
   /* Transformation uses edge panning to move view. Also if smooth view is running, don't apply
    * clamping to prevent overriding this functionality. */
-  if (G.moving || v2d->smooth_timer != nullptr) {
+  if (G.moving || v2d.smooth_timer != nullptr) {
     return;
   }
 
-  rctf strip_boundbox = sequencer_clamped_view_bounds_get(C, region);
-  rctf view_clamped = v2d->cur;
-  float range_y = BLI_rctf_size_y(&view_clamped);
+  rctf strip_boundbox = sequencer_clamped_view_bounds_get(*C, region);
+  rctf view_clamped = v2d.cur;
+  float range_y = BLI_rctf_size_y(view_clamped);
   if (view_clamped.ymax > strip_boundbox.ymax) {
     view_clamped.ymax = strip_boundbox.ymax;
     view_clamped.ymin = max_ff(strip_boundbox.ymin, strip_boundbox.ymax - range_y);
@@ -548,40 +548,40 @@ static void sequencer_main_clamp_view(const bContext *C, ARegion *region)
     view_clamped.ymax = min_ff(strip_boundbox.ymax, strip_boundbox.ymin + range_y);
   }
 
-  v2d->cur = view_clamped;
+  v2d.cur = view_clamped;
 }
 
-static void sequencer_main_region_clamp_custom_set(const bContext *C, ARegion *region)
+static void sequencer_main_region_clamp_custom_set(const bContext &C, const ARegion &region)
 {
   SpaceSeq *sseq = CTX_wm_space_seq(C);
-  View2D *v2d = &region->v2d;
+  const View2D &v2d = region.v2d;
 
-  if ((v2d->flag & V2D_IS_NAVIGATING) == 0) {
-    sseq->runtime->timeline_clamp_custom_range = v2d->cur.ymax;
+  if ((v2d.flag & V2D_IS_NAVIGATING) == 0) {
+    sseq->runtime->timeline_clamp_custom_range = v2d.cur.ymax;
   }
 }
 
 static void sequencer_main_region_layout(const bContext *C, ARegion *region)
 {
-  sequencer_main_region_clamp_custom_set(C, region);
-  sequencer_main_clamp_view(C, region);
+  sequencer_main_region_clamp_custom_set(*C, *region);
+  sequencer_main_clamp_view(C, *region);
 }
 
 static void sequencer_main_region_view2d_changed(const bContext *C, ARegion *region)
 {
-  sequencer_main_region_clamp_custom_set(C, region);
-  sequencer_main_clamp_view(C, region);
+  sequencer_main_region_clamp_custom_set(*C, *region);
+  sequencer_main_clamp_view(C, *region);
 }
 
-static void sequencer_main_region_listener(const wmRegionListenerParams *params)
+static void sequencer_main_region_listener(const wmRegionListenerParams &params)
 {
-  ARegion *region = params->region;
-  const wmNotifier *wmn = params->notifier;
+  ARegion *region = params.region;
+  const wmNotifier &wmn = *params.notifier;
 
   /* Context changes. */
-  switch (wmn->category) {
+  switch (wmn.category) {
     case NC_SCENE:
-      switch (wmn->data) {
+      switch (wmn.data) {
         case ND_FRAME:
         case ND_FRAME_RANGE:
         case ND_MARKERS:
@@ -595,25 +595,25 @@ static void sequencer_main_region_listener(const wmRegionListenerParams *params)
       }
       break;
     case NC_ANIMATION:
-      switch (wmn->data) {
+      switch (wmn.data) {
         case ND_KEYFRAME:
           ED_region_tag_redraw(region);
           break;
       }
       break;
     case NC_SPACE:
-      if (wmn->data == ND_SPACE_SEQUENCER) {
+      if (wmn.data == ND_SPACE_SEQUENCER) {
         ED_region_tag_redraw(region);
         WM_gizmomap_tag_refresh(region->runtime->gizmo_map);
       }
       break;
     case NC_ID:
-      if (wmn->action == NA_RENAME) {
+      if (wmn.action == NA_RENAME) {
         ED_region_tag_redraw(region);
       }
       break;
     case NC_SCREEN:
-      if (ELEM(wmn->data, ND_ANIMPLAY)) {
+      if (ELEM(wmn.data, ND_ANIMPLAY)) {
         ED_region_tag_redraw(region);
         WM_gizmomap_tag_refresh(region->runtime->gizmo_map);
       }
@@ -621,11 +621,11 @@ static void sequencer_main_region_listener(const wmRegionListenerParams *params)
   }
 }
 
-static void sequencer_main_region_message_subscribe(const wmRegionMessageSubscribeParams *params)
+static void sequencer_main_region_message_subscribe(const wmRegionMessageSubscribeParams &params)
 {
-  wmMsgBus *mbus = params->message_bus;
-  Scene *scene = params->scene;
-  ARegion *region = params->region;
+  wmMsgBus *mbus = params.message_bus;
+  Scene &scene = *params.scene;
+  ARegion *region = params.region;
 
   wmMsgSubscribeValue msg_sub_value_region_tag_redraw{};
   msg_sub_value_region_tag_redraw.owner = region;
@@ -634,7 +634,7 @@ static void sequencer_main_region_message_subscribe(const wmRegionMessageSubscri
 
   /* Timeline depends on scene properties. */
   {
-    bool use_preview = (scene->r.flag & SCER_PRV_RANGE);
+    bool use_preview = (scene.r.flag & SCER_PRV_RANGE);
     const PropertyRNA *props[] = {
         use_preview ? &rna_Scene_frame_preview_start : &rna_Scene_frame_start,
         use_preview ? &rna_Scene_frame_preview_end : &rna_Scene_frame_end,
@@ -642,10 +642,10 @@ static void sequencer_main_region_message_subscribe(const wmRegionMessageSubscri
         &rna_Scene_frame_current,
     };
 
-    PointerRNA idptr = RNA_id_pointer_create(&scene->id);
+    PointerRNA idptr = RNA_id_pointer_create(&scene.id);
 
     for (int i = 0; i < ARRAY_SIZE(props); i++) {
-      WM_msg_subscribe_rna(mbus, &idptr, props[i], &msg_sub_value_region_tag_redraw, __func__);
+      WM_msg_subscribe_rna(*mbus, idptr, props[i], msg_sub_value_region_tag_redraw, __func__);
     }
   }
 
@@ -664,56 +664,56 @@ static void sequencer_main_region_message_subscribe(const wmRegionMessageSubscri
     for (int i = 0; i < ARRAY_SIZE(type_array); i++) {
       msg_key_params.ptr.type = type_array[i];
       WM_msg_subscribe_rna_params(
-          mbus, &msg_key_params, &msg_sub_value_region_tag_redraw, __func__);
+          *mbus, &msg_key_params, msg_sub_value_region_tag_redraw, __func__);
     }
   }
 }
 
-static void sequencer_main_cursor(wmWindow *win, ScrArea *area, ARegion *region)
+static void sequencer_main_cursor(wmWindow &win, ScrArea &area, const ARegion &region)
 {
-  const WorkSpace *workspace = WM_window_get_active_workspace(win);
-  const Scene *scene = workspace->sequencer_scene;
+  const WorkSpace &workspace = *WM_window_get_active_workspace(&win);
+  const Scene *scene = workspace.sequencer_scene;
   const Editing *ed = seq::editing_get(scene);
-  const SpaceSeq *sseq = area->spacedata.first_as<SpaceSeq>();
-  const bToolRef *tref = area->runtime.tool;
+  const SpaceSeq *sseq = area.spacedata.first_as<SpaceSeq>();
+  const bToolRef *tref = area.runtime.tool;
 
   int wmcursor = WM_CURSOR_DEFAULT;
 
   if (tref == nullptr || scene == nullptr || ed == nullptr) {
-    WM_cursor_set(win, wmcursor);
+    WM_cursor_set(&win, wmcursor);
     return;
   }
 
-  rcti scrub_rect = region->winrct;
+  rcti scrub_rect = region.winrct;
   scrub_rect.ymin = scrub_rect.ymax - UI_TIME_SCRUB_MARGIN_Y;
-  if (BLI_rcti_isect_pt_v(&scrub_rect, win->runtime->eventstate->xy)) {
-    WM_cursor_set(win, wmcursor);
+  if (BLI_rcti_isect_pt_v(&scrub_rect, win.runtime->eventstate->xy)) {
+    WM_cursor_set(&win, wmcursor);
     return;
   }
 
-  const View2D *v2d = &region->v2d;
-  if (ui::view2d_mouse_in_scrollers(region, v2d, win->runtime->eventstate->xy)) {
-    WM_cursor_set(win, wmcursor);
+  const View2D *v2d = &region.v2d;
+  if (ui::view2d_mouse_in_scrollers(&region, v2d, win.runtime->eventstate->xy)) {
+    WM_cursor_set(&win, wmcursor);
     return;
   }
 
-  int mouse_co_region[2] = {win->runtime->eventstate->xy[0] - region->winrct.xmin,
-                            win->runtime->eventstate->xy[1] - region->winrct.ymin};
+  int mouse_co_region[2] = {win.runtime->eventstate->xy[0] - region.winrct.xmin,
+                            win.runtime->eventstate->xy[1] - region.winrct.ymin};
   float mouse_co_view[2];
   ui::view2d_region_to_view(
-      &region->v2d, mouse_co_region[0], mouse_co_region[1], &mouse_co_view[0], &mouse_co_view[1]);
+      &region.v2d, mouse_co_region[0], mouse_co_region[1], &mouse_co_view[0], &mouse_co_view[1]);
 
   if (STREQ(tref->idname, "builtin.blade") || STREQ(tref->idname, "builtin.slip")) {
-    Strip *strip = strip_under_mouse_get(scene, v2d, mouse_co_region);
+    const Strip *strip = strip_under_mouse_get(scene, v2d, mouse_co_region);
     if (strip != nullptr) {
       const ListBaseT<SeqTimelineChannel> *channels = seq::channels_displayed_get(ed);
-      const bool locked = seq::transform_is_locked(channels, strip);
+      const bool locked = seq::transform_is_locked(channels, *strip);
       if (STREQ(tref->idname, "builtin.blade")) {
         wmcursor = locked ? WM_CURSOR_STOP : WM_CURSOR_BLADE;
       }
       else {
-        wmcursor = (locked || seq::transform_single_image_check(strip)) ? WM_CURSOR_STOP :
-                                                                          WM_CURSOR_SLIP;
+        wmcursor = (locked || seq::transform_single_image_check(*strip)) ? WM_CURSOR_STOP :
+                                                                           WM_CURSOR_SLIP;
       }
     }
     else if (STREQ(tref->idname, "builtin.blade")) {
@@ -722,31 +722,30 @@ static void sequencer_main_cursor(wmWindow *win, ScrArea *area, ARegion *region)
       wmcursor = WM_CURSOR_BLADE;
     }
 
-    WM_cursor_set(win, wmcursor);
+    WM_cursor_set(&win, wmcursor);
     return;
   }
 
   if (ed == nullptr) {
-    WM_cursor_set(win, wmcursor);
+    WM_cursor_set(&win, wmcursor);
     return;
   }
 
-  StripSelection selection = pick_strip_and_handle(scene, &region->v2d, mouse_co_view);
+  StripSelection selection = pick_strip_and_handle(scene, region.v2d, mouse_co_view);
 
   if (selection.strip1 == nullptr) {
-    WM_cursor_set(win, wmcursor);
+    WM_cursor_set(&win, wmcursor);
     return;
   }
 
-  if (is_mouse_over_retiming_keys_box(
-          scene, selection.strip1, &region->v2d, sseq, mouse_co_region))
+  if (is_mouse_over_retiming_keys_box(scene, *selection.strip1, region.v2d, sseq, mouse_co_region))
   {
-    WM_cursor_set(win, wmcursor);
+    WM_cursor_set(&win, wmcursor);
     return;
   }
 
-  if (!can_select_handle(scene, selection.strip1)) {
-    WM_cursor_set(win, wmcursor);
+  if (!can_select_handle(scene, *selection.strip1)) {
+    WM_cursor_set(&win, wmcursor);
     return;
   }
 
@@ -760,12 +759,12 @@ static void sequencer_main_cursor(wmWindow *win, ScrArea *area, ARegion *region)
     wmcursor = WM_CURSOR_RIGHT_HANDLE;
   }
 
-  WM_cursor_set(win, wmcursor);
+  WM_cursor_set(&win, wmcursor);
 }
 
 /* *********************** header region ************************ */
 /* Add handlers, stuff you only do once or on area/region changes. */
-static void sequencer_header_region_init(wmWindowManager * /*wm*/, ARegion *region)
+static void sequencer_header_region_init(wmWindowManager * /*wm*/, ARegion &region)
 {
   ED_region_header_init(region);
 }
@@ -775,20 +774,20 @@ static void sequencer_header_region_draw(const bContext *C, ARegion *region)
   ED_region_header(C, region);
 }
 
-static void sequencer_footer_region_listener(const wmRegionListenerParams *params)
+static void sequencer_footer_region_listener(const wmRegionListenerParams &params)
 {
-  ARegion *region = params->region;
-  const wmNotifier *wmn = params->notifier;
+  ARegion *region = params.region;
+  const wmNotifier &wmn = *params.notifier;
 
   /* context changes */
-  switch (wmn->category) {
+  switch (wmn.category) {
     case NC_SCREEN:
-      if (wmn->data == ND_ANIMPLAY) {
+      if (wmn.data == ND_ANIMPLAY) {
         ED_region_tag_redraw(region);
       }
       break;
     case NC_SCENE:
-      switch (wmn->data) {
+      switch (wmn.data) {
         case ND_FRAME:
           ED_region_tag_redraw(region);
           break;
@@ -797,32 +796,32 @@ static void sequencer_footer_region_listener(const wmRegionListenerParams *param
   }
 }
 
-static bool sequencer_footer_region_poll(const RegionPollParams *params)
+static bool sequencer_footer_region_poll(const RegionPollParams &params)
 {
-  const Scene *scene = CTX_data_sequencer_scene(params->context);
+  const Scene *scene = CTX_data_sequencer_scene(params.context);
   return scene != nullptr;
 }
 
 /* *********************** toolbar region ************************ */
 /* Add handlers, stuff you only do once or on area/region changes. */
-static void sequencer_tools_region_init(wmWindowManager *wm, ARegion *region)
+static void sequencer_tools_region_init(wmWindowManager *wm, ARegion &region)
 {
   wmKeyMap *keymap;
 
-  region->v2d.scroll = V2D_SCROLL_RIGHT | V2D_SCROLL_VERTICAL_HIDE;
+  region.v2d.scroll = V2D_SCROLL_RIGHT | V2D_SCROLL_VERTICAL_HIDE;
   ED_region_panels_init(wm, region);
 
   keymap = WM_keymap_ensure(
-      wm->runtime->defaultconf, "Video Sequence Editor", SPACE_SEQ, RGN_TYPE_WINDOW);
-  WM_event_add_keymap_handler_v2d_mask(&region->runtime->handlers, keymap);
+      *wm->runtime->defaultconf, "Video Sequence Editor", SPACE_SEQ, RGN_TYPE_WINDOW);
+  WM_event_add_keymap_handler_v2d_mask(region.runtime->handlers, keymap);
 }
 
 static void sequencer_tools_region_draw(const bContext *C, ARegion *region)
 {
-  ScrArea *area = CTX_wm_area(C);
+  const ScrArea &area = *CTX_wm_area(*C);
   wm::OpCallContext op_context = wm::OpCallContext::InvokeRegionWin;
 
-  for (ARegion &ar : area->regionbase) {
+  for (const ARegion &ar : area.regionbase) {
     if (ar.regiontype == RGN_TYPE_PREVIEW && region->regiontype == RGN_TYPE_TOOLS) {
       op_context = wm::OpCallContext::InvokeRegionPreview;
       break;
@@ -833,70 +832,73 @@ static void sequencer_tools_region_draw(const bContext *C, ARegion *region)
     op_context = wm::OpCallContext::InvokeRegionChannels;
   }
 
-  ED_region_panels_ex(C, region, op_context, nullptr);
+  ED_region_panels_ex(*C, *region, op_context, nullptr);
 }
 /* *********************** preview region ************************ */
 
-static bool sequencer_preview_region_poll(const RegionPollParams *params)
+static bool sequencer_preview_region_poll(const RegionPollParams &params)
 {
-  const SpaceSeq *sseq = params->area->spacedata.first_as<SpaceSeq>();
-  return ELEM(sseq->view, SEQ_VIEW_PREVIEW, SEQ_VIEW_SEQUENCE_PREVIEW);
+  const SpaceSeq &sseq = *params.area->spacedata.first_as<SpaceSeq>();
+  return ELEM(sseq.view, SEQ_VIEW_PREVIEW, SEQ_VIEW_SEQUENCE_PREVIEW);
 }
 
-static void sequencer_preview_region_init(wmWindowManager *wm, ARegion *region)
+static void sequencer_preview_region_init(wmWindowManager *wm, ARegion &region)
 {
   wmKeyMap *keymap;
 
-  view2d_region_reinit(&region->v2d, ui::V2D_COMMONVIEW_CUSTOM, region->winx, region->winy);
+  view2d_region_reinit(region.v2d, ui::V2D_COMMONVIEW_CUSTOM, region.winx, region.winy);
 
 #if 0
-  keymap = WM_keymap_ensure(wm->runtime->defaultconf, "Mask Editing", SPACE_EMPTY, RGN_TYPE_WINDOW);
-  WM_event_add_keymap_handler_v2d_mask(&region->runtime->handlers, keymap);
+  keymap = WM_keymap_ensure(*wm->runtime->defaultconf, "Mask Editing", SPACE_EMPTY, RGN_TYPE_WINDOW);
+  WM_event_add_keymap_handler_v2d_mask(region.runtime->handlers, keymap);
 #endif
 
   /* Own keymap. */
-  keymap = WM_keymap_ensure(wm->runtime->defaultconf, "Preview", SPACE_SEQ, RGN_TYPE_WINDOW);
-  WM_event_add_keymap_handler_v2d_mask(&region->runtime->handlers, keymap);
+  keymap = WM_keymap_ensure(*wm->runtime->defaultconf, "Preview", SPACE_SEQ, RGN_TYPE_WINDOW);
+  WM_event_add_keymap_handler_v2d_mask(region.runtime->handlers, keymap);
 
   keymap = WM_keymap_ensure(
-      wm->runtime->defaultconf, "Video Sequence Editor", SPACE_SEQ, RGN_TYPE_WINDOW);
-  WM_event_add_keymap_handler_v2d_mask(&region->runtime->handlers, keymap);
+      *wm->runtime->defaultconf, "Video Sequence Editor", SPACE_SEQ, RGN_TYPE_WINDOW);
+  WM_event_add_keymap_handler_v2d_mask(region.runtime->handlers, keymap);
 
   /* Do this instead of adding V2D and frames `ED_KEYMAP_*` flags to `art->keymapflag`, since text
    * editing conflicts with several of their keymap items (e.g. arrow keys when editing text or
    * advancing frames). This seems to be the best way to define the proper order of evaluation. */
-  keymap = WM_keymap_ensure(wm->runtime->defaultconf, "View2D", SPACE_EMPTY, RGN_TYPE_WINDOW);
-  WM_event_add_keymap_handler_v2d_mask(&region->runtime->handlers, keymap);
+  keymap = WM_keymap_ensure(*wm->runtime->defaultconf, "View2D", SPACE_EMPTY, RGN_TYPE_WINDOW);
+  WM_event_add_keymap_handler_v2d_mask(region.runtime->handlers, keymap);
 
-  keymap = WM_keymap_ensure(wm->runtime->defaultconf, "Frames", SPACE_EMPTY, RGN_TYPE_WINDOW);
-  WM_event_add_keymap_handler_v2d_mask(&region->runtime->handlers, keymap);
+  keymap = WM_keymap_ensure(*wm->runtime->defaultconf, "Frames", SPACE_EMPTY, RGN_TYPE_WINDOW);
+  WM_event_add_keymap_handler_v2d_mask(region.runtime->handlers, keymap);
 
-  ListBaseT<wmDropBox> *lb = WM_dropboxmap_find("Sequencer", SPACE_SEQ, RGN_TYPE_PREVIEW);
-  WM_event_add_dropbox_handler(&region->runtime->handlers, lb);
+  ListBaseT<wmDropBox> &lb = WM_dropboxmap_find("Sequencer", SPACE_SEQ, RGN_TYPE_PREVIEW);
+  WM_event_add_dropbox_handler(region.runtime->handlers, lb);
 }
 
 static void sequencer_preview_region_layout(const bContext *C, ARegion *region)
 {
-  SpaceSeq *sseq = CTX_wm_space_seq(C);
+  const SpaceSeq &sseq = *CTX_wm_space_seq(*C);
 
-  if (sseq->flag & SEQ_ZOOM_TO_FIT) {
-    View2D *v2d = &region->v2d;
-    v2d->cur = SEQ_view_frame_fit(sseq, region, v2d->tot);
+  if (sseq.flag & SEQ_ZOOM_TO_FIT) {
+    View2D &v2d = region->v2d;
+    v2d.cur = SEQ_view_frame_fit(sseq, *region, v2d.tot);
   }
 }
 
 static void sequencer_preview_region_view2d_changed(const bContext *C, ARegion * /*region*/)
 {
-  SpaceSeq *sseq = CTX_wm_space_seq(C);
-  sseq->flag &= ~SEQ_ZOOM_TO_FIT;
+  SpaceSeq &sseq = *CTX_wm_space_seq(*C);
+  sseq.flag &= ~SEQ_ZOOM_TO_FIT;
 }
 
 #ifdef WITH_INPUT_IME
 static std::optional<ARegionIMECursorState> sequencer_preview_region_cursor_ime(
-    wmWindow *win, const ScrArea * /*area*/, const ARegion *region, ARegionIMECursor *r_cursor)
+    const wmWindow &win,
+    const ScrArea * /*area*/,
+    const ARegion &region,
+    ARegionIMECursor &r_cursor)
 {
-  const WorkSpace *workspace = WM_window_get_active_workspace(win);
-  const Scene *scene = workspace->sequencer_scene;
+  const WorkSpace &workspace = *WM_window_get_active_workspace(&win);
+  const Scene *scene = workspace.sequencer_scene;
   if (!scene) {
     return std::nullopt;
   }
@@ -905,7 +907,7 @@ static std::optional<ARegionIMECursorState> sequencer_preview_region_cursor_ime(
     return std::nullopt;
   }
   const std::optional<blender::int2> xy = sequencer_text_editing_cursor_region_xy_get(
-      scene, region, strip);
+      *scene, region, *strip);
   if (!xy) {
     /* Text editing can be active without a position,
      * e.g. the current-frame moved outside the strip.
@@ -913,28 +915,28 @@ static std::optional<ARegionIMECursorState> sequencer_preview_region_cursor_ime(
     return ARegionIMECursorState::PositionPending;
   }
 
-  r_cursor->rect = {
+  r_cursor.rect = {
       .xmin = xy->x,
       .xmax = xy->x,
       .ymin = xy->y,
       .ymax = xy->y + int(UI_UNIT_Y),
   };
-  r_cursor->font_size = UI_UNIT_Y;
+  r_cursor.font_size = UI_UNIT_Y;
   return ARegionIMECursorState::PositionSet;
 }
 #endif
 
-static void sequencer_preview_region_listener(const wmRegionListenerParams *params)
+static void sequencer_preview_region_listener(const wmRegionListenerParams &params)
 {
-  ARegion *region = params->region;
-  const wmNotifier *wmn = params->notifier;
+  ARegion &region = *params.region;
+  const wmNotifier &wmn = *params.notifier;
 
-  WM_gizmomap_tag_refresh(region->runtime->gizmo_map);
+  WM_gizmomap_tag_refresh(region.runtime->gizmo_map);
 
   /* Context changes. */
-  switch (wmn->category) {
+  switch (wmn.category) {
     case NC_OBJECT: /* To handle changes in 3D viewport. */
-      switch (wmn->data) {
+      switch (wmn.data) {
         case ND_BONE_ACTIVE:
         case ND_BONE_SELECT:
         case ND_BONE_COLLECTION:
@@ -949,75 +951,75 @@ static void sequencer_preview_region_listener(const wmRegionListenerParams *para
         case ND_POINTCACHE:
         case ND_LOD:
         case ND_DRAW_ANIMVIZ:
-          ED_region_tag_redraw(region);
+          ED_region_tag_redraw(&region);
           break;
       }
-      switch (wmn->action) {
+      switch (wmn.action) {
         case NA_ADDED:
-          ED_region_tag_redraw(region);
+          ED_region_tag_redraw(&region);
           break;
       }
       break;
     case NC_GEOM: /* To handle changes in 3D viewport. */
-      switch (wmn->data) {
+      switch (wmn.data) {
         case ND_DATA:
         case ND_VERTEX_GROUP:
-          ED_region_tag_redraw(region);
+          ED_region_tag_redraw(&region);
           break;
       }
-      switch (wmn->action) {
+      switch (wmn.action) {
         case NA_EDITED:
-          ED_region_tag_redraw(region);
+          ED_region_tag_redraw(&region);
           break;
       }
       break;
     case NC_MATERIAL: /* To handle changes in 3D viewport. */
-      switch (wmn->data) {
+      switch (wmn.data) {
         case ND_SHADING:
         case ND_NODES:
         case ND_SHADING_DRAW:
         case ND_SHADING_LINKS:
-          ED_region_tag_redraw(region);
+          ED_region_tag_redraw(&region);
           break;
       }
       break;
     case NC_NODE: /* To handle changes in 3D viewport. */
-      ED_region_tag_redraw(region);
+      ED_region_tag_redraw(&region);
       break;
     case NC_WORLD: /* To handle changes in 3D viewport. */
-      switch (wmn->data) {
+      switch (wmn.data) {
         case ND_WORLD_DRAW:
         case ND_WORLD:
-          ED_region_tag_redraw(region);
+          ED_region_tag_redraw(&region);
           break;
       }
       break;
     case NC_LAMP: /* To handle changes in 3D viewport. */
-      switch (wmn->data) {
+      switch (wmn.data) {
         case ND_LIGHTING:
         case ND_LIGHTING_DRAW:
-          ED_region_tag_redraw(region);
+          ED_region_tag_redraw(&region);
           break;
       }
       break;
     case NC_LIGHTPROBE: /* To handle changes in 3D viewport. */
     case NC_IMAGE:
     case NC_TEXTURE:
-      ED_region_tag_redraw(region);
+      ED_region_tag_redraw(&region);
       break;
     case NC_MOVIECLIP: /* To handle changes in 3D viewport. */
-      if (wmn->data == ND_DISPLAY || wmn->action == NA_EDITED) {
-        ED_region_tag_redraw(region);
+      if (wmn.data == ND_DISPLAY || wmn.action == NA_EDITED) {
+        ED_region_tag_redraw(&region);
       }
       break;
 
     case NC_GPENCIL:
-      if (ELEM(wmn->action, NA_EDITED, NA_SELECTED)) {
-        ED_region_tag_redraw(region);
+      if (ELEM(wmn.action, NA_EDITED, NA_SELECTED)) {
+        ED_region_tag_redraw(&region);
       }
       break;
     case NC_SCENE:
-      switch (wmn->data) {
+      switch (wmn.data) {
         /* To handle changes in 3D viewport. */
         case ND_LAYER_CONTENT:
         case ND_LAYER:
@@ -1031,37 +1033,37 @@ static void sequencer_preview_region_listener(const wmRegionListenerParams *para
         case ND_RENDER_OPTIONS:
         case ND_RENDER_RESULT: /* Un-blank the preview after render. */
         case ND_DRAW_RENDER_VIEWPORT:
-          ED_region_tag_redraw(region);
+          ED_region_tag_redraw(&region);
           break;
       }
       break;
     case NC_ANIMATION:
-      switch (wmn->data) {
+      switch (wmn.data) {
         /* To handle changes in 3D viewport. */
         case ND_NLA_ACTCHANGE:
         case ND_NLA:
         case ND_ANIMCHAN:
         /* VSE related. */
         case ND_KEYFRAME:
-          ED_region_tag_redraw(region);
+          ED_region_tag_redraw(&region);
           break;
       }
       break;
     case NC_SPACE:
-      if (wmn->data == ND_SPACE_SEQUENCER) {
-        ED_region_tag_redraw(region);
+      if (wmn.data == ND_SPACE_SEQUENCER) {
+        ED_region_tag_redraw(&region);
       }
       break;
     case NC_ID:
-      switch (wmn->data) {
+      switch (wmn.data) {
         case NA_RENAME:
-          ED_region_tag_redraw(region);
+          ED_region_tag_redraw(&region);
           break;
       }
       break;
     case NC_MASK:
-      if (wmn->action == NA_EDITED) {
-        ED_region_tag_redraw(region);
+      if (wmn.action == NA_EDITED) {
+        ED_region_tag_redraw(&region);
       }
       break;
   }
@@ -1070,13 +1072,13 @@ static void sequencer_preview_region_listener(const wmRegionListenerParams *para
 /* *********************** buttons region ************************ */
 
 /* Add handlers, stuff you only do once or on area/region changes. */
-static void sequencer_buttons_region_init(wmWindowManager *wm, ARegion *region)
+static void sequencer_buttons_region_init(wmWindowManager *wm, ARegion &region)
 {
   wmKeyMap *keymap;
 
   keymap = WM_keymap_ensure(
-      wm->runtime->defaultconf, "Video Sequence Editor", SPACE_SEQ, RGN_TYPE_WINDOW);
-  WM_event_add_keymap_handler_v2d_mask(&region->runtime->handlers, keymap);
+      *wm->runtime->defaultconf, "Video Sequence Editor", SPACE_SEQ, RGN_TYPE_WINDOW);
+  WM_event_add_keymap_handler_v2d_mask(region.runtime->handlers, keymap);
 
   ED_region_panels_init(wm, region);
 }
@@ -1086,20 +1088,20 @@ static void sequencer_buttons_region_draw(const bContext *C, ARegion *region)
   ED_region_panels(C, region);
 }
 
-static void sequencer_buttons_region_listener(const wmRegionListenerParams *params)
+static void sequencer_buttons_region_listener(const wmRegionListenerParams &params)
 {
-  ARegion *region = params->region;
-  const wmNotifier *wmn = params->notifier;
+  ARegion *region = params.region;
+  const wmNotifier &wmn = *params.notifier;
 
   /* Context changes. */
-  switch (wmn->category) {
+  switch (wmn.category) {
     case NC_GPENCIL:
-      if (ELEM(wmn->action, NA_EDITED, NA_SELECTED)) {
+      if (ELEM(wmn.action, NA_EDITED, NA_SELECTED)) {
         ED_region_tag_redraw(region);
       }
       break;
     case NC_SCENE:
-      switch (wmn->data) {
+      switch (wmn.data) {
         case ND_FRAME:
         case ND_SEQUENCER:
         case ND_SEQUENCER_PREFETCH:
@@ -1108,12 +1110,12 @@ static void sequencer_buttons_region_listener(const wmRegionListenerParams *para
       }
       break;
     case NC_SPACE:
-      if (wmn->data == ND_SPACE_SEQUENCER) {
+      if (wmn.data == ND_SPACE_SEQUENCER) {
         ED_region_tag_redraw(region);
       }
       break;
     case NC_ID:
-      if (wmn->action == NA_RENAME) {
+      if (wmn.action == NA_RENAME) {
         ED_region_tag_redraw(region);
       }
       break;
@@ -1121,39 +1123,39 @@ static void sequencer_buttons_region_listener(const wmRegionListenerParams *para
 }
 
 static void sequencer_id_remap(ScrArea * /*area*/,
-                               SpaceLink *slink,
+                               SpaceLink &slink,
                                const bke::id::IDRemapper &mappings)
 {
-  SpaceSeq *sseq = reinterpret_cast<SpaceSeq *>(slink);
-  mappings.apply(reinterpret_cast<ID **>(&sseq->gpd), ID_REMAP_APPLY_DEFAULT);
+  SpaceSeq &sseq = reinterpret_cast<SpaceSeq &>(slink);
+  mappings.apply(reinterpret_cast<ID **>(&sseq.gpd), ID_REMAP_APPLY_DEFAULT);
 }
 
-static void sequencer_foreach_id(SpaceLink *space_link, LibraryForeachIDData *data)
+static void sequencer_foreach_id(SpaceLink &space_link, LibraryForeachIDData *data)
 {
-  SpaceSeq *sseq = reinterpret_cast<SpaceSeq *>(space_link);
-  BKE_LIB_FOREACHID_PROCESS_IDSUPER(data, sseq->gpd, IDWALK_CB_USER | IDWALK_CB_DIRECT_WEAK_LINK);
+  SpaceSeq &sseq = reinterpret_cast<SpaceSeq &>(space_link);
+  BKE_LIB_FOREACHID_PROCESS_IDSUPER(data, sseq.gpd, IDWALK_CB_USER | IDWALK_CB_DIRECT_WEAK_LINK);
 }
 
 /* ************************************* */
 
-static bool sequencer_channel_region_poll(const RegionPollParams *params)
+static bool sequencer_channel_region_poll(const RegionPollParams &params)
 {
-  const SpaceSeq *sseq = params->area->spacedata.first_as<SpaceSeq>();
-  return ELEM(sseq->view, SEQ_VIEW_SEQUENCE);
+  const SpaceSeq &sseq = *params.area->spacedata.first_as<SpaceSeq>();
+  return ELEM(sseq.view, SEQ_VIEW_SEQUENCE);
 }
 
 /* add handlers, stuff you only do once or on area/region changes */
-static void sequencer_channel_region_init(wmWindowManager *wm, ARegion *region)
+static void sequencer_channel_region_init(wmWindowManager *wm, ARegion &region)
 {
   wmKeyMap *keymap;
 
-  region->alignment = RGN_ALIGN_LEFT;
+  region.alignment = RGN_ALIGN_LEFT;
 
-  view2d_region_reinit(&region->v2d, ui::V2D_COMMONVIEW_LIST, region->winx, region->winy);
+  view2d_region_reinit(region.v2d, ui::V2D_COMMONVIEW_LIST, region.winx, region.winy);
 
   keymap = WM_keymap_ensure(
-      wm->runtime->defaultconf, "Sequencer Channels", SPACE_SEQ, RGN_TYPE_WINDOW);
-  WM_event_add_keymap_handler_v2d_mask(&region->runtime->handlers, keymap);
+      *wm->runtime->defaultconf, "Sequencer Channels", SPACE_SEQ, RGN_TYPE_WINDOW);
+  WM_event_add_keymap_handler_v2d_mask(region.runtime->handlers, keymap);
 }
 
 static void sequencer_channel_region_draw(const bContext *C, ARegion *region)
@@ -1161,10 +1163,10 @@ static void sequencer_channel_region_draw(const bContext *C, ARegion *region)
   draw_channels(C, region);
 }
 
-static void sequencer_space_blend_read_data(BlendDataReader * /*reader*/, SpaceLink *sl)
+static void sequencer_space_blend_read_data(BlendDataReader & /*reader*/, SpaceLink &sl)
 {
-  SpaceSeq *sseq = reinterpret_cast<SpaceSeq *>(sl);
-  sseq->runtime = MEM_new<SpaceSeq_Runtime>(__func__);
+  SpaceSeq &sseq = reinterpret_cast<SpaceSeq &>(sl);
+  sseq.runtime = MEM_new<SpaceSeq_Runtime>(__func__);
 
   /* grease pencil data is not a direct data and can't be linked from direct_link*
    * functions, it should be linked from lib_link* functions instead
@@ -1174,46 +1176,46 @@ static void sequencer_space_blend_read_data(BlendDataReader * /*reader*/, SpaceL
    * simple return nullptr here (sergey)
    */
 #if 0
-  if (sseq->gpd) {
-    sseq->gpd = newdataadr(fd, sseq->gpd);
-    BKE_annotations_blend_read_data(fd, sseq->gpd);
+  if (sseq.gpd) {
+    sseq.gpd = newdataadr(fd, sseq.gpd);
+    BKE_annotations_blend_read_data(fd, sseq.gpd);
   }
 #endif
 }
 
-static void sequencer_space_blend_write(ScreenBlendWriteData &screen_writer, SpaceLink *sl)
+static void sequencer_space_blend_write(ScreenBlendWriteData &screen_writer, SpaceLink &sl)
 {
   screen_writer.writer->write_struct_cast<SpaceSeq>(
-      sl, [](BlendStructWriter<SpaceSeq> &struct_writer) {
+      &sl, [](BlendStructWriter<SpaceSeq> &struct_writer) {
         struct_writer.shallow_data.runtime = nullptr;
       });
 }
 
-static bool sequencer_scrubbing_region_poll(const RegionPollParams *params)
+static bool sequencer_scrubbing_region_poll(const RegionPollParams &params)
 {
-  const Scene *scene = CTX_data_sequencer_scene(params->context);
+  const Scene *scene = CTX_data_sequencer_scene(params.context);
   if (scene == nullptr) {
     return false;
   }
 
-  const SpaceSeq *sseq = params->area->spacedata.first_as<SpaceSeq>();
-  return sseq->flag & SEQ_SHOW_SCRUBBING_REGION;
+  const SpaceSeq &sseq = *params.area->spacedata.first_as<SpaceSeq>();
+  return sseq.flag & SEQ_SHOW_SCRUBBING_REGION;
 }
 
-static void sequencer_scrubbing_region_init(wmWindowManager * /* wm */, ARegion *region)
+static void sequencer_scrubbing_region_init(wmWindowManager * /* wm */, ARegion &region)
 {
-  view2d_region_reinit(&region->v2d, ui::V2D_COMMONVIEW_HEADER, region->winx, region->winy);
-  region->v2d.keepofs |= V2D_LOCKOFS_X;
+  view2d_region_reinit(region.v2d, ui::V2D_COMMONVIEW_HEADER, region.winx, region.winy);
+  region.v2d.keepofs |= V2D_LOCKOFS_X;
 }
 
-static void sequencer_scrubbing_region_listener(const wmRegionListenerParams *params)
+static void sequencer_scrubbing_region_listener(const wmRegionListenerParams &params)
 {
-  ARegion *region = params->region;
-  const wmNotifier *wmn = params->notifier;
+  ARegion *region = params.region;
+  const wmNotifier &wmn = *params.notifier;
 
-  switch (wmn->category) {
+  switch (wmn.category) {
     case NC_SCENE:
-      switch (wmn->data) {
+      switch (wmn.data) {
         case ND_FRAME:
         case ND_SEQUENCER:
         case ND_RENDER_OPTIONS:
@@ -1223,7 +1225,7 @@ static void sequencer_scrubbing_region_listener(const wmRegionListenerParams *pa
       }
       break;
     case NC_SPACE:
-      if (wmn->data == ND_SPACE_SEQUENCER) {
+      if (wmn.data == ND_SPACE_SEQUENCER) {
         ED_region_tag_redraw(region);
       }
       break;
@@ -1232,10 +1234,10 @@ static void sequencer_scrubbing_region_listener(const wmRegionListenerParams *pa
 
 static void sequencer_scrubbing_region_layout(const bContext *C, ARegion *region)
 {
-  const Scene *scene = CTX_data_sequencer_scene(C);
+  const Scene &scene = *CTX_data_sequencer_scene(C);
 
-  const int start_frame = (scene->r.flag & SCER_PRV_RANGE) ? scene->r.psfra : scene->r.sfra;
-  const int end_frame = (scene->r.flag & SCER_PRV_RANGE) ? scene->r.pefra : scene->r.efra;
+  const int start_frame = (scene.r.flag & SCER_PRV_RANGE) ? scene.r.psfra : scene.r.sfra;
+  const int end_frame = (scene.r.flag & SCER_PRV_RANGE) ? scene.r.pefra : scene.r.efra;
 
   region->v2d.cur.xmin = start_frame;
   region->v2d.cur.xmax = std::max(end_frame, start_frame + 1);
@@ -1315,7 +1317,7 @@ void ED_spacetype_sequencer()
   art->draw = sequencer_buttons_region_draw;
   BLI_addhead(&st->regiontypes, art);
 
-  sequencer_buttons_register(art);
+  sequencer_buttons_register(*art);
   /* Toolbar. */
   art = MEM_new_zeroed<ARegionType>("spacetype sequencer tools region");
   art->regionid = RGN_TYPE_TOOLS;
@@ -1388,7 +1390,7 @@ void ED_spacetype_sequencer()
   BLI_addhead(&st->regiontypes, art);
 
   /* HUD. */
-  art = ui::ED_area_type_hud(st->spaceid);
+  art = &ui::ED_area_type_hud(st->spaceid);
   BLI_addhead(&st->regiontypes, art);
 
   WM_menutype_add(MEM_new<MenuType>(__func__, add_catalog_assets_menu_type()));

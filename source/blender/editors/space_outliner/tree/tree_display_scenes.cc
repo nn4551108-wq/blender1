@@ -39,7 +39,7 @@ ListBaseT<TreeElement> TreeDisplayScenes::build_tree(const TreeSourceData &sourc
   ListBaseT<TreeElement> tree = {nullptr};
 
   for (ID *id : List<ID>(source_data.bmain->scenes)) {
-    Scene *scene = reinterpret_cast<Scene *>(id);
+    const Scene *scene = reinterpret_cast<Scene *>(id);
     TreeElement *te = add_id_element({.lb = &tree}, id);
     TreeStoreElem *tselem = TREESTORE(te);
 
@@ -48,7 +48,7 @@ ListBaseT<TreeElement> TreeDisplayScenes::build_tree(const TreeSourceData &sourc
       tselem->flag &= ~TSE_CLOSED;
     }
 
-    outliner_make_object_parent_hierarchy(&te->subtree);
+    outliner_make_object_parent_hierarchy(te->subtree);
   }
 
   return tree;

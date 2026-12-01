@@ -90,24 +90,24 @@ enum eNodeTreeChangedFlag {
   NTREE_CHANGED_ALL = -1,
 };
 
-static void add_tree_tag(bNodeTree *ntree, const eNodeTreeChangedFlag flag)
+static void add_tree_tag(bNodeTree &ntree, const eNodeTreeChangedFlag flag)
 {
-  ntree->runtime->changed_flag |= flag;
-  ntree->runtime->topology_cache_mutex.tag_dirty();
-  ntree->runtime->tree_zones_cache_mutex.tag_dirty();
-  ntree->runtime->inferenced_input_socket_usage_mutex.tag_dirty();
+  ntree.runtime->changed_flag |= flag;
+  ntree.runtime->topology_cache_mutex.tag_dirty();
+  ntree.runtime->tree_zones_cache_mutex.tag_dirty();
+  ntree.runtime->inferenced_input_socket_usage_mutex.tag_dirty();
 }
 
-static void add_node_tag(bNodeTree *ntree, bNode *node, const eNodeTreeChangedFlag flag)
+static void add_node_tag(bNodeTree &ntree, bNode &node, const eNodeTreeChangedFlag flag)
 {
   add_tree_tag(ntree, flag);
-  node->runtime->changed_flag |= flag;
+  node.runtime->changed_flag |= flag;
 }
 
-static void add_socket_tag(bNodeTree *ntree, bNodeSocket *socket, const eNodeTreeChangedFlag flag)
+static void add_socket_tag(bNodeTree &ntree, bNodeSocket &socket, const eNodeTreeChangedFlag flag)
 {
   add_tree_tag(ntree, flag);
-  socket->runtime->changed_flag |= flag;
+  socket.runtime->changed_flag |= flag;
 }
 
 namespace bke {
@@ -118,9 +118,9 @@ namespace bke {
  * `<  0`: never connect these types.
  * `>= 0`: priority of connection (higher values chosen first).
  */
-static int get_internal_link_type_priority(const bNodeSocketType *from, const bNodeSocketType *to)
+static int get_internal_link_type_priority(const bNodeSocketType *from, const bNodeSocketType &to)
 {
-  switch (to->type) {
+  switch (to.type) {
     case SOCK_RGBA:
       switch (from->type) {
         case SOCK_RGBA:
@@ -209,7 +209,7 @@ static int get_internal_link_type_priority(const bNodeSocketType *from, const bN
 
   /* The rest of the socket types only allow an internal link if both the input and output socket
    * have the same type. If the sockets are custom, we check the idname instead. */
-  if (to->type == from->type && (to->type != SOCK_CUSTOM || to->idname == from->idname)) {
+  if (to.type == from->type && (to.type != SOCK_CUSTOM || to.idname == from->idname)) {
     return 1;
   }
 
@@ -258,7 +258,7 @@ struct NodeTreeRelations {
       return;
     }
 
-    FOREACH_NODETREE_BEGIN (bmain_, ntree, id) {
+    FOREACH_NODETREE_BEGIN (*bmain_, ntree, id) {
       all_trees_->append(ntree);
     }
     FOREACH_NODETREE_END;
@@ -303,9 +303,9 @@ struct NodeTreeRelations {
     for (Object &object : bmain_->objects) {
       for (ModifierData &md : object.modifiers) {
         if (md.type == eModifierType_Nodes) {
-          NodesModifierData *nmd = reinterpret_cast<NodesModifierData *>(&md);
-          if (nmd->node_group && !ID_MISSING(nmd->node_group)) {
-            modifiers_users_->add(nmd->node_group, {&object, &md});
+          const NodesModifierData &nmd = reinterpret_cast<NodesModifierData &>(md);
+          if (nmd.node_group && !ID_MISSING(nmd.node_group)) {
+            modifiers_users_->add(nmd.node_group, {&object, &md});
           }
         }
       }
@@ -324,16 +324,16 @@ struct NodeTreeRelations {
     }
 
     for (Scene &scene : bmain_->scenes) {
-      Editing *ed = seq::editing_get(&scene);
+      const Editing *ed = seq::editing_get(&scene);
       if (!ed) {
         continue;
       }
-      for (Strip *strip : seq::query_all_strips_recursive(&ed->seqbase)) {
+      for (Strip *strip : seq::query_all_strips_recursive(ed->seqbase)) {
         /* Compositor effects. */
         if (strip->type == STRIP_TYPE_COMPOSITOR && strip->effectdata != nullptr) {
-          const auto *comp = static_cast<const CompositorEffectVars *>(strip->effectdata);
-          if (comp->node_group != nullptr && !ID_MISSING(comp->node_group)) {
-            strip_effect_users_->add(comp->node_group, {&scene, strip});
+          const auto &comp = *static_cast<const CompositorEffectVars *>(strip->effectdata);
+          if (comp.node_group != nullptr && !ID_MISSING(comp.node_group)) {
+            strip_effect_users_->add(comp.node_group, {&scene, strip});
           }
         }
 
@@ -342,10 +342,10 @@ struct NodeTreeRelations {
           if (modifier.type != eSeqModifierType_Compositor) {
             continue;
           }
-          const SequencerCompositorModifierData *modifier_data =
-              reinterpret_cast<SequencerCompositorModifierData *>(&modifier);
-          if (modifier_data->node_group != nullptr && !ID_MISSING(modifier_data->node_group)) {
-            strip_modifier_users_->add(modifier_data->node_group, {&scene, &modifier});
+          const SequencerCompositorModifierData &modifier_data =
+              reinterpret_cast<SequencerCompositorModifierData &>(modifier);
+          if (modifier_data.node_group != nullptr && !ID_MISSING(modifier_data.node_group)) {
+            strip_modifier_users_->add(modifier_data.node_group, {&scene, &modifier});
           }
         }
       }
@@ -441,7 +441,7 @@ class NodeTreeMainUpdater {
   void update()
   {
     Vector<bNodeTree *> changed_ntrees;
-    FOREACH_NODETREE_BEGIN (bmain_, ntree, id) {
+    FOREACH_NODETREE_BEGIN (*bmain_, ntree, id) {
       if (is_tree_changed(*ntree)) {
         changed_ntrees.append(ntree);
       }
@@ -485,55 +485,55 @@ class NodeTreeMainUpdater {
         Span<TreeNodePair> dependent_trees = relations_.get_group_node_users(ntree);
         if (result.output_changed) {
           for (const TreeNodePair &pair : dependent_trees) {
-            add_node_tag(pair.first, pair.second, NTREE_CHANGED_NODE_OUTPUT);
+            add_node_tag(*pair.first, *pair.second, NTREE_CHANGED_NODE_OUTPUT);
           }
         }
         if (result.interface_changed) {
           for (const TreeNodePair &pair : dependent_trees) {
-            add_node_tag(pair.first, pair.second, NTREE_CHANGED_NODE_PROPERTY);
+            add_node_tag(*pair.first, *pair.second, NTREE_CHANGED_NODE_PROPERTY);
           }
         }
       }
     }
 
     for (const auto item : update_result_by_tree_.items()) {
-      bNodeTree *ntree = item.key;
+      bNodeTree &ntree = *item.key;
       const TreeUpdateResult &result = item.value;
 
-      this->reset_changed_flags(*ntree);
+      this->reset_changed_flags(ntree);
 
       if (result.interface_changed) {
-        if (ntree->type == NTREE_GEOMETRY) {
+        if (ntree.type == NTREE_GEOMETRY) {
           relations_.ensure_modifier_users();
-          for (const ObjectModifierPair &pair : relations_.get_modifier_users(ntree)) {
+          for (const ObjectModifierPair &pair : relations_.get_modifier_users(&ntree)) {
             Object *object = pair.first;
-            ModifierData *md = pair.second;
+            ModifierData &md = *pair.second;
 
-            if (md->type == eModifierType_Nodes) {
+            if (md.type == eModifierType_Nodes) {
               MOD_nodes_update_interface(
-                  *bmain_, object, reinterpret_cast<NodesModifierData *>(md));
+                  *bmain_, *object, reinterpret_cast<NodesModifierData &>(md));
             }
           }
         }
-        if (ntree->type == NTREE_COMPOSIT) {
+        if (ntree.type == NTREE_COMPOSIT) {
           relations_.ensure_strip_users();
-          for (const StripModifierPair &pair : relations_.get_strip_modifier_users(ntree)) {
+          for (const StripModifierPair &pair : relations_.get_strip_modifier_users(&ntree)) {
             Scene *scene = pair.first;
-            StripModifierData *md = pair.second;
+            StripModifierData &md = *pair.second;
 
-            if (md->type == eSeqModifierType_Compositor) {
+            if (md.type == eSeqModifierType_Compositor) {
               seq::compositor_modifier_nodes_update_interface(
-                  *bmain_, *scene, *reinterpret_cast<SequencerCompositorModifierData *>(md));
+                  *bmain_, *scene, *reinterpret_cast<SequencerCompositorModifierData *>(&md));
             }
           }
 
-          for (const StripEffectPair &pair : relations_.get_compositor_effect_users(ntree)) {
+          for (const StripEffectPair &pair : relations_.get_compositor_effect_users(&ntree)) {
             seq::compositor_effect_nodes_update_interface(*bmain_, *pair.first, *pair.second);
           }
 
           relations_.ensure_scene_compositor_effects_users();
           for (const SceneCompositorEffectPair &pair :
-               relations_.get_scene_compositor_effects_users(ntree))
+               relations_.get_scene_compositor_effects_users(&ntree))
           {
             compositor::update_effect_node_group_interface(*bmain_, *pair.first, *pair.second);
           }
@@ -541,16 +541,16 @@ class NodeTreeMainUpdater {
       }
 
       if (result.output_changed) {
-        ntree->runtime->geometry_nodes_lazy_function_graph_info_mutex.tag_dirty();
+        ntree.runtime->geometry_nodes_lazy_function_graph_info_mutex.tag_dirty();
       }
 
-      ID *owner_id = BKE_id_owner_get(&ntree->id);
-      ID &owner_or_self_id = owner_id ? *owner_id : ntree->id;
+      ID *owner_id = BKE_id_owner_get(&ntree.id);
+      ID &owner_or_self_id = owner_id ? *owner_id : ntree.id;
       if (params_.tree_changed_fn) {
-        params_.tree_changed_fn(*ntree, owner_or_self_id);
+        params_.tree_changed_fn(ntree, owner_or_self_id);
       }
       if (params_.tree_output_changed_fn && result.output_changed) {
-        params_.tree_output_changed_fn(*ntree, owner_or_self_id);
+        params_.tree_output_changed_fn(ntree, owner_or_self_id);
       }
     }
 
@@ -712,7 +712,7 @@ class NodeTreeMainUpdater {
     }
 
     if (ntree.type == NTREE_TEXTURE) {
-      ntreeTexCheckCyclics(&ntree);
+      ntreeTexCheckCyclics(ntree);
     }
 
     if (ntree.tree_interface.requires_dependent_tree_updates()) {
@@ -749,7 +749,7 @@ class NodeTreeMainUpdater {
     return result;
   }
 
-  void update_socket_link_and_use(bNodeTree &tree)
+  void update_socket_link_and_use(bNodeTree &tree) const
   {
     tree.ensure_topology_cache();
     for (bNodeSocket *socket : tree.all_input_sockets()) {
@@ -764,7 +764,7 @@ class NodeTreeMainUpdater {
     this->update_socket_used_tags(tree);
   }
 
-  void update_socket_used_tags(bNodeTree &tree)
+  void update_socket_used_tags(bNodeTree &tree) const
   {
     tree.ensure_topology_cache();
     for (bNodeSocket *socket : tree.all_sockets()) {
@@ -808,7 +808,7 @@ class NodeTreeMainUpdater {
     }
   }
 
-  bool should_update_individual_node(const bNodeTree &ntree, const bNode &node)
+  bool should_update_individual_node(const bNodeTree &ntree, const bNode &node) const
   {
     if (ntree.runtime->changed_flag & NTREE_CHANGED_ANY) {
       return true;
@@ -837,7 +837,8 @@ class NodeTreeMainUpdater {
     return false;
   }
 
-  void remove_unused_geometry_nodes_viewer_sockets(bNodeTree &ntree, bNode &viewer_node)
+  void remove_unused_geometry_nodes_viewer_sockets(const bNodeTree &ntree,
+                                                   bNode &viewer_node) const
   {
     ntree.ensure_topology_cache();
     Vector<int> item_indices_to_remove;
@@ -866,7 +867,7 @@ class NodeTreeMainUpdater {
     }
   }
 
-  void update_internal_links(bNodeTree &ntree)
+  void update_internal_links(bNodeTree &ntree) const
   {
     bke::node_tree_runtime::AllowUsingOutdatedInfo allow_outdated_info{ntree};
     ntree.ensure_topology_cache();
@@ -885,7 +886,8 @@ class NodeTreeMainUpdater {
         {
           continue;
         }
-        const bNodeSocket *input_socket = this->find_internally_linked_input(ntree, output_socket);
+        const bNodeSocket *input_socket = this->find_internally_linked_input(ntree,
+                                                                             *output_socket);
         if (input_socket == nullptr) {
           continue;
         }
@@ -916,11 +918,11 @@ class NodeTreeMainUpdater {
   }
 
   const bNodeSocket *find_internally_linked_input(const bNodeTree &ntree,
-                                                  const bNodeSocket *output_socket)
+                                                  const bNodeSocket &output_socket) const
   {
-    const bNode &node = output_socket->owner_node();
+    const bNode &node = output_socket.owner_node();
     if (node.typeinfo->internally_linked_input) {
-      return node.typeinfo->internally_linked_input(ntree, node, *output_socket);
+      return node.typeinfo->internally_linked_input(ntree, node, output_socket);
     }
 
     const bNodeSocket *selected_socket = nullptr;
@@ -935,7 +937,7 @@ class NodeTreeMainUpdater {
         continue;
       }
       const int priority = get_internal_link_type_priority(input_socket->typeinfo,
-                                                           output_socket->typeinfo);
+                                                           *output_socket.typeinfo);
       if (priority < 0) {
         continue;
       }
@@ -953,14 +955,14 @@ class NodeTreeMainUpdater {
 
   void update_internal_links_in_node(bNodeTree &ntree,
                                      bNode &node,
-                                     Span<bNodeInternalLink> internal_links)
+                                     Span<bNodeInternalLink> internal_links) const
   {
     node.runtime->internal_links.clear();
     node.runtime->internal_links.extend(internal_links);
-    BKE_ntree_update_tag_node_internal_link(&ntree, &node);
+    BKE_ntree_update_tag_node_internal_link(ntree, node);
   }
 
-  void update_generic_callback(bNodeTree &ntree)
+  void update_generic_callback(bNodeTree &ntree) const
   {
     if (ntree.typeinfo->update == nullptr) {
       return;
@@ -968,7 +970,7 @@ class NodeTreeMainUpdater {
     ntree.typeinfo->update(&ntree);
   }
 
-  void make_node_previews_dirty(bNodeTree &ntree)
+  void make_node_previews_dirty(bNodeTree &ntree) const
   {
     ntree.runtime->previews_refresh_state++;
     for (bNode *node : ntree.all_nodes()) {
@@ -981,7 +983,7 @@ class NodeTreeMainUpdater {
     }
   }
 
-  void propagate_runtime_flags(const bNodeTree &ntree)
+  void propagate_runtime_flags(const bNodeTree &ntree) const
   {
     ntree.ensure_topology_cache();
 
@@ -998,8 +1000,8 @@ class NodeTreeMainUpdater {
       /* Check if the tree itself has an animated image. */
       for (const UString idname : {"ShaderNodeTexImage"_ustr, "ShaderNodeTexEnvironment"_ustr}) {
         for (const bNode *node : ntree.nodes_by_type(idname)) {
-          Image *image = reinterpret_cast<Image *>(node->id);
-          if (image != nullptr && BKE_image_is_animated(image)) {
+          const Image *image = reinterpret_cast<Image *>(node->id);
+          if (image != nullptr && BKE_image_is_animated(*image)) {
             ntree.runtime->runtime_flag |= NTREE_RUNTIME_FLAG_HAS_IMAGE_ANIMATION;
             break;
           }
@@ -1026,7 +1028,7 @@ class NodeTreeMainUpdater {
     }
   }
 
-  void update_from_field_inference(bNodeTree &ntree)
+  void update_from_field_inference(bNodeTree &ntree) const
   {
     /* Automatically tag a bake item as attribute when the input is a field. The flag should not be
      * removed automatically even when the field input is disconnected because the baked data may
@@ -1072,7 +1074,7 @@ class NodeTreeMainUpdater {
     return SOCK_DISPLAY_SHAPE_CIRCLE;
   }
 
-  void update_socket_shapes(bNodeTree &ntree)
+  void update_socket_shapes(bNodeTree &ntree) const
   {
     ntree.ensure_topology_cache();
     for (bNode *node : ntree.all_nodes()) {
@@ -1198,7 +1200,7 @@ class NodeTreeMainUpdater {
     }
   }
 
-  bool propagate_enum_definitions(bNodeTree &ntree)
+  bool propagate_enum_definitions(bNodeTree &ntree) const
   {
     ntree.ensure_interface_cache();
 
@@ -1214,12 +1216,12 @@ class NodeTreeMainUpdater {
         /* Generate new enum items when the node has changed, otherwise keep existing items. */
         if (node_updated) {
           const NodeMenuSwitch &storage = *static_cast<NodeMenuSwitch *>(node->storage);
-          const RuntimeNodeEnumItems *enum_items = this->create_runtime_enum_items(
+          const RuntimeNodeEnumItems &enum_items = this->create_runtime_enum_items(
               storage.enum_definition);
 
-          this->set_enum_ptr(*enum_input.default_value_typed<bNodeSocketValueMenu>(), enum_items);
+          this->set_enum_ptr(*enum_input.default_value_typed<bNodeSocketValueMenu>(), &enum_items);
           /* Remove initial user. */
-          enum_items->remove_user_and_delete_if_last();
+          enum_items.remove_user_and_delete_if_last();
         }
         locally_defined_enums.append(&enum_input);
       }
@@ -1276,12 +1278,12 @@ class NodeTreeMainUpdater {
         if (node->id == nullptr) {
           continue;
         }
-        const bNodeTree *group_tree = reinterpret_cast<bNodeTree *>(node->id);
-        group_tree->ensure_interface_cache();
+        const bNodeTree &group_tree = *reinterpret_cast<bNodeTree *>(node->id);
+        group_tree.ensure_interface_cache();
 
-        for (const int socket_i : group_tree->interface_inputs().index_range()) {
+        for (const int socket_i : group_tree.interface_inputs().index_range()) {
           bNodeSocket &input = *node->input_sockets()[socket_i];
-          const bNodeTreeInterfaceSocket &iosocket = *group_tree->interface_inputs()[socket_i];
+          const bNodeTreeInterfaceSocket &iosocket = *group_tree.interface_inputs()[socket_i];
           BLI_assert(STREQ(input.identifier, iosocket.identifier));
           if (input.is_available() && input.type == SOCK_MENU) {
             BLI_assert(STREQ(iosocket.socket_type, "NodeSocketMenu"));
@@ -1308,13 +1310,13 @@ class NodeTreeMainUpdater {
         /* Inputs Geometry, Selection and outputs Index, Element are ignored. */
         const IndexRange sockets = node->input_sockets().index_range().drop_front(2);
         for (const int socket_i : sockets) {
-          bNodeSocket *input = node->input_sockets()[socket_i];
-          bNodeSocket *output = node->output_sockets()[socket_i];
-          if (input->is_available() && input->type == SOCK_MENU && output->is_available() &&
+          bNodeSocket &input = *node->input_sockets()[socket_i];
+          const bNodeSocket *output = node->output_sockets()[socket_i];
+          if (input.is_available() && input.type == SOCK_MENU && output->is_available() &&
               output->type == SOCK_MENU)
           {
             this->update_socket_enum_definition(
-                *input->default_value_typed<bNodeSocketValueMenu>(),
+                *input.default_value_typed<bNodeSocketValueMenu>(),
                 *output->default_value_typed<bNodeSocketValueMenu>());
           }
         }
@@ -1348,7 +1350,7 @@ class NodeTreeMainUpdater {
       }
       const RuntimeNodeEnumItems *found_enum_items = nullptr;
       bool found_conflict = false;
-      for (bNode *input_node : group_input_nodes) {
+      for (const bNode *input_node : group_input_nodes) {
         const bNodeSocket &socket = input_node->output_socket(interface_input_i);
         const auto &socket_value = *socket.default_value_typed<bNodeSocketValueMenu>();
         if (socket_value.has_conflict()) {
@@ -1435,13 +1437,13 @@ class NodeTreeMainUpdater {
    * Make a runtime copy of the DNA enum items.
    * The runtime items list is shared by sockets.
    */
-  const RuntimeNodeEnumItems *create_runtime_enum_items(const NodeEnumDefinition &enum_def)
+  const RuntimeNodeEnumItems &create_runtime_enum_items(const NodeEnumDefinition &enum_def) const
   {
-    RuntimeNodeEnumItems *enum_items = new RuntimeNodeEnumItems();
-    enum_items->items.reinitialize(enum_def.items_num);
+    RuntimeNodeEnumItems &enum_items = *new RuntimeNodeEnumItems();
+    enum_items.items.reinitialize(enum_def.items_num);
     for (const int i : enum_def.items().index_range()) {
       const NodeEnumItem &src = enum_def.items()[i];
-      RuntimeNodeEnumItem &dst = enum_items->items[i];
+      RuntimeNodeEnumItem &dst = enum_items.items[i];
 
       dst.identifier = src.identifier;
       dst.name = src.name ? src.name : "";
@@ -1450,7 +1452,7 @@ class NodeTreeMainUpdater {
     return enum_items;
   }
 
-  void clear_enum_reference(bNodeSocket &socket)
+  void clear_enum_reference(bNodeSocket &socket) const
   {
     BLI_assert(socket.is_available() && socket.type == SOCK_MENU);
     bNodeSocketValueMenu &default_value = *socket.default_value_typed<bNodeSocketValueMenu>();
@@ -1458,7 +1460,8 @@ class NodeTreeMainUpdater {
     default_value.runtime_flag &= ~NODE_MENU_ITEMS_CONFLICT;
   }
 
-  void update_socket_enum_definition(bNodeSocketValueMenu &dst, const bNodeSocketValueMenu &src)
+  void update_socket_enum_definition(bNodeSocketValueMenu &dst,
+                                     const bNodeSocketValueMenu &src) const
   {
     if (dst.has_conflict()) {
       /* Target enum already has a conflict. */
@@ -1482,7 +1485,7 @@ class NodeTreeMainUpdater {
     }
   }
 
-  void reset_enum_ptr(bNodeSocketValueMenu &dst)
+  void reset_enum_ptr(bNodeSocketValueMenu &dst) const
   {
     if (dst.enum_items) {
       dst.enum_items->remove_user_and_delete_if_last();
@@ -1490,7 +1493,7 @@ class NodeTreeMainUpdater {
     }
   }
 
-  void set_enum_ptr(bNodeSocketValueMenu &dst, const RuntimeNodeEnumItems *enum_items)
+  void set_enum_ptr(bNodeSocketValueMenu &dst, const RuntimeNodeEnumItems *enum_items) const
   {
     if (dst.enum_items) {
       dst.enum_items->remove_user_and_delete_if_last();
@@ -1570,16 +1573,16 @@ class NodeTreeMainUpdater {
       case SH_NODE_ATTRIBUTE:
         return static_cast<const NodeShaderAttribute *>(node.storage)->type == SHD_ATTRIBUTE_LIGHT;
       case SH_NODE_VECT_TRANSFORM: {
-        const NodeShaderVectTransform *nodeprop = static_cast<const NodeShaderVectTransform *>(
+        const NodeShaderVectTransform &nodeprop = *static_cast<const NodeShaderVectTransform *>(
             node.storage);
-        return ELEM(SHD_VECT_TRANSFORM_SPACE_LIGHT, nodeprop->convert_from, nodeprop->convert_to);
+        return ELEM(SHD_VECT_TRANSFORM_SPACE_LIGHT, nodeprop.convert_from, nodeprop.convert_to);
       }
       default:
         return false;
     }
   }
 
-  static const char *shader_tree_link_error(bNodeLink &link,
+  static const char *shader_tree_link_error(const bNodeLink &link,
                                             const Span<ShaderNodeAncestorFlags> input_ancestors)
   {
     const bNode &from_node = *link.fromnode;
@@ -1611,7 +1614,7 @@ class NodeTreeMainUpdater {
     return nullptr;
   }
 
-  void update_link_validation(bNodeTree &ntree)
+  void update_link_validation(bNodeTree &ntree) const
   {
     const bNodeTreeZones *fallback_zones = nullptr;
     if (ELEM(ntree.type, NTREE_GEOMETRY, NTREE_SHADER, NTREE_COMPOSIT) && !ntree.zones() &&
@@ -1636,11 +1639,11 @@ class NodeTreeMainUpdater {
         continue;
       }
       if (link.fromsock->type == SOCK_MENU && link.tosock->type == SOCK_MENU) {
-        const bNodeSocketValueMenu *from_value =
-            link.fromsock->default_value_typed<bNodeSocketValueMenu>();
+        const bNodeSocketValueMenu &from_value =
+            *link.fromsock->default_value_typed<bNodeSocketValueMenu>();
         const bNodeSocketValueMenu *to_value =
             link.tosock->default_value_typed<bNodeSocketValueMenu>();
-        if (from_value->has_conflict() || to_value->has_conflict()) {
+        if (from_value.has_conflict() || to_value->has_conflict()) {
           link.flag &= ~NODE_LINK_VALID;
           ntree.runtime->link_errors.add(
               NodeLinkKey{link},
@@ -1702,7 +1705,7 @@ class NodeTreeMainUpdater {
     }
   }
 
-  const char *get_structure_type_link_error(const bNodeLink &link)
+  const char *get_structure_type_link_error(const bNodeLink &link) const
   {
     const nodes::StructureType from_inferred_type =
         link.fromsock->runtime->inferred_structure_type;
@@ -1757,7 +1760,7 @@ class NodeTreeMainUpdater {
     return nullptr;
   }
 
-  bool check_if_output_changed(const bNodeTree &tree)
+  bool check_if_output_changed(const bNodeTree &tree) const
   {
     tree.ensure_topology_cache();
 
@@ -1779,8 +1782,8 @@ class NodeTreeMainUpdater {
        * copy-on-evaluation tag for the node tree (which happens when changing node properties). It
        * does work in a few situations like adding reroutes and duplicating nodes though. */
       for (const FCurve &fcurve : adt->drivers) {
-        const ChannelDriver *driver = fcurve.driver;
-        const StringRef expression = driver->expression;
+        const ChannelDriver &driver = *fcurve.driver;
+        const StringRef expression = driver.expression;
         if (expression.startswith("frame")) {
           const StringRef remaining_expression = expression.drop_known_prefix("frame");
           if (remaining_expression.find_first_not_of(" */+-0123456789.") == StringRef::not_found) {
@@ -1817,7 +1820,7 @@ class NodeTreeMainUpdater {
     return true;
   }
 
-  Vector<const bNodeSocket *> find_output_sockets(const bNodeTree &tree)
+  Vector<const bNodeSocket *> find_output_sockets(const bNodeTree &tree) const
   {
     Vector<const bNodeSocket *> sockets;
     for (const bNode *node : tree.all_nodes()) {
@@ -1864,7 +1867,7 @@ class NodeTreeMainUpdater {
    * changes. Adding reroutes does not have an effect on the hash.
    */
   uint32_t get_combined_socket_topology_hash(const bNodeTree &tree,
-                                             Span<const bNodeSocket *> sockets)
+                                             Span<const bNodeSocket *> sockets) const
   {
     if (tree.has_available_link_cycle()) {
       /* Return dummy value when the link has any cycles. The algorithm below could be improved
@@ -1880,7 +1883,7 @@ class NodeTreeMainUpdater {
   }
 
   Array<uint32_t> get_socket_topology_hashes(const bNodeTree &tree,
-                                             const Span<const bNodeSocket *> sockets)
+                                             const Span<const bNodeSocket *> sockets) const
   {
     BLI_assert(!tree.has_available_link_cycle());
     Array<std::optional<uint32_t>> hash_by_socket_id(tree.all_sockets().size());
@@ -2017,7 +2020,7 @@ class NodeTreeMainUpdater {
    * checking the #changed_flag on connected sockets and nodes.
    */
   bool check_if_socket_outputs_changed_based_on_flags(const bNodeTree &tree,
-                                                      Span<const bNodeSocket *> sockets)
+                                                      Span<const bNodeSocket *> sockets) const
   {
     /* Avoid visiting the same socket twice when multiple links point to the same socket. */
     Array<bool> pushed_by_socket_id(tree.all_sockets().size(), false);
@@ -2116,7 +2119,7 @@ class NodeTreeMainUpdater {
    * Make sure that the #bNodeTree::nested_node_refs is up to date. It's supposed to contain a
    * reference to all (nested) simulation zones.
    */
-  bool update_nested_node_refs(bNodeTree &ntree)
+  bool update_nested_node_refs(bNodeTree &ntree) const
   {
     ntree.ensure_topology_cache();
 
@@ -2211,7 +2214,7 @@ class NodeTreeMainUpdater {
   }
 
   bool nested_node_refs_changed(const bNodeTree &ntree,
-                                const Map<int32_t, bNestedNodePath> &new_path_by_id)
+                                const Map<int32_t, bNestedNodePath> &new_path_by_id) const
   {
     if (ntree.nested_node_refs_num != new_path_by_id.size()) {
       return true;
@@ -2224,7 +2227,7 @@ class NodeTreeMainUpdater {
     return false;
   }
 
-  void reset_changed_flags(bNodeTree &ntree)
+  void reset_changed_flags(bNodeTree &ntree) const
   {
     ntree.runtime->changed_flag = NTREE_CHANGED_NOTHING;
     for (bNode *node : ntree.all_nodes()) {
@@ -2244,7 +2247,7 @@ class NodeTreeMainUpdater {
   /**
    * Update the panel toggle sockets to use the same name as the panel.
    */
-  bool update_panel_toggle_names(bNodeTree &ntree)
+  bool update_panel_toggle_names(bNodeTree &ntree) const
   {
     bool changed = false;
     ntree.ensure_interface_cache();
@@ -2252,11 +2255,11 @@ class NodeTreeMainUpdater {
       if (item->item_type != NodeTreeInterfaceItemType::Panel) {
         continue;
       }
-      bNodeTreeInterfacePanel *panel = reinterpret_cast<bNodeTreeInterfacePanel *>(item);
-      if (bNodeTreeInterfaceSocket *toggle_socket = panel->header_toggle_socket()) {
-        if (!STREQ(panel->name_, toggle_socket->name_)) {
+      bNodeTreeInterfacePanel &panel = *reinterpret_cast<bNodeTreeInterfacePanel *>(item);
+      if (bNodeTreeInterfaceSocket *toggle_socket = panel.header_toggle_socket()) {
+        if (!STREQ(panel.name_, toggle_socket->name_)) {
           MEM_SAFE_DELETE(toggle_socket->name_);
-          toggle_socket->name_ = BLI_strdup_null(panel->name_);
+          toggle_socket->name_ = BLI_strdup_null(panel.name_);
           changed = true;
         }
       }
@@ -2267,115 +2270,115 @@ class NodeTreeMainUpdater {
 
 }  // namespace bke
 
-void BKE_ntree_update_tag_all(bNodeTree *ntree)
+void BKE_ntree_update_tag_all(bNodeTree &ntree)
 {
   add_tree_tag(ntree, NTREE_CHANGED_ANY);
 }
 
-void BKE_ntree_update_tag_node_property(bNodeTree *ntree, bNode *node)
+void BKE_ntree_update_tag_node_property(bNodeTree &ntree, bNode &node)
 {
   add_node_tag(ntree, node, NTREE_CHANGED_NODE_PROPERTY);
 }
 
-void BKE_ntree_update_tag_node_new(bNodeTree *ntree, bNode *node)
+void BKE_ntree_update_tag_node_new(bNodeTree &ntree, bNode &node)
 {
   add_node_tag(ntree, node, NTREE_CHANGED_NODE_PROPERTY);
 }
 
-void BKE_ntree_update_tag_node_type(bNodeTree *ntree, bNode *node)
+void BKE_ntree_update_tag_node_type(bNodeTree &ntree, bNode &node)
 {
   add_node_tag(ntree, node, NTREE_CHANGED_NODE_PROPERTY);
 }
 
-void BKE_ntree_update_tag_socket_property(bNodeTree *ntree, bNodeSocket *socket)
+void BKE_ntree_update_tag_socket_property(bNodeTree &ntree, bNodeSocket &socket)
 {
   add_socket_tag(ntree, socket, NTREE_CHANGED_SOCKET_PROPERTY);
 }
 
-void BKE_ntree_update_tag_socket_new(bNodeTree *ntree, bNodeSocket *socket)
+void BKE_ntree_update_tag_socket_new(bNodeTree &ntree, bNodeSocket &socket)
 {
   add_socket_tag(ntree, socket, NTREE_CHANGED_SOCKET_PROPERTY);
 }
 
-void BKE_ntree_update_tag_socket_removed(bNodeTree *ntree)
+void BKE_ntree_update_tag_socket_removed(bNodeTree &ntree)
 {
   add_tree_tag(ntree, NTREE_CHANGED_REMOVED_SOCKET);
 }
 
-void BKE_ntree_update_tag_socket_type(bNodeTree *ntree, bNodeSocket *socket)
+void BKE_ntree_update_tag_socket_type(bNodeTree &ntree, bNodeSocket &socket)
 {
   add_socket_tag(ntree, socket, NTREE_CHANGED_SOCKET_PROPERTY);
 }
 
-void BKE_ntree_update_tag_socket_availability(bNodeTree *ntree, bNodeSocket *socket)
+void BKE_ntree_update_tag_socket_availability(bNodeTree &ntree, bNodeSocket &socket)
 {
   add_socket_tag(ntree, socket, NTREE_CHANGED_SOCKET_PROPERTY);
 }
 
-void BKE_ntree_update_tag_node_removed(bNodeTree *ntree)
+void BKE_ntree_update_tag_node_removed(bNodeTree &ntree)
 {
   add_tree_tag(ntree, NTREE_CHANGED_REMOVED_NODE);
 }
 
-void BKE_ntree_update_tag_node_mute(bNodeTree *ntree, bNode *node)
+void BKE_ntree_update_tag_node_mute(bNodeTree &ntree, bNode &node)
 {
   add_node_tag(ntree, node, NTREE_CHANGED_NODE_PROPERTY);
 }
 
-void BKE_ntree_update_tag_node_internal_link(bNodeTree *ntree, bNode *node)
+void BKE_ntree_update_tag_node_internal_link(bNodeTree &ntree, bNode &node)
 {
   add_node_tag(ntree, node, NTREE_CHANGED_INTERNAL_LINK);
 }
 
-void BKE_ntree_update_tag_link_changed(bNodeTree *ntree)
+void BKE_ntree_update_tag_link_changed(bNodeTree &ntree)
 {
   add_tree_tag(ntree, NTREE_CHANGED_LINK);
 }
 
-void BKE_ntree_update_tag_link_removed(bNodeTree *ntree)
+void BKE_ntree_update_tag_link_removed(bNodeTree &ntree)
 {
   add_tree_tag(ntree, NTREE_CHANGED_LINK);
 }
 
-void BKE_ntree_update_tag_link_added(bNodeTree *ntree, bNodeLink * /*link*/)
+void BKE_ntree_update_tag_link_added(bNodeTree &ntree, const bNodeLink & /*link*/)
 {
   add_tree_tag(ntree, NTREE_CHANGED_LINK);
 }
 
-void BKE_ntree_update_tag_link_mute(bNodeTree *ntree, bNodeLink * /*link*/)
+void BKE_ntree_update_tag_link_mute(bNodeTree &ntree, const bNodeLink & /*link*/)
 {
   add_tree_tag(ntree, NTREE_CHANGED_LINK);
 }
 
-void BKE_ntree_update_tag_active_output_changed(bNodeTree *ntree)
+void BKE_ntree_update_tag_active_output_changed(bNodeTree &ntree)
 {
   add_tree_tag(ntree, NTREE_CHANGED_ANY);
 }
 
-void BKE_ntree_update_tag_missing_runtime_data(bNodeTree *ntree)
+void BKE_ntree_update_tag_missing_runtime_data(bNodeTree &ntree)
 {
   add_tree_tag(ntree, NTREE_CHANGED_ALL);
 }
 
-void BKE_ntree_update_tag_parent_change(bNodeTree *ntree, bNode *node)
+void BKE_ntree_update_tag_parent_change(bNodeTree &ntree, bNode &node)
 {
   add_node_tag(ntree, node, NTREE_CHANGED_PARENT);
 }
 
-void BKE_ntree_update_tag_id_changed(Main *bmain, ID *id)
+void BKE_ntree_update_tag_id_changed(Main &bmain, const ID *id)
 {
   FOREACH_NODETREE_BEGIN (bmain, ntree, ntree_id) {
     for (bNode *node : ntree->all_nodes()) {
       if (node->id == id) {
         node->runtime->update |= NODE_UPDATE_ID;
-        add_node_tag(ntree, node, NTREE_CHANGED_NODE_PROPERTY);
+        add_node_tag(*ntree, *node, NTREE_CHANGED_NODE_PROPERTY);
       }
     }
   }
   FOREACH_NODETREE_END;
 }
 
-void BKE_ntree_update_tag_image_user_changed(bNodeTree *ntree, ImageUser * /*iuser*/)
+void BKE_ntree_update_tag_image_user_changed(bNodeTree &ntree, const ImageUser * /*iuser*/)
 {
   /* Would have to search for the node that uses the image user for a more detailed tag. */
   add_tree_tag(ntree, NTREE_CHANGED_ANY);

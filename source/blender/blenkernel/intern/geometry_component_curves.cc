@@ -23,8 +23,8 @@ namespace blender::bke {
 
 CurveComponent::CurveComponent() : GeometryComponent(Type::Curve) {}
 
-CurveComponent::CurveComponent(Curves *curve, GeometryOwnershipType ownership)
-    : GeometryComponent(Type::Curve), curves_(curve), ownership_(ownership)
+CurveComponent::CurveComponent(Curves &curve, GeometryOwnershipType ownership)
+    : GeometryComponent(Type::Curve), curves_(&curve), ownership_(ownership)
 {
 }
 
@@ -35,12 +35,12 @@ CurveComponent::~CurveComponent()
 
 GeometryComponentPtr CurveComponent::copy() const
 {
-  CurveComponent *new_component = new CurveComponent();
+  CurveComponent &new_component = *new CurveComponent();
   if (curves_ != nullptr) {
-    new_component->curves_ = BKE_curves_copy_for_eval(curves_);
-    new_component->ownership_ = GeometryOwnershipType::Owned;
+    new_component.curves_ = BKE_curves_copy_for_eval(*curves_);
+    new_component.ownership_ = GeometryOwnershipType::Owned;
   }
-  return GeometryComponentPtr(new_component);
+  return GeometryComponentPtr(&new_component);
 }
 
 void CurveComponent::clear()
@@ -66,11 +66,11 @@ bool CurveComponent::has_curves() const
   return curves_ != nullptr;
 }
 
-void CurveComponent::replace(Curves *curves, GeometryOwnershipType ownership)
+void CurveComponent::replace(Curves &curves, GeometryOwnershipType ownership)
 {
   BLI_assert(this->is_mutable());
   this->clear();
-  curves_ = curves;
+  curves_ = &curves;
   ownership_ = ownership;
 }
 
@@ -91,7 +91,7 @@ Curves *CurveComponent::get_for_write()
 {
   BLI_assert(this->is_mutable());
   if (ownership_ == GeometryOwnershipType::ReadOnly) {
-    curves_ = BKE_curves_copy_for_eval(curves_);
+    curves_ = BKE_curves_copy_for_eval(*curves_);
     ownership_ = GeometryOwnershipType::Owned;
   }
   return curves_;
@@ -112,7 +112,7 @@ void CurveComponent::ensure_owns_direct_data()
   BLI_assert(this->is_mutable());
   if (ownership_ != GeometryOwnershipType::Owned) {
     if (curves_) {
-      curves_ = BKE_curves_copy_for_eval(curves_);
+      curves_ = BKE_curves_copy_for_eval(*curves_);
     }
     ownership_ = GeometryOwnershipType::Owned;
   }
@@ -314,7 +314,7 @@ std::optional<AttributeAccessor> CurveComponent::attributes() const
 
 std::optional<MutableAttributeAccessor> CurveComponent::attributes_for_write()
 {
-  Curves *curves = this->get_for_write();
+  const Curves *curves = this->get_for_write();
   return MutableAttributeAccessor(curves ? &curves->geometry : nullptr,
                                   curves::get_attribute_accessor_functions());
 }

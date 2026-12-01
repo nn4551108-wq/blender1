@@ -93,7 +93,7 @@ oidn::DeviceRef create_oidn_device(const Context &context)
   return oidn::newDevice(oidn::DeviceType::Default);
 }
 
-oidn::BufferRef create_oidn_buffer(const oidn::DeviceRef &device, Result &image)
+oidn::BufferRef create_oidn_buffer(const oidn::DeviceRef &device, const Result &image)
 {
   /* The device can access host-side data, so create a shared buffer that wraps the data. */
   const bool can_access_host_memory = device.get<bool>("systemMemorySupported");

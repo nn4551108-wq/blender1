@@ -58,7 +58,7 @@ void BM_face_hide_set(BMFace *f, bool hide);
  * \note use BM_elem_flag_test(ele, BM_ELEM_SELECT) to test selection
  * \note by design, this will not touch the editselection history stuff
  */
-void BM_elem_select_set(BMesh *bm, BMElem *ele, bool select);
+void BM_elem_select_set(BMesh *bm, BMElem &ele, bool select);
 
 void BM_mesh_elem_hflag_enable_test(
     BMesh *bm, char htype, char hflag, bool respecthide, bool overwrite, char hflag_test);
@@ -95,12 +95,12 @@ void BM_face_select_set(BMesh *bm, BMFace *f, bool select);
 /* Lower level functions which don't do flushing. */
 
 void BM_edge_select_set_noflush(BMesh *bm, BMEdge *e, bool select);
-void BM_face_select_set_noflush(BMesh *bm, BMFace *f, bool select);
+void BM_face_select_set_noflush(BMesh &bm, BMFace *f, bool select);
 
 /**
  * Return true when there are a mix of selected/unselected elements.
  */
-bool BM_mesh_select_is_mixed(const BMesh *bm);
+bool BM_mesh_select_is_mixed(const BMesh &bm);
 
 /**
  * \brief Select Mode Clean
@@ -110,8 +110,8 @@ bool BM_mesh_select_is_mixed(const BMesh *bm);
  *
  * \note this could be made a part of #BM_mesh_select_mode_flush_ex
  */
-void BM_mesh_select_mode_clean_ex(BMesh *bm, short selectmode);
-void BM_mesh_select_mode_clean(BMesh *bm);
+void BM_mesh_select_mode_clean_ex(BMesh &bm, short selectmode);
+void BM_mesh_select_mode_clean(BMesh &bm);
 
 /**
  * Select Mode Set
@@ -119,7 +119,7 @@ void BM_mesh_select_mode_clean(BMesh *bm);
  * Sets the selection mode for the bmesh,
  * updating the selection state.
  */
-void BM_mesh_select_mode_set(BMesh *bm, int selectmode);
+void BM_mesh_select_mode_set(BMesh &bm, int selectmode);
 /**
  * \brief Select Mode Flush
  *
@@ -130,8 +130,8 @@ void BM_mesh_select_mode_set(BMesh *bm, int selectmode);
  * \note Flushing down can be enabled for edge/face modes
  * by enabling #BMSelectFlushFlag:Down for `flag`.
  */
-void BM_mesh_select_mode_flush_ex(BMesh *bm, short selectmode, BMSelectFlushFlag flag);
-void BM_mesh_select_mode_flush(BMesh *bm);
+void BM_mesh_select_mode_flush_ex(BMesh &bm, short selectmode, BMSelectFlushFlag flag);
+void BM_mesh_select_mode_flush(BMesh &bm);
 
 /**
  * Mode independent selection/de-selection flush from vertices.
@@ -139,22 +139,22 @@ void BM_mesh_select_mode_flush(BMesh *bm);
  * \param select: When true, flush the selection state to de-selected elements,
  * otherwise perform the opposite, flushing de-selection.
  */
-void BM_mesh_select_flush_from_verts(BMesh *bm, bool select);
+void BM_mesh_select_flush_from_verts(BMesh &bm, bool select);
 
 int BM_mesh_elem_hflag_count_enabled(BMesh *bm, char htype, char hflag, bool respecthide);
 int BM_mesh_elem_hflag_count_disabled(BMesh *bm, char htype, char hflag, bool respecthide);
 
 /* Edit selection stuff. */
 
-void BM_mesh_active_face_set(BMesh *bm, BMFace *f);
-int BM_mesh_active_face_index_get(BMesh *bm, bool is_sloppy, bool is_selected);
-int BM_mesh_active_edge_index_get(BMesh *bm);
-int BM_mesh_active_vert_index_get(BMesh *bm);
+void BM_mesh_active_face_set(BMesh &bm, BMFace *f);
+int BM_mesh_active_face_index_get(BMesh &bm, bool is_sloppy, bool is_selected);
+int BM_mesh_active_edge_index_get(BMesh &bm);
+int BM_mesh_active_vert_index_get(BMesh &bm);
 
-BMFace *BM_mesh_active_face_get(BMesh *bm, bool is_sloppy, bool is_selected);
-BMEdge *BM_mesh_active_edge_get(BMesh *bm);
-BMVert *BM_mesh_active_vert_get(BMesh *bm);
-BMElem *BM_mesh_active_elem_get(BMesh *bm);
+BMFace *BM_mesh_active_face_get(BMesh &bm, bool is_sloppy, bool is_selected);
+BMEdge *BM_mesh_active_edge_get(BMesh &bm);
+BMVert *BM_mesh_active_vert_get(BMesh &bm);
+BMElem *BM_mesh_active_elem_get(BMesh &bm);
 
 /**
  * Generic way to get data from an #BMEditSelection type
@@ -165,14 +165,14 @@ BMElem *BM_mesh_active_elem_get(BMesh *bm);
  * - #BM_editselection_normal
  * - #BM_editselection_plane
  */
-void BM_editselection_center(BMEditSelection *ese, float r_center[3]);
-void BM_editselection_normal(BMEditSelection *ese, float r_normal[3]);
+void BM_editselection_center(BMEditSelection &ese, float r_center[3]);
+void BM_editselection_normal(BMEditSelection &ese, float r_normal[3]);
 /**
  * Calculate a plane that is right angles to the edge/vert/faces normal
  * also make the plane run along an axis that is related to the geometry,
  * because this is used for the gizmos Y axis.
  */
-void BM_editselection_plane(BMEditSelection *ese, float r_plane[3]);
+void BM_editselection_plane(BMEditSelection &ese, float r_plane[3]);
 
 #define BM_select_history_check(bm, ele) _bm_select_history_check(bm, &(ele)->head)
 #define BM_select_history_remove(bm, ele) _bm_select_history_remove(bm, &(ele)->head)
@@ -186,37 +186,37 @@ void BM_editselection_plane(BMEditSelection *ese, float r_plane[3]);
 #define BM_select_history_store_after(bm, ese, ese_ref) \
   _bm_select_history_store_after(bm, ese_ref, &(ele)->head)
 
-bool _bm_select_history_check(BMesh *bm, const BMHeader *ele);
-bool _bm_select_history_remove(BMesh *bm, BMHeader *ele);
-void _bm_select_history_store_notest(BMesh *bm, BMHeader *ele);
-void _bm_select_history_store(BMesh *bm, BMHeader *ele);
-void _bm_select_history_store_head_notest(BMesh *bm, BMHeader *ele);
-void _bm_select_history_store_head(BMesh *bm, BMHeader *ele);
-void _bm_select_history_store_after(BMesh *bm, BMEditSelection *ese_ref, BMHeader *ele);
-void _bm_select_history_store_after_notest(BMesh *bm, BMEditSelection *ese_ref, BMHeader *ele);
+bool _bm_select_history_check(const BMesh &bm, const BMHeader *ele);
+bool _bm_select_history_remove(BMesh &bm, const BMHeader *ele);
+void _bm_select_history_store_notest(BMesh &bm, BMHeader *ele);
+void _bm_select_history_store(BMesh &bm, BMHeader *ele);
+void _bm_select_history_store_head_notest(BMesh &bm, BMHeader *ele);
+void _bm_select_history_store_head(BMesh &bm, BMHeader *ele);
+void _bm_select_history_store_after(BMesh &bm, BMEditSelection *ese_ref, BMHeader *ele);
+void _bm_select_history_store_after_notest(BMesh &bm, BMEditSelection *ese_ref, BMHeader *ele);
 
-void BM_select_history_validate(BMesh *bm);
-void BM_select_history_clear(BMesh *bm);
+void BM_select_history_validate(BMesh &bm);
+void BM_select_history_clear(BMesh &bm);
 /**
  * Get all element types present in a selection history.
  */
-[[nodiscard]] char BM_select_history_htype_all(const BMesh *bm);
+[[nodiscard]] char BM_select_history_htype_all(const BMesh &bm);
 /**
  * Get the active mesh element (with active-face fallback).
  */
-bool BM_select_history_active_get(BMesh *bm, struct BMEditSelection *ese);
+bool BM_select_history_active_get(BMesh &bm, struct BMEditSelection &ese);
 /**
  * Return a map from #BMVert/#BMEdge/#BMFace -> #BMEditSelection.
  */
-struct GHash *BM_select_history_map_create(BMesh *bm);
+struct GHash *BM_select_history_map_create(BMesh &bm);
 
 /**
  * Map arguments may all be the same pointer.
  */
-void BM_select_history_merge_from_targetmap(BMesh *bm,
-                                            Map<void *, void *> *vert_map,
-                                            Map<void *, void *> *edge_map,
-                                            Map<void *, void *> *face_map,
+void BM_select_history_merge_from_targetmap(BMesh &bm,
+                                            const Map<void *, void *> *vert_map,
+                                            const Map<void *, void *> *edge_map,
+                                            const Map<void *, void *> *face_map,
                                             bool use_chain);
 
 #define BM_SELECT_HISTORY_BACKUP(bm) \

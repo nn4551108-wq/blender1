@@ -19,7 +19,7 @@ using TileNumber = int32_t;
 
 struct ImageTileWrapper {
   ImageTile *image_tile;
-  ImageTileWrapper(ImageTile *image_tile) : image_tile(image_tile) {}
+  ImageTileWrapper(ImageTile &image_tile) : image_tile(&image_tile) {}
 
   TileNumber get_tile_number() const
   {

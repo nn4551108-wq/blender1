@@ -29,29 +29,29 @@ static void node_declare(NodeDeclarationBuilder &b)
 
 static void node_shader_init_tex_environment(bNodeTree * /*ntree*/, bNode *node)
 {
-  NodeTexEnvironment *tex = MEM_new<NodeTexEnvironment>("NodeTexEnvironment");
-  BKE_texture_mapping_default(&tex->base.tex_mapping, TEXMAP_TYPE_POINT);
-  BKE_texture_colormapping_default(&tex->base.color_mapping);
-  tex->projection = SHD_PROJ_EQUIRECTANGULAR;
-  BKE_imageuser_default(&tex->iuser);
+  NodeTexEnvironment &tex = *MEM_new<NodeTexEnvironment>("NodeTexEnvironment");
+  BKE_texture_mapping_default(tex.base.tex_mapping, TEXMAP_TYPE_POINT);
+  BKE_texture_colormapping_default(tex.base.color_mapping);
+  tex.projection = SHD_PROJ_EQUIRECTANGULAR;
+  BKE_imageuser_default(tex.iuser);
 
-  node->storage = tex;
+  node->storage = &tex;
 }
 
-static int node_shader_gpu_tex_environment(GPUMaterial *mat,
-                                           bNode *node,
+static int node_shader_gpu_tex_environment(GPUMaterial &mat,
+                                           bNode &node,
                                            bNodeExecData * /*execdata*/,
                                            GPUNodeStack *in,
                                            GPUNodeStack *out)
 {
-  Image *ima = id_cast<Image *>(node->id);
-  NodeTexEnvironment *tex = static_cast<NodeTexEnvironment *>(node->storage);
+  Image *ima = id_cast<Image *>(node.id);
+  const NodeTexEnvironment *tex = static_cast<NodeTexEnvironment *>(node.storage);
 
   /* We get the image user from the original node, since GPU image keeps
    * a pointer to it and the dependency refreshes the original. */
-  bNode *node_original = node->runtime->original ? node->runtime->original : node;
-  NodeTexImage *tex_original = static_cast<NodeTexImage *>(node_original->storage);
-  ImageUser *iuser = &tex_original->iuser;
+  bNode &node_original = *(node.runtime->original ? node.runtime->original : &node);
+  const NodeTexImage &tex_original = *static_cast<NodeTexImage *>(node_original.storage);
+  const ImageUser *iuser = &tex_original.iuser;
   /* Setting the GPU_SAMPLER_FILTERING_ANISOTROPIC_ENABLE enables anisotropic filtering. The
    * exact number of samples are being determined at bind time by the engine.
    * See #blender::draw::PassBase<T>::material_set */
@@ -67,11 +67,11 @@ static int node_shader_gpu_tex_environment(GPUMaterial *mat,
   GPUNodeLink *outalpha;
 
   if (!ima) {
-    return GPU_stack_link(mat, node, "node_tex_environment_empty", in, out);
+    return GPU_stack_link(mat, &node, "node_tex_environment_empty", in, out);
   }
 
   if (!in[0].link) {
-    GPU_link(mat, "node_tex_coord_position", GPU_shading_data(), &in[0].link);
+    GPU_link(mat, "node_tex_coord_position", &GPU_shading_data(), &in[0].link);
     node_shader_gpu_bump_tex_coord(mat, node, &in[0].link);
   }
 
@@ -117,8 +117,8 @@ static int node_shader_gpu_tex_environment(GPUMaterial *mat,
   GPU_link(mat,
            gpu_fn,
            in[0].link,
-           GPU_image(mat, ima, iuser, sampler),
-           GPU_kernel_globals(),
+           &GPU_image(mat, ima, iuser, sampler),
+           &GPU_kernel_globals(),
            &out[0].link,
            &outalpha);
 
@@ -153,13 +153,13 @@ NODE_SHADER_MATERIALX_BEGIN
     return res;
   }
 
-  NodeTexEnvironment *tex_env = static_cast<NodeTexEnvironment *>(node_->storage);
+  NodeTexEnvironment &tex_env = *static_cast<NodeTexEnvironment *>(node_->storage);
 
   std::string image_path = image->id.name;
   if (graph_.export_params.image_fn) {
     Scene *scene = DEG_get_input_scene(graph_.depsgraph);
     Main *bmain = DEG_get_bmain(graph_.depsgraph);
-    image_path = graph_.export_params.image_fn(bmain, scene, image, &tex_env->iuser);
+    image_path = graph_.export_params.image_fn(bmain, scene, image, &tex_env.iuser);
   }
 
   NodeItem vector = get_input_link("Vector", NodeItem::Type::Vector2);
@@ -169,7 +169,7 @@ NODE_SHADER_MATERIALX_BEGIN
   /* TODO: texture-coordinates should be translated to spherical coordinates. */
 
   std::string filtertype;
-  switch (tex_env->interpolation) {
+  switch (tex_env.interpolation) {
     case SHD_INTERP_LINEAR:
       filtertype = "linear";
       break;
@@ -203,7 +203,7 @@ void register_node_type_sh_tex_environment()
 
   static bke::bNodeType ntype;
 
-  sh_node_type_base(&ntype, "ShaderNodeTexEnvironment"_ustr, SH_NODE_TEX_ENVIRONMENT);
+  sh_node_type_base(ntype, "ShaderNodeTexEnvironment"_ustr, SH_NODE_TEX_ENVIRONMENT);
   ntype.ui_name = "Environment Texture";
   ntype.ui_description =
       "Sample an image file as an environment texture. Typically used to light the scene with the "

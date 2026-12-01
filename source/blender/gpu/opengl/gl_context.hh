@@ -147,8 +147,8 @@ class GLContext : public Context {
 
   static GLStateManager *state_manager_active_get()
   {
-    GLContext *ctx = GLContext::get();
-    return static_cast<GLStateManager *>(ctx->state_manager);
+    GLContext &ctx = *GLContext::get();
+    return static_cast<GLStateManager *>(ctx.state_manager);
   };
 
   /* These need to be called with the context the id was created with. */
@@ -167,7 +167,7 @@ class GLContext : public Context {
   void debug_group_end() override;
   bool debug_capture_begin(const char *title) override;
   void debug_capture_end() override;
-  void *debug_capture_scope_create(const char *name) override;
+  void *debug_capture_scope_create(const char *name) const override;
   bool debug_capture_scope_begin(void *scope) override;
   void debug_capture_scope_end(void *scope) override;
 

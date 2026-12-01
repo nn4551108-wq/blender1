@@ -40,12 +40,12 @@ class Tracks {
   explicit Tracks(const vector<Marker>& markers);
 
   // All getters append to the output argument vector.
-  bool GetMarker(int clip, int frame, int track, Marker* marker) const;
+  bool GetMarker(int clip, int frame, int track, Marker& marker) const;
   void GetMarkersForTrack(int track, vector<Marker>* markers) const;
   void GetMarkersForTrackInClip(int clip,
                                 int track,
-                                vector<Marker>* markers) const;
-  void GetMarkersInFrame(int clip, int frame, vector<Marker>* markers) const;
+                                vector<Marker>& markers) const;
+  void GetMarkersInFrame(int clip, int frame, vector<Marker>& markers) const;
 
   // Get the markers in frame1 and frame2 which have a common track.
   //
@@ -61,7 +61,7 @@ class Tracks {
 
   // Moves the contents of *markers over top of the existing markers. This
   // destroys *markers in the process (but avoids copies).
-  void SetMarkers(vector<Marker>* markers);
+  void SetMarkers(vector<Marker>& markers);
   bool RemoveMarker(int clip, int frame, int track);
   void RemoveMarkersForTrack(int track);
 

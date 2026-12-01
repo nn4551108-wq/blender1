@@ -28,25 +28,25 @@ namespace blender::seq {
 
 static void proxy_freejob(void *pjv)
 {
-  ProxyJob *pj = static_cast<ProxyJob *>(pjv);
+  const ProxyJob *pj = static_cast<ProxyJob *>(pjv);
   MEM_delete(pj);
 }
 
 /* Only this runs inside thread. */
-static void proxy_startjob(void *pjv, wmJobWorkerStatus *worker_status)
+static void proxy_startjob(void *pjv, wmJobWorkerStatus &worker_status)
 {
-  ProxyJob *pj = static_cast<ProxyJob *>(pjv);
-  for (const int i : pj->queue.index_range()) {
-    ProxyBuildContext *context = pj->queue[i];
+  ProxyJob &pj = *static_cast<ProxyJob *>(pjv);
+  for (const int i : pj.queue.index_range()) {
+    ProxyBuildContext &context = *pj.queue[i];
     proxy_build_process(
-        context, &worker_status->stop, &worker_status->do_update, [&](const float new_progress) {
+        context, worker_status.stop, worker_status.do_update, [&](const float new_progress) {
           /* Remap the progress of the current proxy to the total progress. */
-          const float total_progress = (i + new_progress) / pj->queue.size();
-          worker_status->progress = total_progress;
+          const float total_progress = (i + new_progress) / pj.queue.size();
+          worker_status.progress = total_progress;
         });
 
-    if (worker_status->stop) {
-      pj->stop = true;
+    if (worker_status.stop) {
+      pj.stop = true;
       fprintf(stderr, "Canceling proxy rebuild on users request...\n");
       break;
     }
@@ -55,20 +55,20 @@ static void proxy_startjob(void *pjv, wmJobWorkerStatus *worker_status)
 
 static void proxy_endjob(void *pjv)
 {
-  ProxyJob *pj = static_cast<ProxyJob *>(pjv);
-  Editing *ed = editing_get(pj->scene);
+  ProxyJob &pj = *static_cast<ProxyJob *>(pjv);
+  Editing &ed = *editing_get(pj.scene);
 
-  for (ProxyBuildContext *context : pj->queue) {
-    proxy_build_finish(context);
+  for (ProxyBuildContext *context : pj.queue) {
+    proxy_build_finish(*context);
   }
-  pj->queue.clear();
+  pj.queue.clear();
 
-  relations_free_imbuf(pj->scene, &ed->seqbase, false);
+  relations_free_imbuf(*pj.scene, ed.seqbase, false);
 
-  WM_main_add_notifier(NC_SCENE | ND_SEQUENCER, pj->scene);
+  WM_main_add_notifier(NC_SCENE | ND_SEQUENCER, pj.scene);
 }
 
-ProxyJob *ED_seq_proxy_job_get(const bContext *C, wmJob *wm_job)
+ProxyJob *ED_seq_proxy_job_get(const bContext *C, wmJob &wm_job)
 {
   Scene *scene = CTX_data_sequencer_scene(C);
   ProxyJob *pj = static_cast<ProxyJob *>(WM_jobs_customdata_get(wm_job));
@@ -83,10 +83,10 @@ ProxyJob *ED_seq_proxy_job_get(const bContext *C, wmJob *wm_job)
   return pj;
 }
 
-wmJob *ED_seq_proxy_wm_job_get(const bContext *C)
+wmJob &ED_seq_proxy_wm_job_get(const bContext &C)
 {
-  Scene *scene = CTX_data_sequencer_scene(C);
-  wmJob *wm_job = WM_jobs_get(CTX_wm_manager(C),
+  const Scene *scene = CTX_data_sequencer_scene(&C);
+  wmJob &wm_job = WM_jobs_get(CTX_wm_manager(C),
                               CTX_wm_window(C),
                               scene,
                               "Building proxies...",

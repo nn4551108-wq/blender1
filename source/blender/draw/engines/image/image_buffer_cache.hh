@@ -21,8 +21,8 @@ struct FloatImageBuffer {
   ImBuf *float_buffer = nullptr;
   bool is_used = true;
 
-  FloatImageBuffer(ImBuf *source_buffer, ImBuf *float_buffer)
-      : source_buffer(source_buffer), float_buffer(float_buffer)
+  FloatImageBuffer(ImBuf &source_buffer, ImBuf &float_buffer)
+      : source_buffer(&source_buffer), float_buffer(&float_buffer)
   {
   }
 
@@ -68,21 +68,21 @@ struct FloatBufferCache {
   Vector<FloatImageBuffer> cache_;
 
  public:
-  ImBuf *cached_float_buffer(ImBuf *image_buffer)
+  ImBuf *cached_float_buffer(ImBuf &image_buffer)
   {
     /* Check if we can use the float buffer of the given image_buffer. */
-    if (image_buffer->float_data() != nullptr) {
+    if (image_buffer.float_data() != nullptr) {
       BLI_assert_msg(
-          IMB_colormanagement_space_is_scene_linear(&image_buffer->float_colorspace()) ||
-              IMB_colormanagement_space_is_data(&image_buffer->float_colorspace()),
+          IMB_colormanagement_space_is_scene_linear(&image_buffer.float_colorspace()) ||
+              IMB_colormanagement_space_is_data(&image_buffer.float_colorspace()),
           "Expected float buffer to be scene_linear or data - if there are code paths where this "
           "isn't the case we should convert those and add to the FloatBufferCache as well.");
-      return image_buffer;
+      return &image_buffer;
     }
 
     /* Do we have a cached float buffer. */
     for (FloatImageBuffer &item : cache_) {
-      if (item.source_buffer == image_buffer) {
+      if (item.source_buffer == &image_buffer) {
         item.is_used = true;
         return item.float_buffer;
       }
@@ -90,14 +90,14 @@ struct FloatBufferCache {
 
     /* Generate a new float buffer. */
     IMB_float_from_byte(image_buffer);
-    ImBuf *new_imbuf = IMB_allocImBuf(image_buffer->x, image_buffer->y, ImBufFlags::Zero);
-    new_imbuf->color_mode = image_buffer->color_mode;
+    ImBuf &new_imbuf = *IMB_allocImBuf(image_buffer.x, image_buffer.y, ImBufFlags::Zero);
+    new_imbuf.color_mode = image_buffer.color_mode;
 
-    new_imbuf->float_buffer = image_buffer->float_buffer;
-    image_buffer->float_buffer = {};
+    new_imbuf.float_buffer = image_buffer.float_buffer;
+    image_buffer.float_buffer = {};
 
     cache_.append(FloatImageBuffer(image_buffer, new_imbuf));
-    return new_imbuf;
+    return &new_imbuf;
   }
 
   void reset_usage_flags()

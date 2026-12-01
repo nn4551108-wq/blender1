@@ -33,7 +33,7 @@ struct bContext;
  *
  * \return true on success, false otherwise.
  */
-Main *BKE_copybuffer_read(Main &reference_bmain,
+Main *BKE_copybuffer_read(const Main &reference_bmain,
                           const char *libname,
                           ReportList *reports,
                           uint64_t id_types_mask);
@@ -55,6 +55,6 @@ Main *BKE_copybuffer_read(Main &reference_bmain,
  * ones).
  */
 int BKE_copybuffer_paste(
-    bContext *C, const char *libname, int flag, ReportList *reports, uint64_t id_types_mask);
+    const bContext &C, const char *libname, int flag, ReportList *reports, uint64_t id_types_mask);
 
 }  // namespace blender

@@ -145,35 +145,35 @@ static BoneInfo compute_bone_info(const Object &object,
                                   const bPoseChannel &pchan,
                                   const float4x4 &space_transformation = float4x4::identity())
 {
-  const Bone *bone = pchan.bone_get(object);
+  const Bone &bone = *pchan.bone_get(object);
   const float4x4 pose = space_transformation * float4x4(pchan.pose_mat);
-  const float4x4 rest_pose = space_transformation * float4x4(bone->arm_mat);
+  const float4x4 rest_pose = space_transformation * float4x4(bone.arm_mat);
 
   const float4x4 parent_pose = pchan.parent ? float4x4(pchan.parent->pose_mat) :
                                               float4x4::identity();
-  const float4x4 parent_rest_pose = bone->parent ? float4x4(bone->parent->arm_mat) :
-                                                   float4x4::identity();
+  const float4x4 parent_rest_pose = bone.parent ? float4x4(bone.parent->arm_mat) :
+                                                  float4x4::identity();
   const float4x4 local_pose = math::invert(rest_pose) * parent_rest_pose *
                               math::invert(parent_pose) * pose;
 
   float4x4 transform_pose;
-  BKE_pchan_to_mat4({&pchan, bone}, transform_pose.ptr());
+  BKE_pchan_to_mat4({&pchan, &bone}, transform_pose.ptr());
 
   return {
       pose,
       local_pose,
       transform_pose,
       rest_pose,
-      bone->length,
-      bone->dist,
-      bone->rad_head,
-      bone->rad_tail,
+      bone.length,
+      bone.dist,
+      bone.rad_head,
+      bone.rad_tail,
   };
 }
 
 static void node_geo_exec(GeoNodeExecParams params)
 {
-  Object *object = params.extract_input<Object *>("Armature"_ustr);
+  const Object *object = params.extract_input<Object *>("Armature"_ustr);
   if (!object) {
     params.set_default_remaining_outputs();
     return;
@@ -198,8 +198,8 @@ static void node_geo_exec(GeoNodeExecParams params)
                                          GEO_NODE_TRANSFORM_SPACE_RELATIVE);
   float4x4 geometry_transform = float4x4::identity();
   if (transform_space_relative) {
-    const Object *self_object = params.self_object();
-    const bool self_transform_evaluated = DEG_object_transform_is_evaluated(*self_object);
+    const Object &self_object = *params.self_object();
+    const bool self_transform_evaluated = DEG_object_transform_is_evaluated(self_object);
     const bool object_transform_evaluated = DEG_object_transform_is_evaluated(*object);
     if (!self_transform_evaluated || !object_transform_evaluated) {
       params.error_message_add(
@@ -209,7 +209,7 @@ static void node_geo_exec(GeoNodeExecParams params)
       params.set_default_remaining_outputs();
       return;
     }
-    geometry_transform = self_object->world_to_object() * object->object_to_world();
+    geometry_transform = self_object.world_to_object() * object->object_to_world();
   }
 
   const bPoseChannel *pchan = BKE_pose_channel_find_name(object->pose, bone_name.c_str());
@@ -360,7 +360,7 @@ static void node_rna(StructRNA *srna)
       {0, nullptr, 0, nullptr, nullptr},
   };
 
-  PropertyRNA *prop = RNA_def_node_enum(srna,
+  PropertyRNA &prop = RNA_def_node_enum(srna,
                                         "transform_space",
                                         "Transform Space",
                                         "The transformation of the vector and geometry outputs",
@@ -373,7 +373,7 @@ static void node_rna(StructRNA *srna)
 static void node_register()
 {
   static bke::bNodeType ntype;
-  geo_cmp_node_type_base(&ntype, "GeometryNodeBoneInfo"_ustr);
+  geo_cmp_node_type_base(ntype, "GeometryNodeBoneInfo"_ustr);
   ntype.ui_name = "Bone Info";
   ntype.ui_description = "Retrieve information of armature bones";
   ntype.nclass = NODE_CLASS_INPUT;

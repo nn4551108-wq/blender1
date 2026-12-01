@@ -45,7 +45,7 @@ SourceProcessor::Result SourceProcessor::convert_glsl()
     str = parser.result_get();
     str = threadgroup_variables_parse_and_remove(str);
   }
-  catch (ParserException & /*e*/) {
+  catch (const ParserException & /*e*/) {
     /* Output the current source state for inspection. */
     return {parser.result_get(), metadata_, error_handler.err};
   }
@@ -86,7 +86,7 @@ SourceProcessor::Result SourceProcessor::convert_msl()
     lower_preprocessor(parser);
     str = parser.result_get();
   }
-  catch (ParserException & /*e*/) {
+  catch (const ParserException & /*e*/) {
     /* Output the current source state for inspection. */
     return {parser.result_get(), metadata_, error_handler.err};
   }
@@ -228,7 +228,7 @@ SourceProcessor::Result SourceProcessor::convert_bsl_legacy(
 
     str = parser.result_get();
   }
-  catch (ParserException & /*e*/) {
+  catch (const ParserException & /*e*/) {
     /* Output the current source state for inspection. */
     return {parser.result_get(), metadata_, error_handler.err};
   }
@@ -340,7 +340,7 @@ SourceProcessor::Result SourceProcessor::convert_bsl()
 
     str = parser.result_get();
   }
-  catch (ParserException & /*e*/) {
+  catch (const ParserException & /*e*/) {
     /* Output the current source state for inspection. */
     return {parser.result_get(), metadata_, error_handler.err};
   }
@@ -377,7 +377,7 @@ SourceProcessor::Result SourceProcessor::convert_info()
 
     str = parser.result_get();
   }
-  catch (ParserException & /*e*/) {
+  catch (const ParserException & /*e*/) {
     /* Output the current source state for inspection. */
     return {parser.result_get(), metadata_, error_handler.err};
   }
@@ -453,7 +453,7 @@ metadata::Source SourceProcessor::parse_include_and_symbols()
 
     parse_local_symbols(parser);
   }
-  catch (ParserException & /*e*/) {
+  catch (const ParserException & /*e*/) {
     /* Expect that the parsing will generate error when the file itself is compiled. */
     return {};
   }
@@ -557,7 +557,7 @@ metadata::Source SourceProcessor::parse_include_and_symbols(SourceManager &sourc
 
     symbols.parse(parser.root(), error_handler);
   }
-  catch (ParserException & /*e*/) {
+  catch (const ParserException & /*e*/) {
     /* Expect that the parsing will generate error when the file itself is compiled. */
     return {};
   }
@@ -607,7 +607,7 @@ string SourceProcessor::remove_comments(const string &str)
   return out_str;
 }
 
-void SourceProcessor::remove_comments(Parser &parser)
+void SourceProcessor::remove_comments(Parser &parser) const
 {
   parser().foreach_token(TokenType::Comment, [&](Token tok) { parser.erase(tok); });
   parser.apply_mutations();
@@ -615,7 +615,7 @@ void SourceProcessor::remove_comments(Parser &parser)
 
 /* Remove trailing white spaces. */
 template<typename ParserT>
-void SourceProcessor::cleanup_whitespace(ParserT &parser, bool do_leading)
+void SourceProcessor::cleanup_whitespace(ParserT &parser, bool do_leading) const
 {
   const string &str = parser.str();
 
@@ -641,7 +641,7 @@ void SourceProcessor::cleanup_whitespace(ParserT &parser, bool do_leading)
 
 /* Parse defines in order to output them with the create infos.
  * This allow the create infos to use shared defines values. */
-void SourceProcessor::parse_defines(Parser &parser)
+void SourceProcessor::parse_defines(const Parser &parser)
 {
   parser().foreach_match<true>("#A", [&](const vector<Token> &tokens) {
     if (tokens[1].str() == "define") {
@@ -829,7 +829,7 @@ void SourceProcessor::parse_includes(Parser &parser)
   parser.apply_mutations();
 }
 
-bool SourceProcessor::has_pragma(Parser &parser, string_view pragma_str)
+bool SourceProcessor::has_pragma(const Parser &parser, string_view pragma_str)
 {
   bool has_pragma = false;
   /* Can't use foreach_match because it skips preprocessor scopes. */
@@ -843,14 +843,14 @@ bool SourceProcessor::has_pragma(Parser &parser, string_view pragma_str)
   return has_pragma;
 }
 
-void SourceProcessor::parse_pragma_runtime_generated(Parser &parser)
+void SourceProcessor::parse_pragma_runtime_generated(const Parser &parser)
 {
   if (has_pragma(parser, "runtime_generated")) {
     metadata_.builtins.emplace_back(metadata::Builtin::runtime_generated);
   }
 }
 
-void SourceProcessor::lint_pragma_once(Parser &parser, const string &filename)
+void SourceProcessor::lint_pragma_once(const Parser &parser, const string &filename)
 {
   if (filename.find("_lib.") == string::npos && filename.find(".hh") == string::npos) {
     return;
@@ -860,7 +860,7 @@ void SourceProcessor::lint_pragma_once(Parser &parser, const string &filename)
   }
 }
 
-void SourceProcessor::lower_namesless_parameters(Parser &parser)
+void SourceProcessor::lower_namesless_parameters(Parser &parser) const
 {
   parser().foreach_token(ParOpen, [&](Token tok) {
     if (tok.scope().type() != ScopeType::FunctionArgs) {
@@ -891,7 +891,7 @@ void SourceProcessor::lower_namesless_parameters(Parser &parser)
   });
 }
 
-void SourceProcessor::lower_namesless_parameters_ast(Parser &parser)
+void SourceProcessor::lower_namesless_parameters_ast(Parser &parser) const
 {
   auto lower_arguments = [&](FuncArgList arguments) {
     int i = 0;
@@ -1018,7 +1018,7 @@ string SourceProcessor::disabled_code_mutation(const string &str)
   return parser.result_get();
 }
 
-void SourceProcessor::lower_preprocessor(Parser &parser)
+void SourceProcessor::lower_preprocessor(Parser &parser) const
 {
   /* Remove unsupported directives. */
 
@@ -1039,7 +1039,7 @@ void SourceProcessor::lower_preprocessor(Parser &parser)
   parser.apply_mutations();
 }
 
-void SourceProcessor::lower_preprocessor_ast(Parser &parser)
+void SourceProcessor::lower_preprocessor_ast(Parser &parser) const
 {
   /* Remove unsupported directives. */
   for (Preprocessor directive : parser.root().descendants_of_type<Preprocessor>()) {
@@ -1061,7 +1061,7 @@ void SourceProcessor::lower_preprocessor_ast(Parser &parser)
 }
 
 /* Support for BLI swizzle syntax. */
-void SourceProcessor::lower_swizzle_methods(Parser &parser)
+void SourceProcessor::lower_swizzle_methods(Parser &parser) const
 {
   /* Change C++ swizzle functions into plain swizzle. */
   /** IMPORTANT: This prevent the usage of any method with a swizzle name. */
@@ -1078,7 +1078,7 @@ void SourceProcessor::lower_swizzle_methods(Parser &parser)
   });
 }
 
-void SourceProcessor::lower_swizzle_methods_ast(Parser &parser)
+void SourceProcessor::lower_swizzle_methods_ast(Parser &parser) const
 {
   /* Change C++ swizzle functions into plain swizzle. */
   /** IMPORTANT: This prevent the usage of any method with a swizzle name. */
@@ -1100,7 +1100,7 @@ void SourceProcessor::lower_swizzle_methods_ast(Parser &parser)
 }
 
 /* Support for C++ binary literal syntax for integers. */
-void SourceProcessor::lower_binary_literals(Parser &parser)
+void SourceProcessor::lower_binary_literals(Parser &parser) const
 {
   parser().foreach_token(Number, [&](const Token tok) {
     string_view str = tok.str();
@@ -1148,7 +1148,7 @@ string SourceProcessor::threadgroup_variables_parse_and_remove(const string &str
   return parser.result_get();
 }
 
-void SourceProcessor::parse_library_functions(Parser &parser)
+void SourceProcessor::parse_library_functions(const Parser &parser)
 {
   using namespace metadata;
 
@@ -1258,7 +1258,7 @@ void SourceProcessor::parse_library_functions(Parser &parser)
   }
 }
 
-void SourceProcessor::parse_library_functions_ast(Parser &parser)
+void SourceProcessor::parse_library_functions_ast(const Parser &parser)
 {
   using namespace metadata;
   for (FuncDecl func : parser.root().children_of_type<FuncDecl>()) {
@@ -1334,7 +1334,7 @@ void SourceProcessor::parse_library_functions_ast(Parser &parser)
   }
 }
 
-void SourceProcessor::parse_draw_debug(Parser &parser, const string &filename)
+void SourceProcessor::parse_draw_debug(const Parser &parser, const string &filename)
 {
   const bool skip_drw_debug = filename == "draw_debug_draw.bsl.hh" ||
                               filename == "draw_debug_infos.hh" ||
@@ -1392,7 +1392,7 @@ void SourceProcessor::parse_builtins(const string &str, const string &filename, 
 #endif
   }
 
-  for (auto &token : tokens) {
+  for (const auto &token : tokens) {
     if (skip_drw_debug && token == "drw_debug_") {
       continue;
     }
@@ -1410,7 +1410,7 @@ void SourceProcessor::parse_builtins(Parser &parser, const std::string &filename
 
 /* Add padding member to empty structs.
  * Empty structs are useful for templating. */
-void SourceProcessor::lower_empty_struct(Parser &parser)
+void SourceProcessor::lower_empty_struct(Parser &parser) const
 {
   parser().foreach_struct([&](Token, Scope, Token, Scope body) {
     int decl_count = 0;
@@ -1518,7 +1518,7 @@ void SourceProcessor::lower_pipeline_definition(Parser &parser, const string &fi
   });
 }
 
-void SourceProcessor::lower_stage_function(Parser &parser)
+void SourceProcessor::lower_stage_function(Parser &parser) const
 {
   parser().foreach_function([&](bool is_static, Token fn_type, Token, Scope, bool, Scope fn_body) {
     Token attr_tok = (is_static) ? fn_type.prev().prev() : fn_type.prev();
@@ -1762,7 +1762,7 @@ void SourceProcessor::lower_host_shared_structures(Parser &parser)
   parser.apply_mutations();
 }
 
-void SourceProcessor::lint_unbraced_statements(Parser &parser)
+void SourceProcessor::lint_unbraced_statements(const Parser &parser)
 {
   auto check_statement = [&](const Tokens &toks) {
     Token end_tok = toks.back();
@@ -1783,7 +1783,7 @@ void SourceProcessor::lint_unbraced_statements(Parser &parser)
   parser().foreach_match("F(..)", check_statement);
 }
 
-void SourceProcessor::lint_reserved_tokens(Parser &parser)
+void SourceProcessor::lint_reserved_tokens(const Parser &parser)
 {
   unordered_set<string> reserved_symbols = {
       "vec2",   "vec3",     "vec4",      "mat2x2",   "mat2x3",    "mat2x4",   "mat3x2",
@@ -1804,7 +1804,7 @@ void SourceProcessor::lint_reserved_tokens(Parser &parser)
   });
 }
 
-void SourceProcessor::lower_tests(Parser &parser, const string &prefix)
+void SourceProcessor::lower_tests(Parser &parser, const string &prefix) const
 {
   parser().foreach_function([&](bool, Token type, Token, Scope, bool, Scope fn_body) {
     if (type.str() != "void") {
@@ -1865,7 +1865,7 @@ void SourceProcessor::lower_noop_keywords(Parser &parser)
   lower_template_dependent_names(parser);
 }
 
-void SourceProcessor::lower_noop_keywords_ast(Parser &parser)
+void SourceProcessor::lower_noop_keywords_ast(Parser &parser) const
 {
   /* inline has no equivalent in GLSL and is making parsing more complicated. */
   parser().foreach_token(Inline, [&](Token tok) { parser.erase(tok); });
@@ -1888,12 +1888,12 @@ void SourceProcessor::lower_noop_keywords_ast(Parser &parser)
   }
 }
 
-void SourceProcessor::lower_trailing_comma_in_list(Parser &parser)
+void SourceProcessor::lower_trailing_comma_in_list(Parser &parser) const
 {
   parser().foreach_match(",}", [&](const Tokens &t) { parser.erase(t[0]); });
 }
 
-void SourceProcessor::lower_trailing_comma_in_list_ast(Parser &parser)
+void SourceProcessor::lower_trailing_comma_in_list_ast(Parser &parser) const
 {
   for (InitializerList decl : parser.root().descendants_of_type<InitializerList>()) {
     if (decl.back().prev() == ',') {
@@ -1904,7 +1904,7 @@ void SourceProcessor::lower_trailing_comma_in_list_ast(Parser &parser)
 
 /* Allow easier parsing of struct member declaration.
  * Example: `int a, b;` > `int a; int b;` */
-void SourceProcessor::lower_comma_separated_declarations(Parser &parser)
+void SourceProcessor::lower_comma_separated_declarations(Parser &parser) const
 {
   auto process_decl = [&](const Tokens &t) {
     if (t[0].scope().type() != ScopeType::Struct) {
@@ -1926,7 +1926,7 @@ void SourceProcessor::lower_comma_separated_declarations(Parser &parser)
   parser().foreach_match("AA[..],", [&](const Tokens &t) { process_decl(t); });
 }
 
-void SourceProcessor::lower_implicit_return_types(Parser &parser)
+void SourceProcessor::lower_implicit_return_types(Parser &parser) const
 {
   parser().foreach_function([&](bool, Token type, Token, Scope, bool, Scope fn_body) {
     fn_body.foreach_match("rA?{..};", [&](Tokens toks) {
@@ -1948,7 +1948,7 @@ void SourceProcessor::lower_implicit_return_types(Parser &parser)
   });
 }
 
-void SourceProcessor::lower_implicit_return_types_ast(Parser &parser)
+void SourceProcessor::lower_implicit_return_types_ast(Parser &parser) const
 {
   for (FuncDecl func : parser.root().descendants_of_type<FuncDecl>()) {
     for (ReturnStmt stmt : func.body().descendants_of_type<ReturnStmt>()) {
@@ -1983,7 +1983,7 @@ void SourceProcessor::lower_implicit_return_types_ast(Parser &parser)
   }
 }
 
-void SourceProcessor::lower_initializer_implicit_types(Parser &parser)
+void SourceProcessor::lower_initializer_implicit_types(Parser &parser) const
 {
   auto process_scope = [&](Scope s) {
     /* Auto insert equal. */
@@ -1998,7 +1998,7 @@ void SourceProcessor::lower_initializer_implicit_types(Parser &parser)
   parser.apply_mutations();
 }
 
-void SourceProcessor::lower_initializer_implicit_types_ast(Parser &parser)
+void SourceProcessor::lower_initializer_implicit_types_ast(Parser &parser) const
 {
   for (VarDecl decl : parser.root().descendants_of_type<VarDecl>()) {
     for (Declarator var : decl.children_of_type<Declarator>()) {
@@ -2226,7 +2226,7 @@ string SourceProcessor::strip_whitespace(const string &str)
  * Expand functions with default arguments to function overloads.
  * Expects formatted input and that function bodies are followed by newline.
  */
-void SourceProcessor::lower_function_default_arguments(Parser &parser)
+void SourceProcessor::lower_function_default_arguments(Parser &parser) const
 {
   parser().foreach_function([&](const bool is_static,
                                 Token fn_type,
@@ -2303,7 +2303,7 @@ void SourceProcessor::lower_function_default_arguments(Parser &parser)
 }
 
 /* Successive mutations can introduce a lot of unneeded line directives. */
-void SourceProcessor::cleanup_line_directives(Parser &parser)
+void SourceProcessor::cleanup_line_directives(Parser &parser) const
 {
   parser().foreach_match<true>("#A1", [&](vector<Token> toks) {
     if (toks[1].str() != "line") {
@@ -2392,7 +2392,7 @@ void SourceProcessor::cleanup_line_directives(Parser &parser)
 }
 
 /* Successive mutations can introduce a lot of unneeded blank lines. */
-void SourceProcessor::cleanup_empty_lines(Parser &parser)
+void SourceProcessor::cleanup_empty_lines(Parser &parser) const
 {
   const string &str = parser.str();
 
@@ -2462,7 +2462,7 @@ string SourceProcessor::matrix_constructor_mutation(const string &str)
 }
 
 /* To be run before `argument_decorator_macro_injection()`. */
-void SourceProcessor::lower_reference_arguments(Parser &parser)
+void SourceProcessor::lower_reference_arguments(Parser &parser) const
 {
   auto add_mutation = [&](Token type, Token arg_name, Token last_tok) {
     if (type.prev() == TokenType::Const) {
@@ -2594,7 +2594,7 @@ void SourceProcessor::lower_reference_variables(Parser &parser)
   });
 }
 
-void SourceProcessor::lower_argument_qualifiers(Parser &parser)
+void SourceProcessor::lower_argument_qualifiers(Parser &parser) const
 {
   parser().foreach_match("AAA", [&](const Tokens &toks) {
     if (toks[0].scope().type() == ScopeType::Preprocessor) {
@@ -2610,7 +2610,7 @@ void SourceProcessor::lower_argument_qualifiers(Parser &parser)
   parser.apply_mutations();
 }
 
-void SourceProcessor::lower_gather_component(Parser &parser)
+void SourceProcessor::lower_gather_component(Parser &parser) const
 {
   parser().foreach_match("A(..)", [&](const Tokens &toks) {
     if (toks[0].scope().type() == ScopeType::Preprocessor) {
@@ -2661,7 +2661,7 @@ string SourceProcessor::array_constructor_macro_injection(const string &str)
 }
 
 /* Assume formatted source with our code style. Cannot be applied to python shaders. */
-void SourceProcessor::lint_global_scope_constants(Parser &parser)
+void SourceProcessor::lint_global_scope_constants(const Parser &parser)
 {
   /* Example: `const uint global_var = 1u;`. */
   parser().foreach_match("cAA=", [&](const vector<Token> &tokens) {
@@ -2674,7 +2674,7 @@ void SourceProcessor::lint_global_scope_constants(Parser &parser)
   });
 }
 
-void SourceProcessor::lint_global_scope_constants_ast(Parser &parser)
+void SourceProcessor::lint_global_scope_constants_ast(const Parser &parser)
 {
   /* Example: `const uint global_var = 1u;`. */
   for (VarDecl decl : parser.root().children_of_type<VarDecl>()) {

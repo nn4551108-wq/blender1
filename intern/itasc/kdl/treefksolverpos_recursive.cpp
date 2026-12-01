@@ -33,7 +33,7 @@ namespace KDL {
     {
     }
 
-    int TreeFkSolverPos_recursive::JntToCart(const JntArray& q_in, Frame& p_out, const std::string& segmentName, const std::string& baseName)
+    int TreeFkSolverPos_recursive::JntToCart(const JntArray& q_in, Frame& p_out, const std::string& segmentName, const std::string& baseName) const
     {      
 		SegmentMap::value_type const* it = tree.getSegmentPtr(segmentName); 
 		SegmentMap::value_type const* baseit = tree.getSegmentPtr(baseName); 
@@ -45,22 +45,22 @@ namespace KDL {
         else if(!baseit) //if the base segment name is not found
          	return -3;
         else{
-			p_out = recursiveFk(q_in, it, baseit);
+			p_out = recursiveFk(q_in, *it, baseit);
         	return 0;
         }
     }
 
-	Frame TreeFkSolverPos_recursive::recursiveFk(const JntArray& q_in, SegmentMap::value_type const* it, SegmentMap::value_type const* baseit)
+	Frame TreeFkSolverPos_recursive::recursiveFk(const JntArray& q_in, SegmentMap::value_type const& it, SegmentMap::value_type const* baseit) const
 	{
 		//gets the frame for the current element (segment)
-		const TreeElement& currentElement = it->second;
+		const TreeElement& currentElement = it.second;
 		
-		if(it == baseit){
+		if(&it == baseit){
 			return KDL::Frame::Identity();
 		}
 		else{
 			Frame currentFrame = currentElement.segment.pose(((JntArray&)q_in)(currentElement.q_nr));
-			return recursiveFk(q_in, currentElement.parent, baseit) * currentFrame;
+			return recursiveFk(q_in, *currentElement.parent, baseit) * currentFrame;
 		}
 	}
 

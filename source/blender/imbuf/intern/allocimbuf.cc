@@ -164,14 +164,14 @@ void IMB_freeImBuf(ImBuf *ibuf)
 
     IMB_free_all_data(ibuf);
     IMB_free_gpu_textures(ibuf);
-    IMB_partial_update_free(ibuf);
+    IMB_partial_update_free(*ibuf);
     MEM_delete(ibuf);
   }
 }
 
-void IMB_refImBuf(ImBuf *ibuf)
+void IMB_refImBuf(ImBuf &ibuf)
 {
-  std::atomic_ref(ibuf->refcounter).fetch_add(1);
+  std::atomic_ref(ibuf.refcounter).fetch_add(1);
 }
 
 ImBuf *IMB_makeSingleUser(ImBuf *ibuf)
@@ -259,23 +259,23 @@ bool IMB_alloc_byte_pixels(ImBuf *ibuf, bool initialize_pixels, size_t alignment
   return true;
 }
 
-void ImBuf::assign_byte_data(uint8_t *data)
+void ImBuf::assign_byte_data(const uint8_t *data)
 {
   IMB_free_byte_pixels(this);
   if (data) {
     this->byte_buffer.data = data;
     this->byte_buffer.sharing_info = ImplicitSharingPtr<>(
-        implicit_sharing::info_for_mem_free(data));
+        &implicit_sharing::info_for_mem_free(data));
   }
 }
 
-void ImBuf::assign_float_data(float *data)
+void ImBuf::assign_float_data(const float *data)
 {
   IMB_free_float_pixels(this);
   if (data) {
     this->float_buffer.data = data;
     this->float_buffer.sharing_info = ImplicitSharingPtr<>(
-        implicit_sharing::info_for_mem_free(data));
+        &implicit_sharing::info_for_mem_free(data));
   }
 }
 
@@ -321,7 +321,7 @@ void IMB_ensure_host_buffer(ImBuf *ibuf)
   }
 
   GPU_memory_barrier(GPU_BARRIER_TEXTURE_UPDATE);
-  float *output_buffer = static_cast<float *>(
+  const float *output_buffer = static_cast<float *>(
       GPU_texture_read(ibuf->gpu.texture, GPU_DATA_FLOAT, 0));
   ibuf->assign_float_data(output_buffer);
 
@@ -337,23 +337,23 @@ ImBuf *IMB_allocFromBufferOwn(
     return nullptr;
   }
 
-  ImBuf *ibuf = IMB_allocImBuf(w, h, ImBufFlags::Zero);
+  ImBuf &ibuf = *IMB_allocImBuf(w, h, ImBufFlags::Zero);
 
-  ibuf->channels = channels;
+  ibuf.channels = channels;
 
   if (float_buffer) {
     /* TODO(sergey): The 4 channels is the historical code. Should probably be `channels`, but
      * needs a dedicated investigation. */
     BLI_assert(MEM_allocN_len(float_buffer) == sizeof(float[4]) * w * h);
-    ibuf->assign_float_data(float_buffer);
+    ibuf.assign_float_data(float_buffer);
   }
 
   if (byte_buffer) {
     BLI_assert(MEM_allocN_len(byte_buffer) == sizeof(uint8_t[4]) * w * h);
-    ibuf->assign_byte_data(byte_buffer);
+    ibuf.assign_byte_data(byte_buffer);
   }
 
-  return ibuf;
+  return &ibuf;
 }
 
 ImBuf *IMB_allocFromBuffer(
@@ -393,7 +393,7 @@ ImBuf *IMB_allocImBuf(uint x, uint y, ImBufFlags flags)
   ImBuf *ibuf = MEM_new<ImBuf>("ImBuf_struct");
 
   if (ibuf) {
-    if (!IMB_initImBuf(ibuf, x, y, flags)) {
+    if (!IMB_initImBuf(*ibuf, x, y, flags)) {
       IMB_freeImBuf(ibuf);
       return nullptr;
     }
@@ -402,32 +402,32 @@ ImBuf *IMB_allocImBuf(uint x, uint y, ImBufFlags flags)
   return ibuf;
 }
 
-bool IMB_initImBuf(ImBuf *ibuf, uint x, uint y, ImBufFlags flags)
+bool IMB_initImBuf(ImBuf &ibuf, uint x, uint y, ImBufFlags flags)
 {
-  ibuf->~ImBuf();
-  new (ibuf) ImBuf();
+  ibuf.~ImBuf();
+  new (&ibuf) ImBuf();
 
-  ibuf->x = x;
-  ibuf->y = y;
-  ibuf->flags |= flags & ImBufFlags::PoolPixels;
-  ibuf->color_mode = ImColorMode::RGBA;
-  ibuf->ftype = IMB_FTYPE_PNG;
+  ibuf.x = x;
+  ibuf.y = y;
+  ibuf.flags |= flags & ImBufFlags::PoolPixels;
+  ibuf.color_mode = ImColorMode::RGBA;
+  ibuf.ftype = IMB_FTYPE_PNG;
   /* float option, is set to other values when buffers get assigned. */
-  ibuf->channels = 4;
+  ibuf.channels = 4;
   /* IMB_DPI_DEFAULT -> pixels-per-meter. */
-  ibuf->ppm[0] = ibuf->ppm[1] = IMB_DPI_DEFAULT / 0.0254;
-  ibuf->full_update_changeset_id = IMB_partial_update_changeset_id_next();
+  ibuf.ppm[0] = ibuf.ppm[1] = IMB_DPI_DEFAULT / 0.0254;
+  ibuf.full_update_changeset_id = IMB_partial_update_changeset_id_next();
 
   const bool init_pixels = !flag_is_set(flags, ImBufFlags::UninitializedPixels);
 
   if (flag_is_set(flags, ImBufFlags::ByteData)) {
-    if (!IMB_alloc_byte_pixels(ibuf, init_pixels)) {
+    if (!IMB_alloc_byte_pixels(&ibuf, init_pixels)) {
       return false;
     }
   }
 
   if (flag_is_set(flags, ImBufFlags::FloatData)) {
-    if (!IMB_alloc_float_pixels(ibuf, ibuf->channels, init_pixels)) {
+    if (!IMB_alloc_float_pixels(&ibuf, ibuf.channels, init_pixels)) {
       return false;
     }
   }
@@ -480,26 +480,26 @@ ImBuf *IMB_dupImBuf(const ImBuf *ibuf1)
   return ibuf2;
 }
 
-size_t IMB_get_pixel_count(const ImBuf *ibuf)
+size_t IMB_get_pixel_count(const ImBuf &ibuf)
 {
-  return size_t(ibuf->x) * size_t(ibuf->y);
+  return size_t(ibuf.x) * size_t(ibuf.y);
 }
 
-size_t IMB_get_size_in_memory(const ImBuf *ibuf)
+size_t IMB_get_size_in_memory(const ImBuf &ibuf)
 {
   size_t size = 0, channel_size = 0;
 
   size += sizeof(ImBuf);
 
-  if (ibuf->byte_data()) {
+  if (ibuf.byte_data()) {
     channel_size += sizeof(char);
   }
 
-  if (ibuf->float_data()) {
+  if (ibuf.float_data()) {
     channel_size += sizeof(float);
   }
 
-  size += channel_size * IMB_get_pixel_count(ibuf) * size_t(ibuf->channels);
+  size += channel_size * IMB_get_pixel_count(ibuf) * size_t(ibuf.channels);
 
   return size;
 }

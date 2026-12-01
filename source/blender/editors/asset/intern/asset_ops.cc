@@ -88,9 +88,9 @@ static IDVecStats asset_operation_get_id_vec_stats_from_ids(const Span<PointerRN
   stats.is_single = id_pointers.size() == 1;
 
   for (const PointerRNA &ptr : id_pointers) {
-    BLI_assert(RNA_struct_is_ID(ptr.type));
+    BLI_assert(RNA_struct_is_ID(*ptr.type));
 
-    ID *id = static_cast<ID *>(ptr.data);
+    const ID *id = static_cast<ID *>(ptr.data);
     if (id_type_is_supported(id)) {
       stats.has_supported_type = true;
     }
@@ -135,18 +135,18 @@ class AssetMarkHelper {
 void AssetMarkHelper::operator()(const bContext &C, const Span<PointerRNA> ids)
 {
   for (const PointerRNA &ptr : ids) {
-    BLI_assert(RNA_struct_is_ID(ptr.type));
+    BLI_assert(RNA_struct_is_ID(*ptr.type));
 
-    ID *id = static_cast<ID *>(ptr.data);
-    if (id->asset_data) {
+    ID &id = *static_cast<ID *>(ptr.data);
+    if (id.asset_data) {
       stats.tot_already_asset++;
       continue;
     }
 
     if (mark_id(id)) {
-      generate_preview(&C, id);
+      generate_preview(&C, &id);
 
-      stats.last_id = id;
+      stats.last_id = &id;
       stats.tot_created++;
     }
   }
@@ -182,13 +182,13 @@ void AssetMarkHelper::reportResults(ReportList &reports) const
   }
 }
 
-static wmOperatorStatus asset_mark_exec(const bContext *C,
-                                        const wmOperator *op,
+static wmOperatorStatus asset_mark_exec(const bContext &C,
+                                        const wmOperator &op,
                                         const Span<PointerRNA> ids)
 {
   AssetMarkHelper mark_helper;
-  mark_helper(*C, ids);
-  mark_helper.reportResults(*op->reports);
+  mark_helper(C, ids);
+  mark_helper.reportResults(*op.reports);
 
   if (!mark_helper.wasSuccessful()) {
     return OPERATOR_CANCELLED;
@@ -205,7 +205,7 @@ static bool asset_mark_poll(bContext *C, const Span<PointerRNA> ids)
   IDVecStats ctx_stats = asset_operation_get_id_vec_stats_from_ids(ids);
 
   if (!ctx_stats.has_supported_type) {
-    CTX_wm_operator_poll_msg_set(C, asset_operation_unsupported_type_msg(ctx_stats.is_single));
+    CTX_wm_operator_poll_msg_set(*C, asset_operation_unsupported_type_msg(ctx_stats.is_single));
     return false;
   }
 
@@ -221,7 +221,7 @@ static void ASSET_OT_mark(wmOperatorType *ot)
   ot->idname = "ASSET_OT_mark";
 
   ot->exec = [](bContext *C, wmOperator *op) -> wmOperatorStatus {
-    return asset_mark_exec(C, op, ED_operator_get_ids_from_context_as_vec(C));
+    return asset_mark_exec(*C, *op, ED_operator_get_ids_from_context_as_vec(C));
   };
   ot->poll = [](bContext *C) -> bool {
     return asset_mark_poll(C, ED_operator_get_ids_from_context_as_vec(C));
@@ -242,7 +242,7 @@ static void ASSET_OT_mark_single(wmOperatorType *ot)
   ot->idname = "ASSET_OT_mark_single";
 
   ot->exec = [](bContext *C, wmOperator *op) -> wmOperatorStatus {
-    return asset_mark_exec(C, op, ED_operator_single_id_from_context_as_vec(C));
+    return asset_mark_exec(*C, *op, ED_operator_single_id_from_context_as_vec(C));
   };
   ot->poll = [](bContext *C) -> bool {
     return asset_mark_poll(C, ED_operator_single_id_from_context_as_vec(C));
@@ -276,10 +276,10 @@ class AssetClearHelper {
 void AssetClearHelper::operator()(const Span<PointerRNA> ids)
 {
   for (const PointerRNA &ptr : ids) {
-    BLI_assert(RNA_struct_is_ID(ptr.type));
+    BLI_assert(RNA_struct_is_ID(*ptr.type));
 
-    ID *id = static_cast<ID *>(ptr.data);
-    if (!id->asset_data) {
+    ID &id = *static_cast<ID *>(ptr.data);
+    if (!id.asset_data) {
       continue;
     }
 
@@ -288,11 +288,11 @@ void AssetClearHelper::operator()(const Span<PointerRNA> ids)
     }
 
     if (set_fake_user_) {
-      id_fake_user_set(id);
+      id_fake_user_set(&id);
     }
 
     stats.tot_cleared++;
-    stats.last_id = id;
+    stats.last_id = &id;
   }
 }
 
@@ -301,7 +301,7 @@ void AssetClearHelper::reportResults(const bContext *C, ReportList &reports) con
   if (!wasSuccessful()) {
     /* Dedicated error message for when there is an active asset detected, but it's not an ID local
      * to this file. Helps users better understanding what's going on. */
-    if (asset_system::AssetRepresentation *active_asset = CTX_wm_asset(C);
+    if (const asset_system::AssetRepresentation *active_asset = CTX_wm_asset(C);
         !active_asset->is_local_id())
     {
       BKE_report(&reports,
@@ -329,13 +329,13 @@ bool AssetClearHelper::wasSuccessful() const
 }
 
 static wmOperatorStatus asset_clear_exec(const bContext *C,
-                                         const wmOperator *op,
+                                         const wmOperator &op,
                                          const Span<PointerRNA> ids)
 {
-  const bool set_fake_user = RNA_boolean_get(op->ptr, "set_fake_user");
+  const bool set_fake_user = RNA_boolean_get(op.ptr, "set_fake_user");
   AssetClearHelper clear_helper(set_fake_user);
   clear_helper(ids);
-  clear_helper.reportResults(C, *op->reports);
+  clear_helper.reportResults(C, *op.reports);
 
   if (!clear_helper.wasSuccessful()) {
     return OPERATOR_CANCELLED;
@@ -354,11 +354,11 @@ static bool asset_clear_poll(bContext *C, const Span<PointerRNA> ids)
   if (!ctx_stats.has_asset) {
     const char *msg_single = N_("Data-block is not marked as asset");
     const char *msg_multiple = N_("No data-block selected that is marked as asset");
-    CTX_wm_operator_poll_msg_set(C, ctx_stats.is_single ? msg_single : msg_multiple);
+    CTX_wm_operator_poll_msg_set(*C, ctx_stats.is_single ? msg_single : msg_multiple);
     return false;
   }
   if (!ctx_stats.has_supported_type) {
-    CTX_wm_operator_poll_msg_set(C, asset_operation_unsupported_type_msg(ctx_stats.is_single));
+    CTX_wm_operator_poll_msg_set(*C, asset_operation_unsupported_type_msg(ctx_stats.is_single));
     return false;
   }
 
@@ -366,7 +366,7 @@ static bool asset_clear_poll(bContext *C, const Span<PointerRNA> ids)
 }
 
 static std::string asset_clear_get_description(bContext * /*C*/,
-                                               wmOperatorType * /*ot*/,
+                                               wmOperatorType & /*ot*/,
                                                PointerRNA *ptr)
 {
   const bool set_fake_user = RNA_boolean_get(ptr, "set_fake_user");
@@ -391,7 +391,7 @@ static void ASSET_OT_clear(wmOperatorType *ot)
   ot->idname = "ASSET_OT_clear";
 
   ot->exec = [](bContext *C, wmOperator *op) -> wmOperatorStatus {
-    return asset_clear_exec(C, op, ED_operator_get_ids_from_context_as_vec(C));
+    return asset_clear_exec(C, *op, ED_operator_get_ids_from_context_as_vec(C));
   };
   ot->poll = [](bContext *C) -> bool {
     return asset_clear_poll(C, ED_operator_get_ids_from_context_as_vec(C));
@@ -415,7 +415,7 @@ static void ASSET_OT_clear_single(wmOperatorType *ot)
   ot->idname = "ASSET_OT_clear_single";
 
   ot->exec = [](bContext *C, wmOperator *op) -> wmOperatorStatus {
-    return asset_clear_exec(C, op, ED_operator_single_id_from_context_as_vec(C));
+    return asset_clear_exec(C, *op, ED_operator_single_id_from_context_as_vec(C));
   };
   ot->poll = [](bContext *C) -> bool {
     return asset_clear_poll(C, ED_operator_single_id_from_context_as_vec(C));
@@ -445,15 +445,15 @@ static bool asset_library_refresh_poll(bContext *C)
     return false;
   }
 
-  return list::has_list_storage_for_library(library) ||
-         list::has_asset_browser_storage_for_library(library, C);
+  return list::has_list_storage_for_library(*library) ||
+         list::has_asset_browser_storage_for_library(*library, *C);
 }
 
-static void do_asset_library_refresh(bContext *C)
+static void do_asset_library_refresh(const bContext &C)
 {
-  const AssetLibraryReference *library = CTX_wm_asset_library_ref(C);
+  const AssetLibraryReference *library = CTX_wm_asset_library_ref(&C);
   /* Handles both global asset list storage and asset browsers. */
-  list::clear(library, C);
+  list::clear(library, &C);
   WM_event_add_notifier(C, NC_ASSET | ND_ASSET_LIST_READING, nullptr);
 }
 
@@ -473,7 +473,7 @@ static std::optional<AssetLibraryAndRef> asset_library_from_context(bContext *C)
   /* Find the asset library, depending on where we were invoked from. */
   if (ED_operator_asset_browsing_active(C)) {
     const asset_system::AssetLibrary *asset_lib = ED_fileselect_active_asset_library_get(
-        CTX_wm_space_file(C));
+        *CTX_wm_space_file(*C));
     if (!asset_lib) {
       return {};
     }
@@ -523,7 +523,7 @@ static wmOperatorStatus asset_library_reload_listing_exec(bContext *C, wmOperato
   /* Always end with a regular refresh, as a "forced refresh" like this should be an additional
    * thing on top of regular refreshing (otherwise it would be weird to use the refresh button for
    * this). */
-  do_asset_library_refresh(C);
+  do_asset_library_refresh(*C);
 
   return OPERATOR_FINISHED;
 }
@@ -534,7 +534,7 @@ static bool asset_library_reload_listing_poll(bContext *C)
   if (!asset_lib_and_ref ||
       !asset_system::is_or_contains_remote_libraries(asset_lib_and_ref->reference))
   {
-    CTX_wm_operator_poll_msg_set(C, "This is not a remote library");
+    CTX_wm_operator_poll_msg_set(*C, "This is not a remote library");
     return false;
   }
 
@@ -542,7 +542,7 @@ static bool asset_library_reload_listing_poll(bContext *C)
    * Because if there is not, then enabling the online access in the preferences
    * isn't going to do anything. */
   if ((G.f & G_FLAG_INTERNET_ALLOW) == 0) {
-    CTX_wm_operator_poll_msg_set(C, "Online access is disabled in the Preferences");
+    CTX_wm_operator_poll_msg_set(*C, "Online access is disabled in the Preferences");
     return false;
   }
 
@@ -571,7 +571,7 @@ static wmOperatorStatus asset_library_refresh_exec(bContext *C, wmOperator *op)
   }
 
   /* Just a plain refresh of the asset browser. */
-  do_asset_library_refresh(C);
+  do_asset_library_refresh(*C);
   return OPERATOR_FINISHED;
 }
 
@@ -586,7 +586,7 @@ static wmOperatorStatus asset_library_refresh_invoke(bContext *C,
 }
 
 static std::string asset_library_refresh_get_description(bContext * /*C*/,
-                                                         wmOperatorType *ot,
+                                                         wmOperatorType &ot,
                                                          PointerRNA *ptr)
 {
   if (RNA_boolean_get(ptr, "use_remote_listing")) {
@@ -599,7 +599,7 @@ static std::string asset_library_refresh_get_description(bContext * /*C*/,
            "Shift-click: re-download the asset listing of a remote library";
   }
 
-  return ot->description;
+  return ot.description;
 }
 
 static void ASSET_OT_library_refresh(wmOperatorType *ot)
@@ -638,16 +638,16 @@ static void ASSET_OT_library_refresh(wmOperatorType *ot)
 
 static bool asset_catalog_operator_poll(bContext *C)
 {
-  const SpaceFile *sfile = CTX_wm_space_file(C);
+  const SpaceFile *sfile = CTX_wm_space_file(*C);
   if (!sfile) {
     return false;
   }
-  const asset_system::AssetLibrary *asset_library = ED_fileselect_active_asset_library_get(sfile);
+  const asset_system::AssetLibrary *asset_library = ED_fileselect_active_asset_library_get(*sfile);
   if (!asset_library) {
     return false;
   }
   if (catalogs_read_only(*asset_library)) {
-    CTX_wm_operator_poll_msg_set(C, "Asset catalogs cannot be edited in this asset library");
+    CTX_wm_operator_poll_msg_set(*C, "Asset catalogs cannot be edited in this asset library");
     return false;
   }
   return true;
@@ -655,19 +655,20 @@ static bool asset_catalog_operator_poll(bContext *C)
 
 static wmOperatorStatus asset_catalog_new_exec(bContext *C, wmOperator *op)
 {
-  SpaceFile *sfile = CTX_wm_space_file(C);
-  asset_system::AssetLibrary *asset_library = ED_fileselect_active_asset_library_get(sfile);
+  const SpaceFile *sfile = CTX_wm_space_file(*C);
+  const asset_system::AssetLibrary &asset_library = *ED_fileselect_active_asset_library_get(
+      *sfile);
   std::string parent_path = RNA_string_get(op->ptr, "parent_path");
 
-  asset_system::AssetCatalog *new_catalog = catalog_add(
+  const asset_system::AssetCatalog *new_catalog = catalog_add(
       asset_library, DATA_("Catalog"), parent_path);
 
   if (sfile) {
-    ED_fileselect_activate_asset_catalog(sfile, new_catalog->catalog_id);
+    ED_fileselect_activate_asset_catalog(*sfile, new_catalog->catalog_id);
   }
 
   WM_event_add_notifier_ex(
-      CTX_wm_manager(C), CTX_wm_window(C), NC_ASSET | ND_ASSET_CATALOGS, nullptr);
+      CTX_wm_manager(*C), CTX_wm_window(*C), NC_ASSET | ND_ASSET_CATALOGS, nullptr);
 
   return OPERATOR_FINISHED;
 }
@@ -693,18 +694,18 @@ static void ASSET_OT_catalog_new(wmOperatorType *ot)
 
 static wmOperatorStatus asset_catalog_delete_exec(bContext *C, wmOperator *op)
 {
-  SpaceFile *sfile = CTX_wm_space_file(C);
-  asset_system::AssetLibrary *asset_library = ED_fileselect_active_asset_library_get(sfile);
+  const SpaceFile &sfile = *CTX_wm_space_file(*C);
+  const asset_system::AssetLibrary *asset_library = ED_fileselect_active_asset_library_get(sfile);
   std::string catalog_id_str = RNA_string_get(op->ptr, "catalog_id");
   asset_system::CatalogID catalog_id;
   if (!BLI_uuid_parse_string(&catalog_id, catalog_id_str.c_str())) {
     return OPERATOR_CANCELLED;
   }
 
-  catalog_remove(asset_library, catalog_id);
+  catalog_remove(*asset_library, catalog_id);
 
   WM_event_add_notifier_ex(
-      CTX_wm_manager(C), CTX_wm_window(C), NC_ASSET | ND_ASSET_CATALOGS, nullptr);
+      CTX_wm_manager(*C), CTX_wm_window(*C), NC_ASSET | ND_ASSET_CATALOGS, nullptr);
 
   return OPERATOR_FINISHED;
 }
@@ -725,14 +726,14 @@ static void ASSET_OT_catalog_delete(wmOperatorType *ot)
   RNA_def_string(ot->srna, "catalog_id", nullptr, 0, "Catalog ID", "ID of the catalog to delete");
 }
 
-static asset_system::AssetCatalogService *get_catalog_service(bContext *C)
+static asset_system::AssetCatalogService *get_catalog_service(const bContext &C)
 {
   const SpaceFile *sfile = CTX_wm_space_file(C);
-  if (!sfile || ED_fileselect_is_file_browser(sfile)) {
+  if (!sfile || ED_fileselect_is_file_browser(*sfile)) {
     return nullptr;
   }
 
-  asset_system::AssetLibrary *asset_lib = ED_fileselect_active_asset_library_get(sfile);
+  const asset_system::AssetLibrary *asset_lib = ED_fileselect_active_asset_library_get(*sfile);
   if (asset_lib) {
     return &asset_lib->catalog_service();
   }
@@ -742,19 +743,19 @@ static asset_system::AssetCatalogService *get_catalog_service(bContext *C)
 
 static wmOperatorStatus asset_catalog_undo_exec(bContext *C, wmOperator * /*op*/)
 {
-  asset_system::AssetCatalogService *catalog_service = get_catalog_service(C);
+  asset_system::AssetCatalogService *catalog_service = get_catalog_service(*C);
   if (!catalog_service) {
     return OPERATOR_CANCELLED;
   }
 
   catalog_service->undo();
-  WM_event_add_notifier(C, NC_SPACE | ND_SPACE_ASSET_PARAMS, nullptr);
+  WM_event_add_notifier(*C, NC_SPACE | ND_SPACE_ASSET_PARAMS, nullptr);
   return OPERATOR_FINISHED;
 }
 
 static bool asset_catalog_undo_poll(bContext *C)
 {
-  const asset_system::AssetCatalogService *catalog_service = get_catalog_service(C);
+  const asset_system::AssetCatalogService *catalog_service = get_catalog_service(*C);
   return catalog_service && catalog_service->is_undo_possbile();
 }
 
@@ -772,19 +773,19 @@ static void ASSET_OT_catalog_undo(wmOperatorType *ot)
 
 static wmOperatorStatus asset_catalog_redo_exec(bContext *C, wmOperator * /*op*/)
 {
-  asset_system::AssetCatalogService *catalog_service = get_catalog_service(C);
+  asset_system::AssetCatalogService *catalog_service = get_catalog_service(*C);
   if (!catalog_service) {
     return OPERATOR_CANCELLED;
   }
 
   catalog_service->redo();
-  WM_event_add_notifier(C, NC_SPACE | ND_SPACE_ASSET_PARAMS, nullptr);
+  WM_event_add_notifier(*C, NC_SPACE | ND_SPACE_ASSET_PARAMS, nullptr);
   return OPERATOR_FINISHED;
 }
 
 static bool asset_catalog_redo_poll(bContext *C)
 {
-  const asset_system::AssetCatalogService *catalog_service = get_catalog_service(C);
+  const asset_system::AssetCatalogService *catalog_service = get_catalog_service(*C);
   return catalog_service && catalog_service->is_redo_possbile();
 }
 
@@ -802,7 +803,7 @@ static void ASSET_OT_catalog_redo(wmOperatorType *ot)
 
 static wmOperatorStatus asset_catalog_undo_push_exec(bContext *C, wmOperator * /*op*/)
 {
-  asset_system::AssetCatalogService *catalog_service = get_catalog_service(C);
+  asset_system::AssetCatalogService *catalog_service = get_catalog_service(*C);
   if (!catalog_service) {
     return OPERATOR_CANCELLED;
   }
@@ -813,7 +814,7 @@ static wmOperatorStatus asset_catalog_undo_push_exec(bContext *C, wmOperator * /
 
 static bool asset_catalog_undo_push_poll(bContext *C)
 {
-  return get_catalog_service(C) != nullptr;
+  return get_catalog_service(*C) != nullptr;
 }
 
 static void ASSET_OT_catalog_undo_push(wmOperatorType *ot)
@@ -839,14 +840,15 @@ static bool asset_catalogs_save_poll(bContext *C)
     return false;
   }
 
-  const Main *bmain = CTX_data_main(C);
-  if (!bmain->filepath[0]) {
-    CTX_wm_operator_poll_msg_set(C, "Cannot save asset catalogs before the Blender file is saved");
+  const Main &bmain = *CTX_data_main(C);
+  if (!bmain.filepath[0]) {
+    CTX_wm_operator_poll_msg_set(*C,
+                                 "Cannot save asset catalogs before the Blender file is saved");
     return false;
   }
 
   if (!AS_asset_library_has_any_unsaved_catalogs()) {
-    CTX_wm_operator_poll_msg_set(C, "No changes to be saved");
+    CTX_wm_operator_poll_msg_set(*C, "No changes to be saved");
     return false;
   }
 
@@ -855,13 +857,13 @@ static bool asset_catalogs_save_poll(bContext *C)
 
 static wmOperatorStatus asset_catalogs_save_exec(bContext *C, wmOperator * /*op*/)
 {
-  const SpaceFile *sfile = CTX_wm_space_file(C);
-  asset_system::AssetLibrary *asset_library = ED_fileselect_active_asset_library_get(sfile);
+  const SpaceFile &sfile = *CTX_wm_space_file(*C);
+  const asset_system::AssetLibrary &asset_library = *ED_fileselect_active_asset_library_get(sfile);
 
   catalogs_save_from_main_path(asset_library, CTX_data_main(C));
 
   WM_event_add_notifier_ex(
-      CTX_wm_manager(C), CTX_wm_window(C), NC_ASSET | ND_ASSET_CATALOGS, nullptr);
+      CTX_wm_manager(*C), CTX_wm_window(*C), NC_ASSET | ND_ASSET_CATALOGS, nullptr);
 
   return OPERATOR_FINISHED;
 }
@@ -882,31 +884,31 @@ static void ASSET_OT_catalogs_save(wmOperatorType *ot)
 
 /* -------------------------------------------------------------------- */
 
-static bool could_be_asset_bundle(const Main *bmain);
-static const bUserAssetLibrary *selected_asset_library(wmOperator *op);
-static bool is_contained_in_selected_asset_library(wmOperator *op, const char *filepath);
-static bool set_filepath_for_asset_lib(const Main *bmain, wmOperator *op);
+static bool could_be_asset_bundle(const Main &bmain);
+static const bUserAssetLibrary *selected_asset_library(wmOperator &op);
+static bool is_contained_in_selected_asset_library(wmOperator &op, const char *filepath);
+static bool set_filepath_for_asset_lib(const Main *bmain, wmOperator &op);
 static bool has_external_files(Main *bmain, ReportList *reports);
 
 static bool asset_bundle_install_poll(bContext *C)
 {
   /* This operator only works when the asset browser is set to Current File. */
-  const SpaceFile *sfile = CTX_wm_space_file(C);
+  const SpaceFile *sfile = CTX_wm_space_file(*C);
   if (sfile == nullptr) {
     return false;
   }
-  if (!ED_fileselect_is_local_asset_library(sfile)) {
+  if (!ED_fileselect_is_local_asset_library(*sfile)) {
     return false;
   }
 
-  const Main *bmain = CTX_data_main(C);
+  const Main &bmain = *CTX_data_main(C);
   if (!could_be_asset_bundle(bmain)) {
     return false;
   }
 
   /* Check whether this file is already located inside any asset library. */
   const bUserAssetLibrary *asset_lib = BKE_preferences_asset_library_containing_path(
-      &U, bmain->filepath);
+      &U, bmain.filepath);
   if (asset_lib) {
     return false;
   }
@@ -926,7 +928,7 @@ static wmOperatorStatus asset_bundle_install_invoke(bContext *C,
   WM_event_add_fileselect(C, op);
 
   /* Make the "Save As" dialog box default to "${ASSET_LIB_ROOT}/${CURRENT_FILE}.blend". */
-  if (!set_filepath_for_asset_lib(bmain, op)) {
+  if (!set_filepath_for_asset_lib(bmain, *op)) {
     return OPERATOR_CANCELLED;
   }
 
@@ -956,28 +958,28 @@ static wmOperatorStatus asset_bundle_install_exec(bContext *C, wmOperator *op)
   }
 
   /* Check that the destination is actually contained in the selected asset library. */
-  if (!is_contained_in_selected_asset_library(op, filepath)) {
+  if (!is_contained_in_selected_asset_library(*op, filepath)) {
     BKE_reportf(op->reports, RPT_ERROR, "Selected path is outside of the selected asset library");
     return OPERATOR_CANCELLED;
   }
 
   WM_cursor_wait(true);
-  asset_system::AssetCatalogService *cat_service = get_catalog_service(C);
+  asset_system::AssetCatalogService &cat_service = *get_catalog_service(*C);
   /* Store undo step, such that on a failed save the 'prepare_to_merge_on_write' call can be
    * un-done. */
-  cat_service->undo_push();
-  cat_service->prepare_to_merge_on_write();
+  cat_service.undo_push();
+  cat_service.prepare_to_merge_on_write();
 
   const wmOperatorStatus operator_result = WM_operator_name_call(
       C, "WM_OT_save_mainfile", wm::OpCallContext::ExecDefault, op->ptr, nullptr);
   WM_cursor_wait(false);
 
   if (operator_result != OPERATOR_FINISHED) {
-    cat_service->undo();
+    cat_service.undo();
     return operator_result;
   }
 
-  const bUserAssetLibrary *lib = selected_asset_library(op);
+  const bUserAssetLibrary *lib = selected_asset_library(*op);
   BLI_assert_msg(lib, "If the asset library is not known, how did we get here?");
   BKE_reportf(op->reports,
               RPT_INFO,
@@ -1018,10 +1020,10 @@ static void ASSET_OT_bundle_install(wmOperatorType *ot)
 
   ot->prop = RNA_def_property(ot->srna, "asset_library_reference", PROP_ENUM, PROP_NONE);
   RNA_def_property_flag(ot->prop, PROP_HIDDEN);
-  RNA_def_property_enum_default(ot->prop, ASSET_LIBRARY_LOCAL);
+  RNA_def_property_enum_default(*ot->prop, ASSET_LIBRARY_LOCAL);
   RNA_def_enum_funcs(ot->prop, rna_asset_library_reference_itemf);
 
-  WM_operator_properties_filesel(ot,
+  WM_operator_properties_filesel(*ot,
                                  FILE_TYPE_FOLDER | FILE_TYPE_BLENDER,
                                  FILE_BLENDER,
                                  FILE_SAVE,
@@ -1033,21 +1035,21 @@ static void ASSET_OT_bundle_install(wmOperatorType *ot)
 /* Cheap check to see if this is an "asset bundle" just by checking main file name.
  * A proper check will be done in the exec function, to ensure that no external files will be
  * referenced. */
-static bool could_be_asset_bundle(const Main *bmain)
+static bool could_be_asset_bundle(const Main &bmain)
 {
-  return fnmatch("*_bundle.blend", bmain->filepath, FNM_CASEFOLD) == 0;
+  return fnmatch("*_bundle.blend", bmain.filepath, FNM_CASEFOLD) == 0;
 }
 
-static const bUserAssetLibrary *selected_asset_library(wmOperator *op)
+static const bUserAssetLibrary *selected_asset_library(wmOperator &op)
 {
-  const int enum_value = RNA_enum_get(op->ptr, "asset_library_reference");
+  const int enum_value = RNA_enum_get(op.ptr, "asset_library_reference");
   const AssetLibraryReference lib_ref = library_reference_from_enum_value(enum_value);
   const bUserAssetLibrary *lib = BKE_preferences_asset_library_find_index(
       &U, lib_ref.custom_library_index);
   return lib;
 }
 
-static bool is_contained_in_selected_asset_library(wmOperator *op, const char *filepath)
+static bool is_contained_in_selected_asset_library(wmOperator &op, const char *filepath)
 {
   const bUserAssetLibrary *lib = selected_asset_library(op);
   if (!lib) {
@@ -1060,7 +1062,7 @@ static bool is_contained_in_selected_asset_library(wmOperator *op, const char *f
  * Set the "filepath" RNA property based on selected "asset_library_reference".
  * \return true if ok, false if error.
  */
-static bool set_filepath_for_asset_lib(const Main *bmain, wmOperator *op)
+static bool set_filepath_for_asset_lib(const Main *bmain, wmOperator &op)
 {
   /* Find the directory path of the selected asset library. */
   const bUserAssetLibrary *lib = selected_asset_library(op);
@@ -1076,7 +1078,7 @@ static bool set_filepath_for_asset_lib(const Main *bmain, wmOperator *op)
 
   char file_path[FILE_MAX];
   BLI_path_join(file_path, lib->resolved_dirpath, blend_filename);
-  RNA_string_set(op->ptr, "filepath", file_path);
+  RNA_string_set(op.ptr, "filepath", file_path);
 
   return true;
 }
@@ -1086,13 +1088,13 @@ struct FileCheckCallbackInfo {
   Set<std::string> external_files;
 };
 
-static bool external_file_check_callback(BPathForeachPathData *bpath_data,
+static bool external_file_check_callback(BPathForeachPathData &bpath_data,
                                          MutableCStr /*path_dst*/,
                                          const char *path_src)
 {
-  FileCheckCallbackInfo *callback_info = static_cast<FileCheckCallbackInfo *>(
-      bpath_data->user_data);
-  callback_info->external_files.add(std::string(path_src));
+  FileCheckCallbackInfo &callback_info = *static_cast<FileCheckCallbackInfo *>(
+      bpath_data.user_data);
+  callback_info.external_files.add(std::string(path_src));
   return false;
 }
 
@@ -1119,7 +1121,7 @@ static bool has_external_files(Main *bmain, ReportList *reports)
       /*user_data*/ &callback_info,
       /*absolute_base_path*/ nullptr,
   };
-  BKE_bpath_foreach_path_main(&bpath_data);
+  BKE_bpath_foreach_path_main(bpath_data);
 
   if (callback_info.external_files.is_empty()) {
     /* No external dependencies. */
@@ -1178,7 +1180,7 @@ static inline void sort_points(int2 &p1, int2 &p2)
 }
 
 /* Clamps the point to the window bounds. */
-static inline int2 clamp_point_to_window(const int2 &point, const wmWindow *window)
+static inline int2 clamp_point_to_window(const int2 &point, const wmWindow &window)
 {
   const int2 win_size = WM_window_native_pixel_size(window);
   return {clamp_i(point.x, 0, win_size.x - 1), clamp_i(point.y, 0, win_size.y - 1)};
@@ -1187,7 +1189,7 @@ static inline int2 clamp_point_to_window(const int2 &point, const wmWindow *wind
 /* Ensures that the x and y distance to from p1 to p2 is equal and the resulting square remains
  * fully within the window bounds. The two points can be in any spacial relation to each other i.e.
  * if p1 was top left, it remains top left. */
-static inline void square_points_clamp_to_window(const int2 &p1, int2 &p2, const wmWindow *window)
+static inline void square_points_clamp_to_window(const int2 &p1, int2 &p2, const wmWindow &window)
 {
   const int2 delta = p2 - p1;
 
@@ -1218,7 +1220,7 @@ static void generate_previewimg_from_buffer(ID *id, const ImBuf *image_buffer)
   BKE_previewimg_clear(preview_image);
 
   for (int size_type = 0; size_type < NUM_ICON_SIZES; size_type++) {
-    BKE_previewimg_ensure(preview_image, size_type);
+    BKE_previewimg_ensure(*preview_image, size_type);
     int width = image_buffer->x;
     int height = image_buffer->y;
     int max_size = 0;
@@ -1250,14 +1252,14 @@ static void generate_previewimg_from_buffer(ID *id, const ImBuf *image_buffer)
       width = height = max_size;
     }
 
-    ImBuf *scaled_imbuf = IMB_scale_into_new(
+    ImBuf &scaled_imbuf = *IMB_scale_into_new(
         image_buffer, width, height, IMBScaleFilter::Nearest, false);
     preview_image->rect[size_type] = reinterpret_cast<uint *>(
-        MEM_dupalloc(scaled_imbuf->byte_data()));
+        MEM_dupalloc(scaled_imbuf.byte_data()));
     preview_image->w[size_type] = width;
     preview_image->h[size_type] = height;
     preview_image->flag[size_type] |= PRV_USER_EDITED;
-    IMB_freeImBuf(scaled_imbuf);
+    IMB_freeImBuf(&scaled_imbuf);
   }
 }
 
@@ -1265,11 +1267,11 @@ static void generate_previewimg_from_buffer(ID *id, const ImBuf *image_buffer)
  * Takes a screenshot of Blender for the given rect. The returned `ImBuf` has to be freed by the
  * caller with `IMB_freeImBuf()`.
  */
-static ImBuf *take_screenshot_crop(bContext *C, const rcti &crop_rect)
+static ImBuf *take_screenshot_crop(bContext &C, const rcti &crop_rect)
 {
   int dumprect_size[2];
   wmWindow *win = CTX_wm_window(C);
-  uint8_t *dumprect = WM_window_pixels_read(C, win, dumprect_size);
+  const uint8_t *dumprect = WM_window_pixels_read(&C, win, dumprect_size);
 
   /* Clamp coordinates to window bounds. */
   rcti safe_rect = crop_rect;
@@ -1279,25 +1281,25 @@ static ImBuf *take_screenshot_crop(bContext *C, const rcti &crop_rect)
   safe_rect.ymax = min_ii(dumprect_size[1] - 1, crop_rect.ymax);
 
   /* Validate rectangle. */
-  if (!BLI_rcti_is_valid(&safe_rect)) {
+  if (!BLI_rcti_is_valid(safe_rect)) {
     MEM_delete(dumprect);
     return nullptr;
   }
 
-  ImBuf *image_buffer = IMB_allocImBuf(dumprect_size[0], dumprect_size[1], ImBufFlags::Zero);
-  image_buffer->color_mode = ImColorMode::RGB;
-  image_buffer->assign_byte_data(dumprect);
+  ImBuf &image_buffer = *IMB_allocImBuf(dumprect_size[0], dumprect_size[1], ImBufFlags::Zero);
+  image_buffer.color_mode = ImColorMode::RGB;
+  image_buffer.assign_byte_data(dumprect);
 
   IMB_crop(image_buffer,
            int2(safe_rect.xmin, safe_rect.ymin),
-           int2(BLI_rcti_size_x(&safe_rect) + 1, BLI_rcti_size_y(&safe_rect) + 1));
-  return image_buffer;
+           int2(BLI_rcti_size_x(&safe_rect) + 1, BLI_rcti_size_y(safe_rect) + 1));
+  return &image_buffer;
 }
 
 static wmOperatorStatus screenshot_preview_exec(bContext *C, wmOperator *op)
 {
   int2 p1, p2;
-  wmWindow *win = CTX_wm_window(C);
+  const wmWindow &win = *CTX_wm_window(*C);
   RNA_int_get_array(op->ptr, "p1", p1);
   RNA_int_get_array(op->ptr, "p2", p2);
 
@@ -1323,18 +1325,18 @@ static wmOperatorStatus screenshot_preview_exec(bContext *C, wmOperator *op)
 
   ImBuf *image_buffer;
 
-  ScrArea *area_p1 = ED_area_find_under_cursor(C, SPACE_TYPE_ANY, p1);
-  ScrArea *area_p2 = ED_area_find_under_cursor(C, SPACE_TYPE_ANY, p2);
+  ScrArea *area_p1 = ED_area_find_under_cursor(*C, SPACE_TYPE_ANY, p1);
+  const ScrArea *area_p2 = ED_area_find_under_cursor(*C, SPACE_TYPE_ANY, p2);
   /* Special case for taking a screenshot from a 3D viewport. In that case we do an offscreen
    * render to support transparency. Render settings are used as currently set up in the viewport
    * to comply with WYSIWYG as much as possible. One limitation is that GUI elements will not be
    * visible in the render. */
   bool render_offscreen = false;
   if (area_p1 == area_p2 && area_p1 != nullptr && area_p1->spacetype == SPACE_VIEW3D) {
-    Scene *scene = CTX_data_scene(C);
-    View3D *v3d = static_cast<View3D *>(area_p1->spacedata.first_);
+    const Scene *scene = CTX_data_scene(C);
+    const View3D &v3d = *static_cast<View3D *>(area_p1->spacedata.first_);
     /* For #ED_view3d_draw_offscreen_imbuf only EEVEE only produces a good result. See #141732. */
-    if (eDrawType(v3d->shading.type) == OB_RENDER) {
+    if (eDrawType(v3d.shading.type) == OB_RENDER) {
       const char *engine_name = scene->r.engine;
       render_offscreen = STR_ELEM(engine_name,
                                   RE_engine_id_BLENDER_EEVEE,
@@ -1358,7 +1360,7 @@ static wmOperatorStatus screenshot_preview_exec(bContext *C, wmOperator *op)
                                                   CTX_data_scene(C),
                                                   eDrawType(v3d->shading.type),
                                                   v3d,
-                                                  region,
+                                                  *region,
                                                   region->winx,
                                                   region->winy,
                                                   ImBufFlags::ByteData,
@@ -1375,13 +1377,13 @@ static wmOperatorStatus screenshot_preview_exec(bContext *C, wmOperator *op)
                             p2.x - area_p1->totrct.xmin,
                             p1.y - area_p1->totrct.ymin,
                             p2.y - area_p1->totrct.ymin};
-    IMB_crop(image_buffer,
+    IMB_crop(*image_buffer,
              int2(crop_rect.xmin, crop_rect.ymin),
-             int2(BLI_rcti_size_x(&crop_rect) + 1, BLI_rcti_size_y(&crop_rect) + 1));
+             int2(BLI_rcti_size_x(&crop_rect) + 1, BLI_rcti_size_y(crop_rect) + 1));
   }
   else {
     const rcti crop_rect = {p1.x, p2.x + 1, p1.y, p2.y + 1};
-    image_buffer = take_screenshot_crop(C, crop_rect);
+    image_buffer = take_screenshot_crop(*C, crop_rect);
     if (!image_buffer) {
       BKE_report(op->reports, RPT_ERROR, "Invalid screenshot area selection");
       return OPERATOR_CANCELLED;
@@ -1392,22 +1394,22 @@ static wmOperatorStatus screenshot_preview_exec(bContext *C, wmOperator *op)
   BLI_assert_msg(asset_handle != nullptr, "This is ensured by poll");
   AssetWeakReference asset_reference = asset_handle->make_weak_reference();
 
-  Main *bmain = CTX_data_main(C);
+  Main &bmain = *CTX_data_main(C);
   ID *id = bke::asset_edit_id_from_weak_reference(
-      *bmain, asset_handle->get_id_type(), asset_reference);
+      bmain, asset_handle->get_id_type(), asset_reference);
   if (id == nullptr) {
     BKE_report(op->reports, RPT_ERROR, "Failed to load asset");
     IMB_freeImBuf(image_buffer);
     return OPERATOR_CANCELLED;
   }
 
-  ED_preview_kill_jobs_for_id(CTX_wm_manager(C), id);
+  ED_preview_kill_jobs_for_id(CTX_wm_manager(*C), id);
 
   generate_previewimg_from_buffer(id, image_buffer);
   IMB_freeImBuf(image_buffer);
 
   if (bke::asset_edit_id_is_writable(*id)) {
-    const bool saved = bke::asset_edit_id_save(*bmain, *id, *op->reports);
+    const bool saved = bke::asset_edit_id_save(bmain, *id, *op->reports);
     if (!saved) {
       BKE_report(op->reports, RPT_ERROR, "Saving failed");
     }
@@ -1421,11 +1423,11 @@ static wmOperatorStatus screenshot_preview_exec(bContext *C, wmOperator *op)
   return OPERATOR_FINISHED;
 }
 
-static void screenshot_preview_draw(const wmWindow *window, void *operator_data)
+static void screenshot_preview_draw(const wmWindow &window, void *operator_data)
 {
-  ScreenshotOperatorData *data = static_cast<ScreenshotOperatorData *>(operator_data);
-  int2 p1 = data->p1;
-  int2 p2 = data->p2;
+  const ScreenshotOperatorData &data = *static_cast<ScreenshotOperatorData *>(operator_data);
+  int2 p1 = data.p1;
+  int2 p2 = data.p2;
 
   /* Clamp points to window bounds, so the screenshot area is always valid. */
   p1 = clamp_point_to_window(p1, window);
@@ -1433,7 +1435,7 @@ static void screenshot_preview_draw(const wmWindow *window, void *operator_data)
 
   /* Squaring has to happen before sorting so the area is squared from the point where
    * dragging started. */
-  if (data->force_square) {
+  if (data.force_square) {
     square_points_clamp_to_window(p1, p2, window);
   }
 
@@ -1447,47 +1449,47 @@ static void screenshot_preview_draw(const wmWindow *window, void *operator_data)
   float4 mask_color = {1, 1, 1, 0.25};
   const int2 win_size = WM_window_native_pixel_size(window);
   const rctf mask_rect_bottom = {0, float(win_size.x), 0, screenshot_rect.ymin};
-  ui::draw_roundbox_aa(&mask_rect_bottom, true, 0, mask_color);
+  ui::draw_roundbox_aa(mask_rect_bottom, true, 0, mask_color);
   const rctf mask_rect_top = {0, float(win_size.x), screenshot_rect.ymax, float(win_size.y)};
-  ui::draw_roundbox_aa(&mask_rect_top, true, 0, mask_color);
+  ui::draw_roundbox_aa(mask_rect_top, true, 0, mask_color);
   const rctf mask_rect_left = {
       0, screenshot_rect.xmin, screenshot_rect.ymin, screenshot_rect.ymax};
-  ui::draw_roundbox_aa(&mask_rect_left, true, 0, mask_color);
+  ui::draw_roundbox_aa(mask_rect_left, true, 0, mask_color);
   const rctf mask_rect_right = {
       screenshot_rect.xmax, float(win_size.x), screenshot_rect.ymin, screenshot_rect.ymax};
-  ui::draw_roundbox_aa(&mask_rect_right, true, 0, mask_color);
+  ui::draw_roundbox_aa(mask_rect_right, true, 0, mask_color);
 
   float4 color;
   ui::theme::get_color_4fv(TH_EDITOR_BORDER, color);
-  ui::draw_roundbox_aa(&screenshot_rect, false, 0, color);
+  ui::draw_roundbox_aa(screenshot_rect, false, 0, color);
 }
 
-static void screenshot_preview_exit(bContext *C, wmOperator *op)
+static void screenshot_preview_exit(bContext &C, wmOperator &op)
 {
-  wmWindow *win = CTX_wm_window(C);
-  WM_cursor_modal_restore(win);
-  ScreenshotOperatorData *data = static_cast<ScreenshotOperatorData *>(op->customdata);
-  WM_draw_cb_exit(win, data->draw_handle);
-  MEM_delete(data);
-  ED_workspace_status_text(C, nullptr);
+  wmWindow &win = *CTX_wm_window(C);
+  WM_cursor_modal_restore(&win);
+  ScreenshotOperatorData &data = *static_cast<ScreenshotOperatorData *>(op.customdata);
+  WM_draw_cb_exit(win, data.draw_handle);
+  MEM_delete(&data);
+  ED_workspace_status_text(&C, nullptr);
 }
 
-static inline void screenshot_area_transfer_to_rna(wmOperator *op, ScreenshotOperatorData *data)
+static inline void screenshot_area_transfer_to_rna(wmOperator &op, ScreenshotOperatorData &data)
 {
-  RNA_boolean_set(op->ptr, "force_square", data->force_square);
-  RNA_int_set_array(op->ptr, "p1", data->p1);
-  RNA_int_set_array(op->ptr, "p2", data->p2);
+  RNA_boolean_set(op.ptr, "force_square", data.force_square);
+  RNA_int_set_array(op.ptr, "p1", data.p1);
+  RNA_int_set_array(op.ptr, "p2", data.p2);
 }
 
 static wmOperatorStatus screenshot_preview_modal(bContext *C, wmOperator *op, const wmEvent *event)
 {
-  ARegion *region = CTX_wm_region(C);
-  wmWindow *win = CTX_wm_window(C);
+  const ARegion &region = *CTX_wm_region(*C);
+  const wmWindow *win = CTX_wm_window(*C);
   ScreenshotOperatorData *data = static_cast<ScreenshotOperatorData *>(op->customdata);
 
   const int2 screen_space_cursor = {
-      event->mval[0] + region->winrct.xmin,
-      event->mval[1] + region->winrct.ymin,
+      event->mval[0] + region.winrct.xmin,
+      event->mval[1] + region.winrct.ymin,
   };
   switch (event->type) {
     case LEFTMOUSE: {
@@ -1499,10 +1501,10 @@ static wmOperatorStatus screenshot_preview_modal(bContext *C, wmOperator *op, co
           break;
         case KM_RELEASE:
           data->is_mouse_down = false;
-          data->drag_end = clamp_point_to_window(screen_space_cursor, win);
-          screenshot_area_transfer_to_rna(op, data);
+          data->drag_end = clamp_point_to_window(screen_space_cursor, *win);
+          screenshot_area_transfer_to_rna(*op, *data);
           screenshot_preview_exec(C, op);
-          screenshot_preview_exit(C, op);
+          screenshot_preview_exit(*C, *op);
           return OPERATOR_FINISHED;
       }
       break;
@@ -1510,16 +1512,16 @@ static wmOperatorStatus screenshot_preview_modal(bContext *C, wmOperator *op, co
 
     case EVT_PADENTER:
     case EVT_RETKEY: {
-      screenshot_area_transfer_to_rna(op, data);
+      screenshot_area_transfer_to_rna(*op, *data);
       screenshot_preview_exec(C, op);
-      screenshot_preview_exit(C, op);
+      screenshot_preview_exit(*C, *op);
       return OPERATOR_FINISHED;
     }
 
     case RIGHTMOUSE:
     case EVT_ESCKEY: {
-      screenshot_preview_exit(C, op);
-      CTX_wm_screen(C)->do_draw = true;
+      screenshot_preview_exit(*C, *op);
+      CTX_wm_screen(*C)->do_draw = true;
       return OPERATOR_CANCELLED;
     }
 
@@ -1561,7 +1563,7 @@ static wmOperatorStatus screenshot_preview_modal(bContext *C, wmOperator *op, co
         const int2 new_p2 = data->p2 + delta;
 
         auto is_within_window = [win](const int2 &pt) -> bool {
-          const int2 win_size = WM_window_native_pixel_size(win);
+          const int2 win_size = WM_window_native_pixel_size(*win);
           return pt.x >= 0 && pt.x < win_size.x && pt.y >= 0 && pt.y < win_size.y;
         };
 
@@ -1572,7 +1574,7 @@ static wmOperatorStatus screenshot_preview_modal(bContext *C, wmOperator *op, co
         }
       }
       else if (data->is_mouse_down) {
-        data->drag_end = clamp_point_to_window(screen_space_cursor, win);
+        data->drag_end = clamp_point_to_window(screen_space_cursor, *win);
 
         if (!data->crossed_threshold) {
           const int2 delta = data->drag_end - data->drag_start;
@@ -1589,7 +1591,7 @@ static wmOperatorStatus screenshot_preview_modal(bContext *C, wmOperator *op, co
         }
       }
 
-      CTX_wm_screen(C)->do_draw = true;
+      CTX_wm_screen(*C)->do_draw = true;
       data->last_cursor = screen_space_cursor;
       break;
     }
@@ -1598,7 +1600,7 @@ static wmOperatorStatus screenshot_preview_modal(bContext *C, wmOperator *op, co
       break;
   }
 
-  WorkspaceStatus status(C);
+  WorkspaceStatus status(*C);
   if (data->is_mouse_down) {
     status.item(IFACE_("Cancel"), ICON_EVENT_ESC, ICON_MOUSE_RMB);
   }
@@ -1616,22 +1618,22 @@ static wmOperatorStatus screenshot_preview_invoke(bContext *C,
                                                   wmOperator *op,
                                                   const wmEvent * /* event */)
 {
-  wmWindow *win = CTX_wm_window(C);
-  WM_cursor_modal_set(win, WM_CURSOR_CROSS);
+  wmWindow &win = *CTX_wm_window(*C);
+  WM_cursor_modal_set(&win, WM_CURSOR_CROSS);
 
   op->customdata = MEM_new_zeroed<ScreenshotOperatorData>(__func__);
-  ScreenshotOperatorData *data = static_cast<ScreenshotOperatorData *>(op->customdata);
-  data->draw_handle = WM_draw_cb_activate(win, screenshot_preview_draw, data);
-  data->is_mouse_down = false;
-  RNA_int_get_array(op->ptr, "p1", data->p1);
-  RNA_int_get_array(op->ptr, "p2", data->p2);
-  data->last_cursor = data->p1;
-  data->shift_area = false;
-  data->crossed_threshold = false;
-  data->force_square = RNA_boolean_get(op->ptr, "force_square");
+  ScreenshotOperatorData &data = *static_cast<ScreenshotOperatorData *>(op->customdata);
+  data.draw_handle = WM_draw_cb_activate(win, screenshot_preview_draw, &data);
+  data.is_mouse_down = false;
+  RNA_int_get_array(op->ptr, "p1", data.p1);
+  RNA_int_get_array(op->ptr, "p2", data.p2);
+  data.last_cursor = data.p1;
+  data.shift_area = false;
+  data.crossed_threshold = false;
+  data.force_square = RNA_boolean_get(op->ptr, "force_square");
 
   WM_event_add_modal_handler(C, op);
-  CTX_wm_screen(C)->do_draw = true;
+  CTX_wm_screen(*C)->do_draw = true;
 
   return OPERATOR_RUNNING_MODAL;
 }
@@ -1644,7 +1646,7 @@ static bool screenshot_preview_poll(bContext *C)
 
   const asset_system::AssetRepresentation *asset_handle = CTX_wm_asset(C);
   if (!asset_handle) {
-    CTX_wm_operator_poll_msg_set(C, "No selected asset");
+    CTX_wm_operator_poll_msg_set(*C, "No selected asset");
     return false;
   }
   if (asset_handle->is_local_id()) {
@@ -1654,7 +1656,7 @@ static bool screenshot_preview_poll(bContext *C)
     return true;
   }
 
-  CTX_wm_operator_poll_msg_set(C, "Asset cannot be modified from this file");
+  CTX_wm_operator_poll_msg_set(*C, "Asset cannot be modified from this file");
   return false;
 }
 
@@ -1727,13 +1729,13 @@ static bool assets_download_any_poll(bContext *C)
 {
   if ((G.f & G_FLAG_INTERNET_ALLOW) == 0) {
     CTX_wm_operator_poll_msg_set(
-        C, "Internet access is disabled (can be enabled in the Preferences, System tab)");
+        *C, "Internet access is disabled (can be enabled in the Preferences, System tab)");
     return false;
   }
 
 #ifndef WITH_PYTHON
   UNUSED_VARS(C);
-  CTX_wm_operator_poll_msg_set(C, "Asset downloading requires Python");
+  CTX_wm_operator_poll_msg_set(*C, "Asset downloading requires Python");
   return false;
 #endif
 
@@ -1748,7 +1750,7 @@ static bool assets_download_poll(bContext *C)
 
   const Vector<const asset_system::AssetRepresentation *> assets = selected_or_active_assets(C);
   if (assets.is_empty()) {
-    CTX_wm_operator_poll_msg_set(C, "No asset selected or active");
+    CTX_wm_operator_poll_msg_set(*C, "No asset selected or active");
     return false;
   }
 
@@ -1762,7 +1764,7 @@ static bool assets_download_poll(bContext *C)
   }();
 
   if (!has_downloadable_asset) {
-    CTX_wm_operator_poll_msg_set(C, "None of the selected assets requires downloading");
+    CTX_wm_operator_poll_msg_set(*C, "None of the selected assets requires downloading");
     return false;
   }
 
@@ -1844,15 +1846,15 @@ static bool external_asset_rename_poll(bContext *C)
 {
   const asset_system::AssetRepresentation *asset_handle = CTX_wm_asset(C);
   if (!asset_handle) {
-    CTX_wm_operator_poll_msg_set(C, "No selected asset.");
+    CTX_wm_operator_poll_msg_set(*C, "No selected asset.");
     return false;
   }
   if (asset_handle->is_local_id()) {
-    CTX_wm_operator_poll_msg_set(C, "Asset is local to this file and can be renamed directly.");
+    CTX_wm_operator_poll_msg_set(*C, "Asset is local to this file and can be renamed directly.");
     return false;
   }
   if (!asset_handle->is_potentially_editable_asset_blend()) {
-    CTX_wm_operator_poll_msg_set(C, "Asset cannot be modified from this file.");
+    CTX_wm_operator_poll_msg_set(*C, "Asset cannot be modified from this file.");
     return false;
   }
 
@@ -1861,7 +1863,7 @@ static bool external_asset_rename_poll(bContext *C)
 
 static wmOperatorStatus external_asset_rename_exec(bContext *C, wmOperator *op)
 {
-  Main *bmain = CTX_data_main(C);
+  Main &bmain = *CTX_data_main(C);
 
   /* Get the asset. */
   const asset_system::AssetRepresentation *asset = CTX_wm_asset(C);
@@ -1869,7 +1871,7 @@ static wmOperatorStatus external_asset_rename_exec(bContext *C, wmOperator *op)
   const AssetWeakReference asset_reference = asset->make_weak_reference();
 
   ID *asset_id = bke::asset_edit_id_from_weak_reference(
-      *bmain, asset->get_id_type(), asset_reference);
+      bmain, asset->get_id_type(), asset_reference);
   if (asset_id == nullptr) {
     BKE_report(op->reports, RPT_ERROR, "Failed to load asset");
     return OPERATOR_CANCELLED;
@@ -1884,7 +1886,7 @@ static wmOperatorStatus external_asset_rename_exec(bContext *C, wmOperator *op)
 
   /* Rename the asset. */
   const std::string new_name = RNA_string_get(op->ptr, "new_name");
-  if (!bke::asset_edit_id_rename(*bmain, *asset_id, new_name, *user_asset_lib, *op->reports)) {
+  if (!bke::asset_edit_id_rename(bmain, *asset_id, new_name, *user_asset_lib, *op->reports)) {
     return OPERATOR_CANCELLED;
   }
 
@@ -1901,9 +1903,9 @@ static wmOperatorStatus external_asset_rename_invoke(bContext *C,
                                                      wmOperator *op,
                                                      const wmEvent * /*event*/)
 {
-  const asset_system::AssetRepresentation *asset = CTX_wm_asset(C);
-  RNA_string_set(op->ptr, "new_name", asset->get_name().c_str());
-  return WM_operator_props_dialog_popup(C, op, 400, std::nullopt, IFACE_("Rename Asset"));
+  const asset_system::AssetRepresentation &asset = *CTX_wm_asset(C);
+  RNA_string_set(op->ptr, "new_name", asset.get_name().c_str());
+  return WM_operator_props_dialog_popup(*C, op, 400, std::nullopt, IFACE_("Rename Asset"));
 }
 
 /**

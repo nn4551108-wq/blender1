@@ -107,7 +107,7 @@ struct OBJImportParams {
 /**
  * Reads and returns just the meshes in the obj file
  */
-void OBJ_import_geometries(const OBJImportParams *import_params,
+void OBJ_import_geometries(const OBJImportParams &import_params,
                            Vector<bke::GeometrySet> &geometries);
 
 /**
@@ -115,11 +115,11 @@ void OBJ_import_geometries(const OBJImportParams *import_params,
  * Import also changes the selection & the active object; callers
  * need to update the UI bits if needed.
  */
-void OBJ_import(bContext *C, const OBJImportParams *import_params);
+void OBJ_import(const bContext *C, const OBJImportParams &import_params);
 
 /**
  * Perform the full export process.
  */
-void OBJ_export(bContext *C, const OBJExportParams *export_params);
+void OBJ_export(bContext *C, const OBJExportParams &export_params);
 
 }  // namespace blender

@@ -46,7 +46,7 @@ static wmOperatorStatus rule_add_exec(bContext *C, wmOperator *op)
     return OPERATOR_CANCELLED;
   }
 
-  state = boid_get_current_state(part->boids);
+  state = boid_get_current_state(*part->boids);
 
   for (BoidRule &rule : state->rules) {
     rule.flag &= ~BOIDRULE_CURRENT;
@@ -90,7 +90,7 @@ static wmOperatorStatus rule_del_exec(bContext *C, wmOperator * /*op*/)
     return OPERATOR_CANCELLED;
   }
 
-  state = boid_get_current_state(part->boids);
+  state = boid_get_current_state(*part->boids);
 
   for (BoidRule &rule : state->rules) {
     if (rule.flag & BOIDRULE_CURRENT) {
@@ -136,7 +136,7 @@ static wmOperatorStatus rule_move_up_exec(bContext *C, wmOperator * /*op*/)
     return OPERATOR_CANCELLED;
   }
 
-  state = boid_get_current_state(part->boids);
+  state = boid_get_current_state(*part->boids);
   for (BoidRule &rule : state->rules) {
     if (rule.flag & BOIDRULE_CURRENT && rule.prev) {
       BLI_remlink(&state->rules, &rule);
@@ -172,7 +172,7 @@ static wmOperatorStatus rule_move_down_exec(bContext *C, wmOperator * /*op*/)
     return OPERATOR_CANCELLED;
   }
 
-  state = boid_get_current_state(part->boids);
+  state = boid_get_current_state(*part->boids);
   for (BoidRule &rule : state->rules) {
     if (rule.flag & BOIDRULE_CURRENT && rule.next) {
       BLI_remlink(&state->rules, &rule);
@@ -213,7 +213,7 @@ static wmOperatorStatus state_add_exec(bContext *C, wmOperator * /*op*/)
     state.flag &= ~BOIDSTATE_CURRENT;
   }
 
-  state = boid_new_state(part->boids);
+  state = &boid_new_state(*part->boids);
   state->flag |= BOIDSTATE_CURRENT;
 
   BLI_addtail(&part->boids->states, state);
@@ -255,7 +255,7 @@ static wmOperatorStatus state_del_exec(bContext *C, wmOperator * /*op*/)
 
   /* there must be at least one state */
   if (!part->boids->states.first_) {
-    state = boid_new_state(part->boids);
+    state = &boid_new_state(*part->boids);
     BLI_addtail(&part->boids->states, state);
   }
   else {

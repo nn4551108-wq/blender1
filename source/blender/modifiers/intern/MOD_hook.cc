@@ -50,72 +50,72 @@ static void init_data(ModifierData *md)
   HookModifierData *hmd = reinterpret_cast<HookModifierData *>(md);
   INIT_DEFAULT_STRUCT_AFTER(hmd, modifier);
 
-  hmd->curfalloff = BKE_curvemapping_add(1, 0.0f, 0.0f, 1.0f, 1.0f);
+  hmd->curfalloff = &BKE_curvemapping_add(1, 0.0f, 0.0f, 1.0f, 1.0f);
 }
 
-static void copy_data(const ModifierData *md, ModifierData *target, const int flag)
+static void copy_data(const ModifierData *md, ModifierData &target, const int flag)
 {
-  const HookModifierData *hmd = reinterpret_cast<const HookModifierData *>(md);
-  HookModifierData *thmd = reinterpret_cast<HookModifierData *>(target);
+  const HookModifierData &hmd = *reinterpret_cast<const HookModifierData *>(md);
+  HookModifierData &thmd = reinterpret_cast<HookModifierData &>(target);
 
   BKE_modifier_copydata_generic(md, target, flag);
 
-  thmd->curfalloff = BKE_curvemapping_copy(hmd->curfalloff);
+  thmd.curfalloff = BKE_curvemapping_copy(hmd.curfalloff);
 
-  thmd->indexar = MEM_dupalloc(hmd->indexar);
+  thmd.indexar = MEM_dupalloc(hmd.indexar);
 }
 
-static void required_data_mask(ModifierData *md, CustomData_MeshMasks *r_cddata_masks)
+static void required_data_mask(ModifierData *md, CustomData_MeshMasks &r_cddata_masks)
 {
-  HookModifierData *hmd = reinterpret_cast<HookModifierData *>(md);
+  const HookModifierData &hmd = *reinterpret_cast<HookModifierData *>(md);
 
   /* Ask for vertex-groups if we need them. */
-  if (hmd->name[0] != '\0') {
-    r_cddata_masks->vmask |= CD_MASK_MDEFORMVERT;
+  if (hmd.name[0] != '\0') {
+    r_cddata_masks.vmask |= CD_MASK_MDEFORMVERT;
   }
-  if (hmd->indexar != nullptr) {
+  if (hmd.indexar != nullptr) {
     /* TODO: check which origindex are actually needed? */
-    r_cddata_masks->vmask |= CD_MASK_ORIGINDEX;
-    r_cddata_masks->emask |= CD_MASK_ORIGINDEX;
-    r_cddata_masks->pmask |= CD_MASK_ORIGINDEX;
+    r_cddata_masks.vmask |= CD_MASK_ORIGINDEX;
+    r_cddata_masks.emask |= CD_MASK_ORIGINDEX;
+    r_cddata_masks.pmask |= CD_MASK_ORIGINDEX;
   }
 }
 
 static void free_data(ModifierData *md)
 {
-  HookModifierData *hmd = reinterpret_cast<HookModifierData *>(md);
+  HookModifierData &hmd = *reinterpret_cast<HookModifierData *>(md);
 
-  BKE_curvemapping_free(hmd->curfalloff);
+  BKE_curvemapping_free(hmd.curfalloff);
 
-  MEM_SAFE_DELETE(hmd->indexar);
+  MEM_SAFE_DELETE(hmd.indexar);
 }
 
 static bool is_disabled(const Scene * /*scene*/, ModifierData *md, bool /*use_render_params*/)
 {
-  HookModifierData *hmd = reinterpret_cast<HookModifierData *>(md);
+  const HookModifierData &hmd = *reinterpret_cast<HookModifierData *>(md);
 
-  return !hmd->object;
+  return !hmd.object;
 }
 
-static void foreach_ID_link(ModifierData *md, Object *ob, IDWalkFunc walk, void *user_data)
+static void foreach_ID_link(ModifierData &md, Object *ob, IDWalkFunc walk, void *user_data)
 {
-  HookModifierData *hmd = reinterpret_cast<HookModifierData *>(md);
+  HookModifierData &hmd = reinterpret_cast<HookModifierData &>(md);
 
-  walk(user_data, ob, reinterpret_cast<ID **>(&hmd->object), IDWALK_CB_NOP);
+  walk(user_data, ob, reinterpret_cast<ID **>(&hmd.object), IDWALK_CB_NOP);
 }
 
-static void update_depsgraph(ModifierData *md, const ModifierUpdateDepsgraphContext *ctx)
+static void update_depsgraph(ModifierData &md, const ModifierUpdateDepsgraphContext &ctx)
 {
-  HookModifierData *hmd = reinterpret_cast<HookModifierData *>(md);
-  if (hmd->object != nullptr) {
-    if (hmd->subtarget[0]) {
+  const HookModifierData &hmd = reinterpret_cast<HookModifierData &>(md);
+  if (hmd.object != nullptr) {
+    if (hmd.subtarget[0]) {
       DEG_add_bone_relation(
-          ctx->node, hmd->object, hmd->subtarget, DEG_OB_COMP_BONE, "Hook Modifier");
+          ctx.node, *hmd.object, hmd.subtarget, DEG_OB_COMP_BONE, "Hook Modifier");
     }
-    DEG_add_object_relation(ctx->node, hmd->object, DEG_OB_COMP_TRANSFORM, "Hook Modifier");
+    DEG_add_object_relation(ctx.node, *hmd.object, DEG_OB_COMP_TRANSFORM, "Hook Modifier");
   }
   /* We need our own transformation as well. */
-  DEG_add_depends_on_transform_relation(ctx->node, "Hook Modifier");
+  DEG_add_depends_on_transform_relation(ctx.node, "Hook Modifier");
 }
 
 struct HookData_cb {
@@ -145,12 +145,12 @@ struct HookData_cb {
   bool invert_vgroup;
 };
 
-static BLI_bitmap *hook_index_array_to_bitmap(HookModifierData *hmd, const int verts_num)
+static BLI_bitmap *hook_index_array_to_bitmap(const HookModifierData &hmd, const int verts_num)
 {
   BLI_bitmap *indexar_used = BLI_BITMAP_NEW(verts_num, __func__);
   int i;
-  int *index_pt;
-  for (i = 0, index_pt = hmd->indexar; i < hmd->indexar_num; i++, index_pt++) {
+  const int *index_pt;
+  for (i = 0, index_pt = hmd.indexar; i < hmd.indexar_num; i++, index_pt++) {
     const int j = *index_pt;
     if (j < verts_num) {
       BLI_BITMAP_ENABLE(indexar_used, i);
@@ -159,36 +159,36 @@ static BLI_bitmap *hook_index_array_to_bitmap(HookModifierData *hmd, const int v
   return indexar_used;
 }
 
-static float hook_falloff(const HookData_cb *hd, const float len_sq)
+static float hook_falloff(const HookData_cb &hd, const float len_sq)
 {
-  BLI_assert(hd->falloff_sq);
-  if (len_sq > hd->falloff_sq) {
+  BLI_assert(hd.falloff_sq);
+  if (len_sq > hd.falloff_sq) {
     return 0.0f;
   }
   if (len_sq > 0.0f) {
     float fac;
 
-    if (hd->falloff_type == eHook_Falloff_Const) {
+    if (hd.falloff_type == eHook_Falloff_Const) {
       fac = 1.0f;
       goto finally;
     }
-    else if (hd->falloff_type == eHook_Falloff_InvSquare) {
+    else if (hd.falloff_type == eHook_Falloff_InvSquare) {
       /* Avoid `sqrt` below. */
-      fac = 1.0f - (len_sq / hd->falloff_sq);
+      fac = 1.0f - (len_sq / hd.falloff_sq);
       goto finally;
     }
 
-    fac = 1.0f - (sqrtf(len_sq) / hd->falloff);
+    fac = 1.0f - (sqrtf(len_sq) / hd.falloff);
 
     /* closely match PROP_SMOOTH and similar */
-    switch (hd->falloff_type) {
+    switch (hd.falloff_type) {
 #if 0
       case eHook_Falloff_None:
         fac = 1.0f;
         break;
 #endif
       case eHook_Falloff_Curve:
-        fac = BKE_curvemapping_evaluateF(hd->curfalloff, 0, fac);
+        fac = BKE_curvemapping_evaluateF(*hd.curfalloff, 0, fac);
         break;
       case eHook_Falloff_Sharp:
         fac = fac * fac;
@@ -218,84 +218,84 @@ static float hook_falloff(const HookData_cb *hd, const float len_sq)
     }
 
   finally:
-    return fac * hd->fac_orig;
+    return fac * hd.fac_orig;
   }
   else {
-    return hd->fac_orig;
+    return hd.fac_orig;
   }
 }
 
-static void hook_co_apply(HookData_cb *hd, int j, const MDeformVert *dv)
+static void hook_co_apply(HookData_cb &hd, int j, const MDeformVert *dv)
 {
-  float *co = hd->positions[j];
+  float *co = hd.positions[j];
   float fac;
 
-  if (hd->use_falloff) {
+  if (hd.use_falloff) {
     float len_sq;
 
-    if (hd->use_uniform) {
+    if (hd.use_uniform) {
       float co_uniform[3];
-      mul_v3_m3v3(co_uniform, hd->mat_uniform, co);
-      len_sq = len_squared_v3v3(hd->cent, co_uniform);
+      mul_v3_m3v3(co_uniform, hd.mat_uniform, co);
+      len_sq = len_squared_v3v3(hd.cent, co_uniform);
     }
     else {
-      len_sq = len_squared_v3v3(hd->cent, co);
+      len_sq = len_squared_v3v3(hd.cent, co);
     }
 
     fac = hook_falloff(hd, len_sq);
   }
   else {
-    fac = hd->fac_orig;
+    fac = hd.fac_orig;
   }
 
   if (fac) {
     if (dv != nullptr) {
-      fac *= hd->invert_vgroup ? 1.0f - BKE_defvert_find_weight(dv, hd->defgrp_index) :
-                                 BKE_defvert_find_weight(dv, hd->defgrp_index);
+      fac *= hd.invert_vgroup ? 1.0f - BKE_defvert_find_weight(dv, hd.defgrp_index) :
+                                BKE_defvert_find_weight(dv, hd.defgrp_index);
     }
 
     if (fac) {
       float co_tmp[3];
-      mul_v3_m4v3(co_tmp, hd->mat, co);
+      mul_v3_m4v3(co_tmp, hd.mat, co);
       interp_v3_v3v3(co, co, co_tmp, fac);
     }
   }
 }
 
-static void deformVerts_do(HookModifierData *hmd,
-                           const ModifierEvalContext * /*ctx*/,
-                           Object *ob,
-                           Mesh *mesh,
+static void deformVerts_do(HookModifierData &hmd,
+                           const ModifierEvalContext & /*ctx*/,
+                           Object &ob,
+                           const Mesh *mesh,
                            const BMesh *bm,
                            MutableSpan<float3> positions)
 {
-  Object *ob_target = hmd->object;
-  bPoseChannel *pchan = BKE_pose_channel_find_name(ob_target->pose, hmd->subtarget);
+  const Object &ob_target = *hmd.object;
+  const bPoseChannel *pchan = BKE_pose_channel_find_name(ob_target.pose, hmd.subtarget);
   float dmat[4][4];
   int i, *index_pt;
   const MDeformVert *dvert;
   HookData_cb hd;
-  const bool invert_vgroup = (hmd->flag & MOD_HOOK_INVERT_VGROUP) != 0;
+  const bool invert_vgroup = (hmd.flag & MOD_HOOK_INVERT_VGROUP) != 0;
 
-  if (hmd->curfalloff == nullptr) {
+  if (hmd.curfalloff == nullptr) {
     /* should never happen, but bad lib linking could cause it */
-    hmd->curfalloff = BKE_curvemapping_add(1, 0.0f, 0.0f, 1.0f, 1.0f);
+    hmd.curfalloff = &BKE_curvemapping_add(1, 0.0f, 0.0f, 1.0f, 1.0f);
   }
 
-  if (hmd->curfalloff) {
-    BKE_curvemapping_init(hmd->curfalloff);
+  if (hmd.curfalloff) {
+    BKE_curvemapping_init(hmd.curfalloff);
   }
 
   /* Generic data needed for applying per-vertex calculations (initialize all members) */
   hd.positions = positions;
 
-  MOD_get_vgroup(ob, mesh, hmd->name, &dvert, &hd.defgrp_index);
+  MOD_get_vgroup(&ob, mesh, hmd.name, &dvert, hd.defgrp_index);
   int cd_dvert_offset = -1;
 
   if (hd.defgrp_index != -1) {
     /* Edit-mesh. */
     if (bm != nullptr) {
-      cd_dvert_offset = CustomData_get_offset(&bm->vdata, CD_MDEFORMVERT);
+      cd_dvert_offset = CustomData_get_offset(bm->vdata, CD_MDEFORMVERT);
       if (cd_dvert_offset == -1) {
         hd.defgrp_index = -1;
       }
@@ -308,38 +308,38 @@ static void deformVerts_do(HookModifierData *hmd,
     }
   }
 
-  hd.curfalloff = hmd->curfalloff;
+  hd.curfalloff = hmd.curfalloff;
 
-  hd.falloff_type = hmd->falloff_type;
-  hd.falloff = (hmd->falloff_type == eHook_Falloff_None) ? 0.0f : hmd->falloff;
+  hd.falloff_type = hmd.falloff_type;
+  hd.falloff = (hmd.falloff_type == eHook_Falloff_None) ? 0.0f : hmd.falloff;
   hd.falloff_sq = square_f(hd.falloff);
-  hd.fac_orig = hmd->force;
+  hd.fac_orig = hmd.force;
 
   hd.use_falloff = (hd.falloff_sq != 0.0f);
-  hd.use_uniform = (hmd->flag & MOD_HOOK_UNIFORM_SPACE) != 0;
+  hd.use_uniform = (hmd.flag & MOD_HOOK_UNIFORM_SPACE) != 0;
 
   hd.invert_vgroup = invert_vgroup;
 
   if (hd.use_uniform) {
-    copy_m3_m4(hd.mat_uniform, hmd->parentinv);
-    mul_v3_m3v3(hd.cent, hd.mat_uniform, hmd->cent);
+    copy_m3_m4(hd.mat_uniform, hmd.parentinv);
+    mul_v3_m3v3(hd.cent, hd.mat_uniform, hmd.cent);
   }
   else {
     unit_m3(hd.mat_uniform); /* unused */
-    copy_v3_v3(hd.cent, hmd->cent);
+    copy_v3_v3(hd.cent, hmd.cent);
   }
 
   /* get world-space matrix of target, corrected for the space the verts are in */
-  if (hmd->subtarget[0] && pchan) {
+  if (hmd.subtarget[0] && pchan) {
     /* bone target if there's a matching pose-channel */
-    mul_m4_m4m4(dmat, ob_target->object_to_world().ptr(), pchan->pose_mat);
+    mul_m4_m4m4(dmat, ob_target.object_to_world().ptr(), pchan->pose_mat);
   }
   else {
     /* just object target */
-    copy_m4_m4(dmat, ob_target->object_to_world().ptr());
+    copy_m4_m4(dmat, ob_target.object_to_world().ptr());
   }
-  invert_m4_m4(ob->runtime->world_to_object.ptr(), ob->object_to_world().ptr());
-  mul_m4_series(hd.mat, ob->world_to_object().ptr(), dmat, hmd->parentinv);
+  invert_m4_m4(ob.runtime->world_to_object.ptr(), ob.object_to_world().ptr());
+  mul_m4_series(hd.mat, ob.world_to_object().ptr(), dmat, hmd.parentinv);
   /* --- done with 'hd' init --- */
 
   /* Regarding index range checking below.
@@ -350,26 +350,26 @@ static void deformVerts_do(HookModifierData *hmd,
    * not correct them on exit edit-mode. - zr
    */
 
-  if (hmd->force == 0.0f) {
+  if (hmd.force == 0.0f) {
     /* do nothing, avoid annoying checks in the loop */
   }
-  else if (hmd->indexar) { /* vertex indices? */
+  else if (hmd.indexar) { /* vertex indices? */
     const int *origindex_ar;
     /* if mesh is present and has original index data, use it */
     if (mesh && (origindex_ar = static_cast<const int *>(
-                     CustomData_get_layer(&mesh->vert_data, CD_ORIGINDEX))))
+                     CustomData_get_layer(mesh->vert_data, CD_ORIGINDEX))))
     {
       int verts_orig_num = positions.size();
-      if (ob->type == OB_MESH) {
-        const Mesh *me_orig = id_cast<const Mesh *>(ob->data);
-        verts_orig_num = me_orig->verts_num;
+      if (ob.type == OB_MESH) {
+        const Mesh &me_orig = *id_cast<const Mesh *>(ob.data);
+        verts_orig_num = me_orig.verts_num;
       }
-      BLI_bitmap *indexar_used = hook_index_array_to_bitmap(hmd, verts_orig_num);
+      const BLI_bitmap *indexar_used = hook_index_array_to_bitmap(hmd, verts_orig_num);
       for (i = 0; i < positions.size(); i++) {
         int i_orig = origindex_ar[i];
         BLI_assert(i_orig < verts_orig_num);
         if (BLI_BITMAP_TEST(indexar_used, i_orig)) {
-          hook_co_apply(&hd, i, dvert ? &dvert[i] : nullptr);
+          hook_co_apply(hd, i, dvert ? &dvert[i] : nullptr);
         }
       }
       MEM_delete(indexar_used);
@@ -377,23 +377,23 @@ static void deformVerts_do(HookModifierData *hmd,
     else { /* missing mesh or ORIGINDEX */
       if ((bm != nullptr) && (hd.defgrp_index != -1)) {
         BLI_assert(bm->totvert == positions.size());
-        BLI_bitmap *indexar_used = hook_index_array_to_bitmap(hmd, positions.size());
+        const BLI_bitmap *indexar_used = hook_index_array_to_bitmap(hmd, positions.size());
         BMIter iter;
         BMVert *v;
         BM_ITER_MESH_INDEX (v, &iter, const_cast<BMesh *>(bm), BM_VERTS_OF_MESH, i) {
           if (BLI_BITMAP_TEST(indexar_used, i)) {
             const MDeformVert *dv = static_cast<const MDeformVert *>(
                 BM_ELEM_CD_GET_VOID_P(v, cd_dvert_offset));
-            hook_co_apply(&hd, i, dv);
+            hook_co_apply(hd, i, dv);
           }
         }
         MEM_delete(indexar_used);
       }
       else {
-        for (i = 0, index_pt = hmd->indexar; i < hmd->indexar_num; i++, index_pt++) {
+        for (i = 0, index_pt = hmd.indexar; i < hmd.indexar_num; i++, index_pt++) {
           const int j = *index_pt;
           if (j < positions.size()) {
-            hook_co_apply(&hd, j, dvert ? &dvert[j] : nullptr);
+            hook_co_apply(hd, j, dvert ? &dvert[j] : nullptr);
           }
         }
       }
@@ -407,35 +407,35 @@ static void deformVerts_do(HookModifierData *hmd,
       BM_ITER_MESH_INDEX (v, &iter, const_cast<BMesh *>(bm), BM_VERTS_OF_MESH, i) {
         const MDeformVert *dv = static_cast<const MDeformVert *>(
             BM_ELEM_CD_GET_VOID_P(v, cd_dvert_offset));
-        hook_co_apply(&hd, i, dv);
+        hook_co_apply(hd, i, dv);
       }
     }
     else {
       BLI_assert(dvert != nullptr);
       for (i = 0; i < positions.size(); i++) {
-        hook_co_apply(&hd, i, &dvert[i]);
+        hook_co_apply(hd, i, &dvert[i]);
       }
     }
   }
 }
 
 static void deform_verts(ModifierData *md,
-                         const ModifierEvalContext *ctx,
+                         const ModifierEvalContext &ctx,
                          Mesh *mesh,
                          MutableSpan<float3> positions)
 {
-  HookModifierData *hmd = reinterpret_cast<HookModifierData *>(md);
-  deformVerts_do(hmd, ctx, ctx->object, mesh, nullptr, positions);
+  HookModifierData &hmd = *reinterpret_cast<HookModifierData *>(md);
+  deformVerts_do(hmd, ctx, *ctx.object, mesh, nullptr, positions);
 }
 
 static void deform_verts_EM(ModifierData *md,
-                            const ModifierEvalContext *ctx,
+                            const ModifierEvalContext &ctx,
                             Mesh *mesh,
                             MutableSpan<float3> positions)
 {
-  HookModifierData *hmd = reinterpret_cast<HookModifierData *>(md);
+  HookModifierData &hmd = *reinterpret_cast<HookModifierData *>(md);
 
-  deformVerts_do(hmd, ctx, ctx->object, mesh, BKE_editmesh_bmesh_get(mesh), positions);
+  deformVerts_do(hmd, ctx, *ctx.object, mesh, BKE_editmesh_bmesh_get(*mesh), positions);
 }
 
 static void panel_draw(const bContext * /*C*/, Panel *panel)
@@ -443,21 +443,21 @@ static void panel_draw(const bContext * /*C*/, Panel *panel)
   ui::Layout &layout = *panel->layout;
 
   PointerRNA ob_ptr;
-  PointerRNA *ptr = modifier_panel_get_property_pointers(panel, &ob_ptr);
+  PointerRNA &ptr = modifier_panel_get_property_pointers(*panel, &ob_ptr);
 
-  PointerRNA hook_object_ptr = RNA_pointer_get(ptr, "object");
+  PointerRNA hook_object_ptr = RNA_pointer_get(&ptr, "object");
 
   layout.use_property_split_set(true);
 
   ui::Layout &col = layout.column(false);
-  col.prop(ptr, "object", UI_ITEM_NONE, std::nullopt, ICON_NONE);
+  col.prop(&ptr, "object", UI_ITEM_NONE, std::nullopt, ICON_NONE);
   if (hook_object_ptr && RNA_enum_get(&hook_object_ptr, "type") == OB_ARMATURE) {
     PointerRNA hook_object_data_ptr = RNA_pointer_get(&hook_object_ptr, "data");
-    col.prop_search(ptr, "subtarget", &hook_object_data_ptr, "bones", IFACE_("Bone"), ICON_NONE);
+    col.prop_search(&ptr, "subtarget", &hook_object_data_ptr, "bones", IFACE_("Bone"), ICON_NONE);
   }
-  modifier_vgroup_ui(layout, ptr, &ob_ptr, "vertex_group", "invert_vertex_group", std::nullopt);
+  modifier_vgroup_ui(layout, &ptr, &ob_ptr, "vertex_group", "invert_vertex_group", std::nullopt);
 
-  layout.prop(ptr, "strength", ui::ITEM_R_SLIDER, std::nullopt, ICON_NONE);
+  layout.prop(&ptr, "strength", ui::ITEM_R_SLIDER, std::nullopt, ICON_NONE);
 
   if (RNA_enum_get(&ob_ptr, "mode") == OB_MODE_EDIT) {
     ui::Layout *row = &layout.row(true);
@@ -475,7 +475,7 @@ static void falloff_panel_draw(const bContext * /*C*/, Panel *panel)
 {
   ui::Layout &layout = *panel->layout;
 
-  PointerRNA *ptr = modifier_panel_get_property_pointers(panel, nullptr);
+  PointerRNA *ptr = &modifier_panel_get_property_pointers(*panel, nullptr);
 
   bool use_falloff = RNA_enum_get(ptr, "falloff_type") != eWarp_Falloff_None;
 
@@ -490,7 +490,7 @@ static void falloff_panel_draw(const bContext * /*C*/, Panel *panel)
   layout.prop(ptr, "use_falloff_uniform", UI_ITEM_NONE, std::nullopt, ICON_NONE);
 
   if (RNA_enum_get(ptr, "falloff_type") == eWarp_Falloff_Curve) {
-    template_curve_mapping(&layout,
+    template_curve_mapping(layout,
                            ptr,
                            "falloff_curve",
                            ui::CurveMappingLabels::None,
@@ -502,36 +502,36 @@ static void falloff_panel_draw(const bContext * /*C*/, Panel *panel)
   }
 }
 
-static void panel_register(ARegionType *region_type)
+static void panel_register(ARegionType &region_type)
 {
-  PanelType *panel_type = modifier_panel_register(region_type, eModifierType_Hook, panel_draw);
+  PanelType &panel_type = modifier_panel_register(region_type, eModifierType_Hook, panel_draw);
   modifier_subpanel_register(
       region_type, "falloff", "Falloff", nullptr, falloff_panel_draw, panel_type);
 }
 
-static void blend_write(BlendWriter *writer, const ID * /*id_owner*/, const ModifierData *md)
+static void blend_write(BlendWriter &writer, const ID * /*id_owner*/, const ModifierData &md)
 {
-  const HookModifierData *hmd = reinterpret_cast<const HookModifierData *>(md);
+  const HookModifierData &hmd = reinterpret_cast<const HookModifierData &>(md);
 
-  writer->write_struct(hmd);
+  writer.write_struct(&hmd);
 
-  if (hmd->curfalloff) {
-    BKE_curvemapping_blend_write(writer, hmd->curfalloff);
+  if (hmd.curfalloff) {
+    BKE_curvemapping_blend_write(writer, hmd.curfalloff);
   }
 
-  writer->write_int32_array(hmd->indexar_num, hmd->indexar);
+  writer.write_int32_array(hmd.indexar_num, hmd.indexar);
 }
 
-static void blend_read(BlendDataReader *reader, ModifierData *md)
+static void blend_read(BlendDataReader &reader, ModifierData &md)
 {
-  HookModifierData *hmd = reinterpret_cast<HookModifierData *>(md);
+  HookModifierData &hmd = reinterpret_cast<HookModifierData &>(md);
 
-  BLO_read_struct(reader, CurveMapping, &hmd->curfalloff);
-  if (hmd->curfalloff) {
-    BKE_curvemapping_blend_read(reader, hmd->curfalloff);
+  BLO_read_struct(reader, CurveMapping, &hmd.curfalloff);
+  if (hmd.curfalloff) {
+    BKE_curvemapping_blend_read(&reader, *hmd.curfalloff);
   }
 
-  BLO_read_array_and_validate_size(reader, &hmd->indexar, &hmd->indexar_num);
+  BLO_read_array_and_validate_size(&reader, &hmd.indexar, &hmd.indexar_num);
 }
 
 ModifierTypeInfo modifierType_Hook = {

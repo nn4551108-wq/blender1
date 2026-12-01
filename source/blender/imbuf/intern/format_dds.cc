@@ -334,8 +334,8 @@ uint8_t *imb_load_dds_compressed_data(const char *filepath, int width, int heigh
 
   uint8_t *result = nullptr;
 
-  const uchar *file_data = static_cast<const uchar *>(BLI_mmap_get_pointer(mmap_file));
-  const size_t file_size = BLI_mmap_get_length(mmap_file);
+  const uchar *file_data = static_cast<const uchar *>(BLI_mmap_get_pointer(*mmap_file));
+  const size_t file_size = BLI_mmap_get_length(*mmap_file);
 
   constexpr size_t dds_header_size = 128;
   if (file_size < dds_header_size) {

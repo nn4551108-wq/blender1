@@ -114,55 +114,55 @@ struct FileSelection {
 /**
  * If needed, create and return the file select parameters for the active browse mode.
  */
-FileSelectParams *ED_fileselect_ensure_active_params(SpaceFile *sfile);
+FileSelectParams *ED_fileselect_ensure_active_params(SpaceFile &sfile);
 /**
  * Get the file select parameters for the active browse mode.
  */
 FileSelectParams *ED_fileselect_get_active_params(const SpaceFile *sfile);
-FileSelectParams *ED_fileselect_get_file_params(const SpaceFile *sfile);
-FileAssetSelectParams *ED_fileselect_get_asset_params(const SpaceFile *sfile);
-bool ED_fileselect_is_local_asset_library(const SpaceFile *sfile);
+FileSelectParams *ED_fileselect_get_file_params(const SpaceFile &sfile);
+FileAssetSelectParams *ED_fileselect_get_asset_params(const SpaceFile &sfile);
+bool ED_fileselect_is_local_asset_library(const SpaceFile &sfile);
 
-void ED_fileselect_set_params_from_userdef(SpaceFile *sfile);
+void ED_fileselect_set_params_from_userdef(SpaceFile &sfile);
 /**
  * Update the user-preference data for the file space. In fact, this also contains some
  * non-FileSelectParams data, but we can safely ignore this.
  */
-void ED_fileselect_params_to_userdef(SpaceFile *sfile);
+void ED_fileselect_params_to_userdef(const SpaceFile &sfile);
 
-void ED_fileselect_init_layout(SpaceFile *sfile, ARegion *region);
+void ED_fileselect_init_layout(SpaceFile &sfile, const ARegion &region);
 
-FileLayout *ED_fileselect_get_layout(SpaceFile *sfile, ARegion *region);
+FileLayout *ED_fileselect_get_layout(SpaceFile &sfile, const ARegion *region);
 
-int ED_fileselect_layout_numfiles(FileLayout *layout, ARegion *region);
-int ED_fileselect_layout_offset(FileLayout *layout, int x, int y);
-FileSelection ED_fileselect_layout_offset_rect(FileLayout *layout, const rcti *rect);
+int ED_fileselect_layout_numfiles(const FileLayout &layout, const ARegion *region);
+int ED_fileselect_layout_offset(const FileLayout *layout, int x, int y);
+FileSelection ED_fileselect_layout_offset_rect(const FileLayout *layout, const rcti &rect);
 
 /**
  * Get the currently visible bounds of the layout in screen space. Matches View2D.mask minus the
  * top column-header row.
  */
-void ED_fileselect_layout_maskrect(const FileLayout *layout, const View2D *v2d, rcti *r_rect);
-bool ED_fileselect_layout_is_inside_pt(const FileLayout *layout, const View2D *v2d, int x, int y);
-bool ED_fileselect_layout_isect_rect(const FileLayout *layout,
-                                     const View2D *v2d,
-                                     const rcti *rect,
+void ED_fileselect_layout_maskrect(const FileLayout &layout, const View2D &v2d, rcti &r_rect);
+bool ED_fileselect_layout_is_inside_pt(const FileLayout &layout, const View2D &v2d, int x, int y);
+bool ED_fileselect_layout_isect_rect(const FileLayout &layout,
+                                     const View2D &v2d,
+                                     const rcti &rect,
                                      rcti *r_dst);
-void ED_fileselect_layout_tilepos(const FileLayout *layout, int tile, int *x, int *y);
+void ED_fileselect_layout_tilepos(const FileLayout &layout, int tile, int &x, int &y);
 
 void ED_operatormacros_file();
 
-void ED_fileselect_clear(wmWindowManager *wm, SpaceFile *sfile);
-void ED_fileselect_clear_main_assets(wmWindowManager *wm, SpaceFile *sfile);
+void ED_fileselect_clear(wmWindowManager *wm, SpaceFile &sfile);
+void ED_fileselect_clear_main_assets(wmWindowManager *wm, SpaceFile &sfile);
 
 void ED_fileselect_exit(wmWindowManager *wm, SpaceFile *sfile);
 
-bool ED_fileselect_is_file_browser(const SpaceFile *sfile);
-bool ED_fileselect_is_asset_browser(const SpaceFile *sfile);
-asset_system::AssetLibrary *ED_fileselect_active_asset_library_get(const SpaceFile *sfile);
-ID *ED_fileselect_active_asset_get(const SpaceFile *sfile);
+bool ED_fileselect_is_file_browser(const SpaceFile &sfile);
+bool ED_fileselect_is_asset_browser(const SpaceFile &sfile);
+asset_system::AssetLibrary *ED_fileselect_active_asset_library_get(const SpaceFile &sfile);
+ID *ED_fileselect_active_asset_get(const SpaceFile &sfile);
 
-void ED_fileselect_activate_asset_catalog(const SpaceFile *sfile, bUUID catalog_id);
+void ED_fileselect_activate_asset_catalog(const SpaceFile &sfile, bUUID catalog_id);
 
 /**
  * Resolve this space's #eFileAssetImportMethod to the #eAssetImportMethod (note the different
@@ -177,8 +177,8 @@ void ED_fileselect_activate_asset_catalog(const SpaceFile *sfile, bUUID catalog_
  * \return -1 on error, for example when #FILE_ASSET_IMPORT_FOLLOW_PREFS was requested but the
  *         active asset library reference couldn't be found in the preferences.
  */
-int /* #eAssetImportMethod */ ED_fileselect_asset_import_method_get(const SpaceFile *sfile,
-                                                                    const FileDirEntry *file);
+int /* #eAssetImportMethod */ ED_fileselect_asset_import_method_get(const SpaceFile &sfile,
+                                                                    const FileDirEntry &file);
 
 /**
  * Activate and select the file that corresponds to the given ID.
@@ -186,34 +186,36 @@ int /* #eAssetImportMethod */ ED_fileselect_asset_import_method_get(const SpaceF
  */
 void ED_fileselect_activate_by_id(SpaceFile *sfile, ID *asset_id, bool deferred);
 
-void ED_fileselect_deselect_all(SpaceFile *sfile);
+void ED_fileselect_deselect_all(SpaceFile &sfile);
 void ED_fileselect_activate_by_relpath(SpaceFile *sfile, const char *relative_path);
 
-void ED_fileselect_window_params_get(const wmWindow *win, int r_win_size[2], bool *r_is_maximized);
+void ED_fileselect_window_params_get(const wmWindow &win, int r_win_size[2], bool &r_is_maximized);
 
 /**
  * Return the File Browser area in which \a file_operator is active.
  */
-ScrArea *ED_fileselect_handler_area_find(const wmWindow *win, const wmOperator *file_operator);
+ScrArea *ED_fileselect_handler_area_find(const wmWindow &win, const wmOperator *file_operator);
 /**
  * Check if there is any area in \a win that acts as a modal File Browser (#SpaceFile.op is set)
  * and return it.
  */
-ScrArea *ED_fileselect_handler_area_find_any_with_op(const wmWindow *win);
+ScrArea *ED_fileselect_handler_area_find_any_with_op(const wmWindow &win);
 
 /**
  * If filepath property is not set on the operator, sets it to
  * the blend file path (or untitled if file is not saved yet) with the given extension.
  */
-void ED_fileselect_ensure_default_filepath(bContext *C, wmOperator *op, const char *extension);
+void ED_fileselect_ensure_default_filepath(const bContext *C,
+                                           wmOperator &op,
+                                           const char *extension);
 
-Vector<std::string> ED_fileselect_selected_files_full_paths(const SpaceFile *sfile);
+Vector<std::string> ED_fileselect_selected_files_full_paths(const SpaceFile &sfile);
 
 /* TODO: Maybe we should move this to BLI?
  * On the other hand, it's using defines from space-file area, so not sure... */
 int ED_path_extension_type(const char *path);
 int ED_file_extension_icon(const char *path);
-int ED_file_icon(const FileDirEntry *file);
+int ED_file_icon(const FileDirEntry &file);
 
 void ED_file_read_bookmarks();
 
@@ -221,13 +223,13 @@ void ED_file_read_bookmarks();
  * Support updating the directory even when this isn't the active space
  * needed so RNA properties update function isn't context sensitive, see #70255.
  */
-void ED_file_change_dir_ex(bContext *C, ScrArea *area);
-void ED_file_change_dir(bContext *C);
+void ED_file_change_dir_ex(bContext *C, ScrArea &area);
+void ED_file_change_dir(bContext &C);
 
-void ED_file_path_button(bScreen *screen,
+void ED_file_path_button(bScreen &screen,
                          SpaceFile *sfile,
                          FileSelectParams *params,
-                         ui::Block *block);
+                         ui::Block &block);
 
 /* File menu stuff */
 
@@ -267,13 +269,13 @@ int ED_fsmenu_get_nentries(FSMenu *fsmenu, FSMenuCategory category);
 
 FSMenuEntry *ED_fsmenu_get_entry(FSMenu *fsmenu, FSMenuCategory category, int idx);
 
-char *ED_fsmenu_entry_get_path(FSMenuEntry *fsentry);
-void ED_fsmenu_entry_set_path(FSMenuEntry *fsentry, const char *path);
+char *ED_fsmenu_entry_get_path(FSMenuEntry &fsentry);
+void ED_fsmenu_entry_set_path(FSMenuEntry &fsentry, const char *path);
 
-char *ED_fsmenu_entry_get_name(FSMenuEntry *fsentry);
-void ED_fsmenu_entry_set_name(FSMenuEntry *fsentry, const char *name);
+char *ED_fsmenu_entry_get_name(FSMenuEntry &fsentry);
+void ED_fsmenu_entry_set_name(FSMenuEntry &fsentry, const char *name);
 
-int ED_fsmenu_entry_get_icon(FSMenuEntry *fsentry);
-void ED_fsmenu_entry_set_icon(FSMenuEntry *fsentry, int icon);
+int ED_fsmenu_entry_get_icon(const FSMenuEntry &fsentry);
+void ED_fsmenu_entry_set_icon(FSMenuEntry &fsentry, int icon);
 
 }  // namespace blender

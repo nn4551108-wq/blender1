@@ -139,16 +139,16 @@ struct TimelineDrawContext {
 /* `sequencer_timeline_draw.cc` */
 
 /* Returns value in frames (view-space), 5px for large strips, 1/4 of the strip for smaller. */
-float strip_handle_draw_size_get(const Scene *scene, const Strip *strip, float pixelx);
+float strip_handle_draw_size_get(const Scene *scene, const Strip &strip, float pixelx);
 /* Retiming keys are not drawn on strips that are too small, so they can't be used either. */
-bool strip_is_too_small_for_retiming(const Scene *scene, const View2D *v2d, const Strip *strip);
-void draw_timeline_seq(const bContext *C, const ARegion *region);
+bool strip_is_too_small_for_retiming(const Scene *scene, const View2D &v2d, const Strip &strip);
+void draw_timeline_seq(const bContext &C, const ARegion *region);
 void sequencer_scrubbing_region_draw(const bContext *C, ARegion *region);
 void draw_timeline_seq_display(const bContext *C, ARegion *region);
-void sequencer_blade_handlers_add(ARegion *region);
-void sequencer_blade_tooltip_show(bContext *C);
+void sequencer_blade_handlers_add(ARegion &region);
+void sequencer_blade_tooltip_show(bContext &C);
 
-void SEQUENCER_GGT_blade(wmGizmoGroupType *gzgt);
+void SEQUENCER_GGT_blade(wmGizmoGroupType &gzgt);
 
 /* `sequencer_preview_draw.cc` */
 
@@ -171,7 +171,7 @@ void sequencer_special_update_set(Strip *strip);
  * TODO: do not rely on such hack and just update the \a ibuf outside of
  * the UI drawing code.
  */
-ImBuf *sequencer_ibuf_get(const bContext *C, int timeline_frame, const char *viewname);
+ImBuf *sequencer_ibuf_get(const bContext &C, int timeline_frame, const char *viewname);
 
 /* `sequencer_thumbnails.cc` */
 
@@ -182,13 +182,13 @@ void draw_strip_thumbnails(const TimelineDrawContext &ctx,
 /* sequencer_channels_draw.cc */
 
 void draw_channels(const bContext *C, ARegion *region);
-void channel_draw_context_init(const bContext *C,
-                               ARegion *region,
-                               SeqChannelDrawContext *r_context);
+void channel_draw_context_init(const bContext &C,
+                               ARegion &region,
+                               SeqChannelDrawContext &r_context);
 
 /* `sequencer_edit.cc` */
 
-void slip_modal_keymap(wmKeyConfig *keyconf);
+void slip_modal_keymap(wmKeyConfig &keyconf);
 VectorSet<Strip *> strip_effect_get_new_inputs(const Scene *scene,
                                                StripType effect_type,
                                                bool ignore_active = false);
@@ -205,7 +205,7 @@ bool sequencer_strip_editable_and_selected_poll(bContext *C);
 bool sequencer_strip_has_path_poll(bContext *C);
 bool sequencer_view_has_preview_poll(bContext *C);
 bool sequencer_view_preview_only_poll(const bContext *C);
-bool sequencer_view_strips_poll(bContext *C);
+bool sequencer_view_strips_poll(const bContext &C);
 
 /**
  * Returns all strips presented to the user. If the operation is done in preview, this is limited
@@ -215,8 +215,8 @@ VectorSet<Strip *> all_strips_from_context(bContext *C);
 
 /** Temporary shim to query split & box blade property, where either the new #only_selected or
  * deprecated #ignore_selection may be used, to be removed in 6.0.  */
-bool split_only_selected_get(wmOperator *op);
-rctf box_blade_rect_get(wmOperator *op, const View2D *v2d);
+bool split_only_selected_get(wmOperator &op);
+rctf box_blade_rect_get(wmOperator &op, const View2D *v2d);
 
 /* Externals. */
 
@@ -288,7 +288,7 @@ void SEQUENCER_OT_scene_frame_range_update(wmOperatorType *ot);
  * For a strip's channel and frame extents (rather than the size),
  * see #seq::strip_int_bounds_get.
  */
-rctf strip_bounds_get(const Scene *scene, const Strip *strip);
+rctf strip_bounds_get(const Scene *scene, const Strip &strip);
 
 Strip *find_neighboring_strip(const Scene *scene, const Strip *test, const seq::Side lr, int sel);
 
@@ -308,8 +308,8 @@ void SEQUENCER_OT_select_circle(wmOperatorType *ot);
 void SEQUENCER_OT_select_grouped(wmOperatorType *ot);
 void SEQUENCER_OT_select_by_type(wmOperatorType *ot);
 
-bool strip_point_image_isect(const Scene *scene, const Strip *strip, float point_view[2]);
-void sequencer_select_do_updates(const bContext *C, Scene *scene);
+bool strip_point_image_isect(const Scene &scene, const Strip &strip, const float point_view[2]);
+void sequencer_select_do_updates(const bContext &C, Scene *scene);
 /**
  * Returns the strip that intersects with the mouse cursor in the timeline, if applicable.
  *
@@ -348,11 +348,11 @@ void sequencer_dropboxes();
 /* `sequencer_ops.cc` */
 
 void sequencer_operatortypes();
-void sequencer_keymap(wmKeyConfig *keyconf);
+void sequencer_keymap(wmKeyConfig &keyconf);
 
 /* `sequencer_buttons.cc` */
 
-void sequencer_buttons_register(ARegionType *art);
+void sequencer_buttons_register(ARegionType &art);
 
 /* sequencer_modifier.cc */
 
@@ -367,10 +367,10 @@ void SEQUENCER_OT_strip_modifier_equalizer_redefine(wmOperatorType *ot);
 
 /* `sequencer_view.cc` */
 
-void SEQ_get_timeline_region_padding(const bContext *C, float *r_pad_top, float *r_pad_bottom);
-void SEQ_add_timeline_region_padding(const bContext *C, rctf *view_box);
+void SEQ_get_timeline_region_padding(const bContext &C, float *r_pad_top, float *r_pad_bottom);
+void SEQ_add_timeline_region_padding(const bContext &C, rctf &view_box);
 
-rctf SEQ_view_frame_fit(const SpaceSeq *sseq, const ARegion *region, rctf v2d_rect);
+rctf SEQ_view_frame_fit(const SpaceSeq &sseq, const ARegion &region, rctf v2d_rect);
 
 void SEQUENCER_OT_sample(wmOperatorType *ot);
 void SEQUENCER_OT_view_all(wmOperatorType *ot);
@@ -386,7 +386,7 @@ void SEQUENCER_OT_rename_channel(wmOperatorType *ot);
 
 /* `sequencer_preview.cc` */
 
-void sequencer_preview_add_sound(const bContext *C, const Strip *strip);
+void sequencer_preview_add_sound(const bContext &C, const Strip &strip);
 
 /* `sequencer_retiming.cc` */
 void SEQUENCER_OT_retiming_reset(wmOperatorType *ot);
@@ -401,22 +401,22 @@ SeqRetimingKey *retiming_mouseover_key_get(const Scene *scene,
                                            const int mval[2],
                                            Strip **r_strip);
 bool is_mouse_over_retiming_keys_box(const Scene *scene,
-                                     const Strip *strip,
-                                     const View2D *v2d,
+                                     const Strip &strip,
+                                     const View2D &v2d,
                                      const SpaceSeq *sseq,
-                                     int mouse_co_region[2]);
+                                     const int mouse_co_region[2]);
 SeqRetimingKey *try_to_realize_fake_keys(const Scene *scene,
-                                         const View2D *v2d,
-                                         Strip *strip,
+                                         const View2D &v2d,
+                                         Strip &strip,
                                          const int mval[2]);
-wmOperatorStatus sequencer_retiming_key_select_exec(bContext *C,
-                                                    wmOperator *op,
+wmOperatorStatus sequencer_retiming_key_select_exec(const bContext *C,
+                                                    wmOperator &op,
                                                     SeqRetimingKey *key,
                                                     const Strip *key_owner);
 /* Select a key and all following keys. */
 wmOperatorStatus sequencer_select_exec(bContext *C, wmOperator *op);
-wmOperatorStatus sequencer_retiming_select_all_exec(bContext *C, wmOperator *op);
-wmOperatorStatus sequencer_retiming_box_select_exec(bContext *C, wmOperator *op);
+wmOperatorStatus sequencer_retiming_select_all_exec(bContext &C, wmOperator &op);
+wmOperatorStatus sequencer_retiming_box_select_exec(const bContext &C, wmOperator *op);
 
 /* `sequencer_retiming_draw.cc` */
 void sequencer_retiming_draw_segments(const TimelineDrawContext &ctx,
@@ -424,8 +424,8 @@ void sequencer_retiming_draw_segments(const TimelineDrawContext &ctx,
 void sequencer_retiming_keys_draw(const TimelineDrawContext &ctx, Span<StripDrawContext> strips);
 void sequencer_retiming_speed_labels_draw(const TimelineDrawContext &ctx,
                                           const StripDrawContext &strip_ctx);
-rcti strip_retiming_keys_box_get(const Scene *scene, const View2D *v2d, const Strip *strip);
-bool retiming_overlay_enabled(const SpaceSeq *sseq);
+rcti strip_retiming_keys_box_get(const Scene *scene, const View2D &v2d, const Strip &strip);
+bool retiming_overlay_enabled(const SpaceSeq &sseq);
 
 /* `sequencer_text_edit.cc` */
 bool sequencer_text_editing_active_poll(bContext *C);
@@ -449,9 +449,9 @@ const Strip *sequencer_text_editing_cursor_strip_get(const Scene *scene);
  *
  * In both cases editing stays active and recovers.
  */
-std::optional<int2> sequencer_text_editing_cursor_region_xy_get(const Scene *scene,
-                                                                const ARegion *region,
-                                                                const Strip *strip);
+std::optional<int2> sequencer_text_editing_cursor_region_xy_get(const Scene &scene,
+                                                                const ARegion &region,
+                                                                const Strip &strip);
 
 void SEQUENCER_OT_text_cursor_move(wmOperatorType *ot);
 void SEQUENCER_OT_text_insert(wmOperatorType *ot);
@@ -464,11 +464,11 @@ void SEQUENCER_OT_text_cursor_set(wmOperatorType *ot);
 void SEQUENCER_OT_text_edit_copy(wmOperatorType *ot);
 void SEQUENCER_OT_text_edit_paste(wmOperatorType *ot);
 void SEQUENCER_OT_text_edit_cut(wmOperatorType *ot);
-int2 strip_text_cursor_offset_to_position(const seq::TextVarsRuntime *runtime, int cursor_offset);
-IndexRange strip_text_selection_range_get(const TextVars *data);
+int2 strip_text_cursor_offset_to_position(const seq::TextVarsRuntime &runtime, int cursor_offset);
+IndexRange strip_text_selection_range_get(const TextVars &data);
 
 /* `sequencer_timeline_draw.cc` */
-Vector<Strip *> sequencer_visible_strips_get(const bContext *C);
+Vector<Strip *> sequencer_visible_strips_get(const bContext &C);
 Vector<Strip *> sequencer_visible_strips_get(const Scene *scene, const View2D *v2d);
 
 /* `sequencer_clipboard.cc` */

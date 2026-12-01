@@ -238,7 +238,7 @@ void apply_action(ActionOnNextRange action,
  * Returns the index of the closest range. The parameter \a r_action will hold the action to take
  * on this range
  */
-int64_t compute_closest_range_to(PointsRange &range,
+int64_t compute_closest_range_to(const PointsRange &range,
                                  const Span<PointsRange> &ranges,
                                  int64_t starting_from,
                                  ActionOnNextRange &r_action)
@@ -296,7 +296,7 @@ int64_t compute_closest_range_to(PointsRange &range,
 
 void copy_range_to_dst(const PointsRange &points_range,
                        int &dst_starting_point,
-                       bke::CurvesGeometry &dst_curves)
+                       const bke::CurvesGeometry &dst_curves)
 {
   Array<int> src_raw_offsets(2);
   Array<int> dst_raw_offsets(2);
@@ -350,7 +350,7 @@ PointsRange copy_point_attributes(MutableSpan<PointsRange> selected_ranges,
     const int64_t closest_range = compute_closest_range_to(
         working_range, selected_ranges, i, action);
     std::swap(selected_ranges[i], selected_ranges[closest_range]);
-    PointsRange &next_range = selected_ranges[i];
+    const PointsRange &next_range = selected_ranges[i];
     copy_range_to_dst(next_range, next_point_index, dst_curves);
     apply_action(action, working_range.range, next_range.range, dst_curves);
     working_range.range = {0, next_point_index};
@@ -361,7 +361,7 @@ PointsRange copy_point_attributes(MutableSpan<PointsRange> selected_ranges,
 
 void copy_curve_attributes(Span<PointsRange> ranges_selected,
                            bke::CurvesGeometry &dst_curves,
-                           bke::greasepencil::Drawing &dst_drawing)
+                           const bke::greasepencil::Drawing &dst_drawing)
 {
   /* The decision of which stroke use to copy the curve attributes is a bit arbitrary, since the
    * original selection may embrace several strokes. The criteria is as follows:
@@ -409,7 +409,7 @@ void clear_selection_attribute(Span<PointsRange> ranges_selected,
                                const bke::AttrDomain selection_domain)
 {
   for (const PointsRange &range : ranges_selected) {
-    bke::CurvesGeometry &curves = range.from_drawing->strokes_for_write();
+    const bke::CurvesGeometry &curves = range.from_drawing->strokes_for_write();
     bke::MutableAttributeAccessor attributes = curves.attributes_for_write();
 
     bke::SpanAttributeWriter<bool> selection = attributes.ensure_for_write_span<bool>(
@@ -504,11 +504,11 @@ wmOperatorStatus grease_pencil_join_selection_exec(bContext *C, wmOperator *op)
 {
   using namespace bke::greasepencil;
 
-  const Scene *scene = CTX_data_scene(C);
-  Object *object = CTX_data_active_object(C);
+  const Scene &scene = *CTX_data_scene(C);
+  Object &object = *CTX_data_active_object(C);
   const bke::AttrDomain selection_domain = ED_grease_pencil_selection_domain_get(
-      scene->toolsettings, object);
-  GreasePencil &grease_pencil = *id_cast<GreasePencil *>(object->data);
+      scene.toolsettings, object);
+  GreasePencil &grease_pencil = *id_cast<GreasePencil *>(object.data);
   if (!grease_pencil.has_active_layer()) {
     BKE_report(op->reports, RPT_ERROR, "No active layer");
     return OPERATOR_CANCELLED;
@@ -518,17 +518,17 @@ wmOperatorStatus grease_pencil_join_selection_exec(bContext *C, wmOperator *op)
                                                                                       "type");
   const Layer &active_layer = *grease_pencil.get_active_layer();
 
-  Drawing *dst_drawing = grease_pencil.get_editable_drawing_at(active_layer, scene->r.cfra);
+  Drawing *dst_drawing = grease_pencil.get_editable_drawing_at(active_layer, scene.r.cfra);
   if (dst_drawing == nullptr) {
     return OPERATOR_CANCELLED;
   }
 
   IndexMaskMemory memory;
   int64_t selected_points_count;
-  const Vector<MutableDrawingInfo> editable_drawings = retrieve_editable_drawings(*scene,
+  const Vector<MutableDrawingInfo> editable_drawings = retrieve_editable_drawings(scene,
                                                                                   grease_pencil);
   Vector<PointsRange> ranges_selected = retrieve_selection_ranges(
-      *object, editable_drawings, active_layer_behavior, selected_points_count, memory);
+      object, editable_drawings, active_layer_behavior, selected_points_count, memory);
   if (ranges_selected.size() <= 1) {
     /* Nothing to join */
     return OPERATOR_FINISHED;
@@ -579,7 +579,7 @@ wmOperatorStatus grease_pencil_join_selection_exec(bContext *C, wmOperator *op)
   dst_drawing->tag_topology_changed();
 
   DEG_id_tag_update(&grease_pencil.id, ID_RECALC_GEOMETRY);
-  WM_event_add_notifier(C, NC_GEOM | ND_DATA, &grease_pencil);
+  WM_event_add_notifier(*C, NC_GEOM | ND_DATA, &grease_pencil);
 
   return OPERATOR_FINISHED;
 }

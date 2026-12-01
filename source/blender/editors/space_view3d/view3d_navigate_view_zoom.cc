@@ -32,7 +32,7 @@ namespace blender {
 /** \name View Zoom Operator
  * \{ */
 
-void viewzoom_modal_keymap(wmKeyConfig *keyconf)
+void viewzoom_modal_keymap(wmKeyConfig &keyconf)
 {
   /* NOTE: #viewdolly_modal_keymap has an exact copy of this, apply fixes to both. */
 
@@ -53,7 +53,7 @@ void viewzoom_modal_keymap(wmKeyConfig *keyconf)
     return;
   }
 
-  keymap = WM_modalkeymap_ensure(keyconf, "View3D Zoom Modal", modal_items);
+  keymap = &WM_modalkeymap_ensure(keyconf, "View3D Zoom Modal", modal_items);
 
   /* assign map to operators */
   WM_modalkeymap_assign(keymap, "VIEW3D_OT_zoom");
@@ -63,15 +63,15 @@ void viewzoom_modal_keymap(wmKeyConfig *keyconf)
  * \param zoom_xy: Optionally zoom to window location
  * (coords compatible w/ #wmEvent.xy). Use when not nullptr.
  */
-static void view_zoom_to_window_xy_camera(Scene *scene,
+static void view_zoom_to_window_xy_camera(const Scene *scene,
                                           const Depsgraph *depsgraph,
-                                          View3D *v3d,
-                                          ARegion *region,
+                                          const View3D *v3d,
+                                          ARegion &region,
                                           float dfac,
                                           const int zoom_xy[2])
 {
-  RegionView3D *rv3d = static_cast<RegionView3D *>(region->regiondata);
-  const float zoomfac = BKE_screen_view3d_zoom_to_fac(rv3d->camzoom);
+  RegionView3D &rv3d = *static_cast<RegionView3D *>(region.regiondata);
+  const float zoomfac = BKE_screen_view3d_zoom_to_fac(rv3d.camzoom);
   const float zoomfac_new = clamp_f(
       zoomfac * (1.0f / dfac), RV3D_CAMZOOM_MIN_FACTOR, RV3D_CAMZOOM_MAX_FACTOR);
   const float camzoom_new = BKE_screen_view3d_zoom_from_fac(zoomfac_new);
@@ -81,34 +81,34 @@ static void view_zoom_to_window_xy_camera(Scene *scene,
     rctf camera_frame_old;
     rctf camera_frame_new;
 
-    const float2 pt_src(zoom_xy[0] - region->winrct.xmin, zoom_xy[1] - region->winrct.ymin);
+    const float2 pt_src(zoom_xy[0] - region.winrct.xmin, zoom_xy[1] - region.winrct.ymin);
     float2 pt_dst;
     float2 delta_px;
 
     /* Calculate the center of zoom with roll applied. */
-    if (rv3d->camroll != 0.0f || (rv3d->rflag & RV3D_FLIP_X) != 0) {
-      const float2 center(region->winx / 2, region->winy / 2);
+    if (rv3d.camroll != 0.0f || (rv3d.rflag & RV3D_FLIP_X) != 0) {
+      const float2 center(region.winx / 2, region.winy / 2);
 
       float2 pt_src_rotated = rotate_around_point_2d(
-          pt_src, center, math::AngleRadian(-rv3d->camroll));
+          pt_src, center, math::AngleRadian(-rv3d.camroll));
 
-      const float2x2 rot_invert = math::from_rotation<float2x2>(math::AngleRadian(-rv3d->camroll));
+      const float2x2 rot_invert = math::from_rotation<float2x2>(math::AngleRadian(-rv3d.camroll));
 
       camera_frame_old = BKE_camera_view_border(
-          scene, depsgraph, v3d, rv3d, region->winx, region->winy, false, false, true);
+          *scene, depsgraph, *v3d, rv3d, region.winx, region.winy, false, false, true);
 
-      rv3d->camzoom = camzoom_new;
-      CLAMP(rv3d->camzoom, RV3D_CAMZOOM_MIN, RV3D_CAMZOOM_MAX);
+      rv3d.camzoom = camzoom_new;
+      CLAMP(rv3d.camzoom, RV3D_CAMZOOM_MIN, RV3D_CAMZOOM_MAX);
 
       camera_frame_new = BKE_camera_view_border(
-          scene, depsgraph, v3d, rv3d, region->winx, region->winy, false, false, true);
+          *scene, depsgraph, *v3d, rv3d, region.winx, region.winy, false, false, true);
 
-      BLI_rctf_transform_pt_v(&camera_frame_new, &camera_frame_old, pt_dst, pt_src_rotated);
-      pt_dst = rotate_around_point_2d(pt_dst, center, math::AngleRadian(rv3d->camroll));
+      BLI_rctf_transform_pt_v(camera_frame_new, camera_frame_old, pt_dst, pt_src_rotated);
+      pt_dst = rotate_around_point_2d(pt_dst, center, math::AngleRadian(rv3d.camroll));
 
       delta_px = pt_dst - pt_src;
 
-      if ((rv3d->rflag & RV3D_FLIP_X) != 0) {
+      if ((rv3d.rflag & RV3D_FLIP_X) != 0) {
         delta_px.x = -delta_px.x;
       }
 
@@ -116,31 +116,31 @@ static void view_zoom_to_window_xy_camera(Scene *scene,
     }
     else {
       camera_frame_old = BKE_camera_view_border(
-          scene, depsgraph, v3d, rv3d, region->winx, region->winy, false, false, true);
+          *scene, depsgraph, *v3d, rv3d, region.winx, region.winy, false, false, true);
 
-      rv3d->camzoom = camzoom_new;
-      CLAMP(rv3d->camzoom, RV3D_CAMZOOM_MIN, RV3D_CAMZOOM_MAX);
+      rv3d.camzoom = camzoom_new;
+      CLAMP(rv3d.camzoom, RV3D_CAMZOOM_MIN, RV3D_CAMZOOM_MAX);
 
       camera_frame_new = BKE_camera_view_border(
-          scene, depsgraph, v3d, rv3d, region->winx, region->winy, false, false, true);
+          *scene, depsgraph, *v3d, rv3d, region.winx, region.winy, false, false, true);
 
-      BLI_rctf_transform_pt_v(&camera_frame_new, &camera_frame_old, pt_dst, pt_src);
+      BLI_rctf_transform_pt_v(camera_frame_new, camera_frame_old, pt_dst, pt_src);
 
       delta_px = pt_dst - pt_src;
     }
 
     /* translate the camera offset using pixel space delta
      * mapped back to the camera (same logic as panning in camera view) */
-    zoomfac_px = BKE_screen_view3d_zoom_to_fac(rv3d->camzoom) * 2.0f;
+    zoomfac_px = BKE_screen_view3d_zoom_to_fac(rv3d.camzoom) * 2.0f;
 
-    rv3d->camdx += delta_px.x / (region->winx * zoomfac_px);
-    rv3d->camdy += delta_px.y / (region->winy * zoomfac_px);
-    CLAMP(rv3d->camdx, -1.0f, 1.0f);
-    CLAMP(rv3d->camdy, -1.0f, 1.0f);
+    rv3d.camdx += delta_px.x / (region.winx * zoomfac_px);
+    rv3d.camdy += delta_px.y / (region.winy * zoomfac_px);
+    CLAMP(rv3d.camdx, -1.0f, 1.0f);
+    CLAMP(rv3d.camdy, -1.0f, 1.0f);
   }
   else {
-    rv3d->camzoom = camzoom_new;
-    CLAMP(rv3d->camzoom, RV3D_CAMZOOM_MIN, RV3D_CAMZOOM_MAX);
+    rv3d.camzoom = camzoom_new;
+    CLAMP(rv3d.camzoom, RV3D_CAMZOOM_MIN, RV3D_CAMZOOM_MAX);
   }
 }
 
@@ -148,10 +148,10 @@ static void view_zoom_to_window_xy_camera(Scene *scene,
  * \param zoom_xy: Optionally zoom to window location
  * (coords compatible w/ #wmEvent.xy). Use when not nullptr.
  */
-static void view_zoom_to_window_xy_3d(ARegion *region, float dfac, const int zoom_xy[2])
+static void view_zoom_to_window_xy_3d(ARegion &region, float dfac, const int zoom_xy[2])
 {
-  RegionView3D *rv3d = static_cast<RegionView3D *>(region->regiondata);
-  const float dist_new = rv3d->dist * dfac;
+  RegionView3D &rv3d = *static_cast<RegionView3D *>(region.regiondata);
+  const float dist_new = rv3d.dist * dfac;
 
   if (zoom_xy != nullptr) {
     float dvec[3];
@@ -161,32 +161,32 @@ static void view_zoom_to_window_xy_3d(ARegion *region, float dfac, const int zoo
 
     float zfac;
 
-    negate_v3_v3(tpos, rv3d->ofs);
+    negate_v3_v3(tpos, rv3d.ofs);
 
-    xy_delta[0] = float(((zoom_xy[0] - region->winrct.xmin) * 2) - region->winx) / 2.0f;
-    xy_delta[1] = float(((zoom_xy[1] - region->winrct.ymin) * 2) - region->winy) / 2.0f;
+    xy_delta[0] = float(((zoom_xy[0] - region.winrct.xmin) * 2) - region.winx) / 2.0f;
+    xy_delta[1] = float(((zoom_xy[1] - region.winrct.ymin) * 2) - region.winy) / 2.0f;
 
     /* Project cursor position into 3D space */
     zfac = ED_view3d_calc_zfac(rv3d, tpos);
-    ED_view3d_win_to_delta(region, xy_delta, zfac, dvec);
+    ED_view3d_win_to_delta(&region, xy_delta, zfac, dvec);
 
     /* Calculate view target position for dolly */
     add_v3_v3v3(tvec, tpos, dvec);
     negate_v3(tvec);
 
     /* Offset to target position and dolly */
-    copy_v3_v3(rv3d->ofs, tvec);
-    rv3d->dist = dist_new;
+    copy_v3_v3(rv3d.ofs, tvec);
+    rv3d.dist = dist_new;
 
     /* Calculate final offset */
-    madd_v3_v3v3fl(rv3d->ofs, tvec, dvec, dfac);
+    madd_v3_v3v3fl(rv3d.ofs, tvec, dvec, dfac);
   }
   else {
-    rv3d->dist = dist_new;
+    rv3d.dist = dist_new;
   }
 }
 
-static float viewzoom_scale_value(const rcti *winrct,
+static float viewzoom_scale_value(const rcti &winrct,
                                   const eViewZoom_Style viewzoom,
                                   const bool zoom_invert,
                                   const bool zoom_invert_force,
@@ -194,13 +194,13 @@ static float viewzoom_scale_value(const rcti *winrct,
                                   const int xy_init[2],
                                   const float val,
                                   const float val_orig,
-                                  double *r_timer_lastdraw)
+                                  double &r_timer_lastdraw)
 {
   float zfac;
 
   if (viewzoom == USER_ZOOM_CONTINUE) {
     double time = BLI_time_now_seconds();
-    float time_step = float(time - *r_timer_lastdraw);
+    float time_step = float(time - r_timer_lastdraw);
     float fac;
 
     if (U.uiflag & USER_ZOOM_HORIZ) {
@@ -217,7 +217,7 @@ static float viewzoom_scale_value(const rcti *winrct,
     }
 
     zfac = 1.0f + ((fac / 20.0f) * time_step);
-    *r_timer_lastdraw = time;
+    r_timer_lastdraw = time;
   }
   else if (viewzoom == USER_ZOOM_SCALE) {
     /* method which zooms based on how far you move the mouse */
@@ -241,12 +241,12 @@ static float viewzoom_scale_value(const rcti *winrct,
     float len_old = 5 * UI_SCALE_FAC;
 
     if (U.uiflag & USER_ZOOM_HORIZ) {
-      len_new += (winrct->xmax - (xy_curr[0])) / UI_SCALE_FAC;
-      len_old += (winrct->xmax - (xy_init[0])) / UI_SCALE_FAC;
+      len_new += (winrct.xmax - (xy_curr[0])) / UI_SCALE_FAC;
+      len_old += (winrct.xmax - (xy_init[0])) / UI_SCALE_FAC;
     }
     else {
-      len_new += (winrct->ymax - (xy_curr[1])) / UI_SCALE_FAC;
-      len_old += (winrct->ymax - (xy_init[1])) / UI_SCALE_FAC;
+      len_new += (winrct.ymax - (xy_curr[1])) / UI_SCALE_FAC;
+      len_old += (winrct.ymax - (xy_init[1])) / UI_SCALE_FAC;
     }
 
     if (zoom_invert != zoom_invert_force) {
@@ -259,7 +259,7 @@ static float viewzoom_scale_value(const rcti *winrct,
   return zfac;
 }
 
-static float viewzoom_scale_value_offset(const rcti *winrct,
+static float viewzoom_scale_value_offset(const rcti &winrct,
                                          const eViewZoom_Style viewzoom,
                                          const bool zoom_invert,
                                          const bool zoom_invert_force,
@@ -268,7 +268,7 @@ static float viewzoom_scale_value_offset(const rcti *winrct,
                                          const int xy_offset[2],
                                          const float val,
                                          const float val_orig,
-                                         double *r_timer_lastdraw)
+                                         double &r_timer_lastdraw)
 {
   const int xy_curr_offset[2] = {
       xy_curr[0] + xy_offset[0],
@@ -289,88 +289,88 @@ static float viewzoom_scale_value_offset(const rcti *winrct,
                               r_timer_lastdraw);
 }
 
-static void viewzoom_apply_camera(ViewOpsData *vod,
+static void viewzoom_apply_camera(ViewOpsData &vod,
                                   const int xy[2],
                                   const eViewZoom_Style viewzoom,
                                   const bool zoom_invert,
                                   const bool zoom_to_pos)
 {
   float zfac;
-  float zoomfac_prev = BKE_screen_view3d_zoom_to_fac(vod->init.camzoom) * 2.0f;
-  float zoomfac = BKE_screen_view3d_zoom_to_fac(vod->rv3d->camzoom) * 2.0f;
+  float zoomfac_prev = BKE_screen_view3d_zoom_to_fac(vod.init.camzoom) * 2.0f;
+  float zoomfac = BKE_screen_view3d_zoom_to_fac(vod.rv3d->camzoom) * 2.0f;
 
-  zfac = viewzoom_scale_value_offset(&vod->region->winrct,
+  zfac = viewzoom_scale_value_offset(vod.region->winrct,
                                      viewzoom,
                                      zoom_invert,
                                      true,
                                      xy,
-                                     vod->init.event_xy,
-                                     vod->init.event_xy_offset,
+                                     vod.init.event_xy,
+                                     vod.init.event_xy_offset,
                                      zoomfac,
                                      zoomfac_prev,
-                                     &vod->prev.time);
+                                     vod.prev.time);
 
   if (!ELEM(zfac, 1.0f, 0.0f)) {
     /* calculate inverted, then invert again (needed because of camera zoom scaling) */
     zfac = 1.0f / zfac;
-    view_zoom_to_window_xy_camera(vod->scene,
-                                  vod->depsgraph,
-                                  vod->v3d,
-                                  vod->region,
+    view_zoom_to_window_xy_camera(vod.scene,
+                                  vod.depsgraph,
+                                  vod.v3d,
+                                  *vod.region,
                                   zfac,
-                                  zoom_to_pos ? vod->prev.event_xy : nullptr);
+                                  zoom_to_pos ? vod.prev.event_xy : nullptr);
   }
 
-  ED_region_tag_redraw(vod->region);
+  ED_region_tag_redraw(vod.region);
 }
 
-static void viewzoom_apply_3d(ViewOpsData *vod,
+static void viewzoom_apply_3d(ViewOpsData &vod,
                               const int xy[2],
                               const eViewZoom_Style viewzoom,
                               const bool zoom_invert,
                               const bool zoom_to_pos)
 {
-  const Bounds<float> dist_range = ED_view3d_dist_soft_range_get(vod->v3d, false);
-  float zfac = viewzoom_scale_value_offset(&vod->region->winrct,
+  const Bounds<float> dist_range = ED_view3d_dist_soft_range_get(*vod.v3d, false);
+  float zfac = viewzoom_scale_value_offset(vod.region->winrct,
                                            viewzoom,
                                            zoom_invert,
                                            false,
                                            xy,
-                                           vod->init.event_xy,
-                                           vod->init.event_xy_offset,
-                                           vod->rv3d->dist,
-                                           vod->init.dist,
-                                           &vod->prev.time);
+                                           vod.init.event_xy,
+                                           vod.init.event_xy_offset,
+                                           vod.rv3d->dist,
+                                           vod.init.dist,
+                                           vod.prev.time);
 
   if (zfac != 1.0f) {
-    const float zfac_min = dist_range.min / vod->rv3d->dist;
-    const float zfac_max = dist_range.max / vod->rv3d->dist;
+    const float zfac_min = dist_range.min / vod.rv3d->dist;
+    const float zfac_max = dist_range.max / vod.rv3d->dist;
     CLAMP(zfac, zfac_min, zfac_max);
 
-    view_zoom_to_window_xy_3d(vod->region, zfac, zoom_to_pos ? vod->prev.event_xy : nullptr);
+    view_zoom_to_window_xy_3d(*vod.region, zfac, zoom_to_pos ? vod.prev.event_xy : nullptr);
   }
 
   /* these limits were in old code too */
-  CLAMP(vod->rv3d->dist, dist_range.min, dist_range.max);
+  CLAMP(vod.rv3d->dist, dist_range.min, dist_range.max);
 
-  if (bke::region_view3d_lock_flags_get(vod->rv3d) & RV3D_BOXVIEW) {
-    view3d_boxview_sync(vod->area, vod->region);
+  if (bke::region_view3d_lock_flags_get(*vod.rv3d) & RV3D_BOXVIEW) {
+    view3d_boxview_sync(*vod.area, *vod.region);
   }
 
-  ED_view3d_camera_lock_sync(vod->depsgraph, vod->v3d, vod->rv3d);
+  ED_view3d_camera_lock_sync(vod.depsgraph, *vod.v3d, vod.rv3d);
 
-  ED_region_tag_redraw(vod->region);
+  ED_region_tag_redraw(vod.region);
 }
 
-static void viewzoom_apply(ViewOpsData *vod,
+static void viewzoom_apply(ViewOpsData &vod,
                            const int xy[2],
                            const eViewZoom_Style viewzoom,
                            const bool zoom_invert)
 {
-  const bool zoom_to_pos = (vod->viewops_flag & VIEWOPS_FLAG_ZOOM_TO_MOUSE) != 0;
+  const bool zoom_to_pos = (vod.viewops_flag & VIEWOPS_FLAG_ZOOM_TO_MOUSE) != 0;
 
-  if ((vod->rv3d->persp == RV3D_CAMOB) &&
-      (vod->rv3d->is_persp && ED_view3d_camera_lock_check(vod->v3d, vod->rv3d)) == 0)
+  if ((vod.rv3d->persp == RV3D_CAMOB) &&
+      (vod.rv3d->is_persp && ED_view3d_camera_lock_check(*vod.v3d, vod.rv3d)) == 0)
   {
     viewzoom_apply_camera(vod, xy, viewzoom, zoom_invert, zoom_to_pos);
   }
@@ -380,7 +380,7 @@ static void viewzoom_apply(ViewOpsData *vod,
 }
 
 static wmOperatorStatus viewzoom_modal_impl(bContext *C,
-                                            ViewOpsData *vod,
+                                            ViewOpsData &vod,
                                             const eV3D_OpEvent event_code,
                                             const int xy[2])
 {
@@ -390,7 +390,7 @@ static wmOperatorStatus viewzoom_modal_impl(bContext *C,
   switch (event_code) {
     case VIEW_APPLY: {
       viewzoom_apply(vod, xy, eViewZoom_Style(U.viewzoom), (U.uiflag & USER_ZOOM_INVERT) != 0);
-      if (ED_screen_animation_playing(CTX_wm_manager(C))) {
+      if (ED_screen_animation_playing(*CTX_wm_manager(*C))) {
         use_autokey = true;
       }
       break;
@@ -401,7 +401,7 @@ static wmOperatorStatus viewzoom_modal_impl(bContext *C,
       break;
     }
     case VIEW_CANCEL: {
-      vod->state_restore();
+      vod.state_restore();
       ret = OPERATOR_CANCELLED;
       break;
     }
@@ -410,7 +410,7 @@ static wmOperatorStatus viewzoom_modal_impl(bContext *C,
   }
 
   if (use_autokey) {
-    ED_view3d_camera_lock_autokey(vod->v3d, vod->rv3d, C, false, true);
+    ED_view3d_camera_lock_autokey(*vod.v3d, vod.rv3d, C, false, true);
   }
 
   return ret;
@@ -418,28 +418,28 @@ static wmOperatorStatus viewzoom_modal_impl(bContext *C,
 
 static void view_zoom_apply_step(bContext *C,
                                  const Depsgraph *depsgraph,
-                                 Scene *scene,
-                                 ScrArea *area,
-                                 ARegion *region,
+                                 const Scene *scene,
+                                 ScrArea &area,
+                                 ARegion &region,
                                  const int delta,
                                  const int zoom_xy[2])
 {
-  View3D *v3d = area->spacedata.first_as<View3D>();
-  RegionView3D *rv3d = static_cast<RegionView3D *>(region->regiondata);
+  View3D &v3d = *area.spacedata.first_as<View3D>();
+  const RegionView3D &rv3d = *static_cast<RegionView3D *>(region.regiondata);
   bool use_cam_zoom;
 
-  use_cam_zoom = (rv3d->persp == RV3D_CAMOB) &&
-                 !(rv3d->is_persp && ED_view3d_camera_lock_check(v3d, rv3d));
+  use_cam_zoom = (rv3d.persp == RV3D_CAMOB) &&
+                 !(rv3d.is_persp && ED_view3d_camera_lock_check(v3d, &rv3d));
 
   const Bounds<float> dist_range = ED_view3d_dist_soft_range_get(v3d, false);
 
   if (delta < 0) {
     const float step = 1.2f;
     if (use_cam_zoom) {
-      view_zoom_to_window_xy_camera(scene, depsgraph, v3d, region, step, zoom_xy);
+      view_zoom_to_window_xy_camera(scene, depsgraph, &v3d, region, step, zoom_xy);
     }
     else {
-      if (rv3d->dist < dist_range.max) {
+      if (rv3d.dist < dist_range.max) {
         view_zoom_to_window_xy_3d(region, step, zoom_xy);
       }
     }
@@ -447,10 +447,10 @@ static void view_zoom_apply_step(bContext *C,
   else {
     const float step = 1.0f / 1.2f;
     if (use_cam_zoom) {
-      view_zoom_to_window_xy_camera(scene, depsgraph, v3d, region, step, zoom_xy);
+      view_zoom_to_window_xy_camera(scene, depsgraph, &v3d, region, step, zoom_xy);
     }
     else {
-      if (rv3d->dist > dist_range.min) {
+      if (rv3d.dist > dist_range.min) {
         view_zoom_to_window_xy_3d(region, step, zoom_xy);
       }
     }
@@ -460,22 +460,22 @@ static void view_zoom_apply_step(bContext *C,
     view3d_boxview_sync(area, region);
   }
 
-  ED_view3d_camera_lock_sync(depsgraph, v3d, rv3d);
-  ED_view3d_camera_lock_autokey(v3d, rv3d, C, false, true);
+  ED_view3d_camera_lock_sync(depsgraph, v3d, &rv3d);
+  ED_view3d_camera_lock_autokey(v3d, &rv3d, C, false, true);
 
-  ED_region_tag_redraw(region);
+  ED_region_tag_redraw(&region);
 }
 
 static wmOperatorStatus viewzoom_exec(bContext *C, wmOperator *op)
 {
   BLI_assert(op->customdata == nullptr);
 
-  Depsgraph *depsgraph = CTX_data_ensure_evaluated_depsgraph(C);
-  Scene *scene = CTX_data_scene(C);
-  ScrArea *area = CTX_wm_area(C);
-  ARegion *region = CTX_wm_region(C);
-  View3D *v3d = area->spacedata.first_as<View3D>();
-  RegionView3D *rv3d = static_cast<RegionView3D *>(region->regiondata);
+  const Depsgraph *depsgraph = CTX_data_ensure_evaluated_depsgraph(C);
+  const Scene *scene = CTX_data_scene(C);
+  ScrArea &area = *CTX_wm_area(*C);
+  ARegion &region = *CTX_wm_region(*C);
+  const View3D &v3d = *area.spacedata.first_as<View3D>();
+  const RegionView3D *rv3d = static_cast<RegionView3D *>(region.regiondata);
 
   const int delta = RNA_int_get(op->ptr, "delta");
   const bool use_cursor_init = RNA_boolean_get(op->ptr, "use_cursor_init");
@@ -485,9 +485,9 @@ static wmOperatorStatus viewzoom_exec(bContext *C, wmOperator *op)
   const bool do_zoom_to_mouse_pos = (use_cursor_init && (U.uiflag & USER_ZOOM_TO_MOUSEPOS));
   if (do_zoom_to_mouse_pos) {
     zoom_xy_buf[0] = RNA_struct_property_is_set(op->ptr, "mx") ? RNA_int_get(op->ptr, "mx") :
-                                                                 region->winx / 2;
+                                                                 region.winx / 2;
     zoom_xy_buf[1] = RNA_struct_property_is_set(op->ptr, "my") ? RNA_int_get(op->ptr, "my") :
-                                                                 region->winy / 2;
+                                                                 region.winy / 2;
     zoom_xy = zoom_xy_buf;
   }
 
@@ -498,7 +498,7 @@ static wmOperatorStatus viewzoom_exec(bContext *C, wmOperator *op)
 }
 
 static wmOperatorStatus viewzoom_invoke_impl(bContext *C,
-                                             ViewOpsData *vod,
+                                             ViewOpsData &vod,
                                              const wmEvent *event,
                                              PointerRNA *ptr)
 {
@@ -515,12 +515,12 @@ static wmOperatorStatus viewzoom_invoke_impl(bContext *C,
   const int delta = RNA_property_is_set(ptr, prop) ? RNA_property_int_get(ptr, prop) : 0;
 
   if (delta) {
-    const bool do_zoom_to_mouse_pos = (vod->viewops_flag & VIEWOPS_FLAG_ZOOM_TO_MOUSE) != 0;
+    const bool do_zoom_to_mouse_pos = (vod.viewops_flag & VIEWOPS_FLAG_ZOOM_TO_MOUSE) != 0;
     view_zoom_apply_step(C,
-                         vod->depsgraph,
-                         vod->scene,
-                         vod->area,
-                         vod->region,
+                         vod.depsgraph,
+                         vod.scene,
+                         *vod.area,
+                         *vod.region,
                          delta,
                          do_zoom_to_mouse_pos ? xy : nullptr);
 
@@ -530,23 +530,23 @@ static wmOperatorStatus viewzoom_invoke_impl(bContext *C,
   eV3D_OpEvent event_code = ELEM(event->type, MOUSEZOOM, MOUSEPAN) ? VIEW_CONFIRM : VIEW_PASS;
   if (event_code == VIEW_CONFIRM) {
     if (U.uiflag & USER_ZOOM_HORIZ) {
-      vod->init.event_xy[0] = vod->prev.event_xy[0] = xy[0];
+      vod.init.event_xy[0] = vod.prev.event_xy[0] = xy[0];
     }
     else {
       /* Set y move = x move as MOUSEZOOM uses only x axis to pass magnification value */
-      vod->init.event_xy[1] = vod->prev.event_xy[1] = vod->init.event_xy[1] + xy[0] -
-                                                      event->prev_xy[0];
+      vod.init.event_xy[1] = vod.prev.event_xy[1] = vod.init.event_xy[1] + xy[0] -
+                                                    event->prev_xy[0];
     }
     viewzoom_apply(vod, event->prev_xy, USER_ZOOM_DOLLY, (U.uiflag & USER_ZOOM_INVERT) != 0);
-    ED_view3d_camera_lock_autokey(vod->v3d, vod->rv3d, C, false, true);
+    ED_view3d_camera_lock_autokey(*vod.v3d, vod.rv3d, C, false, true);
 
     return OPERATOR_FINISHED;
   }
 
   if (U.viewzoom == USER_ZOOM_CONTINUE) {
     /* needs a timer to continue redrawing */
-    vod->timer = WM_event_timer_add(CTX_wm_manager(C), CTX_wm_window(C), TIMER, 0.01f);
-    vod->prev.time = BLI_time_now_seconds();
+    vod.timer = &WM_event_timer_add(*CTX_wm_manager(*C), CTX_wm_window(*C), TIMER, 0.01f);
+    vod.prev.time = BLI_time_now_seconds();
   }
 
   return OPERATOR_RUNNING_MODAL;
@@ -555,7 +555,7 @@ static wmOperatorStatus viewzoom_invoke_impl(bContext *C,
 static wmOperatorStatus viewzoom_invoke(bContext *C, wmOperator *op, const wmEvent *event)
 {
   /* Near duplicate logic in #viewdolly_invoke(), changes here may apply there too. */
-  return view3d_navigate_invoke_impl(C, op, event, &ViewOpsType_zoom);
+  return view3d_navigate_invoke_impl(*C, *op, event, ViewOpsType_zoom);
 }
 
 void VIEW3D_OT_zoom(wmOperatorType *ot)
@@ -577,7 +577,7 @@ void VIEW3D_OT_zoom(wmOperatorType *ot)
 
   /* properties */
   view3d_operator_properties_common(
-      ot, V3D_OP_PROP_DELTA | V3D_OP_PROP_MOUSE_CO | V3D_OP_PROP_USE_MOUSE_INIT);
+      *ot, V3D_OP_PROP_DELTA | V3D_OP_PROP_MOUSE_CO | V3D_OP_PROP_USE_MOUSE_INIT);
 }
 
 /** \} */

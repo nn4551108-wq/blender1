@@ -371,12 +371,12 @@ class Stack {
           (reinterpret_cast<uintptr_t>(buffer) + sizeof(Chunk) + alignof(T) - 1) &
           ~(alignof(T) - 1));
 
-      Chunk *new_chunk = new (chunk_buffer) Chunk();
-      new_chunk->begin = static_cast<T *>(data_buffer);
-      new_chunk->capacity_end = new_chunk->begin + new_capacity;
-      new_chunk->above = nullptr;
-      new_chunk->below = top_chunk_;
-      top_chunk_->above = new_chunk;
+      Chunk &new_chunk = *new (chunk_buffer) Chunk();
+      new_chunk.begin = static_cast<T *>(data_buffer);
+      new_chunk.capacity_end = new_chunk.begin + new_capacity;
+      new_chunk.above = nullptr;
+      new_chunk.below = top_chunk_;
+      top_chunk_->above = &new_chunk;
     }
     top_chunk_ = top_chunk_->above;
     top_ = top_chunk_->begin;

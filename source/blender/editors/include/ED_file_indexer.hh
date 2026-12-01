@@ -62,10 +62,10 @@ using FileIndexerFreeUserDataFunc = void (*)(void *);
 using FileIndexerFinishedFunc = void (*)(void *);
 using FileIndexerReadIndexFunc = eFileIndexerResult (*)(const char *file_name,
                                                         FileIndexerEntries *entries,
-                                                        int *r_read_entries_len,
+                                                        int &r_read_entries_len,
                                                         void *user_data);
 using FileIndexerUpdateIndexFunc = void (*)(const char *file_name,
-                                            FileIndexerEntries *entries,
+                                            const FileIndexerEntries &entries,
                                             void *user_data);
 
 struct FileIndexerType {
@@ -122,7 +122,7 @@ struct FileIndexerType {
 /* `file_indexer.cc` */
 
 /** Removes all entries inside the given `indexer_entries`. */
-void ED_file_indexer_entries_clear(FileIndexerEntries *indexer_entries);
+void ED_file_indexer_entries_clear(FileIndexerEntries &indexer_entries);
 
 /**
  * Adds all entries from the given `datablock_infos` to the `indexer_entries`.
@@ -133,7 +133,7 @@ void ED_file_indexer_entries_clear(FileIndexerEntries *indexer_entries);
  *       supported by the #BLODataBlockInfo type.
  */
 void ED_file_indexer_entries_extend_from_datablock_infos(
-    FileIndexerEntries *indexer_entries,
+    FileIndexerEntries &indexer_entries,
     LinkNode * /*BLODataBlockInfo*/ datablock_infos,
     int idcode);
 

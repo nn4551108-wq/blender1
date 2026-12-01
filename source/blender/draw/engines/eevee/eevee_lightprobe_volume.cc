@@ -150,7 +150,7 @@ void VolumeProbeModule::bricks_free(Vector<IrradianceBrickPacked> &bricks)
   bricks.clear();
 }
 
-void VolumeProbeModule::set_view(View & /*view*/)
+void VolumeProbeModule::set_view(const View & /*view*/)
 {
   Vector<VolumeProbe *> grid_loaded;
 
@@ -158,7 +158,7 @@ void VolumeProbeModule::set_view(View & /*view*/)
   /* First allocate the needed bricks and populate the brick buffer. */
   bricks_infos_buf_.clear();
   for (VolumeProbe &grid : inst_.light_probes.volume_map_.values()) {
-    LightProbeGridCacheFrame *cache = grid.cache ? grid.cache->grid_static_cache : nullptr;
+    const LightProbeGridCacheFrame *cache = grid.cache ? grid.cache->grid_static_cache : nullptr;
     if (cache == nullptr) {
       continue;
     }
@@ -314,14 +314,14 @@ void VolumeProbeModule::set_view(View & /*view*/)
   for (auto it = grid_loaded.rbegin(); it != grid_loaded.rend(); ++it) {
     grid_start_index--;
 
-    VolumeProbe *grid = *it;
-    if (!grid->do_update) {
+    VolumeProbe &grid = **it;
+    if (!grid.do_update) {
       continue;
     }
 
-    grid->do_update = false;
+    grid.do_update = false;
 
-    LightProbeGridCacheFrame *cache = grid->cache->grid_static_cache;
+    LightProbeGridCacheFrame &cache = *grid.cache->grid_static_cache;
 
     /* Staging textures are recreated for each light grid to avoid increasing VRAM usage. */
     draw::Texture irradiance_a_tx = {"irradiance_a_tx"};
@@ -331,58 +331,53 @@ void VolumeProbeModule::set_view(View & /*view*/)
     draw::Texture validity_tx = {"validity_tx"};
 
     eGPUTextureUsage usage = GPU_TEXTURE_USAGE_SHADER_READ;
-    int3 grid_size = int3(cache->size);
-    if (cache->baking.L0) {
+    int3 grid_size = int3(cache.size);
+    if (cache.baking.L0) {
       irradiance_a_tx.ensure_3d(gpu::TextureFormat::SFLOAT_16_16_16_16,
                                 grid_size,
                                 usage,
-                                reinterpret_cast<const float *>(cache->baking.L0));
+                                reinterpret_cast<const float *>(cache.baking.L0));
       irradiance_b_tx.ensure_3d(gpu::TextureFormat::SFLOAT_16_16_16_16,
                                 grid_size,
                                 usage,
-                                reinterpret_cast<const float *>(cache->baking.L1_a));
+                                reinterpret_cast<const float *>(cache.baking.L1_a));
       irradiance_c_tx.ensure_3d(gpu::TextureFormat::SFLOAT_16_16_16_16,
                                 grid_size,
                                 usage,
-                                reinterpret_cast<const float *>(cache->baking.L1_b));
+                                reinterpret_cast<const float *>(cache.baking.L1_b));
       irradiance_d_tx.ensure_3d(gpu::TextureFormat::SFLOAT_16_16_16_16,
                                 grid_size,
                                 usage,
-                                reinterpret_cast<const float *>(cache->baking.L1_c));
+                                reinterpret_cast<const float *>(cache.baking.L1_c));
       validity_tx.ensure_3d(
-          gpu::TextureFormat::SFLOAT_16, grid_size, usage, cache->baking.validity);
-      if (cache->baking.validity == nullptr) {
+          gpu::TextureFormat::SFLOAT_16, grid_size, usage, cache.baking.validity);
+      if (cache.baking.validity == nullptr) {
         /* Avoid displaying garbage data. */
         validity_tx.clear(float4(0.0));
       }
     }
-    else if (cache->irradiance.L0) {
+    else if (cache.irradiance.L0) {
       irradiance_a_tx.ensure_3d(gpu::TextureFormat::SFLOAT_16_16_16,
                                 grid_size,
                                 usage,
-                                reinterpret_cast<const float *>(cache->irradiance.L0));
+                                reinterpret_cast<const float *>(cache.irradiance.L0));
       irradiance_b_tx.ensure_3d(gpu::TextureFormat::SFLOAT_16_16_16,
                                 grid_size,
                                 usage,
-                                reinterpret_cast<const float *>(cache->irradiance.L1_a));
+                                reinterpret_cast<const float *>(cache.irradiance.L1_a));
       irradiance_c_tx.ensure_3d(gpu::TextureFormat::SFLOAT_16_16_16,
                                 grid_size,
                                 usage,
-                                reinterpret_cast<const float *>(cache->irradiance.L1_b));
+                                reinterpret_cast<const float *>(cache.irradiance.L1_b));
       irradiance_d_tx.ensure_3d(gpu::TextureFormat::SFLOAT_16_16_16,
                                 grid_size,
                                 usage,
-                                reinterpret_cast<const float *>(cache->irradiance.L1_c));
+                                reinterpret_cast<const float *>(cache.irradiance.L1_c));
       validity_tx.ensure_3d(gpu::TextureFormat::UNORM_8, grid_size, usage);
-      if (cache->connectivity.validity) {
+      if (cache.connectivity.validity) {
         /* TODO(fclem): Make texture creation API work with different data types. */
-        GPU_texture_update_sub(validity_tx,
-                               GPU_DATA_UBYTE,
-                               cache->connectivity.validity,
-                               0,
-                               0,
-                               0,
-                               UNPACK3(grid_size));
+        GPU_texture_update_sub(
+            validity_tx, GPU_DATA_UBYTE, cache.connectivity.validity, 0, 0, 0, UNPACK3(grid_size));
       }
       else {
         /* Avoid displaying garbage data. */
@@ -404,8 +399,8 @@ void VolumeProbeModule::set_view(View & /*view*/)
       validity_tx.ensure_3d(gpu::TextureFormat::SFLOAT_16, int3(1), usage, zero);
     }
 
-    bool visibility_available = cache->visibility.L0 != nullptr;
-    bool is_baking = cache->irradiance.L0 == nullptr;
+    bool visibility_available = cache.visibility.L0 != nullptr;
+    bool is_baking = cache.irradiance.L0 == nullptr;
 
     draw::Texture visibility_a_tx = {"visibility_a_tx"};
     draw::Texture visibility_b_tx = {"visibility_b_tx"};
@@ -415,44 +410,44 @@ void VolumeProbeModule::set_view(View & /*view*/)
       visibility_a_tx.ensure_3d(gpu::TextureFormat::SFLOAT_16,
                                 grid_size,
                                 usage,
-                                const_cast<const float *>(cache->visibility.L0));
+                                const_cast<const float *>(cache.visibility.L0));
       visibility_b_tx.ensure_3d(gpu::TextureFormat::SFLOAT_16,
                                 grid_size,
                                 usage,
-                                const_cast<const float *>(cache->visibility.L1_a));
+                                const_cast<const float *>(cache.visibility.L1_a));
       visibility_c_tx.ensure_3d(gpu::TextureFormat::SFLOAT_16,
                                 grid_size,
                                 usage,
-                                const_cast<const float *>(cache->visibility.L1_b));
+                                const_cast<const float *>(cache.visibility.L1_b));
       visibility_d_tx.ensure_3d(gpu::TextureFormat::SFLOAT_16,
                                 grid_size,
                                 usage,
-                                const_cast<const float *>(cache->visibility.L1_c));
+                                const_cast<const float *>(cache.visibility.L1_c));
 
-      GPU_texture_swizzle_set(visibility_a_tx, "111r");
-      GPU_texture_swizzle_set(visibility_b_tx, "111r");
-      GPU_texture_swizzle_set(visibility_c_tx, "111r");
-      GPU_texture_swizzle_set(visibility_d_tx, "111r");
+      GPU_texture_swizzle_set(*visibility_a_tx, "111r");
+      GPU_texture_swizzle_set(*visibility_b_tx, "111r");
+      GPU_texture_swizzle_set(*visibility_c_tx, "111r");
+      GPU_texture_swizzle_set(*visibility_d_tx, "111r");
     }
     else if (!is_baking) {
       /* Missing visibility. Load default visibility L0 = 1, L1 = (0, 0, 0). */
-      GPU_texture_swizzle_set(irradiance_a_tx, "rgb1");
-      GPU_texture_swizzle_set(irradiance_b_tx, "rgb0");
-      GPU_texture_swizzle_set(irradiance_c_tx, "rgb0");
-      GPU_texture_swizzle_set(irradiance_d_tx, "rgb0");
+      GPU_texture_swizzle_set(*irradiance_a_tx, "rgb1");
+      GPU_texture_swizzle_set(*irradiance_b_tx, "rgb0");
+      GPU_texture_swizzle_set(*irradiance_c_tx, "rgb0");
+      GPU_texture_swizzle_set(*irradiance_d_tx, "rgb0");
     }
 
     grid_upload_ps_.init();
     grid_upload_ps_.shader_set(inst_.shaders.static_shader_get(LIGHTPROBE_IRRADIANCE_LOAD));
 
     grid_upload_ps_.bind_resources(inst_.uniform_data);
-    grid_upload_ps_.push_constant("validity_threshold", grid->validity_threshold);
-    grid_upload_ps_.push_constant("dilation_threshold", grid->dilation_threshold);
-    grid_upload_ps_.push_constant("dilation_radius", grid->dilation_radius);
-    grid_upload_ps_.push_constant("grid_index", grid->grid_index);
+    grid_upload_ps_.push_constant("validity_threshold", grid.validity_threshold);
+    grid_upload_ps_.push_constant("dilation_threshold", grid.dilation_threshold);
+    grid_upload_ps_.push_constant("dilation_radius", grid.dilation_radius);
+    grid_upload_ps_.push_constant("grid_index", grid.grid_index);
     grid_upload_ps_.push_constant("grid_start_index", grid_start_index);
-    grid_upload_ps_.push_constant("grid_local_to_world", grid->object_to_world);
-    grid_upload_ps_.push_constant("grid_intensity_factor", grid->intensity);
+    grid_upload_ps_.push_constant("grid_local_to_world", grid.object_to_world);
+    grid_upload_ps_.push_constant("grid_intensity_factor", grid.intensity);
     grid_upload_ps_.bind_ubo("grids_infos_buf", &grids_infos_buf_);
     grid_upload_ps_.bind_ssbo("bricks_infos_buf", &bricks_infos_buf_);
     grid_upload_ps_.bind_texture("irradiance_a_tx", &irradiance_a_tx);
@@ -643,7 +638,7 @@ void VolumeProbeModule::display_pass_draw(View &view, gpu::FrameBuffer *view_fb)
       continue;
     }
 
-    LightProbeGridCacheFrame *cache = grid.cache->grid_static_cache;
+    LightProbeGridCacheFrame &cache = *grid.cache->grid_static_cache;
 
     /* Display texture. Updated for each individual light grid to avoid increasing VRAM usage. */
     draw::Texture irradiance_a_tx = {"irradiance_a_tx"};
@@ -653,60 +648,55 @@ void VolumeProbeModule::display_pass_draw(View &view, gpu::FrameBuffer *view_fb)
     draw::Texture validity_tx = {"validity_tx"};
 
     eGPUTextureUsage usage = GPU_TEXTURE_USAGE_SHADER_READ;
-    int3 grid_size = int3(cache->size);
-    if (cache->baking.L0) {
+    int3 grid_size = int3(cache.size);
+    if (cache.baking.L0) {
       irradiance_a_tx.ensure_3d(gpu::TextureFormat::SFLOAT_16_16_16_16,
                                 grid_size,
                                 usage,
-                                reinterpret_cast<const float *>(cache->baking.L0));
+                                reinterpret_cast<const float *>(cache.baking.L0));
       irradiance_b_tx.ensure_3d(gpu::TextureFormat::SFLOAT_16_16_16_16,
                                 grid_size,
                                 usage,
-                                reinterpret_cast<const float *>(cache->baking.L1_a));
+                                reinterpret_cast<const float *>(cache.baking.L1_a));
       irradiance_c_tx.ensure_3d(gpu::TextureFormat::SFLOAT_16_16_16_16,
                                 grid_size,
                                 usage,
-                                reinterpret_cast<const float *>(cache->baking.L1_b));
+                                reinterpret_cast<const float *>(cache.baking.L1_b));
       irradiance_d_tx.ensure_3d(gpu::TextureFormat::SFLOAT_16_16_16_16,
                                 grid_size,
                                 usage,
-                                reinterpret_cast<const float *>(cache->baking.L1_c));
+                                reinterpret_cast<const float *>(cache.baking.L1_c));
       validity_tx.ensure_3d(gpu::TextureFormat::SFLOAT_16,
                             grid_size,
                             usage,
-                            const_cast<const float *>(cache->baking.validity));
-      if (cache->baking.validity == nullptr) {
+                            const_cast<const float *>(cache.baking.validity));
+      if (cache.baking.validity == nullptr) {
         /* Avoid displaying garbage data. */
         validity_tx.clear(float4(0.0));
       }
     }
-    else if (cache->irradiance.L0) {
+    else if (cache.irradiance.L0) {
       irradiance_a_tx.ensure_3d(gpu::TextureFormat::SFLOAT_16_16_16,
                                 grid_size,
                                 usage,
-                                reinterpret_cast<const float *>(cache->irradiance.L0));
+                                reinterpret_cast<const float *>(cache.irradiance.L0));
       irradiance_b_tx.ensure_3d(gpu::TextureFormat::SFLOAT_16_16_16,
                                 grid_size,
                                 usage,
-                                reinterpret_cast<const float *>(cache->irradiance.L1_a));
+                                reinterpret_cast<const float *>(cache.irradiance.L1_a));
       irradiance_c_tx.ensure_3d(gpu::TextureFormat::SFLOAT_16_16_16,
                                 grid_size,
                                 usage,
-                                reinterpret_cast<const float *>(cache->irradiance.L1_b));
+                                reinterpret_cast<const float *>(cache.irradiance.L1_b));
       irradiance_d_tx.ensure_3d(gpu::TextureFormat::SFLOAT_16_16_16,
                                 grid_size,
                                 usage,
-                                reinterpret_cast<const float *>(cache->irradiance.L1_c));
+                                reinterpret_cast<const float *>(cache.irradiance.L1_c));
       validity_tx.ensure_3d(gpu::TextureFormat::UNORM_8, grid_size, usage);
-      if (cache->connectivity.validity) {
+      if (cache.connectivity.validity) {
         /* TODO(fclem): Make texture creation API work with different data types. */
-        GPU_texture_update_sub(validity_tx,
-                               GPU_DATA_UBYTE,
-                               cache->connectivity.validity,
-                               0,
-                               0,
-                               0,
-                               UNPACK3(grid_size));
+        GPU_texture_update_sub(
+            validity_tx, GPU_DATA_UBYTE, cache.connectivity.validity, 0, 0, 0, UNPACK3(grid_size));
       }
       else {
         /* Avoid displaying garbage data. */
@@ -1010,7 +1000,7 @@ void IrradianceBake::surfels_create(const Object &probe_object)
   capture_info_buf_.capture_emission = capture_emission_;
 
   LightProbeModule &light_probes = inst_.light_probes;
-  SphereProbeData &world_data = *static_cast<SphereProbeData *>(&light_probes.world_sphere_);
+  const SphereProbeData &world_data = *static_cast<SphereProbeData *>(&light_probes.world_sphere_);
   capture_info_buf_.world_atlas_coord = world_data.atlas_coord;
 
   dispatch_per_grid_sample_ = math::divide_ceil(grid_resolution, int3(IRRADIANCE_GRID_GROUP_SIZE));
@@ -1354,10 +1344,10 @@ void IrradianceBake::raylists_build()
   list_item_surfel_id_buf_.resize(ceil_to_multiple_u(max_ii(1, capture_info_buf_.surfel_len), 4));
   sorted_surfel_id_buf_.resize(ceil_to_multiple_u(max_ii(1, capture_info_buf_.surfel_len), 4));
 
-  GPU_storagebuf_clear(list_counter_buf_, 0);
+  GPU_storagebuf_clear(*list_counter_buf_, 0);
   /* Clear for the case where there are no list or no surfel.
    * Otherwise the irradiance_capture stage will have broken lists. */
-  GPU_storagebuf_clear(list_start_buf_, -1);
+  GPU_storagebuf_clear(*list_start_buf_, -1);
   inst_.manager->submit(surfel_ray_build_ps_, ray_view_);
 }
 
@@ -1378,7 +1368,7 @@ void IrradianceBake::irradiance_capture()
   inst_.manager->submit(irradiance_capture_ps_, ray_view_);
 }
 
-void IrradianceBake::read_surfels(LightProbeGridCacheFrame *cache_frame)
+void IrradianceBake::read_surfels(LightProbeGridCacheFrame &cache_frame)
 {
   if (!ELEM(inst_.debug_mode,
             eDebugMode::DEBUG_IRRADIANCE_CACHE_SURFELS_CLUSTER,
@@ -1393,16 +1383,16 @@ void IrradianceBake::read_surfels(LightProbeGridCacheFrame *cache_frame)
   capture_info_buf_.read();
   surfels_buf_.read();
 
-  cache_frame->surfels_len = capture_info_buf_.surfel_len;
-  cache_frame->surfels = MEM_new_array_uninitialized<Surfel>(cache_frame->surfels_len, __func__);
+  cache_frame.surfels_len = capture_info_buf_.surfel_len;
+  cache_frame.surfels = MEM_new_array_uninitialized<Surfel>(cache_frame.surfels_len, __func__);
 
-  MutableSpan<Surfel> surfels_dst(static_cast<Surfel *>(cache_frame->surfels),
-                                  cache_frame->surfels_len);
-  Span<Surfel> surfels_src(surfels_buf_.data(), cache_frame->surfels_len);
+  MutableSpan<Surfel> surfels_dst(static_cast<Surfel *>(cache_frame.surfels),
+                                  cache_frame.surfels_len);
+  Span<Surfel> surfels_src(surfels_buf_.data(), cache_frame.surfels_len);
   surfels_dst.copy_from(surfels_src);
 }
 
-void IrradianceBake::read_virtual_offset(LightProbeGridCacheFrame *cache_frame)
+void IrradianceBake::read_virtual_offset(LightProbeGridCacheFrame &cache_frame)
 {
   if (!ELEM(inst_.debug_mode, eDebugMode::DEBUG_IRRADIANCE_CACHE_VIRTUAL_OFFSET)) {
     return;
@@ -1410,93 +1400,92 @@ void IrradianceBake::read_virtual_offset(LightProbeGridCacheFrame *cache_frame)
 
   GPU_memory_barrier(GPU_BARRIER_TEXTURE_UPDATE);
 
-  cache_frame->baking.virtual_offset = reinterpret_cast<float (*)[4]>(
+  cache_frame.baking.virtual_offset = reinterpret_cast<float (*)[4]>(
       virtual_offset_tx_.read<float4>(GPU_DATA_FLOAT));
 }
 
-LightProbeGridCacheFrame *IrradianceBake::read_result_unpacked()
+LightProbeGridCacheFrame &IrradianceBake::read_result_unpacked()
 {
-  LightProbeGridCacheFrame *cache_frame = BKE_lightprobe_grid_cache_frame_create();
+  LightProbeGridCacheFrame &cache_frame = BKE_lightprobe_grid_cache_frame_create();
 
   read_surfels(cache_frame);
   read_virtual_offset(cache_frame);
 
-  cache_frame->size[0] = irradiance_L0_tx_.width();
-  cache_frame->size[1] = irradiance_L0_tx_.height();
-  cache_frame->size[2] = irradiance_L0_tx_.depth();
+  cache_frame.size[0] = irradiance_L0_tx_.width();
+  cache_frame.size[1] = irradiance_L0_tx_.height();
+  cache_frame.size[2] = irradiance_L0_tx_.depth();
 
   GPU_memory_barrier(GPU_BARRIER_TEXTURE_UPDATE);
 
-  cache_frame->baking.L0 = reinterpret_cast<float (*)[4]>(
+  cache_frame.baking.L0 = reinterpret_cast<float (*)[4]>(
       irradiance_L0_tx_.read<float4>(GPU_DATA_FLOAT));
-  cache_frame->baking.L1_a = reinterpret_cast<float (*)[4]>(
+  cache_frame.baking.L1_a = reinterpret_cast<float (*)[4]>(
       irradiance_L1_a_tx_.read<float4>(GPU_DATA_FLOAT));
-  cache_frame->baking.L1_b = reinterpret_cast<float (*)[4]>(
+  cache_frame.baking.L1_b = reinterpret_cast<float (*)[4]>(
       irradiance_L1_b_tx_.read<float4>(GPU_DATA_FLOAT));
-  cache_frame->baking.L1_c = reinterpret_cast<float (*)[4]>(
+  cache_frame.baking.L1_c = reinterpret_cast<float (*)[4]>(
       irradiance_L1_c_tx_.read<float4>(GPU_DATA_FLOAT));
-  cache_frame->baking.validity = static_cast<float *>(validity_tx_.read<float>(GPU_DATA_FLOAT));
+  cache_frame.baking.validity = static_cast<float *>(validity_tx_.read<float>(GPU_DATA_FLOAT));
 
   return cache_frame;
 }
 
-LightProbeGridCacheFrame *IrradianceBake::read_result_packed()
+LightProbeGridCacheFrame &IrradianceBake::read_result_packed()
 {
-  LightProbeGridCacheFrame *cache_frame = BKE_lightprobe_grid_cache_frame_create();
+  LightProbeGridCacheFrame &cache_frame = BKE_lightprobe_grid_cache_frame_create();
 
   read_surfels(cache_frame);
   read_virtual_offset(cache_frame);
 
-  cache_frame->size[0] = irradiance_L0_tx_.width();
-  cache_frame->size[1] = irradiance_L0_tx_.height();
-  cache_frame->size[2] = irradiance_L0_tx_.depth();
+  cache_frame.size[0] = irradiance_L0_tx_.width();
+  cache_frame.size[1] = irradiance_L0_tx_.height();
+  cache_frame.size[2] = irradiance_L0_tx_.depth();
 
   GPU_memory_barrier(GPU_BARRIER_TEXTURE_UPDATE);
 
-  cache_frame->baking.L0 = reinterpret_cast<float (*)[4]>(
+  cache_frame.baking.L0 = reinterpret_cast<float (*)[4]>(
       irradiance_L0_tx_.read<float4>(GPU_DATA_FLOAT));
-  cache_frame->baking.L1_a = reinterpret_cast<float (*)[4]>(
+  cache_frame.baking.L1_a = reinterpret_cast<float (*)[4]>(
       irradiance_L1_a_tx_.read<float4>(GPU_DATA_FLOAT));
-  cache_frame->baking.L1_b = reinterpret_cast<float (*)[4]>(
+  cache_frame.baking.L1_b = reinterpret_cast<float (*)[4]>(
       irradiance_L1_b_tx_.read<float4>(GPU_DATA_FLOAT));
-  cache_frame->baking.L1_c = reinterpret_cast<float (*)[4]>(
+  cache_frame.baking.L1_c = reinterpret_cast<float (*)[4]>(
       irradiance_L1_c_tx_.read<float4>(GPU_DATA_FLOAT));
-  cache_frame->baking.validity = static_cast<float *>(validity_tx_.read<float>(GPU_DATA_FLOAT));
+  cache_frame.baking.validity = static_cast<float *>(validity_tx_.read<float>(GPU_DATA_FLOAT));
 
   int64_t sample_count = int64_t(irradiance_L0_tx_.width()) * irradiance_L0_tx_.height() *
                          irradiance_L0_tx_.depth();
-  cache_frame->irradiance.L0 = MEM_new_array_uninitialized<float[3]>(sample_count, __func__);
-  cache_frame->irradiance.L1_a = MEM_new_array_uninitialized<float[3]>(sample_count, __func__);
-  cache_frame->irradiance.L1_b = MEM_new_array_uninitialized<float[3]>(sample_count, __func__);
-  cache_frame->irradiance.L1_c = MEM_new_array_uninitialized<float[3]>(sample_count, __func__);
-  cache_frame->connectivity.validity = MEM_new_array_uninitialized<uint8_t>(sample_count,
-                                                                            __func__);
+  cache_frame.irradiance.L0 = MEM_new_array_uninitialized<float[3]>(sample_count, __func__);
+  cache_frame.irradiance.L1_a = MEM_new_array_uninitialized<float[3]>(sample_count, __func__);
+  cache_frame.irradiance.L1_b = MEM_new_array_uninitialized<float[3]>(sample_count, __func__);
+  cache_frame.irradiance.L1_c = MEM_new_array_uninitialized<float[3]>(sample_count, __func__);
+  cache_frame.connectivity.validity = MEM_new_array_uninitialized<uint8_t>(sample_count, __func__);
 
-  cache_frame->visibility.L0 = MEM_new_array_uninitialized<float>(sample_count, __func__);
-  cache_frame->visibility.L1_a = MEM_new_array_uninitialized<float>(sample_count, __func__);
-  cache_frame->visibility.L1_b = MEM_new_array_uninitialized<float>(sample_count, __func__);
-  cache_frame->visibility.L1_c = MEM_new_array_uninitialized<float>(sample_count, __func__);
+  cache_frame.visibility.L0 = MEM_new_array_uninitialized<float>(sample_count, __func__);
+  cache_frame.visibility.L1_a = MEM_new_array_uninitialized<float>(sample_count, __func__);
+  cache_frame.visibility.L1_b = MEM_new_array_uninitialized<float>(sample_count, __func__);
+  cache_frame.visibility.L1_c = MEM_new_array_uninitialized<float>(sample_count, __func__);
 
   /* TODO(fclem): This could be done on GPU if that's faster. */
   for (auto i : IndexRange(sample_count)) {
-    copy_v3_v3(cache_frame->irradiance.L0[i], cache_frame->baking.L0[i]);
-    copy_v3_v3(cache_frame->irradiance.L1_a[i], cache_frame->baking.L1_a[i]);
-    copy_v3_v3(cache_frame->irradiance.L1_b[i], cache_frame->baking.L1_b[i]);
-    copy_v3_v3(cache_frame->irradiance.L1_c[i], cache_frame->baking.L1_c[i]);
+    copy_v3_v3(cache_frame.irradiance.L0[i], cache_frame.baking.L0[i]);
+    copy_v3_v3(cache_frame.irradiance.L1_a[i], cache_frame.baking.L1_a[i]);
+    copy_v3_v3(cache_frame.irradiance.L1_b[i], cache_frame.baking.L1_b[i]);
+    copy_v3_v3(cache_frame.irradiance.L1_c[i], cache_frame.baking.L1_c[i]);
 
-    cache_frame->visibility.L0[i] = cache_frame->baking.L0[i][3];
-    cache_frame->visibility.L1_a[i] = cache_frame->baking.L1_a[i][3];
-    cache_frame->visibility.L1_b[i] = cache_frame->baking.L1_b[i][3];
-    cache_frame->visibility.L1_c[i] = cache_frame->baking.L1_c[i][3];
-    cache_frame->connectivity.validity[i] = unit_float_to_uchar_clamp(
-        cache_frame->baking.validity[i]);
+    cache_frame.visibility.L0[i] = cache_frame.baking.L0[i][3];
+    cache_frame.visibility.L1_a[i] = cache_frame.baking.L1_a[i][3];
+    cache_frame.visibility.L1_b[i] = cache_frame.baking.L1_b[i][3];
+    cache_frame.visibility.L1_c[i] = cache_frame.baking.L1_c[i][3];
+    cache_frame.connectivity.validity[i] = unit_float_to_uchar_clamp(
+        cache_frame.baking.validity[i]);
   }
 
-  MEM_SAFE_DELETE(cache_frame->baking.L0);
-  MEM_SAFE_DELETE(cache_frame->baking.L1_a);
-  MEM_SAFE_DELETE(cache_frame->baking.L1_b);
-  MEM_SAFE_DELETE(cache_frame->baking.L1_c);
-  MEM_SAFE_DELETE(cache_frame->baking.validity);
+  MEM_SAFE_DELETE(cache_frame.baking.L0);
+  MEM_SAFE_DELETE(cache_frame.baking.L1_a);
+  MEM_SAFE_DELETE(cache_frame.baking.L1_b);
+  MEM_SAFE_DELETE(cache_frame.baking.L1_c);
+  MEM_SAFE_DELETE(cache_frame.baking.validity);
 
   return cache_frame;
 }

@@ -54,7 +54,7 @@ struct GPUSelectQueryState {
 static GPUSelectQueryState g_query_state = {false};
 
 void gpu_select_query_begin(GPUSelectBuffer *buffer,
-                            const rcti *input,
+                            const rcti &input,
                             const GPUSelectMode mode,
                             int oldhits)
 {
@@ -84,7 +84,7 @@ void gpu_select_query_begin(GPUSelectBuffer *buffer,
    * the viewport but this is a rare case I think */
 
   const int viewport[4] = {
-      UNPACK2(g_query_state.viewport), BLI_rcti_size_x(input), BLI_rcti_size_y(input)};
+      UNPACK2(g_query_state.viewport), BLI_rcti_size_x(&input), BLI_rcti_size_y(input)};
 
   GPU_viewport(UNPACK4(viewport));
   GPU_scissor(UNPACK4(viewport));

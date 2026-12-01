@@ -48,7 +48,7 @@ struct EuclideanPipelineRoutines {
 
   static void Bundle(const Tracks& tracks,
                      EuclideanReconstruction* reconstruction) {
-    EuclideanBundle(tracks, reconstruction);
+    EuclideanBundle(tracks, *reconstruction);
   }
 
   static bool Resect(const vector<Marker>& markers,
@@ -86,7 +86,7 @@ struct ProjectivePipelineRoutines {
   typedef ProjectivePoint Point;
 
   static void Bundle(const Tracks& tracks,
-                     ProjectiveReconstruction* reconstruction) {
+                     const ProjectiveReconstruction* reconstruction) {
     ProjectiveBundle(tracks, reconstruction);
   }
 
@@ -357,13 +357,13 @@ void ProjectiveCompleteReconstruction(
 
 void InvertIntrinsicsForTracks(const Tracks& raw_tracks,
                                const CameraIntrinsics& camera_intrinsics,
-                               Tracks* calibrated_tracks) {
+                               Tracks& calibrated_tracks) {
   vector<Marker> markers = raw_tracks.AllMarkers();
   for (int i = 0; i < markers.size(); ++i) {
     camera_intrinsics.InvertIntrinsics(
-        markers[i].x, markers[i].y, &(markers[i].x), &(markers[i].y));
+        markers[i].x, markers[i].y, (markers[i].x), (markers[i].y));
   }
-  *calibrated_tracks = Tracks(markers);
+  calibrated_tracks = Tracks(markers);
 }
 
 }  // namespace libmv

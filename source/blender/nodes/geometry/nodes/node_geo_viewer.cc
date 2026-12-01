@@ -168,7 +168,7 @@ static bool draw_from_viewer_log_value(CustomSocketDrawParams &params,
                                        eval_log::NodeTreeLog &tree_log)
 {
   tree_log.ensure_viewer_node_logs();
-  eval_log::ViewerNodeLog *viewer_log = tree_log.viewer_node_logs.lookup_default(
+  const eval_log::ViewerNodeLog *viewer_log = tree_log.viewer_node_logs.lookup_default(
       params.node.identifier, nullptr);
   if (!viewer_log) {
     return false;
@@ -210,7 +210,7 @@ static bool draw_from_socket_log_value(CustomSocketDrawParams &params,
                                        eval_log::NodeTreeLog &tree_log)
 {
   tree_log.ensure_socket_values();
-  eval_log::ValueLog *value_log = tree_log.find_socket_value_log(params.socket);
+  const eval_log::ValueLog *value_log = tree_log.find_socket_value_log(params.socket);
   if (!value_log) {
     return false;
   }
@@ -226,7 +226,7 @@ static bool draw_from_socket_log_value(CustomSocketDrawParams &params,
 
 static void draw_input_socket(CustomSocketDrawParams &params)
 {
-  SpaceNode *snode = CTX_wm_space_node(&params.C);
+  const SpaceNode *snode = CTX_wm_space_node(params.C);
   if (!snode) {
     params.draw_standard(params.layout);
     return;
@@ -281,7 +281,7 @@ static void node_declare(NodeDeclarationBuilder &b)
   }
 
   if (has_geometry_input && has_potential_attribute_input) {
-    b.add_layout([](ui::Layout &layout, bContext * /*C*/, PointerRNA *ptr) {
+    b.add_layout([](ui::Layout &layout, const bContext * /*C*/, PointerRNA *ptr) {
       layout.prop(ptr, "domain", UI_ITEM_NONE, "", ICON_NONE);
     });
   }
@@ -306,20 +306,20 @@ static void node_declare(NodeDeclarationBuilder &b)
 
 static void node_init(bNodeTree * /*tree*/, bNode *node)
 {
-  NodeGeometryViewer *data = MEM_new<NodeGeometryViewer>(__func__);
-  data->data_type_legacy = CD_PROP_FLOAT;
-  data->domain = int8_t(bke::AttrDomainSelection::Auto);
-  node->storage = data;
+  NodeGeometryViewer &data = *MEM_new<NodeGeometryViewer>(__func__);
+  data.data_type_legacy = CD_PROP_FLOAT;
+  data.domain = int8_t(bke::AttrDomainSelection::Auto);
+  node->storage = &data;
 }
 
 static void node_layout_ex(ui::Layout &layout, bContext *C, PointerRNA *ptr)
 {
-  bNode &node = *ptr->data_as<bNode>();
-  bNodeTree &ntree = *reinterpret_cast<bNodeTree *>(ptr->owner_id);
+  const bNode &node = *ptr->data_as<bNode>();
+  const bNodeTree &ntree = *reinterpret_cast<bNodeTree *>(ptr->owner_id);
 
   if (ui::Layout *panel = layout.panel(C, "viewer_items", false, IFACE_("Viewer Items"))) {
     socket_items::ui::draw_items_list_with_operators<GeoViewerItemsAccessor>(
-        C, panel, ntree, node);
+        C, *panel, ntree, node);
     socket_items::ui::draw_active_item_props<GeoViewerItemsAccessor>(
         ntree, node, [&](PointerRNA *item_ptr) {
           panel->use_property_split_set(true);
@@ -339,7 +339,7 @@ static void node_gather_link_searches(GatherLinkSearchOpParams &params)
       const auto *item = socket_items::add_item_with_socket_type_and_name<GeoViewerItemsAccessor>(
           params.node_tree, node, params.socket.typeinfo->type, params.socket.name);
       params.update_and_connect_available_socket(node, UString(item->name));
-      SpaceNode *snode = CTX_wm_space_node(&params.C);
+      SpaceNode *snode = CTX_wm_space_node(params.C);
       Main *bmain = CTX_data_main(&params.C);
       ed::viewer_path::activate_geometry_node(*bmain, *snode, node);
     });
@@ -351,7 +351,7 @@ static void node_gather_link_searches(GatherLinkSearchOpParams &params)
  * Evaluates the first field after for each geometry as ".viewer" attribute. This attribute is used
  * by drawing code.
  */
-static void log_viewer_attribute(const bNode &node, eval_log::ViewerNodeLog &r_log)
+static void log_viewer_attribute(const bNode &node, const eval_log::ViewerNodeLog &r_log)
 {
   const auto &storage = *static_cast<NodeGeometryViewer *>(node.storage);
   const StringRef viewer_attribute_name = ".viewer";
@@ -431,7 +431,7 @@ static void geo_viewer_node_log_impl(const bNode &node,
 {
   const auto &storage = *static_cast<NodeGeometryViewer *>(node.storage);
   for (const int i : IndexRange(storage.items_num)) {
-    void *src_value = input_values[i];
+    const void *src_value = input_values[i];
     if (!src_value) {
       continue;
     }
@@ -446,7 +446,7 @@ static void geo_viewer_node_log_impl(const bNode &node,
 
 static void node_extra_info(NodeExtraInfoParams &params)
 {
-  SpaceNode *snode = CTX_wm_space_node(&params.C);
+  const SpaceNode *snode = CTX_wm_space_node(params.C);
   if (snode) {
     if (std::optional<ed::space_node::ObjectAndModifier> object_and_modifier =
             ed::space_node::get_geometry_nodes_modifier_for_node_editor(*snode))
@@ -486,10 +486,10 @@ static void node_operators()
   socket_items::ops::make_common_operators<GeoViewerItemsAccessor>();
 }
 
-static void node_free_storage(bNode *node)
+static void node_free_storage(bNode &node)
 {
-  socket_items::destruct_array<GeoViewerItemsAccessor>(*node);
-  MEM_delete(static_cast<NodeGeometryViewer *>(node->storage));
+  socket_items::destruct_array<GeoViewerItemsAccessor>(node);
+  MEM_delete(static_cast<NodeGeometryViewer *>(node.storage));
 }
 
 static void node_copy_storage(bNodeTree * /*dst_tree*/, bNode *dst_node, const bNode *src_node)
@@ -513,10 +513,10 @@ static bool node_insert_link(bke::NodeInsertLinkParams &params)
 
 static void node_blend_write(const bNodeTree & /*tree*/, const bNode &node, BlendWriter &writer)
 {
-  socket_items::blend_write<GeoViewerItemsAccessor>(&writer, node);
+  socket_items::blend_write<GeoViewerItemsAccessor>(writer, node);
 }
 
-static void node_blend_read(bNodeTree & /*tree*/, bNode &node, BlendDataReader &reader)
+static void node_blend_read(const bNodeTree & /*tree*/, bNode &node, BlendDataReader &reader)
 {
   socket_items::blend_read_data<GeoViewerItemsAccessor>(&reader, node);
 }
@@ -525,7 +525,7 @@ static void node_register()
 {
   static bke::bNodeType ntype;
 
-  geo_node_type_base(&ntype, "GeometryNodeViewer"_ustr, GEO_NODE_VIEWER);
+  geo_node_type_base(ntype, "GeometryNodeViewer"_ustr, GEO_NODE_VIEWER);
   ntype.ui_name = "Viewer";
   ntype.ui_description = "Display the input data in the Spreadsheet Editor";
   ntype.enum_name_legacy = "VIEWER";

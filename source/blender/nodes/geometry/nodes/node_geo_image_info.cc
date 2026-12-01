@@ -42,9 +42,9 @@ static void node_geo_exec(GeoNodeExecParams params)
   }
 
   ImageUser image_user;
-  BKE_imageuser_default(&image_user);
+  BKE_imageuser_default(image_user);
   image_user.frames = std::numeric_limits<int>::max();
-  image_user.framenr = BKE_image_is_animated(image) ? frame : 0;
+  image_user.framenr = BKE_image_is_animated(*image) ? frame : 0;
 
   void *lock;
   ImBuf *ibuf = BKE_image_acquire_ibuf(image, &image_user, &lock);
@@ -61,11 +61,11 @@ static void node_geo_exec(GeoNodeExecParams params)
   int frames = 1;
   float fps = 0.0f;
 
-  if (ImageAnim *ianim = image->anims.first()) {
-    MovieReader *anim = ianim->anim;
+  if (const ImageAnim *ianim = image->anims.first()) {
+    const MovieReader *anim = ianim->anim;
     if (anim) {
-      frames = MOV_get_duration_frames(anim);
-      fps = MOV_get_fps(anim);
+      frames = MOV_get_duration_frames(*anim);
+      fps = MOV_get_fps(*anim);
     }
   }
 
@@ -77,7 +77,7 @@ static void node_register()
 {
   static bke::bNodeType ntype;
 
-  geo_node_type_base(&ntype, "GeometryNodeImageInfo"_ustr, GEO_NODE_IMAGE_INFO);
+  geo_node_type_base(ntype, "GeometryNodeImageInfo"_ustr, GEO_NODE_IMAGE_INFO);
   ntype.ui_name = "Image Info";
   ntype.ui_description = "Retrieve information about an image";
   ntype.enum_name_legacy = "IMAGE_INFO";

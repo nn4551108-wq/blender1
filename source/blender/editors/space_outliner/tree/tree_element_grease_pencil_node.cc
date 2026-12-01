@@ -28,7 +28,7 @@ TreeElementGreasePencilNode::TreeElementGreasePencilNode(TreeElement &legacy_te,
   legacy_te.name = node.name().c_str();
 }
 
-void TreeElementGreasePencilNode::expand(SpaceOutliner & /*space_outliner*/) const
+void TreeElementGreasePencilNode::expand(const SpaceOutliner & /*space_outliner*/) const
 {
   if (!node_.is_group()) {
     return;
@@ -41,7 +41,7 @@ void TreeElementGreasePencilNode::expand(SpaceOutliner & /*space_outliner*/) con
 }
 
 ID *TreeElementGreasePencilNode::owner_id(GreasePencil &owner_grease_pencil,
-                                          bke::greasepencil::TreeNode & /*node*/)
+                                          const bke::greasepencil::TreeNode & /*node*/)
 {
   return &owner_grease_pencil.id;
 }

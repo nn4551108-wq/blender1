@@ -115,7 +115,7 @@ struct SymbolTable {
 
   SymbolScope &root;
 
-  SymbolTable(ParserBase &builtin_parser);
+  SymbolTable(const ParserBase &builtin_parser);
 
   void parse(ast::LocalScope node, ErrorHandler &err_handler);
 
@@ -131,7 +131,8 @@ struct SymbolTable {
                                               ast::Node start_node,
                                               bool is_reference = false) const;
 
-  Result<const SymbolClass &> resolve_auto_type(SymbolScope &scope, ast::Declarator decl) const;
+  Result<const SymbolClass &> resolve_auto_type(const SymbolScope &scope,
+                                                ast::Declarator decl) const;
 
   Result<string> expr_to_string(const SymbolScope &scope,
                                 ast::Node start,

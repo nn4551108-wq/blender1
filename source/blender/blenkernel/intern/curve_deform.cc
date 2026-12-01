@@ -44,14 +44,14 @@ struct CurveDeform {
   int no_rot_axis;
 };
 
-static void init_curve_deform(const Object *ob_curve, const Object *ob_target, CurveDeform *cd)
+static void init_curve_deform(const Object &ob_curve, const Object &ob_target, CurveDeform &cd)
 {
   float imat[4][4];
-  invert_m4_m4(imat, ob_target->object_to_world().ptr());
-  mul_m4_m4m4(cd->objectspace, imat, ob_curve->object_to_world().ptr());
-  invert_m4_m4(cd->curvespace, cd->objectspace);
-  copy_m3_m4(cd->objectspace3, cd->objectspace);
-  cd->no_rot_axis = 0;
+  invert_m4_m4(imat, ob_target.object_to_world().ptr());
+  mul_m4_m4m4(cd.objectspace, imat, ob_curve.object_to_world().ptr());
+  invert_m4_m4(cd.curvespace, cd.objectspace);
+  copy_m3_m4(cd.objectspace3, cd.objectspace);
+  cd.no_rot_axis = 0;
 }
 
 /**
@@ -62,19 +62,19 @@ static void init_curve_deform(const Object *ob_curve, const Object *ob_target, C
  * using #CurveDeform.no_rot_axis axis is using another define.
  */
 static bool calc_curve_deform(
-    const Object *ob_curve, float co[3], const short axis, const CurveDeform *cd, float r_quat[4])
+    const Object &ob_curve, float co[3], const short axis, const CurveDeform *cd, float r_quat[4])
 {
-  const Curve *cu = id_cast<const Curve *>(ob_curve->data);
+  const Curve *cu = id_cast<const Curve *>(ob_curve.data);
   float fac, loc[4], dir[3], new_quat[4], radius;
   short index;
   const bool is_neg_axis = (axis > 2);
 
-  if (ob_curve->runtime->curve_cache == nullptr) {
+  if (ob_curve.runtime->curve_cache == nullptr) {
     /* Happens with a cyclic dependencies. */
     return false;
   }
 
-  if (ob_curve->runtime->curve_cache->anim_path_accum_length == nullptr) {
+  if (ob_curve.runtime->curve_cache->anim_path_accum_length == nullptr) {
     return false; /* happens on append, cyclic dependencies and empty curves */
   }
 
@@ -91,7 +91,7 @@ static bool calc_curve_deform(
       }
     }
     else {
-      const CurveCache *cc = ob_curve->runtime->curve_cache;
+      const CurveCache &cc = *ob_curve.runtime->curve_cache;
       float totdist = BKE_anim_path_get_length(cc);
       if (totdist > FLT_EPSILON) [[likely]] {
         fac = -(co[index] - cd->dmax[index]) / totdist;
@@ -113,7 +113,7 @@ static bool calc_curve_deform(
       }
     }
     else {
-      const CurveCache *cc = ob_curve->runtime->curve_cache;
+      const CurveCache &cc = *ob_curve.runtime->curve_cache;
       float totdist = BKE_anim_path_get_length(cc);
       if (totdist > FLT_EPSILON) [[likely]] {
         fac = +(co[index] - cd->dmin[index]) / totdist;
@@ -124,7 +124,7 @@ static bool calc_curve_deform(
     }
   }
 
-  if (BKE_where_on_path(ob_curve, fac, loc, dir, new_quat, &radius, nullptr)) { /* returns OK */
+  if (BKE_where_on_path(&ob_curve, fac, loc, dir, new_quat, &radius, nullptr)) { /* returns OK */
     float quat[4], cent[3];
 
     if (cd->no_rot_axis) { /* set by caller */
@@ -196,7 +196,7 @@ static bool calc_curve_deform(
  * #BKE_curve_deform and related functions.
  * \{ */
 
-static void curve_deform_coords_impl(const Object *ob_curve,
+static void curve_deform_coords_impl(const Object &ob_curve,
                                      const Object *ob_target,
                                      float (*vert_coords)[3],
                                      const int vert_coords_len,
@@ -207,7 +207,7 @@ static void curve_deform_coords_impl(const Object *ob_curve,
                                      const BMesh *bm_target)
 {
   BLI_assert(ushort(defaxis) < 6);
-  Curve *cu;
+  const Curve *cu;
   int a;
   CurveDeform cd;
   const bool is_neg_axis = (defaxis > 2);
@@ -215,13 +215,13 @@ static void curve_deform_coords_impl(const Object *ob_curve,
   bool use_dverts = false;
   int cd_dvert_offset;
 
-  if (ob_curve->type != OB_CURVES_LEGACY) {
+  if (ob_curve.type != OB_CURVES_LEGACY) {
     return;
   }
 
-  cu = id_cast<Curve *>(ob_curve->data);
+  cu = id_cast<Curve *>(ob_curve.data);
 
-  init_curve_deform(ob_curve, ob_target, &cd);
+  init_curve_deform(ob_curve, *ob_target, cd);
 
   if (cu->flag & CU_DEFORM_BOUNDS_OFF) {
     /* Dummy bounds. */
@@ -242,7 +242,7 @@ static void curve_deform_coords_impl(const Object *ob_curve,
 
   BMesh *bm = const_cast<BMesh *>(bm_target);
   if (bm != nullptr) {
-    cd_dvert_offset = CustomData_get_offset(&bm->vdata, CD_MDEFORMVERT);
+    cd_dvert_offset = CustomData_get_offset(bm->vdata, CD_MDEFORMVERT);
     if (cd_dvert_offset != -1) {
       use_dverts = true;
     }
@@ -366,7 +366,7 @@ static void curve_deform_coords_impl(const Object *ob_curve,
   }
 }
 
-void BKE_curve_deform_coords(const Object *ob_curve,
+void BKE_curve_deform_coords(const Object &ob_curve,
                              const Object *ob_target,
                              float (*vert_coords)[3],
                              const int vert_coords_len,
@@ -386,7 +386,7 @@ void BKE_curve_deform_coords(const Object *ob_curve,
                            nullptr);
 }
 
-void BKE_curve_deform_coords_with_editmesh(const Object *ob_curve,
+void BKE_curve_deform_coords_with_editmesh(const Object &ob_curve,
                                            const Object *ob_target,
                                            float (*vert_coords)[3],
                                            const int vert_coords_len,
@@ -406,7 +406,7 @@ void BKE_curve_deform_coords_with_editmesh(const Object *ob_curve,
                            &bm_target);
 }
 
-void BKE_curve_deform_co(const Object *ob_curve,
+void BKE_curve_deform_co(const Object &ob_curve,
                          const Object *ob_target,
                          const float orco[3],
                          float vec[3],
@@ -416,12 +416,12 @@ void BKE_curve_deform_co(const Object *ob_curve,
   CurveDeform cd;
   float quat[4];
 
-  if (ob_curve->type != OB_CURVES_LEGACY) {
+  if (ob_curve.type != OB_CURVES_LEGACY) {
     unit_m3(r_mat);
     return;
   }
 
-  init_curve_deform(ob_curve, ob_target, &cd);
+  init_curve_deform(ob_curve, *ob_target, cd);
   cd.no_rot_axis = no_rot_axis; /* option to only rotate for XY, for example */
 
   copy_v3_v3(cd.dmin, orco);

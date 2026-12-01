@@ -38,11 +38,11 @@ namespace blender::io::obj {
 OBJMesh::OBJMesh(Depsgraph *depsgraph, const OBJExportParams &export_params, Object *mesh_object)
 {
   /* We need to copy the object because it may be in temporary space. */
-  Object *obj_eval = DEG_get_evaluated(depsgraph, mesh_object);
-  object_name_ = obj_eval->id.name + 2;
+  Object &obj_eval = *DEG_get_evaluated(depsgraph, mesh_object);
+  object_name_ = obj_eval.id.name + 2;
   export_mesh_ = nullptr;
 
-  if (obj_eval->type == OB_MESH) {
+  if (obj_eval.type == OB_MESH) {
     export_mesh_ = export_params.apply_modifiers ? BKE_object_get_evaluated_mesh(obj_eval) :
                                                    BKE_object_get_pre_modified_mesh(obj_eval);
   }
@@ -58,9 +58,9 @@ OBJMesh::OBJMesh(Depsgraph *depsgraph, const OBJExportParams &export_params, Obj
     /* Curves and NURBS surfaces need a new mesh when they're
      * exported in the form of vertices and edges.
      */
-    this->set_mesh(BKE_mesh_new_from_object(depsgraph, obj_eval, true, true, true));
+    this->set_mesh(*BKE_mesh_new_from_object(depsgraph, obj_eval, true, true, true));
   }
-  if (export_params.export_triangulated_mesh && obj_eval->type == OB_MESH) {
+  if (export_params.export_triangulated_mesh && obj_eval.type == OB_MESH) {
     this->triangulate_mesh_eval();
   }
 
@@ -69,7 +69,7 @@ OBJMesh::OBJMesh(Depsgraph *depsgraph, const OBJExportParams &export_params, Obj
     this->materials[i] = BKE_object_material_get_eval(obj_eval, i + 1);
   }
 
-  set_world_axes_transform(*obj_eval,
+  set_world_axes_transform(obj_eval,
                            export_params.forward_axis,
                            export_params.up_axis,
                            export_params.global_scale,
@@ -84,16 +84,16 @@ OBJMesh::~OBJMesh()
   clear();
 }
 
-void OBJMesh::set_mesh(Mesh *mesh)
+void OBJMesh::set_mesh(Mesh &mesh)
 {
   if (owned_export_mesh_) {
     BKE_id_free(nullptr, owned_export_mesh_);
   }
-  owned_export_mesh_ = mesh;
+  owned_export_mesh_ = &mesh;
   export_mesh_ = owned_export_mesh_;
-  mesh_edges_ = mesh->edges();
-  mesh_faces_ = mesh->faces();
-  mesh_corner_verts_ = mesh->corner_verts();
+  mesh_edges_ = mesh.edges();
+  mesh_faces_ = mesh.faces();
+  mesh_corner_verts_ = mesh.corner_verts();
   sharp_faces_ = *export_mesh_->attributes().lookup_or_default<bool>(
       "sharp_face", bke::AttrDomain::Face, false);
 }
@@ -132,7 +132,7 @@ void OBJMesh::triangulate_mesh_eval()
    * triangulated here. */
   const int triangulate_min_verts = 4;
 
-  BMesh *bmesh = BKE_mesh_to_bmesh_ex(export_mesh_, &bm_create_params, &bm_convert_params);
+  BMesh &bmesh = BKE_mesh_to_bmesh_ex(export_mesh_, bm_create_params, &bm_convert_params);
   BM_mesh_triangulate(bmesh,
                       MOD_TRIANGULATE_NGON_BEAUTY,
                       MOD_TRIANGULATE_QUAD_SHORTEDGE,
@@ -141,7 +141,7 @@ void OBJMesh::triangulate_mesh_eval()
                       nullptr,
                       nullptr,
                       nullptr);
-  Mesh *triangulated = BKE_mesh_from_bmesh_for_eval_nomain(bmesh, nullptr, export_mesh_);
+  Mesh &triangulated = BKE_mesh_from_bmesh_for_eval_nomain(bmesh, nullptr, *export_mesh_);
   BM_mesh_free(bmesh);
   this->set_mesh(triangulated);
 }

@@ -43,7 +43,7 @@ class BufferedFileReader {
   Array<uint8_t> buffer_;
 
  public:
-  explicit BufferedFileReader(FILE *file) : file_(file), buffer_(BUFFER_SIZE) {}
+  explicit BufferedFileReader(FILE &file) : file_(&file), buffer_(BUFFER_SIZE) {}
 
   std::optional<Span<uint8_t>> read()
   {
@@ -62,7 +62,7 @@ class StreamedGzipReader {
   z_stream stream_{};
 
  public:
-  explicit StreamedGzipReader(FILE *file) : buffered_reader_(file) {}
+  explicit StreamedGzipReader(FILE &file) : buffered_reader_(file) {}
 
   ~StreamedGzipReader()
   {
@@ -123,7 +123,7 @@ class StreamedGzipReader {
 
 }  // namespace
 
-PointCloud *read_spz_gzip_compressed_file(FILE *file, ReportList *reports)
+PointCloud *read_spz_gzip_compressed_file(FILE &file, ReportList *reports)
 {
   StreamedGzipReader reader(file);
 
@@ -160,8 +160,8 @@ PointCloud *read_spz_gzip_compressed_file(FILE *file, ReportList *reports)
     CLOG_WARN(&LOG, "SPZ file contains extensions that are not yet supported");
   }
 
-  PointCloud *point_cloud = BKE_pointcloud_new_nomain(PointCloudType::GSplat, header.num_points);
-  gsplat::GsplatMutableAttributeAccessor accessor(*point_cloud, header.sh_degree);
+  PointCloud &point_cloud = BKE_pointcloud_new_nomain(PointCloudType::GSplat, header.num_points);
+  gsplat::GsplatMutableAttributeAccessor accessor(point_cloud, header.sh_degree);
 
   const MutableSpan<float3> positions = accessor.positions_for_write();
   const MutableSpan<math::Quaternion> rotations = accessor.rotations_for_write();
@@ -174,7 +174,7 @@ PointCloud *read_spz_gzip_compressed_file(FILE *file, ReportList *reports)
       !read_rotations(reader, header.version, rotations) || !read_sh(reader, sh_attrs))
   {
     accessor.finish();
-    BKE_id_free(nullptr, &point_cloud->id);
+    BKE_id_free(nullptr, &point_cloud.id);
     return nullptr;
   }
 
@@ -184,7 +184,7 @@ PointCloud *read_spz_gzip_compressed_file(FILE *file, ReportList *reports)
 
   accessor.finish();
 
-  return point_cloud;
+  return &point_cloud;
 }
 
 }  // namespace blender::io::spz

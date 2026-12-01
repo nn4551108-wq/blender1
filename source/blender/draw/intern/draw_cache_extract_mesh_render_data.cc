@@ -45,11 +45,11 @@ static void mesh_render_data_loose_geom_build(const MeshRenderData &mr, MeshBuff
     cache.loose_geom.allocator = std::make_unique<LinearAllocator<>>();
     cache.loose_geom.verts = IndexMask::from_predicate(
         IndexRange(bm.totvert), *cache.loose_geom.allocator, [&](const int i) {
-          return BM_vert_at_index(&bm, i)->e == nullptr;
+          return BM_vert_at_index(bm, i)->e == nullptr;
         });
     cache.loose_geom.edges = IndexMask::from_predicate(
         IndexRange(bm.totedge), *cache.loose_geom.allocator, [&](const int i) {
-          return BM_edge_at_index(&bm, i)->l == nullptr;
+          return BM_edge_at_index(bm, i)->l == nullptr;
         });
   }
 }
@@ -90,7 +90,7 @@ static void accumululate_material_counts_bmesh(
     Array<int> &tri_counts = all_tri_counts.local();
     const short last_index = tri_counts.size() - 1;
     for (const int i : range) {
-      const BMFace &face = *BM_face_at_index(&const_cast<BMesh &>(bm), i);
+      const BMFace &face = *BM_face_at_index(const_cast<BMesh &>(bm), i);
       if (!BM_elem_flag_test(&face, BM_ELEM_HIDDEN)) {
         const short mat = std::clamp<short>(face.mat_nr, 0, last_index);
         tri_counts[mat] += face.len - 2;
@@ -297,29 +297,29 @@ static bool bm_face_is_sharp(const BMFace *const &face)
  * Returns which domain of normals is required because of sharp and smooth flags.
  * Similar to #Mesh::normals_domain().
  */
-static bke::MeshNormalDomain bmesh_normals_domain(BMesh *bm)
+static bke::MeshNormalDomain bmesh_normals_domain(BMesh &bm)
 {
-  if (bm->totface == 0) {
+  if (bm.totface == 0) {
     return bke::MeshNormalDomain::Point;
   }
 
-  if (CustomData_has_layer_named(&bm->vdata, CD_PROP_FLOAT3, "custom_normal")) {
+  if (CustomData_has_layer_named(bm.vdata, CD_PROP_FLOAT3, "custom_normal")) {
     return bke::MeshNormalDomain::Point;
   }
-  if (CustomData_has_layer_named(&bm->pdata, CD_PROP_FLOAT3, "custom_normal")) {
+  if (CustomData_has_layer_named(bm.pdata, CD_PROP_FLOAT3, "custom_normal")) {
     return bke::MeshNormalDomain::Face;
   }
-  if (CustomData_has_layer_named(&bm->ldata, CD_PROP_FLOAT3, "custom_normal")) {
+  if (CustomData_has_layer_named(bm.ldata, CD_PROP_FLOAT3, "custom_normal")) {
     return bke::MeshNormalDomain::Corner;
   }
-  if (CustomData_has_layer_named(&bm->ldata, CD_PROP_INT16_2D, "custom_normal")) {
+  if (CustomData_has_layer_named(bm.ldata, CD_PROP_INT16_2D, "custom_normal")) {
     return bke::MeshNormalDomain::Corner;
   }
 
   BM_mesh_elem_table_ensure(bm, BM_FACE);
   const VArray<bool> sharp_faces =
       VArray<bool>::from_derived_span<const BMFace *, bm_face_is_sharp>(
-          Span(bm->ftable, bm->totface));
+          Span(bm.ftable, bm.totface));
   const array_utils::BooleanMix face_mix = array_utils::booleans_mix_calc(sharp_faces);
   if (face_mix == array_utils::BooleanMix::AllTrue) {
     return bke::MeshNormalDomain::Face;
@@ -328,7 +328,7 @@ static bke::MeshNormalDomain bmesh_normals_domain(BMesh *bm)
   BM_mesh_elem_table_ensure(bm, BM_EDGE);
   const VArray<bool> sharp_edges =
       VArray<bool>::from_derived_span<const BMEdge *, bm_edge_is_sharp>(
-          Span(bm->etable, bm->totedge));
+          Span(bm.etable, bm.totedge));
   const array_utils::BooleanMix edge_mix = array_utils::booleans_mix_calc(sharp_edges);
   if (edge_mix == array_utils::BooleanMix::AllTrue) {
     return bke::MeshNormalDomain::Face;
@@ -358,7 +358,7 @@ void mesh_render_data_update_corner_normals(MeshRenderData &mr)
     }
     mr.bm_loop_normals.reinitialize(mr.corners_num);
     const int clnors_offset = CustomData_get_offset_named(
-        &mr.bm->ldata, CD_PROP_INT16_2D, "custom_normal");
+        mr.bm->ldata, CD_PROP_INT16_2D, "custom_normal");
     BM_loops_calc_normal_vcos(mr.bm,
                               mr.bm_vert_coords,
                               mr.bm_vert_normals,
@@ -404,8 +404,8 @@ static const Mesh *mesh_get_original_mesh(const Object &object)
   return nullptr;
 }
 
-MeshRenderData mesh_render_data_create(Object &object,
-                                       Mesh &mesh,
+MeshRenderData mesh_render_data_create(const Object &object,
+                                       const Mesh &mesh,
                                        const bool is_editmode,
                                        const bool is_paint_mode,
                                        const bool do_final,
@@ -428,7 +428,7 @@ MeshRenderData mesh_render_data_create(Object &object,
     /* Only look up edit mode state in the #BMesh when the extracted mesh corresponds to it.
      * Otherwise it is extracted like a mesh outside of edit mode. */
     if (BKE_editmesh_eval_orig_map_available(*mr.mesh, orig_mesh)) {
-      mr.bm = const_cast<BMesh *>(BKE_editmesh_bmesh_get(orig_mesh));
+      mr.bm = const_cast<BMesh *>(BKE_editmesh_bmesh_get(*orig_mesh));
     }
     mr.bmesh_wrapper_data = is_editmode ? mr.mesh->runtime->bmesh_wrapper_data.get() : nullptr;
 
@@ -437,11 +437,11 @@ MeshRenderData mesh_render_data_create(Object &object,
 
     if (mr.bm) {
       mr.bm_free_normal_offset_vert = CustomData_get_offset_named(
-          &mr.bm->vdata, CD_PROP_FLOAT3, "custom_normal");
+          mr.bm->vdata, CD_PROP_FLOAT3, "custom_normal");
       mr.bm_free_normal_offset_face = CustomData_get_offset_named(
-          &mr.bm->pdata, CD_PROP_FLOAT3, "custom_normal");
+          mr.bm->pdata, CD_PROP_FLOAT3, "custom_normal");
       mr.bm_free_normal_offset_corner = CustomData_get_offset_named(
-          &mr.bm->ldata, CD_PROP_FLOAT3, "custom_normal");
+          mr.bm->ldata, CD_PROP_FLOAT3, "custom_normal");
 
       if (bke::MeshWrapperCacheData *emd = mr.bmesh_wrapper_data) {
         if (!emd->vert_positions.is_empty()) {
@@ -457,27 +457,25 @@ MeshRenderData mesh_render_data_create(Object &object,
 
       int bm_ensure_types = BM_VERT | BM_EDGE | BM_LOOP | BM_FACE;
 
-      BM_mesh_elem_index_ensure(mr.bm, bm_ensure_types);
-      BM_mesh_elem_table_ensure(mr.bm, bm_ensure_types & ~BM_LOOP);
+      BM_mesh_elem_index_ensure(*mr.bm, bm_ensure_types);
+      BM_mesh_elem_table_ensure(*mr.bm, bm_ensure_types & ~BM_LOOP);
 
-      mr.efa_act_uv = CustomData_has_layer(&mr.bm->ldata, CD_PROP_FLOAT2) ?
-                          BM_mesh_active_face_get(mr.bm, false, false) :
+      mr.efa_act_uv = CustomData_has_layer(mr.bm->ldata, CD_PROP_FLOAT2) ?
+                          BM_mesh_active_face_get(*mr.bm, false, false) :
                           nullptr;
-      mr.efa_act = BM_mesh_active_face_get(mr.bm, false, true);
-      mr.eed_act = BM_mesh_active_edge_get(mr.bm);
-      mr.eve_act = BM_mesh_active_vert_get(mr.bm);
+      mr.efa_act = BM_mesh_active_face_get(*mr.bm, false, true);
+      mr.eed_act = BM_mesh_active_edge_get(*mr.bm);
+      mr.eve_act = BM_mesh_active_vert_get(*mr.bm);
 
-      mr.vert_crease_ofs = CustomData_get_offset_named(
-          &mr.bm->vdata, CD_PROP_FLOAT, "crease_vert");
-      mr.edge_crease_ofs = CustomData_get_offset_named(
-          &mr.bm->edata, CD_PROP_FLOAT, "crease_edge");
+      mr.vert_crease_ofs = CustomData_get_offset_named(mr.bm->vdata, CD_PROP_FLOAT, "crease_vert");
+      mr.edge_crease_ofs = CustomData_get_offset_named(mr.bm->edata, CD_PROP_FLOAT, "crease_edge");
       mr.bweight_ofs = CustomData_get_offset_named(
-          &mr.bm->edata, CD_PROP_FLOAT, "bevel_weight_edge");
+          mr.bm->edata, CD_PROP_FLOAT, "bevel_weight_edge");
 #ifdef WITH_FREESTYLE
       mr.freestyle_edge_ofs = CustomData_get_offset_named(
-          &mr.bm->edata, CD_PROP_BOOL, "freestyle_edge");
+          mr.bm->edata, CD_PROP_BOOL, "freestyle_edge");
       mr.freestyle_face_ofs = CustomData_get_offset_named(
-          &mr.bm->pdata, CD_PROP_BOOL, "freestyle_face");
+          mr.bm->pdata, CD_PROP_BOOL, "freestyle_face");
 #endif
     }
 
@@ -496,11 +494,11 @@ MeshRenderData mesh_render_data_create(Object &object,
       /* Use mapping from final to original mesh when the object is in edit mode. */
       if (is_editmode && do_final) {
         mr.orig_index_vert = static_cast<const int *>(
-            CustomData_get_layer(&mr.mesh->vert_data, CD_ORIGINDEX));
+            CustomData_get_layer(mr.mesh->vert_data, CD_ORIGINDEX));
         mr.orig_index_edge = static_cast<const int *>(
-            CustomData_get_layer(&mr.mesh->edge_data, CD_ORIGINDEX));
+            CustomData_get_layer(mr.mesh->edge_data, CD_ORIGINDEX));
         mr.orig_index_face = static_cast<const int *>(
-            CustomData_get_layer(&mr.mesh->face_data, CD_ORIGINDEX));
+            CustomData_get_layer(mr.mesh->face_data, CD_ORIGINDEX));
       }
       else {
         mr.orig_index_vert = nullptr;
@@ -517,11 +515,11 @@ MeshRenderData mesh_render_data_create(Object &object,
 
     if (is_paint_mode && mr.mesh) {
       mr.orig_index_vert = static_cast<const int *>(
-          CustomData_get_layer(&mr.mesh->vert_data, CD_ORIGINDEX));
+          CustomData_get_layer(mr.mesh->vert_data, CD_ORIGINDEX));
       mr.orig_index_edge = static_cast<const int *>(
-          CustomData_get_layer(&mr.mesh->edge_data, CD_ORIGINDEX));
+          CustomData_get_layer(mr.mesh->edge_data, CD_ORIGINDEX));
       mr.orig_index_face = static_cast<const int *>(
-          CustomData_get_layer(&mr.mesh->face_data, CD_ORIGINDEX));
+          CustomData_get_layer(mr.mesh->face_data, CD_ORIGINDEX));
     }
     else {
       mr.orig_index_vert = nullptr;
@@ -544,11 +542,11 @@ MeshRenderData mesh_render_data_create(Object &object,
     mr.corner_edges = mr.mesh->corner_edges();
 
     mr.orig_index_vert = static_cast<const int *>(
-        CustomData_get_layer(&mr.mesh->vert_data, CD_ORIGINDEX));
+        CustomData_get_layer(mr.mesh->vert_data, CD_ORIGINDEX));
     mr.orig_index_edge = static_cast<const int *>(
-        CustomData_get_layer(&mr.mesh->edge_data, CD_ORIGINDEX));
+        CustomData_get_layer(mr.mesh->edge_data, CD_ORIGINDEX));
     mr.orig_index_face = static_cast<const int *>(
-        CustomData_get_layer(&mr.mesh->face_data, CD_ORIGINDEX));
+        CustomData_get_layer(mr.mesh->face_data, CD_ORIGINDEX));
 
     mr.normals_domain = mr.mesh->normals_domain();
 
@@ -571,12 +569,12 @@ MeshRenderData mesh_render_data_create(Object &object,
     mr.sharp_faces = *attributes.lookup<bool>("sharp_face", bke::AttrDomain::Face);
   }
   else {
-    BMesh *bm = mr.bm;
+    BMesh &bm = *mr.bm;
 
-    mr.verts_num = bm->totvert;
-    mr.edges_num = bm->totedge;
-    mr.faces_num = bm->totface;
-    mr.corners_num = bm->totloop;
+    mr.verts_num = bm.totvert;
+    mr.edges_num = bm.totedge;
+    mr.faces_num = bm.totface;
+    mr.corners_num = bm.totloop;
     mr.corner_tris_num = poly_to_tri_count(mr.faces_num, mr.corners_num);
 
     mr.normals_domain = bmesh_normals_domain(bm);

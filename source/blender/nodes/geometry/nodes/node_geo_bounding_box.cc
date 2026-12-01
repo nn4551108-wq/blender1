@@ -67,9 +67,9 @@ static void node_geo_exec(GeoNodeExecParams params)
       else {
         const float3 scale = sub_bounds->max - sub_bounds->min;
         const float3 center = sub_bounds->min + scale / 2.0f;
-        Mesh *mesh = geometry::create_cuboid_mesh(scale, 2, 2, 2, "uv_map");
-        geometry::transform_mesh(*mesh, center, math::Quaternion::identity(), float3(1));
-        sub_geometry.replace_mesh(mesh);
+        Mesh &mesh = geometry::create_cuboid_mesh(scale, 2, 2, 2, "uv_map");
+        geometry::transform_mesh(mesh, center, math::Quaternion::identity(), float3(1));
+        sub_geometry.replace_mesh(&mesh);
         sub_geometry.keep_only({GeometryComponent::Type::Mesh, GeometryComponent::Type::Edit});
       }
     });
@@ -81,7 +81,7 @@ static void node_geo_exec(GeoNodeExecParams params)
 static void node_register()
 {
   static bke::bNodeType ntype;
-  geo_node_type_base(&ntype, "GeometryNodeBoundBox"_ustr, GEO_NODE_BOUNDING_BOX);
+  geo_node_type_base(ntype, "GeometryNodeBoundBox"_ustr, GEO_NODE_BOUNDING_BOX);
   ntype.ui_name = "Bounding Box";
   ntype.ui_description =
       "Calculate the limits of a geometry's positions and generate a box mesh with those "

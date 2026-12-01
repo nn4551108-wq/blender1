@@ -47,7 +47,7 @@ namespace ed::io {
 
 /* Definition of enum elements to export. */
 /* Common props for exporting. */
-static void grease_pencil_export_common_props_definition(wmOperatorType *ot)
+static void grease_pencil_export_common_props_definition(wmOperatorType &ot)
 {
   using blender::io::grease_pencil::ExportParams;
   using SelectMode = ExportParams::SelectMode;
@@ -67,20 +67,20 @@ static void grease_pencil_export_common_props_definition(wmOperatorType *ot)
       {0, nullptr, 0, nullptr, nullptr},
   };
 
-  RNA_def_boolean(ot->srna, "use_fill", true, "Fill", "Export strokes with fill enabled");
-  RNA_def_enum(ot->srna,
+  RNA_def_boolean(ot.srna, "use_fill", true, "Fill", "Export strokes with fill enabled");
+  RNA_def_enum(ot.srna,
                "selected_object_type",
                select_mode_items,
                int(SelectMode::Active),
                "Object",
                "Which objects to include in the export");
-  ot->prop = RNA_def_enum(ot->srna,
-                          "frame_mode",
-                          frame_mode_items,
-                          int(FrameMode::Active),
-                          "Frames",
-                          "Which frames to include in the export");
-  RNA_def_float(ot->srna,
+  ot.prop = RNA_def_enum(ot.srna,
+                         "frame_mode",
+                         frame_mode_items,
+                         int(FrameMode::Active),
+                         "Frames",
+                         "Which frames to include in the export");
+  RNA_def_float(ot.srna,
                 "stroke_sample",
                 0.0f,
                 0.0f,
@@ -91,7 +91,7 @@ static void grease_pencil_export_common_props_definition(wmOperatorType *ot)
                 0.0f,
                 100.0f);
   RNA_def_boolean(
-      ot->srna, "use_uniform_width", false, "Uniform Width", "Export strokes with uniform width");
+      ot.srna, "use_uniform_width", false, "Uniform Width", "Export strokes with uniform width");
 }
 
 #  endif
@@ -99,24 +99,24 @@ static void grease_pencil_export_common_props_definition(wmOperatorType *ot)
 /* Note: Region data is found using "big area" functions, rather than context. This is necessary
  * since export operators are not always invoked from a View3D. This enables the operator to find
  * the most relevant 3D view for projection of strokes. */
-static bool get_invoke_region(bContext *C,
+static bool get_invoke_region(const bContext &C,
                               ARegion **r_region,
                               View3D **r_view3d,
                               RegionView3D **r_rv3d)
 {
-  bScreen *screen = CTX_wm_screen(C);
+  const bScreen *screen = CTX_wm_screen(C);
   if (screen == nullptr) {
     return false;
   }
-  ScrArea *area = BKE_screen_find_big_area(screen, SPACE_VIEW3D, 0);
+  ScrArea *area = BKE_screen_find_big_area(*screen, SPACE_VIEW3D, 0);
   if (area == nullptr) {
     return false;
   }
 
-  ARegion *region = BKE_area_find_region_type(area, RGN_TYPE_WINDOW);
-  *r_region = region;
+  ARegion &region = *BKE_area_find_region_type(area, RGN_TYPE_WINDOW);
+  *r_region = &region;
   *r_view3d = area->spacedata.first_as<View3D>();
-  *r_rv3d = static_cast<RegionView3D *>(region->regiondata);
+  *r_rv3d = static_cast<RegionView3D *>(region.regiondata);
   return true;
 }
 
@@ -159,7 +159,7 @@ static wmOperatorStatus grease_pencil_import_svg_exec(bContext *C, wmOperator *o
   ARegion *region;
   View3D *v3d;
   RegionView3D *rv3d;
-  if (!get_invoke_region(C, &region, &v3d, &rv3d)) {
+  if (!get_invoke_region(*C, &region, &v3d, &rv3d)) {
     BKE_report(op->reports, RPT_ERROR, "Unable to find valid 3D View area");
     return OPERATOR_CANCELLED;
   }
@@ -203,7 +203,7 @@ static void grease_pencil_import_svg_draw(bContext * /*C*/, wmOperator *op)
 
 static bool grease_pencil_import_svg_poll(bContext *C)
 {
-  if ((CTX_wm_window(C) == nullptr) || (CTX_data_mode_enum(C) != CTX_MODE_OBJECT)) {
+  if ((CTX_wm_window(*C) == nullptr) || (CTX_data_mode_enum(C) != CTX_MODE_OBJECT)) {
     return false;
   }
 
@@ -226,7 +226,7 @@ void WM_OT_grease_pencil_import_svg(wmOperatorType *ot)
 
   ot->flag = OPTYPE_REGISTER | OPTYPE_UNDO | OPTYPE_PRESET;
 
-  WM_operator_properties_filesel(ot,
+  WM_operator_properties_filesel(*ot,
                                  FILE_TYPE_FOLDER | FILE_TYPE_OBJECT_IO,
                                  FILE_BLENDER,
                                  FILE_OPENFILE,
@@ -296,7 +296,7 @@ static wmOperatorStatus grease_pencil_export_svg_invoke(bContext *C,
                                                         wmOperator *op,
                                                         const wmEvent * /*event*/)
 {
-  ED_fileselect_ensure_default_filepath(C, op, ".svg");
+  ED_fileselect_ensure_default_filepath(C, *op, ".svg");
 
   WM_event_add_fileselect(C, op);
 
@@ -320,7 +320,7 @@ static wmOperatorStatus grease_pencil_export_svg_exec(bContext *C, wmOperator *o
   ARegion *region;
   View3D *v3d;
   RegionView3D *rv3d;
-  if (!get_invoke_region(C, &region, &v3d, &rv3d)) {
+  if (!get_invoke_region(*C, &region, &v3d, &rv3d)) {
     BKE_report(op->reports, RPT_ERROR, "Unable to find valid 3D View area");
     return OPERATOR_CANCELLED;
   }
@@ -425,7 +425,7 @@ static void grease_pencil_export_svg_draw(bContext * /*C*/, wmOperator *op)
 
 static bool grease_pencil_export_svg_poll(bContext *C)
 {
-  if ((CTX_wm_window(C) == nullptr) || (CTX_data_mode_enum(C) != CTX_MODE_OBJECT)) {
+  if ((CTX_wm_window(*C) == nullptr) || (CTX_data_mode_enum(C) != CTX_MODE_OBJECT)) {
     return false;
   }
 
@@ -448,7 +448,7 @@ void WM_OT_grease_pencil_export_svg(wmOperatorType *ot)
 
   ot->flag = OPTYPE_PRESET;
 
-  WM_operator_properties_filesel(ot,
+  WM_operator_properties_filesel(*ot,
                                  FILE_TYPE_FOLDER | FILE_TYPE_OBJECT_IO,
                                  FILE_BLENDER,
                                  FILE_SAVE,
@@ -456,7 +456,7 @@ void WM_OT_grease_pencil_export_svg(wmOperatorType *ot)
                                  FILE_DEFAULTDISPLAY,
                                  FILE_SORT_DEFAULT);
 
-  ed::io::grease_pencil_export_common_props_definition(ot);
+  ed::io::grease_pencil_export_common_props_definition(*ot);
 
   RNA_def_boolean(ot->srna,
                   "use_clip_camera",
@@ -496,7 +496,7 @@ static wmOperatorStatus grease_pencil_export_pdf_invoke(bContext *C,
                                                         wmOperator *op,
                                                         const wmEvent * /*event*/)
 {
-  ED_fileselect_ensure_default_filepath(C, op, ".pdf");
+  ED_fileselect_ensure_default_filepath(C, *op, ".pdf");
 
   WM_event_add_fileselect(C, op);
 
@@ -519,7 +519,7 @@ static wmOperatorStatus grease_pencil_export_pdf_exec(bContext *C, wmOperator *o
   ARegion *region;
   View3D *v3d;
   RegionView3D *rv3d;
-  if (!get_invoke_region(C, &region, &v3d, &rv3d)) {
+  if (!get_invoke_region(*C, &region, &v3d, &rv3d)) {
     BKE_report(op->reports, RPT_ERROR, "Unable to find valid 3D View area");
     return OPERATOR_CANCELLED;
   }
@@ -565,7 +565,7 @@ static void grease_pencil_export_pdf_draw(bContext * /*C*/, wmOperator *op)
 
 static bool grease_pencil_export_pdf_poll(bContext *C)
 {
-  if ((CTX_wm_window(C) == nullptr) || (CTX_data_mode_enum(C) != CTX_MODE_OBJECT)) {
+  if ((CTX_wm_window(*C) == nullptr) || (CTX_data_mode_enum(C) != CTX_MODE_OBJECT)) {
     return false;
   }
 
@@ -588,7 +588,7 @@ void WM_OT_grease_pencil_export_pdf(wmOperatorType *ot)
 
   ot->flag = OPTYPE_PRESET;
 
-  WM_operator_properties_filesel(ot,
+  WM_operator_properties_filesel(*ot,
                                  FILE_TYPE_FOLDER | FILE_TYPE_OBJECT_IO,
                                  FILE_BLENDER,
                                  FILE_SAVE,
@@ -598,7 +598,7 @@ void WM_OT_grease_pencil_export_pdf(wmOperatorType *ot)
 
   using blender::io::grease_pencil::ExportParams;
 
-  ed::io::grease_pencil_export_common_props_definition(ot);
+  ed::io::grease_pencil_export_common_props_definition(*ot);
 }
 
 #  endif /* WITH_HARU */

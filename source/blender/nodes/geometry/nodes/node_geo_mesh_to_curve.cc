@@ -64,7 +64,7 @@ static void node_geo_exec(GeoNodeExecParams params)
 
         bke::CurvesGeometry curves = geometry::mesh_edges_to_curves_convert(
             *mesh, selection, params.get_attribute_filter("Curve"_ustr));
-        geometry_set.replace_curves(bke::curves_new_nomain(std::move(curves)));
+        geometry_set.replace_curves(&bke::curves_new_nomain(std::move(curves)));
         break;
       }
       case Mode::Faces: {
@@ -80,7 +80,7 @@ static void node_geo_exec(GeoNodeExecParams params)
 
         bke::CurvesGeometry curves = geometry::mesh_faces_to_curves_convert(
             *mesh, selection, params.get_attribute_filter("Curve"_ustr));
-        geometry_set.replace_curves(bke::curves_new_nomain(std::move(curves)));
+        geometry_set.replace_curves(&bke::curves_new_nomain(std::move(curves)));
         break;
       }
     }
@@ -114,7 +114,7 @@ static void node_register()
 {
   static bke::bNodeType ntype;
 
-  geo_node_type_base(&ntype, "GeometryNodeMeshToCurve"_ustr, GEO_NODE_MESH_TO_CURVE);
+  geo_node_type_base(ntype, "GeometryNodeMeshToCurve"_ustr, GEO_NODE_MESH_TO_CURVE);
   ntype.ui_name = "Mesh to Curve";
   ntype.ui_description = "Generate a curve from a mesh";
   ntype.enum_name_legacy = "MESH_TO_CURVE";

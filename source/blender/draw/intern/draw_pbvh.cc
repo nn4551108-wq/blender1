@@ -528,7 +528,7 @@ static void update_ibos_subrange(gpu::IndexBuf &ibo_shared,
   if (dst_range.is_empty()) {
     return;
   }
-  GPU_indexbuf_update_sub(&ibo_shared,
+  GPU_indexbuf_update_sub(ibo_shared,
                           uint(dst_range.start()) * sizeof(uint32_t),
                           uint(dst_range.size()) * sizeof(uint32_t),
                           host_data);
@@ -575,7 +575,7 @@ static ScratchOffsets build_vbo_initial_offsets(const Buffer &buffer, const Inde
 static gpu::VertBufPtr create_vbo_scratch_buffer(const GPUVertFormat &format, const int64_t total)
 {
   gpu::VertBufPtr scratch = gpu::VertBufPtr(
-      GPU_vertbuf_create_with_format_ex(format, GPU_USAGE_STATIC));
+      &GPU_vertbuf_create_with_format_ex(format, GPU_USAGE_STATIC));
   scratch->allocate(uint32_t(total));
   return scratch;
 }
@@ -681,7 +681,7 @@ static GPUVertFormat attribute_format(const OrigMeshData &orig_mesh_data,
     is_render = orig_mesh_data.default_uv_map == name;
   }
 
-  DRW_cdlayer_attr_aliases_add(&format, prefix, data_type, name, is_render, is_active);
+  DRW_cdlayer_attr_aliases_add(format, prefix, data_type, name, is_render, is_active);
   return format;
 }
 
@@ -1108,7 +1108,7 @@ void DrawCacheImpl::AttributeData::ensure_buffer_capacity(const uint64_t needed_
   BLI_assert_msg(vbo != nullptr, "Can only grow an existing VBO");
   if (vbo->vertex_len < needed_vertex_len) {
     gpu::VertBufPtr new_vbo = gpu::VertBufPtr(
-        GPU_vertbuf_create_with_format_ex(vbo->format, GPU_USAGE_DEVICE_ONLY));
+        &GPU_vertbuf_create_with_format_ex(vbo->format, GPU_USAGE_DEVICE_ONLY));
     new_vbo->allocate(uint32_t(needed_vertex_len));
     new_vbo->upload();
     /* Preserve the data of the existing vertices by copying the used vertex data to the new
@@ -1644,9 +1644,9 @@ static void calc_quad_uv(const SubdivCCG &subdiv_ccg,
   const float grid_v = y * grid_size_1_inv;
   float u;
   float v;
-  bke::subdiv::rotate_grid_to_quad(corner, grid_u, grid_v, &u, &v);
+  bke::subdiv::rotate_grid_to_quad(corner, grid_u, grid_v, u, v);
   bke::subdiv::eval_face_varying(
-      subdiv_ccg.subdiv, uv_map_index, ptex_face_index, u, v, result[grid_start + offset]);
+      *subdiv_ccg.subdiv, uv_map_index, ptex_face_index, u, v, result[grid_start + offset]);
 }
 
 static void calc_non_quad_uv(const SubdivCCG &subdiv_ccg,
@@ -1662,7 +1662,7 @@ static void calc_non_quad_uv(const SubdivCCG &subdiv_ccg,
   const float u = 1.0f - (y * grid_size_1_inv);
   const float v = 1.0f - (x * grid_size_1_inv);
   bke::subdiv::eval_face_varying(
-      subdiv_ccg.subdiv, uv_map_index, ptex_face_index, u, v, result[grid_start + offset]);
+      *subdiv_ccg.subdiv, uv_map_index, ptex_face_index, u, v, result[grid_start + offset]);
 }
 
 static void calc_node_uvs_for_flat_layout(const SubdivCCG &subdiv_ccg,
@@ -1675,7 +1675,7 @@ static void calc_node_uvs_for_flat_layout(const SubdivCCG &subdiv_ccg,
   const int grid_area_1 = grid_size_1 * grid_size_1;
   const int verts_per_grid = grid_area_1 * 4;
 
-  const Span<int> face_ptex_offset = bke::subdiv::face_ptex_offset_get(subdiv_ccg.subdiv);
+  const Span<int> face_ptex_offset = bke::subdiv::face_ptex_offset_get(*subdiv_ccg.subdiv);
   const float grid_size_1_inv = 1.0f / (key.grid_size - 1);
 
   threading::parallel_for(grids.index_range(), 1024, [&](const IndexRange range) {
@@ -1789,7 +1789,7 @@ static void calc_node_uvs_for_standard_layout(const SubdivCCG &subdiv_ccg,
   const int grid_size = key.grid_size;
   const int grid_area = key.grid_area;
 
-  const Span<int> face_ptex_offset = bke::subdiv::face_ptex_offset_get(subdiv_ccg.subdiv);
+  const Span<int> face_ptex_offset = bke::subdiv::face_ptex_offset_get(*subdiv_ccg.subdiv);
   const float grid_size_1_inv = 1.0f / (grid_size - 1);
   threading::parallel_for(grids.index_range(), 1024, [&](const IndexRange range) {
     for (const int i : range) {
@@ -1805,10 +1805,10 @@ static void calc_node_uvs_for_standard_layout(const SubdivCCG &subdiv_ccg,
             const float grid_u = x * grid_size_1_inv;
             float u;
             float v;
-            bke::subdiv::rotate_grid_to_quad(corner, grid_u, grid_v, &u, &v);
+            bke::subdiv::rotate_grid_to_quad(corner, grid_u, grid_v, u, v);
             const int element = i * grid_area + CCG_grid_xy_to_index(grid_size, x, y);
             bke::subdiv::eval_face_varying(
-                subdiv_ccg.subdiv, uv_map_index, ptex_face_index, u, v, result[element]);
+                *subdiv_ccg.subdiv, uv_map_index, ptex_face_index, u, v, result[element]);
           }
         }
       }
@@ -1820,7 +1820,7 @@ static void calc_node_uvs_for_standard_layout(const SubdivCCG &subdiv_ccg,
             const float v = 1.0f - (x * grid_size_1_inv);
             const int element = i * grid_area + CCG_grid_xy_to_index(grid_size, x, y);
             bke::subdiv::eval_face_varying(
-                subdiv_ccg.subdiv, uv_map_index, ptex_face_index, u, v, result[element]);
+                *subdiv_ccg.subdiv, uv_map_index, ptex_face_index, u, v, result[element]);
           }
         }
       }
@@ -1887,7 +1887,7 @@ static float4 quad_weights_from_grid(const int corner,
   const float grid_v = y * grid_size_1_inv;
   float u;
   float v;
-  bke::subdiv::rotate_grid_to_quad(corner, grid_u, grid_v, &u, &v);
+  bke::subdiv::rotate_grid_to_quad(corner, grid_u, grid_v, u, v);
   return bke::subdiv::quad_weights_from_uv(u, v);
 }
 
@@ -2439,7 +2439,7 @@ BLI_NOINLINE static void update_positions_bmesh(const Object &object,
         float3 *data = scratch_vbo->data<float3>().data() + scratch_offsets.offsets[scratch_index];
         float3 *data_start = data;
         for (const BMFace *face :
-             BKE_pbvh_bmesh_node_faces(&const_cast<bke::pbvh::BMeshNode &>(nodes[node_index])))
+             BKE_pbvh_bmesh_node_faces(const_cast<bke::pbvh::BMeshNode &>(nodes[node_index])))
         {
           if (BM_elem_flag_test(face, BM_ELEM_HIDDEN)) {
             continue;
@@ -2478,7 +2478,7 @@ BLI_NOINLINE static void update_normals_bmesh(const Object &object,
         short4 *data = scratch_vbo->data<short4>().data() + scratch_offsets.offsets[scratch_index];
         short4 *data_start = data;
         for (const BMFace *face :
-             BKE_pbvh_bmesh_node_faces(&const_cast<bke::pbvh::BMeshNode &>(nodes[node_index])))
+             BKE_pbvh_bmesh_node_faces(const_cast<bke::pbvh::BMeshNode &>(nodes[node_index])))
         {
           if (BM_elem_flag_test(face, BM_ELEM_HIDDEN)) {
             continue;
@@ -2515,7 +2515,7 @@ BLI_NOINLINE static void update_masks_bmesh(const Object &object,
   const bke::pbvh::Tree &pbvh = *bke::object::pbvh_get(object);
   const Span<bke::pbvh::BMeshNode> nodes = pbvh.nodes<bke::pbvh::BMeshNode>();
   const BMesh &bm = *object.runtime->sculpt_session->bm;
-  const int cd_offset = CustomData_get_offset_named(&bm.vdata, CD_PROP_FLOAT, ".sculpt_mask");
+  const int cd_offset = CustomData_get_offset_named(bm.vdata, CD_PROP_FLOAT, ".sculpt_mask");
   if (node_mask.is_empty()) {
     return;
   }
@@ -2526,7 +2526,7 @@ BLI_NOINLINE static void update_masks_bmesh(const Object &object,
           float *data = scratch_vbo->data<float>().data() + scratch_offsets.offsets[scratch_index];
           float *data_start = data;
           for (const BMFace *face :
-               BKE_pbvh_bmesh_node_faces(&const_cast<bke::pbvh::BMeshNode &>(nodes[node_index])))
+               BKE_pbvh_bmesh_node_faces(const_cast<bke::pbvh::BMeshNode &>(nodes[node_index])))
           {
             if (BM_elem_flag_test(face, BM_ELEM_HIDDEN)) {
               continue;
@@ -2571,7 +2571,7 @@ BLI_NOINLINE static void update_face_sets_bmesh(const Object &object,
   const BMesh &bm = *object.runtime->sculpt_session->bm;
   const int color_default = orig_mesh_data.face_set_default;
   const int color_seed = orig_mesh_data.face_set_seed;
-  const int offset = CustomData_get_offset_named(&bm.pdata, CD_PROP_INT32, ".sculpt_face_set");
+  const int offset = CustomData_get_offset_named(bm.pdata, CD_PROP_INT32, ".sculpt_face_set");
   if (node_mask.is_empty()) {
     return;
   }
@@ -2584,7 +2584,7 @@ BLI_NOINLINE static void update_face_sets_bmesh(const Object &object,
                          scratch_offsets.offsets[scratch_index];
           uchar4 *data_start = data;
           for (const BMFace *face :
-               BKE_pbvh_bmesh_node_faces(&const_cast<bke::pbvh::BMeshNode &>(nodes[node_index])))
+               BKE_pbvh_bmesh_node_faces(const_cast<bke::pbvh::BMeshNode &>(nodes[node_index])))
           {
             if (BM_elem_flag_test(face, BM_ELEM_HIDDEN)) {
               continue;
@@ -2660,7 +2660,7 @@ BLI_NOINLINE static void update_generic_attribute_bmesh(const Object &object,
                                                            scratch_offsets.offsets[scratch_index]);
         bke::attribute_math::to_static_type(attr.type, [&]<typename T>() {
           const auto &faces = BKE_pbvh_bmesh_node_faces(
-              &const_cast<bke::pbvh::BMeshNode &>(nodes[node_index]));
+              const_cast<bke::pbvh::BMeshNode &>(nodes[node_index]));
           if constexpr (!std::is_void_v<typename AttributeConverter<T>::VBOType>) {
             switch (attr.domain) {
               case bke::AttrDomain::Point:
@@ -3252,7 +3252,7 @@ Span<gpu::IndexBufPtr> DrawCacheImpl::ensure_lines_indices(const Object &object,
       nodes_to_calculate.foreach_index(
           [&](const int node_index, const int scratch_index) {
             const Set<BMFace *, 0> &faces = BKE_pbvh_bmesh_node_faces(
-                &const_cast<bke::pbvh::BMeshNode &>(nodes[node_index]));
+                const_cast<bke::pbvh::BMeshNode &>(nodes[node_index]));
             create_lines_index_bmesh(faces,
                                      vbo_.offsets[node_index],
                                      ibo_buffer.sizes[node_index],
@@ -3524,7 +3524,7 @@ Span<gpu::IndexBufPtr> DrawCacheImpl::ensure_tri_indices(const Object &object,
       nodes_to_calculate.foreach_index(
           [&](const int node_index, const int scratch_index) {
             const Set<BMFace *, 0> &faces = BKE_pbvh_bmesh_node_faces(
-                &const_cast<bke::pbvh::BMeshNode &>(nodes[node_index]));
+                const_cast<bke::pbvh::BMeshNode &>(nodes[node_index]));
             create_tri_index_bmesh(faces,
                                    vbo_.offsets[node_index],
                                    ibo_buffer.sizes[node_index],
@@ -3548,7 +3548,7 @@ void DrawCacheImpl::IBOFamily::commit_subranges(const IndexMask &node_mask,
     update_ibos_subrange(
         *ibo, dst_range, scratch_buffer.data() + scratch_offsets.offsets[scratch_index]);
     ibos[node_index] = gpu::IndexBufPtr(
-        GPU_indexbuf_create_subrange(ibo.get(), uint(dst_range.start()), uint(dst_range.size())));
+        &GPU_indexbuf_create_subrange(ibo.get(), uint(dst_range.start()), uint(dst_range.size())));
   });
 }
 
@@ -3562,14 +3562,14 @@ void DrawCacheImpl::IBOFamily::ensure_capacity()
   /* Create new buffer. */
   gpu::IndexBufPtr new_ibo = gpu::IndexBufPtr(
       GPU_indexbuf_build_on_device(std::max(needed_len, 1u)));
-  GPU_indexbuf_use(new_ibo.get());
+  GPU_indexbuf_use(*new_ibo.get());
   /* Copy over data from previous buffer. */
   if (ibo) {
     new_ibo->copy_sub(*ibo, 0, 0, ibo->index_len_get());
     /* Rebuild all subranges. */
     for (gpu::IndexBufPtr &ibo_sub : ibos) {
       if (ibo_sub) {
-        gpu::IndexBufPtr new_sub = gpu::IndexBufPtr(GPU_indexbuf_create_subrange(
+        gpu::IndexBufPtr new_sub = gpu::IndexBufPtr(&GPU_indexbuf_create_subrange(
             new_ibo.get(), ibo_sub->index_start_get(), ibo_sub->index_len_get()));
         ibo_sub.swap(new_sub);
       }
@@ -3656,13 +3656,13 @@ Span<Batch *> DrawCacheImpl::ensure_tris_batches(const Object &object,
             return;
           }
           if (!batches[node_index]) {
-            batches[node_index] = MEM_new<Batch>(__func__, GPU_batch_calloc());
+            batches[node_index] = MEM_new<Batch>(__func__, &GPU_batch_calloc());
           }
           Batch::clear(batches[node_index]);
           GPU_batch_init(
-              batches[node_index]->gpu_batch(), GPU_PRIM_TRIS, nullptr, ibos[node_index].get());
+              *batches[node_index]->gpu_batch(), GPU_PRIM_TRIS, nullptr, ibos[node_index].get());
           for (gpu::VertBuf *vbo : attr_vbos) {
-            GPU_batch_vertbuf_add(batches[node_index]->gpu_batch(), vbo, false);
+            GPU_batch_vertbuf_add(*batches[node_index]->gpu_batch(), vbo, false);
           }
         }
       },
@@ -3722,12 +3722,12 @@ Span<Batch *> DrawCacheImpl::ensure_lines_batches(const Object &object,
             batches[node_index]->gpu_batch()->elem_() != lines[node_index].get())
         {
           if (!batches[node_index]) {
-            batches[node_index] = MEM_new<Batch>(__func__, GPU_batch_calloc());
+            batches[node_index] = MEM_new<Batch>(__func__, &GPU_batch_calloc());
           }
           Batch::clear(batches[node_index]);
           GPU_batch_init(
-              batches[node_index]->gpu_batch(), GPU_PRIM_LINES, nullptr, lines[node_index].get());
-          GPU_batch_vertbuf_add(batches[node_index]->gpu_batch(), position.vbo.get(), false);
+              *batches[node_index]->gpu_batch(), GPU_PRIM_LINES, nullptr, lines[node_index].get());
+          GPU_batch_vertbuf_add(*batches[node_index]->gpu_batch(), position.vbo.get(), false);
         }
       },
       exec_mode::grain_size(64));

@@ -21,7 +21,7 @@ namespace slim {
 
 using namespace Eigen;
 
-static void transfer_uvs_back_to_native_part(MatrixTransferChart &chart, Eigen::MatrixXd &uv)
+static void transfer_uvs_back_to_native_part(MatrixTransferChart &chart, const Eigen::MatrixXd &uv)
 {
   if (!chart.succeeded) {
     return;
@@ -117,7 +117,7 @@ void MatrixTransferChart::try_slim_solve(int iter_num)
   try {
     slim_solve(*data, iter_num);
   }
-  catch (SlimFailedException &) {
+  catch (const SlimFailedException &) {
     succeeded = false;
   }
 }
@@ -129,7 +129,7 @@ void MatrixTransferChart::parametrize_single_iteration()
 }
 
 void MatrixTransfer::parametrize_live(MatrixTransferChart &chart,
-                                      const PinnedVertexData &pinned_vertex_data)
+                                      const PinnedVertexData &pinned_vertex_data) const
 {
   int number_of_iterations = 3;
   adjust_pins(*chart.data, pinned_vertex_data);

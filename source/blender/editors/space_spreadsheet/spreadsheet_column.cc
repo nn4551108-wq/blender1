@@ -83,89 +83,89 @@ eSpreadsheetColumnValueType cpp_type_to_column_type(const CPPType &type)
   return SPREADSHEET_VALUE_TYPE_UNKNOWN;
 }
 
-SpreadsheetColumnID *spreadsheet_column_id_new()
+SpreadsheetColumnID &spreadsheet_column_id_new()
 {
-  SpreadsheetColumnID *column_id = MEM_new<SpreadsheetColumnID>(__func__);
+  SpreadsheetColumnID &column_id = *MEM_new<SpreadsheetColumnID>(__func__);
   return column_id;
 }
 
-SpreadsheetColumnID *spreadsheet_column_id_copy(const SpreadsheetColumnID *src_column_id)
+SpreadsheetColumnID &spreadsheet_column_id_copy(const SpreadsheetColumnID &src_column_id)
 {
-  SpreadsheetColumnID *new_column_id = spreadsheet_column_id_new();
-  new_column_id->name = BLI_strdup(src_column_id->name);
+  SpreadsheetColumnID &new_column_id = spreadsheet_column_id_new();
+  new_column_id.name = BLI_strdup(src_column_id.name);
   return new_column_id;
 }
 
-void spreadsheet_column_id_free(SpreadsheetColumnID *column_id)
+void spreadsheet_column_id_free(const SpreadsheetColumnID &column_id)
 {
-  if (column_id->name != nullptr) {
-    MEM_delete(column_id->name);
+  if (column_id.name != nullptr) {
+    MEM_delete(column_id.name);
   }
-  MEM_delete(column_id);
+  MEM_delete(&column_id);
 }
 
-void spreadsheet_column_id_blend_write(BlendWriter *writer, const SpreadsheetColumnID *column_id)
+void spreadsheet_column_id_blend_write(BlendWriter &writer, const SpreadsheetColumnID &column_id)
 {
-  writer->write_struct(column_id);
-  writer->write_string(column_id->name);
+  writer.write_struct(&column_id);
+  writer.write_string(column_id.name);
 }
 
-void spreadsheet_column_id_blend_read(BlendDataReader *reader, SpreadsheetColumnID *column_id)
+void spreadsheet_column_id_blend_read(BlendDataReader *reader, SpreadsheetColumnID &column_id)
 {
-  BLO_read_string(reader, &column_id->name);
+  BLO_read_string(reader, &column_id.name);
 }
 
-SpreadsheetColumn *spreadsheet_column_new(SpreadsheetColumnID *column_id)
+SpreadsheetColumn &spreadsheet_column_new(SpreadsheetColumnID &column_id)
 {
-  SpreadsheetColumn *column = MEM_new<SpreadsheetColumn>(__func__);
-  column->id = column_id;
-  column->runtime = MEM_new<SpreadsheetColumnRuntime>(__func__);
+  SpreadsheetColumn &column = *MEM_new<SpreadsheetColumn>(__func__);
+  column.id = &column_id;
+  column.runtime = MEM_new<SpreadsheetColumnRuntime>(__func__);
   return column;
 }
 
-void spreadsheet_column_assign_runtime_data(SpreadsheetColumn *column,
+void spreadsheet_column_assign_runtime_data(SpreadsheetColumn &column,
                                             const eSpreadsheetColumnValueType data_type,
                                             const StringRefNull display_name)
 {
-  column->data_type = data_type;
-  MEM_SAFE_DELETE(column->display_name);
-  column->display_name = BLI_strdup(display_name.c_str());
+  column.data_type = data_type;
+  MEM_SAFE_DELETE(column.display_name);
+  column.display_name = BLI_strdup(display_name.c_str());
 }
 
-SpreadsheetColumn *spreadsheet_column_copy(const SpreadsheetColumn *src_column)
+SpreadsheetColumn &spreadsheet_column_copy(const SpreadsheetColumn &src_column)
 {
-  SpreadsheetColumnID *new_column_id = spreadsheet_column_id_copy(src_column->id);
-  SpreadsheetColumn *new_column = spreadsheet_column_new(new_column_id);
-  if (src_column->display_name != nullptr) {
-    new_column->display_name = BLI_strdup(src_column->display_name);
+  SpreadsheetColumnID &new_column_id = spreadsheet_column_id_copy(*src_column.id);
+  SpreadsheetColumn &new_column = spreadsheet_column_new(new_column_id);
+  if (src_column.display_name != nullptr) {
+    new_column.display_name = BLI_strdup(src_column.display_name);
   }
-  new_column->width = src_column->width;
+  new_column.width = src_column.width;
   return new_column;
 }
 
-void spreadsheet_column_free(SpreadsheetColumn *column)
+void spreadsheet_column_free(SpreadsheetColumn &column)
 {
-  spreadsheet_column_id_free(column->id);
-  MEM_SAFE_DELETE(column->display_name);
-  MEM_delete(column->runtime);
-  MEM_delete(column);
+  spreadsheet_column_id_free(*column.id);
+  MEM_SAFE_DELETE(column.display_name);
+  MEM_delete(column.runtime);
+  MEM_delete(&column);
 }
 
-void spreadsheet_column_blend_write(BlendWriter *writer, const SpreadsheetColumn *column)
+void spreadsheet_column_blend_write(BlendWriter &writer, const SpreadsheetColumn &column)
 {
-  writer->write_struct(column, [](BlendStructWriter<SpreadsheetColumn> &struct_writer) {
+  writer.write_struct(&column, [](BlendStructWriter<SpreadsheetColumn> &struct_writer) {
     struct_writer.shallow_data.runtime = nullptr;
   });
-  spreadsheet_column_id_blend_write(writer, column->id);
-  writer->write_string(column->display_name);
+  spreadsheet_column_id_blend_write(writer, *column.id);
+  writer.write_string(column.display_name);
 }
 
-void spreadsheet_column_blend_read(BlendDataReader *reader, SpreadsheetColumn *column)
+void spreadsheet_column_blend_read(BlendDataReader &reader, SpreadsheetColumn &column)
 {
-  column->runtime = MEM_new<SpreadsheetColumnRuntime>(__func__);
-  BLO_read_struct(reader, SpreadsheetColumnID, &column->id);
-  spreadsheet_column_id_blend_read(reader, column->id);
-  BLO_read_string(reader, &column->display_name);
+  column.runtime = MEM_new<SpreadsheetColumnRuntime>(__func__);
+  BLO_read_struct(reader, SpreadsheetColumnID, &column.id);
+  spreadsheet_column_id_blend_read(&reader, *column.id);
+  BLO_read_string(&reader, &column.display_name);
 }
 
 }  // namespace blender::ed::spreadsheet

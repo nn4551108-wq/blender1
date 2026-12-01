@@ -60,7 +60,7 @@ class GLVaoCache {
   GLVaoCache();
   ~GLVaoCache();
 
-  GLuint vao_get(Batch *batch);
+  GLuint vao_get(const Batch &batch);
 
   /**
    * Return 0 on cache miss (invalid VAO).

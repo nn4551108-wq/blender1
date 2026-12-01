@@ -26,27 +26,27 @@ static void normalfn(float *out, TexParams *p, bNode * /*node*/, bNodeStack **in
   float new_co[3];
   const float *co = p->co;
 
-  float nabla = tex_input_value(in[1], p, thread);
+  float nabla = tex_input_value(*in[1], p, thread);
   float val;
   float nor[3];
 
   TexParams np = *p;
   np.co = new_co;
 
-  val = tex_input_value(in[0], p, thread);
+  val = tex_input_value(*in[0], p, thread);
 
   new_co[0] = co[0] + nabla;
   new_co[1] = co[1];
   new_co[2] = co[2];
-  nor[0] = tex_input_value(in[0], &np, thread);
+  nor[0] = tex_input_value(*in[0], &np, thread);
 
   new_co[0] = co[0];
   new_co[1] = co[1] + nabla;
-  nor[1] = tex_input_value(in[0], &np, thread);
+  nor[1] = tex_input_value(*in[0], &np, thread);
 
   new_co[1] = co[1];
   new_co[2] = co[2] + nabla;
-  nor[2] = tex_input_value(in[0], &np, thread);
+  nor[2] = tex_input_value(*in[0], &np, thread);
 
   out[0] = val - nor[0];
   out[1] = val - nor[1];

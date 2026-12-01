@@ -100,7 +100,7 @@ struct BlendfileLinkAppendContextCallBack {
 };
 
 static BlendHandle *link_append_context_library_blohandle_ensure(
-    BlendfileLinkAppendContext &lapp_context,
+    const BlendfileLinkAppendContext &lapp_context,
     BlendfileLinkAppendContextLibrary &lib_context,
     ReportList *reports)
 {
@@ -127,7 +127,8 @@ static BlendHandle *link_append_context_library_blohandle_ensure(
 }
 
 static void link_append_context_library_blohandle_release(
-    BlendfileLinkAppendContext & /*lapp_context*/, BlendfileLinkAppendContextLibrary &lib_context)
+    const BlendfileLinkAppendContext & /*lapp_context*/,
+    BlendfileLinkAppendContextLibrary &lib_context)
 {
   if (lib_context.blo_handle_is_owned && lib_context.blo_handle != nullptr) {
     BLO_blendhandle_close(lib_context.blo_handle);
@@ -135,60 +136,60 @@ static void link_append_context_library_blohandle_release(
   }
 }
 
-BlendfileLinkAppendContext *BKE_blendfile_link_append_context_new(LibraryLink_Params *params)
+BlendfileLinkAppendContext &BKE_blendfile_link_append_context_new(LibraryLink_Params &params)
 {
-  BlendfileLinkAppendContext *lapp_context = MEM_new<BlendfileLinkAppendContext>(__func__);
-  lapp_context->params = params;
-  lapp_context->process_stage = BlendfileLinkAppendContext::ProcessStage::Init;
+  BlendfileLinkAppendContext &lapp_context = *MEM_new<BlendfileLinkAppendContext>(__func__);
+  lapp_context.params = &params;
+  lapp_context.process_stage = BlendfileLinkAppendContext::ProcessStage::Init;
   return lapp_context;
 }
 
-void BKE_blendfile_link_append_context_free(BlendfileLinkAppendContext *lapp_context)
+void BKE_blendfile_link_append_context_free(BlendfileLinkAppendContext &lapp_context)
 {
-  for (BlendfileLinkAppendContextLibrary &lib_context : lapp_context->libraries) {
-    link_append_context_library_blohandle_release(*lapp_context, lib_context);
+  for (BlendfileLinkAppendContextLibrary &lib_context : lapp_context.libraries) {
+    link_append_context_library_blohandle_release(lapp_context, lib_context);
   }
 
-  BLI_assert(lapp_context->library_weak_reference_mapping == nullptr);
+  BLI_assert(lapp_context.library_weak_reference_mapping == nullptr);
 
-  MEM_delete(lapp_context);
+  MEM_delete(&lapp_context);
 }
 
-void BKE_blendfile_link_append_context_flag_set(BlendfileLinkAppendContext *lapp_context,
+void BKE_blendfile_link_append_context_flag_set(BlendfileLinkAppendContext &lapp_context,
                                                 const int flag,
                                                 const bool do_set)
 {
   if (do_set) {
-    lapp_context->params->flag |= flag;
+    lapp_context.params->flag |= flag;
   }
   else {
-    lapp_context->params->flag &= ~flag;
+    lapp_context.params->flag &= ~flag;
   }
 }
 
 void BKE_blendfile_link_append_context_embedded_blendfile_set(
-    BlendfileLinkAppendContext *lapp_context, const void *blendfile_mem, int blendfile_memsize)
+    BlendfileLinkAppendContext &lapp_context, const void *blendfile_mem, int blendfile_memsize)
 {
-  BLI_assert_msg(lapp_context->blendfile_mem == nullptr,
+  BLI_assert_msg(lapp_context.blendfile_mem == nullptr,
                  "Please explicitly clear reference to an embedded blender memfile before "
                  "setting a new one");
-  lapp_context->blendfile_mem = blendfile_mem;
-  lapp_context->blendfile_memsize = size_t(blendfile_memsize);
+  lapp_context.blendfile_mem = blendfile_mem;
+  lapp_context.blendfile_memsize = size_t(blendfile_memsize);
 }
 
 void BKE_blendfile_link_append_context_embedded_blendfile_clear(
-    BlendfileLinkAppendContext *lapp_context)
+    BlendfileLinkAppendContext &lapp_context)
 {
-  lapp_context->blendfile_mem = nullptr;
-  lapp_context->blendfile_memsize = 0;
+  lapp_context.blendfile_mem = nullptr;
+  lapp_context.blendfile_memsize = 0;
 }
 
-void BKE_blendfile_link_append_context_library_add(BlendfileLinkAppendContext *lapp_context,
+void BKE_blendfile_link_append_context_library_add(BlendfileLinkAppendContext &lapp_context,
                                                    const char *libname,
                                                    BlendHandle *blo_handle)
 {
-  BLI_assert(lapp_context->items.empty());
-  BLI_assert(lapp_context->process_stage == BlendfileLinkAppendContext::ProcessStage::Init);
+  BLI_assert(lapp_context.items.empty());
+  BLI_assert(lapp_context.process_stage == BlendfileLinkAppendContext::ProcessStage::Init);
 
   BlendfileLinkAppendContextLibrary lib_context = {};
 
@@ -198,55 +199,55 @@ void BKE_blendfile_link_append_context_library_add(BlendfileLinkAppendContext *l
    * case of endianness conversion. */
   lib_context.blo_handle_is_owned = true;
 
-  lapp_context->libraries.append(lib_context);
+  lapp_context.libraries.append(lib_context);
 }
 
-BlendfileLinkAppendContextItem *BKE_blendfile_link_append_context_item_add(
-    BlendfileLinkAppendContext *lapp_context,
+BlendfileLinkAppendContextItem &BKE_blendfile_link_append_context_item_add(
+    BlendfileLinkAppendContext &lapp_context,
     const char *idname,
     const short idcode,
     void *userdata)
 {
   BlendfileLinkAppendContextItem item = {};
 
-  item.lapp_context = lapp_context;
+  item.lapp_context = &lapp_context;
 
   item.name = idname;
   item.idcode = idcode;
-  item.libraries = BitVector<>(lapp_context->libraries.size(), false);
+  item.libraries = BitVector<>(lapp_context.libraries.size(), false);
 
   item.new_id = nullptr;
   item.action = LINK_APPEND_ACT_UNSET;
   item.userdata = userdata;
 
-  lapp_context->items.push_back(item);
+  lapp_context.items.push_back(item);
 
-  return &lapp_context->items.back();
+  return lapp_context.items.back();
 }
 
 int BKE_blendfile_link_append_context_item_idtypes_from_library_add(
-    BlendfileLinkAppendContext *lapp_context,
+    BlendfileLinkAppendContext &lapp_context,
     ReportList *reports,
     const uint64_t id_types_filter,
     const int library_index)
 {
-  BLI_assert(lapp_context->process_stage == BlendfileLinkAppendContext::ProcessStage::Init);
+  BLI_assert(lapp_context.process_stage == BlendfileLinkAppendContext::ProcessStage::Init);
 
   int id_num = 0;
   int id_code_iter = 0;
   short id_code;
 
-  BlendfileLinkAppendContextLibrary &lib_context = lapp_context->libraries[library_index];
+  BlendfileLinkAppendContextLibrary &lib_context = lapp_context.libraries[library_index];
   BlendHandle *blo_handle = link_append_context_library_blohandle_ensure(
-      *lapp_context, lib_context, reports);
+      lapp_context, lib_context, reports);
 
   if (blo_handle == nullptr) {
     return BLENDFILE_LINK_APPEND_INVALID;
   }
 
-  const bool use_assets_only = (lapp_context->params->flag & FILE_ASSETS_ONLY) != 0;
+  const bool use_assets_only = (lapp_context.params->flag & FILE_ASSETS_ONLY) != 0;
 
-  while ((id_code = BKE_idtype_idcode_iter_step(&id_code_iter))) {
+  while ((id_code = BKE_idtype_idcode_iter_step(id_code_iter))) {
     if (!BKE_idtype_idcode_is_linkable(id_code) ||
         (id_types_filter != 0 && (BKE_idtype_idcode_to_idfilter(id_code) & id_types_filter) == 0))
     {
@@ -255,13 +256,13 @@ int BKE_blendfile_link_append_context_item_idtypes_from_library_add(
 
     int id_names_num;
     LinkNode *id_names_list = BLO_blendhandle_get_datablock_names(
-        blo_handle, id_code, use_assets_only, &id_names_num);
+        *blo_handle, id_code, use_assets_only, id_names_num);
 
     for (LinkNode *link_next = nullptr; id_names_list != nullptr; id_names_list = link_next) {
       link_next = id_names_list->next;
 
-      char *id_name = static_cast<char *>(id_names_list->link);
-      BlendfileLinkAppendContextItem *item = BKE_blendfile_link_append_context_item_add(
+      const char *id_name = static_cast<char *>(id_names_list->link);
+      BlendfileLinkAppendContextItem &item = BKE_blendfile_link_append_context_item_add(
           lapp_context, id_name, id_code, nullptr);
       BKE_blendfile_link_append_context_item_library_index_enable(
           lapp_context, item, library_index);
@@ -277,39 +278,39 @@ int BKE_blendfile_link_append_context_item_idtypes_from_library_add(
 }
 
 void BKE_blendfile_link_append_context_item_library_index_enable(
-    BlendfileLinkAppendContext *lapp_context,
-    BlendfileLinkAppendContextItem *item,
+    BlendfileLinkAppendContext &lapp_context,
+    BlendfileLinkAppendContextItem &item,
     const int library_index)
 {
-  BLI_assert(lapp_context->process_stage == BlendfileLinkAppendContext::ProcessStage::Init);
+  BLI_assert(lapp_context.process_stage == BlendfileLinkAppendContext::ProcessStage::Init);
   UNUSED_VARS_NDEBUG(lapp_context);
-  item->libraries[library_index].set();
+  item.libraries[library_index].set();
 }
 
-bool BKE_blendfile_link_append_context_is_empty(BlendfileLinkAppendContext *lapp_context)
+bool BKE_blendfile_link_append_context_is_empty(const BlendfileLinkAppendContext &lapp_context)
 {
-  return lapp_context->items.empty();
+  return lapp_context.items.empty();
 }
 
 void *BKE_blendfile_link_append_context_item_userdata_get(
-    BlendfileLinkAppendContext * /*lapp_context*/, BlendfileLinkAppendContextItem *item)
+    const BlendfileLinkAppendContext * /*lapp_context*/, BlendfileLinkAppendContextItem &item)
 {
-  return item->userdata;
+  return item.userdata;
 }
 
-ID *BKE_blendfile_link_append_context_item_newid_get(BlendfileLinkAppendContext *lapp_context,
-                                                     BlendfileLinkAppendContextItem *item)
+ID *BKE_blendfile_link_append_context_item_newid_get(BlendfileLinkAppendContext &lapp_context,
+                                                     BlendfileLinkAppendContextItem &item)
 {
-  BLI_assert(lapp_context->process_stage != BlendfileLinkAppendContext::ProcessStage::Init);
+  BLI_assert(lapp_context.process_stage != BlendfileLinkAppendContext::ProcessStage::Init);
   UNUSED_VARS_NDEBUG(lapp_context);
-  return item->new_id;
+  return item.new_id;
 }
 
-void BKE_blendfile_link_append_context_item_newid_set(BlendfileLinkAppendContext *lapp_context,
+void BKE_blendfile_link_append_context_item_newid_set(BlendfileLinkAppendContext &lapp_context,
                                                       BlendfileLinkAppendContextItem *item,
                                                       ID *new_id)
 {
-  BLI_assert(lapp_context->process_stage != BlendfileLinkAppendContext::ProcessStage::Init);
+  BLI_assert(lapp_context.process_stage != BlendfileLinkAppendContext::ProcessStage::Init);
   BLI_assert(item->new_id);
   BLI_assert(!item->liboverride_id);
   /* The only cases where library pointers should be different is when:
@@ -318,34 +319,35 @@ void BKE_blendfile_link_append_context_item_newid_set(BlendfileLinkAppendContext
   BLI_assert(new_id->lib == item->new_id->lib ||
              (ID_IS_LINKED(item->new_id) && !ID_IS_LINKED(new_id)) ||
              (ID_IS_PACKED(new_id) && new_id->lib->archive_parent_library == item->new_id->lib));
-  BLI_assert(!lapp_context->new_id_to_item.contains(new_id));
+  BLI_assert(!lapp_context.new_id_to_item.contains(new_id));
 
-  lapp_context->new_id_to_item.remove(item->new_id);
+  lapp_context.new_id_to_item.remove(item->new_id);
   item->new_id = new_id;
-  lapp_context->new_id_to_item.add(new_id, item);
+  lapp_context.new_id_to_item.add(new_id, item);
 }
 
 ID *BKE_blendfile_link_append_context_item_liboverrideid_get(
-    BlendfileLinkAppendContext *lapp_context, BlendfileLinkAppendContextItem *item)
+    BlendfileLinkAppendContext &lapp_context, BlendfileLinkAppendContextItem &item)
 {
-  BLI_assert(lapp_context->process_stage != BlendfileLinkAppendContext::ProcessStage::Init);
+  BLI_assert(lapp_context.process_stage != BlendfileLinkAppendContext::ProcessStage::Init);
   UNUSED_VARS_NDEBUG(lapp_context);
-  return item->liboverride_id;
+  return item.liboverride_id;
 }
 
 short BKE_blendfile_link_append_context_item_idcode_get(
-    BlendfileLinkAppendContext * /*lapp_context*/, BlendfileLinkAppendContextItem *item)
+    const BlendfileLinkAppendContext * /*lapp_context*/,
+    const BlendfileLinkAppendContextItem &item)
 {
-  return item->idcode;
+  return item.idcode;
 }
 
 void BKE_blendfile_link_append_context_item_foreach(
-    BlendfileLinkAppendContext *lapp_context,
+    BlendfileLinkAppendContext &lapp_context,
     FunctionRef<bool(BlendfileLinkAppendContext *lapp_context,
                      BlendfileLinkAppendContextItem *item)> callback_function,
     const eBlendfileLinkAppendForeachItemFlag flag)
 {
-  for (BlendfileLinkAppendContextItem &item : lapp_context->items) {
+  for (BlendfileLinkAppendContextItem &item : lapp_context.items) {
     if ((flag & BKE_BLENDFILE_LINK_APPEND_FOREACH_ITEM_FLAG_DO_DIRECT) == 0 &&
         (item.tag & LINK_APPEND_TAG_INDIRECT) == 0)
     {
@@ -357,50 +359,50 @@ void BKE_blendfile_link_append_context_item_foreach(
       continue;
     }
 
-    if (!callback_function(lapp_context, &item)) {
+    if (!callback_function(&lapp_context, &item)) {
       break;
     }
   }
 }
 
-void BKE_blendfile_link_append_context_init_done(BlendfileLinkAppendContext *lapp_context)
+void BKE_blendfile_link_append_context_init_done(BlendfileLinkAppendContext &lapp_context)
 {
-  BLI_assert(lapp_context->process_stage == BlendfileLinkAppendContext::ProcessStage::Init);
+  BLI_assert(lapp_context.process_stage == BlendfileLinkAppendContext::ProcessStage::Init);
 
-  PointerRNA ctx_ptr = RNA_pointer_create_discrete(nullptr, RNA_BlendImportContext, lapp_context);
+  PointerRNA ctx_ptr = RNA_pointer_create_discrete(nullptr, RNA_BlendImportContext, &lapp_context);
   PointerRNA *pointers[1] = {&ctx_ptr};
-  BKE_callback_exec(lapp_context->params->bmain, pointers, 1, BKE_CB_EVT_BLENDIMPORT_PRE);
+  BKE_callback_exec(lapp_context.params->bmain, pointers, 1, BKE_CB_EVT_BLENDIMPORT_PRE);
 }
 
-void BKE_blendfile_link_append_context_finalize(BlendfileLinkAppendContext *lapp_context)
+void BKE_blendfile_link_append_context_finalize(BlendfileLinkAppendContext &lapp_context)
 {
-  BLI_assert(ELEM(lapp_context->process_stage,
+  BLI_assert(ELEM(lapp_context.process_stage,
                   BlendfileLinkAppendContext::ProcessStage::Linking,
                   BlendfileLinkAppendContext::ProcessStage::Appending,
                   BlendfileLinkAppendContext::ProcessStage::Instantiating));
-  lapp_context->process_stage = BlendfileLinkAppendContext::ProcessStage::Done;
+  lapp_context.process_stage = BlendfileLinkAppendContext::ProcessStage::Done;
 
   /* Linking may have changed some data link status.
    * Further more, some versioning code can leave some ID link status tags in invalid state, due to
    * low-level manipulations of these instead of using API like `id_lib_extern`, which will be also
    * fixed by this call. */
-  BKE_main_id_indirect_linked_update(*lapp_context->params->bmain);
+  BKE_main_id_indirect_linked_update(*lapp_context.params->bmain);
 
   /* Tag node trees to update generated RNA with potentially updated session uid values from
    * data-block defaults in interfaces. This is only necessary because RNA types were already
    * generated before these data-blocks were local; theoretically that shouldn't be necessary. */
-  for (ID *id : lapp_context->new_id_to_item.keys()) {
+  for (ID *id : lapp_context.new_id_to_item.keys()) {
     if (id->id_type() == ID_NT) {
-      bNodeTree *ntree = id_cast<bNodeTree *>(id);
+      bNodeTree &ntree = *id_cast<bNodeTree *>(id);
       BKE_ntree_update_tag_all(ntree);
     }
   }
 
-  BKE_main_ensure_invariants(*lapp_context->params->bmain);
+  BKE_main_ensure_invariants(*lapp_context.params->bmain);
 
-  PointerRNA ctx_ptr = RNA_pointer_create_discrete(nullptr, RNA_BlendImportContext, lapp_context);
+  PointerRNA ctx_ptr = RNA_pointer_create_discrete(nullptr, RNA_BlendImportContext, &lapp_context);
   PointerRNA *pointers[1] = {&ctx_ptr};
-  BKE_callback_exec(lapp_context->params->bmain, pointers, 1, BKE_CB_EVT_BLENDIMPORT_POST);
+  BKE_callback_exec(lapp_context.params->bmain, pointers, 1, BKE_CB_EVT_BLENDIMPORT_POST);
 }
 
 /** \} */
@@ -418,9 +420,9 @@ struct LooseDataInstantiateContext {
   Collection *target_collection;
 };
 
-static bool object_in_any_scene(Main *bmain, Object *ob)
+static bool object_in_any_scene(Main &bmain, const Object *ob)
 {
-  for (Scene &sce : bmain->scenes) {
+  for (Scene &sce : bmain.scenes) {
     /* #BKE_scene_has_object checks bases cache of the scenes' view-layer, not actual content of
      * their collections. */
     if (BKE_collection_has_object_recursive(sce.master_collection, ob)) {
@@ -439,22 +441,22 @@ static bool object_in_any_scene(Main *bmain, Object *ob)
  * instances for data that would already be instantiated through another mean.
  */
 static bool is_collection_instantiated_by_other_link_append_data(
-    LooseDataInstantiateContext *instantiate_context, Collection *collection)
+    LooseDataInstantiateContext &instantiate_context, const Collection *collection)
 {
-  BlendfileLinkAppendContext *lapp_context = instantiate_context->lapp_context;
-  for (BlendfileLinkAppendContextItem &item : lapp_context->items) {
+  BlendfileLinkAppendContext &lapp_context = *instantiate_context.lapp_context;
+  for (BlendfileLinkAppendContextItem &item : lapp_context.items) {
     ID *item_id = item.new_id;
     if (!item_id) {
       continue;
     }
     if (item_id->id_type() == ID_OB) {
-      Object *item_ob = id_cast<Object *>(item_id);
-      if (item_ob->type == OB_EMPTY && item_ob->instance_collection == collection) {
+      const Object &item_ob = *id_cast<Object *>(item_id);
+      if (item_ob.type == OB_EMPTY && item_ob.instance_collection == collection) {
         return true;
       }
     }
     else if (item_id->id_type() == ID_GR) {
-      Collection *item_col = id_cast<Collection *>(item_id);
+      const Collection &item_col = *id_cast<Collection *>(item_id);
       if (BKE_collection_has_collection(item_col, collection)) {
         return true;
       }
@@ -463,22 +465,22 @@ static bool is_collection_instantiated_by_other_link_append_data(
   return false;
 }
 
-static ID *loose_data_instantiate_process_check(LooseDataInstantiateContext *instantiate_context,
-                                                BlendfileLinkAppendContextItem *item)
+static ID *loose_data_instantiate_process_check(
+    const LooseDataInstantiateContext &instantiate_context, BlendfileLinkAppendContextItem &item)
 {
-  BlendfileLinkAppendContext *lapp_context = instantiate_context->lapp_context;
+  const BlendfileLinkAppendContext &lapp_context = *instantiate_context.lapp_context;
   /* In linking case, we always want to handle instantiation. */
-  if (lapp_context->params->flag & FILE_LINK) {
-    return item->new_id;
+  if (lapp_context.params->flag & FILE_LINK) {
+    return item.new_id;
   }
 
   /* We consider that if we either kept it linked, or re-used already local data, instantiation
    * status of those should not be modified. */
-  if (!ELEM(item->action, LINK_APPEND_ACT_COPY_LOCAL, LINK_APPEND_ACT_MAKE_LOCAL)) {
+  if (!ELEM(item.action, LINK_APPEND_ACT_COPY_LOCAL, LINK_APPEND_ACT_MAKE_LOCAL)) {
     return nullptr;
   }
 
-  ID *id = item->new_id;
+  ID *id = item.new_id;
   if (id == nullptr) {
     return nullptr;
   }
@@ -488,34 +490,34 @@ static ID *loose_data_instantiate_process_check(LooseDataInstantiateContext *ins
 }
 
 static void loose_data_instantiate_ensure_target_collection(
-    LooseDataInstantiateContext *instantiate_context)
+    LooseDataInstantiateContext &instantiate_context)
 {
 
-  BlendfileLinkAppendContext *lapp_context = instantiate_context->lapp_context;
-  Main *bmain = instantiate_context->lapp_context->params->bmain;
-  Scene *scene = instantiate_context->lapp_context->params->context.scene;
-  ViewLayer *view_layer = instantiate_context->lapp_context->params->context.view_layer;
+  const BlendfileLinkAppendContext *lapp_context = instantiate_context.lapp_context;
+  Main *bmain = instantiate_context.lapp_context->params->bmain;
+  Scene *scene = instantiate_context.lapp_context->params->context.scene;
+  ViewLayer *view_layer = instantiate_context.lapp_context->params->context.view_layer;
 
   /* Find or add collection as needed. When `target_collection` is non-null, it is assumed to be
    * editable. */
-  if (instantiate_context->target_collection == nullptr) {
+  if (instantiate_context.target_collection == nullptr) {
     auto add_instantiating_collection =
         [&bmain, &lapp_context](Collection *parent_collection) -> Collection * {
       if (lapp_context->params->flag & FILE_LINK) {
-        return BKE_collection_add(bmain, parent_collection, DATA_("Linked Data"));
+        return &BKE_collection_add(*bmain, parent_collection, DATA_("Linked Data"));
       }
-      return BKE_collection_add(bmain, parent_collection, DATA_("Appended Data"));
+      return &BKE_collection_add(*bmain, parent_collection, DATA_("Appended Data"));
     };
 
     if (lapp_context->params->flag & FILE_ACTIVE_COLLECTION) {
-      LayerCollection *lc = BKE_layer_collection_get_active(view_layer);
-      instantiate_context->target_collection = BKE_collection_parent_editable_find_recursive(
-          view_layer, lc->collection);
+      LayerCollection &lc = *BKE_layer_collection_get_active(*view_layer);
+      instantiate_context.target_collection = BKE_collection_parent_editable_find_recursive(
+          view_layer, lc.collection);
       /* In all 'sane' cases, `BKE_collection_parent_editable_find_recursive` should find a valid
        * parent collection. This is only a minimal backup in case the link/append operation happens
        * in a very weird, broken context. */
-      if (!instantiate_context->target_collection) {
-        instantiate_context->target_collection = add_instantiating_collection(nullptr);
+      if (!instantiate_context.target_collection) {
+        instantiate_context.target_collection = add_instantiating_collection(nullptr);
       }
     }
     else {
@@ -523,16 +525,16 @@ static void loose_data_instantiate_ensure_target_collection(
                                           scene->master_collection) ?
                                           scene->master_collection :
                                           nullptr;
-      instantiate_context->target_collection = add_instantiating_collection(parent_collection);
+      instantiate_context.target_collection = add_instantiating_collection(parent_collection);
     }
   }
 }
 
-static void loose_data_instantiate_object_base_instance_init(Main *bmain,
+static void loose_data_instantiate_object_base_instance_init(Main &bmain,
                                                              Collection *collection,
                                                              Object *ob,
                                                              const Scene *scene,
-                                                             ViewLayer *view_layer,
+                                                             ViewLayer &view_layer,
                                                              const View3D *v3d,
                                                              const int flag,
                                                              bool set_active)
@@ -544,24 +546,24 @@ static void loose_data_instantiate_object_base_instance_init(Main *bmain,
     ob->visibility_flag &= ~(OB_HIDE_VIEWPORT | OB_HIDE_SELECT);
   }
 
-  BKE_collection_object_add(bmain, collection, ob);
-  BKE_view_layer_synced_ensure(*bmain, scene, view_layer);
-  Base *base = BKE_view_layer_base_find(view_layer, ob);
+  BKE_collection_object_add(&bmain, collection, ob);
+  BKE_view_layer_synced_ensure(bmain, scene, &view_layer);
+  Base &base = *BKE_view_layer_base_find(view_layer, ob);
 
   if (v3d != nullptr) {
-    base->local_view_bits |= v3d->local_view_uid;
+    base.local_view_bits |= v3d->local_view_uid;
   }
 
   if (flag & FILE_AUTOSELECT) {
     /* All objects that use #FILE_AUTOSELECT must be selectable (unless linking data). */
-    BLI_assert((base->flag & BASE_SELECTABLE) || (flag & FILE_LINK));
-    if (base->flag & BASE_SELECTABLE) {
-      base->flag |= BASE_SELECTED;
+    BLI_assert((base.flag & BASE_SELECTABLE) || (flag & FILE_LINK));
+    if (base.flag & BASE_SELECTABLE) {
+      base.flag |= BASE_SELECTED;
     }
   }
 
   if (set_active) {
-    view_layer->basact = base;
+    view_layer.basact = &base;
   }
 
   BKE_scene_object_base_flag_sync_from_base(base);
@@ -570,14 +572,14 @@ static void loose_data_instantiate_object_base_instance_init(Main *bmain,
 /* Tag obdata that actually need to be instantiated (those referenced by an object do not, since
  * the object will be instantiated instead if needed). */
 static void loose_data_instantiate_obdata_preprocess(
-    LooseDataInstantiateContext *instantiate_context)
+    LooseDataInstantiateContext &instantiate_context)
 {
-  BlendfileLinkAppendContext *lapp_context = instantiate_context->lapp_context;
+  BlendfileLinkAppendContext &lapp_context = *instantiate_context.lapp_context;
 
   /* First pass on obdata to enable their instantiation by default, then do a second pass on
    * objects to clear it for any obdata already in use. */
-  for (BlendfileLinkAppendContextItem &item : lapp_context->items) {
-    ID *id = loose_data_instantiate_process_check(instantiate_context, &item);
+  for (BlendfileLinkAppendContextItem &item : lapp_context.items) {
+    ID *id = loose_data_instantiate_process_check(instantiate_context, item);
     if (id == nullptr) {
       continue;
     }
@@ -586,24 +588,24 @@ static void loose_data_instantiate_obdata_preprocess(
       continue;
     }
     if (idcode == ID_GD_LEGACY) {
-      const bGPdata *legacy_gpd = reinterpret_cast<bGPdata *>(id);
-      if ((legacy_gpd->flag & GP_DATA_ANNOTATIONS) != 0) {
+      const bGPdata &legacy_gpd = *reinterpret_cast<bGPdata *>(id);
+      if ((legacy_gpd.flag & GP_DATA_ANNOTATIONS) != 0) {
         continue;
       }
     }
 
     id->tag |= ID_TAG_DOIT;
   }
-  for (BlendfileLinkAppendContextItem &item : lapp_context->items) {
+  for (BlendfileLinkAppendContextItem &item : lapp_context.items) {
     ID *id = item.new_id;
     if (id == nullptr || id->id_type() != ID_OB) {
       continue;
     }
 
-    Object *ob = reinterpret_cast<Object *>(id);
+    Object &ob = *reinterpret_cast<Object *>(id);
     Object *new_ob = reinterpret_cast<Object *>(id->newid);
-    if (ob->data != nullptr) {
-      ob->data->tag &= ~ID_TAG_DOIT;
+    if (ob.data != nullptr) {
+      ob.data->tag &= ~ID_TAG_DOIT;
     }
     if (new_ob != nullptr && new_ob->data != nullptr) {
       new_ob->data->tag &= ~ID_TAG_DOIT;
@@ -613,16 +615,17 @@ static void loose_data_instantiate_obdata_preprocess(
 
 /* Test whether some ancestor collection is also tagged for instantiation (return true) or not
  * (return false). */
-static bool loose_data_instantiate_collection_parents_check_recursive(Collection *collection)
+static bool loose_data_instantiate_collection_parents_check_recursive(Collection &collection)
 {
-  for (CollectionParent *parent_collection = collection->runtime->parents.first();
+  for (CollectionParent *parent_collection = collection.runtime->parents.first();
        parent_collection != nullptr;
        parent_collection = parent_collection->next)
   {
     if ((parent_collection->collection->id.tag & ID_TAG_DOIT) != 0) {
       return true;
     }
-    if (loose_data_instantiate_collection_parents_check_recursive(parent_collection->collection)) {
+    if (loose_data_instantiate_collection_parents_check_recursive(*parent_collection->collection))
+    {
       return true;
     }
   }
@@ -630,24 +633,24 @@ static bool loose_data_instantiate_collection_parents_check_recursive(Collection
 }
 
 static void loose_data_instantiate_collection_process(
-    LooseDataInstantiateContext *instantiate_context)
+    LooseDataInstantiateContext &instantiate_context)
 {
-  BlendfileLinkAppendContext *lapp_context = instantiate_context->lapp_context;
-  Main *bmain = lapp_context->params->bmain;
-  Scene *scene = lapp_context->params->context.scene;
-  ViewLayer *view_layer = lapp_context->params->context.view_layer;
-  const View3D *v3d = lapp_context->params->context.v3d;
+  BlendfileLinkAppendContext &lapp_context = *instantiate_context.lapp_context;
+  Main *bmain = lapp_context.params->bmain;
+  const Scene *scene = lapp_context.params->context.scene;
+  ViewLayer *view_layer = lapp_context.params->context.view_layer;
+  const View3D *v3d = lapp_context.params->context.v3d;
 
-  const bool do_append = (lapp_context->params->flag & FILE_LINK) == 0;
-  const bool do_instantiate_as_empty = (lapp_context->params->flag &
+  const bool do_append = (lapp_context.params->flag & FILE_LINK) == 0;
+  const bool do_instantiate_as_empty = (lapp_context.params->flag &
                                         BLO_LIBLINK_COLLECTION_INSTANCE) != 0;
 
   /* NOTE: For collections we only view_layer-instantiate duplicated collections that have
    * non-instantiated objects in them.
    * NOTE: Also avoid view-layer-instantiating of collections children of other instantiated
    * collections. This is why we need two passes here. */
-  for (BlendfileLinkAppendContextItem &item : lapp_context->items) {
-    ID *id = loose_data_instantiate_process_check(instantiate_context, &item);
+  for (BlendfileLinkAppendContextItem &item : lapp_context.items) {
+    ID *id = loose_data_instantiate_process_check(instantiate_context, item);
     if (id == nullptr || id->id_type() != ID_GR) {
       continue;
     }
@@ -675,9 +678,9 @@ static void loose_data_instantiate_collection_process(
      * This avoids cluttering the view-layers, user can instantiate themselves specific collections
      * or objects easily from the Outliner if needed. */
     if (!do_add_collection && do_append && !collection_is_instantiated) {
-      for (CollectionObject &coll_ob : collection->gobject) {
-        Object *ob = coll_ob.ob;
-        if (!object_in_any_scene(bmain, ob)) {
+      for (const CollectionObject &coll_ob : collection->gobject) {
+        const Object *ob = coll_ob.ob;
+        if (!object_in_any_scene(*bmain, ob)) {
           do_add_collection = true;
           break;
         }
@@ -690,13 +693,13 @@ static void loose_data_instantiate_collection_process(
 
   /* Second loop to actually instantiate collections tagged as such in first loop, unless some of
    * their ancestor is also instantiated in case this is not an empty-instantiation. */
-  for (BlendfileLinkAppendContextItem &item : lapp_context->items) {
-    ID *id = loose_data_instantiate_process_check(instantiate_context, &item);
+  for (BlendfileLinkAppendContextItem &item : lapp_context.items) {
+    ID *id = loose_data_instantiate_process_check(instantiate_context, item);
     if (id == nullptr || id->id_type() != ID_GR) {
       continue;
     }
 
-    Collection *collection = reinterpret_cast<Collection *>(id);
+    Collection &collection = *reinterpret_cast<Collection *>(id);
     bool do_add_collection = (id->tag & ID_TAG_DOIT) != 0;
 
     if (!do_add_collection) {
@@ -716,46 +719,46 @@ static void loose_data_instantiate_collection_process(
     }
 
     loose_data_instantiate_ensure_target_collection(instantiate_context);
-    Collection *target_collection = instantiate_context->target_collection;
+    Collection *target_collection = instantiate_context.target_collection;
 
     if (do_instantiate_as_empty) {
       /* BKE_object_add(...) messes with the selection. */
-      Object *ob = BKE_object_add_only_object(bmain, OB_EMPTY, collection->id.name + 2);
-      ob->type = OB_EMPTY;
-      ob->empty_drawsize = U.collection_instance_empty_size;
+      Object &ob = *BKE_object_add_only_object(bmain, OB_EMPTY, collection.id.name + 2);
+      ob.type = OB_EMPTY;
+      ob.empty_drawsize = U.collection_instance_empty_size;
 
-      const bool set_selected = (lapp_context->params->flag & FILE_AUTOSELECT) != 0;
+      const bool set_selected = (lapp_context.params->flag & FILE_AUTOSELECT) != 0;
       /* TODO: why is it OK to make this active here but not in other situations?
        * See other callers of #object_base_instance_init */
       const bool set_active = set_selected;
-      loose_data_instantiate_object_base_instance_init(bmain,
+      loose_data_instantiate_object_base_instance_init(*bmain,
                                                        target_collection,
-                                                       ob,
+                                                       &ob,
                                                        scene,
-                                                       view_layer,
+                                                       *view_layer,
                                                        v3d,
-                                                       lapp_context->params->flag,
+                                                       lapp_context.params->flag,
                                                        set_active);
 
       /* Assign the collection. */
-      ob->instance_collection = collection;
-      id_us_plus(&collection->id);
-      ob->transflag |= OB_DUPLICOLLECTION;
-      copy_v3_v3(ob->loc, scene->cursor.location);
+      ob.instance_collection = &collection;
+      id_us_plus(&collection.id);
+      ob.transflag |= OB_DUPLICOLLECTION;
+      copy_v3_v3(ob.loc, scene->cursor.location);
     }
     else {
       /* Add collection as child of target collection. */
-      BKE_collection_child_add(bmain, target_collection, collection);
+      BKE_collection_child_add(bmain, *target_collection, &collection);
       BKE_view_layer_synced_ensure(*bmain, scene, view_layer);
 
-      if ((lapp_context->params->flag & FILE_AUTOSELECT) != 0) {
+      if ((lapp_context.params->flag & FILE_AUTOSELECT) != 0) {
         /* All objects contained in this collection need to be processed, including the ones
          * belonging to children collections. */
         FOREACH_COLLECTION_OBJECT_RECURSIVE_BEGIN (collection, ob) {
-          Base *base = BKE_view_layer_base_find(view_layer, ob);
+          Base *base = BKE_view_layer_base_find(*view_layer, ob);
           if (base) {
             base->flag |= BASE_SELECTED;
-            BKE_scene_object_base_flag_sync_from_base(base);
+            BKE_scene_object_base_flag_sync_from_base(*base);
           }
         }
         FOREACH_COLLECTION_OBJECT_RECURSIVE_END;
@@ -765,7 +768,7 @@ static void loose_data_instantiate_collection_process(
 }
 
 static void loose_data_gather_instantiated_objects_for_viewlayer(
-    LooseDataInstantiateContext &instantiate_context,
+    const LooseDataInstantiateContext &instantiate_context,
     const Scene &scene,
     ViewLayer &view_layer,
     Set<Object *> &r_instantiated_objects)
@@ -793,7 +796,7 @@ static void loose_data_gather_instantiated_objects_for_viewlayer(
   while (!instance_collections.is_empty()) {
     Collection *instance_collection = instance_collections.pop();
     BLI_assert(known_instance_collections.contains(instance_collection));
-    FOREACH_COLLECTION_OBJECT_RECURSIVE_BEGIN (instance_collection, ob_coll_iter) {
+    FOREACH_COLLECTION_OBJECT_RECURSIVE_BEGIN (*instance_collection, ob_coll_iter) {
       r_instantiated_objects.add(ob_coll_iter);
       if (ob_coll_iter->instance_collection &&
           !known_instance_collections.contains(ob_coll_iter->instance_collection))
@@ -809,9 +812,9 @@ static void loose_data_gather_instantiated_objects_for_viewlayer(
 static void loose_data_gather_instantiated_objects(
     LooseDataInstantiateContext &instantiate_context, Set<Object *> &instantiated_objects)
 {
-  BlendfileLinkAppendContext *lapp_context = instantiate_context.lapp_context;
-  const Scene *scene = lapp_context->params->context.scene;
-  ViewLayer *view_layer = lapp_context->params->context.view_layer;
+  BlendfileLinkAppendContext &lapp_context = *instantiate_context.lapp_context;
+  const Scene &scene = *lapp_context.params->context.scene;
+  ViewLayer &view_layer = *lapp_context.params->context.view_layer;
 
   /* Linked/appended objects only need to be instantiated if they are not already in the current
    * view layer, either:
@@ -819,13 +822,13 @@ static void loose_data_gather_instantiated_objects(
    * - Indirectly instantiated (i.e. being in a collection that is object-instantiated).
    */
   loose_data_gather_instantiated_objects_for_viewlayer(
-      instantiate_context, *scene, *view_layer, instantiated_objects);
+      instantiate_context, scene, view_layer, instantiated_objects);
 
   /* When linking or appending a whole Scene, typically its objects are already instantiated there,
    * so no need to instantiate them in the active Scene.
    *
    * See also #153986. */
-  for (BlendfileLinkAppendContextItem &item : lapp_context->items) {
+  for (BlendfileLinkAppendContextItem &item : lapp_context.items) {
     if (!item.new_id) {
       continue;
     }
@@ -840,30 +843,30 @@ static void loose_data_gather_instantiated_objects(
   }
 }
 
-static void loose_data_instantiate_object_process(LooseDataInstantiateContext *instantiate_context)
+static void loose_data_instantiate_object_process(LooseDataInstantiateContext &instantiate_context)
 {
-  BlendfileLinkAppendContext *lapp_context = instantiate_context->lapp_context;
-  Main *bmain = lapp_context->params->bmain;
-  const Scene *scene = lapp_context->params->context.scene;
-  ViewLayer *view_layer = lapp_context->params->context.view_layer;
-  const View3D *v3d = lapp_context->params->context.v3d;
+  BlendfileLinkAppendContext &lapp_context = *instantiate_context.lapp_context;
+  Main *bmain = lapp_context.params->bmain;
+  const Scene *scene = lapp_context.params->context.scene;
+  ViewLayer *view_layer = lapp_context.params->context.view_layer;
+  const View3D *v3d = lapp_context.params->context.v3d;
 
-  const bool do_object_active_done = (lapp_context->params->flag &
+  const bool do_object_active_done = (lapp_context.params->flag &
                                       BLO_LIBLINK_APPEND_SET_OB_ACTIVE_CLIPBOARD);
 
   /* Do NOT make base active here! screws up GUI stuff,
    * if you want it do it at the editor level (unless `do_object_active_done` is set). */
   bool object_set_active = false;
 
-  const bool is_linking = (lapp_context->params->flag & FILE_LINK) != 0;
+  const bool is_linking = (lapp_context.params->flag & FILE_LINK) != 0;
 
   Set<Object *> instantiated_objects;
-  loose_data_gather_instantiated_objects(*instantiate_context, instantiated_objects);
+  loose_data_gather_instantiated_objects(instantiate_context, instantiated_objects);
 
   /* NOTE: For objects we only view_layer-instantiate duplicated objects that are not yet used
    * anywhere. */
-  for (BlendfileLinkAppendContextItem &item : lapp_context->items) {
-    ID *id = loose_data_instantiate_process_check(instantiate_context, &item);
+  for (BlendfileLinkAppendContextItem &item : lapp_context.items) {
+    ID *id = loose_data_instantiate_process_check(instantiate_context, item);
     if (id == nullptr || id->id_type() != ID_OB) {
       continue;
     }
@@ -886,42 +889,42 @@ static void loose_data_instantiate_object_process(LooseDataInstantiateContext *i
     }
 
     loose_data_instantiate_ensure_target_collection(instantiate_context);
-    Collection *target_collection = instantiate_context->target_collection;
+    Collection *target_collection = instantiate_context.target_collection;
 
     CLAMP_MIN(ob->id.us, 0);
     ob->mode = OB_MODE_OBJECT;
 
     object_set_active = do_object_active_done && (ob->flag & OB_FLAG_ACTIVE_CLIPBOARD);
 
-    loose_data_instantiate_object_base_instance_init(bmain,
+    loose_data_instantiate_object_base_instance_init(*bmain,
                                                      target_collection,
                                                      ob,
                                                      scene,
-                                                     view_layer,
+                                                     *view_layer,
                                                      v3d,
-                                                     lapp_context->params->flag,
+                                                     lapp_context.params->flag,
                                                      object_set_active);
 
     /* Instancing an object may also instance implicitly others, so we need to update the set
      * every time. */
-    loose_data_gather_instantiated_objects(*instantiate_context, instantiated_objects);
+    loose_data_gather_instantiated_objects(instantiate_context, instantiated_objects);
   }
 }
 
-static void loose_data_instantiate_obdata_process(LooseDataInstantiateContext *instantiate_context)
+static void loose_data_instantiate_obdata_process(LooseDataInstantiateContext &instantiate_context)
 {
-  BlendfileLinkAppendContext *lapp_context = instantiate_context->lapp_context;
-  Main *bmain = lapp_context->params->bmain;
-  Scene *scene = lapp_context->params->context.scene;
-  ViewLayer *view_layer = lapp_context->params->context.view_layer;
-  const View3D *v3d = lapp_context->params->context.v3d;
+  BlendfileLinkAppendContext &lapp_context = *instantiate_context.lapp_context;
+  Main *bmain = lapp_context.params->bmain;
+  const Scene *scene = lapp_context.params->context.scene;
+  ViewLayer *view_layer = lapp_context.params->context.view_layer;
+  const View3D *v3d = lapp_context.params->context.v3d;
 
   /* Do NOT make base active here! screws up GUI stuff,
    * if you want it do it at the editor level. */
   const bool object_set_active = false;
 
-  for (BlendfileLinkAppendContextItem &item : lapp_context->items) {
-    ID *id = loose_data_instantiate_process_check(instantiate_context, &item);
+  for (BlendfileLinkAppendContextItem &item : lapp_context.items) {
+    ID *id = loose_data_instantiate_process_check(instantiate_context, item);
     if (id == nullptr) {
       continue;
     }
@@ -934,56 +937,56 @@ static void loose_data_instantiate_obdata_process(LooseDataInstantiateContext *i
     }
 
     loose_data_instantiate_ensure_target_collection(instantiate_context);
-    Collection *target_collection = instantiate_context->target_collection;
+    Collection *target_collection = instantiate_context.target_collection;
 
     const int type = BKE_object_obdata_to_type(id);
     BLI_assert(type != -1);
-    Object *ob = BKE_object_add_only_object(bmain, ObjectType(type), id->name + 2);
-    ob->data = id;
+    Object &ob = *BKE_object_add_only_object(bmain, ObjectType(type), id->name + 2);
+    ob.data = id;
     id_us_plus(id);
-    BKE_object_materials_sync_length(bmain, ob, ob->data);
+    BKE_object_materials_sync_length(bmain, ob, ob.data);
 
-    loose_data_instantiate_object_base_instance_init(bmain,
+    loose_data_instantiate_object_base_instance_init(*bmain,
                                                      target_collection,
-                                                     ob,
+                                                     &ob,
                                                      scene,
-                                                     view_layer,
+                                                     *view_layer,
                                                      v3d,
-                                                     lapp_context->params->flag,
+                                                     lapp_context.params->flag,
                                                      object_set_active);
 
-    copy_v3_v3(ob->loc, scene->cursor.location);
+    copy_v3_v3(ob.loc, scene->cursor.location);
 
     id->tag &= ~ID_TAG_DOIT;
   }
 }
 
 static void loose_data_instantiate_object_rigidbody_postprocess(
-    LooseDataInstantiateContext *instantiate_context)
+    LooseDataInstantiateContext &instantiate_context)
 {
-  BlendfileLinkAppendContext *lapp_context = instantiate_context->lapp_context;
-  Main *bmain = lapp_context->params->bmain;
+  BlendfileLinkAppendContext &lapp_context = *instantiate_context.lapp_context;
+  Main *bmain = lapp_context.params->bmain;
 
   /* Add rigid body objects and constraints to current RB world(s). */
-  for (BlendfileLinkAppendContextItem &item : lapp_context->items) {
-    ID *id = loose_data_instantiate_process_check(instantiate_context, &item);
+  for (BlendfileLinkAppendContextItem &item : lapp_context.items) {
+    ID *id = loose_data_instantiate_process_check(instantiate_context, item);
     if (id == nullptr || id->id_type() != ID_OB) {
       continue;
     }
-    BKE_rigidbody_ensure_local_object(bmain, reinterpret_cast<Object *>(id));
+    BKE_rigidbody_ensure_local_object(bmain, *reinterpret_cast<Object *>(id));
   }
 }
 
-static void loose_data_instantiate(LooseDataInstantiateContext *instantiate_context)
+static void loose_data_instantiate(LooseDataInstantiateContext &instantiate_context)
 {
-  if (instantiate_context->lapp_context->params->context.scene == nullptr) {
+  if (instantiate_context.lapp_context->params->context.scene == nullptr) {
     /* In some cases, like the asset drag&drop e.g., the caller code manages instantiation itself.
      */
     return;
   }
 
-  BlendfileLinkAppendContext *lapp_context = instantiate_context->lapp_context;
-  const bool do_obdata = (lapp_context->params->flag & BLO_LIBLINK_OBDATA_INSTANCE) != 0;
+  BlendfileLinkAppendContext &lapp_context = *instantiate_context.lapp_context;
+  const bool do_obdata = (lapp_context.params->flag & BLO_LIBLINK_OBDATA_INSTANCE) != 0;
 
   /* First pass on obdata to enable their instantiation by default, then do a second pass on
    * objects to clear it for any obdata already in use. */
@@ -1000,7 +1003,7 @@ static void loose_data_instantiate(LooseDataInstantiateContext *instantiate_cont
 
   loose_data_instantiate_object_rigidbody_postprocess(instantiate_context);
 
-  BKE_main_id_tag_all(lapp_context->params->bmain, ID_TAG_DOIT, false);
+  BKE_main_id_tag_all(*lapp_context.params->bmain, ID_TAG_DOIT, false);
 }
 
 static void new_id_to_item_mapping_add(BlendfileLinkAppendContext &lapp_context,
@@ -1029,15 +1032,15 @@ static void new_id_to_item_mapping_create(BlendfileLinkAppendContext &lapp_conte
  *
  * Returns false if further processing should be skipped. */
 static bool foreach_libblock_link_append_common_processing(
-    LibraryIDLinkCallbackData *cb_data, FunctionRef<LibraryIDLinkCallback> callback)
+    LibraryIDLinkCallbackData &cb_data, FunctionRef<LibraryIDLinkCallback> callback)
 {
-  if (cb_data->cb_flag & (IDWALK_CB_EMBEDDED | IDWALK_CB_EMBEDDED_NOT_OWNING | IDWALK_CB_INTERNAL |
-                          IDWALK_CB_LOOPBACK))
+  if (cb_data.cb_flag & (IDWALK_CB_EMBEDDED | IDWALK_CB_EMBEDDED_NOT_OWNING | IDWALK_CB_INTERNAL |
+                         IDWALK_CB_LOOPBACK))
   {
     return false;
   }
 
-  ID *id = *cb_data->id_pointer;
+  ID *id = *cb_data.id_pointer;
   if (id == nullptr) {
     return false;
   }
@@ -1061,8 +1064,8 @@ static bool foreach_libblock_link_append_common_processing(
      * meshes for shape keys e.g.), or this is an unsupported case (two shape-keys depending on
      * each-other need to be also 'linked' in by their respective meshes, independent shape-keys
      * are not allowed). ref #96048. */
-    if (id != cb_data->self_id && BKE_idtype_idcode_is_linkable(cb_data->self_id->id_type())) {
-      BKE_library_foreach_ID_link(cb_data->bmain, id, callback, cb_data->user_data, IDWALK_NOP);
+    if (id != cb_data.self_id && BKE_idtype_idcode_is_linkable(cb_data.self_id->id_type())) {
+      BKE_library_foreach_ID_link(cb_data.bmain, id, callback, cb_data.user_data, IDWALK_NOP);
     }
     return false;
   }
@@ -1076,11 +1079,12 @@ static bool foreach_libblock_link_append_common_processing(
 /** \name Library packing code.
  * \{ */
 
-void BKE_blendfile_link_pack(BlendfileLinkAppendContext *lapp_context, ReportList * /*reports*/)
+void BKE_blendfile_link_pack(BlendfileLinkAppendContext &lapp_context,
+                             const ReportList * /*reports*/)
 {
-  Main *bmain = lapp_context->params->bmain;
+  Main *bmain = lapp_context.params->bmain;
 
-  new_id_to_item_mapping_create(*lapp_context);
+  new_id_to_item_mapping_create(lapp_context);
 
   /* Find all newly linked data-blocks, these will need to be deleted after they have been
    * successfully packed, to avoid keeping lots of unused linked IDs around.
@@ -1099,10 +1103,10 @@ void BKE_blendfile_link_pack(BlendfileLinkAppendContext *lapp_context, ReportLis
 
     linked_ids_to_delete.add(id_iter);
 
-    BlendfileLinkAppendContextItem *item = lapp_context->new_id_to_item.lookup_default(id_iter,
-                                                                                       nullptr);
+    BlendfileLinkAppendContextItem *item = lapp_context.new_id_to_item.lookup_default(id_iter,
+                                                                                      nullptr);
     if (item == nullptr) {
-      item = BKE_blendfile_link_append_context_item_add(
+      item = &BKE_blendfile_link_append_context_item_add(
           lapp_context, BKE_id_name(*id_iter), id_iter->id_type(), nullptr);
       item->new_id = id_iter;
       item->source_library = id_iter->lib;
@@ -1112,12 +1116,12 @@ void BKE_blendfile_link_pack(BlendfileLinkAppendContext *lapp_context, ReportLis
        */
       item->tag |= LINK_APPEND_TAG_INDIRECT;
       item->action = LINK_APPEND_ACT_UNSET;
-      new_id_to_item_mapping_add(*lapp_context, id_iter, *item);
+      new_id_to_item_mapping_add(lapp_context, id_iter, *item);
     }
   }
   FOREACH_MAIN_ID_END;
 
-  for (BlendfileLinkAppendContextItem &item : lapp_context->items) {
+  for (BlendfileLinkAppendContextItem &item : lapp_context.items) {
     ID *id = item.new_id;
     if (id == nullptr) {
       continue;
@@ -1151,7 +1155,7 @@ void BKE_blendfile_link_pack(BlendfileLinkAppendContext *lapp_context, ReportLis
   }
   BKE_main_id_newptr_and_tag_clear(bmain);
 
-  BKE_id_multi_delete(bmain, linked_ids_to_delete);
+  BKE_id_multi_delete(*bmain, linked_ids_to_delete);
 }
 
 /** \} */
@@ -1163,23 +1167,23 @@ void BKE_blendfile_link_pack(BlendfileLinkAppendContext *lapp_context, ReportLis
 static int foreach_libblock_append_add_dependencies_callback(LibraryIDLinkCallbackData *cb_data)
 {
   if (!foreach_libblock_link_append_common_processing(
-          cb_data, foreach_libblock_append_add_dependencies_callback))
+          *cb_data, foreach_libblock_append_add_dependencies_callback))
   {
     return IDWALK_RET_NOP;
   }
   ID *id = *cb_data->id_pointer;
-  const BlendfileLinkAppendContextCallBack *data =
-      static_cast<BlendfileLinkAppendContextCallBack *>(cb_data->user_data);
+  const BlendfileLinkAppendContextCallBack &data =
+      *static_cast<BlendfileLinkAppendContextCallBack *>(cb_data->user_data);
 
   /* NOTE: In append case, all dependencies are needed in the items list, to cover potential
    * complex cases (e.g. linked data from another library referencing other IDs from the main
    * appended library). */
 
-  BlendfileLinkAppendContextItem *item = data->lapp_context->new_id_to_item.lookup_default(
-      id, nullptr);
+  BlendfileLinkAppendContextItem *item = data.lapp_context->new_id_to_item.lookup_default(id,
+                                                                                          nullptr);
   if (item == nullptr) {
-    item = BKE_blendfile_link_append_context_item_add(
-        data->lapp_context, BKE_id_name(*id), id->id_type(), nullptr);
+    item = &BKE_blendfile_link_append_context_item_add(
+        *data.lapp_context, BKE_id_name(*id), id->id_type(), nullptr);
     item->new_id = id;
     item->source_library = id->lib;
     /* Since we did not have an item for that ID yet, we know user did not select it explicitly,
@@ -1187,15 +1191,15 @@ static int foreach_libblock_append_add_dependencies_callback(LibraryIDLinkCallba
      */
     item->tag |= LINK_APPEND_TAG_INDIRECT;
     item->action = LINK_APPEND_ACT_UNSET;
-    new_id_to_item_mapping_add(*data->lapp_context, id, *item);
+    new_id_to_item_mapping_add(*data.lapp_context, id, *item);
 
     if ((cb_data->cb_flag & IDWALK_CB_OVERRIDE_LIBRARY_REFERENCE) != 0 ||
-        data->is_liboverride_dependency_only)
+        data.is_liboverride_dependency_only)
     {
       /* New item, (currently) detected as only used as a liboverride linked dependency. */
       item->tag |= LINK_APPEND_TAG_LIBOVERRIDE_DEPENDENCY_ONLY;
     }
-    else if (data->is_liboverride_dependency) {
+    else if (data.is_liboverride_dependency) {
       /* New item, (currently) detected as used as a liboverride linked dependency, among
        * others. */
       item->tag |= LINK_APPEND_TAG_LIBOVERRIDE_DEPENDENCY;
@@ -1203,7 +1207,7 @@ static int foreach_libblock_append_add_dependencies_callback(LibraryIDLinkCallba
   }
   else {
     if ((cb_data->cb_flag & IDWALK_CB_OVERRIDE_LIBRARY_REFERENCE) != 0 ||
-        data->is_liboverride_dependency_only)
+        data.is_liboverride_dependency_only)
     {
       /* Existing item, here only used as a liboverride reference dependency. If it was not
        * tagged as such before, it is also used by non-liboverride reference data. */
@@ -1226,30 +1230,29 @@ static int foreach_libblock_append_ensure_reusable_local_id_callback(
     LibraryIDLinkCallbackData *cb_data)
 {
   if (!foreach_libblock_link_append_common_processing(
-          cb_data, foreach_libblock_append_ensure_reusable_local_id_callback))
+          *cb_data, foreach_libblock_append_ensure_reusable_local_id_callback))
   {
     return IDWALK_RET_NOP;
   }
   ID *id = *cb_data->id_pointer;
-  const BlendfileLinkAppendContextCallBack *data =
-      static_cast<BlendfileLinkAppendContextCallBack *>(cb_data->user_data);
+  const BlendfileLinkAppendContextCallBack &data =
+      *static_cast<BlendfileLinkAppendContextCallBack *>(cb_data->user_data);
 
-  if (!data->item->reusable_local_id) {
+  if (!data.item->reusable_local_id) {
     return IDWALK_RET_NOP;
   }
 
-  BlendfileLinkAppendContextItem *item = data->lapp_context->new_id_to_item.lookup(id);
-  BLI_assert(item != nullptr);
+  BlendfileLinkAppendContextItem &item = *data.lapp_context->new_id_to_item.lookup(id);
 
   /* If the currently processed owner ID is not defined as being kept linked, and is using a
    * dependency that cannot be reused form local data, then the owner ID should not reuse its
    * local data either. */
-  if (item->action != LINK_APPEND_ACT_KEEP_LINKED && item->reusable_local_id == nullptr) {
-    BKE_main_library_weak_reference_remove_item(data->lapp_context->library_weak_reference_mapping,
+  if (item.action != LINK_APPEND_ACT_KEEP_LINKED && item.reusable_local_id == nullptr) {
+    BKE_main_library_weak_reference_remove_item(data.lapp_context->library_weak_reference_mapping,
                                                 cb_data->owner_id->lib->filepath,
                                                 cb_data->owner_id->name,
-                                                data->item->reusable_local_id);
-    data->item->reusable_local_id = nullptr;
+                                                data.item->reusable_local_id);
+    data.item->reusable_local_id = nullptr;
   }
 
   return IDWALK_RET_NOP;
@@ -1258,24 +1261,23 @@ static int foreach_libblock_append_ensure_reusable_local_id_callback(
 static int foreach_libblock_append_finalize_action_callback(LibraryIDLinkCallbackData *cb_data)
 {
   if (!foreach_libblock_link_append_common_processing(
-          cb_data, foreach_libblock_append_finalize_action_callback))
+          *cb_data, foreach_libblock_append_finalize_action_callback))
   {
     return IDWALK_RET_NOP;
   }
   ID *id = *cb_data->id_pointer;
-  BlendfileLinkAppendContextCallBack *data = static_cast<BlendfileLinkAppendContextCallBack *>(
+  BlendfileLinkAppendContextCallBack &data = *static_cast<BlendfileLinkAppendContextCallBack *>(
       cb_data->user_data);
 
-  BlendfileLinkAppendContextItem *item = data->lapp_context->new_id_to_item.lookup(id);
-  BLI_assert(item != nullptr);
-  BLI_assert(data->item->action == LINK_APPEND_ACT_KEEP_LINKED);
+  BlendfileLinkAppendContextItem &item = *data.lapp_context->new_id_to_item.lookup(id);
+  BLI_assert(data.item->action == LINK_APPEND_ACT_KEEP_LINKED);
 
-  if (item->action == LINK_APPEND_ACT_MAKE_LOCAL) {
+  if (item.action == LINK_APPEND_ACT_MAKE_LOCAL) {
     CLOG_DEBUG(&LOG,
                "Appended ID '%s' was to be made directly local, but is also used by data that is "
                "kept linked, so duplicating it instead.",
                id->name);
-    item->action = LINK_APPEND_ACT_COPY_LOCAL;
+    item.action = LINK_APPEND_ACT_COPY_LOCAL;
   }
   return IDWALK_RET_NOP;
 }
@@ -1296,8 +1298,8 @@ static void blendfile_append_define_actions(BlendfileLinkAppendContext &lapp_con
    * containing data that was explicitly selected by the user). */
   Set<Library *> direct_libraries;
   if (!do_recursive) {
-    for (BlendfileLinkAppendContextItem &item : lapp_context.items) {
-      ID *id = item.new_id;
+    for (const BlendfileLinkAppendContextItem &item : lapp_context.items) {
+      const ID *id = item.new_id;
       if (id == nullptr) {
         continue;
       }
@@ -1353,7 +1355,7 @@ static void blendfile_append_define_actions(BlendfileLinkAppendContext &lapp_con
          (LINK_APPEND_TAG_LIBOVERRIDE_DEPENDENCY | LINK_APPEND_TAG_LIBOVERRIDE_DEPENDENCY_ONLY)) !=
         (LINK_APPEND_TAG_LIBOVERRIDE_DEPENDENCY | LINK_APPEND_TAG_LIBOVERRIDE_DEPENDENCY_ONLY));
 
-    ID *id = item.new_id;
+    const ID *id = item.new_id;
     if (id == nullptr) {
       continue;
     }
@@ -1424,7 +1426,7 @@ static void blendfile_append_define_actions(BlendfileLinkAppendContext &lapp_con
   }
 
   for (BlendfileLinkAppendContextItem &item : lapp_context.items) {
-    ID *id = item.new_id;
+    const ID *id = item.new_id;
     if (id == nullptr) {
       continue;
     }
@@ -1509,42 +1511,42 @@ static void blendfile_append_define_actions(BlendfileLinkAppendContext &lapp_con
   }
 }
 
-void BKE_blendfile_append(BlendfileLinkAppendContext *lapp_context, ReportList *reports)
+void BKE_blendfile_append(BlendfileLinkAppendContext &lapp_context, ReportList *reports)
 {
-  BLI_assert(lapp_context->process_stage == BlendfileLinkAppendContext::ProcessStage::Linking);
-  lapp_context->process_stage = BlendfileLinkAppendContext::ProcessStage::Appending;
+  BLI_assert(lapp_context.process_stage == BlendfileLinkAppendContext::ProcessStage::Linking);
+  lapp_context.process_stage = BlendfileLinkAppendContext::ProcessStage::Appending;
 
-  if (lapp_context->items.empty()) {
+  if (lapp_context.items.empty()) {
     /* Nothing to append. */
     return;
   }
 
-  Main *bmain = lapp_context->params->bmain;
+  Main &bmain = *lapp_context.params->bmain;
 
-  BLI_assert((lapp_context->params->flag & FILE_LINK) == 0);
+  BLI_assert((lapp_context.params->flag & FILE_LINK) == 0);
 
-  const bool set_fakeuser = (lapp_context->params->flag & BLO_LIBLINK_APPEND_SET_FAKEUSER) != 0;
+  const bool set_fakeuser = (lapp_context.params->flag & BLO_LIBLINK_APPEND_SET_FAKEUSER) != 0;
 
   const int make_local_common_flags =
       LIB_ID_MAKELOCAL_FULL_LIBRARY | LIB_ID_MAKELOCAL_LINKEDPACKED_KEEP |
-      ((lapp_context->params->flag & BLO_LIBLINK_APPEND_ASSET_DATA_CLEAR) != 0 ?
+      ((lapp_context.params->flag & BLO_LIBLINK_APPEND_ASSET_DATA_CLEAR) != 0 ?
            LIB_ID_MAKELOCAL_ASSET_DATA_CLEAR :
            0) |
       /* In recursive case (i.e. everything becomes local), clear liboverrides. Otherwise (i.e.
        * only data from immediately linked libraries is made local), preserve liboverrides. */
-      ((lapp_context->params->flag & BLO_LIBLINK_APPEND_RECURSIVE) != 0 ?
+      ((lapp_context.params->flag & BLO_LIBLINK_APPEND_RECURSIVE) != 0 ?
            LIB_ID_MAKELOCAL_LIBOVERRIDE_CLEAR :
            0);
 
-  new_id_to_item_mapping_create(*lapp_context);
-  lapp_context->library_weak_reference_mapping = BKE_main_library_weak_reference_create(bmain);
+  new_id_to_item_mapping_create(lapp_context);
+  lapp_context.library_weak_reference_mapping = &BKE_main_library_weak_reference_create(&bmain);
 
   /* Add missing items (the indirectly linked ones), and carefully define which action should be
    * applied to each of them. */
-  blendfile_append_define_actions(*lapp_context, make_local_common_flags, reports);
+  blendfile_append_define_actions(lapp_context, make_local_common_flags, reports);
 
   /* Effectively perform required operation on every linked ID. */
-  for (BlendfileLinkAppendContextItem &item : lapp_context->items) {
+  for (BlendfileLinkAppendContextItem &item : lapp_context.items) {
     ID *id = item.new_id;
     if (id == nullptr) {
       continue;
@@ -1558,11 +1560,11 @@ void BKE_blendfile_append(BlendfileLinkAppendContext *lapp_context, ReportList *
 
     switch (item.action) {
       case LINK_APPEND_ACT_COPY_LOCAL:
-        BKE_lib_id_make_local(bmain, id, make_local_common_flags | LIB_ID_MAKELOCAL_FORCE_COPY);
+        BKE_lib_id_make_local(&bmain, id, make_local_common_flags | LIB_ID_MAKELOCAL_FORCE_COPY);
         local_appended_new_id = id->newid;
         break;
       case LINK_APPEND_ACT_MAKE_LOCAL:
-        BKE_lib_id_make_local(bmain, id, make_local_common_flags | LIB_ID_MAKELOCAL_FORCE_LOCAL);
+        BKE_lib_id_make_local(&bmain, id, make_local_common_flags | LIB_ID_MAKELOCAL_FORCE_LOCAL);
         BLI_assert(id->newid == nullptr);
         local_appended_new_id = id;
         break;
@@ -1585,7 +1587,7 @@ void BKE_blendfile_append(BlendfileLinkAppendContext *lapp_context, ReportList *
 
     if (local_appended_new_id != nullptr) {
       if (BKE_idtype_idcode_append_is_reusable(local_appended_new_id->id_type())) {
-        BKE_main_library_weak_reference_add_item(lapp_context->library_weak_reference_mapping,
+        BKE_main_library_weak_reference_add_item(lapp_context.library_weak_reference_mapping,
                                                  lib_filepath,
                                                  lib_id_name,
                                                  local_appended_new_id);
@@ -1600,11 +1602,11 @@ void BKE_blendfile_append(BlendfileLinkAppendContext *lapp_context, ReportList *
     }
   }
 
-  BKE_main_library_weak_reference_destroy(lapp_context->library_weak_reference_mapping);
-  lapp_context->library_weak_reference_mapping = nullptr;
+  BKE_main_library_weak_reference_destroy(lapp_context.library_weak_reference_mapping);
+  lapp_context.library_weak_reference_mapping = nullptr;
 
   /* Remap IDs as needed. */
-  for (BlendfileLinkAppendContextItem &item : lapp_context->items) {
+  for (BlendfileLinkAppendContextItem &item : lapp_context.items) {
     if (item.action == LINK_APPEND_ACT_KEEP_LINKED) {
       continue;
     }
@@ -1623,12 +1625,12 @@ void BKE_blendfile_append(BlendfileLinkAppendContext *lapp_context, ReportList *
 
     BLI_assert(!ID_IS_LINKED(id));
 
-    BKE_libblock_relink_to_newid(bmain, id, 0);
+    BKE_libblock_relink_to_newid(&bmain, id, 0);
   }
 
   /* Remove linked IDs when a local existing data has been reused instead. */
   BKE_main_id_tag_all(bmain, ID_TAG_DOIT, false);
-  for (BlendfileLinkAppendContextItem &item : lapp_context->items) {
+  for (BlendfileLinkAppendContextItem &item : lapp_context.items) {
     if (!ELEM(item.action, LINK_APPEND_ACT_COPY_LOCAL, LINK_APPEND_ACT_REUSE_LOCAL)) {
       continue;
     }
@@ -1659,15 +1661,15 @@ void BKE_blendfile_append(BlendfileLinkAppendContext *lapp_context, ReportList *
 
     id->tag |= ID_TAG_DOIT;
   }
-  BKE_id_multi_tagged_delete(bmain);
+  BKE_id_multi_tagged_delete(&bmain);
 
-  BKE_main_id_newptr_and_tag_clear(bmain);
+  BKE_main_id_newptr_and_tag_clear(&bmain);
 
   BlendFileReadReport bf_reports{};
   bf_reports.reports = reports;
-  BLO_read_do_version_after_setup(bmain, lapp_context, &bf_reports);
+  BLO_read_do_version_after_setup(bmain, &lapp_context, bf_reports);
 
-  BLO_readfile_id_runtime_data_free_all(*bmain);
+  BLO_readfile_id_runtime_data_free_all(bmain);
 }
 
 /** \} */
@@ -1678,7 +1680,7 @@ void BKE_blendfile_append(BlendfileLinkAppendContext *lapp_context, ReportList *
 
 static int foreach_libblock_link_finalize_cb(LibraryIDLinkCallbackData *cb_data)
 {
-  if (!foreach_libblock_link_append_common_processing(cb_data, foreach_libblock_link_finalize_cb))
+  if (!foreach_libblock_link_append_common_processing(*cb_data, foreach_libblock_link_finalize_cb))
   {
     return IDWALK_RET_NOP;
   }
@@ -1703,8 +1705,8 @@ static int foreach_libblock_link_finalize_cb(LibraryIDLinkCallbackData *cb_data)
    * ignored/skipped here, since all data are kept linked anyway, they are not useful currently.
    */
   if (item == nullptr) {
-    item = BKE_blendfile_link_append_context_item_add(
-        data->lapp_context, BKE_id_name(*id), id->id_type(), nullptr);
+    item = &BKE_blendfile_link_append_context_item_add(
+        *data->lapp_context, BKE_id_name(*id), id->id_type(), nullptr);
     item->new_id = id;
     item->source_library = id->lib;
     /* Since there is no item for that ID yet, the user did not select it explicitly, it was
@@ -1717,25 +1719,25 @@ static int foreach_libblock_link_finalize_cb(LibraryIDLinkCallbackData *cb_data)
   return IDWALK_RET_NOP;
 }
 
-void BKE_blendfile_link_append_instantiate_loose(BlendfileLinkAppendContext *lapp_context,
+void BKE_blendfile_link_append_instantiate_loose(BlendfileLinkAppendContext &lapp_context,
                                                  ReportList *reports)
 {
-  BLI_assert(ELEM(lapp_context->process_stage,
+  BLI_assert(ELEM(lapp_context.process_stage,
                   BlendfileLinkAppendContext::ProcessStage::Linking,
                   BlendfileLinkAppendContext::ProcessStage::Appending));
-  lapp_context->process_stage = BlendfileLinkAppendContext::ProcessStage::Instantiating;
+  lapp_context.process_stage = BlendfileLinkAppendContext::ProcessStage::Instantiating;
 
-  if (!lapp_context->params->context.scene) {
+  if (!lapp_context.params->context.scene) {
     return;
   }
-  if (lapp_context->params->flag & FILE_LINK) {
-    new_id_to_item_mapping_create(*lapp_context);
+  if (lapp_context.params->flag & FILE_LINK) {
+    new_id_to_item_mapping_create(lapp_context);
     /* Add items for all not yet known IDs (i.e. implicitly linked indirect dependencies) to the
      * list.
      * NOTE: Since items are appended to the list, this list will grow and these IDs will be
      * processed later, leading to a flatten recursive processing of all the linked dependencies.
      */
-    for (BlendfileLinkAppendContextItem &item : lapp_context->items) {
+    for (BlendfileLinkAppendContextItem &item : lapp_context.items) {
       ID *id = item.new_id;
       if (id == nullptr) {
         continue;
@@ -1743,27 +1745,24 @@ void BKE_blendfile_link_append_instantiate_loose(BlendfileLinkAppendContext *lap
       BLI_assert(item.userdata == nullptr);
 
       BlendfileLinkAppendContextCallBack cb_data{};
-      cb_data.lapp_context = lapp_context;
+      cb_data.lapp_context = &lapp_context;
       cb_data.item = &item;
       cb_data.reports = reports;
-      BKE_library_foreach_ID_link(lapp_context->params->bmain,
-                                  id,
-                                  foreach_libblock_link_finalize_cb,
-                                  &cb_data,
-                                  IDWALK_NOP);
+      BKE_library_foreach_ID_link(
+          lapp_context.params->bmain, id, foreach_libblock_link_finalize_cb, &cb_data, IDWALK_NOP);
     }
   }
 
   LooseDataInstantiateContext instantiate_context{};
-  instantiate_context.lapp_context = lapp_context;
-  instantiate_context.target_collection = lapp_context->target_collection;
-  loose_data_instantiate(&instantiate_context);
+  instantiate_context.lapp_context = &lapp_context;
+  instantiate_context.target_collection = lapp_context.target_collection;
+  loose_data_instantiate(instantiate_context);
 }
 
-void BKE_blendfile_link_append_instantiate_loose_from_bmain(Main *bmain,
+void BKE_blendfile_link_append_instantiate_loose_from_bmain(Main &bmain,
                                                             Scene *scene,
-                                                            ViewLayer *view_layer,
-                                                            Collection *target_collection,
+                                                            ViewLayer &view_layer,
+                                                            Collection &target_collection,
                                                             ReportList *reports)
 {
   if (!scene) {
@@ -1774,56 +1773,56 @@ void BKE_blendfile_link_append_instantiate_loose_from_bmain(Main *bmain,
    * so the standard loose-data instantiation functions can be reused directly.
    */
   LibraryLink_Params lapp_params{};
-  lapp_params.bmain = bmain;
+  lapp_params.bmain = &bmain;
   lapp_params.flag = FILE_LINK;
   lapp_params.id_tag_extra = 0;
   lapp_params.context.scene = scene;
-  lapp_params.context.view_layer = view_layer;
+  lapp_params.context.view_layer = &view_layer;
   lapp_params.context.v3d = nullptr;
 
   BlendfileLinkAppendContext lapp_context{};
   lapp_context.params = &lapp_params;
   lapp_context.process_stage = BlendfileLinkAppendContext::ProcessStage::Linking;
-  lapp_context.target_collection = target_collection;
+  lapp_context.target_collection = &target_collection;
 
-  for (ID &id : MainAllIDsIterator(*bmain)) {
+  for (ID &id : MainAllIDsIterator(bmain)) {
     if (id.tag & ID_TAG_PRE_EXISTING) {
       continue;
     }
 
-    BlendfileLinkAppendContextItem *item = BKE_blendfile_link_append_context_item_add(
-        &lapp_context, BKE_id_name(id), id.id_type(), nullptr);
+    BlendfileLinkAppendContextItem &item = BKE_blendfile_link_append_context_item_add(
+        lapp_context, BKE_id_name(id), id.id_type(), nullptr);
 
-    item->new_id = &id;
-    item->tag = 0;
-    item->action = LINK_APPEND_ACT_COPY_LOCAL;
+    item.new_id = &id;
+    item.tag = 0;
+    item.action = LINK_APPEND_ACT_COPY_LOCAL;
   }
 
-  BKE_blendfile_link_append_instantiate_loose(&lapp_context, reports);
+  BKE_blendfile_link_append_instantiate_loose(lapp_context, reports);
 
   BKE_main_id_tag_all(bmain, ID_TAG_DOIT, false);
 }
 
-void BKE_blendfile_link(BlendfileLinkAppendContext *lapp_context, ReportList *reports)
+void BKE_blendfile_link(BlendfileLinkAppendContext &lapp_context, ReportList *reports)
 {
-  BLI_assert(lapp_context->process_stage == BlendfileLinkAppendContext::ProcessStage::Init);
-  lapp_context->process_stage = BlendfileLinkAppendContext::ProcessStage::Linking;
+  BLI_assert(lapp_context.process_stage == BlendfileLinkAppendContext::ProcessStage::Init);
+  lapp_context.process_stage = BlendfileLinkAppendContext::ProcessStage::Linking;
 
-  if (lapp_context->items.empty()) {
+  if (lapp_context.items.empty()) {
     /* Nothing to be linked. */
     return;
   }
 
-  BLI_assert(!lapp_context->libraries.is_empty());
+  BLI_assert(!lapp_context.libraries.is_empty());
 
   Main *mainl;
   Library *lib;
 
-  for (const int lib_idx : lapp_context->libraries.index_range()) {
-    BlendfileLinkAppendContextLibrary &lib_context = lapp_context->libraries[lib_idx];
+  for (const int lib_idx : lapp_context.libraries.index_range()) {
+    BlendfileLinkAppendContextLibrary &lib_context = lapp_context.libraries[lib_idx];
     const char *libname = lib_context.path.c_str();
 
-    if (!link_append_context_library_blohandle_ensure(*lapp_context, lib_context, reports)) {
+    if (!link_append_context_library_blohandle_ensure(lapp_context, lib_context, reports)) {
       /* Unlikely since we just browsed it, but possible
        * Error reports will have been made by BLO_blendhandle_from_file() */
       continue;
@@ -1831,7 +1830,7 @@ void BKE_blendfile_link(BlendfileLinkAppendContext *lapp_context, ReportList *re
 
     /* here appending/linking starts */
 
-    mainl = BLO_library_link_begin(&lib_context.blo_handle, libname, lapp_context->params);
+    mainl = BLO_library_link_begin(&lib_context.blo_handle, libname, *lapp_context.params);
     lib = mainl->curlib;
     BLI_assert(lib != nullptr);
     /* In case lib was already existing but not found originally, see #99820. */
@@ -1849,7 +1848,7 @@ void BKE_blendfile_link(BlendfileLinkAppendContext *lapp_context, ReportList *re
 
     /* For each lib file, we try to link all items belonging to that lib,
      * and tag those successful to not try to load them again with the other libraries. */
-    for (BlendfileLinkAppendContextItem &item : lapp_context->items) {
+    for (BlendfileLinkAppendContextItem &item : lapp_context.items) {
       ID *new_id;
 
       if (!item.libraries[lib_idx]) {
@@ -1857,7 +1856,7 @@ void BKE_blendfile_link(BlendfileLinkAppendContext *lapp_context, ReportList *re
       }
 
       new_id = BLO_library_link_named_part(
-          mainl, &lib_context.blo_handle, item.idcode, item.name.c_str(), lapp_context->params);
+          *mainl, &lib_context.blo_handle, item.idcode, item.name.c_str(), lapp_context.params);
 
       if (new_id) {
         /* If the link is successful, clear item's libraries 'todo' flags.
@@ -1868,8 +1867,8 @@ void BKE_blendfile_link(BlendfileLinkAppendContext *lapp_context, ReportList *re
       }
     }
 
-    BLO_library_link_end(mainl, &lib_context.blo_handle, lapp_context->params, reports);
-    link_append_context_library_blohandle_release(*lapp_context, lib_context);
+    BLO_library_link_end(*mainl, &lib_context.blo_handle, *lapp_context.params, reports);
+    link_append_context_library_blohandle_release(lapp_context, lib_context);
   }
 
   /* In linking case finalizing process (ensuring all data is valid, instantiating loose
@@ -1877,28 +1876,28 @@ void BKE_blendfile_link(BlendfileLinkAppendContext *lapp_context, ReportList *re
    *
    * In append case, the finalizing process is much more complex and requires and additional call
    * to #BKE_blendfile_append for caller code. */
-  if (lapp_context->params->flag & FILE_LINK) {
+  if (lapp_context.params->flag & FILE_LINK) {
     BlendFileReadReport bf_reports{};
     bf_reports.reports = reports;
-    BLO_read_do_version_after_setup(lapp_context->params->bmain, lapp_context, &bf_reports);
+    BLO_read_do_version_after_setup(*lapp_context.params->bmain, &lapp_context, bf_reports);
 
-    BLO_readfile_id_runtime_data_free_all(*lapp_context->params->bmain);
+    BLO_readfile_id_runtime_data_free_all(*lapp_context.params->bmain);
   }
 }
 
-void BKE_blendfile_override(BlendfileLinkAppendContext *lapp_context,
+void BKE_blendfile_override(BlendfileLinkAppendContext &lapp_context,
                             const eBKELibLinkOverride flags,
-                            ReportList * /*reports*/)
+                            const ReportList * /*reports*/)
 {
-  if (lapp_context->items.empty()) {
+  if (lapp_context.items.empty()) {
     /* Nothing to override. */
     return;
   }
 
-  Main *bmain = lapp_context->params->bmain;
+  Main *bmain = lapp_context.params->bmain;
 
   /* Liboverride only makes sense if data was linked, not appended. */
-  BLI_assert((lapp_context->params->flag & FILE_LINK) != 0);
+  BLI_assert((lapp_context.params->flag & FILE_LINK) != 0);
 
   const bool set_runtime = (flags & BKE_LIBLINK_OVERRIDE_CREATE_RUNTIME) != 0;
   const bool do_use_existing_liboverrides = (flags &
@@ -1928,7 +1927,7 @@ void BKE_blendfile_override(BlendfileLinkAppendContext *lapp_context,
     FOREACH_MAIN_ID_END;
   }
 
-  for (BlendfileLinkAppendContextItem &item : lapp_context->items) {
+  for (BlendfileLinkAppendContextItem &item : lapp_context.items) {
     ID *id = item.new_id;
     if (id == nullptr) {
       continue;
@@ -1939,7 +1938,7 @@ void BKE_blendfile_override(BlendfileLinkAppendContext *lapp_context,
       item.liboverride_id = linked_ids_to_local_liboverrides.lookup_default(id, nullptr);
     }
     if (item.liboverride_id == nullptr) {
-      item.liboverride_id = BKE_lib_override_library_create_from_id(bmain, id, false);
+      item.liboverride_id = &BKE_lib_override_library_create_from_id(bmain, id, false);
       if (set_runtime) {
         item.liboverride_id->tag |= ID_TAG_RUNTIME;
         if ((id->tag & ID_TAG_PRE_EXISTING) == 0) {
@@ -2008,7 +2007,7 @@ static void blendfile_library_relocate_id_remap_prepare(id::IDRemapper &remapper
 static void blendfile_library_relocate_id_remap_finalize(Main *bmain,
                                                          Map<ID *, ID *> &old_owner_id_to_shapekey,
                                                          ID *old_id,
-                                                         ID *new_id,
+                                                         ID &new_id,
                                                          ReportList *reports,
                                                          const bool do_reload)
 {
@@ -2027,24 +2026,24 @@ static void blendfile_library_relocate_id_remap_finalize(Main *bmain,
 
   if (old_id->flag & ID_FLAG_FAKEUSER) {
     id_fake_user_clear(old_id);
-    id_fake_user_set(new_id);
+    id_fake_user_set(&new_id);
   }
 
   CLOG_DEBUG(&LOG,
              "After remap of %s, old_id users: %d, new_id users: %d",
              old_id->name,
              old_id->us,
-             new_id->us);
+             new_id.us);
 
   /* In some cases, new_id might become direct link, remove parent of library in this case. */
-  if (new_id->lib->runtime->parent && (new_id->tag & ID_TAG_INDIRECT) == 0) {
+  if (new_id.lib->runtime->parent && (new_id.tag & ID_TAG_INDIRECT) == 0) {
     if (do_reload) {
       BLI_assert_unreachable(); /* Should not happen in 'pure' reload case... */
     }
-    new_id->lib->runtime->parent = nullptr;
+    new_id.lib->runtime->parent = nullptr;
   }
 
-  if (old_id->us > 0 && old_id->lib == new_id->lib) {
+  if (old_id->us > 0 && old_id->lib == new_id.lib) {
     /* Note that this *should* not happen - but better be safe than sorry in this area,
      * at least until we are 100% sure this cannot ever happen.
      * Also, we can safely assume names were unique so far,
@@ -2074,14 +2073,14 @@ static void blendfile_library_relocate_id_remap_finalize(Main *bmain,
       BLI_strncpy(&old_id->name[len], "~000", 7);
     }
 
-    id_sort_by_name(which_libbase(bmain, old_id->id_type()), old_id, nullptr);
+    id_sort_by_name(*which_libbase(bmain, old_id->id_type()), old_id, nullptr);
 
     BKE_reportf(
         reports,
         RPT_WARNING,
         "Lib Reload: Replacing all references to old data-block '%s' by reloaded one failed, "
         "old one (%d remaining users) had to be kept and was renamed to '%s'",
-        new_id->name,
+        new_id.name,
         old_id->us,
         old_id->name);
   }
@@ -2128,7 +2127,7 @@ static void blendfile_library_relocate_id_remap(BlendfileLinkAppendContext &lapp
       continue;
     }
     blendfile_library_relocate_id_remap_finalize(
-        bmain, old_owner_id_to_shapekey, old_id, new_id, reports, do_reload);
+        bmain, old_owner_id_to_shapekey, old_id, *new_id, reports, do_reload);
   }
 }
 
@@ -2176,7 +2175,7 @@ static void blendfile_relocate_postprocess_cleanup(BlendfileLinkAppendContext &l
         lapp_context.params->context.scene = new_scene;
         if (lapp_context.params->context.view_layer != nullptr) {
           ViewLayer *new_view_layer = BKE_view_layer_find(
-              new_scene, lapp_context.params->context.view_layer->name);
+              *new_scene, lapp_context.params->context.view_layer->name);
           lapp_context.params->context.view_layer = static_cast<ViewLayer *>(
               (new_view_layer != nullptr) ? new_view_layer : new_scene->view_layers.first());
         }
@@ -2194,13 +2193,13 @@ static void blendfile_relocate_postprocess_cleanup(BlendfileLinkAppendContext &l
         }
       }
     }
-    BKE_id_multi_delete(&bmain, ids_to_delete);
+    BKE_id_multi_delete(bmain, ids_to_delete);
     ids_to_delete.clear();
   }
 
   /* Get rid of no more used libraries... */
-  ListBaseT<ID> *libraries = which_libbase(&bmain, ID_LI);
-  for (ID &id_iter : *libraries) {
+  ListBaseT<ID> &libraries = *which_libbase(&bmain, ID_LI);
+  for (ID &id_iter : libraries) {
     ids_to_delete.add(&id_iter);
   }
   FOREACH_MAIN_ID_BEGIN (&bmain, id_iter) {
@@ -2214,7 +2213,7 @@ static void blendfile_relocate_postprocess_cleanup(BlendfileLinkAppendContext &l
     }
   }
   FOREACH_MAIN_ID_END;
-  BKE_id_multi_delete(&bmain, ids_to_delete);
+  BKE_id_multi_delete(bmain, ids_to_delete);
 }
 
 /** Update and resync as needed liboverrides. */
@@ -2247,30 +2246,30 @@ static void blendfile_relocate_postprocess_liboverrides(
   if (liboverride::is_auto_resync_enabled() && lapp_context.params->context.scene != nullptr) {
     BlendFileReadReport report{};
     report.reports = reports;
-    BKE_lib_override_library_main_resync(&bmain,
+    BKE_lib_override_library_main_resync(bmain,
                                          &new_to_old_libraries_map,
                                          lapp_context.params->context.scene,
                                          lapp_context.params->context.view_layer,
-                                         &report);
+                                         report);
     /* We need to rebuild some of the deleted override rules (for UI feedback purpose). */
     BKE_lib_override_library_main_operations_create(&bmain, true, nullptr);
   }
 }
 
-void BKE_blendfile_library_relocate(BlendfileLinkAppendContext *lapp_context,
+void BKE_blendfile_library_relocate(BlendfileLinkAppendContext &lapp_context,
                                     ReportList *reports,
-                                    Library *library,
+                                    const Library *library,
                                     const bool do_reload)
 {
-  Main *bmain = lapp_context->params->bmain;
+  Main &bmain = *lapp_context.params->bmain;
 
   /* All override rules need to be up to date, since there will be no do_version here, otherwise
    * older, now-invalid rules might be applied and likely fail, or some changes might be missing,
    * etc. See #93353. */
-  BKE_lib_override_library_main_operations_create(bmain, true, nullptr);
+  BKE_lib_override_library_main_operations_create(&bmain, true, nullptr);
 
   /* Remove all IDs to be reloaded from Main. */
-  MainListsArray lbarray = BKE_main_lists_get(*bmain);
+  MainListsArray lbarray = BKE_main_lists_get(bmain);
   int lba_idx = lbarray.size();
   while (lba_idx--) {
     ID *id = lbarray[lba_idx]->first();
@@ -2293,11 +2292,11 @@ void BKE_blendfile_library_relocate(BlendfileLinkAppendContext *lapp_context,
         /* Usual special code for ShapeKeys snowflakes... */
         Key *old_key = BKE_key_from_id(id);
         if (old_key != nullptr) {
-          BLI_remlink(which_libbase(bmain, old_key->id.id_type()), &old_key->id);
+          BLI_remlink(which_libbase(&bmain, old_key->id.id_type()), &old_key->id);
           BKE_libblock_owner_bmain_set(old_key->id, nullptr);
         }
 
-        item = BKE_blendfile_link_append_context_item_add(
+        item = &BKE_blendfile_link_append_context_item_add(
             lapp_context, BKE_id_name(*id), idcode, id);
         item->libraries.fill(true);
 
@@ -2306,7 +2305,7 @@ void BKE_blendfile_library_relocate(BlendfileLinkAppendContext *lapp_context,
     }
   }
 
-  if (lapp_context->items.empty()) {
+  if (lapp_context.items.empty()) {
     /* Early out in case there is nothing to do. */
     return;
   }
@@ -2329,18 +2328,18 @@ void BKE_blendfile_library_relocate(BlendfileLinkAppendContext *lapp_context,
   /* We add back old id to bmain.
    * We need to do this in a first, separated loop, otherwise some of those may not be handled by
    * ID remapping, which means they would still reference old data to be deleted... */
-  for (BlendfileLinkAppendContextItem &item : lapp_context->items) {
+  for (BlendfileLinkAppendContextItem &item : lapp_context.items) {
     ID *old_id = static_cast<ID *>(item.userdata);
 
     BLI_assert(old_id);
-    BLI_addtail(which_libbase(bmain, old_id->id_type()), old_id);
-    BKE_libblock_owner_bmain_set(*old_id, bmain);
+    BLI_addtail(which_libbase(&bmain, old_id->id_type()), old_id);
+    BKE_libblock_owner_bmain_set(*old_id, &bmain);
 
     /* Usual special code for ShapeKeys snowflakes... */
     Key *old_key = BKE_key_from_id(old_id);
     if (old_key != nullptr) {
-      BLI_addtail(which_libbase(bmain, old_key->id.id_type()), &old_key->id);
-      BKE_libblock_owner_bmain_set(old_key->id, bmain);
+      BLI_addtail(which_libbase(&bmain, old_key->id.id_type()), &old_key->id);
+      BKE_libblock_owner_bmain_set(old_key->id, &bmain);
     }
   }
 
@@ -2351,37 +2350,37 @@ void BKE_blendfile_library_relocate(BlendfileLinkAppendContext *lapp_context,
 
   /* Since our (old) reloaded IDs were removed from main, the user count done for them in linking
    * code is wrong, we need to redo it here after adding them back to main. */
-  BKE_main_id_refcount_recompute(bmain, false);
+  BKE_main_id_refcount_recompute(&bmain, false);
 
   /* Mapping from old to new libraries, needed to allow liboverride resync to map properly old and
    * new data. */
   Map<Library *, Library *> new_to_old_libraries_map;
 
-  for (BlendfileLinkAppendContextItem &item : lapp_context->items) {
-    ID *old_id = static_cast<ID *>(item.userdata);
-    ID *new_id = item.new_id;
+  for (BlendfileLinkAppendContextItem &item : lapp_context.items) {
+    const ID *old_id = static_cast<ID *>(item.userdata);
+    const ID *new_id = item.new_id;
     if (new_id) {
       new_to_old_libraries_map.add(new_id->lib, old_id->lib);
     }
   }
 
-  BKE_layer_collection_resync_forbid(*bmain);
+  BKE_layer_collection_resync_forbid(bmain);
 
   /* Note that in reload case, we also want to replace indirect usages. */
   const int remap_flags = ID_REMAP_SKIP_NEVER_NULL_USAGE |
                           (do_reload ? 0 : ID_REMAP_SKIP_INDIRECT_USAGE);
-  blendfile_library_relocate_id_remap(*lapp_context, reports, do_reload, remap_flags);
+  blendfile_library_relocate_id_remap(lapp_context, reports, do_reload, remap_flags);
 
-  BKE_layer_collection_resync_allow(*bmain);
+  BKE_layer_collection_resync_allow(bmain);
   BKE_main_collection_sync_remap(bmain);
 
   BKE_main_unlock(bmain);
 
   /* Delete all no more used old IDs. */
-  blendfile_relocate_postprocess_cleanup(*lapp_context);
+  blendfile_relocate_postprocess_cleanup(lapp_context);
 
   /* Update and resync liboverrides of reloaded linked data-blocks. */
-  blendfile_relocate_postprocess_liboverrides(*lapp_context, new_to_old_libraries_map, reports);
+  blendfile_relocate_postprocess_liboverrides(lapp_context, new_to_old_libraries_map, reports);
 
   BKE_main_collection_sync(bmain);
 }
@@ -2395,7 +2394,7 @@ void BKE_blendfile_id_relocate(BlendfileLinkAppendContext &lapp_context, ReportL
   /* Only support relocating one ID at a time currently. */
   BLI_assert(lapp_context.items.size() == 1);
 
-  Main *bmain = lapp_context.params->bmain;
+  Main &bmain = *lapp_context.params->bmain;
 
   /* Relocate only works on linked data currently. */
   BLI_assert((lapp_context.params->flag & FILE_LINK) != 0);
@@ -2408,7 +2407,7 @@ void BKE_blendfile_id_relocate(BlendfileLinkAppendContext &lapp_context, ReportL
   /* XXX We'd need re-entrant locking on Main for this to work... */
   // BKE_main_lock(bmain);
 
-  BKE_blendfile_link(&lapp_context, reports);
+  BKE_blendfile_link(lapp_context, reports);
 
   // BKE_main_unlock(bmain);
 
@@ -2422,10 +2421,10 @@ void BKE_blendfile_id_relocate(BlendfileLinkAppendContext &lapp_context, ReportL
    * `userdata`. */
   BlendfileLinkAppendContextItem &root_item = lapp_context.items.front();
   BLI_assert(root_item.userdata);
-  ID *old_id = static_cast<ID *>(root_item.userdata);
-  ID *new_id = root_item.new_id;
-  new_to_old_libraries_map.add(new_id->lib, old_id->lib);
-  BLI_assert(old_id->id_type() == GS(new_id->name));
+  ID &old_id = *static_cast<ID *>(root_item.userdata);
+  ID &new_id = *root_item.new_id;
+  new_to_old_libraries_map.add(new_id.lib, old_id.lib);
+  BLI_assert(old_id.id_type() == GS(new_id.name));
 #ifndef NDEBUG
   for (BlendfileLinkAppendContextItem &item : lapp_context.items) {
     BLI_assert(&item == &root_item || item.userdata == nullptr);
@@ -2433,13 +2432,13 @@ void BKE_blendfile_id_relocate(BlendfileLinkAppendContext &lapp_context, ReportL
 #endif
 
   BKE_main_lock(bmain);
-  BKE_layer_collection_resync_forbid(*bmain);
+  BKE_layer_collection_resync_forbid(bmain);
 
   /* Do not affect indirect usages. */
   const int remap_flags = ID_REMAP_SKIP_NEVER_NULL_USAGE | ID_REMAP_SKIP_INDIRECT_USAGE;
   blendfile_library_relocate_id_remap(lapp_context, reports, false, remap_flags);
 
-  BKE_layer_collection_resync_allow(*bmain);
+  BKE_layer_collection_resync_allow(bmain);
   BKE_main_collection_sync_remap(bmain);
   BKE_main_unlock(bmain);
 

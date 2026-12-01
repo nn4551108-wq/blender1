@@ -149,14 +149,14 @@ class BilateralBlurOperation : public NodeOperation {
     });
   }
 
-  int get_blur_radius()
+  int get_blur_radius() const
   {
     const float pixel_size = math::average(this->get_input("Image").domain().pixel_size);
     const int size = this->get_input("Size").get_single_value_default<int>();
     return math::max(0, int(size * pixel_size));
   }
 
-  float get_threshold()
+  float get_threshold() const
   {
     return math::max(0.0f, this->get_input("Threshold").get_single_value_default<float>());
   }
@@ -171,7 +171,7 @@ static void node_register()
 {
   static bke::bNodeType ntype;
 
-  cmp_node_type_base(&ntype, "CompositorNodeBilateralblur"_ustr, CMP_NODE_BILATERALBLUR);
+  cmp_node_type_base(ntype, "CompositorNodeBilateralblur"_ustr, CMP_NODE_BILATERALBLUR);
   ntype.ui_name = "Bilateral Blur";
   ntype.ui_description = "Adaptively blur image, while retaining sharp edges";
   ntype.enum_name_legacy = "BILATERALBLUR";

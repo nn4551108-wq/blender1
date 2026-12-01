@@ -31,31 +31,30 @@ static CLG_LogRef LOG = {"anim"};
 /* ******************************************************************** */
 /* Curve Paths - for curve deforms and/or curve following */
 
-static int get_bevlist_seg_array_size(const BevList *bl)
+static int get_bevlist_seg_array_size(const BevList &bl)
 {
-  if (bl->poly >= 0) {
+  if (bl.poly >= 0) {
     /* Cyclic curve. */
-    return bl->nr;
+    return bl.nr;
   }
 
-  return bl->nr - 1;
+  return bl.nr - 1;
 }
 
-int BKE_anim_path_get_array_size(const CurveCache *curve_cache)
+int BKE_anim_path_get_array_size(const CurveCache &curve_cache)
 {
-  BLI_assert(curve_cache != nullptr);
 
-  BevList *bl = curve_cache->bev.first();
+  BevList *bl = curve_cache.bev.first();
 
   BLI_assert(bl != nullptr && bl->nr > 1);
 
-  return get_bevlist_seg_array_size(bl);
+  return get_bevlist_seg_array_size(*bl);
 }
 
-float BKE_anim_path_get_length(const CurveCache *curve_cache)
+float BKE_anim_path_get_length(const CurveCache &curve_cache)
 {
   const int seg_size = BKE_anim_path_get_array_size(curve_cache);
-  return curve_cache->anim_path_accum_length[seg_size - 1];
+  return curve_cache.anim_path_accum_length[seg_size - 1];
 }
 
 void BKE_anim_path_calc_data(Object *ob)
@@ -72,7 +71,7 @@ void BKE_anim_path_calc_data(Object *ob)
   MEM_SAFE_DELETE(ob->runtime->curve_cache->anim_path_accum_length);
 
   /* We only use the first curve. */
-  BevList *bl = ob->runtime->curve_cache->bev.first();
+  const BevList *bl = ob->runtime->curve_cache->bev.first();
   /* There are no points. */
   if (bl == nullptr) {
     return;
@@ -86,11 +85,11 @@ void BKE_anim_path_calc_data(Object *ob)
    * however a single point may be present here when all points are co-located.
    * In this case either calculate a single length (for a cyclic) curve or nothing.
    * While not useful, it's harmless too. */
-  const int seg_size = get_bevlist_seg_array_size(bl);
+  const int seg_size = get_bevlist_seg_array_size(*bl);
   float *len_data = MEM_new_array_uninitialized<float>(size_t(seg_size), "calcpathdist");
   ob->runtime->curve_cache->anim_path_accum_length = len_data;
 
-  BevPoint *bp_arr = bl->bevpoints;
+  const BevPoint *bp_arr = bl->bevpoints;
   float prev_len = 0.0f;
   for (int i = 0; i < bl->nr - 1; i++) {
     prev_len += len_v3v3(bp_arr[i].vec, bp_arr[i + 1].vec);
@@ -104,7 +103,7 @@ void BKE_anim_path_calc_data(Object *ob)
 }
 
 static void get_curve_points_from_idx(const int idx,
-                                      const BevList *bl,
+                                      const BevList &bl,
                                       const bool is_cyclic,
                                       BevPoint const **r_p0,
                                       BevPoint const **r_p1,
@@ -112,16 +111,16 @@ static void get_curve_points_from_idx(const int idx,
                                       BevPoint const **r_p3)
 {
   BLI_assert(idx >= 0);
-  BLI_assert(idx < bl->nr - 1 || (is_cyclic && idx < bl->nr));
-  BLI_assert(bl->nr > 1);
+  BLI_assert(idx < bl.nr - 1 || (is_cyclic && idx < bl.nr));
+  BLI_assert(bl.nr > 1);
 
-  const BevPoint *bp_arr = bl->bevpoints;
+  const BevPoint *bp_arr = bl.bevpoints;
 
   /* First segment. */
   if (idx == 0) {
     *r_p1 = &bp_arr[0];
     if (is_cyclic) {
-      *r_p0 = &bp_arr[bl->nr - 1];
+      *r_p0 = &bp_arr[bl.nr - 1];
     }
     else {
       *r_p0 = *r_p1;
@@ -129,7 +128,7 @@ static void get_curve_points_from_idx(const int idx,
 
     *r_p2 = &bp_arr[1];
 
-    if (bl->nr > 2) {
+    if (bl.nr > 2) {
       *r_p3 = &bp_arr[2];
     }
     else {
@@ -139,7 +138,7 @@ static void get_curve_points_from_idx(const int idx,
   }
 
   /* Last segment (or next to last in a cyclic curve). */
-  if (idx == bl->nr - 2) {
+  if (idx == bl.nr - 2) {
     /* The case when the bl->nr == 2 falls in to the "first segment" check above.
      * So here we can assume that bl->nr > 2.
      */
@@ -156,7 +155,7 @@ static void get_curve_points_from_idx(const int idx,
     return;
   }
 
-  if (idx == bl->nr - 1) {
+  if (idx == bl.nr - 1) {
     /* Last segment in a cyclic curve. This should only trigger if the curve is cyclic
      * as it gets an extra segment between the end and the start point. */
     *r_p0 = &bp_arr[idx - 1];
@@ -179,8 +178,8 @@ static void get_curve_points_from_idx(const int idx,
 static bool binary_search_anim_path(const float *accum_len_arr,
                                     const int seg_size,
                                     const float goal_len,
-                                    int *r_idx,
-                                    float *r_frac)
+                                    int &r_idx,
+                                    float &r_frac)
 {
   float left_len, right_len;
   int cur_idx = 0, cur_base = 0;
@@ -189,8 +188,8 @@ static bool binary_search_anim_path(const float *accum_len_arr,
   /* Special case, for a single segment accessing the `right_len`
    * would be an invalid index, see: #132976. */
   if (seg_size == 1) [[unlikely]] {
-    *r_idx = 0;
-    *r_frac = goal_len / accum_len_arr[0];
+    r_idx = 0;
+    r_frac = goal_len / accum_len_arr[0];
     return true;
   }
 
@@ -201,14 +200,14 @@ static bool binary_search_anim_path(const float *accum_len_arr,
     right_len = accum_len_arr[cur_idx + 1];
 
     if (left_len <= goal_len && right_len > goal_len) {
-      *r_idx = cur_idx + 1;
-      *r_frac = (goal_len - left_len) / (right_len - left_len);
+      r_idx = cur_idx + 1;
+      r_frac = (goal_len - left_len) / (right_len - left_len);
       return true;
     }
     if (cur_idx == 0) {
       /* We ended up at the first segment. The point must be in here. */
-      *r_idx = 0;
-      *r_frac = goal_len / accum_len_arr[0];
+      r_idx = 0;
+      r_frac = goal_len / accum_len_arr[0];
       return true;
     }
 
@@ -250,7 +249,7 @@ bool BKE_where_on_path(const Object *ob,
     return false;
   }
   /* We only use the first curve. */
-  BevList *bl = ob->runtime->curve_cache->bev.first();
+  const BevList *bl = ob->runtime->curve_cache->bev.first();
   if (bl == nullptr || !bl->nr) {
     CLOG_WARN(&LOG, "No bev list data!");
     return false;
@@ -277,7 +276,7 @@ bool BKE_where_on_path(const Object *ob,
   const BevPoint *p0, *p1, *p2, *p3;
 
   float frac;
-  const int seg_size = get_bevlist_seg_array_size(bl);
+  const int seg_size = get_bevlist_seg_array_size(*bl);
   const float *accum_len_arr = ob->runtime->curve_cache->anim_path_accum_length;
   const float goal_len = ctime * accum_len_arr[seg_size - 1];
 
@@ -285,7 +284,7 @@ bool BKE_where_on_path(const Object *ob,
   if (ctime <= 0.0f || ctime >= 1.0f) {
     const float clamp_time = clamp_f(ctime, 0.0f, 1.0f);
     const int idx = clamp_time * (seg_size - 1);
-    get_curve_points_from_idx(idx, bl, is_cyclic, &p0, &p1, &p2, &p3);
+    get_curve_points_from_idx(idx, *bl, is_cyclic, &p0, &p1, &p2, &p3);
 
     if (idx == 0) {
       frac = goal_len / accum_len_arr[0];
@@ -297,12 +296,12 @@ bool BKE_where_on_path(const Object *ob,
   else {
     /* Do binary search to get the correct segment. */
     int idx;
-    const bool found_idx = binary_search_anim_path(accum_len_arr, seg_size, goal_len, &idx, &frac);
+    const bool found_idx = binary_search_anim_path(accum_len_arr, seg_size, goal_len, idx, frac);
 
     if (!found_idx) [[unlikely]] {
       return false;
     }
-    get_curve_points_from_idx(idx, bl, is_cyclic, &p0, &p1, &p2, &p3);
+    get_curve_points_from_idx(idx, *bl, is_cyclic, &p0, &p1, &p2, &p3);
   }
 
   /* NOTE: commented out for follow constraint
@@ -325,14 +324,14 @@ bool BKE_where_on_path(const Object *ob,
   }
   //}
 
-  const ListBaseT<Nurb> *nurbs = BKE_curve_editNurbs_get(cu);
+  const ListBaseT<Nurb> *nurbs = BKE_curve_editNurbs_get(*cu);
   if (!nurbs) {
     nurbs = &cu->nurb;
   }
-  const Nurb *nu = nurbs->first();
+  const Nurb &nu = *nurbs->first();
 
   /* Make sure that first and last frame are included in the vectors here. */
-  if (ELEM(nu->type, CU_POLY, CU_BEZIER, CU_NURBS)) {
+  if (ELEM(nu.type, CU_POLY, CU_BEZIER, CU_NURBS)) {
     key_curve_position_weights(frac, w, KEY_LINEAR);
   }
   else if (p2 == p3) {

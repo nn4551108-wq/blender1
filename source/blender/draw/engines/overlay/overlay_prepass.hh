@@ -50,7 +50,7 @@ class ImagePrepass : Overlay {
       return;
     }
 
-    GPU_framebuffer_bind(framebuffer);
+    GPU_framebuffer_bind(*framebuffer);
     manager.submit(ps_, view);
   }
 };
@@ -142,20 +142,20 @@ class Prepass : Overlay {
       return;
     }
 
-    Object *ob = ob_ref.object;
+    Object &ob = *ob_ref.object;
 
     ResourceHandleRange handle = {};
 
-    for (ParticleSystem &psys : ob->particlesystem) {
-      if (!DRW_object_is_visible_psys_in_active_context(ob, &psys)) {
+    for (ParticleSystem &psys : ob.particlesystem) {
+      if (!DRW_object_is_visible_psys_in_active_context(&ob, &psys)) {
         continue;
       }
 
-      const ParticleSettings *part = psys.part;
-      const int draw_as = (part->draw_as == PART_DRAW_REND) ? part->ren_as : part->draw_as;
+      const ParticleSettings &part = *psys.part;
+      const int draw_as = (part.draw_as == PART_DRAW_REND) ? part.ren_as : part.draw_as;
       switch (draw_as) {
         case PART_DRAW_PATH:
-          if ((state.is_wireframe_mode == false) && (part->draw_as == PART_DRAW_REND)) {
+          if ((state.is_wireframe_mode == false) && (part.draw_as == PART_DRAW_REND)) {
             /* Case where the render engine should have rendered it, but we need to draw it for
              * selection purpose. */
             if (!handle.is_valid()) {
@@ -163,10 +163,10 @@ class Prepass : Overlay {
             }
 
             select::ID select_id = use_material_slot_selection_ ?
-                                       res.select_id(ob_ref, part->omat << 16) :
+                                       res.select_id(ob_ref, part.omat << 16) :
                                        res.select_id(ob_ref);
 
-            Batch *geom = DRW_cache_particles_get_hair(ob, &psys, nullptr);
+            Batch *geom = DRW_cache_particles_get_hair(ob, psys, nullptr);
             hair_ps_->draw(geom, handle, select_id.get());
             break;
           }
@@ -182,7 +182,7 @@ class Prepass : Overlay {
   {
     ResourceHandleRange handle = manager.unique_handle_for_sculpt(ob_ref);
 
-    for (SculptBatch &batch : sculpt_batches_get(ob_ref.object, SCULPT_BATCH_DEFAULT)) {
+    for (SculptBatch &batch : sculpt_batches_get(*ob_ref.object, SCULPT_BATCH_DEFAULT)) {
       select::ID select_id = use_material_slot_selection_ ?
                                  res.select_id(ob_ref, (batch.material_slot + 1) << 16) :
                                  res.select_id(ob_ref);
@@ -212,7 +212,7 @@ class Prepass : Overlay {
 
     particle_sync(manager, ob_ref, res, state);
 
-    const bool use_sculpt_pbvh = BKE_sculptsession_use_pbvh_draw(ob_ref.object, state.rv3d) &&
+    const bool use_sculpt_pbvh = BKE_sculptsession_use_pbvh_draw(*ob_ref.object, state.rv3d) &&
                                  !state.is_image_render;
 
     if (use_sculpt_pbvh) {
@@ -233,16 +233,16 @@ class Prepass : Overlay {
           /* TODO(fclem): Improve the API. */
           const int materials_len = BKE_object_material_used_with_fallback_eval(*ob_ref.object);
           Array<GPUMaterial *> materials(materials_len, nullptr);
-          geom_list = DRW_cache_mesh_surface_shaded_get(ob_ref.object, materials);
+          geom_list = DRW_cache_mesh_surface_shaded_get(*ob_ref.object, materials);
         }
         else {
-          geom_single = DRW_cache_mesh_surface_get(ob_ref.object);
+          geom_single = DRW_cache_mesh_surface_get(*ob_ref.object);
 
           if (res.is_selection() && !use_material_slot_selection_ &&
               FlatObjectRef::flat_axis_index_get(ob_ref) != -1)
           {
             /* Avoid losing flat objects when in ortho views (see #56549) */
-            mesh_flat_ps_->draw(DRW_cache_mesh_all_edges_get(ob_ref.object),
+            mesh_flat_ps_->draw(DRW_cache_mesh_all_edges_get(*ob_ref.object),
                                 manager.unique_handle(ob_ref),
                                 res.select_id(ob_ref).get());
           }
@@ -255,7 +255,7 @@ class Prepass : Overlay {
           /* TODO(fclem): Would be nice to have even when not selecting to occlude overlays. */
           return;
         }
-        geom_single = DRW_cache_volume_selection_surface_get(ob_ref.object);
+        geom_single = DRW_cache_volume_selection_surface_get(*ob_ref.object);
         pass = mesh_ps_;
         /* TODO(fclem): Get rid of these check and enforce correct API on the batch cache. */
         if (geom_single == nullptr) {
@@ -263,7 +263,7 @@ class Prepass : Overlay {
         }
         break;
       case OB_POINTCLOUD:
-        pass = pointcloud_is_gsplat(ob_ref.object) ? gsplat_ps_ : pointcloud_ps_;
+        pass = pointcloud_is_gsplat(*ob_ref.object) ? gsplat_ps_ : pointcloud_ps_;
         geom_single = pointcloud_sub_pass_setup(*pass, ob_ref, res_handle);
         break;
       case OB_CURVES: {
@@ -282,8 +282,8 @@ class Prepass : Overlay {
         }
         GreasePencil::draw_grease_pencil(res,
                                          *grease_pencil_ps_,
-                                         state.scene,
-                                         ob_ref.object,
+                                         *state.scene,
+                                         *ob_ref.object,
                                          manager.unique_handle(ob_ref),
                                          res.select_id(ob_ref));
         return;
@@ -342,7 +342,7 @@ class Prepass : Overlay {
       return;
     }
     /* Should be fine to use the line buffer since the prepass only writes to the depth buffer. */
-    GPU_framebuffer_bind(framebuffer);
+    GPU_framebuffer_bind(*framebuffer);
     manager.submit_only(ps_, view);
   }
 };

@@ -184,12 +184,12 @@ static PyObject *bpy_rna_data_context_enter(BPy_DataContext *self)
     return nullptr;
   }
 
-  Main *bmain_temp = BKE_main_new();
-  STRNCPY(bmain_temp->filepath, self->filepath);
+  Main &bmain_temp = BKE_main_new();
+  STRNCPY(bmain_temp.filepath, self->filepath);
 
-  PointerRNA ptr = RNA_pointer_create_discrete(nullptr, RNA_BlendData, bmain_temp);
+  PointerRNA ptr = RNA_pointer_create_discrete(nullptr, RNA_BlendData, &bmain_temp);
 
-  self->data_rna = reinterpret_cast<BPy_StructRNA *>(pyrna_struct_CreatePyObject(&ptr));
+  self->data_rna = reinterpret_cast<BPy_StructRNA *>(pyrna_struct_CreatePyObject(ptr));
 
   BLI_assert(!PyObject_GC_IsTracked((PyObject *)self));
   PyObject_GC_Track(self);

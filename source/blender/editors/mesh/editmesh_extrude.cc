@@ -40,29 +40,29 @@ namespace blender {
 /** \name Extrude Internal Utilities
  * \{ */
 
-static void edbm_extrude_edge_exclude_mirror(Object *obedit,
+static void edbm_extrude_edge_exclude_mirror(Object &obedit,
                                              const char hflag,
-                                             BMOperator *op,
+                                             const BMOperator *op,
                                              BMOpSlot *slot_edges_exclude)
 {
-  BMesh *bm = BKE_editmesh_bmesh_ensure(obedit);
+  BMesh *bm = BKE_editmesh_bmesh_ensure(&obedit);
 
   /* If a mirror modifier with clipping is on, we need to adjust some
    * of the cases above to handle edges on the line of symmetry.
    */
-  for (ModifierData &md : obedit->modifiers) {
+  for (ModifierData &md : obedit.modifiers) {
     if ((md.type == eModifierType_Mirror) && (md.mode & eModifierMode_Realtime)) {
-      MirrorModifierData *mmd = reinterpret_cast<MirrorModifierData *>(&md);
+      const MirrorModifierData &mmd = reinterpret_cast<MirrorModifierData &>(md);
 
-      if (mmd->flag & MOD_MIR_CLIPPING) {
+      if (mmd.flag & MOD_MIR_CLIPPING) {
         BMIter iter;
         BMEdge *edge;
 
         float mtx[4][4];
-        if (mmd->mirror_ob) {
+        if (mmd.mirror_ob) {
           float imtx[4][4];
-          invert_m4_m4(imtx, mmd->mirror_ob->object_to_world().ptr());
-          mul_m4_m4m4(mtx, imtx, obedit->object_to_world().ptr());
+          invert_m4_m4(imtx, mmd.mirror_ob->object_to_world().ptr());
+          mul_m4_m4m4(mtx, imtx, obedit.object_to_world().ptr());
         }
 
         BM_ITER_MESH (edge, &iter, bm, BM_EDGES_OF_MESH) {
@@ -74,23 +74,23 @@ static void edbm_extrude_edge_exclude_mirror(Object *obedit,
             copy_v3_v3(co1, edge->v1->co);
             copy_v3_v3(co2, edge->v2->co);
 
-            if (mmd->mirror_ob) {
+            if (mmd.mirror_ob) {
               mul_v3_m4v3(co1, mtx, co1);
               mul_v3_m4v3(co2, mtx, co2);
             }
 
-            if (mmd->flag & MOD_MIR_AXIS_X) {
-              if ((fabsf(co1[0]) < mmd->tolerance) && (fabsf(co2[0]) < mmd->tolerance)) {
+            if (mmd.flag & MOD_MIR_AXIS_X) {
+              if ((fabsf(co1[0]) < mmd.tolerance) && (fabsf(co2[0]) < mmd.tolerance)) {
                 BMO_slot_map_empty_insert(op, slot_edges_exclude, edge);
               }
             }
-            if (mmd->flag & MOD_MIR_AXIS_Y) {
-              if ((fabsf(co1[1]) < mmd->tolerance) && (fabsf(co2[1]) < mmd->tolerance)) {
+            if (mmd.flag & MOD_MIR_AXIS_Y) {
+              if ((fabsf(co1[1]) < mmd.tolerance) && (fabsf(co2[1]) < mmd.tolerance)) {
                 BMO_slot_map_empty_insert(op, slot_edges_exclude, edge);
               }
             }
-            if (mmd->flag & MOD_MIR_AXIS_Z) {
-              if ((fabsf(co1[2]) < mmd->tolerance) && (fabsf(co2[2]) < mmd->tolerance)) {
+            if (mmd.flag & MOD_MIR_AXIS_Z) {
+              if ((fabsf(co1[2]) < mmd.tolerance) && (fabsf(co2[2]) < mmd.tolerance)) {
                 BMO_slot_map_empty_insert(op, slot_edges_exclude, edge);
               }
             }
@@ -103,7 +103,7 @@ static void edbm_extrude_edge_exclude_mirror(Object *obedit,
 
 /* individual face extrude */
 /* will use vertex normals for extrusion directions, so *nor is unaffected */
-static bool edbm_extrude_discrete_faces(BMesh *bm, wmOperator *op, const char hflag)
+static bool edbm_extrude_discrete_faces(BMesh &bm, wmOperator *op, const char hflag)
 {
   BMOIter siter;
   BMIter liter;
@@ -112,15 +112,15 @@ static bool edbm_extrude_discrete_faces(BMesh *bm, wmOperator *op, const char hf
   BMOperator bmop;
 
   EDBM_op_init(
-      bm, &bmop, op, "extrude_discrete_faces faces=%hf use_select_history=%b", hflag, true);
+      &bm, &bmop, op, "extrude_discrete_faces faces=%hf use_select_history=%b", hflag, true);
 
   /* deselect original verts */
-  EDBM_flag_disable_all(bm, BM_ELEM_SELECT);
+  EDBM_flag_disable_all(&bm, BM_ELEM_SELECT);
 
-  BMO_op_exec(bm, &bmop);
+  BMO_op_exec(bm, bmop);
 
   BMO_ITER (f, &siter, bmop.slots_out, "faces.out", BM_FACE) {
-    BM_face_select_set(bm, f, true);
+    BM_face_select_set(&bm, f, true);
 
     /* set face vertex normals to face normal */
     BM_ITER_ELEM (l, &liter, f, BM_LOOPS_OF_FACE) {
@@ -128,7 +128,7 @@ static bool edbm_extrude_discrete_faces(BMesh *bm, wmOperator *op, const char hf
     }
   }
 
-  if (!EDBM_op_finish(bm, &bmop, op, true)) {
+  if (!EDBM_op_finish(bm, bmop, op, true)) {
     return false;
   }
 
@@ -155,11 +155,11 @@ bool EDBM_extrude_edges_indiv(BMesh *bm,
   EDBM_flag_disable_all(bm, BM_ELEM_SELECT);
   BM_SELECT_HISTORY_RESTORE(bm);
 
-  BMO_op_exec(bm, &bmop);
+  BMO_op_exec(*bm, bmop);
   BMO_slot_buffer_hflag_enable(
       bm, bmop.slots_out, "geom.out", BM_VERT | BM_EDGE, BM_ELEM_SELECT, true);
 
-  if (!EDBM_op_finish(bm, &bmop, op, true)) {
+  if (!EDBM_op_finish(*bm, bmop, op, true)) {
     return false;
   }
 
@@ -167,26 +167,26 @@ bool EDBM_extrude_edges_indiv(BMesh *bm,
 }
 
 /* extrudes individual vertices */
-static bool edbm_extrude_verts_indiv(BMesh *bm, wmOperator *op, const char hflag)
+static bool edbm_extrude_verts_indiv(BMesh &bm, wmOperator *op, const char hflag)
 {
   BMOperator bmop;
 
-  EDBM_op_init(bm, &bmop, op, "extrude_vert_indiv verts=%hv use_select_history=%b", hflag, true);
+  EDBM_op_init(&bm, &bmop, op, "extrude_vert_indiv verts=%hv use_select_history=%b", hflag, true);
 
   /* deselect original verts */
-  BMO_slot_buffer_hflag_disable(bm, bmop.slots_in, "verts", BM_VERT, BM_ELEM_SELECT, true);
+  BMO_slot_buffer_hflag_disable(&bm, bmop.slots_in, "verts", BM_VERT, BM_ELEM_SELECT, true);
 
-  BMO_op_exec(bm, &bmop);
-  BMO_slot_buffer_hflag_enable(bm, bmop.slots_out, "verts.out", BM_VERT, BM_ELEM_SELECT, true);
+  BMO_op_exec(bm, bmop);
+  BMO_slot_buffer_hflag_enable(&bm, bmop.slots_out, "verts.out", BM_VERT, BM_ELEM_SELECT, true);
 
-  if (!EDBM_op_finish(bm, &bmop, op, true)) {
+  if (!EDBM_op_finish(bm, bmop, op, true)) {
     return false;
   }
 
   return true;
 }
 
-static char edbm_extrude_htype_from_em_select(BMesh *bm, const short selectmode)
+static char edbm_extrude_htype_from_em_select(const BMesh &bm, const short selectmode)
 {
   char htype = BM_ALL_NOLOOP;
 
@@ -200,17 +200,17 @@ static char edbm_extrude_htype_from_em_select(BMesh *bm, const short selectmode)
     htype &= ~(BM_VERT | BM_EDGE);
   }
 
-  if (bm->totedgesel == 0) {
+  if (bm.totedgesel == 0) {
     htype &= ~(BM_EDGE | BM_FACE);
   }
-  else if (bm->totfacesel == 0) {
+  else if (bm.totfacesel == 0) {
     htype &= ~BM_FACE;
   }
 
   return htype;
 }
 
-static bool edbm_extrude_ex(Object *obedit,
+static bool edbm_extrude_ex(Object &obedit,
                             char htype,
                             const char hflag,
                             const bool use_normal_flip,
@@ -218,7 +218,7 @@ static bool edbm_extrude_ex(Object *obedit,
                             const bool use_mirror,
                             const bool use_select_history)
 {
-  BMesh *bm = BKE_editmesh_bmesh_ensure(obedit);
+  BMesh *bm = BKE_editmesh_bmesh_ensure(&obedit);
   BMOIter siter;
   BMOperator extop;
   BMElem *ele;
@@ -245,13 +245,13 @@ static bool edbm_extrude_ex(Object *obedit,
   EDBM_flag_disable_all(bm, BM_ELEM_SELECT);
   BM_SELECT_HISTORY_RESTORE(bm);
 
-  BMO_op_exec(bm, &extop);
+  BMO_op_exec(*bm, extop);
 
   BMO_ITER (ele, &siter, extop.slots_out, "geom.out", BM_ALL_NOLOOP) {
-    BM_elem_select_set(bm, ele, true);
+    BM_elem_select_set(bm, *ele, true);
   }
 
-  BMO_op_finish(bm, &extop);
+  BMO_op_finish(bm, extop);
 
   return true;
 }
@@ -271,7 +271,7 @@ static wmOperatorStatus edbm_extrude_repeat_exec(bContext *C, wmOperator *op)
   float offset[3];
 
   if (!RNA_property_is_set(op->ptr, prop)) {
-    RegionView3D *rv3d = CTX_wm_region_view3d(C);
+    const RegionView3D *rv3d = CTX_wm_region_view3d(*C);
     if (rv3d != nullptr) {
       normalize_v3_v3(offset, rv3d->persinv[2]);
     }
@@ -282,16 +282,16 @@ static wmOperatorStatus edbm_extrude_repeat_exec(bContext *C, wmOperator *op)
     RNA_property_float_set_array(op->ptr, prop, offset);
   }
   else {
-    RNA_property_float_get_array(op->ptr, prop, offset);
+    RNA_property_float_get_array(*op->ptr, prop, offset);
   }
 
   mul_v3_fl(offset, scale_offset);
 
-  const Main *bmain = CTX_data_main(C);
+  const Main &bmain = *CTX_data_main(C);
   const Scene *scene = CTX_data_scene(C);
   ViewLayer *view_layer = CTX_data_view_layer(C);
   Vector<Object *> objects = BKE_view_layer_array_from_objects_in_edit_mode_unique_data(
-      *bmain, scene, view_layer, CTX_wm_view3d(C));
+      bmain, scene, view_layer, CTX_wm_view3d(*C));
 
   for (Object *obedit : objects) {
     float offset_local[3], tmat[3][3];
@@ -303,7 +303,7 @@ static wmOperatorStatus edbm_extrude_repeat_exec(bContext *C, wmOperator *op)
     mul_v3_m3v3(offset_local, tmat, offset);
 
     for (int a = 0; a < steps; a++) {
-      edbm_extrude_ex(obedit, BM_ALL_NOLOOP, BM_ELEM_SELECT, false, false, false, true);
+      edbm_extrude_ex(*obedit, BM_ALL_NOLOOP, BM_ELEM_SELECT, false, false, false, true);
       BMO_op_callf(
           bm, BMO_FLAG_DEFAULTS, "translate vec=%v verts=%hv", offset_local, BM_ELEM_SELECT);
     }
@@ -312,7 +312,7 @@ static wmOperatorStatus edbm_extrude_repeat_exec(bContext *C, wmOperator *op)
     params.calc_looptris = true;
     params.calc_normals = true;
     params.is_destructive = true;
-    EDBM_update(id_cast<Mesh *>(obedit->data), &params);
+    EDBM_update(*id_cast<Mesh *>(obedit->data), params);
   }
 
   return OPERATOR_FINISHED;
@@ -355,35 +355,35 @@ void MESH_OT_extrude_repeat(wmOperatorType *ot)
  * \{ */
 
 /** Implement generic externally called extrude function. */
-static bool edbm_extrude_mesh(Object *obedit, EditMesh *em, wmOperator *op)
+static bool edbm_extrude_mesh(Object &obedit, const EditMesh &em, wmOperator &op)
 {
-  BMesh *bm = BKE_editmesh_bmesh_ensure(obedit);
+  BMesh &bm = *BKE_editmesh_bmesh_ensure(&obedit);
 
-  const bool use_normal_flip = RNA_boolean_get(op->ptr, "use_normal_flip");
-  const bool use_dissolve_ortho_edges = RNA_boolean_get(op->ptr, "use_dissolve_ortho_edges");
-  const char htype = edbm_extrude_htype_from_em_select(bm, em->selectmode);
+  const bool use_normal_flip = RNA_boolean_get(op.ptr, "use_normal_flip");
+  const bool use_dissolve_ortho_edges = RNA_boolean_get(op.ptr, "use_dissolve_ortho_edges");
+  const char htype = edbm_extrude_htype_from_em_select(bm, em.selectmode);
   enum { NONE = 0, ELEM_FLAG, VERT_ONLY, EDGE_ONLY } nr;
   bool changed = false;
 
-  if (em->selectmode & SCE_SELECT_VERTEX) {
-    if (bm->totvertsel == 0) {
+  if (em.selectmode & SCE_SELECT_VERTEX) {
+    if (bm.totvertsel == 0) {
       nr = NONE;
     }
-    else if (bm->totvertsel == 1) {
+    else if (bm.totvertsel == 1) {
       nr = VERT_ONLY;
     }
-    else if (bm->totedgesel == 0) {
+    else if (bm.totedgesel == 0) {
       nr = VERT_ONLY;
     }
     else {
       nr = ELEM_FLAG;
     }
   }
-  else if (em->selectmode & SCE_SELECT_EDGE) {
-    if (bm->totedgesel == 0) {
+  else if (em.selectmode & SCE_SELECT_EDGE) {
+    if (bm.totedgesel == 0) {
       nr = NONE;
     }
-    else if (bm->totfacesel == 0) {
+    else if (bm.totfacesel == 0) {
       nr = EDGE_ONLY;
     }
     else {
@@ -391,7 +391,7 @@ static bool edbm_extrude_mesh(Object *obedit, EditMesh *em, wmOperator *op)
     }
   }
   else {
-    if (bm->totfacesel == 0) {
+    if (bm.totfacesel == 0) {
       nr = NONE;
     }
     else {
@@ -407,10 +407,10 @@ static bool edbm_extrude_mesh(Object *obedit, EditMesh *em, wmOperator *op)
           obedit, htype, BM_ELEM_SELECT, use_normal_flip, use_dissolve_ortho_edges, true, true);
       break;
     case VERT_ONLY:
-      changed = edbm_extrude_verts_indiv(bm, op, BM_ELEM_SELECT);
+      changed = edbm_extrude_verts_indiv(bm, &op, BM_ELEM_SELECT);
       break;
     case EDGE_ONLY:
-      changed = EDBM_extrude_edges_indiv(bm, op, BM_ELEM_SELECT, use_normal_flip);
+      changed = EDBM_extrude_edges_indiv(&bm, &op, BM_ELEM_SELECT, use_normal_flip);
       break;
   }
 
@@ -418,27 +418,27 @@ static bool edbm_extrude_mesh(Object *obedit, EditMesh *em, wmOperator *op)
     return true;
   }
 
-  BKE_report(op->reports, RPT_ERROR, "Not a valid selection for extrude");
+  BKE_report(op.reports, RPT_ERROR, "Not a valid selection for extrude");
   return false;
 }
 
 /* extrude without transform */
 static wmOperatorStatus edbm_extrude_region_exec(bContext *C, wmOperator *op)
 {
-  const Main *bmain = CTX_data_main(C);
+  const Main &bmain = *CTX_data_main(C);
   const Scene *scene = CTX_data_scene(C);
   ViewLayer *view_layer = CTX_data_view_layer(C);
   Vector<Object *> objects = BKE_view_layer_array_from_objects_in_edit_mode_unique_data(
-      *bmain, scene, view_layer, CTX_wm_view3d(C));
+      bmain, scene, view_layer, CTX_wm_view3d(*C));
 
   for (Object *obedit : objects) {
-    EditMesh *em = BKE_editmesh_from_object(obedit);
-    BMesh *bm = BKE_editmesh_bmesh_ensure(obedit);
-    if (bm->totvertsel == 0) {
+    const EditMesh *em = BKE_editmesh_from_object(*obedit);
+    const BMesh &bm = *BKE_editmesh_bmesh_ensure(obedit);
+    if (bm.totvertsel == 0) {
       continue;
     }
 
-    if (!edbm_extrude_mesh(obedit, em, op)) {
+    if (!edbm_extrude_mesh(*obedit, *em, *op)) {
       continue;
     }
     /* This normally happens when pushing undo but modal operators
@@ -447,7 +447,7 @@ static wmOperatorStatus edbm_extrude_region_exec(bContext *C, wmOperator *op)
     params.calc_looptris = true;
     params.calc_normals = true;
     params.is_destructive = true;
-    EDBM_update(id_cast<Mesh *>(obedit->data), &params);
+    EDBM_update(*id_cast<Mesh *>(obedit->data), params);
   }
   return OPERATOR_FINISHED;
 }
@@ -469,7 +469,7 @@ void MESH_OT_extrude_region(wmOperatorType *ot)
 
   RNA_def_boolean(ot->srna, "use_normal_flip", false, "Flip Normals", "");
   RNA_def_boolean(ot->srna, "use_dissolve_ortho_edges", false, "Dissolve Orthogonal Edges", "");
-  ed::transform::properties_register(ot, P_NO_DEFAULTS | P_MIRROR_DUMMY);
+  ed::transform::properties_register(*ot, P_NO_DEFAULTS | P_MIRROR_DUMMY);
 }
 
 /** \} */
@@ -483,20 +483,20 @@ void MESH_OT_extrude_region(wmOperatorType *ot)
 /* extrude without transform */
 static wmOperatorStatus edbm_extrude_context_exec(bContext *C, wmOperator *op)
 {
-  const Main *bmain = CTX_data_main(C);
+  const Main &bmain = *CTX_data_main(C);
   const Scene *scene = CTX_data_scene(C);
   ViewLayer *view_layer = CTX_data_view_layer(C);
   Vector<Object *> objects = BKE_view_layer_array_from_objects_in_edit_mode_unique_data(
-      *bmain, scene, view_layer, CTX_wm_view3d(C));
+      bmain, scene, view_layer, CTX_wm_view3d(*C));
 
   for (Object *obedit : objects) {
-    EditMesh *em = BKE_editmesh_from_object(obedit);
-    BMesh *bm = BKE_editmesh_bmesh_ensure(obedit);
-    if (bm->totvertsel == 0) {
+    const EditMesh *em = BKE_editmesh_from_object(*obedit);
+    const BMesh &bm = *BKE_editmesh_bmesh_ensure(obedit);
+    if (bm.totvertsel == 0) {
       continue;
     }
 
-    edbm_extrude_mesh(obedit, em, op);
+    edbm_extrude_mesh(*obedit, *em, *op);
 
     /* This normally happens when pushing undo but modal operators
      * like this one don't push undo data until after modal mode is done. */
@@ -504,7 +504,7 @@ static wmOperatorStatus edbm_extrude_context_exec(bContext *C, wmOperator *op)
     params.calc_looptris = true;
     params.calc_normals = true;
     params.is_destructive = true;
-    EDBM_update(id_cast<Mesh *>(obedit->data), &params);
+    EDBM_update(*id_cast<Mesh *>(obedit->data), params);
   }
   return OPERATOR_FINISHED;
 }
@@ -525,7 +525,7 @@ void MESH_OT_extrude_context(wmOperatorType *ot)
 
   RNA_def_boolean(ot->srna, "use_normal_flip", false, "Flip Normals", "");
   RNA_def_boolean(ot->srna, "use_dissolve_ortho_edges", false, "Dissolve Orthogonal Edges", "");
-  ed::transform::properties_register(ot, P_NO_DEFAULTS | P_MIRROR_DUMMY);
+  ed::transform::properties_register(*ot, P_NO_DEFAULTS | P_MIRROR_DUMMY);
 }
 
 /** \} */
@@ -536,15 +536,15 @@ void MESH_OT_extrude_context(wmOperatorType *ot)
 
 static wmOperatorStatus edbm_extrude_verts_exec(bContext *C, wmOperator *op)
 {
-  const Main *bmain = CTX_data_main(C);
+  const Main &bmain = *CTX_data_main(C);
   const Scene *scene = CTX_data_scene(C);
   ViewLayer *view_layer = CTX_data_view_layer(C);
   Vector<Object *> objects = BKE_view_layer_array_from_objects_in_edit_mode_unique_data(
-      *bmain, scene, view_layer, CTX_wm_view3d(C));
+      bmain, scene, view_layer, CTX_wm_view3d(*C));
 
   for (Object *obedit : objects) {
-    BMesh *bm = BKE_editmesh_bmesh_ensure(obedit);
-    if (bm->totvertsel == 0) {
+    BMesh &bm = *BKE_editmesh_bmesh_ensure(obedit);
+    if (bm.totvertsel == 0) {
       continue;
     }
 
@@ -554,7 +554,7 @@ static wmOperatorStatus edbm_extrude_verts_exec(bContext *C, wmOperator *op)
     params.calc_looptris = true;
     params.calc_normals = false;
     params.is_destructive = true;
-    EDBM_update(id_cast<Mesh *>(obedit->data), &params);
+    EDBM_update(*id_cast<Mesh *>(obedit->data), params);
   }
 
   return OPERATOR_FINISHED;
@@ -575,7 +575,7 @@ void MESH_OT_extrude_verts_indiv(wmOperatorType *ot)
   ot->flag = OPTYPE_REGISTER | OPTYPE_UNDO;
 
   /* to give to transform */
-  ed::transform::properties_register(ot, P_NO_DEFAULTS | P_MIRROR_DUMMY);
+  ed::transform::properties_register(*ot, P_NO_DEFAULTS | P_MIRROR_DUMMY);
 }
 
 /** \} */
@@ -587,25 +587,25 @@ void MESH_OT_extrude_verts_indiv(wmOperatorType *ot)
 static wmOperatorStatus edbm_extrude_edges_exec(bContext *C, wmOperator *op)
 {
   const bool use_normal_flip = RNA_boolean_get(op->ptr, "use_normal_flip");
-  const Main *bmain = CTX_data_main(C);
+  const Main &bmain = *CTX_data_main(C);
   const Scene *scene = CTX_data_scene(C);
   ViewLayer *view_layer = CTX_data_view_layer(C);
   Vector<Object *> objects = BKE_view_layer_array_from_objects_in_edit_mode_unique_data(
-      *bmain, scene, view_layer, CTX_wm_view3d(C));
+      bmain, scene, view_layer, CTX_wm_view3d(*C));
 
   for (Object *obedit : objects) {
-    BMesh *bm = BKE_editmesh_bmesh_ensure(obedit);
-    if (bm->totedgesel == 0) {
+    BMesh &bm = *BKE_editmesh_bmesh_ensure(obedit);
+    if (bm.totedgesel == 0) {
       continue;
     }
 
-    EDBM_extrude_edges_indiv(bm, op, BM_ELEM_SELECT, use_normal_flip);
+    EDBM_extrude_edges_indiv(&bm, op, BM_ELEM_SELECT, use_normal_flip);
 
     EDBMUpdate_Params params{};
     params.calc_looptris = true;
     params.calc_normals = false;
     params.is_destructive = true;
-    EDBM_update(id_cast<Mesh *>(obedit->data), &params);
+    EDBM_update(*id_cast<Mesh *>(obedit->data), params);
   }
 
   return OPERATOR_FINISHED;
@@ -627,7 +627,7 @@ void MESH_OT_extrude_edges_indiv(wmOperatorType *ot)
 
   /* to give to transform */
   RNA_def_boolean(ot->srna, "use_normal_flip", false, "Flip Normals", "");
-  ed::transform::properties_register(ot, P_NO_DEFAULTS | P_MIRROR_DUMMY);
+  ed::transform::properties_register(*ot, P_NO_DEFAULTS | P_MIRROR_DUMMY);
 }
 
 /** \} */
@@ -638,15 +638,15 @@ void MESH_OT_extrude_edges_indiv(wmOperatorType *ot)
 
 static wmOperatorStatus edbm_extrude_faces_exec(bContext *C, wmOperator *op)
 {
-  const Main *bmain = CTX_data_main(C);
+  const Main &bmain = *CTX_data_main(C);
   const Scene *scene = CTX_data_scene(C);
   ViewLayer *view_layer = CTX_data_view_layer(C);
   Vector<Object *> objects = BKE_view_layer_array_from_objects_in_edit_mode_unique_data(
-      *bmain, scene, view_layer, CTX_wm_view3d(C));
+      bmain, scene, view_layer, CTX_wm_view3d(*C));
 
   for (Object *obedit : objects) {
-    BMesh *bm = BKE_editmesh_bmesh_ensure(obedit);
-    if (bm->totfacesel == 0) {
+    BMesh &bm = *BKE_editmesh_bmesh_ensure(obedit);
+    if (bm.totfacesel == 0) {
       continue;
     }
 
@@ -656,7 +656,7 @@ static wmOperatorStatus edbm_extrude_faces_exec(bContext *C, wmOperator *op)
     params.calc_looptris = true;
     params.calc_normals = false;
     params.is_destructive = true;
-    EDBM_update(id_cast<Mesh *>(obedit->data), &params);
+    EDBM_update(*id_cast<Mesh *>(obedit->data), params);
   }
 
   return OPERATOR_FINISHED;
@@ -676,7 +676,7 @@ void MESH_OT_extrude_faces_indiv(wmOperatorType *ot)
   /* flags */
   ot->flag = OPTYPE_REGISTER | OPTYPE_UNDO;
 
-  ed::transform::properties_register(ot, P_NO_DEFAULTS | P_MIRROR_DUMMY);
+  ed::transform::properties_register(*ot, P_NO_DEFAULTS | P_MIRROR_DUMMY);
 }
 
 /** \} */
@@ -697,7 +697,7 @@ static wmOperatorStatus edbm_dupli_extrude_cursor_invoke(bContext *C,
   float center[3];
   uint verts_len;
 
-  ViewContext vc = em_setup_viewcontext(C);
+  ViewContext vc = em_setup_viewcontext(*C);
   const Object *object_active = vc.obact;
 
   const bool rot_src = RNA_boolean_get(op->ptr, "rotate_source");
@@ -712,18 +712,18 @@ static wmOperatorStatus edbm_dupli_extrude_cursor_invoke(bContext *C,
   Vector<Object *> objects = BKE_view_layer_array_from_objects_in_edit_mode_unique_data(
       *vc.bmain, vc.scene, vc.view_layer, vc.v3d);
   for (Object *obedit : objects) {
-    ED_view3d_viewcontext_init_object(&vc, obedit);
-    BMesh *bm = BKE_editmesh_bmesh_ensure(obedit);
-    const int local_verts_len = bm->totvertsel;
+    ED_view3d_viewcontext_init_object(vc, obedit);
+    BMesh &bm = *BKE_editmesh_bmesh_ensure(obedit);
+    const int local_verts_len = bm.totvertsel;
 
-    if (bm->totvertsel == 0) {
+    if (bm.totvertsel == 0) {
       continue;
     }
 
     float local_center[3];
     zero_v3(local_center);
 
-    BM_ITER_MESH (v1, &iter, bm, BM_VERTS_OF_MESH) {
+    BM_ITER_MESH (v1, &iter, &bm, BM_VERTS_OF_MESH) {
       if (BM_elem_flag_test(v1, BM_ELEM_SELECT)) {
         add_v3_v3(local_center, v1->co);
       }
@@ -743,7 +743,7 @@ static wmOperatorStatus edbm_dupli_extrude_cursor_invoke(bContext *C,
 
   /* Then we process the meshes. */
   for (Object *obedit : objects) {
-    ED_view3d_viewcontext_init_object(&vc, obedit);
+    ED_view3d_viewcontext_init_object(vc, obedit);
     BMesh *bm = BKE_editmesh_bmesh_ensure(obedit);
 
     if (verts_len != 0) {
@@ -756,14 +756,14 @@ static wmOperatorStatus edbm_dupli_extrude_cursor_invoke(bContext *C,
     }
 
     invert_m4_m4(vc.obedit->runtime->world_to_object.ptr(), vc.obedit->object_to_world().ptr());
-    ED_view3d_init_mats_rv3d(vc.obedit, vc.rv3d);
+    ED_view3d_init_mats_rv3d(*vc.obedit, *vc.rv3d);
 
     float local_center[3];
     mul_v3_m4v3(local_center, vc.obedit->world_to_object().ptr(), center);
 
     /* call extrude? */
     if (verts_len != 0) {
-      const char extrude_htype = edbm_extrude_htype_from_em_select(bm, vc.em->selectmode);
+      const char extrude_htype = edbm_extrude_htype_from_em_select(*bm, vc.em->selectmode);
       BMEdge *eed;
       float mat[3][3];
       float vec[3], ofs[3];
@@ -778,9 +778,9 @@ static wmOperatorStatus edbm_dupli_extrude_cursor_invoke(bContext *C,
         if (BM_elem_flag_test(eed, BM_ELEM_SELECT)) {
           float co1[2], co2[2];
 
-          if ((ED_view3d_project_float_object(vc.region, eed->v1->co, co1, V3D_PROJ_TEST_NOP) ==
+          if ((ED_view3d_project_float_object(*vc.region, eed->v1->co, co1, V3D_PROJ_TEST_NOP) ==
                V3D_PROJ_RET_OK) &&
-              (ED_view3d_project_float_object(vc.region, eed->v2->co, co2, V3D_PROJ_TEST_NOP) ==
+              (ED_view3d_project_float_object(*vc.region, eed->v2->co, co2, V3D_PROJ_TEST_NOP) ==
                V3D_PROJ_RET_OK))
           {
             /* 2D rotate by 90d while adding.
@@ -819,7 +819,7 @@ static wmOperatorStatus edbm_dupli_extrude_cursor_invoke(bContext *C,
       copy_v3_v3(ofs, local_center);
 
       mul_m4_v3(vc.obedit->object_to_world().ptr(), ofs); /* view space */
-      ED_view3d_win_to_3d_int(vc.v3d, vc.region, ofs, event->mval, ofs);
+      ED_view3d_win_to_3d_int(vc.v3d, *vc.region, ofs, event->mval, ofs);
       mul_m4_v3(vc.obedit->world_to_object().ptr(), ofs); /* back in object space */
 
       sub_v3_v3(ofs, local_center);
@@ -854,11 +854,11 @@ static wmOperatorStatus edbm_dupli_extrude_cursor_invoke(bContext *C,
         /* Re-project the rotated source for the retopology workflow.
          * Check `done` so a single vertex source for example doesn't project, see: #89647. */
         if (done && use_proj) {
-          EDBM_project_snap_verts(C, depsgraph, vc.region, vc.obedit);
+          EDBM_project_snap_verts(C, depsgraph, *vc.region, *vc.obedit);
         }
       }
 
-      edbm_extrude_ex(vc.obedit, extrude_htype, BM_ELEM_SELECT, false, false, true, true);
+      edbm_extrude_ex(*vc.obedit, extrude_htype, BM_ELEM_SELECT, false, false, true, true);
       EDBM_op_callf(
           bm, op, "rotate verts=%hv cent=%v matrix=%m3", BM_ELEM_SELECT, local_center, mat);
       EDBM_op_callf(bm, op, "translate verts=%hv vec=%v", BM_ELEM_SELECT, ofs);
@@ -870,24 +870,24 @@ static wmOperatorStatus edbm_dupli_extrude_cursor_invoke(bContext *C,
       BMOIter oiter;
 
       copy_v3_v3(local_center, cursor);
-      ED_view3d_win_to_3d_int(vc.v3d, vc.region, local_center, event->mval, local_center);
+      ED_view3d_win_to_3d_int(vc.v3d, *vc.region, local_center, event->mval, local_center);
 
       mul_m4_v3(vc.obedit->world_to_object().ptr(), local_center); /* back in object space */
 
       EDBM_op_init(bm, &bmop, op, "create_vert co=%v", local_center);
-      BMO_op_exec(bm, &bmop);
+      BMO_op_exec(*bm, bmop);
 
       BMO_ITER (v1, &oiter, bmop.slots_out, "vert.out", BM_VERT) {
         BM_vert_select_set(bm, v1, true);
       }
 
-      if (!EDBM_op_finish(bm, &bmop, op, true)) {
+      if (!EDBM_op_finish(*bm, bmop, op, true)) {
         continue;
       }
     }
 
     if (use_proj) {
-      EDBM_project_snap_verts(C, depsgraph, vc.region, vc.obedit);
+      EDBM_project_snap_verts(C, depsgraph, *vc.region, *vc.obedit);
     }
 
     /* This normally happens when pushing undo but modal operators
@@ -896,15 +896,15 @@ static wmOperatorStatus edbm_dupli_extrude_cursor_invoke(bContext *C,
     params.calc_looptris = true;
     params.calc_normals = true;
     params.is_destructive = true;
-    EDBM_update(id_cast<Mesh *>(vc.obedit->data), &params);
+    EDBM_update(*id_cast<Mesh *>(vc.obedit->data), params);
 
-    WM_event_add_notifier(C, NC_GEOM | ND_DATA, obedit->data);
-    WM_event_add_notifier(C, NC_GEOM | ND_SELECT, obedit->data);
+    WM_event_add_notifier(*C, NC_GEOM | ND_DATA, obedit->data);
+    WM_event_add_notifier(*C, NC_GEOM | ND_SELECT, obedit->data);
   }
 
   /* Support dragging to move after extrude, see: #114282. */
   const wmOperatorStatus retval = OPERATOR_FINISHED | OPERATOR_PASS_THROUGH;
-  return WM_operator_flag_only_pass_through_on_press(retval, event);
+  return WM_operator_flag_only_pass_through_on_press(retval, *event);
 }
 
 void MESH_OT_dupli_extrude_cursor(wmOperatorType *ot)

@@ -32,7 +32,7 @@ namespace blender {
 BaseRender::~BaseRender()
 {
   if (engine) {
-    RE_engine_free(engine);
+    RE_engine_free(*engine);
   }
 
   render_result_free(result);
@@ -58,7 +58,7 @@ Render::~Render()
   render_result_free(pushedresult);
 }
 
-bool Render::prepare_viewlayer(ViewLayer *view_layer, Depsgraph *depsgraph)
+bool Render::prepare_viewlayer(const ViewLayer *view_layer, Depsgraph *depsgraph)
 {
   if (!prepare_viewlayer_cb) {
     return true;
@@ -88,7 +88,7 @@ RenderDisplay::~RenderDisplay()
 void RenderDisplay::free_gpu_context()
 {
   if (blender_gpu_context) {
-    WM_system_gpu_context_activate(system_gpu_context);
+    WM_system_gpu_context_activate(*system_gpu_context);
     GPU_context_active_set(static_cast<GPUContext *>(blender_gpu_context));
     GPU_context_discard(static_cast<GPUContext *>(blender_gpu_context));
     blender_gpu_context = nullptr;
@@ -115,7 +115,7 @@ void RenderDisplay::ensure_system_gpu_context()
     /* The context is activated during creation, so release it here since the function should not
      * have context activation as a side effect. Then activate the drawable's context below. */
     if (system_gpu_context) {
-      WM_system_gpu_context_release(system_gpu_context);
+      WM_system_gpu_context_release(*system_gpu_context);
     }
     wm_window_reset_drawable();
   }
@@ -144,7 +144,7 @@ void RenderDisplay::current_scene_update(Scene *scene)
   }
 }
 
-void RenderDisplay::stats_draw(RenderStats *render_stats)
+void RenderDisplay::stats_draw(const RenderStats &render_stats)
 {
   if (stats_draw_cb) {
     stats_draw_cb(sdh, render_stats);

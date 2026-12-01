@@ -196,12 +196,12 @@ static void node_geo_exec(GeoNodeExecParams params)
     }
     const VolumeComponent *component = geometry_set.get_component<VolumeComponent>();
     const Volume *volume = component->get();
-    BKE_volume_load(volume, params.bmain());
+    BKE_volume_load(*volume, params.bmain());
 
     Vector<float3> positions;
 
-    for (const int i : IndexRange(BKE_volume_num_grids(volume))) {
-      const bke::VolumeGridData *volume_grid = BKE_volume_grid_get(volume, i);
+    for (const int i : IndexRange(BKE_volume_num_grids(*volume))) {
+      const bke::VolumeGridData *volume_grid = BKE_volume_grid_get(*volume, i);
       if (volume_grid == nullptr) {
         continue;
       }
@@ -223,14 +223,14 @@ static void node_geo_exec(GeoNodeExecParams params)
       }
     }
 
-    PointCloud *pointcloud = BKE_pointcloud_new_nomain(PointCloudType::Points, positions.size());
-    bke::MutableAttributeAccessor point_attributes = pointcloud->attributes_for_write();
-    pointcloud->positions_for_write().copy_from(positions);
+    PointCloud &pointcloud = BKE_pointcloud_new_nomain(PointCloudType::Points, positions.size());
+    bke::MutableAttributeAccessor point_attributes = pointcloud.attributes_for_write();
+    pointcloud.positions_for_write().copy_from(positions);
     point_attributes.add<float>("radius", bke::AttrDomain::Point, bke::AttributeInitValue(0.05f));
 
-    geometry::debug_randomize_point_order(pointcloud);
+    geometry::debug_randomize_point_order(&pointcloud);
 
-    geometry_set.replace_pointcloud(pointcloud);
+    geometry_set.replace_pointcloud(&pointcloud);
     geometry_set.keep_only({GeometryComponent::Type::PointCloud, GeometryComponent::Type::Edit});
   });
 
@@ -245,7 +245,7 @@ static void node_register()
 {
   static bke::bNodeType ntype;
   geo_node_type_base(
-      &ntype, "GeometryNodeDistributePointsInVolume"_ustr, GEO_NODE_DISTRIBUTE_POINTS_IN_VOLUME);
+      ntype, "GeometryNodeDistributePointsInVolume"_ustr, GEO_NODE_DISTRIBUTE_POINTS_IN_VOLUME);
   ntype.ui_name = "Distribute Points in Volume";
   ntype.ui_description = "Generate points inside a volume";
   ntype.enum_name_legacy = "DISTRIBUTE_POINTS_IN_VOLUME";

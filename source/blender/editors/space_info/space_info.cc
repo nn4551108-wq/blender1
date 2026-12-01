@@ -46,14 +46,14 @@ static SpaceLink *info_create(const ScrArea * /*area*/, const Scene * /*scene*/)
   sinfo->rpt_mask = INFO_RPT_OP;
 
   /* header */
-  region = BKE_area_region_new();
+  region = &BKE_area_region_new();
 
   BLI_addtail(&sinfo->regionbase, region);
   region->regiontype = RGN_TYPE_HEADER;
   region->alignment = (U.uiflag & USER_HEADER_BOTTOM) ? RGN_ALIGN_BOTTOM : RGN_ALIGN_TOP;
 
   /* main region */
-  region = BKE_area_region_new();
+  region = &BKE_area_region_new();
 
   BLI_addtail(&sinfo->regionbase, region);
   region->regiontype = RGN_TYPE_WINDOW;
@@ -79,11 +79,11 @@ static void info_free(SpaceLink * /*sl*/)
 }
 
 /* spacetype; init callback */
-static void info_init(wmWindowManager * /*wm*/, ScrArea * /*area*/) {}
+static void info_init(wmWindowManager * /*wm*/, ScrArea & /*area*/) {}
 
-static SpaceLink *info_duplicate(SpaceLink *sl)
+static SpaceLink *info_duplicate(SpaceLink &sl)
 {
-  SpaceInfo *sinfon = MEM_dupalloc(reinterpret_cast<SpaceInfo *>(sl));
+  SpaceInfo *sinfon = MEM_dupalloc(reinterpret_cast<SpaceInfo *>(&sl));
 
   /* clear or remove stuff from old */
 
@@ -91,31 +91,31 @@ static SpaceLink *info_duplicate(SpaceLink *sl)
 }
 
 /* add handlers, stuff you only do once or on area/region changes */
-static void info_main_region_init(wmWindowManager *wm, ARegion *region)
+static void info_main_region_init(wmWindowManager *wm, ARegion &region)
 {
   wmKeyMap *keymap;
 
-  view2d_region_reinit(&region->v2d, ui::V2D_COMMONVIEW_CUSTOM, region->winx, region->winy);
+  view2d_region_reinit(region.v2d, ui::V2D_COMMONVIEW_CUSTOM, region.winx, region.winy);
 
   /* own keymap */
-  keymap = WM_keymap_ensure(wm->runtime->defaultconf, "Info", SPACE_INFO, RGN_TYPE_WINDOW);
-  WM_event_add_keymap_handler(&region->runtime->handlers, keymap);
+  keymap = WM_keymap_ensure(*wm->runtime->defaultconf, "Info", SPACE_INFO, RGN_TYPE_WINDOW);
+  WM_event_add_keymap_handler(region.runtime->handlers, keymap);
 }
 
-static void info_textview_update_rect(const bContext *C, ARegion *region)
+static void info_textview_update_rect(const bContext &C, ARegion &region)
 {
-  SpaceInfo *sinfo = CTX_wm_space_info(C);
-  View2D *v2d = &region->v2d;
+  const SpaceInfo *sinfo = CTX_wm_space_info(C);
+  View2D &v2d = region.v2d;
 
   ui::view2d_totRect_set(
-      v2d, region->winx - 1, info_textview_height(sinfo, region, CTX_wm_reports(C)));
+      v2d, region.winx - 1, info_textview_height(sinfo, region, CTX_wm_reports(C)));
 }
 
 static void info_main_region_draw(const bContext *C, ARegion *region)
 {
   /* draw entirely, view changes should be handled here */
-  SpaceInfo *sinfo = CTX_wm_space_info(C);
-  View2D *v2d = &region->v2d;
+  const SpaceInfo *sinfo = CTX_wm_space_info(*C);
+  View2D &v2d = region->v2d;
 
   /* clear and setup matrix */
   ui::theme::frame_buffer_clear(TH_BACK);
@@ -125,15 +125,15 @@ static void info_main_region_draw(const bContext *C, ARegion *region)
     return;
   }
 
-  info_textview_update_rect(C, region);
+  info_textview_update_rect(*C, *region);
 
   /* Works best with no view2d matrix set. */
   ui::view2d_view_ortho(v2d);
 
-  info_textview_main(sinfo, region, CTX_wm_reports(C));
+  info_textview_main(sinfo, *region, CTX_wm_reports(*C));
 
   /* reset view matrix */
-  ui::view2d_view_restore(C);
+  ui::view2d_view_restore(*C);
 
   /* scrollers */
   ui::view2d_scrollers_draw(v2d, nullptr);
@@ -164,14 +164,14 @@ static void info_operatortypes()
   WM_operatortype_append(INFO_OT_report_copy);
 }
 
-static void info_keymap(wmKeyConfig *keyconf)
+static void info_keymap(wmKeyConfig &keyconf)
 {
   WM_keymap_ensure(keyconf, "Window", SPACE_EMPTY, RGN_TYPE_WINDOW);
   WM_keymap_ensure(keyconf, "Info", SPACE_INFO, RGN_TYPE_WINDOW);
 }
 
 /* add handlers, stuff you only do once or on area/region changes */
-static void info_header_region_init(wmWindowManager * /*wm*/, ARegion *region)
+static void info_header_region_init(wmWindowManager * /*wm*/, ARegion &region)
 {
   ED_region_header_init(region);
 }
@@ -181,15 +181,15 @@ static void info_header_region_draw(const bContext *C, ARegion *region)
   ED_region_header(C, region);
 }
 
-static void info_main_region_listener(const wmRegionListenerParams *params)
+static void info_main_region_listener(const wmRegionListenerParams &params)
 {
-  ARegion *region = params->region;
-  const wmNotifier *wmn = params->notifier;
+  ARegion *region = params.region;
+  const wmNotifier &wmn = *params.notifier;
 
   /* context changes */
-  switch (wmn->category) {
+  switch (wmn.category) {
     case NC_SPACE:
-      if (wmn->data == ND_SPACE_INFO_REPORT) {
+      if (wmn.data == ND_SPACE_INFO_REPORT) {
         /* redraw also but only for report view, could do less redraws by checking the type */
         ED_region_tag_redraw(region);
       }
@@ -197,58 +197,58 @@ static void info_main_region_listener(const wmRegionListenerParams *params)
   }
 }
 
-static void info_header_listener(const wmRegionListenerParams *params)
+static void info_header_listener(const wmRegionListenerParams &params)
 {
-  ARegion *region = params->region;
-  const wmNotifier *wmn = params->notifier;
+  ARegion *region = params.region;
+  const wmNotifier &wmn = *params.notifier;
 
   /* context changes */
-  switch (wmn->category) {
+  switch (wmn.category) {
     case NC_SCREEN:
-      if (ELEM(wmn->data, ND_LAYER, ND_ANIMPLAY)) {
+      if (ELEM(wmn.data, ND_LAYER, ND_ANIMPLAY)) {
         ED_region_tag_redraw(region);
       }
       break;
     case NC_WM:
-      if (wmn->data == ND_JOB) {
+      if (wmn.data == ND_JOB) {
         ED_region_tag_redraw(region);
       }
       break;
     case NC_SCENE:
-      if (wmn->data == ND_RENDER_RESULT) {
+      if (wmn.data == ND_RENDER_RESULT) {
         ED_region_tag_redraw(region);
       }
       break;
     case NC_SPACE:
-      if (wmn->data == ND_SPACE_INFO) {
+      if (wmn.data == ND_SPACE_INFO) {
         ED_region_tag_redraw(region);
       }
       break;
     case NC_ID:
-      if (wmn->action == NA_RENAME) {
+      if (wmn.action == NA_RENAME) {
         ED_region_tag_redraw(region);
       }
       break;
   }
 }
 
-static void info_header_region_message_subscribe(const wmRegionMessageSubscribeParams *params)
+static void info_header_region_message_subscribe(const wmRegionMessageSubscribeParams &params)
 {
-  wmMsgBus *mbus = params->message_bus;
-  ARegion *region = params->region;
+  wmMsgBus &mbus = *params.message_bus;
+  ARegion *region = params.region;
 
   wmMsgSubscribeValue msg_sub_value_region_tag_redraw = {nullptr};
   msg_sub_value_region_tag_redraw.owner = region;
   msg_sub_value_region_tag_redraw.user_data = region;
   msg_sub_value_region_tag_redraw.notify = ED_region_do_msg_notify_tag_redraw;
 
-  WM_msg_subscribe_rna_anon_prop(mbus, Window, view_layer, &msg_sub_value_region_tag_redraw);
-  WM_msg_subscribe_rna_anon_prop(mbus, ViewLayer, name, &msg_sub_value_region_tag_redraw);
+  WM_msg_subscribe_rna_anon_prop(mbus, Window, view_layer, msg_sub_value_region_tag_redraw);
+  WM_msg_subscribe_rna_anon_prop(mbus, ViewLayer, name, msg_sub_value_region_tag_redraw);
 }
 
-static void info_space_blend_write(ScreenBlendWriteData &screen_writer, SpaceLink *sl)
+static void info_space_blend_write(ScreenBlendWriteData &screen_writer, SpaceLink &sl)
 {
-  screen_writer.writer->write_struct_cast<SpaceInfo>(sl);
+  screen_writer.writer->write_struct_cast<SpaceInfo>(&sl);
 }
 
 void ED_spacetype_info()

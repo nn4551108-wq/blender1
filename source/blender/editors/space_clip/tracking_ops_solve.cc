@@ -49,15 +49,15 @@ struct SolveCameraJob {
   MovieReconstructContext *context = nullptr;
 };
 
-static bool solve_camera_initjob(bContext *C,
-                                 SolveCameraJob *scj,
+static bool solve_camera_initjob(const bContext &C,
+                                 SolveCameraJob &scj,
                                  wmOperator *op,
                                  MutableCStr error_msg)
 {
-  SpaceClip *sc = CTX_wm_space_clip(C);
-  MovieClip *clip = ED_space_clip_get_clip(sc);
-  Scene *scene = CTX_data_scene(C);
-  MovieTracking *tracking = &clip->tracking;
+  const SpaceClip &sc = *CTX_wm_space_clip(C);
+  MovieClip &clip = *ED_space_clip_get_clip(sc);
+  Scene *scene = CTX_data_scene(&C);
+  MovieTracking &tracking = clip.tracking;
   MovieTrackingObject *tracking_object = BKE_tracking_object_get_active(tracking);
   int width, height;
 
@@ -66,83 +66,83 @@ static bool solve_camera_initjob(bContext *C,
   }
 
   /* Could fail if footage uses images with different sizes. */
-  BKE_movieclip_get_size(clip, &sc->user, &width, &height);
+  BKE_movieclip_get_size(clip, &sc.user, &width, &height);
 
-  scj->wm = CTX_wm_manager(C);
-  scj->clip = clip;
-  scj->scene = scene;
-  scj->reports = op->reports;
-  scj->user = sc->user;
+  scj.wm = CTX_wm_manager(C);
+  scj.clip = &clip;
+  scj.scene = scene;
+  scj.reports = op->reports;
+  scj.user = sc.user;
 
-  scj->context = BKE_tracking_reconstruction_context_new(clip,
-                                                         tracking_object,
+  scj.context = &BKE_tracking_reconstruction_context_new(clip,
+                                                         *tracking_object,
                                                          tracking_object->keyframe1,
                                                          tracking_object->keyframe2,
                                                          width,
                                                          height);
 
-  tracking->stats = MEM_new<MovieTrackingStats>("solve camera stats");
+  tracking.stats = MEM_new<MovieTrackingStats>("solve camera stats");
 
-  WM_locked_interface_set(scj->wm, true);
+  WM_locked_interface_set(*scj.wm, true);
 
   return true;
 }
 
 static void solve_camera_updatejob(void *scv)
 {
-  SolveCameraJob *scj = static_cast<SolveCameraJob *>(scv);
-  MovieTracking *tracking = &scj->clip->tracking;
+  SolveCameraJob &scj = *static_cast<SolveCameraJob *>(scv);
+  MovieTracking &tracking = scj.clip->tracking;
 
-  STRNCPY_UTF8(tracking->stats->message, scj->stats_message);
+  STRNCPY_UTF8(tracking.stats->message, scj.stats_message);
 }
 
-static void solve_camera_startjob(void *scv, wmJobWorkerStatus *worker_status)
+static void solve_camera_startjob(void *scv, wmJobWorkerStatus &worker_status)
 {
-  SolveCameraJob *scj = static_cast<SolveCameraJob *>(scv);
-  BKE_tracking_reconstruction_solve(scj->context,
-                                    &worker_status->stop,
-                                    &worker_status->do_update,
-                                    &worker_status->progress,
-                                    scj->stats_message);
+  SolveCameraJob &scj = *static_cast<SolveCameraJob *>(scv);
+  BKE_tracking_reconstruction_solve(*scj.context,
+                                    worker_status.stop,
+                                    worker_status.do_update,
+                                    worker_status.progress,
+                                    scj.stats_message);
 }
 
 static void solve_camera_freejob(void *scv)
 {
-  SolveCameraJob *scj = static_cast<SolveCameraJob *>(scv);
-  MovieTracking *tracking = &scj->clip->tracking;
-  Scene *scene = scj->scene;
-  MovieClip *clip = scj->clip;
+  SolveCameraJob &scj = *static_cast<SolveCameraJob *>(scv);
+  MovieTracking &tracking = scj.clip->tracking;
+  Scene *scene = scj.scene;
+  MovieClip *clip = scj.clip;
   int solved;
 
   /* WindowManager is missing in the job when initialization is incomplete.
    * In this case the interface is not locked either. */
-  if (scj->wm != nullptr) {
-    WM_locked_interface_set(scj->wm, false);
+  if (scj.wm != nullptr) {
+    WM_locked_interface_set(*scj.wm, false);
   }
 
-  if (!scj->context) {
+  if (!scj.context) {
     /* job weren't fully initialized due to some error */
-    MEM_delete(scj);
+    MEM_delete(&scj);
     return;
   }
 
-  solved = BKE_tracking_reconstruction_finish(scj->context, tracking);
+  solved = BKE_tracking_reconstruction_finish(*scj.context, tracking);
   if (!solved) {
-    const char *error_message = BKE_tracking_reconstruction_error_message_get(scj->context);
+    const char *error_message = BKE_tracking_reconstruction_error_message_get(*scj.context);
     if (error_message[0]) {
-      BKE_report(scj->reports, RPT_ERROR, error_message);
+      BKE_report(scj.reports, RPT_ERROR, error_message);
     }
     else {
       BKE_report(
-          scj->reports, RPT_WARNING, "Some data failed to reconstruct (see console for details)");
+          scj.reports, RPT_WARNING, "Some data failed to reconstruct (see console for details)");
     }
   }
   else {
-    const MovieTrackingObject *tracking_object = BKE_tracking_object_get_active(&clip->tracking);
-    BKE_reportf(scj->reports,
+    const MovieTrackingObject &tracking_object = *BKE_tracking_object_get_active(clip->tracking);
+    BKE_reportf(scj.reports,
                 RPT_INFO,
                 "Average re-projection error: %.2f px",
-                tracking_object->reconstruction.error);
+                tracking_object.reconstruction.error);
   }
 
   /* Set currently solved clip as active for scene. */
@@ -156,16 +156,16 @@ static void solve_camera_freejob(void *scv)
   if (scene->camera != nullptr && scene->camera->data &&
       GS(((ID *)scene->camera->data)->name) == ID_CA)
   {
-    Camera *camera = id_cast<Camera *>(scene->camera->data);
+    Camera &camera = *id_cast<Camera *>(scene->camera->data);
     int width, height;
-    BKE_movieclip_get_size(clip, &scj->user, &width, &height);
-    BKE_tracking_camera_to_blender(tracking, scene, camera, width, height);
-    DEG_id_tag_update(&camera->id, ID_RECALC_SYNC_TO_EVAL);
-    WM_main_add_notifier(NC_OBJECT, camera);
+    BKE_movieclip_get_size(*clip, &scj.user, &width, &height);
+    BKE_tracking_camera_to_blender(tracking, *scene, camera, width, height);
+    DEG_id_tag_update(&camera.id, ID_RECALC_SYNC_TO_EVAL);
+    WM_main_add_notifier(NC_OBJECT, &camera);
   }
 
-  MEM_delete(tracking->stats);
-  tracking->stats = nullptr;
+  MEM_delete(tracking.stats);
+  tracking.stats = nullptr;
 
   DEG_id_tag_update(&clip->id, 0);
 
@@ -175,8 +175,8 @@ static void solve_camera_freejob(void *scv)
   /* Update active clip displayed in scene buttons. */
   WM_main_add_notifier(NC_SCENE, scene);
 
-  BKE_tracking_reconstruction_context_free(scj->context);
-  MEM_delete(scj);
+  BKE_tracking_reconstruction_context_free(*scj.context);
+  MEM_delete(&scj);
 }
 
 static wmOperatorStatus solve_camera_exec(bContext *C, wmOperator *op)
@@ -184,7 +184,7 @@ static wmOperatorStatus solve_camera_exec(bContext *C, wmOperator *op)
   SolveCameraJob *scj;
   char error_msg[256] = "\0";
   scj = MEM_new<SolveCameraJob>("SolveCameraJob data");
-  if (!solve_camera_initjob(C, scj, op, error_msg)) {
+  if (!solve_camera_initjob(*C, *scj, op, error_msg)) {
     if (error_msg[0]) {
       BKE_report(op->reports, RPT_ERROR, error_msg);
     }
@@ -192,7 +192,7 @@ static wmOperatorStatus solve_camera_exec(bContext *C, wmOperator *op)
     return OPERATOR_CANCELLED;
   }
   wmJobWorkerStatus worker_status = {};
-  solve_camera_startjob(scj, &worker_status);
+  solve_camera_startjob(scj, worker_status);
   solve_camera_freejob(scj);
   return OPERATOR_FINISHED;
 }
@@ -200,21 +200,21 @@ static wmOperatorStatus solve_camera_exec(bContext *C, wmOperator *op)
 static wmOperatorStatus solve_camera_invoke(bContext *C, wmOperator *op, const wmEvent * /*event*/)
 {
   SolveCameraJob *scj;
-  SpaceClip *sc = CTX_wm_space_clip(C);
-  MovieClip *clip = ED_space_clip_get_clip(sc);
-  MovieTracking *tracking = &clip->tracking;
-  MovieTrackingObject *tracking_object = BKE_tracking_object_get_active(tracking);
-  MovieTrackingReconstruction *reconstruction = &tracking_object->reconstruction;
+  const SpaceClip &sc = *CTX_wm_space_clip(*C);
+  MovieClip &clip = *ED_space_clip_get_clip(sc);
+  MovieTracking &tracking = clip.tracking;
+  MovieTrackingObject &tracking_object = *BKE_tracking_object_get_active(tracking);
+  MovieTrackingReconstruction &reconstruction = tracking_object.reconstruction;
   wmJob *wm_job;
   char error_msg[256] = "\0";
 
-  if (WM_jobs_has_running(CTX_wm_manager(C), CTX_data_scene(C), WM_JOB_TYPE_CLIP_SOLVE_CAMERA)) {
+  if (WM_jobs_has_running(*CTX_wm_manager(*C), CTX_data_scene(C), WM_JOB_TYPE_CLIP_SOLVE_CAMERA)) {
     /* only one solve is allowed at a time */
     return OPERATOR_CANCELLED;
   }
 
   scj = MEM_new<SolveCameraJob>("SolveCameraJob data");
-  if (!solve_camera_initjob(C, scj, op, error_msg)) {
+  if (!solve_camera_initjob(*C, *scj, op, error_msg)) {
     if (error_msg[0]) {
       BKE_report(op->reports, RPT_ERROR, error_msg);
     }
@@ -222,26 +222,26 @@ static wmOperatorStatus solve_camera_invoke(bContext *C, wmOperator *op, const w
     return OPERATOR_CANCELLED;
   }
 
-  STRNCPY_UTF8(tracking->stats->message, "Solving camera | Preparing solve");
+  STRNCPY_UTF8(tracking.stats->message, "Solving camera | Preparing solve");
 
   /* Hide reconstruction statistics from previous solve. */
-  reconstruction->flag &= ~TRACKING_RECONSTRUCTED;
-  WM_event_add_notifier(C, NC_MOVIECLIP | NA_EVALUATED, clip);
+  reconstruction.flag &= ~TRACKING_RECONSTRUCTED;
+  WM_event_add_notifier(*C, NC_MOVIECLIP | NA_EVALUATED, &clip);
 
   /* Setup job. */
-  wm_job = WM_jobs_get(CTX_wm_manager(C),
-                       CTX_wm_window(C),
-                       CTX_data_scene(C),
-                       "Solving camera...",
-                       WM_JOB_PROGRESS,
-                       WM_JOB_TYPE_CLIP_SOLVE_CAMERA);
-  WM_jobs_customdata_set(wm_job, scj, solve_camera_freejob);
-  WM_jobs_timer(wm_job, 0.1, NC_MOVIECLIP | NA_EVALUATED, 0);
-  WM_jobs_callbacks(wm_job, solve_camera_startjob, nullptr, solve_camera_updatejob, nullptr);
+  wm_job = &WM_jobs_get(CTX_wm_manager(*C),
+                        CTX_wm_window(*C),
+                        CTX_data_scene(C),
+                        "Solving camera...",
+                        WM_JOB_PROGRESS,
+                        WM_JOB_TYPE_CLIP_SOLVE_CAMERA);
+  WM_jobs_customdata_set(*wm_job, scj, solve_camera_freejob);
+  WM_jobs_timer(*wm_job, 0.1, NC_MOVIECLIP | NA_EVALUATED, 0);
+  WM_jobs_callbacks(*wm_job, solve_camera_startjob, nullptr, solve_camera_updatejob, nullptr);
 
   G.is_break = false;
 
-  WM_jobs_start(CTX_wm_manager(C), wm_job);
+  WM_jobs_start(CTX_wm_manager(*C), *wm_job);
   WM_cursor_wait(false);
 
   /* add modal handler for ESC */
@@ -253,7 +253,8 @@ static wmOperatorStatus solve_camera_invoke(bContext *C, wmOperator *op, const w
 static wmOperatorStatus solve_camera_modal(bContext *C, wmOperator * /*op*/, const wmEvent *event)
 {
   /* No running solver, remove handler and pass through. */
-  if (!WM_jobs_has_running(CTX_wm_manager(C), CTX_data_scene(C), WM_JOB_TYPE_CLIP_SOLVE_CAMERA)) {
+  if (!WM_jobs_has_running(*CTX_wm_manager(*C), CTX_data_scene(C), WM_JOB_TYPE_CLIP_SOLVE_CAMERA))
+  {
     return OPERATOR_FINISHED | OPERATOR_PASS_THROUGH;
   }
 
@@ -290,24 +291,24 @@ void CLIP_OT_solve_camera(wmOperatorType *ot)
 
 static wmOperatorStatus clear_solution_exec(bContext *C, wmOperator * /*op*/)
 {
-  SpaceClip *sc = CTX_wm_space_clip(C);
-  MovieClip *clip = ED_space_clip_get_clip(sc);
-  MovieTrackingObject *tracking_object = BKE_tracking_object_get_active(&clip->tracking);
-  MovieTrackingReconstruction *reconstruction = &tracking_object->reconstruction;
+  const SpaceClip &sc = *CTX_wm_space_clip(*C);
+  MovieClip &clip = *ED_space_clip_get_clip(sc);
+  MovieTrackingObject &tracking_object = *BKE_tracking_object_get_active(clip.tracking);
+  MovieTrackingReconstruction &reconstruction = tracking_object.reconstruction;
 
-  for (MovieTrackingTrack &track : tracking_object->tracks) {
+  for (MovieTrackingTrack &track : tracking_object.tracks) {
     track.flag &= ~TRACK_HAS_BUNDLE;
   }
 
-  MEM_SAFE_DELETE(reconstruction->cameras);
+  MEM_SAFE_DELETE(reconstruction.cameras);
 
-  reconstruction->camnr = 0;
-  reconstruction->flag &= ~TRACKING_RECONSTRUCTED;
+  reconstruction.camnr = 0;
+  reconstruction.flag &= ~TRACKING_RECONSTRUCTED;
 
-  DEG_id_tag_update(&clip->id, 0);
+  DEG_id_tag_update(&clip.id, 0);
 
-  WM_event_add_notifier(C, NC_MOVIECLIP | NA_EVALUATED, clip);
-  WM_event_add_notifier(C, NC_SPACE | ND_SPACE_VIEW3D, nullptr);
+  WM_event_add_notifier(*C, NC_MOVIECLIP | NA_EVALUATED, &clip);
+  WM_event_add_notifier(*C, NC_SPACE | ND_SPACE_VIEW3D, nullptr);
 
   return OPERATOR_FINISHED;
 }

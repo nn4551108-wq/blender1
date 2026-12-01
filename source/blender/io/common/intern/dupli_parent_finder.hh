@@ -31,10 +31,10 @@ class DupliParentFinder final {
   void insert(const DupliObject *dupli_ob);
 
   bool is_duplicated(const Object *object) const;
-  const DupliObject *find_suitable_export_parent(const DupliObject *dupli_ob) const;
+  const DupliObject *find_suitable_export_parent(const DupliObject &dupli_ob) const;
 
  private:
-  const DupliObject *find_duplicated_parent(const DupliObject *dupli_ob) const;
+  const DupliObject *find_duplicated_parent(const DupliObject &dupli_ob) const;
   const DupliObject *find_instancer(const DupliObject *dupli_ob) const;
 };
 

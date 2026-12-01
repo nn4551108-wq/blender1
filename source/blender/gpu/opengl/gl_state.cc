@@ -436,27 +436,27 @@ void GLStateManager::set_blend(const GPUBlend value)
 void GLStateManager::texture_bind(Texture *tex_, GPUSamplerState sampler_state, int unit)
 {
   BLI_assert(unit < GPU_max_textures());
-  GLTexture *tex = static_cast<GLTexture *>(tex_);
+  GLTexture &tex = *static_cast<GLTexture *>(tex_);
   if (G.debug & G_DEBUG_GPU) {
-    tex->check_feedback_loop();
+    tex.check_feedback_loop();
   }
   /* Eliminate redundant binds. */
-  if ((textures_[unit] == tex->tex_id_) &&
+  if ((textures_[unit] == tex.tex_id_) &&
       (samplers_[unit] == GLTexture::get_sampler(sampler_state)))
   {
     return;
   }
-  targets_[unit] = tex->target_;
-  textures_[unit] = tex->tex_id_;
+  targets_[unit] = tex.target_;
+  textures_[unit] = tex.tex_id_;
   samplers_[unit] = GLTexture::get_sampler(sampler_state);
-  tex->is_bound_ = true;
+  tex.is_bound_ = true;
   dirty_texture_binds_ |= 1ULL << unit;
 }
 
-void GLStateManager::texture_bind_temp(GLTexture *tex)
+void GLStateManager::texture_bind_temp(const GLTexture &tex)
 {
   glActiveTexture(GL_TEXTURE0);
-  glBindTexture(tex->target_, tex->tex_id_);
+  glBindTexture(tex.target_, tex.tex_id_);
   /* Will reset the first texture that was originally bound to slot 0 back before drawing. */
   dirty_texture_binds_ |= 1ULL;
   /* NOTE: This might leave this texture attached to this target even after update.
@@ -466,12 +466,12 @@ void GLStateManager::texture_bind_temp(GLTexture *tex)
 
 void GLStateManager::texture_unbind(Texture *tex_)
 {
-  GLTexture *tex = static_cast<GLTexture *>(tex_);
-  if (!tex->is_bound_) {
+  GLTexture &tex = *static_cast<GLTexture *>(tex_);
+  if (!tex.is_bound_) {
     return;
   }
 
-  GLuint tex_id = tex->tex_id_;
+  GLuint tex_id = tex.tex_id_;
   for (int i = 0; i < ARRAY_SIZE(textures_); i++) {
     if (textures_[i] == tex_id) {
       textures_[i] = 0;
@@ -479,7 +479,7 @@ void GLStateManager::texture_unbind(Texture *tex_)
       dirty_texture_binds_ |= 1ULL << i;
     }
   }
-  tex->is_bound_ = false;
+  tex.is_bound_ = false;
 }
 
 void GLStateManager::texture_unbind_all()
@@ -521,7 +521,7 @@ void GLStateManager::texture_bind_apply()
   }
 }
 
-uint64_t GLStateManager::bound_texture_slots()
+uint64_t GLStateManager::bound_texture_slots() const
 {
   uint64_t bound_slots = 0;
   for (int i = 0; i < ARRAY_SIZE(textures_); i++) {
@@ -542,25 +542,25 @@ void GLStateManager::image_bind(Texture *tex_, int unit)
 {
   /* Minimum support is 8 image in the fragment shader. No image for other stages. */
   BLI_assert(unit < 8);
-  GLTexture *tex = static_cast<GLTexture *>(tex_);
+  GLTexture &tex = *static_cast<GLTexture *>(tex_);
   if (G.debug & G_DEBUG_GPU) {
-    tex->check_feedback_loop();
+    tex.check_feedback_loop();
   }
-  images_[unit] = tex->tex_id_;
-  formats_[unit] = to_gl_internal_format(tex->format_);
-  image_formats[unit] = TextureWriteFormat(tex->format_get());
-  tex->is_bound_image_ = true;
+  images_[unit] = tex.tex_id_;
+  formats_[unit] = to_gl_internal_format(tex.format_);
+  image_formats[unit] = TextureWriteFormat(tex.format_get());
+  tex.is_bound_image_ = true;
   dirty_image_binds_ |= 1ULL << unit;
 }
 
 void GLStateManager::image_unbind(Texture *tex_)
 {
-  GLTexture *tex = static_cast<GLTexture *>(tex_);
-  if (!tex->is_bound_image_) {
+  GLTexture &tex = *static_cast<GLTexture *>(tex_);
+  if (!tex.is_bound_image_) {
     return;
   }
 
-  GLuint tex_id = tex->tex_id_;
+  GLuint tex_id = tex.tex_id_;
   for (int i = 0; i < ARRAY_SIZE(images_); i++) {
     if (images_[i] == tex_id) {
       images_[i] = 0;
@@ -568,7 +568,7 @@ void GLStateManager::image_unbind(Texture *tex_)
       dirty_image_binds_ |= 1ULL << i;
     }
   }
-  tex->is_bound_image_ = false;
+  tex.is_bound_image_ = false;
 }
 
 void GLStateManager::image_unbind_all()
@@ -607,7 +607,7 @@ void GLStateManager::image_bind_apply()
   }
 }
 
-uint8_t GLStateManager::bound_image_slots()
+uint8_t GLStateManager::bound_image_slots() const
 {
   uint8_t bound_slots = 0;
   for (int i = 0; i < ARRAY_SIZE(images_); i++) {

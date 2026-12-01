@@ -31,15 +31,15 @@ TreeElementDriverBase::TreeElementDriverBase(TreeElement &legacy_te, AnimData &a
   legacy_te.name = IFACE_("Drivers");
 }
 
-void TreeElementDriverBase::expand(SpaceOutliner & /*space_outliner*/) const
+void TreeElementDriverBase::expand(const SpaceOutliner & /*space_outliner*/) const
 {
-  ID *lastadded = nullptr;
+  const ID *lastadded = nullptr;
 
   for (FCurve *fcu : ListBaseWrapper<FCurve>(anim_data_.drivers)) {
     if (fcu->driver && fcu->driver->variables.first_) {
-      ChannelDriver *driver = fcu->driver;
+      ChannelDriver &driver = *fcu->driver;
 
-      for (DriverVar *dvar : ListBaseWrapper<DriverVar>(driver->variables)) {
+      for (DriverVar *dvar : ListBaseWrapper<DriverVar>(driver.variables)) {
         /* loop over all targets used here */
         DRIVER_TARGETS_USED_LOOPER_BEGIN (dvar) {
           if (lastadded != dtar->id) {

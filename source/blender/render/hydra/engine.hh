@@ -71,8 +71,8 @@ class Engine {
  protected:
   virtual const Object *camera_object() const = 0;
 
-  float renderer_percent_done();
-  pxr::HdTaskSharedPtrVector tasks();
+  float renderer_percent_done() const;
+  pxr::HdTaskSharedPtrVector tasks() const;
   virtual void notify_status(float progress,
                              const std::string &title,
                              const std::string &info) = 0;

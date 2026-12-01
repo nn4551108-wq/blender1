@@ -31,9 +31,9 @@ class VirtualMemoryAllocator {
   virtual void destroy() = 0;
   virtual void printInfo() = 0;
 
-  virtual int getAllocated() = 0;
-  virtual int getAll() = 0;
-  virtual int getBytes() = 0;
+  virtual int getAllocated() const = 0;
+  virtual int getAll() const = 0;
+  virtual int getBytes() const = 0;
 
   MEM_CXX_CLASS_ALLOC_FUNCS("DUALCON:VirtualMemoryAllocator")
 };
@@ -179,17 +179,17 @@ template<int N> class MemoryAllocator : public VirtualMemoryAllocator {
   /**
    * Query methods
    */
-  int getAllocated() override
+  int getAllocated() const override
   {
     return HEAP_UNIT * datablocknum - available;
   };
 
-  int getAll() override
+  int getAll() const override
   {
     return HEAP_UNIT * datablocknum;
   };
 
-  int getBytes() override
+  int getBytes() const override
   {
     return N;
   };

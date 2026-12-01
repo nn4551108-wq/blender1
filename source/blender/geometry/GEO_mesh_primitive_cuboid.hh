@@ -19,10 +19,10 @@ struct Mesh;
 
 namespace geometry {
 
-Mesh *create_cuboid_mesh(
+Mesh &create_cuboid_mesh(
     const float3 &size, int verts_x, int verts_y, int verts_z, std::optional<StringRef> uv_id);
 
-Mesh *create_cuboid_mesh(const float3 &size, int verts_x, int verts_y, int verts_z);
+Mesh &create_cuboid_mesh(const float3 &size, int verts_x, int verts_y, int verts_z);
 
 }  // namespace geometry
 }  // namespace blender

@@ -71,7 +71,7 @@ Vector<ed::greasepencil::MutableDrawingInfo> get_drawings_with_masking_for_strok
 void init_brush(Brush &brush)
 {
   if (brush.gpencil_settings == nullptr) {
-    BKE_brush_init_gpencil_settings(&brush);
+    BKE_brush_init_gpencil_settings(brush);
   }
   BLI_assert(brush.gpencil_settings != nullptr);
   BKE_curvemapping_init(brush.curve_distance_falloff);
@@ -88,9 +88,9 @@ void init_brush(Brush &brush)
 
 float brush_radius(const Paint &paint, const Brush &brush, const float pressure = 1.0f)
 {
-  float radius = BKE_brush_radius_get(&paint, &brush);
-  if (BKE_brush_use_size_pressure(&brush)) {
-    radius *= BKE_curvemapping_evaluateF(brush.gpencil_settings->curve_sensitivity, 0, pressure);
+  float radius = BKE_brush_radius_get(paint, &brush);
+  if (BKE_brush_use_size_pressure(brush)) {
+    radius *= BKE_curvemapping_evaluateF(*brush.gpencil_settings->curve_sensitivity, 0, pressure);
   }
   return radius;
 }
@@ -103,14 +103,14 @@ float brush_point_influence(const Paint &paint,
 {
   const float radius = brush_radius(paint, brush, sample.pressure);
   /* Basic strength factor from brush settings. */
-  const float brush_pressure = BKE_brush_use_alpha_pressure(&brush) ? sample.pressure : 1.0f;
-  const float influence_base = BKE_brush_alpha_get(&paint, &brush) * brush_pressure *
+  const float brush_pressure = BKE_brush_use_alpha_pressure(brush) ? sample.pressure : 1.0f;
+  const float influence_base = BKE_brush_alpha_get(paint, &brush) * brush_pressure *
                                multi_frame_falloff;
 
   /* Distance falloff. */
   const float distance = math::distance(sample.mouse_position, co);
   /* Apply Brush curve. */
-  const float brush_falloff = BKE_brush_curve_strength(&brush, distance, radius);
+  const float brush_falloff = BKE_brush_curve_strength(brush, distance, radius);
 
   return influence_base * brush_falloff;
 }
@@ -142,14 +142,14 @@ float brush_fill_influence(const Paint &paint,
 {
   const float radius = brush_radius(paint, brush, sample.pressure);
   /* Basic strength factor from brush settings. */
-  const float brush_pressure = BKE_brush_use_alpha_pressure(&brush) ? sample.pressure : 1.0f;
-  const float influence_base = BKE_brush_alpha_get(&paint, &brush) * brush_pressure *
+  const float brush_pressure = BKE_brush_use_alpha_pressure(brush) ? sample.pressure : 1.0f;
+  const float influence_base = BKE_brush_alpha_get(paint, &brush) * brush_pressure *
                                multi_frame_falloff;
 
   /* Distance falloff. */
   const float distance = closest_distance_to_surface_2d(sample.mouse_position, fill_positions);
   /* Apply Brush curve. */
-  const float brush_falloff = BKE_brush_curve_strength(&brush, distance, radius);
+  const float brush_falloff = BKE_brush_curve_strength(brush, distance, radius);
 
   return influence_base * brush_falloff;
 }
@@ -170,8 +170,8 @@ IndexMask brush_point_influence_mask(const Paint &paint,
 
   const float radius = brush_radius(paint, brush, pressure);
   const float radius_squared = radius * radius;
-  const float brush_pressure = BKE_brush_use_alpha_pressure(&brush) ? pressure : 1.0f;
-  const float influence_base = BKE_brush_alpha_get(&paint, &brush) * brush_pressure *
+  const float brush_pressure = BKE_brush_use_alpha_pressure(brush) ? pressure : 1.0f;
+  const float influence_base = BKE_brush_alpha_get(paint, &brush) * brush_pressure *
                                multi_frame_falloff;
   const int2 mval_i = int2(math::round(mouse_position));
 
@@ -192,7 +192,7 @@ IndexMask brush_point_influence_mask(const Paint &paint,
         }
         /* Apply Brush curve. */
         const float brush_falloff = BKE_brush_curve_strength(
-            &brush, math::sqrt(distance_squared), radius);
+            brush, math::sqrt(distance_squared), radius);
         all_influences[point] = influence_base * brush_falloff;
         return all_influences[point] > 0.0f;
       });
@@ -202,9 +202,9 @@ IndexMask brush_point_influence_mask(const Paint &paint,
   return influence_mask;
 }
 
-bool brush_using_vertex_color(const GpPaint *gp_paint, const Brush *brush)
+bool brush_using_vertex_color(const GpPaint *gp_paint, const Brush &brush)
 {
-  const int brush_draw_mode = brush->gpencil_settings->brush_draw_mode;
+  const int brush_draw_mode = brush.gpencil_settings->brush_draw_mode;
   const bool brush_use_pinned_mode = (brush_draw_mode != GP_BRUSH_MODE_ACTIVE);
   if (brush_use_pinned_mode) {
     return (brush_draw_mode == GP_BRUSH_MODE_VERTEXCOLOR);
@@ -228,7 +228,7 @@ DeltaProjectionFunc get_screen_projection_fn(const GreasePencilStrokeParams &par
   const float4x4 world_to_layer = math::invert(layer_to_world);
 
   auto screen_to_world = [=](const float3 &world_pos, const float2 &screen_delta) {
-    const float zfac = ED_view3d_calc_zfac(&params.rv3d, world_pos);
+    const float zfac = ED_view3d_calc_zfac(params.rv3d, world_pos);
     float3 world_delta;
     ED_view3d_win_to_delta(&params.region, screen_delta, zfac, world_delta);
     return world_delta;
@@ -286,7 +286,7 @@ float3 compute_orig_delta(const DeltaProjectionFunc &projection_fn,
 
 GreasePencilStrokeParams GreasePencilStrokeParams::from_context(
     const Scene &scene,
-    Depsgraph &depsgraph,
+    const Depsgraph &depsgraph,
     ARegion &region,
     RegionView3D &rv3d,
     Object &object,
@@ -296,7 +296,7 @@ GreasePencilStrokeParams GreasePencilStrokeParams::from_context(
     bke::greasepencil::Drawing &drawing)
 {
   Object &ob_eval = *DEG_get_evaluated(&depsgraph, &object);
-  GreasePencil &grease_pencil = *id_cast<GreasePencil *>(object.data);
+  const GreasePencil &grease_pencil = *id_cast<GreasePencil *>(object.data);
 
   const bke::greasepencil::Layer &layer = grease_pencil.layer(layer_index);
   return {*scene.toolsettings,
@@ -379,7 +379,7 @@ Array<float2> view_positions_from_point_mask(const GreasePencilStrokeParams &par
   point_mask.foreach_index(
       [&](const int64_t point_i) {
         const eV3DProjStatus result = ED_view3d_project_float_global(
-            &params.region,
+            params.region,
             math::transform_point(transform, deformation.positions[point_i]),
             view_positions[point_i],
             V3D_PROJ_TEST_CLIP_NEAR | V3D_PROJ_TEST_CLIP_FAR);
@@ -407,7 +407,7 @@ Array<float2> view_positions_from_curve_mask(const GreasePencilStrokeParams &par
         const IndexRange points = points_by_curve[curve_i];
         for (const int point_i : points) {
           const eV3DProjStatus result = ED_view3d_project_float_global(
-              &params.region,
+              params.region,
               math::transform_point(transform, deformation.positions[point_i]),
               view_positions[point_i],
               V3D_PROJ_TEST_CLIP_NEAR | V3D_PROJ_TEST_CLIP_FAR);
@@ -437,7 +437,7 @@ Array<float2> view_positions_left_from_point_mask(const GreasePencilStrokeParams
   selection.foreach_index(
       [&](const int64_t point_i) {
         eV3DProjStatus result = ED_view3d_project_float_global(
-            &params.region,
+            params.region,
             math::transform_point(transform, handle_positions_left[point_i]),
             view_positions[point_i],
             V3D_PROJ_TEST_CLIP_NEAR | V3D_PROJ_TEST_CLIP_FAR);
@@ -466,7 +466,7 @@ Array<float2> view_positions_right_from_point_mask(const GreasePencilStrokeParam
   selection.foreach_index(
       [&](const int64_t point_i) {
         eV3DProjStatus result = ED_view3d_project_float_global(
-            &params.region,
+            params.region,
             math::transform_point(transform, handle_positions_right[point_i]),
             view_positions[point_i],
             V3D_PROJ_TEST_CLIP_NEAR | V3D_PROJ_TEST_CLIP_FAR);
@@ -492,7 +492,7 @@ Array<float> view_radii_from_point_selection(const GreasePencilStrokeParams &par
   selection.foreach_index(
       [&](const int64_t point_i) {
         const float pixel_size = ED_view3d_pixel_size(
-            rv3d, math::transform_point(transform, deformation.positions[point_i]));
+            *rv3d, math::transform_point(transform, deformation.positions[point_i]));
         view_radii[point_i] = radii[point_i] / pixel_size;
       },
       exec_mode::grain_size(4096));
@@ -530,9 +530,9 @@ void GreasePencilStrokeOperationCommon::foreach_editable_drawing_with_automask(
   using namespace blender::bke::greasepencil;
 
   const Scene &scene = *CTX_data_scene(&C);
-  Depsgraph &depsgraph = *CTX_data_depsgraph_pointer(&C);
-  ARegion &region = *CTX_wm_region(&C);
-  RegionView3D &rv3d = *CTX_wm_region_view3d(&C);
+  const Depsgraph &depsgraph = *CTX_data_depsgraph_pointer(&C);
+  ARegion &region = *CTX_wm_region(C);
+  RegionView3D &rv3d = *CTX_wm_region_view3d(C);
   Object &object = *CTX_data_active_object(&C);
   GreasePencil &grease_pencil = *id_cast<GreasePencil *>(object.data);
 
@@ -559,7 +559,7 @@ void GreasePencilStrokeOperationCommon::foreach_editable_drawing_with_automask(
 
   if (changed) {
     DEG_id_tag_update(&grease_pencil.id, ID_RECALC_GEOMETRY);
-    WM_event_add_notifier(&C, NC_GEOM | ND_DATA, &grease_pencil);
+    WM_event_add_notifier(C, NC_GEOM | ND_DATA, &grease_pencil);
   }
 }
 
@@ -572,11 +572,11 @@ void GreasePencilStrokeOperationCommon::foreach_editable_drawing_with_automask(
   using namespace blender::bke::greasepencil;
 
   const Scene &scene = *CTX_data_scene(&C);
-  Depsgraph &depsgraph = *CTX_data_depsgraph_pointer(&C);
-  ARegion &region = *CTX_wm_region(&C);
-  RegionView3D &rv3d = *CTX_wm_region_view3d(&C);
+  const Depsgraph &depsgraph = *CTX_data_depsgraph_pointer(&C);
+  ARegion &region = *CTX_wm_region(C);
+  RegionView3D &rv3d = *CTX_wm_region_view3d(C);
   Object &object = *CTX_data_active_object(&C);
-  Object &object_eval = *DEG_get_evaluated(&depsgraph, &object);
+  const Object &object_eval = *DEG_get_evaluated(&depsgraph, &object);
   GreasePencil &grease_pencil = *id_cast<GreasePencil *>(object.data);
 
   std::atomic<bool> changed = false;
@@ -604,7 +604,7 @@ void GreasePencilStrokeOperationCommon::foreach_editable_drawing_with_automask(
 
   if (changed) {
     DEG_id_tag_update(&grease_pencil.id, ID_RECALC_GEOMETRY);
-    WM_event_add_notifier(&C, NC_GEOM | ND_DATA, &grease_pencil);
+    WM_event_add_notifier(C, NC_GEOM | ND_DATA, &grease_pencil);
   }
 }
 
@@ -616,9 +616,9 @@ void GreasePencilStrokeOperationCommon::foreach_editable_drawing(
   using namespace blender::bke::greasepencil;
 
   const Scene &scene = *CTX_data_scene(&C);
-  Depsgraph &depsgraph = *CTX_data_depsgraph_pointer(&C);
-  ARegion &region = *CTX_wm_region(&C);
-  RegionView3D &rv3d = *CTX_wm_region_view3d(&C);
+  const Depsgraph &depsgraph = *CTX_data_depsgraph_pointer(&C);
+  ARegion &region = *CTX_wm_region(C);
+  RegionView3D &rv3d = *CTX_wm_region_view3d(C);
   Object &object = *CTX_data_active_object(&C);
   GreasePencil &grease_pencil = *id_cast<GreasePencil *>(object.data);
 
@@ -667,7 +667,7 @@ void GreasePencilStrokeOperationCommon::foreach_editable_drawing(
 
   if (changed) {
     DEG_id_tag_update(&grease_pencil.id, ID_RECALC_GEOMETRY);
-    WM_event_add_notifier(&C, NC_GEOM | ND_DATA, &grease_pencil);
+    WM_event_add_notifier(C, NC_GEOM | ND_DATA, &grease_pencil);
   }
 }
 
@@ -679,11 +679,11 @@ void GreasePencilStrokeOperationCommon::foreach_editable_drawing(
   using namespace blender::bke::greasepencil;
 
   const Scene &scene = *CTX_data_scene(&C);
-  Depsgraph &depsgraph = *CTX_data_depsgraph_pointer(&C);
-  ARegion &region = *CTX_wm_region(&C);
-  RegionView3D &rv3d = *CTX_wm_region_view3d(&C);
+  const Depsgraph &depsgraph = *CTX_data_depsgraph_pointer(&C);
+  ARegion &region = *CTX_wm_region(C);
+  RegionView3D &rv3d = *CTX_wm_region_view3d(C);
   Object &object = *CTX_data_active_object(&C);
-  Object &object_eval = *DEG_get_evaluated(&depsgraph, &object);
+  const Object &object_eval = *DEG_get_evaluated(&depsgraph, &object);
   GreasePencil &grease_pencil = *id_cast<GreasePencil *>(object.data);
 
   bool changed = false;
@@ -710,7 +710,7 @@ void GreasePencilStrokeOperationCommon::foreach_editable_drawing(
 
   if (changed) {
     DEG_id_tag_update(&grease_pencil.id, ID_RECALC_GEOMETRY);
-    WM_event_add_notifier(&C, NC_GEOM | ND_DATA, &grease_pencil);
+    WM_event_add_notifier(C, NC_GEOM | ND_DATA, &grease_pencil);
   }
 }
 
@@ -730,10 +730,10 @@ void GreasePencilStrokeOperationCommon::init_auto_masking(const bContext &C,
                                                           const InputSample &start_sample)
 {
   const Scene &scene = *CTX_data_scene(&C);
-  ARegion &region = *CTX_wm_region(&C);
-  RegionView3D &rv3d = *CTX_wm_region_view3d(&C);
+  ARegion &region = *CTX_wm_region(C);
+  RegionView3D &rv3d = *CTX_wm_region_view3d(C);
   Object &object = *CTX_data_active_object(&C);
-  Depsgraph &depsgraph = *CTX_data_depsgraph_pointer(&C);
+  const Depsgraph &depsgraph = *CTX_data_depsgraph_pointer(&C);
 
   const eGP_Sculpt_SelectMaskFlag sculpt_selection_flag = eGP_Sculpt_SelectMaskFlag(
       scene.toolsettings->gpencil_selectmode_sculpt);

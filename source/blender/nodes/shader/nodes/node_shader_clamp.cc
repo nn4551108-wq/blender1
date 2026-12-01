@@ -40,15 +40,15 @@ static void node_shader_init_clamp(bNodeTree * /*ntree*/, bNode *node)
   node->custom1 = NODE_CLAMP_MINMAX; /* clamp type */
 }
 
-static int gpu_shader_clamp(GPUMaterial *mat,
-                            bNode *node,
+static int gpu_shader_clamp(GPUMaterial &mat,
+                            bNode &node,
                             bNodeExecData * /*execdata*/,
                             GPUNodeStack *in,
                             GPUNodeStack *out)
 {
-  return (node->custom1 == NODE_CLAMP_MINMAX) ?
-             GPU_stack_link(mat, node, "clamp_minmax", in, out) :
-             GPU_stack_link(mat, node, "clamp_range", in, out);
+  return (node.custom1 == NODE_CLAMP_MINMAX) ?
+             GPU_stack_link(mat, &node, "clamp_minmax", in, out) :
+             GPU_stack_link(mat, &node, "clamp_range", in, out);
 }
 
 static void sh_node_clamp_build_multi_function(NodeMultiFunctionBuilder &builder)
@@ -103,7 +103,7 @@ void register_node_type_sh_clamp()
 
   static bke::bNodeType ntype;
 
-  common_node_type_base(&ntype, "ShaderNodeClamp"_ustr, SH_NODE_CLAMP);
+  common_node_type_base(ntype, "ShaderNodeClamp"_ustr, SH_NODE_CLAMP);
   ntype.ui_name = "Clamp";
   ntype.ui_description = "Clamp a value between a minimum and a maximum";
   ntype.enum_name_legacy = "CLAMP";

@@ -87,30 +87,30 @@ namespace blender {
  * new size is relative to the input image size, which is runtime information. But we can assume
  * the render size as a guess and compute the size relative to that. */
 static void do_version_glare_node_options_to_inputs(const Scene *scene,
-                                                    bNodeTree *node_tree,
-                                                    bNode *node)
+                                                    bNodeTree &node_tree,
+                                                    bNode &node)
 {
-  NodeGlare *storage = static_cast<NodeGlare *>(node->storage);
+  const NodeGlare *storage = static_cast<NodeGlare *>(node.storage);
   if (!storage) {
     return;
   }
 
   /* Get the newly added inputs. */
-  bNodeSocket *threshold = version_node_add_socket_if_not_exist(
+  bNodeSocket &threshold = *version_node_add_socket_if_not_exist(
       node_tree, node, SOCK_IN, SOCK_FLOAT, PROP_NONE, "Highlights Threshold", "Threshold");
-  bNodeSocket *strength = version_node_add_socket_if_not_exist(
+  bNodeSocket &strength = *version_node_add_socket_if_not_exist(
       node_tree, node, SOCK_IN, SOCK_FLOAT, PROP_FACTOR, "Strength", "Strength");
-  bNodeSocket *size = version_node_add_socket_if_not_exist(
+  bNodeSocket &size = *version_node_add_socket_if_not_exist(
       node_tree, node, SOCK_IN, SOCK_FLOAT, PROP_FACTOR, "Size", "Size");
-  bNodeSocket *streaks = version_node_add_socket_if_not_exist(
+  bNodeSocket &streaks = *version_node_add_socket_if_not_exist(
       node_tree, node, SOCK_IN, SOCK_INT, PROP_NONE, "Streaks", "Streaks");
-  bNodeSocket *streaks_angle = version_node_add_socket_if_not_exist(
+  bNodeSocket &streaks_angle = *version_node_add_socket_if_not_exist(
       node_tree, node, SOCK_IN, SOCK_FLOAT, PROP_ANGLE, "Streaks Angle", "Streaks Angle");
-  bNodeSocket *iterations = version_node_add_socket_if_not_exist(
+  bNodeSocket &iterations = *version_node_add_socket_if_not_exist(
       node_tree, node, SOCK_IN, SOCK_INT, PROP_NONE, "Iterations", "Iterations");
-  bNodeSocket *fade = version_node_add_socket_if_not_exist(
+  bNodeSocket &fade = *version_node_add_socket_if_not_exist(
       node_tree, node, SOCK_IN, SOCK_FLOAT, PROP_FACTOR, "Fade", "Fade");
-  bNodeSocket *color_modulation = version_node_add_socket_if_not_exist(
+  bNodeSocket &color_modulation = *version_node_add_socket_if_not_exist(
       node_tree, node, SOCK_IN, SOCK_FLOAT, PROP_FACTOR, "Color Modulation", "Color Modulation");
 
   /* Function to remap the Mix property to the range of the new Strength input. See function
@@ -121,7 +121,7 @@ static void do_version_glare_node_options_to_inputs(const Scene *scene,
    * just assume an arbitrary HDTV 1080p render size. */
   int2 render_size;
   if (scene) {
-    BKE_render_resolution(&scene->r, true, &render_size.x, &render_size.y);
+    BKE_render_resolution(scene->r, true, render_size.x, render_size.y);
   }
   else {
     render_size = int2(1920, 1080);
@@ -137,21 +137,21 @@ static void do_version_glare_node_options_to_inputs(const Scene *scene,
   };
 
   /* Assign the inputs the values from the old deprecated properties. */
-  threshold->default_value_typed<bNodeSocketValueFloat>()->value = storage->threshold;
-  strength->default_value_typed<bNodeSocketValueFloat>()->value = mix_to_strength(storage->mix);
-  size->default_value_typed<bNodeSocketValueFloat>()->value = size_to_linear(storage->size);
-  streaks->default_value_typed<bNodeSocketValueInt>()->value = storage->streaks;
-  streaks_angle->default_value_typed<bNodeSocketValueFloat>()->value = storage->angle_ofs;
-  iterations->default_value_typed<bNodeSocketValueInt>()->value = storage->iter;
-  fade->default_value_typed<bNodeSocketValueFloat>()->value = storage->fade;
-  color_modulation->default_value_typed<bNodeSocketValueFloat>()->value = storage->colmod;
+  threshold.default_value_typed<bNodeSocketValueFloat>()->value = storage->threshold;
+  strength.default_value_typed<bNodeSocketValueFloat>()->value = mix_to_strength(storage->mix);
+  size.default_value_typed<bNodeSocketValueFloat>()->value = size_to_linear(storage->size);
+  streaks.default_value_typed<bNodeSocketValueInt>()->value = storage->streaks;
+  streaks_angle.default_value_typed<bNodeSocketValueFloat>()->value = storage->angle_ofs;
+  iterations.default_value_typed<bNodeSocketValueInt>()->value = storage->iter;
+  fade.default_value_typed<bNodeSocketValueFloat>()->value = storage->fade;
+  color_modulation.default_value_typed<bNodeSocketValueFloat>()->value = storage->colmod;
 
   /* Compute the RNA path of the node. */
-  char escaped_node_name[sizeof(node->name) * 2 + 1];
-  BLI_str_escape(escaped_node_name, node->name);
+  char escaped_node_name[sizeof(node.name) * 2 + 1];
+  BLI_str_escape(escaped_node_name, node.name);
   const std::string node_rna_path = fmt::format("nodes[\"{}\"]", escaped_node_name);
 
-  BKE_fcurves_id_cb(&node_tree->id, [&](ID * /*id*/, FCurve *fcurve) {
+  BKE_fcurves_id_cb(&node_tree.id, [&](const ID * /*id*/, FCurve *fcurve) {
     /* The FCurve does not belong to the node since its RNA path doesn't start with the node's RNA
      * path. */
     if (!fcurve->rna_path().startswith(node_rna_path)) {
@@ -201,19 +201,19 @@ static void do_version_glare_node_options_to_inputs(const Scene *scene,
   /* If the Mix factor is between [0.5, 1], then the user actually wants the Glare output, so
    * reconnect the output to the newly created Glare output. */
   if (storage->mix > 0.5f) {
-    bNodeSocket *image_output = version_node_add_socket_if_not_exist(
+    const bNodeSocket *image_output = version_node_add_socket_if_not_exist(
         node_tree, node, SOCK_OUT, SOCK_RGBA, PROP_NONE, "Image", "Image");
     bNodeSocket *glare_output = version_node_add_socket_if_not_exist(
         node_tree, node, SOCK_OUT, SOCK_RGBA, PROP_NONE, "Glare", "Glare");
 
-    for (bNodeLink &link : node_tree->links.items_reversed_mutable()) {
+    for (bNodeLink &link : node_tree.links.items_reversed_mutable()) {
       if (link.fromsock != image_output) {
         continue;
       }
 
       /* Relink from the Image output to the Glare output. */
-      bke::node_add_link(*node_tree, *node, *glare_output, *link.tonode, *link.tosock);
-      bke::node_remove_link(node_tree, link);
+      bke::node_add_link(node_tree, node, *glare_output, *link.tonode, *link.tosock);
+      bke::node_remove_link(&node_tree, link);
     }
   }
 }
@@ -227,7 +227,7 @@ static void do_version_glare_node_options_to_inputs_recursive(
 
   for (bNode &node : node_tree->nodes) {
     if (node.type_legacy == CMP_NODE_GLARE) {
-      do_version_glare_node_options_to_inputs(scene, node_tree, &node);
+      do_version_glare_node_options_to_inputs(scene, *node_tree, node);
     }
     else if (node.is_group()) {
       bNodeTree *child_tree = reinterpret_cast<bNodeTree *>(node.id);
@@ -246,10 +246,10 @@ static void do_version_glare_node_options_to_inputs_recursive(
  * original value. Since the chain length depend on the input image size, which is runtime
  * information, we assume the render size as a guess. */
 static void do_version_glare_node_bloom_strength(const Scene *scene,
-                                                 bNodeTree *node_tree,
-                                                 bNode *node)
+                                                 bNodeTree &node_tree,
+                                                 bNode &node)
 {
-  NodeGlare *storage = static_cast<NodeGlare *>(node->storage);
+  const NodeGlare *storage = static_cast<NodeGlare *>(node.storage);
   if (!storage) {
     return;
   }
@@ -265,7 +265,7 @@ static void do_version_glare_node_bloom_strength(const Scene *scene,
    * so we just assume an arbitrary HDTV 1080p render size. */
   int2 render_size;
   if (scene) {
-    BKE_render_resolution(&scene->r, true, &render_size.x, &render_size.y);
+    BKE_render_resolution(scene->r, true, render_size.x, render_size.y);
   }
   else {
     render_size = int2(1920, 1080);
@@ -273,9 +273,9 @@ static void do_version_glare_node_bloom_strength(const Scene *scene,
 
   const int2 highlights_size = render_size / quality_factor;
 
-  bNodeSocket *size = version_node_add_socket_if_not_exist(
+  const bNodeSocket &size = *version_node_add_socket_if_not_exist(
       node_tree, node, SOCK_IN, SOCK_FLOAT, PROP_FACTOR, "Size", "Size");
-  const float size_value = size->default_value_typed<bNodeSocketValueFloat>()->value;
+  const float size_value = size.default_value_typed<bNodeSocketValueFloat>()->value;
 
   /* See the compute_bloom_chain_length method in the glare code. */
   const int smaller_dimension = math::reduce_min(highlights_size);
@@ -284,19 +284,19 @@ static void do_version_glare_node_bloom_strength(const Scene *scene,
 
   auto scale_strength = [chain_length](const float strength) { return strength * chain_length; };
 
-  bNodeSocket *strength_input = version_node_add_socket_if_not_exist(
+  bNodeSocket &strength_input = *version_node_add_socket_if_not_exist(
       node_tree, node, SOCK_IN, SOCK_FLOAT, PROP_FACTOR, "Strength", "Strength");
-  strength_input->default_value_typed<bNodeSocketValueFloat>()->value = scale_strength(
-      strength_input->default_value_typed<bNodeSocketValueFloat>()->value);
+  strength_input.default_value_typed<bNodeSocketValueFloat>()->value = scale_strength(
+      strength_input.default_value_typed<bNodeSocketValueFloat>()->value);
 
   /* Compute the RNA path of the strength input. */
-  char escaped_node_name[sizeof(node->name) * 2 + 1];
-  BLI_str_escape(escaped_node_name, node->name);
+  char escaped_node_name[sizeof(node.name) * 2 + 1];
+  BLI_str_escape(escaped_node_name, node.name);
   const std::string strength_rna_path = fmt::format("nodes[\"{}\"].inputs[4].default_value",
                                                     escaped_node_name);
 
   /* Scale F-Curve. */
-  BKE_fcurves_id_cb(&node_tree->id, [&](ID * /*id*/, FCurve *fcurve) {
+  BKE_fcurves_id_cb(&node_tree.id, [&](const ID * /*id*/, FCurve *fcurve) {
     if (strength_rna_path == fcurve->rna_path()) {
       adjust_fcurve_key_frame_values(
           fcurve, PROP_FLOAT, [&](const float value) { return scale_strength(value); });
@@ -313,7 +313,7 @@ static void do_version_glare_node_bloom_strength_recursive(
 
   for (bNode &node : node_tree->nodes) {
     if (node.type_legacy == CMP_NODE_GLARE) {
-      do_version_glare_node_bloom_strength(scene, node_tree, &node);
+      do_version_glare_node_bloom_strength(scene, *node_tree, node);
     }
     else if (node.is_group()) {
       bNodeTree *child_tree = reinterpret_cast<bNodeTree *>(node.id);
@@ -330,13 +330,13 @@ static void do_version_glare_node_bloom_strength_recursive(
 /* Previously, color to float implicit conversion happened by taking the average, while now it uses
  * luminance coefficients. So we need to convert all implicit conversions manually by adding a
  * dot product node that computes the average as before. */
-static void do_version_color_to_float_conversion(bNodeTree *node_tree)
+static void do_version_color_to_float_conversion(bNodeTree &node_tree)
 {
   /* Stores a mapping between an output and the final link of the versioning node tree that was
    * added for it, in order to share the same versioning node tree with potentially multiple
    * outgoing links from that same output. */
   Map<bNodeSocket *, bNodeLink *> color_to_float_links;
-  for (bNodeLink &link : node_tree->links.items_reversed_mutable()) {
+  for (bNodeLink &link : node_tree.links.items_reversed_mutable()) {
     if (!(link.fromsock->type == SOCK_RGBA && link.tosock->type == SOCK_FLOAT)) {
       continue;
     }
@@ -344,58 +344,58 @@ static void do_version_color_to_float_conversion(bNodeTree *node_tree)
     /* If that output was versioned before, just connect the existing link. */
     bNodeLink *existing_link = color_to_float_links.lookup_default(link.fromsock, nullptr);
     if (existing_link) {
-      version_node_add_link(*node_tree,
+      version_node_add_link(node_tree,
                             *existing_link->fromnode,
                             *existing_link->fromsock,
                             *link.tonode,
                             *link.tosock);
-      bke::node_remove_link(node_tree, link);
+      bke::node_remove_link(&node_tree, link);
       continue;
     }
 
     /* Add a hidden dot product node. */
-    bNode *dot_product_node = bke::node_add_static_node(nullptr, *node_tree, SH_NODE_VECTOR_MATH);
-    dot_product_node->custom1 = NODE_VECTOR_MATH_DOT_PRODUCT;
-    dot_product_node->flag |= NODE_COLLAPSED;
-    dot_product_node->location[0] = link.fromnode->location[0] + link.fromnode->width + 10.0f;
-    dot_product_node->location[1] = link.fromnode->location[1];
+    bNode &dot_product_node = *bke::node_add_static_node(nullptr, node_tree, SH_NODE_VECTOR_MATH);
+    dot_product_node.custom1 = NODE_VECTOR_MATH_DOT_PRODUCT;
+    dot_product_node.flag |= NODE_COLLAPSED;
+    dot_product_node.location[0] = link.fromnode->location[0] + link.fromnode->width + 10.0f;
+    dot_product_node.location[1] = link.fromnode->location[1];
 
     /* Link the source socket to the dot product input. */
-    bNodeSocket *dot_product_a_input = bke::node_find_socket(
-        *dot_product_node, SOCK_IN, "Vector"_ustr);
+    bNodeSocket &dot_product_a_input = *bke::node_find_socket(
+        dot_product_node, SOCK_IN, "Vector"_ustr);
     version_node_add_link(
-        *node_tree, *link.fromnode, *link.fromsock, *dot_product_node, *dot_product_a_input);
+        node_tree, *link.fromnode, *link.fromsock, dot_product_node, dot_product_a_input);
 
     /* Set the dot product vector to 1 / 3 to compute the average. */
-    bNodeSocket *dot_product_b_input = bke::node_find_socket(
-        *dot_product_node, SOCK_IN, "Vector_001"_ustr);
-    copy_v3_fl(dot_product_b_input->default_value_typed<bNodeSocketValueVector>()->value,
+    bNodeSocket &dot_product_b_input = *bke::node_find_socket(
+        dot_product_node, SOCK_IN, "Vector_001"_ustr);
+    copy_v3_fl(dot_product_b_input.default_value_typed<bNodeSocketValueVector>()->value,
                1.0f / 3.0f);
 
     /* Link the dot product node output to the link target. */
-    bNodeSocket *dot_product_output = bke::node_find_socket(
-        *dot_product_node, SOCK_OUT, "Value"_ustr);
+    bNodeSocket &dot_product_output = *bke::node_find_socket(
+        dot_product_node, SOCK_OUT, "Value"_ustr);
     bNodeLink *output_link = &version_node_add_link(
-        *node_tree, *dot_product_node, *dot_product_output, *link.tonode, *link.tosock);
+        node_tree, dot_product_node, dot_product_output, *link.tonode, *link.tosock);
 
     /* Add the new link to the cache. */
     color_to_float_links.add_new(link.fromsock, output_link);
 
     /* Remove the old link. */
-    bke::node_remove_link(node_tree, link);
+    bke::node_remove_link(&node_tree, link);
   }
 }
 
-static void do_version_bump_filter_width(bNodeTree *node_tree)
+static void do_version_bump_filter_width(bNodeTree &node_tree)
 {
-  for (bNode &node : node_tree->nodes.items_mutable()) {
+  for (bNode &node : node_tree.nodes.items_mutable()) {
     if (node.type_legacy != SH_NODE_BUMP) {
       continue;
     }
 
     bNodeSocket *filter_width_input = bke::node_find_socket(node, SOCK_IN, "Filter Width"_ustr);
     if (filter_width_input) {
-      *version_cycles_node_socket_float_value(filter_width_input) = 1.0f;
+      version_cycles_node_socket_float_value(*filter_width_input) = 1.0f;
     }
   }
 }
@@ -434,7 +434,7 @@ void do_versions_after_linking_404(FileData *fd, Main *bmain)
     /* The above loop versioned all node trees used in a scene, but other node trees might exist
      * that are not used in a scene. For those, assume the first scene in the file, as this is
      * better than not doing versioning at all. */
-    Scene *scene = bmain->scenes.first();
+    const Scene *scene = bmain->scenes.first();
     for (bNodeTree &node_tree : bmain->nodetrees) {
       if (node_trees_already_versioned.contains(&node_tree)) {
         continue;
@@ -442,7 +442,7 @@ void do_versions_after_linking_404(FileData *fd, Main *bmain)
 
       for (bNode &node : node_tree.nodes) {
         if (node.type_legacy == CMP_NODE_GLARE) {
-          do_version_glare_node_options_to_inputs(scene, &node_tree, &node);
+          do_version_glare_node_options_to_inputs(scene, node_tree, node);
         }
       }
       node_trees_already_versioned.add_new(&node_tree);
@@ -451,12 +451,12 @@ void do_versions_after_linking_404(FileData *fd, Main *bmain)
 
   if (!MAIN_VERSION_FILE_ATLEAST(bmain, 404, 19)) {
     /* Two new inputs were added, Saturation and Tint. */
-    version_node_socket_index_animdata(bmain, NTREE_COMPOSIT, CMP_NODE_GLARE, 3, 2, 11);
+    version_node_socket_index_animdata(*bmain, NTREE_COMPOSIT, CMP_NODE_GLARE, 3, 2, 11);
   }
 
   if (!MAIN_VERSION_FILE_ATLEAST(bmain, 404, 20)) {
     /* Two new inputs were added, Highlights Smoothness and Highlights suppression. */
-    version_node_socket_index_animdata(bmain, NTREE_COMPOSIT, CMP_NODE_GLARE, 2, 2, 13);
+    version_node_socket_index_animdata(*bmain, NTREE_COMPOSIT, CMP_NODE_GLARE, 2, 2, 13);
   }
 
   if (!MAIN_VERSION_FILE_ATLEAST(bmain, 404, 21)) {
@@ -473,7 +473,7 @@ void do_versions_after_linking_404(FileData *fd, Main *bmain)
     /* The above loop versioned all node trees used in a scene, but other node trees might exist
      * that are not used in a scene. For those, assume the first scene in the file, as this is
      * better than not doing versioning at all. */
-    Scene *scene = bmain->scenes.first();
+    const Scene *scene = bmain->scenes.first();
     for (bNodeTree &node_tree : bmain->nodetrees) {
       if (node_trees_already_versioned.contains(&node_tree)) {
         continue;
@@ -481,7 +481,7 @@ void do_versions_after_linking_404(FileData *fd, Main *bmain)
 
       for (bNode &node : node_tree.nodes) {
         if (node.type_legacy == CMP_NODE_GLARE) {
-          do_version_glare_node_bloom_strength(scene, &node_tree, &node);
+          do_version_glare_node_bloom_strength(scene, node_tree, node);
         }
       }
       node_trees_already_versioned.add_new(&node_tree);
@@ -515,12 +515,12 @@ void do_versions_after_linking_404(FileData *fd, Main *bmain)
   }
 
   if (!MAIN_VERSION_FILE_ATLEAST(bmain, 404, 27)) {
-    FOREACH_NODETREE_BEGIN (bmain, ntree, id) {
+    FOREACH_NODETREE_BEGIN (*bmain, ntree, id) {
       if (ntree->type == NTREE_COMPOSIT) {
-        do_version_color_to_float_conversion(ntree);
+        do_version_color_to_float_conversion(*ntree);
       }
       else if (ntree->type == NTREE_SHADER) {
-        do_version_bump_filter_width(ntree);
+        do_version_bump_filter_width(*ntree);
       }
     }
     FOREACH_NODETREE_END;
@@ -533,10 +533,10 @@ static bool versioning_convert_seq_text_anchor(Strip *strip, void * /*user_data*
     return true;
   }
 
-  TextVars *data = static_cast<TextVars *>(strip->effectdata);
-  data->anchor_x = eEffectTextAnchorX(data->align);
-  data->anchor_y = eEffectTextAnchorY(data->align_y_legacy);
-  data->align = SEQ_TEXT_ALIGN_X_LEFT;
+  TextVars &data = *static_cast<TextVars *>(strip->effectdata);
+  data.anchor_x = eEffectTextAnchorX(data.align);
+  data.anchor_y = eEffectTextAnchorY(data.align_y_legacy);
+  data.align = SEQ_TEXT_ALIGN_X_LEFT;
 
   return true;
 }
@@ -547,26 +547,26 @@ static void add_subsurf_node_limit_surface_option(Main &bmain)
     if (ntree.type == NTREE_GEOMETRY) {
       for (bNode &node : ntree.nodes) {
         if (node.type_legacy == GEO_NODE_SUBDIVISION_SURFACE) {
-          bNodeSocket *socket = version_node_add_socket_if_not_exist(
-              &ntree, &node, SOCK_IN, SOCK_BOOLEAN, PROP_NONE, "Limit Surface", "Limit Surface");
-          static_cast<bNodeSocketValueBoolean *>(socket->default_value)->value = false;
+          bNodeSocket &socket = *version_node_add_socket_if_not_exist(
+              ntree, node, SOCK_IN, SOCK_BOOLEAN, PROP_NONE, "Limit Surface", "Limit Surface");
+          static_cast<bNodeSocketValueBoolean *>(socket.default_value)->value = false;
         }
       }
     }
   }
 }
 
-static void remove_triangulate_node_min_size_input(bNodeTree *tree)
+static void remove_triangulate_node_min_size_input(bNodeTree &tree)
 {
   Set<bNode *> triangulate_nodes;
-  for (bNode &node : tree->nodes) {
+  for (bNode &node : tree.nodes) {
     if (node.type_legacy == GEO_NODE_TRIANGULATE) {
       triangulate_nodes.add(&node);
     }
   }
 
   Map<bNodeSocket *, bNodeLink *> input_links;
-  for (bNodeLink &link : tree->links) {
+  for (bNodeLink &link : tree.links) {
     if (triangulate_nodes.contains(link.tonode)) {
       input_links.add_new(link.tosock, &link);
     }
@@ -583,17 +583,17 @@ static void remove_triangulate_node_min_size_input(bNodeTree *tree)
     if (!input_links.contains(min_verts) && old_min_verts <= 4) {
       continue;
     }
-    bNode &corners_of_face = version_node_add_empty(*tree, "GeometryNodeCornersOfFace");
+    bNode &corners_of_face = version_node_add_empty(tree, "GeometryNodeCornersOfFace");
     version_node_add_socket_if_not_exist(
-        tree, &corners_of_face, SOCK_IN, SOCK_INT, PROP_NONE, "Face Index", "Face Index");
+        tree, corners_of_face, SOCK_IN, SOCK_INT, PROP_NONE, "Face Index", "Face Index");
     version_node_add_socket_if_not_exist(
-        tree, &corners_of_face, SOCK_IN, SOCK_FLOAT, PROP_NONE, "Weights", "Weights");
+        tree, corners_of_face, SOCK_IN, SOCK_FLOAT, PROP_NONE, "Weights", "Weights");
     version_node_add_socket_if_not_exist(
-        tree, &corners_of_face, SOCK_IN, SOCK_INT, PROP_NONE, "Sort Index", "Sort Index");
+        tree, corners_of_face, SOCK_IN, SOCK_INT, PROP_NONE, "Sort Index", "Sort Index");
     version_node_add_socket_if_not_exist(
-        tree, &corners_of_face, SOCK_OUT, SOCK_INT, PROP_NONE, "Corner Index", "Corner Index");
+        tree, corners_of_face, SOCK_OUT, SOCK_INT, PROP_NONE, "Corner Index", "Corner Index");
     version_node_add_socket_if_not_exist(
-        tree, &corners_of_face, SOCK_OUT, SOCK_INT, PROP_NONE, "Total", "Total");
+        tree, corners_of_face, SOCK_OUT, SOCK_INT, PROP_NONE, "Total", "Total");
     corners_of_face.locx_legacy = triangulate->locx_legacy - 200;
     corners_of_face.locy_legacy = triangulate->locy_legacy - 50;
     corners_of_face.parent = triangulate->parent;
@@ -606,22 +606,22 @@ static void remove_triangulate_node_min_size_input(bNodeTree *tree)
       }
     }
 
-    bNode &greater_or_equal = version_node_add_empty(*tree, "FunctionNodeCompare");
-    auto *compare_storage = MEM_new<NodeFunctionCompare>(__func__);
-    compare_storage->operation = NODE_COMPARE_GREATER_EQUAL;
-    compare_storage->data_type = SOCK_INT;
-    greater_or_equal.storage = compare_storage;
+    bNode &greater_or_equal = version_node_add_empty(tree, "FunctionNodeCompare");
+    auto &compare_storage = *MEM_new<NodeFunctionCompare>(__func__);
+    compare_storage.operation = NODE_COMPARE_GREATER_EQUAL;
+    compare_storage.data_type = SOCK_INT;
+    greater_or_equal.storage = &compare_storage;
     version_node_add_socket_if_not_exist(
-        tree, &greater_or_equal, SOCK_IN, SOCK_INT, PROP_NONE, "A_INT", "A");
+        tree, greater_or_equal, SOCK_IN, SOCK_INT, PROP_NONE, "A_INT", "A");
     version_node_add_socket_if_not_exist(
-        tree, &greater_or_equal, SOCK_IN, SOCK_INT, PROP_NONE, "B_INT", "B");
+        tree, greater_or_equal, SOCK_IN, SOCK_INT, PROP_NONE, "B_INT", "B");
     version_node_add_socket_if_not_exist(
-        tree, &greater_or_equal, SOCK_OUT, SOCK_BOOLEAN, PROP_NONE, "Result", "Result");
+        tree, greater_or_equal, SOCK_OUT, SOCK_BOOLEAN, PROP_NONE, "Result", "Result");
     greater_or_equal.locx_legacy = triangulate->locx_legacy - 100;
     greater_or_equal.locy_legacy = triangulate->locy_legacy - 50;
     greater_or_equal.parent = triangulate->parent;
     greater_or_equal.flag &= ~NODE_OPTIONS;
-    version_node_add_link(*tree,
+    version_node_add_link(tree,
                           corners_of_face,
                           *bke::node_find_socket(*&corners_of_face, SOCK_OUT, "Total"_ustr),
                           greater_or_equal,
@@ -631,19 +631,19 @@ static void remove_triangulate_node_min_size_input(bNodeTree *tree)
       (*min_verts_link)->tosock = bke::node_find_socket(*&greater_or_equal, SOCK_IN, "B_INT"_ustr);
     }
     else {
-      bNodeSocket *new_min_verts = bke::node_find_socket(
+      bNodeSocket &new_min_verts = *bke::node_find_socket(
           *&greater_or_equal, SOCK_IN, "B_INT"_ustr);
-      static_cast<bNodeSocketValueInt *>(new_min_verts->default_value)->value = old_min_verts;
+      static_cast<bNodeSocketValueInt *>(new_min_verts.default_value)->value = old_min_verts;
     }
 
     if (bNodeLink **selection_link = input_links.lookup_ptr(selection)) {
-      bNode &boolean_and = version_node_add_empty(*tree, "FunctionNodeBooleanMath");
+      bNode &boolean_and = version_node_add_empty(tree, "FunctionNodeBooleanMath");
       version_node_add_socket_if_not_exist(
-          tree, &boolean_and, SOCK_IN, SOCK_BOOLEAN, PROP_NONE, "Boolean", "Boolean");
+          tree, boolean_and, SOCK_IN, SOCK_BOOLEAN, PROP_NONE, "Boolean", "Boolean");
       version_node_add_socket_if_not_exist(
-          tree, &boolean_and, SOCK_IN, SOCK_BOOLEAN, PROP_NONE, "Boolean_001", "Boolean");
+          tree, boolean_and, SOCK_IN, SOCK_BOOLEAN, PROP_NONE, "Boolean_001", "Boolean");
       version_node_add_socket_if_not_exist(
-          tree, &boolean_and, SOCK_OUT, SOCK_BOOLEAN, PROP_NONE, "Boolean", "Boolean");
+          tree, boolean_and, SOCK_OUT, SOCK_BOOLEAN, PROP_NONE, "Boolean", "Boolean");
       boolean_and.locx_legacy = triangulate->locx_legacy - 75;
       boolean_and.locy_legacy = triangulate->locy_legacy - 50;
       boolean_and.parent = triangulate->parent;
@@ -652,20 +652,20 @@ static void remove_triangulate_node_min_size_input(bNodeTree *tree)
 
       (*selection_link)->tonode = &boolean_and;
       (*selection_link)->tosock = bke::node_find_socket(*&boolean_and, SOCK_IN, "Boolean"_ustr);
-      version_node_add_link(*tree,
+      version_node_add_link(tree,
                             greater_or_equal,
                             *bke::node_find_socket(*&greater_or_equal, SOCK_OUT, "Result"_ustr),
                             boolean_and,
                             *bke::node_find_socket(*&boolean_and, SOCK_IN, "Boolean_001"_ustr));
 
-      version_node_add_link(*tree,
+      version_node_add_link(tree,
                             boolean_and,
                             *bke::node_find_socket(*&boolean_and, SOCK_OUT, "Boolean"_ustr),
                             *triangulate,
                             *selection);
     }
     else {
-      version_node_add_link(*tree,
+      version_node_add_link(tree,
                             greater_or_equal,
                             *bke::node_find_socket(*&greater_or_equal, SOCK_OUT, "Result"_ustr),
                             *triangulate,
@@ -673,7 +673,7 @@ static void remove_triangulate_node_min_size_input(bNodeTree *tree)
     }
 
     /* Make versioning idempotent. */
-    bke::node_remove_socket(*tree, *triangulate, *min_verts);
+    bke::node_remove_socket(tree, *triangulate, *min_verts);
   }
 }
 
@@ -683,10 +683,10 @@ static void version_fcurve_noise_modifier(FCurve &fcurve)
     if (fcurve_modifier.type != FMODIFIER_TYPE_NOISE) {
       continue;
     }
-    FMod_Noise *data = static_cast<FMod_Noise *>(fcurve_modifier.data);
-    data->lacunarity = 2.0f;
-    data->roughness = 0.5f;
-    data->legacy_noise = true;
+    FMod_Noise &data = *static_cast<FMod_Noise *>(fcurve_modifier.data);
+    data.lacunarity = 2.0f;
+    data.roughness = 0.5f;
+    data.legacy_noise = true;
   }
 }
 
@@ -759,9 +759,9 @@ static void version_geometry_normal_input_node(bNodeTree &ntree)
   }
 }
 
-static void do_version_viewer_shortcut(bNodeTree *node_tree)
+static void do_version_viewer_shortcut(bNodeTree &node_tree)
 {
-  for (bNode &node : node_tree->nodes.items_mutable()) {
+  for (bNode &node : node_tree.nodes.items_mutable()) {
     if (node.type_legacy != CMP_NODE_VIEWER) {
       continue;
     }
@@ -770,13 +770,13 @@ static void do_version_viewer_shortcut(bNodeTree *node_tree)
   }
 }
 
-void blo_do_versions_404(FileData *fd, Library * /*lib*/, Main *bmain)
+void blo_do_versions_404(const FileData *fd, const Library * /*lib*/, Main *bmain)
 {
   if (!MAIN_VERSION_FILE_ATLEAST(bmain, 404, 1)) {
-    for (Scene &scene : bmain->scenes) {
+    for (const Scene &scene : bmain->scenes) {
       Editing *ed = seq::editing_get(&scene);
       if (ed != nullptr) {
-        seq::foreach_strip(&ed->seqbase, versioning_convert_seq_text_anchor, nullptr);
+        seq::foreach_strip(ed->seqbase, versioning_convert_seq_text_anchor, nullptr);
       }
     }
   }
@@ -788,9 +788,9 @@ void blo_do_versions_404(FileData *fd, Library * /*lib*/, Main *bmain)
           if (sl.spacetype != SPACE_FILE) {
             continue;
           }
-          SpaceFile *sfile = reinterpret_cast<SpaceFile *>(&sl);
-          if (sfile->asset_params) {
-            sfile->asset_params->base_params.sort = FILE_SORT_ASSET_CATALOG;
+          SpaceFile &sfile = reinterpret_cast<SpaceFile &>(sl);
+          if (sfile.asset_params) {
+            sfile.asset_params->base_params.sort = FILE_SORT_ASSET_CATALOG;
           }
         }
       }
@@ -804,7 +804,7 @@ void blo_do_versions_404(FileData *fd, Library * /*lib*/, Main *bmain)
   if (!MAIN_VERSION_FILE_ATLEAST(bmain, 404, 8)) {
     for (bNodeTree &ntree : bmain->nodetrees) {
       if (ntree.type == NTREE_GEOMETRY) {
-        remove_triangulate_node_min_size_input(&ntree);
+        remove_triangulate_node_min_size_input(ntree);
       }
     }
   }
@@ -843,7 +843,7 @@ void blo_do_versions_404(FileData *fd, Library * /*lib*/, Main *bmain)
   }
 
   if (!MAIN_VERSION_FILE_ATLEAST(bmain, 404, 12)) {
-    FOREACH_NODETREE_BEGIN (bmain, ntree, id) {
+    FOREACH_NODETREE_BEGIN (*bmain, ntree, id) {
       version_node_locations_to_global(*ntree);
     }
     FOREACH_NODETREE_END;
@@ -855,11 +855,11 @@ void blo_do_versions_404(FileData *fd, Library * /*lib*/, Main *bmain)
         if (modifier.type != eModifierType_Nodes) {
           continue;
         }
-        NodesModifierData *nmd = reinterpret_cast<NodesModifierData *>(&modifier);
-        if (!nmd->settings_legacy.properties) {
+        NodesModifierData &nmd = reinterpret_cast<NodesModifierData &>(modifier);
+        if (!nmd.settings_legacy.properties) {
           continue;
         }
-        for (IDProperty &idprop : nmd->settings_legacy.properties->data.group) {
+        for (IDProperty &idprop : nmd.settings_legacy.properties->data.group) {
           if (idprop.type != IDP_STRING) {
             continue;
           }
@@ -882,14 +882,14 @@ void blo_do_versions_404(FileData *fd, Library * /*lib*/, Main *bmain)
     for (Scene &scene : bmain->scenes) {
       Editing *ed = seq::editing_get(&scene);
       if (ed != nullptr) {
-        seq::foreach_strip(&ed->seqbase, versioning_clear_strip_unused_flag, &scene);
+        seq::foreach_strip(ed->seqbase, versioning_clear_strip_unused_flag, &scene);
       }
     }
   }
 
   /* Fix incorrect identifier in the shader mix node. */
   if (!MAIN_VERSION_FILE_ATLEAST(bmain, 404, 16)) {
-    FOREACH_NODETREE_BEGIN (bmain, ntree, id) {
+    FOREACH_NODETREE_BEGIN (*bmain, ntree, id) {
       if (ntree->type == NTREE_SHADER) {
         for (bNode &node : ntree->nodes) {
           if (node.type_legacy == SH_NODE_MIX_SHADER) {
@@ -907,14 +907,14 @@ void blo_do_versions_404(FileData *fd, Library * /*lib*/, Main *bmain)
 
   if (!MAIN_VERSION_FILE_ATLEAST(bmain, 404, 17)) {
     if (!DNA_struct_member_exists(
-            fd->filesdna, "RenderData", "RenderSettings", "compositor_denoise_preview_quality"))
+            *fd->filesdna, "RenderData", "RenderSettings", "compositor_denoise_preview_quality"))
     {
       for (Scene &scene : bmain->scenes) {
         scene.r.compositor_denoise_preview_quality = SCE_COMPOSITOR_DENOISE_BALANCED;
       }
     }
     if (!DNA_struct_member_exists(
-            fd->filesdna, "RenderData", "RenderSettings", "compositor_denoise_final_quality"))
+            *fd->filesdna, "RenderData", "RenderSettings", "compositor_denoise_final_quality"))
     {
       for (Scene &scene : bmain->scenes) {
         scene.r.compositor_denoise_final_quality = SCE_COMPOSITOR_DENOISE_HIGH;
@@ -935,7 +935,8 @@ void blo_do_versions_404(FileData *fd, Library * /*lib*/, Main *bmain)
   }
 
   if (!MAIN_VERSION_FILE_ATLEAST(bmain, 404, 23)) {
-    if (!DNA_struct_member_exists(fd->filesdna, "Curves", "float", "surface_collision_distance")) {
+    if (!DNA_struct_member_exists(*fd->filesdna, "Curves", "float", "surface_collision_distance"))
+    {
       for (Curves &curves : bmain->hair_curves) {
         curves.surface_collision_distance = 0.005f;
       }
@@ -963,9 +964,9 @@ void blo_do_versions_404(FileData *fd, Library * /*lib*/, Main *bmain)
   }
 
   if (!MAIN_VERSION_FILE_ATLEAST(bmain, 404, 27)) {
-    FOREACH_NODETREE_BEGIN (bmain, ntree, id) {
+    FOREACH_NODETREE_BEGIN (*bmain, ntree, id) {
       if (ntree->type == NTREE_COMPOSIT) {
-        do_version_viewer_shortcut(ntree);
+        do_version_viewer_shortcut(*ntree);
       }
     }
     FOREACH_NODETREE_END;
@@ -973,15 +974,15 @@ void blo_do_versions_404(FileData *fd, Library * /*lib*/, Main *bmain)
 
   if (!MAIN_VERSION_FILE_ATLEAST(bmain, 404, 28)) {
     for (Scene &scene : bmain->scenes) {
-      SequencerToolSettings *sequencer_tool_settings = seq::tool_settings_ensure(&scene);
-      sequencer_tool_settings->snap_mode |= SEQ_SNAP_TO_RETIMING;
+      SequencerToolSettings &sequencer_tool_settings = *seq::tool_settings_ensure(scene);
+      sequencer_tool_settings.snap_mode |= SEQ_SNAP_TO_RETIMING;
     }
   }
 
   if (!MAIN_VERSION_FILE_ATLEAST(bmain, 404, 29)) {
     for (Scene &scene : bmain->scenes) {
-      ToolSettings *ts = scene.toolsettings;
-      ts->imapaint.clone_alpha = 0.5f;
+      ToolSettings &ts = *scene.toolsettings;
+      ts.imapaint.clone_alpha = 0.5f;
     }
   }
 
@@ -990,9 +991,9 @@ void blo_do_versions_404(FileData *fd, Library * /*lib*/, Main *bmain)
       for (ScrArea &area : screen.areabase) {
         for (SpaceLink &sl : area.spacedata) {
           if (ELEM(sl.spacetype, SPACE_ACTION, SPACE_INFO, SPACE_CONSOLE)) {
-            ListBaseT<ARegion> *regionbase = (&sl == area.spacedata.first_) ? &area.regionbase :
-                                                                              &sl.regionbase;
-            for (ARegion &region : *regionbase) {
+            ListBaseT<ARegion> &regionbase = *((&sl == area.spacedata.first_) ? &area.regionbase :
+                                                                                &sl.regionbase);
+            for (ARegion &region : regionbase) {
               if (region.regiontype == RGN_TYPE_WINDOW) {
                 region.v2d.scroll |= V2D_SCROLL_RIGHT | V2D_SCROLL_VERTICAL_HIDE;
               }

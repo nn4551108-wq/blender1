@@ -29,11 +29,11 @@ class Batch;
  * \param polys_flat_len: Length of the array (must be an even number).
  * \param rect: Optional region to map the byte 0..255 coords to. When not set use -1..1.
  */
-gpu::Batch *GPU_batch_tris_from_poly_2d_encoded(const uchar *polys_flat,
+gpu::Batch &GPU_batch_tris_from_poly_2d_encoded(const uchar *polys_flat,
                                                 uint polys_flat_len,
                                                 const rctf *rect) ATTR_WARN_UNUSED_RESULT
     ATTR_NONNULL(1);
-gpu::Batch *GPU_batch_wire_from_poly_2d_encoded(const uchar *polys_flat,
+gpu::Batch &GPU_batch_wire_from_poly_2d_encoded(const uchar *polys_flat,
                                                 uint polys_flat_len,
                                                 const rctf *rect) ATTR_WARN_UNUSED_RESULT
     ATTR_NONNULL(1);
@@ -42,7 +42,7 @@ gpu::Batch *GPU_batch_wire_from_poly_2d_encoded(const uchar *polys_flat,
  * Create a batch of a unit cube (-1..+1).
  * Only has position attribute.
  */
-gpu::Batch *GPU_batch_unit_cube() ATTR_WARN_UNUSED_RESULT;
+gpu::Batch &GPU_batch_unit_cube() ATTR_WARN_UNUSED_RESULT;
 
 /**
  * Replacement for #gluSphere.

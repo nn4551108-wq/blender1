@@ -217,9 +217,9 @@ struct GPUNodeGraph {
 
 /* Node Graph */
 
-void gpu_nodes_tag(GPUNodeGraph *graph, GPUNodeLink *link_start, GPUNodeTag tag);
-void gpu_node_graph_prune_unused(GPUNodeGraph *graph);
-void gpu_node_graph_finalize_uniform_attrs(GPUNodeGraph *graph);
+void gpu_nodes_tag(GPUNodeGraph &graph, const GPUNodeLink *link_start, GPUNodeTag tag);
+void gpu_node_graph_prune_unused(GPUNodeGraph &graph);
+void gpu_node_graph_finalize_uniform_attrs(GPUNodeGraph &graph);
 
 /**
  * Optimize node graph for optimized material shader path.
@@ -233,31 +233,31 @@ void gpu_node_graph_finalize_uniform_attrs(GPUNodeGraph *graph);
  * more frequently, however, the default material pass will always exist to fall
  * back on.
  */
-void gpu_node_graph_optimize(GPUNodeGraph *graph);
+void gpu_node_graph_optimize(GPUNodeGraph &graph);
 
 /**
  * Free intermediate node graph.
  */
-void gpu_node_graph_free_nodes(GPUNodeGraph *graph);
+void gpu_node_graph_free_nodes(GPUNodeGraph &graph);
 /**
  * Free both node graph and requested attributes and textures.
  */
-void gpu_node_graph_free(GPUNodeGraph *graph);
+void gpu_node_graph_free(GPUNodeGraph &graph);
 
 /* Material calls */
 
-GPUNodeGraph *gpu_material_node_graph(GPUMaterial *material);
+GPUNodeGraph &gpu_material_node_graph(GPUMaterial &material);
 /**
  * Returns the address of the future pointer to coba_tex.
  */
-gpu::Texture **gpu_material_ramp_texture_row_set(GPUMaterial *mat,
+gpu::Texture **gpu_material_ramp_texture_row_set(GPUMaterial &mat,
                                                  int size,
                                                  const float *pixels,
-                                                 float *r_row);
+                                                 float &r_row);
 /**
  * Returns the address of the future pointer to sky_tex
  */
 gpu::Texture **gpu_material_sky_texture_layer_set(
-    GPUMaterial *mat, int width, int height, const float *pixels, float *row);
+    GPUMaterial &mat, int width, int height, const float *pixels, float &row);
 
 }  // namespace blender

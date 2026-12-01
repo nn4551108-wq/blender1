@@ -118,7 +118,7 @@ TEST(boolean_trimesh, Empty)
 {
   IMeshArena arena;
   IMesh in;
-  IMesh out = boolean_trimesh(in, BoolOpType::None, 1, all_shape_zero, true, false, &arena);
+  IMesh out = boolean_trimesh(in, BoolOpType::None, 1, all_shape_zero, true, false, arena);
   out.populate_vert();
   EXPECT_EQ(out.vert_size(), 0);
   EXPECT_EQ(out.face_size(), 0);
@@ -147,7 +147,7 @@ TEST(boolean_trimesh, TetTetTrimesh)
 
   IMeshBuilder mb(spec);
   IMesh out = boolean_trimesh(
-      mb.imesh, BoolOpType::None, 1, all_shape_zero, true, false, &mb.arena);
+      mb.imesh, BoolOpType::None, 1, all_shape_zero, true, false, mb.arena);
   out.populate_vert();
   EXPECT_EQ(out.vert_size(), 11);
   EXPECT_EQ(out.face_size(), 20);
@@ -157,7 +157,7 @@ TEST(boolean_trimesh, TetTetTrimesh)
 
   IMeshBuilder mb2(spec);
   IMesh out2 = boolean_trimesh(
-      mb2.imesh, BoolOpType::Union, 1, all_shape_zero, true, false, &mb2.arena);
+      mb2.imesh, BoolOpType::Union, 1, all_shape_zero, true, false, mb2.arena);
   out2.populate_vert();
   EXPECT_EQ(out2.vert_size(), 10);
   EXPECT_EQ(out2.face_size(), 16);
@@ -173,7 +173,7 @@ TEST(boolean_trimesh, TetTetTrimesh)
       [](int t) { return t < 4 ? 0 : 1; },
       false,
       false,
-      &mb3.arena);
+      mb3.arena);
   out3.populate_vert();
   EXPECT_EQ(out3.vert_size(), 10);
   EXPECT_EQ(out3.face_size(), 16);
@@ -189,7 +189,7 @@ TEST(boolean_trimesh, TetTetTrimesh)
       [](int t) { return t < 4 ? 0 : 1; },
       true,
       false,
-      &mb4.arena);
+      mb4.arena);
   out4.populate_vert();
   EXPECT_EQ(out4.vert_size(), 10);
   EXPECT_EQ(out4.face_size(), 16);
@@ -205,7 +205,7 @@ TEST(boolean_trimesh, TetTetTrimesh)
       [](int t) { return t < 4 ? 0 : 1; },
       false,
       false,
-      &mb5.arena);
+      mb5.arena);
   out5.populate_vert();
   EXPECT_EQ(out5.vert_size(), 4);
   EXPECT_EQ(out5.face_size(), 4);
@@ -221,7 +221,7 @@ TEST(boolean_trimesh, TetTetTrimesh)
       [](int t) { return t < 4 ? 0 : 1; },
       false,
       false,
-      &mb6.arena);
+      mb6.arena);
   out6.populate_vert();
   EXPECT_EQ(out6.vert_size(), 6);
   EXPECT_EQ(out6.face_size(), 8);
@@ -237,7 +237,7 @@ TEST(boolean_trimesh, TetTetTrimesh)
       [](int t) { return t < 4 ? 1 : 0; },
       false,
       false,
-      &mb7.arena);
+      mb7.arena);
   out7.populate_vert();
   EXPECT_EQ(out7.vert_size(), 8);
   EXPECT_EQ(out7.face_size(), 12);
@@ -269,7 +269,7 @@ TEST(boolean_trimesh, TetTet2Trimesh)
 
   IMeshBuilder mb(spec);
   IMesh out = boolean_trimesh(
-      mb.imesh, BoolOpType::Union, 1, all_shape_zero, true, false, &mb.arena);
+      mb.imesh, BoolOpType::Union, 1, all_shape_zero, true, false, mb.arena);
   out.populate_vert();
   EXPECT_EQ(out.vert_size(), 10);
   EXPECT_EQ(out.face_size(), 16);
@@ -313,7 +313,7 @@ TEST(boolean_trimesh, CubeTetTrimesh)
 
   IMeshBuilder mb(spec);
   IMesh out = boolean_trimesh(
-      mb.imesh, BoolOpType::Union, 1, all_shape_zero, true, false, &mb.arena);
+      mb.imesh, BoolOpType::Union, 1, all_shape_zero, true, false, mb.arena);
   out.populate_vert();
   EXPECT_EQ(out.vert_size(), 14);
   EXPECT_EQ(out.face_size(), 24);
@@ -351,7 +351,7 @@ TEST(boolean_trimesh, BinaryTetTetTrimesh)
       [](int t) { return t < 4 ? 0 : 1; },
       false,
       false,
-      &mb.arena);
+      mb.arena);
   out.populate_vert();
   EXPECT_EQ(out.vert_size(), 4);
   EXPECT_EQ(out.face_size(), 4);
@@ -383,7 +383,7 @@ TEST(boolean_trimesh, TetTetCoplanarTrimesh)
 
   IMeshBuilder mb(spec);
   IMesh out = boolean_trimesh(
-      mb.imesh, BoolOpType::Union, 1, all_shape_zero, true, false, &mb.arena);
+      mb.imesh, BoolOpType::Union, 1, all_shape_zero, true, false, mb.arena);
   out.populate_vert();
   EXPECT_EQ(out.vert_size(), 5);
   EXPECT_EQ(out.face_size(), 6);
@@ -415,7 +415,7 @@ TEST(boolean_trimesh, TetInsideTetTrimesh)
 
   IMeshBuilder mb(spec);
   IMesh out = boolean_trimesh(
-      mb.imesh, BoolOpType::Union, 1, all_shape_zero, true, false, &mb.arena);
+      mb.imesh, BoolOpType::Union, 1, all_shape_zero, true, false, mb.arena);
   out.populate_vert();
   EXPECT_EQ(out.vert_size(), 4);
   EXPECT_EQ(out.face_size(), 4);
@@ -447,7 +447,7 @@ TEST(boolean_trimesh, TetBesideTetTrimesh)
 
   IMeshBuilder mb(spec);
   IMesh out = boolean_trimesh(
-      mb.imesh, BoolOpType::Union, 1, all_shape_zero, true, false, &mb.arena);
+      mb.imesh, BoolOpType::Union, 1, all_shape_zero, true, false, mb.arena);
   out.populate_vert();
   EXPECT_EQ(out.vert_size(), 8);
   EXPECT_EQ(out.face_size(), 8);
@@ -489,7 +489,7 @@ TEST(boolean_trimesh, DegenerateTris)
       [](int t) { return t < 5 ? 0 : 1; },
       false,
       false,
-      &mb.arena);
+      mb.arena);
   out.populate_vert();
   EXPECT_EQ(out.vert_size(), 4);
   EXPECT_EQ(out.face_size(), 4);
@@ -521,7 +521,7 @@ TEST(boolean_polymesh, TetTet)
 
   IMeshBuilder mb(spec);
   IMesh out = boolean_mesh(
-      mb.imesh, BoolOpType::None, 1, all_shape_zero, true, false, nullptr, &mb.arena);
+      mb.imesh, BoolOpType::None, 1, all_shape_zero, true, false, nullptr, mb.arena);
   out.populate_vert();
   EXPECT_EQ(out.vert_size(), 11);
   EXPECT_EQ(out.face_size(), 13);
@@ -538,7 +538,7 @@ TEST(boolean_polymesh, TetTet)
       false,
       false,
       nullptr,
-      &mb2.arena);
+      mb2.arena);
   out2.populate_vert();
   EXPECT_EQ(out2.vert_size(), 11);
   EXPECT_EQ(out2.face_size(), 13);
@@ -585,7 +585,7 @@ TEST(boolean_polymesh, CubeCube)
     write_obj_mesh(mb.imesh, "cube_cube_in");
   }
   IMesh out = boolean_mesh(
-      mb.imesh, BoolOpType::Union, 1, all_shape_zero, true, false, nullptr, &mb.arena);
+      mb.imesh, BoolOpType::Union, 1, all_shape_zero, true, false, nullptr, mb.arena);
   out.populate_vert();
   EXPECT_EQ(out.vert_size(), 20);
   EXPECT_EQ(out.face_size(), 12);
@@ -602,7 +602,7 @@ TEST(boolean_polymesh, CubeCube)
       false,
       false,
       nullptr,
-      &mb2.arena);
+      mb2.arena);
   out2.populate_vert();
   EXPECT_EQ(out2.vert_size(), 22);
   EXPECT_EQ(out2.face_size(), 18);
@@ -643,7 +643,7 @@ TEST(boolean_polymesh, CubeCone)
 
   IMeshBuilder mb(spec);
   IMesh out = boolean_mesh(
-      mb.imesh, BoolOpType::Union, 1, all_shape_zero, true, false, nullptr, &mb.arena);
+      mb.imesh, BoolOpType::Union, 1, all_shape_zero, true, false, nullptr, mb.arena);
   out.populate_vert();
   EXPECT_EQ(out.vert_size(), 14);
   EXPECT_EQ(out.face_size(), 12);
@@ -694,7 +694,7 @@ TEST(boolean_polymesh, CubeCubeCoplanar)
       false,
       false,
       nullptr,
-      &mb.arena);
+      mb.arena);
   out.populate_vert();
   EXPECT_EQ(out.vert_size(), 16);
   EXPECT_EQ(out.face_size(), 12);
@@ -733,7 +733,7 @@ TEST(boolean_polymesh, TetTeTCoplanarDiff)
       false,
       false,
       nullptr,
-      &mb.arena);
+      mb.arena);
   out.populate_vert();
   EXPECT_EQ(out.vert_size(), 4);
   EXPECT_EQ(out.face_size(), 4);
@@ -784,7 +784,7 @@ TEST(boolean_polymesh, CubeCubeStep)
       false,
       false,
       nullptr,
-      &mb.arena);
+      mb.arena);
   out.populate_vert();
   EXPECT_EQ(out.vert_size(), 12);
   EXPECT_EQ(out.face_size(), 8);
@@ -835,7 +835,7 @@ TEST(boolean_polymesh, CubeCyl4)
       false,
       false,
       nullptr,
-      &mb.arena);
+      mb.arena);
   out.populate_vert();
   EXPECT_EQ(out.vert_size(), 16);
   EXPECT_EQ(out.face_size(), 20);
@@ -907,7 +907,7 @@ TEST(boolean_polymesh, CubeCubesubdivDiff)
       false,
       false,
       nullptr,
-      &mb.arena);
+      mb.arena);
   out.populate_vert();
   EXPECT_EQ(out.vert_size(), 16);
   EXPECT_EQ(out.face_size(), 10);
@@ -949,7 +949,7 @@ TEST(boolean_polymesh, CubePlane)
       false,
       false,
       nullptr,
-      &mb.arena);
+      mb.arena);
   out.populate_vert();
   EXPECT_EQ(out.vert_size(), 8);
   EXPECT_EQ(out.face_size(), 6);

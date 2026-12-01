@@ -196,19 +196,19 @@ static CLG_LogRef LOG_UNDO = {"undo"};
 #endif
 
 /* local prototypes */
-static void read_libraries(FileData *basefd);
-static void read_libraries_free_placeholders(FileData *basefd);
+static void read_libraries(FileData &basefd);
+static void read_libraries_free_placeholders(FileData &basefd);
 static void *read_struct(FileData *fd,
                          BHead *bh,
                          const char *blockname,
                          const int id_type_index,
                          int64_t *r_alloc_len = nullptr);
-static void *read_struct_and_validate_size(FileData *fd,
+static void *read_struct_and_validate_size(FileData &fd,
                                            BHead *bh,
                                            const char *blockname,
                                            const int id_type_index,
                                            const int64_t min_size);
-static BHead *find_bhead_from_code_name(FileData *fd, const short idcode, const char *name);
+static BHead *find_bhead_from_code_name(const FileData &fd, const short idcode, const char *name);
 
 struct BHeadN {
   BHeadN *next, *prev;
@@ -234,7 +234,7 @@ struct BHeadN {
 /** \name Blend Loader Reporting Wrapper
  * \{ */
 
-void BLO_reportf_wrap(BlendFileReadReport *reports,
+void BLO_reportf_wrap(BlendFileReadReport &reports,
                       const eReportType type,
                       const char *format,
                       ...)
@@ -249,7 +249,7 @@ void BLO_reportf_wrap(BlendFileReadReport *reports,
 
   fixed_buf[sizeof(fixed_buf) - 1] = '\0';
 
-  BKE_report(reports->reports, type, fixed_buf);
+  BKE_report(reports.reports, type, fixed_buf);
 
   if (G.background == 0) {
     BKE_report_log(type, fixed_buf, &LOG);
@@ -257,9 +257,9 @@ void BLO_reportf_wrap(BlendFileReadReport *reports,
 }
 
 /* for reporting linking messages */
-static const char *library_parent_filepath(Library *lib)
+static const char *library_parent_filepath(const Library &lib)
 {
-  return lib->runtime->parent ? lib->runtime->parent->runtime->filepath_abs : "<direct>";
+  return lib.runtime->parent ? lib.runtime->parent->runtime->filepath_abs : "<direct>";
 }
 
 /** \} */
@@ -287,9 +287,9 @@ struct OldNewMap {
   Map<const void *, NewAddress> map;
 };
 
-static OldNewMap *oldnewmap_new()
+static OldNewMap &oldnewmap_new()
 {
-  return MEM_new<OldNewMap>(__func__);
+  return *MEM_new<OldNewMap>(__func__);
 }
 
 /**
@@ -306,9 +306,9 @@ static bool oldnewmap_insert(
   return onm->map.add_overwrite(oldaddr, NewAddress{newaddr, alloc_len, nr});
 }
 
-static void oldnewmap_lib_insert(FileData *fd, const void *oldaddr, ID *newaddr, const int id_code)
+static void oldnewmap_lib_insert(FileData &fd, const void *oldaddr, ID *newaddr, const int id_code)
 {
-  oldnewmap_insert(fd->libmap, oldaddr, newaddr, id_code);
+  oldnewmap_insert(fd.libmap, oldaddr, newaddr, id_code);
 }
 
 void blo_do_versions_oldnewmap_insert(OldNewMap *onm,
@@ -319,12 +319,12 @@ void blo_do_versions_oldnewmap_insert(OldNewMap *onm,
   oldnewmap_insert(onm, oldaddr, newaddr, nr);
 }
 
-static void *oldnewmap_lookup_and_inc(OldNewMap *onm,
+static void *oldnewmap_lookup_and_inc(OldNewMap &onm,
                                       const void *addr,
                                       const bool increase_users,
                                       int64_t *r_alloc_len = nullptr)
 {
-  NewAddress *entry = onm->map.lookup_ptr(addr);
+  NewAddress *entry = onm.map.lookup_ptr(addr);
   if (entry == nullptr) {
     return nullptr;
   }
@@ -344,7 +344,7 @@ static void *oldnewmap_liblookup(OldNewMap *onm, const void *addr, const bool is
     return nullptr;
   }
 
-  ID *id = static_cast<ID *>(oldnewmap_lookup_and_inc(onm, addr, false));
+  ID *id = static_cast<ID *>(oldnewmap_lookup_and_inc(*onm, addr, false));
   if (id == nullptr) {
     return nullptr;
   }
@@ -354,18 +354,18 @@ static void *oldnewmap_liblookup(OldNewMap *onm, const void *addr, const bool is
   return nullptr;
 }
 
-static void oldnewmap_clear(OldNewMap *onm)
+static void oldnewmap_clear(OldNewMap &onm)
 {
   /* Free unused data. */
-  for (NewAddress &new_addr : onm->map.values()) {
+  for (NewAddress &new_addr : onm.map.values()) {
     if (new_addr.nr == 0) {
       MEM_delete_void(new_addr.newp);
     }
   }
-  onm->map.clear();
+  onm.map.clear();
 }
 
-static void oldnewmap_free(OldNewMap *onm)
+static void oldnewmap_free(const OldNewMap *onm)
 {
   MEM_delete(onm);
 }
@@ -376,18 +376,18 @@ static void oldnewmap_free(OldNewMap *onm)
 /** \name Helper Functions
  * \{ */
 
-static void add_main_to_main(Main *mainvar, Main *from)
+static void add_main_to_main(Main &mainvar, Main &from)
 {
-  if (from->is_read_invalid) {
-    mainvar->is_read_invalid = true;
+  if (from.is_read_invalid) {
+    mainvar.is_read_invalid = true;
   }
 
-  MainListsArray lbarray = BKE_main_lists_get(*mainvar);
-  MainListsArray fromarray = BKE_main_lists_get(*from);
+  MainListsArray lbarray = BKE_main_lists_get(mainvar);
+  MainListsArray fromarray = BKE_main_lists_get(from);
   int a = fromarray.size();
   while (a--) {
     for (ID &id : *fromarray[a]) {
-      BKE_libblock_owner_bmain_set(id, mainvar, false);
+      BKE_libblock_owner_bmain_set(id, &mainvar, false);
     }
     BLI_movelisttolist(lbarray[a], fromarray[a]);
   }
@@ -418,7 +418,7 @@ void blo_join_main(Main *bmain)
     }
     BLI_assert(((tojoin->curlib->runtime->tag & LIBRARY_IS_ASSET_EDIT_FILE) != 0) ==
                tojoin->is_asset_edit_file);
-    add_main_to_main(bmain, tojoin);
+    add_main_to_main(*bmain, *tojoin);
     tojoin->split_mains.reset();
     BKE_main_free(tojoin);
   }
@@ -427,21 +427,21 @@ void blo_join_main(Main *bmain)
   bmain->split_mains.reset();
 }
 
-static void split_libdata(ListBaseT<ID> *lb_src,
+static void split_libdata(ListBaseT<ID> &lb_src,
                           Vector<Main *> &lib_main_array,
                           const bool do_split_packed_ids)
 {
-  for (ID *id = lb_src->first(), *idnext; id; id = idnext) {
+  for (ID *id = lb_src.first(), *idnext; id; id = idnext) {
     idnext = static_cast<ID *>(id->next);
 
     if (id->lib && (do_split_packed_ids || (id->lib->flag & LIBRARY_FLAG_IS_ARCHIVE) == 0)) {
       if (uint(id->lib->runtime->temp_index) < lib_main_array.size()) {
-        Main *mainvar = lib_main_array[id->lib->runtime->temp_index];
-        BLI_assert(mainvar->curlib == id->lib);
-        ListBaseT<ID> *lb_dst = which_libbase(mainvar, id->id_type());
-        BLI_remlink(lb_src, id);
+        Main &mainvar = *lib_main_array[id->lib->runtime->temp_index];
+        BLI_assert(mainvar.curlib == id->lib);
+        ListBaseT<ID> *lb_dst = which_libbase(&mainvar, id->id_type());
+        BLI_remlink(&lb_src, id);
         BLI_addtail(lb_dst, id);
-        BKE_libblock_owner_bmain_set(*id, mainvar);
+        BKE_libblock_owner_bmain_set(*id, &mainvar);
       }
       else {
         CLOG_ERROR(&LOG, "Invalid library for '%s'", id->name);
@@ -480,7 +480,7 @@ void blo_split_main(Main *bmain, const bool do_split_packed_ids)
     if (!do_split_packed_ids && (lib->flag & LIBRARY_FLAG_IS_ARCHIVE) != 0) {
       continue;
     }
-    Main *libmain = BKE_main_new();
+    Main *libmain = &BKE_main_new();
     libmain->curlib = lib;
     libmain->versionfile = lib->runtime->versionfile;
     libmain->subversionfile = lib->runtime->subversionfile;
@@ -498,29 +498,29 @@ void blo_split_main(Main *bmain, const bool do_split_packed_ids)
   MainListsArray lbarray = BKE_main_lists_get(*bmain);
   i = lbarray.size();
   while (i--) {
-    ID *id = lbarray[i]->first();
+    const ID *id = lbarray[i]->first();
     if (id == nullptr || id->id_type() == ID_LI) {
       /* No ID_LI data-block should ever be linked anyway, but just in case, better be explicit. */
       continue;
     }
-    split_libdata(lbarray[i], lib_main_array, do_split_packed_ids);
+    split_libdata(*lbarray[i], lib_main_array, do_split_packed_ids);
   }
 }
 
-static void read_file_version_and_colorspace(FileData *fd, Main *main)
+static void read_file_version_and_colorspace(FileData &fd, Main *main)
 {
   BHead *bhead;
 
-  for (bhead = blo_bhead_first(fd); bhead; bhead = blo_bhead_next(fd, bhead)) {
+  for (bhead = blo_bhead_first(&fd); bhead; bhead = blo_bhead_next(&fd, bhead)) {
     if (bhead->code == BLO_CODE_GLOB) {
-      FileGlobal *fg = static_cast<FileGlobal *>(read_struct_and_validate_size(
+      const FileGlobal *fg = static_cast<FileGlobal *>(read_struct_and_validate_size(
           fd, bhead, "Data from Global block", INDEX_ID_NULL, sizeof(FileGlobal)));
       if (fg) {
-        if (main->versionfile != fd->fileversion) {
+        if (main->versionfile != fd.fileversion) {
           /* `versionfile` remains unset when linking from a new library (`main` has then just be
            * created by `blo_find_main`). */
           BLI_assert(main->versionfile == 0);
-          main->versionfile = short(fd->fileversion);
+          main->versionfile = short(fd.fileversion);
         }
         main->subversionfile = fg->subversion;
         main->minversionfile = fg->minversion;
@@ -546,34 +546,34 @@ static void read_file_version_and_colorspace(FileData *fd, Main *main)
   }
 }
 
-static bool blo_bhead_is_id(const BHead *bhead)
+static bool blo_bhead_is_id(const BHead &bhead)
 {
   /* BHead codes are four bytes (like 'ENDB', 'TEST', etc.), but if the two most-significant bytes
    * are zero, the values actually indicate an ID type. */
-  return bhead->code <= 0xFFFF;
+  return bhead.code <= 0xFFFF;
 }
 
-static bool blo_bhead_is_id_valid_type(const BHead *bhead)
+static bool blo_bhead_is_id_valid_type(const BHead &bhead)
 {
   if (!blo_bhead_is_id(bhead)) {
     return false;
   }
 
-  const short id_type_code = bhead->code & 0xFFFF;
+  const short id_type_code = bhead.code & 0xFFFF;
   return BKE_idtype_idcode_is_valid(id_type_code);
 }
 
-static void read_file_bhead_idname_map_create(FileData *fd)
+static void read_file_bhead_idname_map_create(FileData &fd)
 {
   /* dummy values */
   bool is_link = false;
   int code_prev = BLO_CODE_ENDB;
 
-  fd->bhead_idname_map.emplace();
-  for (BHead *bhead = blo_bhead_first(fd); bhead; bhead = blo_bhead_next(fd, bhead)) {
+  fd.bhead_idname_map.emplace();
+  for (BHead *bhead = blo_bhead_first(&fd); bhead; bhead = blo_bhead_next(&fd, bhead)) {
     if (code_prev != bhead->code) {
       code_prev = bhead->code;
-      is_link = blo_bhead_is_id_valid_type(bhead) ?
+      is_link = blo_bhead_is_id_valid_type(*bhead) ?
                     BKE_idtype_idcode_is_linkable(short(code_prev)) :
                     false;
     }
@@ -582,9 +582,9 @@ static void read_file_bhead_idname_map_create(FileData *fd)
       /* #idname may be null in case the ID name of the given BHead is detected as invalid (e.g.
        * because it comes from a future version of Blender allowing for longer ID names). These
        * 'invalid-named IDs' are skipped here, which will e.g. prevent them from being linked. */
-      const char *idname = blo_bhead_id_name(fd, bhead);
+      const char *idname = blo_bhead_id_name(fd, *bhead);
       if (idname) {
-        fd->bhead_idname_map->add(idname, bhead);
+        fd.bhead_idname_map->add(idname, bhead);
       }
     }
   }
@@ -599,7 +599,7 @@ void blo_readfile_invalidate(FileData *fd, Main *bmain, const char *message)
     (*bmain->split_mains)[0]->is_read_invalid = true;
   }
 
-  BLO_reportf_wrap(fd->reports,
+  BLO_reportf_wrap(*fd->reports,
                    RPT_ERROR,
                    "A critical error happened (the blend file is likely corrupted): %s",
                    message);
@@ -619,7 +619,7 @@ static BHeadN *get_bhead(FileData *fd)
     if (!fd->is_eof) {
       std::optional<BHead> bhead_opt = BLO_readfile_read_bhead(fd->file,
                                                                fd->blender_header.bhead_type());
-      BHead *bhead = nullptr;
+      const BHead *bhead = nullptr;
       if (!bhead_opt.has_value()) {
         fd->is_eof = true;
       }
@@ -725,10 +725,10 @@ BHead *blo_bhead_first(FileData *fd)
   return bhead;
 }
 
-BHead *blo_bhead_prev(FileData * /*fd*/, BHead *thisblock)
+BHead *blo_bhead_prev(const FileData * /*fd*/, BHead *thisblock)
 {
-  BHeadN *bheadn = BHEADN_FROM_BHEAD(thisblock);
-  BHeadN *prev = bheadn->prev;
+  BHeadN &bheadn = *BHEADN_FROM_BHEAD(thisblock);
+  BHeadN *prev = bheadn.prev;
 
   return (prev) ? &prev->bhead : nullptr;
 }
@@ -760,41 +760,41 @@ BHead *blo_bhead_next(FileData *fd, BHead *thisblock)
 }
 
 #ifdef USE_BHEAD_READ_ON_DEMAND
-static bool blo_bhead_read_data(FileData *fd, BHead *thisblock, void *buf)
+static bool blo_bhead_read_data(FileData &fd, BHead *thisblock, void *buf)
 {
   bool success = true;
-  BHeadN *new_bhead = BHEADN_FROM_BHEAD(thisblock);
-  BLI_assert(new_bhead->has_data == false && new_bhead->file_offset != 0);
-  off64_t offset_backup = fd->file->offset;
-  if (fd->file->seek(fd->file, new_bhead->file_offset, SEEK_SET) == -1) [[unlikely]] {
+  BHeadN &new_bhead = *BHEADN_FROM_BHEAD(thisblock);
+  BLI_assert(new_bhead.has_data == false && new_bhead.file_offset != 0);
+  off64_t offset_backup = fd.file->offset;
+  if (fd.file->seek(fd.file, new_bhead.file_offset, SEEK_SET) == -1) [[unlikely]] {
     success = false;
   }
   else {
-    if (fd->file->read(fd->file, buf, size_t(new_bhead->bhead.len)) != new_bhead->bhead.len)
+    if (fd.file->read(fd.file, buf, size_t(new_bhead.bhead.len)) != new_bhead.bhead.len)
         [[unlikely]]
     {
       success = false;
     }
     else {
-      if (fd->flags & FD_FLAGS_IS_MEMFILE) {
-        new_bhead->is_memchunk_identical =
-            (reinterpret_cast<UndoReader *>(fd->file))->memchunk_identical;
+      if (fd.flags & FD_FLAGS_IS_MEMFILE) {
+        new_bhead.is_memchunk_identical =
+            (reinterpret_cast<UndoReader *>(fd.file))->memchunk_identical;
       }
     }
   }
-  if (fd->file->seek(fd->file, offset_backup, SEEK_SET) == -1) {
+  if (fd.file->seek(fd.file, offset_backup, SEEK_SET) == -1) {
     success = false;
   }
   return success;
 }
 
-static BHead *blo_bhead_read_full(FileData *fd, BHead *thisblock)
+static BHead *blo_bhead_read_full(FileData &fd, BHead *thisblock)
 {
-  BHeadN *new_bhead = BHEADN_FROM_BHEAD(thisblock);
+  const BHeadN &new_bhead = *BHEADN_FROM_BHEAD(thisblock);
   BHeadN *new_bhead_data = static_cast<BHeadN *>(
-      MEM_new_uninitialized(sizeof(BHeadN) + new_bhead->bhead.len, "new_bhead"));
-  new_bhead_data->bhead = new_bhead->bhead;
-  new_bhead_data->file_offset = new_bhead->file_offset;
+      MEM_new_uninitialized(sizeof(BHeadN) + new_bhead.bhead.len, "new_bhead"));
+  new_bhead_data->bhead = new_bhead.bhead;
+  new_bhead_data->file_offset = new_bhead.file_offset;
   new_bhead_data->has_data = true;
   new_bhead_data->is_memchunk_identical = false;
   if (!blo_bhead_read_data(fd, thisblock, new_bhead_data + 1)) {
@@ -818,21 +818,21 @@ template<typename T> static const T *blo_bhead_data_at(const BHead *bhead, const
 }
 
 /** Return a pointer to a string in the bhead, with guard against corrupt files. */
-static const char *blo_bhead_string_at(const BHead *bhead, const int offset, const size_t maxsize)
+static const char *blo_bhead_string_at(const BHead &bhead, const int offset, const size_t maxsize)
 {
-  const char *str = blo_bhead_data_at<char>(bhead, offset);
+  const char *str = blo_bhead_data_at<char>(&bhead, offset);
   if (str == nullptr) [[unlikely]] {
     return nullptr;
   }
   /* Ensure the string is null terminated. */
-  const size_t size = std::min(maxsize, size_t(bhead->len - offset));
+  const size_t size = std::min(maxsize, size_t(bhead.len - offset));
   return std::memchr(str, '\0', size) ? str : nullptr;
 }
 
-const char *blo_bhead_id_name(FileData *fd, const BHead *bhead)
+const char *blo_bhead_id_name(FileData &fd, const BHead &bhead)
 {
   BLI_assert(blo_bhead_is_id(bhead));
-  const char *id_name = blo_bhead_string_at(bhead, fd->id_name_offset, MAX_ID_NAME);
+  const char *id_name = blo_bhead_string_at(bhead, fd.id_name_offset, MAX_ID_NAME);
   /* Names must at least contain the two character ID code, so code using `id_name + 2`
    * always gets a null terminated string. */
   if (id_name && id_name[0] != '\0' && id_name[1] != '\0') {
@@ -840,86 +840,86 @@ const char *blo_bhead_id_name(FileData *fd, const BHead *bhead)
   }
 
   /* ID name longer than MAX_ID_NAME - 1, or otherwise corrupted. */
-  fd->flags |= FD_FLAGS_HAS_INVALID_ID_NAMES;
+  fd.flags |= FD_FLAGS_HAS_INVALID_ID_NAMES;
   return nullptr;
 }
 
-short blo_bhead_id_flag(const FileData *fd, const BHead *bhead)
+short blo_bhead_id_flag(const FileData &fd, const BHead &bhead)
 {
   BLI_assert(blo_bhead_is_id(bhead));
-  const short *flag = blo_bhead_data_at<short>(bhead, fd->id_flag_offset);
+  const short *flag = blo_bhead_data_at<short>(&bhead, fd.id_flag_offset);
   return flag ? *flag : 0;
 }
 
-AssetMetaData *blo_bhead_id_asset_data_address(const FileData *fd, const BHead *bhead)
+AssetMetaData *blo_bhead_id_asset_data_address(const FileData &fd, const BHead &bhead)
 {
   BLI_assert(blo_bhead_is_id_valid_type(bhead));
-  AssetMetaData *const *asset_data = blo_bhead_data_at<AssetMetaData *>(bhead,
-                                                                        fd->id_asset_data_offset);
+  AssetMetaData *const *asset_data = blo_bhead_data_at<AssetMetaData *>(&bhead,
+                                                                        fd.id_asset_data_offset);
   return asset_data ? *asset_data : nullptr;
 }
 
-static const IDHash *blo_bhead_id_deep_hash(const FileData *fd, const BHead *bhead)
+static const IDHash *blo_bhead_id_deep_hash(const FileData &fd, const BHead &bhead)
 {
   BLI_assert(blo_bhead_is_id_valid_type(bhead));
   const short flag = blo_bhead_id_flag(fd, bhead);
   if (!(flag & ID_FLAG_LINKED_AND_PACKED)) {
     return nullptr;
   }
-  return blo_bhead_data_at<IDHash>(bhead, fd->id_deep_hash_offset);
+  return blo_bhead_data_at<IDHash>(&bhead, fd.id_deep_hash_offset);
 }
 
-const char *blo_bhead_library_filepath(const FileData *fd, const BHead *bhead)
+const char *blo_bhead_library_filepath(const FileData &fd, const BHead &bhead)
 {
-  BLI_assert(blo_bhead_is_id(bhead) && (bhead->code & 0xFFFF) == ID_LI);
-  return blo_bhead_string_at(bhead, fd->library_filepath_offset, FILE_MAX);
+  BLI_assert(blo_bhead_is_id(bhead) && (bhead.code & 0xFFFF) == ID_LI);
+  return blo_bhead_string_at(bhead, fd.library_filepath_offset, FILE_MAX);
 }
 
-LibraryFlag blo_bhead_library_flag(const FileData *fd, const BHead *bhead)
+LibraryFlag blo_bhead_library_flag(const FileData &fd, const BHead &bhead)
 {
-  BLI_assert(blo_bhead_is_id(bhead) && (bhead->code & 0xFFFF) == ID_LI);
-  const uint16_t *flag = blo_bhead_data_at<uint16_t>(bhead, fd->library_flag_offset);
+  BLI_assert(blo_bhead_is_id(bhead) && (bhead.code & 0xFFFF) == ID_LI);
+  const uint16_t *flag = blo_bhead_data_at<uint16_t>(&bhead, fd.library_flag_offset);
   return flag ? LibraryFlag(*flag) : LibraryFlag(0);
 }
 
-static void read_blender_header(FileData *fd)
+static void read_blender_header(FileData &fd)
 {
-  const BlenderHeaderVariant header_variant = BLO_readfile_blender_header_decode(fd->file);
+  const BlenderHeaderVariant header_variant = BLO_readfile_blender_header_decode(*fd.file);
   if (std::holds_alternative<BlenderHeaderInvalid>(header_variant)) {
     return;
   }
   if (std::holds_alternative<BlenderHeaderUnknown>(header_variant)) {
-    fd->flags |= FD_FLAGS_FILE_FUTURE;
+    fd.flags |= FD_FLAGS_FILE_FUTURE;
     return;
   }
   const BlenderHeader &header = std::get<BlenderHeader>(header_variant);
-  fd->flags |= FD_FLAGS_FILE_OK;
+  fd.flags |= FD_FLAGS_FILE_OK;
   if (header.pointer_size == 4) {
-    fd->flags |= FD_FLAGS_FILE_POINTSIZE_IS_4;
+    fd.flags |= FD_FLAGS_FILE_POINTSIZE_IS_4;
   }
   if (header.pointer_size != sizeof(void *)) {
-    fd->flags |= FD_FLAGS_POINTSIZE_DIFFERS;
+    fd.flags |= FD_FLAGS_POINTSIZE_DIFFERS;
   }
   if (header.endian != ENDIAN_ORDER) {
-    fd->flags |= FD_FLAGS_SWITCH_ENDIAN;
+    fd.flags |= FD_FLAGS_SWITCH_ENDIAN;
   }
-  fd->fileversion = header.file_version;
-  fd->blender_header = header;
+  fd.fileversion = header.file_version;
+  fd.blender_header = header;
 }
 
 /**
  * \return Success if the file is read correctly, else set \a r_error_message.
  */
-static bool read_file_dna(FileData *fd, const char **r_error_message)
+static bool read_file_dna(FileData &fd, const char **r_error_message)
 {
   BHead *bhead;
   int subversion = 0;
 
-  for (bhead = blo_bhead_first(fd); bhead; bhead = blo_bhead_next(fd, bhead)) {
+  for (bhead = blo_bhead_first(&fd); bhead; bhead = blo_bhead_next(&fd, bhead)) {
     if (bhead->code == BLO_CODE_GLOB) {
       /* Before this, the subversion didn't exist in 'FileGlobal' so the subversion
        * value isn't accessible for the purpose of DNA versioning in this case. */
-      if (fd->fileversion <= 242) {
+      if (fd.fileversion <= 242) {
         continue;
       }
       /* We can't use read_global because this needs 'DNA1' to be decoded,
@@ -928,41 +928,41 @@ static bool read_file_dna(FileData *fd, const char **r_error_message)
       if (bhead->len < int64_t(sizeof(FileGlobal::subvstr))) [[unlikely]] {
         continue;
       }
-      const FileGlobal *fg = reinterpret_cast<const FileGlobal *>(&bhead[1]);
+      const FileGlobal &fg = reinterpret_cast<const FileGlobal &>(bhead[1]);
       char num[5];
-      memcpy(num, fg->subvstr, 4);
+      memcpy(num, fg.subvstr, 4);
       num[4] = 0;
       subversion = atoi(num);
     }
     else if (bhead->code == BLO_CODE_DNA1) {
-      BLI_assert((fd->flags & FD_FLAGS_SWITCH_ENDIAN) == 0);
+      BLI_assert((fd.flags & FD_FLAGS_SWITCH_ENDIAN) == 0);
       const bool do_alias = false; /* Postpone until after #blo_do_versions_dna runs. */
-      fd->filesdna = DNA_sdna_from_data(&bhead[1], bhead->len, true, do_alias, r_error_message);
-      if (fd->filesdna) {
-        blo_do_versions_dna(fd->filesdna.get(), fd->fileversion, subversion);
+      fd.filesdna = DNA_sdna_from_data(&bhead[1], bhead->len, true, do_alias, r_error_message);
+      if (fd.filesdna) {
+        blo_do_versions_dna(fd.filesdna.get(), fd.fileversion, subversion);
         /* Allow aliased lookups (must be after version patching DNA). */
-        DNA_sdna_alias_data_ensure_structs_map(fd->filesdna.get());
+        DNA_sdna_alias_data_ensure_structs_map(*fd.filesdna.get());
 
-        fd->compflags = DNA_struct_get_compareflags(fd->filesdna.get(), fd->memsdna);
-        fd->reconstruct_info = DNA_reconstruct_info_create(
-            fd->filesdna.get(), fd->memsdna, fd->compflags);
+        fd.compflags = DNA_struct_get_compareflags(*fd.filesdna.get(), fd.memsdna);
+        fd.reconstruct_info = &DNA_reconstruct_info_create(
+            fd.filesdna.get(), *fd.memsdna, fd.compflags);
         /* used to retrieve ID names from (bhead+1) */
-        fd->id_name_offset = DNA_struct_member_offset_by_name_with_alias(
-            fd->filesdna.get(), "ID", "char", "name[]");
-        BLI_assert(fd->id_name_offset != -1);
-        fd->id_asset_data_offset = DNA_struct_member_offset_by_name_with_alias(
-            fd->filesdna.get(), "ID", "AssetMetaData", "*asset_data");
-        fd->id_flag_offset = DNA_struct_member_offset_by_name_with_alias(
-            fd->filesdna.get(), "ID", "short", "flag");
-        fd->id_deep_hash_offset = DNA_struct_member_offset_by_name_with_alias(
-            fd->filesdna.get(), "ID", "IDHash", "deep_hash");
+        fd.id_name_offset = DNA_struct_member_offset_by_name_with_alias(
+            *fd.filesdna.get(), "ID", "char", "name[]");
+        BLI_assert(fd.id_name_offset != -1);
+        fd.id_asset_data_offset = DNA_struct_member_offset_by_name_with_alias(
+            *fd.filesdna.get(), "ID", "AssetMetaData", "*asset_data");
+        fd.id_flag_offset = DNA_struct_member_offset_by_name_with_alias(
+            *fd.filesdna.get(), "ID", "short", "flag");
+        fd.id_deep_hash_offset = DNA_struct_member_offset_by_name_with_alias(
+            *fd.filesdna.get(), "ID", "IDHash", "deep_hash");
 
-        fd->library_filepath_offset = DNA_struct_member_offset_by_name_with_alias(
-            fd->filesdna.get(), "Library", "char", "filepath[]");
-        fd->library_flag_offset = DNA_struct_member_offset_by_name_with_alias(
-            fd->filesdna.get(), "Library", "ushort", "flag");
+        fd.library_filepath_offset = DNA_struct_member_offset_by_name_with_alias(
+            *fd.filesdna.get(), "Library", "char", "filepath[]");
+        fd.library_flag_offset = DNA_struct_member_offset_by_name_with_alias(
+            *fd.filesdna.get(), "Library", "ushort", "flag");
 
-        fd->filesubversion = subversion;
+        fd.filesubversion = subversion;
 
         return true;
       }
@@ -978,14 +978,14 @@ static bool read_file_dna(FileData *fd, const char **r_error_message)
   return false;
 }
 
-static int *read_file_thumbnail(FileData *fd)
+static int *read_file_thumbnail(FileData &fd)
 {
   BHead *bhead;
   int *blend_thumb = nullptr;
 
-  for (bhead = blo_bhead_first(fd); bhead; bhead = blo_bhead_next(fd, bhead)) {
+  for (bhead = blo_bhead_first(&fd); bhead; bhead = blo_bhead_next(&fd, bhead)) {
     if (bhead->code == BLO_CODE_TEST) {
-      BLI_assert((fd->flags & FD_FLAGS_SWITCH_ENDIAN) == 0);
+      BLI_assert((fd.flags & FD_FLAGS_SWITCH_ENDIAN) == 0);
       int *data = reinterpret_cast<int *>(bhead + 1);
 
       if (bhead->len < sizeof(int[2])) {
@@ -1080,14 +1080,14 @@ static void long_id_names_process_action_slots_identifiers(Main *bmain)
     switch (id_iter->id_type()) {
       case ID_AC: {
         bool has_truncated_slot_identifier = false;
-        bAction *act = reinterpret_cast<bAction *>(id_iter);
-        for (int i = 0; i < act->slot_array_num; i++) {
+        bAction &act = *reinterpret_cast<bAction *>(id_iter);
+        for (int i = 0; i < act.slot_array_num; i++) {
           if (BLI_str_utf8_truncate_at_size(
-                  MutableCStr(act->slot_array[i]->identifier, MAX_ID_NAME)))
+                  MutableCStr(act.slot_array[i]->identifier, MAX_ID_NAME)))
           {
             CLOG_DEBUG(&LOG,
                        "Truncated too long action slot name to '%s'",
-                       act->slot_array[i]->identifier);
+                       act.slot_array[i]->identifier);
             has_truncated_slot_identifier = true;
           }
         }
@@ -1098,14 +1098,14 @@ static void long_id_names_process_action_slots_identifiers(Main *bmain)
         /* If there are truncated slots identifiers, ensuring their uniqueness must happen in a
          * second loop, to avoid e.g. an attempt to read a slot identifier that has not yet been
          * truncated. */
-        for (int i = 0; i < act->slot_array_num; i++) {
+        for (int i = 0; i < act.slot_array_num; i++) {
           BLI_uniquename_cb(
               [&](const StringRef name) -> bool {
-                for (int j = 0; j < act->slot_array_num; j++) {
+                for (int j = 0; j < act.slot_array_num; j++) {
                   if (i == j) {
                     continue;
                   }
-                  if (act->slot_array[j]->identifier == name) {
+                  if (act.slot_array[j]->identifier == name) {
                     return true;
                   }
                 }
@@ -1113,7 +1113,7 @@ static void long_id_names_process_action_slots_identifiers(Main *bmain)
               },
               "",
               '.',
-              act->slot_array[i]->identifier);
+              act.slot_array[i]->identifier);
         }
         break;
       }
@@ -1133,13 +1133,13 @@ static void long_id_names_process_action_slots_identifiers(Main *bmain)
           return true;
         };
 
-        Object *object = reinterpret_cast<Object *>(id_iter);
-        for (bConstraint &con : object->constraints) {
+        const Object &object = *reinterpret_cast<Object *>(id_iter);
+        for (const bConstraint &con : object.constraints) {
           visit_constraint(con);
         }
-        if (object->pose) {
-          for (bPoseChannel &pchan : object->pose->chanbase) {
-            for (bConstraint &con : pchan.constraints) {
+        if (object.pose) {
+          for (const bPoseChannel &pchan : object.pose->chanbase) {
+            for (const bConstraint &con : pchan.constraints) {
               visit_constraint(con);
             }
           }
@@ -1188,20 +1188,20 @@ static void long_id_names_process_action_slots_identifiers(Main *bmain)
 /** \name File Data API
  * \{ */
 
-static FileData *filedata_new(BlendFileReadReport *reports)
+static FileData &filedata_new(BlendFileReadReport *reports)
 {
   BLI_assert(reports != nullptr);
 
-  FileData *fd = MEM_new<FileData>(__func__);
+  FileData &fd = *MEM_new<FileData>(__func__);
 
-  fd->memsdna = DNA_sdna_current_get();
+  fd.memsdna = DNA_sdna_current_get();
 
-  fd->datamap = oldnewmap_new();
-  fd->globmap = oldnewmap_new();
-  fd->libmap = oldnewmap_new();
-  fd->id_by_deep_hash = std::make_shared<Map<IDHash, ID *>>();
+  fd.datamap = &oldnewmap_new();
+  fd.globmap = &oldnewmap_new();
+  fd.libmap = &oldnewmap_new();
+  fd.id_by_deep_hash = std::make_shared<Map<IDHash, ID *>>();
 
-  fd->reports = reports;
+  fd.reports = reports;
 
   return fd;
 }
@@ -1214,18 +1214,18 @@ static FileData *filedata_new(BlendFileReadReport *reports)
  * \return true if the file is too new to open or its required global block is corrupt
  * (reporting the error), false otherwise.
  */
-static bool is_minversion_older_than_blender(FileData *fd, ReportList *reports)
+static bool is_minversion_older_than_blender(FileData &fd, ReportList *reports)
 {
-  BLI_assert(fd->filesdna != nullptr);
-  for (BHead *bhead = blo_bhead_first(fd); bhead; bhead = blo_bhead_next(fd, bhead)) {
+  BLI_assert(fd.filesdna != nullptr);
+  for (BHead *bhead = blo_bhead_first(&fd); bhead; bhead = blo_bhead_next(&fd, bhead)) {
     if (bhead->code != BLO_CODE_GLOB) {
       continue;
     }
 
-    FileGlobal *fg = static_cast<FileGlobal *>(read_struct_and_validate_size(
+    const FileGlobal *fg = static_cast<FileGlobal *>(read_struct_and_validate_size(
         fd, bhead, "Data from Global block", INDEX_ID_NULL, sizeof(FileGlobal)));
     if (fg == nullptr) [[unlikely]] {
-      BKE_reportf(reports, RPT_ERROR, "Blend file '%s' is corrupt, unable to read", fd->relabase);
+      BKE_reportf(reports, RPT_ERROR, "Blend file '%s' is corrupt, unable to read", fd.relabase);
       return true;
     }
     if ((fg->minversion > BLENDER_FILE_VERSION) ||
@@ -1233,15 +1233,15 @@ static bool is_minversion_older_than_blender(FileData *fd, ReportList *reports)
     {
       char writer_ver_str[16];
       char min_reader_ver_str[16];
-      if (fd->fileversion == fg->minversion) {
+      if (fd.fileversion == fg->minversion) {
         BKE_blender_version_blendfile_string_from_values(
-            writer_ver_str, short(fd->fileversion), fg->subversion);
+            writer_ver_str, short(fd.fileversion), fg->subversion);
         BKE_blender_version_blendfile_string_from_values(
             min_reader_ver_str, fg->minversion, fg->minsubversion);
       }
       else {
         BKE_blender_version_blendfile_string_from_values(
-            writer_ver_str, short(fd->fileversion), -1);
+            writer_ver_str, short(fd.fileversion), -1);
         BKE_blender_version_blendfile_string_from_values(min_reader_ver_str, fg->minversion, -1);
       }
       BKE_reportf(reports,
@@ -1251,7 +1251,7 @@ static bool is_minversion_older_than_blender(FileData *fd, ReportList *reports)
       CLOG_WARN(&LOG,
                 "%s: File saved by a newer version of Blender (%s), Blender %s or later is "
                 "needed to open it.",
-                fd->relabase,
+                fd.relabase,
                 writer_ver_str,
                 min_reader_ver_str);
       MEM_delete(fg);
@@ -1263,9 +1263,9 @@ static bool is_minversion_older_than_blender(FileData *fd, ReportList *reports)
   return false;
 }
 
-static FileData *blo_decode_and_check(FileData *fd, ReportList *reports)
+static FileData &blo_decode_and_check(FileData *fd, ReportList *reports)
 {
-  read_blender_header(fd);
+  read_blender_header(*fd);
 
   if (fd->flags & FD_FLAGS_SWITCH_ENDIAN) {
     BLI_STATIC_ASSERT(ENDIAN_ORDER == L_ENDIAN, "Blender only builds on little endian systems")
@@ -1280,13 +1280,13 @@ static FileData *blo_decode_and_check(FileData *fd, ReportList *reports)
   }
   else if (fd->flags & FD_FLAGS_FILE_OK) {
     const char *error_message = nullptr;
-    if (read_file_dna(fd, &error_message) == false) {
+    if (read_file_dna(*fd, &error_message) == false) {
       BKE_reportf(
           reports, RPT_ERROR, "Failed to read blend file '%s': %s", fd->relabase, error_message);
       blo_filedata_free(fd);
       fd = nullptr;
     }
-    else if (is_minversion_older_than_blender(fd, reports)) {
+    else if (is_minversion_older_than_blender(*fd, reports)) {
       blo_filedata_free(fd);
       fd = nullptr;
     }
@@ -1306,7 +1306,7 @@ static FileData *blo_decode_and_check(FileData *fd, ReportList *reports)
     fd = nullptr;
   }
 
-  return fd;
+  return *fd;
 }
 
 static FileData *blo_filedata_from_file_descriptor(const char *filepath,
@@ -1319,15 +1319,15 @@ static FileData *blo_filedata_from_file_descriptor(const char *filepath,
     return nullptr;
   }
 
-  FileData *fd = filedata_new(reports);
-  fd->file = file;
+  FileData &fd = filedata_new(reports);
+  fd.file = file;
 
   BLI_stat_t stat;
   if (BLI_stat(filepath, &stat) != -1) {
-    fd->file_stat = stat;
+    fd.file_stat = stat;
   }
 
-  return fd;
+  return &fd;
 }
 
 static FileData *blo_filedata_from_file_open(const char *filepath, BlendFileReadReport *reports)
@@ -1352,7 +1352,7 @@ FileData *blo_filedata_from_file(const char *filepath, BlendFileReadReport *repo
     /* needed for library_append and read_libraries */
     STRNCPY(fd->relabase, filepath);
 
-    return blo_decode_and_check(fd, reports->reports);
+    return &blo_decode_and_check(fd, reports->reports);
   }
   return nullptr;
 }
@@ -1366,7 +1366,7 @@ static FileData *blo_filedata_from_file_minimal(const char *filepath)
   BlendFileReadReport read_report{};
   FileData *fd = blo_filedata_from_file_open(filepath, &read_report);
   if (fd != nullptr) {
-    read_blender_header(fd);
+    read_blender_header(*fd);
     if (fd->flags & FD_FLAGS_FILE_OK) {
       return fd;
     }
@@ -1390,27 +1390,27 @@ FileData *blo_filedata_from_memory(const void *mem,
     return nullptr;
   }
 
-  FileData *fd = filedata_new(reports);
-  fd->file = file;
+  FileData &fd = filedata_new(reports);
+  fd.file = file;
 
-  return blo_decode_and_check(fd, reports->reports);
+  return &blo_decode_and_check(&fd, reports->reports);
 }
 
 FileData *blo_filedata_from_memfile(MemFile *memfile,
-                                    const BlendFileReadParams *params,
-                                    BlendFileReadReport *reports)
+                                    const BlendFileReadParams &params,
+                                    BlendFileReadReport &reports)
 {
   if (!memfile) {
-    BKE_report(reports->reports, RPT_WARNING, "Unable to open blend <memory>");
+    BKE_report(reports.reports, RPT_WARNING, "Unable to open blend <memory>");
     return nullptr;
   }
 
-  FileData *fd = filedata_new(reports);
-  fd->file = BLO_memfile_new_filereader(memfile, params->undo_direction);
-  fd->undo_direction = params->undo_direction;
-  fd->flags |= FD_FLAGS_IS_MEMFILE;
+  FileData &fd = filedata_new(&reports);
+  fd.file = &BLO_memfile_new_filereader(*memfile, params.undo_direction);
+  fd.undo_direction = params.undo_direction;
+  fd.flags |= FD_FLAGS_IS_MEMFILE;
 
-  return blo_decode_and_check(fd, reports->reports);
+  return &blo_decode_and_check(&fd, reports.reports);
 }
 
 void blo_filedata_free(FileData *fd)
@@ -1435,7 +1435,7 @@ void blo_filedata_free(FileData *fd)
     MEM_delete(fd->compflags);
   }
   if (fd->reconstruct_info) {
-    DNA_reconstruct_info_free(fd->reconstruct_info);
+    DNA_reconstruct_info_free(*fd->reconstruct_info);
   }
 
   if (fd->datamap) {
@@ -1473,7 +1473,7 @@ BlendThumbnail *BLO_thumbnail_from_file(const char *filepath)
 
   FileData *fd = blo_filedata_from_file_minimal(filepath);
   if (fd) {
-    if (const int *fd_data = read_file_thumbnail(fd)) {
+    if (const int *fd_data = read_file_thumbnail(*fd)) {
       const int width = fd_data[0];
       const int height = fd_data[1];
       if (BLEN_THUMB_MEMSIZE_IS_VALID(width, height)) {
@@ -1514,37 +1514,40 @@ short BLO_version_from_file(const char *filepath)
 /* Only direct data-blocks. */
 static void *newdataadr(FileData *fd, const void *adr, int64_t *r_alloc_len = nullptr)
 {
-  return oldnewmap_lookup_and_inc(fd->datamap, adr, true, r_alloc_len);
+  return oldnewmap_lookup_and_inc(*fd->datamap, adr, true, r_alloc_len);
 }
 
 /* Only direct data-blocks. */
-static void *newdataadr_no_us(FileData *fd, const void *adr, int64_t *r_alloc_len = nullptr)
+static void *newdataadr_no_us(FileData &fd, const void *adr, int64_t *r_alloc_len = nullptr)
 {
-  return oldnewmap_lookup_and_inc(fd->datamap, adr, false, r_alloc_len);
+  return oldnewmap_lookup_and_inc(*fd.datamap, adr, false, r_alloc_len);
 }
 
 /**
  * Only direct data-blocks. Returns the map entry without adding a user, so that a user can be
  * added once the data is verified. Invalid data is then freed along with unused data.
  */
-static NewAddress *newdataadr_entry(FileData *fd, const void *adr)
+static NewAddress *newdataadr_entry(FileData &fd, const void *adr)
 {
-  return fd->datamap->map.lookup_ptr(adr);
+  return fd.datamap->map.lookup_ptr(adr);
 }
 
 void *blo_read_get_new_globaldata_address(FileData *fd, const void *adr)
 {
-  return oldnewmap_lookup_and_inc(fd->globmap, adr, true);
+  return oldnewmap_lookup_and_inc(*fd->globmap, adr, true);
 }
 
 /* only lib data */
-static void *newlibadr(FileData *fd, ID * /*self_id*/, const bool is_linked_only, const void *adr)
+static void *newlibadr(FileData &fd,
+                       const ID * /*self_id*/,
+                       const bool is_linked_only,
+                       const void *adr)
 {
-  return oldnewmap_liblookup(fd->libmap, adr, is_linked_only);
+  return oldnewmap_liblookup(fd.libmap, adr, is_linked_only);
 }
 
-void *blo_do_versions_newlibadr(FileData *fd,
-                                ID *self_id,
+void *blo_do_versions_newlibadr(FileData &fd,
+                                const ID *self_id,
                                 const bool is_linked_only,
                                 const void *adr)
 {
@@ -1552,11 +1555,11 @@ void *blo_do_versions_newlibadr(FileData *fd,
 }
 
 /* increases user number */
-static void change_link_placeholder_to_real_ID_pointer_fd(FileData *fd,
+static void change_link_placeholder_to_real_ID_pointer_fd(FileData &fd,
                                                           const void *old,
                                                           void *newp)
 {
-  for (NewAddress &entry : fd->libmap->map.values()) {
+  for (NewAddress &entry : fd.libmap->map.values()) {
     if (old == entry.newp && entry.nr == ID_LINK_PLACEHOLDER) {
       entry.newp = newp;
       if (newp) {
@@ -1570,9 +1573,9 @@ static void change_link_placeholder_to_real_ID_pointer_fd(FileData *fd,
  *
  * Currently only used to remap duplicate library pointers.
  */
-static void change_ID_pointer_to_real_ID_pointer_fd(FileData *fd, const void *old, void *newp)
+static void change_ID_pointer_to_real_ID_pointer_fd(FileData &fd, const void *old, void *newp)
 {
-  for (NewAddress &entry : fd->libmap->map.values()) {
+  for (NewAddress &entry : fd.libmap->map.values()) {
     if (old == entry.newp) {
       BLI_assert(BKE_idtype_idcode_is_valid(short(entry.nr)));
       entry.newp = newp;
@@ -1583,32 +1586,32 @@ static void change_ID_pointer_to_real_ID_pointer_fd(FileData *fd, const void *ol
   }
 }
 
-static FileData *change_ID_link_filedata_get(Main *bmain, FileData *basefd)
+static FileData *change_ID_link_filedata_get(Main &bmain, FileData *basefd)
 {
-  if (bmain->curlib) {
-    return bmain->curlib->runtime->filedata;
+  if (bmain.curlib) {
+    return bmain.curlib->runtime->filedata;
   }
   return basefd;
 }
 
-static void change_link_placeholder_to_real_ID_pointer(FileData *basefd,
+static void change_link_placeholder_to_real_ID_pointer(FileData &basefd,
                                                        const void *old,
                                                        void *newp)
 {
-  for (Main *mainptr : *basefd->bmain->split_mains) {
-    FileData *fd = change_ID_link_filedata_get(mainptr, basefd);
+  for (Main *mainptr : *basefd.bmain->split_mains) {
+    FileData *fd = change_ID_link_filedata_get(*mainptr, &basefd);
     if (fd) {
-      change_link_placeholder_to_real_ID_pointer_fd(fd, old, newp);
+      change_link_placeholder_to_real_ID_pointer_fd(*fd, old, newp);
     }
   }
 }
 
-static void change_ID_pointer_to_real_ID_pointer(FileData *basefd, const void *old, void *newp)
+static void change_ID_pointer_to_real_ID_pointer(FileData &basefd, const void *old, void *newp)
 {
-  for (Main *mainptr : *basefd->bmain->split_mains) {
-    FileData *fd = change_ID_link_filedata_get(mainptr, basefd);
+  for (Main *mainptr : *basefd.bmain->split_mains) {
+    FileData *fd = change_ID_link_filedata_get(*mainptr, &basefd);
     if (fd) {
-      change_ID_pointer_to_real_ID_pointer_fd(fd, old, newp);
+      change_ID_pointer_to_real_ID_pointer_fd(*fd, old, newp);
     }
   }
 }
@@ -1618,7 +1621,7 @@ void blo_make_old_idmap_from_main(FileData *fd, Main *bmain)
   if (fd->old_idmap_uid != nullptr) {
     BKE_main_idmap_destroy(fd->old_idmap_uid);
   }
-  fd->old_idmap_uid = BKE_main_idmap_create(bmain, false, nullptr, MAIN_IDMAP_TYPE_UID);
+  fd->old_idmap_uid = &BKE_main_idmap_create(bmain, false, nullptr, MAIN_IDMAP_TYPE_UID);
 }
 
 struct BLOCacheStorage {
@@ -1633,33 +1636,33 @@ struct BLOCacheStorageValue {
 
 /** Register a cache data entry to be preserved when reading some undo memfile. */
 static void blo_cache_storage_entry_register(
-    ID *id, const IDCacheKey *key, void **cache_p, uint /*flags*/, void *cache_storage_v)
+    ID *id, const IDCacheKey &key, void **cache_p, uint /*flags*/, void *cache_storage_v)
 {
   if (*cache_p == nullptr) {
     return;
   }
 
-  BLI_assert(key->id_session_uid == id->session_uid);
+  BLI_assert(key.id_session_uid == id->session_uid);
   UNUSED_VARS_NDEBUG(id);
 
-  BLOCacheStorage *cache_storage = static_cast<BLOCacheStorage *>(cache_storage_v);
-  BLI_assert(!BLI_ghash_haskey(cache_storage->cache_map, key));
+  BLOCacheStorage &cache_storage = *static_cast<BLOCacheStorage *>(cache_storage_v);
+  BLI_assert(!BLI_ghash_haskey(*cache_storage.cache_map, &key));
 
-  IDCacheKey *storage_key = static_cast<IDCacheKey *>(
-      BLI_memarena_alloc(cache_storage->memarena, sizeof(*storage_key)));
-  *storage_key = *key;
-  BLOCacheStorageValue *storage_value = static_cast<BLOCacheStorageValue *>(
-      BLI_memarena_alloc(cache_storage->memarena, sizeof(*storage_value)));
-  storage_value->cache_v = *cache_p;
-  storage_value->new_usage_count = 0;
-  BLI_ghash_insert(cache_storage->cache_map, storage_key, storage_value);
+  IDCacheKey &storage_key = *static_cast<IDCacheKey *>(
+      BLI_memarena_alloc(cache_storage.memarena, sizeof(storage_key)));
+  storage_key = key;
+  BLOCacheStorageValue &storage_value = *static_cast<BLOCacheStorageValue *>(
+      BLI_memarena_alloc(cache_storage.memarena, sizeof(storage_value)));
+  storage_value.cache_v = *cache_p;
+  storage_value.new_usage_count = 0;
+  BLI_ghash_insert(*cache_storage.cache_map, &storage_key, &storage_value);
 }
 
 /** Restore a cache data entry from old ID into new one, when reading some undo memfile. */
 static void blo_cache_storage_entry_restore_in_new(
-    ID *id, const IDCacheKey *key, void **cache_p, const uint flags, void *cache_storage_v)
+    ID *id, const IDCacheKey &key, void **cache_p, const uint flags, void *cache_storage_v)
 {
-  BLOCacheStorage *cache_storage = static_cast<BLOCacheStorage *>(cache_storage_v);
+  const BLOCacheStorage *cache_storage = static_cast<BLOCacheStorage *>(cache_storage_v);
 
   if (cache_storage == nullptr) {
     /* In non-undo case, only clear the pointer if it is a purely runtime one.
@@ -1681,7 +1684,7 @@ static void blo_cache_storage_entry_restore_in_new(
   }
 
   BLOCacheStorageValue *storage_value = static_cast<BLOCacheStorageValue *>(
-      BLI_ghash_lookup(cache_storage->cache_map, key));
+      BLI_ghash_lookup(*cache_storage->cache_map, &key));
   if (storage_value == nullptr) {
     *cache_p = nullptr;
     return;
@@ -1692,15 +1695,15 @@ static void blo_cache_storage_entry_restore_in_new(
 
 /** Clear as needed a cache data entry from old ID, when reading some undo memfile. */
 static void blo_cache_storage_entry_clear_in_old(ID * /*id*/,
-                                                 const IDCacheKey *key,
+                                                 const IDCacheKey &key,
                                                  void **cache_p,
                                                  const uint /*flags*/,
                                                  void *cache_storage_v)
 {
-  BLOCacheStorage *cache_storage = static_cast<BLOCacheStorage *>(cache_storage_v);
+  const BLOCacheStorage &cache_storage = *static_cast<BLOCacheStorage *>(cache_storage_v);
 
   BLOCacheStorageValue *storage_value = static_cast<BLOCacheStorageValue *>(
-      BLI_ghash_lookup(cache_storage->cache_map, key));
+      BLI_ghash_lookup(*cache_storage.cache_map, &key));
   if (storage_value == nullptr) {
     *cache_p = nullptr;
     return;
@@ -1721,7 +1724,7 @@ void blo_cache_storage_init(FileData *fd, Main *bmain)
     BLI_assert(fd->cache_storage == nullptr);
     fd->cache_storage = MEM_new_uninitialized<BLOCacheStorage>(__func__);
     fd->cache_storage->memarena = BLI_memarena_new(BLI_MEMARENA_STD_BUFSIZE, __func__);
-    fd->cache_storage->cache_map = BLI_ghash_new(
+    fd->cache_storage->cache_map = &BLI_ghash_new(
         BKE_idtype_cache_key_hash, BKE_idtype_cache_key_cmp, __func__);
 
     ListBaseT<ID> *lb;
@@ -1731,8 +1734,8 @@ void blo_cache_storage_init(FileData *fd, Main *bmain)
         continue;
       }
 
-      const IDTypeInfo *type_info = BKE_idtype_get_info_from_id(id);
-      if (type_info->foreach_cache == nullptr) {
+      const IDTypeInfo &type_info = *BKE_idtype_get_info_from_id(id);
+      if (type_info.foreach_cache == nullptr) {
         continue;
       }
 
@@ -1761,8 +1764,8 @@ void blo_cache_storage_old_bmain_clear(FileData *fd, Main *bmain_old)
         continue;
       }
 
-      const IDTypeInfo *type_info = BKE_idtype_get_info_from_id(id);
-      if (type_info->foreach_cache == nullptr) {
+      const IDTypeInfo &type_info = *BKE_idtype_get_info_from_id(id);
+      if (type_info.foreach_cache == nullptr) {
         continue;
       }
 
@@ -1781,7 +1784,7 @@ void blo_cache_storage_old_bmain_clear(FileData *fd, Main *bmain_old)
 void blo_cache_storage_end(FileData *fd)
 {
   if (fd->cache_storage != nullptr) {
-    BLI_ghash_free(fd->cache_storage->cache_map, nullptr, nullptr);
+    BLI_ghash_free(*fd->cache_storage->cache_map, nullptr, nullptr);
     BLI_memarena_free(fd->cache_storage->memarena);
     MEM_delete(fd->cache_storage);
     fd->cache_storage = nullptr;
@@ -1800,8 +1803,8 @@ void blo_cache_storage_end(FileData *fd)
  *
  * \note These strings are stored until Blender exits
  */
-static const char *get_alloc_name(FileData *fd,
-                                  BHead *bh,
+static const char *get_alloc_name(FileData &fd,
+                                  BHead &bh,
                                   const char *blockname,
                                   const int id_type_index = INDEX_ID_NULL)
 {
@@ -1818,12 +1821,12 @@ static const char *get_alloc_name(FileData *fd,
 
   /* NOTE: This is thread_local storage, so as long as the handling of a same FileData is not
    * spread across threads (which is not supported at all currently), this is thread-safe. */
-  if (!fd->storage_handle) {
-    fd->storage_handle = &intern::memutil::alloc_string_storage_get<keyT, DefaultHash>(
+  if (!fd.storage_handle) {
+    fd.storage_handle = &intern::memutil::alloc_string_storage_get<keyT, DefaultHash>(
         std::string(STORAGE_ID));
   }
   intern::memutil::AllocStringStorage<keyT, DefaultHash> &storage =
-      *static_cast<intern::memutil::AllocStringStorage<keyT, DefaultHash> *>(fd->storage_handle);
+      *static_cast<intern::memutil::AllocStringStorage<keyT, DefaultHash> *>(fd.storage_handle);
 
   const bool is_id_data = !blockname && (id_type_index >= 0 && id_type_index < INDEX_ID_MAX);
 
@@ -1847,20 +1850,20 @@ static const char *get_alloc_name(FileData *fd,
   }();
 
   const std::string block_alloc_name = is_id_data ? id_alloc_names[id_type_index] : blockname;
-  const std::string struct_name = DNA_struct_identifier(fd->filesdna.get(), bh->SDNAnr);
-  keyT key{block_alloc_name + struct_name, bh->nr};
+  const std::string struct_name = DNA_struct_identifier(*fd.filesdna.get(), bh.SDNAnr);
+  keyT key{block_alloc_name + struct_name, bh.nr};
   if (!storage.contains(key)) {
     const std::string alloc_string = fmt::format(
         fmt::runtime(is_id_data ? "{}{} (for ID type '{}')" : "{}{} (for block '{}')"),
         struct_name,
-        bh->nr > 1 ? fmt::format("[{}]", bh->nr) : "",
+        bh.nr > 1 ? fmt::format("[{}]", bh.nr) : "",
         block_alloc_name);
     return storage.insert(key, alloc_string);
   }
   return storage.find(key);
 #else
   /* Simple storage for pure release builds, using integer as key, one entry for each ID type. */
-  UNUSED_VARS_NDEBUG(bh);
+  UNUSED_VARS_NDEBUG(&bh);
   if (is_id_data) {
     if (!storage.contains(id_type_index)) [[unlikely]] {
       if (id_type_index == INDEX_ID_NULL) {
@@ -1883,7 +1886,7 @@ static void *read_struct(
 
   if (bh->len) {
 #ifdef USE_BHEAD_READ_ON_DEMAND
-    BHead *bh_orig = bh;
+    const BHead *bh_orig = bh;
 #endif
 
     /* A corrupt file could reference a struct index outside the file's SDNA, used below to index
@@ -1905,7 +1908,7 @@ static void *read_struct(
     if (bh->SDNAnr > SDNA_RAW_DATA_STRUCT_INDEX && (fd->flags & FD_FLAGS_SWITCH_ENDIAN)) {
 #ifdef USE_BHEAD_READ_ON_DEMAND
       if (BHEADN_FROM_BHEAD(bh)->has_data == false) {
-        bh = blo_bhead_read_full(fd, bh);
+        bh = blo_bhead_read_full(*fd, bh);
         if (bh == nullptr) [[unlikely]] {
           fd->flags &= ~FD_FLAGS_FILE_OK;
           return nullptr;
@@ -1920,7 +1923,7 @@ static void *read_struct(
      * Written as a division to avoid overflow in `nr * struct_size`. */
     if (bh->SDNAnr != SDNA_RAW_DATA_STRUCT_INDEX && fd->compflags[bh->SDNAnr] != SDNA_CMP_REMOVED)
     {
-      const int64_t old_struct_size = DNA_struct_size(fd->filesdna.get(), bh->SDNAnr);
+      const int64_t old_struct_size = DNA_struct_size(*fd->filesdna.get(), bh->SDNAnr);
       if (bh->nr < 1 || bh->nr > INT_MAX ||
           (old_struct_size != 0 && bh->nr > bh->len / old_struct_size)) [[unlikely]]
       {
@@ -1938,11 +1941,11 @@ static void *read_struct(
     }
 
     if (fd->compflags[bh->SDNAnr] != SDNA_CMP_REMOVED) {
-      const char *alloc_name = get_alloc_name(fd, bh, blockname, id_type_index);
+      const char *alloc_name = get_alloc_name(*fd, *bh, blockname, id_type_index);
       if (fd->compflags[bh->SDNAnr] == SDNA_CMP_NOT_EQUAL) {
 #ifdef USE_BHEAD_READ_ON_DEMAND
         if (BHEADN_FROM_BHEAD(bh)->has_data == false) {
-          bh = blo_bhead_read_full(fd, bh);
+          bh = blo_bhead_read_full(*fd, bh);
           if (bh == nullptr) [[unlikely]] {
             fd->flags &= ~FD_FLAGS_FILE_OK;
             return nullptr;
@@ -1950,11 +1953,11 @@ static void *read_struct(
         }
 #endif
         temp = DNA_struct_reconstruct(
-            fd->reconstruct_info, bh->SDNAnr, bh->nr, (bh + 1), alloc_name, r_alloc_len);
+            *fd->reconstruct_info, bh->SDNAnr, bh->nr, (bh + 1), alloc_name, r_alloc_len);
       }
       else {
         /* SDNA_CMP_EQUAL */
-        const int alignment = DNA_struct_alignment(fd->filesdna.get(), bh->SDNAnr);
+        const int alignment = DNA_struct_alignment(*fd->filesdna.get(), bh->SDNAnr);
         temp = MEM_new_uninitialized_aligned(bh->len, alignment, alloc_name);
 #ifdef USE_BHEAD_READ_ON_DEMAND
         if (BHEADN_FROM_BHEAD(bh)->has_data) {
@@ -1963,7 +1966,7 @@ static void *read_struct(
         else {
           /* Instead of allocating the bhead, then copying it,
            * read the data from the file directly into the memory. */
-          if (!blo_bhead_read_data(fd, bh, temp)) [[unlikely]] {
+          if (!blo_bhead_read_data(*fd, bh, temp)) [[unlikely]] {
             fd->flags &= ~FD_FLAGS_FILE_OK;
             MEM_delete_void(temp);
             temp = nullptr;
@@ -1989,37 +1992,37 @@ static void *read_struct(
 }
 
 /** Like #read_struct, but fails if allocation is smaller than `min_size`. */
-static void *read_struct_and_validate_size(FileData *fd,
+static void *read_struct_and_validate_size(FileData &fd,
                                            BHead *bh,
                                            const char *blockname,
                                            const int id_type_index,
                                            const int64_t min_size)
 {
   int64_t alloc_len = 0;
-  void *data = read_struct(fd, bh, blockname, id_type_index, &alloc_len);
+  void *data = read_struct(&fd, bh, blockname, id_type_index, &alloc_len);
   if (data == nullptr || alloc_len >= min_size) {
     return data;
   }
 
   MEM_delete_void(data);
-  fd->flags &= ~FD_FLAGS_FILE_OK;
-  if (fd->bmain) {
-    blo_readfile_invalidate(fd, fd->bmain, "Corrupt .blend file, block too small for its type");
+  fd.flags &= ~FD_FLAGS_FILE_OK;
+  if (fd.bmain) {
+    blo_readfile_invalidate(&fd, fd.bmain, "Corrupt .blend file, block too small for its type");
   }
   return nullptr;
 }
 
-static ID *read_id_struct(FileData *fd, BHead *bh, const char *blockname, const int id_type_index)
+static ID *read_id_struct(FileData *fd, BHead &bh, const char *blockname, const int id_type_index)
 {
   int64_t alloc_len = 0;
-  ID *id = static_cast<ID *>(read_struct(fd, bh, blockname, id_type_index, &alloc_len));
+  ID *id = static_cast<ID *>(read_struct(fd, &bh, blockname, id_type_index, &alloc_len));
   if (!id) {
     return id;
   }
 
   /* Verify the allocation size is large enough for the ID type. */
   int64_t min_size = sizeof(ID);
-  if (alloc_len >= min_size && bh->code != ID_LINK_PLACEHOLDER) {
+  if (alloc_len >= min_size && bh.code != ID_LINK_PLACEHOLDER) {
     if (const IDTypeInfo *id_type = BKE_idtype_get_info_from_idcode(id->id_type())) {
       min_size = id_type->struct_size;
     }
@@ -2048,14 +2051,14 @@ static ID *read_id_struct(FileData *fd, BHead *bh, const char *blockname, const 
 
 /* Like read_struct, but gets a pointer without allocating. Only works for
  * undo since DNA must match. */
-static const void *peek_struct_undo(FileData *fd, BHead *bhead)
+static const void *peek_struct_undo(FileData &fd, const BHead *bhead)
 {
-  BLI_assert(fd->flags & FD_FLAGS_IS_MEMFILE);
+  BLI_assert(fd.flags & FD_FLAGS_IS_MEMFILE);
   UNUSED_VARS_NDEBUG(fd);
   return (bhead->len) ? static_cast<const void *>(bhead + 1) : nullptr;
 }
 
-static void link_glob_list(FileData *fd, ListBase *lb) /* for glob data */
+static void link_glob_list(FileData *fd, ListBase &lb) /* for glob data */
 {
   Link *ln, *prev;
   void *poin;
@@ -2063,13 +2066,13 @@ static void link_glob_list(FileData *fd, ListBase *lb) /* for glob data */
   if (BLI_listbase_is_empty(lb)) {
     return;
   }
-  poin = newdataadr(fd, lb->first_);
-  if (lb->first_) {
-    oldnewmap_insert(fd->globmap, lb->first_, poin, 0);
+  poin = newdataadr(fd, lb.first_);
+  if (lb.first_) {
+    oldnewmap_insert(fd->globmap, lb.first_, poin, 0);
   }
-  lb->first_ = poin;
+  lb.first_ = poin;
 
-  ln = static_cast<Link *>(lb->first_);
+  ln = static_cast<Link *>(lb.first_);
   prev = nullptr;
   while (ln) {
     poin = newdataadr(fd, ln->next);
@@ -2081,7 +2084,7 @@ static void link_glob_list(FileData *fd, ListBase *lb) /* for glob data */
     prev = ln;
     ln = ln->next;
   }
-  lb->last_ = prev;
+  lb.last_ = prev;
 }
 
 /** \} */
@@ -2090,13 +2093,13 @@ static void link_glob_list(FileData *fd, ListBase *lb) /* for glob data */
 /** \name Read ID
  * \{ */
 
-static void after_liblink_id_process(BlendLibReader *reader, ID *id);
+static void after_liblink_id_process(BlendLibReader &reader, ID &id);
 
-static void after_liblink_id_embedded_id_process(BlendLibReader *reader, ID *id)
+static void after_liblink_id_embedded_id_process(BlendLibReader &reader, ID &id)
 {
   /* Handle 'private IDs'. */
-  BKE_idtype_id_foreach_embedded_id(id, [&](ID &embedded_id) {
-    after_liblink_id_process(reader, &embedded_id);
+  BKE_idtype_id_foreach_embedded_id(&id, [&](ID &embedded_id) {
+    after_liblink_id_process(reader, embedded_id);
 
     const IDTypeInfo *type_info = BKE_idtype_get_info_from_id(&embedded_id);
     ID **owner_id_p = type_info->owner_pointer_get(&embedded_id, false);
@@ -2104,41 +2107,41 @@ static void after_liblink_id_embedded_id_process(BlendLibReader *reader, ID *id)
       CLOG_WARN(&LOG,
                 "NULL owner_id pointer for embedded %s of %s, should never happen",
                 type_info->name,
-                id->name);
+                id.name);
     }
-    else if (*owner_id_p != id) {
+    else if (*owner_id_p != &id) {
       CLOG_WARN(&LOG,
                 "Inconsistent owner_id pointer for embedded %s of %s, should never happen",
                 type_info->name,
-                id->name);
+                id.name);
     }
-    *owner_id_p = id;
+    *owner_id_p = &id;
   });
 }
 
-static void after_liblink_id_process(BlendLibReader *reader, ID *id)
+static void after_liblink_id_process(BlendLibReader &reader, ID &id)
 {
   /* NOTE: WM IDProperties are never written to file, hence they should always be nullptr here. */
-  BLI_assert((id->id_type() != ID_WM) || id->properties == nullptr);
+  BLI_assert((id.id_type() != ID_WM) || id.properties == nullptr);
 
   after_liblink_id_embedded_id_process(reader, id);
 
-  const IDTypeInfo *id_type = BKE_idtype_get_info_from_id(id);
-  if (id_type->blend_read_after_liblink != nullptr) {
-    id_type->blend_read_after_liblink(reader, id);
+  const IDTypeInfo &id_type = *BKE_idtype_get_info_from_id(&id);
+  if (id_type.blend_read_after_liblink != nullptr) {
+    id_type.blend_read_after_liblink(&reader, &id);
   }
 }
 
 static void direct_link_id_override_property(BlendDataReader *reader,
-                                             IDOverrideLibraryProperty *op)
+                                             IDOverrideLibraryProperty &op)
 {
-  BLO_read_string(reader, &op->rna_path);
+  BLO_read_string(reader, &op.rna_path);
 
-  op->tag = {}; /* Runtime only. */
+  op.tag = {}; /* Runtime only. */
 
-  BLO_read_struct_list(reader, IDOverrideLibraryPropertyOperation, &op->operations);
+  BLO_read_struct_list(reader, IDOverrideLibraryPropertyOperation, op.operations);
 
-  for (IDOverrideLibraryPropertyOperation &opop : op->operations) {
+  for (IDOverrideLibraryPropertyOperation &opop : op.operations) {
     BLO_read_string(reader, &opop.subitem_reference_name);
     BLO_read_string(reader, &opop.subitem_local_name);
     BLO_read_string(reader, &opop.label);
@@ -2148,7 +2151,7 @@ static void direct_link_id_override_property(BlendDataReader *reader,
   }
 }
 
-static void direct_link_id_common(BlendDataReader *reader,
+static void direct_link_id_common(BlendDataReader &reader,
                                   Library *current_library,
                                   ID *id,
                                   ID *id_old,
@@ -2158,10 +2161,10 @@ static void direct_link_id_common(BlendDataReader *reader,
 /**
  * Set the owner of an embedded ID after reading its data, and ensure it is flagged as embedded.
  */
-static void direct_link_id_embedded_id_owner(BlendDataReader *reader,
+static void direct_link_id_embedded_id_owner(const BlendDataReader &reader,
                                              const IDTypeInfo &type_info,
-                                             ID *owner_id,
-                                             ID *embedded_id)
+                                             ID &owner_id,
+                                             ID &embedded_id)
 {
   /* Special case for the owner pointer, do not rely on regular `lib_link` process here. Avoids
    * needs for do_versioning, and ensures coherence of data in any case.
@@ -2169,10 +2172,10 @@ static void direct_link_id_embedded_id_owner(BlendDataReader *reader,
    * NOTE: Old versions are very often 'broken' here, just fix it silently in these cases.
    */
   if (BLO_read_fileversion_get(reader) > 300) {
-    BLI_assert((embedded_id->flag & ID_FLAG_EMBEDDED_DATA) != 0);
+    BLI_assert((embedded_id.flag & ID_FLAG_EMBEDDED_DATA) != 0);
   }
-  BLI_assert(owner_id->lib == embedded_id->lib);
-  if ((embedded_id->flag & ID_FLAG_EMBEDDED_DATA) == 0) {
+  BLI_assert(owner_id.lib == embedded_id.lib);
+  if ((embedded_id.flag & ID_FLAG_EMBEDDED_DATA) == 0) {
     /* This is unfortunate, but currently a lot of existing files (including startup ones) have
      * missing `ID_FLAG_EMBEDDED_DATA` flag.
      *
@@ -2184,18 +2187,18 @@ static void direct_link_id_embedded_id_owner(BlendDataReader *reader,
                 "Fixing embedded %s '%s' owned by '%s' missing EMBEDDED tag, please consider "
                 "re-saving your (startup) file",
                 type_info.name,
-                embedded_id->name,
-                owner_id->name);
+                embedded_id.name,
+                owner_id.name);
     }
-    embedded_id->flag |= ID_FLAG_EMBEDDED_DATA;
+    embedded_id.flag |= ID_FLAG_EMBEDDED_DATA;
   }
 
-  *type_info.owner_pointer_get(embedded_id, false) = owner_id;
+  *type_info.owner_pointer_get(&embedded_id, false) = &owner_id;
 }
 
-static void direct_link_id_embedded_id(BlendDataReader *reader,
+static void direct_link_id_embedded_id(BlendDataReader &reader,
                                        Library *current_library,
-                                       ID *id,
+                                       ID &id,
                                        ID *id_old)
 {
   /* Embedded IDs of the old ID, in the same order. */
@@ -2211,7 +2214,7 @@ static void direct_link_id_embedded_id(BlendDataReader *reader,
   /* Handle 'private IDs'. */
   int index = 0;
   BKE_idtype_id_foreach_embedded_id_p(
-      id, [&](ID **embedded_id_p, const ID_Type id_type, StringRefNull /*rna_identifier*/) {
+      &id, [&](ID **embedded_id_p, const ID_Type id_type, StringRefNull /*rna_identifier*/) {
         ID *embedded_id_old = embedded_ids_old.is_empty() ? nullptr : embedded_ids_old[index];
         index++;
         if (*embedded_id_p == nullptr) {
@@ -2223,11 +2226,11 @@ static void direct_link_id_embedded_id(BlendDataReader *reader,
             blo_read_struct_impl(reader, *embedded_id_p, type_info->struct_size));
         ID *embedded_id = *embedded_id_p;
         if (embedded_id == nullptr || !BKE_idtype_idcode_is_valid(embedded_id->id_type())) {
-          BLO_reportf_wrap(reader->fd->reports,
+          BLO_reportf_wrap(*reader.fd->reports,
                            RPT_ERROR,
                            RPT_("Data-block '%s' had an invalid embedded %s, which has not been "
                                 "read"),
-                           BKE_id_name(*id),
+                           BKE_id_name(id),
                            type_info->name);
           MEM_delete_void(static_cast<void *>(*embedded_id_p));
           *embedded_id_p = nullptr;
@@ -2236,16 +2239,16 @@ static void direct_link_id_embedded_id(BlendDataReader *reader,
 
         direct_link_id_common(
             reader, current_library, embedded_id, embedded_id_old, {}, ID_Readfile_Data::Tags{});
-        type_info->blend_read_data(reader, embedded_id);
-        direct_link_id_embedded_id_owner(reader, *type_info, id, embedded_id);
+        type_info->blend_read_data(&reader, embedded_id);
+        direct_link_id_embedded_id_owner(reader, *type_info, id, *embedded_id);
       });
 }
 
-static int direct_link_id_restore_recalc_exceptions(const ID *id_current)
+static int direct_link_id_restore_recalc_exceptions(const ID &id_current)
 {
   /* Exception for armature objects, where the pose has direct points to the
    * armature data-block. */
-  if (id_current->id_type() == ID_OB && (id_cast<Object *>(const_cast<ID *>(id_current)))->pose) {
+  if (id_current.id_type() == ID_OB && (id_cast<Object *>(const_cast<ID *>(&id_current)))->pose) {
     return ID_RECALC_GEOMETRY;
   }
 
@@ -2253,14 +2256,14 @@ static int direct_link_id_restore_recalc_exceptions(const ID *id_current)
 }
 
 static int direct_link_id_restore_recalc(const FileData *fd,
-                                         const ID *id_target,
+                                         const ID &id_target,
                                          const ID *id_current,
                                          const bool is_identical)
 {
   /* These are the evaluations that had not been performed yet at the time the
    * target undo state was written. These need to be done again, since they may
    * flush back changes to the original datablock. */
-  int recalc = id_target->recalc;
+  int recalc = id_target.recalc;
 
   if (id_current == nullptr) {
     /* ID does not currently exist in the database, so also will not exist in
@@ -2276,7 +2279,7 @@ static int direct_link_id_restore_recalc(const FileData *fd,
     }
 
     /* Special exceptions. */
-    recalc |= direct_link_id_restore_recalc_exceptions(id_current);
+    recalc |= direct_link_id_restore_recalc_exceptions(*id_current);
 
     /* Evaluations for the current state that have not been performed yet
      * by the time we are performing this undo step. */
@@ -2291,7 +2294,7 @@ static int direct_link_id_restore_recalc(const FileData *fd,
     else {
       BLI_assert(fd->undo_direction == STEP_REDO);
       /* Redo: tags from current to the target state. */
-      recalc |= id_target->recalc_up_to_undo_push;
+      recalc |= id_target.recalc_up_to_undo_push;
     }
   }
 
@@ -2341,7 +2344,7 @@ void BLO_readfile_id_runtime_data_free_all(Main &bmain)
   FOREACH_MAIN_ID_END;
 }
 
-static void direct_link_id_common(BlendDataReader *reader,
+static void direct_link_id_common(BlendDataReader &reader,
                                   Library *current_library,
                                   ID *id,
                                   ID *id_old,
@@ -2407,7 +2410,7 @@ static void direct_link_id_common(BlendDataReader *reader,
   id->runtime->readfile_data->tags = id_read_tags;
 
   if ((id_tag & ID_TAG_TEMP_MAIN) == 0) {
-    BKE_lib_libblock_session_uid_ensure(id);
+    BKE_lib_libblock_session_uid_ensure(*id);
   }
 
   if (ID_IS_LINKED(id)) {
@@ -2427,22 +2430,22 @@ static void direct_link_id_common(BlendDataReader *reader,
 
   BLO_read_struct(reader, AssetMetaData, &id->asset_data);
   if (id->asset_data) {
-    BKE_asset_metadata_read(reader, id->asset_data);
+    BKE_asset_metadata_read(reader, *id->asset_data);
     /* Restore runtime asset type info. */
-    const IDTypeInfo *id_type = BKE_idtype_get_info_from_id(id);
-    id->asset_data->local_type_info = id_type->asset_type_info;
+    const IDTypeInfo &id_type = *BKE_idtype_get_info_from_id(id);
+    id->asset_data->local_type_info = id_type.asset_type_info;
   }
 
   /* Link direct data of ID properties. */
   if (id->properties) {
     BLO_read_struct(reader, IDProperty, &id->properties);
     /* this case means the data was written incorrectly, it should not happen */
-    IDP_BlendDataRead(reader, &id->properties);
+    IDP_BlendDataRead(&reader, &id->properties);
   }
 
   if (id->system_properties) {
     BLO_read_struct(reader, IDProperty, &id->system_properties);
-    IDP_BlendDataRead(reader, &id->system_properties);
+    IDP_BlendDataRead(&reader, &id->system_properties);
   }
 
   id->flag &= ~ID_FLAG_INDIRECT_WEAK_LINK;
@@ -2459,8 +2462,8 @@ static void direct_link_id_common(BlendDataReader *reader,
     id->recalc = 0;
     id->recalc_after_undo_push = 0;
   }
-  else if ((reader->fd->skip_flags & BLO_READ_SKIP_UNDO_OLD_MAIN) == 0) {
-    id->recalc = direct_link_id_restore_recalc(reader->fd, id, id_old, false);
+  else if ((reader.fd->skip_flags & BLO_READ_SKIP_UNDO_OLD_MAIN) == 0) {
+    id->recalc = direct_link_id_restore_recalc(reader.fd, *id, id_old, false);
     id->recalc_after_undo_push = 0;
   }
 
@@ -2469,16 +2472,16 @@ static void direct_link_id_common(BlendDataReader *reader,
     BLO_read_struct(reader, IDOverrideLibrary, &id->override_library);
     /* Work around file corruption on writing, see #86853. */
     if (id->override_library != nullptr) {
-      BLO_read_struct_list(reader, IDOverrideLibraryProperty, &id->override_library->properties);
+      BLO_read_struct_list(&reader, IDOverrideLibraryProperty, id->override_library->properties);
       for (IDOverrideLibraryProperty &op : id->override_library->properties) {
-        direct_link_id_override_property(reader, &op);
+        direct_link_id_override_property(&reader, op);
       }
       id->override_library->runtime = nullptr;
     }
   }
 
   /* Handle 'private IDs'. */
-  direct_link_id_embedded_id(reader, current_library, id, id_old);
+  direct_link_id_embedded_id(reader, current_library, *id, id_old);
 }
 
 /** \} */
@@ -2493,11 +2496,11 @@ static void direct_link_id_common(BlendDataReader *reader,
 /** \name Read ID: Shape Keys
  * \{ */
 
-void blo_do_versions_key_uidgen(Key *key)
+void blo_do_versions_key_uidgen(Key &key)
 {
-  key->uidgen = 1;
-  for (KeyBlock &block : key->block) {
-    block.uid = key->uidgen++;
+  key.uidgen = 1;
+  for (KeyBlock &block : key.block) {
+    block.uid = key.uidgen++;
   }
 }
 
@@ -2511,22 +2514,22 @@ void blo_do_versions_key_uidgen(Key *key)
 /**
  * A version of #BKE_scene_validate_setscene with special checks for linked libraries.
  */
-static bool scene_validate_setscene__liblink(Scene *sce, const int totscene)
+static bool scene_validate_setscene__liblink(Scene &sce, const int totscene)
 {
-  Scene *sce_iter;
+  const Scene *sce_iter;
   int a;
 
-  if (sce->set == nullptr) {
+  if (sce.set == nullptr) {
     return true;
   }
 
-  for (a = 0, sce_iter = sce; sce_iter->set; sce_iter = sce_iter->set, a++) {
+  for (a = 0, sce_iter = &sce; sce_iter->set; sce_iter = sce_iter->set, a++) {
     /* This runs per library (before each libraries #Main has been joined),
      * so we can't step into other libraries since `totscene` is only for this library.
      *
      * Also, other libraries may not have been linked yet, while we could check for
      * #ID_Readfile_Data::Tags.needs_linking the library pointer check is sufficient. */
-    if (sce->id.lib != sce_iter->id.lib) {
+    if (sce.id.lib != sce_iter->id.lib) {
       return true;
     }
     if (sce_iter->flag & SCE_READFILE_LIBLINK_NEED_SETSCENE_CHECK) {
@@ -2534,7 +2537,7 @@ static bool scene_validate_setscene__liblink(Scene *sce, const int totscene)
     }
 
     if (a > totscene) {
-      sce->set = nullptr;
+      sce.set = nullptr;
       return false;
     }
   }
@@ -2543,20 +2546,20 @@ static bool scene_validate_setscene__liblink(Scene *sce, const int totscene)
 }
 #endif
 
-static void lib_link_scenes_check_set(Main *bmain)
+static void lib_link_scenes_check_set(Main &bmain)
 {
 #ifdef USE_SETSCENE_CHECK
-  const int totscene = bmain->scenes.count();
-  for (Scene &sce : bmain->scenes) {
+  const int totscene = bmain.scenes.count();
+  for (Scene &sce : bmain.scenes) {
     if (sce.flag & SCE_READFILE_LIBLINK_NEED_SETSCENE_CHECK) {
       sce.flag &= ~SCE_READFILE_LIBLINK_NEED_SETSCENE_CHECK;
-      if (!scene_validate_setscene__liblink(&sce, totscene)) {
+      if (!scene_validate_setscene__liblink(sce, totscene)) {
         CLOG_WARN(&LOG, "Found cyclic background scene when linking %s", sce.id.name + 2);
       }
     }
   }
 #else
-  UNUSED_VARS(bmain, totscene);
+  UNUSED_VARS(&bmain, totscene);
 #endif
 }
 
@@ -2568,20 +2571,20 @@ static void lib_link_scenes_check_set(Main *bmain)
 /** \name Read ID: Library
  * \{ */
 
-static void library_filedata_release(Library *lib)
+static void library_filedata_release(Library &lib)
 {
-  if (lib->runtime->filedata) {
+  if (lib.runtime->filedata) {
     /* External libraries have no version info. */
-    BLI_assert(lib->runtime->versionfile != 0 || (lib->flag & LIBRARY_FLAG_IS_EXTERNAL));
-    BLI_assert_msg(!lib->runtime->is_filedata_owner || (lib->flag & LIBRARY_FLAG_IS_ARCHIVE) == 0,
+    BLI_assert(lib.runtime->versionfile != 0 || (lib.flag & LIBRARY_FLAG_IS_EXTERNAL));
+    BLI_assert_msg(!lib.runtime->is_filedata_owner || (lib.flag & LIBRARY_FLAG_IS_ARCHIVE) == 0,
                    "Packed Archive libraries should never own their filedata");
-    if (lib->runtime->is_filedata_owner) {
-      blo_filedata_free(lib->runtime->filedata);
+    if (lib.runtime->is_filedata_owner) {
+      blo_filedata_free(lib.runtime->filedata);
     }
 
-    lib->runtime->filedata = nullptr;
+    lib.runtime->filedata = nullptr;
   }
-  lib->runtime->is_filedata_owner = false;
+  lib.runtime->is_filedata_owner = false;
 }
 
 /* Add a Main (and optionally create a matching Library ID), for the given filepath.
@@ -2592,7 +2595,7 @@ static void library_filedata_release(Library *lib)
  *     `BHead::old` value to the newly created Library.
  * - `reference_lib` is the 'archive parent' of an archive (packed) library, can be null and will
  * be ignored otherwise. */
-static Main *blo_add_main_for_library(FileData *fd,
+static Main &blo_add_main_for_library(FileData &fd,
                                       const BHead *bheadlib,
                                       Library *lib,
                                       Library *reference_lib,
@@ -2601,14 +2604,14 @@ static Main *blo_add_main_for_library(FileData *fd,
                                       const bool is_packed_library,
                                       const bool is_external_lib)
 {
-  Main *bmain = BKE_main_new();
-  fd->bmain->split_mains->add_new(bmain);
-  bmain->split_mains = fd->bmain->split_mains;
+  Main *bmain = &BKE_main_new();
+  fd.bmain->split_mains->add_new(bmain);
+  bmain->split_mains = fd.bmain->split_mains;
 
   if (!lib) {
     /* Add library data-block itself to 'main' Main, since libraries are **never** linked data.
      * Fixes bug where you could end with all ID_LI data-blocks having the same name... */
-    lib = BKE_id_new<Library>(fd->bmain,
+    lib = BKE_id_new<Library>(fd.bmain,
                               reference_lib ? BKE_id_name(reference_lib->id) :
                                               BLI_path_basename(lib_filepath));
     /* When a lib ID is created based on data from a BHead, ensure that this library BHead's old
@@ -2647,7 +2650,7 @@ static Main *blo_add_main_for_library(FileData *fd,
 
       /* The filedata of a packed archive library should always be the one of the blendfile which
        * defines the library ID and packs its linked IDs. */
-      lib->runtime->filedata = fd;
+      lib->runtime->filedata = &fd;
       lib->runtime->is_filedata_owner = false;
 
       reference_lib->runtime->archived_libraries.append(lib);
@@ -2667,7 +2670,7 @@ static Main *blo_add_main_for_library(FileData *fd,
       reference_lib->runtime->archived_libraries.append(lib);
 
       BLI_assert(lib->runtime->filedata == nullptr);
-      lib->runtime->filedata = fd;
+      lib->runtime->filedata = &fd;
       lib->runtime->is_filedata_owner = false;
     }
     else {
@@ -2677,20 +2680,20 @@ static Main *blo_add_main_for_library(FileData *fd,
   }
 
   bmain->curlib = lib;
-  return bmain;
+  return *bmain;
 }
 
-static bool library_filepath_is_valid(const Library *lib)
+static bool library_filepath_is_valid(const Library &lib)
 {
   /* Corrupt file might not be null terminated. */
-  return std::memchr(lib->filepath, '\0', sizeof(lib->filepath)) != nullptr;
+  return std::memchr(lib.filepath, '\0', sizeof(lib.filepath)) != nullptr;
 }
 
-static void direct_link_library(FileData *fd, Library *lib, Main *main)
+static void direct_link_library(FileData *fd, Library &lib, Main &main)
 {
   if (!library_filepath_is_valid(lib)) [[unlikely]] {
-    blo_readfile_invalidate(fd, main, "Corrupt .blend file, invalid library file path");
-    lib->filepath[0] = '\0';
+    blo_readfile_invalidate(fd, &main, "Corrupt .blend file, invalid library file path");
+    lib.filepath[0] = '\0';
     /* Continue processing to avoid invalid pointers in this datablock that
      * would be read by later code. */
   }
@@ -2701,33 +2704,33 @@ static void direct_link_library(FileData *fd, Library *lib, Main *main)
    * be empty, or have been stored in a different 'relative path context'), the comparison below
    * will always fail, leading to creating duplicates IDs of a same library. */
   /* TODO: May be worth checking whether comparison below could use `lib->filepath` instead? */
-  STRNCPY(lib->runtime->filepath_abs, lib->filepath);
-  BLI_path_abs(lib->runtime->filepath_abs, fd->relabase);
-  BLI_path_normalize(lib->runtime->filepath_abs);
+  STRNCPY(lib.runtime->filepath_abs, lib.filepath);
+  BLI_path_abs(lib.runtime->filepath_abs, fd->relabase);
+  BLI_path_normalize(lib.runtime->filepath_abs);
 
   /* check if the library was already read */
   for (Main *newmain : *fd->bmain->split_mains) {
     if (!newmain->curlib) {
       continue;
     }
-    if (newmain->curlib->flag & LIBRARY_FLAG_IS_ARCHIVE || lib->flag & LIBRARY_FLAG_IS_ARCHIVE) {
+    if (newmain->curlib->flag & LIBRARY_FLAG_IS_ARCHIVE || lib.flag & LIBRARY_FLAG_IS_ARCHIVE) {
       /* Archive library should never be used to link new data, and there can be many such
        * archive libraries for a same 'real' blendfile one. */
       continue;
     }
-    if (BLI_path_cmp(newmain->curlib->runtime->filepath_abs, lib->runtime->filepath_abs) == 0) {
-      BLO_reportf_wrap(fd->reports,
+    if (BLI_path_cmp(newmain->curlib->runtime->filepath_abs, lib.runtime->filepath_abs) == 0) {
+      BLO_reportf_wrap(*fd->reports,
                        RPT_WARNING,
                        RPT_("Library '%s', '%s' had multiple instances, save and reload!"),
-                       lib->filepath,
-                       lib->runtime->filepath_abs);
+                       lib.filepath,
+                       lib.runtime->filepath_abs);
 
-      change_ID_pointer_to_real_ID_pointer(fd, lib, newmain->curlib);
+      change_ID_pointer_to_real_ID_pointer(*fd, &lib, newmain->curlib);
       // change_link_placeholder_to_real_ID_pointer_fd(fd, lib, newmain->curlib);
 
-      BLI_remlink(&main->libraries, lib);
-      BKE_libblock_owner_bmain_set(lib->id, nullptr);
-      MEM_delete(lib);
+      BLI_remlink(&main.libraries, &lib);
+      BKE_libblock_owner_bmain_set(lib.id, nullptr);
+      MEM_delete(&lib);
 
       /* Now, since Blender always expect **last** Main pointer from fd->bmain->split_mains
        * to be the active library Main pointer, where to add all non-library data-blocks found in
@@ -2749,37 +2752,37 @@ static void direct_link_library(FileData *fd, Library *lib, Main *main)
    *
    * This code detects such issues, reports them, and fixes them as best as possible by
    * re-generating an empty real parent library. */
-  if (lib->flag & LIBRARY_FLAG_IS_ARCHIVE) {
-    if (lib->archive_parent_library == nullptr) [[unlikely]] {
+  if (lib.flag & LIBRARY_FLAG_IS_ARCHIVE) {
+    if (lib.archive_parent_library == nullptr) [[unlikely]] {
       blo_readfile_invalidate(
-          fd, main, "Corrupt .blend file, archive library without parent library");
+          fd, &main, "Corrupt .blend file, archive library without parent library");
       /* Continue processing to avoid invalid pointers in this datablock that
        * would be read by later code. */
     }
 
     Library *parent_lib = static_cast<Library *>(
-        newlibadr(fd, &lib->id, false, lib->archive_parent_library));
+        newlibadr(*fd, &lib.id, false, lib.archive_parent_library));
 
     if (!parent_lib) {
-      BLO_reportf_wrap(fd->reports,
+      BLO_reportf_wrap(*fd->reports,
                        RPT_ERROR,
                        RPT_("Library '%s' ('%s') is an archive storage for packed data, but has "
                             "no real library parent."),
-                       lib->filepath,
-                       lib->runtime->filepath_abs);
+                       lib.filepath,
+                       lib.runtime->filepath_abs);
 
-      Main *parent_lib_bmain = blo_add_main_for_library(fd,
+      Main &parent_lib_bmain = blo_add_main_for_library(*fd,
                                                         nullptr,
                                                         nullptr,
                                                         nullptr,
-                                                        lib->filepath,
-                                                        lib->runtime->filepath_abs,
+                                                        lib.filepath,
+                                                        lib.runtime->filepath_abs,
                                                         false,
-                                                        (lib->flag & LIBRARY_FLAG_IS_EXTERNAL) !=
+                                                        (lib.flag & LIBRARY_FLAG_IS_EXTERNAL) !=
                                                             0);
-      parent_lib = parent_lib_bmain->curlib;
+      parent_lib = parent_lib_bmain.curlib;
       BLI_assert(parent_lib);
-      oldnewmap_lib_insert(fd, lib->archive_parent_library, &parent_lib->id, ID_LI);
+      oldnewmap_lib_insert(*fd, lib.archive_parent_library, &parent_lib->id, ID_LI);
     }
   }
 
@@ -2787,33 +2790,33 @@ static void direct_link_library(FileData *fd, Library *lib, Main *main)
   //  printf("direct_link_library: filepath_abs %s\n", lib->runtime->filepath_abs);
 
   BlendDataReader reader = {fd};
-  BKE_packedfile_blend_read(&reader, &lib->packedfile, lib->filepath);
+  BKE_packedfile_blend_read(reader, &lib.packedfile, lib.filepath);
 
   /* TODO: Replace most of this code by a call to #blo_add_main_for_library(). */
   /* new main */
-  Main *newmain = BKE_main_new();
+  Main *newmain = &BKE_main_new();
   fd->bmain->split_mains->add_new(newmain);
   newmain->split_mains = fd->bmain->split_mains;
-  newmain->curlib = lib;
+  newmain->curlib = &lib;
 
-  if (lib->flag & LIBRARY_FLAG_IS_ARCHIVE) {
+  if (lib.flag & LIBRARY_FLAG_IS_ARCHIVE) {
     /* Archive libraries contains only embedded linked IDs, which by definition have the same
      * fileversion as the blendfile that contains them. */
-    lib->runtime->versionfile = newmain->versionfile = fd->bmain->versionfile;
-    lib->runtime->subversionfile = newmain->subversionfile = fd->bmain->subversionfile;
+    lib.runtime->versionfile = newmain->versionfile = fd->bmain->versionfile;
+    lib.runtime->subversionfile = newmain->subversionfile = fd->bmain->subversionfile;
 
     /* The filedata of a packed archive library should always be the one of the blendfile which
      * defines the library ID and packs its linked IDs. */
-    lib->runtime->filedata = fd;
-    lib->runtime->is_filedata_owner = false;
+    lib.runtime->filedata = fd;
+    lib.runtime->is_filedata_owner = false;
   }
 
-  lib->runtime->parent = nullptr;
+  lib.runtime->parent = nullptr;
 
-  id_us_ensure_real(&lib->id);
+  id_us_ensure_real(&lib.id);
 
   /* Should always be null, Library IDs in Blender are always local. */
-  lib->id.lib = nullptr;
+  lib.id.lib = nullptr;
 }
 
 /* Always call this once you have loaded new library data to set the relative paths correctly
@@ -2852,17 +2855,17 @@ static void fix_relpaths_library(const char *basepath, Main *main)
 /** \name Read Library Data Block
  * \{ */
 
-static ID *create_placeholder(Main *mainvar,
+static ID &create_placeholder(Main &mainvar,
                               const short idcode,
                               const char *idname,
                               const int tag,
                               const bool was_liboverride)
 {
-  ListBaseT<ID> *lb = which_libbase(mainvar, idcode);
+  ListBaseT<ID> &lb = *which_libbase(&mainvar, idcode);
   ID *ph_id = BKE_libblock_alloc_notest(idcode);
   /* Important to immediately set the library, as API like `BKE_libblock_init_empty` might rely on
    * it e.g. to allocate an embedded ID in the correct library too. */
-  ph_id->lib = mainvar->curlib;
+  ph_id->lib = mainvar.curlib;
   BKE_libblock_runtime_ensure(*ph_id);
 
   *(reinterpret_cast<short *>(ph_id->name)) = idcode;
@@ -2880,35 +2883,35 @@ static ID *create_placeholder(Main *mainvar,
     ph_id->tag |= ID_TAG_LIBOVERRIDE_NEED_RESYNC;
   }
 
-  BLI_addtail(lb, ph_id);
-  BKE_libblock_owner_bmain_set(*ph_id, mainvar);
+  BLI_addtail(&lb, ph_id);
+  BKE_libblock_owner_bmain_set(*ph_id, &mainvar);
   id_sort_by_name(lb, ph_id, nullptr);
 
-  if (mainvar->id_map != nullptr) {
-    BKE_main_idmap_insert_id(mainvar->id_map, ph_id);
+  if (mainvar.id_map != nullptr) {
+    BKE_main_idmap_insert_id(mainvar.id_map, ph_id);
   }
 
   if ((tag & ID_TAG_TEMP_MAIN) == 0) {
-    BKE_lib_libblock_session_uid_ensure(ph_id);
+    BKE_lib_libblock_session_uid_ensure(*ph_id);
   }
 
-  return ph_id;
+  return *ph_id;
 }
 
-static void placeholders_ensure_valid(Main *bmain)
+static void placeholders_ensure_valid(Main &bmain)
 {
   /* Placeholder ObData IDs won't have any material, we have to update their objects for that,
    * otherwise the inconsistency between both will lead to crashes (especially in Eevee?). */
-  for (Object &ob : bmain->objects) {
+  for (Object &ob : bmain.objects) {
     ID *obdata = ob.data;
     if (obdata != nullptr && obdata->tag & ID_TAG_MISSING) {
-      BKE_object_materials_sync_length(bmain, &ob, obdata);
+      BKE_object_materials_sync_length(&bmain, ob, obdata);
     }
   }
 }
 
 static bool direct_link_id(FileData *fd,
-                           Main *main,
+                           Main &main,
                            const eID_Tag id_tag,
                            const ID_Readfile_Data::Tags id_read_tags,
                            ID *id,
@@ -2925,8 +2928,8 @@ static bool direct_link_id(FileData *fd,
   id->flag &= ~ID_FLAG_EMBEDDED_DATA;
 
   /* Read part of datablock that is common between real and embedded datablocks. */
-  direct_link_id_common(&reader, main->curlib, id, id_old, id_tag, id_read_tags);
-  BKE_libblock_owner_bmain_set(*id, main);
+  direct_link_id_common(reader, main.curlib, id, id_old, id_tag, id_read_tags);
+  BKE_libblock_owner_bmain_set(*id, &main);
 
   if (BLO_readfile_id_runtime_tags(*id).is_link_placeholder) {
     /* For placeholder we only need to set the tag, no further data to read. */
@@ -2934,9 +2937,9 @@ static bool direct_link_id(FileData *fd,
     return true;
   }
 
-  const IDTypeInfo *id_type = BKE_idtype_get_info_from_id(id);
-  if (id_type->blend_read_data != nullptr) {
-    id_type->blend_read_data(&reader, id);
+  const IDTypeInfo &id_type = *BKE_idtype_get_info_from_id(id);
+  if (id_type.blend_read_data != nullptr) {
+    id_type.blend_read_data(&reader, id);
   }
 
   /* XXX Very weakly handled currently, see comment in read_libblock() before trying to
@@ -2945,10 +2948,10 @@ static bool direct_link_id(FileData *fd,
 
   switch (id->id_type()) {
     case ID_SCR:
-      success = BKE_screen_blend_read_data(&reader, id_cast<bScreen *>(id));
+      success = BKE_screen_blend_read_data(reader, id_cast<bScreen *>(id));
       break;
     case ID_LI:
-      direct_link_library(fd, id_cast<Library *>(id), main);
+      direct_link_library(fd, *id_cast<Library *>(id), main);
       break;
     default:
       /* Do nothing. Handled by IDTypeInfo callback. */
@@ -2956,7 +2959,7 @@ static bool direct_link_id(FileData *fd,
   }
 
   /* try to restore (when undoing) or clear ID's cache pointers. */
-  if (id_type->foreach_cache != nullptr) {
+  if (id_type.foreach_cache != nullptr) {
     BKE_idtype_id_foreach_cache(
         id, blo_cache_storage_entry_restore_in_new, reader.fd->cache_storage);
   }
@@ -2965,18 +2968,18 @@ static bool direct_link_id(FileData *fd,
 }
 
 /* Read all data associated with a datablock into datamap. */
-static BHead *read_data_into_datamap(FileData *fd,
+static BHead *read_data_into_datamap(FileData &fd,
                                      BHead *bhead,
                                      const char *allocname,
                                      const int id_type_index)
 {
-  bhead = blo_bhead_next(fd, bhead);
+  bhead = blo_bhead_next(&fd, bhead);
 
   while (bhead && bhead->code == BLO_CODE_DATA) {
     int64_t alloc_len = 0;
-    void *data = read_struct(fd, bhead, allocname, id_type_index, &alloc_len);
+    void *data = read_struct(&fd, bhead, allocname, id_type_index, &alloc_len);
     if (data) {
-      const bool is_new = oldnewmap_insert(fd->datamap, bhead->old, data, 0, alloc_len);
+      const bool is_new = oldnewmap_insert(fd.datamap, bhead->old, data, 0, alloc_len);
       if (!is_new) {
         CLOG_ERROR(&LOG,
                    "Blendfile corruption: Invalid, or multiple `bhead` with same old address "
@@ -2985,7 +2988,7 @@ static BHead *read_data_into_datamap(FileData *fd,
       }
     }
 
-    bhead = blo_bhead_next(fd, bhead);
+    bhead = blo_bhead_next(&fd, bhead);
   }
 
   return bhead;
@@ -3015,26 +3018,25 @@ static bool read_libblock_is_identical(FileData *fd, BHead *bhead)
 
 /* Mark all 'no-undo' IDs in the old Main, these (and their dependencies for linked ones) need to
  * be unconditionally moved into the new Main. */
-static void read_undo_tag_all_noundo_ids(FileData *fd)
+static void read_undo_tag_all_noundo_ids(FileData &fd)
 {
-  Main *old_bmain = fd->old_bmain;
-  BLI_assert(old_bmain != nullptr);
-  BLI_assert(old_bmain->curlib == nullptr);
-  BLI_assert(old_bmain->split_mains);
+  Main &old_bmain = *fd.old_bmain;
+  BLI_assert(old_bmain.curlib == nullptr);
+  BLI_assert(old_bmain.split_mains);
 
   /* First find all 'no undo' IDs themselves. */
   std::deque<ID *> no_undo_ids;
-  for (Main *old_bmain_iter : *old_bmain->split_mains) {
+  for (Main *old_bmain_iter : *old_bmain.split_mains) {
     MainListsArray lbarray = BKE_main_lists_get(*old_bmain_iter);
     int i = lbarray.size();
     while (i--) {
-      if (BLI_listbase_is_empty(lbarray[i])) {
+      if (BLI_listbase_is_empty(*lbarray[i])) {
         continue;
       }
 
-      ID *id = lbarray[i]->first();
-      const IDTypeInfo *id_type = BKE_idtype_get_info_from_id(id);
-      if ((id_type->flags & IDTYPE_FLAGS_NO_MEMFILE_UNDO) == 0) {
+      const ID *id = lbarray[i]->first();
+      const IDTypeInfo &id_type = *BKE_idtype_get_info_from_id(id);
+      if ((id_type.flags & IDTYPE_FLAGS_NO_MEMFILE_UNDO) == 0) {
         continue;
       }
 
@@ -3093,100 +3095,100 @@ static void read_undo_tag_all_noundo_ids(FileData *fd)
  * practice they need to be handled separately, to ensure that their order in the new bmain list
  * matches the one from the read blend-file. Reading linked 'placeholder' entries in a memfile
  * relies on current library being the last item in the new main list. */
-static void read_undo_reuse_noundo_local_ids(FileData *fd)
+static void read_undo_reuse_noundo_local_ids(FileData &fd)
 {
-  Main *new_bmain = fd->bmain;
-  Main *old_bmain = fd->old_bmain;
+  Main *new_bmain = fd.bmain;
+  Main &old_bmain = *fd.old_bmain;
 
-  BLI_assert(old_bmain->curlib == nullptr);
-  BLI_assert(old_bmain->split_mains);
+  BLI_assert(old_bmain.curlib == nullptr);
+  BLI_assert(old_bmain.split_mains);
 
-  MainListsArray lbarray = BKE_main_lists_get(*old_bmain);
+  MainListsArray lbarray = BKE_main_lists_get(old_bmain);
   int i = lbarray.size();
   while (i--) {
-    if (BLI_listbase_is_empty(lbarray[i])) {
+    if (BLI_listbase_is_empty(*lbarray[i])) {
       continue;
     }
 
     /* Only move 'noundo' local IDs. */
-    ID *id = lbarray[i]->first();
-    const IDTypeInfo *id_type = BKE_idtype_get_info_from_id(id);
-    if ((id_type->flags & IDTYPE_FLAGS_NO_MEMFILE_UNDO) == 0) {
+    const ID *id = lbarray[i]->first();
+    const IDTypeInfo &id_type = *BKE_idtype_get_info_from_id(id);
+    if ((id_type.flags & IDTYPE_FLAGS_NO_MEMFILE_UNDO) == 0) {
       continue;
     }
 
-    ListBaseT<ID> *new_lb = which_libbase(new_bmain, id_type->id_code);
-    BLI_assert(new_lb->is_empty());
+    ListBaseT<ID> &new_lb = *which_libbase(new_bmain, id_type.id_code);
+    BLI_assert(new_lb.is_empty());
     for (ID &id_iter : *lbarray[i]) {
       BKE_libblock_owner_bmain_set(id_iter, new_bmain, false);
     }
-    BLI_movelisttolist(new_lb, lbarray[i]);
+    BLI_movelisttolist(&new_lb, lbarray[i]);
 
     /* Update mappings accordingly. */
-    for (ID &id_iter : *new_lb) {
-      BKE_main_idmap_insert_id(fd->new_idmap_uid, &id_iter);
+    for (ID &id_iter : new_lb) {
+      BKE_main_idmap_insert_id(fd.new_idmap_uid, &id_iter);
       id_iter.tag |= ID_TAG_UNDO_OLD_ID_REUSED_NOUNDO;
     }
   }
 }
 
-static void read_undo_move_libmain_data(FileData *fd, Main *libmain, BHead *bhead)
+static void read_undo_move_libmain_data(FileData &fd, Main *libmain, const BHead *bhead)
 {
-  Main *old_main = fd->old_bmain;
-  Main *new_main = fd->bmain;
-  Library *curlib = libmain->curlib;
+  Main &old_main = *fd.old_bmain;
+  Main &new_main = *fd.bmain;
+  Library &curlib = *libmain->curlib;
 
   /* Archived libraries should never be processed here. */
-  BLI_assert((curlib->flag & LIBRARY_FLAG_IS_ARCHIVE) == 0);
+  BLI_assert((curlib.flag & LIBRARY_FLAG_IS_ARCHIVE) == 0);
 
   /* NOTE: This may change the order of items in `old_main->split_mains`. So calling code cannot
    * directly iterate over it. */
-  old_main->split_mains->remove_contained(libmain);
-  BLI_remlink_safe(&old_main->libraries, curlib);
-  new_main->split_mains->add_new(libmain);
-  BLI_addtail(&new_main->libraries, curlib);
-  BKE_libblock_owner_bmain_set(curlib->id, new_main);
+  old_main.split_mains->remove_contained(libmain);
+  BLI_remlink_safe(&old_main.libraries, &curlib);
+  new_main.split_mains->add_new(libmain);
+  BLI_addtail(&new_main.libraries, &curlib);
+  BKE_libblock_owner_bmain_set(curlib.id, &new_main);
 
   /* Remove all references to the archive libraries owned by this 'regular' library. The
    * archive ones are only moved over into the new Main if some of their IDs are actually
    * re-used. Otherwise they are deleted, so the 'regular' library cannot keep references to
    * them at this point. See also #blo_add_main_for_library. */
-  curlib->runtime->archived_libraries = {};
+  curlib.runtime->archived_libraries = {};
 
-  curlib->id.tag |= ID_TAG_UNDO_OLD_ID_REUSED_NOUNDO;
-  BKE_main_idmap_insert_id(fd->new_idmap_uid, &curlib->id);
+  curlib.id.tag |= ID_TAG_UNDO_OLD_ID_REUSED_NOUNDO;
+  BKE_main_idmap_insert_id(fd.new_idmap_uid, &curlib.id);
   if (bhead != nullptr) {
-    oldnewmap_lib_insert(fd, bhead->old, &curlib->id, curlib->id.id_type());
+    oldnewmap_lib_insert(fd, bhead->old, &curlib.id, curlib.id.id_type());
   }
 
-  BLI_assert(curlib->runtime->unused_ids_on_undo.is_empty());
+  BLI_assert(curlib.runtime->unused_ids_on_undo.is_empty());
   ID *id_iter;
   FOREACH_MAIN_ID_BEGIN (libmain, id_iter) {
     /* There should never be any packed ID in a regular library. */
     BLI_assert(!ID_IS_PACKED(id_iter));
-    BKE_main_idmap_insert_id(fd->new_idmap_uid, id_iter);
+    BKE_main_idmap_insert_id(fd.new_idmap_uid, id_iter);
     /* Presume that all linked IDs moved from old to new Main are unused. The ones actually still
      * used in the loaded new Main will be removed from this set when their BHead is processed (see
      * #read_libblock_undo_restore_linked).
      *
      * 'No undo' ID types and their dependencies are never considered unused here, by definition.
      */
-    const IDTypeInfo *id_type = BKE_idtype_get_info_from_id(id_iter);
-    if (id_type->flags & IDTYPE_FLAGS_NO_MEMFILE_UNDO) {
+    const IDTypeInfo &id_type = *BKE_idtype_get_info_from_id(id_iter);
+    if (id_type.flags & IDTYPE_FLAGS_NO_MEMFILE_UNDO) {
       id_iter->tag |= ID_TAG_UNDO_OLD_ID_REUSED_NOUNDO;
     }
     else if (!BLO_readfile_id_runtime_tags(*id_iter).used_by_no_undo_id) {
-      curlib->runtime->unused_ids_on_undo.add_new(id_iter);
+      curlib.runtime->unused_ids_on_undo.add_new(id_iter);
     }
   }
   FOREACH_MAIN_ID_END;
 }
 
 /* For undo, restore matching library datablock from the old main. */
-static bool read_libblock_undo_restore_library(FileData *fd,
-                                               const ID *id,
-                                               ID *id_old,
-                                               BHead *bhead)
+static bool read_libblock_undo_restore_library(FileData &fd,
+                                               const ID &id,
+                                               const ID *id_old,
+                                               const BHead *bhead)
 {
   /* In undo case, most libraries and linked data should be kept as is from previous state
    * (see BLO_read_from_memfile).
@@ -3196,7 +3198,7 @@ static bool read_libblock_undo_restore_library(FileData *fd,
    * That means we have to carefully check whether current lib or
    * libdata already exits in old main, if it does we merely copy it over into new main area,
    * otherwise we have to do a full read of that bhead... */
-  CLOG_DEBUG(&LOG_UNDO, "UNDO: restore library %s", id->name);
+  CLOG_DEBUG(&LOG_UNDO, "UNDO: restore library %s", id.name);
 
   if (id_old == nullptr) {
     CLOG_DEBUG(&LOG_UNDO, "    -> NO match");
@@ -3207,7 +3209,7 @@ static bool read_libblock_undo_restore_library(FileData *fd,
   /* NOTE: Only one item is removed from `old_main->split_mains`, so it is safe to iterate directly
    * on it here. The fact that the order of the other mains contained in this split_mains may be
    * modified should not be an issue currently. */
-  for (Main *libmain : fd->old_bmain->split_mains->as_span().drop_front(1)) {
+  for (Main *libmain : fd.old_bmain->split_mains->as_span().drop_front(1)) {
     if (&libmain->curlib->id == id_old) {
       BLI_assert(libmain->curlib);
       BLI_assert((libmain->curlib->flag & LIBRARY_FLAG_IS_ARCHIVE) == 0);
@@ -3222,9 +3224,9 @@ static bool read_libblock_undo_restore_library(FileData *fd,
        * Order is crucial, we cannot bulk-add it in BLO_read_from_memfile()
        * like it used to be. */
       read_undo_move_libmain_data(fd, libmain, bhead);
-      BLI_assert(fd->old_bmain->split_mains);
-      BLI_assert(fd->old_bmain->split_mains->size() >= 1);
-      BLI_assert((*fd->old_bmain->split_mains)[0] == fd->old_bmain);
+      BLI_assert(fd.old_bmain->split_mains);
+      BLI_assert(fd.old_bmain->split_mains->size() >= 1);
+      BLI_assert((*fd.old_bmain->split_mains)[0] == fd.old_bmain);
       return true;
     }
   }
@@ -3234,15 +3236,14 @@ static bool read_libblock_undo_restore_library(FileData *fd,
 
 /* Libraries containing 'never undo' data (e.g. Brushes) must always be kept across undo steps,
  * even if they did not exist in the loaded undo step. */
-static void read_undo_libraries_preserve_never_undo_libraries(FileData *fd)
+static void read_undo_libraries_preserve_never_undo_libraries(FileData &fd)
 {
-  Main *old_bmain = fd->old_bmain;
-  BLI_assert(old_bmain != nullptr);
-  BLI_assert(old_bmain->curlib == nullptr);
-  BLI_assert(old_bmain->split_mains);
+  Main &old_bmain = *fd.old_bmain;
+  BLI_assert(old_bmain.curlib == nullptr);
+  BLI_assert(old_bmain.split_mains);
   /* Cannot iterate directly over `old_main->split_mains`, as this is likely going to remove some
    * of its items. */
-  Vector<Main *> old_bmain_split_mains = {old_bmain->split_mains->as_span().drop_front(1)};
+  Vector<Main *> old_bmain_split_mains = {old_bmain.split_mains->as_span().drop_front(1)};
   for (Main *lib_bmain : old_bmain_split_mains) {
     BLI_assert(lib_bmain->curlib);
     if (BLO_readfile_id_runtime_tags(lib_bmain->curlib->id).used_by_no_undo_id) {
@@ -3253,7 +3254,7 @@ static void read_undo_libraries_preserve_never_undo_libraries(FileData *fd)
 
 /* Once all ID BHeads have been read, remove the regular linked IDs that have been moved from the
  * old to the new Main, but are actually not used in the new one. */
-static void read_undo_libraries_cleanup_unused_ids(FileData *fd)
+static void read_undo_libraries_cleanup_unused_ids(FileData &fd)
 {
   /* When writing undo memfile data, all regular linked IDs are written as placeholder (reference),
    * even if unused.
@@ -3270,17 +3271,15 @@ static void read_undo_libraries_cleanup_unused_ids(FileData *fd)
    * Main (as mere local data, to simplify things).
    */
 
-  Main *old_bmain = fd->old_bmain;
-  BLI_assert(old_bmain != nullptr);
-  BLI_assert(old_bmain->curlib == nullptr);
-  BLI_assert(old_bmain->split_mains);
+  Main &old_bmain = *fd.old_bmain;
+  BLI_assert(old_bmain.curlib == nullptr);
+  BLI_assert(old_bmain.split_mains);
 
-  Main *new_bmain = fd->bmain;
-  BLI_assert(new_bmain != nullptr);
-  BLI_assert(new_bmain->curlib == nullptr);
-  BLI_assert(new_bmain->split_mains);
+  Main &new_bmain = *fd.bmain;
+  BLI_assert(new_bmain.curlib == nullptr);
+  BLI_assert(new_bmain.split_mains);
 
-  for (Main *lib_bmain : new_bmain->split_mains->as_span().drop_front(1)) {
+  for (Main *lib_bmain : new_bmain.split_mains->as_span().drop_front(1)) {
     BLI_assert(lib_bmain->curlib);
     if (lib_bmain->curlib->flag & LIBRARY_FLAG_IS_ARCHIVE) {
       /* Archived libraries are handled differently than regular libraries, and can be ignored
@@ -3291,19 +3290,19 @@ static void read_undo_libraries_cleanup_unused_ids(FileData *fd)
       BLI_assert(ID_IS_LINKED(unused_id) && !ID_IS_PACKED(unused_id));
 
 #ifndef NDEBUG
-      const IDTypeInfo *id_type = BKE_idtype_get_info_from_id(unused_id);
-      BLI_assert((id_type->flags & IDTYPE_FLAGS_NO_MEMFILE_UNDO) == 0);
+      const IDTypeInfo &id_type = *BKE_idtype_get_info_from_id(unused_id);
+      BLI_assert((id_type.flags & IDTYPE_FLAGS_NO_MEMFILE_UNDO) == 0);
 #endif
       CLOG_DEBUG(&LOG_UNDO, "Unused linked ID '%s' will be discarded", unused_id->name);
 
       const short idcode = unused_id->id_type();
       ListBaseT<ID> *new_lb = which_libbase(lib_bmain, idcode);
-      ListBaseT<ID> *old_lb = which_libbase(old_bmain, idcode);
+      ListBaseT<ID> *old_lb = which_libbase(&old_bmain, idcode);
       BLI_remlink(new_lb, unused_id);
       bke::id::id_lib_set(*unused_id, nullptr);
-      BKE_main_idmap_remove_id(fd->new_idmap_uid, unused_id);
+      BKE_main_idmap_remove_id(fd.new_idmap_uid, unused_id);
       BLI_addtail(old_lb, unused_id);
-      BKE_libblock_owner_bmain_set(*unused_id, old_bmain);
+      BKE_libblock_owner_bmain_set(*unused_id, &old_bmain);
       /* NOTE: There should be no need to update ID pointers mapping (`fd->libmap`) here, as
        * these IDs should not be in there in the first place. */
     }
@@ -3311,7 +3310,7 @@ static void read_undo_libraries_cleanup_unused_ids(FileData *fd)
   }
 }
 
-static ID *library_id_is_yet_read(FileData *fd, Main *mainvar, BHead *bhead);
+static ID *library_id_is_yet_read(FileData &fd, Main *mainvar, const BHead &bhead);
 
 /* For undo, restore existing linked datablock from the old main.
  *
@@ -3319,9 +3318,9 @@ static ID *library_id_is_yet_read(FileData *fd, Main *mainvar, BHead *bhead);
  * ID_LI library ID was handled by #read_libblock_undo_restore_library, so this function has very
  * little to do. */
 static bool read_libblock_undo_restore_linked(
-    FileData *fd, Main *libmain, const ID *id, ID **r_id_old, BHead *bhead)
+    FileData &fd, Main *libmain, const ID &id, ID **r_id_old, const BHead &bhead)
 {
-  CLOG_DEBUG(&LOG_UNDO, "UNDO: restore linked datablock %s", id->name);
+  CLOG_DEBUG(&LOG_UNDO, "UNDO: restore linked datablock %s", id.name);
 
   if (*r_id_old == nullptr) {
     /* If the linked ID had to be re-read at some point, its session_uid may not be the same as
@@ -3343,7 +3342,7 @@ static bool read_libblock_undo_restore_linked(
     /* The Library ID 'owning' this linked ID should already have been moved to new main by a call
      * to #read_libblock_undo_restore_library. */
     BLI_assert(*r_id_old == static_cast<ID *>(BKE_main_idmap_lookup_uid(
-                                fd->new_idmap_uid, (*r_id_old)->session_uid)));
+                                fd.new_idmap_uid, (*r_id_old)->session_uid)));
   }
   else {
     CLOG_DEBUG(&LOG_UNDO,
@@ -3353,10 +3352,10 @@ static bool read_libblock_undo_restore_linked(
     /* The Library ID 'owning' this linked ID should already have been moved to new main by a call
      * to #read_libblock_undo_restore_library. */
     BLI_assert(*r_id_old ==
-               static_cast<ID *>(BKE_main_idmap_lookup_uid(fd->new_idmap_uid, id->session_uid)));
+               static_cast<ID *>(BKE_main_idmap_lookup_uid(fd.new_idmap_uid, id.session_uid)));
   }
 
-  oldnewmap_lib_insert(fd, bhead->old, *r_id_old, (*r_id_old)->id_type());
+  oldnewmap_lib_insert(fd, bhead.old, *r_id_old, (*r_id_old)->id_type());
   /* This old linked ID is still being used. */
   libmain->curlib->runtime->unused_ids_on_undo.remove(*r_id_old);
 
@@ -3366,10 +3365,14 @@ static bool read_libblock_undo_restore_linked(
 }
 
 /* For undo, restore unchanged local datablock from old main. */
-static void read_libblock_undo_restore_identical(
-    FileData *fd, Main *main, const ID * /*id*/, ID *id_old, BHead *bhead, const eID_Tag id_tag)
+static void read_libblock_undo_restore_identical(FileData &fd,
+                                                 Main &main,
+                                                 const ID & /*id*/,
+                                                 ID *id_old,
+                                                 const BHead &bhead,
+                                                 const eID_Tag id_tag)
 {
-  BLI_assert((fd->skip_flags & BLO_READ_SKIP_UNDO_OLD_MAIN) == 0);
+  BLI_assert((fd.skip_flags & BLO_READ_SKIP_UNDO_OLD_MAIN) == 0);
   BLI_assert(id_old != nullptr);
 
   /* Do not add ID_TAG_NEW here, this should not be needed/used in undo case anyway (as
@@ -3380,7 +3383,7 @@ static void read_libblock_undo_restore_identical(
   /* Some tags need to be preserved here. */
   id_old->tag = ((id_tag | ID_TAG_UNDO_OLD_ID_REUSED_UNCHANGED) & ~ID_TAG_KEEP_ON_UNDO) |
                 (id_old->tag & ID_TAG_KEEP_ON_UNDO);
-  bke::id::id_lib_set(*id_old, main->curlib);
+  bke::id::id_lib_set(*id_old, main.curlib);
   id_old->us = ID_FAKE_USERS(id_old);
   /* Do not reset id->icon_id here, memory allocated for it remains valid. */
   /* Needed because .blend may have been saved with crap value here... */
@@ -3388,50 +3391,50 @@ static void read_libblock_undo_restore_identical(
   id_old->orig_id = nullptr;
 
   const short idcode = id_old->id_type();
-  Main *old_bmain = fd->old_bmain;
+  Main *old_bmain = fd.old_bmain;
   ListBaseT<ID> *old_lb = which_libbase(old_bmain, idcode);
-  ListBaseT<ID> *new_lb = which_libbase(main, idcode);
+  ListBaseT<ID> *new_lb = which_libbase(&main, idcode);
   BLI_remlink(old_lb, id_old);
   BLI_addtail(new_lb, id_old);
-  BKE_libblock_owner_bmain_set(*id_old, main);
+  BKE_libblock_owner_bmain_set(*id_old, &main);
 
   /* Recalc flags, mostly these just remain as they are. */
-  id_old->recalc |= direct_link_id_restore_recalc_exceptions(id_old);
+  id_old->recalc |= direct_link_id_restore_recalc_exceptions(*id_old);
   id_old->recalc_after_undo_push = 0;
 
   /* Insert into library map for lookup by newly read datablocks (with pointer value bhead->old).
    * Note that existing datablocks in memory (which pointer value would be id_old) are not
    * remapped, so no need to store this info here. */
-  oldnewmap_lib_insert(fd, bhead->old, id_old, bhead->code);
+  oldnewmap_lib_insert(fd, bhead.old, id_old, bhead.code);
 
-  BKE_main_idmap_insert_id(fd->new_idmap_uid, id_old);
+  BKE_main_idmap_insert_id(fd.new_idmap_uid, id_old);
 
   if (id_old->id_type() == ID_OB) {
-    Object *ob = id_cast<Object *>(id_old);
+    Object &ob = *id_cast<Object *>(id_old);
     /* For undo we stay in object mode during undo presses, so keep editmode disabled for re-used
      * data-blocks too. */
-    ob->mode &= ~OB_MODE_EDIT;
+    ob.mode &= ~OB_MODE_EDIT;
   }
   if (id_old->id_type() == ID_LI) {
-    Library *lib = reinterpret_cast<Library *>(id_old);
-    if (lib->flag & LIBRARY_FLAG_IS_ARCHIVE) {
-      BLI_assert(lib->runtime->filedata == nullptr);
-      BLI_assert(lib->archive_parent_library);
+    Library &lib = *reinterpret_cast<Library *>(id_old);
+    if (lib.flag & LIBRARY_FLAG_IS_ARCHIVE) {
+      BLI_assert(lib.runtime->filedata == nullptr);
+      BLI_assert(lib.archive_parent_library);
       /* The 'normal' parent of this archive library should already have been moved into the new
        * Main. */
-      BLI_assert(BKE_main_idmap_lookup_uid(fd->new_idmap_uid,
-                                           lib->archive_parent_library->id.session_uid) ==
-                 &lib->archive_parent_library->id);
+      BLI_assert(BKE_main_idmap_lookup_uid(fd.new_idmap_uid,
+                                           lib.archive_parent_library->id.session_uid) ==
+                 &lib.archive_parent_library->id);
       /* The archive library ID has been moved in the new Main, but not its own old split main, as
        * these packed IDs should be handled like local ones in undo case. So a new split libmain
        * needs to be created to contain its packed IDs. */
-      const bool is_external_lib = lib->flag & LIBRARY_FLAG_IS_EXTERNAL;
+      const bool is_external_lib = lib.flag & LIBRARY_FLAG_IS_EXTERNAL;
       blo_add_main_for_library(fd,
                                nullptr,
-                               lib,
-                               lib->archive_parent_library,
-                               lib->filepath,
-                               lib->runtime->filepath_abs,
+                               &lib,
+                               lib.archive_parent_library,
+                               lib.filepath,
+                               lib.runtime->filepath_abs,
                                true,
                                is_external_lib);
     }
@@ -3442,19 +3445,19 @@ static void read_libblock_undo_restore_identical(
 }
 
 /* For undo, store changed datablock at old address. */
-static void read_libblock_undo_restore_at_old_address(FileData *fd, Main *main, ID *id, ID *id_old)
+static void read_libblock_undo_restore_at_old_address(FileData &fd, Main *main, ID *id, ID *id_old)
 {
   /* During memfile undo, if an ID changed and we cannot directly re-use existing one from old
    * bmain, we do a full read of the new id from the memfile, and then fully swap its content
    * with the old id. This allows us to keep the same pointer even for modified data, which
    * helps reducing further detected changes by the depsgraph (since unchanged IDs remain fully
    * unchanged, even if they are using/pointing to a changed one). */
-  BLI_assert((fd->skip_flags & BLO_READ_SKIP_UNDO_OLD_MAIN) == 0);
+  BLI_assert((fd.skip_flags & BLO_READ_SKIP_UNDO_OLD_MAIN) == 0);
   BLI_assert(id_old != nullptr);
 
   const short idcode = id->id_type();
 
-  Main *old_bmain = fd->old_bmain;
+  Main *old_bmain = fd.old_bmain;
   ListBaseT<ID> *old_lb = which_libbase(old_bmain, idcode);
   ListBaseT<ID> *new_lb = which_libbase(main, idcode);
   BLI_remlink(old_lb, id_old);
@@ -3498,31 +3501,31 @@ static void read_libblock_undo_restore_at_old_address(FileData *fd, Main *main, 
    *     Main in #direct_link_library are part of the same #read_libblock call).
    */
   if (id_old->id_type() == ID_LI) {
-    Library *lib_old = id_cast<Library *>(id_old);
-    Library *lib = id_cast<Library *>(id);
-    BLI_assert(lib_old->flag & LIBRARY_FLAG_IS_ARCHIVE);
+    Library &lib_old = *id_cast<Library *>(id_old);
+    const Library *lib = id_cast<Library *>(id);
+    BLI_assert(lib_old.flag & LIBRARY_FLAG_IS_ARCHIVE);
 
-    for (Main *bmain_iter : *fd->bmain->split_mains) {
+    for (Main *bmain_iter : *fd.bmain->split_mains) {
       if (bmain_iter->curlib == lib) {
         BLI_assert(BKE_main_is_empty(bmain_iter));
-        bmain_iter->curlib = lib_old;
+        bmain_iter->curlib = &lib_old;
       }
     }
   }
 }
 
 static bool read_libblock_undo_restore(
-    FileData *fd, Main *main, BHead *bhead, const eID_Tag id_tag, ID **r_id_old)
+    FileData &fd, Main *main, BHead &bhead, const eID_Tag id_tag, ID **r_id_old)
 {
-  BLI_assert(fd->old_idmap_uid != nullptr);
+  BLI_assert(fd.old_idmap_uid != nullptr);
 
   /* Get pointer to memory of new ID that we will be reading. */
-  const ID *id = static_cast<const ID *>(peek_struct_undo(fd, bhead));
-  const IDTypeInfo *id_type = BKE_idtype_get_info_from_id(id);
+  const ID &id = *static_cast<const ID *>(peek_struct_undo(fd, &bhead));
+  const IDTypeInfo *id_type = BKE_idtype_get_info_from_id(&id);
 
-  const bool do_partial_undo = (fd->skip_flags & BLO_READ_SKIP_UNDO_OLD_MAIN) == 0;
+  const bool do_partial_undo = (fd.skip_flags & BLO_READ_SKIP_UNDO_OLD_MAIN) == 0;
 #ifndef NDEBUG
-  if (do_partial_undo && (bhead->code != ID_LINK_PLACEHOLDER) &&
+  if (do_partial_undo && (bhead.code != ID_LINK_PLACEHOLDER) &&
       (blo_bhead_id_flag(fd, bhead) & ID_FLAG_LINKED_AND_PACKED) == 0)
   {
     /* This code should only ever be reached for local or packed data-blocks. */
@@ -3532,22 +3535,22 @@ static bool read_libblock_undo_restore(
 
   /* Find the 'current' existing ID we want to reuse instead of the one we
    * would read from the undo memfile. */
-  ID *id_old = (fd->old_idmap_uid != nullptr) ?
-                   BKE_main_idmap_lookup_uid(fd->old_idmap_uid, id->session_uid) :
+  ID *id_old = (fd.old_idmap_uid != nullptr) ?
+                   BKE_main_idmap_lookup_uid(fd.old_idmap_uid, id.session_uid) :
                    nullptr;
 
-  if (bhead->code == ID_LI) {
+  if (bhead.code == ID_LI) {
     /* Restore library datablock, if possible.
      *
      * Never handle archive libraries and their packed IDs as normal ones. These are local data,
      * and need to be fully handled like local IDs. */
     if (id_old && (reinterpret_cast<Library *>(id_old)->flag & LIBRARY_FLAG_IS_ARCHIVE) == 0 &&
-        read_libblock_undo_restore_library(fd, id, id_old, bhead))
+        read_libblock_undo_restore_library(fd, id, id_old, &bhead))
     {
       return true;
     }
   }
-  else if (bhead->code == ID_LINK_PLACEHOLDER) {
+  else if (bhead.code == ID_LINK_PLACEHOLDER) {
     /* Restore linked datablock. */
     if (read_libblock_undo_restore_linked(fd, main, id, &id_old, bhead)) {
       return true;
@@ -3555,7 +3558,7 @@ static bool read_libblock_undo_restore(
   }
   else if (id_type->flags & IDTYPE_FLAGS_NO_MEMFILE_UNDO) {
     CLOG_DEBUG(
-        &LOG_UNDO, "UNDO: skip restore datablock %s, 'NO_MEMFILE_UNDO' type of ID", id->name);
+        &LOG_UNDO, "UNDO: skip restore datablock %s, 'NO_MEMFILE_UNDO' type of ID", id.name);
 
     /* If that local noundo ID still exists currently, the call to
      * #read_undo_reuse_noundo_local_ids at the beginning of #blo_read_file_internal will already
@@ -3566,8 +3569,8 @@ static bool read_libblock_undo_restore(
      * oldnewmap. */
     if (id_old) {
       BLI_assert(id_old ==
-                 static_cast<ID *>(BKE_main_idmap_lookup_uid(fd->new_idmap_uid, id->session_uid)));
-      oldnewmap_lib_insert(fd, bhead->old, id_old, bhead->code);
+                 static_cast<ID *>(BKE_main_idmap_lookup_uid(fd.new_idmap_uid, id.session_uid)));
+      oldnewmap_lib_insert(fd, bhead.old, id_old, bhead.code);
     }
     return true;
   }
@@ -3575,20 +3578,18 @@ static bool read_libblock_undo_restore(
   if (!do_partial_undo) {
     CLOG_DEBUG(&LOG_UNDO,
                "UNDO: read %s (uid %u) -> no partial undo, always read at new address",
-               id->name,
-               id->session_uid);
+               id.name,
+               id.session_uid);
     return false;
   }
 
   /* Restore local datablocks. */
-  if (id_old != nullptr && read_libblock_is_identical(fd, bhead)) {
+  if (id_old != nullptr && read_libblock_is_identical(&fd, &bhead)) {
     /* Local datablock was unchanged, restore from the old main. */
-    CLOG_DEBUG(&LOG_UNDO,
-               "UNDO: read %s (uid %u) -> keep identical data-block",
-               id->name,
-               id->session_uid);
+    CLOG_DEBUG(
+        &LOG_UNDO, "UNDO: read %s (uid %u) -> keep identical data-block", id.name, id.session_uid);
 
-    read_libblock_undo_restore_identical(fd, main, id, id_old, bhead, id_tag);
+    read_libblock_undo_restore_identical(fd, *main, id, id_old, bhead, id_tag);
 
     *r_id_old = id_old;
     return true;
@@ -3597,15 +3598,14 @@ static bool read_libblock_undo_restore(
     /* Local datablock was changed. Restore at the address of the old datablock. */
     CLOG_DEBUG(&LOG_UNDO,
                "UNDO: read %s (uid %u) -> read to old existing address",
-               id->name,
-               id->session_uid);
+               id.name,
+               id.session_uid);
     *r_id_old = id_old;
     return false;
   }
 
   /* Local datablock does not exist in the undo step, so read from scratch. */
-  CLOG_DEBUG(
-      &LOG_UNDO, "UNDO: read %s (uid %u) -> read at new address", id->name, id->session_uid);
+  CLOG_DEBUG(&LOG_UNDO, "UNDO: read %s (uid %u) -> read at new address", id.name, id.session_uid);
   return false;
 }
 
@@ -3616,7 +3616,7 @@ static bool read_libblock_undo_restore(
  * When reading for undo, libraries, linked datablocks and unchanged datablocks
  * will be restored from the old database. Only new or changed datablocks will
  * actually be read. */
-static BHead *read_libblock(FileData *fd,
+static BHead *read_libblock(FileData &fd,
                             Main *main,
                             BHead *bhead,
                             eID_Tag id_tag,
@@ -3624,7 +3624,7 @@ static BHead *read_libblock(FileData *fd,
                             const bool placeholder_set_indirect_extern,
                             ID **r_id)
 {
-  const bool do_partial_undo = (fd->skip_flags & BLO_READ_SKIP_UNDO_OLD_MAIN) == 0;
+  const bool do_partial_undo = (fd.skip_flags & BLO_READ_SKIP_UNDO_OLD_MAIN) == 0;
 
   auto process_packed_id = [&fd, &main](ID &id) -> void {
     if (!ID_IS_PACKED(&id)) {
@@ -3638,7 +3638,7 @@ static BHead *read_libblock(FileData *fd,
     }
     else {
       BLI_assert(id.deep_hash != IDHash::get_null());
-      fd->id_by_deep_hash->add_new(id.deep_hash, &id);
+      fd.id_by_deep_hash->add_new(id.deep_hash, &id);
     }
   };
 
@@ -3646,8 +3646,8 @@ static BHead *read_libblock(FileData *fd,
    * When datablocks are changed but still exist, we restore them at the old
    * address and inherit recalc flags for the dependency graph. */
   ID *id_old = nullptr;
-  if (fd->flags & FD_FLAGS_IS_MEMFILE) {
-    if (read_libblock_undo_restore(fd, main, bhead, id_tag, &id_old)) {
+  if (fd.flags & FD_FLAGS_IS_MEMFILE) {
+    if (read_libblock_undo_restore(fd, main, *bhead, id_tag, &id_old)) {
       if (r_id) {
         *r_id = id_old;
       }
@@ -3658,7 +3658,7 @@ static BHead *read_libblock(FileData *fd,
         process_packed_id(*id_old);
       }
 
-      return blo_bhead_next(fd, bhead);
+      return blo_bhead_next(&fd, bhead);
     }
   }
 
@@ -3669,14 +3669,14 @@ static BHead *read_libblock(FileData *fd,
 #else
   /* Avoid looking up in the mapping for all read BHead, since this only contains the ID type name
    * in release builds. */
-  const char *blockname = get_alloc_name(fd, bhead, nullptr, id_type_index);
+  const char *blockname = get_alloc_name(fd, *bhead, nullptr, id_type_index);
 #endif
-  ID *id = read_id_struct(fd, bhead, blockname, id_type_index);
+  ID *id = read_id_struct(&fd, *bhead, blockname, id_type_index);
   if (id == nullptr) {
     if (r_id) {
       *r_id = nullptr;
     }
-    return blo_bhead_next(fd, bhead);
+    return blo_bhead_next(&fd, bhead);
   }
 
   /* Determine ID type and add to main database list. */
@@ -3689,7 +3689,7 @@ static BHead *read_libblock(FileData *fd,
     if (r_id) {
       *r_id = nullptr;
     }
-    return blo_bhead_next(fd, bhead);
+    return blo_bhead_next(&fd, bhead);
   }
 
   /* NOTE: id must be added to the list before direct_link_id(), since
@@ -3724,28 +3724,28 @@ static BHead *read_libblock(FileData *fd,
       }
     }
 
-    direct_link_id(fd, main, id_tag, id_read_tags, id, id_old);
+    direct_link_id(&fd, *main, id_tag, id_read_tags, id, id_old);
 
     if (main->id_map != nullptr) {
       BKE_main_idmap_insert_id(main->id_map, id);
     }
 
-    return blo_bhead_next(fd, bhead);
+    return blo_bhead_next(&fd, bhead);
   }
 
   /* Read datablock contents.
    * Use convenient malloc name for debugging and better memory link prints. */
   const void *id_address_old = bhead->old;
   bhead = read_data_into_datamap(fd, bhead, blockname, id_type_index);
-  const bool success = direct_link_id(fd, main, id_tag, id_read_tags, id, id_old);
-  oldnewmap_clear(fd->datamap);
+  const bool success = direct_link_id(&fd, *main, id_tag, id_read_tags, id, id_old);
+  oldnewmap_clear(*fd.datamap);
 
   if (!success) {
     /* Only happens with corrupt files. Remove the ID from the library mapping,
      * so pointers to it resolve to null instead of the freed ID. */
-    const NewAddress *entry = fd->libmap->map.lookup_ptr(id_address_old);
+    const NewAddress *entry = fd.libmap->map.lookup_ptr(id_address_old);
     if (entry && entry->newp == id) {
-      fd->libmap->map.remove(id_address_old);
+      fd.libmap->map.remove(id_address_old);
     }
 
     /* Free without user refcounting, as ID pointers still have their old address. */
@@ -3755,9 +3755,9 @@ static BHead *read_libblock(FileData *fd,
                    LIB_ID_FREE_NO_MAIN | LIB_ID_FREE_NO_USER_REFCOUNT | LIB_ID_FREE_NO_UI_USER |
                        LIB_ID_FREE_NO_DEG_TAG,
                    false);
-    fd->flags &= ~FD_FLAGS_FILE_OK;
-    if (fd->bmain) {
-      blo_readfile_invalidate(fd, fd->bmain, "Corrupt .blend file, failed to read a data-block");
+    fd.flags &= ~FD_FLAGS_FILE_OK;
+    if (fd.bmain) {
+      blo_readfile_invalidate(&fd, fd.bmain, "Corrupt .blend file, failed to read a data-block");
     }
     if (r_id != nullptr) {
       *r_id = nullptr;
@@ -3768,15 +3768,15 @@ static BHead *read_libblock(FileData *fd,
       /* For undo, store contents read into id at id_old. */
       read_libblock_undo_restore_at_old_address(fd, main, id, id_old);
     }
-    if (fd->new_idmap_uid != nullptr) {
-      BKE_main_idmap_insert_id(fd->new_idmap_uid, id_target);
+    if (fd.new_idmap_uid != nullptr) {
+      BKE_main_idmap_insert_id(fd.new_idmap_uid, id_target);
     }
     if (main->id_map != nullptr) {
       BKE_main_idmap_insert_id(main->id_map, id_target);
     }
     process_packed_id(*id_target);
-    if (fd->file_stat) {
-      id->runtime->src_blend_modification_time = fd->file_stat->st_mtime;
+    if (fd.file_stat) {
+      id->runtime->src_blend_modification_time = fd.file_stat->st_mtime;
     }
   }
 
@@ -3789,21 +3789,21 @@ static BHead *read_libblock(FileData *fd,
 /** \name Read Asset Data
  * \{ */
 
-BHead *blo_read_asset_data_block(FileData *fd, BHead *bhead, AssetMetaData **r_asset_data)
+BHead &blo_read_asset_data_block(FileData *fd, BHead *bhead, AssetMetaData **r_asset_data)
 {
-  BLI_assert(blo_bhead_is_id_valid_type(bhead));
+  BLI_assert(blo_bhead_is_id_valid_type(*bhead));
 
-  bhead = read_data_into_datamap(fd, bhead, "Data for Asset meta-data", INDEX_ID_NULL);
+  bhead = read_data_into_datamap(*fd, bhead, "Data for Asset meta-data", INDEX_ID_NULL);
 
   BlendDataReader reader = {fd};
-  BLO_read_struct(&reader, AssetMetaData, r_asset_data);
+  BLO_read_struct(reader, AssetMetaData, r_asset_data);
   if (*r_asset_data) {
-    BKE_asset_metadata_read(&reader, *r_asset_data);
+    BKE_asset_metadata_read(reader, **r_asset_data);
   }
 
-  oldnewmap_clear(fd->datamap);
+  oldnewmap_clear(*fd->datamap);
 
-  return bhead;
+  return *bhead;
 }
 
 /** \} */
@@ -3819,34 +3819,34 @@ BHead *blo_read_asset_data_block(FileData *fd, BHead *bhead, AssetMetaData **r_a
  *
  * \return nullptr if the global block is missing or corrupt, invalidating the read.
  */
-static BHead *read_global(BlendFileData *bfd, FileData *fd, BHead *bhead)
+static BHead *read_global(BlendFileData &bfd, FileData &fd, BHead *bhead)
 {
   FileGlobal *fg = static_cast<FileGlobal *>(read_struct_and_validate_size(
       fd, bhead, "Data from Global block", INDEX_ID_NULL, sizeof(FileGlobal)));
 
   if (fg == nullptr) [[unlikely]] {
-    blo_readfile_invalidate(fd, bfd->main, "Corrupt .blend file, missing global block");
+    blo_readfile_invalidate(&fd, bfd.main, "Corrupt .blend file, missing global block");
     return nullptr;
   }
 
   /* NOTE: `bfd->main->versionfile` is supposed to have already been set from `fd->fileversion`
    * beforehand by calling code. */
-  bfd->main->subversionfile = fg->subversion;
-  bfd->main->has_forward_compatibility_issues = !MAIN_VERSION_FILE_OLDER_OR_EQUAL(
-      bfd->main, BLENDER_FILE_VERSION, BLENDER_FILE_SUBVERSION);
+  bfd.main->subversionfile = fg->subversion;
+  bfd.main->has_forward_compatibility_issues = !MAIN_VERSION_FILE_OLDER_OR_EQUAL(
+      bfd.main, BLENDER_FILE_VERSION, BLENDER_FILE_SUBVERSION);
 
-  bfd->main->minversionfile = fg->minversion;
-  bfd->main->minsubversionfile = fg->minsubversion;
+  bfd.main->minversionfile = fg->minversion;
+  bfd.main->minsubversionfile = fg->minsubversion;
 
-  bfd->main->build_commit_timestamp = fg->build_commit_timestamp;
-  STRNCPY(bfd->main->build_hash, fg->build_hash);
-  bfd->main->is_asset_edit_file = (fg->fileflags & G_FILE_ASSET_EDIT_FILE) != 0;
+  bfd.main->build_commit_timestamp = fg->build_commit_timestamp;
+  STRNCPY(bfd.main->build_hash, fg->build_hash);
+  bfd.main->is_asset_edit_file = (fg->fileflags & G_FILE_ASSET_EDIT_FILE) != 0;
 
-  STRNCPY(bfd->main->colorspace.scene_linear_name, fg->colorspace_scene_linear_name);
-  bfd->main->colorspace.scene_linear_to_xyz = float3x3(fg->colorspace_scene_linear_to_xyz);
+  STRNCPY(bfd.main->colorspace.scene_linear_name, fg->colorspace_scene_linear_name);
+  bfd.main->colorspace.scene_linear_to_xyz = float3x3(fg->colorspace_scene_linear_to_xyz);
 
-  bfd->fileflags = fg->fileflags;
-  bfd->globalf = fg->globalf;
+  bfd.fileflags = fg->fileflags;
+  bfd.globalf = fg->globalf;
 
   /* NOTE: since 88b24bc6bb, `fg->filepath` is only written for crash recovery and autosave files,
    * so only overwrite `fd->relabase` if it is not empty, in case a regular blendfile is opened
@@ -3857,40 +3857,40 @@ static BHead *read_global(BlendFileData *bfd, FileData *fd, BHead *bhead)
    * path. */
   if (G.fileflags & G_FILE_RECOVER_READ) {
     if (fg->filepath[0] != '\0') {
-      STRNCPY(fd->relabase, fg->filepath);
+      STRNCPY(fd.relabase, fg->filepath);
       /* Used to set expected original filepath in read Main, instead of the path of the recovery
        * file itself. */
-      STRNCPY(bfd->filepath, fg->filepath);
+      STRNCPY(bfd.filepath, fg->filepath);
     }
   }
 
-  bfd->curscreen = fg->curscreen;
-  bfd->curscene = fg->curscene;
-  bfd->cur_view_layer = fg->cur_view_layer;
+  bfd.curscreen = fg->curscreen;
+  bfd.curscene = fg->curscene;
+  bfd.cur_view_layer = fg->cur_view_layer;
 
   MEM_delete(fg);
 
-  fd->globalf = bfd->globalf;
-  fd->fileflags = bfd->fileflags;
+  fd.globalf = bfd.globalf;
+  fd.fileflags = bfd.fileflags;
 
-  return blo_bhead_next(fd, bhead);
+  return blo_bhead_next(&fd, bhead);
 }
 
 /* NOTE: this has to be kept for reading older files... */
-static void link_global(FileData *fd, BlendFileData *bfd)
+static void link_global(FileData &fd, BlendFileData &bfd)
 {
-  bfd->cur_view_layer = static_cast<ViewLayer *>(
-      blo_read_get_new_globaldata_address(fd, bfd->cur_view_layer));
-  bfd->curscreen = static_cast<bScreen *>(newlibadr(fd, nullptr, false, bfd->curscreen));
-  bfd->curscene = static_cast<Scene *>(newlibadr(fd, nullptr, false, bfd->curscene));
+  bfd.cur_view_layer = static_cast<ViewLayer *>(
+      blo_read_get_new_globaldata_address(&fd, bfd.cur_view_layer));
+  bfd.curscreen = static_cast<bScreen *>(newlibadr(fd, nullptr, false, bfd.curscreen));
+  bfd.curscene = static_cast<Scene *>(newlibadr(fd, nullptr, false, bfd.curscene));
   /* this happens in files older than 2.35 */
-  if (bfd->curscene == nullptr) {
-    if (bfd->curscreen) {
-      bfd->curscene = bfd->curscreen->scene;
+  if (bfd.curscene == nullptr) {
+    if (bfd.curscreen) {
+      bfd.curscene = bfd.curscreen->scene;
     }
   }
-  if (bfd->curscene == nullptr) {
-    bfd->curscene = bfd->main->scenes.first();
+  if (bfd.curscene == nullptr) {
+    bfd.curscene = bfd.main->scenes.first();
   }
 }
 
@@ -3900,9 +3900,9 @@ static void link_global(FileData *fd, BlendFileData *bfd)
 /** \name Versioning
  * \{ */
 
-static void do_versions_userdef(FileData * /*fd*/, BlendFileData *bfd)
+static void do_versions_userdef(const FileData & /*fd*/, BlendFileData &bfd)
 {
-  UserDef *user = bfd->user;
+  UserDef *user = bfd.user;
 
   if (user == nullptr) {
     return;
@@ -3911,7 +3911,7 @@ static void do_versions_userdef(FileData * /*fd*/, BlendFileData *bfd)
   blo_do_versions_userdef(user);
 }
 
-static void do_versions(FileData *fd, Library *lib, Main *main)
+static void do_versions(FileData *fd, const Library *lib, Main *main)
 {
   /* WATCH IT!!!: pointers from libdata have not been converted */
 
@@ -3929,18 +3929,18 @@ static void do_versions(FileData *fd, Library *lib, Main *main)
   if (!MAIN_VERSION_FILE_ATLEAST(main, 500, 70)) {
     /* Same as above, but decision to keep user-defined (aka custom properties) in nodes was taken
      * later during 5.0 development process. */
-    version_system_idprops_nodes_generate(main);
+    version_system_idprops_nodes_generate(*main);
   }
   if (!MAIN_VERSION_FILE_ATLEAST(main, 500, 110)) {
     /* Same as above, but children bones were missed by initial versioning code, attempt to
      * transfer idprops data still in case they have no system properties defined yet. */
-    version_system_idprops_children_bones_generate(main);
+    version_system_idprops_children_bones_generate(*main);
   }
 
   if (G.debug & G_DEBUG) {
     char build_commit_datetime[32];
     time_t temp_time = main->build_commit_timestamp;
-    tm *tm = (temp_time) ? gmtime(&temp_time) : nullptr;
+    const tm *tm = (temp_time) ? gmtime(&temp_time) : nullptr;
     if (tm) [[likely]] {
       strftime(build_commit_datetime, sizeof(build_commit_datetime), "%Y-%m-%d %H:%M", tm);
     }
@@ -3976,7 +3976,7 @@ static void do_versions(FileData *fd, Library *lib, Main *main)
     blo_do_versions_290(fd, lib, main);
   }
   if (!main->is_read_invalid) {
-    blo_do_versions_300(fd, lib, main);
+    blo_do_versions_300(*fd, lib, main);
   }
   if (!main->is_read_invalid) {
     blo_do_versions_400(fd, lib, main);
@@ -4020,73 +4020,73 @@ static void do_versions(FileData *fd, Library *lib, Main *main)
   main->is_locked_for_linking = false;
 }
 
-static void do_versions_after_linking(FileData *fd, Main *main)
+static void do_versions_after_linking(FileData *fd, Main &main)
 {
   BLI_assert(fd != nullptr);
 
   CLOG_DEBUG(&LOG,
              "Processing %s (%s), %d.%d",
-             main->curlib ? main->curlib->filepath : main->filepath,
-             main->curlib ? "LIB" : "MAIN",
-             main->versionfile,
-             main->subversionfile);
+             main.curlib ? main.curlib->filepath : main.filepath,
+             main.curlib ? "LIB" : "MAIN",
+             main.versionfile,
+             main.subversionfile);
 
   /* Don't allow versioning to create new data-blocks. */
-  main->is_locked_for_linking = true;
+  main.is_locked_for_linking = true;
 
-  if (!main->is_read_invalid) {
-    do_versions_after_linking_250(main);
+  if (!main.is_read_invalid) {
+    do_versions_after_linking_250(&main);
   }
-  if (!main->is_read_invalid) {
+  if (!main.is_read_invalid) {
     do_versions_after_linking_260(main);
   }
-  if (!main->is_read_invalid) {
-    do_versions_after_linking_270(main);
+  if (!main.is_read_invalid) {
+    do_versions_after_linking_270(&main);
   }
-  if (!main->is_read_invalid) {
-    do_versions_after_linking_280(fd, main);
+  if (!main.is_read_invalid) {
+    do_versions_after_linking_280(fd, &main);
   }
-  if (!main->is_read_invalid) {
-    do_versions_after_linking_290(fd, main);
+  if (!main.is_read_invalid) {
+    do_versions_after_linking_290(fd, &main);
   }
-  if (!main->is_read_invalid) {
-    do_versions_after_linking_300(fd, main);
+  if (!main.is_read_invalid) {
+    do_versions_after_linking_300(fd, &main);
   }
-  if (!main->is_read_invalid) {
-    do_versions_after_linking_400(fd, main);
+  if (!main.is_read_invalid) {
+    do_versions_after_linking_400(fd, &main);
   }
-  if (!main->is_read_invalid) {
-    do_versions_after_linking_401(fd, main);
+  if (!main.is_read_invalid) {
+    do_versions_after_linking_401(fd, &main);
   }
-  if (!main->is_read_invalid) {
-    do_versions_after_linking_402(fd, main);
+  if (!main.is_read_invalid) {
+    do_versions_after_linking_402(fd, &main);
   }
-  if (!main->is_read_invalid) {
-    do_versions_after_linking_403(fd, main);
+  if (!main.is_read_invalid) {
+    do_versions_after_linking_403(fd, &main);
   }
-  if (!main->is_read_invalid) {
-    do_versions_after_linking_404(fd, main);
+  if (!main.is_read_invalid) {
+    do_versions_after_linking_404(fd, &main);
   }
-  if (!main->is_read_invalid) {
-    do_versions_after_linking_405(fd, main);
+  if (!main.is_read_invalid) {
+    do_versions_after_linking_405(fd, &main);
   }
-  if (!main->is_read_invalid) {
-    do_versions_after_linking_500(fd, main);
+  if (!main.is_read_invalid) {
+    do_versions_after_linking_500(fd, &main);
   }
-  if (!main->is_read_invalid) {
-    do_versions_after_linking_501(fd, main);
+  if (!main.is_read_invalid) {
+    do_versions_after_linking_501(fd, &main);
   }
-  if (!main->is_read_invalid) {
-    do_versions_after_linking_502(fd, main);
+  if (!main.is_read_invalid) {
+    do_versions_after_linking_502(fd, &main);
   }
-  if (!main->is_read_invalid) {
-    do_versions_after_linking_503(fd, main);
+  if (!main.is_read_invalid) {
+    do_versions_after_linking_503(fd, &main);
   }
-  if (!main->is_read_invalid) {
+  if (!main.is_read_invalid) {
     do_versions_after_linking_504(fd, main);
   }
 
-  main->is_locked_for_linking = false;
+  main.is_locked_for_linking = false;
 }
 
 /** \} */
@@ -4114,9 +4114,9 @@ static int lib_link_cb(LibraryIDLinkCallbackData *cb_data)
     return IDWALK_RET_NOP;
   }
 
-  BlendLibReader *reader = static_cast<BlendLibReader *>(cb_data->user_data);
+  BlendLibReader &reader = *static_cast<BlendLibReader *>(cb_data->user_data);
   ID **id_ptr = cb_data->id_pointer;
-  ID *owner_id = cb_data->owner_id;
+  const ID *owner_id = cb_data->owner_id;
 
   *id_ptr = BLO_read_get_new_id_address(reader, owner_id, ID_IS_LINKED(owner_id), *id_ptr);
 
@@ -4160,7 +4160,7 @@ static void lib_link_all(FileData *fd, Main *bmain)
                                              IDWALK_DO_DEPRECATED_POINTERS);
       BKE_library_foreach_ID_link(bmain, id, lib_link_cb, &reader, flag);
 
-      after_liblink_id_process(&reader, id);
+      after_liblink_id_process(reader, *id);
 
       BLO_readfile_id_runtime_tags_for_write(*id).needs_linking = false;
     }
@@ -4195,12 +4195,12 @@ static void lib_link_all(FileData *fd, Main *bmain)
  * Those operations cannot perform properly in a split bmain case, since some data from other
  * bmain's (aka libraries) may not have been processed yet.
  */
-static void after_liblink_merged_bmain_process(Main *bmain, BlendFileReadReport *reports)
+static void after_liblink_merged_bmain_process(Main &bmain, BlendFileReadReport *reports)
 {
   /* We only expect a merged Main here, not a split one. */
-  BLI_assert(!bmain->split_mains);
+  BLI_assert(!bmain.split_mains);
 
-  if (!BKE_main_namemap_validate_and_fix(*bmain)) {
+  if (!BKE_main_namemap_validate_and_fix(bmain)) {
     BKE_report(
         reports ? reports->reports : nullptr,
         RPT_ERROR,
@@ -4213,10 +4213,10 @@ static void after_liblink_merged_bmain_process(Main *bmain, BlendFileReadReport 
 
   /* We could integrate that to mesh/curve/lattice lib_link, but this is really cheap process,
    * so simpler to just use it directly in this single call. */
-  BLO_main_validate_shapekeys(bmain, reports ? reports->reports : nullptr);
+  BLO_main_validate_shapekeys(&bmain, reports ? reports->reports : nullptr);
 
-  BLO_main_validate_embedded_flag(bmain, reports ? reports->reports : nullptr);
-  BLO_main_validate_embedded_liboverrides(bmain, reports ? reports->reports : nullptr);
+  BLO_main_validate_embedded_flag(&bmain, reports ? reports->reports : nullptr);
+  BLO_main_validate_embedded_liboverrides(&bmain, reports ? reports->reports : nullptr);
 
   /* We have to rebuild that runtime information *after* all data-blocks have been properly linked.
    */
@@ -4229,12 +4229,12 @@ static void after_liblink_merged_bmain_process(Main *bmain, BlendFileReadReport 
 /** \name Read User Preferences
  * \{ */
 
-static void direct_link_keymapitem(BlendDataReader *reader, wmKeyMapItem *kmi)
+static void direct_link_keymapitem(BlendDataReader &reader, wmKeyMapItem &kmi)
 {
-  BLO_read_struct(reader, IDProperty, &kmi->properties);
-  IDP_BlendDataRead(reader, &kmi->properties);
-  kmi->ptr = nullptr;
-  kmi->flag &= ~KMI_UPDATE;
+  BLO_read_struct(reader, IDProperty, &kmi.properties);
+  IDP_BlendDataRead(&reader, &kmi.properties);
+  kmi.ptr = nullptr;
+  kmi.flag &= ~KMI_UPDATE;
 }
 
 static size_t user_menu_item_struct_size(const eUserMenu_Type type)
@@ -4257,103 +4257,103 @@ static size_t user_menu_item_struct_size(const eUserMenu_Type type)
  *
  * \return nullptr if the block is missing or corrupt, invalidating the read.
  */
-static BHead *read_userdef(BlendFileData *bfd, FileData *fd, BHead *bhead)
+static BHead *read_userdef(BlendFileData &bfd, FileData *fd, BHead *bhead)
 {
   UserDef *user;
-  bfd->user = user = static_cast<UserDef *>(read_struct_and_validate_size(
-      fd, bhead, "Data for User Def", INDEX_ID_NULL, sizeof(UserDef)));
+  bfd.user = user = static_cast<UserDef *>(read_struct_and_validate_size(
+      *fd, bhead, "Data for User Def", INDEX_ID_NULL, sizeof(UserDef)));
 
   if (user == nullptr) [[unlikely]] {
-    blo_readfile_invalidate(fd, bfd->main, "Corrupt .blend file, missing user-preferences block");
+    blo_readfile_invalidate(fd, bfd.main, "Corrupt .blend file, missing user-preferences block");
     return nullptr;
   }
 
   /* User struct has separate do-version handling */
-  user->versionfile = bfd->main->versionfile;
-  user->subversionfile = bfd->main->subversionfile;
+  user->versionfile = bfd.main->versionfile;
+  user->subversionfile = bfd.main->subversionfile;
 
   /* read all data into fd->datamap */
-  bhead = read_data_into_datamap(fd, bhead, "Data for User Def", INDEX_ID_NULL);
+  bhead = read_data_into_datamap(*fd, bhead, "Data for User Def", INDEX_ID_NULL);
 
   BlendDataReader reader_ = {fd};
-  BlendDataReader *reader = &reader_;
+  BlendDataReader &reader = reader_;
 
-  BLO_read_struct_list(reader, bTheme, &user->themes);
-  BLO_read_struct_list(reader, wmKeyMap, &user->user_keymaps);
-  BLO_read_struct_list(reader, wmKeyConfigPref, &user->user_keyconfig_prefs);
-  BLO_read_struct_list(reader, bUserMenu, &user->user_menus);
-  BLO_read_struct_list(reader, bAddon, &user->addons);
-  BLO_read_struct_list(reader, bPathCompare, &user->autoexec_paths);
-  BLO_read_struct_list(reader, bUserScriptDirectory, &user->script_directories);
-  BLO_read_struct_list(reader, bUserAssetLibrary, &user->asset_libraries);
-  BLO_read_struct_list(reader, bUserExtensionRepo, &user->extension_repos);
-  BLO_read_struct_list(reader, bUserAssetShelfSettings, &user->asset_shelves_settings);
+  BLO_read_struct_list(&reader, bTheme, user->themes);
+  BLO_read_struct_list(&reader, wmKeyMap, user->user_keymaps);
+  BLO_read_struct_list(&reader, wmKeyConfigPref, user->user_keyconfig_prefs);
+  BLO_read_struct_list(&reader, bUserMenu, user->user_menus);
+  BLO_read_struct_list(&reader, bAddon, user->addons);
+  BLO_read_struct_list(&reader, bPathCompare, user->autoexec_paths);
+  BLO_read_struct_list(&reader, bUserScriptDirectory, user->script_directories);
+  BLO_read_struct_list(&reader, bUserAssetLibrary, user->asset_libraries);
+  BLO_read_struct_list(&reader, bUserExtensionRepo, user->extension_repos);
+  BLO_read_struct_list(&reader, bUserAssetShelfSettings, user->asset_shelves_settings);
 
   for (wmKeyMap &keymap : user->user_keymaps) {
     keymap.modal_items = nullptr;
     keymap.poll = nullptr;
     keymap.flag &= ~KEYMAP_UPDATE;
 
-    BLO_read_struct_list(reader, wmKeyMapDiffItem, &keymap.diff_items);
-    BLO_read_struct_list(reader, wmKeyMapItem, &keymap.items);
+    BLO_read_struct_list(&reader, wmKeyMapDiffItem, keymap.diff_items);
+    BLO_read_struct_list(&reader, wmKeyMapItem, keymap.items);
 
     for (wmKeyMapDiffItem &kmdi : keymap.diff_items) {
       BLO_read_struct(reader, wmKeyMapItem, &kmdi.remove_item);
       BLO_read_struct(reader, wmKeyMapItem, &kmdi.add_item);
 
       if (kmdi.remove_item) {
-        direct_link_keymapitem(reader, kmdi.remove_item);
+        direct_link_keymapitem(reader, *kmdi.remove_item);
       }
       if (kmdi.add_item) {
-        direct_link_keymapitem(reader, kmdi.add_item);
+        direct_link_keymapitem(reader, *kmdi.add_item);
       }
     }
 
     for (wmKeyMapItem &kmi : keymap.items) {
-      direct_link_keymapitem(reader, &kmi);
+      direct_link_keymapitem(reader, kmi);
     }
   }
 
   for (wmKeyConfigPref &kpt : user->user_keyconfig_prefs) {
     BLO_read_struct(reader, IDProperty, &kpt.prop);
-    IDP_BlendDataRead(reader, &kpt.prop);
+    IDP_BlendDataRead(&reader, &kpt.prop);
   }
 
   for (bUserMenu &um : user->user_menus) {
     BLO_read_struct_list_with_type_size<bUserMenuItem>(
-        reader, &um.items, [](const bUserMenuItem &umi) {
+        &reader, um.items, [](const bUserMenuItem &umi) {
           return user_menu_item_struct_size(umi.type);
         });
     for (bUserMenuItem &umi : um.items) {
       if (umi.type == USER_MENU_TYPE_OPERATOR) {
-        bUserMenuItem_Op *umi_op = reinterpret_cast<bUserMenuItem_Op *>(&umi);
-        BLO_read_struct(reader, IDProperty, &umi_op->prop);
-        IDP_BlendDataRead(reader, &umi_op->prop);
+        bUserMenuItem_Op &umi_op = reinterpret_cast<bUserMenuItem_Op &>(umi);
+        BLO_read_struct(reader, IDProperty, &umi_op.prop);
+        IDP_BlendDataRead(&reader, &umi_op.prop);
       }
     }
   }
 
   for (bAddon &addon : user->addons) {
     BLO_read_struct(reader, IDProperty, &addon.prop);
-    IDP_BlendDataRead(reader, &addon.prop);
+    IDP_BlendDataRead(&reader, &addon.prop);
   }
 
   for (bUserAssetLibrary &asset_library_ref : user->asset_libraries) {
-    BKE_preferences_asset_library_read_data(reader, &asset_library_ref);
+    BKE_preferences_asset_library_read_data(&reader, asset_library_ref);
   }
 
   for (bUserExtensionRepo &repo_ref : user->extension_repos) {
-    BKE_preferences_extension_repo_read_data(reader, &repo_ref);
+    BKE_preferences_extension_repo_read_data(&reader, repo_ref);
   }
 
   for (bUserAssetShelfSettings &shelf_settings : user->asset_shelves_settings) {
-    BKE_asset_catalog_path_list_blend_read_data(reader, shelf_settings.enabled_catalog_paths);
+    BKE_asset_catalog_path_list_blend_read_data(&reader, shelf_settings.enabled_catalog_paths);
   }
 
   /* XXX */
   user->uifonts.first_ = user->uifonts.last_ = nullptr;
 
-  BLO_read_struct_list(reader, uiStyle, &user->uistyles);
+  BLO_read_struct_list(&reader, uiStyle, user->uistyles);
 
   /* Don't read the active app template, use the default one. */
   user->app_template[0] = '\0';
@@ -4363,7 +4363,7 @@ static BHead *read_userdef(BlendFileData *bfd, FileData *fd, BHead *bhead)
   user->edit_studio_light = 0;
 
   /* free fd->datamap again */
-  oldnewmap_clear(fd->datamap);
+  oldnewmap_clear(*fd->datamap);
 
   return bhead;
 }
@@ -4380,7 +4380,7 @@ static int read_undo_remap_noundo_data_cb(LibraryIDLinkCallbackData *cb_data)
     return IDWALK_RET_NOP;
   }
 
-  IDNameLib_Map *new_idmap_uid = static_cast<IDNameLib_Map *>(cb_data->user_data);
+  const IDNameLib_Map *new_idmap_uid = static_cast<IDNameLib_Map *>(cb_data->user_data);
   ID **id_pointer = cb_data->id_pointer;
   if (*id_pointer != nullptr) {
     *id_pointer = BKE_main_idmap_lookup_uid(new_idmap_uid, (*id_pointer)->session_uid);
@@ -4396,9 +4396,9 @@ static int read_undo_remap_noundo_data_cb(LibraryIDLinkCallbackData *cb_data)
  * still valid.
  *
  * This code performs a remapping based on the session_uid. */
-static void read_undo_remap_noundo_data(FileData *fd)
+static void read_undo_remap_noundo_data(FileData &fd)
 {
-  Main *new_bmain = fd->bmain;
+  Main *new_bmain = fd.bmain;
   ID *id_iter;
   FOREACH_MAIN_ID_BEGIN (new_bmain, id_iter) {
     if (ID_IS_LINKED(id_iter)) {
@@ -4409,7 +4409,7 @@ static void read_undo_remap_noundo_data(FileData *fd)
     }
 
     BKE_library_foreach_ID_link(
-        new_bmain, id_iter, read_undo_remap_noundo_data_cb, fd->new_idmap_uid, IDWALK_INCLUDE_UI);
+        new_bmain, id_iter, read_undo_remap_noundo_data_cb, fd.new_idmap_uid, IDWALK_INCLUDE_UI);
   }
   FOREACH_MAIN_ID_END;
 }
@@ -4418,13 +4418,13 @@ static void read_undo_remap_noundo_data(FileData *fd)
  * Contains sanity/debug checks to be performed at the very end of the reading process (i.e. after
  * data, liblink, linked data, etc. has been done).
  */
-static void blo_read_file_checks(Main *bmain)
+static void blo_read_file_checks(Main &bmain)
 {
 #ifndef NDEBUG
-  BLI_assert(!bmain->split_mains);
-  BLI_assert(!bmain->is_read_invalid);
+  BLI_assert(!bmain.split_mains);
+  BLI_assert(!bmain.is_read_invalid);
 
-  for (wmWindowManager &wm : bmain->wm) {
+  for (wmWindowManager &wm : bmain.wm) {
     for (wmWindow &win : wm.windows) {
       /* This pointer is deprecated and should always be nullptr. */
       BLI_assert(win.screen == nullptr);
@@ -4434,7 +4434,7 @@ static void blo_read_file_checks(Main *bmain)
   UNUSED_VARS_NDEBUG(bmain);
 }
 
-BlendFileData *blo_read_file_internal(FileData *fd, const char *filepath)
+BlendFileData &blo_read_file_internal(FileData *fd, const char *filepath)
 {
   BHead *bhead = blo_bhead_first(fd);
   BlendFileData *bfd;
@@ -4446,12 +4446,12 @@ BlendFileData *blo_read_file_internal(FileData *fd, const char *filepath)
     /* Find all 'no undo' IDs from the old Main. These will be moved (re-used) into the new Main.
      * Also find all of their dependencies (local ones are ignored currently, but linked ones are
      * also forced-moved into the new Main, even if they did not exist in the loaded memfile). */
-    read_undo_tag_all_noundo_ids(fd);
+    read_undo_tag_all_noundo_ids(*fd);
   }
 
   bfd = MEM_new<BlendFileData>(__func__);
 
-  bfd->main = BKE_main_new();
+  bfd->main = &BKE_main_new();
   bfd->main->versionfile = fd->fileversion;
   STRNCPY(bfd->filepath, filepath);
 
@@ -4474,7 +4474,7 @@ BlendFileData *blo_read_file_internal(FileData *fd, const char *filepath)
 
   BLI_SCOPED_DEFER([&]() {
     if (bfd->main->is_read_invalid && bfd->main->split_mains) {
-      read_libraries_free_placeholders(fd);
+      read_libraries_free_placeholders(*fd);
     }
   });
 
@@ -4482,7 +4482,7 @@ BlendFileData *blo_read_file_internal(FileData *fd, const char *filepath)
     /* We only read & store .blend thumbnail in background mode
      * (because we cannot re-generate it, no OpenGL available).
      */
-    const int *data = read_file_thumbnail(fd);
+    const int *data = read_file_thumbnail(*fd);
 
     if (data) {
       const int width = data[0];
@@ -4504,10 +4504,10 @@ BlendFileData *blo_read_file_internal(FileData *fd, const char *filepath)
   if (is_undo) {
     /* This idmap will store UIDs of all IDs ending up in the new main, whether they are newly
      * read, or re-used from the old main. */
-    fd->new_idmap_uid = BKE_main_idmap_create(fd->bmain, false, nullptr, MAIN_IDMAP_TYPE_UID);
+    fd->new_idmap_uid = &BKE_main_idmap_create(fd->bmain, false, nullptr, MAIN_IDMAP_TYPE_UID);
 
     /* Copy all 'no undo' local data from old to new bmain. */
-    read_undo_reuse_noundo_local_ids(fd);
+    read_undo_reuse_noundo_local_ids(*fd);
   }
 
   while (bhead) {
@@ -4524,14 +4524,14 @@ BlendFileData *blo_read_file_internal(FileData *fd, const char *filepath)
         bhead = blo_bhead_next(fd, bhead);
         break;
       case BLO_CODE_GLOB:
-        bhead = read_global(bfd, fd, bhead);
+        bhead = read_global(*bfd, *fd, bhead);
         break;
       case BLO_CODE_USER:
         if (fd->skip_flags & BLO_READ_SKIP_USERDEF) {
           bhead = blo_bhead_next(fd, bhead);
         }
         else {
-          bhead = read_userdef(bfd, fd, bhead);
+          bhead = read_userdef(*bfd, fd, bhead);
         }
         break;
       case BLO_CODE_ENDB:
@@ -4582,7 +4582,7 @@ BlendFileData *blo_read_file_internal(FileData *fd, const char *filepath)
         /* pass on to default */
         ATTR_FALLTHROUGH;
       default: {
-        if ((fd->skip_flags & BLO_READ_SKIP_DATA) != 0 || !blo_bhead_is_id_valid_type(bhead)) {
+        if ((fd->skip_flags & BLO_READ_SKIP_DATA) != 0 || !blo_bhead_is_id_valid_type(*bhead)) {
           bhead = blo_bhead_next(fd, bhead);
           break;
         }
@@ -4600,7 +4600,7 @@ BlendFileData *blo_read_file_internal(FileData *fd, const char *filepath)
          * definition. So we can use the entry at the end of `fd->bmain->split_mains`, typically
          * the one last added in #direct_link_library. */
         bmain_to_read_into = (*fd->bmain->split_mains)[fd->bmain->split_mains->size() - 1];
-        is_linked_packed_id = (blo_bhead_id_flag(fd, bhead) & ID_FLAG_LINKED_AND_PACKED) != 0;
+        is_linked_packed_id = (blo_bhead_id_flag(*fd, *bhead) & ID_FLAG_LINKED_AND_PACKED) != 0;
         BLI_assert_msg((bmain_to_read_into == fd->bmain || is_linked_packed_id),
                        "Local IDs should always be put in the first Main split data-base, not in "
                        "a 'linked data' one");
@@ -4609,7 +4609,7 @@ BlendFileData *blo_read_file_internal(FileData *fd, const char *filepath)
     if (bmain_to_read_into) {
       const eID_Tag id_tag = is_linked_packed_id ? ID_TAG_EXTERN : ID_TAG_LOCAL;
       bhead = read_libblock(
-          fd, bmain_to_read_into, bhead, id_tag, {}, placeholder_set_indirect_extern, nullptr);
+          *fd, bmain_to_read_into, bhead, id_tag, {}, placeholder_set_indirect_extern, nullptr);
     }
 
     /* It's not enough to check `bfd->main->is_read_invalid` because the error may have
@@ -4622,15 +4622,15 @@ BlendFileData *blo_read_file_internal(FileData *fd, const char *filepath)
     }
 
     if (bfd->main->is_read_invalid) {
-      return bfd;
+      return *bfd;
     }
   }
 
   if (is_undo) {
     /* Move remaining libraries containing 'no undo' IDs from old to new Main. */
-    read_undo_libraries_preserve_never_undo_libraries(fd);
+    read_undo_libraries_preserve_never_undo_libraries(*fd);
     /* Remove from the new Main regular linked IDs that are unused. */
-    read_undo_libraries_cleanup_unused_ids(fd);
+    read_undo_libraries_cleanup_unused_ids(*fd);
   }
 
   /* Ensure fully valid and unique ID names before calling first stage of versioning. */
@@ -4665,7 +4665,7 @@ BlendFileData *blo_read_file_internal(FileData *fd, const char *filepath)
   }
 
   if (bfd->main->is_read_invalid) {
-    return bfd;
+    return *bfd;
   }
 
   /* Do versioning before read_libraries, but skip in undo case. */
@@ -4704,19 +4704,19 @@ BlendFileData *blo_read_file_internal(FileData *fd, const char *filepath)
     }
 
     if ((fd->skip_flags & BLO_READ_SKIP_USERDEF) == 0) {
-      do_versions_userdef(fd, bfd);
+      do_versions_userdef(*fd, *bfd);
     }
   }
 
   if (bfd->main->is_read_invalid) {
-    return bfd;
+    return *bfd;
   }
 
   if ((fd->skip_flags & BLO_READ_SKIP_DATA) == 0) {
     fd->reports->duration.libraries = BLI_time_now_seconds();
-    read_libraries(fd);
+    read_libraries(*fd);
     if (bfd->main->is_read_invalid) {
-      return bfd;
+      return *bfd;
     }
 
     BLI_assert((*bfd->main->split_mains)[0] == bfd->main);
@@ -4724,16 +4724,16 @@ BlendFileData *blo_read_file_internal(FileData *fd, const char *filepath)
 
     lib_link_all(fd, bfd->main);
     if (bfd->main->is_read_invalid) {
-      return bfd;
+      return *bfd;
     }
 
-    after_liblink_merged_bmain_process(bfd->main, fd->reports);
+    after_liblink_merged_bmain_process(*bfd->main, fd->reports);
 
     if (is_undo) {
       /* Ensure ID usages of reused 'no undo' IDs remain valid. */
       /* Although noundo data was reused as-is from the old main, it may have ID pointers to data
        * that has been removed, or that have a new address. */
-      read_undo_remap_noundo_data(fd);
+      read_undo_remap_noundo_data(*fd);
     }
 
     fd->reports->duration.libraries = BLI_time_now_seconds() - fd->reports->duration.libraries;
@@ -4763,8 +4763,8 @@ BlendFileData *blo_read_file_internal(FileData *fd, const char *filepath)
         do_versions_after_linking((mainvar->curlib && mainvar->curlib->runtime->filedata) ?
                                       mainvar->curlib->runtime->filedata :
                                       fd,
-                                  mainvar);
-        IMB_colormanagement_working_space_convert(mainvar, bfd->main);
+                                  *mainvar);
+        IMB_colormanagement_working_space_convert(*mainvar, *bfd->main);
       }
       blo_join_main(bfd->main);
 
@@ -4780,7 +4780,7 @@ BlendFileData *blo_read_file_internal(FileData *fd, const char *filepath)
       /* Now we can clear this runtime library filedata, it is not needed anymore.
        *
        * NOTE: This is also important to do for archive libraries. */
-      library_filedata_release(&lib);
+      library_filedata_release(lib);
       /* If no data-blocks were read from a library (should only happen when all references to a
        * library's data are `ID_FLAG_INDIRECT_WEAK_LINK`), its versionfile will still be zero and
        * it can be deleted.
@@ -4815,7 +4815,7 @@ BlendFileData *blo_read_file_internal(FileData *fd, const char *filepath)
     }
 
     if (bfd->main->is_read_invalid) {
-      return bfd;
+      return *bfd;
     }
 
     /* After all data has been read and versioned, uses ID_TAG_NEW. Theoretically this should
@@ -4823,13 +4823,13 @@ BlendFileData *blo_read_file_internal(FileData *fd, const char *filepath)
      * a cache. */
     bke::node_tree_update_all_new(*bfd->main);
 
-    placeholders_ensure_valid(bfd->main);
+    placeholders_ensure_valid(*bfd->main);
 
-    BKE_main_id_tag_all(bfd->main, ID_TAG_NEW, false);
+    BKE_main_id_tag_all(*bfd->main, ID_TAG_NEW, false);
 
     /* Must happen before applying liboverrides, as this process may fully invalidate e.g. view
      * layer pointers in case a Scene is a liboverride. */
-    link_global(fd, bfd);
+    link_global(*fd, *bfd);
 
     /* Now that all our data-blocks are loaded,
      * we can re-generate overrides from their references. */
@@ -4848,13 +4848,13 @@ BlendFileData *blo_read_file_internal(FileData *fd, const char *filepath)
        * above update of liboverrides will have completely invalidated its old content, so the
        * current view-layer needs to be searched for again. */
       if (bfd->cur_view_layer != nullptr) {
-        bfd->cur_view_layer = BKE_view_layer_find(bfd->curscene, cur_view_layer_name.c_str());
+        bfd->cur_view_layer = BKE_view_layer_find(*bfd->curscene, cur_view_layer_name.c_str());
       }
 
       /* FIXME Temporary 'fix' to a problem in how temp ID are copied in
        * `BKE_lib_override_library_main_update`, see #103062.
        * Proper fix involves first addressing #90610. */
-      BKE_main_collections_parent_relations_rebuild(bfd->main);
+      BKE_main_collections_parent_relations_rebuild(*bfd->main);
 
       /* Update invariants after re-generating overrides. */
       BKE_main_ensure_invariants(*bfd->main);
@@ -4870,7 +4870,7 @@ BlendFileData *blo_read_file_internal(FileData *fd, const char *filepath)
 
     BKE_layer_collection_resync_allow(*bfd->main);
 
-    BKE_collections_after_lib_link(bfd->main);
+    BKE_collections_after_lib_link(*bfd->main);
 
     /* Make all relative paths, relative to the open blend file. */
     fix_relpaths_library(fd->relabase, bfd->main);
@@ -4885,9 +4885,9 @@ BlendFileData *blo_read_file_internal(FileData *fd, const char *filepath)
   BLI_assert(bfd->main->id_map == nullptr);
 
   /* Sanity checks. */
-  blo_read_file_checks(bfd->main);
+  blo_read_file_checks(*bfd->main);
 
-  return bfd;
+  return *bfd;
 }
 
 /** \} */
@@ -4917,39 +4917,39 @@ static int verg_bheadsort(const void *v1, const void *v2)
   return 0;
 }
 
-static void sort_bhead_old_map(FileData *fd)
+static void sort_bhead_old_map(FileData &fd)
 {
   BHead *bhead;
   BHeadSort *bhs;
   int tot = 0;
 
-  for (bhead = blo_bhead_first(fd); bhead; bhead = blo_bhead_next(fd, bhead)) {
+  for (bhead = blo_bhead_first(&fd); bhead; bhead = blo_bhead_next(&fd, bhead)) {
     tot++;
   }
 
-  fd->tot_bheadmap = tot;
+  fd.tot_bheadmap = tot;
   if (tot == 0) {
     return;
   }
 
-  bhs = fd->bheadmap = MEM_new_array_uninitialized<BHeadSort>(tot, "BHeadSort");
+  bhs = fd.bheadmap = MEM_new_array_uninitialized<BHeadSort>(tot, "BHeadSort");
 
-  for (bhead = blo_bhead_first(fd); bhead; bhead = blo_bhead_next(fd, bhead), bhs++) {
+  for (bhead = blo_bhead_first(&fd); bhead; bhead = blo_bhead_next(&fd, bhead), bhs++) {
     bhs->bhead = bhead;
     bhs->old = bhead->old;
   }
 
-  qsort(fd->bheadmap, tot, sizeof(BHeadSort), verg_bheadsort);
+  qsort(fd.bheadmap, tot, sizeof(BHeadSort), verg_bheadsort);
 }
 
-static BHead *find_previous_lib(FileData *fd, BHead *bhead)
+static BHead *find_previous_lib(const FileData &fd, BHead *bhead)
 {
   /* Skip library data-blocks in undo, see comment in read_libblock. */
-  if (fd->flags & FD_FLAGS_IS_MEMFILE) {
+  if (fd.flags & FD_FLAGS_IS_MEMFILE) {
     return nullptr;
   }
 
-  for (; bhead; bhead = blo_bhead_prev(fd, bhead)) {
+  for (; bhead; bhead = blo_bhead_prev(&fd, bhead)) {
     if (bhead->code == ID_LI) {
       break;
     }
@@ -4958,7 +4958,7 @@ static BHead *find_previous_lib(FileData *fd, BHead *bhead)
   return bhead;
 }
 
-static Library *read_library_struct(FileData *fd, BHead *bheadlib)
+static Library *read_library_struct(FileData *fd, BHead &bheadlib)
 {
   ID *id = read_id_struct(fd, bheadlib, "Data for Library ID type", INDEX_ID_NULL);
   if (id && id->id_type() != ID_LI) [[unlikely]] {
@@ -4973,7 +4973,7 @@ static Library *read_library_struct(FileData *fd, BHead *bheadlib)
 
   /* The file path must have a null terminated string. */
   Library *lib = reinterpret_cast<Library *>(id);
-  if (lib && !library_filepath_is_valid(lib)) [[unlikely]] {
+  if (lib && !library_filepath_is_valid(*lib)) [[unlikely]] {
     MEM_delete(lib);
     fd->flags &= ~FD_FLAGS_FILE_OK;
     if (fd->bmain) {
@@ -4996,7 +4996,7 @@ static BHead *find_bhead(FileData *fd, void *old)
   }
 
   if (fd->bheadmap == nullptr) {
-    sort_bhead_old_map(fd);
+    sort_bhead_old_map(*fd);
   }
 
   bhs_s.old = old;
@@ -5018,18 +5018,18 @@ static BHead *find_bhead(FileData *fd, void *old)
   return nullptr;
 }
 
-static BHead *find_bhead_from_code_name(FileData *fd, const short idcode, const char *name)
+static BHead *find_bhead_from_code_name(const FileData &fd, const short idcode, const char *name)
 {
   char idname_full[MAX_ID_NAME];
   *(reinterpret_cast<short *>(idname_full)) = idcode;
   STRNCPY(MutableCStr(idname_full).drop_front(2), name);
 
-  return fd->bhead_idname_map->lookup_default(idname_full, nullptr);
+  return fd.bhead_idname_map->lookup_default(idname_full, nullptr);
 }
 
-static BHead *find_bhead_from_idname(FileData *fd, const char *idname)
+static BHead *find_bhead_from_idname(const FileData &fd, const char *idname)
 {
-  BHead *bhead = fd->bhead_idname_map->lookup_default(idname, nullptr);
+  BHead *bhead = fd.bhead_idname_map->lookup_default(idname, nullptr);
   if (bhead) [[likely]] {
     return bhead;
   }
@@ -5043,10 +5043,10 @@ static BHead *find_bhead_from_idname(FileData *fd, const char *idname)
   return find_bhead_from_code_name(fd, id_code_old, idname + 2);
 }
 
-static ID *library_id_is_yet_read_deep_hash(FileData *fd, BHead *bhead)
+static ID *library_id_is_yet_read_deep_hash(const FileData &fd, const BHead &bhead)
 {
   if (const IDHash *deep_hash = blo_bhead_id_deep_hash(fd, bhead)) {
-    if (ID *existing_id = fd->id_by_deep_hash->lookup_default(*deep_hash, nullptr)) {
+    if (ID *existing_id = fd.id_by_deep_hash->lookup_default(*deep_hash, nullptr)) {
       return existing_id;
     }
   }
@@ -5056,7 +5056,7 @@ static ID *library_id_is_yet_read_deep_hash(FileData *fd, BHead *bhead)
 static ID *library_id_is_yet_read_main(Main *mainvar, const char *idname)
 {
   if (mainvar->id_map == nullptr) {
-    mainvar->id_map = BKE_main_idmap_create(mainvar, false, nullptr, MAIN_IDMAP_TYPE_NAME);
+    mainvar->id_map = &BKE_main_idmap_create(mainvar, false, nullptr, MAIN_IDMAP_TYPE_NAME);
   }
   BLI_assert(BKE_main_idmap_main_get(mainvar->id_map) == mainvar);
 
@@ -5067,7 +5067,7 @@ static ID *library_id_is_yet_read_main(Main *mainvar, const char *idname)
   return existing_id;
 }
 
-static ID *library_id_is_yet_read(FileData *fd, Main *mainvar, BHead *bhead)
+static ID *library_id_is_yet_read(FileData &fd, Main *mainvar, const BHead &bhead)
 {
   if (ID *existing_id = library_id_is_yet_read_deep_hash(fd, bhead)) {
     return existing_id;
@@ -5080,7 +5080,7 @@ static ID *library_id_is_yet_read(FileData *fd, Main *mainvar, BHead *bhead)
   return library_id_is_yet_read_main(mainvar, idname);
 }
 
-static void read_libraries_report_invalid_id_names(FileData *fd,
+static void read_libraries_report_invalid_id_names(const FileData *fd,
                                                    ReportList *reports,
                                                    const bool has_forward_compatibility_issues,
                                                    const char *filepath)
@@ -5113,7 +5113,7 @@ static void read_libraries_report_invalid_id_names(FileData *fd,
 
 using BLOExpandDoitCallback = void (*)(void *fdhandle,
                                        std::queue<ID *> &ids_to_expand,
-                                       Main *mainvar,
+                                       Main &mainvar,
                                        void *idv);
 
 struct BlendExpander {
@@ -5135,7 +5135,7 @@ struct BlendExpander {
  * NOTE: The process is a bit more complex for packed linked IDs and their archive libraries, as
  * in this case, this function also needs to find or create a new suitable archive library, i.e.
  * one which does not contain yet the given ID (from its name & type). */
-static Main *blo_find_main_for_library_and_idname(FileData *fd,
+static Main *blo_find_main_for_library_and_idname(FileData &fd,
                                                   const BHead *bheadlib,
                                                   const char *lib_filepath,
                                                   const char *relabase,
@@ -5151,7 +5151,7 @@ static Main *blo_find_main_for_library_and_idname(FileData *fd,
   BLI_path_abs(filepath_abs, relabase);
   BLI_path_normalize(filepath_abs);
 
-  for (Main *main_it : *fd->bmain->split_mains) {
+  for (Main *main_it : *fd.bmain->split_mains) {
     const char *libname = (main_it->curlib) ? main_it->curlib->runtime->filepath_abs :
                                               main_it->filepath;
 
@@ -5181,7 +5181,7 @@ static Main *blo_find_main_for_library_and_idname(FileData *fd,
     if (parent_lib) {
       /* Try to find an 'available' existing archive Main library, i.e. one that does not yet
        * contain an ID of the same type and name. */
-      for (Main *main_it : *fd->bmain->split_mains) {
+      for (Main *main_it : *fd.bmain->split_mains) {
         if (!main_it->curlib || (main_it->curlib->flag & LIBRARY_FLAG_IS_ARCHIVE) == 0 ||
             main_it->curlib->archive_parent_library != parent_lib)
         {
@@ -5192,8 +5192,8 @@ static Main *blo_find_main_for_library_and_idname(FileData *fd,
            * deep_hash. Otherwise, a previous call to `library_id_is_yet_read()` should have
            * returned this ID, and this code should not be reached. */
           BLI_assert((packed_id->lib->flag & LIBRARY_FLAG_IS_EXTERNAL) ||
-                     !blo_bhead_id_deep_hash(fd, id_bhead) ||
-                     packed_id->deep_hash != *blo_bhead_id_deep_hash(fd, id_bhead));
+                     !blo_bhead_id_deep_hash(fd, *id_bhead) ||
+                     packed_id->deep_hash != *blo_bhead_id_deep_hash(fd, *id_bhead));
           UNUSED_VARS_NDEBUG(packed_id, id_bhead);
           continue;
         }
@@ -5214,7 +5214,7 @@ static Main *blo_find_main_for_library_and_idname(FileData *fd,
            * FileData.
            */
           BLI_assert(main_it->curlib->runtime->is_filedata_owner == false);
-          if (main_it->curlib->runtime->filedata != fd) {
+          if (main_it->curlib->runtime->filedata != &fd) {
             continue;
           }
         }
@@ -5232,7 +5232,7 @@ static Main *blo_find_main_for_library_and_idname(FileData *fd,
          * is not possible here (though _usually_ true). Instead, simply ensure that the chosen
          * archive library does not own its file-data (it never should!), before overriding it. */
         BLI_assert(!main_it->curlib->runtime->is_filedata_owner);
-        main_it->curlib->runtime->filedata = fd;
+        main_it->curlib->runtime->filedata = &fd;
         main_it->curlib->runtime->is_filedata_owner = false;
         BLI_assert(main_it->versionfile != 0);
         CLOG_DEBUG(&LOG,
@@ -5245,9 +5245,9 @@ static Main *blo_find_main_for_library_and_idname(FileData *fd,
     else {
       /* An archive library requires an existing parent library, create an empty, 'virtual' one if
        * needed. */
-      Main *reference_bmain = blo_add_main_for_library(
+      Main &reference_bmain = blo_add_main_for_library(
           fd, bheadlib, nullptr, nullptr, lib_filepath, filepath_abs, false, is_external_lib);
-      parent_lib = reference_bmain->curlib;
+      parent_lib = reference_bmain.curlib;
       CLOG_DEBUG(&LOG,
                  "Added new parent library '%s' for file path '%s'",
                  parent_lib->id.name,
@@ -5256,7 +5256,7 @@ static Main *blo_find_main_for_library_and_idname(FileData *fd,
   }
   BLI_assert(parent_lib || !is_packed_id);
 
-  Main *bmain = blo_add_main_for_library(fd,
+  Main &bmain = blo_add_main_for_library(fd,
                                          bheadlib,
                                          nullptr,
                                          parent_lib,
@@ -5265,19 +5265,19 @@ static Main *blo_find_main_for_library_and_idname(FileData *fd,
                                          is_packed_id,
                                          is_external_lib);
 
-  read_file_version_and_colorspace(fd, bmain);
+  read_file_version_and_colorspace(fd, &bmain);
 
   if (is_packed_id) {
     CLOG_DEBUG(&LOG,
                "Added new archive library '%s' for the packed ID '%s'",
-               bmain->curlib->id.name,
+               bmain.curlib->id.name,
                id_name);
   }
   else {
     CLOG_DEBUG(
-        &LOG, "Added new library '%s' for file path '%s'", bmain->curlib->id.name, lib_filepath);
+        &LOG, "Added new library '%s' for file path '%s'", bmain.curlib->id.name, lib_filepath);
   }
-  return bmain;
+  return &bmain;
 }
 
 /* Actually load an ID from a library. There are three possible cases here:
@@ -5292,7 +5292,7 @@ static void read_id_in_lib(FileData *fd,
                            std::queue<ID *> &ids_to_expand,
                            Main *libmain,
                            Library *parent_lib,
-                           BHead *bhead,
+                           BHead &bhead,
                            ID *existing_id,
                            ID_Readfile_Data::Tags id_read_tags)
 {
@@ -5300,21 +5300,21 @@ static void read_id_in_lib(FileData *fd,
 
   if (id == nullptr) {
     BLI_assert(libmain);
-    id = library_id_is_yet_read(fd, libmain, bhead);
+    id = library_id_is_yet_read(*fd, libmain, bhead);
   }
   if (id == nullptr) {
     /* ID has not been read yet, add placeholder to the main of the
      * library it belongs to, so that it will be read later. */
     BLI_assert((fd->id_tag_extra & ID_TAG_EXTERN) == 0);
     read_libblock(
-        fd, libmain, bhead, fd->id_tag_extra | ID_TAG_INDIRECT, id_read_tags, false, &id);
+        *fd, libmain, &bhead, fd->id_tag_extra | ID_TAG_INDIRECT, id_read_tags, false, &id);
     /* A corrupt block may fail to read, leaving `id` null.
      * Skip it rather than dereferencing null - #read_libblock has already advanced
      * past the block, and #link_named_part handles the same case this way. */
     if (id == nullptr) {
       return;
     }
-    id_sort_by_name(which_libbase(libmain, id->id_type()), id, static_cast<ID *>(id->prev));
+    id_sort_by_name(*which_libbase(libmain, id->id_type()), id, static_cast<ID *>(id->prev));
 
     /* commented because this can print way too much */
     // if (G.debug & G_DEBUG) printf("expand_doit: other lib %s\n", lib->filepath);
@@ -5351,7 +5351,7 @@ static void read_id_in_lib(FileData *fd,
      * (B) forest.blend: contains Forest collection linking in Tree from tree.blend.
      * (C) shot.blend: links in both Tree from tree.blend and Forest from forest.blend.
      */
-    oldnewmap_lib_insert(fd, bhead->old, id, bhead->code);
+    oldnewmap_lib_insert(*fd, bhead.old, id, bhead.code);
 
     /* Commented because this can print way too much. */
 #if 0
@@ -5364,12 +5364,12 @@ static void read_id_in_lib(FileData *fd,
 
 static void expand_doit_library(void *fdhandle,
                                 std::queue<ID *> &ids_to_expand,
-                                Main *mainvar,
+                                Main &mainvar,
                                 void *old)
 {
   FileData *fd = static_cast<FileData *>(fdhandle);
 
-  if (mainvar->is_read_invalid) {
+  if (mainvar.is_read_invalid) {
     return;
   }
 
@@ -5381,16 +5381,16 @@ static void expand_doit_library(void *fdhandle,
   if (bhead->code == ID_SCRN) {
     bhead->code = ID_SCR;
   }
-  if (!blo_bhead_is_id_valid_type(bhead)) {
+  if (!blo_bhead_is_id_valid_type(*bhead)) {
     return;
   }
-  const char *id_name = blo_bhead_id_name(fd, bhead);
+  const char *id_name = blo_bhead_id_name(*fd, *bhead);
   if (!id_name) {
     /* Do not allow linking ID which names are invalid (likely coming from a future version of
      * Blender allowing longer names). */
     return;
   }
-  const bool is_packed_id = (blo_bhead_id_flag(fd, bhead) & ID_FLAG_LINKED_AND_PACKED) != 0;
+  const bool is_packed_id = (blo_bhead_id_flag(*fd, *bhead) & ID_FLAG_LINKED_AND_PACKED) != 0;
 
   BLI_assert_msg(!is_packed_id || bhead->code != ID_LINK_PLACEHOLDER,
                  "A link placeholder ID (aka reference to some ID linked from another library) "
@@ -5424,12 +5424,12 @@ static void expand_doit_library(void *fdhandle,
      */
     return;
 #if 0
-    if (library_id_is_yet_read(fd, mainvar, bhead)) {
+    if (library_id_is_yet_read(*fd, &mainvar, *bhead)) {
       return;
     }
 
     Library *lib = reinterpret_cast<Library *>(
-        read_id_struct(fd, bhead, "Data for Library ID type", INDEX_ID_NULL));
+        read_id_struct(fd, *bhead, "Data for Library ID type", INDEX_ID_NULL));
     if (lib->flag & LIBRARY_FLAG_IS_ARCHIVE) {
       BLI_assert_unreachable();
       MEM_delete(lib);
@@ -5438,7 +5438,7 @@ static void expand_doit_library(void *fdhandle,
     const bool is_external_lib = bool(lib->flag & LIBRARY_FLAG_IS_EXTERNAL);
 
     Main *libmain = blo_find_main_for_library_and_idname(
-        fd, bhead, lib->filepath, fd->relabase, nullptr, nullptr, false, is_external_lib);
+        *fd, bhead, lib->filepath, fd->relabase, nullptr, nullptr, false, is_external_lib);
     MEM_delete(lib);
 
     if (libmain->curlib == nullptr) {
@@ -5446,25 +5446,25 @@ static void expand_doit_library(void *fdhandle,
                        RPT_WARNING,
                        RPT_("LIB: Data refers to main .blend file: '%s' from %s"),
                        id_name ? id_name : "<InvalidIDName>",
-                       mainvar->curlib->runtime->filepath_abs);
+                       mainvar.curlib->runtime->filepath_abs);
       return;
     }
 #endif
   }
   else if (bhead->code == ID_LINK_PLACEHOLDER) {
     /* Placeholder link to data-block in another library. */
-    BHead *bheadlib = find_previous_lib(fd, bhead);
+    BHead *bheadlib = find_previous_lib(*fd, bhead);
     if (bheadlib == nullptr) {
-      BLO_reportf_wrap(fd->reports,
+      BLO_reportf_wrap(*fd->reports,
                        RPT_ERROR,
                        RPT_("LIB: .blend file %s seems corrupted, no owner 'Library' data found "
                             "for the linked data-block '%s'. Try saving the file again."),
-                       mainvar->curlib->runtime->filepath_abs,
+                       mainvar.curlib->runtime->filepath_abs,
                        id_name ? id_name : "<InvalidIDName>");
       return;
     }
 
-    Library *lib = read_library_struct(fd, bheadlib);
+    Library *lib = read_library_struct(fd, *bheadlib);
     if (lib == nullptr) {
       return;
     }
@@ -5480,45 +5480,45 @@ static void expand_doit_library(void *fdhandle,
     }
 
     Main *libmain = blo_find_main_for_library_and_idname(
-        fd, bheadlib, lib->filepath, fd->relabase, nullptr, nullptr, false, is_external_lib);
+        *fd, bheadlib, lib->filepath, fd->relabase, nullptr, nullptr, false, is_external_lib);
     MEM_delete(lib);
 
     if (libmain->curlib == nullptr) {
-      BLO_reportf_wrap(fd->reports,
+      BLO_reportf_wrap(*fd->reports,
                        RPT_WARNING,
                        RPT_("LIB: Data refers to main .blend file: '%s' from %s"),
                        id_name ? id_name : "<InvalidIDName>",
-                       mainvar->curlib->runtime->filepath_abs);
+                       mainvar.curlib->runtime->filepath_abs);
       return;
     }
 
     /* Placeholders never need expanding, as they are a mere reference to ID from another
      * library/blendfile. */
-    read_id_in_lib(fd, ids_to_expand, libmain, mainvar->curlib, bhead, nullptr, {});
+    read_id_in_lib(fd, ids_to_expand, libmain, mainvar.curlib, *bhead, nullptr, {});
   }
   else if (is_packed_id) {
     /* Packed data-block from another library. */
 
     /* That exact same packed ID may have already been read before. */
-    if (ID *existing_id = library_id_is_yet_read_deep_hash(fd, bhead)) {
+    if (ID *existing_id = library_id_is_yet_read_deep_hash(*fd, *bhead)) {
       /* Ensure that the current BHead's `old` pointer will also be remapped to the found existing
        * ID. */
-      read_id_in_lib(fd, ids_to_expand, nullptr, nullptr, bhead, existing_id, {});
+      read_id_in_lib(fd, ids_to_expand, nullptr, nullptr, *bhead, existing_id, {});
       return;
     }
 
-    BHead *bheadlib = find_previous_lib(fd, bhead);
+    BHead *bheadlib = find_previous_lib(*fd, bhead);
     if (bheadlib == nullptr) {
-      BLO_reportf_wrap(fd->reports,
+      BLO_reportf_wrap(*fd->reports,
                        RPT_ERROR,
                        RPT_("LIB: .blend file %s seems corrupted, no owner 'Library' data found "
                             "for the packed linked data-block %s. Try saving the file again."),
-                       mainvar->curlib->runtime->filepath_abs,
+                       mainvar.curlib->runtime->filepath_abs,
                        id_name ? id_name : "<InvalidIDName>");
       return;
     }
 
-    Library *lib = read_library_struct(fd, bheadlib);
+    Library *lib = read_library_struct(fd, *bheadlib);
     if (lib == nullptr) {
       return;
     }
@@ -5534,27 +5534,27 @@ static void expand_doit_library(void *fdhandle,
     }
 
     Main *libmain = blo_find_main_for_library_and_idname(
-        fd, bheadlib, lib->filepath, fd->relabase, bhead, id_name, is_packed_id, is_external_lib);
+        *fd, bheadlib, lib->filepath, fd->relabase, bhead, id_name, is_packed_id, is_external_lib);
     MEM_delete(lib);
 
     if (libmain->curlib == nullptr) {
-      BLO_reportf_wrap(fd->reports,
+      BLO_reportf_wrap(*fd->reports,
                        RPT_WARNING,
                        RPT_("LIB: Data refers to main .blend file: '%s' from %s"),
                        id_name ? id_name : "<InvalidIDName>",
-                       mainvar->curlib->runtime->filepath_abs);
+                       mainvar.curlib->runtime->filepath_abs);
       return;
     }
 
     ID_Readfile_Data::Tags id_read_tags{};
     id_read_tags.needs_expanding = true;
-    read_id_in_lib(fd, ids_to_expand, libmain, nullptr, bhead, nullptr, id_read_tags);
+    read_id_in_lib(fd, ids_to_expand, libmain, nullptr, *bhead, nullptr, id_read_tags);
   }
   else {
     /* Data-block in same library. */
     ID_Readfile_Data::Tags id_read_tags{};
     id_read_tags.needs_expanding = true;
-    read_id_in_lib(fd, ids_to_expand, mainvar, nullptr, bhead, nullptr, id_read_tags);
+    read_id_in_lib(fd, ids_to_expand, &mainvar, nullptr, *bhead, nullptr, id_read_tags);
   }
 }
 
@@ -5595,7 +5595,7 @@ static int expand_cb(LibraryIDLinkCallbackData *cb_data)
   ID *id = *(cb_data->id_pointer);
 
   if (id) {
-    expander->callback(expander->fd, expander->ids_to_expand, expander->main, id);
+    expander->callback(expander->fd, expander->ids_to_expand, *expander->main, id);
   }
 
   return IDWALK_RET_NOP;
@@ -5650,7 +5650,7 @@ static void expand_main(void *fdhandle, Main *mainvar, BLOExpandDoitCallback cal
 /* returns true if the item was found
  * but it may already have already been appended/linked */
 static ID *link_named_part(
-    Main *mainl, FileData *fd, const short idcode, const char *name, const int flag)
+    Main &mainl, FileData &fd, const short idcode, const char *name, const int flag)
 {
   BHead *bhead = find_bhead_from_code_name(fd, idcode, name);
   ID *id;
@@ -5660,19 +5660,19 @@ static ID *link_named_part(
 
   BLI_assert(BKE_idtype_idcode_is_linkable(idcode) && BKE_idtype_idcode_is_valid(idcode));
 
-  if (bhead && blo_bhead_is_id_valid_type(bhead)) {
-    id = library_id_is_yet_read(fd, mainl, bhead);
+  if (bhead && blo_bhead_is_id_valid_type(*bhead)) {
+    id = library_id_is_yet_read(fd, &mainl, *bhead);
     if (id == nullptr) {
       /* not read yet */
       const eID_Tag id_tag = eID_Tag((force_indirect ? ID_TAG_INDIRECT : ID_TAG_EXTERN) |
-                                     fd->id_tag_extra);
+                                     fd.id_tag_extra);
       ID_Readfile_Data::Tags id_read_tags{};
       id_read_tags.needs_expanding = true;
-      read_libblock(fd, mainl, bhead, id_tag, id_read_tags, false, &id);
+      read_libblock(fd, &mainl, bhead, id_tag, id_read_tags, false, &id);
 
       if (id) {
         /* sort by name in list */
-        ListBaseT<ID> *lb = which_libbase(mainl, idcode);
+        ListBaseT<ID> &lb = *which_libbase(&mainl, idcode);
         id_sort_by_name(lb, id, nullptr);
       }
     }
@@ -5689,7 +5689,7 @@ static ID *link_named_part(
   }
   else if (use_placeholders) {
     /* XXX flag part is weak! */
-    id = create_placeholder(
+    id = &create_placeholder(
         mainl, idcode, name, force_indirect ? ID_TAG_INDIRECT : ID_TAG_EXTERN, false);
   }
   else {
@@ -5701,7 +5701,7 @@ static ID *link_named_part(
   return id;
 }
 
-ID *BLO_library_link_named_part(Main *mainl,
+ID *BLO_library_link_named_part(Main &mainl,
                                 BlendHandle **bh,
                                 const short idcode,
                                 const char *name,
@@ -5710,11 +5710,11 @@ ID *BLO_library_link_named_part(Main *mainl,
   FileData *fd = reinterpret_cast<FileData *>(*bh);
 
   ID *ret_id = nullptr;
-  if (!mainl->is_read_invalid) {
-    ret_id = link_named_part(mainl, fd, idcode, name, params->flag);
+  if (!mainl.is_read_invalid) {
+    ret_id = link_named_part(mainl, *fd, idcode, name, params->flag);
   }
 
-  if (mainl->is_read_invalid) {
+  if (mainl.is_read_invalid) {
     return nullptr;
   }
   return ret_id;
@@ -5723,7 +5723,7 @@ ID *BLO_library_link_named_part(Main *mainl,
 /* common routine to append/link something from a library */
 
 static Main *library_link_begin(Main *mainvar,
-                                FileData *fd,
+                                FileData &fd,
                                 const char *filepath,
                                 const eID_Tag id_tag_extra)
 {
@@ -5734,15 +5734,15 @@ static Main *library_link_begin(Main *mainvar,
    * Other flags can be added here, as long as they are safe. */
   BLI_assert((id_tag_extra & ~ID_TAG_TEMP_MAIN) == 0);
 
-  fd->id_tag_extra = id_tag_extra;
+  fd.id_tag_extra = id_tag_extra;
 
-  fd->bmain = mainvar;
+  fd.bmain = mainvar;
 
   /* Add already existing packed data-blocks to map so that they are not loaded again. */
   ID *id;
   FOREACH_MAIN_ID_BEGIN (mainvar, id) {
     if (ID_IS_PACKED(id)) {
-      fd->id_by_deep_hash->add(id->deep_hash, id);
+      fd.id_by_deep_hash->add(id->deep_hash, id);
     }
   }
   FOREACH_MAIN_ID_END;
@@ -5754,33 +5754,33 @@ static Main *library_link_begin(Main *mainvar,
   /* Note: Directly linking packed IDs is not supported currently. */
   mainl = blo_find_main_for_library_and_idname(
       fd, nullptr, filepath, BKE_main_blendfile_path(mainvar), nullptr, nullptr, false, false);
-  fd->fd_bmain = mainl;
+  fd.fd_bmain = mainl;
   if (mainl->curlib) {
-    mainl->curlib->runtime->filedata = fd;
+    mainl->curlib->runtime->filedata = &fd;
     /* This filedata is owned and managed by the calling code. */
     mainl->curlib->runtime->is_filedata_owner = false;
   }
 
   /* needed for do_version */
-  mainl->versionfile = short(fd->fileversion);
+  mainl->versionfile = short(fd.fileversion);
   read_file_version_and_colorspace(fd, mainl);
   read_file_bhead_idname_map_create(fd);
 
   return mainl;
 }
 
-void BLO_library_link_params_init(LibraryLink_Params *params,
+void BLO_library_link_params_init(LibraryLink_Params &params,
                                   Main *bmain,
                                   const int flag,
                                   const int id_tag_extra)
 {
-  memset(params, 0, sizeof(*params));
-  params->bmain = bmain;
-  params->flag = flag;
-  params->id_tag_extra = id_tag_extra;
+  memset(&params, 0, sizeof(params));
+  params.bmain = bmain;
+  params.flag = flag;
+  params.id_tag_extra = id_tag_extra;
 }
 
-void BLO_library_link_params_init_with_context(LibraryLink_Params *params,
+void BLO_library_link_params_init_with_context(LibraryLink_Params &params,
                                                Main *bmain,
                                                const int flag,
                                                const int id_tag_extra,
@@ -5791,31 +5791,31 @@ void BLO_library_link_params_init_with_context(LibraryLink_Params *params,
 {
   BLO_library_link_params_init(params, bmain, flag, id_tag_extra);
   if (scene != nullptr) {
-    params->context.scene = scene;
-    params->context.view_layer = view_layer;
-    params->context.v3d = v3d;
+    params.context.scene = scene;
+    params.context.view_layer = view_layer;
+    params.context.v3d = v3d;
   }
 }
 
 Main *BLO_library_link_begin(BlendHandle **bh,
                              const char *filepath,
-                             const LibraryLink_Params *params)
+                             const LibraryLink_Params &params)
 {
-  FileData *fd = reinterpret_cast<FileData *>(*bh);
-  return library_link_begin(params->bmain, fd, filepath, eID_Tag(params->id_tag_extra));
+  FileData &fd = *reinterpret_cast<FileData *>(*bh);
+  return library_link_begin(params.bmain, fd, filepath, eID_Tag(params.id_tag_extra));
 }
 
-static void split_main_newid(Main *mainptr, Main *main_newid)
+static void split_main_newid(Main &mainptr, Main &main_newid)
 {
   /* We only copy the necessary subset of data in this temp main. */
-  main_newid->versionfile = mainptr->versionfile;
-  main_newid->subversionfile = mainptr->subversionfile;
-  STRNCPY(main_newid->filepath, mainptr->filepath);
-  main_newid->curlib = mainptr->curlib;
-  main_newid->colorspace = mainptr->colorspace;
+  main_newid.versionfile = mainptr.versionfile;
+  main_newid.subversionfile = mainptr.subversionfile;
+  STRNCPY(main_newid.filepath, mainptr.filepath);
+  main_newid.curlib = mainptr.curlib;
+  main_newid.colorspace = mainptr.colorspace;
 
-  MainListsArray lbarray = BKE_main_lists_get(*mainptr);
-  MainListsArray lbarray_newid = BKE_main_lists_get(*main_newid);
+  MainListsArray lbarray = BKE_main_lists_get(mainptr);
+  MainListsArray lbarray_newid = BKE_main_lists_get(main_newid);
   int i = lbarray.size();
   while (i--) {
     BLI_listbase_clear(lbarray_newid[i]);
@@ -5824,7 +5824,7 @@ static void split_main_newid(Main *mainptr, Main *main_newid)
       if (id.tag & ID_TAG_NEW) {
         BLI_remlink(lbarray[i], &id);
         BLI_addtail(lbarray_newid[i], &id);
-        BKE_libblock_owner_bmain_set(id, main_newid);
+        BKE_libblock_owner_bmain_set(id, &main_newid);
       }
     }
   }
@@ -5832,11 +5832,11 @@ static void split_main_newid(Main *mainptr, Main *main_newid)
 
 static void library_link_end(Main *mainl, FileData **fd, const int flag, ReportList *reports)
 {
-  Main *mainvar = (*fd)->bmain;
+  Main &mainvar = *(*fd)->bmain;
   Library *curlib;
 
   if (mainl->id_map == nullptr) {
-    mainl->id_map = BKE_main_idmap_create(mainl, false, nullptr, MAIN_IDMAP_TYPE_NAME);
+    mainl->id_map = &BKE_main_idmap_create(mainl, false, nullptr, MAIN_IDMAP_TYPE_NAME);
   }
 
   /* make main consistent */
@@ -5846,7 +5846,7 @@ static void library_link_end(Main *mainl, FileData **fd, const int flag, ReportL
       *fd, reports, mainl->has_forward_compatibility_issues, mainl->curlib->runtime->filepath_abs);
 
   /* Do this when expand found other libraries. */
-  read_libraries(*fd);
+  read_libraries(**fd);
 
   curlib = mainl->curlib;
 
@@ -5859,14 +5859,14 @@ static void library_link_end(Main *mainl, FileData **fd, const int flag, ReportL
     BLI_path_rel(curlib->filepath, BKE_main_blendfile_path_from_global());
   }
 
-  blo_join_main(mainvar);
+  blo_join_main(&mainvar);
   mainl = nullptr; /* blo_join_main free's mainl, can't use anymore */
 
-  if (mainvar->is_read_invalid) {
+  if (mainvar.is_read_invalid) {
     return;
   }
 
-  lib_link_all(*fd, mainvar);
+  lib_link_all(*fd, &mainvar);
   if ((flag & BLO_LIBLINK_COLLECTION_NO_HIERARCHY_REBUILD) == 0) {
     after_liblink_merged_bmain_process(mainvar, (*fd)->reports);
   }
@@ -5875,7 +5875,7 @@ static void library_link_end(Main *mainl, FileData **fd, const int flag, ReportL
    * groups to collections... We could optimize out that first call when we are reading a
    * current version file, but again this is really not a bottle neck currently. So not worth
    * it. */
-  BKE_main_id_refcount_recompute(mainvar, false);
+  BKE_main_id_refcount_recompute(&mainvar, false);
 
   /* FIXME: This is suspiciously early call compared to similar process in
    * #blo_read_file_internal, where it is called towards the very end, after all do_version,
@@ -5885,52 +5885,52 @@ static void library_link_end(Main *mainl, FileData **fd, const int flag, ReportL
   BKE_collections_after_lib_link(mainvar);
 
   /* Yep, second splitting... but this is a very cheap operation, so no big deal. */
-  blo_split_main(mainvar);
-  Main *main_newid = BKE_main_new();
-  for (Main *mainlib : mainvar->split_mains->as_span().drop_front(1)) {
+  blo_split_main(&mainvar);
+  Main &main_newid = BKE_main_new();
+  for (Main *mainlib : mainvar.split_mains->as_span().drop_front(1)) {
 
     BLI_assert(mainlib->versionfile != 0 || BKE_main_is_empty(mainlib));
     /* We need to split out IDs already existing,
      * or they will go again through do_versions - bad, very bad! */
-    split_main_newid(mainlib, main_newid);
+    split_main_newid(*mainlib, main_newid);
 
-    do_versions_after_linking((main_newid->curlib && main_newid->curlib->runtime->filedata) ?
-                                  main_newid->curlib->runtime->filedata :
+    do_versions_after_linking((main_newid.curlib && main_newid.curlib->runtime->filedata) ?
+                                  main_newid.curlib->runtime->filedata :
                                   *fd,
                               main_newid);
     IMB_colormanagement_working_space_convert(main_newid, mainvar);
 
-    add_main_to_main(mainlib, main_newid);
+    add_main_to_main(*mainlib, main_newid);
 
     if (mainlib->is_read_invalid) {
       break;
     }
   }
 
-  blo_join_main(mainvar);
+  blo_join_main(&mainvar);
 
-  if (mainvar->is_read_invalid) {
-    BKE_main_free(main_newid);
+  if (mainvar.is_read_invalid) {
+    BKE_main_free(&main_newid);
     return;
   }
 
   /* This does not take into account old, deprecated data, so we also have to do it after
    * `do_versions_after_linking()`. */
-  BKE_main_id_refcount_recompute(mainvar, false);
+  BKE_main_id_refcount_recompute(&mainvar, false);
 
   /* After all data has been read and versioned, uses ID_TAG_NEW. */
-  bke::node_tree_update_all_new(*mainvar);
+  bke::node_tree_update_all_new(mainvar);
 
   placeholders_ensure_valid(mainvar);
 
   /* Apply overrides of newly linked data if needed. Already existing IDs need to split out, to
    * avoid re-applying their own overrides. */
-  BLI_assert(BKE_main_is_empty(main_newid));
+  BLI_assert(BKE_main_is_empty(&main_newid));
   split_main_newid(mainvar, main_newid);
-  BKE_lib_override_library_main_validate(main_newid, (*fd)->reports->reports);
-  BKE_lib_override_library_main_update(main_newid);
+  BKE_lib_override_library_main_validate(&main_newid, (*fd)->reports->reports);
+  BKE_lib_override_library_main_update(&main_newid);
   add_main_to_main(mainvar, main_newid);
-  BKE_main_free(main_newid);
+  BKE_main_free(&main_newid);
 
   BKE_main_id_tag_all(mainvar, ID_TAG_NEW, false);
 
@@ -5942,7 +5942,7 @@ static void library_link_end(Main *mainl, FileData **fd, const int flag, ReportL
   }
 
   /* Make all relative paths, relative to the open blend file. */
-  fix_relpaths_library(BKE_main_blendfile_path(mainvar), mainvar);
+  fix_relpaths_library(BKE_main_blendfile_path(&mainvar), &mainvar);
 
   /* patch to prevent switch_endian happens twice */
   /* FIXME This is extremely bad design, #library_link_end should probably _always_ free the file
@@ -5958,23 +5958,23 @@ static void library_link_end(Main *mainl, FileData **fd, const int flag, ReportL
   blo_read_file_checks(mainvar);
 }
 
-void BLO_library_link_end(Main *mainl,
+void BLO_library_link_end(Main &mainl,
                           BlendHandle **bh,
-                          const LibraryLink_Params *params,
+                          const LibraryLink_Params &params,
                           ReportList *reports)
 {
   FileData *fd = reinterpret_cast<FileData *>(*bh);
 
-  if (!mainl->is_read_invalid) {
-    library_link_end(mainl, &fd, params->flag, reports);
+  if (!mainl.is_read_invalid) {
+    library_link_end(&mainl, &fd, params.flag, reports);
   }
 
-  for (Library &lib : params->bmain->libraries) {
+  for (Library &lib : params.bmain->libraries) {
     /* Now we can clear this runtime library filedata, it is not needed anymore. */
     /* TODO: In the future, could be worth keeping them in case data are linked from several
      * libraries at once? To avoid closing and re-opening the same file several times. Would need
      * a global cleanup callback then once all linking is done, though. */
-    library_filedata_release(&lib);
+    library_filedata_release(lib);
   }
 
   *bh = reinterpret_cast<BlendHandle *>(fd);
@@ -5991,12 +5991,12 @@ void *BLO_library_read_struct(FileData *fd, BHead *bh, const char *blockname)
 /** \name Library Reading
  * \{ */
 
-static int has_linked_ids_to_read(Main *mainvar)
+static int has_linked_ids_to_read(Main &mainvar)
 {
-  MainListsArray lbarray = BKE_main_lists_get(*mainvar);
+  MainListsArray lbarray = BKE_main_lists_get(mainvar);
   int a = lbarray.size();
   while (a--) {
-    for (ID &id : *lbarray[a]) {
+    for (const ID &id : *lbarray[a]) {
       if (BLO_readfile_id_runtime_tags(id).is_link_placeholder &&
           !(id.flag & ID_FLAG_INDIRECT_WEAK_LINK))
       {
@@ -6009,7 +6009,7 @@ static int has_linked_ids_to_read(Main *mainvar)
 }
 
 static void read_library_linked_id(
-    FileData *basefd, FileData *fd, Main *mainvar, ID *id, ID **r_id)
+    FileData &basefd, FileData *fd, Main &mainvar, ID *id, ID **r_id)
 {
   BHead *bhead = nullptr;
   BLI_assert_msg(!ID_IS_PACKED(id), "Packed IDs should never take this code-path.");
@@ -6021,18 +6021,18 @@ static void read_library_linked_id(
      * names longer than MAX_ID_NAME - 1.
      *
      * See also #read_file_bhead_idname_map_create. */
-    bhead = find_bhead_from_idname(fd, id->name);
+    bhead = find_bhead_from_idname(*fd, id->name);
   }
 
   if (!is_valid) {
-    BLO_reportf_wrap(basefd->reports,
+    BLO_reportf_wrap(*basefd.reports,
                      RPT_ERROR,
                      RPT_("LIB: %s: '%s' is directly linked from '%s' (parent '%s'), but is a "
                           "non-linkable data type"),
                      BKE_idtype_idcode_to_name(id->id_type()),
                      id->name + 2,
-                     mainvar->curlib->runtime->filepath_abs,
-                     library_parent_filepath(mainvar->curlib));
+                     mainvar.curlib->runtime->filepath_abs,
+                     library_parent_filepath(*mainvar.curlib));
   }
 
   BLO_readfile_id_runtime_tags_for_write(*id).is_link_placeholder = false;
@@ -6042,34 +6042,34 @@ static void read_library_linked_id(
     BLO_readfile_id_runtime_tags_for_write(*id).needs_expanding = true;
     // printf("read lib block %s\n", id->name);
     read_libblock(
-        fd, mainvar, bhead, eID_Tag(id->tag), BLO_readfile_id_runtime_tags(*id), false, r_id);
+        *fd, &mainvar, bhead, eID_Tag(id->tag), BLO_readfile_id_runtime_tags(*id), false, r_id);
   }
   else {
     CLOG_DEBUG(&LOG,
                "LIB: %s: '%s' missing from '%s', parent '%s'",
                BKE_idtype_idcode_to_name(id->id_type()),
                id->name + 2,
-               mainvar->curlib->runtime->filepath_abs,
-               library_parent_filepath(mainvar->curlib));
-    basefd->reports->count.missing_linked_id++;
+               mainvar.curlib->runtime->filepath_abs,
+               library_parent_filepath(*mainvar.curlib));
+    basefd.reports->count.missing_linked_id++;
 
     /* Generate a placeholder for this ID (simplified version of read_libblock actually...). */
     if (r_id) {
-      *r_id = is_valid ? create_placeholder(mainvar,
-                                            id->id_type(),
-                                            id->name + 2,
-                                            id->tag,
-                                            id->override_library != nullptr) :
+      *r_id = is_valid ? &create_placeholder(mainvar,
+                                             id->id_type(),
+                                             id->name + 2,
+                                             id->tag,
+                                             id->override_library != nullptr) :
                          nullptr;
     }
   }
 }
 
-static void read_library_linked_ids(FileData *basefd, FileData *fd, Main *mainvar)
+static void read_library_linked_ids(FileData &basefd, FileData *fd, Main &mainvar)
 {
   Map<std::string, ID *> loaded_ids;
 
-  MainListsArray lbarray = BKE_main_lists_get(*mainvar);
+  MainListsArray lbarray = BKE_main_lists_get(mainvar);
   int a = lbarray.size();
   while (a--) {
     ID *id = lbarray[a]->first();
@@ -6081,8 +6081,8 @@ static void read_library_linked_ids(FileData *basefd, FileData *fd, Main *mainva
       {
         BLI_remlink(lbarray[a], id);
         BKE_libblock_owner_bmain_set(*id, nullptr);
-        if (mainvar->id_map != nullptr) {
-          BKE_main_idmap_remove_id(mainvar->id_map, id);
+        if (mainvar.id_map != nullptr) {
+          BKE_main_idmap_remove_id(mainvar.id_map, id);
         }
 
         /* When playing with lib renaming and such, you may end with cases where
@@ -6119,7 +6119,7 @@ static void read_library_linked_ids(FileData *basefd, FileData *fd, Main *mainva
          * WARNING! This placeholder ID is only an ID struct, with a very small subset of regular
          * ID common data actually valid and needing to be freed. Therefore, calling
          * #BKE_libblock_free_data on it would not work. */
-        BKE_libblock_free_runtime_data(id);
+        BKE_libblock_free_runtime_data(*id);
         MEM_delete(id);
 
         /* A failed on-demand block read only clears `FD_FLAGS_FILE_OK` on `fd` (as for the
@@ -6129,8 +6129,8 @@ static void read_library_linked_ids(FileData *basefd, FileData *fd, Main *mainva
          *
          * Note: Needs to be done at the end, to ensure placeholder `id` is correctly freed. */
         if (fd && !(fd->flags & FD_FLAGS_FILE_OK)) [[unlikely]] {
-          if (!mainvar->is_read_invalid) {
-            blo_readfile_invalidate(fd, mainvar, "Failed to read a block");
+          if (!mainvar.is_read_invalid) {
+            blo_readfile_invalidate(fd, &mainvar, "Failed to read a block");
           }
           return;
         }
@@ -6142,16 +6142,16 @@ static void read_library_linked_ids(FileData *basefd, FileData *fd, Main *mainva
   }
 
   read_libraries_report_invalid_id_names(fd,
-                                         basefd->reports->reports,
-                                         mainvar->has_forward_compatibility_issues,
-                                         mainvar->curlib->runtime->filepath_abs);
+                                         basefd.reports->reports,
+                                         mainvar.has_forward_compatibility_issues,
+                                         mainvar.curlib->runtime->filepath_abs);
 }
 
-static void read_library_clear_weak_links(FileData *basefd, Main *mainvar)
+static void read_library_clear_weak_links(FileData &basefd, Main &mainvar)
 {
   /* Any remaining weak links at this point have been lost, silently drop
    * those by setting them to nullptr pointers. */
-  MainListsArray lbarray = BKE_main_lists_get(*mainvar);
+  MainListsArray lbarray = BKE_main_lists_get(mainvar);
   int a = lbarray.size();
   while (a--) {
     ID *id = lbarray[a]->first();
@@ -6176,80 +6176,80 @@ static void read_library_clear_weak_links(FileData *basefd, Main *mainvar)
   }
 }
 
-static FileData *read_library_file_data(FileData *basefd, Main *bmain, Main *lib_bmain)
+static FileData *read_library_file_data(FileData &basefd, Main &bmain, Main &lib_bmain)
 {
-  FileData *fd = lib_bmain->curlib->runtime->filedata;
+  FileData *fd = lib_bmain.curlib->runtime->filedata;
 
   if (fd != nullptr) {
     /* File already open. */
     return fd;
   }
 
-  if (lib_bmain->curlib->packedfile) {
+  if (lib_bmain.curlib->packedfile) {
     /* Read packed file. */
-    const PackedFile *pf = lib_bmain->curlib->packedfile;
+    const PackedFile &pf = *lib_bmain.curlib->packedfile;
 
-    BLO_reportf_wrap(basefd->reports,
+    BLO_reportf_wrap(*basefd.reports,
                      RPT_INFO,
                      RPT_("Read packed library: '%s', parent '%s'"),
-                     lib_bmain->curlib->filepath,
-                     library_parent_filepath(lib_bmain->curlib));
-    fd = blo_filedata_from_memory(pf->data, pf->size, basefd->reports);
+                     lib_bmain.curlib->filepath,
+                     library_parent_filepath(*lib_bmain.curlib));
+    fd = blo_filedata_from_memory(pf.data, pf.size, basefd.reports);
 
     /* Needed for library_append and read_libraries. */
-    STRNCPY(fd->relabase, lib_bmain->curlib->runtime->filepath_abs);
+    STRNCPY(fd->relabase, lib_bmain.curlib->runtime->filepath_abs);
   }
   else {
     /* Read file on disk. */
-    BLO_reportf_wrap(basefd->reports,
+    BLO_reportf_wrap(*basefd.reports,
                      RPT_INFO,
                      RPT_("Read library: '%s', '%s', parent '%s'"),
-                     lib_bmain->curlib->runtime->filepath_abs,
-                     lib_bmain->curlib->filepath,
-                     library_parent_filepath(lib_bmain->curlib));
-    fd = blo_filedata_from_file(lib_bmain->curlib->runtime->filepath_abs, basefd->reports);
+                     lib_bmain.curlib->runtime->filepath_abs,
+                     lib_bmain.curlib->filepath,
+                     library_parent_filepath(*lib_bmain.curlib));
+    fd = blo_filedata_from_file(lib_bmain.curlib->runtime->filepath_abs, basefd.reports);
   }
 
   if (fd) {
     /* `mainptr` is sharing the same `split_mains`, so all libraries are added immediately in a
      * single vectorset. It used to be that all FileData's had their own list, but with indirectly
      * linking this meant that not all duplicate libraries were caught properly. */
-    fd->bmain = bmain;
-    fd->fd_bmain = lib_bmain;
+    fd->bmain = &bmain;
+    fd->fd_bmain = &lib_bmain;
 
-    fd->reports = basefd->reports;
+    fd->reports = basefd.reports;
 
     if (fd->libmap) {
       oldnewmap_free(fd->libmap);
     }
 
-    fd->libmap = oldnewmap_new();
-    fd->id_by_deep_hash = basefd->id_by_deep_hash;
+    fd->libmap = &oldnewmap_new();
+    fd->id_by_deep_hash = basefd.id_by_deep_hash;
 
-    lib_bmain->curlib->runtime->filedata = fd;
-    lib_bmain->curlib->runtime->is_filedata_owner = true;
-    lib_bmain->versionfile = fd->fileversion;
+    lib_bmain.curlib->runtime->filedata = fd;
+    lib_bmain.curlib->runtime->is_filedata_owner = true;
+    lib_bmain.versionfile = fd->fileversion;
 
     /* subversion */
-    read_file_version_and_colorspace(fd, lib_bmain);
-    read_file_bhead_idname_map_create(fd);
+    read_file_version_and_colorspace(*fd, &lib_bmain);
+    read_file_bhead_idname_map_create(*fd);
   }
   else {
-    lib_bmain->curlib->runtime->filedata = nullptr;
-    lib_bmain->curlib->runtime->is_filedata_owner = false;
-    lib_bmain->curlib->id.tag |= ID_TAG_MISSING;
+    lib_bmain.curlib->runtime->filedata = nullptr;
+    lib_bmain.curlib->runtime->is_filedata_owner = false;
+    lib_bmain.curlib->id.tag |= ID_TAG_MISSING;
     /* Set lib version to current main one... Makes assert later happy. */
-    lib_bmain->versionfile = lib_bmain->curlib->runtime->versionfile = bmain->versionfile;
-    lib_bmain->subversionfile = lib_bmain->curlib->runtime->subversionfile = bmain->subversionfile;
-    lib_bmain->colorspace = lib_bmain->curlib->runtime->colorspace = bmain->colorspace;
+    lib_bmain.versionfile = lib_bmain.curlib->runtime->versionfile = bmain.versionfile;
+    lib_bmain.subversionfile = lib_bmain.curlib->runtime->subversionfile = bmain.subversionfile;
+    lib_bmain.colorspace = lib_bmain.curlib->runtime->colorspace = bmain.colorspace;
   }
 
   if (fd == nullptr) {
-    BLO_reportf_wrap(basefd->reports,
+    BLO_reportf_wrap(*basefd.reports,
                      RPT_INFO,
                      RPT_("Cannot find lib '%s'"),
-                     lib_bmain->curlib->runtime->filepath_abs);
-    basefd->reports->count.missing_libraries++;
+                     lib_bmain.curlib->runtime->filepath_abs);
+    basefd.reports->count.missing_libraries++;
   }
 
   return fd;
@@ -6260,9 +6260,9 @@ static FileData *read_library_file_data(FileData *basefd, Main *bmain, Main *lib
  * libraries failed. They are only ID structs, which can't be freed like
  * regular IDs.
  */
-static void read_libraries_free_placeholders(FileData *basefd)
+static void read_libraries_free_placeholders(FileData &basefd)
 {
-  for (Main *libmain : basefd->bmain->split_mains->as_span().drop_front(1)) {
+  for (Main *libmain : basefd.bmain->split_mains->as_span().drop_front(1)) {
     for (ListBaseT<ID> *lb : BKE_main_lists_get(*libmain)) {
       for (ID &id : lb->items_mutable()) {
         if (!BLO_readfile_id_runtime_tags(id).is_link_placeholder) {
@@ -6273,21 +6273,21 @@ static void read_libraries_free_placeholders(FileData *basefd)
         if (libmain->id_map != nullptr) {
           BKE_main_idmap_remove_id(libmain->id_map, &id);
         }
-        BKE_libblock_free_runtime_data(&id);
+        BKE_libblock_free_runtime_data(id);
         MEM_delete(&id);
       }
     }
   }
 }
 
-static void read_libraries(FileData *basefd)
+static void read_libraries(FileData &basefd)
 {
-  Main *bmain = basefd->bmain;
-  BLI_assert(bmain->split_mains);
+  Main &bmain = *basefd.bmain;
+  BLI_assert(bmain.split_mains);
   bool do_it = true;
 
   BLI_SCOPED_DEFER([&]() {
-    if (bmain->is_read_invalid) {
+    if (bmain.is_read_invalid) {
       read_libraries_free_placeholders(basefd);
     }
   });
@@ -6304,15 +6304,15 @@ static void read_libraries(FileData *basefd)
 
     /* Loop over mains of all library blend files encountered so far. Note
      * this list gets longer as more indirectly library blends are found. */
-    for (int i = 1; i < bmain->split_mains->size(); i++) {
-      Main *libmain = (*bmain->split_mains)[i];
-      BLI_assert(libmain->curlib);
-      if (libmain->is_read_invalid) [[unlikely]] {
+    for (int i = 1; i < bmain.split_mains->size(); i++) {
+      Main &libmain = *(*bmain.split_mains)[i];
+      BLI_assert(libmain.curlib);
+      if (libmain.is_read_invalid) [[unlikely]] {
         return;
       }
       /* Always skip archived libraries here, these should _never_ need to be processed here, as
        * their data is local data from a blendfile perspective. */
-      if (libmain->curlib->flag & LIBRARY_FLAG_IS_ARCHIVE) {
+      if (libmain.curlib->flag & LIBRARY_FLAG_IS_ARCHIVE) {
         BLI_assert(!has_linked_ids_to_read(libmain));
         continue;
       }
@@ -6320,62 +6320,63 @@ static void read_libraries(FileData *basefd)
       if (has_linked_ids_to_read(libmain)) {
         CLOG_DEBUG(&LOG,
                    "Reading linked data-blocks from %s (%s)",
-                   libmain->curlib->id.name,
-                   libmain->curlib->filepath);
+                   libmain.curlib->id.name,
+                   libmain.curlib->filepath);
 
         /* Open file if it has not been done yet. */
         FileData *fd = read_library_file_data(basefd, bmain, libmain);
 
         if (fd) {
           if (!(fd->flags & FD_FLAGS_FILE_OK)) [[unlikely]] {
-            if (!libmain->is_read_invalid) {
-              blo_readfile_invalidate(fd, libmain, "Failed to open the library blendfile");
+            if (!libmain.is_read_invalid) {
+              blo_readfile_invalidate(fd, &libmain, "Failed to open the library blendfile");
             }
             return;
           }
           do_it = true;
 
-          if (libmain->id_map == nullptr) {
-            libmain->id_map = BKE_main_idmap_create(libmain, false, nullptr, MAIN_IDMAP_TYPE_NAME);
+          if (libmain.id_map == nullptr) {
+            libmain.id_map = &BKE_main_idmap_create(
+                &libmain, false, nullptr, MAIN_IDMAP_TYPE_NAME);
           }
         }
 
         /* Read linked data-blocks for each link placeholder, and replace
          * the placeholder with the real data-block. */
         read_library_linked_ids(basefd, fd, libmain);
-        if (libmain->is_read_invalid) [[unlikely]] {
+        if (libmain.is_read_invalid) [[unlikely]] {
           return;
         }
 
         /* Test if linked data-blocks need to read further linked data-blocks
          * and create link placeholders for them. */
-        expand_main(fd, libmain, expand_doit_library);
-        if (libmain->is_read_invalid) [[unlikely]] {
+        expand_main(fd, &libmain, expand_doit_library);
+        if (libmain.is_read_invalid) [[unlikely]] {
           return;
         }
       }
     }
   }
 
-  for (Main *libmain : bmain->split_mains->as_span().drop_front(1)) {
+  for (Main *libmain : bmain.split_mains->as_span().drop_front(1)) {
     /* Drop weak links for which no data-block was found.
      * Since this can remap pointers in `libmap` of all libraries, it needs to be performed in its
      * own loop, before any call to `lib_link_all` (and the freeing of the libraries' filedata). */
-    read_library_clear_weak_links(basefd, libmain);
+    read_library_clear_weak_links(basefd, *libmain);
     if (libmain->is_read_invalid) [[unlikely]] {
       return;
     }
   }
 
-  Main *main_newid = BKE_main_new();
-  for (Main *libmain : bmain->split_mains->as_span().drop_front(1)) {
+  Main &main_newid = BKE_main_new();
+  for (Main *libmain : bmain.split_mains->as_span().drop_front(1)) {
     /* Do versioning for newly added linked data-blocks. If no data-blocks
      * were read from a library versionfile will still be zero and we can
      * skip it. */
     if (libmain->versionfile) {
       /* Split out already existing IDs to avoid them going through
        * do_versions multiple times, which would have bad consequences. */
-      split_main_newid(libmain, main_newid);
+      split_main_newid(*libmain, main_newid);
 
       /* `filedata` can be NULL when loading linked data from nonexistent or invalid library
        * reference. Or during linking/appending, when processing data from a library not involved
@@ -6384,13 +6385,13 @@ static void read_libraries(FileData *basefd)
        * Skip versioning in these cases, since the only IDs here will be placeholders (missing
        * lib), or already existing IDs (linking/appending). */
       if (libmain->curlib->runtime->filedata) {
-        do_versions(libmain->curlib->runtime->filedata, libmain->curlib, main_newid);
+        do_versions(libmain->curlib->runtime->filedata, libmain->curlib, &main_newid);
       }
 
-      add_main_to_main(libmain, main_newid);
+      add_main_to_main(*libmain, main_newid);
     }
     if (libmain->is_read_invalid) [[unlikely]] {
-      BKE_main_free(main_newid);
+      BKE_main_free(&main_newid);
       return;
     }
 
@@ -6399,7 +6400,7 @@ static void read_libraries(FileData *basefd)
       lib_link_all(libmain->curlib->runtime->filedata, libmain);
     }
     if (libmain->is_read_invalid) [[unlikely]] {
-      BKE_main_free(main_newid);
+      BKE_main_free(&main_newid);
       return;
     }
 
@@ -6411,7 +6412,7 @@ static void read_libraries(FileData *basefd)
      * For this to work reliably, `mainptr->curlib->runtime->filedata` also needs to be freed after
      * said versioning code has run. */
   }
-  BKE_main_free(main_newid);
+  BKE_main_free(&main_newid);
 }
 
 static void *blo_verify_data_address(FileData *fd,
@@ -6448,29 +6449,29 @@ void *blo_read_raw_address_impl(BlendDataReader *reader, const void *old_address
   return newdataadr(reader->fd, old_address);
 }
 
-void *blo_read_struct_impl(BlendDataReader *reader,
+void *blo_read_struct_impl(BlendDataReader &reader,
                            const void *old_address,
                            const size_t expected_size)
 {
-  NewAddress *entry = newdataadr_entry(reader->fd, old_address);
+  NewAddress *entry = newdataadr_entry(*reader.fd, old_address);
   if (entry == nullptr) {
     return nullptr;
   }
   void *new_address = blo_verify_data_address(
-      reader->fd, entry->newp, old_address, entry->alloc_len, expected_size);
+      reader.fd, entry->newp, old_address, entry->alloc_len, expected_size);
   if (new_address) {
     entry->nr++;
   }
   return new_address;
 }
 
-void *blo_read_struct_no_us_impl(BlendDataReader *reader,
+void *blo_read_struct_no_us_impl(BlendDataReader &reader,
                                  const void *old_address,
                                  const size_t expected_size)
 {
   int64_t alloc_len = 0;
-  void *new_address = newdataadr_no_us(reader->fd, old_address, &alloc_len);
-  return blo_verify_data_address(reader->fd, new_address, old_address, alloc_len, expected_size);
+  void *new_address = newdataadr_no_us(*reader.fd, old_address, &alloc_len);
+  return blo_verify_data_address(reader.fd, new_address, old_address, alloc_len, expected_size);
 }
 
 static void *blo_check_data_address_nonnull(FileData *fd,
@@ -6485,20 +6486,20 @@ static void *blo_check_data_address_nonnull(FileData *fd,
   return new_address;
 }
 
-void *blo_read_struct_nonnull_impl(BlendDataReader *reader,
+void *blo_read_struct_nonnull_impl(BlendDataReader &reader,
                                    const void *old_address,
                                    const size_t expected_size)
 {
   void *new_address = blo_read_struct_impl(reader, old_address, expected_size);
-  return blo_check_data_address_nonnull(reader->fd, old_address, new_address);
+  return blo_check_data_address_nonnull(reader.fd, old_address, new_address);
 }
 
-void *blo_read_struct_no_us_nonnull_impl(BlendDataReader *reader,
+void *blo_read_struct_no_us_nonnull_impl(BlendDataReader &reader,
                                          const void *old_address,
                                          const size_t expected_size)
 {
   void *new_address = blo_read_struct_no_us_impl(reader, old_address, expected_size);
-  return blo_check_data_address_nonnull(reader->fd, old_address, new_address);
+  return blo_check_data_address_nonnull(reader.fd, old_address, new_address);
 }
 
 bool blo_read_array_impl(BlendDataReader *reader,
@@ -6511,7 +6512,7 @@ bool blo_read_array_impl(BlendDataReader *reader,
   if (elems == 1) {
     total_elems = array_size;
   }
-  else if (!MEM_size_safe_multiply(array_size, int64_t(elems), &total_elems)) {
+  else if (!MEM_size_safe_multiply(array_size, int64_t(elems), total_elems)) {
     total_elems = -1;
   }
   if (total_elems < 0) {
@@ -6523,7 +6524,7 @@ bool blo_read_array_impl(BlendDataReader *reader,
     return false;
   }
 
-  NewAddress *entry = newdataadr_entry(reader->fd, *ptr_p);
+  NewAddress *entry = newdataadr_entry(*reader->fd, *ptr_p);
   if (entry == nullptr) {
     *ptr_p = nullptr;
     return total_elems == 0;
@@ -6545,54 +6546,55 @@ bool blo_read_array_impl(BlendDataReader *reader,
   return true;
 }
 
-void *BLO_read_struct_by_name_array(BlendDataReader *reader,
+void *BLO_read_struct_by_name_array(BlendDataReader &reader,
                                     const StringRef struct_name,
                                     const int64_t items_num,
                                     const void *old_address)
 {
-  const int struct_index = DNA_struct_find_with_alias(reader->fd->memsdna, struct_name);
-  BLI_assert(DNA_struct_identifier(const_cast<SDNA *>(reader->fd->memsdna), struct_index) ==
+  const int struct_index = DNA_struct_find_with_alias(*reader.fd->memsdna, struct_name);
+  BLI_assert(DNA_struct_identifier(*const_cast<SDNA *>(reader.fd->memsdna), struct_index) ==
              struct_name);
-  const size_t struct_size = size_t(DNA_struct_size(reader->fd->memsdna, struct_index));
+  const size_t struct_size = size_t(DNA_struct_size(*reader.fd->memsdna, struct_index));
   return blo_read_struct_impl(reader, old_address, struct_size * items_num);
 }
 
-ID *BLO_read_get_new_id_address(BlendLibReader *reader,
-                                ID *self_id,
+ID *BLO_read_get_new_id_address(BlendLibReader &reader,
+                                const ID *self_id,
                                 const bool is_linked_only,
-                                ID *id)
+                                const ID *id)
 {
-  return static_cast<ID *>(newlibadr(reader->fd, self_id, is_linked_only, id));
+  return static_cast<ID *>(newlibadr(*reader.fd, self_id, is_linked_only, id));
 }
 
-ID *BLO_read_get_new_id_address_from_session_uid(BlendLibReader *reader, const uint session_uid)
+ID *BLO_read_get_new_id_address_from_session_uid(const BlendLibReader *reader,
+                                                 const uint session_uid)
 {
   return BKE_main_idmap_lookup_uid(reader->fd->new_idmap_uid, session_uid);
 }
 
-int BLO_read_fileversion_get(BlendDataReader *reader)
+int BLO_read_fileversion_get(const BlendDataReader &reader)
 {
-  return reader->fd->fileversion;
+  return reader.fd->fileversion;
 }
 
 void BLO_read_struct_list_with_size(BlendDataReader *reader,
                                     const size_t expected_elem_size,
-                                    ListBase *list)
+                                    ListBase &list)
 {
   if (BLI_listbase_is_empty(list)) {
     return;
   }
 
-  list->first_ = blo_read_struct_impl(reader, list->first_, expected_elem_size);
-  Link *ln = static_cast<Link *>(list->first_);
+  list.first_ = blo_read_struct_impl(*reader, list.first_, expected_elem_size);
+  Link *ln = static_cast<Link *>(list.first_);
   Link *prev = nullptr;
   while (ln) {
-    ln->next = static_cast<Link *>(blo_read_struct_impl(reader, ln->next, expected_elem_size));
+    ln->next = static_cast<Link *>(blo_read_struct_impl(*reader, ln->next, expected_elem_size));
     ln->prev = prev;
     prev = ln;
     ln = ln->next;
   }
-  list->last_ = prev;
+  list.last_ = prev;
 }
 
 /**
@@ -6615,18 +6617,18 @@ static bool blo_read_verify_type_size(FileData *fd,
   return false;
 }
 
-void BLO_read_struct_list_with_type_size(BlendDataReader *reader,
+void BLO_read_struct_list_with_type_size(BlendDataReader &reader,
                                          const size_t base_size,
-                                         ListBase *list,
+                                         ListBase &list,
                                          FunctionRef<size_t(const void *data)> type_size_fn)
 {
-  FileData *fd = reader->fd;
-  const void *old_address = list->first_;
+  FileData *fd = reader.fd;
+  const void *old_address = list.first_;
   Link *prev = nullptr;
-  list->first_ = nullptr;
+  list.first_ = nullptr;
 
   while (old_address) {
-    NewAddress *entry = newdataadr_entry(fd, old_address);
+    NewAddress *entry = newdataadr_entry(*fd, old_address);
     if (entry == nullptr) {
       break;
     }
@@ -6650,26 +6652,26 @@ void BLO_read_struct_list_with_type_size(BlendDataReader *reader,
       prev->next = ln;
     }
     else {
-      list->first_ = ln;
+      list.first_ = ln;
     }
     prev = ln;
   }
-  list->last_ = prev;
+  list.last_ = prev;
 }
 
-void *blo_read_struct_with_type_size_impl(BlendDataReader *reader,
+void *blo_read_struct_with_type_size_impl(BlendDataReader &reader,
                                           const void *old_address,
                                           const size_t base_size,
                                           FunctionRef<size_t(const void *data)> type_size_fn)
 {
-  FileData *fd = reader->fd;
+  FileData &fd = *reader.fd;
   NewAddress *entry = newdataadr_entry(fd, old_address);
   if (entry == nullptr) {
     return nullptr;
   }
   void *new_address = blo_verify_data_address(
-      fd, entry->newp, old_address, entry->alloc_len, base_size);
-  if (new_address == nullptr || !blo_read_verify_type_size(fd, *entry, old_address, type_size_fn))
+      &fd, entry->newp, old_address, entry->alloc_len, base_size);
+  if (new_address == nullptr || !blo_read_verify_type_size(&fd, *entry, old_address, type_size_fn))
   {
     return nullptr;
   }
@@ -6709,19 +6711,19 @@ void BLO_read_string(BlendDataReader *reader, const char **ptr_p)
   BLO_read_string(reader, const_cast<char **>(ptr_p));
 }
 
-static void convert_pointer_array_64_to_32(BlendDataReader *reader,
+static void convert_pointer_array_64_to_32(BlendDataReader &reader,
                                            const int64_t array_size,
                                            const uint64_t *src,
                                            uint32_t *dst)
 {
-  BLI_assert((reader->fd->flags & FD_FLAGS_SWITCH_ENDIAN) == 0);
+  BLI_assert((reader.fd->flags & FD_FLAGS_SWITCH_ENDIAN) == 0);
   UNUSED_VARS_NDEBUG(reader);
   for (int i = 0; i < array_size; i++) {
     dst[i] = uint32_from_uint64_ptr(src[i]);
   }
 }
 
-static void convert_pointer_array_32_to_64(BlendDataReader * /*reader*/,
+static void convert_pointer_array_32_to_64(const BlendDataReader & /*reader*/,
                                            const int64_t array_size,
                                            const uint32_t *src,
                                            uint64_t *dst)
@@ -6732,9 +6734,9 @@ static void convert_pointer_array_32_to_64(BlendDataReader * /*reader*/,
   }
 }
 
-bool blo_read_pointer_array_impl(BlendDataReader *reader, const int64_t array_size, void **ptr_p)
+bool blo_read_pointer_array_impl(BlendDataReader &reader, const int64_t array_size, void **ptr_p)
 {
-  FileData *fd = reader->fd;
+  FileData *fd = reader.fd;
 
   if (array_size < 0) {
     blo_readfile_invalidate(
@@ -6745,7 +6747,7 @@ bool blo_read_pointer_array_impl(BlendDataReader *reader, const int64_t array_si
     return false;
   }
 
-  NewAddress *entry = newdataadr_entry(fd, *ptr_p);
+  NewAddress *entry = newdataadr_entry(*fd, *ptr_p);
   if (entry == nullptr) {
     /* See comment in #blo_read_array_impl. */
     *ptr_p = nullptr;
@@ -6768,7 +6770,7 @@ bool blo_read_pointer_array_impl(BlendDataReader *reader, const int64_t array_si
   void *orig_array = entry->newp;
   void *final_array = nullptr;
 
-  BLI_assert((reader->fd->flags & FD_FLAGS_SWITCH_ENDIAN) == 0);
+  BLI_assert((reader.fd->flags & FD_FLAGS_SWITCH_ENDIAN) == 0);
 
   if (file_pointer_size == current_pointer_size) {
     /* No pointer conversion necessary. */
@@ -6799,15 +6801,15 @@ bool blo_read_pointer_array_impl(BlendDataReader *reader, const int64_t array_si
 }
 
 ImplicitSharingInfoAndData blo_read_shared_impl(
-    BlendDataReader *reader,
+    BlendDataReader &reader,
     const void **ptr_p,
     const FunctionRef<const ImplicitSharingInfo *()> read_fn)
 {
   const uint64_t old_address_id = uint64_t(*ptr_p);
   if (BLO_read_data_is_undo(reader)) {
-    if (reader->fd->flags & FD_FLAGS_IS_MEMFILE) {
-      UndoReader *undo_reader = reinterpret_cast<UndoReader *>(reader->fd->file);
-      const MemFile &memfile = *undo_reader->memfile;
+    if (reader.fd->flags & FD_FLAGS_IS_MEMFILE) {
+      const UndoReader &undo_reader = *reinterpret_cast<UndoReader *>(reader.fd->file);
+      const MemFile &memfile = *undo_reader.memfile;
       if (memfile.shared_storage) {
         /* Check if the data was saved with sharing-info. */
         if (const ImplicitSharingInfoAndData *sharing_info_data =
@@ -6822,7 +6824,7 @@ ImplicitSharingInfoAndData blo_read_shared_impl(
   }
 
   if (const ImplicitSharingInfoAndData *shared_data =
-          reader->shared_data_by_stored_address.lookup_ptr(old_address_id))
+          reader.shared_data_by_stored_address.lookup_ptr(old_address_id))
   {
     /* The data was loaded before. No need to load it again. Just increase the user count to
      * indicate that it is shared. */
@@ -6837,57 +6839,57 @@ ImplicitSharingInfoAndData blo_read_shared_impl(
   const ImplicitSharingInfo *sharing_info = read_fn();
   const void *new_address = *ptr_p;
   const ImplicitSharingInfoAndData shared_data{sharing_info, new_address};
-  reader->shared_data_by_stored_address.add(old_address_id, shared_data);
+  reader.shared_data_by_stored_address.add(old_address_id, shared_data);
   return shared_data;
 }
 
-bool BLO_read_data_is_undo(BlendDataReader *reader)
+bool BLO_read_data_is_undo(const BlendDataReader &reader)
 {
-  return (reader->fd->flags & FD_FLAGS_IS_MEMFILE);
+  return (reader.fd->flags & FD_FLAGS_IS_MEMFILE);
 }
 
-void BLO_read_data_globmap_add(BlendDataReader *reader, void *oldaddr, void *newaddr)
+void BLO_read_data_globmap_add(BlendDataReader &reader, const void *oldaddr, void *newaddr)
 {
-  oldnewmap_insert(reader->fd->globmap, oldaddr, newaddr, 0);
+  oldnewmap_insert(reader.fd->globmap, oldaddr, newaddr, 0);
 }
 
-void BLO_read_glob_list(BlendDataReader *reader, ListBase *list)
+void BLO_read_glob_list(BlendDataReader &reader, ListBase &list)
 {
-  link_glob_list(reader->fd, list);
+  link_glob_list(reader.fd, list);
 }
 
-BlendFileReadReport *BLO_read_data_reports(BlendDataReader *reader)
+BlendFileReadReport *BLO_read_data_reports(BlendDataReader &reader)
 {
-  return reader->fd->reports;
+  return reader.fd->reports;
 }
 
-void BLO_read_data_invalidate(BlendDataReader *reader, const char *message)
+void BLO_read_data_invalidate(BlendDataReader &reader, const char *message)
 {
-  FileData *fd = reader->fd;
-  if (fd->bmain) {
+  FileData &fd = *reader.fd;
+  if (fd.bmain) {
     blo_readfile_invalidate(
-        fd, (*fd->bmain->split_mains)[fd->bmain->split_mains->size() - 1], message);
+        &fd, (*fd.bmain->split_mains)[fd.bmain->split_mains->size() - 1], message);
   }
 }
 
-bool BLO_read_lib_is_undo(BlendLibReader *reader)
+bool BLO_read_lib_is_undo(const BlendLibReader &reader)
 {
-  return (reader->fd->flags & FD_FLAGS_IS_MEMFILE);
+  return (reader.fd->flags & FD_FLAGS_IS_MEMFILE);
 }
 
-Main *BLO_read_lib_get_main(BlendLibReader *reader)
+Main *BLO_read_lib_get_main(BlendLibReader &reader)
 {
-  return reader->main;
+  return reader.main;
 }
 
-BlendFileReadReport *BLO_read_lib_reports(BlendLibReader *reader)
+BlendFileReadReport *BLO_read_lib_reports(BlendLibReader &reader)
 {
-  return reader->fd->reports;
+  return reader.fd->reports;
 }
 
-void BLO_read_data_set_need_preview_render_restart(BlendDataReader *reader)
+void BLO_read_data_set_need_preview_render_restart(BlendDataReader &reader)
 {
-  reader->fd->need_preview_render_restart = true;
+  reader.fd->need_preview_render_restart = true;
 }
 
 /** \} */

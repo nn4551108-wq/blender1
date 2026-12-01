@@ -143,17 +143,17 @@ struct PTCacheID {
                             const float *old_data);
 
   /** Copies point data to cache data. */
-  int (*write_stream)(PTCacheFile *pf, void *calldata);
+  int (*write_stream)(PTCacheFile &pf, void *calldata);
   /** Copies cache data to point data. */
-  int (*read_stream)(PTCacheFile *pf, void *calldata);
+  int (*read_stream)(PTCacheFile &pf, void *calldata);
 
   /** Copies custom #PTCacheMem::extradata to cache data. */
   void (*write_extra_data)(void *calldata, struct PTCacheMem *pm, int cfra);
   /** Copies custom #PTCacheMem::extradata to cache data. */
-  void (*read_extra_data)(void *calldata, struct PTCacheMem *pm, float cfra);
+  void (*read_extra_data)(void *calldata, struct PTCacheMem &pm, float cfra);
   /** Copies custom #PTCacheMem::extradata to cache data */
   void (*interpolate_extra_data)(
-      void *calldata, struct PTCacheMem *pm, float cfra, float cfra1, float cfra2);
+      const void *calldata, const struct PTCacheMem *pm, float cfra, float cfra1, float cfra2);
 
   /**
    * Total number of simulated points
@@ -185,7 +185,7 @@ struct PTCacheBaker {
   int quick_step;
   struct PTCacheID pid;
 
-  void (*update_progress)(void *data, float progress, int *cancel);
+  void (*update_progress)(void *data, float progress, int &cancel);
   void *bake_job;
 };
 
@@ -272,25 +272,27 @@ void BKE_ptcache_make_particle_key(struct ParticleKey *key, int index, void **da
 
 /**************** Creating ID's ****************************/
 
-void BKE_ptcache_id_from_softbody(PTCacheID *pid, struct Object *ob, struct SoftBody *sb);
-void BKE_ptcache_id_from_particles(PTCacheID *pid, struct Object *ob, struct ParticleSystem *psys);
-void BKE_ptcache_id_from_cloth(PTCacheID *pid, struct Object *ob, struct ClothModifierData *clmd);
+void BKE_ptcache_id_from_softbody(PTCacheID &pid, struct Object &ob, struct SoftBody &sb);
+void BKE_ptcache_id_from_particles(PTCacheID &pid, struct Object &ob, struct ParticleSystem &psys);
+void BKE_ptcache_id_from_cloth(PTCacheID &pid, struct Object &ob, struct ClothModifierData &clmd);
 /**
  * The fluid modifier does not actually use this anymore, but some parts of Blender expect that it
  * still has a point cache currently. For example, the fluid modifier uses
  * #DEG_add_collision_relations, which internally creates relations with the point cache.
  */
-void BKE_ptcache_id_from_smoke(PTCacheID *pid, struct Object *ob, struct FluidModifierData *fmd);
-void BKE_ptcache_id_from_dynamicpaint(PTCacheID *pid,
-                                      struct Object *ob,
-                                      struct DynamicPaintSurface *surface);
-void BKE_ptcache_id_from_rigidbody(PTCacheID *pid, struct Object *ob, struct RigidBodyWorld *rbw);
+void BKE_ptcache_id_from_smoke(PTCacheID &pid, struct Object &ob, struct FluidModifierData &fmd);
+void BKE_ptcache_id_from_dynamicpaint(PTCacheID &pid,
+                                      struct Object &ob,
+                                      struct DynamicPaintSurface &surface);
+void BKE_ptcache_id_from_rigidbody(PTCacheID &pid, struct Object *ob, struct RigidBodyWorld &rbw);
 
 /**
  * \param ob: Optional, may be NULL.
  * \param scene: Optional may be NULL.
  */
-PTCacheID BKE_ptcache_id_find(struct Object *ob, struct Scene *scene, struct PointCache *cache);
+PTCacheID BKE_ptcache_id_find(struct Object *ob,
+                              struct Scene *scene,
+                              const struct PointCache *cache);
 void BKE_ptcache_ids_from_object(ListBaseT<PTCacheID> *lb,
                                  struct Object *ob,
                                  struct Scene *scene,
@@ -312,17 +314,17 @@ bool BKE_ptcache_object_has(struct Scene *scene, struct Object *ob, int duplis);
 /************ ID specific functions ************************/
 
 void BKE_ptcache_id_clear(PTCacheID *pid, int mode, unsigned int cfra);
-bool BKE_ptcache_id_exist(PTCacheID *pid, int cfra);
-int BKE_ptcache_id_reset(struct Scene *scene, PTCacheID *pid, int mode);
-void BKE_ptcache_id_time(PTCacheID *pid,
-                         struct Scene *scene,
+bool BKE_ptcache_id_exist(PTCacheID &pid, int cfra);
+int BKE_ptcache_id_reset(const struct Scene *scene, PTCacheID &pid, int mode);
+void BKE_ptcache_id_time(PTCacheID &pid,
+                         const struct Scene *scene,
                          float cfra,
                          int *startframe,
                          int *endframe,
                          float *timescale);
-int BKE_ptcache_object_reset(struct Scene *scene, struct Object *ob, int mode);
+int BKE_ptcache_object_reset(struct Scene &scene, struct Object &ob, int mode);
 
-void BKE_ptcache_update_info(PTCacheID *pid);
+void BKE_ptcache_update_info(PTCacheID &pid);
 
 /**
  * Obtain the file path for this ptcache.
@@ -331,7 +333,7 @@ void BKE_ptcache_update_info(PTCacheID *pid);
  * (see pointcache.cc, at the moment of writing this is equal to FILE_MAX).
  * \returns: `strlen(dirname)`.
  */
-int BKE_ptcache_path(PTCacheID *pid, char *dirname);
+int BKE_ptcache_path(const PTCacheID &pid, char *dirname);
 
 /*********** General cache reading/writing ******************/
 
@@ -344,37 +346,37 @@ int BKE_ptcache_data_size(int data_type);
  * Is point with index in memory cache?
  * Check to see if point number "index" is in `pm` (uses binary search for index data).
  */
-int BKE_ptcache_mem_index_find(struct PTCacheMem *pm, unsigned int index);
+int BKE_ptcache_mem_index_find(struct PTCacheMem &pm, unsigned int index);
 
 /* Memory cache read/write helpers. */
 
-void BKE_ptcache_mem_pointers_init(struct PTCacheMem *pm, void *cur[BPHYS_TOT_DATA]);
+void BKE_ptcache_mem_pointers_init(struct PTCacheMem &pm, void *cur[BPHYS_TOT_DATA]);
 void BKE_ptcache_mem_pointers_incr(void *cur[BPHYS_TOT_DATA]);
 int BKE_ptcache_mem_pointers_seek(int point_index,
-                                  struct PTCacheMem *pm,
+                                  struct PTCacheMem &pm,
                                   void *cur[BPHYS_TOT_DATA]);
 
 /**
  * Main cache reading call which reads cache from disk or memory.
  * Possible to get old or interpolated result.
  */
-int BKE_ptcache_read(PTCacheID *pid, float cfra, bool no_extrapolate_old);
+int BKE_ptcache_read(PTCacheID &pid, float cfra, bool no_extrapolate_old);
 
 /**
  * Main cache writing call.
  * Writes cache to disk or memory.
  */
-int BKE_ptcache_write(PTCacheID *pid, unsigned int cfra);
+int BKE_ptcache_write(PTCacheID &pid, unsigned int cfra);
 
 /******************* Allocate & free ***************/
 
-struct PointCache *BKE_ptcache_add(ListBaseT<PointCache> *ptcaches);
-void BKE_ptcache_free_mem(ListBaseT<PTCacheMem> *mem_cache);
-void BKE_ptcache_free(struct PointCache *cache);
+struct PointCache &BKE_ptcache_add(ListBaseT<PointCache> *ptcaches);
+void BKE_ptcache_free_mem(ListBaseT<PTCacheMem> &mem_cache);
+void BKE_ptcache_free(struct PointCache &cache);
 void BKE_ptcache_free_list(ListBaseT<PointCache> *ptcaches);
 /** Returns first point cache. */
-struct PointCache *BKE_ptcache_copy_list(ListBaseT<PointCache> *ptcaches_new,
-                                         const ListBaseT<PointCache> *ptcaches_old,
+struct PointCache *BKE_ptcache_copy_list(ListBaseT<PointCache> &ptcaches_new,
+                                         const ListBaseT<PointCache> &ptcaches_old,
                                          int flag);
 
 /********************** Baking *********************/
@@ -383,27 +385,27 @@ struct PointCache *BKE_ptcache_copy_list(ListBaseT<PointCache> *ptcaches_new,
  * Bakes cache with cache_step sized jumps in time, not accurate but very fast.
  */
 void BKE_ptcache_quick_cache_all(struct Main *bmain,
-                                 struct Scene *scene,
+                                 struct Scene &scene,
                                  struct ViewLayer *view_layer);
 
 /**
  * Bake cache or simulate to current frame with settings defined in the baker.
  * if bake is not given run simulations to current frame.
  */
-void BKE_ptcache_bake(struct PTCacheBaker *baker);
+void BKE_ptcache_bake(struct PTCacheBaker &baker);
 
 /**
  * Convert disk cache to memory cache.
  */
-void BKE_ptcache_disk_to_mem(struct PTCacheID *pid);
+void BKE_ptcache_disk_to_mem(struct PTCacheID &pid);
 /**
  * Convert memory cache to disk cache.
  */
-void BKE_ptcache_mem_to_disk(struct PTCacheID *pid);
+void BKE_ptcache_mem_to_disk(struct PTCacheID &pid);
 /**
  * Convert disk cache to memory cache and vice versa. Clears the cache that was converted.
  */
-void BKE_ptcache_toggle_disk_cache(struct PTCacheID *pid);
+void BKE_ptcache_toggle_disk_cache(struct PTCacheID &pid);
 /**
  * Rename all disk cache files with a new name. Doesn't touch the actual content of the files.
  */
@@ -414,7 +416,7 @@ void BKE_ptcache_disk_cache_rename(struct PTCacheID *pid,
 /**
  * Loads simulation from external (disk) cache files.
  */
-void BKE_ptcache_load_external(struct PTCacheID *pid);
+void BKE_ptcache_load_external(struct PTCacheID &pid);
 /**
  * Set correct flags after successful simulation step.
  */
@@ -426,9 +428,9 @@ void BKE_ptcache_invalidate(struct PointCache *cache);
 
 /********************** .blend File I/O *********************/
 
-void BKE_ptcache_blend_write(struct BlendWriter *writer, ListBaseT<PointCache> *ptcaches);
-void BKE_ptcache_blend_read_data(struct BlendDataReader *reader,
-                                 ListBaseT<PointCache> *ptcaches,
+void BKE_ptcache_blend_write(struct BlendWriter &writer, ListBaseT<PointCache> &ptcaches);
+void BKE_ptcache_blend_read_data(struct BlendDataReader &reader,
+                                 ListBaseT<PointCache> &ptcaches,
                                  struct PointCache **ocache,
                                  int force_disk);
 

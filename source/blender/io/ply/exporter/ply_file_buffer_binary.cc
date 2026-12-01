@@ -14,7 +14,7 @@ namespace blender::io::ply {
 void FileBufferBinary::write_vertex(float x, float y, float z)
 {
   float3 vector(x, y, z);
-  char *bits = reinterpret_cast<char *>(&vector);
+  const char *bits = reinterpret_cast<char *>(&vector);
   Span<char> span(bits, sizeof(float3));
 
   write_bytes(span);
@@ -23,7 +23,7 @@ void FileBufferBinary::write_vertex(float x, float y, float z)
 void FileBufferBinary::write_UV(float u, float v)
 {
   float2 vector(u, v);
-  char *bits = reinterpret_cast<char *>(&vector);
+  const char *bits = reinterpret_cast<char *>(&vector);
   Span<char> span(bits, sizeof(float2));
 
   write_bytes(span);
@@ -31,7 +31,7 @@ void FileBufferBinary::write_UV(float u, float v)
 
 void FileBufferBinary::write_data(float v)
 {
-  char *bits = reinterpret_cast<char *>(&v);
+  const char *bits = reinterpret_cast<char *>(&v);
   Span<char> span(bits, sizeof(float));
 
   write_bytes(span);
@@ -45,7 +45,7 @@ void FileBufferBinary::write_data(const void *value, PlyDataTypes type)
 void FileBufferBinary::write_vertex_normal(float nx, float ny, float nz)
 {
   float3 vector(nx, ny, nz);
-  char *bits = reinterpret_cast<char *>(&vector);
+  const char *bits = reinterpret_cast<char *>(&vector);
   Span<char> span(bits, sizeof(float3));
 
   write_bytes(span);
@@ -54,7 +54,7 @@ void FileBufferBinary::write_vertex_normal(float nx, float ny, float nz)
 void FileBufferBinary::write_vertex_color(uchar r, uchar g, uchar b, uchar a)
 {
   uchar4 vector(r, g, b, a);
-  char *bits = reinterpret_cast<char *>(&vector);
+  const char *bits = reinterpret_cast<char *>(&vector);
   Span<char> span(bits, sizeof(uchar4));
 
   write_bytes(span);
@@ -75,7 +75,7 @@ void FileBufferBinary::write_face(char size, Span<uint32_t> const &vertex_indice
 void FileBufferBinary::write_edge(int first, int second)
 {
   int2 vector(first, second);
-  char *bits = reinterpret_cast<char *>(&vector);
+  const char *bits = reinterpret_cast<char *>(&vector);
   Span<char> span(bits, sizeof(int2));
 
   write_bytes(span);

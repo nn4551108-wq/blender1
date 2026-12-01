@@ -40,7 +40,7 @@ static void set_grease_pencil_order(GreasePencil &grease_pencil,
     if (drawing == nullptr) {
       continue;
     }
-    bke::CurvesGeometry &curves = drawing->strokes_for_write();
+    const bke::CurvesGeometry &curves = drawing->strokes_for_write();
     if (curves.has_curve_with_type(CURVE_TYPE_NURBS)) {
       bke::try_capture_field_on_geometry(
           curves.attributes_for_write(),
@@ -69,8 +69,8 @@ static void node_geo_exec(GeoNodeExecParams params)
   std::atomic<bool> has_nurbs = false;
 
   geometry::foreach_real_geometry(geometry_set, [&](GeometrySet &geometry_set) {
-    if (Curves *curves_id = geometry_set.get_curves_for_write()) {
-      bke::CurvesGeometry &curves = curves_id->geometry.wrap();
+    if (const Curves *curves_id = geometry_set.get_curves_for_write()) {
+      const bke::CurvesGeometry &curves = curves_id->geometry.wrap();
       if (curves.has_curve_with_type(CURVE_TYPE_NURBS)) {
         const bke::CurvesFieldContext field_context{*curves_id, AttrDomain::Curve};
         bke::try_capture_field_on_geometry(curves.attributes_for_write(),
@@ -98,7 +98,7 @@ static void node_register()
 {
   static bke::bNodeType ntype;
 
-  geo_node_type_base(&ntype, "GeometryNodeSetNURBSOrder"_ustr);
+  geo_node_type_base(ntype, "GeometryNodeSetNURBSOrder"_ustr);
   ntype.ui_name = "Set NURBS Order";
   ntype.ui_description =
       "Control how many curve control points influence each evaluated point by changing the "

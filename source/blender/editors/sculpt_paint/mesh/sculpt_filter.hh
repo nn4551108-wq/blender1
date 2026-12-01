@@ -106,7 +106,7 @@ void cache_init(bContext *C,
                 const float mval_fl[2],
                 float area_normal_radius,
                 float start_strength);
-void register_operator_props(wmOperatorType *ot);
+void register_operator_props(wmOperatorType &ot);
 
 /* Filter orientation utils. */
 float3x3 to_orientation_space(const filter::Cache &filter_cache);

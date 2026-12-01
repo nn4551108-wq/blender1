@@ -104,15 +104,15 @@ static const char *get_surf_defname(int type)
 }
 
 Nurb *ED_curve_add_nurbs_primitive(
-    bContext *C, Object *obedit, float mat[4][4], int type, int newob)
+    const bContext &C, Object &obedit, float mat[4][4], int type, int newob)
 {
   static int xzproj = 0; /* this function calls itself... */
-  ListBaseT<Nurb> *editnurb = object_editcurve_get(obedit);
-  RegionView3D *rv3d = ED_view3d_context_rv3d(C);
+  ListBaseT<Nurb> &editnurb = *object_editcurve_get(&obedit);
+  const RegionView3D *rv3d = ED_view3d_context_rv3d(C);
   Nurb *nu = nullptr;
   BezTriple *bezt;
   BPoint *bp;
-  Curve *cu = id_cast<Curve *>(obedit->data);
+  Curve *cu = id_cast<Curve *>(obedit.data);
   float vec[3], zvec[3] = {0.0f, 0.0f, 1.0f};
   float umat[4][4], viewmat[4][4];
   float fac;
@@ -365,18 +365,18 @@ Nurb *ED_curve_add_nurbs_primitive(
         nu = ED_curve_add_nurbs_primitive(C, obedit, mat, CU_NURBS | CU_PRIM_CIRCLE, 0);
         nu->resolu = cu->resolu;
         nu->flag = CU_SMOOTH;
-        BLI_addtail(editnurb, nu); /* temporal for extrude and translate */
+        BLI_addtail(&editnurb, nu); /* temporal for extrude and translate */
         vec[0] = vec[1] = 0.0;
         vec[2] = -grid;
 
         mul_mat3_m4_v3(mat, vec);
 
         ed_editnurb_translate_flag(editnurb, BEZT_FLAG_SELECT, vec, CU_IS_2D(cu));
-        ed_editnurb_extrude_flag(cu->editnurb, BEZT_FLAG_SELECT);
+        ed_editnurb_extrude_flag(*cu->editnurb, BEZT_FLAG_SELECT);
         mul_v3_fl(vec, -2.0f);
         ed_editnurb_translate_flag(editnurb, BEZT_FLAG_SELECT, vec, CU_IS_2D(cu));
 
-        BLI_remlink(editnurb, nu);
+        BLI_remlink(&editnurb, nu);
 
         a = nu->pntsu * nu->pntsv;
         bp = nu->bp;
@@ -417,7 +417,7 @@ Nurb *ED_curve_add_nurbs_primitive(
         nu->flagu = CU_NURB_BEZIER | CU_NURB_ENDPOINT;
         BKE_nurb_knot_calc_u(nu);
 
-        BLI_addtail(editnurb, nu); /* temporal for spin */
+        BLI_addtail(&editnurb, nu); /* temporal for spin */
 
         if (newob && (U.flag & USER_ADD_VIEWALIGNED) == 0) {
           ed_editnurb_spin(umat, nullptr, obedit, tmp_vec, tmp_cent);
@@ -437,7 +437,7 @@ Nurb *ED_curve_add_nurbs_primitive(
           bp->f1 |= SELECT;
           bp++;
         }
-        BLI_remlink(editnurb, nu);
+        BLI_remlink(&editnurb, nu);
       }
       break;
     case CU_PRIM_DONUT: /* torus */
@@ -451,7 +451,7 @@ Nurb *ED_curve_add_nurbs_primitive(
         nu->resolu = cu->resolu;
         nu->resolv = cu->resolv;
         nu->flag = CU_SMOOTH;
-        BLI_addtail(editnurb, nu); /* temporal for spin */
+        BLI_addtail(&editnurb, nu); /* temporal for spin */
 
         /* same as above */
         if (newob && (U.flag & USER_ADD_VIEWALIGNED) == 0) {
@@ -464,7 +464,7 @@ Nurb *ED_curve_add_nurbs_primitive(
           ed_editnurb_spin(umat, nullptr, obedit, tmp_vec, mat[3]);
         }
 
-        BLI_remlink(editnurb, nu);
+        BLI_remlink(&editnurb, nu);
 
         a = nu->pntsu * nu->pntsv;
         bp = nu->bp;
@@ -484,23 +484,23 @@ Nurb *ED_curve_add_nurbs_primitive(
 
   if (nu) { /* should always be set */
     nu->flag |= CU_SMOOTH;
-    cu->actnu = editnurb->count();
+    cu->actnu = editnurb.count();
     cu->actvert = CU_ACT_NONE;
 
     if (CU_IS_2D(cu)) {
-      BKE_nurb_project_2d(nu);
+      BKE_nurb_project_2d(*nu);
     }
   }
 
   return nu;
 }
 
-static wmOperatorStatus curvesurf_prim_add(bContext *C, wmOperator *op, int type, int isSurf)
+static wmOperatorStatus curvesurf_prim_add(const bContext &C, wmOperator &op, int type, int isSurf)
 {
-  Main *bmain = CTX_data_main(C);
-  Scene *scene = CTX_data_scene(C);
-  ViewLayer *view_layer = CTX_data_view_layer(C);
-  BKE_view_layer_synced_ensure(*bmain, scene, view_layer);
+  Main &bmain = *CTX_data_main(&C);
+  Scene *scene = CTX_data_scene(&C);
+  ViewLayer *view_layer = CTX_data_view_layer(&C);
+  BKE_view_layer_synced_ensure(bmain, scene, view_layer);
   Object *obedit = BKE_view_layer_edit_object_get(view_layer);
   ListBaseT<Nurb> *editnurb;
   Nurb *nu;
@@ -510,17 +510,17 @@ static wmOperatorStatus curvesurf_prim_add(bContext *C, wmOperator *op, int type
   float loc[3], rot[3];
   float mat[4][4];
 
-  WM_operator_view3d_unit_defaults(C, op);
+  WM_operator_view3d_unit_defaults(&C, op);
 
   ed::object::add_generic_get_opts(
-      C, op, 'Z', loc, rot, nullptr, &enter_editmode, &local_view_bits, nullptr);
+      &C, op, 'Z', loc, rot, nullptr, &enter_editmode, &local_view_bits, nullptr);
 
   if (!isSurf) { /* adding curve */
     if (obedit == nullptr || obedit->type != OB_CURVES_LEGACY) {
       const char *name = get_curve_defname(type);
       Curve *cu;
 
-      obedit = ed::object::add_type(C, OB_CURVES_LEGACY, name, loc, rot, true, local_view_bits);
+      obedit = ed::object::add_type(&C, OB_CURVES_LEGACY, name, loc, rot, true, local_view_bits);
       newob = true;
 
       cu = id_cast<Curve *>(obedit->data);
@@ -536,7 +536,7 @@ static wmOperatorStatus curvesurf_prim_add(bContext *C, wmOperator *op, int type
   else { /* adding surface */
     if (obedit == nullptr || obedit->type != OB_SURF) {
       const char *name = get_surf_defname(type);
-      obedit = ed::object::add_type(C, OB_SURF, name, loc, rot, true, local_view_bits);
+      obedit = ed::object::add_type(&C, OB_SURF, name, loc, rot, true, local_view_bits);
       newob = true;
     }
     else {
@@ -544,18 +544,18 @@ static wmOperatorStatus curvesurf_prim_add(bContext *C, wmOperator *op, int type
     }
   }
 
-  float radius = RNA_float_get(op->ptr, "radius");
+  float radius = RNA_float_get(op.ptr, "radius");
   float scale[3];
   copy_v3_fl(scale, radius);
-  ed::object::new_primitive_matrix(C, obedit, loc, rot, scale, mat);
+  ed::object::new_primitive_matrix(C, *obedit, loc, rot, scale, mat);
 
-  nu = ED_curve_add_nurbs_primitive(C, obedit, mat, type, newob);
+  nu = ED_curve_add_nurbs_primitive(C, *obedit, mat, type, newob);
   editnurb = object_editcurve_get(obedit);
   BLI_addtail(editnurb, nu);
 
   /* userdef */
   if (newob && !enter_editmode) {
-    ed::object::editmode_exit_ex(bmain, scene, obedit, ed::object::EM_FREEDATA);
+    ed::object::editmode_exit_ex(&bmain, scene, obedit, ed::object::EM_FREEDATA);
   }
 
   WM_event_add_notifier(C, NC_OBJECT | ND_DRAW, obedit);
@@ -563,12 +563,12 @@ static wmOperatorStatus curvesurf_prim_add(bContext *C, wmOperator *op, int type
   return OPERATOR_FINISHED;
 }
 
-static wmOperatorStatus curve_prim_add(bContext *C, wmOperator *op, int type)
+static wmOperatorStatus curve_prim_add(const bContext &C, wmOperator &op, int type)
 {
   return curvesurf_prim_add(C, op, type, 0);
 }
 
-static wmOperatorStatus surf_prim_add(bContext *C, wmOperator *op, int type)
+static wmOperatorStatus surf_prim_add(const bContext &C, wmOperator &op, int type)
 {
   return curvesurf_prim_add(C, op, type, 1);
 }
@@ -577,7 +577,7 @@ static wmOperatorStatus surf_prim_add(bContext *C, wmOperator *op, int type)
 
 static wmOperatorStatus add_primitive_bezier_exec(bContext *C, wmOperator *op)
 {
-  return curve_prim_add(C, op, CU_BEZIER | CU_PRIM_CURVE);
+  return curve_prim_add(*C, *op, CU_BEZIER | CU_PRIM_CURVE);
 }
 
 void CURVE_OT_primitive_bezier_curve_add(wmOperatorType *ot)
@@ -594,13 +594,13 @@ void CURVE_OT_primitive_bezier_curve_add(wmOperatorType *ot)
   /* flags */
   ot->flag = OPTYPE_REGISTER | OPTYPE_UNDO;
 
-  ed::object::add_unit_props_radius(ot);
-  ed::object::add_generic_props(ot, true);
+  ed::object::add_unit_props_radius(*ot);
+  ed::object::add_generic_props(*ot, true);
 }
 
 static wmOperatorStatus add_primitive_bezier_circle_exec(bContext *C, wmOperator *op)
 {
-  return curve_prim_add(C, op, CU_BEZIER | CU_PRIM_CIRCLE);
+  return curve_prim_add(*C, *op, CU_BEZIER | CU_PRIM_CIRCLE);
 }
 
 void CURVE_OT_primitive_bezier_circle_add(wmOperatorType *ot)
@@ -617,13 +617,13 @@ void CURVE_OT_primitive_bezier_circle_add(wmOperatorType *ot)
   /* flags */
   ot->flag = OPTYPE_REGISTER | OPTYPE_UNDO;
 
-  ed::object::add_unit_props_radius(ot);
-  ed::object::add_generic_props(ot, true);
+  ed::object::add_unit_props_radius(*ot);
+  ed::object::add_generic_props(*ot, true);
 }
 
 static wmOperatorStatus add_primitive_nurbs_curve_exec(bContext *C, wmOperator *op)
 {
-  return curve_prim_add(C, op, CU_NURBS | CU_PRIM_CURVE);
+  return curve_prim_add(*C, *op, CU_NURBS | CU_PRIM_CURVE);
 }
 
 void CURVE_OT_primitive_nurbs_curve_add(wmOperatorType *ot)
@@ -640,13 +640,13 @@ void CURVE_OT_primitive_nurbs_curve_add(wmOperatorType *ot)
   /* flags */
   ot->flag = OPTYPE_REGISTER | OPTYPE_UNDO;
 
-  ed::object::add_unit_props_radius(ot);
-  ed::object::add_generic_props(ot, true);
+  ed::object::add_unit_props_radius(*ot);
+  ed::object::add_generic_props(*ot, true);
 }
 
 static wmOperatorStatus add_primitive_nurbs_circle_exec(bContext *C, wmOperator *op)
 {
-  return curve_prim_add(C, op, CU_NURBS | CU_PRIM_CIRCLE);
+  return curve_prim_add(*C, *op, CU_NURBS | CU_PRIM_CIRCLE);
 }
 
 void CURVE_OT_primitive_nurbs_circle_add(wmOperatorType *ot)
@@ -663,13 +663,13 @@ void CURVE_OT_primitive_nurbs_circle_add(wmOperatorType *ot)
   /* flags */
   ot->flag = OPTYPE_REGISTER | OPTYPE_UNDO;
 
-  ed::object::add_unit_props_radius(ot);
-  ed::object::add_generic_props(ot, true);
+  ed::object::add_unit_props_radius(*ot);
+  ed::object::add_generic_props(*ot, true);
 }
 
 static wmOperatorStatus add_primitive_curve_path_exec(bContext *C, wmOperator *op)
 {
-  return curve_prim_add(C, op, CU_NURBS | CU_PRIM_PATH);
+  return curve_prim_add(*C, *op, CU_NURBS | CU_PRIM_PATH);
 }
 
 void CURVE_OT_primitive_nurbs_path_add(wmOperatorType *ot)
@@ -686,14 +686,14 @@ void CURVE_OT_primitive_nurbs_path_add(wmOperatorType *ot)
   /* flags */
   ot->flag = OPTYPE_REGISTER | OPTYPE_UNDO;
 
-  ed::object::add_unit_props_radius(ot);
-  ed::object::add_generic_props(ot, true);
+  ed::object::add_unit_props_radius(*ot);
+  ed::object::add_generic_props(*ot, true);
 }
 
 /* **************** NURBS surfaces ********************** */
 static wmOperatorStatus add_primitive_nurbs_surface_curve_exec(bContext *C, wmOperator *op)
 {
-  return surf_prim_add(C, op, CU_PRIM_CURVE | CU_NURBS);
+  return surf_prim_add(*C, *op, CU_PRIM_CURVE | CU_NURBS);
 }
 
 void SURFACE_OT_primitive_nurbs_surface_curve_add(wmOperatorType *ot)
@@ -710,13 +710,13 @@ void SURFACE_OT_primitive_nurbs_surface_curve_add(wmOperatorType *ot)
   /* flags */
   ot->flag = OPTYPE_REGISTER | OPTYPE_UNDO;
 
-  ed::object::add_unit_props_radius(ot);
-  ed::object::add_generic_props(ot, true);
+  ed::object::add_unit_props_radius(*ot);
+  ed::object::add_generic_props(*ot, true);
 }
 
 static wmOperatorStatus add_primitive_nurbs_surface_circle_exec(bContext *C, wmOperator *op)
 {
-  return surf_prim_add(C, op, CU_PRIM_CIRCLE | CU_NURBS);
+  return surf_prim_add(*C, *op, CU_PRIM_CIRCLE | CU_NURBS);
 }
 
 void SURFACE_OT_primitive_nurbs_surface_circle_add(wmOperatorType *ot)
@@ -733,13 +733,13 @@ void SURFACE_OT_primitive_nurbs_surface_circle_add(wmOperatorType *ot)
   /* flags */
   ot->flag = OPTYPE_REGISTER | OPTYPE_UNDO;
 
-  ed::object::add_unit_props_radius(ot);
-  ed::object::add_generic_props(ot, true);
+  ed::object::add_unit_props_radius(*ot);
+  ed::object::add_generic_props(*ot, true);
 }
 
 static wmOperatorStatus add_primitive_nurbs_surface_surface_exec(bContext *C, wmOperator *op)
 {
-  return surf_prim_add(C, op, CU_PRIM_PATCH | CU_NURBS);
+  return surf_prim_add(*C, *op, CU_PRIM_PATCH | CU_NURBS);
 }
 
 void SURFACE_OT_primitive_nurbs_surface_surface_add(wmOperatorType *ot)
@@ -756,13 +756,13 @@ void SURFACE_OT_primitive_nurbs_surface_surface_add(wmOperatorType *ot)
   /* flags */
   ot->flag = OPTYPE_REGISTER | OPTYPE_UNDO;
 
-  ed::object::add_unit_props_radius(ot);
-  ed::object::add_generic_props(ot, true);
+  ed::object::add_unit_props_radius(*ot);
+  ed::object::add_generic_props(*ot, true);
 }
 
 static wmOperatorStatus add_primitive_nurbs_surface_cylinder_exec(bContext *C, wmOperator *op)
 {
-  return surf_prim_add(C, op, CU_PRIM_TUBE | CU_NURBS);
+  return surf_prim_add(*C, *op, CU_PRIM_TUBE | CU_NURBS);
 }
 
 void SURFACE_OT_primitive_nurbs_surface_cylinder_add(wmOperatorType *ot)
@@ -779,13 +779,13 @@ void SURFACE_OT_primitive_nurbs_surface_cylinder_add(wmOperatorType *ot)
   /* flags */
   ot->flag = OPTYPE_REGISTER | OPTYPE_UNDO;
 
-  ed::object::add_unit_props_radius(ot);
-  ed::object::add_generic_props(ot, true);
+  ed::object::add_unit_props_radius(*ot);
+  ed::object::add_generic_props(*ot, true);
 }
 
 static wmOperatorStatus add_primitive_nurbs_surface_sphere_exec(bContext *C, wmOperator *op)
 {
-  return surf_prim_add(C, op, CU_PRIM_SPHERE | CU_NURBS);
+  return surf_prim_add(*C, *op, CU_PRIM_SPHERE | CU_NURBS);
 }
 
 void SURFACE_OT_primitive_nurbs_surface_sphere_add(wmOperatorType *ot)
@@ -802,13 +802,13 @@ void SURFACE_OT_primitive_nurbs_surface_sphere_add(wmOperatorType *ot)
   /* flags */
   ot->flag = OPTYPE_REGISTER | OPTYPE_UNDO;
 
-  ed::object::add_unit_props_radius(ot);
-  ed::object::add_generic_props(ot, true);
+  ed::object::add_unit_props_radius(*ot);
+  ed::object::add_generic_props(*ot, true);
 }
 
 static wmOperatorStatus add_primitive_nurbs_surface_torus_exec(bContext *C, wmOperator *op)
 {
-  return surf_prim_add(C, op, CU_PRIM_DONUT | CU_NURBS);
+  return surf_prim_add(*C, *op, CU_PRIM_DONUT | CU_NURBS);
 }
 
 void SURFACE_OT_primitive_nurbs_surface_torus_add(wmOperatorType *ot)
@@ -825,8 +825,8 @@ void SURFACE_OT_primitive_nurbs_surface_torus_add(wmOperatorType *ot)
   /* flags */
   ot->flag = OPTYPE_REGISTER | OPTYPE_UNDO;
 
-  ed::object::add_unit_props_radius(ot);
-  ed::object::add_generic_props(ot, true);
+  ed::object::add_unit_props_radius(*ot);
+  ed::object::add_generic_props(*ot, true);
 }
 
 }  // namespace blender

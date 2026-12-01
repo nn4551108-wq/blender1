@@ -136,7 +136,7 @@ BLI_NOINLINE static void process_leaf_node(const mf::MultiFunction &fn,
       const CPPType &type = (*field)->cpp_type();
       const Span<openvdb::Coord> voxels = ensure_voxel_coords();
       bke::VoxelFieldContext field_context{transform, voxels};
-      fn::FieldEvaluator evaluator{field_context, &index_mask};
+      fn::FieldEvaluator evaluator{field_context, index_mask};
       GMutableSpan values{
           type, scope.allocator().allocate_array(type, voxels.size()), voxels.size()};
       evaluator.add_with_destination(**field, values);

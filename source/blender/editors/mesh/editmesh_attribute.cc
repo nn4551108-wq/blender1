@@ -138,18 +138,18 @@ static void bmesh_loop_layer_selected_values_set(BMesh &bm,
 
 static wmOperatorStatus mesh_set_attribute_exec(bContext *C, wmOperator *op)
 {
-  const Main *bmain = CTX_data_main(C);
+  const Main &bmain = *CTX_data_main(C);
   const Scene *scene = CTX_data_scene(C);
   ViewLayer *view_layer = CTX_data_view_layer(C);
 
   Vector<Object *> objects = BKE_view_layer_array_from_objects_in_edit_mode_unique_data(
-      *bmain, scene, view_layer, CTX_wm_view3d(C));
+      bmain, scene, view_layer, CTX_wm_view3d(*C));
 
-  Mesh *active_mesh = ED_mesh_context(C);
-  BMesh *active_bm = BKE_editmesh_bmesh_ensure(active_mesh);
-  AttributeOwner active_owner = AttributeOwner::from_id(&active_mesh->id);
+  Mesh &active_mesh = *ED_mesh_context(C);
+  const BMesh &active_bm = *BKE_editmesh_bmesh_ensure(&active_mesh);
+  AttributeOwner active_owner = AttributeOwner::from_id(&active_mesh.id);
   const StringRef name = *BKE_attributes_active_name_get(active_owner);
-  const BMDataLayerLookup active_attr = BM_data_layer_lookup(*active_bm, name);
+  const BMDataLayerLookup active_attr = BM_data_layer_lookup(active_bm, name);
   const bke::AttrType active_type = active_attr.type;
   const CPPType &type = bke::attribute_type_to_cpp_type(active_type);
 
@@ -162,10 +162,10 @@ static wmOperatorStatus mesh_set_attribute_exec(bContext *C, wmOperator *op)
 
   bool changed = false;
   for (Object *object : objects) {
-    Mesh *mesh = id_cast<Mesh *>(object->data);
-    EditMesh *em = BKE_editmesh_from_object(object);
-    BMesh *bm = BKE_editmesh_bmesh_ensure(mesh);
-    BMDataLayerLookup attr = BM_data_layer_lookup(*bm, name);
+    Mesh &mesh = *id_cast<Mesh *>(object->data);
+    const EditMesh *em = BKE_editmesh_from_object(*object);
+    BMesh &bm = *BKE_editmesh_bmesh_ensure(&mesh);
+    BMDataLayerLookup attr = BM_data_layer_lookup(bm, name);
     if (!attr) {
       continue;
     }
@@ -182,18 +182,18 @@ static wmOperatorStatus mesh_set_attribute_exec(bContext *C, wmOperator *op)
     switch (attr.domain) {
       case bke::AttrDomain::Point:
         bmesh_vert_edge_face_layer_selected_values_set(
-            *bm, BM_VERTS_OF_MESH, dst_value, attr.offset);
+            bm, BM_VERTS_OF_MESH, dst_value, attr.offset);
         break;
       case bke::AttrDomain::Edge:
         bmesh_vert_edge_face_layer_selected_values_set(
-            *bm, BM_EDGES_OF_MESH, dst_value, attr.offset);
+            bm, BM_EDGES_OF_MESH, dst_value, attr.offset);
         break;
       case bke::AttrDomain::Face:
         bmesh_vert_edge_face_layer_selected_values_set(
-            *bm, BM_FACES_OF_MESH, dst_value, attr.offset);
+            bm, BM_FACES_OF_MESH, dst_value, attr.offset);
         break;
       case bke::AttrDomain::Corner:
-        bmesh_loop_layer_selected_values_set(*bm, em->selectmode, dst_value, attr.offset);
+        bmesh_loop_layer_selected_values_set(bm, em->selectmode, dst_value, attr.offset);
         break;
       default:
         BLI_assert_unreachable();
@@ -205,7 +205,7 @@ static wmOperatorStatus mesh_set_attribute_exec(bContext *C, wmOperator *op)
     update.calc_looptris = false;
     update.calc_normals = false;
     update.is_destructive = false;
-    EDBM_update(mesh, &update);
+    EDBM_update(mesh, update);
   }
 
   return changed ? OPERATOR_FINISHED : OPERATOR_CANCELLED;
@@ -215,12 +215,12 @@ static wmOperatorStatus mesh_set_attribute_invoke(bContext *C,
                                                   wmOperator *op,
                                                   const wmEvent *event)
 {
-  Mesh *mesh = ED_mesh_context(C);
-  BMesh *bm = BKE_editmesh_bmesh_ensure(mesh);
-  AttributeOwner owner = AttributeOwner::from_id(&mesh->id);
+  Mesh &mesh = *ED_mesh_context(C);
+  BMesh &bm = *BKE_editmesh_bmesh_ensure(&mesh);
+  AttributeOwner owner = AttributeOwner::from_id(&mesh.id);
 
   const StringRef name = *BKE_attributes_active_name_get(owner);
-  const BMDataLayerLookup attr = BM_data_layer_lookup(*bm, name);
+  const BMDataLayerLookup attr = BM_data_layer_lookup(bm, name);
   const bke::AttrType data_type = attr.type;
   const bke::AttrDomain domain = attr.domain;
   const BMElem *active_elem = BM_mesh_active_elem_get(bm);
@@ -237,9 +237,9 @@ static wmOperatorStatus mesh_set_attribute_invoke(bContext *C,
   const CPPType &type = bke::attribute_type_to_cpp_type(data_type);
   const GPointer active_value(type, POINTER_OFFSET(active_elem->head.data, attr.offset));
 
-  PropertyRNA *prop = geometry::rna_property_for_type(*op->ptr, data_type);
-  if (!RNA_property_is_set(op->ptr, prop)) {
-    geometry::rna_property_for_attribute_type_set_value(*op->ptr, *prop, active_value);
+  PropertyRNA &prop = *geometry::rna_property_for_type(*op->ptr, data_type);
+  if (!RNA_property_is_set(op->ptr, &prop)) {
+    geometry::rna_property_for_attribute_type_set_value(*op->ptr, prop, active_value);
   }
 
   return WM_operator_props_popup(C, op, event);
@@ -251,11 +251,11 @@ static void mesh_set_attribute_ui(bContext *C, wmOperator *op)
   layout.use_property_split_set(true);
   layout.use_property_decorate_set(false);
 
-  Mesh *mesh = ED_mesh_context(C);
-  BMesh *bm = BKE_editmesh_bmesh_ensure(mesh);
-  AttributeOwner owner = AttributeOwner::from_id(&mesh->id);
+  Mesh &mesh = *ED_mesh_context(C);
+  const BMesh &bm = *BKE_editmesh_bmesh_ensure(&mesh);
+  AttributeOwner owner = AttributeOwner::from_id(&mesh.id);
   const StringRef name = *BKE_attributes_active_name_get(owner);
-  const BMDataLayerLookup attr = BM_data_layer_lookup(*bm, name);
+  const BMDataLayerLookup attr = BM_data_layer_lookup(bm, name);
   const StringRefNull prop_name = geometry::rna_property_name_for_type(attr.type);
   layout.prop(op->ptr, prop_name, UI_ITEM_NONE, name, ICON_NONE);
 }

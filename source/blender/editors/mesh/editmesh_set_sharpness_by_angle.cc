@@ -33,9 +33,9 @@ static wmOperatorStatus set_sharpness_by_angle_exec(bContext *C, wmOperator *op)
 {
   const float angle_limit_cos = std::cos(RNA_float_get(op->ptr, "angle"));
   const bool extend = RNA_boolean_get(op->ptr, "extend");
-  const Main *bmain = CTX_data_main(C);
+  const Main &bmain = *CTX_data_main(C);
   const Vector<Object *> objects = BKE_view_layer_array_from_objects_in_edit_mode_unique_data(
-      *bmain, CTX_data_scene(C), CTX_data_view_layer(C), CTX_wm_view3d(C));
+      bmain, CTX_data_scene(C), CTX_data_view_layer(C), CTX_wm_view3d(*C));
 
   for (Object *object : objects) {
     Mesh &mesh = *id_cast<Mesh *>(object->data);
@@ -63,9 +63,9 @@ static wmOperatorStatus set_sharpness_by_angle_exec(bContext *C, wmOperator *op)
     }
 
     if (changed) {
-      BKE_editmesh_lnorspace_update(bm);
+      BKE_editmesh_lnorspace_update(*bm);
       DEG_id_tag_update(&mesh.id, ID_RECALC_GEOMETRY);
-      WM_event_add_notifier(C, NC_GEOM | ND_DATA, &mesh.id);
+      WM_event_add_notifier(*C, NC_GEOM | ND_DATA, &mesh.id);
     }
   }
 
@@ -83,16 +83,16 @@ void MESH_OT_set_sharpness_by_angle(wmOperatorType *ot)
 
   ot->flag = OPTYPE_REGISTER | OPTYPE_UNDO;
 
-  PropertyRNA *prop = RNA_def_float_rotation(ot->srna,
-                                             "angle",
-                                             0,
-                                             nullptr,
-                                             math::AngleRadian::from_degree(0.01f).radian(),
-                                             math::AngleRadian::from_degree(180.0f).radian(),
-                                             "Angle",
-                                             "",
-                                             math::AngleRadian::from_degree(1.0f).radian(),
-                                             math::AngleRadian::from_degree(180.0f).radian());
+  PropertyRNA &prop = *RNA_def_float_rotation(ot->srna,
+                                              "angle",
+                                              0,
+                                              nullptr,
+                                              math::AngleRadian::from_degree(0.01f).radian(),
+                                              math::AngleRadian::from_degree(180.0f).radian(),
+                                              "Angle",
+                                              "",
+                                              math::AngleRadian::from_degree(1.0f).radian(),
+                                              math::AngleRadian::from_degree(180.0f).radian());
   RNA_def_property_float_default(prop, math::AngleRadian::from_degree(30.0f).radian());
 
   RNA_def_boolean(ot->srna,

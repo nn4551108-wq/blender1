@@ -25,7 +25,7 @@ class ShapekeyTest : public bke::BlenderGTestBase {
 
   void SetUp() override
   {
-    bmain = BKE_main_new();
+    bmain = &BKE_main_new();
     ob = BKE_object_add_only_object(bmain, OB_MESH, "Object");
     mesh = BKE_mesh_add(bmain, "Test Mesh");
     ob->data = &mesh->id;
@@ -53,22 +53,22 @@ namespace bke::tests {
 /* Test that creating a shapekey from a mesh has the correct data. */
 TEST_F(ShapekeyTest, mesh_key_creation)
 {
-  Key *key = BKE_key_add(bmain, &mesh->id);
+  Key *key = &BKE_key_add(bmain, mesh->id);
   ASSERT_EQ(key->from, &mesh->id);
   /* Assignment to the mesh does not happen automatically by adding it. */
   mesh->key = key;
   EXPECT_EQ(BKE_key_from_object(ob), key);
-  KeyBlock *base = BKE_keyblock_add(key, "base");
+  KeyBlock *base = &BKE_keyblock_add(*key, "base");
   /* This should be set automatically after adding the first key. */
   ASSERT_EQ(key->refkey, base);
   /* The elemsize stores how many bytes one element has (vertex in this case). */
   ASSERT_EQ(key->elemsize, sizeof(float[3]));
   /* Adding the keyblock does not actually allocate any data for it. */
   EXPECT_EQ(base->data, nullptr);
-  BKE_keyblock_convert_from_mesh(mesh, key, base);
+  BKE_keyblock_convert_from_mesh(*mesh, key, *base);
   ASSERT_NE(base->data, nullptr);
   EXPECT_EQ(base->totelem, 4);
-  float3 *data = reinterpret_cast<float3 *>(base->data);
+  const float3 *data = reinterpret_cast<float3 *>(base->data);
   Array<float3> expected = {
       {0, 0, 0},
       {1, 0, 0},
@@ -80,20 +80,20 @@ TEST_F(ShapekeyTest, mesh_key_creation)
 
 TEST_F(ShapekeyTest, mesh_key_evaluation_relative)
 {
-  Key *key = BKE_key_add(bmain, &mesh->id);
-  mesh->key = key;
-  key->type = KEY_RELATIVE;
-  KeyBlock *base = BKE_keyblock_add(key, "base");
-  BKE_keyblock_convert_from_mesh(mesh, key, base);
+  Key &key = BKE_key_add(bmain, mesh->id);
+  mesh->key = &key;
+  key.type = KEY_RELATIVE;
+  KeyBlock &base = BKE_keyblock_add(key, "base");
+  BKE_keyblock_convert_from_mesh(*mesh, &key, base);
 
-  KeyBlock *key1 = BKE_keyblock_add(key, "one");
-  BKE_keyblock_convert_from_mesh(mesh, key, key1);
-  float3 *key1_data = reinterpret_cast<float3 *>(key1->data);
+  KeyBlock &key1 = BKE_keyblock_add(key, "one");
+  BKE_keyblock_convert_from_mesh(*mesh, &key, key1);
+  float3 *key1_data = reinterpret_cast<float3 *>(key1.data);
   key1_data[0] = {1, 1, 1};
 
-  key1->curval = 1.0;
+  key1.curval = 1.0;
   int totelem = 0;
-  float3 *ob_eval = reinterpret_cast<float3 *>(BKE_key_evaluate_object(ob, &totelem));
+  float3 *ob_eval = reinterpret_cast<float3 *>(BKE_key_evaluate_object(*ob, &totelem));
   ASSERT_NE(ob_eval, nullptr);
   ASSERT_EQ(totelem, mesh->verts_num);
   Array<float3> expected = {
@@ -105,14 +105,14 @@ TEST_F(ShapekeyTest, mesh_key_evaluation_relative)
   EXPECT_EQ_ARRAY(expected.data(), ob_eval, 4);
   MEM_delete(ob_eval);
 
-  KeyBlock *key2 = BKE_keyblock_add(key, "two");
-  BKE_keyblock_convert_from_mesh(mesh, key, key2);
-  float3 *key2_data = reinterpret_cast<float3 *>(key2->data);
+  KeyBlock &key2 = BKE_keyblock_add(key, "two");
+  BKE_keyblock_convert_from_mesh(*mesh, &key, key2);
+  float3 *key2_data = reinterpret_cast<float3 *>(key2.data);
   key2_data[0] = {2, 2, 2};
   key2_data[1] = {-1, -1, -1};
 
-  key2->curval = 1.0;
-  ob_eval = reinterpret_cast<float3 *>(BKE_key_evaluate_object(ob, &totelem));
+  key2.curval = 1.0;
+  ob_eval = reinterpret_cast<float3 *>(BKE_key_evaluate_object(*ob, &totelem));
   expected = {
       {3, 3, 3},
       {-1, -1, -1},
@@ -123,8 +123,8 @@ TEST_F(ShapekeyTest, mesh_key_evaluation_relative)
   MEM_delete(ob_eval);
 
   /* Blend in halfway. */
-  key2->curval = 0.5;
-  ob_eval = reinterpret_cast<float3 *>(BKE_key_evaluate_object(ob, &totelem));
+  key2.curval = 0.5;
+  ob_eval = reinterpret_cast<float3 *>(BKE_key_evaluate_object(*ob, &totelem));
   expected = {
       {2, 2, 2},
       {0, -0.5, -0.5},
@@ -135,8 +135,8 @@ TEST_F(ShapekeyTest, mesh_key_evaluation_relative)
   MEM_delete(ob_eval);
 
   /* Blend in double. */
-  key2->curval = 2.0;
-  ob_eval = reinterpret_cast<float3 *>(BKE_key_evaluate_object(ob, &totelem));
+  key2.curval = 2.0;
+  ob_eval = reinterpret_cast<float3 *>(BKE_key_evaluate_object(*ob, &totelem));
   expected = {
       {5, 5, 5},
       {-3, -2, -2},
@@ -149,29 +149,29 @@ TEST_F(ShapekeyTest, mesh_key_evaluation_relative)
 
 TEST_F(ShapekeyTest, mesh_key_evaluation_absolute)
 {
-  Key *key = BKE_key_add(bmain, &mesh->id);
-  mesh->key = key;
-  key->type = KEY_NORMAL;
-  KeyBlock *base = BKE_keyblock_add(key, "base");
-  BKE_keyblock_convert_from_mesh(mesh, key, base);
+  Key &key = BKE_key_add(bmain, mesh->id);
+  mesh->key = &key;
+  key.type = KEY_NORMAL;
+  KeyBlock &base = BKE_keyblock_add(key, "base");
+  BKE_keyblock_convert_from_mesh(*mesh, &key, base);
 
-  KeyBlock *key1 = BKE_keyblock_add(key, "one");
-  key1->pos = 1.0;
-  BKE_keyblock_convert_from_mesh(mesh, key, key1);
-  float3 *key1_data = reinterpret_cast<float3 *>(key1->data);
+  KeyBlock &key1 = BKE_keyblock_add(key, "one");
+  key1.pos = 1.0;
+  BKE_keyblock_convert_from_mesh(*mesh, &key, key1);
+  float3 *key1_data = reinterpret_cast<float3 *>(key1.data);
   key1_data[1] = {1, 1, 1};
 
-  KeyBlock *key2 = BKE_keyblock_add(key, "two");
-  key2->pos = 2.0;
-  BKE_keyblock_convert_from_mesh(mesh, key, key2);
-  float3 *key2_data = reinterpret_cast<float3 *>(key2->data);
+  KeyBlock &key2 = BKE_keyblock_add(key, "two");
+  key2.pos = 2.0;
+  BKE_keyblock_convert_from_mesh(*mesh, &key, key2);
+  float3 *key2_data = reinterpret_cast<float3 *>(key2.data);
   key2_data[1] = {0, 0, 0};
   key2_data[2] = {5, 5, 5};
 
   /* At 0 this should be the base. */
-  key->ctime = 0.0;
+  key.ctime = 0.0;
   int totelem = 0;
-  float3 *ob_eval = reinterpret_cast<float3 *>(BKE_key_evaluate_object(ob, &totelem));
+  const float3 *ob_eval = reinterpret_cast<float3 *>(BKE_key_evaluate_object(*ob, &totelem));
   Array<float3> expected = {
       {0, 0, 0},
       {1, 0, 0},
@@ -182,8 +182,8 @@ TEST_F(ShapekeyTest, mesh_key_evaluation_absolute)
   MEM_delete(ob_eval);
 
   /* At 1 this should be at key1. */
-  key->ctime = 100.0;
-  ob_eval = reinterpret_cast<float3 *>(BKE_key_evaluate_object(ob, &totelem));
+  key.ctime = 100.0;
+  ob_eval = reinterpret_cast<float3 *>(BKE_key_evaluate_object(*ob, &totelem));
   expected = {
       {0, 0, 0},
       {1, 1, 1},
@@ -194,8 +194,8 @@ TEST_F(ShapekeyTest, mesh_key_evaluation_absolute)
   MEM_delete(ob_eval);
 
   /* At 2 this should be at key2. */
-  key->ctime = 200.0;
-  ob_eval = reinterpret_cast<float3 *>(BKE_key_evaluate_object(ob, &totelem));
+  key.ctime = 200.0;
+  ob_eval = reinterpret_cast<float3 *>(BKE_key_evaluate_object(*ob, &totelem));
   expected = {
       {0, 0, 0},
       {0, 0, 0},
@@ -206,8 +206,8 @@ TEST_F(ShapekeyTest, mesh_key_evaluation_absolute)
   MEM_delete(ob_eval);
 
   /* This should be a linear blend between key1 and key2; */
-  key->ctime = 150.0;
-  ob_eval = reinterpret_cast<float3 *>(BKE_key_evaluate_object(ob, &totelem));
+  key.ctime = 150.0;
+  ob_eval = reinterpret_cast<float3 *>(BKE_key_evaluate_object(*ob, &totelem));
   expected = {
       {0, 0, 0},
       {0.5, 0.5, 0.5},
@@ -225,26 +225,26 @@ TEST_F(ShapekeyTest, mesh_key_evaluation_absolute)
  */
 TEST_F(ShapekeyTest, mesh_key_evaluation_relative_unequal_element_count)
 {
-  Key *key = BKE_key_add(bmain, &mesh->id);
-  mesh->key = key;
-  key->type = KEY_RELATIVE;
-  KeyBlock *base = BKE_keyblock_add(key, "base");
-  BKE_keyblock_convert_from_mesh(mesh, key, base);
+  Key &key = BKE_key_add(bmain, mesh->id);
+  mesh->key = &key;
+  key.type = KEY_RELATIVE;
+  KeyBlock &base = BKE_keyblock_add(key, "base");
+  BKE_keyblock_convert_from_mesh(*mesh, &key, base);
 
-  KeyBlock *key1 = BKE_keyblock_add(key, "one");
+  KeyBlock &key1 = BKE_keyblock_add(key, "one");
   ASSERT_EQ(mesh->verts_num, 4);
-  ASSERT_EQ(key->elemsize, sizeof(float[3]));
+  ASSERT_EQ(key.elemsize, sizeof(float[3]));
   /* The mesh has 4 vertices, but this shapekey will only have 3. */
   constexpr int SHAPEKEY_VERTEX_COUNT = 3;
   float3 *key1_data = reinterpret_cast<float3 *>(
-      MEM_new_array_uninitialized(size_t(SHAPEKEY_VERTEX_COUNT), size_t(key->elemsize), __func__));
-  key1->data = key1_data;
-  key1->totelem = SHAPEKEY_VERTEX_COUNT;
+      MEM_new_array_uninitialized(size_t(SHAPEKEY_VERTEX_COUNT), size_t(key.elemsize), __func__));
+  key1.data = key1_data;
+  key1.totelem = SHAPEKEY_VERTEX_COUNT;
   key1_data[1] = {5, 5, 5};
 
-  key1->curval = 1.0;
+  key1.curval = 1.0;
   int totelem = 0;
-  float3 *ob_eval = reinterpret_cast<float3 *>(BKE_key_evaluate_object(ob, &totelem));
+  const float3 *ob_eval = reinterpret_cast<float3 *>(BKE_key_evaluate_object(*ob, &totelem));
   /* Despite having the key at full influence, it should do nothing since the element count does
    * not match. */
   Array<float3> expected = {
@@ -261,29 +261,29 @@ TEST_F(ShapekeyTest, mesh_key_evaluation_relative_unequal_element_count)
  * somewhat supported but there is no known way to get Blender into such a state. */
 TEST_F(ShapekeyTest, mesh_key_evaluation_absolute_unequal_element_count)
 {
-  Key *key = BKE_key_add(bmain, &mesh->id);
-  mesh->key = key;
-  key->type = KEY_NORMAL;
-  KeyBlock *base = BKE_keyblock_add(key, "base");
-  BKE_keyblock_convert_from_mesh(mesh, key, base);
-  float3 *base_data = reinterpret_cast<float3 *>(base->data);
+  Key &key = BKE_key_add(bmain, mesh->id);
+  mesh->key = &key;
+  key.type = KEY_NORMAL;
+  KeyBlock &base = BKE_keyblock_add(key, "base");
+  BKE_keyblock_convert_from_mesh(*mesh, &key, base);
+  float3 *base_data = reinterpret_cast<float3 *>(base.data);
 
-  KeyBlock *key1 = BKE_keyblock_add(key, "one");
+  KeyBlock &key1 = BKE_keyblock_add(key, "one");
   ASSERT_EQ(mesh->verts_num, 4);
-  ASSERT_EQ(key->elemsize, 12);
+  ASSERT_EQ(key.elemsize, 12);
   /* The mesh has 4 vertices, but this shapekey will only have 2. */
   float3 *key1_data = reinterpret_cast<float3 *>(
-      MEM_new_array_uninitialized(size_t(2), size_t(key->elemsize), __func__));
-  key1->data = key1_data;
-  key1->totelem = 2;
+      MEM_new_array_uninitialized(size_t(2), size_t(key.elemsize), __func__));
+  key1.data = key1_data;
+  key1.totelem = 2;
   key1_data[0] = {1, 0, 0};
   key1_data[1] = {2, 0, 0};
 
-  key1->pos = 1.0;
-  key->ctime = 100.0;
+  key1.pos = 1.0;
+  key.ctime = 100.0;
 
   int totelem = 0;
-  float3 *ob_eval = reinterpret_cast<float3 *>(BKE_key_evaluate_object(ob, &totelem));
+  const float3 *ob_eval = reinterpret_cast<float3 *>(BKE_key_evaluate_object(*ob, &totelem));
   ASSERT_EQ(totelem, 4);
   /* Vertices are skipped in this case. */
   Array<float3> expected = {
@@ -296,10 +296,10 @@ TEST_F(ShapekeyTest, mesh_key_evaluation_absolute_unequal_element_count)
   MEM_delete(ob_eval);
 
   /* Causing blending with the base key. */
-  key->ctime = 95.0;
+  key.ctime = 95.0;
 
   totelem = 0;
-  ob_eval = reinterpret_cast<float3 *>(BKE_key_evaluate_object(ob, &totelem));
+  ob_eval = reinterpret_cast<float3 *>(BKE_key_evaluate_object(*ob, &totelem));
   ASSERT_EQ(totelem, 4);
   expected = {
       {0.95, 0, 0},
@@ -312,12 +312,12 @@ TEST_F(ShapekeyTest, mesh_key_evaluation_absolute_unequal_element_count)
 
   MEM_delete(key1_data);
 
-  key->ctime = 100.0;
+  key.ctime = 100.0;
   /* Testing with more vertices than the mesh. */
   key1_data = reinterpret_cast<float3 *>(
-      MEM_new_array_uninitialized(size_t(8), size_t(key->elemsize), __func__));
-  key1->data = key1_data;
-  key1->totelem = 8;
+      MEM_new_array_uninitialized(size_t(8), size_t(key.elemsize), __func__));
+  key1.data = key1_data;
+  key1.totelem = 8;
   key1_data[0] = {1, 0, 0};
   key1_data[1] = {2, 0, 0};
   key1_data[2] = {3, 0, 0};
@@ -328,7 +328,7 @@ TEST_F(ShapekeyTest, mesh_key_evaluation_absolute_unequal_element_count)
   key1_data[7] = {8, 0, 0};
 
   totelem = 0;
-  ob_eval = reinterpret_cast<float3 *>(BKE_key_evaluate_object(ob, &totelem));
+  ob_eval = reinterpret_cast<float3 *>(BKE_key_evaluate_object(*ob, &totelem));
   ASSERT_EQ(totelem, 4);
   /* The evaluation ignores any vertices that are extra. */
   expected = {
@@ -341,10 +341,10 @@ TEST_F(ShapekeyTest, mesh_key_evaluation_absolute_unequal_element_count)
   MEM_delete(ob_eval);
 
   /* Causing blending with the base key. */
-  key->ctime = 95.0;
+  key.ctime = 95.0;
 
   totelem = 0;
-  ob_eval = reinterpret_cast<float3 *>(BKE_key_evaluate_object(ob, &totelem));
+  ob_eval = reinterpret_cast<float3 *>(BKE_key_evaluate_object(*ob, &totelem));
   ASSERT_EQ(totelem, 4);
   expected = {
       {0.95, 0, 0},

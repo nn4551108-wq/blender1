@@ -662,16 +662,16 @@ const EnumPropertyItem rna_enum_wm_report_items[] = {
 
 namespace blender {
 
-static wmOperator *rna_OperatorProperties_find_operator(PointerRNA *ptr)
+static wmOperator *rna_OperatorProperties_find_operator(PointerRNA &ptr)
 {
-  if (ptr->owner_id == nullptr || GS(ptr->owner_id->name) != ID_WM) {
+  if (ptr.owner_id == nullptr || GS(ptr.owner_id->name) != ID_WM) {
     return nullptr;
   }
 
-  wmWindowManager *wm = id_cast<wmWindowManager *>(ptr->owner_id);
+  wmWindowManager &wm = *id_cast<wmWindowManager *>(ptr.owner_id);
 
-  IDProperty *properties = static_cast<IDProperty *>(ptr->data);
-  for (wmOperator *op = wm->runtime->operators.last(); op; op = op->prev) {
+  const IDProperty *properties = static_cast<IDProperty *>(ptr.data);
+  for (wmOperator *op = wm.runtime->operators.last(); op; op = op->prev) {
     if (op->properties == properties) {
       return op;
     }
@@ -682,7 +682,7 @@ static wmOperator *rna_OperatorProperties_find_operator(PointerRNA *ptr)
 
 static StructRNA *rna_OperatorProperties_refine(PointerRNA *ptr)
 {
-  wmOperator *op = rna_OperatorProperties_find_operator(ptr);
+  wmOperator *op = rna_OperatorProperties_find_operator(*ptr);
 
   if (op) {
     return op->type->srna;
@@ -699,27 +699,27 @@ static IDProperty **rna_OperatorProperties_idprops(PointerRNA *ptr)
 
 static void rna_Operator_name_get(PointerRNA *ptr, char *value)
 {
-  wmOperator *op = static_cast<wmOperator *>(ptr->data);
-  strcpy(value, op->type->name);
+  const wmOperator &op = *static_cast<wmOperator *>(ptr->data);
+  strcpy(value, op.type->name);
 }
 
 static int rna_Operator_name_length(PointerRNA *ptr)
 {
-  wmOperator *op = static_cast<wmOperator *>(ptr->data);
-  return strlen(op->type->name);
+  const wmOperator &op = *static_cast<wmOperator *>(ptr->data);
+  return strlen(op.type->name);
 }
 
 static bool rna_Operator_has_reports_get(PointerRNA *ptr)
 {
-  wmOperator *op = static_cast<wmOperator *>(ptr->data);
-  return (op->reports && op->reports->list.first());
+  wmOperator &op = *static_cast<wmOperator *>(ptr->data);
+  return (op.reports && op.reports->list.first());
 }
 
 static PointerRNA rna_Operator_layout_get(PointerRNA *ptr)
 {
   /* Operator owner is not inherited, layout is owned by WM. */
-  wmOperator *op = static_cast<wmOperator *>(ptr->data);
-  return RNA_pointer_create_discrete(nullptr, RNA_UILayout, op->layout);
+  wmOperator &op = *static_cast<wmOperator *>(ptr->data);
+  return RNA_pointer_create_discrete(nullptr, RNA_UILayout, op.layout);
 }
 
 static PointerRNA rna_Operator_options_get(PointerRNA *ptr)
@@ -729,22 +729,22 @@ static PointerRNA rna_Operator_options_get(PointerRNA *ptr)
 
 static PointerRNA rna_Operator_properties_get(PointerRNA *ptr)
 {
-  wmOperator *op = static_cast<wmOperator *>(ptr->data);
+  wmOperator &op = *static_cast<wmOperator *>(ptr->data);
 
-  PointerRNA result = WM_operator_properties_create_ptr(op->type);
+  PointerRNA result = WM_operator_properties_create_ptr(*op.type);
   result.owner_id = (ptr->owner_id) ? ptr->owner_id : result.owner_id;
-  result.data = op->properties;
+  result.data = op.properties;
   return result;
 }
 
 static PointerRNA rna_OperatorMacro_properties_get(PointerRNA *ptr)
 {
-  wmOperatorTypeMacro *otmacro = static_cast<wmOperatorTypeMacro *>(ptr->data);
-  wmOperatorType *ot = WM_operatortype_find(otmacro->idname, true);
+  wmOperatorTypeMacro &otmacro = *static_cast<wmOperatorTypeMacro *>(ptr->data);
+  wmOperatorType &ot = *WM_operatortype_find(otmacro.idname, true);
 
   PointerRNA result = WM_operator_properties_create_ptr(ot);
   result.owner_id = (ptr->owner_id) ? ptr->owner_id : result.owner_id;
-  result.data = otmacro->properties;
+  result.data = otmacro.properties;
   return result;
 }
 
@@ -763,13 +763,13 @@ static int rna_Event_ascii_length(PointerRNA *ptr)
 
 static void rna_Event_unicode_get(PointerRNA *ptr, char *value)
 {
-  const wmEvent *event = static_cast<wmEvent *>(ptr->data);
+  const wmEvent &event = *static_cast<wmEvent *>(ptr->data);
   size_t len = 0;
 
-  if (event->utf8_buf[0]) {
-    if (BLI_str_utf8_as_unicode_step_or_error(event->utf8_buf, sizeof(event->utf8_buf), &len) !=
+  if (event.utf8_buf[0]) {
+    if (BLI_str_utf8_as_unicode_step_or_error(event.utf8_buf, sizeof(event.utf8_buf), &len) !=
         BLI_UTF8_ERR)
-      memcpy(value, event->utf8_buf, len);
+      memcpy(value, event.utf8_buf, len);
   }
 
   value[len] = '\0';
@@ -777,10 +777,10 @@ static void rna_Event_unicode_get(PointerRNA *ptr, char *value)
 
 static int rna_Event_unicode_length(PointerRNA *ptr)
 {
-  const wmEvent *event = static_cast<wmEvent *>(ptr->data);
+  const wmEvent &event = *static_cast<wmEvent *>(ptr->data);
   int len = 0;
-  if (event->utf8_buf[0]) {
-    len = BLI_str_utf8_size_or_error(event->utf8_buf);
+  if (event.utf8_buf[0]) {
+    len = BLI_str_utf8_size_or_error(event.utf8_buf);
     if (len == -1) {
       /* Even though this is documented as always being a valid UTF8 sequence,
        * assert instead of returning a negative length if it is. */
@@ -793,31 +793,31 @@ static int rna_Event_unicode_length(PointerRNA *ptr)
 
 static bool rna_Event_is_repeat_get(PointerRNA *ptr)
 {
-  const wmEvent *event = static_cast<wmEvent *>(ptr->data);
-  return (event->flag & WM_EVENT_IS_REPEAT) != 0;
+  const wmEvent &event = *static_cast<wmEvent *>(ptr->data);
+  return (event.flag & WM_EVENT_IS_REPEAT) != 0;
 }
 
 static bool rna_Event_is_consecutive_get(PointerRNA *ptr)
 {
-  const wmEvent *event = static_cast<wmEvent *>(ptr->data);
-  return (event->flag & WM_EVENT_IS_CONSECUTIVE) != 0;
+  const wmEvent &event = *static_cast<wmEvent *>(ptr->data);
+  return (event.flag & WM_EVENT_IS_CONSECUTIVE) != 0;
 }
 
 static float rna_Event_pressure_get(PointerRNA *ptr)
 {
-  const wmEvent *event = static_cast<wmEvent *>(ptr->data);
+  const wmEvent &event = *static_cast<wmEvent *>(ptr->data);
   return WM_event_tablet_data(event, nullptr, nullptr);
 }
 
 static bool rna_Event_is_tablet_get(PointerRNA *ptr)
 {
-  const wmEvent *event = static_cast<wmEvent *>(ptr->data);
+  const wmEvent &event = *static_cast<wmEvent *>(ptr->data);
   return WM_event_is_tablet(event);
 }
 
 static void rna_Event_tilt_get(PointerRNA *ptr, float *values)
 {
-  wmEvent *event = static_cast<wmEvent *>(ptr->data);
+  const wmEvent &event = *static_cast<wmEvent *>(ptr->data);
   WM_event_tablet_data(event, nullptr, values);
 }
 
@@ -868,9 +868,9 @@ static int rna_NDOFMotionEventData_progress_get(PointerRNA *ptr)
 static PointerRNA rna_Event_ndof_motion_get(PointerRNA *ptr)
 {
 #  ifdef WITH_INPUT_NDOF
-  wmEvent *event = static_cast<wmEvent *>(ptr->data);
-  if (event->custom == EVT_DATA_NDOF_MOTION) {
-    wmNDOFMotionData *ndof = static_cast<wmNDOFMotionData *>(event->customdata);
+  wmEvent &event = *static_cast<wmEvent *>(ptr->data);
+  if (event.custom == EVT_DATA_NDOF_MOTION) {
+    wmNDOFMotionData *ndof = static_cast<wmNDOFMotionData *>(event.customdata);
     return RNA_pointer_create_with_parent(*ptr, RNA_NDOFMotionEventData, ndof);
   }
 #  else
@@ -882,9 +882,9 @@ static PointerRNA rna_Event_ndof_motion_get(PointerRNA *ptr)
 static PointerRNA rna_Event_xr_get(PointerRNA *ptr)
 {
 #  ifdef WITH_XR_OPENXR
-  wmEvent *event = static_cast<wmEvent *>(ptr->data);
+  wmEvent &event = *static_cast<wmEvent *>(ptr->data);
   wmXrActionData *actiondata = static_cast<wmXrActionData *>(
-      WM_event_is_xr(event) ? event->customdata : nullptr);
+      WM_event_is_xr(event) ? event.customdata : nullptr);
   return RNA_pointer_create_with_parent(*ptr, RNA_XrEventData, actiondata);
 #  else
   UNUSED_VARS(ptr);
@@ -894,7 +894,7 @@ static PointerRNA rna_Event_xr_get(PointerRNA *ptr)
 
 static PointerRNA rna_PopupMenu_layout_get(PointerRNA *ptr)
 {
-  ui::PopupMenu *pup = static_cast<ui::PopupMenu *>(ptr->data);
+  ui::PopupMenu &pup = *static_cast<ui::PopupMenu *>(ptr->data);
   ui::Layout *layout = ui::popup_menu_layout(pup);
 
   PointerRNA rptr = RNA_pointer_create_discrete(ptr->owner_id, RNA_UILayout, layout);
@@ -903,7 +903,7 @@ static PointerRNA rna_PopupMenu_layout_get(PointerRNA *ptr)
 
 static PointerRNA rna_PopoverMenu_layout_get(PointerRNA *ptr)
 {
-  ui::Popover *pup = static_cast<ui::Popover *>(ptr->data);
+  ui::Popover &pup = *static_cast<ui::Popover *>(ptr->data);
   ui::Layout *layout = ui::popover_layout(pup);
 
   PointerRNA rptr = RNA_pointer_create_discrete(ptr->owner_id, RNA_UILayout, layout);
@@ -912,7 +912,7 @@ static PointerRNA rna_PopoverMenu_layout_get(PointerRNA *ptr)
 
 static PointerRNA rna_PieMenu_layout_get(PointerRNA *ptr)
 {
-  ui::PieMenu *pie = static_cast<ui::PieMenu *>(ptr->data);
+  ui::PieMenu &pie = *static_cast<ui::PieMenu *>(ptr->data);
   ui::Layout *layout = ui::pie_menu_layout(pie);
 
   PointerRNA rptr = RNA_pointer_create_discrete(ptr->owner_id, RNA_UILayout, layout);
@@ -933,44 +933,44 @@ static void rna_Window_scene_set(PointerRNA *ptr, PointerRNA value, ReportList *
 static void rna_Window_scene_update(bContext *C, PointerRNA *ptr)
 {
   Main *bmain = CTX_data_main(C);
-  wmWindow *win = static_cast<wmWindow *>(ptr->data);
+  wmWindow &win = *static_cast<wmWindow *>(ptr->data);
 
   /* Exception: must use context so notifier gets to the right window. */
-  if (win->new_scene) {
+  if (win.new_scene) {
 #  ifdef WITH_PYTHON
     BPy_BEGIN_ALLOW_THREADS;
 #  endif
 
-    WM_window_set_active_scene(bmain, C, win, win->new_scene);
+    WM_window_set_active_scene(bmain, C, &win, win.new_scene);
 
 #  ifdef WITH_PYTHON
     BPy_END_ALLOW_THREADS;
 #  endif
 
-    wmWindowManager *wm = CTX_wm_manager(C);
-    WM_event_add_notifier_ex(wm, win, NC_SCENE | ND_SCENEBROWSE, win->new_scene);
+    wmWindowManager *wm = CTX_wm_manager(*C);
+    WM_event_add_notifier_ex(wm, &win, NC_SCENE | ND_SCENEBROWSE, win.new_scene);
 
     if (G.debug & G_DEBUG) {
-      printf("scene set %p\n", win->new_scene);
+      printf("scene set %p\n", win.new_scene);
     }
 
-    win->new_scene = nullptr;
+    win.new_scene = nullptr;
   }
 }
 
 static PointerRNA rna_Window_workspace_get(PointerRNA *ptr)
 {
-  wmWindow *win = static_cast<wmWindow *>(ptr->data);
+  wmWindow &win = *static_cast<wmWindow *>(ptr->data);
   return RNA_id_pointer_create(
-      reinterpret_cast<ID *>(BKE_workspace_active_get(win->workspace_hook)));
+      reinterpret_cast<ID *>(BKE_workspace_active_get(win.workspace_hook)));
 }
 
 static void rna_Window_workspace_set(PointerRNA *ptr, PointerRNA value, ReportList * /*reports*/)
 {
-  wmWindow *win = static_cast<wmWindow *>(ptr->data);
+  wmWindow &win = *static_cast<wmWindow *>(ptr->data);
 
   /* disallow ID-browsing away from temp screens */
-  if (WM_window_is_temp_screen(win)) {
+  if (WM_window_is_temp_screen(&win)) {
     return;
   }
   if (!value) {
@@ -978,40 +978,40 @@ static void rna_Window_workspace_set(PointerRNA *ptr, PointerRNA value, ReportLi
   }
 
   /* exception: can't set workspaces inside of area/region handlers */
-  win->workspace_hook->temp_workspace_store = static_cast<WorkSpace *>(value.data);
+  win.workspace_hook->temp_workspace_store = static_cast<WorkSpace *>(value.data);
 }
 
 static void rna_Window_workspace_update(bContext *C, PointerRNA *ptr)
 {
-  wmWindow *win = static_cast<wmWindow *>(ptr->data);
-  WorkSpace *new_workspace = win->workspace_hook->temp_workspace_store;
+  wmWindow &win = *static_cast<wmWindow *>(ptr->data);
+  WorkSpace *new_workspace = win.workspace_hook->temp_workspace_store;
 
   /* exception: can't set screens inside of area/region handlers,
    * and must use context so notifier gets to the right window */
   if (new_workspace) {
-    wmWindowManager *wm = CTX_wm_manager(C);
-    WM_event_add_notifier_ex(wm, win, NC_SCREEN | ND_WORKSPACE_SET, new_workspace);
-    WM_event_add_notifier(C, NC_SPACE | ND_SPACE_INFO, nullptr);
-    win->workspace_hook->temp_workspace_store = nullptr;
+    wmWindowManager *wm = CTX_wm_manager(*C);
+    WM_event_add_notifier_ex(wm, &win, NC_SCREEN | ND_WORKSPACE_SET, new_workspace);
+    WM_event_add_notifier(*C, NC_SPACE | ND_SPACE_INFO, nullptr);
+    win.workspace_hook->temp_workspace_store = nullptr;
   }
 }
 
 PointerRNA rna_Window_screen_get(PointerRNA *ptr)
 {
-  wmWindow *win = static_cast<wmWindow *>(ptr->data);
+  const wmWindow &win = *static_cast<wmWindow *>(ptr->data);
   return RNA_id_pointer_create(
-      reinterpret_cast<ID *>(BKE_workspace_active_screen_get(win->workspace_hook)));
+      reinterpret_cast<ID *>(BKE_workspace_active_screen_get(win.workspace_hook)));
 }
 
 static void rna_Window_screen_set(PointerRNA *ptr, PointerRNA value, ReportList * /*reports*/)
 {
-  wmWindow *win = static_cast<wmWindow *>(ptr->data);
-  WorkSpace *workspace = BKE_workspace_active_get(win->workspace_hook);
+  wmWindow &win = *static_cast<wmWindow *>(ptr->data);
+  const WorkSpace *workspace = BKE_workspace_active_get(win.workspace_hook);
   WorkSpaceLayout *layout_new;
-  const bScreen *screen = BKE_workspace_active_screen_get(win->workspace_hook);
+  const bScreen &screen = *BKE_workspace_active_screen_get(win.workspace_hook);
 
   /* disallow ID-browsing away from temp screens */
-  if (screen->temp) {
+  if (screen.temp) {
     return;
   }
   if (!value) {
@@ -1021,80 +1021,80 @@ static void rna_Window_screen_set(PointerRNA *ptr, PointerRNA value, ReportList 
   /* exception: can't set screens inside of area/region handlers */
   layout_new = static_cast<WorkSpaceLayout *>(
       BKE_workspace_layout_find(workspace, static_cast<bScreen *>(value.data)));
-  win->workspace_hook->temp_layout_store = layout_new;
+  win.workspace_hook->temp_layout_store = layout_new;
 }
 
 static bool rna_Window_screen_assign_poll(PointerRNA * /*ptr*/, PointerRNA value)
 {
-  bScreen *screen = id_cast<bScreen *>(value.owner_id);
-  return !screen->temp;
+  const bScreen &screen = *id_cast<bScreen *>(value.owner_id);
+  return !screen.temp;
 }
 
 static void rna_workspace_screen_update(bContext *C, PointerRNA *ptr)
 {
-  wmWindow *win = static_cast<wmWindow *>(ptr->data);
-  WorkSpaceLayout *layout_new = win->workspace_hook->temp_layout_store;
+  wmWindow &win = *static_cast<wmWindow *>(ptr->data);
+  WorkSpaceLayout *layout_new = win.workspace_hook->temp_layout_store;
 
   /* exception: can't set screens inside of area/region handlers,
    * and must use context so notifier gets to the right window */
   if (layout_new) {
-    wmWindowManager *wm = CTX_wm_manager(C);
-    WM_event_add_notifier_ex(wm, win, NC_SCREEN | ND_LAYOUTBROWSE, layout_new);
-    win->workspace_hook->temp_layout_store = nullptr;
+    wmWindowManager *wm = CTX_wm_manager(*C);
+    WM_event_add_notifier_ex(wm, &win, NC_SCREEN | ND_LAYOUTBROWSE, layout_new);
+    win.workspace_hook->temp_layout_store = nullptr;
   }
 }
 
 static PointerRNA rna_Window_view_layer_get(PointerRNA *ptr)
 {
-  wmWindow *win = static_cast<wmWindow *>(ptr->data);
-  Scene *scene = WM_window_get_active_scene(win);
+  const wmWindow *win = static_cast<wmWindow *>(ptr->data);
+  Scene &scene = *WM_window_get_active_scene(win);
   ViewLayer *view_layer = WM_window_get_active_view_layer(win);
 
-  return RNA_pointer_create_id_subdata(scene->id, RNA_ViewLayer, view_layer);
+  return RNA_pointer_create_id_subdata(scene.id, RNA_ViewLayer, view_layer);
 }
 
 static void rna_Window_view_layer_set(PointerRNA *ptr, PointerRNA value, ReportList * /*reports*/)
 {
   wmWindow *win = static_cast<wmWindow *>(ptr->data);
-  ViewLayer *view_layer = static_cast<ViewLayer *>(value.data);
+  ViewLayer &view_layer = *static_cast<ViewLayer *>(value.data);
 
   WM_window_set_active_view_layer(win, view_layer);
 }
 
 static bool rna_Window_support_hdr_color_get(PointerRNA *ptr)
 {
-  wmWindow *win = static_cast<wmWindow *>(ptr->data);
+  const wmWindow *win = static_cast<wmWindow *>(ptr->data);
   return WM_window_support_hdr_color(win);
 }
 
 static bool rna_Window_modal_handler_skip(CollectionPropertyIterator * /*iter*/, void *data)
 {
-  const wmEventHandler_Op *handler = static_cast<wmEventHandler_Op *>(data);
-  return handler->head.type != WM_HANDLER_TYPE_OP;
+  const wmEventHandler_Op &handler = *static_cast<wmEventHandler_Op *>(data);
+  return handler.head.type != WM_HANDLER_TYPE_OP;
 }
 
 static void rna_Window_modal_operators_begin(CollectionPropertyIterator *iter, PointerRNA *ptr)
 {
-  wmWindow *window = static_cast<wmWindow *>(ptr->data);
+  wmWindow &window = *static_cast<wmWindow *>(ptr->data);
   rna_iterator_listbase_begin(
-      iter, ptr, &window->runtime->modalhandlers, rna_Window_modal_handler_skip);
+      iter, ptr, &window.runtime->modalhandlers, rna_Window_modal_handler_skip);
 }
 
 static PointerRNA rna_Window_modal_operators_get(CollectionPropertyIterator *iter)
 {
-  const wmEventHandler_Op *handler = static_cast<wmEventHandler_Op *>(
+  const wmEventHandler_Op &handler = *static_cast<wmEventHandler_Op *>(
       rna_iterator_listbase_get(iter));
-  return RNA_pointer_create_with_parent(iter->parent, RNA_Operator, handler->op);
+  return RNA_pointer_create_with_parent(iter->parent, RNA_Operator, handler.op);
 }
 
 static void rna_KeyMap_modal_event_values_items_begin(CollectionPropertyIterator *iter,
                                                       PointerRNA *ptr)
 {
-  wmKeyMap *km = static_cast<wmKeyMap *>(ptr->data);
+  const wmKeyMap &km = *static_cast<wmKeyMap *>(ptr->data);
 
   const EnumPropertyItem *items = rna_enum_keymap_propvalue_items;
-  if ((km->flag & KEYMAP_MODAL) != 0 && km->modal_items != nullptr) {
-    items = static_cast<const EnumPropertyItem *>(km->modal_items);
+  if ((km.flag & KEYMAP_MODAL) != 0 && km.modal_items != nullptr) {
+    items = static_cast<const EnumPropertyItem *>(km.modal_items);
   }
 
   const int totitem = RNA_enum_items_count(items);
@@ -1105,11 +1105,11 @@ static void rna_KeyMap_modal_event_values_items_begin(CollectionPropertyIterator
 
 static PointerRNA rna_KeyMapItem_properties_get(PointerRNA *ptr)
 {
-  wmKeyMapItem *kmi = static_cast<wmKeyMapItem *>(ptr->data);
+  wmKeyMapItem &kmi = *static_cast<wmKeyMapItem *>(ptr->data);
 
-  if (kmi->ptr) {
-    BLI_assert(kmi->ptr->owner_id == nullptr);
-    return *(kmi->ptr);
+  if (kmi.ptr) {
+    BLI_assert(kmi.ptr->owner_id == nullptr);
+    return *(kmi.ptr);
   }
 
   // return RNA_pointer_create_with_parent(*ptr, RNA_OperatorProperties, op->properties);
@@ -1118,7 +1118,7 @@ static PointerRNA rna_KeyMapItem_properties_get(PointerRNA *ptr)
 
 static int rna_wmKeyMapItem_map_type_get(PointerRNA *ptr)
 {
-  wmKeyMapItem *kmi = static_cast<wmKeyMapItem *>(ptr->data);
+  const wmKeyMapItem &kmi = *static_cast<wmKeyMapItem *>(ptr->data);
 
   return WM_keymap_item_map_type_get(kmi);
 }
@@ -1205,15 +1205,15 @@ static const EnumPropertyItem *rna_KeyMapItem_propvalue_itemf(bContext * /*C*/,
                                                               PropertyRNA * /*prop*/,
                                                               bool * /*r_free*/)
 {
-  wmWindowManager *wm = G_MAIN->wm.first();
+  wmWindowManager &wm = *G_MAIN->wm.first();
   wmKeyConfig *kc;
   wmKeyMap *km;
 
-  for (kc = wm->runtime->keyconfigs.first(); kc; kc = kc->next) {
+  for (kc = wm.runtime->keyconfigs.first(); kc; kc = kc->next) {
     for (km = kc->keymaps.first(); km; km = km->next) {
       /* only check if it's a modal keymap */
       if (km->modal_items) {
-        wmKeyMapItem *kmi;
+        const wmKeyMapItem *kmi;
         for (kmi = km->items.first(); kmi; kmi = kmi->next) {
           if (kmi == ptr->data) {
             return static_cast<const EnumPropertyItem *>(km->modal_items);
@@ -1228,10 +1228,10 @@ static const EnumPropertyItem *rna_KeyMapItem_propvalue_itemf(bContext * /*C*/,
 
 static bool rna_KeyMapItem_any_get(PointerRNA *ptr)
 {
-  wmKeyMapItem *kmi = static_cast<wmKeyMapItem *>(ptr->data);
+  const wmKeyMapItem &kmi = *static_cast<wmKeyMapItem *>(ptr->data);
 
-  if (kmi->shift == KM_ANY && kmi->ctrl == KM_ANY && kmi->alt == KM_ANY && kmi->oskey == KM_ANY &&
-      kmi->hyper == KM_ANY)
+  if (kmi.shift == KM_ANY && kmi.ctrl == KM_ANY && kmi.alt == KM_ANY && kmi.oskey == KM_ANY &&
+      kmi.hyper == KM_ANY)
   {
     return true;
   }
@@ -1254,44 +1254,44 @@ static void rna_KeyMapItem_any_set(PointerRNA *ptr, bool value)
 
 static bool rna_KeyMapItem_shift_get(PointerRNA *ptr)
 {
-  wmKeyMapItem *kmi = static_cast<wmKeyMapItem *>(ptr->data);
-  return kmi->shift != KM_NOTHING;
+  const wmKeyMapItem &kmi = *static_cast<wmKeyMapItem *>(ptr->data);
+  return kmi.shift != KM_NOTHING;
 }
 
 static bool rna_KeyMapItem_ctrl_get(PointerRNA *ptr)
 {
-  wmKeyMapItem *kmi = static_cast<wmKeyMapItem *>(ptr->data);
-  return kmi->ctrl != KM_NOTHING;
+  const wmKeyMapItem &kmi = *static_cast<wmKeyMapItem *>(ptr->data);
+  return kmi.ctrl != KM_NOTHING;
 }
 
 static bool rna_KeyMapItem_alt_get(PointerRNA *ptr)
 {
-  wmKeyMapItem *kmi = static_cast<wmKeyMapItem *>(ptr->data);
-  return kmi->alt != KM_NOTHING;
+  const wmKeyMapItem &kmi = *static_cast<wmKeyMapItem *>(ptr->data);
+  return kmi.alt != KM_NOTHING;
 }
 
 static bool rna_KeyMapItem_oskey_get(PointerRNA *ptr)
 {
-  wmKeyMapItem *kmi = static_cast<wmKeyMapItem *>(ptr->data);
-  return kmi->oskey != KM_NOTHING;
+  const wmKeyMapItem &kmi = *static_cast<wmKeyMapItem *>(ptr->data);
+  return kmi.oskey != KM_NOTHING;
 }
 
 static bool rna_KeyMapItem_hyper_get(PointerRNA *ptr)
 {
-  wmKeyMapItem *kmi = static_cast<wmKeyMapItem *>(ptr->data);
-  return kmi->hyper != KM_NOTHING;
+  const wmKeyMapItem &kmi = *static_cast<wmKeyMapItem *>(ptr->data);
+  return kmi.hyper != KM_NOTHING;
 }
 
 static PointerRNA rna_WindowManager_active_keyconfig_get(PointerRNA *ptr)
 {
-  wmWindowManager *wm = static_cast<wmWindowManager *>(ptr->data);
+  wmWindowManager &wm = *static_cast<wmWindowManager *>(ptr->data);
   wmKeyConfig *kc;
 
   kc = static_cast<wmKeyConfig *>(
-      BLI_findstring(&wm->runtime->keyconfigs, U.keyconfigstr, offsetof(wmKeyConfig, idname)));
+      BLI_findstring(&wm.runtime->keyconfigs, U.keyconfigstr, offsetof(wmKeyConfig, idname)));
 
   if (!kc) {
-    kc = wm->runtime->defaultconf;
+    kc = wm.runtime->defaultconf;
   }
 
   return RNA_pointer_create_with_parent(*ptr, RNA_KeyConfig, kc);
@@ -1302,29 +1302,29 @@ static void rna_WindowManager_active_keyconfig_set(PointerRNA *ptr,
                                                    ReportList * /*reports*/)
 {
   wmWindowManager *wm = static_cast<wmWindowManager *>(ptr->data);
-  wmKeyConfig *kc = static_cast<wmKeyConfig *>(value.data);
+  const wmKeyConfig *kc = static_cast<wmKeyConfig *>(value.data);
 
   if (kc) {
-    WM_keyconfig_set_active(wm, kc->idname);
+    WM_keyconfig_set_active(*wm, kc->idname);
   }
 }
 
 static PointerRNA rna_WindowManager_default_keyconfig_get(PointerRNA *ptr)
 {
-  wmWindowManager *wm = static_cast<wmWindowManager *>(ptr->data);
-  return RNA_pointer_create_with_parent(*ptr, RNA_KeyConfig, wm->runtime->defaultconf);
+  wmWindowManager &wm = *static_cast<wmWindowManager *>(ptr->data);
+  return RNA_pointer_create_with_parent(*ptr, RNA_KeyConfig, wm.runtime->defaultconf);
 }
 
 static PointerRNA rna_WindowManager_addon_keyconfig_get(PointerRNA *ptr)
 {
-  wmWindowManager *wm = static_cast<wmWindowManager *>(ptr->data);
-  return RNA_pointer_create_with_parent(*ptr, RNA_KeyConfig, wm->runtime->addonconf);
+  wmWindowManager &wm = *static_cast<wmWindowManager *>(ptr->data);
+  return RNA_pointer_create_with_parent(*ptr, RNA_KeyConfig, wm.runtime->addonconf);
 }
 
 static PointerRNA rna_WindowManager_user_keyconfig_get(PointerRNA *ptr)
 {
-  wmWindowManager *wm = static_cast<wmWindowManager *>(ptr->data);
-  return RNA_pointer_create_with_parent(*ptr, RNA_KeyConfig, wm->runtime->userconf);
+  wmWindowManager &wm = *static_cast<wmWindowManager *>(ptr->data);
+  return RNA_pointer_create_with_parent(*ptr, RNA_KeyConfig, wm.runtime->userconf);
 }
 
 static void rna_WindowManager_extensions_statusbar_update(Main * /*bmain*/,
@@ -1335,8 +1335,8 @@ static void rna_WindowManager_extensions_statusbar_update(Main * /*bmain*/,
     return;
   }
 
-  wmWindowManager *wm = static_cast<wmWindowManager *>(ptr->data);
-  for (wmWindow &win : wm->windows) {
+  wmWindowManager &wm = *static_cast<wmWindowManager *>(ptr->data);
+  for (wmWindow &win : wm.windows) {
     WM_window_status_area_tag_redraw(&win);
   }
 }
@@ -1347,11 +1347,11 @@ static void rna_WindowManager_extensions_statusbar_update(Main * /*bmain*/,
 
 static PointerRNA rna_wmKeyConfig_preferences_get(PointerRNA *ptr)
 {
-  wmKeyConfig *kc = static_cast<wmKeyConfig *>(ptr->data);
-  wmKeyConfigPrefType_Runtime *kpt_rt = BKE_keyconfig_pref_type_find(kc->idname, true);
+  const wmKeyConfig &kc = *static_cast<wmKeyConfig *>(ptr->data);
+  wmKeyConfigPrefType_Runtime *kpt_rt = BKE_keyconfig_pref_type_find(kc.idname, true);
   if (kpt_rt) {
-    wmKeyConfigPref *kpt = BKE_keyconfig_pref_ensure(&U, kc->idname);
-    return RNA_pointer_create_with_parent(*ptr, kpt_rt->rna_ext.srna, kpt->prop);
+    wmKeyConfigPref &kpt = BKE_keyconfig_pref_ensure(U, kc.idname);
+    return RNA_pointer_create_with_parent(*ptr, kpt_rt->rna_ext.srna, kpt.prop);
   }
   else {
     return {};
@@ -1366,17 +1366,17 @@ static IDProperty **rna_wmKeyConfigPref_idprops(PointerRNA *ptr)
 static bool rna_wmKeyConfigPref_unregister(Main *bmain, StructRNA *type)
 {
   wmKeyConfigPrefType_Runtime *kpt_rt = static_cast<wmKeyConfigPrefType_Runtime *>(
-      RNA_struct_blender_type_get(type));
+      RNA_struct_blender_type_get(*type));
 
   if (!kpt_rt) {
     return false;
   }
   ui::refresh_for_srna_unregister(bmain, type);
-  RNA_struct_free_extension(type, &kpt_rt->rna_ext);
-  RNA_struct_free(&RNA_blender_rna_get(), type);
+  RNA_struct_free_extension(*type, kpt_rt->rna_ext);
+  RNA_struct_free(RNA_blender_rna_get(), *type);
 
   /* Possible we're not in the preferences if they have been reset. */
-  BKE_keyconfig_pref_type_remove(kpt_rt);
+  BKE_keyconfig_pref_type_remove(*kpt_rt);
 
   /* update while blender is running */
   WM_main_add_notifier(NC_WINDOW, nullptr);
@@ -1401,7 +1401,7 @@ static StructRNA *rna_wmKeyConfigPref_register(Main *bmain,
       nullptr, RNA_KeyConfigPreferences, &dummy_kpt);
 
   /* validate the python class */
-  if (validate(&dummy_kpt_ptr, data, nullptr /*have_function*/) != 0) {
+  if (validate(dummy_kpt_ptr, data, nullptr /*have_function*/) != 0) {
     return nullptr;
   }
 
@@ -1443,14 +1443,14 @@ static StructRNA *rna_wmKeyConfigPref_register(Main *bmain,
   kpt_rt = MEM_new_uninitialized<wmKeyConfigPrefType_Runtime>("keyconfigpreftype");
   memcpy(kpt_rt, &dummy_kpt_rt, sizeof(dummy_kpt_rt));
 
-  BKE_keyconfig_pref_type_add(kpt_rt);
+  BKE_keyconfig_pref_type_add(*kpt_rt);
 
   kpt_rt->rna_ext.srna = RNA_def_struct_ptr(
-      &RNA_blender_rna_get(), identifier, RNA_KeyConfigPreferences);
+      RNA_blender_rna_get(), identifier, RNA_KeyConfigPreferences);
   kpt_rt->rna_ext.data = data;
   kpt_rt->rna_ext.call = call;
   kpt_rt->rna_ext.free = free;
-  RNA_struct_blender_type_set(kpt_rt->rna_ext.srna, kpt_rt);
+  RNA_struct_blender_type_set(*kpt_rt->rna_ext.srna, kpt_rt);
 
   //  kpt_rt->draw = (have_function[0]) ? header_draw : nullptr;
 
@@ -1470,29 +1470,29 @@ static StructRNA *rna_wmKeyConfigPref_refine(PointerRNA *ptr)
 
 static void rna_wmKeyMapItem_idname_get(PointerRNA *ptr, char *value)
 {
-  wmKeyMapItem *kmi = static_cast<wmKeyMapItem *>(ptr->data);
+  const wmKeyMapItem &kmi = *static_cast<wmKeyMapItem *>(ptr->data);
   /* Pass in a fixed size buffer as the value may be allocated based on the callbacks length. */
   char value_buf[OP_MAX_TYPENAME];
-  int len = WM_operator_py_idname(value_buf, kmi->idname);
+  int len = WM_operator_py_idname(value_buf, kmi.idname);
   memcpy(value, value_buf, len + 1);
 }
 
 static int rna_wmKeyMapItem_idname_length(PointerRNA *ptr)
 {
-  wmKeyMapItem *kmi = static_cast<wmKeyMapItem *>(ptr->data);
+  const wmKeyMapItem &kmi = *static_cast<wmKeyMapItem *>(ptr->data);
   char pyname[OP_MAX_TYPENAME];
-  return WM_operator_py_idname(pyname, kmi->idname);
+  return WM_operator_py_idname(pyname, kmi.idname);
 }
 
 static void rna_wmKeyMapItem_idname_set(PointerRNA *ptr, const char *value)
 {
-  wmKeyMapItem *kmi = static_cast<wmKeyMapItem *>(ptr->data);
+  wmKeyMapItem &kmi = *static_cast<wmKeyMapItem *>(ptr->data);
   char idname[OP_MAX_TYPENAME];
 
   WM_operator_bl_idname(idname, value);
 
-  if (!STREQ(idname, kmi->idname)) {
-    STRNCPY(kmi->idname, idname);
+  if (!STREQ(idname, kmi.idname)) {
+    STRNCPY(kmi.idname, idname);
 
     WM_keymap_item_properties_reset(kmi, nullptr);
   }
@@ -1500,70 +1500,70 @@ static void rna_wmKeyMapItem_idname_set(PointerRNA *ptr, const char *value)
 
 static void rna_wmKeyMapItem_name_get(PointerRNA *ptr, char *value)
 {
-  wmKeyMapItem *kmi = static_cast<wmKeyMapItem *>(ptr->data);
-  wmOperatorType *ot = WM_operatortype_find(kmi->idname, 1);
-  strcpy(value, ot ? WM_operatortype_name(ot, kmi->ptr).c_str() : kmi->idname);
+  wmKeyMapItem &kmi = *static_cast<wmKeyMapItem *>(ptr->data);
+  wmOperatorType *ot = WM_operatortype_find(kmi.idname, 1);
+  strcpy(value, ot ? WM_operatortype_name(*ot, kmi.ptr).c_str() : kmi.idname);
 }
 
 static int rna_wmKeyMapItem_name_length(PointerRNA *ptr)
 {
-  wmKeyMapItem *kmi = static_cast<wmKeyMapItem *>(ptr->data);
-  wmOperatorType *ot = WM_operatortype_find(kmi->idname, 1);
-  return strlen(ot ? WM_operatortype_name(ot, kmi->ptr).c_str() : kmi->idname);
+  wmKeyMapItem &kmi = *static_cast<wmKeyMapItem *>(ptr->data);
+  wmOperatorType *ot = WM_operatortype_find(kmi.idname, 1);
+  return strlen(ot ? WM_operatortype_name(*ot, kmi.ptr).c_str() : kmi.idname);
 }
 
 static bool rna_KeyMapItem_userdefined_get(PointerRNA *ptr)
 {
-  wmKeyMapItem *kmi = static_cast<wmKeyMapItem *>(ptr->data);
-  return kmi->id < 0;
+  const wmKeyMapItem &kmi = *static_cast<wmKeyMapItem *>(ptr->data);
+  return kmi.id < 0;
 }
 
 static void rna_WindowManager_operators_begin(CollectionPropertyIterator *iter, PointerRNA *ptr)
 {
-  wmWindowManager *wm = static_cast<wmWindowManager *>(ptr->data);
-  rna_iterator_listbase_begin(iter, ptr, &wm->runtime->operators, nullptr);
+  wmWindowManager &wm = *static_cast<wmWindowManager *>(ptr->data);
+  rna_iterator_listbase_begin(iter, ptr, &wm.runtime->operators, nullptr);
 }
 
 static void rna_WindowManager_reports_begin(CollectionPropertyIterator *iter, PointerRNA *ptr)
 {
-  wmWindowManager *wm = static_cast<wmWindowManager *>(ptr->data);
-  rna_iterator_listbase_begin(iter, ptr, &wm->runtime->reports.list, nullptr);
+  wmWindowManager &wm = *static_cast<wmWindowManager *>(ptr->data);
+  rna_iterator_listbase_begin(iter, ptr, &wm.runtime->reports.list, nullptr);
 }
 
 static int rna_Report_session_uid_get(PointerRNA *ptr)
 {
-  const Report *report = static_cast<const Report *>(ptr->data);
-  return report->session_uid;
+  const Report &report = *static_cast<const Report *>(ptr->data);
+  return report.session_uid;
 }
 
 static int rna_Report_type_get(PointerRNA *ptr)
 {
-  const Report *report = static_cast<const Report *>(ptr->data);
-  return report->type;
+  const Report &report = *static_cast<const Report *>(ptr->data);
+  return report.type;
 }
 
 static void rna_Report_message_get(PointerRNA *ptr, char *value)
 {
-  const Report *report = static_cast<const Report *>(ptr->data);
-  strcpy(value, report->message);
+  const Report &report = *static_cast<const Report *>(ptr->data);
+  strcpy(value, report.message);
 }
 
 static int rna_Report_message_length(PointerRNA *ptr)
 {
-  const Report *report = static_cast<const Report *>(ptr->data);
-  return report->len;
+  const Report &report = *static_cast<const Report *>(ptr->data);
+  return report.len;
 }
 
 static void rna_WindowManager_keyconfigs_begin(CollectionPropertyIterator *iter, PointerRNA *ptr)
 {
-  wmWindowManager *wm = static_cast<wmWindowManager *>(ptr->data);
-  rna_iterator_listbase_begin(iter, ptr, &wm->runtime->keyconfigs, nullptr);
+  wmWindowManager &wm = *static_cast<wmWindowManager *>(ptr->data);
+  rna_iterator_listbase_begin(iter, ptr, &wm.runtime->keyconfigs, nullptr);
 }
 
 static bool rna_WindowManager_is_event_handling_break_get(PointerRNA *ptr)
 {
-  wmWindowManager *wm = static_cast<wmWindowManager *>(ptr->data);
-  return wm->runtime->break_events_handling;
+  const wmWindowManager &wm = *static_cast<wmWindowManager *>(ptr->data);
+  return wm.runtime->break_events_handling;
 }
 
 static PointerRNA rna_WindowManager_xr_session_state_get(PointerRNA *ptr)
@@ -1571,7 +1571,7 @@ static PointerRNA rna_WindowManager_xr_session_state_get(PointerRNA *ptr)
   wmWindowManager *wm = static_cast<wmWindowManager *>(ptr->data);
   struct wmXrSessionState *state =
 #  ifdef WITH_XR_OPENXR
-      WM_xr_session_state_handle_get(&wm->xr);
+      WM_xr_session_state_handle_get(wm->xr);
 #  else
       nullptr;
   UNUSED_VARS(wm);
@@ -1582,13 +1582,13 @@ static PointerRNA rna_WindowManager_xr_session_state_get(PointerRNA *ptr)
 
 static PointerRNA rna_WindowManager_undo_stack_get(PointerRNA *ptr)
 {
-  wmWindowManager *wm = static_cast<wmWindowManager *>(ptr->data);
-  return RNA_pointer_create_with_parent(*ptr, RNA_UndoStack, wm->runtime->undo_stack);
+  wmWindowManager &wm = *static_cast<wmWindowManager *>(ptr->data);
+  return RNA_pointer_create_with_parent(*ptr, RNA_UndoStack, wm.runtime->undo_stack);
 }
 
 #  ifdef WITH_PYTHON
 
-static bool rna_operator_poll_cb(bContext *C, wmOperatorType *ot)
+static bool rna_operator_poll_cb(bContext *C, wmOperatorType &ot)
 {
   extern FunctionRNA *rna_Operator_poll_func;
 
@@ -1597,17 +1597,17 @@ static bool rna_operator_poll_cb(bContext *C, wmOperatorType *ot)
   void *ret;
   bool visible;
 
-  PointerRNA ptr = RNA_pointer_create_discrete(nullptr, ot->rna_ext.srna, nullptr); /* dummy */
+  PointerRNA ptr = RNA_pointer_create_discrete(nullptr, ot.rna_ext.srna, nullptr); /* dummy */
   func = rna_Operator_poll_func; /* RNA_struct_find_function(&ptr, "poll"); */
 
-  RNA_parameter_list_create(&list, &ptr, func);
-  RNA_parameter_set_lookup(&list, "context", &C);
-  ot->rna_ext.call(C, &ptr, func, &list);
+  RNA_parameter_list_create(list, &ptr, *func);
+  RNA_parameter_set_lookup(list, "context", &C);
+  ot.rna_ext.call(C, ptr, *func, list);
 
-  RNA_parameter_get_lookup(&list, "visible", &ret);
+  RNA_parameter_get_lookup(list, "visible", &ret);
   visible = *static_cast<bool *>(ret);
 
-  RNA_parameter_list_free(&list);
+  RNA_parameter_list_free(list);
 
   return visible;
 }
@@ -1624,14 +1624,14 @@ static wmOperatorStatus rna_operator_exec_cb(bContext *C, wmOperator *op)
   PointerRNA opr = RNA_pointer_create_discrete(owner_id, op->type->rna_ext.srna, op);
   func = rna_Operator_execute_func; /* RNA_struct_find_function(&opr, "execute"); */
 
-  RNA_parameter_list_create(&list, &opr, func);
-  RNA_parameter_set_lookup(&list, "context", &C);
-  const bool has_error = op->type->rna_ext.call(C, &opr, func, &list) == -1;
+  RNA_parameter_list_create(list, &opr, *func);
+  RNA_parameter_set_lookup(list, "context", &C);
+  const bool has_error = op->type->rna_ext.call(C, opr, *func, list) == -1;
 
-  RNA_parameter_get_lookup(&list, "result", &ret);
+  RNA_parameter_get_lookup(list, "result", &ret);
   const wmOperatorStatus result = wmOperatorStatus(*static_cast<int *>(ret));
 
-  RNA_parameter_list_free(&list);
+  RNA_parameter_list_free(list);
 
   if (has_error) [[unlikely]] {
     /* A modal handler may have been added, ensure this is removed, see: #113479. */
@@ -1656,14 +1656,14 @@ static bool rna_operator_check_cb(bContext *C, wmOperator *op)
   PointerRNA opr = RNA_pointer_create_discrete(owner_id, op->type->rna_ext.srna, op);
   func = rna_Operator_check_func; /* RNA_struct_find_function(&opr, "check"); */
 
-  RNA_parameter_list_create(&list, &opr, func);
-  RNA_parameter_set_lookup(&list, "context", &C);
-  op->type->rna_ext.call(C, &opr, func, &list);
+  RNA_parameter_list_create(list, &opr, *func);
+  RNA_parameter_set_lookup(list, "context", &C);
+  op->type->rna_ext.call(C, opr, *func, list);
 
-  RNA_parameter_get_lookup(&list, "result", &ret);
+  RNA_parameter_get_lookup(list, "result", &ret);
   result = (*static_cast<bool *>(ret)) != 0;
 
-  RNA_parameter_list_free(&list);
+  RNA_parameter_list_free(list);
 
   return result;
 }
@@ -1680,15 +1680,15 @@ static wmOperatorStatus rna_operator_invoke_cb(bContext *C, wmOperator *op, cons
   PointerRNA opr = RNA_pointer_create_discrete(owner_id, op->type->rna_ext.srna, op);
   func = rna_Operator_invoke_func; /* RNA_struct_find_function(&opr, "invoke"); */
 
-  RNA_parameter_list_create(&list, &opr, func);
-  RNA_parameter_set_lookup(&list, "context", &C);
-  RNA_parameter_set_lookup(&list, "event", &event);
-  const bool has_error = op->type->rna_ext.call(C, &opr, func, &list) == -1;
+  RNA_parameter_list_create(list, &opr, *func);
+  RNA_parameter_set_lookup(list, "context", &C);
+  RNA_parameter_set_lookup(list, "event", &event);
+  const bool has_error = op->type->rna_ext.call(C, opr, *func, list) == -1;
 
-  RNA_parameter_get_lookup(&list, "result", &ret);
+  RNA_parameter_get_lookup(list, "result", &ret);
   wmOperatorStatus retval = wmOperatorStatus(*static_cast<int *>(ret));
 
-  RNA_parameter_list_free(&list);
+  RNA_parameter_list_free(list);
 
   if (has_error) [[unlikely]] {
     /* A modal handler may have been added, ensure this is removed, see: #113479. */
@@ -1712,15 +1712,15 @@ static wmOperatorStatus rna_operator_modal_cb(bContext *C, wmOperator *op, const
   PointerRNA opr = RNA_pointer_create_discrete(owner_id, op->type->rna_ext.srna, op);
   func = rna_Operator_modal_func; /* RNA_struct_find_function(&opr, "modal"); */
 
-  RNA_parameter_list_create(&list, &opr, func);
-  RNA_parameter_set_lookup(&list, "context", &C);
-  RNA_parameter_set_lookup(&list, "event", &event);
-  op->type->rna_ext.call(C, &opr, func, &list);
+  RNA_parameter_list_create(list, &opr, *func);
+  RNA_parameter_set_lookup(list, "context", &C);
+  RNA_parameter_set_lookup(list, "event", &event);
+  op->type->rna_ext.call(C, opr, *func, list);
 
-  RNA_parameter_get_lookup(&list, "result", &ret);
+  RNA_parameter_get_lookup(list, "result", &ret);
   wmOperatorStatus retval = wmOperatorStatus(*static_cast<int *>(ret));
 
-  RNA_parameter_list_free(&list);
+  RNA_parameter_list_free(list);
 
   OPERATOR_RETVAL_CHECK(retval);
   return retval;
@@ -1739,11 +1739,11 @@ static void rna_operator_draw_cb(bContext *C, wmOperator *op)
   PointerRNA opr = RNA_pointer_create_discrete(owner_id, op->type->rna_ext.srna, op);
   func = rna_Operator_draw_func; /* RNA_struct_find_function(&opr, "draw"); */
 
-  RNA_parameter_list_create(&list, &opr, func);
-  RNA_parameter_set_lookup(&list, "context", &C);
-  op->type->rna_ext.call(C, &opr, func, &list);
+  RNA_parameter_list_create(list, &opr, *func);
+  RNA_parameter_set_lookup(list, "context", &C);
+  op->type->rna_ext.call(C, opr, *func, list);
 
-  RNA_parameter_list_free(&list);
+  RNA_parameter_list_free(list);
 }
 
 /* same as exec(), but call cancel */
@@ -1758,15 +1758,15 @@ static void rna_operator_cancel_cb(bContext *C, wmOperator *op)
   PointerRNA opr = RNA_pointer_create_discrete(owner_id, op->type->rna_ext.srna, op);
   func = rna_Operator_cancel_func; /* RNA_struct_find_function(&opr, "cancel"); */
 
-  RNA_parameter_list_create(&list, &opr, func);
-  RNA_parameter_set_lookup(&list, "context", &C);
-  op->type->rna_ext.call(C, &opr, func, &list);
+  RNA_parameter_list_create(list, &opr, *func);
+  RNA_parameter_set_lookup(list, "context", &C);
+  op->type->rna_ext.call(C, opr, *func, list);
 
-  RNA_parameter_list_free(&list);
+  RNA_parameter_list_free(list);
 }
 
 static std::string rna_operator_description_cb(bContext *C,
-                                               wmOperatorType *ot,
+                                               wmOperatorType &ot,
                                                PointerRNA *prop_ptr)
 {
   extern FunctionRNA *rna_Operator_description_func;
@@ -1775,18 +1775,18 @@ static std::string rna_operator_description_cb(bContext *C,
   FunctionRNA *func;
   void *ret;
 
-  PointerRNA ptr = RNA_pointer_create_discrete(nullptr, ot->rna_ext.srna, nullptr); /* dummy */
+  PointerRNA ptr = RNA_pointer_create_discrete(nullptr, ot.rna_ext.srna, nullptr); /* dummy */
   func = rna_Operator_description_func; /* RNA_struct_find_function(&ptr, "description"); */
 
-  RNA_parameter_list_create(&list, &ptr, func);
-  RNA_parameter_set_lookup(&list, "context", &C);
-  RNA_parameter_set_lookup(&list, "properties", prop_ptr);
-  ot->rna_ext.call(C, &ptr, func, &list);
+  RNA_parameter_list_create(list, &ptr, *func);
+  RNA_parameter_set_lookup(list, "context", &C);
+  RNA_parameter_set_lookup(list, "properties", prop_ptr);
+  ot.rna_ext.call(C, ptr, *func, list);
 
-  RNA_parameter_get_lookup(&list, "result", &ret);
+  RNA_parameter_get_lookup(list, "result", &ret);
   std::string result = ret ? std::string(static_cast<const char *>(ret)) : "";
 
-  RNA_parameter_list_free(&list);
+  RNA_parameter_list_free(list);
 
   return result;
 }
@@ -1836,7 +1836,7 @@ static StructRNA *rna_Operator_register(Main *bmain,
       temp_buffers.undo_group[0] = temp_buffers.translation_context[0] = '\0';
 
   /* validate the python class */
-  if (validate(&dummy_operator_ptr, data, have_function) != 0) {
+  if (validate(dummy_operator_ptr, data, have_function) != 0) {
     return nullptr;
   }
 
@@ -1907,14 +1907,13 @@ static StructRNA *rna_Operator_register(Main *bmain,
    * for now just remove from `dir(bpy.types)`. */
 
   /* create a new operator type */
-  dummy_ot.rna_ext.srna = RNA_def_struct_ptr(
-      &RNA_blender_rna_get(), dummy_ot.idname, RNA_Operator);
+  dummy_ot.rna_ext.srna = RNA_def_struct_ptr(RNA_blender_rna_get(), dummy_ot.idname, RNA_Operator);
 
   /* Operator properties are registered separately. */
-  RNA_def_struct_flag(dummy_ot.rna_ext.srna, STRUCT_NO_IDPROPERTIES);
+  RNA_def_struct_flag(*dummy_ot.rna_ext.srna, STRUCT_NO_IDPROPERTIES);
 
-  RNA_def_struct_property_tags(dummy_ot.rna_ext.srna, rna_enum_operator_property_tag_items);
-  RNA_def_struct_translation_context(dummy_ot.rna_ext.srna, dummy_ot.translation_context);
+  RNA_def_struct_property_tags(*dummy_ot.rna_ext.srna, rna_enum_operator_property_tag_items);
+  RNA_def_struct_translation_context(*dummy_ot.rna_ext.srna, dummy_ot.translation_context);
   dummy_ot.rna_ext.data = data;
   dummy_ot.rna_ext.call = call;
   dummy_ot.rna_ext.free = free;
@@ -1938,7 +1937,7 @@ static StructRNA *rna_Operator_register(Main *bmain,
 static bool rna_Operator_unregister(Main *bmain, StructRNA *type)
 {
   const char *idname;
-  wmOperatorType *ot = static_cast<wmOperatorType *>(RNA_struct_blender_type_get(type));
+  wmOperatorType *ot = static_cast<wmOperatorType *>(RNA_struct_blender_type_get(*type));
   wmWindowManager *wm;
 
   if (!ot) {
@@ -1949,20 +1948,20 @@ static bool rna_Operator_unregister(Main *bmain, StructRNA *type)
   /* update while blender is running */
   wm = bmain->wm.first();
   if (wm) {
-    WM_operator_stack_clear(wm);
+    WM_operator_stack_clear(*wm);
 
     WM_operator_handlers_clear(wm, ot);
   }
   WM_main_add_notifier(NC_SCREEN | NA_EDITED, nullptr);
 
-  RNA_struct_free_extension(type, &ot->rna_ext);
+  RNA_struct_free_extension(*type, ot->rna_ext);
 
   idname = ot->idname;
   WM_operatortype_remove_ptr(ot);
 
   /* Not to be confused with the RNA_struct_free that WM_operatortype_remove calls,
    * they are 2 different srna's. */
-  RNA_struct_free(&RNA_blender_rna_get(), type);
+  RNA_struct_free(RNA_blender_rna_get(), *type);
 
   MEM_delete(idname);
   return true;
@@ -1970,8 +1969,8 @@ static bool rna_Operator_unregister(Main *bmain, StructRNA *type)
 
 static void **rna_Operator_instance(PointerRNA *ptr)
 {
-  wmOperator *op = static_cast<wmOperator *>(ptr->data);
-  return &op->py_instance;
+  wmOperator &op = *static_cast<wmOperator *>(ptr->data);
+  return &op.py_instance;
 }
 
 static StructRNA *rna_MacroOperator_register(Main *bmain,
@@ -2011,7 +2010,7 @@ static StructRNA *rna_MacroOperator_register(Main *bmain,
       temp_buffers.undo_group[0] = temp_buffers.translation_context[0] = '\0';
 
   /* validate the python class */
-  if (validate(&dummy_operator_ptr, data, have_function) != 0) {
+  if (validate(dummy_operator_ptr, data, have_function) != 0) {
     return nullptr;
   }
 
@@ -2082,9 +2081,8 @@ static StructRNA *rna_MacroOperator_register(Main *bmain,
    * for now just remove from `dir(bpy.types)`. */
 
   /* create a new operator type */
-  dummy_ot.rna_ext.srna = RNA_def_struct_ptr(
-      &RNA_blender_rna_get(), dummy_ot.idname, RNA_Operator);
-  RNA_def_struct_translation_context(dummy_ot.rna_ext.srna, dummy_ot.translation_context);
+  dummy_ot.rna_ext.srna = RNA_def_struct_ptr(RNA_blender_rna_get(), dummy_ot.idname, RNA_Operator);
+  RNA_def_struct_translation_context(*dummy_ot.rna_ext.srna, dummy_ot.translation_context);
   dummy_ot.rna_ext.data = data;
   dummy_ot.rna_ext.call = call;
   dummy_ot.rna_ext.free = free;
@@ -2103,21 +2101,21 @@ static StructRNA *rna_MacroOperator_register(Main *bmain,
 
 static StructRNA *rna_Operator_refine(PointerRNA *opr)
 {
-  wmOperator *op = static_cast<wmOperator *>(opr->data);
-  return (op->type && op->type->rna_ext.srna) ? op->type->rna_ext.srna : RNA_Operator;
+  wmOperator &op = *static_cast<wmOperator *>(opr->data);
+  return (op.type && op.type->rna_ext.srna) ? op.type->rna_ext.srna : RNA_Operator;
 }
 
 static StructRNA *rna_MacroOperator_refine(PointerRNA *opr)
 {
-  wmOperator *op = static_cast<wmOperator *>(opr->data);
-  return (op->type && op->type->rna_ext.srna) ? op->type->rna_ext.srna : RNA_Macro;
+  wmOperator &op = *static_cast<wmOperator *>(opr->data);
+  return (op.type && op.type->rna_ext.srna) ? op.type->rna_ext.srna : RNA_Macro;
 }
 
 /* just to work around 'const char *' warning and to ensure this is a python op */
 static void rna_Operator_bl_idname_set(PointerRNA *ptr, const char *value)
 {
-  wmOperator *data = static_cast<wmOperator *>(ptr->data);
-  char *str = const_cast<char *>(data->type->idname);
+  const wmOperator &data = *static_cast<wmOperator *>(ptr->data);
+  char *str = const_cast<char *>(data.type->idname);
   if (!str[0]) {
     /* Calling UTF8 copy is disputable since registering ensures the value isn't truncated.
      * Use a UTF8 copy to ensure truncating never causes an incomplete UTF8 sequence,
@@ -2131,8 +2129,8 @@ static void rna_Operator_bl_idname_set(PointerRNA *ptr, const char *value)
 
 static void rna_Operator_bl_label_set(PointerRNA *ptr, const char *value)
 {
-  wmOperator *data = static_cast<wmOperator *>(ptr->data);
-  char *str = const_cast<char *>(data->type->name);
+  const wmOperator &data = *static_cast<wmOperator *>(ptr->data);
+  char *str = const_cast<char *>(data.type->name);
   if (!str[0]) {
     BLI_strncpy_utf8(str, value, OP_MAX_TYPENAME);
   }
@@ -2197,7 +2195,7 @@ static void rna_def_operator_options_runtime(BlenderRNA *brna)
   PropertyRNA *prop;
 
   srna = RNA_def_struct(brna, "OperatorOptions", nullptr);
-  RNA_def_struct_ui_text(srna, "Operator Options", "Runtime options");
+  RNA_def_struct_ui_text(*srna, "Operator Options", "Runtime options");
   RNA_def_struct_sdna(srna, "wmOperator");
 
   prop = RNA_def_property(srna, "is_grab_cursor", PROP_BOOLEAN, PROP_BOOLEAN);
@@ -2256,7 +2254,7 @@ static void rna_def_operator_common(StructRNA *srna)
   RNA_def_property_string_sdna(prop, nullptr, "type->idname");
   /* String stored here is the 'BL' identifier (`OPMODULE_OT_my_op`),
    * not the 'python' identifier (`opmodule.my_op`). */
-  RNA_def_property_string_maxlength(prop, OP_MAX_TYPENAME);
+  RNA_def_property_string_maxlength(*prop, OP_MAX_TYPENAME);
   RNA_def_property_string_funcs(prop, nullptr, nullptr, "rna_Operator_bl_idname_set");
   // RNA_def_property_clear_flag(prop, PROP_EDITABLE);
   RNA_def_property_flag(prop, PROP_REGISTER);
@@ -2264,24 +2262,24 @@ static void rna_def_operator_common(StructRNA *srna)
 
   prop = RNA_def_property(srna, "bl_label", PROP_STRING, PROP_NONE);
   RNA_def_property_string_sdna(prop, nullptr, "type->name");
-  RNA_def_property_string_maxlength(prop, OP_MAX_TYPENAME); /* else it uses the pointer size! */
+  RNA_def_property_string_maxlength(*prop, OP_MAX_TYPENAME); /* else it uses the pointer size! */
   RNA_def_property_string_funcs(prop, nullptr, nullptr, "rna_Operator_bl_label_set");
   // RNA_def_property_clear_flag(prop, PROP_EDITABLE);
   RNA_def_property_flag(prop, PROP_REGISTER);
 
   prop = RNA_def_property(srna, "bl_translation_context", PROP_STRING, PROP_NONE);
   RNA_def_property_string_sdna(prop, nullptr, "type->translation_context");
-  RNA_def_property_string_maxlength(prop, BKE_ST_MAXNAME); /* else it uses the pointer size! */
+  RNA_def_property_string_maxlength(*prop, BKE_ST_MAXNAME); /* else it uses the pointer size! */
   RNA_def_property_string_funcs(prop,
                                 "rna_Operator_bl_translation_context_get",
                                 "rna_Operator_bl_translation_context_length",
                                 "rna_Operator_bl_translation_context_set");
-  RNA_def_property_string_default(prop, BLT_I18NCONTEXT_OPERATOR_DEFAULT);
+  RNA_def_property_string_default(*prop, BLT_I18NCONTEXT_OPERATOR_DEFAULT);
   RNA_def_property_flag(prop, PROP_REGISTER_OPTIONAL);
 
   prop = RNA_def_property(srna, "bl_description", PROP_STRING, PROP_NONE);
   RNA_def_property_string_sdna(prop, nullptr, "type->description");
-  RNA_def_property_string_maxlength(prop, RNA_DYN_DESCR_MAX); /* else it uses the pointer size! */
+  RNA_def_property_string_maxlength(*prop, RNA_DYN_DESCR_MAX); /* else it uses the pointer size! */
   RNA_def_property_string_funcs(prop,
                                 "rna_Operator_bl_description_get",
                                 "rna_Operator_bl_description_length",
@@ -2291,7 +2289,7 @@ static void rna_def_operator_common(StructRNA *srna)
 
   prop = RNA_def_property(srna, "bl_undo_group", PROP_STRING, PROP_NONE);
   RNA_def_property_string_sdna(prop, nullptr, "type->undo_group");
-  RNA_def_property_string_maxlength(prop, OP_MAX_TYPENAME); /* else it uses the pointer size! */
+  RNA_def_property_string_maxlength(*prop, OP_MAX_TYPENAME); /* else it uses the pointer size! */
   RNA_def_property_string_funcs(prop,
                                 "rna_Operator_bl_undo_group_get",
                                 "rna_Operator_bl_undo_group_length",
@@ -2302,12 +2300,12 @@ static void rna_def_operator_common(StructRNA *srna)
   prop = RNA_def_property(srna, "bl_options", PROP_ENUM, PROP_NONE);
   RNA_def_property_enum_sdna(prop, nullptr, "type->flag");
   RNA_def_property_flag(prop, PROP_REGISTER_OPTIONAL | PROP_ENUM_FLAG);
-  RNA_def_property_enum_items(prop, rna_enum_operator_type_flag_items);
+  RNA_def_property_enum_items(*prop, rna_enum_operator_type_flag_items);
   RNA_def_property_ui_text(prop, "Options", "Options for this operator type");
 
   prop = RNA_def_property(srna, "bl_cursor_pending", PROP_ENUM, PROP_NONE);
   RNA_def_property_enum_sdna(prop, nullptr, "type->cursor_pending");
-  RNA_def_property_enum_items(prop, rna_enum_window_cursor_items);
+  RNA_def_property_enum_items(*prop, rna_enum_window_cursor_items);
   RNA_def_property_flag(prop, PROP_REGISTER_OPTIONAL);
   RNA_def_property_ui_text(
       prop,
@@ -2323,15 +2321,15 @@ static void rna_def_operator(BlenderRNA *brna)
 
   srna = RNA_def_struct(brna, "Operator", nullptr);
   RNA_def_struct_ui_text(
-      srna, "Operator", "Storage of an operator being executed, or registered after execution");
+      *srna, "Operator", "Storage of an operator being executed, or registered after execution");
   RNA_def_struct_sdna(srna, "wmOperator");
   RNA_def_struct_refine_func(srna, "rna_Operator_refine");
 #  ifdef WITH_PYTHON
   RNA_def_struct_register_funcs(
       srna, "rna_Operator_register", "rna_Operator_unregister", "rna_Operator_instance");
 #  endif
-  RNA_def_struct_translation_context(srna, BLT_I18NCONTEXT_OPERATOR_DEFAULT);
-  RNA_def_struct_flag(srna, STRUCT_PUBLIC_NAMESPACE_INHERIT);
+  RNA_def_struct_translation_context(*srna, BLT_I18NCONTEXT_OPERATOR_DEFAULT);
+  RNA_def_struct_flag(*srna, STRUCT_PUBLIC_NAMESPACE_INHERIT);
 
   rna_def_operator_common(srna);
 
@@ -2350,18 +2348,18 @@ static void rna_def_operator(BlenderRNA *brna)
   RNA_def_property_struct_type(prop, "Macro");
   RNA_def_property_ui_text(prop, "Macros", "");
 
-  RNA_api_operator(srna);
+  RNA_api_operator(*srna);
 
   srna = RNA_def_struct(brna, "OperatorProperties", nullptr);
-  RNA_def_struct_ui_text(srna, "Operator Properties", "Input properties of an operator");
+  RNA_def_struct_ui_text(*srna, "Operator Properties", "Input properties of an operator");
   RNA_def_struct_refine_func(srna, "rna_OperatorProperties_refine");
   /* NOTE: `RNA_def_struct_idprops_func` can be removed now that #132129 is implemented.
    * Similar to the issue with the nodes modifiers, see #rna_def_modifier_nodes.
    * However this is an API breaking change and should only be done in a major release. */
   RNA_def_struct_idprops_func(srna, "rna_OperatorProperties_idprops");
   RNA_def_struct_system_idprops_func(srna, "rna_OperatorProperties_idprops");
-  RNA_def_struct_property_tags(srna, rna_enum_operator_property_tag_items);
-  RNA_def_struct_flag(srna,
+  RNA_def_struct_property_tags(*srna, rna_enum_operator_property_tag_items);
+  RNA_def_struct_flag(*srna,
                       STRUCT_NO_DATABLOCK_IDPROPERTIES | STRUCT_NO_DNASTRUCT_IDPROPERTIES |
                           STRUCT_NO_CONTEXT_WITHOUT_OWNER_ID);
 }
@@ -2372,7 +2370,7 @@ static void rna_def_macro_operator(BlenderRNA *brna)
 
   srna = RNA_def_struct(brna, "Macro", nullptr);
   RNA_def_struct_ui_text(
-      srna,
+      *srna,
       "Macro Operator",
       "Storage of a macro operator being executed, or registered after execution");
   RNA_def_struct_sdna(srna, "wmOperator");
@@ -2381,12 +2379,12 @@ static void rna_def_macro_operator(BlenderRNA *brna)
   RNA_def_struct_register_funcs(
       srna, "rna_MacroOperator_register", "rna_Operator_unregister", "rna_Operator_instance");
 #  endif
-  RNA_def_struct_translation_context(srna, BLT_I18NCONTEXT_OPERATOR_DEFAULT);
-  RNA_def_struct_flag(srna, STRUCT_PUBLIC_NAMESPACE_INHERIT);
+  RNA_def_struct_translation_context(*srna, BLT_I18NCONTEXT_OPERATOR_DEFAULT);
+  RNA_def_struct_flag(*srna, STRUCT_PUBLIC_NAMESPACE_INHERIT);
 
   rna_def_operator_common(srna);
 
-  RNA_api_macro(srna);
+  RNA_api_macro(*srna);
 }
 
 static void rna_def_operator_type_macro(BlenderRNA *brna)
@@ -2396,7 +2394,7 @@ static void rna_def_operator_type_macro(BlenderRNA *brna)
 
   srna = RNA_def_struct(brna, "OperatorMacro", nullptr);
   RNA_def_struct_ui_text(
-      srna, "Operator Macro", "Storage of a sub operator in a macro after it has been added");
+      *srna, "Operator Macro", "Storage of a sub operator in a macro after it has been added");
   RNA_def_struct_sdna(srna, "wmOperatorTypeMacro");
 
 #  if 0
@@ -2422,7 +2420,7 @@ static void rna_def_operator_utils(BlenderRNA *brna)
 
   srna = RNA_def_struct(brna, "OperatorMousePath", "PropertyGroup");
   RNA_def_struct_ui_text(
-      srna, "Operator Mouse Path", "Mouse path values for operators that record such paths");
+      *srna, "Operator Mouse Path", "Mouse path values for operators that record such paths");
 
   prop = RNA_def_property(srna, "loc", PROP_FLOAT, PROP_XYZ);
   RNA_def_property_flag(prop, PROP_IDPROPERTY);
@@ -2440,10 +2438,10 @@ static void rna_def_operator_filelist_element(BlenderRNA *brna)
   PropertyRNA *prop;
 
   srna = RNA_def_struct(brna, "OperatorFileListElement", "PropertyGroup");
-  RNA_def_struct_ui_text(srna, "Operator File List Element", "");
+  RNA_def_struct_ui_text(*srna, "Operator File List Element", "");
 
   prop = RNA_def_property(srna, "name", PROP_STRING, PROP_FILENAME);
-  RNA_def_property_string_maxlength(prop, FILE_MAX);
+  RNA_def_property_string_maxlength(*prop, FILE_MAX);
   RNA_def_property_flag(prop, PROP_IDPROPERTY);
   RNA_def_property_ui_text(prop, "Name", "Name of a file or directory within a file list");
 }
@@ -2454,7 +2452,7 @@ static void rna_def_event_ndof_motion(BlenderRNA *brna)
   PropertyRNA *prop;
 
   srna = RNA_def_struct(brna, "NDOFMotionEventData", nullptr);
-  RNA_def_struct_ui_text(srna, "NDOF Motion Data", "NDOF motion data for window manager events");
+  RNA_def_struct_ui_text(*srna, "NDOF Motion Data", "NDOF motion data for window manager events");
 
   prop = RNA_def_property(srna, "translation", PROP_FLOAT, PROP_XYZ);
   RNA_def_property_array(prop, 3);
@@ -2479,7 +2477,7 @@ static void rna_def_event_ndof_motion(BlenderRNA *brna)
 
   prop = RNA_def_property(srna, "progress", PROP_ENUM, PROP_NONE);
   RNA_def_property_clear_flag(prop, PROP_EDITABLE);
-  RNA_def_property_enum_items(prop, rna_enum_ndof_motion_progress_items);
+  RNA_def_property_enum_items(*prop, rna_enum_ndof_motion_progress_items);
   RNA_def_property_enum_funcs(prop, "rna_NDOFMotionEventData_progress_get", nullptr, nullptr);
   RNA_def_property_ui_text(prop, "Progress", "Indicates the gesture phase");
 
@@ -2495,7 +2493,7 @@ static void rna_def_event(BlenderRNA *brna)
   PropertyRNA *prop;
 
   srna = RNA_def_struct(brna, "Event", nullptr);
-  RNA_def_struct_ui_text(srna, "Event", "Window Manager Event");
+  RNA_def_struct_ui_text(*srna, "Event", "Window Manager Event");
   RNA_def_struct_sdna(srna, "wmEvent");
 
   RNA_define_verify_sdna(false); /* not in sdna */
@@ -2515,33 +2513,33 @@ static void rna_def_event(BlenderRNA *brna)
   /* enums */
   prop = RNA_def_property(srna, "value", PROP_ENUM, PROP_NONE);
   RNA_def_property_enum_sdna(prop, nullptr, "val");
-  RNA_def_property_enum_items(prop, rna_enum_event_value_items);
+  RNA_def_property_enum_items(*prop, rna_enum_event_value_items);
   RNA_def_property_clear_flag(prop, PROP_EDITABLE);
   RNA_def_property_ui_text(prop, "Value", "The type of event, only applies to some");
 
   prop = RNA_def_property(srna, "value_prev", PROP_ENUM, PROP_NONE);
   RNA_def_property_enum_sdna(prop, nullptr, "prev_val");
-  RNA_def_property_enum_items(prop, rna_enum_event_value_items);
+  RNA_def_property_enum_items(*prop, rna_enum_event_value_items);
   RNA_def_property_clear_flag(prop, PROP_EDITABLE);
   RNA_def_property_ui_text(prop, "Previous Value", "The type of event, only applies to some");
 
   prop = RNA_def_property(srna, "type", PROP_ENUM, PROP_NONE);
   RNA_def_property_enum_sdna(prop, nullptr, "type");
-  RNA_def_property_enum_items(prop, rna_enum_event_type_items);
-  RNA_def_property_translation_context(prop, BLT_I18NCONTEXT_UI_EVENTS);
+  RNA_def_property_enum_items(*prop, rna_enum_event_type_items);
+  RNA_def_property_translation_context(*prop, BLT_I18NCONTEXT_UI_EVENTS);
   RNA_def_property_clear_flag(prop, PROP_EDITABLE);
   RNA_def_property_ui_text(prop, "Type", "");
 
   prop = RNA_def_property(srna, "type_prev", PROP_ENUM, PROP_NONE);
   RNA_def_property_enum_sdna(prop, nullptr, "prev_type");
-  RNA_def_property_enum_items(prop, rna_enum_event_type_items);
-  RNA_def_property_translation_context(prop, BLT_I18NCONTEXT_UI_EVENTS);
+  RNA_def_property_enum_items(*prop, rna_enum_event_type_items);
+  RNA_def_property_translation_context(*prop, BLT_I18NCONTEXT_UI_EVENTS);
   RNA_def_property_clear_flag(prop, PROP_EDITABLE);
   RNA_def_property_ui_text(prop, "Previous Type", "");
 
   prop = RNA_def_property(srna, "direction", PROP_ENUM, PROP_NONE);
   RNA_def_property_enum_sdna(prop, nullptr, "direction");
-  RNA_def_property_enum_items(prop, rna_enum_event_direction_items);
+  RNA_def_property_enum_items(*prop, rna_enum_event_direction_items);
   RNA_def_property_clear_flag(prop, PROP_EDITABLE);
   RNA_def_property_ui_text(prop, "Direction", "The direction (only applies to drag events)");
 
@@ -2612,7 +2610,7 @@ static void rna_def_event(BlenderRNA *brna)
                            "The window relative vertical location of the last press event");
 
   prop = RNA_def_property(srna, "pressure", PROP_FLOAT, PROP_FACTOR);
-  RNA_def_property_float_default(prop, 1.0f);
+  RNA_def_property_float_default(*prop, 1.0f);
   RNA_def_property_clear_flag(prop, PROP_EDITABLE);
   RNA_def_property_float_funcs(prop, "rna_Event_pressure_get", nullptr, nullptr);
   RNA_def_property_ui_text(
@@ -2654,7 +2652,7 @@ static void rna_def_event(BlenderRNA *brna)
   RNA_def_property_boolean_sdna(prop, nullptr, "modifier", KM_SHIFT);
   RNA_def_property_clear_flag(prop, PROP_EDITABLE);
   RNA_def_property_ui_text(prop, "Shift", "True when the Shift key is held");
-  RNA_def_property_translation_context(prop, BLT_I18NCONTEXT_ID_WINDOWMANAGER);
+  RNA_def_property_translation_context(*prop, BLT_I18NCONTEXT_ID_WINDOWMANAGER);
 
   prop = RNA_def_property(srna, "ctrl", PROP_BOOLEAN, PROP_NONE);
   RNA_def_property_boolean_sdna(prop, nullptr, "modifier", KM_CTRL);
@@ -2685,7 +2683,7 @@ static void rna_def_timer(BlenderRNA *brna)
   PropertyRNA *prop;
 
   srna = RNA_def_struct(brna, "Timer", nullptr);
-  RNA_def_struct_ui_text(srna, "Timer", "Window event timer");
+  RNA_def_struct_ui_text(*srna, "Timer", "Window event timer");
   RNA_def_struct_sdna(srna, "wmTimer");
 
   RNA_define_verify_sdna(false); /* not in sdna */
@@ -2719,7 +2717,7 @@ static void rna_def_popup_menu_wrapper(BlenderRNA *brna,
 
   srna = RNA_def_struct(brna, rna_type, nullptr);
   /* UI name isn't visible, name same as type. */
-  RNA_def_struct_ui_text(srna, rna_type, "");
+  RNA_def_struct_ui_text(*srna, rna_type, "");
   RNA_def_struct_sdna(srna, c_type);
 
   RNA_define_verify_sdna(false); /* not in sdna */
@@ -2754,18 +2752,18 @@ static void rna_def_window_stereo3d(BlenderRNA *brna)
 
   srna = RNA_def_struct(brna, "Stereo3dDisplay", nullptr);
   RNA_def_struct_sdna(srna, "Stereo3dFormat");
-  RNA_def_struct_ui_text(srna, "Stereo 3D Display", "Settings for stereo 3D display");
+  RNA_def_struct_ui_text(*srna, "Stereo 3D Display", "Settings for stereo 3D display");
 
   prop = RNA_def_property(srna, "display_mode", PROP_ENUM, PROP_NONE);
-  RNA_def_property_enum_items(prop, rna_enum_stereo3d_display_items);
+  RNA_def_property_enum_items(*prop, rna_enum_stereo3d_display_items);
   RNA_def_property_ui_text(prop, "Display Mode", "");
 
   prop = RNA_def_property(srna, "anaglyph_type", PROP_ENUM, PROP_NONE);
-  RNA_def_property_enum_items(prop, rna_enum_stereo3d_anaglyph_type_items);
+  RNA_def_property_enum_items(*prop, rna_enum_stereo3d_anaglyph_type_items);
   RNA_def_property_ui_text(prop, "Anaglyph Type", "");
 
   prop = RNA_def_property(srna, "interlace_type", PROP_ENUM, PROP_NONE);
-  RNA_def_property_enum_items(prop, rna_enum_stereo3d_interlace_type_items);
+  RNA_def_property_enum_items(*prop, rna_enum_stereo3d_interlace_type_items);
   RNA_def_property_ui_text(prop, "Interlace Type", "");
 
   prop = RNA_def_property(srna, "use_interlace_swap", PROP_BOOLEAN, PROP_BOOLEAN);
@@ -2783,7 +2781,7 @@ static void rna_def_window(BlenderRNA *brna)
   PropertyRNA *prop;
 
   srna = RNA_def_struct(brna, "Window", nullptr);
-  RNA_def_struct_ui_text(srna, "Window", "Open window");
+  RNA_def_struct_ui_text(*srna, "Window", "Open window");
   RNA_def_struct_sdna(srna, "wmWindow");
 
   prop = RNA_def_property(srna, "parent", PROP_POINTER, PROP_NONE);
@@ -2823,7 +2821,7 @@ static void rna_def_window(BlenderRNA *brna)
                                  "rna_Window_screen_set",
                                  nullptr,
                                  "rna_Window_screen_assign_poll");
-  RNA_def_property_translation_context(prop, BLT_I18NCONTEXT_ID_SCREEN);
+  RNA_def_property_translation_context(*prop, BLT_I18NCONTEXT_ID_SCREEN);
   RNA_def_property_flag(prop, PROP_NEVER_NULL | PROP_EDITABLE | PROP_CONTEXT_UPDATE);
   RNA_def_property_update(prop, 0, "rna_workspace_screen_update");
 
@@ -2884,7 +2882,7 @@ static void rna_def_window(BlenderRNA *brna)
                                     nullptr);
   RNA_def_property_ui_text(prop, "Modal Operators", "A list of currently running modal operators");
 
-  RNA_api_window(srna);
+  RNA_api_window(*srna);
 }
 
 static void rna_def_windows(BlenderRNA *brna, PropertyRNA *cprop)
@@ -2894,9 +2892,9 @@ static void rna_def_windows(BlenderRNA *brna, PropertyRNA *cprop)
   RNA_def_property_srna(cprop, "Windows");
   srna = RNA_def_struct(brna, "Windows", nullptr);
   RNA_def_struct_sdna(srna, "wmWindowManager");
-  RNA_def_struct_ui_text(srna, "Windows", "Collection of windows");
+  RNA_def_struct_ui_text(*srna, "Windows", "Collection of windows");
 
-  RNA_api_windows(srna);
+  RNA_api_windows(*srna);
 }
 
 /* curve.splines */
@@ -2908,7 +2906,7 @@ static void rna_def_wm_keyconfigs(BlenderRNA *brna, PropertyRNA *cprop)
   RNA_def_property_srna(cprop, "KeyConfigurations");
   srna = RNA_def_struct(brna, "KeyConfigurations", nullptr);
   RNA_def_struct_sdna(srna, "wmWindowManager");
-  RNA_def_struct_ui_text(srna, "KeyConfigs", "Collection of KeyConfigs");
+  RNA_def_struct_ui_text(*srna, "KeyConfigs", "Collection of KeyConfigs");
 
   prop = RNA_def_property(srna, "active", PROP_POINTER, PROP_NONE);
   RNA_def_property_struct_type(prop, "KeyConfig");
@@ -2946,7 +2944,7 @@ static void rna_def_wm_keyconfigs(BlenderRNA *brna, PropertyRNA *cprop)
       "Final key configuration that combines keymaps from the active and add-on configurations, "
       "and can be edited by the user");
 
-  RNA_api_keyconfigs(srna);
+  RNA_api_keyconfigs(*srna);
 }
 
 static void rna_def_report(BlenderRNA *brna)
@@ -2956,7 +2954,7 @@ static void rna_def_report(BlenderRNA *brna)
 
   srna = RNA_def_struct(brna, "Report", nullptr);
   RNA_def_struct_sdna(srna, "Report");
-  RNA_def_struct_ui_text(srna, "Report", "Report entry");
+  RNA_def_struct_ui_text(*srna, "Report", "Report entry");
 
   prop = RNA_def_property(srna, "session_uid", PROP_INT, PROP_NONE);
   RNA_def_property_clear_flag(prop, PROP_EDITABLE);
@@ -2965,7 +2963,7 @@ static void rna_def_report(BlenderRNA *brna)
 
   prop = RNA_def_property(srna, "type", PROP_ENUM, PROP_NONE);
   RNA_def_property_clear_flag(prop, PROP_EDITABLE);
-  RNA_def_property_enum_items(prop, rna_enum_wm_report_items);
+  RNA_def_property_enum_items(*prop, rna_enum_wm_report_items);
   RNA_def_property_enum_funcs(prop, "rna_Report_type_get", nullptr, nullptr);
   RNA_def_property_ui_text(prop, "Type", "Report type (severity)");
 
@@ -2983,10 +2981,10 @@ static void rna_def_windowmanager(BlenderRNA *brna)
 
   srna = RNA_def_struct(brna, "WindowManager", "ID");
   RNA_def_struct_ui_text(
-      srna,
+      *srna,
       "Window Manager",
       "Window manager data-block defining open windows and other user interface data");
-  RNA_def_struct_clear_flag(srna, STRUCT_ID_REFCOUNT);
+  RNA_def_struct_clear_flag(*srna, STRUCT_ID_REFCOUNT);
   RNA_def_struct_sdna(srna, "wmWindowManager");
 
   prop = RNA_def_property(srna, "operators", PROP_COLLECTION, PROP_NONE);
@@ -3072,8 +3070,8 @@ static void rna_def_windowmanager(BlenderRNA *brna)
       "Event Handling Break",
       "Remaining events in the queue are delayed until the next main loop iteration");
 
-  RNA_api_wm(srna);
-  RNA_api_asset_library_loading_status(srna);
+  RNA_api_wm(*srna);
+  RNA_api_asset_library_loading_status(*srna);
 }
 
 /* keyconfig.items */
@@ -3084,9 +3082,9 @@ static void rna_def_keymap_items(BlenderRNA *brna, PropertyRNA *cprop)
   RNA_def_property_srna(cprop, "KeyMapItems");
   srna = RNA_def_struct(brna, "KeyMapItems", nullptr);
   RNA_def_struct_sdna(srna, "wmKeyMap");
-  RNA_def_struct_ui_text(srna, "KeyMap Items", "Collection of keymap items");
+  RNA_def_struct_ui_text(*srna, "KeyMap Items", "Collection of keymap items");
 
-  RNA_api_keymapitems(srna);
+  RNA_api_keymapitems(*srna);
 }
 
 static void rna_def_wm_keymaps(BlenderRNA *brna, PropertyRNA *cprop)
@@ -3096,9 +3094,9 @@ static void rna_def_wm_keymaps(BlenderRNA *brna, PropertyRNA *cprop)
   RNA_def_property_srna(cprop, "KeyMaps");
   srna = RNA_def_struct(brna, "KeyMaps", nullptr);
   RNA_def_struct_sdna(srna, "wmKeyConfig");
-  RNA_def_struct_ui_text(srna, "Key Maps", "Collection of keymaps");
+  RNA_def_struct_ui_text(*srna, "Key Maps", "Collection of keymaps");
 
-  RNA_api_keymaps(srna);
+  RNA_api_keymaps(*srna);
 }
 
 static void rna_def_keyconfig_prefs(BlenderRNA *brna)
@@ -3107,14 +3105,14 @@ static void rna_def_keyconfig_prefs(BlenderRNA *brna)
   PropertyRNA *prop;
 
   srna = RNA_def_struct(brna, "KeyConfigPreferences", nullptr);
-  RNA_def_struct_ui_text(srna, "Key-Config Preferences", "");
+  RNA_def_struct_ui_text(*srna, "Key-Config Preferences", "");
   RNA_def_struct_sdna(srna, "wmKeyConfigPref"); /* WARNING: only a bAddon during registration */
 
   RNA_def_struct_refine_func(srna, "rna_wmKeyConfigPref_refine");
   RNA_def_struct_register_funcs(
       srna, "rna_wmKeyConfigPref_register", "rna_wmKeyConfigPref_unregister", nullptr);
   RNA_def_struct_system_idprops_func(srna, "rna_wmKeyConfigPref_idprops");
-  RNA_def_struct_flag(srna, STRUCT_NO_DATABLOCK_IDPROPERTIES); /* Mandatory! */
+  RNA_def_struct_flag(*srna, STRUCT_NO_DATABLOCK_IDPROPERTIES); /* Mandatory! */
 
   /* registration */
   RNA_define_verify_sdna(false);
@@ -3141,7 +3139,7 @@ static void rna_def_keyconfig(BlenderRNA *brna)
   /* KeyConfig */
   srna = RNA_def_struct(brna, "KeyConfig", nullptr);
   RNA_def_struct_sdna(srna, "wmKeyConfig");
-  RNA_def_struct_ui_text(srna, "Key Configuration", "Input configuration, including keymaps");
+  RNA_def_struct_ui_text(*srna, "Key Configuration", "Input configuration, including keymaps");
 
   prop = RNA_def_property(srna, "name", PROP_STRING, PROP_NONE);
   RNA_def_property_string_sdna(prop, nullptr, "idname");
@@ -3170,7 +3168,7 @@ static void rna_def_keyconfig(BlenderRNA *brna)
   /* KeyMap */
   srna = RNA_def_struct(brna, "KeyMap", nullptr);
   RNA_def_struct_sdna(srna, "wmKeyMap");
-  RNA_def_struct_ui_text(srna, "Key Map", "Input configuration, including keymaps");
+  RNA_def_struct_ui_text(*srna, "Key Map", "Input configuration, including keymaps");
 
   prop = RNA_def_property(srna, "name", PROP_STRING, PROP_NONE);
   RNA_def_property_string_sdna(prop, nullptr, "idname");
@@ -3185,13 +3183,13 @@ static void rna_def_keyconfig(BlenderRNA *brna)
   prop = RNA_def_property(srna, "space_type", PROP_ENUM, PROP_NONE);
   RNA_def_property_enum_sdna(prop, nullptr, "spaceid");
   RNA_def_property_clear_flag(prop, PROP_EDITABLE);
-  RNA_def_property_enum_items(prop, rna_enum_space_type_items);
+  RNA_def_property_enum_items(*prop, rna_enum_space_type_items);
   RNA_def_property_ui_text(prop, "Space Type", "Optional space type keymap is associated with");
 
   prop = RNA_def_property(srna, "region_type", PROP_ENUM, PROP_NONE);
   RNA_def_property_enum_sdna(prop, nullptr, "regionid");
   RNA_def_property_clear_flag(prop, PROP_EDITABLE);
-  RNA_def_property_enum_items(prop, rna_enum_region_type_items);
+  RNA_def_property_enum_items(*prop, rna_enum_region_type_items);
   RNA_def_property_ui_text(prop, "Region Type", "Optional region type keymap is associated with");
 
   prop = RNA_def_property(srna, "keymap_items", PROP_COLLECTION, PROP_NONE);
@@ -3216,12 +3214,12 @@ static void rna_def_keyconfig(BlenderRNA *brna)
   prop = RNA_def_property(srna, "show_expanded_items", PROP_BOOLEAN, PROP_NONE);
   RNA_def_property_boolean_sdna(prop, nullptr, "flag", KEYMAP_EXPANDED);
   RNA_def_property_ui_text(prop, "Items Expanded", "Expanded in the user interface");
-  RNA_def_property_ui_icon(prop, ICON_RIGHTARROW, 1);
+  RNA_def_property_ui_icon(*prop, ICON_RIGHTARROW, 1);
 
   prop = RNA_def_property(srna, "show_expanded_children", PROP_BOOLEAN, PROP_NONE);
   RNA_def_property_boolean_sdna(prop, nullptr, "flag", KEYMAP_CHILDREN_EXPANDED);
   RNA_def_property_ui_text(prop, "Children Expanded", "Children expanded in the user interface");
-  RNA_def_property_ui_icon(prop, ICON_RIGHTARROW, 1);
+  RNA_def_property_ui_icon(*prop, ICON_RIGHTARROW, 1);
 
   prop = RNA_def_property(srna, "modal_event_values", PROP_COLLECTION, PROP_NONE);
   RNA_def_property_clear_flag(prop, PROP_EDITABLE);
@@ -3240,12 +3238,12 @@ static void rna_def_keyconfig(BlenderRNA *brna)
                            "Give access to the possible event values of this modal keymap's items "
                            "(#KeyMapItem.propvalue), for API introspection");
 
-  RNA_api_keymap(srna);
+  RNA_api_keymap(*srna);
 
   /* KeyMapItem */
   srna = RNA_def_struct(brna, "KeyMapItem", nullptr);
   RNA_def_struct_sdna(srna, "wmKeyMapItem");
-  RNA_def_struct_ui_text(srna, "Key Map Item", "Item in a Key Map");
+  RNA_def_struct_ui_text(*srna, "Key Map Item", "Item in a Key Map");
 
   prop = RNA_def_property(srna, "idname", PROP_STRING, PROP_NONE);
   RNA_def_property_string_sdna(prop, nullptr, "idname");
@@ -3276,7 +3274,7 @@ static void rna_def_keyconfig(BlenderRNA *brna)
 
   prop = RNA_def_property(srna, "map_type", PROP_ENUM, PROP_NONE);
   RNA_def_property_enum_sdna(prop, nullptr, "maptype");
-  RNA_def_property_enum_items(prop, map_type_items);
+  RNA_def_property_enum_items(*prop, map_type_items);
   RNA_def_property_enum_funcs(
       prop, "rna_wmKeyMapItem_map_type_get", "rna_wmKeyMapItem_map_type_set", nullptr);
   RNA_def_property_ui_text(prop, "Map Type", "Type of event mapping");
@@ -3284,22 +3282,22 @@ static void rna_def_keyconfig(BlenderRNA *brna)
 
   prop = RNA_def_property(srna, "type", PROP_ENUM, PROP_NONE);
   RNA_def_property_enum_sdna(prop, nullptr, "type");
-  RNA_def_property_enum_items(prop, rna_enum_event_type_items);
-  RNA_def_property_translation_context(prop, BLT_I18NCONTEXT_UI_EVENTS);
+  RNA_def_property_enum_items(*prop, rna_enum_event_type_items);
+  RNA_def_property_translation_context(*prop, BLT_I18NCONTEXT_UI_EVENTS);
   RNA_def_property_enum_funcs(prop, nullptr, nullptr, "rna_KeyMapItem_type_itemf");
   RNA_def_property_ui_text(prop, "Type", "Type of event");
   RNA_def_property_update(prop, 0, "rna_KeyMapItem_update");
 
   prop = RNA_def_property(srna, "value", PROP_ENUM, PROP_NONE);
   RNA_def_property_enum_sdna(prop, nullptr, "val");
-  RNA_def_property_enum_items(prop, rna_enum_event_value_items);
+  RNA_def_property_enum_items(*prop, rna_enum_event_value_items);
   RNA_def_property_ui_text(prop, "Value", "");
   RNA_def_property_update(prop, 0, "rna_KeyMapItem_update");
-  RNA_def_property_translation_context(prop, BLT_I18NCONTEXT_UI_EVENTS);
+  RNA_def_property_translation_context(*prop, BLT_I18NCONTEXT_UI_EVENTS);
 
   prop = RNA_def_property(srna, "direction", PROP_ENUM, PROP_NONE);
   RNA_def_property_enum_sdna(prop, nullptr, "direction");
-  RNA_def_property_enum_items(prop, rna_enum_event_direction_items);
+  RNA_def_property_enum_items(*prop, rna_enum_event_direction_items);
   RNA_def_property_ui_text(prop, "Direction", "The direction (only applies to drag events)");
   RNA_def_property_update(prop, 0, "rna_KeyMapItem_update");
 
@@ -3316,32 +3314,32 @@ static void rna_def_keyconfig(BlenderRNA *brna)
 
   prop = RNA_def_property(srna, "shift", PROP_INT, PROP_NONE);
   RNA_def_property_int_sdna(prop, nullptr, "shift");
-  RNA_def_property_range(prop, KM_ANY, KM_MOD_HELD);
+  RNA_def_property_range(*prop, KM_ANY, KM_MOD_HELD);
   RNA_def_property_ui_text(prop, "Shift", "Shift key pressed, -1 for any state");
-  RNA_def_property_translation_context(prop, BLT_I18NCONTEXT_ID_WINDOWMANAGER);
+  RNA_def_property_translation_context(*prop, BLT_I18NCONTEXT_ID_WINDOWMANAGER);
   RNA_def_property_update(prop, 0, "rna_KeyMapItem_update");
 
   prop = RNA_def_property(srna, "ctrl", PROP_INT, PROP_NONE);
   RNA_def_property_int_sdna(prop, nullptr, "ctrl");
-  RNA_def_property_range(prop, KM_ANY, KM_MOD_HELD);
+  RNA_def_property_range(*prop, KM_ANY, KM_MOD_HELD);
   RNA_def_property_ui_text(prop, "Ctrl", "Control key pressed, -1 for any state");
   RNA_def_property_update(prop, 0, "rna_KeyMapItem_update");
 
   prop = RNA_def_property(srna, "alt", PROP_INT, PROP_NONE);
   RNA_def_property_int_sdna(prop, nullptr, "alt");
-  RNA_def_property_range(prop, KM_ANY, KM_MOD_HELD);
+  RNA_def_property_range(*prop, KM_ANY, KM_MOD_HELD);
   RNA_def_property_ui_text(prop, "Alt", "Alt key pressed, -1 for any state");
   RNA_def_property_update(prop, 0, "rna_KeyMapItem_update");
 
   prop = RNA_def_property(srna, "oskey", PROP_INT, PROP_NONE);
   RNA_def_property_int_sdna(prop, nullptr, "oskey");
-  RNA_def_property_range(prop, KM_ANY, KM_MOD_HELD);
+  RNA_def_property_range(*prop, KM_ANY, KM_MOD_HELD);
   RNA_def_property_ui_text(prop, "OS Key", "Operating system key pressed, -1 for any state");
   RNA_def_property_update(prop, 0, "rna_KeyMapItem_update");
 
   prop = RNA_def_property(srna, "hyper", PROP_INT, PROP_NONE);
   RNA_def_property_int_sdna(prop, nullptr, "hyper");
-  RNA_def_property_range(prop, KM_ANY, KM_MOD_HELD);
+  RNA_def_property_range(*prop, KM_ANY, KM_MOD_HELD);
   RNA_def_property_ui_text(prop, "Hyper", "Hyper key pressed, -1 for any state");
   RNA_def_property_update(prop, 0, "rna_KeyMapItem_update");
 
@@ -3352,7 +3350,7 @@ static void rna_def_keyconfig(BlenderRNA *brna)
   RNA_def_property_boolean_funcs(prop, "rna_KeyMapItem_shift_get", nullptr);
   // RNA_def_property_enum_items(prop, keymap_modifiers_items);
   RNA_def_property_ui_text(prop, "Shift", "Shift key pressed");
-  RNA_def_property_translation_context(prop, BLT_I18NCONTEXT_ID_WINDOWMANAGER);
+  RNA_def_property_translation_context(*prop, BLT_I18NCONTEXT_ID_WINDOWMANAGER);
   RNA_def_property_update(prop, 0, "rna_KeyMapItem_update");
 
   prop = RNA_def_property(srna, "ctrl_ui", PROP_BOOLEAN, PROP_NONE);
@@ -3391,8 +3389,8 @@ static void rna_def_keyconfig(BlenderRNA *brna)
 
   prop = RNA_def_property(srna, "key_modifier", PROP_ENUM, PROP_NONE);
   RNA_def_property_enum_sdna(prop, nullptr, "keymodifier");
-  RNA_def_property_enum_items(prop, rna_enum_event_type_items);
-  RNA_def_property_translation_context(prop, BLT_I18NCONTEXT_UI_EVENTS);
+  RNA_def_property_enum_items(*prop, rna_enum_event_type_items);
+  RNA_def_property_translation_context(*prop, BLT_I18NCONTEXT_UI_EVENTS);
   RNA_def_property_enum_funcs(prop, nullptr, "rna_wmKeyMapItem_keymodifier_set", nullptr);
   RNA_def_property_ui_text(prop, "Key Modifier", "Regular key pressed as a modifier");
   RNA_def_property_update(prop, 0, "rna_KeyMapItem_update");
@@ -3408,22 +3406,22 @@ static void rna_def_keyconfig(BlenderRNA *brna)
   RNA_def_property_boolean_sdna(prop, nullptr, "flag", KMI_EXPANDED);
   RNA_def_property_ui_text(
       prop, "Expanded", "Show key map event and property details in the user interface");
-  RNA_def_property_ui_icon(prop, ICON_RIGHTARROW, 1);
+  RNA_def_property_ui_icon(*prop, ICON_RIGHTARROW, 1);
   /* Display only, no need to call `rna_KeyMapItem_update`. */
 
   prop = RNA_def_property(srna, "propvalue", PROP_ENUM, PROP_NONE);
   RNA_def_property_enum_sdna(prop, nullptr, "propvalue");
-  RNA_def_property_enum_items(prop, rna_enum_keymap_propvalue_items);
+  RNA_def_property_enum_items(*prop, rna_enum_keymap_propvalue_items);
   RNA_def_property_enum_funcs(prop, nullptr, nullptr, "rna_KeyMapItem_propvalue_itemf");
   RNA_def_property_ui_text(
       prop, "Property Value", "The value this event translates to in a modal keymap");
-  RNA_def_property_translation_context(prop, BLT_I18NCONTEXT_ID_WINDOWMANAGER);
+  RNA_def_property_translation_context(*prop, BLT_I18NCONTEXT_ID_WINDOWMANAGER);
   RNA_def_property_update(prop, 0, "rna_KeyMapItem_update");
 
   prop = RNA_def_property(srna, "active", PROP_BOOLEAN, PROP_NONE);
   RNA_def_property_boolean_negative_sdna(prop, nullptr, "flag", KMI_INACTIVE);
   RNA_def_property_ui_text(prop, "Active", "Activate or deactivate item");
-  RNA_def_property_ui_icon(prop, ICON_CHECKBOX_DEHLT, 1);
+  RNA_def_property_ui_icon(*prop, ICON_CHECKBOX_DEHLT, 1);
   RNA_def_property_update(prop, 0, "rna_KeyMapItem_update");
 
   prop = RNA_def_property(srna, "is_user_modified", PROP_BOOLEAN, PROP_NONE);
@@ -3439,7 +3437,7 @@ static void rna_def_keyconfig(BlenderRNA *brna)
       "Is this keymap item user defined (does not just replace a builtin item)");
   RNA_def_property_boolean_funcs(prop, "rna_KeyMapItem_userdefined_get", nullptr);
 
-  RNA_api_keymapitem(srna);
+  RNA_api_keymapitem(*srna);
 }
 
 void RNA_def_wm(BlenderRNA *brna)

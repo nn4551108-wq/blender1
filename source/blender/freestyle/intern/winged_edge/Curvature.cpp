@@ -28,19 +28,19 @@
 
 namespace Freestyle {
 
-static bool angle_obtuse(WVertex *v, WFace *f)
+static bool angle_obtuse(WVertex &v, WFace &f)
 {
   WOEdge *e;
-  f->getOppositeEdge(v, e);
+  f.getOppositeEdge(&v, e);
 
-  Vec3r vec1(e->GetaVertex()->GetVertex() - v->GetVertex());
-  Vec3r vec2(e->GetbVertex()->GetVertex() - v->GetVertex());
+  Vec3r vec1(e->GetaVertex()->GetVertex() - v.GetVertex());
+  Vec3r vec2(e->GetbVertex()->GetVertex() - v.GetVertex());
   return ((vec1 * vec2) < 0);
 }
 
 // FIXME
 // WVvertex is useless but kept for history reasons
-static bool triangle_obtuse(WVertex * /*v*/, WFace *f)
+static bool triangle_obtuse(const WVertex * /*v*/, const WFace *f)
 {
   bool b = false;
   for (int i = 0; i < 3; i++) {
@@ -49,13 +49,13 @@ static bool triangle_obtuse(WVertex * /*v*/, WFace *f)
   return b;
 }
 
-static real cotan(WVertex *vo, WVertex *v1, WVertex *v2)
+static real cotan(WVertex &vo, WVertex &v1, WVertex &v2)
 {
   /* cf. Appendix B of [Meyer et al 2002] */
   real udotv, denom;
 
-  Vec3r u(v1->GetVertex() - vo->GetVertex());
-  Vec3r v(v2->GetVertex() - vo->GetVertex());
+  Vec3r u(v1.GetVertex() - vo.GetVertex());
+  Vec3r v(v2.GetVertex() - vo.GetVertex());
 
   udotv = u * v;
   denom = sqrt(u.squareNorm() * v.squareNorm() - udotv * udotv);
@@ -68,13 +68,13 @@ static real cotan(WVertex *vo, WVertex *v1, WVertex *v2)
   return (udotv / denom);
 }
 
-static real angle_from_cotan(WVertex *vo, WVertex *v1, WVertex *v2)
+static real angle_from_cotan(WVertex &vo, WVertex &v1, WVertex &v2)
 {
   /* cf. Appendix B and the caption of Table 1 from [Meyer et al 2002] */
   real udotv, denom;
 
-  Vec3r u(v1->GetVertex() - vo->GetVertex());
-  Vec3r v(v2->GetVertex() - vo->GetVertex());
+  Vec3r u(v1.GetVertex() - vo.GetVertex());
+  Vec3r v(v2.GetVertex() - vo.GetVertex());
 
   udotv = u * v;
   denom = sqrt(u.squareNorm() * v.squareNorm() - udotv * udotv);
@@ -107,21 +107,21 @@ bool gts_vertex_mean_curvature_normal(WVertex *v, Vec3r &Kh)
   Kh = Vec3r(0.0, 0.0, 0.0);
 
   for (itE = v->incoming_edges_begin(); itE != v->incoming_edges_end(); itE++) {
-    WOEdge *e = (*itE)->getPrevOnFace();
+    WOEdge &e = *(*itE)->getPrevOnFace();
 #if 0
-    if ((e->GetaVertex() == v) || (e->GetbVertex() == v)) {
+    if ((e.GetaVertex() == v) || (e.GetbVertex() == v)) {
       cerr << "BUG ";
     }
 #endif
-    WVertex *v1 = e->GetaVertex();
-    WVertex *v2 = e->GetbVertex();
+    WVertex &v1 = *e.GetaVertex();
+    WVertex &v2 = *e.GetbVertex();
     real temp;
 
-    temp = cotan(v1, v, v2);
-    Kh = Vec3r(Kh + temp * (v2->GetVertex() - v->GetVertex()));
+    temp = cotan(v1, *v, v2);
+    Kh = Vec3r(Kh + temp * (v2.GetVertex() - v->GetVertex()));
 
-    temp = cotan(v2, v, v1);
-    Kh = Vec3r(Kh + temp * (v1->GetVertex() - v->GetVertex()));
+    temp = cotan(v2, *v, v1);
+    Kh = Vec3r(Kh + temp * (v1.GetVertex() - v->GetVertex()));
   }
   if (area > 0.0) {
     Kh[0] /= 2 * area;
@@ -159,10 +159,10 @@ bool gts_vertex_gaussian_curvature(WVertex *v, real *Kg)
   }
 
   for (itE = v->incoming_edges_begin(); itE != v->incoming_edges_end(); itE++) {
-    WOEdge *e = (*itE)->getPrevOnFace();
-    WVertex *v1 = e->GetaVertex();
-    WVertex *v2 = e->GetbVertex();
-    angle_sum += angle_from_cotan(v, v1, v2);
+    WOEdge &e = *(*itE)->getPrevOnFace();
+    WVertex &v1 = *e.GetaVertex();
+    WVertex &v2 = *e.GetbVertex();
+    angle_sum += angle_from_cotan(*v, v1, v2);
   }
 
   *Kg = (2.0 * M_PI - angle_sum) / area;
@@ -187,13 +187,13 @@ void gts_vertex_principal_curvatures(real Kh, real Kg, real *K1, real *K2)
 }
 
 /* from Maple */
-static void linsolve(real m11, real m12, real b1, real m21, real m22, real b2, real *x1, real *x2)
+static void linsolve(real m11, real m12, real b1, real m21, real m22, real b2, real &x1, real &x2)
 {
   real temp;
 
   temp = 1.0 / (m21 * m12 - m11 * m22);
-  *x1 = (m12 * b2 - m22 * b1) * temp;
-  *x2 = (m11 * b2 - m21 * b1) * temp;
+  x1 = (m12 * b2 - m22 * b1) * temp;
+  x2 = (m11 * b2 - m21 * b1) * temp;
 }
 
 /* from Maple - largest eigenvector of [a b; b c] */
@@ -329,12 +329,13 @@ void gts_vertex_principal_directions(WVertex *v, Vec3r Kh, real Kg, Vec3r &e1, V
     weight = 0.0;
     if (!triangle_obtuse(v, f1)) {
       weight += ve2 *
-                cotan(
-                    f1->GetNextOEdge(e->twin())->GetbVertex(), e->GetaVertex(), e->GetbVertex()) /
+                cotan(*f1->GetNextOEdge(e->twin())->GetbVertex(),
+                      *e->GetaVertex(),
+                      *e->GetbVertex()) /
                 8.0;
     }
     else {
-      if (angle_obtuse(v, f1)) {
+      if (angle_obtuse(*v, *f1)) {
         weight += ve2 * f1->getArea() / 4.0;
       }
       else {
@@ -343,11 +344,12 @@ void gts_vertex_principal_directions(WVertex *v, Vec3r Kh, real Kg, Vec3r &e1, V
     }
 
     if (!triangle_obtuse(v, f2)) {
-      weight += ve2 * cotan(f2->GetNextOEdge(e)->GetbVertex(), e->GetaVertex(), e->GetbVertex()) /
+      weight += ve2 *
+                cotan(*f2->GetNextOEdge(e)->GetbVertex(), *e->GetaVertex(), *e->GetbVertex()) /
                 8.0;
     }
     else {
-      if (angle_obtuse(v, f2)) {
+      if (angle_obtuse(*v, *f2)) {
         weight += ve2 * f1->getArea() / 4.0;
       }
       else {
@@ -395,7 +397,7 @@ void gts_vertex_principal_directions(WVertex *v, Vec3r Kh, real Kg, Vec3r &e1, V
   if (((aterm_da * bterm_db - aterm_db * bterm_da) != 0.0) &&
       ((const_da != 0.0) || (const_db != 0.0)))
   {
-    linsolve(aterm_da, bterm_da, -const_da, aterm_db, bterm_db, -const_db, &a, &b);
+    linsolve(aterm_da, bterm_da, -const_da, aterm_db, bterm_db, -const_db, a, b);
 
     c = normKh - a;
 
@@ -532,17 +534,17 @@ void compute_curvature_tensor(WVertex *start, real radius, NormalCycle &nc)
   S.push(start);
   vertices.insert(start);
   while (!S.empty()) {
-    WVertex *v = S.top();
+    WVertex &v = *S.top();
     S.pop();
-    if (v->isBoundary()) {
+    if (v.isBoundary()) {
       continue;
     }
-    const Vec3r &P = v->GetVertex();
-    WVertex::incoming_edge_iterator woeit = v->incoming_edges_begin();
-    WVertex::incoming_edge_iterator woeitend = v->incoming_edges_end();
+    const Vec3r &P = v.GetVertex();
+    WVertex::incoming_edge_iterator woeit = v.incoming_edges_begin();
+    WVertex::incoming_edge_iterator woeitend = v.incoming_edges_end();
     for (; woeit != woeitend; ++woeit) {
       WOEdge *h = *woeit;
-      if ((v == start) || h->GetVec() * (O - P) > 0.0) {
+      if ((&v == start) || h->GetVec() * (O - P) > 0.0) {
         Vec3r V(-1 * h->GetVec());
         bool isect = sphere_clip_vector(O, radius, P, V);
         assert(h->GetOwner()->GetNumberOfOEdges() ==
@@ -561,20 +563,20 @@ void compute_curvature_tensor(WVertex *start, real radius, NormalCycle &nc)
   }
 }
 
-void compute_curvature_tensor_one_ring(WVertex *start, NormalCycle &nc)
+void compute_curvature_tensor_one_ring(WVertex &start, NormalCycle &nc)
 {
   // in case we have a non-manifold vertex, skip it...
-  if (start->isBoundary()) {
+  if (start.isBoundary()) {
     return;
   }
 
-  WVertex::incoming_edge_iterator woeit = start->incoming_edges_begin();
-  WVertex::incoming_edge_iterator woeitend = start->incoming_edges_end();
+  WVertex::incoming_edge_iterator woeit = start.incoming_edges_begin();
+  WVertex::incoming_edge_iterator woeitend = start.incoming_edges_end();
   for (; woeit != woeitend; ++woeit) {
-    WOEdge *h = (*woeit)->twin();
-    nc.accumulate_dihedral_angle(h->GetVec(), h->GetAngle());
-    WOEdge *hprev = h->getPrevOnFace();
-    nc.accumulate_dihedral_angle(hprev->GetVec(), hprev->GetAngle());
+    WOEdge &h = *(*woeit)->twin();
+    nc.accumulate_dihedral_angle(h.GetVec(), h.GetAngle());
+    WOEdge &hprev = *h.getPrevOnFace();
+    nc.accumulate_dihedral_angle(hprev.GetVec(), hprev.GetAngle());
   }
 }
 

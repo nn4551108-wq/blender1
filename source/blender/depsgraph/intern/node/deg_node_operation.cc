@@ -268,13 +268,13 @@ void OperationNode::tag_update(Depsgraph *graph, eUpdateSource source)
 void OperationNode::set_as_entry()
 {
   BLI_assert(owner != nullptr);
-  owner->set_entry_operation(this);
+  owner->set_entry_operation(*this);
 }
 
 void OperationNode::set_as_exit()
 {
   BLI_assert(owner != nullptr);
-  owner->set_exit_operation(this);
+  owner->set_exit_operation(*this);
 }
 
 DEG_DEPSNODE_DEFINE(OperationNode, NodeType::OPERATION, "Operation");
@@ -282,7 +282,7 @@ static DepsNodeFactoryImpl<OperationNode> DNTI_OPERATION;
 
 void deg_register_operation_depsnodes()
 {
-  register_node_typeinfo(&DNTI_OPERATION);
+  register_node_typeinfo(DNTI_OPERATION);
 }
 
 }  // namespace blender::deg

@@ -26,7 +26,7 @@ namespace nodes::node_geo_closure_cc {
 static void node_layout_ex(ui::Layout &layout, bContext *C, PointerRNA *current_node_ptr)
 {
   bNodeTree &ntree = *reinterpret_cast<bNodeTree *>(current_node_ptr->owner_id);
-  bNode *current_node = static_cast<bNode *>(current_node_ptr->data);
+  const bNode *current_node = static_cast<bNode *>(current_node_ptr->data);
 
   const bke::bNodeTreeZones *zones = ntree.zones();
   if (!zones) {
@@ -51,7 +51,7 @@ static void node_layout_ex(ui::Layout &layout, bContext *C, PointerRNA *current_
   if (current_node->type_legacy == NODE_CLOSURE_INPUT) {
     if (ui::Layout *panel = layout.panel(C, "input_items", false, IFACE_("Input Items"))) {
       socket_items::ui::draw_items_list_with_operators<ClosureInputItemsAccessor>(
-          C, panel, ntree, output_node);
+          C, *panel, ntree, output_node);
       socket_items::ui::draw_active_item_props<ClosureInputItemsAccessor>(
           ntree, output_node, [&](PointerRNA *item_ptr) {
             panel->use_property_split_set(true);
@@ -64,7 +64,7 @@ static void node_layout_ex(ui::Layout &layout, bContext *C, PointerRNA *current_
   else {
     if (ui::Layout *panel = layout.panel(C, "output_items", false, IFACE_("Output Items"))) {
       socket_items::ui::draw_items_list_with_operators<ClosureOutputItemsAccessor>(
-          C, panel, ntree, output_node);
+          C, *panel, ntree, output_node);
       socket_items::ui::draw_active_item_props<ClosureOutputItemsAccessor>(
           ntree, output_node, [&](PointerRNA *item_ptr) {
             panel->use_property_split_set(true);
@@ -108,15 +108,15 @@ static void node_declare(NodeDeclarationBuilder &b)
       .custom_draw(socket_items::ui::draw_extend_socket_fn<ClosureInputItemsAccessor>());
 }
 
-static void node_label(const bNodeTree * /*ntree*/, const bNode * /*node*/, MutableCStr label)
+static void node_label(const bNodeTree & /*ntree*/, const bNode & /*node*/, MutableCStr label)
 {
   STRNCPY_UTF8(label, CTX_IFACE_(BLT_I18NCONTEXT_ID_NODETREE, "Closure"));
 }
 
 static void node_init(bNodeTree * /*tree*/, bNode *node)
 {
-  NodeClosureInput *data = MEM_new<NodeClosureInput>(__func__);
-  node->storage = data;
+  NodeClosureInput &data = *MEM_new<NodeClosureInput>(__func__);
+  node->storage = &data;
 }
 
 static bool node_insert_link(bke::NodeInsertLinkParams &params)
@@ -132,7 +132,7 @@ static bool node_insert_link(bke::NodeInsertLinkParams &params)
 static void node_register()
 {
   static bke::bNodeType ntype;
-  common_node_type_base(&ntype, "NodeClosureInput"_ustr, NODE_CLOSURE_INPUT);
+  common_node_type_base(ntype, "NodeClosureInput"_ustr, NODE_CLOSURE_INPUT);
   ntype.ui_name = "Closure Input";
   ntype.ui_description = "Input data for the closure zone";
   ntype.nclass = NODE_CLASS_INTERFACE;
@@ -182,25 +182,25 @@ static void node_declare(NodeDeclarationBuilder &b)
 
 static void node_init(bNodeTree * /*tree*/, bNode *node)
 {
-  NodeClosureOutput *data = MEM_new<NodeClosureOutput>(__func__);
-  node->storage = data;
+  NodeClosureOutput &data = *MEM_new<NodeClosureOutput>(__func__);
+  node->storage = &data;
 }
 
 static void node_copy_storage(bNodeTree * /*dst_tree*/, bNode *dst_node, const bNode *src_node)
 {
   const NodeClosureOutput &src_storage = node_storage(*src_node);
-  auto *dst_storage = MEM_new<NodeClosureOutput>(__func__, dna::shallow_copy(src_storage));
-  dst_node->storage = dst_storage;
+  auto &dst_storage = *MEM_new<NodeClosureOutput>(__func__, dna::shallow_copy(src_storage));
+  dst_node->storage = &dst_storage;
 
   socket_items::copy_array<ClosureInputItemsAccessor>(*src_node, *dst_node);
   socket_items::copy_array<ClosureOutputItemsAccessor>(*src_node, *dst_node);
 }
 
-static void node_free_storage(bNode *node)
+static void node_free_storage(bNode &node)
 {
-  socket_items::destruct_array<ClosureInputItemsAccessor>(*node);
-  socket_items::destruct_array<ClosureOutputItemsAccessor>(*node);
-  MEM_delete(static_cast<NodeClosureOutput *>(node->storage));
+  socket_items::destruct_array<ClosureInputItemsAccessor>(node);
+  socket_items::destruct_array<ClosureOutputItemsAccessor>(node);
+  MEM_delete(static_cast<NodeClosureOutput *>(node.storage));
 }
 
 static bool node_insert_link(bke::NodeInsertLinkParams &params)
@@ -209,7 +209,7 @@ static bool node_insert_link(bke::NodeInsertLinkParams &params)
   {
     const NodeClosureOutput &storage = node_storage(params.node);
     if (storage.input_items.items_num == 0 && storage.output_items.items_num == 0) {
-      SpaceNode *snode = CTX_wm_space_node(params.C);
+      SpaceNode *snode = CTX_wm_space_node(*params.C);
       if (snode && snode->edittree == &params.ntree) {
         bNode *input_node = bke::zone_type_by_node_type(NODE_CLOSURE_OUTPUT)
                                 ->get_corresponding_input(params.ntree, params.node);
@@ -249,18 +249,18 @@ static void node_gather_link_searches(GatherLinkSearchOpParams &params)
 
     params.connect_available_socket(output_node, "Closure"_ustr);
 
-    SpaceNode &snode = *CTX_wm_space_node(&params.C);
+    SpaceNode &snode = *CTX_wm_space_node(params.C);
     sync_sockets_closure(snode, input_node, output_node, nullptr);
   });
 }
 
 static void node_blend_write(const bNodeTree & /*tree*/, const bNode &node, BlendWriter &writer)
 {
-  socket_items::blend_write<ClosureInputItemsAccessor>(&writer, node);
-  socket_items::blend_write<ClosureOutputItemsAccessor>(&writer, node);
+  socket_items::blend_write<ClosureInputItemsAccessor>(writer, node);
+  socket_items::blend_write<ClosureOutputItemsAccessor>(writer, node);
 }
 
-static void node_blend_read(bNodeTree & /*tree*/, bNode &node, BlendDataReader &reader)
+static void node_blend_read(const bNodeTree & /*tree*/, bNode &node, BlendDataReader &reader)
 {
   socket_items::blend_read_data<ClosureInputItemsAccessor>(&reader, node);
   socket_items::blend_read_data<ClosureOutputItemsAccessor>(&reader, node);
@@ -269,7 +269,7 @@ static void node_blend_read(bNodeTree & /*tree*/, bNode &node, BlendDataReader &
 static void node_register()
 {
   static bke::bNodeType ntype;
-  common_node_type_base(&ntype, "NodeClosureOutput"_ustr, NODE_CLOSURE_OUTPUT);
+  common_node_type_base(ntype, "NodeClosureOutput"_ustr, NODE_CLOSURE_OUTPUT);
   ntype.ui_name = "Closure Output";
   ntype.ui_description = "Output data from the closure zone";
   ntype.nclass = NODE_CLASS_INTERFACE;

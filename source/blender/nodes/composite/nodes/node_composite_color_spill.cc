@@ -102,13 +102,13 @@ static void node_init(bNodeTree * /*ntree*/, bNode *node)
 
 using namespace blender::compositor;
 
-static int node_gpu_material(GPUMaterial *material,
-                             bNode *node,
+static int node_gpu_material(GPUMaterial &material,
+                             bNode &node,
                              bNodeExecData * /*execdata*/,
                              GPUNodeStack *inputs,
                              GPUNodeStack *outputs)
 {
-  return GPU_stack_link(material, node, "node_composite_color_spill", inputs, outputs);
+  return GPU_stack_link(material, &node, "node_composite_color_spill", inputs, outputs);
 }
 
 /* Compute the indices of the channels used to compute the limit value. We always assume the limit
@@ -192,7 +192,7 @@ static void node_register()
 {
   static bke::bNodeType ntype;
 
-  cmp_node_type_base(&ntype, "CompositorNodeColorSpill"_ustr, CMP_NODE_COLOR_SPILL);
+  cmp_node_type_base(ntype, "CompositorNodeColorSpill"_ustr, CMP_NODE_COLOR_SPILL);
   ntype.ui_name = "Color Spill";
   ntype.ui_description =
       "Remove colors from a blue or green screen, by reducing one RGB channel compared to the "

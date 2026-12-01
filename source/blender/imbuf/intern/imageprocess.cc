@@ -19,7 +19,7 @@ namespace blender {
 /** \name Alpha-under
  * \{ */
 
-void IMB_alpha_under_color_float(float *rect_float, int x, int y, float backcol[3])
+void IMB_alpha_under_color_float(float *rect_float, int x, int y, const float backcol[3])
 {
   threading::parallel_for(IndexRange(int64_t(x) * y), 32 * 1024, [&](const IndexRange i_range) {
     float *pix = rect_float + i_range.first() * 4;

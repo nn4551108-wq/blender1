@@ -225,7 +225,7 @@ class CurvePoint : public Interface0D {
   virtual ~CurvePoint() = default;
 
   /** Operator == */
-  bool operator==(const CurvePoint &b)
+  bool operator==(const CurvePoint &b) const
   {
     return ((__A == b.__A) && (__B == b.__B) && (_t2d == b._t2d));
   }
@@ -420,14 +420,14 @@ class Curve : public Interface1D {
 #endif
 
   /** Adds a single vertex (CurvePoint) at the end of the Curve */
-  inline void push_vertex_back(Vertex *iVertex)
+  inline void push_vertex_back(const Vertex &iVertex)
   {
     if (!_Vertices.empty()) {
-      Vec3r vec_tmp(iVertex->point2d() - _Vertices.back()->point2d());
+      Vec3r vec_tmp(iVertex.point2d() - _Vertices.back()->point2d());
       _Length += vec_tmp.norm();
       ++_nSegments;
     }
-    Vertex *new_vertex = new Vertex(*iVertex);
+    Vertex *new_vertex = new Vertex(iVertex);
     _Vertices.push_back(new_vertex);
   }
 
@@ -444,14 +444,14 @@ class Curve : public Interface1D {
   }
 
   /** Adds a single vertex (CurvePoint) at the front of the Curve */
-  inline void push_vertex_front(Vertex *iVertex)
+  inline void push_vertex_front(const Vertex &iVertex)
   {
     if (!_Vertices.empty()) {
-      Vec3r vec_tmp(iVertex->point2d() - _Vertices.front()->point2d());
+      Vec3r vec_tmp(iVertex.point2d() - _Vertices.front()->point2d());
       _Length += vec_tmp.norm();
       ++_nSegments;
     }
-    Vertex *new_vertex = new Vertex(*iVertex);
+    Vertex *new_vertex = new Vertex(iVertex);
     _Vertices.push_front(new_vertex);
   }
 

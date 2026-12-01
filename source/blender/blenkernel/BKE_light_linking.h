@@ -30,7 +30,7 @@ enum LightLinkingType {
 /**
  * Add an empty LightLinking data to an Object.
  */
-void BKE_light_linking_ensure(struct Object *object);
+void BKE_light_linking_ensure(struct Object &object);
 
 /**
  * Copy the LightLinking data from `object_src` to `object_dst`.
@@ -38,8 +38,8 @@ void BKE_light_linking_ensure(struct Object *object);
  * \param copy_flags: Flags controlling the copy process, see e.g. #LIB_ID_CREATE_NO_USER_REFCOUNT
  * and related flags in the same enum.
  */
-void BKE_light_linking_copy(struct Object *object_dst,
-                            const struct Object *object_src,
+void BKE_light_linking_copy(struct Object &object_dst,
+                            const struct Object &object_src,
                             const int copy_flags);
 
 /**
@@ -63,17 +63,17 @@ void BKE_light_linking_copy_blocker_collection(Main *bmain,
  * \param delete_flags: Flags controlling the copy process, see e.g.
  * #LIB_ID_CREATE_NO_USER_REFCOUNT and related flags in the same enum.
  */
-void BKE_light_linking_delete(struct Object *object, const int delete_flags);
+void BKE_light_linking_delete(struct Object &object, const int delete_flags);
 
 /**
  * Free object's light_linking if it is not needed to hold any of collections.
  */
-void BKE_light_linking_free_if_empty(struct Object *object);
+void BKE_light_linking_free_if_empty(struct Object &object);
 
 /**
  * Get a collection of the given light linking type of the given object.
  */
-struct Collection *BKE_light_linking_collection_get(const struct Object *object,
+struct Collection *BKE_light_linking_collection_get(const struct Object &object,
                                                     LightLinkingType link_type);
 
 /**
@@ -85,8 +85,8 @@ struct Collection *BKE_light_linking_collection_get(const struct Object *object,
  *
  * \return the newly created collection.
  */
-struct Collection *BKE_light_linking_collection_new(struct Main *bmain,
-                                                    struct Object *object,
+struct Collection &BKE_light_linking_collection_new(struct Main &bmain,
+                                                    struct Object &object,
                                                     LightLinkingType link_type);
 
 /**
@@ -98,11 +98,11 @@ struct Collection *BKE_light_linking_collection_new(struct Main *bmain,
  * The assign_only variant takes care of (re)assigning the collection and maintaining the user
  * counter, but not the dependency graph tagging for update.
  */
-void BKE_light_linking_collection_assign_only(struct Object *object,
+void BKE_light_linking_collection_assign_only(struct Object &object,
                                               struct Collection *new_collection,
                                               LightLinkingType link_type);
 void BKE_light_linking_collection_assign(struct Main *bmain,
-                                         struct Object *object,
+                                         struct Object &object,
                                          struct Collection *new_collection,
                                          LightLinkingType link_type);
 
@@ -113,18 +113,18 @@ void BKE_light_linking_collection_assign(struct Main *bmain,
  */
 void BKE_light_linking_add_receiver_to_collection(struct Main *bmain,
                                                   struct Collection *collection,
-                                                  struct ID *receiver,
+                                                  struct ID &receiver,
                                                   const eCollectionLightLinkingState link_state);
 void BKE_light_linking_add_receiver_to_collection_before(
     struct Main *bmain,
-    struct Collection *collection,
-    struct ID *receiver,
+    struct Collection &collection,
+    struct ID &receiver,
     const struct ID *before,
     const eCollectionLightLinkingState link_state);
 void BKE_light_linking_add_receiver_to_collection_after(
     struct Main *bmain,
-    struct Collection *collection,
-    struct ID *receiver,
+    struct Collection &collection,
+    struct ID &receiver,
     const struct ID *after,
     const eCollectionLightLinkingState link_state);
 
@@ -145,7 +145,7 @@ void BKE_light_linking_add_receiver_to_collection_after(
  */
 bool BKE_light_linking_unlink_id_from_collection(struct Main *bmain,
                                                  struct Collection *collection,
-                                                 struct ID *id,
+                                                 struct ID &id,
                                                  struct ReportList *reports);
 
 /**
@@ -157,7 +157,7 @@ bool BKE_light_linking_unlink_id_from_collection(struct Main *bmain,
  */
 void BKE_light_linking_link_receiver_to_emitter(struct Main *bmain,
                                                 struct Object *emitter,
-                                                struct Object *receiver,
+                                                struct Object &receiver,
                                                 LightLinkingType link_type,
                                                 eCollectionLightLinkingState link_state);
 
@@ -167,7 +167,7 @@ void BKE_light_linking_link_receiver_to_emitter(struct Main *bmain,
 void BKE_light_linking_select_receivers_of_emitter(const Main &bmain,
                                                    struct Scene *scene,
                                                    struct ViewLayer *view_layer,
-                                                   struct Object *emitter,
+                                                   const struct Object &emitter,
                                                    LightLinkingType link_type);
 
 }  // namespace blender

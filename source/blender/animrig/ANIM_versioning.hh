@@ -97,7 +97,7 @@ void fcurves_id_cb(ID *id, const FunctionRef<void(ID *, FCurve *)> func);
  * This should only be used on legacy actions (i.e. not layered) in versioning code from
  * before 4.4.0. Anything after that should use `BKE_fcurves_main_cb`.
  */
-void fcurves_main_cb(Main *bmain, const FunctionRef<void(ID *, FCurve *)> func);
+void fcurves_main_cb(Main &bmain, const FunctionRef<void(ID *, FCurve *)> func);
 
 /**
  * Return all FCurves of the given legacy action. This will return an empty Vector for layered

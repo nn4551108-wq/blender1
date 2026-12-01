@@ -104,7 +104,7 @@ class GHOST_Rect {
    * \param x: The x-coordinate of the point.
    * \param y: The y-coordinate of the point.
    */
-  virtual inline void clampPoint(int32_t &x, int32_t &y);
+  virtual inline void clampPoint(int32_t &x, int32_t &y) const;
 
   /**
    * Returns whether the point is inside this rectangle.
@@ -120,7 +120,7 @@ class GHOST_Rect {
    * \param r: rectangle to test.
    * \return visibility (not, partially or fully visible).
    */
-  virtual GHOST_TVisibility getVisibility(GHOST_Rect &r) const;
+  virtual GHOST_TVisibility getVisibility(const GHOST_Rect &r) const;
 
   /**
    * Sets rectangle members.
@@ -250,7 +250,7 @@ inline void GHOST_Rect::wrapPoint(int32_t &x, int32_t &y, int32_t ofs, GHOST_TAx
   }
 }
 
-inline void GHOST_Rect::clampPoint(int32_t &x, int32_t &y)
+inline void GHOST_Rect::clampPoint(int32_t &x, int32_t &y) const
 {
   if (x < l_) {
     x = l_;

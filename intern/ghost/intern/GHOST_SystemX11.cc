@@ -368,7 +368,7 @@ GHOST_IWindow *GHOST_SystemX11::createWindow(const char *title,
   }
 
   const GHOST_ContextParams context_params = GHOST_CONTEXT_PARAMS_FROM_GPU_SETTINGS(gpu_settings);
-  window = new GHOST_WindowX11(this,
+  window = new GHOST_WindowX11(*this,
                                display_,
                                title,
                                left,
@@ -513,9 +513,9 @@ GHOST_WindowX11 *GHOST_SystemX11::findGhostWindow(Window xwind) const
   vector<GHOST_IWindow *>::const_iterator win_end = win_vec.end();
 
   for (; win_it != win_end; ++win_it) {
-    GHOST_WindowX11 *window = static_cast<GHOST_WindowX11 *>(*win_it);
-    if (window->getXWindow() == xwind) {
-      return window;
+    GHOST_WindowX11 &window = *static_cast<GHOST_WindowX11 *>(*win_it);
+    if (window.getXWindow() == xwind) {
+      return &window;
     }
   }
   return nullptr;
@@ -597,10 +597,10 @@ bool GHOST_SystemX11::processEvents(bool waitForEvent)
   bool anyProcessed = false;
 
   do {
-    GHOST_TimerManager *timerMgr = getTimerManager();
+    GHOST_TimerManager &timerMgr = *getTimerManager();
 
     if (waitForEvent && dirty_windows_.empty() && !XPending(display_)) {
-      uint64_t next = timerMgr->nextFireTime();
+      uint64_t next = timerMgr.nextFireTime();
 
       if (next == GHOST_kFireTimeNever) {
         SleepTillEvent(display_, -1);
@@ -614,7 +614,7 @@ bool GHOST_SystemX11::processEvents(bool waitForEvent)
       }
     }
 
-    if (timerMgr->fireTimers(getMilliSeconds())) {
+    if (timerMgr.fireTimers(getMilliSeconds())) {
       anyProcessed = true;
     }
 
@@ -672,7 +672,7 @@ bool GHOST_SystemX11::processEvents(bool waitForEvent)
         }
       }
 
-      processEvent(&xevent);
+      processEvent(xevent);
       anyProcessed = true;
 
 #ifdef USE_UNITY_WORKAROUND
@@ -770,12 +770,12 @@ static bool checkTabletProximity(Display *display, XDevice *device)
     for (int loop = 0; loop < state->num_classes; loop++) {
       switch (cls->c_class) {
         case ValuatorClass:
-          XValuatorState *val_state = (XValuatorState *)cls;
+          const XValuatorState &val_state = *(XValuatorState *)cls;
           // printf("ValuatorClass Mode=%s Proximity=%s\n",
           //        val_state->mode & 1 ? "Absolute" : "Relative",
           //        val_state->mode & 2 ? "Out" : "In");
 
-          if ((val_state->mode & 2) == 0) {
+          if ((val_state.mode & 2) == 0) {
             XFreeDeviceState(state);
             return true;
           }
@@ -789,15 +789,15 @@ static bool checkTabletProximity(Display *display, XDevice *device)
 }
 #endif /* WITH_X11_XINPUT */
 
-void GHOST_SystemX11::processEvent(XEvent *xe)
+void GHOST_SystemX11::processEvent(XEvent &xe)
 {
-  GHOST_WindowX11 *window = findGhostWindow(xe->xany.window);
+  GHOST_WindowX11 *window = findGhostWindow(xe.xany.window);
   std::unique_ptr<GHOST_Event> g_event = nullptr;
 
   /* Detect auto-repeat. */
   bool is_repeat = false;
-  if (ELEM(xe->type, KeyPress, KeyRelease)) {
-    XKeyEvent *xke = &(xe->xkey);
+  if (ELEM(xe.type, KeyPress, KeyRelease)) {
+    XKeyEvent *xke = &(xe.xkey);
 
     /* Set to true if this key will repeat. */
     bool is_repeat_keycode = false;
@@ -834,7 +834,7 @@ void GHOST_SystemX11::processEvent(XEvent *xe)
     }
 
     if (is_repeat_keycode) {
-      if (xe->type == KeyPress) {
+      if (xe.type == KeyPress) {
         if (keycode_last_repeat_key_ == xke->keycode) {
           is_repeat = true;
         }
@@ -847,7 +847,7 @@ void GHOST_SystemX11::processEvent(XEvent *xe)
       }
     }
   }
-  else if (xe->type == EnterNotify) {
+  else if (xe.type == EnterNotify) {
     /* We can't tell how the key state changed, clear it to avoid stuck keys. */
     keycode_last_repeat_key_ = uint(-1);
   }
@@ -861,9 +861,9 @@ void GHOST_SystemX11::processEvent(XEvent *xe)
     DevicePresence(display_, xi_presence, class_presence);
     (void)class_presence;
 
-    if (xe->type == xi_presence) {
-      const XDevicePresenceNotifyEvent *notify_event = (const XDevicePresenceNotifyEvent *)xe;
-      if (ELEM(notify_event->devchange, DeviceEnabled, DeviceDisabled, DeviceAdded, DeviceRemoved))
+    if (xe.type == xi_presence) {
+      const XDevicePresenceNotifyEvent &notify_event = (const XDevicePresenceNotifyEvent &)xe;
+      if (ELEM(notify_event.devchange, DeviceEnabled, DeviceDisabled, DeviceAdded, DeviceRemoved))
       {
         refreshXInputDevices();
 
@@ -874,8 +874,8 @@ void GHOST_SystemX11::processEvent(XEvent *xe)
           vector<GHOST_IWindow *>::const_iterator win_end = win_vec.end();
 
           for (; win_it != win_end; ++win_it) {
-            GHOST_WindowX11 *window_xinput = static_cast<GHOST_WindowX11 *>(*win_it);
-            window_xinput->refreshXInputDevices();
+            GHOST_WindowX11 &window_xinput = *static_cast<GHOST_WindowX11 *>(*win_it);
+            window_xinput.refreshXInputDevices();
           }
         }
       }
@@ -897,7 +897,7 @@ void GHOST_SystemX11::processEvent(XEvent *xe)
     bool any_proximity = false;
 
     for (const GHOST_TabletX11 &xtablet : xtablets_) {
-      if (checkTabletProximity(xe->xany.display, xtablet.Device)) {
+      if (checkTabletProximity(xe.xany.display, xtablet.Device)) {
         any_proximity = true;
       }
     }
@@ -908,9 +908,9 @@ void GHOST_SystemX11::processEvent(XEvent *xe)
     }
   }
 #endif /* WITH_X11_XINPUT */
-  switch (xe->type) {
+  switch (xe.type) {
     case Expose: {
-      const XExposeEvent &xee = xe->xexpose;
+      const XExposeEvent &xee = xe.xexpose;
 
       if (xee.count == 0) {
         /* Only generate a single expose event per read of the event queue. */
@@ -924,7 +924,7 @@ void GHOST_SystemX11::processEvent(XEvent *xe)
     }
 
     case MotionNotify: {
-      const XMotionEvent &xme = xe->xmotion;
+      const XMotionEvent &xme = xe.xmotion;
       const uint64_t event_ms = ms_from_input_time(xme.time);
 
       bool is_tablet = window->GetTabletData().Active != GHOST_kTabletModeNone;
@@ -1019,7 +1019,7 @@ void GHOST_SystemX11::processEvent(XEvent *xe)
 
     case KeyPress:
     case KeyRelease: {
-      XKeyEvent *xke = &(xe->xkey);
+      XKeyEvent *xke = &(xe.xkey);
 #ifdef WITH_X11_XINPUT
       /* Can be zero for XIM generated events. */
       const Time time = xke->time ? xke->time : last_key_time_;
@@ -1264,7 +1264,7 @@ void GHOST_SystemX11::processEvent(XEvent *xe)
 
     case ButtonPress:
     case ButtonRelease: {
-      const XButtonEvent &xbe = xe->xbutton;
+      const XButtonEvent &xbe = xe.xbutton;
       const uint64_t event_ms = ms_from_input_time(xbe.time);
       GHOST_TButton gbmask = GHOST_kButtonMaskLeft;
       GHOST_TEventType type = (xbe.type == ButtonPress) ? GHOST_kEventButtonDown :
@@ -1332,7 +1332,7 @@ void GHOST_SystemX11::processEvent(XEvent *xe)
 
     case FocusIn:
     case FocusOut: {
-      const XFocusChangeEvent &xfe = xe->xfocus;
+      const XFocusChangeEvent &xfe = xe.xfocus;
 
       /* TODO: make sure this is the correct place for activate/deactivate */
 #if 0
@@ -1347,7 +1347,7 @@ void GHOST_SystemX11::processEvent(XEvent *xe)
 #if defined(WITH_X11_XINPUT) && defined(X_HAVE_UTF8_STRING)
       XIC xic = window->getX11_XIC();
       if (xic) {
-        if (xe->type == FocusIn) {
+        if (xe.type == FocusIn) {
           XSetICFocus(xic);
         }
         else {
@@ -1360,7 +1360,7 @@ void GHOST_SystemX11::processEvent(XEvent *xe)
       break;
     }
     case ClientMessage: {
-      XClientMessageEvent &xcme = xe->xclient;
+      const XClientMessageEvent &xcme = xe.xclient;
 
       if (((Atom)xcme.data.l[0]) == atom_.WM_DELETE_WINDOW) {
         g_event = std::make_unique<GHOST_Event>(
@@ -1395,7 +1395,7 @@ void GHOST_SystemX11::processEvent(XEvent *xe)
 #ifdef WITH_XDND
         /* try to handle drag event
          * (if there's no such events, #GHOST_HandleClientMessage will return zero) */
-        if (window->getDropTarget()->GHOST_HandleClientMessage(xe) == false) {
+        if (window->getDropTarget()->GHOST_HandleClientMessage(&xe) == false) {
           /* Unknown client message, ignore */
         }
 #else
@@ -1422,7 +1422,7 @@ void GHOST_SystemX11::processEvent(XEvent *xe)
        * (really crossing between windows) since some window-managers
        * also send grab/un-grab crossings for mouse-wheel events.
        */
-      const XCrossingEvent &xce = xe->xcrossing;
+      const XCrossingEvent &xce = xe.xcrossing;
       const uint64_t event_ms = ms_from_input_time(xce.time);
       if (xce.mode == NotifyNormal) {
         g_event = std::make_unique<GHOST_EventCursor>(event_ms,
@@ -1473,51 +1473,50 @@ void GHOST_SystemX11::processEvent(XEvent *xe)
       break;
     case SelectionRequest: {
       XEvent nxe;
-      XSelectionRequestEvent *xse = &xe->xselectionrequest;
+      XSelectionRequestEvent &xse = xe.xselectionrequest;
 
       /* support obsolete clients */
-      if (xse->property == None) {
-        xse->property = xse->target;
+      if (xse.property == None) {
+        xse.property = xse.target;
       }
 
       nxe.xselection.type = SelectionNotify;
-      nxe.xselection.requestor = xse->requestor;
-      nxe.xselection.property = xse->property;
-      nxe.xselection.display = xse->display;
-      nxe.xselection.selection = xse->selection;
-      nxe.xselection.target = xse->target;
-      nxe.xselection.time = xse->time;
+      nxe.xselection.requestor = xse.requestor;
+      nxe.xselection.property = xse.property;
+      nxe.xselection.display = xse.display;
+      nxe.xselection.selection = xse.selection;
+      nxe.xselection.target = xse.target;
+      nxe.xselection.time = xse.time;
 
       /* Check to see if the requester is asking for String */
-      if (ELEM(xse->target, atom_.UTF8_STRING, atom_.STRING, atom_.COMPOUND_TEXT, atom_.C_STRING))
-      {
-        if (xse->selection == XInternAtom(display_, "PRIMARY", False)) {
+      if (ELEM(xse.target, atom_.UTF8_STRING, atom_.STRING, atom_.COMPOUND_TEXT, atom_.C_STRING)) {
+        if (xse.selection == XInternAtom(display_, "PRIMARY", False)) {
           XChangeProperty(display_,
-                          xse->requestor,
-                          xse->property,
-                          xse->target,
+                          xse.requestor,
+                          xse.property,
+                          xse.target,
                           8,
                           PropModeReplace,
                           (uchar *)txt_select_buffer,
                           strlen(txt_select_buffer));
         }
-        else if (xse->selection == XInternAtom(display_, "CLIPBOARD", False)) {
+        else if (xse.selection == XInternAtom(display_, "CLIPBOARD", False)) {
           XChangeProperty(display_,
-                          xse->requestor,
-                          xse->property,
-                          xse->target,
+                          xse.requestor,
+                          xse.property,
+                          xse.target,
                           8,
                           PropModeReplace,
                           (uchar *)txt_cut_buffer,
                           strlen(txt_cut_buffer));
         }
       }
-      else if (xse->target == atom_.TARGETS) {
+      else if (xse.target == atom_.TARGETS) {
         const Atom atom_list[] = {
             atom_.TARGETS, atom_.UTF8_STRING, atom_.STRING, atom_.COMPOUND_TEXT, atom_.C_STRING};
         XChangeProperty(display_,
-                        xse->requestor,
-                        xse->property,
+                        xse.requestor,
+                        xse.property,
                         XA_ATOM,
                         32,
                         PropModeReplace,
@@ -1531,16 +1530,16 @@ void GHOST_SystemX11::processEvent(XEvent *xe)
       }
 
       /* Send the event to the client 0 0 == False, #SelectionNotify */
-      XSendEvent(display_, xse->requestor, 0, 0, &nxe);
+      XSendEvent(display_, xse.requestor, 0, 0, &nxe);
       XFlush(display_);
       break;
     }
 
     default: {
 #ifdef WITH_X11_XINPUT
-      for (GHOST_TabletX11 &xtablet : xtablets_) {
-        if (ELEM(xe->type, xtablet.MotionEvent, xtablet.PressEvent)) {
-          const XDeviceMotionEvent *data = (const XDeviceMotionEvent *)xe;
+      for (const GHOST_TabletX11 &xtablet : xtablets_) {
+        if (ELEM(xe.type, xtablet.MotionEvent, xtablet.PressEvent)) {
+          const XDeviceMotionEvent *data = (const XDeviceMotionEvent *)&xe;
           if (data->deviceid != xtablet.ID) {
             continue;
           }
@@ -1587,15 +1586,15 @@ void GHOST_SystemX11::processEvent(XEvent *xe)
 
 #  undef AXIS_VALUE_GET
         }
-        else if (xe->type == xtablet.ProxInEvent) {
-          const XProximityNotifyEvent *data = (const XProximityNotifyEvent *)xe;
-          if (data->deviceid != xtablet.ID) {
+        else if (xe.type == xtablet.ProxInEvent) {
+          const XProximityNotifyEvent &data = (const XProximityNotifyEvent &)xe;
+          if (data.deviceid != xtablet.ID) {
             continue;
           }
 
           window->GetTabletData().Active = xtablet.mode;
         }
-        else if (xe->type == xtablet.ProxOutEvent) {
+        else if (xe.type == xtablet.ProxOutEvent) {
           window->GetTabletData().Active = GHOST_kTabletModeNone;
         }
       }
@@ -2043,7 +2042,7 @@ static GHOST_TKey ghost_key_from_keycode(const XkbDescPtr xkb_descr, const KeyCo
 
 /* Retrieves the contents of a selections. */
 void GHOST_SystemX11::getClipboard_xcout(
-    const XEvent *evt, Atom sel, Atom target, uchar **txt, ulong *len, uint *context) const
+    const XEvent &evt, Atom sel, Atom target, uchar **txt, ulong &len, uint &context) const
 {
   Atom pty_type;
   int pty_format;
@@ -2053,38 +2052,38 @@ void GHOST_SystemX11::getClipboard_xcout(
 
   const vector<GHOST_IWindow *> &win_vec = window_manager_->getWindows();
   vector<GHOST_IWindow *>::const_iterator win_it = win_vec.begin();
-  GHOST_WindowX11 *window = static_cast<GHOST_WindowX11 *>(*win_it);
-  Window win = window->getXWindow();
+  const GHOST_WindowX11 &window = *static_cast<GHOST_WindowX11 *>(*win_it);
+  Window win = window.getXWindow();
 
-  switch (*context) {
+  switch (context) {
     /* There is no context, do an XConvertSelection() */
     case XCLIB_XCOUT_NONE:
       /* Initialize return length to 0. */
-      if (*len > 0) {
+      if (len > 0) {
         free(*txt);
-        *len = 0;
+        len = 0;
       }
 
       /* Send a selection request */
       XConvertSelection(display_, sel, target, atom_.XCLIP_OUT, win, CurrentTime);
-      *context = XCLIB_XCOUT_SENTCONVSEL;
+      context = XCLIB_XCOUT_SENTCONVSEL;
       return;
 
     case XCLIB_XCOUT_SENTCONVSEL:
-      if (evt->type != SelectionNotify) {
+      if (evt.type != SelectionNotify) {
         return;
       }
 
-      if (target == atom_.UTF8_STRING && evt->xselection.property == None) {
-        *context = XCLIB_XCOUT_FALLBACK_UTF8;
+      if (target == atom_.UTF8_STRING && evt.xselection.property == None) {
+        context = XCLIB_XCOUT_FALLBACK_UTF8;
         return;
       }
-      if (target == atom_.COMPOUND_TEXT && evt->xselection.property == None) {
-        *context = XCLIB_XCOUT_FALLBACK_COMP;
+      if (target == atom_.COMPOUND_TEXT && evt.xselection.property == None) {
+        context = XCLIB_XCOUT_FALLBACK_COMP;
         return;
       }
-      if (target == atom_.TEXT && evt->xselection.property == None) {
-        *context = XCLIB_XCOUT_FALLBACK_TEXT;
+      if (target == atom_.TEXT && evt.xselection.property == None) {
+        context = XCLIB_XCOUT_FALLBACK_TEXT;
         return;
       }
 
@@ -2107,7 +2106,7 @@ void GHOST_SystemX11::getClipboard_xcout(
         /* start INCR mechanism by deleting property */
         XDeleteProperty(display_, win, atom_.XCLIP_OUT);
         XFlush(display_);
-        *context = XCLIB_XCOUT_INCR;
+        context = XCLIB_XCOUT_INCR;
         return;
       }
 
@@ -2115,7 +2114,7 @@ void GHOST_SystemX11::getClipboard_xcout(
        * nothing in the selection (that `xclip` understands, anyway). */
 
       if (pty_format != 8) {
-        *context = XCLIB_XCOUT_NONE;
+        context = XCLIB_XCOUT_NONE;
         return;
       }
 
@@ -2141,13 +2140,13 @@ void GHOST_SystemX11::getClipboard_xcout(
       memcpy(ltxt, buffer, pty_items);
 
       /* set the length of the returned data */
-      *len = pty_items;
+      len = pty_items;
       *txt = ltxt;
 
       /* free the buffer */
       XFree(buffer);
 
-      *context = XCLIB_XCOUT_NONE;
+      context = XCLIB_XCOUT_NONE;
 
       /* complete contents of selection fetched, return 1 */
       return;
@@ -2159,12 +2158,12 @@ void GHOST_SystemX11::getClipboard_xcout(
        * then read it, delete it, etc. */
 
       /* make sure that the event is relevant */
-      if (evt->type != PropertyNotify) {
+      if (evt.type != PropertyNotify) {
         return;
       }
 
       /* skip unless the property has a new value */
-      if (evt->xproperty.state != PropertyNewValue) {
+      if (evt.xproperty.state != PropertyNewValue) {
         return;
       }
 
@@ -2195,7 +2194,7 @@ void GHOST_SystemX11::getClipboard_xcout(
         /* no more data, exit from loop */
         XFree(buffer);
         XDeleteProperty(display_, win, atom_.XCLIP_OUT);
-        *context = XCLIB_XCOUT_NONE;
+        context = XCLIB_XCOUT_NONE;
 
         /* this means that an INCR transfer is now
          * complete, return 1 */
@@ -2220,17 +2219,17 @@ void GHOST_SystemX11::getClipboard_xcout(
                          &buffer);
 
       /* allocate memory to accommodate data in *txt */
-      if (*len == 0) {
-        *len = pty_items;
-        ltxt = (uchar *)malloc(*len);
+      if (len == 0) {
+        len = pty_items;
+        ltxt = (uchar *)malloc(len);
       }
       else {
-        *len += pty_items;
-        ltxt = (uchar *)realloc(ltxt, *len);
+        len += pty_items;
+        ltxt = (uchar *)realloc(ltxt, len);
       }
 
       /* add data to ltxt */
-      memcpy(&ltxt[*len - pty_items], buffer, pty_items);
+      memcpy(&ltxt[len - pty_items], buffer, pty_items);
 
       *txt = ltxt;
       XFree(buffer);
@@ -2263,8 +2262,8 @@ char *GHOST_SystemX11::getClipboard(bool selection) const
 
   const vector<GHOST_IWindow *> &win_vec = window_manager_->getWindows();
   vector<GHOST_IWindow *>::const_iterator win_it = win_vec.begin();
-  GHOST_WindowX11 *window = static_cast<GHOST_WindowX11 *>(*win_it);
-  Window win = window->getXWindow();
+  const GHOST_WindowX11 &window = *static_cast<GHOST_WindowX11 *>(*win_it);
+  Window win = window.getXWindow();
 
   /* check if we are the owner. */
   owner = XGetSelectionOwner(display_, sseln);
@@ -2296,7 +2295,7 @@ char *GHOST_SystemX11::getClipboard(bool selection) const
     }
 
     /* fetch the selection, or part of it */
-    getClipboard_xcout(&evt, sseln, target, (uchar **)&sel_buf, &sel_len, &context);
+    getClipboard_xcout(evt, sseln, target, (uchar **)&sel_buf, sel_len, context);
 
     if (restore_this_event) {
       restore_events.push_back(evt);
@@ -2360,8 +2359,8 @@ void GHOST_SystemX11::putClipboard(const char *buffer, bool selection) const
 
   const vector<GHOST_IWindow *> &win_vec = window_manager_->getWindows();
   vector<GHOST_IWindow *>::const_iterator win_it = win_vec.begin();
-  GHOST_WindowX11 *window = static_cast<GHOST_WindowX11 *>(*win_it);
-  window_ = window->getXWindow();
+  const GHOST_WindowX11 &window = *static_cast<GHOST_WindowX11 *>(*win_it);
+  window_ = window.getXWindow();
 
   if (buffer) {
     if (selection == False) {
@@ -2436,11 +2435,11 @@ class DialogData {
   }
 
   void drawButton(Display *display,
-                  Window &window,
+                  const Window &window,
                   GC &borderGC,
                   GC &buttonGC,
                   uint button_num,
-                  const char *label)
+                  const char *label) const
   {
     XFillRectangle(display,
                    window,
@@ -2626,12 +2625,12 @@ GHOST_TSuccess GHOST_SystemX11::pushDragDropEvent(GHOST_TEventType eventType,
                                                   int mouseY,
                                                   void *data)
 {
-  GHOST_SystemX11 *system = ((GHOST_SystemX11 *)getSystem());
+  GHOST_SystemX11 &system = *((GHOST_SystemX11 *)getSystem());
 
   /* Caller has no timestamp. */
-  const uint64_t event_ms = system->getMilliSeconds();
+  const uint64_t event_ms = system.getMilliSeconds();
 
-  return system->pushEvent(std::make_unique<GHOST_EventDragnDrop>(
+  return system.pushEvent(std::make_unique<GHOST_EventDragnDrop>(
       event_ms, eventType, draggedObjectType, window, mouseX, mouseY, data));
 }
 #endif
@@ -2644,8 +2643,8 @@ GHOST_TSuccess GHOST_SystemX11::pushDragDropEvent(GHOST_TEventType eventType,
  */
 int GHOST_X11_ApplicationErrorHandler(Display *display, XErrorEvent *event)
 {
-  GHOST_ISystem *system = GHOST_ISystem::getSystem();
-  if (!system->isDebugEnabled()) {
+  const GHOST_ISystem &system = *GHOST_ISystem::getSystem();
+  if (!system.isDebugEnabled()) {
     return 0;
   }
 
@@ -2670,8 +2669,8 @@ int GHOST_X11_ApplicationErrorHandler(Display *display, XErrorEvent *event)
 
 int GHOST_X11_ApplicationIOErrorHandler(Display * /*display*/)
 {
-  GHOST_ISystem *system = GHOST_ISystem::getSystem();
-  if (!system->isDebugEnabled()) {
+  const GHOST_ISystem &system = *GHOST_ISystem::getSystem();
+  if (!system.isDebugEnabled()) {
     return 0;
   }
 
@@ -2800,15 +2799,15 @@ void GHOST_SystemX11::refreshXInputDevices()
           if (ici != nullptr) {
             for (int j = 0; j < device_info[i].num_classes; ++j) {
               if (ici->c_class == ValuatorClass) {
-                XValuatorInfo *xvi = (XValuatorInfo *)ici;
-                if (xvi->axes != nullptr) {
-                  xtablet.PressureLevels = xvi->axes[2].max_value;
+                const XValuatorInfo &xvi = *(XValuatorInfo *)ici;
+                if (xvi.axes != nullptr) {
+                  xtablet.PressureLevels = xvi.axes[2].max_value;
 
-                  if (xvi->num_axes > 3) {
+                  if (xvi.num_axes > 3) {
                     /* This is assuming that the tablet has the same tilt resolution in both
                      * positive and negative directions. It would be rather weird if it didn't. */
-                    xtablet.XtiltLevels = xvi->axes[3].max_value;
-                    xtablet.YtiltLevels = xvi->axes[4].max_value;
+                    xtablet.XtiltLevels = xvi.axes[3].max_value;
+                    xtablet.YtiltLevels = xvi.axes[4].max_value;
                   }
                   else {
                     xtablet.XtiltLevels = 0;

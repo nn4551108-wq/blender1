@@ -66,13 +66,13 @@ static void node_init(bNodeTree * /*ntree*/, bNode *node)
 
 using namespace blender::compositor;
 
-static int node_gpu_material(GPUMaterial *material,
-                             bNode *node,
+static int node_gpu_material(GPUMaterial &material,
+                             bNode &node,
                              bNodeExecData * /*execdata*/,
                              GPUNodeStack *inputs,
                              GPUNodeStack *outputs)
 {
-  return GPU_stack_link(material, node, "node_composite_distance_matte", inputs, outputs);
+  return GPU_stack_link(material, &node, "node_composite_distance_matte", inputs, outputs);
 }
 
 static void distance_key(const float4 color,
@@ -94,13 +94,12 @@ static void distance_key(const float4 color,
       rgb_to_ycc(color.x,
                  color.y,
                  color.z,
-                 &color_vector.x,
-                 &color_vector.y,
-                 &color_vector.z,
+                 color_vector.x,
+                 color_vector.y,
+                 color_vector.z,
                  BLI_YCC_ITU_BT709);
       color_vector /= 255.0f;
-      rgb_to_ycc(
-          key.x, key.y, key.z, &key_vector.x, &key_vector.y, &key_vector.z, BLI_YCC_ITU_BT709);
+      rgb_to_ycc(key.x, key.y, key.z, key_vector.x, key_vector.y, key_vector.z, BLI_YCC_ITU_BT709);
       key_vector /= 255.0f;
       break;
   }
@@ -144,7 +143,7 @@ static void node_register()
 {
   static bke::bNodeType ntype;
 
-  cmp_node_type_base(&ntype, "CompositorNodeDistanceMatte"_ustr, CMP_NODE_DIST_MATTE);
+  cmp_node_type_base(ntype, "CompositorNodeDistanceMatte"_ustr, CMP_NODE_DIST_MATTE);
   ntype.ui_name = "Distance Key";
   ntype.ui_description = "Create matte based on 3D distance between colors";
   ntype.enum_name_legacy = "DISTANCE_MATTE";

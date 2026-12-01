@@ -72,7 +72,7 @@ class AxesToRotationFunction : public mf::MultiFunction {
       builder.single_output<math::Quaternion>("Rotation");
       return signature;
     }();
-    this->set_signature(&signature);
+    this->set_signature(signature);
   }
 
   void call(const IndexMask &mask, mf::Params params, mf::Context /*context*/) const override
@@ -151,29 +151,29 @@ static void node_build_multi_function(NodeMultiFunctionBuilder &builder)
       math::Axis::from_int(node.custom1), math::Axis::from_int(node.custom2));
 }
 
-static int node_gpu_material(GPUMaterial *mat,
-                             bNode *node,
+static int node_gpu_material(GPUMaterial &mat,
+                             bNode &node,
                              bNodeExecData * /*execdata*/,
                              GPUNodeStack *in,
                              GPUNodeStack *out)
 {
-  if (node->custom1 == node->custom2) {
-    return GPU_stack_link(mat, node, "axes_to_rotation_identity", in, out);
+  if (node.custom1 == node.custom2) {
+    return GPU_stack_link(mat, &node, "axes_to_rotation_identity", in, out);
   }
 
-  const float primary = float(node->custom1);
-  const float secondary = float(node->custom2);
+  const float primary = float(node.custom1);
+  const float secondary = float(node.custom2);
   /* Through cancellation this will set the last axis to be the one that's neither the primary
    * nor secondary axis. */
-  const int tertiary_axis = (0 + 1 + 2) - node->custom1 - node->custom2;
+  const int tertiary_axis = (0 + 1 + 2) - node.custom1 - node.custom2;
   const float tertiary = float(tertiary_axis);
 
   /* Might have to invert the axis to make sure that the created matrix has determinant 1. */
-  const bool invert_tertiary = (node->custom2 + 1) % 3 == node->custom1;
+  const bool invert_tertiary = (node.custom2 + 1) % 3 == node.custom1;
   const float tertiary_factor = invert_tertiary ? -1.0f : 1.0f;
 
   return GPU_stack_link(mat,
-                        node,
+                        &node,
                         "axes_to_rotation",
                         in,
                         out,
@@ -222,7 +222,7 @@ static void node_rna(StructRNA *srna)
 static void node_register()
 {
   static bke::bNodeType ntype;
-  fn_cmp_node_type_base(&ntype, "FunctionNodeAxesToRotation"_ustr, FN_NODE_AXES_TO_ROTATION);
+  fn_cmp_node_type_base(ntype, "FunctionNodeAxesToRotation"_ustr, FN_NODE_AXES_TO_ROTATION);
   ntype.ui_name = "Axes to Rotation";
   ntype.ui_description =
       "Create a rotation from a primary and (ideally orthogonal) secondary axis";

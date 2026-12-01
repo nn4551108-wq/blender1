@@ -42,68 +42,68 @@ using bke::bNodeTreeZones;
 ViewerPathElem *viewer_path_elem_for_compute_context(const ComputeContext &compute_context)
 {
   if (const auto *context = dynamic_cast<const bke::DataBlockComputeContext *>(&compute_context)) {
-    IDViewerPathElem *elem = BKE_viewer_path_elem_new_id();
-    elem->id = const_cast<ID *>(context->id());
-    BLI_assert(elem->id);
-    elem->base.ui_name = BLI_strdup(BKE_id_name(*elem->id));
-    return &elem->base;
+    IDViewerPathElem &elem = *BKE_viewer_path_elem_new_id();
+    elem.id = const_cast<ID *>(context->id());
+    BLI_assert(elem.id);
+    elem.base.ui_name = BLI_strdup(BKE_id_name(*elem.id));
+    return &elem.base;
   }
   if (const auto *context = dynamic_cast<const bke::GeometryNodesModifierComputeContext *>(
           &compute_context))
   {
-    ModifierViewerPathElem *elem = BKE_viewer_path_elem_new_modifier();
-    elem->modifier_uid = context->modifier_uid();
+    ModifierViewerPathElem &elem = *BKE_viewer_path_elem_new_modifier();
+    elem.modifier_uid = context->modifier_uid();
     if (const NodesModifierData *nmd = context->nmd()) {
-      elem->base.ui_name = BLI_strdup(nmd->modifier.name);
+      elem.base.ui_name = BLI_strdup(nmd->modifier.name);
     }
-    return &elem->base;
+    return &elem.base;
   }
   if (const auto *context = dynamic_cast<const bke::GroupNodeComputeContext *>(&compute_context)) {
-    GroupNodeViewerPathElem *elem = BKE_viewer_path_elem_new_group_node();
-    elem->node_id = context->node_id();
+    GroupNodeViewerPathElem &elem = *BKE_viewer_path_elem_new_group_node();
+    elem.node_id = context->node_id();
     if (const bNode *caller_node = context->node()) {
       if (const bNodeTree *group = reinterpret_cast<const bNodeTree *>(caller_node->id)) {
-        elem->base.ui_name = BLI_strdup(BKE_id_name(group->id));
+        elem.base.ui_name = BLI_strdup(BKE_id_name(group->id));
       }
     }
-    return &elem->base;
+    return &elem.base;
   }
   if (const auto *context = dynamic_cast<const bke::SimulationZoneComputeContext *>(
           &compute_context))
   {
-    SimulationZoneViewerPathElem *elem = BKE_viewer_path_elem_new_simulation_zone();
-    elem->sim_output_node_id = context->output_node_id();
-    return &elem->base;
+    SimulationZoneViewerPathElem &elem = *BKE_viewer_path_elem_new_simulation_zone();
+    elem.sim_output_node_id = context->output_node_id();
+    return &elem.base;
   }
   if (const auto *context = dynamic_cast<const bke::RepeatZoneComputeContext *>(&compute_context))
   {
-    RepeatZoneViewerPathElem *elem = BKE_viewer_path_elem_new_repeat_zone();
-    elem->repeat_output_node_id = context->output_node_id();
-    elem->iteration = context->iteration();
-    return &elem->base;
+    RepeatZoneViewerPathElem &elem = *BKE_viewer_path_elem_new_repeat_zone();
+    elem.repeat_output_node_id = context->output_node_id();
+    elem.iteration = context->iteration();
+    return &elem.base;
   }
   if (const auto *context = dynamic_cast<const bke::ForeachGeometryElementZoneComputeContext *>(
           &compute_context))
   {
-    ForeachGeometryElementZoneViewerPathElem *elem =
-        BKE_viewer_path_elem_new_foreach_geometry_element_zone();
-    elem->zone_output_node_id = context->output_node_id();
-    elem->index = context->index();
-    return &elem->base;
+    ForeachGeometryElementZoneViewerPathElem &elem =
+        *BKE_viewer_path_elem_new_foreach_geometry_element_zone();
+    elem.zone_output_node_id = context->output_node_id();
+    elem.index = context->index();
+    return &elem.base;
   }
   if (const auto *context = dynamic_cast<const bke::EvaluateClosureComputeContext *>(
           &compute_context))
   {
-    EvaluateClosureNodeViewerPathElem *elem = BKE_viewer_path_elem_new_evaluate_closure();
-    elem->evaluate_node_id = context->node_id();
+    EvaluateClosureNodeViewerPathElem &elem = *BKE_viewer_path_elem_new_evaluate_closure();
+    elem.evaluate_node_id = context->node_id();
     if (const std::optional<nodes::ClosureSourceLocation> &source =
             context->closure_source_location())
     {
-      elem->source_output_node_id = source->closure_output_node_id;
+      elem.source_output_node_id = source->closure_output_node_id;
       BLI_assert(DEG_is_original(source->tree));
-      elem->source_node_tree = const_cast<bNodeTree *>(source->tree);
+      elem.source_node_tree = const_cast<bNodeTree *>(source->tree);
     }
-    return &elem->base;
+    return &elem.base;
   }
   return nullptr;
 }
@@ -116,7 +116,7 @@ static void viewer_path_for_geometry_node(const SpaceNode &snode,
   BLI_assert(snode.id != nullptr && GS(snode.id->name) == ID_OB);
   snode.edittree->ensure_topology_cache();
 
-  BKE_viewer_path_init(&r_dst);
+  BKE_viewer_path_init(r_dst);
 
   bke::ComputeContextCache compute_context_cache;
   const ComputeContext *node_context = space_node::compute_context_for_edittree_node(
@@ -128,21 +128,21 @@ static void viewer_path_for_geometry_node(const SpaceNode &snode,
   for (const ComputeContext *context = node_context; context; context = context->parent()) {
     ViewerPathElem *elem = viewer_path_elem_for_compute_context(*context);
     if (!elem) {
-      BKE_viewer_path_clear(&r_dst);
+      BKE_viewer_path_clear(r_dst);
       return;
     }
     BLI_addhead(&r_dst.path, elem);
   }
 
-  ViewerNodeViewerPathElem *viewer_node_elem = BKE_viewer_path_elem_new_viewer_node();
-  viewer_node_elem->node_id = node.identifier;
-  viewer_node_elem->base.ui_name = BLI_strdup(bke::node_label(*snode.edittree, node).c_str());
-  BLI_addtail(&r_dst.path, viewer_node_elem);
+  ViewerNodeViewerPathElem &viewer_node_elem = *BKE_viewer_path_elem_new_viewer_node();
+  viewer_node_elem.node_id = node.identifier;
+  viewer_node_elem.base.ui_name = BLI_strdup(bke::node_label(*snode.edittree, node).c_str());
+  BLI_addtail(&r_dst.path, &viewer_node_elem);
 }
 
 void activate_geometry_node(Main &bmain,
                             SpaceNode &snode,
-                            bNode &node,
+                            const bNode &node,
                             std::optional<int> item_identifier)
 {
   wmWindowManager *wm = bmain.wm.first();
@@ -155,7 +155,7 @@ void activate_geometry_node(Main &bmain,
     }
   }
   ViewerPath new_viewer_path{};
-  BLI_SCOPED_DEFER([&]() { BKE_viewer_path_clear(&new_viewer_path); });
+  BLI_SCOPED_DEFER([&]() { BKE_viewer_path_clear(new_viewer_path); });
   if (snode.id != nullptr && GS(snode.id->name) == ID_OB) {
     viewer_path_for_geometry_node(snode, node, new_viewer_path);
   }
@@ -163,12 +163,12 @@ void activate_geometry_node(Main &bmain,
   bool found_view3d_with_enabled_viewer = false;
   View3D *any_view3d_without_viewer = nullptr;
   for (wmWindow &window : wm->windows) {
-    WorkSpace *workspace = BKE_workspace_active_get(window.workspace_hook);
-    bScreen *screen = BKE_workspace_active_screen_get(window.workspace_hook);
-    for (ScrArea &area : screen->areabase) {
-      SpaceLink *sl = area.spacedata.first_as<SpaceLink>();
-      if (sl->spacetype == SPACE_SPREADSHEET) {
-        SpaceSpreadsheet &sspreadsheet = *reinterpret_cast<SpaceSpreadsheet *>(sl);
+    WorkSpace &workspace = *BKE_workspace_active_get(window.workspace_hook);
+    bScreen &screen = *BKE_workspace_active_screen_get(window.workspace_hook);
+    for (ScrArea &area : screen.areabase) {
+      SpaceLink &sl = *area.spacedata.first_as<SpaceLink>();
+      if (sl.spacetype == SPACE_SPREADSHEET) {
+        SpaceSpreadsheet &sspreadsheet = *reinterpret_cast<SpaceSpreadsheet *>(&sl);
         if (!(sspreadsheet.flag & SPREADSHEET_FLAG_PINNED)) {
           SpreadsheetTableIDGeometry &table_id = sspreadsheet.geometry_id;
           table_id.object_eval_state = SPREADSHEET_OBJECT_EVAL_STATE_VIEWER_NODE;
@@ -180,8 +180,8 @@ void activate_geometry_node(Main &bmain,
           table_id.viewer_item_bundle_path.closure_input_output = SPREADSHEET_CLOSURE_NONE;
         }
       }
-      else if (sl->spacetype == SPACE_VIEW3D) {
-        View3D &v3d = *reinterpret_cast<View3D *>(sl);
+      else if (sl.spacetype == SPACE_VIEW3D) {
+        View3D &v3d = *reinterpret_cast<View3D *>(&sl);
         if (v3d.flag2 & V3D_SHOW_VIEWER) {
           found_view3d_with_enabled_viewer = true;
         }
@@ -196,8 +196,8 @@ void activate_geometry_node(Main &bmain,
       any_view3d_without_viewer->flag2 |= V3D_SHOW_VIEWER;
     }
 
-    BKE_viewer_path_clear(&workspace->viewer_path);
-    BKE_viewer_path_copy(&workspace->viewer_path, &new_viewer_path);
+    BKE_viewer_path_clear(workspace.viewer_path);
+    BKE_viewer_path_copy(workspace.viewer_path, new_viewer_path);
 
     /* Make sure the viewed data becomes available. */
     DEG_id_tag_update(snode.id, ID_RECALC_GEOMETRY);
@@ -210,11 +210,11 @@ Object *parse_object_only(const ViewerPath &viewer_path)
   if (viewer_path.path.count() != 1) {
     return nullptr;
   }
-  const ViewerPathElem *elem = viewer_path.path.first();
-  if (elem->type != VIEWER_PATH_ELEM_TYPE_ID) {
+  const ViewerPathElem &elem = *viewer_path.path.first();
+  if (elem.type != VIEWER_PATH_ELEM_TYPE_ID) {
     return nullptr;
   }
-  ID *id = reinterpret_cast<const IDViewerPathElem *>(elem)->id;
+  ID *id = reinterpret_cast<const IDViewerPathElem *>(&elem)->id;
   if (id == nullptr) {
     return nullptr;
   }
@@ -271,12 +271,12 @@ std::optional<ViewerPathForGeometryNodesViewer> parse_geometry_nodes_viewer(
     }
     node_path.append(elem);
   }
-  const ViewerPathElem *last_elem = remaining_elems.last();
-  if (last_elem->type != VIEWER_PATH_ELEM_TYPE_VIEWER_NODE) {
+  const ViewerPathElem &last_elem = *remaining_elems.last();
+  if (last_elem.type != VIEWER_PATH_ELEM_TYPE_VIEWER_NODE) {
     return std::nullopt;
   }
   const int32_t viewer_node_id =
-      reinterpret_cast<const ViewerNodeViewerPathElem *>(last_elem)->node_id;
+      reinterpret_cast<const ViewerNodeViewerPathElem *>(&last_elem)->node_id;
   return ViewerPathForGeometryNodesViewer{root_ob, modifier_uid, node_path, viewer_node_id};
 }
 
@@ -420,15 +420,15 @@ UpdateActiveGeometryNodesViewerResult update_active_geometry_nodes_viewer(const 
   if (viewer_path.path.is_empty()) {
     return UpdateActiveGeometryNodesViewerResult::NotActive;
   }
-  const ViewerPathElem *last_elem = viewer_path.path.last();
-  if (last_elem->type != VIEWER_PATH_ELEM_TYPE_VIEWER_NODE) {
+  const ViewerPathElem &last_elem = *viewer_path.path.last();
+  if (last_elem.type != VIEWER_PATH_ELEM_TYPE_VIEWER_NODE) {
     return UpdateActiveGeometryNodesViewerResult::NotActive;
   }
   const int32_t viewer_node_id =
-      reinterpret_cast<const ViewerNodeViewerPathElem *>(last_elem)->node_id;
+      reinterpret_cast<const ViewerNodeViewerPathElem *>(&last_elem)->node_id;
 
-  const Main *bmain = CTX_data_main(&C);
-  const wmWindowManager *wm = bmain->wm.first();
+  const Main &bmain = *CTX_data_main(&C);
+  const wmWindowManager *wm = bmain.wm.first();
   if (wm == nullptr) {
     return UpdateActiveGeometryNodesViewerResult::NotActive;
   }
@@ -436,8 +436,8 @@ UpdateActiveGeometryNodesViewerResult update_active_geometry_nodes_viewer(const 
     const bScreen *active_screen = BKE_workspace_active_screen_get(window.workspace_hook);
     Vector<const bScreen *> screens = {active_screen};
     if (ELEM(active_screen->state, SCREENMAXIMIZED, SCREENFULL)) {
-      const ScrArea *area = active_screen->areabase.first();
-      screens.append(area->full);
+      const ScrArea &area = *active_screen->areabase.first();
+      screens.append(area.full);
     }
     for (const bScreen *screen : screens) {
       for (const ScrArea &area : screen->areabase) {
@@ -470,21 +470,21 @@ UpdateActiveGeometryNodesViewerResult update_active_geometry_nodes_viewer(const 
           continue;
         }
         ViewerPath tmp_viewer_path{};
-        BLI_SCOPED_DEFER([&]() { BKE_viewer_path_clear(&tmp_viewer_path); });
+        BLI_SCOPED_DEFER([&]() { BKE_viewer_path_clear(tmp_viewer_path); });
         viewer_path_for_geometry_node(snode, *viewer_node, tmp_viewer_path);
         if (!BKE_viewer_path_equal(
-                &viewer_path, &tmp_viewer_path, VIEWER_PATH_EQUAL_FLAG_IGNORE_ITERATION))
+                viewer_path, tmp_viewer_path, VIEWER_PATH_EQUAL_FLAG_IGNORE_ITERATION))
         {
           continue;
         }
-        if (!BKE_viewer_path_equal(&viewer_path, &tmp_viewer_path)) {
+        if (!BKE_viewer_path_equal(viewer_path, tmp_viewer_path)) {
           std::swap(viewer_path, tmp_viewer_path);
           /* Make sure the viewed data becomes available. */
           DEG_id_tag_update(snode.id, ID_RECALC_GEOMETRY);
           return UpdateActiveGeometryNodesViewerResult::Updated;
         }
         if (!BKE_viewer_path_equal(
-                &viewer_path, &tmp_viewer_path, VIEWER_PATH_EQUAL_FLAG_CONSIDER_UI_NAME))
+                viewer_path, tmp_viewer_path, VIEWER_PATH_EQUAL_FLAG_CONSIDER_UI_NAME))
         {
           /* Only swap, without triggering a depsgraph update. */
           std::swap(viewer_path, tmp_viewer_path);
@@ -516,10 +516,10 @@ bNode *find_geometry_nodes_viewer(const ViewerPath &viewer_path, SpaceNode &snod
     return nullptr;
   }
   ViewerPath tmp_viewer_path;
-  BLI_SCOPED_DEFER([&]() { BKE_viewer_path_clear(&tmp_viewer_path); });
+  BLI_SCOPED_DEFER([&]() { BKE_viewer_path_clear(tmp_viewer_path); });
   viewer_path_for_geometry_node(snode, *possible_viewer, tmp_viewer_path);
 
-  if (BKE_viewer_path_equal(&viewer_path, &tmp_viewer_path)) {
+  if (BKE_viewer_path_equal(viewer_path, tmp_viewer_path)) {
     return possible_viewer;
   }
   return nullptr;

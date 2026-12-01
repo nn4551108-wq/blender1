@@ -52,13 +52,13 @@ static void node_declare(NodeDeclarationBuilder &b)
 
 using namespace blender::compositor;
 
-static int node_gpu_material(GPUMaterial *material,
-                             bNode *node,
+static int node_gpu_material(GPUMaterial &material,
+                             bNode &node,
                              bNodeExecData * /*execdata*/,
                              GPUNodeStack *inputs,
                              GPUNodeStack *outputs)
 {
-  return GPU_stack_link(material, node, "node_composite_hue_saturation_value", inputs, outputs);
+  return GPU_stack_link(material, &node, "node_composite_hue_saturation_value", inputs, outputs);
 }
 
 static float4 hue_saturation_value(const float4 &color,
@@ -102,7 +102,7 @@ static void node_register()
 {
   static bke::bNodeType ntype;
 
-  cmp_node_type_base(&ntype, "CompositorNodeHueSat"_ustr, CMP_NODE_HUE_SAT);
+  cmp_node_type_base(ntype, "CompositorNodeHueSat"_ustr, CMP_NODE_HUE_SAT);
   ntype.ui_name = "Hue/Saturation/Value";
   ntype.ui_description = "Apply a color transformation in the HSV color model";
   ntype.enum_name_legacy = "HUE_SAT";

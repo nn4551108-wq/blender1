@@ -32,14 +32,14 @@ static void node_declare(NodeDeclarationBuilder &b)
       });
 }
 
-static int gpu_shader_vector(GPUMaterial *mat,
-                             bNode *node,
+static int gpu_shader_vector(GPUMaterial &mat,
+                             bNode &node,
                              bNodeExecData * /*execdata*/,
                              GPUNodeStack * /*in*/,
                              GPUNodeStack *out)
 {
-  NodeInputVector *node_storage = static_cast<NodeInputVector *>(node->storage);
-  return GPU_link(mat, "set_rgb", GPU_uniform(node_storage->vector), &out->link);
+  const NodeInputVector &node_storage = *static_cast<NodeInputVector *>(node.storage);
+  return GPU_link(mat, "set_rgb", GPU_uniform(node_storage.vector), &out->link);
 }
 
 NODE_SHADER_MATERIALX_BEGIN
@@ -54,20 +54,20 @@ NODE_SHADER_MATERIALX_END
 static void node_build_multi_function(NodeMultiFunctionBuilder &builder)
 {
   const bNode &bnode = builder.node();
-  NodeInputVector *node_storage = static_cast<NodeInputVector *>(bnode.storage);
-  switch (node_storage->dimensions) {
+  const NodeInputVector &node_storage = *static_cast<NodeInputVector *>(bnode.storage);
+  switch (node_storage.dimensions) {
     case 2: {
-      float2 vector(node_storage->vector);
+      float2 vector(node_storage.vector);
       builder.construct_and_set_matching_fn<mf::CustomMF_Constant<float2>>(vector);
       break;
     }
     case 3: {
-      float3 vector(node_storage->vector);
+      float3 vector(node_storage.vector);
       builder.construct_and_set_matching_fn<mf::CustomMF_Constant<float3>>(vector);
       break;
     }
     case 4: {
-      float4 vector(node_storage->vector);
+      float4 vector(node_storage.vector);
       builder.construct_and_set_matching_fn<mf::CustomMF_Constant<float4>>(vector);
       break;
     }
@@ -76,8 +76,8 @@ static void node_build_multi_function(NodeMultiFunctionBuilder &builder)
 
 static void node_init(bNodeTree * /*tree*/, bNode *node)
 {
-  NodeInputVector *data = MEM_new<NodeInputVector>(__func__);
-  node->storage = data;
+  NodeInputVector &data = *MEM_new<NodeInputVector>(__func__);
+  node->storage = &data;
 }
 
 static void node_layout_ex(ui::Layout &layout, bContext * /*C*/, PointerRNA *ptr)
@@ -91,7 +91,7 @@ static void node_register()
 {
   static bke::bNodeType ntype;
 
-  common_node_type_base(&ntype, "FunctionNodeInputVector"_ustr, FN_NODE_INPUT_VECTOR);
+  common_node_type_base(ntype, "FunctionNodeInputVector"_ustr, FN_NODE_INPUT_VECTOR);
   ntype.ui_name = "Vector";
   ntype.ui_description = "Provide a vector value that can be connected to other nodes in the tree";
   ntype.enum_name_legacy = "INPUT_VECTOR";

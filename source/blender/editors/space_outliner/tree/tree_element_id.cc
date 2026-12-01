@@ -123,7 +123,7 @@ bool TreeElementID::expand_poll(const SpaceOutliner &space_outliner) const
   return (tsepar == nullptr || tsepar->type != TSE_ID_BASE || space_outliner.filter_id_type);
 }
 
-void TreeElementID::expand(SpaceOutliner & /*space_outliner*/) const
+void TreeElementID::expand(const SpaceOutliner & /*space_outliner*/) const
 {
   /* Not all IDs support animation data. Will be null then. */
   AnimData *anim_data = BKE_animdata_from_id(&id_);

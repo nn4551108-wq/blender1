@@ -102,25 +102,25 @@ struct TriTessFace {
 
 static void store_bake_pixel(void *handle, int x, int y, float u, float v)
 {
-  BakeDataZSpan *bd = static_cast<BakeDataZSpan *>(handle);
+  BakeDataZSpan &bd = *static_cast<BakeDataZSpan *>(handle);
   BakePixel *pixel;
 
-  const int width = bd->bk_image->width;
-  const size_t offset = bd->bk_image->offset;
+  const int width = bd.bk_image->width;
+  const size_t offset = bd.bk_image->offset;
   const int i = offset + y * width + x;
 
-  pixel = &bd->pixel_array[i];
-  pixel->primitive_id = bd->primitive_id;
+  pixel = &bd.pixel_array[i];
+  pixel->primitive_id = bd.primitive_id;
 
   /* At this point object_id is always 0, since this function runs for the
    * low-poly mesh only. The object_id lookup indices are set afterwards. */
 
   copy_v2_fl2(pixel->uv, u, v);
 
-  pixel->du_dx = bd->du_dx;
-  pixel->du_dy = bd->du_dy;
-  pixel->dv_dx = bd->dv_dx;
-  pixel->dv_dy = bd->dv_dy;
+  pixel->du_dx = bd.du_dx;
+  pixel->du_dy = bd.du_dy;
+  pixel->dv_dx = bd.dv_dx;
+  pixel->dv_dy = bd.dv_dy;
   pixel->object_id = 0;
   pixel->seed = i;
 }
@@ -134,15 +134,15 @@ void RE_bake_mask_fill(const BakePixel pixel_array[], const size_t pixels_num, c
 
   /* only extend to pixels outside the mask area */
   for (i = 0; i < pixels_num; i++) {
-    const BakePixel *px = &pixel_array[i];
+    const BakePixel &px = pixel_array[i];
 
-    if (px->primitive_id != -1 && !px->is_margin) {
+    if (px.primitive_id != -1 && !px.is_margin) {
       mask[i] = FILTER_MASK_USED;
     }
   }
 }
 
-void RE_bake_margin(ImBuf *ibuf,
+void RE_bake_margin(ImBuf &ibuf,
                     char *mask,
                     const int margin,
                     const char margin_type,
@@ -153,7 +153,8 @@ void RE_bake_margin(ImBuf *ibuf,
   /* margin */
   switch (margin_type) {
     case R_BAKE_ADJACENT_FACES:
-      RE_generate_texturemargin_adjacentfaces(ibuf, mask, margin, mesh, uv_layer, uv_offset, true);
+      RE_generate_texturemargin_adjacentfaces(
+          ibuf, mask, margin, *mesh, uv_layer, uv_offset, true);
       break;
     default:
     /* fall through */
@@ -162,7 +163,7 @@ void RE_bake_margin(ImBuf *ibuf,
       break;
   }
 
-  if (!ibuf->can_contain_alpha()) {
+  if (!ibuf.can_contain_alpha()) {
     /* clear alpha added by filtering */
     IMB_rectfill_alpha(ibuf, 1.0f);
   }
@@ -218,7 +219,7 @@ static void calc_point_from_barycentric_cage(TriTessFace *triangles_low,
  * for a face defined by the primitive_id index.
  * The returned coordinate is extruded along the normal by cage_extrusion
  */
-static void calc_point_from_barycentric_extrusion(TriTessFace *triangles,
+static void calc_point_from_barycentric_extrusion(const TriTessFace *triangles,
                                                   const float mat[4][4],
                                                   const float imat[4][4],
                                                   int primitive_id,
@@ -235,25 +236,25 @@ static void calc_point_from_barycentric_extrusion(TriTessFace *triangles,
   float cage[3];
   bool is_smooth;
 
-  TriTessFace *triangle = &triangles[primitive_id];
-  is_smooth = triangle->is_smooth || is_cage;
+  const TriTessFace &triangle = triangles[primitive_id];
+  is_smooth = triangle.is_smooth || is_cage;
 
-  copy_v3_v3(data[0], triangle->positions[0]);
-  copy_v3_v3(data[1], triangle->positions[1]);
-  copy_v3_v3(data[2], triangle->positions[2]);
+  copy_v3_v3(data[0], triangle.positions[0]);
+  copy_v3_v3(data[1], triangle.positions[1]);
+  copy_v3_v3(data[2], triangle.positions[2]);
 
   interp_barycentric_tri_v3(data, u, v, coord);
 
   if (is_smooth) {
-    copy_v3_v3(data[0], triangle->vert_normals[0]);
-    copy_v3_v3(data[1], triangle->vert_normals[1]);
-    copy_v3_v3(data[2], triangle->vert_normals[2]);
+    copy_v3_v3(data[0], triangle.vert_normals[0]);
+    copy_v3_v3(data[1], triangle.vert_normals[1]);
+    copy_v3_v3(data[2], triangle.vert_normals[2]);
 
     interp_barycentric_tri_v3(data, u, v, dir);
     normalize_v3(dir);
   }
   else {
-    copy_v3_v3(dir, triangle->normal);
+    copy_v3_v3(dir, triangle.normal);
   }
 
   mul_v3_v3fl(cage, dir, cage_extrusion);
@@ -279,16 +280,16 @@ static void barycentric_differentials_from_position(const float co[3],
                                                     const float dyco[3],
                                                     const float facenor[3],
                                                     const bool differentials,
-                                                    float *u,
-                                                    float *v,
-                                                    float *dx_u,
-                                                    float *dx_v,
-                                                    float *dy_u,
-                                                    float *dy_v)
+                                                    float &u,
+                                                    float &v,
+                                                    float &dx_u,
+                                                    float &dx_v,
+                                                    float &dy_u,
+                                                    float &dy_v)
 {
   /* find most stable axis to project */
   int axis1, axis2;
-  axis_dominant_v3(&axis1, &axis2, facenor);
+  axis_dominant_v3(axis1, axis2, facenor);
 
   /* compute u,v and derivatives */
   float t00 = v3[axis1] - v1[axis1];
@@ -303,13 +304,13 @@ static void barycentric_differentials_from_position(const float co[3],
   t10 *= detsh;
   t11 *= detsh;
 
-  *u = (v3[axis1] - co[axis1]) * t11 - (v3[axis2] - co[axis2]) * t10;
-  *v = (v3[axis2] - co[axis2]) * t00 - (v3[axis1] - co[axis1]) * t01;
+  u = (v3[axis1] - co[axis1]) * t11 - (v3[axis2] - co[axis2]) * t10;
+  v = (v3[axis2] - co[axis2]) * t00 - (v3[axis1] - co[axis1]) * t01;
   if (differentials) {
-    *dx_u = dxco[axis1] * t11 - dxco[axis2] * t10;
-    *dx_v = dxco[axis2] * t00 - dxco[axis1] * t01;
-    *dy_u = dyco[axis1] * t11 - dyco[axis2] * t10;
-    *dy_v = dyco[axis2] * t00 - dyco[axis1] * t01;
+    dx_u = dxco[axis1] * t11 - dxco[axis2] * t10;
+    dx_v = dxco[axis2] * t00 - dxco[axis1] * t01;
+    dy_u = dyco[axis1] * t11 - dyco[axis2] * t10;
+    dy_v = dyco[axis2] * t00 - dyco[axis1] * t01;
   }
 }
 
@@ -317,12 +318,12 @@ static void barycentric_differentials_from_position(const float co[3],
  * This function populates pixel_array and returns TRUE if things are correct
  */
 static bool cast_ray_highpoly(const bke::bvh::Tree **treeData,
-                              TriTessFace *triangle_low,
+                              const TriTessFace &triangle_low,
                               TriTessFace *triangles[],
-                              BakePixel *pixel_array_low,
+                              const BakePixel *pixel_array_low,
                               BakePixel *pixel_array,
                               const float mat_low[4][4],
-                              BakeHighPolyData *highpoly,
+                              const BakeHighPolyData *highpoly,
                               const int highpoly_num,
                               MutableSpan<std::optional<bke::bvh::RayHit>> hits,
                               const float co[3],
@@ -369,14 +370,14 @@ static bool cast_ray_highpoly(const bke::bvh::Tree **treeData,
 
   if (hit_mesh != -1) {
     int primitive_id_high = hits[hit_mesh]->index;
-    TriTessFace *triangle_high = &triangles[hit_mesh][primitive_id_high];
-    BakePixel *pixel_low = &pixel_array_low[pixel_id];
-    BakePixel *pixel_high = &pixel_array[pixel_id];
+    const TriTessFace &triangle_high = triangles[hit_mesh][primitive_id_high];
+    const BakePixel &pixel_low = pixel_array_low[pixel_id];
+    BakePixel &pixel_high = pixel_array[pixel_id];
 
-    pixel_high->primitive_id = primitive_id_high;
-    pixel_high->object_id = hit_mesh;
-    pixel_high->seed = pixel_id;
-    pixel_high->is_margin = pixel_low->is_margin;
+    pixel_high.primitive_id = primitive_id_high;
+    pixel_high.object_id = hit_mesh;
+    pixel_high.seed = pixel_id;
+    pixel_high.is_margin = pixel_low.is_margin;
 
     /* ray direction in high poly object space */
     float co_high[3], dir_high[3];
@@ -386,13 +387,13 @@ static bool cast_ray_highpoly(const bke::bvh::Tree **treeData,
 
     /* compute position differentials on low poly object */
     float duco_low[3], dvco_low[3], dxco[3], dyco[3];
-    sub_v3_v3v3(duco_low, triangle_low->positions[0], triangle_low->positions[2]);
-    sub_v3_v3v3(dvco_low, triangle_low->positions[1], triangle_low->positions[2]);
+    sub_v3_v3v3(duco_low, triangle_low.positions[0], triangle_low.positions[2]);
+    sub_v3_v3v3(dvco_low, triangle_low.positions[1], triangle_low.positions[2]);
 
-    mul_v3_v3fl(dxco, duco_low, pixel_low->du_dx);
-    madd_v3_v3fl(dxco, dvco_low, pixel_low->dv_dx);
-    mul_v3_v3fl(dyco, duco_low, pixel_low->du_dy);
-    madd_v3_v3fl(dyco, dvco_low, pixel_low->dv_dy);
+    mul_v3_v3fl(dxco, duco_low, pixel_low.du_dx);
+    madd_v3_v3fl(dxco, dvco_low, pixel_low.dv_dx);
+    mul_v3_v3fl(dyco, duco_low, pixel_low.du_dy);
+    madd_v3_v3fl(dyco, dvco_low, pixel_low.dv_dy);
 
     /* transform from low poly to high poly object space */
     mul_mat3_m4_v3(mat_low, dxco);
@@ -402,30 +403,30 @@ static bool cast_ray_highpoly(const bke::bvh::Tree **treeData,
 
     /* transfer position differentials */
     float tmp[3];
-    mul_v3_v3fl(tmp, dir_high, 1.0f / dot_v3v3(dir_high, triangle_high->normal));
-    madd_v3_v3fl(dxco, tmp, -dot_v3v3(dxco, triangle_high->normal));
-    madd_v3_v3fl(dyco, tmp, -dot_v3v3(dyco, triangle_high->normal));
+    mul_v3_v3fl(tmp, dir_high, 1.0f / dot_v3v3(dir_high, triangle_high.normal));
+    madd_v3_v3fl(dxco, tmp, -dot_v3v3(dxco, triangle_high.normal));
+    madd_v3_v3fl(dyco, tmp, -dot_v3v3(dyco, triangle_high.normal));
 
     /* compute barycentric differentials from position differentials */
     const bke::bvh::Ray ray(co_high, dir_high);
     barycentric_differentials_from_position(hits[hit_mesh]->position(ray),
-                                            triangle_high->positions[0],
-                                            triangle_high->positions[1],
-                                            triangle_high->positions[2],
+                                            triangle_high.positions[0],
+                                            triangle_high.positions[1],
+                                            triangle_high.positions[2],
                                             dxco,
                                             dyco,
-                                            triangle_high->normal,
+                                            triangle_high.normal,
                                             true,
-                                            &pixel_high->uv[0],
-                                            &pixel_high->uv[1],
-                                            &pixel_high->du_dx,
-                                            &pixel_high->dv_dx,
-                                            &pixel_high->du_dy,
-                                            &pixel_high->dv_dy);
+                                            pixel_high.uv[0],
+                                            pixel_high.uv[1],
+                                            pixel_high.du_dx,
+                                            pixel_high.dv_dx,
+                                            pixel_high.du_dy,
+                                            pixel_high.dv_dy);
 
     /* verify we have valid uvs */
-    BLI_assert(pixel_high->uv[0] >= -1e-3f && pixel_high->uv[1] >= -1e-3f &&
-               pixel_high->uv[0] + pixel_high->uv[1] <= 1.0f + 1e-3f);
+    BLI_assert(pixel_high.uv[0] >= -1e-3f && pixel_high.uv[1] >= -1e-3f &&
+               pixel_high.uv[0] + pixel_high.uv[1] <= 1.0f + 1e-3f);
   }
   else {
     pixel_array[pixel_id].primitive_id = -1;
@@ -441,21 +442,21 @@ static bool cast_ray_highpoly(const bke::bvh::Tree **treeData,
  * This function populates an array of verts for the triangles of a mesh
  * Tangent and Normals are also stored
  */
-static TriTessFace *mesh_calc_tri_tessface(Mesh *mesh, bool tangent, Mesh *mesh_eval)
+static TriTessFace *mesh_calc_tri_tessface(const Mesh &mesh, bool tangent, const Mesh *mesh_eval)
 {
   int i;
 
-  const int tottri = poly_to_tri_count(mesh->faces_num, mesh->corners_num);
+  const int tottri = poly_to_tri_count(mesh.faces_num, mesh.corners_num);
   TriTessFace *triangles;
 
   /* calculate normal for each face only once */
   uint mpoly_prev = UINT_MAX;
   float3 no;
 
-  const Span<float3> positions = mesh->vert_positions();
-  const OffsetIndices faces = mesh->faces();
-  const Span<int> corner_verts = mesh->corner_verts();
-  const bke::AttributeAccessor attributes = mesh->attributes();
+  const Span<float3> positions = mesh.vert_positions();
+  const OffsetIndices faces = mesh.faces();
+  const Span<int> corner_verts = mesh.corner_verts();
+  const bke::AttributeAccessor attributes = mesh.attributes();
   const VArray<bool> sharp_faces =
       attributes.lookup_or_default<bool>("sharp_face", bke::AttrDomain::Face, false).varray;
 
@@ -465,7 +466,7 @@ static TriTessFace *mesh_calc_tri_tessface(Mesh *mesh, bool tangent, Mesh *mesh_
   const bool calculate_normal = BKE_mesh_face_normals_are_dirty(mesh);
   Span<float3> precomputed_normals;
   if (!calculate_normal) {
-    precomputed_normals = mesh->face_normals();
+    precomputed_normals = mesh.face_normals();
   }
 
   if (!precomputed_normals.is_empty()) {
@@ -485,19 +486,19 @@ static TriTessFace *mesh_calc_tri_tessface(Mesh *mesh, bool tangent, Mesh *mesh_
                                                               faces,
                                                               corner_verts,
                                                               {corner_tris, tottri},
-                                                              mesh->corner_tri_faces(),
+                                                              mesh.corner_tri_faces(),
                                                               VArraySpan(sharp_faces),
-                                                              mesh->vert_normals(),
-                                                              mesh->face_normals(),
-                                                              mesh->corner_normals(),
+                                                              mesh.vert_normals(),
+                                                              mesh.face_normals(),
+                                                              mesh.corner_normals(),
                                                               {uv_map});
     tspace = std::move(result[0]);
 
     corner_normals = mesh_eval->corner_normals();
   }
 
-  const Span<float3> vert_normals = mesh->vert_normals();
-  const Span<int> tri_faces = mesh->corner_tri_faces();
+  const Span<float3> vert_normals = mesh.vert_normals();
+  const Span<int> tri_faces = mesh.corner_tri_faces();
   for (i = 0; i < tottri; i++) {
     const int3 &tri = corner_tris[i];
     const int face_i = tri_faces[i];
@@ -539,7 +540,7 @@ static TriTessFace *mesh_calc_tri_tessface(Mesh *mesh, bool tangent, Mesh *mesh_
   return triangles;
 }
 
-bool RE_bake_pixels_populate_from_objects(Mesh *me_low,
+bool RE_bake_pixels_populate_from_objects(const Mesh *me_low,
                                           BakePixel pixel_array_from[],
                                           BakePixel pixel_array_to[],
                                           BakeHighPolyData highpoly[],
@@ -550,7 +551,7 @@ bool RE_bake_pixels_populate_from_objects(Mesh *me_low,
                                           const float max_ray_distance,
                                           const float mat_low[4][4],
                                           const float mat_cage[4][4],
-                                          Mesh *me_cage)
+                                          const Mesh *me_cage)
 {
   float imat_low[4][4];
   bool is_cage = me_cage != nullptr;
@@ -573,24 +574,24 @@ bool RE_bake_pixels_populate_from_objects(Mesh *me_low,
 
   if (!is_cage) {
     me_eval_low = BKE_mesh_copy_for_eval(*me_low);
-    tris_low = mesh_calc_tri_tessface(me_low, true, me_eval_low);
+    tris_low = mesh_calc_tri_tessface(*me_low, true, me_eval_low);
   }
   else if (is_custom_cage) {
-    tris_low = mesh_calc_tri_tessface(me_low, false, nullptr);
-    tris_cage = mesh_calc_tri_tessface(me_cage, false, nullptr);
+    tris_low = mesh_calc_tri_tessface(*me_low, false, nullptr);
+    tris_cage = mesh_calc_tri_tessface(*me_cage, false, nullptr);
   }
   else {
-    tris_cage = mesh_calc_tri_tessface(me_cage, false, nullptr);
+    tris_cage = mesh_calc_tri_tessface(*me_cage, false, nullptr);
   }
 
   invert_m4_m4(imat_low, mat_low);
 
   for (int i = 0; i < highpoly_num; i++) {
-    tris_high[i] = mesh_calc_tri_tessface(highpoly[i].mesh, false, nullptr);
+    tris_high[i] = mesh_calc_tri_tessface(*highpoly[i].mesh, false, nullptr);
 
     me_highpoly[i] = highpoly[i].mesh;
 
-    if (BKE_mesh_runtime_corner_tris_len(me_highpoly[i]) != 0) {
+    if (BKE_mesh_runtime_corner_tris_len(*me_highpoly[i]) != 0) {
       treeData[i] = &me_highpoly[i]->bvh_tris();
     }
   }
@@ -610,7 +611,7 @@ bool RE_bake_pixels_populate_from_objects(Mesh *me_low,
       const float v = pixel_array_from[i].uv[1];
       float co[3];
       float dir[3];
-      TriTessFace *tri_low;
+      const TriTessFace *tri_low;
 
       /* calculate from low poly mesh cage */
       if (is_custom_cage) {
@@ -631,7 +632,7 @@ bool RE_bake_pixels_populate_from_objects(Mesh *me_low,
 
       /* cast ray */
       if (!cast_ray_highpoly(treeData.data(),
-                             tri_low,
+                             *tri_low,
                              tris_high,
                              pixel_array_from,
                              pixel_array_to,
@@ -673,7 +674,7 @@ bool RE_bake_pixels_populate_from_objects(Mesh *me_low,
   return result;
 }
 
-static void bake_differentials(BakeDataZSpan *bd,
+static void bake_differentials(BakeDataZSpan &bd,
                                const float *uv1,
                                const float *uv2,
                                const float *uv3)
@@ -686,31 +687,31 @@ static void bake_differentials(BakeDataZSpan *bd,
   if (fabsf(A) > FLT_EPSILON) {
     A = 1.0f / A;
 
-    bd->du_dx = (uv2[1] - uv3[1]) * A;
-    bd->dv_dx = (uv3[1] - uv1[1]) * A;
+    bd.du_dx = (uv2[1] - uv3[1]) * A;
+    bd.dv_dx = (uv3[1] - uv1[1]) * A;
 
-    bd->du_dy = (uv3[0] - uv2[0]) * A;
-    bd->dv_dy = (uv1[0] - uv3[0]) * A;
+    bd.du_dy = (uv3[0] - uv2[0]) * A;
+    bd.dv_dy = (uv1[0] - uv3[0]) * A;
   }
   else {
-    bd->du_dx = bd->du_dy = 0.0f;
-    bd->dv_dx = bd->dv_dy = 0.0f;
+    bd.du_dx = bd.du_dy = 0.0f;
+    bd.dv_dx = bd.dv_dy = 0.0f;
   }
 }
 
 static void bake_pixels_add_denoise_margin(BakePixel pixel_array[],
-                                           const BakeTargets *targets,
+                                           const BakeTargets &targets,
                                            int margin)
 {
   /* Bake neighboring pixels with the same primitive, so denoising gets a reasonable
    * pixel value rather than a sharp transition that causes artifacts. */
-  for (int image_id = 0; image_id < targets->images.size(); image_id++) {
-    const BakeImage *image = &targets->images[image_id];
+  for (int image_id = 0; image_id < targets.images.size(); image_id++) {
+    const BakeImage &image = targets.images[image_id];
 
-    const int width = image->width;
-    const int height = image->height;
+    const int width = image.width;
+    const int height = image.height;
     const size_t pixels_num = size_t(width) * size_t(height);
-    const size_t image_offset = image->offset;
+    const size_t image_offset = image.offset;
 
     BakePixel *bk_pixels = pixel_array + image_offset;
 
@@ -763,17 +764,17 @@ static void bake_pixels_add_denoise_margin(BakePixel pixel_array[],
   }
 }
 
-void RE_bake_pixels_populate(Mesh *mesh,
+void RE_bake_pixels_populate(const Mesh &mesh,
                              BakePixel pixel_array[],
                              const size_t pixels_num,
-                             const BakeTargets *targets,
+                             const BakeTargets &targets,
                              const StringRef uv_layer,
                              int margin)
 {
-  const bke::AttributeAccessor attributes = mesh->attributes();
+  const bke::AttributeAccessor attributes = mesh.attributes();
   VArraySpan<float2> uv_map;
   if (uv_layer.is_empty()) {
-    const StringRef active_layer_name = mesh->active_uv_map_name();
+    const StringRef active_layer_name = mesh.active_uv_map_name();
     uv_map = *attributes.lookup<float2>(active_layer_name, bke::AttrDomain::Corner);
   }
   else {
@@ -786,7 +787,7 @@ void RE_bake_pixels_populate(Mesh *mesh,
 
   BakeDataZSpan bd;
   bd.pixel_array = pixel_array;
-  bd.zspan = MEM_new_array_zeroed<ZSpan>(targets->images.size(), "bake zspan");
+  bd.zspan = MEM_new_array_zeroed<ZSpan>(targets.images.size(), "bake zspan");
 
   /* initialize all pixel arrays so we know which ones are 'blank' */
   for (int i = 0; i < pixels_num; i++) {
@@ -795,21 +796,21 @@ void RE_bake_pixels_populate(Mesh *mesh,
     pixel_array[i].is_margin = false;
   }
 
-  for (int i = 0; i < targets->images.size(); i++) {
-    zbuf_alloc_span(&bd.zspan[i], targets->images[i].width, targets->images[i].height);
+  for (int i = 0; i < targets.images.size(); i++) {
+    zbuf_alloc_span(bd.zspan[i], targets.images[i].width, targets.images[i].height);
   }
 
-  const int tottri = poly_to_tri_count(mesh->faces_num, mesh->corners_num);
+  const int tottri = poly_to_tri_count(mesh.faces_num, mesh.corners_num);
   int3 *corner_tris = MEM_new_array_uninitialized<int3>(size_t(tottri), __func__);
 
   bke::mesh::corner_tris_calc(
-      mesh->vert_positions(), mesh->faces(), mesh->corner_verts(), {corner_tris, tottri});
+      mesh.vert_positions(), mesh.faces(), mesh.corner_verts(), {corner_tris, tottri});
 
-  const Span<int> tri_faces = mesh->corner_tri_faces();
+  const Span<int> tri_faces = mesh.corner_tri_faces();
   const VArraySpan material_indices = *attributes.lookup<int>("material_index",
                                                               bke::AttrDomain::Face);
 
-  const int materials_num = targets->materials_num;
+  const int materials_num = targets.materials_num;
 
   for (int fill = 0; fill < 2; fill++) {
     for (int i = 0; i < tottri; i++) {
@@ -822,10 +823,10 @@ void RE_bake_pixels_populate(Mesh *mesh,
       const int material_index = (!material_indices.is_empty() && materials_num) ?
                                      clamp_i(material_indices[face_i], 0, materials_num - 1) :
                                      0;
-      Image *image = targets->material_to_image[material_index];
-      for (int image_id = 0; image_id < targets->images.size(); image_id++) {
-        const BakeImage *bk_image = &targets->images[image_id];
-        if (bk_image->image != image) {
+      const Image *image = targets.material_to_image[material_index];
+      for (int image_id = 0; image_id < targets.images.size(); image_id++) {
+        const BakeImage &bk_image = targets.images[image_id];
+        if (bk_image.image != image) {
           continue;
         }
 
@@ -834,16 +835,16 @@ void RE_bake_pixels_populate(Mesh *mesh,
         for (int a = 0; a < 3; a++) {
           const float2 &uv = uv_map[tri[a]];
 
-          vec[a][0] = (uv[0] - bk_image->uv_offset[0]) * float(bk_image->width);
-          vec[a][1] = (uv[1] - bk_image->uv_offset[1]) * float(bk_image->height);
+          vec[a][0] = (uv[0] - bk_image.uv_offset[0]) * float(bk_image.width);
+          vec[a][1] = (uv[1] - bk_image.uv_offset[1]) * float(bk_image.height);
         }
 
         /* Rasterize triangle. */
-        bd.bk_image = bk_image;
-        bake_differentials(&bd, vec[0], vec[1], vec[2]);
+        bd.bk_image = &bk_image;
+        bake_differentials(bd, vec[0], vec[1], vec[2]);
 
         if (!fill) {
-          zspan_rasterize_conservative_wireframe(&bd.zspan[image_id],
+          zspan_rasterize_conservative_wireframe(bd.zspan[image_id],
                                                  static_cast<void *>(&bd),
                                                  vec[0],
                                                  vec[1],
@@ -851,7 +852,7 @@ void RE_bake_pixels_populate(Mesh *mesh,
                                                  store_bake_pixel);
         }
         else {
-          zspan_rasterize_triangle(&bd.zspan[image_id],
+          zspan_rasterize_triangle(bd.zspan[image_id],
                                    static_cast<void *>(&bd),
                                    vec[0],
                                    vec[1],
@@ -862,7 +863,7 @@ void RE_bake_pixels_populate(Mesh *mesh,
     }
   }
 
-  for (int i = 0; i < targets->images.size(); i++) {
+  for (int i = 0; i < targets.images.size(); i++) {
     zbuf_free_span(&bd.zspan[i]);
   }
 
@@ -922,22 +923,22 @@ void RE_bake_normal_world_to_tangent(const BakePixel pixel_array[],
                                      const size_t pixels_num,
                                      const int depth,
                                      float result[],
-                                     Mesh *mesh,
+                                     const Mesh &mesh,
                                      const eBakeNormalSwizzle normal_swizzle[3],
                                      const float mat[4][4])
 {
   size_t i;
 
-  TriTessFace *triangles;
+  const TriTessFace *triangles;
 
-  Mesh *mesh_eval = BKE_mesh_copy_for_eval(*mesh);
+  Mesh *mesh_eval = BKE_mesh_copy_for_eval(mesh);
 
   triangles = mesh_calc_tri_tessface(mesh, true, mesh_eval);
 
   BLI_assert(pixels_num >= 3);
 
   for (i = 0; i < pixels_num; i++) {
-    TriTessFace *triangle;
+    const TriTessFace *triangle;
     float tangents[3][3];
     float normals[3][3];
     float signs[3];
@@ -1047,13 +1048,13 @@ void RE_bake_normal_world_to_object(const BakePixel pixel_array[],
                                     const size_t pixels_num,
                                     const int depth,
                                     float result[],
-                                    Object *ob,
+                                    const Object &ob,
                                     const eBakeNormalSwizzle normal_swizzle[3])
 {
   size_t i;
   float iobmat[4][4];
 
-  invert_m4_m4(iobmat, ob->object_to_world().ptr());
+  invert_m4_m4(iobmat, ob.object_to_world().ptr());
 
   for (i = 0; i < pixels_num; i++) {
     size_t offset;
@@ -1113,10 +1114,10 @@ void RE_bake_ibuf_clear(Image *image, const bool is_tangent)
   BLI_assert(ibuf);
 
   if (is_tangent) {
-    IMB_rectfill(ibuf, ibuf->can_contain_alpha() ? nor_alpha : nor_solid);
+    IMB_rectfill(*ibuf, ibuf->can_contain_alpha() ? nor_alpha : nor_solid);
   }
   else {
-    IMB_rectfill(ibuf, ibuf->can_contain_alpha() ? vec_alpha : vec_solid);
+    IMB_rectfill(*ibuf, ibuf->can_contain_alpha() ? vec_alpha : vec_solid);
   }
 
   BKE_image_release_ibuf(image, ibuf, lock);

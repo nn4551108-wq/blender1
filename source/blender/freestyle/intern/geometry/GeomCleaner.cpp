@@ -81,7 +81,7 @@ void GeomCleaner::CompressIndexedVertexArray(const float *iVertices,
                                              const uint *iIndices,
                                              uint iISize,
                                              float **oVertices,
-                                             uint *oVSize,
+                                             uint &oVSize,
                                              uint **oIndices)
 {
   // First, we build a list of IndexVertex:
@@ -116,8 +116,8 @@ void GeomCleaner::CompressIndexedVertexArray(const float *iVertices,
   }
 
   // Builds the resulting vertex array:
-  *oVSize = 3 * compressedVertices.size();
-  *oVertices = new float[*oVSize];
+  oVSize = 3 * compressedVertices.size();
+  *oVertices = new float[oVSize];
   i = 0;
   for (v = compressedVertices.begin(); v != compressedVertices.end(); v++) {
     (*oVertices)[i] = (*v)[0];
@@ -140,7 +140,7 @@ void GeomCleaner::SortAndCompressIndexedVertexArray(const float *iVertices,
                                                     const uint *iIndices,
                                                     uint iISize,
                                                     float **oVertices,
-                                                    uint *oVSize,
+                                                    uint &oVSize,
                                                     uint **oIndices)
 {
   // tmp arrays used to store the sorted data:
@@ -189,7 +189,7 @@ void GeomCleaner::CleanIndexedVertexArray(const float *iVertices,
                                           const uint *iIndices,
                                           uint iISize,
                                           float **oVertices,
-                                          uint *oVSize,
+                                          uint &oVSize,
                                           uint **oIndices)
 {
   using cleanHashTable = map<Vec3f, uint>;
@@ -223,8 +223,8 @@ void GeomCleaner::CleanIndexedVertexArray(const float *iVertices,
   }
 
   // creation of oVertices array:
-  *oVSize = 3 * newVertices.size();
-  *oVertices = new float[*oVSize];
+  oVSize = 3 * newVertices.size();
+  *oVertices = new float[oVSize];
   currentIndex = 0;
   end = newVertices.end();
   for (v = newVertices.begin(); v != end; v++) {

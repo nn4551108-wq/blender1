@@ -98,17 +98,17 @@ static void node_shader_init_metallic(bNodeTree * /*ntree*/, bNode *node)
   node->custom2 = SHD_CONDUCTOR_F82;
 }
 
-static int node_shader_gpu_bsdf_metallic(GPUMaterial *mat,
-                                         bNode *node,
+static int node_shader_gpu_bsdf_metallic(GPUMaterial &mat,
+                                         bNode &node,
                                          bNodeExecData * /*execdata*/,
                                          GPUNodeStack *in,
                                          GPUNodeStack *out)
 {
-  float use_multi_scatter = (node->custom1 == SHD_GLOSSY_MULTI_GGX) ? 1.0f : 0.0f;
-  float use_complex_ior = (node->custom2 == SHD_PHYSICAL_CONDUCTOR) ? 1.0f : 0.0f;
+  float use_multi_scatter = (node.custom1 == SHD_GLOSSY_MULTI_GGX) ? 1.0f : 0.0f;
+  float use_complex_ior = (node.custom2 == SHD_PHYSICAL_CONDUCTOR) ? 1.0f : 0.0f;
 
   if (!in[7].link) {
-    GPU_link(mat, "world_normals_get", GPU_shading_data(), &in[7].link);
+    GPU_link(mat, "world_normals_get", &GPU_shading_data(), &in[7].link);
   }
 
   GPU_material_flag_set(mat, GPU_MATFLAG_GLOSSY);
@@ -124,14 +124,14 @@ static int node_shader_gpu_bsdf_metallic(GPUMaterial *mat,
   }
 
   return GPU_stack_link(mat,
-                        node,
+                        &node,
                         "node_bsdf_metallic",
                         in,
                         out,
                         GPU_constant(&use_multi_scatter),
                         GPU_constant(&use_complex_ior),
-                        GPU_kernel_globals(),
-                        GPU_shading_data());
+                        &GPU_kernel_globals(),
+                        &GPU_shading_data());
 }
 
 static void node_shader_update_metallic(bNodeTree *ntree, bNode *node)
@@ -199,7 +199,7 @@ void register_node_type_sh_bsdf_metallic()
 
   static bke::bNodeType ntype;
 
-  sh_node_type_base(&ntype, "ShaderNodeBsdfMetallic"_ustr, SH_NODE_BSDF_METALLIC);
+  sh_node_type_base(ntype, "ShaderNodeBsdfMetallic"_ustr, SH_NODE_BSDF_METALLIC);
   ntype.ui_name = "Metallic BSDF";
   ntype.ui_description = "Metallic reflection with microfacet distribution, and metallic fresnel";
   ntype.enum_name_legacy = "BSDF_METALLIC";

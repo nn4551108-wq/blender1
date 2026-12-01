@@ -50,11 +50,11 @@ namespace blender {
 
 static bool has_vaild_project_poll(bContext *C)
 {
-  Main *bmain = CTX_data_main(C);
+  const Main *bmain = CTX_data_main(C);
   return BKE_blender_project_get(bmain) != nullptr;
 }
 
-static void project_mark_dirty(Main *bmain)
+static void project_mark_dirty(const Main *bmain)
 {
   BKE_blender_project_write_callback(bmain, [](bke::BlenderProject *project) {
     if (project) {
@@ -236,18 +236,19 @@ static const EnumPropertyItem *new_project_existing_directory_itemf(bContext *C,
     item.value = i;
     item.identifier = directories[i].c_str();
     item.name = directories[i].c_str();
-    RNA_enum_item_add(&items, &totitem, &item);
+    RNA_enum_item_add(&items, totitem, item);
   }
-  RNA_enum_item_end(&items, &totitem);
+  RNA_enum_item_end(&items, totitem);
   *r_free = true;
   return items;
 }
 
 static bool project_new_poll(bContext *C)
 {
-  Main *bmain = CTX_data_main(C);
+  const Main *bmain = CTX_data_main(C);
   if (BKE_blender_project_get(bmain) != nullptr) {
-    CTX_wm_operator_poll_msg_set(C, IFACE_("Close the current project before creating a new one"));
+    CTX_wm_operator_poll_msg_set(*C,
+                                 IFACE_("Close the current project before creating a new one"));
     return false;
   }
 
@@ -256,7 +257,7 @@ static bool project_new_poll(bContext *C)
 
 static wmOperatorStatus project_new_exec(bContext *C, wmOperator *op)
 {
-  Main *bmain = CTX_data_main(C);
+  const Main *bmain = CTX_data_main(C);
 
   const std::string root_path = new_project_root_path(bmain, op->ptr);
   if (root_path.empty()) {
@@ -310,7 +311,7 @@ static wmOperatorStatus project_new_exec(bContext *C, wmOperator *op)
 
 static wmOperatorStatus project_new_invoke(bContext *C, wmOperator *op, const wmEvent * /*event*/)
 {
-  Main *bmain = CTX_data_main(C);
+  const Main *bmain = CTX_data_main(C);
 
   if (RNA_string_length(op->ptr, "directory") == 0) {
     if (BKE_main_blendfile_path(bmain)[0] != '\0') {
@@ -347,7 +348,7 @@ static wmOperatorStatus project_new_invoke(bContext *C, wmOperator *op, const wm
   new_project_update_directory_from_name_set(op->ptr);
 
   return WM_operator_props_dialog_popup(
-      C,
+      *C,
       op,
       600,
       std::nullopt,
@@ -402,7 +403,7 @@ static void project_new_ui(bContext *C, wmOperator *op)
     button_row.button(
         "",
         ICON_FILEBROWSER,
-        [](bContext &) {},
+        [](const bContext &) {},
         TIP_("The current file needs to be inside of the project's path.\n"
              "To pick a different folder, move the current file there first, or create a new "
              "project from a new unsaved file."));
@@ -442,7 +443,7 @@ void PROJECT_OT_new(wmOperatorType *ot)
   PropertyRNA *prop;
   prop = RNA_def_string(ot->srna, "name", "Untitled Project", 0, "Name", "Name of the project");
   RNA_def_property_flag(prop, PROP_SKIP_SAVE);
-  RNA_def_property_update_runtime(prop, new_project_name_update);
+  RNA_def_property_update_runtime(*prop, new_project_name_update);
 
   prop = RNA_def_string_dir_path(ot->srna,
                                  "directory",
@@ -451,7 +452,7 @@ void PROJECT_OT_new(wmOperatorType *ot)
                                  "Project Root Folder",
                                  "Project folder, created if missing");
   RNA_def_property_flag(prop, PROP_SKIP_SAVE);
-  RNA_def_property_update_runtime(prop, new_project_directory_update);
+  RNA_def_property_update_runtime(*prop, new_project_directory_update);
 
   prop = RNA_def_boolean(
       ot->srna, "update_directory_from_name", false, "Update Directory From Name", "");
@@ -468,7 +469,7 @@ void PROJECT_OT_new(wmOperatorType *ot)
   RNA_def_enum_funcs(prop, new_project_existing_directory_itemf);
   RNA_def_property_flag(prop, PROP_SKIP_SAVE);
   RNA_def_property_flag(prop, PROP_ENUM_NO_TRANSLATE);
-  RNA_def_property_update_runtime(prop, new_project_existing_directory_update);
+  RNA_def_property_update_runtime(*prop, new_project_existing_directory_update);
 }
 
 /** \} */
@@ -512,7 +513,7 @@ static wmOperatorStatus project_open_exec(bContext *C, wmOperator *op)
   }
 
   if (op->flag & OP_IS_INVOKE) {
-    WM_init_splash(C);
+    WM_init_splash(*C);
   }
 
   return OPERATOR_FINISHED;
@@ -520,7 +521,7 @@ static wmOperatorStatus project_open_exec(bContext *C, wmOperator *op)
 
 static void project_open_after_dialog_callback(bContext *C, void *user_data)
 {
-  WM_operator_name_call_with_properties(C,
+  WM_operator_name_call_with_properties(*C,
                                         "PROJECT_OT_open",
                                         wm::OpCallContext::InvokeDefault,
                                         static_cast<IDProperty *>(user_data),
@@ -554,7 +555,7 @@ void PROJECT_OT_open(wmOperatorType *ot)
   ot->invoke = project_open_invoke;
   ot->exec = project_open_exec;
 
-  WM_operator_properties_filesel(ot,
+  WM_operator_properties_filesel(*ot,
                                  FILE_TYPE_FOLDER,
                                  FILE_BLENDER,
                                  FILE_OPENFILE,
@@ -589,7 +590,7 @@ static wmOperatorStatus project_close_exec(bContext *C, wmOperator *op)
   WM_main_add_notifier(NC_WM | ND_PROJECT_CHANGED, nullptr);
 
   if (op->flag & OP_IS_INVOKE) {
-    WM_init_splash(C);
+    WM_init_splash(*C);
   }
 
   return OPERATOR_FINISHED;
@@ -597,7 +598,7 @@ static wmOperatorStatus project_close_exec(bContext *C, wmOperator *op)
 
 static void project_close_after_dialog_callback(bContext *C, void *user_data)
 {
-  WM_operator_name_call_with_properties(C,
+  WM_operator_name_call_with_properties(*C,
                                         "PROJECT_OT_close",
                                         wm::OpCallContext::InvokeDefault,
                                         static_cast<IDProperty *>(user_data),
@@ -640,7 +641,7 @@ void PROJECT_OT_close(wmOperatorType *ot)
 
 static wmOperatorStatus project_config_save_exec(bContext *C, wmOperator * /*op*/)
 {
-  Main *bmain = CTX_data_main(C);
+  const Main *bmain = CTX_data_main(C);
   if (BKE_blender_project_config_file_write(bmain)) {
     return OPERATOR_FINISHED;
   }
@@ -669,32 +670,32 @@ static wmOperatorStatus project_asset_library_add_exec(bContext *C, wmOperator *
   char name[sizeof(bUserAssetLibrary::name)] = "";
   PropertyRNA *prop = RNA_struct_find_property(op->ptr, "name");
   if (RNA_property_is_set(op->ptr, prop)) {
-    RNA_property_string_get(op->ptr, prop, name);
+    RNA_property_string_get(*op->ptr, prop, name);
   }
 
   switch (library_type) {
     case bUserAssetLibraryAddType::Local: {
-      char *dirpath = RNA_string_get_alloc(op->ptr, "directory", std::nullopt, nullptr);
+      const char *dirpath = RNA_string_get_alloc(op->ptr, "directory", std::nullopt, nullptr);
       /* Store directories inside the project relative to the project root. */
       const std::string dirpath_str = BKE_blender_project_read_callback(
           CTX_data_main(C), [&](const bke::BlenderProject *project) {
             return project ? BKE_blender_project_path_make_relative(dirpath, false, *project) :
                              std::string(dirpath);
           });
-      ED_userpref_asset_library_new(C, name, dirpath_str.c_str(), library_type, true, {}, {});
+      ED_userpref_asset_library_new(*C, name, dirpath_str.c_str(), library_type, true, {}, {});
       MEM_delete(dirpath);
       break;
     }
     case bUserAssetLibraryAddType::Remote: {
-      char *remote_url = RNA_string_get_alloc(op->ptr, "remote_url", std::nullopt, nullptr);
-      ED_userpref_asset_library_new(C, name, remote_url, library_type, true, {}, {});
+      const char *remote_url = RNA_string_get_alloc(op->ptr, "remote_url", std::nullopt, nullptr);
+      ED_userpref_asset_library_new(*C, name, remote_url, library_type, true, {}, {});
       MEM_delete(remote_url);
       break;
     }
   }
 
   U.runtime.is_dirty = true;
-  Main *bmain = CTX_data_main(C);
+  const Main *bmain = CTX_data_main(C);
   project_mark_dirty(bmain);
   return OPERATOR_FINISHED;
 }
@@ -714,25 +715,25 @@ static wmOperatorStatus project_asset_library_add_invoke(bContext *C,
   }
 
   return WM_operator_props_popup_confirm_ex(
-      C, op, event, IFACE_("Add Asset Library"), IFACE_("Create"));
+      C, *op, event, IFACE_("Add Asset Library"), IFACE_("Create"));
 }
 
 static void project_asset_library_add_ui(bContext * /*C*/, wmOperator *op)
 {
-  blender::ui::Layout *layout = op->layout;
-  layout->use_property_split_set(true);
-  layout->use_property_decorate_set(false);
+  blender::ui::Layout &layout = *op->layout;
+  layout.use_property_split_set(true);
+  layout.use_property_decorate_set(false);
 
   PointerRNA *ptr = op->ptr;
   const bUserAssetLibraryAddType library_type = RNA_enum_get<bUserAssetLibraryAddType>(ptr,
                                                                                        "type");
   switch (library_type) {
     case bUserAssetLibraryAddType::Remote: {
-      layout->prop(op->ptr, "remote_url", ui::ITEM_R_IMMEDIATE, std::nullopt, ICON_NONE);
+      layout.prop(op->ptr, "remote_url", ui::ITEM_R_IMMEDIATE, std::nullopt, ICON_NONE);
       break;
     }
     case bUserAssetLibraryAddType::Local: {
-      layout->prop(op->ptr, "name", ui::ITEM_R_IMMEDIATE, std::nullopt, ICON_NONE);
+      layout.prop(op->ptr, "name", ui::ITEM_R_IMMEDIATE, std::nullopt, ICON_NONE);
       break;
     }
   }
@@ -769,7 +770,7 @@ void PROJECT_OT_asset_library_add(wmOperatorType *ot)
 
   ot->flag = OPTYPE_INTERNAL | OPTYPE_REGISTER;
 
-  WM_operator_properties_filesel(ot,
+  WM_operator_properties_filesel(*ot,
                                  FILE_TYPE_FOLDER,
                                  FILE_SPECIAL,
                                  FILE_OPENFILE,
@@ -823,13 +824,13 @@ void PROJECT_OT_asset_library_add(wmOperatorType *ot)
 static bool project_asset_library_remove_poll(bContext *C)
 {
   int num_assets = 0;
-  for (bUserAssetLibrary &library : U.asset_libraries) {
+  for (const bUserAssetLibrary &library : U.asset_libraries) {
     if (library.flag & ASSET_LIBRARY_PROJECT_DEFINED) {
       num_assets++;
     }
   }
   if (num_assets == 0) {
-    CTX_wm_operator_poll_msg_set(C, "There is no asset library to remove");
+    CTX_wm_operator_poll_msg_set(*C, "There is no asset library to remove");
     return false;
   }
   return true;
@@ -859,9 +860,9 @@ static wmOperatorStatus project_asset_library_remove_exec(bContext *C, wmOperato
     return OPERATOR_CANCELLED;
   }
 
-  ED_userpref_asset_library_remove(C, library_ptr);
+  ED_userpref_asset_library_remove(*C, *library_ptr);
 
-  Main *bmain = CTX_data_main(C);
+  const Main *bmain = CTX_data_main(C);
   BKE_blender_project_write_callback(bmain, [num_assets](bke::BlenderProject *project) {
     /* num_assets - 2 because we removed one item (-1) and then adjust from size to last possible
      * index.
@@ -873,7 +874,7 @@ static wmOperatorStatus project_asset_library_remove_exec(bContext *C, wmOperato
   project_mark_dirty(bmain);
 
   /* Force full redraw of all windows. */
-  WM_event_add_notifier(C, NC_WINDOW, nullptr);
+  WM_event_add_notifier(*C, NC_WINDOW, nullptr);
 
   return OPERATOR_FINISHED;
 }
@@ -917,7 +918,7 @@ static constexpr EnumPropertyItem project_variable_type_items[] = {
 static wmOperatorStatus project_variable_add_exec(bContext *C, wmOperator *op)
 {
   const VariableType variable_type = RNA_enum_get<VariableType>(op->ptr, "variable_type");
-  Main *bmain = CTX_data_main(C);
+  const Main *bmain = CTX_data_main(C);
   BKE_blender_project_write_callback(bmain, [variable_type](bke::BlenderProject *project) {
     std::string variable_name;
     bke::ProjectVariableType proj_var_type;
@@ -949,7 +950,7 @@ static wmOperatorStatus project_variable_add_exec(bContext *C, wmOperator *op)
     project->active_variable_index = project->variables.size() - 1;
   });
   /* Force full redraw of all windows. */
-  WM_event_add_notifier(C, NC_WINDOW, nullptr);
+  WM_event_add_notifier(*C, NC_WINDOW, nullptr);
 
   return OPERATOR_FINISHED;
 }
@@ -981,7 +982,7 @@ void PROJECT_OT_variable_add(wmOperatorType *ot)
  * \{ */
 static bool project_variable_remove_poll(bContext *C)
 {
-  Main *bmain = CTX_data_main(C);
+  const Main *bmain = CTX_data_main(C);
   return BKE_blender_project_read_callback(bmain, [](const bke::BlenderProject *project) {
     return project != nullptr && project->active_variable_index >= 0 &&
            project->active_variable_index < project->variables.size();
@@ -990,12 +991,12 @@ static bool project_variable_remove_poll(bContext *C)
 
 static wmOperatorStatus project_variable_remove_exec(bContext *C, wmOperator * /*op*/)
 {
-  Main *bmain = CTX_data_main(C);
+  const Main *bmain = CTX_data_main(C);
   BKE_blender_project_write_callback(bmain, [](bke::BlenderProject *project) {
     project->remove_variable(project->variables[project->active_variable_index].get());
   });
   /* Force full redraw of all windows. */
-  WM_event_add_notifier(C, NC_WINDOW, nullptr);
+  WM_event_add_notifier(*C, NC_WINDOW, nullptr);
   return OPERATOR_FINISHED;
 }
 
@@ -1029,7 +1030,7 @@ static constexpr EnumPropertyItem project_variable_move_items[] = {
 static wmOperatorStatus project_variable_move_exec(bContext *C, wmOperator *op)
 {
   const DirectionType direction = RNA_enum_get<DirectionType>(op->ptr, "direction");
-  Main *bmain = CTX_data_main(C);
+  const Main *bmain = CTX_data_main(C);
   BKE_blender_project_write_callback(bmain, [direction](bke::BlenderProject *project) {
     int index = project->active_variable_index;
     if (direction == UP && index > 0) {
@@ -1042,7 +1043,7 @@ static wmOperatorStatus project_variable_move_exec(bContext *C, wmOperator *op)
     }
   });
   /* Force full redraw of all windows. */
-  WM_event_add_notifier(C, NC_WINDOW, nullptr);
+  WM_event_add_notifier(*C, NC_WINDOW, nullptr);
   return OPERATOR_FINISHED;
 }
 

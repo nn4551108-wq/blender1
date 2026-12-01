@@ -91,10 +91,10 @@ struct GSplatEvalCache {
 
   /* --- Internal batch/buffer builders. --- */
 
-  void ensure_builtin_buffers(PointCloud &pointcloud);
-  void ensure_compute_buffers(PointCloud &pointcloud);
-  void ensure_edit_dots_indices(PointCloud &pointcloud);
-  void ensure_attribute(PointCloud &pointcloud, int attrib_i);
+  void ensure_builtin_buffers(const PointCloud &pointcloud);
+  void ensure_compute_buffers(const PointCloud &pointcloud);
+  void ensure_edit_dots_indices(const PointCloud &pointcloud);
+  void ensure_attribute(const PointCloud &pointcloud, int attrib_i);
 
  public:
   /* --- Generic attribute infos. --- */
@@ -137,7 +137,7 @@ struct GSplatEvalCache {
   Batch *surface_get(const PointCloud &pointcloud);
 
   /** Fill and build all requested buffers/batches. */
-  void ensure_requested(PointCloud &pointcloud);
+  void ensure_requested(const PointCloud &pointcloud);
 
   /* Safely discard buffers, batches, etc. */
   void discard_buffers();
@@ -182,22 +182,22 @@ struct GSplatModule {
     }
   }
 
-  gpu::VertBuf *create_dummy_vbo()
+  gpu::VertBuf *create_dummy_vbo() const
   {
     GPUVertFormat format = {0};
     uint dummy_id = GPU_vertformat_attr_add(
-        &format, "dummy", gpu::VertAttrType::SFLOAT_32_32_32_32);
+        format, "dummy", gpu::VertAttrType::SFLOAT_32_32_32_32);
 
-    gpu::VertBuf *vbo = GPU_vertbuf_create_with_format_ex(
+    gpu::VertBuf &vbo = GPU_vertbuf_create_with_format_ex(
         format, GPU_USAGE_STATIC | GPU_USAGE_FLAG_BUFFER_TEXTURE_ONLY);
 
     const float vert[4] = {0.0f, 0.0f, 0.0f, 0.0f};
-    GPU_vertbuf_data_alloc(*vbo, 1);
+    GPU_vertbuf_data_alloc(vbo, 1);
     GPU_vertbuf_attr_fill(vbo, dummy_id, vert);
-    return vbo;
+    return &vbo;
   }
 
-  gpu::UniformBuf *create_dummy_ubo()
+  gpu::UniformBuf *create_dummy_ubo() const
   {
     const uint4 data = uint4(0u);
     gpu::UniformBuf *ubo = GPU_uniformbuf_create_ex(sizeof(uint4), &data, "DummyUBO");

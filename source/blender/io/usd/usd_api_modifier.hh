@@ -34,7 +34,7 @@ struct USDMeshReadParams {
 
 USDMeshReadParams create_mesh_read_params(double motion_sample_time, int read_flags);
 
-CacheArchiveHandle *USD_create_handle(Main *bmain,
+CacheArchiveHandle *USD_create_handle(const Main *bmain,
                                       const char *filepath,
                                       ListBaseT<CacheObjectPath> *object_paths);
 

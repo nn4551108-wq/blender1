@@ -41,7 +41,7 @@ void bmo_edgenet_fill_exec(BMesh *bm, BMOperator *op)
   BMO_slot_buffer_hflag_enable(bm, op->slots_in, "edges", BM_EDGE, BM_ELEM_TAG, false);
 
   BM_mesh_elem_hflag_disable_all(bm, BM_FACE, BM_ELEM_TAG, false);
-  BM_mesh_edgenet(bm, true, true); /* TODO: sides. */
+  BM_mesh_edgenet(*bm, true, true); /* TODO: sides. */
 
   BMO_slot_buffer_from_enabled_hflag(bm, op, op->slots_out, "faces.out", BM_FACE, BM_ELEM_TAG);
 
@@ -65,13 +65,13 @@ void bmo_edgenet_fill_exec(BMesh *bm, BMOperator *op)
                true,
                true);
 
-  BMO_op_exec(bm, &op_attr);
+  BMO_op_exec(*bm, op_attr);
 
   /* check if some faces couldn't be touched */
   if (BMO_slot_buffer_len(op_attr.slots_out, "faces_fail.out")) {
     BMO_op_callf(bm, op->flag, "recalc_face_normals faces=%S", &op_attr, "faces_fail.out");
   }
-  BMO_op_finish(bm, &op_attr);
+  BMO_op_finish(bm, op_attr);
 }
 
 static BMEdge *edge_next(BMesh *bm, BMEdge *e)
@@ -216,9 +216,9 @@ void bmo_edgenet_prepare_exec(BMesh *bm, BMOperator *op)
       std::swap(v3, v4);
     }
 
-    e = BM_edge_create(bm, v1, v3, nullptr, BM_CREATE_NO_DOUBLE);
+    e = BM_edge_create(bm, *v1, v3, nullptr, BM_CREATE_NO_DOUBLE);
     BMO_edge_flag_enable(bm, e, ELE_NEW);
-    e = BM_edge_create(bm, v2, v4, nullptr, BM_CREATE_NO_DOUBLE);
+    e = BM_edge_create(bm, *v2, v4, nullptr, BM_CREATE_NO_DOUBLE);
     BMO_edge_flag_enable(bm, e, ELE_NEW);
   }
   else if (!edges1.is_empty()) {
@@ -228,12 +228,12 @@ void bmo_edgenet_prepare_exec(BMesh *bm, BMOperator *op)
       v1 = BM_vert_in_edge(edges1[1], edges1[0]->v1) ? edges1[0]->v2 : edges1[0]->v1;
       i = edges1.size() - 1;
       v2 = BM_vert_in_edge(edges1[i - 1], edges1[i]->v1) ? edges1[i]->v2 : edges1[i]->v1;
-      e = BM_edge_create(bm, v1, v2, nullptr, BM_CREATE_NO_DOUBLE);
+      e = BM_edge_create(bm, *v1, v2, nullptr, BM_CREATE_NO_DOUBLE);
       BMO_edge_flag_enable(bm, e, ELE_NEW);
     }
   }
 
-  BMO_slot_buffer_from_enabled_flag(bm, op, op->slots_out, "edges.out", BM_EDGE, ELE_NEW);
+  BMO_slot_buffer_from_enabled_flag(bm, *op, op->slots_out, "edges.out", BM_EDGE, ELE_NEW);
 }
 
 }  // namespace blender

@@ -28,14 +28,14 @@ static void node_declare(NodeDeclarationBuilder &b)
   b.add_output<decl::Shader>("BSDF"_ustr);
 }
 
-static int node_shader_gpu_bsdf_diffuse(GPUMaterial *mat,
-                                        bNode *node,
+static int node_shader_gpu_bsdf_diffuse(GPUMaterial &mat,
+                                        bNode &node,
                                         bNodeExecData * /*execdata*/,
                                         GPUNodeStack *in,
                                         GPUNodeStack *out)
 {
   if (!in[2].link) {
-    GPU_link(mat, "world_normals_get", GPU_shading_data(), &in[2].link);
+    GPU_link(mat, "world_normals_get", &GPU_shading_data(), &in[2].link);
   }
 
   GPU_material_flag_set(mat, GPU_MATFLAG_DIFFUSE);
@@ -49,7 +49,7 @@ static int node_shader_gpu_bsdf_diffuse(GPUMaterial *mat,
   }
 
   return GPU_stack_link(
-      mat, node, "node_bsdf_diffuse", in, out, GPU_kernel_globals(), GPU_shading_data());
+      mat, &node, "node_bsdf_diffuse", in, out, &GPU_kernel_globals(), &GPU_shading_data());
 }
 
 NODE_SHADER_MATERIALX_BEGIN
@@ -79,7 +79,7 @@ void register_node_type_sh_bsdf_diffuse()
 
   static bke::bNodeType ntype;
 
-  sh_node_type_base(&ntype, "ShaderNodeBsdfDiffuse"_ustr, SH_NODE_BSDF_DIFFUSE);
+  sh_node_type_base(ntype, "ShaderNodeBsdfDiffuse"_ustr, SH_NODE_BSDF_DIFFUSE);
   ntype.ui_name = "Diffuse BSDF";
   ntype.ui_description = "Lambertian and Oren-Nayar diffuse reflection";
   ntype.enum_name_legacy = "BSDF_DIFFUSE";

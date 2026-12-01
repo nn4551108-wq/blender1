@@ -31,12 +31,12 @@ struct View2DScrollers {
 /**
  * Calculate relevant scroller properties.
  */
-void view2d_scrollers_calc(View2D *v2d, const rcti *mask_custom, View2DScrollers *r_scrollers);
+void view2d_scrollers_calc(View2D &v2d, const rcti *mask_custom, View2DScrollers &r_scrollers);
 
 /**
  * Change the size of the maximum viewable area (i.e. 'tot' rect).
  */
-void view2d_totRect_set_resize(View2D *v2d, int width, int height, bool resize);
+void view2d_totRect_set_resize(View2D &v2d, int width, int height, bool resize);
 
 /**
  * For paginated scrolling, get the page height to scroll. This may be a custom height

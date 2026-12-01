@@ -36,20 +36,20 @@
 
 namespace blender {
 
-void ED_time_scrub_region_rect_get(const ARegion *region, rcti *r_rect)
+void ED_time_scrub_region_rect_get(const ARegion &region, rcti &r_rect)
 {
-  r_rect->xmin = 0;
-  r_rect->xmax = region->winx;
-  r_rect->ymax = region->winy;
-  r_rect->ymin = r_rect->ymax - UI_TIME_SCRUB_MARGIN_Y;
+  r_rect.xmin = 0;
+  r_rect.xmax = region.winx;
+  r_rect.ymax = region.winy;
+  r_rect.ymin = r_rect.ymax - UI_TIME_SCRUB_MARGIN_Y;
 }
 
-static int get_centered_text_y(const rcti *rect)
+static int get_centered_text_y(const rcti &rect)
 {
   return BLI_rcti_cent_y(rect) - UI_SCALE_FAC * 4;
 }
 
-static void draw_background(const rcti *rect)
+static void draw_background(const rcti &rect)
 {
   uint pos = GPU_vertformat_attr_add(immVertexFormat(), "pos", gpu::VertAttrType::SFLOAT_32_32);
   immBindBuiltinProgram(GPU_SHADER_3D_UNIFORM_COLOR);
@@ -58,7 +58,7 @@ static void draw_background(const rcti *rect)
 
   GPU_blend(GPU_BLEND_ALPHA);
 
-  immRectf(pos, rect->xmin, rect->ymin, rect->xmax, rect->ymax);
+  immRectf(pos, rect.xmin, rect.ymin, rect.xmax, rect.ymax);
 
   GPU_blend(GPU_BLEND_NONE);
 
@@ -98,7 +98,7 @@ struct PlayheadDimensions {
 };
 
 static PlayheadDimensions get_playhead_dimensions(const Scene *scene,
-                                                  const rcti *scrub_region_rect,
+                                                  const rcti &scrub_region_rect,
                                                   const float current_frame,
                                                   const bool display_seconds,
                                                   const float region_x)
@@ -127,14 +127,14 @@ static PlayheadDimensions get_playhead_dimensions(const Scene *scene,
     dimensions.stalk_rect.xmax = floor(region_x + U.pixelsize + 1.0f) + dimensions.outline_width;
   }
   dimensions.stalk_rect.ymin = 0.0f;
-  dimensions.stalk_rect.ymax = scrub_region_rect->ymin;
+  dimensions.stalk_rect.ymax = scrub_region_rect.ymin;
 
   /* Box where the frame number is drawn. */
   dimensions.box_rect.xmin = region_x - (box_width / 2.0f);
   dimensions.box_rect.xmax = region_x + (box_width / 2.0f) + 1.0f;
-  dimensions.box_rect.ymin = floor(scrub_region_rect->ymin +
+  dimensions.box_rect.ymin = floor(scrub_region_rect.ymin +
                                    (box_margin - dimensions.outline_width));
-  dimensions.box_rect.ymax = ceil(scrub_region_rect->ymax - box_margin + dimensions.outline_width);
+  dimensions.box_rect.ymax = ceil(scrub_region_rect.ymax - box_margin + dimensions.outline_width);
 
   /* Connecting shape between box and stalk. */
   dimensions.tip_top = dimensions.box_rect.ymin + dimensions.outline_width;
@@ -152,7 +152,7 @@ static void draw_playhead_stalk(const float region_x,
   float outline_width = dimensions.outline_width;
 
   /* Shadow for triangle below frame box. */
-  GPUVertFormat *format = immVertexFormat();
+  GPUVertFormat &format = immVertexFormat();
   uint pos = GPU_vertformat_attr_add(format, "pos", gpu::VertAttrType::SFLOAT_32_32);
   GPU_blend(GPU_BLEND_ALPHA);
   immBindBuiltinProgram(GPU_SHADER_3D_UNIFORM_COLOR);
@@ -170,12 +170,12 @@ static void draw_playhead_stalk(const float region_x,
   GPU_blend(GPU_BLEND_NONE);
 
   ui::draw_roundbox_4fv_ex(
-      &dimensions.stalk_rect, fg_color, nullptr, 1.0f, bg_color, outline_width, 0.0f);
+      dimensions.stalk_rect, fg_color, nullptr, 1.0f, bg_color, outline_width, 0.0f);
 }
 
 static void draw_playhead_box(const float region_x,
                               const char frame_str[64],
-                              const rcti *scrub_region_rect,
+                              const rcti &scrub_region_rect,
                               const PlayheadDimensions &dimensions,
                               const float fg_color[4],
                               const float bg_color[4])
@@ -183,7 +183,7 @@ static void draw_playhead_box(const float region_x,
   draw_roundbox_corner_set(ui::CNR_ALL);
   const float box_corner_radius = 4.0f * UI_SCALE_FAC;
 
-  ui::draw_roundbox_4fv_ex(&dimensions.box_rect,
+  ui::draw_roundbox_4fv_ex(dimensions.box_rect,
                            fg_color,
                            nullptr,
                            1.0f,
@@ -192,10 +192,10 @@ static void draw_playhead_box(const float region_x,
                            box_corner_radius);
 
   /* Frame number text. */
-  const uiFontStyle *fstyle = UI_FSTYLE_WIDGET;
+  const uiFontStyle &fstyle = *UI_FSTYLE_WIDGET;
   uchar text_color[4];
   ui::theme::get_color_4ubv(TH_TEXT_HI, text_color);
-  const int y = BLI_rcti_cent_y(scrub_region_rect) - int(fstyle->points * UI_SCALE_FAC * 0.38f);
+  const int y = BLI_rcti_cent_y(scrub_region_rect) - int(fstyle.points * UI_SCALE_FAC * 0.38f);
   ui::fontstyle_draw_simple(
       fstyle, region_x - (dimensions.text_width / 2.0f), y, frame_str, text_color);
 }
@@ -205,7 +205,7 @@ static void draw_playhead_tip(const float region_x,
                               const PlayheadDimensions &dimensions,
                               const float fg_color[4])
 {
-  GPUVertFormat *format = immVertexFormat();
+  GPUVertFormat &format = immVertexFormat();
   uint pos = GPU_vertformat_attr_add(format, "pos", gpu::VertAttrType::SFLOAT_32_32);
   /* Triangular base under frame number. */
   immBindBuiltinProgram(GPU_SHADER_3D_UNIFORM_COLOR);
@@ -228,8 +228,8 @@ static void draw_playhead_tip(const float region_x,
  */
 static void draw_playhead_ghost(const float frame,
                                 const Scene *scene,
-                                const View2D *v2d,
-                                const rcti *scrub_region_rect,
+                                const View2D &v2d,
+                                const rcti &scrub_region_rect,
                                 const bool display_seconds,
                                 const bool display_stalk)
 {
@@ -257,10 +257,10 @@ static void draw_playhead_ghost(const float frame,
   }
 }
 
-static void draw_current_frame(const Scene *scene,
+static void draw_current_frame(const Scene &scene,
                                bool display_seconds,
-                               const View2D *v2d,
-                               const rcti *scrub_region_rect,
+                               const View2D &v2d,
+                               const rcti &scrub_region_rect,
                                bool display_stalk = true,
                                bool clamp_playhead = false)
 {
@@ -269,14 +269,14 @@ static void draw_current_frame(const Scene *scene,
 
   constexpr int max_frame_string_len = 64;
   char frame_str[max_frame_string_len];
-  ED_time_scrub_frame_str_get(scene, display_seconds, current_frame, frame_str);
+  ED_time_scrub_frame_str_get(&scene, display_seconds, current_frame, frame_str);
 
   PlayheadDimensions dimensions = get_playhead_dimensions(
-      scene, scrub_region_rect, current_frame, display_seconds, region_x);
+      &scene, scrub_region_rect, current_frame, display_seconds, region_x);
 
   if (clamp_playhead) {
-    const float bound_left = scrub_region_rect->xmin + dimensions.text_width / 2.0f;
-    const float bound_right = scrub_region_rect->xmax - dimensions.text_width / 2.0f;
+    const float bound_left = scrub_region_rect.xmin + dimensions.text_width / 2.0f;
+    const float bound_right = scrub_region_rect.xmax - dimensions.text_width / 2.0f;
 
     if (bound_left > bound_right) {
       /* When the available space is smaller than the width of the playhead,
@@ -288,7 +288,7 @@ static void draw_current_frame(const Scene *scene,
     }
 
     dimensions = get_playhead_dimensions(
-        scene, scrub_region_rect, current_frame, display_seconds, region_x);
+        &scene, scrub_region_rect, current_frame, display_seconds, region_x);
   }
 
   float fg_color[4];
@@ -312,52 +312,52 @@ static void draw_current_frame(const Scene *scene,
   }
 }
 
-void ED_time_scrub_draw_current_frame(const ARegion *region,
-                                      const Scene *scene,
+void ED_time_scrub_draw_current_frame(const ARegion &region,
+                                      const Scene &scene,
                                       bool display_seconds,
                                       bool display_stalk,
                                       bool clamp_playhead)
 {
-  const View2D *v2d = &region->v2d;
+  const View2D &v2d = region.v2d;
   GPU_matrix_push_projection();
   wmOrtho2_region_pixelspace(region);
 
   rcti scrub_region_rect;
-  ED_time_scrub_region_rect_get(region, &scrub_region_rect);
+  ED_time_scrub_region_rect_get(region, scrub_region_rect);
 
-  if (scene->r.framelen != 1.0) {
+  if (scene.r.framelen != 1.0) {
     /* In case the time scale feature is active, we draw a second playhead with less opacity to
      * indicate the remapped time. */
     const float ctime = BKE_scene_ctime_get(scene);
-    draw_playhead_ghost(ctime, scene, v2d, &scrub_region_rect, display_seconds, display_stalk);
+    draw_playhead_ghost(ctime, &scene, v2d, scrub_region_rect, display_seconds, display_stalk);
   }
 
   draw_current_frame(
-      scene, display_seconds, v2d, &scrub_region_rect, display_stalk, clamp_playhead);
+      scene, display_seconds, v2d, scrub_region_rect, display_stalk, clamp_playhead);
   GPU_matrix_pop_projection();
 }
 
-void ED_time_scrub_draw(const ARegion *region,
+void ED_time_scrub_draw(const ARegion &region,
                         const Scene *scene,
                         bool display_seconds,
                         bool discrete_frames,
                         const int base)
 {
-  const View2D *v2d = &region->v2d;
+  const View2D &v2d = region.v2d;
 
   GPU_matrix_push_projection();
   wmOrtho2_region_pixelspace(region);
 
   rcti scrub_region_rect;
-  ED_time_scrub_region_rect_get(region, &scrub_region_rect);
+  ED_time_scrub_region_rect_get(region, scrub_region_rect);
 
-  draw_background(&scrub_region_rect);
+  draw_background(scrub_region_rect);
 
   rcti numbers_rect = scrub_region_rect;
-  numbers_rect.ymin = get_centered_text_y(&scrub_region_rect) - 4 * UI_SCALE_FAC;
+  numbers_rect.ymin = get_centered_text_y(scrub_region_rect) - 4 * UI_SCALE_FAC;
   ui::view2d_draw_scale_x(region,
                           v2d,
-                          &numbers_rect,
+                          numbers_rect,
                           scene,
                           display_seconds,
                           !discrete_frames,
@@ -374,11 +374,11 @@ rcti ED_time_scrub_clamp_scroller_mask(const rcti &scroller_mask)
   return clamped_mask;
 }
 
-bool ED_time_scrub_event_in_region(const ARegion *region, const wmEvent *event)
+bool ED_time_scrub_event_in_region(const ARegion &region, const wmEvent &event)
 {
-  rcti rect = region->winrct;
+  rcti rect = region.winrct;
   rect.ymin = rect.ymax - UI_TIME_SCRUB_MARGIN_Y;
-  return BLI_rcti_isect_pt_v(&rect, event->xy);
+  return BLI_rcti_isect_pt_v(&rect, event.xy);
 }
 
 bool ED_time_scrub_event_in_region_poll(const wmWindow * /*win*/,
@@ -386,19 +386,19 @@ bool ED_time_scrub_event_in_region_poll(const wmWindow * /*win*/,
                                         const ARegion *region,
                                         const wmEvent *event)
 {
-  return ED_time_scrub_event_in_region(region, event);
+  return ED_time_scrub_event_in_region(*region, *event);
 }
 
-void ED_time_scrub_channel_search_draw(const bContext *C, ARegion *region, bDopeSheet *dopesheet)
+void ED_time_scrub_channel_search_draw(const bContext &C, ARegion &region, bDopeSheet *dopesheet)
 {
   GPU_matrix_push_projection();
   wmOrtho2_region_pixelspace(region);
 
   rcti rect;
   rect.xmin = 0;
-  rect.xmax = region->winx;
-  rect.ymin = region->winy - UI_TIME_SCRUB_MARGIN_Y;
-  rect.ymax = region->winy;
+  rect.xmax = region.winx;
+  rect.ymin = region.winy - UI_TIME_SCRUB_MARGIN_Y;
+  rect.ymax = region.winy;
 
   uint pos = GPU_vertformat_attr_add(immVertexFormat(), "pos", gpu::VertAttrType::SFLOAT_32_32);
   immBindBuiltinProgram(GPU_SHADER_3D_UNIFORM_COLOR);
@@ -408,11 +408,11 @@ void ED_time_scrub_channel_search_draw(const bContext *C, ARegion *region, bDope
 
   PointerRNA ptr = RNA_pointer_create_discrete(&CTX_wm_screen(C)->id, RNA_DopeSheet, dopesheet);
 
-  const uiStyle *style = ui::style_get_dpi();
+  const uiStyle &style = *ui::style_get_dpi();
   const float padding_x = 2 * UI_SCALE_FAC;
   const float padding_y = UI_SCALE_FAC;
 
-  ui::Block *block = block_begin(C, region, __func__, ui::EmbossType::Emboss);
+  ui::Block &block = *block_begin(C, &region, __func__, ui::EmbossType::Emboss);
   ui::Layout &layout = ui::block_layout(block,
                                         ui::LayoutDirection::Vertical,
                                         ui::LayoutType::Header,
@@ -433,7 +433,7 @@ void ED_time_scrub_channel_search_draw(const bContext *C, ARegion *region, bDope
   /* Make sure the events are consumed from the search and don't reach other UI blocks since this
    * is drawn on top of animation-channels. */
   block_flag_enable(block, ui::BLOCK_CLIP_EVENTS);
-  block_bounds_set_normal(block, 0);
+  block_bounds_set_normal(&block, 0);
   block_end(C, block);
   block_draw(C, block);
 

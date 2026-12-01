@@ -123,10 +123,10 @@ static void node_layout(ui::Layout &layout, bContext * /*C*/, PointerRNA *ptr)
 
 static void node_init(bNodeTree * /*tree*/, bNode *node)
 {
-  NodeGeometryCurvePrimitiveArc *data = MEM_new<NodeGeometryCurvePrimitiveArc>(__func__);
+  NodeGeometryCurvePrimitiveArc &data = *MEM_new<NodeGeometryCurvePrimitiveArc>(__func__);
 
-  data->mode = GEO_NODE_CURVE_PRIMITIVE_ARC_TYPE_RADIUS;
-  node->storage = data;
+  data.mode = GEO_NODE_CURVE_PRIMITIVE_ARC_TYPE_RADIUS;
+  node->storage = &data;
 }
 
 static float3 rotate_vector_around_axis(const float3 vector, const float3 axis, const float angle)
@@ -157,8 +157,8 @@ static Curves *create_arc_curve_from_points(const int resolution,
                                             float &r_radius)
 {
   const int size = connect_center ? resolution + 1 : resolution;
-  Curves *curves_id = bke::curves_new_nomain_single(size, CURVE_TYPE_POLY);
-  bke::CurvesGeometry &curves = curves_id->geometry.wrap();
+  Curves &curves_id = bke::curves_new_nomain_single(size, CURVE_TYPE_POLY);
+  bke::CurvesGeometry &curves = curves_id.geometry.wrap();
 
   const int stepcount = resolution - 1;
   const int centerpoint = resolution;
@@ -264,10 +264,10 @@ static Curves *create_arc_curve_from_points(const int resolution,
   r_center = center;
   r_radius = radius;
   r_normal = normal;
-  return curves_id;
+  return &curves_id;
 }
 
-static Curves *create_arc_curve_from_radius(const int resolution,
+static Curves &create_arc_curve_from_radius(const int resolution,
                                             const float radius,
                                             const float start_angle,
                                             const float sweep_angle,
@@ -275,8 +275,8 @@ static Curves *create_arc_curve_from_radius(const int resolution,
                                             const bool invert_arc)
 {
   const int size = connect_center ? resolution + 1 : resolution;
-  Curves *curves_id = bke::curves_new_nomain_single(size, CURVE_TYPE_POLY);
-  bke::CurvesGeometry &curves = curves_id->geometry.wrap();
+  Curves &curves_id = bke::curves_new_nomain_single(size, CURVE_TYPE_POLY);
+  bke::CurvesGeometry &curves = curves_id.geometry.wrap();
 
   const int stepcount = resolution - 1;
   const int centerpoint = resolution;
@@ -328,7 +328,7 @@ static void node_geo_exec(GeoNodeExecParams params)
       break;
     }
     case GEO_NODE_CURVE_PRIMITIVE_ARC_TYPE_RADIUS: {
-      Curves *curves = create_arc_curve_from_radius(
+      Curves *curves = &create_arc_curve_from_radius(
           std::max(params.extract_input<int>("Resolution"_ustr), 2),
           params.extract_input<float>("Radius"_ustr),
           params.extract_input<float>("Start Angle"_ustr),
@@ -370,7 +370,7 @@ static void node_rna(StructRNA *srna)
 static void node_register()
 {
   static bke::bNodeType ntype;
-  geo_node_type_base(&ntype, "GeometryNodeCurveArc"_ustr, GEO_NODE_CURVE_PRIMITIVE_ARC);
+  geo_node_type_base(ntype, "GeometryNodeCurveArc"_ustr, GEO_NODE_CURVE_PRIMITIVE_ARC);
   ntype.ui_name = "Arc";
   ntype.ui_description = "Generate a poly spline arc";
   ntype.enum_name_legacy = "CURVE_PRIMITIVE_ARC";

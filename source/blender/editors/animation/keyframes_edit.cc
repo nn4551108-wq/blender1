@@ -172,7 +172,7 @@ static short agrp_keyframes_loop(KeyframeEditData *ked,
 /* Loop over all keyframes in the layered Action. */
 static short action_layered_keyframes_loop(KeyframeEditData *ked,
                                            animrig::Action &action,
-                                           animrig::Slot *slot,
+                                           const animrig::Slot *slot,
                                            KeyframeEditFunc key_ok,
                                            KeyframeEditFunc key_cb,
                                            FcuEditFunc fcu_cb)
@@ -250,7 +250,7 @@ static short ob_keyframes_loop(KeyframeEditData *ked,
   /* get F-Curves to take keyframes from */
   filter = ANIMFILTER_DATA_VISIBLE | ANIMFILTER_FCURVESONLY;
   ANIM_animdata_filter(
-      &ac, &anim_data, eAnimFilter_Flags(filter), ac.data, eAnimCont_Types(ac.datatype));
+      ac, &anim_data, eAnimFilter_Flags(filter), ac.data, eAnimCont_Types(ac.datatype));
 
   /* Loop through each F-Curve, applying the operation as required,
    * but stopping on the first one. */
@@ -261,7 +261,7 @@ static short ob_keyframes_loop(KeyframeEditData *ked,
     }
   }
 
-  ANIM_animdata_freelist(&anim_data);
+  ANIM_animdata_freelist(anim_data);
 
   /* Return the return code (defaults to zero if nothing happened). */
   return ret;
@@ -301,7 +301,7 @@ static short scene_keyframes_loop(KeyframeEditData *ked,
   /* get F-Curves to take keyframes from */
   filter = ANIMFILTER_DATA_VISIBLE | ANIMFILTER_FCURVESONLY;
   ANIM_animdata_filter(
-      &ac, &anim_data, eAnimFilter_Flags(filter), ac.data, eAnimCont_Types(ac.datatype));
+      ac, &anim_data, eAnimFilter_Flags(filter), ac.data, eAnimCont_Types(ac.datatype));
 
   /* Loop through each F-Curve, applying the operation as required,
    * but stopping on the first one. */
@@ -312,7 +312,7 @@ static short scene_keyframes_loop(KeyframeEditData *ked,
     }
   }
 
-  ANIM_animdata_freelist(&anim_data);
+  ANIM_animdata_freelist(anim_data);
 
   /* Return the return code (defaults to zero if nothing happened). */
   return ret;
@@ -336,7 +336,7 @@ static short summary_keyframes_loop(KeyframeEditData *ked,
   /* get F-Curves to take keyframes from */
   filter = ANIMFILTER_DATA_VISIBLE | ANIMFILTER_NODUPLIS;
   ANIM_animdata_filter(
-      ac, &anim_data, eAnimFilter_Flags(filter), ac->data, eAnimCont_Types(ac->datatype));
+      *ac, &anim_data, eAnimFilter_Flags(filter), ac->data, eAnimCont_Types(ac->datatype));
 
   /* loop through each F-Curve, working on the keyframes until the first curve aborts */
   for (bAnimListElem &ale : anim_data) {
@@ -356,10 +356,10 @@ static short summary_keyframes_loop(KeyframeEditData *ked,
           float f2 = ked->f2;
 
           if (ked->iterflags & KED_F1_NLA_UNMAP) {
-            ked->f1 = ANIM_nla_tweakedit_remap(&ale, f1, NLATIME_CONVERT_UNMAP);
+            ked->f1 = ANIM_nla_tweakedit_remap(ale, f1, NLATIME_CONVERT_UNMAP);
           }
           if (ked->iterflags & KED_F2_NLA_UNMAP) {
-            ked->f2 = ANIM_nla_tweakedit_remap(&ale, f2, NLATIME_CONVERT_UNMAP);
+            ked->f2 = ANIM_nla_tweakedit_remap(ale, f2, NLATIME_CONVERT_UNMAP);
           }
 
           /* now operate on the channel as per normal */
@@ -384,7 +384,7 @@ static short summary_keyframes_loop(KeyframeEditData *ked,
     }
   }
 
-  ANIM_animdata_freelist(&anim_data);
+  ANIM_animdata_freelist(anim_data);
 
   return ret_code;
 }
@@ -421,13 +421,13 @@ short ANIM_animchannel_keyframes_loop(KeyframeEditData *ked,
        * underneath the data-block that owns `ale->adt`. So that means that the loop is limited to
        * the keys that belong to that slot. */
       animrig::Action &action = static_cast<bAction *>(ale->key_data)->wrap();
-      animrig::Slot *slot = action.slot_for_handle(ale->adt->slot_handle);
+      const animrig::Slot *slot = action.slot_for_handle(ale->adt->slot_handle);
       return action_layered_keyframes_loop(ked, action, slot, key_ok, key_cb, fcu_cb);
     }
     case ALE_ACTION_SLOT: {
       animrig::Action *action = static_cast<animrig::Action *>(ale->key_data);
       BLI_assert(action);
-      animrig::Slot *slot = static_cast<animrig::Slot *>(ale->data);
+      const animrig::Slot *slot = static_cast<animrig::Slot *>(ale->data);
       return action_layered_keyframes_loop(ked, *action, slot, key_ok, key_cb, fcu_cb);
     }
 
@@ -457,14 +457,14 @@ short ANIM_animchannel_keyframes_loop(KeyframeEditData *ked,
   return 0;
 }
 
-void ANIM_animdata_keyframe_callback(bAnimContext *ac,
+void ANIM_animdata_keyframe_callback(bAnimContext &ac,
                                      eAnimFilter_Flags filter,
                                      KeyframeEditFunc callback_fn)
 {
   ListBaseT<bAnimListElem> anim_data = {nullptr, nullptr};
 
   ANIM_animdata_filter(
-      ac, &anim_data, eAnimFilter_Flags(filter), ac->data, eAnimCont_Types(ac->datatype));
+      ac, &anim_data, eAnimFilter_Flags(filter), ac.data, eAnimCont_Types(ac.datatype));
 
   for (bAnimListElem &ale : anim_data) {
     ANIM_fcurve_keyframes_loop(nullptr,
@@ -475,14 +475,14 @@ void ANIM_animdata_keyframe_callback(bAnimContext *ac,
     ale.update |= ANIM_UPDATE_DEFAULT;
   }
 
-  ANIM_animdata_update(ac, &anim_data);
-  ANIM_animdata_freelist(&anim_data);
+  ANIM_animdata_update(&ac, anim_data);
+  ANIM_animdata_freelist(anim_data);
 }
 
 /* ************************************************************************** */
 /* Keyframe Integrity Tools */
 
-void ANIM_editkeyframes_refresh(bAnimContext *ac)
+void ANIM_editkeyframes_refresh(bAnimContext &ac)
 {
   ListBaseT<bAnimListElem> anim_data = {nullptr, nullptr};
   int filter;
@@ -490,7 +490,7 @@ void ANIM_editkeyframes_refresh(bAnimContext *ac)
   /* filter animation data */
   filter = ANIMFILTER_DATA_VISIBLE;
   ANIM_animdata_filter(
-      ac, &anim_data, eAnimFilter_Flags(filter), ac->data, eAnimCont_Types(ac->datatype));
+      ac, &anim_data, eAnimFilter_Flags(filter), ac.data, eAnimCont_Types(ac.datatype));
 
   /* Loop over F-Curves that are likely to have been edited, and tag them to
    * ensure the keyframes are in order and handles are in a valid position. */
@@ -499,8 +499,8 @@ void ANIM_editkeyframes_refresh(bAnimContext *ac)
   }
 
   /* free temp data */
-  ANIM_animdata_update(ac, &anim_data);
-  ANIM_animdata_freelist(&anim_data);
+  ANIM_animdata_update(&ac, anim_data);
+  ANIM_animdata_freelist(anim_data);
 }
 
 /* ************************************************************************** */
@@ -508,14 +508,13 @@ void ANIM_editkeyframes_refresh(bAnimContext *ac)
 
 /* ------------------------ */
 
-static bool handles_visible(KeyframeEditData *ked, BezTriple *bezt)
+static bool handles_visible(const KeyframeEditData &ked, const BezTriple *bezt)
 {
-  const bool handles_shown = (ked->iterflags & KEYFRAME_ITER_HANDLES_INVISIBLE) == 0;
+  const bool handles_shown = (ked.iterflags & KEYFRAME_ITER_HANDLES_INVISIBLE) == 0;
   if (!handles_shown) {
     return false;
   }
-  const bool handles_shown_only_selected = ked->iterflags &
-                                           KEYFRAME_ITER_HANDLES_DEFAULT_INVISIBLE;
+  const bool handles_shown_only_selected = ked.iterflags & KEYFRAME_ITER_HANDLES_DEFAULT_INVISIBLE;
 
   return handles_shown_only_selected ? BEZT_ISSEL_ANY(bezt) : true;
 }
@@ -531,7 +530,7 @@ static short keyframe_ok_checks(
   }
   /* Only act on visible items, so check handle visibility state. */
   if (ked && (ked->iterflags & KEYFRAME_ITER_INCL_HANDLES)) {
-    if (handles_visible(ked, bezt)) {
+    if (handles_visible(*ked, bezt)) {
       if (check(ked, bezt, 0)) {
         ok |= KEYFRAME_OK_H1;
       }
@@ -549,7 +548,7 @@ static short ok_bezier_frame(KeyframeEditData *ked, BezTriple *bezt)
 {
   /* frame is stored in f1 property (this float accuracy check may need to be dropped?) */
   const short ok = keyframe_ok_checks(
-      ked, bezt, [](KeyframeEditData *ked, BezTriple *bezt, int index) -> bool {
+      ked, bezt, [](const KeyframeEditData *ked, const BezTriple *bezt, int index) -> bool {
         return IS_EQF(bezt->vec[index][0], ked->f1);
       });
 
@@ -559,7 +558,7 @@ static short ok_bezier_frame(KeyframeEditData *ked, BezTriple *bezt)
 static short ok_bezier_framerange(KeyframeEditData *ked, BezTriple *bezt)
 {
   const short ok = keyframe_ok_checks(
-      ked, bezt, [](KeyframeEditData *ked, BezTriple *bezt, int index) -> bool {
+      ked, bezt, [](const KeyframeEditData *ked, const BezTriple *bezt, int index) -> bool {
         return (bezt->vec[index][0] > ked->f1) && (bezt->vec[index][0] < ked->f2);
       });
 
@@ -594,7 +593,7 @@ static short ok_bezier_value(KeyframeEditData *ked, BezTriple *bezt)
    *   so that we won't have conflicts when using f1 for frames too?
    */
   const short ok = keyframe_ok_checks(
-      ked, bezt, [](KeyframeEditData *ked, BezTriple *bezt, int index) -> bool {
+      ked, bezt, [](const KeyframeEditData *ked, const BezTriple *bezt, int index) -> bool {
         return IS_EQF(bezt->vec[index][1], ked->f1);
       });
 
@@ -605,7 +604,7 @@ static short ok_bezier_valuerange(KeyframeEditData *ked, BezTriple *bezt)
 {
   /* value range is stored in float properties */
   const short ok = keyframe_ok_checks(
-      ked, bezt, [](KeyframeEditData *ked, BezTriple *bezt, int index) -> bool {
+      ked, bezt, [](const KeyframeEditData *ked, const BezTriple *bezt, int index) -> bool {
         return (bezt->vec[index][1] > ked->f1) && (bezt->vec[index][1] < ked->f2);
       });
 
@@ -620,21 +619,21 @@ static short ok_bezier_region(KeyframeEditData *ked, BezTriple *bezt)
   }
 
   const short ok = keyframe_ok_checks(
-      ked, bezt, [](KeyframeEditData *ked, BezTriple *bezt, int index) -> bool {
-        return BLI_rctf_isect_pt_v(static_cast<rctf *>(ked->data), bezt->vec[index]);
+      ked, bezt, [](KeyframeEditData *ked, const BezTriple *bezt, int index) -> bool {
+        return BLI_rctf_isect_pt_v(*static_cast<rctf *>(ked->data), bezt->vec[index]);
       });
 
   return ok;
 }
 
-bool keyframe_region_lasso_test(const KeyframeEdit_LassoData *data_lasso, const float xy[2])
+bool keyframe_region_lasso_test(const KeyframeEdit_LassoData &data_lasso, const float xy[2])
 {
-  if (BLI_rctf_isect_pt_v(data_lasso->rectf_scaled, xy)) {
+  if (BLI_rctf_isect_pt_v(*data_lasso.rectf_scaled, xy)) {
     float xy_view[2];
 
-    BLI_rctf_transform_pt_v(data_lasso->rectf_view, data_lasso->rectf_scaled, xy_view, xy);
+    BLI_rctf_transform_pt_v(*data_lasso.rectf_view, *data_lasso.rectf_scaled, xy_view, xy);
 
-    if (BLI_lasso_is_point_inside(data_lasso->mcoords, xy_view[0], xy_view[1], INT_MAX)) {
+    if (BLI_lasso_is_point_inside(data_lasso.mcoords, xy_view[0], xy_view[1], INT_MAX)) {
       return true;
     }
   }
@@ -650,8 +649,8 @@ static short ok_bezier_region_lasso(KeyframeEditData *ked, BezTriple *bezt)
   }
 
   const short ok = keyframe_ok_checks(
-      ked, bezt, [](KeyframeEditData *ked, BezTriple *bezt, int index) -> bool {
-        return keyframe_region_lasso_test(static_cast<KeyframeEdit_LassoData *>(ked->data),
+      ked, bezt, [](KeyframeEditData *ked, const BezTriple *bezt, int index) -> bool {
+        return keyframe_region_lasso_test(*static_cast<KeyframeEdit_LassoData *>(ked->data),
                                           bezt->vec[index]);
       });
 
@@ -662,7 +661,7 @@ static short ok_bezier_channel_lasso(KeyframeEditData *ked, BezTriple *bezt)
 {
   /* check for lasso customdata (KeyframeEdit_LassoData) */
   if (ked->data) {
-    KeyframeEdit_LassoData *data = static_cast<KeyframeEdit_LassoData *>(ked->data);
+    KeyframeEdit_LassoData &data = *static_cast<KeyframeEdit_LassoData *>(ked->data);
     float pt[2];
 
     /* late-binding remap of the x values (for summary channels) */
@@ -671,8 +670,8 @@ static short ok_bezier_channel_lasso(KeyframeEditData *ked, BezTriple *bezt)
      * curve will also reset by itself...
      */
     if (ked->iterflags & (KED_F1_NLA_UNMAP | KED_F2_NLA_UNMAP)) {
-      data->rectf_scaled->xmin = ked->f1;
-      data->rectf_scaled->xmax = ked->f2;
+      data.rectf_scaled->xmin = ked->f1;
+      data.rectf_scaled->xmax = ked->f2;
     }
 
     /* only use the x-coordinate of the point; the y is the channel range... */
@@ -686,16 +685,16 @@ static short ok_bezier_channel_lasso(KeyframeEditData *ked, BezTriple *bezt)
   return 0;
 }
 
-bool keyframe_region_circle_test(const KeyframeEdit_CircleData *data_circle, const float xy[2])
+bool keyframe_region_circle_test(const KeyframeEdit_CircleData &data_circle, const float xy[2])
 {
-  if (BLI_rctf_isect_pt_v(data_circle->rectf_scaled, xy)) {
+  if (BLI_rctf_isect_pt_v(*data_circle.rectf_scaled, xy)) {
     float xy_view[2];
 
-    BLI_rctf_transform_pt_v(data_circle->rectf_view, data_circle->rectf_scaled, xy_view, xy);
+    BLI_rctf_transform_pt_v(*data_circle.rectf_view, *data_circle.rectf_scaled, xy_view, xy);
 
-    xy_view[0] = xy_view[0] - data_circle->mval[0];
-    xy_view[1] = xy_view[1] - data_circle->mval[1];
-    return len_squared_v2(xy_view) < data_circle->radius_squared;
+    xy_view[0] = xy_view[0] - data_circle.mval[0];
+    xy_view[1] = xy_view[1] - data_circle.mval[1];
+    return len_squared_v2(xy_view) < data_circle.radius_squared;
   }
 
   return false;
@@ -709,8 +708,8 @@ static short ok_bezier_region_circle(KeyframeEditData *ked, BezTriple *bezt)
   }
 
   const short ok = keyframe_ok_checks(
-      ked, bezt, [](KeyframeEditData *ked, BezTriple *bezt, int index) -> bool {
-        return keyframe_region_circle_test(static_cast<KeyframeEdit_CircleData *>(ked->data),
+      ked, bezt, [](KeyframeEditData *ked, const BezTriple *bezt, int index) -> bool {
+        return keyframe_region_circle_test(*static_cast<KeyframeEdit_CircleData *>(ked->data),
                                            bezt->vec[index]);
       });
 
@@ -721,7 +720,7 @@ static short ok_bezier_channel_circle(KeyframeEditData *ked, BezTriple *bezt)
 {
   /* check for circle select customdata (KeyframeEdit_CircleData) */
   if (ked->data) {
-    KeyframeEdit_CircleData *data = static_cast<KeyframeEdit_CircleData *>(ked->data);
+    KeyframeEdit_CircleData &data = *static_cast<KeyframeEdit_CircleData *>(ked->data);
     float pt[2];
 
     /* late-binding remap of the x values (for summary channels) */
@@ -730,8 +729,8 @@ static short ok_bezier_channel_circle(KeyframeEditData *ked, BezTriple *bezt)
      * curve will also reset by itself...
      */
     if (ked->iterflags & (KED_F1_NLA_UNMAP | KED_F2_NLA_UNMAP)) {
-      data->rectf_scaled->xmin = ked->f1;
-      data->rectf_scaled->xmax = ked->f2;
+      data.rectf_scaled->xmin = ked->f1;
+      data.rectf_scaled->xmax = ked->f2;
     }
 
     /* only use the x-coordinate of the point; the y is the channel range... */
@@ -822,7 +821,7 @@ short bezt_to_cfraelem(KeyframeEditData *ked, BezTriple *bezt)
   /* bAnimListElem so we can do NLA mapping, we want the cfra to be in "global" time */
   bAnimListElem *ale = static_cast<bAnimListElem *>(ked->data);
   if (ale != nullptr) {
-    ce->cfra = ANIM_nla_tweakedit_remap(ale, bezt->vec[1][0], NLATIME_CONVERT_MAP);
+    ce->cfra = ANIM_nla_tweakedit_remap(*ale, bezt->vec[1][0], NLATIME_CONVERT_MAP);
   }
   else {
     ce->cfra = bezt->vec[1][0];
@@ -831,17 +830,17 @@ short bezt_to_cfraelem(KeyframeEditData *ked, BezTriple *bezt)
   return 0;
 }
 
-void bezt_remap_times(KeyframeEditData *ked, BezTriple *bezt)
+void bezt_remap_times(KeyframeEditData &ked, BezTriple &bezt)
 {
-  KeyframeEditCD_Remap *rmap = static_cast<KeyframeEditCD_Remap *>(ked->data);
-  const float scale = (rmap->newMax - rmap->newMin) / (rmap->oldMax - rmap->oldMin);
+  const KeyframeEditCD_Remap &rmap = *static_cast<KeyframeEditCD_Remap *>(ked.data);
+  const float scale = (rmap.newMax - rmap.newMin) / (rmap.oldMax - rmap.oldMin);
 
   /* perform transform on all three handles unless indicated otherwise */
   /* TODO: need to include some checks for that */
 
-  bezt->vec[0][0] = scale * (bezt->vec[0][0] - rmap->oldMin) + rmap->newMin;
-  bezt->vec[1][0] = scale * (bezt->vec[1][0] - rmap->oldMin) + rmap->newMin;
-  bezt->vec[2][0] = scale * (bezt->vec[2][0] - rmap->oldMin) + rmap->newMin;
+  bezt.vec[0][0] = scale * (bezt.vec[0][0] - rmap.oldMin) + rmap.newMin;
+  bezt.vec[1][0] = scale * (bezt.vec[1][0] - rmap.oldMin) + rmap.newMin;
+  bezt.vec[2][0] = scale * (bezt.vec[2][0] - rmap.oldMin) + rmap.newMin;
 }
 
 /* ******************************************* */
@@ -851,7 +850,7 @@ void bezt_remap_times(KeyframeEditData *ked, BezTriple *bezt)
 static short snap_bezier_nearest(KeyframeEditData * /*ked*/, BezTriple *bezt)
 {
   if (bezt->f2 & SELECT) {
-    BKE_fcurve_keyframe_move_time_with_handles(bezt, floorf(bezt->vec[1][0] + 0.5f));
+    BKE_fcurve_keyframe_move_time_with_handles(*bezt, floorf(bezt->vec[1][0] + 0.5f));
   }
   return 0;
 }
@@ -859,11 +858,12 @@ static short snap_bezier_nearest(KeyframeEditData * /*ked*/, BezTriple *bezt)
 /* snaps the keyframe to the nearest second */
 static short snap_bezier_nearestsec(KeyframeEditData *ked, BezTriple *bezt)
 {
-  const Scene *scene = ked->scene;
-  const float secf = float(scene->frames_per_second());
+  const Scene &scene = *ked->scene;
+  const float secf = float(scene.frames_per_second());
 
   if (bezt->f2 & SELECT) {
-    BKE_fcurve_keyframe_move_time_with_handles(bezt, floorf(bezt->vec[1][0] / secf + 0.5f) * secf);
+    BKE_fcurve_keyframe_move_time_with_handles(*bezt,
+                                               floorf(bezt->vec[1][0] / secf + 0.5f) * secf);
   }
   return 0;
 }
@@ -873,7 +873,7 @@ static short snap_bezier_cframe(KeyframeEditData *ked, BezTriple *bezt)
 {
   const Scene *scene = ked->scene;
   if (bezt->f2 & SELECT) {
-    BKE_fcurve_keyframe_move_time_with_handles(bezt, float(scene->r.cfra));
+    BKE_fcurve_keyframe_move_time_with_handles(*bezt, float(scene->r.cfra));
   }
   return 0;
 }
@@ -883,7 +883,8 @@ static short snap_bezier_nearmarker(KeyframeEditData *ked, BezTriple *bezt)
 {
   if (bezt->f2 & SELECT) {
     BKE_fcurve_keyframe_move_time_with_handles(
-        bezt, float(ED_markers_find_nearest_marker_time(&ked->time_marker_list, bezt->vec[1][0])));
+        *bezt,
+        float(ED_markers_find_nearest_marker_time(&ked->time_marker_list, bezt->vec[1][0])));
   }
   return 0;
 }
@@ -908,7 +909,7 @@ static short snap_bezier_horizontal(KeyframeEditData * /*ked*/, BezTriple *bezt)
 static short snap_bezier_time(KeyframeEditData *ked, BezTriple *bezt)
 {
   if (bezt->f2 & SELECT) {
-    BKE_fcurve_keyframe_move_time_with_handles(bezt, ked->f1);
+    BKE_fcurve_keyframe_move_time_with_handles(*bezt, ked->f1);
   }
   return 0;
 }
@@ -917,7 +918,7 @@ static short snap_bezier_time(KeyframeEditData *ked, BezTriple *bezt)
 static short snap_bezier_value(KeyframeEditData *ked, BezTriple *bezt)
 {
   if (bezt->f2 & SELECT) {
-    BKE_fcurve_keyframe_move_value_with_handles(bezt, ked->f1);
+    BKE_fcurve_keyframe_move_value_with_handles(*bezt, ked->f1);
   }
   return 0;
 }
@@ -947,16 +948,16 @@ KeyframeEditFunc ANIM_editkeyframes_snap(short mode)
 
 /* --------- */
 
-static void mirror_bezier_xaxis_ex(BezTriple *bezt, const float center)
+static void mirror_bezier_xaxis_ex(BezTriple &bezt, const float center)
 {
   for (int i = 0; i < 3; i++) {
-    float diff = (center - bezt->vec[i][0]);
-    bezt->vec[i][0] = (center + diff);
+    float diff = (center - bezt.vec[i][0]);
+    bezt.vec[i][0] = (center + diff);
   }
-  swap_v3_v3(bezt->vec[0], bezt->vec[2]);
+  swap_v3_v3(bezt.vec[0], bezt.vec[2]);
 
-  std::swap(bezt->h1, bezt->h2);
-  std::swap(bezt->f1, bezt->f3);
+  std::swap(bezt.h1, bezt.h2);
+  std::swap(bezt.f1, bezt.f3);
 }
 
 static void mirror_bezier_yaxis_ex(BezTriple *bezt, const float center)
@@ -972,7 +973,7 @@ static short mirror_bezier_cframe(KeyframeEditData *ked, BezTriple *bezt)
   const Scene *scene = ked->scene;
 
   if (bezt->f2 & SELECT) {
-    mirror_bezier_xaxis_ex(bezt, scene->r.cfra);
+    mirror_bezier_xaxis_ex(*bezt, scene->r.cfra);
   }
 
   return 0;
@@ -982,7 +983,7 @@ static short mirror_bezier_yaxis(KeyframeEditData * /*ked*/, BezTriple *bezt)
 {
   if (bezt->f2 & SELECT) {
     /* Yes, names are inverted, we are mirroring across y axis, hence along x axis... */
-    mirror_bezier_xaxis_ex(bezt, 0.0f);
+    mirror_bezier_xaxis_ex(*bezt, 0.0f);
   }
 
   return 0;
@@ -1002,7 +1003,7 @@ static short mirror_bezier_marker(KeyframeEditData *ked, BezTriple *bezt)
 {
   /* mirroring time stored in f1 */
   if (bezt->f2 & SELECT) {
-    mirror_bezier_xaxis_ex(bezt, ked->f1);
+    mirror_bezier_xaxis_ex(*bezt, ked->f1);
   }
 
   return 0;
@@ -1012,7 +1013,7 @@ static short mirror_bezier_time(KeyframeEditData *ked, BezTriple *bezt)
 {
   /* value to mirror over is stored in f1 */
   if (bezt->f2 & SELECT) {
-    mirror_bezier_xaxis_ex(bezt, ked->f1);
+    mirror_bezier_xaxis_ex(*bezt, ked->f1);
   }
 
   return 0;
@@ -1310,7 +1311,7 @@ static void handle_set_length(float vec[3][3], const int idx, const float handle
   add_v2_v2v2(vec[idx], vec[1], handle_direction);
 }
 
-void ANIM_fcurve_equalize_keyframes_loop(FCurve *fcu,
+void ANIM_fcurve_equalize_keyframes_loop(FCurve &fcu,
                                          const eEditKeyframes_Equalize mode,
                                          const float handle_length,
                                          const bool flatten)
@@ -1321,7 +1322,7 @@ void ANIM_fcurve_equalize_keyframes_loop(FCurve *fcu,
   const float flat_direction_right[2] = {handle_length, 0.0f};
 
   /* Loop through an F-Curves keyframes. */
-  for (bezt = fcu->bezt, i = 0; i < fcu->totvert; bezt++, i++) {
+  for (bezt = fcu.bezt, i = 0; i < fcu.totvert; bezt++, i++) {
     if ((bezt->f2 & SELECT) == 0) {
       continue;
     }
@@ -1533,7 +1534,7 @@ static short select_bezier_add(KeyframeEditData *ked, BezTriple *bezt)
 {
   /* Only act on visible items, so check handle visibility state. */
   /* if we've got info on what to select, use it, otherwise select all */
-  if ((ked) && (ked->iterflags & KEYFRAME_ITER_INCL_HANDLES) && handles_visible(ked, bezt)) {
+  if ((ked) && (ked->iterflags & KEYFRAME_ITER_INCL_HANDLES) && handles_visible(*ked, bezt)) {
     if (ked->curflags & KEYFRAME_OK_KEY) {
       bezt->f2 |= BEZT_FLAG_SELECT;
     }
@@ -1555,7 +1556,7 @@ static short select_bezier_subtract(KeyframeEditData *ked, BezTriple *bezt)
 {
   /* Only act on visible items, so check handle visibility state. */
   /* if we've got info on what to deselect, use it, otherwise deselect all */
-  if ((ked) && (ked->iterflags & KEYFRAME_ITER_INCL_HANDLES) && handles_visible(ked, bezt)) {
+  if ((ked) && (ked->iterflags & KEYFRAME_ITER_INCL_HANDLES) && handles_visible(*ked, bezt)) {
     if (ked->curflags & KEYFRAME_OK_KEY) {
       bezt->f2 &= ~BEZT_FLAG_SELECT;
     }
@@ -1627,7 +1628,7 @@ static short selmap_build_bezier_more(KeyframeEditData *ked, BezTriple *bezt)
 
   /* if previous is selected, that means that selection should extend across */
   if (i > 0) {
-    BezTriple *prev = bezt - 1;
+    const BezTriple *prev = bezt - 1;
 
     if (BEZT_ISSEL_ANY(prev)) {
       map[i] = 1;
@@ -1637,7 +1638,7 @@ static short selmap_build_bezier_more(KeyframeEditData *ked, BezTriple *bezt)
 
   /* if next is selected, that means that selection should extend across */
   if (i < (fcu->totvert - 1)) {
-    BezTriple *next = bezt + 1;
+    const BezTriple *next = bezt + 1;
 
     if (BEZT_ISSEL_ANY(next)) {
       map[i] = 1;
@@ -1660,7 +1661,7 @@ static short selmap_build_bezier_less(KeyframeEditData *ked, BezTriple *bezt)
   if (BEZT_ISSEL_ANY(bezt)) {
     /* if previous is not selected, we're on the tip of an iceberg */
     if (i > 0) {
-      BezTriple *prev = bezt - 1;
+      const BezTriple *prev = bezt - 1;
 
       if (BEZT_ISSEL_ANY(prev) == 0) {
         return 0;
@@ -1673,7 +1674,7 @@ static short selmap_build_bezier_less(KeyframeEditData *ked, BezTriple *bezt)
 
     /* if next is not selected, we're on the tip of an iceberg */
     if (i < (fcu->totvert - 1)) {
-      BezTriple *next = bezt + 1;
+      const BezTriple *next = bezt + 1;
 
       if (BEZT_ISSEL_ANY(next) == 0) {
         return 0;

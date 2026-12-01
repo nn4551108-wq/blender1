@@ -29,17 +29,17 @@
 
 namespace blender {
 
-Mesh *BKE_mesh_mirror_bisect_on_mirror_plane_for_modifier(MirrorModifierData *mmd,
-                                                          const Mesh *mesh,
+Mesh &BKE_mesh_mirror_bisect_on_mirror_plane_for_modifier(const MirrorModifierData &mmd,
+                                                          const Mesh &mesh,
                                                           int axis,
                                                           const float plane_co[3],
                                                           float plane_no[3])
 {
-  bool do_bisect_flip_axis = ((axis == 0 && mmd->flag & MOD_MIR_BISECT_FLIP_AXIS_X) ||
-                              (axis == 1 && mmd->flag & MOD_MIR_BISECT_FLIP_AXIS_Y) ||
-                              (axis == 2 && mmd->flag & MOD_MIR_BISECT_FLIP_AXIS_Z));
+  bool do_bisect_flip_axis = ((axis == 0 && mmd.flag & MOD_MIR_BISECT_FLIP_AXIS_X) ||
+                              (axis == 1 && mmd.flag & MOD_MIR_BISECT_FLIP_AXIS_Y) ||
+                              (axis == 2 && mmd.flag & MOD_MIR_BISECT_FLIP_AXIS_Z));
 
-  const float bisect_distance = mmd->bisect_threshold;
+  const float bisect_distance = mmd.bisect_threshold;
 
   Mesh *result;
   BMesh *bm;
@@ -55,7 +55,7 @@ Mesh *BKE_mesh_mirror_bisect_on_mirror_plane_for_modifier(MirrorModifierData *mm
   bmesh_from_mesh_params.cd_mask_extra.emask = CD_MASK_ORIGINDEX;
   bmesh_from_mesh_params.cd_mask_extra.pmask = CD_MASK_ORIGINDEX;
 
-  bm = BKE_mesh_to_bmesh_ex(mesh, &bmesh_create_params, &bmesh_from_mesh_params);
+  bm = &BKE_mesh_to_bmesh_ex(&mesh, bmesh_create_params, &bmesh_from_mesh_params);
 
   /* Define bisecting plane (aka mirror plane). */
   float plane[4];
@@ -67,7 +67,7 @@ Mesh *BKE_mesh_mirror_bisect_on_mirror_plane_for_modifier(MirrorModifierData *mm
   }
   plane_from_point_normal_v3(plane, plane_co, plane_no);
 
-  BM_mesh_bisect_plane(bm, plane, true, false, 0, 0, bisect_distance);
+  BM_mesh_bisect_plane(*bm, plane, true, false, 0, 0, bisect_distance);
 
   /* Plane definitions for vert killing. */
   float plane_offset[4];
@@ -77,14 +77,14 @@ Mesh *BKE_mesh_mirror_bisect_on_mirror_plane_for_modifier(MirrorModifierData *mm
   /* Delete verts across the mirror plane. */
   BM_ITER_MESH_MUTABLE (v, v_next, &viter, bm, BM_VERTS_OF_MESH) {
     if (plane_point_side_v3(plane_offset, v->co) > 0.0f) {
-      BM_vert_kill(bm, v);
+      BM_vert_kill(*bm, *v);
     }
   }
 
-  result = BKE_mesh_from_bmesh_for_eval_nomain(bm, nullptr, mesh);
-  BM_mesh_free(bm);
+  result = &BKE_mesh_from_bmesh_for_eval_nomain(*bm, nullptr, mesh);
+  BM_mesh_free(*bm);
 
-  return result;
+  return *result;
 }
 
 void BKE_mesh_mirror_apply_mirror_on_axis(Main *bmain,
@@ -100,8 +100,8 @@ void BKE_mesh_mirror_apply_mirror_on_axis(Main *bmain,
   bmesh_from_mesh_params.calc_vert_normal = true;
   bmesh_from_mesh_params.cd_mask_extra.vmask = CD_MASK_SHAPEKEY;
 
-  BMesh *bm = BKE_mesh_to_bmesh_ex(mesh, &bmesh_create_params, &bmesh_from_mesh_params);
-  BMO_op_callf(bm,
+  BMesh &bm = BKE_mesh_to_bmesh_ex(mesh, bmesh_create_params, &bmesh_from_mesh_params);
+  BMO_op_callf(&bm,
                (BMO_FLAG_DEFAULTS & ~BMO_FLAG_RESPECT_HIDE),
                "symmetrize input=%avef direction=%i dist=%f use_shapekey=%b",
                axis,
@@ -111,12 +111,12 @@ void BKE_mesh_mirror_apply_mirror_on_axis(Main *bmain,
   BMeshToMeshParams bmesh_to_mesh_params{};
   bmesh_to_mesh_params.calc_object_remap = true;
 
-  BM_mesh_bm_to_me(bmain, bm, mesh, &bmesh_to_mesh_params);
+  BM_mesh_bm_to_me(bmain, &bm, mesh, &bmesh_to_mesh_params);
   BM_mesh_free(bm);
 }
 
-Mesh *BKE_mesh_mirror_apply_mirror_on_axis_for_modifier(MirrorModifierData *mmd,
-                                                        Object *ob,
+Mesh &BKE_mesh_mirror_apply_mirror_on_axis_for_modifier(const MirrorModifierData &mmd,
+                                                        const Object &ob,
                                                         const Mesh *mesh,
                                                         const int axis,
                                                         const bool use_correct_order_on_merge,
@@ -124,12 +124,12 @@ Mesh *BKE_mesh_mirror_apply_mirror_on_axis_for_modifier(MirrorModifierData *mmd,
                                                         int *r_vert_merge_map_len)
 {
   using namespace blender::bke;
-  const float tolerance_sq = mmd->tolerance * mmd->tolerance;
-  const bool do_vtargetmap = (mmd->flag & MOD_MIR_NO_MERGE) == 0 && r_vert_merge_map != nullptr;
+  const float tolerance_sq = mmd.tolerance * mmd.tolerance;
+  const bool do_vtargetmap = (mmd.flag & MOD_MIR_NO_MERGE) == 0 && r_vert_merge_map != nullptr;
 
-  const bool do_bisect = ((axis == 0 && mmd->flag & MOD_MIR_BISECT_AXIS_X) ||
-                          (axis == 1 && mmd->flag & MOD_MIR_BISECT_AXIS_Y) ||
-                          (axis == 2 && mmd->flag & MOD_MIR_BISECT_AXIS_Z));
+  const bool do_bisect = ((axis == 0 && mmd.flag & MOD_MIR_BISECT_AXIS_X) ||
+                          (axis == 1 && mmd.flag & MOD_MIR_BISECT_AXIS_Y) ||
+                          (axis == 2 && mmd.flag & MOD_MIR_BISECT_AXIS_Z));
 
   float mtx[4][4];
   float plane_co[3], plane_no[3];
@@ -140,7 +140,7 @@ Mesh *BKE_mesh_mirror_apply_mirror_on_axis_for_modifier(MirrorModifierData *mmd,
   unit_m4(mtx);
   mtx[axis][axis] = -1.0f;
 
-  Object *mirror_ob = mmd->mirror_ob;
+  const Object *mirror_ob = mmd.mirror_ob;
   if (mirror_ob != nullptr) {
     float tmp[4][4];
     float itmp[4][4];
@@ -148,7 +148,7 @@ Mesh *BKE_mesh_mirror_apply_mirror_on_axis_for_modifier(MirrorModifierData *mmd,
     /* tmp is a transform from coords relative to the object's own origin,
      * to coords relative to the mirror object origin */
     invert_m4_m4(tmp, mirror_ob->object_to_world().ptr());
-    mul_m4_m4m4(tmp, tmp, ob->object_to_world().ptr());
+    mul_m4_m4m4(tmp, tmp, ob.object_to_world().ptr());
 
     /* itmp is the reverse transform back to origin-relative coordinates */
     invert_m4_m4(itmp, tmp);
@@ -164,9 +164,9 @@ Mesh *BKE_mesh_mirror_apply_mirror_on_axis_for_modifier(MirrorModifierData *mmd,
 
       /* Account for non-uniform scale in `ob`, see: #87592. */
       float ob_scale[3] = {
-          len_squared_v3(ob->object_to_world().ptr()[0]),
-          len_squared_v3(ob->object_to_world().ptr()[1]),
-          len_squared_v3(ob->object_to_world().ptr()[2]),
+          len_squared_v3(ob.object_to_world().ptr()[0]),
+          len_squared_v3(ob.object_to_world().ptr()[1]),
+          len_squared_v3(ob.object_to_world().ptr()[2]),
       };
       /* Scale to avoid precision loss with extreme values. */
       const float ob_scale_max = std::max({UNPACK3(ob_scale)});
@@ -184,8 +184,8 @@ Mesh *BKE_mesh_mirror_apply_mirror_on_axis_for_modifier(MirrorModifierData *mmd,
 
   Mesh *mesh_bisect = nullptr;
   if (do_bisect) {
-    mesh_bisect = BKE_mesh_mirror_bisect_on_mirror_plane_for_modifier(
-        mmd, mesh, axis, plane_co, plane_no);
+    mesh_bisect = &BKE_mesh_mirror_bisect_on_mirror_plane_for_modifier(
+        mmd, *mesh, axis, plane_co, plane_no);
     mesh = mesh_bisect;
   }
 
@@ -194,13 +194,13 @@ Mesh *BKE_mesh_mirror_apply_mirror_on_axis_for_modifier(MirrorModifierData *mmd,
   const OffsetIndices src_faces = mesh->faces();
   const int src_loops_num = mesh->corners_num;
 
-  Mesh *result = BKE_mesh_new_nomain_from_template(
-      mesh, src_verts_num * 2, src_edges_num * 2, src_faces.size() * 2, src_loops_num * 2);
+  Mesh &result = BKE_mesh_new_nomain_from_template(
+      *mesh, src_verts_num * 2, src_edges_num * 2, src_faces.size() * 2, src_loops_num * 2);
 
-  LegacyMeshInterpolator vert_interp(*mesh, *result, AttrDomain::Point);
-  LegacyMeshInterpolator edge_interp(*mesh, *result, AttrDomain::Edge);
-  LegacyMeshInterpolator face_interp(*mesh, *result, AttrDomain::Face);
-  LegacyMeshInterpolator corner_interp(*mesh, *result, AttrDomain::Corner);
+  LegacyMeshInterpolator vert_interp(*mesh, result, AttrDomain::Point);
+  LegacyMeshInterpolator edge_interp(*mesh, result, AttrDomain::Edge);
+  LegacyMeshInterpolator face_interp(*mesh, result, AttrDomain::Face);
+  LegacyMeshInterpolator corner_interp(*mesh, result, AttrDomain::Corner);
 
   /* Copy custom-data to original geometry. */
 
@@ -227,7 +227,7 @@ Mesh *BKE_mesh_mirror_apply_mirror_on_axis_for_modifier(MirrorModifierData *mmd,
   }
 
   /* mirror vertex coordinates */
-  MutableSpan<float3> positions = result->vert_positions_for_write();
+  MutableSpan<float3> positions = result.vert_positions_for_write();
   for (int i = 0; i < src_verts_num; i++) {
     const int vert_index_prev = i;
     const int vert_index = src_verts_num + i;
@@ -273,19 +273,19 @@ Mesh *BKE_mesh_mirror_apply_mirror_on_axis_for_modifier(MirrorModifierData *mmd,
   }
 
   /* handle shape keys */
-  totshape = CustomData_number_of_layers(&result->vert_data, CD_SHAPEKEY);
+  totshape = CustomData_number_of_layers(result.vert_data, CD_SHAPEKEY);
   for (a = 0; a < totshape; a++) {
     float (*cos)[3] = static_cast<float (*)[3]>(
-        CustomData_get_layer_n_for_write(&result->vert_data, CD_SHAPEKEY, a, result->verts_num));
-    for (int i = src_verts_num; i < result->verts_num; i++) {
+        CustomData_get_layer_n_for_write(result.vert_data, CD_SHAPEKEY, a, result.verts_num));
+    for (int i = src_verts_num; i < result.verts_num; i++) {
       mul_m4_v3(mtx, cos[i]);
     }
   }
 
-  MutableSpan<int2> result_edges = result->edges_for_write();
-  MutableSpan<int> result_face_offsets = result->face_offsets_for_write();
-  MutableSpan<int> result_corner_verts = result->corner_verts_for_write();
-  MutableSpan<int> result_corner_edges = result->corner_edges_for_write();
+  MutableSpan<int2> result_edges = result.edges_for_write();
+  MutableSpan<int> result_face_offsets = result.face_offsets_for_write();
+  MutableSpan<int> result_corner_verts = result.corner_verts_for_write();
+  MutableSpan<int> result_corner_edges = result.corner_edges_for_write();
 
   /* adjust mirrored edge vertex indices */
   for (const int i : result_edges.index_range().drop_front(src_edges_num)) {
@@ -296,7 +296,7 @@ Mesh *BKE_mesh_mirror_apply_mirror_on_axis_for_modifier(MirrorModifierData *mmd,
   for (const int i : src_faces.index_range()) {
     result_face_offsets[src_faces.size() + i] = src_faces[i].start() + src_loops_num;
   }
-  const OffsetIndices result_faces = result->faces();
+  const OffsetIndices result_faces = result.faces();
 
   /* adjust mirrored loop vertex and edge indices */
   for (const int i : result_corner_verts.index_range().drop_front(src_loops_num)) {
@@ -306,29 +306,29 @@ Mesh *BKE_mesh_mirror_apply_mirror_on_axis_for_modifier(MirrorModifierData *mmd,
     result_corner_edges[i] += src_edges_num;
   }
 
-  bke::mesh_flip_faces(*result, result_faces.index_range().drop_front(src_faces.size()));
+  bke::mesh_flip_faces(result, result_faces.index_range().drop_front(src_faces.size()));
 
   if (!mesh->runtime->subsurf_optimal_display_edges.is_empty()) {
     const BoundedBitSpan src = mesh->runtime->subsurf_optimal_display_edges;
-    result->runtime->subsurf_optimal_display_edges.resize(result->edges_num);
-    MutableBoundedBitSpan dst = result->runtime->subsurf_optimal_display_edges;
+    result.runtime->subsurf_optimal_display_edges.resize(result.edges_num);
+    MutableBoundedBitSpan dst = result.runtime->subsurf_optimal_display_edges;
     dst.take_front(src.size()).copy_from(src);
     dst.take_back(src.size()).copy_from(src);
   }
 
-  bke::MutableAttributeAccessor attributes = result->attributes_for_write();
+  bke::MutableAttributeAccessor attributes = result.attributes_for_write();
 
   /* handle uvs,
    * let tessface recalc handle updating the MTFace data */
-  if (mmd->flag & (MOD_MIR_MIRROR_U | MOD_MIR_MIRROR_V) ||
-      (is_zero_v2(mmd->uv_offset_copy) == false))
+  if (mmd.flag & (MOD_MIR_MIRROR_U | MOD_MIR_MIRROR_V) ||
+      (is_zero_v2(mmd.uv_offset_copy) == false))
   {
-    const bool do_mirr_u = (mmd->flag & MOD_MIR_MIRROR_U) != 0;
-    const bool do_mirr_v = (mmd->flag & MOD_MIR_MIRROR_V) != 0;
+    const bool do_mirr_u = (mmd.flag & MOD_MIR_MIRROR_U) != 0;
+    const bool do_mirr_v = (mmd.flag & MOD_MIR_MIRROR_V) != 0;
     /* If set, flip around center of each tile. */
-    const bool do_mirr_udim = (mmd->flag & MOD_MIR_MIRROR_UDIM) != 0;
+    const bool do_mirr_udim = (mmd.flag & MOD_MIR_MIRROR_UDIM) != 0;
 
-    for (const StringRef name : result->uv_map_names()) {
+    for (const StringRef name : result.uv_map_names()) {
       bke::SpanAttributeWriter uv_map_attr = attributes.lookup_for_write_span<float2>(name);
       float (*uv_map)[2] = reinterpret_cast<float (*)[2]>(uv_map_attr.span.data());
       int j = src_loops_num;
@@ -337,23 +337,23 @@ Mesh *BKE_mesh_mirror_apply_mirror_on_axis_for_modifier(MirrorModifierData *mmd,
         if (do_mirr_u) {
           float u = (*uv_map)[0];
           if (do_mirr_udim) {
-            (*uv_map)[0] = ceilf(u) - fmodf(u, 1.0f) + mmd->uv_offset[0];
+            (*uv_map)[0] = ceilf(u) - fmodf(u, 1.0f) + mmd.uv_offset[0];
           }
           else {
-            (*uv_map)[0] = 1.0f - u + mmd->uv_offset[0];
+            (*uv_map)[0] = 1.0f - u + mmd.uv_offset[0];
           }
         }
         if (do_mirr_v) {
           float v = (*uv_map)[1];
           if (do_mirr_udim) {
-            (*uv_map)[1] = ceilf(v) - fmodf(v, 1.0f) + mmd->uv_offset[1];
+            (*uv_map)[1] = ceilf(v) - fmodf(v, 1.0f) + mmd.uv_offset[1];
           }
           else {
-            (*uv_map)[1] = 1.0f - v + mmd->uv_offset[1];
+            (*uv_map)[1] = 1.0f - v + mmd.uv_offset[1];
           }
         }
-        (*uv_map)[0] += mmd->uv_offset_copy[0];
-        (*uv_map)[1] += mmd->uv_offset_copy[1];
+        (*uv_map)[0] += mmd.uv_offset_copy[0];
+        (*uv_map)[1] += mmd.uv_offset_copy[1];
       }
       uv_map_attr.finish();
     }
@@ -361,8 +361,8 @@ Mesh *BKE_mesh_mirror_apply_mirror_on_axis_for_modifier(MirrorModifierData *mmd,
 
   /* handle custom normals */
   bke::GAttributeWriter custom_normals = attributes.lookup_for_write("custom_normal");
-  if (ob->type == OB_MESH && custom_normals && custom_normals.domain == bke::AttrDomain::Corner &&
-      custom_normals.varray.type().is<short2>() && result->faces_num > 0)
+  if (ob.type == OB_MESH && custom_normals && custom_normals.domain == bke::AttrDomain::Corner &&
+      custom_normals.varray.type().is<short2>() && result.faces_num > 0)
   {
     Array<float3> corner_normals(result_corner_verts.size());
     MutableVArraySpan clnors(custom_normals.varray.typed<short2>());
@@ -377,12 +377,12 @@ Mesh *BKE_mesh_mirror_apply_mirror_on_axis_for_modifier(MirrorModifierData *mmd,
     /* calculate custom normals into corner_normals, then mirror first half into second half */
     const VArraySpan sharp_edges = *attributes.lookup<bool>("sharp_edge", AttrDomain::Edge);
     const VArraySpan sharp_faces = *attributes.lookup<bool>("sharp_face", AttrDomain::Face);
-    bke::mesh::normals_calc_corners(result->vert_positions(),
+    bke::mesh::normals_calc_corners(result.vert_positions(),
                                     result_faces,
                                     result_corner_verts,
                                     result_corner_edges,
-                                    result->vert_to_face_map(),
-                                    result->face_normals_true(),
+                                    result.vert_to_face_map(),
+                                    result.face_normals_true(),
                                     sharp_edges,
                                     sharp_faces,
                                     clnors,
@@ -415,10 +415,10 @@ Mesh *BKE_mesh_mirror_apply_mirror_on_axis_for_modifier(MirrorModifierData *mmd,
 
   /* handle vgroup stuff */
   if (BKE_object_supports_vertex_groups(ob)) {
-    if ((mmd->flag & MOD_MIR_VGROUP) && !result->deform_verts().is_empty()) {
-      MDeformVert *dvert = result->deform_verts_for_write().data() + src_verts_num;
+    if ((mmd.flag & MOD_MIR_VGROUP) && !result.deform_verts().is_empty()) {
+      MDeformVert *dvert = result.deform_verts_for_write().data() + src_verts_num;
       int flip_map_len = 0;
-      int *flip_map = BKE_object_defgroup_flip_map(ob, false, &flip_map_len);
+      const int *flip_map = BKE_object_defgroup_flip_map(ob, false, flip_map_len);
       if (flip_map) {
         for (int i = 0; i < src_verts_num; dvert++, i++) {
           /* merged vertices get both groups, others get flipped */
@@ -426,13 +426,13 @@ Mesh *BKE_mesh_mirror_apply_mirror_on_axis_for_modifier(MirrorModifierData *mmd,
           if (use_correct_order_on_merge && do_vtargetmap &&
               ((*r_vert_merge_map)[i + src_verts_num] != i + src_verts_num))
           {
-            BKE_defvert_flip_merged(dvert - src_verts_num, flip_map, flip_map_len);
+            BKE_defvert_flip_merged(*(dvert - src_verts_num), flip_map, flip_map_len);
           }
           else if (!use_correct_order_on_merge && do_vtargetmap && ((*r_vert_merge_map)[i] != i)) {
-            BKE_defvert_flip_merged(dvert, flip_map, flip_map_len);
+            BKE_defvert_flip_merged(*dvert, flip_map, flip_map_len);
           }
           else {
-            BKE_defvert_flip(dvert, flip_map, flip_map_len);
+            BKE_defvert_flip(*dvert, flip_map, flip_map_len);
           }
         }
 

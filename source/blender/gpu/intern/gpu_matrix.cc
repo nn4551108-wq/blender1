@@ -54,7 +54,7 @@ struct GPUMatrixState {
 #define ProjectionStack Context::get()->matrix_state->projection_stack
 #define Projection ProjectionStack.stack[ProjectionStack.top]
 
-GPUMatrixState *GPU_matrix_state_create()
+GPUMatrixState &GPU_matrix_state_create()
 {
 #define MATRIX_4X4_IDENTITY \
   { \
@@ -62,33 +62,33 @@ GPUMatrixState *GPU_matrix_state_create()
         {0.0f, 0.0f, 0.0f, 1.0f} \
   }
 
-  GPUMatrixState *state = MEM_new_uninitialized<GPUMatrixState>(__func__);
+  GPUMatrixState &state = *MEM_new_uninitialized<GPUMatrixState>(__func__);
   const MatrixStack identity_stack = {{MATRIX_4X4_IDENTITY}, 0};
 
-  state->model_view_stack = state->projection_stack = identity_stack;
-  state->dirty = true;
+  state.model_view_stack = state.projection_stack = identity_stack;
+  state.dirty = true;
 
 #undef MATRIX_4X4_IDENTITY
 
   return state;
 }
 
-void GPU_matrix_state_discard(GPUMatrixState *state)
+void GPU_matrix_state_discard(const GPUMatrixState *state)
 {
   MEM_delete(state);
 }
 
 static void gpu_matrix_state_active_set_dirty(bool value)
 {
-  GPUMatrixState *state = Context::get()->matrix_state;
-  state->dirty = value;
+  GPUMatrixState &state = *Context::get()->matrix_state;
+  state.dirty = value;
 }
 
 void GPU_matrix_reset()
 {
-  GPUMatrixState *state = Context::get()->matrix_state;
-  state->model_view_stack.top = 0;
-  state->projection_stack.top = 0;
+  GPUMatrixState &state = *Context::get()->matrix_state;
+  state.model_view_stack.top = 0;
+  state.projection_stack.top = 0;
   unit_m4(ModelView);
   unit_m4(Projection);
   gpu_matrix_state_active_set_dirty(true);
@@ -608,7 +608,7 @@ const float (*GPU_matrix_normal_inverse_get(float m[3][3]))[3]
   return m;
 }
 
-void GPU_matrix_bind(gpu::Shader *shader)
+void GPU_matrix_bind(gpu::Shader &shader)
 {
   /* set uniform values to matrix stack values
    * call this before a draw call if desired matrices are dirty
@@ -660,8 +660,8 @@ void GPU_matrix_bind(gpu::Shader *shader)
 
 bool GPU_matrix_dirty_get()
 {
-  GPUMatrixState *state = Context::get()->matrix_state;
-  return state->dirty;
+  const GPUMatrixState &state = *Context::get()->matrix_state;
+  return state.dirty;
 }
 
 /* -------------------------------------------------------------------- */
@@ -674,14 +674,14 @@ BLI_STATIC_ASSERT(GPU_PY_MATRIX_STACK_LEN + 1 == MATRIX_STACK_DEPTH, "define mis
 
 int GPU_matrix_stack_level_get_model_view()
 {
-  GPUMatrixState *state = Context::get()->matrix_state;
-  return int(state->model_view_stack.top);
+  const GPUMatrixState &state = *Context::get()->matrix_state;
+  return int(state.model_view_stack.top);
 }
 
 int GPU_matrix_stack_level_get_projection()
 {
-  GPUMatrixState *state = Context::get()->matrix_state;
-  return int(state->projection_stack.top);
+  const GPUMatrixState &state = *Context::get()->matrix_state;
+  return int(state.projection_stack.top);
 }
 
 /** \} */

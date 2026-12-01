@@ -35,46 +35,49 @@ static void init_data(ModifierData *md)
 {
   GreasePencilSubdivModifierData *gpmd = reinterpret_cast<GreasePencilSubdivModifierData *>(md);
   INIT_DEFAULT_STRUCT_AFTER(gpmd, modifier);
-  modifier::greasepencil::init_influence_data(&gpmd->influence, false);
+  modifier::greasepencil::init_influence_data(gpmd->influence, false);
 }
 
 static void free_data(ModifierData *md)
 {
-  GreasePencilSubdivModifierData *mmd = reinterpret_cast<GreasePencilSubdivModifierData *>(md);
+  GreasePencilSubdivModifierData &mmd = *reinterpret_cast<GreasePencilSubdivModifierData *>(md);
 
-  modifier::greasepencil::free_influence_data(&mmd->influence);
+  modifier::greasepencil::free_influence_data(mmd.influence);
 }
 
-static void copy_data(const ModifierData *md, ModifierData *target, int flag)
+static void copy_data(const ModifierData *md, ModifierData &target, int flag)
 {
-  const GreasePencilSubdivModifierData *gmd =
-      reinterpret_cast<const GreasePencilSubdivModifierData *>(md);
-  GreasePencilSubdivModifierData *tgmd = reinterpret_cast<GreasePencilSubdivModifierData *>(
+  const GreasePencilSubdivModifierData &gmd =
+      *reinterpret_cast<const GreasePencilSubdivModifierData *>(md);
+  GreasePencilSubdivModifierData &tgmd = reinterpret_cast<GreasePencilSubdivModifierData &>(
       target);
 
   BKE_modifier_copydata_generic(md, target, flag);
-  modifier::greasepencil::copy_influence_data(&gmd->influence, &tgmd->influence, flag);
+  modifier::greasepencil::copy_influence_data(gmd.influence, tgmd.influence, flag);
 }
 
-static void blend_write(BlendWriter *writer, const ID * /*id_owner*/, const ModifierData *md)
+static void blend_write(BlendWriter &writer, const ID * /*id_owner*/, const ModifierData &md)
 {
-  const GreasePencilSubdivModifierData *mmd =
-      reinterpret_cast<const GreasePencilSubdivModifierData *>(md);
+  const GreasePencilSubdivModifierData &mmd =
+      reinterpret_cast<const GreasePencilSubdivModifierData &>(md);
 
-  writer->write_struct(mmd);
-  modifier::greasepencil::write_influence_data(writer, &mmd->influence);
+  writer.write_struct(&mmd);
+  modifier::greasepencil::write_influence_data(writer, mmd.influence);
 }
 
-static void blend_read(BlendDataReader *reader, ModifierData *md)
-{
-  GreasePencilSubdivModifierData *mmd = reinterpret_cast<GreasePencilSubdivModifierData *>(md);
-
-  modifier::greasepencil::read_influence_data(reader, &mmd->influence);
-}
-
-static void subdivide_drawing(ModifierData &md, Object &ob, bke::greasepencil::Drawing &drawing)
+static void blend_read(BlendDataReader &reader, ModifierData &md)
 {
   GreasePencilSubdivModifierData &mmd = reinterpret_cast<GreasePencilSubdivModifierData &>(md);
+
+  modifier::greasepencil::read_influence_data(reader, mmd.influence);
+}
+
+static void subdivide_drawing(ModifierData &md,
+                              const Object &ob,
+                              bke::greasepencil::Drawing &drawing)
+{
+  const GreasePencilSubdivModifierData &mmd = reinterpret_cast<GreasePencilSubdivModifierData &>(
+      md);
   const bool use_catmull_clark = mmd.type == MOD_GREASE_PENCIL_SUBDIV_CATMULL;
 
   IndexMaskMemory memory;
@@ -129,20 +132,21 @@ static void subdivide_drawing(ModifierData &md, Object &ob, bke::greasepencil::D
 
 static void modify_geometry_set(ModifierData *md,
                                 const ModifierEvalContext *ctx,
-                                bke::GeometrySet *geometry_set)
+                                bke::GeometrySet &geometry_set)
 {
-  GreasePencilSubdivModifierData *mmd = reinterpret_cast<GreasePencilSubdivModifierData *>(md);
+  const GreasePencilSubdivModifierData &mmd = *reinterpret_cast<GreasePencilSubdivModifierData *>(
+      md);
 
-  if (mmd->level < 1 || !geometry_set->has_grease_pencil()) {
+  if (mmd.level < 1 || !geometry_set.has_grease_pencil()) {
     return;
   }
 
-  GreasePencil &grease_pencil = *geometry_set->get_grease_pencil_for_write();
+  GreasePencil &grease_pencil = *geometry_set.get_grease_pencil_for_write();
   const int current_frame = grease_pencil.runtime->eval_frame;
 
   IndexMaskMemory mask_memory;
   const IndexMask layer_mask = modifier::greasepencil::get_filtered_layer_mask(
-      grease_pencil, mmd->influence, mask_memory);
+      grease_pencil, mmd.influence, mask_memory);
   const Vector<bke::greasepencil::Drawing *> drawings =
       modifier::greasepencil::get_drawings_for_write(grease_pencil, layer_mask, current_frame);
 
@@ -151,26 +155,26 @@ static void modify_geometry_set(ModifierData *md,
   });
 }
 
-static void foreach_ID_link(ModifierData *md, Object *ob, IDWalkFunc walk, void *user_data)
+static void foreach_ID_link(ModifierData &md, Object *ob, IDWalkFunc walk, void *user_data)
 {
-  GreasePencilSubdivModifierData *mmd = reinterpret_cast<GreasePencilSubdivModifierData *>(md);
+  GreasePencilSubdivModifierData &mmd = reinterpret_cast<GreasePencilSubdivModifierData &>(md);
 
-  modifier::greasepencil::foreach_influence_ID_link(&mmd->influence, ob, walk, user_data);
+  modifier::greasepencil::foreach_influence_ID_link(mmd.influence, ob, walk, user_data);
 }
 
 static void panel_draw(const bContext *C, Panel *panel)
 {
   ui::Layout &layout = *panel->layout;
 
-  PointerRNA *ptr = modifier_panel_get_property_pointers(panel, nullptr);
+  PointerRNA &ptr = modifier_panel_get_property_pointers(*panel, nullptr);
 
   layout.use_property_split_set(true);
 
-  layout.prop(ptr, "subdivision_type", UI_ITEM_NONE, std::nullopt, ICON_NONE);
-  layout.prop(ptr, "level", UI_ITEM_NONE, IFACE_("Subdivisions"), ICON_NONE);
+  layout.prop(&ptr, "subdivision_type", UI_ITEM_NONE, std::nullopt, ICON_NONE);
+  layout.prop(&ptr, "level", UI_ITEM_NONE, IFACE_("Subdivisions"), ICON_NONE);
 
   if (ui::Layout *influence_panel = layout.panel_prop(
-          C, ptr, "open_influence_panel", IFACE_("Influence")))
+          C, &ptr, "open_influence_panel", IFACE_("Influence")))
   {
     modifier::greasepencil::draw_layer_filter_settings(C, *influence_panel, ptr);
     modifier::greasepencil::draw_material_filter_settings(C, *influence_panel, ptr);
@@ -179,7 +183,7 @@ static void panel_draw(const bContext *C, Panel *panel)
   modifier_error_message_draw(layout, ptr);
 }
 
-static void panel_register(ARegionType *region_type)
+static void panel_register(ARegionType &region_type)
 {
   modifier_panel_register(region_type, eModifierType_GreasePencilSubdiv, panel_draw);
 }

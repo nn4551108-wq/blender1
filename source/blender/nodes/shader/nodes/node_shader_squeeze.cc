@@ -20,13 +20,13 @@ static void node_declare(NodeDeclarationBuilder &b)
   b.add_output<decl::Float>("Value"_ustr);
 }
 
-static int gpu_shader_squeeze(GPUMaterial *mat,
-                              bNode *node,
+static int gpu_shader_squeeze(GPUMaterial &mat,
+                              bNode &node,
                               bNodeExecData * /*execdata*/,
                               GPUNodeStack *in,
                               GPUNodeStack *out)
 {
-  return GPU_stack_link(mat, node, "squeeze", in, out);
+  return GPU_stack_link(mat, &node, "squeeze", in, out);
 }
 
 }  // namespace nodes::node_shader_squeeze_cc
@@ -37,7 +37,7 @@ void register_node_type_sh_squeeze()
 
   static bke::bNodeType ntype;
 
-  sh_node_type_base(&ntype, "ShaderNodeSqueeze"_ustr, SH_NODE_SQUEEZE);
+  sh_node_type_base(ntype, "ShaderNodeSqueeze"_ustr, SH_NODE_SQUEEZE);
   ntype.ui_name = "Squeeze Value (Legacy)";
   ntype.ui_description = "Deprecated";
   ntype.enum_name_legacy = "SQUEEZE";

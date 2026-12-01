@@ -33,7 +33,7 @@ struct ToMeshSettings {
 };
 
 /** Create real hi-res mesh from subdivision, all geometry is "real". */
-Mesh *subdiv_to_mesh(Subdiv *subdiv, const ToMeshSettings *settings, const Mesh *coarse_mesh);
+Mesh *subdiv_to_mesh(Subdiv &subdiv, const ToMeshSettings &settings, const Mesh &coarse_mesh);
 
 /**
  * Interpolate a position along the `coarse_edge` at the relative `u` coordinate.
@@ -52,7 +52,7 @@ float3 mesh_interpolate_position_on_edge(Span<float3> coarse_positions,
  *
  * The limit_positions is to be sized at exactly the number of the base mesh vertices.
  */
-void calculate_limit_positions(Mesh *mesh, MutableSpan<float3> limit_positions);
+void calculate_limit_positions(Mesh &mesh, MutableSpan<float3> limit_positions);
 
 }  // namespace bke::subdiv
 }  // namespace blender

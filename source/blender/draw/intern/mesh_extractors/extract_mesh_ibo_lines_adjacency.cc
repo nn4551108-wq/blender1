@@ -56,7 +56,7 @@ static void create_lines_for_remaining_edges(MutableSpan<int> vert_to_corner,
     }
     int l2 = vert_to_corner[v2];
     int l3 = vert_to_corner[v3];
-    GPU_indexbuf_add_line_adj_verts(&elb, l1, l2, l3, l1);
+    GPU_indexbuf_add_line_adj_verts(elb, l1, l2, l3, l1);
     is_manifold = false;
   }
 }
@@ -119,14 +119,14 @@ inline void lines_adjacency_triangle(uint3 vert_tri,
             if (inv_opposite == inv_indices) {
               /* Don't share edge if triangles have non matching winding. */
               GPU_indexbuf_add_line_adj_verts(
-                  &elb, corner_tri[0], corner_tri[1], corner_tri[2], corner_tri[0]);
+                  elb, corner_tri[0], corner_tri[1], corner_tri[2], corner_tri[0]);
               GPU_indexbuf_add_line_adj_verts(
-                  &elb, corner_opposite, corner_tri[1], corner_tri[2], corner_opposite);
+                  elb, corner_opposite, corner_tri[1], corner_tri[2], corner_opposite);
               is_manifold = false;
             }
             else {
               GPU_indexbuf_add_line_adj_verts(
-                  &elb, corner_tri[0], corner_tri[1], corner_tri[2], corner_opposite);
+                  elb, corner_tri[0], corner_tri[1], corner_tri[2], corner_opposite);
             }
           }
         });
@@ -196,7 +196,7 @@ gpu::IndexBufPtr extract_lines_adjacency(const MeshRenderData &mr, bool &r_is_ma
   bool is_manifold = true;
 
   GPUIndexBufBuilder builder;
-  GPU_indexbuf_init(&builder, GPU_PRIM_LINES_ADJ, tess_edge_len, mr.corners_num);
+  GPU_indexbuf_init(builder, GPU_PRIM_LINES_ADJ, tess_edge_len, mr.corners_num);
 
   if (mr.extract_type == MeshExtractType::Mesh) {
     calc_adjacency_mesh(mr, vert_to_corner, edge_hash, builder, is_manifold);
@@ -209,7 +209,7 @@ gpu::IndexBufPtr extract_lines_adjacency(const MeshRenderData &mr, bool &r_is_ma
 
   r_is_manifold = is_manifold;
 
-  return gpu::IndexBufPtr(GPU_indexbuf_build(&builder));
+  return gpu::IndexBufPtr(&GPU_indexbuf_build(builder));
 }
 
 gpu::IndexBufPtr extract_lines_adjacency_subdiv(const DRWSubdivCache &subdiv_cache,
@@ -227,7 +227,7 @@ gpu::IndexBufPtr extract_lines_adjacency_subdiv(const DRWSubdivCache &subdiv_cac
   bool is_manifold = true;
 
   GPUIndexBufBuilder builder;
-  GPU_indexbuf_init(&builder, GPU_PRIM_LINES_ADJ, tess_edge_len, subdiv_cache.num_subdiv_loops);
+  GPU_indexbuf_init(builder, GPU_PRIM_LINES_ADJ, tess_edge_len, subdiv_cache.num_subdiv_loops);
 
   for (const int subdiv_quad_index : IndexRange(subdiv_cache.num_subdiv_quads)) {
     const uint loop_index = subdiv_quad_index * 4;
@@ -259,7 +259,7 @@ gpu::IndexBufPtr extract_lines_adjacency_subdiv(const DRWSubdivCache &subdiv_cac
 
   r_is_manifold = is_manifold;
 
-  return gpu::IndexBufPtr(GPU_indexbuf_build(&builder));
+  return gpu::IndexBufPtr(&GPU_indexbuf_build(builder));
 }
 
 #undef EDGE_IS_UNSET

@@ -78,9 +78,9 @@ static void node_layout(ui::Layout &layout, bContext * /*C*/, PointerRNA *ptr)
 
 static void node_init(bNodeTree *tree, bNode *node)
 {
-  NodeSwitch *data = MEM_new<NodeSwitch>(__func__);
-  data->input_type = tree->type == NTREE_GEOMETRY ? SOCK_FLOAT : SOCK_RGBA;
-  node->storage = data;
+  NodeSwitch &data = *MEM_new<NodeSwitch>(__func__);
+  data.input_type = tree->type == NTREE_GEOMETRY ? SOCK_FLOAT : SOCK_RGBA;
+  node->storage = &data;
 }
 
 static void node_gather_link_searches(GatherLinkSearchOpParams &params)
@@ -166,7 +166,7 @@ class LazyFunctionForSwitchNode : public LazyFunction {
       return;
     }
 
-    auto &user_data = *static_cast<GeoNodesUserData *>(context.user_data);
+    const auto &user_data = *static_cast<GeoNodesUserData *>(context.user_data);
     auto &local_user_data = *static_cast<GeoNodesLocalUserData *>(context.local_user_data);
     if (eval_log::NodeTreeLogger *tree_logger = local_user_data.try_get_tree_logger(user_data)) {
       tree_logger->node_warnings.append(
@@ -260,7 +260,7 @@ class SwitchOperation : public NodeOperation {
     output.share_data(input);
   }
 
-  bool get_condition()
+  bool get_condition() const
   {
     return this->get_input("Switch").get_single_value_default<bool>();
   }
@@ -309,7 +309,7 @@ static void register_node()
 {
   static bke::bNodeType ntype;
 
-  common_node_type_base(&ntype, "GeometryNodeSwitch"_ustr, GEO_NODE_SWITCH);
+  common_node_type_base(ntype, "GeometryNodeSwitch"_ustr, GEO_NODE_SWITCH);
   ntype.ui_name = "Switch";
   ntype.ui_description = "Switch between two inputs";
   ntype.enum_name_legacy = "SWITCH";

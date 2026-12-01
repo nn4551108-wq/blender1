@@ -70,7 +70,7 @@ bool DEG_id_is_user_modified(const Depsgraph *graph, const ID *id);
 
 /** Check if given scene component was updated due to user input. */
 bool DEG_scene_component_is_user_modified(const Depsgraph *graph,
-                                          const Scene *scene,
+                                          const Scene &scene,
                                           eDepsSceneComponentType component_type);
 
 /** Check if given ID type is present in the depsgraph */
@@ -81,8 +81,8 @@ uint32_t DEG_get_eval_flags_for_id(const Depsgraph *graph, const ID *id);
 
 /** Get additional mesh CustomData_MeshMasks flags for the given object. */
 void DEG_get_customdata_mask_for_object(const Depsgraph *graph,
-                                        Object *object,
-                                        CustomData_MeshMasks *r_mask);
+                                        Object &object,
+                                        CustomData_MeshMasks &r_mask);
 
 /**
  * Get scene at its evaluated state.
@@ -153,24 +153,24 @@ Depsgraph *DEG_get_depsgraph_by_id(const ID &id);
  * Original IDs are considered all the IDs which are not covered by copy-on-evaluation system and
  * are not out-of-main localized data-blocks.
  */
-bool DEG_is_original_id(const ID *id);
+bool DEG_is_original_id(const ID &id);
 
 template<typename T> bool DEG_is_original(const T *id)
 {
   static_assert(dna::is_ID_v<T>);
-  return DEG_is_original_id(reinterpret_cast<const ID *>(id));
+  return DEG_is_original_id(*reinterpret_cast<const ID *>(id));
 }
 
 /* Opposite of the above (`DEG_is_original_*`).
  *
  * If the data-block is not original it must be evaluated, and vice versa. */
 
-bool DEG_is_evaluated_id(const ID *id);
+bool DEG_is_evaluated_id(const ID &id);
 
 template<typename T> bool DEG_is_evaluated(const T *id)
 {
   static_assert(dna::is_ID_v<T>);
-  return DEG_is_evaluated_id(reinterpret_cast<const ID *>(id));
+  return DEG_is_evaluated_id(*reinterpret_cast<const ID *>(id));
 }
 
 /**
@@ -184,7 +184,7 @@ bool DEG_is_fully_evaluated(const Depsgraph *depsgraph);
  * Check whether relations need to be rebuilt, in which case the depsgraph may still reference
  * freed IDs.
  */
-bool DEG_relations_need_update(const Depsgraph *depsgraph);
+bool DEG_relations_need_update(const Depsgraph &depsgraph);
 
 /**
  * Check every component of the data-block is evaluated. For example, an object disabled in the
@@ -335,12 +335,12 @@ void DEG_iterator_objects_end(BLI_Iterator *iter);
 /**
  * Returns true if the object should be visible on the given context.
  */
-bool DEG_iterator_object_is_visible(eEvaluationMode eval_mode, const Object *ob);
+bool DEG_iterator_object_is_visible(eEvaluationMode eval_mode, const Object &ob);
 
 /**
  * Returns true if the dupli instance should be visible on the given context.
  */
-bool DEG_iterator_dupli_is_visible(const DupliObject *dupli, eEvaluationMode eval_mode);
+bool DEG_iterator_dupli_is_visible(const DupliObject &dupli, eEvaluationMode eval_mode);
 
 namespace evil {
 /**
@@ -363,18 +363,18 @@ namespace evil {
  * \param do_matrix_setup: If false, the temp_object won't have valid
  * object_to_world/world_to_object matrices, and the OB_NEG_SCALE flag will never be set.
  */
-[[nodiscard]] bool DEG_iterator_temp_object_from_dupli(const Object *dupli_parent,
-                                                       const DupliObject *dupli,
+[[nodiscard]] bool DEG_iterator_temp_object_from_dupli(const Object &dupli_parent,
+                                                       const DupliObject &dupli,
                                                        eEvaluationMode eval_mode,
                                                        bool do_matrix_setup,
-                                                       Object *r_temp_object,
-                                                       bke::ObjectRuntime *r_temp_runtime);
+                                                       Object &r_temp_object,
+                                                       bke::ObjectRuntime &r_temp_runtime);
 
 /**
  * WARNING: DON'T USE!!!
  * Frees any property allocated when calling DEG_iterator_temp_object_from_dupli.
  */
-void DEG_iterator_temp_object_free_properties(const DupliObject *dupli, Object *temp_object);
+void DEG_iterator_temp_object_free_properties(const DupliObject &dupli, Object &temp_object);
 }  // namespace evil
 
 /** \} */
@@ -391,7 +391,7 @@ struct DEGIDIterData {
   size_t num_id_nodes;
 };
 
-void DEG_iterator_ids_begin(BLI_Iterator *iter, DEGIDIterData *data);
+void DEG_iterator_ids_begin(BLI_Iterator *iter, DEGIDIterData &data);
 void DEG_iterator_ids_next(BLI_Iterator *iter);
 void DEG_iterator_ids_end(BLI_Iterator *iter);
 
@@ -451,7 +451,7 @@ void DEG_foreach_dependent_ID_component(const Depsgraph *depsgraph,
  * \note The callback determines if iteration should continue into dependent components. If true,
  * continue iterating. False stops the code from going into that branch.
  */
-void DEG_foreach_dependent_component(const Depsgraph *depsgraph,
+void DEG_foreach_dependent_component(const Depsgraph &depsgraph,
                                      const ID *start_id,
                                      eDepsObjectComponentType start_component_type,
                                      StringRef start_component_name,

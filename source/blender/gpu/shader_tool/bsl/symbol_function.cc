@@ -182,10 +182,10 @@ Result<SymbolFunction *> SymbolFunction::lookup_overload(
           AstNodeException(id, error_type, original, to_str(arg_types), candidates)};
 }
 
-void SymbolFunction::add_overload(SymbolFunction *fn)
+void SymbolFunction::add_overload(SymbolFunction &fn)
 {
-  fn->overload_next = this->overload_next;
-  this->overload_next = fn;
+  fn.overload_next = this->overload_next;
+  this->overload_next = &fn;
 }
 
 void SymbolFunction::reserve_arguments(int n)

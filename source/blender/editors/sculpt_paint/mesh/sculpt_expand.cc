@@ -195,14 +195,14 @@ static float falloff_value_vertex_get(const SculptSession &ss,
     return expand_cache.vert_falloff[vert];
   }
   const Brush *brush = expand_cache.brush;
-  const MTex *mtex = BKE_brush_mask_texture_get(brush, PaintMode::Sculpt);
-  if (!mtex->tex) {
+  const MTex &mtex = BKE_brush_mask_texture_get(brush, PaintMode::Sculpt);
+  if (!mtex.tex) {
     return expand_cache.vert_falloff[vert];
   }
 
   float4 rgba;
   const float avg = BKE_brush_sample_tex_3d(
-      expand_cache.paint, brush, mtex, position, 0, ss.tex_pool, rgba);
+      *expand_cache.paint, *brush, &mtex, position, 0, ss.tex_pool, rgba);
 
   const float distortion = (avg - 0.5f) * expand_cache.texture_distortion_strength *
                            expand_cache.max_vert_falloff;
@@ -219,8 +219,8 @@ static float max_vert_falloff_get(const Cache &expand_cache)
     return expand_cache.max_vert_falloff;
   }
 
-  const MTex *mask_tex = BKE_brush_mask_texture_get(expand_cache.brush, PaintMode::Sculpt);
-  if (!mask_tex->tex) {
+  const MTex &mask_tex = BKE_brush_mask_texture_get(expand_cache.brush, PaintMode::Sculpt);
+  if (!mask_tex.tex) {
     return expand_cache.max_vert_falloff;
   }
 
@@ -336,7 +336,7 @@ static float gradient_value_get(const SculptSession &ss,
     return linear_falloff;
   }
 
-  return BKE_brush_curve_strength(expand_cache.brush, linear_falloff, 1.0f);
+  return BKE_brush_curve_strength(*expand_cache.brush, linear_falloff, 1.0f);
 }
 
 /* Utility functions for getting all vertices state during expand. */
@@ -396,10 +396,10 @@ static BitVector<> enabled_state_to_bitmap(const Depsgraph &depsgraph,
       const VArraySpan face_sets = *attributes.lookup_or_default<int>(
           ".sculpt_face_set", bke::AttrDomain::Face, 0);
 
-      SubdivCCG &subdiv_ccg = *ss.subdiv_ccg;
+      const SubdivCCG &subdiv_ccg = *ss.subdiv_ccg;
       const CCGKey key = BKE_subdiv_ccg_key_top_level(subdiv_ccg);
       const Span<float3> positions = subdiv_ccg.positions;
-      BitGroupVector<> &grid_hidden = subdiv_ccg.grid_hidden;
+      const BitGroupVector<> &grid_hidden = subdiv_ccg.grid_hidden;
       for (const int grid : IndexRange(subdiv_ccg.grids_num)) {
         const int start = grid * key.grid_area;
         BKE_subdiv_ccg_foreach_visible_grid_vert(key, grid_hidden, grid, [&](const int offset) {
@@ -430,7 +430,7 @@ static BitVector<> enabled_state_to_bitmap(const Depsgraph &depsgraph,
     case bke::pbvh::Type::BMesh: {
       BMesh &bm = *ss.bm;
       for (const int vert : IndexRange(totvert)) {
-        const BMVert *bm_vert = BM_vert_at_index(&bm, vert);
+        const BMVert *bm_vert = BM_vert_at_index(bm, vert);
         if (BM_elem_flag_test(bm_vert, BM_ELEM_HIDDEN)) {
           continue;
         }
@@ -528,7 +528,7 @@ static IndexMask boundary_from_enabled(Object &object,
     }
     case bke::pbvh::Type::BMesh: {
       return IndexMask::from_predicate(enabled_mask, memory, [&](const int vert) {
-        BMVert *bm_vert = BM_vert_at_index(ss.bm, vert);
+        BMVert *bm_vert = BM_vert_at_index(*ss.bm, vert);
         BMeshNeighborVerts neighbors;
         for (const BMVert *neighbor : vert_neighbors_get_bmesh(*bm_vert, neighbors)) {
           if (!enabled_verts[BM_elem_index_get(neighbor)]) {
@@ -652,8 +652,8 @@ Vector<int> find_symm_verts_bmesh(const Object &object,
 
   const SculptSession &ss = *object.runtime->sculpt_session;
   BMesh &bm = *ss.bm;
-  const BMVert *original_bm_vert = BM_vert_at_index(&bm, original_vert);
-  const float3 location = original_bm_vert->co;
+  const BMVert &original_bm_vert = *BM_vert_at_index(bm, original_vert);
+  const float3 location = original_bm_vert.co;
   for (int symm_it = 1; symm_it <= symm; symm_it++) {
     if (!is_symmetry_iteration_valid(symm_it, symm)) {
       continue;
@@ -789,8 +789,8 @@ std::array<int, PAINT_SYMM_AREAS> find_all_symm_verts_bmesh(const Object &object
 
   const SculptSession &ss = *object.runtime->sculpt_session;
   BMesh &bm = *ss.bm;
-  const BMVert *original_bm_vert = BM_vert_at_index(&bm, original_vert);
-  const float3 location = original_bm_vert->co;
+  const BMVert &original_bm_vert = *BM_vert_at_index(bm, original_vert);
+  const float3 location = original_bm_vert.co;
   for (int symm_it = 1; symm_it <= PAINT_SYMM_AREAS; symm_it++) {
     if (!is_symmetry_iteration_valid(symm_it, symm)) {
       continue;
@@ -916,8 +916,8 @@ static void calc_topology_falloff_from_verts(Object &ob,
       BMesh &bm = *ss.bm;
       flood_fill::FillDataBMesh flood(totvert);
       initial_verts.foreach_index(
-          [&](const int vert) { flood.add_and_skip_initial(BM_vert_at_index(&bm, vert), vert); });
-      flood.execute(ob, [&](BMVert *from_bm_vert, BMVert *to_bm_vert) {
+          [&](const int vert) { flood.add_and_skip_initial(BM_vert_at_index(bm, vert), vert); });
+      flood.execute(ob, [&](const BMVert *from_bm_vert, const BMVert *to_bm_vert) {
         const int from_vert = BM_elem_index_get(from_bm_vert);
         const int to_vert = BM_elem_index_get(to_bm_vert);
         distances[to_vert] = distances[from_vert] + 1.0f;
@@ -1012,10 +1012,10 @@ static Array<float> normals_falloff_create(const Depsgraph &depsgraph,
     }
     case bke::pbvh::Type::BMesh: {
       flood_fill::FillDataBMesh flood(totvert);
-      BMVert *orig_vert = BM_vert_at_index(ss.bm, vert);
-      const float3 orig_normal = orig_vert->no;
+      const BMVert &orig_vert = *BM_vert_at_index(*ss.bm, vert);
+      const float3 orig_normal = orig_vert.no;
       flood.add_initial(*ss.bm, find_symm_verts(depsgraph, ob, vert));
-      flood.execute(ob, [&](BMVert *from_bm_vert, BMVert *to_bm_vert) {
+      flood.execute(ob, [&](const BMVert *from_bm_vert, const BMVert *to_bm_vert) {
         const float3 from_normal = from_bm_vert->no;
         const float3 to_normal = to_bm_vert->no;
         const int from_vert = BM_elem_index_get(from_bm_vert);
@@ -1073,7 +1073,7 @@ static Array<float> spherical_falloff_create(const Depsgraph &depsgraph,
       break;
     }
     case bke::pbvh::Type::Grids: {
-      SubdivCCG &subdiv_ccg = *ss.subdiv_ccg;
+      const SubdivCCG &subdiv_ccg = *ss.subdiv_ccg;
       const Span<float3> positions = subdiv_ccg.positions;
 
       Array<float3> locations(symm_verts.size());
@@ -1097,7 +1097,7 @@ static Array<float> spherical_falloff_create(const Depsgraph &depsgraph,
 
       Array<float3> locations(symm_verts.size());
       for (const int i : symm_verts.index_range()) {
-        locations[i] = BM_vert_at_index(&bm, symm_verts[i])->co;
+        locations[i] = BM_vert_at_index(bm, symm_verts[i])->co;
       }
 
       threading::parallel_for(IndexRange(bm.totvert), 1024, [&](const IndexRange range) {
@@ -1105,7 +1105,7 @@ static Array<float> spherical_falloff_create(const Depsgraph &depsgraph,
           float dist = std::numeric_limits<float>::max();
           for (const float3 &location : locations) {
             dist = std::min(dist,
-                            math::distance(float3(BM_vert_at_index(&bm, vert)->co), location));
+                            math::distance(float3(BM_vert_at_index(bm, vert)->co), location));
           }
           dists[vert] = dist;
         }
@@ -1211,7 +1211,7 @@ static Array<float> diagonals_falloff_create(const Depsgraph &depsgraph,
  */
 static void update_max_vert_falloff_value(const Object &object, Cache &expand_cache)
 {
-  SculptSession &ss = *object.runtime->sculpt_session;
+  const SculptSession &ss = *object.runtime->sculpt_session;
   expand_cache.max_vert_falloff = threading::parallel_reduce(
       IndexRange(vertex_count_get(object)),
       4096,
@@ -1235,7 +1235,9 @@ static void update_max_vert_falloff_value(const Object &object, Cache &expand_ca
  * Updates the max_falloff value for faces in a Cache based on the current values of the
  * falloff, skipping any invalid values initialized to FLT_MAX and not initialized components.
  */
-static void update_max_face_falloff_factor(const Object &object, Mesh &mesh, Cache &expand_cache)
+static void update_max_face_falloff_factor(const Object &object,
+                                           const Mesh &mesh,
+                                           Cache &expand_cache)
 {
   const OffsetIndices<int> faces = mesh.faces();
   const Span<int> corner_verts = mesh.corner_verts();
@@ -1264,9 +1266,11 @@ static void update_max_face_falloff_factor(const Object &object, Mesh &mesh, Cac
  * face falloff value from the connected vertices of each face or from the grids stored per loops
  * for each face.
  */
-static void vert_to_face_falloff_grids(SculptSession &ss, Mesh *mesh, Cache &expand_cache)
+static void vert_to_face_falloff_grids(const SculptSession &ss,
+                                       const Mesh &mesh,
+                                       Cache &expand_cache)
 {
-  const OffsetIndices faces = mesh->faces();
+  const OffsetIndices faces = mesh.faces();
   const CCGKey key = BKE_subdiv_ccg_key_top_level(*ss.subdiv_ccg);
 
   threading::parallel_for(faces.index_range(), 1024, [&](const IndexRange range) {
@@ -1283,10 +1287,10 @@ static void vert_to_face_falloff_grids(SculptSession &ss, Mesh *mesh, Cache &exp
   });
 }
 
-static void vert_to_face_falloff_mesh(Mesh *mesh, Cache &expand_cache)
+static void vert_to_face_falloff_mesh(const Mesh &mesh, Cache &expand_cache)
 {
-  const OffsetIndices faces = mesh->faces();
-  const Span<int> corner_verts = mesh->corner_verts();
+  const OffsetIndices faces = mesh.faces();
+  const Span<int> corner_verts = mesh.corner_verts();
 
   threading::parallel_for(faces.index_range(), 1024, [&](const IndexRange range) {
     for (const int face : range) {
@@ -1303,11 +1307,11 @@ static void vert_to_face_falloff_mesh(Mesh *mesh, Cache &expand_cache)
 /**
  * Main function to update the faces falloff from a already calculated vertex falloff.
  */
-static void vert_to_face_falloff(Object &object, Mesh *mesh, Cache &expand_cache)
+static void vert_to_face_falloff(Object &object, const Mesh &mesh, Cache &expand_cache)
 {
   BLI_assert(!expand_cache.vert_falloff.is_empty());
 
-  expand_cache.face_falloff.reinitialize(mesh->faces_num);
+  expand_cache.face_falloff.reinitialize(mesh.faces_num);
   const bke::pbvh::Tree &pbvh = *bke::object::pbvh_get(object);
 
   if (pbvh.type() == bke::pbvh::Type::Mesh) {
@@ -1393,8 +1397,8 @@ static void resursion_step_add(const Depsgraph &depsgraph,
 
   update_max_vert_falloff_value(ob, expand_cache);
   if (expand_cache.target == TargetType::FaceSets) {
-    Mesh &mesh = *id_cast<Mesh *>(ob.data);
-    vert_to_face_falloff(ob, &mesh, expand_cache);
+    const Mesh &mesh = *id_cast<Mesh *>(ob.data);
+    vert_to_face_falloff(ob, mesh, expand_cache);
     update_max_face_falloff_factor(ob, mesh, expand_cache);
   }
 }
@@ -1461,11 +1465,11 @@ static void init_from_face_set_boundary(const Depsgraph &depsgraph,
     }
     case bke::pbvh::Type::BMesh: {
       BMesh &bm = *ob.runtime->sculpt_session->bm;
-      const int offset = CustomData_get_offset_named(&bm.pdata, CD_PROP_INT32, ".sculpt_face_set");
-      BM_mesh_elem_table_ensure(&bm, BM_FACE);
+      const int offset = CustomData_get_offset_named(bm.pdata, CD_PROP_INT32, ".sculpt_face_set");
+      BM_mesh_elem_table_ensure(bm, BM_FACE);
       threading::parallel_for(IndexRange(totvert), 1024, [&](const IndexRange range) {
         for (const int vert : range) {
-          const BMVert *bm_vert = BM_vert_at_index(&bm, vert);
+          const BMVert *bm_vert = BM_vert_at_index(bm, vert);
           vert_has_face_set[vert] = face_set::vert_has_face_set(offset, *bm_vert, active_face_set);
           vert_has_unique_face_set[vert] = face_set::vert_has_unique_face_set(offset, *bm_vert);
         }
@@ -1576,8 +1580,8 @@ static void calc_falloff_from_vert_and_symmetry(const Depsgraph &depsgraph,
   /* Update max falloff values and propagate to base mesh faces if needed. */
   update_max_vert_falloff_value(ob, expand_cache);
   if (expand_cache.target == TargetType::FaceSets) {
-    Mesh &mesh = *id_cast<Mesh *>(ob.data);
-    vert_to_face_falloff(ob, &mesh, expand_cache);
+    const Mesh &mesh = *id_cast<Mesh *>(ob.data);
+    vert_to_face_falloff(ob, mesh, expand_cache);
     update_max_face_falloff_factor(ob, mesh, expand_cache);
   }
 }
@@ -1638,7 +1642,7 @@ static void expand_cache_free(SculptSession &ss)
 /**
  * Functions to restore the original state from the #Cache when canceling the operator.
  */
-static void restore_face_set_data(Object &object, Cache &expand_cache)
+static void restore_face_set_data(Object &object, const Cache &expand_cache)
 {
   bke::pbvh::Tree &pbvh = *bke::object::pbvh_get(object);
   bke::SpanAttributeWriter<int> face_sets = face_set::ensure_face_sets_mesh(
@@ -1651,11 +1655,11 @@ static void restore_face_set_data(Object &object, Cache &expand_cache)
   pbvh.tag_face_sets_changed(node_mask);
 }
 
-static void restore_color_data(Object &ob, Cache &expand_cache)
+static void restore_color_data(Object &ob, const Cache &expand_cache)
 {
   bke::pbvh::Tree &pbvh = *bke::object::pbvh_get(ob);
   MutableSpan<bke::pbvh::MeshNode> nodes = pbvh.nodes<bke::pbvh::MeshNode>();
-  Mesh &mesh = *id_cast<Mesh *>(ob.data);
+  const Mesh &mesh = *id_cast<Mesh *>(ob.data);
   IndexMaskMemory memory;
   const IndexMask node_mask = bke::pbvh::all_leaf_nodes(pbvh, memory);
 
@@ -1686,7 +1690,7 @@ static void write_mask_data(Object &object, const Span<float> mask)
   const IndexMask node_mask = bke::pbvh::all_leaf_nodes(pbvh, memory);
   switch (pbvh.type()) {
     case bke::pbvh::Type::Mesh: {
-      Mesh &mesh = *id_cast<Mesh *>(object.data);
+      const Mesh &mesh = *id_cast<Mesh *>(object.data);
       bke::MutableAttributeAccessor attributes = mesh.attributes_for_write();
       attributes.remove(".sculpt_mask");
       attributes.add<float>(".sculpt_mask",
@@ -1697,10 +1701,10 @@ static void write_mask_data(Object &object, const Span<float> mask)
     }
     case bke::pbvh::Type::BMesh: {
       BMesh &bm = *ss.bm;
-      const int offset = CustomData_get_offset_named(&bm.vdata, CD_PROP_FLOAT, ".sculpt_mask");
+      const int offset = CustomData_get_offset_named(bm.vdata, CD_PROP_FLOAT, ".sculpt_mask");
       vert_random_access_ensure(object);
       for (const int i : mask.index_range()) {
-        BM_ELEM_CD_SET_FLOAT(BM_vert_at_index(&bm, i), offset, mask[i]);
+        BM_ELEM_CD_SET_FLOAT(BM_vert_at_index(bm, i), offset, mask[i]);
       }
       bke::pbvh::update_mask_bmesh(bm, node_mask, pbvh);
       break;
@@ -1717,25 +1721,25 @@ static void write_mask_data(Object &object, const Span<float> mask)
 
 /* Main function to restore the original state of the data to how it was before starting the expand
  * operation. */
-static void restore_original_state(bContext *C, Object &ob, Cache &expand_cache)
+static void restore_original_state(const bContext *C, Object &ob, const Cache &expand_cache)
 {
   switch (expand_cache.target) {
     case TargetType::Mask:
       write_mask_data(ob, expand_cache.original_mask);
-      flush_update_step(C, UpdateType::Mask);
-      flush_update_done(C, ob, UpdateType::Mask);
-      tag_update_overlays(C);
+      flush_update_step(*C, UpdateType::Mask);
+      flush_update_done(*C, ob, UpdateType::Mask);
+      tag_update_overlays(*C);
       break;
     case TargetType::FaceSets:
       restore_face_set_data(ob, expand_cache);
-      flush_update_step(C, UpdateType::FaceSet);
-      flush_update_done(C, ob, UpdateType::FaceSet);
-      tag_update_overlays(C);
+      flush_update_step(*C, UpdateType::FaceSet);
+      flush_update_done(*C, ob, UpdateType::FaceSet);
+      tag_update_overlays(*C);
       break;
     case TargetType::Colors:
       restore_color_data(ob, expand_cache);
-      flush_update_step(C, UpdateType::Color);
-      flush_update_done(C, ob, UpdateType::Color);
+      flush_update_step(*C, UpdateType::Color);
+      flush_update_done(*C, ob, UpdateType::Color);
       break;
   }
 }
@@ -1873,11 +1877,11 @@ static float calc_new_mask_bmesh(const SculptSession &ss,
   return clamp_f(new_mask, 0.0f, 1.0f);
 }
 
-static bool update_mask_bmesh(SculptSession &ss,
+static bool update_mask_bmesh(const SculptSession &ss,
                               const BitSpan enabled_verts,
                               const int mask_offset,
                               const Span<float> old_mask,
-                              bke::pbvh::BMeshNode *node)
+                              bke::pbvh::BMeshNode &node)
 {
   const Cache &expand_cache = *ss.expand_cache;
 
@@ -1892,7 +1896,7 @@ static bool update_mask_bmesh(SculptSession &ss,
   }
   if (!any_changed) {
     int i = 0;
-    for (BMVert *vert : BKE_pbvh_bmesh_node_other_verts(node)) {
+    for (const BMVert *vert : BKE_pbvh_bmesh_node_other_verts(node)) {
       if (calc_new_mask_bmesh(ss, expand_cache, old_mask[i], enabled_verts, vert) != old_mask[i]) {
         any_changed = true;
         break;
@@ -1903,14 +1907,14 @@ static bool update_mask_bmesh(SculptSession &ss,
   if (!any_changed) {
     return false;
   }
-  bke::pbvh::node_update_mask_bmesh(mask_offset, *node);
+  bke::pbvh::node_update_mask_bmesh(mask_offset, node);
   return true;
 }
 
 /**
  * Update Face Set data. Not multi-threaded per node as nodes don't contain face arrays.
  */
-static void face_sets_update(Object &object, Cache &expand_cache)
+static void face_sets_update(Object &object, const Cache &expand_cache)
 {
   Mesh &mesh = *id_cast<Mesh *>(object.data);
   bke::SpanAttributeWriter<int> face_sets = face_set::ensure_face_sets_mesh(mesh);
@@ -1942,15 +1946,15 @@ static void face_sets_update(Object &object, Cache &expand_cache)
  * Callback to update vertex colors per bke::pbvh::Tree node.
  */
 static bool colors_update_task(const Depsgraph &depsgraph,
-                               Object &object,
+                               const Object &object,
                                const Span<float3> vert_positions,
                                const OffsetIndices<int> faces,
                                const Span<int> corner_verts,
                                const GroupedSpan<int> vert_to_face_map,
                                const Span<bool> hide_vert,
                                const Span<float> mask,
-                               bke::pbvh::MeshNode *node,
-                               bke::GSpanAttributeWriter &color_attribute)
+                               const bke::pbvh::MeshNode &node,
+                               const bke::GSpanAttributeWriter &color_attribute)
 {
   const SculptSession &ss = *object.runtime->sculpt_session;
   const Cache &expand_cache = *ss.expand_cache;
@@ -1958,7 +1962,7 @@ static bool colors_update_task(const Depsgraph &depsgraph,
   const BitVector<> enabled_verts = enabled_state_to_bitmap(depsgraph, object, expand_cache);
 
   bool any_changed = false;
-  const Span<int> verts = node->verts();
+  const Span<int> verts = node.verts();
   for (const int i : verts.index_range()) {
     const int vert = verts[i];
     if (!hide_vert.is_empty() && hide_vert[vert]) {
@@ -2010,7 +2014,7 @@ static bool colors_update_task(const Depsgraph &depsgraph,
 /* Store the original mesh data state in the expand cache. */
 static void original_state_store(Object &ob, Cache &expand_cache)
 {
-  Mesh &mesh = *id_cast<Mesh *>(ob.data);
+  const Mesh &mesh = *id_cast<Mesh *>(ob.data);
   const int totvert = vertex_count_get(ob);
 
   face_set::create_face_sets_mesh(ob);
@@ -2042,7 +2046,7 @@ static void original_state_store(Object &ob, Cache &expand_cache)
 /**
  * Restore the state of the face sets before a new update.
  */
-static void face_sets_restore(Object &object, Cache &expand_cache)
+static void face_sets_restore(Object &object, const Cache &expand_cache)
 {
   Mesh &mesh = *id_cast<Mesh *>(object.data);
   const OffsetIndices<int> faces = mesh.faces();
@@ -2061,7 +2065,7 @@ static void face_sets_restore(Object &object, Cache &expand_cache)
   face_sets.finish();
 }
 
-static void update_for_vert(bContext *C, Object &ob, const std::optional<int> vertex)
+static void update_for_vert(const bContext *C, Object &ob, const std::optional<int> vertex)
 {
   const Depsgraph &depsgraph = *CTX_data_depsgraph_pointer(C);
   SculptSession &ss = *ob.runtime->sculpt_session;
@@ -2120,13 +2124,13 @@ static void update_for_vert(bContext *C, Object &ob, const std::optional<int> ve
         }
         case bke::pbvh::Type::BMesh: {
           const int mask_offset = CustomData_get_offset_named(
-              &ss.bm->vdata, CD_PROP_FLOAT, ".sculpt_mask");
+              ss.bm->vdata, CD_PROP_FLOAT, ".sculpt_mask");
           MutableSpan<bke::pbvh::BMeshNode> nodes = pbvh.nodes<bke::pbvh::BMeshNode>();
 
           Array<Vector<float>> old_masks(node_mask.min_array_size());
           node_mask.foreach_index(
               [&](const int i) {
-                const Set<BMVert *, 0> &other = BKE_pbvh_bmesh_node_other_verts(&nodes[i]);
+                const Set<BMVert *, 0> &other = BKE_pbvh_bmesh_node_other_verts(nodes[i]);
                 old_masks[i].resize(other.size());
                 int j = 0;
                 for (BMVert *vert : other) {
@@ -2139,7 +2143,7 @@ static void update_for_vert(bContext *C, Object &ob, const std::optional<int> ve
           node_mask.foreach_index(
               [&](const int i) {
                 node_changed[i] = update_mask_bmesh(
-                    ss, enabled_verts, mask_offset, old_masks[i].as_span(), &nodes[i]);
+                    ss, enabled_verts, mask_offset, old_masks[i].as_span(), nodes[i]);
               },
               exec_mode::grain_size(1));
 
@@ -2148,15 +2152,15 @@ static void update_for_vert(bContext *C, Object &ob, const std::optional<int> ve
           break;
         }
       }
-      flush_update_step(C, UpdateType::Mask);
+      flush_update_step(*C, UpdateType::Mask);
       break;
     }
     case TargetType::FaceSets:
       face_sets_update(ob, expand_cache);
-      flush_update_step(C, UpdateType::FaceSet);
+      flush_update_step(*C, UpdateType::FaceSet);
       break;
     case TargetType::Colors: {
-      Mesh &mesh = *id_cast<Mesh *>(ob.data);
+      const Mesh &mesh = *id_cast<Mesh *>(ob.data);
       const Span<float3> vert_positions = bke::pbvh::vert_positions_eval(depsgraph, ob);
       const OffsetIndices<int> faces = mesh.faces();
       const Span<int> corner_verts = mesh.corner_verts();
@@ -2179,7 +2183,7 @@ static void update_for_vert(bContext *C, Object &ob, const std::optional<int> ve
                                                  vert_to_face_map,
                                                  hide_vert,
                                                  mask,
-                                                 &nodes[i],
+                                                 nodes[i],
                                                  color_attribute);
           },
           exec_mode::grain_size(1));
@@ -2189,7 +2193,7 @@ static void update_for_vert(bContext *C, Object &ob, const std::optional<int> ve
                                  mesh.active_color_attribute);
 
       color_attribute.finish();
-      flush_update_step(C, UpdateType::Color);
+      flush_update_step(*C, UpdateType::Color);
       break;
     }
   }
@@ -2199,9 +2203,11 @@ static void update_for_vert(bContext *C, Object &ob, const std::optional<int> ve
  * Updates the #SculptSession cursor data and gets the active vertex
  * if the cursor is over the mesh.
  */
-static std::optional<int> target_vert_update_and_get(bContext *C, Object &ob, const float mval[2])
+static std::optional<int> target_vert_update_and_get(const bContext &C,
+                                                     const Object &ob,
+                                                     const float mval[2])
 {
-  SculptSession &ss = *ob.runtime->sculpt_session;
+  const SculptSession &ss = *ob.runtime->sculpt_session;
   if (cursor_geometry_info_update(C, mval, false)) {
     return ss.active_vert_index();
   }
@@ -2212,11 +2218,11 @@ static std::optional<int> target_vert_update_and_get(bContext *C, Object &ob, co
  * Moves the sculpt pivot to the average point of the boundary enabled vertices of the current
  * expand state. Take symmetry and active components into account.
  */
-static void reposition_pivot(bContext *C, Object &ob, Cache &expand_cache)
+static void reposition_pivot(const bContext &C, Object &ob, Cache &expand_cache)
 {
   SculptSession &ss = *ob.runtime->sculpt_session;
   const char symm = mesh_symmetry_xyz_get(ob);
-  const Depsgraph &depsgraph = *CTX_data_depsgraph_pointer(C);
+  const Depsgraph &depsgraph = *CTX_data_depsgraph_pointer(&C);
 
   const bool initial_invert_state = expand_cache.invert;
   expand_cache.invert = false;
@@ -2273,12 +2279,12 @@ static void reposition_pivot(bContext *C, Object &ob, Cache &expand_cache)
     }
     case bke::pbvh::Type::BMesh: {
       BMesh &bm = *ss.bm;
-      const float3 expand_init_co = BM_vert_at_index(&bm, expand_cache.initial_active_vert)->co;
+      const float3 expand_init_co = BM_vert_at_index(bm, expand_cache.initial_active_vert)->co;
       boundary_verts.foreach_index([&](const int vert) {
         if (!is_vert_in_active_component(ss, expand_cache, vert)) {
           return;
         }
-        const float3 position = BM_vert_at_index(&bm, vert)->co;
+        const float3 position = BM_vert_at_index(bm, vert)->co;
         if (!check_vertex_pivot_symmetry(position, expand_init_co, symm)) {
           return;
         }
@@ -2304,13 +2310,13 @@ static void finish(bContext *C)
 
   switch (ss.expand_cache->target) {
     case TargetType::Mask:
-      flush_update_done(C, ob, UpdateType::Mask);
+      flush_update_done(*C, ob, UpdateType::Mask);
       break;
     case TargetType::FaceSets:
-      flush_update_done(C, ob, UpdateType::FaceSet);
+      flush_update_done(*C, ob, UpdateType::FaceSet);
       break;
     case TargetType::Colors:
-      flush_update_done(C, ob, UpdateType::Color);
+      flush_update_done(*C, ob, UpdateType::Color);
       break;
   }
 
@@ -2323,11 +2329,11 @@ static void finish(bContext *C)
  * pass needed for expand.
  */
 static void find_active_connected_components_from_vert(const Depsgraph &depsgraph,
-                                                       Object &ob,
+                                                       const Object &ob,
                                                        Cache &expand_cache,
                                                        const int initial_vertex)
 {
-  SculptSession &ss = *ob.runtime->sculpt_session;
+  const SculptSession &ss = *ob.runtime->sculpt_session;
   for (int i = 0; i < EXPAND_SYMM_AREAS; i++) {
     expand_cache.active_connected_islands[i] = EXPAND_ACTIVE_COMPONENT_NONE;
   }
@@ -2351,13 +2357,13 @@ static void find_active_connected_components_from_vert(const Depsgraph &depsgrap
  * Stores the active vertex, face set and mouse coordinates in the #Cache based on the
  * current cursor position.
  */
-static bool set_initial_components_for_mouse(bContext *C,
+static bool set_initial_components_for_mouse(const bContext &C,
                                              Object &ob,
                                              Cache &expand_cache,
                                              const float mval[2])
 {
   SculptSession &ss = *ob.runtime->sculpt_session;
-  const Depsgraph &depsgraph = *CTX_data_depsgraph_pointer(C);
+  const Depsgraph &depsgraph = *CTX_data_depsgraph_pointer(&C);
 
   std::optional<int> initial_vert = target_vert_update_and_get(C, ob, mval);
   if (!initial_vert) {
@@ -2401,13 +2407,13 @@ static bool set_initial_components_for_mouse(bContext *C,
  * Displaces the initial mouse coordinates using the new mouse position to get a new active vertex.
  * After that, initializes a new falloff of the same type with the new active vertex.
  */
-static void move_propagation_origin(bContext *C,
+static void move_propagation_origin(const bContext &C,
                                     Object &ob,
-                                    const wmEvent *event,
+                                    const wmEvent &event,
                                     Cache &expand_cache)
 {
-  const Depsgraph &depsgraph = *CTX_data_depsgraph_pointer(C);
-  const float mval_fl[2] = {float(event->mval[0]), float(event->mval[1])};
+  const Depsgraph &depsgraph = *CTX_data_depsgraph_pointer(&C);
+  const float mval_fl[2] = {float(event.mval[0]), float(event.mval[1])};
   float move_disp[2];
   sub_v2_v2v2(move_disp, mval_fl, expand_cache.initial_mouse_move);
 
@@ -2432,16 +2438,16 @@ static void ensure_sculptsession_data(Object &ob)
   vert_random_access_ensure(ob);
   boundary::ensure_boundary_info(ob);
   if (!ss.tex_pool) {
-    ss.tex_pool = BKE_image_pool_new();
+    ss.tex_pool = &BKE_image_pool_new();
   }
 }
 
 /**
  * Returns the active face set ID from the enabled face or grid in the #SculptSession.
  */
-static int active_face_set_id_get(Object &object, Cache &expand_cache)
+static int active_face_set_id_get(Object &object, const Cache &expand_cache)
 {
-  SculptSession &ss = *object.runtime->sculpt_session;
+  const SculptSession &ss = *object.runtime->sculpt_session;
   switch (bke::object::pbvh_get(object)->type()) {
     case bke::pbvh::Type::Mesh:
       if (!ss.active_face_index) {
@@ -2464,30 +2470,32 @@ static int active_face_set_id_get(Object &object, Cache &expand_cache)
   return face_set_none_id;
 }
 
-static void sculpt_expand_status(bContext *C, wmOperator *op, Cache *expand_cache)
+static void sculpt_expand_status(const bContext &C,
+                                 const wmOperator &op,
+                                 const Cache &expand_cache)
 {
   WorkspaceStatus status(C);
 
-  status.opmodal(IFACE_("Confirm"), op->type, SCULPT_EXPAND_MODAL_CONFIRM);
-  status.opmodal(IFACE_("Cancel"), op->type, SCULPT_EXPAND_MODAL_CANCEL);
-  status.opmodal(IFACE_("Invert"), op->type, SCULPT_EXPAND_MODAL_INVERT, expand_cache->invert);
-  status.opmodal(IFACE_("Snap"), op->type, SCULPT_EXPAND_MODAL_SNAP_TOGGLE, expand_cache->snap);
-  status.opmodal(IFACE_("Move"), op->type, SCULPT_EXPAND_MODAL_MOVE_TOGGLE, expand_cache->move);
+  status.opmodal(IFACE_("Confirm"), *op.type, SCULPT_EXPAND_MODAL_CONFIRM);
+  status.opmodal(IFACE_("Cancel"), *op.type, SCULPT_EXPAND_MODAL_CANCEL);
+  status.opmodal(IFACE_("Invert"), *op.type, SCULPT_EXPAND_MODAL_INVERT, expand_cache.invert);
+  status.opmodal(IFACE_("Snap"), *op.type, SCULPT_EXPAND_MODAL_SNAP_TOGGLE, expand_cache.snap);
+  status.opmodal(IFACE_("Move"), *op.type, SCULPT_EXPAND_MODAL_MOVE_TOGGLE, expand_cache.move);
   status.opmodal(
-      IFACE_("Preserve"), op->type, SCULPT_EXPAND_MODAL_PRESERVE_TOGGLE, expand_cache->preserve);
+      IFACE_("Preserve"), *op.type, SCULPT_EXPAND_MODAL_PRESERVE_TOGGLE, expand_cache.preserve);
 
-  if (expand_cache->target != TargetType::FaceSets) {
+  if (expand_cache.target != TargetType::FaceSets) {
     status.opmodal(IFACE_("Falloff Gradient"),
-                   op->type,
+                   *op.type,
                    SCULPT_EXPAND_MODAL_GRADIENT_TOGGLE,
-                   expand_cache->falloff_gradient);
+                   expand_cache.falloff_gradient);
     status.opmodal(IFACE_("Brush Gradient"),
-                   op->type,
+                   *op.type,
                    SCULPT_EXPAND_MODAL_BRUSH_GRADIENT_TOGGLE,
-                   expand_cache->brush_gradient);
+                   expand_cache.brush_gradient);
   }
 
-  if (ELEM(expand_cache->falloff_type,
+  if (ELEM(expand_cache.falloff_type,
            FalloffType::Geodesic,
            FalloffType::Topology,
            FalloffType::TopologyNormals,
@@ -2495,37 +2503,37 @@ static void sculpt_expand_status(bContext *C, wmOperator *op, Cache *expand_cach
   {
     status.item(IFACE_("Falloff:"), 0);
     status.opmodal(IFACE_("Geodesic"),
-                   op->type,
+                   *op.type,
                    SCULPT_EXPAND_MODAL_FALLOFF_GEODESIC,
-                   expand_cache->falloff_type == FalloffType::Geodesic);
+                   expand_cache.falloff_type == FalloffType::Geodesic);
     status.opmodal(IFACE_("Topology"),
-                   op->type,
+                   *op.type,
                    SCULPT_EXPAND_MODAL_FALLOFF_TOPOLOGY,
-                   expand_cache->falloff_type == FalloffType::Topology);
+                   expand_cache.falloff_type == FalloffType::Topology);
     status.opmodal(IFACE_("Diagonals"),
-                   op->type,
+                   *op.type,
                    SCULPT_EXPAND_MODAL_FALLOFF_TOPOLOGY_DIAGONALS,
-                   expand_cache->falloff_type == FalloffType::TopologyNormals);
+                   expand_cache.falloff_type == FalloffType::TopologyNormals);
     status.opmodal(IFACE_("Spherical"),
-                   op->type,
+                   *op.type,
                    SCULPT_EXPAND_MODAL_FALLOFF_SPHERICAL,
-                   expand_cache->falloff_type == FalloffType::Sphere);
+                   expand_cache.falloff_type == FalloffType::Sphere);
   }
 
-  status.opmodal({}, op->type, SCULPT_EXPAND_MODAL_LOOP_COUNT_INCREASE);
+  status.opmodal({}, *op.type, SCULPT_EXPAND_MODAL_LOOP_COUNT_INCREASE);
   status.item("/", 0);
   status.separator(-1.2f);
-  status.opmodal(IFACE_("Loop Count"), op->type, SCULPT_EXPAND_MODAL_LOOP_COUNT_DECREASE);
+  status.opmodal(IFACE_("Loop Count"), *op.type, SCULPT_EXPAND_MODAL_LOOP_COUNT_DECREASE);
 
-  status.opmodal(IFACE_("Geodesic Step"), op->type, SCULPT_EXPAND_MODAL_RECURSION_STEP_GEODESIC);
-  status.opmodal(IFACE_("Topology Step"), op->type, SCULPT_EXPAND_MODAL_RECURSION_STEP_TOPOLOGY);
+  status.opmodal(IFACE_("Geodesic Step"), *op.type, SCULPT_EXPAND_MODAL_RECURSION_STEP_GEODESIC);
+  status.opmodal(IFACE_("Topology Step"), *op.type, SCULPT_EXPAND_MODAL_RECURSION_STEP_TOPOLOGY);
 
-  if (expand_cache->brush) {
-    const MTex *mask_tex = BKE_brush_mask_texture_get(expand_cache->brush, PaintMode::Sculpt);
-    if (mask_tex->tex) {
-      status.opmodal({}, op->type, SCULPT_EXPAND_MODAL_TEXTURE_DISTORTION_INCREASE);
+  if (expand_cache.brush) {
+    const MTex &mask_tex = BKE_brush_mask_texture_get(expand_cache.brush, PaintMode::Sculpt);
+    if (mask_tex.tex) {
+      status.opmodal({}, *op.type, SCULPT_EXPAND_MODAL_TEXTURE_DISTORTION_INCREASE);
       status.opmodal(
-          IFACE_("Texture Distortion"), op->type, SCULPT_EXPAND_MODAL_TEXTURE_DISTORTION_DECREASE);
+          IFACE_("Texture Distortion"), *op.type, SCULPT_EXPAND_MODAL_TEXTURE_DISTORTION_DECREASE);
     }
   }
 }
@@ -2542,12 +2550,12 @@ static wmOperatorStatus sculpt_expand_modal(bContext *C, wmOperator *op, const w
 
   /* Update SculptSession data. */
   Depsgraph *depsgraph = CTX_data_depsgraph_pointer(C);
-  BKE_sculptsession_update_for_edit(depsgraph, &ob, false);
+  BKE_sculptsession_update_for_edit(depsgraph, ob, false);
   ensure_sculptsession_data(ob);
 
   /* Update and get the active vertex (and face) from the cursor. */
   const float mval_fl[2] = {float(event->mval[0]), float(event->mval[1])};
-  const std::optional<int> target_expand_vertex = target_vert_update_and_get(C, ob, mval_fl);
+  const std::optional<int> target_expand_vertex = target_vert_update_and_get(*C, ob, mval_fl);
 
   /* Handle the modal keymap state changes. */
   Cache &expand_cache = *ss.expand_cache;
@@ -2631,7 +2639,7 @@ static wmOperatorStatus sculpt_expand_modal(bContext *C, wmOperator *op, const w
         update_for_vert(C, ob, target_expand_vertex);
 
         if (expand_cache.reposition_pivot) {
-          reposition_pivot(C, ob, expand_cache);
+          reposition_pivot(*C, ob, expand_cache);
         }
 
         finish(C);
@@ -2681,14 +2689,14 @@ static wmOperatorStatus sculpt_expand_modal(bContext *C, wmOperator *op, const w
           break;
         }
         if (expand_cache.texture_distortion_strength == 0.0f) {
-          const MTex *mask_tex = BKE_brush_mask_texture_get(expand_cache.brush, PaintMode::Sculpt);
-          if (mask_tex->tex == nullptr) {
+          const MTex &mask_tex = BKE_brush_mask_texture_get(expand_cache.brush, PaintMode::Sculpt);
+          if (mask_tex.tex == nullptr) {
             BKE_report(op->reports,
                        RPT_WARNING,
                        "Active brush does not contain any texture to distort the expand boundary");
             break;
           }
-          if (mask_tex->brush_map_mode != MTEX_MAP_MODE_3D) {
+          if (mask_tex.brush_map_mode != MTEX_MAP_MODE_3D) {
             BKE_report(op->reports,
                        RPT_WARNING,
                        "Texture mapping not set to 3D, results may be unpredictable");
@@ -2708,7 +2716,7 @@ static wmOperatorStatus sculpt_expand_modal(bContext *C, wmOperator *op, const w
 
   /* Handle expand origin movement if enabled. */
   if (expand_cache.move) {
-    move_propagation_origin(C, ob, event, expand_cache);
+    move_propagation_origin(*C, ob, *event, expand_cache);
   }
 
   /* Add new face set IDs to the snapping set if enabled. */
@@ -2721,7 +2729,7 @@ static wmOperatorStatus sculpt_expand_modal(bContext *C, wmOperator *op, const w
   /* Update the sculpt data with the current state of the #Cache. */
   update_for_vert(C, ob, target_expand_vertex);
 
-  sculpt_expand_status(C, op, &expand_cache);
+  sculpt_expand_status(*C, *op, expand_cache);
 
   return OPERATOR_RUNNING_MODAL;
 }
@@ -2732,12 +2740,15 @@ static wmOperatorStatus sculpt_expand_modal(bContext *C, wmOperator *op, const w
  * The faces that were using the `delete_id` face set are filled
  * using the content from their neighbors.
  */
-static void delete_face_set_id(
-    int *r_face_sets, Object &object, Cache &expand_cache, Mesh *mesh, const int delete_id)
+static void delete_face_set_id(int *r_face_sets,
+                               const Object &object,
+                               const Cache &expand_cache,
+                               const Mesh &mesh,
+                               const int delete_id)
 {
-  const GroupedSpan<int> vert_to_face_map = mesh->vert_to_face_map();
-  const OffsetIndices faces = mesh->faces();
-  const Span<int> corner_verts = mesh->corner_verts();
+  const GroupedSpan<int> vert_to_face_map = mesh.vert_to_face_map();
+  const OffsetIndices faces = mesh.faces();
+  const Span<int> corner_verts = mesh.corner_verts();
 
   /* Check that all the face set IDs in the mesh are not equal to `delete_id`
    * before attempting to delete it. */
@@ -2806,16 +2817,16 @@ static void delete_face_set_id(
   BLI_LINKSTACK_FREE(queue_next);
 }
 
-static void cache_initial_config_set(bContext *C, wmOperator *op, Cache &expand_cache)
+static void cache_initial_config_set(const bContext *C, wmOperator &op, Cache &expand_cache)
 {
-  expand_cache.normal_falloff_blur_steps = RNA_int_get(op->ptr, "normal_falloff_smooth");
-  expand_cache.invert = RNA_boolean_get(op->ptr, "invert");
-  expand_cache.preserve = RNA_boolean_get(op->ptr, "use_mask_preserve");
-  expand_cache.falloff_gradient = RNA_boolean_get(op->ptr, "use_falloff_gradient");
-  expand_cache.target = RNA_enum_get<TargetType>(op->ptr, "target");
-  expand_cache.modify_active_face_set = RNA_boolean_get(op->ptr, "use_modify_active");
-  expand_cache.reposition_pivot = RNA_boolean_get(op->ptr, "use_reposition_pivot");
-  expand_cache.max_geodesic_move_preview = RNA_int_get(op->ptr, "max_geodesic_move_preview");
+  expand_cache.normal_falloff_blur_steps = RNA_int_get(op.ptr, "normal_falloff_smooth");
+  expand_cache.invert = RNA_boolean_get(op.ptr, "invert");
+  expand_cache.preserve = RNA_boolean_get(op.ptr, "use_mask_preserve");
+  expand_cache.falloff_gradient = RNA_boolean_get(op.ptr, "use_falloff_gradient");
+  expand_cache.target = RNA_enum_get<TargetType>(op.ptr, "target");
+  expand_cache.modify_active_face_set = RNA_boolean_get(op.ptr, "use_modify_active");
+  expand_cache.reposition_pivot = RNA_boolean_get(op.ptr, "use_reposition_pivot");
+  expand_cache.max_geodesic_move_preview = RNA_int_get(op.ptr, "max_geodesic_move_preview");
 
   /* These can be exposed in RNA if needed. */
   expand_cache.loop_count = 1;
@@ -2845,7 +2856,7 @@ static void cache_initial_config_set(bContext *C, wmOperator *op, Cache &expand_
 /**
  * Does the undo sculpt push for the affected target data of the #Cache.
  */
-static void undo_push(const Depsgraph &depsgraph, Object &ob, Cache &expand_cache)
+static void undo_push(const Depsgraph &depsgraph, Object &ob, const Cache &expand_cache)
 {
   IndexMaskMemory memory;
   const IndexMask node_mask = bke::pbvh::all_leaf_nodes(*bke::object::pbvh_get(ob), memory);
@@ -2889,7 +2900,7 @@ static bool any_nonzero_mask(const Object &object)
     }
     case bke::pbvh::Type::BMesh: {
       BMesh &bm = *ss.bm;
-      const int offset = CustomData_get_offset_named(&bm.vdata, CD_PROP_FLOAT, ".sculpt_mask");
+      const int offset = CustomData_get_offset_named(bm.vdata, CD_PROP_FLOAT, ".sculpt_mask");
       if (offset == -1) {
         return false;
       }
@@ -2912,9 +2923,9 @@ static wmOperatorStatus sculpt_expand_invoke(bContext *C, wmOperator *op, const 
   Depsgraph *depsgraph = CTX_data_ensure_evaluated_depsgraph(C);
   Object &ob = *CTX_data_active_object(C);
   SculptSession &ss = *ob.runtime->sculpt_session;
-  Mesh *mesh = id_cast<Mesh *>(ob.data);
+  const Mesh *mesh = id_cast<Mesh *>(ob.data);
 
-  const View3D *v3d = CTX_wm_view3d(C);
+  const View3D *v3d = CTX_wm_view3d(*C);
   const Base *base = CTX_data_active_base(C);
   if (!BKE_base_is_visible(v3d, base)) {
     return OPERATOR_CANCELLED;
@@ -2922,7 +2933,7 @@ static wmOperatorStatus sculpt_expand_invoke(bContext *C, wmOperator *op, const 
 
   /* Create and configure the Expand Cache. */
   ss.expand_cache = MEM_new<Cache>(__func__);
-  cache_initial_config_set(C, op, *ss.expand_cache);
+  cache_initial_config_set(C, *op, *ss.expand_cache);
 
   /* Update object. */
   const bool needs_colors = ss.expand_cache->target == TargetType::Colors;
@@ -2930,14 +2941,14 @@ static wmOperatorStatus sculpt_expand_invoke(bContext *C, wmOperator *op, const 
   if (needs_colors) {
     /* CTX_data_ensure_evaluated_depsgraph should be used at the end to include the updates of
      * earlier steps modifying the data. */
-    BKE_sculpt_color_layer_create_if_needed(&ob);
+    BKE_sculpt_color_layer_create_if_needed(ob);
     depsgraph = CTX_data_ensure_evaluated_depsgraph(C);
   }
 
   if (ss.expand_cache->target == TargetType::Mask) {
-    Scene &scene = *CTX_data_scene(C);
-    MultiresModifierData *mmd = BKE_sculpt_multires_active(&scene, &ob);
-    BKE_sculpt_mask_layers_ensure(depsgraph, CTX_data_main(C), &ob, mmd);
+    const Scene &scene = *CTX_data_scene(C);
+    const MultiresModifierData *mmd = BKE_sculpt_multires_active(&scene, ob);
+    BKE_sculpt_mask_layers_ensure(depsgraph, CTX_data_main(C), ob, mmd);
 
     if (RNA_boolean_get(op->ptr, "use_auto_mask")) {
       if (any_nonzero_mask(ob)) {
@@ -2946,7 +2957,7 @@ static wmOperatorStatus sculpt_expand_invoke(bContext *C, wmOperator *op, const 
     }
   }
 
-  BKE_sculptsession_update_for_edit(depsgraph, &ob, needs_colors);
+  BKE_sculptsession_update_for_edit(depsgraph, ob, needs_colors);
 
   if (ss.expand_cache->target == TargetType::Mask) {
     ed::sculpt_paint::mask_overlay_check(*C, *op);
@@ -2977,13 +2988,13 @@ static wmOperatorStatus sculpt_expand_invoke(bContext *C, wmOperator *op, const 
   /* When getting the initial active vert, in cases where the cursor is not over the mesh and
    * the mesh type has changed, we cannot proceed with the expand operator, as there is no
    * sensible last active vertex when switching between backing implementations. */
-  if (!set_initial_components_for_mouse(C, ob, *ss.expand_cache, mouse)) {
+  if (!set_initial_components_for_mouse(*C, ob, *ss.expand_cache, mouse)) {
     expand_cache_free(ss);
     return OPERATOR_CANCELLED;
   }
 
   /* Initialize undo. */
-  undo::push_begin(scene, ob, op);
+  undo::push_begin(scene, ob, *op);
   undo_push(*depsgraph, ob, *ss.expand_cache);
 
   /* Cache bke::pbvh::Tree nodes. */
@@ -2996,7 +3007,7 @@ static wmOperatorStatus sculpt_expand_invoke(bContext *C, wmOperator *op, const 
     delete_face_set_id(ss.expand_cache->initial_face_sets.data(),
                        ob,
                        *ss.expand_cache,
-                       mesh,
+                       *mesh,
                        ss.expand_cache->next_face_set);
   }
 
@@ -3042,7 +3053,7 @@ static wmOperatorStatus sculpt_expand_invoke(bContext *C, wmOperator *op, const 
     case bke::pbvh::Type::BMesh: {
       BMesh &bm = *ob.runtime->sculpt_session->bm;
       vert_random_access_ensure(ob);
-      if (boundary::vert_is_boundary(BM_vert_at_index(&bm, initial_vert))) {
+      if (boundary::vert_is_boundary(BM_vert_at_index(bm, initial_vert))) {
         falloff_type = FalloffType::BoundaryTopology;
       }
       break;
@@ -3057,13 +3068,13 @@ static wmOperatorStatus sculpt_expand_invoke(bContext *C, wmOperator *op, const 
   /* Initial mesh data update, resets all target data in the sculpt mesh. */
   update_for_vert(C, ob, initial_vert);
 
-  sculpt_expand_status(C, op, ss.expand_cache);
+  sculpt_expand_status(*C, *op, *ss.expand_cache);
 
   WM_event_add_modal_handler(C, op);
   return OPERATOR_RUNNING_MODAL;
 }
 
-void modal_keymap(wmKeyConfig *keyconf)
+void modal_keymap(wmKeyConfig &keyconf)
 {
   static const EnumPropertyItem modal_items[] = {
       {SCULPT_EXPAND_MODAL_CONFIRM, "CONFIRM", 0, "Confirm", ""},
@@ -3127,7 +3138,7 @@ void modal_keymap(wmKeyConfig *keyconf)
     return;
   }
 
-  keymap = WM_modalkeymap_ensure(keyconf, name, modal_items);
+  keymap = &WM_modalkeymap_ensure(keyconf, name, modal_items);
   WM_modalkeymap_assign(keymap, "SCULPT_OT_expand");
 }
 

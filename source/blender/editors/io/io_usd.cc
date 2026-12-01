@@ -247,7 +247,7 @@ static wmOperatorStatus wm_usd_export_invoke(bContext *C,
                                              wmOperator *op,
                                              const wmEvent * /*event*/)
 {
-  ED_fileselect_ensure_default_filepath(C, op, ".usdc");
+  ED_fileselect_ensure_default_filepath(C, *op, ".usdc");
 
   WM_event_add_fileselect(C, op);
 
@@ -352,7 +352,7 @@ static wmOperatorStatus wm_usd_export_exec(bContext *C, wmOperator *op)
   params.accessibility_label = RNA_string_get(op->ptr, "accessibility_label");
   params.accessibility_description = RNA_string_get(op->ptr, "accessibility_description");
 
-  bool ok = USD_export(C, filepath, &params, as_background_job, op->reports);
+  bool ok = USD_export(C, filepath, params, as_background_job, op->reports);
 
   return as_background_job || ok ? OPERATOR_FINISHED : OPERATOR_CANCELLED;
 }
@@ -370,7 +370,7 @@ static void wm_usd_export_draw(bContext *C, wmOperator *op)
     col->prop(ptr, "root_prim_path", UI_ITEM_NONE, std::nullopt, ICON_NONE);
 
     ui::Layout *sub = &col->column(true, IFACE_("Include"));
-    if (CTX_wm_space_file(C)) {
+    if (CTX_wm_space_file(*C)) {
       sub->prop(ptr, "selected_objects_only", UI_ITEM_NONE, std::nullopt, ICON_NONE);
     }
     sub->prop(ptr, "export_animation", UI_ITEM_NONE, std::nullopt, ICON_NONE);
@@ -380,10 +380,10 @@ static void wm_usd_export_draw(bContext *C, wmOperator *op)
 
     sub = &col->column(true, IFACE_("Blender Data"));
     sub->prop(ptr, "export_custom_properties", UI_ITEM_NONE, std::nullopt, ICON_NONE);
-    ui::Layout *props_col = &sub->column(true);
-    props_col->prop(ptr, "custom_properties_namespace", UI_ITEM_NONE, std::nullopt, ICON_NONE);
-    props_col->prop(ptr, "author_blender_name", UI_ITEM_NONE, std::nullopt, ICON_NONE);
-    props_col->active_set(RNA_boolean_get(op->ptr, "export_custom_properties"));
+    ui::Layout &props_col = sub->column(true);
+    props_col.prop(ptr, "custom_properties_namespace", UI_ITEM_NONE, std::nullopt, ICON_NONE);
+    props_col.prop(ptr, "author_blender_name", UI_ITEM_NONE, std::nullopt, ICON_NONE);
+    props_col.active_set(RNA_boolean_get(op->ptr, "export_custom_properties"));
     sub->prop(ptr, "allow_unicode", UI_ITEM_NONE, std::nullopt, ICON_NONE);
 
     sub = &col->column(true, IFACE_("File References"));
@@ -545,7 +545,7 @@ void WM_OT_usd_export(wmOperatorType *ot)
 
   ot->flag = OPTYPE_REGISTER | OPTYPE_PRESET; /* No UNDO possible. */
 
-  WM_operator_properties_filesel(ot,
+  WM_operator_properties_filesel(*ot,
                                  FILE_TYPE_FOLDER | FILE_TYPE_USD,
                                  FILE_BLENDER,
                                  FILE_SAVE,
@@ -674,11 +674,11 @@ void WM_OT_usd_export(wmOperatorType *ot)
                       IO_AXIS_NEGATIVE_Z,
                       "Forward Axis",
                       "");
-  RNA_def_property_update_runtime(prop, forward_axis_update);
+  RNA_def_property_update_runtime(*prop, forward_axis_update);
 
   prop = RNA_def_enum(
       ot->srna, "export_global_up_selection", io_transform_axis, IO_AXIS_Y, "Up Axis", "");
-  RNA_def_property_update_runtime(prop, up_axis_update);
+  RNA_def_property_update_runtime(*prop, up_axis_update);
 
   RNA_def_enum(ot->srna,
                "export_textures_mode",
@@ -945,7 +945,7 @@ static wmOperatorStatus wm_usd_import_exec(bContext *C, wmOperator *op)
     ed::object::mode_set(C, OB_MODE_EDIT);
   }
 
-  const bool ok = USD_import(C, filepath, &params, as_background_job, op->reports);
+  const bool ok = USD_import(*C, filepath, params, as_background_job, op->reports);
 
   return as_background_job || ok ? OPERATOR_FINISHED : OPERATOR_CANCELLED;
 }
@@ -1072,7 +1072,7 @@ void WM_OT_usd_import(wmOperatorType *ot)
 
   ot->flag = OPTYPE_UNDO | OPTYPE_PRESET;
 
-  WM_operator_properties_filesel(ot,
+  WM_operator_properties_filesel(*ot,
                                  FILE_TYPE_FOLDER | FILE_TYPE_USD,
                                  FILE_BLENDER,
                                  FILE_OPENFILE,

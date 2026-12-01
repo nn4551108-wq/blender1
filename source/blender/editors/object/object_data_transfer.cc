@@ -95,7 +95,7 @@ static void dt_add_vcol_layers(const Mesh &mesh,
                                const bke::AttrDomain domain,
                                eCustomDataMask mask,
                                EnumPropertyItem **r_item,
-                               int *r_totitem)
+                               int &r_totitem)
 {
   const int types[2] = {CD_PROP_COLOR, CD_PROP_BYTE_COLOR};
   int idx = 0;
@@ -117,7 +117,7 @@ static void dt_add_vcol_layers(const Mesh &mesh,
       EnumPropertyItem tmp_item = {0};
       tmp_item.value = idx++;
       tmp_item.identifier = tmp_item.name = iter.name.c_str();
-      RNA_enum_item_add(r_item, r_totitem, &tmp_item);
+      RNA_enum_item_add(r_item, r_totitem, tmp_item);
     });
   }
 }
@@ -142,62 +142,61 @@ static const EnumPropertyItem *dt_layers_select_src_itemf(bContext *C,
 
   if (!reverse_transfer || layers_select_dst == DT_LAYERS_ACTIVE_DST || layers_select_dst >= 0) {
     RNA_enum_items_add_value(
-        &item, &totitem, rna_enum_dt_layers_select_src_items, DT_LAYERS_ACTIVE_SRC);
+        &item, totitem, rna_enum_dt_layers_select_src_items, DT_LAYERS_ACTIVE_SRC);
   }
-  RNA_enum_items_add_value(
-      &item, &totitem, rna_enum_dt_layers_select_src_items, DT_LAYERS_ALL_SRC);
+  RNA_enum_items_add_value(&item, totitem, rna_enum_dt_layers_select_src_items, DT_LAYERS_ALL_SRC);
 
   Object *ob_src = context_active_object(C);
   if (ob_src == nullptr) {
-    RNA_enum_item_end(&item, &totitem);
+    RNA_enum_item_end(&item, totitem);
     *r_free = true;
     return item;
   }
 
-  if (data_type == DT_TYPE_MDEFORMVERT && BKE_object_supports_vertex_groups(ob_src)) {
+  if (data_type == DT_TYPE_MDEFORMVERT && BKE_object_supports_vertex_groups(*ob_src)) {
     if (BKE_object_pose_armature_get(ob_src)) {
       RNA_enum_items_add_value(
-          &item, &totitem, rna_enum_dt_layers_select_src_items, DT_LAYERS_VGROUP_SRC_BONE_SELECT);
+          &item, totitem, rna_enum_dt_layers_select_src_items, DT_LAYERS_VGROUP_SRC_BONE_SELECT);
       RNA_enum_items_add_value(
-          &item, &totitem, rna_enum_dt_layers_select_src_items, DT_LAYERS_VGROUP_SRC_BONE_DEFORM);
+          &item, totitem, rna_enum_dt_layers_select_src_items, DT_LAYERS_VGROUP_SRC_BONE_DEFORM);
     }
 
     const bDeformGroup *dg;
     int i;
 
-    RNA_enum_item_add_separator(&item, &totitem);
+    RNA_enum_item_add_separator(&item, totitem);
 
-    const ListBaseT<bDeformGroup> *defbase = BKE_object_defgroup_list(ob_src);
-    for (i = 0, dg = defbase->first(); dg; i++, dg = dg->next) {
+    const ListBaseT<bDeformGroup> &defbase = *BKE_object_defgroup_list(*ob_src);
+    for (i = 0, dg = defbase.first(); dg; i++, dg = dg->next) {
       tmp_item.value = i;
       tmp_item.identifier = tmp_item.name = dg->name;
-      RNA_enum_item_add(&item, &totitem, &tmp_item);
+      RNA_enum_item_add(&item, totitem, tmp_item);
     }
   }
   else if (data_type == DT_TYPE_UV) {
     const Depsgraph *depsgraph = CTX_data_ensure_evaluated_depsgraph(C);
-    const Object *ob_src_eval = DEG_get_evaluated(depsgraph, ob_src);
+    const Object &ob_src_eval = *DEG_get_evaluated(depsgraph, ob_src);
     const Mesh *mesh_eval = BKE_object_get_evaluated_mesh_no_subsurf(ob_src_eval);
     if (!mesh_eval) {
-      RNA_enum_item_end(&item, &totitem);
+      RNA_enum_item_end(&item, totitem);
       *r_free = true;
       return item;
     }
     VectorSet<StringRefNull> uv_map_names = mesh_eval->uv_map_names();
-    RNA_enum_item_add_separator(&item, &totitem);
+    RNA_enum_item_add_separator(&item, totitem);
 
     for (int i = 0; i < uv_map_names.size(); i++) {
       tmp_item.value = i;
       tmp_item.identifier = tmp_item.name = uv_map_names[i].c_str();
-      RNA_enum_item_add(&item, &totitem, &tmp_item);
+      RNA_enum_item_add(&item, totitem, tmp_item);
     }
   }
   else if (data_type & DT_TYPE_VCOL_ALL) {
     const Depsgraph *depsgraph = CTX_data_ensure_evaluated_depsgraph(C);
-    const Object *ob_src_eval = DEG_get_evaluated(depsgraph, ob_src);
+    const Object &ob_src_eval = *DEG_get_evaluated(depsgraph, ob_src);
     const Mesh *mesh_eval = BKE_object_get_evaluated_mesh_no_subsurf(ob_src_eval);
     if (!mesh_eval) {
-      RNA_enum_item_end(&item, &totitem);
+      RNA_enum_item_end(&item, totitem);
       *r_free = true;
       return item;
     }
@@ -218,14 +217,14 @@ static const EnumPropertyItem *dt_layers_select_src_itemf(bContext *C,
     }
 
     if (data_type & (DT_TYPE_MLOOPCOL_VERT | DT_TYPE_MPROPCOL_VERT)) {
-      dt_add_vcol_layers(*mesh_eval, bke::AttrDomain::Point, cddata_masks.vmask, &item, &totitem);
+      dt_add_vcol_layers(*mesh_eval, bke::AttrDomain::Point, cddata_masks.vmask, &item, totitem);
     }
     if (data_type & (DT_TYPE_MLOOPCOL_LOOP | DT_TYPE_MPROPCOL_LOOP)) {
-      dt_add_vcol_layers(*mesh_eval, bke::AttrDomain::Corner, cddata_masks.lmask, &item, &totitem);
+      dt_add_vcol_layers(*mesh_eval, bke::AttrDomain::Corner, cddata_masks.lmask, &item, totitem);
     }
   }
 
-  RNA_enum_item_end(&item, &totitem);
+  RNA_enum_item_end(&item, totitem);
   *r_free = true;
 
   return item;
@@ -251,16 +250,16 @@ static const EnumPropertyItem *dt_layers_select_dst_itemf(bContext *C,
 
   if (reverse_transfer || layers_select_src == DT_LAYERS_ACTIVE_SRC || layers_select_src >= 0) {
     RNA_enum_items_add_value(
-        &item, &totitem, rna_enum_dt_layers_select_dst_items, DT_LAYERS_ACTIVE_DST);
+        &item, totitem, rna_enum_dt_layers_select_dst_items, DT_LAYERS_ACTIVE_DST);
   }
   RNA_enum_items_add_value(
-      &item, &totitem, rna_enum_dt_layers_select_dst_items, DT_LAYERS_NAME_DST);
+      &item, totitem, rna_enum_dt_layers_select_dst_items, DT_LAYERS_NAME_DST);
   RNA_enum_items_add_value(
-      &item, &totitem, rna_enum_dt_layers_select_dst_items, DT_LAYERS_INDEX_DST);
+      &item, totitem, rna_enum_dt_layers_select_dst_items, DT_LAYERS_INDEX_DST);
 
   /* No 'specific' to-layers here, since we may transfer to several objects at once! */
 
-  RNA_enum_item_end(&item, &totitem);
+  RNA_enum_item_end(&item, totitem);
   *r_free = true;
 
   return item;
@@ -301,27 +300,27 @@ static const EnumPropertyItem *dt_mix_mode_itemf(bContext *C,
     return rna_enum_dt_mix_mode_items;
   }
 
-  RNA_enum_items_add_value(&item, &totitem, rna_enum_dt_mix_mode_items, CDT_MIX_TRANSFER);
+  RNA_enum_items_add_value(&item, totitem, rna_enum_dt_mix_mode_items, CDT_MIX_TRANSFER);
 
   BKE_object_data_transfer_get_dttypes_capacity(
-      dtdata_type, &support_advanced_mixing, &support_threshold);
+      dtdata_type, support_advanced_mixing, support_threshold);
 
   if (support_threshold) {
     RNA_enum_items_add_value(
-        &item, &totitem, rna_enum_dt_mix_mode_items, CDT_MIX_REPLACE_ABOVE_THRESHOLD);
+        &item, totitem, rna_enum_dt_mix_mode_items, CDT_MIX_REPLACE_ABOVE_THRESHOLD);
     RNA_enum_items_add_value(
-        &item, &totitem, rna_enum_dt_mix_mode_items, CDT_MIX_REPLACE_BELOW_THRESHOLD);
+        &item, totitem, rna_enum_dt_mix_mode_items, CDT_MIX_REPLACE_BELOW_THRESHOLD);
   }
 
   if (support_advanced_mixing) {
-    RNA_enum_item_add_separator(&item, &totitem);
-    RNA_enum_items_add_value(&item, &totitem, rna_enum_dt_mix_mode_items, CDT_MIX_MIX);
-    RNA_enum_items_add_value(&item, &totitem, rna_enum_dt_mix_mode_items, CDT_MIX_ADD);
-    RNA_enum_items_add_value(&item, &totitem, rna_enum_dt_mix_mode_items, CDT_MIX_SUB);
-    RNA_enum_items_add_value(&item, &totitem, rna_enum_dt_mix_mode_items, CDT_MIX_MUL);
+    RNA_enum_item_add_separator(&item, totitem);
+    RNA_enum_items_add_value(&item, totitem, rna_enum_dt_mix_mode_items, CDT_MIX_MIX);
+    RNA_enum_items_add_value(&item, totitem, rna_enum_dt_mix_mode_items, CDT_MIX_ADD);
+    RNA_enum_items_add_value(&item, totitem, rna_enum_dt_mix_mode_items, CDT_MIX_SUB);
+    RNA_enum_items_add_value(&item, totitem, rna_enum_dt_mix_mode_items, CDT_MIX_MUL);
   }
 
-  RNA_enum_item_end(&item, &totitem);
+  RNA_enum_item_end(&item, totitem);
   *r_free = true;
 
   return item;
@@ -344,19 +343,19 @@ static bool data_transfer_check(bContext * /*C*/, wmOperator *op)
 }
 
 /* Helper, used by both data_transfer_exec and datalayout_transfer_exec. */
-static void data_transfer_exec_preprocess_objects(bContext *C,
+static void data_transfer_exec_preprocess_objects(const bContext *C,
                                                   wmOperator *op,
-                                                  Object *ob_src,
-                                                  Vector<PointerRNA> *ctx_objects,
+                                                  const Object *ob_src,
+                                                  Vector<PointerRNA> &ctx_objects,
                                                   const bool reverse_transfer)
 {
-  CTX_data_selected_editable_objects(C, ctx_objects);
+  CTX_data_selected_editable_objects(C, &ctx_objects);
 
   if (reverse_transfer) {
     return; /* Nothing else to do in this case... */
   }
 
-  for (const PointerRNA &ptr : *ctx_objects) {
+  for (const PointerRNA &ptr : ctx_objects) {
     Object *ob = static_cast<Object *>(ptr.data);
     Mesh *mesh;
     if ((ob == ob_src) || (ob->type != OB_MESH)) {
@@ -381,7 +380,7 @@ static void data_transfer_exec_preprocess_objects(bContext *C,
 
 /* Helper, used by both data_transfer_exec and datalayout_transfer_exec. */
 static bool data_transfer_exec_is_object_valid(wmOperator *op,
-                                               Object *ob_src,
+                                               const Object *ob_src,
                                                Object *ob_dst,
                                                const bool reverse_transfer)
 {
@@ -415,7 +414,7 @@ static bool data_transfer_exec_is_object_valid(wmOperator *op,
 static wmOperatorStatus data_transfer_exec(bContext *C, wmOperator *op)
 {
   Object *ob_src = context_active_object(C);
-  Depsgraph *depsgraph = CTX_data_ensure_evaluated_depsgraph(C);
+  const Depsgraph *depsgraph = CTX_data_ensure_evaluated_depsgraph(C);
 
   Vector<PointerRNA> ctx_objects;
 
@@ -477,7 +476,7 @@ static wmOperatorStatus data_transfer_exec(bContext *C, wmOperator *op)
     layers_select_dst[fromto_idx] = layers_dst;
   }
 
-  data_transfer_exec_preprocess_objects(C, op, ob_src, &ctx_objects, reverse_transfer);
+  data_transfer_exec_preprocess_objects(C, op, ob_src, ctx_objects, reverse_transfer);
 
   int invalid_count = 0;
 
@@ -492,7 +491,7 @@ static wmOperatorStatus data_transfer_exec(bContext *C, wmOperator *op)
       Object *ob_src_eval = DEG_get_evaluated(depsgraph, ob_src);
 
       if (space_transform) {
-        Object *ob_dst_eval = DEG_get_evaluated(depsgraph, ob_dst);
+        const Object *ob_dst_eval = DEG_get_evaluated(depsgraph, ob_dst);
         BLI_SPACE_TRANSFORM_SETUP(space_transform, ob_dst_eval, ob_src_eval);
       }
 
@@ -537,7 +536,7 @@ static wmOperatorStatus data_transfer_exec(bContext *C, wmOperator *op)
 
   if (changed) {
     DEG_relations_tag_update(CTX_data_main(C));
-    WM_event_add_notifier(C, NC_OBJECT | ND_DRAW, nullptr);
+    WM_event_add_notifier(*C, NC_OBJECT | ND_DRAW, nullptr);
   }
 
   if (invalid_count > 0) {
@@ -559,20 +558,20 @@ static bool data_transfer_poll(bContext *C)
   /* Note this context poll is only really partial,
    * it cannot check for all possible invalid cases. */
 
-  Object *ob = context_active_object(C);
-  ID *data = (ob) ? ob->data : nullptr;
+  const Object *ob = context_active_object(C);
+  const ID *data = (ob) ? ob->data : nullptr;
   return (ob != nullptr && ob->type == OB_MESH && data != nullptr);
 }
 
 /** Used by both #OBJECT_OT_data_transfer and #OBJECT_OT_datalayout_transfer. */
 static bool data_transfer_poll_property(const bContext * /*C*/,
                                         wmOperator *op,
-                                        const PropertyRNA *prop)
+                                        const PropertyRNA &prop)
 {
   PointerRNA *ptr = op->ptr;
   PropertyRNA *prop_other;
 
-  const char *prop_id = RNA_property_identifier(prop);
+  const char *prop_id = RNA_property_identifier(&prop);
   const int data_type = RNA_enum_get(ptr, "data_type");
   bool use_auto_transform = false;
   bool use_max_distance = false;
@@ -643,7 +642,7 @@ static bool data_transfer_poll_property(const bContext * /*C*/,
 }
 
 static std::string data_transfer_get_description(bContext * /*C*/,
-                                                 wmOperatorType * /*ot*/,
+                                                 wmOperatorType & /*ot*/,
                                                  PointerRNA *ptr)
 {
   const bool reverse_transfer = RNA_boolean_get(ptr, "use_reverse_transfer");
@@ -761,7 +760,7 @@ void OBJECT_OT_data_transfer(wmOperatorType *ot)
       "Maximum allowed distance between source and destination element, for non-topology mappings",
       0.0f,
       100.0f);
-  RNA_def_property_subtype(prop, PROP_DISTANCE);
+  RNA_def_property_subtype(*prop, PROP_DISTANCE);
   prop = RNA_def_float(
       ot->srna,
       "ray_radius",
@@ -772,7 +771,7 @@ void OBJECT_OT_data_transfer(wmOperatorType *ot)
       "'Width' of rays (especially useful when raycasting against vertices or edges)",
       0.0f,
       10.0f);
-  RNA_def_property_subtype(prop, PROP_DISTANCE);
+  RNA_def_property_subtype(*prop, PROP_DISTANCE);
   prop = RNA_def_float(
       ot->srna,
       "islands_precision",
@@ -783,7 +782,7 @@ void OBJECT_OT_data_transfer(wmOperatorType *ot)
       "Factor controlling precision of islands handling (the higher, the better the results)",
       0.0f,
       1.0f);
-  RNA_def_property_subtype(prop, PROP_FACTOR);
+  RNA_def_property_subtype(*prop, PROP_FACTOR);
 
   /* How to handle multi-layers types of data. */
   prop = RNA_def_enum(ot->srna,
@@ -836,18 +835,18 @@ static bool datalayout_transfer_poll(bContext *C)
 
 static wmOperatorStatus datalayout_transfer_exec(bContext *C, wmOperator *op)
 {
-  Object *ob_act = context_active_object(C);
-  Depsgraph *depsgraph = CTX_data_ensure_evaluated_depsgraph(C);
+  Object &ob_act = *context_active_object(C);
+  const Depsgraph *depsgraph = CTX_data_ensure_evaluated_depsgraph(C);
   DataTransferModifierData *dtmd;
 
   dtmd = reinterpret_cast<DataTransferModifierData *>(
-      edit_modifier_property_get(op, ob_act, eModifierType_DataTransfer));
+      edit_modifier_property_get(*op, ob_act, eModifierType_DataTransfer));
 
   /* If we have a modifier, we transfer data layout from this modifier's source object to
    * active one. Else, we transfer data layout from active object to all selected ones. */
   if (dtmd) {
     Object *ob_src = dtmd->ob_source;
-    Object *ob_dst = ob_act;
+    Object *ob_dst = &ob_act;
 
     const bool use_delete = false; /* Never when used from modifier, for now. */
 
@@ -868,7 +867,7 @@ static wmOperatorStatus datalayout_transfer_exec(bContext *C, wmOperator *op)
     DEG_id_tag_update(&ob_dst->id, ID_RECALC_GEOMETRY);
   }
   else {
-    Object *ob_src = ob_act;
+    Object *ob_src = &ob_act;
 
     Vector<PointerRNA> ctx_objects;
 
@@ -888,26 +887,26 @@ static wmOperatorStatus datalayout_transfer_exec(bContext *C, wmOperator *op)
 
     Object *ob_src_eval = DEG_get_evaluated(depsgraph, ob_src);
 
-    data_transfer_exec_preprocess_objects(C, op, ob_src, &ctx_objects, false);
+    data_transfer_exec_preprocess_objects(C, op, ob_src, ctx_objects, false);
 
     for (const PointerRNA &ptr : ctx_objects) {
-      Object *ob_dst = static_cast<Object *>(ptr.data);
-      if (data_transfer_exec_is_object_valid(op, ob_src, ob_dst, false)) {
+      Object &ob_dst = *static_cast<Object *>(ptr.data);
+      if (data_transfer_exec_is_object_valid(op, ob_src, &ob_dst, false)) {
         BKE_object_data_transfer_layout(depsgraph,
                                         ob_src_eval,
-                                        ob_dst,
+                                        &ob_dst,
                                         data_type,
                                         use_delete,
                                         layers_select_src,
                                         layers_select_dst);
       }
 
-      DEG_id_tag_update(&ob_dst->id, ID_RECALC_GEOMETRY);
+      DEG_id_tag_update(&ob_dst.id, ID_RECALC_GEOMETRY);
     }
   }
 
   DEG_relations_tag_update(CTX_data_main(C));
-  WM_event_add_notifier(C, NC_OBJECT | ND_DRAW, nullptr);
+  WM_event_add_notifier(*C, NC_OBJECT | ND_DRAW, nullptr);
 
   return OPERATOR_FINISHED;
 }
@@ -916,7 +915,7 @@ static wmOperatorStatus datalayout_transfer_invoke(bContext *C,
                                                    wmOperator *op,
                                                    const wmEvent *event)
 {
-  if (edit_modifier_invoke_properties(C, op)) {
+  if (edit_modifier_invoke_properties(C, *op)) {
     return datalayout_transfer_exec(C, op);
   }
   return WM_menu_invoke(C, op, event);
@@ -940,7 +939,7 @@ void OBJECT_OT_datalayout_transfer(wmOperatorType *ot)
   ot->flag = OPTYPE_REGISTER | OPTYPE_UNDO;
 
   /* Properties. */
-  edit_modifier_properties(ot);
+  edit_modifier_properties(*ot);
 
   /* Data type to transfer. */
   ot->prop = RNA_def_enum(

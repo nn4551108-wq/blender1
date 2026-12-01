@@ -23,12 +23,12 @@ enum eRigidBodyOb_Type : short;
 
 /* `particle_edit.cc` */
 
-bool ED_object_particle_edit_mode_supported(const Object *ob);
-void ED_object_particle_edit_mode_enter_ex(Depsgraph *depsgraph, Scene *scene, Object *ob);
-void ED_object_particle_edit_mode_enter(bContext *C);
+bool ED_object_particle_edit_mode_supported(const Object &ob);
+void ED_object_particle_edit_mode_enter_ex(Depsgraph *depsgraph, Scene &scene, Object &ob);
+void ED_object_particle_edit_mode_enter(const bContext *C);
 
-void ED_object_particle_edit_mode_exit_ex(Scene *scene, Object *ob);
-void ED_object_particle_edit_mode_exit(bContext *C);
+void ED_object_particle_edit_mode_exit_ex(Scene &scene, Object &ob);
+void ED_object_particle_edit_mode_exit(const bContext *C);
 
 bool PE_poll(bContext *C);
 bool PE_hair_poll(bContext *C);
@@ -37,17 +37,17 @@ bool PE_poll_view3d(bContext *C);
 /* `rigidbody_object.cc` */
 
 bool ED_rigidbody_object_add(
-    Main *bmain, Scene *scene, Object *ob, eRigidBodyOb_Type type, ReportList *reports);
-void ED_rigidbody_object_remove(Main *bmain, Scene *scene, Object *ob);
+    Main *bmain, Scene *scene, Object &ob, eRigidBodyOb_Type type, ReportList *reports);
+void ED_rigidbody_object_remove(Main *bmain, Scene &scene, Object &ob);
 
 /* `rigidbody_constraint.cc` */
 
 bool ED_rigidbody_constraint_add(
-    Main *bmain, Scene *scene, Object *ob, eRigidBodyCon_Type type, ReportList *reports);
-void ED_rigidbody_constraint_remove(Main *bmain, Scene *scene, Object *ob);
+    Main *bmain, Scene *scene, Object &ob, eRigidBodyCon_Type type, ReportList *reports);
+void ED_rigidbody_constraint_remove(Main *bmain, Scene &scene, Object &ob);
 
 /* operators */
 void ED_operatortypes_physics();
-void ED_keymap_physics(wmKeyConfig *keyconf);
+void ED_keymap_physics(wmKeyConfig &keyconf);
 
 }  // namespace blender

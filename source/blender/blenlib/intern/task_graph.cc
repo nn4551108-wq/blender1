@@ -47,13 +47,13 @@ struct TaskNode {
    * is shared between nodes, only a single task node should free the data. */
   TaskGraphNodeFreeFunction free_func;
 
-  TaskNode(TaskGraph *task_graph,
+  TaskNode(TaskGraph &task_graph,
            TaskGraphNodeRunFunction run_func,
            void *task_data,
            TaskGraphNodeFreeFunction free_func)
       :
 #ifdef WITH_TBB
-        tbb_node(task_graph->tbb_graph,
+        tbb_node(task_graph.tbb_graph,
                  tbb::flow::unlimited,
                  [&](const tbb::flow::continue_msg input) { run(input); }),
 #endif
@@ -62,7 +62,7 @@ struct TaskNode {
         free_func(free_func)
   {
 #ifndef WITH_TBB
-    UNUSED_VARS(task_graph);
+    UNUSED_VARS(&task_graph);
 #endif
   }
 
@@ -105,47 +105,47 @@ void BLI_task_graph_free(TaskGraph *task_graph)
   delete task_graph;
 }
 
-void BLI_task_graph_work_and_wait(TaskGraph *task_graph)
+void BLI_task_graph_work_and_wait(TaskGraph &task_graph)
 {
 #ifdef WITH_TBB
-  task_graph->tbb_graph.wait_for_all();
+  task_graph.tbb_graph.wait_for_all();
 #else
-  UNUSED_VARS(task_graph);
+  UNUSED_VARS(&task_graph);
 #endif
 }
 
-TaskNode *BLI_task_graph_node_create(TaskGraph *task_graph,
+TaskNode &BLI_task_graph_node_create(TaskGraph &task_graph,
                                      TaskGraphNodeRunFunction run,
                                      void *user_data,
                                      TaskGraphNodeFreeFunction free_func)
 {
-  TaskNode *task_node = new TaskNode(task_graph, run, user_data, free_func);
-  task_graph->nodes.push_back(std::unique_ptr<TaskNode>(task_node));
+  TaskNode &task_node = *new TaskNode(task_graph, run, user_data, free_func);
+  task_graph.nodes.push_back(std::unique_ptr<TaskNode>(&task_node));
   return task_node;
 }
 
-bool BLI_task_graph_node_push_work(TaskNode *task_node)
+bool BLI_task_graph_node_push_work(TaskNode &task_node)
 {
 #ifdef WITH_TBB
   if (BLI_task_scheduler_num_threads() > 1) {
-    return task_node->tbb_node.try_put(tbb::flow::continue_msg());
+    return task_node.tbb_node.try_put(tbb::flow::continue_msg());
   }
 #endif
 
-  task_node->run_serial();
+  task_node.run_serial();
   return true;
 }
 
-void BLI_task_graph_edge_create(TaskNode *from_node, TaskNode *to_node)
+void BLI_task_graph_edge_create(TaskNode &from_node, TaskNode *to_node)
 {
 #ifdef WITH_TBB
   if (BLI_task_scheduler_num_threads() > 1) {
-    tbb::flow::make_edge(from_node->tbb_node, to_node->tbb_node);
+    tbb::flow::make_edge(from_node.tbb_node, to_node->tbb_node);
     return;
   }
 #endif
 
-  from_node->successors.push_back(to_node);
+  from_node.successors.push_back(to_node);
 }
 
 }  // namespace blender

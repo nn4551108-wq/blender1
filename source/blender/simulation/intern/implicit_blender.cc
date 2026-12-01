@@ -83,7 +83,10 @@ DO_INLINE void mul_fvectorT_fvector(float to[3][3], const float vectorA[3], cons
 }
 /* simple v^T * v product with scalar ("outer product") */
 /* STATUS: HAS TO BE verified (*should* work) */
-DO_INLINE void mul_fvectorT_fvectorS(float to[3][3], float vectorA[3], float vectorB[3], float aS)
+DO_INLINE void mul_fvectorT_fvectorS(float to[3][3],
+                                     const float vectorA[3],
+                                     const float vectorB[3],
+                                     float aS)
 {
   mul_fvectorT_fvector(to, vectorA, vectorB);
 
@@ -522,14 +525,14 @@ static void print_bfmatrix(fmatrix3x3 *m3)
 }
 #  endif
 
-BLI_INLINE void init_fmatrix(fmatrix3x3 *matrix, int r, int c)
+BLI_INLINE void init_fmatrix(fmatrix3x3 &matrix, int r, int c)
 {
-  matrix->r = r;
-  matrix->c = c;
+  matrix.r = r;
+  matrix.c = c;
 }
 
 /* create big matrix */
-DO_INLINE fmatrix3x3 *create_bfmatrix(uint verts, uint springs)
+DO_INLINE fmatrix3x3 &create_bfmatrix(uint verts, uint springs)
 {
   /* TODO: check if memory allocation was successful */
   fmatrix3x3 *temp = MEM_new_array_zeroed<fmatrix3x3>(verts + springs,
@@ -541,13 +544,13 @@ DO_INLINE fmatrix3x3 *create_bfmatrix(uint verts, uint springs)
 
   /* vertex part of the matrix is diagonal blocks */
   for (i = 0; i < verts; i++) {
-    init_fmatrix(temp + i, i, i);
+    init_fmatrix(temp[i], i, i);
   }
 
-  return temp;
+  return *temp;
 }
 /* delete big matrix */
-DO_INLINE void del_bfmatrix(fmatrix3x3 *matrix)
+DO_INLINE void del_bfmatrix(const fmatrix3x3 *matrix)
 {
   if (matrix != nullptr) {
     MEM_delete(matrix);
@@ -555,7 +558,7 @@ DO_INLINE void del_bfmatrix(fmatrix3x3 *matrix)
 }
 
 /* copy big matrix */
-DO_INLINE void cp_bfmatrix(fmatrix3x3 *to, fmatrix3x3 *from)
+DO_INLINE void cp_bfmatrix(fmatrix3x3 *to, const fmatrix3x3 *from)
 {
   /* TODO: bounds checking. */
   memcpy(to, from, sizeof(fmatrix3x3) * (from[0].vcount + from[0].scount));
@@ -589,7 +592,7 @@ DO_INLINE void initdiag_bfmatrix(fmatrix3x3 *matrix, float m3[3][3])
 
 /* SPARSE SYMMETRIC multiply big matrix with long vector. */
 /* STATUS: verified */
-DO_INLINE void mul_bfmatrix_lfvector(float (*to)[3], fmatrix3x3 *from, lfVector *fLongVector)
+DO_INLINE void mul_bfmatrix_lfvector(float (*to)[3], const fmatrix3x3 *from, lfVector *fLongVector)
 {
   uint vcount = from[0].vcount;
   lfVector *temp = create_lfvector(vcount);
@@ -620,7 +623,7 @@ DO_INLINE void mul_bfmatrix_lfvector(float (*to)[3], fmatrix3x3 *from, lfVector 
 /* A -= B * float + C * float --> for big matrix */
 /* VERIFIED */
 DO_INLINE void subadd_bfmatrixS_bfmatrixS(
-    fmatrix3x3 *to, fmatrix3x3 *from, float aS, fmatrix3x3 *matrix, float bS)
+    fmatrix3x3 *to, const fmatrix3x3 *from, float aS, const fmatrix3x3 *matrix, float bS)
 {
   uint i = 0;
 
@@ -657,30 +660,30 @@ struct Implicit_Data {
   fmatrix3x3 *P, *Pinv; /* pre-conditioning matrix */
 };
 
-Implicit_Data *SIM_mass_spring_solver_create(int numverts, int numsprings)
+Implicit_Data &SIM_mass_spring_solver_create(int numverts, int numsprings)
 {
-  Implicit_Data *id = MEM_new_zeroed<Implicit_Data>("implicit vecmat");
+  Implicit_Data &id = *MEM_new_zeroed<Implicit_Data>("implicit vecmat");
 
   /* process diagonal elements */
-  id->tfm = create_bfmatrix(numverts, 0);
-  id->A = create_bfmatrix(numverts, numsprings);
-  id->dFdV = create_bfmatrix(numverts, numsprings);
-  id->dFdX = create_bfmatrix(numverts, numsprings);
-  id->S = create_bfmatrix(numverts, 0);
-  id->Pinv = create_bfmatrix(numverts, numsprings);
-  id->P = create_bfmatrix(numverts, numsprings);
-  id->bigI = create_bfmatrix(numverts, numsprings); /* TODO: 0 springs. */
-  id->M = create_bfmatrix(numverts, numsprings);
-  id->X = create_lfvector(numverts);
-  id->Xnew = create_lfvector(numverts);
-  id->V = create_lfvector(numverts);
-  id->Vnew = create_lfvector(numverts);
-  id->F = create_lfvector(numverts);
-  id->B = create_lfvector(numverts);
-  id->dV = create_lfvector(numverts);
-  id->z = create_lfvector(numverts);
+  id.tfm = &create_bfmatrix(numverts, 0);
+  id.A = &create_bfmatrix(numverts, numsprings);
+  id.dFdV = &create_bfmatrix(numverts, numsprings);
+  id.dFdX = &create_bfmatrix(numverts, numsprings);
+  id.S = &create_bfmatrix(numverts, 0);
+  id.Pinv = &create_bfmatrix(numverts, numsprings);
+  id.P = &create_bfmatrix(numverts, numsprings);
+  id.bigI = &create_bfmatrix(numverts, numsprings); /* TODO: 0 springs. */
+  id.M = &create_bfmatrix(numverts, numsprings);
+  id.X = create_lfvector(numverts);
+  id.Xnew = create_lfvector(numverts);
+  id.V = create_lfvector(numverts);
+  id.Vnew = create_lfvector(numverts);
+  id.F = create_lfvector(numverts);
+  id.B = create_lfvector(numverts);
+  id.dV = create_lfvector(numverts);
+  id.z = create_lfvector(numverts);
 
-  initdiag_bfmatrix(id->bigI, I);
+  initdiag_bfmatrix(id.bigI, I);
 
   return id;
 }
@@ -711,18 +714,24 @@ void SIM_mass_spring_solver_free(Implicit_Data *id)
 
 /* ==== Transformation from/to root reference frames ==== */
 
-BLI_INLINE void world_to_root_v3(Implicit_Data *data, int index, float r[3], const float v[3])
+BLI_INLINE void world_to_root_v3(const Implicit_Data *data,
+                                 int index,
+                                 float r[3],
+                                 const float v[3])
 {
   copy_v3_v3(r, v);
   mul_transposed_m3_v3(data->tfm[index].m, r);
 }
 
-BLI_INLINE void root_to_world_v3(Implicit_Data *data, int index, float r[3], const float v[3])
+BLI_INLINE void root_to_world_v3(const Implicit_Data *data,
+                                 int index,
+                                 float r[3],
+                                 const float v[3])
 {
   mul_v3_m3v3(r, data->tfm[index].m, v);
 }
 
-BLI_INLINE void world_to_root_m3(Implicit_Data *data,
+BLI_INLINE void world_to_root_m3(const Implicit_Data *data,
                                  int index,
                                  float r[3][3],
                                  const float m[3][3])
@@ -733,7 +742,7 @@ BLI_INLINE void world_to_root_m3(Implicit_Data *data,
   mul_m3_m3m3(r, trot, m);
 }
 
-BLI_INLINE void root_to_world_m3(Implicit_Data *data,
+BLI_INLINE void root_to_world_m3(const Implicit_Data *data,
                                  int index,
                                  float r[3][3],
                                  const float m[3][3])
@@ -1213,7 +1222,7 @@ void SIM_mass_spring_set_velocity(Implicit_Data *data, int index, const float v[
   world_to_root_v3(data, index, data->V[index], v);
 }
 
-void SIM_mass_spring_get_motion_state(Implicit_Data *data, int index, float x[3], float v[3])
+void SIM_mass_spring_get_motion_state(const Implicit_Data *data, int index, float x[3], float v[3])
 {
   if (x) {
     root_to_world_v3(data, index, x, data->X[index]);
@@ -1223,27 +1232,27 @@ void SIM_mass_spring_get_motion_state(Implicit_Data *data, int index, float x[3]
   }
 }
 
-void SIM_mass_spring_get_position(Implicit_Data *data, int index, float x[3])
+void SIM_mass_spring_get_position(const Implicit_Data *data, int index, float x[3])
 {
   root_to_world_v3(data, index, x, data->X[index]);
 }
 
-void SIM_mass_spring_get_velocity(Implicit_Data *data, int index, float v[3])
+void SIM_mass_spring_get_velocity(const Implicit_Data &data, int index, float v[3])
 {
-  root_to_world_v3(data, index, v, data->V[index]);
+  root_to_world_v3(&data, index, v, data.V[index]);
 }
 
-void SIM_mass_spring_get_new_position(Implicit_Data *data, int index, float x[3])
+void SIM_mass_spring_get_new_position(const Implicit_Data &data, int index, float x[3])
 {
-  root_to_world_v3(data, index, x, data->Xnew[index]);
+  root_to_world_v3(&data, index, x, data.Xnew[index]);
 }
 
-void SIM_mass_spring_set_new_position(Implicit_Data *data, int index, const float x[3])
+void SIM_mass_spring_set_new_position(Implicit_Data &data, int index, const float x[3])
 {
-  world_to_root_v3(data, index, data->Xnew[index], x);
+  world_to_root_v3(&data, index, data.Xnew[index], x);
 }
 
-void SIM_mass_spring_get_new_velocity(Implicit_Data *data, int index, float v[3])
+void SIM_mass_spring_get_new_velocity(const Implicit_Data *data, int index, float v[3])
 {
   root_to_world_v3(data, index, v, data->Vnew[index]);
 }
@@ -1255,20 +1264,20 @@ void SIM_mass_spring_set_new_velocity(Implicit_Data *data, int index, const floa
 
 /* -------------------------------- */
 
-static int SIM_mass_spring_add_block(Implicit_Data *data, int v1, int v2)
+static int SIM_mass_spring_add_block(Implicit_Data &data, int v1, int v2)
 {
-  int s = data->M[0].vcount + data->num_blocks; /* index from array start */
-  BLI_assert(s < data->M[0].vcount + data->M[0].scount);
-  ++data->num_blocks;
+  int s = data.M[0].vcount + data.num_blocks; /* index from array start */
+  BLI_assert(s < data.M[0].vcount + data.M[0].scount);
+  ++data.num_blocks;
 
   /* tfm and S don't have spring entries (diagonal blocks only) */
-  init_fmatrix(data->bigI + s, v1, v2);
-  init_fmatrix(data->M + s, v1, v2);
-  init_fmatrix(data->dFdX + s, v1, v2);
-  init_fmatrix(data->dFdV + s, v1, v2);
-  init_fmatrix(data->A + s, v1, v2);
-  init_fmatrix(data->P + s, v1, v2);
-  init_fmatrix(data->Pinv + s, v1, v2);
+  init_fmatrix(data.bigI[s], v1, v2);
+  init_fmatrix(data.M[s], v1, v2);
+  init_fmatrix(data.dFdX[s], v1, v2);
+  init_fmatrix(data.dFdV[s], v1, v2);
+  init_fmatrix(data.A[s], v1, v2);
+  init_fmatrix(data.P[s], v1, v2);
+  init_fmatrix(data.Pinv[s], v1, v2);
 
   return s;
 }
@@ -1489,7 +1498,7 @@ void SIM_mass_spring_force_face_wind(
 }
 
 void SIM_mass_spring_force_face_extern(
-    Implicit_Data *data, int v1, int v2, int v3, const float (*forcevec)[3])
+    Implicit_Data &data, int v1, int v2, int v3, const float (*forcevec)[3])
 {
   const float effector_scale = 0.02f;
   const int vs[3] = {v1, v2, v3};
@@ -1498,7 +1507,7 @@ void SIM_mass_spring_force_face_extern(
   float force[3][3];
 
   /* calculate face normal and area */
-  area = calc_nor_area_tri(nor, data->X[v1], data->X[v2], data->X[v3]);
+  area = calc_nor_area_tri(nor, data.X[v1], data.X[v2], data.X[v3]);
   /* The force is calculated and split up evenly for each of the three face verts */
   factor = effector_scale * area / 3.0f;
 
@@ -1506,7 +1515,7 @@ void SIM_mass_spring_force_face_extern(
   zero_v3(base_force);
 
   for (int i = 0; i < 3; i++) {
-    world_to_root_v3(data, vs[i], force[i], forcevec[vs[i]]);
+    world_to_root_v3(&data, vs[i], force[i], forcevec[vs[i]]);
 
     mul_v3_fl(force[i], factor / 4.0f);
     add_v3_v3(base_force, force[i]);
@@ -1515,24 +1524,24 @@ void SIM_mass_spring_force_face_extern(
   /* Apply the common and vertex components to all vertices. */
   for (int i = 0; i < 3; i++) {
     add_v3_v3(force[i], base_force);
-    add_v3_v3(data->F[vs[i]], force[i]);
+    add_v3_v3(data.F[vs[i]], force[i]);
   }
 }
 
-float SIM_tri_tetra_volume_signed_6x(Implicit_Data *data, int v1, int v2, int v3)
+float SIM_tri_tetra_volume_signed_6x(const Implicit_Data &data, int v1, int v2, int v3)
 {
   /* The result will be 6x the volume */
-  return volume_tri_tetrahedron_signed_v3_6x(data->X[v1], data->X[v2], data->X[v3]);
+  return volume_tri_tetrahedron_signed_v3_6x(data.X[v1], data.X[v2], data.X[v3]);
 }
 
-float SIM_tri_area(Implicit_Data *data, int v1, int v2, int v3)
+float SIM_tri_area(const Implicit_Data &data, int v1, int v2, int v3)
 {
   float nor[3];
 
-  return calc_nor_area_tri(nor, data->X[v1], data->X[v2], data->X[v3]);
+  return calc_nor_area_tri(nor, data.X[v1], data.X[v2], data.X[v3]);
 }
 
-void SIM_mass_spring_force_pressure(Implicit_Data *data,
+void SIM_mass_spring_force_pressure(Implicit_Data &data,
                                     int v1,
                                     int v2,
                                     int v3,
@@ -1545,7 +1554,7 @@ void SIM_mass_spring_force_pressure(Implicit_Data *data,
   float force[3];
 
   /* calculate face normal and area */
-  area = calc_nor_area_tri(nor, data->X[v1], data->X[v2], data->X[v3]);
+  area = calc_nor_area_tri(nor, data.X[v1], data.X[v2], data.X[v3]);
   /* The force is calculated and split up evenly for each of the three face verts */
   factor = area / 3.0f;
   base_force = common_pressure * factor;
@@ -1570,9 +1579,9 @@ void SIM_mass_spring_force_pressure(Implicit_Data *data,
   }
 
   /* add pressure to each of the face verts */
-  madd_v3_v3fl(data->F[v1], nor, (base_force + force[0]) * weights[0]);
-  madd_v3_v3fl(data->F[v2], nor, (base_force + force[1]) * weights[1]);
-  madd_v3_v3fl(data->F[v3], nor, (base_force + force[2]) * weights[2]);
+  madd_v3_v3fl(data.F[v1], nor, (base_force + force[0]) * weights[0]);
+  madd_v3_v3fl(data.F[v2], nor, (base_force + force[1]) * weights[1]);
+  madd_v3_v3fl(data.F[v3], nor, (base_force + force[2]) * weights[2]);
 }
 
 static void edge_wind_vertex(const float dir[3],
@@ -1618,7 +1627,7 @@ void SIM_mass_spring_force_edge_wind(
   add_v3_v3(data->F[v2], f);
 }
 
-void SIM_mass_spring_force_vertex_wind(Implicit_Data *data,
+void SIM_mass_spring_force_vertex_wind(Implicit_Data &data,
                                        int v,
                                        float /*radius*/,
                                        const float (*winvec)[3])
@@ -1628,9 +1637,9 @@ void SIM_mass_spring_force_vertex_wind(Implicit_Data *data,
   float wind[3];
   float f[3];
 
-  world_to_root_v3(data, v, wind, winvec[v]);
+  world_to_root_v3(&data, v, wind, winvec[v]);
   mul_v3_v3fl(f, wind, density);
-  add_v3_v3(data->F[v], f);
+  add_v3_v3(data.F[v], f);
 }
 
 BLI_INLINE void dfdx_spring(float to[3][3], const float dir[3], float length, float L, float k)
@@ -1712,7 +1721,7 @@ BLI_INLINE float fbstar_jacobi(float length, float L, float kb, float cb)
 }
 
 /* calculate elongation */
-BLI_INLINE bool spring_length(Implicit_Data *data,
+BLI_INLINE bool spring_length(const Implicit_Data *data,
                               int i,
                               int j,
                               float r_extent[3],
@@ -1752,7 +1761,7 @@ BLI_INLINE void apply_spring(Implicit_Data *data,
                              const float dfdx[3][3],
                              const float dfdv[3][3])
 {
-  int block_ij = SIM_mass_spring_add_block(data, i, j);
+  int block_ij = SIM_mass_spring_add_block(*data, i, j);
 
   add_v3_v3(data->F[i], f);
   sub_v3_v3(data->F[j], f);
@@ -1866,7 +1875,7 @@ BLI_INLINE void poly_avg(lfVector *data, const int *inds, int len, float r_avg[3
   }
 }
 
-BLI_INLINE void poly_norm(lfVector *data, int i, int j, int *inds, int len, float r_dir[3])
+BLI_INLINE void poly_norm(lfVector *data, int i, int j, const int *inds, int len, float r_dir[3])
 {
   float mid[3];
 
@@ -1901,42 +1910,42 @@ BLI_INLINE float bend_angle(const float dir_a[3], const float dir_b[3], const fl
   return atan2f(sin, cos);
 }
 
-BLI_INLINE void spring_angle(Implicit_Data *data,
+BLI_INLINE void spring_angle(Implicit_Data &data,
                              int i,
                              int j,
-                             int *i_a,
-                             int *i_b,
+                             const int *i_a,
+                             const int *i_b,
                              int len_a,
                              int len_b,
                              float r_dir_a[3],
                              float r_dir_b[3],
-                             float *r_angle,
+                             float &r_angle,
                              float r_vel_a[3],
                              float r_vel_b[3])
 {
   float dir_e[3], vel_e[3];
 
-  poly_norm(data->X, j, i, i_a, len_a, r_dir_a);
-  poly_norm(data->X, i, j, i_b, len_b, r_dir_b);
+  poly_norm(data.X, j, i, i_a, len_a, r_dir_a);
+  poly_norm(data.X, i, j, i_b, len_b, r_dir_b);
 
-  edge_norm(data->X, i, j, dir_e);
+  edge_norm(data.X, i, j, dir_e);
 
-  *r_angle = bend_angle(r_dir_a, r_dir_b, dir_e);
+  r_angle = bend_angle(r_dir_a, r_dir_b, dir_e);
 
-  poly_avg(data->V, i_a, len_a, r_vel_a);
-  poly_avg(data->V, i_b, len_b, r_vel_b);
+  poly_avg(data.V, i_a, len_a, r_vel_a);
+  poly_avg(data.V, i_b, len_b, r_vel_b);
 
-  edge_avg(data->V, i, j, vel_e);
+  edge_avg(data.V, i, j, vel_e);
 
   sub_v3_v3(r_vel_a, vel_e);
   sub_v3_v3(r_vel_b, vel_e);
 }
 
-bool SIM_mass_spring_force_spring_angular(Implicit_Data *data,
+bool SIM_mass_spring_force_spring_angular(Implicit_Data &data,
                                           int i,
                                           int j,
-                                          int *i_a,
-                                          int *i_b,
+                                          const int *i_a,
+                                          const int *i_b,
                                           int len_a,
                                           int len_b,
                                           float restang,
@@ -1948,7 +1957,7 @@ bool SIM_mass_spring_force_spring_angular(Implicit_Data *data,
   float force;
   int x;
 
-  spring_angle(data, i, j, i_a, i_b, len_a, len_b, dir_a, dir_b, &angle, vel_a, vel_b);
+  spring_angle(data, i, j, i_a, i_b, len_a, len_b, dir_a, dir_b, angle, vel_a, vel_b);
 
   /* spring force */
   force = stiffness * (angle - restang);
@@ -1960,11 +1969,11 @@ bool SIM_mass_spring_force_spring_angular(Implicit_Data *data,
   mul_v3_v3fl(f_b, dir_b, force / len_b);
 
   for (x = 0; x < len_a; x++) {
-    add_v3_v3(data->F[i_a[x]], f_a);
+    add_v3_v3(data.F[i_a[x]], f_a);
   }
 
   for (x = 0; x < len_b; x++) {
-    add_v3_v3(data->F[i_b[x]], f_b);
+    add_v3_v3(data.F[i_b[x]], f_b);
   }
 
   mul_v3_v3fl(f_a, dir_a, force * 0.5f);
@@ -1972,8 +1981,8 @@ bool SIM_mass_spring_force_spring_angular(Implicit_Data *data,
 
   add_v3_v3v3(f_e, f_a, f_b);
 
-  sub_v3_v3(data->F[i], f_e);
-  sub_v3_v3(data->F[j], f_e);
+  sub_v3_v3(data.F[i], f_e);
+  sub_v3_v3(data.F[j], f_e);
 
   return true;
 }
@@ -1985,7 +1994,7 @@ bool SIM_mass_spring_force_spring_angular(Implicit_Data *data,
  * dD_ij/dx_i = -dD_ij/dx_j = (D_ij * D_ij^T - I) / len_ij
  */
 BLI_INLINE void spring_grad_dir(
-    Implicit_Data *data, int i, int j, float edge[3], float dir[3], float grad_dir[3][3])
+    const Implicit_Data *data, int i, int j, float edge[3], float dir[3], float grad_dir[3][3])
 {
   float length;
 
@@ -2002,7 +2011,7 @@ BLI_INLINE void spring_grad_dir(
   }
 }
 
-BLI_INLINE void spring_hairbend_forces(Implicit_Data *data,
+BLI_INLINE void spring_hairbend_forces(const Implicit_Data &data,
                                        int i,
                                        int j,
                                        int k,
@@ -2023,7 +2032,7 @@ BLI_INLINE void spring_hairbend_forces(Implicit_Data *data,
 
   zero_v3(fk);
 
-  sub_v3_v3v3(edge_ij, data->X[j], data->X[i]);
+  sub_v3_v3v3(edge_ij, data.X[j], data.X[i]);
   if (q == i) {
     sub_v3_v3(edge_ij, dx);
   }
@@ -2032,7 +2041,7 @@ BLI_INLINE void spring_hairbend_forces(Implicit_Data *data,
   }
   normalize_v3_v3(dir_ij, edge_ij);
 
-  sub_v3_v3v3(edge_jk, data->X[k], data->X[j]);
+  sub_v3_v3v3(edge_jk, data.X[k], data.X[j]);
   if (q == j) {
     sub_v3_v3(edge_jk, dx);
   }
@@ -2041,7 +2050,7 @@ BLI_INLINE void spring_hairbend_forces(Implicit_Data *data,
   }
   normalize_v3_v3(dir_jk, edge_jk);
 
-  sub_v3_v3v3(vel_ij, data->V[j], data->V[i]);
+  sub_v3_v3v3(vel_ij, data.V[j], data.V[i]);
   if (q == i) {
     sub_v3_v3(vel_ij, dv);
   }
@@ -2049,7 +2058,7 @@ BLI_INLINE void spring_hairbend_forces(Implicit_Data *data,
     add_v3_v3(vel_ij, dv);
   }
 
-  sub_v3_v3v3(vel_jk, data->V[k], data->V[j]);
+  sub_v3_v3v3(vel_jk, data.V[k], data.V[j]);
   if (q == j) {
     sub_v3_v3(vel_jk, dv);
   }
@@ -2073,7 +2082,7 @@ BLI_INLINE void spring_hairbend_forces(Implicit_Data *data,
 }
 
 /* Finite Differences method for estimating the jacobian of the force */
-BLI_INLINE void spring_hairbend_estimate_dfdx(Implicit_Data *data,
+BLI_INLINE void spring_hairbend_estimate_dfdx(const Implicit_Data &data,
                                               int i,
                                               int j,
                                               int k,
@@ -2112,7 +2121,7 @@ BLI_INLINE void spring_hairbend_estimate_dfdx(Implicit_Data *data,
 }
 
 /* Finite Differences method for estimating the jacobian of the force */
-BLI_INLINE void spring_hairbend_estimate_dfdv(Implicit_Data *data,
+BLI_INLINE void spring_hairbend_estimate_dfdv(const Implicit_Data &data,
                                               int i,
                                               int j,
                                               int k,
@@ -2150,7 +2159,7 @@ BLI_INLINE void spring_hairbend_estimate_dfdv(Implicit_Data *data,
   }
 }
 
-bool SIM_mass_spring_force_spring_bending_hair(Implicit_Data *data,
+bool SIM_mass_spring_force_spring_bending_hair(Implicit_Data &data,
                                                int i,
                                                int j,
                                                int k,
@@ -2172,7 +2181,7 @@ bool SIM_mass_spring_force_spring_bending_hair(Implicit_Data *data,
   int block_jk = SIM_mass_spring_add_block(data, j, k);
   int block_ik = SIM_mass_spring_add_block(data, i, k);
 
-  world_to_root_v3(data, j, goal, target);
+  world_to_root_v3(&data, j, goal, target);
 
   spring_hairbend_forces(data, i, j, k, goal, stiffness, damping, k, vecnull, vecnull, fk);
   negate_v3_v3(fj, fk); /* Counter-force. */
@@ -2195,22 +2204,22 @@ bool SIM_mass_spring_force_spring_bending_hair(Implicit_Data *data,
 
   /* add forces and jacobians to the solver data */
 
-  add_v3_v3(data->F[j], fj);
-  add_v3_v3(data->F[k], fk);
+  add_v3_v3(data.F[j], fj);
+  add_v3_v3(data.F[k], fk);
 
-  add_m3_m3m3(data->dFdX[j].m, data->dFdX[j].m, dfj_dxj);
-  add_m3_m3m3(data->dFdX[k].m, data->dFdX[k].m, dfk_dxk);
+  add_m3_m3m3(data.dFdX[j].m, data.dFdX[j].m, dfj_dxj);
+  add_m3_m3m3(data.dFdX[k].m, data.dFdX[k].m, dfk_dxk);
 
-  add_m3_m3m3(data->dFdX[block_ij].m, data->dFdX[block_ij].m, dfj_dxi);
-  add_m3_m3m3(data->dFdX[block_jk].m, data->dFdX[block_jk].m, dfk_dxj);
-  add_m3_m3m3(data->dFdX[block_ik].m, data->dFdX[block_ik].m, dfk_dxi);
+  add_m3_m3m3(data.dFdX[block_ij].m, data.dFdX[block_ij].m, dfj_dxi);
+  add_m3_m3m3(data.dFdX[block_jk].m, data.dFdX[block_jk].m, dfk_dxj);
+  add_m3_m3m3(data.dFdX[block_ik].m, data.dFdX[block_ik].m, dfk_dxi);
 
-  add_m3_m3m3(data->dFdV[j].m, data->dFdV[j].m, dfj_dvj);
-  add_m3_m3m3(data->dFdV[k].m, data->dFdV[k].m, dfk_dvk);
+  add_m3_m3m3(data.dFdV[j].m, data.dFdV[j].m, dfj_dvj);
+  add_m3_m3m3(data.dFdV[k].m, data.dFdV[k].m, dfk_dvk);
 
-  add_m3_m3m3(data->dFdV[block_ij].m, data->dFdV[block_ij].m, dfj_dvi);
-  add_m3_m3m3(data->dFdV[block_jk].m, data->dFdV[block_jk].m, dfk_dvj);
-  add_m3_m3m3(data->dFdV[block_ik].m, data->dFdV[block_ik].m, dfk_dvi);
+  add_m3_m3m3(data.dFdV[block_ij].m, data.dFdV[block_ij].m, dfj_dvi);
+  add_m3_m3m3(data.dFdV[block_jk].m, data.dFdV[block_jk].m, dfk_dvj);
+  add_m3_m3m3(data.dFdV[block_ik].m, data.dFdV[block_ik].m, dfk_dvi);
 
 /* XXX analytical calculation of derivatives below is incorrect.
  * This proved to be difficult, but for now just using the finite difference method for
@@ -2239,10 +2248,10 @@ bool SIM_mass_spring_force_spring_bending_hair(Implicit_Data *data,
   zero_m3(dfk_dxk);
 
   /* jacobian of direction vectors */
-  spring_grad_dir(data, i, j, edge_ij, dir_ij, grad_dir_ij);
-  spring_grad_dir(data, j, k, edge_jk, dir_jk, grad_dir_jk);
+  spring_grad_dir(&data, i, j, edge_ij, dir_ij, grad_dir_ij);
+  spring_grad_dir(&data, j, k, edge_jk, dir_jk, grad_dir_jk);
 
-  sub_v3_v3v3(vel_jk, data->V[k], data->V[j]);
+  sub_v3_v3v3(vel_jk, data.V[k], data.V[j]);
 
   /* bending force */
   mul_v3_v3fl(target, dir_ij, restlen);
@@ -2286,17 +2295,17 @@ bool SIM_mass_spring_force_spring_bending_hair(Implicit_Data *data,
   sub_m3_m3m3(dfj_dxj, dfj_dxj, dfk_dxj);
 
   /* add forces and jacobians to the solver data */
-  add_v3_v3(data->F[i], fi);
-  add_v3_v3(data->F[j], fj);
-  add_v3_v3(data->F[k], fk);
+  add_v3_v3(data.F[i], fi);
+  add_v3_v3(data.F[j], fj);
+  add_v3_v3(data.F[k], fk);
 
-  add_m3_m3m3(data->dFdX[i].m, data->dFdX[i].m, dfi_dxi);
-  add_m3_m3m3(data->dFdX[j].m, data->dFdX[j].m, dfj_dxj);
-  add_m3_m3m3(data->dFdX[k].m, data->dFdX[k].m, dfk_dxk);
+  add_m3_m3m3(data.dFdX[i].m, data.dFdX[i].m, dfi_dxi);
+  add_m3_m3m3(data.dFdX[j].m, data.dFdX[j].m, dfj_dxj);
+  add_m3_m3m3(data.dFdX[k].m, data.dFdX[k].m, dfk_dxk);
 
-  add_m3_m3m3(data->dFdX[block_ij].m, data->dFdX[block_ij].m, dfj_dxi);
-  add_m3_m3m3(data->dFdX[block_jk].m, data->dFdX[block_jk].m, dfk_dxj);
-  add_m3_m3m3(data->dFdX[block_ik].m, data->dFdX[block_ik].m, dfk_dxi);
+  add_m3_m3m3(data.dFdX[block_ij].m, data.dFdX[block_ij].m, dfj_dxi);
+  add_m3_m3m3(data.dFdX[block_jk].m, data.dFdX[block_jk].m, dfk_dxj);
+  add_m3_m3m3(data.dFdX[block_ik].m, data.dFdX[block_ik].m, dfk_dxi);
 #  endif
 
   return true;

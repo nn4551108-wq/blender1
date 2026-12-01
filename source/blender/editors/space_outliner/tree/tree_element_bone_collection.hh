@@ -26,7 +26,7 @@ class TreeElementBoneCollectionBase final : public AbstractTreeElement {
   static constexpr eTreeStoreElemType element_type = TSE_BONE_COLLECTION_BASE;
 
   TreeElementBoneCollectionBase(TreeElement &legacy_te, bArmature &armature);
-  void expand(SpaceOutliner & /*soops*/) const override;
+  void expand(const SpaceOutliner & /*soops*/) const override;
 
   /** The ID identifying this element in the tree-store, see #AbstractTreeDisplay::add_element().
    */
@@ -46,11 +46,11 @@ class TreeElementBoneCollection final : public AbstractTreeElement {
   static constexpr eTreeStoreElemType element_type = TSE_BONE_COLLECTION;
 
   TreeElementBoneCollection(TreeElement &legacy_te, bArmature &armature, BoneCollection &bcoll);
-  void expand(SpaceOutliner & /*soops*/) const override;
+  void expand(const SpaceOutliner & /*soops*/) const override;
 
   /** The ID identifying this element in the tree-store, see #AbstractTreeDisplay::add_element().
    */
-  static ID *owner_id(bArmature &armature, BoneCollection &bcoll);
+  static ID *owner_id(bArmature &armature, const BoneCollection &bcoll);
 
   std::optional<BIFIconID> get_icon() const override
   {

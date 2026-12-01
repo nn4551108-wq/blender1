@@ -49,7 +49,7 @@ class ProjectiveReconstruction;
     \sa EuclideanResect, EuclideanIntersect, EuclideanBundle
 */
 bool EuclideanReconstructTwoFrames(const vector<Marker>& markers,
-                                   EuclideanReconstruction* reconstruction);
+                                   EuclideanReconstruction& reconstruction);
 
 /*!
     Initialize the \link ProjectiveReconstruction reconstruction \endlink using

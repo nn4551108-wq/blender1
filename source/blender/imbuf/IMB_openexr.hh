@@ -39,10 +39,10 @@ struct ExrWriteHandle;
  * and multi-view.
  * \{ */
 
-ExrWriteHandle *IMB_exr_write_begin(bool write_multipart = false);
+ExrWriteHandle &IMB_exr_write_begin(bool write_multipart = false);
 
 /** Add view to be written, must call before #IMB_exr_write_pass uses it. */
-void IMB_exr_write_view(ExrWriteHandle *handle, const char *viewname);
+void IMB_exr_write_view(ExrWriteHandle &handle, const char *viewname);
 
 /**
  * Add pass containing multiple channels to EXR file.
@@ -52,7 +52,7 @@ void IMB_exr_write_view(ExrWriteHandle *handle, const char *viewname);
  *
  * The #rect point must remain valid until after #IMB_exr_write_end.
  */
-void IMB_exr_write_pass(ExrWriteHandle *handle,
+void IMB_exr_write_pass(ExrWriteHandle &handle,
                         StringRefNull layerpassname,
                         StringRefNull channelnames,
                         StringRefNull viewname,
@@ -63,7 +63,7 @@ void IMB_exr_write_pass(ExrWriteHandle *handle,
                         bool use_half_float);
 
 /** Write and close the file. */
-bool IMB_exr_write_end(ExrWriteHandle *handle,
+bool IMB_exr_write_end(ExrWriteHandle &handle,
                        const char *filepath,
                        int width,
                        int height,
@@ -96,20 +96,20 @@ ExrReadHandle *IMB_exr_open_multilayer(const char *filepath);
 ExrReadHandle *IMB_exr_open_multilayer_from_memory(const uchar *mem, size_t size);
 
 /** Get pixels per meter metadata. */
-bool IMB_exr_get_ppm(ExrReadHandle *handle, double ppm[2]);
+bool IMB_exr_get_ppm(const ExrReadHandle &handle, double ppm[2]);
 
 /* Get display window metadata. The information is in the same structure
  * specified in ImBuf, see its documentation for more information. */
-void IMB_exr_get_display_window(ExrReadHandle *handle,
+void IMB_exr_get_display_window(const ExrReadHandle &handle,
                                 int display_size[2],
                                 int display_offset[2],
                                 int data_offset[2]);
 
 /** Get image resolution. */
-int2 IMB_exr_get_size(ExrReadHandle *handle);
+int2 IMB_exr_get_size(const ExrReadHandle &handle);
 
 /* Close reader. */
-void IMB_exr_close(ExrReadHandle *handle);
+void IMB_exr_close(ExrReadHandle &handle);
 
 /** \} */
 
@@ -133,13 +133,13 @@ struct ExrPassInfo {
  * Enumerate all passes in a multilayer EXR file, without reading any pixels
  * yet. The string refs are valid until #IMB_exr_close is called on the handle.
  */
-Vector<ExrPassInfo> IMB_exr_get_passes(ExrReadHandle *handle);
+Vector<ExrPassInfo> IMB_exr_get_passes(ExrReadHandle &handle);
 
 /**
  * Enumerate all views in a multilayer EXR file.
  * The string refs are valid until #IMB_exr_close is called on the handle.
  */
-Vector<StringRefNull> IMB_exr_get_views(ExrReadHandle *handle);
+Vector<StringRefNull> IMB_exr_get_views(ExrReadHandle &handle);
 
 /**
  * Read pixel data into the #ibuf of each entry, which is created automatically

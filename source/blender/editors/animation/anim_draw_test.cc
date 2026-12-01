@@ -31,17 +31,17 @@ class AnimDrawTest : public bke::BlenderGTestBase {
 
   void SetUp() override
   {
-    this->bmain = BKE_main_new();
+    this->bmain = &BKE_main_new();
     this->object = BKE_id_new<Object>(this->bmain, "OBTestObject");
     this->object->id.properties = bke::idprop::create_group("IDPropertyGroup").release();
 
-    IDProperty *time_prop = bke::idprop::create("time", 1.0f).release();
+    IDProperty &time_prop = *bke::idprop::create("time", 1.0f).release();
     IDP_ui_data_ensure(time_prop)->rna_subtype = PROP_TIME;
-    IDProperty *mass_prop = bke::idprop::create("mass", 1.0f).release();
+    IDProperty &mass_prop = *bke::idprop::create("mass", 1.0f).release();
     IDP_ui_data_ensure(mass_prop)->rna_subtype = PROP_MASS;
 
-    IDP_AddToGroup(object->id.properties, time_prop);
-    IDP_AddToGroup(object->id.properties, mass_prop);
+    IDP_AddToGroup(object->id.properties, &time_prop);
+    IDP_AddToGroup(object->id.properties, &mass_prop);
   }
 
   void TearDown() override
@@ -53,8 +53,8 @@ class AnimDrawTest : public bke::BlenderGTestBase {
 
 TEST_F(AnimDrawTest, anim_unit_mapping_get_factor_not_normalizing)
 {
-  FCurve *fcurve = BKE_fcurve_create();
-  fcurve->array_index = 0;
+  FCurve &fcurve = BKE_fcurve_create();
+  fcurve.array_index = 0;
 
   /* Avoid creating a Scene via BKE_id_new<Scene>(this->bmain, "SCTestScene"); as that requires
    * much more setup (appdirs, imbuf for color management, and maybe more). This test doesn't
@@ -64,27 +64,27 @@ TEST_F(AnimDrawTest, anim_unit_mapping_get_factor_not_normalizing)
 
   { /* Rotation: Degrees. */
     scene.unit.system_rotation = USER_UNIT_ROT_DEGREES;
-    fcurve->rna_path_set("rotation_euler");
+    fcurve.rna_path_set("rotation_euler");
 
     EXPECT_FLOAT_EQ(RAD2DEGF(1.0f),
-                    ANIM_unit_mapping_get(&scene, &this->object->id, fcurve, 0).scale);
+                    ANIM_unit_mapping_get(&scene, &this->object->id, &fcurve, 0).scale);
     EXPECT_FLOAT_EQ(
         1.0f / RAD2DEGF(1.0f),
-        ANIM_unit_mapping_get(&scene, &this->object->id, fcurve, ANIM_UNITCONV_RESTORE).scale);
+        ANIM_unit_mapping_get(&scene, &this->object->id, &fcurve, ANIM_UNITCONV_RESTORE).scale);
   }
 
   { /* Rotation: Radians. */
     scene.unit.system_rotation = USER_UNIT_ROT_RADIANS;
-    fcurve->rna_path_set("rotation_euler");
+    fcurve.rna_path_set("rotation_euler");
 
-    EXPECT_FLOAT_EQ(1.0f, ANIM_unit_mapping_get(&scene, &this->object->id, fcurve, 0).scale);
+    EXPECT_FLOAT_EQ(1.0f, ANIM_unit_mapping_get(&scene, &this->object->id, &fcurve, 0).scale);
     EXPECT_FLOAT_EQ(
         1.0f,
-        ANIM_unit_mapping_get(&scene, &this->object->id, fcurve, ANIM_UNITCONV_RESTORE).scale);
+        ANIM_unit_mapping_get(&scene, &this->object->id, &fcurve, ANIM_UNITCONV_RESTORE).scale);
   }
 
   { /* Length */
-    fcurve->rna_path_set("location");
+    fcurve.rna_path_set("location");
     const auto test_unit_scalar = [&](const int unit_system,
                                       const int unit_idx,
                                       const float expected_scalar,
@@ -93,10 +93,10 @@ TEST_F(AnimDrawTest, anim_unit_mapping_get_factor_not_normalizing)
       scene.unit.length_unit = unit_idx;
 
       EXPECT_FLOAT_EQ(expected_scalar,
-                      ANIM_unit_mapping_get(&scene, &this->object->id, fcurve, 0).scale);
+                      ANIM_unit_mapping_get(&scene, &this->object->id, &fcurve, 0).scale);
       EXPECT_FLOAT_EQ(
           expected_restore_scalar,
-          ANIM_unit_mapping_get(&scene, &this->object->id, fcurve, ANIM_UNITCONV_RESTORE).scale);
+          ANIM_unit_mapping_get(&scene, &this->object->id, &fcurve, ANIM_UNITCONV_RESTORE).scale);
     };
 
     /* No unit system */
@@ -126,7 +126,7 @@ TEST_F(AnimDrawTest, anim_unit_mapping_get_factor_not_normalizing)
   }
 
   { /* Mass */
-    fcurve->rna_path_set("[\"mass\"]");
+    fcurve.rna_path_set("[\"mass\"]");
     const auto test_unit_scalar = [&](const int unit_system,
                                       const int unit_idx,
                                       const float expected_scalar,
@@ -135,10 +135,10 @@ TEST_F(AnimDrawTest, anim_unit_mapping_get_factor_not_normalizing)
       scene.unit.mass_unit = unit_idx;
 
       EXPECT_FLOAT_EQ(expected_scalar,
-                      ANIM_unit_mapping_get(&scene, &this->object->id, fcurve, 0).scale);
+                      ANIM_unit_mapping_get(&scene, &this->object->id, &fcurve, 0).scale);
       EXPECT_FLOAT_EQ(
           expected_restore_scalar,
-          ANIM_unit_mapping_get(&scene, &this->object->id, fcurve, ANIM_UNITCONV_RESTORE).scale);
+          ANIM_unit_mapping_get(&scene, &this->object->id, &fcurve, ANIM_UNITCONV_RESTORE).scale);
     };
 
     /* Metric */
@@ -164,17 +164,17 @@ TEST_F(AnimDrawTest, anim_unit_mapping_get_factor_not_normalizing)
   }
 
   { /* Time */
-    fcurve->rna_path_set("[\"time\"]");
+    fcurve.rna_path_set("[\"time\"]");
     const auto test_unit_scalar = [&](const int unit_idx,
                                       const float expected_scalar,
                                       const float expected_restore_scalar) {
       scene.unit.time_unit = unit_idx;
 
       EXPECT_FLOAT_EQ(expected_scalar,
-                      ANIM_unit_mapping_get(&scene, &this->object->id, fcurve, 0).scale);
+                      ANIM_unit_mapping_get(&scene, &this->object->id, &fcurve, 0).scale);
       EXPECT_FLOAT_EQ(
           expected_restore_scalar,
-          ANIM_unit_mapping_get(&scene, &this->object->id, fcurve, ANIM_UNITCONV_RESTORE).scale);
+          ANIM_unit_mapping_get(&scene, &this->object->id, &fcurve, ANIM_UNITCONV_RESTORE).scale);
     };
 
     test_unit_scalar(0 /* d */, 1.0f / 86400.0f, 86400.0f);
@@ -186,7 +186,7 @@ TEST_F(AnimDrawTest, anim_unit_mapping_get_factor_not_normalizing)
     test_unit_scalar(USER_UNIT_ADAPTIVE, 1.0f, 1.0f);
   }
 
-  BKE_fcurve_free(fcurve);
+  BKE_fcurve_free(&fcurve);
 }
 
 }  // namespace blender::animrig::tests

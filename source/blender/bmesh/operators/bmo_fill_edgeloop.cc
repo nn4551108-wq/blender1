@@ -78,7 +78,7 @@ void bmo_edgeloop_fill_exec(BMesh *bm, BMOperator *op)
     BMIter eiter;
 
     /* build array of connected verts and edges */
-    BMEdge *e_prev = nullptr;
+    const BMEdge *e_prev = nullptr;
     BMEdge *e_next = nullptr;
     int totv_used = 0;
 
@@ -132,7 +132,7 @@ void bmo_edgeloop_fill_exec(BMesh *bm, BMOperator *op)
     }
     MEM_delete(f_verts);
 
-    BMO_slot_buffer_from_enabled_flag(bm, op, op->slots_out, "faces.out", BM_FACE, ELE_OUT);
+    BMO_slot_buffer_from_enabled_flag(bm, *op, op->slots_out, "faces.out", BM_FACE, ELE_OUT);
   }
 
 cleanup:

@@ -796,7 +796,7 @@ static void sky_texture_precompute_hosek(SunSky &sunsky,
 
   /* Initialize Sky Model */
   SKY_ArHosekSkyModelState *sky_state;
-  sky_state = SKY_arhosek_xyz_skymodelstate_alloc_init(
+  sky_state = &SKY_arhosek_xyz_skymodelstate_alloc_init(
       (double)turbidity, (double)ground_albedo, (double)solarElevation);
 
   /* Copy values from sky_state to SunSky */

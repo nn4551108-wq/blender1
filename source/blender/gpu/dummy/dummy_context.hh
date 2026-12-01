@@ -41,7 +41,7 @@ class DummyContext : public Context {
     return false;
   }
   void debug_capture_end() override {}
-  void *debug_capture_scope_create(const char * /*name*/) override
+  void *debug_capture_scope_create(const char * /*name*/) const override
   {
     return nullptr;
   }

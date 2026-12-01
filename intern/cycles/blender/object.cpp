@@ -37,7 +37,7 @@ CCL_NAMESPACE_BEGIN
 
 /* Utilities */
 
-bool BlenderSync::BKE_object_is_modified(blender::Object &b_ob)
+bool BlenderSync::BKE_object_is_modified(blender::Object &b_ob) const
 {
   /* test if we can instance or if the object is modified */
   if (b_ob.type == blender::OB_MBALL) {
@@ -52,7 +52,7 @@ bool BlenderSync::BKE_object_is_modified(blender::Object &b_ob)
 
   /* Object level material links. Note the geometry material slot array may not match
    * the object matbits array, so we need to guard against out of bounds. */
-  for (const int i : blender::IndexRange(BKE_object_material_count_eval(&b_ob))) {
+  for (const int i : blender::IndexRange(BKE_object_material_count_eval(b_ob))) {
     if (i < b_ob.totcol && b_ob.matbits && b_ob.matbits[i] != 0) {
       return true;
     }
@@ -197,7 +197,7 @@ Object *BlenderSync::sync_object(blender::ViewLayer &b_view_layer,
   blender::PointerRNA b_ob_rna_ptr = RNA_id_pointer_create(&b_ob.id);
   blender::PointerRNA cobject = RNA_pointer_get(&b_ob_rna_ptr, "cycles");
   /* Note base_parent is null for objects from the background scene. */
-  const blender::Base *base_parent = BKE_view_layer_base_find(&b_view_layer, b_parent);
+  const blender::Base *base_parent = BKE_view_layer_base_find(b_view_layer, b_parent);
   const bool use_holdout = (base_parent && (base_parent->flag & blender::BASE_HOLDOUT) != 0) ||
                            ((b_parent->visibility_flag & blender::OB_HOLDOUT) != 0);
   PathRayVisibility visibility = object_ray_visibility(b_ob);
@@ -506,7 +506,7 @@ void BlenderSync::sync_objects(blender::Depsgraph &b_depsgraph,
               b_ob)
   {
     /* Viewport visibility. */
-    const bool show_in_viewport = !b_v3d || BKE_object_is_visible_in_viewport(b_v3d, b_ob);
+    const bool show_in_viewport = !b_v3d || BKE_object_is_visible_in_viewport(b_v3d, *b_ob);
     if (show_in_viewport == false) {
       continue;
     }
@@ -514,7 +514,7 @@ void BlenderSync::sync_objects(blender::Depsgraph &b_depsgraph,
     /* Load per-object culling data. */
     culling.init_object(scene, *b_ob);
 
-    const int ob_visibility = BKE_object_visibility(b_ob, deg_iter_data.eval_mode);
+    const int ob_visibility = BKE_object_visibility(*b_ob, deg_iter_data.eval_mode);
 
     /* Ensure the object geom supporting the hair is processed before adding
      * the hair processing task to the task pool, calling .to_mesh() on the
@@ -605,7 +605,7 @@ void BlenderSync::sync_objects_and_motion(const blender::RenderData &b_render,
     const float time = frame_center + subframe_center + frame_center_delta;
     const int frame = (int)floorf(time);
     const float subframe = time - frame;
-    RE_engine_frame_set(b_engine, frame, subframe);
+    RE_engine_frame_set(*b_engine, frame, subframe);
     if (b_cam) {
       sync_camera_motion(b_render, b_cam, width, height, 0.0f);
     }
@@ -662,7 +662,7 @@ void BlenderSync::sync_objects_and_motion(const blender::RenderData &b_render,
     const float subframe = time - frame;
 
     /* change frame */
-    RE_engine_frame_set(b_engine, frame, subframe);
+    RE_engine_frame_set(*b_engine, frame, subframe);
 
     /* Syncs camera motion if relative_time is one of the camera's motion times. */
     sync_camera_motion(b_render, b_cam, width, height, relative_time);
@@ -674,7 +674,7 @@ void BlenderSync::sync_objects_and_motion(const blender::RenderData &b_render,
   geometry_motion_attribute_synced.clear();
 
   /* Restore the frame that was current before motion synchronization. */
-  RE_engine_frame_set(b_engine, frame_center, subframe_center);
+  RE_engine_frame_set(*b_engine, frame_center, subframe_center);
 }
 
 CCL_NAMESPACE_END

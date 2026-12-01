@@ -74,7 +74,7 @@ static void node_init(bNodeTree * /*tree*/, bNode *node)
 
 #ifdef WITH_OPENVDB
 
-static Volume *create_volume_from_mesh(const Mesh &mesh, GeoNodeExecParams &params)
+static Volume *create_volume_from_mesh(const Mesh &mesh, const GeoNodeExecParams &params)
 {
   const float density = params.get_input<float>("Density"_ustr);
   const float interior_band_width = params.get_input<float>("Interior Band Width"_ustr);
@@ -148,7 +148,7 @@ static void node_register()
 {
   static bke::bNodeType ntype;
 
-  geo_node_type_base(&ntype, "GeometryNodeMeshToVolume"_ustr, GEO_NODE_MESH_TO_VOLUME);
+  geo_node_type_base(ntype, "GeometryNodeMeshToVolume"_ustr, GEO_NODE_MESH_TO_VOLUME);
   ntype.ui_name = "Mesh to Volume";
   ntype.ui_description = "Create a fog volume with the shape of the input mesh's surface";
   ntype.enum_name_legacy = "MESH_TO_VOLUME";

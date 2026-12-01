@@ -55,32 +55,32 @@ namespace blender {
  * \return -1 on failure, 0 on success.
  */
 static int py_msgbus_rna_key_from_py(PyObject *py_sub,
-                                     wmMsgParams_RNA *msg_key_params,
+                                     wmMsgParams_RNA &msg_key_params,
                                      const char *error_prefix)
 {
 
   /* Allow common case, object rotation, location - etc. */
   if (BaseMathObject_CheckExact(py_sub)) {
-    BaseMathObject *py_sub_math = reinterpret_cast<BaseMathObject *>(py_sub);
-    if (py_sub_math->cb_user == nullptr) {
+    BaseMathObject &py_sub_math = *reinterpret_cast<BaseMathObject *>(py_sub);
+    if (py_sub_math.cb_user == nullptr) {
       PyErr_Format(PyExc_TypeError, "%s: math argument has no owner", error_prefix);
       return -1;
     }
-    py_sub = py_sub_math->cb_user;
+    py_sub = py_sub_math.cb_user;
     /* Common case will use BPy_PropertyRNA_Check below. */
   }
 
   if (BPy_PropertyRNA_Check(py_sub)) {
-    BPy_PropertyRNA *data_prop = reinterpret_cast<BPy_PropertyRNA *>(py_sub);
+    const BPy_PropertyRNA &data_prop = *reinterpret_cast<BPy_PropertyRNA *>(py_sub);
     PYRNA_PROP_CHECK_INT(data_prop);
-    msg_key_params->ptr = *data_prop->ptr;
-    msg_key_params->prop = data_prop->prop;
+    msg_key_params.ptr = *data_prop.ptr;
+    msg_key_params.prop = data_prop.prop;
   }
   else if (BPy_StructRNA_Check(py_sub)) {
     /* NOTE: this isn't typically used since we don't edit structs directly. */
-    BPy_StructRNA *data_srna = reinterpret_cast<BPy_StructRNA *>(py_sub);
+    const BPy_StructRNA &data_srna = *reinterpret_cast<BPy_StructRNA *>(py_sub);
     PYRNA_STRUCT_CHECK_INT(data_srna);
-    msg_key_params->ptr = *data_srna->ptr;
+    msg_key_params.ptr = *data_srna.ptr;
   }
   /* TODO: property / type, not instance. */
   else if (PyType_Check(py_sub)) {
@@ -88,7 +88,7 @@ static int py_msgbus_rna_key_from_py(PyObject *py_sub,
     if (data_type == nullptr) {
       return -1;
     }
-    msg_key_params->ptr.type = data_type;
+    msg_key_params.ptr.type = data_type;
   }
   else if (PyTuple_CheckExact(py_sub)) {
     if (PyTuple_GET_SIZE(py_sub) == 2) {
@@ -106,7 +106,7 @@ static int py_msgbus_rna_key_from_py(PyObject *py_sub,
       data_type_ptr.type = data_type;
 
       const char *data_prop_str = PyUnicode_AsUTF8(data_prop_py);
-      PropertyRNA *data_prop = RNA_struct_find_property(&data_type_ptr, data_prop_str);
+      const PropertyRNA *data_prop = RNA_struct_find_property(&data_type_ptr, data_prop_str);
 
       if (data_prop == nullptr) {
         PyErr_Format(PyExc_TypeError,
@@ -117,8 +117,8 @@ static int py_msgbus_rna_key_from_py(PyObject *py_sub,
         return -1;
       }
 
-      msg_key_params->ptr.type = data_type;
-      msg_key_params->prop = data_prop;
+      msg_key_params.ptr.type = data_type;
+      msg_key_params.prop = data_prop;
     }
     else {
       PyErr_Format(PyExc_ValueError, "%s: Expected a pair (type, property_id)", error_prefix);
@@ -174,12 +174,12 @@ static void bpy_msgbus_notify(bContext *C,
 }
 
 /* Follow wmMsgSubscribeValueFreeDataFn spec */
-static void bpy_msgbus_subscribe_value_free_data(wmMsgSubscribeKey * /*msg_key*/,
-                                                 wmMsgSubscribeValue *msg_val)
+static void bpy_msgbus_subscribe_value_free_data(const wmMsgSubscribeKey * /*msg_key*/,
+                                                 wmMsgSubscribeValue &msg_val)
 {
   const PyGILState_STATE gilstate = PyGILState_Ensure();
-  Py_DECREF(msg_val->owner);
-  Py_DECREF(msg_val->user_data);
+  Py_DECREF(msg_val.owner);
+  Py_DECREF(msg_val.user_data);
   PyGILState_Release(gilstate);
 }
 
@@ -269,19 +269,19 @@ static PyObject *bpy_msgbus_subscribe_rna(PyObject * /*self*/, PyObject *args, P
   }
 
   if (py_options &&
-      (pyrna_enum_bitfield_from_set(py_options_enum, py_options, &options, error_prefix) == -1))
+      (pyrna_enum_bitfield_from_set(py_options_enum, py_options, options, error_prefix) == -1))
   {
     return nullptr;
   }
 
   /* NOTE: we may want to have a way to pass this in. */
-  bContext *C = BPY_context_get();
+  const bContext &C = *BPY_context_get();
   wmMsgBus *mbus = CTX_wm_message_bus(C);
   wmMsgParams_RNA msg_key_params = {{}};
 
   wmMsgSubscribeValue msg_val_params = {nullptr};
 
-  if (py_msgbus_rna_key_from_py(py_sub, &msg_key_params, error_prefix) == -1) {
+  if (py_msgbus_rna_key_from_py(py_sub, msg_key_params, error_prefix) == -1) {
     return nullptr;
   }
 
@@ -313,10 +313,10 @@ static PyObject *bpy_msgbus_subscribe_rna(PyObject * /*self*/, PyObject *args, P
   msg_val_params.notify = bpy_msgbus_notify;
   msg_val_params.free_data = bpy_msgbus_subscribe_value_free_data;
 
-  WM_msg_subscribe_rna_params(mbus, &msg_key_params, &msg_val_params, __func__);
+  WM_msg_subscribe_rna_params(*mbus, &msg_key_params, msg_val_params, __func__);
 
   if (false) { /* For debugging. */
-    WM_msg_dump(mbus, __func__);
+    WM_msg_dump(*mbus, __func__);
   }
 
   Py_RETURN_NONE;
@@ -356,15 +356,15 @@ static PyObject *bpy_msgbus_publish_rna(PyObject * /*self*/, PyObject *args, PyO
   }
 
   /* NOTE: we may want to have a way to pass this in. */
-  bContext *C = BPY_context_get();
+  const bContext &C = *BPY_context_get();
   wmMsgBus *mbus = CTX_wm_message_bus(C);
   wmMsgParams_RNA msg_key_params = {{}};
 
-  if (py_msgbus_rna_key_from_py(py_sub, &msg_key_params, error_prefix) == -1) {
+  if (py_msgbus_rna_key_from_py(py_sub, msg_key_params, error_prefix) == -1) {
     return nullptr;
   }
 
-  WM_msg_publish_rna_params(mbus, &msg_key_params);
+  WM_msg_publish_rna_params(*mbus, &msg_key_params);
 
   Py_RETURN_NONE;
 }
@@ -380,8 +380,8 @@ PyDoc_STRVAR(
     "   :type owner: Any\n");
 static PyObject *bpy_msgbus_clear_by_owner(PyObject * /*self*/, PyObject *py_owner)
 {
-  bContext *C = BPY_context_get();
-  wmMsgBus *mbus = CTX_wm_message_bus(C);
+  const bContext &C = *BPY_context_get();
+  wmMsgBus &mbus = *CTX_wm_message_bus(C);
   WM_msgbus_clear_by_owner(mbus, py_owner);
   Py_RETURN_NONE;
 }

@@ -122,7 +122,7 @@ void LightProbeModule::sync_sphere(const ObjectRef &ob_ref)
     cube.updated = true;
     cube.do_render = true;
 
-    SphereProbeModule &probe_module = inst_.sphere_probes;
+    const SphereProbeModule &probe_module = inst_.sphere_probes;
     eLightProbeResolution probe_resolution = sphere_object_resolution_;
     int subdivision_lvl = probe_module.subdivision_level_get(probe_resolution);
 
@@ -203,12 +203,12 @@ void LightProbeModule::sync_probe(const ObjectRef &ob_ref)
   BLI_assert_unreachable();
 }
 
-void LightProbeModule::sync_world(const blender::World *world, bool has_update)
+void LightProbeModule::sync_world(const blender::World &world, bool has_update)
 {
   const eLightProbeResolution probe_resolution = static_cast<eLightProbeResolution>(
-      world->probe_resolution);
+      world.probe_resolution);
 
-  SphereProbeModule &sph_module = inst_.sphere_probes;
+  const SphereProbeModule &sph_module = inst_.sphere_probes;
   int subdivision_lvl = sph_module.subdivision_level_get(probe_resolution);
 
   if (subdivision_lvl != world_sphere_.atlas_coord.subdivision_lvl) {

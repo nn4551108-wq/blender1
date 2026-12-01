@@ -83,7 +83,7 @@ class AbstractTreeElement {
    *     - amet
    * will print: Lorem/ipsum dolor sit/amet.
    */
-  void print_path();
+  void print_path() const;
 
   /**
    * Expand this tree element if it is displayed for the first time (as identified by its
@@ -94,7 +94,7 @@ class AbstractTreeElement {
   static void uncollapse_by_default(TreeElement *legacy_te);
 
   friend void tree_element_expand(const AbstractTreeElement &tree_element,
-                                  SpaceOutliner &space_outliner);
+                                  const SpaceOutliner &space_outliner);
 
  protected:
   /* Pseudo-abstract: Only allow creation through derived types. */
@@ -103,7 +103,7 @@ class AbstractTreeElement {
   /**
    * Let the type add its own children.
    */
-  virtual void expand(SpaceOutliner & /*soops*/) const {}
+  virtual void expand(const SpaceOutliner & /*soops*/) const {}
 
   /**
    * See #AbstractTreeDisplay::add_element(). Adds a child to this element's own sub-tree by
@@ -131,7 +131,8 @@ class AbstractTreeElement {
   AbstractTreeDisplay *display_for_adding(TreeElementAddParams &params) const;
 };
 
-void tree_element_expand(const AbstractTreeElement &tree_element, SpaceOutliner &space_outliner);
+void tree_element_expand(const AbstractTreeElement &tree_element,
+                         const SpaceOutliner &space_outliner);
 
 }  // namespace ed::outliner
 }  // namespace blender

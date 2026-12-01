@@ -105,7 +105,7 @@ static void fill_all_channels(T *pixels, int width, int height, int components, 
 
 template<typename T>
 static ImBuf *load_pixels(
-    ImageInput *in, int width, int height, int channels, ImBufFlags flags, bool use_all_planes)
+    ImageInput &in, int width, int height, int channels, ImBufFlags flags, bool use_all_planes)
 {
   /* Allocate the ImBuf for the image. */
   constexpr bool is_float = sizeof(T) > 1;
@@ -146,10 +146,10 @@ static ImBuf *load_pixels(
                            reinterpret_cast<uchar *>(ibuf->byte_data_for_write());
   void *ibuf_data = rect + ((stride_t(height) - 1) * ibuf_ystride);
 
-  bool ok = in->read_image(
+  bool ok = in.read_image(
       0, 0, 0, channels, format, ibuf_data, ibuf_xstride, -ibuf_ystride, AutoStride);
   if (!ok) {
-    CLOG_ERROR(&LOG_READ, "OpenImageIO read failed: %s", in->geterror().c_str());
+    CLOG_ERROR(&LOG_READ, "OpenImageIO read failed: %s", in.geterror().c_str());
 
     IMB_freeImBuf(ibuf);
     return nullptr;
@@ -183,7 +183,7 @@ static void set_file_colorspace(ImFileColorSpace &r_colorspace,
         cicp, ColorManagedFileOutput::Image);
     if (colorspace) {
       STRNCPY_UTF8(r_colorspace.metadata_colorspace,
-                   IMB_colormanagement_colorspace_get_name(colorspace));
+                   IMB_colormanagement_colorspace_get_name(*colorspace));
     }
   }
 }
@@ -191,9 +191,9 @@ static void set_file_colorspace(ImFileColorSpace &r_colorspace,
 /**
  * Get an #ImBuf filled in with pixel data and associated metadata using the provided ImageInput.
  */
-static ImBuf *get_oiio_ibuf(ImageInput *in, const ReadContext &ctx, ImFileColorSpace &r_colorspace)
+static ImBuf *get_oiio_ibuf(ImageInput &in, const ReadContext &ctx, ImFileColorSpace &r_colorspace)
 {
-  const ImageSpec &spec = in->spec();
+  const ImageSpec &spec = in.spec();
   const int width = spec.width;
   const int height = spec.height;
   const bool has_alpha = spec.alpha_channel != -1;
@@ -313,7 +313,7 @@ ImBuf *imb_oiio_read(const ReadContext &ctx,
     return nullptr;
   }
 
-  return get_oiio_ibuf(in.get(), ctx, r_colorspace);
+  return get_oiio_ibuf(*in.get(), ctx, r_colorspace);
 }
 
 static void oiio_write_prepare(const ImageSpec &file_spec, ImageBuf &orig_buf, ImageBuf &final_buf)
@@ -438,18 +438,18 @@ Vector<uint8_t> imb_oiio_write_buffer(const WriteContext &ctx, const ImageSpec &
 }
 
 WriteContext imb_create_write_context(const char *file_format,
-                                      const ImBuf *ibuf,
+                                      const ImBuf &ibuf,
                                       ImBufFlags flags,
                                       bool prefer_float)
 {
   WriteContext ctx{};
   ctx.file_format = file_format;
-  ctx.ibuf = ibuf;
+  ctx.ibuf = &ibuf;
   ctx.flags = flags;
 
-  const int width = ibuf->x;
-  const int height = ibuf->y;
-  const bool use_float = prefer_float && (ibuf->float_data() != nullptr);
+  const int width = ibuf.x;
+  const int height = ibuf.y;
+  const bool use_float = prefer_float && (ibuf.float_data() != nullptr);
 
   auto make_image_span =
       [](const auto *buffer, int width, int height, int channels, size_t channel_size) {
@@ -472,13 +472,13 @@ WriteContext imb_create_write_context(const char *file_format,
       };
 
   if (use_float) {
-    const int mem_channels = ibuf->channels ? ibuf->channels : 4;
-    ctx.mem_span = make_image_span(ibuf->float_data(), width, height, mem_channels, sizeof(float));
+    const int mem_channels = ibuf.channels ? ibuf.channels : 4;
+    ctx.mem_span = make_image_span(ibuf.float_data(), width, height, mem_channels, sizeof(float));
     ctx.mem_spec = ImageSpec(width, height, mem_channels, TypeDesc::FLOAT);
   }
   else {
     const int mem_channels = 4;
-    ctx.mem_span = make_image_span(ibuf->byte_data(), width, height, mem_channels, sizeof(uchar));
+    ctx.mem_span = make_image_span(ibuf.byte_data(), width, height, mem_channels, sizeof(uchar));
     ctx.mem_spec = ImageSpec(width, height, mem_channels, TypeDesc::UINT8);
   }
 
@@ -544,7 +544,7 @@ ImageSpec imb_create_write_spec(const WriteContext &ctx, int file_channels, Type
     /* Our ICC profiles are only valid for RGB channels, using them for grayscale
      * is considered invalid by some software. */
     if (file_channels >= 3) {
-      Vector<char> icc_profile = IMB_colormanagement_space_to_icc_profile(colorspace);
+      Vector<char> icc_profile = IMB_colormanagement_space_to_icc_profile(*colorspace);
       if (!icc_profile.is_empty()) {
         file_spec.attribute("ICCProfile",
                             OIIO::TypeDesc(OIIO::TypeDesc::UINT8, icc_profile.size()),
@@ -557,7 +557,7 @@ ImageSpec imb_create_write_spec(const WriteContext &ctx, int file_channels, Type
     const bool rgb_matrix = STREQ(ctx.file_format, "png");
     int cicp[4];
     if (IMB_colormanagement_space_to_cicp(
-            colorspace, ColorManagedFileOutput::Image, rgb_matrix, cicp))
+            *colorspace, ColorManagedFileOutput::Image, rgb_matrix, cicp))
     {
       file_spec.attribute("CICP", TypeDesc(TypeDesc::INT, 4), cicp);
     }

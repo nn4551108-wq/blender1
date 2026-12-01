@@ -29,7 +29,7 @@ Span<float3> BKE_editmesh_cache_ensure_face_normals(BMesh &bm, bke::MeshWrapperC
 
   emd.face_normals.reinitialize(bm.totface);
 
-  BM_mesh_elem_index_ensure(&bm, BM_VERT);
+  BM_mesh_elem_index_ensure(bm, BM_VERT);
   BMFace *efa;
   BMIter fiter;
   int i;
@@ -52,8 +52,8 @@ Span<float3> BKE_editmesh_cache_ensure_vert_normals(BMesh &bm, bke::MeshWrapperC
 
   emd.vert_normals.reinitialize(bm.totvert);
 
-  BM_mesh_elem_index_ensure(&bm, BM_FACE);
-  BM_verts_calc_normal_vcos(&bm, face_normals, emd.vert_positions, emd.vert_normals);
+  BM_mesh_elem_index_ensure(bm, BM_FACE);
+  BM_verts_calc_normal_vcos(bm, face_normals, emd.vert_positions, emd.vert_normals);
   return emd.vert_normals;
 }
 
@@ -74,7 +74,7 @@ Span<float3> BKE_editmesh_cache_ensure_face_centers(BMesh &bm, bke::MeshWrapperC
     }
   }
   else {
-    BM_mesh_elem_index_ensure(&bm, BM_VERT);
+    BM_mesh_elem_index_ensure(bm, BM_VERT);
     BM_ITER_MESH_INDEX (efa, &fiter, &bm, BM_FACES_OF_MESH, i) {
       BM_face_calc_center_median_vcos(&bm, efa, emd.face_centers[i], emd.vert_positions);
     }

@@ -66,7 +66,7 @@ static PointCloud *pointcloud_merge_by_distance(const PointCloud &src_points,
     return nullptr;
   }
 
-  return geometry::point_merge_by_distance(
+  return &geometry::point_merge_by_distance(
       src_points, merge_distance, selection, attribute_filter);
 }
 
@@ -148,7 +148,7 @@ static void node_register()
 {
   static bke::bNodeType ntype;
 
-  geo_node_type_base(&ntype, "GeometryNodeMergeByDistance"_ustr, GEO_NODE_MERGE_BY_DISTANCE);
+  geo_node_type_base(ntype, "GeometryNodeMergeByDistance"_ustr, GEO_NODE_MERGE_BY_DISTANCE);
   ntype.ui_name = "Merge by Distance";
   ntype.ui_description = "Merge vertices or points within a given distance";
   ntype.enum_name_legacy = "MERGE_BY_DISTANCE";

@@ -47,13 +47,13 @@ class ImagePyramid {
    *  \param level:
    *    the level from which we want the pixel to be evaluated
    */
-  virtual float pixel(int x, int y, int level = 0);
+  virtual float pixel(int x, int y, int level = 0) const;
 
   /** Returns the width of the level-th level image */
-  virtual int width(int level = 0);
+  virtual int width(int level = 0) const;
 
   /** Returns the height of the level-th level image */
-  virtual int height(int level = 0);
+  virtual int height(int level = 0) const;
 
   /** Returns the number of levels in the pyramid */
   inline int getNumberOfLevels() const

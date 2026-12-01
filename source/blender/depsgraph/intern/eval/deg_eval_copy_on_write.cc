@@ -117,16 +117,16 @@ void nested_id_hack_discard_pointers(ID *id_cow)
     SPECIAL_CASE(ID_ME, Mesh, key)
 
     case ID_SCE: {
-      Scene *scene_cow = id_cast<Scene *>(id_cow);
+      Scene &scene_cow = *id_cast<Scene *>(id_cow);
       /* Tool settings pointer is shared with the original scene. */
-      scene_cow->toolsettings = nullptr;
+      scene_cow.toolsettings = nullptr;
       break;
     }
 
     case ID_OB: {
       /* Clear the ParticleSettings pointer to prevent doubly-freeing it. */
-      Object *ob = id_cast<Object *>(id_cow);
-      for (ParticleSystem &psys : ob->particlesystem) {
+      Object &ob = *id_cast<Object *>(id_cow);
+      for (ParticleSystem &psys : ob.particlesystem) {
         psys.part = nullptr;
       }
       break;
@@ -163,10 +163,10 @@ const ID *nested_id_hack_get_discarded_pointers(void *storage, const ID *id)
     SPECIAL_CASE(ID_ME, Mesh, key, mesh)
 
     case ID_SCE: {
-      Scene *scene = static_cast<Scene *>(storage);
-      *scene = dna::shallow_copy(*id_cast<Scene *>(const_cast<ID *>(id)));
-      scene->toolsettings = nullptr;
-      return &scene->id;
+      Scene &scene = *static_cast<Scene *>(storage);
+      scene = dna::shallow_copy(*id_cast<Scene *>(const_cast<ID *>(id)));
+      scene.toolsettings = nullptr;
+      return &scene.id;
     }
 
 #  undef SPECIAL_CASE
@@ -256,7 +256,7 @@ bool id_copy_inplace_no_main(const ID *id, ID *newid)
   if (G.debug & G_DEBUG_DEPSGRAPH_UID) {
     const ID_Type id_type = GS(id_for_copy->name);
     if (id_type == ID_OB) {
-      const Object *object = reinterpret_cast<const Object *>(id_for_copy);
+      const Object &object = *reinterpret_cast<const Object *>(id_for_copy);
       BKE_object_check_uids_unique_and_report(object);
     }
   }
@@ -283,7 +283,7 @@ bool id_copy_inplace_no_main(const ID *id, ID *newid)
 
 /* Similar to BKE_scene_copy() but does not require main and assumes pointer
  * is already allocated. */
-bool scene_copy_inplace_no_main(const Scene *scene, Scene *new_scene)
+bool scene_copy_inplace_no_main(const Scene &scene, Scene *new_scene)
 {
 
   if (G.debug & G_DEBUG_DEPSGRAPH_UID) {
@@ -292,9 +292,9 @@ bool scene_copy_inplace_no_main(const Scene *scene, Scene *new_scene)
 
 #ifdef NESTED_ID_NASTY_WORKAROUND
   uint8_t id_hack_storage[NestedIDHackTempStorage];
-  const ID *id_for_copy = nested_id_hack_get_discarded_pointers(&id_hack_storage, &scene->id);
+  const ID *id_for_copy = nested_id_hack_get_discarded_pointers(&id_hack_storage, &scene.id);
 #else
-  const ID *id_for_copy = &scene->id;
+  const ID *id_for_copy = &scene.id;
 #endif
   bool result = (BKE_id_copy_ex(nullptr,
                                 id_for_copy,
@@ -304,7 +304,7 @@ bool scene_copy_inplace_no_main(const Scene *scene, Scene *new_scene)
 
 #ifdef NESTED_ID_NASTY_WORKAROUND
   if (result) {
-    nested_id_hack_restore_pointers(&scene->id, &new_scene->id);
+    nested_id_hack_restore_pointers(&scene.id, &new_scene->id);
   }
 #endif
 
@@ -314,13 +314,13 @@ bool scene_copy_inplace_no_main(const Scene *scene, Scene *new_scene)
 /* For the given scene get view layer which corresponds to an original for the
  * scene's evaluated one. This depends on how the scene is pulled into the
  * dependency graph. */
-ViewLayer *get_original_view_layer(const Depsgraph *depsgraph, const IDNode *id_node)
+ViewLayer *get_original_view_layer(const Depsgraph &depsgraph, const IDNode &id_node)
 {
-  if (id_node->linked_state == DEG_ID_LINKED_DIRECTLY) {
-    return depsgraph->view_layer;
+  if (id_node.linked_state == DEG_ID_LINKED_DIRECTLY) {
+    return depsgraph.view_layer;
   }
-  if (id_node->linked_state == DEG_ID_LINKED_VIA_SET) {
-    Scene *scene_orig = reinterpret_cast<Scene *>(id_node->id_orig);
+  if (id_node.linked_state == DEG_ID_LINKED_VIA_SET) {
+    const Scene &scene_orig = *reinterpret_cast<Scene *>(id_node.id_orig);
     return BKE_view_layer_default_render(scene_orig);
   }
   /* Is possible to have scene linked indirectly (i.e. via the driver) which
@@ -333,11 +333,11 @@ ViewLayer *get_original_view_layer(const Depsgraph *depsgraph, const IDNode *id_
 }
 
 /* Remove all bases from all view layers except the input one. */
-void scene_minimize_unused_view_layers(const Depsgraph *depsgraph,
-                                       const IDNode *id_node,
+void scene_minimize_unused_view_layers(const Depsgraph &depsgraph,
+                                       const IDNode &id_node,
                                        Scene *scene_cow)
 {
-  if (depsgraph->is_render_pipeline_depsgraph) {
+  if (depsgraph.is_render_pipeline_depsgraph) {
     /* If the dependency graph is used for post-processing (such as compositor) we do need to
      * have access to its view layer names so can not remove any view layers.
      * On a more positive side we can remove all the bases from all the view layers.
@@ -348,7 +348,7 @@ void scene_minimize_unused_view_layers(const Depsgraph *depsgraph,
      * NOTE: Need to keep view layers for all scenes, even indirect ones. This is because of
      * render layer node possibly pointing to another scene. */
     for (ViewLayer &view_layer : scene_cow->view_layers) {
-      BKE_view_layer_free_object_content(&view_layer);
+      BKE_view_layer_free_object_content(view_layer);
     }
     return;
   }
@@ -367,7 +367,7 @@ void scene_minimize_unused_view_layers(const Depsgraph *depsgraph,
       view_layer_eval = view_layer_cow;
     }
     else {
-      BKE_view_layer_free_object_content(view_layer_cow);
+      BKE_view_layer_free_object_content(*view_layer_cow);
     }
   }
 
@@ -380,16 +380,16 @@ void scene_minimize_unused_view_layers(const Depsgraph *depsgraph,
   }
 }
 
-void scene_remove_all_bases(Scene *scene_cow)
+void scene_remove_all_bases(Scene &scene_cow)
 {
-  for (ViewLayer &view_layer : scene_cow->view_layers) {
+  for (ViewLayer &view_layer : scene_cow.view_layers) {
     view_layer.object_bases.free_no_destruct();
   }
 }
 
 /* Makes it so given view layer only has bases corresponding to enabled
  * objects. */
-void view_layer_remove_disabled_bases(const Depsgraph *depsgraph,
+void view_layer_remove_disabled_bases(const Depsgraph &depsgraph,
                                       const Scene *scene,
                                       ViewLayer *view_layer)
 {
@@ -397,7 +397,7 @@ void view_layer_remove_disabled_bases(const Depsgraph *depsgraph,
     return;
   }
   ListBaseT<Base> enabled_bases = {nullptr, nullptr};
-  BKE_view_layer_synced_ensure(*depsgraph->bmain, scene, view_layer);
+  BKE_view_layer_synced_ensure(*depsgraph.bmain, scene, view_layer);
   for (Base &base : BKE_view_layer_object_bases_get(view_layer)->items_mutable()) {
     /* TODO(sergey): Would be cool to optimize this somehow, or make it so
      * builder tags bases.
@@ -410,7 +410,7 @@ void view_layer_remove_disabled_bases(const Depsgraph *depsgraph,
      * points to is not yet copied. This is dangerous access from evaluated
      * domain to original one, but this is how the entire copy-on-evaluation works:
      * it does need to access original for an initial copy. */
-    const bool is_object_enabled = deg_check_base_in_depsgraph(depsgraph, &base);
+    const bool is_object_enabled = deg_check_base_in_depsgraph(depsgraph, base);
     if (is_object_enabled) {
       BLI_addtail(&enabled_bases, &base);
     }
@@ -438,35 +438,35 @@ void view_layer_update_orig_base_pointers(const ViewLayer *view_layer_orig,
   }
 }
 
-void scene_setup_view_layers_before_remap(const Depsgraph *depsgraph,
-                                          const IDNode *id_node,
+void scene_setup_view_layers_before_remap(const Depsgraph &depsgraph,
+                                          const IDNode &id_node,
                                           Scene *scene_cow)
 {
   scene_minimize_unused_view_layers(depsgraph, id_node, scene_cow);
   /* If dependency graph is used for post-processing we don't need any bases and can free of them.
    * Do it before re-mapping to make that process faster. */
-  if (depsgraph->is_render_pipeline_depsgraph) {
-    scene_remove_all_bases(scene_cow);
+  if (depsgraph.is_render_pipeline_depsgraph) {
+    scene_remove_all_bases(*scene_cow);
   }
 }
 
-void scene_setup_view_layers_after_remap(const Depsgraph *depsgraph,
-                                         const IDNode *id_node,
-                                         Scene *scene_cow)
+void scene_setup_view_layers_after_remap(const Depsgraph &depsgraph,
+                                         const IDNode &id_node,
+                                         Scene &scene_cow)
 {
   const ViewLayer *view_layer_orig = get_original_view_layer(depsgraph, id_node);
-  ViewLayer *view_layer_eval = reinterpret_cast<ViewLayer *>(scene_cow->view_layers.first_);
+  ViewLayer *view_layer_eval = reinterpret_cast<ViewLayer *>(scene_cow.view_layers.first_);
   view_layer_update_orig_base_pointers(view_layer_orig, view_layer_eval);
-  view_layer_remove_disabled_bases(depsgraph, scene_cow, view_layer_eval);
+  view_layer_remove_disabled_bases(depsgraph, &scene_cow, view_layer_eval);
   /* TODO(sergey): Remove objects from collections as well.
    * Not a HUGE deal for now, nobody is looking into those CURRENTLY.
    * Still not an excuse to have those. */
 }
 
 /* Check whether given ID is expanded or still a shallow copy. */
-inline bool check_datablock_expanded(const ID *id_cow)
+inline bool check_datablock_expanded(const ID &id_cow)
 {
-  return (id_cow->name[0] != '\0');
+  return (id_cow.name[0] != '\0');
 }
 
 /* Callback for BKE_library_foreach_ID_link which remaps original ID pointer
@@ -487,11 +487,12 @@ int foreach_libblock_remap_callback(LibraryIDLinkCallbackData *cb_data)
   BLI_assert(cb_data->owner_id);
   BLI_assert(cb_data->owner_id->tag & ID_TAG_COPIED_ON_EVAL);
 
-  RemapCallbackUserData *user_data = static_cast<RemapCallbackUserData *>(cb_data->user_data);
-  const Depsgraph *depsgraph = user_data->depsgraph;
-  ID *id_orig = *id_p;
+  const RemapCallbackUserData &user_data = *static_cast<RemapCallbackUserData *>(
+      cb_data->user_data);
+  const Depsgraph *depsgraph = user_data.depsgraph;
+  const ID &id_orig = **id_p;
   if (deg_eval_copy_is_needed(id_orig)) {
-    ID *id_cow = depsgraph->get_cow_id(id_orig);
+    ID *id_cow = depsgraph->get_cow_id(&id_orig);
     BLI_assert(id_cow != nullptr);
     DEG_COW_PRINT(
         "    Remapping data-block for %s: id_orig=%p id_cow=%p\n", id_orig->name, id_orig, id_cow);
@@ -500,74 +501,74 @@ int foreach_libblock_remap_callback(LibraryIDLinkCallbackData *cb_data)
   return IDWALK_RET_NOP;
 }
 
-void update_armature_edit_mode_pointers(const Depsgraph * /*depsgraph*/,
+void update_armature_edit_mode_pointers(const Depsgraph & /*depsgraph*/,
                                         const ID *id_orig,
                                         ID *id_cow)
 {
-  const bArmature *armature_orig = id_cast<const bArmature *>(id_orig);
-  bArmature *armature_cow = id_cast<bArmature *>(id_cow);
-  armature_cow->edbo = armature_orig->edbo;
-  armature_cow->act_edbone = armature_orig->act_edbone;
+  const bArmature &armature_orig = *id_cast<const bArmature *>(id_orig);
+  bArmature &armature_cow = *id_cast<bArmature *>(id_cow);
+  armature_cow.edbo = armature_orig.edbo;
+  armature_cow.act_edbone = armature_orig.act_edbone;
 }
 
-void update_curve_edit_mode_pointers(const Depsgraph * /*depsgraph*/,
+void update_curve_edit_mode_pointers(const Depsgraph & /*depsgraph*/,
                                      const ID *id_orig,
                                      ID *id_cow)
 {
-  const Curve *curve_orig = id_cast<const Curve *>(id_orig);
-  Curve *curve_cow = id_cast<Curve *>(id_cow);
-  curve_cow->editnurb = curve_orig->editnurb;
-  curve_cow->editfont = curve_orig->editfont;
+  const Curve &curve_orig = *id_cast<const Curve *>(id_orig);
+  Curve &curve_cow = *id_cast<Curve *>(id_cow);
+  curve_cow.editnurb = curve_orig.editnurb;
+  curve_cow.editfont = curve_orig.editfont;
 }
 
-void update_mball_edit_mode_pointers(const Depsgraph * /*depsgraph*/,
+void update_mball_edit_mode_pointers(const Depsgraph & /*depsgraph*/,
                                      const ID *id_orig,
                                      ID *id_cow)
 {
-  const MetaBall *mball_orig = id_cast<const MetaBall *>(id_orig);
-  MetaBall *mball_cow = id_cast<MetaBall *>(id_cow);
-  mball_cow->editelems = mball_orig->editelems;
+  const MetaBall &mball_orig = *id_cast<const MetaBall *>(id_orig);
+  MetaBall &mball_cow = *id_cast<MetaBall *>(id_cow);
+  mball_cow.editelems = mball_orig.editelems;
 }
 
-void update_lattice_edit_mode_pointers(const Depsgraph * /*depsgraph*/,
+void update_lattice_edit_mode_pointers(const Depsgraph & /*depsgraph*/,
                                        const ID *id_orig,
                                        ID *id_cow)
 {
-  const Lattice *lt_orig = id_cast<const Lattice *>(id_orig);
-  Lattice *lt_cow = id_cast<Lattice *>(id_cow);
-  lt_cow->editlatt = lt_orig->editlatt;
+  const Lattice &lt_orig = *id_cast<const Lattice *>(id_orig);
+  Lattice &lt_cow = *id_cast<Lattice *>(id_cow);
+  lt_cow.editlatt = lt_orig.editlatt;
 }
 
 void update_mesh_edit_mode_pointers(const ID *id_orig, ID *id_cow)
 {
-  const Mesh *mesh_orig = id_cast<const Mesh *>(id_orig);
+  const Mesh &mesh_orig = *id_cast<const Mesh *>(id_orig);
   Mesh *mesh_cow = id_cast<Mesh *>(id_cow);
-  if (mesh_orig->runtime->edit_mesh == nullptr) {
+  if (mesh_orig.runtime->edit_mesh == nullptr) {
     return;
   }
-  mesh_cow->runtime->edit_mesh = mesh_orig->runtime->edit_mesh;
+  mesh_cow->runtime->edit_mesh = mesh_orig.runtime->edit_mesh;
 }
 
 /* Edit data is stored and owned by original datablocks, copied ones
  * are simply referencing to them. */
-void update_edit_mode_pointers(const Depsgraph *depsgraph, const ID *id_orig, ID *id_cow)
+void update_edit_mode_pointers(const Depsgraph &depsgraph, const ID &id_orig, ID *id_cow)
 {
-  const ID_Type type = GS(id_orig->name);
+  const ID_Type type = GS(id_orig.name);
   switch (type) {
     case ID_AR:
-      update_armature_edit_mode_pointers(depsgraph, id_orig, id_cow);
+      update_armature_edit_mode_pointers(depsgraph, &id_orig, id_cow);
       break;
     case ID_ME:
-      update_mesh_edit_mode_pointers(id_orig, id_cow);
+      update_mesh_edit_mode_pointers(&id_orig, id_cow);
       break;
     case ID_CU_LEGACY:
-      update_curve_edit_mode_pointers(depsgraph, id_orig, id_cow);
+      update_curve_edit_mode_pointers(depsgraph, &id_orig, id_cow);
       break;
     case ID_MB:
-      update_mball_edit_mode_pointers(depsgraph, id_orig, id_cow);
+      update_mball_edit_mode_pointers(depsgraph, &id_orig, id_cow);
       break;
     case ID_LT:
-      update_lattice_edit_mode_pointers(depsgraph, id_orig, id_cow);
+      update_lattice_edit_mode_pointers(depsgraph, &id_orig, id_cow);
       break;
     default:
       break;
@@ -575,12 +576,12 @@ void update_edit_mode_pointers(const Depsgraph *depsgraph, const ID *id_orig, ID
 }
 
 template<typename T>
-void update_list_orig_pointers(const ListBaseT<T> *listbase_orig,
-                               ListBaseT<T> *listbase,
+void update_list_orig_pointers(const ListBaseT<T> &listbase_orig,
+                               ListBaseT<T> &listbase,
                                T *T::*orig_field)
 {
-  T *element_orig = reinterpret_cast<T *>(listbase_orig->first_);
-  T *element_cow = reinterpret_cast<T *>(listbase->first_);
+  T *element_orig = reinterpret_cast<T *>(listbase_orig.first_);
+  T *element_cow = reinterpret_cast<T *>(listbase.first_);
 
   /* Both lists should have the same number of elements, so the check on
    * `element_cow` is just to prevent a crash if this is not the case. */
@@ -594,99 +595,98 @@ void update_list_orig_pointers(const ListBaseT<T> *listbase_orig,
                  "list of pointers of different sizes, unable to reliably set orig pointer");
 }
 
-void update_particle_system_orig_pointers(const Object *object_orig, Object *object_cow)
+void update_particle_system_orig_pointers(const Object &object_orig, Object &object_cow)
 {
   update_list_orig_pointers(
-      &object_orig->particlesystem, &object_cow->particlesystem, &ParticleSystem::orig_psys);
+      object_orig.particlesystem, object_cow.particlesystem, &ParticleSystem::orig_psys);
 }
 
-void set_particle_system_modifiers_loaded(Object *object_cow)
+void set_particle_system_modifiers_loaded(Object &object_cow)
 {
-  for (ModifierData &md : object_cow->modifiers) {
+  for (ModifierData &md : object_cow.modifiers) {
     if (md.type != eModifierType_ParticleSystem) {
       continue;
     }
-    ParticleSystemModifierData *psmd = reinterpret_cast<ParticleSystemModifierData *>(&md);
-    psmd->flag |= eParticleSystemFlag_file_loaded;
+    ParticleSystemModifierData &psmd = reinterpret_cast<ParticleSystemModifierData &>(md);
+    psmd.flag |= eParticleSystemFlag_file_loaded;
   }
 }
 
-void reset_particle_system_edit_eval(const Depsgraph *depsgraph, Object *object_cow)
+void reset_particle_system_edit_eval(const Depsgraph *depsgraph, Object &object_cow)
 {
   /* Inactive (and render) dependency graphs are living in their own little bubble, should not care
    * about edit mode at all. */
   if (!DEG_is_active(reinterpret_cast<const ::blender::Depsgraph *>(depsgraph))) {
     return;
   }
-  for (ParticleSystem &psys : object_cow->particlesystem) {
-    ParticleSystem *orig_psys = psys.orig_psys;
-    if (orig_psys->edit != nullptr) {
-      orig_psys->edit->psys_eval = nullptr;
-      orig_psys->edit->psmd_eval = nullptr;
+  for (ParticleSystem &psys : object_cow.particlesystem) {
+    ParticleSystem &orig_psys = *psys.orig_psys;
+    if (orig_psys.edit != nullptr) {
+      orig_psys.edit->psys_eval = nullptr;
+      orig_psys.edit->psmd_eval = nullptr;
     }
   }
 }
 
 void update_particles_after_copy(const Depsgraph *depsgraph,
-                                 const Object *object_orig,
-                                 Object *object_cow)
+                                 const Object &object_orig,
+                                 Object &object_cow)
 {
   update_particle_system_orig_pointers(object_orig, object_cow);
   set_particle_system_modifiers_loaded(object_cow);
   reset_particle_system_edit_eval(depsgraph, object_cow);
 }
 
-void update_pose_orig_pointers(const bPose *pose_orig, bPose *pose_cow)
+void update_pose_orig_pointers(const bPose &pose_orig, bPose &pose_cow)
 {
-  update_list_orig_pointers(&pose_orig->chanbase, &pose_cow->chanbase, &bPoseChannel::orig_pchan);
+  update_list_orig_pointers(pose_orig.chanbase, pose_cow.chanbase, &bPoseChannel::orig_pchan);
 }
 
-void update_nla_strips_orig_pointers(const ListBaseT<NlaStrip> *strips_orig,
-                                     ListBaseT<NlaStrip> *strips_cow)
+void update_nla_strips_orig_pointers(const ListBaseT<NlaStrip> &strips_orig,
+                                     ListBaseT<NlaStrip> &strips_cow)
 {
-  NlaStrip *strip_orig = reinterpret_cast<NlaStrip *>(strips_orig->first_);
-  NlaStrip *strip_cow = reinterpret_cast<NlaStrip *>(strips_cow->first_);
+  NlaStrip *strip_orig = reinterpret_cast<NlaStrip *>(strips_orig.first_);
+  NlaStrip *strip_cow = reinterpret_cast<NlaStrip *>(strips_cow.first_);
   while (strip_orig != nullptr) {
     strip_cow->orig_strip = strip_orig;
-    update_nla_strips_orig_pointers(&strip_orig->strips, &strip_cow->strips);
+    update_nla_strips_orig_pointers(strip_orig->strips, strip_cow->strips);
     strip_cow = strip_cow->next;
     strip_orig = strip_orig->next;
   }
 }
 
-void update_nla_tracks_orig_pointers(const ListBaseT<NlaTrack> *tracks_orig,
-                                     ListBaseT<NlaTrack> *tracks_cow)
+void update_nla_tracks_orig_pointers(const ListBaseT<NlaTrack> &tracks_orig,
+                                     ListBaseT<NlaTrack> &tracks_cow)
 {
-  NlaTrack *track_orig = reinterpret_cast<NlaTrack *>(tracks_orig->first_);
-  NlaTrack *track_cow = reinterpret_cast<NlaTrack *>(tracks_cow->first_);
+  const NlaTrack *track_orig = reinterpret_cast<NlaTrack *>(tracks_orig.first_);
+  NlaTrack *track_cow = reinterpret_cast<NlaTrack *>(tracks_cow.first_);
   while (track_orig != nullptr) {
-    update_nla_strips_orig_pointers(&track_orig->strips, &track_cow->strips);
+    update_nla_strips_orig_pointers(track_orig->strips, track_cow->strips);
     track_cow = track_cow->next;
     track_orig = track_orig->next;
   }
 }
 
-void update_animation_data_after_copy(const ID *id_orig, ID *id_cow)
+void update_animation_data_after_copy(const ID *id_orig, const ID *id_cow)
 {
   const AnimData *anim_data_orig = BKE_animdata_from_id(const_cast<ID *>(id_orig));
   if (anim_data_orig == nullptr) {
     return;
   }
-  AnimData *anim_data_cow = BKE_animdata_from_id(id_cow);
-  BLI_assert(anim_data_cow != nullptr);
-  update_nla_tracks_orig_pointers(&anim_data_orig->nla_tracks, &anim_data_cow->nla_tracks);
+  AnimData &anim_data_cow = *BKE_animdata_from_id(id_cow);
+  update_nla_tracks_orig_pointers(anim_data_orig->nla_tracks, anim_data_cow.nla_tracks);
   /* If the driver count on the evaluated ID is different, we will get a crash when trying to
    * evaluate the drivers because it will read an FCurve out of Array bounds. See #158665. */
   BLI_assert(BLI_listbase_count(&anim_data_orig->drivers) ==
-             BLI_listbase_count(&anim_data_cow->drivers));
+             BLI_listbase_count(&anim_data_cow.drivers));
 }
 
 /* Do some special treatment of data transfer from original ID to its
  * evaluated complementary part.
  *
  * Only use for the newly created evaluated data-blocks. */
-void update_id_after_copy(const Depsgraph *depsgraph,
-                          const IDNode *id_node,
+void update_id_after_copy(const Depsgraph &depsgraph,
+                          const IDNode &id_node,
                           const ID *id_orig,
                           ID *id_cow)
 {
@@ -696,32 +696,32 @@ void update_id_after_copy(const Depsgraph *depsgraph,
     case ID_OB: {
       /* Ensure we don't drag someone's else derived mesh to the
        * new copy of the object. */
-      Object *object_cow = id_cast<Object *>(id_cow);
-      const Object *object_orig = id_cast<const Object *>(id_orig);
-      object_cow->mode = object_orig->mode;
-      object_cow->runtime->sculpt_session = object_orig->runtime->sculpt_session;
-      object_cow->runtime->data_orig = object_cow->data;
-      if (object_cow->type == OB_ARMATURE) {
-        const bArmature *armature_orig = id_cast<bArmature *>(object_orig->data);
-        if (armature_orig->edbo == nullptr) {
-          update_pose_orig_pointers(object_orig->pose, object_cow->pose);
+      Object &object_cow = *id_cast<Object *>(id_cow);
+      const Object &object_orig = *id_cast<const Object *>(id_orig);
+      object_cow.mode = object_orig.mode;
+      object_cow.runtime->sculpt_session = object_orig.runtime->sculpt_session;
+      object_cow.runtime->data_orig = object_cow.data;
+      if (object_cow.type == OB_ARMATURE) {
+        const bArmature &armature_orig = *id_cast<bArmature *>(object_orig.data);
+        if (armature_orig.edbo == nullptr) {
+          update_pose_orig_pointers(*object_orig.pose, *object_cow.pose);
         }
-        BKE_pose_pchan_index_rebuild(object_cow->pose);
+        BKE_pose_pchan_index_rebuild(*object_cow.pose);
       }
-      update_particles_after_copy(depsgraph, object_orig, object_cow);
+      update_particles_after_copy(&depsgraph, object_orig, object_cow);
       break;
     }
     case ID_SCE: {
-      Scene *scene_cow = id_cast<Scene *>(id_cow);
-      const Scene *scene_orig = id_cast<const Scene *>(id_orig);
-      scene_cow->toolsettings = scene_orig->toolsettings;
-      scene_setup_view_layers_after_remap(depsgraph, id_node, reinterpret_cast<Scene *>(id_cow));
+      Scene &scene_cow = *id_cast<Scene *>(id_cow);
+      const Scene &scene_orig = *id_cast<const Scene *>(id_orig);
+      scene_cow.toolsettings = scene_orig.toolsettings;
+      scene_setup_view_layers_after_remap(depsgraph, id_node, *reinterpret_cast<Scene *>(id_cow));
       break;
     }
     default:
       break;
   }
-  update_edit_mode_pointers(depsgraph, id_orig, id_cow);
+  update_edit_mode_pointers(depsgraph, *id_orig, id_cow);
   BKE_animsys_update_driver_array(id_cow);
 }
 
@@ -733,7 +733,7 @@ int foreach_libblock_validate_callback(LibraryIDLinkCallbackData *cb_data)
   ID **id_p = cb_data->id_pointer;
 
   if (*id_p != nullptr) {
-    if (!check_datablock_expanded(*id_p)) {
+    if (!check_datablock_expanded(**id_p)) {
       data->is_valid = false;
       /* TODO(sergey): Store which is not valid? */
     }
@@ -745,16 +745,16 @@ int foreach_libblock_validate_callback(LibraryIDLinkCallbackData *cb_data)
  * yet copied-on-eval.
  *
  * NOTE: Expects that evaluated datablock is empty. */
-ID *deg_expand_eval_copy_datablock(const Depsgraph *depsgraph, const IDNode *id_node)
+ID &deg_expand_eval_copy_datablock(const Depsgraph &depsgraph, const IDNode &id_node)
 {
-  const ID *id_orig = id_node->id_orig;
-  ID *id_cow = id_node->id_cow;
+  const ID &id_orig = *id_node.id_orig;
+  ID *id_cow = id_node.id_cow;
   const int id_cow_recalc = id_cow->recalc;
 
   /* No need to expand such datablocks, their copied ID is same as original
    * one already. */
   if (!deg_eval_copy_is_needed(id_orig)) {
-    return id_cow;
+    return *id_cow;
   }
 
   DEG_COW_PRINT(
@@ -766,7 +766,7 @@ ID *deg_expand_eval_copy_datablock(const Depsgraph *depsgraph, const IDNode *id_
    * has been freed, but not fully cleared, as a result of calling #deg_free_eval_copy_datablock on
    * it). It is not expected to have any valid sub-data, not even a valid `ID::runtime` pointer.
    */
-  BLI_assert(check_datablock_expanded(id_cow) == false);
+  BLI_assert(check_datablock_expanded(*id_cow) == false);
   BLI_assert(id_cow->py_instance == nullptr);
   BLI_assert(id_cow->runtime == nullptr);
 
@@ -782,10 +782,10 @@ ID *deg_expand_eval_copy_datablock(const Depsgraph *depsgraph, const IDNode *id_
   /* First we handle special cases which are not covered by BKE_id_copy() yet.
    * or cases where we want to do something smarter than simple datablock
    * copy. */
-  const ID_Type id_type = GS(id_orig->name);
+  const ID_Type id_type = GS(id_orig.name);
   switch (id_type) {
     case ID_SCE: {
-      done = scene_copy_inplace_no_main(id_cast<Scene *>(const_cast<ID *>(id_orig)),
+      done = scene_copy_inplace_no_main(*id_cast<Scene *>(const_cast<ID *>(&id_orig)),
                                         reinterpret_cast<Scene *>(id_cow));
       if (done) {
         /* NOTE: This is important to do before remap, because this
@@ -803,7 +803,7 @@ ID *deg_expand_eval_copy_datablock(const Depsgraph *depsgraph, const IDNode *id_
       break;
   }
   if (!done) {
-    done = id_copy_inplace_no_main(id_orig, id_cow);
+    done = id_copy_inplace_no_main(&id_orig, id_cow);
   }
   if (!done) {
     BLI_assert_msg(0, "No idea how to perform evaluated copy on datablock");
@@ -813,14 +813,14 @@ ID *deg_expand_eval_copy_datablock(const Depsgraph *depsgraph, const IDNode *id_
       "  Remapping ID links for %s: id_orig=%p id_cow=%p\n", id_orig->name, id_orig, id_cow);
 
 #ifdef NESTED_ID_NASTY_WORKAROUND
-  ntree_hack_remap_pointers(depsgraph, id_cow);
+  ntree_hack_remap_pointers(&depsgraph, id_cow);
 #endif
   /* Do it now, so remapping will understand that possibly remapped self ID
    * is not to be remapped again. */
-  deg_tag_eval_copy_id(const_cast<Depsgraph &>(*depsgraph), id_cow, id_orig);
+  deg_tag_eval_copy_id(const_cast<Depsgraph &>(depsgraph), *id_cow, &id_orig);
   /* Perform remapping of the nodes. */
   RemapCallbackUserData user_data = {nullptr};
-  user_data.depsgraph = depsgraph;
+  user_data.depsgraph = &depsgraph;
   /* About IDWALK flags:
    *  - #IDWALK_IGNORE_EMBEDDED_ID: In depsgraph embedded IDs are handled (mostly) as regular IDs,
    *    and processed on their own, not as part of their owner ID (the owner ID's pointer to its
@@ -835,17 +835,17 @@ ID *deg_expand_eval_copy_datablock(const Depsgraph *depsgraph, const IDNode *id_
                               IDWALK_IGNORE_EMBEDDED_ID | IDWALK_IGNORE_MISSING_OWNER_ID);
   /* Correct or tweak some pointers which are not taken care by foreach
    * from above. */
-  update_id_after_copy(depsgraph, id_node, id_orig, id_cow);
+  update_id_after_copy(depsgraph, id_node, &id_orig, id_cow);
   id_cow->recalc = id_cow_recalc;
-  return id_cow;
+  return *id_cow;
 }
 
 }  // namespace
 
-ID *deg_update_eval_copy_datablock(const Depsgraph *depsgraph, const IDNode *id_node)
+ID *deg_update_eval_copy_datablock(const Depsgraph &depsgraph, const IDNode &id_node)
 {
-  const ID *id_orig = id_node->id_orig;
-  ID *id_cow = id_node->id_cow;
+  const ID &id_orig = *id_node.id_orig;
+  ID *id_cow = id_node.id_cow;
   /* Similar to expansion, no need to do anything here. */
   if (!deg_eval_copy_is_needed(id_orig)) {
     return id_cow;
@@ -856,11 +856,11 @@ ID *deg_update_eval_copy_datablock(const Depsgraph *depsgraph, const IDNode *id_
    * modifiers.
    *
    * TODO: Investigate modes besides edit-mode. */
-  if (check_datablock_expanded(id_cow) && !id_node->is_cow_explicitly_tagged) {
-    const ID_Type id_type = GS(id_orig->name);
+  if (check_datablock_expanded(*id_cow) && !id_node.is_cow_explicitly_tagged) {
+    const ID_Type id_type = GS(id_orig.name);
     /* Pass nullptr as the object is only needed for Curves which do not have edit mode pointers.
      */
-    if (OB_DATA_SUPPORT_EDITMODE(id_type) && BKE_object_data_is_in_editmode(nullptr, id_orig)) {
+    if (OB_DATA_SUPPORT_EDITMODE(id_type) && BKE_object_data_is_in_editmode(nullptr, &id_orig)) {
       /* Make sure pointers in the edit mode data are updated in the copy.
        * This allows depsgraph to pick up changes made in another context after it has been
        * evaluated. Consider the following scenario:
@@ -876,19 +876,18 @@ ID *deg_update_eval_copy_datablock(const Depsgraph *depsgraph, const IDNode *id_
   }
 
   RuntimeBackup backup(depsgraph);
-  backup.init_from_id(id_cow);
+  backup.init_from_id(*id_cow);
   deg_free_eval_copy_datablock(id_cow);
   deg_expand_eval_copy_datablock(depsgraph, id_node);
   backup.restore_to_id(id_cow);
   return id_cow;
 }
 
-ID *deg_update_eval_copy_datablock(const Depsgraph *depsgraph, ID *id_orig)
+ID *deg_update_eval_copy_datablock(const Depsgraph &depsgraph, const ID *id_orig)
 {
   /* NOTE: Depsgraph is supposed to have ID node already. */
 
-  IDNode *id_node = depsgraph->find_id_node(id_orig);
-  BLI_assert(id_node != nullptr);
+  IDNode &id_node = *depsgraph.find_id_node(id_orig);
   return deg_update_eval_copy_datablock(depsgraph, id_node);
 }
 
@@ -896,66 +895,66 @@ namespace {
 
 void discard_armature_edit_mode_pointers(ID *id_cow)
 {
-  bArmature *armature_cow = id_cast<bArmature *>(id_cow);
-  armature_cow->edbo = nullptr;
+  bArmature &armature_cow = *id_cast<bArmature *>(id_cow);
+  armature_cow.edbo = nullptr;
 }
 
 void discard_curve_edit_mode_pointers(ID *id_cow)
 {
-  Curve *curve_cow = id_cast<Curve *>(id_cow);
-  curve_cow->editnurb = nullptr;
-  curve_cow->editfont = nullptr;
+  Curve &curve_cow = *id_cast<Curve *>(id_cow);
+  curve_cow.editnurb = nullptr;
+  curve_cow.editfont = nullptr;
 }
 
 void discard_mball_edit_mode_pointers(ID *id_cow)
 {
-  MetaBall *mball_cow = id_cast<MetaBall *>(id_cow);
-  mball_cow->editelems = nullptr;
+  MetaBall &mball_cow = *id_cast<MetaBall *>(id_cow);
+  mball_cow.editelems = nullptr;
 }
 
 void discard_lattice_edit_mode_pointers(ID *id_cow)
 {
-  Lattice *lt_cow = id_cast<Lattice *>(id_cow);
-  lt_cow->editlatt = nullptr;
+  Lattice &lt_cow = *id_cast<Lattice *>(id_cow);
+  lt_cow.editlatt = nullptr;
 }
 
 void discard_mesh_edit_mode_pointers(ID *id_cow)
 {
-  Mesh *mesh_cow = id_cast<Mesh *>(id_cow);
-  mesh_cow->runtime->edit_mesh = nullptr;
+  Mesh &mesh_cow = *id_cast<Mesh *>(id_cow);
+  mesh_cow.runtime->edit_mesh = nullptr;
 }
 
 void discard_scene_pointers(ID *id_cow)
 {
-  Scene *scene_cow = id_cast<Scene *>(id_cow);
-  scene_cow->toolsettings = nullptr;
+  Scene &scene_cow = *id_cast<Scene *>(id_cow);
+  scene_cow.toolsettings = nullptr;
 }
 
 /* nullptr-ify all edit mode pointers which points to data from
  * original object. */
-void discard_edit_mode_pointers(ID *id_cow)
+void discard_edit_mode_pointers(ID &id_cow)
 {
-  const ID_Type type = GS(id_cow->name);
+  const ID_Type type = GS(id_cow.name);
   switch (type) {
     case ID_AR:
-      discard_armature_edit_mode_pointers(id_cow);
+      discard_armature_edit_mode_pointers(&id_cow);
       break;
     case ID_ME:
-      discard_mesh_edit_mode_pointers(id_cow);
+      discard_mesh_edit_mode_pointers(&id_cow);
       break;
     case ID_CU_LEGACY:
-      discard_curve_edit_mode_pointers(id_cow);
+      discard_curve_edit_mode_pointers(&id_cow);
       break;
     case ID_MB:
-      discard_mball_edit_mode_pointers(id_cow);
+      discard_mball_edit_mode_pointers(&id_cow);
       break;
     case ID_LT:
-      discard_lattice_edit_mode_pointers(id_cow);
+      discard_lattice_edit_mode_pointers(&id_cow);
       break;
     case ID_SCE:
       /* Not really edit mode but still needs to run before
        * BKE_libblock_free_datablock() */
-      discard_scene_pointers(id_cow);
+      discard_scene_pointers(&id_cow);
       break;
     default:
       break;
@@ -972,7 +971,7 @@ void deg_free_eval_copy_datablock(ID *id_cow)
    * - Does not free data-block itself.
    */
 
-  if (!check_datablock_expanded(id_cow)) {
+  if (!check_datablock_expanded(*id_cow)) {
     /* Actual content was never copied on top of evaluated data-block, we have
      * nothing to free. */
     return;
@@ -986,27 +985,27 @@ void deg_free_eval_copy_datablock(ID *id_cow)
       /* TODO(sergey): This workaround is only to prevent free derived
        * caches from modifying object->data. This is currently happening
        * due to mesh/curve data-block bound-box tagging dirty. */
-      Object *ob_cow = id_cast<Object *>(id_cow);
-      ob_cow->data = nullptr;
-      ob_cow->runtime->sculpt_session = nullptr;
+      Object &ob_cow = *id_cast<Object *>(id_cow);
+      ob_cow.data = nullptr;
+      ob_cow.runtime->sculpt_session = nullptr;
       break;
     }
     default:
       break;
   }
-  discard_edit_mode_pointers(id_cow);
-  BKE_libblock_free_data_py(id_cow);
+  discard_edit_mode_pointers(*id_cow);
+  BKE_libblock_free_data_py(*id_cow);
   BKE_libblock_free_datablock(id_cow, 0);
   BKE_libblock_free_data(id_cow, false);
   /* Signal datablock as not being expanded. */
   id_cow->name[0] = '\0';
 }
 
-void deg_create_eval_copy(blender::Depsgraph *graph, const IDNode *id_node)
+void deg_create_eval_copy(const blender::Depsgraph *graph, const IDNode &id_node)
 {
-  const Depsgraph *depsgraph = reinterpret_cast<const Depsgraph *>(graph);
-  DEG_debug_print_eval(graph, __func__, id_node->id_orig->name, id_node->id_cow);
-  if (id_node->id_orig == &depsgraph->scene->id) {
+  const Depsgraph &depsgraph = *reinterpret_cast<const Depsgraph *>(graph);
+  DEG_debug_print_eval(graph, __func__, id_node.id_orig->name, id_node.id_cow);
+  if (id_node.id_orig == &depsgraph.scene->id) {
     /* NOTE: This is handled by eval_ctx setup routines, which
      * ensures scene and view layer pointers are valid. */
     return;
@@ -1026,25 +1025,25 @@ bool deg_validate_eval_copy_datablock(ID *id_cow)
   return data.is_valid;
 }
 
-void deg_tag_eval_copy_id(deg::Depsgraph &depsgraph, ID *id_cow, const ID *id_orig)
+void deg_tag_eval_copy_id(deg::Depsgraph &depsgraph, ID &id_cow, const ID *id_orig)
 {
-  BLI_assert(id_cow != id_orig);
+  BLI_assert(&id_cow != id_orig);
   BLI_assert((id_orig->tag & ID_TAG_COPIED_ON_EVAL) == 0);
-  id_cow->tag |= ID_TAG_COPIED_ON_EVAL;
+  id_cow.tag |= ID_TAG_COPIED_ON_EVAL;
   /* This ID is no longer localized, is a self-sustaining copy now. */
-  id_cow->tag &= ~ID_TAG_LOCALIZED;
-  id_cow->orig_id = const_cast<ID *>(id_orig);
-  id_cow->runtime->depsgraph = &reinterpret_cast<::blender::Depsgraph &>(depsgraph);
+  id_cow.tag &= ~ID_TAG_LOCALIZED;
+  id_cow.orig_id = const_cast<ID *>(id_orig);
+  id_cow.runtime->depsgraph = &reinterpret_cast<::blender::Depsgraph &>(depsgraph);
 }
 
-bool deg_eval_copy_is_expanded(const ID *id_cow)
+bool deg_eval_copy_is_expanded(const ID &id_cow)
 {
   return check_datablock_expanded(id_cow);
 }
 
-bool deg_eval_copy_is_needed(const ID *id_orig)
+bool deg_eval_copy_is_needed(const ID &id_orig)
 {
-  const ID_Type id_type = GS(id_orig->name);
+  const ID_Type id_type = GS(id_orig.name);
   return deg_eval_copy_is_needed(id_type);
 }
 

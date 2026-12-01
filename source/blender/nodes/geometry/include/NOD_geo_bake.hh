@@ -51,8 +51,8 @@ struct BakeItemsAccessor : public socket_items::SocketItemsAccessorDefaults {
 
   static socket_items::SocketItemsRef<NodeGeometryBakeItem> get_items_from_node(bNode &node)
   {
-    auto *storage = static_cast<NodeGeometryBake *>(node.storage);
-    return {&storage->items, &storage->items_num, &storage->active_index};
+    auto &storage = *static_cast<NodeGeometryBake *>(node.storage);
+    return {&storage.items, &storage.items_num, &storage.active_index};
   }
 
   static void copy_item(const NodeGeometryBakeItem &src, NodeGeometryBakeItem &dst)
@@ -89,9 +89,9 @@ struct BakeItemsAccessor : public socket_items::SocketItemsAccessorDefaults {
                                              const eNodeSocketDatatype socket_type,
                                              const char *name)
   {
-    auto *storage = static_cast<NodeGeometryBake *>(node.storage);
+    auto &storage = *static_cast<NodeGeometryBake *>(node.storage);
     item.socket_type = socket_type;
-    item.identifier = storage->next_identifier++;
+    item.identifier = storage.next_identifier++;
     socket_items::set_item_name_and_make_unique<BakeItemsAccessor>(node, item, name);
   }
 
@@ -116,14 +116,14 @@ struct BakeDrawContext {
   bool is_bakeable_in_current_context;
 };
 
-[[nodiscard]] bool get_bake_draw_context(const bContext *C,
+[[nodiscard]] bool get_bake_draw_context(const bContext &C,
                                          const bNode &node,
                                          BakeDrawContext &r_ctx);
 
 std::string get_baked_string(const BakeDrawContext &ctx);
 
 std::optional<std::string> get_bake_state_string(const BakeDrawContext &ctx);
-void draw_common_bake_settings(bContext *C, BakeDrawContext &ctx, ui::Layout &layout);
+void draw_common_bake_settings(const bContext *C, BakeDrawContext &ctx, ui::Layout &layout);
 void draw_bake_button_row(const BakeDrawContext &ctx,
                           ui::Layout &layout,
                           bool is_in_sidebar = false);

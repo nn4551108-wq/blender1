@@ -23,8 +23,8 @@ namespace bke {
 
 MeshComponent::MeshComponent() : GeometryComponent(Type::Mesh) {}
 
-MeshComponent::MeshComponent(Mesh *mesh, GeometryOwnershipType ownership)
-    : GeometryComponent(Type::Mesh), mesh_(mesh), ownership_(ownership)
+MeshComponent::MeshComponent(Mesh &mesh, GeometryOwnershipType ownership)
+    : GeometryComponent(Type::Mesh), mesh_(&mesh), ownership_(ownership)
 {
 }
 
@@ -35,12 +35,12 @@ MeshComponent::~MeshComponent()
 
 GeometryComponentPtr MeshComponent::copy() const
 {
-  MeshComponent *new_component = new MeshComponent();
+  MeshComponent &new_component = *new MeshComponent();
   if (mesh_ != nullptr) {
-    new_component->mesh_ = BKE_mesh_copy_for_eval(*mesh_);
-    new_component->ownership_ = GeometryOwnershipType::Owned;
+    new_component.mesh_ = BKE_mesh_copy_for_eval(*mesh_);
+    new_component.ownership_ = GeometryOwnershipType::Owned;
   }
-  return GeometryComponentPtr(new_component);
+  return GeometryComponentPtr(&new_component);
 }
 
 void MeshComponent::clear()
@@ -59,11 +59,11 @@ bool MeshComponent::has_mesh() const
   return mesh_ != nullptr;
 }
 
-void MeshComponent::replace(Mesh *mesh, GeometryOwnershipType ownership)
+void MeshComponent::replace(Mesh &mesh, GeometryOwnershipType ownership)
 {
   BLI_assert(this->is_mutable());
   this->clear();
-  mesh_ = mesh;
+  mesh_ = &mesh;
   ownership_ = ownership;
 }
 
@@ -187,7 +187,7 @@ std::optional<AttributeAccessor> MeshComponent::attributes() const
 
 std::optional<MutableAttributeAccessor> MeshComponent::attributes_for_write()
 {
-  Mesh *mesh = this->get_for_write();
+  const Mesh *mesh = this->get_for_write();
   return MutableAttributeAccessor(mesh, mesh_attribute_accessor_functions());
 }
 

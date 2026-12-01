@@ -37,20 +37,20 @@ namespace blender {
 
 /* ********************** THE IK SOLVER ******************* */
 
-static void find_ik_constraints(ListBaseT<bConstraint> *constraints,
+static void find_ik_constraints(ListBaseT<bConstraint> &constraints,
                                 Vector<bConstraint *> &ik_constraints)
 {
-  for (bConstraint &con : *constraints) {
+  for (bConstraint &con : constraints) {
     if (con.type == CONSTRAINT_TYPE_KINEMATIC) {
-      bKinematicConstraint *data = (bKinematicConstraint *)con.data;
-      if (data->flag & CONSTRAINT_IK_AUTO) {
+      const bKinematicConstraint &data = *(bKinematicConstraint *)con.data;
+      if (data.flag & CONSTRAINT_IK_AUTO) {
         ik_constraints.append(&con);
         continue;
       }
-      if (data->tar == nullptr) {
+      if (data.tar == nullptr) {
         continue;
       }
-      if (data->tar->type == OB_ARMATURE && data->subtarget[0] == 0) {
+      if (data.tar->type == OB_ARMATURE && data.subtarget[0] == 0) {
         continue;
       }
       if (con.flag & CONSTRAINT_DISABLE) {
@@ -64,10 +64,10 @@ static void find_ik_constraints(ListBaseT<bConstraint> *constraints,
 /* allocates PoseTree, and links that to root bone/channel */
 /* NOTE: detecting the IK chain is duplicate code...
  * in drawarmature.c and in transform_conversions.c */
-static void initialize_posetree(Object * /*ob*/, bPoseChannel *pchan_tip)
+static void initialize_posetree(const Object & /*ob*/, bPoseChannel *pchan_tip)
 {
   Vector<bConstraint *> ik_constraints;
-  find_ik_constraints(&pchan_tip->constraints, ik_constraints);
+  find_ik_constraints(pchan_tip->constraints, ik_constraints);
 
   if (ik_constraints.is_empty()) {
     return;
@@ -78,9 +78,9 @@ static void initialize_posetree(Object * /*ob*/, bPoseChannel *pchan_tip)
     int segcount = 0;
     PoseTarget *target;
     PoseTree *tree;
-    bKinematicConstraint *data = (bKinematicConstraint *)constraint->data;
+    const bKinematicConstraint &data = *(bKinematicConstraint *)constraint->data;
     /* exclude tip from chain? */
-    if (!(data->flag & CONSTRAINT_IK_TIP) && pchan_tip->parent != nullptr) {
+    if (!(data.flag & CONSTRAINT_IK_TIP) && pchan_tip->parent != nullptr) {
       pchan_tip = pchan_tip->parent;
     }
 
@@ -92,7 +92,7 @@ static void initialize_posetree(Object * /*ob*/, bPoseChannel *pchan_tip)
       chanlist[segcount] = curchan;
       segcount++;
 
-      if (segcount == data->rootbone || segcount > 255) {
+      if (segcount == data.rootbone || segcount > 255) {
         break; /* 255 is weak */
       }
     }
@@ -128,9 +128,9 @@ static void initialize_posetree(Object * /*ob*/, bPoseChannel *pchan_tip)
 
       tree->type = CONSTRAINT_TYPE_KINEMATIC;
 
-      tree->iterations = data->iterations;
+      tree->iterations = data.iterations;
       tree->totchannel = segcount;
-      tree->stretch = (data->flag & CONSTRAINT_IK_STRETCH);
+      tree->stretch = (data.flag & CONSTRAINT_IK_STRETCH);
 
       tree->pchan = MEM_new_array_zeroed<bPoseChannel *>(segcount, "ik tree pchan");
       tree->parent = MEM_new_array_zeroed<int>(segcount, "ik tree parent");
@@ -144,8 +144,8 @@ static void initialize_posetree(Object * /*ob*/, bPoseChannel *pchan_tip)
       BLI_addtail(&pchan_root->iktree, tree);
     }
     else {
-      tree->iterations = std::max<int>(data->iterations, tree->iterations);
-      tree->stretch = tree->stretch && !(data->flag & CONSTRAINT_IK_STRETCH);
+      tree->iterations = std::max<int>(data.iterations, tree->iterations);
+      tree->stretch = tree->stretch && !(data.flag & CONSTRAINT_IK_STRETCH);
 
       /* Skip common pose channels and add remaining. */
       const int size = std::min(segcount, tree->totchannel);
@@ -185,7 +185,7 @@ static void initialize_posetree(Object * /*ob*/, bPoseChannel *pchan_tip)
         /* resize array */
         const int newsize = tree->totchannel + segcount;
         oldchan = tree->pchan;
-        int *oldparent = tree->parent;
+        const int *oldparent = tree->parent;
 
         tree->pchan = MEM_new_array_zeroed<bPoseChannel *>(newsize, "ik tree pchan");
         tree->parent = MEM_new_array_zeroed<int>(newsize, "ik tree parent");
@@ -216,22 +216,22 @@ static void initialize_posetree(Object * /*ob*/, bPoseChannel *pchan_tip)
 
     /* Per bone only one active IK constraint is supported. Inactive constraints still need to be
      * added for the depsgraph to evaluate properly. */
-    if (BKE_constraint_has_influence(constraint)) {
+    if (BKE_constraint_has_influence(*constraint)) {
       break;
     }
   }
 }
 
 /* transform from bone(b) to bone(b+1), store in chan_mat */
-static void make_dmats(bPoseChannel *pchan)
+static void make_dmats(bPoseChannel &pchan)
 {
-  if (pchan->parent) {
+  if (pchan.parent) {
     float iR_parmat[4][4];
-    invert_m4_m4(iR_parmat, pchan->parent->pose_mat);
-    mul_m4_m4m4(pchan->chan_mat, iR_parmat, pchan->pose_mat); /* delta mat */
+    invert_m4_m4(iR_parmat, pchan.parent->pose_mat);
+    mul_m4_m4m4(pchan.chan_mat, iR_parmat, pchan.pose_mat); /* delta mat */
   }
   else {
-    copy_m4_m4(pchan->chan_mat, pchan->pose_mat);
+    copy_m4_m4(pchan.chan_mat, pchan.pose_mat);
   }
 }
 
@@ -242,50 +242,50 @@ static void where_is_ik_bone(const bke::PChanBone pchanbone,
                              float ik_mat[3][3]) /* nr = to detect if this is first bone */
 {
   float vec[3], ikmat[4][4];
-  bPoseChannel *pchan = pchanbone.pchan;
+  bPoseChannel &pchan = *pchanbone.pchan;
 
   copy_m4_m3(ikmat, ik_mat);
 
-  if (pchan->parent) {
-    mul_m4_m4m4(pchan->pose_mat, pchan->parent->pose_mat, pchan->chan_mat);
+  if (pchan.parent) {
+    mul_m4_m4m4(pchan.pose_mat, pchan.parent->pose_mat, pchan.chan_mat);
   }
   else {
-    copy_m4_m4(pchan->pose_mat, pchan->chan_mat);
+    copy_m4_m4(pchan.pose_mat, pchan.chan_mat);
   }
 
 #ifdef USE_NONUNIFORM_SCALE
   /* apply IK mat, but as if the bones have uniform scale since the IK solver
    * is not aware of non-uniform scale */
   float scale[3];
-  mat4_to_size(scale, pchan->pose_mat);
-  normalize_v3_length(pchan->pose_mat[0], scale[1]);
-  normalize_v3_length(pchan->pose_mat[2], scale[1]);
+  mat4_to_size(scale, pchan.pose_mat);
+  normalize_v3_length(pchan.pose_mat[0], scale[1]);
+  normalize_v3_length(pchan.pose_mat[2], scale[1]);
 #endif
 
-  mul_m4_m4m4(pchan->pose_mat, pchan->pose_mat, ikmat);
+  mul_m4_m4m4(pchan.pose_mat, pchan.pose_mat, ikmat);
 
 #ifdef USE_NONUNIFORM_SCALE
   float ik_scale[3];
   mat3_to_size(ik_scale, ik_mat);
-  normalize_v3_length(pchan->pose_mat[0], scale[0] * ik_scale[0]);
-  normalize_v3_length(pchan->pose_mat[2], scale[2] * ik_scale[2]);
+  normalize_v3_length(pchan.pose_mat[0], scale[0] * ik_scale[0]);
+  normalize_v3_length(pchan.pose_mat[2], scale[2] * ik_scale[2]);
 #endif
 
   /* calculate head */
-  copy_v3_v3(pchan->pose_head, pchan->pose_mat[3]);
+  copy_v3_v3(pchan.pose_head, pchan.pose_mat[3]);
   /* calculate tail */
-  copy_v3_v3(vec, pchan->pose_mat[1]);
+  copy_v3_v3(vec, pchan.pose_mat[1]);
   mul_v3_fl(vec, pchanbone.bone->length);
-  add_v3_v3v3(pchan->pose_tail, pchan->pose_head, vec);
+  add_v3_v3v3(pchan.pose_tail, pchan.pose_head, vec);
 
-  pchan->flag |= POSE_DONE;
+  pchan.flag |= POSE_DONE;
 }
 
 /**
  * Called from within the core #BKE_pose_where_is loop, all animation-systems and constraints
  * were executed & assigned. Now as last we do an IK pass.
  */
-static void execute_posetree(Depsgraph *depsgraph, Scene *scene, Object *ob, PoseTree *tree)
+static void execute_posetree(Depsgraph *depsgraph, Scene *scene, Object &ob, PoseTree &tree)
 {
   float R_parmat[3][3], identity[3][3];
   float iR_parmat[3][3];
@@ -302,18 +302,18 @@ static void execute_posetree(Depsgraph *depsgraph, Scene *scene, Object *ob, Pos
   IK_Segment *seg, *parent, **iktree, *iktarget;
   IK_Solver *solver;
   bKinematicConstraint *data, *poleangledata = nullptr;
-  Bone *bone;
+  const Bone *bone;
 
-  if (tree->totchannel == 0) {
+  if (tree.totchannel == 0) {
     return;
   }
 
-  iktree = MEM_new_array_uninitialized<IK_Segment *>(size_t(tree->totchannel), "ik tree");
+  iktree = MEM_new_array_uninitialized<IK_Segment *>(size_t(tree.totchannel), "ik tree");
 
-  for (a = 0; a < tree->totchannel; a++) {
+  for (a = 0; a < tree.totchannel; a++) {
     float length;
-    pchan = tree->pchan[a];
-    bone = pchan->bone_get(*ob);
+    pchan = tree.pchan[a];
+    bone = pchan->bone_get(ob);
 
     /* set DoF flag */
     flag = 0;
@@ -327,7 +327,7 @@ static void execute_posetree(Depsgraph *depsgraph, Scene *scene, Object *ob, Pos
       flag |= IK_ZDOF;
     }
 
-    if (tree->stretch && (pchan->ikstretch > 0.0f)) {
+    if (tree.stretch && (pchan->ikstretch > 0.0f)) {
       flag |= IK_TRANS_YDOF;
       hasstretch = 1;
     }
@@ -339,7 +339,7 @@ static void execute_posetree(Depsgraph *depsgraph, Scene *scene, Object *ob, Pos
       parent = nullptr;
     }
     else {
-      parent = iktree[tree->parent[a]];
+      parent = iktree[tree.parent[a]];
     }
 
     IK_SetParent(seg, parent);
@@ -400,7 +400,7 @@ static void execute_posetree(Depsgraph *depsgraph, Scene *scene, Object *ob, Pos
     IK_SetStiffness(seg, IK_Y, pchan->stiffness[1]);
     IK_SetStiffness(seg, IK_Z, pchan->stiffness[2]);
 
-    if (tree->stretch && (pchan->ikstretch > 0.0f)) {
+    if (tree.stretch && (pchan->ikstretch > 0.0f)) {
       const float ikstretch_sq = square_f(pchan->ikstretch);
       /* this function does its own clamping */
       IK_SetStiffness(seg, IK_TRANS_Y, 1.0f - ikstretch_sq);
@@ -413,7 +413,7 @@ static void execute_posetree(Depsgraph *depsgraph, Scene *scene, Object *ob, Pos
   /* set solver goals */
 
   /* first set the goal inverse transform, assuming the root of tree was done ok! */
-  pchan = tree->pchan[0];
+  pchan = tree.pchan[0];
   if (pchan->parent) {
     /* transform goal by parent mat, so this rotation is not part of the
      * segment's basis. otherwise rotation limits do not work on the
@@ -428,10 +428,10 @@ static void execute_posetree(Depsgraph *depsgraph, Scene *scene, Object *ob, Pos
   }
   copy_v3_v3(rootmat[3], pchan->pose_head);
 
-  mul_m4_m4m4(imat, ob->object_to_world().ptr(), rootmat);
+  mul_m4_m4m4(imat, ob.object_to_world().ptr(), rootmat);
   invert_m4_m4(goalinv, imat);
 
-  for (PoseTarget &target : tree->targets) {
+  for (PoseTarget &target : tree.targets) {
     float polepos[3];
     int poleconstrain = 0;
 
@@ -441,7 +441,7 @@ static void execute_posetree(Depsgraph *depsgraph, Scene *scene, Object *ob, Pos
      * strictly speaking, it is a posechannel)
      */
     BKE_constraint_target_matrix_get(
-        depsgraph, scene, target.con, 0, CONSTRAINT_OBTYPE_OBJECT, ob, rootmat, 1.0);
+        depsgraph, scene, target.con, 0, CONSTRAINT_OBTYPE_OBJECT, &ob, rootmat, 1.0);
 
     /* and set and transform goal */
     mul_m4_m4m4(goal, goalinv, rootmat);
@@ -453,7 +453,7 @@ static void execute_posetree(Depsgraph *depsgraph, Scene *scene, Object *ob, Pos
     /* same for pole vector target */
     if (data->poletar) {
       BKE_constraint_target_matrix_get(
-          depsgraph, scene, target.con, 1, CONSTRAINT_OBTYPE_OBJECT, ob, rootmat, 1.0);
+          depsgraph, scene, target.con, 1, CONSTRAINT_OBTYPE_OBJECT, &ob, rootmat, 1.0);
 
       if (data->flag & CONSTRAINT_IK_SETANGLE) {
         /* don't solve IK when we are setting the pole angle */
@@ -482,12 +482,12 @@ static void execute_posetree(Depsgraph *depsgraph, Scene *scene, Object *ob, Pos
       float fac = (target.con->flag & CONSTRAINT_OFF) ? 0.0f : target.con->enforce;
       float mfac = 1.0f - fac;
 
-      pchan = tree->pchan[target.tip];
+      pchan = tree.pchan[target.tip];
 
       /* end effector in world space */
       copy_m4_m4(end_pose, pchan->pose_mat);
       copy_v3_v3(end_pose[3], pchan->pose_tail);
-      mul_m4_series(world_pose, goalinv, ob->object_to_world().ptr(), end_pose);
+      mul_m4_series(world_pose, goalinv, ob.object_to_world().ptr(), end_pose);
 
       /* blend position */
       goalpos[0] = fac * goalpos[0] + mfac * world_pose[3][0];
@@ -518,7 +518,7 @@ static void execute_posetree(Depsgraph *depsgraph, Scene *scene, Object *ob, Pos
   }
 
   /* solve */
-  IK_Solve(solver, 0.0f, tree->iterations);
+  IK_Solve(solver, 0.0f, tree.iterations);
 
   if (poleangledata) {
     poleangledata->poleangle = IK_SolverGetPoleAngle(solver);
@@ -527,27 +527,27 @@ static void execute_posetree(Depsgraph *depsgraph, Scene *scene, Object *ob, Pos
   IK_FreeSolver(solver);
 
   /* gather basis changes */
-  tree->basis_change = MEM_new_array_uninitialized<float[3][3]>(size_t(tree->totchannel),
-                                                                "ik basis change");
+  tree.basis_change = MEM_new_array_uninitialized<float[3][3]>(size_t(tree.totchannel),
+                                                               "ik basis change");
   if (hasstretch) {
-    ikstretch = MEM_new_array_uninitialized<float>(size_t(tree->totchannel), "ik stretch");
+    ikstretch = MEM_new_array_uninitialized<float>(size_t(tree.totchannel), "ik stretch");
   }
 
-  for (a = 0; a < tree->totchannel; a++) {
-    IK_GetBasisChange(iktree[a], tree->basis_change[a]);
+  for (a = 0; a < tree.totchannel; a++) {
+    IK_GetBasisChange(iktree[a], tree.basis_change[a]);
 
     if (hasstretch) {
       /* have to compensate for scaling received from parent */
       float parentstretch, stretch;
 
-      pchan = tree->pchan[a];
-      parentstretch = (tree->parent[a] >= 0) ? ikstretch[tree->parent[a]] : 1.0f;
+      pchan = tree.pchan[a];
+      parentstretch = (tree.parent[a] >= 0) ? ikstretch[tree.parent[a]] : 1.0f;
 
-      if (tree->stretch && (pchan->ikstretch > 0.0f)) {
+      if (tree.stretch && (pchan->ikstretch > 0.0f)) {
         float trans[3], length;
 
         IK_GetTranslationChange(iktree[a], trans);
-        length = pchan->bone_get(*ob)->length * len_v3(pchan->pose_mat[1]);
+        length = pchan->bone_get(ob)->length * len_v3(pchan->pose_mat[1]);
 
         ikstretch[a] = (length == 0.0f) ? 1.0f : (trans[1] + length) / length;
       }
@@ -557,14 +557,14 @@ static void execute_posetree(Depsgraph *depsgraph, Scene *scene, Object *ob, Pos
 
       stretch = (parentstretch == 0.0f) ? 1.0f : ikstretch[a] / parentstretch;
 
-      mul_v3_fl(tree->basis_change[a][0], stretch);
-      mul_v3_fl(tree->basis_change[a][1], stretch);
-      mul_v3_fl(tree->basis_change[a][2], stretch);
+      mul_v3_fl(tree.basis_change[a][0], stretch);
+      mul_v3_fl(tree.basis_change[a][1], stretch);
+      mul_v3_fl(tree.basis_change[a][2], stretch);
     }
 
     if (resultblend && resultinf != 1.0f) {
       unit_m3(identity);
-      blend_m3_m3m3(tree->basis_change[a], identity, tree->basis_change[a], resultinf);
+      blend_m3_m3m3(tree.basis_change[a], identity, tree.basis_change[a], resultinf);
     }
 
     IK_FreeSegment(iktree[a]);
@@ -576,19 +576,19 @@ static void execute_posetree(Depsgraph *depsgraph, Scene *scene, Object *ob, Pos
   }
 }
 
-static void free_posetree(PoseTree *tree)
+static void free_posetree(PoseTree &tree)
 {
-  tree->targets.free_no_destruct();
-  if (tree->pchan) {
-    MEM_delete(tree->pchan);
+  tree.targets.free_no_destruct();
+  if (tree.pchan) {
+    MEM_delete(tree.pchan);
   }
-  if (tree->parent) {
-    MEM_delete(tree->parent);
+  if (tree.parent) {
+    MEM_delete(tree.parent);
   }
-  if (tree->basis_change) {
-    MEM_delete(tree->basis_change);
+  if (tree.basis_change) {
+    MEM_delete(tree.basis_change);
   }
-  MEM_delete(tree);
+  MEM_delete(&tree);
 }
 
 /* ------------------------------
@@ -596,50 +596,50 @@ static void free_posetree(PoseTree *tree)
 
 void iksolver_initialize_tree(Depsgraph * /*depsgraph*/,
                               Scene * /*scene*/,
-                              Object *ob,
+                              Object &ob,
                               float /*ctime*/)
 {
-  for (bPoseChannel &pchan : ob->pose->chanbase) {
+  for (bPoseChannel &pchan : ob.pose->chanbase) {
     if (pchan.constflag & PCHAN_HAS_IK) { /* flag is set on editing constraints */
       initialize_posetree(ob, &pchan);    /* will attach it to root! */
     }
   }
-  ob->pose->flag &= ~POSE_WAS_REBUILT;
+  ob.pose->flag &= ~POSE_WAS_REBUILT;
 }
 
 void iksolver_execute_tree(
-    Depsgraph *depsgraph, Scene *scene, Object *ob, bPoseChannel *pchan_root, float ctime)
+    Depsgraph *depsgraph, Scene *scene, Object &ob, bPoseChannel &pchan_root, float ctime)
 {
-  while (pchan_root->iktree.first_) {
-    PoseTree *tree = pchan_root->iktree.first();
+  while (pchan_root.iktree.first_) {
+    PoseTree &tree = *pchan_root.iktree.first();
     int a;
 
     /* stop on the first tree that isn't a standard IK chain */
-    if (tree->type != CONSTRAINT_TYPE_KINEMATIC) {
+    if (tree.type != CONSTRAINT_TYPE_KINEMATIC) {
       return;
     }
 
     /* Test if this IK tree has any influence, so we can skip computations. */
     bool has_influence = false;
-    for (PoseTarget &target : tree->targets) {
-      if (BKE_constraint_has_influence(target.con)) {
+    for (const PoseTarget &target : tree.targets) {
+      if (BKE_constraint_has_influence(*target.con)) {
         has_influence = true;
         break;
       }
     }
 
     /* 4. walk over the tree for regular solving */
-    for (a = 0; a < tree->totchannel; a++) {
-      if (!(tree->pchan[a]->flag & POSE_DONE)) { /* successive trees can set the flag */
-        BKE_pose_where_is_bone(depsgraph, scene, ob, tree->pchan[a], ctime, true);
+    for (a = 0; a < tree.totchannel; a++) {
+      if (!(tree.pchan[a]->flag & POSE_DONE)) { /* successive trees can set the flag */
+        BKE_pose_where_is_bone(depsgraph, scene, ob, *tree.pchan[a], ctime, true);
       }
       /* Tell blender that this channel was controlled by IK,
        * it's cleared on each BKE_pose_where_is(). */
-      tree->pchan[a]->flag |= POSE_CHAIN;
+      tree.pchan[a]->flag |= POSE_CHAIN;
 
       /* Immediately done if IK solving gets skipped. */
       if (!has_influence) {
-        tree->pchan[a]->flag |= POSE_DONE;
+        tree.pchan[a]->flag |= POSE_DONE;
       }
     }
 
@@ -649,45 +649,45 @@ void iksolver_execute_tree(
 
       /* 6. apply the differences to the channels,
        *    we need to calculate the original differences first */
-      for (a = 0; a < tree->totchannel; a++) {
-        make_dmats(tree->pchan[a]);
+      for (a = 0; a < tree.totchannel; a++) {
+        make_dmats(*tree.pchan[a]);
       }
 
-      for (a = 0; a < tree->totchannel; a++) {
+      for (a = 0; a < tree.totchannel; a++) {
         /* sets POSE_DONE */
-        bPoseChannel *pchan = tree->pchan[a];
-        Bone *bone = pchan->bone_get(*ob);
-        where_is_ik_bone({pchan, bone}, tree->basis_change[a]);
+        bPoseChannel &pchan = *tree.pchan[a];
+        Bone *bone = pchan.bone_get(ob);
+        where_is_ik_bone({&pchan, bone}, tree.basis_change[a]);
       }
     }
 
     /* 7. and free */
-    BLI_remlink(&pchan_root->iktree, tree);
+    BLI_remlink(&pchan_root.iktree, &tree);
     free_posetree(tree);
   }
 }
 
-void iksolver_release_tree(Scene * /*scene*/, Object *ob, float /*ctime*/)
+void iksolver_release_tree(const Scene * /*scene*/, Object &ob, float /*ctime*/)
 {
-  iksolver_clear_data(ob->pose);
+  iksolver_clear_data(*ob.pose);
 }
 
-void iksolver_clear_data(bPose *pose)
+void iksolver_clear_data(bPose &pose)
 {
-  for (bPoseChannel &pchan : pose->chanbase) {
+  for (bPoseChannel &pchan : pose.chanbase) {
     if ((pchan.flag & POSE_IKTREE) == 0) {
       continue;
     }
 
     while (pchan.iktree.first_) {
-      PoseTree *tree = pchan.iktree.first();
+      PoseTree &tree = *pchan.iktree.first();
 
       /* stop on the first tree that isn't a standard IK chain */
-      if (tree->type != CONSTRAINT_TYPE_KINEMATIC) {
+      if (tree.type != CONSTRAINT_TYPE_KINEMATIC) {
         break;
       }
 
-      BLI_remlink(&pchan.iktree, tree);
+      BLI_remlink(&pchan.iktree, &tree);
       free_posetree(tree);
     }
   }

@@ -53,12 +53,12 @@ static void init_data(ModifierData *md)
 {
   auto *tmd = reinterpret_cast<GreasePencilTintModifierData *>(md);
   INIT_DEFAULT_STRUCT_AFTER(tmd, modifier);
-  modifier::greasepencil::init_influence_data(&tmd->influence, true);
+  modifier::greasepencil::init_influence_data(tmd->influence, true);
 
   /* Add default color ramp. */
-  tmd->color_ramp = BKE_colorband_add(false);
+  tmd->color_ramp = &BKE_colorband_add(false);
   if (tmd->color_ramp) {
-    BKE_colorband_init(tmd->color_ramp, true);
+    BKE_colorband_init(*tmd->color_ramp, true);
     CBData *data = tmd->color_ramp->data;
     data[0].r = data[0].g = data[0].b = data[0].a = 1.0f;
     data[0].pos = 0.0f;
@@ -70,61 +70,61 @@ static void init_data(ModifierData *md)
   }
 }
 
-static void copy_data(const ModifierData *md, ModifierData *target, const int flag)
+static void copy_data(const ModifierData *md, ModifierData &target, const int flag)
 {
-  const auto *tmd = reinterpret_cast<const GreasePencilTintModifierData *>(md);
-  auto *ttmd = reinterpret_cast<GreasePencilTintModifierData *>(target);
+  const auto &tmd = *reinterpret_cast<const GreasePencilTintModifierData *>(md);
+  auto &ttmd = reinterpret_cast<GreasePencilTintModifierData &>(target);
 
-  modifier::greasepencil::free_influence_data(&ttmd->influence);
-  MEM_SAFE_DELETE(ttmd->color_ramp);
+  modifier::greasepencil::free_influence_data(ttmd.influence);
+  MEM_SAFE_DELETE(ttmd.color_ramp);
 
   BKE_modifier_copydata_generic(md, target, flag);
-  modifier::greasepencil::copy_influence_data(&tmd->influence, &ttmd->influence, flag);
+  modifier::greasepencil::copy_influence_data(tmd.influence, ttmd.influence, flag);
 
-  ttmd->color_ramp = BKE_colorband_copy_or_null(tmd->color_ramp);
+  ttmd.color_ramp = BKE_colorband_copy_or_null(tmd.color_ramp);
 }
 
 static void free_data(ModifierData *md)
 {
-  auto *tmd = reinterpret_cast<GreasePencilTintModifierData *>(md);
-  modifier::greasepencil::free_influence_data(&tmd->influence);
+  auto &tmd = *reinterpret_cast<GreasePencilTintModifierData *>(md);
+  modifier::greasepencil::free_influence_data(tmd.influence);
 
-  MEM_SAFE_DELETE(tmd->color_ramp);
+  MEM_SAFE_DELETE(tmd.color_ramp);
 }
 
-static void foreach_ID_link(ModifierData *md, Object *ob, IDWalkFunc walk, void *user_data)
+static void foreach_ID_link(ModifierData &md, Object *ob, IDWalkFunc walk, void *user_data)
 {
-  auto *tmd = reinterpret_cast<GreasePencilTintModifierData *>(md);
-  modifier::greasepencil::foreach_influence_ID_link(&tmd->influence, ob, walk, user_data);
-  walk(user_data, ob, reinterpret_cast<ID **>(&tmd->object), IDWALK_CB_NOP);
+  auto &tmd = reinterpret_cast<GreasePencilTintModifierData &>(md);
+  modifier::greasepencil::foreach_influence_ID_link(tmd.influence, ob, walk, user_data);
+  walk(user_data, ob, reinterpret_cast<ID **>(&tmd.object), IDWALK_CB_NOP);
 }
 
-static void foreach_working_space_color(ModifierData *md,
+static void foreach_working_space_color(ModifierData &md,
                                         const IDTypeForeachColorFunctionCallback &fn)
 {
-  auto *tmd = reinterpret_cast<GreasePencilTintModifierData *>(md);
-  fn.single(tmd->color);
-  BKE_colorband_foreach_working_space_color(tmd->color_ramp, fn);
+  auto &tmd = reinterpret_cast<GreasePencilTintModifierData &>(md);
+  fn.single(tmd.color);
+  BKE_colorband_foreach_working_space_color(*tmd.color_ramp, fn);
 }
 
 static bool is_disabled(const Scene * /*scene*/, ModifierData *md, bool /*use_render_params*/)
 {
-  auto *tmd = reinterpret_cast<GreasePencilTintModifierData *>(md);
-  if (tmd->tint_mode == MOD_GREASE_PENCIL_TINT_GRADIENT) {
-    return tmd->object == nullptr;
+  const auto &tmd = *reinterpret_cast<GreasePencilTintModifierData *>(md);
+  if (tmd.tint_mode == MOD_GREASE_PENCIL_TINT_GRADIENT) {
+    return tmd.object == nullptr;
   }
   return false;
 }
 
-static void update_depsgraph(ModifierData *md, const ModifierUpdateDepsgraphContext *ctx)
+static void update_depsgraph(ModifierData &md, const ModifierUpdateDepsgraphContext &ctx)
 {
-  auto *tmd = reinterpret_cast<GreasePencilTintModifierData *>(md);
-  if (tmd->object != nullptr) {
+  const auto &tmd = reinterpret_cast<GreasePencilTintModifierData &>(md);
+  if (tmd.object != nullptr) {
     DEG_add_object_relation(
-        ctx->node, tmd->object, DEG_OB_COMP_TRANSFORM, "Grease Pencil Tint Modifier");
+        ctx.node, *tmd.object, DEG_OB_COMP_TRANSFORM, "Grease Pencil Tint Modifier");
   }
   DEG_add_object_relation(
-      ctx->node, ctx->object, DEG_OB_COMP_TRANSFORM, "Grease Pencil Tint Modifier");
+      ctx.node, *ctx.object, DEG_OB_COMP_TRANSFORM, "Grease Pencil Tint Modifier");
 }
 
 static ColorGeometry4f get_base_color(const ColorGeometry4f &input_color,
@@ -168,7 +168,7 @@ static ColorGeometry4f apply_gradient_tint(const GreasePencilTintModifierData &t
 
 static void modify_stroke_color(Object &ob,
                                 const GreasePencilTintModifierData &tmd,
-                                bke::CurvesGeometry &curves,
+                                const bke::CurvesGeometry &curves,
                                 const IndexMask &curves_mask,
                                 const MutableSpan<ColorGeometry4f> vertex_colors)
 {
@@ -215,7 +215,7 @@ static void modify_stroke_color(Object &ob,
                                             0.0f;
               const float curve_factor = use_curve ?
                                              BKE_curvemapping_evaluateF(
-                                                 tmd.influence.custom_curve, 0, curve_input) :
+                                                 *tmd.influence.custom_curve, 0, curve_input) :
                                              1.0f;
               vertex_colors[point_i] = apply_uniform_tint(
                   tmd,
@@ -344,7 +344,7 @@ static void modify_fill_color(Object &ob,
 }
 
 static void modify_opacity(const GreasePencilTintModifierData &tmd,
-                           bke::CurvesGeometry &curves,
+                           const bke::CurvesGeometry &curves,
                            const IndexMask &curves_mask)
 {
   /* Only when factor is greater than 1. */
@@ -372,8 +372,8 @@ static void modify_opacity(const GreasePencilTintModifierData &tmd,
 
 static void modify_curves(ModifierData &md, const ModifierEvalContext &ctx, Drawing &drawing)
 {
-  auto &tmd = reinterpret_cast<GreasePencilTintModifierData &>(md);
-  bke::CurvesGeometry &curves = drawing.strokes_for_write();
+  const auto &tmd = reinterpret_cast<GreasePencilTintModifierData &>(md);
+  const bke::CurvesGeometry &curves = drawing.strokes_for_write();
 
   IndexMaskMemory mask_memory;
   const IndexMask curves_mask = modifier::greasepencil::get_filtered_stroke_mask(
@@ -403,14 +403,14 @@ static void modify_curves(ModifierData &md, const ModifierEvalContext &ctx, Draw
 
 static void modify_geometry_set(ModifierData *md,
                                 const ModifierEvalContext *ctx,
-                                bke::GeometrySet *geometry_set)
+                                bke::GeometrySet &geometry_set)
 {
-  auto *tmd = reinterpret_cast<GreasePencilTintModifierData *>(md);
+  const auto *tmd = reinterpret_cast<GreasePencilTintModifierData *>(md);
 
-  if (!geometry_set->has_grease_pencil()) {
+  if (!geometry_set.has_grease_pencil()) {
     return;
   }
-  GreasePencil &grease_pencil = *geometry_set->get_grease_pencil_for_write();
+  GreasePencil &grease_pencil = *geometry_set.get_grease_pencil_for_write();
   const int frame = grease_pencil.runtime->eval_frame;
 
   IndexMaskMemory mask_memory;
@@ -427,70 +427,70 @@ static void panel_draw(const bContext *C, Panel *panel)
   ui::Layout &layout = *panel->layout;
 
   PointerRNA ob_ptr;
-  PointerRNA *ptr = modifier_panel_get_property_pointers(panel, &ob_ptr);
+  PointerRNA &ptr = modifier_panel_get_property_pointers(*panel, &ob_ptr);
 
   layout.use_property_split_set(true);
 
   const GreasePencilTintModifierMode tint_mode = RNA_enum_get<GreasePencilTintModifierMode>(
-      ptr, "tint_mode");
-  const bool use_weight_as_factor = RNA_boolean_get(ptr, "use_weight_as_factor");
+      &ptr, "tint_mode");
+  const bool use_weight_as_factor = RNA_boolean_get(&ptr, "use_weight_as_factor");
 
-  layout.prop(ptr, "color_mode", UI_ITEM_NONE, std::nullopt, ICON_NONE);
+  layout.prop(&ptr, "color_mode", UI_ITEM_NONE, std::nullopt, ICON_NONE);
 
   ui::Layout &row = layout.row(true);
   row.active_set(!use_weight_as_factor);
-  row.prop(ptr, "factor", UI_ITEM_NONE, std::nullopt, ICON_NONE);
-  row.prop(ptr, "use_weight_as_factor", UI_ITEM_NONE, "", ICON_MOD_VERTEX_WEIGHT);
+  row.prop(&ptr, "factor", UI_ITEM_NONE, std::nullopt, ICON_NONE);
+  row.prop(&ptr, "use_weight_as_factor", UI_ITEM_NONE, "", ICON_MOD_VERTEX_WEIGHT);
 
-  layout.prop(ptr, "tint_mode", ui::ITEM_R_EXPAND, std::nullopt, ICON_NONE);
+  layout.prop(&ptr, "tint_mode", ui::ITEM_R_EXPAND, std::nullopt, ICON_NONE);
   switch (tint_mode) {
     case MOD_GREASE_PENCIL_TINT_UNIFORM:
-      layout.prop(ptr, "color", UI_ITEM_NONE, std::nullopt, ICON_NONE);
+      layout.prop(&ptr, "color", UI_ITEM_NONE, std::nullopt, ICON_NONE);
       break;
     case MOD_GREASE_PENCIL_TINT_GRADIENT:
       ui::Layout &col = layout.column(false);
       col.use_property_split_set(false);
-      template_color_ramp(&col, ptr, "color_ramp", true);
+      template_color_ramp(&col, &ptr, "color_ramp", true);
       layout.separator();
-      layout.prop(ptr, "object", UI_ITEM_NONE, std::nullopt, ICON_NONE);
-      layout.prop(ptr, "radius", UI_ITEM_NONE, std::nullopt, ICON_NONE);
+      layout.prop(&ptr, "object", UI_ITEM_NONE, std::nullopt, ICON_NONE);
+      layout.prop(&ptr, "radius", UI_ITEM_NONE, std::nullopt, ICON_NONE);
       break;
   }
 
   if (ui::Layout *influence_panel = layout.panel_prop(
-          C, ptr, "open_influence_panel", IFACE_("Influence")))
+          C, &ptr, "open_influence_panel", IFACE_("Influence")))
   {
     modifier::greasepencil::draw_layer_filter_settings(C, *influence_panel, ptr);
     modifier::greasepencil::draw_material_filter_settings(C, *influence_panel, ptr);
     modifier::greasepencil::draw_vertex_group_settings(C, *influence_panel, ptr);
-    modifier::greasepencil::draw_custom_curve_settings(C, *influence_panel, ptr);
+    modifier::greasepencil::draw_custom_curve_settings(C, *influence_panel, &ptr);
   }
 
   modifier_error_message_draw(layout, ptr);
 }
 
-static void panel_register(ARegionType *region_type)
+static void panel_register(ARegionType &region_type)
 {
   modifier_panel_register(region_type, eModifierType_GreasePencilTint, panel_draw);
 }
 
-static void blend_write(BlendWriter *writer, const ID * /*id_owner*/, const ModifierData *md)
+static void blend_write(BlendWriter &writer, const ID * /*id_owner*/, const ModifierData &md)
 {
-  const auto *tmd = reinterpret_cast<const GreasePencilTintModifierData *>(md);
+  const auto &tmd = reinterpret_cast<const GreasePencilTintModifierData &>(md);
 
-  writer->write_struct(tmd);
-  modifier::greasepencil::write_influence_data(writer, &tmd->influence);
-  if (tmd->color_ramp) {
-    writer->write_struct(tmd->color_ramp);
+  writer.write_struct(&tmd);
+  modifier::greasepencil::write_influence_data(writer, tmd.influence);
+  if (tmd.color_ramp) {
+    writer.write_struct(tmd.color_ramp);
   }
 }
 
-static void blend_read(BlendDataReader *reader, ModifierData *md)
+static void blend_read(BlendDataReader &reader, ModifierData &md)
 {
-  auto *tmd = reinterpret_cast<GreasePencilTintModifierData *>(md);
+  auto &tmd = reinterpret_cast<GreasePencilTintModifierData &>(md);
 
-  modifier::greasepencil::read_influence_data(reader, &tmd->influence);
-  BLO_read_struct(reader, ColorBand, &tmd->color_ramp);
+  modifier::greasepencil::read_influence_data(reader, tmd.influence);
+  BLO_read_struct(reader, ColorBand, &tmd.color_ramp);
 }
 
 ModifierTypeInfo modifierType_GreasePencilTint = {

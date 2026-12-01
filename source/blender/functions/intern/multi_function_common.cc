@@ -46,7 +46,7 @@ class PowFunction : public MultiFunction {
       builder.single_output<float>("Result");
       return signature;
     }();
-    this->set_signature(&signature);
+    this->set_signature(signature);
   }
 
   void call(const IndexMask &mask, Params params, Context context) const override
@@ -118,7 +118,7 @@ class DivideFunction : public MultiFunction {
       builder.single_output<float>("Result");
       return signature;
     }();
-    this->set_signature(&signature);
+    this->set_signature(signature);
   }
 
   void call(const IndexMask &mask, mf::Params params, mf::Context context) const override

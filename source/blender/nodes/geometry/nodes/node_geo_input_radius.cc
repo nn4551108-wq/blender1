@@ -24,7 +24,7 @@ static void node_register()
 {
   static bke::bNodeType ntype;
 
-  geo_node_type_base(&ntype, "GeometryNodeInputRadius"_ustr, GEO_NODE_INPUT_RADIUS);
+  geo_node_type_base(ntype, "GeometryNodeInputRadius"_ustr, GEO_NODE_INPUT_RADIUS);
   ntype.ui_name = "Radius";
   ntype.ui_description = "Retrieve the radius at each point on curve or point cloud geometry";
   ntype.enum_name_legacy = "INPUT_RADIUS";

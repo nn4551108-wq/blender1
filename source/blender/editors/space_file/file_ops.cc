@@ -64,33 +64,33 @@ namespace blender {
 /** \name File Selection Utilities
  * \{ */
 
-static FileSelection find_file_mouse_rect(SpaceFile *sfile,
-                                          ARegion *region,
-                                          const rcti *rect_region)
+static FileSelection find_file_mouse_rect(const SpaceFile &sfile,
+                                          ARegion &region,
+                                          const rcti &rect_region)
 {
   FileSelection sel;
 
-  View2D *v2d = &region->v2d;
+  View2D &v2d = region.v2d;
   rcti rect_view;
   rctf rect_view_fl;
   rctf rect_region_fl;
 
-  BLI_rctf_rcti_copy(&rect_region_fl, rect_region);
+  BLI_rctf_rcti_copy(rect_region_fl, rect_region);
 
   /* Okay, manipulating v2d rects here is hacky... */
-  v2d->mask.ymax -= sfile->layout->offset_top;
-  v2d->cur.ymax -= sfile->layout->offset_top;
-  ui::view2d_region_to_view_rctf(v2d, &rect_region_fl, &rect_view_fl);
-  v2d->mask.ymax += sfile->layout->offset_top;
-  v2d->cur.ymax += sfile->layout->offset_top;
+  v2d.mask.ymax -= sfile.layout->offset_top;
+  v2d.cur.ymax -= sfile.layout->offset_top;
+  ui::view2d_region_to_view_rctf(&v2d, &rect_region_fl, &rect_view_fl);
+  v2d.mask.ymax += sfile.layout->offset_top;
+  v2d.cur.ymax += sfile.layout->offset_top;
 
-  BLI_rcti_init(&rect_view,
-                int(v2d->tot.xmin + rect_view_fl.xmin),
-                int(v2d->tot.xmin + rect_view_fl.xmax),
-                int(v2d->tot.ymax - rect_view_fl.ymin),
-                int(v2d->tot.ymax - rect_view_fl.ymax));
+  BLI_rcti_init(rect_view,
+                int(v2d.tot.xmin + rect_view_fl.xmin),
+                int(v2d.tot.xmin + rect_view_fl.xmax),
+                int(v2d.tot.ymax - rect_view_fl.ymin),
+                int(v2d.tot.ymax - rect_view_fl.ymax));
 
-  sel = ED_fileselect_layout_offset_rect(sfile->layout, &rect_view);
+  sel = ED_fileselect_layout_offset_rect(sfile.layout, rect_view);
 
   return sel;
 }
@@ -101,42 +101,42 @@ enum FileSelect {
   FILE_SELECT_FILE = 2,
 };
 
-static void clamp_to_filelist(int numfiles, FileSelection *sel)
+static void clamp_to_filelist(int numfiles, FileSelection &sel)
 {
   /* box select before the first file */
-  if ((sel->first < 0) && (sel->last >= 0)) {
-    sel->first = 0;
+  if ((sel.first < 0) && (sel.last >= 0)) {
+    sel.first = 0;
   }
   /* don't select if everything is outside filelist */
-  if ((sel->first >= numfiles) && ((sel->last < 0) || (sel->last >= numfiles))) {
-    sel->first = -1;
-    sel->last = -1;
+  if ((sel.first >= numfiles) && ((sel.last < 0) || (sel.last >= numfiles))) {
+    sel.first = -1;
+    sel.last = -1;
   }
 
   /* fix if last file invalid */
-  if ((sel->first > 0) && (sel->last < 0)) {
-    sel->last = numfiles - 1;
+  if ((sel.first > 0) && (sel.last < 0)) {
+    sel.last = numfiles - 1;
   }
 
   /* clamp */
-  if (sel->first >= numfiles) {
-    sel->first = numfiles - 1;
+  if (sel.first >= numfiles) {
+    sel.first = numfiles - 1;
   }
-  if (sel->last >= numfiles) {
-    sel->last = numfiles - 1;
+  if (sel.last >= numfiles) {
+    sel.last = numfiles - 1;
   }
 }
 
-static FileSelection file_selection_get(bContext *C, const rcti *rect, bool fill)
+static FileSelection file_selection_get(const bContext &C, const rcti &rect, bool fill)
 {
-  ARegion *region = CTX_wm_region(C);
-  SpaceFile *sfile = CTX_wm_space_file(C);
-  int numfiles = filelist_files_ensure(sfile->files);
+  ARegion &region = *CTX_wm_region(C);
+  SpaceFile &sfile = *CTX_wm_space_file(C);
+  int numfiles = filelist_files_ensure(*sfile.files);
   FileSelection sel;
 
   sel = find_file_mouse_rect(sfile, region, rect);
   if (!((sel.first == -1) && (sel.last == -1))) {
-    clamp_to_filelist(numfiles, &sel);
+    clamp_to_filelist(numfiles, sel);
   }
 
   /* if desired, fill the selection up from the last selected file to the current one */
@@ -144,7 +144,7 @@ static FileSelection file_selection_get(bContext *C, const rcti *rect, bool fill
     int f;
     /* Try to find a smaller-index selected item. */
     for (f = sel.last; f >= 0; f--) {
-      if (filelist_entry_select_index_get(sfile->files, f, CHECK_ALL)) {
+      if (filelist_entry_select_index_get(*sfile.files, f, CHECK_ALL)) {
         break;
       }
     }
@@ -154,7 +154,7 @@ static FileSelection file_selection_get(bContext *C, const rcti *rect, bool fill
     /* If none found, try to find a higher-index selected item. */
     else {
       for (f = sel.first; f < numfiles; f++) {
-        if (filelist_entry_select_index_get(sfile->files, f, CHECK_ALL)) {
+        if (filelist_entry_select_index_get(*sfile.files, f, CHECK_ALL)) {
           break;
         }
       }
@@ -166,18 +166,18 @@ static FileSelection file_selection_get(bContext *C, const rcti *rect, bool fill
   return sel;
 }
 
-static FileSelect file_select_do(bContext *C, int selected_idx, bool do_diropen)
+static FileSelect file_select_do(bContext &C, int selected_idx, bool do_diropen)
 {
-  Main *bmain = CTX_data_main(C);
+  const Main *bmain = CTX_data_main(&C);
   FileSelect retval = FILE_SELECT_NOTHING;
-  SpaceFile *sfile = CTX_wm_space_file(C);
-  FileSelectParams *params = ED_fileselect_get_active_params(sfile);
-  int numfiles = filelist_files_ensure(sfile->files);
+  SpaceFile &sfile = *CTX_wm_space_file(C);
+  FileSelectParams *params = ED_fileselect_get_active_params(&sfile);
+  int numfiles = filelist_files_ensure(*sfile.files);
   const FileDirEntry *file;
 
   /* make the selected file active */
   if ((selected_idx >= 0) && (selected_idx < numfiles) &&
-      (file = filelist_file(sfile->files, selected_idx)))
+      (file = filelist_file(*sfile.files, selected_idx)))
   {
     params->highlight_file = selected_idx;
     params->active_file = selected_idx;
@@ -200,7 +200,7 @@ static FileSelect file_select_do(bContext *C, int selected_idx, bool do_diropen)
           if (params->recursion_level > 1) {
             /* Disable `dirtree` recursion when going up in tree. */
             params->recursion_level = 0;
-            filelist_setrecursion(sfile->files, params->recursion_level);
+            filelist_setrecursion(*sfile.files, params->recursion_level);
           }
         }
         else if (file->redirection_path) {
@@ -221,7 +221,7 @@ static FileSelect file_select_do(bContext *C, int selected_idx, bool do_diropen)
     else {
       retval = FILE_SELECT_FILE;
     }
-    fileselect_file_set(C, sfile, selected_idx);
+    fileselect_file_set(&C, sfile, selected_idx);
   }
   return retval;
 }
@@ -229,7 +229,7 @@ static FileSelect file_select_do(bContext *C, int selected_idx, bool do_diropen)
 /**
  * \warning Loops over all files so better use cautiously.
  */
-static bool file_is_any_selected(FileList *files)
+static bool file_is_any_selected(FileList &files)
 {
   const int numfiles = filelist_files_ensure(files);
   int i;
@@ -244,7 +244,7 @@ static bool file_is_any_selected(FileList *files)
   return false;
 }
 
-static FileSelection file_current_selection_range_get(FileList *files)
+static FileSelection file_current_selection_range_get(FileList &files)
 {
   const int numfiles = filelist_files_ensure(files);
   FileSelection selection = {-1, -1};
@@ -274,54 +274,54 @@ static FileSelection file_current_selection_range_get(FileList *files)
 /**
  * If \a file is outside viewbounds, this adjusts view to make sure it's inside
  */
-static void file_ensure_inside_viewbounds(ARegion *region, SpaceFile *sfile, const int file)
+static void file_ensure_inside_viewbounds(ARegion &region, SpaceFile &sfile, const int file)
 {
-  FileLayout *layout = ED_fileselect_get_layout(sfile, region);
-  rctf *cur = &region->v2d.cur;
+  FileLayout &layout = *ED_fileselect_get_layout(sfile, &region);
+  rctf &cur = region.v2d.cur;
   rcti rect;
   bool changed = true;
 
-  file_tile_boundbox(region, layout, file, &rect);
+  file_tile_boundbox(region, layout, file, rect);
 
   /* down - also use if tile is higher than viewbounds so view is aligned to file name */
-  if (cur->ymin > rect.ymin || layout->tile_h > region->winy) {
-    cur->ymin = rect.ymin - (2 * layout->tile_border_y);
-    cur->ymax = cur->ymin + region->winy;
+  if (cur.ymin > rect.ymin || layout.tile_h > region.winy) {
+    cur.ymin = rect.ymin - (2 * layout.tile_border_y);
+    cur.ymax = cur.ymin + region.winy;
   }
   /* up */
-  else if ((cur->ymax - layout->offset_top) < rect.ymax) {
-    cur->ymax = rect.ymax + layout->tile_border_y + layout->offset_top;
-    cur->ymin = cur->ymax - region->winy;
+  else if ((cur.ymax - layout.offset_top) < rect.ymax) {
+    cur.ymax = rect.ymax + layout.tile_border_y + layout.offset_top;
+    cur.ymin = cur.ymax - region.winy;
   }
   /* left - also use if tile is wider than viewbounds so view is aligned to file name */
-  else if (cur->xmin > rect.xmin || layout->tile_w > region->winx) {
-    cur->xmin = rect.xmin - layout->tile_border_x;
-    cur->xmax = cur->xmin + region->winx;
+  else if (cur.xmin > rect.xmin || layout.tile_w > region.winx) {
+    cur.xmin = rect.xmin - layout.tile_border_x;
+    cur.xmax = cur.xmin + region.winx;
   }
   /* right */
-  else if (cur->xmax < rect.xmax) {
-    cur->xmax = rect.xmax + (2 * layout->tile_border_x);
-    cur->xmin = cur->xmax - region->winx;
+  else if (cur.xmax < rect.xmax) {
+    cur.xmax = rect.xmax + (2 * layout.tile_border_x);
+    cur.xmin = cur.xmax - region.winx;
   }
   else {
-    BLI_assert(cur->xmin <= rect.xmin && cur->xmax >= rect.xmax && cur->ymin <= rect.ymin &&
-               (cur->ymax - layout->offset_top) >= rect.ymax);
+    BLI_assert(cur.xmin <= rect.xmin && cur.xmax >= rect.xmax && cur.ymin <= rect.ymin &&
+               (cur.ymax - layout.offset_top) >= rect.ymax);
     changed = false;
   }
 
   if (changed) {
-    ui::view2d_curRect_validate(&region->v2d);
+    ui::view2d_curRect_validate(region.v2d);
   }
 }
 
 static void file_ensure_selection_inside_viewbounds(ARegion *region,
-                                                    SpaceFile *sfile,
-                                                    FileSelection *sel)
+                                                    SpaceFile &sfile,
+                                                    const FileSelection &sel)
 {
-  const FileLayout *layout = ED_fileselect_get_layout(sfile, region);
+  const FileLayout &layout = *ED_fileselect_get_layout(sfile, region);
 
-  if (((layout->flag & FILE_LAYOUT_HOR) && region->winx <= (1.2f * layout->tile_w)) &&
-      ((layout->flag & FILE_LAYOUT_VER) && region->winy <= (2.0f * layout->tile_h)))
+  if (((layout.flag & FILE_LAYOUT_HOR) && region->winx <= (1.2f * layout.tile_w)) &&
+      ((layout.flag & FILE_LAYOUT_VER) && region->winy <= (2.0f * layout.tile_h)))
   {
     return;
   }
@@ -329,22 +329,21 @@ static void file_ensure_selection_inside_viewbounds(ARegion *region,
   /* Adjust view to display selection. Doing iterations for first and last
    * selected item makes view showing as much of the selection possible.
    * Not really useful if tiles are (almost) bigger than viewbounds though. */
-  file_ensure_inside_viewbounds(region, sfile, sel->last);
-  file_ensure_inside_viewbounds(region, sfile, sel->first);
+  file_ensure_inside_viewbounds(*region, sfile, sel.last);
+  file_ensure_inside_viewbounds(*region, sfile, sel.first);
 }
 
 static FileSelect file_select(
-    bContext *C, const rcti *rect, FileSelType select, bool fill, bool do_diropen)
+    bContext &C, const rcti &rect, FileSelType select, bool fill, bool do_diropen)
 {
-  SpaceFile *sfile = CTX_wm_space_file(C);
-  FileSelectParams *params = ED_fileselect_get_active_params(sfile);
+  SpaceFile &sfile = *CTX_wm_space_file(C);
+  FileSelectParams &params = *ED_fileselect_get_active_params(&sfile);
   FileSelect retval = FILE_SELECT_NOTHING;
   FileSelection sel = file_selection_get(C, rect, fill); /* get the selection */
-  const FileCheckType check_type = (params->flag & FILE_DIRSEL_ONLY) ? CHECK_DIRS : CHECK_ALL;
+  const FileCheckType check_type = (params.flag & FILE_DIRSEL_ONLY) ? CHECK_DIRS : CHECK_ALL;
 
   /* flag the files as selected in the filelist */
-  filelist_entries_select_index_range_set(
-      sfile->files, &sel, select, FILE_SEL_SELECTED, check_type);
+  filelist_entries_select_index_range_set(sfile.files, sel, select, FILE_SEL_SELECTED, check_type);
 
   /* Don't act on multiple selected files */
   if (sel.first != sel.last) {
@@ -354,17 +353,17 @@ static FileSelect file_select(
   /* Do we have a valid selection and are we actually selecting */
   if ((sel.last >= 0) && (select != FILE_SEL_REMOVE)) {
     /* Check last selection, if selected, act on the file or dir */
-    if (filelist_entry_select_index_get(sfile->files, sel.last, check_type)) {
+    if (filelist_entry_select_index_get(*sfile.files, sel.last, check_type)) {
       retval = file_select_do(C, sel.last, do_diropen);
     }
   }
 
-  if (select != FILE_SEL_ADD && !file_is_any_selected(sfile->files)) {
-    params->active_file = -1;
+  if (select != FILE_SEL_ADD && !file_is_any_selected(*sfile.files)) {
+    params.active_file = -1;
   }
   else if (sel.last >= 0) {
     ARegion *region = CTX_wm_region(C);
-    file_ensure_selection_inside_viewbounds(region, sfile, &sel);
+    file_ensure_selection_inside_viewbounds(region, sfile, sel);
   }
 
   /* update operator for name change event */
@@ -413,44 +412,44 @@ static bool fsmenu_write_file_and_refresh_or_report_error(FSMenu *fsmenu,
 /** \name Box Select Operator
  * \{ */
 
-static int file_box_select_find_last_selected(SpaceFile *sfile,
-                                              ARegion *region,
-                                              const FileSelection *sel,
+static int file_box_select_find_last_selected(SpaceFile &sfile,
+                                              const ARegion &region,
+                                              const FileSelection &sel,
                                               const int mouse_xy[2])
 {
-  FileLayout *layout = ED_fileselect_get_layout(sfile, region);
+  const FileLayout &layout = *ED_fileselect_get_layout(sfile, &region);
   rcti bounds_first, bounds_last;
   int dist_first, dist_last;
   float mouseco_view[2];
 
-  ui::view2d_region_to_view(&region->v2d, UNPACK2(mouse_xy), &mouseco_view[0], &mouseco_view[1]);
+  ui::view2d_region_to_view(&region.v2d, UNPACK2(mouse_xy), &mouseco_view[0], &mouseco_view[1]);
 
-  file_tile_boundbox(region, layout, sel->first, &bounds_first);
-  file_tile_boundbox(region, layout, sel->last, &bounds_last);
+  file_tile_boundbox(region, layout, sel.first, bounds_first);
+  file_tile_boundbox(region, layout, sel.last, bounds_last);
 
   /* are first and last in the same column (horizontal layout)/row (vertical layout)? */
-  if ((layout->flag & FILE_LAYOUT_HOR && bounds_first.xmin == bounds_last.xmin) ||
-      (layout->flag & FILE_LAYOUT_VER && bounds_first.ymin != bounds_last.ymin))
+  if ((layout.flag & FILE_LAYOUT_HOR && bounds_first.xmin == bounds_last.xmin) ||
+      (layout.flag & FILE_LAYOUT_VER && bounds_first.ymin != bounds_last.ymin))
   {
     /* use vertical distance */
     const int my_loc = int(mouseco_view[1]);
-    dist_first = BLI_rcti_length_y(&bounds_first, my_loc);
-    dist_last = BLI_rcti_length_y(&bounds_last, my_loc);
+    dist_first = BLI_rcti_length_y(bounds_first, my_loc);
+    dist_last = BLI_rcti_length_y(bounds_last, my_loc);
   }
   else {
     /* use horizontal distance */
     const int mx_loc = int(mouseco_view[0]);
-    dist_first = BLI_rcti_length_x(&bounds_first, mx_loc);
-    dist_last = BLI_rcti_length_x(&bounds_last, mx_loc);
+    dist_first = BLI_rcti_length_x(bounds_first, mx_loc);
+    dist_last = BLI_rcti_length_x(bounds_last, mx_loc);
   }
 
-  return (dist_first < dist_last) ? sel->first : sel->last;
+  return (dist_first < dist_last) ? sel.first : sel.last;
 }
 
 static wmOperatorStatus file_box_select_modal(bContext *C, wmOperator *op, const wmEvent *event)
 {
-  ARegion *region = CTX_wm_region(C);
-  SpaceFile *sfile = CTX_wm_space_file(C);
+  const ARegion *region = CTX_wm_region(*C);
+  SpaceFile *sfile = CTX_wm_space_file(*C);
   FileSelectParams *params = ED_fileselect_get_active_params(sfile);
   FileSelection sel;
   rcti rect;
@@ -460,26 +459,26 @@ static wmOperatorStatus file_box_select_modal(bContext *C, wmOperator *op, const
   result = WM_gesture_box_modal(C, op, event);
 
   if (result == OPERATOR_RUNNING_MODAL) {
-    WM_operator_properties_border_to_rcti(op, &rect);
+    WM_operator_properties_border_to_rcti(*op, rect);
 
-    ED_fileselect_layout_isect_rect(sfile->layout, &region->v2d, &rect, &rect);
+    ED_fileselect_layout_isect_rect(*sfile->layout, region->v2d, rect, &rect);
 
-    sel = file_selection_get(C, &rect, false);
+    sel = file_selection_get(*C, rect, false);
     if ((sel.first != params->sel_first) || (sel.last != params->sel_last)) {
       int idx;
 
-      file_select_deselect_all(sfile, FILE_SEL_HIGHLIGHTED);
+      file_select_deselect_all(*sfile, FILE_SEL_HIGHLIGHTED);
       filelist_entries_select_index_range_set(
-          sfile->files, &sel, FILE_SEL_ADD, FILE_SEL_HIGHLIGHTED, CHECK_ALL);
-      WM_event_add_notifier(C, NC_SPACE | ND_SPACE_FILE_PARAMS, nullptr);
+          sfile->files, sel, FILE_SEL_ADD, FILE_SEL_HIGHLIGHTED, CHECK_ALL);
+      WM_event_add_notifier(*C, NC_SPACE | ND_SPACE_FILE_PARAMS, nullptr);
 
       for (idx = sel.last; idx >= 0; idx--) {
-        const FileDirEntry *file = filelist_file(sfile->files, idx);
+        const FileDirEntry &file = *filelist_file(*sfile->files, idx);
 
         /* Don't highlight read-only file (".." or ".") on box select. */
-        if (FILENAME_IS_CURRPAR(file->relpath)) {
+        if (FILENAME_IS_CURRPAR(file.relpath)) {
           filelist_entry_select_set(
-              sfile->files, file, FILE_SEL_REMOVE, FILE_SEL_HIGHLIGHTED, CHECK_ALL);
+              *sfile->files, &file, FILE_SEL_REMOVE, FILE_SEL_HIGHLIGHTED, CHECK_ALL);
         }
 
         /* make sure highlight_file is no readonly file */
@@ -490,14 +489,14 @@ static wmOperatorStatus file_box_select_modal(bContext *C, wmOperator *op, const
     }
     params->sel_first = sel.first;
     params->sel_last = sel.last;
-    params->active_file = file_box_select_find_last_selected(sfile, region, &sel, event->mval);
+    params->active_file = file_box_select_find_last_selected(*sfile, *region, sel, event->mval);
   }
   else {
     params->highlight_file = -1;
     params->sel_first = params->sel_last = -1;
-    fileselect_file_set(C, sfile, params->active_file);
-    file_select_deselect_all(sfile, FILE_SEL_HIGHLIGHTED);
-    WM_event_add_notifier(C, NC_SPACE | ND_SPACE_FILE_PARAMS, nullptr);
+    fileselect_file_set(C, *sfile, params->active_file);
+    file_select_deselect_all(*sfile, FILE_SEL_HIGHLIGHTED);
+    WM_event_add_notifier(*C, NC_SPACE | ND_SPACE_FILE_PARAMS, nullptr);
   }
 
   return result;
@@ -505,16 +504,16 @@ static wmOperatorStatus file_box_select_modal(bContext *C, wmOperator *op, const
 
 static wmOperatorStatus file_box_select_exec(bContext *C, wmOperator *op)
 {
-  ARegion *region = CTX_wm_region(C);
-  SpaceFile *sfile = CTX_wm_space_file(C);
+  const ARegion *region = CTX_wm_region(*C);
+  SpaceFile &sfile = *CTX_wm_space_file(*C);
   rcti rect;
   FileSelect ret;
 
-  if (sfile->files == nullptr || sfile->layout == nullptr) {
+  if (sfile.files == nullptr || sfile.layout == nullptr) {
     return OPERATOR_CANCELLED;
   }
 
-  WM_operator_properties_border_to_rcti(op, &rect);
+  WM_operator_properties_border_to_rcti(*op, rect);
 
   const eSelectOp sel_op = RNA_enum_get<eSelectOp>(op->ptr, "mode");
   const bool select = (sel_op != SEL_OP_SUB);
@@ -522,19 +521,19 @@ static wmOperatorStatus file_box_select_exec(bContext *C, wmOperator *op)
     file_select_deselect_all(sfile, FILE_SEL_SELECTED);
   }
 
-  ED_fileselect_layout_isect_rect(sfile->layout, &region->v2d, &rect, &rect);
+  ED_fileselect_layout_isect_rect(*sfile.layout, region->v2d, rect, &rect);
 
-  ret = file_select(C, &rect, select ? FILE_SEL_ADD : FILE_SEL_REMOVE, false, false);
+  ret = file_select(*C, rect, select ? FILE_SEL_ADD : FILE_SEL_REMOVE, false, false);
 
   /* unselect '..' parent entry - it's not supposed to be selected if more than
    * one file is selected */
-  filelist_entry_parent_select_set(sfile->files, FILE_SEL_REMOVE, FILE_SEL_SELECTED, CHECK_ALL);
+  filelist_entry_parent_select_set(*sfile.files, FILE_SEL_REMOVE, FILE_SEL_SELECTED, CHECK_ALL);
 
   if (FILE_SELECT_DIR == ret) {
-    WM_event_add_notifier(C, NC_SPACE | ND_SPACE_FILE_LIST, nullptr);
+    WM_event_add_notifier(*C, NC_SPACE | ND_SPACE_FILE_LIST, nullptr);
   }
   else if (FILE_SELECT_FILE == ret) {
-    WM_event_add_notifier(C, NC_SPACE | ND_SPACE_FILE_PARAMS, nullptr);
+    WM_event_add_notifier(*C, NC_SPACE | ND_SPACE_FILE_PARAMS, nullptr);
   }
   return OPERATOR_FINISHED;
 }
@@ -555,8 +554,8 @@ void FILE_OT_select_box(wmOperatorType *ot)
   ot->cancel = WM_gesture_box_cancel;
 
   /* properties */
-  WM_operator_properties_gesture_box(ot);
-  WM_operator_properties_select_operation_simple(ot);
+  WM_operator_properties_gesture_box(*ot);
+  WM_operator_properties_select_operation_simple(*ot);
 }
 
 /** \} */
@@ -575,8 +574,8 @@ static rcti file_select_mval_to_select_rect(const int mval[2])
 
 static wmOperatorStatus file_select_exec(bContext *C, wmOperator *op)
 {
-  ARegion *region = CTX_wm_region(C);
-  SpaceFile *sfile = CTX_wm_space_file(C);
+  const ARegion *region = CTX_wm_region(*C);
+  SpaceFile &sfile = *CTX_wm_space_file(*C);
   FileSelect ret;
   rcti rect;
   const bool extend = RNA_boolean_get(op->ptr, "extend");
@@ -593,10 +592,10 @@ static wmOperatorStatus file_select_exec(bContext *C, wmOperator *op)
   mval[1] = RNA_int_get(op->ptr, "mouse_y");
   rect = file_select_mval_to_select_rect(mval);
 
-  if (sfile->files == nullptr || sfile->layout == nullptr) {
+  if (sfile.files == nullptr || sfile.layout == nullptr) {
     return OPERATOR_CANCELLED;
   }
-  if (!ED_fileselect_layout_is_inside_pt(sfile->layout, &region->v2d, rect.xmin, rect.ymin)) {
+  if (!ED_fileselect_layout_is_inside_pt(*sfile.layout, region->v2d, rect.xmin, rect.ymin)) {
     return OPERATOR_CANCELLED | OPERATOR_PASS_THROUGH;
   }
 
@@ -606,13 +605,13 @@ static wmOperatorStatus file_select_exec(bContext *C, wmOperator *op)
 
   wmOperatorStatus ret_val = OPERATOR_FINISHED;
 
-  const FileSelectParams *params = ED_fileselect_get_active_params(sfile);
+  const FileSelectParams *params = ED_fileselect_get_active_params(&sfile);
   if (params) {
     int idx = params->highlight_file;
-    int numfiles = filelist_files_ensure(sfile->files);
+    int numfiles = filelist_files_ensure(*sfile.files);
 
     if ((idx >= 0) && (idx < numfiles)) {
-      const bool is_selected = filelist_entry_select_index_get(sfile->files, idx, CHECK_ALL) &
+      const bool is_selected = filelist_entry_select_index_get(*sfile.files, idx, CHECK_ALL) &
                                FILE_SEL_SELECTED;
       if (only_activate_if_selected && is_selected) {
         /* Don't deselect other items. */
@@ -627,12 +626,12 @@ static wmOperatorStatus file_select_exec(bContext *C, wmOperator *op)
     }
   }
 
-  ret = file_select(C, &rect, extend ? FILE_SEL_TOGGLE : FILE_SEL_ADD, fill, do_diropen);
+  ret = file_select(*C, rect, extend ? FILE_SEL_TOGGLE : FILE_SEL_ADD, fill, do_diropen);
 
   if (extend) {
     /* unselect '..' parent entry - it's not supposed to be selected if more
      * than one file is selected */
-    filelist_entry_parent_select_set(sfile->files, FILE_SEL_REMOVE, FILE_SEL_SELECTED, CHECK_ALL);
+    filelist_entry_parent_select_set(*sfile.files, FILE_SEL_REMOVE, FILE_SEL_SELECTED, CHECK_ALL);
   }
 
   if (ret == FILE_SELECT_NOTHING) {
@@ -641,14 +640,14 @@ static wmOperatorStatus file_select_exec(bContext *C, wmOperator *op)
     }
   }
   else if (ret == FILE_SELECT_DIR) {
-    WM_event_add_notifier(C, NC_SPACE | ND_SPACE_FILE_LIST, nullptr);
+    WM_event_add_notifier(*C, NC_SPACE | ND_SPACE_FILE_LIST, nullptr);
   }
   else if (ret == FILE_SELECT_FILE) {
-    WM_event_add_notifier(C, NC_SPACE | ND_SPACE_FILE_PARAMS, nullptr);
+    WM_event_add_notifier(*C, NC_SPACE | ND_SPACE_FILE_PARAMS, nullptr);
   }
 
-  WM_event_add_mousemove(CTX_wm_window(C)); /* for directory changes */
-  WM_event_add_notifier(C, NC_SPACE | ND_SPACE_FILE_PARAMS, nullptr);
+  WM_event_add_mousemove(*CTX_wm_window(*C)); /* for directory changes */
+  WM_event_add_notifier(*C, NC_SPACE | ND_SPACE_FILE_PARAMS, nullptr);
 
   if ((ret_val == OPERATOR_FINISHED) && pass_through) {
     ret_val |= OPERATOR_PASS_THROUGH;
@@ -673,7 +672,7 @@ void FILE_OT_select(wmOperatorType *ot)
   ot->poll = ED_operator_region_file_active;
 
   /* properties */
-  WM_operator_properties_generic_select(ot);
+  WM_operator_properties_generic_select(*ot);
   prop = RNA_def_boolean(ot->srna,
                          "extend",
                          false,
@@ -682,7 +681,7 @@ void FILE_OT_select(wmOperatorType *ot)
   RNA_def_property_flag(prop, PROP_SKIP_SAVE);
   prop = RNA_def_boolean(
       ot->srna, "fill", false, "Fill", "Select everything beginning with the last selection");
-  RNA_def_property_translation_context(prop, BLT_I18NCONTEXT_EDITOR_FILEBROWSER);
+  RNA_def_property_translation_context(*prop, BLT_I18NCONTEXT_EDITOR_FILEBROWSER);
   RNA_def_property_flag(prop, PROP_SKIP_SAVE);
   prop = RNA_def_boolean(ot->srna, "open", true, "Open", "Open a directory when selecting it");
   RNA_def_property_flag(prop, PROP_SKIP_SAVE);
@@ -720,7 +719,7 @@ void FILE_OT_select(wmOperatorType *ot)
 static bool file_walk_select_selection_set(bContext *C,
                                            wmWindow *win,
                                            ARegion *region,
-                                           SpaceFile *sfile,
+                                           SpaceFile &sfile,
                                            const int direction,
                                            const int numfiles,
                                            const int active_old,
@@ -730,8 +729,8 @@ static bool file_walk_select_selection_set(bContext *C,
                                            const bool extend,
                                            const bool fill)
 {
-  FileSelectParams *params = ED_fileselect_get_active_params(sfile);
-  FileList *files = sfile->files;
+  FileSelectParams *params = ED_fileselect_get_active_params(&sfile);
+  FileList *files = sfile.files;
   const int last_sel = params->active_file; /* store old value */
   int active = active_old; /* could use active_old instead, just for readability */
   bool deselect = false;
@@ -744,13 +743,13 @@ static bool file_walk_select_selection_set(bContext *C,
   }
 
   if (has_selection) {
-    if (extend && filelist_entry_select_index_get(files, active_old, CHECK_ALL) &&
-        filelist_entry_select_index_get(files, active_new, CHECK_ALL))
+    if (extend && filelist_entry_select_index_get(*files, active_old, CHECK_ALL) &&
+        filelist_entry_select_index_get(*files, active_new, CHECK_ALL))
     {
       /* conditions for deselecting: initial file is selected, new file is
        * selected and either other_side isn't selected/found or we use fill */
       deselect = (fill || other_site == -1 ||
-                  !filelist_entry_select_index_get(files, other_site, CHECK_ALL));
+                  !filelist_entry_select_index_get(*files, other_site, CHECK_ALL));
 
       /* don't change highlight_file here since we either want to deselect active or we want
        * to walk through a block of selected files without selecting/deselecting anything */
@@ -790,7 +789,7 @@ static bool file_walk_select_selection_set(bContext *C,
 
     /* unselect '..' parent entry - it's not supposed to be selected if more
      * than one file is selected */
-    filelist_entry_parent_select_set(files, FILE_SEL_REMOVE, FILE_SEL_SELECTED, CHECK_ALL);
+    filelist_entry_parent_select_set(*files, FILE_SEL_REMOVE, FILE_SEL_SELECTED, CHECK_ALL);
   }
   else {
     /* deselect all first */
@@ -798,7 +797,7 @@ static bool file_walk_select_selection_set(bContext *C,
 
     /* highlight file under mouse pos */
     params->highlight_file = -1;
-    WM_event_add_mousemove(win);
+    WM_event_add_mousemove(*win);
   }
 
   /* do the actual selection */
@@ -807,28 +806,28 @@ static bool file_walk_select_selection_set(bContext *C,
 
     /* fill selection between last and first selected file */
     filelist_entries_select_index_range_set(
-        files, &sel, deselect ? FILE_SEL_REMOVE : FILE_SEL_ADD, FILE_SEL_SELECTED, CHECK_ALL);
+        files, sel, deselect ? FILE_SEL_REMOVE : FILE_SEL_ADD, FILE_SEL_SELECTED, CHECK_ALL);
     /* entire sel is cleared here, so select active again */
     if (deselect) {
-      filelist_entry_select_index_set(files, active, FILE_SEL_ADD, FILE_SEL_SELECTED, CHECK_ALL);
+      filelist_entry_select_index_set(*files, active, FILE_SEL_ADD, FILE_SEL_SELECTED, CHECK_ALL);
     }
 
     /* unselect '..' parent entry - it's not supposed to be selected if more
      * than one file is selected */
     if ((sel.last - sel.first) > 1) {
-      filelist_entry_parent_select_set(files, FILE_SEL_REMOVE, FILE_SEL_SELECTED, CHECK_ALL);
+      filelist_entry_parent_select_set(*files, FILE_SEL_REMOVE, FILE_SEL_SELECTED, CHECK_ALL);
     }
   }
   else {
     filelist_entry_select_index_set(
-        files, active, deselect ? FILE_SEL_REMOVE : FILE_SEL_ADD, FILE_SEL_SELECTED, CHECK_ALL);
+        *files, active, deselect ? FILE_SEL_REMOVE : FILE_SEL_ADD, FILE_SEL_SELECTED, CHECK_ALL);
   }
 
   BLI_assert(IN_RANGE(active, -1, numfiles));
   fileselect_file_set(C, sfile, params->active_file);
 
   /* ensure newly selected file is inside viewbounds */
-  file_ensure_inside_viewbounds(region, sfile, params->active_file);
+  file_ensure_inside_viewbounds(*region, sfile, params->active_file);
 
   /* selection changed */
   return true;
@@ -837,19 +836,19 @@ static bool file_walk_select_selection_set(bContext *C,
 /**
  * \returns true if selection has changed
  */
-static bool file_walk_select_do(bContext *C,
-                                SpaceFile *sfile,
-                                FileSelectParams *params,
+static bool file_walk_select_do(bContext &C,
+                                SpaceFile &sfile,
+                                const FileSelectParams &params,
                                 const int direction,
                                 const bool extend,
                                 const bool fill)
 {
   wmWindow *win = CTX_wm_window(C);
   ARegion *region = CTX_wm_region(C);
-  FileList *files = sfile->files;
+  FileList &files = *sfile.files;
   const int numfiles = filelist_files_ensure(files);
   const bool has_selection = file_is_any_selected(files);
-  const int active_old = params->active_file;
+  const int active_old = params.active_file;
   int active_new = -1;
   int other_site = -1; /* file on the other site of active_old */
 
@@ -861,29 +860,29 @@ static bool file_walk_select_do(bContext *C,
   }
 
   if (has_selection) {
-    FileLayout *layout = ED_fileselect_get_layout(sfile, region);
-    const int idx_shift = (layout->flag & FILE_LAYOUT_HOR) ? layout->rows : layout->flow_columns;
+    const FileLayout &layout = *ED_fileselect_get_layout(sfile, region);
+    const int idx_shift = (layout.flag & FILE_LAYOUT_HOR) ? layout.rows : layout.flow_columns;
 
-    if ((layout->flag & FILE_LAYOUT_HOR && direction == UI_SELECT_WALK_UP) ||
-        (layout->flag & FILE_LAYOUT_VER && direction == UI_SELECT_WALK_LEFT))
+    if ((layout.flag & FILE_LAYOUT_HOR && direction == UI_SELECT_WALK_UP) ||
+        (layout.flag & FILE_LAYOUT_VER && direction == UI_SELECT_WALK_LEFT))
     {
       active_new = active_old - 1;
       other_site = active_old + 1;
     }
-    else if ((layout->flag & FILE_LAYOUT_HOR && direction == UI_SELECT_WALK_DOWN) ||
-             (layout->flag & FILE_LAYOUT_VER && direction == UI_SELECT_WALK_RIGHT))
+    else if ((layout.flag & FILE_LAYOUT_HOR && direction == UI_SELECT_WALK_DOWN) ||
+             (layout.flag & FILE_LAYOUT_VER && direction == UI_SELECT_WALK_RIGHT))
     {
       active_new = active_old + 1;
       other_site = active_old - 1;
     }
-    else if ((layout->flag & FILE_LAYOUT_HOR && direction == UI_SELECT_WALK_LEFT) ||
-             (layout->flag & FILE_LAYOUT_VER && direction == UI_SELECT_WALK_UP))
+    else if ((layout.flag & FILE_LAYOUT_HOR && direction == UI_SELECT_WALK_LEFT) ||
+             (layout.flag & FILE_LAYOUT_VER && direction == UI_SELECT_WALK_UP))
     {
       active_new = active_old - idx_shift;
       other_site = active_old + idx_shift;
     }
-    else if ((layout->flag & FILE_LAYOUT_HOR && direction == UI_SELECT_WALK_RIGHT) ||
-             (layout->flag & FILE_LAYOUT_VER && direction == UI_SELECT_WALK_DOWN))
+    else if ((layout.flag & FILE_LAYOUT_HOR && direction == UI_SELECT_WALK_RIGHT) ||
+             (layout.flag & FILE_LAYOUT_VER && direction == UI_SELECT_WALK_DOWN))
     {
 
       active_new = active_old + idx_shift;
@@ -910,7 +909,7 @@ static bool file_walk_select_do(bContext *C,
     }
   }
 
-  return file_walk_select_selection_set(C,
+  return file_walk_select_selection_set(&C,
                                         win,
                                         region,
                                         sfile,
@@ -928,14 +927,14 @@ static wmOperatorStatus file_walk_select_invoke(bContext *C,
                                                 wmOperator *op,
                                                 const wmEvent * /*event*/)
 {
-  SpaceFile *sfile = reinterpret_cast<SpaceFile *>(CTX_wm_space_data(C));
-  FileSelectParams *params = ED_fileselect_get_active_params(sfile);
+  SpaceFile &sfile = *reinterpret_cast<SpaceFile *>(CTX_wm_space_data(*C));
+  const FileSelectParams &params = *ED_fileselect_get_active_params(&sfile);
   const int direction = RNA_enum_get(op->ptr, "direction");
   const bool extend = RNA_boolean_get(op->ptr, "extend");
   const bool fill = RNA_boolean_get(op->ptr, "fill");
 
-  if (file_walk_select_do(C, sfile, params, direction, extend, fill)) {
-    WM_event_add_notifier(C, NC_SPACE | ND_SPACE_FILE_PARAMS, nullptr);
+  if (file_walk_select_do(*C, sfile, params, direction, extend, fill)) {
+    WM_event_add_notifier(*C, NC_SPACE | ND_SPACE_FILE_PARAMS, nullptr);
     return OPERATOR_FINISHED;
   }
 
@@ -957,7 +956,7 @@ void FILE_OT_select_walk(wmOperatorType *ot)
   ot->poll = ED_operator_file_active;
 
   /* properties */
-  WM_operator_properties_select_walk_direction(ot);
+  WM_operator_properties_select_walk_direction(*ot);
   prop = RNA_def_boolean(ot->srna,
                          "extend",
                          false,
@@ -966,7 +965,7 @@ void FILE_OT_select_walk(wmOperatorType *ot)
   RNA_def_property_flag(prop, PROP_SKIP_SAVE);
   prop = RNA_def_boolean(
       ot->srna, "fill", false, "Fill", "Select everything beginning with the last selection");
-  RNA_def_property_translation_context(prop, BLT_I18NCONTEXT_EDITOR_FILEBROWSER);
+  RNA_def_property_translation_context(*prop, BLT_I18NCONTEXT_EDITOR_FILEBROWSER);
   RNA_def_property_flag(prop, PROP_SKIP_SAVE);
 }
 
@@ -978,20 +977,20 @@ void FILE_OT_select_walk(wmOperatorType *ot)
 
 static wmOperatorStatus file_select_all_exec(bContext *C, wmOperator *op)
 {
-  ScrArea *area = CTX_wm_area(C);
-  SpaceFile *sfile = CTX_wm_space_file(C);
-  FileSelectParams *params = ED_fileselect_get_active_params(sfile);
+  ScrArea *area = CTX_wm_area(*C);
+  SpaceFile &sfile = *CTX_wm_space_file(*C);
+  FileSelectParams *params = ED_fileselect_get_active_params(&sfile);
   FileSelection sel;
 
-  if (sfile->files == nullptr || params == nullptr) {
+  if (sfile.files == nullptr || params == nullptr) {
     return OPERATOR_CANCELLED;
   }
 
-  const int numfiles = filelist_files_ensure(sfile->files);
+  const int numfiles = filelist_files_ensure(*sfile.files);
   int action = RNA_enum_get(op->ptr, "action");
 
   if (action == SEL_TOGGLE) {
-    action = file_is_any_selected(sfile->files) ? SEL_DESELECT : SEL_SELECT;
+    action = file_is_any_selected(*sfile.files) ? SEL_DESELECT : SEL_SELECT;
   }
 
   sel.first = 0;
@@ -1019,20 +1018,20 @@ static wmOperatorStatus file_select_all_exec(bContext *C, wmOperator *op)
   }
 
   filelist_entries_select_index_range_set(
-      sfile->files, &sel, filesel_type, FILE_SEL_SELECTED, check_type);
+      sfile.files, sel, filesel_type, FILE_SEL_SELECTED, check_type);
 
   params->active_file = -1;
   if (action != SEL_DESELECT) {
     for (int i = 0; i < numfiles; i++) {
-      if (filelist_entry_select_index_get(sfile->files, i, check_type)) {
+      if (filelist_entry_select_index_get(*sfile.files, i, check_type)) {
         params->active_file = i;
         break;
       }
     }
   }
 
-  file_draw_check(C);
-  WM_event_add_mousemove(CTX_wm_window(C));
+  file_draw_check(*C);
+  WM_event_add_mousemove(*CTX_wm_window(*C));
   ED_area_tag_redraw(area);
 
   return OPERATOR_FINISHED;
@@ -1051,7 +1050,7 @@ void FILE_OT_select_all(wmOperatorType *ot)
   ot->poll = ED_operator_file_active;
 
   /* properties */
-  WM_operator_properties_select_all(ot);
+  WM_operator_properties_select_all(*ot);
 }
 
 /** \} */
@@ -1062,14 +1061,14 @@ void FILE_OT_select_all(wmOperatorType *ot)
 
 static wmOperatorStatus file_view_selected_exec(bContext *C, wmOperator * /*op*/)
 {
-  SpaceFile *sfile = CTX_wm_space_file(C);
-  FileSelectParams *params = ED_fileselect_get_active_params(sfile);
+  SpaceFile &sfile = *CTX_wm_space_file(*C);
+  const FileSelectParams *params = ED_fileselect_get_active_params(&sfile);
 
-  if (sfile->files == nullptr || params == nullptr) {
+  if (sfile.files == nullptr || params == nullptr) {
     return OPERATOR_CANCELLED;
   }
 
-  FileSelection sel = file_current_selection_range_get(sfile->files);
+  FileSelection sel = file_current_selection_range_get(*sfile.files);
 
   if (sel.first == -1 && sel.last == -1 && params->active_file == -1) {
     /* Nothing was selected. */
@@ -1088,12 +1087,12 @@ static wmOperatorStatus file_view_selected_exec(bContext *C, wmOperator * /*op*/
     }
   }
 
-  ScrArea *area = CTX_wm_area(C);
-  ARegion *region = CTX_wm_region(C);
-  file_ensure_selection_inside_viewbounds(region, sfile, &sel);
+  ScrArea *area = CTX_wm_area(*C);
+  ARegion *region = CTX_wm_region(*C);
+  file_ensure_selection_inside_viewbounds(region, sfile, sel);
 
-  file_draw_check(C);
-  WM_event_add_mousemove(CTX_wm_window(C));
+  file_draw_check(*C);
+  WM_event_add_mousemove(*CTX_wm_window(*C));
   ED_area_tag_redraw(area);
 
   return OPERATOR_FINISHED;
@@ -1122,8 +1121,8 @@ void FILE_OT_view_selected(wmOperatorType *ot)
  * Does not hurt keeping it around for now. */
 static wmOperatorStatus bookmark_select_exec(bContext *C, wmOperator *op)
 {
-  Main *bmain = CTX_data_main(C);
-  SpaceFile *sfile = CTX_wm_space_file(C);
+  const Main *bmain = CTX_data_main(C);
+  const SpaceFile *sfile = CTX_wm_space_file(*C);
 
   PropertyRNA *prop = RNA_struct_find_property(op->ptr, "dir");
   FileSelectParams *params = ED_fileselect_get_active_params(sfile);
@@ -1132,13 +1131,13 @@ static wmOperatorStatus bookmark_select_exec(bContext *C, wmOperator *op)
   }
   char entry[256];
 
-  RNA_property_string_get(op->ptr, prop, entry);
+  RNA_property_string_get(*op->ptr, prop, entry);
   STRNCPY(params->dir, entry);
   BLI_path_abs(params->dir, BKE_main_blendfile_path(bmain));
   BLI_path_normalize_dir(params->dir);
-  ED_file_change_dir(C);
+  ED_file_change_dir(*C);
 
-  WM_event_add_notifier(C, NC_SPACE | ND_SPACE_FILE_LIST, nullptr);
+  WM_event_add_notifier(*C, NC_SPACE | ND_SPACE_FILE_LIST, nullptr);
 
   return OPERATOR_FINISHED;
 }
@@ -1170,10 +1169,10 @@ void FILE_OT_select_bookmark(wmOperatorType *ot)
 
 static wmOperatorStatus bookmark_add_exec(bContext *C, wmOperator *op)
 {
-  ScrArea *area = CTX_wm_area(C);
-  SpaceFile *sfile = CTX_wm_space_file(C);
+  ScrArea *area = CTX_wm_area(*C);
+  const SpaceFile *sfile = CTX_wm_space_file(*C);
   FSMenu *fsmenu = ED_fsmenu_get();
-  FileSelectParams *params = ED_fileselect_get_active_params(sfile);
+  const FileSelectParams *params = ED_fileselect_get_active_params(sfile);
   if (!params) {
     return OPERATOR_CANCELLED;
   }
@@ -1211,8 +1210,8 @@ void FILE_OT_bookmark_add(wmOperatorType *ot)
 
 static wmOperatorStatus bookmark_delete_exec(bContext *C, wmOperator *op)
 {
-  ScrArea *area = CTX_wm_area(C);
-  SpaceFile *sfile = CTX_wm_space_file(C);
+  ScrArea *area = CTX_wm_area(*C);
+  const SpaceFile *sfile = CTX_wm_space_file(*C);
   FSMenu *fsmenu = ED_fsmenu_get();
   int nentries = ED_fsmenu_get_nentries(fsmenu, FS_CATEGORY_BOOKMARKS);
 
@@ -1254,7 +1253,7 @@ void FILE_OT_bookmark_delete(wmOperatorType *ot)
 
 static wmOperatorStatus bookmark_cleanup_exec(bContext *C, wmOperator *op)
 {
-  ScrArea *area = CTX_wm_area(C);
+  ScrArea *area = CTX_wm_area(*C);
   FSMenu *fsmenu = ED_fsmenu_get();
   FSMenuEntry *fsme_next, *fsme = ED_fsmenu_get_category(fsmenu, FS_CATEGORY_BOOKMARKS);
   int index;
@@ -1309,15 +1308,15 @@ enum {
 
 static wmOperatorStatus bookmark_move_exec(bContext *C, wmOperator *op)
 {
-  ScrArea *area = CTX_wm_area(C);
-  SpaceFile *sfile = CTX_wm_space_file(C);
+  ScrArea *area = CTX_wm_area(*C);
+  SpaceFile &sfile = *CTX_wm_space_file(*C);
   FSMenu *fsmenu = ED_fsmenu_get();
   FSMenuEntry *fsmentry = ED_fsmenu_get_category(fsmenu, FS_CATEGORY_BOOKMARKS);
   const FSMenuEntry *fsmentry_org = fsmentry;
 
   const int direction = RNA_enum_get(op->ptr, "direction");
   const int totitems = ED_fsmenu_get_nentries(fsmenu, FS_CATEGORY_BOOKMARKS);
-  const int act_index = sfile->bookmarknr;
+  const int act_index = sfile.bookmarknr;
   int new_index;
 
   if (totitems < 2) {
@@ -1348,7 +1347,7 @@ static wmOperatorStatus bookmark_move_exec(bContext *C, wmOperator *op)
   }
 
   /* Need to update active bookmark number. */
-  sfile->bookmarknr = new_index;
+  sfile.bookmarknr = new_index;
 
   fsmenu_write_file_and_refresh_or_report_error(fsmenu, area, op->reports);
 
@@ -1357,7 +1356,7 @@ static wmOperatorStatus bookmark_move_exec(bContext *C, wmOperator *op)
 
 static bool file_bookmark_move_poll(bContext *C)
 {
-  SpaceFile *sfile = CTX_wm_space_file(C);
+  const SpaceFile *sfile = CTX_wm_space_file(*C);
 
   /* Bookmarks are for file browsing only (not asset browsing). */
   if (!ED_operator_file_browsing_active(C)) {
@@ -1404,7 +1403,7 @@ void FILE_OT_bookmark_move(wmOperatorType *ot)
 
 static wmOperatorStatus reset_recent_exec(bContext *C, wmOperator *op)
 {
-  ScrArea *area = CTX_wm_area(C);
+  ScrArea *area = CTX_wm_area(*C);
   FSMenu *fsmenu = ED_fsmenu_get();
 
   while (ED_fsmenu_get_entry(fsmenu, FS_CATEGORY_RECENT, 0) != nullptr) {
@@ -1435,9 +1434,9 @@ void FILE_OT_reset_recent(wmOperatorType *ot)
 /** \name Highlight File Operator
  * \{ */
 
-int file_highlight_set(SpaceFile *sfile, ARegion *region, int mx, int my)
+int file_highlight_set(SpaceFile *sfile, const ARegion &region, int mx, int my)
 {
-  View2D *v2d = &region->v2d;
+  const View2D &v2d = region.v2d;
   FileSelectParams *params;
   int numfiles, origfile;
 
@@ -1453,21 +1452,21 @@ int file_highlight_set(SpaceFile *sfile, ARegion *region, int mx, int my)
   if (!params) {
     return false;
   }
-  numfiles = filelist_files_ensure(sfile->files);
+  numfiles = filelist_files_ensure(*sfile->files);
 
   origfile = params->highlight_file;
 
-  mx -= region->winrct.xmin;
-  my -= region->winrct.ymin;
+  mx -= region.winrct.xmin;
+  my -= region.winrct.ymin;
 
-  if (ED_fileselect_layout_is_inside_pt(sfile->layout, v2d, mx, my)) {
+  if (ED_fileselect_layout_is_inside_pt(*sfile->layout, v2d, mx, my)) {
     float fx, fy;
     int highlight_file;
 
-    ui::view2d_region_to_view(v2d, mx, my, &fx, &fy);
+    ui::view2d_region_to_view(&v2d, mx, my, &fx, &fy);
 
     highlight_file = ED_fileselect_layout_offset(
-        sfile->layout, int(v2d->tot.xmin + fx), int(v2d->tot.ymax - fy));
+        sfile->layout, int(v2d.tot.xmin + fx), int(v2d.tot.ymax - fy));
 
     if ((highlight_file >= 0) && (highlight_file < numfiles)) {
       params->highlight_file = highlight_file;
@@ -1487,14 +1486,14 @@ static wmOperatorStatus file_highlight_invoke(bContext *C,
                                               wmOperator * /*op*/,
                                               const wmEvent *event)
 {
-  ARegion *region = CTX_wm_region(C);
-  SpaceFile *sfile = CTX_wm_space_file(C);
+  const ARegion &region = *CTX_wm_region(*C);
+  SpaceFile *sfile = CTX_wm_space_file(*C);
 
   if (!file_highlight_set(sfile, region, event->xy[0], event->xy[1])) {
     return OPERATOR_PASS_THROUGH;
   }
 
-  ED_area_tag_redraw(CTX_wm_area(C));
+  ED_area_tag_redraw(CTX_wm_area(*C));
 
   return OPERATOR_PASS_THROUGH;
 }
@@ -1522,30 +1521,30 @@ static wmOperatorStatus file_column_sort_ui_context_invoke(bContext *C,
                                                            wmOperator * /*op*/,
                                                            const wmEvent *event)
 {
-  const ARegion *region = CTX_wm_region(C);
-  SpaceFile *sfile = CTX_wm_space_file(C);
+  const ARegion &region = *CTX_wm_region(*C);
+  const SpaceFile &sfile = *CTX_wm_space_file(*C);
 
   if (file_attribute_column_header_is_inside(
-          &region->v2d, sfile->layout, event->mval[0], event->mval[1]))
+          region.v2d, *sfile.layout, event->mval[0], event->mval[1]))
   {
-    FileSelectParams *params = ED_fileselect_get_active_params(sfile);
+    FileSelectParams *params = ED_fileselect_get_active_params(&sfile);
     const FileAttributeColumnType column_type = file_attribute_column_type_find_isect(
-        &region->v2d, params, sfile->layout, event->mval[0]);
+        region.v2d, params, *sfile.layout, event->mval[0]);
 
     if (column_type != COLUMN_NONE) {
-      const FileAttributeColumn *column = &sfile->layout->attribute_columns[column_type];
+      const FileAttributeColumn &column = sfile.layout->attribute_columns[column_type];
 
-      BLI_assert(column->sort_type != FILE_SORT_DEFAULT);
-      if (params->sort == column->sort_type) {
+      BLI_assert(column.sort_type != FILE_SORT_DEFAULT);
+      if (params->sort == column.sort_type) {
         /* Already sorting by selected column -> toggle sort invert (three state logic). */
         params->flag ^= FILE_SORT_INVERT;
       }
       else {
-        params->sort = column->sort_type;
+        params->sort = column.sort_type;
         params->flag &= ~FILE_SORT_INVERT;
       }
 
-      WM_event_add_notifier(C, NC_SPACE | ND_SPACE_FILE_PARAMS, nullptr);
+      WM_event_add_notifier(*C, NC_SPACE | ND_SPACE_FILE_PARAMS, nullptr);
     }
   }
 
@@ -1576,7 +1575,7 @@ void FILE_OT_sort_column_ui_context(wmOperatorType *ot)
 static bool file_operator_poll(bContext *C)
 {
   bool poll = ED_operator_file_browsing_active(C);
-  SpaceFile *sfile = CTX_wm_space_file(C);
+  const SpaceFile *sfile = CTX_wm_space_file(*C);
 
   if (!sfile || !sfile->op) {
     poll = false;
@@ -1587,11 +1586,11 @@ static bool file_operator_poll(bContext *C)
 
 static wmOperatorStatus file_cancel_exec(bContext *C, wmOperator * /*unused*/)
 {
-  wmWindowManager *wm = CTX_wm_manager(C);
-  SpaceFile *sfile = CTX_wm_space_file(C);
-  wmOperator *op = sfile->op;
+  wmWindowManager &wm = *CTX_wm_manager(*C);
+  SpaceFile &sfile = *CTX_wm_space_file(*C);
+  wmOperator *op = sfile.op;
 
-  sfile->op = nullptr;
+  sfile.op = nullptr;
 
   WM_event_fileselect_event(wm, op, EVT_FILESELECT_CANCEL);
 
@@ -1617,50 +1616,50 @@ void FILE_OT_cancel(wmOperatorType *ot)
  * \{ */
 
 void file_sfile_to_operator_ex(
-    bContext *C, Main *bmain, wmOperator *op, SpaceFile *sfile, char *filepath)
+    bContext *C, const Main *bmain, wmOperator &op, SpaceFile &sfile, char *filepath)
 {
-  FileSelectParams *params = ED_fileselect_get_active_params(sfile);
+  const FileSelectParams &params = *ED_fileselect_get_active_params(&sfile);
   PropertyRNA *prop;
   char dir[FILE_MAX];
 
-  STRNCPY(dir, params->dir);
+  STRNCPY(dir, params.dir);
   BLI_path_slash_ensure(dir);
 
   /* XXX, not real length */
-  if (params->file[0]) {
-    BLI_path_join(MutableCStr(filepath, FILE_MAX), params->dir, params->file);
+  if (params.file[0]) {
+    BLI_path_join(MutableCStr(filepath, FILE_MAX), params.dir, params.file);
   }
   else {
     BLI_strncpy(filepath, dir, FILE_MAX);
   }
 
-  if ((prop = RNA_struct_find_property(op->ptr, "relative_path"))) {
-    if (RNA_property_boolean_get(op->ptr, prop)) {
+  if ((prop = RNA_struct_find_property(op.ptr, "relative_path"))) {
+    if (RNA_property_boolean_get(op.ptr, prop)) {
       BLI_path_rel(filepath, BKE_main_blendfile_path(bmain));
       BLI_path_rel(dir, BKE_main_blendfile_path(bmain));
     }
   }
 
   char value[FILE_MAX];
-  if ((prop = RNA_struct_find_property(op->ptr, "filename"))) {
-    RNA_property_string_get(op->ptr, prop, value);
-    RNA_property_string_set(op->ptr, prop, params->file);
-    if (RNA_property_update_check(prop) && !STREQ(params->file, value)) {
-      RNA_property_update(C, op->ptr, prop);
+  if ((prop = RNA_struct_find_property(op.ptr, "filename"))) {
+    RNA_property_string_get(*op.ptr, prop, value);
+    RNA_property_string_set(*op.ptr, prop, params.file);
+    if (RNA_property_update_check(*prop) && !STREQ(params.file, value)) {
+      RNA_property_update(C, op.ptr, prop);
     }
   }
-  if ((prop = RNA_struct_find_property(op->ptr, "directory"))) {
-    RNA_property_string_get(op->ptr, prop, value);
-    RNA_property_string_set(op->ptr, prop, dir);
-    if (RNA_property_update_check(prop) && !STREQ(dir, value)) {
-      RNA_property_update(C, op->ptr, prop);
+  if ((prop = RNA_struct_find_property(op.ptr, "directory"))) {
+    RNA_property_string_get(*op.ptr, prop, value);
+    RNA_property_string_set(*op.ptr, prop, dir);
+    if (RNA_property_update_check(*prop) && !STREQ(dir, value)) {
+      RNA_property_update(C, op.ptr, prop);
     }
   }
-  if ((prop = RNA_struct_find_property(op->ptr, "filepath"))) {
-    RNA_property_string_get(op->ptr, prop, value);
-    RNA_property_string_set(op->ptr, prop, filepath);
-    if (RNA_property_update_check(prop) && !STREQ(filepath, value)) {
-      RNA_property_update(C, op->ptr, prop);
+  if ((prop = RNA_struct_find_property(op.ptr, "filepath"))) {
+    RNA_property_string_get(*op.ptr, prop, value);
+    RNA_property_string_set(*op.ptr, prop, filepath);
+    if (RNA_property_update_check(*prop) && !STREQ(filepath, value)) {
+      RNA_property_update(C, op.ptr, prop);
     }
   }
 
@@ -1668,19 +1667,19 @@ void file_sfile_to_operator_ex(
   /* this is called on operators check() so clear collections first since
    * they may be already set. */
   {
-    int i, numfiles = filelist_files_ensure(sfile->files);
+    int i, numfiles = filelist_files_ensure(*sfile.files);
 
-    if ((prop = RNA_struct_find_property(op->ptr, "files"))) {
+    if ((prop = RNA_struct_find_property(op.ptr, "files"))) {
       PointerRNA itemptr;
       int num_files = 0;
-      RNA_property_collection_clear(op->ptr, prop);
+      RNA_property_collection_clear(*op.ptr, prop);
       for (i = 0; i < numfiles; i++) {
-        if (filelist_entry_select_index_get(sfile->files, i, CHECK_FILES)) {
-          FileDirEntry *file = filelist_file(sfile->files, i);
+        if (filelist_entry_select_index_get(*sfile.files, i, CHECK_FILES)) {
+          const FileDirEntry &file = *filelist_file(*sfile.files, i);
           /* Cannot (currently) mix regular items and alias/shortcuts in multiple selection. */
-          if (!file->redirection_path) {
-            RNA_property_collection_add(op->ptr, prop, &itemptr);
-            RNA_string_set(&itemptr, "name", file->relpath);
+          if (!file.redirection_path) {
+            RNA_property_collection_add(*op.ptr, prop, &itemptr);
+            RNA_string_set(&itemptr, "name", file.relpath);
             num_files++;
           }
         }
@@ -1688,20 +1687,20 @@ void file_sfile_to_operator_ex(
       /* make sure the file specified in the filename button is added even if no
        * files selected */
       if (0 == num_files) {
-        RNA_property_collection_add(op->ptr, prop, &itemptr);
-        RNA_string_set(&itemptr, "name", params->file);
+        RNA_property_collection_add(*op.ptr, prop, &itemptr);
+        RNA_string_set(&itemptr, "name", params.file);
       }
     }
 
-    if ((prop = RNA_struct_find_property(op->ptr, "dirs"))) {
+    if ((prop = RNA_struct_find_property(op.ptr, "dirs"))) {
       PointerRNA itemptr;
       int num_dirs = 0;
-      RNA_property_collection_clear(op->ptr, prop);
+      RNA_property_collection_clear(*op.ptr, prop);
       for (i = 0; i < numfiles; i++) {
-        if (filelist_entry_select_index_get(sfile->files, i, CHECK_DIRS)) {
-          FileDirEntry *file = filelist_file(sfile->files, i);
-          RNA_property_collection_add(op->ptr, prop, &itemptr);
-          RNA_string_set(&itemptr, "name", file->relpath);
+        if (filelist_entry_select_index_get(*sfile.files, i, CHECK_DIRS)) {
+          const FileDirEntry &file = *filelist_file(*sfile.files, i);
+          RNA_property_collection_add(*op.ptr, prop, &itemptr);
+          RNA_string_set(&itemptr, "name", file.relpath);
           num_dirs++;
         }
       }
@@ -1709,47 +1708,47 @@ void file_sfile_to_operator_ex(
       /* make sure the directory specified in the button is added even if no
        * directory selected */
       if (0 == num_dirs) {
-        RNA_property_collection_add(op->ptr, prop, &itemptr);
-        RNA_string_set(&itemptr, "name", params->dir);
+        RNA_property_collection_add(*op.ptr, prop, &itemptr);
+        RNA_string_set(&itemptr, "name", params.dir);
       }
     }
   }
 }
-void file_sfile_to_operator(bContext *C, Main *bmain, wmOperator *op, SpaceFile *sfile)
+void file_sfile_to_operator(bContext *C, const Main *bmain, wmOperator &op, SpaceFile &sfile)
 {
   char filepath_dummy[FILE_MAX];
 
   file_sfile_to_operator_ex(C, bmain, op, sfile, filepath_dummy);
 }
 
-void file_operator_to_sfile(Main *bmain, SpaceFile *sfile, wmOperator *op)
+void file_operator_to_sfile(const Main *bmain, const SpaceFile *sfile, wmOperator &op)
 {
-  FileSelectParams *params = ED_fileselect_get_active_params(sfile);
+  FileSelectParams &params = *ED_fileselect_get_active_params(sfile);
   PropertyRNA *prop;
 
   /* If neither of the above are set, split the filepath back */
-  if ((prop = RNA_struct_find_property(op->ptr, "filepath"))) {
+  if ((prop = RNA_struct_find_property(op.ptr, "filepath"))) {
     char filepath[FILE_MAX];
-    RNA_property_string_get(op->ptr, prop, filepath);
-    BLI_path_split_dir_file(filepath, params->dir, params->file);
+    RNA_property_string_get(*op.ptr, prop, filepath);
+    BLI_path_split_dir_file(filepath, params.dir, params.file);
   }
   else {
-    if ((prop = RNA_struct_find_property(op->ptr, "filename"))) {
-      RNA_property_string_get(op->ptr, prop, params->file);
+    if ((prop = RNA_struct_find_property(op.ptr, "filename"))) {
+      RNA_property_string_get(*op.ptr, prop, params.file);
     }
-    if ((prop = RNA_struct_find_property(op->ptr, "directory"))) {
-      RNA_property_string_get(op->ptr, prop, params->dir);
+    if ((prop = RNA_struct_find_property(op.ptr, "directory"))) {
+      RNA_property_string_get(*op.ptr, prop, params.dir);
     }
   }
 
   /* we could check for relative_path property which is used when converting
    * in the other direction but doesn't hurt to do this every time */
-  BLI_path_abs(params->dir, BKE_main_blendfile_path(bmain));
+  BLI_path_abs(params.dir, BKE_main_blendfile_path(bmain));
 
   /* XXX, files and dirs updates missing, not really so important though */
 }
 
-void file_sfile_filepath_set(SpaceFile *sfile, const char *filepath)
+void file_sfile_filepath_set(const SpaceFile *sfile, const char *filepath)
 {
   FileSelectParams *params = ED_fileselect_get_active_params(sfile);
   BLI_assert(BLI_exists(filepath));
@@ -1767,45 +1766,45 @@ void file_sfile_filepath_set(SpaceFile *sfile, const char *filepath)
   }
 }
 
-void file_draw_check_ex(bContext *C, ScrArea *area)
+void file_draw_check_ex(bContext *C, ScrArea &area)
 {
   /* May happen when manipulating non-active spaces. */
-  if (area->spacetype != SPACE_FILE) [[unlikely]] {
+  if (area.spacetype != SPACE_FILE) [[unlikely]] {
     return;
   }
-  SpaceFile *sfile = area->spacedata.first_as<SpaceFile>();
-  wmOperator *op = sfile->op;
+  SpaceFile &sfile = *area.spacedata.first_as<SpaceFile>();
+  wmOperator *op = sfile.op;
   if (op) { /* fail on reload */
     if (op->type->check) {
-      Main *bmain = CTX_data_main(C);
-      file_sfile_to_operator(C, bmain, op, sfile);
+      const Main *bmain = CTX_data_main(C);
+      file_sfile_to_operator(C, bmain, *op, sfile);
 
       /* redraw */
       if (op->type->check(C, op)) {
-        file_operator_to_sfile(bmain, sfile, op);
+        file_operator_to_sfile(bmain, &sfile, *op);
 
         /* redraw, else the changed settings won't get updated */
-        ED_area_tag_redraw(area);
+        ED_area_tag_redraw(&area);
       }
     }
   }
 }
 
-void file_draw_check(bContext *C)
+void file_draw_check(bContext &C)
 {
-  ScrArea *area = CTX_wm_area(C);
-  file_draw_check_ex(C, area);
+  ScrArea &area = *CTX_wm_area(C);
+  file_draw_check_ex(&C, area);
 }
 
 void file_draw_check_cb(bContext *C, void * /*arg1*/, void * /*arg2*/)
 {
-  file_draw_check(C);
+  file_draw_check(*C);
 }
 
-bool file_draw_check_exists(SpaceFile *sfile)
+bool file_draw_check_exists(const SpaceFile &sfile)
 {
-  if (sfile->op) { /* fails on reload */
-    const FileSelectParams *params = ED_fileselect_get_active_params(sfile);
+  if (sfile.op) { /* fails on reload */
+    const FileSelectParams *params = ED_fileselect_get_active_params(&sfile);
     if (params && (params->flag & FILE_CHECK_EXISTING)) {
       char filepath[FILE_MAX];
       BLI_path_join(filepath, params->dir, params->file);
@@ -1861,21 +1860,21 @@ static wmOperatorStatus file_external_operation_exec(bContext *C, wmOperator *op
     return OPERATOR_CANCELLED;
   }
 
-  SpaceFile *sfile = CTX_wm_space_file(C);
-  FileSelectParams *params = ED_fileselect_get_active_params(sfile);
+  SpaceFile *sfile = CTX_wm_space_file(*C);
+  const FileSelectParams *params = ED_fileselect_get_active_params(sfile);
   if (!sfile || !params) {
     return OPERATOR_CANCELLED;
   }
   char dir[FILE_MAX_LIBEXTRA];
-  if (filelist_islibrary(sfile->files, dir, nullptr)) {
+  if (filelist_islibrary(*sfile->files, dir, nullptr)) {
     return OPERATOR_CANCELLED;
   }
-  int numfiles = filelist_files_ensure(sfile->files);
+  int numfiles = filelist_files_ensure(*sfile->files);
   FileDirEntry *fileentry = nullptr;
   int num_selected = 0;
   for (int i = 0; i < numfiles; i++) {
-    if (filelist_entry_select_index_get(sfile->files, i, CHECK_ALL)) {
-      fileentry = filelist_file(sfile->files, i);
+    if (filelist_entry_select_index_get(*sfile->files, i, CHECK_ALL)) {
+      fileentry = filelist_file(*sfile->files, i);
       num_selected++;
     }
   }
@@ -1889,52 +1888,52 @@ static wmOperatorStatus file_external_operation_exec(bContext *C, wmOperator *op
   char filepath[FILE_MAX_LIBEXTRA];
   if (!(fileentry->typeflag & FILE_TYPE_DIR) && (operation == FILE_EXTERNAL_OPERATION_FOLDER_OPEN))
   {
-    const char *root = filelist_dir(sfile->files);
+    const char *root = filelist_dir(*sfile->files);
     STRNCPY(filepath, root);
   }
   else {
-    filelist_file_get_full_path(sfile->files, fileentry, filepath);
+    filelist_file_get_full_path(sfile->files, *fileentry, filepath);
   }
 
-  WM_cursor_set(CTX_wm_window(C), WM_CURSOR_WAIT);
+  WM_cursor_set(CTX_wm_window(*C), WM_CURSOR_WAIT);
 
 #ifdef WIN32
   if (!(fileentry->typeflag & FILE_TYPE_DIR) &&
       ELEM(operation, FILE_EXTERNAL_OPERATION_FOLDER_OPEN, FILE_EXTERNAL_OPERATION_FOLDER_CMD))
   {
     /* Not a folder path, so for these operations use the root. */
-    const char *root = filelist_dir(sfile->files);
+    const char *root = filelist_dir(*sfile->files);
     if (BLI_file_external_operation_execute(root, operation)) {
-      WM_cursor_set(CTX_wm_window(C), WM_CURSOR_DEFAULT);
+      WM_cursor_set(CTX_wm_window(*C), WM_CURSOR_DEFAULT);
       return OPERATOR_FINISHED;
     }
   }
   if (BLI_file_external_operation_execute(filepath, operation)) {
-    WM_cursor_set(CTX_wm_window(C), WM_CURSOR_DEFAULT);
+    WM_cursor_set(CTX_wm_window(*C), WM_CURSOR_DEFAULT);
     return OPERATOR_FINISHED;
   }
 #else
-  wmOperatorType *ot = WM_operatortype_find("WM_OT_path_open", true);
+  wmOperatorType &ot = *WM_operatortype_find("WM_OT_path_open", true);
   PointerRNA op_props = WM_operator_properties_create_ptr(ot);
   RNA_string_set(&op_props, "filepath", filepath);
   const wmOperatorStatus retval = WM_operator_name_call_ptr(
-      C, ot, wm::OpCallContext::InvokeDefault, &op_props, nullptr);
-  WM_operator_properties_free(&op_props);
+      *C, ot, wm::OpCallContext::InvokeDefault, &op_props, nullptr);
+  WM_operator_properties_free(op_props);
 
   if (retval == OPERATOR_FINISHED) {
-    WM_cursor_set(CTX_wm_window(C), WM_CURSOR_DEFAULT);
+    WM_cursor_set(CTX_wm_window(*C), WM_CURSOR_DEFAULT);
     return OPERATOR_FINISHED;
   }
 #endif
 
   BKE_reportf(
       op->reports, RPT_ERROR, "Failure to perform external file operation on \"%s\"", filepath);
-  WM_cursor_set(CTX_wm_window(C), WM_CURSOR_DEFAULT);
+  WM_cursor_set(CTX_wm_window(*C), WM_CURSOR_DEFAULT);
   return OPERATOR_CANCELLED;
 }
 
 static std::string file_external_operation_get_description(bContext * /*C*/,
-                                                           wmOperatorType * /*ot*/,
+                                                           wmOperatorType & /*ot*/,
                                                            PointerRNA *ptr)
 {
   const char *description = "";
@@ -1998,24 +1997,24 @@ static void file_os_operations_menu_draw(const bContext *C_const, Menu *menu)
     return;
   }
 
-  SpaceFile *sfile = CTX_wm_space_file(C);
-  FileSelectParams *params = ED_fileselect_get_active_params(sfile);
+  SpaceFile *sfile = CTX_wm_space_file(*C);
+  const FileSelectParams *params = ED_fileselect_get_active_params(sfile);
   if (!sfile || !params) {
     return;
   }
 
   char dir[FILE_MAX_LIBEXTRA];
-  if (filelist_islibrary(sfile->files, dir, nullptr)) {
+  if (filelist_islibrary(*sfile->files, dir, nullptr)) {
     return;
   }
 
-  int numfiles = filelist_files_ensure(sfile->files);
-  FileDirEntry *fileentry = nullptr;
+  int numfiles = filelist_files_ensure(*sfile->files);
+  const FileDirEntry *fileentry = nullptr;
   int num_selected = 0;
 
   for (int i = 0; i < numfiles; i++) {
-    if (filelist_entry_select_index_get(sfile->files, i, CHECK_ALL)) {
-      fileentry = filelist_file(sfile->files, i);
+    if (filelist_entry_select_index_get(*sfile->files, i, CHECK_ALL)) {
+      fileentry = filelist_file(*sfile->files, i);
       num_selected++;
     }
   }
@@ -2025,8 +2024,8 @@ static void file_os_operations_menu_draw(const bContext *C_const, Menu *menu)
   }
 
   char path[FILE_MAX_LIBEXTRA];
-  filelist_file_get_full_path(sfile->files, fileentry, path);
-  const char *root = filelist_dir(sfile->files);
+  filelist_file_get_full_path(sfile->files, *fileentry, path);
+  const char *root = filelist_dir(*sfile->files);
 
   ui::Layout &layout = *menu->layout;
   layout.operator_context_set(wm::OpCallContext::InvokeDefault);
@@ -2055,7 +2054,7 @@ static void file_os_operations_menu_draw(const bContext *C_const, Menu *menu)
   }
 }
 
-static bool file_os_operations_menu_poll(const bContext *C_const, MenuType * /*mt*/)
+static bool file_os_operations_menu_poll(const bContext *C_const, MenuType & /*mt*/)
 {
   bContext *C = const_cast<bContext *>(C_const);
 
@@ -2064,28 +2063,28 @@ static bool file_os_operations_menu_poll(const bContext *C_const, MenuType * /*m
     return false;
   }
 
-  SpaceFile *sfile = CTX_wm_space_file(C);
-  FileSelectParams *params = ED_fileselect_get_active_params(sfile);
+  SpaceFile *sfile = CTX_wm_space_file(*C);
+  const FileSelectParams *params = ED_fileselect_get_active_params(sfile);
 
   if (sfile && params) {
     char dir[FILE_MAX_LIBEXTRA];
-    if (filelist_islibrary(sfile->files, dir, nullptr)) {
+    if (filelist_islibrary(*sfile->files, dir, nullptr)) {
       return false;
     }
 
-    int numfiles = filelist_files_ensure(sfile->files);
+    int numfiles = filelist_files_ensure(*sfile->files);
     int num_selected = 0;
     for (int i = 0; i < numfiles; i++) {
-      if (filelist_entry_select_index_get(sfile->files, i, CHECK_ALL)) {
+      if (filelist_entry_select_index_get(*sfile->files, i, CHECK_ALL)) {
         num_selected++;
       }
     }
 
     if (num_selected > 1) {
-      CTX_wm_operator_poll_msg_set(C, "More than one item is selected");
+      CTX_wm_operator_poll_msg_set(*C, "More than one item is selected");
     }
     else if (num_selected < 1) {
-      CTX_wm_operator_poll_msg_set(C, "No items are selected");
+      CTX_wm_operator_poll_msg_set(*C, "No items are selected");
     }
     else {
       return true;
@@ -2119,12 +2118,12 @@ void file_external_operations_menu_register()
  */
 static bool file_execute(bContext *C, SpaceFile *sfile)
 {
-  Main *bmain = CTX_data_main(C);
+  const Main *bmain = CTX_data_main(C);
   FileSelectParams *params = ED_fileselect_get_active_params(sfile);
   if (!params) {
     return false;
   }
-  FileDirEntry *file = filelist_file(sfile->files, params->active_file);
+  FileDirEntry *file = filelist_file(*sfile->files, params->active_file);
 
   if (file && file->redirection_path) {
     /* redirection_path is an absolute path that takes precedence
@@ -2150,18 +2149,18 @@ static bool file_execute(bContext *C, SpaceFile *sfile)
       BLI_path_normalize_native(params->dir);
       BLI_path_append_dir(params->dir, file->relpath);
     }
-    ED_file_change_dir(C);
+    ED_file_change_dir(*C);
   }
   /* Opening file, sends events now, so things get handled on window-queue level. */
   else if (sfile->op) {
-    ScrArea *area = CTX_wm_area(C);
+    ScrArea *area = CTX_wm_area(*C);
     FSMenu *fsmenu = ED_fsmenu_get();
-    wmOperator *op = sfile->op;
+    wmOperator &op = *sfile->op;
     char filepath[FILE_MAX];
 
     sfile->op = nullptr;
 
-    file_sfile_to_operator_ex(C, bmain, op, sfile, filepath);
+    file_sfile_to_operator_ex(C, bmain, op, *sfile, filepath);
 
     if (BLI_exists(params->dir)) {
       fsmenu_insert_entry(fsmenu,
@@ -2172,9 +2171,9 @@ static bool file_execute(bContext *C, SpaceFile *sfile)
                           FSMenuInsert(FS_INSERT_SAVE | FS_INSERT_FIRST));
     }
 
-    fsmenu_write_file_and_refresh_or_report_error(fsmenu, area, op->reports);
+    fsmenu_write_file_and_refresh_or_report_error(fsmenu, area, op.reports);
 
-    WM_event_fileselect_event(CTX_wm_manager(C), op, EVT_FILESELECT_EXEC);
+    WM_event_fileselect_event(*CTX_wm_manager(*C), &op, EVT_FILESELECT_EXEC);
   }
 
   return true;
@@ -2182,7 +2181,7 @@ static bool file_execute(bContext *C, SpaceFile *sfile)
 
 static wmOperatorStatus file_exec(bContext *C, wmOperator * /*op*/)
 {
-  SpaceFile *sfile = CTX_wm_space_file(C);
+  SpaceFile *sfile = CTX_wm_space_file(*C);
 
   if (!file_execute(C, sfile)) {
     return OPERATOR_CANCELLED;
@@ -2192,14 +2191,14 @@ static wmOperatorStatus file_exec(bContext *C, wmOperator * /*op*/)
 }
 
 static std::string file_execute_get_description(bContext *C,
-                                                wmOperatorType * /*ot*/,
+                                                wmOperatorType & /*ot*/,
                                                 PointerRNA * /*ptr*/)
 {
-  SpaceFile *sfile = CTX_wm_space_file(C);
-  if (sfile->op && sfile->op->type && sfile->op->type->description) {
+  const SpaceFile &sfile = *CTX_wm_space_file(*C);
+  if (sfile.op && sfile.op->type && sfile.op->type->description) {
     /* Return the description of the executed operator. Don't use get_description
      * as that will return file details for #WM_OT_open_mainfile. */
-    return TIP_(sfile->op->type->description);
+    return TIP_(sfile.op->type->description);
   }
   return {};
 }
@@ -2224,10 +2223,10 @@ void FILE_OT_execute(wmOperatorType *ot)
 /**
  * \returns false if the mouse doesn't hover a selectable item.
  */
-static bool file_ensure_hovered_is_active(bContext *C, const wmEvent *event)
+static bool file_ensure_hovered_is_active(bContext &C, const wmEvent &event)
 {
-  rcti rect = file_select_mval_to_select_rect(event->mval);
-  if (file_select(C, &rect, FILE_SEL_ADD, false, false) == FILE_SELECT_NOTHING) {
+  rcti rect = file_select_mval_to_select_rect(event.mval);
+  if (file_select(C, rect, FILE_SEL_ADD, false, false) == FILE_SELECT_NOTHING) {
     return false;
   }
 
@@ -2238,11 +2237,11 @@ static wmOperatorStatus file_execute_mouse_invoke(bContext *C,
                                                   wmOperator * /*op*/,
                                                   const wmEvent *event)
 {
-  ARegion *region = CTX_wm_region(C);
-  SpaceFile *sfile = CTX_wm_space_file(C);
+  const ARegion &region = *CTX_wm_region(*C);
+  SpaceFile &sfile = *CTX_wm_space_file(*C);
 
   if (!ED_fileselect_layout_is_inside_pt(
-          sfile->layout, &region->v2d, event->mval[0], event->mval[1]))
+          *sfile.layout, region.v2d, event->mval[0], event->mval[1]))
   {
     return OPERATOR_CANCELLED | OPERATOR_PASS_THROUGH;
   }
@@ -2251,11 +2250,11 @@ static wmOperatorStatus file_execute_mouse_invoke(bContext *C,
    * on mouse-press. This execute operator is called afterwards on the double-click event then.
    * However relying on this would be fragile and could break with keymap changes, so better to
    * have this mouse-execute operator that makes sure once more that the hovered file is active. */
-  if (!file_ensure_hovered_is_active(C, event)) {
+  if (!file_ensure_hovered_is_active(*C, *event)) {
     return OPERATOR_CANCELLED;
   }
 
-  if (!file_execute(C, sfile)) {
+  if (!file_execute(C, &sfile)) {
     return OPERATOR_CANCELLED;
   }
 
@@ -2285,8 +2284,8 @@ void FILE_OT_mouse_execute(wmOperatorType *ot)
 
 static wmOperatorStatus file_refresh_exec(bContext *C, wmOperator * /*unused*/)
 {
-  wmWindowManager *wm = CTX_wm_manager(C);
-  SpaceFile *sfile = CTX_wm_space_file(C);
+  wmWindowManager *wm = CTX_wm_manager(*C);
+  SpaceFile &sfile = *CTX_wm_space_file(*C);
   FSMenu *fsmenu = ED_fsmenu_get();
 
   ED_fileselect_clear(wm, sfile);
@@ -2294,7 +2293,7 @@ static wmOperatorStatus file_refresh_exec(bContext *C, wmOperator * /*unused*/)
   /* refresh system directory menu */
   fsmenu_refresh_system_category(fsmenu);
 
-  WM_event_add_notifier(C, NC_SPACE | ND_SPACE_FILE_LIST, nullptr);
+  WM_event_add_notifier(*C, NC_SPACE | ND_SPACE_FILE_LIST, nullptr);
 
   return OPERATOR_FINISHED;
 }
@@ -2319,21 +2318,21 @@ void FILE_OT_refresh(wmOperatorType *ot)
 
 static wmOperatorStatus file_parent_exec(bContext *C, wmOperator * /*unused*/)
 {
-  Main *bmain = CTX_data_main(C);
-  SpaceFile *sfile = CTX_wm_space_file(C);
+  const Main *bmain = CTX_data_main(C);
+  SpaceFile *sfile = CTX_wm_space_file(*C);
   FileSelectParams *params = ED_fileselect_get_active_params(sfile);
 
   if (params) {
     if (BLI_path_parent_dir(params->dir)) {
       BLI_path_abs(params->dir, BKE_main_blendfile_path(bmain));
       BLI_path_normalize_dir(params->dir);
-      ED_file_change_dir(C);
+      ED_file_change_dir(*C);
       if (params->recursion_level > 1) {
         /* Disable `dirtree` recursion when going up in tree. */
         params->recursion_level = 0;
-        filelist_setrecursion(sfile->files, params->recursion_level);
+        filelist_setrecursion(*sfile->files, params->recursion_level);
       }
-      WM_event_add_notifier(C, NC_SPACE | ND_SPACE_FILE_LIST, nullptr);
+      WM_event_add_notifier(*C, NC_SPACE | ND_SPACE_FILE_LIST, nullptr);
     }
   }
 
@@ -2361,17 +2360,17 @@ void FILE_OT_parent(wmOperatorType *ot)
 
 static wmOperatorStatus file_previous_exec(bContext *C, wmOperator * /*op*/)
 {
-  SpaceFile *sfile = CTX_wm_space_file(C);
+  SpaceFile *sfile = CTX_wm_space_file(*C);
   FileSelectParams *params = ED_fileselect_get_active_params(sfile);
 
   if (params) {
     folderlist_pushdir(sfile->folders_next, params->dir);
-    folderlist_popdir(sfile->folders_prev, params->dir);
+    folderlist_popdir(*sfile->folders_prev, params->dir);
     folderlist_pushdir(sfile->folders_next, params->dir);
 
-    ED_file_change_dir(C);
+    ED_file_change_dir(*C);
   }
-  WM_event_add_notifier(C, NC_SPACE | ND_SPACE_FILE_LIST, nullptr);
+  WM_event_add_notifier(*C, NC_SPACE | ND_SPACE_FILE_LIST, nullptr);
 
   return OPERATOR_FINISHED;
 }
@@ -2397,18 +2396,18 @@ void FILE_OT_previous(wmOperatorType *ot)
 
 static wmOperatorStatus file_next_exec(bContext *C, wmOperator * /*unused*/)
 {
-  SpaceFile *sfile = CTX_wm_space_file(C);
+  SpaceFile *sfile = CTX_wm_space_file(*C);
   FileSelectParams *params = ED_fileselect_get_active_params(sfile);
   if (params) {
     folderlist_pushdir(sfile->folders_prev, params->dir);
-    folderlist_popdir(sfile->folders_next, params->dir);
+    folderlist_popdir(*sfile->folders_next, params->dir);
 
     /* update folders_prev so we can check for it in #folderlist_clear_next() */
     folderlist_pushdir(sfile->folders_prev, params->dir);
 
-    ED_file_change_dir(C);
+    ED_file_change_dir(*C);
   }
-  WM_event_add_notifier(C, NC_SPACE | ND_SPACE_FILE_LIST, nullptr);
+  WM_event_add_notifier(*C, NC_SPACE | ND_SPACE_FILE_LIST, nullptr);
 
   return OPERATOR_FINISHED;
 }
@@ -2437,24 +2436,24 @@ static wmOperatorStatus file_smoothscroll_invoke(bContext *C,
                                                  wmOperator * /*op*/,
                                                  const wmEvent *event)
 {
-  ScrArea *area = CTX_wm_area(C);
-  SpaceFile *sfile = CTX_wm_space_file(C);
-  ARegion *region, *region_ctx = CTX_wm_region(C);
-  const bool is_horizontal = (sfile->layout->flag & FILE_LAYOUT_HOR) != 0;
+  const ScrArea *area = CTX_wm_area(*C);
+  SpaceFile &sfile = *CTX_wm_space_file(*C);
+  ARegion *region, *region_ctx = CTX_wm_region(*C);
+  const bool is_horizontal = (sfile.layout->flag & FILE_LAYOUT_HOR) != 0;
   int i;
 
   /* escape if not our timer */
-  if (sfile->smoothscroll_timer == nullptr || sfile->smoothscroll_timer != event->customdata) {
+  if (sfile.smoothscroll_timer == nullptr || sfile.smoothscroll_timer != event->customdata) {
     return OPERATOR_PASS_THROUGH;
   }
 
-  const int numfiles = filelist_files_ensure(sfile->files);
+  const int numfiles = filelist_files_ensure(*sfile.files);
 
   /* Due to asynchronous nature of file listing, we may execute this code before `file_refresh()`
    * editing entry is available in our listing,
    * so we also have to handle switching to rename mode here. */
-  FileSelectParams *params = ED_fileselect_get_active_params(sfile);
-  if ((params->rename_flag &
+  FileSelectParams &params = *ED_fileselect_get_active_params(&sfile);
+  if ((params.rename_flag &
        (FILE_PARAMS_RENAME_PENDING | FILE_PARAMS_RENAME_POSTSCROLL_PENDING)) != 0)
   {
     file_params_renamefile_activate(sfile, params);
@@ -2463,7 +2462,7 @@ static wmOperatorStatus file_smoothscroll_invoke(bContext *C,
   /* check if we are editing a name */
   int edit_idx = -1;
   for (i = 0; i < numfiles; i++) {
-    if (filelist_entry_select_index_get(sfile->files, i, CHECK_ALL) &
+    if (filelist_entry_select_index_get(*sfile.files, i, CHECK_ALL) &
         (FILE_SEL_EDITING | FILE_SEL_HIGHLIGHTED))
     {
       edit_idx = i;
@@ -2471,15 +2470,15 @@ static wmOperatorStatus file_smoothscroll_invoke(bContext *C,
     }
   }
 
-  wmWindowManager *wm = CTX_wm_manager(C);
-  wmWindow *win = CTX_wm_window(C);
+  wmWindowManager *wm = CTX_wm_manager(*C);
+  const wmWindow *win = CTX_wm_window(*C);
 
   /* if we are not editing, we are done */
   if (edit_idx == -1) {
     /* Do not invalidate timer if file-rename is still pending,
      * we might still be building the filelist and yet have to find edited entry. */
-    if (params->rename_flag == 0) {
-      file_params_smoothscroll_timer_clear(wm, win, sfile);
+    if (params.rename_flag == 0) {
+      file_params_smoothscroll_timer_clear(*wm, win, sfile);
     }
     return OPERATOR_PASS_THROUGH;
   }
@@ -2487,23 +2486,23 @@ static wmOperatorStatus file_smoothscroll_invoke(bContext *C,
   /* we need the correct area for scrolling */
   region = BKE_area_find_region_type(area, RGN_TYPE_WINDOW);
   if (!region || region->regiontype != RGN_TYPE_WINDOW) {
-    file_params_smoothscroll_timer_clear(wm, win, sfile);
+    file_params_smoothscroll_timer_clear(*wm, win, sfile);
     return OPERATOR_PASS_THROUGH;
   }
 
   /* Number of items in a block (i.e. lines in a column in horizontal layout, or columns in a line
    * in vertical layout).
    */
-  const int items_block_size = is_horizontal ? sfile->layout->rows : sfile->layout->flow_columns;
+  const int items_block_size = is_horizontal ? sfile.layout->rows : sfile.layout->flow_columns;
 
   /* Scroll offset is the first file in the row/column we are editing in. */
-  if (sfile->scroll_offset == 0) {
-    sfile->scroll_offset = (edit_idx / items_block_size) * items_block_size;
+  if (sfile.scroll_offset == 0) {
+    sfile.scroll_offset = (edit_idx / items_block_size) * items_block_size;
   }
 
-  const int numfiles_layout = ED_fileselect_layout_numfiles(sfile->layout, region);
+  const int numfiles_layout = ED_fileselect_layout_numfiles(*sfile.layout, region);
   const int first_visible_item = ED_fileselect_layout_offset(
-      sfile->layout, int(region->v2d.cur.xmin), int(-region->v2d.cur.ymax));
+      sfile.layout, int(region->v2d.cur.xmin), int(-region->v2d.cur.ymax));
   const int last_visible_item = first_visible_item + numfiles_layout + 1;
 
   /* NOTE: the special case for vertical layout is because filename is at the bottom of items then,
@@ -2527,27 +2526,27 @@ static wmOperatorStatus file_smoothscroll_invoke(bContext *C,
 
   /* Check if we have reached our final scroll position. */
   /* File-list has to be ready, otherwise it makes no sense to stop scrolling yet. */
-  const bool is_ready = filelist_is_ready(sfile->files);
+  const bool is_ready = filelist_is_ready(*sfile.files);
   /* Edited item must be in the 'middle' of shown area (kind of approximated).
    * Note that we have to do the check in 'block space', not in 'item space' here. */
   const bool is_centered = (abs(middle_offset / items_block_size -
-                                sfile->scroll_offset / items_block_size) == 0);
+                                sfile.scroll_offset / items_block_size) == 0);
   /* OR edited item must be towards the beginning, and we are scrolled fully to the start. */
-  const bool is_full_start = ((sfile->scroll_offset < min_middle_offset) &&
+  const bool is_full_start = ((sfile.scroll_offset < min_middle_offset) &&
                               (min_curr_scroll - min_tot_scroll < 1.0f) &&
                               (middle_offset - min_middle_offset < items_block_size));
   /* OR edited item must be towards the end, and we are scrolled fully to the end.
    * This one is crucial (unlike the one for the beginning), because without it scrolling
    * fully to the end, and last column or row will end up only partially drawn. */
-  const bool is_full_end = ((sfile->scroll_offset > max_middle_offset) &&
+  const bool is_full_end = ((sfile.scroll_offset > max_middle_offset) &&
                             (max_tot_scroll - max_curr_scroll < 1.0f) &&
                             (max_middle_offset - middle_offset < items_block_size));
 
   if (is_ready && (is_centered || is_full_start || is_full_end)) {
-    file_params_smoothscroll_timer_clear(wm, win, sfile);
+    file_params_smoothscroll_timer_clear(*wm, win, sfile);
     /* Post-scroll (after rename has been validated by user) is done,
      * rename process is totally finished, cleanup. */
-    if ((params->rename_flag & FILE_PARAMS_RENAME_POSTSCROLL_ACTIVE) != 0) {
+    if ((params.rename_flag & FILE_PARAMS_RENAME_POSTSCROLL_ACTIVE) != 0) {
       file_params_renamefile_clear(params);
     }
     return OPERATOR_FINISHED;
@@ -2555,7 +2554,7 @@ static wmOperatorStatus file_smoothscroll_invoke(bContext *C,
 
   /* Temporarily set context to the main window region,
    * so that the pan operator works. */
-  CTX_wm_region_set(C, region);
+  CTX_wm_region_set(*C, region);
 
   /* scroll one step in the desired direction */
   int deltax = 0;
@@ -2568,13 +2567,13 @@ static wmOperatorStatus file_smoothscroll_invoke(bContext *C,
 
   /* Number of blocks (columns in horizontal layout, rows otherwise) between current middle of
    * screen, and final goal position. */
-  const int diff_offset = sfile->scroll_offset / items_block_size -
+  const int diff_offset = sfile.scroll_offset / items_block_size -
                           middle_offset / items_block_size;
   /* convert diff_offset into pixels. */
   const int diff_offset_delta = abs(diff_offset) *
                                 (is_horizontal ?
-                                     sfile->layout->tile_w + 2 * sfile->layout->tile_border_x :
-                                     sfile->layout->tile_h + 2 * sfile->layout->tile_border_y);
+                                     sfile.layout->tile_w + 2 * sfile.layout->tile_border_x :
+                                     sfile.layout->tile_h + 2 * sfile.layout->tile_border_y);
   const int scroll_delta = max_ii(2, diff_offset_delta / 15);
 
   if (diff_offset < 0) {
@@ -2598,12 +2597,12 @@ static wmOperatorStatus file_smoothscroll_invoke(bContext *C,
   RNA_int_set(&op_ptr, "deltay", deltay);
 
   WM_operator_name_call(C, "VIEW2D_OT_pan", wm::OpCallContext::ExecDefault, &op_ptr, event);
-  WM_operator_properties_free(&op_ptr);
+  WM_operator_properties_free(op_ptr);
 
   ED_region_tag_redraw(region);
 
   /* and restore context */
-  CTX_wm_region_set(C, region_ctx);
+  CTX_wm_region_set(*C, region_ctx);
 
   return OPERATOR_FINISHED;
 }
@@ -2629,8 +2628,8 @@ void FILE_OT_smoothscroll(wmOperatorType *ot)
 
 static wmOperatorStatus filepath_drop_exec(bContext *C, wmOperator *op)
 {
-  Main *bmain = CTX_data_main(C);
-  SpaceFile *sfile = CTX_wm_space_file(C);
+  const Main *bmain = CTX_data_main(C);
+  SpaceFile *sfile = CTX_wm_space_file(*C);
 
   if (sfile) {
     char filepath[FILE_MAX];
@@ -2644,11 +2643,11 @@ static wmOperatorStatus filepath_drop_exec(bContext *C, wmOperator *op)
     file_sfile_filepath_set(sfile, filepath);
 
     if (sfile->op) {
-      file_sfile_to_operator(C, bmain, sfile->op, sfile);
-      file_draw_check(C);
+      file_sfile_to_operator(C, bmain, *sfile->op, *sfile);
+      file_draw_check(*C);
     }
 
-    WM_event_add_notifier(C, NC_SPACE | ND_SPACE_FILE_PARAMS, nullptr);
+    WM_event_add_notifier(*C, NC_SPACE | ND_SPACE_FILE_PARAMS, nullptr);
     return OPERATOR_FINISHED;
   }
 
@@ -2706,8 +2705,8 @@ static wmOperatorStatus file_directory_new_exec(bContext *C, wmOperator *op)
   char dirpath[FILE_MAX];
   bool generate_name = true;
 
-  wmWindowManager *wm = CTX_wm_manager(C);
-  SpaceFile *sfile = CTX_wm_space_file(C);
+  wmWindowManager *wm = CTX_wm_manager(*C);
+  SpaceFile *sfile = CTX_wm_space_file(*C);
   FileSelectParams *params = ED_fileselect_get_active_params(sfile);
   const bool do_diropen = RNA_boolean_get(op->ptr, "open");
 
@@ -2720,7 +2719,7 @@ static wmOperatorStatus file_directory_new_exec(bContext *C, wmOperator *op)
 
   {
     PropertyRNA *prop = RNA_struct_find_property(op->ptr, "directory");
-    RNA_property_string_get(op->ptr, prop, dirpath);
+    RNA_property_string_get(*op->ptr, prop, dirpath);
     if (dirpath[0] != '\0') {
       generate_name = false;
     }
@@ -2771,18 +2770,18 @@ static wmOperatorStatus file_directory_new_exec(bContext *C, wmOperator *op)
     rename_flag = FILE_PARAMS_RENAME_PENDING;
   }
 
-  file_params_invoke_rename_postscroll(wm, CTX_wm_window(C), sfile);
+  file_params_invoke_rename_postscroll(*wm, CTX_wm_window(*C), *sfile);
   params->rename_flag = rename_flag;
 
   /* reload dir to make sure we're seeing what's in the directory */
-  ED_fileselect_clear(wm, sfile);
+  ED_fileselect_clear(wm, *sfile);
 
   if (do_diropen) {
     STRNCPY(params->dir, dirpath);
-    ED_file_change_dir(C);
+    ED_file_change_dir(*C);
   }
 
-  WM_event_add_notifier(C, NC_SPACE | ND_SPACE_FILE_LIST, nullptr);
+  WM_event_add_notifier(*C, NC_SPACE | ND_SPACE_FILE_LIST, nullptr);
 
   return OPERATOR_FINISHED;
 }
@@ -2795,7 +2794,7 @@ static wmOperatorStatus file_directory_new_invoke(bContext *C,
    * when entering a path from the file selector. Without a confirmation,
    * a typo will create the path without any prompt. See #128567. */
   if (RNA_boolean_get(op->ptr, "confirm")) {
-    return WM_operator_confirm_ex(C,
+    return WM_operator_confirm_ex(*C,
                                   op,
                                   IFACE_("Create new directory?"),
                                   nullptr,
@@ -2826,7 +2825,7 @@ void FILE_OT_directory_new(wmOperatorType *ot)
   RNA_def_property_flag(prop, PROP_SKIP_SAVE);
   prop = RNA_def_boolean(ot->srna, "open", false, "Open", "Open new directory");
   RNA_def_property_flag(prop, PROP_SKIP_SAVE);
-  WM_operator_properties_confirm_or_exec(ot);
+  WM_operator_properties_confirm_or_exec(*ot);
 }
 
 /** \} */
@@ -2835,7 +2834,7 @@ void FILE_OT_directory_new(wmOperatorType *ot)
 /** \name Refresh File List Operator
  * \{ */
 
-static void file_expand_directory(const Main *bmain, FileSelectParams *params)
+static void file_expand_directory(const Main *bmain, FileSelectParams &params)
 {
   /* NOTE: Arbitrary conventions are used here which are OK for user facing logic
    * Attempting to resolve the path to *something* valid is OK for user input
@@ -2844,13 +2843,13 @@ static void file_expand_directory(const Main *bmain, FileSelectParams *params)
   /* The path was invalid, fall back to the default root. */
   bool do_reset = false;
 
-  if (params->dir[0] == '\0') {
+  if (params.dir[0] == '\0') {
     do_reset = true;
   }
-  else if (BLI_path_is_rel(params->dir)) { /* `//` literal. */
+  else if (BLI_path_is_rel(params.dir)) { /* `//` literal. */
     const char *blendfile_path = BKE_main_blendfile_path(bmain);
     if (blendfile_path[0] != '\0') {
-      BLI_path_abs(params->dir, blendfile_path);
+      BLI_path_abs(params.dir, blendfile_path);
     }
     else {
       /* Ignore relative paths for unsaved files.
@@ -2859,32 +2858,32 @@ static void file_expand_directory(const Main *bmain, FileSelectParams *params)
       do_reset = true;
     }
   }
-  else if (params->dir[0] == '~') {
+  else if (params.dir[0] == '~') {
     /* While path handling expansion typically doesn't support home directory expansion
      * in Blender, this is a convenience to be able to type in a single character.
      * Even though this is a UNIX convention, it's harmless to expand on WIN32 as well. */
     if (const char *home_dir = BLI_dir_home()) {
-      char tmpstr[sizeof(params->dir) - 1];
-      STRNCPY(tmpstr, params->dir + 1);
-      BLI_path_join(params->dir, home_dir, tmpstr);
+      char tmpstr[sizeof(params.dir) - 1];
+      STRNCPY(tmpstr, params.dir + 1);
+      BLI_path_join(params.dir, home_dir, tmpstr);
     }
     else {
       do_reset = true;
     }
   }
 #ifdef WIN32
-  else if (BLI_path_is_win32_drive_only(params->dir)) {
+  else if (BLI_path_is_win32_drive_only(params.dir)) {
     /* Change `C:` --> `C:\`, see: #28102. */
-    params->dir[2] = SEP;
-    params->dir[3] = '\0';
+    params.dir[2] = SEP;
+    params.dir[3] = '\0';
   }
-  else if (BLI_path_is_unc(params->dir)) {
-    BLI_path_normalize_unc(params->dir);
+  else if (BLI_path_is_unc(params.dir)) {
+    BLI_path_normalize_unc(params.dir);
   }
 #endif /* WIN32 */
 
   if (do_reset) {
-    STRNCPY(params->dir, BKE_appdir_folder_root());
+    STRNCPY(params.dir, BKE_appdir_folder_root());
   }
 }
 
@@ -2950,7 +2949,7 @@ static bool can_create_dir_from_user_input(const char dir[FILE_MAX_LIBEXTRA])
 
 void file_directory_enter_handle(bContext *C, void * /*arg_unused*/, void * /*arg_but*/)
 {
-  SpaceFile *sfile = CTX_wm_space_file(C);
+  SpaceFile *sfile = CTX_wm_space_file(*C);
   FileSelectParams *params = ED_fileselect_get_active_params(sfile);
   if (params == nullptr) [[unlikely]] {
     return;
@@ -2961,10 +2960,10 @@ void file_directory_enter_handle(bContext *C, void * /*arg_unused*/, void * /*ar
 
   STRNCPY(old_dir, params->dir);
 
-  file_expand_directory(bmain, params);
+  file_expand_directory(bmain, *params);
 
   /* Special case, user may have pasted a path including a file-name into the directory. */
-  if (!filelist_is_dir(sfile->files, params->dir)) {
+  if (!filelist_is_dir(*sfile->files, params->dir)) {
     char tdir[FILE_MAX_LIBEXTRA];
     char *group, *name;
 
@@ -2991,21 +2990,21 @@ void file_directory_enter_handle(bContext *C, void * /*arg_unused*/, void * /*ar
   BLI_assert(!BLI_path_is_rel(params->dir));
   BLI_path_normalize_dir(params->dir);
 
-  if (filelist_is_dir(sfile->files, params->dir)) {
+  if (filelist_is_dir(*sfile->files, params->dir)) {
     /* Avoids flickering when nothing's changed. */
     if (!STREQ(params->dir, old_dir)) {
       /* If directory exists, enter it immediately. */
-      ED_file_change_dir(C);
+      ED_file_change_dir(*C);
     }
   }
   else if (!can_create_dir_from_user_input(params->dir)) {
-    const char *lastdir = folderlist_peeklastdir(sfile->folders_prev);
+    const char *lastdir = folderlist_peeklastdir(*sfile->folders_prev);
     if (lastdir) {
       STRNCPY(params->dir, lastdir);
     }
   }
   else {
-    const char *lastdir = folderlist_peeklastdir(sfile->folders_prev);
+    const char *lastdir = folderlist_peeklastdir(*sfile->folders_prev);
     char tdir[FILE_MAX_LIBEXTRA];
 
     /* If we are "inside" a `.blend` library, we cannot do anything. */
@@ -3014,7 +3013,7 @@ void file_directory_enter_handle(bContext *C, void * /*arg_unused*/, void * /*ar
     }
     else {
       /* If not, ask to create it and enter if confirmed. */
-      wmOperatorType *ot = WM_operatortype_find("FILE_OT_directory_new", false);
+      wmOperatorType &ot = *WM_operatortype_find("FILE_OT_directory_new", false);
       PointerRNA ptr = WM_operator_properties_create_ptr(ot);
       RNA_string_set(&ptr, "directory", params->dir);
       RNA_boolean_set(&ptr, "open", true);
@@ -3025,29 +3024,29 @@ void file_directory_enter_handle(bContext *C, void * /*arg_unused*/, void * /*ar
         STRNCPY(params->dir, lastdir);
       }
 
-      WM_operator_name_call_ptr(C, ot, wm::OpCallContext::InvokeDefault, &ptr, nullptr);
-      WM_operator_properties_free(&ptr);
+      WM_operator_name_call_ptr(*C, ot, wm::OpCallContext::InvokeDefault, &ptr, nullptr);
+      WM_operator_properties_free(ptr);
     }
   }
 
-  WM_event_add_notifier(C, NC_SPACE | ND_SPACE_FILE_LIST, nullptr);
+  WM_event_add_notifier(*C, NC_SPACE | ND_SPACE_FILE_LIST, nullptr);
 }
 
 void file_filename_enter_handle(bContext *C, void * /*arg_unused*/, void *arg_but)
 {
-  SpaceFile *sfile = CTX_wm_space_file(C);
+  SpaceFile *sfile = CTX_wm_space_file(*C);
   FileSelectParams *params = ED_fileselect_get_active_params(sfile);
   if (params == nullptr) [[unlikely]] {
     return;
   }
 
   const Main *bmain = CTX_data_main(C);
-  ui::Button *but = static_cast<ui::Button *>(arg_but);
+  const ui::Button *but = static_cast<ui::Button *>(arg_but);
 
-  file_expand_directory(bmain, params);
+  file_expand_directory(bmain, *params);
 
   char matched_file[FILE_MAX] = "";
-  int matches = file_select_match(sfile, params->file, matched_file);
+  int matches = file_select_match(*sfile, params->file, matched_file);
 
   /* It's important this runs *after* #file_select_match,
    * so making "safe" doesn't remove shell-style globing characters. */
@@ -3059,26 +3058,26 @@ void file_filename_enter_handle(bContext *C, void * /*arg_unused*/, void *arg_bu
      * with the first selected file of the match. */
     STRNCPY(params->file, matched_file);
 
-    WM_event_add_notifier(C, NC_SPACE | ND_SPACE_FILE_PARAMS, nullptr);
+    WM_event_add_notifier(*C, NC_SPACE | ND_SPACE_FILE_PARAMS, nullptr);
 
     if (matches == 1) {
       char filepath[sizeof(params->dir)];
       BLI_path_join(filepath, params->dir, params->file);
 
       /* If directory, open it and empty filename field. */
-      if (filelist_is_dir(sfile->files, filepath)) {
+      if (filelist_is_dir(*sfile->files, filepath)) {
         BLI_path_abs(filepath, BKE_main_blendfile_path(bmain));
         BLI_path_normalize_dir(filepath);
         STRNCPY(params->dir, filepath);
         params->file[0] = '\0';
-        ED_file_change_dir(C);
-        textbutton_activate_but(C, but);
-        WM_event_add_notifier(C, NC_SPACE | ND_SPACE_FILE_PARAMS, nullptr);
+        ED_file_change_dir(*C);
+        textbutton_activate_but(*C, but);
+        WM_event_add_notifier(*C, NC_SPACE | ND_SPACE_FILE_PARAMS, nullptr);
       }
     }
     else {
       BLI_assert(matches > 1);
-      file_draw_check(C);
+      file_draw_check(*C);
     }
   }
 }
@@ -3091,14 +3090,14 @@ void file_filename_enter_handle(bContext *C, void * /*arg_unused*/, void *arg_bu
 
 static wmOperatorStatus file_hidedot_exec(bContext *C, wmOperator * /*unused*/)
 {
-  wmWindowManager *wm = CTX_wm_manager(C);
-  SpaceFile *sfile = CTX_wm_space_file(C);
+  wmWindowManager *wm = CTX_wm_manager(*C);
+  SpaceFile *sfile = CTX_wm_space_file(*C);
   FileSelectParams *params = ED_fileselect_get_active_params(sfile);
 
   if (params) {
     params->flag ^= FILE_HIDE_DOT;
-    ED_fileselect_clear(wm, sfile);
-    WM_event_add_notifier(C, NC_SPACE | ND_SPACE_FILE_LIST, nullptr);
+    ED_fileselect_clear(wm, *sfile);
+    WM_event_add_notifier(*C, NC_SPACE | ND_SPACE_FILE_LIST, nullptr);
   }
 
   return OPERATOR_FINISHED;
@@ -3125,14 +3124,14 @@ void FILE_OT_hidedot(wmOperatorType *ot)
 
 static bool file_filenum_poll(bContext *C)
 {
-  SpaceFile *sfile = CTX_wm_space_file(C);
+  const SpaceFile *sfile = CTX_wm_space_file(*C);
 
   /* File browsing only operator (not asset browsing). */
   if (!ED_operator_file_browsing_active(C)) {
     return false;
   }
 
-  FileSelectParams *params = ED_fileselect_get_active_params(sfile);
+  const FileSelectParams *params = ED_fileselect_get_active_params(sfile);
   return params && (params->flag & FILE_CHECK_EXISTING);
 }
 
@@ -3167,15 +3166,15 @@ static void filenum_newname(MutableCStr filename, int add)
 
 static wmOperatorStatus file_filenum_exec(bContext *C, wmOperator *op)
 {
-  SpaceFile *sfile = CTX_wm_space_file(C);
+  const SpaceFile *sfile = CTX_wm_space_file(*C);
   FileSelectParams *params = ED_fileselect_get_active_params(sfile);
-  ScrArea *area = CTX_wm_area(C);
+  ScrArea *area = CTX_wm_area(*C);
 
   int inc = RNA_int_get(op->ptr, "increment");
   if (params && (inc != 0)) {
     filenum_newname(params->file, inc);
     ED_area_tag_redraw(area);
-    file_draw_check(C);
+    file_draw_check(*C);
     // WM_event_add_notifier(C, NC_WINDOW, nullptr);
   }
 
@@ -3203,36 +3202,36 @@ void FILE_OT_filenum(wmOperatorType *ot)
 /** \name Rename File/Directory Operator
  * \{ */
 
-static void file_rename_state_activate(SpaceFile *sfile, int file_idx, bool require_selected)
+static void file_rename_state_activate(SpaceFile &sfile, int file_idx, bool require_selected)
 {
-  const int numfiles = filelist_files_ensure(sfile->files);
+  const int numfiles = filelist_files_ensure(*sfile.files);
 
   if ((file_idx >= 0) && (file_idx < numfiles)) {
-    FileDirEntry *file = filelist_file(sfile->files, file_idx);
+    FileDirEntry *file = filelist_file(*sfile.files, file_idx);
 
     if ((require_selected == false) ||
-        (filelist_entry_select_get(sfile->files, file, CHECK_ALL) & FILE_SEL_SELECTED))
+        (filelist_entry_select_get(sfile.files, file, CHECK_ALL) & FILE_SEL_SELECTED))
     {
-      FileSelectParams *params = ED_fileselect_get_active_params(sfile);
+      FileSelectParams &params = *ED_fileselect_get_active_params(&sfile);
 
       filelist_entry_select_index_set(
-          sfile->files, file_idx, FILE_SEL_ADD, FILE_SEL_EDITING, CHECK_ALL);
-      STRNCPY(params->renamefile, file->relpath);
+          *sfile.files, file_idx, FILE_SEL_ADD, FILE_SEL_EDITING, CHECK_ALL);
+      STRNCPY(params.renamefile, file->relpath);
       /* We can skip the pending state,
        * as we can directly set FILE_SEL_EDITING on the expected entry here. */
-      params->rename_flag = FILE_PARAMS_RENAME_ACTIVE;
+      params.rename_flag = FILE_PARAMS_RENAME_ACTIVE;
     }
   }
 }
 
 static wmOperatorStatus file_rename_exec(bContext *C, wmOperator * /*op*/)
 {
-  ScrArea *area = CTX_wm_area(C);
-  SpaceFile *sfile = reinterpret_cast<SpaceFile *>(CTX_wm_space_data(C));
-  FileSelectParams *params = ED_fileselect_get_active_params(sfile);
+  ScrArea *area = CTX_wm_area(*C);
+  SpaceFile *sfile = reinterpret_cast<SpaceFile *>(CTX_wm_space_data(*C));
+  const FileSelectParams *params = ED_fileselect_get_active_params(sfile);
 
   if (params) {
-    file_rename_state_activate(sfile, params->active_file, false);
+    file_rename_state_activate(*sfile, params->active_file, false);
     ED_area_tag_redraw(area);
   }
 
@@ -3264,20 +3263,20 @@ static bool file_delete_poll(bContext *C)
     return false;
   }
 
-  SpaceFile *sfile = CTX_wm_space_file(C);
-  FileSelectParams *params = ED_fileselect_get_active_params(sfile);
+  SpaceFile *sfile = CTX_wm_space_file(*C);
+  const FileSelectParams *params = ED_fileselect_get_active_params(sfile);
   if (!sfile || !params) {
     return false;
   }
 
   char dir[FILE_MAX_LIBEXTRA];
-  if (filelist_islibrary(sfile->files, dir, nullptr)) {
+  if (filelist_islibrary(*sfile->files, dir, nullptr)) {
     return false;
   }
 
-  int numfiles = filelist_files_ensure(sfile->files);
+  int numfiles = filelist_files_ensure(*sfile->files);
   for (int i = 0; i < numfiles; i++) {
-    if (filelist_entry_select_index_get(sfile->files, i, CHECK_ALL)) {
+    if (filelist_entry_select_index_get(*sfile->files, i, CHECK_ALL)) {
       /* Has a selected file -> the operator can run. */
       return true;
     }
@@ -3287,7 +3286,7 @@ static bool file_delete_poll(bContext *C)
 }
 
 static bool file_delete_single(const FileList *files,
-                               FileDirEntry *file,
+                               const FileDirEntry &file,
                                const char **r_error_message)
 {
   char filepath[FILE_MAX_LIBEXTRA];
@@ -3301,17 +3300,17 @@ static bool file_delete_single(const FileList *files,
 
 static wmOperatorStatus file_delete_exec(bContext *C, wmOperator *op)
 {
-  wmWindowManager *wm = CTX_wm_manager(C);
-  SpaceFile *sfile = CTX_wm_space_file(C);
-  int numfiles = filelist_files_ensure(sfile->files);
+  wmWindowManager *wm = CTX_wm_manager(*C);
+  SpaceFile &sfile = *CTX_wm_space_file(*C);
+  int numfiles = filelist_files_ensure(*sfile.files);
 
   const char *error_message = nullptr;
   bool report_error = false;
   errno = 0;
   for (int i = 0; i < numfiles; i++) {
-    if (filelist_entry_select_index_get(sfile->files, i, CHECK_ALL)) {
-      FileDirEntry *file = filelist_file(sfile->files, i);
-      if (!file_delete_single(sfile->files, file, &error_message)) {
+    if (filelist_entry_select_index_get(*sfile.files, i, CHECK_ALL)) {
+      const FileDirEntry &file = *filelist_file(*sfile.files, i);
+      if (!file_delete_single(sfile.files, file, &error_message)) {
         report_error = true;
       }
     }
@@ -3329,14 +3328,14 @@ static wmOperatorStatus file_delete_exec(bContext *C, wmOperator *op)
   }
 
   ED_fileselect_clear(wm, sfile);
-  WM_event_add_notifier(C, NC_SPACE | ND_SPACE_FILE_LIST, nullptr);
+  WM_event_add_notifier(*C, NC_SPACE | ND_SPACE_FILE_LIST, nullptr);
 
   return OPERATOR_FINISHED;
 }
 
 static wmOperatorStatus file_delete_invoke(bContext *C, wmOperator *op, const wmEvent * /*event*/)
 {
-  return WM_operator_confirm_ex(C,
+  return WM_operator_confirm_ex(*C,
                                 op,
                                 IFACE_("Delete selected files?"),
                                 nullptr,
@@ -3366,15 +3365,15 @@ void FILE_OT_delete(wmOperatorType *ot)
 
 static wmOperatorStatus file_start_filter_exec(bContext *C, wmOperator * /*op*/)
 {
-  const ScrArea *area = CTX_wm_area(C);
-  const SpaceFile *sfile = CTX_wm_space_file(C);
+  const ScrArea *area = CTX_wm_area(*C);
+  const SpaceFile *sfile = CTX_wm_space_file(*C);
   const FileSelectParams *params = ED_fileselect_get_active_params(sfile);
 
   if (area) {
     int regiontype = sfile->browse_mode == FILE_BROWSE_MODE_FILES ? RGN_TYPE_UI : RGN_TYPE_HEADER;
-    ARegion *region = BKE_region_find_in_listbase_by_type(&area->regionbase, regiontype);
+    ARegion *region = BKE_region_find_in_listbase_by_type(area->regionbase, regiontype);
     if (region) {
-      ED_region_activate_rna_prop(C, region, params, "filter_search");
+      ED_region_activate_rna_prop(C, *region, params, "filter_search");
     }
   }
 
@@ -3402,13 +3401,13 @@ void FILE_OT_start_filter(wmOperatorType *ot)
 
 static wmOperatorStatus file_edit_directory_path_exec(bContext *C, wmOperator * /*op*/)
 {
-  const ScrArea *area = CTX_wm_area(C);
-  const SpaceFile *sfile = CTX_wm_space_file(C);
+  const ScrArea *area = CTX_wm_area(*C);
+  const SpaceFile *sfile = CTX_wm_space_file(*C);
   const FileSelectParams *params = ED_fileselect_get_active_params(sfile);
 
   if (area) {
     for (ARegion &region : area->regionbase) {
-      if (ui::textbutton_activate_rna(C, &region, params, "directory")) {
+      if (ui::textbutton_activate_rna(C, region, params, "directory")) {
         break;
       }
     }

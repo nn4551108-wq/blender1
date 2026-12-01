@@ -128,35 +128,35 @@ enum {
   BEV_MODAL_PRECISION_OFF
 };
 
-static float get_bevel_offset(wmOperator *op)
+static float get_bevel_offset(wmOperator &op)
 {
-  if (RNA_enum_get(op->ptr, "offset_type") == BEVEL_AMT_PERCENT) {
-    return RNA_float_get(op->ptr, "offset_pct");
+  if (RNA_enum_get(op.ptr, "offset_type") == BEVEL_AMT_PERCENT) {
+    return RNA_float_get(op.ptr, "offset_pct");
   }
-  return RNA_float_get(op->ptr, "offset");
+  return RNA_float_get(op.ptr, "offset");
 }
 
-static void edbm_bevel_update_status_text(bContext *C, wmOperator *op)
+static void edbm_bevel_update_status_text(bContext &C, wmOperator &op)
 {
-  Scene *sce = CTX_data_scene(C);
-  BevelData *opdata = static_cast<BevelData *>(op->customdata);
+  const Scene *sce = CTX_data_scene(&C);
+  const BevelData &opdata = *static_cast<BevelData *>(op.customdata);
 
   char offset_str[NUM_STR_REP_LEN];
-  if (RNA_enum_get(op->ptr, "offset_type") == BEVEL_AMT_PERCENT) {
-    SNPRINTF_UTF8(offset_str, "%.1f%%", RNA_float_get(op->ptr, "offset_pct"));
+  if (RNA_enum_get(op.ptr, "offset_type") == BEVEL_AMT_PERCENT) {
+    SNPRINTF_UTF8(offset_str, "%.1f%%", RNA_float_get(op.ptr, "offset_pct"));
   }
   else {
-    double offset_val = double(RNA_float_get(op->ptr, "offset"));
-    const int precision = opdata->shift_value[opdata->value_mode] == -1.0f ? 4 : 7;
+    double offset_val = double(RNA_float_get(op.ptr, "offset"));
+    const int precision = opdata.shift_value[opdata.value_mode] == -1.0f ? 4 : 7;
     BKE_unit_value_as_string_scaled(
         offset_str, offset_val, precision * -1, B_UNIT_LENGTH, sce->unit, true, true);
   }
 
   PropertyRNA *prop;
   const char *mode_str, *omiter_str, *imiter_str, *vmesh_str, *profile_type_str, *affect_str;
-  prop = RNA_struct_find_property(op->ptr, "offset_type");
+  prop = RNA_struct_find_property(op.ptr, "offset_type");
   RNA_property_enum_name_gettexted(
-      C, op->ptr, prop, RNA_property_enum_get(op->ptr, prop), &mode_str);
+      &C, op.ptr, prop, RNA_property_enum_get(op.ptr, prop), &mode_str);
 
   /* Shown in area header. */
 
@@ -164,202 +164,199 @@ static void edbm_bevel_update_status_text(bContext *C, wmOperator *op)
                                                 mode_str,
                                                 offset_str,
                                                 IFACE_("Segments"),
-                                                RNA_int_get(op->ptr, "segments"),
+                                                RNA_int_get(op.ptr, "segments"),
                                                 IFACE_("Profile Shape"),
-                                                RNA_float_get(op->ptr, "profile"));
+                                                RNA_float_get(op.ptr, "profile"));
 
   ED_area_status_text(CTX_wm_area(C), header_status.c_str());
 
   /* Shown on Status Bar. */
 
-  prop = RNA_struct_find_property(op->ptr, "profile_type");
+  prop = RNA_struct_find_property(op.ptr, "profile_type");
   RNA_property_enum_name_gettexted(
-      C, op->ptr, prop, RNA_property_enum_get(op->ptr, prop), &profile_type_str);
-  prop = RNA_struct_find_property(op->ptr, "miter_outer");
+      &C, op.ptr, prop, RNA_property_enum_get(op.ptr, prop), &profile_type_str);
+  prop = RNA_struct_find_property(op.ptr, "miter_outer");
   RNA_property_enum_name_gettexted(
-      C, op->ptr, prop, RNA_property_enum_get(op->ptr, prop), &omiter_str);
-  prop = RNA_struct_find_property(op->ptr, "miter_inner");
+      &C, op.ptr, prop, RNA_property_enum_get(op.ptr, prop), &omiter_str);
+  prop = RNA_struct_find_property(op.ptr, "miter_inner");
   RNA_property_enum_name_gettexted(
-      C, op->ptr, prop, RNA_property_enum_get(op->ptr, prop), &imiter_str);
-  prop = RNA_struct_find_property(op->ptr, "vmesh_method");
+      &C, op.ptr, prop, RNA_property_enum_get(op.ptr, prop), &imiter_str);
+  prop = RNA_struct_find_property(op.ptr, "vmesh_method");
   RNA_property_enum_name_gettexted(
-      C, op->ptr, prop, RNA_property_enum_get(op->ptr, prop), &vmesh_str);
-  prop = RNA_struct_find_property(op->ptr, "affect");
+      &C, op.ptr, prop, RNA_property_enum_get(op.ptr, prop), &vmesh_str);
+  prop = RNA_struct_find_property(op.ptr, "affect");
   RNA_property_enum_name_gettexted(
-      C, op->ptr, prop, RNA_property_enum_get(op->ptr, prop), &affect_str);
+      &C, op.ptr, prop, RNA_property_enum_get(op.ptr, prop), &affect_str);
 
   WorkspaceStatus status(C);
-  status.opmodal(IFACE_("Confirm"), op->type, BEV_MODAL_CONFIRM);
-  status.opmodal(IFACE_("Cancel"), op->type, BEV_MODAL_CANCEL);
-  status.opmodal(
-      IFACE_("Precision mode"), op->type, BEV_MODAL_PRECISION_ON, opdata->use_precision);
-  status.opmodal(IFACE_("Snap"), op->type, BEV_MODAL_SNAP_ON, opdata->use_snap);
-  status.opmodal(IFACE_("Width Type"), op->type, BEV_MODAL_OFFSET_MODE_CHANGE);
+  status.opmodal(IFACE_("Confirm"), *op.type, BEV_MODAL_CONFIRM);
+  status.opmodal(IFACE_("Cancel"), *op.type, BEV_MODAL_CANCEL);
+  status.opmodal(IFACE_("Precision mode"), *op.type, BEV_MODAL_PRECISION_ON, opdata.use_precision);
+  status.opmodal(IFACE_("Snap"), *op.type, BEV_MODAL_SNAP_ON, opdata.use_snap);
+  status.opmodal(IFACE_("Width Type"), *op.type, BEV_MODAL_OFFSET_MODE_CHANGE);
 
   status.opmodal(
-      IFACE_("Width"), op->type, BEV_MODAL_VALUE_OFFSET, opdata->value_mode == OFFSET_VALUE);
-  status.opmodal(IFACE_("Segments"),
-                 op->type,
-                 BEV_MODAL_VALUE_SEGMENTS,
-                 opdata->value_mode == SEGMENTS_VALUE);
+      IFACE_("Width"), *op.type, BEV_MODAL_VALUE_OFFSET, opdata.value_mode == OFFSET_VALUE);
+  status.opmodal(
+      IFACE_("Segments"), *op.type, BEV_MODAL_VALUE_SEGMENTS, opdata.value_mode == SEGMENTS_VALUE);
   status.opmodal(IFACE_("Profile Shape"),
-                 op->type,
+                 *op.type,
                  BEV_MODAL_VALUE_PROFILE,
-                 opdata->value_mode == PROFILE_VALUE);
+                 opdata.value_mode == PROFILE_VALUE);
 
   status.opmodal(IFACE_("Clamp"),
-                 op->type,
+                 *op.type,
                  BEV_MODAL_CLAMP_OVERLAP_TOGGLE,
-                 RNA_boolean_get(op->ptr, "clamp_overlap"));
+                 RNA_boolean_get(op.ptr, "clamp_overlap"));
   status.opmodal(IFACE_("Harden"),
-                 op->type,
+                 *op.type,
                  BEV_MODAL_HARDEN_NORMALS_TOGGLE,
-                 RNA_boolean_get(op->ptr, "harden_normals"));
+                 RNA_boolean_get(op.ptr, "harden_normals"));
   status.opmodal(
-      IFACE_("Seam"), op->type, BEV_MODAL_MARK_SEAM_TOGGLE, RNA_boolean_get(op->ptr, "mark_seam"));
+      IFACE_("Seam"), *op.type, BEV_MODAL_MARK_SEAM_TOGGLE, RNA_boolean_get(op.ptr, "mark_seam"));
   status.opmodal(IFACE_("Sharp"),
-                 op->type,
+                 *op.type,
                  BEV_MODAL_MARK_SHARP_TOGGLE,
-                 RNA_boolean_get(op->ptr, "mark_sharp"));
+                 RNA_boolean_get(op.ptr, "mark_sharp"));
 
   std::string desc;
 
   desc = fmt::format("{} ({}) ", IFACE_("Affect"), affect_str);
-  status.opmodal(desc, op->type, BEV_MODAL_AFFECT_CHANGE);
+  status.opmodal(desc, *op.type, BEV_MODAL_AFFECT_CHANGE);
 
   desc = fmt::format("{} ({}) ", IFACE_("Outer"), omiter_str);
-  status.opmodal(desc, op->type, BEV_MODAL_OUTER_MITER_CHANGE);
+  status.opmodal(desc, *op.type, BEV_MODAL_OUTER_MITER_CHANGE);
 
   desc = fmt::format("{} ({}) ", IFACE_("Inner"), imiter_str);
-  status.opmodal(desc, op->type, BEV_MODAL_INNER_MITER_CHANGE);
+  status.opmodal(desc, *op.type, BEV_MODAL_INNER_MITER_CHANGE);
 
   desc = fmt::format("{} ({}) ", IFACE_("Profile Type"), profile_type_str);
-  status.opmodal(desc, op->type, BEV_MODAL_PROFILE_TYPE_CHANGE);
+  status.opmodal(desc, *op.type, BEV_MODAL_PROFILE_TYPE_CHANGE);
 
   desc = fmt::format("{} ({}) ", IFACE_("Intersection"), vmesh_str);
-  status.opmodal(desc, op->type, BEV_MODAL_VERTEX_MESH_CHANGE);
+  status.opmodal(desc, *op.type, BEV_MODAL_VERTEX_MESH_CHANGE);
 }
 
-static bool edbm_bevel_init(bContext *C, wmOperator *op, const bool is_modal)
+static bool edbm_bevel_init(const bContext &C, wmOperator &op, const bool is_modal)
 {
-  const Main *bmain = CTX_data_main(C);
-  Scene *scene = CTX_data_scene(C);
-  View3D *v3d = CTX_wm_view3d(C);
-  ToolSettings *ts = CTX_data_tool_settings(C);
-  ViewLayer *view_layer = CTX_data_view_layer(C);
+  const Main &bmain = *CTX_data_main(&C);
+  const Scene &scene = *CTX_data_scene(&C);
+  const View3D *v3d = CTX_wm_view3d(C);
+  ToolSettings &ts = *CTX_data_tool_settings(&C);
+  ViewLayer *view_layer = CTX_data_view_layer(&C);
 
   if (is_modal) {
-    RNA_float_set(op->ptr, "offset", 0.0f);
-    RNA_float_set(op->ptr, "offset_pct", 0.0f);
+    RNA_float_set(op.ptr, "offset", 0.0f);
+    RNA_float_set(op.ptr, "offset_pct", 0.0f);
   }
 
-  op->customdata = MEM_new<BevelData>(__func__);
-  BevelData *opdata = static_cast<BevelData *>(op->customdata);
-  opdata->max_obj_scale = FLT_MIN;
+  op.customdata = MEM_new<BevelData>(__func__);
+  BevelData &opdata = *static_cast<BevelData *>(op.customdata);
+  opdata.max_obj_scale = FLT_MIN;
 
   /* Put the Curve Profile from the toolsettings into the opdata struct */
-  opdata->custom_profile = ts->custom_bevel_profile_preset;
+  opdata.custom_profile = ts.custom_bevel_profile_preset;
 
-  opdata->use_automerge = scene->toolsettings->automerge & AUTO_MERGE;
-  opdata->automerge_threshold = scene->toolsettings->doublimit;
+  opdata.use_automerge = scene.toolsettings->automerge & AUTO_MERGE;
+  opdata.automerge_threshold = scene.toolsettings->doublimit;
 
   {
     const Vector<Object *> objects = BKE_view_layer_array_from_objects_in_edit_mode_unique_data(
-        *bmain, scene, view_layer, v3d);
+        bmain, &scene, view_layer, v3d);
     for (Object *obedit : objects) {
       float scale = mat4_to_scale(obedit->object_to_world().ptr());
-      opdata->max_obj_scale = max_ff(opdata->max_obj_scale, scale);
-      const BMesh *bm = BKE_editmesh_bmesh_ensure(obedit);
-      if (bm->totvertsel > 0) {
-        opdata->ob_store.append(BevelObjectStore{obedit, {}});
+      opdata.max_obj_scale = max_ff(opdata.max_obj_scale, scale);
+      const BMesh &bm = *BKE_editmesh_bmesh_ensure(obedit);
+      if (bm.totvertsel > 0) {
+        opdata.ob_store.append(BevelObjectStore{obedit, {}});
       }
     }
   }
 
-  opdata->is_modal = is_modal;
-  int otype = RNA_enum_get(op->ptr, "offset_type");
-  opdata->value_mode = (otype == BEVEL_AMT_PERCENT) ? OFFSET_VALUE_PERCENT : OFFSET_VALUE;
-  opdata->segments = float(RNA_int_get(op->ptr, "segments"));
+  opdata.is_modal = is_modal;
+  int otype = RNA_enum_get(op.ptr, "offset_type");
+  opdata.value_mode = (otype == BEVEL_AMT_PERCENT) ? OFFSET_VALUE_PERCENT : OFFSET_VALUE;
+  opdata.segments = float(RNA_int_get(op.ptr, "segments"));
   float pixels_per_inch = U.dpi;
 
   for (int i = 0; i < NUM_VALUE_KINDS; i++) {
-    opdata->shift_value[i] = -1.0f;
-    opdata->initial_length[i] = -1.0f;
+    opdata.shift_value[i] = -1.0f;
+    opdata.initial_length[i] = -1.0f;
     /* NOTE: scale for #OFFSET_VALUE will get overwritten in #edbm_bevel_invoke. */
-    opdata->scale[i] = value_scale_per_inch[i] / pixels_per_inch;
+    opdata.scale[i] = value_scale_per_inch[i] / pixels_per_inch;
 
-    initNumInput(&opdata->num_input[i]);
-    opdata->num_input[i].idx_max = 0;
-    opdata->num_input[i].val_flag[0] |= NUM_NO_NEGATIVE;
-    opdata->num_input[i].unit_type[0] = B_UNIT_NONE;
+    initNumInput(opdata.num_input[i]);
+    opdata.num_input[i].idx_max = 0;
+    opdata.num_input[i].val_flag[0] |= NUM_NO_NEGATIVE;
+    opdata.num_input[i].unit_type[0] = B_UNIT_NONE;
     if (i == SEGMENTS_VALUE) {
-      opdata->num_input[i].val_flag[0] |= NUM_NO_FRACTION | NUM_NO_ZERO;
+      opdata.num_input[i].val_flag[0] |= NUM_NO_FRACTION | NUM_NO_ZERO;
     }
     if (i == OFFSET_VALUE) {
-      opdata->num_input[i].unit_sys = scene->unit.system;
-      opdata->num_input[i].unit_type[0] = B_UNIT_LENGTH;
+      opdata.num_input[i].unit_sys = scene.unit.system;
+      opdata.num_input[i].unit_type[0] = B_UNIT_LENGTH;
     }
   }
 
   /* avoid the cost of allocating a bm copy */
   if (is_modal) {
-    ARegion *region = CTX_wm_region(C);
+    ARegion &region = *CTX_wm_region(C);
 
-    for (BevelObjectStore &ob_store : opdata->ob_store) {
+    for (BevelObjectStore &ob_store : opdata.ob_store) {
       Object *obedit = ob_store.ob;
       BMesh *bm = BKE_editmesh_bmesh_ensure(obedit);
       ob_store.mesh_backup = EDBM_redo_state_store(bm);
     }
-    opdata->draw_handle_pixel = ED_region_draw_cb_activate(region->runtime->type,
-                                                           ED_region_draw_mouse_line_cb,
-                                                           opdata->mcenter,
-                                                           REGION_DRAW_POST_PIXEL);
+    opdata.draw_handle_pixel = ED_region_draw_cb_activate(*region.runtime->type,
+                                                          ED_region_draw_mouse_line_cb,
+                                                          opdata.mcenter,
+                                                          REGION_DRAW_POST_PIXEL);
     G.moving = G_TRANSFORM_EDIT;
   }
 
   return true;
 }
 
-static bool edbm_bevel_calc(wmOperator *op)
+static bool edbm_bevel_calc(wmOperator &op)
 {
-  BevelData *opdata = static_cast<BevelData *>(op->customdata);
+  BevelData &opdata = *static_cast<BevelData *>(op.customdata);
   BMOperator bmop;
   bool changed_multi = false;
 
   const float offset = get_bevel_offset(op);
-  const int offset_type = RNA_enum_get(op->ptr, "offset_type");
-  const int profile_type = RNA_enum_get(op->ptr, "profile_type");
-  const int segments = RNA_int_get(op->ptr, "segments");
-  const float profile = RNA_float_get(op->ptr, "profile");
-  const bool affect = RNA_enum_get(op->ptr, "affect");
-  const bool clamp_overlap = RNA_boolean_get(op->ptr, "clamp_overlap");
-  const int material_init = RNA_int_get(op->ptr, "material");
-  const bool loop_slide = RNA_boolean_get(op->ptr, "loop_slide");
-  const bool mark_seam = RNA_boolean_get(op->ptr, "mark_seam");
-  const bool mark_sharp = RNA_boolean_get(op->ptr, "mark_sharp");
-  const bool harden_normals = RNA_boolean_get(op->ptr, "harden_normals");
-  const int face_strength_mode = RNA_enum_get(op->ptr, "face_strength_mode");
-  const int miter_outer = RNA_enum_get(op->ptr, "miter_outer");
-  const int miter_inner = RNA_enum_get(op->ptr, "miter_inner");
-  const float spread = RNA_float_get(op->ptr, "spread");
-  const int vmesh_method = RNA_enum_get(op->ptr, "vmesh_method");
+  const int offset_type = RNA_enum_get(op.ptr, "offset_type");
+  const int profile_type = RNA_enum_get(op.ptr, "profile_type");
+  const int segments = RNA_int_get(op.ptr, "segments");
+  const float profile = RNA_float_get(op.ptr, "profile");
+  const bool affect = RNA_enum_get(op.ptr, "affect");
+  const bool clamp_overlap = RNA_boolean_get(op.ptr, "clamp_overlap");
+  const int material_init = RNA_int_get(op.ptr, "material");
+  const bool loop_slide = RNA_boolean_get(op.ptr, "loop_slide");
+  const bool mark_seam = RNA_boolean_get(op.ptr, "mark_seam");
+  const bool mark_sharp = RNA_boolean_get(op.ptr, "mark_sharp");
+  const bool harden_normals = RNA_boolean_get(op.ptr, "harden_normals");
+  const int face_strength_mode = RNA_enum_get(op.ptr, "face_strength_mode");
+  const int miter_outer = RNA_enum_get(op.ptr, "miter_outer");
+  const int miter_inner = RNA_enum_get(op.ptr, "miter_inner");
+  const float spread = RNA_float_get(op.ptr, "spread");
+  const int vmesh_method = RNA_enum_get(op.ptr, "vmesh_method");
 
-  for (BevelObjectStore &ob_store : opdata->ob_store) {
-    Object *obedit = ob_store.ob;
-    Mesh *mesh = id_cast<Mesh *>(obedit->data);
-    EditMesh *em = mesh->runtime->edit_mesh.get();
-    BMesh *bm = BKE_editmesh_bmesh_ensure(obedit);
+  for (BevelObjectStore &ob_store : opdata.ob_store) {
+    Object &obedit = *ob_store.ob;
+    Mesh &mesh = *id_cast<Mesh *>(obedit.data);
+    EditMesh *em = mesh.runtime->edit_mesh.get();
+    BMesh &bm = *BKE_editmesh_bmesh_ensure(&obedit);
 
     /* revert to original mesh */
-    if (opdata->is_modal) {
-      EDBM_redo_state_restore(&ob_store.mesh_backup, em, bm, false);
+    if (opdata.is_modal) {
+      EDBM_redo_state_restore(&ob_store.mesh_backup, em, &bm, false);
     }
 
-    const int material = std::clamp(material_init, -1, obedit->totcol - 1);
+    const int material = std::clamp(material_init, -1, obedit.totcol - 1);
 
-    EDBM_op_init(bm,
+    EDBM_op_init(&bm,
                  &bmop,
-                 op,
+                 &op,
                  "bevel geom=%hev offset=%f segments=%i affect=%i offset_type=%i "
                  "profile_type=%i profile=%f clamp_overlap=%b material=%i loop_slide=%b "
                  "mark_seam=%b mark_sharp=%b harden_normals=%b face_strength_mode=%i "
@@ -382,23 +379,24 @@ static bool edbm_bevel_calc(wmOperator *op)
                  miter_outer,
                  miter_inner,
                  spread,
-                 opdata->custom_profile,
+                 opdata.custom_profile,
                  vmesh_method);
 
-    BMO_op_exec(bm, &bmop);
+    BMO_op_exec(bm, bmop);
 
     if (offset != 0.0f) {
       /* Not essential, but we may have some loose geometry that
        * won't get beveled and better not leave it selected. */
-      EDBM_flag_disable_all(bm, BM_ELEM_SELECT);
-      BMO_slot_buffer_hflag_enable(bm, bmop.slots_out, "faces.out", BM_FACE, BM_ELEM_SELECT, true);
+      EDBM_flag_disable_all(&bm, BM_ELEM_SELECT);
+      BMO_slot_buffer_hflag_enable(
+          &bm, bmop.slots_out, "faces.out", BM_FACE, BM_ELEM_SELECT, true);
       if (affect == BEVEL_AFFECT_VERTICES) {
         BMO_slot_buffer_hflag_enable(
-            bm, bmop.slots_out, "verts.out", BM_VERT, BM_ELEM_SELECT, true);
+            &bm, bmop.slots_out, "verts.out", BM_VERT, BM_ELEM_SELECT, true);
         BMO_slot_buffer_hflag_enable(
-            bm, bmop.slots_out, "edges.out", BM_EDGE, BM_ELEM_SELECT, true);
+            &bm, bmop.slots_out, "edges.out", BM_EDGE, BM_ELEM_SELECT, true);
 
-        if ((bm->selectmode & SCE_SELECT_VERTEX) == 0) {
+        if ((bm.selectmode & SCE_SELECT_VERTEX) == 0) {
           BM_mesh_select_mode_flush_ex(bm, SCE_SELECT_VERTEX, BMSelectFlushFlag::RecalcLenEdge);
         }
       }
@@ -406,12 +404,12 @@ static bool edbm_bevel_calc(wmOperator *op)
 
     bool changed = false;
 
-    if (opdata->use_automerge) {
+    if (opdata.use_automerge) {
       changed |= EDBM_automerge_connected(
-          obedit, false, BM_ELEM_SELECT, opdata->automerge_threshold);
+          obedit, false, BM_ELEM_SELECT, opdata.automerge_threshold);
     }
 
-    changed |= EDBM_op_finish(bm, &bmop, op, true);
+    changed |= EDBM_op_finish(bm, bmop, &op, true);
 
     /* no need to de-select existing geometry */
     if (changed) {
@@ -419,7 +417,7 @@ static bool edbm_bevel_calc(wmOperator *op)
       params.calc_looptris = true;
       params.calc_normals = true;
       params.is_destructive = true;
-      EDBM_update(id_cast<Mesh *>(obedit->data), &params);
+      EDBM_update(*id_cast<Mesh *>(obedit.data), params);
     }
 
     changed_multi |= changed;
@@ -427,135 +425,135 @@ static bool edbm_bevel_calc(wmOperator *op)
   return changed_multi;
 }
 
-static void edbm_bevel_exit(bContext *C, wmOperator *op)
+static void edbm_bevel_exit(const bContext &C, wmOperator &op)
 {
-  BevelData *opdata = static_cast<BevelData *>(op->customdata);
+  BevelData &opdata = *static_cast<BevelData *>(op.customdata);
   ScrArea *area = CTX_wm_area(C);
 
   if (area) {
     ED_area_status_text(area, nullptr);
   }
 
-  for (BevelObjectStore &ob_store : opdata->ob_store) {
-    EditMesh *em = BKE_editmesh_from_object(ob_store.ob);
-    BMesh *bm = BKE_editmesh_bmesh_ensure(ob_store.ob);
+  for (BevelObjectStore &ob_store : opdata.ob_store) {
+    const EditMesh &em = *BKE_editmesh_from_object(*ob_store.ob);
+    BMesh &bm = *BKE_editmesh_bmesh_ensure(ob_store.ob);
     /* Without this, faces surrounded by selected edges/verts will be unselected. */
-    if ((em->selectmode & SCE_SELECT_FACE) == 0) {
-      EDBM_selectmode_flush(bm, em->selectmode);
+    if ((em.selectmode & SCE_SELECT_FACE) == 0) {
+      EDBM_selectmode_flush(bm, em.selectmode);
     }
     EDBM_uvselect_clear(bm);
   }
 
-  if (opdata->is_modal) {
-    ARegion *region = CTX_wm_region(C);
-    for (BevelObjectStore &ob_store : opdata->ob_store) {
+  if (opdata.is_modal) {
+    ARegion &region = *CTX_wm_region(C);
+    for (BevelObjectStore &ob_store : opdata.ob_store) {
       EDBM_redo_state_free(&ob_store.mesh_backup);
     }
-    ED_region_draw_cb_exit(region->runtime->type, opdata->draw_handle_pixel);
+    ED_region_draw_cb_exit(*region.runtime->type, opdata.draw_handle_pixel);
     G.moving = 0;
   }
-  MEM_delete(opdata);
-  op->customdata = nullptr;
+  MEM_delete(&opdata);
+  op.customdata = nullptr;
 }
 
 static void edbm_bevel_cancel(bContext *C, wmOperator *op)
 {
-  BevelData *opdata = static_cast<BevelData *>(op->customdata);
-  if (opdata->is_modal) {
-    for (BevelObjectStore &ob_store : opdata->ob_store) {
-      Object *obedit = ob_store.ob;
+  BevelData &opdata = *static_cast<BevelData *>(op->customdata);
+  if (opdata.is_modal) {
+    for (BevelObjectStore &ob_store : opdata.ob_store) {
+      Object &obedit = *ob_store.ob;
       EditMesh *em = BKE_editmesh_from_object(obedit);
-      BMesh *bm = BKE_editmesh_bmesh_ensure(obedit);
+      BMesh *bm = BKE_editmesh_bmesh_ensure(&obedit);
       EDBM_redo_state_restore_and_free(&ob_store.mesh_backup, em, bm, true);
 
       EDBMUpdate_Params params{};
       params.calc_looptris = false;
       params.calc_normals = true;
       params.is_destructive = true;
-      EDBM_update(id_cast<Mesh *>(obedit->data), &params);
+      EDBM_update(*id_cast<Mesh *>(obedit.data), params);
     }
   }
 
-  edbm_bevel_exit(C, op);
+  edbm_bevel_exit(*C, *op);
 
   /* Need to force re-display or we may still view the modified result. */
-  ED_region_tag_redraw(CTX_wm_region(C));
+  ED_region_tag_redraw(CTX_wm_region(*C));
 }
 
 /* bevel! yay!! */
 static wmOperatorStatus edbm_bevel_exec(bContext *C, wmOperator *op)
 {
-  if (!edbm_bevel_init(C, op, false)) {
+  if (!edbm_bevel_init(*C, *op, false)) {
     return OPERATOR_CANCELLED;
   }
 
-  if (!edbm_bevel_calc(op)) {
+  if (!edbm_bevel_calc(*op)) {
     edbm_bevel_cancel(C, op);
     return OPERATOR_CANCELLED;
   }
 
-  edbm_bevel_exit(C, op);
+  edbm_bevel_exit(*C, *op);
 
   return OPERATOR_FINISHED;
 }
 
-static void edbm_bevel_calc_initial_length(wmOperator *op, const wmEvent *event, bool mode_changed)
+static void edbm_bevel_calc_initial_length(wmOperator &op, const wmEvent &event, bool mode_changed)
 {
-  BevelData *opdata = static_cast<BevelData *>(op->customdata);
+  BevelData &opdata = *static_cast<BevelData *>(op.customdata);
   const float mlen[2] = {
-      opdata->mcenter[0] - event->mval[0],
-      opdata->mcenter[1] - event->mval[1],
+      opdata.mcenter[0] - event.mval[0],
+      opdata.mcenter[1] - event.mval[1],
   };
   float len = len_v2(mlen);
-  int vmode = opdata->value_mode;
-  if (mode_changed || opdata->initial_length[vmode] == -1.0f) {
+  int vmode = opdata.value_mode;
+  if (mode_changed || opdata.initial_length[vmode] == -1.0f) {
     /* If current value is not default start value, adjust len so that
      * the scaling and offset in edbm_bevel_mouse_set_value will
      * start at current value */
-    float value = (vmode == SEGMENTS_VALUE) ? opdata->segments :
-                                              RNA_float_get(op->ptr, value_rna_name[vmode]);
-    float sc = opdata->scale[vmode];
+    float value = (vmode == SEGMENTS_VALUE) ? opdata.segments :
+                                              RNA_float_get(op.ptr, value_rna_name[vmode]);
+    float sc = opdata.scale[vmode];
     float st = value_start[vmode];
     if (value != value_start[vmode]) {
       len = (st + sc * (len - MVAL_PIXEL_MARGIN) - value) / sc;
     }
   }
-  opdata->initial_length[opdata->value_mode] = len;
+  opdata.initial_length[opdata.value_mode] = len;
 }
 
 static wmOperatorStatus edbm_bevel_invoke(bContext *C, wmOperator *op, const wmEvent *event)
 {
-  RegionView3D *rv3d = CTX_wm_region_view3d(C);
+  const RegionView3D *rv3d = CTX_wm_region_view3d(*C);
 
-  if (!edbm_bevel_init(C, op, true)) {
+  if (!edbm_bevel_init(*C, *op, true)) {
     return OPERATOR_CANCELLED;
   }
 
-  BevelData *opdata = static_cast<BevelData *>(op->customdata);
+  BevelData &opdata = *static_cast<BevelData *>(op->customdata);
 
-  opdata->launch_event = WM_userdef_event_type_from_keymap_type(event->type);
+  opdata.launch_event = WM_userdef_event_type_from_keymap_type(event->type);
 
   /* initialize mouse values */
   float center_3d[3];
   if (!ed::transform::calculateTransformCenter(
-          C, V3D_AROUND_CENTER_MEDIAN, center_3d, opdata->mcenter))
+          *C, V3D_AROUND_CENTER_MEDIAN, center_3d, opdata.mcenter))
   {
     /* in this case the tool will likely do nothing,
      * ideally this will never happen and should be checked for above */
-    opdata->mcenter[0] = opdata->mcenter[1] = 0;
+    opdata.mcenter[0] = opdata.mcenter[1] = 0;
   }
 
   /* for OFFSET_VALUE only, the scale is the size of a pixel under the mouse in 3d space */
-  opdata->scale[OFFSET_VALUE] = rv3d ? ED_view3d_pixel_size(rv3d, center_3d) : 1.0f;
+  opdata.scale[OFFSET_VALUE] = rv3d ? ED_view3d_pixel_size(*rv3d, center_3d) : 1.0f;
   /* since we are affecting untransformed object but seeing in transformed space,
    * compensate for that */
-  opdata->scale[OFFSET_VALUE] /= opdata->max_obj_scale;
+  opdata.scale[OFFSET_VALUE] /= opdata.max_obj_scale;
 
-  edbm_bevel_calc_initial_length(op, event, false);
+  edbm_bevel_calc_initial_length(*op, *event, false);
 
-  edbm_bevel_update_status_text(C, op);
+  edbm_bevel_update_status_text(*C, *op);
 
-  if (!edbm_bevel_calc(op)) {
+  if (!edbm_bevel_calc(*op)) {
     edbm_bevel_cancel(C, op);
     ED_workspace_status_text(C, nullptr);
     return OPERATOR_CANCELLED;
@@ -566,36 +564,36 @@ static wmOperatorStatus edbm_bevel_invoke(bContext *C, wmOperator *op, const wmE
   return OPERATOR_RUNNING_MODAL;
 }
 
-static void edbm_bevel_mouse_set_value(wmOperator *op, const wmEvent *event)
+static void edbm_bevel_mouse_set_value(wmOperator &op, const wmEvent &event)
 {
-  BevelData *opdata = static_cast<BevelData *>(op->customdata);
-  int vmode = opdata->value_mode;
+  BevelData &opdata = *static_cast<BevelData *>(op.customdata);
+  int vmode = opdata.value_mode;
 
   const float mdiff[2] = {
-      opdata->mcenter[0] - event->mval[0],
-      opdata->mcenter[1] - event->mval[1],
+      opdata.mcenter[0] - event.mval[0],
+      opdata.mcenter[1] - event.mval[1],
   };
 
-  float value = ((len_v2(mdiff) - MVAL_PIXEL_MARGIN) - opdata->initial_length[vmode]);
+  float value = ((len_v2(mdiff) - MVAL_PIXEL_MARGIN) - opdata.initial_length[vmode]);
 
   /* Scale according to value mode */
-  value = value_start[vmode] + value * opdata->scale[vmode];
+  value = value_start[vmode] + value * opdata.scale[vmode];
 
   /* Fake shift-transform... */
-  if (opdata->use_precision) {
-    if (opdata->shift_value[vmode] < 0.0f) {
-      opdata->shift_value[vmode] = (vmode == SEGMENTS_VALUE) ?
-                                       opdata->segments :
-                                       RNA_float_get(op->ptr, value_rna_name[vmode]);
+  if (opdata.use_precision) {
+    if (opdata.shift_value[vmode] < 0.0f) {
+      opdata.shift_value[vmode] = (vmode == SEGMENTS_VALUE) ?
+                                      opdata.segments :
+                                      RNA_float_get(op.ptr, value_rna_name[vmode]);
     }
-    value = (value - opdata->shift_value[vmode]) * 0.1f + opdata->shift_value[vmode];
+    value = (value - opdata.shift_value[vmode]) * 0.1f + opdata.shift_value[vmode];
   }
-  else if (opdata->shift_value[vmode] >= 0.0f) {
-    opdata->shift_value[vmode] = -1.0f;
+  else if (opdata.shift_value[vmode] >= 0.0f) {
+    opdata.shift_value[vmode] = -1.0f;
   }
 
-  if (opdata->use_snap) {
-    const float increment_factor = opdata->use_precision ?
+  if (opdata.use_snap) {
+    const float increment_factor = opdata.use_precision ?
                                        (value_snap_increments[vmode] *
                                         value_increments_precision_factors[vmode]) :
                                        value_snap_increments[vmode];
@@ -607,33 +605,33 @@ static void edbm_bevel_mouse_set_value(wmOperator *op, const wmEvent *event)
   /* Clamp according to value mode, and store value back. */
   CLAMP(value, value_clamp_min[vmode], value_clamp_max[vmode]);
   if (vmode == SEGMENTS_VALUE) {
-    opdata->segments = value;
-    RNA_int_set(op->ptr, "segments", int(value + 0.5f));
+    opdata.segments = value;
+    RNA_int_set(op.ptr, "segments", int(value + 0.5f));
   }
   else {
-    RNA_float_set(op->ptr, value_rna_name[vmode], value);
+    RNA_float_set(op.ptr, value_rna_name[vmode], value);
   }
 }
 
-static void edbm_bevel_numinput_set_value(wmOperator *op)
+static void edbm_bevel_numinput_set_value(wmOperator &op)
 {
-  BevelData *opdata = static_cast<BevelData *>(op->customdata);
+  BevelData &opdata = *static_cast<BevelData *>(op.customdata);
 
-  int vmode = opdata->value_mode;
-  float value = (vmode == SEGMENTS_VALUE) ? opdata->segments :
-                                            RNA_float_get(op->ptr, value_rna_name[vmode]);
-  applyNumInput(&opdata->num_input[vmode], &value);
+  int vmode = opdata.value_mode;
+  float value = (vmode == SEGMENTS_VALUE) ? opdata.segments :
+                                            RNA_float_get(op.ptr, value_rna_name[vmode]);
+  applyNumInput(opdata.num_input[vmode], &value);
   CLAMP(value, value_clamp_min[vmode], value_clamp_max[vmode]);
   if (vmode == SEGMENTS_VALUE) {
-    opdata->segments = value;
-    RNA_int_set(op->ptr, "segments", int(value));
+    opdata.segments = value;
+    RNA_int_set(op.ptr, "segments", int(value));
   }
   else {
-    RNA_float_set(op->ptr, value_rna_name[vmode], value);
+    RNA_float_set(op.ptr, value_rna_name[vmode], value);
   }
 }
 
-wmKeyMap *bevel_modal_keymap(wmKeyConfig *keyconf)
+wmKeyMap *bevel_modal_keymap(wmKeyConfig &keyconf)
 {
   static const EnumPropertyItem modal_items[] = {
       {BEV_MODAL_CANCEL, "CANCEL", 0, "Cancel", "Cancel bevel"},
@@ -703,7 +701,7 @@ wmKeyMap *bevel_modal_keymap(wmKeyConfig *keyconf)
     return nullptr;
   }
 
-  keymap = WM_modalkeymap_ensure(keyconf, "Bevel Modal Map", modal_items);
+  keymap = &WM_modalkeymap_ensure(keyconf, "Bevel Modal Map", modal_items);
 
   WM_modalkeymap_assign(keymap, "MESH_OT_bevel");
 
@@ -712,14 +710,14 @@ wmKeyMap *bevel_modal_keymap(wmKeyConfig *keyconf)
 
 static wmOperatorStatus edbm_bevel_modal(bContext *C, wmOperator *op, const wmEvent *event)
 {
-  BevelData *opdata = static_cast<BevelData *>(op->customdata);
-  const bool has_numinput = hasNumInput(&opdata->num_input[opdata->value_mode]);
+  BevelData &opdata = *static_cast<BevelData *>(op->customdata);
+  const bool has_numinput = hasNumInput(opdata.num_input[opdata.value_mode]);
   bool handled = false;
   short etype = event->type;
   short eval = event->val;
 
   /* When activated from toolbar, need to convert left-mouse release to confirm. */
-  if (ELEM(etype, LEFTMOUSE, opdata->launch_event) && (eval == KM_RELEASE) &&
+  if (ELEM(etype, LEFTMOUSE, opdata.launch_event) && (eval == KM_RELEASE) &&
       RNA_boolean_get(op->ptr, "release_confirm"))
   {
     etype = EVT_MODAL_MAP;
@@ -727,32 +725,32 @@ static wmOperatorStatus edbm_bevel_modal(bContext *C, wmOperator *op, const wmEv
   }
   /* Modal numinput active, try to handle numeric inputs first... */
   if (etype != EVT_MODAL_MAP && eval == KM_PRESS && has_numinput &&
-      handleNumInput(C, &opdata->num_input[opdata->value_mode], event))
+      handleNumInput(C, opdata.num_input[opdata.value_mode], *event))
   {
-    edbm_bevel_numinput_set_value(op);
-    edbm_bevel_calc(op);
-    edbm_bevel_update_status_text(C, op);
+    edbm_bevel_numinput_set_value(*op);
+    edbm_bevel_calc(*op);
+    edbm_bevel_update_status_text(*C, *op);
     return OPERATOR_RUNNING_MODAL;
   }
   if (etype == MOUSEMOVE) {
     if (!has_numinput) {
-      edbm_bevel_mouse_set_value(op, event);
-      edbm_bevel_calc(op);
-      edbm_bevel_update_status_text(C, op);
+      edbm_bevel_mouse_set_value(*op, *event);
+      edbm_bevel_calc(*op);
+      edbm_bevel_update_status_text(*C, *op);
       handled = true;
     }
   }
   else if (etype == MOUSEPAN) {
     float delta = 0.02f * (event->xy[1] - event->prev_xy[1]);
-    if (opdata->segments >= 1 && opdata->segments + delta < 1) {
-      opdata->segments = 1;
+    if (opdata.segments >= 1 && opdata.segments + delta < 1) {
+      opdata.segments = 1;
     }
     else {
-      opdata->segments += delta;
+      opdata.segments += delta;
     }
-    RNA_int_set(op->ptr, "segments", int(opdata->segments));
-    edbm_bevel_calc(op);
-    edbm_bevel_update_status_text(C, op);
+    RNA_int_set(op->ptr, "segments", int(opdata.segments));
+    edbm_bevel_calc(*op);
+    edbm_bevel_update_status_text(*C, *op);
     handled = true;
   }
   else if (etype == EVT_MODAL_MAP) {
@@ -763,24 +761,24 @@ static wmOperatorStatus edbm_bevel_modal(bContext *C, wmOperator *op, const wmEv
         return OPERATOR_CANCELLED;
 
       case BEV_MODAL_CONFIRM:
-        edbm_bevel_calc(op);
-        edbm_bevel_exit(C, op);
+        edbm_bevel_calc(*op);
+        edbm_bevel_exit(*C, *op);
         ED_workspace_status_text(C, nullptr);
         return OPERATOR_FINISHED;
 
       case BEV_MODAL_SEGMENTS_UP:
-        opdata->segments = opdata->segments + 1;
-        RNA_int_set(op->ptr, "segments", int(opdata->segments));
-        edbm_bevel_calc(op);
-        edbm_bevel_update_status_text(C, op);
+        opdata.segments = opdata.segments + 1;
+        RNA_int_set(op->ptr, "segments", int(opdata.segments));
+        edbm_bevel_calc(*op);
+        edbm_bevel_update_status_text(*C, *op);
         handled = true;
         break;
 
       case BEV_MODAL_SEGMENTS_DOWN:
-        opdata->segments = max_ff(opdata->segments - 1, 1);
-        RNA_int_set(op->ptr, "segments", int(opdata->segments));
-        edbm_bevel_calc(op);
-        edbm_bevel_update_status_text(C, op);
+        opdata.segments = max_ff(opdata.segments - 1, 1);
+        RNA_int_set(op->ptr, "segments", int(opdata.segments));
+        edbm_bevel_calc(*op);
+        edbm_bevel_update_status_text(*C, *op);
         handled = true;
         break;
 
@@ -790,48 +788,48 @@ static wmOperatorStatus edbm_bevel_modal(bContext *C, wmOperator *op, const wmEv
         if (type > BEVEL_AMT_PERCENT) {
           type = BEVEL_AMT_OFFSET;
         }
-        if (opdata->value_mode == OFFSET_VALUE && type == BEVEL_AMT_PERCENT) {
-          opdata->value_mode = OFFSET_VALUE_PERCENT;
+        if (opdata.value_mode == OFFSET_VALUE && type == BEVEL_AMT_PERCENT) {
+          opdata.value_mode = OFFSET_VALUE_PERCENT;
         }
-        else if (opdata->value_mode == OFFSET_VALUE_PERCENT && type != BEVEL_AMT_PERCENT) {
-          opdata->value_mode = OFFSET_VALUE;
+        else if (opdata.value_mode == OFFSET_VALUE_PERCENT && type != BEVEL_AMT_PERCENT) {
+          opdata.value_mode = OFFSET_VALUE;
         }
         RNA_enum_set(op->ptr, "offset_type", type);
-        if (opdata->initial_length[opdata->value_mode] == -1.0f) {
-          edbm_bevel_calc_initial_length(op, event, true);
+        if (opdata.initial_length[opdata.value_mode] == -1.0f) {
+          edbm_bevel_calc_initial_length(*op, *event, true);
         }
       }
         /* Update offset accordingly to new offset_type. */
-        if (!has_numinput && ELEM(opdata->value_mode, OFFSET_VALUE, OFFSET_VALUE_PERCENT)) {
-          edbm_bevel_mouse_set_value(op, event);
+        if (!has_numinput && ELEM(opdata.value_mode, OFFSET_VALUE, OFFSET_VALUE_PERCENT)) {
+          edbm_bevel_mouse_set_value(*op, *event);
         }
-        edbm_bevel_calc(op);
-        edbm_bevel_update_status_text(C, op);
+        edbm_bevel_calc(*op);
+        edbm_bevel_update_status_text(*C, *op);
         handled = true;
         break;
 
       case BEV_MODAL_CLAMP_OVERLAP_TOGGLE: {
         bool clamp_overlap = RNA_boolean_get(op->ptr, "clamp_overlap");
         RNA_boolean_set(op->ptr, "clamp_overlap", !clamp_overlap);
-        edbm_bevel_calc(op);
-        edbm_bevel_update_status_text(C, op);
+        edbm_bevel_calc(*op);
+        edbm_bevel_update_status_text(*C, *op);
         handled = true;
         break;
       }
 
       case BEV_MODAL_VALUE_OFFSET:
-        opdata->value_mode = OFFSET_VALUE;
-        edbm_bevel_calc_initial_length(op, event, true);
+        opdata.value_mode = OFFSET_VALUE;
+        edbm_bevel_calc_initial_length(*op, *event, true);
         break;
 
       case BEV_MODAL_VALUE_PROFILE:
-        opdata->value_mode = PROFILE_VALUE;
-        edbm_bevel_calc_initial_length(op, event, true);
+        opdata.value_mode = PROFILE_VALUE;
+        edbm_bevel_calc_initial_length(*op, *event, true);
         break;
 
       case BEV_MODAL_VALUE_SEGMENTS:
-        opdata->value_mode = SEGMENTS_VALUE;
-        edbm_bevel_calc_initial_length(op, event, true);
+        opdata.value_mode = SEGMENTS_VALUE;
+        edbm_bevel_calc_initial_length(*op, *event, true);
         break;
 
       case BEV_MODAL_AFFECT_CHANGE: {
@@ -841,8 +839,8 @@ static wmOperatorStatus edbm_bevel_modal(bContext *C, wmOperator *op, const wmEv
           affect_type = BEVEL_AFFECT_VERTICES;
         }
         RNA_enum_set(op->ptr, "affect", affect_type);
-        edbm_bevel_calc(op);
-        edbm_bevel_update_status_text(C, op);
+        edbm_bevel_calc(*op);
+        edbm_bevel_update_status_text(*C, *op);
         handled = true;
         break;
       }
@@ -850,8 +848,8 @@ static wmOperatorStatus edbm_bevel_modal(bContext *C, wmOperator *op, const wmEv
       case BEV_MODAL_MARK_SEAM_TOGGLE: {
         bool mark_seam = RNA_boolean_get(op->ptr, "mark_seam");
         RNA_boolean_set(op->ptr, "mark_seam", !mark_seam);
-        edbm_bevel_calc(op);
-        edbm_bevel_update_status_text(C, op);
+        edbm_bevel_calc(*op);
+        edbm_bevel_update_status_text(*C, *op);
         handled = true;
         break;
       }
@@ -859,8 +857,8 @@ static wmOperatorStatus edbm_bevel_modal(bContext *C, wmOperator *op, const wmEv
       case BEV_MODAL_MARK_SHARP_TOGGLE: {
         bool mark_sharp = RNA_boolean_get(op->ptr, "mark_sharp");
         RNA_boolean_set(op->ptr, "mark_sharp", !mark_sharp);
-        edbm_bevel_calc(op);
-        edbm_bevel_update_status_text(C, op);
+        edbm_bevel_calc(*op);
+        edbm_bevel_update_status_text(*C, *op);
         handled = true;
         break;
       }
@@ -875,8 +873,8 @@ static wmOperatorStatus edbm_bevel_modal(bContext *C, wmOperator *op, const wmEv
           miter_inner = BEVEL_MITER_SHARP;
         }
         RNA_enum_set(op->ptr, "miter_inner", miter_inner);
-        edbm_bevel_calc(op);
-        edbm_bevel_update_status_text(C, op);
+        edbm_bevel_calc(*op);
+        edbm_bevel_update_status_text(*C, *op);
         handled = true;
         break;
       }
@@ -888,8 +886,8 @@ static wmOperatorStatus edbm_bevel_modal(bContext *C, wmOperator *op, const wmEv
           miter_outer = BEVEL_MITER_SHARP;
         }
         RNA_enum_set(op->ptr, "miter_outer", miter_outer);
-        edbm_bevel_calc(op);
-        edbm_bevel_update_status_text(C, op);
+        edbm_bevel_calc(*op);
+        edbm_bevel_update_status_text(*C, *op);
         handled = true;
         break;
       }
@@ -897,8 +895,8 @@ static wmOperatorStatus edbm_bevel_modal(bContext *C, wmOperator *op, const wmEv
       case BEV_MODAL_HARDEN_NORMALS_TOGGLE: {
         bool harden_normals = RNA_boolean_get(op->ptr, "harden_normals");
         RNA_boolean_set(op->ptr, "harden_normals", !harden_normals);
-        edbm_bevel_calc(op);
-        edbm_bevel_update_status_text(C, op);
+        edbm_bevel_calc(*op);
+        edbm_bevel_update_status_text(*C, *op);
         handled = true;
         break;
       }
@@ -910,8 +908,8 @@ static wmOperatorStatus edbm_bevel_modal(bContext *C, wmOperator *op, const wmEv
           profile_type = BEVEL_PROFILE_SUPERELLIPSE;
         }
         RNA_enum_set(op->ptr, "profile_type", profile_type);
-        edbm_bevel_calc(op);
-        edbm_bevel_update_status_text(C, op);
+        edbm_bevel_calc(*op);
+        edbm_bevel_update_status_text(*C, *op);
         handled = true;
         break;
       }
@@ -923,36 +921,36 @@ static wmOperatorStatus edbm_bevel_modal(bContext *C, wmOperator *op, const wmEv
           vmesh_method = BEVEL_VMESH_ADJ;
         }
         RNA_enum_set(op->ptr, "vmesh_method", vmesh_method);
-        edbm_bevel_calc(op);
-        edbm_bevel_update_status_text(C, op);
+        edbm_bevel_calc(*op);
+        edbm_bevel_update_status_text(*C, *op);
         handled = true;
         break;
       }
       case BEV_MODAL_PRECISION_ON: {
-        opdata->use_precision = true;
-        edbm_bevel_calc_initial_length(op, event, true);
-        edbm_bevel_update_status_text(C, op);
+        opdata.use_precision = true;
+        edbm_bevel_calc_initial_length(*op, *event, true);
+        edbm_bevel_update_status_text(*C, *op);
         handled = true;
         break;
       }
       case BEV_MODAL_PRECISION_OFF: {
-        opdata->use_precision = false;
-        edbm_bevel_calc_initial_length(op, event, true);
-        edbm_bevel_update_status_text(C, op);
+        opdata.use_precision = false;
+        edbm_bevel_calc_initial_length(*op, *event, true);
+        edbm_bevel_update_status_text(*C, *op);
         handled = true;
         break;
       }
       case BEV_MODAL_SNAP_ON: {
-        opdata->use_snap = true;
-        edbm_bevel_calc_initial_length(op, event, true);
-        edbm_bevel_update_status_text(C, op);
+        opdata.use_snap = true;
+        edbm_bevel_calc_initial_length(*op, *event, true);
+        edbm_bevel_update_status_text(*C, *op);
         handled = true;
         break;
       }
       case BEV_MODAL_SNAP_OFF: {
-        opdata->use_snap = false;
-        edbm_bevel_calc_initial_length(op, event, true);
-        edbm_bevel_update_status_text(C, op);
+        opdata.use_snap = false;
+        edbm_bevel_calc_initial_length(*op, *event, true);
+        edbm_bevel_update_status_text(*C, *op);
         handled = true;
         break;
       }
@@ -961,11 +959,11 @@ static wmOperatorStatus edbm_bevel_modal(bContext *C, wmOperator *op, const wmEv
 
   /* Modal numinput inactive, try to handle numeric inputs last... */
   if (!handled && eval == KM_PRESS &&
-      handleNumInput(C, &opdata->num_input[opdata->value_mode], event))
+      handleNumInput(C, opdata.num_input[opdata.value_mode], *event))
   {
-    edbm_bevel_numinput_set_value(op);
-    edbm_bevel_calc(op);
-    edbm_bevel_update_status_text(C, op);
+    edbm_bevel_numinput_set_value(*op);
+    edbm_bevel_calc(*op);
+    edbm_bevel_update_status_text(*C, *op);
     return OPERATOR_RUNNING_MODAL;
   }
 
@@ -1042,9 +1040,9 @@ static void edbm_bevel_ui(bContext *C, wmOperator *op)
   row->prop(op->ptr, "profile_type", ui::ITEM_R_EXPAND, std::nullopt, ICON_NONE);
   if (profile_type == BEVEL_PROFILE_CUSTOM) {
     /* Get an RNA pointer to ToolSettings to give to the curve profile template code. */
-    Scene *scene = CTX_data_scene(C);
+    Scene &scene = *CTX_data_scene(C);
     PointerRNA toolsettings_ptr = RNA_pointer_create_discrete(
-        &scene->id, RNA_ToolSettings, scene->toolsettings);
+        &scene.id, RNA_ToolSettings, scene.toolsettings);
     template_curve_profile(&layout, &toolsettings_ptr, "custom_bevel_profile_preset");
   }
 }
@@ -1149,8 +1147,8 @@ void MESH_OT_bevel(wmOperatorType *ot)
                "Width Type",
                "The method for determining the size of the bevel");
   prop = RNA_def_property(ot->srna, "offset", PROP_FLOAT, PROP_DISTANCE);
-  RNA_def_property_range(prop, 0.0, 1e6);
-  RNA_def_property_ui_range(prop, 0.0, 100.0, 1, 3);
+  RNA_def_property_range(*prop, 0.0, 1e6);
+  RNA_def_property_ui_range(*prop, 0.0, 100.0, 1, 3);
   RNA_def_property_ui_text(prop, "Width", "Bevel amount");
 
   RNA_def_enum(ot->srna,
@@ -1161,7 +1159,7 @@ void MESH_OT_bevel(wmOperatorType *ot)
                "The type of shape used to rebuild a beveled section");
 
   prop = RNA_def_property(ot->srna, "offset_pct", PROP_FLOAT, PROP_PERCENTAGE);
-  RNA_def_property_range(prop, 0.0, 100);
+  RNA_def_property_range(*prop, 0.0, 100);
   RNA_def_property_ui_text(prop, "Width Percent", "Bevel amount for percentage method");
 
   RNA_def_int(ot->srna,

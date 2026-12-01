@@ -240,7 +240,7 @@ static void object_clear_rot(Object *ob, const bool clear_delta)
         }
       }
       else if (ob->rotmode == ROT_MODE_AXISANGLE) {
-        eulO_to_axis_angle(ob->rotAxis, &ob->rotAngle, eul, EULER_ORDER_DEFAULT);
+        eulO_to_axis_angle(ob->rotAxis, ob->rotAngle, eul, EULER_ORDER_DEFAULT);
       }
       else {
         copy_v3_v3(ob->rot, eul);
@@ -255,9 +255,9 @@ static void object_clear_rot(Object *ob, const bool clear_delta)
       }
     }
     else if (ob->rotmode == ROT_MODE_AXISANGLE) {
-      unit_axis_angle(ob->rotAxis, &ob->rotAngle);
+      unit_axis_angle(ob->rotAxis, ob->rotAngle);
       if (clear_delta) {
-        unit_axis_angle(ob->drotAxis, &ob->drotAngle);
+        unit_axis_angle(ob->drotAxis, ob->drotAngle);
       }
     }
     else {
@@ -294,20 +294,20 @@ static void object_clear_scale(Object *ob, const bool clear_delta)
 }
 
 /* generic exec for clear-transform operators */
-static wmOperatorStatus object_clear_transform_generic_exec(bContext *C,
-                                                            wmOperator *op,
+static wmOperatorStatus object_clear_transform_generic_exec(bContext &C,
+                                                            wmOperator &op,
                                                             void (*clear_func)(Object *,
                                                                                const bool),
                                                             const char default_ksName[])
 {
-  Depsgraph *depsgraph = CTX_data_depsgraph_pointer(C);
-  Main *bmain = CTX_data_main(C);
-  Scene *scene = CTX_data_scene(C);
-  ViewLayer *view_layer = CTX_data_view_layer(C);
+  Depsgraph *depsgraph = CTX_data_depsgraph_pointer(&C);
+  Main *bmain = CTX_data_main(&C);
+  Scene *scene = CTX_data_scene(&C);
+  ViewLayer *view_layer = CTX_data_view_layer(&C);
   /* May be null. */
-  View3D *v3d = CTX_wm_view3d(C);
+  const View3D *v3d = CTX_wm_view3d(C);
   KeyingSet *ks;
-  const bool clear_delta = RNA_boolean_get(op->ptr, "clear_delta");
+  const bool clear_delta = RNA_boolean_get(op.ptr, "clear_delta");
 
   BLI_assert(!ELEM(nullptr, clear_func, default_ksName));
 
@@ -331,13 +331,13 @@ static wmOperatorStatus object_clear_transform_generic_exec(bContext *C,
 
   if (use_transform_skip_children) {
     BKE_scene_graph_evaluated_ensure(depsgraph, bmain);
-    xcs = xform_skip_child_container_create();
+    xcs = &xform_skip_child_container_create();
     xform_skip_child_container_item_ensure_from_array(
         xcs, *bmain, scene, view_layer, objects.data(), objects.size());
   }
   if (use_transform_data_origin) {
     BKE_scene_graph_evaluated_ensure(depsgraph, bmain);
-    xds = data_xform_container_create();
+    xds = &data_xform_container_create();
   }
 
   /* get KeyingSet to use */
@@ -349,25 +349,25 @@ static wmOperatorStatus object_clear_transform_generic_exec(bContext *C,
 
   for (Object *ob : objects) {
     if (use_transform_data_origin) {
-      data_xform_container_item_ensure(xds, ob);
+      data_xform_container_item_ensure(*xds, *ob);
     }
 
     /* run provided clearing function */
     clear_func(ob, clear_delta);
 
-    animrig::autokeyframe_object(C, scene, ob, ks);
+    animrig::autokeyframe_object(&C, scene, *ob, ks);
 
     /* tag for updates */
     DEG_id_tag_update(&ob->id, ID_RECALC_TRANSFORM);
   }
 
   if (use_transform_skip_children) {
-    object_xform_skip_child_container_update_all(xcs, bmain, depsgraph);
+    object_xform_skip_child_container_update_all(*xcs, bmain, depsgraph);
     object_xform_skip_child_container_destroy(xcs);
   }
 
   if (use_transform_data_origin) {
-    data_xform_container_update_all(xds, bmain, depsgraph);
+    data_xform_container_update_all(*xds, bmain, depsgraph);
     data_xform_container_destroy(xds);
   }
 
@@ -385,7 +385,7 @@ static wmOperatorStatus object_clear_transform_generic_exec(bContext *C,
 
 static wmOperatorStatus object_location_clear_exec(bContext *C, wmOperator *op)
 {
-  return object_clear_transform_generic_exec(C, op, object_clear_loc, ANIM_KS_LOCATION_ID);
+  return object_clear_transform_generic_exec(*C, *op, object_clear_loc, ANIM_KS_LOCATION_ID);
 }
 
 void OBJECT_OT_location_clear(wmOperatorType *ot)
@@ -419,7 +419,7 @@ void OBJECT_OT_location_clear(wmOperatorType *ot)
 
 static wmOperatorStatus object_rotation_clear_exec(bContext *C, wmOperator *op)
 {
-  return object_clear_transform_generic_exec(C, op, object_clear_rot, ANIM_KS_ROTATION_ID);
+  return object_clear_transform_generic_exec(*C, *op, object_clear_rot, ANIM_KS_ROTATION_ID);
 }
 
 void OBJECT_OT_rotation_clear(wmOperatorType *ot)
@@ -453,7 +453,7 @@ void OBJECT_OT_rotation_clear(wmOperatorType *ot)
 
 static wmOperatorStatus object_scale_clear_exec(bContext *C, wmOperator *op)
 {
-  return object_clear_transform_generic_exec(C, op, object_clear_scale, ANIM_KS_SCALING_ID);
+  return object_clear_transform_generic_exec(*C, *op, object_clear_scale, ANIM_KS_SCALING_ID);
 }
 
 void OBJECT_OT_scale_clear(wmOperatorType *ot)
@@ -505,7 +505,7 @@ static wmOperatorStatus object_origin_clear_exec(bContext *C, wmOperator * /*op*
   }
   CTX_DATA_END;
 
-  WM_event_add_notifier(C, NC_OBJECT | ND_TRANSFORM, nullptr);
+  WM_event_add_notifier(*C, NC_OBJECT | ND_TRANSFORM, nullptr);
 
   return OPERATOR_FINISHED;
 }
@@ -533,22 +533,22 @@ void OBJECT_OT_origin_clear(wmOperatorType *ot)
 
 /* use this when the loc/size/rot of the parent has changed but the children
  * should stay in the same place, e.g. for apply-size-rot or object center */
-static void ignore_parent_tx(Main *bmain, Depsgraph *depsgraph, Scene *scene, Object *ob)
+static void ignore_parent_tx(Main &bmain, Depsgraph *depsgraph, Scene *scene, const Object *ob)
 {
   Scene *scene_eval = DEG_get_evaluated_scene(depsgraph);
 
   /* a change was made, adjust the children to compensate */
-  for (Object &ob_child : bmain->objects) {
+  for (Object &ob_child : bmain.objects) {
     if (ob_child.parent == ob) {
-      Object *ob_child_eval = DEG_get_evaluated(depsgraph, &ob_child);
-      BKE_object_apply_mat4(ob_child_eval, ob_child_eval->object_to_world().ptr(), true, false);
+      Object &ob_child_eval = *DEG_get_evaluated(depsgraph, &ob_child);
+      BKE_object_apply_mat4(ob_child_eval, ob_child_eval.object_to_world().ptr(), true, false);
       invert_m4_m4(ob_child.parentinv,
                    BKE_object_calc_parent(depsgraph, scene, ob_child_eval).ptr());
       /* Copy result of BKE_object_apply_mat4(). */
-      BKE_object_transform_copy(&ob_child, ob_child_eval);
+      BKE_object_transform_copy(ob_child, ob_child_eval);
       /* Make sure evaluated object is in a consistent state with the original one.
        * It might be needed for applying transform on its children. */
-      copy_m4_m4(ob_child_eval->parentinv, ob_child.parentinv);
+      copy_m4_m4(ob_child_eval.parentinv, ob_child.parentinv);
       BKE_object_eval_transform_all(depsgraph, scene_eval, ob_child_eval);
       /* Tag for update.
        * This is because parent matrix did change, so in theory the child object might now be
@@ -558,25 +558,25 @@ static void ignore_parent_tx(Main *bmain, Depsgraph *depsgraph, Scene *scene, Ob
   }
 }
 
-static void append_sorted_object_parent_hierarchy(Object *root_object,
-                                                  Object *object,
+static void append_sorted_object_parent_hierarchy(const Object *root_object,
+                                                  Object &object,
                                                   Object **sorted_objects,
-                                                  int *object_index)
+                                                  int &object_index)
 {
-  if (!ELEM(object->parent, nullptr, root_object)) {
+  if (!ELEM(object.parent, nullptr, root_object)) {
     append_sorted_object_parent_hierarchy(
-        root_object, object->parent, sorted_objects, object_index);
+        root_object, *object.parent, sorted_objects, object_index);
   }
-  if (object->id.tag & ID_TAG_DOIT) {
-    sorted_objects[*object_index] = object;
-    (*object_index)++;
-    object->id.tag &= ~ID_TAG_DOIT;
+  if (object.id.tag & ID_TAG_DOIT) {
+    sorted_objects[object_index] = &object;
+    (object_index)++;
+    object.id.tag &= ~ID_TAG_DOIT;
   }
 }
 
-static Array<Object *> sorted_selected_editable_objects(bContext *C)
+static Array<Object *> sorted_selected_editable_objects(const bContext *C)
 {
-  Main *bmain = CTX_data_main(C);
+  Main &bmain = *CTX_data_main(C);
 
   /* Count all objects, but also tag all the selected ones. */
   BKE_main_id_tag_all(bmain, ID_TAG_DOIT, false);
@@ -597,7 +597,7 @@ static Array<Object *> sorted_selected_editable_objects(bContext *C)
     if ((object->id.tag & ID_TAG_DOIT) == 0) {
       continue;
     }
-    append_sorted_object_parent_hierarchy(object, object, sorted_objects.data(), &object_index);
+    append_sorted_object_parent_hierarchy(object, *object, sorted_objects.data(), object_index);
   }
   CTX_DATA_END;
 
@@ -607,9 +607,9 @@ static Array<Object *> sorted_selected_editable_objects(bContext *C)
 /**
  * Check if we need and can handle the special multiuser case.
  */
-static bool apply_objects_internal_can_multiuser(bContext *C)
+static bool apply_objects_internal_can_multiuser(const bContext *C)
 {
-  Object *obact = CTX_data_active_object(C);
+  const Object *obact = CTX_data_active_object(C);
 
   if (ELEM(nullptr, obact, obact->data)) {
     return false;
@@ -644,12 +644,12 @@ static bool apply_objects_internal_can_multiuser(bContext *C)
  */
 static bool apply_objects_internal_need_single_user(bContext *C)
 {
-  Object *ob = CTX_data_active_object(C);
+  const Object &ob = *CTX_data_active_object(C);
   BLI_assert(apply_objects_internal_can_multiuser(C));
 
   /* Counting the number of objects is valid since it's known the
    * selection is only made up of users of the active objects data. */
-  return (ID_REAL_USERS(ob->data) > CTX_DATA_COUNT(C, selected_editable_objects));
+  return (ID_REAL_USERS(ob.data) > CTX_DATA_COUNT(C, selected_editable_objects));
 }
 
 static wmOperatorStatus apply_objects_internal(bContext *C,
@@ -677,7 +677,7 @@ static wmOperatorStatus apply_objects_internal(bContext *C,
     obact = CTX_data_active_object(C);
     invert_m4_m4(obact_invmat, obact->object_to_world().ptr());
 
-    copy_m4_m4(obact_parent, BKE_object_calc_parent(depsgraph, scene, obact).ptr());
+    copy_m4_m4(obact_parent, BKE_object_calc_parent(depsgraph, scene, *obact).ptr());
     copy_m4_m4(obact_parentinv, obact->parentinv);
 
     if (apply_objects_internal_need_single_user(C)) {
@@ -685,13 +685,13 @@ static wmOperatorStatus apply_objects_internal(bContext *C,
         make_single_user = true;
       }
       else {
-        ID *obact_data = obact->data;
+        const ID &obact_data = *obact->data;
         BKE_reportf(reports,
                     RPT_ERROR,
                     R"(Cannot apply to a multi user: Object "%s", %s "%s", aborting)",
                     obact->id.name + 2,
-                    BKE_idtype_idcode_to_name(GS(obact_data->name)),
-                    obact_data->name + 2);
+                    BKE_idtype_idcode_to_name(GS(obact_data.name)),
+                    obact_data.name + 2);
         return OPERATOR_CANCELLED;
       }
     }
@@ -711,7 +711,7 @@ static wmOperatorStatus apply_objects_internal(bContext *C,
              OB_POINTCLOUD,
              OB_GREASE_PENCIL))
     {
-      ID *obdata = ob->data;
+      const ID *obdata = ob->data;
       if (!do_multi_user && ID_REAL_USERS(obdata) > 1) {
         BKE_reportf(reports,
                     RPT_ERROR,
@@ -734,10 +734,10 @@ static wmOperatorStatus apply_objects_internal(bContext *C,
     }
 
     if (ELEM(ob->type, OB_CURVES_LEGACY, OB_SURF)) {
-      ID *obdata = ob->data;
-      Curve *cu = id_cast<Curve *>(ob->data);
+      const ID *obdata = ob->data;
+      const Curve &cu = *id_cast<Curve *>(ob->data);
 
-      if (((ob->type == OB_CURVES_LEGACY) && !(cu->flag & CU_3D)) && (apply_rot || apply_loc)) {
+      if (((ob->type == OB_CURVES_LEGACY) && !(cu.flag & CU_3D)) && (apply_rot || apply_loc)) {
         BKE_reportf(
             reports,
             RPT_ERROR,
@@ -747,7 +747,7 @@ static wmOperatorStatus apply_objects_internal(bContext *C,
             obdata->name + 2);
         changed = false;
       }
-      if (cu->key) {
+      if (cu.key) {
         BKE_reportf(reports,
                     RPT_ERROR,
                     R"(Can't apply to a curve with shape-keys: Object "%s", %s "%s", aborting)",
@@ -769,8 +769,8 @@ static wmOperatorStatus apply_objects_internal(bContext *C,
     }
 
     if (ob->type == OB_LAMP) {
-      Light *la = id_cast<Light *>(ob->data);
-      if (la->type == LA_AREA) {
+      const Light &la = *id_cast<Light *>(ob->data);
+      if (la.type == LA_AREA) {
         if (apply_rot || apply_loc) {
           BKE_reportf(reports,
                       RPT_ERROR,
@@ -793,9 +793,9 @@ static wmOperatorStatus apply_objects_internal(bContext *C,
 
   if (make_single_user) {
     /* Make single user. */
-    single_obdata_user_make(bmain, scene, obact);
+    single_obdata_user_make(bmain, scene, *obact);
     BKE_main_id_newptr_and_tag_clear(bmain);
-    WM_event_add_notifier(C, NC_WINDOW, nullptr);
+    WM_event_add_notifier(*C, NC_WINDOW, nullptr);
     DEG_relations_tag_update(bmain);
   }
 
@@ -809,19 +809,19 @@ static wmOperatorStatus apply_objects_internal(bContext *C,
   for (Object *ob : objects) {
     /* calculate rotation/scale matrix */
     if (apply_scale && apply_rot) {
-      BKE_object_to_mat3(ob, rsmat);
+      BKE_object_to_mat3(*ob, rsmat);
     }
     else if (apply_scale) {
-      BKE_object_scale_to_mat3(ob, rsmat);
+      BKE_object_scale_to_mat3(*ob, rsmat);
     }
     else if (apply_rot) {
       float tmat[3][3], timat[3][3];
 
       /* simple rotation matrix */
-      BKE_object_rot_to_mat3(ob, rsmat, true);
+      BKE_object_rot_to_mat3(*ob, rsmat, true);
 
       /* correct for scale, note mul_m3_m3m3 has swapped args! */
-      BKE_object_scale_to_mat3(ob, tmat);
+      BKE_object_scale_to_mat3(*ob, tmat);
       if (!invert_m3_m3(timat, tmat)) {
         BKE_reportf(
             reports,
@@ -847,7 +847,7 @@ static wmOperatorStatus apply_objects_internal(bContext *C,
       if (!(apply_scale && apply_rot)) {
         float tmat[3][3];
         /* correct for scale and rotation that is still applied */
-        BKE_object_to_mat3(ob, obmat);
+        BKE_object_to_mat3(*ob, obmat);
         invert_m3_m3(iobmat, obmat);
         mul_m3_m3m3(tmat, rsmat, iobmat);
         mul_m3_v3(tmat, mat[3]);
@@ -863,56 +863,56 @@ static wmOperatorStatus apply_objects_internal(bContext *C,
       id_us_plus(ob->data);
     }
     else if (ob->type == OB_MESH) {
-      Mesh *mesh = id_cast<Mesh *>(ob->data);
+      Mesh &mesh = *id_cast<Mesh *>(ob->data);
 
       if (apply_scale) {
-        multiresModifier_scale_disp(depsgraph, scene, ob);
+        multiresModifier_scale_disp(depsgraph, scene, *ob);
       }
 
-      bke::mesh_custom_normals_to_free(*mesh);
+      bke::mesh_custom_normals_to_free(mesh);
       /* adjust data */
-      bke::mesh_transform(*mesh, float4x4(mat), true);
+      bke::mesh_transform(mesh, float4x4(mat), true);
       /* The determinant of mat will be negative for objects with an odd number of negative scale
        * axes, since the normals will be flipped when scale is applied, we provide the option to
        * flip them back. */
       if (corrective_flip_normals && math::determinant(float4x4(mat)) < 0.0f) {
-        bke::mesh_flip_faces(*mesh, IndexMask(mesh->faces_num));
+        bke::mesh_flip_faces(mesh, IndexMask(mesh.faces_num));
       }
-      bke::mesh_custom_normals_to_tangent_space(*mesh);
+      bke::mesh_custom_normals_to_tangent_space(mesh);
     }
     else if (ob->type == OB_ARMATURE) {
-      bArmature *arm = id_cast<bArmature *>(ob->data);
+      bArmature &arm = *id_cast<bArmature *>(ob->data);
       BKE_armature_transform(arm, mat, do_props);
     }
     else if (ob->type == OB_LATTICE) {
-      Lattice *lt = id_cast<Lattice *>(ob->data);
+      Lattice &lt = *id_cast<Lattice *>(ob->data);
 
       BKE_lattice_transform(lt, mat, true);
     }
     else if (ob->type == OB_MBALL) {
-      MetaBall *mb = id_cast<MetaBall *>(ob->data);
+      MetaBall &mb = *id_cast<MetaBall *>(ob->data);
       BKE_mball_transform(mb, mat, do_props);
     }
     else if (ELEM(ob->type, OB_CURVES_LEGACY, OB_SURF)) {
-      Curve *cu = id_cast<Curve *>(ob->data);
+      Curve &cu = *id_cast<Curve *>(ob->data);
       scale = mat3_to_scale(rsmat);
       BKE_curve_transform_ex(cu, mat, true, do_props, scale);
     }
     else if (ob->type == OB_FONT) {
-      Curve *cu = id_cast<Curve *>(ob->data);
+      Curve &cu = *id_cast<Curve *>(ob->data);
 
       scale = mat3_to_scale(rsmat);
 
-      for (int i = 0; i < cu->totbox; i++) {
-        TextBox *tb = &cu->tb[i];
-        tb->x *= scale;
-        tb->y *= scale;
-        tb->w *= scale;
-        tb->h *= scale;
+      for (int i = 0; i < cu.totbox; i++) {
+        TextBox &tb = cu.tb[i];
+        tb.x *= scale;
+        tb.y *= scale;
+        tb.w *= scale;
+        tb.h *= scale;
       }
 
       if (do_props) {
-        cu->fsize *= scale;
+        cu.fsize *= scale;
       }
     }
     else if (ob->type == OB_CURVES) {
@@ -926,7 +926,7 @@ static wmOperatorStatus apply_objects_internal(bContext *C,
       const float scalef = mat4_to_scale(mat);
 
       for (const int layer_i : grease_pencil.layers().index_range()) {
-        bke::greasepencil::Layer &layer = grease_pencil.layer(layer_i);
+        const bke::greasepencil::Layer &layer = grease_pencil.layer(layer_i);
         const float4x4 layer_to_object = layer.to_object_space(*ob);
         const float4x4 object_to_layer = math::invert(layer_to_object);
         const Map<bke::greasepencil::FramesMapKeyT, GreasePencilFrame> frames = layer.frames();
@@ -957,7 +957,7 @@ static wmOperatorStatus apply_objects_internal(bContext *C,
       pointcloud.tag_positions_changed();
     }
     else if (ob->type == OB_CAMERA) {
-      MovieClip *clip = BKE_object_movieclip_get(scene, ob, false);
+      MovieClip *clip = BKE_object_movieclip_get(scene, *ob, false);
 
       /* applying scale on camera actually scales clip's reconstruction.
        * of there's clip assigned to camera nothing to do actually.
@@ -967,7 +967,7 @@ static wmOperatorStatus apply_objects_internal(bContext *C,
       }
 
       if (apply_scale) {
-        BKE_tracking_reconstruction_scale(&clip->tracking, ob->scale);
+        BKE_tracking_reconstruction_scale(clip->tracking, ob->scale);
       }
     }
     else if (ob->type == OB_EMPTY) {
@@ -990,29 +990,29 @@ static wmOperatorStatus apply_objects_internal(bContext *C,
       }
     }
     else if (ob->type == OB_LAMP) {
-      Light *la = id_cast<Light *>(ob->data);
-      if (la->type != LA_AREA) {
+      Light &la = *id_cast<Light *>(ob->data);
+      if (la.type != LA_AREA) {
         continue;
       }
 
       bool keeps_aspect_ratio = compare_ff_relative(rsmat[0][0], rsmat[1][1], FLT_EPSILON, 64);
-      if ((la->area_shape == LA_AREA_SQUARE) && !keeps_aspect_ratio) {
-        la->area_shape = LA_AREA_RECT;
-        la->area_sizey = la->area_size;
+      if ((la.area_shape == LA_AREA_SQUARE) && !keeps_aspect_ratio) {
+        la.area_shape = LA_AREA_RECT;
+        la.area_sizey = la.area_size;
       }
-      else if ((la->area_shape == LA_AREA_DISK) && !keeps_aspect_ratio) {
-        la->area_shape = LA_AREA_ELLIPSE;
-        la->area_sizey = la->area_size;
+      else if ((la.area_shape == LA_AREA_DISK) && !keeps_aspect_ratio) {
+        la.area_shape = LA_AREA_ELLIPSE;
+        la.area_sizey = la.area_size;
       }
 
-      la->area_size *= rsmat[0][0];
-      la->area_sizey *= rsmat[1][1];
-      la->area_sizez *= rsmat[2][2];
+      la.area_size *= rsmat[0][0];
+      la.area_sizey *= rsmat[1][1];
+      la.area_sizez *= rsmat[2][2];
 
       /* Explicit tagging is required for Lamp ID because, unlike Geometry IDs like Mesh,
        * it is not covered by the `ID_RECALC_GEOMETRY` flag applied to the object at the end
        * of this loop. */
-      DEG_id_tag_update(&la->id, ID_RECALC_PARAMETERS);
+      DEG_id_tag_update(&la.id, ID_RECALC_PARAMETERS);
     }
     else {
       continue;
@@ -1031,11 +1031,11 @@ static wmOperatorStatus apply_objects_internal(bContext *C,
       mul_m4_m4_post(_mat, obact_parentinv);
 
       if (apply_loc && apply_scale && apply_rot) {
-        BKE_object_apply_mat4(ob, _mat, false, true);
+        BKE_object_apply_mat4(*ob, _mat, false, true);
       }
       else {
         Object ob_temp = dna::shallow_copy(*ob);
-        BKE_object_apply_mat4(&ob_temp, _mat, false, true);
+        BKE_object_apply_mat4(ob_temp, _mat, false, true);
 
         if (apply_loc) {
           copy_v3_v3(ob->loc, ob_temp.loc);
@@ -1067,23 +1067,23 @@ static wmOperatorStatus apply_objects_internal(bContext *C,
         zero_v3(ob->drot);
         unit_qt(ob->quat);
         unit_qt(ob->dquat);
-        unit_axis_angle(ob->rotAxis, &ob->rotAngle);
-        unit_axis_angle(ob->drotAxis, &ob->drotAngle);
+        unit_axis_angle(ob->rotAxis, ob->rotAngle);
+        unit_axis_angle(ob->drotAxis, ob->drotAngle);
       }
     }
 
-    Object *ob_eval = DEG_get_evaluated(depsgraph, ob);
-    BKE_object_transform_copy(ob_eval, ob);
+    Object &ob_eval = *DEG_get_evaluated(depsgraph, ob);
+    BKE_object_transform_copy(ob_eval, *ob);
 
     BKE_object_where_is_calc(depsgraph, scene, ob_eval);
     if (ob->type == OB_ARMATURE) {
       /* needed for bone parents */
-      BKE_armature_copy_bone_transforms(id_cast<bArmature *>(ob_eval->data),
-                                        id_cast<bArmature *>(ob->data));
+      BKE_armature_copy_bone_transforms(*id_cast<bArmature *>(ob_eval.data),
+                                        *id_cast<bArmature *>(ob->data));
       BKE_pose_where_is(depsgraph, scene, ob_eval);
     }
 
-    ignore_parent_tx(bmain, depsgraph, scene, ob);
+    ignore_parent_tx(*bmain, depsgraph, scene, ob);
 
     DEG_id_tag_update(&ob->id, ID_RECALC_TRANSFORM | ID_RECALC_GEOMETRY);
 
@@ -1098,7 +1098,7 @@ static wmOperatorStatus apply_objects_internal(bContext *C,
     BKE_report(reports, RPT_WARNING, "Failed to apply rotation to some of the objects");
   }
 
-  WM_event_add_notifier(C, NC_OBJECT | ND_TRANSFORM, nullptr);
+  WM_event_add_notifier(*C, NC_OBJECT | ND_TRANSFORM, nullptr);
   return OPERATOR_FINISHED;
 }
 
@@ -1109,10 +1109,10 @@ static wmOperatorStatus visual_transform_apply_exec(bContext *C, wmOperator * /*
   bool changed = false;
 
   CTX_DATA_BEGIN (C, Object *, ob, selected_editable_objects) {
-    Object *ob_eval = DEG_get_evaluated(depsgraph, ob);
+    Object &ob_eval = *DEG_get_evaluated(depsgraph, ob);
     BKE_object_where_is_calc(depsgraph, scene, ob_eval);
-    BKE_object_apply_mat4(ob_eval, ob_eval->object_to_world().ptr(), true, true);
-    BKE_object_transform_copy(ob, ob_eval);
+    BKE_object_apply_mat4(ob_eval, ob_eval.object_to_world().ptr(), true, true);
+    BKE_object_transform_copy(*ob, ob_eval);
 
     /* update for any children that may get moved */
     DEG_id_tag_update(&ob->id, ID_RECALC_TRANSFORM);
@@ -1125,7 +1125,7 @@ static wmOperatorStatus visual_transform_apply_exec(bContext *C, wmOperator * /*
     return OPERATOR_CANCELLED;
   }
 
-  WM_event_add_notifier(C, NC_OBJECT | ND_TRANSFORM, nullptr);
+  WM_event_add_notifier(*C, NC_OBJECT | ND_TRANSFORM, nullptr);
   return OPERATOR_FINISHED;
 }
 
@@ -1165,7 +1165,7 @@ static wmOperatorStatus object_transform_apply_invoke(bContext *C,
                                                       wmOperator *op,
                                                       const wmEvent * /*event*/)
 {
-  Object *ob = context_active_object(C);
+  const Object *ob = context_active_object(C);
 
   bool can_handle_multiuser = apply_objects_internal_can_multiuser(C);
   bool need_single_user = can_handle_multiuser && apply_objects_internal_need_single_user(C);
@@ -1176,7 +1176,7 @@ static wmOperatorStatus object_transform_apply_invoke(bContext *C,
       RNA_property_boolean_set(op->ptr, prop, true);
     }
     if (RNA_property_boolean_get(op->ptr, prop)) {
-      return WM_operator_confirm_ex(C,
+      return WM_operator_confirm_ex(*C,
                                     op,
                                     IFACE_("Apply Object Transformations"),
                                     IFACE_("Warning: Multiple objects share the same data.\nMake "
@@ -1240,11 +1240,11 @@ static wmOperatorStatus object_parent_inverse_apply_exec(bContext *C, wmOperator
     }
 
     DEG_id_tag_update(&ob->id, ID_RECALC_TRANSFORM);
-    BKE_object_apply_parent_inverse(ob);
+    BKE_object_apply_parent_inverse(*ob);
   }
   CTX_DATA_END;
 
-  WM_event_add_notifier(C, NC_OBJECT | ND_TRANSFORM, nullptr);
+  WM_event_add_notifier(*C, NC_OBJECT | ND_TRANSFORM, nullptr);
 
   return OPERATOR_FINISHED;
 }
@@ -1290,12 +1290,12 @@ static float3 arithmetic_mean(const Span<float3> values)
 static wmOperatorStatus object_origin_set_exec(bContext *C, wmOperator *op)
 {
   Main *bmain = CTX_data_main(C);
-  Scene *scene = CTX_data_scene(C);
-  Object *obact = CTX_data_active_object(C);
+  Scene &scene = *CTX_data_scene(C);
+  const Object *obact = CTX_data_active_object(C);
   Object *obedit = CTX_data_edit_object(C);
   Depsgraph *depsgraph = CTX_data_ensure_evaluated_depsgraph(C);
   float3 cent, cent_neg, centn;
-  const float *cursor = scene->cursor.location;
+  const float *cursor = scene.cursor.location;
   int centermode = RNA_enum_get(op->ptr, "type");
 
   /* keep track of what is changed */
@@ -1313,7 +1313,7 @@ static wmOperatorStatus object_origin_set_exec(bContext *C, wmOperator *op)
       around = RNA_property_enum_get(op->ptr, prop_center);
     }
     else {
-      if (scene->toolsettings->transform_pivot_point == V3D_AROUND_CENTER_BOUNDS) {
+      if (scene.toolsettings->transform_pivot_point == V3D_AROUND_CENTER_BOUNDS) {
         around = V3D_AROUND_CENTER_BOUNDS;
       }
       else {
@@ -1328,7 +1328,7 @@ static wmOperatorStatus object_origin_set_exec(bContext *C, wmOperator *op)
   if (obedit) {
     if (obedit->type == OB_MESH) {
       Mesh *mesh = id_cast<Mesh *>(obedit->data);
-      BMesh *bm = BKE_editmesh_bmesh_ensure(mesh);
+      BMesh &bm = *BKE_editmesh_bmesh_ensure(mesh);
       BMVert *eve;
       BMIter iter;
 
@@ -1341,22 +1341,22 @@ static wmOperatorStatus object_origin_set_exec(bContext *C, wmOperator *op)
         if (around == V3D_AROUND_CENTER_BOUNDS) {
           float min[3], max[3];
           INIT_MINMAX(min, max);
-          BM_ITER_MESH (eve, &iter, bm, BM_VERTS_OF_MESH) {
+          BM_ITER_MESH (eve, &iter, &bm, BM_VERTS_OF_MESH) {
             minmax_v3v3_v3(min, max, eve->co);
           }
           mid_v3_v3v3(cent, min, max);
         }
         else { /* #V3D_AROUND_CENTER_MEDIAN. */
-          if (bm->totvert) {
-            const float total_div = 1.0f / float(bm->totvert);
-            BM_ITER_MESH (eve, &iter, bm, BM_VERTS_OF_MESH) {
+          if (bm.totvert) {
+            const float total_div = 1.0f / float(bm.totvert);
+            BM_ITER_MESH (eve, &iter, &bm, BM_VERTS_OF_MESH) {
               madd_v3_v3fl(cent, eve->co, total_div);
             }
           }
         }
       }
 
-      BM_ITER_MESH (eve, &iter, bm, BM_VERTS_OF_MESH) {
+      BM_ITER_MESH (eve, &iter, &bm, BM_VERTS_OF_MESH) {
         sub_v3_v3(eve->co, cent);
       }
 
@@ -1373,13 +1373,13 @@ static wmOperatorStatus object_origin_set_exec(bContext *C, wmOperator *op)
 
   /* reset flags */
   for (const int object_index : objects.index_range()) {
-    Object *ob = objects[object_index];
-    ob->flag &= ~OB_DONE;
+    Object &ob = *objects[object_index];
+    ob.flag &= ~OB_DONE;
 
     /* move active first */
-    if (ob == obact && objects.size() > 1) {
+    if (&ob == obact && objects.size() > 1) {
       memmove(&objects[1], objects.data(), object_index * sizeof(Object *));
-      objects[0] = ob;
+      objects[0] = &ob;
     }
   }
 
@@ -1424,7 +1424,7 @@ static wmOperatorStatus object_origin_set_exec(bContext *C, wmOperator *op)
             float3 min, max;
             /* only bounds support */
             INIT_MINMAX(min, max);
-            BKE_object_minmax_dupli(depsgraph, ob, min, max, true);
+            BKE_object_minmax_dupli(depsgraph, *ob, min, max, true);
             mid_v3_v3v3(cent, min, max);
             invert_m4_m4(ob->runtime->world_to_object.ptr(), ob->object_to_world().ptr());
             mul_m4_v3(ob->world_to_object().ptr(), cent);
@@ -1449,7 +1449,7 @@ static wmOperatorStatus object_origin_set_exec(bContext *C, wmOperator *op)
     }
     else if (ob->type == OB_MESH) {
       if (obedit == nullptr) {
-        Mesh *mesh = id_cast<Mesh *>(ob->data);
+        Mesh &mesh = *id_cast<Mesh *>(ob->data);
 
         if (centermode == ORIGIN_TO_CURSOR) {
           /* done */
@@ -1461,7 +1461,7 @@ static wmOperatorStatus object_origin_set_exec(bContext *C, wmOperator *op)
           BKE_mesh_center_of_volume(mesh, cent);
         }
         else if (around == V3D_AROUND_CENTER_BOUNDS) {
-          if (const std::optional<Bounds<float3>> bounds = mesh->bounds_min_max()) {
+          if (const std::optional<Bounds<float3>> bounds = mesh.bounds_min_max()) {
             cent = math::midpoint(bounds->min, bounds->max);
           }
         }
@@ -1470,15 +1470,15 @@ static wmOperatorStatus object_origin_set_exec(bContext *C, wmOperator *op)
         }
 
         negate_v3_v3(cent_neg, cent);
-        bke::mesh_translate(*mesh, cent_neg, true);
+        bke::mesh_translate(mesh, cent_neg, true);
 
         tot_change++;
-        mesh->id.tag |= ID_TAG_DOIT;
+        mesh.id.tag |= ID_TAG_DOIT;
         do_inverse_offset = true;
       }
     }
     else if (ELEM(ob->type, OB_CURVES_LEGACY, OB_SURF)) {
-      Curve *cu = id_cast<Curve *>(ob->data);
+      Curve &cu = *id_cast<Curve *>(ob->data);
 
       if (centermode == ORIGIN_TO_CURSOR) {
         /* done */
@@ -1493,7 +1493,7 @@ static wmOperatorStatus object_origin_set_exec(bContext *C, wmOperator *op)
       }
 
       /* don't allow Z change if curve is 2D */
-      if ((ob->type == OB_CURVES_LEGACY) && !(cu->flag & CU_3D)) {
+      if ((ob->type == OB_CURVES_LEGACY) && !(cu.flag & CU_3D)) {
         cent[2] = 0.0;
       }
 
@@ -1501,7 +1501,7 @@ static wmOperatorStatus object_origin_set_exec(bContext *C, wmOperator *op)
       BKE_curve_translate(cu, cent_neg, true);
 
       tot_change++;
-      cu->id.tag |= ID_TAG_DOIT;
+      cu.id.tag |= ID_TAG_DOIT;
       do_inverse_offset = true;
 
       if (obedit) {
@@ -1514,7 +1514,7 @@ static wmOperatorStatus object_origin_set_exec(bContext *C, wmOperator *op)
     else if (ob->type == OB_FONT) {
       /* Get from bounding-box. */
 
-      Curve *cu = id_cast<Curve *>(ob->data);
+      Curve &cu = *id_cast<Curve *>(ob->data);
       std::optional<Bounds<float3>> bounds = BKE_curve_minmax(cu, true);
 
       if (!bounds && (centermode != ORIGIN_TO_CURSOR)) {
@@ -1531,11 +1531,11 @@ static wmOperatorStatus object_origin_set_exec(bContext *C, wmOperator *op)
 
         cent[2] = 0.0f;
 
-        cu->xof = cu->xof - cent[0];
-        cu->yof = cu->yof - cent[1];
+        cu.xof = cu.xof - cent[0];
+        cu.yof = cu.yof - cent[1];
 
         tot_change++;
-        cu->id.tag |= ID_TAG_DOIT;
+        cu.id.tag |= ID_TAG_DOIT;
         do_inverse_offset = true;
       }
     }
@@ -1553,20 +1553,20 @@ static wmOperatorStatus object_origin_set_exec(bContext *C, wmOperator *op)
         /* Function to recenter armatures in editarmature.c
          * Bone + object locations are handled there.
          */
-        ED_armature_origin_set(bmain, ob, cursor, centermode, around);
+        ED_armature_origin_set(bmain, *ob, cursor, centermode, around);
 
         tot_change++;
         arm->id.tag |= ID_TAG_DOIT;
         // do_inverse_offset = true; /* docenter_armature() handles this. */
 
-        Object *ob_eval = DEG_get_evaluated(depsgraph, ob);
-        BKE_object_transform_copy(ob_eval, ob);
-        BKE_armature_copy_bone_transforms(id_cast<bArmature *>(ob_eval->data),
-                                          id_cast<bArmature *>(ob->data));
-        BKE_object_where_is_calc(depsgraph, scene, ob_eval);
-        BKE_pose_where_is(depsgraph, scene, ob_eval); /* needed for bone parents */
+        Object &ob_eval = *DEG_get_evaluated(depsgraph, ob);
+        BKE_object_transform_copy(ob_eval, *ob);
+        BKE_armature_copy_bone_transforms(*id_cast<bArmature *>(ob_eval.data),
+                                          *id_cast<bArmature *>(ob->data));
+        BKE_object_where_is_calc(depsgraph, &scene, ob_eval);
+        BKE_pose_where_is(depsgraph, &scene, ob_eval); /* needed for bone parents */
 
-        ignore_parent_tx(bmain, depsgraph, scene, ob);
+        ignore_parent_tx(*bmain, depsgraph, &scene, ob);
 
         if (obedit) {
           break;
@@ -1574,7 +1574,7 @@ static wmOperatorStatus object_origin_set_exec(bContext *C, wmOperator *op)
       }
     }
     else if (ob->type == OB_MBALL) {
-      MetaBall *mb = id_cast<MetaBall *>(ob->data);
+      MetaBall &mb = *id_cast<MetaBall *>(ob->data);
 
       if (centermode == ORIGIN_TO_CURSOR) {
         /* done */
@@ -1590,7 +1590,7 @@ static wmOperatorStatus object_origin_set_exec(bContext *C, wmOperator *op)
       BKE_mball_translate(mb, cent_neg);
 
       tot_change++;
-      mb->id.tag |= ID_TAG_DOIT;
+      mb.id.tag |= ID_TAG_DOIT;
       do_inverse_offset = true;
 
       if (obedit) {
@@ -1601,25 +1601,25 @@ static wmOperatorStatus object_origin_set_exec(bContext *C, wmOperator *op)
       }
     }
     else if (ob->type == OB_LATTICE) {
-      Lattice *lt = id_cast<Lattice *>(ob->data);
+      Lattice &lt = *id_cast<Lattice *>(ob->data);
 
       if (centermode == ORIGIN_TO_CURSOR) {
         /* done */
       }
       else if (around == V3D_AROUND_CENTER_BOUNDS) {
-        if (std::optional<Bounds<float3>> bounds = BKE_lattice_minmax(lt)) {
+        if (std::optional<Bounds<float3>> bounds = BKE_lattice_minmax(&lt)) {
           cent = math::midpoint(bounds->min, bounds->max);
         }
       }
       else { /* #V3D_AROUND_CENTER_MEDIAN. */
-        BKE_lattice_center_median(lt, cent);
+        BKE_lattice_center_median(&lt, cent);
       }
 
       negate_v3_v3(cent_neg, cent);
       BKE_lattice_translate(lt, cent_neg, true);
 
       tot_change++;
-      lt->id.tag |= ID_TAG_DOIT;
+      lt.id.tag |= ID_TAG_DOIT;
       do_inverse_offset = true;
     }
     else if (ob->type == OB_CURVES) {
@@ -1668,7 +1668,7 @@ static wmOperatorStatus object_origin_set_exec(bContext *C, wmOperator *op)
         /* done */
       }
       else if (around == V3D_AROUND_CENTER_BOUNDS) {
-        const int current_frame = scene->r.cfra;
+        const int current_frame = scene.r.cfra;
         if (const std::optional<Bounds<float3>> bounds = grease_pencil.bounds_min_max(
                 current_frame))
         {
@@ -1676,7 +1676,7 @@ static wmOperatorStatus object_origin_set_exec(bContext *C, wmOperator *op)
         }
       }
       else if (around == V3D_AROUND_CENTER_MEDIAN) {
-        const int current_frame = scene->r.cfra;
+        const int current_frame = scene.r.cfra;
         float3 center = float3(0.0f);
         int total_points = 0;
 
@@ -1707,7 +1707,7 @@ static wmOperatorStatus object_origin_set_exec(bContext *C, wmOperator *op)
       tot_change++;
 
       for (const int layer_i : grease_pencil.layers().index_range()) {
-        bke::greasepencil::Layer &layer = grease_pencil.layer(layer_i);
+        const bke::greasepencil::Layer &layer = grease_pencil.layer(layer_i);
         const float4x4 layer_to_object = layer.local_transform();
         const float4x4 object_to_layer = math::invert(layer_to_object);
         const Map<bke::greasepencil::FramesMapKeyT, GreasePencilFrame> frames = layer.frames();
@@ -1760,8 +1760,8 @@ static wmOperatorStatus object_origin_set_exec(bContext *C, wmOperator *op)
       do_inverse_offset = true;
     }
     else {
-      const ID *obdata = static_cast<const ID *>(ob->data);
-      const short idcode = GS(obdata->name);
+      const ID &obdata = *static_cast<const ID *>(ob->data);
+      const short idcode = GS(obdata.name);
       const int id_index = BKE_idtype_idcode_to_index(idcode);
 
       if (!reported[id_index]) {
@@ -1781,22 +1781,22 @@ static wmOperatorStatus object_origin_set_exec(bContext *C, wmOperator *op)
        * NOTE: the functions above must set 'cent'. */
 
       /* convert the offset to parent space */
-      BKE_object_to_mat4(ob, obmat);
+      BKE_object_to_mat4(*ob, obmat);
       mul_v3_mat3_m4v3(centn, obmat, cent); /* omit translation part */
 
       add_v3_v3(ob->loc, centn);
 
-      Object *ob_eval = DEG_get_evaluated(depsgraph, ob);
-      BKE_object_transform_copy(ob_eval, ob);
-      BKE_object_where_is_calc(depsgraph, scene, ob_eval);
+      Object &ob_eval = *DEG_get_evaluated(depsgraph, ob);
+      BKE_object_transform_copy(ob_eval, *ob);
+      BKE_object_where_is_calc(depsgraph, &scene, ob_eval);
       if (ob->type == OB_ARMATURE) {
         /* needed for bone parents */
-        BKE_armature_copy_bone_transforms(id_cast<bArmature *>(ob_eval->data),
-                                          id_cast<bArmature *>(ob->data));
-        BKE_pose_where_is(depsgraph, scene, ob_eval);
+        BKE_armature_copy_bone_transforms(*id_cast<bArmature *>(ob_eval.data),
+                                          *id_cast<bArmature *>(ob->data));
+        BKE_pose_where_is(depsgraph, &scene, ob_eval);
       }
 
-      ignore_parent_tx(bmain, depsgraph, scene, ob);
+      ignore_parent_tx(*bmain, depsgraph, &scene, ob);
 
       /* other users? */
       // CTX_DATA_BEGIN (C, Object *, ob_other, selected_editable_objects)
@@ -1816,16 +1816,16 @@ static wmOperatorStatus object_origin_set_exec(bContext *C, wmOperator *op)
               centn, ob_other->object_to_world().ptr(), cent); /* omit translation part */
           add_v3_v3(ob_other->loc, centn);
 
-          Object *ob_other_eval = DEG_get_evaluated(depsgraph, ob_other);
-          BKE_object_transform_copy(ob_other_eval, ob_other);
-          BKE_object_where_is_calc(depsgraph, scene, ob_other_eval);
+          Object &ob_other_eval = *DEG_get_evaluated(depsgraph, ob_other);
+          BKE_object_transform_copy(ob_other_eval, *ob_other);
+          BKE_object_where_is_calc(depsgraph, &scene, ob_other_eval);
           if (ob_other->type == OB_ARMATURE) {
             /* needed for bone parents */
-            BKE_armature_copy_bone_transforms(id_cast<bArmature *>(ob_eval->data),
-                                              id_cast<bArmature *>(ob->data));
-            BKE_pose_where_is(depsgraph, scene, ob_other_eval);
+            BKE_armature_copy_bone_transforms(*id_cast<bArmature *>(ob_eval.data),
+                                              *id_cast<bArmature *>(ob->data));
+            BKE_pose_where_is(depsgraph, &scene, ob_other_eval);
           }
-          ignore_parent_tx(bmain, depsgraph, scene, ob_other);
+          ignore_parent_tx(*bmain, depsgraph, &scene, ob_other);
         }
       }
       // CTX_DATA_END;
@@ -1834,7 +1834,7 @@ static wmOperatorStatus object_origin_set_exec(bContext *C, wmOperator *op)
 
   for (Object &tob : bmain->objects) {
     if (tob.data && ((tob.data)->tag & ID_TAG_DOIT)) {
-      BKE_object_batch_cache_dirty_tag(&tob);
+      BKE_object_batch_cache_dirty_tag(tob);
       DEG_id_tag_update(&tob.id, ID_RECALC_TRANSFORM | ID_RECALC_GEOMETRY);
     }
     /* Special support for dupli-groups. */
@@ -1845,7 +1845,7 @@ static wmOperatorStatus object_origin_set_exec(bContext *C, wmOperator *op)
   }
 
   if (tot_change) {
-    WM_event_add_notifier(C, NC_OBJECT | ND_TRANSFORM, nullptr);
+    WM_event_add_notifier(*C, NC_OBJECT | ND_TRANSFORM, nullptr);
   }
 
   /* Warn if any errors occurred */
@@ -1984,19 +1984,19 @@ struct XFormAxisData {
 };
 
 #ifdef USE_FAKE_DEPTH_INIT
-static void object_transform_axis_target_calc_depth_init(XFormAxisData *xfd, const int mval[2])
+static void object_transform_axis_target_calc_depth_init(XFormAxisData &xfd, const int mval[2])
 {
   float view_co_a[3], view_co_b[3];
   const float2 mval_fl = {float(mval[0]), float(mval[1])};
-  ED_view3d_win_to_ray(xfd->vc.region, mval_fl, view_co_a, view_co_b);
+  ED_view3d_win_to_ray(*xfd.vc.region, mval_fl, view_co_a, view_co_b);
   add_v3_v3(view_co_b, view_co_a);
   float center[3] = {0.0f};
   int center_tot = 0;
-  for (XFormAxisItem &item : xfd->object_data) {
-    const Object *ob = item.ob;
-    const float *ob_co_a = ob->object_to_world().location();
+  for (const XFormAxisItem &item : xfd.object_data) {
+    const Object &ob = *item.ob;
+    const float *ob_co_a = ob.object_to_world().location();
     float ob_co_b[3];
-    add_v3_v3v3(ob_co_b, ob->object_to_world().location(), ob->object_to_world().ptr()[2]);
+    add_v3_v3v3(ob_co_b, ob.object_to_world().location(), ob.object_to_world().ptr()[2]);
     float view_isect[3], ob_isect[3];
     if (isect_line_line_v3(view_co_a, view_co_b, ob_co_a, ob_co_b, view_isect, ob_isect)) {
       add_v3_v3(center, view_isect);
@@ -2006,80 +2006,80 @@ static void object_transform_axis_target_calc_depth_init(XFormAxisData *xfd, con
   if (center_tot) {
     mul_v3_fl(center, 1.0f / center_tot);
     float center_proj[3];
-    ED_view3d_project_v3(xfd->vc.region, center, center_proj);
-    xfd->prev.depth = center_proj[2];
-    xfd->prev.is_depth_valid = true;
+    ED_view3d_project_v3(*xfd.vc.region, center, center_proj);
+    xfd.prev.depth = center_proj[2];
+    xfd.prev.is_depth_valid = true;
   }
 }
 #endif /* USE_FAKE_DEPTH_INIT */
 
-static bool object_is_target_compat(const Object *ob)
+static bool object_is_target_compat(const Object &ob)
 {
-  if (ob->type == OB_LAMP) {
-    const Light *la = id_cast<Light *>(ob->data);
-    if (ELEM(la->type, LA_SUN, LA_SPOT, LA_AREA)) {
+  if (ob.type == OB_LAMP) {
+    const Light &la = *id_cast<Light *>(ob.data);
+    if (ELEM(la.type, LA_SUN, LA_SPOT, LA_AREA)) {
       return true;
     }
   }
-  else if (ob->type == OB_CAMERA) {
+  else if (ob.type == OB_CAMERA) {
     return true;
   }
   return false;
 }
 
-static void object_transform_axis_target_free_data(wmOperator *op)
+static void object_transform_axis_target_free_data(wmOperator &op)
 {
-  XFormAxisData *xfd = static_cast<XFormAxisData *>(op->customdata);
+  XFormAxisData &xfd = *static_cast<XFormAxisData *>(op.customdata);
 
 #ifdef USE_RENDER_OVERRIDE
-  if (xfd->depths) {
-    ED_view3d_depths_free(xfd->depths);
+  if (xfd.depths) {
+    ED_view3d_depths_free(*xfd.depths);
   }
 #endif
 
-  for (XFormAxisItem &item : xfd->object_data) {
+  for (XFormAxisItem &item : xfd.object_data) {
     BKE_object_tfm_free(item.obtfm);
   }
-  MEM_delete(xfd);
-  op->customdata = nullptr;
+  MEM_delete(&xfd);
+  op.customdata = nullptr;
 }
 
 /* We may want to expose as alternative to: BKE_object_apply_rotation */
-static void object_apply_rotation(Object *ob, const float rmat[3][3])
+static void object_apply_rotation(Object &ob, const float rmat[3][3])
 {
   float size[3];
   float loc[3];
   float rmat4[4][4];
   copy_m4_m3(rmat4, rmat);
 
-  copy_v3_v3(size, ob->scale);
-  copy_v3_v3(loc, ob->loc);
+  copy_v3_v3(size, ob.scale);
+  copy_v3_v3(loc, ob.loc);
   BKE_object_apply_mat4(ob, rmat4, true, true);
-  copy_v3_v3(ob->scale, size);
-  copy_v3_v3(ob->loc, loc);
+  copy_v3_v3(ob.scale, size);
+  copy_v3_v3(ob.loc, loc);
 }
 /* We may want to extract this to: BKE_object_apply_location */
-static void object_apply_location(Object *ob, const float loc[3])
+static void object_apply_location(Object &ob, const float loc[3])
 {
   /* quick but weak */
-  Object ob_prev = dna::shallow_copy(*ob);
+  Object ob_prev = dna::shallow_copy(ob);
   float mat[4][4];
-  copy_m4_m4(mat, ob->object_to_world().ptr());
+  copy_m4_m4(mat, ob.object_to_world().ptr());
   copy_v3_v3(mat[3], loc);
   BKE_object_apply_mat4(ob, mat, true, true);
-  copy_v3_v3(mat[3], ob->loc);
-  *ob = dna::shallow_copy(ob_prev);
-  copy_v3_v3(ob->loc, mat[3]);
+  copy_v3_v3(mat[3], ob.loc);
+  ob = dna::shallow_copy(ob_prev);
+  copy_v3_v3(ob.loc, mat[3]);
 }
 
-static bool object_orient_to_location(Object *ob,
+static bool object_orient_to_location(Object &ob,
                                       const float rot_orig[3][3],
                                       const float axis[3],
                                       const float location[3],
                                       const bool z_flip)
 {
   float delta[3];
-  sub_v3_v3v3(delta, ob->object_to_world().location(), location);
+  sub_v3_v3v3(delta, ob.object_to_world().location(), location);
   if (normalize_v3(delta) != 0.0f) {
     if (z_flip) {
       negate_v3(delta);
@@ -2100,18 +2100,18 @@ static bool object_orient_to_location(Object *ob,
   return false;
 }
 
-static void object_transform_axis_target_update_status(bContext *C,
-                                                       wmOperator *op,
-                                                       const XFormAxisData *xfd)
+static void object_transform_axis_target_update_status(const bContext &C,
+                                                       const wmOperator &op,
+                                                       const XFormAxisData &xfd)
 {
   WorkspaceStatus status(C);
-  status.opmodal(IFACE_("Confirm"), op->type, AXIS_TARGET_MODAL_CONFIRM);
-  status.opmodal(IFACE_("Cancel"), op->type, AXIS_TARGET_MODAL_CANCEL);
+  status.opmodal(IFACE_("Confirm"), *op.type, AXIS_TARGET_MODAL_CONFIRM);
+  status.opmodal(IFACE_("Cancel"), *op.type, AXIS_TARGET_MODAL_CANCEL);
   status.opmodal(
-      IFACE_("Translate"), op->type, AXIS_TARGET_MODAL_TRANSLATE_ENABLE, xfd->is_translate);
+      IFACE_("Translate"), *op.type, AXIS_TARGET_MODAL_TRANSLATE_ENABLE, xfd.is_translate);
 }
 
-void object_transform_axis_target_modal_keymap(wmKeyConfig *keyconf)
+void object_transform_axis_target_modal_keymap(wmKeyConfig &keyconf)
 {
   static const EnumPropertyItem modal_items[] = {
       {AXIS_TARGET_MODAL_CONFIRM, "CONFIRM", 0, "Confirm", ""},
@@ -2121,22 +2121,22 @@ void object_transform_axis_target_modal_keymap(wmKeyConfig *keyconf)
       {0, nullptr, 0, nullptr, nullptr},
   };
 
-  wmKeyMap *keymap = WM_modalkeymap_ensure(
+  wmKeyMap *keymap = &WM_modalkeymap_ensure(
       keyconf, "Transform Axis Target Modal Map", modal_items);
   WM_modalkeymap_assign(keymap, "OBJECT_OT_transform_axis_target");
 }
 
 static void object_transform_axis_target_cancel(bContext *C, wmOperator *op)
 {
-  XFormAxisData *xfd = static_cast<XFormAxisData *>(op->customdata);
-  for (XFormAxisItem &item : xfd->object_data) {
-    BKE_object_tfm_restore(item.ob, item.obtfm);
+  XFormAxisData &xfd = *static_cast<XFormAxisData *>(op->customdata);
+  for (XFormAxisItem &item : xfd.object_data) {
+    BKE_object_tfm_restore(*item.ob, item.obtfm);
     DEG_id_tag_update(&item.ob->id, ID_RECALC_TRANSFORM);
-    WM_event_add_notifier(C, NC_OBJECT | ND_TRANSFORM, item.ob);
+    WM_event_add_notifier(*C, NC_OBJECT | ND_TRANSFORM, item.ob);
   }
 
   ED_workspace_status_text(C, nullptr);
-  object_transform_axis_target_free_data(op);
+  object_transform_axis_target_free_data(*op);
 }
 
 static wmOperatorStatus object_transform_axis_target_invoke(bContext *C,
@@ -2144,9 +2144,9 @@ static wmOperatorStatus object_transform_axis_target_invoke(bContext *C,
                                                             const wmEvent *event)
 {
   Depsgraph *depsgraph = CTX_data_ensure_evaluated_depsgraph(C);
-  ViewContext vc = ED_view3d_viewcontext_init(C, depsgraph);
+  ViewContext vc = ED_view3d_viewcontext_init(*C, depsgraph);
 
-  if (vc.obact == nullptr || !object_is_target_compat(vc.obact)) {
+  if (vc.obact == nullptr || !object_is_target_compat(*vc.obact)) {
     /* Falls back to texture space transform. */
     return OPERATOR_PASS_THROUGH;
   }
@@ -2158,7 +2158,7 @@ static wmOperatorStatus object_transform_axis_target_invoke(bContext *C,
 
   ViewDepths *depths = nullptr;
   ED_view3d_depth_override(
-      vc.depsgraph, vc.region, vc.v3d, nullptr, V3D_DEPTH_NO_GPENCIL, false, &depths);
+      vc.depsgraph, vc.region, *vc.v3d, nullptr, V3D_DEPTH_NO_GPENCIL, false, &depths);
 
 #ifdef USE_RENDER_OVERRIDE
   vc.v3d->flag2 = flag2_prev;
@@ -2171,40 +2171,40 @@ static wmOperatorStatus object_transform_axis_target_invoke(bContext *C,
 
   ED_region_tag_redraw(vc.region);
 
-  XFormAxisData *xfd = MEM_new<XFormAxisData>(__func__);
-  op->customdata = xfd;
+  XFormAxisData &xfd = *MEM_new<XFormAxisData>(__func__);
+  op->customdata = &xfd;
 
   /* Don't change this at runtime. */
-  xfd->vc = vc;
-  xfd->depths = depths;
-  xfd->vc.mval[0] = event->mval[0];
-  xfd->vc.mval[1] = event->mval[1];
+  xfd.vc = vc;
+  xfd.depths = depths;
+  xfd.vc.mval[0] = event->mval[0];
+  xfd.vc.mval[1] = event->mval[1];
 
-  xfd->prev.depth = 1.0f;
-  xfd->prev.is_depth_valid = false;
-  xfd->prev.is_normal_valid = false;
-  xfd->is_translate = false;
+  xfd.prev.depth = 1.0f;
+  xfd.prev.is_depth_valid = false;
+  xfd.prev.is_normal_valid = false;
+  xfd.is_translate = false;
 
-  xfd->init_event = WM_userdef_event_type_from_keymap_type(event->type);
+  xfd.init_event = WM_userdef_event_type_from_keymap_type(event->type);
 
-  xfd->object_data.append({});
-  xfd->object_data.last().ob = xfd->vc.obact;
+  xfd.object_data.append({});
+  xfd.object_data.last().ob = xfd.vc.obact;
 
   CTX_DATA_BEGIN (C, Object *, ob, selected_editable_objects) {
-    if ((ob != xfd->vc.obact) && object_is_target_compat(ob)) {
-      xfd->object_data.append({});
-      xfd->object_data.last().ob = ob;
+    if ((ob != xfd.vc.obact) && object_is_target_compat(*ob)) {
+      xfd.object_data.append({});
+      xfd.object_data.last().ob = ob;
     }
   }
   CTX_DATA_END;
 
-  for (XFormAxisItem &item : xfd->object_data) {
-    item.obtfm = BKE_object_tfm_backup(item.ob);
-    BKE_object_rot_to_mat3(item.ob, item.rot_mat, true);
+  for (XFormAxisItem &item : xfd.object_data) {
+    item.obtfm = BKE_object_tfm_backup(*item.ob);
+    BKE_object_rot_to_mat3(*item.ob, item.rot_mat, true);
 
     /* Detect negative scale matrix. */
     float full_mat3[3][3];
-    BKE_object_to_mat3(item.ob, full_mat3);
+    BKE_object_to_mat3(*item.ob, full_mat3);
     item.is_z_flip = dot_v3v3(item.rot_mat[2], full_mat3[2]) < 0.0f;
   }
 
@@ -2217,12 +2217,12 @@ static wmOperatorStatus object_transform_axis_target_modal(bContext *C,
                                                            wmOperator *op,
                                                            const wmEvent *event)
 {
-  XFormAxisData *xfd = static_cast<XFormAxisData *>(op->customdata);
-  ARegion *region = xfd->vc.region;
+  XFormAxisData &xfd = *static_cast<XFormAxisData *>(op->customdata);
+  const ARegion *region = xfd.vc.region;
 
-  view3d_operator_needs_gpu(C);
+  view3d_operator_needs_gpu(*C);
 
-  bool is_translate = xfd->is_translate;
+  bool is_translate = xfd.is_translate;
   bool is_translate_init = false;
 
   wmOperatorStatus status = OPERATOR_RUNNING_MODAL;
@@ -2260,32 +2260,32 @@ static wmOperatorStatus object_transform_axis_target_modal(bContext *C,
     update = true;
   }
   else {
-    if (ISMOUSE_BUTTON(xfd->init_event)) {
-      if ((event->type == xfd->init_event) && (event->val == KM_RELEASE)) {
+    if (ISMOUSE_BUTTON(xfd.init_event)) {
+      if ((event->type == xfd.init_event) && (event->val == KM_RELEASE)) {
         status = OPERATOR_FINISHED;
       }
     }
   }
 
   if (update) {
-    const ViewDepths *depths = xfd->depths;
+    const ViewDepths *depths = xfd.depths;
     if (depths && (uint(event->mval[0]) < depths->w) && (uint(event->mval[1]) < depths->h)) {
       float depth_fl = 1.0f;
-      ED_view3d_depth_read_cached(depths, event->mval, 0, &depth_fl);
+      ED_view3d_depth_read_cached(depths, event->mval, 0, depth_fl);
       float location_world[3];
       if (depth_fl == 1.0f) {
-        if (xfd->prev.is_depth_valid) {
-          depth_fl = xfd->prev.depth;
+        if (xfd.prev.is_depth_valid) {
+          depth_fl = xfd.prev.depth;
         }
       }
 
 #ifdef USE_FAKE_DEPTH_INIT
       /* First time only. */
       if (depth_fl == 1.0f) {
-        if (xfd->prev.is_depth_valid == false) {
+        if (xfd.prev.is_depth_valid == false) {
           object_transform_axis_target_calc_depth_init(xfd, event->mval);
-          if (xfd->prev.is_depth_valid) {
-            depth_fl = xfd->prev.depth;
+          if (xfd.prev.is_depth_valid) {
+            depth_fl = xfd.prev.depth;
           }
         }
       }
@@ -2293,9 +2293,9 @@ static wmOperatorStatus object_transform_axis_target_modal(bContext *C,
 
       double depth = double(depth_fl);
       if ((depth > depths->depth_range[0]) && (depth < depths->depth_range[1])) {
-        xfd->prev.depth = depth_fl;
-        xfd->prev.is_depth_valid = true;
-        if (ED_view3d_depth_unproject_v3(region, event->mval, depth, location_world)) {
+        xfd.prev.depth = depth_fl;
+        xfd.prev.is_depth_valid = true;
+        if (ED_view3d_depth_unproject_v3(*region, event->mval, depth, location_world)) {
           if (is_translate) {
 
             float normal[3];
@@ -2318,22 +2318,22 @@ static wmOperatorStatus object_transform_axis_target_modal(bContext *C,
               }
               normalize_v3(normal);
             }
-            else if (xfd->prev.is_normal_valid) {
-              copy_v3_v3(normal, xfd->prev.normal);
+            else if (xfd.prev.is_normal_valid) {
+              copy_v3_v3(normal, xfd.prev.normal);
               normal_found = true;
             }
 
             {
 #ifdef USE_RELATIVE_ROTATION
-              if (is_translate_init && xfd->object_data.size() > 1) {
+              if (is_translate_init && xfd.object_data.size() > 1) {
                 float xform_rot_offset_inv_first[3][3];
-                for (const int i : xfd->object_data.index_range()) {
-                  XFormAxisItem &item = xfd->object_data[i];
+                for (const int i : xfd.object_data.index_range()) {
+                  XFormAxisItem &item = xfd.object_data[i];
                   copy_m3_m4(item.xform_rot_offset, item.ob->object_to_world().ptr());
                   normalize_m3(item.xform_rot_offset);
 
                   if (i == 0) {
-                    invert_m3_m3(xform_rot_offset_inv_first, xfd->object_data[0].xform_rot_offset);
+                    invert_m3_m3(xform_rot_offset_inv_first, xfd.object_data[0].xform_rot_offset);
                   }
                   else {
                     mul_m3_m3m3(
@@ -2344,8 +2344,8 @@ static wmOperatorStatus object_transform_axis_target_modal(bContext *C,
 
 #endif
 
-              for (const int i : xfd->object_data.index_range()) {
-                XFormAxisItem &item = xfd->object_data[i];
+              for (const int i : xfd.object_data.index_range()) {
+                XFormAxisItem &item = xfd.object_data[i];
                 if (is_translate_init) {
                   float ob_axis[3];
                   item.xform_dist = len_v3v3(item.ob->object_to_world().location(),
@@ -2379,49 +2379,49 @@ static wmOperatorStatus object_transform_axis_target_modal(bContext *C,
 
                   copy_v3_v3(loc, location_world);
                   madd_v3_v3fl(loc, target_normal, item.xform_dist);
-                  object_apply_location(item.ob, loc);
+                  object_apply_location(*item.ob, loc);
                   /* so orient behaves as expected */
                   copy_v3_v3(item.ob->runtime->object_to_world.location(), loc);
                 }
 
                 object_orient_to_location(
-                    item.ob, item.rot_mat, item.rot_mat[2], location_world, item.is_z_flip);
+                    *item.ob, item.rot_mat, item.rot_mat[2], location_world, item.is_z_flip);
 
                 DEG_id_tag_update(&item.ob->id, ID_RECALC_TRANSFORM);
-                WM_event_add_notifier(C, NC_OBJECT | ND_TRANSFORM, item.ob);
+                WM_event_add_notifier(*C, NC_OBJECT | ND_TRANSFORM, item.ob);
               }
               if (normal_found) {
-                copy_v3_v3(xfd->prev.normal, normal);
-                xfd->prev.is_normal_valid = true;
+                copy_v3_v3(xfd.prev.normal, normal);
+                xfd.prev.is_normal_valid = true;
               }
             }
           }
           else {
-            for (XFormAxisItem &item : xfd->object_data) {
+            for (XFormAxisItem &item : xfd.object_data) {
               if (object_orient_to_location(
-                      item.ob, item.rot_mat, item.rot_mat[2], location_world, item.is_z_flip))
+                      *item.ob, item.rot_mat, item.rot_mat[2], location_world, item.is_z_flip))
               {
                 DEG_id_tag_update(&item.ob->id, ID_RECALC_TRANSFORM);
-                WM_event_add_notifier(C, NC_OBJECT | ND_TRANSFORM, item.ob);
+                WM_event_add_notifier(*C, NC_OBJECT | ND_TRANSFORM, item.ob);
               }
             }
-            xfd->prev.is_normal_valid = false;
+            xfd.prev.is_normal_valid = false;
           }
         }
       }
     }
-    xfd->is_translate = is_translate;
+    xfd.is_translate = is_translate;
 
-    ED_region_tag_redraw(xfd->vc.region);
+    ED_region_tag_redraw(xfd.vc.region);
   }
 
   if (status & OPERATOR_RUNNING_MODAL) {
-    object_transform_axis_target_update_status(C, op, xfd);
+    object_transform_axis_target_update_status(*C, *op, xfd);
   }
   else if (status & OPERATOR_FINISHED) {
-    Scene *scene = CTX_data_scene(C);
+    const Scene *scene = CTX_data_scene(C);
     /* Perform auto-keying for rotational changes for all objects. */
-    for (XFormAxisItem &item : xfd->object_data) {
+    for (XFormAxisItem &item : xfd.object_data) {
       PointerRNA ptr = RNA_pointer_create_discrete(&item.ob->id, RNA_Object, &item.ob->id);
       const char *rotation_property = "rotation_euler";
       switch (item.ob->rotmode) {
@@ -2435,10 +2435,10 @@ static wmOperatorStatus object_transform_axis_target_modal(bContext *C,
           break;
       }
       PropertyRNA *prop = RNA_struct_find_property(&ptr, rotation_property);
-      animrig::autokeyframe_property(C, scene, &ptr, prop, -1, scene->r.cfra, true);
+      animrig::autokeyframe_property(C, scene, ptr, prop, -1, scene->r.cfra, true);
     }
     ED_workspace_status_text(C, nullptr);
-    object_transform_axis_target_free_data(op);
+    object_transform_axis_target_free_data(*op);
   }
   else if (status & OPERATOR_CANCELLED) {
     object_transform_axis_target_cancel(C, op);

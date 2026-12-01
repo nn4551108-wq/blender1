@@ -60,7 +60,7 @@ void LibOCIOCPUProcessor::apply(const PackedImage &image) const
   try {
     ocio_cpu_processor_->apply(image);
   }
-  catch (OCIO_NAMESPACE::Exception &exception) {
+  catch (const OCIO_NAMESPACE::Exception &exception) {
     report_exception(exception);
   }
 }

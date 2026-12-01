@@ -67,7 +67,7 @@ FCurve *fcurve_find(Span<FCurve *> fcurves, const FCurveDescriptor &fcurve_descr
  * If the channel's property subtype is provided, the fcurve will also be set to
  * the correct color mode based on user preferences.
  */
-FCurve *create_fcurve_for_channel(const FCurveDescriptor &fcurve_descriptor);
+FCurve &create_fcurve_for_channel(const FCurveDescriptor &fcurve_descriptor);
 
 /**
  * Determine the F-Curve flags suitable for animating an RNA property of the given type.
@@ -119,7 +119,7 @@ bool delete_keyframe_fcurve_legacy(AnimData *adt, FCurve *fcu, float cfra);
  *
  * \note Any recalculate of the F-Curve that needs to be done will need to be done by the caller.
  */
-int insert_bezt_fcurve(FCurve *fcu, const BezTriple *bezt, eInsertKeyFlags flag);
+int insert_bezt_fcurve(FCurve &fcu, const BezTriple *bezt, eInsertKeyFlags flag);
 
 /**
  * \brief Main Key-framing API call.
@@ -159,13 +159,13 @@ enum class BakeCurveRemove {
  * \param range: start and end frame to bake. Is inclusive on both ends.
  * \param remove_existing: choice which keys to remove in relation to the given range.
  */
-void bake_fcurve(FCurve *fcu, int2 range, float step, BakeCurveRemove remove_existing);
+void bake_fcurve(FCurve &fcu, int2 range, float step, BakeCurveRemove remove_existing);
 
 /**
  * Fill the space between selected keyframes with keyframes on full frames.
  * E.g. With a key selected on frame 1 and 3 it will insert a key on frame 2.
  */
-void bake_fcurve_segments(FCurve *fcu);
+void bake_fcurve_segments(FCurve &fcu);
 
 /**
  * Checks if some F-Curve has a keyframe for a given frame.

@@ -103,8 +103,8 @@ static int FEdgeSmooth_mathutils_check(blender::BaseMathObject *bmo)
 
 static int FEdgeSmooth_mathutils_get(blender::BaseMathObject *bmo, int /*subtype*/)
 {
-  BPy_FEdgeSmooth *self = (BPy_FEdgeSmooth *)bmo->cb_user;
-  Vec3r p(self->fes->normal());
+  const BPy_FEdgeSmooth &self = *(BPy_FEdgeSmooth *)bmo->cb_user;
+  Vec3r p(self.fes->normal());
   bmo->data[0] = p[0];
   bmo->data[1] = p[1];
   bmo->data[2] = p[2];
@@ -113,9 +113,9 @@ static int FEdgeSmooth_mathutils_get(blender::BaseMathObject *bmo, int /*subtype
 
 static int FEdgeSmooth_mathutils_set(blender::BaseMathObject *bmo, int /*subtype*/)
 {
-  BPy_FEdgeSmooth *self = (BPy_FEdgeSmooth *)bmo->cb_user;
+  BPy_FEdgeSmooth &self = *(BPy_FEdgeSmooth *)bmo->cb_user;
   Vec3r p(bmo->data[0], bmo->data[1], bmo->data[2]);
-  self->fes->setNormal(p);
+  self.fes->setNormal(p);
   return 0;
 }
 
@@ -123,8 +123,8 @@ static int FEdgeSmooth_mathutils_get_index(blender::BaseMathObject *bmo,
                                            int /*subtype*/,
                                            int index)
 {
-  BPy_FEdgeSmooth *self = (BPy_FEdgeSmooth *)bmo->cb_user;
-  Vec3r p(self->fes->normal());
+  const BPy_FEdgeSmooth &self = *(BPy_FEdgeSmooth *)bmo->cb_user;
+  Vec3r p(self.fes->normal());
   bmo->data[index] = p[index];
   return 0;
 }
@@ -133,10 +133,10 @@ static int FEdgeSmooth_mathutils_set_index(blender::BaseMathObject *bmo,
                                            int /*subtype*/,
                                            int index)
 {
-  BPy_FEdgeSmooth *self = (BPy_FEdgeSmooth *)bmo->cb_user;
-  Vec3r p(self->fes->normal());
+  BPy_FEdgeSmooth &self = *(BPy_FEdgeSmooth *)bmo->cb_user;
+  Vec3r p(self.fes->normal());
   p[index] = bmo->data[index];
-  self->fes->setNormal(p);
+  self.fes->setNormal(p);
   return 0;
 }
 

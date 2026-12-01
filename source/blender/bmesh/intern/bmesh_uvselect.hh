@@ -170,12 +170,14 @@ bool BM_loop_edge_uvselect_test(const BMLoop *l);
  * Each function asserts that a supported `hflag` is passed in.
  * \{ */
 
-bool BM_loop_vert_uvselect_check_other_loop_vert(BMLoop *l, char hflag, int cd_loop_uv_offset);
-bool BM_loop_vert_uvselect_check_other_loop_edge(BMLoop *l, char hflag, int cd_loop_uv_offset);
-bool BM_loop_vert_uvselect_check_other_edge(BMLoop *l, char hflag, int cd_loop_uv_offset);
-bool BM_loop_vert_uvselect_check_other_face(BMLoop *l, char hflag, int cd_loop_uv_offset);
-bool BM_loop_edge_uvselect_check_other_loop_edge(BMLoop *l, char hflag, int cd_loop_uv_offset);
-bool BM_loop_edge_uvselect_check_other_face(BMLoop *l, char hflag, int cd_loop_uv_offset);
+bool BM_loop_vert_uvselect_check_other_loop_vert(BMLoop &l, char hflag, int cd_loop_uv_offset);
+bool BM_loop_vert_uvselect_check_other_loop_edge(BMLoop &l, char hflag, int cd_loop_uv_offset);
+bool BM_loop_vert_uvselect_check_other_edge(BMLoop &l, char hflag, int cd_loop_uv_offset);
+bool BM_loop_vert_uvselect_check_other_face(BMLoop &l, char hflag, int cd_loop_uv_offset);
+bool BM_loop_edge_uvselect_check_other_loop_edge(const BMLoop *l,
+                                                 char hflag,
+                                                 int cd_loop_uv_offset);
+bool BM_loop_edge_uvselect_check_other_face(const BMLoop *l, char hflag, int cd_loop_uv_offset);
 
 bool BM_face_uvselect_check_edges_all(BMFace *f);
 
@@ -186,19 +188,19 @@ bool BM_face_uvselect_check_edges_all(BMFace *f);
  * \{ */
 
 /** Set the UV selection flag for `f` without flushing down to edges & vertices. */
-void BM_face_uvselect_set_noflush(BMesh *bm, BMFace *f, bool select);
+void BM_face_uvselect_set_noflush(BMesh &bm, BMFace *f, bool select);
 /** Set the UV selection flag for `f` & flush down to edges & vertices. */
-void BM_face_uvselect_set(BMesh *bm, BMFace *f, bool select);
+void BM_face_uvselect_set(BMesh &bm, BMFace *f, bool select);
 
 /** Set the UV selection flag for `e` without flushing down to vertices. */
-void BM_loop_edge_uvselect_set_noflush(BMesh *bm, BMLoop *l, bool select);
+void BM_loop_edge_uvselect_set_noflush(BMesh &bm, BMLoop *l, bool select);
 /** Set the UV selection flag for `e` & flush down to vertices. */
-void BM_loop_edge_uvselect_set(BMesh *bm, BMLoop *l, bool select);
+void BM_loop_edge_uvselect_set(BMesh &bm, BMLoop &l, bool select);
 /**
  * Set the UV selection flag for `v` without flushing down.
  * since there is nothing to flush down to.
  */
-void BM_loop_vert_uvselect_set_noflush(BMesh *bm, BMLoop *l, bool select);
+void BM_loop_vert_uvselect_set_noflush(BMesh &bm, BMLoop *l, bool select);
 
 /**
  * Call this function when selecting mesh elements in the viewport and
@@ -235,7 +237,7 @@ void BM_loop_vert_uvselect_set_noflush(BMesh *bm, BMLoop *l, bool select);
  * \note Calls to this function that should *not* be removed in favor of supporting UV selection,
  * this should be mentioned in a code-comment, making it clear this is not a limitation to *fix*.
  */
-bool BM_mesh_uvselect_clear(BMesh *bm);
+bool BM_mesh_uvselect_clear(BMesh &bm);
 
 /** \} */
 
@@ -243,9 +245,9 @@ bool BM_mesh_uvselect_clear(BMesh *bm);
 /** \name UV Selection Functions (Shared)
  * \{ */
 
-void BM_loop_vert_uvselect_set_shared(BMesh *bm, BMLoop *l, bool select, int cd_loop_uv_offset);
-void BM_loop_edge_uvselect_set_shared(BMesh *bm, BMLoop *l, bool select, int cd_loop_uv_offset);
-void BM_face_uvselect_set_shared(BMesh *bm, BMFace *f, bool select, int cd_loop_uv_offset);
+void BM_loop_vert_uvselect_set_shared(BMesh &bm, BMLoop &l, bool select, int cd_loop_uv_offset);
+void BM_loop_edge_uvselect_set_shared(BMesh &bm, BMLoop &l, bool select, int cd_loop_uv_offset);
+void BM_face_uvselect_set_shared(BMesh &bm, BMFace *f, bool select, int cd_loop_uv_offset);
 
 void BM_mesh_uvselect_set_elem_shared(BMesh *bm,
                                       bool select,
@@ -280,15 +282,15 @@ struct BMUVSelectPickParams {
   bool shared = true;
 };
 
-void BM_vert_uvselect_set_pick(BMesh *bm,
-                               BMVert *v,
+void BM_vert_uvselect_set_pick(BMesh &bm,
+                               const BMVert *v,
                                bool select,
                                const BMUVSelectPickParams &params);
-void BM_edge_uvselect_set_pick(BMesh *bm,
+void BM_edge_uvselect_set_pick(BMesh &bm,
                                BMEdge *e,
                                bool select,
                                const BMUVSelectPickParams &params);
-void BM_face_uvselect_set_pick(BMesh *bm,
+void BM_face_uvselect_set_pick(BMesh &bm,
                                BMFace *f,
                                bool select,
                                const BMUVSelectPickParams &params);
@@ -299,14 +301,14 @@ void BM_face_uvselect_set_pick(BMesh *bm,
  * without clearing an re-initializing the synchronized state.
  * (likely to re-select islands bounds from a user-perspective).
  */
-void BM_mesh_uvselect_set_elem_from_mesh(BMesh *bm,
+void BM_mesh_uvselect_set_elem_from_mesh(BMesh &bm,
                                          bool select,
                                          const BMUVSelectPickParams &params,
                                          Span<BMVert *> verts,
                                          Span<BMEdge *> edges,
                                          Span<BMFace *> faces);
 /** \copydoc #BM_mesh_uvselect_set_elem_from_mesh. */
-void BM_mesh_uvselect_set_elem_from_mesh(BMesh *bm,
+void BM_mesh_uvselect_set_elem_from_mesh(BMesh &bm,
                                          bool select,
                                          const BMUVSelectPickParams &params,
                                          const VectorList<BMVert *> &verts,
@@ -329,11 +331,11 @@ void BM_mesh_uvselect_set_elem_from_mesh(BMesh *bm,
  * \{ */
 
 void BM_mesh_uvselect_flush_from_loop_verts_only_select(BMesh *bm);
-void BM_mesh_uvselect_flush_from_loop_verts_only_deselect(BMesh *bm);
-void BM_mesh_uvselect_flush_from_loop_edges_only_select(BMesh *bm);
+void BM_mesh_uvselect_flush_from_loop_verts_only_deselect(BMesh &bm);
+void BM_mesh_uvselect_flush_from_loop_edges_only_select(BMesh &bm);
 void BM_mesh_uvselect_flush_from_loop_edges_only_deselect(BMesh *bm);
-void BM_mesh_uvselect_flush_from_faces_only_select(BMesh *bm);
-void BM_mesh_uvselect_flush_from_faces_only_deselect(BMesh *bm);
+void BM_mesh_uvselect_flush_from_faces_only_select(BMesh &bm);
+void BM_mesh_uvselect_flush_from_faces_only_deselect(BMesh &bm);
 
 /**
  * A useful utility so simple selection operations can be performed on edges/faces,
@@ -341,7 +343,7 @@ void BM_mesh_uvselect_flush_from_faces_only_deselect(BMesh *bm);
  * This avoids having to use more involved UV connectivity aware logic inline.
  */
 void BM_mesh_uvselect_flush_shared_only_select(BMesh *bm, int cd_loop_uv_offset);
-void BM_mesh_uvselect_flush_shared_only_deselect(BMesh *bm, int cd_loop_uv_offset);
+void BM_mesh_uvselect_flush_shared_only_deselect(BMesh &bm, int cd_loop_uv_offset);
 
 /** \} */
 
@@ -363,7 +365,7 @@ void BM_mesh_uvselect_flush_shared_only_deselect(BMesh *bm, int cd_loop_uv_offse
  *
  * \note The caller may need to run #BM_mesh_uvselect_flush_shared_only_select afterwards.
  */
-void BM_mesh_uvselect_flush_from_loop_verts(BMesh *bm);
+void BM_mesh_uvselect_flush_from_loop_verts(BMesh &bm);
 /**
  * Mode independent UV selection/de-selection flush from UV edges.
  *
@@ -371,7 +373,7 @@ void BM_mesh_uvselect_flush_from_loop_verts(BMesh *bm);
  *
  * \note The caller may need to run #BM_mesh_uvselect_flush_shared_only_select afterwards.
  */
-void BM_mesh_uvselect_flush_from_loop_edges(BMesh *bm, bool flush_down);
+void BM_mesh_uvselect_flush_from_loop_edges(BMesh &bm, bool flush_down);
 /**
  * Mode independent UV selection/de-selection flush from UV faces.
  *
@@ -379,7 +381,7 @@ void BM_mesh_uvselect_flush_from_loop_edges(BMesh *bm, bool flush_down);
  *
  * \note The caller may need to run #BM_mesh_uvselect_flush_shared_only_select afterwards.
  */
-void BM_mesh_uvselect_flush_from_faces(BMesh *bm, bool flush_down);
+void BM_mesh_uvselect_flush_from_faces(BMesh &bm, bool flush_down);
 
 /**
  * Mode independent UV selection/de-selection flush from UV vertices.
@@ -388,7 +390,7 @@ void BM_mesh_uvselect_flush_from_faces(BMesh *bm, bool flush_down);
  *
  * \note An equivalent to #BM_mesh_select_flush_from_verts for the UV selection.
  */
-void BM_mesh_uvselect_flush_from_verts(BMesh *bm, bool select);
+void BM_mesh_uvselect_flush_from_verts(BMesh &bm, bool select);
 
 /** \} */
 
@@ -399,8 +401,8 @@ void BM_mesh_uvselect_flush_from_verts(BMesh *bm, bool select);
 /**
  * \param flush_down: See #BMSelectFlushFlag::Down for notes on flushing down.
  */
-void BM_mesh_uvselect_mode_flush_ex(BMesh *bm, const short selectmode, bool flush_down);
-void BM_mesh_uvselect_mode_flush(BMesh *bm);
+void BM_mesh_uvselect_mode_flush_ex(BMesh &bm, const short selectmode, bool flush_down);
+void BM_mesh_uvselect_mode_flush(BMesh &bm);
 
 /**
  * Select elements based on the selection mode.
@@ -412,7 +414,7 @@ void BM_mesh_uvselect_mode_flush(BMesh *bm);
  *
  * \note An "only deselect" version function could be added, it's not needed at the moment.a
  */
-void BM_mesh_uvselect_mode_flush_only_select(BMesh *bm);
+void BM_mesh_uvselect_mode_flush_only_select(BMesh &bm);
 
 /**
  * When the select mode changes, update to ensure the selection is valid.
@@ -420,7 +422,7 @@ void BM_mesh_uvselect_mode_flush_only_select(BMesh *bm);
  *
  * The mesh selection flushing must have already run.
  */
-void BM_mesh_uvselect_mode_flush_update(BMesh *bm,
+void BM_mesh_uvselect_mode_flush_update(BMesh &bm,
                                         short selectmode_old,
                                         short selectmode_new,
                                         int cd_loop_uv_offset);
@@ -435,7 +437,7 @@ void BM_mesh_uvselect_mode_flush_update(BMesh *bm,
  * \note Intended to be a generic utility to be used in any situation
  * new geometry is created by splitting existing geometry.
  */
-void BM_mesh_uvselect_flush_post_subdivide(BMesh *bm, int cd_loop_uv_offset);
+void BM_mesh_uvselect_flush_post_subdivide(BMesh &bm, int cd_loop_uv_offset);
 
 /** \} */
 
@@ -447,9 +449,9 @@ void BM_mesh_uvselect_flush_post_subdivide(BMesh *bm, int cd_loop_uv_offset);
  *
  * These functions correspond to #ToolSettings::uv_sticky options. */
 
-void BM_mesh_uvselect_sync_from_mesh_sticky_location(BMesh *bm, int cd_loop_uv_offset);
-void BM_mesh_uvselect_sync_from_mesh_sticky_disabled(BMesh *bm);
-void BM_mesh_uvselect_sync_from_mesh_sticky_vert(BMesh *bm);
+void BM_mesh_uvselect_sync_from_mesh_sticky_location(BMesh &bm, int cd_loop_uv_offset);
+void BM_mesh_uvselect_sync_from_mesh_sticky_disabled(BMesh &bm);
+void BM_mesh_uvselect_sync_from_mesh_sticky_vert(BMesh &bm);
 
 /**
  * Synchronize selection: from the UV selection to the 3D viewport.

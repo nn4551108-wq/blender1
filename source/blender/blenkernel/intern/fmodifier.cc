@@ -89,71 +89,71 @@ static FModifierTypeInfo FMI_MODNAME = {
  *       (y = (C[0][0]*x + C[0][1]) * (C[1][0]*x + C[1][1]) * ... * (C[n][0]*x + C[n][1]))
  */
 
-static void fcm_generator_free(FModifier *fcm)
+static void fcm_generator_free(FModifier &fcm)
 {
-  FMod_Generator *data = static_cast<FMod_Generator *>(fcm->data);
+  const FMod_Generator &data = *static_cast<FMod_Generator *>(fcm.data);
 
   /* free polynomial coefficients array */
-  if (data->coefficients) {
-    MEM_delete(data->coefficients);
+  if (data.coefficients) {
+    MEM_delete(data.coefficients);
   }
 }
 
-static void fcm_generator_copy(FModifier *fcm, const FModifier *src)
+static void fcm_generator_copy(FModifier &fcm, const FModifier &src)
 {
-  FMod_Generator *gen = static_cast<FMod_Generator *>(fcm->data);
-  FMod_Generator *ogen = static_cast<FMod_Generator *>(src->data);
+  FMod_Generator *gen = static_cast<FMod_Generator *>(fcm.data);
+  const FMod_Generator &ogen = *static_cast<FMod_Generator *>(src.data);
 
   /* copy coefficients array? */
-  if (ogen->coefficients) {
-    gen->coefficients = MEM_dupalloc(ogen->coefficients);
+  if (ogen.coefficients) {
+    gen->coefficients = MEM_dupalloc(ogen.coefficients);
   }
 }
 
 static void fcm_generator_new_data(void *mdata)
 {
-  FMod_Generator *data = static_cast<FMod_Generator *>(mdata);
+  FMod_Generator &data = *static_cast<FMod_Generator *>(mdata);
   float *cp;
 
   /* set default generator to be linear 0-1 (gradient = 1, y-offset = 0) */
-  data->poly_order = 1;
-  data->arraysize = 2;
-  cp = data->coefficients = MEM_new_array_zeroed<float>(2, "FMod_Generator_Coefs");
+  data.poly_order = 1;
+  data.arraysize = 2;
+  cp = data.coefficients = MEM_new_array_zeroed<float>(2, "FMod_Generator_Coefs");
   cp[0] = 0; /* y-offset */
   cp[1] = 1; /* gradient */
 }
 
-static void fcm_generator_coefficients_resize(FMod_Generator *data, const int arraysize_new)
+static void fcm_generator_coefficients_resize(FMod_Generator &data, const int arraysize_new)
 {
   float *coefficients = MEM_new_array_uninitialized<float>(arraysize_new, __func__);
-  const int copy_num = std::min(int(data->arraysize), arraysize_new);
-  std::copy_n(data->coefficients, copy_num, coefficients);
+  const int copy_num = std::min(int(data.arraysize), arraysize_new);
+  std::copy_n(data.coefficients, copy_num, coefficients);
   std::fill_n(coefficients + copy_num, arraysize_new - copy_num, 0.0f);
-  MEM_delete(data->coefficients);
-  data->coefficients = coefficients;
-  data->arraysize = arraysize_new;
+  MEM_delete(data.coefficients);
+  data.coefficients = coefficients;
+  data.arraysize = arraysize_new;
 }
 
-static void fcm_generator_verify(FModifier *fcm)
+static void fcm_generator_verify(FModifier &fcm)
 {
-  FMod_Generator *data = static_cast<FMod_Generator *>(fcm->data);
+  FMod_Generator &data = *static_cast<FMod_Generator *>(fcm.data);
 
   /* requirements depend on mode */
-  switch (data->mode) {
+  switch (data.mode) {
     case FCM_GENERATOR_POLYNOMIAL: /* expanded polynomial expression */
     {
-      const int arraysize_new = data->poly_order + 1;
+      const int arraysize_new = data.poly_order + 1;
       /* arraysize needs to be order+1, so resize if not */
-      if (data->arraysize != arraysize_new) {
+      if (data.arraysize != arraysize_new) {
         fcm_generator_coefficients_resize(data, arraysize_new);
       }
       break;
     }
     case FCM_GENERATOR_POLYNOMIAL_FACTORISED: /* expanded polynomial expression */
     {
-      const int arraysize_new = data->poly_order * 2;
+      const int arraysize_new = data.poly_order * 2;
       /* arraysize needs to be (2 * order), so resize if not */
-      if (data->arraysize != arraysize_new) {
+      if (data.arraysize != arraysize_new) {
         fcm_generator_coefficients_resize(data, arraysize_new);
       }
       break;
@@ -163,26 +163,26 @@ static void fcm_generator_verify(FModifier *fcm)
 
 static void fcm_generator_evaluate(const FCurve * /*fcu*/,
                                    const FModifier *fcm,
-                                   float *cvalue,
+                                   float &cvalue,
                                    float evaltime,
                                    void * /*storage*/)
 {
-  FMod_Generator *data = static_cast<FMod_Generator *>(fcm->data);
+  FMod_Generator &data = *static_cast<FMod_Generator *>(fcm->data);
 
   /* behavior depends on mode
    * NOTE: the data in its default state is fine too
    */
-  switch (data->mode) {
+  switch (data.mode) {
     case FCM_GENERATOR_POLYNOMIAL: /* expanded polynomial expression */
     {
       /* we overwrite cvalue with the sum of the polynomial */
-      float *powers = MEM_new_array_zeroed<float>(data->arraysize, "Poly Powers");
+      float *powers = MEM_new_array_zeroed<float>(data.arraysize, "Poly Powers");
       float value = 0.0f;
 
       /* for each x^n, precalculate value based on previous one first... this should be
        * faster that calling pow() for each entry
        */
-      for (uint i = 0; i < data->arraysize; i++) {
+      for (uint i = 0; i < data.arraysize; i++) {
         /* first entry is x^0 = 1, otherwise, calculate based on previous */
         if (i) {
           powers[i] = powers[i - 1] * evaltime;
@@ -193,17 +193,17 @@ static void fcm_generator_evaluate(const FCurve * /*fcu*/,
       }
 
       /* for each coefficient, add to value, which we'll write to *cvalue in one go */
-      for (uint i = 0; i < data->arraysize; i++) {
-        value += data->coefficients[i] * powers[i];
+      for (uint i = 0; i < data.arraysize; i++) {
+        value += data.coefficients[i] * powers[i];
       }
 
       /* only if something changed, write *cvalue in one go */
-      if (data->poly_order) {
-        if (data->flag & FCM_GENERATOR_ADDITIVE) {
-          *cvalue += value;
+      if (data.poly_order) {
+        if (data.flag & FCM_GENERATOR_ADDITIVE) {
+          cvalue += value;
         }
         else {
-          *cvalue = value;
+          cvalue = value;
         }
       }
 
@@ -220,17 +220,17 @@ static void fcm_generator_evaluate(const FCurve * /*fcu*/,
 
       /* For each coefficient pair,
        * solve for that bracket before accumulating in value by multiplying. */
-      for (cp = data->coefficients, i = 0; (cp) && (i < uint(data->poly_order)); cp += 2, i++) {
+      for (cp = data.coefficients, i = 0; (cp) && (i < uint(data.poly_order)); cp += 2, i++) {
         value *= (cp[0] * evaltime + cp[1]);
       }
 
       /* only if something changed, write *cvalue in one go */
-      if (data->poly_order) {
-        if (data->flag & FCM_GENERATOR_ADDITIVE) {
-          *cvalue += value;
+      if (data.poly_order) {
+        if (data.flag & FCM_GENERATOR_ADDITIVE) {
+          cvalue += value;
         }
         else {
-          *cvalue = value;
+          cvalue = value;
         }
       }
       break;
@@ -268,11 +268,11 @@ static FModifierTypeInfo FMI_GENERATOR = {
 
 static void fcm_fn_generator_new_data(void *mdata)
 {
-  FMod_FunctionGenerator *data = static_cast<FMod_FunctionGenerator *>(mdata);
+  FMod_FunctionGenerator &data = *static_cast<FMod_FunctionGenerator *>(mdata);
 
   /* set amplitude and phase multiplier to 1.0f so that something is generated */
-  data->amplitude = 1.0f;
-  data->phase_multiplier = 1.0f;
+  data.amplitude = 1.0f;
+  data.phase_multiplier = 1.0f;
 }
 
 /* Unary 'normalized sine' function
@@ -290,18 +290,18 @@ static double sinc(double x)
 
 static void fcm_fn_generator_evaluate(const FCurve * /*fcu*/,
                                       const FModifier *fcm,
-                                      float *cvalue,
+                                      float &cvalue,
                                       float evaltime,
                                       void * /*storage*/)
 {
-  FMod_FunctionGenerator *data = static_cast<FMod_FunctionGenerator *>(fcm->data);
-  double arg = data->phase_multiplier * evaltime + data->phase_offset;
+  const FMod_FunctionGenerator &data = *static_cast<FMod_FunctionGenerator *>(fcm->data);
+  double arg = data.phase_multiplier * evaltime + data.phase_offset;
   double (*fn)(double v) = nullptr;
 
   /* get function pointer to the func to use:
    * WARNING: must perform special argument validation hereto guard against crashes
    */
-  switch (data->type) {
+  switch (data.type) {
     /* simple ones */
     case FCM_GENERATOR_FN_SIN: /* sine wave */
       fn = sin;
@@ -318,8 +318,8 @@ static void fcm_fn_generator_evaluate(const FCurve * /*fcu*/,
     {
       /* check that argument is not on one of the discontinuities (i.e. 90deg, 270 deg, etc) */
       if (IS_EQ(fmod((arg - M_PI_2), M_PI), 0.0)) {
-        if ((data->flag & FCM_GENERATOR_ADDITIVE) == 0) {
-          *cvalue = 0.0f; /* no value possible here */
+        if ((data.flag & FCM_GENERATOR_ADDITIVE) == 0) {
+          cvalue = 0.0f; /* no value possible here */
         }
       }
       else {
@@ -334,8 +334,8 @@ static void fcm_fn_generator_evaluate(const FCurve * /*fcu*/,
         fn = log;
       }
       else {
-        if ((data->flag & FCM_GENERATOR_ADDITIVE) == 0) {
-          *cvalue = 0.0f; /* no value possible here */
+        if ((data.flag & FCM_GENERATOR_ADDITIVE) == 0) {
+          cvalue = 0.0f; /* no value possible here */
         }
       }
       break;
@@ -347,26 +347,26 @@ static void fcm_fn_generator_evaluate(const FCurve * /*fcu*/,
         fn = sqrt;
       }
       else {
-        if ((data->flag & FCM_GENERATOR_ADDITIVE) == 0) {
-          *cvalue = 0.0f; /* no value possible here */
+        if ((data.flag & FCM_GENERATOR_ADDITIVE) == 0) {
+          cvalue = 0.0f; /* no value possible here */
         }
       }
       break;
     }
     default:
-      CLOG_ERROR(&LOG, "Invalid Function-Generator for F-Modifier - %d", data->type);
+      CLOG_ERROR(&LOG, "Invalid Function-Generator for F-Modifier - %d", data.type);
       break;
   }
 
   /* execute function callback to set value if appropriate */
   if (fn) {
-    float value = (data->amplitude * float(fn(arg)) + data->value_offset);
+    float value = (data.amplitude * float(fn(arg)) + data.value_offset);
 
-    if (data->flag & FCM_GENERATOR_ADDITIVE) {
-      *cvalue += value;
+    if (data.flag & FCM_GENERATOR_ADDITIVE) {
+      cvalue += value;
     }
     else {
-      *cvalue = value;
+      cvalue = value;
     }
   }
 }
@@ -389,64 +389,64 @@ static FModifierTypeInfo FMI_FN_GENERATOR = {
 
 /* Envelope F-Curve Modifier --------------------------- */
 
-static void fcm_envelope_free(FModifier *fcm)
+static void fcm_envelope_free(FModifier &fcm)
 {
-  FMod_Envelope *env = static_cast<FMod_Envelope *>(fcm->data);
+  const FMod_Envelope &env = *static_cast<FMod_Envelope *>(fcm.data);
 
   /* free envelope data array */
-  if (env->data) {
-    MEM_delete(env->data);
+  if (env.data) {
+    MEM_delete(env.data);
   }
 }
 
-static void fcm_envelope_copy(FModifier *fcm, const FModifier *src)
+static void fcm_envelope_copy(FModifier &fcm, const FModifier &src)
 {
-  FMod_Envelope *env = static_cast<FMod_Envelope *>(fcm->data);
-  FMod_Envelope *oenv = static_cast<FMod_Envelope *>(src->data);
+  FMod_Envelope *env = static_cast<FMod_Envelope *>(fcm.data);
+  const FMod_Envelope &oenv = *static_cast<FMod_Envelope *>(src.data);
 
   /* copy envelope data array */
-  if (oenv->data) {
-    env->data = MEM_dupalloc(oenv->data);
+  if (oenv.data) {
+    env->data = MEM_dupalloc(oenv.data);
   }
 }
 
 static void fcm_envelope_new_data(void *mdata)
 {
-  FMod_Envelope *env = static_cast<FMod_Envelope *>(mdata);
+  FMod_Envelope &env = *static_cast<FMod_Envelope *>(mdata);
 
   /* set default min/max ranges */
-  env->min = -1.0f;
-  env->max = 1.0f;
+  env.min = -1.0f;
+  env.max = 1.0f;
 }
 
-static void fcm_envelope_verify(FModifier *fcm)
+static void fcm_envelope_verify(FModifier &fcm)
 {
-  FMod_Envelope *env = static_cast<FMod_Envelope *>(fcm->data);
+  const FMod_Envelope &env = *static_cast<FMod_Envelope *>(fcm.data);
 
   /* if the are points, perform bubble-sort on them, as user may have changed the order */
-  if (env->data) {
+  if (env.data) {
     /* XXX todo... */
   }
 }
 
 static void fcm_envelope_evaluate(const FCurve * /*fcu*/,
                                   const FModifier *fcm,
-                                  float *cvalue,
+                                  float &cvalue,
                                   float evaltime,
                                   void * /*storage*/)
 {
-  FMod_Envelope *env = static_cast<FMod_Envelope *>(fcm->data);
+  FMod_Envelope &env = *static_cast<FMod_Envelope *>(fcm->data);
   FCM_EnvelopeData *fed, *prevfed, *lastfed;
   float min = 0.0f, max = 0.0f, fac = 0.0f;
   int a;
 
   /* get pointers */
-  if (env->data == nullptr) {
+  if (env.data == nullptr) {
     return;
   }
-  prevfed = env->data;
+  prevfed = env.data;
   fed = prevfed + 1;
-  lastfed = prevfed + (env->totvert - 1);
+  lastfed = prevfed + (env.totvert - 1);
 
   /* get min/max values for envelope at evaluation time (relative to mid-value) */
   if (prevfed->time >= evaltime) {
@@ -462,7 +462,7 @@ static void fcm_envelope_evaluate(const FCurve * /*fcu*/,
   else {
     /* evaltime occurs somewhere between segments */
     /* TODO: implement binary search for this to make it faster? */
-    for (a = 0; prevfed && fed && (a < env->totvert - 1); a++, prevfed = fed, fed++) {
+    for (a = 0; prevfed && fed && (a < env.totvert - 1); a++, prevfed = fed, fed++) {
       /* evaltime occurs within the interval defined by these two envelope points */
       if ((prevfed->time <= evaltime) && (fed->time >= evaltime)) {
         float afac, bfac, diff;
@@ -483,8 +483,8 @@ static void fcm_envelope_evaluate(const FCurve * /*fcu*/,
    * - fac is the ratio of how the current y-value corresponds to the reference range
    * - thus, the new value is found by mapping the old range to the new!
    */
-  fac = (*cvalue - (env->midval + env->min)) / (env->max - env->min);
-  *cvalue = min + fac * (max - min);
+  fac = (cvalue - (env.midval + env.min)) / (env.max - env.min);
+  cvalue = min + fac * (max - min);
 }
 
 static FModifierTypeInfo FMI_ENVELOPE = {
@@ -510,16 +510,16 @@ static FModifierTypeInfo FMI_ENVELOPE = {
  */
 #define BINARYSEARCH_FRAMEEQ_THRESH 0.0001f
 
-int BKE_fcm_envelope_find_index(FCM_EnvelopeData array[],
+int BKE_fcm_envelope_find_index(const FCM_EnvelopeData array[],
                                 float frame,
                                 int arraylen,
-                                bool *r_exists)
+                                bool &r_exists)
 {
   int start = 0, end = arraylen;
   int loopbreaker = 0, maxloop = arraylen * 2;
 
   /* initialize exists-flag first */
-  *r_exists = false;
+  r_exists = false;
 
   /* sneaky optimizations (don't go through searching process if...):
    * - keyframe to be added is to be added out of current bounds
@@ -536,7 +536,7 @@ int BKE_fcm_envelope_find_index(FCM_EnvelopeData array[],
   /* 'First' Point (when only one point, this case is used) */
   framenum = array[0].time;
   if (IS_EQT(frame, framenum, BINARYSEARCH_FRAMEEQ_THRESH)) {
-    *r_exists = true;
+    r_exists = true;
     return 0;
   }
   if (frame < framenum) {
@@ -546,7 +546,7 @@ int BKE_fcm_envelope_find_index(FCM_EnvelopeData array[],
   /* 'Last' Point */
   framenum = array[(arraylen - 1)].time;
   if (IS_EQT(frame, framenum, BINARYSEARCH_FRAMEEQ_THRESH)) {
-    *r_exists = true;
+    r_exists = true;
     return (arraylen - 1);
   }
   if (frame > framenum) {
@@ -566,7 +566,7 @@ int BKE_fcm_envelope_find_index(FCM_EnvelopeData array[],
 
     /* check if exactly equal to midpoint */
     if (IS_EQT(frame, midfra, BINARYSEARCH_FRAMEEQ_THRESH)) {
-      *r_exists = true;
+      r_exists = true;
       return mid;
     }
 
@@ -618,28 +618,28 @@ struct tFCMED_Cycles {
 
 static void fcm_cycles_new_data(void *mdata)
 {
-  FMod_Cycles *data = static_cast<FMod_Cycles *>(mdata);
+  FMod_Cycles &data = *static_cast<FMod_Cycles *>(mdata);
 
   /* turn on cycles by default */
-  data->before_mode = data->after_mode = FCM_EXTRAPOLATE_CYCLIC;
+  data.before_mode = data.after_mode = FCM_EXTRAPOLATE_CYCLIC;
 }
 
 static float fcm_cycles_time(
-    const FCurve *fcu, const FModifier *fcm, float /*cvalue*/, float evaltime, void *storage_)
+    const FCurve *fcu, const FModifier &fcm, float /*cvalue*/, float evaltime, void *storage_)
 {
-  const FMod_Cycles *data = static_cast<FMod_Cycles *>(fcm->data);
-  tFCMED_Cycles *storage = static_cast<tFCMED_Cycles *>(storage_);
+  const FMod_Cycles *data = static_cast<FMod_Cycles *>(fcm.data);
+  tFCMED_Cycles &storage = *static_cast<tFCMED_Cycles *>(storage_);
   float firstkey[2], lastkey[2], cycyofs = 0.0f;
   short side = 0, mode = 0;
   int cycles = 0;
   float ofs = 0;
 
   /* Initialize storage. */
-  storage->cycyofs = 0;
+  storage.cycyofs = 0;
 
   /* It shouldn't be possible for this modifier type to be anywhere other than
    * the top of the stack. If it is, something's wrong. */
-  BLI_assert(fcm->prev == nullptr);
+  BLI_assert(fcm.prev == nullptr);
 
   if (fcu == nullptr || (fcu->bezt == nullptr && fcu->fpt == nullptr)) {
     return evaltime;
@@ -647,25 +647,25 @@ static float fcm_cycles_time(
 
   /* calculate new evaltime due to cyclic interpolation */
   if (fcu->bezt) {
-    const BezTriple *firstbezt = &fcu->bezt[0];
-    const BezTriple *lastbezt = &fcu->bezt[fcu->totvert - 1];
+    const BezTriple &firstbezt = fcu->bezt[0];
+    const BezTriple &lastbezt = fcu->bezt[fcu->totvert - 1];
 
-    firstkey[0] = firstbezt->vec[1][0];
-    firstkey[1] = firstbezt->vec[1][1];
+    firstkey[0] = firstbezt.vec[1][0];
+    firstkey[1] = firstbezt.vec[1][1];
 
-    lastkey[0] = lastbezt->vec[1][0];
-    lastkey[1] = lastbezt->vec[1][1];
+    lastkey[0] = lastbezt.vec[1][0];
+    lastkey[1] = lastbezt.vec[1][1];
   }
   else {
     BLI_assert(fcu->fpt != nullptr);
     const FPoint *prevfpt = fcu->fpt;
-    const FPoint *lastfpt = prevfpt + fcu->totvert - 1;
+    const FPoint &lastfpt = *(prevfpt + fcu->totvert - 1);
 
     firstkey[0] = prevfpt->vec[0];
     firstkey[1] = prevfpt->vec[1];
 
-    lastkey[0] = lastfpt->vec[0];
-    lastkey[1] = lastfpt->vec[1];
+    lastkey[0] = lastfpt.vec[0];
+    lastkey[1] = lastfpt.vec[1];
   }
 
   /* check if modifier will do anything
@@ -767,7 +767,7 @@ static float fcm_cycles_time(
 
   /* store temp data if needed */
   if (mode == FCM_EXTRAPOLATE_CYCLIC_OFFSET) {
-    storage->cycyofs = cycyofs;
+    storage.cycyofs = cycyofs;
   }
 
   /* return the new frame to evaluate */
@@ -776,12 +776,12 @@ static float fcm_cycles_time(
 
 static void fcm_cycles_evaluate(const FCurve * /*fcu*/,
                                 const FModifier * /*fcm*/,
-                                float *cvalue,
+                                float &cvalue,
                                 float /*evaltime*/,
                                 void *storage_)
 {
-  tFCMED_Cycles *storage = static_cast<tFCMED_Cycles *>(storage_);
-  *cvalue += storage->cycyofs;
+  const tFCMED_Cycles &storage = *static_cast<tFCMED_Cycles *>(storage_);
+  cvalue += storage.cycyofs;
 }
 
 static FModifierTypeInfo FMI_CYCLES = {
@@ -804,43 +804,42 @@ static FModifierTypeInfo FMI_CYCLES = {
 
 static void fcm_noise_new_data(void *mdata)
 {
-  FMod_Noise *data = static_cast<FMod_Noise *>(mdata);
+  FMod_Noise &data = *static_cast<FMod_Noise *>(mdata);
 
   /* defaults */
-  data->size = 1.0f;
-  data->strength = 1.0f;
-  data->phase = 1.0f;
-  data->offset = 0.0f;
-  data->depth = 0;
-  data->modification = FCM_NOISE_MODIF_REPLACE;
-  data->lacunarity = 2.0f;
-  data->roughness = 0.5f;
-  data->legacy_noise = 0;
+  data.size = 1.0f;
+  data.strength = 1.0f;
+  data.phase = 1.0f;
+  data.offset = 0.0f;
+  data.depth = 0;
+  data.modification = FCM_NOISE_MODIF_REPLACE;
+  data.lacunarity = 2.0f;
+  data.roughness = 0.5f;
+  data.legacy_noise = 0;
 }
 
 static void fcm_noise_evaluate(const FCurve * /*fcu*/,
                                const FModifier *fcm,
-                               float *cvalue,
+                               float &cvalue,
                                float evaltime,
                                void * /*storage*/)
 {
-  FMod_Noise *data = static_cast<FMod_Noise *>(fcm->data);
+  const FMod_Noise &data = *static_cast<FMod_Noise *>(fcm->data);
   float noise;
-  if (data->legacy_noise) {
+  if (data.legacy_noise) {
     /* Generate legacy noise. This is deprecated, see #123875.
      * - 0.1 is passed as the 'z' value, otherwise evaluation fails for size = phase = 1
      *   with evaltime being an integer (which happens when evaluating on frame by frame basis)
      */
-    noise = BLI_noise_turbulence(
-        data->size, evaltime - data->offset, data->phase, 0.1f, data->depth);
+    noise = BLI_noise_turbulence(data.size, evaltime - data.offset, data.phase, 0.1f, data.depth);
   }
   else {
     float scale;
-    if (data->size == 0.0f) {
+    if (data.size == 0.0f) {
       scale = 0.0;
     }
     else {
-      scale = 1.0 / data->size;
+      scale = 1.0 / data.size;
     }
     /* Adding an offset so the 0 positions are unlikely to be on full frames. The user can counter
      * that, which is why the value is chosen to be quite obscure. */
@@ -848,27 +847,27 @@ static void fcm_noise_evaluate(const FCurve * /*fcu*/,
     /* Using float2 to generate a phase offset. Offsetting the evaltime by `offset` to ensure that
      * the noise at full frames isn't always at 0. */
     noise = noise::perlin_fbm<float2>(
-        float2((evaltime - data->offset) * scale + offset, data->phase),
-        data->depth,
-        data->roughness,
-        data->lacunarity,
+        float2((evaltime - data.offset) * scale + offset, data.phase),
+        data.depth,
+        data.roughness,
+        data.lacunarity,
         true);
   }
 
   /* combine the noise with existing motion data */
-  switch (data->modification) {
+  switch (data.modification) {
     case FCM_NOISE_MODIF_ADD:
-      *cvalue = *cvalue + noise * data->strength;
+      cvalue = cvalue + noise * data.strength;
       break;
     case FCM_NOISE_MODIF_SUBTRACT:
-      *cvalue = *cvalue - noise * data->strength;
+      cvalue = cvalue - noise * data.strength;
       break;
     case FCM_NOISE_MODIF_MULTIPLY:
-      *cvalue = *cvalue * noise * data->strength;
+      cvalue = cvalue * noise * data.strength;
       break;
     case FCM_NOISE_MODIF_REPLACE:
     default:
-      *cvalue = *cvalue + (noise - 0.5f) * data->strength;
+      cvalue = cvalue + (noise - 0.5f) * data.strength;
       break;
   }
 }
@@ -892,19 +891,19 @@ static FModifierTypeInfo FMI_NOISE = {
 /* Limits F-Curve Modifier --------------------------- */
 
 static float fcm_limits_time(const FCurve * /*fcu*/,
-                             const FModifier *fcm,
+                             const FModifier &fcm,
                              float /*cvalue*/,
                              float evaltime,
                              void * /*storage*/)
 {
-  FMod_Limits *data = static_cast<FMod_Limits *>(fcm->data);
+  const FMod_Limits &data = *static_cast<FMod_Limits *>(fcm.data);
 
   /* check for the time limits */
-  if ((data->flag & FCM_LIMIT_XMIN) && (evaltime < data->rect.xmin)) {
-    return data->rect.xmin;
+  if ((data.flag & FCM_LIMIT_XMIN) && (evaltime < data.rect.xmin)) {
+    return data.rect.xmin;
   }
-  if ((data->flag & FCM_LIMIT_XMAX) && (evaltime > data->rect.xmax)) {
-    return data->rect.xmax;
+  if ((data.flag & FCM_LIMIT_XMAX) && (evaltime > data.rect.xmax)) {
+    return data.rect.xmax;
   }
 
   /* modifier doesn't change time */
@@ -913,18 +912,18 @@ static float fcm_limits_time(const FCurve * /*fcu*/,
 
 static void fcm_limits_evaluate(const FCurve * /*fcu*/,
                                 const FModifier *fcm,
-                                float *cvalue,
+                                float &cvalue,
                                 float /*evaltime*/,
                                 void * /*storage*/)
 {
-  FMod_Limits *data = static_cast<FMod_Limits *>(fcm->data);
+  const FMod_Limits &data = *static_cast<FMod_Limits *>(fcm->data);
 
   /* value limits now */
-  if ((data->flag & FCM_LIMIT_YMIN) && (*cvalue < data->rect.ymin)) {
-    *cvalue = data->rect.ymin;
+  if ((data.flag & FCM_LIMIT_YMIN) && (cvalue < data.rect.ymin)) {
+    cvalue = data.rect.ymin;
   }
-  if ((data->flag & FCM_LIMIT_YMAX) && (*cvalue > data->rect.ymax)) {
-    *cvalue = data->rect.ymax;
+  if ((data.flag & FCM_LIMIT_YMAX) && (cvalue > data.rect.ymax)) {
+    cvalue = data.rect.ymax;
   }
 }
 
@@ -948,30 +947,30 @@ static FModifierTypeInfo FMI_LIMITS = {
 
 static void fcm_stepped_new_data(void *mdata)
 {
-  FMod_Stepped *data = static_cast<FMod_Stepped *>(mdata);
+  FMod_Stepped &data = *static_cast<FMod_Stepped *>(mdata);
 
   /* just need to set the step-size to 2-frames by default */
   /* XXX: or would 5 be more normal? */
-  data->step_size = 2.0f;
+  data.step_size = 2.0f;
 }
 
 static float fcm_stepped_time(const FCurve * /*fcu*/,
-                              const FModifier *fcm,
+                              const FModifier &fcm,
                               float /*cvalue*/,
                               float evaltime,
                               void * /*storage*/)
 {
-  FMod_Stepped *data = static_cast<FMod_Stepped *>(fcm->data);
+  const FMod_Stepped &data = *static_cast<FMod_Stepped *>(fcm.data);
   int snapblock;
 
   /* check range clamping to see if we should alter the timing to achieve the desired results */
-  if (data->flag & FCM_STEPPED_NO_BEFORE) {
-    if (evaltime < data->start_frame) {
+  if (data.flag & FCM_STEPPED_NO_BEFORE) {
+    if (evaltime < data.start_frame) {
       return evaltime;
     }
   }
-  if (data->flag & FCM_STEPPED_NO_AFTER) {
-    if (evaltime > data->end_frame) {
+  if (data.flag & FCM_STEPPED_NO_AFTER) {
+    if (evaltime > data.end_frame) {
       return evaltime;
     }
   }
@@ -980,12 +979,12 @@ static float fcm_stepped_time(const FCurve * /*fcu*/,
    * after the start offset has been discarded
    * - i.e. round down
    */
-  snapblock = int((evaltime - data->offset) / data->step_size);
+  snapblock = int((evaltime - data.offset) / data.step_size);
 
   /* reapply the offset, and multiple the snapblock by the size of the steps to get
    * the new time to evaluate at
    */
-  return (float(snapblock) * data->step_size) + data->offset;
+  return (float(snapblock) * data.step_size) + data.offset;
 }
 
 static FModifierTypeInfo FMI_STEPPED = {
@@ -1008,22 +1007,22 @@ static FModifierTypeInfo FMI_STEPPED = {
 
 static void fcm_smooth_new_data(void *mdata)
 {
-  FMod_Smooth *data = (FMod_Smooth *)mdata;
+  FMod_Smooth &data = *(FMod_Smooth *)mdata;
 
-  data->sigma = 0.33f;
-  data->filter_width = 6;
+  data.sigma = 0.33f;
+  data.filter_width = 6;
 }
 
 /** Evaluate the F-Curve at a certain point, by locally smoothing the values around that point. */
 static float fcm_smooth_frame(const FCurve *fcu,
-                              const FModifier *fcm,
+                              const FModifier &fcm,
                               const int evaltime,
                               const float default_value)
 {
-  FMod_Smooth *data = (FMod_Smooth *)fcm->data;
+  const FMod_Smooth &data = *(FMod_Smooth *)fcm.data;
 
-  const float sigma = data->sigma;
-  const int filter_width = data->filter_width;
+  const float sigma = data.sigma;
+  const int filter_width = data.filter_width;
 
   /* If filter_width is too small, the smoothing weight will become zero. */
   BLI_assert(filter_width >= 0.1);
@@ -1047,7 +1046,7 @@ static float fcm_smooth_frame(const FCurve *fcu,
     const float sample_dis_norm = sample_distance / filter_width;
     const float weight = expf(-(sample_dis_norm * sample_dis_norm) / two_sigma_sq);
 
-    const float sample_value = evaluate_fcurve_unmodified(fcu, sample_time);
+    const float sample_value = evaluate_fcurve_unmodified(*fcu, sample_time);
 
     total_weighted_value += sample_value * weight;
     total_weight += weight;
@@ -1062,14 +1061,14 @@ static float fcm_smooth_frame(const FCurve *fcu,
 }
 
 static void fcm_smooth_evaluate(
-    const FCurve *fcu, const FModifier *fcm, float *cvalue, float evaltime, void * /*storage*/)
+    const FCurve *fcu, const FModifier *fcm, float &cvalue, float evaltime, void * /*storage*/)
 {
   /* Check if evaltime is an integer, with FLT_EPSILON tolerance. */
   const bool is_integer_frame = (fabs(roundf(evaltime) - evaltime) <= FLT_EPSILON);
 
   /* If the evaltime is an integer frame, we directly calculate the value. */
   if (is_integer_frame) {
-    *cvalue = fcm_smooth_frame(fcu, fcm, evaltime, *cvalue);
+    cvalue = fcm_smooth_frame(fcu, *fcm, evaltime, cvalue);
     return;
   }
 
@@ -1085,13 +1084,13 @@ static void fcm_smooth_evaluate(
   const float prev_frame = floorf(evaltime);
   const float next_frame = ceilf(evaltime);
 
-  float prev_value = evaluate_fcurve_unmodified(fcu, prev_frame);
-  float next_value = evaluate_fcurve_unmodified(fcu, next_frame);
+  float prev_value = evaluate_fcurve_unmodified(*fcu, prev_frame);
+  float next_value = evaluate_fcurve_unmodified(*fcu, next_frame);
 
-  prev_value = fcm_smooth_frame(fcu, fcm, prev_frame, prev_value);
-  next_value = fcm_smooth_frame(fcu, fcm, next_frame, prev_value);
+  prev_value = fcm_smooth_frame(fcu, *fcm, prev_frame, prev_value);
+  next_value = fcm_smooth_frame(fcu, *fcm, next_frame, prev_value);
 
-  *cvalue = interpf(next_value, prev_value, evaltime - prev_frame);
+  cvalue = interpf(next_value, prev_value, evaltime - prev_frame);
 }
 
 static FModifierTypeInfo FMI_SMOOTH = {
@@ -1203,10 +1202,10 @@ FModifier *add_fmodifier(ListBaseT<FModifier> *modifiers, int type, FCurve *owne
   fcm->influence = 1.0f;
   BLI_addtail(modifiers, fcm);
 
-  BKE_fmodifier_ensure_flag(modifiers);
+  BKE_fmodifier_ensure_flag(*modifiers);
 
   /* Set modifier name and make sure it is unique. */
-  BKE_fmodifier_name_set(fcm, "");
+  BKE_fmodifier_name_set(*fcm, "");
 
   /* tag modifier as "active" if no other modifiers exist in the stack yet */
   if (modifiers->is_single()) {
@@ -1250,7 +1249,7 @@ FModifier *copy_fmodifier(const FModifier *src)
 
   /* only do specific constraints if required */
   if (fmi && fmi->copy_data) {
-    fmi->copy_data(dst, src);
+    fmi->copy_data(*dst, *src);
   }
 
   /* return the new modifier */
@@ -1279,7 +1278,7 @@ void copy_fmodifiers(ListBaseT<FModifier> *dst, const ListBaseT<FModifier> *src)
 
     /* only do specific constraints if required */
     if (fmi && fmi->copy_data) {
-      fmi->copy_data(fcm, srcfcm);
+      fmi->copy_data(*fcm, *srcfcm);
     }
   }
 }
@@ -1299,7 +1298,7 @@ bool remove_fmodifier(ListBaseT<FModifier> *modifiers, FModifier *fcm)
   /* free modifier's special data (stored inside fcm->data) */
   if (fcm->data) {
     if (fmi && fmi->free_data) {
-      fmi->free_data(fcm);
+      fmi->free_data(*fcm);
     }
 
     /* free modifier's data (fcm->data) */
@@ -1315,7 +1314,7 @@ bool remove_fmodifier(ListBaseT<FModifier> *modifiers, FModifier *fcm)
       BKE_fcurve_handles_recalc(*update_fcu);
     }
 
-    BKE_fmodifier_ensure_flag(modifiers);
+    BKE_fmodifier_ensure_flag(*modifiers);
     return true;
   }
 
@@ -1390,7 +1389,7 @@ bool list_has_suitable_fmodifier(const ListBaseT<FModifier> *modifiers, int mtyp
   }
 
   /* Find the first modifier fitting these criteria. */
-  for (FModifier &fcm : *modifiers) {
+  for (const FModifier &fcm : *modifiers) {
     const FModifierTypeInfo *fmi = fmodifier_get_typeinfo(&fcm);
     short mOk = 1, aOk = 1; /* by default 1, so that when only one test, won't fail */
 
@@ -1423,7 +1422,7 @@ uint evaluate_fmodifiers_storage_size_per_modifier(const ListBaseT<FModifier> *m
 
   uint max_size = 0;
 
-  for (FModifier &fcm : *modifiers) {
+  for (const FModifier &fcm : *modifiers) {
     const FModifierTypeInfo *fmi = fmodifier_get_typeinfo(&fcm);
 
     if (fmi == nullptr) {
@@ -1439,7 +1438,7 @@ uint evaluate_fmodifiers_storage_size_per_modifier(const ListBaseT<FModifier> *m
 /**
  * Helper function - calculate influence of #FModifier.
  */
-static float eval_fmodifier_influence(FModifier *fcm, float evaltime)
+static float eval_fmodifier_influence(const FModifier *fcm, float evaltime)
 {
   float influence;
 
@@ -1486,7 +1485,7 @@ static float eval_fmodifier_influence(FModifier *fcm, float evaltime)
   return influence;
 }
 
-float evaluate_time_fmodifiers(FModifiersStackStorage *storage,
+float evaluate_time_fmodifiers(FModifiersStackStorage &storage,
                                const ListBaseT<FModifier> *modifiers,
                                const FCurve *fcu,
                                float cvalue,
@@ -1511,8 +1510,8 @@ float evaluate_time_fmodifiers(FModifiersStackStorage *storage,
    * effect, which should get us the desired effects when using layered time manipulations
    * (such as multiple 'stepped' modifiers in sequence, causing different stepping rates)
    */
-  uint fcm_index = storage->modifier_count - 1;
-  for (FModifier *fcm = modifiers->last(); fcm; fcm = fcm->prev, fcm_index--) {
+  uint fcm_index = storage.modifier_count - 1;
+  for (const FModifier *fcm = modifiers->last(); fcm; fcm = fcm->prev, fcm_index--) {
     const FModifierTypeInfo *fmi = fmodifier_get_typeinfo(fcm);
 
     if (fmi == nullptr) {
@@ -1528,10 +1527,10 @@ float evaluate_time_fmodifiers(FModifiersStackStorage *storage,
       /* only evaluate if there's a callback for this */
       if (fmi->evaluate_modifier_time) {
         if ((fcm->flag & (FMODIFIER_FLAG_DISABLED | FMODIFIER_FLAG_MUTED)) == 0) {
-          void *storage_ptr = POINTER_OFFSET(storage->buffer,
-                                             fcm_index * storage->size_per_modifier);
+          void *storage_ptr = POINTER_OFFSET(storage.buffer,
+                                             fcm_index * storage.size_per_modifier);
 
-          float nval = fmi->evaluate_modifier_time(fcu, fcm, cvalue, evaltime, storage_ptr);
+          float nval = fmi->evaluate_modifier_time(fcu, *fcm, cvalue, evaltime, storage_ptr);
 
           float influence = eval_fmodifier_influence(fcm, evaltime);
           evaltime = interpf(nval, evaltime, influence);
@@ -1544,13 +1543,13 @@ float evaluate_time_fmodifiers(FModifiersStackStorage *storage,
   return evaltime;
 }
 
-void evaluate_value_fmodifiers(FModifiersStackStorage *storage,
+void evaluate_value_fmodifiers(FModifiersStackStorage &storage,
                                const ListBaseT<FModifier> *modifiers,
                                const FCurve *fcu,
-                               float *cvalue,
+                               float &cvalue,
                                float evaltime)
 {
-  FModifier *fcm;
+  const FModifier *fcm;
 
   /* sanity checks */
   if (ELEM(nullptr, modifiers, modifiers->first())) {
@@ -1577,14 +1576,14 @@ void evaluate_value_fmodifiers(FModifiersStackStorage *storage,
     {
       if (fmi->evaluate_modifier) {
         if ((fcm->flag & (FMODIFIER_FLAG_DISABLED | FMODIFIER_FLAG_MUTED)) == 0) {
-          void *storage_ptr = POINTER_OFFSET(storage->buffer,
-                                             fcm_index * storage->size_per_modifier);
+          void *storage_ptr = POINTER_OFFSET(storage.buffer,
+                                             fcm_index * storage.size_per_modifier);
 
-          float nval = *cvalue;
-          fmi->evaluate_modifier(fcu, fcm, &nval, evaltime, storage_ptr);
+          float nval = cvalue;
+          fmi->evaluate_modifier(fcu, fcm, nval, evaltime, storage_ptr);
 
           float influence = eval_fmodifier_influence(fcm, evaltime);
-          *cvalue = interpf(nval, *cvalue, influence);
+          cvalue = interpf(nval, cvalue, influence);
         }
       }
     }

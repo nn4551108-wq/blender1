@@ -23,10 +23,10 @@ TEST_F(AttributeStorageTest, Single)
 {
   AttributeStorage storage;
 
-  auto *sharing_info = new ImplicitSharedValue<Array<float>>(Span<float>{1.5f, 1.2f, 1.1f, 1.0f});
+  auto &sharing_info = *new ImplicitSharedValue<Array<float>>(Span<float>{1.5f, 1.2f, 1.1f, 1.0f});
   GList::ArrayData data{};
-  data.sharing_info = ImplicitSharingPtr<>(sharing_info);
-  data.data = sharing_info->data.data();
+  data.sharing_info = ImplicitSharingPtr<>(&sharing_info);
+  data.data = sharing_info.data.data();
   storage.add("foo", AttrDomain::Corner, GList(CPPType::get<float>(), std::move(data), 4));
 
   EXPECT_TRUE(storage.lookup("foo"));
@@ -34,7 +34,7 @@ TEST_F(AttributeStorageTest, Single)
   EXPECT_EQ(storage.lookup("foo")->data_type(), AttrType::Float);
   {
     const auto &data = std::get<GList::ArrayData>(storage.lookup("foo")->data().data());
-    EXPECT_EQ(data.data, sharing_info->data.data());
+    EXPECT_EQ(data.data, sharing_info.data.data());
   }
 
   const int count = std::distance(storage.begin(), storage.end());
@@ -56,7 +56,7 @@ TEST_F(AttributeStorageTest, Iterator)
   Vector<StringRef> expected_names{"foo", "bar"};
   {
     Vector<StringRef> names;
-    for (Attribute &attr : storage) {
+    for (const Attribute &attr : storage) {
       names.append(attr.name());
     }
     EXPECT_EQ(names, expected_names);
@@ -74,27 +74,27 @@ TEST_F(AttributeStorageTest, GetForWrite)
 {
   AttributeStorage storage;
 
-  auto *sharing_info = new ImplicitSharedValue<Array<float>>(Span<float>{1.5f, 1.2f, 1.1f, 1.0f});
+  auto &sharing_info = *new ImplicitSharedValue<Array<float>>(Span<float>{1.5f, 1.2f, 1.1f, 1.0f});
   GList::ArrayData data{};
-  data.sharing_info = ImplicitSharingPtr<>(sharing_info);
-  data.data = sharing_info->data.data();
+  data.sharing_info = ImplicitSharingPtr<>(&sharing_info);
+  data.data = sharing_info.data.data();
   storage.add("foo", AttrDomain::Corner, GList(CPPType::get<float>(), std::move(data), 4));
   {
     const GMutableSpan data = std::get<GMutableSpan>(
         storage.lookup("foo")->data().values_for_write());
-    EXPECT_EQ(data.data(), sharing_info->data.data());
+    EXPECT_EQ(data.data(), sharing_info.data.data());
   }
   {
-    sharing_info->add_user();
+    sharing_info.add_user();
     const GMutableSpan data = std::get<GMutableSpan>(
         storage.lookup("foo")->data().values_for_write());
-    EXPECT_NE(data.data(), sharing_info->data.data());
+    EXPECT_NE(data.data(), sharing_info.data.data());
     const float *data_ptr = static_cast<const float *>(data.data());
     EXPECT_EQ(data_ptr[0], 1.5f);
     EXPECT_EQ(data_ptr[1], 1.2f);
     EXPECT_EQ(data_ptr[2], 1.1f);
     EXPECT_EQ(data_ptr[3], 1.0f);
-    sharing_info->remove_user_and_delete_if_last();
+    sharing_info.remove_user_and_delete_if_last();
   }
   {
     const GMutableSpan data = std::get<GMutableSpan>(
@@ -111,10 +111,10 @@ TEST_F(AttributeStorageTest, MultipleShared)
 {
   AttributeStorage storage;
 
-  auto *sharing_info = new ImplicitSharedValue<Array<float>>(Span<float>{1.5f, 1.2f, 1.1f, 1.0f});
+  auto &sharing_info = *new ImplicitSharedValue<Array<float>>(Span<float>{1.5f, 1.2f, 1.1f, 1.0f});
   GList::ArrayData array_data{};
-  array_data.sharing_info = ImplicitSharingPtr<>(sharing_info);
-  array_data.data = sharing_info->data.data();
+  array_data.sharing_info = ImplicitSharingPtr<>(&sharing_info);
+  array_data.data = sharing_info.data.data();
   GList data(CPPType::get<float>(), std::move(array_data), 4);
   storage.add("we", AttrDomain::Corner, data);
   storage.add("need", AttrDomain::Point, data);
@@ -122,9 +122,9 @@ TEST_F(AttributeStorageTest, MultipleShared)
   storage.add("data", AttrDomain::Edge, data);
 
   /* The same data is shared among 4 attributes (as well as the original `data`). */
-  EXPECT_EQ(sharing_info->strong_users(), 5);
+  EXPECT_EQ(sharing_info.strong_users(), 5);
   storage.add("final!", AttrDomain::Edge, std::move(data));
-  EXPECT_EQ(sharing_info->strong_users(), 5);
+  EXPECT_EQ(sharing_info.strong_users(), 5);
 
   {
     const GMutableSpan data = std::get<GMutableSpan>(
@@ -144,10 +144,10 @@ TEST_F(AttributeStorageTest, CopyConstruct)
 {
   AttributeStorage storage;
 
-  auto *sharing_info = new ImplicitSharedValue<Array<float>>(Span<float>{1.5f, 1.2f, 1.1f, 1.0f});
+  auto &sharing_info = *new ImplicitSharedValue<Array<float>>(Span<float>{1.5f, 1.2f, 1.1f, 1.0f});
   GList::ArrayData data{};
-  data.sharing_info = ImplicitSharingPtr<>(sharing_info);
-  data.data = sharing_info->data.data();
+  data.sharing_info = ImplicitSharingPtr<>(&sharing_info);
+  data.data = sharing_info.data.data();
   storage.add("foo", AttrDomain::Corner, GList(CPPType::get<float>(), std::move(data), 4));
 
   AttributeStorage copy{storage};
@@ -158,7 +158,7 @@ TEST_F(AttributeStorageTest, CopyConstruct)
   {
     const auto &data = std::get<GList::ArrayData>(copy.lookup("foo")->data().data());
     /* The data is shared, so it should be the same as the original. */
-    EXPECT_EQ(data.data, sharing_info->data.data());
+    EXPECT_EQ(data.data, sharing_info.data.data());
   }
 }
 
@@ -166,10 +166,10 @@ TEST_F(AttributeStorageTest, MoveConstruct)
 {
   AttributeStorage storage;
 
-  auto *sharing_info = new ImplicitSharedValue<Array<float>>(Span<float>{1.5f, 1.2f, 1.1f, 1.0f});
+  auto &sharing_info = *new ImplicitSharedValue<Array<float>>(Span<float>{1.5f, 1.2f, 1.1f, 1.0f});
   GList::ArrayData data{};
-  data.sharing_info = ImplicitSharingPtr<>(sharing_info);
-  data.data = sharing_info->data.data();
+  data.sharing_info = ImplicitSharingPtr<>(&sharing_info);
+  data.data = sharing_info.data.data();
   storage.add("foo", AttrDomain::Corner, GList(CPPType::get<float>(), std::move(data), 4));
 
   AttributeStorage copy{std::move(storage)};
@@ -180,7 +180,7 @@ TEST_F(AttributeStorageTest, MoveConstruct)
   {
     const auto &data = std::get<GList::ArrayData>(copy.lookup("foo")->data().data());
     /* The data is shared, so it should be the same as the original. */
-    EXPECT_EQ(data.data, sharing_info->data.data());
+    EXPECT_EQ(data.data, sharing_info.data.data());
   }
 }
 
@@ -189,11 +189,11 @@ TEST_F(AttributeStorageTest, UniqueNames)
   AttributeStorage storage;
 
   auto create_array_data = []() {
-    auto *sharing_info = new ImplicitSharedValue<Array<float>>(
+    const auto &sharing_info = *new ImplicitSharedValue<Array<float>>(
         Span<float>{1.5f, 1.2f, 1.1f, 1.0f});
     GList::ArrayData data{};
-    data.sharing_info = ImplicitSharingPtr<>(sharing_info);
-    data.data = sharing_info->data.data();
+    data.sharing_info = ImplicitSharingPtr<>(&sharing_info);
+    data.data = sharing_info.data.data();
     return GList(CPPType::get<float>(), std::move(data), 4);
   };
 

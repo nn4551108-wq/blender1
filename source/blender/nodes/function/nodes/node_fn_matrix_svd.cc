@@ -29,7 +29,7 @@ class MatrixSVDFunction : public mf::MultiFunction {
     builder.single_output<float4x4>("U");
     builder.single_output<float3>("S");
     builder.single_output<float4x4>("V");
-    this->set_signature(&signature_);
+    this->set_signature(signature_);
   }
 
   void call(const IndexMask &mask, mf::Params params, mf::Context /*context*/) const override
@@ -54,19 +54,19 @@ static void node_build_multi_function(NodeMultiFunctionBuilder &builder)
   builder.set_matching_fn(fn);
 }
 
-static int node_gpu_material(GPUMaterial *mat,
-                             bNode *node,
+static int node_gpu_material(GPUMaterial &mat,
+                             bNode &node,
                              bNodeExecData * /*execdata*/,
                              GPUNodeStack *in,
                              GPUNodeStack *out)
 {
-  return GPU_stack_link(mat, node, "matrix_svd", in, out);
+  return GPU_stack_link(mat, &node, "matrix_svd", in, out);
 }
 
 static void node_register()
 {
   static bke::bNodeType ntype;
-  fn_cmp_node_type_base(&ntype, "FunctionNodeMatrixSVD"_ustr);
+  fn_cmp_node_type_base(ntype, "FunctionNodeMatrixSVD"_ustr);
   ntype.ui_name = "Matrix SVD";
   ntype.ui_description = "Compute the singular value decomposition of the 3x3 part of a matrix";
   ntype.nclass = NODE_CLASS_CONVERTER;

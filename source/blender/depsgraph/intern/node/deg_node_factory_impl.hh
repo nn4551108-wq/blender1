@@ -32,14 +32,14 @@ template<class ModeObjectType> int DepsNodeFactoryImpl<ModeObjectType>::id_recal
 }
 
 template<class ModeObjectType>
-Node *DepsNodeFactoryImpl<ModeObjectType>::create_node(const ID *id,
+Node &DepsNodeFactoryImpl<ModeObjectType>::create_node(const ID *id,
                                                        const char *subdata,
                                                        const StringRef name) const
 {
-  Node *node = new ModeObjectType();
-  node->type = type();
-  node->name = name;
-  node->init(id, subdata);
+  Node &node = *new ModeObjectType();
+  node.type = type();
+  node.name = name;
+  node.init(id, subdata);
   return node;
 }
 

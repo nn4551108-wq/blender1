@@ -242,7 +242,7 @@ public:
      //! a 3D vector where the 2D vector v is put in the ZX plane
      inline void Set2DZX(const Vector2& v);
      //! a 3D vector where the 2D vector v_XY is put in the XY plane of the frame F_someframe_XY.
-     inline void Set2DPlane(const Frame& F_someframe_XY,const Vector2& v_XY);
+     inline void Set2DPlane(const Frame& F_someframe_XY,const Vector2& v_XY) const;
 
 
      //! do not use operator == because the definition of Equal(.,.) is slightly
@@ -309,7 +309,7 @@ public:
     inline Rotation(const Vector& x,const Vector& y,const Vector& z);
     // default copy constructor is sufficient
 
-	inline void setValue(float* oglmat);
+	inline void setValue(const float* oglmat);
 	inline void getValue(float* oglmat) const;
 
      inline Rotation& operator=(const Rotation& arg);
@@ -537,7 +537,7 @@ public:
      //! The position matrix defaults to zero
      explicit inline Frame(const Rotation& R);
 
-	 inline void setValue(float* oglmat);
+	 inline void setValue(const float* oglmat);
 	 inline void getValue(float* oglmat) const;
 
      inline Frame() {}
@@ -920,8 +920,8 @@ public:
      Vector2() {data[0]=data[1] = 0.0;}
      inline Vector2(double x,double y);
      inline Vector2(const Vector2& arg);
-     inline Vector2(double* xyz);
-     inline Vector2(float* xyz);
+     inline Vector2(const double* xyz);
+     inline Vector2(const float* xyz);
 
      inline Vector2& operator = ( const Vector2& arg);
 
@@ -1057,7 +1057,7 @@ public:
      inline Frame2 Inverse() const;
      inline Vector2 Inverse(const Vector2& arg) const;
      inline Frame2& operator = (const Frame2& arg);
-     inline Vector2 operator * (const Vector2& arg);
+     inline Vector2 operator * (const Vector2& arg) const;
      inline friend Frame2 operator *(const Frame2& lhs,const Frame2& rhs);
      inline void SetIdentity();
      inline void Integrate(const Twist& t_this,double frequency);

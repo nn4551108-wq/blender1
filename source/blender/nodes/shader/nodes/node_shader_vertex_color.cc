@@ -32,14 +32,14 @@ static void node_declare(NodeDeclarationBuilder &b)
 
 static void node_shader_buts_vertex_color(ui::Layout &layout, bContext *C, PointerRNA *ptr)
 {
-  Object *object = ed::space_node::get_space_editor_object(C);
+  Object *object = ed::space_node::get_space_editor_object(*C);
 
   if (object && object->type == OB_MESH) {
-    Depsgraph *depsgraph = CTX_data_depsgraph_pointer(C);
+    const Depsgraph *depsgraph = CTX_data_depsgraph_pointer(C);
 
     if (depsgraph) {
-      Object *object_eval = DEG_get_evaluated(depsgraph, object);
-      PointerRNA dataptr = RNA_id_pointer_create(object_eval->data);
+      Object &object_eval = *DEG_get_evaluated(depsgraph, object);
+      PointerRNA dataptr = RNA_id_pointer_create(object_eval.data);
       layout.prop_search(ptr, "layer_name", &dataptr, "color_attributes", "", ICON_GROUP_VCOL);
       return;
     }
@@ -51,33 +51,33 @@ static void node_shader_buts_vertex_color(ui::Layout &layout, bContext *C, Point
 
 static void node_shader_init_vertex_color(bNodeTree * /*ntree*/, bNode *node)
 {
-  NodeShaderVertexColor *vertexColor = MEM_new<NodeShaderVertexColor>("NodeShaderVertexColor");
-  node->storage = vertexColor;
+  NodeShaderVertexColor &vertexColor = *MEM_new<NodeShaderVertexColor>("NodeShaderVertexColor");
+  node->storage = &vertexColor;
 }
 
-static int node_shader_gpu_vertex_color(GPUMaterial *mat,
-                                        bNode *node,
+static int node_shader_gpu_vertex_color(GPUMaterial &mat,
+                                        bNode &node,
                                         bNodeExecData * /*execdata*/,
                                         GPUNodeStack *in,
                                         GPUNodeStack *out)
 {
-  NodeShaderVertexColor *vertexColor = static_cast<NodeShaderVertexColor *>(node->storage);
+  const NodeShaderVertexColor &vertexColor = *static_cast<NodeShaderVertexColor *>(node.storage);
   /* NOTE: Using #CD_AUTO_FROM_NAME is necessary because there are multiple color attribute types,
    * and the type may change during evaluation anyway. This will also make EEVEE and Cycles
    * consistent. See #93179. */
 
   GPUNodeLink *vertexColorLink;
 
-  if (vertexColor->layer_name[0]) {
-    vertexColorLink = GPU_attribute(mat, CD_AUTO_FROM_NAME, vertexColor->layer_name);
+  if (vertexColor.layer_name[0]) {
+    vertexColorLink = GPU_attribute(&mat, CD_AUTO_FROM_NAME, vertexColor.layer_name);
   }
   else { /* Fall back on active render color attribute. */
-    vertexColorLink = GPU_attribute_default_color(mat);
+    vertexColorLink = &GPU_attribute_default_color(mat);
   }
 
-  GPU_stack_link(mat, node, "node_vertex_color", in, out, vertexColorLink);
+  GPU_stack_link(mat, &node, "node_vertex_color", in, out, vertexColorLink);
 
-  for (const auto [i, sock] : node->outputs.enumerate()) {
+  for (const auto [i, sock] : node.outputs.enumerate()) {
     node_shader_gpu_bump_tex_coord(mat, node, &out[i].link);
   }
 
@@ -102,7 +102,7 @@ void register_node_type_sh_vertex_color()
 
   static bke::bNodeType ntype;
 
-  sh_node_type_base(&ntype, "ShaderNodeVertexColor"_ustr, SH_NODE_VERTEX_COLOR);
+  sh_node_type_base(ntype, "ShaderNodeVertexColor"_ustr, SH_NODE_VERTEX_COLOR);
   ntype.ui_name = "Color Attribute";
   ntype.ui_description =
       "Retrieve a color attribute, or the default fallback if none is specified";

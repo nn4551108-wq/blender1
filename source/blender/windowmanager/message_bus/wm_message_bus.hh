@@ -30,12 +30,15 @@ struct wmMsgSubscribeValueLink;
 using wmMsgNotifyFn = void (*)(bContext *C,
                                wmMsgSubscribeKey *msg_key,
                                wmMsgSubscribeValue *msg_val);
-using wmMsgSubscribeValueFreeDataFn = void (*)(wmMsgSubscribeKey *msg_key,
-                                               wmMsgSubscribeValue *msg_val);
+using wmMsgSubscribeValueFreeDataFn = void (*)(const wmMsgSubscribeKey *msg_key,
+                                               wmMsgSubscribeValue &msg_val);
 
 /* Exactly what arguments here is not obvious. */
-using wmMsgSubscribeValueUpdateIdFn =
-    void (*)(bContext *C, wmMsgBus *mbus, ID *id_src, ID *id_dst, wmMsgSubscribeValue *msg_val);
+using wmMsgSubscribeValueUpdateIdFn = void (*)(const bContext *C,
+                                               const wmMsgBus *mbus,
+                                               const ID *id_src,
+                                               const ID *id_dst,
+                                               const wmMsgSubscribeValue *msg_val);
 enum {
   WM_MSG_TYPE_RNA = 0,
   WM_MSG_TYPE_STATIC = 1,
@@ -59,9 +62,9 @@ struct wmMsgTypeInfo {
     void (*key_free_fn)(void *key);
   } gset;
 
-  void (*update_by_id)(wmMsgBus *mbus, ID *id_src, ID *id_dst);
-  void (*remove_by_id)(wmMsgBus *mbus, const ID *id);
-  void (*repr)(FILE *stream, const wmMsgSubscribeKey *msg_key);
+  void (*update_by_id)(wmMsgBus &mbus, const ID *id_src, ID &id_dst);
+  void (*remove_by_id)(wmMsgBus &mbus, const ID *id);
+  void (*repr)(FILE *stream, const wmMsgSubscribeKey &msg_key);
 };
 
 struct wmMsg {
@@ -112,12 +115,12 @@ void WM_msgbus_types_init();
 wmMsgBus *WM_msgbus_create();
 void WM_msgbus_destroy(wmMsgBus *mbus);
 
-void WM_msgbus_clear_by_owner(wmMsgBus *mbus, void *owner);
+void WM_msgbus_clear_by_owner(wmMsgBus &mbus, const void *owner);
 
-void WM_msg_dump(wmMsgBus *mbus, const char *info_str);
-void WM_msgbus_handle(wmMsgBus *mbus, bContext *C);
+void WM_msg_dump(const wmMsgBus &mbus, const char *info_str);
+void WM_msgbus_handle(wmMsgBus &mbus, bContext *C);
 
-void WM_msg_publish_with_key(wmMsgBus *mbus, wmMsgSubscribeKey *msg_key);
+void WM_msg_publish_with_key(wmMsgBus &mbus, wmMsgSubscribeKey &msg_key);
 /**
  * \param msg_key_test: Needs following #wmMsgSubscribeKey fields filled in:
  * - `msg.params`
@@ -128,11 +131,11 @@ void WM_msg_publish_with_key(wmMsgBus *mbus, wmMsgSubscribeKey *msg_key);
  * \return The key for this subscription.
  * note that this is only needed in rare cases when the key needs further manipulation.
  */
-wmMsgSubscribeKey *WM_msg_subscribe_with_key(wmMsgBus *mbus,
+wmMsgSubscribeKey *WM_msg_subscribe_with_key(wmMsgBus &mbus,
                                              const wmMsgSubscribeKey *msg_key_test,
                                              const wmMsgSubscribeValue *msg_val_params);
 
-void WM_msg_id_update(wmMsgBus *mbus, ID *id_src, ID *id_dst);
+void WM_msg_id_update(wmMsgBus *mbus, const ID *id_src, ID &id_dst);
 void WM_msg_id_remove(wmMsgBus *mbus, const ID *id);
 
 /* -------------------------------------------------------------------------- */
@@ -159,19 +162,19 @@ struct wmMsgSubscribeKey_Static {
   wmMsg_Static msg;
 };
 
-void WM_msgtypeinfo_init_static(wmMsgTypeInfo *msgtype_info);
+void WM_msgtypeinfo_init_static(wmMsgTypeInfo &msgtype_info);
 
-wmMsgSubscribeKey_Static *WM_msg_lookup_static(wmMsgBus *mbus,
-                                               const wmMsgParams_Static *msg_key_params);
-void WM_msg_publish_static_params(wmMsgBus *mbus, const wmMsgParams_Static *msg_key_params);
-void WM_msg_publish_static(wmMsgBus *mbus,
+wmMsgSubscribeKey_Static *WM_msg_lookup_static(const wmMsgBus &mbus,
+                                               const wmMsgParams_Static &msg_key_params);
+void WM_msg_publish_static_params(wmMsgBus &mbus, const wmMsgParams_Static &msg_key_params);
+void WM_msg_publish_static(wmMsgBus &mbus,
                            /* #wmMsgParams_Static (expanded). */
                            int event);
-void WM_msg_subscribe_static_params(wmMsgBus *mbus,
-                                    const wmMsgParams_Static *msg_key_params,
+void WM_msg_subscribe_static_params(wmMsgBus &mbus,
+                                    const wmMsgParams_Static &msg_key_params,
                                     const wmMsgSubscribeValue *msg_val_params,
                                     const char *id_repr);
-void WM_msg_subscribe_static(wmMsgBus *mbus,
+void WM_msg_subscribe_static(wmMsgBus &mbus,
                              int event,
                              const wmMsgSubscribeValue *msg_val_params,
                              const char *id_repr);
@@ -194,17 +197,17 @@ struct wmMsgSubscribeKey_RemoteIO {
   wmMsg_RemoteIO msg;
 };
 
-void WM_msgtypeinfo_init_remote_io(wmMsgTypeInfo *msgtype_info);
+void WM_msgtypeinfo_init_remote_io(wmMsgTypeInfo &msgtype_info);
 
-wmMsgSubscribeKey_RemoteIO *WM_msg_lookup_remote_io(wmMsgBus *mbus,
-                                                    const wmMsgParams_RemoteIO *msg_key_params);
-void WM_msg_publish_remote_io_params(wmMsgBus *mbus, const wmMsgParams_RemoteIO *msg_key_params);
-void WM_msg_publish_remote_io(wmMsgBus *mbus, StringRef remote_url);
-void WM_msg_subscribe_remote_io_params(wmMsgBus *mbus,
-                                       const wmMsgParams_RemoteIO *msg_key_params,
+wmMsgSubscribeKey_RemoteIO *WM_msg_lookup_remote_io(const wmMsgBus &mbus,
+                                                    const wmMsgParams_RemoteIO &msg_key_params);
+void WM_msg_publish_remote_io_params(wmMsgBus &mbus, const wmMsgParams_RemoteIO &msg_key_params);
+void WM_msg_publish_remote_io(wmMsgBus &mbus, StringRef remote_url);
+void WM_msg_subscribe_remote_io_params(wmMsgBus &mbus,
+                                       const wmMsgParams_RemoteIO &msg_key_params,
                                        const wmMsgSubscribeValue *msg_val_params,
                                        const char *id_repr);
-void WM_msg_subscribe_remote_io(wmMsgBus *mbus,
+void WM_msg_subscribe_remote_io(wmMsgBus &mbus,
                                 StringRef remote_url,
                                 const wmMsgSubscribeValue *msg_val_params,
                                 const char *id_repr);
@@ -235,30 +238,31 @@ struct wmMsgSubscribeKey_RNA {
   wmMsg_RNA msg;
 };
 
-void WM_msgtypeinfo_init_rna(wmMsgTypeInfo *msgtype_info);
+void WM_msgtypeinfo_init_rna(wmMsgTypeInfo &msgtype_info);
 
-wmMsgSubscribeKey_RNA *WM_msg_lookup_rna(wmMsgBus *mbus, const wmMsgParams_RNA *msg_key_params);
-void WM_msg_publish_rna_params(wmMsgBus *mbus, const wmMsgParams_RNA *msg_key_params);
-void WM_msg_publish_rna(wmMsgBus *mbus,
+wmMsgSubscribeKey_RNA *WM_msg_lookup_rna(const wmMsgBus &mbus,
+                                         const wmMsgParams_RNA &msg_key_params);
+void WM_msg_publish_rna_params(wmMsgBus &mbus, const wmMsgParams_RNA *msg_key_params);
+void WM_msg_publish_rna(wmMsgBus &mbus,
                         /* #wmMsgParams_RNA (expanded). */
-                        PointerRNA *ptr,
-                        PropertyRNA *prop);
-void WM_msg_subscribe_rna_params(wmMsgBus *mbus,
+                        const PointerRNA &ptr,
+                        const PropertyRNA &prop);
+void WM_msg_subscribe_rna_params(wmMsgBus &mbus,
                                  const wmMsgParams_RNA *msg_key_params,
-                                 const wmMsgSubscribeValue *msg_val_params,
+                                 const wmMsgSubscribeValue &msg_val_params,
                                  const char *id_repr);
-void WM_msg_subscribe_rna(wmMsgBus *mbus,
-                          PointerRNA *ptr,
+void WM_msg_subscribe_rna(wmMsgBus &mbus,
+                          const PointerRNA &ptr,
                           const PropertyRNA *prop,
-                          const wmMsgSubscribeValue *msg_val_params,
+                          const wmMsgSubscribeValue &msg_val_params,
                           const char *id_repr);
 
 /* ID variants. */
-void WM_msg_subscribe_ID(wmMsgBus *mbus,
+void WM_msg_subscribe_ID(wmMsgBus &mbus,
                          ID *id,
-                         const wmMsgSubscribeValue *msg_val_params,
+                         const wmMsgSubscribeValue &msg_val_params,
                          const char *id_repr);
-void WM_msg_publish_ID(wmMsgBus *mbus, ID *id);
+void WM_msg_publish_ID(wmMsgBus &mbus, ID *id);
 
 #define WM_msg_publish_rna_prop(mbus, id_, data_, type_, prop_) \
   { \

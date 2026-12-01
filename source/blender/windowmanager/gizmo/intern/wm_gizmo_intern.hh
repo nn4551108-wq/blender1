@@ -36,12 +36,12 @@ struct wmWindowManager;
  */
 bool wm_gizmo_select_set_ex(
     wmGizmoMap *gzmap, wmGizmo *gz, bool select, bool use_array, bool use_callback);
-bool wm_gizmo_select_and_highlight(bContext *C, wmGizmoMap *gzmap, wmGizmo *gz);
+bool wm_gizmo_select_and_highlight(const bContext *C, wmGizmoMap &gzmap, wmGizmo &gz);
 
-void wm_gizmo_calculate_scale(wmGizmo *gz, const bContext *C);
-void wm_gizmo_update(wmGizmo *gz, const bContext *C, bool refresh_map);
+void wm_gizmo_calculate_scale(wmGizmo &gz, const bContext &C);
+void wm_gizmo_update(wmGizmo &gz, const bContext &C, bool refresh_map);
 
-int wm_gizmo_is_visible(wmGizmo *gz);
+int wm_gizmo_is_visible(const wmGizmo &gz);
 enum {
   WM_GIZMO_IS_VISIBLE_UPDATE = (1 << 0),
   WM_GIZMO_IS_VISIBLE_DRAW = (1 << 1),
@@ -62,33 +62,33 @@ enum {
 /**
  * Create a new gizmo-group from \a gzgt.
  */
-wmGizmoGroup *wm_gizmogroup_new_from_type(wmGizmoMap *gzmap, wmGizmoGroupType *gzgt);
-void wm_gizmogroup_free(bContext *C, wmGizmoGroup *gzgroup);
+wmGizmoGroup &wm_gizmogroup_new_from_type(wmGizmoMap &gzmap, wmGizmoGroupType *gzgt);
+void wm_gizmogroup_free(bContext *C, wmGizmoGroup &gzgroup);
 /**
  * Add \a gizmo to \a gzgroup and make sure its name is unique within the group.
  */
-void wm_gizmogroup_gizmo_register(wmGizmoGroup *gzgroup, wmGizmo *gz);
-wmGizmoGroup *wm_gizmogroup_find_by_type(const wmGizmoMap *gzmap, const wmGizmoGroupType *gzgt);
-wmGizmo *wm_gizmogroup_find_intersected_gizmo(wmWindowManager *wm,
-                                              const wmGizmoGroup *gzgroup,
+void wm_gizmogroup_gizmo_register(wmGizmoGroup &gzgroup, wmGizmo &gz);
+wmGizmoGroup *wm_gizmogroup_find_by_type(const wmGizmoMap &gzmap, const wmGizmoGroupType *gzgt);
+wmGizmo *wm_gizmogroup_find_intersected_gizmo(const wmWindowManager *wm,
+                                              const wmGizmoGroup &gzgroup,
                                               bContext *C,
                                               int event_modifier,
                                               const int mval[2],
-                                              int *r_part);
+                                              int &r_part);
 /**
  * Adds all gizmos of \a gzgroup that can be selected to the head of \a listbase.
  * Added items need freeing!
  */
-void wm_gizmogroup_intersectable_gizmos_to_list(wmWindowManager *wm,
-                                                wmGizmoGroup *gzgroup,
+void wm_gizmogroup_intersectable_gizmos_to_list(const wmWindowManager *wm,
+                                                wmGizmoGroup &gzgroup,
                                                 int event_modifier,
-                                                Vector<wmGizmo *, 128> *r_visible_gizmos);
-bool wm_gizmogroup_is_visible_in_drawstep(const wmGizmoGroup *gzgroup,
+                                                Vector<wmGizmo *, 128> &r_visible_gizmos);
+bool wm_gizmogroup_is_visible_in_drawstep(const wmGizmoGroup &gzgroup,
                                           eWM_GizmoFlagMapDrawStep drawstep);
 
-void wm_gizmogrouptype_setup_keymap(wmGizmoGroupType *gzgt, wmKeyConfig *keyconf);
+void wm_gizmogrouptype_setup_keymap(wmGizmoGroupType &gzgt, wmKeyConfig *keyconf);
 
-wmKeyMap *wm_gizmogroup_tweak_modal_keymap(wmKeyConfig *keyconf);
+wmKeyMap *wm_gizmogroup_tweak_modal_keymap(wmKeyConfig &keyconf);
 
 /* -------------------------------------------------------------------- */
 /* #wmGizmoMap. */
@@ -150,13 +150,13 @@ struct wmGizmoMapType {
   eWM_GizmoFlagMapTypeUpdateFlag type_update_flag;
 };
 
-void wm_gizmomap_select_array_clear(wmGizmoMap *gzmap);
+void wm_gizmomap_select_array_clear(wmGizmoMap &gzmap);
 /**
  * Deselect all selected gizmos in \a gzmap.
  * \return if selection has changed.
  */
-bool wm_gizmomap_deselect_all(wmGizmoMap *gzmap);
-void wm_gizmomap_select_array_push_back(wmGizmoMap *gzmap, wmGizmo *gz);
-void wm_gizmomap_select_array_remove(wmGizmoMap *gzmap, wmGizmo *gz);
+bool wm_gizmomap_deselect_all(wmGizmoMap &gzmap);
+void wm_gizmomap_select_array_push_back(wmGizmoMap &gzmap, wmGizmo *gz);
+void wm_gizmomap_select_array_remove(wmGizmoMap &gzmap, wmGizmo *gz);
 
 }  // namespace blender

@@ -83,7 +83,7 @@ ImBuf *Cache::get_frame(const int frame_number, const int view_identifier)
     return nullptr;
   }
 
-  IMB_refImBuf(cached_frame);
+  IMB_refImBuf(*cached_frame);
   return cached_frame;
 }
 
@@ -94,7 +94,7 @@ void Cache::add_frame(const int frame_number, const int view_identifier, ImBuf *
    * while loop will run exactly once, since the images in the cache will almost always have the
    * same size, so one goes out, one goes in. So we needn't worry about performance. */
   const int64_t cache_limit = size_t(U.memcachelimit) * 1024 * 1024;
-  const int64_t image_size = IMB_get_size_in_memory(image_buffer);
+  const int64_t image_size = IMB_get_size_in_memory(*image_buffer);
   while (!this->frames_.is_empty() && this->size() + image_size > cache_limit) {
     this->evict_frame(frame_number);
   }
@@ -173,8 +173,8 @@ void Cache::evict_frame(const int current_frame_number)
 int64_t Cache::size()
 {
   int64_t size = 0;
-  for (ImBuf *image_buffer : this->frames_.values()) {
-    size += IMB_get_size_in_memory(image_buffer);
+  for (const ImBuf *image_buffer : this->frames_.values()) {
+    size += IMB_get_size_in_memory(*image_buffer);
   }
   return size;
 }
@@ -189,7 +189,7 @@ bool is_enabled(const Scene &scene, const ExecutionMode mode)
     return false;
   }
 
-  for (SceneCompositorEffect &effect : scene.compositor_effects) {
+  for (const SceneCompositorEffect &effect : scene.compositor_effects) {
     if (is_effect_enabled(effect, mode)) {
       return true;
     }
@@ -281,14 +281,14 @@ SceneCompositorEffect &new_effect(Scene &scene, StringRef name)
   return effect;
 }
 
-SceneCompositorEffect &duplicate_effect(Scene &scene, SceneCompositorEffect &source_effect)
+SceneCompositorEffect &duplicate_effect(Scene &scene, const SceneCompositorEffect &source_effect)
 {
   SceneCompositorEffect &new_effect = *MEM_dupalloc(&source_effect);
   if (source_effect.node_group) {
     id_us_plus(&new_effect.node_group->id);
   }
   if (source_effect.system_properties) {
-    new_effect.system_properties = IDP_CopyProperty_ex(source_effect.system_properties, 0);
+    new_effect.system_properties = &IDP_CopyProperty_ex(source_effect.system_properties, 0);
   }
   BLI_addtail(&scene.compositor_effects, &new_effect);
   rename_effect(scene, new_effect, source_effect.name, false);
@@ -328,7 +328,7 @@ void copy_effects(Scene &target_scene, const Scene &source_scene, const int flag
     SceneCompositorEffect &new_effect = *MEM_dupalloc(&source_effect);
     BLI_addtail(&target_scene.compositor_effects, &new_effect);
     if (source_effect.system_properties) {
-      new_effect.system_properties = IDP_CopyProperty_ex(source_effect.system_properties, flags);
+      new_effect.system_properties = &IDP_CopyProperty_ex(source_effect.system_properties, flags);
     }
   }
 }
@@ -357,7 +357,7 @@ void for_each_id_in_effects(const Scene &scene, LibraryForeachIDData &data)
           &data,
           IDP_foreach_property(
               effect.system_properties, IDP_TYPE_FILTER_ID, [&](IDProperty *property) {
-                BKE_lib_query_idpropertiesForeachIDLink_callback(property, &data);
+                BKE_lib_query_idpropertiesForeachIDLink_callback(*property, &data);
               }));
     }
   }
@@ -365,19 +365,19 @@ void for_each_id_in_effects(const Scene &scene, LibraryForeachIDData &data)
 
 void write_effects(const Scene &scene, BlendWriter &writer)
 {
-  writer.write_struct_list(&scene.compositor_effects);
+  writer.write_struct_list(scene.compositor_effects);
   for (const SceneCompositorEffect &effect : scene.compositor_effects) {
     if (effect.system_properties) {
-      IDP_BlendWrite(&writer, effect.system_properties);
+      IDP_BlendWrite(writer, effect.system_properties);
     }
   }
 }
 
 void read_effects(Scene &scene, BlendDataReader &reader)
 {
-  BLO_read_struct_list(&reader, SceneCompositorEffect, &scene.compositor_effects);
+  BLO_read_struct_list(&reader, SceneCompositorEffect, scene.compositor_effects);
   for (SceneCompositorEffect &effect : scene.compositor_effects) {
-    BLO_read_struct(&reader, IDProperty, &effect.system_properties);
+    BLO_read_struct(reader, IDProperty, &effect.system_properties);
     IDP_BlendDataRead(&reader, &effect.system_properties);
   }
 }
@@ -385,15 +385,15 @@ void read_effects(Scene &scene, BlendDataReader &reader)
 const SceneCompositorEffect *get_effect_from_property(const PointerRNA &property_ptr)
 {
   const std::optional<AncestorPointerRNA> effect_ptr = RNA_struct_search_closest_ancestor_by_type(
-      &property_ptr, RNA_SceneCompositorEffect);
+      property_ptr, RNA_SceneCompositorEffect);
   if (effect_ptr.has_value()) {
     return static_cast<const SceneCompositorEffect *>(effect_ptr->data);
   }
 
-  const Scene *scene = id_cast<const Scene *>(property_ptr.owner_id);
-  for (SceneCompositorEffect &effect : scene->compositor_effects) {
+  const Scene &scene = *id_cast<const Scene *>(property_ptr.owner_id);
+  for (SceneCompositorEffect &effect : scene.compositor_effects) {
     bool found = false;
-    IDP_foreach_property(effect.system_properties, {}, [&](IDProperty *id_property) {
+    IDP_foreach_property(effect.system_properties, {}, [&](const IDProperty *id_property) {
       if (id_property == property_ptr.data) {
         found = true;
       }
@@ -432,9 +432,9 @@ void update_effect_node_group_interface(Main &main, Scene &scene, SceneComposito
 
 /* Adds the pass names of the passes used by the given Render Layer node to the given used passes.
  * This essentially adds the pass names of the outputs that are logically linked. */
-static void add_passes_used_by_render_layer_node(const bNode *node, Set<std::string> &used_passes)
+static void add_passes_used_by_render_layer_node(const bNode &node, Set<std::string> &used_passes)
 {
-  for (const bNodeSocket *output : node->output_sockets()) {
+  for (const bNodeSocket *output : node.output_sockets()) {
     if (output->is_logically_linked()) {
       /* The combined pass is aliased as Image and Alpha is generated by the node based on the
        * combined pass. */
@@ -451,14 +451,14 @@ static void add_passes_used_by_render_layer_node(const bNode *node, Set<std::str
 /* Adds the pass names of the passes used by the given Group Input node to the given used passes.
  * The Group Input node only uses the combined pass for the first input, while the rest are
  * ignored. */
-static void add_passes_used_by_group_input_node(const bNode *node, Set<std::string> &used_passes)
+static void add_passes_used_by_group_input_node(const bNode &node, Set<std::string> &used_passes)
 {
   /* Only the virtual socket exists, so no pass is used. */
-  if (node->output_sockets().size() == 1) {
+  if (node.output_sockets().size() == 1) {
     return;
   }
 
-  if (!node->output_sockets()[0]->is_logically_linked()) {
+  if (!node.output_sockets()[0]->is_logically_linked()) {
     return;
   }
 
@@ -467,21 +467,21 @@ static void add_passes_used_by_group_input_node(const bNode *node, Set<std::stri
 
 /* Adds the pass names of all Cryptomatte layers needed by the given node to the given used passes.
  * Only passes in the given viewer layers are added. */
-static void add_passes_used_by_cryptomatte_node(const bNode *node,
+static void add_passes_used_by_cryptomatte_node(const bNode &node,
                                                 const ViewLayer *view_layer,
                                                 Set<std::string> &used_passes)
 {
-  if (node->custom1 != CMP_NODE_CRYPTOMATTE_SOURCE_RENDER) {
+  if (node.custom1 != CMP_NODE_CRYPTOMATTE_SOURCE_RENDER) {
     return;
   }
 
-  Scene *scene = reinterpret_cast<Scene *>(node->id);
+  const Scene *scene = reinterpret_cast<Scene *>(node.id);
   if (!scene) {
     return;
   }
 
   cryptomatte::CryptomatteSessionPtr session = cryptomatte::CryptomatteSessionPtr(
-      BKE_cryptomatte_init_from_scene(scene, false));
+      &BKE_cryptomatte_init_from_scene(*scene, false));
 
   const Vector<std::string> &layer_names = cryptomatte::BKE_cryptomatte_layer_names_get(*session);
   if (layer_names.is_empty()) {
@@ -490,9 +490,9 @@ static void add_passes_used_by_cryptomatte_node(const bNode *node,
 
   /* If the stored layer name doesn't corresponds to an existing Cryptomatte layer, fall back to
    * the name of the first layer. */
-  const NodeCryptomatte *data = static_cast<NodeCryptomatte *>(node->storage);
-  const std::string layer_name = layer_names.contains(data->layer_name) ? data->layer_name :
-                                                                          layer_names[0];
+  const NodeCryptomatte &data = *static_cast<NodeCryptomatte *>(node.storage);
+  const std::string layer_name = layer_names.contains(data.layer_name) ? data.layer_name :
+                                                                         layer_names[0];
 
   /* Does not use passes from the given view layer, so no need to add anything. */
   if (!StringRef(layer_name).startswith(view_layer->name)) {
@@ -558,15 +558,15 @@ static void add_used_passes_recursive(const bNodeTree *node_tree,
         break;
       }
       case CMP_NODE_R_LAYERS:
-        add_passes_used_by_render_layer_node(node, used_passes);
+        add_passes_used_by_render_layer_node(*node, used_passes);
         break;
       case NODE_GROUP_INPUT:
         if (is_root_tree_of_first_effect) {
-          add_passes_used_by_group_input_node(node, used_passes);
+          add_passes_used_by_group_input_node(*node, used_passes);
         }
         break;
       case CMP_NODE_CRYPTOMATTE:
-        add_passes_used_by_cryptomatte_node(node, view_layer, used_passes);
+        add_passes_used_by_cryptomatte_node(*node, view_layer, used_passes);
         break;
       default:
         break;
@@ -613,15 +613,15 @@ bool is_viewport_compositor_enabled(const View3D &view_3d, const RegionView3D &r
 
 bool is_viewport_compositor_used(const bContext &context)
 {
-  const Scene *scene = CTX_data_scene(&context);
-  if (!is_enabled(*scene, ExecutionMode::Preview)) {
+  const Scene &scene = *CTX_data_scene(&context);
+  if (!is_enabled(scene, ExecutionMode::Preview)) {
     return false;
   }
 
-  wmWindowManager *window_manager = CTX_wm_manager(&context);
-  for (const wmWindow &window : window_manager->windows) {
-    const bScreen *screen = WM_window_get_active_screen(&window);
-    for (const ScrArea &area : screen->areabase) {
+  const wmWindowManager &window_manager = *CTX_wm_manager(context);
+  for (const wmWindow &window : window_manager.windows) {
+    const bScreen &screen = *WM_window_get_active_screen(&window);
+    for (const ScrArea &area : screen.areabase) {
       const SpaceLink &space = *area.spacedata.first();
       if (space.spacetype == SPACE_VIEW3D) {
         const View3D &view_3d = reinterpret_cast<const View3D &>(space);
@@ -648,19 +648,19 @@ bool is_compositor_viewer_visible(const ScrArea &area)
   }
 
   if (space_link->spacetype == SPACE_NODE) {
-    const SpaceNode *space_node = reinterpret_cast<const SpaceNode *>(space_link);
-    if (space_node->tree_idname != "CompositorNodeTree"_ustr) {
+    const SpaceNode &space_node = *reinterpret_cast<const SpaceNode *>(space_link);
+    if (space_node.tree_idname != "CompositorNodeTree"_ustr) {
       return false;
     }
-    if (space_node->node_tree_sub_type != SNODE_COMPOSITOR_SCENE) {
+    if (space_node.node_tree_sub_type != SNODE_COMPOSITOR_SCENE) {
       return false;
     }
-    return space_node->flag & SNODE_BACKDRAW;
+    return space_node.flag & SNODE_BACKDRAW;
   }
 
   if (space_link->spacetype == SPACE_IMAGE) {
-    const SpaceImage *space_image = reinterpret_cast<const SpaceImage *>(space_link);
-    Image *image = space_image->image;
+    const SpaceImage &space_image = *reinterpret_cast<const SpaceImage *>(space_link);
+    const Image *image = space_image.image;
     return image && image->source == IMA_SRC_VIEWER && image->type == IMA_TYPE_COMPOSITE;
   }
 
@@ -674,38 +674,38 @@ bool are_compositor_node_previews_visible(const ScrArea &area)
     return false;
   }
 
-  const SpaceNode *space_node = reinterpret_cast<const SpaceNode *>(space_link);
-  if (space_node->tree_idname != "CompositorNodeTree"_ustr) {
+  const SpaceNode &space_node = *reinterpret_cast<const SpaceNode *>(space_link);
+  if (space_node.tree_idname != "CompositorNodeTree"_ustr) {
     return false;
   }
-  return space_node->overlay.flag & SN_OVERLAY_SHOW_PREVIEWS;
+  return space_node.overlay.flag & SN_OVERLAY_SHOW_PREVIEWS;
 }
 
 const SpaceNode *get_active_compositor_node_editor(const bContext &C)
 {
-  const SpaceNode *space_node = CTX_wm_space_node(&C);
+  const SpaceNode *space_node = CTX_wm_space_node(C);
   if (space_node && space_node->tree_idname == "CompositorNodeTree"_ustr) {
     return space_node;
   }
 
-  wmWindowManager *window_manager = CTX_wm_manager(&C);
-  for (wmWindow &window : window_manager->windows) {
-    bScreen *screen = WM_window_get_active_screen(&window);
-    for (ScrArea &area : screen->areabase) {
+  const wmWindowManager &window_manager = *CTX_wm_manager(C);
+  for (const wmWindow &window : window_manager.windows) {
+    bScreen &screen = *WM_window_get_active_screen(&window);
+    for (ScrArea &area : screen.areabase) {
       SpaceLink *space_link = area.spacedata.first();
       if (!space_link || space_link->spacetype != SPACE_NODE) {
         continue;
       }
-      SpaceNode *area_space_node = reinterpret_cast<SpaceNode *>(space_link);
-      if (area_space_node->tree_idname != "CompositorNodeTree"_ustr) {
+      SpaceNode &area_space_node = *reinterpret_cast<SpaceNode *>(space_link);
+      if (area_space_node.tree_idname != "CompositorNodeTree"_ustr) {
         continue;
       }
-      bNodeTreePath *path = area_space_node->treepath.last();
-      if (!area_space_node->nodetree) {
+      const bNodeTreePath *path = area_space_node.treepath.last();
+      if (!area_space_node.nodetree) {
         continue;
       }
-      if (area_space_node->nodetree->active_viewer_key == path->parent_key) {
-        return area_space_node;
+      if (area_space_node.nodetree->active_viewer_key == path->parent_key) {
+        return &area_space_node;
       }
     }
   }
@@ -724,31 +724,32 @@ void add_depsgraph_relations(Scene &scene,
   nodes::EvalDependencies evaluation_dependencies = nodes::gather_eval_dependencies_recursive(
       *effect.node_group);
 
-  IDP_foreach_property(effect.system_properties, IDP_TYPE_FILTER_ID, [&](IDProperty *property) {
-    if (ID *id = IDP_ID_get(property)) {
-      evaluation_dependencies.add_generic_id_full(id);
-    }
-  });
+  IDP_foreach_property(
+      effect.system_properties, IDP_TYPE_FILTER_ID, [&](const IDProperty *property) {
+        if (ID *id = IDP_ID_get(property)) {
+          evaluation_dependencies.add_generic_id_full(id);
+        }
+      });
 
   for (ID *id : evaluation_dependencies.ids.values()) {
     switch (ID_Type(GS(id->name))) {
       case ID_OB: {
-        Object *object = reinterpret_cast<Object *>(id);
+        const Object &object = *reinterpret_cast<Object *>(id);
         const nodes::EvalDependencies::ObjectDependencyInfo &info =
-            evaluation_dependencies.objects_info.lookup_default(object->id.session_uid, {});
+            evaluation_dependencies.objects_info.lookup_default(object.id.session_uid, {});
         if (info.transform) {
           DEG_add_object_relation(compositor_output_depsgraph_node,
                                   object,
                                   DEG_OB_COMP_TRANSFORM,
                                   "Object Transform -> Compositor");
         }
-        if (object->type == OB_CAMERA && info.camera_parameters) {
+        if (object.type == OB_CAMERA && info.camera_parameters) {
           DEG_add_object_relation(compositor_output_depsgraph_node,
                                   object,
                                   DEG_OB_COMP_PARAMETERS,
                                   "Camera Parameters -> Compositor");
         }
-        if (object->type == OB_ARMATURE && info.pose) {
+        if (object.type == OB_ARMATURE && info.pose) {
           DEG_add_object_relation(compositor_output_depsgraph_node,
                                   object,
                                   DEG_OB_COMP_EVAL_POSE,
@@ -763,8 +764,9 @@ void add_depsgraph_relations(Scene &scene,
         DEG_add_generic_id_relation(compositor_output_depsgraph_node, id, "Texture -> Compositor");
         break;
       case ID_VF:
-        DEG_add_vfont_relation(
-            compositor_output_depsgraph_node, reinterpret_cast<VFont *>(id), "Font -> Compositor");
+        DEG_add_vfont_relation(compositor_output_depsgraph_node,
+                               *reinterpret_cast<VFont *>(id),
+                               "Font -> Compositor");
         break;
       default:
         break;
@@ -773,7 +775,7 @@ void add_depsgraph_relations(Scene &scene,
 
   if (evaluation_dependencies.needs_active_camera) {
     DEG_add_scene_camera_relation(compositor_output_depsgraph_node,
-                                  &scene,
+                                  scene,
                                   DEG_OB_COMP_TRANSFORM,
                                   "Active Camera Transforms -> Compositor");
   }
@@ -783,7 +785,7 @@ void add_depsgraph_relations(Scene &scene,
       evaluation_dependencies.needs_scene_render_params)
   {
     DEG_add_scene_relation(compositor_output_depsgraph_node,
-                           &scene,
+                           scene,
                            DEG_SCENE_COMP_PARAMETERS,
                            "Active Camera Parameters -> Compositor");
   }
@@ -814,8 +816,8 @@ const ComputeContext *get_zone_viewer_compute_context(
   for (const bke::bNodeTreeZone *current_zone : zone_stack) {
     const bNode &output_node = *current_zone->output_node();
     if (output_node.is_type("GeometryNodeRepeatOutput"_ustr)) {
-      const auto *repeat_storage = static_cast<NodeGeometryRepeatOutput *>(output_node.storage);
-      const int inspection_index = repeat_storage->inspection_index;
+      const auto &repeat_storage = *static_cast<NodeGeometryRepeatOutput *>(output_node.storage);
+      const int inspection_index = repeat_storage.inspection_index;
       current_context = &compute_context_cache.for_repeat_zone(
           current_context, *current_zone->output_node(), inspection_index);
     }
@@ -872,7 +874,7 @@ static const ComputeContext *compute_viewer_compute_context_recursive(
 
     const bNodeTree &child_node_group = *id_cast<const bNodeTree *>(group_node->id);
     const bNodeInstanceKey child_instance_key = bke::node_instance_key(
-        instance_key, &node_group, group_node);
+        instance_key, node_group, group_node);
     const bke::GroupNodeComputeContext &child_compute_context =
         compute_context_cache.for_group_node(
             zone_compute_context, group_node->identifier, &group_node->owner_tree());

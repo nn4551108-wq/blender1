@@ -23,12 +23,12 @@ struct Depsgraph;
 /* Backup of scene runtime data. */
 class SceneBackup {
  public:
-  SceneBackup(const Depsgraph *depsgraph);
+  SceneBackup(const Depsgraph &depsgraph);
 
   void reset();
 
-  void init_from_scene(Scene *scene);
-  void restore_to_scene(Scene *scene);
+  void init_from_scene(Scene &scene);
+  void restore_to_scene(Scene &scene);
 
   bke::SceneAudioRuntime audio_runtime;
   float rigidbody_last_time;

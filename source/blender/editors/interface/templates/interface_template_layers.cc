@@ -22,11 +22,11 @@ static void handle_layer_buttons(bContext *C, void *arg1, void *arg2)
 {
   Button *but = static_cast<Button *>(arg1);
   const int cur = POINTER_AS_INT(arg2);
-  wmWindow *win = CTX_wm_window(C);
-  const bool shift = win->runtime->eventstate->modifier & KM_SHIFT;
+  const wmWindow &win = *CTX_wm_window(*C);
+  const bool shift = win.runtime->eventstate->modifier & KM_SHIFT;
 
   if (!shift) {
-    const int tot = RNA_property_array_length(&but->rnapoin, but->rnaprop);
+    const int tot = RNA_property_array_length(&but->rnapoin, *but->rnaprop);
 
     BLI_assert(cur < tot);
     Array<bool, RNA_STACK_ARRAY> value_array(tot);
@@ -63,7 +63,7 @@ void template_layers(Layout *layout,
    *   is added to this, as it will be ok to have first row slightly wider if need be.
    * - For now, only split into groups if group will have at least 5 items.
    */
-  const int layers = RNA_property_array_length(ptr, prop);
+  const int layers = RNA_property_array_length(ptr, *prop);
   const int cols = (layers / 2) + (layers % 2);
   const int groups = ((cols / 2) < cols_per_group) ? (1) : (cols / cols_per_group);
 
@@ -77,7 +77,7 @@ void template_layers(Layout *layout,
       return;
     }
 
-    if (RNA_property_array_length(used_ptr, used_prop) < layers) {
+    if (RNA_property_array_length(used_ptr, *used_prop) < layers) {
       used_prop = nullptr;
     }
   }
@@ -104,10 +104,10 @@ void template_layers(Layout *layout,
           icon = ICON_LAYER_USED;
         }
 
-        Button *but = uiDefAutoButR(
-            block, ptr, prop, layer, "", icon, 0, 0, UI_UNIT_X / 2, UI_UNIT_Y / 2);
-        button_func_set(but, handle_layer_buttons, but, POINTER_FROM_INT(layer));
-        but->type = ButtonType::Toggle;
+        Button &but = *uiDefAutoButR(
+            block, ptr, *prop, layer, "", icon, 0, 0, UI_UNIT_X / 2, UI_UNIT_Y / 2);
+        button_func_set(but, handle_layer_buttons, &but, POINTER_FROM_INT(layer));
+        but.type = ButtonType::Toggle;
       }
     }
   }

@@ -240,12 +240,12 @@ BLI_NOINLINE static void calculate_sphere_corners(MutableSpan<int> corner_verts,
   }
 }
 
-BLI_NOINLINE static void calculate_sphere_uvs(Mesh *mesh,
+BLI_NOINLINE static void calculate_sphere_uvs(const Mesh &mesh,
                                               const float segments,
                                               const float rings,
                                               const StringRef uv_map_id)
 {
-  bke::MutableAttributeAccessor attributes = mesh->attributes_for_write();
+  bke::MutableAttributeAccessor attributes = mesh.attributes_for_write();
 
   bke::SpanAttributeWriter<float2> uv_attribute =
       attributes.lookup_or_add_for_write_only_span<float2>(uv_map_id, bke::AttrDomain::Corner);
@@ -304,28 +304,28 @@ static Bounds<float3> calculate_bounds_uv_sphere(const float radius,
   return calculate_bounds_radial_primitive(0.0f, radius * sin_equator, segments, radius);
 }
 
-Mesh *create_uv_sphere_mesh(const float radius,
+Mesh &create_uv_sphere_mesh(const float radius,
                             const int segments,
                             const int rings,
                             const std::optional<StringRef> uv_map_id)
 {
-  Mesh *mesh = BKE_mesh_new_nomain(sphere_vert_total(segments, rings),
+  Mesh &mesh = BKE_mesh_new_nomain(sphere_vert_total(segments, rings),
                                    sphere_edge_total(segments, rings),
                                    sphere_face_total(segments, rings),
                                    sphere_corner_total(segments, rings));
-  MutableSpan<float3> positions = mesh->vert_positions_for_write();
-  MutableSpan<int2> edges = mesh->edges_for_write();
-  MutableSpan<int> face_offsets = mesh->face_offsets_for_write();
-  MutableSpan<int> corner_verts = mesh->corner_verts_for_write();
-  MutableSpan<int> corner_edges = mesh->corner_edges_for_write();
-  bke::mesh_smooth_set(*mesh, false);
+  MutableSpan<float3> positions = mesh.vert_positions_for_write();
+  MutableSpan<int2> edges = mesh.edges_for_write();
+  MutableSpan<int> face_offsets = mesh.face_offsets_for_write();
+  MutableSpan<int> corner_verts = mesh.corner_verts_for_write();
+  MutableSpan<int> corner_edges = mesh.corner_edges_for_write();
+  bke::mesh_smooth_set(mesh, false);
 
   threading::parallel_invoke(
       1024 < segments * rings,
       [&]() {
-        Vector<float3> vert_normals(mesh->verts_num);
+        Vector<float3> vert_normals(mesh.verts_num);
         calculate_sphere_vertex_data(positions, vert_normals, radius, segments, rings);
-        bke::mesh_vert_normals_assign(*mesh, std::move(vert_normals));
+        bke::mesh_vert_normals_assign(mesh, std::move(vert_normals));
       },
       [&]() { calculate_sphere_edge_indices(edges, segments, rings); },
       [&]() { calculate_sphere_faces(face_offsets, segments); },
@@ -336,10 +336,10 @@ Mesh *create_uv_sphere_mesh(const float radius,
         }
       });
 
-  mesh->tag_loose_verts_none();
-  mesh->tag_loose_edges_none();
-  mesh->tag_overlapping_none();
-  mesh->bounds_set_eager(calculate_bounds_uv_sphere(radius, segments, rings));
+  mesh.tag_loose_verts_none();
+  mesh.tag_loose_edges_none();
+  mesh.tag_overlapping_none();
+  mesh.bounds_set_eager(calculate_bounds_uv_sphere(radius, segments, rings));
 
   return mesh;
 }

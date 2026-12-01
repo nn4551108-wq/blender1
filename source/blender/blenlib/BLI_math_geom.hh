@@ -476,7 +476,7 @@ template<typename T>
 [[nodiscard]] inline float2 map_to_sphere(const float3 &co)
 {
   float2 result;
-  blender::map_to_sphere(&result.x, &result.y, co.x, co.y, co.z);
+  blender::map_to_sphere(&result.x, result.y, co.x, co.y, co.z);
   return result;
 }
 

@@ -74,7 +74,7 @@ extern "C" {
 // C++ => Python
 //==============================
 
-PyObject *PyLong_subtype_new(PyTypeObject *ty, long value);
+PyObject &PyLong_subtype_new(PyTypeObject &ty, long value);
 void PyLong_subtype_add_to_dict(PyObject *dict, PyTypeObject *ty, const char *attr, long value);
 
 PyObject *PyBool_from_bool(bool b);
@@ -88,12 +88,12 @@ PyObject *Any_BPy_FEdge_from_FEdge(Freestyle::FEdge &fe);
 PyObject *Any_BPy_ViewVertex_from_ViewVertex(Freestyle::ViewVertex &vv);
 
 PyObject *BPy_BBox_from_BBox(const Freestyle::BBox<Freestyle::Geometry::Vec3r> &bb);
-PyObject *BPy_CurvePoint_from_CurvePoint(Freestyle::CurvePoint &cp);
+PyObject *BPy_CurvePoint_from_CurvePoint(const Freestyle::CurvePoint &cp);
 PyObject *BPy_directedViewEdge_from_directedViewEdge(Freestyle::ViewVertex::directedViewEdge &dve);
 PyObject *BPy_FEdge_from_FEdge(Freestyle::FEdge &fe);
 PyObject *BPy_FEdgeSharp_from_FEdgeSharp(Freestyle::FEdgeSharp &fes);
 PyObject *BPy_FEdgeSmooth_from_FEdgeSmooth(Freestyle::FEdgeSmooth &fes);
-PyObject *BPy_Id_from_Id(Freestyle::Id &id);
+PyObject *BPy_Id_from_Id(const Freestyle::Id &id);
 PyObject *BPy_Interface0D_from_Interface0D(Freestyle::Interface0D &if0D);
 PyObject *BPy_Interface1D_from_Interface1D(Freestyle::Interface1D &if1D);
 PyObject *BPy_IntegrationType_from_IntegrationType(Freestyle::IntegrationType i);
@@ -112,24 +112,24 @@ PyObject *BPy_ViewEdge_from_ViewEdge(Freestyle::ViewEdge &ve);
 PyObject *BPy_Chain_from_Chain(Freestyle::Chain &c);
 PyObject *BPy_ViewShape_from_ViewShape(Freestyle::ViewShape &vs);
 
-PyObject *BPy_AdjacencyIterator_from_AdjacencyIterator(Freestyle::AdjacencyIterator &a_it);
-PyObject *BPy_Interface0DIterator_from_Interface0DIterator(Freestyle::Interface0DIterator &if0D_it,
-                                                           bool reversed);
+PyObject *BPy_AdjacencyIterator_from_AdjacencyIterator(const Freestyle::AdjacencyIterator &a_it);
+PyObject *BPy_Interface0DIterator_from_Interface0DIterator(
+    const Freestyle::Interface0DIterator &if0D_it, bool reversed);
 PyObject *BPy_CurvePointIterator_from_CurvePointIterator(
-    Freestyle::CurveInternal::CurvePointIterator &cp_it);
+    const Freestyle::CurveInternal::CurvePointIterator &cp_it);
 PyObject *BPy_StrokeVertexIterator_from_StrokeVertexIterator(
-    Freestyle::StrokeInternal::StrokeVertexIterator &sv_it, bool reversed);
+    const Freestyle::StrokeInternal::StrokeVertexIterator &sv_it, bool reversed);
 PyObject *BPy_SVertexIterator_from_SVertexIterator(
-    Freestyle::ViewEdgeInternal::SVertexIterator &sv_it);
+    const Freestyle::ViewEdgeInternal::SVertexIterator &sv_it);
 PyObject *BPy_orientedViewEdgeIterator_from_orientedViewEdgeIterator(
-    Freestyle::ViewVertexInternal::orientedViewEdgeIterator &ove_it, bool reversed);
+    const Freestyle::ViewVertexInternal::orientedViewEdgeIterator &ove_it, bool reversed);
 PyObject *BPy_ViewEdgeIterator_from_ViewEdgeIterator(
-    Freestyle::ViewEdgeInternal::ViewEdgeIterator &ve_it);
-PyObject *BPy_ChainingIterator_from_ChainingIterator(Freestyle::ChainingIterator &c_it);
+    const Freestyle::ViewEdgeInternal::ViewEdgeIterator &ve_it);
+PyObject *BPy_ChainingIterator_from_ChainingIterator(const Freestyle::ChainingIterator &c_it);
 PyObject *BPy_ChainPredicateIterator_from_ChainPredicateIterator(
-    Freestyle::ChainPredicateIterator &cp_it);
+    const Freestyle::ChainPredicateIterator &cp_it);
 PyObject *BPy_ChainSilhouetteIterator_from_ChainSilhouetteIterator(
-    Freestyle::ChainSilhouetteIterator &cs_it);
+    const Freestyle::ChainSilhouetteIterator &cs_it);
 
 //==============================
 // Python => C++

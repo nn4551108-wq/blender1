@@ -39,22 +39,22 @@ class FairingContext {
   /* Get coordinates of vertices which are adjacent to the loop with specified index. */
   virtual void adjacents_coords_from_loop(const int loop,
                                           float r_adj_next[3],
-                                          float r_adj_prev[3]) = 0;
+                                          float r_adj_prev[3]) const = 0;
 
   /* Get the other vertex index for a loop. */
-  virtual int other_vertex_index_from_loop(const int loop, const int v) = 0;
+  virtual int other_vertex_index_from_loop(const int loop, const int v) const = 0;
 
-  int vertex_count_get()
+  int vertex_count_get() const
   {
     return totvert_;
   }
 
-  int loop_count_get()
+  int loop_count_get() const
   {
     return totvert_;
   }
 
-  Span<int> vertex_loop_map_get(const int v)
+  Span<int> vertex_loop_map_get(const int v) const
   {
     return vlmap_[v];
   }
@@ -88,9 +88,9 @@ class FairingContext {
                           LinearSolver *solver,
                           float multiplier,
                           const int depth,
-                          Map<int, int> &vert_col_map,
+                          const Map<int, int> &vert_col_map,
                           const VertexWeight &vertex_weight,
-                          const LoopWeight &loop_weight)
+                          const LoopWeight &loop_weight) const
   {
     if (depth == 0) {
       if (vert_col_map.contains(v)) {
@@ -178,37 +178,37 @@ class FairingContext {
 
 class MeshFairingContext : public FairingContext {
  public:
-  MeshFairingContext(Mesh *mesh, MutableSpan<float3> deform_positions)
+  MeshFairingContext(Mesh &mesh, MutableSpan<float3> deform_positions)
   {
-    totvert_ = mesh->verts_num;
-    totloop_ = mesh->corners_num;
+    totvert_ = mesh.verts_num;
+    totloop_ = mesh.corners_num;
 
-    MutableSpan<float3> positions = mesh->vert_positions_for_write();
-    edges_ = mesh->edges();
-    faces = mesh->faces();
-    corner_verts_ = mesh->corner_verts();
-    corner_edges_ = mesh->corner_edges();
-    vlmap_ = mesh->vert_to_corner_map();
+    MutableSpan<float3> positions = mesh.vert_positions_for_write();
+    edges_ = mesh.edges();
+    faces = mesh.faces();
+    corner_verts_ = mesh.corner_verts();
+    corner_edges_ = mesh.corner_edges();
+    vlmap_ = mesh.vert_to_corner_map();
 
     /* Deformation coords. */
-    co_.resize(mesh->verts_num);
+    co_.resize(mesh.verts_num);
     if (!deform_positions.is_empty()) {
-      for (int i = 0; i < mesh->verts_num; i++) {
+      for (int i = 0; i < mesh.verts_num; i++) {
         co_[i] = deform_positions[i];
       }
     }
     else {
-      for (int i = 0; i < mesh->verts_num; i++) {
+      for (int i = 0; i < mesh.verts_num; i++) {
         co_[i] = positions[i];
       }
     }
 
-    loop_to_face_map_ = mesh->corner_to_face_map();
+    loop_to_face_map_ = mesh.corner_to_face_map();
   }
 
   void adjacents_coords_from_loop(const int loop,
                                   float r_adj_next[3],
-                                  float r_adj_prev[3]) override
+                                  float r_adj_prev[3]) const override
   {
     const int vert = corner_verts_[loop];
     const IndexRange face = faces[loop_to_face_map_[loop]];
@@ -217,7 +217,7 @@ class MeshFairingContext : public FairingContext {
     copy_v3_v3(r_adj_prev, co_[adjacent_verts[1]]);
   }
 
-  int other_vertex_index_from_loop(const int loop, const int v) override
+  int other_vertex_index_from_loop(const int loop, const int v) const override
   {
     const int2 &edge = edges_[corner_edges_[loop]];
     return bke::mesh::edge_other_vert(edge, v);
@@ -234,7 +234,7 @@ class MeshFairingContext : public FairingContext {
 
 class UniformVertexWeight : public VertexWeight {
  public:
-  UniformVertexWeight(FairingContext &fairing_context)
+  UniformVertexWeight(const FairingContext &fairing_context)
   {
     const int totvert = fairing_context.vertex_count_get();
     vertex_weights_.resize(totvert);
@@ -310,7 +310,7 @@ class VoronoiVertexWeight : public VertexWeight {
  private:
   Vector<float> vertex_weights_;
 
-  void calc_circumcenter(float r[3], const float a[3], const float b[3], const float c[3])
+  void calc_circumcenter(float r[3], const float a[3], const float b[3], const float c[3]) const
   {
     float ab[3];
     sub_v3_v3v3(ab, b, a);
@@ -364,7 +364,7 @@ static void prefair_and_fair_verts(FairingContext &fairing_context,
   fairing_context.fair_verts(affected_verts, depth, voronoi_vertex_weights, uniform_loop_weights);
 }
 
-void BKE_mesh_prefair_and_fair_verts(Mesh *mesh,
+void BKE_mesh_prefair_and_fair_verts(Mesh &mesh,
                                      MutableSpan<float3> deform_vert_positions,
                                      const bool affected_verts[],
                                      const eMeshFairingDepth depth)

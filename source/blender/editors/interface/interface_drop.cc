@@ -41,8 +41,8 @@ bool drop_target_apply_drop(bContext &C,
       return false;
     }
 
-    AbstractView *view = region_view_find_at(&region, event.xy, 0);
-    if (AbstractTreeView *tree_view = dynamic_cast<AbstractTreeView *>(view)) {
+    AbstractView *view = region_view_find_at(region, event.xy, 0);
+    if (const AbstractTreeView *tree_view = dynamic_cast<AbstractTreeView *>(view)) {
       TreeViewSortOrder sortorder = tree_view->invert_sort_type_get();
       if (sortorder != TreeViewSortOrder::None) {
         AbstractTreeViewItem *dropitem = dynamic_cast<AbstractTreeViewItem *>(
@@ -56,8 +56,9 @@ bool drop_target_apply_drop(bContext &C,
         if (container->is_content_sortable()) {
           bool change_drop_order = (sortorder == TreeViewSortOrder::InvertNested);
           if (sortorder == TreeViewSortOrder::InvertRoot) {
-            tree_view->foreach_root_item(
-                [&](AbstractTreeViewItem &item) { change_drop_order |= (dropitem == &item); });
+            tree_view->foreach_root_item([&](const AbstractTreeViewItem &item) {
+              change_drop_order |= (dropitem == &item);
+            });
           }
           if (change_drop_order) {
             /* Switch drop location when invert sorting is enabled. */
@@ -73,7 +74,7 @@ bool drop_target_apply_drop(bContext &C,
     }
 
     const DragInfo drag_info{drag, event, *drop_location};
-    return drop_target.on_drop(&C, drag_info);
+    return drop_target.on_drop(C, drag_info);
   }
 
   return false;

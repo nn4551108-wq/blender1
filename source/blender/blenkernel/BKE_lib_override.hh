@@ -82,15 +82,15 @@ ENUM_OPERATORS(IDOverrideLibraryTag);
 /**
  * Initialize empty overriding of \a reference_id by \a local_id.
  */
-IDOverrideLibrary *BKE_lib_override_library_init(ID *local_id, ID *reference_id);
+IDOverrideLibrary *BKE_lib_override_library_init(ID &local_id, ID *reference_id);
 /**
  * Shallow or deep copy of a whole override from \a src_id to \a dst_id.
  */
-void BKE_lib_override_library_copy(ID *dst_id, const ID *src_id, bool do_full_copy);
+void BKE_lib_override_library_copy(ID &dst_id, const ID *src_id, bool do_full_copy);
 /**
  * Clear any overriding data from given \a liboverride.
  */
-void BKE_lib_override_library_clear(IDOverrideLibrary *liboverride, bool do_id_user);
+void BKE_lib_override_library_clear(IDOverrideLibrary &liboverride, bool do_id_user);
 /**
  * Free given \a liboverride.
  */
@@ -161,7 +161,7 @@ void BKE_lib_override_id_tag_on_deg_tag_from_user(ID *id);
  * \note This function is very basic, low-level. It does not consider any hierarchical dependency,
  * and also prevents any automatic re-sync of this local override.
  */
-ID *BKE_lib_override_library_create_from_id(Main *bmain, ID *reference_id, bool do_tagged_remap);
+ID &BKE_lib_override_library_create_from_id(Main *bmain, ID *reference_id, bool do_tagged_remap);
 /**
  * Create overridden local copies of all tagged data-blocks in given Main.
  *
@@ -237,11 +237,11 @@ bool BKE_lib_override_library_create_from_tag(Main *bmain,
  *
  * \return true if override was successfully created.
  */
-bool BKE_lib_override_library_create(Main *bmain,
+bool BKE_lib_override_library_create(Main &bmain,
                                      Scene *scene,
                                      ViewLayer *view_layer,
                                      Library *owner_library,
-                                     ID *id_root_reference,
+                                     ID &id_root_reference,
                                      ID *id_hierarchy_root_reference,
                                      ID *id_instance_hint,
                                      ID **r_id_root_override,
@@ -260,13 +260,13 @@ bool BKE_lib_override_library_create(Main *bmain,
 bool BKE_lib_override_library_proxy_convert(Main *bmain,
                                             Scene *scene,
                                             ViewLayer *view_layer,
-                                            Object *ob_proxy);
+                                            Object &ob_proxy);
 /**
  * Convert all proxy objects into library overrides.
  *
  * \note Only affects local proxies, linked ones are not affected.
  */
-void BKE_lib_override_library_main_proxy_convert(Main *bmain, BlendFileReadReport *reports);
+void BKE_lib_override_library_main_proxy_convert(Main &bmain, BlendFileReadReport &reports);
 
 enum LibOverride_HierarchyRoot_ValidateOptions {
   /**
@@ -315,10 +315,10 @@ void BKE_lib_override_library_main_hierarchy_root_ensure(
  *
  * \return true if override was successfully resynced.
  */
-bool BKE_lib_override_library_resync(Main *bmain,
+bool BKE_lib_override_library_resync(Main &bmain,
                                      Scene *scene,
                                      ViewLayer *view_layer,
-                                     ID *id_root,
+                                     ID &id_root,
                                      Collection *override_resync_residual_storage,
                                      bool do_hierarchy_enforce,
                                      BlendFileReadReport *reports);
@@ -343,11 +343,11 @@ bool BKE_lib_override_library_resync(Main *bmain,
  * which case \a scene's master collection children hierarchy is used instead).
  */
 void BKE_lib_override_library_main_resync(
-    Main *bmain,
+    Main &bmain,
     const Map<Library *, Library *> *new_to_old_libraries_map,
     Scene *scene,
     ViewLayer *view_layer,
-    BlendFileReadReport *reports);
+    BlendFileReadReport &reports);
 
 /**
  * Advanced 'smart' function to delete library overrides (including their existing override
@@ -384,25 +384,25 @@ void BKE_lib_override_flag_subdata_local(ID &id);
 /**
  * Find override property from given RNA path, if it exists.
  */
-IDOverrideLibraryProperty *BKE_lib_override_library_property_find(IDOverrideLibrary *liboverride,
+IDOverrideLibraryProperty *BKE_lib_override_library_property_find(IDOverrideLibrary &liboverride,
                                                                   const char *rna_path);
 /**
  * Find override property from given RNA path, or create it if it does not exist.
  */
-IDOverrideLibraryProperty *BKE_lib_override_library_property_get(IDOverrideLibrary *liboverride,
+IDOverrideLibraryProperty *BKE_lib_override_library_property_get(IDOverrideLibrary &liboverride,
                                                                  const char *rna_path,
                                                                  bool *r_created);
 /**
  * Remove and free given \a liboverride_property from given ID \a liboverride.
  */
-void BKE_lib_override_library_property_delete(IDOverrideLibrary *liboverride,
-                                              IDOverrideLibraryProperty *liboverride_property);
+void BKE_lib_override_library_property_delete(IDOverrideLibrary &liboverride,
+                                              IDOverrideLibraryProperty &liboverride_property);
 /**
  * Delete a property override from the given ID \a liboverride, if it exists.
  *
  * \return True when the property was found (and thus deleted), false if it wasn't found.
  */
-bool BKE_lib_override_library_property_search_and_delete(IDOverrideLibrary *liboverride,
+bool BKE_lib_override_library_property_search_and_delete(IDOverrideLibrary &liboverride,
                                                          const char *rna_path);
 
 /**
@@ -416,7 +416,7 @@ bool BKE_lib_override_library_property_search_and_delete(IDOverrideLibrary *libo
  * the caller will retain ownership of the passed pointer.
  * \return True if the property was found (and thus changed), false if it wasn't found.
  */
-bool BKE_lib_override_library_property_rna_path_change(IDOverrideLibrary *liboverride,
+bool BKE_lib_override_library_property_rna_path_change(IDOverrideLibrary &liboverride,
                                                        const char *old_rna_path,
                                                        const char *new_rna_path);
 
@@ -429,9 +429,9 @@ bool BKE_lib_override_library_property_rna_path_change(IDOverrideLibrary *libove
  * \param r_index: The RNA array flat index (i.e. flattened index in case of multi-dimensional
  * array properties). See #RNA_path_resolve_full family of functions for details.
  */
-bool BKE_lib_override_rna_property_find(PointerRNA *idpoin,
-                                        const IDOverrideLibraryProperty *library_prop,
-                                        PointerRNA *r_override_poin,
+bool BKE_lib_override_rna_property_find(PointerRNA &idpoin,
+                                        const IDOverrideLibraryProperty &library_prop,
+                                        PointerRNA &r_override_poin,
                                         PropertyRNA **r_override_prop,
                                         int *r_index);
 
@@ -443,7 +443,7 @@ bool BKE_lib_override_rna_property_find(PointerRNA *idpoin,
  * referenced by the given names. Note that both must be set, or left unset.
  */
 IDOverrideLibraryPropertyOperation *BKE_lib_override_library_property_operation_find(
-    IDOverrideLibraryProperty *liboverride_property,
+    const IDOverrideLibraryProperty *liboverride_property,
     const char *subitem_refname,
     const char *subitem_locname,
     const std::optional<const ID *> &subitem_refid,
@@ -471,20 +471,20 @@ IDOverrideLibraryPropertyOperation *BKE_lib_override_library_property_operation_
  * Remove and free given \a liboverride_property_operation from given ID \a liboverride_property.
  */
 void BKE_lib_override_library_property_operation_delete(
-    IDOverrideLibraryProperty *liboverride_property,
-    IDOverrideLibraryPropertyOperation *liboverride_property_operation);
+    IDOverrideLibraryProperty &liboverride_property,
+    IDOverrideLibraryPropertyOperation &liboverride_property_operation);
 
 /**
  * Validate that required data for a given operation are available.
  */
 bool BKE_lib_override_library_property_operation_operands_validate(
-    IDOverrideLibraryPropertyOperation *liboverride_property_operation,
-    PointerRNA *ptr_dst,
-    PointerRNA *ptr_src,
-    PointerRNA *ptr_storage,
-    PropertyRNA *prop_dst,
-    PropertyRNA *prop_src,
-    PropertyRNA *prop_storage);
+    const IDOverrideLibraryPropertyOperation &liboverride_property_operation,
+    const PointerRNA *ptr_dst,
+    const PointerRNA *ptr_src,
+    const PointerRNA *ptr_storage,
+    const PropertyRNA *prop_dst,
+    const PropertyRNA *prop_src,
+    const PropertyRNA *prop_storage);
 
 /**
  * Set the label (UI-only 'name') of the given operation.
@@ -628,7 +628,7 @@ void BKE_lib_override_library_main_update(Main *bmain);
 /**
  * In case an ID is used by another liboverride ID, user may not be allowed to delete it.
  */
-bool BKE_lib_override_library_id_is_user_deletable(Main *bmain, ID *id);
+bool BKE_lib_override_library_id_is_user_deletable(Main *bmain, ID &id);
 
 /**
  * Return a stringified version of the given liboverride operation.
@@ -638,6 +638,6 @@ StringRefNull BKE_lib_override_operation_as_string(const eID_OverrideLib_Op oper
 /**
  * Debugging helper to show content of given liboverride data.
  */
-void BKE_lib_override_debug_print(IDOverrideLibrary *liboverride, const char *intro_txt);
+void BKE_lib_override_debug_print(const IDOverrideLibrary &liboverride, const char *intro_txt);
 
 }  // namespace blender

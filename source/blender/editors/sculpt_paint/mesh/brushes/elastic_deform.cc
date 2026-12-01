@@ -52,7 +52,7 @@ BLI_NOINLINE static void calc_translations(const Brush &brush,
   switch (eBrushElasticDeformType(brush.elastic_deform_type)) {
     case BRUSH_ELASTIC_DEFORM_GRAB: {
       for (const int i : positions.index_range()) {
-        BKE_kelvinlet_grab(translations[i], &kelvinet_params, positions[i], location, offset);
+        BKE_kelvinlet_grab(translations[i], kelvinet_params, positions[i], location, offset);
       }
       scale_translations(translations, cache.bstrength * 20.0f);
       break;
@@ -60,7 +60,7 @@ BLI_NOINLINE static void calc_translations(const Brush &brush,
     case BRUSH_ELASTIC_DEFORM_GRAB_BISCALE: {
       for (const int i : positions.index_range()) {
         BKE_kelvinlet_grab_biscale(
-            translations[i], &kelvinet_params, positions[i], location, offset);
+            translations[i], kelvinet_params, positions[i], location, offset);
       }
       scale_translations(translations, cache.bstrength * 20.0f);
       break;
@@ -68,7 +68,7 @@ BLI_NOINLINE static void calc_translations(const Brush &brush,
     case BRUSH_ELASTIC_DEFORM_GRAB_TRISCALE: {
       for (const int i : positions.index_range()) {
         BKE_kelvinlet_grab_triscale(
-            translations[i], &kelvinet_params, positions[i], location, offset);
+            translations[i], kelvinet_params, positions[i], location, offset);
       }
       scale_translations(translations, cache.bstrength * 20.0f);
       break;
@@ -76,14 +76,14 @@ BLI_NOINLINE static void calc_translations(const Brush &brush,
     case BRUSH_ELASTIC_DEFORM_SCALE: {
       for (const int i : positions.index_range()) {
         BKE_kelvinlet_scale(
-            translations[i], &kelvinet_params, positions[i], location, cache.sculpt_normal_symm);
+            translations[i], kelvinet_params, positions[i], location, cache.sculpt_normal_symm);
       }
       break;
     }
     case BRUSH_ELASTIC_DEFORM_TWIST: {
       for (const int i : positions.index_range()) {
         BKE_kelvinlet_twist(
-            translations[i], &kelvinet_params, positions[i], location, cache.sculpt_normal_symm);
+            translations[i], kelvinet_params, positions[i], location, cache.sculpt_normal_symm);
       }
       break;
     }
@@ -97,10 +97,10 @@ static void calc_faces(const Depsgraph &depsgraph,
                        const float3 &offset,
                        const MeshAttributeData &attribute_data,
                        const bke::pbvh::MeshNode &node,
-                       Object &object,
+                       const Object &object,
                        const PositionDeformData &position_data)
 {
-  SculptSession &ss = *object.runtime->sculpt_session;
+  const SculptSession &ss = *object.runtime->sculpt_session;
   const StrokeCache &cache = *ss.cache;
 
   const OrigPositionData orig_data = orig_position_data_get_mesh(object, node);
@@ -133,7 +133,7 @@ static void calc_grids(const Depsgraph &depsgraph,
                        const Brush &brush,
                        const KelvinletParams &kelvinet_params,
                        const float3 &offset,
-                       bke::pbvh::GridsNode &node,
+                       const bke::pbvh::GridsNode &node,
                        LocalData &tls)
 {
   SculptSession &ss = *object.runtime->sculpt_session;
@@ -170,17 +170,17 @@ static void calc_grids(const Depsgraph &depsgraph,
 
 static void calc_bmesh(const Depsgraph &depsgraph,
                        const Sculpt &sd,
-                       Object &object,
+                       const Object &object,
                        const Brush &brush,
                        const KelvinletParams &kelvinet_params,
                        const float3 &offset,
-                       bke::pbvh::BMeshNode &node,
+                       const bke::pbvh::BMeshNode &node,
                        LocalData &tls)
 {
-  SculptSession &ss = *object.runtime->sculpt_session;
+  const SculptSession &ss = *object.runtime->sculpt_session;
   const StrokeCache &cache = *ss.cache;
 
-  const Set<BMVert *, 0> &verts = BKE_pbvh_bmesh_node_unique_verts(&node);
+  const Set<BMVert *, 0> &verts = BKE_pbvh_bmesh_node_unique_verts(node);
 
   Array<float3> orig_positions(verts.size());
   Array<float3> orig_normals(verts.size());
@@ -237,12 +237,12 @@ void do_elastic_deform_brush(const Depsgraph &depsgraph,
   KelvinletParams params;
   float force = math::length(grab_delta) * dir * strength;
   BKE_kelvinlet_init_params(
-      &params, ss.cache->radius, force, 1.0f, brush.elastic_deform_volume_preservation);
+      params, ss.cache->radius, force, 1.0f, brush.elastic_deform_volume_preservation);
 
   threading::EnumerableThreadSpecific<LocalData> all_tls;
   switch (pbvh.type()) {
     case bke::pbvh::Type::Mesh: {
-      Mesh &mesh = *id_cast<Mesh *>(object.data);
+      const Mesh &mesh = *id_cast<Mesh *>(object.data);
       const MeshAttributeData attribute_data(mesh);
       const PositionDeformData position_data(depsgraph, object);
       MutableSpan<bke::pbvh::MeshNode> nodes = pbvh.nodes<bke::pbvh::MeshNode>();

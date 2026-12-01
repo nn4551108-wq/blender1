@@ -24,9 +24,9 @@ struct Object;
 struct Scene;
 
 /** Return the number of derived triangles (corner_tris). */
-int BKE_mesh_runtime_corner_tris_len(const Mesh *mesh);
+int BKE_mesh_runtime_corner_tris_len(const Mesh &mesh);
 
-void BKE_mesh_runtime_bmesh_wrapper_data_ensure(Mesh *mesh);
+void BKE_mesh_runtime_bmesh_wrapper_data_ensure(Mesh &mesh);
 
 /**
  * Clear and free any derived caches associated with the mesh geometry data. Examples include BVH
@@ -36,7 +36,7 @@ void BKE_mesh_runtime_bmesh_wrapper_data_ensure(Mesh *mesh);
  * For "smaller" changes to meshes like updating positions, consider calling a more specific update
  * function like #Mesh::tag_positions_changed().
  */
-void BKE_mesh_runtime_clear_geometry(Mesh *mesh);
+void BKE_mesh_runtime_clear_geometry(Mesh &mesh);
 
 /**
  * Similar to #BKE_mesh_runtime_clear_geometry, but subtly different in that it also clears
@@ -44,44 +44,44 @@ void BKE_mesh_runtime_clear_geometry(Mesh *mesh);
  * functionally the same in most cases, but prefer this function if unsure, since it clears
  * more data.
  */
-void BKE_mesh_runtime_clear_cache(Mesh *mesh);
+void BKE_mesh_runtime_clear_cache(Mesh &mesh);
 
 namespace bke {
 
-void mesh_get_mapped_verts_coords(const Mesh *mesh_eval, MutableSpan<float3> r_cos);
+void mesh_get_mapped_verts_coords(const Mesh &mesh_eval, MutableSpan<float3> r_cos);
 
-const Mesh *editbmesh_get_eval_cage(Depsgraph *depsgraph,
+const Mesh *editbmesh_get_eval_cage(Depsgraph &depsgraph,
                                     const Scene *scene,
-                                    Object *obedit,
-                                    const CustomData_MeshMasks *dataMask);
-const Mesh *editbmesh_get_eval_cage_from_orig(Depsgraph *depsgraph,
+                                    Object &obedit,
+                                    const CustomData_MeshMasks &dataMask);
+const Mesh *editbmesh_get_eval_cage_from_orig(Depsgraph &depsgraph,
                                               const Scene *scene,
-                                              Object *obedit,
-                                              const CustomData_MeshMasks *dataMask);
+                                              Object &obedit,
+                                              const CustomData_MeshMasks &dataMask);
 
 bool editbmesh_modifier_is_enabled(const Scene *scene,
                                    const Object *ob,
-                                   ModifierData *md,
+                                   ModifierData &md,
                                    bool has_prev_mesh);
 
 const Mesh *mesh_get_eval_deform(Depsgraph *depsgraph,
                                  const Scene *scene,
-                                 Object *ob,
-                                 const CustomData_MeshMasks *dataMask);
+                                 Object &ob,
+                                 const CustomData_MeshMasks &dataMask);
 
-Mesh *mesh_create_eval_final(Depsgraph *depsgraph,
-                             const Scene *scene,
-                             Object *ob,
-                             const CustomData_MeshMasks *dataMask);
+Mesh *mesh_create_eval_final(Depsgraph &depsgraph,
+                             const Scene &scene,
+                             Object &ob,
+                             const CustomData_MeshMasks &dataMask);
 
-Mesh *mesh_create_eval_no_deform(Depsgraph *depsgraph,
-                                 const Scene *scene,
-                                 Object *ob,
-                                 const CustomData_MeshMasks *dataMask);
-Mesh *mesh_create_eval_no_deform_render(Depsgraph *depsgraph,
-                                        const Scene *scene,
-                                        Object *ob,
-                                        const CustomData_MeshMasks *dataMask);
+Mesh *mesh_create_eval_no_deform(Depsgraph &depsgraph,
+                                 const Scene &scene,
+                                 Object &ob,
+                                 const CustomData_MeshMasks &dataMask);
+Mesh *mesh_create_eval_no_deform_render(Depsgraph &depsgraph,
+                                        const Scene &scene,
+                                        Object &ob,
+                                        const CustomData_MeshMasks &dataMask);
 
 }  // namespace bke
 }  // namespace blender

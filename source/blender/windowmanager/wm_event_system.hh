@@ -145,16 +145,16 @@ struct wmEventHandler_Dropbox {
 
 /* `wm_event_system.cc` */
 
-void wm_event_free_all(wmWindow *win);
-void wm_event_free(wmEvent *event);
-void wm_event_free_handler(wmEventHandler *handler);
+void wm_event_free_all(wmWindow &win);
+void wm_event_free(wmEvent &event);
+void wm_event_free_handler(const wmEventHandler *handler);
 
 /**
  * Goes over entire hierarchy: events -> window -> screen -> area -> region.
  *
  * \note Called in main loop.
  */
-void wm_event_do_handlers(bContext *C);
+void wm_event_do_handlers(bContext &C);
 
 /**
  * Windows store their own event queues #wmWindow.event_queue (no #bContext here).
@@ -165,23 +165,23 @@ void wm_event_add_ghostevent(wmWindowManager *wm,
                              const void *customdata,
                              const uint64_t event_time_ms);
 #ifdef WITH_XR_OPENXR
-void wm_event_add_xrevent(wmWindow *win, wmXrActionData *actiondata, short val);
+void wm_event_add_xrevent(wmWindow *win, wmXrActionData &actiondata, short val);
 #endif
 
-void wm_event_do_depsgraph(bContext *C, bool is_after_open_file);
+void wm_event_do_depsgraph(const bContext &C, bool is_after_open_file);
 /**
  * Was part of #wm_event_do_notifiers,
  * split out so it can be called once before entering the #WM_main loop.
  * This ensures operators don't run before the UI and depsgraph are initialized.
  */
-void wm_event_do_refresh_wm_and_depsgraph(bContext *C);
+void wm_event_do_refresh_wm_and_depsgraph(bContext &C);
 /**
  * Called in main-loop.
  */
-void wm_event_do_notifiers(bContext *C);
+void wm_event_do_notifiers(bContext &C);
 
 void wm_event_handler_ui_cancel_ex(bContext *C,
-                                   wmWindow *win,
+                                   const wmWindow *win,
                                    ARegion *region,
                                    bool reactivate_button);
 
@@ -191,7 +191,7 @@ void wm_event_handler_ui_cancel_ex(bContext *C,
  * Applies the global tablet pressure correction curve.
  */
 float wm_pressure_curve(float raw_pressure);
-void wm_tablet_data_from_ghost(const GHOST_TabletData *tablet_data, wmTabletData *wmtab);
+void wm_tablet_data_from_ghost(const GHOST_TabletData *tablet_data, wmTabletData &wmtab);
 
 /* `wm_dropbox.cc`. */
 
@@ -201,22 +201,22 @@ void wm_dropbox_free();
  * drag items. Should be called whenever dragging is stopped
  * (successful or not, also when canceled).
  */
-void wm_drags_exit(wmWindowManager *wm, wmWindow *win);
-void wm_drop_prepare(bContext *C, wmDrag *drag, wmDropBox *drop);
-void wm_drop_end(bContext *C, wmDrag *drag, wmDropBox *drop);
+void wm_drags_exit(wmWindowManager &wm, wmWindow &win);
+void wm_drop_prepare(bContext &C, wmDrag &drag, wmDropBox &drop);
+void wm_drop_end(bContext &C, const wmDrag &drag, const wmDropBox &drop);
 /**
  * Called in inner handler loop, region context.
  */
-void wm_drags_handle_events(bContext *C, const wmEvent *event);
+void wm_drags_handle_events(bContext &C, const wmEvent &event);
 /**
  * The operator of a dropbox should always be executed in the context determined by the mouse
  * coordinates. The dropbox poll should check the context area and region as needed.
  * So this always returns #wm::OpCallContext::InvokeDefault.
  */
-wm::OpCallContext wm_drop_operator_context_get(const wmDropBox *drop);
+wm::OpCallContext wm_drop_operator_context_get(const wmDropBox &drop);
 /**
  * Called in #wm_draw_window_onscreen.
  */
-void wm_drags_draw(bContext *C, wmWindow *win);
+void wm_drags_draw(bContext &C, wmWindow &win);
 
 }  // namespace blender

@@ -86,7 +86,7 @@ struct FaceCollPair {
  *
  *  Used in `modifier.cc` from `collision.cc`.
  * \{ */
-struct BVHTree *bvhtree_build_from_mvert(const float (*positions)[3],
+struct BVHTree &bvhtree_build_from_mvert(const float (*positions)[3],
                                          const int3 *vert_tris,
                                          int tri_num,
                                          float epsilon);
@@ -107,15 +107,15 @@ void bvhtree_update_from_mvert(struct BVHTree *bvhtree,
  *
  * \param step: is limited from 0 (frame start position) to 1 (frame end position).
  */
-void collision_move_object(struct CollisionModifierData *collmd,
+void collision_move_object(struct CollisionModifierData &collmd,
                            float step,
                            float prevstep,
                            bool moving_bvh);
 
 void collision_get_collider_velocity(float vel_old[3],
                                      float vel_new[3],
-                                     struct CollisionModifierData *collmd,
-                                     struct CollPair *collpair);
+                                     const struct CollisionModifierData &collmd,
+                                     const struct CollPair &collpair);
 
 /** \} */
 
@@ -135,7 +135,7 @@ struct CollisionRelation {
  * This is used by the depsgraph to build relations, as well as faster
  * lookup of colliders during evaluation.
  */
-ListBaseT<CollisionRelation> *BKE_collision_relations_create(struct Depsgraph *depsgraph,
+ListBaseT<CollisionRelation> *BKE_collision_relations_create(const struct Depsgraph *depsgraph,
                                                              struct Collection *collection,
                                                              unsigned int modifier_type);
 void BKE_collision_relations_free(ListBaseT<CollisionRelation> *relations);
@@ -146,10 +146,10 @@ void BKE_collision_relations_free(ListBaseT<CollisionRelation> *relations);
  * Create effective list of colliders from relations built beforehand.
  * Self will be excluded.
  */
-struct Object **BKE_collision_objects_create(struct Depsgraph *depsgraph,
-                                             struct Object *self,
+struct Object **BKE_collision_objects_create(const struct Depsgraph *depsgraph,
+                                             const struct Object *self,
                                              struct Collection *collection,
-                                             unsigned int *numcollobj,
+                                             unsigned int &numcollobj,
                                              unsigned int modifier_type);
 void BKE_collision_objects_free(struct Object **objects);
 
@@ -169,8 +169,8 @@ struct ColliderCache {
  * Create effective list of colliders from relations built beforehand.
  * Self will be excluded.
  */
-ListBaseT<ColliderCache> *BKE_collider_cache_create(struct Depsgraph *depsgraph,
-                                                    struct Object *self,
+ListBaseT<ColliderCache> *BKE_collider_cache_create(const struct Depsgraph *depsgraph,
+                                                    const struct Object *self,
                                                     struct Collection *collection);
 void BKE_collider_cache_free(ListBaseT<ColliderCache> **colliders);
 

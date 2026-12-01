@@ -128,65 +128,65 @@ IK_QCenterOfMassTask::IK_QCenterOfMassTask(bool primary,
                                            const Vector3d &goal_center)
     : IK_QTask(3, primary, true, segment), m_goal_center(goal_center)
 {
-  m_total_mass_inv = ComputeTotalMass(m_segment);
+  m_total_mass_inv = ComputeTotalMass(*m_segment);
   if (!FuzzyZero(m_total_mass_inv)) {
     m_total_mass_inv = 1.0 / m_total_mass_inv;
   }
 }
 
-double IK_QCenterOfMassTask::ComputeTotalMass(const IK_QSegment *segment)
+double IK_QCenterOfMassTask::ComputeTotalMass(const IK_QSegment &segment) const
 {
   double mass = /*seg->Mass()*/ 1.0;
 
   const IK_QSegment *seg;
-  for (seg = segment->Child(); seg; seg = seg->Sibling()) {
-    mass += ComputeTotalMass(seg);
+  for (seg = segment.Child(); seg; seg = seg->Sibling()) {
+    mass += ComputeTotalMass(*seg);
   }
 
   return mass;
 }
 
-Vector3d IK_QCenterOfMassTask::ComputeCenter(const IK_QSegment *segment)
+Vector3d IK_QCenterOfMassTask::ComputeCenter(const IK_QSegment &segment) const
 {
-  Vector3d center = /*seg->Mass()**/ segment->GlobalStart();
+  Vector3d center = /*seg->Mass()**/ segment.GlobalStart();
 
   const IK_QSegment *seg;
-  for (seg = segment->Child(); seg; seg = seg->Sibling()) {
-    center += ComputeCenter(seg);
+  for (seg = segment.Child(); seg; seg = seg->Sibling()) {
+    center += ComputeCenter(*seg);
   }
 
   return center;
 }
 
 void IK_QCenterOfMassTask::JacobianSegment(IK_QJacobian &jacobian,
-                                           Vector3d &center,
-                                           const IK_QSegment *segment)
+                                           const Vector3d &center,
+                                           const IK_QSegment &segment) const
 {
   int i;
-  Vector3d p = center - segment->GlobalStart();
+  Vector3d p = center - segment.GlobalStart();
 
-  for (i = 0; i < segment->NumberOfDoF(); i++) {
-    Vector3d axis = segment->Axis(i) * m_weight;
+  for (i = 0; i < segment.NumberOfDoF(); i++) {
+    Vector3d axis = segment.Axis(i) * m_weight;
     axis *= /*segment->Mass()**/ m_total_mass_inv;
 
-    if (segment->Translational()) {
-      jacobian.SetDerivatives(m_id, segment->DoFId() + i, axis, 1e2);
+    if (segment.Translational()) {
+      jacobian.SetDerivatives(m_id, segment.DoFId() + i, axis, 1e2);
     }
     else {
       Vector3d pa = axis.cross(p);
-      jacobian.SetDerivatives(m_id, segment->DoFId() + i, pa, 1e0);
+      jacobian.SetDerivatives(m_id, segment.DoFId() + i, pa, 1e0);
     }
   }
 
   const IK_QSegment *seg;
-  for (seg = segment->Child(); seg; seg = seg->Sibling()) {
-    JacobianSegment(jacobian, center, seg);
+  for (seg = segment.Child(); seg; seg = seg->Sibling()) {
+    JacobianSegment(jacobian, center, *seg);
   }
 }
 
 void IK_QCenterOfMassTask::ComputeJacobian(IK_QJacobian &jacobian)
 {
-  Vector3d center = ComputeCenter(m_segment) * m_total_mass_inv;
+  Vector3d center = ComputeCenter(*m_segment) * m_total_mass_inv;
 
   // compute beta
   Vector3d d_pos = m_goal_center - center;
@@ -202,7 +202,7 @@ void IK_QCenterOfMassTask::ComputeJacobian(IK_QJacobian &jacobian)
   jacobian.SetBetas(m_id, m_size, m_weight * d_pos);
 
   // compute derivatives
-  JacobianSegment(jacobian, center, m_segment);
+  JacobianSegment(jacobian, center, *m_segment);
 }
 
 double IK_QCenterOfMassTask::Distance() const

@@ -127,7 +127,7 @@ static void crashlog_file_generate(const char *filepath, const void *os_info)
   }
 
   if (wm) {
-    BKE_report_write_file_fp(fp, &wm->runtime->reports, header);
+    BKE_report_write_file_fp(fp, wm->runtime->reports, header);
   }
 
   fputs("\n# backtrace\n", fp);

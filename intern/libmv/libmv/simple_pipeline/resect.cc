@@ -128,14 +128,14 @@ bool EuclideanResect(const vector<Marker>& markers,
       points_3d_homogeneous.col(i).head<3>() = points_3d.col(i);
       points_3d_homogeneous(3, i) = 1.0;
     }
-    resection::Resection(points_2d, points_3d_homogeneous, &P);
+    resection::Resection(points_2d, points_3d_homogeneous, P);
     if ((P * points_3d_homogeneous.col(0))(2) < 0) {
       LG << "Point behind camera; switch sign.";
       P = -P;
     }
 
     Mat3 ignored;
-    KRt_From_P(P, &ignored, &R, &t);
+    KRt_From_P(P, ignored, R, t);
 
     // The R matrix should be a rotation, but don't rely on it.
     Eigen::JacobiSVD<Mat3> svd(R, Eigen::ComputeFullU | Eigen::ComputeFullV);
@@ -239,7 +239,7 @@ bool ProjectiveResect(const vector<Marker>& markers,
 
   // Resection the point.
   Mat34 P;
-  resection::Resection(points_2d, points_3d_homogeneous, &P);
+  resection::Resection(points_2d, points_3d_homogeneous, P);
 
   // Flip the sign of P if necessary to keep the point in front of the camera.
   if ((P * points_3d_homogeneous.col(0))(2) < 0) {

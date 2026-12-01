@@ -58,31 +58,31 @@ struct VertOrder {
   BMVert *v;
 };
 
-static uint bm_edge_flagged_radial_count(BMEdge *e)
+static uint bm_edge_flagged_radial_count(const BMEdge &e)
 {
   uint count = 0;
-  BMLoop *l;
+  const BMLoop *l;
 
-  if ((l = e->l)) {
+  if ((l = e.l)) {
     do {
       if (BM_ELEM_API_FLAG_TEST(l->f, FACE_NET)) {
         count++;
       }
-    } while ((l = l->radial_next) != e->l);
+    } while ((l = l->radial_next) != e.l);
   }
   return count;
 }
 
-static BMLoop *bm_edge_flagged_radial_first(BMEdge *e)
+static BMLoop *bm_edge_flagged_radial_first(BMEdge &e)
 {
   BMLoop *l;
 
-  if ((l = e->l)) {
+  if ((l = e.l)) {
     do {
       if (BM_ELEM_API_FLAG_TEST(l->f, FACE_NET)) {
         return l;
       }
-    } while ((l = l->radial_next) != e->l);
+    } while ((l = l->radial_next) != e.l);
   }
   return nullptr;
 }
@@ -112,7 +112,7 @@ static bool bm_face_split_edgenet_find_loop_pair(BMVert *v_init,
    */
 
   /* detect winding */
-  BMLoop *l_walk;
+  const BMLoop *l_walk;
   bool swap;
 
   BLI_SMALLSTACK_DECLARE(edges_boundary, BMEdge *);
@@ -125,7 +125,7 @@ static bool bm_face_split_edgenet_find_loop_pair(BMVert *v_init,
     e = e_first = v_init->e;
     do {
       if (BM_ELEM_API_FLAG_TEST(e, EDGE_NET)) {
-        const uint count = bm_edge_flagged_radial_count(e);
+        const uint count = bm_edge_flagged_radial_count(*e);
         if (count == 1) {
           BLI_SMALLSTACK_PUSH(edges_boundary, e);
           edges_boundary_len++;
@@ -171,12 +171,12 @@ static bool bm_face_split_edgenet_find_loop_pair(BMVert *v_init,
   /* if we swapped above, search this list for the best edge */
   if (!BLI_SMALLSTACK_IS_EMPTY(edges_search)) {
     /* find the best edge in 'edge_list' to use for 'e_pair[1]' */
-    const BMVert *v_prev = BM_edge_other_vert(e_pair[0], v_init);
+    const BMVert &v_prev = *BM_edge_other_vert(e_pair[0], v_init);
     const BMVert *v_next = BM_edge_other_vert(e_pair[1], v_init);
 
     float dir_prev[2], dir_next[2];
 
-    normalize_v2_m3_v3v3(dir_prev, face_normal_matrix, v_prev->co, v_init->co);
+    normalize_v2_m3_v3v3(dir_prev, face_normal_matrix, v_prev.co, v_init->co);
     normalize_v2_m3_v3v3(dir_next, face_normal_matrix, v_next->co, v_init->co);
     float angle_best_cos = dot_v2v2(dir_next, dir_prev);
 
@@ -196,7 +196,7 @@ static bool bm_face_split_edgenet_find_loop_pair(BMVert *v_init,
   }
 
   /* flip based on winding */
-  l_walk = bm_edge_flagged_radial_first(e_pair[0]);
+  l_walk = bm_edge_flagged_radial_first(*e_pair[0]);
   swap = false;
   if (face_normal == l_walk->f->no) {
     swap = !swap;
@@ -229,7 +229,7 @@ static bool bm_face_split_edgenet_find_loop_pair_exists(BMVert *v_init)
     e = e_first = v_init->e;
     do {
       if (BM_ELEM_API_FLAG_TEST(e, EDGE_NET)) {
-        const uint count = bm_edge_flagged_radial_count(e);
+        const uint count = bm_edge_flagged_radial_count(*e);
         if (count == 1) {
           edges_boundary_len++;
         }
@@ -277,7 +277,7 @@ static bool bm_face_split_edgenet_find_loop_walk(BMVert *v_init,
 #define USE_FASTPATH_NOFORK
 
   BMVert *v;
-  BMVert *v_dst;
+  const BMVert *v_dst;
   bool found = false;
 
   VertOrder *eo;
@@ -333,7 +333,7 @@ static bool bm_face_split_edgenet_find_loop_walk(BMVert *v_init,
     /* in rare cases there may be edges with a single connecting vertex */
     if (e_next != e_first) {
       do {
-        if (BM_ELEM_API_FLAG_TEST(e_next, EDGE_NET) && (bm_edge_flagged_radial_count(e_next) < 2))
+        if (BM_ELEM_API_FLAG_TEST(e_next, EDGE_NET) && (bm_edge_flagged_radial_count(*e_next) < 2))
         {
           BMVert *v_next;
 
@@ -376,7 +376,7 @@ static bool bm_face_split_edgenet_find_loop_walk(BMVert *v_init,
     /* sort by angle if needed */
     if (STACK_SIZE(edge_order) > 1) {
       uint j;
-      BMVert *v_prev = BM_edge_other_vert(v->e, v);
+      const BMVert *v_prev = BM_edge_other_vert(v->e, v);
 
       for (j = 0; j < STACK_SIZE(edge_order); j++) {
         edge_order[j].angle = angle_signed_on_axis_v3v3v3_v3(
@@ -419,8 +419,8 @@ static bool bm_face_split_edgenet_find_loop(BMVert *v_init,
                                             const uint edge_order_len,
                                             BMVert **face_verts,
                                             BMEdge **face_edges,
-                                            int *r_face_verts_len,
-                                            bool *r_check_face_exists)
+                                            int &r_face_verts_len,
+                                            bool &r_check_face_exists)
 {
   BMEdge *e_pair[2];
 
@@ -428,8 +428,8 @@ static bool bm_face_split_edgenet_find_loop(BMVert *v_init,
     return false;
   }
 
-  BLI_assert((bm_edge_flagged_radial_count(e_pair[0]) == 1) ||
-             (bm_edge_flagged_radial_count(e_pair[1]) == 1));
+  BLI_assert((bm_edge_flagged_radial_count(*e_pair[0]) == 1) ||
+             (bm_edge_flagged_radial_count(*e_pair[1]) == 1));
 
   if (!bm_face_split_edgenet_find_loop_walk(
           v_init, face_normal, edge_order, edge_order_len, e_pair))
@@ -468,9 +468,9 @@ static bool bm_face_split_edgenet_find_loop(BMVert *v_init,
   }
 #endif
 
-  *r_face_verts_len = i;
+  r_face_verts_len = i;
 
-  *r_check_face_exists = check_face_exists;
+  r_check_face_exists = check_face_exists;
   return true;
 }
 
@@ -562,8 +562,8 @@ bool BM_face_split_edgenet(
                                         edge_order_len,
                                         face_verts,
                                         face_edges,
-                                        &face_verts_len,
-                                        &check_face_exists))
+                                        face_verts_len,
+                                        check_face_exists))
     {
       BMFace *f_new = nullptr;
 
@@ -608,7 +608,7 @@ bool BM_face_split_edgenet(
     }
   }
 
-  if (CustomData_has_math(&bm->ldata)) {
+  if (CustomData_has_math(bm->ldata)) {
     /* reuse VERT_VISIT here to tag vert's already interpolated */
     BMIter iter;
     BMLoop *l_other;
@@ -658,7 +658,7 @@ bool BM_face_split_edgenet(
                 mul_v2_m3v3(co, axis_mat, v->co);
                 interp_weights_poly_v2(w.data(), cos_2d, f->len, co);
                 CustomData_bmesh_interp(
-                    &bm->ldata, (const void **)blocks, w.data(), f->len, l_iter->head.data);
+                    bm->ldata, (const void **)blocks, w.data(), f->len, l_iter->head.data);
                 l_first = l_iter;
               }
               else {
@@ -687,7 +687,7 @@ bool BM_face_split_edgenet(
 
   if (!face_arr.is_empty()) {
     bmesh_face_swap_data(f, face_arr[0]);
-    BM_face_kill(bm, face_arr[0]);
+    BM_face_kill(*bm, *face_arr[0]);
     face_arr[0] = f;
   }
   else {
@@ -737,17 +737,17 @@ bool BM_face_split_edgenet(
 /* can be X or Y */
 #define SORT_AXIS 0
 
-BLI_INLINE bool edge_isect_verts_point_2d(const BMEdge *e,
-                                          const BMVert *v_a,
-                                          const BMVert *v_b,
+BLI_INLINE bool edge_isect_verts_point_2d(const BMEdge &e,
+                                          const BMVert &v_a,
+                                          const BMVert &v_b,
                                           float r_isect[2])
 {
   /* This bias seems like it could be too large,
    * mostly its not needed, see #52329 for example where it is. */
   const float endpoint_bias = 1e-4f;
-  return ((isect_seg_seg_v2_point_ex(
-               v_a->co, v_b->co, e->v1->co, e->v2->co, endpoint_bias, r_isect) == 1) &&
-          ((e->v1 != v_a) && (e->v2 != v_a) && (e->v1 != v_b) && (e->v2 != v_b)));
+  return ((isect_seg_seg_v2_point_ex(v_a.co, v_b.co, e.v1->co, e.v2->co, endpoint_bias, r_isect) ==
+           1) &&
+          ((e.v1 != &v_a) && (e.v2 != &v_a) && (e.v1 != &v_b) && (e.v2 != &v_b)));
 }
 
 BLI_INLINE int axis_pt_cmp(const float pt_a[2], const float pt_b[2])
@@ -794,12 +794,12 @@ struct EdgeGroupIsland {
 
 static int group_min_cmp_fn(const void *p1, const void *p2)
 {
-  const EdgeGroupIsland *g1 = *static_cast<EdgeGroupIsland **>(const_cast<void *>(p1));
-  const EdgeGroupIsland *g2 = *static_cast<EdgeGroupIsland **>(const_cast<void *>(p2));
+  const EdgeGroupIsland &g1 = **static_cast<EdgeGroupIsland **>(const_cast<void *>(p1));
+  const EdgeGroupIsland &g2 = **static_cast<EdgeGroupIsland **>(const_cast<void *>(p2));
   /* min->co[SORT_AXIS] hasn't been applied yet */
-  int test = axis_pt_cmp(g1->vert_span.min_axis, g2->vert_span.min_axis);
+  int test = axis_pt_cmp(g1.vert_span.min_axis, g2.vert_span.min_axis);
   if (test == 0) [[unlikely]] {
-    test = axis_pt_cmp(g1->vert_span.max_axis, g2->vert_span.max_axis);
+    test = axis_pt_cmp(g1.vert_span.max_axis, g2.vert_span.max_axis);
   }
   return test;
 }
@@ -827,20 +827,20 @@ static void bvhtree_test_edges_isect_2d_vert_cb(void *user_data,
                                                 const BVHTreeRay * /*ray*/,
                                                 BVHTreeRayHit *hit)
 {
-  Edges_VertVert_BVHTreeTest *data = static_cast<Edges_VertVert_BVHTreeTest *>(user_data);
-  const BMEdge *e = data->edge_arr[index];
-  const int v1_index = BM_elem_index_get(e->v1);
+  const Edges_VertVert_BVHTreeTest &data = *static_cast<Edges_VertVert_BVHTreeTest *>(user_data);
+  const BMEdge &e = *data.edge_arr[index];
+  const int v1_index = BM_elem_index_get(e.v1);
   float co_isect[2];
 
-  if (edge_isect_verts_point_2d(e, data->v_origin, data->v_other, co_isect)) {
-    const float t = line_point_factor_v2(co_isect, data->v_origin->co, data->v_other->co);
-    const float dist_new = data->dist_orig * t;
+  if (edge_isect_verts_point_2d(e, *data.v_origin, *data.v_other, co_isect)) {
+    const float t = line_point_factor_v2(co_isect, data.v_origin->co, data.v_other->co);
+    const float dist_new = data.dist_orig * t;
     /* avoid float precision issues, possible this is greater,
      * check above zero to allow some overlap
      * (and needed for partial-connect which will overlap vertices) */
     if ((dist_new < hit->dist) && (dist_new > 0.0f)) [[likely]] {
       /* v1/v2 will both be in the same group */
-      if (v1_index < int(data->vert_range[0]) || v1_index >= int(data->vert_range[1])) {
+      if (v1_index < int(data.vert_range[0]) || v1_index >= int(data.vert_range[1])) {
         hit->dist = dist_new;
         hit->index = index;
       }
@@ -853,22 +853,21 @@ static void bvhtree_test_edges_isect_2d_ray_cb(void *user_data,
                                                const BVHTreeRay *ray,
                                                BVHTreeRayHit *hit)
 {
-  Edges_VertRay_BVHTreeTest *data = static_cast<Edges_VertRay_BVHTreeTest *>(user_data);
-  const BMEdge *e = data->edge_arr[index];
+  const Edges_VertRay_BVHTreeTest &data = *static_cast<Edges_VertRay_BVHTreeTest *>(user_data);
+  const BMEdge &e = *data.edge_arr[index];
 
   /* direction is normalized, so this will be the distance */
   float dist_new;
-  if (isect_ray_seg_v2(
-          data->v_origin->co, ray->direction, e->v1->co, e->v2->co, &dist_new, nullptr))
+  if (isect_ray_seg_v2(data.v_origin->co, ray->direction, e.v1->co, e.v2->co, &dist_new, nullptr))
   {
     /* avoid float precision issues, possible this is greater,
      * check above zero to allow some overlap
      * (and needed for partial-connect which will overlap vertices) */
     if (dist_new < hit->dist && (dist_new > 0.0f)) [[likely]] {
-      if (e->v1 != data->v_origin && e->v2 != data->v_origin) {
-        const int v1_index = BM_elem_index_get(e->v1);
+      if (e.v1 != data.v_origin && e.v2 != data.v_origin) {
+        const int v1_index = BM_elem_index_get(e.v1);
         /* v1/v2 will both be in the same group */
-        if (v1_index < int(data->vert_range[0]) || v1_index >= int(data->vert_range[1])) {
+        if (v1_index < int(data.vert_range[0]) || v1_index >= int(data.vert_range[1])) {
           hit->dist = dist_new;
           hit->index = index;
         }
@@ -894,29 +893,29 @@ struct EdgeGroup_FindConnection_Args {
   const uint *vert_range;
 };
 
-static BMEdge *test_edges_isect_2d_vert(const EdgeGroup_FindConnection_Args *args,
-                                        BMVert *v_origin,
-                                        BMVert *v_other)
+static BMEdge *test_edges_isect_2d_vert(const EdgeGroup_FindConnection_Args &args,
+                                        BMVert &v_origin,
+                                        BMVert &v_other)
 {
   int index;
 
   BVHTreeRayHit hit = {0};
   float dir[3];
 
-  sub_v2_v2v2(dir, v_other->co, v_origin->co);
+  sub_v2_v2v2(dir, v_other.co, v_origin.co);
   dir[2] = 0.0f;
   hit.index = -1;
   hit.dist = normalize_v2(dir);
 
   Edges_VertVert_BVHTreeTest user_data = {0};
   user_data.dist_orig = hit.dist;
-  user_data.edge_arr = args->edge_arr;
-  user_data.v_origin = v_origin;
-  user_data.v_other = v_other;
-  user_data.vert_range = args->vert_range;
+  user_data.edge_arr = args.edge_arr;
+  user_data.v_origin = &v_origin;
+  user_data.v_other = &v_other;
+  user_data.vert_range = args.vert_range;
 
-  index = BLI_bvhtree_ray_cast_ex(args->bvhtree,
-                                  v_origin->co,
+  index = BLI_bvhtree_ray_cast_ex(*args.bvhtree,
+                                  v_origin.co,
                                   dir,
                                   0.0f,
                                   &hit,
@@ -924,21 +923,21 @@ static BMEdge *test_edges_isect_2d_vert(const EdgeGroup_FindConnection_Args *arg
                                   &user_data,
                                   0);
 
-  BMEdge *e_hit = (index != -1) ? args->edge_arr[index] : nullptr;
+  BMEdge *e_hit = (index != -1) ? args.edge_arr[index] : nullptr;
 
   /* check existing connections (no spatial optimization here since we're continually adding). */
   if (index == -1) [[likely]] {
     float t_best = 1.0f;
-    for (uint i = 0; i < args->edge_arr_new_len; i++) {
+    for (uint i = 0; i < args.edge_arr_new_len; i++) {
       float co_isect[2];
-      if (edge_isect_verts_point_2d(args->edge_arr_new[i], v_origin, v_other, co_isect))
+      if (edge_isect_verts_point_2d(*args.edge_arr_new[i], v_origin, v_other, co_isect))
           [[unlikely]]
       {
-        const float t_test = line_point_factor_v2(co_isect, v_origin->co, v_other->co);
+        const float t_test = line_point_factor_v2(co_isect, v_origin.co, v_other.co);
         if (t_test < t_best) {
           t_best = t_test;
 
-          e_hit = args->edge_arr_new[i];
+          e_hit = args.edge_arr_new[i];
         }
       }
     }
@@ -951,8 +950,8 @@ static BMEdge *test_edges_isect_2d_vert(const EdgeGroup_FindConnection_Args *arg
  * Similar to #test_edges_isect_2d_vert but we're casting into a direction,
  * (not to a vertex)
  */
-static BMEdge *test_edges_isect_2d_ray(const EdgeGroup_FindConnection_Args *args,
-                                       BMVert *v_origin,
+static BMEdge *test_edges_isect_2d_ray(const EdgeGroup_FindConnection_Args &args,
+                                       BMVert &v_origin,
                                        const float dir[3])
 {
   int index;
@@ -964,12 +963,12 @@ static BMEdge *test_edges_isect_2d_ray(const EdgeGroup_FindConnection_Args *args
   hit.dist = BVH_RAYCAST_DIST_MAX;
 
   Edges_VertRay_BVHTreeTest user_data = {nullptr};
-  user_data.edge_arr = args->edge_arr;
-  user_data.v_origin = v_origin;
-  user_data.vert_range = args->vert_range;
+  user_data.edge_arr = args.edge_arr;
+  user_data.v_origin = &v_origin;
+  user_data.vert_range = args.vert_range;
 
-  index = BLI_bvhtree_ray_cast_ex(args->bvhtree,
-                                  v_origin->co,
+  index = BLI_bvhtree_ray_cast_ex(*args.bvhtree,
+                                  v_origin.co,
                                   dir,
                                   0.0f,
                                   &hit,
@@ -977,20 +976,20 @@ static BMEdge *test_edges_isect_2d_ray(const EdgeGroup_FindConnection_Args *args
                                   &user_data,
                                   0);
 
-  BMEdge *e_hit = (index != -1) ? args->edge_arr[index] : nullptr;
+  BMEdge *e_hit = (index != -1) ? args.edge_arr[index] : nullptr;
 
   /* check existing connections (no spatial optimization here since we're continually adding). */
   if (index != -1) [[likely]] {
-    for (uint i = 0; i < args->edge_arr_new_len; i++) {
-      BMEdge *e = args->edge_arr_new[i];
+    for (uint i = 0; i < args.edge_arr_new_len; i++) {
+      const BMEdge &e = *args.edge_arr_new[i];
       float dist_new;
-      if (isect_ray_seg_v2(v_origin->co, dir, e->v1->co, e->v2->co, &dist_new, nullptr)) {
-        if (e->v1 != v_origin && e->v2 != v_origin) {
+      if (isect_ray_seg_v2(v_origin.co, dir, e.v1->co, e.v2->co, &dist_new, nullptr)) {
+        if (e.v1 != &v_origin && e.v2 != &v_origin) {
           /* avoid float precision issues, possible this is greater */
           if (dist_new < hit.dist) [[likely]] {
             hit.dist = dist_new;
 
-            e_hit = args->edge_arr_new[i];
+            e_hit = args.edge_arr_new[i];
           }
         }
       }
@@ -1000,8 +999,8 @@ static BMEdge *test_edges_isect_2d_ray(const EdgeGroup_FindConnection_Args *args
   return e_hit;
 }
 
-static int bm_face_split_edgenet_find_connection(const EdgeGroup_FindConnection_Args *args,
-                                                 BMVert *v_origin,
+static int bm_face_split_edgenet_find_connection(const EdgeGroup_FindConnection_Args &args,
+                                                 BMVert &v_origin,
                                                  /* false = negative, true = positive */
                                                  bool direction_sign)
 {
@@ -1035,8 +1034,8 @@ static int bm_face_split_edgenet_find_connection(const EdgeGroup_FindConnection_
     do {
       BMVert *v_pair[2];
       /* ensure the closest vertex is popped back off the stack first */
-      if (len_squared_v2v2(v_origin->co, e_hit->v1->co) >
-          len_squared_v2v2(v_origin->co, e_hit->v2->co))
+      if (len_squared_v2v2(v_origin.co, e_hit->v1->co) >
+          len_squared_v2v2(v_origin.co, e_hit->v2->co))
       {
         ARRAY_SET_ITEMS(v_pair, e_hit->v1, e_hit->v2);
       }
@@ -1047,8 +1046,8 @@ static int bm_face_split_edgenet_find_connection(const EdgeGroup_FindConnection_
       for (int j = 0; j < 2; j++) {
         BMVert *v_iter = v_pair[j];
         if (BM_elem_flag_test(v_iter, VERT_IS_VALID)) {
-          if (direction_sign ? (v_iter->co[SORT_AXIS] > v_origin->co[SORT_AXIS]) :
-                               (v_iter->co[SORT_AXIS] < v_origin->co[SORT_AXIS]))
+          if (direction_sign ? (v_iter->co[SORT_AXIS] > v_origin.co[SORT_AXIS]) :
+                               (v_iter->co[SORT_AXIS] < v_origin.co[SORT_AXIS]))
           {
             BLI_SMALLSTACK_PUSH(vert_search, v_iter);
             BLI_SMALLSTACK_PUSH(vert_blacklist, v_iter);
@@ -1059,7 +1058,7 @@ static int bm_face_split_edgenet_find_connection(const EdgeGroup_FindConnection_
       v_other_fallback = v_other;
 
     } while ((v_other = static_cast<BMVert *>(BLI_SMALLSTACK_POP(vert_search))) &&
-             (e_hit = test_edges_isect_2d_vert(args, v_origin, v_other)));
+             (e_hit = test_edges_isect_2d_vert(args, v_origin, *v_other)));
 
     if (v_other == nullptr) {
 #ifdef DEBUG_PRINT
@@ -1089,9 +1088,9 @@ static int bm_face_split_edgenet_find_connection(const EdgeGroup_FindConnection_
  * Used to identify edges that get split off when making island from partial connection.
  * fptr should be a BMFace*, but is a void* for general interface to BM_vert_separate_tested_edges
  */
-static bool test_tagged_and_notface(BMEdge *e, void *fptr)
+static bool test_tagged_and_notface(const BMEdge *e, void *fptr)
 {
-  BMFace *f = static_cast<BMFace *>(fptr);
+  const BMFace *f = static_cast<BMFace *>(fptr);
   return BM_elem_flag_test(e, BM_ELEM_INTERNAL_TAG) && !BM_edge_in_face(e, f);
 }
 
@@ -1182,7 +1181,7 @@ static BMVert *bm_face_split_edgenet_partial_connect(BMesh *bm, BMVert *v_delimi
    * by checking if we didn't walk any of edges connected to 'v_delimit'. */
   bool is_delimit = false;
   FOREACH_VERT_EDGE(v_delimit, e_iter, {
-    BMVert *v_step = BM_edge_other_vert(e_iter, v_delimit);
+    const BMVert *v_step = BM_edge_other_vert(e_iter, v_delimit);
     if (BM_elem_flag_test(v_step, VERT_NOT_IN_STACK) && !BM_edge_in_face(e_iter, f)) {
       is_delimit = true; /* if one vertex is valid - we have a mix */
     }
@@ -1197,7 +1196,7 @@ static BMVert *bm_face_split_edgenet_partial_connect(BMesh *bm, BMVert *v_delimi
   /* Execute the split */
   BMVert *v_split = nullptr;
   if (is_delimit) {
-    v_split = BM_vert_create(bm, v_delimit->co, nullptr, eBMCreateFlag(0));
+    v_split = &BM_vert_create(*bm, v_delimit->co, nullptr, eBMCreateFlag(0));
     BM_vert_separate_tested_edges(bm, v_split, v_delimit, test_tagged_and_notface, f);
     BM_elem_flag_enable(v_split, VERT_NOT_IN_STACK);
 
@@ -1208,7 +1207,7 @@ static BMVert *bm_face_split_edgenet_partial_connect(BMesh *bm, BMVert *v_delimi
     BLI_assert(v_split->e != nullptr);
 #  else
     if (v_split->e == nullptr) [[unlikely]] {
-      BM_vert_kill(bm, v_split);
+      BM_vert_kill(*bm, *v_split);
       v_split = nullptr;
     }
 #  endif
@@ -1314,17 +1313,17 @@ bool BM_face_split_edgenet_connect_islands(BMesh *bm,
   if (use_partial_connect) {
     for (uint i = 0; i < edge_net_init_len; i++) {
       for (uint j = 0; j < 2; j++) {
-        BMVert *v_delimit = (&edge_arr[i]->v1)[j];
+        BMVert &v_delimit = *(&edge_arr[i]->v1)[j];
         BMVert *v_other;
 
         /* NOTE: remapping will _never_ map a vertex to an already mapped vertex. */
-        while ((v_other = bm_face_split_edgenet_partial_connect(bm, v_delimit, f))) [[unlikely]] {
-          TempVertPair *tvp = static_cast<TempVertPair *>(
-              BLI_memarena_alloc(mem_arena, sizeof(*tvp)));
-          tvp->next = temp_vert_pairs.list;
-          tvp->v_orig = v_delimit;
-          tvp->v_temp = v_other;
-          temp_vert_pairs.list = tvp;
+        while ((v_other = bm_face_split_edgenet_partial_connect(bm, &v_delimit, f))) [[unlikely]] {
+          TempVertPair &tvp = *static_cast<TempVertPair *>(
+              BLI_memarena_alloc(mem_arena, sizeof(tvp)));
+          tvp.next = temp_vert_pairs.list;
+          tvp.v_orig = &v_delimit;
+          tvp.v_temp = v_other;
+          temp_vert_pairs.list = &tvp;
           temp_vert_pairs.len++;
         }
       }
@@ -1376,13 +1375,13 @@ bool BM_face_split_edgenet_connect_islands(BMesh *bm,
         } while ((e_iter = BM_DISK_EDGE_NEXT(e_iter, v_iter)) != v_iter->e);
       }
 
-      EdgeGroupIsland *g = static_cast<EdgeGroupIsland *>(
-          BLI_memarena_alloc(mem_arena, sizeof(*g)));
-      g->vert_len = unique_verts_in_group;
-      g->edge_len = unique_edges_in_group;
+      EdgeGroupIsland &g = *static_cast<EdgeGroupIsland *>(
+          BLI_memarena_alloc(mem_arena, sizeof(g)));
+      g.vert_len = unique_verts_in_group;
+      g.edge_len = unique_edges_in_group;
       edge_in_group_tot += unique_edges_in_group;
 
-      BLI_linklist_prepend_nlink(&group_head, edge_links, reinterpret_cast<LinkNode *>(g));
+      BLI_linklist_prepend_nlink(&group_head, edge_links, reinterpret_cast<LinkNode *>(&g));
 
       group_arr_len++;
 
@@ -1445,30 +1444,30 @@ bool BM_face_split_edgenet_connect_islands(BMesh *bm,
       float max_axis[2] = {-FLT_MAX, -FLT_MAX};
 
       do {
-        BMEdge *e = static_cast<BMEdge *>(edge_links->link);
-        BLI_assert(e->head.htype == BM_EDGE);
+        BMEdge &e = *static_cast<BMEdge *>(edge_links->link);
+        BLI_assert(e.head.htype == BM_EDGE);
 
         for (int j = 0; j < 2; j++) {
-          BMVert *v_iter = (&e->v1)[j];
-          BLI_assert(v_iter->head.htype == BM_VERT);
+          BMVert &v_iter = *(&e.v1)[j];
+          BLI_assert(v_iter.head.htype == BM_VERT);
           /* ideally we could use 'v_iter->co[SORT_AXIS]' here,
            * but we need to sort the groups before setting the vertex array order */
           const float axis_value[2] = {
 #if SORT_AXIS == 0
-              dot_m3_v3_row_x(axis_mat, v_iter->co),
-              dot_m3_v3_row_y(axis_mat, v_iter->co),
+              dot_m3_v3_row_x(axis_mat, v_iter.co),
+              dot_m3_v3_row_y(axis_mat, v_iter.co),
 #else
-              dot_m3_v3_row_y(axis_mat, v_iter->co),
-              dot_m3_v3_row_x(axis_mat, v_iter->co),
+              dot_m3_v3_row_y(axis_mat, v_iter.co),
+              dot_m3_v3_row_x(axis_mat, v_iter.co),
 #endif
           };
 
           if (axis_pt_cmp(axis_value, min_axis) == -1) {
-            g->vert_span.min = v_iter;
+            g->vert_span.min = &v_iter;
             copy_v2_v2(min_axis, axis_value);
           }
           if (axis_pt_cmp(axis_value, max_axis) == 1) {
-            g->vert_span.max = v_iter;
+            g->vert_span.max = &v_iter;
             copy_v2_v2(max_axis, axis_value);
           }
         }
@@ -1548,9 +1547,9 @@ bool BM_face_split_edgenet_connect_islands(BMesh *bm,
         {UNPACK2(edge_arr[i]->v1->co), 0.0f},
         {UNPACK2(edge_arr[i]->v2->co), 0.0f},
     };
-    BLI_bvhtree_insert(bvhtree, i, reinterpret_cast<const float *>(e_cos), 2);
+    BLI_bvhtree_insert(*bvhtree, i, reinterpret_cast<const float *>(e_cos), 2);
   }
-  BLI_bvhtree_balance(bvhtree);
+  BLI_bvhtree_balance(*bvhtree);
 
 #ifdef USE_PARTIAL_CONNECT
   if (use_partial_connect) {
@@ -1559,7 +1558,7 @@ bool BM_face_split_edgenet_connect_islands(BMesh *bm,
         BLI_memarena_alloc(mem_arena, sizeof(*temp_vert_pairs.remap) * vert_arr_len));
     std::fill_n(temp_vert_pairs.remap, vert_arr_len, -1);
 
-    TempVertPair *tvp = temp_vert_pairs.list;
+    const TempVertPair *tvp = temp_vert_pairs.list;
     do {
       temp_vert_pairs.remap[BM_elem_index_get(tvp->v_temp)] = BM_elem_index_get(tvp->v_orig);
     } while ((tvp = tvp->next));
@@ -1597,16 +1596,16 @@ bool BM_face_split_edgenet_connect_islands(BMesh *bm,
     args.vert_range = vert_range;
 
     for (uint g_index = 1; g_index < group_arr_len; g_index++) {
-      EdgeGroupIsland *g = group_arr[g_index];
+      EdgeGroupIsland &g = *group_arr[g_index];
 
       /* The range of verts this group uses in 'verts_arr' (not including the last index). */
       vert_range[0] = vert_range[1];
-      vert_range[1] += g->vert_len;
+      vert_range[1] += g.vert_len;
 
-      if (g->has_prev_edge == false) {
-        BMVert *v_origin = g->vert_span.min;
+      if (g.has_prev_edge == false) {
+        BMVert *v_origin = g.vert_span.min;
         /* Index of BMVert for the edge group connection with `v_origin`. */
-        const int index_other = bm_face_split_edgenet_find_connection(&args, v_origin, false);
+        const int index_other = bm_face_split_edgenet_find_connection(args, *v_origin, false);
         // BLI_assert(index_other >= 0 && index_other < int(vert_arr_len));
 
         /* only for degenerate geometry */
@@ -1622,7 +1621,7 @@ bool BM_face_split_edgenet_connect_islands(BMesh *bm,
             /* Doubles should not be present in the common case,
              * see the complex test file from: #150360. */
             BMEdge *e_new = edge_net_new[edge_net_new_index] = BM_edge_create(
-                bm, v_origin, v_end, nullptr, BM_CREATE_NO_DOUBLE);
+                bm, *v_origin, v_end, nullptr, BM_CREATE_NO_DOUBLE);
             if ((edge_net_new[edge_net_new_index] = e_new)) {
 #ifdef USE_PARTIAL_CONNECT
               BM_elem_index_set(e_new, edge_net_new_index);
@@ -1636,9 +1635,9 @@ bool BM_face_split_edgenet_connect_islands(BMesh *bm,
       }
 
       {
-        BMVert *v_origin = g->vert_span.max;
+        BMVert *v_origin = g.vert_span.max;
         /* Index of BMVert for the edge group connection with `v_origin`. */
-        const int index_other = bm_face_split_edgenet_find_connection(&args, v_origin, true);
+        const int index_other = bm_face_split_edgenet_find_connection(args, *v_origin, true);
         // BLI_assert(index_other >= 0 && index_other < int(vert_arr_len));
 
         /* only for degenerate geometry */
@@ -1654,7 +1653,7 @@ bool BM_face_split_edgenet_connect_islands(BMesh *bm,
             /* Doubles should not be present in the common case,
              * see the complex test file from: #150360. */
             BMEdge *e_new = edge_net_new[edge_net_new_index] = BM_edge_create(
-                bm, v_origin, v_end, nullptr, BM_CREATE_NO_DOUBLE);
+                bm, *v_origin, v_end, nullptr, BM_CREATE_NO_DOUBLE);
             if ((edge_net_new[edge_net_new_index] = e_new)) {
 #ifdef USE_PARTIAL_CONNECT
               BM_elem_index_set(e_new, edge_net_new_index);
@@ -1724,7 +1723,7 @@ finally:
     for (uint i = edge_net_init_len; i < edge_net_new_len; i++) {
       while (BM_edge_find_double(edge_net_new[i])) {
         if (BM_elem_flag_test(edge_net_new[i], EDGE_IS_NEW)) {
-          BM_edge_kill(bm, edge_net_new[i]);
+          BM_edge_kill(*bm, *edge_net_new[i]);
         }
         edge_net_new_len--;
         if (i == edge_net_new_len) {

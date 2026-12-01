@@ -25,7 +25,7 @@ namespace blender {
 
 /* Convenience, avoids setting Y axis everywhere. */
 
-void unit_axis_angle(float axis[3], float *angle);
+void unit_axis_angle(float axis[3], float &angle);
 void unit_qt(float q[4]);
 void copy_qt_qt(float q[4], const float a[4]);
 
@@ -233,20 +233,20 @@ void axis_angle_to_mat4(float R[4][4], const float axis[3], float angle);
 /**
  * 3x3 matrix to axis angle.
  */
-void mat3_normalized_to_axis_angle(float axis[3], float *angle, const float mat[3][3]);
+void mat3_normalized_to_axis_angle(float axis[3], float &angle, const float mat[3][3]);
 /**
  * 4x4 matrix to axis angle.
  */
-void mat4_normalized_to_axis_angle(float axis[3], float *angle, const float mat[4][4]);
-void mat3_to_axis_angle(float axis[3], float *angle, const float mat[3][3]);
+void mat4_normalized_to_axis_angle(float axis[3], float &angle, const float mat[4][4]);
+void mat3_to_axis_angle(float axis[3], float &angle, const float mat[3][3]);
 /**
  * 4x4 matrix to axis angle.
  */
-void mat4_to_axis_angle(float axis[3], float *angle, const float mat[4][4]);
+void mat4_to_axis_angle(float axis[3], float &angle, const float mat[4][4]);
 /**
  * Quaternions to Axis Angle.
  */
-void quat_to_axis_angle(float axis[3], float *angle, const float q[4]);
+void quat_to_axis_angle(float axis[3], float &angle, const float q[4]);
 
 void angle_to_mat2(float R[2][2], float angle);
 /**
@@ -302,8 +302,8 @@ void rotate_eul(float beul[3], char axis, float angle);
  */
 void compatible_eul(float eul[3], const float oldrot[3]);
 
-void add_eul_euleul(float r_eul[3], float a[3], float b[3], short order);
-void sub_eul_euleul(float r_eul[3], float a[3], float b[3], short order);
+void add_eul_euleul(float r_eul[3], const float a[3], const float b[3], short order);
+void sub_eul_euleul(float r_eul[3], const float a[3], const float b[3], short order);
 
 /** \} */
 
@@ -340,7 +340,7 @@ void eulO_to_mat4(float mat[4][4], const float e[3], short order);
 /**
  * Euler Rotation to Axis Angle.
  */
-void eulO_to_axis_angle(float axis[3], float *angle, const float eul[3], short order);
+void eulO_to_axis_angle(float axis[3], float &angle, const float eul[3], short order);
 /**
  * The matrix is written to as 3 axis vectors.
  */
@@ -397,21 +397,21 @@ void rotate_eulO(float beul[3], short order, char axis, float angle);
  * \{ */
 
 void copy_dq_dq(DualQuat *r, const DualQuat *dq);
-void normalize_dq(DualQuat *dq, float totweight);
-void add_weighted_dq_dq(DualQuat *dq_sum, const DualQuat *dq, float weight);
+void normalize_dq(DualQuat &dq, float totweight);
+void add_weighted_dq_dq(DualQuat &dq_sum, const DualQuat &dq, float weight);
 /**
  * Add the transformation defined by the given dual quaternion to the accumulator,
  * using the specified pivot point for combining scale transformations.
  */
-void add_weighted_dq_dq_pivot(DualQuat *dq_sum,
-                              const DualQuat *dq,
+void add_weighted_dq_dq_pivot(DualQuat &dq_sum,
+                              const DualQuat &dq,
                               const float pivot[3],
                               float weight,
                               bool compute_scale_matrix);
-void mul_v3m3_dq(float r[3], float R[3][3], DualQuat *dq);
+void mul_v3m3_dq(float r[3], float R[3][3], const DualQuat &dq);
 
-void mat4_to_dquat(DualQuat *dq, const float basemat[4][4], const float mat[4][4]);
-void dquat_to_mat4(float R[4][4], const DualQuat *dq);
+void mat4_to_dquat(DualQuat &dq, const float basemat[4][4], const float mat[4][4]);
+void dquat_to_mat4(float R[4][4], const DualQuat &dq);
 
 /**
  * Axis matches #eTrackToAxis_Modes.

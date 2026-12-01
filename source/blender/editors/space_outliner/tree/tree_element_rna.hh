@@ -31,7 +31,7 @@ class TreeElementRNACommon : public AbstractTreeElement {
   PointerRNA rna_ptr_;
 
  public:
-  TreeElementRNACommon(TreeElement &legacy_te, PointerRNA &rna_ptr);
+  TreeElementRNACommon(TreeElement &legacy_te, const PointerRNA &rna_ptr);
   bool expand_poll(const SpaceOutliner & /*soops*/) const override;
 
   /**
@@ -41,8 +41,8 @@ class TreeElementRNACommon : public AbstractTreeElement {
    */
   static ID *owner_id(PointerRNA &rna_ptr);
   static ID *owner_id(PointerRNA &rna_ptr, int index);
-  static const void *persistent_ptr(PointerRNA &rna_ptr);
-  static const void *persistent_ptr(PointerRNA &rna_ptr, int index);
+  static const void *persistent_ptr(const PointerRNA &rna_ptr);
+  static const void *persistent_ptr(const PointerRNA &rna_ptr, int index);
 
   const PointerRNA &get_pointer_rna() const;
   /**
@@ -61,7 +61,7 @@ class TreeElementRNAStruct : public TreeElementRNACommon {
   static constexpr eTreeStoreElemType element_type = TSE_RNA_STRUCT;
 
   TreeElementRNAStruct(TreeElement &legacy_te, PointerRNA &rna_ptr);
-  void expand(SpaceOutliner &space_outliner) const override;
+  void expand(const SpaceOutliner &space_outliner) const override;
 
   std::optional<BIFIconID> get_icon() const override;
 };
@@ -76,7 +76,7 @@ class TreeElementRNAProperty : public TreeElementRNACommon {
   static constexpr eTreeStoreElemType element_type = TSE_RNA_PROPERTY;
 
   TreeElementRNAProperty(TreeElement &legacy_te, PointerRNA &rna_ptr, int index);
-  void expand(SpaceOutliner &space_outliner) const override;
+  void expand(const SpaceOutliner &space_outliner) const override;
 
   PropertyRNA *get_property_rna() const override;
 };
@@ -87,7 +87,7 @@ class TreeElementRNAArrayElement : public TreeElementRNACommon {
  public:
   static constexpr eTreeStoreElemType element_type = TSE_RNA_ARRAY_ELEM;
 
-  TreeElementRNAArrayElement(TreeElement &legacy_te, PointerRNA &rna_ptr, int index);
+  TreeElementRNAArrayElement(TreeElement &legacy_te, const PointerRNA &rna_ptr, int index);
 
   PropertyRNA *get_property_rna() const override;
 };

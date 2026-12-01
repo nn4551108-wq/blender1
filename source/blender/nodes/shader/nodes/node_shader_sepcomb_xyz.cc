@@ -27,13 +27,13 @@ static void sh_node_sepxyz_declare(NodeDeclarationBuilder &b)
   b.add_output<decl::Float>("Z"_ustr);
 }
 
-static int gpu_shader_sepxyz(GPUMaterial *mat,
-                             bNode *node,
+static int gpu_shader_sepxyz(GPUMaterial &mat,
+                             bNode &node,
                              bNodeExecData * /*execdata*/,
                              GPUNodeStack *in,
                              GPUNodeStack *out)
 {
-  return GPU_stack_link(mat, node, "separate_xyz", in, out);
+  return GPU_stack_link(mat, &node, "separate_xyz", in, out);
 }
 
 class MF_SeparateXYZ : public mf::MultiFunction {
@@ -49,7 +49,7 @@ class MF_SeparateXYZ : public mf::MultiFunction {
       builder.single_output<float>("Z", mf::ParamFlag::SupportsUnusedOutput);
       return signature;
     }();
-    this->set_signature(&signature);
+    this->set_signature(signature);
   }
 
   void call(const IndexMask &mask, mf::Params params, mf::Context /*context*/) const override
@@ -141,7 +141,7 @@ void register_node_type_sh_sepxyz()
 
   static bke::bNodeType ntype;
 
-  common_node_type_base(&ntype, "ShaderNodeSeparateXYZ"_ustr, SH_NODE_SEPXYZ);
+  common_node_type_base(ntype, "ShaderNodeSeparateXYZ"_ustr, SH_NODE_SEPXYZ);
   ntype.ui_name = "Separate XYZ";
   ntype.ui_description = "Split a vector into its X, Y, and Z components";
   ntype.enum_name_legacy = "SEPXYZ";
@@ -168,13 +168,13 @@ static void sh_node_combxyz_declare(NodeDeclarationBuilder &b)
   b.add_output<decl::Vector>("Vector"_ustr);
 }
 
-static int gpu_shader_combxyz(GPUMaterial *mat,
-                              bNode *node,
+static int gpu_shader_combxyz(GPUMaterial &mat,
+                              bNode &node,
                               bNodeExecData * /*execdata*/,
                               GPUNodeStack *in,
                               GPUNodeStack *out)
 {
-  return GPU_stack_link(mat, node, "combine_xyz", in, out);
+  return GPU_stack_link(mat, &node, "combine_xyz", in, out);
 }
 
 static void sh_node_combxyz_build_multi_function(NodeMultiFunctionBuilder &builder)
@@ -233,7 +233,7 @@ void register_node_type_sh_combxyz()
 
   static bke::bNodeType ntype;
 
-  common_node_type_base(&ntype, "ShaderNodeCombineXYZ"_ustr, SH_NODE_COMBXYZ);
+  common_node_type_base(ntype, "ShaderNodeCombineXYZ"_ustr, SH_NODE_COMBXYZ);
   ntype.ui_name = "Combine XYZ";
   ntype.ui_description = "Create a vector from X, Y, and Z components";
   ntype.enum_name_legacy = "COMBXYZ";

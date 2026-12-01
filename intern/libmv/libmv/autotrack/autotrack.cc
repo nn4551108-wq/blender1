@@ -39,7 +39,7 @@ class DisableChannelsTransform : public FrameAccessor::Transform {
 
   int64_t key() const { return disabled_channels_; }
 
-  void run(const FloatImage& input, FloatImage* output) const {
+  void run(const FloatImage& input, FloatImage& output) const {
     bool disable_red = (disabled_channels_ & Marker::CHANNEL_R) != 0,
          disable_green = (disabled_channels_ & Marker::CHANNEL_G) != 0,
          disable_blue = (disabled_channels_ & Marker::CHANNEL_B) != 0;
@@ -53,13 +53,13 @@ class DisableChannelsTransform : public FrameAccessor::Transform {
                   (disable_green ? 0.0f : 0.7152f) +
                   (disable_blue ? 0.0f : 0.0722f);
 
-    output->Resize(input.Height(), input.Width(), 1);
+    output.Resize(input.Height(), input.Width(), 1);
     for (int y = 0; y < input.Height(); y++) {
       for (int x = 0; x < input.Width(); x++) {
         float r = disable_red ? 0.0f : input(y, x, 0);
         float g = disable_green ? 0.0f : input(y, x, 1);
         float b = disable_blue ? 0.0f : input(y, x, 2);
-        (*output)(y, x, 0) = (0.2126f * r + 0.7152f * g + 0.0722f * b) / scale;
+        (output)(y, x, 0) = (0.2126f * r + 0.7152f * g + 0.0722f * b) / scale;
       }
     }
   }
@@ -87,8 +87,8 @@ void MarkerToArrays(const Marker& marker, double* x, double* y) {
 }
 
 FrameAccessor::Key GetImageForMarker(const Marker& marker,
-                                     FrameAccessor* frame_accessor,
-                                     FloatImage* image) {
+                                     FrameAccessor& frame_accessor,
+                                     FloatImage& image) {
   // TODO(sergey): Currently we pass float region to the accessor,
   // but we don't want the accessor to decide the rounding, so we
   // do rounding here.
@@ -98,30 +98,30 @@ FrameAccessor::Key GetImageForMarker(const Marker& marker,
   if (marker.disabled_channels != 0) {
     transform.reset(new DisableChannelsTransform(marker.disabled_channels));
   }
-  return frame_accessor->GetImage(marker.clip,
-                                  marker.frame,
-                                  FrameAccessor::MONO,
-                                  0,  // No downscale for now.
-                                  &region,
-                                  transform.get(),
-                                  image);
+  return frame_accessor.GetImage(marker.clip,
+                                 marker.frame,
+                                 FrameAccessor::MONO,
+                                 0,  // No downscale for now.
+                                 &region,
+                                 transform.get(),
+                                 image);
 }
 
 FrameAccessor::Key GetMaskForMarker(const Marker& marker,
-                                    FrameAccessor* frame_accessor,
-                                    FloatImage* mask) {
+                                    FrameAccessor& frame_accessor,
+                                    FloatImage& mask) {
   Region region = marker.search_region.Rounded();
-  return frame_accessor->GetMaskForTrack(
+  return frame_accessor.GetMaskForTrack(
       marker.clip, marker.frame, marker.track, &region, mask);
 }
 
-PredictDirection getPredictDirection(const TrackRegionOptions* track_options) {
-  switch (track_options->direction) {
+PredictDirection getPredictDirection(const TrackRegionOptions& track_options) {
+  switch (track_options.direction) {
     case TrackRegionOptions::FORWARD: return PredictDirection::FORWARD;
     case TrackRegionOptions::BACKWARD: return PredictDirection::BACKWARD;
   }
 
-  LOG(FATAL) << "Unhandled tracking direction " << track_options->direction
+  LOG(FATAL) << "Unhandled tracking direction " << track_options.direction
              << ", should never happen.";
 
   return PredictDirection::AUTO;
@@ -129,11 +129,12 @@ PredictDirection getPredictDirection(const TrackRegionOptions* track_options) {
 
 }  // namespace
 
-bool AutoTrack::TrackMarker(Marker* tracked_marker,
+bool AutoTrack::TrackMarker(Marker& tracked_marker,
                             TrackRegionResult* result,
                             const TrackRegionOptions* track_options) {
   // Try to predict the location of the second marker.
-  const PredictDirection predict_direction = getPredictDirection(track_options);
+  const PredictDirection predict_direction =
+      getPredictDirection(*track_options);
   bool predicted_position = false;
   if (PredictMarkerPosition(tracks_, predict_direction, tracked_marker)) {
     LG << "Successfully predicted!";
@@ -143,23 +144,23 @@ bool AutoTrack::TrackMarker(Marker* tracked_marker,
   }
 
   Marker reference_marker;
-  tracks_.GetMarker(tracked_marker->reference_clip,
-                    tracked_marker->reference_frame,
-                    tracked_marker->track,
-                    &reference_marker);
+  tracks_.GetMarker(tracked_marker.reference_clip,
+                    tracked_marker.reference_frame,
+                    tracked_marker.track,
+                    reference_marker);
 
   // Convert markers into the format expected by TrackRegion.
   double x1[5], y1[5];
   MarkerToArrays(reference_marker, x1, y1);
 
   double x2[5], y2[5];
-  MarkerToArrays(*tracked_marker, x2, y2);
+  MarkerToArrays(tracked_marker, x2, y2);
 
   // TODO(keir): Technically this could take a smaller slice from the source
   // image instead of taking one the size of the search window.
   FloatImage reference_image;
   FrameAccessor::Key reference_key =
-      GetImageForMarker(reference_marker, frame_accessor_, &reference_image);
+      GetImageForMarker(reference_marker, *frame_accessor_, reference_image);
   if (!reference_key) {
     LG << "Couldn't get frame for reference marker: " << reference_marker;
     return false;
@@ -167,19 +168,19 @@ bool AutoTrack::TrackMarker(Marker* tracked_marker,
 
   FloatImage reference_mask;
   FrameAccessor::Key reference_mask_key =
-      GetMaskForMarker(reference_marker, frame_accessor_, &reference_mask);
+      GetMaskForMarker(reference_marker, *frame_accessor_, reference_mask);
 
   FloatImage tracked_image;
   FrameAccessor::Key tracked_key =
-      GetImageForMarker(*tracked_marker, frame_accessor_, &tracked_image);
+      GetImageForMarker(tracked_marker, *frame_accessor_, tracked_image);
   if (!tracked_key) {
     frame_accessor_->ReleaseImage(reference_key);
-    LG << "Couldn't get frame for tracked marker: " << tracked_marker;
+    LG << "Couldn't get frame for tracked marker: " << &tracked_marker;
     return false;
   }
 
   // Store original position before tracking, so we can calculate offset later.
-  Vec2f original_center = tracked_marker->center;
+  Vec2f original_center = tracked_marker.center;
 
   // Do the tracking!
   TrackRegionOptions local_track_region_options;
@@ -202,19 +203,19 @@ bool AutoTrack::TrackMarker(Marker* tracked_marker,
               result);
 
   // Copy results over the tracked marker.
-  Vec2f tracked_origin = tracked_marker->search_region.Rounded().min;
+  Vec2f tracked_origin = tracked_marker.search_region.Rounded().min;
   for (int i = 0; i < 4; ++i) {
-    tracked_marker->patch.coordinates(i, 0) = x2[i] + tracked_origin[0];
-    tracked_marker->patch.coordinates(i, 1) = y2[i] + tracked_origin[1];
+    tracked_marker.patch.coordinates(i, 0) = x2[i] + tracked_origin[0];
+    tracked_marker.patch.coordinates(i, 1) = y2[i] + tracked_origin[1];
   }
-  tracked_marker->center(0) = x2[4] + tracked_origin[0];
-  tracked_marker->center(1) = y2[4] + tracked_origin[1];
-  Vec2f delta = tracked_marker->center - original_center;
-  tracked_marker->search_region.Offset(delta);
-  tracked_marker->source = Marker::TRACKED;
-  tracked_marker->status = Marker::UNKNOWN;
-  tracked_marker->reference_clip = reference_marker.clip;
-  tracked_marker->reference_frame = reference_marker.frame;
+  tracked_marker.center(0) = x2[4] + tracked_origin[0];
+  tracked_marker.center(1) = y2[4] + tracked_origin[1];
+  Vec2f delta = tracked_marker.center - original_center;
+  tracked_marker.search_region.Offset(delta);
+  tracked_marker.source = Marker::TRACKED;
+  tracked_marker.status = Marker::UNKNOWN;
+  tracked_marker.reference_clip = reference_marker.clip;
+  tracked_marker.reference_frame = reference_marker.frame;
 
   // Release the images and masks from the accessor cache.
   frame_accessor_->ReleaseImage(reference_key);
@@ -231,14 +232,14 @@ void AutoTrack::AddMarker(const Marker& marker) {
   tracks_.AddMarker(marker);
 }
 
-void AutoTrack::SetMarkers(vector<Marker>* markers) {
+void AutoTrack::SetMarkers(vector<Marker>& markers) {
   tracks_.SetMarkers(markers);
 }
 
 bool AutoTrack::GetMarker(int clip,
                           int frame,
                           int track,
-                          Marker* markers) const {
+                          Marker& markers) const {
   return tracks_.GetMarker(clip, frame, track, markers);
 }
 
@@ -258,13 +259,13 @@ void AutoTrack::DetectAndTrack(const DetectAndTrackOptions& options) {
       }
       // First, get or detect markers for this frame.
       vector<Marker> this_frame_markers;
-      tracks_.GetMarkersInFrame(clip, frame, &this_frame_markers);
+      tracks_.GetMarkersInFrame(clip, frame, this_frame_markers);
       LG << "Clip " << clip << ", frame " << frame << " have "
          << this_frame_markers.size();
       if (this_frame_markers.size() < options.min_num_features) {
         DetectFeaturesInFrame(clip, frame);
         this_frame_markers.clear();
-        tracks_.GetMarkersInFrame(clip, frame, &this_frame_markers);
+        tracks_.GetMarkersInFrame(clip, frame, this_frame_markers);
         LG << "... detected " << this_frame_markers.size() << " features.";
       }
       if (previous_frame_markers.empty()) {
@@ -299,7 +300,7 @@ void AutoTrack::DetectAndTrack(const DetectAndTrackOptions& options) {
         this_frame_marker.frame = frame;
         LG << "Tracking: " << this_frame_marker;
         TrackRegionResult result;
-        TrackMarker(&this_frame_marker, &result);
+        TrackMarker(this_frame_marker, &result);
         if (result.is_usable()) {
           LG << "Success: " << this_frame_marker;
           AddMarker(this_frame_marker);

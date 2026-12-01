@@ -201,22 +201,22 @@ struct SlideSubject {
  * Build up a list of SlideSubject. The items put into the list depend on the mode of
  * the context.
  */
-void slide_subjects_get(bContext *C, ListBaseT<SlideSubject> *r_transformable_list);
+void slide_subjects_get(const bContext *C, ListBaseT<SlideSubject> &r_transformable_list);
 /** Free all slide subjects. */
-void slide_subjects_free(ListBaseT<SlideSubject> *slide_subjects);
+void slide_subjects_free(ListBaseT<SlideSubject> &slide_subjects);
 
 /**
  * Helper for apply() / reset() - refresh the data.
  */
-void slide_subjects_refresh(bContext *C, const SlideSubject &slide_subject);
+void slide_subjects_refresh(const bContext *C, const SlideSubject &slide_subject);
 /**
  * Reset changes made to current slide subjects back to their stored values.
  */
-void slide_subjects_reset(ListBaseT<SlideSubject> *slide_subjects);
+void slide_subjects_reset(ListBaseT<SlideSubject> &slide_subjects);
 /** Perform auto-key-framing after changes were made + confirmed. */
 void slide_subjects_autokey(bContext *C,
                             Scene *scene,
-                            const ListBaseT<SlideSubject> *slide_subjects);
+                            const ListBaseT<SlideSubject> &slide_subjects);
 
 /** \} */
 
@@ -256,39 +256,39 @@ void POSE_OT_propagate(wmOperatorType *ot);
  * but some tools still have a bit of overlap which makes things messy -- Feb 2013
  */
 
-EditBone *make_boneList(ListBaseT<EditBone> *edbo, ListBaseT<Bone> *bones, Bone *actBone);
+EditBone *make_boneList(ListBaseT<EditBone> &edbo, ListBaseT<Bone> &bones, const Bone *actBone);
 
 /* Duplicate method. */
 
-EditBone *duplicateEditBone(EditBone *cur_bone,
+EditBone &duplicateEditBone(EditBone &cur_bone,
                             const char *name,
                             ListBaseT<EditBone> *editbones,
-                            Object *ob);
+                            Object &ob);
 
 /* Duplicate method (cross objects). */
 
 /**
  * \param editbones: The target list.
  */
-EditBone *duplicateEditBoneObjects(EditBone *cur_bone,
+EditBone &duplicateEditBoneObjects(EditBone &cur_bone,
                                    const char *name,
                                    ListBaseT<EditBone> *editbones,
-                                   Object *src_ob,
+                                   Object &src_ob,
                                    Object *dst_ob);
 
 /** Adds an EditBone between the nominated locations (should be in the right space). */
-EditBone *add_points_bone(Object *obedit, float head[3], float tail[3]);
-void bone_free(bArmature *arm, EditBone *bone);
+EditBone &add_points_bone(Object &obedit, const float head[3], const float tail[3]);
+void bone_free(bArmature &arm, EditBone &bone);
 
-void armature_tag_select_mirrored(bArmature *arm);
+void armature_tag_select_mirrored(bArmature &arm);
 /**
  * Helper function for tools to work on mirrored parts.
  * it leaves mirrored bones selected then too, which is a good indication of what happened.
  */
-void armature_select_mirrored_ex(bArmature *arm, eBone_Flag flag);
-void armature_select_mirrored(bArmature *arm);
+void armature_select_mirrored_ex(const bArmature &arm, eBone_Flag flag);
+void armature_select_mirrored(const bArmature &arm);
 /** Only works when tagged. */
-void armature_tag_unselect(bArmature *arm);
+void armature_tag_unselect(bArmature &arm);
 
 /** \} */
 
@@ -325,7 +325,7 @@ Bone *ED_armature_pick_bone_from_selectbuffer(Span<Base *> bases,
  * XXX: bone_looper is only to be used when we want to access settings
  * (i.e. editability/visibility/selected) that context doesn't offer.
  */
-int bone_looper(Object *ob, Bone *bone, void *data, int (*bone_func)(Object *, Bone *, void *));
+int bone_looper(Object *ob, Bone *bone, void *data, int (*bone_func)(Object *, Bone &, void *));
 
 /** \} */
 

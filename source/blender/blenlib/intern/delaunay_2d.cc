@@ -894,10 +894,10 @@ template<> CDTVert<mpq_class>::CDTVert(const mpq2 &pt)
 
 template<typename T> CDTVert<T> *CDTArrangement<T>::add_vert(const VecBase<T, 2> &pt)
 {
-  CDTVert<T> *v = new CDTVert<T>(pt);
-  int index = this->verts.append_and_get_index(v);
-  v->index = index;
-  return v;
+  CDTVert<T> &v = *new CDTVert<T>(pt);
+  int index = this->verts.append_and_get_index(&v);
+  v.index = index;
+  return &v;
 }
 
 template<typename T>
@@ -906,11 +906,11 @@ CDTEdge<T> *CDTArrangement<T>::add_edge(CDTVert<T> *v1,
                                         CDTFace<T> *fleft,
                                         CDTFace<T> *fright)
 {
-  CDTEdge<T> *e = new CDTEdge<T>();
-  this->edges.append(e);
-  SymEdge<T> *se = &e->symedges[0];
-  SymEdge<T> *sesym = &e->symedges[1];
-  se->edge = sesym->edge = e;
+  CDTEdge<T> &e = *new CDTEdge<T>();
+  this->edges.append(&e);
+  SymEdge<T> *se = &e.symedges[0];
+  SymEdge<T> *sesym = &e.symedges[1];
+  se->edge = sesym->edge = &e;
   se->face = fleft;
   sesym->face = fright;
   se->vert = v1;
@@ -922,7 +922,7 @@ CDTEdge<T> *CDTArrangement<T>::add_edge(CDTVert<T> *v1,
     v2->symedge = sesym;
   }
   se->next = sesym->next = se->rot = sesym->rot = nullptr;
-  return e;
+  return &e;
 }
 
 template<typename T> CDTFace<T> *CDTArrangement<T>::add_face()
@@ -1066,14 +1066,14 @@ template<typename T> bool vert_touches_face(const CDTVert<T> *v, const CDTFace<T
 template<typename T> CDTEdge<T> *CDTArrangement<T>::add_diagonal(SymEdge<T> *s1, SymEdge<T> *s2)
 {
   CDTFace<T> *fold = s1->face;
-  CDTFace<T> *fnew = this->add_face();
+  CDTFace<T> &fnew = *this->add_face();
   SymEdge<T> *s1prev = prev(s1);
   SymEdge<T> *s1prevsym = sym(s1prev);
   SymEdge<T> *s2prev = prev(s2);
   SymEdge<T> *s2prevsym = sym(s2prev);
-  CDTEdge<T> *ediag = this->add_edge(s1->vert, s2->vert, fnew, fold);
-  SymEdge<T> *sdiag = &ediag->symedges[0];
-  SymEdge<T> *sdiagsym = &ediag->symedges[1];
+  CDTEdge<T> &ediag = *this->add_edge(s1->vert, s2->vert, &fnew, fold);
+  SymEdge<T> *sdiag = &ediag.symedges[0];
+  SymEdge<T> *sdiagsym = &ediag.symedges[1];
   sdiag->next = s2;
   sdiagsym->next = s1;
   s2prev->next = sdiagsym;
@@ -1083,10 +1083,10 @@ template<typename T> CDTEdge<T> *CDTArrangement<T>::add_diagonal(SymEdge<T> *s1,
   s2->rot = sdiagsym;
   sdiagsym->rot = s2prevsym;
   for (SymEdge<T> *se = s2; se != sdiag; se = se->next) {
-    se->face = fnew;
+    se->face = &fnew;
   }
-  add_list_to_input_ids(fnew->input_ids, fold->input_ids);
-  return ediag;
+  add_list_to_input_ids(fnew.input_ids, fold->input_ids);
+  return &ediag;
 }
 
 template<typename T>
@@ -1095,16 +1095,16 @@ CDTEdge<T> *CDTArrangement<T>::add_vert_to_symedge_edge(CDTVert<T> *v, SymEdge<T
   SymEdge<T> *se_rot = se->rot;
   SymEdge<T> *se_rotsym = sym(se_rot);
   /* TODO: check: I think last arg in next should be sym(se)->face. */
-  CDTEdge<T> *e = this->add_edge(v, se->vert, se->face, se->face);
-  SymEdge<T> *new_se = &e->symedges[0];
-  SymEdge<T> *new_se_sym = &e->symedges[1];
+  CDTEdge<T> &e = *this->add_edge(v, se->vert, se->face, se->face);
+  SymEdge<T> *new_se = &e.symedges[0];
+  SymEdge<T> *new_se_sym = &e.symedges[1];
   new_se->next = se;
   new_se_sym->next = new_se;
   new_se->rot = new_se;
   new_se_sym->rot = se_rot;
   se->rot = new_se_sym;
   se_rotsym->next = new_se_sym;
-  return e;
+  return &e;
 }
 
 /**
@@ -1120,9 +1120,9 @@ CDTEdge<T> *CDTArrangement<T>::connect_separate_parts(SymEdge<T> *se1, SymEdge<T
   SymEdge<T> *se1_rotsym = sym(se1_rot);
   SymEdge<T> *se2_rot = se2->rot;
   SymEdge<T> *se2_rotsym = sym(se2_rot);
-  CDTEdge<T> *e = this->add_edge(se1->vert, se2->vert, this->outer_face, this->outer_face);
-  SymEdge<T> *new_se = &e->symedges[0];
-  SymEdge<T> *new_se_sym = &e->symedges[1];
+  CDTEdge<T> &e = *this->add_edge(se1->vert, se2->vert, this->outer_face, this->outer_face);
+  SymEdge<T> *new_se = &e.symedges[0];
+  SymEdge<T> *new_se_sym = &e.symedges[1];
   new_se->next = se2;
   new_se_sym->next = se1;
   new_se->rot = se1_rot;
@@ -1131,7 +1131,7 @@ CDTEdge<T> *CDTArrangement<T>::connect_separate_parts(SymEdge<T> *se1, SymEdge<T
   se2->rot = new_se_sym;
   se1_rotsym->next = new_se;
   se2_rotsym->next = new_se_sym;
-  return e;
+  return &e;
 }
 
 /**

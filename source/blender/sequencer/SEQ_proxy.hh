@@ -38,22 +38,22 @@ struct RenderData;
  */
 bool proxy_build_start(Main *bmain,
                        Scene *scene,
-                       Strip *strip,
+                       Strip &strip,
                        Set<std::string> *processed_paths,
                        bool build_only_on_bad_performance,
                        Vector<ProxyBuildContext *> &r_queue);
 
 /* Processes a proxy (re)build request in given `context`. */
-void proxy_build_process(ProxyBuildContext *context,
-                         const bool *should_stop,
-                         bool *has_updated,
+void proxy_build_process(ProxyBuildContext &context,
+                         const bool &should_stop,
+                         bool &has_updated,
                          FunctionRef<void(float progress)> set_progress_fn);
 
 /* Cleans up and deallocates the proxy build context. */
-void proxy_build_finish(ProxyBuildContext *context);
+void proxy_build_finish(ProxyBuildContext &context);
 
 void proxy_set(Strip *strip, bool value);
-bool can_use_proxy(const RenderData *context, const Strip *strip, IMB_Proxy_Size psize);
+bool can_use_proxy(const RenderData &context, const Strip &strip, IMB_Proxy_Size psize);
 IMB_Proxy_Size rendersize_to_proxysize(eSpaceSeq_Proxy_RenderSize render_size);
 float rendersize_to_scale_factor(eSpaceSeq_Proxy_RenderSize render_size);
 
@@ -64,8 +64,8 @@ struct ProxyJob {
   int stop = 0;
 };
 
-wmJob *ED_seq_proxy_wm_job_get(const bContext *C);
-ProxyJob *ED_seq_proxy_job_get(const bContext *C, wmJob *wm_job);
+wmJob &ED_seq_proxy_wm_job_get(const bContext &C);
+ProxyJob *ED_seq_proxy_job_get(const bContext *C, wmJob &wm_job);
 
 }  // namespace seq
 }  // namespace blender

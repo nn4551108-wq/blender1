@@ -68,7 +68,7 @@ bool AbcCameraReader::accepts_object_type(
   return true;
 }
 
-static void read_camera_sample(Camera *bcam,
+static void read_camera_sample(Camera &bcam,
                                const ICamera::schema_type &schema,
                                const ISampleSelector &sample_sel)
 {
@@ -83,8 +83,8 @@ static void read_camera_sample(Camera *bcam,
     IFloatProperty convergence_plane(customDataContainer, "stereoDistance");
     IFloatProperty eye_separation(customDataContainer, "eyeSeparation");
 
-    bcam->stereo.interocular_distance = eye_separation.getValue(sample_sel);
-    bcam->stereo.convergence_distance = convergence_plane.getValue(sample_sel);
+    bcam.stereo.interocular_distance = eye_separation.getValue(sample_sel);
+    bcam.stereo.convergence_distance = convergence_plane.getValue(sample_sel);
   }
 
   const float lens = float(cam_sample.getFocalLength());
@@ -94,21 +94,21 @@ static void read_camera_sample(Camera *bcam,
   const float v_film_offset = float(cam_sample.getVerticalFilmOffset());
   const float film_aspect = aperture_x / aperture_y;
 
-  bcam->lens = lens;
-  bcam->sensor_x = aperture_x * 10;
-  bcam->sensor_y = aperture_y * 10;
-  bcam->shiftx = h_film_offset / aperture_x;
-  bcam->shifty = v_film_offset / aperture_y / film_aspect;
-  bcam->clip_start = max_ff(0.1f, float(cam_sample.getNearClippingPlane()));
-  bcam->clip_end = float(cam_sample.getFarClippingPlane());
-  bcam->dof.focus_distance = float(cam_sample.getFocusDistance());
-  bcam->dof.aperture_fstop = float(cam_sample.getFStop());
+  bcam.lens = lens;
+  bcam.sensor_x = aperture_x * 10;
+  bcam.sensor_y = aperture_y * 10;
+  bcam.shiftx = h_film_offset / aperture_x;
+  bcam.shifty = v_film_offset / aperture_y / film_aspect;
+  bcam.clip_start = max_ff(0.1f, float(cam_sample.getNearClippingPlane()));
+  bcam.clip_end = float(cam_sample.getFarClippingPlane());
+  bcam.dof.focus_distance = float(cam_sample.getFocusDistance());
+  bcam.dof.aperture_fstop = float(cam_sample.getFStop());
 }
 
 void AbcCameraReader::readObjectData(Main *bmain, const ISampleSelector &sample_sel)
 {
   Camera *bcam = BKE_camera_add(bmain, m_data_name.c_str());
-  read_camera_sample(bcam, m_schema, sample_sel);
+  read_camera_sample(*bcam, m_schema, sample_sel);
   m_object = BKE_object_add_only_object(bmain, OB_CAMERA, m_object_name.c_str());
   m_object->data = id_cast<ID *>(bcam);
 }
@@ -149,7 +149,7 @@ class CameraFCurveCreationHelper : public FCurveCreationHelper {
 
  public:
   CameraFCurveCreationHelper(Camera *camera, const Alembic::AbcGeom::ICameraSchema &schema)
-      : FCurveCreationHelper(&camera->id), camera_(camera), schema_(schema)
+      : FCurveCreationHelper(camera->id), camera_(camera), schema_(schema)
   {
   }
 
@@ -165,7 +165,7 @@ class CameraFCurveCreationHelper : public FCurveCreationHelper {
   {
     /* To detect what has been modified. */
     Camera last_camera = *camera_;
-    read_camera_sample(camera_, schema_, sample_info.selector);
+    read_camera_sample(*camera_, schema_, sample_info.selector);
 
 #define SET_FCURVE_SAMPLE(short_name, rna_path, member_accessor) \
   set_fcurve_sample(short_name##_fcurve, \

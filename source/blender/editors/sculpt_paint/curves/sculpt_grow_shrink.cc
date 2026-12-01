@@ -51,10 +51,10 @@ using bke::CurvesGeometry;
 class CurvesEffect {
  public:
   virtual ~CurvesEffect() = default;
-  virtual void execute(CurvesGeometry &curves,
+  virtual void execute(const CurvesGeometry &curves,
                        const IndexMask &curve_mask,
                        Span<float> move_distances_cu,
-                       MutableSpan<float3> positions_cu) = 0;
+                       MutableSpan<float3> positions_cu) const = 0;
 };
 
 /**
@@ -85,10 +85,10 @@ class ShrinkCurvesEffect : public CurvesEffect {
  public:
   ShrinkCurvesEffect(const Brush &brush) : brush_(brush) {}
 
-  void execute(CurvesGeometry &curves,
+  void execute(const CurvesGeometry &curves,
                const IndexMask &curve_mask,
                const Span<float> move_distances_cu,
-               MutableSpan<float3> positions_cu) override
+               MutableSpan<float3> positions_cu) const override
   {
     const OffsetIndices points_by_curve = curves.points_by_curve();
     curve_mask.foreach_segment(
@@ -136,10 +136,10 @@ class ShrinkCurvesEffect : public CurvesEffect {
  * Make the curves longer by extrapolating them linearly.
  */
 class ExtrapolateCurvesEffect : public CurvesEffect {
-  void execute(CurvesGeometry &curves,
+  void execute(const CurvesGeometry &curves,
                const IndexMask &curve_mask,
                const Span<float> move_distances_cu,
-               MutableSpan<float3> positions_cu) override
+               MutableSpan<float3> positions_cu) const override
   {
     const OffsetIndices points_by_curve = curves.points_by_curve();
     curve_mask.foreach_segment(
@@ -179,10 +179,10 @@ class ScaleCurvesEffect : public CurvesEffect {
  public:
   ScaleCurvesEffect(bool scale_up, const Brush &brush) : scale_up_(scale_up), brush_(brush) {}
 
-  void execute(CurvesGeometry &curves,
+  void execute(const CurvesGeometry &curves,
                const IndexMask &curve_mask,
                const Span<float> move_distances_cu,
-               MutableSpan<float3> positions_cu) override
+               MutableSpan<float3> positions_cu) const override
   {
     const OffsetIndices points_by_curve = curves.points_by_curve();
     curve_mask.foreach_index(
@@ -204,7 +204,7 @@ class ScaleCurvesEffect : public CurvesEffect {
         exec_mode::grain_size(256));
   }
 
-  float compute_poly_curve_length(const Span<float3> positions)
+  float compute_poly_curve_length(const Span<float3> positions) const
   {
     float length = 0.0f;
     const int segments_num = positions.size() - 1;
@@ -282,7 +282,7 @@ struct CurvesEffectOperationExecutor {
 
     curves_sculpt_ = ctx_.scene->toolsettings->curves_sculpt;
     brush_ = BKE_paint_brush_for_read(&curves_sculpt_->paint);
-    brush_radius_base_re_ = BKE_brush_radius_get(&curves_sculpt_->paint, brush_);
+    brush_radius_base_re_ = BKE_brush_radius_get(curves_sculpt_->paint, brush_);
     brush_radius_factor_ = brush_radius_factor(*brush_, stroke_extension);
     brush_strength_ = brush_strength_get(curves_sculpt_->paint, *brush_, stroke_extension);
 
@@ -346,7 +346,7 @@ struct CurvesEffectOperationExecutor {
         bke::crazyspace::get_evaluated_curves_deformation(*ctx_.depsgraph, *object_);
     const OffsetIndices points_by_curve = curves_->points_by_curve();
 
-    const float4x4 projection = ED_view3d_ob_project_mat_get(ctx_.rv3d, object_);
+    const float4x4 projection = ED_view3d_ob_project_mat_get(*ctx_.rv3d, *object_);
 
     const Vector<float4x4> symmetry_brush_transforms = get_symmetry_brush_transforms(
         eCurvesSymmetryType(curves_id_->symmetry));
@@ -382,8 +382,8 @@ struct CurvesEffectOperationExecutor {
               float lambda_on_segment;
               const float dist_to_brush_sq_re = closest_seg_seg_v2(closest_on_brush_re,
                                                                    closest_on_segment_re,
-                                                                   &lambda_on_brush,
-                                                                   &lambda_on_segment,
+                                                                   lambda_on_brush,
+                                                                   lambda_on_segment,
                                                                    brush_pos_start_re_,
                                                                    brush_pos_end_re_,
                                                                    p1_re,
@@ -395,7 +395,7 @@ struct CurvesEffectOperationExecutor {
 
               const float dist_to_brush_re = std::sqrt(dist_to_brush_sq_re);
               const float radius_falloff = BKE_brush_curve_strength(
-                  brush_, dist_to_brush_re, brush_radius_re);
+                  *brush_, dist_to_brush_re, brush_radius_re);
               const float weight = brush_strength_ * radius_falloff * curve_selection_factor;
 
               const float3 closest_on_segment_cu = math::interpolate(
@@ -404,13 +404,13 @@ struct CurvesEffectOperationExecutor {
               float3 brush_start_pos_wo, brush_end_pos_wo;
               ED_view3d_win_to_3d(
                   ctx_.v3d,
-                  ctx_.region,
+                  *ctx_.region,
                   math::transform_point(transforms_.curves_to_world, closest_on_segment_cu),
                   brush_pos_start_re_,
                   brush_start_pos_wo);
               ED_view3d_win_to_3d(
                   ctx_.v3d,
-                  ctx_.region,
+                  *ctx_.region,
                   math::transform_point(transforms_.curves_to_world, closest_on_segment_cu),
                   brush_pos_end_re_,
                   brush_end_pos_wo);
@@ -439,8 +439,8 @@ struct CurvesEffectOperationExecutor {
 
     float3 brush_pos_start_wo, brush_pos_end_wo;
     ED_view3d_win_to_3d(
-        ctx_.v3d, ctx_.region, brush_pos_wo, brush_pos_start_re_, brush_pos_start_wo);
-    ED_view3d_win_to_3d(ctx_.v3d, ctx_.region, brush_pos_wo, brush_pos_end_re_, brush_pos_end_wo);
+        ctx_.v3d, *ctx_.region, brush_pos_wo, brush_pos_start_re_, brush_pos_start_wo);
+    ED_view3d_win_to_3d(ctx_.v3d, *ctx_.region, brush_pos_wo, brush_pos_end_re_, brush_pos_end_wo);
     const float3 brush_pos_start_cu = math::transform_point(transforms_.world_to_curves,
                                                             brush_pos_start_wo);
     const float3 brush_pos_end_cu = math::transform_point(transforms_.world_to_curves,
@@ -488,7 +488,7 @@ struct CurvesEffectOperationExecutor {
 
               const float dist_to_brush_cu = std::sqrt(dist_to_brush_sq_cu);
               const float radius_falloff = BKE_brush_curve_strength(
-                  brush_, dist_to_brush_cu, brush_radius_cu);
+                  *brush_, dist_to_brush_cu, brush_radius_cu);
               const float weight = brush_strength_ * radius_falloff * curve_selection_factor;
 
               const float move_distance_cu = weight * brush_pos_diff_length_cu;

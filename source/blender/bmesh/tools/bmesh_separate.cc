@@ -20,9 +20,9 @@
 
 namespace blender {
 
-void BM_mesh_separate_faces(BMesh *bm, BMFaceFilterFunc filter_fn, void *user_data)
+void BM_mesh_separate_faces(BMesh &bm, BMFaceFilterFunc filter_fn, void *user_data)
 {
-  BMFace **faces_array_all = MEM_new_array_uninitialized<BMFace *>(bm->totface, __func__);
+  BMFace **faces_array_all = MEM_new_array_uninitialized<BMFace *>(bm.totface, __func__);
   /*
    * - Create an array of faces based on 'filter_fn'.
    *   First part of array for match, for non-match.
@@ -40,19 +40,19 @@ void BM_mesh_separate_faces(BMesh *bm, BMFaceFilterFunc filter_fn, void *user_da
   uint faces_b_len = 0;
   {
     int i_a = 0;
-    int i_b = bm->totface;
-    BM_ITER_MESH (f, &iter, bm, BM_FACES_OF_MESH) {
+    int i_b = bm.totface;
+    BM_ITER_MESH (f, &iter, &bm, BM_FACES_OF_MESH) {
       faces_array_all[filter_fn(f, user_data) ? i_a++ : --i_b] = f;
     }
     faces_a_len = i_a;
-    faces_b_len = bm->totface - i_a;
+    faces_b_len = bm.totface - i_a;
   }
 
   BMFace **faces_a = faces_array_all;
   BMFace **faces_b = faces_array_all + faces_a_len;
 
   /* Enable for all. */
-  BM_mesh_elem_hflag_enable_all(bm, BM_VERT, BM_ELEM_TAG, false);
+  BM_mesh_elem_hflag_enable_all(&bm, BM_VERT, BM_ELEM_TAG, false);
 
   /* Disable vert tag on faces_b */
   for (uint i = 0; i < faces_b_len; i++) {

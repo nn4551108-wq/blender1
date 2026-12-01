@@ -560,13 +560,13 @@ void BLI_space_transform_from_matrices(struct SpaceTransform *data,
  * where (X', Y', Z') are the coordinates of p' in global space
  * such that it keeps (x, y, z) coordinates in target space.
  */
-void BLI_space_transform_global_from_matrices(struct SpaceTransform *data,
+void BLI_space_transform_global_from_matrices(struct SpaceTransform &data,
                                               const float local[4][4],
                                               const float target[4][4]);
 void BLI_space_transform_apply(const struct SpaceTransform *data, float co[3]);
 void BLI_space_transform_invert(const struct SpaceTransform *data, float co[3]);
 void BLI_space_transform_apply_normal(const struct SpaceTransform *data, float no[3]);
-void BLI_space_transform_invert_normal(const struct SpaceTransform *data, float no[3]);
+void BLI_space_transform_invert_normal(const struct SpaceTransform &data, float no[3]);
 
 #define BLI_SPACE_TRANSFORM_SETUP(data, local, target) \
   BLI_space_transform_from_matrices( \

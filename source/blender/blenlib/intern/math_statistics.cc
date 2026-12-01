@@ -31,14 +31,14 @@ struct CovarianceData {
 
 static void covariance_m_vn_ex_task_cb(void *__restrict userdata,
                                        const int a,
-                                       const TaskParallelTLS *__restrict /*tls*/)
+                                       const TaskParallelTLS & /*tls*/)
 {
-  CovarianceData *data = static_cast<CovarianceData *>(userdata);
-  const float *cos_vn = data->cos_vn;
-  const float *center = data->center;
-  float *r_covmat = data->r_covmat;
-  const int n = data->n;
-  const int cos_vn_num = data->cos_vn_num;
+  CovarianceData &data = *static_cast<CovarianceData *>(userdata);
+  const float *cos_vn = data.cos_vn;
+  const float *center = data.center;
+  float *r_covmat = data.r_covmat;
+  const int n = data.n;
+  const int cos_vn_num = data.cos_vn_num;
 
   int k;
 
@@ -69,7 +69,7 @@ static void covariance_m_vn_ex_task_cb(void *__restrict userdata,
       r_covmat[a] += cos_vn[k * n + i] * cos_vn[k * n + j];
     }
   }
-  r_covmat[a] *= data->covfac;
+  r_covmat[a] *= data.covfac;
   if (j != i) {
     /* Mirror result to other half... */
     r_covmat[j * n + i] = r_covmat[a];
@@ -99,9 +99,9 @@ void BLI_covariance_m_vn_ex(const int n,
   data.cos_vn_num = cos_vn_num;
 
   TaskParallelSettings settings;
-  BLI_parallel_range_settings_defaults(&settings);
+  BLI_parallel_range_settings_defaults(settings);
   settings.use_threading = ((cos_vn_num * n * n) >= 10000);
-  BLI_task_parallel_range(0, n * n, &data, covariance_m_vn_ex_task_cb, &settings);
+  BLI_task_parallel_range(0, n * n, &data, covariance_m_vn_ex_task_cb, settings);
 }
 
 void BLI_covariance_m3_v3n(const float (*cos_v3)[3],

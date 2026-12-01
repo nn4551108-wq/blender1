@@ -125,15 +125,15 @@ bool ComponentNode::has_operation(OperationCode opcode, const StringRef name, in
   return has_operation(key);
 }
 
-OperationNode *ComponentNode::add_operation(const DepsEvalOperationCb &op,
+OperationNode &ComponentNode::add_operation(const DepsEvalOperationCb &op,
                                             OperationCode opcode,
                                             const StringRef name,
                                             int name_tag)
 {
   OperationNode *op_node = find_operation(opcode, name, name_tag);
   if (!op_node) {
-    DepsNodeFactory *factory = type_get_factory(NodeType::OPERATION);
-    op_node = static_cast<OperationNode *>(factory->create_node(this->owner->id_orig, "", name));
+    const DepsNodeFactory &factory = *type_get_factory(NodeType::OPERATION);
+    op_node = static_cast<OperationNode *>(&factory.create_node(this->owner->id_orig, "", name));
 
     /* register opnode in this component's operation set */
     OperationIDKey key(opcode, op_node->name, name_tag);
@@ -157,19 +157,19 @@ OperationNode *ComponentNode::add_operation(const DepsEvalOperationCb &op,
   op_node->name = name;
   op_node->name_tag = name_tag;
 
-  return op_node;
+  return *op_node;
 }
 
-void ComponentNode::set_entry_operation(OperationNode *op_node)
+void ComponentNode::set_entry_operation(OperationNode &op_node)
 {
   BLI_assert(entry_operation == nullptr);
-  entry_operation = op_node;
+  entry_operation = &op_node;
 }
 
-void ComponentNode::set_exit_operation(OperationNode *op_node)
+void ComponentNode::set_exit_operation(OperationNode &op_node)
 {
   BLI_assert(exit_operation == nullptr);
-  exit_operation = op_node;
+  exit_operation = &op_node;
 }
 
 void ComponentNode::clear_operations()
@@ -244,7 +244,7 @@ OperationNode *ComponentNode::get_exit_operation()
   return nullptr;
 }
 
-void ComponentNode::finalize_build(Depsgraph * /*graph*/)
+void ComponentNode::finalize_build(const Depsgraph & /*graph*/)
 {
   operations.reserve(operations_map->size());
   for (OperationNode *op_node : operations_map->values()) {
@@ -271,8 +271,8 @@ void BoneComponentNode::init(const ID *id, const char *subdata)
   // this->name = subdata;
 
   /* bone-specific node data */
-  Object *object = id_cast<Object *>(const_cast<ID *>(id));
-  this->pchan = BKE_pose_channel_find_name(object->pose, subdata);
+  const Object &object = *id_cast<Object *>(const_cast<ID *>(id));
+  this->pchan = BKE_pose_channel_find_name(object.pose, subdata);
 }
 
 /** \} */
@@ -319,34 +319,34 @@ DEG_COMPONENT_NODE_DEFINE(NTreeGeometryPreprocess, NTREE_GEOMETRY_PREPROCESS, 0)
 
 void deg_register_component_depsnodes()
 {
-  register_node_typeinfo(&DNTI_ANIMATION);
-  register_node_typeinfo(&DNTI_BONE);
-  register_node_typeinfo(&DNTI_CACHE);
-  register_node_typeinfo(&DNTI_BATCH_CACHE);
-  register_node_typeinfo(&DNTI_COPY_ON_EVAL);
-  register_node_typeinfo(&DNTI_GEOMETRY);
-  register_node_typeinfo(&DNTI_LAYER_COLLECTIONS);
-  register_node_typeinfo(&DNTI_PARAMETERS);
-  register_node_typeinfo(&DNTI_PARTICLE_SYSTEM);
-  register_node_typeinfo(&DNTI_PARTICLE_SETTINGS);
-  register_node_typeinfo(&DNTI_POINT_CACHE);
-  register_node_typeinfo(&DNTI_IMAGE_ANIMATION);
-  register_node_typeinfo(&DNTI_EVAL_POSE);
-  register_node_typeinfo(&DNTI_SEQUENCER);
-  register_node_typeinfo(&DNTI_COMPOSITOR);
-  register_node_typeinfo(&DNTI_SHADING);
-  register_node_typeinfo(&DNTI_TRANSFORM);
-  register_node_typeinfo(&DNTI_OBJECT_FROM_LAYER);
-  register_node_typeinfo(&DNTI_HIERARCHY);
-  register_node_typeinfo(&DNTI_INSTANCING);
-  register_node_typeinfo(&DNTI_SYNCHRONIZATION);
-  register_node_typeinfo(&DNTI_AUDIO);
-  register_node_typeinfo(&DNTI_ARMATURE);
-  register_node_typeinfo(&DNTI_GENERIC_DATABLOCK);
-  register_node_typeinfo(&DNTI_SCENE);
-  register_node_typeinfo(&DNTI_VISIBILITY);
-  register_node_typeinfo(&DNTI_NTREE_OUTPUT);
-  register_node_typeinfo(&DNTI_NTREE_GEOMETRY_PREPROCESS);
+  register_node_typeinfo(DNTI_ANIMATION);
+  register_node_typeinfo(DNTI_BONE);
+  register_node_typeinfo(DNTI_CACHE);
+  register_node_typeinfo(DNTI_BATCH_CACHE);
+  register_node_typeinfo(DNTI_COPY_ON_EVAL);
+  register_node_typeinfo(DNTI_GEOMETRY);
+  register_node_typeinfo(DNTI_LAYER_COLLECTIONS);
+  register_node_typeinfo(DNTI_PARAMETERS);
+  register_node_typeinfo(DNTI_PARTICLE_SYSTEM);
+  register_node_typeinfo(DNTI_PARTICLE_SETTINGS);
+  register_node_typeinfo(DNTI_POINT_CACHE);
+  register_node_typeinfo(DNTI_IMAGE_ANIMATION);
+  register_node_typeinfo(DNTI_EVAL_POSE);
+  register_node_typeinfo(DNTI_SEQUENCER);
+  register_node_typeinfo(DNTI_COMPOSITOR);
+  register_node_typeinfo(DNTI_SHADING);
+  register_node_typeinfo(DNTI_TRANSFORM);
+  register_node_typeinfo(DNTI_OBJECT_FROM_LAYER);
+  register_node_typeinfo(DNTI_HIERARCHY);
+  register_node_typeinfo(DNTI_INSTANCING);
+  register_node_typeinfo(DNTI_SYNCHRONIZATION);
+  register_node_typeinfo(DNTI_AUDIO);
+  register_node_typeinfo(DNTI_ARMATURE);
+  register_node_typeinfo(DNTI_GENERIC_DATABLOCK);
+  register_node_typeinfo(DNTI_SCENE);
+  register_node_typeinfo(DNTI_VISIBILITY);
+  register_node_typeinfo(DNTI_NTREE_OUTPUT);
+  register_node_typeinfo(DNTI_NTREE_GEOMETRY_PREPROCESS);
 }
 
 /** \} */

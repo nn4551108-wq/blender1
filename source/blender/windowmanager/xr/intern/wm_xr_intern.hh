@@ -281,47 +281,47 @@ void wm_xr_runtime_data_free(wmXrRuntimeData **runtime);
 
 /* `wm_xr_session.cc` */
 
-void wm_xr_session_data_free(wmXrSessionState *state);
+void wm_xr_session_data_free(wmXrSessionState &state);
 wmWindow *wm_xr_session_root_window_or_fallback_get(const wmWindowManager *wm,
-                                                    const wmXrRuntimeData *runtime_data);
-void wm_xr_session_draw_data_update(wmXrSessionState *state,
-                                    const XrSessionSettings *settings,
-                                    const GHOST_XrDrawViewInfo *draw_view,
-                                    wmXrDrawData *draw_data);
+                                                    const wmXrRuntimeData &runtime_data);
+void wm_xr_session_draw_data_update(wmXrSessionState &state,
+                                    const XrSessionSettings &settings,
+                                    const GHOST_XrDrawViewInfo &draw_view,
+                                    wmXrDrawData &draw_data);
 /**
  * Update information that is only stored for external state queries. E.g. for Python API to
  * request the current (as in, last known) viewer pose.
  * Controller data and action sets will be updated separately via wm_xr_session_actions_update().
  */
-void wm_xr_session_state_update(const XrSessionSettings *settings,
-                                const wmXrDrawData *draw_data,
-                                const GHOST_XrDrawViewInfo *draw_view,
-                                wmXrSessionState *state);
-bool wm_xr_session_surface_offscreen_ensure(wmXrSurfaceData *surface_data,
-                                            const GHOST_XrDrawViewInfo *draw_view);
+void wm_xr_session_state_update(const XrSessionSettings &settings,
+                                const wmXrDrawData &draw_data,
+                                const GHOST_XrDrawViewInfo &draw_view,
+                                wmXrSessionState &state);
+bool wm_xr_session_surface_offscreen_ensure(wmXrSurfaceData &surface_data,
+                                            const GHOST_XrDrawViewInfo &draw_view);
 GHOST_IContext *wm_xr_session_gpu_binding_context_create();
-void wm_xr_session_gpu_binding_context_destroy(GHOST_IContext *context);
+void wm_xr_session_gpu_binding_context_destroy(const GHOST_IContext *context);
 
-void wm_xr_session_actions_init(wmXrData *xr);
-void wm_xr_session_actions_update(wmWindowManager *wm);
-void wm_xr_session_controller_data_populate(const wmXrAction *grip_action,
+void wm_xr_session_actions_init(wmXrData &xr);
+void wm_xr_session_actions_update(wmWindowManager &wm);
+void wm_xr_session_controller_data_populate(const wmXrAction &grip_action,
                                             const wmXrAction *aim_action,
-                                            wmXrData *xr);
-void wm_xr_session_controller_data_clear(wmXrSessionState *state);
+                                            wmXrData &xr);
+void wm_xr_session_controller_data_clear(wmXrSessionState &state);
 
 /* `wm_xr_draw.cc` */
 
-void wm_xr_pose_to_mat(const GHOST_XrPose *pose, float r_mat[4][4]);
-void wm_xr_pose_scale_to_mat(const GHOST_XrPose *pose, float scale, float r_mat[4][4]);
-void wm_xr_pose_to_imat(const GHOST_XrPose *pose, float r_imat[4][4]);
-void wm_xr_pose_scale_to_imat(const GHOST_XrPose *pose, float scale, float r_imat[4][4]);
+void wm_xr_pose_to_mat(const GHOST_XrPose &pose, float r_mat[4][4]);
+void wm_xr_pose_scale_to_mat(const GHOST_XrPose &pose, float scale, float r_mat[4][4]);
+void wm_xr_pose_to_imat(const GHOST_XrPose &pose, float r_imat[4][4]);
+void wm_xr_pose_scale_to_imat(const GHOST_XrPose &pose, float scale, float r_imat[4][4]);
 /**
  * \brief Draw a viewport for a single eye.
  *
  * This is the main viewport drawing function for VR sessions. It's assigned to Ghost-XR as a
  * callback (see GHOST_XrDrawViewFunc()) and executed for each view (read: eye).
  */
-void wm_xr_draw_view(const GHOST_XrDrawViewInfo *draw_view, void *customdata);
+void wm_xr_draw_view(const GHOST_XrDrawViewInfo &draw_view, void *customdata);
 void wm_xr_draw_controllers(const bContext *C, ARegion *region, void *customdata);
 
 /**
@@ -341,10 +341,10 @@ void wm_xr_disable_passthrough(void *customdata);
 
 /* `wm_xr_location_scouting.cc` */
 
-bool wm_xr_viewfinder_operator_event_match_hand(bContext *C, const wmEvent *event);
-void wm_xr_viewfinder_render_view(wmXrData *xr_data);
+bool wm_xr_viewfinder_operator_event_match_hand(const bContext &C, const wmEvent *event);
+void wm_xr_viewfinder_render_view(wmXrData &xr_data);
 void wm_xr_viewfinder_draw(const bContext *C,
-                           const XrSessionSettings *settings,
-                           wmXrSessionState *state);
+                           const XrSessionSettings &settings,
+                           wmXrSessionState &state);
 
 }  // namespace blender

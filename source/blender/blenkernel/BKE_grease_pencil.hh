@@ -167,13 +167,13 @@ class Drawing : public blender::GreasePencilDrawing {
   /**
    * Tag when the texture coordinates have changed.
    */
-  void tag_texture_matrices_changed();
+  void tag_texture_matrices_changed() const;
 
-  void tag_triangles_changed();
+  void tag_triangles_changed() const;
   /**
    * Tag when the fills have changed, e.g. when curves have been filled/unfilled.
    */
-  void tag_fills_changed();
+  void tag_fills_changed() const;
   /**
    * Tag when the positions of points have changed.
    */
@@ -773,19 +773,19 @@ class LayerGroup : public blender::GreasePencilLayerTreeGroup {
    * Returns a `Span` of pointers to all the `TreeNode`s in this group.
    */
   Span<const TreeNode *> nodes() const;
-  Span<TreeNode *> nodes_for_write();
+  Span<TreeNode *> nodes_for_write() const;
 
   /**
    * Returns a `Span` of pointers to all the `Layer`s in this group.
    */
   Span<const Layer *> layers() const;
-  Span<Layer *> layers_for_write();
+  Span<Layer *> layers_for_write() const;
 
   /**
    * Returns a `Span` of pointers to all the `LayerGroups`s in this group.
    */
   Span<const LayerGroup *> groups() const;
-  Span<LayerGroup *> groups_for_write();
+  Span<LayerGroup *> groups_for_write() const;
 
   /**
    * Returns a pointer to the node with \a name. If no such node was found, returns nullptr.
@@ -1185,7 +1185,7 @@ bool BKE_grease_pencil_drawing_attribute_required(const GreasePencilDrawing *, S
 
 GreasePencil *BKE_grease_pencil_add(Main *bmain, const char *name);
 GreasePencil *BKE_grease_pencil_new_nomain();
-GreasePencil *BKE_grease_pencil_copy_for_eval(const GreasePencil *grease_pencil_src);
+GreasePencil &BKE_grease_pencil_copy_for_eval(const GreasePencil &grease_pencil_src);
 /** Copy everything except the layer tree and the drawings. */
 void BKE_grease_pencil_copy_parameters(const GreasePencil &src, GreasePencil &dst);
 void BKE_grease_pencil_copy_layer_parameters(const bke::greasepencil::Layer &src,
@@ -1197,15 +1197,15 @@ void BKE_grease_pencil_copy_layer_group_parameters(const bke::greasepencil::Laye
  * Move data from a grease pencil outside of the main data-base into a grease pencil in the
  * data-base. Takes ownership of the source grease pencil.
  */
-void BKE_grease_pencil_nomain_to_grease_pencil(GreasePencil *grease_pencil_src,
-                                               GreasePencil *grease_pencil_dst);
+void BKE_grease_pencil_nomain_to_grease_pencil(GreasePencil &grease_pencil_src,
+                                               GreasePencil &grease_pencil_dst);
 
-void BKE_grease_pencil_vgroup_name_update(Object *ob, const char *old_name, const char *new_name);
+void BKE_grease_pencil_vgroup_name_update(Object &ob, const char *old_name, const char *new_name);
 
-void BKE_grease_pencil_eval_geometry(Depsgraph *depsgraph, GreasePencil *grease_pencil);
-void BKE_object_eval_grease_pencil(Depsgraph *depsgraph, Scene *scene, Object *object);
-void BKE_grease_pencil_duplicate_drawing_array(const GreasePencil *grease_pencil_src,
-                                               GreasePencil *grease_pencil_dst);
+void BKE_grease_pencil_eval_geometry(const Depsgraph *depsgraph, GreasePencil &grease_pencil);
+void BKE_object_eval_grease_pencil(Depsgraph *depsgraph, const Scene *scene, Object &object);
+void BKE_grease_pencil_duplicate_drawing_array(const GreasePencil &grease_pencil_src,
+                                               GreasePencil &grease_pencil_dst);
 
 /**
  * \note Used for "move only origins" in object_data_transform.cc.
@@ -1235,31 +1235,31 @@ void BKE_grease_pencil_point_coords_apply_with_mat4(GreasePencil &grease_pencil,
                                                     Span<float> all_radii,
                                                     const float4x4 &mat);
 
-int BKE_grease_pencil_object_material_index_get_by_name(Object *ob, const char *name);
-Material *BKE_grease_pencil_object_material_new(Main *bmain,
-                                                Object *ob,
+int BKE_grease_pencil_object_material_index_get_by_name(Object &ob, const char *name);
+Material &BKE_grease_pencil_object_material_new(Main *bmain,
+                                                Object &ob,
                                                 const char *name,
                                                 int *r_index);
-Material *BKE_grease_pencil_object_material_from_brush_get(Object *ob, const Brush *brush);
+Material *BKE_grease_pencil_object_material_from_brush_get(Object &ob, const Brush *brush);
 Material *BKE_grease_pencil_object_material_ensure_by_name(Main *bmain,
-                                                           Object *ob,
+                                                           Object &ob,
                                                            const char *name,
-                                                           int *r_index);
+                                                           int &r_index);
 Material *BKE_grease_pencil_object_material_ensure_from_brush(Main *bmain,
                                                               Object *ob,
                                                               Brush *brush);
 Material *BKE_grease_pencil_object_material_alt_ensure_from_brush(Main *bmain,
                                                                   Object *ob,
-                                                                  Brush *brush);
-void BKE_grease_pencil_material_remap(GreasePencil *grease_pencil, const uint *remap, int totcol);
-void BKE_grease_pencil_material_index_remove(GreasePencil *grease_pencil, int index);
-bool BKE_grease_pencil_material_index_used(GreasePencil *grease_pencil, int index);
+                                                                  Brush &brush);
+void BKE_grease_pencil_material_remap(GreasePencil &grease_pencil, const uint *remap, int totcol);
+void BKE_grease_pencil_material_index_remove(GreasePencil &grease_pencil, int index);
+bool BKE_grease_pencil_material_index_used(GreasePencil &grease_pencil, int index);
 
 void BKE_grease_pencil_brush_material_set(struct Brush *brush, struct Material *material);
 
-void BKE_grease_pencil_palette_ensure(Main *bmain, Scene *scene);
+void BKE_grease_pencil_palette_ensure(Main *bmain, Scene &scene);
 
 bool BKE_grease_pencil_references_cyclic_check(const GreasePencil *id_reference,
-                                               const GreasePencil *grease_pencil);
+                                               const GreasePencil &grease_pencil);
 
 }  // namespace blender

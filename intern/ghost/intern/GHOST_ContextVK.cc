@@ -130,7 +130,7 @@ struct GHOST_ExtensionsVK {
     return false;
   }
 
-  bool is_supported(blender::Span<const char *> extension_names)
+  bool is_supported(blender::Span<const char *> extension_names) const
   {
     for (const char *extension_name : extension_names) {
       if (!is_supported(extension_name)) {
@@ -1217,17 +1217,17 @@ GHOST_TSuccess GHOST_ContextVK::swapBufferRelease()
 }
 
 GHOST_TSuccess GHOST_ContextVK::getVulkanSwapChainFormat(
-    GHOST_VulkanSwapChainData *r_swap_chain_data)
+    GHOST_VulkanSwapChainData &r_swap_chain_data) const
 {
-  r_swap_chain_data->image = VK_NULL_HANDLE;
-  r_swap_chain_data->surface_format = surface_format_;
-  r_swap_chain_data->extent = render_extent_;
-  r_swap_chain_data->sdr_scale = (hdr_info_) ? hdr_info_->sdr_white_level : 1.0f;
+  r_swap_chain_data.image = VK_NULL_HANDLE;
+  r_swap_chain_data.surface_format = surface_format_;
+  r_swap_chain_data.extent = render_extent_;
+  r_swap_chain_data.sdr_scale = (hdr_info_) ? hdr_info_->sdr_white_level : 1.0f;
 
   return GHOST_kSuccess;
 }
 
-GHOST_TSuccess GHOST_ContextVK::getVulkanHandles(GHOST_VulkanHandles &r_handles)
+GHOST_TSuccess GHOST_ContextVK::getVulkanHandles(GHOST_VulkanHandles &r_handles) const
 {
   r_handles = {
       VK_NULL_HANDLE, /* instance */
@@ -1342,7 +1342,7 @@ static const char *to_string_vk_present_mode(VkPresentModeKHR present_mode)
 static GHOST_TSuccess selectPresentMode(const GHOST_TVSyncModes vsync,
                                         VkPhysicalDevice device,
                                         VkSurfaceKHR surface,
-                                        VkPresentModeKHR *r_presentMode)
+                                        VkPresentModeKHR &r_presentMode)
 {
   uint32_t present_count;
   volk::vkGetPhysicalDeviceSurfacePresentModesKHR(device, surface, &present_count, nullptr);
@@ -1355,7 +1355,7 @@ static GHOST_TSuccess selectPresentMode(const GHOST_TVSyncModes vsync,
     if (vsync_off) {
       for (const VkPresentModeKHR present_mode : presents) {
         if (present_mode == VK_PRESENT_MODE_IMMEDIATE_KHR) {
-          *r_presentMode = present_mode;
+          r_presentMode = present_mode;
           return GHOST_kSuccess;
         }
       }
@@ -1372,7 +1372,7 @@ static GHOST_TSuccess selectPresentMode(const GHOST_TVSyncModes vsync,
    * to reduce CPU/GPU usage. */
   for (const VkPresentModeKHR present_mode : presents) {
     if (present_mode == VK_PRESENT_MODE_MAILBOX_KHR) {
-      *r_presentMode = present_mode;
+      r_presentMode = present_mode;
       return GHOST_kSuccess;
     }
   }
@@ -1380,7 +1380,7 @@ static GHOST_TSuccess selectPresentMode(const GHOST_TVSyncModes vsync,
   /* FIFO present mode is always available and we (should) prefer it as it will keep the main loop
    * running along the monitor refresh rate. Mailbox and FIFO relaxed can generate a lot of frames
    * that will never be displayed. */
-  *r_presentMode = VK_PRESENT_MODE_FIFO_KHR;
+  r_presentMode = VK_PRESENT_MODE_FIFO_KHR;
   return GHOST_kSuccess;
 }
 
@@ -1474,7 +1474,7 @@ GHOST_TSuccess GHOST_ContextVK::recreateSwapchain(bool use_hdr_swapchain)
   }
 
   VkPresentModeKHR present_mode;
-  if (!selectPresentMode(getVSync(), device_vk.vk_physical_device, surface_, &present_mode)) {
+  if (!selectPresentMode(getVSync(), device_vk.vk_physical_device, surface_, present_mode)) {
     return GHOST_kFailure;
   }
 
@@ -2055,7 +2055,7 @@ GHOST_TSuccess GHOST_ContextVK::supportsWaylandColorManagement()
     return GHOST_kFailure;
   }
 
-  GHOST_DeviceVK &device_vk = vulkan_instance->device.value();
+  const GHOST_DeviceVK &device_vk = vulkan_instance->device.value();
   if (device_vk.device_driver_properties.driverID != VK_DRIVER_ID_NVIDIA_PROPRIETARY) {
     return GHOST_kSuccess;
   }

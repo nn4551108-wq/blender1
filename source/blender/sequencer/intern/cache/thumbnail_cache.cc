@@ -60,7 +60,7 @@ struct ThumbnailCache {
   struct SourceKey {
     explicit SourceKey() = default;
     explicit SourceKey(const std::string &path) : path(path) {}
-    explicit SourceKey(const ID *id) : id_session_uid(id->session_uid) {}
+    explicit SourceKey(const ID &id) : id_session_uid(id.session_uid) {}
 
     /* Used for strips where media is a file with a path. */
     std::string path;
@@ -205,7 +205,7 @@ struct ThumbnailCache {
 
   bool remove_entry(const SourceKey &key)
   {
-    SourceEntry *entry = map_.lookup_ptr(key);
+    const SourceEntry *entry = map_.lookup_ptr(key);
     if (entry == nullptr) {
       return false;
     }
@@ -235,9 +235,9 @@ static void entry_add_or_replace_frame(ThumbnailCache::SourceEntry &entry,
   entry.frames.append({frame_index, stream_index, thumb, used_at, false});
 }
 
-static ThumbnailCache *ensure_thumbnail_cache(Scene *scene)
+static ThumbnailCache *ensure_thumbnail_cache(Scene &scene)
 {
-  ThumbnailCache **cache = &scene->ed->runtime->thumbnail_cache;
+  ThumbnailCache **cache = &scene.ed->runtime->thumbnail_cache;
   if (*cache == nullptr) {
     *cache = MEM_new<ThumbnailCache>(__func__);
   }
@@ -271,8 +271,8 @@ bool strip_can_have_thumbnail(const Scene *scene, const Strip *strip)
     return false;
   }
   if (ELEM(strip->type, STRIP_TYPE_MOVIE, STRIP_TYPE_IMAGE) && strip->data) {
-    const StripElem *se = strip->data->stripdata;
-    if (se->orig_height == 0 || se->orig_width == 0) {
+    const StripElem &se = *strip->data->stripdata;
+    if (se.orig_height == 0 || se.orig_width == 0) {
       return false;
     }
     return true;
@@ -291,45 +291,45 @@ bool strip_can_have_thumbnail(const Scene *scene, const Strip *strip)
   return false;
 }
 
-static ThumbnailCache::SourceKey get_key_from_scene_strip(const Strip *strip)
+static ThumbnailCache::SourceKey get_key_from_scene_strip(const Strip &strip)
 {
-  BLI_assert(strip->type == STRIP_TYPE_SCENE);
-  BLI_assert(strip->scene);
-  ThumbnailCache::SourceKey key = ThumbnailCache::SourceKey(&strip->scene->id);
-  if (strip->scene_camera != nullptr) {
-    key.extra_bits = key.extra_bits * 33 ^ strip->scene_camera->id.session_uid;
+  BLI_assert(strip.type == STRIP_TYPE_SCENE);
+  BLI_assert(strip.scene);
+  ThumbnailCache::SourceKey key = ThumbnailCache::SourceKey(strip.scene->id);
+  if (strip.scene_camera != nullptr) {
+    key.extra_bits = key.extra_bits * 33 ^ strip.scene_camera->id.session_uid;
   }
-  if (strip->scene_view_layer_name != nullptr) {
-    key.extra_bits = key.extra_bits * 33 ^ uint32_t(hash_string(strip->scene_view_layer_name));
+  if (strip.scene_view_layer_name != nullptr) {
+    key.extra_bits = key.extra_bits * 33 ^ uint32_t(hash_string(strip.scene_view_layer_name));
   }
   return key;
 }
 
 static ThumbnailCache::SourceKey get_key_from_strip(const Scene *scene,
-                                                    const Strip *strip,
+                                                    const Strip &strip,
                                                     float timeline_frame)
 {
   char filepath[FILE_MAX];
   filepath[0] = 0;
-  switch (strip->type) {
+  switch (strip.type) {
     case STRIP_TYPE_IMAGE: {
       const StripElem *s_elem = render_give_stripelem(scene, strip, timeline_frame);
       if (s_elem != nullptr) {
-        BLI_path_join(filepath, strip->data->dirpath, s_elem->filename);
+        BLI_path_join(filepath, strip.data->dirpath, s_elem->filename);
         BLI_path_abs(filepath, ID_BLEND_PATH_FROM_GLOBAL(&scene->id));
         return ThumbnailCache::SourceKey(filepath);
       }
     } break;
     case STRIP_TYPE_MOVIE:
-      BLI_path_join(filepath, strip->data->dirpath, strip->data->stripdata->filename);
+      BLI_path_join(filepath, strip.data->dirpath, strip.data->stripdata->filename);
       BLI_path_abs(filepath, ID_BLEND_PATH_FROM_GLOBAL(&scene->id));
       return ThumbnailCache::SourceKey(filepath);
     case STRIP_TYPE_MOVIECLIP:
-      BLI_assert(strip->clip);
-      return ThumbnailCache::SourceKey(&strip->clip->id);
+      BLI_assert(strip.clip);
+      return ThumbnailCache::SourceKey(strip.clip->id);
     case STRIP_TYPE_MASK:
-      BLI_assert(strip->mask);
-      return ThumbnailCache::SourceKey(&strip->mask->id);
+      BLI_assert(strip.mask);
+      return ThumbnailCache::SourceKey(strip.mask->id);
     case STRIP_TYPE_SCENE:
       return get_key_from_scene_strip(strip);
     default:
@@ -350,7 +350,7 @@ static ImBuf *make_thumb_for_image(const Scene *scene, const ThumbnailCache::Req
     IMB_free_byte_pixels(ibuf);
   }
 
-  ensure_ibuf_is_sequencer_space(scene, ibuf, false);
+  ensure_ibuf_is_sequencer_space(*scene, *ibuf, false);
   return ibuf;
 }
 
@@ -363,7 +363,7 @@ static void scale_to_thumbnail_size(ImBuf *ibuf)
   /* We only need byte thumbnails. */
   if (ibuf->float_data()) {
     if (ibuf->byte_data() == nullptr) {
-      IMB_byte_from_float(ibuf);
+      IMB_byte_from_float(*ibuf);
     }
     IMB_free_float_pixels(ibuf);
   }
@@ -380,27 +380,27 @@ static ImBuf *render_mask_thumb(Mask *mask, float frame_index)
     return nullptr;
   }
 
-  BKE_mask_evaluate(mask, mask->sfra + frame_index, true);
+  BKE_mask_evaluate(*mask, mask->sfra + frame_index, true);
 
   constexpr int width = THUMB_SIZE;
   constexpr int height = THUMB_SIZE;
   Array<float> mask_buffer(width * height);
-  MaskRasterHandle *raster = BKE_maskrasterize_handle_new();
-  BKE_maskrasterize_handle_init(raster, mask, width, height, true, true, true);
+  MaskRasterHandle &raster = BKE_maskrasterize_handle_new();
+  BKE_maskrasterize_handle_init(raster, *mask, width, height, true, true, true);
   BKE_maskrasterize_buffer(raster, width, height, mask_buffer.data());
   BKE_maskrasterize_handle_free(raster);
 
-  ImBuf *ibuf = IMB_allocImBuf(
+  ImBuf &ibuf = *IMB_allocImBuf(
       width, height, ImBufFlags::ByteData | ImBufFlags::UninitializedPixels);
   const float *src = mask_buffer.data();
-  uchar *dst = ibuf->byte_data_for_write();
+  uchar *dst = ibuf.byte_data_for_write();
   for (int i = 0; i < width * height; i++) {
     dst[0] = dst[1] = dst[2] = uchar(*src * 255.0f); /* already clamped */
     dst[3] = 255;
     src += 1;
     dst += 4;
   }
-  return ibuf;
+  return &ibuf;
 }
 
 /* Background job that processes in-flight thumbnail requests. */
@@ -411,20 +411,20 @@ class ThumbGenerationJob {
  public:
   ThumbGenerationJob(Scene *scene, ThumbnailCache *cache) : scene_(scene), cache_(cache) {}
 
-  static void ensure_job(const bContext *C, ThumbnailCache *cache);
+  static void ensure_job(const bContext &C, ThumbnailCache *cache);
 
  private:
-  static void run_fn(void *customdata, wmJobWorkerStatus *worker_status);
+  static void run_fn(void *customdata, wmJobWorkerStatus &worker_status);
   static void end_fn(void *customdata);
   static void free_fn(void *customdata);
 };
 
-void ThumbGenerationJob::ensure_job(const bContext *C, ThumbnailCache *cache)
+void ThumbGenerationJob::ensure_job(const bContext &C, ThumbnailCache *cache)
 {
   wmWindowManager *wm = CTX_wm_manager(C);
   wmWindow *win = CTX_wm_window(C);
-  Scene *scene = CTX_data_sequencer_scene(C);
-  wmJob *wm_job = WM_jobs_get(wm,
+  Scene *scene = CTX_data_sequencer_scene(&C);
+  wmJob &wm_job = WM_jobs_get(wm,
                               win,
                               scene,
                               "Generating strip thumbnails...",
@@ -442,7 +442,7 @@ void ThumbGenerationJob::ensure_job(const bContext *C, ThumbnailCache *cache)
 
 void ThumbGenerationJob::free_fn(void *customdata)
 {
-  ThumbGenerationJob *job = static_cast<ThumbGenerationJob *>(customdata);
+  const ThumbGenerationJob *job = static_cast<ThumbGenerationJob *>(customdata);
   MEM_delete(job);
 }
 
@@ -469,7 +469,7 @@ static ID *get_id_copy(ThumbnailCache *cache,
   return cur_id_copy;
 }
 
-void ThumbGenerationJob::run_fn(void *customdata, wmJobWorkerStatus *worker_status)
+void ThumbGenerationJob::run_fn(void *customdata, wmJobWorkerStatus &worker_status)
 {
 #ifdef DEBUG_PRINT_THUMB_JOB_TIMES
   clock_t t0 = clock();
@@ -478,7 +478,7 @@ void ThumbGenerationJob::run_fn(void *customdata, wmJobWorkerStatus *worker_stat
 
   ThumbGenerationJob *job = static_cast<ThumbGenerationJob *>(customdata);
   Vector<ThumbnailCache::Request> requests;
-  while (!worker_status->stop) {
+  while (!worker_status.stop) {
     /* Under cache mutex lock: copy all current requests into a vector for processing.
      * NOTE: keep the requests set intact! We don't want to add new requests for same
      * items while we are processing them. They will be removed from the set once
@@ -528,7 +528,7 @@ void ThumbGenerationJob::run_fn(void *customdata, wmJobWorkerStatus *worker_stat
       ID *cur_id_copy = nullptr;
       uint64_t cur_source_generation = 0;
       for (const ThumbnailCache::Request &request : requests) {
-        if (worker_status->stop) {
+        if (worker_status.stop) {
           break;
         }
 
@@ -558,7 +558,7 @@ void ThumbGenerationJob::run_fn(void *customdata, wmJobWorkerStatus *worker_stat
 
             cur_anim_path = request.source_key.path;
             cur_stream = request.stream_index;
-            cur_anim = MOV_open_file(
+            cur_anim = &MOV_open_file(
                 cur_anim_path.c_str(), ImBufFlags::PoolPixels, cur_stream, true, nullptr);
             cur_proxy_size = IMB_PROXY_NONE;
             if (cur_anim != nullptr) {
@@ -585,7 +585,7 @@ void ThumbGenerationJob::run_fn(void *customdata, wmJobWorkerStatus *worker_stat
               get_id_copy(job->cache_, request, cur_id_copy, cur_source_generation));
           if (clip != nullptr) {
             MovieClipUser clip_user = {};
-            BKE_movieclip_user_set_frame(&clip_user, request.frame_index + clip->start_frame);
+            BKE_movieclip_user_set_frame(clip_user, request.frame_index + clip->start_frame);
             const short build_sizes = clip->proxy.build_size_flag & 0x0F;
             if ((clip->flag & MCLIP_USE_PROXY) && build_sizes != 0) {
               /* Find the lowest proxy resolution available, or fall back to full. */
@@ -594,7 +594,7 @@ void ThumbGenerationJob::run_fn(void *customdata, wmJobWorkerStatus *worker_stat
               clip_user.render_flag = MCLIP_PROXY_RENDER_USE_FALLBACK_RENDER;
             }
             thumb = BKE_movieclip_get_ibuf_flag(
-                clip, &clip_user, MovieClipFlag(clip->flag), MovieClipCacheFlag::SkipCache);
+                clip, clip_user, MovieClipFlag(clip->flag), MovieClipCacheFlag::SkipCache);
           }
         }
         else if (request.strip_type == STRIP_TYPE_MASK) {
@@ -626,7 +626,7 @@ void ThumbGenerationJob::run_fn(void *customdata, wmJobWorkerStatus *worker_stat
         }
 
         if (thumb) {
-          worker_status->do_update = true;
+          worker_status.do_update = true;
         }
       }
       if (cur_anim != nullptr) {
@@ -652,8 +652,8 @@ void ThumbGenerationJob::run_fn(void *customdata, wmJobWorkerStatus *worker_stat
 
 void ThumbGenerationJob::end_fn(void *customdata)
 {
-  ThumbGenerationJob *job = static_cast<ThumbGenerationJob *>(customdata);
-  WM_main_add_notifier(NC_SCENE | ND_SEQUENCER, job->scene_);
+  ThumbGenerationJob &job = *static_cast<ThumbGenerationJob *>(customdata);
+  WM_main_add_notifier(NC_SCENE | ND_SEQUENCER, job.scene_);
 }
 
 static ImBuf *query_thumbnail(ThumbnailCache &cache,
@@ -741,7 +741,7 @@ static ImBuf *query_thumbnail(ThumbnailCache &cache,
                                     timeline_frame,
                                     strip->channel);
     cache.requests_.add(request);
-    ThumbGenerationJob::ensure_job(C, &cache);
+    ThumbGenerationJob::ensure_job(*C, &cache);
   }
 
   if (best_index < 0) {
@@ -765,8 +765,8 @@ ImBuf *thumbnail_cache_get(const bContext *C,
 
   timeline_frame = math::round(timeline_frame);
 
-  const ThumbnailCache::SourceKey key = get_key_from_strip(scene, strip, timeline_frame);
-  int frame_index = give_frame_index(scene, strip, timeline_frame);
+  const ThumbnailCache::SourceKey key = get_key_from_strip(scene, *strip, timeline_frame);
+  int frame_index = give_frame_index(scene, *strip, timeline_frame);
   if (ELEM(strip->type, STRIP_TYPE_MOVIE, STRIP_TYPE_MOVIECLIP, STRIP_TYPE_SCENE)) {
     frame_index += strip->anim_startofs;
   }
@@ -774,12 +774,12 @@ ImBuf *thumbnail_cache_get(const bContext *C,
   ImBuf *res = nullptr;
   {
     std::scoped_lock lock(thumb_cache_mutex);
-    ThumbnailCache *cache = ensure_thumbnail_cache(scene);
-    res = query_thumbnail(*cache, key, frame_index, timeline_frame, C, strip);
+    ThumbnailCache &cache = *ensure_thumbnail_cache(*scene);
+    res = query_thumbnail(cache, key, frame_index, timeline_frame, C, strip);
   }
 
   if (res) {
-    IMB_refImBuf(res);
+    IMB_refImBuf(*res);
   }
   return res;
 }
@@ -790,7 +790,7 @@ bool thumbnail_cache_has_pending_scene_requests(Scene *scene)
     return false;
   }
   std::scoped_lock lock(thumb_cache_mutex);
-  ThumbnailCache *cache = query_thumbnail_cache(scene);
+  const ThumbnailCache *cache = query_thumbnail_cache(scene);
   return cache != nullptr && !cache->scene_requests_.is_empty();
 }
 
@@ -825,9 +825,9 @@ bool thumbnail_cache_update_scene_thumbs(const bContext *C, Scene *scene)
   /* The strip pointer in the thumbnail request might be stale at this point.
    * Before accessing it, validate that we still have that scene strip. */
   Main *bmain = CTX_data_main(C);
-  Scene *scene_from_uid = reinterpret_cast<Scene *>(
+  const Scene *scene_from_uid = reinterpret_cast<Scene *>(
       BKE_libblock_find_session_uid(bmain, ID_SCE, key.id_session_uid));
-  Span<const Strip *> scene_strips = lookup_strips_by_scene(scene->ed, scene_from_uid);
+  Span<const Strip *> scene_strips = lookup_strips_by_scene(*scene->ed, scene_from_uid);
 
   bool rendered_thumb = false;
   if (strip != nullptr && scene_strips.contains(strip) && strip->type == STRIP_TYPE_SCENE &&
@@ -835,7 +835,7 @@ bool thumbnail_cache_update_scene_thumbs(const bContext *C, Scene *scene)
   {
     /* Render the strip thumbnail, outside of the cache lock. */
     ImBuf *thumb = render_scene_strip_thumbnail(
-        bmain, scene, strip, float(frame_index), THUMB_SIZE);
+        bmain, *scene, strip, float(frame_index), THUMB_SIZE);
     if (thumb != nullptr) {
       scale_to_thumbnail_size(thumb);
 
@@ -861,9 +861,9 @@ bool thumbnail_cache_update_scene_thumbs(const bContext *C, Scene *scene)
 /* Instead of removing thumbnails when cache is invalidated we mark them as stale
  * instead, so they keep being displayed until a newly generated thumbnail replaces
  * them (see #161249). */
-void thumbnail_cache_invalidate_strip(Scene *scene, const Strip *strip)
+void thumbnail_cache_invalidate_strip(Scene *scene, const Strip &strip)
 {
-  if (!strip_can_have_thumbnail(scene, strip)) {
+  if (!strip_can_have_thumbnail(scene, &strip)) {
     return;
   }
 
@@ -872,30 +872,30 @@ void thumbnail_cache_invalidate_strip(Scene *scene, const Strip *strip)
     std::scoped_lock lock(thumb_cache_mutex);
     ThumbnailCache *cache = query_thumbnail_cache(scene);
     if (cache != nullptr) {
-      if (ELEM(strip->type, STRIP_TYPE_MOVIE, STRIP_TYPE_IMAGE)) {
-        const StripElem *elem = strip->data->stripdata;
+      if (ELEM(strip.type, STRIP_TYPE_MOVIE, STRIP_TYPE_IMAGE)) {
+        const StripElem *elem = strip.data->stripdata;
         if (elem != nullptr) {
           int paths_count = 1;
-          if (strip->type == STRIP_TYPE_IMAGE) {
+          if (strip.type == STRIP_TYPE_IMAGE) {
             /* Image strip has array of file names. */
-            paths_count = strip->data->stripdata_num;
+            paths_count = strip.data->stripdata_num;
           }
           char filepath[FILE_MAX];
           const char *basepath = ID_BLEND_PATH_FROM_GLOBAL(&scene->id);
           for (int i = 0; i < paths_count; i++, elem++) {
-            BLI_path_join(filepath, strip->data->dirpath, elem->filename);
+            BLI_path_join(filepath, strip.data->dirpath, elem->filename);
             BLI_path_abs(filepath, basepath);
             invalidated |= cache->invalidate_entry(ThumbnailCache::SourceKey(filepath));
           }
         }
       }
-      else if (strip->type == STRIP_TYPE_MOVIECLIP && strip->clip) {
-        invalidated |= cache->invalidate_entry(ThumbnailCache::SourceKey(&strip->clip->id));
+      else if (strip.type == STRIP_TYPE_MOVIECLIP && strip.clip) {
+        invalidated |= cache->invalidate_entry(ThumbnailCache::SourceKey(strip.clip->id));
       }
-      else if (strip->type == STRIP_TYPE_MASK && strip->mask) {
-        invalidated |= cache->invalidate_entry(ThumbnailCache::SourceKey(&strip->mask->id));
+      else if (strip.type == STRIP_TYPE_MASK && strip.mask) {
+        invalidated |= cache->invalidate_entry(ThumbnailCache::SourceKey(strip.mask->id));
       }
-      else if (strip->type == STRIP_TYPE_SCENE && strip->scene) {
+      else if (strip.type == STRIP_TYPE_SCENE && strip.scene) {
         invalidated |= cache->invalidate_entry(get_key_from_scene_strip(strip));
       }
     }
@@ -967,20 +967,20 @@ void thumbnail_cache_discard_requests_outside(Scene *scene, const rctf &rect)
 void thumbnail_cache_clear(Scene *scene)
 {
   std::scoped_lock lock(thumb_cache_mutex);
-  ThumbnailCache *cache = query_thumbnail_cache(scene);
+  const ThumbnailCache *cache = query_thumbnail_cache(scene);
   if (cache != nullptr) {
     scene->ed->runtime->thumbnail_cache->clear();
   }
 }
 
-void thumbnail_cache_destroy(Scene *scene)
+void thumbnail_cache_destroy(Scene &scene)
 {
   std::scoped_lock lock(thumb_cache_mutex);
-  ThumbnailCache *cache = query_thumbnail_cache(scene);
+  ThumbnailCache *cache = query_thumbnail_cache(&scene);
   if (cache != nullptr) {
-    BLI_assert(cache == scene->ed->runtime->thumbnail_cache);
-    MEM_delete(scene->ed->runtime->thumbnail_cache);
-    scene->ed->runtime->thumbnail_cache = nullptr;
+    BLI_assert(cache == scene.ed->runtime->thumbnail_cache);
+    MEM_delete(scene.ed->runtime->thumbnail_cache);
+    scene.ed->runtime->thumbnail_cache = nullptr;
   }
 }
 

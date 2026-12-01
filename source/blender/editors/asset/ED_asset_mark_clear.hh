@@ -24,7 +24,7 @@ namespace ed::asset {
  *
  * \return whether the data-block was marked as asset; false when it is not capable of becoming an
  * asset, or when it already was an asset. */
-bool mark_id(ID *id);
+bool mark_id(ID &id);
 
 /**
  * Generate preview image for the given data-block.
@@ -41,7 +41,7 @@ void generate_preview(const bContext *C, ID *id);
  *
  * \return whether the asset metadata was actually removed; false when the ID was not an asset.
  */
-bool clear_id(ID *id);
+bool clear_id(ID &id);
 
 /**
  * Copy the asset metadata to the given destination ID.
@@ -53,7 +53,7 @@ bool clear_id(ID *id);
  * \return true when the copy succeeded, false otherwise. The only reason for
  *  failure is when \a destination is of a type that cannot be an asset.
  */
-bool copy_to_id(const AssetMetaData *asset_data, ID *destination);
+bool copy_to_id(const AssetMetaData &asset_data, ID &destination);
 
 void pre_save_assets(Main *bmain);
 

@@ -55,7 +55,7 @@ void VKStorageBuffer::update(const void *data)
 
   VKStagingBuffer staging_buffer(
       buffer_, VKStagingBuffer::Direction::HostToDevice, 0, usage_size_in_bytes_);
-  VKBuffer &buffer = staging_buffer.host_buffer_get();
+  const VKBuffer &buffer = staging_buffer.host_buffer_get();
   if (buffer.is_allocated()) {
     buffer.update_immediately(data);
     staging_buffer.copy_to_device(context);
@@ -101,7 +101,7 @@ void VKStorageBuffer::bind(int slot)
 
 void VKStorageBuffer::unbind()
 {
-  VKContext *context = VKContext::get();
+  const VKContext *context = VKContext::get();
   if (context) {
     context->state_manager_get().storage_buffer_unbind(this);
   }

@@ -65,7 +65,7 @@ class VKBufferPool {
   /**
    * \brief Ensure that all the data is uploaded.
    */
-  void ensure_uploaded();
+  void ensure_uploaded() const;
 
   /**
    * \brief Discard the current buffers to the discard pool.
@@ -73,6 +73,6 @@ class VKBufferPool {
   void discard();
 
  private:
-  void finalize_active_buffer();
+  void finalize_active_buffer() const;
 };
 }  // namespace blender::gpu

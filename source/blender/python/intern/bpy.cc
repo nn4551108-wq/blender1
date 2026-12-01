@@ -93,11 +93,11 @@ static PyObject *bpy_script_paths(PyObject * /*self*/)
   return ret;
 }
 
-static bool bpy_blend_foreach_path_cb(BPathForeachPathData *bpath_data,
+static bool bpy_blend_foreach_path_cb(BPathForeachPathData &bpath_data,
                                       MutableCStr /*path_dst*/,
                                       const char *path_src)
 {
-  PyObject *py_list = static_cast<PyObject *>(bpath_data->user_data);
+  PyObject *py_list = static_cast<PyObject *>(bpath_data.user_data);
   PyList_APPEND(py_list, PyC_UnicodeFromBytes(path_src));
   return false; /* Never edits the path. */
 }
@@ -166,7 +166,7 @@ static PyObject *bpy_blend_paths(PyObject * /*self*/, PyObject *args, PyObject *
   path_data.callback_function = bpy_blend_foreach_path_cb;
   path_data.flag = flag;
   path_data.user_data = list;
-  BKE_bpath_foreach_path_main(&path_data);
+  BKE_bpath_foreach_path_main(path_data);
 
   return list;
 }
@@ -596,7 +596,7 @@ static PyObject *bpy_rna_enum_items_static(PyObject * /*self*/)
     for (int item_index = 0; item_index < items_count; item_index++) {
       PointerRNA ptr = RNA_pointer_create_discrete(
           nullptr, RNA_EnumPropertyItem, (void *)&items[item_index]);
-      PyTuple_SET_ITEM(value, item_index, pyrna_struct_CreatePyObject(&ptr));
+      PyTuple_SET_ITEM(value, item_index, pyrna_struct_CreatePyObject(ptr));
     }
     PyDict_SetItemString(result, enum_info[i].id, value);
     Py_DECREF(value);
@@ -828,7 +828,7 @@ void BPy_init_modules(bContext *C)
   PyModule_AddObject(mod, "msgbus", BPY_msgbus_module());
 
   PointerRNA ctx_ptr = RNA_pointer_create_discrete(nullptr, RNA_Context, C);
-  bpy_context_module = reinterpret_cast<BPy_StructRNA *>(pyrna_struct_CreatePyObject(&ctx_ptr));
+  bpy_context_module = reinterpret_cast<BPy_StructRNA *>(pyrna_struct_CreatePyObject(ctx_ptr));
   PyModule_AddObject(mod, "context", reinterpret_cast<PyObject *>(bpy_context_module));
 
   /* Register methods and property get/set for RNA types. */

@@ -37,8 +37,8 @@ ABCNurbsWriter::ABCNurbsWriter(const ABCWriterConstructorArgs &args) : ABCAbstra
 
 void ABCNurbsWriter::create_alembic_objects(const HierarchyContext *context)
 {
-  Curve *curve = id_cast<Curve *>(context->object->data);
-  size_t num_nurbs = curve->nurb.count();
+  const Curve &curve = *id_cast<Curve *>(context->object->data);
+  size_t num_nurbs = curve.nurb.count();
   OObject abc_parent = args_.abc_parent;
   const char *abc_parent_path = abc_parent.getFullName().c_str();
 
@@ -69,7 +69,7 @@ OObject ABCNurbsWriter::get_alembic_object() const
   return abc_nurbs_[0];
 }
 
-Alembic::Abc::OCompoundProperty ABCNurbsWriter::abc_prop_for_custom_props()
+Alembic::Abc::OCompoundProperty ABCNurbsWriter::abc_prop_for_custom_props() const
 {
   if (abc_nurbs_.empty()) {
     return Alembic::Abc::OCompoundProperty();
@@ -83,8 +83,8 @@ Alembic::Abc::OCompoundProperty ABCNurbsWriter::abc_prop_for_custom_props()
 bool ABCNurbsWriter::check_is_animated(const HierarchyContext &context) const
 {
   /* Check if object has shape keys. */
-  Curve *cu = id_cast<Curve *>(context.object->data);
-  return (cu->key != nullptr);
+  const Curve &cu = *id_cast<Curve *>(context.object->data);
+  return (cu.key != nullptr);
 }
 
 bool ABCNurbsWriter::is_supported(const HierarchyContext *context) const
@@ -92,7 +92,7 @@ bool ABCNurbsWriter::is_supported(const HierarchyContext *context) const
   return ELEM(context->object->type, OB_SURF, OB_CURVES_LEGACY);
 }
 
-static void get_knots(std::vector<float> &knots, const int num_knots, float *nu_knots)
+static void get_knots(std::vector<float> &knots, const int num_knots, const float *nu_knots)
 {
   if (num_knots <= 1) {
     return;
@@ -121,11 +121,11 @@ void ABCNurbsWriter::do_write(HierarchyContext &context)
     nulb = &context.object->runtime->curve_cache->deformed_nurbs;
   }
   else {
-    nulb = BKE_curve_nurbs_get(curve);
+    nulb = BKE_curve_nurbs_get(*curve);
   }
 
   size_t count = 0;
-  for (Nurb *nu = nulb->first(); nu; nu = nu->next, count++) {
+  for (const Nurb *nu = nulb->first(); nu; nu = nu->next, count++) {
     std::vector<float> knotsU;
     get_knots(knotsU, KNOTSU(nu), nu->knotsu);
 

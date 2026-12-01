@@ -156,7 +156,7 @@ static void node_rna(StructRNA *srna)
 static void node_register()
 {
   static bke::bNodeType ntype;
-  geo_node_type_base(&ntype, "GeometryNodeGridClip"_ustr);
+  geo_node_type_base(ntype, "GeometryNodeGridClip"_ustr);
   ntype.ui_name = "Clip Grid";
   ntype.ui_description =
       "Deactivate grid voxels outside minimum and maximum coordinates, setting them to the "

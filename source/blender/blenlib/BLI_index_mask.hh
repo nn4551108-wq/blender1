@@ -651,7 +651,7 @@ template<typename T> void build_reverse_map(const IndexMask &mask, MutableSpan<T
  * \return Number of consolidated segments. Those are ordered to the beginning of the span.
  */
 int64_t consolidate_index_mask_segments(MutableSpan<IndexMaskSegment> segments,
-                                        LinearAllocator<> &memory);
+                                        const LinearAllocator<> &memory);
 
 /**
  * Build index mask segments from sorted ranges in the same way as #IndexMask::from_bits. Long

@@ -40,9 +40,9 @@ class Homography2DNormalizedParameterization {
   typedef Eigen::Matrix<T, 3, 3> Parameterized;  // H
 
   /// Convert from the 8 parameters to a H matrix.
-  static void To(const Parameters& p, Parameterized* h) {
+  static void To(const Parameters& p, Parameterized& h) {
     // clang-format off
-    *h << p(0), p(1), p(2),
+    h << p(0), p(1), p(2),
           p(3), p(4), p(5),
           p(6), p(7), 1.0;
     // clang-format on
@@ -74,9 +74,9 @@ class Homography3DNormalizedParameterization {
   typedef Eigen::Matrix<T, 4, 4> Parameterized;  // H
 
   /// Convert from the 15 parameters to a H matrix.
-  static void To(const Parameters& p, Parameterized* h) {
+  static void To(const Parameters& p, Parameterized& h) {
     // clang-format off
-    *h << p(0), p(1), p(2), p(3),
+    h << p(0), p(1), p(2), p(3),
           p(4), p(5), p(6), p(7),
           p(8), p(9), p(10), p(11),
           p(12), p(13), p(14), 1.0;

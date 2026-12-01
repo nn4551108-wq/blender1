@@ -39,28 +39,28 @@ struct TrackMotionCurveUserData {
 };
 
 static void tracking_segment_point_cb(void *userdata,
-                                      MovieTrackingTrack * /*track*/,
-                                      MovieTrackingMarker * /*marker*/,
+                                      MovieTrackingTrack & /*track*/,
+                                      MovieTrackingMarker & /*marker*/,
                                       eClipCurveValueSource value_source,
                                       int scene_framenr,
                                       float val)
 {
-  TrackMotionCurveUserData *data = static_cast<TrackMotionCurveUserData *>(userdata);
+  const TrackMotionCurveUserData &data = *static_cast<TrackMotionCurveUserData *>(userdata);
 
-  if (!clip_graph_value_visible(data->sc, value_source)) {
+  if (!clip_graph_value_visible(data.sc, value_source)) {
     return;
   }
 
-  immVertex2f(data->pos, scene_framenr, val);
+  immVertex2f(data.pos, scene_framenr, val);
 }
 
 static void tracking_segment_start_cb(void *userdata,
-                                      MovieTrackingTrack *track,
+                                      const MovieTrackingTrack &track,
                                       eClipCurveValueSource value_source,
                                       bool is_point)
 {
-  TrackMotionCurveUserData *data = static_cast<TrackMotionCurveUserData *>(userdata);
-  SpaceClip *sc = data->sc;
+  const TrackMotionCurveUserData &data = *static_cast<TrackMotionCurveUserData *>(userdata);
+  const SpaceClip *sc = data.sc;
   float col[4] = {0.0f, 0.0f, 0.0f, 0.0f};
 
   if (!clip_graph_value_visible(sc, value_source)) {
@@ -79,7 +79,7 @@ static void tracking_segment_start_cb(void *userdata,
       break;
   }
 
-  if (track == data->act_track) {
+  if (&track == data.act_track) {
     col[3] = 1.0f;
     GPU_line_width(2.0f);
   }
@@ -102,14 +102,14 @@ static void tracking_segment_start_cb(void *userdata,
   }
   else {
     /* Graph can be composed of smaller segments, if any marker is disabled */
-    immBeginAtMost(GPU_PRIM_LINE_STRIP, track->markersnr);
+    immBeginAtMost(GPU_PRIM_LINE_STRIP, track.markersnr);
   }
 }
 
 static void tracking_segment_end_cb(void *userdata, eClipCurveValueSource value_source)
 {
-  TrackMotionCurveUserData *data = static_cast<TrackMotionCurveUserData *>(userdata);
-  SpaceClip *sc = data->sc;
+  const TrackMotionCurveUserData &data = *static_cast<TrackMotionCurveUserData *>(userdata);
+  const SpaceClip *sc = data.sc;
   if (!clip_graph_value_visible(sc, value_source)) {
     return;
   }
@@ -118,15 +118,15 @@ static void tracking_segment_end_cb(void *userdata, eClipCurveValueSource value_
 }
 
 static void tracking_segment_knot_cb(void *userdata,
-                                     MovieTrackingTrack *track,
-                                     MovieTrackingMarker *marker,
+                                     MovieTrackingTrack &track,
+                                     MovieTrackingMarker &marker,
                                      eClipCurveValueSource value_source,
                                      int scene_framenr,
                                      float val)
 {
-  TrackMotionCurveUserData *data = static_cast<TrackMotionCurveUserData *>(userdata);
+  const TrackMotionCurveUserData &data = *static_cast<TrackMotionCurveUserData *>(userdata);
 
-  if (track != data->act_track) {
+  if (&track != data.act_track) {
     return;
   }
   if (!ELEM(value_source, CLIP_VALUE_SOURCE_SPEED_X, CLIP_VALUE_SOURCE_SPEED_Y)) {
@@ -136,39 +136,39 @@ static void tracking_segment_knot_cb(void *userdata,
   const TrackingMarkerFlag sel_flag = value_source == CLIP_VALUE_SOURCE_SPEED_X ?
                                           MARKER_GRAPH_SEL_X :
                                           MARKER_GRAPH_SEL_Y;
-  const bool sel = (marker->flag & sel_flag) != 0;
+  const bool sel = (marker.flag & sel_flag) != 0;
 
-  if (sel == data->sel) {
+  if (sel == data.sel) {
     GPU_line_width(1.0f);
     immBindBuiltinProgram(GPU_SHADER_3D_UNIFORM_COLOR);
     immUniformThemeColor(sel ? TH_HANDLE_VERTEX_SELECT : TH_HANDLE_VERTEX);
 
     GPU_matrix_push();
     GPU_matrix_translate_2f(scene_framenr, val);
-    GPU_matrix_scale_2f(1.0f / data->xscale * data->hsize, 1.0f / data->yscale * data->hsize);
+    GPU_matrix_scale_2f(1.0f / data.xscale * data.hsize, 1.0f / data.yscale * data.hsize);
 
-    imm_draw_circle_wire_2d(data->pos, 0, 0, 0.7, 8);
+    imm_draw_circle_wire_2d(data.pos, 0, 0, 0.7, 8);
 
     GPU_matrix_pop();
     immUnbindProgram();
   }
 }
 
-static void draw_tracks_motion_and_error_curves(View2D *v2d, SpaceClip *sc, uint pos)
+static void draw_tracks_motion_and_error_curves(const View2D &v2d, SpaceClip &sc, uint pos)
 {
-  MovieClip *clip = ED_space_clip_get_clip(sc);
-  const MovieTrackingObject *tracking_object = BKE_tracking_object_get_active(&clip->tracking);
-  MovieTrackingTrack *active_track = tracking_object->active_track;
-  const bool draw_knots = (sc->flag & SC_SHOW_GRAPH_TRACKS_MOTION) != 0;
+  MovieClip &clip = *ED_space_clip_get_clip(sc);
+  const MovieTrackingObject &tracking_object = *BKE_tracking_object_get_active(clip.tracking);
+  MovieTrackingTrack *active_track = tracking_object.active_track;
+  const bool draw_knots = (sc.flag & SC_SHOW_GRAPH_TRACKS_MOTION) != 0;
 
   int width, height;
-  BKE_movieclip_get_size(clip, &sc->user, &width, &height);
+  BKE_movieclip_get_size(clip, &sc.user, &width, &height);
   if (!width || !height) {
     return;
   }
 
   TrackMotionCurveUserData userdata;
-  userdata.sc = sc;
+  userdata.sc = &sc;
   userdata.hsize = ui::theme::get_value_f(TH_HANDLE_VERTEX_SIZE);
   userdata.sel = false;
   userdata.act_track = active_track;
@@ -178,8 +178,8 @@ static void draw_tracks_motion_and_error_curves(View2D *v2d, SpaceClip *sc, uint
   if (draw_knots) {
     ui::view2d_scale_get(v2d, &userdata.xscale, &userdata.yscale);
     clip_graph_tracking_values_iterate(sc,
-                                       (sc->flag & SC_SHOW_GRAPH_SEL_ONLY) != 0,
-                                       (sc->flag & SC_SHOW_GRAPH_HIDDEN) != 0,
+                                       (sc.flag & SC_SHOW_GRAPH_SEL_ONLY) != 0,
+                                       (sc.flag & SC_SHOW_GRAPH_HIDDEN) != 0,
                                        &userdata,
                                        tracking_segment_knot_cb,
                                        nullptr,
@@ -189,8 +189,8 @@ static void draw_tracks_motion_and_error_curves(View2D *v2d, SpaceClip *sc, uint
   /* Draw graph lines. */
   GPU_blend(GPU_BLEND_ALPHA);
   clip_graph_tracking_values_iterate(sc,
-                                     (sc->flag & SC_SHOW_GRAPH_SEL_ONLY) != 0,
-                                     (sc->flag & SC_SHOW_GRAPH_HIDDEN) != 0,
+                                     (sc.flag & SC_SHOW_GRAPH_SEL_ONLY) != 0,
+                                     (sc.flag & SC_SHOW_GRAPH_HIDDEN) != 0,
                                      &userdata,
                                      tracking_segment_point_cb,
                                      tracking_segment_start_cb,
@@ -201,8 +201,8 @@ static void draw_tracks_motion_and_error_curves(View2D *v2d, SpaceClip *sc, uint
   if (draw_knots) {
     userdata.sel = true;
     clip_graph_tracking_values_iterate(sc,
-                                       (sc->flag & SC_SHOW_GRAPH_SEL_ONLY) != 0,
-                                       (sc->flag & SC_SHOW_GRAPH_HIDDEN) != 0,
+                                       (sc.flag & SC_SHOW_GRAPH_SEL_ONLY) != 0,
+                                       (sc.flag & SC_SHOW_GRAPH_HIDDEN) != 0,
                                        &userdata,
                                        tracking_segment_knot_cb,
                                        nullptr,
@@ -210,11 +210,11 @@ static void draw_tracks_motion_and_error_curves(View2D *v2d, SpaceClip *sc, uint
   }
 }
 
-static void draw_frame_curves(SpaceClip *sc, uint pos)
+static void draw_frame_curves(const SpaceClip &sc, uint pos)
 {
-  MovieClip *clip = ED_space_clip_get_clip(sc);
-  const MovieTrackingObject *tracking_object = BKE_tracking_object_get_active(&clip->tracking);
-  const MovieTrackingReconstruction *reconstruction = &tracking_object->reconstruction;
+  const MovieClip &clip = *ED_space_clip_get_clip(sc);
+  const MovieTrackingObject &tracking_object = *BKE_tracking_object_get_active(clip.tracking);
+  const MovieTrackingReconstruction &reconstruction = tracking_object.reconstruction;
 
   int previous_frame;
   float previous_error;
@@ -227,11 +227,11 @@ static void draw_frame_curves(SpaceClip *sc, uint pos)
   immBindBuiltinProgram(GPU_SHADER_3D_UNIFORM_COLOR);
   immUniformColor4f(0.0f, 0.0f, 1.0f, 1.0f);
 
-  for (int i = 0; i < reconstruction->camnr; i++) {
-    MovieReconstructedCamera *camera = &reconstruction->cameras[i];
+  for (int i = 0; i < reconstruction.camnr; i++) {
+    const MovieReconstructedCamera &camera = reconstruction.cameras[i];
 
-    const int current_frame = BKE_movieclip_remap_clip_to_scene_frame(clip, camera->framenr);
-    const float current_error = camera->error;
+    const int current_frame = BKE_movieclip_remap_clip_to_scene_frame(clip, camera.framenr);
+    const float current_error = camera.error;
 
     if (have_previous_point && current_frame != previous_frame + 1) {
       if (is_lines_segment_open) {
@@ -243,7 +243,7 @@ static void draw_frame_curves(SpaceClip *sc, uint pos)
 
     if (have_previous_point) {
       if (!is_lines_segment_open) {
-        immBeginAtMost(GPU_PRIM_LINE_STRIP, reconstruction->camnr);
+        immBeginAtMost(GPU_PRIM_LINE_STRIP, reconstruction.camnr);
         is_lines_segment_open = true;
 
         immVertex2f(pos, previous_frame, previous_error);
@@ -262,23 +262,23 @@ static void draw_frame_curves(SpaceClip *sc, uint pos)
   immUnbindProgram();
 }
 
-void clip_draw_graph(SpaceClip *sc, ARegion *region, Scene *scene)
+void clip_draw_graph(SpaceClip &sc, const ARegion &region, const Scene &scene)
 {
-  MovieClip *clip = ED_space_clip_get_clip(sc);
-  View2D *v2d = &region->v2d;
+  const MovieClip *clip = ED_space_clip_get_clip(sc);
+  const View2D &v2d = region.v2d;
 
   /* grid */
-  ui::view2d_draw_lines_x(v2d, scene, false, true, true, 10);
+  ui::view2d_draw_lines_x(v2d, &scene, false, true, true, 10);
   ui::view2d_draw_lines_y(v2d, true, 10);
 
   if (clip) {
     uint pos = GPU_vertformat_attr_add(immVertexFormat(), "pos", gpu::VertAttrType::SFLOAT_32_32);
 
-    if (sc->flag & (SC_SHOW_GRAPH_TRACKS_MOTION | SC_SHOW_GRAPH_TRACKS_ERROR)) {
+    if (sc.flag & (SC_SHOW_GRAPH_TRACKS_MOTION | SC_SHOW_GRAPH_TRACKS_ERROR)) {
       draw_tracks_motion_and_error_curves(v2d, sc, pos);
     }
 
-    if (sc->flag & SC_SHOW_GRAPH_FRAMES) {
+    if (sc.flag & SC_SHOW_GRAPH_FRAMES) {
       draw_frame_curves(sc, pos);
     }
   }
@@ -286,7 +286,7 @@ void clip_draw_graph(SpaceClip *sc, ARegion *region, Scene *scene)
   /* Frame and preview range. */
   ui::view2d_view_ortho(v2d);
   ANIM_draw_framerange(scene, v2d);
-  ANIM_draw_previewrange(scene, v2d, 0);
+  ANIM_draw_previewrange(&scene, &v2d, 0);
 }
 
 }  // namespace blender

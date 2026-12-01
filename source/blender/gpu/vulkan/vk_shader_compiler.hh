@@ -30,7 +30,7 @@ class VKShaderModule;
  */
 class VKShaderCompiler {
  public:
-  static bool compile_module(VKShader &shader,
+  static bool compile_module(const VKShader &shader,
                              shaderc_shader_kind stage,
                              VKShaderModule &shader_module);
 

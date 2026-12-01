@@ -58,11 +58,11 @@ constexpr float2 zoom_threshold(BEZT_BINARYSEARCH_THRESH, 0.0001f);
  * Sets the given rect to reasonable defaults. Useful in case no bounds could be found by other
  * means.
  */
-static void keyframe_bounds_defaults(bAnimContext &ac, rctf &r_bounds)
+static void keyframe_bounds_defaults(const bAnimContext &ac, rctf &r_bounds)
 {
   /* Set default range. */
   if (ac.scene) {
-    const ScenePlaybackRange playback_range = BKE_scene_get_playback_range(ac.scene);
+    const ScenePlaybackRange playback_range = BKE_scene_get_playback_range(*ac.scene);
     r_bounds.xmin = float(playback_range.start_frame);
     /* The scene range can have the same start and end frame. */
     r_bounds.xmax = max_ff(float(playback_range.end_frame), r_bounds.xmin + 1);
@@ -102,30 +102,30 @@ static bool calculate_keyframe_bounds(const ListBaseT<bAnimListElem> &anim_data,
 
   /* Go through channels, finding max extents. */
   for (bAnimListElem &ale : anim_data) {
-    FCurve *fcu = static_cast<FCurve *>(ale.key_data);
+    FCurve &fcu = *static_cast<FCurve *>(ale.key_data);
     rctf fcu_bounds;
 
     /* Get range. */
-    if (!BKE_fcurve_calc_bounds(fcu, only_selected, include_handles, nullptr, &fcu_bounds)) {
+    if (!BKE_fcurve_calc_bounds(fcu, only_selected, include_handles, nullptr, fcu_bounds)) {
       continue;
     }
-    const short mapping_flag = ANIM_get_normalization_flags(ac.sl);
+    const short mapping_flag = ANIM_get_normalization_flags(*ac.sl);
 
     /* Apply NLA scaling. */
-    fcu_bounds.xmin = ANIM_nla_tweakedit_remap(&ale, fcu_bounds.xmin, NLATIME_CONVERT_MAP);
-    fcu_bounds.xmax = ANIM_nla_tweakedit_remap(&ale, fcu_bounds.xmax, NLATIME_CONVERT_MAP);
+    fcu_bounds.xmin = ANIM_nla_tweakedit_remap(ale, fcu_bounds.xmin, NLATIME_CONVERT_MAP);
+    fcu_bounds.xmax = ANIM_nla_tweakedit_remap(ale, fcu_bounds.xmax, NLATIME_CONVERT_MAP);
 
     /* Apply unit corrections. */
-    const UnitMapping unit_mapping = ANIM_unit_mapping_get(ac.scene, ale.id, fcu, mapping_flag);
+    const UnitMapping unit_mapping = ANIM_unit_mapping_get(ac.scene, ale.id, &fcu, mapping_flag);
     fcu_bounds.ymin = unit_mapping.map(fcu_bounds.ymin);
     fcu_bounds.ymax = unit_mapping.map(fcu_bounds.ymax);
-    BLI_rctf_sanitize(&fcu_bounds);
-    BLI_rctf_union(&r_bounds, &fcu_bounds);
+    BLI_rctf_sanitize(fcu_bounds);
+    BLI_rctf_union(r_bounds, fcu_bounds);
   }
-  return BLI_rctf_is_valid(&r_bounds);
+  return BLI_rctf_is_valid(r_bounds);
 }
 
-void get_graph_keyframe_extents(bAnimContext *ac,
+void get_graph_keyframe_extents(bAnimContext &ac,
                                 float *xmin,
                                 float *xmax,
                                 float *ymin,
@@ -133,11 +133,11 @@ void get_graph_keyframe_extents(bAnimContext *ac,
                                 const bool do_sel_only,
                                 const bool include_handles)
 {
-  ListBaseT<bAnimListElem> anim_data = ed::graph::get_editable_fcurves(*ac);
+  ListBaseT<bAnimListElem> anim_data = ed::graph::get_editable_fcurves(ac);
   rctf fcurve_bounds;
   const bool foundBounds = calculate_keyframe_bounds(
-      anim_data, *ac, do_sel_only, include_handles, fcurve_bounds);
-  ANIM_animdata_freelist(&anim_data);
+      anim_data, ac, do_sel_only, include_handles, fcurve_bounds);
+  ANIM_animdata_freelist(anim_data);
 
   /* Ensure that the extents are not too extreme that view implodes. */
   if (foundBounds) {
@@ -151,7 +151,7 @@ void get_graph_keyframe_extents(bAnimContext *ac,
     }
   }
   else {
-    keyframe_bounds_defaults(*ac, fcurve_bounds);
+    keyframe_bounds_defaults(ac, fcurve_bounds);
   }
 
   *xmin = fcurve_bounds.xmin;
@@ -176,15 +176,15 @@ static void add_contextual_padding(bAnimContext &ac,
   if (!pad_x && !pad_y) {
     return;
   }
-  const short mapping_flag = ANIM_get_normalization_flags(ac.sl);
+  const short mapping_flag = ANIM_get_normalization_flags(*ac.sl);
   for (bAnimListElem &ale : anim_data) {
-    FCurve *fcu = static_cast<FCurve *>(ale.key_data);
-    if (!fcu->bezt || fcu->totvert == 0) {
+    FCurve &fcu = *static_cast<FCurve *>(ale.key_data);
+    if (!fcu.bezt || fcu.totvert == 0) {
       continue;
     }
-    const UnitMapping unit_mapping = ANIM_unit_mapping_get(ac.scene, ale.id, fcu, mapping_flag);
-    for (int i : IndexRange(fcu->totvert)) {
-      BezTriple *bezt = &fcu->bezt[i];
+    const UnitMapping unit_mapping = ANIM_unit_mapping_get(ac.scene, ale.id, &fcu, mapping_flag);
+    for (int i : IndexRange(fcu.totvert)) {
+      const BezTriple *bezt = &fcu.bezt[i];
       if (!BEZT_ISSEL_ANY(bezt)) {
         continue;
       }
@@ -192,31 +192,31 @@ static void add_contextual_padding(bAnimContext &ac,
       /* Check the previous/next key if they exist and add half the distance to them as padding to
        * the bounds. */
       if (i - 1 >= 0) {
-        const float2 prev_key(fcu->bezt[i - 1].vec[1][0],
-                              unit_mapping.map(fcu->bezt[i - 1].vec[1][1]));
+        const float2 prev_key(fcu.bezt[i - 1].vec[1][0],
+                              unit_mapping.map(fcu.bezt[i - 1].vec[1][1]));
         if (pad_x) {
           const float pad = (key.x - prev_key.x) / 2.0;
-          BLI_rctf_union_x(&r_bounds, key.x - pad);
+          BLI_rctf_union_x(r_bounds, key.x - pad);
         }
         if (pad_y) {
           const float pad = fabsf(prev_key.y - key.y) / 2.0;
           /* Add to top and bottom to keep selection centered. */
-          BLI_rctf_union_y(&r_bounds, key.y - pad);
-          BLI_rctf_union_y(&r_bounds, key.y + pad);
+          BLI_rctf_union_y(r_bounds, key.y - pad);
+          BLI_rctf_union_y(r_bounds, key.y + pad);
         }
       }
-      if (i + 1 < fcu->totvert) {
-        const float2 next_key(fcu->bezt[i + 1].vec[1][0],
-                              unit_mapping.map(fcu->bezt[i + 1].vec[1][1]));
+      if (i + 1 < fcu.totvert) {
+        const float2 next_key(fcu.bezt[i + 1].vec[1][0],
+                              unit_mapping.map(fcu.bezt[i + 1].vec[1][1]));
         if (pad_x) {
           const float pad = (next_key.x - key.x) / 2.0;
-          BLI_rctf_union_x(&r_bounds, key.x + pad);
+          BLI_rctf_union_x(r_bounds, key.x + pad);
         }
         if (pad_y) {
           const float pad = fabsf(next_key.y - key.y) / 2.0;
           /* Add to top and bottom to keep selection centered. */
-          BLI_rctf_union_y(&r_bounds, key.y - pad);
-          BLI_rctf_union_y(&r_bounds, key.y + pad);
+          BLI_rctf_union_y(r_bounds, key.y - pad);
+          BLI_rctf_union_y(r_bounds, key.y + pad);
         }
       }
     }
@@ -228,23 +228,23 @@ static void add_contextual_padding(bAnimContext &ac,
  * This function tries to find a reasonable minimum bound for the case where the actual bounds are
  * 0 on either axis.
  */
-static void get_graph_view_bounds(bAnimContext *ac,
+static void get_graph_view_bounds(bAnimContext &ac,
                                   rctf &r_bounds,
                                   const bool only_selected,
                                   const bool include_handles)
 {
-  ListBaseT<bAnimListElem> anim_data = ed::graph::get_editable_fcurves(*ac);
+  ListBaseT<bAnimListElem> anim_data = ed::graph::get_editable_fcurves(ac);
   const bool found_bounds = calculate_keyframe_bounds(
-      anim_data, *ac, only_selected, include_handles, r_bounds);
+      anim_data, ac, only_selected, include_handles, r_bounds);
 
   if (found_bounds) {
     if (only_selected) {
       /* Only adding contextual padding when looking at selected keys. When framing all data,
        * there is no additional information we could possibly use. */
-      add_contextual_padding(*ac,
+      add_contextual_padding(ac,
                              anim_data,
-                             BLI_rctf_size_x(&r_bounds) < zoom_threshold.x,
-                             BLI_rctf_size_y(&r_bounds) < zoom_threshold.y,
+                             BLI_rctf_size_x(r_bounds) < zoom_threshold.x,
+                             BLI_rctf_size_y(r_bounds) < zoom_threshold.y,
                              r_bounds);
     }
     if (fabsf(r_bounds.xmax - r_bounds.xmin) < zoom_threshold.x) {
@@ -257,10 +257,10 @@ static void get_graph_view_bounds(bAnimContext *ac,
     }
   }
   else {
-    keyframe_bounds_defaults(*ac, r_bounds);
+    keyframe_bounds_defaults(ac, r_bounds);
   }
 
-  ANIM_animdata_freelist(&anim_data);
+  ANIM_animdata_freelist(anim_data);
 }
 
 /** \} */
@@ -276,7 +276,7 @@ static wmOperatorStatus graphkeys_previewrange_exec(bContext *C, wmOperator * /*
   float min, max;
 
   /* Get editor data. */
-  if (ANIM_animdata_get_context(C, &ac) == 0) {
+  if (ANIM_animdata_get_context(*C, &ac) == 0) {
     return OPERATOR_CANCELLED;
   }
   if (ac.scene == nullptr) {
@@ -286,14 +286,14 @@ static wmOperatorStatus graphkeys_previewrange_exec(bContext *C, wmOperator * /*
   scene = ac.scene;
 
   /* Set the range directly. */
-  get_graph_keyframe_extents(&ac, &min, &max, nullptr, nullptr, true, false);
+  get_graph_keyframe_extents(ac, &min, &max, nullptr, nullptr, true, false);
   scene->r.flag |= SCER_PRV_RANGE;
   scene->r.psfra = round_fl_to_int(min);
   scene->r.pefra = round_fl_to_int(max);
 
   /* Set notifier that things have changed. */
   /* XXX: Err... there's nothing for frame ranges yet, but this should do fine too. */
-  WM_event_add_notifier(C, NC_SCENE | ND_FRAME, ac.scene);
+  WM_event_add_notifier(*C, NC_SCENE | ND_FRAME, ac.scene);
 
   return OPERATOR_FINISHED;
 }
@@ -325,11 +325,11 @@ static bool graphkeys_viewall_poll(bContext *C)
   if (!ED_operator_graphedit_active(C)) {
     return false;
   }
-  const ARegion *region = CTX_wm_region(C);
+  const ARegion *region = CTX_wm_region(*C);
   return region && ELEM(region->regiontype, RGN_TYPE_WINDOW, RGN_TYPE_CHANNELS);
 }
 
-static wmOperatorStatus graphkeys_viewall(bContext *C,
+static wmOperatorStatus graphkeys_viewall(const bContext &C,
                                           const bool do_sel_only,
                                           const bool include_handles,
                                           const int smooth_viewtx)
@@ -353,20 +353,21 @@ static wmOperatorStatus graphkeys_viewall(bContext *C,
     }
   }
   /* Set the horizontal range, with an extra offset so that the extreme keys will be in view. */
-  get_graph_view_bounds(&ac, cur_new, do_sel_only, include_handles);
+  get_graph_view_bounds(ac, cur_new, do_sel_only, include_handles);
 
   /* Give some more space at the borders. */
   cur_new = ANIM_frame_range_view2d_add_xmargin(ac.region->v2d, cur_new);
-  BLI_rctf_resize_y(&cur_new, 1.1f * BLI_rctf_size_y(&cur_new));
+  BLI_rctf_resize_y(cur_new, 1.1f * BLI_rctf_size_y(cur_new));
 
   /* Take regions into account, that could block the view.
    * Marker region is supposed to be larger than the scroll-bar, so prioritize it. */
   float pad_top = UI_TIME_SCRUB_MARGIN_Y;
-  float pad_bottom = BLI_listbase_is_empty(ED_context_get_markers(C)) ? V2D_SCROLL_HANDLE_HEIGHT :
-                                                                        UI_MARKER_MARGIN_Y;
-  BLI_rctf_pad_y(&cur_new, ac.region->winy, pad_bottom, pad_top);
+  float pad_bottom = BLI_listbase_is_empty(*ED_context_get_markers(&C)) ?
+                         V2D_SCROLL_HANDLE_HEIGHT :
+                         UI_MARKER_MARGIN_Y;
+  BLI_rctf_pad_y(cur_new, ac.region->winy, pad_bottom, pad_top);
 
-  ui::view2d_smooth_view(C, ac.region, &cur_new, smooth_viewtx);
+  ui::view2d_smooth_view(C, *ac.region, &cur_new, smooth_viewtx);
   return OPERATOR_FINISHED;
 }
 
@@ -375,19 +376,19 @@ static wmOperatorStatus graphkeys_viewall(bContext *C,
 static wmOperatorStatus graphkeys_viewall_exec(bContext *C, wmOperator *op)
 {
   const bool include_handles = RNA_boolean_get(op->ptr, "include_handles");
-  const int smooth_viewtx = WM_operator_smooth_viewtx_get(op);
+  const int smooth_viewtx = WM_operator_smooth_viewtx_get(*op);
 
   /* Whole range */
-  return graphkeys_viewall(C, false, include_handles, smooth_viewtx);
+  return graphkeys_viewall(*C, false, include_handles, smooth_viewtx);
 }
 
 static wmOperatorStatus graphkeys_view_selected_exec(bContext *C, wmOperator *op)
 {
   const bool include_handles = RNA_boolean_get(op->ptr, "include_handles");
-  const int smooth_viewtx = WM_operator_smooth_viewtx_get(op);
+  const int smooth_viewtx = WM_operator_smooth_viewtx_get(*op);
 
   /* Only selected. */
-  return graphkeys_viewall(C, true, include_handles, smooth_viewtx);
+  return graphkeys_viewall(*C, true, include_handles, smooth_viewtx);
 }
 
 /* ......... */
@@ -444,8 +445,8 @@ void GRAPH_OT_view_selected(wmOperatorType *ot)
 
 static wmOperatorStatus graphkeys_view_frame_exec(bContext *C, wmOperator *op)
 {
-  const int smooth_viewtx = WM_operator_smooth_viewtx_get(op);
-  ANIM_center_frame(C, smooth_viewtx);
+  const int smooth_viewtx = WM_operator_smooth_viewtx_get(*op);
+  ANIM_center_frame(*C, smooth_viewtx);
   return OPERATOR_FINISHED;
 }
 
@@ -474,14 +475,14 @@ void GRAPH_OT_view_frame(wmOperatorType *ot)
  * \{ */
 
 /* Bake each F-Curve into a set of samples, and store as a ghost curve. */
-static void create_ghost_curves(bAnimContext *ac, int start, int end)
+static void create_ghost_curves(bAnimContext &ac, int start, int end)
 {
-  SpaceGraph *sipo = reinterpret_cast<SpaceGraph *>(ac->sl);
+  SpaceGraph &sipo = *reinterpret_cast<SpaceGraph *>(ac.sl);
   ListBaseT<bAnimListElem> anim_data = {nullptr, nullptr};
   int filter;
 
   /* Free existing ghost curves. */
-  BKE_fcurves_free(&sipo->runtime->ghost_curves);
+  BKE_fcurves_free(&sipo.runtime->ghost_curves);
 
   /* Sanity check. */
   if (start >= end) {
@@ -493,32 +494,32 @@ static void create_ghost_curves(bAnimContext *ac, int start, int end)
   filter = (ANIMFILTER_DATA_VISIBLE | ANIMFILTER_CURVE_VISIBLE | ANIMFILTER_FCURVESONLY |
             ANIMFILTER_SEL | ANIMFILTER_NODUPLIS);
   ANIM_animdata_filter(
-      ac, &anim_data, eAnimFilter_Flags(filter), ac->data, eAnimCont_Types(ac->datatype));
+      ac, &anim_data, eAnimFilter_Flags(filter), ac.data, eAnimCont_Types(ac.datatype));
 
   /* Loop through filtered data and add keys between selected keyframes on every frame. */
   for (bAnimListElem &ale : anim_data) {
-    FCurve *fcu = static_cast<FCurve *>(ale.key_data);
-    FCurve *gcu = BKE_fcurve_create();
-    ChannelDriver *driver = fcu->driver;
+    FCurve &fcu = *static_cast<FCurve *>(ale.key_data);
+    FCurve &gcu = BKE_fcurve_create();
+    ChannelDriver *driver = fcu.driver;
     FPoint *fpt;
     int cfra;
-    short mapping_flag = ANIM_get_normalization_flags(ac->sl);
+    short mapping_flag = ANIM_get_normalization_flags(*ac.sl);
 
     /* Disable driver so that it don't muck up the sampling process. */
-    fcu->driver = nullptr;
+    fcu.driver = nullptr;
 
     /* Calculate unit-mapping factor. */
-    const UnitMapping unit_mapping = ANIM_unit_mapping_get(ac->scene, ale.id, fcu, mapping_flag);
+    const UnitMapping unit_mapping = ANIM_unit_mapping_get(ac.scene, ale.id, &fcu, mapping_flag);
 
     /* Create samples, but store them in a new curve
      * - we cannot use fcurve_store_samples() as that will only overwrite the original curve.
      */
-    gcu->fpt = fpt = MEM_new_array_zeroed<FPoint>((end - start + 1), "Ghost FPoint Samples");
-    gcu->totvert = end - start + 1;
+    gcu.fpt = fpt = MEM_new_array_zeroed<FPoint>((end - start + 1), "Ghost FPoint Samples");
+    gcu.totvert = end - start + 1;
 
     /* Use the sampling callback at 1-frame intervals from start to end frames. */
     for (cfra = start; cfra <= end; cfra++, fpt++) {
-      const float cfrae = ANIM_nla_tweakedit_remap(&ale, cfra, NLATIME_CONVERT_UNMAP);
+      const float cfrae = ANIM_nla_tweakedit_remap(ale, cfra, NLATIME_CONVERT_UNMAP);
 
       fpt->vec[0] = cfrae;
       fpt->vec[1] = unit_mapping.map(fcurve_samplingcb_evalcurve(fcu, nullptr, cfrae));
@@ -527,19 +528,19 @@ static void create_ghost_curves(bAnimContext *ac, int start, int end)
     /* Set color of ghost curve
      * - make the color slightly darker.
      */
-    gcu->color[0] = fcu->color[0] - 0.07f;
-    gcu->color[1] = fcu->color[1] - 0.07f;
-    gcu->color[2] = fcu->color[2] - 0.07f;
+    gcu.color[0] = fcu.color[0] - 0.07f;
+    gcu.color[1] = fcu.color[1] - 0.07f;
+    gcu.color[2] = fcu.color[2] - 0.07f;
 
     /* Store new ghost curve. */
-    BLI_addtail(&sipo->runtime->ghost_curves, gcu);
+    BLI_addtail(&sipo.runtime->ghost_curves, &gcu);
 
     /* Restore driver. */
-    fcu->driver = driver;
+    fcu.driver = driver;
   }
 
   /* Admin and redraws. */
-  ANIM_animdata_freelist(&anim_data);
+  ANIM_animdata_freelist(anim_data);
 }
 
 /* ------------------- */
@@ -547,11 +548,11 @@ static void create_ghost_curves(bAnimContext *ac, int start, int end)
 static wmOperatorStatus graphkeys_create_ghostcurves_exec(bContext *C, wmOperator * /*op*/)
 {
   bAnimContext ac;
-  View2D *v2d;
+  const View2D *v2d;
   int start, end;
 
   /* Get editor data. */
-  if (ANIM_animdata_get_context(C, &ac) == 0) {
+  if (ANIM_animdata_get_context(*C, &ac) == 0) {
     return OPERATOR_CANCELLED;
   }
 
@@ -562,10 +563,10 @@ static wmOperatorStatus graphkeys_create_ghostcurves_exec(bContext *C, wmOperato
   end = int(v2d->cur.xmax);
 
   /* Bake selected curves into a ghost curve. */
-  create_ghost_curves(&ac, start, end);
+  create_ghost_curves(ac, start, end);
 
   /* Update this editor only. */
-  ED_area_tag_redraw(CTX_wm_area(C));
+  ED_area_tag_redraw(CTX_wm_area(*C));
 
   return OPERATOR_FINISHED;
 }
@@ -602,7 +603,7 @@ static wmOperatorStatus graphkeys_clear_ghostcurves_exec(bContext *C, wmOperator
   SpaceGraph *sipo;
 
   /* Get editor data. */
-  if (ANIM_animdata_get_context(C, &ac) == 0) {
+  if (ANIM_animdata_get_context(*C, &ac) == 0) {
     return OPERATOR_CANCELLED;
   }
   sipo = reinterpret_cast<SpaceGraph *>(ac.sl);
@@ -615,7 +616,7 @@ static wmOperatorStatus graphkeys_clear_ghostcurves_exec(bContext *C, wmOperator
   BKE_fcurves_free(&sipo->runtime->ghost_curves);
 
   /* Update this editor only. */
-  ED_area_tag_redraw(CTX_wm_area(C));
+  ED_area_tag_redraw(CTX_wm_area(*C));
 
   return OPERATOR_FINISHED;
 }
@@ -636,18 +637,18 @@ void GRAPH_OT_ghost_curves_clear(wmOperatorType *ot)
 }
 
 /* Returns the free bit */
-static uint16_t find_free_localview_bit(const Main *bmain)
+static uint16_t find_free_localview_bit(const Main &bmain)
 {
   uint16_t local_view_bits = 0;
   static_assert(std::is_same_v<decltype(SpaceGraph::local_view_bit), decltype(local_view_bits)>);
 
   /* Check all areas to see which local view bits are already in use. */
-  for (const bScreen &screen : bmain->screens) {
+  for (const bScreen &screen : bmain.screens) {
     for (const ScrArea &area : screen.areabase) {
       for (const SpaceLink &sl : area.spacedata) {
         if (sl.spacetype == SPACE_GRAPH) {
-          const SpaceGraph *sipo = reinterpret_cast<const SpaceGraph *>(&sl);
-          local_view_bits |= sipo->local_view_bit;
+          const SpaceGraph &sipo = reinterpret_cast<const SpaceGraph &>(sl);
+          local_view_bits |= sipo.local_view_bit;
         }
       }
     }
@@ -665,7 +666,7 @@ static uint16_t find_free_localview_bit(const Main *bmain)
 /**
  * Returns true if entered in local view.
  */
-static bool local_view_enter(bContext *C,
+static bool local_view_enter(const bContext *C,
                              SpaceGraph &sipo,
                              const ARegion &region,
                              const ListBaseT<bAnimListElem> &anim_data,
@@ -673,7 +674,7 @@ static bool local_view_enter(bContext *C,
 {
   bool is_selected = false;
   /* Find a free bit and set local view for graph editor in current context. */
-  const uint16_t free_bit = find_free_localview_bit(CTX_data_main(C));
+  const uint16_t free_bit = find_free_localview_bit(*CTX_data_main(C));
 
   for (bAnimListElem &ale : anim_data) {
     FCurve *fcu = static_cast<FCurve *>(ale.key_data);
@@ -695,7 +696,7 @@ static bool local_view_enter(bContext *C,
   sipo.local_view_bit = free_bit;
   sipo.local_view_visible_region_before = region.v2d.cur;
   if (frame_selected) {
-    graphkeys_viewall(C, false, true, 200);
+    graphkeys_viewall(*C, false, true, 200);
   }
 
   return true;
@@ -704,7 +705,7 @@ static bool local_view_enter(bContext *C,
 /**
  * Returns true if exited from the local view.
  */
-static bool local_view_exit(bContext *C,
+static bool local_view_exit(const bContext *C,
                             SpaceGraph &sipo,
                             ARegion &region,
                             const ListBaseT<bAnimListElem> &anim_data,
@@ -723,7 +724,7 @@ static bool local_view_exit(bContext *C,
   sipo.local_view_bit = 0;
   if (frame_selected) {
     /* Restore view. */
-    ui::view2d_smooth_view(C, &region, &sipo.local_view_visible_region_before, 200);
+    ui::view2d_smooth_view(*C, region, &sipo.local_view_visible_region_before, 200);
   }
 
   return changed;
@@ -733,11 +734,11 @@ static wmOperatorStatus graph_local_view_exec(bContext *C, wmOperator *op)
 {
   bAnimContext ac;
   ListBaseT<bAnimListElem> anim_data = {nullptr, nullptr};
-  SpaceGraph *sipo = CTX_wm_space_graph(C);
+  SpaceGraph &sipo = *CTX_wm_space_graph(*C);
   const bool frame_selected = RNA_boolean_get(op->ptr, "frame_selected");
-  const bool enter_local_view = (sipo->local_view_bit == 0);
+  const bool enter_local_view = (sipo.local_view_bit == 0);
 
-  if (ANIM_animdata_get_context(C, &ac) == 0) {
+  if (ANIM_animdata_get_context(*C, &ac) == 0) {
     return OPERATOR_CANCELLED;
   }
 
@@ -754,19 +755,19 @@ static wmOperatorStatus graph_local_view_exec(bContext *C, wmOperator *op)
 
   const eAnimFilter_Flags filter = (ANIMFILTER_DATA_VISIBLE | ANIMFILTER_LIST_CHANNELS |
                                     ANIMFILTER_NODUPLIS | ANIMFILTER_FCURVESONLY);
-  ANIM_animdata_filter(&ac, &anim_data, filter, ac.data, ac.datatype);
+  ANIM_animdata_filter(ac, &anim_data, filter, ac.data, ac.datatype);
 
   const bool changed = enter_local_view ?
-                           local_view_enter(C, *sipo, *ac.region, anim_data, frame_selected) :
-                           local_view_exit(C, *sipo, *ac.region, anim_data, frame_selected);
+                           local_view_enter(C, sipo, *ac.region, anim_data, frame_selected) :
+                           local_view_exit(C, sipo, *ac.region, anim_data, frame_selected);
 
-  ANIM_animdata_freelist(&anim_data);
+  ANIM_animdata_freelist(anim_data);
 
   if (!changed) {
     return OPERATOR_CANCELLED;
   }
 
-  WM_event_add_notifier(C, NC_ANIMATION | ND_ANIMCHAN | NA_EDITED, nullptr);
+  WM_event_add_notifier(*C, NC_ANIMATION | ND_ANIMCHAN | NA_EDITED, nullptr);
   return OPERATOR_FINISHED;
 }
 
@@ -776,9 +777,9 @@ static bool graph_local_view_poll(bContext *C)
     return false;
   }
 
-  const SpaceGraph *sipo = CTX_wm_space_graph(C);
+  const SpaceGraph &sipo = *CTX_wm_space_graph(*C);
   /* Operator is not supported yet in driver editor. */
-  return sipo->mode != SIPO_MODE_DRIVERS;
+  return sipo.mode != SIPO_MODE_DRIVERS;
 }
 
 void GRAPH_OT_local_view(wmOperatorType *ot)

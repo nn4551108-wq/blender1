@@ -43,39 +43,39 @@ static void node_declare(NodeDeclarationBuilder &b)
 
 static void node_init(bNodeTree * /*ntree*/, bNode *node)
 {
-  NodeConvertToDisplay *nctd = MEM_new<NodeConvertToDisplay>(__func__);
-  BKE_color_managed_display_settings_init(&nctd->display_settings);
-  BKE_color_managed_view_settings_init(&nctd->view_settings, &nctd->display_settings, nullptr);
-  nctd->view_settings.flag |= COLORMANAGE_VIEW_ONLY_VIEW_LOOK;
-  node->storage = nctd;
+  NodeConvertToDisplay &nctd = *MEM_new<NodeConvertToDisplay>(__func__);
+  BKE_color_managed_display_settings_init(nctd.display_settings);
+  BKE_color_managed_view_settings_init(nctd.view_settings, nctd.display_settings, nullptr);
+  nctd.view_settings.flag |= COLORMANAGE_VIEW_ONLY_VIEW_LOOK;
+  node->storage = &nctd;
 }
 
-static void node_free(bNode *node)
+static void node_free(bNode &node)
 {
-  NodeConvertToDisplay *nctd = static_cast<NodeConvertToDisplay *>(node->storage);
-  BKE_color_managed_view_settings_free(&nctd->view_settings);
-  MEM_delete(nctd);
+  NodeConvertToDisplay &nctd = *static_cast<NodeConvertToDisplay *>(node.storage);
+  BKE_color_managed_view_settings_free(nctd.view_settings);
+  MEM_delete(&nctd);
 }
 
 static void node_copy(bNodeTree * /*dest_ntree*/, bNode *dest_node, const bNode *src_node)
 {
-  NodeConvertToDisplay *dest = MEM_new<NodeConvertToDisplay>(__func__);
-  const NodeConvertToDisplay *src = static_cast<const NodeConvertToDisplay *>(src_node->storage);
-  BKE_color_managed_view_settings_copy(&dest->view_settings, &src->view_settings);
-  BKE_color_managed_display_settings_copy(&dest->display_settings, &src->display_settings);
-  dest_node->storage = dest;
+  NodeConvertToDisplay &dest = *MEM_new<NodeConvertToDisplay>(__func__);
+  const NodeConvertToDisplay &src = *static_cast<const NodeConvertToDisplay *>(src_node->storage);
+  BKE_color_managed_view_settings_copy(dest.view_settings, src.view_settings);
+  BKE_color_managed_display_settings_copy(dest.display_settings, src.display_settings);
+  dest_node->storage = &dest;
 }
 
 static void node_blend_write(const bNodeTree & /*tree*/, const bNode &node, BlendWriter &writer)
 {
-  const NodeConvertToDisplay *nctd = static_cast<const NodeConvertToDisplay *>(node.storage);
-  BKE_color_managed_view_settings_blend_write(&writer, &nctd->view_settings);
+  const NodeConvertToDisplay &nctd = *static_cast<const NodeConvertToDisplay *>(node.storage);
+  BKE_color_managed_view_settings_blend_write(writer, nctd.view_settings);
 }
 
-static void node_blend_read(bNodeTree & /*tree*/, bNode &node, BlendDataReader &reader)
+static void node_blend_read(const bNodeTree & /*tree*/, bNode &node, BlendDataReader &reader)
 {
-  NodeConvertToDisplay *nctd = static_cast<NodeConvertToDisplay *>(node.storage);
-  BKE_color_managed_view_settings_blend_read_data(&reader, &nctd->view_settings);
+  NodeConvertToDisplay &nctd = *static_cast<NodeConvertToDisplay *>(node.storage);
+  BKE_color_managed_view_settings_blend_read_data(reader, nctd.view_settings);
 }
 
 static void node_draw_buttons(ui::Layout &layout, bContext * /*C*/, PointerRNA *ptr)
@@ -94,7 +94,7 @@ class ConvertToDisplayOperation : public NodeOperation {
  public:
   using NodeOperation::NodeOperation;
 
-  bool do_inverse()
+  bool do_inverse() const
   {
     return this->get_input("Invert").get_single_value_default<bool>();
   }
@@ -150,9 +150,9 @@ class ConvertToDisplayOperation : public NodeOperation {
   {
     const NodeConvertToDisplay &nctd = node_storage(node());
     ColormanageProcessor color_processor = ColormanageProcessor::display_processor_new(
-        &nctd.view_settings, &nctd.display_settings, DISPLAY_SPACE_VIDEO_OUTPUT, do_inverse());
+        &nctd.view_settings, nctd.display_settings, DISPLAY_SPACE_VIDEO_OUTPUT, do_inverse());
 
-    Result &input_image = get_input("Image");
+    const Result &input_image = get_input("Image");
 
     const Domain domain = compute_domain();
     Result &output_image = get_result("Image");
@@ -173,9 +173,9 @@ class ConvertToDisplayOperation : public NodeOperation {
   {
     const NodeConvertToDisplay &nctd = node_storage(node());
     ColormanageProcessor color_processor = ColormanageProcessor::display_processor_new(
-        &nctd.view_settings, &nctd.display_settings, DISPLAY_SPACE_VIDEO_OUTPUT, do_inverse());
+        &nctd.view_settings, nctd.display_settings, DISPLAY_SPACE_VIDEO_OUTPUT, do_inverse());
 
-    Result &input_image = get_input("Image");
+    const Result &input_image = get_input("Image");
     Color color = input_image.get_single_value<Color>();
 
     color_processor.apply_pixel(color, 3);
@@ -201,7 +201,7 @@ static void node_register()
 {
   static bke::bNodeType ntype;
 
-  cmp_node_type_base(&ntype, "CompositorNodeConvertToDisplay"_ustr, CMP_NODE_CONVERT_TO_DISPLAY);
+  cmp_node_type_base(ntype, "CompositorNodeConvertToDisplay"_ustr, CMP_NODE_CONVERT_TO_DISPLAY);
   ntype.ui_name = "Convert to Display";
   ntype.ui_description =
       "Convert from scene linear to display color space, with a view transform and look for tone "

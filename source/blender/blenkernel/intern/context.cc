@@ -116,26 +116,26 @@ struct bContext {
 
 /* context */
 
-bContext *CTX_create()
+bContext &CTX_create()
 {
-  bContext *C = MEM_new<bContext>(__func__);
+  bContext &C = *MEM_new<bContext>(__func__);
   return C;
 }
 
-bContext *CTX_copy(const bContext *C)
+bContext &CTX_copy(const bContext &C)
 {
-  bContext *newC = MEM_new<bContext>(__func__, *C);
+  bContext &newC = *MEM_new<bContext>(__func__, C);
   /* This may contain a dynamically allocated data, which cannot be shallow-copied, reset. */
-  newC->wm.operator_poll_msg_dyn_params = {};
+  newC.wm.operator_poll_msg_dyn_params = {};
   return newC;
 }
 
-void CTX_free(bContext *C)
+void CTX_free(bContext &C)
 {
   /* This may contain a dynamically allocated data, free. */
   CTX_wm_operator_poll_msg_clear(C);
 
-  MEM_delete(C);
+  MEM_delete(&C);
 }
 
 /* store */
@@ -158,58 +158,58 @@ static bContextStore *ctx_store_extend(Vector<std::unique_ptr<bContextStore>> &c
   return contexts.last().get();
 }
 
-bContextStore *CTX_store_add(Vector<std::unique_ptr<bContextStore>> &contexts,
+bContextStore &CTX_store_add(Vector<std::unique_ptr<bContextStore>> &contexts,
                              const StringRef name,
-                             const PointerRNA *ptr)
+                             const PointerRNA &ptr)
 {
-  bContextStore *ctx = ctx_store_extend(contexts);
-  ctx->entries.append(bContextStoreEntry{name, *ptr});
+  bContextStore &ctx = *ctx_store_extend(contexts);
+  ctx.entries.append(bContextStoreEntry{name, ptr});
   return ctx;
 }
 
-bContextStore *CTX_store_add(Vector<std::unique_ptr<bContextStore>> &contexts,
+bContextStore &CTX_store_add(Vector<std::unique_ptr<bContextStore>> &contexts,
                              const StringRef name,
                              const StringRef str)
 {
-  bContextStore *ctx = ctx_store_extend(contexts);
-  ctx->entries.append(bContextStoreEntry{name, std::string{str}});
+  bContextStore &ctx = *ctx_store_extend(contexts);
+  ctx.entries.append(bContextStoreEntry{name, std::string{str}});
   return ctx;
 }
 
-bContextStore *CTX_store_add(Vector<std::unique_ptr<bContextStore>> &contexts,
+bContextStore &CTX_store_add(Vector<std::unique_ptr<bContextStore>> &contexts,
                              const StringRef name,
                              const int64_t value)
 {
-  bContextStore *ctx = ctx_store_extend(contexts);
-  ctx->entries.append(bContextStoreEntry{name, value});
+  bContextStore &ctx = *ctx_store_extend(contexts);
+  ctx.entries.append(bContextStoreEntry{name, value});
   return ctx;
 }
 
 bContextStore *CTX_store_add_all(Vector<std::unique_ptr<bContextStore>> &contexts,
-                                 const bContextStore *context)
+                                 const bContextStore &context)
 {
   bContextStore *ctx = ctx_store_extend(contexts);
-  for (const bContextStoreEntry &src_entry : context->entries) {
+  for (const bContextStoreEntry &src_entry : context.entries) {
     ctx->entries.append(src_entry);
   }
   return ctx;
 }
 
-const bContextStore *CTX_store_get(const bContext *C)
+const bContextStore *CTX_store_get(const bContext &C)
 {
-  return C->wm.store;
+  return C.wm.store;
 }
 
-void CTX_store_set(bContext *C, const bContextStore *store)
+void CTX_store_set(bContext &C, const bContextStore *store)
 {
-  C->wm.store = store;
+  C.wm.store = store;
 }
 
-const PointerRNA *CTX_store_ptr_lookup(const bContextStore *store,
+const PointerRNA *CTX_store_ptr_lookup(const bContextStore &store,
                                        const StringRef name,
                                        const StructRNA *type)
 {
-  for (auto entry = store->entries.rbegin(); entry != store->entries.rend(); ++entry) {
+  for (auto entry = store.entries.rbegin(); entry != store.entries.rend(); ++entry) {
     if (entry->name == name && std::holds_alternative<PointerRNA>(entry->value)) {
       const PointerRNA &ptr = std::get<PointerRNA>(entry->value);
       if (!type || RNA_struct_is_a(ptr.type, type)) {
@@ -250,41 +250,41 @@ std::optional<int64_t> CTX_store_int_lookup(const bContextStore *store, const St
 
 /* is python initialized? */
 
-bool CTX_py_init_get(const bContext *C)
+bool CTX_py_init_get(const bContext &C)
 {
-  return C->data.py_init;
+  return C.data.py_init;
 }
-void CTX_py_init_set(bContext *C, bool value)
+void CTX_py_init_set(bContext &C, bool value)
 {
-  C->data.py_init = value;
-}
-
-void *CTX_py_dict_get(const bContext *C)
-{
-  return C->data.py_context;
-}
-void *CTX_py_dict_get_orig(const bContext *C)
-{
-  return C->data.py_context_orig;
+  C.data.py_init = value;
 }
 
-void CTX_py_state_push(bContext *C, bContext_PyState *pystate, void *value)
+void *CTX_py_dict_get(const bContext &C)
 {
-  pystate->py_context = C->data.py_context;
-  pystate->py_context_orig = C->data.py_context_orig;
-
-  C->data.py_context = value;
-  C->data.py_context_orig = value;
+  return C.data.py_context;
 }
-void CTX_py_state_pop(bContext *C, bContext_PyState *pystate)
+void *CTX_py_dict_get_orig(const bContext &C)
 {
-  C->data.py_context = pystate->py_context;
-  C->data.py_context_orig = pystate->py_context_orig;
+  return C.data.py_context_orig;
 }
 
-void CTX_rna_disallow_write_set_p(bContext *C, const bool *rna_disallow_writes)
+void CTX_py_state_push(bContext &C, bContext_PyState &pystate, void *value)
 {
-  C->data.rna_disallow_writes = rna_disallow_writes;
+  pystate.py_context = C.data.py_context;
+  pystate.py_context_orig = C.data.py_context_orig;
+
+  C.data.py_context = value;
+  C.data.py_context_orig = value;
+}
+void CTX_py_state_pop(bContext &C, bContext_PyState &pystate)
+{
+  C.data.py_context = pystate.py_context;
+  C.data.py_context_orig = pystate.py_context_orig;
+}
+
+void CTX_rna_disallow_write_set_p(bContext &C, const bool *rna_disallow_writes)
+{
+  C.data.rna_disallow_writes = rna_disallow_writes;
 }
 
 /* data context utility functions */
@@ -312,11 +312,12 @@ static std::string ctx_result_brief_repr(const bContextDataResult &result)
         /* Try to get the name property if it exists. */
         std::string member_name;
         if (result.ptr.has_type()) {
-          PropertyRNA *name_prop = RNA_struct_name_property(result.ptr.type);
+          PropertyRNA *name_prop = RNA_struct_name_property(*result.ptr.type);
           if (name_prop) {
             char name_buf[256];
             PointerRNA ptr_copy = result.ptr; /* Make a non-const copy. */
-            char *name = RNA_property_string_get_alloc(&ptr_copy, name_prop, name_buf, nullptr);
+            const char *name = RNA_property_string_get_alloc(
+                ptr_copy, name_prop, name_buf, nullptr);
             if (name && name[0] != '\0') {
               member_name = name;
               if (name != name_buf) {
@@ -381,7 +382,7 @@ static void ctx_member_log_access(const bContext *C,
                                   const eContextResult lookup_result)
 {
   const bool use_logging = CLOG_CHECK(BKE_LOG_CONTEXT, CLG_LEVEL_TRACE) ||
-                           CTX_member_logging_get(C);
+                           CTX_member_logging_get(*C);
 
   if (!use_logging) {
     return;
@@ -400,7 +401,7 @@ static void ctx_member_log_access(const bContext *C,
 #ifdef WITH_PYTHON
   /* Get current Python location if available and Python is properly initialized. */
   std::optional<std::string> python_location;
-  if (CTX_py_init_get(C)) {
+  if (CTX_py_init_get(*C)) {
     python_location = BPY_python_current_file_and_line();
   }
   const char *location = python_location ? python_location->c_str() : "unknown:0";
@@ -413,13 +414,13 @@ static void ctx_member_log_access(const bContext *C,
   if (CLOG_CHECK(BKE_LOG_CONTEXT, CLG_LEVEL_TRACE)) {
     CLOG_TRACE(BKE_LOG_CONTEXT, format, location, member, value_desc);
   }
-  else if (CTX_member_logging_get(C)) {
+  else if (CTX_member_logging_get(*C)) {
     /* Force output at TRACE level even if not enabled via command line. */
     CLOG_AT_LEVEL_NOCHECK(BKE_LOG_CONTEXT, CLG_LEVEL_TRACE, format, location, member, value_desc);
   }
 }
 
-static void *ctx_wm_python_context_get(const bContext *C,
+static void *ctx_wm_python_context_get(const bContext &C,
                                        const char *member,
                                        const StructRNA *member_type,
                                        void *fall_through)
@@ -430,7 +431,7 @@ static void *ctx_wm_python_context_get(const bContext *C,
 #ifdef WITH_PYTHON
   if (CTX_py_dict_get(C)) [[unlikely]] {
     bContextDataResult result{};
-    if (BPY_context_member_get(const_cast<bContext *>(C), member, &result)) {
+    if (BPY_context_member_get(*const_cast<bContext *>(&C), member, result)) {
       found_member = true;
 
       if (result.ptr) {
@@ -447,11 +448,11 @@ static void *ctx_wm_python_context_get(const bContext *C,
       }
 
       /* Log context member access directly without storing a copy. */
-      ctx_member_log_access(C, member, result, CTX_RESULT_OK);
+      ctx_member_log_access(&C, member, result, CTX_RESULT_OK);
     }
   }
 #else
-  UNUSED_VARS(C, member, member_type);
+  UNUSED_VARS(&C, member, member_type);
 #endif
 
   /* If no member was found, use the fallback value and create a simple result for logging. */
@@ -464,7 +465,7 @@ static void *ctx_wm_python_context_get(const bContext *C,
     return_data = fall_through;
 
     /* Log fallback context member access. */
-    ctx_member_log_access(C, member, fallback_result, CTX_RESULT_MEMBER_NOT_FOUND);
+    ctx_member_log_access(&C, member, fallback_result, CTX_RESULT_MEMBER_NOT_FOUND);
   }
 
   /* Don't allow UI context access from non-main threads. */
@@ -475,15 +476,15 @@ static void *ctx_wm_python_context_get(const bContext *C,
   return return_data;
 }
 
-static eContextResult ctx_data_get(bContext *C, const char *member, bContextDataResult *result)
+static eContextResult ctx_data_get(bContext &C, const char *member, bContextDataResult &result)
 {
   bScreen *screen;
   ScrArea *area;
   ARegion *region;
-  int done = 0, recursion = C->data.recursion;
+  int done = 0, recursion = C.data.recursion;
   int ret = 0;
 
-  *result = {};
+  result = {};
 
   /* NOTE: We'll log access when we have actual results. */
 
@@ -491,7 +492,7 @@ static eContextResult ctx_data_get(bContext *C, const char *member, bContextData
   if (CTX_py_dict_get(C)) {
     if (BPY_context_member_get(C, member, result)) {
       /* Log the Python context result if we're in a temp_override. */
-      ctx_member_log_access(C, member, *result, CTX_RESULT_OK);
+      ctx_member_log_access(&C, member, result, CTX_RESULT_OK);
       return CTX_RESULT_OK;
     }
   }
@@ -499,7 +500,7 @@ static eContextResult ctx_data_get(bContext *C, const char *member, bContextData
 
   /* Don't allow UI context access from non-main threads or when access has been explicitly denied.
    */
-  if (!BLI_thread_is_main() || C->data.ui_data_access_deny) {
+  if (!BLI_thread_is_main() || C.data.ui_data_access_deny) {
     return CTX_RESULT_MEMBER_NOT_FOUND;
   }
 
@@ -512,37 +513,37 @@ static eContextResult ctx_data_get(bContext *C, const char *member, bContextData
    * Values in order of importance
    * (0, -1, 1) - Where 1 is highest priority
    */
-  if (done != 1 && recursion < 1 && C->wm.store) {
-    C->data.recursion = 1;
+  if (done != 1 && recursion < 1 && C.wm.store) {
+    C.data.recursion = 1;
 
-    if (const PointerRNA *ptr = CTX_store_ptr_lookup(C->wm.store, member, nullptr)) {
-      result->ptr = *ptr;
+    if (const PointerRNA *ptr = CTX_store_ptr_lookup(*C.wm.store, member, nullptr)) {
+      result.ptr = *ptr;
       done = 1;
     }
-    else if (std::optional<StringRefNull> str = CTX_store_string_lookup(C->wm.store, member)) {
-      result->str = *str;
-      result->type = ContextDataType::String;
+    else if (std::optional<StringRefNull> str = CTX_store_string_lookup(C.wm.store, member)) {
+      result.str = *str;
+      result.type = ContextDataType::String;
       done = 1;
     }
-    else if (std::optional<int64_t> int_value = CTX_store_int_lookup(C->wm.store, member)) {
-      result->int_value = int_value;
-      result->type = ContextDataType::Int64;
+    else if (std::optional<int64_t> int_value = CTX_store_int_lookup(C.wm.store, member)) {
+      result.int_value = int_value;
+      result.type = ContextDataType::Int64;
       done = 1;
     }
   }
   if (done != 1 && recursion < 2 && (region = CTX_wm_region(C))) {
-    C->data.recursion = 2;
+    C.data.recursion = 2;
     if (region->runtime->type && region->runtime->type->context) {
-      ret = region->runtime->type->context(C, member, result);
+      ret = region->runtime->type->context(&C, member, &result);
       if (ret) {
         done = -(-ret | -done);
       }
     }
   }
   if (done != 1 && recursion < 3 && (area = CTX_wm_area(C))) {
-    C->data.recursion = 3;
+    C.data.recursion = 3;
     if (area->type && area->type->context) {
-      ret = area->type->context(C, member, result);
+      ret = area->type->context(&C, member, &result);
       if (ret) {
         done = -(-ret | -done);
       }
@@ -551,22 +552,22 @@ static eContextResult ctx_data_get(bContext *C, const char *member, bContextData
 
   if (done != 1 && recursion < 4 && (screen = CTX_wm_screen(C))) {
     bContextDataCallback cb = reinterpret_cast<bContextDataCallback>(screen->context);
-    C->data.recursion = 4;
+    C.data.recursion = 4;
     if (cb) {
-      ret = cb(C, member, result);
+      ret = cb(&C, member, &result);
       if (ret) {
         done = -(-ret | -done);
       }
     }
   }
 
-  C->data.recursion = recursion;
+  C.data.recursion = recursion;
 
   eContextResult final_result = eContextResult(done);
 
   /* Log context result if we're in a temp_override and we got a successful or no-data result. */
   if (ELEM(final_result, CTX_RESULT_OK, CTX_RESULT_NO_DATA)) {
-    ctx_member_log_access(C, member, *result, final_result);
+    ctx_member_log_access(&C, member, result, final_result);
   }
 
   return final_result;
@@ -575,7 +576,7 @@ static eContextResult ctx_data_get(bContext *C, const char *member, bContextData
 static void *ctx_data_pointer_get(const bContext *C, const char *member)
 {
   bContextDataResult result;
-  if (ctx_data_get(const_cast<bContext *>(C), member, &result) == CTX_RESULT_OK) {
+  if (ctx_data_get(*const_cast<bContext *>(C), member, result) == CTX_RESULT_OK) {
     BLI_assert(result.type == ContextDataType::Pointer);
     return result.ptr.data;
   }
@@ -586,7 +587,7 @@ static void *ctx_data_pointer_get(const bContext *C, const char *member)
 static bool ctx_data_pointer_verify(const bContext *C, const char *member, void **pointer)
 {
   bContextDataResult result;
-  if (ctx_data_get(const_cast<bContext *>(C), member, &result) == CTX_RESULT_OK) {
+  if (ctx_data_get(*const_cast<bContext *>(C), member, result) == CTX_RESULT_OK) {
     BLI_assert(result.type == ContextDataType::Pointer);
     *pointer = result.ptr.data;
     return true;
@@ -601,7 +602,7 @@ static bool ctx_data_collection_get(const bContext *C,
                                     Vector<PointerRNA> *list)
 {
   bContextDataResult result;
-  if (ctx_data_get(const_cast<bContext *>(C), member, &result) == CTX_RESULT_OK) {
+  if (ctx_data_get(*const_cast<bContext *>(C), member, result) == CTX_RESULT_OK) {
     BLI_assert(result.type == ContextDataType::Collection);
     *list = std::move(result.list);
     return true;
@@ -625,22 +626,22 @@ static bool ctx_data_base_collection_get(const bContext *C,
 
   bContextDataResult result{};
 
-  const Main *bmain = CTX_data_main(C);
+  const Main &bmain = *CTX_data_main(C);
   Scene *scene = CTX_data_scene(C);
-  ViewLayer *view_layer = CTX_data_view_layer(C);
-  BKE_view_layer_synced_ensure(*bmain, scene, view_layer);
+  ViewLayer &view_layer = *CTX_data_view_layer(C);
+  BKE_view_layer_synced_ensure(bmain, scene, &view_layer);
 
   bool ok = false;
 
   for (PointerRNA &ctx_object : ctx_object_list) {
-    Object *ob = static_cast<Object *>(ctx_object.data);
+    const Object *ob = static_cast<Object *>(ctx_object.data);
     Base *base = BKE_view_layer_base_find(view_layer, ob);
     if (base != nullptr) {
-      CTX_data_list_add(&result, &scene->id, RNA_ObjectBase, base);
+      CTX_data_list_add(result, &scene->id, RNA_ObjectBase, base);
       ok = true;
     }
   }
-  CTX_data_type_set(&result, ContextDataType::Collection);
+  CTX_data_type_set(result, ContextDataType::Collection);
 
   *list = std::move(result.list);
   return ok;
@@ -649,7 +650,7 @@ static bool ctx_data_base_collection_get(const bContext *C,
 PointerRNA CTX_data_pointer_get(const bContext *C, const char *member)
 {
   bContextDataResult result;
-  if (ctx_data_get(const_cast<bContext *>(C), member, &result) == CTX_RESULT_OK) {
+  if (ctx_data_get(*const_cast<bContext *>(C), member, result) == CTX_RESULT_OK) {
     BLI_assert(result.type == ContextDataType::Pointer);
     return result.ptr;
   }
@@ -657,7 +658,7 @@ PointerRNA CTX_data_pointer_get(const bContext *C, const char *member)
   return {};
 }
 
-PointerRNA CTX_data_pointer_get_type(const bContext *C, const char *member, StructRNA *type)
+PointerRNA CTX_data_pointer_get_type(const bContext *C, const char *member, const StructRNA *type)
 {
   PointerRNA ptr = CTX_data_pointer_get(C, member);
 
@@ -676,7 +677,9 @@ PointerRNA CTX_data_pointer_get_type(const bContext *C, const char *member, Stru
   return {};
 }
 
-PointerRNA CTX_data_pointer_get_type_silent(const bContext *C, const char *member, StructRNA *type)
+PointerRNA CTX_data_pointer_get_type_silent(const bContext *C,
+                                            const char *member,
+                                            const StructRNA *type)
 {
   PointerRNA ptr = CTX_data_pointer_get(C, member);
 
@@ -690,7 +693,7 @@ PointerRNA CTX_data_pointer_get_type_silent(const bContext *C, const char *membe
 Vector<PointerRNA> CTX_data_collection_get(const bContext *C, const char *member)
 {
   bContextDataResult result;
-  if (ctx_data_get(const_cast<bContext *>(C), member, &result) == CTX_RESULT_OK) {
+  if (ctx_data_get(*const_cast<bContext *>(C), member, result) == CTX_RESULT_OK) {
     BLI_assert(result.type == ContextDataType::Collection);
     return result.list;
   }
@@ -708,7 +711,7 @@ void CTX_data_collection_remap_property(MutableSpan<PointerRNA> collection_point
 std::optional<StringRefNull> CTX_data_string_get(const bContext *C, const char *member)
 {
   bContextDataResult result;
-  if (ctx_data_get(const_cast<bContext *>(C), member, &result) == CTX_RESULT_OK) {
+  if (ctx_data_get(*const_cast<bContext *>(C), member, result) == CTX_RESULT_OK) {
     BLI_assert(result.type == ContextDataType::String);
     return result.str;
   }
@@ -719,7 +722,7 @@ std::optional<StringRefNull> CTX_data_string_get(const bContext *C, const char *
 std::optional<int64_t> CTX_data_int_get(const bContext *C, const char *member)
 {
   bContextDataResult result;
-  if (ctx_data_get(const_cast<bContext *>(C), member, &result) == CTX_RESULT_OK) {
+  if (ctx_data_get(*const_cast<bContext *>(C), member, result) == CTX_RESULT_OK) {
     BLI_assert(result.type == ContextDataType::Int64);
     return result.int_value;
   }
@@ -729,32 +732,32 @@ std::optional<int64_t> CTX_data_int_get(const bContext *C, const char *member)
 
 int /*eContextResult*/ CTX_data_get(const bContext *C,
                                     const char *member,
-                                    PointerRNA *r_ptr,
-                                    Vector<PointerRNA> *r_lb,
+                                    PointerRNA &r_ptr,
+                                    Vector<PointerRNA> &r_lb,
                                     PropertyRNA **r_prop,
-                                    int *r_index,
-                                    StringRef *r_str,
-                                    std::optional<int64_t> *r_int_value,
-                                    ContextDataType *r_type)
+                                    int &r_index,
+                                    StringRef &r_str,
+                                    std::optional<int64_t> &r_int_value,
+                                    ContextDataType &r_type)
 {
   bContextDataResult result;
-  eContextResult ret = ctx_data_get(const_cast<bContext *>(C), member, &result);
+  eContextResult ret = ctx_data_get(*const_cast<bContext *>(C), member, result);
 
   if (ret == CTX_RESULT_OK) {
-    *r_ptr = result.ptr;
-    *r_lb = result.list;
+    r_ptr = result.ptr;
+    r_lb = result.list;
     *r_prop = result.prop;
-    *r_index = result.index;
-    *r_str = result.str;
-    *r_int_value = result.int_value;
-    *r_type = result.type;
+    r_index = result.index;
+    r_str = result.str;
+    r_int_value = result.int_value;
+    r_type = result.type;
   }
   else {
-    *r_ptr = {};
-    r_lb->clear();
-    *r_str = "";
-    *r_int_value = {};
-    *r_type = ContextDataType::Pointer;
+    r_ptr = {};
+    r_lb.clear();
+    r_str = "";
+    r_int_value = {};
+    r_type = ContextDataType::Pointer;
   }
 
   return ret;
@@ -777,7 +780,7 @@ static void data_dir_add(ListBaseT<LinkData> *lb, const char *member, const bool
   BLI_addtail(lb, link);
 }
 
-ListBaseT<LinkData> CTX_data_dir_get_ex(const bContext *C,
+ListBaseT<LinkData> CTX_data_dir_get_ex(const bContext &C,
                                         const bool use_store,
                                         const bool use_rna,
                                         const bool use_all)
@@ -797,12 +800,12 @@ ListBaseT<LinkData> CTX_data_dir_get_ex(const bContext *C,
 
     PropertyRNA *iterprop;
     PointerRNA ctx_ptr = RNA_pointer_create_discrete(
-        nullptr, RNA_Context, const_cast<bContext *>(C));
+        nullptr, RNA_Context, const_cast<bContext *>(&C));
 
     iterprop = RNA_struct_iterator_property(ctx_ptr.type);
 
     RNA_PROP_BEGIN (&ctx_ptr, itemptr, iterprop) {
-      name = RNA_struct_name_get_alloc(&itemptr, name_buf, &namelen);
+      name = RNA_struct_name_get_alloc(itemptr, name_buf, &namelen);
       data_dir_add(&lb, name, use_all);
       if (name != name_buf) {
         MEM_delete(name);
@@ -810,13 +813,13 @@ ListBaseT<LinkData> CTX_data_dir_get_ex(const bContext *C,
     }
     RNA_PROP_END;
   }
-  if (use_store && C->wm.store) {
-    for (const bContextStoreEntry &entry : C->wm.store->entries) {
+  if (use_store && C.wm.store) {
+    for (const bContextStoreEntry &entry : C.wm.store->entries) {
       data_dir_add(&lb, entry.name.c_str(), use_all);
     }
   }
   if ((region = CTX_wm_region(C)) && region->runtime->type && region->runtime->type->context) {
-    region->runtime->type->context(C, "", &result);
+    region->runtime->type->context(&C, "", &result);
 
     if (result.dir) {
       for (a = 0; result.dir[a]; a++) {
@@ -825,7 +828,7 @@ ListBaseT<LinkData> CTX_data_dir_get_ex(const bContext *C,
     }
   }
   if ((area = CTX_wm_area(C)) && area->type && area->type->context) {
-    area->type->context(C, "", &result);
+    area->type->context(&C, "", &result);
 
     if (result.dir) {
       for (a = 0; result.dir[a]; a++) {
@@ -835,7 +838,7 @@ ListBaseT<LinkData> CTX_data_dir_get_ex(const bContext *C,
   }
   if ((screen = CTX_wm_screen(C)) && screen->context) {
     bContextDataCallback cb = reinterpret_cast<bContextDataCallback>(screen->context);
-    cb(C, "", &result);
+    cb(&C, "", &result);
 
     if (result.dir) {
       for (a = 0; result.dir[a]; a++) {
@@ -847,7 +850,7 @@ ListBaseT<LinkData> CTX_data_dir_get_ex(const bContext *C,
   return lb;
 }
 
-ListBaseT<LinkData> CTX_data_dir_get(const bContext *C)
+ListBaseT<LinkData> CTX_data_dir_get(const bContext &C)
 {
   return CTX_data_dir_get_ex(C, true, false, false);
 }
@@ -862,34 +865,34 @@ bool CTX_data_dir(const char *member)
   return member[0] == '\0';
 }
 
-void CTX_data_id_pointer_set(bContextDataResult *result, ID *id)
+void CTX_data_id_pointer_set(bContextDataResult &result, ID *id)
 {
-  result->ptr = RNA_id_pointer_create(id);
+  result.ptr = RNA_id_pointer_create(id);
 }
 
-void CTX_data_pointer_set(bContextDataResult *result, ID *id, StructRNA *type, void *data)
+void CTX_data_pointer_set(bContextDataResult &result, ID *id, StructRNA *type, void *data)
 {
-  result->ptr = RNA_pointer_create_discrete(id, type, data);
+  result.ptr = RNA_pointer_create_discrete(id, type, data);
 }
 
-void CTX_data_pointer_set_ptr(bContextDataResult *result, const PointerRNA *ptr)
+void CTX_data_pointer_set_ptr(bContextDataResult &result, const PointerRNA &ptr)
 {
-  result->ptr = *ptr;
+  result.ptr = ptr;
 }
 
-void CTX_data_id_list_add(bContextDataResult *result, ID *id)
+void CTX_data_id_list_add(bContextDataResult &result, ID *id)
 {
-  result->list.append(RNA_id_pointer_create(id));
+  result.list.append(RNA_id_pointer_create(id));
 }
 
-void CTX_data_list_add(bContextDataResult *result, ID *id, StructRNA *type, void *data)
+void CTX_data_list_add(bContextDataResult &result, ID *id, StructRNA *type, void *data)
 {
-  result->list.append(RNA_pointer_create_discrete(id, type, data));
+  result.list.append(RNA_pointer_create_discrete(id, type, data));
 }
 
-void CTX_data_list_add_ptr(bContextDataResult *result, const PointerRNA *ptr)
+void CTX_data_list_add_ptr(bContextDataResult &result, const PointerRNA &ptr)
 {
-  result->list.append(*ptr);
+  result.list.append(ptr);
 }
 
 int ctx_data_list_count(const bContext *C, bool (*func)(const bContext *, Vector<PointerRNA> *))
@@ -901,102 +904,102 @@ int ctx_data_list_count(const bContext *C, bool (*func)(const bContext *, Vector
   return 0;
 }
 
-void CTX_data_prop_set(bContextDataResult *result, PropertyRNA *prop, int index)
+void CTX_data_prop_set(bContextDataResult &result, PropertyRNA *prop, int index)
 {
-  result->prop = prop;
-  result->index = index;
+  result.prop = prop;
+  result.index = index;
 }
 
-void CTX_data_dir_set(bContextDataResult *result, const char **dir)
+void CTX_data_dir_set(bContextDataResult &result, const char **dir)
 {
-  result->dir = dir;
+  result.dir = dir;
 }
 
-void CTX_data_type_set(bContextDataResult *result, ContextDataType type)
+void CTX_data_type_set(bContextDataResult &result, ContextDataType type)
 {
-  result->type = type;
+  result.type = type;
 }
 
-ContextDataType CTX_data_type_get(bContextDataResult *result)
+ContextDataType CTX_data_type_get(const bContextDataResult &result)
 {
-  return result->type;
+  return result.type;
 }
 
 /* window manager context */
 
-wmWindowManager *CTX_wm_manager(const bContext *C)
+wmWindowManager *CTX_wm_manager(const bContext &C)
 {
-  return C->wm.manager;
+  return C.wm.manager;
 }
 
-bool CTX_wm_interface_locked(const bContext *C)
+bool CTX_wm_interface_locked(const bContext &C)
 {
-  return C->wm.manager->runtime->is_interface_locked;
+  return C.wm.manager->runtime->is_interface_locked;
 }
 
-wmWindow *CTX_wm_window(const bContext *C)
+wmWindow *CTX_wm_window(const bContext &C)
 {
-  return static_cast<wmWindow *>(ctx_wm_python_context_get(C, "window", RNA_Window, C->wm.window));
+  return static_cast<wmWindow *>(ctx_wm_python_context_get(C, "window", RNA_Window, C.wm.window));
 }
 
-WorkSpace *CTX_wm_workspace(const bContext *C)
+WorkSpace *CTX_wm_workspace(const bContext &C)
 {
   return static_cast<WorkSpace *>(
-      ctx_wm_python_context_get(C, "workspace", RNA_WorkSpace, C->wm.workspace));
+      ctx_wm_python_context_get(C, "workspace", RNA_WorkSpace, C.wm.workspace));
 }
 
-bScreen *CTX_wm_screen(const bContext *C)
+bScreen *CTX_wm_screen(const bContext &C)
 {
-  return static_cast<bScreen *>(ctx_wm_python_context_get(C, "screen", RNA_Screen, C->wm.screen));
+  return static_cast<bScreen *>(ctx_wm_python_context_get(C, "screen", RNA_Screen, C.wm.screen));
 }
 
-ScrArea *CTX_wm_area(const bContext *C)
+ScrArea *CTX_wm_area(const bContext &C)
 {
-  return static_cast<ScrArea *>(ctx_wm_python_context_get(C, "area", RNA_Area, C->wm.area));
+  return static_cast<ScrArea *>(ctx_wm_python_context_get(C, "area", RNA_Area, C.wm.area));
 }
 
-SpaceLink *CTX_wm_space_data(const bContext *C)
+SpaceLink *CTX_wm_space_data(const bContext &C)
 {
   ScrArea *area = CTX_wm_area(C);
   return (area) ? area->spacedata.first() : nullptr;
 }
 
-ARegion *CTX_wm_region(const bContext *C)
+ARegion *CTX_wm_region(const bContext &C)
 {
-  return static_cast<ARegion *>(ctx_wm_python_context_get(C, "region", RNA_Region, C->wm.region));
+  return static_cast<ARegion *>(ctx_wm_python_context_get(C, "region", RNA_Region, C.wm.region));
 }
 
-void *CTX_wm_region_data(const bContext *C)
+void *CTX_wm_region_data(const bContext &C)
 {
   ARegion *region = CTX_wm_region(C);
   return (region) ? region->regiondata : nullptr;
 }
 
-ARegion *CTX_wm_region_popup(const bContext *C)
+ARegion *CTX_wm_region_popup(const bContext &C)
 {
-  return C->wm.region_popup;
+  return C.wm.region_popup;
 }
 
-wmGizmoGroup *CTX_wm_gizmo_group(const bContext *C)
+wmGizmoGroup *CTX_wm_gizmo_group(const bContext &C)
 {
-  return C->wm.gizmo_group;
+  return C.wm.gizmo_group;
 }
 
-wmMsgBus *CTX_wm_message_bus(const bContext *C)
+wmMsgBus *CTX_wm_message_bus(const bContext &C)
 {
-  return C->wm.manager ? C->wm.manager->runtime->message_bus : nullptr;
+  return C.wm.manager ? C.wm.manager->runtime->message_bus : nullptr;
 }
 
-ReportList *CTX_wm_reports(const bContext *C)
+ReportList *CTX_wm_reports(const bContext &C)
 {
-  if (C->wm.manager) {
-    return &(C->wm.manager->runtime->reports);
+  if (C.wm.manager) {
+    return &(C.wm.manager->runtime->reports);
   }
 
   return nullptr;
 }
 
-View3D *CTX_wm_view3d(const bContext *C)
+View3D *CTX_wm_view3d(const bContext &C)
 {
   ScrArea *area = CTX_wm_area(C);
   if (area && area->spacetype == SPACE_VIEW3D) {
@@ -1005,9 +1008,9 @@ View3D *CTX_wm_view3d(const bContext *C)
   return nullptr;
 }
 
-RegionView3D *CTX_wm_region_view3d(const bContext *C)
+RegionView3D *CTX_wm_region_view3d(const bContext &C)
 {
-  ScrArea *area = CTX_wm_area(C);
+  const ScrArea *area = CTX_wm_area(C);
   ARegion *region = CTX_wm_region(C);
 
   if (area && area->spacetype == SPACE_VIEW3D) {
@@ -1018,7 +1021,7 @@ RegionView3D *CTX_wm_region_view3d(const bContext *C)
   return nullptr;
 }
 
-SpaceText *CTX_wm_space_text(const bContext *C)
+SpaceText *CTX_wm_space_text(const bContext &C)
 {
   ScrArea *area = CTX_wm_area(C);
   if (area && area->spacetype == SPACE_TEXT) {
@@ -1027,7 +1030,7 @@ SpaceText *CTX_wm_space_text(const bContext *C)
   return nullptr;
 }
 
-SpaceConsole *CTX_wm_space_console(const bContext *C)
+SpaceConsole *CTX_wm_space_console(const bContext &C)
 {
   ScrArea *area = CTX_wm_area(C);
   if (area && area->spacetype == SPACE_CONSOLE) {
@@ -1036,7 +1039,7 @@ SpaceConsole *CTX_wm_space_console(const bContext *C)
   return nullptr;
 }
 
-SpaceImage *CTX_wm_space_image(const bContext *C)
+SpaceImage *CTX_wm_space_image(const bContext &C)
 {
   ScrArea *area = CTX_wm_area(C);
   if (area && area->spacetype == SPACE_IMAGE) {
@@ -1045,7 +1048,7 @@ SpaceImage *CTX_wm_space_image(const bContext *C)
   return nullptr;
 }
 
-SpaceProperties *CTX_wm_space_properties(const bContext *C)
+SpaceProperties *CTX_wm_space_properties(const bContext &C)
 {
   ScrArea *area = CTX_wm_area(C);
   if (area && area->spacetype == SPACE_PROPERTIES) {
@@ -1054,7 +1057,7 @@ SpaceProperties *CTX_wm_space_properties(const bContext *C)
   return nullptr;
 }
 
-SpaceFile *CTX_wm_space_file(const bContext *C)
+SpaceFile *CTX_wm_space_file(const bContext &C)
 {
   ScrArea *area = CTX_wm_area(C);
   if (area && area->spacetype == SPACE_FILE) {
@@ -1063,7 +1066,7 @@ SpaceFile *CTX_wm_space_file(const bContext *C)
   return nullptr;
 }
 
-SpaceSeq *CTX_wm_space_seq(const bContext *C)
+SpaceSeq *CTX_wm_space_seq(const bContext &C)
 {
   ScrArea *area = CTX_wm_area(C);
   if (area && area->spacetype == SPACE_SEQ) {
@@ -1072,7 +1075,7 @@ SpaceSeq *CTX_wm_space_seq(const bContext *C)
   return nullptr;
 }
 
-SpaceOutliner *CTX_wm_space_outliner(const bContext *C)
+SpaceOutliner *CTX_wm_space_outliner(const bContext &C)
 {
   ScrArea *area = CTX_wm_area(C);
   if (area && area->spacetype == SPACE_OUTLINER) {
@@ -1081,7 +1084,7 @@ SpaceOutliner *CTX_wm_space_outliner(const bContext *C)
   return nullptr;
 }
 
-SpaceNla *CTX_wm_space_nla(const bContext *C)
+SpaceNla *CTX_wm_space_nla(const bContext &C)
 {
   ScrArea *area = CTX_wm_area(C);
   if (area && area->spacetype == SPACE_NLA) {
@@ -1090,7 +1093,7 @@ SpaceNla *CTX_wm_space_nla(const bContext *C)
   return nullptr;
 }
 
-SpaceNode *CTX_wm_space_node(const bContext *C)
+SpaceNode *CTX_wm_space_node(const bContext &C)
 {
   ScrArea *area = CTX_wm_area(C);
   if (area && area->spacetype == SPACE_NODE) {
@@ -1099,7 +1102,7 @@ SpaceNode *CTX_wm_space_node(const bContext *C)
   return nullptr;
 }
 
-SpaceGraph *CTX_wm_space_graph(const bContext *C)
+SpaceGraph *CTX_wm_space_graph(const bContext &C)
 {
   ScrArea *area = CTX_wm_area(C);
   if (area && area->spacetype == SPACE_GRAPH) {
@@ -1108,7 +1111,7 @@ SpaceGraph *CTX_wm_space_graph(const bContext *C)
   return nullptr;
 }
 
-SpaceAction *CTX_wm_space_action(const bContext *C)
+SpaceAction *CTX_wm_space_action(const bContext &C)
 {
   ScrArea *area = CTX_wm_area(C);
   if (area && area->spacetype == SPACE_ACTION) {
@@ -1117,7 +1120,7 @@ SpaceAction *CTX_wm_space_action(const bContext *C)
   return nullptr;
 }
 
-SpaceInfo *CTX_wm_space_info(const bContext *C)
+SpaceInfo *CTX_wm_space_info(const bContext &C)
 {
   ScrArea *area = CTX_wm_area(C);
   if (area && area->spacetype == SPACE_INFO) {
@@ -1126,7 +1129,7 @@ SpaceInfo *CTX_wm_space_info(const bContext *C)
   return nullptr;
 }
 
-SpaceUserPref *CTX_wm_space_userpref(const bContext *C)
+SpaceUserPref *CTX_wm_space_userpref(const bContext &C)
 {
   ScrArea *area = CTX_wm_area(C);
   if (area && area->spacetype == SPACE_USERPREF) {
@@ -1135,7 +1138,7 @@ SpaceUserPref *CTX_wm_space_userpref(const bContext *C)
   return nullptr;
 }
 
-SpaceClip *CTX_wm_space_clip(const bContext *C)
+SpaceClip *CTX_wm_space_clip(const bContext &C)
 {
   ScrArea *area = CTX_wm_area(C);
   if (area && area->spacetype == SPACE_CLIP) {
@@ -1144,7 +1147,7 @@ SpaceClip *CTX_wm_space_clip(const bContext *C)
   return nullptr;
 }
 
-SpaceTopBar *CTX_wm_space_topbar(const bContext *C)
+SpaceTopBar *CTX_wm_space_topbar(const bContext &C)
 {
   ScrArea *area = CTX_wm_area(C);
   if (area && area->spacetype == SPACE_TOPBAR) {
@@ -1153,7 +1156,7 @@ SpaceTopBar *CTX_wm_space_topbar(const bContext *C)
   return nullptr;
 }
 
-SpaceSpreadsheet *CTX_wm_space_spreadsheet(const bContext *C)
+SpaceSpreadsheet *CTX_wm_space_spreadsheet(const bContext &C)
 {
   ScrArea *area = CTX_wm_area(C);
   if (area && area->spacetype == SPACE_SPREADSHEET) {
@@ -1162,7 +1165,7 @@ SpaceSpreadsheet *CTX_wm_space_spreadsheet(const bContext *C)
   return nullptr;
 }
 
-SpaceProject *CTX_wm_space_project(const bContext *C)
+SpaceProject *CTX_wm_space_project(const bContext &C)
 {
   ScrArea *area = CTX_wm_area(C);
   if (area && area->spacetype == SPACE_PROJECT) {
@@ -1171,13 +1174,13 @@ SpaceProject *CTX_wm_space_project(const bContext *C)
   return nullptr;
 }
 
-void CTX_wm_manager_set(bContext *C, wmWindowManager *wm)
+void CTX_wm_manager_set(bContext &C, wmWindowManager *wm)
 {
-  C->wm.manager = wm;
-  C->wm.window = nullptr;
-  C->wm.screen = nullptr;
-  C->wm.area = nullptr;
-  C->wm.region = nullptr;
+  C.wm.manager = wm;
+  C.wm.window = nullptr;
+  C.wm.screen = nullptr;
+  C.wm.area = nullptr;
+  C.wm.region = nullptr;
 }
 
 #ifdef WITH_PYTHON
@@ -1187,124 +1190,124 @@ void CTX_wm_manager_set(bContext *C, wmWindowManager *wm)
 #  define PYCTX_WINDOW_MEMBERS "window", "scene", "workspace", PYCTX_SCREEN_MEMBERS
 #endif
 
-void CTX_wm_window_set(bContext *C, wmWindow *win)
+void CTX_wm_window_set(bContext &C, wmWindow *win)
 {
-  C->wm.window = win;
+  C.wm.window = win;
   if (win) {
-    C->data.scene = win->scene;
+    C.data.scene = win->scene;
   }
-  C->wm.workspace = (win) ? BKE_workspace_active_get(win->workspace_hook) : nullptr;
-  C->wm.screen = (win) ? BKE_workspace_active_screen_get(win->workspace_hook) : nullptr;
-  C->wm.area = nullptr;
-  C->wm.region = nullptr;
+  C.wm.workspace = (win) ? BKE_workspace_active_get(win->workspace_hook) : nullptr;
+  C.wm.screen = (win) ? BKE_workspace_active_screen_get(win->workspace_hook) : nullptr;
+  C.wm.area = nullptr;
+  C.wm.region = nullptr;
 
 #ifdef WITH_PYTHON
-  if (C->data.py_context != nullptr) {
+  if (C.data.py_context != nullptr) {
     const char *members[] = {PYCTX_WINDOW_MEMBERS};
     BPY_context_dict_clear_members_array(
-        &C->data.py_context, C->data.py_context_orig, members, ARRAY_SIZE(members));
+        &C.data.py_context, C.data.py_context_orig, members, ARRAY_SIZE(members));
   }
 #endif
 }
 
-void CTX_wm_screen_set(bContext *C, bScreen *screen)
+void CTX_wm_screen_set(bContext &C, bScreen *screen)
 {
-  C->wm.screen = screen;
-  C->wm.area = nullptr;
-  C->wm.region = nullptr;
+  C.wm.screen = screen;
+  C.wm.area = nullptr;
+  C.wm.region = nullptr;
 
 #ifdef WITH_PYTHON
-  if (C->data.py_context != nullptr) {
+  if (C.data.py_context != nullptr) {
     const char *members[] = {PYCTX_SCREEN_MEMBERS};
     BPY_context_dict_clear_members_array(
-        &C->data.py_context, C->data.py_context_orig, members, ARRAY_SIZE(members));
+        &C.data.py_context, C.data.py_context_orig, members, ARRAY_SIZE(members));
   }
 #endif
 }
 
-void CTX_wm_area_set(bContext *C, ScrArea *area)
+void CTX_wm_area_set(bContext &C, ScrArea *area)
 {
-  C->wm.area = area;
-  C->wm.region = nullptr;
+  C.wm.area = area;
+  C.wm.region = nullptr;
 
 #ifdef WITH_PYTHON
-  if (C->data.py_context != nullptr) {
+  if (C.data.py_context != nullptr) {
     const char *members[] = {PYCTX_AREA_MEMBERS};
     BPY_context_dict_clear_members_array(
-        &C->data.py_context, C->data.py_context_orig, members, ARRAY_SIZE(members));
+        &C.data.py_context, C.data.py_context_orig, members, ARRAY_SIZE(members));
   }
 #endif
 }
 
-void CTX_wm_region_set(bContext *C, ARegion *region)
+void CTX_wm_region_set(bContext &C, ARegion *region)
 {
-  C->wm.region = region;
+  C.wm.region = region;
 
 #ifdef WITH_PYTHON
-  if (C->data.py_context != nullptr) {
+  if (C.data.py_context != nullptr) {
     const char *members[] = {PYCTX_REGION_MEMBERS};
     BPY_context_dict_clear_members_array(
-        &C->data.py_context, C->data.py_context_orig, members, ARRAY_SIZE(members));
+        &C.data.py_context, C.data.py_context_orig, members, ARRAY_SIZE(members));
   }
 #endif
 }
 
-void CTX_wm_region_popup_set(bContext *C, ARegion *region_popup)
+void CTX_wm_region_popup_set(bContext &C, ARegion *region_popup)
 {
   BLI_assert(region_popup == nullptr || region_popup->regiontype == RGN_TYPE_TEMPORARY);
-  C->wm.region_popup = region_popup;
+  C.wm.region_popup = region_popup;
 }
 
-void CTX_wm_gizmo_group_set(bContext *C, wmGizmoGroup *gzgroup)
+void CTX_wm_gizmo_group_set(bContext &C, wmGizmoGroup *gzgroup)
 {
-  C->wm.gizmo_group = gzgroup;
+  C.wm.gizmo_group = gzgroup;
 }
 
-void CTX_wm_operator_poll_msg_clear(bContext *C)
+void CTX_wm_operator_poll_msg_clear(bContext &C)
 {
-  bContextPollMsgDyn_Params *params = &C->wm.operator_poll_msg_dyn_params;
-  if (params->free_fn != nullptr) {
-    params->free_fn(C, params->user_data);
+  bContextPollMsgDyn_Params &params = C.wm.operator_poll_msg_dyn_params;
+  if (params.free_fn != nullptr) {
+    params.free_fn(&C, params.user_data);
   }
-  params->get_fn = nullptr;
-  params->free_fn = nullptr;
-  params->user_data = nullptr;
+  params.get_fn = nullptr;
+  params.free_fn = nullptr;
+  params.user_data = nullptr;
 
-  C->wm.operator_poll_msg = {};
+  C.wm.operator_poll_msg = {};
 }
-void CTX_wm_operator_poll_msg_set(bContext *C, const char *msg)
+void CTX_wm_operator_poll_msg_set(bContext &C, const char *msg)
 {
   CTX_wm_operator_poll_msg_clear(C);
 
-  C->wm.operator_poll_msg = msg ? std::make_optional(msg) : std::nullopt;
+  C.wm.operator_poll_msg = msg ? std::make_optional(msg) : std::nullopt;
 }
-void CTX_wm_operator_poll_msg_set(bContext *C, const StringRef msg)
+void CTX_wm_operator_poll_msg_set(bContext &C, const StringRef msg)
 {
   CTX_wm_operator_poll_msg_clear(C);
 
-  C->wm.operator_poll_msg = msg;
+  C.wm.operator_poll_msg = msg;
 }
 
-void CTX_wm_operator_poll_msg_set_dynamic(bContext *C, const bContextPollMsgDyn_Params *params)
+void CTX_wm_operator_poll_msg_set_dynamic(bContext &C, const bContextPollMsgDyn_Params &params)
 {
   CTX_wm_operator_poll_msg_clear(C);
 
-  C->wm.operator_poll_msg_dyn_params = *params;
+  C.wm.operator_poll_msg_dyn_params = params;
 }
 
-const char *CTX_wm_operator_poll_msg_get(bContext *C, bool *r_free)
+const char *CTX_wm_operator_poll_msg_get(bContext &C, bool &r_free)
 {
-  bContextPollMsgDyn_Params *params = &C->wm.operator_poll_msg_dyn_params;
-  if (params->get_fn != nullptr) {
-    char *msg = params->get_fn(C, params->user_data);
+  bContextPollMsgDyn_Params &params = C.wm.operator_poll_msg_dyn_params;
+  if (params.get_fn != nullptr) {
+    const char *msg = params.get_fn(C, params.user_data);
     if (msg != nullptr) {
-      *r_free = true;
+      r_free = true;
     }
     return msg;
   }
 
-  *r_free = false;
-  return C->wm.operator_poll_msg ? IFACE_(C->wm.operator_poll_msg->c_str()) : nullptr;
+  r_free = false;
+  return C.wm.operator_poll_msg ? IFACE_(C.wm.operator_poll_msg->c_str()) : nullptr;
 }
 
 /* data context */
@@ -1319,9 +1322,9 @@ Main *CTX_data_main(const bContext *C)
   return C->data.main;
 }
 
-void CTX_data_main_set(bContext *C, Main *bmain)
+void CTX_data_main_set(bContext &C, Main *bmain)
 {
-  C->data.main = bmain;
+  C.data.main = bmain;
   BKE_sound_refresh_callback_bmain(bmain);
 }
 
@@ -1341,7 +1344,7 @@ Scene *CTX_data_sequencer_scene(const bContext *C)
   if (ctx_data_pointer_verify(C, "sequencer_scene", reinterpret_cast<void **>(&scene))) {
     return scene;
   }
-  WorkSpace *workspace = CTX_wm_workspace(C);
+  WorkSpace *workspace = CTX_wm_workspace(*C);
   if (workspace) {
     return workspace->sequencer_scene;
   }
@@ -1356,22 +1359,22 @@ ViewLayer *CTX_data_view_layer(const bContext *C)
     return view_layer;
   }
 
-  wmWindow *win = CTX_wm_window(C);
-  Scene *scene = CTX_data_scene(C);
+  const wmWindow *win = CTX_wm_window(*C);
+  const Scene *scene = CTX_data_scene(C);
   if (win) {
-    view_layer = BKE_view_layer_find(scene, win->view_layer_name);
+    view_layer = BKE_view_layer_find(*scene, win->view_layer_name);
     if (view_layer) {
       return view_layer;
     }
   }
 
-  return BKE_view_layer_default_view(scene);
+  return BKE_view_layer_default_view(*scene);
 }
 
 RenderEngineType *CTX_data_engine_type(const bContext *C)
 {
-  Scene *scene = CTX_data_scene(C);
-  return RE_engines_find(scene->r.engine);
+  const Scene &scene = *CTX_data_scene(C);
+  return RE_engines_find(scene.r.engine);
 }
 
 LayerCollection *CTX_data_layer_collection(const bContext *C)
@@ -1381,13 +1384,13 @@ LayerCollection *CTX_data_layer_collection(const bContext *C)
 
   if (ctx_data_pointer_verify(C, "layer_collection", reinterpret_cast<void **>(&layer_collection)))
   {
-    if (BKE_view_layer_has_collection(view_layer, layer_collection->collection)) {
+    if (BKE_view_layer_has_collection(*view_layer, layer_collection->collection)) {
       return layer_collection;
     }
   }
 
   /* fallback */
-  return BKE_layer_collection_get_active(view_layer);
+  return BKE_layer_collection_get_active(*view_layer);
 }
 
 Collection *CTX_data_collection(const bContext *C)
@@ -1403,8 +1406,8 @@ Collection *CTX_data_collection(const bContext *C)
   }
 
   /* fallback */
-  Scene *scene = CTX_data_scene(C);
-  return scene->master_collection;
+  Scene &scene = *CTX_data_scene(C);
+  return scene.master_collection;
 }
 
 enum eContextObjectMode CTX_data_mode_enum_ex(const Object *obedit,
@@ -1493,8 +1496,8 @@ enum eContextObjectMode CTX_data_mode_enum_ex(const Object *obedit,
 
 enum eContextObjectMode CTX_data_mode_enum(const bContext *C)
 {
-  Object *obedit = CTX_data_edit_object(C);
-  Object *obact = obedit ? nullptr : CTX_data_active_object(C);
+  const Object *obedit = CTX_data_edit_object(C);
+  const Object *obact = obedit ? nullptr : CTX_data_active_object(C);
   return CTX_data_mode_enum_ex(obedit, obact, obact ? obact->mode : OB_MODE_OBJECT);
 }
 
@@ -1540,21 +1543,21 @@ const char *CTX_data_mode_string(const bContext *C)
   return data_mode_strings[CTX_data_mode_enum(C)];
 }
 
-void CTX_data_scene_set(bContext *C, Scene *scene)
+void CTX_data_scene_set(bContext &C, Scene *scene)
 {
-  C->data.scene = scene;
+  C.data.scene = scene;
 
 #ifdef WITH_PYTHON
-  if (C->data.py_context != nullptr) {
+  if (C.data.py_context != nullptr) {
     const char *members[] = {"scene"};
-    BPY_context_dict_clear_members_array(&C->data.py_context, C->data.py_context_orig, members, 1);
+    BPY_context_dict_clear_members_array(&C.data.py_context, C.data.py_context_orig, members, 1);
   }
 #endif
 }
 
-void CTX_data_ui_context_access_deny(bContext *C, bool deny)
+void CTX_data_ui_context_access_deny(bContext &C, bool deny)
 {
-  C->data.ui_data_access_deny = deny;
+  C.data.ui_data_access_deny = deny;
 }
 
 ToolSettings *CTX_data_tool_settings(const bContext *C)
@@ -1639,16 +1642,16 @@ Object *CTX_data_active_object(const bContext *C)
 
 Base *CTX_data_active_base(const bContext *C)
 {
-  Object *ob = CTX_data_active_object(C);
+  const Object *ob = CTX_data_active_object(C);
 
   if (ob == nullptr) {
     return nullptr;
   }
 
-  const Main *bmain = CTX_data_main(C);
+  const Main &bmain = *CTX_data_main(C);
   const Scene *scene = CTX_data_scene(C);
-  ViewLayer *view_layer = CTX_data_view_layer(C);
-  BKE_view_layer_synced_ensure(*bmain, scene, view_layer);
+  ViewLayer &view_layer = *CTX_data_view_layer(C);
+  BKE_view_layer_synced_ensure(bmain, scene, &view_layer);
   return BKE_view_layer_base_find(view_layer, ob);
 }
 
@@ -1745,7 +1748,7 @@ asset_system::AssetRepresentation *CTX_wm_asset(const bContext *C)
 Depsgraph *CTX_data_depsgraph_pointer(const bContext *C)
 {
   Main *bmain = CTX_data_main(C);
-  Scene *scene = CTX_data_scene(C);
+  Scene &scene = *CTX_data_scene(C);
   ViewLayer *view_layer = CTX_data_view_layer(C);
   Depsgraph *depsgraph = BKE_scene_ensure_depsgraph(bmain, scene, view_layer);
   /* Dependency graph might have been just allocated, and hence it will not be marked.
@@ -1768,10 +1771,10 @@ Depsgraph *CTX_data_expect_evaluated_depsgraph(const bContext *C)
 Depsgraph *CTX_data_ensure_evaluated_depsgraph(const bContext *C, bool rna_write_check)
 {
   Depsgraph *depsgraph = CTX_data_depsgraph_pointer(C);
-  if (rna_write_check && !CTX_member_rna_write_check(C)) {
+  if (rna_write_check && !CTX_member_rna_write_check(*C)) {
     return depsgraph;
   }
-  BLI_assert(CTX_member_rna_write_check(C) || DEG_is_fully_evaluated(depsgraph));
+  BLI_assert(CTX_member_rna_write_check(*C) || DEG_is_fully_evaluated(depsgraph));
 
   Main *bmain = CTX_data_main(C);
   BKE_scene_graph_evaluated_ensure(depsgraph, bmain);
@@ -1780,31 +1783,31 @@ Depsgraph *CTX_data_ensure_evaluated_depsgraph(const bContext *C, bool rna_write
 
 Depsgraph *CTX_data_depsgraph_on_load(const bContext *C)
 {
-  Scene *scene = CTX_data_scene(C);
-  ViewLayer *view_layer = CTX_data_view_layer(C);
+  const Scene &scene = *CTX_data_scene(C);
+  const ViewLayer *view_layer = CTX_data_view_layer(C);
   return BKE_scene_get_depsgraph(scene, view_layer);
 }
 
-void CTX_member_logging_flag_set(bContext *C, CTX_LogFlag flag)
+void CTX_member_logging_flag_set(bContext &C, CTX_LogFlag flag)
 {
-  C->data.log_flag = flag;
+  C.data.log_flag = flag;
 }
 
-CTX_LogFlag CTX_member_logging_flag_get(const bContext *C)
+CTX_LogFlag CTX_member_logging_flag_get(const bContext &C)
 {
   /* Needed by Python bindings to get the full flags value, since bContext is only forward
    * declared in the header file and cannot be accessed directly from Python code. */
-  return C->data.log_flag;
+  return C.data.log_flag;
 }
 
-bool CTX_member_logging_get(const bContext *C)
+bool CTX_member_logging_get(const bContext &C)
 {
-  return (C->data.log_flag & CTX_LogFlag::Access) != CTX_LogFlag(0);
+  return (C.data.log_flag & CTX_LogFlag::Access) != CTX_LogFlag(0);
 }
 
-bool CTX_member_rna_write_check(const bContext *C)
+bool CTX_member_rna_write_check(const bContext &C)
 {
-  return C->data.rna_disallow_writes ? !(*C->data.rna_disallow_writes) : true;
+  return C.data.rna_disallow_writes ? !(*C.data.rna_disallow_writes) : true;
 }
 
 }  // namespace blender

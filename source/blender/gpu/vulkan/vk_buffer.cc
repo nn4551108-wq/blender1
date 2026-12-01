@@ -171,7 +171,7 @@ void VKBuffer::flush() const
   vmaFlushAllocation(allocator, allocation_, 0, max_ulul(size_in_bytes(), 1));
 }
 
-void VKBuffer::clear(VKContext &context, uint32_t clear_value)
+void VKBuffer::clear(VKContext &context, uint32_t clear_value) const
 {
   render_graph::VKFillBufferNode::CreateInfo fill_buffer = {};
   fill_buffer.buffer = resource();

@@ -69,7 +69,7 @@ static constexpr int max_tap_pairs = 12;
 static void bind_as_bilinear_texture(gpu::Shader *shader, const Result &input, const char *name)
 {
   GPU_texture_filter_mode(input, true);
-  GPU_texture_extend_mode(input, GPU_SAMPLER_EXTEND_MODE_EXTEND);
+  GPU_texture_extend_mode(*input, GPU_SAMPLER_EXTEND_MODE_EXTEND);
   input.bind_as_texture(shader, name);
 }
 
@@ -86,7 +86,7 @@ static void downsample_gpu(Context &context,
                            const int2 physical_size,
                            const bool use_4x,
                            const int2 source_offset,
-                           DownsampledImage &output)
+                           const DownsampledImage &output)
 {
   const bool virtual_padding = source_offset != int2(0);
   const char *shader_name = virtual_padding ?
@@ -94,8 +94,8 @@ static void downsample_gpu(Context &context,
                                           "compositor_downsampled_gaussian_downsample_padded") :
                                 (use_4x ? "compositor_downsampled_gaussian_downsample_4x" :
                                           "compositor_downsampled_gaussian_downsample");
-  gpu::Shader *shader = context.get_shader(shader_name);
-  GPU_shader_bind(shader);
+  gpu::Shader &shader = *context.get_shader(shader_name);
+  GPU_shader_bind(&shader);
   GPU_shader_uniform_2iv(shader, "source_size", input.size);
   if (virtual_padding) {
     GPU_shader_uniform_2iv(shader, "source_offset", source_offset);
@@ -104,12 +104,12 @@ static void downsample_gpu(Context &context,
   GPU_shader_uniform_2iv(shader, "destination_size", size);
   GPU_shader_uniform_2iv(shader, "destination_padding", padding);
   GPU_texture_filter_mode(input.image, true);
-  GPU_texture_extend_mode(input.image,
+  GPU_texture_extend_mode(*input.image,
                           virtual_padding ? GPU_SAMPLER_EXTEND_MODE_CLAMP_TO_BORDER :
                                             GPU_SAMPLER_EXTEND_MODE_EXTEND);
-  input.image.bind_as_texture(shader, "input_tx");
-  output.image.bind_as_image(shader, "output_img");
-  compute_dispatch_threads_at_least(shader, physical_size);
+  input.image.bind_as_texture(&shader, "input_tx");
+  output.image.bind_as_image(&shader, "output_img");
+  compute_dispatch_threads_at_least(&shader, physical_size);
   input.image.unbind_as_texture();
   output.image.unbind_as_image();
   GPU_shader_unbind();
@@ -182,22 +182,22 @@ static void gaussian_axis_gpu(Context &context,
                               const Span<float> tap_weights,
                               const Span<float> tap_offsets,
                               const float center_weight,
-                              Result &output)
+                              const Result &output)
 {
   const int2 size = input.domain().data_size;
 
-  gpu::Shader *shader = context.get_shader("compositor_downsampled_gaussian_filter");
-  GPU_shader_bind(shader);
+  gpu::Shader &shader = *context.get_shader("compositor_downsampled_gaussian_filter");
+  GPU_shader_bind(&shader);
   float2 uv_step(0.0f);
   uv_step[axis] = 1.0f / size[axis];
-  GPU_shader_uniform_2fv(shader, "uv_step", uv_step);
-  GPU_shader_uniform_1f(shader, "center_weight", center_weight);
-  GPU_shader_uniform_1i(shader, "tap_count", tap_weights.size());
+  GPU_shader_uniform_2fv(&shader, "uv_step", uv_step);
+  GPU_shader_uniform_1f(&shader, "center_weight", center_weight);
+  GPU_shader_uniform_1i(&shader, "tap_count", tap_weights.size());
   GPU_shader_uniform_1f_array(shader, "tap_weights", tap_weights.size(), tap_weights.data());
   GPU_shader_uniform_1f_array(shader, "tap_offsets", tap_offsets.size(), tap_offsets.data());
-  bind_as_bilinear_texture(shader, input, "input_tx");
-  output.bind_as_image(shader, "output_img");
-  compute_dispatch_threads_at_least(shader, size);
+  bind_as_bilinear_texture(&shader, input, "input_tx");
+  output.bind_as_image(&shader, "output_img");
+  compute_dispatch_threads_at_least(&shader, size);
   input.unbind_as_texture();
   output.unbind_as_image();
   GPU_shader_unbind();
@@ -445,13 +445,13 @@ static void upsample_gpu(Context &context,
                          Result &output)
 {
   output.allocate_texture(output_domain);
-  gpu::Shader *shader = context.get_shader("compositor_downsampled_gaussian_reconstruct");
-  GPU_shader_bind(shader);
+  gpu::Shader &shader = *context.get_shader("compositor_downsampled_gaussian_reconstruct");
+  GPU_shader_bind(&shader);
   GPU_shader_uniform_2iv(shader, "input_size", working.size);
   GPU_shader_uniform_2iv(shader, "input_padding", working.padding);
-  bind_as_bilinear_texture(shader, filtered, "input_tx");
-  output.bind_as_image(shader, "output_img");
-  compute_dispatch_threads_at_least(shader, size);
+  bind_as_bilinear_texture(&shader, filtered, "input_tx");
+  output.bind_as_image(&shader, "output_img");
+  compute_dispatch_threads_at_least(&shader, size);
   filtered.unbind_as_texture();
   output.unbind_as_image();
   GPU_shader_unbind();

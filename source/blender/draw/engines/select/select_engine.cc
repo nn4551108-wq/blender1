@@ -105,15 +105,15 @@ struct Instance : public DrawEngine {
                                  GPU_SHADER_CFG_CLIPPED :
                                  GPU_SHADER_CFG_DEFAULT;
 
-    StaticData::Shaders *sh_data = &e_data.sh_data[sh_cfg];
+    StaticData::Shaders &sh_data = e_data.sh_data[sh_cfg];
 
     /* Prepass */
-    if (!sh_data->select_id_flat) {
-      sh_data->select_id_flat = GPU_shader_create_from_info_name(
+    if (!sh_data.select_id_flat) {
+      sh_data.select_id_flat = GPU_shader_create_from_info_name(
           sh_cfg == GPU_SHADER_CFG_CLIPPED ? "select_id_flat_clipped" : "select_id_flat");
     }
-    if (!sh_data->select_id_uniform) {
-      sh_data->select_id_uniform = GPU_shader_create_from_info_name(
+    if (!sh_data.select_id_uniform) {
+      sh_data.select_id_uniform = GPU_shader_create_from_info_name(
           sh_cfg == GPU_SHADER_CFG_CLIPPED ? "select_id_uniform_clipped" : "select_id_uniform");
     }
   }
@@ -125,10 +125,10 @@ struct Instance : public DrawEngine {
                                  GPU_SHADER_CFG_CLIPPED :
                                  GPU_SHADER_CFG_DEFAULT;
 
-    StaticData::Shaders *sh = &e_data.sh_data[sh_cfg];
+    StaticData::Shaders &sh = e_data.sh_data[sh_cfg];
 
     if (e_data.context.select_mode == -1) {
-      e_data.context.select_mode = get_object_select_mode(draw_ctx->scene, draw_ctx->obact);
+      e_data.context.select_mode = get_object_select_mode(draw_ctx->scene, *draw_ctx->obact);
       BLI_assert(e_data.context.select_mode != 0);
     }
 
@@ -153,7 +153,8 @@ struct Instance : public DrawEngine {
     /* Note there might be less than 6 planes, but we always compute the 6 of them for simplicity.
      */
     int clipping_plane_count = RV3D_CLIPPING_ENABLED(draw_ctx->v3d, draw_ctx->rv3d) ? 6 : 0;
-    int plane_len = min((bke::region_view3d_lock_flags_get(draw_ctx->rv3d) & RV3D_BOXCLIP) ? 4 : 6,
+    int plane_len = min((bke::region_view3d_lock_flags_get(*draw_ctx->rv3d) & RV3D_BOXCLIP) ? 4 :
+                                                                                              6,
                         clipping_plane_count);
 
     for (auto i : IndexRange(plane_len)) {
@@ -170,14 +171,14 @@ struct Instance : public DrawEngine {
       depth_occlude = nullptr;
       {
         auto &sub = depth_only_ps.sub("DepthOnly");
-        sub.shader_set(sh->select_id_uniform);
+        sub.shader_set(sh.select_id_uniform);
         sub.push_constant("retopology_offset", retopology_offset);
         sub.push_constant("select_id", 0);
         depth_only = &sub;
       }
       if (retopology_occlusion) {
         auto &sub = depth_only_ps.sub("Occlusion");
-        sub.shader_set(sh->select_id_uniform);
+        sub.shader_set(sh.select_id_uniform);
         sub.push_constant("retopology_offset", 0.0f);
         sub.push_constant("select_id", 0);
         depth_occlude = &sub;
@@ -191,14 +192,14 @@ struct Instance : public DrawEngine {
       if (e_data.context.select_mode & SCE_SELECT_FACE) {
         auto &sub = select_face_ps.sub("Face");
         const float vertex_size = U.pixelsize * draw::overlay::Resources::vertex_size_get();
-        sub.shader_set(sh->select_id_flat);
+        sub.shader_set(sh.select_id_flat);
         sub.push_constant("vertex_size", float(2 * vertex_size));
         sub.push_constant("retopology_offset", retopology_offset);
         select_face_flat = &sub;
       }
       else {
         auto &sub = select_face_ps.sub("FaceNoSelect");
-        sub.shader_set(sh->select_id_uniform);
+        sub.shader_set(sh.select_id_uniform);
         sub.push_constant("select_id", 0);
         sub.push_constant("retopology_offset", retopology_offset);
         select_face_uniform = &sub;
@@ -210,7 +211,7 @@ struct Instance : public DrawEngine {
       if (e_data.context.select_mode & SCE_SELECT_EDGE) {
         auto &sub = select_edge_ps.sub("Sub");
         sub.state_set(state | DRW_STATE_FIRST_VERTEX_CONVENTION, clipping_plane_count);
-        sub.shader_set(sh->select_id_flat);
+        sub.shader_set(sh.select_id_flat);
         sub.push_constant("retopology_offset", retopology_offset);
         select_edge = &sub;
       }
@@ -222,7 +223,7 @@ struct Instance : public DrawEngine {
         const float vertex_size = U.pixelsize * draw::overlay::Resources::vertex_size_get();
         auto &sub = select_id_vert_ps.sub("Sub");
         sub.state_set(state, clipping_plane_count);
-        sub.shader_set(sh->select_id_flat);
+        sub.shader_set(sh.select_id_flat);
         sub.push_constant("vertex_size", float(2 * vertex_size));
         sub.push_constant("retopology_offset", retopology_offset);
         select_vert = &sub;
@@ -234,40 +235,40 @@ struct Instance : public DrawEngine {
     e_data.context.persmat = float4x4(draw_ctx->rv3d->persmat);
     e_data.context.max_index_drawn_len = 1;
     framebuffer_setup();
-    GPU_framebuffer_bind(e_data.framebuffer_select_id);
-    GPU_framebuffer_clear_color_depth(e_data.framebuffer_select_id, {0.0, 0.0, 0.0, 0.0}, 1.0f);
+    GPU_framebuffer_bind(*e_data.framebuffer_select_id);
+    GPU_framebuffer_clear_color_depth(*e_data.framebuffer_select_id, {0.0, 0.0, 0.0, 0.0}, 1.0f);
   }
 
-  ElemIndexRanges edit_mesh_sync(Object *ob,
-                                 const BMesh *bm,
+  ElemIndexRanges edit_mesh_sync(const Object &ob,
+                                 const BMesh &bm,
                                  ResourceHandleRange res_handle,
                                  short select_mode,
                                  bool draw_facedot,
                                  const uint initial_index)
   {
     using namespace blender::draw;
-    Mesh &mesh = DRW_object_get_data_for_drawing<Mesh>(*ob);
+    Mesh &mesh = DRW_object_get_data_for_drawing<Mesh>(ob);
 
     ElemIndexRanges ranges{};
     ranges.total = IndexRange::from_begin_size(initial_index, 0);
 
-    BM_mesh_elem_table_ensure(const_cast<BMesh *>(bm), BM_VERT | BM_EDGE | BM_FACE);
+    BM_mesh_elem_table_ensure(*const_cast<BMesh *>(&bm), BM_VERT | BM_EDGE | BM_FACE);
 
     if (select_mode & SCE_SELECT_FACE) {
-      ranges.face = alloc_range(ranges.total, bm->totface);
+      ranges.face = alloc_range(ranges.total, bm.totface);
 
       Batch *geom_faces = DRW_mesh_batch_cache_get_triangles_with_select_id(mesh);
-      PassSimple::Sub *face_sub = select_face_flat;
-      face_sub->push_constant("offset", int(ranges.face.start()));
-      face_sub->draw(geom_faces, res_handle);
+      PassSimple::Sub &face_sub = *select_face_flat;
+      face_sub.push_constant("offset", int(ranges.face.start()));
+      face_sub.draw(geom_faces, res_handle);
 
       if (draw_facedot) {
         Batch *geom_facedots = DRW_mesh_batch_cache_get_facedots_with_select_id(mesh);
-        face_sub->draw(geom_facedots, res_handle);
+        face_sub.draw(geom_facedots, res_handle);
       }
     }
     else {
-      if (ob->dt >= OB_SOLID) {
+      if (ob.dt >= OB_SOLID) {
 #ifdef USE_CAGE_OCCLUSION
         Batch *geom_faces = DRW_mesh_batch_cache_get_triangles_with_select_id(mesh);
 #else
@@ -279,7 +280,7 @@ struct Instance : public DrawEngine {
 
     /* Unlike faces, only draw edges if edge select mode. */
     if (select_mode & SCE_SELECT_EDGE) {
-      ranges.edge = alloc_range(ranges.total, bm->totedge);
+      ranges.edge = alloc_range(ranges.total, bm.totedge);
 
       Batch *geom_edges = DRW_mesh_batch_cache_get_edges_with_select_id(mesh);
       select_edge->push_constant("offset", int(ranges.edge.start()));
@@ -288,7 +289,7 @@ struct Instance : public DrawEngine {
 
     /* Unlike faces, only verts if vert select mode. */
     if (select_mode & SCE_SELECT_VERTEX) {
-      ranges.vert = alloc_range(ranges.total, bm->totvert);
+      ranges.vert = alloc_range(ranges.total, bm.totvert);
 
       Batch *geom_verts = DRW_mesh_batch_cache_get_verts_with_select_id(mesh);
       select_vert->push_constant("offset", int(ranges.vert.start()));
@@ -297,13 +298,13 @@ struct Instance : public DrawEngine {
     return ranges;
   }
 
-  ElemIndexRanges mesh_sync(Object *ob,
+  ElemIndexRanges mesh_sync(const Object &ob,
                             ResourceHandleRange res_handle,
                             short select_mode,
                             const uint initial_index)
   {
     using namespace blender::draw;
-    Mesh &mesh = DRW_object_get_data_for_drawing<Mesh>(*ob);
+    Mesh &mesh = DRW_object_get_data_for_drawing<Mesh>(ob);
 
     ElemIndexRanges ranges{};
     ranges.total = IndexRange::from_begin_size(initial_index, 0);
@@ -350,14 +351,14 @@ struct Instance : public DrawEngine {
         /* NOTE: it's important to get the edit-mesh before modifiers have been applied
          * because the evaluated mesh may not have an edit-mesh, see #138715.
          * Match edit-mesh access from #mesh_render_data_create. */
-        const Mesh *orig_edit_mesh = is_editmode ? BKE_object_get_pre_modified_mesh(ob) : nullptr;
-        const BMesh *bm = orig_edit_mesh ? BKE_editmesh_bmesh_get(orig_edit_mesh) : nullptr;
+        const Mesh *orig_edit_mesh = is_editmode ? BKE_object_get_pre_modified_mesh(*ob) : nullptr;
+        const BMesh *bm = orig_edit_mesh ? BKE_editmesh_bmesh_get(*orig_edit_mesh) : nullptr;
 
         if (bm) {
           bool draw_facedot = check_ob_drawface_dot(select_mode, v3d, eDrawType(ob->dt));
-          return edit_mesh_sync(ob, bm, res_handle, select_mode, draw_facedot, index_start);
+          return edit_mesh_sync(*ob, *bm, res_handle, select_mode, draw_facedot, index_start);
         }
-        return mesh_sync(ob, res_handle, select_mode, index_start);
+        return mesh_sync(*ob, res_handle, select_mode, index_start);
       }
       case OB_CURVES_LEGACY:
       case OB_SURF:
@@ -415,14 +416,14 @@ struct Instance : public DrawEngine {
     }
 
     {
-      DefaultFramebufferList *dfbl = draw_ctx->viewport_framebuffer_list_get();
-      GPU_framebuffer_bind(dfbl->depth_only_fb);
-      GPU_framebuffer_clear_depth(dfbl->depth_only_fb, 1.0f);
+      DefaultFramebufferList &dfbl = *draw_ctx->viewport_framebuffer_list_get();
+      GPU_framebuffer_bind(*dfbl.depth_only_fb);
+      GPU_framebuffer_clear_depth(*dfbl.depth_only_fb, 1.0f);
       manager.submit(depth_only_ps, view_faces);
     }
 
     /* Setup framebuffer */
-    GPU_framebuffer_bind(e_data.framebuffer_select_id);
+    GPU_framebuffer_bind(*e_data.framebuffer_select_id);
 
     manager.submit(select_face_ps, view_faces);
 
@@ -437,20 +438,20 @@ struct Instance : public DrawEngine {
   }
 
  private:
-  void framebuffer_setup()
+  void framebuffer_setup() const
   {
     StaticData &e_data = StaticData::get();
-    DefaultTextureList *dtxl = draw_ctx->viewport_texture_list_get();
+    DefaultTextureList &dtxl = *draw_ctx->viewport_texture_list_get();
     int size[2];
-    size[0] = GPU_texture_width(dtxl->depth);
-    size[1] = GPU_texture_height(dtxl->depth);
+    size[0] = GPU_texture_width(*dtxl.depth);
+    size[1] = GPU_texture_height(*dtxl.depth);
 
     if (e_data.framebuffer_select_id == nullptr) {
       e_data.framebuffer_select_id = GPU_framebuffer_create("framebuffer_select_id");
     }
 
-    if ((e_data.texture_u32 != nullptr) && ((GPU_texture_width(e_data.texture_u32) != size[0]) ||
-                                            (GPU_texture_height(e_data.texture_u32) != size[1])))
+    if ((e_data.texture_u32 != nullptr) && ((GPU_texture_width(*e_data.texture_u32) != size[0]) ||
+                                            (GPU_texture_height(*e_data.texture_u32) != size[1])))
     {
       GPU_texture_free(e_data.texture_u32);
       e_data.texture_u32 = nullptr;
@@ -458,30 +459,30 @@ struct Instance : public DrawEngine {
 
     /* Make sure the depth texture is attached.
      * It may disappear when loading another Blender session. */
-    GPU_framebuffer_texture_attach(e_data.framebuffer_select_id, dtxl->depth, 0, 0);
+    GPU_framebuffer_texture_attach(*e_data.framebuffer_select_id, dtxl.depth, 0, 0);
 
     if (e_data.texture_u32 == nullptr) {
       eGPUTextureUsage usage = GPU_TEXTURE_USAGE_SHADER_READ | GPU_TEXTURE_USAGE_ATTACHMENT;
       e_data.texture_u32 = GPU_texture_create_2d(
           "select_buf_ids", size[0], size[1], 1, gpu::TextureFormat::UINT_32, usage, nullptr);
-      GPU_framebuffer_texture_attach(e_data.framebuffer_select_id, e_data.texture_u32, 0, 0);
+      GPU_framebuffer_texture_attach(*e_data.framebuffer_select_id, e_data.texture_u32, 0, 0);
 
-      GPU_framebuffer_check_valid(e_data.framebuffer_select_id, nullptr);
+      GPU_framebuffer_check_valid(*e_data.framebuffer_select_id, nullptr);
     }
   }
 
-  short get_object_select_mode(Scene *scene, Object *ob)
+  short get_object_select_mode(const Scene *scene, Object &ob) const
   {
     short select_mode = 0;
-    if (ob->mode & (OB_MODE_WEIGHT_PAINT | OB_MODE_VERTEX_PAINT | OB_MODE_TEXTURE_PAINT)) {
+    if (ob.mode & (OB_MODE_WEIGHT_PAINT | OB_MODE_VERTEX_PAINT | OB_MODE_TEXTURE_PAINT)) {
       /* In order to sample flat colors for vertex weights / texture-paint / vertex-paint
        * we need to be in SCE_SELECT_FACE mode so select_cache_init() correctly sets up
        * a shgroup with select_id_flat.
        * Note this is not working correctly for vertex-paint (yet), but has been discussed
        * in #66645 and there is a solution by @mano-wii in P1032.
        * So OB_MODE_VERTEX_PAINT is already included here [required for P1032 I guess]. */
-      Mesh *me_orig = id_cast<Mesh *>(DEG_get_original(ob)->data);
-      if (me_orig->editflag & ME_EDIT_PAINT_VERT_SEL) {
+      const Mesh &me_orig = *id_cast<Mesh *>(DEG_get_original(&ob)->data);
+      if (me_orig.editflag & ME_EDIT_PAINT_VERT_SEL) {
         select_mode = SCE_SELECT_VERTEX;
       }
       else {
@@ -495,7 +496,7 @@ struct Instance : public DrawEngine {
     return select_mode;
   }
 
-  bool check_ob_drawface_dot(short select_mode, const View3D *v3d, eDrawType dt)
+  bool check_ob_drawface_dot(short select_mode, const View3D *v3d, eDrawType dt) const
   {
     if (select_mode & SCE_SELECT_FACE) {
       if ((dt < OB_SOLID) || XRAY_FLAG_ENABLED(v3d)) {
@@ -510,7 +511,7 @@ struct Instance : public DrawEngine {
 
   /* Return a new range if size `n` after `total_range` and grow `total_range` by the same amount.
    */
-  IndexRange alloc_range(IndexRange &total_range, uint size)
+  IndexRange alloc_range(IndexRange &total_range, uint size) const
   {
     const IndexRange indices = total_range.after(size);
     total_range = IndexRange::from_begin_size(total_range.start(), total_range.size() + size);
@@ -518,18 +519,18 @@ struct Instance : public DrawEngine {
   }
 };
 
-DrawEngine *Engine::create_instance()
+DrawEngine &Engine::create_instance() const
 {
-  return new Instance();
+  return *new Instance();
 }
 
 void Engine::free_static()
 {
   Instance::StaticData &e_data = Instance::StaticData::get();
   for (int sh_data_index = 0; sh_data_index < ARRAY_SIZE(e_data.sh_data); sh_data_index++) {
-    Instance::StaticData::Shaders *sh_data = &e_data.sh_data[sh_data_index];
-    GPU_SHADER_FREE_SAFE(sh_data->select_id_flat);
-    GPU_SHADER_FREE_SAFE(sh_data->select_id_uniform);
+    Instance::StaticData::Shaders &sh_data = e_data.sh_data[sh_data_index];
+    GPU_SHADER_FREE_SAFE(sh_data.select_id_flat);
+    GPU_SHADER_FREE_SAFE(sh_data.select_id_uniform);
   }
 
   GPU_TEXTURE_FREE_SAFE(e_data.texture_u32);
@@ -546,10 +547,10 @@ void Engine::free_static()
 
 using namespace blender::draw::edit_select;
 
-SELECTID_Context *DRW_select_engine_context_get()
+SELECTID_Context &DRW_select_engine_context_get()
 {
   Instance::StaticData &e_data = Instance::StaticData::get();
-  return &e_data.context;
+  return e_data.context;
 }
 
 gpu::FrameBuffer *DRW_engine_select_framebuffer_get()

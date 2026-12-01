@@ -397,31 +397,31 @@ void GPU_shader_bind(gpu::Shader *gpu_shader,
   BLI_assert_msg(constants_state != nullptr || shader->constants->is_empty(),
                  "Shader requires specialization constants but none was passed");
 
-  Context *ctx = Context::get();
+  Context &ctx = *Context::get();
 
-  if (ctx->shader != shader) {
-    ctx->shader = shader;
+  if (ctx.shader != shader) {
+    ctx.shader = shader;
     shader->bind(constants_state);
-    GPU_matrix_bind(gpu_shader);
-    Shader::set_srgb_uniform(ctx, gpu_shader);
+    GPU_matrix_bind(*gpu_shader);
+    Shader::set_srgb_uniform(ctx, *gpu_shader);
     /* Blender working color space do not change during the drawing of the frame.
      * So we can just set the uniform once. */
-    Shader::set_scene_linear_to_xyz_uniform(gpu_shader);
+    Shader::set_scene_linear_to_xyz_uniform(*gpu_shader);
   }
   else {
     if (constants_state) {
       shader->bind(constants_state);
     }
-    if (ctx->shader_builtin_srgb_is_dirty) {
-      Shader::set_srgb_uniform(ctx, gpu_shader);
+    if (ctx.shader_builtin_srgb_is_dirty) {
+      Shader::set_srgb_uniform(ctx, *gpu_shader);
     }
     if (GPU_matrix_dirty_get()) {
-      GPU_matrix_bind(gpu_shader);
+      GPU_matrix_bind(*gpu_shader);
     }
   }
 #if GPU_SHADER_PRINTF_ENABLE
-  if (!ctx->printf_buf.is_empty()) {
-    GPU_storagebuf_bind(ctx->printf_buf.last(), GPU_SHADER_PRINTF_SLOT);
+  if (!ctx.printf_buf.is_empty()) {
+    GPU_storagebuf_bind(*ctx.printf_buf.last(), GPU_SHADER_PRINTF_SLOT);
   }
 #endif
 }
@@ -455,9 +455,9 @@ gpu::Shader *GPU_shader_get_bound()
 /** \name Shader name
  * \{ */
 
-const char *GPU_shader_get_name(gpu::Shader *shader)
+const char *GPU_shader_get_name(const gpu::Shader &shader)
 {
-  return shader->name_get().c_str();
+  return shader.name_get().c_str();
 }
 
 /** \} */
@@ -471,15 +471,15 @@ void GPU_shader_set_parent(gpu::Shader *shader, gpu::Shader *parent)
   BLI_assert(shader != nullptr);
   BLI_assert(shader != parent);
   if (shader != parent) {
-    Shader *shd_child = shader;
+    Shader &shd_child = *shader;
     Shader *shd_parent = parent;
-    shd_child->parent_set(shd_parent);
+    shd_child.parent_set(shd_parent);
   }
 }
 
-void GPU_shader_warm_cache(gpu::Shader *shader, int limit)
+void GPU_shader_warm_cache(gpu::Shader &shader, int limit)
 {
-  shader->warm_cache(limit);
+  shader.warm_cache(limit);
 }
 
 /** \} */
@@ -488,9 +488,9 @@ void GPU_shader_warm_cache(gpu::Shader *shader, int limit)
 /** \name Assign specialization constants.
  * \{ */
 
-const shader::SpecializationConstants &GPU_shader_get_default_constant_state(gpu::Shader *sh)
+const shader::SpecializationConstants &GPU_shader_get_default_constant_state(const gpu::Shader &sh)
 {
-  return *sh->constants;
+  return *sh.constants;
 }
 
 void Shader::specialization_constants_init(const shader::ShaderCreateInfo &info)
@@ -526,107 +526,107 @@ void GPU_shader_async_specialization_cancel(AsyncSpecializationHandle &handle)
 /** \name Uniforms / Resource location
  * \{ */
 
-int GPU_shader_get_uniform(gpu::Shader *shader, const char *name)
+int GPU_shader_get_uniform(const gpu::Shader &shader, const char *name)
 {
-  const ShaderInterface *interface = shader->interface;
-  const ShaderInput *uniform = interface->uniform_get(name);
+  const ShaderInterface &interface = *shader.interface;
+  const ShaderInput *uniform = interface.uniform_get(name);
   return uniform ? uniform->location : -1;
 }
 
-int GPU_shader_get_constant(gpu::Shader *shader, const char *name)
+int GPU_shader_get_constant(const gpu::Shader &shader, const char *name)
 {
-  const ShaderInterface *interface = shader->interface;
-  const ShaderInput *constant = interface->constant_get(name);
+  const ShaderInterface &interface = *shader.interface;
+  const ShaderInput *constant = interface.constant_get(name);
   return constant ? constant->location : -1;
 }
 
-int GPU_shader_get_builtin_uniform(gpu::Shader *shader, int builtin)
+int GPU_shader_get_builtin_uniform(const gpu::Shader &shader, int builtin)
 {
-  const ShaderInterface *interface = shader->interface;
-  return interface->uniform_builtin(GPUUniformBuiltin(builtin));
+  const ShaderInterface &interface = *shader.interface;
+  return interface.uniform_builtin(GPUUniformBuiltin(builtin));
 }
 
-int GPU_shader_get_ssbo_binding(gpu::Shader *shader, const char *name)
+int GPU_shader_get_ssbo_binding(const gpu::Shader &shader, const char *name)
 {
-  const ShaderInterface *interface = shader->interface;
-  const ShaderInput *ssbo = interface->ssbo_get(name);
+  const ShaderInterface &interface = *shader.interface;
+  const ShaderInput *ssbo = interface.ssbo_get(name);
   return ssbo ? ssbo->location : -1;
 }
 
-int GPU_shader_get_uniform_block(gpu::Shader *shader, const char *name)
+int GPU_shader_get_uniform_block(const gpu::Shader &shader, const char *name)
 {
-  const ShaderInterface *interface = shader->interface;
-  const ShaderInput *ubo = interface->ubo_get(name);
+  const ShaderInterface &interface = *shader.interface;
+  const ShaderInput *ubo = interface.ubo_get(name);
   return ubo ? ubo->location : -1;
 }
 
-int GPU_shader_get_ubo_binding(gpu::Shader *shader, const char *name)
+int GPU_shader_get_ubo_binding(const gpu::Shader *shader, const char *name)
 {
-  const ShaderInterface *interface = shader->interface;
-  const ShaderInput *ubo = interface->ubo_get(name);
+  const ShaderInterface &interface = *shader->interface;
+  const ShaderInput *ubo = interface.ubo_get(name);
   return ubo ? ubo->binding : -1;
 }
 
-int GPU_shader_get_sampler_binding(gpu::Shader *shader, const char *name)
+int GPU_shader_get_sampler_binding(const gpu::Shader *shader, const char *name)
 {
-  const ShaderInterface *interface = shader->interface;
-  const ShaderInput *tex = interface->uniform_get(name);
+  const ShaderInterface &interface = *shader->interface;
+  const ShaderInput *tex = interface.uniform_get(name);
   return tex ? tex->binding : -1;
 }
 
-int GPU_shader_get_tlas_binding(gpu::Shader *shader, const char *name)
+int GPU_shader_get_tlas_binding(const gpu::Shader &shader, const char *name)
 {
-  const ShaderInterface *interface = shader->interface;
-  const ShaderInput *tlas = interface->tlas_get(name);
+  const ShaderInterface &interface = *shader.interface;
+  const ShaderInput *tlas = interface.tlas_get(name);
   return tlas ? tlas->location : -1;
 }
 
-uint GPU_shader_get_attribute_len(const gpu::Shader *shader)
+uint GPU_shader_get_attribute_len(const gpu::Shader &shader)
 {
-  const ShaderInterface *interface = shader->interface;
-  return interface->valid_bindings_get(interface->inputs_, interface->attr_len_);
+  const ShaderInterface &interface = *shader.interface;
+  return interface.valid_bindings_get(interface.inputs_, interface.attr_len_);
 }
 
-uint GPU_shader_get_ssbo_input_len(const gpu::Shader *shader)
+uint GPU_shader_get_ssbo_input_len(const gpu::Shader &shader)
 {
-  const ShaderInterface *interface = shader->interface;
-  return interface->ssbo_len_;
+  const ShaderInterface &interface = *shader.interface;
+  return interface.ssbo_len_;
 }
 
-int GPU_shader_get_attribute(const gpu::Shader *shader, const char *name)
+int GPU_shader_get_attribute(const gpu::Shader &shader, const char *name)
 {
-  const ShaderInterface *interface = shader->interface;
-  const ShaderInput *attr = interface->attr_get(name);
+  const ShaderInterface &interface = *shader.interface;
+  const ShaderInput *attr = interface.attr_get(name);
   return attr ? attr->location : -1;
 }
 
-bool GPU_shader_get_attribute_info(const gpu::Shader *shader,
+bool GPU_shader_get_attribute_info(const gpu::Shader &shader,
                                    int attr_location,
                                    char r_name[256],
-                                   int *r_type)
+                                   int &r_type)
 {
-  const ShaderInterface *interface = shader->interface;
+  const ShaderInterface &interface = *shader.interface;
 
-  const ShaderInput *attr = interface->attr_get(attr_location);
+  const ShaderInput *attr = interface.attr_get(attr_location);
   if (!attr) {
     return false;
   }
 
-  BLI_strncpy(r_name, interface->input_name_get(attr), 256);
-  *r_type = attr->location != -1 ? interface->attr_types_[attr->location] : -1;
+  BLI_strncpy(r_name, interface.input_name_get(*attr), 256);
+  r_type = attr->location != -1 ? interface.attr_types_[attr->location] : -1;
   return true;
 }
 
-bool GPU_shader_get_ssbo_input_info(const gpu::Shader *shader, int ssbo_location, char r_name[256])
+bool GPU_shader_get_ssbo_input_info(const gpu::Shader &shader, int ssbo_location, char r_name[256])
 {
-  const ShaderInterface *interface = shader->interface;
+  const ShaderInterface &interface = *shader.interface;
 
-  const ShaderInput *ssbo_input = interface->ssbo_get(ssbo_location);
+  const ShaderInput *ssbo_input = interface.ssbo_get(ssbo_location);
   if (!ssbo_input) {
     return false;
   }
 
-  BLI_strncpy(r_name, interface->input_name_get(ssbo_input), 256);
+  BLI_strncpy(r_name, interface.input_name_get(*ssbo_input), 256);
   return true;
 }
 
@@ -637,9 +637,9 @@ bool GPU_shader_get_ssbo_input_info(const gpu::Shader *shader, int ssbo_location
  * \{ */
 
 void GPU_shader_uniform_float_ex(
-    gpu::Shader *shader, int loc, int len, int array_size, const float *value)
+    gpu::Shader &shader, int loc, int len, int array_size, const float *value)
 {
-  shader->uniform_float(loc, len, array_size, value);
+  shader.uniform_float(loc, len, array_size, value);
 }
 
 void GPU_shader_uniform_int_ex(
@@ -650,7 +650,7 @@ void GPU_shader_uniform_int_ex(
 
 void GPU_shader_uniform_1i(gpu::Shader *sh, const char *name, int value)
 {
-  const int loc = GPU_shader_get_uniform(sh, name);
+  const int loc = GPU_shader_get_uniform(*sh, name);
   GPU_shader_uniform_int_ex(sh, loc, 1, 1, &value);
 }
 
@@ -679,66 +679,66 @@ void GPU_shader_uniform_4f(gpu::Shader *sh, const char *name, float x, float y, 
 
 void GPU_shader_uniform_1f(gpu::Shader *sh, const char *name, float value)
 {
-  const int loc = GPU_shader_get_uniform(sh, name);
-  GPU_shader_uniform_float_ex(sh, loc, 1, 1, &value);
+  const int loc = GPU_shader_get_uniform(*sh, name);
+  GPU_shader_uniform_float_ex(*sh, loc, 1, 1, &value);
 }
 
 void GPU_shader_uniform_2fv(gpu::Shader *sh, const char *name, const float data[2])
 {
-  const int loc = GPU_shader_get_uniform(sh, name);
-  GPU_shader_uniform_float_ex(sh, loc, 2, 1, data);
+  const int loc = GPU_shader_get_uniform(*sh, name);
+  GPU_shader_uniform_float_ex(*sh, loc, 2, 1, data);
 }
 
 void GPU_shader_uniform_3fv(gpu::Shader *sh, const char *name, const float data[3])
 {
-  const int loc = GPU_shader_get_uniform(sh, name);
-  GPU_shader_uniform_float_ex(sh, loc, 3, 1, data);
+  const int loc = GPU_shader_get_uniform(*sh, name);
+  GPU_shader_uniform_float_ex(*sh, loc, 3, 1, data);
 }
 
 void GPU_shader_uniform_4fv(gpu::Shader *sh, const char *name, const float data[4])
 {
-  const int loc = GPU_shader_get_uniform(sh, name);
-  GPU_shader_uniform_float_ex(sh, loc, 4, 1, data);
+  const int loc = GPU_shader_get_uniform(*sh, name);
+  GPU_shader_uniform_float_ex(*sh, loc, 4, 1, data);
 }
 
-void GPU_shader_uniform_2iv(gpu::Shader *sh, const char *name, const int data[2])
+void GPU_shader_uniform_2iv(gpu::Shader &sh, const char *name, const int data[2])
 {
   const int loc = GPU_shader_get_uniform(sh, name);
-  GPU_shader_uniform_int_ex(sh, loc, 2, 1, data);
+  GPU_shader_uniform_int_ex(&sh, loc, 2, 1, data);
 }
 
-void GPU_shader_uniform_3iv(gpu::Shader *sh, const char *name, const int data[3])
+void GPU_shader_uniform_3iv(gpu::Shader &sh, const char *name, const int data[3])
 {
   const int loc = GPU_shader_get_uniform(sh, name);
-  GPU_shader_uniform_int_ex(sh, loc, 3, 1, data);
+  GPU_shader_uniform_int_ex(&sh, loc, 3, 1, data);
 }
 
-void GPU_shader_uniform_mat4(gpu::Shader *sh, const char *name, const float data[4][4])
+void GPU_shader_uniform_mat4(gpu::Shader &sh, const char *name, const float data[4][4])
 {
   const int loc = GPU_shader_get_uniform(sh, name);
   GPU_shader_uniform_float_ex(sh, loc, 16, 1, reinterpret_cast<const float *>(data));
 }
 
-void GPU_shader_uniform_mat3(gpu::Shader *sh, const char *name, const float data[3][3])
+void GPU_shader_uniform_mat3(gpu::Shader &sh, const char *name, const float data[3][3])
 {
   const int loc = GPU_shader_get_uniform(sh, name);
   GPU_shader_uniform_float_ex(sh, loc, 9, 1, reinterpret_cast<const float *>(data));
 }
 
-void GPU_shader_uniform_mat3_as_mat4(gpu::Shader *sh, const char *name, const float data[3][3])
+void GPU_shader_uniform_mat3_as_mat4(gpu::Shader &sh, const char *name, const float data[3][3])
 {
   float matrix[4][4];
   copy_m4_m3(matrix, data);
   GPU_shader_uniform_mat4(sh, name, matrix);
 }
 
-void GPU_shader_uniform_1f_array(gpu::Shader *sh, const char *name, int len, const float *val)
+void GPU_shader_uniform_1f_array(gpu::Shader &sh, const char *name, int len, const float *val)
 {
   const int loc = GPU_shader_get_uniform(sh, name);
   GPU_shader_uniform_float_ex(sh, loc, 1, len, val);
 }
 
-void GPU_shader_uniform_2fv_array(gpu::Shader *sh,
+void GPU_shader_uniform_2fv_array(gpu::Shader &sh,
                                   const char *name,
                                   int len,
                                   const float (*val)[2])
@@ -752,8 +752,8 @@ void GPU_shader_uniform_4fv_array(gpu::Shader *sh,
                                   int len,
                                   const float (*val)[4])
 {
-  const int loc = GPU_shader_get_uniform(sh, name);
-  GPU_shader_uniform_float_ex(sh, loc, 4, len, reinterpret_cast<const float *>(val));
+  const int loc = GPU_shader_get_uniform(*sh, name);
+  GPU_shader_uniform_float_ex(*sh, loc, 4, len, reinterpret_cast<const float *>(val));
 }
 
 /** \} */
@@ -771,16 +771,16 @@ namespace gpu {
  * frame-buffer color-space.
  * \{ */
 
-void Shader::set_srgb_uniform(Context *ctx, gpu::Shader *shader)
+void Shader::set_srgb_uniform(Context &ctx, gpu::Shader &shader)
 {
   int32_t loc = GPU_shader_get_builtin_uniform(shader, GPU_UNIFORM_SRGB_TRANSFORM);
   if (loc != -1) {
-    GPU_shader_uniform_int_ex(shader, loc, 1, 1, &ctx->shader_builtin_srgb_transform);
+    GPU_shader_uniform_int_ex(&shader, loc, 1, 1, &ctx.shader_builtin_srgb_transform);
   }
-  ctx->shader_builtin_srgb_is_dirty = false;
+  ctx.shader_builtin_srgb_is_dirty = false;
 }
 
-void Shader::set_scene_linear_to_xyz_uniform(gpu::Shader *shader)
+void Shader::set_scene_linear_to_xyz_uniform(gpu::Shader &shader)
 {
   int32_t loc = GPU_shader_get_builtin_uniform(shader, GPU_UNIFORM_SCENE_LINEAR_XFORM);
   if (loc != -1) {
@@ -790,10 +790,10 @@ void Shader::set_scene_linear_to_xyz_uniform(gpu::Shader *shader)
 
 void Shader::set_framebuffer_srgb_target(int use_srgb_to_linear)
 {
-  Context *ctx = Context::get();
-  if (ctx->shader_builtin_srgb_transform != use_srgb_to_linear) {
-    ctx->shader_builtin_srgb_transform = use_srgb_to_linear;
-    ctx->shader_builtin_srgb_is_dirty = true;
+  Context &ctx = *Context::get();
+  if (ctx.shader_builtin_srgb_transform != use_srgb_to_linear) {
+    ctx.shader_builtin_srgb_transform = use_srgb_to_linear;
+    ctx.shader_builtin_srgb_is_dirty = true;
   }
 }
 
@@ -803,7 +803,8 @@ void Shader::set_framebuffer_srgb_target(int use_srgb_to_linear)
 /** \name ShaderCompiler
  * \{ */
 
-Shader *ShaderCompiler::compile(const shader::ShaderCreateInfo &orig_info, bool is_codegen_only)
+Shader *ShaderCompiler::compile(const shader::ShaderCreateInfo &orig_info,
+                                bool is_codegen_only) const
 {
   using Clock = std::chrono::steady_clock;
   using TimePoint = Clock::time_point;
@@ -1142,17 +1143,17 @@ void ShaderCompiler::async_compilation_cancel(AsyncCompilationHandle &handle)
   {
     std::unique_lock lock(mutex_);
 
-    AsyncCompilation *compilation = async_compilations_.pop(handle);
-    if (compilation_worker_ && compilation_worker_->cancel_work(compilation->work->id)) {
-      compilation->is_ready = true;
+    AsyncCompilation &compilation = *async_compilations_.pop(handle);
+    if (compilation_worker_ && compilation_worker_->cancel_work(compilation.work->id)) {
+      compilation.is_ready = true;
     }
 
     /* If it was already being compiled, wait until it's ready so the calling thread can safely
      * delete the ShaderCreateInfos. */
-    compilation_finished_notification_.wait(lock, [&]() { return compilation->is_ready == true; });
-    GPU_shader_free(compilation->shader);
-    compilation->shader = nullptr;
-    MEM_delete(compilation);
+    compilation_finished_notification_.wait(lock, [&]() { return compilation.is_ready == true; });
+    GPU_shader_free(compilation.shader);
+    compilation.shader = nullptr;
+    MEM_delete(&compilation);
 
     handle = 0;
   }
@@ -1175,9 +1176,9 @@ Shader *ShaderCompiler::async_compilation_finalize(AsyncCompilationHandle &handl
   compilation_finished_notification_.wait(
       lock, [&]() { return async_compilations_.lookup(handle)->is_ready == true; });
 
-  AsyncCompilation *compilation = async_compilations_.pop(handle);
-  Shader *shader = compilation->shader;
-  MEM_delete(compilation);
+  AsyncCompilation &compilation = *async_compilations_.pop(handle);
+  Shader *shader = compilation.shader;
+  MEM_delete(&compilation);
   handle = 0;
 
   return shader;
@@ -1213,7 +1214,7 @@ bool ShaderCompiler::async_specialization_is_ready(AsyncSpecializationHandle &ha
 
   std::lock_guard lock(mutex_);
   if (async_compilations_.lookup(handle)->is_ready) {
-    AsyncCompilation *compilation = async_compilations_.pop(handle);
+    const AsyncCompilation *compilation = async_compilations_.pop(handle);
     MEM_delete(compilation);
     handle = 0;
   }
@@ -1223,25 +1224,25 @@ bool ShaderCompiler::async_specialization_is_ready(AsyncSpecializationHandle &ha
 
 void ShaderCompiler::do_work_static_cb(void *payload)
 {
-  ParallelWork *work = reinterpret_cast<ParallelWork *>(payload);
-  work->compiler->do_work(*work);
+  ParallelWork &work = *reinterpret_cast<ParallelWork *>(payload);
+  work.compiler->do_work(work);
 }
 
 void ShaderCompiler::do_work(ParallelWork &work)
 {
-  AsyncCompilation *compilation = work.compilation;
+  AsyncCompilation &compilation = *work.compilation;
 
   /* Compile */
-  if (!compilation->is_specialization()) {
-    compilation->shader = compile_shader(*compilation->info);
+  if (!compilation.is_specialization()) {
+    compilation.shader = compile_shader(*compilation.info);
   }
   else {
-    specialize_shader(*compilation->specialization);
+    specialize_shader(*compilation.specialization);
   }
 
   {
     std::unique_lock lock(mutex_);
-    compilation->is_ready = true;
+    compilation.is_ready = true;
   }
 
   compilation_finished_notification_.notify_all();
@@ -1265,7 +1266,7 @@ bool ShaderCompiler::is_compiling_impl()
     return true;
   }
 
-  for (AsyncCompilation *compilation : async_compilations_.values()) {
+  for (const AsyncCompilation *compilation : async_compilations_.values()) {
     if (!compilation->is_ready) {
       return true;
     }

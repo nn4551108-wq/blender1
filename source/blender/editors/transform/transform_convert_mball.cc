@@ -31,7 +31,7 @@ namespace blender::ed::transform {
 static void createTransMBallVerts(bContext * /*C*/, TransInfo *t)
 {
   FOREACH_TRANS_DATA_CONTAINER (t, tc) {
-    MetaBall *mb = id_cast<MetaBall *>(tc->obedit->data);
+    MetaBall &mb = *id_cast<MetaBall *>(tc->obedit->data);
     TransData *td;
     TransDataExtension *tx;
     float mtx[3][3], smtx[3][3];
@@ -40,7 +40,7 @@ static void createTransMBallVerts(bContext * /*C*/, TransInfo *t)
     const bool is_prop_connected = (t->flag & T_PROP_CONNECTED) != 0;
 
     /* Count totals. */
-    for (MetaElem &ml : *mb->editelems) {
+    for (const MetaElem &ml : *mb.editelems) {
       if (ml.flag & SELECT) {
         countsel++;
       }
@@ -70,7 +70,7 @@ static void createTransMBallVerts(bContext * /*C*/, TransInfo *t)
     copy_m3_m4(mtx, tc->obedit->object_to_world().ptr());
     pseudoinverse_m3_m3(smtx, mtx, PSEUDOINVERSE_EPSILON);
 
-    for (MetaElem &ml : *mb->editelems) {
+    for (MetaElem &ml : *mb.editelems) {
       if (is_prop_edit || (ml.flag & SELECT)) {
         td->loc = &ml.x;
         copy_v3_v3(td->iloc, td->loc);

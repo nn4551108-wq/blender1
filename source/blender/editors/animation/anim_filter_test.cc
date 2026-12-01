@@ -34,7 +34,7 @@ class ActionFilterTest : public bke::BlenderGTestBase {
 
   void SetUp() override
   {
-    bmain = BKE_main_new();
+    bmain = &BKE_main_new();
     G_MAIN = bmain; /* For BKE_animdata_free(). */
 
     action = &BKE_id_new<bAction>(bmain, "ACÄnimåtië")->wrap();
@@ -109,31 +109,31 @@ TEST_F(ActionFilterTest, slots_expanded_or_not)
                                 ANIMFILTER_FOREDIT | ANIMFILTER_NODUPLIS |
                                 ANIMFILTER_LIST_CHANNELS);
     const int num_entries = ANIM_animdata_filter(
-        &ac, &anim_data, filter, ac.data, eAnimCont_Types(ac.datatype));
+        ac, &anim_data, filter, ac.data, eAnimCont_Types(ac.datatype));
     EXPECT_EQ(2, num_entries);
     EXPECT_EQ(2, anim_data.count());
 
     ASSERT_GE(num_entries, 1)
         << "Missing 1st ANIMTYPE_ACTION_SLOT entry, stopping to prevent crash";
-    const bAnimListElem *first_ale = static_cast<bAnimListElem *>(BLI_findlink(&anim_data, 0));
-    EXPECT_EQ(ANIMTYPE_ACTION_SLOT, first_ale->type);
-    EXPECT_EQ(ALE_ACTION_SLOT, first_ale->datatype);
-    EXPECT_EQ(&cube->id, first_ale->id) << "id should be the animated ID (" << cube->id.name
-                                        << ") but is (" << first_ale->id->name << ")";
-    EXPECT_EQ(cube->adt, first_ale->adt) << "adt should be the animated ID's animation data";
-    EXPECT_EQ(&action->id, first_ale->fcurve_owner_id) << "fcurve_owner_id should be the Action";
-    EXPECT_EQ(&action->id, first_ale->key_data) << "key_data should be the Action";
-    EXPECT_EQ(&slot_cube, first_ale->data);
-    EXPECT_EQ(slot_cube.slot_flags, first_ale->flag);
+    const bAnimListElem &first_ale = *static_cast<bAnimListElem *>(BLI_findlink(&anim_data, 0));
+    EXPECT_EQ(ANIMTYPE_ACTION_SLOT, first_ale.type);
+    EXPECT_EQ(ALE_ACTION_SLOT, first_ale.datatype);
+    EXPECT_EQ(&cube->id, first_ale.id) << "id should be the animated ID (" << cube->id.name
+                                       << ") but is (" << first_ale.id->name << ")";
+    EXPECT_EQ(cube->adt, first_ale.adt) << "adt should be the animated ID's animation data";
+    EXPECT_EQ(&action->id, first_ale.fcurve_owner_id) << "fcurve_owner_id should be the Action";
+    EXPECT_EQ(&action->id, first_ale.key_data) << "key_data should be the Action";
+    EXPECT_EQ(&slot_cube, first_ale.data);
+    EXPECT_EQ(slot_cube.slot_flags, first_ale.flag);
 
     ASSERT_GE(num_entries, 2)
         << "Missing 2nd ANIMTYPE_ACTION_SLOT entry, stopping to prevent crash";
-    const bAnimListElem *second_ale = static_cast<bAnimListElem *>(BLI_findlink(&anim_data, 1));
-    EXPECT_EQ(ANIMTYPE_ACTION_SLOT, second_ale->type);
-    EXPECT_EQ(&slot_suzanne, second_ale->data);
+    const bAnimListElem &second_ale = *static_cast<bAnimListElem *>(BLI_findlink(&anim_data, 1));
+    EXPECT_EQ(ANIMTYPE_ACTION_SLOT, second_ale.type);
+    EXPECT_EQ(&slot_suzanne, second_ale.data);
     /* Assume the rest is set correctly, as it's the same code as tested above. */
 
-    ANIM_animdata_freelist(&anim_data);
+    ANIM_animdata_freelist(anim_data);
   }
 
   { /* Test with one expanded and one collapsed slot. */
@@ -146,7 +146,7 @@ TEST_F(ActionFilterTest, slots_expanded_or_not)
                                 ANIMFILTER_FOREDIT | ANIMFILTER_NODUPLIS |
                                 ANIMFILTER_LIST_CHANNELS);
     const int num_entries = ANIM_animdata_filter(
-        &ac, &anim_data, filter, ac.data, eAnimCont_Types(ac.datatype));
+        ac, &anim_data, filter, ac.data, eAnimCont_Types(ac.datatype));
     EXPECT_EQ(4, num_entries);
     EXPECT_EQ(4, anim_data.count());
 
@@ -175,7 +175,7 @@ TEST_F(ActionFilterTest, slots_expanded_or_not)
     EXPECT_EQ(ANIMTYPE_ACTION_SLOT, ale->type);
     EXPECT_EQ(&slot_suzanne, ale->data);
 
-    ANIM_animdata_freelist(&anim_data);
+    ANIM_animdata_freelist(anim_data);
   }
 
   { /* Test one expanded and one collapsed slot, and one Slot and one FCurve selected. */
@@ -193,7 +193,7 @@ TEST_F(ActionFilterTest, slots_expanded_or_not)
                                 ANIMFILTER_SEL | ANIMFILTER_FOREDIT | ANIMFILTER_NODUPLIS |
                                 ANIMFILTER_LIST_CHANNELS);
     const int num_entries = ANIM_animdata_filter(
-        &ac, &anim_data, filter, ac.data, eAnimCont_Types(ac.datatype));
+        ac, &anim_data, filter, ac.data, eAnimCont_Types(ac.datatype));
     EXPECT_EQ(2, num_entries);
     EXPECT_EQ(2, anim_data.count());
 
@@ -207,7 +207,7 @@ TEST_F(ActionFilterTest, slots_expanded_or_not)
     EXPECT_EQ(ANIMTYPE_ACTION_SLOT, ale->type);
     EXPECT_EQ(&slot_suzanne, ale->data);
 
-    ANIM_animdata_freelist(&anim_data);
+    ANIM_animdata_freelist(anim_data);
   }
 }
 
@@ -238,8 +238,8 @@ TEST_F(ActionFilterTest, layered_action_active_fcurves)
   ASSERT_NE(nullptr, cube_channelbag);
   FCurve *fcurve_active = cube_channelbag->fcurve_find({"location", 1});
   fcurve_active->flag |= FCURVE_ACTIVE;
-  FCurve *fcurve_other = cube_channelbag->fcurve_find({"location", 0});
-  fcurve_other->flag &= ~FCURVE_ACTIVE;
+  FCurve &fcurve_other = *cube_channelbag->fcurve_find({"location", 0});
+  fcurve_other.flag &= ~FCURVE_ACTIVE;
 
   /* Mock an bAnimContext for the Action editor. */
   SpaceAction saction = {};
@@ -262,16 +262,16 @@ TEST_F(ActionFilterTest, layered_action_active_fcurves)
     eAnimFilter_Flags filter = (ANIMFILTER_DATA_VISIBLE | ANIMFILTER_LIST_VISIBLE |
                                 ANIMFILTER_FCURVESONLY | ANIMFILTER_ACTIVE);
     const int num_entries = ANIM_animdata_filter(
-        &ac, &anim_data, filter, ac.data, eAnimCont_Types(ac.datatype));
+        ac, &anim_data, filter, ac.data, eAnimCont_Types(ac.datatype));
     EXPECT_EQ(1, num_entries);
     EXPECT_EQ(1, anim_data.count());
 
-    const bAnimListElem *first_ale = static_cast<bAnimListElem *>(BLI_findlink(&anim_data, 0));
-    EXPECT_EQ(ANIMTYPE_FCURVE, first_ale->type);
-    EXPECT_EQ(ALE_FCURVE, first_ale->datatype);
-    EXPECT_EQ(fcurve_active, first_ale->data);
+    const bAnimListElem &first_ale = *static_cast<bAnimListElem *>(BLI_findlink(&anim_data, 0));
+    EXPECT_EQ(ANIMTYPE_FCURVE, first_ale.type);
+    EXPECT_EQ(ALE_FCURVE, first_ale.datatype);
+    EXPECT_EQ(fcurve_active, first_ale.data);
 
-    ANIM_animdata_freelist(&anim_data);
+    ANIM_animdata_freelist(anim_data);
   }
 }
 

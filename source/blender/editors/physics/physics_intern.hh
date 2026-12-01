@@ -52,7 +52,7 @@ void PARTICLE_OT_unify_length(wmOperatorType *ot);
  * Initialize needed data for bake edit.
  */
 void PE_create_particle_edit(
-    Depsgraph *depsgraph, Scene *scene, Object *ob, PointCache *cache, ParticleSystem *psys);
+    Depsgraph *depsgraph, Scene &scene, Object *ob, PointCache *cache, ParticleSystem *psys);
 /**
  * Set current distances to be kept between neighboring keys.
  */
@@ -60,8 +60,8 @@ void recalc_lengths(PTCacheEdit *edit);
 /**
  * Calculate a tree for finding nearest emitter's vertices.
  */
-void recalc_emitter_field(Depsgraph *depsgraph, Object *ob, ParticleSystem *psys);
-void update_world_cos(Object *ob, PTCacheEdit *edit);
+void recalc_emitter_field(const Depsgraph *depsgraph, const Object *ob, ParticleSystem &psys);
+void update_world_cos(const Object *ob, PTCacheEdit *edit);
 
 /* `particle_object.cc` */
 
@@ -157,6 +157,6 @@ void RIGIDBODY_OT_constraint_remove(wmOperatorType *ot);
 
 void RIGIDBODY_OT_world_add(wmOperatorType *ot);
 void RIGIDBODY_OT_world_remove(wmOperatorType *ot);
-void RIGIDBODY_OT_world_export(wmOperatorType *ot);
+void RIGIDBODY_OT_world_export(wmOperatorType &ot);
 
 }  // namespace blender

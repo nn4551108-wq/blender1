@@ -40,9 +40,9 @@ const AbstractViewItem *AbstractView::search_highlight_item() const
   return found_item;
 }
 
-void AbstractView::update_from_old(Block &new_block)
+void AbstractView::update_from_old(const Block &new_block)
 {
-  Block *old_block = new_block.oldblock;
+  const Block *old_block = new_block.oldblock;
   if (!old_block) {
     is_reconstructed_ = true;
     return;
@@ -74,7 +74,7 @@ void AbstractView::update_from_old(Block &new_block)
 /** \name State Management
  * \{ */
 
-void AbstractView::change_state_delayed(const bContext &C)
+void AbstractView::change_state_delayed(const bContext &C) const
 {
   BLI_assert_msg(
       this->is_reconstructed(),
@@ -83,7 +83,7 @@ void AbstractView::change_state_delayed(const bContext &C)
 /* Debug-only sanity check: Ensure only one item requests to be active. */
 #ifndef NDEBUG
   bool has_active = false;
-  foreach_view_item([&has_active](AbstractViewItem &item) {
+  foreach_view_item([&has_active](const AbstractViewItem &item) {
     if (item.should_be_active().value_or(false)) {
       BLI_assert_msg(
           !has_active,
@@ -254,7 +254,7 @@ void AbstractView::set_popup_keep_open()
   popup_keep_open_ = true;
 }
 
-void AbstractView::clear_search_highlight()
+void AbstractView::clear_search_highlight() const
 {
   this->foreach_view_item([](AbstractViewItem &item) { item.is_highlighted_search_ = false; });
 }

@@ -40,9 +40,9 @@ namespace blender {
 /** \name Validation
  * \{ */
 
-void ED_armature_edit_sync_selection(ListBaseT<EditBone> *edbo)
+void ED_armature_edit_sync_selection(ListBaseT<EditBone> &edbo)
 {
-  for (EditBone &ebo : *edbo) {
+  for (EditBone &ebo : edbo) {
     /* if bone is not selectable, we shouldn't alter this setting... */
     if ((ebo.flag & BONE_UNSELECTABLE) == 0) {
       if ((ebo.flag & BONE_CONNECTED) && (ebo.parent)) {
@@ -70,7 +70,7 @@ void ED_armature_edit_sync_selection(ListBaseT<EditBone> *edbo)
 /** \name Bone Operations
  * \{ */
 
-int bone_looper(Object *ob, Bone *bone, void *data, int (*bone_func)(Object *, Bone *, void *))
+int bone_looper(Object *ob, Bone *bone, void *data, int (*bone_func)(Object *, Bone &, void *))
 {
   /* We want to apply the function bone_func to every bone
    * in an armature -- feed bone_looper the first bone and
@@ -82,7 +82,7 @@ int bone_looper(Object *ob, Bone *bone, void *data, int (*bone_func)(Object *, B
 
   if (bone) {
     /* only do bone_func if the bone is non null */
-    count += bone_func(ob, bone, data);
+    count += bone_func(ob, *bone, data);
 
     /* try to execute bone_func for the first child */
     count += bone_looper(ob, bone->childbase.first(), data, bone_func);
@@ -102,39 +102,39 @@ int bone_looper(Object *ob, Bone *bone, void *data, int (*bone_func)(Object *, B
 /** \name Bone Removal
  * \{ */
 
-void bone_free(bArmature *arm, EditBone *bone)
+void bone_free(bArmature &arm, EditBone &bone)
 {
-  if (arm->act_edbone == bone) {
-    arm->act_edbone = nullptr;
+  if (arm.act_edbone == &bone) {
+    arm.act_edbone = nullptr;
   }
 
-  if (bone->prop) {
-    IDP_FreeProperty(bone->prop);
+  if (bone.prop) {
+    IDP_FreeProperty(bone.prop);
   }
-  if (bone->system_properties) {
-    IDP_FreeProperty(bone->system_properties);
+  if (bone.system_properties) {
+    IDP_FreeProperty(bone.system_properties);
   }
 
   /* Clear references from other edit bones. */
-  for (EditBone &ebone : *arm->edbo) {
-    if (ebone.bbone_next == bone) {
+  for (EditBone &ebone : *arm.edbo) {
+    if (ebone.bbone_next == &bone) {
       ebone.bbone_next = nullptr;
     }
-    if (ebone.bbone_prev == bone) {
+    if (ebone.bbone_prev == &bone) {
       ebone.bbone_prev = nullptr;
     }
   }
 
-  bone->bone_collections.free_no_destruct();
-  BLI_freelinkN(arm->edbo, bone);
+  bone.bone_collections.free_no_destruct();
+  BLI_freelinkN(arm.edbo, &bone);
 }
 
-void ED_armature_ebone_remove_ex(bArmature *arm, EditBone *exBone, bool clear_connected)
+void ED_armature_ebone_remove_ex(bArmature &arm, EditBone &exBone, bool clear_connected)
 {
   /* Find any bones that refer to this bone */
-  for (EditBone &curBone : *arm->edbo) {
-    if (curBone.parent == exBone) {
-      curBone.parent = exBone->parent;
+  for (EditBone &curBone : *arm.edbo) {
+    if (curBone.parent == &exBone) {
+      curBone.parent = exBone.parent;
       if (clear_connected) {
         curBone.flag &= ~BONE_CONNECTED;
       }
@@ -144,12 +144,13 @@ void ED_armature_ebone_remove_ex(bArmature *arm, EditBone *exBone, bool clear_co
   bone_free(arm, exBone);
 }
 
-void ED_armature_ebone_remove(bArmature *arm, EditBone *exBone)
+void ED_armature_ebone_remove(bArmature &arm, EditBone &exBone)
 {
   ED_armature_ebone_remove_ex(arm, exBone, true);
 }
 
-bool ED_armature_ebone_is_child_recursive(EditBone *ebone_parent, EditBone *ebone_child)
+bool ED_armature_ebone_is_child_recursive(const EditBone *ebone_parent,
+                                          const EditBone *ebone_child)
 {
   for (ebone_child = ebone_child->parent; ebone_child; ebone_child = ebone_child->parent) {
     if (ebone_child == ebone_parent) {
@@ -192,16 +193,16 @@ EditBone *ED_armature_ebone_find_shared_parent(EditBone *ebone_child[], const ui
   return nullptr;
 }
 
-void ED_armature_ebone_to_mat3(EditBone *ebone, float r_mat[3][3])
+void ED_armature_ebone_to_mat3(const EditBone &ebone, float r_mat[3][3])
 {
   float delta[3], roll;
 
   /* Find the current bone matrix */
-  sub_v3_v3v3(delta, ebone->tail, ebone->head);
-  roll = ebone->roll;
+  sub_v3_v3v3(delta, ebone.tail, ebone.head);
+  roll = ebone.roll;
   if (!normalize_v3(delta)) {
     /* Use the orientation of the parent bone if any. */
-    const EditBone *ebone_parent = ebone->parent;
+    const EditBone *ebone_parent = ebone.parent;
     if (ebone_parent) {
       sub_v3_v3v3(delta, ebone_parent->tail, ebone_parent->head);
       normalize_v3(delta);
@@ -212,28 +213,28 @@ void ED_armature_ebone_to_mat3(EditBone *ebone, float r_mat[3][3])
   vec_roll_to_mat3_normalized(delta, roll, r_mat);
 }
 
-void ED_armature_ebone_to_mat4(EditBone *ebone, float r_mat[4][4])
+void ED_armature_ebone_to_mat4(const EditBone &ebone, float r_mat[4][4])
 {
   float m3[3][3];
 
   ED_armature_ebone_to_mat3(ebone, m3);
 
   copy_m4_m3(r_mat, m3);
-  copy_v3_v3(r_mat[3], ebone->head);
+  copy_v3_v3(r_mat[3], ebone.head);
 }
 
-void ED_armature_ebone_from_mat3(EditBone *ebone, const float mat[3][3])
+void ED_armature_ebone_from_mat3(EditBone &ebone, const float mat[3][3])
 {
   float vec[3], roll;
-  const float len = len_v3v3(ebone->head, ebone->tail);
+  const float len = len_v3v3(ebone.head, ebone.tail);
 
   mat3_to_vec_roll(mat, vec, &roll);
 
-  madd_v3_v3v3fl(ebone->tail, ebone->head, vec, len);
-  ebone->roll = roll;
+  madd_v3_v3v3fl(ebone.tail, ebone.head, vec, len);
+  ebone.roll = roll;
 }
 
-void ED_armature_ebone_from_mat4(EditBone *ebone, const float mat[4][4])
+void ED_armature_ebone_from_mat4(EditBone &ebone, const float mat[4][4])
 {
   float mat3[3][3];
 
@@ -241,9 +242,9 @@ void ED_armature_ebone_from_mat4(EditBone *ebone, const float mat[4][4])
   /* We want normalized matrix here, to be consistent with ebone_to_mat. */
   BLI_ASSERT_UNIT_M3(mat3);
 
-  sub_v3_v3(ebone->tail, ebone->head);
-  copy_v3_v3(ebone->head, mat[3]);
-  add_v3_v3(ebone->tail, mat[3]);
+  sub_v3_v3(ebone.tail, ebone.head);
+  copy_v3_v3(ebone.head, mat[3]);
+  add_v3_v3(ebone.tail, mat[3]);
   ED_armature_ebone_from_mat3(ebone, mat3);
 }
 
@@ -258,7 +259,7 @@ EditBone *ED_armature_ebone_find_name(const ListBaseT<EditBone> *edbo, const cha
 /** \name Mirroring
  * \{ */
 
-EditBone *ED_armature_ebone_get_mirrored(const ListBaseT<EditBone> *edbo, EditBone *ebo)
+EditBone *ED_armature_ebone_get_mirrored(const ListBaseT<EditBone> *edbo, const EditBone *ebo)
 {
   char name_flip[MAXBONENAME];
 
@@ -277,15 +278,15 @@ EditBone *ED_armature_ebone_get_mirrored(const ListBaseT<EditBone> *edbo, EditBo
 
 /* ------------------------------------- */
 
-void armature_select_mirrored_ex(bArmature *arm, const eBone_Flag flag)
+void armature_select_mirrored_ex(const bArmature &arm, const eBone_Flag flag)
 {
   BLI_assert((flag & ~(BONE_SELECTED | BONE_ROOTSEL | BONE_TIPSEL)) == 0);
   /* Select mirrored bones */
-  if (arm->flag & ARM_MIRROR_EDIT) {
-    for (EditBone &curBone : *arm->edbo) {
-      if (animrig::bone_is_visible(arm, &curBone)) {
+  if (arm.flag & ARM_MIRROR_EDIT) {
+    for (const EditBone &curBone : *arm.edbo) {
+      if (animrig::bone_is_visible(&arm, &curBone)) {
         if (curBone.flag & flag) {
-          EditBone *ebone_mirr = ED_armature_ebone_get_mirrored(arm->edbo, &curBone);
+          EditBone *ebone_mirr = ED_armature_ebone_get_mirrored(arm.edbo, &curBone);
           if (ebone_mirr) {
             ebone_mirr->flag |= (curBone.flag & flag);
           }
@@ -295,24 +296,24 @@ void armature_select_mirrored_ex(bArmature *arm, const eBone_Flag flag)
   }
 }
 
-void armature_select_mirrored(bArmature *arm)
+void armature_select_mirrored(const bArmature &arm)
 {
   armature_select_mirrored_ex(arm, BONE_SELECTED);
 }
 
-void armature_tag_select_mirrored(bArmature *arm)
+void armature_tag_select_mirrored(bArmature &arm)
 {
   /* always untag */
-  for (EditBone &curBone : *arm->edbo) {
+  for (EditBone &curBone : *arm.edbo) {
     curBone.flag &= ~BONE_DONE;
   }
 
   /* Select mirrored bones */
-  if (arm->flag & ARM_MIRROR_EDIT) {
-    for (EditBone &curBone : *arm->edbo) {
-      if (animrig::bone_is_visible(arm, &curBone)) {
+  if (arm.flag & ARM_MIRROR_EDIT) {
+    for (const EditBone &curBone : *arm.edbo) {
+      if (animrig::bone_is_visible(&arm, &curBone)) {
         if (curBone.flag & (BONE_SELECTED | BONE_ROOTSEL | BONE_TIPSEL)) {
-          EditBone *ebone_mirr = ED_armature_ebone_get_mirrored(arm->edbo, &curBone);
+          EditBone *ebone_mirr = ED_armature_ebone_get_mirrored(arm.edbo, &curBone);
           if (ebone_mirr && (ebone_mirr->flag & BONE_SELECTED) == 0) {
             ebone_mirr->flag |= BONE_DONE;
           }
@@ -320,18 +321,18 @@ void armature_tag_select_mirrored(bArmature *arm)
       }
     }
 
-    for (EditBone &curBone : *arm->edbo) {
+    for (EditBone &curBone : *arm.edbo) {
       if (curBone.flag & BONE_DONE) {
-        EditBone *ebone_mirr = ED_armature_ebone_get_mirrored(arm->edbo, &curBone);
-        curBone.flag |= ebone_mirr->flag & (BONE_SELECTED | BONE_ROOTSEL | BONE_TIPSEL);
+        const EditBone &ebone_mirr = *ED_armature_ebone_get_mirrored(arm.edbo, &curBone);
+        curBone.flag |= ebone_mirr.flag & (BONE_SELECTED | BONE_ROOTSEL | BONE_TIPSEL);
       }
     }
   }
 }
 
-void armature_tag_unselect(bArmature *arm)
+void armature_tag_unselect(bArmature &arm)
 {
-  for (EditBone &curBone : *arm->edbo) {
+  for (EditBone &curBone : *arm.edbo) {
     if (curBone.flag & BONE_DONE) {
       curBone.flag &= ~(BONE_SELECTED | BONE_ROOTSEL | BONE_TIPSEL | BONE_DONE);
     }
@@ -340,7 +341,9 @@ void armature_tag_unselect(bArmature *arm)
 
 /* ------------------------------------- */
 
-void ED_armature_ebone_transform_mirror_update(bArmature *arm, EditBone *ebo, bool check_select)
+void ED_armature_ebone_transform_mirror_update(bArmature &arm,
+                                               const EditBone &ebo,
+                                               bool check_select)
 {
   /* TODO: When this function is called by property updates,
    * canceling the value change will not restore mirrored bone correctly. */
@@ -350,78 +353,78 @@ void ED_armature_ebone_transform_mirror_update(bArmature *arm, EditBone *ebo, bo
 
   /* no layer check, correct mirror is more important */
   if (!check_select ||
-      (animrig::bone_is_visible(arm, ebo) && (ebo->flag & (BONE_TIPSEL | BONE_ROOTSEL))))
+      (animrig::bone_is_visible(&arm, &ebo) && (ebo.flag & (BONE_TIPSEL | BONE_ROOTSEL))))
   {
-    EditBone *eboflip = ED_armature_ebone_get_mirrored(arm->edbo, ebo);
+    EditBone *eboflip = ED_armature_ebone_get_mirrored(arm.edbo, &ebo);
     if (eboflip) {
       /* We assume X-axis flipping for now. */
 
       /* Always mirror roll, since it can be changed by moving either head or tail. */
-      eboflip->roll = -ebo->roll;
+      eboflip->roll = -ebo.roll;
 
-      if (!check_select || ebo->flag & BONE_TIPSEL) {
+      if (!check_select || ebo.flag & BONE_TIPSEL) {
         /* Mirror tail properties. */
 
-        eboflip->tail[0] = -ebo->tail[0];
-        eboflip->tail[1] = ebo->tail[1];
-        eboflip->tail[2] = ebo->tail[2];
-        eboflip->rad_tail = ebo->rad_tail;
-        eboflip->curve_out_x = -ebo->curve_out_x;
-        eboflip->curve_out_z = ebo->curve_out_z;
-        copy_v3_v3(eboflip->scale_out, ebo->scale_out);
-        eboflip->ease2 = ebo->ease2;
-        eboflip->roll2 = -ebo->roll2;
+        eboflip->tail[0] = -ebo.tail[0];
+        eboflip->tail[1] = ebo.tail[1];
+        eboflip->tail[2] = ebo.tail[2];
+        eboflip->rad_tail = ebo.rad_tail;
+        eboflip->curve_out_x = -ebo.curve_out_x;
+        eboflip->curve_out_z = ebo.curve_out_z;
+        copy_v3_v3(eboflip->scale_out, ebo.scale_out);
+        eboflip->ease2 = ebo.ease2;
+        eboflip->roll2 = -ebo.roll2;
 
         /* Also move connected children, in case children's name aren't mirrored properly. */
-        for (EditBone &children : *arm->edbo) {
+        for (EditBone &children : *arm.edbo) {
           if (children.parent == eboflip && children.flag & BONE_CONNECTED) {
             copy_v3_v3(children.head, eboflip->tail);
-            children.rad_head = ebo->rad_tail;
+            children.rad_head = ebo.rad_tail;
           }
         }
       }
 
-      if (!check_select || ebo->flag & BONE_ROOTSEL) {
+      if (!check_select || ebo.flag & BONE_ROOTSEL) {
         /* Mirror head properties. */
-        eboflip->head[0] = -ebo->head[0];
-        eboflip->head[1] = ebo->head[1];
-        eboflip->head[2] = ebo->head[2];
-        eboflip->rad_head = ebo->rad_head;
+        eboflip->head[0] = -ebo.head[0];
+        eboflip->head[1] = ebo.head[1];
+        eboflip->head[2] = ebo.head[2];
+        eboflip->rad_head = ebo.rad_head;
 
-        eboflip->curve_in_x = -ebo->curve_in_x;
-        eboflip->curve_in_z = ebo->curve_in_z;
-        copy_v3_v3(eboflip->scale_in, ebo->scale_in);
-        eboflip->ease1 = ebo->ease1;
-        eboflip->roll1 = -ebo->roll1;
+        eboflip->curve_in_x = -ebo.curve_in_x;
+        eboflip->curve_in_z = ebo.curve_in_z;
+        copy_v3_v3(eboflip->scale_in, ebo.scale_in);
+        eboflip->ease1 = ebo.ease1;
+        eboflip->roll1 = -ebo.roll1;
 
         /* Also move connected parent, in case parent's name isn't mirrored properly. */
         if (eboflip->parent && eboflip->flag & BONE_CONNECTED) {
-          EditBone *parent = eboflip->parent;
-          copy_v3_v3(parent->tail, eboflip->head);
-          parent->rad_tail = ebo->rad_head;
+          EditBone &parent = *eboflip->parent;
+          copy_v3_v3(parent.tail, eboflip->head);
+          parent.rad_tail = ebo.rad_head;
         }
       }
 
-      if (!check_select || ebo->flag & BONE_SELECTED) {
+      if (!check_select || ebo.flag & BONE_SELECTED) {
         /* Mirror bone body properties (both head and tail are selected). */
         /* TODO: These values can also be changed from pose mode,
          * so only mirroring them in edit mode is not ideal. */
-        eboflip->dist = ebo->dist;
-        eboflip->weight = ebo->weight;
+        eboflip->dist = ebo.dist;
+        eboflip->weight = ebo.weight;
 
-        eboflip->segments = ebo->segments;
-        eboflip->xwidth = ebo->xwidth;
-        eboflip->zwidth = ebo->zwidth;
+        eboflip->segments = ebo.segments;
+        eboflip->xwidth = ebo.xwidth;
+        eboflip->zwidth = ebo.zwidth;
       }
     }
   }
 }
 
-void ED_armature_edit_transform_mirror_update(Object *obedit)
+void ED_armature_edit_transform_mirror_update(Object &obedit)
 {
-  bArmature *arm = id_cast<bArmature *>(obedit->data);
-  for (EditBone &ebo : *arm->edbo) {
-    ED_armature_ebone_transform_mirror_update(arm, &ebo, true);
+  bArmature &arm = *id_cast<bArmature *>(obedit.data);
+  for (const EditBone &ebo : *arm.edbo) {
+    ED_armature_ebone_transform_mirror_update(arm, ebo, true);
   }
 }
 
@@ -437,23 +440,23 @@ void ED_armature_edit_transform_mirror_update(Object *obedit)
  * Operations on edit-bones (like subdividing, extruding, etc.) will have to deal
  * with collection assignments of those edit-bones as well.
  */
-static void copy_bonecollection_membership(EditBone *eBone, const Bone *bone)
+static void copy_bonecollection_membership(EditBone &eBone, const Bone &bone)
 {
-  BLI_assert(eBone->bone_collections.is_empty());
-  BLI_duplicatelist(&eBone->bone_collections, &bone->runtime.collections);
+  BLI_assert(eBone.bone_collections.is_empty());
+  BLI_duplicatelist(&eBone.bone_collections, &bone.runtime.collections);
 }
 
 /* converts Bones to EditBone list, used for tools as well */
 static EditBone *make_boneList_recursive(ListBaseT<EditBone> *edbo,
-                                         ListBaseT<Bone> *bones,
+                                         ListBaseT<Bone> &bones,
                                          EditBone *parent,
-                                         Bone *actBone)
+                                         const Bone *actBone)
 {
   EditBone *eBone;
   EditBone *eBoneAct = nullptr;
   EditBone *eBoneTest = nullptr;
 
-  for (Bone &curBone : *bones) {
+  for (Bone &curBone : bones) {
     eBone = MEM_new<EditBone>("make_editbone");
     eBone->temp.bone = &curBone;
 
@@ -523,20 +526,20 @@ static EditBone *make_boneList_recursive(ListBaseT<EditBone> *edbo,
     eBone->bbone_next_flag = curBone.bbone_next_flag;
 
     eBone->color = curBone.color;
-    copy_bonecollection_membership(eBone, &curBone);
+    copy_bonecollection_membership(*eBone, curBone);
 
     if (curBone.prop) {
-      eBone->prop = IDP_CopyProperty(curBone.prop);
+      eBone->prop = &IDP_CopyProperty(curBone.prop);
     }
     if (curBone.system_properties) {
-      eBone->system_properties = IDP_CopyProperty(curBone.system_properties);
+      eBone->system_properties = &IDP_CopyProperty(curBone.system_properties);
     }
 
     BLI_addtail(edbo, eBone);
 
     /* Add children if necessary. */
     if (curBone.childbase.first_) {
-      eBoneTest = make_boneList_recursive(edbo, &curBone.childbase, eBone, actBone);
+      eBoneTest = make_boneList_recursive(edbo, curBone.childbase, eBone, actBone);
       if (eBoneTest) {
         eBoneAct = eBoneTest;
       }
@@ -550,10 +553,10 @@ static EditBone *make_boneList_recursive(ListBaseT<EditBone> *edbo,
   return eBoneAct;
 }
 
-static EditBone *find_ebone_link(ListBaseT<EditBone> *edbo, Bone *link)
+static EditBone *find_ebone_link(ListBaseT<EditBone> &edbo, const Bone *link)
 {
   if (link != nullptr) {
-    for (EditBone &ebone : *edbo) {
+    for (EditBone &ebone : edbo) {
       if (ebone.temp.bone == link) {
         return &ebone;
       }
@@ -563,18 +566,18 @@ static EditBone *find_ebone_link(ListBaseT<EditBone> *edbo, Bone *link)
   return nullptr;
 }
 
-EditBone *make_boneList(ListBaseT<EditBone> *edbo, ListBaseT<Bone> *bones, Bone *actBone)
+EditBone *make_boneList(ListBaseT<EditBone> &edbo, ListBaseT<Bone> &bones, const Bone *actBone)
 {
-  BLI_assert(!edbo->first() && !edbo->last());
+  BLI_assert(!edbo.first() && !edbo.last());
 
-  EditBone *active = make_boneList_recursive(edbo, bones, nullptr, actBone);
+  EditBone *active = make_boneList_recursive(&edbo, bones, nullptr, actBone);
 
-  for (EditBone &ebone : *edbo) {
-    Bone *bone = ebone.temp.bone;
+  for (EditBone &ebone : edbo) {
+    const Bone &bone = *ebone.temp.bone;
 
     /* Convert custom B-Bone handle links. */
-    ebone.bbone_prev = find_ebone_link(edbo, bone->bbone_prev);
-    ebone.bbone_next = find_ebone_link(edbo, bone->bbone_next);
+    ebone.bbone_prev = find_ebone_link(edbo, bone.bbone_prev);
+    ebone.bbone_next = find_ebone_link(edbo, bone.bbone_next);
   }
 
   return active;
@@ -592,10 +595,10 @@ EditBone *make_boneList(ListBaseT<EditBone> *edbo, ListBaseT<Bone> *bones, Bone 
  * \note The order is crucial here, we can only handle child
  * if all its parents in chain have already been handled (this is ensured by recursive process).
  */
-static void armature_finalize_restpose(ListBaseT<Bone> *bonelist,
-                                       ListBaseT<EditBone> *editbonelist)
+static void armature_finalize_restpose(ListBaseT<Bone> &bonelist,
+                                       const ListBaseT<EditBone> *editbonelist)
 {
-  for (Bone &curBone : *bonelist) {
+  for (Bone &curBone : bonelist) {
     /* Set bone's local head/tail.
      * Note that it's important to use final parent's rest-pose (arm_mat) here,
      * instead of setting those values from edit-bone's matrix (see #46010). */
@@ -621,7 +624,7 @@ static void armature_finalize_restpose(ListBaseT<Bone> *bonelist,
     BKE_armature_where_is_bone(&curBone, curBone.parent, false);
 
     /* Find the associated editbone */
-    for (EditBone &ebone : *editbonelist) {
+    for (const EditBone &ebone : *editbonelist) {
       if (ebone.temp.bone == &curBone) {
         float premat[3][3];
         float postmat[3][3];
@@ -629,7 +632,7 @@ static void armature_finalize_restpose(ListBaseT<Bone> *bonelist,
         float imat[3][3];
 
         /* Get the ebone premat and its inverse. */
-        ED_armature_ebone_to_mat3(&ebone, premat);
+        ED_armature_ebone_to_mat3(ebone, premat);
         invert_m3_m3(imat, premat);
 
         /* Get the bone postmat. */
@@ -654,18 +657,18 @@ static void armature_finalize_restpose(ListBaseT<Bone> *bonelist,
     }
 
     /* Recurse into children... */
-    armature_finalize_restpose(&curBone.childbase, editbonelist);
+    armature_finalize_restpose(curBone.childbase, editbonelist);
   }
 }
 
-void ED_armature_from_edit(Main *bmain, bArmature *arm)
+void ED_armature_from_edit(Main &bmain, bArmature *arm)
 {
   Bone *newBone;
   Object *obt;
 
   /* armature bones */
-  BKE_armature_bone_hash_free(arm);
-  BKE_armature_bonelist_free(&arm->bonebase, true);
+  BKE_armature_bone_hash_free(*arm);
+  BKE_armature_bonelist_free(arm->bonebase, true);
   arm->runtime->bones_tag_rebuild();
 
   arm->act_bone = nullptr;
@@ -720,7 +723,7 @@ void ED_armature_from_edit(Main *bmain, bArmature *arm)
         printf("Warning: elongated (almost) zero sized bone: %s\n", eBone.name);
       }
 
-      VectorSet<EditBone *> *children = parent_to_children.lookup_ptr(&eBone);
+      const VectorSet<EditBone *> *children = parent_to_children.lookup_ptr(&eBone);
       if (children) {
         for (EditBone *child : *children) {
           child->flag &= ~BONE_CONNECTED;
@@ -785,17 +788,17 @@ void ED_armature_from_edit(Main *bmain, bArmature *arm)
 
     newBone->color = eBone.color;
 
-    for (BoneCollectionReference &ref : eBone.bone_collections) {
+    for (const BoneCollectionReference &ref : eBone.bone_collections) {
       BoneCollectionReference *newBoneRef = MEM_new<BoneCollectionReference>(
           "ED_armature_from_edit", ref);
       BLI_addtail(&newBone->runtime.collections, newBoneRef);
     }
 
     if (eBone.prop) {
-      newBone->prop = IDP_CopyProperty(eBone.prop);
+      newBone->prop = &IDP_CopyProperty(eBone.prop);
     }
     if (eBone.system_properties) {
-      newBone->system_properties = IDP_CopyProperty(eBone.system_properties);
+      newBone->system_properties = &IDP_CopyProperty(eBone.system_properties);
     }
   }
 
@@ -824,27 +827,27 @@ void ED_armature_from_edit(Main *bmain, bArmature *arm)
   }
 
   /* Finalize definition of rest-pose data (roll, bone_mat, arm_mat, head/tail...). */
-  armature_finalize_restpose(&arm->bonebase, arm->edbo);
-  ANIM_armature_bonecoll_reconstruct(arm);
+  armature_finalize_restpose(arm->bonebase, arm->edbo);
+  ANIM_armature_bonecoll_reconstruct(*arm);
 
-  BKE_armature_bone_hash_make(arm);
+  BKE_armature_bone_hash_make(*arm);
 
   /* so all users of this armature should get rebuilt */
-  for (obt = bmain->objects.first(); obt; obt = static_cast<Object *>(obt->id.next)) {
+  for (obt = bmain.objects.first(); obt; obt = static_cast<Object *>(obt->id.next)) {
     if (obt->data == id_cast<const ID *>(arm)) {
-      BKE_pose_rebuild(bmain, obt, arm, true);
+      BKE_pose_rebuild(&bmain, *obt, *arm, true);
     }
   }
 
   DEG_id_tag_update(&arm->id, 0);
 }
 
-void ED_armature_edit_free(bArmature *arm)
+void ED_armature_edit_free(bArmature &arm)
 {
   /* Clear the edit-bones list. */
-  if (arm->edbo) {
-    if (arm->edbo->first()) {
-      for (EditBone &eBone : *arm->edbo) {
+  if (arm.edbo) {
+    if (arm.edbo->first()) {
+      for (EditBone &eBone : *arm.edbo) {
         if (eBone.prop) {
           IDP_FreeProperty(eBone.prop);
         }
@@ -854,19 +857,19 @@ void ED_armature_edit_free(bArmature *arm)
         eBone.bone_collections.free_no_destruct();
       }
 
-      arm->edbo->free_no_destruct();
+      arm.edbo->free_no_destruct();
     }
-    MEM_delete(arm->edbo);
-    arm->edbo = nullptr;
-    arm->act_edbone = nullptr;
+    MEM_delete(arm.edbo);
+    arm.edbo = nullptr;
+    arm.act_edbone = nullptr;
   }
 }
 
-void ED_armature_to_edit(bArmature *arm)
+void ED_armature_to_edit(bArmature &arm)
 {
   ED_armature_edit_free(arm);
-  arm->edbo = MEM_new_zeroed<ListBaseT<EditBone>>("edbo armature");
-  arm->act_edbone = make_boneList(arm->edbo, &arm->bonebase, arm->act_bone);
+  arm.edbo = MEM_new_zeroed<ListBaseT<EditBone>>("edbo armature");
+  arm.act_edbone = make_boneList(*arm.edbo, arm.bonebase, arm.act_bone);
 }
 
 /** \} */
@@ -875,11 +878,11 @@ void ED_armature_to_edit(bArmature *arm)
 /** \name Used by Undo for Armature EditMode
  * \{ */
 
-void ED_armature_ebone_listbase_free(ListBaseT<EditBone> *lb, const bool do_id_user)
+void ED_armature_ebone_listbase_free(ListBaseT<EditBone> &lb, const bool do_id_user)
 {
   EditBone *ebone, *ebone_next;
 
-  for (ebone = lb->first(); ebone; ebone = ebone_next) {
+  for (ebone = lb.first(); ebone; ebone = ebone_next) {
     ebone_next = ebone->next;
 
     if (ebone->prop) {
@@ -894,31 +897,31 @@ void ED_armature_ebone_listbase_free(ListBaseT<EditBone> *lb, const bool do_id_u
     MEM_delete(ebone);
   }
 
-  lb->clear_no_delete();
+  lb.clear_no_delete();
 }
 
-void ED_armature_ebone_listbase_copy(ListBaseT<EditBone> *lb_dst,
-                                     ListBaseT<EditBone> *lb_src,
+void ED_armature_ebone_listbase_copy(ListBaseT<EditBone> &lb_dst,
+                                     ListBaseT<EditBone> &lb_src,
                                      const bool do_id_user)
 {
-  BLI_assert(lb_dst->is_empty());
+  BLI_assert(lb_dst.is_empty());
 
-  for (EditBone &ebone_src : *lb_src) {
-    EditBone *ebone_dst = MEM_dupalloc(&ebone_src);
-    if (ebone_dst->prop) {
-      ebone_dst->prop = IDP_CopyProperty_ex(ebone_dst->prop,
+  for (EditBone &ebone_src : lb_src) {
+    EditBone &ebone_dst = *MEM_dupalloc(&ebone_src);
+    if (ebone_dst.prop) {
+      ebone_dst.prop = &IDP_CopyProperty_ex(ebone_dst.prop,
                                             do_id_user ? 0 : LIB_ID_CREATE_NO_USER_REFCOUNT);
     }
-    if (ebone_dst->system_properties) {
-      ebone_dst->system_properties = IDP_CopyProperty_ex(
-          ebone_dst->system_properties, do_id_user ? 0 : LIB_ID_CREATE_NO_USER_REFCOUNT);
+    if (ebone_dst.system_properties) {
+      ebone_dst.system_properties = &IDP_CopyProperty_ex(
+          ebone_dst.system_properties, do_id_user ? 0 : LIB_ID_CREATE_NO_USER_REFCOUNT);
     }
-    ebone_src.temp.ebone = ebone_dst;
-    BLI_addtail(lb_dst, ebone_dst);
+    ebone_src.temp.ebone = &ebone_dst;
+    BLI_addtail(&lb_dst, &ebone_dst);
   }
 
   /* set pointers */
-  for (EditBone &ebone_dst : *lb_dst) {
+  for (EditBone &ebone_dst : lb_dst) {
     if (ebone_dst.parent) {
       ebone_dst.parent = ebone_dst.parent->temp.ebone;
     }
@@ -933,10 +936,10 @@ void ED_armature_ebone_listbase_copy(ListBaseT<EditBone> *lb_dst,
   }
 }
 
-void ED_armature_ebone_listbase_temp_clear(ListBaseT<EditBone> *lb)
+void ED_armature_ebone_listbase_temp_clear(ListBaseT<EditBone> &lb)
 {
   /* be sure they don't hang ever */
-  for (EditBone &ebone : *lb) {
+  for (EditBone &ebone : lb) {
     ebone.temp.p = nullptr;
   }
 }
@@ -950,51 +953,51 @@ void ED_armature_ebone_listbase_temp_clear(ListBaseT<EditBone> *lb)
  * (no flushing in `ED_armature_ebone_select.*`, that should be explicit).
  * \{ */
 
-int ED_armature_ebone_selectflag_get(const EditBone *ebone)
+int ED_armature_ebone_selectflag_get(const EditBone &ebone)
 {
-  if (ebone->parent && (ebone->flag & BONE_CONNECTED)) {
-    return ((ebone->flag & (BONE_SELECTED | BONE_TIPSEL)) |
-            ((ebone->parent->flag & BONE_TIPSEL) ? BONE_ROOTSEL : 0));
+  if (ebone.parent && (ebone.flag & BONE_CONNECTED)) {
+    return ((ebone.flag & (BONE_SELECTED | BONE_TIPSEL)) |
+            ((ebone.parent->flag & BONE_TIPSEL) ? BONE_ROOTSEL : 0));
   }
-  return (ebone->flag & (BONE_SELECTED | BONE_ROOTSEL | BONE_TIPSEL));
+  return (ebone.flag & (BONE_SELECTED | BONE_ROOTSEL | BONE_TIPSEL));
 }
 
-void ED_armature_ebone_selectflag_set(EditBone *ebone, eBone_Flag flag)
+void ED_armature_ebone_selectflag_set(EditBone &ebone, eBone_Flag flag)
 {
   flag = flag & (BONE_SELECTED | BONE_ROOTSEL | BONE_TIPSEL);
 
-  if (ebone->parent && (ebone->flag & BONE_CONNECTED)) {
-    ebone->flag &= ~(BONE_SELECTED | BONE_ROOTSEL | BONE_TIPSEL);
-    ebone->parent->flag &= ~BONE_TIPSEL;
+  if (ebone.parent && (ebone.flag & BONE_CONNECTED)) {
+    ebone.flag &= ~(BONE_SELECTED | BONE_ROOTSEL | BONE_TIPSEL);
+    ebone.parent->flag &= ~BONE_TIPSEL;
 
-    ebone->flag |= flag;
-    ebone->parent->flag |= (flag & BONE_ROOTSEL) ? BONE_TIPSEL : eBone_Flag{};
+    ebone.flag |= flag;
+    ebone.parent->flag |= (flag & BONE_ROOTSEL) ? BONE_TIPSEL : eBone_Flag{};
   }
   else {
-    ebone->flag &= ~(BONE_SELECTED | BONE_ROOTSEL | BONE_TIPSEL);
-    ebone->flag |= flag;
+    ebone.flag &= ~(BONE_SELECTED | BONE_ROOTSEL | BONE_TIPSEL);
+    ebone.flag |= flag;
   }
 }
 
-void ED_armature_ebone_selectflag_enable(EditBone *ebone, eBone_Flag flag)
+void ED_armature_ebone_selectflag_enable(EditBone &ebone, eBone_Flag flag)
 {
   BLI_assert((flag & (BONE_SELECTED | BONE_ROOTSEL | BONE_TIPSEL)) != eBone_Flag{});
-  ED_armature_ebone_selectflag_set(ebone, ebone->flag | flag);
+  ED_armature_ebone_selectflag_set(ebone, ebone.flag | flag);
 }
 
-void ED_armature_ebone_selectflag_disable(EditBone *ebone, eBone_Flag flag)
+void ED_armature_ebone_selectflag_disable(EditBone &ebone, eBone_Flag flag)
 {
   BLI_assert((flag & (BONE_SELECTED | BONE_ROOTSEL | BONE_TIPSEL)) != eBone_Flag{});
-  ED_armature_ebone_selectflag_set(ebone, ebone->flag & ~flag);
+  ED_armature_ebone_selectflag_set(ebone, ebone.flag & ~flag);
 }
 
-void ED_armature_ebone_select_set(EditBone *ebone, bool select)
+void ED_armature_ebone_select_set(EditBone &ebone, bool select)
 {
   /* NOTE: this function could be used in more places. */
 
   eBone_Flag flag;
   if (select) {
-    BLI_assert((ebone->flag & BONE_UNSELECTABLE) == 0);
+    BLI_assert((ebone.flag & BONE_UNSELECTABLE) == 0);
     flag = (BONE_SELECTED | BONE_TIPSEL | BONE_ROOTSEL);
   }
   else {

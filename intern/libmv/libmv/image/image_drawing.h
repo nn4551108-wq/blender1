@@ -182,15 +182,15 @@ void DrawCircle(int x, int y, int radius, const Color& col, Image* pim) {
 
 // Bresenham algorithm
 template <class Image, class Color>
-void DrawLine(int xa, int ya, int xb, int yb, const Color& col, Image* pim) {
-  Image& im = *pim;
+void DrawLine(int xa, int ya, int xb, int yb, const Color& col, Image& pim) {
+  Image& im = pim;
 
   // If one point is outside the image
   // Replace the outside point by the intersection of the line and
   // the limit (either x=width or y=height).
   if (!im.Contains(ya, xa) || !im.Contains(yb, xb)) {
-    int width = pim->Width();
-    int height = pim->Height();
+    int width = pim.Width();
+    int height = pim.Height();
     const bool xdir = xa < xb, ydir = ya < yb;
     float nx0 = xa, nx1 = xb, ny0 = ya, ny1 = yb, &xleft = xdir ? nx0 : nx1,
           &yleft = xdir ? ny0 : ny1, &xright = xdir ? nx1 : nx0,
@@ -262,7 +262,7 @@ void DrawLine(int xa, int ya, int xb, int yb, const Color& col, Image* pim) {
     y = ybas;
     x = xbas;
     while (x != xhaut) {
-      safePutPixel(y, x, col, pim);
+      safePutPixel(y, x, col, &pim);
       x += incrmX;
       if (dp <= 0) {  // Go in direction of the South Pixel.
         dp += S;
@@ -278,7 +278,7 @@ void DrawLine(int xa, int ya, int xb, int yb, const Color& col, Image* pim) {
     x = xbas;
     y = ybas;
     while (y < yhaut) {
-      safePutPixel(y, x, col, pim);
+      safePutPixel(y, x, col, &pim);
       y += incrmY;
       if (dp <= 0) {  // Go in direction of the South Pixel.
         dp += S;
@@ -288,7 +288,7 @@ void DrawLine(int xa, int ya, int xb, int yb, const Color& col, Image* pim) {
       }
     }
   }
-  safePutPixel(y, x, col, pim);
+  safePutPixel(y, x, col, &pim);
 }
 
 }  // namespace libmv

@@ -87,7 +87,7 @@ static void node_register()
 {
   static blender::bke::bNodeType ntype;
 
-  geo_node_type_base(&ntype, "GeometryNodeGetAttributeNames"_ustr);
+  geo_node_type_base(ntype, "GeometryNodeGetAttributeNames"_ustr);
   ntype.ui_name = "Get Attribute Names";
   ntype.ui_description = "Retrieves attribute names as a list of strings";
   ntype.nclass = NODE_CLASS_ATTRIBUTE;

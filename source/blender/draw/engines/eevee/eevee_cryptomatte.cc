@@ -27,7 +27,7 @@ void Cryptomatte::begin_sync()
   material_layer_ = nullptr;
 
   if (enabled_passes && !inst_.is_viewport()) {
-    session_.reset(BKE_cryptomatte_init_from_view_layer(inst_.view_layer));
+    session_.reset(&BKE_cryptomatte_init_from_view_layer(*inst_.view_layer));
 
     for (const std::string &layer_name :
          bke::cryptomatte::BKE_cryptomatte_layer_names_get(*session_))
@@ -71,7 +71,7 @@ void Cryptomatte::sync_object(const ObjectHandle &ob_handle)
   }
 
   if (enabled_passes & EEVEE_RENDER_PASS_CRYPTOMATTE_ASSET) {
-    Object *asset = ob_handle.object;
+    const Object *asset = ob_handle.object;
     while (asset->parent) {
       asset = asset->parent;
     }
@@ -132,10 +132,10 @@ float Cryptomatte::register_id(const eViewLayerEEVEEPassType layer, const ID &id
   return BKE_cryptomatte_hash_to_float(cryptomatte_hash);
 }
 
-void Cryptomatte::store_metadata(RenderResult *render_result)
+void Cryptomatte::store_metadata(RenderResult *render_result) const
 {
   if (session_) {
-    BKE_cryptomatte_store_metadata(&*session_, render_result);
+    BKE_cryptomatte_store_metadata(*session_, render_result);
   }
 }
 

@@ -39,7 +39,7 @@ static const EnumPropertyItem prop_view_pan_items[] = {
 };
 
 static wmOperatorStatus viewpan_invoke_impl(bContext * /*C*/,
-                                            ViewOpsData *vod,
+                                            ViewOpsData &vod,
                                             const wmEvent * /*event*/,
                                             PointerRNA *ptr)
 {
@@ -59,14 +59,14 @@ static wmOperatorStatus viewpan_invoke_impl(bContext * /*C*/,
     y = 25;
   }
 
-  viewmove_apply(vod, vod->prev.event_xy[0] + x, vod->prev.event_xy[1] + y);
+  viewmove_apply(vod, vod.prev.event_xy[0] + x, vod.prev.event_xy[1] + y);
 
   return OPERATOR_FINISHED;
 }
 
 static wmOperatorStatus viewpan_invoke(bContext *C, wmOperator *op, const wmEvent *event)
 {
-  return view3d_navigate_invoke_impl(C, op, event, &ViewOpsType_pan);
+  return view3d_navigate_invoke_impl(*C, *op, event, ViewOpsType_pan);
 }
 
 void VIEW3D_OT_view_pan(wmOperatorType *ot)

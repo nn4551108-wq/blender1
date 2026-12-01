@@ -353,15 +353,15 @@ template<> struct GenericVertexFormat<bool> {
 
 void GPU_vertformat_clear(GPUVertFormat *);
 void GPU_vertformat_copy(GPUVertFormat *dest, const GPUVertFormat &src);
-void GPU_vertformat_from_shader(GPUVertFormat *format, const gpu::Shader *shader);
+void GPU_vertformat_from_shader(GPUVertFormat &format, const gpu::Shader &shader);
 
-uint GPU_vertformat_attr_add(GPUVertFormat *format, StringRef name, gpu::VertAttrType type);
+uint GPU_vertformat_attr_add(GPUVertFormat &format, StringRef name, gpu::VertAttrType type);
 /* Legacy/unsafe version.
  * TODO: Replace by vertex_format_combine. */
 uint GPU_vertformat_attr_add_legacy(
-    GPUVertFormat *, StringRef name, GPUVertCompType, uint comp_len, GPUVertFetchMode);
+    GPUVertFormat &, StringRef name, GPUVertCompType, uint comp_len, GPUVertFetchMode);
 
-void GPU_vertformat_alias_add(GPUVertFormat *, StringRef alias);
+void GPU_vertformat_alias_add(GPUVertFormat &, StringRef alias);
 
 /**
  * Return a vertex format from a single attribute description.
@@ -380,7 +380,7 @@ GPUVertFormat GPU_vertformat_from_attribute(StringRef name, gpu::VertAttrType ty
  * WARNING: this function creates a lot of aliases/attributes, make sure to keep the attribute
  * name short to avoid overflowing the name-buffer.
  */
-void GPU_vertformat_multiload_enable(GPUVertFormat *format, int load_count);
+void GPU_vertformat_multiload_enable(GPUVertFormat &format, int load_count);
 
 /**
  * Make attribute layout non-interleaved.
@@ -396,22 +396,22 @@ void GPU_vertformat_multiload_enable(GPUVertFormat *format, int load_count);
  *
  * \note This is per attribute de-interleaving, NOT per component.
  */
-void GPU_vertformat_deinterleave(GPUVertFormat *format);
+void GPU_vertformat_deinterleave(GPUVertFormat &format);
 
-int GPU_vertformat_attr_id_get(const GPUVertFormat *, StringRef name);
+int GPU_vertformat_attr_id_get(const GPUVertFormat &, StringRef name);
 
-BLI_INLINE const char *GPU_vertformat_attr_name_get(const GPUVertFormat *format,
-                                                    const GPUVertAttr *attr,
+BLI_INLINE const char *GPU_vertformat_attr_name_get(const GPUVertFormat &format,
+                                                    const GPUVertAttr &attr,
                                                     uint n_idx)
 {
-  return format->names + attr->names[n_idx];
+  return format.names + attr.names[n_idx];
 }
 
 /**
  * \warning Can only rename using a string with same character count.
  * \warning This removes all other aliases of this attribute.
  */
-void GPU_vertformat_attr_rename(GPUVertFormat *format, int attr, const char *new_name);
+void GPU_vertformat_attr_rename(GPUVertFormat &format, int attr, const char *new_name);
 
 /**
  * \warning Always add a prefix to the result of this function as

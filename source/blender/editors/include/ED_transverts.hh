@@ -30,10 +30,10 @@ struct TransVertStore {
  * \param obedit: When `mode` has the #TM_CALC_MAPLOC flag set, `obedit` must be evaluated,
  * to access evaluated vertices.
  */
-void ED_transverts_create_from_obedit(TransVertStore *tvs, const Object *obedit, int mode);
-void ED_transverts_update_obedit(TransVertStore *tvs, Object *obedit);
-void ED_transverts_free(TransVertStore *tvs);
-bool ED_transverts_check_obedit(const Object *obedit);
+void ED_transverts_create_from_obedit(TransVertStore &tvs, const Object &obedit, int mode);
+void ED_transverts_update_obedit(TransVertStore &tvs, Object &obedit);
+void ED_transverts_free(TransVertStore &tvs);
+bool ED_transverts_check_obedit(const Object &obedit);
 bool ED_transverts_poll(bContext *C);
 
 /* currently only used for bmesh index values */

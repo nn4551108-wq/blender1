@@ -68,12 +68,12 @@ void LightTasksDelegate::publish_skydome_task()
                                     pxr::HdLegacyTaskSchema::GetSchemaToken(), task_ds)}});
 }
 
-pxr::HdTaskSharedPtr LightTasksDelegate::simple_task()
+pxr::HdTaskSharedPtr LightTasksDelegate::simple_task() const
 {
   return render_index_->GetTask(simple_task_id_);
 }
 
-pxr::HdTaskSharedPtr LightTasksDelegate::skydome_task()
+pxr::HdTaskSharedPtr LightTasksDelegate::skydome_task() const
 {
   /* Note that this task is intended to be the first "Render Task",
    * so that the AOV's are properly cleared, however it

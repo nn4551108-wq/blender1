@@ -19,10 +19,10 @@
 
 #include "internal/evaluator/evaluator_cache_impl.h"
 
-OpenSubdiv_EvaluatorCache *openSubdiv_createEvaluatorCache(eOpenSubdivEvaluator evaluator_type)
+OpenSubdiv_EvaluatorCache &openSubdiv_createEvaluatorCache(eOpenSubdivEvaluator evaluator_type)
 {
-  OpenSubdiv_EvaluatorCache *evaluator_cache = MEM_new<OpenSubdiv_EvaluatorCache>(__func__);
-  evaluator_cache->impl = openSubdiv_createEvaluatorCacheInternal(evaluator_type);
+  OpenSubdiv_EvaluatorCache &evaluator_cache = *MEM_new<OpenSubdiv_EvaluatorCache>(__func__);
+  evaluator_cache.impl = openSubdiv_createEvaluatorCacheInternal(evaluator_type);
   return evaluator_cache;
 }
 

@@ -32,7 +32,7 @@ class AbcMeshReader final : public AbcObjectReader {
                            const char **r_err_str) const override;
   void readObjectData(Main *bmain, const Alembic::Abc::ISampleSelector &sample_sel) override;
 
-  struct Mesh *read_mesh(struct Mesh *existing_mesh,
+  struct Mesh &read_mesh(struct Mesh &existing_mesh,
                          const Alembic::Abc::ISampleSelector &sample_sel,
                          const AbcReadGeometryParams &read_params,
                          const char **r_err_str);
@@ -43,11 +43,11 @@ class AbcMeshReader final : public AbcObjectReader {
                      const char **r_err_str) override;
 
   bool topology_changed(const Mesh *existing_mesh,
-                        const Alembic::Abc::ISampleSelector &sample_sel) override;
+                        const Alembic::Abc::ISampleSelector &sample_sel) const override;
 
  private:
   void readFaceSetsSample(Main *bmain,
-                          Mesh *mesh,
+                          const Mesh &mesh,
                           const Alembic::AbcGeom::ISampleSelector &sample_sel);
 
   void assign_facesets_to_material_indices(const Alembic::Abc::ISampleSelector &sample_sel,
@@ -73,13 +73,13 @@ class AbcSubDReader final : public AbcObjectReader {
                      const char **r_err_str) override;
 
   bool topology_changed(const Mesh *existing_mesh,
-                        const Alembic::Abc::ISampleSelector &sample_sel) override;
+                        const Alembic::Abc::ISampleSelector &sample_sel) const override;
 
  private:
-  struct Mesh *read_mesh(struct Mesh *existing_mesh,
+  struct Mesh *read_mesh(struct Mesh &existing_mesh,
                          const Alembic::Abc::ISampleSelector &sample_sel,
                          const AbcReadGeometryParams &read_params,
-                         const char **r_err_str);
+                         const char **r_err_str) const;
 
   void add_subdiv_modifier();
 };

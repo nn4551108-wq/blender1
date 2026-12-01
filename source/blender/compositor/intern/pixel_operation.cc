@@ -40,9 +40,9 @@ PixelOperation::PixelOperation(Context &context,
 }
 
 static destruct_ptr<nodes::eval_log::ImageInfoLog> get_image_info_log(
-    LinearAllocator<> *allocator, const Domain &domain, const ResultPrecision &precision)
+    LinearAllocator<> &allocator, const Domain &domain, const ResultPrecision &precision)
 {
-  return allocator->construct<nodes::eval_log::ImageInfoLog>(
+  return allocator.construct<nodes::eval_log::ImageInfoLog>(
       domain.data_size,
       domain.display_size,
       domain.data_offset,
@@ -84,7 +84,7 @@ void PixelOperation::log_data()
   for (const bNode *node : node_tree_evaluator_.pixel_compile_unit()) {
     /* Log output values. */
     for (const bNodeSocket *output_socket : node->output_sockets()) {
-      if (!is_socket_available(output_socket)) {
+      if (!is_socket_available(*output_socket)) {
         continue;
       }
 
@@ -96,12 +96,12 @@ void PixelOperation::log_data()
           *tree_logger.allocator,
           {node->identifier,
            output_socket->index(),
-           get_image_info_log(tree_logger.allocator, domain, this->context().get_precision())});
+           get_image_info_log(*tree_logger.allocator, domain, this->context().get_precision())});
     }
 
     /* Log input values. */
     for (const bNodeSocket *input_socket : node->input_sockets()) {
-      if (!is_socket_available(input_socket)) {
+      if (!is_socket_available(*input_socket)) {
         continue;
       }
 
@@ -111,7 +111,7 @@ void PixelOperation::log_data()
 
       /* The input has an implicit value. Get the input that corresponds to it, if it is a single
        * value, log that single value, if not, we log the operation domain. */
-      const InputDescriptor input_descriptor = input_descriptor_from_input_socket(input_socket);
+      const InputDescriptor input_descriptor = input_descriptor_from_input_socket(*input_socket);
       if (!input_socket->is_logically_linked() && input_descriptor.implicit_input.has_value()) {
         const std::string &input_identifier = implicit_inputs_to_input_identifiers_map_.lookup(
             input_descriptor.implicit_input.value());
@@ -125,7 +125,7 @@ void PixelOperation::log_data()
             *tree_logger.allocator,
             {node->identifier,
              input_socket->index(),
-             get_image_info_log(tree_logger.allocator, domain, this->context().get_precision())});
+             get_image_info_log(*tree_logger.allocator, domain, this->context().get_precision())});
         continue;
       }
 
@@ -152,7 +152,7 @@ void PixelOperation::log_data()
           *tree_logger.allocator,
           {node->identifier,
            input_socket->index(),
-           get_image_info_log(tree_logger.allocator, domain, this->context().get_precision())});
+           get_image_info_log(*tree_logger.allocator, domain, this->context().get_precision())});
     }
   }
 
@@ -169,7 +169,7 @@ void PixelOperation::log_data()
 }
 
 StringRef PixelOperation::get_output_identifier_from_output_socket(
-    const bNodeSocket &output_socket)
+    const bNodeSocket &output_socket) const
 {
   return output_sockets_to_output_identifiers_map_.lookup(&output_socket);
 }
@@ -184,7 +184,7 @@ Map<ImplicitInputType, std::string> &PixelOperation::get_implicit_inputs_to_inpu
   return implicit_inputs_to_input_identifiers_map_;
 }
 
-int PixelOperation::get_internal_input_reference_count(const StringRef &identifier)
+int PixelOperation::get_internal_input_reference_count(const StringRef &identifier) const
 {
   return inputs_to_reference_counts_map_.lookup(identifier);
 }

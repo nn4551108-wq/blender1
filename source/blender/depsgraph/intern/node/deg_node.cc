@@ -323,8 +323,8 @@ static DepsNodeFactoryImpl<IDNode> DNTI_ID_REF;
 
 void deg_register_base_depsnodes()
 {
-  register_node_typeinfo(&DNTI_TIMESOURCE);
-  register_node_typeinfo(&DNTI_ID_REF);
+  register_node_typeinfo(DNTI_TIMESOURCE);
+  register_node_typeinfo(DNTI_ID_REF);
 }
 
 }  // namespace blender::deg

@@ -201,7 +201,7 @@ class StrokeVertexIterator : public Interface0DIteratorNested {
   // Not exported in Python
   //
   //////////////////////////////////////////////////
-  const Stroke::vertex_container::iterator &getIt()
+  const Stroke::vertex_container::iterator &getIt() const
   {
     return _it;
   }

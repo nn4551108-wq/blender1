@@ -272,18 +272,18 @@ static const char32_t *blf_get_sample_text(const FT_Face face)
   }
 
   for (uint i = 0; i < ARRAY_SIZE(unicode_samples); ++i) {
-    const UnicodeSample *s = &unicode_samples[i];
-    if (os2_table && s->field && s->mask) {
+    const UnicodeSample &s = unicode_samples[i];
+    if (os2_table && s.field && s.mask) {
       /* OS/2 Table contains 4 contiguous integers of script coverage bit flags. */
       const FT_ULong *unicode_range = &os2_table->ulUnicodeRange1;
-      const int index = (s->field - 1);
+      const int index = (s.field - 1);
       BLI_assert(index < 4);
-      if (!(unicode_range[index] & s->mask)) {
+      if (!(unicode_range[index] & s.mask)) {
         continue;
       }
     }
-    if (FT_Get_Char_Index(face, s->sample[0]) != 0) {
-      sample = s->sample;
+    if (FT_Get_Char_Index(face, s.sample[0]) != 0) {
+      sample = s.sample;
       break;
     }
   }
@@ -404,7 +404,8 @@ bool BLF_thumb_preview(
         for (int x = 0; x < int(face->glyph->bitmap.width); x++) {
           int dest_col = (x + ft_pix_to_int(ft_pix(advance_x)) + face->glyph->bitmap_left + left);
           if (dest_col >= 0 && dest_col < w) {
-            uchar *source = &face->glyph->bitmap.buffer[y * int(face->glyph->bitmap.width) + x];
+            const uchar *source =
+                &face->glyph->bitmap.buffer[y * int(face->glyph->bitmap.width) + x];
             uchar *dest = &buf[dest_row * w * 4 + (dest_col * 4 + 3)];
             *dest = uchar(std::min((uint(*dest) + uint(*source)), 255u));
           }

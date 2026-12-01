@@ -36,7 +36,7 @@ unique_ptr<BlenderDisplayShader> BlenderDisplayShader::create(blender::RenderEng
 int BlenderDisplayShader::get_position_attrib_location()
 {
   if (position_attribute_location_ == -1) {
-    const blender::gpu::Shader *shader_program = get_shader_program();
+    const blender::gpu::Shader &shader_program = *get_shader_program();
     position_attribute_location_ = blender::GPU_shader_get_attribute(shader_program,
                                                                      position_attribute_name);
   }
@@ -46,7 +46,7 @@ int BlenderDisplayShader::get_position_attrib_location()
 int BlenderDisplayShader::get_tex_coord_attrib_location()
 {
   if (tex_coord_attribute_location_ == -1) {
-    const blender::gpu::Shader *shader_program = get_shader_program();
+    const blender::gpu::Shader &shader_program = *get_shader_program();
     tex_coord_attribute_location_ = blender::GPU_shader_get_attribute(shader_program,
                                                                       tex_coord_attribute_name);
   }
@@ -158,7 +158,7 @@ class DisplayGPUTexture {
     }
 
     blender::GPU_texture_filter_mode(gpu_texture, false);
-    blender::GPU_texture_extend_mode(gpu_texture, blender::GPU_SAMPLER_EXTEND_MODE_EXTEND);
+    blender::GPU_texture_extend_mode(*gpu_texture, blender::GPU_SAMPLER_EXTEND_MODE_EXTEND);
 
     ++num_used;
 
@@ -487,7 +487,7 @@ static void update_tile_texture_pixels(const DrawTileAndPBO &tile)
     LOG_ERROR << "Display driver tile pixel buffer unavailable.";
     return;
   }
-  blender::GPU_texture_update_sub_from_pixel_buffer(texture.gpu_texture,
+  blender::GPU_texture_update_sub_from_pixel_buffer(*texture.gpu_texture,
                                                     blender::GPU_DATA_HALF_FLOAT,
                                                     tile.buffer_object.gpu_pixel_buffer,
                                                     0,
@@ -787,10 +787,10 @@ void BlenderDisplayDriver::draw(const Params &params)
   blender::GPU_fence_wait(gpu_upload_sync_);
   blender::GPU_blend(blender::GPU_BLEND_ALPHA_PREMULT);
 
-  blender::gpu::Shader *active_shader = display_shader_->bind(params.full_size.x,
-                                                              params.full_size.y);
+  blender::gpu::Shader &active_shader = *display_shader_->bind(params.full_size.x,
+                                                               params.full_size.y);
 
-  blender::GPUVertFormat *format = blender::immVertexFormat();
+  blender::GPUVertFormat &format = blender::immVertexFormat();
   const int texcoord_attribute = blender::GPU_vertformat_attr_add(
       format,
       ccl::BlenderDisplayShader::tex_coord_attribute_name,
@@ -835,7 +835,7 @@ void BlenderDisplayDriver::draw(const Params &params)
 
 void BlenderDisplayDriver::gpu_context_create()
 {
-  if (!RE_engine_gpu_context_create(&b_engine_)) {
+  if (!RE_engine_gpu_context_create(b_engine_)) {
     LOG_ERROR << "Error creating GPU context.";
     return;
   }
@@ -849,27 +849,27 @@ void BlenderDisplayDriver::gpu_context_create()
 
 bool BlenderDisplayDriver::gpu_context_enable()
 {
-  return RE_engine_gpu_context_enable(&b_engine_);
+  return RE_engine_gpu_context_enable(b_engine_);
 }
 
 void BlenderDisplayDriver::gpu_context_disable()
 {
-  RE_engine_gpu_context_disable(&b_engine_);
+  RE_engine_gpu_context_disable(b_engine_);
 }
 
 void BlenderDisplayDriver::gpu_context_destroy()
 {
-  RE_engine_gpu_context_destroy(&b_engine_);
+  RE_engine_gpu_context_destroy(b_engine_);
 }
 
 void BlenderDisplayDriver::gpu_context_lock()
 {
-  RE_engine_gpu_context_lock(&b_engine_);
+  RE_engine_gpu_context_lock(b_engine_);
 }
 
 void BlenderDisplayDriver::gpu_context_unlock()
 {
-  RE_engine_gpu_context_unlock(&b_engine_);
+  RE_engine_gpu_context_unlock(b_engine_);
 }
 
 bool BlenderDisplayDriver::gpu_resources_create()

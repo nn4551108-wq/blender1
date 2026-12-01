@@ -22,7 +22,7 @@ class TreeElementIDGPLegacy final : public TreeElementID {
  public:
   TreeElementIDGPLegacy(TreeElement &legacy_te, bGPdata &gpd);
 
-  void expand(SpaceOutliner & /*soops*/) const override;
+  void expand(const SpaceOutliner & /*soops*/) const override;
 
  private:
   void expand_layers() const;

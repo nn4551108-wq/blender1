@@ -76,7 +76,7 @@ class LookupWarpGrid {
              int width,
              int height,
              int channels,
-             PixelType* output_buffer);
+             PixelType* output_buffer) const;
 
   // Reset lookup grids.
   // This will tag the grid for update without re-computing it.
@@ -157,14 +157,14 @@ class CameraIntrinsics {
   // Convert image space coordinates to normalized.
   void ImageSpaceToNormalized(double image_x,
                               double image_y,
-                              double* normalized_x,
-                              double* normalized_y) const;
+                              double& normalized_x,
+                              double& normalized_y) const;
 
   // Convert normalized coordinates to image space.
   void NormalizedToImageSpace(double normalized_x,
                               double normalized_y,
-                              double* image_x,
-                              double* image_y) const;
+                              double& image_x,
+                              double& image_y) const;
 
   // Apply camera intrinsics to the normalized point to get image coordinates.
   //
@@ -182,10 +182,10 @@ class CameraIntrinsics {
   // coordinates to get normalized camera coordinates.
   virtual void InvertIntrinsics(double image_x,
                                 double image_y,
-                                double* normalized_x,
-                                double* normalized_y) const = 0;
+                                double& normalized_x,
+                                double& normalized_y) const = 0;
 
-  virtual void Pack(PackedIntrinsics* packed_intrinsics) const;
+  virtual void Pack(PackedIntrinsics& packed_intrinsics) const;
   virtual void Unpack(const PackedIntrinsics& packed_intrinsics);
 
   // Distort an image using the current camera intrinsics
@@ -315,10 +315,10 @@ class PolynomialCameraIntrinsics : public CameraIntrinsics {
   // coordinates to get normalized camera coordinates.
   void InvertIntrinsics(double image_x,
                         double image_y,
-                        double* normalized_x,
-                        double* normalized_y) const override;
+                        double& normalized_x,
+                        double& normalized_y) const override;
 
-  virtual void Pack(PackedIntrinsics* packed_intrinsics) const override;
+  virtual void Pack(PackedIntrinsics& packed_intrinsics) const override;
   virtual void Unpack(const PackedIntrinsics& packed_intrinsics) override;
 
  private:
@@ -371,10 +371,10 @@ class DivisionCameraIntrinsics : public CameraIntrinsics {
   // coordinates to get normalized camera coordinates.
   void InvertIntrinsics(double image_x,
                         double image_y,
-                        double* normalized_x,
-                        double* normalized_y) const override;
+                        double& normalized_x,
+                        double& normalized_y) const override;
 
-  virtual void Pack(PackedIntrinsics* packed_intrinsics) const override;
+  virtual void Pack(PackedIntrinsics& packed_intrinsics) const override;
   virtual void Unpack(const PackedIntrinsics& packed_intrinsics) override;
 
  private:
@@ -431,10 +431,10 @@ class NukeCameraIntrinsics : public CameraIntrinsics {
   // coordinates to get normalized camera coordinates.
   void InvertIntrinsics(double image_x,
                         double image_y,
-                        double* normalized_x,
-                        double* normalized_y) const override;
+                        double& normalized_x,
+                        double& normalized_y) const override;
 
-  virtual void Pack(PackedIntrinsics* packed_intrinsics) const override;
+  virtual void Pack(PackedIntrinsics& packed_intrinsics) const override;
   virtual void Unpack(const PackedIntrinsics& packed_intrinsics) override;
 
  private:
@@ -495,10 +495,10 @@ class BrownCameraIntrinsics : public CameraIntrinsics {
   // coordinates to get normalized camera coordinates.
   void InvertIntrinsics(double image_x,
                         double image_y,
-                        double* normalized_x,
-                        double* normalized_y) const override;
+                        double& normalized_x,
+                        double& normalized_y) const override;
 
-  virtual void Pack(PackedIntrinsics* packed_intrinsics) const override;
+  virtual void Pack(PackedIntrinsics& packed_intrinsics) const override;
   virtual void Unpack(const PackedIntrinsics& packed_intrinsics) override;
 
  private:

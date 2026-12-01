@@ -17,14 +17,15 @@ namespace blender {
 struct LinkNode *BM_mesh_calc_path_region_vert(BMesh *bm,
                                                BMElem *ele_src,
                                                BMElem *ele_dst,
-                                               bool (*filter_fn)(BMVert *, void *user_data),
-                                               void *user_data) ATTR_WARN_UNUSED_RESULT
+                                               bool (*filter_fn)(const BMVert *,
+                                                                 const void *user_data),
+                                               const void *user_data) ATTR_WARN_UNUSED_RESULT
     ATTR_NONNULL(1, 2, 3);
 
 struct LinkNode *BM_mesh_calc_path_region_edge(BMesh *bm,
                                                BMElem *ele_src,
                                                BMElem *ele_dst,
-                                               bool (*filter_fn)(BMEdge *, void *user_data),
+                                               bool (*filter_fn)(const BMEdge *, void *user_data),
                                                void *user_data) ATTR_WARN_UNUSED_RESULT
     ATTR_NONNULL(1, 2, 3);
 

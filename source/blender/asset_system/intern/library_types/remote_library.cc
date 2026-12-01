@@ -312,8 +312,8 @@ void ProgressTracker::file_requested(wmWindowManager &wm,
   ProgressTracker::current.any_asset_file_loading = true;
 
   if (!ProgressTracker::notification_timer) {
-    ProgressTracker::notification_timer = WM_event_timer_add_notifier(
-        &wm, nullptr, NC_WM | ND_JOB, 0.1);
+    ProgressTracker::notification_timer = &WM_event_timer_add_notifier(
+        wm, nullptr, NC_WM | ND_JOB, 0.1);
   }
 }
 
@@ -330,7 +330,7 @@ void ProgressTracker::file_report_progress(const StringRef absolute_file_url,
 void ProgressTracker::file_finished(const StringRef absolute_file_url,
                                     const DownloadOutcome outcome)
 {
-  if (FileProgress *progress = ProgressTracker::current.requested_files.lookup_ptr_as(
+  if (const FileProgress *progress = ProgressTracker::current.requested_files.lookup_ptr_as(
           absolute_file_url))
   {
     switch (outcome) {
@@ -352,7 +352,7 @@ void ProgressTracker::on_all_finished(wmWindowManager &wm)
   /* Clear all progress data. */
   ProgressTracker::current = {};
   if (ProgressTracker::notification_timer) {
-    WM_event_timer_remove(&wm, nullptr, ProgressTracker::notification_timer);
+    WM_event_timer_remove(wm, nullptr, ProgressTracker::notification_timer);
     ProgressTracker::notification_timer = nullptr;
   }
   /* Add notifier so job UIs redraw, and the progress/cancel buttons disappear. */
@@ -464,7 +464,7 @@ void RemoteLibraryLoadingStatus::ping_new_pages(const StringRef url)
 void RemoteLibraryLoadingStatus::ping_new_preview(const bContext &C,
                                                   const StringRef preview_full_filepath)
 {
-  ED_preview_online_download_finished(CTX_wm_manager(&C), preview_full_filepath);
+  ED_preview_online_download_finished(CTX_wm_manager(C), preview_full_filepath);
 }
 
 void RemoteLibraryLoadingStatus::ping_asset_file_progress(const StringRef absolute_file_url,
@@ -479,14 +479,14 @@ static void ping_asset_file_done_impl(const bContext &C,
                                       const StringRef local_file_abspath,
                                       const DownloadOutcome outcome)
 {
-  wmWindowManager *wm = CTX_wm_manager(&C);
+  wmWindowManager &wm = *CTX_wm_manager(C);
 
-  ed::asset::list::on_remote_assets_downloaded(*wm, library_url, local_file_abspath);
+  ed::asset::list::on_remote_assets_downloaded(wm, library_url, local_file_abspath);
   ProgressTracker::file_finished(absolute_file_url, outcome);
 
   /* In case this download was triggered by a `Download` overlay button drawn over an asset button,
    * add a mousemove event so the asset button becomes active and can be dragged right away. */
-  WM_event_add_mousemove(CTX_wm_window(&C));
+  WM_event_add_mousemove(*CTX_wm_window(C));
 }
 
 void RemoteLibraryLoadingStatus::ping_asset_file_download_succeeded(
@@ -511,7 +511,7 @@ void RemoteLibraryLoadingStatus::ping_asset_file_download_failed(
 
 void RemoteLibraryLoadingStatus::ping_download_queue_done(const bContext &C)
 {
-  ProgressTracker::on_all_finished(*CTX_wm_manager(&C));
+  ProgressTracker::on_all_finished(*CTX_wm_manager(C));
 }
 
 void RemoteLibraryLoadingStatus::ping_metafiles_in_place(const StringRef url)
@@ -698,10 +698,10 @@ void remote_library_request_download(const RemoteLibraryDefinitionRef &library_d
         ")\n";
 
     std::unique_ptr locals = bke::idprop::create_group("locals");
-    IDP_AddToGroup(locals.get(), IDP_NewString(library_definition.remote_url, "library_url"));
-    IDP_AddToGroup(locals.get(), IDP_NewString(library_definition.cache_dirpath, "library_path"));
+    IDP_AddToGroup(locals.get(), &IDP_NewString(library_definition.remote_url, "library_url"));
+    IDP_AddToGroup(locals.get(), &IDP_NewString(library_definition.cache_dirpath, "library_path"));
     IDP_AddToGroup(locals.get(),
-                   IDP_NewString(library_definition.auth_token.value_or(""), "auth_token"));
+                   &IDP_NewString(library_definition.auth_token.value_or(""), "auth_token"));
 
     /* TODO: report errors in the UI somehow. */
     BPY_run_string_exec_with_locals(nullptr, script, *locals);
@@ -797,12 +797,12 @@ static std::optional<std::string> remote_library_request_asset_download_file(
       ")\n";
 
   std::unique_ptr locals = bke::idprop::create_group("locals");
-  IDP_AddToGroup(locals.get(), IDP_NewString(*library.remote_url(), "library_url"));
-  IDP_AddToGroup(locals.get(), IDP_NewString(library.auth_token().value_or(""), "auth_token"));
-  IDP_AddToGroup(locals.get(), IDP_NewString(library.root_path(), "library_path"));
-  IDP_AddToGroup(locals.get(), IDP_NewString(dst_filepath, "dst_filepath"));
-  IDP_AddToGroup(locals.get(), IDP_NewString(asset_url.url, "asset_url"));
-  IDP_AddToGroup(locals.get(), IDP_NewString(asset_url.hash, "asset_hash"));
+  IDP_AddToGroup(locals.get(), &IDP_NewString(*library.remote_url(), "library_url"));
+  IDP_AddToGroup(locals.get(), &IDP_NewString(library.auth_token().value_or(""), "auth_token"));
+  IDP_AddToGroup(locals.get(), &IDP_NewString(library.root_path(), "library_path"));
+  IDP_AddToGroup(locals.get(), &IDP_NewString(dst_filepath, "dst_filepath"));
+  IDP_AddToGroup(locals.get(), &IDP_NewString(asset_url.url, "asset_url"));
+  IDP_AddToGroup(locals.get(), &IDP_NewString(asset_url.hash, "asset_hash"));
 
   std::optional<IDProperty *> abs_url_idptr =
       /* TODO Casting away const is annoying. Could pass a context copy instead, but `BPY_run_`
@@ -863,7 +863,7 @@ void remote_library_request_asset_download(const bContext &C,
     return;
   }
 
-  wmWindowManager *wm = CTX_wm_manager(&C);
+  wmWindowManager *wm = CTX_wm_manager(C);
 
   /* The main file is listed first, and has to be downloaded last. By reversing the list of files,
    * first the dependencies are downloaded, followed by the asset itself. That way, when the main
@@ -944,12 +944,12 @@ void remote_library_request_preview_download(const bContext &C,
         ")\n";
 
     std::unique_ptr locals = bke::idprop::create_group("locals");
-    IDP_AddToGroup(locals.get(), IDP_NewString(*library_url, "library_url"));
-    IDP_AddToGroup(locals.get(), IDP_NewString(library.auth_token().value_or(""), "auth_token"));
-    IDP_AddToGroup(locals.get(), IDP_NewString(library.root_path(), "library_path"));
-    IDP_AddToGroup(locals.get(), IDP_NewString(*preview_url, "preview_url"));
-    IDP_AddToGroup(locals.get(), IDP_NewString(*preview_hash, "preview_hash"));
-    IDP_AddToGroup(locals.get(), IDP_NewString(dst_filepath, "dst_filepath"));
+    IDP_AddToGroup(locals.get(), &IDP_NewString(*library_url, "library_url"));
+    IDP_AddToGroup(locals.get(), &IDP_NewString(library.auth_token().value_or(""), "auth_token"));
+    IDP_AddToGroup(locals.get(), &IDP_NewString(library.root_path(), "library_path"));
+    IDP_AddToGroup(locals.get(), &IDP_NewString(*preview_url, "preview_url"));
+    IDP_AddToGroup(locals.get(), &IDP_NewString(*preview_hash, "preview_hash"));
+    IDP_AddToGroup(locals.get(), &IDP_NewString(dst_filepath, "dst_filepath"));
 
     /* TODO Casting away const is annoying. Could pass a context copy instead, but `BPY_run_`
      * functions don't handle that well yet. */

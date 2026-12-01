@@ -19,17 +19,17 @@ struct bPoseChannel;
 
 void BIK_init_tree(struct Depsgraph *depsgraph,
                    struct Scene *scene,
-                   struct Object *ob,
+                   struct Object &ob,
                    float ctime);
 void BIK_execute_tree(struct Depsgraph *depsgraph,
                       struct Scene *scene,
-                      struct Object *ob,
-                      struct bPoseChannel *pchan,
+                      struct Object &ob,
+                      struct bPoseChannel &pchan,
                       float ctime);
-void BIK_release_tree(struct Scene *scene, struct Object *ob, float ctime);
+void BIK_release_tree(const struct Scene *scene, struct Object &ob, float ctime);
 void BIK_clear_data(struct bPose *pose);
 void BIK_clear_cache(struct bPose *pose);
 void BIK_update_param(struct bPose *pose);
-void BIK_test_constraint(struct Object *ob, struct bConstraint *cons);
+void BIK_test_constraint(const struct Object &ob, struct bConstraint &cons);
 
 }  // namespace blender

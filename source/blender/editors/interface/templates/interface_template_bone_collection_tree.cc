@@ -63,8 +63,8 @@ struct ArmatureBoneCollection {
   int bcoll_index;
 
   ArmatureBoneCollection() = default;
-  ArmatureBoneCollection(bArmature *armature, int bcoll_index)
-      : armature(armature), bcoll_index(bcoll_index)
+  ArmatureBoneCollection(bArmature &armature, int bcoll_index)
+      : armature(&armature), bcoll_index(bcoll_index)
   {
   }
 
@@ -110,23 +110,23 @@ class BoneCollectionDropTarget : public TreeViewItemDropTarget {
       return false;
     }
 
-    const ArmatureBoneCollection *drag_arm_bcoll = static_cast<const ArmatureBoneCollection *>(
+    const ArmatureBoneCollection &drag_arm_bcoll = *static_cast<const ArmatureBoneCollection *>(
         drag.poin);
 
     /* Do not allow dropping onto another armature. */
-    if (drag_arm_bcoll->armature != drop_bonecoll_.armature) {
+    if (drag_arm_bcoll.armature != drop_bonecoll_.armature) {
       *r_disabled_hint = "Cannot drag & drop bone collections between Armatures.";
       return false;
     }
 
     /* Dragging onto itself doesn't do anything. */
-    if (drag_arm_bcoll->bcoll_index == drop_bonecoll_.bcoll_index) {
+    if (drag_arm_bcoll.bcoll_index == drop_bonecoll_.bcoll_index) {
       return false;
     }
 
     /* Do not allow dropping onto its own descendants. */
     if (armature_bonecoll_is_descendant_of(
-            drag_arm_bcoll->armature, drag_arm_bcoll->bcoll_index, drop_bonecoll_.bcoll_index))
+            *drag_arm_bcoll.armature, drag_arm_bcoll.bcoll_index, drop_bonecoll_.bcoll_index))
     {
       *r_disabled_hint = "Cannot drag a collection onto a descendent";
       return false;
@@ -137,9 +137,9 @@ class BoneCollectionDropTarget : public TreeViewItemDropTarget {
 
   std::string drop_tooltip(const DragInfo &drag_info) const override
   {
-    const ArmatureBoneCollection *drag_bone_collection =
-        static_cast<const ArmatureBoneCollection *>(drag_info.drag_data.poin);
-    const BoneCollection &drag_bcoll = drag_bone_collection->bcoll();
+    const ArmatureBoneCollection &drag_bone_collection =
+        *static_cast<const ArmatureBoneCollection *>(drag_info.drag_data.poin);
+    const BoneCollection &drag_bcoll = drag_bone_collection.bcoll();
     const BoneCollection &drop_bcoll = drop_bonecoll_.bcoll();
 
     const StringRef drag_name = drag_bcoll.name;
@@ -157,20 +157,20 @@ class BoneCollectionDropTarget : public TreeViewItemDropTarget {
     return "";
   }
 
-  bool on_drop(bContext *C, const DragInfo &drag_info) const override
+  bool on_drop(bContext &C, const DragInfo &drag_info) const override
   {
-    const ArmatureBoneCollection *drag_arm_bcoll = static_cast<const ArmatureBoneCollection *>(
+    const ArmatureBoneCollection &drag_arm_bcoll = *static_cast<const ArmatureBoneCollection *>(
         drag_info.drag_data.poin);
     bArmature *arm = drop_bonecoll_.armature;
 
-    const int from_bcoll_index = drag_arm_bcoll->bcoll_index;
+    const int from_bcoll_index = drag_arm_bcoll.bcoll_index;
     const int to_bcoll_index = drop_bonecoll_.bcoll_index;
 
     int new_bcoll_index = -1;
     switch (drag_info.drop_location) {
       case DropLocation::Before:
         new_bcoll_index = ANIM_armature_bonecoll_move_before_after_index(
-            arm, from_bcoll_index, to_bcoll_index, MoveLocation::Before);
+            *arm, from_bcoll_index, to_bcoll_index, MoveLocation::Before);
         break;
 
       case DropLocation::Into: {
@@ -178,7 +178,7 @@ class BoneCollectionDropTarget : public TreeViewItemDropTarget {
           return false;
         }
 
-        const int from_parent_index = armature_bonecoll_find_parent_index(arm, from_bcoll_index);
+        const int from_parent_index = armature_bonecoll_find_parent_index(*arm, from_bcoll_index);
         /* The bone collection becomes the last child of the new parent, as
          * that's consistent with the drag & drop of scene collections in the
          * outliner. */
@@ -188,7 +188,7 @@ class BoneCollectionDropTarget : public TreeViewItemDropTarget {
       }
       case DropLocation::After:
         new_bcoll_index = ANIM_armature_bonecoll_move_before_after_index(
-            arm, from_bcoll_index, to_bcoll_index, MoveLocation::After);
+            *arm, from_bcoll_index, to_bcoll_index, MoveLocation::After);
         break;
     }
 
@@ -225,7 +225,7 @@ class BoneCollectionItem : public AbstractTreeViewItem {
   {
     Layout &sub = row.row(true);
 
-    Button *name_label = uiItemL_ex(&sub, bone_collection_.name, ICON_NONE, false, false);
+    Button &name_label = uiItemL_ex(sub, bone_collection_.name, ICON_NONE, false, false);
     if (!ANIM_armature_bonecoll_is_editable(&armature_, &bone_collection_)) {
       button_flag_enable(name_label, BUT_INACTIVE);
     }
@@ -235,7 +235,7 @@ class BoneCollectionItem : public AbstractTreeViewItem {
      * assigned to. And this happens for each redraw of each bone collection in the armature. */
     {
       int icon;
-      if (ANIM_armature_bonecoll_contains_active_bone(&armature_, &bone_collection_)) {
+      if (ANIM_armature_bonecoll_contains_active_bone(armature_, &bone_collection_)) {
         icon = ICON_LAYER_ACTIVE;
       }
       else if (has_any_selected_bones_) {
@@ -272,7 +272,7 @@ class BoneCollectionItem : public AbstractTreeViewItem {
     if (!mt) {
       return;
     }
-    menutype_draw(&C, mt, &column);
+    menutype_draw(C, *mt, column);
   }
 
   std::optional<bool> should_be_active() const override
@@ -291,7 +291,7 @@ class BoneCollectionItem : public AbstractTreeViewItem {
     RNA_property_int_set(&bcolls_ptr, prop, bcoll_index_);
     RNA_property_update(&C, &bcolls_ptr, prop);
 
-    ED_undo_push(&C, "Change Armature's Active Bone Collection");
+    ED_undo_push(C, "Change Armature's Active Bone Collection");
   }
 
   std::optional<bool> should_be_collapsed() const override
@@ -337,10 +337,10 @@ class BoneCollectionItem : public AbstractTreeViewItem {
     PointerRNA bcoll_ptr = rna_pointer();
     PropertyRNA *prop = RNA_struct_find_property(&bcoll_ptr, "name");
 
-    RNA_property_string_set(&bcoll_ptr, prop, new_name.c_str());
+    RNA_property_string_set(bcoll_ptr, prop, new_name.c_str());
     RNA_property_update(&const_cast<bContext &>(C), &bcoll_ptr, prop);
 
-    ED_undo_push(&const_cast<bContext &>(C), "Rename Armature Bone Collection");
+    ED_undo_push(const_cast<bContext &>(C), "Rename Armature Bone Collection");
     return true;
   }
 
@@ -352,7 +352,7 @@ class BoneCollectionItem : public AbstractTreeViewItem {
   void delete_item(bContext *C) override
   {
     ANIM_armature_bonecoll_remove(&armature_, &bone_collection_);
-    ED_undo_push(C, "Delete Bone Collection");
+    ED_undo_push(*C, "Delete Bone Collection");
   }
   std::unique_ptr<AbstractViewItemDragController> create_drag_controller() const override
   {
@@ -367,7 +367,7 @@ class BoneCollectionItem : public AbstractTreeViewItem {
 
   std::unique_ptr<TreeViewItemDropTarget> create_drop_target() override
   {
-    ArmatureBoneCollection drop_bonecoll(&armature_, bcoll_index_);
+    ArmatureBoneCollection drop_bonecoll(armature_, bcoll_index_);
     /* For now, only support DropBehavior::Insert until there's code for actually reordering
      * siblings. Currently only 'move to another parent' is implemented. */
     return std::make_unique<BoneCollectionDropTarget>(
@@ -421,12 +421,12 @@ void BoneCollectionTreeView::build_bcolls_with_selected_bones()
 
   /* Armature Edit mode. */
   if (armature_.edbo) {
-    for (EditBone &ebone : *armature_.edbo) {
+    for (const EditBone &ebone : *armature_.edbo) {
       if ((ebone.flag & BONE_SELECTED) == 0) {
         continue;
       }
 
-      for (BoneCollectionReference &ref : ebone.bone_collections) {
+      for (const BoneCollectionReference &ref : ebone.bone_collections) {
         bcolls_with_selected_bones_.add(ref.bcoll);
       }
     }
@@ -443,7 +443,7 @@ void BoneCollectionTreeView::build_bcolls_with_selected_bones()
     if (!(pchan.flag & POSE_SELECTED_ALL)) {
       continue;
     }
-    Bone *bone = pchan.bone_get(armature_);
+    const Bone *bone = pchan.bone_get(armature_);
     if (!bone) {
       continue;
     }
@@ -456,7 +456,7 @@ void BoneCollectionTreeView::build_bcolls_with_selected_bones()
 BoneCollectionDragController::BoneCollectionDragController(BoneCollectionTreeView &tree_view,
                                                            bArmature &armature,
                                                            const int bcoll_index)
-    : AbstractViewItemDragController(tree_view), drag_arm_bcoll_(&armature, bcoll_index)
+    : AbstractViewItemDragController(tree_view), drag_arm_bcoll_(armature, bcoll_index)
 {
 }
 
@@ -467,9 +467,9 @@ std::optional<eWM_DragDataType> BoneCollectionDragController::get_drag_type() co
 
 void *BoneCollectionDragController::create_drag_data() const
 {
-  ArmatureBoneCollection *drag_data = MEM_new_zeroed<ArmatureBoneCollection>(__func__);
-  *drag_data = drag_arm_bcoll_;
-  return drag_data;
+  ArmatureBoneCollection &drag_data = *MEM_new_zeroed<ArmatureBoneCollection>(__func__);
+  drag_data = drag_arm_bcoll_;
+  return &drag_data;
 }
 
 void BoneCollectionDragController::on_drag_start(bContext & /*C*/, AbstractViewItem & /*item*/)
@@ -479,7 +479,7 @@ void BoneCollectionDragController::on_drag_start(bContext & /*C*/, AbstractViewI
 
 }  // namespace bonecollections
 
-void template_bone_collection_tree(Layout *layout, bContext *C)
+void template_bone_collection_tree(Layout *layout, const bContext *C)
 {
   bArmature *armature = ED_armature_context(C);
   if (armature == nullptr) {
@@ -492,16 +492,16 @@ void template_bone_collection_tree(Layout *layout, bContext *C)
     armature_object = nullptr;
   }
 
-  Block *block = layout->block();
+  Block &block = *layout->block();
 
-  AbstractTreeView *tree_view = block_add_view(
-      *block,
+  AbstractTreeView &tree_view = *block_add_view(
+      block,
       "Bone Collection Tree View",
       std::make_unique<bonecollections::BoneCollectionTreeView>(*armature, armature_object));
-  tree_view->set_context_menu_title("Bone Collection");
-  tree_view->set_default_rows(5);
+  tree_view.set_context_menu_title("Bone Collection");
+  tree_view.set_default_rows(5);
 
-  TreeViewBuilder::build_tree_view(*C, *tree_view, *layout);
+  TreeViewBuilder::build_tree_view(*C, tree_view, *layout);
 }
 
 }  // namespace blender::ui

@@ -30,19 +30,19 @@ struct Object;
 struct bDeformGroup;
 
 bool BKE_id_supports_vertex_groups(const ID *id);
-bool BKE_object_supports_vertex_groups(const Object *ob);
-const ListBaseT<bDeformGroup> *BKE_object_defgroup_list(const Object *ob);
-ListBaseT<bDeformGroup> *BKE_object_defgroup_list_mutable(Object *ob);
+bool BKE_object_supports_vertex_groups(const Object &ob);
+const ListBaseT<bDeformGroup> *BKE_object_defgroup_list(const Object &ob);
+ListBaseT<bDeformGroup> *BKE_object_defgroup_list_mutable(Object &ob);
 
-int BKE_object_defgroup_count(const Object *ob);
+int BKE_object_defgroup_count(const Object &ob);
 /**
  * \note For historical reasons, the index starts at 1 rather than 0.
  */
-int BKE_object_defgroup_active_index_get(const Object *ob);
+int BKE_object_defgroup_active_index_get(const Object &ob);
 /**
  * \note For historical reasons, the index starts at 1 rather than 0.
  */
-void BKE_object_defgroup_active_index_set(Object *ob, int new_index);
+void BKE_object_defgroup_active_index_set(const Object &ob, int new_index);
 
 /**
  * Return the ID's vertex group names.
@@ -50,18 +50,18 @@ void BKE_object_defgroup_active_index_set(Object *ob, int new_index);
  * \return ListBaseT of bDeformGroup pointers.
  */
 const ListBaseT<bDeformGroup> *BKE_id_defgroup_list_get(const ID *id);
-ListBaseT<bDeformGroup> *BKE_id_defgroup_list_get_mutable(ID *id);
+ListBaseT<bDeformGroup> *BKE_id_defgroup_list_get_mutable(const ID *id);
 int BKE_defgroup_name_index(const ListBaseT<bDeformGroup> *defbase, StringRef name);
 int BKE_id_defgroup_name_index(const ID *id, StringRef name);
 bool BKE_defgroup_listbase_name_find(ListBaseT<bDeformGroup> *defbase,
                                      StringRef name,
                                      int *r_index,
                                      bDeformGroup **r_group);
-bool BKE_id_defgroup_name_find(ID *id, StringRef name, int *r_index, bDeformGroup **r_group);
+bool BKE_id_defgroup_name_find(const ID *id, StringRef name, int *r_index, bDeformGroup **r_group);
 
-bDeformGroup *BKE_object_defgroup_new(Object *ob, StringRef name);
-void BKE_defgroup_copy_list(ListBaseT<bDeformGroup> *outbase,
-                            const ListBaseT<bDeformGroup> *inbase);
+bDeformGroup *BKE_object_defgroup_new(Object &ob, StringRef name);
+void BKE_defgroup_copy_list(ListBaseT<bDeformGroup> &outbase,
+                            const ListBaseT<bDeformGroup> &inbase);
 bDeformGroup *BKE_defgroup_duplicate(const bDeformGroup *ingroup);
 bDeformGroup *BKE_object_defgroup_find_name(const Object *ob, StringRef name);
 /**
@@ -78,25 +78,25 @@ bDeformGroup *BKE_object_defgroup_find_name(const Object *ob, StringRef name);
  * referencing the index of the symmetrical vertex-group of a fall-back value (see `use_default`).
  * The caller is responsible for freeing the array.
  */
-int *BKE_object_defgroup_flip_map(const Object *ob, bool use_default, int *r_flip_map_num);
+int *BKE_object_defgroup_flip_map(const Object &ob, bool use_default, int &r_flip_map_num);
 
 /**
  * A version of #BKE_object_defgroup_flip_map that ignores locked groups.
  */
-int *BKE_object_defgroup_flip_map_unlocked(const Object *ob,
+int *BKE_object_defgroup_flip_map_unlocked(const Object &ob,
                                            bool use_default,
-                                           int *r_flip_map_num);
+                                           int &r_flip_map_num);
 /**
  * A version of #BKE_object_defgroup_flip_map that only takes a single group into account.
  */
-int *BKE_object_defgroup_flip_map_single(const Object *ob,
+int *BKE_object_defgroup_flip_map_single(const Object &ob,
                                          bool use_default,
                                          int defgroup,
-                                         int *r_flip_map_num);
-int BKE_object_defgroup_flip_index(const Object *ob, int index, bool use_default);
-int BKE_object_defgroup_name_index(const Object *ob, StringRef name);
-void BKE_object_defgroup_unique_name(bDeformGroup *dg, Object *ob);
-void BKE_object_defgroup_set_name(bDeformGroup *dg, Object *ob, const char *new_name);
+                                         int &r_flip_map_num);
+int BKE_object_defgroup_flip_index(const Object &ob, int index, bool use_default);
+int BKE_object_defgroup_name_index(const Object &ob, StringRef name);
+void BKE_object_defgroup_unique_name(bDeformGroup &dg, const Object *ob);
+void BKE_object_defgroup_set_name(bDeformGroup &dg, Object &ob, const char *new_name);
 
 MDeformWeight *BKE_defvert_find_index(const MDeformVert *dv, int defgroup);
 /**
@@ -116,20 +116,20 @@ void BKE_defvert_add_index_notest(MDeformVert *dv, int defgroup, float weight);
  *
  * \warning This function frees the given #MDeformWeight, do not use it afterward!
  */
-void BKE_defvert_remove_group(MDeformVert *dvert, MDeformWeight *dw);
-void BKE_defvert_clear(MDeformVert *dvert);
+void BKE_defvert_remove_group(MDeformVert *dvert, const MDeformWeight *dw);
+void BKE_defvert_clear(MDeformVert &dvert);
 /**
  * \return The first group index shared by both deform verts
  * or -1 if none are found.
  */
-int BKE_defvert_find_shared(const MDeformVert *dvert_a, const MDeformVert *dvert_b);
+int BKE_defvert_find_shared(const MDeformVert &dvert_a, const MDeformVert *dvert_b);
 /**
  * \return true if has no weights.
  */
-bool BKE_defvert_is_weight_zero(const MDeformVert *dvert, int defgroup_tot);
+bool BKE_defvert_is_weight_zero(const MDeformVert &dvert, int defgroup_tot);
 
-void BKE_defvert_array_free_elems(MDeformVert *dvert, int totvert);
-void BKE_defvert_array_free(MDeformVert *dvert, int totvert);
+void BKE_defvert_array_free_elems(const MDeformVert *dvert, int totvert);
+void BKE_defvert_array_free(const MDeformVert *dvert, int totvert);
 void BKE_defvert_array_copy(MDeformVert *dst, const MDeformVert *src, int totvert);
 
 float BKE_defvert_find_weight(const MDeformVert *dvert, int defgroup);
@@ -148,7 +148,7 @@ float BKE_defvert_array_find_weight_safe(const MDeformVert *dvert,
 /**
  * \return The total weight in all groups marked in the selection mask.
  */
-float BKE_defvert_total_selected_weight(const MDeformVert *dv,
+float BKE_defvert_total_selected_weight(const MDeformVert &dv,
                                         int defbase_num,
                                         const bool *defbase_sel);
 
@@ -160,7 +160,7 @@ float BKE_defvert_total_selected_weight(const MDeformVert *dv,
  * Value is not clamped, since painting relies on multiplication being always
  * commutative with the collective weight function.
  */
-float BKE_defvert_multipaint_collective_weight(const MDeformVert *dv,
+float BKE_defvert_multipaint_collective_weight(const MDeformVert &dv,
                                                int defbase_num,
                                                const bool *defbase_sel,
                                                int defbase_sel_num,
@@ -183,12 +183,12 @@ float BKE_defvert_calc_lock_relative_weight(float weight,
  * \return weight divided by unlocked, or 1-locked_weight with division by zero check.
  */
 float BKE_defvert_lock_relative_weight(float weight,
-                                       const MDeformVert *dv,
+                                       const MDeformVert &dv,
                                        int defbase_num,
                                        const bool *defbase_locked,
                                        const bool *defbase_unlocked);
 
-void BKE_defvert_copy(MDeformVert *dvert_dst, const MDeformVert *dvert_src);
+void BKE_defvert_copy(MDeformVert &dvert_dst, const MDeformVert &dvert_src);
 /**
  * Overwrite weights filtered by vgroup_subset.
  * - do nothing if neither are set.
@@ -222,21 +222,21 @@ void BKE_defvert_copy_index(MDeformVert *dvert_dst,
  * Only sync over matching weights, don't add or remove groups
  * warning, loop within loop.
  */
-void BKE_defvert_sync(MDeformVert *dvert_dst, const MDeformVert *dvert_src, bool use_ensure);
+void BKE_defvert_sync(MDeformVert *dvert_dst, const MDeformVert &dvert_src, bool use_ensure);
 /**
  * be sure all flip_map values are valid
  */
 void BKE_defvert_sync_mapped(MDeformVert *dvert_dst,
-                             const MDeformVert *dvert_src,
+                             const MDeformVert &dvert_src,
                              const int *flip_map,
                              int flip_map_num,
                              bool use_ensure);
 /**
  * be sure all flip_map values are valid
  */
-void BKE_defvert_remap(MDeformVert *dvert, const int *map, int map_len);
-void BKE_defvert_flip(MDeformVert *dvert, const int *flip_map, int flip_map_num);
-void BKE_defvert_flip_merged(MDeformVert *dvert, const int *flip_map, int flip_map_num);
+void BKE_defvert_remap(MDeformVert &dvert, const int *map, int map_len);
+void BKE_defvert_flip(MDeformVert &dvert, const int *flip_map, int flip_map_num);
+void BKE_defvert_flip_merged(MDeformVert &dvert, const int *flip_map, int flip_map_num);
 
 /**
  * Normalize all the vertex group weights on a vertex.
@@ -335,9 +335,9 @@ void BKE_defvert_extract_vgroup_to_faceweights(const MDeformVert *dvert,
 
 void BKE_defvert_weight_to_rgb(float r_rgb[3], float weight);
 
-void BKE_defvert_blend_write(BlendWriter *writer, int count, const MDeformVert *dvlist);
+void BKE_defvert_blend_write(BlendWriter &writer, int count, const MDeformVert *dvlist);
 void BKE_defvert_blend_read(BlendDataReader *reader, int count, MDeformVert *mdverts);
-void BKE_defbase_blend_write(BlendWriter *writer, const ListBaseT<bDeformGroup> *defbase);
+void BKE_defbase_blend_write(BlendWriter &writer, const ListBaseT<bDeformGroup> &defbase);
 
 namespace bke {
 

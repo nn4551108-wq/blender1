@@ -157,23 +157,26 @@ class Outline : Overlay {
         break;
       }
       case OB_GREASE_PENCIL:
-        GreasePencil::draw_grease_pencil(
-            res, *prepass_gpencil_ps_, state.scene, ob_ref.object, manager.unique_handle(ob_ref));
+        GreasePencil::draw_grease_pencil(res,
+                                         *prepass_gpencil_ps_,
+                                         *state.scene,
+                                         *ob_ref.object,
+                                         manager.unique_handle(ob_ref));
         break;
       case OB_MESH:
         if (state.xray_enabled_and_not_wire) {
-          geom = DRW_cache_mesh_edge_detection_get(ob_ref.object, nullptr);
+          geom = DRW_cache_mesh_edge_detection_get(*ob_ref.object, nullptr);
           prepass_wire_ps_->draw_expand(geom, GPU_PRIM_LINES, 1, 1, manager.unique_handle(ob_ref));
         }
         else {
-          geom = DRW_cache_mesh_surface_get(ob_ref.object);
+          geom = DRW_cache_mesh_surface_get(*ob_ref.object);
           prepass_mesh_ps_->draw(geom, manager.unique_handle(ob_ref));
 
           /* Display flat object as a line when view is orthogonal to them.
            * This fixes only the biggest case which is a plane in ortho view. */
           int flat_axis = FlatObjectRef::flat_axis_index_get(ob_ref);
           if (flat_axis != -1) {
-            geom = DRW_cache_mesh_edge_detection_get(ob_ref.object, nullptr);
+            geom = DRW_cache_mesh_edge_detection_get(*ob_ref.object, nullptr);
             flat_objects_.append({geom, manager.unique_handle(ob_ref), flat_axis});
           }
         }
@@ -182,15 +185,15 @@ class Outline : Overlay {
         /* Looks bad in wireframe mode. Could be relaxed if we draw a wireframe of some sort in
          * the future. */
         if (!state.is_wireframe_mode) {
-          PassMain::Sub *ps = pointcloud_is_gsplat(ob_ref.object) ? prepass_gsplat_ps_ :
-                                                                    prepass_pointcloud_ps_;
+          PassMain::Sub &ps = *(pointcloud_is_gsplat(*ob_ref.object) ? prepass_gsplat_ps_ :
+                                                                       prepass_pointcloud_ps_);
           ResourceHandleRange res_handle = manager.unique_handle(ob_ref);
-          geom = pointcloud_sub_pass_setup(*ps, ob_ref, res_handle);
-          ps->draw(geom, manager.unique_handle(ob_ref));
+          geom = pointcloud_sub_pass_setup(ps, ob_ref, res_handle);
+          ps.draw(geom, manager.unique_handle(ob_ref));
         }
         break;
       case OB_VOLUME: {
-        geom = DRW_cache_volume_selection_surface_get(ob_ref.object);
+        geom = DRW_cache_volume_selection_surface_get(*ob_ref.object);
         /* TODO(fclem): Get rid of these check and enforce correct API on the batch cache. */
         if (geom) {
           prepass_volume_ps_->draw(geom, manager.unique_handle(ob_ref));
@@ -203,7 +206,10 @@ class Outline : Overlay {
   }
 
   /* Flat objects outline workaround need to generate passes for each redraw. */
-  void flat_objects_pass_sync(Manager &manager, View &view, Resources &res, const State &state)
+  void flat_objects_pass_sync(Manager &manager,
+                              const View &view,
+                              Resources &res,
+                              const State &state)
   {
     outline_prepass_flat_ps_.init();
 
@@ -243,7 +249,10 @@ class Outline : Overlay {
   }
 
   /* TODO(fclem): Remove dependency on Resources. */
-  void draw_line_only_ex(Framebuffer &framebuffer, Resources &res, Manager &manager, View &view)
+  void draw_line_only_ex(Framebuffer &framebuffer,
+                         const Resources &res,
+                         Manager &manager,
+                         View &view)
   {
     if (!enabled_) {
       return;
@@ -263,7 +272,7 @@ class Outline : Overlay {
     manager.submit_only(outline_prepass_ps_, view);
     manager.submit_only(outline_prepass_flat_ps_, view);
 
-    GPU_framebuffer_bind(framebuffer);
+    GPU_framebuffer_bind(*framebuffer);
     manager.submit(outline_resolve_ps_, view);
 
     tmp_depth_tx_.release();

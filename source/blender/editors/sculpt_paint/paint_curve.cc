@@ -47,22 +47,22 @@ namespace blender {
 
 bool paint_curve_poll(bContext *C)
 {
-  Object *ob = CTX_data_active_object(C);
-  RegionView3D *rv3d = CTX_wm_region_view3d(C);
-  SpaceImage *sima;
+  const Object *ob = CTX_data_active_object(C);
+  const RegionView3D *rv3d = CTX_wm_region_view3d(*C);
+  const SpaceImage *sima;
 
   if (rv3d && !(ob && ((ob->mode & (OB_MODE_ALL_PAINT_MESH | OB_MODE_SCULPT_CURVES)) != 0))) {
     return false;
   }
 
-  sima = CTX_wm_space_image(C);
+  sima = CTX_wm_space_image(*C);
 
   if (sima && sima->mode != SI_MODE_PAINT) {
     return false;
   }
 
   Paint *paint = BKE_paint_get_active_from_context(C);
-  Brush *brush = (paint) ? BKE_paint_brush(paint) : nullptr;
+  const Brush *brush = (paint) ? BKE_paint_brush(paint) : nullptr;
 
   if (brush && (brush->stroke_method == BRUSH_STROKE_CURVE)) {
     return true;
@@ -77,13 +77,13 @@ bool paint_curve_poll(bContext *C)
 
 /* returns 0, 1, or 2 in point according to handle 1, pivot or handle 2 */
 static PaintCurvePoint *paintcurve_point_get_closest(
-    PaintCurve *pc, const float pos[2], bool ignore_pivot, const float threshold, char *point)
+    PaintCurve &pc, const float pos[2], bool ignore_pivot, const float threshold, char *point)
 {
   PaintCurvePoint *pcp, *closest = nullptr;
   int i;
   float closest_dist = threshold;
 
-  for (i = 0, pcp = pc->points; i < pc->tot_points; i++, pcp++) {
+  for (i = 0, pcp = pc.points; i < pc.tot_points; i++, pcp++) {
     float dist[3];
     char point_sel = 0;
 
@@ -149,10 +149,10 @@ static char paintcurve_point_side_index(const BezTriple *bezt,
 
 /******************* Operators *********************************/
 
-static PaintCurve *paintcurve_for_brush_add(Main *bmain, const char *name, const Brush *brush)
+static PaintCurve &paintcurve_for_brush_add(Main &bmain, const char *name, const Brush &brush)
 {
-  PaintCurve *curve = BKE_paint_curve_add(bmain, name);
-  BKE_id_move_to_same_lib(*bmain, curve->id, brush->id);
+  PaintCurve &curve = *BKE_paint_curve_add(&bmain, name);
+  BKE_id_move_to_same_lib(bmain, curve.id, brush.id);
   return curve;
 }
 
@@ -163,11 +163,11 @@ static wmOperatorStatus paintcurve_new_exec(bContext *C, wmOperator * /*op*/)
   Main *bmain = CTX_data_main(C);
 
   if (brush) {
-    brush->paint_curve = paintcurve_for_brush_add(bmain, DATA_("PaintCurve"), brush);
+    brush->paint_curve = &paintcurve_for_brush_add(*bmain, DATA_("PaintCurve"), *brush);
     BKE_brush_tag_unsaved_changes(brush);
   }
 
-  WM_event_add_notifier(C, NC_PAINTCURVE | NA_ADDED, nullptr);
+  WM_event_add_notifier(*C, NC_PAINTCURVE | NA_ADDED, nullptr);
 
   return OPERATOR_FINISHED;
 }
@@ -187,21 +187,21 @@ void PAINTCURVE_OT_new(wmOperatorType *ot)
   ot->flag = OPTYPE_REGISTER | OPTYPE_UNDO;
 }
 
-static void paintcurve_point_add(bContext *C, wmOperator *op, const int loc[2])
+static void paintcurve_point_add(bContext &C, const wmOperator &op, const int loc[2])
 {
-  Paint *paint = BKE_paint_get_active_from_context(C);
-  Brush *br = BKE_paint_brush(paint);
-  Main *bmain = CTX_data_main(C);
-  wmWindow *window = CTX_wm_window(C);
-  ARegion *region = CTX_wm_region(C);
+  Paint *paint = BKE_paint_get_active_from_context(&C);
+  Brush &br = *BKE_paint_brush(paint);
+  Main *bmain = CTX_data_main(&C);
+  const wmWindow *window = CTX_wm_window(C);
+  const ARegion *region = CTX_wm_region(C);
   const float vec[3] = {float(loc[0]), float(loc[1]), 0.0f};
 
-  PaintCurve *pc = br->paint_curve;
+  PaintCurve *pc = br.paint_curve;
   if (!pc) {
-    br->paint_curve = pc = paintcurve_for_brush_add(bmain, DATA_("PaintCurve"), br);
+    br.paint_curve = pc = &paintcurve_for_brush_add(*bmain, DATA_("PaintCurve"), br);
   }
 
-  ED_paintcurve_undo_push_begin(op->type->name);
+  ED_paintcurve_undo_push_begin(op.type->name);
 
   PaintCurvePoint *pcp = MEM_new_array<PaintCurvePoint>((pc->tot_points + 1), "PaintCurvePoint");
   int add_index = pc->add_index;
@@ -232,7 +232,7 @@ static void paintcurve_point_add(bContext *C, wmOperator *op, const int loc[2])
     pcp[i].bez.f1 = pcp[i].bez.f2 = pcp[i].bez.f3 = eBezTriple_Flag{};
   }
 
-  BKE_paint_curve_clamp_endpoint_add_index(pc, add_index);
+  BKE_paint_curve_clamp_endpoint_add_index(*pc, add_index);
 
   if (pc->add_index != 0) {
     pcp[add_index].bez.f3 = BEZT_FLAG_SELECT;
@@ -243,8 +243,8 @@ static void paintcurve_point_add(bContext *C, wmOperator *op, const int loc[2])
     pcp[add_index].bez.h1 = HD_ALIGN;
   }
 
-  ED_paintcurve_undo_push_end(C);
-  BKE_brush_tag_unsaved_changes(br);
+  ED_paintcurve_undo_push_end(&C);
+  BKE_brush_tag_unsaved_changes(&br);
 
   WM_cursor_overlay_tag_redraw(window, region);
 }
@@ -254,7 +254,7 @@ static wmOperatorStatus paintcurve_add_point_invoke(bContext *C,
                                                     const wmEvent *event)
 {
   const int loc[2] = {event->mval[0], event->mval[1]};
-  paintcurve_point_add(C, op, loc);
+  paintcurve_point_add(*C, *op, loc);
   RNA_int_set_array(op->ptr, "location", loc);
   return OPERATOR_FINISHED;
 }
@@ -265,7 +265,7 @@ static wmOperatorStatus paintcurve_add_point_exec(bContext *C, wmOperator *op)
 
   if (RNA_struct_property_is_set(op->ptr, "location")) {
     RNA_int_get_array(op->ptr, "location", loc);
-    paintcurve_point_add(C, op, loc);
+    paintcurve_point_add(*C, *op, loc);
     return OPERATOR_FINISHED;
   }
 
@@ -303,14 +303,14 @@ void PAINTCURVE_OT_add_point(wmOperatorType *ot)
 static wmOperatorStatus paintcurve_delete_point_exec(bContext *C, wmOperator *op)
 {
   Paint *paint = BKE_paint_get_active_from_context(C);
-  Brush *br = BKE_paint_brush(paint);
+  Brush &br = *BKE_paint_brush(paint);
   PaintCurve *pc;
   PaintCurvePoint *pcp;
-  wmWindow *window = CTX_wm_window(C);
-  ARegion *region = CTX_wm_region(C);
+  const wmWindow *window = CTX_wm_window(*C);
+  const ARegion *region = CTX_wm_region(*C);
   int i;
   int tot_del = 0;
-  pc = br->paint_curve;
+  pc = br.paint_curve;
 
   if (!pc || pc->tot_points == 0) {
     return OPERATOR_CANCELLED;
@@ -340,7 +340,7 @@ static wmOperatorStatus paintcurve_delete_point_exec(bContext *C, wmOperator *op
         points_new[j] = pc->points[i];
 
         if ((i + 1) == pc->add_index) {
-          BKE_paint_curve_clamp_endpoint_add_index(pc, j);
+          BKE_paint_curve_clamp_endpoint_add_index(*pc, j);
         }
         j++;
       }
@@ -358,7 +358,7 @@ static wmOperatorStatus paintcurve_delete_point_exec(bContext *C, wmOperator *op
 #undef DELETE_TAG
 
   ED_paintcurve_undo_push_end(C);
-  BKE_brush_tag_unsaved_changes(br);
+  BKE_brush_tag_unsaved_changes(&br);
 
   WM_cursor_overlay_tag_redraw(window, region);
 
@@ -381,17 +381,17 @@ void PAINTCURVE_OT_delete_point(wmOperatorType *ot)
 }
 
 static bool paintcurve_point_select(
-    bContext *C, wmOperator *op, const int loc[2], bool toggle, bool extend)
+    bContext &C, const wmOperator *op, const int loc[2], bool toggle, bool extend)
 {
-  wmWindow *window = CTX_wm_window(C);
-  ARegion *region = CTX_wm_region(C);
-  Paint *paint = BKE_paint_get_active_from_context(C);
-  Brush *br = BKE_paint_brush(paint);
+  const wmWindow *window = CTX_wm_window(C);
+  const ARegion *region = CTX_wm_region(C);
+  Paint *paint = BKE_paint_get_active_from_context(&C);
+  Brush &br = *BKE_paint_brush(paint);
   PaintCurve *pc;
   int i;
   const float loc_fl[2] = {float(loc[0]), float(loc[1])};
 
-  pc = br->paint_curve;
+  pc = br.paint_curve;
 
   if (!pc) {
     return false;
@@ -400,7 +400,7 @@ static bool paintcurve_point_select(
   ED_paintcurve_undo_push_begin(op->type->name);
 
   if (toggle) {
-    PaintCurvePoint *pcp;
+    const PaintCurvePoint *pcp;
     eBezTriple_Flag select = eBezTriple_Flag{};
     bool selected = false;
 
@@ -427,10 +427,10 @@ static bool paintcurve_point_select(
     PaintCurvePoint *pcp;
     char selflag;
 
-    pcp = paintcurve_point_get_closest(pc, loc_fl, false, PAINT_CURVE_SELECT_THRESHOLD, &selflag);
+    pcp = paintcurve_point_get_closest(*pc, loc_fl, false, PAINT_CURVE_SELECT_THRESHOLD, &selflag);
 
     if (pcp) {
-      BKE_paint_curve_clamp_endpoint_add_index(pc, pcp - pc->points);
+      BKE_paint_curve_clamp_endpoint_add_index(*pc, pcp - pc->points);
 
       if (selflag == SEL_F2) {
         if (extend) {
@@ -471,12 +471,12 @@ static bool paintcurve_point_select(
     }
 
     if (!pcp) {
-      ED_paintcurve_undo_push_end(C);
+      ED_paintcurve_undo_push_end(&C);
       return false;
     }
   }
 
-  ED_paintcurve_undo_push_end(C);
+  ED_paintcurve_undo_push_end(&C);
 
   WM_cursor_overlay_tag_redraw(window, region);
 
@@ -490,7 +490,7 @@ static wmOperatorStatus paintcurve_select_point_invoke(bContext *C,
   const int loc[2] = {event->mval[0], event->mval[1]};
   bool toggle = RNA_boolean_get(op->ptr, "toggle");
   bool extend = RNA_boolean_get(op->ptr, "extend");
-  if (paintcurve_point_select(C, op, loc, toggle, extend)) {
+  if (paintcurve_point_select(*C, op, loc, toggle, extend)) {
     RNA_int_set_array(op->ptr, "location", loc);
     return OPERATOR_FINISHED;
   }
@@ -505,7 +505,7 @@ static wmOperatorStatus paintcurve_select_point_exec(bContext *C, wmOperator *op
     bool toggle = RNA_boolean_get(op->ptr, "toggle");
     bool extend = RNA_boolean_get(op->ptr, "extend");
     RNA_int_get_array(op->ptr, "location", loc);
-    if (paintcurve_point_select(C, op, loc, toggle, extend)) {
+    if (paintcurve_point_select(*C, op, loc, toggle, extend)) {
       return OPERATOR_FINISHED;
     }
   }
@@ -564,8 +564,8 @@ static wmOperatorStatus paintcurve_slide_invoke(bContext *C, wmOperator *op, con
   int i;
   bool do_select = RNA_boolean_get(op->ptr, "select");
   bool align = RNA_boolean_get(op->ptr, "align");
-  Brush *br = BKE_paint_brush(paint);
-  PaintCurve *pc = br->paint_curve;
+  Brush &br = *BKE_paint_brush(paint);
+  PaintCurve *pc = br.paint_curve;
   PaintCurvePoint *pcp;
 
   if (!pc) {
@@ -573,7 +573,7 @@ static wmOperatorStatus paintcurve_slide_invoke(bContext *C, wmOperator *op, con
   }
 
   if (do_select) {
-    pcp = paintcurve_point_get_closest(pc, loc_fl, align, PAINT_CURVE_SELECT_THRESHOLD, &select);
+    pcp = paintcurve_point_get_closest(*pc, loc_fl, align, PAINT_CURVE_SELECT_THRESHOLD, &select);
   }
   else {
     pcp = nullptr;
@@ -587,18 +587,18 @@ static wmOperatorStatus paintcurve_slide_invoke(bContext *C, wmOperator *op, con
   }
 
   if (pcp) {
-    ARegion *region = CTX_wm_region(C);
-    wmWindow *window = CTX_wm_window(C);
-    PointSlideData *psd = MEM_new_uninitialized<PointSlideData>("PointSlideData");
-    copy_v2_v2_int(psd->initial_loc, event->mval);
-    psd->event = event->type;
-    psd->pcp = pcp;
-    psd->select = paintcurve_point_co_index(select);
+    const ARegion *region = CTX_wm_region(*C);
+    const wmWindow *window = CTX_wm_window(*C);
+    PointSlideData &psd = *MEM_new_uninitialized<PointSlideData>("PointSlideData");
+    copy_v2_v2_int(psd.initial_loc, event->mval);
+    psd.event = event->type;
+    psd.pcp = pcp;
+    psd.select = paintcurve_point_co_index(select);
     for (i = 0; i < 3; i++) {
-      copy_v2_v2(psd->point_initial_loc[i], pcp->bez.vec[i]);
+      copy_v2_v2(psd.point_initial_loc[i], pcp->bez.vec[i]);
     }
-    psd->align = align;
-    op->customdata = psd;
+    psd.align = align;
+    op->customdata = &psd;
 
     /* first, clear all selection from points */
     for (i = 0; i < pc->tot_points; i++) {
@@ -606,9 +606,9 @@ static wmOperatorStatus paintcurve_slide_invoke(bContext *C, wmOperator *op, con
     }
 
     /* only select the active point */
-    PAINT_CURVE_POINT_SELECT(pcp, psd->select);
-    BKE_paint_curve_clamp_endpoint_add_index(pc, pcp - pc->points);
-    BKE_brush_tag_unsaved_changes(br);
+    PAINT_CURVE_POINT_SELECT(pcp, psd.select);
+    BKE_paint_curve_clamp_endpoint_add_index(*pc, pcp - pc->points);
+    BKE_brush_tag_unsaved_changes(&br);
 
     WM_event_add_modal_handler(C, op);
     WM_cursor_overlay_tag_redraw(window, region);
@@ -620,10 +620,10 @@ static wmOperatorStatus paintcurve_slide_invoke(bContext *C, wmOperator *op, con
 
 static wmOperatorStatus paintcurve_slide_modal(bContext *C, wmOperator *op, const wmEvent *event)
 {
-  PointSlideData *psd = static_cast<PointSlideData *>(op->customdata);
+  PointSlideData &psd = *static_cast<PointSlideData *>(op->customdata);
 
-  if (event->type == psd->event && event->val == KM_RELEASE) {
-    MEM_delete(psd);
+  if (event->type == psd.event && event->val == KM_RELEASE) {
+    MEM_delete(&psd);
     ED_paintcurve_undo_push_begin(op->type->name);
     ED_paintcurve_undo_push_end(C);
     return OPERATOR_FINISHED;
@@ -631,24 +631,24 @@ static wmOperatorStatus paintcurve_slide_modal(bContext *C, wmOperator *op, cons
 
   switch (event->type) {
     case MOUSEMOVE: {
-      ARegion *region = CTX_wm_region(C);
-      wmWindow *window = CTX_wm_window(C);
-      float diff[2] = {float(event->mval[0] - psd->initial_loc[0]),
-                       float(event->mval[1] - psd->initial_loc[1])};
-      if (psd->select == 1) {
+      const ARegion *region = CTX_wm_region(*C);
+      const wmWindow *window = CTX_wm_window(*C);
+      float diff[2] = {float(event->mval[0] - psd.initial_loc[0]),
+                       float(event->mval[1] - psd.initial_loc[1])};
+      if (psd.select == 1) {
         int i;
         for (i = 0; i < 3; i++) {
-          add_v2_v2v2(psd->pcp->bez.vec[i], diff, psd->point_initial_loc[i]);
+          add_v2_v2v2(psd.pcp->bez.vec[i], diff, psd.point_initial_loc[i]);
         }
       }
       else {
-        add_v2_v2(diff, psd->point_initial_loc[psd->select]);
-        copy_v2_v2(psd->pcp->bez.vec[psd->select], diff);
+        add_v2_v2(diff, psd.point_initial_loc[psd.select]);
+        copy_v2_v2(psd.pcp->bez.vec[psd.select], diff);
 
-        if (psd->align) {
-          char opposite = (psd->select == 0) ? 2 : 0;
-          sub_v2_v2v2(diff, psd->pcp->bez.vec[1], psd->pcp->bez.vec[psd->select]);
-          add_v2_v2v2(psd->pcp->bez.vec[opposite], psd->pcp->bez.vec[1], diff);
+        if (psd.align) {
+          char opposite = (psd.select == 0) ? 2 : 0;
+          sub_v2_v2v2(diff, psd.pcp->bez.vec[1], psd.pcp->bez.vec[psd.select]);
+          add_v2_v2v2(psd.pcp->bez.vec[opposite], psd.pcp->bez.vec[1], diff);
         }
       }
       WM_cursor_overlay_tag_redraw(window, region);
@@ -735,8 +735,8 @@ static wmOperatorStatus paintcurve_cursor_invoke(bContext *C,
 
   switch (mode) {
     case PaintMode::Texture2D: {
-      ARegion *region = CTX_wm_region(C);
-      SpaceImage *sima = CTX_wm_space_image(C);
+      const ARegion *region = CTX_wm_region(*C);
+      SpaceImage *sima = CTX_wm_space_image(*C);
       float location[2];
 
       if (!sima) {
@@ -746,11 +746,11 @@ static wmOperatorStatus paintcurve_cursor_invoke(bContext *C,
       ui::view2d_region_to_view(
           &region->v2d, event->mval[0], event->mval[1], &location[0], &location[1]);
       copy_v2_v2(sima->cursor, location);
-      WM_event_add_notifier(C, NC_SPACE | ND_SPACE_IMAGE, nullptr);
+      WM_event_add_notifier(*C, NC_SPACE | ND_SPACE_IMAGE, nullptr);
       break;
     }
     default:
-      ED_view3d_cursor3d_update(C, event->mval, true, V3D_CURSOR_ORIENT_VIEW);
+      ED_view3d_cursor3d_update(*C, event->mval, true, V3D_CURSOR_ORIENT_VIEW);
       break;
   }
 

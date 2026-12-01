@@ -93,7 +93,7 @@ static void dial_3d_draw_util(const float matrix_final[4][4],
                               const float line_width,
                               const float color[4],
                               const bool select,
-                              Dial3dParams *params);
+                              const Dial3dParams &params);
 
 static void dial_geom_draw(const float color[4],
                            const float line_width,
@@ -112,7 +112,7 @@ static void dial_geom_draw(const float color[4],
                                                  ED_GIZMO_DIAL_DRAW_FLAG_FILL_SELECT) :
                                                 ED_GIZMO_DIAL_DRAW_FLAG_FILL));
 
-  GPUVertFormat *format = immVertexFormat();
+  GPUVertFormat &format = immVertexFormat();
   /* NOTE(Metal): Prefer using 3D coordinates with 3D shader, even if rendering 2D gizmo's. */
   uint pos = GPU_vertformat_attr_add(format, "pos", gpu::VertAttrType::SFLOAT_32_32_32);
 
@@ -265,7 +265,7 @@ static void dial_ghostarc_draw(const float angle_ofs,
                                const float color[4])
 {
   const float width_inner = DIAL_WIDTH;
-  GPUVertFormat *format = immVertexFormat();
+  GPUVertFormat &format = immVertexFormat();
   uint pos = GPU_vertformat_attr_add(format, "pos", gpu::VertAttrType::SFLOAT_32_32);
   immBindBuiltinProgram(GPU_SHADER_3D_UNIFORM_COLOR);
 
@@ -310,59 +310,59 @@ static void dial_ghostarc_draw(const float angle_ofs,
   immUnbindProgram();
 }
 
-static void dial_ghostarc_get_angles(const wmGizmo *gz,
-                                     const wmEvent *event,
-                                     const ARegion *region,
+static void dial_ghostarc_get_angles(const wmGizmo &gz,
+                                     const wmEvent &event,
+                                     const ARegion &region,
                                      const float mat[4][4],
                                      const float co_outer[3],
-                                     float *r_start,
-                                     float *r_delta)
+                                     float &r_start,
+                                     float &r_delta)
 {
-  DialInteraction *inter = static_cast<DialInteraction *>(gz->interaction_data);
-  const RegionView3D *rv3d = static_cast<const RegionView3D *>(region->regiondata);
-  const float mval[2] = {float(event->xy[0] - region->winrct.xmin),
-                         float(event->xy[1] - region->winrct.ymin)};
+  DialInteraction &inter = *static_cast<DialInteraction *>(gz.interaction_data);
+  const RegionView3D &rv3d = *static_cast<const RegionView3D *>(region.regiondata);
+  const float mval[2] = {float(event.xy[0] - region.winrct.xmin),
+                         float(event.xy[1] - region.winrct.ymin)};
 
   /* We might need to invert the direction of the angles. */
   float view_vec[3], axis_vec[3];
-  ED_view3d_global_to_vector(rv3d, gz->matrix_basis[3], view_vec);
-  normalize_v3_v3(axis_vec, gz->matrix_basis[2]);
+  ED_view3d_global_to_vector(rv3d, gz.matrix_basis[3], view_vec);
+  normalize_v3_v3(axis_vec, gz.matrix_basis[2]);
 
   float proj_outer_rel[3];
   mul_v3_project_m4_v3(proj_outer_rel, mat, co_outer);
-  sub_v3_v3(proj_outer_rel, gz->matrix_basis[3]);
+  sub_v3_v3(proj_outer_rel, gz.matrix_basis[3]);
 
   float proj_mval_new_rel[3];
   float proj_mval_init_rel[3];
   float dial_plane[4];
 
-  plane_from_point_normal_v3(dial_plane, gz->matrix_basis[3], axis_vec);
+  plane_from_point_normal_v3(dial_plane, gz.matrix_basis[3], axis_vec);
 
   const auto fail = [&]() {
     /* If we can't project (unlikely). */
-    *r_start = 0.0;
-    *r_delta = 0.0;
+    r_start = 0.0;
+    r_delta = 0.0;
   };
 
   if (!ED_view3d_win_to_3d_on_plane(
-          region, dial_plane, inter->init.mval, false, proj_mval_init_rel))
+          region, dial_plane, inter.init.mval, false, proj_mval_init_rel))
   {
     fail();
     return;
   }
-  sub_v3_v3(proj_mval_init_rel, gz->matrix_basis[3]);
+  sub_v3_v3(proj_mval_init_rel, gz.matrix_basis[3]);
 
   if (!ED_view3d_win_to_3d_on_plane(region, dial_plane, mval, false, proj_mval_new_rel)) {
     fail();
     return;
   }
-  sub_v3_v3(proj_mval_new_rel, gz->matrix_basis[3]);
+  sub_v3_v3(proj_mval_new_rel, gz.matrix_basis[3]);
 
-  const int draw_options = RNA_enum_get(gz->ptr, "draw_options");
+  const int draw_options = RNA_enum_get(gz.ptr, "draw_options");
 
   /* Start direction from mouse or set by user. */
   const float *proj_init_rel = (draw_options & ED_GIZMO_DIAL_DRAW_FLAG_ANGLE_START_Y) ?
-                                   gz->matrix_basis[1] :
+                                   gz.matrix_basis[1] :
                                    proj_mval_init_rel;
 
   /* Return angles. */
@@ -374,20 +374,20 @@ static void dial_ghostarc_get_angles(const wmGizmo *gz,
   /* Change of sign, we passed the 180 degree threshold. This means we need to add a turn
    * to distinguish between transition from 0 to -1 and -PI to +PI, use comparison with PI/2.
    * Logic taken from #BLI_dial_angle */
-  if ((delta * inter->prev.angle < 0.0f) && (fabsf(inter->prev.angle) > float(M_PI_2))) {
-    if (inter->prev.angle < 0.0f) {
-      inter->rotations--;
+  if ((delta * inter.prev.angle < 0.0f) && (fabsf(inter.prev.angle) > float(M_PI_2))) {
+    if (inter.prev.angle < 0.0f) {
+      inter.rotations--;
     }
     else {
-      inter->rotations++;
+      inter.rotations++;
     }
   }
-  inter->prev.angle = delta;
+  inter.prev.angle = delta;
 
-  const bool wrap_angle = RNA_boolean_get(gz->ptr, "wrap_angle");
-  const double delta_final = double(delta) + ((2 * M_PI) * double(inter->rotations));
-  *r_start = start;
-  *r_delta = float(wrap_angle ? fmod(delta_final, 2 * M_PI) : delta_final);
+  const bool wrap_angle = RNA_boolean_get(gz.ptr, "wrap_angle");
+  const double delta_final = double(delta) + ((2 * M_PI) * double(inter.rotations));
+  r_start = start;
+  r_delta = float(wrap_angle ? fmod(delta_final, 2 * M_PI) : delta_final);
 }
 
 static void dial_ghostarc_draw_with_helplines(const float angle_ofs,
@@ -406,8 +406,8 @@ static void dial_ghostarc_draw_with_helplines(const float angle_ofs,
   dial_ghostarc_draw_helpline(angle_ofs + angle_delta, co_outer, color_helpline, line_width);
 }
 
-static void dial_draw_intern(const bContext *C,
-                             wmGizmo *gz,
+static void dial_draw_intern(const bContext &C,
+                             wmGizmo &gz,
                              const bool select,
                              const bool highlight,
                              const bool use_clip_plane)
@@ -415,30 +415,29 @@ static void dial_draw_intern(const bContext *C,
   float matrix_final[4][4];
   float color[4];
 
-  (void)C;
+  (void)&C;
   BLI_assert(CTX_wm_area(C)->spacetype == SPACE_VIEW3D);
 
-  gizmo_color_get(gz, highlight, color);
+  gizmo_color_get(&gz, highlight, color);
 
   WM_gizmo_calc_matrix_final(gz, matrix_final);
 
   float clip_plane[4];
   if (use_clip_plane) {
-    ARegion *region = CTX_wm_region(C);
-    RegionView3D *rv3d = static_cast<RegionView3D *>(region->regiondata);
+    ARegion &region = *CTX_wm_region(C);
+    const RegionView3D &rv3d = *static_cast<RegionView3D *>(region.regiondata);
 
-    copy_v3_v3(clip_plane, rv3d->viewinv[2]);
-    clip_plane[3] = -dot_v3v3(rv3d->viewinv[2], gz->matrix_basis[3]);
+    copy_v3_v3(clip_plane, rv3d.viewinv[2]);
+    clip_plane[3] = -dot_v3v3(rv3d.viewinv[2], gz.matrix_basis[3]);
     /* NOTE: scaling by the pixel size has been needed since v3.4x,
      * afterwards the behavior of the `ClipPlane` seems to have changed.
      * While this works, it may be worth restoring the old behavior, see #111060. */
-    clip_plane[3] += (DIAL_CLIP_BIAS *
-                      ED_view3d_pixel_size_no_ui_scale(rv3d, gz->matrix_basis[2]));
+    clip_plane[3] += (DIAL_CLIP_BIAS * ED_view3d_pixel_size_no_ui_scale(rv3d, gz.matrix_basis[2]));
   }
 
-  const float arc_partial_angle = RNA_float_get(gz->ptr, "arc_partial_angle");
-  const float arc_inner_factor = RNA_float_get(gz->ptr, "arc_inner_factor");
-  int draw_options = RNA_enum_get(gz->ptr, "draw_options");
+  const float arc_partial_angle = RNA_float_get(gz.ptr, "arc_partial_angle");
+  const float arc_inner_factor = RNA_float_get(gz.ptr, "arc_inner_factor");
+  int draw_options = RNA_enum_get(gz.ptr, "draw_options");
   float angle_ofs = 0.0f;
   float angle_delta = 0.0f;
   float angle_increment = 0.0f;
@@ -447,20 +446,20 @@ static void dial_draw_intern(const bContext *C,
     draw_options &= ~ED_GIZMO_DIAL_DRAW_FLAG_ANGLE_VALUE;
   }
 
-  if (draw_options & ED_GIZMO_DIAL_DRAW_FLAG_ANGLE_VALUE && (gz->flag & WM_GIZMO_DRAW_VALUE)) {
-    DialInteraction *inter = static_cast<DialInteraction *>(gz->interaction_data);
+  if (draw_options & ED_GIZMO_DIAL_DRAW_FLAG_ANGLE_VALUE && (gz.flag & WM_GIZMO_DRAW_VALUE)) {
+    const DialInteraction *inter = static_cast<DialInteraction *>(gz.interaction_data);
     if (inter) {
       angle_ofs = inter->output.angle_ofs;
       angle_delta = inter->output.angle_delta;
       angle_increment = inter->angle_increment;
     }
     else {
-      wmGizmoProperty *gz_prop = WM_gizmo_target_property_find(gz, "offset");
+      wmGizmoProperty &gz_prop = *WM_gizmo_target_property_find(gz, "offset");
       if (WM_gizmo_target_property_is_valid(gz_prop)) {
-        angle_delta = WM_gizmo_target_property_float_get(gz, gz_prop);
+        angle_delta = WM_gizmo_target_property_float_get(&gz, gz_prop);
       }
-      if (gz->state & WM_GIZMO_STATE_MODAL) {
-        angle_increment = RNA_float_get(gz->ptr, "incremental_angle");
+      if (gz.state & WM_GIZMO_STATE_MODAL) {
+        angle_increment = RNA_float_get(gz.ptr, "incremental_angle");
       }
     }
   }
@@ -474,28 +473,28 @@ static void dial_draw_intern(const bContext *C,
   params.arc_inner_factor = arc_inner_factor;
   params.clip_plane = use_clip_plane ? clip_plane : nullptr;
 
-  const float line_width = (gz->line_width * U.pixelsize) + WM_gizmo_select_bias(select);
-  dial_3d_draw_util(matrix_final, line_width, color, select, &params);
+  const float line_width = (gz.line_width * U.pixelsize) + WM_gizmo_select_bias(select);
+  dial_3d_draw_util(matrix_final, line_width, color, select, params);
 }
 
-static void gizmo_dial_draw_select(const bContext *C, wmGizmo *gz, int select_id)
+static void gizmo_dial_draw_select(const bContext *C, wmGizmo &gz, int select_id)
 {
-  const int draw_options = RNA_enum_get(gz->ptr, "draw_options");
+  const int draw_options = RNA_enum_get(gz.ptr, "draw_options");
   const bool use_clip_plane = (draw_options & ED_GIZMO_DIAL_DRAW_FLAG_CLIP);
 
   GPU_select_load_id(select_id);
-  dial_draw_intern(C, gz, true, false, use_clip_plane);
+  dial_draw_intern(*C, gz, true, false, use_clip_plane);
 }
 
-static void gizmo_dial_draw(const bContext *C, wmGizmo *gz)
+static void gizmo_dial_draw(const bContext *C, wmGizmo &gz)
 {
-  const bool is_modal = gz->state & WM_GIZMO_STATE_MODAL;
-  const bool is_highlight = (gz->state & WM_GIZMO_STATE_HIGHLIGHT) != 0;
-  const int draw_options = RNA_enum_get(gz->ptr, "draw_options");
+  const bool is_modal = gz.state & WM_GIZMO_STATE_MODAL;
+  const bool is_highlight = (gz.state & WM_GIZMO_STATE_HIGHLIGHT) != 0;
+  const int draw_options = RNA_enum_get(gz.ptr, "draw_options");
   const bool use_clip_plane = !is_modal && (draw_options & ED_GIZMO_DIAL_DRAW_FLAG_CLIP);
 
   GPU_blend(GPU_BLEND_ALPHA);
-  dial_draw_intern(C, gz, false, is_highlight, use_clip_plane);
+  dial_draw_intern(*C, gz, false, is_highlight, use_clip_plane);
   GPU_blend(GPU_BLEND_NONE);
 }
 
@@ -517,7 +516,7 @@ static wmOperatorStatus gizmo_dial_modal(bContext *C,
   float angle_ofs, angle_delta, angle_increment = 0.0f;
 
   dial_ghostarc_get_angles(
-      gz, event, CTX_wm_region(C), gz->matrix_basis, co_outer, &angle_ofs, &angle_delta);
+      *gz, *event, *CTX_wm_region(*C), gz->matrix_basis, co_outer, angle_ofs, angle_delta);
 
   if (tweak_flag & WM_GIZMO_TWEAK_SNAP) {
     angle_increment = RNA_float_get(gz->ptr, "incremental_angle");
@@ -536,7 +535,7 @@ static wmOperatorStatus gizmo_dial_modal(bContext *C,
   inter->output.angle_ofs = angle_ofs;
 
   /* Set the property for the operator and call its modal function. */
-  wmGizmoProperty *gz_prop = WM_gizmo_target_property_find(gz, "offset");
+  wmGizmoProperty &gz_prop = *WM_gizmo_target_property_find(*gz, "offset");
   if (WM_gizmo_target_property_is_valid(gz_prop)) {
     WM_gizmo_target_property_float_set(C, gz, gz_prop, inter->init.prop_angle + angle_delta);
   }
@@ -546,16 +545,16 @@ static wmOperatorStatus gizmo_dial_modal(bContext *C,
   return OPERATOR_RUNNING_MODAL;
 }
 
-static void gizmo_dial_exit(bContext *C, wmGizmo *gz, const bool cancel)
+static void gizmo_dial_exit(bContext *C, wmGizmo &gz, const bool cancel)
 {
-  DialInteraction *inter = static_cast<DialInteraction *>(gz->interaction_data);
+  const DialInteraction *inter = static_cast<DialInteraction *>(gz.interaction_data);
   if (inter) {
     bool use_reset_value = false;
     float reset_value = 0.0f;
 
     if (cancel) {
       /* Set the property for the operator and call its modal function. */
-      wmGizmoProperty *gz_prop = WM_gizmo_target_property_find(gz, "offset");
+      const wmGizmoProperty &gz_prop = *WM_gizmo_target_property_find(gz, "offset");
       if (WM_gizmo_target_property_is_valid(gz_prop)) {
         use_reset_value = true;
         reset_value = inter->init.prop_angle;
@@ -563,56 +562,56 @@ static void gizmo_dial_exit(bContext *C, wmGizmo *gz, const bool cancel)
     }
     else {
       if (inter->has_drag == false) {
-        PropertyRNA *prop = RNA_struct_find_property(gz->ptr, "click_value");
-        if (RNA_property_is_set(gz->ptr, prop)) {
+        PropertyRNA *prop = RNA_struct_find_property(gz.ptr, "click_value");
+        if (RNA_property_is_set(gz.ptr, prop)) {
           use_reset_value = true;
-          reset_value = RNA_property_float_get(gz->ptr, prop);
+          reset_value = RNA_property_float_get(gz.ptr, prop);
         }
       }
     }
 
     if (use_reset_value) {
-      wmGizmoProperty *gz_prop = WM_gizmo_target_property_find(gz, "offset");
+      wmGizmoProperty &gz_prop = *WM_gizmo_target_property_find(gz, "offset");
       if (WM_gizmo_target_property_is_valid(gz_prop)) {
-        WM_gizmo_target_property_float_set(C, gz, gz_prop, reset_value);
+        WM_gizmo_target_property_float_set(C, &gz, gz_prop, reset_value);
       }
     }
   }
 
   if (!cancel) {
-    wmGizmoProperty *gz_prop = WM_gizmo_target_property_find(gz, "offset");
+    wmGizmoProperty &gz_prop = *WM_gizmo_target_property_find(gz, "offset");
     if (WM_gizmo_target_property_is_valid(gz_prop)) {
       WM_gizmo_target_property_anim_autokey(C, gz, gz_prop);
     }
   }
 }
 
-static void gizmo_dial_setup(wmGizmo *gz)
+static void gizmo_dial_setup(wmGizmo &gz)
 {
   const float dir_default[3] = {0.0f, 0.0f, 1.0f};
 
   /* defaults */
-  copy_v3_v3(gz->matrix_basis[2], dir_default);
+  copy_v3_v3(gz.matrix_basis[2], dir_default);
 }
 
-static wmOperatorStatus gizmo_dial_invoke(bContext * /*C*/, wmGizmo *gz, const wmEvent *event)
+static wmOperatorStatus gizmo_dial_invoke(bContext * /*C*/, wmGizmo &gz, const wmEvent *event)
 {
-  if (gz->custom_modal) {
+  if (gz.custom_modal) {
     /* #DialInteraction is only used for the inner modal. */
     return OPERATOR_RUNNING_MODAL;
   }
 
-  DialInteraction *inter = MEM_new_zeroed<DialInteraction>(__func__);
+  DialInteraction &inter = *MEM_new_zeroed<DialInteraction>(__func__);
 
-  inter->init.mval[0] = event->mval[0];
-  inter->init.mval[1] = event->mval[1];
+  inter.init.mval[0] = event->mval[0];
+  inter.init.mval[1] = event->mval[1];
 
-  wmGizmoProperty *gz_prop = WM_gizmo_target_property_find(gz, "offset");
+  wmGizmoProperty &gz_prop = *WM_gizmo_target_property_find(gz, "offset");
   if (WM_gizmo_target_property_is_valid(gz_prop)) {
-    inter->init.prop_angle = WM_gizmo_target_property_float_get(gz, gz_prop);
+    inter.init.prop_angle = WM_gizmo_target_property_float_get(&gz, gz_prop);
   }
 
-  gz->interaction_data = inter;
+  gz.interaction_data = &inter;
 
   return OPERATOR_RUNNING_MODAL;
 }
@@ -625,33 +624,30 @@ static void dial_3d_draw_util(const float matrix_final[4][4],
                               const float line_width,
                               const float color[4],
                               const bool select,
-                              Dial3dParams *params)
+                              const Dial3dParams &params)
 {
   GPU_matrix_push();
   GPU_matrix_mul(matrix_final);
 
   GPU_polygon_smooth(false);
 
-  if ((params->draw_options & ED_GIZMO_DIAL_DRAW_FLAG_ANGLE_VALUE) != 0) {
+  if ((params.draw_options & ED_GIZMO_DIAL_DRAW_FLAG_ANGLE_VALUE) != 0) {
     /* Draw rotation indicator arc first. */
-    dial_ghostarc_draw_with_helplines(params->angle_ofs,
-                                      params->angle_delta,
-                                      params->arc_inner_factor,
-                                      color,
-                                      params->draw_options);
+    dial_ghostarc_draw_with_helplines(
+        params.angle_ofs, params.angle_delta, params.arc_inner_factor, color, params.draw_options);
 
-    if ((params->draw_options & ED_GIZMO_DIAL_DRAW_FLAG_ANGLE_MIRROR) != 0) {
-      dial_ghostarc_draw_with_helplines(params->angle_ofs + M_PI,
-                                        params->angle_delta,
-                                        params->arc_inner_factor,
+    if ((params.draw_options & ED_GIZMO_DIAL_DRAW_FLAG_ANGLE_MIRROR) != 0) {
+      dial_ghostarc_draw_with_helplines(params.angle_ofs + M_PI,
+                                        params.angle_delta,
+                                        params.arc_inner_factor,
                                         color,
-                                        params->draw_options);
+                                        params.draw_options);
     }
   }
 
-  if (params->angle_increment) {
+  if (params.angle_increment) {
     dial_ghostarc_draw_incremental_angle(
-        params->angle_increment, params->angle_ofs, params->angle_delta);
+        params.angle_increment, params.angle_ofs, params.angle_delta);
   }
 
   /* Draw actual dial gizmo. */
@@ -659,28 +655,28 @@ static void dial_3d_draw_util(const float matrix_final[4][4],
                  line_width,
                  select,
                  matrix_final,
-                 params->clip_plane,
-                 params->arc_partial_angle,
-                 params->arc_inner_factor,
-                 params->draw_options);
+                 params.clip_plane,
+                 params.arc_partial_angle,
+                 params.arc_inner_factor,
+                 params.draw_options);
 
   GPU_matrix_pop();
 }
 
-static void GIZMO_GT_dial_3d(wmGizmoType *gzt)
+static void GIZMO_GT_dial_3d(wmGizmoType &gzt)
 {
   /* identifiers */
-  gzt->idname = "GIZMO_GT_dial_3d";
+  gzt.idname = "GIZMO_GT_dial_3d";
 
   /* API callbacks. */
-  gzt->draw = gizmo_dial_draw;
-  gzt->draw_select = gizmo_dial_draw_select;
-  gzt->setup = gizmo_dial_setup;
-  gzt->invoke = gizmo_dial_invoke;
-  gzt->modal = gizmo_dial_modal;
-  gzt->exit = gizmo_dial_exit;
+  gzt.draw = gizmo_dial_draw;
+  gzt.draw_select = gizmo_dial_draw_select;
+  gzt.setup = gizmo_dial_setup;
+  gzt.invoke = gizmo_dial_invoke;
+  gzt.modal = gizmo_dial_modal;
+  gzt.exit = gizmo_dial_exit;
 
-  gzt->struct_size = sizeof(wmGizmo);
+  gzt.struct_size = sizeof(wmGizmo);
 
   /* rna */
   static const EnumPropertyItem rna_enum_draw_options[] = {
@@ -692,11 +688,11 @@ static void GIZMO_GT_dial_3d(wmGizmoType *gzt)
       {ED_GIZMO_DIAL_DRAW_FLAG_ANGLE_VALUE, "ANGLE_VALUE", 0, "Show Angle Value", ""},
       {0, nullptr, 0, nullptr, nullptr},
   };
-  RNA_def_enum_flag(gzt->srna, "draw_options", rna_enum_draw_options, 0, "Draw Options", "");
-  RNA_def_boolean(gzt->srna, "wrap_angle", true, "Wrap Angle", "");
+  RNA_def_enum_flag(gzt.srna, "draw_options", rna_enum_draw_options, 0, "Draw Options", "");
+  RNA_def_boolean(gzt.srna, "wrap_angle", true, "Wrap Angle", "");
   RNA_def_float_factor(
-      gzt->srna, "arc_inner_factor", 0.0f, 0.0f, 1.0f, "Arc Inner Factor", "", 0.0f, 1.0f);
-  RNA_def_float_factor(gzt->srna,
+      gzt.srna, "arc_inner_factor", 0.0f, 0.0f, 1.0f, "Arc Inner Factor", "", 0.0f, 1.0f);
+  RNA_def_float_factor(gzt.srna,
                        "arc_partial_angle",
                        0.0f,
                        0.0f,
@@ -705,7 +701,7 @@ static void GIZMO_GT_dial_3d(wmGizmoType *gzt)
                        "",
                        0.0f,
                        M_PI * 2);
-  RNA_def_float_factor(gzt->srna,
+  RNA_def_float_factor(gzt.srna,
                        "incremental_angle",
                        SNAP_INCREMENTAL_ANGLE,
                        0.0f,
@@ -714,7 +710,7 @@ static void GIZMO_GT_dial_3d(wmGizmoType *gzt)
                        "Angle to snap in steps",
                        0.0f,
                        M_PI * 2);
-  RNA_def_float(gzt->srna,
+  RNA_def_float(gzt.srna,
                 "click_value",
                 0.0f,
                 -FLT_MAX,

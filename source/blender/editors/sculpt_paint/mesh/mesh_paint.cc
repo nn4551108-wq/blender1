@@ -41,7 +41,7 @@ namespace blender::ed::sculpt_paint {
 
 static void ensure_valid_pivot(const Object &ob, Paint &paint)
 {
-  bke::PaintRuntime &paint_runtime = *paint.runtime;
+  const bke::PaintRuntime &paint_runtime = *paint.runtime;
   const bke::pbvh::Tree *pbvh = bke::object::pbvh_get(ob);
 
   /* Account for the case where no objects are evaluated. */
@@ -68,7 +68,7 @@ static void init_session(
 
   DEG_id_tag_update(&ob.id, ID_RECALC_GEOMETRY);
   BKE_scene_graph_evaluated_ensure(&depsgraph, &bmain);
-  BKE_sculptsession_update_for_edit(&depsgraph, &ob, true);
+  BKE_sculptsession_update_for_edit(&depsgraph, ob, true);
 
   ensure_valid_pivot(ob, paint);
 }
@@ -78,34 +78,34 @@ void mode_enter_generic(
 {
   ob.mode |= mode_flag;
 
-  BKE_object_free_derived_caches(&ob);
+  BKE_object_free_derived_caches(ob);
 
   Paint *paint = nullptr;
   if (mode_flag == OB_MODE_VERTEX_PAINT) {
     const PaintMode paint_mode = PaintMode::Vertex;
 
-    BKE_paint_init(&bmain, &scene, paint_mode);
+    BKE_paint_init(&bmain, scene, paint_mode);
     paint = BKE_paint_get_active_from_paintmode(&scene, paint_mode);
     ED_paint_cursor_start(paint, vertex_paint_poll);
   }
   else if (mode_flag == OB_MODE_WEIGHT_PAINT) {
     const PaintMode paint_mode = PaintMode::Weight;
 
-    BKE_paint_init(&bmain, &scene, paint_mode);
+    BKE_paint_init(&bmain, scene, paint_mode);
     paint = BKE_paint_get_active_from_paintmode(&scene, paint_mode);
     ED_paint_cursor_start(paint, weight_paint_poll);
   }
   else if (mode_flag == OB_MODE_SCULPT) {
     const PaintMode paint_mode = PaintMode::Sculpt;
 
-    BKE_paint_init(&bmain, &scene, paint_mode);
+    BKE_paint_init(&bmain, scene, paint_mode);
     paint = BKE_paint_get_active_from_paintmode(&scene, paint_mode);
     ED_paint_cursor_start(paint, brush_cursor_poll);
   }
   else if (mode_flag == OB_MODE_TEXTURE_PAINT) {
     const PaintMode paint_mode = PaintMode::Texture3D;
 
-    BKE_paint_init(&bmain, &scene, paint_mode);
+    BKE_paint_init(&bmain, scene, paint_mode);
     paint = BKE_paint_get_active_from_paintmode(&scene, paint_mode);
     ED_paint_cursor_start(paint, ED_image_tools_paint_poll);
   }
@@ -127,7 +127,7 @@ void mode_enter_generic(
 
 void mode_exit_generic(Scene &scene, Object &ob, const eObjectMode mode_flag)
 {
-  Mesh *mesh = BKE_mesh_from_object(&ob);
+  const Mesh *mesh = BKE_mesh_from_object(&ob);
   ob.mode &= ~mode_flag;
 
   if (ELEM(mode_flag, OB_MODE_VERTEX_PAINT, OB_MODE_WEIGHT_PAINT)) {
@@ -169,7 +169,7 @@ void mode_exit_generic(Scene &scene, Object &ob, const eObjectMode mode_flag)
   }
 
   /* Never leave derived meshes behind. */
-  BKE_object_free_derived_caches(&ob);
+  BKE_object_free_derived_caches(ob);
 
   /* Flush object mode. */
   DEG_id_tag_update(&ob.id, ID_RECALC_SYNC_TO_EVAL);
@@ -315,9 +315,9 @@ static void do_tiled(const Depsgraph &depsgraph,
                      PaintModeData *paint_mode_data)
 {
   SculptSession &ss = *object.runtime->sculpt_session;
-  StrokeCache *cache = ss.cache;
-  const float radius = cache->radius;
-  const Bounds<float3> bb = *BKE_object_boundbox_get(&object);
+  StrokeCache &cache = *ss.cache;
+  const float radius = cache.radius;
+  const Bounds<float3> bb = *BKE_object_boundbox_get(object);
   const float *bbMin = bb.min;
   const float *bbMax = bb.max;
   const float *step = paint.tile_offset;
@@ -332,9 +332,9 @@ static void do_tiled(const Depsgraph &depsgraph,
   float orgLoc[3];
   float original_last_location[3];
   float original_initial_location[3];
-  copy_v3_v3(orgLoc, cache->location_symm);
-  copy_v3_v3(original_last_location, cache->last_location_symm);
-  copy_v3_v3(original_initial_location, cache->initial_location_symm);
+  copy_v3_v3(orgLoc, cache.location_symm);
+  copy_v3_v3(original_last_location, cache.last_location_symm);
+  copy_v3_v3(original_initial_location, cache.initial_location_symm);
 
   for (int dim = 0; dim < 3; dim++) {
     if ((paint.symmetry_flags & (PAINT_TILE_X << dim)) && step[dim] > 0) {
@@ -347,7 +347,7 @@ static void do_tiled(const Depsgraph &depsgraph,
   }
 
   /* First do the "un-tiled" position to initialize the stroke for this location. */
-  cache->tile_pass = 0;
+  cache.tile_pass = 0;
   action_fn(depsgraph, scene, brush, object, paint_mode_data);
 
   /* Now do it for all the tiles. */
@@ -360,14 +360,13 @@ static void do_tiled(const Depsgraph &depsgraph,
           continue;
         }
 
-        ++cache->tile_pass;
+        ++cache.tile_pass;
 
         for (int dim = 0; dim < 3; dim++) {
-          cache->plane_offset[dim] = cur[dim] * step[dim];
-          cache->location_symm[dim] = cur[dim] * step[dim] + orgLoc[dim];
-          cache->initial_location_symm[dim] = cur[dim] * step[dim] +
-                                              original_initial_location[dim];
-          cache->last_location_symm[dim] = cur[dim] * step[dim] + original_last_location[dim];
+          cache.plane_offset[dim] = cur[dim] * step[dim];
+          cache.location_symm[dim] = cur[dim] * step[dim] + orgLoc[dim];
+          cache.initial_location_symm[dim] = cur[dim] * step[dim] + original_initial_location[dim];
+          cache.last_location_symm[dim] = cur[dim] * step[dim] + original_last_location[dim];
         }
         action_fn(depsgraph, scene, brush, object, paint_mode_data);
       }
@@ -447,31 +446,31 @@ void stroke_cache_common_init(
     ViewContext &vc, const Paint &paint, const Brush &brush, Object &object, const float2 mval)
 {
   SculptSession &ss = *object.runtime->sculpt_session;
-  StrokeCache *cache = ss.cache;
+  StrokeCache &cache = *ss.cache;
 
-  cache->initial_mouse = mval;
-  cache->mouse = cache->initial_mouse;
-  cache->mouse_event = cache->initial_mouse;
+  cache.initial_mouse = mval;
+  cache.mouse = cache.initial_mouse;
+  cache.mouse_event = cache.initial_mouse;
 
   /* Truly temporary data that isn't stored in properties. */
-  cache->vc = &vc;
-  cache->brush = &brush;
-  cache->paint = &paint;
-  cache->first_time = true;
+  cache.vc = &vc;
+  cache.brush = &brush;
+  cache.paint = &paint;
+  cache.first_time = true;
 
-  ED_view3d_init_mats_rv3d(&object, cache->vc->rv3d);
+  ED_view3d_init_mats_rv3d(object, *cache.vc->rv3d);
   /* Cache projection matrix. */
-  cache->projection_mat = ED_view3d_ob_project_mat_get(cache->vc->rv3d, &object);
+  cache.projection_mat = ED_view3d_ob_project_mat_get(*cache.vc->rv3d, object);
 
   const float3 z_axis(0.0f, 0.0f, 1.0f);
   object.runtime->world_to_object = math::invert(object.object_to_world());
-  cache->view_normal = math::normalize(math::transform_direction(
-      object.world_to_object() * float4x4(cache->vc->rv3d->viewinv), z_axis));
+  cache.view_normal = math::normalize(math::transform_direction(
+      object.world_to_object() * float4x4(cache.vc->rv3d->viewinv), z_axis));
 
-  cache->initial_location_symm = ss.cursor_location;
-  cache->initial_location = ss.cursor_location;
-  cache->initial_normal_symm = ss.cursor_sampled_normal.value_or(ss.cursor_normal);
-  cache->initial_normal = ss.cursor_sampled_normal.value_or(ss.cursor_normal);
+  cache.initial_location_symm = ss.cursor_location;
+  cache.initial_location = ss.cursor_location;
+  cache.initial_normal_symm = ss.cursor_sampled_normal.value_or(ss.cursor_normal);
+  cache.initial_normal = ss.cursor_sampled_normal.value_or(ss.cursor_normal);
 }
 
 /** \} */

@@ -31,7 +31,7 @@ namespace blender::eevee {
 
 ObjectHandle SyncModule::sync_object(const ObjectRef &ob_ref,
                                      const ResourceHandleRange &res_handle,
-                                     uint sub_key)
+                                     uint sub_key) const
 {
   return ObjectHandle(ob_ref, res_handle, inst_.get_recalc_flags(ob_ref), sub_key);
 }
@@ -52,15 +52,15 @@ static inline void geometry_call(PassMain::Sub *sub_pass,
 }
 
 static inline void geometry_volume_call(PassMain::Sub *pass,
-                                        GPUMaterial *gpumat,
-                                        Scene *scene,
-                                        Object *ob,
+                                        const GPUMaterial *gpumat,
+                                        const Scene *scene,
+                                        Object &ob,
                                         draw::Batch *geom,
                                         ResourceHandle res_handle)
 {
-  BLI_assert(ob->type != OB_VOLUME);
+  BLI_assert(ob.type != OB_VOLUME);
   if (pass != nullptr) {
-    PassMain::Sub *object_pass = volume_sub_pass(*pass, scene, ob, gpumat);
+    PassMain::Sub *object_pass = volume_sub_pass(*pass, scene, &ob, gpumat);
     if (object_pass != nullptr) {
       object_pass->draw(geom, {ResourceID(res_handle)});
     }
@@ -74,7 +74,7 @@ static inline void geometry_volume_call(PassMain::Sub *pass,
  * \{ */
 
 void SyncModule::sync_common_passes(const Material &material,
-                                    FunctionRef<void(const MaterialPass &)> sync_cb)
+                                    FunctionRef<void(const MaterialPass &)> sync_cb) const
 {
   sync_cb(material.shadow);
   sync_cb(material.shading);
@@ -95,7 +95,8 @@ void SyncModule::sync_volume_passes(const ObjectHandle &ob_handle,
     return;
   }
 
-  blender::Material *blender_mat = GPU_material_get_material(material.volume_material.gpumat);
+  const blender::Material *blender_mat = GPU_material_get_material(
+      *material.volume_material.gpumat);
 
   for (int instance : IndexRange(ob_handle.instances_count())) {
     /* TODO(fclem): This is against design. Sync shouldn't depend on view properties (camera). */
@@ -107,13 +108,13 @@ void SyncModule::sync_volume_passes(const ObjectHandle &ob_handle,
     }
 
     sync_cb(MaterialPass{material.volume_occupancy.gpumat,
-                         layer->occupancy_add(
-                             ob_handle.object, blender_mat, material.volume_occupancy.gpumat)},
+                         &layer->occupancy_add(
+                             *ob_handle.object, blender_mat, *material.volume_occupancy.gpumat)},
             instance);
 
     sync_cb(MaterialPass{material.volume_material.gpumat,
-                         layer->material_add(
-                             ob_handle.object, blender_mat, material.volume_material.gpumat)},
+                         &layer->material_add(
+                             *ob_handle.object, blender_mat, *material.volume_material.gpumat)},
             instance);
   }
 }
@@ -127,7 +128,7 @@ void SyncModule::sync_alpha_blended_passes(const ObjectHandle &ob_handle,
     return;
   }
 
-  blender::Material *blender_mat = GPU_material_get_material(material.shading.gpumat);
+  const blender::Material *blender_mat = GPU_material_get_material(*material.shading.gpumat);
 
   for (int instance : IndexRange(ob_handle.instances_count())) {
     PassMain::Sub *prepass = nullptr;
@@ -135,8 +136,8 @@ void SyncModule::sync_alpha_blended_passes(const ObjectHandle &ob_handle,
 
     inst_.pipelines.forward.transparent_add(ob_handle.object,
                                             ob_handle.object_to_world(instance).location(),
-                                            blender_mat,
-                                            material.shading.gpumat,
+                                            *blender_mat,
+                                            *material.shading.gpumat,
                                             prepass,
                                             matpass);
 
@@ -162,8 +163,8 @@ void SyncModule::sync_common(const ObjectHandle &ob_handle,
       continue;
     }
 
-    GPUMaterial *gpu_material = material->shading.gpumat;
-    blender::Material *bl_material = GPU_material_get_material(gpu_material);
+    GPUMaterial &gpu_material = *material->shading.gpumat;
+    const blender::Material *bl_material = GPU_material_get_material(gpu_material);
 
     const bool has_displacement = GPU_material_has_displacement_output(gpu_material) &&
                                   (bl_material->displacement_method != MA_DISPLACEMENT_BUMP);
@@ -229,7 +230,7 @@ void SyncModule::sync_mesh(const ObjectRef &ob_ref)
   MaterialArray &material_array = inst_.materials.material_array_get(ob_handle, has_motion);
 
   Span<draw::Batch *> mat_geom = DRW_cache_object_surface_material_get(
-      ob_handle.object, material_array.gpu_materials);
+      *ob_handle.object, material_array.gpu_materials);
   if (mat_geom.is_empty()) {
     return;
   }
@@ -250,7 +251,7 @@ void SyncModule::sync_mesh(const ObjectRef &ob_ref)
         geometry_volume_call(pass.sub_pass,
                              pass.gpumat,
                              inst_.scene,
-                             ob_handle.object,
+                             *ob_handle.object,
                              geom,
                              ob_handle.res_handle.sub_handle(instance));
       });
@@ -280,7 +281,7 @@ bool SyncModule::sync_sculpt(const ObjectRef &ob_ref)
     return false;
   }
 
-  bool pbvh_draw = BKE_sculptsession_use_pbvh_draw(ob_ref.object, inst_.rv3d) &&
+  bool pbvh_draw = BKE_sculptsession_use_pbvh_draw(*ob_ref.object, inst_.rv3d) &&
                    !inst_.is_image_render;
   if (!pbvh_draw) {
     return false;
@@ -294,7 +295,7 @@ bool SyncModule::sync_sculpt(const ObjectRef &ob_ref)
   Vector<Material *, 8> synced_materials;
 
   for (SculptBatch &batch :
-       sculpt_batches_per_material_get(ob_ref.object, material_array.gpu_materials))
+       sculpt_batches_per_material_get(*ob_ref.object, material_array.gpu_materials))
   {
     if (batch.batch == nullptr) {
       continue;
@@ -310,7 +311,7 @@ bool SyncModule::sync_sculpt(const ObjectRef &ob_ref)
         geometry_volume_call(pass.sub_pass,
                              pass.gpumat,
                              inst_.scene,
-                             ob_handle.object,
+                             *ob_handle.object,
                              geom,
                              ob_handle.res_handle.sub_handle(instance));
       });
@@ -349,7 +350,7 @@ void SyncModule::sync_pointcloud(const ObjectRef &ob_ref)
   ObjectHandle ob_handle = sync_object(ob_ref, inst_.manager->unique_handle(ob_ref));
 
   bool has_motion = inst_.velocity.step_object_sync(ob_handle);
-  eMaterialGeometry mat_geom_type = to_pointcloud_material_geometry(ob_ref.object);
+  eMaterialGeometry mat_geom_type = to_pointcloud_material_geometry(*ob_ref.object);
 
   Material material = inst_.materials.material_get(
       ob_handle, has_motion, material_slot - 1, mat_geom_type);
@@ -426,7 +427,7 @@ void SyncModule::sync_volume(const ObjectRef &ob_ref)
   /* Do not render the object if there is no attribute used in the volume.
    * This mimic Cycles behavior (see #124061). */
   ListBaseT<GPUMaterialAttribute> attr_list = GPU_material_attributes(
-      material.volume_material.gpumat);
+      *material.volume_material.gpumat);
   if (attr_list.is_empty()) {
     return;
   }
@@ -456,7 +457,7 @@ void SyncModule::sync_volume(const ObjectRef &ob_ref)
   inst_.volume.object_sync(ob_handle);
 
   inst_.manager->extract_object_attributes(
-      ob_handle.res_handle, ob_handle, material.volume_material.gpumat);
+      ob_handle.res_handle, ob_handle, *material.volume_material.gpumat);
 }
 
 /** \} */
@@ -495,7 +496,7 @@ void SyncModule::sync_curves(const ObjectRef &ob_ref, HairParticleInfo const *ha
     if (hair_particle != nullptr) {
       PassMain::Sub &sub_pass = matpass.sub_pass->sub("Hair SubPass");
       draw::Batch *geometry = hair_sub_pass_setup(
-          sub_pass, inst_.scene, ob_ref, &hair_particle->psys, &hair_particle->md, matpass.gpumat);
+          sub_pass, inst_.scene, ob_ref, hair_particle->psys, &hair_particle->md, matpass.gpumat);
       sub_pass.draw(geometry, ob_handle.res_handle);
     }
     else {
@@ -530,24 +531,24 @@ void SyncModule::sync_curves(const ObjectRef &ob_ref, HairParticleInfo const *ha
 
 /** \} */
 
-void foreach_hair_particle(Instance &inst, ObjectRef &ob_ref, HairHandleCallback callback)
+void foreach_hair_particle(const Instance &inst, ObjectRef &ob_ref, HairHandleCallback callback)
 {
   uint sub_key = 1;
 
   for (ModifierData &md : ob_ref.object->modifiers) {
     if (md.type == eModifierType_ParticleSystem) {
-      ParticleSystem *particle_sys = reinterpret_cast<ParticleSystemModifierData *>(&md)->psys;
-      ParticleSettings *part_settings = particle_sys->part;
+      ParticleSystem &particle_sys = *reinterpret_cast<ParticleSystemModifierData *>(&md)->psys;
+      const ParticleSettings &part_settings = *particle_sys.part;
       /* Only use the viewport drawing mode for material preview. */
-      const int draw_as = (part_settings->draw_as == PART_DRAW_REND || !inst.is_viewport()) ?
-                              part_settings->ren_as :
-                              part_settings->draw_as;
+      const int draw_as = (part_settings.draw_as == PART_DRAW_REND || !inst.is_viewport()) ?
+                              part_settings.ren_as :
+                              part_settings.draw_as;
       if (draw_as != PART_DRAW_PATH ||
-          !DRW_object_is_visible_psys_in_active_context(ob_ref.object, particle_sys))
+          !DRW_object_is_visible_psys_in_active_context(ob_ref.object, &particle_sys))
       {
         continue;
       }
-      callback({md, *particle_sys, uint(particle_sys->recalc), sub_key++});
+      callback({md, particle_sys, uint(particle_sys.recalc), sub_key++});
     }
   }
 }

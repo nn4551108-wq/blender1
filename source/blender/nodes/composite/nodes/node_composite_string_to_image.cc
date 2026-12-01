@@ -76,7 +76,7 @@ static void node_declare(NodeDeclarationBuilder &b)
   b.add_input<decl::String>("String"_ustr).optional_label();
   b.add_input<decl::Font>("Font"_ustr)
       .default_value_fn(
-          [](const bNode & /*node*/) { return id_cast<ID *>(BKE_vfont_builtin_ensure()); })
+          [](const bNode & /*node*/) { return id_cast<ID *>(&BKE_vfont_builtin_ensure()); })
       .optional_label();
   b.add_input<decl::Float>("Size"_ustr)
       .default_value(128.0f)
@@ -144,7 +144,7 @@ class StringToImageOperation : public NodeOperation {
     output.domain().pixel_size = float2(pixel_size);
   }
 
-  HorizontalAlignment get_horizontal_alignment()
+  HorizontalAlignment get_horizontal_alignment() const
   {
     const auto horizontal_alignment = CMPNodeStringToImageHorizontalAlignment(
         this->get_input("Horizontal Alignment").get_single_value_default<MenuValue>().value);
@@ -161,7 +161,7 @@ class StringToImageOperation : public NodeOperation {
     return HorizontalAlignment::Left;
   }
 
-  VerticalAlignment get_vertical_alignment()
+  VerticalAlignment get_vertical_alignment() const
   {
     const auto vertical_alignment = CMPNodeStringToImageVerticalAlignment(
         this->get_input("Vertical Alignment").get_single_value_default<MenuValue>().value);
@@ -182,7 +182,7 @@ class StringToImageOperation : public NodeOperation {
     return VerticalAlignment::Middle;
   }
 
-  std::optional<int> get_wrap_width()
+  std::optional<int> get_wrap_width() const
   {
     const bool use_wrap = this->get_input("Wrap").get_single_value_default<bool>();
     if (!use_wrap) {
@@ -209,7 +209,7 @@ static void node_register()
 {
   static bke::bNodeType ntype;
 
-  cmp_node_type_base(&ntype, "CompositorNodeStringToImage"_ustr);
+  cmp_node_type_base(ntype, "CompositorNodeStringToImage"_ustr);
   ntype.ui_name = "String To Image";
   ntype.ui_description = "Generates an image containing the given paragraph of text";
   ntype.nclass = NODE_CLASS_INPUT;

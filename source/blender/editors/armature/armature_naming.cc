@@ -63,12 +63,12 @@ namespace blender {
 /* NOTE: there's a ed_armature_bone_unique_name() too! */
 static bool editbone_unique_check(ListBaseT<EditBone> *ebones,
                                   const StringRefNull name,
-                                  EditBone *bone)
+                                  const EditBone *bone)
 {
   if (bone) {
     /* This indicates that there is a bone to ignore. This means ED_armature_ebone_find_name()
      * cannot be used, as it might return the bone we should be ignoring. */
-    for (EditBone *ebone : ListBaseWrapper<EditBone>(ebones)) {
+    for (const EditBone *ebone : ListBaseWrapper<EditBone>(ebones)) {
       if (ebone->name == name && ebone != bone) {
         return true;
       }
@@ -76,11 +76,11 @@ static bool editbone_unique_check(ListBaseT<EditBone> *ebones,
     return false;
   }
 
-  EditBone *dupli = ED_armature_ebone_find_name(ebones, name.c_str());
+  const EditBone *dupli = ED_armature_ebone_find_name(ebones, name.c_str());
   return dupli && dupli != bone;
 }
 
-void ED_armature_ebone_unique_name(ListBaseT<EditBone> *ebones, char *name, EditBone *bone)
+void ED_armature_ebone_unique_name(ListBaseT<EditBone> *ebones, char *name, const EditBone *bone)
 {
   BLI_uniquename_cb(
       [&](const StringRefNull check_name) {
@@ -121,16 +121,16 @@ static void ed_armature_bone_unique_name(bArmature *arm, char *name)
  * \param constraint_ob: The object that owns the constraints in `conlist`.
  */
 static void constraint_bone_name_fix(Object *rename_ob,
-                                     Object *constraint_ob,
-                                     ListBaseT<bConstraint> *conlist,
+                                     const Object *constraint_ob,
+                                     ListBaseT<bConstraint> &conlist,
                                      const char *oldname,
                                      const char *newname)
 {
-  for (bConstraint &curcon : *conlist) {
+  for (bConstraint &curcon : conlist) {
     ListBaseT<bConstraintTarget> targets = {nullptr, nullptr};
 
     /* constraint targets */
-    if (BKE_constraint_targets_get(&curcon, &targets)) {
+    if (BKE_constraint_targets_get(&curcon, targets)) {
       for (bConstraintTarget &ct : targets) {
         if (ct.tar != rename_ob) {
           continue;
@@ -140,7 +140,7 @@ static void constraint_bone_name_fix(Object *rename_ob,
         }
       }
 
-      BKE_constraint_targets_flush(&curcon, &targets, false);
+      BKE_constraint_targets_flush(&curcon, targets, false);
     }
 
     /* Actions from action constraints.
@@ -150,10 +150,10 @@ static void constraint_bone_name_fix(Object *rename_ob,
      * action constraint animates the constrained object/bone, it does not
      * animate the constraint target. */
     if (curcon.type == CONSTRAINT_TYPE_ACTION && constraint_ob == rename_ob) {
-      bActionConstraint *actcon = static_cast<bActionConstraint *>(curcon.data);
+      bActionConstraint &actcon = *static_cast<bActionConstraint *>(curcon.data);
       BKE_action_fix_paths_rename(&rename_ob->id,
-                                  actcon->act,
-                                  actcon->action_slot_handle,
+                                  actcon.act,
+                                  actcon.action_slot_handle,
                                   "pose.bones",
                                   oldname,
                                   newname,
@@ -198,14 +198,14 @@ void ED_armature_bone_rename(Main *bmain,
       ed_armature_bone_unique_name(arm, newname);
 
       if (arm->bonehash) {
-        BLI_assert(BLI_ghash_haskey(arm->bonehash, bone->name));
-        BLI_ghash_remove(arm->bonehash, bone->name, nullptr, nullptr);
+        BLI_assert(BLI_ghash_haskey(*arm->bonehash, bone->name));
+        BLI_ghash_remove(*arm->bonehash, bone->name, nullptr, nullptr);
       }
 
       STRNCPY_UTF8(bone->name, newname);
 
       if (arm->bonehash) {
-        BLI_ghash_insert(arm->bonehash, bone->name, bone);
+        BLI_ghash_insert(*arm->bonehash, bone->name, bone);
       }
     }
     else {
@@ -245,18 +245,18 @@ void ED_armature_bone_rename(Main *bmain,
               ob->id, "pose.bones", old_name_esc, new_name_esc, /*verify_paths=*/true, driver_map);
         }
 
-        BLI_assert(BKE_pose_channels_is_valid(ob->pose));
+        BLI_assert(BKE_pose_channels_is_valid(*ob->pose));
       }
 
       Object *cob;
       /* Update any object constraints to use the new bone name */
       for (cob = bmain->objects.first(); cob; cob = static_cast<Object *>(cob->id.next)) {
         if (cob->constraints.first_) {
-          constraint_bone_name_fix(ob, cob, &cob->constraints, oldname, newname);
+          constraint_bone_name_fix(ob, cob, cob->constraints, oldname, newname);
         }
         if (cob->pose) {
           for (bPoseChannel &pchan : cob->pose->chanbase) {
-            constraint_bone_name_fix(ob, cob, &pchan.constraints, oldname, newname);
+            constraint_bone_name_fix(ob, cob, pchan.constraints, oldname, newname);
           }
         }
       }
@@ -272,7 +272,7 @@ void ED_armature_bone_rename(Main *bmain,
       }
     }
 
-    if (BKE_modifiers_uses_armature(ob, arm) && BKE_object_supports_vertex_groups(ob)) {
+    if (BKE_modifiers_uses_armature(*ob, arm) && BKE_object_supports_vertex_groups(*ob)) {
       if (BKE_object_defgroup_find_name(ob, newname)) {
         WM_global_reportf(eReportType::RPT_WARNING,
                           "New bone name collides with an existing vertex "
@@ -289,7 +289,7 @@ void ED_armature_bone_rename(Main *bmain,
 
         if (ob->type == OB_GREASE_PENCIL) {
           /* Update vgroup names stored in CurvesGeometry */
-          BKE_grease_pencil_vgroup_name_update(ob, oldname, dg->name);
+          BKE_grease_pencil_vgroup_name_update(*ob, oldname, dg->name);
         }
 
         DEG_id_tag_update(ob->data, ID_RECALC_GEOMETRY);
@@ -300,26 +300,26 @@ void ED_armature_bone_rename(Main *bmain,
     for (ModifierData &md : ob->modifiers) {
       switch (md.type) {
         case eModifierType_Hook: {
-          HookModifierData *hmd = reinterpret_cast<HookModifierData *>(&md);
+          HookModifierData &hmd = reinterpret_cast<HookModifierData &>(md);
 
-          if (hmd->object && (hmd->object->data == id_cast<const ID *>(arm))) {
-            if (STREQ(hmd->subtarget, oldname)) {
-              STRNCPY_UTF8(hmd->subtarget, newname);
+          if (hmd.object && (hmd.object->data == id_cast<const ID *>(arm))) {
+            if (STREQ(hmd.subtarget, oldname)) {
+              STRNCPY_UTF8(hmd.subtarget, newname);
             }
           }
           break;
         }
         case eModifierType_UVWarp: {
-          UVWarpModifierData *umd = reinterpret_cast<UVWarpModifierData *>(&md);
+          UVWarpModifierData &umd = reinterpret_cast<UVWarpModifierData &>(md);
 
-          if (umd->object_src && (umd->object_src->data == id_cast<const ID *>(arm))) {
-            if (STREQ(umd->bone_src, oldname)) {
-              STRNCPY_UTF8(umd->bone_src, newname);
+          if (umd.object_src && (umd.object_src->data == id_cast<const ID *>(arm))) {
+            if (STREQ(umd.bone_src, oldname)) {
+              STRNCPY_UTF8(umd.bone_src, newname);
             }
           }
-          if (umd->object_dst && (umd->object_dst->data == id_cast<const ID *>(arm))) {
-            if (STREQ(umd->bone_dst, oldname)) {
-              STRNCPY_UTF8(umd->bone_dst, newname);
+          if (umd.object_dst && (umd.object_dst->data == id_cast<const ID *>(arm))) {
+            if (STREQ(umd.bone_dst, oldname)) {
+              STRNCPY_UTF8(umd.bone_dst, newname);
             }
           }
           break;
@@ -331,21 +331,21 @@ void ED_armature_bone_rename(Main *bmain,
 
     /* fix camera focus */
     if (ob->type == OB_CAMERA) {
-      Camera *cam = id_cast<Camera *>(ob->data);
-      if ((cam->dof.focus_object != nullptr) &&
-          (cam->dof.focus_object->data == id_cast<const ID *>(arm)))
+      Camera &cam = *id_cast<Camera *>(ob->data);
+      if ((cam.dof.focus_object != nullptr) &&
+          (cam.dof.focus_object->data == id_cast<const ID *>(arm)))
       {
-        if (STREQ(cam->dof.focus_subtarget, oldname)) {
-          STRNCPY_UTF8(cam->dof.focus_subtarget, newname);
-          DEG_id_tag_update(&cam->id, ID_RECALC_SYNC_TO_EVAL);
+        if (STREQ(cam.dof.focus_subtarget, oldname)) {
+          STRNCPY_UTF8(cam.dof.focus_subtarget, newname);
+          DEG_id_tag_update(&cam.id, ID_RECALC_SYNC_TO_EVAL);
         }
       }
     }
 
     if (ob->type == OB_GREASE_PENCIL) {
-      GreasePencil &grease_pencil = *id_cast<GreasePencil *>(ob->data);
+      const GreasePencil &grease_pencil = *id_cast<GreasePencil *>(ob->data);
       for (bke::greasepencil::Layer *layer : grease_pencil.layers_for_write()) {
-        Object *parent = layer->parent;
+        const Object *parent = layer->parent;
         if (parent == nullptr) {
           continue;
         }
@@ -378,10 +378,10 @@ void ED_armature_bone_rename(Main *bmain,
           if (sl.spacetype != SPACE_VIEW3D) {
             continue;
           }
-          View3D *v3d = reinterpret_cast<View3D *>(&sl);
-          if (v3d->ob_center && v3d->ob_center->data == id_cast<const ID *>(arm)) {
-            if (STREQ(v3d->ob_center_bone, oldname)) {
-              STRNCPY_UTF8(v3d->ob_center_bone, newname);
+          View3D &v3d = reinterpret_cast<View3D &>(sl);
+          if (v3d.ob_center && v3d.ob_center->data == id_cast<const ID *>(arm)) {
+            if (STREQ(v3d.ob_center_bone, oldname)) {
+              STRNCPY_UTF8(v3d.ob_center_bone, newname);
             }
           }
         }
@@ -404,7 +404,7 @@ struct BoneFlipNameData {
 
 void ED_armature_bones_flip_names(Main *bmain,
                                   bArmature *arm,
-                                  ListBaseT<LinkData> *bones_names,
+                                  ListBaseT<LinkData> &bones_names,
                                   const bool do_strip_numbers)
 {
   ListBaseT<BoneFlipNameData> bones_names_conflicts = {nullptr};
@@ -413,7 +413,7 @@ void ED_armature_bones_flip_names(Main *bmain,
   /* First pass: generate flip names, and blindly rename.
    * If rename did not yield expected result,
    * store both bone's name and expected flipped one into temp list for second pass. */
-  for (LinkData &link : *bones_names) {
+  for (LinkData &link : bones_names) {
     char name_flip[MAXBONENAME];
     char *name = static_cast<char *>(link.data);
 
@@ -435,7 +435,7 @@ void ED_armature_bones_flip_names(Main *bmain,
    * Note that if the other bone was not selected, its name was not flipped,
    * so conflict remains and that second rename simply generates a new numbered alternative name.
    */
-  for (BoneFlipNameData &bfn : bones_names_conflicts) {
+  for (const BoneFlipNameData &bfn : bones_names_conflicts) {
     ED_armature_bone_rename(bmain, arm, bfn.name, bfn.name_flip);
   }
 }
@@ -448,15 +448,15 @@ void ED_armature_bones_flip_names(Main *bmain,
 
 static wmOperatorStatus armature_flip_names_exec(bContext *C, wmOperator *op)
 {
-  Main *bmain = CTX_data_main(C);
+  Main &bmain = *CTX_data_main(C);
   const Scene *scene = CTX_data_scene(C);
   ViewLayer *view_layer = CTX_data_view_layer(C);
-  Object *ob_active = CTX_data_edit_object(C);
+  const Object *ob_active = CTX_data_edit_object(C);
 
   const bool do_strip_numbers = RNA_boolean_get(op->ptr, "do_strip_numbers");
 
   Vector<Object *> objects = BKE_view_layer_array_from_objects_in_edit_mode_unique_data(
-      *bmain, scene, view_layer, CTX_wm_view3d(C));
+      bmain, scene, view_layer, CTX_wm_view3d(*C));
   for (Object *ob : objects) {
     bArmature *arm = id_cast<bArmature *>(ob->data);
 
@@ -468,7 +468,7 @@ static wmOperatorStatus armature_flip_names_exec(bContext *C, wmOperator *op)
     ListBaseT<LinkData> bones_names = {nullptr};
 
     for (EditBone &ebone : *arm->edbo) {
-      if (animrig::bone_is_selected(arm, &ebone)) {
+      if (animrig::bone_is_selected(arm, ebone)) {
         BLI_addtail(&bones_names, BLI_genericNodeN(ebone.name));
 
         if (arm->flag & ARM_MIRROR_EDIT) {
@@ -484,7 +484,7 @@ static wmOperatorStatus armature_flip_names_exec(bContext *C, wmOperator *op)
       continue;
     }
 
-    ED_armature_bones_flip_names(bmain, arm, &bones_names, do_strip_numbers);
+    ED_armature_bones_flip_names(&bmain, arm, bones_names, do_strip_numbers);
 
     bones_names.free_no_destruct();
 
@@ -493,10 +493,10 @@ static wmOperatorStatus armature_flip_names_exec(bContext *C, wmOperator *op)
 
     /* copied from #rna_Bone_update_renamed */
     /* Redraw Outliner / Dope-sheet. */
-    WM_event_add_notifier(C, NC_GEOM | ND_DATA | NA_RENAME, ob->data);
+    WM_event_add_notifier(*C, NC_GEOM | ND_DATA | NA_RENAME, ob->data);
 
     /* update animation channels */
-    WM_event_add_notifier(C, NC_ANIMATION | ND_ANIMCHAN, ob->data);
+    WM_event_add_notifier(*C, NC_ANIMATION | ND_ANIMCHAN, ob->data);
   }
 
   return OPERATOR_FINISHED;
@@ -534,13 +534,13 @@ static wmOperatorStatus armature_autoside_names_exec(bContext *C, wmOperator *op
 {
   const Scene *scene = CTX_data_scene(C);
   ViewLayer *view_layer = CTX_data_view_layer(C);
-  Main *bmain = CTX_data_main(C);
+  Main &bmain = *CTX_data_main(C);
   char newname[MAXBONENAME];
   const short axis = RNA_enum_get(op->ptr, "type");
   bool changed_multi = false;
 
   Vector<Object *> objects = BKE_view_layer_array_from_objects_in_edit_mode_unique_data(
-      *bmain, scene, view_layer, CTX_wm_view3d(C));
+      bmain, scene, view_layer, CTX_wm_view3d(*C));
   for (Object *ob : objects) {
     bArmature *arm = id_cast<bArmature *>(ob->data);
     bool changed = false;
@@ -550,17 +550,17 @@ static wmOperatorStatus armature_autoside_names_exec(bContext *C, wmOperator *op
       continue;
     }
 
-    for (EditBone &ebone : *arm->edbo) {
+    for (const EditBone &ebone : *arm->edbo) {
       if (EBONE_EDITABLE(&ebone)) {
 
         /* We first need to do the flipped bone, then the original one.
          * Otherwise we can't find the flipped one because of the bone name change. */
         if (arm->flag & ARM_MIRROR_EDIT) {
-          EditBone *flipbone = ED_armature_ebone_get_mirrored(arm->edbo, &ebone);
+          const EditBone *flipbone = ED_armature_ebone_get_mirrored(arm->edbo, &ebone);
           if ((flipbone) && !(flipbone->flag & BONE_SELECTED)) {
             STRNCPY_UTF8(newname, flipbone->name);
             if (bone_autoside_name(newname, 1, axis, flipbone->head[axis], flipbone->tail[axis])) {
-              ED_armature_bone_rename(bmain, arm, flipbone->name, newname);
+              ED_armature_bone_rename(&bmain, arm, flipbone->name, newname);
               changed = true;
             }
           }
@@ -568,7 +568,7 @@ static wmOperatorStatus armature_autoside_names_exec(bContext *C, wmOperator *op
 
         STRNCPY_UTF8(newname, ebone.name);
         if (bone_autoside_name(newname, 1, axis, ebone.head[axis], ebone.tail[axis])) {
-          ED_armature_bone_rename(bmain, arm, ebone.name, newname);
+          ED_armature_bone_rename(&bmain, arm, ebone.name, newname);
           changed = true;
         }
       }
@@ -582,13 +582,13 @@ static wmOperatorStatus armature_autoside_names_exec(bContext *C, wmOperator *op
 
     /* Since we renamed stuff... */
     DEG_id_tag_update(&ob->id, ID_RECALC_GEOMETRY);
-    WM_event_add_notifier(C, NC_GEOM | ND_DATA | NA_RENAME, ob->data);
+    WM_event_add_notifier(*C, NC_GEOM | ND_DATA | NA_RENAME, ob->data);
 
     /* Update animation channels */
-    WM_event_add_notifier(C, NC_ANIMATION | ND_ANIMCHAN, ob->data);
+    WM_event_add_notifier(*C, NC_ANIMATION | ND_ANIMCHAN, ob->data);
 
     /* NOTE: notifier might evolve. */
-    WM_event_add_notifier(C, NC_OBJECT | ND_POSE, ob);
+    WM_event_add_notifier(*C, NC_OBJECT | ND_POSE, ob);
   }
   return changed_multi ? OPERATOR_FINISHED : OPERATOR_CANCELLED;
 }

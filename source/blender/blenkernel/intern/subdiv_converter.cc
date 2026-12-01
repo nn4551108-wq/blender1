@@ -12,16 +12,16 @@
 
 namespace blender::bke::subdiv {
 
-void converter_free(OpenSubdiv_Converter *converter)
+void converter_free(OpenSubdiv_Converter &converter)
 {
-  if (converter->freeUserData) {
-    converter->freeUserData(converter);
+  if (converter.freeUserData) {
+    converter.freeUserData(converter);
   }
 }
 
-int converter_vtx_boundary_interpolation_from_settings(const Settings *settings)
+int converter_vtx_boundary_interpolation_from_settings(const Settings &settings)
 {
-  switch (settings->vtx_boundary_interpolation) {
+  switch (settings.vtx_boundary_interpolation) {
     case SUBDIV_VTX_BOUNDARY_NONE:
       return OSD_VTX_BOUNDARY_NONE;
     case SUBDIV_VTX_BOUNDARY_EDGE_ONLY:
@@ -34,9 +34,9 @@ int converter_vtx_boundary_interpolation_from_settings(const Settings *settings)
 }
 
 /*OpenSubdiv_FVarLinearInterpolation*/ int converter_fvar_linear_from_settings(
-    const Settings *settings)
+    const Settings &settings)
 {
-  switch (settings->fvar_linear_interpolation) {
+  switch (settings.fvar_linear_interpolation) {
     case SUBDIV_FVAR_LINEAR_INTERPOLATION_NONE:
       return OSD_FVAR_LINEAR_INTERPOLATION_NONE;
     case SUBDIV_FVAR_LINEAR_INTERPOLATION_CORNERS_ONLY:

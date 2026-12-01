@@ -34,9 +34,9 @@ void WFillGrid::fillGrid()
       }
 
       // occluder will be deleted by the grid
-      Polygon3r *occluder = new Polygon3r(vectors, (*f)->GetNormal());
-      occluder->setId(_polygon_id++);
-      occluder->userdata = (void *)(*f);
+      Polygon3r &occluder = *new Polygon3r(vectors, (*f)->GetNormal());
+      occluder.setId(_polygon_id++);
+      occluder.userdata = (void *)(*f);
       _grid->insertOccluder(occluder);
       vectors.clear();
       fvertices.clear();

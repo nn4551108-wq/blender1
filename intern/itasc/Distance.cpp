@@ -55,7 +55,7 @@ Distance::~Distance()
     delete m_jacsolver;
 }
 
-bool Distance::computeChi(Frame& pose)
+bool Distance::computeChi(const Frame& pose)
 {
 	double dist, alpha, beta, gamma;
 	dist = pose.p.Norm();
@@ -94,7 +94,7 @@ bool Distance::computeChi(Frame& pose)
 	return true;
 }
 
-bool Distance::initialise(Frame& init_pose)
+bool Distance::initialise(const Frame& init_pose)
 {
 	// we will initialize m_chi to values that match the pose
     m_externalPose=init_pose;
@@ -144,7 +144,7 @@ void Distance::pushDist(CacheTS timestamp)
 bool Distance::popDist(CacheTS timestamp)
 {
 	if (m_distCCh >= 0) {
-		double *item = (double*)m_cache->getPreviousCacheItem(this, m_distCCh, &timestamp);
+		const double *item = (double*)m_cache->getPreviousCacheItem(this, m_distCCh, timestamp);
 		if (item && timestamp != m_distCTs) {
 			m_values.feedback = m_K = *item++;
 			m_values.tolerance = m_tolerance = *item++;

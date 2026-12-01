@@ -59,17 +59,17 @@ static const EnumPropertyItem *working_space_itemf(bContext * /*C*/,
 {
   EnumPropertyItem *item = nullptr;
   int totitem = 0;
-  IMB_colormanagement_working_space_items_add(&item, &totitem);
-  RNA_enum_item_end(&item, &totitem);
+  IMB_colormanagement_working_space_items_add(&item, totitem);
+  RNA_enum_item_end(&item, totitem);
   *r_free = true;
   return item;
 }
 
-static bool wm_set_working_space_check_safe(bContext *C, wmOperator *op)
+static bool wm_set_working_space_check_safe(const bContext &C, wmOperator *op)
 {
-  const wmWindowManager *wm = CTX_wm_manager(C);
-  const Main *bmain = CTX_data_main(C);
-  const Scene *scene = CTX_data_scene(C);
+  const wmWindowManager &wm = *CTX_wm_manager(C);
+  const Main *bmain = CTX_data_main(&C);
+  const Scene *scene = CTX_data_scene(&C);
 
   if (WM_jobs_has_running(wm, scene, WM_JOB_TYPE_ANY, WM_JOB_BACKGROUND)) {
     BKE_report(
@@ -77,7 +77,7 @@ static bool wm_set_working_space_check_safe(bContext *C, wmOperator *op)
     return false;
   }
 
-  if (ED_image_should_save_modified(bmain)) {
+  if (ED_image_should_save_modified(*bmain)) {
     BKE_report(op->reports,
                RPT_WARNING,
                RPT_("Can't change working space with modified images, save them first"));
@@ -95,7 +95,7 @@ static wmOperatorStatus wm_set_working_color_space_exec(bContext *C, wmOperator 
   const char *working_space = IMB_colormanagement_working_space_get_indexed_name(
       working_space_index);
 
-  if (!wm_set_working_space_check_safe(C, op)) {
+  if (!wm_set_working_space_check_safe(*C, op)) {
     return OPERATOR_CANCELLED;
   }
 
@@ -104,7 +104,7 @@ static wmOperatorStatus wm_set_working_color_space_exec(bContext *C, wmOperator 
   }
 
   /* Stop all viewport renders. */
-  ED_render_engine_changed(bmain, true);
+  ED_render_engine_changed(*bmain, true);
   RE_FreeAllPersistentData();
 
   /* Change working space. */
@@ -135,8 +135,8 @@ static wmOperatorStatus wm_set_working_color_space_exec(bContext *C, wmOperator 
     BKE_image_signal(bmain, &image, nullptr, IMA_SIGNAL_COLORMANAGE);
   }
   for (MovieClip &clip : bmain->movieclips) {
-    BKE_movieclip_clear_cache(&clip);
-    BKE_movieclip_free_gputexture(&clip);
+    BKE_movieclip_clear_cache(clip);
+    BKE_movieclip_free_gputexture(clip);
     DEG_id_tag_update(&clip.id, ID_RECALC_SOURCE);
   }
 
@@ -153,7 +153,7 @@ static wmOperatorStatus wm_set_working_color_space_invoke(bContext *C,
                                                           wmOperator *op,
                                                           const wmEvent *event)
 {
-  if (!wm_set_working_space_check_safe(C, op)) {
+  if (!wm_set_working_space_check_safe(*C, op)) {
     return OPERATOR_CANCELLED;
   }
 
@@ -164,16 +164,16 @@ static wmOperatorStatus wm_set_working_color_space_invoke(bContext *C,
                      IMB_colormanagement_working_space_get_default()));
   }
 
-  const Main *bmain = CTX_data_main(C);
+  const Main &bmain = *CTX_data_main(C);
   const char *working_space = IMB_colormanagement_working_space_get_indexed_name(
       RNA_enum_get(op->ptr, "working_space"));
-  if (STREQ(working_space, bmain->colorspace.scene_linear_name)) {
+  if (STREQ(working_space, bmain.colorspace.scene_linear_name)) {
     return OPERATOR_CANCELLED;
   }
 
   return WM_operator_props_popup_confirm_ex(
       C,
-      op,
+      *op,
       event,
       std::nullopt,
       IFACE_("Apply"),
@@ -199,16 +199,16 @@ void WM_OT_set_working_color_space(wmOperatorType *ot)
                   true,
                   "Convert Colors in All Data-blocks",
                   "Change colors in all data-blocks to the new working space");
-  PropertyRNA *prop = RNA_def_enum(ot->srna,
-                                   "working_space",
-                                   rna_enum_dummy_NULL_items,
-                                   -1,
-                                   "Working Space",
-                                   "Color space to set");
-  RNA_def_enum_funcs(prop, working_space_itemf);
+  PropertyRNA &prop = *RNA_def_enum(ot->srna,
+                                    "working_space",
+                                    rna_enum_dummy_NULL_items,
+                                    -1,
+                                    "Working Space",
+                                    "Color space to set");
+  RNA_def_enum_funcs(&prop, working_space_itemf);
   RNA_def_property_translation_context(prop, BLT_I18NCONTEXT_COLOR_MANAGEMENT);
 
-  ot->prop = prop;
+  ot->prop = &prop;
 }
 
 /** \} */

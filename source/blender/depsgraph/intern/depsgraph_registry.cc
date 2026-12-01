@@ -65,7 +65,7 @@ Span<Depsgraph *> get_all_registered_graphs(Main *bmain)
 {
   GraphRegistry &graph_registry = get_graph_registry();
   std::lock_guard lock{graph_registry.mutex};
-  GraphSetPtr *graphs = graph_registry.map.lookup_ptr(bmain);
+  const GraphSetPtr *graphs = graph_registry.map.lookup_ptr(bmain);
   if (graphs) {
     return **graphs;
   }

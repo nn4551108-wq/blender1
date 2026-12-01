@@ -46,10 +46,10 @@ static void node_layout(ui::Layout &layout, bContext * /*C*/, PointerRNA *ptr)
 
 static void node_init(bNodeTree * /*tree*/, bNode *node)
 {
-  NodeGeometryImageTexture *tex = MEM_new<NodeGeometryImageTexture>(__func__);
-  tex->interpolation = SHD_INTERP_LINEAR;
-  tex->extension = SHD_IMAGE_EXTENSION_REPEAT;
-  node->storage = tex;
+  NodeGeometryImageTexture &tex = *MEM_new<NodeGeometryImageTexture>(__func__);
+  tex.interpolation = SHD_INTERP_LINEAR;
+  tex.extension = SHD_IMAGE_EXTENSION_REPEAT;
+  node->storage = &tex;
 }
 
 class ImageFieldsFunction : public mf::MultiFunction {
@@ -79,7 +79,7 @@ class ImageFieldsFunction : public mf::MultiFunction {
       builder.single_output<float>("Alpha", mf::ParamFlag::SupportsUnusedOutput);
       return signature;
     }();
-    this->set_signature(&signature);
+    this->set_signature(signature);
 
     image_buffer_ = BKE_image_acquire_ibuf(&image_, &image_user_, &image_lock_);
     if (image_buffer_ == nullptr) {
@@ -136,10 +136,10 @@ class ImageFieldsFunction : public mf::MultiFunction {
     return float_array;
   }
 
-  static float frac(const float x, int *ix)
+  static float frac(const float x, int &ix)
   {
     const int i = int(x) - ((x < 0.0f) ? 1 : 0);
-    *ix = i;
+    ix = i;
     return x - float(i);
   }
 
@@ -151,8 +151,8 @@ class ImageFieldsFunction : public mf::MultiFunction {
                                            const int extension)
   {
     int pix, piy, nix, niy;
-    const float tx = frac(coord.x * float(width) - 0.5f, &pix);
-    const float ty = frac(coord.y * float(height) - 0.5f, &piy);
+    const float tx = frac(coord.x * float(width) - 0.5f, pix);
+    const float ty = frac(coord.y * float(height) - 0.5f, piy);
     int ppix, ppiy, nnix, nniy;
 
     switch (extension) {
@@ -242,8 +242,8 @@ class ImageFieldsFunction : public mf::MultiFunction {
                                             const int8_t extension)
   {
     int pix, piy, nix, niy;
-    const float nfx = frac(coord.x * float(width) - 0.5f, &pix);
-    const float nfy = frac(coord.y * float(height) - 0.5f, &piy);
+    const float nfx = frac(coord.x * float(width) - 0.5f, pix);
+    const float nfy = frac(coord.y * float(height) - 0.5f, piy);
 
     switch (extension) {
       case SHD_IMAGE_EXTENSION_CLIP: {
@@ -290,8 +290,8 @@ class ImageFieldsFunction : public mf::MultiFunction {
                                              const int extension)
   {
     int ix, iy;
-    const float tx = frac(coord.x * float(width), &ix);
-    const float ty = frac(coord.y * float(height), &iy);
+    const float tx = frac(coord.x * float(width), ix);
+    const float ty = frac(coord.y * float(height), iy);
 
     switch (extension) {
       case SHD_IMAGE_EXTENSION_REPEAT: {
@@ -420,11 +420,11 @@ static void node_geo_exec(GeoNodeExecParams params)
   const NodeGeometryImageTexture &storage = node_storage(params.node());
 
   ImageUser image_user;
-  BKE_imageuser_default(&image_user);
+  BKE_imageuser_default(image_user);
   image_user.cycl = false;
   image_user.frames = INT_MAX;
   image_user.sfra = 1;
-  image_user.framenr = BKE_image_is_animated(image) ? params.extract_input<int>("Frame"_ustr) : 0;
+  image_user.framenr = BKE_image_is_animated(*image) ? params.extract_input<int>("Frame"_ustr) : 0;
 
   std::unique_ptr<ImageFieldsFunction> image_fn;
   try {
@@ -457,7 +457,7 @@ static void node_register()
 {
   static bke::bNodeType ntype;
 
-  geo_node_type_base(&ntype, "GeometryNodeImageTexture"_ustr, GEO_NODE_IMAGE_TEXTURE);
+  geo_node_type_base(ntype, "GeometryNodeImageTexture"_ustr, GEO_NODE_IMAGE_TEXTURE);
   ntype.ui_name = "Image Texture";
   ntype.ui_description = "Sample values from an image texture";
   ntype.enum_name_legacy = "IMAGE_TEXTURE";

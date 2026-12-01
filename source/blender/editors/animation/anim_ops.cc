@@ -116,7 +116,7 @@ struct SnapTarget {
 /* Check if the operator can be run from the current context */
 static bool change_frame_poll(bContext *C)
 {
-  ScrArea *area = CTX_wm_area(C);
+  ScrArea *area = CTX_wm_area(*C);
 
   /* XXX temp? prevent changes during render */
   if (G.is_rendering) {
@@ -137,74 +137,74 @@ static bool change_frame_poll(bContext *C)
       /* In the combined sequencer/preview view, both window and preview regions share an active
        * tool, so check the type to avoid conflicts with actions which can have the same key bound
        * (2D cursor for example). */
-      const ARegion *region = CTX_wm_region(C);
+      const ARegion *region = CTX_wm_region(*C);
       if (region && ELEM(region->regiontype, RGN_TYPE_WINDOW, RGN_TYPE_SCRUBBING)) {
         return true;
       }
     }
     if (area->spacetype == SPACE_GRAPH) {
-      const SpaceGraph *sipo = area->spacedata.first_as<SpaceGraph>();
+      const SpaceGraph &sipo = *area->spacedata.first_as<SpaceGraph>();
       /* Driver Editor's X axis is not time. */
-      if (sipo->mode != SIPO_MODE_DRIVERS) {
+      if (sipo.mode != SIPO_MODE_DRIVERS) {
         return true;
       }
     }
   }
 
-  CTX_wm_operator_poll_msg_set(C, "Expected an animation area to be active");
+  CTX_wm_operator_poll_msg_set(*C, "Expected an animation area to be active");
   return false;
 }
 
 /* Returns the playhead snap threshold in frames. Of course that depends on the zoom level of the
  * editor. */
-static float get_snap_threshold(const ToolSettings *tool_settings, const ARegion *region)
+static float get_snap_threshold(const ToolSettings &tool_settings, const ARegion &region)
 {
-  const int snap_threshold = tool_settings->playhead_snap_distance;
-  return ui::view2d_region_to_view_x(&region->v2d, snap_threshold) -
-         ui::view2d_region_to_view_x(&region->v2d, 0);
+  const int snap_threshold = tool_settings.playhead_snap_distance;
+  return ui::view2d_region_to_view_x(region.v2d, snap_threshold) -
+         ui::view2d_region_to_view_x(region.v2d, 0);
 }
 
-static void ensure_change_frame_keylist(bContext *C, FrameChangeModalData &op_data)
+static void ensure_change_frame_keylist(const bContext &C, FrameChangeModalData &op_data)
 {
   /* Only populate data once. */
   if (op_data.keylist != nullptr) {
     return;
   }
 
-  ScrArea *area = CTX_wm_area(C);
+  const ScrArea &area = *CTX_wm_area(C);
 
-  if (area->spacetype == SPACE_SEQ) {
+  if (area.spacetype == SPACE_SEQ) {
     /* Special case for the sequencer since it has retiming keys, but those have no bAnimListElem
      * representation. Need to manually add entries to keylist. */
-    op_data.keylist = ED_keylist_create();
-    Scene *scene = CTX_data_sequencer_scene(C);
+    op_data.keylist = &ED_keylist_create();
+    const Scene *scene = CTX_data_sequencer_scene(&C);
     if (!scene) {
       return;
     }
 
-    ListBaseT<Strip> *seqbase = seq::active_seqbase_get(seq::editing_get(scene));
-    for (Strip &strip : *seqbase) {
+    const ListBaseT<Strip> &seqbase = *seq::active_seqbase_get(seq::editing_get(scene));
+    for (const Strip &strip : seqbase) {
       sequencer_strip_to_keylist(strip, *op_data.keylist, *scene);
     }
-    ED_keylist_prepare_for_direct_access(op_data.keylist);
+    ED_keylist_prepare_for_direct_access(*op_data.keylist);
     return;
   }
 
-  op_data.keylist = ED_keylist_create();
+  op_data.keylist = &ED_keylist_create();
 
   bAnimContext ac;
   if (!ANIM_animdata_get_context(C, &ac)) {
     /* If there is no action, getting the anim context fails in the action editor. */
-    ED_keylist_prepare_for_direct_access(op_data.keylist);
+    ED_keylist_prepare_for_direct_access(*op_data.keylist);
     return;
   }
 
   ListBaseT<bAnimListElem> anim_data = {nullptr, nullptr};
 
-  switch (area->spacetype) {
+  switch (area.spacetype) {
     case SPACE_ACTION: {
       const eAnimFilter_Flags filter = ANIMFILTER_DATA_VISIBLE;
-      ANIM_animdata_filter(&ac, &anim_data, filter, ac.data, ac.datatype);
+      ANIM_animdata_filter(ac, &anim_data, filter, ac.data, ac.datatype);
       break;
     }
 
@@ -232,7 +232,7 @@ static void ensure_change_frame_keylist(bContext *C, FrameChangeModalData &op_da
 
       case ALE_GREASE_PENCIL_CEL: {
         grease_pencil_cels_to_keylist(
-            ale.adt, static_cast<const GreasePencilLayer *>(ale.data), op_data.keylist, 0);
+            ale.adt, *static_cast<const GreasePencilLayer *>(ale.data), op_data.keylist, 0);
         break;
       }
 
@@ -240,56 +240,55 @@ static void ensure_change_frame_keylist(bContext *C, FrameChangeModalData &op_da
         break;
     }
   }
-  ANIM_animdata_freelist(&anim_data);
+  ANIM_animdata_freelist(anim_data);
 
-  ED_keylist_prepare_for_direct_access(op_data.keylist);
+  ED_keylist_prepare_for_direct_access(*op_data.keylist);
 }
 
-static void append_keyframe_snap_target(bContext *C,
+static void append_keyframe_snap_target(const bContext &C,
                                         FrameChangeModalData &op_data,
                                         const float timeline_frame,
                                         Vector<SnapTarget> &r_targets)
 {
   ensure_change_frame_keylist(C, op_data);
-  const ActKeyColumn *closest_column = ED_keylist_find_closest(op_data.keylist, timeline_frame);
+  const ActKeyColumn *closest_column = ED_keylist_find_closest(*op_data.keylist, timeline_frame);
   if (!closest_column) {
     return;
   }
   r_targets.append({closest_column->cfra, true});
 }
 
-static void append_marker_snap_target(Scene *scene,
+static void append_marker_snap_target(Scene &scene,
                                       const float timeline_frame,
                                       Vector<SnapTarget> &r_targets)
 {
-  if (scene->markers.is_empty()) {
+  if (scene.markers.is_empty()) {
     /* This check needs to be here because #ED_markers_find_nearest_marker_time returns the
      * current frame if there are no markers. */
     return;
   }
-  const float nearest_marker = ED_markers_find_nearest_marker_time(&scene->markers,
-                                                                   timeline_frame);
+  const float nearest_marker = ED_markers_find_nearest_marker_time(&scene.markers, timeline_frame);
   r_targets.append({nearest_marker, true});
 }
 
-static void append_second_snap_target(Scene *scene,
+static void append_second_snap_target(const Scene &scene,
                                       const float timeline_frame,
                                       const int step,
                                       Vector<SnapTarget> &r_targets)
 {
-  const int start_frame = scene->r.sfra;
+  const int start_frame = scene.r.sfra;
   const float snap_frame = BKE_scene_frame_snap_by_seconds(
                                scene, step, timeline_frame - start_frame) +
                            start_frame;
   r_targets.append({snap_frame, false});
 }
 
-static void append_frame_snap_target(const Scene *scene,
+static void append_frame_snap_target(const Scene &scene,
                                      const float timeline_frame,
                                      const int step,
                                      Vector<SnapTarget> &r_targets)
 {
-  const int start_frame = scene->r.sfra;
+  const int start_frame = scene.r.sfra;
   const float snap_frame = (round((timeline_frame - start_frame) / float(step)) * step) +
                            start_frame;
   r_targets.append({snap_frame, false});
@@ -297,12 +296,12 @@ static void append_frame_snap_target(const Scene *scene,
 
 static void seq_frame_snap_update_best(const float position,
                                        const float timeline_frame,
-                                       float *r_best_frame,
-                                       float *r_best_distance)
+                                       float &r_best_frame,
+                                       float &r_best_distance)
 {
-  if (abs(position - timeline_frame) < *r_best_distance) {
-    *r_best_distance = abs(position - timeline_frame);
-    *r_best_frame = position;
+  if (abs(position - timeline_frame) < r_best_distance) {
+    r_best_distance = abs(position - timeline_frame);
+    r_best_frame = position;
   }
 }
 
@@ -310,14 +309,14 @@ static void append_sequencer_strip_snap_target(const Scene *scene,
                                                const float timeline_frame,
                                                Vector<SnapTarget> &r_targets)
 {
-  Editing *ed = seq::editing_get(scene);
+  const Editing *ed = seq::editing_get(scene);
   float best_frame = FLT_MAX;
   float best_distance = FLT_MAX;
 
-  for (Strip &strip : *seq::active_seqbase_get(ed)) {
-    seq_frame_snap_update_best(strip.left_handle(), timeline_frame, &best_frame, &best_distance);
+  for (const Strip &strip : *seq::active_seqbase_get(ed)) {
+    seq_frame_snap_update_best(strip.left_handle(), timeline_frame, best_frame, best_distance);
     seq_frame_snap_update_best(
-        strip.right_handle(scene), timeline_frame, &best_frame, &best_distance);
+        strip.right_handle(scene), timeline_frame, best_frame, best_distance);
   }
 
   /* best_frame will be FLT_MAX if no target was found. */
@@ -326,7 +325,7 @@ static void append_sequencer_strip_snap_target(const Scene *scene,
   }
 }
 
-static void append_nla_strip_snap_target(bContext *C,
+static void append_nla_strip_snap_target(const bContext &C,
                                          const float timeline_frame,
                                          Vector<SnapTarget> &r_targets)
 {
@@ -339,7 +338,7 @@ static void append_nla_strip_snap_target(bContext *C,
   ListBaseT<bAnimListElem> anim_data = {nullptr, nullptr};
   eAnimFilter_Flags filter = (ANIMFILTER_DATA_VISIBLE | ANIMFILTER_LIST_VISIBLE |
                               ANIMFILTER_LIST_CHANNELS | ANIMFILTER_FCURVESONLY);
-  ANIM_animdata_filter(&ac, &anim_data, filter, ac.data, eAnimCont_Types(ac.datatype));
+  ANIM_animdata_filter(ac, &anim_data, filter, ac.data, eAnimCont_Types(ac.datatype));
 
   float best_frame = FLT_MAX;
   float best_distance = FLT_MAX;
@@ -348,8 +347,8 @@ static void append_nla_strip_snap_target(bContext *C,
     if (ale.type != ANIMTYPE_NLATRACK) {
       continue;
     }
-    NlaTrack *track = static_cast<NlaTrack *>(ale.data);
-    for (NlaStrip &strip : track->strips) {
+    const NlaTrack &track = *static_cast<NlaTrack *>(ale.data);
+    for (const NlaStrip &strip : track.strips) {
       if (abs(strip.start - timeline_frame) < best_distance) {
         best_distance = abs(strip.start - timeline_frame);
         best_frame = strip.start;
@@ -360,7 +359,7 @@ static void append_nla_strip_snap_target(bContext *C,
       }
     }
   }
-  ANIM_animdata_freelist(&anim_data);
+  ANIM_animdata_freelist(anim_data);
 
   /* If no strip was found, best_frame will be FLT_MAX. */
   if (best_frame != FLT_MAX) {
@@ -370,17 +369,17 @@ static void append_nla_strip_snap_target(bContext *C,
 
 /* ---- */
 
-static Vector<SnapTarget> seq_get_snap_targets(bContext *C,
+static Vector<SnapTarget> seq_get_snap_targets(const bContext &C,
                                                FrameChangeModalData &op_data,
                                                const float timeline_frame)
 {
-  Scene *scene = CTX_data_sequencer_scene(C);
+  Scene *scene = CTX_data_sequencer_scene(&C);
   if (!scene) {
     return {};
   }
 
-  ToolSettings *tool_settings = scene->toolsettings;
-  Editing *ed = seq::editing_get(scene);
+  const ToolSettings *tool_settings = scene->toolsettings;
+  const Editing *ed = seq::editing_get(scene);
 
   if (ed == nullptr) {
     return {};
@@ -393,7 +392,7 @@ static Vector<SnapTarget> seq_get_snap_targets(bContext *C,
   }
 
   if (tool_settings->snap_playhead_mode & SCE_SNAP_TO_MARKERS) {
-    append_marker_snap_target(scene, timeline_frame, targets);
+    append_marker_snap_target(*scene, timeline_frame, targets);
   }
 
   if (tool_settings->snap_playhead_mode & SCE_SNAP_TO_KEYS) {
@@ -401,93 +400,93 @@ static Vector<SnapTarget> seq_get_snap_targets(bContext *C,
   }
 
   if (tool_settings->snap_playhead_mode & SCE_SNAP_TO_SECOND) {
-    append_second_snap_target(scene, timeline_frame, tool_settings->snap_step_seconds, targets);
+    append_second_snap_target(*scene, timeline_frame, tool_settings->snap_step_seconds, targets);
   }
 
   if (tool_settings->snap_playhead_mode & SCE_SNAP_TO_FRAME) {
-    append_frame_snap_target(scene, timeline_frame, tool_settings->snap_step_frames, targets);
+    append_frame_snap_target(*scene, timeline_frame, tool_settings->snap_step_frames, targets);
   }
 
   return targets;
 }
 
-static Vector<SnapTarget> nla_get_snap_targets(bContext *C, const float timeline_frame)
+static Vector<SnapTarget> nla_get_snap_targets(const bContext &C, const float timeline_frame)
 {
-  Scene *scene = CTX_data_scene(C);
-  ToolSettings *tool_settings = scene->toolsettings;
+  Scene &scene = *CTX_data_scene(&C);
+  const ToolSettings &tool_settings = *scene.toolsettings;
 
   Vector<SnapTarget> targets;
 
-  if (tool_settings->snap_playhead_mode & SCE_SNAP_TO_STRIPS) {
+  if (tool_settings.snap_playhead_mode & SCE_SNAP_TO_STRIPS) {
     append_nla_strip_snap_target(C, timeline_frame, targets);
   }
 
-  if (tool_settings->snap_playhead_mode & SCE_SNAP_TO_MARKERS) {
+  if (tool_settings.snap_playhead_mode & SCE_SNAP_TO_MARKERS) {
     append_marker_snap_target(scene, timeline_frame, targets);
   }
 
-  if (tool_settings->snap_playhead_mode & SCE_SNAP_TO_SECOND) {
-    append_second_snap_target(scene, timeline_frame, tool_settings->snap_step_seconds, targets);
+  if (tool_settings.snap_playhead_mode & SCE_SNAP_TO_SECOND) {
+    append_second_snap_target(scene, timeline_frame, tool_settings.snap_step_seconds, targets);
   }
 
-  if (tool_settings->snap_playhead_mode & SCE_SNAP_TO_FRAME) {
-    append_frame_snap_target(scene, timeline_frame, tool_settings->snap_step_frames, targets);
+  if (tool_settings.snap_playhead_mode & SCE_SNAP_TO_FRAME) {
+    append_frame_snap_target(scene, timeline_frame, tool_settings.snap_step_frames, targets);
   }
 
   return targets;
 }
 
-static Vector<SnapTarget> action_get_snap_targets(bContext *C,
+static Vector<SnapTarget> action_get_snap_targets(const bContext &C,
                                                   FrameChangeModalData &op_data,
                                                   const float timeline_frame)
 {
-  Scene *scene = CTX_data_scene(C);
-  ToolSettings *tool_settings = scene->toolsettings;
+  Scene &scene = *CTX_data_scene(&C);
+  const ToolSettings &tool_settings = *scene.toolsettings;
 
   Vector<SnapTarget> targets;
 
-  if (tool_settings->snap_playhead_mode & SCE_SNAP_TO_MARKERS) {
+  if (tool_settings.snap_playhead_mode & SCE_SNAP_TO_MARKERS) {
     append_marker_snap_target(scene, timeline_frame, targets);
   }
 
-  if (tool_settings->snap_playhead_mode & SCE_SNAP_TO_KEYS) {
+  if (tool_settings.snap_playhead_mode & SCE_SNAP_TO_KEYS) {
     append_keyframe_snap_target(C, op_data, timeline_frame, targets);
   }
 
-  if (tool_settings->snap_playhead_mode & SCE_SNAP_TO_SECOND) {
-    append_second_snap_target(scene, timeline_frame, tool_settings->snap_step_seconds, targets);
+  if (tool_settings.snap_playhead_mode & SCE_SNAP_TO_SECOND) {
+    append_second_snap_target(scene, timeline_frame, tool_settings.snap_step_seconds, targets);
   }
 
-  if (tool_settings->snap_playhead_mode & SCE_SNAP_TO_FRAME) {
-    append_frame_snap_target(scene, timeline_frame, tool_settings->snap_step_frames, targets);
+  if (tool_settings.snap_playhead_mode & SCE_SNAP_TO_FRAME) {
+    append_frame_snap_target(scene, timeline_frame, tool_settings.snap_step_frames, targets);
   }
 
   return targets;
 }
 
-static Vector<SnapTarget> graph_get_snap_targets(bContext *C,
+static Vector<SnapTarget> graph_get_snap_targets(const bContext &C,
                                                  FrameChangeModalData &op_data,
                                                  const float timeline_frame)
 {
-  Scene *scene = CTX_data_scene(C);
-  ToolSettings *tool_settings = scene->toolsettings;
+  Scene &scene = *CTX_data_scene(&C);
+  const ToolSettings &tool_settings = *scene.toolsettings;
 
   Vector<SnapTarget> targets;
 
-  if (tool_settings->snap_playhead_mode & SCE_SNAP_TO_MARKERS) {
+  if (tool_settings.snap_playhead_mode & SCE_SNAP_TO_MARKERS) {
     append_marker_snap_target(scene, timeline_frame, targets);
   }
 
-  if (tool_settings->snap_playhead_mode & SCE_SNAP_TO_KEYS) {
+  if (tool_settings.snap_playhead_mode & SCE_SNAP_TO_KEYS) {
     append_keyframe_snap_target(C, op_data, timeline_frame, targets);
   }
 
-  if (tool_settings->snap_playhead_mode & SCE_SNAP_TO_SECOND) {
-    append_second_snap_target(scene, timeline_frame, tool_settings->snap_step_seconds, targets);
+  if (tool_settings.snap_playhead_mode & SCE_SNAP_TO_SECOND) {
+    append_second_snap_target(scene, timeline_frame, tool_settings.snap_step_seconds, targets);
   }
 
-  if (tool_settings->snap_playhead_mode & SCE_SNAP_TO_FRAME) {
-    append_frame_snap_target(scene, timeline_frame, tool_settings->snap_step_frames, targets);
+  if (tool_settings.snap_playhead_mode & SCE_SNAP_TO_FRAME) {
+    append_frame_snap_target(scene, timeline_frame, tool_settings.snap_step_frames, targets);
   }
 
   return targets;
@@ -497,12 +496,12 @@ static Vector<SnapTarget> graph_get_snap_targets(bContext *C,
 
 /* Returns a frame that is snapped to the closest point of interest defined by the area. If no
  * point of interest is nearby, the frame is returned unmodified. */
-static float apply_frame_snap(bContext *C, FrameChangeModalData &op_data, const float frame)
+static float apply_frame_snap(const bContext &C, FrameChangeModalData &op_data, const float frame)
 {
-  ScrArea *area = CTX_wm_area(C);
+  const ScrArea *area = CTX_wm_area(C);
 
   Vector<SnapTarget> targets;
-  Scene *scene = bke::scene_or_sequencer_scene_from_context(*C);
+  const Scene *scene = bke::scene_or_sequencer_scene_from_context(C);
   if (!scene) {
     return frame;
   }
@@ -534,8 +533,8 @@ static float apply_frame_snap(bContext *C, FrameChangeModalData &op_data, const 
     }
   }
 
-  const ARegion *region = CTX_wm_region(C);
-  if (abs(snap_frame - frame) < get_snap_threshold(scene->toolsettings, region)) {
+  const ARegion &region = *CTX_wm_region(C);
+  if (abs(snap_frame - frame) < get_snap_threshold(*scene->toolsettings, region)) {
     return snap_frame;
   }
 
@@ -558,9 +557,9 @@ static float apply_frame_snap(bContext *C, FrameChangeModalData &op_data, const 
 }
 
 /* Set the new frame number */
-static void change_frame_apply(bContext *C, wmOperator *op, const bool always_update)
+static void change_frame_apply(bContext &C, wmOperator *op, const bool always_update)
 {
-  Scene *scene = bke::scene_or_sequencer_scene_from_context(*C);
+  Scene *scene = bke::scene_or_sequencer_scene_from_context(C);
   if (!scene) {
     return;
   }
@@ -587,16 +586,16 @@ static void change_frame_apply(bContext *C, wmOperator *op, const bool always_up
     scene->r.cfra = round_fl_to_int(frame);
     scene->r.subframe = 0.0f;
   }
-  if (bScreen *screen = ED_screen_animation_playing(CTX_wm_manager(C))) {
+  if (bScreen *screen = ED_screen_animation_playing(*CTX_wm_manager(C))) {
     if (screen->animtimer) {
-      wmTimer *wt = screen->animtimer;
-      ScreenAnimData *sad = static_cast<ScreenAnimData *>(wt->customdata);
-      ED_scene_frame_clamp_for_playback(*C, scene, (sad->flag & ANIMPLAY_FLAG_REVERSE) == 0);
+      wmTimer &wt = *screen->animtimer;
+      const ScreenAnimData &sad = *static_cast<ScreenAnimData *>(wt.customdata);
+      ED_scene_frame_clamp_for_playback(C, *scene, (sad.flag & ANIMPLAY_FLAG_REVERSE) == 0);
     }
   }
   FRAMENUMBER_MIN_CLAMP(scene->r.cfra);
 
-  ed::vse::sync_active_scene_and_time_with_scene_strip(*C);
+  ed::vse::sync_active_scene_and_time_with_scene_strip(C);
 
   /* do updates */
   const bool frame_changed = (old_frame != scene->r.cfra) || (old_subframe != scene->r.subframe);
@@ -611,7 +610,7 @@ static void change_frame_apply(bContext *C, wmOperator *op, const bool always_up
 /* Non-modal callback for running operator without user input */
 static wmOperatorStatus change_frame_exec(bContext *C, wmOperator *op)
 {
-  change_frame_apply(C, op, true);
+  change_frame_apply(*C, op, true);
 
   return OPERATOR_FINISHED;
 }
@@ -619,29 +618,28 @@ static wmOperatorStatus change_frame_exec(bContext *C, wmOperator *op)
 /* ---- */
 
 /* Get frame from mouse coordinates */
-static float frame_from_event(bContext *C, const wmEvent *event)
+static float frame_from_event(const bContext &C, const wmEvent &event)
 {
-  ARegion *region = CTX_wm_region(C);
-  Scene *scene = bke::scene_or_sequencer_scene_from_context(*C);
+  const ARegion &region = *CTX_wm_region(C);
+  const Scene &scene = *bke::scene_or_sequencer_scene_from_context(C);
   float frame;
 
   /* convert from region coordinates to View2D 'tot' space */
-  frame = ui::view2d_region_to_view_x(&region->v2d, event->mval[0]);
+  frame = ui::view2d_region_to_view_x(region.v2d, event.mval[0]);
 
   /* respect preview range restrictions (if only allowed to move around within that range) */
-  if ((scene->r.flag & SCER_LOCK_FRAME_SELECTION) || (region->regiontype == RGN_TYPE_SCRUBBING)) {
-    const ScenePlaybackRange playback_range = ED_scene_get_effective_playback_range(*C, scene);
+  if ((scene.r.flag & SCER_LOCK_FRAME_SELECTION) || (region.regiontype == RGN_TYPE_SCRUBBING)) {
+    const ScenePlaybackRange playback_range = ED_scene_get_effective_playback_range(C, scene);
     CLAMP(frame, playback_range.start_frame, playback_range.end_frame);
   }
 
   return frame;
 }
 
-static void change_frame_seq_preview_begin(bContext *C, const wmEvent *event, SpaceSeq *sseq)
+static void change_frame_seq_preview_begin(const bContext &C, const wmEvent *event, SpaceSeq &sseq)
 {
-  BLI_assert(sseq != nullptr);
-  ARegion *region = CTX_wm_region(C);
-  if (ed::vse::check_show_strip(*sseq) && !ED_time_scrub_event_in_region(region, event)) {
+  const ARegion *region = CTX_wm_region(C);
+  if (ed::vse::check_show_strip(sseq) && !ED_time_scrub_event_in_region(*region, *event)) {
     ed::vse::special_preview_set(C, event->mval);
   }
 }
@@ -655,20 +653,20 @@ static void change_frame_seq_preview_end(SpaceSeq *sseq)
   }
 }
 
-static bool use_playhead_snapping(bContext *C)
+static bool use_playhead_snapping(const bContext &C)
 {
-  Scene *scene = bke::scene_or_sequencer_scene_from_context(*C);
+  const Scene *scene = bke::scene_or_sequencer_scene_from_context(C);
   if (!scene) {
     return false;
   }
 
-  ScrArea *area = CTX_wm_area(C);
+  ScrArea &area = *CTX_wm_area(C);
 
-  if (area->spacetype == SPACE_GRAPH) {
-    SpaceGraph *graph_editor = area->spacedata.first_as<SpaceGraph>();
+  if (area.spacetype == SPACE_GRAPH) {
+    const SpaceGraph &graph_editor = *area.spacedata.first_as<SpaceGraph>();
     /* Snapping is disabled for driver mode. Need to evaluate if it makes sense there and what form
      * it should take. */
-    if (graph_editor->mode == SIPO_MODE_DRIVERS) {
+    if (graph_editor.mode == SIPO_MODE_DRIVERS) {
       return false;
     }
   }
@@ -678,15 +676,15 @@ static bool use_playhead_snapping(bContext *C)
 
 static bool sequencer_is_mouse_over_handle(const bContext *C, const wmEvent *event)
 {
-  Scene *scene = CTX_data_sequencer_scene(C);
+  const Scene *scene = CTX_data_sequencer_scene(C);
   if (!seq::editing_get(scene)) {
     return false;
   }
 
-  const View2D *v2d = ui::view2d_fromcontext(C);
+  const View2D &v2d = *ui::view2d_fromcontext(*C);
 
   float mouse_co[2];
-  ui::view2d_region_to_view(v2d, event->mval[0], event->mval[1], &mouse_co[0], &mouse_co[1]);
+  ui::view2d_region_to_view(&v2d, event->mval[0], event->mval[1], &mouse_co[0], &mouse_co[1]);
 
   ed::vse::StripSelection selection = ed::vse::pick_strip_and_handle(scene, v2d, mouse_co);
 
@@ -696,23 +694,23 @@ static bool sequencer_is_mouse_over_handle(const bContext *C, const wmEvent *eve
 /* Modal Operator init */
 static wmOperatorStatus change_frame_invoke(bContext *C, wmOperator *op, const wmEvent *event)
 {
-  bScreen *screen = CTX_wm_screen(C);
-  FrameChangeModalData *op_data = MEM_new<FrameChangeModalData>(__func__);
-  op->customdata = op_data;
+  bScreen *screen = CTX_wm_screen(*C);
+  FrameChangeModalData &op_data = *MEM_new<FrameChangeModalData>(__func__);
+  op->customdata = &op_data;
 
   {
-    const bool is_sequencer = CTX_wm_space_seq(C) != nullptr;
+    const bool is_sequencer = CTX_wm_space_seq(*C) != nullptr;
     const Scene *scene = is_sequencer ? CTX_data_sequencer_scene(C) : CTX_data_scene(C);
 
     if (scene) {
-      op_data->initial_frame = BKE_scene_frame_get(scene);
+      op_data.initial_frame = BKE_scene_frame_get(*scene);
     }
   }
 
   /* This check is done in case scrubbing and strip tweaking in the sequencer are bound to the same
    * event (e.g. RCS keymap where both are activated on left mouse press). Tweaking should take
    * precedence. */
-  if (RNA_boolean_get(op->ptr, "pass_through_on_strip_handles") && CTX_wm_space_seq(C) &&
+  if (RNA_boolean_get(op->ptr, "pass_through_on_strip_handles") && CTX_wm_space_seq(*C) &&
       sequencer_is_mouse_over_handle(C, event))
   {
     return OPERATOR_CANCELLED | OPERATOR_PASS_THROUGH;
@@ -722,22 +720,22 @@ static wmOperatorStatus change_frame_invoke(bContext *C, wmOperator *op, const w
    * as user could click on a single frame (jump to frame) as well as
    * click-dragging over a range (modal scrubbing).
    */
-  RNA_float_set(op->ptr, "frame", frame_from_event(C, event));
+  RNA_float_set(op->ptr, "frame", frame_from_event(*C, *event));
 
-  if (use_playhead_snapping(C)) {
+  if (use_playhead_snapping(*C)) {
     RNA_boolean_set(op->ptr, "snap", true);
   }
 
-  op_data->pre_scrubbing = ED_screen_scrubbing_enable(*C, *screen);
+  op_data.pre_scrubbing = ED_screen_scrubbing_enable(*C, *screen);
 
   if (RNA_boolean_get(op->ptr, "seq_solo_preview")) {
-    SpaceSeq *sseq = CTX_wm_space_seq(C);
+    SpaceSeq *sseq = CTX_wm_space_seq(*C);
     if (sseq) {
-      change_frame_seq_preview_begin(C, event, sseq);
+      change_frame_seq_preview_begin(*C, event, *sseq);
     }
   }
 
-  change_frame_apply(C, op, true);
+  change_frame_apply(*C, op, true);
 
   /* add temp handler */
   WM_event_add_modal_handler(C, op);
@@ -745,15 +743,15 @@ static wmOperatorStatus change_frame_invoke(bContext *C, wmOperator *op, const w
   return OPERATOR_RUNNING_MODAL;
 }
 
-static bool need_extra_redraw_after_scrubbing_ends(bContext *C)
+static bool need_extra_redraw_after_scrubbing_ends(const bContext &C)
 {
   if (CTX_wm_space_seq(C)) {
     /* During scrubbing in the sequencer, a preview of the final video might be drawn. After
      * scrubbing, the actual result should be shown again. */
     return true;
   }
-  Scene *scene = CTX_data_scene(C);
-  if (scene->eevee.taa_samples != 1) {
+  const Scene &scene = *CTX_data_scene(&C);
+  if (scene.eevee.taa_samples != 1) {
     return true;
   }
   return false;
@@ -761,30 +759,30 @@ static bool need_extra_redraw_after_scrubbing_ends(bContext *C)
 
 static void change_frame_cancel(bContext *C, wmOperator *op)
 {
-  FrameChangeModalData *op_data = static_cast<FrameChangeModalData *>(op->customdata);
-  bScreen *screen = CTX_wm_screen(C);
+  const FrameChangeModalData *op_data = static_cast<FrameChangeModalData *>(op->customdata);
+  bScreen *screen = CTX_wm_screen(*C);
   if (screen) {
     ED_screen_scrubbing_disable(*C, *screen, op_data->pre_scrubbing);
   }
 
   if (RNA_boolean_get(op->ptr, "seq_solo_preview")) {
-    SpaceSeq *sseq = CTX_wm_space_seq(C);
+    SpaceSeq *sseq = CTX_wm_space_seq(*C);
     if (sseq != nullptr) {
       change_frame_seq_preview_end(sseq);
     }
   }
 
-  if (need_extra_redraw_after_scrubbing_ends(C)) {
+  if (need_extra_redraw_after_scrubbing_ends(*C)) {
     Scene *scene = CTX_data_scene(C);
-    WM_event_add_notifier(C, NC_SCENE | ND_FRAME, scene);
+    WM_event_add_notifier(*C, NC_SCENE | ND_FRAME, scene);
   }
 }
 
-static void change_frame_restore_initial(bContext *C, wmOperator *op)
+static void change_frame_restore_initial(bContext &C, wmOperator &op)
 {
-  FrameChangeModalData *op_data = static_cast<FrameChangeModalData *>(op->customdata);
-  RNA_float_set(op->ptr, "frame", op_data->initial_frame);
-  change_frame_apply(C, op, true);
+  const FrameChangeModalData &op_data = *static_cast<FrameChangeModalData *>(op.customdata);
+  RNA_float_set(op.ptr, "frame", op_data.initial_frame);
+  change_frame_apply(C, &op, true);
 }
 
 /* Modal event handling of frame changing */
@@ -794,13 +792,13 @@ static wmOperatorStatus change_frame_modal(bContext *C, wmOperator *op, const wm
   /* execute the events */
   switch (event->type) {
     case EVT_ESCKEY:
-      change_frame_restore_initial(C, op);
+      change_frame_restore_initial(*C, *op);
       ret = OPERATOR_CANCELLED;
       break;
 
     case MOUSEMOVE:
-      RNA_float_set(op->ptr, "frame", frame_from_event(C, event));
-      change_frame_apply(C, op, false);
+      RNA_float_set(op->ptr, "frame", frame_from_event(*C, *event));
+      change_frame_apply(*C, op, false);
       break;
 
     case LEFTMOUSE:
@@ -813,7 +811,7 @@ static wmOperatorStatus change_frame_modal(bContext *C, wmOperator *op, const wm
 
     case RIGHTMOUSE:
       if (event->val == KM_PRESS) {
-        change_frame_restore_initial(C, op);
+        change_frame_restore_initial(*C, *op);
         ret = OPERATOR_CANCELLED;
       }
       else if (event->val == KM_RELEASE) {
@@ -824,7 +822,7 @@ static wmOperatorStatus change_frame_modal(bContext *C, wmOperator *op, const wm
     case EVT_LEFTCTRLKEY:
     case EVT_RIGHTCTRLKEY:
       /* Use Ctrl key to invert snapping in sequencer. */
-      if (use_playhead_snapping(C)) {
+      if (use_playhead_snapping(*C)) {
         if (event->val == KM_RELEASE) {
           RNA_boolean_set(op->ptr, "snap", true);
         }
@@ -846,13 +844,13 @@ static wmOperatorStatus change_frame_modal(bContext *C, wmOperator *op, const wm
     }
   }
 
-  WorkspaceStatus status(C);
+  WorkspaceStatus status(*C);
   status.item(IFACE_("Toggle Snapping"), ICON_EVENT_CTRL);
 
   if (ret != OPERATOR_RUNNING_MODAL) {
     ED_workspace_status_text(C, nullptr);
-    bScreen *screen = CTX_wm_screen(C);
-    FrameChangeModalData *op_data = static_cast<FrameChangeModalData *>(op->customdata);
+    bScreen *screen = CTX_wm_screen(*C);
+    const FrameChangeModalData *op_data = static_cast<FrameChangeModalData *>(op->customdata);
     if (screen) {
       const std::optional<PreScrubbingState> resume = (ret == OPERATOR_CANCELLED) ?
                                                           std::nullopt :
@@ -863,22 +861,22 @@ static wmOperatorStatus change_frame_modal(bContext *C, wmOperator *op, const wm
     op->customdata = nullptr;
 
     if (RNA_boolean_get(op->ptr, "seq_solo_preview")) {
-      SpaceSeq *sseq = CTX_wm_space_seq(C);
+      SpaceSeq *sseq = CTX_wm_space_seq(*C);
       if (sseq != nullptr) {
         change_frame_seq_preview_end(sseq);
       }
     }
 
-    if (need_extra_redraw_after_scrubbing_ends(C)) {
+    if (need_extra_redraw_after_scrubbing_ends(*C)) {
       Scene *scene = CTX_data_scene(C);
-      WM_event_add_notifier(C, NC_SCENE | ND_FRAME, scene);
+      WM_event_add_notifier(*C, NC_SCENE | ND_FRAME, scene);
     }
   }
 
   return ret;
 }
 
-static std::string change_frame_get_name(wmOperatorType * /*ot*/, PointerRNA *ptr)
+static std::string change_frame_get_name(const wmOperatorType & /*ot*/, PointerRNA *ptr)
 {
   if (RNA_boolean_get(ptr, "seq_solo_preview")) {
     return CTX_IFACE_(BLT_I18NCONTEXT_OPERATOR_DEFAULT, "Set Frame (Strip Preview)");
@@ -929,7 +927,7 @@ static void ANIM_OT_change_frame(wmOperatorType *ot)
 
 static bool anim_set_end_frames_poll(bContext *C)
 {
-  ScrArea *area = CTX_wm_area(C);
+  const ScrArea *area = CTX_wm_area(*C);
 
   /* XXX temp? prevent changes during render */
   if (G.is_rendering) {
@@ -945,7 +943,7 @@ static bool anim_set_end_frames_poll(bContext *C)
     }
   }
 
-  CTX_wm_operator_poll_msg_set(C, "Expected an animation area to be active");
+  CTX_wm_operator_poll_msg_set(*C, "Expected an animation area to be active");
   return false;
 }
 
@@ -984,7 +982,7 @@ static wmOperatorStatus anim_set_sfra_exec(bContext *C, wmOperator *op)
     }
   }
 
-  WM_event_add_notifier(C, NC_SCENE | ND_FRAME, scene);
+  WM_event_add_notifier(*C, NC_SCENE | ND_FRAME, scene);
 
   return OPERATOR_FINISHED;
 }
@@ -1039,7 +1037,7 @@ static wmOperatorStatus anim_set_efra_exec(bContext *C, wmOperator *op)
     }
   }
 
-  WM_event_add_notifier(C, NC_SCENE | ND_FRAME, scene);
+  WM_event_add_notifier(*C, NC_SCENE | ND_FRAME, scene);
 
   return OPERATOR_FINISHED;
 }
@@ -1071,16 +1069,16 @@ static wmOperatorStatus previewrange_define_exec(bContext *C, wmOperator *op)
   if (!scene) {
     return OPERATOR_CANCELLED;
   }
-  ARegion *region = CTX_wm_region(C);
+  const ARegion &region = *CTX_wm_region(*C);
   float sfra, efra;
   rcti rect;
 
   /* get min/max values from box select rect (already in region coordinates, not screen) */
-  WM_operator_properties_border_to_rcti(op, &rect);
+  WM_operator_properties_border_to_rcti(*op, rect);
 
   /* convert min/max values to frames (i.e. region to 'tot' rect) */
-  sfra = ui::view2d_region_to_view_x(&region->v2d, rect.xmin);
-  efra = ui::view2d_region_to_view_x(&region->v2d, rect.xmax);
+  sfra = ui::view2d_region_to_view_x(region.v2d, rect.xmin);
+  efra = ui::view2d_region_to_view_x(region.v2d, rect.xmax);
 
   /* set start/end frames for preview-range
    * - must clamp within allowable limits
@@ -1095,7 +1093,7 @@ static wmOperatorStatus previewrange_define_exec(bContext *C, wmOperator *op)
   scene->r.pefra = round_fl_to_int(efra);
 
   /* send notifiers */
-  WM_event_add_notifier(C, NC_SCENE | ND_FRAME, scene);
+  WM_event_add_notifier(*C, NC_SCENE | ND_FRAME, scene);
 
   return OPERATOR_FINISHED;
 }
@@ -1123,7 +1121,7 @@ static void ANIM_OT_previewrange_set(wmOperatorType *ot)
    *
    * NOTE: border Y values are not used,
    * but are needed by box_select gesture operator stuff */
-  WM_operator_properties_border(ot);
+  WM_operator_properties_border(*ot);
 }
 
 /** \} */
@@ -1135,7 +1133,7 @@ static void ANIM_OT_previewrange_set(wmOperatorType *ot)
 static wmOperatorStatus previewrange_clear_exec(bContext *C, wmOperator * /*op*/)
 {
   Scene *scene = bke::scene_or_sequencer_scene_from_context(*C);
-  ScrArea *curarea = CTX_wm_area(C);
+  ScrArea *curarea = CTX_wm_area(*C);
 
   /* sanity checks */
   if (ELEM(nullptr, scene, curarea)) {
@@ -1150,7 +1148,7 @@ static wmOperatorStatus previewrange_clear_exec(bContext *C, wmOperator * /*op*/
   ED_area_tag_redraw(curarea);
 
   /* send notifiers */
-  WM_event_add_notifier(C, NC_SCENE | ND_FRAME, scene);
+  WM_event_add_notifier(*C, NC_SCENE | ND_FRAME, scene);
 
   return OPERATOR_FINISHED;
 }
@@ -1181,7 +1179,7 @@ static void ANIM_OT_previewrange_clear(wmOperatorType *ot)
 static wmOperatorStatus debug_channel_list_exec(bContext *C, wmOperator * /*op*/)
 {
   bAnimContext ac;
-  if (ANIM_animdata_get_context(C, &ac) == 0) {
+  if (ANIM_animdata_get_context(*C, &ac) == 0) {
     return OPERATOR_CANCELLED;
   }
 
@@ -1190,7 +1188,7 @@ static wmOperatorStatus debug_channel_list_exec(bContext *C, wmOperator * /*op*/
    * `source/blender/editors/space_action/space_action.cc`. */
   const eAnimFilter_Flags filter = ANIMFILTER_DATA_VISIBLE | ANIMFILTER_LIST_VISIBLE |
                                    ANIMFILTER_LIST_CHANNELS;
-  ANIM_animdata_filter(&ac, &anim_data, filter, ac.data, eAnimCont_Types(ac.datatype));
+  ANIM_animdata_filter(ac, &anim_data, filter, ac.data, eAnimCont_Types(ac.datatype));
 
   printf("==============================================\n");
   printf("Animation Channel List:\n");
@@ -1202,7 +1200,7 @@ static wmOperatorStatus debug_channel_list_exec(bContext *C, wmOperator * /*op*/
 
   printf("==============================================\n");
 
-  ANIM_animdata_freelist(&anim_data);
+  ANIM_animdata_freelist(anim_data);
   return OPERATOR_FINISHED;
 }
 
@@ -1233,16 +1231,16 @@ static wmOperatorStatus scene_range_frame_exec(bContext *C, wmOperator * /*op*/)
   if (!scene) {
     return OPERATOR_CANCELLED;
   }
-  ARegion *region = CTX_wm_region(C);
-  View2D &v2d = region->v2d;
-  const ScenePlaybackRange playback_range = ED_scene_get_effective_playback_range(*C, scene);
+  ARegion &region = *CTX_wm_region(*C);
+  View2D &v2d = region.v2d;
+  const ScenePlaybackRange playback_range = ED_scene_get_effective_playback_range(*C, *scene);
   v2d.cur.xmin = playback_range.start_frame;
   v2d.cur.xmax = playback_range.end_frame;
 
   v2d.cur = ANIM_frame_range_view2d_add_xmargin(v2d, v2d.cur);
 
-  ui::view2d_sync(CTX_wm_screen(C), CTX_wm_area(C), &v2d, V2D_LOCK_COPY);
-  ED_area_tag_redraw(CTX_wm_area(C));
+  ui::view2d_sync(CTX_wm_screen(*C), CTX_wm_area(*C), v2d, V2D_LOCK_COPY);
+  ED_area_tag_redraw(CTX_wm_area(*C));
 
   return OPERATOR_FINISHED;
 }
@@ -1269,14 +1267,14 @@ static void ANIM_OT_scene_range_frame(wmOperatorType *ot)
 
 static bool merge_actions_selection_poll(bContext *C)
 {
-  Object *object = CTX_data_active_object(C);
+  const Object *object = CTX_data_active_object(C);
   if (!object) {
-    CTX_wm_operator_poll_msg_set(C, "No active object");
+    CTX_wm_operator_poll_msg_set(*C, "No active object");
     return false;
   }
-  animrig::Action *action = animrig::get_action(object->id);
+  const animrig::Action *action = animrig::get_action(object->id);
   if (!action) {
-    CTX_wm_operator_poll_msg_set(C, "Active object has no action");
+    CTX_wm_operator_poll_msg_set(*C, "Active object has no action");
     return false;
   }
   if (!BKE_id_is_editable(CTX_data_main(C), &action->id)) {
@@ -1288,12 +1286,11 @@ static bool merge_actions_selection_poll(bContext *C)
 static wmOperatorStatus merge_actions_selection_exec(bContext *C, wmOperator *op)
 {
   using namespace blender::animrig;
-  Object *active_object = CTX_data_active_object(C);
+  Object &active_object = *CTX_data_active_object(C);
   /* Those cases are caught by the poll. */
-  BLI_assert(active_object != nullptr);
-  BLI_assert(active_object->adt->action != nullptr);
+  BLI_assert(active_object.adt->action != nullptr);
 
-  Action &active_action = active_object->adt->action->wrap();
+  Action &active_action = active_object.adt->action->wrap();
 
   Vector<PointerRNA> selection;
   if (!CTX_data_selected_objects(C, &selection)) {
@@ -1396,11 +1393,11 @@ static void replace_action_on_id(ID *id,
 
 static bool replace_action_common_poll(bContext *C)
 {
-  Object *active_object = CTX_data_active_object(C);
+  const Object *active_object = CTX_data_active_object(C);
   if (!active_object) {
     return false;
   }
-  AnimData *adt = active_object->adt;
+  const AnimData *adt = active_object->adt;
   if (!adt || !adt->action) {
     return false;
   }
@@ -1413,7 +1410,7 @@ static void replace_action_common_failure_report(const Span<ID *> failures, Repo
     return;
   }
   std::string report = "Replacing the action failed on: ";
-  for (ID *id : failures) {
+  for (const ID *id : failures) {
     report += id->name + 2;
   }
   BKE_report(&reports, RPT_WARNING, report.c_str());
@@ -1433,7 +1430,7 @@ static Vector<ID *> replace_action(Main &bmain,
    * assignment and those should also be remapped. */
   FOREACH_MAIN_ID_BEGIN (&bmain, id) {
     replace_action_on_id(id, old_action, new_action, failures);
-    if (bNodeTree *node_tree = bke::node_tree_from_id(id)) {
+    if (bNodeTree *node_tree = bke::node_tree_from_id(*id)) {
       replace_action_on_id(&node_tree->id, old_action, new_action, failures);
     }
   }
@@ -1449,7 +1446,7 @@ static wmOperatorStatus replace_action_exec(bContext *C, wmOperator *op)
   Main *bmain = CTX_data_main(C);
   const uint32_t old_session_uid = RNA_int_get(op->ptr, "old_session_uid");
   const uint32_t new_session_uid = RNA_int_get(op->ptr, "new_session_uid");
-  bAction *old_action = reinterpret_cast<bAction *>(
+  const bAction *old_action = reinterpret_cast<bAction *>(
       BKE_libblock_find_session_uid(bmain, ID_AC, old_session_uid));
   bAction *new_action = reinterpret_cast<bAction *>(
       BKE_libblock_find_session_uid(bmain, ID_AC, new_session_uid));
@@ -1473,7 +1470,7 @@ static wmOperatorStatus replace_action_exec(bContext *C, wmOperator *op)
   Vector<ID *> failures = replace_action(*bmain, old_action->wrap(), new_action->wrap());
   replace_action_common_failure_report(failures, *op->reports);
 
-  WM_event_add_notifier(C, NC_ANIMATION | ND_NLA_ACTCHANGE, nullptr);
+  WM_event_add_notifier(*C, NC_ANIMATION | ND_NLA_ACTCHANGE, nullptr);
 
   return OPERATOR_FINISHED;
 }
@@ -1482,17 +1479,15 @@ static wmOperatorStatus replace_action_invoke(bContext *C,
                                               wmOperator *op,
                                               const blender::wmEvent * /* event */)
 {
-  Object *active_object = CTX_data_active_object(C);
-  BLI_assert(active_object != nullptr);
-  AnimData *adt = BKE_animdata_from_id(&active_object->id);
-  bAction *dna_action = adt->action;
-  BLI_assert(dna_action != nullptr);
-  RNA_int_set(op->ptr, "old_session_uid", int(dna_action->id.session_uid));
+  Object &active_object = *CTX_data_active_object(C);
+  AnimData &adt = *BKE_animdata_from_id(&active_object.id);
+  bAction &dna_action = *adt.action;
+  RNA_int_set(op->ptr, "old_session_uid", int(dna_action.id.session_uid));
   /* Setting the new_id here means the UI will open up with that ID selected. That makes it
    * conceptually clear from which action the user is switching away. */
-  RNA_int_set(op->ptr, "new_session_uid", int(dna_action->id.session_uid));
+  RNA_int_set(op->ptr, "new_session_uid", int(dna_action.id.session_uid));
 
-  return WM_operator_props_dialog_popup(C, op, 400, IFACE_("Replace Action"), IFACE_("Replace"));
+  return WM_operator_props_dialog_popup(*C, op, 400, IFACE_("Replace Action"), IFACE_("Replace"));
 }
 
 static void replace_action_ui(bContext *C, wmOperator *op)
@@ -1546,7 +1541,7 @@ static wmOperatorStatus replace_action_duplicate_exec(bContext *C, wmOperator *o
 {
   Main *bmain = CTX_data_main(C);
   const uint32_t old_session_uid = RNA_int_get(op->ptr, "old_session_uid");
-  bAction *dna_action = reinterpret_cast<bAction *>(
+  const bAction *dna_action = reinterpret_cast<bAction *>(
       BKE_libblock_find_session_uid(bmain, ID_AC, old_session_uid));
 
   if (!dna_action) {
@@ -1554,15 +1549,15 @@ static wmOperatorStatus replace_action_duplicate_exec(bContext *C, wmOperator *o
     return OPERATOR_CANCELLED;
   }
 
-  bAction *dna_copy = id_cast<bAction *>(BKE_id_copy(bmain, &dna_action->id));
+  bAction &dna_copy = *id_cast<bAction *>(BKE_id_copy(bmain, &dna_action->id));
   /* `BKE_id_copy` returns an ID with a user count of 1 although no user has yet been assigned. */
-  id_us_min(&dna_copy->id);
-  BLI_assert(dna_copy->id.us == 0);
+  id_us_min(&dna_copy.id);
+  BLI_assert(dna_copy.id.us == 0);
 
-  Vector<ID *> failures = replace_action(*bmain, dna_action->wrap(), dna_copy->wrap());
+  Vector<ID *> failures = replace_action(*bmain, dna_action->wrap(), dna_copy.wrap());
   replace_action_common_failure_report(failures, *op->reports);
 
-  WM_event_add_notifier(C, NC_ANIMATION | ND_NLA_ACTCHANGE, nullptr);
+  WM_event_add_notifier(*C, NC_ANIMATION | ND_NLA_ACTCHANGE, nullptr);
 
   return OPERATOR_FINISHED;
 }
@@ -1571,12 +1566,10 @@ static wmOperatorStatus replace_action_duplicate_invoke(bContext *C,
                                                         wmOperator *op,
                                                         const blender::wmEvent * /* event */)
 {
-  Object *active_object = CTX_data_active_object(C);
-  BLI_assert(active_object != nullptr);
-  AnimData *adt = BKE_animdata_from_id(&active_object->id);
-  bAction *dna_action = adt->action;
-  BLI_assert(dna_action != nullptr);
-  RNA_int_set(op->ptr, "old_session_uid", int(dna_action->id.session_uid));
+  Object &active_object = *CTX_data_active_object(C);
+  AnimData &adt = *BKE_animdata_from_id(&active_object.id);
+  bAction &dna_action = *adt.action;
+  RNA_int_set(op->ptr, "old_session_uid", int(dna_action.id.session_uid));
 
   return replace_action_duplicate_exec(C, op);
 }
@@ -1621,7 +1614,7 @@ static wmOperatorStatus replace_action_new_exec(bContext *C, wmOperator *op)
 
   animrig::Action &old_action = old_dna_action->wrap();
   animrig::Action &new_action = animrig::action_add(*bmain, DATA_("Action"));
-  for (animrig::Slot *old_slot : old_action.slots()) {
+  for (const animrig::Slot *old_slot : old_action.slots()) {
     animrig::Slot &new_slot = new_action.slot_add();
     new_action.slot_identifier_define(new_slot, old_slot->identifier);
   }
@@ -1629,7 +1622,7 @@ static wmOperatorStatus replace_action_new_exec(bContext *C, wmOperator *op)
   Vector<ID *> failures = replace_action(*bmain, old_action, new_action);
   replace_action_common_failure_report(failures, *op->reports);
 
-  WM_event_add_notifier(C, NC_ANIMATION | ND_NLA_ACTCHANGE, nullptr);
+  WM_event_add_notifier(*C, NC_ANIMATION | ND_NLA_ACTCHANGE, nullptr);
 
   return OPERATOR_FINISHED;
 }
@@ -1638,12 +1631,10 @@ static wmOperatorStatus replace_action_new_invoke(bContext *C,
                                                   wmOperator *op,
                                                   const blender::wmEvent * /* event */)
 {
-  Object *active_object = CTX_data_active_object(C);
-  BLI_assert(active_object != nullptr);
-  AnimData *adt = BKE_animdata_from_id(&active_object->id);
-  bAction *dna_action = adt->action;
-  BLI_assert(dna_action != nullptr);
-  RNA_int_set(op->ptr, "old_session_uid", int(dna_action->id.session_uid));
+  Object &active_object = *CTX_data_active_object(C);
+  AnimData &adt = *BKE_animdata_from_id(&active_object.id);
+  bAction &dna_action = *adt.action;
+  RNA_int_set(op->ptr, "old_session_uid", int(dna_action.id.session_uid));
 
   return replace_action_new_exec(C, op);
 }
@@ -1720,7 +1711,7 @@ static wmOperatorStatus rotation_mode_convert_exec(bContext *C, wmOperator *op)
 
   const eRotationModes mode = RNA_enum_get<eRotationModes>(op->ptr, "mode");
   const bool bake = RNA_boolean_get(op->ptr, "bake");
-  ID *prev_id = nullptr;
+  const ID *prev_id = nullptr;
 
   /* A map built per action+slot to make it quicker to find the FCurves by RNA path. */
   Map<std::pair<animrig::Action *, animrig::slot_handle_t>, ChannelbagFCurveMap> data_map;
@@ -1741,13 +1732,13 @@ static wmOperatorStatus rotation_mode_convert_exec(bContext *C, wmOperator *op)
   for (ed::AnimTransformable &transformable : selected_transformables) {
     /* We cannot skip transformables based on their current rotation mode since that may be
      * animated. So `transformable.get_rotation_mode() == mode -> continue` won't work.*/
-    ID *owner_id = transformable.owner_id();
-    if (!BKE_id_is_editable(bmain, owner_id)) {
+    ID &owner_id = transformable.owner_id();
+    if (!BKE_id_is_editable(bmain, &owner_id)) {
       skipped_datablocks++;
       continue;
     }
     animrig::foreach_action_slot_use(
-        *owner_id, [&](animrig::Action &action, const animrig::slot_handle_t slot_handle) {
+        owner_id, [&](animrig::Action &action, const animrig::slot_handle_t slot_handle) {
           if (!BKE_id_is_editable(bmain, &action.id)) {
             skipped_actions.add(&action);
             return true;
@@ -1785,10 +1776,10 @@ static wmOperatorStatus rotation_mode_convert_exec(bContext *C, wmOperator *op)
     transformable.set_rotation_mode(mode);
     transformable.set_rotation(current_rotation.converted_to_mode(mode));
 
-    if (prev_id != owner_id) {
-      DEG_id_tag_update(owner_id, ID_RECALC_GEOMETRY);
-      WM_event_add_notifier(C, NC_ANIMATION | ND_KEYFRAME | NA_ADDED, nullptr);
-      prev_id = owner_id;
+    if (prev_id != &owner_id) {
+      DEG_id_tag_update(&owner_id, ID_RECALC_GEOMETRY);
+      WM_event_add_notifier(*C, NC_ANIMATION | ND_KEYFRAME | NA_ADDED, nullptr);
+      prev_id = &owner_id;
     }
   }
 
@@ -1815,7 +1806,7 @@ static wmOperatorStatus rotation_mode_convert_exec(bContext *C, wmOperator *op)
   }
 
   /* Update the 3d viewport so gizmos are correct. */
-  WM_event_add_notifier(C, NC_SPACE | ND_SPACE_VIEW3D, nullptr);
+  WM_event_add_notifier(*C, NC_SPACE | ND_SPACE_VIEW3D, nullptr);
   return OPERATOR_FINISHED;
 }
 
@@ -1920,7 +1911,7 @@ void ED_operatortypes_anim()
   WM_operatortype_append(ed::animrig::ANIM_OT_world_space_paste);
 }
 
-void ED_keymap_anim(wmKeyConfig *keyconf)
+void ED_keymap_anim(wmKeyConfig &keyconf)
 {
   WM_keymap_ensure(keyconf, "Animation", SPACE_EMPTY, RGN_TYPE_WINDOW);
 }

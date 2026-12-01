@@ -41,13 +41,13 @@ static void node_declare(NodeDeclarationBuilder &b)
           "full white");
 }
 
-static int node_shader_gpu_gamma(GPUMaterial *mat,
-                                 bNode *node,
+static int node_shader_gpu_gamma(GPUMaterial &mat,
+                                 bNode &node,
                                  bNodeExecData * /*execdata*/,
                                  GPUNodeStack *in,
                                  GPUNodeStack *out)
 {
-  return GPU_stack_link(mat, node, "node_gamma", in, out);
+  return GPU_stack_link(mat, &node, "node_gamma", in, out);
 }
 
 using namespace blender::math;
@@ -83,7 +83,7 @@ void register_node_type_sh_gamma()
 
   static bke::bNodeType ntype;
 
-  common_node_type_base(&ntype, "ShaderNodeGamma"_ustr, SH_NODE_GAMMA);
+  common_node_type_base(ntype, "ShaderNodeGamma"_ustr, SH_NODE_GAMMA);
   ntype.ui_name = "Gamma";
   ntype.ui_description = "Apply a gamma correction";
   ntype.enum_name_legacy = "GAMMA";

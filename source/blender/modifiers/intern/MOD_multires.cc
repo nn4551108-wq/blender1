@@ -58,7 +58,7 @@ static void init_data(ModifierData *md)
   md->ui_expand_flag = UI_PANEL_DATA_EXPAND_ROOT | UI_SUBPANEL_DATA_EXPAND_1;
 }
 
-static void copy_data(const ModifierData *md_src, ModifierData *md_dst, const int flag)
+static void copy_data(const ModifierData *md_src, ModifierData &md_dst, const int flag)
 {
   BKE_modifier_copydata_generic(md_src, md_dst, flag);
 }
@@ -68,108 +68,103 @@ static void free_runtime_data(void *runtime_data_v)
   if (runtime_data_v == nullptr) {
     return;
   }
-  MultiresRuntimeData *runtime_data = static_cast<MultiresRuntimeData *>(runtime_data_v);
-  if (runtime_data->subdiv != nullptr) {
-    bke::subdiv::free(runtime_data->subdiv);
+  MultiresRuntimeData &runtime_data = *static_cast<MultiresRuntimeData *>(runtime_data_v);
+  if (runtime_data.subdiv != nullptr) {
+    bke::subdiv::free(runtime_data.subdiv);
   }
-  MEM_delete(runtime_data);
+  MEM_delete(&runtime_data);
 }
 
 static void free_data(ModifierData *md)
 {
-  MultiresModifierData *mmd = reinterpret_cast<MultiresModifierData *>(md);
-  free_runtime_data(mmd->modifier.runtime);
+  MultiresModifierData &mmd = *reinterpret_cast<MultiresModifierData *>(md);
+  free_runtime_data(mmd.modifier.runtime);
 }
 
-static MultiresRuntimeData *multires_ensure_runtime(MultiresModifierData *mmd)
+static MultiresRuntimeData *multires_ensure_runtime(MultiresModifierData &mmd)
 {
-  MultiresRuntimeData *runtime_data = static_cast<MultiresRuntimeData *>(mmd->modifier.runtime);
+  MultiresRuntimeData *runtime_data = static_cast<MultiresRuntimeData *>(mmd.modifier.runtime);
   if (runtime_data == nullptr) {
     runtime_data = MEM_new_zeroed<MultiresRuntimeData>(__func__);
-    mmd->modifier.runtime = runtime_data;
+    mmd.modifier.runtime = runtime_data;
   }
   return runtime_data;
 }
 
 /* Main goal of this function is to give usable subdivision surface descriptor
  * which matches settings and topology. */
-static bke::subdiv::Subdiv *subdiv_descriptor_ensure(MultiresModifierData *mmd,
-                                                     const bke::subdiv::Settings *subdiv_settings,
-                                                     const Mesh *mesh)
+static bke::subdiv::Subdiv *subdiv_descriptor_ensure(MultiresModifierData &mmd,
+                                                     const bke::subdiv::Settings &subdiv_settings,
+                                                     const Mesh &mesh)
 {
-  MultiresRuntimeData *runtime_data = static_cast<MultiresRuntimeData *>(mmd->modifier.runtime);
+  MultiresRuntimeData &runtime_data = *static_cast<MultiresRuntimeData *>(mmd.modifier.runtime);
   bke::subdiv::Subdiv *subdiv = bke::subdiv::update_from_mesh(
-      runtime_data->subdiv, subdiv_settings, mesh);
-  runtime_data->subdiv = subdiv;
+      runtime_data.subdiv, subdiv_settings, mesh);
+  runtime_data.subdiv = subdiv;
   return subdiv;
 }
 
 /* Subdivide into fully qualified mesh. */
 
-static Mesh *multires_as_mesh(const MultiresModifierData *mmd,
-                              const ModifierEvalContext *ctx,
+static Mesh *multires_as_mesh(const MultiresModifierData &mmd,
+                              const ModifierEvalContext &ctx,
                               Mesh *mesh,
-                              bke::subdiv::Subdiv *subdiv)
+                              bke::subdiv::Subdiv &subdiv)
 {
   Mesh *result = mesh;
-  const bool use_render_params = (ctx->flag & MOD_APPLY_RENDER);
-  const bool ignore_simplify = (ctx->flag & MOD_APPLY_IGNORE_SIMPLIFY);
-  const bool ignore_control_edges = (ctx->flag & MOD_APPLY_TO_ORIGINAL);
-  const Scene *scene = DEG_get_evaluated_scene(ctx->depsgraph);
-  Object *object = ctx->object;
+  const bool use_render_params = (ctx.flag & MOD_APPLY_RENDER);
+  const bool ignore_simplify = (ctx.flag & MOD_APPLY_IGNORE_SIMPLIFY);
+  const bool ignore_control_edges = (ctx.flag & MOD_APPLY_TO_ORIGINAL);
+  const Scene *scene = DEG_get_evaluated_scene(ctx.depsgraph);
+  const Object *object = ctx.object;
   bke::subdiv::ToMeshSettings mesh_settings;
-  BKE_multires_subdiv_mesh_settings_init(&mesh_settings,
-                                         scene,
-                                         object,
-                                         mmd,
-                                         use_render_params,
-                                         ignore_simplify,
-                                         ignore_control_edges);
+  BKE_multires_subdiv_mesh_settings_init(
+      mesh_settings, scene, object, mmd, use_render_params, ignore_simplify, ignore_control_edges);
   if (mesh_settings.resolution < 3) {
     return result;
   }
-  bke::subdiv::displacement_attach_from_multires(subdiv, mesh, mmd);
-  result = bke::subdiv::subdiv_to_mesh(subdiv, &mesh_settings, mesh);
+  bke::subdiv::displacement_attach_from_multires(subdiv, *mesh, mmd);
+  result = bke::subdiv::subdiv_to_mesh(subdiv, mesh_settings, *mesh);
   return result;
 }
 
 /* Subdivide into CCG. */
 
-static void multires_ccg_settings_init(SubdivToCCGSettings *settings,
-                                       const MultiresModifierData *mmd,
-                                       const ModifierEvalContext *ctx,
-                                       const Mesh *mesh)
+static void multires_ccg_settings_init(SubdivToCCGSettings &settings,
+                                       const MultiresModifierData &mmd,
+                                       const ModifierEvalContext &ctx,
+                                       const Mesh &mesh)
 {
-  const bool has_mask = CustomData_has_layer(&mesh->corner_data, CD_GRID_PAINT_MASK);
-  const bool use_render_params = (ctx->flag & MOD_APPLY_RENDER);
-  const bool ignore_simplify = (ctx->flag & MOD_APPLY_IGNORE_SIMPLIFY);
-  const Scene *scene = DEG_get_evaluated_scene(ctx->depsgraph);
-  Object *object = ctx->object;
+  const bool has_mask = CustomData_has_layer(mesh.corner_data, CD_GRID_PAINT_MASK);
+  const bool use_render_params = (ctx.flag & MOD_APPLY_RENDER);
+  const bool ignore_simplify = (ctx.flag & MOD_APPLY_IGNORE_SIMPLIFY);
+  const Scene *scene = DEG_get_evaluated_scene(ctx.depsgraph);
+  const Object *object = ctx.object;
   const int level = multires_get_level(scene, object, mmd, use_render_params, ignore_simplify);
-  settings->resolution = (1 << level) + 1;
-  settings->need_normal = true;
-  settings->need_mask = has_mask;
+  settings.resolution = (1 << level) + 1;
+  settings.need_normal = true;
+  settings.need_mask = has_mask;
 }
 
-static Mesh *multires_as_ccg(MultiresModifierData *mmd,
-                             const ModifierEvalContext *ctx,
-                             Mesh *mesh,
-                             bke::subdiv::Subdiv *subdiv)
+static Mesh *multires_as_ccg(MultiresModifierData &mmd,
+                             const ModifierEvalContext &ctx,
+                             Mesh &mesh,
+                             bke::subdiv::Subdiv &subdiv)
 {
-  Mesh *result = mesh;
+  Mesh *result = &mesh;
   SubdivToCCGSettings ccg_settings;
-  multires_ccg_settings_init(&ccg_settings, mmd, ctx, mesh);
+  multires_ccg_settings_init(ccg_settings, mmd, ctx, mesh);
   if (ccg_settings.resolution < 3) {
     return result;
   }
   bke::subdiv::displacement_attach_from_multires(subdiv, mesh, mmd);
-  result = BKE_subdiv_to_ccg_mesh(*subdiv, ccg_settings, *mesh);
+  result = BKE_subdiv_to_ccg_mesh(subdiv, ccg_settings, mesh);
 
   /* NOTE: CCG becomes an owner of Subdiv descriptor, so can not share
    * this pointer. Not sure if it's needed, but might have a second look
    * on the ownership model here. */
-  MultiresRuntimeData *runtime_data = static_cast<MultiresRuntimeData *>(mmd->modifier.runtime);
-  runtime_data->subdiv = nullptr;
+  MultiresRuntimeData &runtime_data = *static_cast<MultiresRuntimeData *>(mmd.modifier.runtime);
+  runtime_data.subdiv = nullptr;
 
   return result;
 }
@@ -178,22 +173,22 @@ static Mesh *modify_mesh(ModifierData *md, const ModifierEvalContext *ctx, Mesh 
 {
   Mesh *result = mesh;
 #if !defined(WITH_OPENSUBDIV)
-  BKE_modifier_set_error(ctx->object, md, "Disabled, built without OpenSubdiv");
+  BKE_modifier_set_error(ctx->object, *md, "Disabled, built without OpenSubdiv");
   return result;
 #endif
-  MultiresModifierData *mmd = reinterpret_cast<MultiresModifierData *>(md);
+  MultiresModifierData &mmd = *reinterpret_cast<MultiresModifierData *>(md);
   bke::subdiv::Settings subdiv_settings;
-  BKE_multires_subdiv_settings_init(&subdiv_settings, mmd);
+  BKE_multires_subdiv_settings_init(subdiv_settings, mmd);
   if (subdiv_settings.level == 0) {
     return result;
   }
-  MultiresRuntimeData *runtime_data = multires_ensure_runtime(mmd);
-  bke::subdiv::Subdiv *subdiv = subdiv_descriptor_ensure(mmd, &subdiv_settings, mesh);
+  const MultiresRuntimeData *runtime_data = multires_ensure_runtime(mmd);
+  bke::subdiv::Subdiv *subdiv = subdiv_descriptor_ensure(mmd, subdiv_settings, *mesh);
   if (subdiv == nullptr) {
     /* Happens on bad topology, also on empty input mesh. */
     return result;
   }
-  const bool use_clnors = mmd->flags & eMultiresModifierFlag_UseCustomNormals &&
+  const bool use_clnors = mmd.flags & eMultiresModifierFlag_UseCustomNormals &&
                           mesh->normals_domain() == bke::MeshNormalDomain::Corner;
   /* NOTE: Orco needs final coordinates on CPU side, which are expected to be
    * accessible via mesh vertices. For this reason we do not evaluate multires to
@@ -202,40 +197,40 @@ static Mesh *modify_mesh(ModifierData *md, const ModifierEvalContext *ctx, Mesh 
   /* Needed when rendering or baking will in sculpt mode. */
   const bool for_render = (ctx->flag & MOD_APPLY_RENDER) != 0;
 
-  const bool sculpt_base_mesh = mmd->flags & eMultiresModifierFlag_UseSculptBaseMesh;
+  const bool sculpt_base_mesh = mmd.flags & eMultiresModifierFlag_UseSculptBaseMesh;
 
   if ((ctx->object->mode & OB_MODE_SCULPT) && !for_orco && !for_render && !sculpt_base_mesh) {
     /* NOTE: CCG takes ownership over Subdiv. */
-    result = multires_as_ccg(mmd, ctx, mesh, subdiv);
-    result->runtime->subdiv_ccg_tot_level = mmd->totlvl;
+    result = multires_as_ccg(mmd, *ctx, *mesh, *subdiv);
+    result->runtime->subdiv_ccg_tot_level = mmd.totlvl;
     /* TODO(sergey): Usually it is sculpt stroke's update variants which
      * takes care of this, but is possible that we need this before the
      * stroke: i.e. when exiting blender right after stroke is done.
      * Annoying and not so much black-boxed as far as sculpting goes, and
      * surely there is a better way of solving this. */
     if (ctx->object->runtime->sculpt_session != nullptr) {
-      SculptSession *sculpt_session = ctx->object->runtime->sculpt_session;
-      sculpt_session->subdiv_ccg = result->runtime->subdiv_ccg.get();
-      sculpt_session->multires_modifier = mmd;
+      SculptSession &sculpt_session = *ctx->object->runtime->sculpt_session;
+      sculpt_session.subdiv_ccg = result->runtime->subdiv_ccg.get();
+      sculpt_session.multires_modifier = &mmd;
     }
     // bke::subdiv::stats_print(&subdiv->stats);
   }
   else {
     if (use_clnors) {
       void *data = CustomData_add_layer(
-          &mesh->corner_data, CD_NORMAL, CD_CONSTRUCT, mesh->corners_num);
+          mesh->corner_data, CD_NORMAL, CD_CONSTRUCT, mesh->corners_num);
       memcpy(data, mesh->corner_normals().data(), mesh->corner_normals().size_in_bytes());
     }
 
-    result = multires_as_mesh(mmd, ctx, mesh, subdiv);
+    result = multires_as_mesh(mmd, *ctx, mesh, *subdiv);
 
     if (use_clnors) {
       bke::mesh_set_custom_normals_normalized(
           *result,
           {static_cast<float3 *>(CustomData_get_layer_for_write(
-               &result->corner_data, CD_NORMAL, result->corners_num)),
+               result->corner_data, CD_NORMAL, result->corners_num)),
            result->corners_num});
-      CustomData_free_layers(&result->corner_data, CD_NORMAL);
+      CustomData_free_layers(result->corner_data, CD_NORMAL);
     }
     // bke::subdiv::stats_print(&subdiv->stats);
     if (subdiv != runtime_data->subdiv) {
@@ -246,39 +241,39 @@ static Mesh *modify_mesh(ModifierData *md, const ModifierEvalContext *ctx, Mesh 
 }
 
 static void deform_matrices(ModifierData *md,
-                            const ModifierEvalContext *ctx,
+                            const ModifierEvalContext &ctx,
                             Mesh *mesh,
                             MutableSpan<float3> positions,
                             MutableSpan<float3x3> /*matrices*/)
 
 {
 #if !defined(WITH_OPENSUBDIV)
-  BKE_modifier_set_error(ctx->object, md, "Disabled, built without OpenSubdiv");
+  BKE_modifier_set_error(ctx.object, *md, "Disabled, built without OpenSubdiv");
   return;
 #endif
 
-  MultiresModifierData *mmd = reinterpret_cast<MultiresModifierData *>(md);
+  MultiresModifierData &mmd = *reinterpret_cast<MultiresModifierData *>(md);
 
   bke::subdiv::Settings subdiv_settings;
-  BKE_multires_subdiv_settings_init(&subdiv_settings, mmd);
+  BKE_multires_subdiv_settings_init(subdiv_settings, mmd);
   if (subdiv_settings.level == 0) {
     return;
   }
 
   SubdivToCCGSettings ccg_settings;
-  multires_ccg_settings_init(&ccg_settings, mmd, ctx, mesh);
+  multires_ccg_settings_init(ccg_settings, mmd, ctx, *mesh);
   if (ccg_settings.resolution < 3) {
     return;
   }
 
-  MultiresRuntimeData *runtime_data = multires_ensure_runtime(mmd);
-  bke::subdiv::Subdiv *subdiv = subdiv_descriptor_ensure(mmd, &subdiv_settings, mesh);
+  const MultiresRuntimeData *runtime_data = multires_ensure_runtime(mmd);
+  bke::subdiv::Subdiv *subdiv = subdiv_descriptor_ensure(mmd, subdiv_settings, *mesh);
   if (subdiv == nullptr) {
     /* Happens on bad topology, also on empty input mesh. */
     return;
   }
-  bke::subdiv::displacement_attach_from_multires(subdiv, mesh, mmd);
-  bke::subdiv::deform_coarse_vertices(subdiv, mesh, positions);
+  bke::subdiv::displacement_attach_from_multires(*subdiv, *mesh, mmd);
+  bke::subdiv::deform_coarse_vertices(*subdiv, *mesh, positions);
   if (subdiv != runtime_data->subdiv) {
     bke::subdiv::free(subdiv);
   }
@@ -288,22 +283,22 @@ static void panel_draw(const bContext *C, Panel *panel)
 {
   ui::Layout &layout = *panel->layout;
 
-  PointerRNA *ptr = modifier_panel_get_property_pointers(panel, nullptr);
+  PointerRNA &ptr = modifier_panel_get_property_pointers(*panel, nullptr);
 
   layout.use_property_split_set(true);
 
   ui::Layout &col = layout.column(true);
-  col.prop(ptr, "levels", UI_ITEM_NONE, IFACE_("Levels Viewport"), ICON_NONE);
-  col.prop(ptr, "sculpt_levels", UI_ITEM_NONE, IFACE_("Sculpt"), ICON_NONE);
-  col.prop(ptr, "render_levels", UI_ITEM_NONE, IFACE_("Render"), ICON_NONE);
+  col.prop(&ptr, "levels", UI_ITEM_NONE, IFACE_("Levels Viewport"), ICON_NONE);
+  col.prop(&ptr, "sculpt_levels", UI_ITEM_NONE, IFACE_("Sculpt"), ICON_NONE);
+  col.prop(&ptr, "render_levels", UI_ITEM_NONE, IFACE_("Render"), ICON_NONE);
 
   const bool is_sculpt_mode = CTX_data_active_object(C)->mode & OB_MODE_SCULPT;
-  ui::Block *block = layout.block();
-  block_lock_set(block, !is_sculpt_mode, N_("Sculpt Base Mesh"));
-  col.prop(ptr, "use_sculpt_base_mesh", UI_ITEM_NONE, IFACE_("Sculpt Base Mesh"), ICON_NONE);
+  ui::Block &block = *layout.block();
+  block_lock_set(&block, !is_sculpt_mode, N_("Sculpt Base Mesh"));
+  col.prop(&ptr, "use_sculpt_base_mesh", UI_ITEM_NONE, IFACE_("Sculpt Base Mesh"), ICON_NONE);
   block_lock_clear(block);
 
-  layout.prop(ptr, "show_only_control_edges", UI_ITEM_NONE, std::nullopt, ICON_NONE);
+  layout.prop(&ptr, "show_only_control_edges", UI_ITEM_NONE, std::nullopt, ICON_NONE);
 
   modifier_error_message_draw(layout, ptr);
 }
@@ -313,11 +308,11 @@ static void subdivisions_panel_draw(const bContext * /*C*/, Panel *panel)
   ui::Layout &layout = *panel->layout;
 
   PointerRNA ob_ptr;
-  PointerRNA *ptr = modifier_panel_get_property_pointers(panel, &ob_ptr);
+  PointerRNA &ptr = modifier_panel_get_property_pointers(*panel, &ob_ptr);
 
   layout.enabled_set(RNA_enum_get(&ob_ptr, "mode") != OB_MODE_EDIT);
 
-  MultiresModifierData *mmd = static_cast<MultiresModifierData *>(ptr->data);
+  MultiresModifierData *mmd = static_cast<MultiresModifierData *>(ptr.data);
 
   /**
    * Changing some of the properties can not be done once there is an
@@ -366,7 +361,7 @@ static void shape_panel_draw(const bContext * /*C*/, Panel *panel)
   ui::Layout &layout = *panel->layout;
 
   PointerRNA ob_ptr;
-  modifier_panel_get_property_pointers(panel, &ob_ptr);
+  modifier_panel_get_property_pointers(*panel, &ob_ptr);
 
   layout.enabled_set(RNA_enum_get(&ob_ptr, "mode") != OB_MODE_EDIT);
 
@@ -385,12 +380,12 @@ static void generate_panel_draw(const bContext * /*C*/, Panel *panel)
 {
   ui::Layout &layout = *panel->layout;
 
-  PointerRNA *ptr = modifier_panel_get_property_pointers(panel, nullptr);
-  MultiresModifierData *mmd = static_cast<MultiresModifierData *>(ptr->data);
+  PointerRNA &ptr = modifier_panel_get_property_pointers(*panel, nullptr);
+  const MultiresModifierData &mmd = *static_cast<MultiresModifierData *>(ptr.data);
 
-  bool is_external = RNA_boolean_get(ptr, "is_external");
+  bool is_external = RNA_boolean_get(&ptr, "is_external");
 
-  if (mmd->totlvl == 0) {
+  if (mmd.totlvl == 0) {
     layout.op("OBJECT_OT_multires_rebuild_subdiv", IFACE_("Rebuild Subdivisions"), ICON_NONE);
   }
 
@@ -400,7 +395,7 @@ static void generate_panel_draw(const bContext * /*C*/, Panel *panel)
     row->op("OBJECT_OT_multires_external_pack", IFACE_("Pack External"), ICON_NONE);
     col.use_property_split_set(true);
     row = &col.row(false);
-    row->prop(ptr, "filepath", UI_ITEM_NONE, std::nullopt, ICON_NONE);
+    row->prop(&ptr, "filepath", UI_ITEM_NONE, std::nullopt, ICON_NONE);
   }
   else {
     col.op("OBJECT_OT_multires_external_save", IFACE_("Save External..."), ICON_NONE);
@@ -411,7 +406,7 @@ static void advanced_panel_draw(const bContext * /*C*/, Panel *panel)
 {
   ui::Layout &layout = *panel->layout;
 
-  PointerRNA *ptr = modifier_panel_get_property_pointers(panel, nullptr);
+  PointerRNA *ptr = &modifier_panel_get_property_pointers(*panel, nullptr);
 
   bool has_displacement = RNA_int_get(ptr, "total_levels") != 0;
 
@@ -430,9 +425,9 @@ static void advanced_panel_draw(const bContext * /*C*/, Panel *panel)
   layout.prop(ptr, "use_custom_normals", UI_ITEM_NONE, std::nullopt, ICON_NONE);
 }
 
-static void panel_register(ARegionType *region_type)
+static void panel_register(ARegionType &region_type)
 {
-  PanelType *panel_type = modifier_panel_register(region_type, eModifierType_Multires, panel_draw);
+  PanelType &panel_type = modifier_panel_register(region_type, eModifierType_Multires, panel_draw);
   modifier_subpanel_register(
       region_type, "subdivide", "Subdivision", nullptr, subdivisions_panel_draw, panel_type);
   modifier_subpanel_register(region_type, "shape", "Shape", nullptr, shape_panel_draw, panel_type);

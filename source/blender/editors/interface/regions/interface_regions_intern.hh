@@ -26,8 +26,8 @@ uint popup_menu_hash(StringRef str);
 
 /* interface_regions.cc */
 
-ARegion *region_temp_add(bScreen *screen);
-void region_temp_remove(bContext *C, bScreen *screen, ARegion *region);
+ARegion &region_temp_add(bScreen &screen);
+void region_temp_remove(bContext &C, bScreen &screen, ARegion &region);
 
 }  // namespace ui
 }  // namespace blender

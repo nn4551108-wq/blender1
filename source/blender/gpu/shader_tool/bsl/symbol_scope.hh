@@ -180,11 +180,11 @@ struct SymbolScope : Symbol {
   /* Returns true if redefined symbol. */
   bool variable_emplace(string id, SymbolVariable *var);
   /* Returns true if redefined symbol. */
-  bool variable_emplace(SymbolVariable *var);
+  bool variable_emplace(SymbolVariable &var);
   /* Returns true if redefined symbol. Replace existing symbol. */
   bool variable_override(string id, SymbolVariable *var);
   /* Returns true if redefined symbol. Replace existing symbol. */
-  bool variable_override(SymbolVariable *var);
+  bool variable_override(SymbolVariable &var);
 
   vector<SymbolVariable *> non_static_variables_in_declaration_order() const;
   vector<SymbolFunction *> functions_in_declaration_order() const;

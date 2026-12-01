@@ -33,13 +33,13 @@
 
 namespace blender::nodes {
 
-void node_tree_shader_default(const bContext *C, Main *bmain, ID *id)
+void node_tree_shader_default(const bContext *C, Main *bmain, ID &id)
 {
-  if (GS(id->name) == ID_MA) {
+  if (GS(id.name) == ID_MA) {
     /* Materials */
-    Object *ob = (C) ? CTX_data_active_object(C) : nullptr;
-    Material *ma = reinterpret_cast<Material *>(id);
-    Material *ma_default;
+    const Object *ob = (C) ? CTX_data_active_object(C) : nullptr;
+    Material &ma = reinterpret_cast<Material &>(id);
+    const Material *ma_default;
 
     if (ob && ob->type == OB_VOLUME) {
       ma_default = BKE_material_default_volume();
@@ -53,29 +53,29 @@ void node_tree_shader_default(const bContext *C, Main *bmain, ID *id)
       ma_default = BKE_material_default_surface();
     }
 
-    if (ma->nodetree) {
-      bke::node_tree_free_embedded_tree(ma->nodetree);
-      MEM_delete(ma->nodetree);
-      ma->nodetree = nullptr;
+    if (ma.nodetree) {
+      bke::node_tree_free_embedded_tree(*ma.nodetree);
+      MEM_delete(ma.nodetree);
+      ma.nodetree = nullptr;
     }
-    ma->nodetree = bke::node_tree_copy_tree(bmain, *ma_default->nodetree);
-    ma->nodetree->owner_id = &ma->id;
-    BKE_libblock_owner_bmain_set(ma->nodetree->id, bmain, false);
-    for (bNode *node_iter : ma->nodetree->all_nodes()) {
+    ma.nodetree = bke::node_tree_copy_tree(bmain, *ma_default->nodetree);
+    ma.nodetree->owner_id = &ma.id;
+    BKE_libblock_owner_bmain_set(ma.nodetree->id, bmain, false);
+    for (bNode *node_iter : ma.nodetree->all_nodes()) {
       STRNCPY_UTF8(node_iter->name, DATA_(node_iter->name));
-      bke::node_unique_name(*ma->nodetree, *node_iter);
+      bke::node_unique_name(*ma.nodetree, *node_iter);
     }
 
-    BKE_ntree_update_after_single_tree_change(*bmain, *ma->nodetree);
+    BKE_ntree_update_after_single_tree_change(*bmain, *ma.nodetree);
   }
-  else if (ELEM(GS(id->name), ID_WO, ID_LA)) {
+  else if (ELEM(GS(id.name), ID_WO, ID_LA)) {
     /* Emission */
     bNode *shader, *output;
     bNodeTree *ntree = nullptr;
 
-    if (GS(id->name) == ID_WO) {
-      World *world = reinterpret_cast<World *>(id);
-      ntree = world->nodetree;
+    if (GS(id.name) == ID_WO) {
+      World &world = reinterpret_cast<World &>(id);
+      ntree = world.nodetree;
 
       shader = bke::node_add_static_node(nullptr, *ntree, SH_NODE_BACKGROUND);
       output = bke::node_add_static_node(nullptr, *ntree, SH_NODE_OUTPUT_WORLD);
@@ -85,13 +85,13 @@ void node_tree_shader_default(const bContext *C, Main *bmain, ID *id)
                          *output,
                          *bke::node_find_socket(*output, SOCK_IN, "Surface"_ustr));
 
-      bNodeSocket *color_sock = bke::node_find_socket(*shader, SOCK_IN, "Color"_ustr);
-      copy_v3_v3((reinterpret_cast<bNodeSocketValueRGBA *>(color_sock->default_value))->value,
-                 &world->horr);
+      bNodeSocket &color_sock = *bke::node_find_socket(*shader, SOCK_IN, "Color"_ustr);
+      copy_v3_v3((reinterpret_cast<bNodeSocketValueRGBA *>(color_sock.default_value))->value,
+                 &world.horr);
     }
     else {
-      ntree = bke::node_tree_add_tree_embedded(
-          nullptr, id, "Shader Nodetree", ntreeType_Shader->idname.ref());
+      ntree = &bke::node_tree_add_tree_embedded(
+          nullptr, &id, "Shader Nodetree", ntreeType_Shader->idname.ref());
       shader = bke::node_add_static_node(nullptr, *ntree, SH_NODE_EMISSION);
       output = bke::node_add_static_node(nullptr, *ntree, SH_NODE_OUTPUT_LIGHT);
       bke::node_add_link(*ntree,
@@ -124,18 +124,18 @@ void node_tree_composit_default_init(const bContext *C, bNodeTree *ntree)
   ntree->tree_interface.add_socket(
       DATA_("Image"), "", "NodeSocketColor", NODE_INTERFACE_SOCKET_OUTPUT, nullptr);
 
-  bNode *composite = bke::node_add_node(C, *ntree, "NodeGroupOutput"_ustr);
-  composite->location[0] = 200.0f;
+  bNode &composite = bke::node_add_node(C, *ntree, "NodeGroupOutput"_ustr);
+  composite.location[0] = 200.0f;
   /* The asset shelf is visible by default, so add a small offset to keep nodes centered in the
    * visible area.*/
-  composite->location[1] = 100.0f;
+  composite.location[1] = 100.0f;
 
-  bNode *in = bke::node_add_node(C, *ntree, "NodeGroupInput"_ustr);
-  in->location[0] = -150.0f - in->width;
-  in->location[1] = 100.0f;
-  bke::node_set_active(*ntree, *in);
+  bNode &in = bke::node_add_node(C, *ntree, "NodeGroupInput"_ustr);
+  in.location[0] = -150.0f - in.width;
+  in.location[1] = 100.0f;
+  bke::node_set_active(*ntree, in);
 
-  bke::node_add_link(*ntree, *in, *in->outputs.first(), *composite, *composite->inputs.first());
+  bke::node_add_link(*ntree, in, *in.outputs.first(), composite, *composite.inputs.first());
 
   BKE_ntree_update_after_single_tree_change(*CTX_data_main(C), *ntree);
 }

@@ -29,7 +29,7 @@ pxr::TfToken colorspace_scene_linear_interop_id()
   const char *scene_linear_name = IMB_colormanagement_role_colorspace_name_get(
       COLOR_ROLE_SCENE_LINEAR);
   const ColorSpace *cs = IMB_colormanagement_space_get_named(scene_linear_name);
-  StringRefNull interop_id = (cs) ? IMB_colormanagement_space_get_interop_id(cs) : "";
+  StringRefNull interop_id = (cs) ? IMB_colormanagement_space_get_interop_id(*cs) : "";
   return (interop_id.is_empty()) ? pxr::TfToken() : pxr::TfToken(interop_id);
 }
 
@@ -108,7 +108,7 @@ static pxr::TfToken get_source_color_space(const pxr::UsdShadeShader &usd_shader
 void colorspace_to_image_texture(const pxr::UsdShadeShader &usd_shader,
                                  const pxr::UsdShadeInput &file_input,
                                  const bool is_data,
-                                 Image *image)
+                                 Image &image)
 {
   /* Set texture color space.
    * TODO(makowalski): For now, just checking for RAW color space,
@@ -133,13 +133,13 @@ void colorspace_to_image_texture(const pxr::UsdShadeShader &usd_shader,
     /* If it's auto, determine whether to apply color correction based
      * on incoming connection (passed in from outer functions). */
     IMB_colormanagement_colorspace_settings_set(
-        &image->colorspace_settings,
+        image.colorspace_settings,
         IMB_colormanagement_role_colorspace_name_get(is_data ? COLOR_ROLE_DATA :
                                                                COLOR_ROLE_DEFAULT_BYTE));
   }
 
   else if (color_space == usdtokens::sRGB) {
-    IMB_colormanagement_colorspace_settings_set(&image->colorspace_settings,
+    IMB_colormanagement_colorspace_settings_set(image.colorspace_settings,
                                                 IMB_colormanagement_srgb_colorspace_name_get());
   }
   /* Due to there being a lot of non-compliant USD assets out there, this is
@@ -147,14 +147,13 @@ void colorspace_to_image_texture(const pxr::UsdShadeShader &usd_shader,
    * On write, we are *only* using the correct, lower-case "raw" token. */
   else if (ELEM(color_space, usdtokens::data, usdtokens::RAW, usdtokens::raw)) {
     IMB_colormanagement_colorspace_settings_set(
-        &image->colorspace_settings,
-        IMB_colormanagement_role_colorspace_name_get(COLOR_ROLE_DATA));
+        image.colorspace_settings, IMB_colormanagement_role_colorspace_name_get(COLOR_ROLE_DATA));
   }
   else {
     const ColorSpace *cs = IMB_colormanagement_space_get_named(color_space.GetText());
     if (cs) {
-      IMB_colormanagement_colorspace_settings_set(&image->colorspace_settings,
-                                                  IMB_colormanagement_colorspace_get_name(cs));
+      IMB_colormanagement_colorspace_settings_set(image.colorspace_settings,
+                                                  IMB_colormanagement_colorspace_get_name(*cs));
     }
   }
 }
@@ -178,7 +177,7 @@ void colorspace_from_image_texture(const Image *image, pxr::UsdShadeShader &shad
   /* Write ColorSpaceAPI with the interop ID, which supports any colorspace. */
   const ColorSpace *cs = IMB_colormanagement_space_get_named(image->colorspace_settings.name);
   if (cs) {
-    StringRefNull interop_id = IMB_colormanagement_space_get_interop_id(cs);
+    StringRefNull interop_id = IMB_colormanagement_space_get_interop_id(*cs);
     if (!interop_id.is_empty()) {
       pxr::UsdColorSpaceAPI cs_api = pxr::UsdColorSpaceAPI::Apply(shader.GetPrim());
       cs_api.CreateColorSpaceNameAttr(pxr::VtValue(pxr::TfToken(interop_id)));

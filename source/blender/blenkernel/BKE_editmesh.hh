@@ -73,31 +73,33 @@ struct EditMesh {
 
 /* editmesh.cc */
 
-void BKE_editmesh_looptris_calc_ex(EditMesh *em,
-                                   BMesh *bm,
-                                   const BMeshCalcTessellation_Params *params);
-void BKE_editmesh_looptris_calc(EditMesh *em, BMesh *bm);
-void BKE_editmesh_looptris_calc_with_partial_ex(EditMesh *em,
-                                                BMesh *bm,
-                                                BMPartialUpdate *bmpinfo,
+void BKE_editmesh_looptris_calc_ex(EditMesh &em,
+                                   BMesh &bm,
+                                   const BMeshCalcTessellation_Params &params);
+void BKE_editmesh_looptris_calc(EditMesh &em, BMesh &bm);
+void BKE_editmesh_looptris_calc_with_partial_ex(EditMesh &em,
+                                                BMesh &bm,
+                                                const BMPartialUpdate &bmpinfo,
                                                 const BMeshCalcTessellation_Params *params);
-void BKE_editmesh_looptris_calc_with_partial(EditMesh *em, BMesh *bm, BMPartialUpdate *bmpinfo);
-void BKE_editmesh_looptris_and_normals_calc_with_partial(EditMesh *em,
-                                                         BMesh *bm,
-                                                         BMPartialUpdate *bmpinfo);
+void BKE_editmesh_looptris_calc_with_partial(EditMesh &em,
+                                             BMesh &bm,
+                                             const BMPartialUpdate &bmpinfo);
+void BKE_editmesh_looptris_and_normals_calc_with_partial(EditMesh &em,
+                                                         BMesh &bm,
+                                                         const BMPartialUpdate &bmpinfo);
 
 /**
  * Performing the face normal calculation at the same time as tessellation
  * gives a reasonable performance boost (approx ~20% faster).
  */
-void BKE_editmesh_looptris_and_normals_calc(EditMesh *em, BMesh *bm);
+void BKE_editmesh_looptris_and_normals_calc(EditMesh &em, BMesh &bm);
 
 /**
  * \note The caller is responsible for ensuring triangulation data,
  * typically by calling #BKE_editmesh_looptris_calc.
  */
-EditMesh *BKE_editmesh_create(BMesh *bm);
-EditMesh *BKE_editmesh_copy(EditMesh *em);
+EditMesh &BKE_editmesh_create(BMesh &bm);
+EditMesh &BKE_editmesh_copy(EditMesh &em);
 /**
  * \brief Return the #EditMesh for a given object
  *
@@ -111,7 +113,7 @@ EditMesh *BKE_editmesh_copy(EditMesh *em);
  * - Use the original mesh to guarantee #EditMesh is returned.
  * - Null check the result if we want to respect the evaluated result, see: #154739.
  */
-EditMesh *BKE_editmesh_from_object(Object *ob);
+EditMesh *BKE_editmesh_from_object(Object &ob);
 
 /**
  * Get the edit-mode #BMesh if it holds the mesh's data, otherwise null. In some cases during and
@@ -122,15 +124,15 @@ EditMesh *BKE_editmesh_from_object(Object *ob);
  * object is its final mesh, so to ask whether the original is in edit mode, pass
  * #DEG_get_original or #BKE_object_get_pre_modified_mesh instead.
  */
-const BMesh *BKE_editmesh_bmesh_get(const Object *ob);
-const BMesh *BKE_editmesh_bmesh_get(const Mesh *mesh);
+const BMesh *BKE_editmesh_bmesh_get(const Object &ob);
+const BMesh *BKE_editmesh_bmesh_get(const Mesh &mesh);
 
 /**
  * Same as #BKE_editmesh_bmesh_get, but for callers that change the #BMesh, which is only allowed
  * on original meshes.
  */
-BMesh *BKE_editmesh_bmesh_get_for_write(Mesh *mesh);
-BMesh *BKE_editmesh_bmesh_get_for_write(Object *ob);
+BMesh *BKE_editmesh_bmesh_get_for_write(Mesh &mesh);
+BMesh *BKE_editmesh_bmesh_get_for_write(Object &ob);
 
 /**
  * Get the edit-mode #BMesh for code that needs it to exist and a #Mesh alternative is not
@@ -170,18 +172,18 @@ bool BKE_editmesh_eval_orig_map_available(const Mesh &mesh_eval, const Mesh *mes
 /**
  * \note Does not free the #EditMesh itself.
  */
-void BKE_editmesh_free_data(EditMesh *em);
+void BKE_editmesh_free_data(EditMesh &em);
 
-Array<float3> BKE_editmesh_vert_coords_alloc(Depsgraph *depsgraph,
-                                             const BMesh *bm,
-                                             Scene *scene,
-                                             Object *ob);
-Array<float3> BKE_editmesh_vert_coords_alloc_orco(const BMesh *bm);
+Array<float3> BKE_editmesh_vert_coords_alloc(Depsgraph &depsgraph,
+                                             const BMesh &bm,
+                                             const Scene *scene,
+                                             Object &ob);
+Array<float3> BKE_editmesh_vert_coords_alloc_orco(const BMesh &bm);
 Span<float3> BKE_editmesh_vert_coords_when_deformed(Depsgraph *depsgraph,
-                                                    Scene *scene,
-                                                    Object *obedit,
+                                                    const Scene *scene,
+                                                    Object &obedit,
                                                     Array<float3> &r_alloc);
 
-void BKE_editmesh_lnorspace_update(BMesh *bm);
+void BKE_editmesh_lnorspace_update(BMesh &bm);
 
 }  // namespace blender

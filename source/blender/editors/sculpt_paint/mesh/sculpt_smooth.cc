@@ -361,9 +361,9 @@ void bmesh_four_neighbor_average(float avg[3], const float3 &direction, const BM
       copy_v3_v3(avg, v->co);
       return;
     }
-    BMVert *v_other = (e->v1 == v) ? e->v2 : e->v1;
+    const BMVert &v_other = *((e->v1 == v) ? e->v2 : e->v1);
     float vec[3];
-    sub_v3_v3v3(vec, v_other->co, v->co);
+    sub_v3_v3v3(vec, v_other.co, v->co);
     madd_v3_v3fl(vec, v->no, -dot_v3v3(vec, v->no));
     normalize_v3(vec);
 
@@ -372,7 +372,7 @@ void bmesh_four_neighbor_average(float avg[3], const float3 &direction, const BM
     float fac = dot_v3v3(vec, direction);
     fac = fac * fac - 0.5f;
     fac *= fac;
-    madd_v3_v3fl(avg_co, v_other->co, fac);
+    madd_v3_v3fl(avg_co, v_other.co, fac);
     tot_co += fac;
   }
 
@@ -500,7 +500,7 @@ static float3 calc_boundary_normal_corner(const float3 &current_position,
 {
   PRF_scope(ProfileCategory::Editor);
   float3 normal(0);
-  for (BMVert *vert : neighbors) {
+  for (const BMVert *vert : neighbors) {
     const float3 neighbor_pos = vert->co;
     const float3 to_neighbor = neighbor_pos - current_position;
     normal += math::normalize(to_neighbor);
@@ -837,7 +837,7 @@ void blur_geometry_data_array(const Object &object,
             [&](const int node_index) {
               LocalData &tls = all_tls.local();
               const Set<BMVert *, 0> &verts = BKE_pbvh_bmesh_node_unique_verts(
-                  const_cast<bke::pbvh::BMeshNode *>(&nodes[node_index]));
+                  *const_cast<bke::pbvh::BMeshNode *>(&nodes[node_index]));
 
               tls.new_factors.resize(verts.size());
               const MutableSpan<float> new_factors = tls.new_factors;

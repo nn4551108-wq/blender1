@@ -91,7 +91,7 @@ static void fill_locales()
   /* First loop to find highest locale ID */
   while (line) {
     int t;
-    char *str = (char *)line->link;
+    const char *str = (char *)line->link;
     if (ELEM(str[0], '#', '\0')) {
       line = line->next;
       continue; /* Comment or void... */
@@ -209,7 +209,7 @@ void BLT_lang_init()
    */
   const char *lang = BLI_getenv("LANG");
   if (lang != nullptr) {
-    char *old_locale = setlocale(LC_ALL, nullptr);
+    const char *old_locale = setlocale(LC_ALL, nullptr);
     /* Make a copy so subsequent #setlocale() doesn't interfere. */
     old_locale = BLI_strdup(old_locale);
     if (setlocale(LC_ALL, lang) == nullptr) {

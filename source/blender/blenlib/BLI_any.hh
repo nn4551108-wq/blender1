@@ -298,15 +298,15 @@ class Any {
     info_ = &this->template get_info<DecayT>();
     if constexpr (is_inline_v<DecayT>) {
       /* Construct the value directly in the inline buffer. */
-      DecayT *stored_value = new (&buffer_) DecayT(std::forward<Args>(args)...);
-      return *stored_value;
+      DecayT &stored_value = *new (&buffer_) DecayT(std::forward<Args>(args)...);
+      return stored_value;
     }
     else {
       /* Construct the value in a new allocation and store a #std::unique_ptr to it in the inline
        * buffer. */
-      std::unique_ptr<DecayT> *stored_value = new (&buffer_)
-          std::unique_ptr<DecayT>(new DecayT(std::forward<Args>(args)...));
-      return **stored_value;
+      std::unique_ptr<DecayT> &stored_value = *new (&buffer_) std::unique_ptr<DecayT>(
+          new DecayT(std::forward<Args>(args)...));
+      return *stored_value;
     }
   }
 

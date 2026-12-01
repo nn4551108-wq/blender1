@@ -90,11 +90,11 @@ static void node_layout(ui::Layout &layout, bContext * /*C*/, PointerRNA *ptr)
 
 static void node_init(bNodeTree * /*tree*/, bNode *node)
 {
-  NodeGeometryCurveSample *data = MEM_new<NodeGeometryCurveSample>(__func__);
-  data->mode = GEO_NODE_CURVE_SAMPLE_FACTOR;
-  data->use_all_curves = false;
-  data->data_type = CD_PROP_FLOAT;
-  node->storage = data;
+  NodeGeometryCurveSample &data = *MEM_new<NodeGeometryCurveSample>(__func__);
+  data.mode = GEO_NODE_CURVE_SAMPLE_FACTOR;
+  data.use_all_curves = false;
+  data.data_type = CD_PROP_FLOAT;
+  node->storage = &data;
 }
 
 static void node_gather_link_searches(GatherLinkSearchOpParams &params)
@@ -203,7 +203,7 @@ class SampleFloatSegmentsFunction : public mf::MultiFunction {
       builder.single_output<float>("Length in Curve");
       return signature;
     }();
-    this->set_signature(&signature);
+    this->set_signature(signature);
   }
 
   void call(const IndexMask &mask, mf::Params params, mf::Context /*context*/) const override
@@ -251,7 +251,7 @@ class SampleCurveFunction : public mf::MultiFunction {
     builder.single_output<float3>("Tangent", mf::ParamFlag::SupportsUnusedOutput);
     builder.single_output<float3>("Normal", mf::ParamFlag::SupportsUnusedOutput);
     builder.single_output("Value", src_field_.cpp_type(), mf::ParamFlag::SupportsUnusedOutput);
-    this->set_signature(&signature_);
+    this->set_signature(signature_);
   }
 
   void call(const IndexMask &mask, mf::Params params, mf::Context /*context*/) const override
@@ -566,7 +566,7 @@ static void node_register()
 {
   static bke::bNodeType ntype;
 
-  geo_node_type_base(&ntype, "GeometryNodeSampleCurve"_ustr, GEO_NODE_SAMPLE_CURVE);
+  geo_node_type_base(ntype, "GeometryNodeSampleCurve"_ustr, GEO_NODE_SAMPLE_CURVE);
   ntype.ui_name = "Sample Curve";
   ntype.ui_description =
       "Retrieve data from a point on a curve at a certain distance from its start";

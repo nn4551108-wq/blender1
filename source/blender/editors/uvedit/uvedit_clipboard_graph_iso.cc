@@ -90,9 +90,9 @@ void GraphISO::calculate_degrees() const
 
 class GraphISO_DegreeCompare {
  public:
-  GraphISO_DegreeCompare(const GraphISO *g)
+  GraphISO_DegreeCompare(const GraphISO &g)
   {
-    this->g = g;
+    this->g = &g;
   }
   const GraphISO *g;
 
@@ -102,7 +102,7 @@ class GraphISO_DegreeCompare {
   }
 };
 
-GraphISO *GraphISO::sort_vertices_by_degree() const
+GraphISO &GraphISO::sort_vertices_by_degree() const
 {
   calculate_degrees();
 
@@ -112,28 +112,28 @@ GraphISO *GraphISO::sort_vertices_by_degree() const
   }
   /* Currently ordering iso_verts by degree.
    * Instead should order iso_verts by frequency of degree. */
-  GraphISO_DegreeCompare compare_obj(this);
+  GraphISO_DegreeCompare compare_obj(*this);
   std::sort(vv, vv + n, compare_obj);
 
-  GraphISO *subg = new GraphISO(n);
+  GraphISO &subg = *new GraphISO(n);
   for (int i = 0; i < n; i++) {
     for (int j = 0; j < n; j++) {
-      subg->adjmat[i][j] = adjmat[vv[i]][vv[j]];
+      subg.adjmat[i][j] = adjmat[vv[i]][vv[j]];
     }
   }
   for (int i = 0; i < n; i++) {
-    subg->label[i] = label[vv[i]];
+    subg.label[i] = label[vv[i]];
   }
-  subg->calculate_degrees();
+  subg.calculate_degrees();
 
   MEM_delete(vv);
   return subg;
 }
 
-static void update_incumbent(uint8_t cur[][2], int inc[][2], int cur_pos, int *inc_pos)
+static void update_incumbent(uint8_t cur[][2], int inc[][2], int cur_pos, int &inc_pos)
 {
-  if (cur_pos > *inc_pos) {
-    *inc_pos = cur_pos;
+  if (cur_pos > inc_pos) {
+    inc_pos = cur_pos;
     for (int i = 0; i < cur_pos; i++) {
       inc[i][L] = cur[i][L];
       inc[i][R] = cur[i][R];
@@ -142,7 +142,7 @@ static void update_incumbent(uint8_t cur[][2], int inc[][2], int cur_pos, int *i
 }
 
 static void add_bidomain(uint8_t domains[][BDS],
-                         int *bd_pos,
+                         int &bd_pos,
                          uint8_t left_i,
                          uint8_t right_i,
                          uint8_t left_len,
@@ -150,15 +150,15 @@ static void add_bidomain(uint8_t domains[][BDS],
                          uint8_t is_adjacent,
                          uint8_t cur_pos)
 {
-  domains[*bd_pos][L] = left_i;
-  domains[*bd_pos][R] = right_i;
-  domains[*bd_pos][LL] = left_len;
-  domains[*bd_pos][RL] = right_len;
-  domains[*bd_pos][ADJ] = is_adjacent;
-  domains[*bd_pos][P] = cur_pos;
-  domains[*bd_pos][W] = UINT8_MAX;
-  domains[*bd_pos][IRL] = right_len;
-  (*bd_pos)++;
+  domains[bd_pos][L] = left_i;
+  domains[bd_pos][R] = right_i;
+  domains[bd_pos][LL] = left_len;
+  domains[bd_pos][RL] = right_len;
+  domains[bd_pos][ADJ] = is_adjacent;
+  domains[bd_pos][P] = cur_pos;
+  domains[bd_pos][W] = UINT8_MAX;
+  domains[bd_pos][IRL] = right_len;
+  (bd_pos)++;
 }
 
 static int calc_bound(const uint8_t domains[][BDS], int bd_pos, int cur_pos)
@@ -183,7 +183,7 @@ static int partition(uint8_t *arr, int start, int len, const uint8_t *adjrow)
 }
 
 static void generate_next_domains(uint8_t domains[][BDS],
-                                  int *bd_pos,
+                                  int &bd_pos,
                                   int cur_pos,
                                   uint8_t *left,
                                   uint8_t *right,
@@ -194,10 +194,10 @@ static void generate_next_domains(uint8_t domains[][BDS],
                                   uint8_t **adjmat1)
 {
   int i;
-  int bd_backup = *bd_pos;
+  int bd_backup = bd_pos;
   int bound = 0;
-  uint8_t *bd;
-  for (i = *bd_pos - 1, bd = &domains[i][L]; i >= 0 && bd[P] == cur_pos - 1;
+  const uint8_t *bd;
+  for (i = bd_pos - 1, bd = &domains[i][L]; i >= 0 && bd[P] == cur_pos - 1;
        i--, bd = &domains[i][L])
   {
 
@@ -221,7 +221,7 @@ static void generate_next_domains(uint8_t domains[][BDS],
     }
   }
   if (cur_pos + bound <= inc_pos) {
-    *bd_pos = bd_backup;
+    bd_pos = bd_backup;
   }
 }
 
@@ -263,7 +263,7 @@ static void select_bidomain(uint8_t domains[][BDS],
   int min_size = INT_MAX;
   int min_tie_breaker = INT_MAX;
   int best = INT_MAX;
-  uint8_t *bd;
+  const uint8_t *bd;
   for (i = bd_pos - 1, bd = &domains[i][L]; i >= 0 && bd[P] == current_matching_size;
        i--, bd = &domains[i][L])
   {
@@ -315,12 +315,12 @@ static uint8_t select_next_w(const uint8_t *right, uint8_t *bd)
 }
 
 static void maximum_common_subgraph_internal(int incumbent[][2],
-                                             int *inc_pos,
+                                             int &inc_pos,
                                              uint8_t **adjmat0,
                                              int n0,
                                              uint8_t **adjmat1,
                                              int n1,
-                                             bool *r_search_abandoned)
+                                             bool &r_search_abandoned)
 {
   int min = std::min(n0, n1);
 
@@ -337,7 +337,7 @@ static void maximum_common_subgraph_internal(int incumbent[][2],
   for (int i = 0; i < n1; i++) {
     right[i] = i;
   }
-  add_bidomain(domains, &bd_pos, 0, 0, n0, n1, 0, 0);
+  add_bidomain(domains, bd_pos, 0, 0, n0, n1, 0, 0);
 
   int iteration_count = 0;
 
@@ -347,12 +347,12 @@ static void maximum_common_subgraph_internal(int incumbent[][2],
        * Can occur with moderate sized inputs where the graph has lots of symmetry, e.g. a cube
        * subdivided 3x times.
        */
-      *r_search_abandoned = true;
-      *inc_pos = 0;
+      r_search_abandoned = true;
+      inc_pos = 0;
       break;
     }
     bd = &domains[bd_pos - 1][L];
-    if (calc_bound(domains, bd_pos, bd[P]) + bd[P] <= *inc_pos ||
+    if (calc_bound(domains, bd_pos, bd[P]) + bd[P] <= inc_pos ||
         (bd[LL] == 0 && bd[RL] == bd[IRL]))
     {
       bd_pos--;
@@ -370,7 +370,7 @@ static void maximum_common_subgraph_internal(int incumbent[][2],
         cur[bd[P]][R] = w;
         update_incumbent(cur, incumbent, bd[P] + uint8_t(1), inc_pos);
         generate_next_domains(
-            domains, &bd_pos, bd[P] + 1, left, right, v, w, *inc_pos, adjmat0, adjmat1);
+            domains, bd_pos, bd[P] + 1, left, right, v, w, inc_pos, adjmat0, adjmat1);
       }
     }
   }
@@ -381,55 +381,55 @@ static void maximum_common_subgraph_internal(int incumbent[][2],
   MEM_delete(left);
 }
 
-static bool check_automorphism(const GraphISO *g0,
-                               const GraphISO *g1,
+static bool check_automorphism(const GraphISO &g0,
+                               const GraphISO &g1,
                                int solution[][2],
-                               int *solution_length)
+                               int &solution_length)
 {
-  if (g0->n != g1->n) {
+  if (g0.n != g1.n) {
     return false;
   }
-  for (int i = 0; i < g0->n; i++) {
-    if (g0->label[i] != g1->label[i]) {
+  for (int i = 0; i < g0.n; i++) {
+    if (g0.label[i] != g1.label[i]) {
       return false;
     }
-    for (int j = 0; j < g0->n; j++) {
-      if (g0->adjmat[i][j] != g1->adjmat[i][j]) {
+    for (int j = 0; j < g0.n; j++) {
+      if (g0.adjmat[i][j] != g1.adjmat[i][j]) {
         return false;
       }
     }
     solution[i][0] = i;
     solution[i][1] = i;
   }
-  *solution_length = g0->n;
+  solution_length = g0.n;
   return true;
 }
 
-bool ED_uvedit_clipboard_maximum_common_subgraph(GraphISO *g0_input,
-                                                 GraphISO *g1_input,
+bool ED_uvedit_clipboard_maximum_common_subgraph(const GraphISO &g0_input,
+                                                 const GraphISO &g1_input,
                                                  int solution[][2],
-                                                 int *solution_length,
-                                                 bool *r_search_abandoned)
+                                                 int &solution_length,
+                                                 bool &r_search_abandoned)
 {
   if (check_automorphism(g0_input, g1_input, solution, solution_length)) {
     return true;
   }
 
-  int n0 = g0_input->n;
-  int n1 = g1_input->n;
+  int n0 = g0_input.n;
+  int n1 = g1_input.n;
 
   int min_size = std::min(n0, n1);
   if (min_size >= UINT8_MAX - 2) {
     return false;
   }
 
-  GraphISO *g0 = g0_input->sort_vertices_by_degree();
-  GraphISO *g1 = g1_input->sort_vertices_by_degree();
+  GraphISO *g0 = &g0_input.sort_vertices_by_degree();
+  GraphISO *g1 = &g1_input.sort_vertices_by_degree();
 
   int sol_len = 0;
   maximum_common_subgraph_internal(
-      solution, &sol_len, g0->adjmat, n0, g1->adjmat, n1, r_search_abandoned);
-  *solution_length = sol_len;
+      solution, sol_len, g0->adjmat, n0, g1->adjmat, n1, r_search_abandoned);
+  solution_length = sol_len;
 
   bool result = (sol_len == n0);
   if (result) {

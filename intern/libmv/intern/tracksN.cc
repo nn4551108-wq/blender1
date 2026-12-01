@@ -81,7 +81,7 @@ void libmv_tracksGetMarkerN(libmv_TracksN* libmv_tracks,
                             int track,
                             libmv_Marker* libmv_marker) {
   Marker marker;
-  ((Tracks*)libmv_tracks)->GetMarker(clip, frame, track, &marker);
+  ((Tracks*)libmv_tracks)->GetMarker(clip, frame, track, marker);
   libmv_markerToApiMarker(marker, libmv_marker);
 }
 

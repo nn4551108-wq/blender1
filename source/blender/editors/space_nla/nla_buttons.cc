@@ -55,8 +55,8 @@ static void do_nla_region_buttons(bContext *C, void * /*arg*/, int /*event*/)
   }
 #endif
   /* default for now */
-  WM_event_add_notifier(C, NC_OBJECT | ND_TRANSFORM, nullptr);
-  WM_event_add_notifier(C, NC_SCENE | ND_TRANSFORM, nullptr);
+  WM_event_add_notifier(*C, NC_OBJECT | ND_TRANSFORM, nullptr);
+  WM_event_add_notifier(*C, NC_SCENE | ND_TRANSFORM, nullptr);
 }
 
 bool nla_panel_context(const bContext *C,
@@ -71,7 +71,7 @@ bool nla_panel_context(const bContext *C,
   /* For now, only draw if we could init the anim-context info
    * (necessary for all animation-related tools)
    * to work correctly is able to be correctly retrieved. There's no point showing empty panels? */
-  if (ANIM_animdata_get_context(C, &ac) == 0) {
+  if (ANIM_animdata_get_context(*C, &ac) == 0) {
     return false;
   }
 
@@ -82,7 +82,7 @@ bool nla_panel_context(const bContext *C,
   eAnimFilter_Flags filter = (ANIMFILTER_DATA_VISIBLE | ANIMFILTER_LIST_VISIBLE |
                               ANIMFILTER_ACTIVE | ANIMFILTER_LIST_CHANNELS |
                               ANIMFILTER_FCURVESONLY);
-  ANIM_animdata_filter(&ac, &anim_data, filter, ac.data, eAnimCont_Types(ac.datatype));
+  ANIM_animdata_filter(ac, &anim_data, filter, ac.data, eAnimCont_Types(ac.datatype));
 
   for (bAnimListElem &ale : anim_data) {
     switch (ale.type) {
@@ -195,7 +195,7 @@ bool nla_panel_context(const bContext *C,
   }
 
   /* free temp data */
-  ANIM_animdata_freelist(&anim_data);
+  ANIM_animdata_freelist(anim_data);
 
   return (found != 0);
 }
@@ -260,8 +260,8 @@ static bool nla_strip_actclip_panel_poll(const bContext *C, PanelType * /*pt*/)
     return false;
   }
 
-  NlaStrip *strip = static_cast<NlaStrip *>(ptr.data);
-  return eNlaStrip_Type(strip->type) == NLASTRIP_TYPE_CLIP;
+  const NlaStrip &strip = *static_cast<NlaStrip *>(ptr.data);
+  return eNlaStrip_Type(strip.type) == NLASTRIP_TYPE_CLIP;
 }
 
 static bool nla_strip_eval_panel_poll(const bContext *C, PanelType * /*pt*/)
@@ -275,9 +275,9 @@ static bool nla_strip_eval_panel_poll(const bContext *C, PanelType * /*pt*/)
     return false;
   }
 
-  NlaStrip *strip = static_cast<NlaStrip *>(ptr.data);
+  const NlaStrip &strip = *static_cast<NlaStrip *>(ptr.data);
 
-  if (strip->type == NLASTRIP_TYPE_SOUND) {
+  if (strip.type == NLASTRIP_TYPE_SOUND) {
     return false;
   }
 
@@ -305,7 +305,7 @@ static void nla_panel_animdata(const bContext *C, Panel *panel)
 
   // adt = adt_ptr.data;
 
-  ui::Block *block = layout.block();
+  ui::Block &block = *layout.block();
   block_func_handle_set(block, do_nla_region_buttons, nullptr);
   layout.use_property_split_set(true);
   layout.use_property_decorate_set(false);
@@ -316,16 +316,16 @@ static void nla_panel_animdata(const bContext *C, Panel *panel)
    * accidentally changing the properties of the wrong action
    */
   if (adt_ptr.owner_id) {
-    ID *id = adt_ptr.owner_id;
-    PointerRNA id_ptr = RNA_id_pointer_create(id);
+    ID &id = *adt_ptr.owner_id;
+    PointerRNA id_ptr = RNA_id_pointer_create(&id);
 
     /* ID-block name > AnimData */
     ui::Layout &row = layout.row(true);
     row.alignment_set(ui::LayoutAlign::Left);
 
-    row.label(id->name + 2, RNA_struct_ui_icon(id_ptr.type)); /* id-block (src) */
-    row.label("", ICON_RIGHTARROW);                           /* expander */
-    row.label(IFACE_("Animation Data"), ICON_ANIM_DATA);      /* animdata */
+    row.label(id.name + 2, RNA_struct_ui_icon(id_ptr.type)); /* id-block (src) */
+    row.label("", ICON_RIGHTARROW);                          /* expander */
+    row.label(IFACE_("Animation Data"), ICON_ANIM_DATA);     /* animdata */
 
     layout.separator();
   }
@@ -333,7 +333,7 @@ static void nla_panel_animdata(const bContext *C, Panel *panel)
   /* Active Action Properties ------------------------------------- */
   /* action */
   ui::Layout &col = layout.column(true);
-  template_id(&col, C, &adt_ptr, "action", "ACTION_OT_new", nullptr, "NLA_OT_action_unlink");
+  template_id(col, C, &adt_ptr, "action", "ACTION_OT_new", nullptr, "NLA_OT_action_unlink");
   template_search(&col,
                   C,
                   &adt_ptr,
@@ -366,7 +366,7 @@ static void nla_panel_stripname(const bContext *C, Panel *panel)
   }
 
   ui::Layout &layout = *panel->layout;
-  ui::Block *block = layout.block();
+  ui::Block &block = *layout.block();
   block_func_handle_set(block, do_nla_region_buttons, nullptr);
 
   /* Strip Properties ------------------------------------- */
@@ -403,7 +403,7 @@ static void nla_panel_properties(const bContext *C, Panel *panel)
     return;
   }
   ui::Layout &layout = *panel->layout;
-  ui::Block *block = layout.block();
+  ui::Block &block = *layout.block();
   block_func_handle_set(block, do_nla_region_buttons, nullptr);
 
   /* Strip Properties ------------------------------------- */
@@ -468,7 +468,7 @@ static void nla_panel_actclip(const bContext *C, Panel *panel)
   }
   ui::Layout &layout = *panel->layout;
 
-  ui::Block *block = layout.block();
+  ui::Block &block = *layout.block();
   block_func_handle_set(block, do_nla_region_buttons, nullptr);
   layout.use_property_split_set(true);
   layout.use_property_decorate_set(false);
@@ -478,14 +478,14 @@ static void nla_panel_actclip(const bContext *C, Panel *panel)
   ui::Layout &action_col = layout.column(true);
   action_col.prop(&strip_ptr, "action", UI_ITEM_NONE, std::nullopt, ICON_ACTION);
 
-  NlaStrip *strip = static_cast<NlaStrip *>(strip_ptr.data);
-  if (strip->act) {
+  const NlaStrip &strip = *static_cast<NlaStrip *>(strip_ptr.data);
+  if (strip.act) {
     BLI_assert(strip_ptr.owner_id);
 
     ID &animated_id = *strip_ptr.owner_id;
     PointerRNA animated_id_ptr = RNA_id_pointer_create(&animated_id);
-    action_col.context_ptr_set("animated_id", &animated_id_ptr);
-    action_col.context_ptr_set("nla_strip", &strip_ptr);
+    action_col.context_ptr_set("animated_id", animated_id_ptr);
+    action_col.context_ptr_set("nla_strip", strip_ptr);
     template_search(&action_col,
                     C,
                     &strip_ptr,
@@ -525,7 +525,7 @@ static void nla_panel_animated_influence_header(const bContext *C, Panel *panel)
   }
   ui::Layout &layout = *panel->layout;
 
-  ui::Block *block = layout.block();
+  ui::Block &block = *layout.block();
   block_func_handle_set(block, do_nla_region_buttons, nullptr);
 
   ui::Layout &col = layout.column(true);
@@ -543,7 +543,7 @@ static void nla_panel_evaluation(const bContext *C, Panel *panel)
 
   ui::Layout &layout = *panel->layout;
 
-  ui::Block *block = layout.block();
+  ui::Block &block = *layout.block();
   block_func_handle_set(block, do_nla_region_buttons, nullptr);
   layout.use_property_split_set(true);
 
@@ -560,7 +560,7 @@ static void nla_panel_animated_strip_time_header(const bContext *C, Panel *panel
   }
   ui::Layout &layout = *panel->layout;
 
-  ui::Block *block = layout.block();
+  ui::Block &block = *layout.block();
   block_func_handle_set(block, do_nla_region_buttons, nullptr);
 
   ui::Layout &col = layout.column(true);
@@ -576,7 +576,7 @@ static void nla_panel_animated_strip_time(const bContext *C, Panel *panel)
   }
   ui::Layout &layout = *panel->layout;
 
-  ui::Block *block = layout.block();
+  ui::Block &block = *layout.block();
   block_func_handle_set(block, do_nla_region_buttons, nullptr);
   layout.use_property_split_set(true);
 
@@ -588,10 +588,10 @@ static void nla_panel_animated_strip_time(const bContext *C, Panel *panel)
 
 static void nla_fmodifier_panel_id(void *fcm_link, char *r_name)
 {
-  FModifier *fcm = static_cast<FModifier *>(fcm_link);
-  eFModifier_Types type = eFModifier_Types(fcm->type);
-  const FModifierTypeInfo *fmi = get_fmodifier_typeinfo(type);
-  BLI_snprintf_utf8(r_name, BKE_ST_MAXNAME, "%s_PT_%s", NLA_FMODIFIER_PANEL_PREFIX, fmi->name);
+  const FModifier &fcm = *static_cast<FModifier *>(fcm_link);
+  eFModifier_Types type = eFModifier_Types(fcm.type);
+  const FModifierTypeInfo &fmi = *get_fmodifier_typeinfo(type);
+  BLI_snprintf_utf8(r_name, BKE_ST_MAXNAME, "%s_PT_%s", NLA_FMODIFIER_PANEL_PREFIX, fmi.name);
 }
 
 /* F-Modifiers for active NLA-Strip */
@@ -603,9 +603,9 @@ static void nla_panel_modifiers(const bContext *C, Panel *panel)
   if (!nla_panel_context(C, nullptr, nullptr, &strip_ptr)) {
     return;
   }
-  NlaStrip *strip = static_cast<NlaStrip *>(strip_ptr.data);
+  NlaStrip &strip = *static_cast<NlaStrip *>(strip_ptr.data);
 
-  ui::Block *block = panel->layout->block();
+  ui::Block &block = *panel->layout->block();
   block_func_handle_set(block, do_nla_region_buttons, nullptr);
 
   /* 'add modifier' button at top of panel */
@@ -622,12 +622,12 @@ static void nla_panel_modifiers(const bContext *C, Panel *panel)
     sub.op("NLA_OT_fmodifier_paste", "", ICON_PASTEDOWN);
   }
 
-  ANIM_fmodifier_panels(C, strip_ptr.owner_id, &strip->modifiers, nla_fmodifier_panel_id);
+  ANIM_fmodifier_panels(*C, strip_ptr.owner_id, strip.modifiers, nla_fmodifier_panel_id);
 }
 
 /* ******************* general ******************************** */
 
-void nla_buttons_register(ARegionType *art)
+void nla_buttons_register(ARegionType &art)
 {
   PanelType *pt;
 
@@ -639,7 +639,7 @@ void nla_buttons_register(ARegionType *art)
   pt->flag = PANEL_TYPE_NO_HEADER;
   pt->draw = nla_panel_animdata;
   pt->poll = nla_animdata_panel_poll;
-  BLI_addtail(&art->paneltypes, pt);
+  BLI_addtail(&art.paneltypes, pt);
 
   pt = MEM_new_zeroed<PanelType>("spacetype nla panel properties");
   STRNCPY_UTF8(pt->idname, "NLA_PT_stripname");
@@ -649,16 +649,16 @@ void nla_buttons_register(ARegionType *art)
   pt->flag = PANEL_TYPE_NO_HEADER;
   pt->draw = nla_panel_stripname;
   pt->poll = nla_strip_panel_poll;
-  BLI_addtail(&art->paneltypes, pt);
+  BLI_addtail(&art.paneltypes, pt);
 
-  PanelType *pt_properties = pt = MEM_new_zeroed<PanelType>("spacetype nla panel properties");
+  PanelType &pt_properties = *(pt = MEM_new_zeroed<PanelType>("spacetype nla panel properties"));
   STRNCPY_UTF8(pt->idname, "NLA_PT_properties");
   STRNCPY_UTF8(pt->label, N_("Active Strip"));
   STRNCPY_UTF8(pt->category, "Strip");
   STRNCPY_UTF8(pt->translation_context, BLT_I18NCONTEXT_DEFAULT_BPYRNA);
   pt->draw = nla_panel_properties;
   pt->poll = nla_strip_panel_poll;
-  BLI_addtail(&art->paneltypes, pt);
+  BLI_addtail(&art.paneltypes, pt);
 
   pt = MEM_new_zeroed<PanelType>("spacetype nla panel properties");
   STRNCPY_UTF8(pt->idname, "NLA_PT_actionclip");
@@ -668,7 +668,7 @@ void nla_buttons_register(ARegionType *art)
   pt->draw = nla_panel_actclip;
   pt->flag = PANEL_TYPE_DEFAULT_CLOSED;
   pt->poll = nla_strip_actclip_panel_poll;
-  BLI_addtail(&art->paneltypes, pt);
+  BLI_addtail(&art.paneltypes, pt);
 
   pt = MEM_new_zeroed<PanelType>("spacetype nla panel evaluation");
   STRNCPY_UTF8(pt->idname, "NLA_PT_evaluation");
@@ -678,11 +678,11 @@ void nla_buttons_register(ARegionType *art)
   STRNCPY_UTF8(pt->translation_context, BLT_I18NCONTEXT_DEFAULT_BPYRNA);
   pt->draw = nla_panel_evaluation;
   pt->draw_header = nla_panel_animated_influence_header;
-  pt->parent = pt_properties;
+  pt->parent = &pt_properties;
   pt->flag = PANEL_TYPE_DEFAULT_CLOSED;
   pt->poll = nla_strip_eval_panel_poll;
-  BLI_addtail(&pt_properties->children, BLI_genericNodeN(pt));
-  BLI_addtail(&art->paneltypes, pt);
+  BLI_addtail(&pt_properties.children, BLI_genericNodeN(pt));
+  BLI_addtail(&art.paneltypes, pt);
 
   pt = MEM_new_zeroed<PanelType>("spacetype nla panel animated strip time");
   STRNCPY_UTF8(pt->idname, "NLA_PT_animated_strip_time");
@@ -692,11 +692,11 @@ void nla_buttons_register(ARegionType *art)
   STRNCPY_UTF8(pt->translation_context, BLT_I18NCONTEXT_DEFAULT_BPYRNA);
   pt->draw = nla_panel_animated_strip_time;
   pt->draw_header = nla_panel_animated_strip_time_header;
-  pt->parent = pt_properties;
+  pt->parent = &pt_properties;
   pt->flag = PANEL_TYPE_DEFAULT_CLOSED;
   pt->poll = nla_strip_eval_panel_poll;
-  BLI_addtail(&pt_properties->children, BLI_genericNodeN(pt));
-  BLI_addtail(&art->paneltypes, pt);
+  BLI_addtail(&pt_properties.children, BLI_genericNodeN(pt));
+  BLI_addtail(&art.paneltypes, pt);
 
   pt = MEM_new_zeroed<PanelType>("spacetype nla panel modifiers");
   STRNCPY_UTF8(pt->idname, "NLA_PT_modifiers");
@@ -706,7 +706,7 @@ void nla_buttons_register(ARegionType *art)
   pt->draw = nla_panel_modifiers;
   pt->poll = nla_strip_eval_panel_poll;
   pt->flag = PANEL_TYPE_NO_HEADER;
-  BLI_addtail(&art->paneltypes, pt);
+  BLI_addtail(&art.paneltypes, pt);
 
   ANIM_modifier_panels_register_graph_and_NLA(
       art, NLA_FMODIFIER_PANEL_PREFIX, nla_strip_eval_panel_poll);

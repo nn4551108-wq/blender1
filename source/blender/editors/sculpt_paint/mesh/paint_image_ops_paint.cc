@@ -61,21 +61,21 @@ struct PaintGradientData {
   float start_mouse[2] = {0.0f, 0.0f};
 };
 
-static void gradient_draw_line(bContext *C,
+static void gradient_draw_line(bContext &C,
                                const int2 &xy,
                                const float2 & /*tilt*/,
                                void *customdata)
 {
-  PaintGradientData *gradient_data = static_cast<PaintGradientData *>(customdata);
+  const PaintGradientData *gradient_data = static_cast<PaintGradientData *>(customdata);
 
   if (gradient_data) {
     GPU_line_smooth(true);
     GPU_blend(GPU_BLEND_ALPHA);
 
-    GPUVertFormat *format = immVertexFormat();
+    GPUVertFormat &format = immVertexFormat();
     uint pos = GPU_vertformat_attr_add(format, "pos", gpu::VertAttrType::SFLOAT_32_32);
 
-    ARegion *region = CTX_wm_region(C);
+    const ARegion &region = *CTX_wm_region(C);
 
     immBindBuiltinProgram(GPU_SHADER_3D_UNIFORM_COLOR);
 
@@ -85,8 +85,8 @@ static void gradient_draw_line(bContext *C,
     immBegin(GPU_PRIM_LINES, 2);
     immVertex2fv(pos, float2(xy));
     immVertex2f(pos,
-                gradient_data->start_mouse[0] + region->winrct.xmin,
-                gradient_data->start_mouse[1] + region->winrct.ymin);
+                gradient_data->start_mouse[0] + region.winrct.xmin,
+                gradient_data->start_mouse[1] + region.winrct.ymin);
     immEnd();
 
     GPU_line_width(2.0);
@@ -95,8 +95,8 @@ static void gradient_draw_line(bContext *C,
     immBegin(GPU_PRIM_LINES, 2);
     immVertex2fv(pos, float2(xy));
     immVertex2f(pos,
-                gradient_data->start_mouse[0] + region->winrct.xmin,
-                gradient_data->start_mouse[1] + region->winrct.ymin);
+                gradient_data->start_mouse[0] + region.winrct.xmin,
+                gradient_data->start_mouse[1] + region.winrct.ymin);
     immEnd();
 
     immUnbindProgram();
@@ -116,7 +116,7 @@ struct ImagePaintStroke final : public PaintStroke {
 
  public:
   ImagePaintStroke(bContext *C, wmOperator *op, const wmEvent *event)
-      : PaintStroke(C, op, event, PaintMode::Texture2D)
+      : PaintStroke(*C, *op, event, PaintMode::Texture2D)
   {
   }
 
@@ -124,20 +124,20 @@ struct ImagePaintStroke final : public PaintStroke {
   bool test_start(wmOperator *op, float2 mouse) override;
   void update_step(wmOperator *op, const StrokeStep &stroke_step) override;
   void redraw(bool final) override;
-  bool test_cancel() override;
+  bool test_cancel() const override;
   void done(bool is_cancel, bool stroke_started) override;
 };
 
 void ImagePaintStroke::update_step(wmOperator *op, const StrokeStep &stroke_step)
 {
-  Paint *paint = BKE_paint_get_active_from_context(this->evil_C);
-  bke::PaintRuntime *paint_runtime = paint->runtime;
-  Brush *brush = BKE_paint_brush(paint);
+  Paint &paint = *BKE_paint_get_active_from_context(this->evil_C);
+  const bke::PaintRuntime *paint_runtime = paint.runtime;
+  Brush &brush = *BKE_paint_brush(&paint);
 
-  float alphafac = (brush->flag & BRUSH_ACCUMULATE) ? paint_runtime->overlap_factor : 1.0f;
+  float alphafac = (brush.flag & BRUSH_ACCUMULATE) ? paint_runtime->overlap_factor : 1.0f;
 
   /* initial brush values. Maybe it should be considered moving these to stroke system */
-  float startalpha = BKE_brush_alpha_get(paint, brush);
+  float startalpha = BKE_brush_alpha_get(paint, &brush);
 
   float distance = this->stroke_distance();
   int eraser = RNA_boolean_get(op->ptr, "pen_flip");
@@ -148,22 +148,22 @@ void ImagePaintStroke::update_step(wmOperator *op, const StrokeStep &stroke_step
   float size = stroke_step.size;
 
   /* stroking with fill tool only acts on stroke end */
-  if (brush->image_brush_type == IMAGE_PAINT_BRUSH_TYPE_FILL) {
+  if (brush.image_brush_type == IMAGE_PAINT_BRUSH_TYPE_FILL) {
     copy_v2_v2(this->gradient_data.prev_mouse, mouse);
     return;
   }
 
   if (BKE_brush_use_alpha_pressure(brush)) {
-    pressure = BKE_curvemapping_evaluateF(brush->curve_strength, 0, pressure);
+    pressure = BKE_curvemapping_evaluateF(*brush.curve_strength, 0, pressure);
     BKE_brush_alpha_set(paint, brush, max_ff(0.0f, startalpha * pressure * alphafac));
   }
   else {
     BKE_brush_alpha_set(paint, brush, max_ff(0.0f, startalpha * alphafac));
   }
 
-  if (ELEM(brush->stroke_method, BRUSH_STROKE_DRAG_DOT, BRUSH_STROKE_ANCHORED)) {
-    UndoStack *ustack = CTX_wm_manager(this->evil_C)->runtime->undo_stack;
-    ED_image_undo_restore(ustack->step_init);
+  if (ELEM(brush.stroke_method, BRUSH_STROKE_DRAG_DOT, BRUSH_STROKE_ANCHORED)) {
+    UndoStack &ustack = *CTX_wm_manager(*this->evil_C)->runtime->undo_stack;
+    ED_image_undo_restore(ustack.step_init);
   }
 
   paint_2d_stroke(
@@ -182,22 +182,22 @@ void ImagePaintStroke::redraw(bool final)
 
 void ImagePaintStroke::done(const bool is_cancel, const bool /*stroke_started*/)
 {
-  Scene *scene = CTX_data_scene(this->evil_C);
-  ToolSettings *toolsettings = scene->toolsettings;
+  Scene &scene = *CTX_data_scene(this->evil_C);
+  ToolSettings &toolsettings = *scene.toolsettings;
 
   const Paint *paint = BKE_paint_get_active_from_context(this->evil_C);
-  Brush *brush = BKE_paint_brush(&toolsettings->imapaint.paint);
+  Brush *brush = BKE_paint_brush(&toolsettings.imapaint.paint);
 
   if (stroke_handle_ == nullptr) {
     paint_brush_exit_tex(brush);
     return;
   }
 
-  toolsettings->imapaint.flag &= ~IMAGEPAINT_DRAWING;
+  toolsettings.imapaint.flag &= ~IMAGEPAINT_DRAWING;
 
   if (brush->image_brush_type == IMAGE_PAINT_BRUSH_TYPE_FILL) {
     if (brush->flag & BRUSH_USE_GRADIENT) {
-      paint_2d_gradient_fill(evil_C,
+      paint_2d_gradient_fill(*evil_C,
                              brush,
                              this->gradient_data.start_mouse,
                              this->gradient_data.prev_mouse,
@@ -211,7 +211,7 @@ void ImagePaintStroke::done(const bool is_cancel, const bool /*stroke_started*/)
       else {
         copy_v3_v3(color, BKE_brush_color_get(paint, brush));
       }
-      paint_2d_bucket_fill(evil_C,
+      paint_2d_bucket_fill(*evil_C,
                            color,
                            brush,
                            this->gradient_data.start_mouse,
@@ -231,7 +231,7 @@ std::optional<float3> ImagePaintStroke::get_location(const float2 /*mouse*/,
   return std::nullopt;
 }
 
-bool ImagePaintStroke::test_cancel()
+bool ImagePaintStroke::test_cancel() const
 {
   return true;
 }
@@ -240,22 +240,22 @@ bool ImagePaintStroke::test_start(wmOperator *op, const float2 mouse)
 {
   CTX_data_ensure_evaluated_depsgraph(evil_C);
 
-  const Main *bmain = CTX_data_main(evil_C);
-  Scene *scene = CTX_data_scene(evil_C);
-  ToolSettings *settings = scene->toolsettings;
+  const Main &bmain = *CTX_data_main(evil_C);
+  Scene &scene = *CTX_data_scene(evil_C);
+  ToolSettings &settings = *scene.toolsettings;
 
   ViewLayer *view_layer = CTX_data_view_layer(evil_C);
-  BKE_view_layer_synced_ensure(*bmain, scene, view_layer);
+  BKE_view_layer_synced_ensure(bmain, &scene, view_layer);
 
-  BLI_assert(!CTX_wm_region_view3d(evil_C));
+  BLI_assert(!CTX_wm_region_view3d(*evil_C));
 
-  Brush *brush = BKE_paint_brush(&settings->imapaint.paint);
+  Brush *brush = BKE_paint_brush(&settings.imapaint.paint);
   auto mode = RNA_enum_get<BrushStrokeMode>(op->ptr, "mode");
 
   copy_v2_v2(this->gradient_data.prev_mouse, mouse);
   copy_v2_v2(this->gradient_data.start_mouse, mouse);
 
-  stroke_handle_ = paint_2d_new_stroke(evil_C, op, mode);
+  stroke_handle_ = paint_2d_new_stroke(*evil_C, op, mode);
   if (stroke_handle_ == nullptr) {
     return false;
   }
@@ -263,14 +263,14 @@ bool ImagePaintStroke::test_start(wmOperator *op, const float2 mouse)
   if ((brush->image_brush_type == IMAGE_PAINT_BRUSH_TYPE_FILL) &&
       (brush->flag & BRUSH_USE_GRADIENT))
   {
-    this->cursor_ = WM_cursor_overlay_activate(SPACE_TYPE_ANY,
-                                               RGN_TYPE_ANY,
-                                               ED_image_tools_paint_poll,
-                                               gradient_draw_line,
-                                               &this->gradient_data);
+    this->cursor_ = &WM_cursor_overlay_activate(SPACE_TYPE_ANY,
+                                                RGN_TYPE_ANY,
+                                                ED_image_tools_paint_poll,
+                                                gradient_draw_line,
+                                                &this->gradient_data);
   }
 
-  settings->imapaint.flag |= IMAGEPAINT_DRAWING;
+  settings.imapaint.flag |= IMAGEPAINT_DRAWING;
   ED_image_undo_push_begin(op->type->name, PaintMode::Texture2D);
 
   BKE_curvemapping_init(brush->curve_rand_hue);
@@ -290,7 +290,7 @@ struct TexturePaintStroke final : public PaintStroke {
 
  public:
   TexturePaintStroke(bContext *C, wmOperator *op, const wmEvent *event)
-      : PaintStroke(C, op, event, PaintMode::Texture3D)
+      : PaintStroke(*C, *op, event, PaintMode::Texture3D)
   {
   }
 
@@ -298,20 +298,20 @@ struct TexturePaintStroke final : public PaintStroke {
   bool test_start(wmOperator *op, float2 mouse) override;
   void update_step(wmOperator *op, const StrokeStep &stroke_step) override;
   void redraw(bool final) override;
-  bool test_cancel() override;
+  bool test_cancel() const override;
   void done(bool is_cancel, bool stroke_started) override;
 };
 
 void TexturePaintStroke::update_step(wmOperator *op, const StrokeStep &stroke_step)
 {
-  Paint *paint = BKE_paint_get_active_from_context(this->evil_C);
-  bke::PaintRuntime *paint_runtime = paint->runtime;
-  Brush *brush = BKE_paint_brush(paint);
+  Paint &paint = *BKE_paint_get_active_from_context(this->evil_C);
+  const bke::PaintRuntime *paint_runtime = paint.runtime;
+  Brush &brush = *BKE_paint_brush(&paint);
 
-  float alphafac = (brush->flag & BRUSH_ACCUMULATE) ? paint_runtime->overlap_factor : 1.0f;
+  float alphafac = (brush.flag & BRUSH_ACCUMULATE) ? paint_runtime->overlap_factor : 1.0f;
 
   /* initial brush values. Maybe it should be considered moving these to stroke system */
-  float startalpha = BKE_brush_alpha_get(paint, brush);
+  float startalpha = BKE_brush_alpha_get(paint, &brush);
 
   float distance = this->stroke_distance();
   int eraser = RNA_boolean_get(op->ptr, "pen_flip");
@@ -322,22 +322,22 @@ void TexturePaintStroke::update_step(wmOperator *op, const StrokeStep &stroke_st
   float size = stroke_step.size;
 
   /* stroking with fill tool only acts on stroke end */
-  if (brush->image_brush_type == IMAGE_PAINT_BRUSH_TYPE_FILL) {
+  if (brush.image_brush_type == IMAGE_PAINT_BRUSH_TYPE_FILL) {
     copy_v2_v2(this->gradient_data.prev_mouse, mouse);
     return;
   }
 
   if (BKE_brush_use_alpha_pressure(brush)) {
-    pressure = BKE_curvemapping_evaluateF(brush->curve_strength, 0, pressure);
+    pressure = BKE_curvemapping_evaluateF(*brush.curve_strength, 0, pressure);
     BKE_brush_alpha_set(paint, brush, max_ff(0.0f, startalpha * pressure * alphafac));
   }
   else {
     BKE_brush_alpha_set(paint, brush, max_ff(0.0f, startalpha * alphafac));
   }
 
-  if (ELEM(brush->stroke_method, BRUSH_STROKE_DRAG_DOT, BRUSH_STROKE_ANCHORED)) {
-    UndoStack *ustack = CTX_wm_manager(this->evil_C)->runtime->undo_stack;
-    ED_image_undo_restore(ustack->step_init);
+  if (ELEM(brush.stroke_method, BRUSH_STROKE_DRAG_DOT, BRUSH_STROKE_ANCHORED)) {
+    UndoStack &ustack = *CTX_wm_manager(*this->evil_C)->runtime->undo_stack;
+    ED_image_undo_restore(ustack.step_init);
   }
 
   paint_proj_stroke(evil_C,
@@ -362,18 +362,18 @@ void TexturePaintStroke::redraw(bool final)
 
 void TexturePaintStroke::done(const bool is_cancel, const bool /*stroke_started*/)
 {
-  Scene *scene = CTX_data_scene(this->evil_C);
-  ToolSettings *toolsettings = scene->toolsettings;
+  Scene &scene = *CTX_data_scene(this->evil_C);
+  ToolSettings &toolsettings = *scene.toolsettings;
 
   const Paint *paint = BKE_paint_get_active_from_context(this->evil_C);
-  Brush *brush = BKE_paint_brush(&toolsettings->imapaint.paint);
+  Brush *brush = BKE_paint_brush(&toolsettings.imapaint.paint);
 
   if (stroke_handle_ == nullptr) {
     paint_brush_exit_tex(brush);
     return;
   }
 
-  toolsettings->imapaint.flag &= ~IMAGEPAINT_DRAWING;
+  toolsettings.imapaint.flag &= ~IMAGEPAINT_DRAWING;
 
   if (brush->image_brush_type == IMAGE_PAINT_BRUSH_TYPE_FILL) {
     paint_proj_stroke(evil_C,
@@ -383,7 +383,7 @@ void TexturePaintStroke::done(const bool is_cancel, const bool /*stroke_started*
                       this->stroke_flipped(),
                       1.0,
                       0.0,
-                      BKE_brush_radius_get(paint, brush));
+                      BKE_brush_radius_get(*paint, brush));
     /* two redraws, one for GPU update, one for notification */
     paint_proj_redraw(evil_C, stroke_handle_, false);
     paint_proj_redraw(evil_C, stroke_handle_, true);
@@ -402,7 +402,7 @@ std::optional<float3> TexturePaintStroke::get_location(const float2 /*mouse*/,
   return float3(0.0f, 0.0f, 0.0f);
 }
 
-bool TexturePaintStroke::test_cancel()
+bool TexturePaintStroke::test_cancel() const
 {
   return true;
 }
@@ -411,20 +411,20 @@ bool TexturePaintStroke::test_start(wmOperator *op, const float2 mouse)
 {
   CTX_data_ensure_evaluated_depsgraph(evil_C);
 
-  const Main *bmain = CTX_data_main(evil_C);
-  Scene *scene = CTX_data_scene(evil_C);
-  ToolSettings *settings = scene->toolsettings;
+  const Main &bmain = *CTX_data_main(evil_C);
+  Scene &scene = *CTX_data_scene(evil_C);
+  ToolSettings *settings = scene.toolsettings;
 
   ViewLayer *view_layer = CTX_data_view_layer(evil_C);
-  BKE_view_layer_synced_ensure(*bmain, scene, view_layer);
-  Object *ob = BKE_view_layer_active_object_get(view_layer);
+  BKE_view_layer_synced_ensure(bmain, &scene, view_layer);
+  Object &ob = *BKE_view_layer_active_object_get(view_layer);
 
-  BLI_assert(CTX_wm_view3d(evil_C));
+  BLI_assert(CTX_wm_view3d(*evil_C));
 
   bool uvs, mat, tex, stencil;
-  if (!ED_paint_proj_mesh_data_check(*scene, *ob, &uvs, &mat, &tex, &stencil)) {
+  if (!ED_paint_proj_mesh_data_check(scene, ob, &uvs, &mat, &tex, &stencil)) {
     ED_paint_data_warning(op->reports, uvs, mat, tex, stencil);
-    WM_event_add_notifier(evil_C, NC_SCENE | ND_TOOLSETTINGS, nullptr);
+    WM_event_add_notifier(*evil_C, NC_SCENE | ND_TOOLSETTINGS, nullptr);
     return false;
   }
 
@@ -445,11 +445,11 @@ bool TexturePaintStroke::test_start(wmOperator *op, const float2 mouse)
   if ((brush->image_brush_type == IMAGE_PAINT_BRUSH_TYPE_FILL) &&
       (brush->flag & BRUSH_USE_GRADIENT))
   {
-    cursor_ = WM_cursor_overlay_activate(SPACE_TYPE_ANY,
-                                         RGN_TYPE_ANY,
-                                         ED_image_tools_paint_poll,
-                                         gradient_draw_line,
-                                         &this->gradient_data);
+    cursor_ = &WM_cursor_overlay_activate(SPACE_TYPE_ANY,
+                                          RGN_TYPE_ANY,
+                                          ED_image_tools_paint_poll,
+                                          gradient_draw_line,
+                                          &this->gradient_data);
   }
 
   settings->imapaint.flag |= IMAGEPAINT_DRAWING;
@@ -472,14 +472,14 @@ struct ExperimentalTexturePaintStroke final : public PaintStroke {
   ImagePaintSettings *settings_;
 
   ExperimentalTexturePaintStroke(bContext *C, wmOperator *op, const wmEvent *event)
-      : PaintStroke(C, op, event, PaintMode::Texture3D)
+      : PaintStroke(*C, *op, event, PaintMode::Texture3D)
   {
     base_ = CTX_data_active_base(C);
-    ToolSettings *tool_settings = CTX_data_tool_settings(C);
-    settings_ = &tool_settings->imapaint;
+    ToolSettings &tool_settings = *CTX_data_tool_settings(C);
+    settings_ = &tool_settings.imapaint;
 
     if (!G.background) {
-      view3d_operator_needs_gpu(C);
+      view3d_operator_needs_gpu(*C);
     }
 
     Object &ob = *CTX_data_active_object(C);
@@ -498,7 +498,7 @@ struct ExperimentalTexturePaintStroke final : public PaintStroke {
 
       if (this->brush && this->brush->image_brush_type == IMAGE_PAINT_BRUSH_TYPE_MASK) {
         toggle_settings.invert = toggle_settings.invert ^
-                                 ((tool_settings->imapaint.flag &
+                                 ((tool_settings.imapaint.flag &
                                    IMAGEPAINT_PROJECT_LAYER_STENCIL_INV) != 0);
       }
 
@@ -508,7 +508,7 @@ struct ExperimentalTexturePaintStroke final : public PaintStroke {
     }
 
     Depsgraph *depsgraph = CTX_data_ensure_evaluated_depsgraph(C);
-    BKE_sculptsession_update_for_edit(depsgraph, &ob, true);
+    BKE_sculptsession_update_for_edit(depsgraph, ob, true);
 
     ED_paint_brush_type_update_sticky_shading_color(C, &ob);
   }
@@ -517,7 +517,7 @@ struct ExperimentalTexturePaintStroke final : public PaintStroke {
   bool test_start(wmOperator *op, float2 mouse) override;
   void update_step(wmOperator *op, const StrokeStep &stroke_step) override;
   void redraw(bool final) override;
-  bool test_cancel() override;
+  bool test_cancel() const override;
   void done(bool is_cancel, bool stroke_started) override;
 };
 
@@ -584,12 +584,12 @@ bool ExperimentalTexturePaintStroke::test_start(wmOperator *op, float2 mouse)
   return true;
 };
 
-static void stroke_cache_update(ViewContext & /*vc*/,
+static void stroke_cache_update(const ViewContext & /*vc*/,
                                 Paint &paint,
                                 Object &object,
                                 const PaintStroke::StrokeStep &stroke_step)
 {
-  bke::PaintRuntime &paint_runtime = *paint.runtime;
+  const bke::PaintRuntime &paint_runtime = *paint.runtime;
   SculptSession &ss = *object.runtime->sculpt_session;
   StrokeCache &cache = *ss.cache;
   Brush &brush = *BKE_paint_brush(&paint);
@@ -612,15 +612,15 @@ static void stroke_cache_update(ViewContext & /*vc*/,
   if (stroke_is_first_brush_step_of_symmetry_pass(*ss.cache)) {
     cache.initial_radius = object_space_radius_get(*cache.vc, paint, brush, cache.location);
 
-    if (!BKE_brush_use_locked_size(&paint, &brush)) {
-      BKE_brush_unprojected_size_set(&paint, &brush, cache.initial_radius * 2.0f);
+    if (!BKE_brush_use_locked_size(paint, brush)) {
+      BKE_brush_unprojected_size_set(paint, brush, cache.initial_radius * 2.0f);
     }
   }
 
-  if (BKE_brush_use_size_pressure(&brush) &&
+  if (BKE_brush_use_size_pressure(brush) &&
       paint_supports_dynamic_size(brush, PaintMode::Texture3D))
   {
-    const float pressure_eval = BKE_curvemapping_evaluateF(brush.curve_size, 0, cache.pressure);
+    const float pressure_eval = BKE_curvemapping_evaluateF(*brush.curve_size, 0, cache.pressure);
     cache.radius = cache.initial_radius * pressure_eval;
   }
   else if (brush.stroke_method == BRUSH_STROKE_ANCHORED) {
@@ -635,7 +635,7 @@ static void stroke_cache_update(ViewContext & /*vc*/,
   cache.hardness = brush.hardness;
   /* TODO: Extend the brush "capabilities" checks to handle multi-mode */
   if (brush.flag & BRUSH_HARDNESS_PRESSURE) {
-    cache.hardness *= BKE_curvemapping_evaluateF(brush.curve_hardness, 0, cache.pressure);
+    cache.hardness *= BKE_curvemapping_evaluateF(*brush.curve_hardness, 0, cache.pressure);
   }
 
   /* TODO: Brush delta */
@@ -651,18 +651,18 @@ static void do_brush_action(const Depsgraph &depsgraph,
   /* TODO: Dynamic brush name */
   ImagePaintSettings &image_paint_settings = scene.toolsettings->imapaint;
   TexturePaintData *mode_data = static_cast<TexturePaintData *>(paint_mode_data);
-  SculptSession &ss = *ob.runtime->sculpt_session;
+  const SculptSession &ss = *ob.runtime->sculpt_session;
   IndexMaskMemory memory;
 
   const bool is_mask_brush = brush.image_brush_type == IMAGE_PAINT_BRUSH_TYPE_MASK;
   const bool use_stencil_mask = (image_paint_settings.flag & IMAGEPAINT_PROJECT_LAYER_STENCIL) !=
                                 0;
-  Image *image = is_mask_brush ? mode_data->mask_data->image : mode_data->image_data->image;
+  Image &image = *(is_mask_brush ? mode_data->mask_data->image : mode_data->image_data->image);
   ImageUser image_user = is_mask_brush ? mode_data->mask_data->image_user_get() :
                                          mode_data->image_data->image_user_get();
   ImageData *mask_data = !is_mask_brush && use_stencil_mask ? mode_data->mask_data.get() : nullptr;
 
-  bke::pbvh::build_pixels(depsgraph, ob, *image, image_user);
+  bke::pbvh::build_pixels(depsgraph, ob, image, image_user);
 
   const IndexMask node_mask = gather_brush_nodes(ob, brush, memory, node_fully_masked_or_hidden);
 
@@ -672,7 +672,7 @@ static void do_brush_action(const Depsgraph &depsgraph,
   }
 
   if (auto_mask::is_enabled(image_paint_settings.paint, ob, &brush)) {
-    auto_mask::Cache &automasking = auto_mask::stroke_cache_ensure(
+    const auto_mask::Cache &automasking = auto_mask::stroke_cache_ensure(
         depsgraph, image_paint_settings.paint, &brush, ob);
     if (automasking.settings.flags & BRUSH_AUTOMASKING_CAVITY_ALL) {
       automasking.calc_cavity_factor(depsgraph, ob, node_mask);
@@ -734,8 +734,9 @@ void ExperimentalTexturePaintStroke::update_step(wmOperator * /*op*/, const Stro
 
   const bke::PaintRuntime &paint_runtime = *this->paint->runtime;
   const float overlap = paint_runtime.overlap_factor;
-  const float pressure = BKE_brush_use_alpha_pressure(brush) ?
-                             BKE_curvemapping_evaluateF(brush->curve_strength, 0, cache.pressure) :
+  const float pressure = BKE_brush_use_alpha_pressure(*brush) ?
+                             BKE_curvemapping_evaluateF(
+                                 *brush->curve_strength, 0, cache.pressure) :
                              1.0f;
   /* TODO: Remove hardcoded square pressure, this should be controlled by the user. */
   cache.base_brush_strength = pressure * pressure * overlap;
@@ -752,7 +753,7 @@ void ExperimentalTexturePaintStroke::update_step(wmOperator * /*op*/, const Stro
   ED_region_tag_redraw(this->vc.region);
 }
 void ExperimentalTexturePaintStroke::redraw(bool /*final*/) {}
-bool ExperimentalTexturePaintStroke::test_cancel()
+bool ExperimentalTexturePaintStroke::test_cancel() const
 {
   return true;
 }
@@ -782,18 +783,18 @@ void ExperimentalTexturePaintStroke::done(bool is_cancel, bool stroke_started)
     TexturePaintData *mode_data = static_cast<TexturePaintData *>(mode_data_.get());
     const bool is_mask_brush = this->brush &&
                                this->brush->image_brush_type == IMAGE_PAINT_BRUSH_TYPE_MASK;
-    Image *image = is_mask_brush ? mode_data->mask_data->image : mode_data->image_data->image;
+    Image &image = *(is_mask_brush ? mode_data->mask_data->image : mode_data->image_data->image);
 
-    WM_event_add_notifier(this->evil_C, NC_OBJECT | ND_DRAW, &ob);
-    WM_event_add_notifier(this->evil_C, NC_IMAGE | NA_PAINTING, image);
+    WM_event_add_notifier(*this->evil_C, NC_OBJECT | ND_DRAW, &ob);
+    WM_event_add_notifier(*this->evil_C, NC_IMAGE | NA_PAINTING, &image);
 
-    DEG_id_tag_update(&image->id, ID_RECALC_SYNC_TO_EVAL);
+    DEG_id_tag_update(&image.id, ID_RECALC_SYNC_TO_EVAL);
   }
 }
 
-static PaintStroke *create_paint_stroke(bContext *C, wmOperator *op, const wmEvent *event)
+static PaintStroke &create_paint_stroke(bContext *C, wmOperator *op, const wmEvent *event)
 {
-  if (CTX_wm_region_view3d(C)) {
+  if (CTX_wm_region_view3d(*C)) {
     auto switch_mode = RNA_enum_get<BrushSwitchMode>(op->ptr, "brush_toggle");
 
     const Paint &paint = *BKE_paint_get_active_from_context(C);
@@ -801,19 +802,19 @@ static PaintStroke *create_paint_stroke(bContext *C, wmOperator *op, const wmEve
     if (USER_EXPERIMENTAL_TEST(&U, use_3d_texture_paint) &&
         bke::brush::implements_3d_texture_paint(brush) && switch_mode == BrushSwitchMode::None)
     {
-      return MEM_new<ExperimentalTexturePaintStroke>(__func__, C, op, event);
+      return *MEM_new<ExperimentalTexturePaintStroke>(__func__, C, op, event);
     }
-    return MEM_new<TexturePaintStroke>(__func__, C, op, event);
+    return *MEM_new<TexturePaintStroke>(__func__, C, op, event);
   }
-  return MEM_new<ImagePaintStroke>(__func__, C, op, event);
+  return *MEM_new<ImagePaintStroke>(__func__, C, op, event);
 }
 
-static PaintStroke *get_paint_stroke(bContext *C, wmOperator *op)
+static PaintStroke *get_paint_stroke(const bContext &C, wmOperator *op)
 {
   if (CTX_wm_region_view3d(C)) {
     auto switch_mode = RNA_enum_get<BrushSwitchMode>(op->ptr, "brush_toggle");
 
-    const Paint &paint = *BKE_paint_get_active_from_context(C);
+    const Paint &paint = *BKE_paint_get_active_from_context(&C);
     const Brush &brush = *BKE_paint_brush_for_read(&paint);
     if (USER_EXPERIMENTAL_TEST(&U, use_3d_texture_paint) &&
         bke::brush::implements_3d_texture_paint(brush) && switch_mode == BrushSwitchMode::None)
@@ -825,12 +826,12 @@ static PaintStroke *get_paint_stroke(bContext *C, wmOperator *op)
   return static_cast<ImagePaintStroke *>(op->customdata);
 }
 
-static bool should_check_before_stroke_creation(bContext *C, wmOperator *op)
+static bool should_check_before_stroke_creation(const bContext &C, wmOperator *op)
 {
   if (CTX_wm_region_view3d(C)) {
     auto switch_mode = RNA_enum_get<BrushSwitchMode>(op->ptr, "brush_toggle");
 
-    const Paint &paint = *BKE_paint_get_active_from_context(C);
+    const Paint &paint = *BKE_paint_get_active_from_context(&C);
     const Brush &brush = *BKE_paint_brush_for_read(&paint);
     if (USER_EXPERIMENTAL_TEST(&U, use_3d_texture_paint) &&
         bke::brush::implements_3d_texture_paint(brush) && switch_mode == BrushSwitchMode::None)
@@ -841,7 +842,7 @@ static bool should_check_before_stroke_creation(bContext *C, wmOperator *op)
   return false;
 }
 
-static bool check_preconditions(bContext *C, wmOperator *op)
+static bool check_preconditions(const bContext *C, wmOperator *op)
 {
   const Main &bmain = *CTX_data_main(C);
   Scene &scene = *CTX_data_scene(C);
@@ -852,7 +853,7 @@ static bool check_preconditions(bContext *C, wmOperator *op)
   bool uvs, mat, tex, stencil;
   if (!ED_paint_proj_mesh_data_check(scene, ob, &uvs, &mat, &tex, &stencil)) {
     ED_paint_data_warning(op->reports, uvs, mat, tex, stencil);
-    WM_event_add_notifier(C, NC_SCENE | ND_TOOLSETTINGS, nullptr);
+    WM_event_add_notifier(*C, NC_SCENE | ND_TOOLSETTINGS, nullptr);
     return false;
   }
   return true;
@@ -860,12 +861,12 @@ static bool check_preconditions(bContext *C, wmOperator *op)
 
 static wmOperatorStatus paint_invoke(bContext *C, wmOperator *op, const wmEvent *event)
 {
-  if (should_check_before_stroke_creation(C, op)) {
+  if (should_check_before_stroke_creation(*C, op)) {
     if (!check_preconditions(C, op)) {
       return OPERATOR_CANCELLED;
     }
   }
-  PaintStroke *stroke = create_paint_stroke(C, op, event);
+  PaintStroke *stroke = &create_paint_stroke(C, op, event);
 
   op->customdata = stroke;
 
@@ -873,9 +874,9 @@ static wmOperatorStatus paint_invoke(bContext *C, wmOperator *op, const wmEvent 
   OPERATOR_RETVAL_CHECK(retval);
 
   if (retval == OPERATOR_FINISHED) {
-    stroke = get_paint_stroke(C, op);
+    stroke = get_paint_stroke(*C, op);
     if (stroke) {
-      stroke->finish(C);
+      stroke->finish(*C);
       MEM_delete(stroke);
     }
     return OPERATOR_FINISHED;
@@ -890,29 +891,29 @@ static wmOperatorStatus paint_invoke(bContext *C, wmOperator *op, const wmEvent 
 
 static wmOperatorStatus paint_exec(bContext *C, wmOperator *op)
 {
-  if (should_check_before_stroke_creation(C, op)) {
+  if (should_check_before_stroke_creation(*C, op)) {
     if (!check_preconditions(C, op)) {
       return OPERATOR_CANCELLED;
     }
   }
 
-  PaintStroke *stroke = create_paint_stroke(C, op, nullptr);
-  op->customdata = stroke;
+  PaintStroke &stroke = create_paint_stroke(C, op, nullptr);
+  op->customdata = &stroke;
 
-  wmOperatorStatus ret_val = stroke->exec(C, op);
+  wmOperatorStatus ret_val = stroke.exec(*C, *op);
 
-  MEM_delete(stroke);
+  MEM_delete(&stroke);
 
   return ret_val;
 }
 
 static wmOperatorStatus paint_modal(bContext *C, wmOperator *op, const wmEvent *event)
 {
-  PaintStroke *stroke = get_paint_stroke(C, op);
-  const wmOperatorStatus retval = stroke->modal(C, op, event);
+  PaintStroke &stroke = *get_paint_stroke(*C, op);
+  const wmOperatorStatus retval = stroke.modal(C, op, event);
 
   if (ELEM(retval, OPERATOR_FINISHED, OPERATOR_CANCELLED)) {
-    MEM_delete(stroke);
+    MEM_delete(&stroke);
     op->customdata = nullptr;
   }
 
@@ -921,14 +922,14 @@ static wmOperatorStatus paint_modal(bContext *C, wmOperator *op, const wmEvent *
 
 static void paint_cancel(bContext *C, wmOperator *op)
 {
-  PaintStroke *stroke = get_paint_stroke(C, op);
-  UndoStack *ustack = CTX_wm_manager(C)->runtime->undo_stack;
-  if (ustack->step_init) {
+  PaintStroke &stroke = *get_paint_stroke(*C, op);
+  UndoStack &ustack = *CTX_wm_manager(*C)->runtime->undo_stack;
+  if (ustack.step_init) {
     /* If the user cancels a stroke when none actually started, there is nothing to undo from. */
-    ED_image_undo_restore(ustack->step_init);
+    ED_image_undo_restore(ustack.step_init);
   }
 
-  stroke->cancel(C);
+  stroke.cancel(*C);
 }
 }  // namespace ed::sculpt_paint::image::ops::paint
 
@@ -951,7 +952,7 @@ void PAINT_OT_image_paint(wmOperatorType *ot)
   /* flags */
   ot->flag = OPTYPE_BLOCKING;
 
-  paint_stroke_operator_properties(ot);
+  paint_stroke_operator_properties(*ot);
   RNA_def_boolean(
       ot->srna,
       "override_location",

@@ -30,7 +30,7 @@ FileReader *BLO_file_reader_uncompressed_from_descriptor(int filedes)
 
 FileReader *BLO_file_reader_uncompressed_from_memory(const void *mem, const int memsize)
 {
-  return BLO_file_reader_uncompressed(BLI_filereader_new_memory(mem, memsize));
+  return BLO_file_reader_uncompressed(&BLI_filereader_new_memory(mem, memsize));
 }
 
 FileReader *BLO_file_reader_uncompressed(FileReader *rawfile)
@@ -56,7 +56,7 @@ FileReader *BLO_file_reader_uncompressed(FileReader *rawfile)
   }
   if (BLI_file_magic_is_zstd(first_bytes)) {
     /* The new reader takes ownership of the rawfile. */
-    return BLI_filereader_new_zstd(rawfile);
+    return &BLI_filereader_new_zstd(rawfile);
   }
   rawfile->close(rawfile);
   return nullptr;

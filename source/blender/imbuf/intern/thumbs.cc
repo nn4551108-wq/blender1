@@ -385,7 +385,7 @@ static ImBuf *thumb_create_ex(const char *file_path,
               img = IMB_thumb_load_blend(file_path, blen_group, blen_id);
               break;
             case THB_SOURCE_FONT:
-              img = IMB_thumb_load_font(file_path, tsize, tsize);
+              img = &IMB_thumb_load_font(file_path, tsize, tsize);
               break;
             case THB_SOURCE_OBJECT_IO: {
               if (BLI_path_extension_check(file_path, ".svg")) {
@@ -409,7 +409,7 @@ static ImBuf *thumb_create_ex(const char *file_path,
         /* Image buffer is converted from float to byte and only the latter one is used, and the
          * conversion process is aware of the float color-space. So it is possible to save some
          * compute time by keeping the original color-space for movies. */
-        anim = MOV_open_file(file_path, ImBufFlags::Zero, 0, true, nullptr);
+        anim = &MOV_open_file(file_path, ImBufFlags::Zero, 0, true, nullptr);
         if (anim != nullptr) {
           img = MOV_decode_frame(anim, 0, IMB_PROXY_NONE);
           if (img == nullptr) {
@@ -442,7 +442,7 @@ static ImBuf *thumb_create_ex(const char *file_path,
         /* Save some time by only scaling byte buffer. */
         if (img->float_data()) {
           if (img->byte_data() == nullptr) {
-            IMB_byte_from_float(img);
+            IMB_byte_from_float(*img);
           }
           IMB_free_float_pixels(img);
         }
@@ -468,7 +468,7 @@ static ImBuf *thumb_create_ex(const char *file_path,
     img->color_mode = ImColorMode::RGBA;
 
     /* If we generated from a 16bit PNG e.g., we have a float rect, not a byte one - fix this. */
-    IMB_byte_from_float(img);
+    IMB_byte_from_float(*img);
     IMB_free_float_pixels(img);
 
     if (IMB_save_image(img, temp, ImBufFlags::ByteData | ImBufFlags::Metadata)) {
@@ -619,7 +619,7 @@ ImBuf *IMB_thumb_manage(const char *file_or_lib_path,
       return nullptr;
     }
 
-    IMB_byte_from_float(thumb);
+    IMB_byte_from_float(*thumb);
     IMB_free_float_pixels(thumb);
     return thumb;
   }
@@ -757,7 +757,7 @@ ImBuf *IMB_thumb_manage(const char *file_or_lib_path,
    * However, in some cases we may end loading 16bits PNGs, which generated float buffers.
    * This should be taken care of in generation step, but add also a safeguard here! */
   if (img) {
-    IMB_byte_from_float(img);
+    IMB_byte_from_float(*img);
     IMB_free_float_pixels(img);
   }
 

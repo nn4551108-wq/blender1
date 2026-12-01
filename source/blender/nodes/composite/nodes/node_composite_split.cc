@@ -103,14 +103,14 @@ class SplitOperation : public NodeOperation {
     });
   }
 
-  float2 get_position(const Domain &domain)
+  float2 get_position(const Domain &domain) const
   {
     const float2 relative_position =
         this->get_input("Position").get_single_value_default<float2>();
     return float2(domain.data_size) * relative_position;
   }
 
-  math::AngleRadian get_rotation()
+  math::AngleRadian get_rotation() const
   {
     return this->get_input("Rotation").get_single_value_default<float>();
   }
@@ -125,7 +125,7 @@ static void node_register()
 {
   static bke::bNodeType ntype;
 
-  cmp_node_type_base(&ntype, "CompositorNodeSplit"_ustr, CMP_NODE_SPLIT);
+  cmp_node_type_base(ntype, "CompositorNodeSplit"_ustr, CMP_NODE_SPLIT);
   ntype.ui_name = "Split";
   ntype.ui_description =
       "Combine two images for side-by-side display. Typically used in combination with a Viewer "

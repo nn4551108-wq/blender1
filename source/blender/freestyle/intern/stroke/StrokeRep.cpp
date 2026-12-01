@@ -537,7 +537,7 @@ void Strip::setVertexColor(const vector<StrokeVertex *> &iStrokeVertices)
 void Strip::computeTexCoord(const vector<StrokeVertex *> &iStrokeVertices, float texStep)
 {
   vector<StrokeVertex *>::const_iterator v, vend;
-  StrokeVertex *sv;
+  const StrokeVertex *sv;
   int i = 0;
   for (v = iStrokeVertices.begin(), vend = iStrokeVertices.end(); v != vend; v++) {
     sv = (*v);
@@ -556,7 +556,7 @@ void Strip::computeTexCoordWithTips(const vector<StrokeVertex *> &iStrokeVertice
                                     float texStep)
 {
   vector<StrokeVertex *>::const_iterator v, vend;
-  StrokeVertex *sv = nullptr;
+  const StrokeVertex *sv = nullptr;
   StrokeVertexRep *tvRep[2] = {nullptr};
 
   float l, fact, t;
@@ -751,7 +751,7 @@ StrokeRep::StrokeRep()
   for (int a = 0; a < MAX_MTEX; a++) {
     _mtex[a] = nullptr;
   }
-  TextureManager *ptm = TextureManager::getInstance();
+  const TextureManager *ptm = TextureManager::getInstance();
   if (ptm) {
     _textureId = ptm->getDefaultTextureId();
   }
@@ -766,24 +766,24 @@ StrokeRep::StrokeRep()
 #endif
 }
 
-StrokeRep::StrokeRep(Stroke *iStroke)
+StrokeRep::StrokeRep(Stroke &iStroke)
 {
-  _stroke = iStroke;
-  _strokeType = iStroke->getMediumType();
-  _nodeTree = iStroke->getNodeTree();
-  _hasTex = iStroke->hasTex();
-  _textureId = iStroke->getTextureId();
-  _textureStep = iStroke->getTextureStep();
+  _stroke = &iStroke;
+  _strokeType = iStroke.getMediumType();
+  _nodeTree = iStroke.getNodeTree();
+  _hasTex = iStroke.hasTex();
+  _textureId = iStroke.getTextureId();
+  _textureStep = iStroke.getTextureStep();
   for (int a = 0; a < MAX_MTEX; a++) {
-    if (iStroke->getMTex(a)) {
-      _mtex[a] = iStroke->getMTex(a);
+    if (iStroke.getMTex(a)) {
+      _mtex[a] = iStroke.getMTex(a);
     }
     else {
       _mtex[a] = nullptr;
     }
   }
   if (_textureId == 0) {
-    TextureManager *ptm = TextureManager::getInstance();
+    const TextureManager *ptm = TextureManager::getInstance();
     if (ptm) {
       _textureId = ptm->getDefaultTextureId();
     }
@@ -868,9 +868,9 @@ void StrokeRep::create()
   }
 }
 
-void StrokeRep::Render(const StrokeRenderer *iRenderer)
+void StrokeRep::Render(const StrokeRenderer &iRenderer)
 {
-  iRenderer->RenderStrokeRep(this);
+  iRenderer.RenderStrokeRep(*this);
 }
 
 } /* namespace Freestyle */

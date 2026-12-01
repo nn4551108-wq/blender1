@@ -20,10 +20,10 @@ class PseudoNoise {
   virtual ~PseudoNoise() {}
 
   real smoothNoise(real x);
-  real linearNoise(real x);
+  real linearNoise(real x) const;
 
   real turbulenceSmooth(real x, uint nbOctave = 8);
-  real turbulenceLinear(real x, uint nbOctave = 8);
+  real turbulenceLinear(real x, uint nbOctave = 8) const;
 
   static void init(long seed);
 

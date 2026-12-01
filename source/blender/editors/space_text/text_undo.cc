@@ -48,44 +48,44 @@ struct TextState {
   int cursor_column, cursor_column_select;
 };
 
-static void text_state_encode(TextState *state, Text *text, BArrayStore *buffer_store)
+static void text_state_encode(TextState &state, Text &text, BArrayStore *buffer_store)
 {
   size_t buf_len = 0;
-  uchar *buf = reinterpret_cast<uchar *>(txt_to_buf_for_undo(text, &buf_len));
-  state->buf_array_state = BLI_array_store_state_add(buffer_store, buf, buf_len, nullptr);
+  const uchar *buf = reinterpret_cast<uchar *>(txt_to_buf_for_undo(&text, &buf_len));
+  state.buf_array_state = BLI_array_store_state_add(buffer_store, buf, buf_len, nullptr);
   MEM_delete(buf);
 
-  state->cursor_line = txt_get_span(text->lines.first(), text->curl);
-  state->cursor_column = text->curc;
+  state.cursor_line = txt_get_span(text.lines.first(), text.curl);
+  state.cursor_column = text.curc;
 
   if (txt_has_sel(text)) {
-    state->cursor_line_select = (text->curl == text->sell) ?
-                                    state->cursor_line :
-                                    txt_get_span(text->lines.first(), text->sell);
-    state->cursor_column_select = text->selc;
+    state.cursor_line_select = (text.curl == text.sell) ?
+                                   state.cursor_line :
+                                   txt_get_span(text.lines.first(), text.sell);
+    state.cursor_column_select = text.selc;
   }
   else {
-    state->cursor_line_select = state->cursor_line;
-    state->cursor_column_select = state->cursor_column;
+    state.cursor_line_select = state.cursor_line;
+    state.cursor_column_select = state.cursor_column;
   }
 }
 
-static void text_state_decode(TextState *state, Text *text)
+static void text_state_decode(const TextState &state, Text *text)
 {
   size_t buf_len;
   {
     const uchar *buf = static_cast<const uchar *>(
-        BLI_array_store_state_data_get_alloc(state->buf_array_state, &buf_len));
+        BLI_array_store_state_data_get_alloc(state.buf_array_state, &buf_len));
     txt_from_buf_for_undo(text, reinterpret_cast<const char *>(buf), buf_len);
     MEM_delete(buf);
   }
 
-  const bool has_select = ((state->cursor_line != state->cursor_line_select) ||
-                           (state->cursor_column != state->cursor_column_select));
+  const bool has_select = ((state.cursor_line != state.cursor_line_select) ||
+                           (state.cursor_column != state.cursor_column_select));
   if (has_select) {
-    txt_move_to(text, state->cursor_line_select, state->cursor_column_select, false);
+    txt_move_to(text, state.cursor_line_select, state.cursor_column_select, false);
   }
-  txt_move_to(text, state->cursor_line, state->cursor_column, has_select);
+  txt_move_to(text, state.cursor_line, state.cursor_column, has_select);
 }
 
 /** \} */
@@ -109,136 +109,136 @@ static struct {
   int users;
 } g_text_buffers = {nullptr};
 
-static size_t text_undosys_step_encode_to_state(TextState *state, Text *text)
+static size_t text_undosys_step_encode_to_state(TextState *state, Text &text)
 {
   BLI_assert(BLI_array_is_zeroed(state, 1));
   if (g_text_buffers.buffer_store == nullptr) {
-    g_text_buffers.buffer_store = BLI_array_store_create(1, ARRAY_CHUNK_SIZE);
+    g_text_buffers.buffer_store = &BLI_array_store_create(1, ARRAY_CHUNK_SIZE);
   }
   g_text_buffers.users += 1;
   const size_t total_size_prev = BLI_array_store_calc_size_compacted_get(
-      g_text_buffers.buffer_store);
+      *g_text_buffers.buffer_store);
 
-  text_state_encode(state, text, g_text_buffers.buffer_store);
+  text_state_encode(*state, text, g_text_buffers.buffer_store);
 
-  return BLI_array_store_calc_size_compacted_get(g_text_buffers.buffer_store) - total_size_prev;
+  return BLI_array_store_calc_size_compacted_get(*g_text_buffers.buffer_store) - total_size_prev;
 }
 
 static bool text_undosys_poll(bContext * /*C*/)
 {
   /* Only use when operators initialized. */
-  UndoStack *ustack = ED_undo_stack_get();
-  return (ustack->step_init && (ustack->step_init->type == BKE_UNDOSYS_TYPE_TEXT));
+  const UndoStack &ustack = *ED_undo_stack_get();
+  return (ustack.step_init && (ustack.step_init->type == BKE_UNDOSYS_TYPE_TEXT));
 }
 
 static void text_undosys_step_encode_init(bContext *C, UndoStep *us_p)
 {
-  TextUndoStep *us = reinterpret_cast<TextUndoStep *>(us_p);
-  BLI_assert(BLI_array_is_zeroed(us->states, ARRAY_SIZE(us->states)));
+  TextUndoStep &us = *reinterpret_cast<TextUndoStep *>(us_p);
+  BLI_assert(BLI_array_is_zeroed(us.states, ARRAY_SIZE(us.states)));
 
   Text *text = CTX_data_edit_text(C);
 
   /* Avoid writing the initial state where possible,
    * failing to do this won't cause bugs, it's just inefficient. */
   bool write_init = true;
-  UndoStack *ustack = ED_undo_stack_get();
-  if (ustack->step_active) {
-    if (ustack->step_active->type == BKE_UNDOSYS_TYPE_TEXT) {
-      TextUndoStep *us_active = reinterpret_cast<TextUndoStep *>(ustack->step_active);
-      if (STREQ(text->id.name, us_active->text_ref.name)) {
+  UndoStack &ustack = *ED_undo_stack_get();
+  if (ustack.step_active) {
+    if (ustack.step_active->type == BKE_UNDOSYS_TYPE_TEXT) {
+      const TextUndoStep &us_active = *reinterpret_cast<TextUndoStep *>(ustack.step_active);
+      if (STREQ(text->id.name, us_active.text_ref.name)) {
         write_init = false;
       }
     }
   }
 
   if (write_init) {
-    us->step.data_size = text_undosys_step_encode_to_state(&us->states[0], text);
+    us.step.data_size = text_undosys_step_encode_to_state(&us.states[0], *text);
   }
-  us->text_ref.ptr = text;
+  us.text_ref.ptr = text;
 }
 
-static bool text_undosys_step_encode(bContext *C, Main * /*bmain*/, UndoStep *us_p)
+static bool text_undosys_step_encode(bContext *C, Main * /*bmain*/, UndoStep &us_p)
 {
-  TextUndoStep *us = reinterpret_cast<TextUndoStep *>(us_p);
+  TextUndoStep &us = reinterpret_cast<TextUndoStep &>(us_p);
 
-  Text *text = us->text_ref.ptr;
-  BLI_assert(text == CTX_data_edit_text(C));
+  Text &text = *us.text_ref.ptr;
+  BLI_assert(&text == CTX_data_edit_text(C));
   UNUSED_VARS_NDEBUG(C);
 
-  us->step.data_size += text_undosys_step_encode_to_state(&us->states[1], text);
+  us.step.data_size += text_undosys_step_encode_to_state(&us.states[1], text);
 
-  us_p->is_applied = true;
+  us_p.is_applied = true;
 
   return true;
 }
 
 static void text_undosys_step_decode(
-    bContext *C, Main * /*bmain*/, UndoStep *us_p, const eUndoStepDir dir, bool is_final)
+    bContext &C, Main * /*bmain*/, UndoStep &us_p, const eUndoStepDir dir, bool is_final)
 {
   BLI_assert(dir != STEP_INVALID);
 
-  TextUndoStep *us = reinterpret_cast<TextUndoStep *>(us_p);
-  Text *text = us->text_ref.ptr;
+  TextUndoStep &us = reinterpret_cast<TextUndoStep &>(us_p);
+  Text &text = *us.text_ref.ptr;
 
-  TextState *state;
-  if ((us->states[0].buf_array_state != nullptr) && (dir == STEP_UNDO) && !is_final) {
-    state = &us->states[0];
+  const TextState *state;
+  if ((us.states[0].buf_array_state != nullptr) && (dir == STEP_UNDO) && !is_final) {
+    state = &us.states[0];
   }
   else {
-    state = &us->states[1];
+    state = &us.states[1];
   }
 
-  text_state_decode(state, text);
+  text_state_decode(*state, &text);
 
   SpaceText *st = CTX_wm_space_text(C);
   if (st) {
     /* Not essential, always show text being undo where possible. */
-    st->text = text;
+    st->text = &text;
   }
   space_text_update_cursor_moved(C);
   space_text_drawcache_tag_update(st, true);
-  WM_event_add_notifier(C, NC_TEXT | NA_EDITED, text);
+  WM_event_add_notifier(C, NC_TEXT | NA_EDITED, &text);
 }
 
-static void text_undosys_step_free(UndoStep *us_p)
+static void text_undosys_step_free(UndoStep &us_p)
 {
-  TextUndoStep *us = reinterpret_cast<TextUndoStep *>(us_p);
+  TextUndoStep &us = reinterpret_cast<TextUndoStep &>(us_p);
 
-  for (int i = 0; i < ARRAY_SIZE(us->states); i++) {
-    TextState *state = &us->states[i];
-    if (state->buf_array_state) {
-      BLI_array_store_state_remove(g_text_buffers.buffer_store, state->buf_array_state);
+  for (int i = 0; i < ARRAY_SIZE(us.states); i++) {
+    TextState &state = us.states[i];
+    if (state.buf_array_state) {
+      BLI_array_store_state_remove(g_text_buffers.buffer_store, state.buf_array_state);
       g_text_buffers.users -= 1;
       if (g_text_buffers.users == 0) {
-        BLI_array_store_destroy(g_text_buffers.buffer_store);
+        BLI_array_store_destroy(*g_text_buffers.buffer_store);
         g_text_buffers.buffer_store = nullptr;
       }
     }
   }
 }
 
-static void text_undosys_foreach_ID_ref(UndoStep *us_p,
+static void text_undosys_foreach_ID_ref(UndoStep &us_p,
                                         UndoTypeForEachIDRefFn foreach_ID_ref_fn,
                                         void *user_data)
 {
-  TextUndoStep *us = reinterpret_cast<TextUndoStep *>(us_p);
-  foreach_ID_ref_fn(user_data, (reinterpret_cast<UndoRefID *>(&us->text_ref)));
+  TextUndoStep &us = reinterpret_cast<TextUndoStep &>(us_p);
+  foreach_ID_ref_fn(user_data, (reinterpret_cast<UndoRefID *>(&us.text_ref)));
 }
 
-void ED_text_undosys_type(UndoType *ut)
+void ED_text_undosys_type(UndoType &ut)
 {
-  ut->identifier = "TEXT";
-  ut->poll = text_undosys_poll;
-  ut->step_encode_init = text_undosys_step_encode_init;
-  ut->step_encode = text_undosys_step_encode;
-  ut->step_decode = text_undosys_step_decode;
-  ut->step_free = text_undosys_step_free;
+  ut.identifier = "TEXT";
+  ut.poll = text_undosys_poll;
+  ut.step_encode_init = text_undosys_step_encode_init;
+  ut.step_encode = text_undosys_step_encode;
+  ut.step_decode = text_undosys_step_decode;
+  ut.step_free = text_undosys_step_free;
 
-  ut->step_foreach_ID_ref = text_undosys_foreach_ID_ref;
+  ut.step_foreach_ID_ref = text_undosys_foreach_ID_ref;
 
-  ut->flags = UNDOTYPE_FLAG_NEED_CONTEXT_FOR_ENCODE | UNDOTYPE_FLAG_DECODE_ACTIVE_STEP;
+  ut.flags = UNDOTYPE_FLAG_NEED_CONTEXT_FOR_ENCODE | UNDOTYPE_FLAG_DECODE_ACTIVE_STEP;
 
-  ut->step_size = sizeof(TextUndoStep);
+  ut.step_size = sizeof(TextUndoStep);
 }
 
 /** \} */
@@ -250,11 +250,11 @@ void ED_text_undosys_type(UndoType *ut)
 UndoStep *ED_text_undo_push_init(bContext *C)
 {
   UndoStack *ustack = ED_undo_stack_get();
-  Main *bmain = CTX_data_main(C);
-  wmWindowManager *wm = bmain->wm.first();
-  if (wm->op_undo_depth <= 1) {
+  Main &bmain = *CTX_data_main(C);
+  const wmWindowManager &wm = *bmain.wm.first();
+  if (wm.op_undo_depth <= 1) {
     UndoStep *us_p = BKE_undosys_step_push_init_with_type(
-        ustack, C, nullptr, BKE_UNDOSYS_TYPE_TEXT);
+        ustack, C, nullptr, *BKE_UNDOSYS_TYPE_TEXT);
     return us_p;
   }
   return nullptr;

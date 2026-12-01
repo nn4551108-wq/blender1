@@ -37,12 +37,12 @@ class EvalOutputAPI {
   class EvalOutput;
 
   // NOTE: PatchMap is not owned, only referenced.
-  EvalOutputAPI(EvalOutput *implementation, PatchMap *patch_map);
+  EvalOutputAPI(EvalOutput *implementation, PatchMap &patch_map);
 
   ~EvalOutputAPI();
 
   // Set settings for data buffers.
-  void setSettings(const OpenSubdiv_EvaluatorSettings *settings);
+  void setSettings(const OpenSubdiv_EvaluatorSettings &settings);
 
   // Set coarse positions from a continuous array of coordinates.
   void setCoarsePositions(const float *positions,
@@ -126,7 +126,7 @@ class EvalOutputAPI {
   // NOTE: Output arrays must point to a memory of size float[3]*num_patch_coords.
   void evaluatePatchesLimit(const OpenSubdiv_PatchCoord *patch_coords,
                             const int num_patch_coords,
-                            float *P,
+                            float &P,
                             float *dPdu,
                             float *dPdv);
 
@@ -146,42 +146,42 @@ class EvalOutputAPI {
                                   float *face_varying);
 
   // Fill the output buffers and variables with data from the PatchMap.
-  void getPatchMap(blender::gpu::VertBuf *patch_map_handles,
-                   blender::gpu::VertBuf *patch_map_quadtree,
-                   int *min_patch_face,
-                   int *max_patch_face,
-                   int *max_depth,
-                   int *patches_are_triangular);
+  void getPatchMap(blender::gpu::VertBuf &patch_map_handles,
+                   blender::gpu::VertBuf &patch_map_quadtree,
+                   int &min_patch_face,
+                   int &max_patch_face,
+                   int &max_depth,
+                   int &patches_are_triangular) const;
 
   // Copy the patch arrays buffer used by OpenSubDiv for the source data to the given buffer.
-  gpu::StorageBuf *create_patch_arrays_buf();
+  gpu::StorageBuf *create_patch_arrays_buf() const;
 
   // Wrap the patch index buffer used by OpenSubDiv for the source data with the given buffer.
-  gpu::StorageBuf *get_patch_index_buf();
+  gpu::StorageBuf *get_patch_index_buf() const;
 
   // Wrap the patch param buffer used by OpenSubDiv for the source data with the given buffer.
-  gpu::StorageBuf *get_patch_param_buf();
+  gpu::StorageBuf *get_patch_param_buf() const;
 
   // Wrap the buffer used by OpenSubDiv for the source data with the given buffer.
-  gpu::VertBuf *get_source_buf();
+  gpu::VertBuf *get_source_buf() const;
 
   // Wrap the buffer used by OpenSubDiv for the extra source data with the given buffer.
-  gpu::VertBuf *get_source_data_buf();
+  gpu::VertBuf *get_source_data_buf() const;
 
   // Copy the patch arrays buffer used by OpenSubDiv for the face varying channel with the given
   // buffer.
-  gpu::StorageBuf *create_face_varying_patch_array_buf(const int face_varying_channel);
+  gpu::StorageBuf *create_face_varying_patch_array_buf(const int face_varying_channel) const;
 
   // Wrap the patch index buffer used by OpenSubDiv for the face varying channel with the given
   // buffer.
-  gpu::StorageBuf *get_face_varying_patch_index_buf(const int face_varying_channel);
+  gpu::StorageBuf *get_face_varying_patch_index_buf(const int face_varying_channel) const;
 
   // Wrap the patch param buffer used by OpenSubDiv for the face varying channel with the given
   // buffer.
-  gpu::StorageBuf *get_face_varying_patch_param_buf(const int face_varying_channel);
+  gpu::StorageBuf *get_face_varying_patch_param_buf(const int face_varying_channel) const;
 
   // Wrap thebuffer used by OpenSubDiv for the face varying channel with the given buffer.
-  gpu::VertBuf *get_face_varying_source_buf(const int face_varying_channel);
+  gpu::VertBuf *get_face_varying_source_buf(const int face_varying_channel) const;
   /** Get the source buffer offset for the given channel. */
   int get_face_varying_source_offset(const int face_varying_channel) const;
 
@@ -207,7 +207,7 @@ struct OpenSubdiv_Evaluator {
 };
 
 OpenSubdiv_Evaluator *openSubdiv_createEvaluatorFromTopologyRefiner(
-    blender::opensubdiv::TopologyRefinerImpl *topology_refiner,
+    blender::opensubdiv::TopologyRefinerImpl &topology_refiner,
     eOpenSubdivEvaluator evaluator_type,
     OpenSubdiv_EvaluatorCache *evaluator_cache_descr);
 

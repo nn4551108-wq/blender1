@@ -25,9 +25,9 @@ namespace blender {
 #define FACE_FLIP (1 << 1)
 #define FACE_TEMP (1 << 2)
 
-static bool bmo_recalc_normal_loop_filter_cb(const BMLoop *l, void * /*user_data*/)
+static bool bmo_recalc_normal_loop_filter_cb(const BMLoop &l, void * /*user_data*/)
 {
-  return BM_edge_is_manifold(l->e);
+  return BM_edge_is_manifold(l.e);
 }
 
 /**
@@ -64,7 +64,7 @@ static bool bmo_recalc_normal_loop_filter_cb(const BMLoop *l, void * /*user_data
 static int recalc_face_normals_find_index(BMesh *bm,
                                           BMFace **faces,
                                           const int faces_len,
-                                          bool *r_is_flip)
+                                          bool &r_is_flip)
 {
   const float eps = FLT_EPSILON;
   float cent_area_accum = 0.0f;
@@ -176,7 +176,7 @@ static int recalc_face_normals_find_index(BMesh *bm,
     } while ((l_iter = l_iter->next) != l_first);
   }
 
-  *r_is_flip = is_flip;
+  r_is_flip = is_flip;
   return f_start_index;
 }
 
@@ -202,7 +202,7 @@ static void bmo_recalc_face_normals_array(BMesh *bm,
 
   BLI_LINKSTACK_DECLARE(fstack, BMFace *);
 
-  f_start_index = recalc_face_normals_find_index(bm, faces, faces_len, &is_flip);
+  f_start_index = recalc_face_normals_find_index(bm, faces, faces_len, is_flip);
 
   if (is_flip) {
     BMO_face_flag_enable(bm, faces[f_start_index], FACE_FLIP);
@@ -225,7 +225,7 @@ static void bmo_recalc_face_normals_array(BMesh *bm,
     do {
       BMLoop *l_other = l_iter->radial_next;
 
-      if ((l_other != l_iter) && bmo_recalc_normal_loop_filter_cb(l_iter, nullptr)) {
+      if ((l_other != l_iter) && bmo_recalc_normal_loop_filter_cb(*l_iter, nullptr)) {
         if (!BMO_face_flag_test(bm, l_other->f, FACE_TEMP)) {
           BMO_face_flag_enable(bm, l_other->f, FACE_TEMP);
           BMO_face_flag_set(bm, l_other->f, FACE_FLIP, (l_other->v == l_iter->v) != flip_state);
@@ -267,7 +267,7 @@ void bmo_recalc_face_normals_exec(BMesh *bm, BMOperator *op)
 
   BMO_slot_buffer_flag_enable(bm, op->slots_in, "faces", BM_FACE, FACE_FLAG);
 
-  BM_mesh_elem_table_ensure(bm, BM_FACE);
+  BM_mesh_elem_table_ensure(*bm, BM_FACE);
 
   for (i = 0; i < group_tot; i++) {
     const int fg_sta = group_index[i][0];
@@ -276,7 +276,7 @@ void bmo_recalc_face_normals_exec(BMesh *bm, BMOperator *op)
     bool is_calc = false;
 
     for (j = 0; j < fg_len; j++) {
-      faces_grp[j] = BM_face_at_index(bm, groups_array[fg_sta + j]);
+      faces_grp[j] = BM_face_at_index(*bm, groups_array[fg_sta + j]);
 
       if (is_calc == false) {
         is_calc = BMO_face_flag_test_bool(bm, faces_grp[j], FACE_FLAG);

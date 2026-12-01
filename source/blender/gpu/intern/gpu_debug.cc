@@ -25,10 +25,10 @@ void GPU_debug_group_begin(const char *name)
   if (!(G.debug & G_DEBUG_GPU) && !G.profile_gpu) {
     return;
   }
-  Context *ctx = Context::get();
-  DebugStack &stack = ctx->debug_stack;
+  Context &ctx = *Context::get();
+  DebugStack &stack = ctx.debug_stack;
   stack.append(StringRef(name));
-  ctx->debug_group_begin(name, stack.size());
+  ctx.debug_group_begin(name, stack.size());
 }
 
 void GPU_debug_group_end()
@@ -36,24 +36,24 @@ void GPU_debug_group_end()
   if (!(G.debug & G_DEBUG_GPU) && !G.profile_gpu) {
     return;
   }
-  Context *ctx = Context::get();
-  ctx->debug_stack.pop_last();
-  ctx->debug_group_end();
+  Context &ctx = *Context::get();
+  ctx.debug_stack.pop_last();
+  ctx.debug_group_end();
 }
 
 void GPU_debug_get_groups_names(MutableCStr r_name_buf)
 {
-  Context *ctx = Context::get();
+  const Context *ctx = Context::get();
   if (ctx == nullptr) {
     return;
   }
-  DebugStack &stack = ctx->debug_stack;
+  const DebugStack &stack = ctx->debug_stack;
   if (stack.is_empty()) {
     r_name_buf[0] = '\0';
     return;
   }
   size_t len = 0;
-  for (StringRef &name : stack) {
+  for (const StringRef &name : stack) {
     len += SNPRINTF_RLEN(r_name_buf.drop_front(len), "%s > ", name.data());
   }
   r_name_buf[len - 3] = '\0';
@@ -61,18 +61,18 @@ void GPU_debug_get_groups_names(MutableCStr r_name_buf)
 
 std::string GPU_debug_get_groups_names(IndexRange levels)
 {
-  Context *ctx = Context::get();
+  const Context *ctx = Context::get();
   if (ctx == nullptr) {
     return "";
   }
-  DebugStack &stack = ctx->debug_stack;
+  const DebugStack &stack = ctx->debug_stack;
   if (stack.is_empty()) {
     return "";
   }
   std::string result;
 
   int i = 0;
-  for (StringRef &name : stack) {
+  for (const StringRef &name : stack) {
     if (levels.contains(i++)) {
       result += name;
       result += " > ";
@@ -85,7 +85,7 @@ bool GPU_debug_group_match(const char *ref)
 {
   /* Otherwise there will be no names. */
   BLI_assert(G.debug & G_DEBUG_GPU);
-  Context *ctx = Context::get();
+  const Context *ctx = Context::get();
   if (ctx == nullptr) {
     return false;
   }
@@ -136,7 +136,7 @@ void *GPU_debug_capture_scope_create(const char *name)
     return nullptr;
   }
 
-  Context *ctx = Context::get();
+  const Context *ctx = Context::get();
   if (!ctx) {
     return nullptr;
   }

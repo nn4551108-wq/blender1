@@ -175,16 +175,16 @@ inline void TopologyRefinerFactory<TopologyRefinerData>::reportInvalidTopology(
 
 namespace blender::opensubdiv {
 
-static OpenSubdiv::Sdc::Options getSDCOptions(OpenSubdiv_Converter *converter)
+static OpenSubdiv::Sdc::Options getSDCOptions(const OpenSubdiv_Converter &converter)
 {
   using OpenSubdiv::Sdc::Options;
 
   const Options::FVarLinearInterpolation linear_interpolation = getFVarLinearInterpolationFromCAPI(
-      converter->fvar_linear_interpolation);
+      converter.fvar_linear_interpolation);
 
   Options options;
   options.SetVtxBoundaryInterpolation(
-      getVtxBoundaryInterpolationFromCAPI(converter->vtx_boundary_interpolation));
+      getVtxBoundaryInterpolationFromCAPI(converter.vtx_boundary_interpolation));
   options.SetCreasingMethod(Options::CREASE_UNIFORM);
   options.SetFVarLinearInterpolation(linear_interpolation);
 
@@ -192,13 +192,13 @@ static OpenSubdiv::Sdc::Options getSDCOptions(OpenSubdiv_Converter *converter)
 }
 
 static TopologyRefinerFactoryType::Options getTopologyRefinerOptions(
-    OpenSubdiv_Converter *converter)
+    const OpenSubdiv_Converter &converter)
 {
   using OpenSubdiv::Sdc::SchemeType;
 
   OpenSubdiv::Sdc::Options sdc_options = getSDCOptions(converter);
 
-  const SchemeType scheme_type = getSchemeTypeFromCAPI(converter->scheme_type);
+  const SchemeType scheme_type = getSchemeTypeFromCAPI(converter.scheme_type);
   TopologyRefinerFactoryType::Options topology_options(scheme_type, sdc_options);
 
   // NOTE: When debugging topology conversion related functionality it is helpful to set this
@@ -211,26 +211,26 @@ static TopologyRefinerFactoryType::Options getTopologyRefinerOptions(
 
 // Copy the topology of the base mesh out of the converter, so that a later converter can be
 // compared against it.
-static void storeBaseMeshTopology(const OpenSubdiv_Converter *converter,
+static void storeBaseMeshTopology(const OpenSubdiv_Converter &converter,
                                   TopologyRefinerImpl &refiner_impl)
 {
-  refiner_impl.base_verts_num = converter->verts_num;
-  refiner_impl.base_face_offsets.assign(converter->face_offsets.begin(),
-                                        converter->face_offsets.end());
-  assert(converter->corner_verts.size() == total_size_from_offsets(converter->face_offsets));
-  refiner_impl.base_corner_verts.assign(converter->corner_verts.begin(),
-                                        converter->corner_verts.end());
-  assert(converter->edge_sharpness.empty() ||
-         converter->edge_sharpness.size() == converter->edges.size());
-  refiner_impl.base_edge_sharpness.assign(converter->edge_sharpness.begin(),
-                                          converter->edge_sharpness.end());
-  assert(converter->vert_sharpness.empty() ||
-         int(converter->vert_sharpness.size()) == refiner_impl.base_verts_num);
-  refiner_impl.base_vert_sharpness.assign(converter->vert_sharpness.begin(),
-                                          converter->vert_sharpness.end());
+  refiner_impl.base_verts_num = converter.verts_num;
+  refiner_impl.base_face_offsets.assign(converter.face_offsets.begin(),
+                                        converter.face_offsets.end());
+  assert(converter.corner_verts.size() == total_size_from_offsets(converter.face_offsets));
+  refiner_impl.base_corner_verts.assign(converter.corner_verts.begin(),
+                                        converter.corner_verts.end());
+  assert(converter.edge_sharpness.empty() ||
+         converter.edge_sharpness.size() == converter.edges.size());
+  refiner_impl.base_edge_sharpness.assign(converter.edge_sharpness.begin(),
+                                          converter.edge_sharpness.end());
+  assert(converter.vert_sharpness.empty() ||
+         int(converter.vert_sharpness.size()) == refiner_impl.base_verts_num);
+  refiner_impl.base_vert_sharpness.assign(converter.vert_sharpness.begin(),
+                                          converter.vert_sharpness.end());
 
   // Only up to the last sharp one is stored, see #TopologyRefinerImpl::base_edges_sparse.
-  const std::span<const float> sharpness = converter->edge_sharpness;
+  const std::span<const float> sharpness = converter.edge_sharpness;
   int stored_edges_num = 0;
   for (int edge_index = int(sharpness.size()) - 1; edge_index >= 0; edge_index--) {
     if (sharpness[edge_index] >= 1e-6f) {
@@ -238,12 +238,12 @@ static void storeBaseMeshTopology(const OpenSubdiv_Converter *converter,
       break;
     }
   }
-  const std::span<const std::pair<int, int>> edges = converter->edges.first(stored_edges_num);
+  const std::span<const std::pair<int, int>> edges = converter.edges.first(stored_edges_num);
   refiner_impl.base_edges_sparse.assign(edges.begin(), edges.end());
 }
 
 TopologyRefinerImpl *TopologyRefinerImpl::createFromConverter(
-    OpenSubdiv_Converter *converter, const OpenSubdiv_TopologyRefinerSettings &settings)
+    const OpenSubdiv_Converter &converter, const OpenSubdiv_TopologyRefinerSettings &settings)
 {
   using OpenSubdiv::Far::TopologyRefiner;
 
@@ -252,7 +252,7 @@ TopologyRefinerImpl *TopologyRefinerImpl::createFromConverter(
   storeBaseMeshTopology(converter, *topology_refiner_impl);
 
   TopologyRefinerData cb_data;
-  cb_data.converter = converter;
+  cb_data.converter = &converter;
 
   // Create OpenSubdiv descriptor for the topology refiner.
   TopologyRefinerFactoryType::Options topology_refiner_options = getTopologyRefinerOptions(

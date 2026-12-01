@@ -154,7 +154,7 @@ const float (*GPU_matrix_normal_inverse_get(float m[3][3]))[3];
 /**
  * Set uniform values for currently bound shader.
  */
-void GPU_matrix_bind(gpu::Shader *shader);
+void GPU_matrix_bind(gpu::Shader &shader);
 bool GPU_matrix_dirty_get(); /* since last bind */
 
 /**

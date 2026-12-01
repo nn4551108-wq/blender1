@@ -214,7 +214,7 @@ template<typename Allocator = GuardedAllocator> class LinearAllocator : NonCopya
    * Tell the allocator to use up the given memory buffer, before allocating new memory from the
    * system.
    */
-  void provide_buffer(void *buffer, const int64_t size)
+  void provide_buffer(const void *buffer, const int64_t size)
   {
     BLI_assert(owned_buffers_.is_empty());
     current_begin_ = uintptr_t(buffer);
@@ -292,7 +292,7 @@ template<typename Allocator = GuardedAllocator> class LinearAllocator : NonCopya
                                std::max<int64_t>(size_in_bytes, grow_size));
     }
 
-    void *buffer = this->allocated_owned(size_in_bytes, min_alignment);
+    const void *buffer = this->allocated_owned(size_in_bytes, min_alignment);
     current_begin_ = uintptr_t(buffer);
     current_end_ = current_begin_ + size_in_bytes;
   }

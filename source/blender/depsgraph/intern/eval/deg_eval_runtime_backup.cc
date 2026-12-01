@@ -14,7 +14,7 @@
 
 namespace blender::deg {
 
-RuntimeBackup::RuntimeBackup(const Depsgraph *depsgraph)
+RuntimeBackup::RuntimeBackup(const Depsgraph &depsgraph)
     : have_backup(false),
       id_data({nullptr}),
       animation_backup(depsgraph),
@@ -26,7 +26,7 @@ RuntimeBackup::RuntimeBackup(const Depsgraph *depsgraph)
 {
 }
 
-void RuntimeBackup::init_from_id(ID *id)
+void RuntimeBackup::init_from_id(ID &id)
 {
   if (!deg_eval_copy_is_expanded(id)) {
     return;
@@ -34,27 +34,27 @@ void RuntimeBackup::init_from_id(ID *id)
   have_backup = true;
 
   /* Clear, so freeing the expanded data doesn't touch this Python reference. */
-  id_data.py_instance = id->py_instance;
-  id->py_instance = nullptr;
+  id_data.py_instance = id.py_instance;
+  id.py_instance = nullptr;
 
-  animation_backup.init_from_id(id);
+  animation_backup.init_from_id(&id);
 
-  const ID_Type id_type = GS(id->name);
+  const ID_Type id_type = GS(id.name);
   switch (id_type) {
     case ID_OB:
-      object_backup.init_from_object(reinterpret_cast<Object *>(id));
+      object_backup.init_from_object(reinterpret_cast<Object &>(id));
       break;
     case ID_SCE:
-      scene_backup.init_from_scene(reinterpret_cast<Scene *>(id));
+      scene_backup.init_from_scene(reinterpret_cast<Scene &>(id));
       break;
     case ID_SO:
-      sound_backup.init_from_sound(reinterpret_cast<bSound *>(id));
+      sound_backup.init_from_sound(reinterpret_cast<bSound *>(&id));
       break;
     case ID_MC:
-      movieclip_backup.init_from_movieclip(reinterpret_cast<MovieClip *>(id));
+      movieclip_backup.init_from_movieclip(reinterpret_cast<MovieClip &>(id));
       break;
     case ID_VO:
-      volume_backup.init_from_volume(reinterpret_cast<Volume *>(id));
+      volume_backup.init_from_volume(reinterpret_cast<Volume &>(id));
       break;
     default:
       break;
@@ -74,16 +74,16 @@ void RuntimeBackup::restore_to_id(ID *id)
   const ID_Type id_type = GS(id->name);
   switch (id_type) {
     case ID_OB:
-      object_backup.restore_to_object(reinterpret_cast<Object *>(id));
+      object_backup.restore_to_object(*reinterpret_cast<Object *>(id));
       break;
     case ID_SCE:
-      scene_backup.restore_to_scene(reinterpret_cast<Scene *>(id));
+      scene_backup.restore_to_scene(*reinterpret_cast<Scene *>(id));
       break;
     case ID_SO:
       sound_backup.restore_to_sound(reinterpret_cast<bSound *>(id));
       break;
     case ID_MC:
-      movieclip_backup.restore_to_movieclip(reinterpret_cast<MovieClip *>(id));
+      movieclip_backup.restore_to_movieclip(*reinterpret_cast<MovieClip *>(id));
       break;
     case ID_VO:
       volume_backup.restore_to_volume(reinterpret_cast<Volume *>(id));

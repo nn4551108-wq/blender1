@@ -77,30 +77,30 @@ namespace blender::ed::object {
 
 static bool object_remesh_poll(bContext *C)
 {
-  Object *ob = CTX_data_active_object(C);
+  const Object *ob = CTX_data_active_object(C);
 
   if (ob == nullptr || ob->data == nullptr) {
     return false;
   }
 
   if (!ID_IS_EDITABLE(ob) || !ID_IS_EDITABLE(ob->data) || ID_IS_OVERRIDE_LIBRARY(ob->data)) {
-    CTX_wm_operator_poll_msg_set(C, "The remesher cannot work on linked or override data");
+    CTX_wm_operator_poll_msg_set(*C, "The remesher cannot work on linked or override data");
     return false;
   }
 
-  if (BKE_object_is_in_editmode(ob)) {
-    CTX_wm_operator_poll_msg_set(C, "The remesher cannot run from edit mode");
+  if (BKE_object_is_in_editmode(*ob)) {
+    CTX_wm_operator_poll_msg_set(*C, "The remesher cannot run from edit mode");
     return false;
   }
 
   if (ob->mode == OB_MODE_SCULPT && ob->runtime->sculpt_session->bm) {
-    CTX_wm_operator_poll_msg_set(C, "The remesher cannot run with dyntopo activated");
+    CTX_wm_operator_poll_msg_set(*C, "The remesher cannot run with dyntopo activated");
     return false;
   }
 
-  if (BKE_modifiers_uses_multires(ob)) {
+  if (BKE_modifiers_uses_multires(*ob)) {
     CTX_wm_operator_poll_msg_set(
-        C, "The remesher cannot run with a Multires modifier in the modifier stack");
+        *C, "The remesher cannot run with a Multires modifier in the modifier stack");
     return false;
   }
 
@@ -110,66 +110,66 @@ static bool object_remesh_poll(bContext *C)
 static wmOperatorStatus voxel_remesh_exec(bContext *C, wmOperator *op)
 {
   const Scene &scene = *CTX_data_scene(C);
-  Object *ob = CTX_data_active_object(C);
+  Object &ob = *CTX_data_active_object(C);
 
-  Mesh *mesh = id_cast<Mesh *>(ob->data);
+  Mesh &mesh = *id_cast<Mesh *>(ob.data);
 
-  if (mesh->remesh_voxel_size <= 0.0f) {
+  if (mesh.remesh_voxel_size <= 0.0f) {
     BKE_report(op->reports, RPT_ERROR, "Voxel remesher cannot run with a voxel size of 0.0");
     return OPERATOR_CANCELLED;
   }
 
-  if (mesh->faces_num == 0) {
+  if (mesh.faces_num == 0) {
     return OPERATOR_CANCELLED;
   }
 
   float isovalue = 0.0f;
-  if (mesh->flag & ME_REMESH_REPROJECT_VOLUME) {
-    isovalue = mesh->remesh_voxel_size * 0.3f;
+  if (mesh.flag & ME_REMESH_REPROJECT_VOLUME) {
+    isovalue = mesh.remesh_voxel_size * 0.3f;
   }
 
   Mesh *new_mesh = BKE_mesh_remesh_voxel(
-      mesh, mesh->remesh_voxel_size, mesh->remesh_voxel_adaptivity, isovalue, op->reports);
+      mesh, mesh.remesh_voxel_size, mesh.remesh_voxel_adaptivity, isovalue, op->reports);
 
   if (!new_mesh) {
     BKE_report(op->reports, RPT_ERROR, "Voxel remesher failed to create mesh");
     return OPERATOR_CANCELLED;
   }
 
-  if (ob->mode == OB_MODE_SCULPT) {
-    sculpt_paint::undo::geometry_begin(scene, *ob, op);
+  if (ob.mode == OB_MODE_SCULPT) {
+    sculpt_paint::undo::geometry_begin(scene, ob, *op);
   }
 
-  if (mesh->flag & ME_REMESH_FIX_POLES && mesh->remesh_voxel_adaptivity <= 0.0f) {
-    Mesh *mesh_fixed_poles = BKE_mesh_remesh_voxel_fix_poles(new_mesh);
+  if (mesh.flag & ME_REMESH_FIX_POLES && mesh.remesh_voxel_adaptivity <= 0.0f) {
+    Mesh *mesh_fixed_poles = &BKE_mesh_remesh_voxel_fix_poles(new_mesh);
     BKE_id_free(nullptr, new_mesh);
     new_mesh = mesh_fixed_poles;
   }
 
-  if (mesh->flag & ME_REMESH_REPROJECT_VOLUME) {
-    BKE_shrinkwrap_remesh_target_project(new_mesh, mesh, ob);
+  if (mesh.flag & ME_REMESH_REPROJECT_VOLUME) {
+    BKE_shrinkwrap_remesh_target_project(*new_mesh, mesh, &ob);
   }
 
-  if (mesh->flag & ME_REMESH_REPROJECT_ATTRIBUTES) {
-    bke::mesh_remesh_reproject_attributes(*mesh, *new_mesh);
+  if (mesh.flag & ME_REMESH_REPROJECT_ATTRIBUTES) {
+    bke::mesh_remesh_reproject_attributes(mesh, *new_mesh);
   }
   else {
-    const VArray<bool> sharp_face = *mesh->attributes().lookup_or_default<bool>(
+    const VArray<bool> sharp_face = *mesh.attributes().lookup_or_default<bool>(
         "sharp_face", bke::AttrDomain::Face, false);
     bke::mesh_smooth_set(*new_mesh, !sharp_face[0]);
   }
 
-  BKE_mesh_nomain_to_mesh(new_mesh, mesh, ob);
+  BKE_mesh_nomain_to_mesh(*new_mesh, &mesh, &ob);
   /* Spatially organize the mesh after remesh. */
-  bke::mesh_apply_spatial_organization(*mesh);
+  bke::mesh_apply_spatial_organization(mesh);
 
-  if (ob->mode == OB_MODE_SCULPT) {
-    sculpt_paint::undo::geometry_end(*ob);
-    BKE_sculptsession_free_pbvh(*ob);
+  if (ob.mode == OB_MODE_SCULPT) {
+    sculpt_paint::undo::geometry_end(ob);
+    BKE_sculptsession_free_pbvh(ob);
   }
-  BKE_mesh_batch_cache_dirty_tag(id_cast<Mesh *>(ob->data), BKE_MESH_BATCH_DIRTY_ALL);
-  DEG_id_tag_update(&ob->id, ID_RECALC_GEOMETRY);
-  WM_event_add_notifier(C, NC_GEOM | ND_DATA, ob->data);
+  BKE_mesh_batch_cache_dirty_tag(*id_cast<Mesh *>(ob.data), BKE_MESH_BATCH_DIRTY_ALL);
+  DEG_id_tag_update(&ob.id, ID_RECALC_GEOMETRY);
+  WM_event_add_notifier(*C, NC_GEOM | ND_DATA, ob.data);
 
   return OPERATOR_FINISHED;
 }
@@ -268,7 +268,7 @@ static void voxel_size_parallel_lines_draw(uint pos3d,
 
 static void voxel_size_edit_draw(const bContext *C, ARegion * /*region*/, void *arg)
 {
-  VoxelSizeEditCustomData *cd = static_cast<VoxelSizeEditCustomData *>(arg);
+  const VoxelSizeEditCustomData &cd = *static_cast<VoxelSizeEditCustomData *>(arg);
 
   GPU_blend(GPU_BLEND_ALPHA);
   GPU_line_smooth(true);
@@ -277,31 +277,31 @@ static void voxel_size_edit_draw(const bContext *C, ARegion * /*region*/, void *
       immVertexFormat(), "pos", gpu::VertAttrType::SFLOAT_32_32_32);
   immBindBuiltinProgram(GPU_SHADER_3D_UNIFORM_COLOR);
   GPU_matrix_push();
-  GPU_matrix_mul(cd->active_object->object_to_world().ptr());
+  GPU_matrix_mul(cd.active_object->object_to_world().ptr());
 
   /* Draw Rect */
   immUniformColor4f(0.9f, 0.9f, 0.9f, 0.8f);
   GPU_line_width(3.0f);
 
   immBegin(GPU_PRIM_LINES, 8);
-  immVertex3fv(pos3d, cd->preview_plane[0]);
-  immVertex3fv(pos3d, cd->preview_plane[1]);
+  immVertex3fv(pos3d, cd.preview_plane[0]);
+  immVertex3fv(pos3d, cd.preview_plane[1]);
 
-  immVertex3fv(pos3d, cd->preview_plane[1]);
-  immVertex3fv(pos3d, cd->preview_plane[2]);
+  immVertex3fv(pos3d, cd.preview_plane[1]);
+  immVertex3fv(pos3d, cd.preview_plane[2]);
 
-  immVertex3fv(pos3d, cd->preview_plane[2]);
-  immVertex3fv(pos3d, cd->preview_plane[3]);
+  immVertex3fv(pos3d, cd.preview_plane[2]);
+  immVertex3fv(pos3d, cd.preview_plane[3]);
 
-  immVertex3fv(pos3d, cd->preview_plane[3]);
-  immVertex3fv(pos3d, cd->preview_plane[0]);
+  immVertex3fv(pos3d, cd.preview_plane[3]);
+  immVertex3fv(pos3d, cd.preview_plane[0]);
   immEnd();
 
   /* Draw Grid */
   GPU_line_width(1.0f);
 
-  const float total_len = len_v3v3(cd->preview_plane[0], cd->preview_plane[1]);
-  const int tot_lines = int(total_len / cd->voxel_size);
+  const float total_len = len_v3v3(cd.preview_plane[0], cd.preview_plane[1]);
+  const int tot_lines = int(total_len / cd.voxel_size);
 
   /* Smooth-step to reduce the alpha of the grid as the line number increases. */
   const float a = VOXEL_SIZE_EDIT_MAX_GRIDS_LINES * 0.1f;
@@ -311,28 +311,28 @@ static void voxel_size_edit_draw(const bContext *C, ARegion * /*region*/, void *
 
   immUniformColor4f(0.9f, 0.9f, 0.9f, 0.75f * alpha_factor);
   voxel_size_parallel_lines_draw(
-      pos3d, cd->preview_plane[0], cd->preview_plane[1], cd->preview_plane[3], cd->voxel_size);
+      pos3d, cd.preview_plane[0], cd.preview_plane[1], cd.preview_plane[3], cd.voxel_size);
   voxel_size_parallel_lines_draw(
-      pos3d, cd->preview_plane[1], cd->preview_plane[2], cd->preview_plane[0], cd->voxel_size);
+      pos3d, cd.preview_plane[1], cd.preview_plane[2], cd.preview_plane[0], cd.voxel_size);
 
   /* Draw text */
-  const uiStyle *style = ui::style_get();
-  const uiFontStyle *fstyle = &style->widget;
-  const int fontid = fstyle->uifont_id;
+  const uiStyle &style = *ui::style_get();
+  const uiFontStyle &fstyle = style.widget;
+  const int fontid = fstyle.uifont_id;
   float strwidth, strheight;
-  short fstyle_points = fstyle->points;
+  short fstyle_points = fstyle.points;
   char str[VOXEL_SIZE_EDIT_MAX_STR_LEN];
   short strdrawlen = 0;
-  Scene *scene = CTX_data_scene(C);
-  const UnitSettings &unit = scene->unit;
+  const Scene &scene = *CTX_data_scene(C);
+  const UnitSettings &unit = scene.unit;
 
-  BKE_unit_value_as_string_scaled(str, cd->voxel_size, -3, B_UNIT_LENGTH, unit, true, true);
+  BKE_unit_value_as_string_scaled(str, cd.voxel_size, -3, B_UNIT_LENGTH, unit, true, true);
   strdrawlen = BLI_strlen_utf8(str);
 
   immUnbindProgram();
 
   GPU_matrix_push();
-  GPU_matrix_mul(cd->text_mat);
+  GPU_matrix_mul(cd.text_mat);
   /* (Constant viewport) scale is already accounted for in 'text_mat'. */
   BLF_size(fontid, 10.0f * fstyle_points);
   BLF_color3f(fontid, 1.0f, 1.0f, 1.0f);
@@ -349,32 +349,32 @@ static void voxel_size_edit_draw(const bContext *C, ARegion * /*region*/, void *
 
 static void voxel_size_edit_cancel(bContext *C, wmOperator *op)
 {
-  ARegion *region = CTX_wm_region(C);
-  VoxelSizeEditCustomData *cd = static_cast<VoxelSizeEditCustomData *>(op->customdata);
+  ARegion &region = *CTX_wm_region(*C);
+  VoxelSizeEditCustomData &cd = *static_cast<VoxelSizeEditCustomData *>(op->customdata);
 
-  ED_region_draw_cb_exit(region->runtime->type, cd->draw_handle);
+  ED_region_draw_cb_exit(*region.runtime->type, cd.draw_handle);
 
-  MEM_delete(cd);
+  MEM_delete(&cd);
 
   ED_workspace_status_text(C, nullptr);
 }
 
-static void voxel_size_edit_update_header(wmOperator *op, bContext *C)
+static void voxel_size_edit_update_header(wmOperator &op, const bContext &C)
 {
-  VoxelSizeEditCustomData *cd = static_cast<VoxelSizeEditCustomData *>(op->customdata);
+  const VoxelSizeEditCustomData &cd = *static_cast<VoxelSizeEditCustomData *>(op.customdata);
   WorkspaceStatus status(C);
   status.item(IFACE_("Confirm"), ICON_EVENT_RETURN, ICON_MOUSE_LMB);
   status.item(IFACE_("Cancel"), ICON_EVENT_ESC, ICON_MOUSE_RMB);
   status.item(IFACE_("Change Size"), ICON_MOUSE_MOVE);
-  status.item_bool(IFACE_("Precision Mode"), cd->slow_mode, ICON_EVENT_SHIFT);
+  status.item_bool(IFACE_("Precision Mode"), cd.slow_mode, ICON_EVENT_SHIFT);
 }
 
 static wmOperatorStatus voxel_size_edit_modal(bContext *C, wmOperator *op, const wmEvent *event)
 {
-  ARegion *region = CTX_wm_region(C);
-  VoxelSizeEditCustomData *cd = static_cast<VoxelSizeEditCustomData *>(op->customdata);
-  Object *active_object = cd->active_object;
-  Mesh *mesh = id_cast<Mesh *>(active_object->data);
+  ARegion *region = CTX_wm_region(*C);
+  VoxelSizeEditCustomData &cd = *static_cast<VoxelSizeEditCustomData *>(op->customdata);
+  Object &active_object = *cd.active_object;
+  Mesh *mesh = id_cast<Mesh *>(active_object.data);
 
   /* Cancel modal operator */
   if ((event->type == EVT_ESCKEY && event->val == KM_PRESS) ||
@@ -390,71 +390,70 @@ static wmOperatorStatus voxel_size_edit_modal(bContext *C, wmOperator *op, const
       (event->type == EVT_RETKEY && event->val == KM_PRESS) ||
       (event->type == EVT_PADENTER && event->val == KM_PRESS))
   {
-    ED_region_draw_cb_exit(region->runtime->type, cd->draw_handle);
-    mesh->remesh_voxel_size = cd->voxel_size;
-    MEM_delete(cd);
+    ED_region_draw_cb_exit(*region->runtime->type, cd.draw_handle);
+    mesh->remesh_voxel_size = cd.voxel_size;
+    MEM_delete(&cd);
     ED_region_tag_redraw(region);
     ED_workspace_status_text(C, nullptr);
-    WM_event_add_notifier(C, NC_GEOM | ND_DATA, nullptr);
+    WM_event_add_notifier(*C, NC_GEOM | ND_DATA, nullptr);
     return OPERATOR_FINISHED;
   }
 
   const float mval[2] = {float(event->mval[0]), float(event->mval[1])};
 
-  float d = cd->init_mval[0] - mval[0];
+  float d = cd.init_mval[0] - mval[0];
 
-  if (cd->slow_mode) {
-    d = cd->slow_mval[0] - mval[0];
+  if (cd.slow_mode) {
+    d = cd.slow_mval[0] - mval[0];
   }
 
-  d *= cd->voxel_size_min * 0.25f;
+  d *= cd.voxel_size_min * 0.25f;
 
-  if (cd->slow_mode) {
-    cd->voxel_size = cd->slow_voxel_size + d * 0.05f;
+  if (cd.slow_mode) {
+    cd.voxel_size = cd.slow_voxel_size + d * 0.05f;
   }
   else {
-    cd->voxel_size = cd->init_voxel_size + d;
+    cd.voxel_size = cd.init_voxel_size + d;
   }
 
   if (event->type == EVT_LEFTSHIFTKEY && event->val == KM_PRESS) {
-    cd->slow_mode = true;
-    copy_v2_v2(cd->slow_mval, mval);
-    cd->slow_voxel_size = cd->voxel_size;
+    cd.slow_mode = true;
+    copy_v2_v2(cd.slow_mval, mval);
+    cd.slow_voxel_size = cd.voxel_size;
   }
   if (event->type == EVT_LEFTSHIFTKEY && event->val == KM_RELEASE) {
-    cd->slow_mode = false;
-    cd->slow_voxel_size = 0.0f;
+    cd.slow_mode = false;
+    cd.slow_voxel_size = 0.0f;
   }
 
-  cd->voxel_size = clamp_f(
-      cd->voxel_size, max_ff(cd->voxel_size_min, 0.0001f), cd->voxel_size_max);
+  cd.voxel_size = clamp_f(cd.voxel_size, max_ff(cd.voxel_size_min, 0.0001f), cd.voxel_size_max);
 
   ED_region_tag_redraw(region);
 
-  voxel_size_edit_update_header(op, C);
+  voxel_size_edit_update_header(*op, *C);
   return OPERATOR_RUNNING_MODAL;
 }
 
 static wmOperatorStatus voxel_size_edit_invoke(bContext *C, wmOperator *op, const wmEvent *event)
 {
-  ARegion *region = CTX_wm_region(C);
-  Object *active_object = CTX_data_active_object(C);
-  Mesh *mesh = id_cast<Mesh *>(active_object->data);
+  ARegion &region = *CTX_wm_region(*C);
+  Object &active_object = *CTX_data_active_object(C);
+  const Mesh &mesh = *id_cast<Mesh *>(active_object.data);
 
-  VoxelSizeEditCustomData *cd = MEM_new_zeroed<VoxelSizeEditCustomData>(
+  VoxelSizeEditCustomData &cd = *MEM_new_zeroed<VoxelSizeEditCustomData>(
       "Voxel Size Edit OP Custom Data");
 
   /* Initial operator Custom Data setup. */
-  cd->draw_handle = ED_region_draw_cb_activate(
-      region->runtime->type, voxel_size_edit_draw, cd, REGION_DRAW_POST_VIEW);
-  cd->active_object = active_object;
-  cd->init_mval[0] = event->mval[0];
-  cd->init_mval[1] = event->mval[1];
-  cd->slow_mode = false;
-  op->customdata = cd;
+  cd.draw_handle = ED_region_draw_cb_activate(
+      *region.runtime->type, voxel_size_edit_draw, &cd, REGION_DRAW_POST_VIEW);
+  cd.active_object = &active_object;
+  cd.init_mval[0] = event->mval[0];
+  cd.init_mval[1] = event->mval[1];
+  cd.slow_mode = false;
+  op->customdata = &cd;
 
   /* Select the front facing face of the mesh bounding box. */
-  const Bounds<float3> bounds = *mesh->bounds_min_max();
+  const Bounds<float3> bounds = *mesh.bounds_min_max();
   const std::array<float3, 8> bounds_box = bounds::corners(bounds);
 
   /* Indices of the Bounding Box faces. */
@@ -467,27 +466,27 @@ static wmOperatorStatus voxel_size_edit_invoke(bContext *C, wmOperator *op, cons
       {2, 3, 7, 6},
   };
 
-  copy_v3_v3(cd->preview_plane[0], bounds_box[BB_faces[0][0]]);
-  copy_v3_v3(cd->preview_plane[1], bounds_box[BB_faces[0][1]]);
-  copy_v3_v3(cd->preview_plane[2], bounds_box[BB_faces[0][2]]);
-  copy_v3_v3(cd->preview_plane[3], bounds_box[BB_faces[0][3]]);
+  copy_v3_v3(cd.preview_plane[0], bounds_box[BB_faces[0][0]]);
+  copy_v3_v3(cd.preview_plane[1], bounds_box[BB_faces[0][1]]);
+  copy_v3_v3(cd.preview_plane[2], bounds_box[BB_faces[0][2]]);
+  copy_v3_v3(cd.preview_plane[3], bounds_box[BB_faces[0][3]]);
 
-  RegionView3D *rv3d = CTX_wm_region_view3d(C);
+  const RegionView3D &rv3d = *CTX_wm_region_view3d(*C);
 
   float mat[3][3];
   float current_normal[3];
   float view_normal[3] = {0.0f, 0.0f, 1.0f};
 
   /* Calculate the view normal. */
-  invert_m4_m4(active_object->runtime->world_to_object.ptr(),
-               active_object->object_to_world().ptr());
-  copy_m3_m4(mat, rv3d->viewinv);
+  invert_m4_m4(active_object.runtime->world_to_object.ptr(),
+               active_object.object_to_world().ptr());
+  copy_m3_m4(mat, rv3d.viewinv);
   mul_m3_v3(mat, view_normal);
-  copy_m3_m4(mat, active_object->world_to_object().ptr());
+  copy_m3_m4(mat, active_object.world_to_object().ptr());
   mul_m3_v3(mat, view_normal);
   normalize_v3(view_normal);
 
-  normal_tri_v3(current_normal, cd->preview_plane[0], cd->preview_plane[1], cd->preview_plane[2]);
+  normal_tri_v3(current_normal, cd.preview_plane[0], cd.preview_plane[1], cd.preview_plane[2]);
 
   float min_dot = dot_v3v3(current_normal, view_normal);
   float current_dot = 1;
@@ -502,22 +501,22 @@ static wmOperatorStatus voxel_size_edit_invoke(bContext *C, wmOperator *op, cons
 
     if (current_dot < min_dot) {
       min_dot = current_dot;
-      copy_v3_v3(cd->preview_plane[0], bounds_box[BB_faces[i][0]]);
-      copy_v3_v3(cd->preview_plane[1], bounds_box[BB_faces[i][1]]);
-      copy_v3_v3(cd->preview_plane[2], bounds_box[BB_faces[i][2]]);
-      copy_v3_v3(cd->preview_plane[3], bounds_box[BB_faces[i][3]]);
+      copy_v3_v3(cd.preview_plane[0], bounds_box[BB_faces[i][0]]);
+      copy_v3_v3(cd.preview_plane[1], bounds_box[BB_faces[i][1]]);
+      copy_v3_v3(cd.preview_plane[2], bounds_box[BB_faces[i][2]]);
+      copy_v3_v3(cd.preview_plane[3], bounds_box[BB_faces[i][3]]);
     }
   }
 
   /* Cap the max/min voxel size based on the point where we cant visually display any more info
    * with grid lines. */
-  cd->voxel_size_max = max_ff(len_v3v3(cd->preview_plane[1], cd->preview_plane[0]),
-                              len_v3v3(cd->preview_plane[3], cd->preview_plane[0])) *
-                       0.5f;
-  cd->voxel_size_min = cd->voxel_size_max / VOXEL_SIZE_EDIT_MAX_GRIDS_LINES;
-  cd->init_voxel_size = clamp_f(
-      mesh->remesh_voxel_size, max_ff(cd->voxel_size_min, 0.0001f), cd->voxel_size_max);
-  cd->voxel_size = cd->init_voxel_size;
+  cd.voxel_size_max = max_ff(len_v3v3(cd.preview_plane[1], cd.preview_plane[0]),
+                             len_v3v3(cd.preview_plane[3], cd.preview_plane[0])) *
+                      0.5f;
+  cd.voxel_size_min = cd.voxel_size_max / VOXEL_SIZE_EDIT_MAX_GRIDS_LINES;
+  cd.init_voxel_size = clamp_f(
+      mesh.remesh_voxel_size, max_ff(cd.voxel_size_min, 0.0001f), cd.voxel_size_max);
+  cd.voxel_size = cd.init_voxel_size;
 
   /* Matrix calculation to position the text in 3D space. */
   float text_pos[3];
@@ -528,19 +527,19 @@ static wmOperatorStatus voxel_size_edit_invoke(bContext *C, wmOperator *op, cons
   float preview_plane_proj[4][2];
   const float y_axis_proj[2] = {0.0f, 1.0f};
 
-  mid_v3_v3v3(text_pos, cd->preview_plane[0], cd->preview_plane[2]);
+  mid_v3_v3v3(text_pos, cd.preview_plane[0], cd.preview_plane[2]);
 
   /* Project the selected face in the previous step of the Bounding Box. */
   for (int i = 0; i < 4; i++) {
     float preview_plane_world_space[3];
     mul_v3_m4v3(
-        preview_plane_world_space, active_object->object_to_world().ptr(), cd->preview_plane[i]);
+        preview_plane_world_space, active_object.object_to_world().ptr(), cd.preview_plane[i]);
     ED_view3d_project_v2(region, preview_plane_world_space, preview_plane_proj[i]);
   }
 
   /* Get the initial X and Y axis of the basis from the edges of the Bounding Box face. */
-  sub_v3_v3v3(d_a, cd->preview_plane[1], cd->preview_plane[0]);
-  sub_v3_v3v3(d_b, cd->preview_plane[3], cd->preview_plane[0]);
+  sub_v3_v3v3(d_a, cd.preview_plane[1], cd.preview_plane[0]);
+  sub_v3_v3v3(d_b, cd.preview_plane[3], cd.preview_plane[0]);
   normalize_v3(d_a);
   normalize_v3(d_b);
 
@@ -550,65 +549,65 @@ static wmOperatorStatus voxel_size_edit_invoke(bContext *C, wmOperator *op, cons
   normalize_v2(d_a_proj);
   normalize_v2(d_b_proj);
 
-  unit_m4(cd->text_mat);
+  unit_m4(cd.text_mat);
 
   /* Select the axis that is aligned with the view Y axis to use it as the basis Y. */
   if (fabsf(dot_v2v2(d_a_proj, y_axis_proj)) > fabsf(dot_v2v2(d_b_proj, y_axis_proj))) {
-    copy_v3_v3(cd->text_mat[0], d_b);
-    copy_v3_v3(cd->text_mat[1], d_a);
+    copy_v3_v3(cd.text_mat[0], d_b);
+    copy_v3_v3(cd.text_mat[1], d_a);
 
     /* Flip the X and Y basis vectors to make sure they always point upwards and to the right. */
     if (d_b_proj[0] < 0.0f) {
-      mul_v3_fl(cd->text_mat[0], -1.0f);
+      mul_v3_fl(cd.text_mat[0], -1.0f);
     }
     if (d_a_proj[1] < 0.0f) {
-      mul_v3_fl(cd->text_mat[1], -1.0f);
+      mul_v3_fl(cd.text_mat[1], -1.0f);
     }
   }
   else {
-    copy_v3_v3(cd->text_mat[0], d_a);
-    copy_v3_v3(cd->text_mat[1], d_b);
+    copy_v3_v3(cd.text_mat[0], d_a);
+    copy_v3_v3(cd.text_mat[1], d_b);
     if (d_a_proj[0] < 0.0f) {
-      mul_v3_fl(cd->text_mat[0], -1.0f);
+      mul_v3_fl(cd.text_mat[0], -1.0f);
     }
     if (d_b_proj[1] < 0.0f) {
-      mul_v3_fl(cd->text_mat[1], -1.0f);
+      mul_v3_fl(cd.text_mat[1], -1.0f);
     }
   }
 
   /* Use the Bounding Box face normal as the basis Z. */
-  normal_tri_v3(cd->text_mat[2], cd->preview_plane[0], cd->preview_plane[1], cd->preview_plane[2]);
+  normal_tri_v3(cd.text_mat[2], cd.preview_plane[0], cd.preview_plane[1], cd.preview_plane[2]);
 
   /* Invert object scale. */
   float scale[3];
-  mat4_to_size(scale, active_object->object_to_world().ptr());
+  mat4_to_size(scale, active_object.object_to_world().ptr());
   invert_v3(scale);
   size_to_mat4(scale_mat, scale);
 
-  mul_m4_m4_pre(cd->text_mat, scale_mat);
+  mul_m4_m4_pre(cd.text_mat, scale_mat);
 
   /* Write the text position into the matrix. */
-  copy_v3_v3(cd->text_mat[3], text_pos);
+  copy_v3_v3(cd.text_mat[3], text_pos);
 
   /* Scale the text to constant viewport size. */
   float text_pos_word_space[3];
-  mul_v3_m4v3(text_pos_word_space, active_object->object_to_world().ptr(), text_pos);
+  mul_v3_m4v3(text_pos_word_space, active_object.object_to_world().ptr(), text_pos);
   const float pixelsize = ED_view3d_pixel_size_no_ui_scale(rv3d, text_pos_word_space);
   scale_m4_fl(scale_mat, pixelsize * 0.5f);
-  mul_m4_m4_post(cd->text_mat, scale_mat);
+  mul_m4_m4_post(cd.text_mat, scale_mat);
 
   WM_event_add_modal_handler(C, op);
 
-  ED_region_tag_redraw(region);
+  ED_region_tag_redraw(&region);
 
-  voxel_size_edit_update_header(op, C);
+  voxel_size_edit_update_header(*op, *C);
 
   return OPERATOR_RUNNING_MODAL;
 }
 
 static bool voxel_size_edit_poll(bContext *C)
 {
-  return CTX_wm_region_view3d(C) && object_remesh_poll(C);
+  return CTX_wm_region_view3d(*C) && object_remesh_poll(C);
 }
 
 void OBJECT_OT_voxel_size_edit(wmOperatorType *ot)
@@ -677,22 +676,22 @@ struct QuadriFlowJob {
   bool is_nonblocking_job;
 };
 
-static bool mesh_is_manifold_consistent(Mesh *mesh)
+static bool mesh_is_manifold_consistent(const Mesh &mesh)
 {
   /* In this check we count boundary edges as manifold. Additionally, we also
    * check that the direction of the faces are consistent and doesn't suddenly
    * flip
    */
-  const Span<float3> positions = mesh->vert_positions();
-  const Span<int2> edges = mesh->edges();
-  const Span<int> corner_verts = mesh->corner_verts();
-  const Span<int> corner_edges = mesh->corner_edges();
+  const Span<float3> positions = mesh.vert_positions();
+  const Span<int2> edges = mesh.edges();
+  const Span<int> corner_verts = mesh.corner_verts();
+  const Span<int> corner_edges = mesh.corner_edges();
 
   bool is_manifold_consistent = true;
-  char *edge_faces = MEM_new_array_zeroed<char>(mesh->edges_num, "remesh_manifold_check");
-  int *edge_vert = MEM_new_array_uninitialized<int>(mesh->edges_num, "remesh_consistent_check");
+  char *edge_faces = MEM_new_array_zeroed<char>(mesh.edges_num, "remesh_manifold_check");
+  int *edge_vert = MEM_new_array_uninitialized<int>(mesh.edges_num, "remesh_consistent_check");
 
-  for (uint i = 0; i < mesh->edges_num; i++) {
+  for (uint i = 0; i < mesh.edges_num; i++) {
     edge_vert[i] = -1;
   }
 
@@ -738,14 +737,14 @@ static bool mesh_is_manifold_consistent(Mesh *mesh)
 
 static void quadriflow_free_job(void *customdata)
 {
-  QuadriFlowJob *qj = static_cast<QuadriFlowJob *>(customdata);
+  const QuadriFlowJob *qj = static_cast<QuadriFlowJob *>(customdata);
   MEM_delete(qj);
 }
 
 /* called by quadriflowjob, only to check job 'stop' value */
 static int quadriflow_break_job(void *customdata)
 {
-  QuadriFlowJob *qj = static_cast<QuadriFlowJob *>(customdata);
+  QuadriFlowJob &qj = *static_cast<QuadriFlowJob *>(customdata);
   // return *(qj->stop);
 
   /* this is not nice yet, need to make the jobs list template better
@@ -753,10 +752,10 @@ static int quadriflow_break_job(void *customdata)
   /* but for now we'll reuse the render break... */
   bool should_break = false;
 
-  if (qj->is_nonblocking_job) {
+  if (qj.is_nonblocking_job) {
     bool should_break = (G.is_break);
     if (should_break) {
-      qj->status = QUADRIFLOW_STATUS_CANCELED;
+      qj.status = QUADRIFLOW_STATUS_CANCELED;
     }
   }
 
@@ -764,28 +763,28 @@ static int quadriflow_break_job(void *customdata)
 }
 
 /** Called by ocean-bake, #wmJob sends notifier. */
-static void quadriflow_update_job(void *customdata, float progress, int *cancel)
+static void quadriflow_update_job(void *customdata, float progress, int &cancel)
 {
-  QuadriFlowJob *qj = static_cast<QuadriFlowJob *>(customdata);
+  QuadriFlowJob &qj = *static_cast<QuadriFlowJob *>(customdata);
 
-  if (quadriflow_break_job(qj)) {
-    *cancel = 1;
+  if (quadriflow_break_job(&qj)) {
+    cancel = 1;
   }
   else {
-    *cancel = 0;
+    cancel = 0;
   }
 
-  qj->worker_status->do_update = true;
-  qj->worker_status->progress = progress;
+  qj.worker_status->do_update = true;
+  qj.worker_status->progress = progress;
 }
 
-static Mesh *remesh_symmetry_bisect(Mesh *mesh, eSymmetryAxes symmetry_axes)
+static Mesh *remesh_symmetry_bisect(Mesh &mesh, eSymmetryAxes symmetry_axes)
 {
   MirrorModifierData mmd = {};
   mmd.tolerance = QUADRIFLOW_MIRROR_BISECT_TOLERANCE;
 
   Mesh *mesh_bisect, *mesh_bisect_temp;
-  mesh_bisect = BKE_mesh_copy_for_eval(*mesh);
+  mesh_bisect = BKE_mesh_copy_for_eval(mesh);
 
   int axis;
   float plane_co[3], plane_no[3];
@@ -800,20 +799,20 @@ static Mesh *remesh_symmetry_bisect(Mesh *mesh, eSymmetryAxes symmetry_axes)
       zero_v3(plane_no);
       plane_no[axis] = -1.0f;
       mesh_bisect_temp = mesh_bisect;
-      mesh_bisect = BKE_mesh_mirror_bisect_on_mirror_plane_for_modifier(
-          &mmd, mesh_bisect, axis, plane_co, plane_no);
+      mesh_bisect = &BKE_mesh_mirror_bisect_on_mirror_plane_for_modifier(
+          mmd, *mesh_bisect, axis, plane_co, plane_no);
       if (mesh_bisect_temp != mesh_bisect) {
         BKE_id_free(nullptr, mesh_bisect_temp);
       }
     }
   }
 
-  BKE_id_free(nullptr, mesh);
+  BKE_id_free(nullptr, &mesh);
 
   return mesh_bisect;
 }
 
-static Mesh *remesh_symmetry_mirror(Object *ob, Mesh *mesh, eSymmetryAxes symmetry_axes)
+static Mesh *remesh_symmetry_mirror(const Object *ob, Mesh *mesh, eSymmetryAxes symmetry_axes)
 {
   MirrorModifierData mmd = {};
   mmd.tolerance = QUADRIFLOW_MIRROR_BISECT_TOLERANCE;
@@ -830,8 +829,8 @@ static Mesh *remesh_symmetry_mirror(Object *ob, Mesh *mesh, eSymmetryAxes symmet
       mmd.flag = {};
       mmd.flag &= MirrorModifierFlag(int(MOD_MIR_AXIS_X) << i);
       mesh_mirror_temp = mesh_mirror;
-      mesh_mirror = BKE_mesh_mirror_apply_mirror_on_axis_for_modifier(
-          &mmd, ob, mesh_mirror, axis, true, nullptr, nullptr);
+      mesh_mirror = &BKE_mesh_mirror_apply_mirror_on_axis_for_modifier(
+          mmd, *ob, mesh_mirror, axis, true, nullptr, nullptr);
       if (mesh_mirror_temp != mesh_mirror) {
         BKE_id_free(nullptr, mesh_mirror_temp);
       }
@@ -841,98 +840,98 @@ static Mesh *remesh_symmetry_mirror(Object *ob, Mesh *mesh, eSymmetryAxes symmet
   return mesh_mirror;
 }
 
-static void quadriflow_start_job(void *customdata, wmJobWorkerStatus *worker_status)
+static void quadriflow_start_job(void *customdata, wmJobWorkerStatus &worker_status)
 {
-  QuadriFlowJob *qj = static_cast<QuadriFlowJob *>(customdata);
+  QuadriFlowJob &qj = *static_cast<QuadriFlowJob *>(customdata);
 
-  qj->worker_status = worker_status;
-  qj->status = QUADRIFLOW_STATUS_SUCCESS;
+  qj.worker_status = &worker_status;
+  qj.status = QUADRIFLOW_STATUS_SUCCESS;
 
-  if (qj->is_nonblocking_job) {
+  if (qj.is_nonblocking_job) {
     G.is_break = false; /* XXX shared with render - replace with job 'stop' switch */
   }
 
-  Object *ob = qj->owner;
-  Mesh *mesh = id_cast<Mesh *>(ob->data);
-  Scene &scene = *qj->scene;
+  Object &ob = *qj.owner;
+  Mesh &mesh = *id_cast<Mesh *>(ob.data);
+  const Scene &scene = *qj.scene;
   Mesh *new_mesh;
   Mesh *bisect_mesh;
 
   /* Check if the mesh is manifold. Quadriflow requires manifold meshes */
   if (!mesh_is_manifold_consistent(mesh)) {
-    qj->status = QUADRIFLOW_STATUS_NONMANIFOLD;
+    qj.status = QUADRIFLOW_STATUS_NONMANIFOLD;
     return;
   }
 
   /* Run Quadriflow bisect operations on a copy of the mesh to keep the code readable without
    * freeing the original ID */
-  bisect_mesh = BKE_mesh_copy_for_eval(*mesh);
+  bisect_mesh = BKE_mesh_copy_for_eval(mesh);
 
   /* Bisect the input mesh using the paint symmetry settings */
-  bisect_mesh = remesh_symmetry_bisect(bisect_mesh, qj->symmetry_axes);
+  bisect_mesh = remesh_symmetry_bisect(*bisect_mesh, qj.symmetry_axes);
 
-  new_mesh = BKE_mesh_remesh_quadriflow(bisect_mesh,
-                                        qj->target_faces,
-                                        qj->seed,
-                                        qj->use_preserve_sharp,
-                                        (qj->use_preserve_boundary || qj->use_mesh_symmetry),
+  new_mesh = BKE_mesh_remesh_quadriflow(*bisect_mesh,
+                                        qj.target_faces,
+                                        qj.seed,
+                                        qj.use_preserve_sharp,
+                                        (qj.use_preserve_boundary || qj.use_mesh_symmetry),
 #ifdef USE_MESH_CURVATURE
-                                        qj->use_mesh_curvature,
+                                        qj.use_mesh_curvature,
 #else
                                         false,
 #endif
                                         quadriflow_update_job,
-                                        static_cast<void *>(qj));
+                                        static_cast<void *>(&qj));
 
   BKE_id_free(nullptr, bisect_mesh);
 
   if (new_mesh == nullptr) {
-    worker_status->do_update = true;
-    worker_status->stop = false;
-    if (qj->status == QUADRIFLOW_STATUS_SUCCESS) {
+    worker_status.do_update = true;
+    worker_status.stop = false;
+    if (qj.status == QUADRIFLOW_STATUS_SUCCESS) {
       /* This is not a user cancellation event. */
-      qj->status = QUADRIFLOW_STATUS_FAIL;
+      qj.status = QUADRIFLOW_STATUS_FAIL;
     }
     return;
   }
 
   /* Mirror the Quadriflow result to build the final mesh */
-  new_mesh = remesh_symmetry_mirror(qj->owner, new_mesh, qj->symmetry_axes);
+  new_mesh = remesh_symmetry_mirror(qj.owner, new_mesh, qj.symmetry_axes);
 
-  if (ob->mode == OB_MODE_SCULPT) {
-    sculpt_paint::undo::geometry_begin(scene, *ob, qj->op);
+  if (ob.mode == OB_MODE_SCULPT) {
+    sculpt_paint::undo::geometry_begin(scene, ob, *qj.op);
   }
 
-  if (qj->preserve_attributes) {
-    bke::mesh_remesh_reproject_attributes(*mesh, *new_mesh);
+  if (qj.preserve_attributes) {
+    bke::mesh_remesh_reproject_attributes(mesh, *new_mesh);
   }
 
-  BKE_mesh_nomain_to_mesh(new_mesh, mesh, ob);
+  BKE_mesh_nomain_to_mesh(*new_mesh, &mesh, &ob);
 
-  bke::mesh_smooth_set(*id_cast<Mesh *>(ob->data), qj->smooth_normals);
+  bke::mesh_smooth_set(*id_cast<Mesh *>(ob.data), qj.smooth_normals);
 
-  if (ob->mode == OB_MODE_SCULPT) {
-    sculpt_paint::undo::geometry_end(*ob);
-    BKE_sculptsession_free_pbvh(*ob);
+  if (ob.mode == OB_MODE_SCULPT) {
+    sculpt_paint::undo::geometry_end(ob);
+    BKE_sculptsession_free_pbvh(ob);
   }
-  BKE_mesh_batch_cache_dirty_tag(id_cast<Mesh *>(ob->data), BKE_MESH_BATCH_DIRTY_ALL);
+  BKE_mesh_batch_cache_dirty_tag(*id_cast<Mesh *>(ob.data), BKE_MESH_BATCH_DIRTY_ALL);
 
-  worker_status->do_update = true;
-  worker_status->stop = false;
+  worker_status.do_update = true;
+  worker_status.stop = false;
 }
 
 static void quadriflow_end_job(void *customdata)
 {
-  QuadriFlowJob *qj = static_cast<QuadriFlowJob *>(customdata);
+  QuadriFlowJob &qj = *static_cast<QuadriFlowJob *>(customdata);
 
-  Object *ob = qj->owner;
+  Object *ob = qj.owner;
 
-  if (qj->is_nonblocking_job) {
-    WM_locked_interface_set(G_MAIN->wm.first(), false);
+  if (qj.is_nonblocking_job) {
+    WM_locked_interface_set(*G_MAIN->wm.first(), false);
   }
 
-  ReportList *reports = qj->worker_status->reports;
-  switch (qj->status) {
+  ReportList *reports = qj.worker_status->reports;
+  switch (qj.status) {
     case QUADRIFLOW_STATUS_SUCCESS:
       /* Spatially organize the mesh after remesh. */
       bke::mesh_apply_spatial_organization(*id_cast<Mesh *>(ob->data));
@@ -956,74 +955,74 @@ static void quadriflow_end_job(void *customdata)
 
 static wmOperatorStatus quadriflow_remesh_exec(bContext *C, wmOperator *op)
 {
-  QuadriFlowJob *job = MEM_new_uninitialized<QuadriFlowJob>("QuadriFlowJob");
+  QuadriFlowJob &job = *MEM_new_uninitialized<QuadriFlowJob>("QuadriFlowJob");
 
-  job->op = op;
-  job->owner = CTX_data_active_object(C);
-  job->scene = CTX_data_scene(C);
+  job.op = op;
+  job.owner = CTX_data_active_object(C);
+  job.scene = CTX_data_scene(C);
 
-  job->target_faces = RNA_int_get(op->ptr, "target_faces");
-  job->seed = RNA_int_get(op->ptr, "seed");
+  job.target_faces = RNA_int_get(op->ptr, "target_faces");
+  job.seed = RNA_int_get(op->ptr, "seed");
 
-  job->use_mesh_symmetry = RNA_boolean_get(op->ptr, "use_mesh_symmetry");
+  job.use_mesh_symmetry = RNA_boolean_get(op->ptr, "use_mesh_symmetry");
 
-  job->use_preserve_sharp = RNA_boolean_get(op->ptr, "use_preserve_sharp");
-  job->use_preserve_boundary = RNA_boolean_get(op->ptr, "use_preserve_boundary");
+  job.use_preserve_sharp = RNA_boolean_get(op->ptr, "use_preserve_sharp");
+  job.use_preserve_boundary = RNA_boolean_get(op->ptr, "use_preserve_boundary");
 
 #ifdef USE_MESH_CURVATURE
-  job->use_mesh_curvature = RNA_boolean_get(op->ptr, "use_mesh_curvature");
+  job.use_mesh_curvature = RNA_boolean_get(op->ptr, "use_mesh_curvature");
 #endif
 
-  job->preserve_attributes = RNA_boolean_get(op->ptr, "preserve_attributes");
-  job->smooth_normals = RNA_boolean_get(op->ptr, "smooth_normals");
+  job.preserve_attributes = RNA_boolean_get(op->ptr, "preserve_attributes");
+  job.smooth_normals = RNA_boolean_get(op->ptr, "smooth_normals");
 
   /* Update the target face count if symmetry is enabled */
   Object *ob = CTX_data_active_object(C);
-  if (ob && job->use_mesh_symmetry) {
-    Mesh *mesh = BKE_mesh_from_object(ob);
-    job->symmetry_axes = eSymmetryAxes(mesh->symmetry);
+  if (ob && job.use_mesh_symmetry) {
+    const Mesh &mesh = *BKE_mesh_from_object(ob);
+    job.symmetry_axes = eSymmetryAxes(mesh.symmetry);
     for (char i = 0; i < 3; i++) {
       eSymmetryAxes symm_it = eSymmetryAxes(1 << i);
-      if (job->symmetry_axes & symm_it) {
-        job->target_faces = job->target_faces / 2;
+      if (job.symmetry_axes & symm_it) {
+        job.target_faces = job.target_faces / 2;
       }
     }
   }
   else {
-    job->use_mesh_symmetry = false;
-    job->symmetry_axes = eSymmetryAxes{};
+    job.use_mesh_symmetry = false;
+    job.symmetry_axes = eSymmetryAxes{};
   }
 
   eQuadreFlowStatus status = QUADRIFLOW_STATUS_SUCCESS;
   if ((op->flag & OP_IS_INVOKE) == 0) {
     /* This is called directly from the exec operator, this operation is now blocking */
-    job->is_nonblocking_job = false;
+    job.is_nonblocking_job = false;
     wmJobWorkerStatus worker_status = {};
     worker_status.reports = op->reports;
-    quadriflow_start_job(job, &worker_status);
+    quadriflow_start_job(&job, worker_status);
 
-    status = job->status;
-    quadriflow_end_job(job);
-    quadriflow_free_job(job);
+    status = job.status;
+    quadriflow_end_job(&job);
+    quadriflow_free_job(&job);
   }
   else {
     /* Non blocking call. For when the operator has been called from the GUI. */
-    job->is_nonblocking_job = true;
+    job.is_nonblocking_job = true;
 
-    wmJob *wm_job = WM_jobs_get(CTX_wm_manager(C),
-                                CTX_wm_window(C),
+    wmJob &wm_job = WM_jobs_get(CTX_wm_manager(*C),
+                                CTX_wm_window(*C),
                                 CTX_data_scene(C),
                                 "Remeshing with QuadriFlow...",
                                 WM_JOB_PROGRESS,
                                 WM_JOB_TYPE_QUADRIFLOW_REMESH);
 
-    WM_jobs_customdata_set(wm_job, job, quadriflow_free_job);
+    WM_jobs_customdata_set(wm_job, &job, quadriflow_free_job);
     WM_jobs_timer(wm_job, 0.1, NC_GEOM | ND_DATA, NC_GEOM | ND_DATA);
     WM_jobs_callbacks(wm_job, quadriflow_start_job, nullptr, nullptr, quadriflow_end_job);
 
-    WM_locked_interface_set(CTX_wm_manager(C), true);
+    WM_locked_interface_set(*CTX_wm_manager(*C), true);
 
-    WM_jobs_start(CTX_wm_manager(C), wm_job);
+    WM_jobs_start(CTX_wm_manager(*C), wm_job);
   }
 
   if (status == QUADRIFLOW_STATUS_SUCCESS) {
@@ -1040,8 +1039,8 @@ static bool quadriflow_check(bContext *C, wmOperator *op)
   if (mode == QUADRIFLOW_REMESH_EDGE_LENGTH) {
     float area = RNA_float_get(op->ptr, "mesh_area");
     if (area < 0.0f) {
-      Object *ob = CTX_data_active_object(C);
-      area = BKE_mesh_calc_area(id_cast<const Mesh *>(ob->data));
+      const Object &ob = *CTX_data_active_object(C);
+      area = BKE_mesh_calc_area(*id_cast<const Mesh *>(ob.data));
       RNA_float_set(op->ptr, "mesh_area", area);
     }
     int faces_num;
@@ -1051,13 +1050,13 @@ static bool quadriflow_check(bContext *C, wmOperator *op)
     RNA_int_set(op->ptr, "target_faces", faces_num);
   }
   else if (mode == QUADRIFLOW_REMESH_RATIO) {
-    Object *ob = CTX_data_active_object(C);
-    Mesh *mesh = id_cast<Mesh *>(ob->data);
+    Object &ob = *CTX_data_active_object(C);
+    const Mesh &mesh = *id_cast<Mesh *>(ob.data);
 
     int faces_num;
     float ratio = RNA_float_get(op->ptr, "target_ratio");
 
-    faces_num = mesh->faces_num * ratio;
+    faces_num = mesh.faces_num * ratio;
 
     RNA_int_set(op->ptr, "target_faces", faces_num);
   }
@@ -1066,9 +1065,9 @@ static bool quadriflow_check(bContext *C, wmOperator *op)
 }
 
 /* Hide the target variables if they are not active */
-static bool quadriflow_poll_property(const bContext *C, wmOperator *op, const PropertyRNA *prop)
+static bool quadriflow_poll_property(const bContext *C, wmOperator *op, const PropertyRNA &prop)
 {
-  const char *prop_id = RNA_property_identifier(prop);
+  const char *prop_id = RNA_property_identifier(&prop);
 
   if (STRPREFIX(prop_id, "target")) {
     int mode = RNA_enum_get(op->ptr, "mode");
@@ -1083,15 +1082,15 @@ static bool quadriflow_poll_property(const bContext *C, wmOperator *op, const Pr
         if (area < -0.8f) {
           area += 0.2f;
           /* Make sure we have up to date values from the start */
-          RNA_def_property_flag(const_cast<PropertyRNA *>(prop), PROP_EDITABLE);
+          RNA_def_property_flag(const_cast<PropertyRNA *>(&prop), PROP_EDITABLE);
           quadriflow_check(const_cast<bContext *>(C), op);
         }
 
         /* Only disable input */
-        RNA_def_property_clear_flag(const_cast<PropertyRNA *>(prop), PROP_EDITABLE);
+        RNA_def_property_clear_flag(const_cast<PropertyRNA *>(&prop), PROP_EDITABLE);
       }
       else {
-        RNA_def_property_flag(const_cast<PropertyRNA *>(prop), PROP_EDITABLE);
+        RNA_def_property_flag(const_cast<PropertyRNA *>(&prop), PROP_EDITABLE);
       }
     }
     else if (STREQ(prop_id, "target_ratio") && mode != QUADRIFLOW_REMESH_RATIO) {
@@ -1120,7 +1119,7 @@ static const EnumPropertyItem mode_type_items[] = {
 static wmOperatorStatus quadriflow_remesh_invoke(bContext *C, wmOperator *op, const wmEvent *event)
 {
   return WM_operator_props_popup_confirm_ex(
-      C, op, event, IFACE_("QuadriFlow Remesh the Selected Mesh"), IFACE_("Remesh"));
+      C, *op, event, IFACE_("QuadriFlow Remesh the Selected Mesh"), IFACE_("Remesh"));
 }
 
 void OBJECT_OT_quadriflow_remesh(wmOperatorType *ot)

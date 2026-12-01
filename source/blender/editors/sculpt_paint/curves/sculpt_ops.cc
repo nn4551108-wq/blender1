@@ -81,7 +81,7 @@ bool curves_sculpt_poll_view3d(bContext *C)
   if (!curves_sculpt_poll(C)) {
     return false;
   }
-  if (CTX_wm_region_view3d(C) == nullptr) {
+  if (CTX_wm_region_view3d(*C) == nullptr) {
     return false;
   }
   return true;
@@ -95,8 +95,8 @@ bool curves_sculpt_poll_view3d(bContext *C)
 
 float brush_radius_factor(const Brush &brush, const StrokeExtension &stroke_extension)
 {
-  if (BKE_brush_use_size_pressure(&brush)) {
-    return BKE_curvemapping_evaluateF(brush.curve_size, 0, stroke_extension.pressure);
+  if (BKE_brush_use_size_pressure(brush)) {
+    return BKE_curvemapping_evaluateF(*brush.curve_size, 0, stroke_extension.pressure);
   }
   return 1.0f;
 }
@@ -105,13 +105,13 @@ float brush_radius_get(const Paint &paint,
                        const Brush &brush,
                        const StrokeExtension &stroke_extension)
 {
-  return BKE_brush_radius_get(&paint, &brush) * brush_radius_factor(brush, stroke_extension);
+  return BKE_brush_radius_get(paint, &brush) * brush_radius_factor(brush, stroke_extension);
 }
 
 float brush_strength_factor(const Brush &brush, const StrokeExtension &stroke_extension)
 {
-  if (BKE_brush_use_alpha_pressure(&brush)) {
-    return BKE_curvemapping_evaluateF(brush.curve_strength, 0, stroke_extension.pressure);
+  if (BKE_brush_use_alpha_pressure(brush)) {
+    return BKE_curvemapping_evaluateF(*brush.curve_strength, 0, stroke_extension.pressure);
   }
   return 1.0f;
 }
@@ -120,15 +120,15 @@ float brush_strength_get(const Paint &paint,
                          const Brush &brush,
                          const StrokeExtension &stroke_extension)
 {
-  return BKE_brush_alpha_get(&paint, &brush) * brush_strength_factor(brush, stroke_extension);
+  return BKE_brush_alpha_get(paint, &brush) * brush_strength_factor(brush, stroke_extension);
 }
 
 static std::unique_ptr<CurvesSculptStrokeOperation> start_brush_operation(
     wmOperator &op,
-    Scene &scene,
-    Depsgraph &depsgraph,
-    ARegion &region,
-    View3D &v3d,
+    const Scene &scene,
+    const Depsgraph &depsgraph,
+    const ARegion &region,
+    const View3D &v3d,
     const Object &object,
     const StrokeExtension &stroke_start)
 {
@@ -180,14 +180,14 @@ static std::unique_ptr<CurvesSculptStrokeOperation> start_brush_operation(
 
 struct SculptCurvesBrushStroke final : public PaintStroke {
   SculptCurvesBrushStroke(bContext *C, wmOperator *op, const wmEvent *event)
-      : PaintStroke(C, op, event, PaintMode::SculptCurves)
+      : PaintStroke(*C, *op, event, PaintMode::SculptCurves)
   {
   }
 
   std::optional<float3> get_location(float2 mouse, bool force_original) override;
   bool test_start(wmOperator *op, float2 mouse) override;
   void redraw(bool final) override;
-  bool test_cancel() override;
+  bool test_cancel() const override;
   void update_step(wmOperator *op, const StrokeStep &stroke_step) override;
   void done(bool is_cancel, bool stroke_started) override;
 
@@ -233,7 +233,7 @@ void SculptCurvesBrushStroke::update_step(wmOperator *op, const StrokeStep &stro
 }
 
 void SculptCurvesBrushStroke::redraw(bool /*final*/) {}
-bool SculptCurvesBrushStroke::test_cancel()
+bool SculptCurvesBrushStroke::test_cancel() const
 {
   return false;
 }
@@ -245,22 +245,22 @@ static wmOperatorStatus sculpt_curves_stroke_invoke(bContext *C,
                                                     const wmEvent *event)
 {
   Scene *scene = CTX_data_scene(C);
-  Paint *paint = BKE_paint_get_active_from_paintmode(scene, PaintMode::SculptCurves);
+  const Paint *paint = BKE_paint_get_active_from_paintmode(scene, PaintMode::SculptCurves);
   const Brush *brush = paint ? BKE_paint_brush_for_read(paint) : nullptr;
   if (brush == nullptr) {
     return OPERATOR_CANCELLED;
   }
 
-  SculptCurvesBrushStroke *op_data = MEM_new<SculptCurvesBrushStroke>(__func__, C, op, event);
-  op->customdata = op_data;
+  SculptCurvesBrushStroke &op_data = *MEM_new<SculptCurvesBrushStroke>(__func__, C, op, event);
+  op->customdata = &op_data;
 
   const wmOperatorStatus retval = op->type->modal(C, op, event);
   OPERATOR_RETVAL_CHECK(retval);
 
   if (retval == OPERATOR_FINISHED) {
     if (op->customdata != nullptr) {
-      op_data->finish(C);
-      MEM_delete(op_data);
+      op_data.finish(*C);
+      MEM_delete(&op_data);
     }
     return OPERATOR_FINISHED;
   }
@@ -273,10 +273,10 @@ static wmOperatorStatus sculpt_curves_stroke_modal(bContext *C,
                                                    wmOperator *op,
                                                    const wmEvent *event)
 {
-  SculptCurvesBrushStroke *op_data = static_cast<SculptCurvesBrushStroke *>(op->customdata);
-  wmOperatorStatus retval = op_data->modal(C, op, event);
+  SculptCurvesBrushStroke &op_data = *static_cast<SculptCurvesBrushStroke *>(op->customdata);
+  wmOperatorStatus retval = op_data.modal(C, op, event);
   if (ELEM(retval, OPERATOR_FINISHED, OPERATOR_CANCELLED)) {
-    MEM_delete(op_data);
+    MEM_delete(&op_data);
     op->customdata = nullptr;
   }
   return retval;
@@ -285,9 +285,9 @@ static wmOperatorStatus sculpt_curves_stroke_modal(bContext *C,
 static void sculpt_curves_stroke_cancel(bContext *C, wmOperator *op)
 {
   if (op->customdata != nullptr) {
-    SculptCurvesBrushStroke *op_data = static_cast<SculptCurvesBrushStroke *>(op->customdata);
-    op_data->cancel(C);
-    MEM_delete(op_data);
+    SculptCurvesBrushStroke &op_data = *static_cast<SculptCurvesBrushStroke *>(op->customdata);
+    op_data.cancel(*C);
+    MEM_delete(&op_data);
   }
 }
 
@@ -303,7 +303,7 @@ static void SCULPT_CURVES_OT_brush_stroke(wmOperatorType *ot)
 
   ot->flag = OPTYPE_REGISTER | OPTYPE_UNDO;
 
-  paint_stroke_operator_properties(ot);
+  paint_stroke_operator_properties(*ot);
 }
 
 /** \} */
@@ -312,43 +312,43 @@ static void SCULPT_CURVES_OT_brush_stroke(wmOperatorType *ot)
 /** \name Toggle Sculpt Mode
  * \{ */
 
-static void curves_sculptmode_enter(bContext *C)
+static void curves_sculptmode_enter(const bContext &C)
 {
-  Scene *scene = CTX_data_scene(C);
-  wmMsgBus *mbus = CTX_wm_message_bus(C);
+  Scene &scene = *CTX_data_scene(&C);
+  wmMsgBus &mbus = *CTX_wm_message_bus(C);
 
-  Object *ob = CTX_data_active_object(C);
-  BKE_paint_ensure(scene->toolsettings,
-                   reinterpret_cast<Paint **>(&scene->toolsettings->curves_sculpt));
-  CurvesSculpt *curves_sculpt = scene->toolsettings->curves_sculpt;
+  Object &ob = *CTX_data_active_object(&C);
+  BKE_paint_ensure(scene.toolsettings,
+                   reinterpret_cast<Paint **>(&scene.toolsettings->curves_sculpt));
+  CurvesSculpt &curves_sculpt = *scene.toolsettings->curves_sculpt;
 
-  ob->mode = OB_MODE_SCULPT_CURVES;
+  ob.mode = OB_MODE_SCULPT_CURVES;
 
-  Paint *paint = BKE_paint_get_active_from_paintmode(scene, PaintMode::SculptCurves);
+  Paint &paint = *BKE_paint_get_active_from_paintmode(&scene, PaintMode::SculptCurves);
 
-  BKE_paint_brushes_ensure(CTX_data_main(C), paint);
+  BKE_paint_brushes_ensure(CTX_data_main(&C), paint);
 
-  ED_paint_cursor_start(&curves_sculpt->paint, curves_sculpt_poll_view3d);
+  ED_paint_cursor_start(&curves_sculpt.paint, curves_sculpt_poll_view3d);
   paint_init_pivot(ob, scene, paint);
 
   /* Necessary to change the object mode on the evaluated object. */
-  DEG_id_tag_update(&ob->id, ID_RECALC_SYNC_TO_EVAL);
-  WM_msg_publish_rna_prop(mbus, &ob->id, ob, Object, mode);
+  DEG_id_tag_update(&ob.id, ID_RECALC_SYNC_TO_EVAL);
+  WM_msg_publish_rna_prop(mbus, &ob.id, &ob, Object, mode);
   WM_event_add_notifier(C, NC_SCENE | ND_MODE, nullptr);
 }
 
-static void curves_sculptmode_exit(bContext *C)
+static void curves_sculptmode_exit(const bContext *C)
 {
-  Object *ob = CTX_data_active_object(C);
-  ob->mode = OB_MODE_OBJECT;
+  Object &ob = *CTX_data_active_object(C);
+  ob.mode = OB_MODE_OBJECT;
 }
 
 static wmOperatorStatus curves_sculptmode_toggle_exec(bContext *C, wmOperator *op)
 {
-  Object *ob = CTX_data_active_object(C);
-  wmMsgBus *mbus = CTX_wm_message_bus(C);
+  Object &ob = *CTX_data_active_object(C);
+  wmMsgBus *mbus = CTX_wm_message_bus(*C);
 
-  const bool is_mode_set = ob->mode == OB_MODE_SCULPT_CURVES;
+  const bool is_mode_set = ob.mode == OB_MODE_SCULPT_CURVES;
 
   if (is_mode_set) {
     if (!object::mode_compat_set(C, ob, OB_MODE_SCULPT_CURVES, op->reports)) {
@@ -360,15 +360,15 @@ static wmOperatorStatus curves_sculptmode_toggle_exec(bContext *C, wmOperator *o
     curves_sculptmode_exit(C);
   }
   else {
-    curves_sculptmode_enter(C);
+    curves_sculptmode_enter(*C);
   }
 
-  WM_toolsystem_update_from_context_view3d(C);
+  WM_toolsystem_update_from_context_view3d(*C);
 
   /* Necessary to change the object mode on the evaluated object. */
-  DEG_id_tag_update(&ob->id, ID_RECALC_SYNC_TO_EVAL);
-  WM_msg_publish_rna_prop(mbus, &ob->id, ob, Object, mode);
-  WM_event_add_notifier(C, NC_SCENE | ND_MODE, nullptr);
+  DEG_id_tag_update(&ob.id, ID_RECALC_SYNC_TO_EVAL);
+  WM_msg_publish_rna_prop(*mbus, &ob.id, &ob, Object, mode);
+  WM_event_add_notifier(*C, NC_SCENE | ND_MODE, nullptr);
   return OPERATOR_FINISHED;
 }
 
@@ -405,7 +405,7 @@ static wmOperatorStatus select_random_exec(bContext *C, wmOperator *op)
   const auto next_bool_random_value = [&]() { return rng.get_float() <= probability; };
 
   for (Curves *curves_id : unique_curves) {
-    CurvesGeometry &curves = curves_id->geometry.wrap();
+    const CurvesGeometry &curves = curves_id->geometry.wrap();
     const bool was_anything_selected = curves::has_anything_selected(curves);
 
     bke::SpanAttributeWriter<float> attribute = float_selection_ensure(*curves_id);
@@ -481,7 +481,7 @@ static wmOperatorStatus select_random_exec(bContext *C, wmOperator *op)
     /* Use #ID_RECALC_GEOMETRY instead of #ID_RECALC_SELECT because it is handled as a generic
      * attribute for now. */
     DEG_id_tag_update(&curves_id->id, ID_RECALC_GEOMETRY);
-    WM_event_add_notifier(C, NC_GEOM | ND_DATA, curves_id);
+    WM_event_add_notifier(*C, NC_GEOM | ND_DATA, curves_id);
   }
   return OPERATOR_FINISHED;
 }
@@ -599,13 +599,13 @@ static void update_points_selection(const GrowOperatorDataPerCurve &data,
   }
 }
 
-static int select_grow_update(bContext *C, wmOperator *op, const float mouse_diff_x)
+static int select_grow_update(const bContext *C, wmOperator &op, const float mouse_diff_x)
 {
-  GrowOperatorData &op_data = *static_cast<GrowOperatorData *>(op->customdata);
+  GrowOperatorData &op_data = *static_cast<GrowOperatorData *>(op.customdata);
 
   for (std::unique_ptr<GrowOperatorDataPerCurve> &curve_op_data : op_data.per_curve) {
     Curves &curves_id = *curve_op_data->curves_id;
-    CurvesGeometry &curves = curves_id.geometry.wrap();
+    const CurvesGeometry &curves = curves_id.geometry.wrap();
     const float distance = curve_op_data->pixel_to_distance_factor * mouse_diff_x;
 
     bke::SpanAttributeWriter<float> selection = float_selection_ensure(curves_id);
@@ -640,7 +640,7 @@ static int select_grow_update(bContext *C, wmOperator *op, const float mouse_dif
     /* Use #ID_RECALC_GEOMETRY instead of #ID_RECALC_SELECT because it is handled as a generic
      * attribute for now. */
     DEG_id_tag_update(&curves_id.id, ID_RECALC_GEOMETRY);
-    WM_event_add_notifier(C, NC_GEOM | ND_DATA, &curves_id);
+    WM_event_add_notifier(*C, NC_GEOM | ND_DATA, &curves_id);
   }
 
   return OPERATOR_FINISHED;
@@ -700,7 +700,7 @@ static void select_grow_invoke_per_curve(const Curves &curves_id,
   const float4x4 &curves_to_world_mat = curves_ob.object_to_world();
   float4x4 world_to_curves_mat = math::invert(curves_to_world_mat);
 
-  const float4x4 projection = ED_view3d_ob_project_mat_get(&rv3d, &curves_ob);
+  const float4x4 projection = ED_view3d_ob_project_mat_get(rv3d, curves_ob);
 
   /* Compute how mouse movements in screen space are converted into grow/shrink distances in
    * object space. */
@@ -722,7 +722,7 @@ static void select_grow_invoke_per_curve(const Curves &curves_id,
           const float2 pos_offset_re = pos_re + float2(1, 0);
           float3 pos_offset_wo;
           ED_view3d_win_to_3d(&v3d,
-                              &region,
+                              region,
                               math::transform_point(curves_to_world_mat, pos_cu),
                               pos_offset_re,
                               pos_offset_wo);
@@ -739,21 +739,21 @@ static void select_grow_invoke_per_curve(const Curves &curves_id,
 
 static wmOperatorStatus select_grow_invoke(bContext *C, wmOperator *op, const wmEvent *event)
 {
-  Object *active_ob = CTX_data_active_object(C);
-  ARegion *region = CTX_wm_region(C);
-  View3D *v3d = CTX_wm_view3d(C);
-  RegionView3D *rv3d = CTX_wm_region_view3d(C);
+  Object &active_ob = *CTX_data_active_object(C);
+  const ARegion &region = *CTX_wm_region(*C);
+  const View3D &v3d = *CTX_wm_view3d(*C);
+  const RegionView3D &rv3d = *CTX_wm_region_view3d(*C);
 
-  GrowOperatorData *op_data = MEM_new<GrowOperatorData>(__func__);
-  op->customdata = op_data;
+  GrowOperatorData &op_data = *MEM_new<GrowOperatorData>(__func__);
+  op->customdata = &op_data;
 
-  op_data->initial_mouse_x = event->xy[0];
+  op_data.initial_mouse_x = event->xy[0];
 
-  Curves &curves_id = *id_cast<Curves *>(active_ob->data);
+  Curves &curves_id = *id_cast<Curves *>(active_ob.data);
   auto curve_op_data = std::make_unique<GrowOperatorDataPerCurve>();
   curve_op_data->curves_id = &curves_id;
-  select_grow_invoke_per_curve(curves_id, *active_ob, *region, *v3d, *rv3d, *curve_op_data);
-  op_data->per_curve.append(std::move(curve_op_data));
+  select_grow_invoke_per_curve(curves_id, active_ob, region, v3d, rv3d, *curve_op_data);
+  op_data.per_curve.append(std::move(curve_op_data));
 
   WM_event_add_modal_handler(C, op);
   return OPERATOR_RUNNING_MODAL;
@@ -766,7 +766,7 @@ static wmOperatorStatus select_grow_modal(bContext *C, wmOperator *op, const wmE
   const int mouse_diff_x = mouse_x - op_data.initial_mouse_x;
   switch (event->type) {
     case MOUSEMOVE: {
-      select_grow_update(C, op, mouse_diff_x);
+      select_grow_update(C, *op, mouse_diff_x);
       break;
     }
     case LEFTMOUSE: {
@@ -778,7 +778,7 @@ static wmOperatorStatus select_grow_modal(bContext *C, wmOperator *op, const wmE
       /* Undo operator by resetting the selection to the original value. */
       for (std::unique_ptr<GrowOperatorDataPerCurve> &curve_op_data : op_data.per_curve) {
         Curves &curves_id = *curve_op_data->curves_id;
-        CurvesGeometry &curves = curves_id.geometry.wrap();
+        const CurvesGeometry &curves = curves_id.geometry.wrap();
         bke::MutableAttributeAccessor attributes = curves.attributes_for_write();
 
         attributes.remove(".selection");
@@ -793,7 +793,7 @@ static wmOperatorStatus select_grow_modal(bContext *C, wmOperator *op, const wmE
         /* Use #ID_RECALC_GEOMETRY instead of #ID_RECALC_SELECT because it is handled as a generic
          * attribute for now. */
         DEG_id_tag_update(&curves_id.id, ID_RECALC_GEOMETRY);
-        WM_event_add_notifier(C, NC_GEOM | ND_DATA, &curves_id);
+        WM_event_add_notifier(*C, NC_GEOM | ND_DATA, &curves_id);
       }
       MEM_delete(&op_data);
       return OPERATOR_CANCELLED;
@@ -829,7 +829,7 @@ static void SCULPT_CURVES_OT_select_grow(wmOperatorType *ot)
                        "By how much to grow the selection",
                        -10.0f,
                        10.0f);
-  RNA_def_property_subtype(prop, PROP_DISTANCE);
+  RNA_def_property_subtype(*prop, PROP_DISTANCE);
 }
 
 namespace min_distance_edit {
@@ -839,8 +839,8 @@ static bool min_distance_edit_poll(bContext *C)
   if (!curves::curves_with_surface_poll(C)) {
     return false;
   }
-  Scene *scene = CTX_data_scene(C);
-  const Brush *brush = BKE_paint_brush_for_read(&scene->toolsettings->curves_sculpt->paint);
+  const Scene &scene = *CTX_data_scene(C);
+  const Brush *brush = BKE_paint_brush_for_read(&scene.toolsettings->curves_sculpt->paint);
   if (brush == nullptr) {
     return false;
   }
@@ -871,10 +871,10 @@ struct MinDistanceEditData {
   RegionView3D *rv3d;
 };
 
-static int calculate_points_per_side(bContext *C, MinDistanceEditData &op_data)
+static int calculate_points_per_side(const bContext *C, MinDistanceEditData &op_data)
 {
-  Paint *paint = BKE_paint_get_active_from_context(C);
-  ARegion *region = op_data.region;
+  const Paint &paint = *BKE_paint_get_active_from_context(C);
+  const ARegion &region = *op_data.region;
 
   const float min_distance = op_data.brush->curves_sculpt_settings->minimum_distance;
   const float brush_radius = BKE_brush_radius_get(paint, op_data.brush);
@@ -915,12 +915,12 @@ static int calculate_points_per_side(bContext *C, MinDistanceEditData &op_data)
   return std::min(300, needed_points);
 }
 
-static void min_distance_edit_draw(bContext *C,
+static void min_distance_edit_draw(bContext &C,
                                    const int2 & /*xy*/,
                                    const float2 & /*tilt*/,
                                    void *customdata)
 {
-  Paint *paint = BKE_paint_get_active_from_context(C);
+  const Paint &paint = *BKE_paint_get_active_from_context(&C);
   MinDistanceEditData &op_data = *static_cast<MinDistanceEditData *>(customdata);
 
   const float min_distance = op_data.brush->curves_sculpt_settings->minimum_distance;
@@ -932,7 +932,7 @@ static void min_distance_edit_draw(bContext *C,
   tangent_x_cu = math::normalize(tangent_x_cu);
   const float3 tangent_y_cu = math::normalize(math::cross(op_data.normal_cu, tangent_x_cu));
 
-  const int points_per_side = calculate_points_per_side(C, op_data);
+  const int points_per_side = calculate_points_per_side(&C, op_data);
   const int points_per_axis_num = 2 * points_per_side + 1;
 
   Vector<float3> points_wo;
@@ -957,16 +957,16 @@ static void min_distance_edit_draw(bContext *C,
   GPU_matrix_push_projection();
   GPU_blend(GPU_BLEND_ALPHA);
 
-  ARegion *region = op_data.region;
-  RegionView3D *rv3d = op_data.rv3d;
-  wmWindow *win = CTX_wm_window(C);
+  const ARegion &region = *op_data.region;
+  const RegionView3D &rv3d = *op_data.rv3d;
+  const wmWindow &win = *CTX_wm_window(C);
 
   /* It does the same as: `view3d_operator_needs_gpu(C);`. */
-  wmViewport(&region->winrct);
-  GPU_matrix_projection_set(rv3d->winmat);
-  GPU_matrix_set(rv3d->viewmat);
+  wmViewport(region.winrct);
+  GPU_matrix_projection_set(rv3d.winmat);
+  GPU_matrix_set(rv3d.viewmat);
 
-  GPUVertFormat *format3d = immVertexFormat();
+  GPUVertFormat &format3d = immVertexFormat();
 
   const uint pos3d = GPU_vertformat_attr_add(format3d, "pos", gpu::VertAttrType::SFLOAT_32_32_32);
   const uint col3d = GPU_vertformat_attr_add(
@@ -1013,7 +1013,7 @@ static void min_distance_edit_draw(bContext *C,
   /* Draw the brush circle. */
   GPU_matrix_translate_2f(float(op_data.initial_mouse.x), float(op_data.initial_mouse.y));
 
-  GPUVertFormat *format = immVertexFormat();
+  GPUVertFormat &format = immVertexFormat();
   uint pos2d = GPU_vertformat_attr_add(format, "pos", gpu::VertAttrType::SFLOAT_32_32);
 
   immBindBuiltinProgram(GPU_SHADER_3D_UNIFORM_COLOR);
@@ -1027,19 +1027,19 @@ static void min_distance_edit_draw(bContext *C,
 
 static wmOperatorStatus min_distance_edit_invoke(bContext *C, wmOperator *op, const wmEvent *event)
 {
-  Depsgraph *depsgraph = CTX_data_depsgraph_pointer(C);
-  ARegion *region = CTX_wm_region(C);
-  View3D *v3d = CTX_wm_view3d(C);
+  const Depsgraph *depsgraph = CTX_data_depsgraph_pointer(C);
+  ARegion *region = CTX_wm_region(*C);
+  const View3D *v3d = CTX_wm_view3d(*C);
   Scene *scene = CTX_data_scene(C);
 
   Object &curves_ob_orig = *CTX_data_active_object(C);
   Curves &curves_id_orig = *id_cast<Curves *>(curves_ob_orig.data);
   Object &surface_ob_orig = *curves_id_orig.surface;
-  Object *surface_ob_eval = DEG_get_evaluated(depsgraph, &surface_ob_orig);
+  const Object *surface_ob_eval = DEG_get_evaluated(depsgraph, &surface_ob_orig);
   if (surface_ob_eval == nullptr) {
     return OPERATOR_CANCELLED;
   }
-  Mesh *surface_me_eval = BKE_object_get_evaluated_mesh(surface_ob_eval);
+  const Mesh *surface_me_eval = BKE_object_get_evaluated_mesh(*surface_ob_eval);
   if (surface_me_eval == nullptr) {
     return OPERATOR_CANCELLED;
   }
@@ -1051,7 +1051,7 @@ static wmOperatorStatus min_distance_edit_invoke(bContext *C, wmOperator *op, co
 
   float3 ray_start_wo, ray_end_wo;
   ED_view3d_win_to_segment_clipped(
-      depsgraph, region, v3d, mouse_pos_re, ray_start_wo, ray_end_wo, true);
+      depsgraph, *region, v3d, mouse_pos_re, ray_start_wo, ray_end_wo, true);
 
   const CurvesSurfaceTransforms transforms{curves_ob_orig, &surface_ob_orig};
 
@@ -1073,31 +1073,31 @@ static wmOperatorStatus min_distance_edit_invoke(bContext *C, wmOperator *op, co
   const float3 hit_normal_cu = math::normalize(
       math::transform_direction(transforms.surface_to_curves_normal, hit_normal_su));
 
-  MinDistanceEditData *op_data = MEM_new<MinDistanceEditData>(__func__);
-  op_data->curves_to_world_mat = transforms.curves_to_world;
-  op_data->normal_cu = hit_normal_cu;
-  op_data->pos_cu = hit_pos_cu;
-  op_data->initial_mouse = event->xy;
-  op_data->brush = BKE_paint_brush(&scene->toolsettings->curves_sculpt->paint);
-  op_data->initial_minimum_distance = op_data->brush->curves_sculpt_settings->minimum_distance;
+  MinDistanceEditData &op_data = *MEM_new<MinDistanceEditData>(__func__);
+  op_data.curves_to_world_mat = transforms.curves_to_world;
+  op_data.normal_cu = hit_normal_cu;
+  op_data.pos_cu = hit_pos_cu;
+  op_data.initial_mouse = event->xy;
+  op_data.brush = BKE_paint_brush(&scene->toolsettings->curves_sculpt->paint);
+  op_data.initial_minimum_distance = op_data.brush->curves_sculpt_settings->minimum_distance;
 
-  if (op_data->initial_minimum_distance <= 0.0f) {
-    op_data->initial_minimum_distance = 0.01f;
+  if (op_data.initial_minimum_distance <= 0.0f) {
+    op_data.initial_minimum_distance = 0.01f;
   }
 
-  op->customdata = op_data;
+  op->customdata = &op_data;
 
   /* Temporarily disable other paint cursors. */
-  wmWindowManager *wm = CTX_wm_manager(C);
-  op_data->orig_cursor_overlays = wm->runtime->cursor_overlays;
-  wm->runtime->cursor_overlays.clear_no_delete();
+  wmWindowManager &wm = *CTX_wm_manager(*C);
+  op_data.orig_cursor_overlays = wm.runtime->cursor_overlays;
+  wm.runtime->cursor_overlays.clear_no_delete();
 
   /* Add minimum distance paint cursor. */
-  op_data->cursor = WM_cursor_overlay_activate(
-      SPACE_TYPE_ANY, RGN_TYPE_ANY, op->type->poll, min_distance_edit_draw, op_data);
+  op_data.cursor = &WM_cursor_overlay_activate(
+      SPACE_TYPE_ANY, RGN_TYPE_ANY, op->type->poll, min_distance_edit_draw, &op_data);
 
-  op_data->region = CTX_wm_region(C);
-  op_data->rv3d = CTX_wm_region_view3d(C);
+  op_data.region = CTX_wm_region(*C);
+  op_data.rv3d = CTX_wm_region_view3d(*C);
 
   WM_event_add_modal_handler(C, op);
   ED_region_tag_redraw(region);
@@ -1106,11 +1106,11 @@ static wmOperatorStatus min_distance_edit_invoke(bContext *C, wmOperator *op, co
 
 static wmOperatorStatus min_distance_edit_modal(bContext *C, wmOperator *op, const wmEvent *event)
 {
-  ARegion *region = CTX_wm_region(C);
+  ARegion *region = CTX_wm_region(*C);
   MinDistanceEditData &op_data = *static_cast<MinDistanceEditData *>(op->customdata);
 
   auto finish = [&]() {
-    wmWindowManager *wm = CTX_wm_manager(C);
+    wmWindowManager *wm = CTX_wm_manager(*C);
 
     /* Remove cursor. */
     WM_cursor_overlay_end(static_cast<wmCursorOverlay *>(op_data.cursor));

@@ -180,14 +180,14 @@ struct InteractivePlaceData {
 /**
  * Convenience wrapper to avoid duplicating arguments.
  */
-static bool view3d_win_to_3d_on_plane_maybe_fallback(const ARegion *region,
+static bool view3d_win_to_3d_on_plane_maybe_fallback(const ARegion &region,
                                                      const float plane[4],
                                                      const float mval[2],
                                                      const float *plane_fallback,
                                                      float r_out[3])
 {
-  RegionView3D *rv3d = static_cast<RegionView3D *>(region->regiondata);
-  bool do_clip = rv3d->is_persp;
+  const RegionView3D &rv3d = *static_cast<RegionView3D *>(region.regiondata);
+  bool do_clip = rv3d.is_persp;
   if (plane_fallback != nullptr) {
     return ED_view3d_win_to_3d_on_plane_with_fallback(
         region, plane, mval, do_clip, plane_fallback, r_out);
@@ -219,9 +219,9 @@ static int dot_v3_array_find_max_index(const float dirs[][3],
 }
 
 static UNUSED_FUNCTION_WITH_RETURN_TYPE(wmGizmoGroup *,
-                                        idp_gizmogroup_from_region)(ARegion *region)
+                                        idp_gizmogroup_from_region)(ARegion &region)
 {
-  wmGizmoMap *gzmap = region->runtime->gizmo_map;
+  wmGizmoMap *gzmap = region.runtime->gizmo_map;
   return gzmap ? WM_gizmomap_group_find(gzmap, view3d_gzgt_placement_id) : nullptr;
 }
 
@@ -230,8 +230,11 @@ static UNUSED_FUNCTION_WITH_RETURN_TYPE(wmGizmoGroup *,
  *
  * \note This could be moved to a public function.
  */
-static bool idp_snap_calc_incremental(
-    Scene *scene, View3D *v3d, ARegion *region, const float co_relative[3], float co[3])
+static bool idp_snap_calc_incremental(const Scene *scene,
+                                      const View3D *v3d,
+                                      const ARegion &region,
+                                      const float co_relative[3],
+                                      float co[3])
 {
   const float grid_size = ED_view3d_grid_view_scale(scene, v3d, region, nullptr);
   if (grid_size == 0.0f) [[unlikely]] {
@@ -265,18 +268,18 @@ static bool idp_snap_calc_incremental(
 
 static void draw_line_loop(const float coords[][3], int coords_len, const float color[4])
 {
-  GPUVertFormat *format = immVertexFormat();
+  GPUVertFormat &format = immVertexFormat();
   uint pos = GPU_vertformat_attr_add(format, "pos", gpu::VertAttrType::SFLOAT_32_32_32);
 
-  gpu::VertBuf *vert = GPU_vertbuf_create_with_format(*format);
-  GPU_vertbuf_data_alloc(*vert, coords_len);
+  gpu::VertBuf &vert = GPU_vertbuf_create_with_format(format);
+  GPU_vertbuf_data_alloc(vert, coords_len);
 
   for (int i = 0; i < coords_len; i++) {
     GPU_vertbuf_attr_set(vert, pos, i, coords[i]);
   }
 
   GPU_blend(GPU_BLEND_ALPHA);
-  gpu::Batch *batch = GPU_batch_create_ex(GPU_PRIM_LINE_LOOP, vert, nullptr, GPU_BATCH_OWNS_VBO);
+  gpu::Batch *batch = &GPU_batch_create_ex(GPU_PRIM_LINE_LOOP, &vert, nullptr, GPU_BATCH_OWNS_VBO);
   GPU_batch_program_set_builtin(batch, GPU_SHADER_3D_POLYLINE_UNIFORM_COLOR);
 
   GPU_batch_uniform_4fv(batch, "color", color);
@@ -286,7 +289,7 @@ static void draw_line_loop(const float coords[][3], int coords_len, const float 
   GPU_batch_uniform_2fv(batch, "viewportSize", &viewport[2]);
   GPU_batch_uniform_1f(batch, "lineWidth", U.pixelsize);
 
-  GPU_batch_draw(batch);
+  GPU_batch_draw(*batch);
 
   GPU_batch_discard(batch);
   GPU_blend(GPU_BLEND_NONE);
@@ -297,11 +300,11 @@ static void draw_line_pairs(const float coords_a[][3],
                             int coords_len,
                             const float color[4])
 {
-  GPUVertFormat *format = immVertexFormat();
+  GPUVertFormat &format = immVertexFormat();
   uint pos = GPU_vertformat_attr_add(format, "pos", gpu::VertAttrType::SFLOAT_32_32_32);
 
-  gpu::VertBuf *vert = GPU_vertbuf_create_with_format(*format);
-  GPU_vertbuf_data_alloc(*vert, coords_len * 2);
+  gpu::VertBuf &vert = GPU_vertbuf_create_with_format(format);
+  GPU_vertbuf_data_alloc(vert, coords_len * 2);
 
   for (int i = 0; i < coords_len; i++) {
     GPU_vertbuf_attr_set(vert, pos, i * 2, coords_a[i]);
@@ -309,7 +312,7 @@ static void draw_line_pairs(const float coords_a[][3],
   }
 
   GPU_blend(GPU_BLEND_ALPHA);
-  gpu::Batch *batch = GPU_batch_create_ex(GPU_PRIM_LINES, vert, nullptr, GPU_BATCH_OWNS_VBO);
+  gpu::Batch *batch = &GPU_batch_create_ex(GPU_PRIM_LINES, &vert, nullptr, GPU_BATCH_OWNS_VBO);
   GPU_batch_program_set_builtin(batch, GPU_SHADER_3D_POLYLINE_UNIFORM_COLOR);
 
   GPU_batch_uniform_4fv(batch, "color", color);
@@ -319,15 +322,15 @@ static void draw_line_pairs(const float coords_a[][3],
   GPU_batch_uniform_2fv(batch, "viewportSize", &viewport[2]);
   GPU_batch_uniform_1f(batch, "lineWidth", U.pixelsize);
 
-  GPU_batch_draw(batch);
+  GPU_batch_draw(*batch);
 
   GPU_batch_discard(batch);
   GPU_blend(GPU_BLEND_NONE);
 }
 
-static void draw_line_bounds(const BoundBox *bounds, const float color[4])
+static void draw_line_bounds(const BoundBox &bounds, const float color[4])
 {
-  GPUVertFormat *format = immVertexFormat();
+  GPUVertFormat &format = immVertexFormat();
   uint pos = GPU_vertformat_attr_add(format, "pos", gpu::VertAttrType::SFLOAT_32_32_32);
 
   const int edges[12][2] = {
@@ -346,16 +349,16 @@ static void draw_line_bounds(const BoundBox *bounds, const float color[4])
       {3, 7},
   };
 
-  gpu::VertBuf *vert = GPU_vertbuf_create_with_format(*format);
-  GPU_vertbuf_data_alloc(*vert, ARRAY_SIZE(edges) * 2);
+  gpu::VertBuf &vert = GPU_vertbuf_create_with_format(format);
+  GPU_vertbuf_data_alloc(vert, ARRAY_SIZE(edges) * 2);
 
   for (int i = 0, j = 0; i < ARRAY_SIZE(edges); i++) {
-    GPU_vertbuf_attr_set(vert, pos, j++, bounds->vec[edges[i][0]]);
-    GPU_vertbuf_attr_set(vert, pos, j++, bounds->vec[edges[i][1]]);
+    GPU_vertbuf_attr_set(vert, pos, j++, bounds.vec[edges[i][0]]);
+    GPU_vertbuf_attr_set(vert, pos, j++, bounds.vec[edges[i][1]]);
   }
 
   GPU_blend(GPU_BLEND_ALPHA);
-  gpu::Batch *batch = GPU_batch_create_ex(GPU_PRIM_LINES, vert, nullptr, GPU_BATCH_OWNS_VBO);
+  gpu::Batch *batch = &GPU_batch_create_ex(GPU_PRIM_LINES, &vert, nullptr, GPU_BATCH_OWNS_VBO);
   GPU_batch_program_set_builtin(batch, GPU_SHADER_3D_POLYLINE_UNIFORM_COLOR);
 
   GPU_batch_uniform_4fv(batch, "color", color);
@@ -365,31 +368,31 @@ static void draw_line_bounds(const BoundBox *bounds, const float color[4])
   GPU_batch_uniform_2fv(batch, "viewportSize", &viewport[2]);
   GPU_batch_uniform_1f(batch, "lineWidth", U.pixelsize);
 
-  GPU_batch_draw(batch);
+  GPU_batch_draw(*batch);
 
   GPU_batch_discard(batch);
   GPU_blend(GPU_BLEND_NONE);
 }
 
-static bool calc_bbox(InteractivePlaceData *ipd, BoundBox *bounds)
+static bool calc_bbox(const InteractivePlaceData &ipd, BoundBox &bounds)
 {
-  *bounds = BoundBox{};
+  bounds = BoundBox{};
 
-  if (compare_v3v3(ipd->co_src, ipd->step[0].co_dst, FLT_EPSILON)) {
+  if (compare_v3v3(ipd.co_src, ipd.step[0].co_dst, FLT_EPSILON)) {
     return false;
   }
 
   float matrix_orient_inv[3][3];
-  invert_m3_m3(matrix_orient_inv, ipd->matrix_orient);
+  invert_m3_m3(matrix_orient_inv, ipd.matrix_orient);
 
-  const int x_axis = (ipd->orient_axis + 1) % 3;
-  const int y_axis = (ipd->orient_axis + 2) % 3;
+  const int x_axis = (ipd.orient_axis + 1) % 3;
+  const int y_axis = (ipd.orient_axis + 2) % 3;
 
   float quad_base[4][3];
   float quad_secondary[4][3];
 
-  copy_v3_v3(quad_base[0], ipd->co_src);
-  copy_v3_v3(quad_base[2], ipd->step[0].co_dst);
+  copy_v3_v3(quad_base[0], ipd.co_src);
+  copy_v3_v3(quad_base[2], ipd.step[0].co_dst);
 
   /* Only set when we have a fixed aspect. */
   float fixed_aspect_dimension;
@@ -401,13 +404,13 @@ static bool calc_bbox(InteractivePlaceData *ipd, BoundBox *bounds)
     float delta_a[3];
     float delta_b[3];
 
-    sub_v3_v3v3(delta_local, ipd->step[0].co_dst, ipd->co_src);
+    sub_v3_v3v3(delta_local, ipd.step[0].co_dst, ipd.co_src);
     mul_m3_v3(matrix_orient_inv, delta_local);
 
     copy_v3_v3(delta_a, delta_local);
     copy_v3_v3(delta_b, delta_local);
-    delta_a[ipd->orient_axis] = 0.0f;
-    delta_b[ipd->orient_axis] = 0.0f;
+    delta_a[ipd.orient_axis] = 0.0f;
+    delta_b[ipd.orient_axis] = 0.0f;
 
     delta_a[x_axis] = 0.0f;
     delta_b[y_axis] = 0.0f;
@@ -415,26 +418,26 @@ static bool calc_bbox(InteractivePlaceData *ipd, BoundBox *bounds)
     /* Assign here in case secondary. */
     fixed_aspect_dimension = max_ff(fabsf(delta_a[y_axis]), fabsf(delta_b[x_axis]));
 
-    if (ipd->step[0].is_fixed_aspect) {
+    if (ipd.step[0].is_fixed_aspect) {
       delta_a[y_axis] = copysignf(fixed_aspect_dimension, delta_a[y_axis]);
       delta_b[x_axis] = copysignf(fixed_aspect_dimension, delta_b[x_axis]);
     }
 
-    mul_m3_v3(ipd->matrix_orient, delta_a);
-    mul_m3_v3(ipd->matrix_orient, delta_b);
+    mul_m3_v3(ipd.matrix_orient, delta_a);
+    mul_m3_v3(ipd.matrix_orient, delta_b);
 
-    if (ipd->step[0].is_fixed_aspect) {
+    if (ipd.step[0].is_fixed_aspect) {
       /* Recalculate the destination point. */
-      copy_v3_v3(quad_base[2], ipd->co_src);
+      copy_v3_v3(quad_base[2], ipd.co_src);
       add_v3_v3(quad_base[2], delta_a);
       add_v3_v3(quad_base[2], delta_b);
     }
 
-    add_v3_v3v3(quad_base[1], ipd->co_src, delta_a);
-    add_v3_v3v3(quad_base[3], ipd->co_src, delta_b);
+    add_v3_v3v3(quad_base[1], ipd.co_src, delta_a);
+    add_v3_v3v3(quad_base[3], ipd.co_src, delta_b);
   }
 
-  if (ipd->step[0].is_centered) {
+  if (ipd.step[0].is_centered) {
     /* Use a copy in case aspect was applied to the quad. */
     float base_co_dst[3];
     copy_v3_v3(base_co_dst, quad_base[2]);
@@ -449,22 +452,22 @@ static bool calc_bbox(InteractivePlaceData *ipd, BoundBox *bounds)
   /* *** Secondary *** */
 
   float delta_local[3];
-  if (ipd->step_index == STEP_DEPTH) {
-    sub_v3_v3v3(delta_local, ipd->step[1].co_dst, ipd->step[0].co_dst);
+  if (ipd.step_index == STEP_DEPTH) {
+    sub_v3_v3v3(delta_local, ipd.step[1].co_dst, ipd.step[0].co_dst);
   }
   else {
     zero_v3(delta_local);
   }
 
-  if (ipd->step[1].is_fixed_aspect) {
+  if (ipd.step[1].is_fixed_aspect) {
     if (!is_zero_v3(delta_local)) {
       normalize_v3_length(delta_local, fixed_aspect_dimension);
     }
   }
 
-  if (ipd->step[1].is_centered) {
+  if (ipd.step[1].is_centered) {
     float temp_delta[3];
-    if (ipd->step[1].is_fixed_aspect) {
+    if (ipd.step[1].is_fixed_aspect) {
       mul_v3_v3fl(temp_delta, delta_local, 0.5f);
     }
     else {
@@ -477,8 +480,8 @@ static bool calc_bbox(InteractivePlaceData *ipd, BoundBox *bounds)
     }
   }
 
-  if ((ipd->step_index == STEP_DEPTH) &&
-      (compare_v3v3(ipd->step[0].co_dst, ipd->step[1].co_dst, FLT_EPSILON) == false))
+  if ((ipd.step_index == STEP_DEPTH) &&
+      (compare_v3v3(ipd.step[0].co_dst, ipd.step[1].co_dst, FLT_EPSILON) == false))
   {
 
     for (int i = 0; i < ARRAY_SIZE(quad_base); i++) {
@@ -493,8 +496,8 @@ static bool calc_bbox(InteractivePlaceData *ipd, BoundBox *bounds)
   }
 
   for (int i = 0; i < 4; i++) {
-    copy_v3_v3(bounds->vec[i], quad_base[i]);
-    copy_v3_v3(bounds->vec[i + 4], quad_secondary[i]);
+    copy_v3_v3(bounds.vec[i], quad_base[i]);
+    copy_v3_v3(bounds.vec[i + 4], quad_secondary[i]);
   }
 
   return true;
@@ -542,14 +545,14 @@ static void draw_circle_in_quad(const float v1[3],
  * \{ */
 
 static void draw_primitive_view_impl(const bContext *C,
-                                     InteractivePlaceData *ipd,
+                                     InteractivePlaceData &ipd,
                                      const float color[4],
                                      int flatten_axis)
 {
   UNUSED_VARS(C);
 
   BoundBox bounds;
-  calc_bbox(ipd, &bounds);
+  calc_bbox(ipd, bounds);
 
   /* Use cavalier projection, since it maps the scale usefully to the cursor. */
   if (flatten_axis == STEP_BASE) {
@@ -559,10 +562,10 @@ static void draw_primitive_view_impl(const bContext *C,
     float no[3];
 
     cross_v3_v3v3(
-        no, ipd->matrix_orient[ipd->orient_axis], ipd->matrix_orient[(ipd->orient_axis + 1) % 3]);
+        no, ipd.matrix_orient[ipd.orient_axis], ipd.matrix_orient[(ipd.orient_axis + 1) % 3]);
 
-    RegionView3D *rv3d = static_cast<RegionView3D *>(ipd->region->regiondata);
-    copy_v3_v3(no, rv3d->viewinv[2]);
+    const RegionView3D &rv3d = *static_cast<RegionView3D *>(ipd.region->regiondata);
+    copy_v3_v3(no, rv3d.viewinv[2]);
     normalize_v3(no);
 
     float base_plane[4];
@@ -574,29 +577,29 @@ static void draw_primitive_view_impl(const bContext *C,
     for (int i = 0; i < ARRAY_SIZE(bounds.vec); i++) {
       const float dist = dist_signed_to_plane_v3(bounds.vec[i], base_plane);
       madd_v3_v3fl(bounds.vec[i], base_plane, -dist);
-      madd_v3_v3fl(bounds.vec[i], ipd->step[STEP_BASE].degenerate_diagonal_display, dist);
+      madd_v3_v3fl(bounds.vec[i], ipd.step[STEP_BASE].degenerate_diagonal_display, dist);
     }
   }
 
   if (flatten_axis == STEP_DEPTH) {
-    const float *base_plane = ipd->step[0].plane;
+    const float *base_plane = ipd.step[0].plane;
     for (int i = 0; i < 4; i++) {
       const float dist = dist_signed_to_plane_v3(bounds.vec[i + 4], base_plane);
       madd_v3_v3fl(bounds.vec[i + 4], base_plane, -dist);
-      madd_v3_v3fl(bounds.vec[i + 4], ipd->step[STEP_DEPTH].degenerate_diagonal_display, dist);
+      madd_v3_v3fl(bounds.vec[i + 4], ipd.step[STEP_DEPTH].degenerate_diagonal_display, dist);
     }
   }
 
-  draw_line_bounds(&bounds, color);
+  draw_line_bounds(bounds, color);
 
-  if (ipd->primitive_type == PLACE_PRIMITIVE_TYPE_CUBE) {
+  if (ipd.primitive_type == PLACE_PRIMITIVE_TYPE_CUBE) {
     /* pass */
   }
-  else if (ipd->primitive_type == PLACE_PRIMITIVE_TYPE_CYLINDER) {
+  else if (ipd.primitive_type == PLACE_PRIMITIVE_TYPE_CYLINDER) {
     draw_circle_in_quad(UNPACK4(bounds.vec), 32, color);
     draw_circle_in_quad(UNPACK4(&bounds.vec[4]), 32, color);
   }
-  else if (ipd->primitive_type == PLACE_PRIMITIVE_TYPE_CONE) {
+  else if (ipd.primitive_type == PLACE_PRIMITIVE_TYPE_CONE) {
     draw_circle_in_quad(UNPACK4(bounds.vec), 32, color);
 
     float center[3];
@@ -612,7 +615,7 @@ static void draw_primitive_view_impl(const bContext *C,
 
     draw_line_pairs(coords_a, coords_b, 4, color);
   }
-  else if (ELEM(ipd->primitive_type,
+  else if (ELEM(ipd.primitive_type,
                 PLACE_PRIMITIVE_TYPE_SPHERE_UV,
                 PLACE_PRIMITIVE_TYPE_SPHERE_ICO,
                 PLACE_PRIMITIVE_TYPE_SPHERE_QUAD))
@@ -646,11 +649,11 @@ static void draw_primitive_view_impl(const bContext *C,
 
 static void draw_primitive_view(const bContext *C, ARegion * /*region*/, void *arg)
 {
-  InteractivePlaceData *ipd = static_cast<InteractivePlaceData *>(arg);
+  InteractivePlaceData &ipd = *static_cast<InteractivePlaceData *>(arg);
   float color[4];
   ui::theme::get_color_3fv(TH_GIZMO_PRIMARY, color);
 
-  const bool use_depth = !XRAY_ENABLED(ipd->v3d);
+  const bool use_depth = !XRAY_ENABLED(ipd.v3d);
   const GPUDepthTest depth_test_enabled = GPU_depth_test_get();
 
   if (use_depth) {
@@ -660,10 +663,10 @@ static void draw_primitive_view(const bContext *C, ARegion * /*region*/, void *a
   }
 
   /* Show a flattened projection if the current step is aligned to the view. */
-  if (ipd->step[ipd->step_index].is_degenerate_view_align) {
-    const RegionView3D *rv3d = static_cast<const RegionView3D *>(ipd->region->regiondata);
-    if (!rv3d->is_persp) {
-      draw_primitive_view_impl(C, ipd, color, ipd->step_index);
+  if (ipd.step[ipd.step_index].is_degenerate_view_align) {
+    const RegionView3D &rv3d = *static_cast<const RegionView3D *>(ipd.region->regiondata);
+    if (!rv3d.is_persp) {
+      draw_primitive_view_impl(C, ipd, color, ipd.step_index);
     }
   }
 
@@ -688,25 +691,25 @@ static void draw_primitive_view(const bContext *C, ARegion * /*region*/, void *a
  * Use by both the operator and placement cursor.
  * \{ */
 
-static bool view3d_interactive_add_calc_snap(bContext * /*C*/,
+static bool view3d_interactive_add_calc_snap(const bContext * /*C*/,
                                              const wmEvent * /*event*/,
                                              float r_co_src[3],
                                              float r_matrix_orient[3][3],
                                              bool *r_is_enabled,
                                              bool *r_is_snap_invert)
 {
-  V3DSnapCursorData *snap_data = ED_view3d_cursor_snap_data_get();
-  copy_v3_v3(r_co_src, snap_data->loc);
+  const V3DSnapCursorData &snap_data = ED_view3d_cursor_snap_data_get();
+  copy_v3_v3(r_co_src, snap_data.loc);
   if (r_matrix_orient) {
-    copy_m3_m3(r_matrix_orient, snap_data->plane_omat);
+    copy_m3_m3(r_matrix_orient, snap_data.plane_omat);
   }
   if (r_is_enabled) {
-    *r_is_enabled = snap_data->is_enabled;
+    *r_is_enabled = snap_data.is_enabled;
   }
   if (r_is_snap_invert) {
-    *r_is_snap_invert = snap_data->is_snap_invert;
+    *r_is_snap_invert = snap_data.is_snap_invert;
   }
-  return snap_data->type_target != SCE_SNAP_TO_NONE;
+  return snap_data.type_target != SCE_SNAP_TO_NONE;
 }
 
 /** \} */
@@ -715,103 +718,103 @@ static bool view3d_interactive_add_calc_snap(bContext * /*C*/,
 /** \name Add Object Modal Operator
  * \{ */
 
-static void view3d_interactive_add_begin(bContext *C, wmOperator *op, const wmEvent *event)
+static void view3d_interactive_add_begin(const bContext *C, wmOperator &op, const wmEvent &event)
 {
-  V3DSnapCursorState *snap_state = ED_view3d_cursor_snap_state_active_get();
-  ToolSettings *tool_settings = CTX_data_tool_settings(C);
+  V3DSnapCursorState *snap_state = &ED_view3d_cursor_snap_state_active_get();
+  ToolSettings &tool_settings = *CTX_data_tool_settings(C);
 
-  const int plane_axis = tool_settings->plane_axis;
+  const int plane_axis = tool_settings.plane_axis;
 
   const enum ePlace_Origin plane_origin[2] = {
-      RNA_enum_get<ePlace_Origin>(op->ptr, "plane_origin_base"),
-      RNA_enum_get<ePlace_Origin>(op->ptr, "plane_origin_depth"),
+      RNA_enum_get<ePlace_Origin>(op.ptr, "plane_origin_base"),
+      RNA_enum_get<ePlace_Origin>(op.ptr, "plane_origin_depth"),
   };
   const enum ePlace_Aspect plane_aspect[2] = {
-      RNA_enum_get<ePlace_Aspect>(op->ptr, "plane_aspect_base"),
-      RNA_enum_get<ePlace_Aspect>(op->ptr, "plane_aspect_depth"),
+      RNA_enum_get<ePlace_Aspect>(op.ptr, "plane_aspect_base"),
+      RNA_enum_get<ePlace_Aspect>(op.ptr, "plane_aspect_depth"),
   };
 
-  InteractivePlaceData *ipd = static_cast<InteractivePlaceData *>(op->customdata);
+  InteractivePlaceData &ipd = *static_cast<InteractivePlaceData *>(op.customdata);
 
-  ipd->launch_event = WM_userdef_event_type_from_keymap_type(event->type);
+  ipd.launch_event = WM_userdef_event_type_from_keymap_type(event.type);
 
-  V3DSnapCursorState *snap_state_new = ED_view3d_cursor_snap_state_create();
+  V3DSnapCursorState *snap_state_new = &ED_view3d_cursor_snap_state_create();
   if (snap_state_new) {
-    ipd->snap_state = snap_state = snap_state_new;
+    ipd.snap_state = snap_state = snap_state_new;
 
     /* For drag events, update the location since it will be set from the drag-start.
      * This is needed as cursor-drawing doesn't deal with drag events and will use
      * the current cursor location instead of the drag-start. */
-    if (event->val == KM_PRESS_DRAG) {
+    if (event.val == KM_PRESS_DRAG) {
       /* Set this flag so snapping always updated. */
       int mval[2];
-      WM_event_drag_start_mval(event, ipd->region, mval);
+      WM_event_drag_start_mval(event, *ipd.region, mval);
 
       /* Be sure to also compute the #V3DSnapCursorData.plane_omat. */
       snap_state->draw_plane = true;
 
-      ED_view3d_cursor_snap_data_update(snap_state_new, C, ipd->region, mval);
+      ED_view3d_cursor_snap_data_update(snap_state_new, *C, ipd.region, mval);
     }
   }
 
   snap_state->draw_point = true;
   snap_state->draw_plane = true;
-  ipd->is_snap_found =
+  ipd.is_snap_found =
       view3d_interactive_add_calc_snap(
-          C, event, ipd->co_src, ipd->matrix_orient, &ipd->use_snap, &ipd->is_snap_invert) != 0;
+          C, &event, ipd.co_src, ipd.matrix_orient, &ipd.use_snap, &ipd.is_snap_invert) != 0;
 
   snap_state->draw_plane = false;
-  ED_view3d_cursor_snap_state_prevpoint_set(snap_state, ipd->co_src);
+  ED_view3d_cursor_snap_state_prevpoint_set(snap_state, ipd.co_src);
 
-  ipd->orient_axis = plane_axis;
+  ipd.orient_axis = plane_axis;
   for (int i = 0; i < 2; i++) {
-    ipd->step[i].is_centered_init = (plane_origin[i] == PLACE_ORIGIN_CENTER);
-    ipd->step[i].is_centered = ipd->step[i].is_centered_init;
+    ipd.step[i].is_centered_init = (plane_origin[i] == PLACE_ORIGIN_CENTER);
+    ipd.step[i].is_centered = ipd.step[i].is_centered_init;
 
-    ipd->step[i].is_fixed_aspect_init = (plane_aspect[i] == PLACE_ASPECT_FIXED);
-    ipd->step[i].is_fixed_aspect = ipd->step[i].is_fixed_aspect_init;
+    ipd.step[i].is_fixed_aspect_init = (plane_aspect[i] == PLACE_ASPECT_FIXED);
+    ipd.step[i].is_fixed_aspect = ipd.step[i].is_fixed_aspect_init;
   }
 
-  ipd->step_index = STEP_BASE;
+  ipd.step_index = STEP_BASE;
 
-  ipd->snap_to_ptr = &tool_settings->snap_mode_tools;
-  if (*ipd->snap_to_ptr == SCE_SNAP_TO_NONE) {
-    ipd->snap_to_ptr = &tool_settings->snap_mode;
+  ipd.snap_to_ptr = &tool_settings.snap_mode_tools;
+  if (*ipd.snap_to_ptr == SCE_SNAP_TO_NONE) {
+    ipd.snap_to_ptr = &tool_settings.snap_mode;
   }
-  ipd->snap_to_restore = *ipd->snap_to_ptr;
+  ipd.snap_to_restore = *ipd.snap_to_ptr;
 
-  plane_from_point_normal_v3(ipd->step[0].plane, ipd->co_src, ipd->matrix_orient[plane_axis]);
+  plane_from_point_normal_v3(ipd.step[0].plane, ipd.co_src, ipd.matrix_orient[plane_axis]);
 
-  copy_v3_v3(ipd->step[0].co_dst, ipd->co_src);
+  copy_v3_v3(ipd.step[0].co_dst, ipd.co_src);
 
   {
-    RegionView3D *rv3d = static_cast<RegionView3D *>(ipd->region->regiondata);
-    const float view_axis_dot = fabsf(dot_v3v3(rv3d->viewinv[2], ipd->matrix_orient[plane_axis]));
-    ipd->step[STEP_BASE].is_degenerate_view_align = view_axis_dot < eps_view_align;
-    ipd->step[STEP_DEPTH].is_degenerate_view_align = fabsf(view_axis_dot - 1.0f) < eps_view_align;
+    const RegionView3D &rv3d = *static_cast<RegionView3D *>(ipd.region->regiondata);
+    const float view_axis_dot = fabsf(dot_v3v3(rv3d.viewinv[2], ipd.matrix_orient[plane_axis]));
+    ipd.step[STEP_BASE].is_degenerate_view_align = view_axis_dot < eps_view_align;
+    ipd.step[STEP_DEPTH].is_degenerate_view_align = fabsf(view_axis_dot - 1.0f) < eps_view_align;
 
     float view_axis[3];
-    normalize_v3_v3(view_axis, rv3d->viewinv[2]);
-    plane_from_point_normal_v3(ipd->view_plane, ipd->co_src, view_axis);
+    normalize_v3_v3(view_axis, rv3d.viewinv[2]);
+    plane_from_point_normal_v3(ipd.view_plane, ipd.co_src, view_axis);
   }
 
-  if (ipd->step[STEP_BASE].is_degenerate_view_align ||
-      ipd->step[STEP_DEPTH].is_degenerate_view_align)
+  if (ipd.step[STEP_BASE].is_degenerate_view_align ||
+      ipd.step[STEP_DEPTH].is_degenerate_view_align)
   {
-    RegionView3D *rv3d = static_cast<RegionView3D *>(ipd->region->regiondata);
+    const RegionView3D &rv3d = *static_cast<RegionView3D *>(ipd.region->regiondata);
     float axis_view[3];
-    add_v3_v3v3(axis_view, rv3d->viewinv[0], rv3d->viewinv[1]);
+    add_v3_v3v3(axis_view, rv3d.viewinv[0], rv3d.viewinv[1]);
     normalize_v3(axis_view);
 
     /* Setup fallback axes. */
     for (int i = 0; i < 2; i++) {
-      if (ipd->step[i].is_degenerate_view_align) {
+      if (ipd.step[i].is_degenerate_view_align) {
         const int degenerate_axis =
             (i == STEP_BASE) ?
                 /* For #STEP_BASE find the orient axis that align to the view. */
-                dot_v3_array_find_max_index(ipd->matrix_orient, 3, rv3d->viewinv[2], false) :
+                dot_v3_array_find_max_index(ipd.matrix_orient, 3, rv3d.viewinv[2], false) :
                 /* For #STEP_DEPTH the orient axis is always view aligned when degenerate. */
-                ipd->orient_axis;
+                ipd.orient_axis;
 
         float axis_fallback[4][3];
         const int x_axis = (degenerate_axis + 1) % 3;
@@ -819,73 +822,73 @@ static void view3d_interactive_add_begin(bContext *C, wmOperator *op, const wmEv
 
         /* Assign 4x diagonal axes, find which one is closest to the viewport diagonal
          * bottom left to top right, for a predictable direction from a user perspective. */
-        add_v3_v3v3(axis_fallback[0], ipd->matrix_orient[x_axis], ipd->matrix_orient[y_axis]);
-        sub_v3_v3v3(axis_fallback[1], ipd->matrix_orient[x_axis], ipd->matrix_orient[y_axis]);
+        add_v3_v3v3(axis_fallback[0], ipd.matrix_orient[x_axis], ipd.matrix_orient[y_axis]);
+        sub_v3_v3v3(axis_fallback[1], ipd.matrix_orient[x_axis], ipd.matrix_orient[y_axis]);
         negate_v3_v3(axis_fallback[2], axis_fallback[0]);
         negate_v3_v3(axis_fallback[3], axis_fallback[1]);
 
         const int axis_best = dot_v3_array_find_max_index(axis_fallback, 4, axis_view, true);
-        normalize_v3_v3(ipd->step[i].degenerate_diagonal, axis_fallback[axis_best]);
-        ipd->step[i].degenerate_axis = degenerate_axis;
+        normalize_v3_v3(ipd.step[i].degenerate_diagonal, axis_fallback[axis_best]);
+        ipd.step[i].degenerate_axis = degenerate_axis;
 
         /* `degenerate_view_plane_fallback` is used to map cursor motion from a view aligned
          * plane back onto the view aligned plane.
          *
          * The dot product check below ensures cursor motion
          * isn't inverted from a user perspective. */
-        const bool degenerate_axis_is_flip = dot_v3v3(ipd->matrix_orient[degenerate_axis],
+        const bool degenerate_axis_is_flip = dot_v3v3(ipd.matrix_orient[degenerate_axis],
                                                       ((i == STEP_BASE) ?
-                                                           ipd->step[i].degenerate_diagonal :
-                                                           rv3d->viewinv[2])) < 0.0f;
+                                                           ipd.step[i].degenerate_diagonal :
+                                                           rv3d.viewinv[2])) < 0.0f;
 
-        copy_v3_v3(ipd->step[i].degenerate_diagonal_display, ipd->step[i].degenerate_diagonal);
+        copy_v3_v3(ipd.step[i].degenerate_diagonal_display, ipd.step[i].degenerate_diagonal);
         if (degenerate_axis_is_flip) {
-          negate_v3(ipd->step[i].degenerate_diagonal_display);
+          negate_v3(ipd.step[i].degenerate_diagonal_display);
         }
       }
     }
   }
 
-  ipd->draw_handle_view = ED_region_draw_cb_activate(
-      ipd->region->runtime->type, draw_primitive_view, ipd, REGION_DRAW_POST_VIEW);
+  ipd.draw_handle_view = ED_region_draw_cb_activate(
+      *ipd.region->runtime->type, draw_primitive_view, &ipd, REGION_DRAW_POST_VIEW);
 
-  ED_region_tag_redraw(ipd->region);
+  ED_region_tag_redraw(ipd.region);
 
   /* Setup the primitive type. */
   {
-    PropertyRNA *prop = RNA_struct_find_property(op->ptr, "primitive_type");
-    if (RNA_property_is_set(op->ptr, prop)) {
-      ipd->primitive_type = RNA_property_enum_get<ePlace_PrimType>(op->ptr, prop);
-      ipd->use_tool = false;
+    PropertyRNA *prop = RNA_struct_find_property(op.ptr, "primitive_type");
+    if (RNA_property_is_set(op.ptr, prop)) {
+      ipd.primitive_type = RNA_property_enum_get<ePlace_PrimType>(op.ptr, prop);
+      ipd.use_tool = false;
     }
     else {
-      ipd->use_tool = true;
+      ipd.use_tool = true;
 
       /* Get from the tool, a bit of a non-standard way of operating. */
-      const bToolRef *tref = ipd->area->runtime.tool;
+      const bToolRef *tref = ipd.area->runtime.tool;
       if (tref && STREQ(tref->idname, "builtin.primitive_cube_add")) {
-        ipd->primitive_type = PLACE_PRIMITIVE_TYPE_CUBE;
+        ipd.primitive_type = PLACE_PRIMITIVE_TYPE_CUBE;
       }
       else if (tref && STREQ(tref->idname, "builtin.primitive_cylinder_add")) {
-        ipd->primitive_type = PLACE_PRIMITIVE_TYPE_CYLINDER;
+        ipd.primitive_type = PLACE_PRIMITIVE_TYPE_CYLINDER;
       }
       else if (tref && STREQ(tref->idname, "builtin.primitive_cone_add")) {
-        ipd->primitive_type = PLACE_PRIMITIVE_TYPE_CONE;
+        ipd.primitive_type = PLACE_PRIMITIVE_TYPE_CONE;
       }
       else if (tref && STREQ(tref->idname, "builtin.primitive_uv_sphere_add")) {
-        ipd->primitive_type = PLACE_PRIMITIVE_TYPE_SPHERE_UV;
+        ipd.primitive_type = PLACE_PRIMITIVE_TYPE_SPHERE_UV;
       }
       else if (tref && STREQ(tref->idname, "builtin.primitive_ico_sphere_add")) {
-        ipd->primitive_type = PLACE_PRIMITIVE_TYPE_SPHERE_ICO;
+        ipd.primitive_type = PLACE_PRIMITIVE_TYPE_SPHERE_ICO;
       }
       else if (tref && STREQ(tref->idname, "builtin.primitive_quad_sphere_add")) {
-        ipd->primitive_type = PLACE_PRIMITIVE_TYPE_SPHERE_QUAD;
+        ipd.primitive_type = PLACE_PRIMITIVE_TYPE_SPHERE_QUAD;
       }
       else {
         /* If the user runs this as an operator they should set the 'primitive_type',
          * however running from operator search will end up at this point. */
-        ipd->primitive_type = PLACE_PRIMITIVE_TYPE_CUBE;
-        ipd->use_tool = false;
+        ipd.primitive_type = PLACE_PRIMITIVE_TYPE_CUBE;
+        ipd.use_tool = false;
       }
     }
   }
@@ -900,22 +903,22 @@ enum {
   PLACE_MODAL_PIVOT_CENTER_OFF,
 };
 
-static void view3d_interactive_add_status(wmOperator *op, bContext *C)
+static void view3d_interactive_add_status(wmOperator &op, const bContext &C)
 {
-  InteractivePlaceData *ipd = static_cast<InteractivePlaceData *>(op->customdata);
+  const InteractivePlaceData &ipd = *static_cast<InteractivePlaceData *>(op.customdata);
   WorkspaceStatus status(C);
-  status.item(ipd->step_index == STEP_BASE ? IFACE_("Define Base") : IFACE_("Define Depth"),
+  status.item(ipd.step_index == STEP_BASE ? IFACE_("Define Base") : IFACE_("Define Depth"),
               ICON_MOUSE_MOVE);
   status.item(IFACE_("Cancel"), ICON_EVENT_ESC);
   status.opmodal(IFACE_("Fixed Aspect"),
-                 op->type,
+                 *op.type,
                  PLACE_MODAL_FIXED_ASPECT_ON,
-                 ipd->step[ipd->step_index].is_fixed_aspect);
+                 ipd.step[ipd.step_index].is_fixed_aspect);
   status.opmodal(IFACE_("Center Pivot"),
-                 op->type,
+                 *op.type,
                  PLACE_MODAL_PIVOT_CENTER_ON,
-                 ipd->step[ipd->step_index].is_centered);
-  status.opmodal(IFACE_("Snap"), op->type, PLACE_MODAL_SNAP_ON, ipd->use_snap);
+                 ipd.step[ipd.step_index].is_centered);
+  status.opmodal(IFACE_("Snap"), *op.type, PLACE_MODAL_SNAP_ON, ipd.use_snap);
 }
 
 static wmOperatorStatus view3d_interactive_add_invoke(bContext *C,
@@ -924,57 +927,57 @@ static wmOperatorStatus view3d_interactive_add_invoke(bContext *C,
 {
   const bool wait_for_input = RNA_boolean_get(op->ptr, "wait_for_input");
 
-  InteractivePlaceData *ipd = MEM_new_zeroed<InteractivePlaceData>(__func__);
-  op->customdata = ipd;
+  InteractivePlaceData &ipd = *MEM_new_zeroed<InteractivePlaceData>(__func__);
+  op->customdata = &ipd;
 
-  ipd->scene = CTX_data_scene(C);
-  ipd->area = CTX_wm_area(C);
-  ipd->region = CTX_wm_region(C);
-  ipd->v3d = CTX_wm_view3d(C);
+  ipd.scene = CTX_data_scene(C);
+  ipd.area = CTX_wm_area(*C);
+  ipd.region = CTX_wm_region(*C);
+  ipd.v3d = CTX_wm_view3d(*C);
 
   if (wait_for_input) {
-    ipd->wait_for_input = true;
+    ipd.wait_for_input = true;
 /* TODO: support snapping when not using with tool. */
 #if 0
     WM_gizmo_group_type_ensure(view3d_gzgt_placement_id);
 #endif
   }
   else {
-    view3d_interactive_add_begin(C, op, event);
+    view3d_interactive_add_begin(C, *op, *event);
   }
 
   WM_event_add_modal_handler(C, op);
 
-  view3d_interactive_add_status(op, C);
+  view3d_interactive_add_status(*op, *C);
 
   return OPERATOR_RUNNING_MODAL;
 }
 
-static void view3d_interactive_add_exit(bContext *C, wmOperator *op)
+static void view3d_interactive_add_exit(bContext *C, wmOperator &op)
 {
   UNUSED_VARS(C);
 
-  InteractivePlaceData *ipd = static_cast<InteractivePlaceData *>(op->customdata);
-  ED_view3d_cursor_snap_state_free(ipd->snap_state);
+  InteractivePlaceData &ipd = *static_cast<InteractivePlaceData *>(op.customdata);
+  ED_view3d_cursor_snap_state_free(ipd.snap_state);
 
-  if (ipd->region != nullptr) {
-    if (ipd->draw_handle_view != nullptr) {
-      ED_region_draw_cb_exit(ipd->region->runtime->type, ipd->draw_handle_view);
+  if (ipd.region != nullptr) {
+    if (ipd.draw_handle_view != nullptr) {
+      ED_region_draw_cb_exit(*ipd.region->runtime->type, ipd.draw_handle_view);
     }
-    ED_region_tag_redraw(ipd->region);
+    ED_region_tag_redraw(ipd.region);
   }
 
   ED_workspace_status_text(C, "");
 
-  MEM_delete(ipd);
+  MEM_delete(&ipd);
 }
 
 static void view3d_interactive_add_cancel(bContext *C, wmOperator *op)
 {
-  view3d_interactive_add_exit(C, op);
+  view3d_interactive_add_exit(C, *op);
 }
 
-void viewplace_modal_keymap(wmKeyConfig *keyconf)
+void viewplace_modal_keymap(wmKeyConfig &keyconf)
 {
   static const EnumPropertyItem modal_items[] = {
       {PLACE_MODAL_SNAP_ON, "SNAP_ON", 0, "Snap On", ""},
@@ -994,7 +997,7 @@ void viewplace_modal_keymap(wmKeyConfig *keyconf)
     return;
   }
 
-  keymap = WM_modalkeymap_ensure(keyconf, keymap_name, modal_items);
+  keymap = &WM_modalkeymap_ensure(keyconf, keymap_name, modal_items);
 
   WM_modalkeymap_assign(keymap, "VIEW3D_OT_interactive_add");
 }
@@ -1005,9 +1008,9 @@ static wmOperatorStatus view3d_interactive_add_modal(bContext *C,
 {
   UNUSED_VARS(C, op);
 
-  InteractivePlaceData *ipd = static_cast<InteractivePlaceData *>(op->customdata);
+  InteractivePlaceData &ipd = *static_cast<InteractivePlaceData *>(op->customdata);
 
-  ARegion *region = ipd->region;
+  ARegion *region = ipd.region;
   bool do_redraw = false;
   bool do_cursor_update = false;
 
@@ -1020,8 +1023,8 @@ static wmOperatorStatus view3d_interactive_add_modal(bContext *C,
         ATTR_FALLTHROUGH;
       }
       case PLACE_MODAL_FIXED_ASPECT_OFF: {
-        ipd->step[ipd->step_index].is_fixed_aspect =
-            is_fallthrough ^ ipd->step[ipd->step_index].is_fixed_aspect_init;
+        ipd.step[ipd.step_index].is_fixed_aspect = is_fallthrough ^
+                                                   ipd.step[ipd.step_index].is_fixed_aspect_init;
         do_redraw = true;
         break;
       }
@@ -1030,8 +1033,8 @@ static wmOperatorStatus view3d_interactive_add_modal(bContext *C,
         ATTR_FALLTHROUGH;
       }
       case PLACE_MODAL_PIVOT_CENTER_OFF: {
-        ipd->step[ipd->step_index].is_centered = is_fallthrough ^
-                                                 ipd->step[ipd->step_index].is_centered_init;
+        ipd.step[ipd.step_index].is_centered = is_fallthrough ^
+                                               ipd.step[ipd.step_index].is_centered_init;
         do_redraw = true;
         break;
       }
@@ -1040,9 +1043,9 @@ static wmOperatorStatus view3d_interactive_add_modal(bContext *C,
         ATTR_FALLTHROUGH;
       }
       case PLACE_MODAL_SNAP_OFF: {
-        const ToolSettings *ts = ipd->scene->toolsettings;
-        ipd->is_snap_invert = is_fallthrough;
-        ipd->use_snap = (ipd->is_snap_invert == !(ts->snap_flag & SCE_SNAP));
+        const ToolSettings &ts = *ipd.scene->toolsettings;
+        ipd.is_snap_invert = is_fallthrough;
+        ipd.use_snap = (ipd.is_snap_invert == !(ts.snap_flag & SCE_SNAP));
         do_cursor_update = true;
         break;
       }
@@ -1053,8 +1056,8 @@ static wmOperatorStatus view3d_interactive_add_modal(bContext *C,
       case EVT_ESCKEY:
       case RIGHTMOUSE: {
         /* Restore snap mode. */
-        *ipd->snap_to_ptr = ipd->snap_to_restore;
-        view3d_interactive_add_exit(C, op);
+        *ipd.snap_to_ptr = ipd.snap_to_restore;
+        view3d_interactive_add_exit(C, *op);
         return OPERATOR_CANCELLED;
       }
       case MOUSEMOVE: {
@@ -1067,84 +1070,84 @@ static wmOperatorStatus view3d_interactive_add_modal(bContext *C,
     }
   }
 
-  if (ipd->wait_for_input) {
+  if (ipd.wait_for_input) {
     if (ELEM(event->type, LEFTMOUSE)) {
       if (event->val == KM_PRESS) {
-        view3d_interactive_add_begin(C, op, event);
-        ipd->wait_for_input = false;
+        view3d_interactive_add_begin(C, *op, *event);
+        ipd.wait_for_input = false;
         return OPERATOR_RUNNING_MODAL;
       }
     }
     return OPERATOR_RUNNING_MODAL;
   }
 
-  if (ipd->step_index == STEP_BASE) {
-    if (ELEM(event->type, ipd->launch_event, LEFTMOUSE)) {
+  if (ipd.step_index == STEP_BASE) {
+    if (ELEM(event->type, ipd.launch_event, LEFTMOUSE)) {
       if (event->val == KM_RELEASE) {
-        ED_view3d_cursor_snap_state_prevpoint_set(ipd->snap_state, ipd->co_src);
-        if (ipd->snap_to_restore & SCE_SNAP_TO_GRID) {
+        ED_view3d_cursor_snap_state_prevpoint_set(ipd.snap_state, ipd.co_src);
+        if (ipd.snap_to_restore & SCE_SNAP_TO_GRID) {
           /* Don't snap to grid in #STEP_DEPTH. */
-          *ipd->snap_to_ptr = ipd->snap_to_restore & ~SCE_SNAP_TO_GRID;
+          *ipd.snap_to_ptr = ipd.snap_to_restore & ~SCE_SNAP_TO_GRID;
         }
 
         /* Set secondary plane. */
 
         /* Create normal. */
         {
-          RegionView3D *rv3d = static_cast<RegionView3D *>(region->regiondata);
+          const RegionView3D *rv3d = static_cast<RegionView3D *>(region->regiondata);
           float no[3], no_temp[3];
 
-          if (ipd->step[STEP_DEPTH].is_degenerate_view_align) {
-            cross_v3_v3v3(no_temp, ipd->step[0].plane, ipd->step[STEP_DEPTH].degenerate_diagonal);
-            cross_v3_v3v3(no, no_temp, ipd->step[0].plane);
+          if (ipd.step[STEP_DEPTH].is_degenerate_view_align) {
+            cross_v3_v3v3(no_temp, ipd.step[0].plane, ipd.step[STEP_DEPTH].degenerate_diagonal);
+            cross_v3_v3v3(no, no_temp, ipd.step[0].plane);
           }
           else {
-            cross_v3_v3v3(no_temp, ipd->step[0].plane, rv3d->viewinv[2]);
-            cross_v3_v3v3(no, no_temp, ipd->step[0].plane);
+            cross_v3_v3v3(no_temp, ipd.step[0].plane, rv3d->viewinv[2]);
+            cross_v3_v3v3(no, no_temp, ipd.step[0].plane);
           }
           normalize_v3(no);
 
-          plane_from_point_normal_v3(ipd->step[1].plane, ipd->step[0].co_dst, no);
+          plane_from_point_normal_v3(ipd.step[1].plane, ipd.step[0].co_dst, no);
         }
 
-        copy_v3_v3(ipd->step[1].co_dst, ipd->step[0].co_dst);
-        ipd->step_index = STEP_DEPTH;
+        copy_v3_v3(ipd.step[1].co_dst, ipd.step[0].co_dst);
+        ipd.step_index = STEP_DEPTH;
 
         /* Use the toggle from the previous step. */
-        if (ipd->step[0].is_centered != ipd->step[0].is_centered_init) {
-          ipd->step[1].is_centered = !ipd->step[1].is_centered;
+        if (ipd.step[0].is_centered != ipd.step[0].is_centered_init) {
+          ipd.step[1].is_centered = !ipd.step[1].is_centered;
         }
-        if (ipd->step[0].is_fixed_aspect != ipd->step[0].is_fixed_aspect_init) {
-          ipd->step[1].is_fixed_aspect = !ipd->step[1].is_fixed_aspect;
+        if (ipd.step[0].is_fixed_aspect != ipd.step[0].is_fixed_aspect_init) {
+          ipd.step[1].is_fixed_aspect = !ipd.step[1].is_fixed_aspect;
         }
       }
     }
   }
-  else if (ipd->step_index == STEP_DEPTH) {
-    if (ELEM(event->type, ipd->launch_event, LEFTMOUSE)) {
+  else if (ipd.step_index == STEP_DEPTH) {
+    if (ELEM(event->type, ipd.launch_event, LEFTMOUSE)) {
       if (event->val == KM_PRESS) {
         /* Restore snap mode. */
-        *ipd->snap_to_ptr = ipd->snap_to_restore;
+        *ipd.snap_to_ptr = ipd.snap_to_restore;
 
         /* Confirm. */
         BoundBox bounds;
-        calc_bbox(ipd, &bounds);
+        calc_bbox(ipd, bounds);
 
         float location[3];
         float rotation[3];
         float scale[3];
 
         float matrix_orient_axis[3][3];
-        copy_m3_m3(matrix_orient_axis, ipd->matrix_orient);
-        if (ipd->orient_axis != 2) {
-          swap_v3_v3(matrix_orient_axis[2], matrix_orient_axis[ipd->orient_axis]);
+        copy_m3_m3(matrix_orient_axis, ipd.matrix_orient);
+        if (ipd.orient_axis != 2) {
+          swap_v3_v3(matrix_orient_axis[2], matrix_orient_axis[ipd.orient_axis]);
           swap_v3_v3(matrix_orient_axis[0], matrix_orient_axis[1]);
         }
         /* Needed for shapes where the sign matters (cone for eg). */
         {
           float delta[3];
           sub_v3_v3v3(delta, bounds.vec[0], bounds.vec[4]);
-          if (dot_v3v3(ipd->matrix_orient[ipd->orient_axis], delta) > 0.0f) {
+          if (dot_v3v3(ipd.matrix_orient[ipd.orient_axis], delta) > 0.0f) {
             negate_v3(matrix_orient_axis[2]);
 
             /* Only flip Y so we don't flip a single axis which causes problems. */
@@ -1163,33 +1166,33 @@ static wmOperatorStatus view3d_interactive_add_modal(bContext *C,
         }
 
         wmOperatorType *ot = nullptr;
-        if (ipd->primitive_type == PLACE_PRIMITIVE_TYPE_CUBE) {
+        if (ipd.primitive_type == PLACE_PRIMITIVE_TYPE_CUBE) {
           ot = WM_operatortype_find("MESH_OT_primitive_cube_add", false);
         }
-        else if (ipd->primitive_type == PLACE_PRIMITIVE_TYPE_CYLINDER) {
+        else if (ipd.primitive_type == PLACE_PRIMITIVE_TYPE_CYLINDER) {
           ot = WM_operatortype_find("MESH_OT_primitive_cylinder_add", false);
         }
-        else if (ipd->primitive_type == PLACE_PRIMITIVE_TYPE_CONE) {
+        else if (ipd.primitive_type == PLACE_PRIMITIVE_TYPE_CONE) {
           ot = WM_operatortype_find("MESH_OT_primitive_cone_add", false);
         }
-        else if (ipd->primitive_type == PLACE_PRIMITIVE_TYPE_SPHERE_UV) {
+        else if (ipd.primitive_type == PLACE_PRIMITIVE_TYPE_SPHERE_UV) {
           ot = WM_operatortype_find("MESH_OT_primitive_uv_sphere_add", false);
         }
-        else if (ipd->primitive_type == PLACE_PRIMITIVE_TYPE_SPHERE_ICO) {
+        else if (ipd.primitive_type == PLACE_PRIMITIVE_TYPE_SPHERE_ICO) {
           ot = WM_operatortype_find("MESH_OT_primitive_ico_sphere_add", false);
         }
-        else if (ipd->primitive_type == PLACE_PRIMITIVE_TYPE_SPHERE_QUAD) {
+        else if (ipd.primitive_type == PLACE_PRIMITIVE_TYPE_SPHERE_QUAD) {
           ot = WM_operatortype_find("MESH_OT_primitive_quad_sphere_add", false);
         }
         if (ot != nullptr) {
-          PointerRNA op_props = WM_operator_properties_create_ptr(ot);
+          PointerRNA op_props = WM_operator_properties_create_ptr(*ot);
 
-          if (ipd->use_tool) {
-            bToolRef *tref = ipd->area->runtime.tool;
+          if (ipd.use_tool) {
+            const bToolRef &tref = *ipd.area->runtime.tool;
             PointerRNA temp_props;
-            WM_toolsystem_ref_properties_init_for_keymap(tref, &temp_props, &op_props, ot);
+            WM_toolsystem_ref_properties_init_for_keymap(tref, temp_props, op_props, ot);
             std::swap(temp_props, op_props);
-            WM_operator_properties_free(&temp_props);
+            WM_operator_properties_free(temp_props);
           }
 
           RNA_float_set_array(&op_props, "rotation", rotation);
@@ -1198,10 +1201,10 @@ static wmOperatorStatus view3d_interactive_add_modal(bContext *C,
 
           /* Always use the defaults here since desired bounds have been set interactively, it does
            * not make sense to use a different values from a previous command. */
-          if (ipd->primitive_type == PLACE_PRIMITIVE_TYPE_CUBE) {
+          if (ipd.primitive_type == PLACE_PRIMITIVE_TYPE_CUBE) {
             RNA_float_set(&op_props, "size", 2.0f);
           }
-          if (ELEM(ipd->primitive_type,
+          if (ELEM(ipd.primitive_type,
                    PLACE_PRIMITIVE_TYPE_CYLINDER,
                    PLACE_PRIMITIVE_TYPE_SPHERE_UV,
                    PLACE_PRIMITIVE_TYPE_SPHERE_ICO,
@@ -1209,23 +1212,22 @@ static wmOperatorStatus view3d_interactive_add_modal(bContext *C,
           {
             RNA_float_set(&op_props, "radius", 1.0f);
           }
-          if (ELEM(ipd->primitive_type, PLACE_PRIMITIVE_TYPE_CYLINDER, PLACE_PRIMITIVE_TYPE_CONE))
-          {
+          if (ELEM(ipd.primitive_type, PLACE_PRIMITIVE_TYPE_CYLINDER, PLACE_PRIMITIVE_TYPE_CONE)) {
             RNA_float_set(&op_props, "depth", 2.0f);
           }
-          if (ipd->primitive_type == PLACE_PRIMITIVE_TYPE_CONE) {
+          if (ipd.primitive_type == PLACE_PRIMITIVE_TYPE_CONE) {
             RNA_float_set(&op_props, "radius1", 1.0f);
             RNA_float_set(&op_props, "radius2", 0.0f);
           }
 
-          WM_operator_name_call_ptr(C, ot, wm::OpCallContext::ExecDefault, &op_props, nullptr);
-          WM_operator_properties_free(&op_props);
+          WM_operator_name_call_ptr(*C, *ot, wm::OpCallContext::ExecDefault, &op_props, nullptr);
+          WM_operator_properties_free(op_props);
         }
         else {
           BLI_assert(0);
         }
 
-        view3d_interactive_add_exit(C, op);
+        view3d_interactive_add_exit(C, *op);
         return OPERATOR_FINISHED;
       }
     }
@@ -1236,58 +1238,58 @@ static wmOperatorStatus view3d_interactive_add_modal(bContext *C,
 
   if (do_cursor_update) {
     float mval_fl[2];
-    WM_event_drag_start_mval_fl(event, region, mval_fl);
+    WM_event_drag_start_mval_fl(*event, *region, mval_fl);
 
     /* Calculate the snap location on mouse-move or when toggling snap. */
-    ipd->is_snap_found = false;
-    if (ipd->use_snap) {
-      ipd->is_snap_found = view3d_interactive_add_calc_snap(
-          C, event, ipd->snap_co, nullptr, nullptr, nullptr);
+    ipd.is_snap_found = false;
+    if (ipd.use_snap) {
+      ipd.is_snap_found = view3d_interactive_add_calc_snap(
+          C, event, ipd.snap_co, nullptr, nullptr, nullptr);
     }
 
-    if (ipd->step_index == STEP_BASE) {
-      if (ipd->is_snap_found) {
+    if (ipd.step_index == STEP_BASE) {
+      if (ipd.is_snap_found) {
         closest_to_plane_normalized_v3(
-            ipd->step[STEP_BASE].co_dst, ipd->step[STEP_BASE].plane, ipd->snap_co);
+            ipd.step[STEP_BASE].co_dst, ipd.step[STEP_BASE].plane, ipd.snap_co);
       }
       else {
         if (view3d_win_to_3d_on_plane_maybe_fallback(
-                region,
-                ipd->step[STEP_BASE].plane,
+                *region,
+                ipd.step[STEP_BASE].plane,
                 mval_fl,
-                ipd->step[STEP_BASE].is_degenerate_view_align ? ipd->view_plane : nullptr,
-                ipd->step[STEP_BASE].co_dst))
+                ipd.step[STEP_BASE].is_degenerate_view_align ? ipd.view_plane : nullptr,
+                ipd.step[STEP_BASE].co_dst))
         {
           /* pass */
         }
 
-        if (ipd->use_snap && (ipd->snap_to_restore & (SCE_SNAP_TO_GRID | SCE_SNAP_TO_INCREMENT))) {
+        if (ipd.use_snap && (ipd.snap_to_restore & (SCE_SNAP_TO_GRID | SCE_SNAP_TO_INCREMENT))) {
           if (idp_snap_calc_incremental(
-                  ipd->scene, ipd->v3d, ipd->region, ipd->co_src, ipd->step[STEP_BASE].co_dst))
+                  ipd.scene, ipd.v3d, *ipd.region, ipd.co_src, ipd.step[STEP_BASE].co_dst))
           {
           }
         }
       }
     }
-    else if (ipd->step_index == STEP_DEPTH) {
-      if (ipd->is_snap_found) {
+    else if (ipd.step_index == STEP_DEPTH) {
+      if (ipd.is_snap_found) {
         closest_to_plane_normalized_v3(
-            ipd->step[STEP_DEPTH].co_dst, ipd->step[STEP_DEPTH].plane, ipd->snap_co);
+            ipd.step[STEP_DEPTH].co_dst, ipd.step[STEP_DEPTH].plane, ipd.snap_co);
       }
       else {
         if (view3d_win_to_3d_on_plane_maybe_fallback(
-                region,
-                ipd->step[STEP_DEPTH].plane,
+                *region,
+                ipd.step[STEP_DEPTH].plane,
                 mval_fl,
-                ipd->step[STEP_DEPTH].is_degenerate_view_align ? ipd->view_plane : nullptr,
-                ipd->step[STEP_DEPTH].co_dst))
+                ipd.step[STEP_DEPTH].is_degenerate_view_align ? ipd.view_plane : nullptr,
+                ipd.step[STEP_DEPTH].co_dst))
         {
           /* pass */
         }
 
-        if (ipd->use_snap && (ipd->snap_to_restore & (SCE_SNAP_TO_GRID | SCE_SNAP_TO_INCREMENT))) {
+        if (ipd.use_snap && (ipd.snap_to_restore & (SCE_SNAP_TO_GRID | SCE_SNAP_TO_INCREMENT))) {
           if (idp_snap_calc_incremental(
-                  ipd->scene, ipd->v3d, ipd->region, ipd->co_src, ipd->step[STEP_DEPTH].co_dst))
+                  ipd.scene, ipd.v3d, *ipd.region, ipd.co_src, ipd.step[STEP_DEPTH].co_dst))
           {
           }
         }
@@ -1296,16 +1298,16 @@ static wmOperatorStatus view3d_interactive_add_modal(bContext *C,
       /* Correct the point so it's aligned with the 'ipd->step[0].co_dst'. */
       float close[3], delta[3];
       closest_to_plane_normalized_v3(
-          close, ipd->step[STEP_BASE].plane, ipd->step[STEP_DEPTH].co_dst);
-      sub_v3_v3v3(delta, close, ipd->step[STEP_BASE].co_dst);
-      sub_v3_v3(ipd->step[STEP_DEPTH].co_dst, delta);
+          close, ipd.step[STEP_BASE].plane, ipd.step[STEP_DEPTH].co_dst);
+      sub_v3_v3v3(delta, close, ipd.step[STEP_BASE].co_dst);
+      sub_v3_v3(ipd.step[STEP_DEPTH].co_dst, delta);
     }
     do_redraw = true;
   }
 
   if (do_redraw) {
     ED_region_tag_redraw(region);
-    view3d_interactive_add_status(op, C);
+    view3d_interactive_add_status(*op, *C);
   }
 
   return OPERATOR_RUNNING_MODAL;
@@ -1316,7 +1318,7 @@ static bool view3d_interactive_add_poll(bContext *C)
   const enum eContextObjectMode mode = CTX_data_mode_enum(C);
 
   if (mode == CTX_MODE_SCULPT) {
-    Object *ob = CTX_data_active_object(C);
+    Object &ob = *CTX_data_active_object(C);
     return !BKE_sculpt_multires_active(CTX_data_scene(C), ob) &&
            !BKE_object_sculpt_use_dyntopo(ob);
   }
@@ -1357,7 +1359,7 @@ void VIEW3D_OT_interactive_add(wmOperatorType *ot)
 
   prop = RNA_def_property(ot->srna, "primitive_type", PROP_ENUM, PROP_NONE);
   RNA_def_property_ui_text(prop, "Primitive", "");
-  RNA_def_property_enum_items(prop, primitive_type);
+  RNA_def_property_enum_items(*prop, primitive_type);
   RNA_def_property_flag(prop, PROP_SKIP_SAVE);
 
   { /* Plane Origin. */
@@ -1370,8 +1372,8 @@ void VIEW3D_OT_interactive_add(wmOperatorType *ot)
     for (int i = 0; i < 2; i++) {
       prop = RNA_def_property(ot->srna, identifiers[i], PROP_ENUM, PROP_NONE);
       RNA_def_property_ui_text(prop, "Origin", "The initial position for placement");
-      RNA_def_property_enum_default(prop, PLACE_ORIGIN_BASE);
-      RNA_def_property_enum_items(prop, items);
+      RNA_def_property_enum_default(*prop, PLACE_ORIGIN_BASE);
+      RNA_def_property_enum_items(*prop, items);
       RNA_def_property_flag(prop, PROP_SKIP_SAVE);
     }
   }
@@ -1386,8 +1388,8 @@ void VIEW3D_OT_interactive_add(wmOperatorType *ot)
     for (int i = 0; i < 2; i++) {
       prop = RNA_def_property(ot->srna, identifiers[i], PROP_ENUM, PROP_NONE);
       RNA_def_property_ui_text(prop, "Aspect", "The initial aspect setting");
-      RNA_def_property_enum_default(prop, PLACE_ASPECT_FREE);
-      RNA_def_property_enum_items(prop, items);
+      RNA_def_property_enum_default(*prop, PLACE_ASPECT_FREE);
+      RNA_def_property_enum_items(*prop, items);
       RNA_def_property_flag(prop, PROP_SKIP_SAVE);
     }
   }
@@ -1412,9 +1414,9 @@ static void preview_plane_free_fn(void *customdata)
   ED_view3d_cursor_snap_state_free(snap_state);
 }
 
-static bool snap_cursor_poll(ARegion *region, void *data)
+static bool snap_cursor_poll(ARegion &region, void *data)
 {
-  if (WM_gizmomap_group_find_ptr(region->runtime->gizmo_map,
+  if (WM_gizmomap_group_find_ptr(*region.runtime->gizmo_map,
                                  static_cast<wmGizmoGroupType *>(data)) == nullptr)
   {
     /* Wrong viewport. */
@@ -1423,42 +1425,42 @@ static bool snap_cursor_poll(ARegion *region, void *data)
   return true;
 }
 
-static void WIDGETGROUP_placement_setup(const bContext * /*C*/, wmGizmoGroup *gzgroup)
+static void WIDGETGROUP_placement_setup(const bContext * /*C*/, wmGizmoGroup &gzgroup)
 {
-  V3DSnapCursorState *snap_state = ED_view3d_cursor_snap_state_create();
+  V3DSnapCursorState *snap_state = &ED_view3d_cursor_snap_state_create();
   if (snap_state) {
     snap_state->poll = snap_cursor_poll;
-    snap_state->poll_data = gzgroup->type;
+    snap_state->poll_data = gzgroup.type;
     snap_state->draw_plane = true;
 
-    gzgroup->customdata = snap_state;
-    gzgroup->customdata_free = preview_plane_free_fn;
+    gzgroup.customdata = snap_state;
+    gzgroup.customdata_free = preview_plane_free_fn;
   }
 }
 
-static bool WIDGETGROUP_placement_poll(const bContext *C, wmGizmoGroupType *gzgt)
+static bool WIDGETGROUP_placement_poll(const bContext *C, wmGizmoGroupType &gzgt)
 {
   if (ED_gizmo_poll_or_unlink_delayed_from_tool(C, gzgt)) {
-    const Scene *scene = CTX_data_scene(C);
-    if (BKE_id_is_editable(CTX_data_main(C), &scene->id)) {
+    const Scene &scene = *CTX_data_scene(C);
+    if (BKE_id_is_editable(CTX_data_main(C), &scene.id)) {
       return true;
     }
   }
   return false;
 }
 
-void VIEW3D_GGT_placement(wmGizmoGroupType *gzgt)
+void VIEW3D_GGT_placement(wmGizmoGroupType &gzgt)
 {
-  gzgt->name = "Placement Widget";
-  gzgt->idname = view3d_gzgt_placement_id;
+  gzgt.name = "Placement Widget";
+  gzgt.idname = view3d_gzgt_placement_id;
 
-  gzgt->flag |= WM_GIZMOGROUPTYPE_3D | WM_GIZMOGROUPTYPE_SCALE | WM_GIZMOGROUPTYPE_DRAW_MODAL_ALL;
+  gzgt.flag |= WM_GIZMOGROUPTYPE_3D | WM_GIZMOGROUPTYPE_SCALE | WM_GIZMOGROUPTYPE_DRAW_MODAL_ALL;
 
-  gzgt->gzmap_params.spaceid = SPACE_VIEW3D;
-  gzgt->gzmap_params.regionid = RGN_TYPE_WINDOW;
+  gzgt.gzmap_params.spaceid = SPACE_VIEW3D;
+  gzgt.gzmap_params.regionid = RGN_TYPE_WINDOW;
 
-  gzgt->poll = WIDGETGROUP_placement_poll;
-  gzgt->setup = WIDGETGROUP_placement_setup;
+  gzgt.poll = WIDGETGROUP_placement_poll;
+  gzgt.setup = WIDGETGROUP_placement_setup;
 }
 
 /** \} */

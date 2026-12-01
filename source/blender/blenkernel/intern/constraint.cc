@@ -121,15 +121,16 @@ static void damptrack_do_transform(float matrix[4][4], const float tarvec[3], in
 
 static bConstraint *constraint_find_original(Object *ob,
                                              bPoseChannel *pchan,
-                                             bConstraint *con,
+                                             const bConstraint *con,
                                              Object **r_orig_ob);
-static bConstraint *constraint_find_original_for_update(bConstraintOb *cob, bConstraint *con);
+static bConstraint *constraint_find_original_for_update(bConstraintOb &cob,
+                                                        const bConstraint *con);
 
 /* -------------- Naming -------------- */
 
-void BKE_constraint_unique_name(bConstraint *con, ListBaseT<bConstraint> *list)
+void BKE_constraint_unique_name(bConstraint &con, const ListBaseT<bConstraint> *list)
 {
-  BLI_uniquename(list, con, DATA_("Const"), '.', offsetof(bConstraint, name), sizeof(con->name));
+  BLI_uniquename(list, &con, DATA_("Const"), '.', offsetof(bConstraint, name), sizeof(con.name));
 }
 
 /* ----------------- Evaluation Loop Preparation --------------- */
@@ -283,7 +284,7 @@ void BKE_constraint_mat_convertspace(Object *ob,
 
   /* are we dealing with pose-channels or objects */
   if (pchan) {
-    Bone *pchan_bone = pchan->bone_get(*ob);
+    const Bone *pchan_bone = pchan->bone_get(*ob);
 
     /* pose channels */
     switch (from) {
@@ -359,7 +360,7 @@ void BKE_constraint_mat_convertspace(Object *ob,
             copy_m4_m4(diff_mat, pchan_bone->arm_mat);
 
             if (cob && cob->pchan) {
-              if (Bone *cob_bone = cob->pchan->bone_get(*cob->ob)) {
+              if (const Bone *cob_bone = cob->pchan->bone_get(*cob->ob)) {
                 invert_m4_m4(imat, cob_bone->arm_mat);
                 mul_m4_m4m4(diff_mat, imat, diff_mat);
               }
@@ -394,7 +395,7 @@ void BKE_constraint_mat_convertspace(Object *ob,
           copy_m4_m4(diff_mat, pchan_bone->arm_mat);
 
           if (cob && cob->pchan) {
-            if (Bone *cob_bone = cob->pchan->bone_get(*cob->ob)) {
+            if (const Bone *cob_bone = cob->pchan->bone_get(*cob->ob)) {
               invert_m4_m4(imat, cob_bone->arm_mat);
               mul_m4_m4m4(diff_mat, imat, diff_mat);
             }
@@ -470,7 +471,7 @@ void BKE_constraint_mat_convertspace(Object *ob,
            *     local space either... Meh :|
            *     --mont29
            */
-          BKE_object_to_mat4(ob, diff_mat);
+          BKE_object_to_mat4(*ob, diff_mat);
           if (!keep_scale) {
             normalize_m4(diff_mat);
           }
@@ -499,7 +500,7 @@ void BKE_constraint_mat_convertspace(Object *ob,
          * transform-property-rotated axes. So add back this rotation component.
          */
         /* XXX See comment above for world->local case... */
-        BKE_object_to_mat4(ob, diff_mat);
+        BKE_object_to_mat4(*ob, diff_mat);
         if (!keep_scale) {
           normalize_m4(diff_mat);
         }
@@ -532,7 +533,7 @@ void BKE_constraint_mat_convertspace(Object *ob,
 /* ------------ General Target Matrix Tools ---------- */
 
 /* function that sets the given matrix based on given vertex group in mesh */
-static void contarget_get_mesh_mat(Object *ob, const char *substring, float mat[4][4])
+static void contarget_get_mesh_mat(Object &ob, const char *substring, float mat[4][4])
 {
   /* when not in EditMode, use the 'final' evaluated mesh, depsgraph
    * ensures we build with CD_MDEFORMVERT layer
@@ -543,7 +544,7 @@ static void contarget_get_mesh_mat(Object *ob, const char *substring, float mat[
   const int defgroup = BKE_object_defgroup_name_index(ob, substring);
 
   /* initialize target matrix using target matrix */
-  copy_m4_m4(mat, ob->object_to_world().ptr());
+  copy_m4_m4(mat, ob.object_to_world().ptr());
 
   /* get index of vertex group */
   if (defgroup == -1) {
@@ -553,15 +554,15 @@ static void contarget_get_mesh_mat(Object *ob, const char *substring, float mat[
   float vec[3] = {0.0f, 0.0f, 0.0f};
   float normal[3] = {0.0f, 0.0f, 0.0f};
   float weightsum = 0.0f;
-  if (const BMesh *bm = BKE_editmesh_bmesh_get(DEG_get_original(ob))) {
-    if (CustomData_has_layer(&bm->vdata, CD_MDEFORMVERT)) {
+  if (const BMesh *bm = BKE_editmesh_bmesh_get(*DEG_get_original(&ob))) {
+    if (CustomData_has_layer(bm->vdata, CD_MDEFORMVERT)) {
       BMVert *v;
       BMIter iter;
 
       BM_ITER_MESH (v, &iter, const_cast<BMesh *>(bm), BM_VERTS_OF_MESH) {
-        MDeformVert *dv = static_cast<MDeformVert *>(
-            CustomData_bmesh_get(&bm->vdata, v->head.data, CD_MDEFORMVERT));
-        MDeformWeight *dw = BKE_defvert_find_index(dv, defgroup);
+        const MDeformVert *dv = static_cast<MDeformVert *>(
+            CustomData_bmesh_get(bm->vdata, v->head.data, CD_MDEFORMVERT));
+        const MDeformWeight *dw = BKE_defvert_find_index(dv, defgroup);
 
         if (dw && dw->weight > 0.0f) {
           madd_v3_v3fl(vec, v->co, dw->weight);
@@ -606,7 +607,7 @@ static void contarget_get_mesh_mat(Object *ob, const char *substring, float mat[
    *   calc_gizmo_stats, V3D_ORIENT_NORMAL case */
 
   /* We need the transpose of the inverse for a normal. */
-  copy_m3_m4(imat, ob->object_to_world().ptr());
+  copy_m3_m4(imat, ob.object_to_world().ptr());
 
   invert_m3_m3(tmat, imat);
   transpose_m3(tmat);
@@ -627,29 +628,29 @@ static void contarget_get_mesh_mat(Object *ob, const char *substring, float mat[
   normalize_m4(mat);
 
   /* apply the average coordinate as the new location */
-  mul_v3_m4v3(mat[3], ob->object_to_world().ptr(), vec);
+  mul_v3_m4v3(mat[3], ob.object_to_world().ptr(), vec);
 }
 
 /* function that sets the given matrix based on given vertex group in lattice */
-static void contarget_get_lattice_mat(Object *ob, const char *substring, float mat[4][4])
+static void contarget_get_lattice_mat(Object &ob, const char *substring, float mat[4][4])
 {
-  Lattice *lt = id_cast<Lattice *>(ob->data);
+  const Lattice &lt = *id_cast<Lattice *>(ob.data);
 
-  DispList *dl = ob->runtime->curve_cache ?
-                     BKE_displist_find(&ob->runtime->curve_cache->disp, DL_VERTS) :
-                     nullptr;
+  const DispList *dl = ob.runtime->curve_cache ?
+                           BKE_displist_find(ob.runtime->curve_cache->disp, DL_VERTS) :
+                           nullptr;
   const float *co = dl ? dl->verts : nullptr;
-  BPoint *bp = lt->def;
+  const BPoint *bp = lt.def;
 
-  MDeformVert *dv = lt->dvert;
-  int tot_verts = lt->pntsu * lt->pntsv * lt->pntsw;
+  const MDeformVert *dv = lt.dvert;
+  int tot_verts = lt.pntsu * lt.pntsv * lt.pntsw;
   float vec[3] = {0.0f, 0.0f, 0.0f}, tvec[3];
   int grouped = 0;
   int i, n;
   const int defgroup = BKE_object_defgroup_name_index(ob, substring);
 
   /* initialize target matrix using target matrix */
-  copy_m4_m4(mat, ob->object_to_world().ptr());
+  copy_m4_m4(mat, ob.object_to_world().ptr());
 
   /* get index of vertex group */
   if (defgroup == -1) {
@@ -664,7 +665,7 @@ static void contarget_get_lattice_mat(Object *ob, const char *substring, float m
    */
   for (i = 0; i < tot_verts; i++, dv++) {
     for (n = 0; n < dv->totweight; n++) {
-      MDeformWeight *dw = BKE_defvert_find_index(dv, defgroup);
+      const MDeformWeight *dw = BKE_defvert_find_index(dv, defgroup);
       if (dw && dw->weight > 0.0f) {
         /* copy coordinates of point to temporary vector, then add to find average */
         memcpy(tvec, co ? co : bp->vec, sizeof(float[3]));
@@ -688,7 +689,7 @@ static void contarget_get_lattice_mat(Object *ob, const char *substring, float m
   if (grouped) {
     mul_v3_fl(vec, 1.0f / grouped);
   }
-  mul_v3_m4v3(tvec, ob->object_to_world().ptr(), vec);
+  mul_v3_m4v3(tvec, ob.object_to_world().ptr(), vec);
 
   /* copy new location to matrix */
   copy_v3_v3(mat[3], tvec);
@@ -720,11 +721,11 @@ static void constraint_target_to_mat4(Object *ob,
    *       way as constraints can only really affect things on object/bone level.
    */
   else if (ob->type == OB_MESH) {
-    contarget_get_mesh_mat(ob, substring, mat);
+    contarget_get_mesh_mat(*ob, substring, mat);
     BKE_constraint_mat_convertspace(ob, nullptr, cob, mat, from, to, false);
   }
   else if (ob->type == OB_LATTICE) {
-    contarget_get_lattice_mat(ob, substring, mat);
+    contarget_get_lattice_mat(*ob, substring, mat);
     BKE_constraint_mat_convertspace(ob, nullptr, cob, mat, from, to, false);
   }
   /* Case BONE */
@@ -736,7 +737,7 @@ static void constraint_target_to_mat4(Object *ob,
       /* Multiply the PoseSpace accumulation/final matrix for this
        * PoseChannel by the Armature Object's Matrix to get a world-space matrix.
        */
-      Bone *bone = pchan->bone_get(*ob);
+      const Bone *bone = pchan->bone_get(*ob);
       bool is_bbone = bone && (bone->segments > 1) && (flag & CONSTRAINT_BBONE_SHAPE);
       bool full_bbone = (flag & CONSTRAINT_BBONE_SHAPE_FULL) != 0;
 
@@ -746,13 +747,13 @@ static void constraint_target_to_mat4(Object *ob,
       }
       else if (is_bbone && bone->segments == pchan->runtime.bbone_segments) {
         /* use point along bbone */
-        Mat4 *bbone = pchan->runtime.bbone_pose_mats;
+        const Mat4 *bbone = pchan->runtime.bbone_pose_mats;
         float tempmat[4][4];
         float loc[3], fac;
         int index;
 
         /* figure out which segment(s) the headtail value falls in */
-        BKE_pchan_bbone_deform_clamp_segment_index(*bone, headtail, &index, &fac);
+        BKE_pchan_bbone_deform_clamp_segment_index(*bone, headtail, index, fac);
 
         /* apply full transformation of the segment if requested */
         if (full_bbone) {
@@ -983,39 +984,38 @@ static bool default_get_tarmat_full_bbone(Depsgraph * /*depsgraph*/,
   } \
   (void)0
 
-static bool is_custom_space_needed(bConstraint *con)
+static bool is_custom_space_needed(const bConstraint &con)
 {
-  return con->ownspace == CONSTRAINT_SPACE_CUSTOM || con->tarspace == CONSTRAINT_SPACE_CUSTOM;
+  return con.ownspace == CONSTRAINT_SPACE_CUSTOM || con.tarspace == CONSTRAINT_SPACE_CUSTOM;
 }
 
 /* --------- ChildOf Constraint ------------ */
 
 static void childof_new_data(void *cdata)
 {
-  bChildOfConstraint *data = static_cast<bChildOfConstraint *>(cdata);
+  bChildOfConstraint &data = *static_cast<bChildOfConstraint *>(cdata);
 
-  data->flag = (CHILDOF_LOCX | CHILDOF_LOCY | CHILDOF_LOCZ | CHILDOF_ROTX | CHILDOF_ROTY |
-                CHILDOF_ROTZ | CHILDOF_SIZEX | CHILDOF_SIZEY | CHILDOF_SIZEZ |
-                CHILDOF_SET_INVERSE);
-  unit_m4(data->invmat);
+  data.flag = (CHILDOF_LOCX | CHILDOF_LOCY | CHILDOF_LOCZ | CHILDOF_ROTX | CHILDOF_ROTY |
+               CHILDOF_ROTZ | CHILDOF_SIZEX | CHILDOF_SIZEY | CHILDOF_SIZEZ | CHILDOF_SET_INVERSE);
+  unit_m4(data.invmat);
 }
 
-static void childof_id_looper(bConstraint *con, ConstraintIDFunc func, void *userdata)
+static void childof_id_looper(bConstraint &con, ConstraintIDFunc func, void *userdata)
 {
-  bChildOfConstraint *data = static_cast<bChildOfConstraint *>(con->data);
+  bChildOfConstraint &data = *static_cast<bChildOfConstraint *>(con.data);
 
   /* target only */
-  func(con, reinterpret_cast<ID **>(&data->tar), false, userdata);
+  func(con, reinterpret_cast<ID **>(&data.tar), false, userdata);
 }
 
 static int childof_get_tars(bConstraint *con, ListBaseT<bConstraintTarget> *list)
 {
   if (con && list) {
-    bChildOfConstraint *data = static_cast<bChildOfConstraint *>(con->data);
+    bChildOfConstraint &data = *static_cast<bChildOfConstraint *>(con->data);
     bConstraintTarget *ct;
 
     /* standard target-getting macro for single-target constraints */
-    SINGLETARGET_GET_TARS(con, data->tar, data->subtarget, ct, list);
+    SINGLETARGET_GET_TARS(con, data.tar, data.subtarget, ct, list);
 
     return 1;
   }
@@ -1035,11 +1035,11 @@ static void childof_flush_tars(bConstraint *con, ListBaseT<bConstraintTarget> *l
 }
 
 static void childof_evaluate(bConstraint *con,
-                             bConstraintOb *cob,
+                             bConstraintOb &cob,
                              ListBaseT<bConstraintTarget> *targets)
 {
   bChildOfConstraint *data = static_cast<bChildOfConstraint *>(con->data);
-  bConstraintTarget *ct = targets->first();
+  const bConstraintTarget *ct = targets->first();
 
   /* Only evaluate if there is a target.
    *
@@ -1075,7 +1075,7 @@ static void childof_evaluate(bConstraint *con,
     mat4_to_size(size, ct->matrix);
 
     copy_v3_v3(loco, data->invmat[3]);
-    mat4_to_eulO(eulo, cob->rotOrder, data->invmat);
+    mat4_to_eulO(eulo, cob.rotOrder, data->invmat);
     mat4_to_size(sizeo, data->invmat);
 
     /* Reset the locked channels to their no-op values. */
@@ -1109,14 +1109,14 @@ static void childof_evaluate(bConstraint *con,
 
     /* Construct the new matrices given the disabled channels. */
     loc_eulO_size_to_mat4(parmat, loc, eul, size, ct->rotOrder);
-    loc_eulO_size_to_mat4(inverse_matrix, loco, eulo, sizeo, cob->rotOrder);
+    loc_eulO_size_to_mat4(inverse_matrix, loco, eulo, sizeo, cob.rotOrder);
   }
 
   /* If requested, compute the inverse matrix from the computed parent matrix. */
   if (data->flag & CHILDOF_SET_INVERSE) {
     invert_m4_m4(data->invmat, parmat);
-    if (cob->pchan != nullptr) {
-      mul_m4_series(data->invmat, data->invmat, cob->ob->object_to_world().ptr());
+    if (cob.pchan != nullptr) {
+      mul_m4_series(data->invmat, data->invmat, cob.ob->object_to_world().ptr());
     }
 
     copy_m4_m4(inverse_matrix, data->invmat);
@@ -1127,10 +1127,10 @@ static void childof_evaluate(bConstraint *con,
     bConstraint *orig_con = constraint_find_original_for_update(cob, con);
 
     if (orig_con != nullptr) {
-      bChildOfConstraint *orig_data = static_cast<bChildOfConstraint *>(orig_con->data);
+      bChildOfConstraint &orig_data = *static_cast<bChildOfConstraint *>(orig_con->data);
 
-      copy_m4_m4(orig_data->invmat, data->invmat);
-      orig_data->flag &= ~CHILDOF_SET_INVERSE;
+      copy_m4_m4(orig_data.invmat, data->invmat);
+      orig_data.flag &= ~CHILDOF_SET_INVERSE;
     }
   }
 
@@ -1138,20 +1138,20 @@ static void childof_evaluate(bConstraint *con,
    * and the owner transform matrix to get the effect of this constraint
    * (i.e.  owner is 'parented' to parent). */
   float orig_cob_matrix[4][4];
-  copy_m4_m4(orig_cob_matrix, cob->matrix);
-  mul_m4_series(cob->matrix, parmat, inverse_matrix, orig_cob_matrix);
+  copy_m4_m4(orig_cob_matrix, cob.matrix);
+  mul_m4_series(cob.matrix, parmat, inverse_matrix, orig_cob_matrix);
 
   /* Without this, changes to scale and rotation can change location
    * of a parentless bone or a disconnected bone. Even though its set
    * to zero above. */
   if (!(data->flag & CHILDOF_LOCX)) {
-    cob->matrix[3][0] = orig_cob_matrix[3][0];
+    cob.matrix[3][0] = orig_cob_matrix[3][0];
   }
   if (!(data->flag & CHILDOF_LOCY)) {
-    cob->matrix[3][1] = orig_cob_matrix[3][1];
+    cob.matrix[3][1] = orig_cob_matrix[3][1];
   }
   if (!(data->flag & CHILDOF_LOCZ)) {
-    cob->matrix[3][2] = orig_cob_matrix[3][2];
+    cob.matrix[3][2] = orig_cob_matrix[3][2];
   }
 }
 
@@ -1176,28 +1176,28 @@ static bConstraintTypeInfo CTI_CHILDOF = {
 
 static void trackto_new_data(void *cdata)
 {
-  bTrackToConstraint *data = static_cast<bTrackToConstraint *>(cdata);
+  bTrackToConstraint &data = *static_cast<bTrackToConstraint *>(cdata);
 
-  data->reserved1 = TRACK_nZ;
-  data->reserved2 = UP_Y;
+  data.reserved1 = TRACK_nZ;
+  data.reserved2 = UP_Y;
 }
 
-static void trackto_id_looper(bConstraint *con, ConstraintIDFunc func, void *userdata)
+static void trackto_id_looper(bConstraint &con, ConstraintIDFunc func, void *userdata)
 {
-  bTrackToConstraint *data = static_cast<bTrackToConstraint *>(con->data);
+  bTrackToConstraint &data = *static_cast<bTrackToConstraint *>(con.data);
 
   /* target only */
-  func(con, reinterpret_cast<ID **>(&data->tar), false, userdata);
+  func(con, reinterpret_cast<ID **>(&data.tar), false, userdata);
 }
 
 static int trackto_get_tars(bConstraint *con, ListBaseT<bConstraintTarget> *list)
 {
   if (con && list) {
-    bTrackToConstraint *data = static_cast<bTrackToConstraint *>(con->data);
+    bTrackToConstraint &data = *static_cast<bTrackToConstraint *>(con->data);
     bConstraintTarget *ct;
 
     /* standard target-getting macro for single-target constraints */
-    SINGLETARGET_GET_TARS(con, data->tar, data->subtarget, ct, list);
+    SINGLETARGET_GET_TARS(con, data.tar, data.subtarget, ct, list);
 
     return 1;
   }
@@ -1308,11 +1308,11 @@ static void vectomat(const float vec[3],
 }
 
 static void trackto_evaluate(bConstraint *con,
-                             bConstraintOb *cob,
+                             bConstraintOb &cob,
                              ListBaseT<bConstraintTarget> *targets)
 {
-  bTrackToConstraint *data = static_cast<bTrackToConstraint *>(con->data);
-  bConstraintTarget *ct = targets->first();
+  const bTrackToConstraint *data = static_cast<bTrackToConstraint *>(con->data);
+  const bConstraintTarget *ct = targets->first();
 
   if (VALID_CONS_TARGET(ct)) {
     float size[3], vec[3];
@@ -1320,22 +1320,22 @@ static void trackto_evaluate(bConstraint *con,
 
     /* Get size property, since ob->scale is only the object's own relative size,
      * not its global one. */
-    mat4_to_size(size, cob->matrix);
+    mat4_to_size(size, cob.matrix);
 
     /* Clear the object's rotation */
-    cob->matrix[0][0] = size[0];
-    cob->matrix[0][1] = 0;
-    cob->matrix[0][2] = 0;
-    cob->matrix[1][0] = 0;
-    cob->matrix[1][1] = size[1];
-    cob->matrix[1][2] = 0;
-    cob->matrix[2][0] = 0;
-    cob->matrix[2][1] = 0;
-    cob->matrix[2][2] = size[2];
+    cob.matrix[0][0] = size[0];
+    cob.matrix[0][1] = 0;
+    cob.matrix[0][2] = 0;
+    cob.matrix[1][0] = 0;
+    cob.matrix[1][1] = size[1];
+    cob.matrix[1][2] = 0;
+    cob.matrix[2][0] = 0;
+    cob.matrix[2][1] = 0;
+    cob.matrix[2][2] = size[2];
 
     /* NOTE(@joshualung): `targetmat[2]` instead of `ownermat[2]` is passed to #vectomat
      * for backwards compatibility it seems. */
-    sub_v3_v3v3(vec, cob->matrix[3], ct->matrix[3]);
+    sub_v3_v3v3(vec, cob.matrix[3], ct->matrix[3]);
     vectomat(vec,
              ct->matrix[2],
              std::clamp<short>(data->reserved1, 0, 5),
@@ -1343,7 +1343,7 @@ static void trackto_evaluate(bConstraint *con,
              data->flags,
              totmat);
 
-    mul_m4_m3m4(cob->matrix, totmat, cob->matrix);
+    mul_m4_m3m4(cob.matrix, totmat, cob.matrix);
   }
 }
 
@@ -1366,35 +1366,35 @@ static bConstraintTypeInfo CTI_TRACKTO = {
 
 static void kinematic_new_data(void *cdata)
 {
-  bKinematicConstraint *data = static_cast<bKinematicConstraint *>(cdata);
+  bKinematicConstraint &data = *static_cast<bKinematicConstraint *>(cdata);
 
-  data->weight = 1.0f;
-  data->orientweight = 1.0f;
-  data->iterations = 500;
-  data->dist = 1.0f;
-  data->flag = CONSTRAINT_IK_TIP | CONSTRAINT_IK_STRETCH | CONSTRAINT_IK_POS;
+  data.weight = 1.0f;
+  data.orientweight = 1.0f;
+  data.iterations = 500;
+  data.dist = 1.0f;
+  data.flag = CONSTRAINT_IK_TIP | CONSTRAINT_IK_STRETCH | CONSTRAINT_IK_POS;
 }
 
-static void kinematic_id_looper(bConstraint *con, ConstraintIDFunc func, void *userdata)
+static void kinematic_id_looper(bConstraint &con, ConstraintIDFunc func, void *userdata)
 {
-  bKinematicConstraint *data = static_cast<bKinematicConstraint *>(con->data);
+  bKinematicConstraint &data = *static_cast<bKinematicConstraint *>(con.data);
 
   /* chain target */
-  func(con, reinterpret_cast<ID **>(&data->tar), false, userdata);
+  func(con, reinterpret_cast<ID **>(&data.tar), false, userdata);
 
   /* poletarget */
-  func(con, reinterpret_cast<ID **>(&data->poletar), false, userdata);
+  func(con, reinterpret_cast<ID **>(&data.poletar), false, userdata);
 }
 
 static int kinematic_get_tars(bConstraint *con, ListBaseT<bConstraintTarget> *list)
 {
   if (con && list) {
-    bKinematicConstraint *data = static_cast<bKinematicConstraint *>(con->data);
+    bKinematicConstraint &data = *static_cast<bKinematicConstraint *>(con->data);
     bConstraintTarget *ct;
 
     /* standard target-getting macro for single-target constraints is used twice here */
-    SINGLETARGET_GET_TARS(con, data->tar, data->subtarget, ct, list);
-    SINGLETARGET_GET_TARS(con, data->poletar, data->polesubtarget, ct, list);
+    SINGLETARGET_GET_TARS(con, data.tar, data.subtarget, ct, list);
+    SINGLETARGET_GET_TARS(con, data.poletar, data.polesubtarget, ct, list);
 
     return 2;
   }
@@ -1422,7 +1422,7 @@ static bool kinematic_get_tarmat(Depsgraph * /*depsgraph*/,
                                  bConstraintTarget *ct,
                                  float /*ctime*/)
 {
-  bKinematicConstraint *data = static_cast<bKinematicConstraint *>(con->data);
+  const bKinematicConstraint *data = static_cast<bKinematicConstraint *>(con->data);
 
   if (VALID_CONS_TARGET(ct)) {
     constraint_target_to_mat4(ct->tar,
@@ -1444,7 +1444,7 @@ static bool kinematic_get_tarmat(Depsgraph * /*depsgraph*/,
     return false;
   }
 
-  Object *ob = cob->ob;
+  const Object *ob = cob->ob;
   if (ob == nullptr) {
     unit_m4(ct->matrix);
     return false;
@@ -1478,30 +1478,30 @@ static bConstraintTypeInfo CTI_KINEMATIC = {
 
 static void followpath_new_data(void *cdata)
 {
-  bFollowPathConstraint *data = static_cast<bFollowPathConstraint *>(cdata);
+  bFollowPathConstraint &data = *static_cast<bFollowPathConstraint *>(cdata);
 
-  data->trackflag = TRACK_Y;
-  data->upflag = UP_Z;
-  data->offset = 0;
-  data->followflag = eFollowPath_Flags{};
+  data.trackflag = TRACK_Y;
+  data.upflag = UP_Z;
+  data.offset = 0;
+  data.followflag = eFollowPath_Flags{};
 }
 
-static void followpath_id_looper(bConstraint *con, ConstraintIDFunc func, void *userdata)
+static void followpath_id_looper(bConstraint &con, ConstraintIDFunc func, void *userdata)
 {
-  bFollowPathConstraint *data = static_cast<bFollowPathConstraint *>(con->data);
+  bFollowPathConstraint &data = *static_cast<bFollowPathConstraint *>(con.data);
 
   /* target only */
-  func(con, reinterpret_cast<ID **>(&data->tar), false, userdata);
+  func(con, reinterpret_cast<ID **>(&data.tar), false, userdata);
 }
 
 static int followpath_get_tars(bConstraint *con, ListBaseT<bConstraintTarget> *list)
 {
   if (con && list) {
-    bFollowPathConstraint *data = static_cast<bFollowPathConstraint *>(con->data);
+    bFollowPathConstraint &data = *static_cast<bFollowPathConstraint *>(con->data);
     bConstraintTarget *ct;
 
     /* Standard target-getting macro for single-target constraints without sub-targets. */
-    SINGLETARGETNS_GET_TARS(con, data->tar, ct, list);
+    SINGLETARGETNS_GET_TARS(con, data.tar, ct, list);
 
     return 1;
   }
@@ -1528,7 +1528,7 @@ static bool followpath_get_tarmat(Depsgraph * /*depsgraph*/,
                                   bConstraintTarget *ct,
                                   float /*ctime*/)
 {
-  bFollowPathConstraint *data = static_cast<bFollowPathConstraint *>(con->data);
+  const bFollowPathConstraint *data = static_cast<bFollowPathConstraint *>(con->data);
 
   if (!VALID_CONS_TARGET(ct) || ct->tar->type != OB_CURVES_LEGACY) {
     unit_ct_matrix_nullsafe(ct);
@@ -1567,7 +1567,7 @@ static bool followpath_get_tarmat(Depsgraph * /*depsgraph*/,
      * to get a time factor. */
     curvetime /= cu->pathlen;
 
-    Nurb *nu = cu->nurb.first();
+    const Nurb *nu = cu->nurb.first();
     if (!(nu && nu->flagu & CU_NURB_CYCLIC) && cu->flag & CU_PATH_CLAMP) {
       /* If curve is not cyclic, clamp to the begin/end points if the curve clamp option is on.
        */
@@ -1609,42 +1609,42 @@ static bool followpath_get_tarmat(Depsgraph * /*depsgraph*/,
 }
 
 static void followpath_evaluate(bConstraint *con,
-                                bConstraintOb *cob,
+                                bConstraintOb &cob,
                                 ListBaseT<bConstraintTarget> *targets)
 {
-  bConstraintTarget *ct = targets->first();
+  const bConstraintTarget *ct = targets->first();
 
   /* only evaluate if there is a target */
   if (VALID_CONS_TARGET(ct)) {
     float obmat[4][4];
     float size[3];
-    bFollowPathConstraint *data = static_cast<bFollowPathConstraint *>(con->data);
+    const bFollowPathConstraint &data = *static_cast<bFollowPathConstraint *>(con->data);
 
     /* get Object transform (loc/rot/size) to determine transformation from path */
     /* TODO: this used to be local at one point, but is probably more useful as-is */
-    copy_m4_m4(obmat, cob->matrix);
+    copy_m4_m4(obmat, cob.matrix);
 
     /* get scaling of object before applying constraint */
-    mat4_to_size(size, cob->matrix);
+    mat4_to_size(size, cob.matrix);
 
     /* apply targetmat - containing location on path, and rotation */
-    mul_m4_m4m4(cob->matrix, ct->matrix, obmat);
+    mul_m4_m4m4(cob.matrix, ct->matrix, obmat);
 
     /* un-apply scaling caused by path */
-    if ((data->followflag & FOLLOWPATH_RADIUS) == 0) {
+    if ((data.followflag & FOLLOWPATH_RADIUS) == 0) {
       /* XXX(@ideasman42): Assume that scale correction means that radius
        * will have some scale error in it. */
       float obsize[3];
 
-      mat4_to_size(obsize, cob->matrix);
+      mat4_to_size(obsize, cob.matrix);
       if (obsize[0]) {
-        mul_v3_fl(cob->matrix[0], size[0] / obsize[0]);
+        mul_v3_fl(cob.matrix[0], size[0] / obsize[0]);
       }
       if (obsize[1]) {
-        mul_v3_fl(cob->matrix[1], size[1] / obsize[1]);
+        mul_v3_fl(cob.matrix[1], size[1] / obsize[1]);
       }
       if (obsize[2]) {
-        mul_v3_fl(cob->matrix[2], size[2] / obsize[2]);
+        mul_v3_fl(cob.matrix[2], size[2] / obsize[2]);
       }
     }
   }
@@ -1668,28 +1668,28 @@ static bConstraintTypeInfo CTI_FOLLOWPATH = {
 /* --------- Limit Location --------- */
 
 static void loclimit_evaluate(bConstraint *con,
-                              bConstraintOb *cob,
+                              bConstraintOb &cob,
                               ListBaseT<bConstraintTarget> * /*targets*/)
 {
-  bLocLimitConstraint *data = static_cast<bLocLimitConstraint *>(con->data);
+  const bLocLimitConstraint &data = *static_cast<bLocLimitConstraint *>(con->data);
 
-  if (data->flag & LIMIT_XMIN) {
-    cob->matrix[3][0] = std::max(cob->matrix[3][0], data->xmin);
+  if (data.flag & LIMIT_XMIN) {
+    cob.matrix[3][0] = std::max(cob.matrix[3][0], data.xmin);
   }
-  if (data->flag & LIMIT_XMAX) {
-    cob->matrix[3][0] = std::min(cob->matrix[3][0], data->xmax);
+  if (data.flag & LIMIT_XMAX) {
+    cob.matrix[3][0] = std::min(cob.matrix[3][0], data.xmax);
   }
-  if (data->flag & LIMIT_YMIN) {
-    cob->matrix[3][1] = std::max(cob->matrix[3][1], data->ymin);
+  if (data.flag & LIMIT_YMIN) {
+    cob.matrix[3][1] = std::max(cob.matrix[3][1], data.ymin);
   }
-  if (data->flag & LIMIT_YMAX) {
-    cob->matrix[3][1] = std::min(cob->matrix[3][1], data->ymax);
+  if (data.flag & LIMIT_YMAX) {
+    cob.matrix[3][1] = std::min(cob.matrix[3][1], data.ymax);
   }
-  if (data->flag & LIMIT_ZMIN) {
-    cob->matrix[3][2] = std::max(cob->matrix[3][2], data->zmin);
+  if (data.flag & LIMIT_ZMIN) {
+    cob.matrix[3][2] = std::max(cob.matrix[3][2], data.zmin);
   }
-  if (data->flag & LIMIT_ZMAX) {
-    cob->matrix[3][2] = std::min(cob->matrix[3][2], data->zmax);
+  if (data.flag & LIMIT_ZMAX) {
+    cob.matrix[3][2] = std::min(cob.matrix[3][2], data.zmax);
   }
 }
 
@@ -1769,10 +1769,10 @@ static float clamp_angle(const float angle, const float min, const float max)
 }
 
 static void rotlimit_evaluate(bConstraint *con,
-                              bConstraintOb *cob,
+                              bConstraintOb &cob,
                               ListBaseT<bConstraintTarget> * /*targets*/)
 {
-  bRotLimitConstraint *data = static_cast<bRotLimitConstraint *>(con->data);
+  const bRotLimitConstraint &data = *static_cast<bRotLimitConstraint *>(con->data);
   float loc[3];
   float eul[3];
   float size[3];
@@ -1780,28 +1780,28 @@ static void rotlimit_evaluate(bConstraint *con,
   /* This constraint is based on euler rotation math, which doesn't work well with shear.
    * The Y axis is chosen as the main one because constraints are most commonly used on bones.
    * This also allows using the constraint to simply remove shear. */
-  orthogonalize_m4_stable(cob->matrix, 1, false);
+  orthogonalize_m4_stable(cob.matrix, 1, false);
 
   /* Only do the complex processing if some limits are actually enabled. */
-  if (!(data->flag & (LIMIT_XROT | LIMIT_YROT | LIMIT_ZROT))) {
+  if (!(data.flag & (LIMIT_XROT | LIMIT_YROT | LIMIT_ZROT))) {
     return;
   }
 
   /* Select the Euler rotation order, defaulting to the owner value. */
-  short rot_order = cob->rotOrder;
+  short rot_order = cob.rotOrder;
 
-  if (data->euler_order != CONSTRAINT_EULER_AUTO) {
-    rot_order = data->euler_order;
+  if (data.euler_order != CONSTRAINT_EULER_AUTO) {
+    rot_order = data.euler_order;
   }
 
   /* Decompose the matrix using the specified order. */
-  copy_v3_v3(loc, cob->matrix[3]);
-  mat4_to_size(size, cob->matrix);
+  copy_v3_v3(loc, cob.matrix[3]);
+  mat4_to_size(size, cob.matrix);
 
-  mat4_to_eulO(eul, rot_order, cob->matrix);
+  mat4_to_eulO(eul, rot_order, cob.matrix);
 
   /* Limit the euler values. */
-  if (data->flag & LIMIT_ROT_LEGACY_BEHAVIOR) {
+  if (data.flag & LIMIT_ROT_LEGACY_BEHAVIOR) {
     /* The legacy behavior, which just does a naive clamping of the angles as
      * simple numbers. Since the input angles are always in the range [-180,
      * 180] degrees due to being derived from matrix decomposition, this naive
@@ -1816,30 +1816,30 @@ static void rotlimit_evaluate(bConstraint *con,
      * compatibility we are preserving this old behavior behind an option.
      *
      * See issues #117927 and #123105 for additional background. */
-    if (data->flag & LIMIT_XROT) {
-      eul[0] = clamp_f(eul[0], data->xmin, data->xmax);
+    if (data.flag & LIMIT_XROT) {
+      eul[0] = clamp_f(eul[0], data.xmin, data.xmax);
     }
-    if (data->flag & LIMIT_YROT) {
-      eul[1] = clamp_f(eul[1], data->ymin, data->ymax);
+    if (data.flag & LIMIT_YROT) {
+      eul[1] = clamp_f(eul[1], data.ymin, data.ymax);
     }
-    if (data->flag & LIMIT_ZROT) {
-      eul[2] = clamp_f(eul[2], data->zmin, data->zmax);
+    if (data.flag & LIMIT_ZROT) {
+      eul[2] = clamp_f(eul[2], data.zmin, data.zmax);
     }
   }
   else {
     /* The correct, non-legacy behavior. */
-    if (data->flag & LIMIT_XROT) {
-      eul[0] = clamp_angle(eul[0], data->xmin, data->xmax);
+    if (data.flag & LIMIT_XROT) {
+      eul[0] = clamp_angle(eul[0], data.xmin, data.xmax);
     }
-    if (data->flag & LIMIT_YROT) {
-      eul[1] = clamp_angle(eul[1], data->ymin, data->ymax);
+    if (data.flag & LIMIT_YROT) {
+      eul[1] = clamp_angle(eul[1], data.ymin, data.ymax);
     }
-    if (data->flag & LIMIT_ZROT) {
-      eul[2] = clamp_angle(eul[2], data->zmin, data->zmax);
+    if (data.flag & LIMIT_ZROT) {
+      eul[2] = clamp_angle(eul[2], data.zmin, data.zmax);
     }
   }
 
-  loc_eulO_size_to_mat4(cob->matrix, loc, eul, size, rot_order);
+  loc_eulO_size_to_mat4(cob.matrix, loc, eul, size, rot_order);
 }
 
 static bConstraintTypeInfo CTI_ROTLIMIT = {
@@ -1860,43 +1860,43 @@ static bConstraintTypeInfo CTI_ROTLIMIT = {
 /* --------- Limit Scale --------- */
 
 static void sizelimit_evaluate(bConstraint *con,
-                               bConstraintOb *cob,
+                               bConstraintOb &cob,
                                ListBaseT<bConstraintTarget> * /*targets*/)
 {
-  bSizeLimitConstraint *data = static_cast<bSizeLimitConstraint *>(con->data);
+  const bSizeLimitConstraint &data = *static_cast<bSizeLimitConstraint *>(con->data);
   float obsize[3], size[3];
 
-  mat4_to_size(size, cob->matrix);
+  mat4_to_size(size, cob.matrix);
 
   copy_v3_v3(obsize, size);
 
-  if (data->flag & LIMIT_XMIN) {
-    size[0] = std::max(size[0], data->xmin);
+  if (data.flag & LIMIT_XMIN) {
+    size[0] = std::max(size[0], data.xmin);
   }
-  if (data->flag & LIMIT_XMAX) {
-    size[0] = std::min(size[0], data->xmax);
+  if (data.flag & LIMIT_XMAX) {
+    size[0] = std::min(size[0], data.xmax);
   }
-  if (data->flag & LIMIT_YMIN) {
-    size[1] = std::max(size[1], data->ymin);
+  if (data.flag & LIMIT_YMIN) {
+    size[1] = std::max(size[1], data.ymin);
   }
-  if (data->flag & LIMIT_YMAX) {
-    size[1] = std::min(size[1], data->ymax);
+  if (data.flag & LIMIT_YMAX) {
+    size[1] = std::min(size[1], data.ymax);
   }
-  if (data->flag & LIMIT_ZMIN) {
-    size[2] = std::max(size[2], data->zmin);
+  if (data.flag & LIMIT_ZMIN) {
+    size[2] = std::max(size[2], data.zmin);
   }
-  if (data->flag & LIMIT_ZMAX) {
-    size[2] = std::min(size[2], data->zmax);
+  if (data.flag & LIMIT_ZMAX) {
+    size[2] = std::min(size[2], data.zmax);
   }
 
   if (obsize[0]) {
-    mul_v3_fl(cob->matrix[0], size[0] / obsize[0]);
+    mul_v3_fl(cob.matrix[0], size[0] / obsize[0]);
   }
   if (obsize[1]) {
-    mul_v3_fl(cob->matrix[1], size[1] / obsize[1]);
+    mul_v3_fl(cob.matrix[1], size[1] / obsize[1]);
   }
   if (obsize[2]) {
-    mul_v3_fl(cob->matrix[2], size[2] / obsize[2]);
+    mul_v3_fl(cob.matrix[2], size[2] / obsize[2]);
   }
 }
 
@@ -1919,27 +1919,27 @@ static bConstraintTypeInfo CTI_SIZELIMIT = {
 
 static void loclike_new_data(void *cdata)
 {
-  bLocateLikeConstraint *data = static_cast<bLocateLikeConstraint *>(cdata);
+  bLocateLikeConstraint &data = *static_cast<bLocateLikeConstraint *>(cdata);
 
-  data->flag = LOCLIKE_X | LOCLIKE_Y | LOCLIKE_Z;
+  data.flag = LOCLIKE_X | LOCLIKE_Y | LOCLIKE_Z;
 }
 
-static void loclike_id_looper(bConstraint *con, ConstraintIDFunc func, void *userdata)
+static void loclike_id_looper(bConstraint &con, ConstraintIDFunc func, void *userdata)
 {
-  bLocateLikeConstraint *data = static_cast<bLocateLikeConstraint *>(con->data);
+  bLocateLikeConstraint &data = *static_cast<bLocateLikeConstraint *>(con.data);
 
   /* target only */
-  func(con, reinterpret_cast<ID **>(&data->tar), false, userdata);
+  func(con, reinterpret_cast<ID **>(&data.tar), false, userdata);
 }
 
 static int loclike_get_tars(bConstraint *con, ListBaseT<bConstraintTarget> *list)
 {
   if (con && list) {
-    bLocateLikeConstraint *data = static_cast<bLocateLikeConstraint *>(con->data);
+    bLocateLikeConstraint &data = *static_cast<bLocateLikeConstraint *>(con->data);
     bConstraintTarget *ct;
 
     /* standard target-getting macro for single-target constraints */
-    SINGLETARGET_GET_TARS(con, data->tar, data->subtarget, ct, list);
+    SINGLETARGET_GET_TARS(con, data.tar, data.subtarget, ct, list);
 
     return 1;
   }
@@ -1959,42 +1959,42 @@ static void loclike_flush_tars(bConstraint *con, ListBaseT<bConstraintTarget> *l
 }
 
 static void loclike_evaluate(bConstraint *con,
-                             bConstraintOb *cob,
+                             bConstraintOb &cob,
                              ListBaseT<bConstraintTarget> *targets)
 {
-  bLocateLikeConstraint *data = static_cast<bLocateLikeConstraint *>(con->data);
-  bConstraintTarget *ct = targets->first();
+  const bLocateLikeConstraint *data = static_cast<bLocateLikeConstraint *>(con->data);
+  const bConstraintTarget *ct = targets->first();
 
   if (VALID_CONS_TARGET(ct)) {
     float offset[3] = {0.0f, 0.0f, 0.0f};
 
     if (data->flag & LOCLIKE_OFFSET) {
-      copy_v3_v3(offset, cob->matrix[3]);
+      copy_v3_v3(offset, cob.matrix[3]);
     }
 
     if (data->flag & LOCLIKE_X) {
-      cob->matrix[3][0] = ct->matrix[3][0];
+      cob.matrix[3][0] = ct->matrix[3][0];
 
       if (data->flag & LOCLIKE_X_INVERT) {
-        cob->matrix[3][0] *= -1;
+        cob.matrix[3][0] *= -1;
       }
-      cob->matrix[3][0] += offset[0];
+      cob.matrix[3][0] += offset[0];
     }
     if (data->flag & LOCLIKE_Y) {
-      cob->matrix[3][1] = ct->matrix[3][1];
+      cob.matrix[3][1] = ct->matrix[3][1];
 
       if (data->flag & LOCLIKE_Y_INVERT) {
-        cob->matrix[3][1] *= -1;
+        cob.matrix[3][1] *= -1;
       }
-      cob->matrix[3][1] += offset[1];
+      cob.matrix[3][1] += offset[1];
     }
     if (data->flag & LOCLIKE_Z) {
-      cob->matrix[3][2] = ct->matrix[3][2];
+      cob.matrix[3][2] = ct->matrix[3][2];
 
       if (data->flag & LOCLIKE_Z_INVERT) {
-        cob->matrix[3][2] *= -1;
+        cob.matrix[3][2] *= -1;
       }
-      cob->matrix[3][2] += offset[2];
+      cob.matrix[3][2] += offset[2];
     }
   }
 }
@@ -2018,27 +2018,27 @@ static bConstraintTypeInfo CTI_LOCLIKE = {
 
 static void rotlike_new_data(void *cdata)
 {
-  bRotateLikeConstraint *data = static_cast<bRotateLikeConstraint *>(cdata);
+  bRotateLikeConstraint &data = *static_cast<bRotateLikeConstraint *>(cdata);
 
-  data->flag = ROTLIKE_X | ROTLIKE_Y | ROTLIKE_Z;
+  data.flag = ROTLIKE_X | ROTLIKE_Y | ROTLIKE_Z;
 }
 
-static void rotlike_id_looper(bConstraint *con, ConstraintIDFunc func, void *userdata)
+static void rotlike_id_looper(bConstraint &con, ConstraintIDFunc func, void *userdata)
 {
-  bRotateLikeConstraint *data = static_cast<bRotateLikeConstraint *>(con->data);
+  bRotateLikeConstraint &data = *static_cast<bRotateLikeConstraint *>(con.data);
 
   /* target only */
-  func(con, reinterpret_cast<ID **>(&data->tar), false, userdata);
+  func(con, reinterpret_cast<ID **>(&data.tar), false, userdata);
 }
 
 static int rotlike_get_tars(bConstraint *con, ListBaseT<bConstraintTarget> *list)
 {
   if (con && list) {
-    bRotateLikeConstraint *data = static_cast<bRotateLikeConstraint *>(con->data);
+    bRotateLikeConstraint &data = *static_cast<bRotateLikeConstraint *>(con->data);
     bConstraintTarget *ct;
 
     /* standard target-getting macro for single-target constraints */
-    SINGLETARGET_GET_TARS(con, data->tar, data->subtarget, ct, list);
+    SINGLETARGET_GET_TARS(con, data.tar, data.subtarget, ct, list);
 
     return 1;
   }
@@ -2058,27 +2058,27 @@ static void rotlike_flush_tars(bConstraint *con, ListBaseT<bConstraintTarget> *l
 }
 
 static void rotlike_evaluate(bConstraint *con,
-                             bConstraintOb *cob,
+                             bConstraintOb &cob,
                              ListBaseT<bConstraintTarget> *targets)
 {
-  bRotateLikeConstraint *data = static_cast<bRotateLikeConstraint *>(con->data);
-  bConstraintTarget *ct = targets->first();
+  const bRotateLikeConstraint *data = static_cast<bRotateLikeConstraint *>(con->data);
+  const bConstraintTarget *ct = targets->first();
 
   if (VALID_CONS_TARGET(ct)) {
     float loc[3], size[3], oldrot[3][3], newrot[3][3];
     float eul[3], obeul[3], defeul[3];
 
-    mat4_to_loc_rot_size(loc, oldrot, size, cob->matrix);
+    mat4_to_loc_rot_size(loc, oldrot, size, cob.matrix);
 
     /* Select the Euler rotation order, defaulting to the owner. */
-    short rot_order = cob->rotOrder;
+    short rot_order = cob.rotOrder;
 
     if (data->euler_order != CONSTRAINT_EULER_AUTO) {
       rot_order = data->euler_order;
     }
 
     /* To allow compatible rotations, must get both rotations in the order of the owner... */
-    mat4_to_eulO(obeul, rot_order, cob->matrix);
+    mat4_to_eulO(obeul, rot_order, cob.matrix);
     /* We must get compatible eulers from the beginning because
      * some of them can be modified below (see bug #21875).
      * Additionally, since this constraint is based on euler rotation math, it doesn't work well
@@ -2174,7 +2174,7 @@ static void rotlike_evaluate(bConstraint *con,
         BLI_assert(false);
     }
 
-    loc_rot_size_to_mat4(cob->matrix, loc, newrot, size);
+    loc_rot_size_to_mat4(cob.matrix, loc, newrot, size);
   }
 }
 
@@ -2197,28 +2197,28 @@ static bConstraintTypeInfo CTI_ROTLIKE = {
 
 static void sizelike_new_data(void *cdata)
 {
-  bSizeLikeConstraint *data = static_cast<bSizeLikeConstraint *>(cdata);
+  bSizeLikeConstraint &data = *static_cast<bSizeLikeConstraint *>(cdata);
 
-  data->flag = SIZELIKE_X | SIZELIKE_Y | SIZELIKE_Z | SIZELIKE_MULTIPLY;
-  data->power = 1.0f;
+  data.flag = SIZELIKE_X | SIZELIKE_Y | SIZELIKE_Z | SIZELIKE_MULTIPLY;
+  data.power = 1.0f;
 }
 
-static void sizelike_id_looper(bConstraint *con, ConstraintIDFunc func, void *userdata)
+static void sizelike_id_looper(bConstraint &con, ConstraintIDFunc func, void *userdata)
 {
-  bSizeLikeConstraint *data = static_cast<bSizeLikeConstraint *>(con->data);
+  bSizeLikeConstraint &data = *static_cast<bSizeLikeConstraint *>(con.data);
 
   /* target only */
-  func(con, reinterpret_cast<ID **>(&data->tar), false, userdata);
+  func(con, reinterpret_cast<ID **>(&data.tar), false, userdata);
 }
 
 static int sizelike_get_tars(bConstraint *con, ListBaseT<bConstraintTarget> *list)
 {
   if (con && list) {
-    bSizeLikeConstraint *data = static_cast<bSizeLikeConstraint *>(con->data);
+    bSizeLikeConstraint &data = *static_cast<bSizeLikeConstraint *>(con->data);
     bConstraintTarget *ct;
 
     /* standard target-getting macro for single-target constraints */
-    SINGLETARGET_GET_TARS(con, data->tar, data->subtarget, ct, list);
+    SINGLETARGET_GET_TARS(con, data.tar, data.subtarget, ct, list);
 
     return 1;
   }
@@ -2238,16 +2238,16 @@ static void sizelike_flush_tars(bConstraint *con, ListBaseT<bConstraintTarget> *
 }
 
 static void sizelike_evaluate(bConstraint *con,
-                              bConstraintOb *cob,
+                              bConstraintOb &cob,
                               ListBaseT<bConstraintTarget> *targets)
 {
-  bSizeLikeConstraint *data = static_cast<bSizeLikeConstraint *>(con->data);
-  bConstraintTarget *ct = targets->first();
+  const bSizeLikeConstraint *data = static_cast<bSizeLikeConstraint *>(con->data);
+  const bConstraintTarget *ct = targets->first();
 
   if (VALID_CONS_TARGET(ct)) {
     float obsize[3], size[3];
 
-    mat4_to_size(obsize, cob->matrix);
+    mat4_to_size(obsize, cob.matrix);
 
     /* Compute one uniform scale factor to apply to all three axes. */
     if (data->flag & SIZELIKE_UNIFORM) {
@@ -2299,13 +2299,13 @@ static void sizelike_evaluate(bConstraint *con,
     }
 
     if ((data->flag & (SIZELIKE_X | SIZELIKE_UNIFORM)) && (obsize[0] != 0)) {
-      mul_v3_fl(cob->matrix[0], size[0] / obsize[0]);
+      mul_v3_fl(cob.matrix[0], size[0] / obsize[0]);
     }
     if ((data->flag & (SIZELIKE_Y | SIZELIKE_UNIFORM)) && (obsize[1] != 0)) {
-      mul_v3_fl(cob->matrix[1], size[1] / obsize[1]);
+      mul_v3_fl(cob.matrix[1], size[1] / obsize[1]);
     }
     if ((data->flag & (SIZELIKE_Z | SIZELIKE_UNIFORM)) && (obsize[2] != 0)) {
-      mul_v3_fl(cob->matrix[2], size[2] / obsize[2]);
+      mul_v3_fl(cob.matrix[2], size[2] / obsize[2]);
     }
   }
 }
@@ -2327,22 +2327,22 @@ static bConstraintTypeInfo CTI_SIZELIKE = {
 
 /* ----------- Copy Transforms ------------- */
 
-static void translike_id_looper(bConstraint *con, ConstraintIDFunc func, void *userdata)
+static void translike_id_looper(bConstraint &con, ConstraintIDFunc func, void *userdata)
 {
-  bTransLikeConstraint *data = static_cast<bTransLikeConstraint *>(con->data);
+  bTransLikeConstraint &data = *static_cast<bTransLikeConstraint *>(con.data);
 
   /* target only */
-  func(con, reinterpret_cast<ID **>(&data->tar), false, userdata);
+  func(con, reinterpret_cast<ID **>(&data.tar), false, userdata);
 }
 
 static int translike_get_tars(bConstraint *con, ListBaseT<bConstraintTarget> *list)
 {
   if (con && list) {
-    bTransLikeConstraint *data = static_cast<bTransLikeConstraint *>(con->data);
+    bTransLikeConstraint &data = *static_cast<bTransLikeConstraint *>(con->data);
     bConstraintTarget *ct;
 
     /* standard target-getting macro for single-target constraints */
-    SINGLETARGET_GET_TARS(con, data->tar, data->subtarget, ct, list);
+    SINGLETARGET_GET_TARS(con, data.tar, data.subtarget, ct, list);
 
     return 1;
   }
@@ -2364,11 +2364,11 @@ static void translike_flush_tars(bConstraint *con,
 }
 
 static void translike_evaluate(bConstraint *con,
-                               bConstraintOb *cob,
+                               bConstraintOb &cob,
                                ListBaseT<bConstraintTarget> *targets)
 {
-  bTransLikeConstraint *data = static_cast<bTransLikeConstraint *>(con->data);
-  bConstraintTarget *ct = targets->first();
+  const bTransLikeConstraint *data = static_cast<bTransLikeConstraint *>(con->data);
+  const bConstraintTarget *ct = targets->first();
 
   if (VALID_CONS_TARGET(ct)) {
     float target_mat[4][4];
@@ -2384,34 +2384,34 @@ static void translike_evaluate(bConstraint *con,
     /* Finally, combine the matrices. */
     switch (data->mix_mode) {
       case TRANSLIKE_MIX_REPLACE:
-        copy_m4_m4(cob->matrix, target_mat);
+        copy_m4_m4(cob.matrix, target_mat);
         break;
 
       /* Simple matrix multiplication. */
       case TRANSLIKE_MIX_BEFORE_FULL:
-        mul_m4_m4m4(cob->matrix, target_mat, cob->matrix);
+        mul_m4_m4m4(cob.matrix, target_mat, cob.matrix);
         break;
 
       case TRANSLIKE_MIX_AFTER_FULL:
-        mul_m4_m4m4(cob->matrix, cob->matrix, target_mat);
+        mul_m4_m4m4(cob.matrix, cob.matrix, target_mat);
         break;
 
       /* Aligned Inherit Scale emulation. */
       case TRANSLIKE_MIX_BEFORE:
-        mul_m4_m4m4_aligned_scale(cob->matrix, target_mat, cob->matrix);
+        mul_m4_m4m4_aligned_scale(cob.matrix, target_mat, cob.matrix);
         break;
 
       case TRANSLIKE_MIX_AFTER:
-        mul_m4_m4m4_aligned_scale(cob->matrix, cob->matrix, target_mat);
+        mul_m4_m4m4_aligned_scale(cob.matrix, cob.matrix, target_mat);
         break;
 
       /* Fully separate handling of channels. */
       case TRANSLIKE_MIX_BEFORE_SPLIT:
-        mul_m4_m4m4_split_channels(cob->matrix, target_mat, cob->matrix);
+        mul_m4_m4m4_split_channels(cob.matrix, target_mat, cob.matrix);
         break;
 
       case TRANSLIKE_MIX_AFTER_SPLIT:
-        mul_m4_m4m4_split_channels(cob->matrix, cob->matrix, target_mat);
+        mul_m4_m4m4_split_channels(cob.matrix, cob.matrix, target_mat);
         break;
 
       default:
@@ -2439,34 +2439,34 @@ static bConstraintTypeInfo CTI_TRANSLIKE = {
 
 static void samevolume_new_data(void *cdata)
 {
-  bSameVolumeConstraint *data = static_cast<bSameVolumeConstraint *>(cdata);
+  bSameVolumeConstraint &data = *static_cast<bSameVolumeConstraint *>(cdata);
 
-  data->free_axis = SAMEVOL_Y;
-  data->volume = 1.0f;
+  data.free_axis = SAMEVOL_Y;
+  data.volume = 1.0f;
 }
 
 static void samevolume_evaluate(bConstraint *con,
-                                bConstraintOb *cob,
+                                bConstraintOb &cob,
                                 ListBaseT<bConstraintTarget> * /*targets*/)
 {
-  bSameVolumeConstraint *data = static_cast<bSameVolumeConstraint *>(con->data);
+  const bSameVolumeConstraint &data = *static_cast<bSameVolumeConstraint *>(con->data);
 
-  float volume = data->volume;
+  float volume = data.volume;
   float fac = 1.0f, total_scale = 1.0f;
   float obsize[3];
 
-  mat4_to_size(obsize, cob->matrix);
+  mat4_to_size(obsize, cob.matrix);
 
   /* calculate normalizing scale factor for non-essential values */
-  switch (data->mode) {
+  switch (data.mode) {
     case SAMEVOL_STRICT:
       total_scale = obsize[0] * obsize[1] * obsize[2];
       break;
     case SAMEVOL_UNIFORM:
-      total_scale = pow3f(obsize[data->free_axis]);
+      total_scale = pow3f(obsize[data.free_axis]);
       break;
     case SAMEVOL_SINGLE_AXIS:
-      total_scale = obsize[data->free_axis];
+      total_scale = obsize[data.free_axis];
       break;
   }
 
@@ -2475,18 +2475,18 @@ static void samevolume_evaluate(bConstraint *con,
   }
 
   /* apply scaling factor to the channels not being kept */
-  switch (data->free_axis) {
+  switch (data.free_axis) {
     case SAMEVOL_X:
-      mul_v3_fl(cob->matrix[1], fac);
-      mul_v3_fl(cob->matrix[2], fac);
+      mul_v3_fl(cob.matrix[1], fac);
+      mul_v3_fl(cob.matrix[2], fac);
       break;
     case SAMEVOL_Y:
-      mul_v3_fl(cob->matrix[0], fac);
-      mul_v3_fl(cob->matrix[2], fac);
+      mul_v3_fl(cob.matrix[0], fac);
+      mul_v3_fl(cob.matrix[2], fac);
       break;
     case SAMEVOL_Z:
-      mul_v3_fl(cob->matrix[0], fac);
-      mul_v3_fl(cob->matrix[1], fac);
+      mul_v3_fl(cob.matrix[0], fac);
+      mul_v3_fl(cob.matrix[1], fac);
       break;
   }
 }
@@ -2508,41 +2508,41 @@ static bConstraintTypeInfo CTI_SAMEVOL = {
 
 /* ----------- Armature Constraint -------------- */
 
-static void armdef_free(bConstraint *con)
+static void armdef_free(bConstraint &con)
 {
-  bArmatureConstraint *data = static_cast<bArmatureConstraint *>(con->data);
+  bArmatureConstraint &data = *static_cast<bArmatureConstraint *>(con.data);
 
   /* Target list. */
-  data->targets.free_no_destruct();
+  data.targets.free_no_destruct();
 }
 
-static void armdef_copy(bConstraint *con, bConstraint *srccon)
+static void armdef_copy(bConstraint &con, bConstraint &srccon)
 {
-  bArmatureConstraint *pcon = static_cast<bArmatureConstraint *>(con->data);
-  bArmatureConstraint *opcon = static_cast<bArmatureConstraint *>(srccon->data);
+  bArmatureConstraint &pcon = *static_cast<bArmatureConstraint *>(con.data);
+  const bArmatureConstraint &opcon = *static_cast<bArmatureConstraint *>(srccon.data);
 
-  BLI_duplicatelist(&pcon->targets, &opcon->targets);
+  BLI_duplicatelist(&pcon.targets, &opcon.targets);
 }
 
 static int armdef_get_tars(bConstraint *con, ListBaseT<bConstraintTarget> *list)
 {
   if (con && list) {
-    bArmatureConstraint *data = static_cast<bArmatureConstraint *>(con->data);
+    const bArmatureConstraint &data = *static_cast<bArmatureConstraint *>(con->data);
 
-    *list = data->targets;
+    *list = data.targets;
 
-    return data->targets.count();
+    return data.targets.count();
   }
 
   return 0;
 }
 
-static void armdef_id_looper(bConstraint *con, ConstraintIDFunc func, void *userdata)
+static void armdef_id_looper(bConstraint &con, ConstraintIDFunc func, void *userdata)
 {
-  bArmatureConstraint *data = static_cast<bArmatureConstraint *>(con->data);
+  bArmatureConstraint &data = *static_cast<bArmatureConstraint *>(con.data);
 
   /* Target list. */
-  for (bConstraintTarget &ct : data->targets) {
+  for (bConstraintTarget &ct : data.targets) {
     func(con, reinterpret_cast<ID **>(&ct.tar), false, userdata);
   }
 }
@@ -2559,7 +2559,7 @@ static bool armdef_get_tarmat(Depsgraph * /*depsgraph*/,
     return false;
   }
 
-  bPoseChannel *pchan = BKE_pose_channel_find_name(ct->tar->pose, ct->subtarget);
+  const bPoseChannel *pchan = BKE_pose_channel_find_name(ct->tar->pose, ct->subtarget);
   if (pchan == nullptr) {
     unit_m4(ct->matrix);
     return false;
@@ -2595,8 +2595,8 @@ static void armdef_accumulate_matrix(const float obmat[4][4],
     mul_m4_m4m4(basemat_world, obmat, basemat);
     orthogonalize_m4_stable(basemat_world, 1, true);
 
-    mat4_to_dquat(&tmpdq, basemat_world, mat);
-    add_weighted_dq_dq_pivot(r_sum_dq, &tmpdq, pivot, weight, true);
+    mat4_to_dquat(tmpdq, basemat_world, mat);
+    add_weighted_dq_dq_pivot(*r_sum_dq, tmpdq, pivot, weight, true);
   }
   else {
     madd_m4_m4m4fl(r_sum_mat, r_sum_mat, mat, weight);
@@ -2604,31 +2604,31 @@ static void armdef_accumulate_matrix(const float obmat[4][4],
 }
 
 /* Compute and accumulate transformation for a single target bone. */
-static void armdef_accumulate_bone(const bConstraintTarget *ct,
+static void armdef_accumulate_bone(const bConstraintTarget &ct,
                                    const bke::PChanBone pchanbone,
                                    const float wco[3],
                                    const bool force_envelope,
-                                   float *r_totweight,
+                                   float &r_totweight,
                                    float r_sum_mat[4][4],
                                    DualQuat *r_sum_dq)
 {
   float iobmat[4][4], co[3];
-  const Bone *bone = pchanbone.bone;
+  const Bone &bone = *pchanbone.bone;
   const bPoseChannel *pchan = pchanbone.pchan;
-  float weight = ct->weight;
+  float weight = ct.weight;
 
   /* Our object's location in target pose space. */
-  invert_m4_m4(iobmat, ct->tar->object_to_world().ptr());
+  invert_m4_m4(iobmat, ct.tar->object_to_world().ptr());
   mul_v3_m4v3(co, iobmat, wco);
 
   /* Multiply by the envelope weight when appropriate. */
-  if (force_envelope || (bone->flag & BONE_MULT_VG_ENV)) {
+  if (force_envelope || (bone.flag & BONE_MULT_VG_ENV)) {
     weight *= distfactor_to_bone(
-        co, bone->arm_head, bone->arm_tail, bone->rad_head, bone->rad_tail, bone->dist);
+        co, bone.arm_head, bone.arm_tail, bone.rad_head, bone.rad_tail, bone.dist);
   }
 
   /* Find the correct bone transform matrix in world space. */
-  if (bone->segments > 1 && bone->segments == pchan->runtime.bbone_segments) {
+  if (bone.segments > 1 && bone.segments == pchan->runtime.bbone_segments) {
     const Mat4 *b_bone_mats = pchan->runtime.bbone_deform_mats;
     const Mat4 *b_bone_rest_mats = pchan->runtime.bbone_rest_mats;
     float basemat[4][4];
@@ -2640,10 +2640,10 @@ static void armdef_accumulate_bone(const bConstraintTarget *ct,
 
     if (r_sum_dq != nullptr) {
       /* Compute the object space rest matrix of the segment. */
-      mul_m4_m4m4(basemat, bone->arm_mat, b_bone_rest_mats[index].mat);
+      mul_m4_m4m4(basemat, bone.arm_mat, b_bone_rest_mats[index].mat);
     }
 
-    armdef_accumulate_matrix(ct->tar->object_to_world().ptr(),
+    armdef_accumulate_matrix(ct.tar->object_to_world().ptr(),
                              iobmat,
                              basemat,
                              b_bone_mats[index + 1].mat,
@@ -2654,10 +2654,10 @@ static void armdef_accumulate_bone(const bConstraintTarget *ct,
 
     if (r_sum_dq != nullptr) {
       /* Compute the object space rest matrix of the segment. */
-      mul_m4_m4m4(basemat, bone->arm_mat, b_bone_rest_mats[index + 1].mat);
+      mul_m4_m4m4(basemat, bone.arm_mat, b_bone_rest_mats[index + 1].mat);
     }
 
-    armdef_accumulate_matrix(ct->tar->object_to_world().ptr(),
+    armdef_accumulate_matrix(ct.tar->object_to_world().ptr(),
                              iobmat,
                              basemat,
                              b_bone_mats[index + 2].mat,
@@ -2668,9 +2668,9 @@ static void armdef_accumulate_bone(const bConstraintTarget *ct,
   }
   else {
     /* Simple bone. This requires DEG_OPCODE_BONE_DONE dependency due to chan_mat. */
-    armdef_accumulate_matrix(ct->tar->object_to_world().ptr(),
+    armdef_accumulate_matrix(ct.tar->object_to_world().ptr(),
                              iobmat,
-                             bone->arm_mat,
+                             bone.arm_mat,
                              pchan->chan_mat,
                              wco,
                              weight,
@@ -2679,32 +2679,32 @@ static void armdef_accumulate_bone(const bConstraintTarget *ct,
   }
 
   /* Accumulate the weight. */
-  *r_totweight += weight;
+  r_totweight += weight;
 }
 
 static void armdef_evaluate(bConstraint *con,
-                            bConstraintOb *cob,
+                            bConstraintOb &cob,
                             ListBaseT<bConstraintTarget> *targets)
 {
-  bArmatureConstraint *data = static_cast<bArmatureConstraint *>(con->data);
+  const bArmatureConstraint &data = *static_cast<bArmatureConstraint *>(con->data);
 
   /* Prepare for blending. */
   float sum_mat[4][4] = {};
   DualQuat sum_dq = {};
   float weight = 0.0f;
 
-  DualQuat *pdq = (data->flag & CONSTRAINT_ARMATURE_QUATERNION) ? &sum_dq : nullptr;
-  bool use_envelopes = (data->flag & CONSTRAINT_ARMATURE_ENVELOPE) != 0;
+  DualQuat *pdq = (data.flag & CONSTRAINT_ARMATURE_QUATERNION) ? &sum_dq : nullptr;
+  bool use_envelopes = (data.flag & CONSTRAINT_ARMATURE_ENVELOPE) != 0;
 
   float input_co[3];
-  if (cob->pchan && cob->pchan_armbone && !(data->flag & CONSTRAINT_ARMATURE_CUR_LOCATION)) {
+  if (cob.pchan && cob.pchan_armbone && !(data.flag & CONSTRAINT_ARMATURE_CUR_LOCATION)) {
     /* For constraints on bones, use the rest position to bind b-bone segments
      * and envelopes, to allow safely changing the bone location as if parented. */
-    copy_v3_v3(input_co, cob->pchan_armbone->arm_head);
-    mul_m4_v3(cob->ob->object_to_world().ptr(), input_co);
+    copy_v3_v3(input_co, cob.pchan_armbone->arm_head);
+    mul_m4_v3(cob.ob->object_to_world().ptr(), input_co);
   }
   else {
-    copy_v3_v3(input_co, cob->matrix[3]);
+    copy_v3_v3(input_co, cob.matrix[3]);
   }
 
   /* Process all targets. This can't use ct->matrix, as armdef_get_tarmat is not
@@ -2728,22 +2728,21 @@ static void armdef_evaluate(bConstraint *con,
       return;
     }
 
-    armdef_accumulate_bone(
-        &ct, {pchan, pchan_bone}, input_co, use_envelopes, &weight, sum_mat, pdq);
+    armdef_accumulate_bone(ct, {pchan, pchan_bone}, input_co, use_envelopes, weight, sum_mat, pdq);
   }
 
   /* Compute the final transform. */
   if (weight > 0.0f) {
     if (pdq != nullptr) {
-      normalize_dq(pdq, weight);
-      dquat_to_mat4(sum_mat, pdq);
+      normalize_dq(*pdq, weight);
+      dquat_to_mat4(sum_mat, *pdq);
     }
     else {
       mul_m4_fl(sum_mat, 1.0f / weight);
     }
 
     /* Apply the transform to the result matrix. */
-    mul_m4_m4m4(cob->matrix, sum_mat, cob->matrix);
+    mul_m4_m4m4(cob.matrix, sum_mat, cob.matrix);
   }
 }
 
@@ -2766,34 +2765,34 @@ static bConstraintTypeInfo CTI_ARMATURE = {
 
 static void actcon_new_data(void *cdata)
 {
-  bActionConstraint *data = static_cast<bActionConstraint *>(cdata);
+  bActionConstraint &data = *static_cast<bActionConstraint *>(cdata);
 
   /* set type to 20 (Loc X), as 0 is Rot X for backwards compatibility */
-  data->type = 20;
+  data.type = 20;
 
   /* Set the mix mode to After Original with anti-shear scale handling. */
-  data->mix_mode = ACTCON_MIX_AFTER;
+  data.mix_mode = ACTCON_MIX_AFTER;
 }
 
-static void actcon_id_looper(bConstraint *con, ConstraintIDFunc func, void *userdata)
+static void actcon_id_looper(bConstraint &con, ConstraintIDFunc func, void *userdata)
 {
-  bActionConstraint *data = static_cast<bActionConstraint *>(con->data);
+  bActionConstraint &data = *static_cast<bActionConstraint *>(con.data);
 
   /* target */
-  func(con, reinterpret_cast<ID **>(&data->tar), false, userdata);
+  func(con, reinterpret_cast<ID **>(&data.tar), false, userdata);
 
   /* action */
-  func(con, reinterpret_cast<ID **>(&data->act), true, userdata);
+  func(con, reinterpret_cast<ID **>(&data.act), true, userdata);
 }
 
 static int actcon_get_tars(bConstraint *con, ListBaseT<bConstraintTarget> *list)
 {
   if (con && list) {
-    bActionConstraint *data = static_cast<bActionConstraint *>(con->data);
+    bActionConstraint &data = *static_cast<bActionConstraint *>(con->data);
     bConstraintTarget *ct;
 
     /* standard target-getting macro for single-target constraints */
-    SINGLETARGET_GET_TARS(con, data->tar, data->subtarget, ct, list);
+    SINGLETARGET_GET_TARS(con, data.tar, data.subtarget, ct, list);
 
     return 1;
   }
@@ -2818,18 +2817,18 @@ static bool actcon_get_tarmat(Depsgraph *depsgraph,
                               bConstraintTarget *ct,
                               float /*ctime*/)
 {
-  bActionConstraint *data = static_cast<bActionConstraint *>(con->data);
+  bActionConstraint &data = *static_cast<bActionConstraint *>(con->data);
 
   /* Initialize return matrix. This needs to happen even when there is no
    * Action, to avoid returning an all-zeroes matrix. */
   unit_m4(ct->matrix);
 
-  if (!data->act) {
+  if (!data.act) {
     /* Without an Action, this constraint cannot do anything. */
     return false;
   }
 
-  const bool use_eval_time = data->flag & ACTCON_USE_EVAL_TIME;
+  const bool use_eval_time = data.flag & ACTCON_USE_EVAL_TIME;
   if (!VALID_CONS_TARGET(ct) && !use_eval_time) {
     return false;
   }
@@ -2840,7 +2839,7 @@ static bool actcon_get_tarmat(Depsgraph *depsgraph,
 
   /* Skip targets if we're using local float property to set action time */
   if (use_eval_time) {
-    s = data->eval_time;
+    s = data.eval_time;
   }
   else {
     /* get the transform matrix of the target */
@@ -2859,21 +2858,21 @@ static bool actcon_get_tarmat(Depsgraph *depsgraph,
      * 10,11,12 - scaling
      * 20,21,22 - location
      */
-    if (data->type < 10) {
+    if (data.type < 10) {
       /* extract rotation (is in whatever space target should be in) */
       mat4_to_eul(vec, tempmat);
       mul_v3_fl(vec, RAD2DEGF(1.0f)); /* rad -> deg */
-      axis = data->type;
+      axis = data.type;
     }
-    else if (data->type < 20) {
+    else if (data.type < 20) {
       /* extract scaling (is in whatever space target should be in) */
       mat4_to_size(vec, tempmat);
-      axis = data->type - 10;
+      axis = data.type - 10;
     }
     else {
       /* extract location */
       copy_v3_v3(vec, tempmat[3]);
-      axis = data->type - 20;
+      axis = data.type - 20;
     }
 
     BLI_assert(uint(axis) < 3);
@@ -2882,17 +2881,17 @@ static bool actcon_get_tarmat(Depsgraph *depsgraph,
      * to apply. This compares to the min/max boundary values first, before doing the
      * normalization by the (max-min) range, to get predictable, valid values when that range is
      * zero. */
-    const float range = data->max - data->min;
+    const float range = data.max - data.min;
     if ((range == 0.0f) || (ushort(axis) > 2)) {
       s = 0.0f;
     }
     else {
-      s = (vec[axis] - data->min) / range;
+      s = (vec[axis] - data.min) / range;
     }
   }
 
   CLAMP(s, 0, 1);
-  t = (s * (data->end - data->start)) + data->start;
+  t = (s * (data.end - data.start)) + data.start;
   const AnimationEvalContext anim_eval_context = BKE_animsys_eval_context_construct(depsgraph, t);
 
   if (G.debug & G_DEBUG) {
@@ -2903,19 +2902,14 @@ static bool actcon_get_tarmat(Depsgraph *depsgraph,
   }
 
   /* Get the appropriate information from the action */
-  if (cob->type == CONSTRAINT_OBTYPE_OBJECT || (data->flag & ACTCON_BONE_USE_OBJECT_ACTION)) {
+  if (cob->type == CONSTRAINT_OBTYPE_OBJECT || (data.flag & ACTCON_BONE_USE_OBJECT_ACTION)) {
     Object workob;
 
     /* evaluate using workob */
     /* FIXME: we don't have any consistent standards on limiting effects on object... */
-    what_does_obaction(cob->ob,
-                       &workob,
-                       nullptr,
-                       data->act,
-                       data->action_slot_handle,
-                       nullptr,
-                       &anim_eval_context);
-    BKE_object_to_mat4(&workob, ct->matrix);
+    what_does_obaction(
+        cob->ob, &workob, nullptr, data.act, data.action_slot_handle, nullptr, anim_eval_context);
+    BKE_object_to_mat4(workob, ct->matrix);
   }
   else if (cob->type == CONSTRAINT_OBTYPE_BONE) {
     Object workob;
@@ -2935,10 +2929,10 @@ static bool actcon_get_tarmat(Depsgraph *depsgraph,
     what_does_obaction(cob->ob,
                        &workob,
                        &pose,
-                       data->act,
-                       data->action_slot_handle,
+                       data.act,
+                       data.action_slot_handle,
                        pchan->name,
-                       &anim_eval_context);
+                       anim_eval_context);
 
     /* tchan is a temp pose channel on `pose`, and is just meant as a 'carrier' for transform data.
      * The Armature bone that it represents is from cob->ob's armature. At the time of writing, it
@@ -2960,44 +2954,44 @@ static bool actcon_get_tarmat(Depsgraph *depsgraph,
 }
 
 static void actcon_evaluate(bConstraint *con,
-                            bConstraintOb *cob,
+                            bConstraintOb &cob,
                             ListBaseT<bConstraintTarget> *targets)
 {
-  bActionConstraint *data = static_cast<bActionConstraint *>(con->data);
-  bConstraintTarget *ct = targets->first();
+  const bActionConstraint *data = static_cast<bActionConstraint *>(con->data);
+  const bConstraintTarget *ct = targets->first();
 
   if (VALID_CONS_TARGET(ct) || data->flag & ACTCON_USE_EVAL_TIME) {
     switch (data->mix_mode) {
       /* Replace the input transformation. */
       case ACTCON_MIX_REPLACE:
-        copy_m4_m4(cob->matrix, ct->matrix);
+        copy_m4_m4(cob.matrix, ct->matrix);
         break;
 
       /* Simple matrix multiplication. */
       case ACTCON_MIX_BEFORE_FULL:
-        mul_m4_m4m4(cob->matrix, ct->matrix, cob->matrix);
+        mul_m4_m4m4(cob.matrix, ct->matrix, cob.matrix);
         break;
 
       case ACTCON_MIX_AFTER_FULL:
-        mul_m4_m4m4(cob->matrix, cob->matrix, ct->matrix);
+        mul_m4_m4m4(cob.matrix, cob.matrix, ct->matrix);
         break;
 
       /* Aligned Inherit Scale emulation. */
       case ACTCON_MIX_BEFORE:
-        mul_m4_m4m4_aligned_scale(cob->matrix, ct->matrix, cob->matrix);
+        mul_m4_m4m4_aligned_scale(cob.matrix, ct->matrix, cob.matrix);
         break;
 
       case ACTCON_MIX_AFTER:
-        mul_m4_m4m4_aligned_scale(cob->matrix, cob->matrix, ct->matrix);
+        mul_m4_m4m4_aligned_scale(cob.matrix, cob.matrix, ct->matrix);
         break;
 
       /* Fully separate handling of channels. */
       case ACTCON_MIX_BEFORE_SPLIT:
-        mul_m4_m4m4_split_channels(cob->matrix, ct->matrix, cob->matrix);
+        mul_m4_m4m4_split_channels(cob.matrix, ct->matrix, cob.matrix);
         break;
 
       case ACTCON_MIX_AFTER_SPLIT:
-        mul_m4_m4m4_split_channels(cob->matrix, cob->matrix, ct->matrix);
+        mul_m4_m4m4_split_channels(cob.matrix, cob.matrix, ct->matrix);
         break;
 
       default:
@@ -3025,28 +3019,28 @@ static bConstraintTypeInfo CTI_ACTION = {
 
 static void locktrack_new_data(void *cdata)
 {
-  bLockTrackConstraint *data = static_cast<bLockTrackConstraint *>(cdata);
+  bLockTrackConstraint &data = *static_cast<bLockTrackConstraint *>(cdata);
 
-  data->trackflag = TRACK_Y;
-  data->lockflag = LOCK_Z;
+  data.trackflag = TRACK_Y;
+  data.lockflag = LOCK_Z;
 }
 
-static void locktrack_id_looper(bConstraint *con, ConstraintIDFunc func, void *userdata)
+static void locktrack_id_looper(bConstraint &con, ConstraintIDFunc func, void *userdata)
 {
-  bLockTrackConstraint *data = static_cast<bLockTrackConstraint *>(con->data);
+  bLockTrackConstraint &data = *static_cast<bLockTrackConstraint *>(con.data);
 
   /* target only */
-  func(con, reinterpret_cast<ID **>(&data->tar), false, userdata);
+  func(con, reinterpret_cast<ID **>(&data.tar), false, userdata);
 }
 
 static int locktrack_get_tars(bConstraint *con, ListBaseT<bConstraintTarget> *list)
 {
   if (con && list) {
-    bLockTrackConstraint *data = static_cast<bLockTrackConstraint *>(con->data);
+    bLockTrackConstraint &data = *static_cast<bLockTrackConstraint *>(con->data);
     bConstraintTarget *ct;
 
     /* the following macro is used for all standard single-target constraints */
-    SINGLETARGET_GET_TARS(con, data->tar, data->subtarget, ct, list);
+    SINGLETARGET_GET_TARS(con, data.tar, data.subtarget, ct, list);
 
     return 1;
   }
@@ -3068,11 +3062,11 @@ static void locktrack_flush_tars(bConstraint *con,
 }
 
 static void locktrack_evaluate(bConstraint *con,
-                               bConstraintOb *cob,
+                               bConstraintOb &cob,
                                ListBaseT<bConstraintTarget> *targets)
 {
-  bLockTrackConstraint *data = static_cast<bLockTrackConstraint *>(con->data);
-  bConstraintTarget *ct = targets->first();
+  const bLockTrackConstraint *data = static_cast<bLockTrackConstraint *>(con->data);
+  const bConstraintTarget *ct = targets->first();
 
   if (VALID_CONS_TARGET(ct)) {
     float vec[3], vec2[3];
@@ -3082,7 +3076,7 @@ static void locktrack_evaluate(bConstraint *con,
     float mdet;
 
     /* Vector object -> target */
-    sub_v3_v3v3(vec, ct->matrix[3], cob->matrix[3]);
+    sub_v3_v3v3(vec, ct->matrix[3], cob.matrix[3]);
     switch (data->lockflag) {
       case LOCK_X: /* LOCK X */
       {
@@ -3090,12 +3084,12 @@ static void locktrack_evaluate(bConstraint *con,
           case TRACK_Y: /* LOCK X TRACK Y */
           {
             /* Projection of Vector on the plane */
-            project_v3_v3v3(vec2, vec, cob->matrix[0]);
+            project_v3_v3v3(vec2, vec, cob.matrix[0]);
             sub_v3_v3v3(totmat[1], vec, vec2);
             normalize_v3(totmat[1]);
 
             /* the x axis is fixed */
-            normalize_v3_v3(totmat[0], cob->matrix[0]);
+            normalize_v3_v3(totmat[0], cob.matrix[0]);
 
             /* the z axis gets mapped onto a third orthogonal vector */
             cross_v3_v3v3(totmat[2], totmat[0], totmat[1]);
@@ -3104,12 +3098,12 @@ static void locktrack_evaluate(bConstraint *con,
           case TRACK_Z: /* LOCK X TRACK Z */
           {
             /* Projection of Vector on the plane */
-            project_v3_v3v3(vec2, vec, cob->matrix[0]);
+            project_v3_v3v3(vec2, vec, cob.matrix[0]);
             sub_v3_v3v3(totmat[2], vec, vec2);
             normalize_v3(totmat[2]);
 
             /* the x axis is fixed */
-            normalize_v3_v3(totmat[0], cob->matrix[0]);
+            normalize_v3_v3(totmat[0], cob.matrix[0]);
 
             /* the z axis gets mapped onto a third orthogonal vector */
             cross_v3_v3v3(totmat[1], totmat[2], totmat[0]);
@@ -3118,13 +3112,13 @@ static void locktrack_evaluate(bConstraint *con,
           case TRACK_nY: /* LOCK X TRACK -Y */
           {
             /* Projection of Vector on the plane */
-            project_v3_v3v3(vec2, vec, cob->matrix[0]);
+            project_v3_v3v3(vec2, vec, cob.matrix[0]);
             sub_v3_v3v3(totmat[1], vec, vec2);
             normalize_v3(totmat[1]);
             negate_v3(totmat[1]);
 
             /* the x axis is fixed */
-            normalize_v3_v3(totmat[0], cob->matrix[0]);
+            normalize_v3_v3(totmat[0], cob.matrix[0]);
 
             /* the z axis gets mapped onto a third orthogonal vector */
             cross_v3_v3v3(totmat[2], totmat[0], totmat[1]);
@@ -3133,13 +3127,13 @@ static void locktrack_evaluate(bConstraint *con,
           case TRACK_nZ: /* LOCK X TRACK -Z */
           {
             /* Projection of Vector on the plane */
-            project_v3_v3v3(vec2, vec, cob->matrix[0]);
+            project_v3_v3v3(vec2, vec, cob.matrix[0]);
             sub_v3_v3v3(totmat[2], vec, vec2);
             normalize_v3(totmat[2]);
             negate_v3(totmat[2]);
 
             /* the x axis is fixed */
-            normalize_v3_v3(totmat[0], cob->matrix[0]);
+            normalize_v3_v3(totmat[0], cob.matrix[0]);
 
             /* the z axis gets mapped onto a third orthogonal vector */
             cross_v3_v3v3(totmat[1], totmat[2], totmat[0]);
@@ -3158,12 +3152,12 @@ static void locktrack_evaluate(bConstraint *con,
           case TRACK_X: /* LOCK Y TRACK X */
           {
             /* Projection of Vector on the plane */
-            project_v3_v3v3(vec2, vec, cob->matrix[1]);
+            project_v3_v3v3(vec2, vec, cob.matrix[1]);
             sub_v3_v3v3(totmat[0], vec, vec2);
             normalize_v3(totmat[0]);
 
             /* the y axis is fixed */
-            normalize_v3_v3(totmat[1], cob->matrix[1]);
+            normalize_v3_v3(totmat[1], cob.matrix[1]);
 
             /* the z axis gets mapped onto a third orthogonal vector */
             cross_v3_v3v3(totmat[2], totmat[0], totmat[1]);
@@ -3172,12 +3166,12 @@ static void locktrack_evaluate(bConstraint *con,
           case TRACK_Z: /* LOCK Y TRACK Z */
           {
             /* Projection of Vector on the plane */
-            project_v3_v3v3(vec2, vec, cob->matrix[1]);
+            project_v3_v3v3(vec2, vec, cob.matrix[1]);
             sub_v3_v3v3(totmat[2], vec, vec2);
             normalize_v3(totmat[2]);
 
             /* the y axis is fixed */
-            normalize_v3_v3(totmat[1], cob->matrix[1]);
+            normalize_v3_v3(totmat[1], cob.matrix[1]);
 
             /* the z axis gets mapped onto a third orthogonal vector */
             cross_v3_v3v3(totmat[0], totmat[1], totmat[2]);
@@ -3186,13 +3180,13 @@ static void locktrack_evaluate(bConstraint *con,
           case TRACK_nX: /* LOCK Y TRACK -X */
           {
             /* Projection of Vector on the plane */
-            project_v3_v3v3(vec2, vec, cob->matrix[1]);
+            project_v3_v3v3(vec2, vec, cob.matrix[1]);
             sub_v3_v3v3(totmat[0], vec, vec2);
             normalize_v3(totmat[0]);
             negate_v3(totmat[0]);
 
             /* the y axis is fixed */
-            normalize_v3_v3(totmat[1], cob->matrix[1]);
+            normalize_v3_v3(totmat[1], cob.matrix[1]);
 
             /* the z axis gets mapped onto a third orthogonal vector */
             cross_v3_v3v3(totmat[2], totmat[0], totmat[1]);
@@ -3201,13 +3195,13 @@ static void locktrack_evaluate(bConstraint *con,
           case TRACK_nZ: /* LOCK Y TRACK -Z */
           {
             /* Projection of Vector on the plane */
-            project_v3_v3v3(vec2, vec, cob->matrix[1]);
+            project_v3_v3v3(vec2, vec, cob.matrix[1]);
             sub_v3_v3v3(totmat[2], vec, vec2);
             normalize_v3(totmat[2]);
             negate_v3(totmat[2]);
 
             /* the y axis is fixed */
-            normalize_v3_v3(totmat[1], cob->matrix[1]);
+            normalize_v3_v3(totmat[1], cob.matrix[1]);
 
             /* the z axis gets mapped onto a third orthogonal vector */
             cross_v3_v3v3(totmat[0], totmat[1], totmat[2]);
@@ -3226,12 +3220,12 @@ static void locktrack_evaluate(bConstraint *con,
           case TRACK_X: /* LOCK Z TRACK X */
           {
             /* Projection of Vector on the plane */
-            project_v3_v3v3(vec2, vec, cob->matrix[2]);
+            project_v3_v3v3(vec2, vec, cob.matrix[2]);
             sub_v3_v3v3(totmat[0], vec, vec2);
             normalize_v3(totmat[0]);
 
             /* the z axis is fixed */
-            normalize_v3_v3(totmat[2], cob->matrix[2]);
+            normalize_v3_v3(totmat[2], cob.matrix[2]);
 
             /* the x axis gets mapped onto a third orthogonal vector */
             cross_v3_v3v3(totmat[1], totmat[2], totmat[0]);
@@ -3240,12 +3234,12 @@ static void locktrack_evaluate(bConstraint *con,
           case TRACK_Y: /* LOCK Z TRACK Y */
           {
             /* Projection of Vector on the plane */
-            project_v3_v3v3(vec2, vec, cob->matrix[2]);
+            project_v3_v3v3(vec2, vec, cob.matrix[2]);
             sub_v3_v3v3(totmat[1], vec, vec2);
             normalize_v3(totmat[1]);
 
             /* the z axis is fixed */
-            normalize_v3_v3(totmat[2], cob->matrix[2]);
+            normalize_v3_v3(totmat[2], cob.matrix[2]);
 
             /* the x axis gets mapped onto a third orthogonal vector */
             cross_v3_v3v3(totmat[0], totmat[1], totmat[2]);
@@ -3254,13 +3248,13 @@ static void locktrack_evaluate(bConstraint *con,
           case TRACK_nX: /* LOCK Z TRACK -X */
           {
             /* Projection of Vector on the plane */
-            project_v3_v3v3(vec2, vec, cob->matrix[2]);
+            project_v3_v3v3(vec2, vec, cob.matrix[2]);
             sub_v3_v3v3(totmat[0], vec, vec2);
             normalize_v3(totmat[0]);
             negate_v3(totmat[0]);
 
             /* the z axis is fixed */
-            normalize_v3_v3(totmat[2], cob->matrix[2]);
+            normalize_v3_v3(totmat[2], cob.matrix[2]);
 
             /* the x axis gets mapped onto a third orthogonal vector */
             cross_v3_v3v3(totmat[1], totmat[2], totmat[0]);
@@ -3269,13 +3263,13 @@ static void locktrack_evaluate(bConstraint *con,
           case TRACK_nY: /* LOCK Z TRACK -Y */
           {
             /* Projection of Vector on the plane */
-            project_v3_v3v3(vec2, vec, cob->matrix[2]);
+            project_v3_v3v3(vec2, vec, cob.matrix[2]);
             sub_v3_v3v3(totmat[1], vec, vec2);
             normalize_v3(totmat[1]);
             negate_v3(totmat[1]);
 
             /* the z axis is fixed */
-            normalize_v3_v3(totmat[2], cob->matrix[2]);
+            normalize_v3_v3(totmat[2], cob.matrix[2]);
 
             /* the x axis gets mapped onto a third orthogonal vector */
             cross_v3_v3v3(totmat[0], totmat[1], totmat[2]);
@@ -3294,7 +3288,7 @@ static void locktrack_evaluate(bConstraint *con,
       }
     }
     /* Block to keep matrix heading */
-    copy_m3_m4(tmpmat, cob->matrix);
+    copy_m3_m4(tmpmat, cob.matrix);
     normalize_m3(tmpmat);
     invert_m3_m3(invmat, tmpmat);
     mul_m3_m3m3(tmpmat, totmat, invmat);
@@ -3322,7 +3316,7 @@ static void locktrack_evaluate(bConstraint *con,
     }
 
     /* apply out transformation to the object */
-    mul_m4_m3m4(cob->matrix, totmat, cob->matrix);
+    mul_m4_m3m4(cob.matrix, totmat, cob.matrix);
   }
 }
 
@@ -3345,27 +3339,27 @@ static bConstraintTypeInfo CTI_LOCKTRACK = {
 
 static void distlimit_new_data(void *cdata)
 {
-  bDistLimitConstraint *data = static_cast<bDistLimitConstraint *>(cdata);
+  bDistLimitConstraint &data = *static_cast<bDistLimitConstraint *>(cdata);
 
-  data->dist = 0.0f;
+  data.dist = 0.0f;
 }
 
-static void distlimit_id_looper(bConstraint *con, ConstraintIDFunc func, void *userdata)
+static void distlimit_id_looper(bConstraint &con, ConstraintIDFunc func, void *userdata)
 {
-  bDistLimitConstraint *data = static_cast<bDistLimitConstraint *>(con->data);
+  bDistLimitConstraint &data = *static_cast<bDistLimitConstraint *>(con.data);
 
   /* target only */
-  func(con, reinterpret_cast<ID **>(&data->tar), false, userdata);
+  func(con, reinterpret_cast<ID **>(&data.tar), false, userdata);
 }
 
 static int distlimit_get_tars(bConstraint *con, ListBaseT<bConstraintTarget> *list)
 {
   if (con && list) {
-    bDistLimitConstraint *data = static_cast<bDistLimitConstraint *>(con->data);
+    bDistLimitConstraint &data = *static_cast<bDistLimitConstraint *>(con->data);
     bConstraintTarget *ct;
 
     /* standard target-getting macro for single-target constraints */
-    SINGLETARGET_GET_TARS(con, data->tar, data->subtarget, ct, list);
+    SINGLETARGET_GET_TARS(con, data.tar, data.subtarget, ct, list);
 
     return 1;
   }
@@ -3387,11 +3381,11 @@ static void distlimit_flush_tars(bConstraint *con,
 }
 
 static void distlimit_evaluate(bConstraint *con,
-                               bConstraintOb *cob,
+                               bConstraintOb &cob,
                                ListBaseT<bConstraintTarget> *targets)
 {
   bDistLimitConstraint *data = static_cast<bDistLimitConstraint *>(con->data);
-  bConstraintTarget *ct = targets->first();
+  const bConstraintTarget *ct = targets->first();
 
   /* only evaluate if there is a target */
   if (VALID_CONS_TARGET(ct)) {
@@ -3399,7 +3393,7 @@ static void distlimit_evaluate(bConstraint *con,
     short clamp_surf = 0;
 
     /* calculate our current distance from the target */
-    dist = len_v3v3(cob->matrix[3], ct->matrix[3]);
+    dist = len_v3v3(cob.matrix[3], ct->matrix[3]);
 
     /* set distance (flag is only set when user demands it) */
     if (data->dist == 0) {
@@ -3409,9 +3403,9 @@ static void distlimit_evaluate(bConstraint *con,
       bConstraint *orig_con = constraint_find_original_for_update(cob, con);
 
       if (orig_con != nullptr) {
-        bDistLimitConstraint *orig_data = static_cast<bDistLimitConstraint *>(orig_con->data);
+        bDistLimitConstraint &orig_data = *static_cast<bDistLimitConstraint *>(orig_con->data);
 
-        orig_data->dist = data->dist;
+        orig_data.dist = data->dist;
       }
     }
 
@@ -3464,10 +3458,10 @@ static void distlimit_evaluate(bConstraint *con,
     /* clamp to 'surface' (i.e. move owner so that dist == data->dist) */
     if (clamp_surf) {
       /* simply interpolate along line formed by target -> owner */
-      interp_v3_v3v3(dvec, ct->matrix[3], cob->matrix[3], sfac);
+      interp_v3_v3v3(dvec, ct->matrix[3], cob.matrix[3], sfac);
 
       /* copy new vector onto owner */
-      copy_v3_v3(cob->matrix[3], dvec);
+      copy_v3_v3(cob.matrix[3], dvec);
     }
   }
 }
@@ -3491,32 +3485,32 @@ static bConstraintTypeInfo CTI_DISTLIMIT = {
 
 static void stretchto_new_data(void *cdata)
 {
-  bStretchToConstraint *data = static_cast<bStretchToConstraint *>(cdata);
+  bStretchToConstraint &data = *static_cast<bStretchToConstraint *>(cdata);
 
-  data->volmode = eStretchTo_VolMode{};
-  data->plane = SWING_Y;
-  data->orglength = 0.0;
-  data->bulge = 1.0;
-  data->bulge_max = 1.0f;
-  data->bulge_min = 1.0f;
+  data.volmode = eStretchTo_VolMode{};
+  data.plane = SWING_Y;
+  data.orglength = 0.0;
+  data.bulge = 1.0;
+  data.bulge_max = 1.0f;
+  data.bulge_min = 1.0f;
 }
 
-static void stretchto_id_looper(bConstraint *con, ConstraintIDFunc func, void *userdata)
+static void stretchto_id_looper(bConstraint &con, ConstraintIDFunc func, void *userdata)
 {
-  bStretchToConstraint *data = static_cast<bStretchToConstraint *>(con->data);
+  bStretchToConstraint &data = *static_cast<bStretchToConstraint *>(con.data);
 
   /* target only */
-  func(con, reinterpret_cast<ID **>(&data->tar), false, userdata);
+  func(con, reinterpret_cast<ID **>(&data.tar), false, userdata);
 }
 
 static int stretchto_get_tars(bConstraint *con, ListBaseT<bConstraintTarget> *list)
 {
   if (con && list) {
-    bStretchToConstraint *data = static_cast<bStretchToConstraint *>(con->data);
+    bStretchToConstraint &data = *static_cast<bStretchToConstraint *>(con->data);
     bConstraintTarget *ct;
 
     /* standard target-getting macro for single-target constraints */
-    SINGLETARGET_GET_TARS(con, data->tar, data->subtarget, ct, list);
+    SINGLETARGET_GET_TARS(con, data.tar, data.subtarget, ct, list);
 
     return 1;
   }
@@ -3538,11 +3532,11 @@ static void stretchto_flush_tars(bConstraint *con,
 }
 
 static void stretchto_evaluate(bConstraint *con,
-                               bConstraintOb *cob,
+                               bConstraintOb &cob,
                                ListBaseT<bConstraintTarget> *targets)
 {
   bStretchToConstraint *data = static_cast<bStretchToConstraint *>(con->data);
-  bConstraintTarget *ct = targets->first();
+  const bConstraintTarget *ct = targets->first();
 
   /* only evaluate if there is a target */
   if (VALID_CONS_TARGET(ct)) {
@@ -3552,20 +3546,20 @@ static void stretchto_evaluate(bConstraint *con,
     /* Remove shear if using the Damped Track mode; the other modes
      * do it as a side effect, which is relied on by rigs. */
     if (data->plane == SWING_Y) {
-      orthogonalize_m4_stable(cob->matrix, 1, false);
+      orthogonalize_m4_stable(cob.matrix, 1, false);
     }
 
     /* store scaling before destroying obmat */
-    normalize_m4_ex(cob->matrix, size);
+    normalize_m4_ex(cob.matrix, size);
 
     /* store X orientation before destroying obmat */
-    copy_v3_v3(xx, cob->matrix[0]);
+    copy_v3_v3(xx, cob.matrix[0]);
 
     /* store Z orientation before destroying obmat */
-    copy_v3_v3(zz, cob->matrix[2]);
+    copy_v3_v3(zz, cob.matrix[2]);
 
     /* Compute distance and direction to target. */
-    sub_v3_v3v3(vec, ct->matrix[3], cob->matrix[3]);
+    sub_v3_v3v3(vec, ct->matrix[3], cob.matrix[3]);
 
     dist = normalize_v3(vec);
 
@@ -3581,9 +3575,9 @@ static void stretchto_evaluate(bConstraint *con,
       bConstraint *orig_con = constraint_find_original_for_update(cob, con);
 
       if (orig_con != nullptr) {
-        bStretchToConstraint *orig_data = static_cast<bStretchToConstraint *>(orig_con->data);
+        bStretchToConstraint &orig_data = *static_cast<bStretchToConstraint *>(orig_con->data);
 
-        orig_data->orglength = data->orglength;
+        orig_data.orglength = data->orglength;
       }
     }
 
@@ -3645,11 +3639,11 @@ static void stretchto_evaluate(bConstraint *con,
     switch (data->plane) {
       case SWING_Y:
         /* Point the Y axis using Damped Track math. */
-        damptrack_do_transform(cob->matrix, vec, TRACK_Y);
+        damptrack_do_transform(cob.matrix, vec, TRACK_Y);
         break;
       case PLANE_X:
         /* New Y aligns object target connection. */
-        copy_v3_v3(cob->matrix[1], vec);
+        copy_v3_v3(cob.matrix[1], vec);
 
         /* Build new Z vector. */
         /* Orthogonal to "new Y" "old X"! plane. */
@@ -3657,15 +3651,15 @@ static void stretchto_evaluate(bConstraint *con,
         normalize_v3(orth);
 
         /* New Z. */
-        copy_v3_v3(cob->matrix[2], orth);
+        copy_v3_v3(cob.matrix[2], orth);
 
         /* We decided to keep X plane. */
         cross_v3_v3v3(xx, vec, orth);
-        normalize_v3_v3(cob->matrix[0], xx);
+        normalize_v3_v3(cob.matrix[0], xx);
         break;
       case PLANE_Z:
         /* New Y aligns object target connection. */
-        copy_v3_v3(cob->matrix[1], vec);
+        copy_v3_v3(cob.matrix[1], vec);
 
         /* Build new X vector. */
         /* Orthogonal to "new Y" "old Z"! plane. */
@@ -3673,15 +3667,15 @@ static void stretchto_evaluate(bConstraint *con,
         normalize_v3(orth);
 
         /* New X. */
-        negate_v3_v3(cob->matrix[0], orth);
+        negate_v3_v3(cob.matrix[0], orth);
 
         /* We decided to keep Z. */
         cross_v3_v3v3(zz, vec, orth);
-        normalize_v3_v3(cob->matrix[2], zz);
+        normalize_v3_v3(cob.matrix[2], zz);
         break;
     } /* switch (data->plane) */
 
-    rescale_m4(cob->matrix, size);
+    rescale_m4(cob.matrix, size);
   }
 }
 
@@ -3704,29 +3698,29 @@ static bConstraintTypeInfo CTI_STRETCHTO = {
 
 static void minmax_new_data(void *cdata)
 {
-  bMinMaxConstraint *data = static_cast<bMinMaxConstraint *>(cdata);
+  bMinMaxConstraint &data = *static_cast<bMinMaxConstraint *>(cdata);
 
-  data->minmaxflag = TRACK_Z;
-  data->offset = 0.0f;
-  data->flag = eFloor_Flags{};
+  data.minmaxflag = TRACK_Z;
+  data.offset = 0.0f;
+  data.flag = eFloor_Flags{};
 }
 
-static void minmax_id_looper(bConstraint *con, ConstraintIDFunc func, void *userdata)
+static void minmax_id_looper(bConstraint &con, ConstraintIDFunc func, void *userdata)
 {
-  bMinMaxConstraint *data = static_cast<bMinMaxConstraint *>(con->data);
+  bMinMaxConstraint &data = *static_cast<bMinMaxConstraint *>(con.data);
 
   /* target only */
-  func(con, reinterpret_cast<ID **>(&data->tar), false, userdata);
+  func(con, reinterpret_cast<ID **>(&data.tar), false, userdata);
 }
 
 static int minmax_get_tars(bConstraint *con, ListBaseT<bConstraintTarget> *list)
 {
   if (con && list) {
-    bMinMaxConstraint *data = static_cast<bMinMaxConstraint *>(con->data);
+    bMinMaxConstraint &data = *static_cast<bMinMaxConstraint *>(con->data);
     bConstraintTarget *ct;
 
     /* standard target-getting macro for single-target constraints */
-    SINGLETARGET_GET_TARS(con, data->tar, data->subtarget, ct, list);
+    SINGLETARGET_GET_TARS(con, data.tar, data.subtarget, ct, list);
 
     return 1;
   }
@@ -3746,11 +3740,11 @@ static void minmax_flush_tars(bConstraint *con, ListBaseT<bConstraintTarget> *li
 }
 
 static void minmax_evaluate(bConstraint *con,
-                            bConstraintOb *cob,
+                            bConstraintOb &cob,
                             ListBaseT<bConstraintTarget> *targets)
 {
-  bMinMaxConstraint *data = static_cast<bMinMaxConstraint *>(con->data);
-  bConstraintTarget *ct = targets->first();
+  const bMinMaxConstraint *data = static_cast<bMinMaxConstraint *>(con->data);
+  const bConstraintTarget *ct = targets->first();
 
   /* only evaluate if there is a target */
   if (VALID_CONS_TARGET(ct)) {
@@ -3758,7 +3752,7 @@ static void minmax_evaluate(bConstraint *con,
     float val1, val2;
     int index;
 
-    copy_m4_m4(obmat, cob->matrix);
+    copy_m4_m4(obmat, cob.matrix);
     copy_m4_m4(tarmat, ct->matrix);
 
     if (data->flag & MINMAX_USEROT) {
@@ -3809,10 +3803,10 @@ static void minmax_evaluate(bConstraint *con,
       if (data->flag & MINMAX_USEROT) {
         /* Get out of local-space. */
         mul_m4_m4m4(tmat, ct->matrix, obmat);
-        copy_m4_m4(cob->matrix, tmat);
+        copy_m4_m4(cob.matrix, tmat);
       }
       else {
-        copy_v3_v3(cob->matrix[3], obmat[3]);
+        copy_v3_v3(cob.matrix[3], obmat[3]);
       }
     }
   }
@@ -3835,22 +3829,22 @@ static bConstraintTypeInfo CTI_MINMAX = {
 
 /* -------- Clamp To ---------- */
 
-static void clampto_id_looper(bConstraint *con, ConstraintIDFunc func, void *userdata)
+static void clampto_id_looper(bConstraint &con, ConstraintIDFunc func, void *userdata)
 {
-  bClampToConstraint *data = static_cast<bClampToConstraint *>(con->data);
+  bClampToConstraint &data = *static_cast<bClampToConstraint *>(con.data);
 
   /* target only */
-  func(con, reinterpret_cast<ID **>(&data->tar), false, userdata);
+  func(con, reinterpret_cast<ID **>(&data.tar), false, userdata);
 }
 
 static int clampto_get_tars(bConstraint *con, ListBaseT<bConstraintTarget> *list)
 {
   if (con && list) {
-    bClampToConstraint *data = static_cast<bClampToConstraint *>(con->data);
+    bClampToConstraint &data = *static_cast<bClampToConstraint *>(con->data);
     bConstraintTarget *ct;
 
     /* Standard target-getting macro for single-target constraints without sub-targets. */
-    SINGLETARGETNS_GET_TARS(con, data->tar, ct, list);
+    SINGLETARGETNS_GET_TARS(con, data.tar, ct, list);
 
     return 1;
   }
@@ -3883,11 +3877,11 @@ static bool clampto_get_tarmat(Depsgraph * /*depsgraph*/,
 }
 
 static void clampto_evaluate(bConstraint *con,
-                             bConstraintOb *cob,
+                             bConstraintOb &cob,
                              ListBaseT<bConstraintTarget> *targets)
 {
-  bClampToConstraint *data = static_cast<bClampToConstraint *>(con->data);
-  bConstraintTarget *ct = targets->first();
+  const bClampToConstraint *data = static_cast<bClampToConstraint *>(con->data);
+  const bConstraintTarget *ct = targets->first();
 
   /* only evaluate if there is a target and it is a curve */
   if (VALID_CONS_TARGET(ct) && (ct->tar->type == OB_CURVES_LEGACY)) {
@@ -3895,12 +3889,12 @@ static void clampto_evaluate(bConstraint *con,
     float curveMin[3], curveMax[3];
     float targetMatrix[4][4];
 
-    copy_m4_m4(obmat, cob->matrix);
+    copy_m4_m4(obmat, cob.matrix);
     copy_v3_v3(ownLoc, obmat[3]);
 
     unit_m4(targetMatrix);
     INIT_MINMAX(curveMin, curveMax);
-    if (const std::optional<Bounds<float3>> bounds = BKE_object_boundbox_get(ct->tar)) {
+    if (const std::optional<Bounds<float3>> bounds = BKE_object_boundbox_get(*ct->tar)) {
       copy_v3_v3(curveMin, bounds->min);
       copy_v3_v3(curveMax, bounds->max);
     }
@@ -4000,7 +3994,7 @@ static void clampto_evaluate(bConstraint *con,
     }
 
     /* obtain final object position */
-    copy_v3_v3(cob->matrix[3], targetMatrix[3]);
+    copy_v3_v3(cob.matrix[3], targetMatrix[3]);
   }
 }
 
@@ -4023,34 +4017,34 @@ static bConstraintTypeInfo CTI_CLAMPTO = {
 
 static void transform_new_data(void *cdata)
 {
-  bTransformConstraint *data = static_cast<bTransformConstraint *>(cdata);
+  bTransformConstraint &data = *static_cast<bTransformConstraint *>(cdata);
 
-  data->map[0] = 0;
-  data->map[1] = 1;
-  data->map[2] = 2;
+  data.map[0] = 0;
+  data.map[1] = 1;
+  data.map[2] = 2;
 
   for (int i = 0; i < 3; i++) {
-    data->from_min_scale[i] = data->from_max_scale[i] = 1.0f;
-    data->to_min_scale[i] = data->to_max_scale[i] = 1.0f;
+    data.from_min_scale[i] = data.from_max_scale[i] = 1.0f;
+    data.to_min_scale[i] = data.to_max_scale[i] = 1.0f;
   }
 }
 
-static void transform_id_looper(bConstraint *con, ConstraintIDFunc func, void *userdata)
+static void transform_id_looper(bConstraint &con, ConstraintIDFunc func, void *userdata)
 {
-  bTransformConstraint *data = static_cast<bTransformConstraint *>(con->data);
+  bTransformConstraint &data = *static_cast<bTransformConstraint *>(con.data);
 
   /* target only */
-  func(con, reinterpret_cast<ID **>(&data->tar), false, userdata);
+  func(con, reinterpret_cast<ID **>(&data.tar), false, userdata);
 }
 
 static int transform_get_tars(bConstraint *con, ListBaseT<bConstraintTarget> *list)
 {
   if (con && list) {
-    bTransformConstraint *data = static_cast<bTransformConstraint *>(con->data);
+    bTransformConstraint &data = *static_cast<bTransformConstraint *>(con->data);
     bConstraintTarget *ct;
 
     /* standard target-getting macro for single-target constraints */
-    SINGLETARGET_GET_TARS(con, data->tar, data->subtarget, ct, list);
+    SINGLETARGET_GET_TARS(con, data.tar, data.subtarget, ct, list);
 
     return 1;
   }
@@ -4072,7 +4066,7 @@ static void transform_flush_tars(bConstraint *con,
 }
 
 static void transform_evaluate(bConstraint *con,
-                               bConstraintOb *cob,
+                               bConstraintOb &cob,
                                ListBaseT<bConstraintTarget> *targets)
 {
   bTransformConstraint *data = static_cast<bTransformConstraint *>(con->data);
@@ -4103,7 +4097,7 @@ static void transform_evaluate(bConstraint *con,
         break;
       case TRANS_ROTATION:
         BKE_driver_target_matrix_to_rot_channels(
-            ct->matrix, cob->rotOrder, data->from_rotation_mode, -1, true, dbuf);
+            ct->matrix, cob.rotOrder, data->from_rotation_mode, -1, true, dbuf);
         from_min = data->from_min_rot;
         from_max = data->from_max_rot;
         break;
@@ -4116,14 +4110,14 @@ static void transform_evaluate(bConstraint *con,
     }
 
     /* Select the output Euler rotation order, defaulting to the owner. */
-    short rot_order = cob->rotOrder;
+    short rot_order = cob.rotOrder;
 
     if (data->to == TRANS_ROTATION && data->to_euler_order != CONSTRAINT_EULER_AUTO) {
       rot_order = data->to_euler_order;
     }
 
     /* extract components of owner's matrix */
-    mat4_to_loc_rot_size(loc, rot, size, cob->matrix);
+    mat4_to_loc_rot_size(loc, rot, size, cob.matrix);
 
     /* determine where in range current transforms lie */
     if (data->expo) {
@@ -4213,7 +4207,7 @@ static void transform_evaluate(bConstraint *con,
     }
 
     /* apply to matrix */
-    loc_rot_size_to_mat4(cob->matrix, loc, rot, size);
+    loc_rot_size_to_mat4(cob.matrix, loc, rot, size);
   }
 }
 
@@ -4234,29 +4228,29 @@ static bConstraintTypeInfo CTI_TRANSFORM = {
 
 /* ---------- Shrinkwrap Constraint ----------- */
 
-static void shrinkwrap_id_looper(bConstraint *con, ConstraintIDFunc func, void *userdata)
+static void shrinkwrap_id_looper(bConstraint &con, ConstraintIDFunc func, void *userdata)
 {
-  bShrinkwrapConstraint *data = static_cast<bShrinkwrapConstraint *>(con->data);
+  bShrinkwrapConstraint &data = *static_cast<bShrinkwrapConstraint *>(con.data);
 
   /* target only */
-  func(con, reinterpret_cast<ID **>(&data->target), false, userdata);
+  func(con, reinterpret_cast<ID **>(&data.target), false, userdata);
 }
 
 static void shrinkwrap_new_data(void *cdata)
 {
-  bShrinkwrapConstraint *data = static_cast<bShrinkwrapConstraint *>(cdata);
+  bShrinkwrapConstraint &data = *static_cast<bShrinkwrapConstraint *>(cdata);
 
-  data->projAxis = OB_POSZ;
-  data->projAxisSpace = CONSTRAINT_SPACE_LOCAL;
+  data.projAxis = OB_POSZ;
+  data.projAxisSpace = CONSTRAINT_SPACE_LOCAL;
 }
 
 static int shrinkwrap_get_tars(bConstraint *con, ListBaseT<bConstraintTarget> *list)
 {
   if (con && list) {
-    bShrinkwrapConstraint *data = static_cast<bShrinkwrapConstraint *>(con->data);
+    bShrinkwrapConstraint &data = *static_cast<bShrinkwrapConstraint *>(con->data);
     bConstraintTarget *ct;
 
-    SINGLETARGETNS_GET_TARS(con, data->target, ct, list);
+    SINGLETARGETNS_GET_TARS(con, data.target, ct, list);
 
     return 1;
   }
@@ -4282,7 +4276,7 @@ static bool shrinkwrap_get_tarmat(Depsgraph * /*depsgraph*/,
                                   bConstraintTarget *ct,
                                   float /*ctime*/)
 {
-  bShrinkwrapConstraint *scon = static_cast<bShrinkwrapConstraint *>(con->data);
+  const bShrinkwrapConstraint *scon = static_cast<bShrinkwrapConstraint *>(con->data);
 
   if (!VALID_CONS_TARGET(ct) || ct->tar->type != OB_MESH) {
     return false;
@@ -4294,7 +4288,7 @@ static bool shrinkwrap_get_tarmat(Depsgraph * /*depsgraph*/,
   float track_no[3] = {0.0f, 0.0f, 0.0f};
 
   SpaceTransform transform;
-  Mesh *target_eval = BKE_object_get_evaluated_mesh(ct->tar);
+  Mesh *target_eval = BKE_object_get_evaluated_mesh(*ct->tar);
 
   copy_m4_m4(ct->matrix, cob->matrix);
 
@@ -4302,7 +4296,7 @@ static bool shrinkwrap_get_tarmat(Depsgraph * /*depsgraph*/,
   ShrinkwrapTreeData tree;
 
   if (!BKE_shrinkwrap_init_tree(
-          &tree, target_eval, scon->shrinkType, scon->shrinkMode, do_track_normal))
+          tree, target_eval, scon->shrinkType, scon->shrinkMode, do_track_normal))
   {
     return false;
   }
@@ -4320,7 +4314,7 @@ static bool shrinkwrap_get_tarmat(Depsgraph * /*depsgraph*/,
 
       BLI_space_transform_apply(&transform, co);
 
-      BKE_shrinkwrap_find_nearest_surface(&tree, &nearest, co, scon->shrinkType);
+      BKE_shrinkwrap_find_nearest_surface(tree, nearest, co, scon->shrinkType);
 
       if (nearest.index < 0) {
         fail = true;
@@ -4331,8 +4325,8 @@ static bool shrinkwrap_get_tarmat(Depsgraph * /*depsgraph*/,
         if (do_track_normal) {
           track_normal = true;
           BKE_shrinkwrap_compute_smooth_normal(
-              &tree, nullptr, nearest.index, nearest.co, nearest.no, track_no);
-          BLI_space_transform_invert_normal(&transform, track_no);
+              tree, nullptr, nearest.index, nearest.co, nearest.no, track_no);
+          BLI_space_transform_invert_normal(transform, track_no);
         }
 
         BKE_shrinkwrap_snap_point_to_surface(&tree,
@@ -4397,7 +4391,7 @@ static bool shrinkwrap_get_tarmat(Depsgraph * /*depsgraph*/,
 
       char cull_mode = scon->flag & CON_SHRINKWRAP_PROJECT_CULL_MASK;
 
-      BKE_shrinkwrap_project_normal(cull_mode, co, no, &transform, &tree, &hit);
+      BKE_shrinkwrap_project_normal(cull_mode, co, no, &transform, tree, hit);
 
       if (scon->flag & CON_SHRINKWRAP_PROJECT_OPPOSITE) {
         float inv_no[3];
@@ -4407,7 +4401,7 @@ static bool shrinkwrap_get_tarmat(Depsgraph * /*depsgraph*/,
           cull_mode ^= CON_SHRINKWRAP_PROJECT_CULL_MASK;
         }
 
-        BKE_shrinkwrap_project_normal(cull_mode, co, inv_no, &transform, &tree, &hit);
+        BKE_shrinkwrap_project_normal(cull_mode, co, inv_no, &transform, tree, hit);
       }
 
       if (hit.index < 0) {
@@ -4418,7 +4412,7 @@ static bool shrinkwrap_get_tarmat(Depsgraph * /*depsgraph*/,
       if (do_track_normal) {
         track_normal = true;
         BKE_shrinkwrap_compute_smooth_normal(
-            &tree, &transform, hit.index, hit.co, hit.no, track_no);
+            tree, &transform, hit.index, hit.co, hit.no, track_no);
       }
 
       BKE_shrinkwrap_snap_point_to_surface(
@@ -4447,14 +4441,14 @@ static bool shrinkwrap_get_tarmat(Depsgraph * /*depsgraph*/,
 }
 
 static void shrinkwrap_evaluate(bConstraint * /*con*/,
-                                bConstraintOb *cob,
+                                bConstraintOb &cob,
                                 ListBaseT<bConstraintTarget> *targets)
 {
-  bConstraintTarget *ct = targets->first();
+  const bConstraintTarget *ct = targets->first();
 
   /* only evaluate if there is a target */
   if (VALID_CONS_TARGET(ct)) {
-    copy_m4_m4(cob->matrix, ct->matrix);
+    copy_m4_m4(cob.matrix, ct->matrix);
   }
 }
 
@@ -4477,27 +4471,27 @@ static bConstraintTypeInfo CTI_SHRINKWRAP = {
 
 static void damptrack_new_data(void *cdata)
 {
-  bDampTrackConstraint *data = static_cast<bDampTrackConstraint *>(cdata);
+  bDampTrackConstraint &data = *static_cast<bDampTrackConstraint *>(cdata);
 
-  data->trackflag = TRACK_Y;
+  data.trackflag = TRACK_Y;
 }
 
-static void damptrack_id_looper(bConstraint *con, ConstraintIDFunc func, void *userdata)
+static void damptrack_id_looper(bConstraint &con, ConstraintIDFunc func, void *userdata)
 {
-  bDampTrackConstraint *data = static_cast<bDampTrackConstraint *>(con->data);
+  bDampTrackConstraint &data = *static_cast<bDampTrackConstraint *>(con.data);
 
   /* target only */
-  func(con, reinterpret_cast<ID **>(&data->tar), false, userdata);
+  func(con, reinterpret_cast<ID **>(&data.tar), false, userdata);
 }
 
 static int damptrack_get_tars(bConstraint *con, ListBaseT<bConstraintTarget> *list)
 {
   if (con && list) {
-    bDampTrackConstraint *data = static_cast<bDampTrackConstraint *>(con->data);
+    bDampTrackConstraint &data = *static_cast<bDampTrackConstraint *>(con->data);
     bConstraintTarget *ct;
 
     /* the following macro is used for all standard single-target constraints */
-    SINGLETARGET_GET_TARS(con, data->tar, data->subtarget, ct, list);
+    SINGLETARGET_GET_TARS(con, data.tar, data.subtarget, ct, list);
 
     return 1;
   }
@@ -4529,19 +4523,19 @@ static const float track_dir_vecs[6][3] = {
 };
 
 static void damptrack_evaluate(bConstraint *con,
-                               bConstraintOb *cob,
+                               bConstraintOb &cob,
                                ListBaseT<bConstraintTarget> *targets)
 {
-  bDampTrackConstraint *data = static_cast<bDampTrackConstraint *>(con->data);
-  bConstraintTarget *ct = targets->first();
+  const bDampTrackConstraint *data = static_cast<bDampTrackConstraint *>(con->data);
+  const bConstraintTarget *ct = targets->first();
 
   if (VALID_CONS_TARGET(ct)) {
     float tarvec[3];
 
     /* find the (unit) direction vector going from the owner to the target */
-    sub_v3_v3v3(tarvec, ct->matrix[3], cob->matrix[3]);
+    sub_v3_v3v3(tarvec, ct->matrix[3], cob.matrix[3]);
 
-    damptrack_do_transform(cob->matrix, tarvec, data->trackflag);
+    damptrack_do_transform(cob.matrix, tarvec, data->trackflag);
   }
 }
 
@@ -4645,52 +4639,52 @@ static bConstraintTypeInfo CTI_DAMPTRACK = {
 
 /* ----------- Spline IK ------------ */
 
-static void splineik_free(bConstraint *con)
+static void splineik_free(bConstraint &con)
 {
-  bSplineIKConstraint *data = static_cast<bSplineIKConstraint *>(con->data);
+  bSplineIKConstraint &data = *static_cast<bSplineIKConstraint *>(con.data);
 
   /* binding array */
-  MEM_SAFE_DELETE(data->points);
+  MEM_SAFE_DELETE(data.points);
 }
 
-static void splineik_copy(bConstraint *con, bConstraint *srccon)
+static void splineik_copy(bConstraint &con, bConstraint &srccon)
 {
-  bSplineIKConstraint *src = static_cast<bSplineIKConstraint *>(srccon->data);
-  bSplineIKConstraint *dst = static_cast<bSplineIKConstraint *>(con->data);
+  const bSplineIKConstraint &src = *static_cast<bSplineIKConstraint *>(srccon.data);
+  bSplineIKConstraint &dst = *static_cast<bSplineIKConstraint *>(con.data);
 
   /* copy the binding array */
-  dst->points = MEM_dupalloc(src->points);
+  dst.points = MEM_dupalloc(src.points);
 }
 
 static void splineik_new_data(void *cdata)
 {
-  bSplineIKConstraint *data = static_cast<bSplineIKConstraint *>(cdata);
+  bSplineIKConstraint &data = *static_cast<bSplineIKConstraint *>(cdata);
 
-  data->chainlen = 1;
-  data->bulge = 1.0;
-  data->bulge_max = 1.0f;
-  data->bulge_min = 1.0f;
+  data.chainlen = 1;
+  data.bulge = 1.0;
+  data.bulge_max = 1.0f;
+  data.bulge_min = 1.0f;
 
-  data->yScaleMode = CONSTRAINT_SPLINEIK_YS_FIT_CURVE;
-  data->flag = CONSTRAINT_SPLINEIK_USE_ORIGINAL_SCALE;
+  data.yScaleMode = CONSTRAINT_SPLINEIK_YS_FIT_CURVE;
+  data.flag = CONSTRAINT_SPLINEIK_USE_ORIGINAL_SCALE;
 }
 
-static void splineik_id_looper(bConstraint *con, ConstraintIDFunc func, void *userdata)
+static void splineik_id_looper(bConstraint &con, ConstraintIDFunc func, void *userdata)
 {
-  bSplineIKConstraint *data = static_cast<bSplineIKConstraint *>(con->data);
+  bSplineIKConstraint &data = *static_cast<bSplineIKConstraint *>(con.data);
 
   /* target only */
-  func(con, reinterpret_cast<ID **>(&data->tar), false, userdata);
+  func(con, reinterpret_cast<ID **>(&data.tar), false, userdata);
 }
 
 static int splineik_get_tars(bConstraint *con, ListBaseT<bConstraintTarget> *list)
 {
   if (con && list) {
-    bSplineIKConstraint *data = static_cast<bSplineIKConstraint *>(con->data);
+    bSplineIKConstraint &data = *static_cast<bSplineIKConstraint *>(con->data);
     bConstraintTarget *ct;
 
     /* Standard target-getting macro for single-target constraints without sub-targets. */
-    SINGLETARGETNS_GET_TARS(con, data->tar, ct, list);
+    SINGLETARGETNS_GET_TARS(con, data.tar, ct, list);
 
     return 1;
   }
@@ -4739,22 +4733,22 @@ static bConstraintTypeInfo CTI_SPLINEIK = {
 
 /* ----------- Pivot ------------- */
 
-static void pivotcon_id_looper(bConstraint *con, ConstraintIDFunc func, void *userdata)
+static void pivotcon_id_looper(bConstraint &con, ConstraintIDFunc func, void *userdata)
 {
-  bPivotConstraint *data = static_cast<bPivotConstraint *>(con->data);
+  bPivotConstraint &data = *static_cast<bPivotConstraint *>(con.data);
 
   /* target only */
-  func(con, reinterpret_cast<ID **>(&data->tar), false, userdata);
+  func(con, reinterpret_cast<ID **>(&data.tar), false, userdata);
 }
 
 static int pivotcon_get_tars(bConstraint *con, ListBaseT<bConstraintTarget> *list)
 {
   if (con && list) {
-    bPivotConstraint *data = static_cast<bPivotConstraint *>(con->data);
+    bPivotConstraint &data = *static_cast<bPivotConstraint *>(con->data);
     bConstraintTarget *ct;
 
     /* standard target-getting macro for single-target constraints */
-    SINGLETARGET_GET_TARS(con, data->tar, data->subtarget, ct, list);
+    SINGLETARGET_GET_TARS(con, data.tar, data.subtarget, ct, list);
 
     return 1;
   }
@@ -4774,11 +4768,11 @@ static void pivotcon_flush_tars(bConstraint *con, ListBaseT<bConstraintTarget> *
 }
 
 static void pivotcon_evaluate(bConstraint *con,
-                              bConstraintOb *cob,
+                              bConstraintOb &cob,
                               ListBaseT<bConstraintTarget> *targets)
 {
-  bPivotConstraint *data = static_cast<bPivotConstraint *>(con->data);
-  bConstraintTarget *ct = targets->first();
+  const bPivotConstraint &data = *static_cast<bPivotConstraint *>(con->data);
+  const bConstraintTarget *ct = targets->first();
 
   float pivot[3], vec[3];
   float rotMat[3][3];
@@ -4787,7 +4781,7 @@ static void pivotcon_evaluate(bConstraint *con,
   float axis[3], angle;
 
   const int rot_axis = std::clamp(
-      int(data->rotAxis), int(PIVOTCON_AXIS_NONE), int(PIVOTCON_AXIS_Z));
+      int(data.rotAxis), int(PIVOTCON_AXIS_NONE), int(PIVOTCON_AXIS_Z));
 
   /* firstly, check if pivoting should take place based on the current rotation */
   if (rot_axis != PIVOTCON_AXIS_NONE) {
@@ -4795,7 +4789,7 @@ static void pivotcon_evaluate(bConstraint *con,
     float rot[3];
 
     /* extract euler-rotation of target */
-    mat4_to_eulO(rot, cob->rotOrder, cob->matrix);
+    mat4_to_eulO(rot, cob.rotOrder, cob.matrix);
 
     /* check which range might be violated */
     if (rot_axis < PIVOTCON_AXIS_X) {
@@ -4815,41 +4809,41 @@ static void pivotcon_evaluate(bConstraint *con,
   /* Find the pivot-point to use. */
   if (VALID_CONS_TARGET(ct)) {
     /* apply offset to target location */
-    add_v3_v3v3(pivot, ct->matrix[3], data->offset);
+    add_v3_v3v3(pivot, ct->matrix[3], data.offset);
   }
   else {
     /* no targets to worry about... */
-    if ((data->flag & PIVOTCON_FLAG_OFFSET_ABS) == 0) {
+    if ((data.flag & PIVOTCON_FLAG_OFFSET_ABS) == 0) {
       /* offset is relative to owner */
-      add_v3_v3v3(pivot, cob->matrix[3], data->offset);
+      add_v3_v3v3(pivot, cob.matrix[3], data.offset);
     }
     else {
       /* directly use the 'offset' specified as an absolute position instead */
-      copy_v3_v3(pivot, data->offset);
+      copy_v3_v3(pivot, data.offset);
     }
   }
 
   /* get rotation matrix representing the rotation of the owner */
   /* TODO: perhaps we might want to include scaling based on the pivot too? */
-  copy_m3_m4(rotMat, cob->matrix);
+  copy_m3_m4(rotMat, cob.matrix);
   normalize_m3(rotMat);
 
   /* correct the pivot by the rotation axis otherwise the pivot translates when it shouldn't */
-  mat3_normalized_to_axis_angle(axis, &angle, rotMat);
+  mat3_normalized_to_axis_angle(axis, angle, rotMat);
   if (angle) {
     float dvec[3];
-    sub_v3_v3v3(vec, pivot, cob->matrix[3]);
+    sub_v3_v3v3(vec, pivot, cob.matrix[3]);
     project_v3_v3v3(dvec, vec, axis);
     sub_v3_v3(pivot, dvec);
   }
 
   /* perform the pivoting... */
   /* 1. take the vector from owner to the pivot */
-  sub_v3_v3v3(vec, cob->matrix[3], pivot);
+  sub_v3_v3v3(vec, cob.matrix[3], pivot);
   /* 2. rotate this vector by the rotation of the object... */
   mul_m3_v3(rotMat, vec);
   /* 3. make the rotation in terms of the pivot now */
-  add_v3_v3v3(cob->matrix[3], pivot, vec);
+  add_v3_v3v3(cob.matrix[3], pivot, vec);
 }
 
 static bConstraintTypeInfo CTI_PIVOT = {
@@ -4872,55 +4866,55 @@ static bConstraintTypeInfo CTI_PIVOT = {
 
 static void followtrack_new_data(void *cdata)
 {
-  bFollowTrackConstraint *data = static_cast<bFollowTrackConstraint *>(cdata);
+  bFollowTrackConstraint &data = *static_cast<bFollowTrackConstraint *>(cdata);
 
-  data->clip = nullptr;
-  data->flag |= FOLLOWTRACK_ACTIVECLIP;
+  data.clip = nullptr;
+  data.flag |= FOLLOWTRACK_ACTIVECLIP;
 }
 
-static void followtrack_id_looper(bConstraint *con, ConstraintIDFunc func, void *userdata)
+static void followtrack_id_looper(bConstraint &con, ConstraintIDFunc func, void *userdata)
 {
-  bFollowTrackConstraint *data = static_cast<bFollowTrackConstraint *>(con->data);
+  bFollowTrackConstraint &data = *static_cast<bFollowTrackConstraint *>(con.data);
 
-  func(con, reinterpret_cast<ID **>(&data->clip), true, userdata);
-  func(con, reinterpret_cast<ID **>(&data->camera), false, userdata);
-  func(con, reinterpret_cast<ID **>(&data->depth_ob), false, userdata);
+  func(con, reinterpret_cast<ID **>(&data.clip), true, userdata);
+  func(con, reinterpret_cast<ID **>(&data.camera), false, userdata);
+  func(con, reinterpret_cast<ID **>(&data.depth_ob), false, userdata);
 }
 
-static MovieClip *followtrack_tracking_clip_get(bConstraint *con, bConstraintOb *cob)
+static MovieClip *followtrack_tracking_clip_get(bConstraint &con, bConstraintOb &cob)
 {
-  bFollowTrackConstraint *data = static_cast<bFollowTrackConstraint *>(con->data);
+  bFollowTrackConstraint &data = *static_cast<bFollowTrackConstraint *>(con.data);
 
-  if (data->flag & FOLLOWTRACK_ACTIVECLIP) {
-    Scene *scene = cob->scene;
-    return scene->clip;
+  if (data.flag & FOLLOWTRACK_ACTIVECLIP) {
+    Scene &scene = *cob.scene;
+    return scene.clip;
   }
 
-  return data->clip;
+  return data.clip;
 }
 
-static MovieTrackingObject *followtrack_tracking_object_get(bConstraint *con, bConstraintOb *cob)
+static MovieTrackingObject *followtrack_tracking_object_get(bConstraint &con, bConstraintOb &cob)
 {
-  MovieClip *clip = followtrack_tracking_clip_get(con, cob);
-  MovieTracking *tracking = &clip->tracking;
-  bFollowTrackConstraint *data = static_cast<bFollowTrackConstraint *>(con->data);
+  MovieClip &clip = *followtrack_tracking_clip_get(con, cob);
+  MovieTracking &tracking = clip.tracking;
+  const bFollowTrackConstraint &data = *static_cast<bFollowTrackConstraint *>(con.data);
 
-  if (data->object[0]) {
-    return BKE_tracking_object_get_named(tracking, data->object);
+  if (data.object[0]) {
+    return BKE_tracking_object_get_named(tracking, data.object);
   }
   return BKE_tracking_object_get_camera(tracking);
 }
 
-static Object *followtrack_camera_object_get(bConstraint *con, bConstraintOb *cob)
+static Object *followtrack_camera_object_get(bConstraint &con, bConstraintOb &cob)
 {
-  bFollowTrackConstraint *data = static_cast<bFollowTrackConstraint *>(con->data);
+  bFollowTrackConstraint &data = *static_cast<bFollowTrackConstraint *>(con.data);
 
-  if (data->camera == nullptr) {
-    Scene *scene = cob->scene;
-    return scene->camera;
+  if (data.camera == nullptr) {
+    Scene &scene = *cob.scene;
+    return scene.camera;
   }
 
-  return data->camera;
+  return data.camera;
 }
 
 struct FollowTrackContext {
@@ -4942,95 +4936,95 @@ struct FollowTrackContext {
   float clip_frame;
 };
 
-static bool followtrack_context_init(FollowTrackContext *context,
-                                     bConstraint *con,
-                                     bConstraintOb *cob)
+static bool followtrack_context_init(FollowTrackContext &context,
+                                     bConstraint &con,
+                                     bConstraintOb &cob)
 {
-  bFollowTrackConstraint *data = static_cast<bFollowTrackConstraint *>(con->data);
+  bFollowTrackConstraint &data = *static_cast<bFollowTrackConstraint *>(con.data);
 
-  context->flag = data->flag;
-  context->frame_method = data->frame_method;
+  context.flag = data.flag;
+  context.frame_method = data.frame_method;
 
-  context->depsgraph = cob->depsgraph;
-  context->scene = cob->scene;
+  context.depsgraph = cob.depsgraph;
+  context.scene = cob.scene;
 
-  context->clip = followtrack_tracking_clip_get(con, cob);
-  context->camera_object = followtrack_camera_object_get(con, cob);
-  if (context->clip == nullptr || context->camera_object == nullptr) {
+  context.clip = followtrack_tracking_clip_get(con, cob);
+  context.camera_object = followtrack_camera_object_get(con, cob);
+  if (context.clip == nullptr || context.camera_object == nullptr) {
     return false;
   }
-  context->depth_object = data->depth_ob;
+  context.depth_object = data.depth_ob;
 
-  context->tracking = &context->clip->tracking;
-  context->tracking_object = followtrack_tracking_object_get(con, cob);
-  if (context->tracking_object == nullptr) {
-    return false;
-  }
-
-  context->track = BKE_tracking_object_find_track_with_name(context->tracking_object, data->track);
-  if (context->track == nullptr) {
+  context.tracking = &context.clip->tracking;
+  context.tracking_object = followtrack_tracking_object_get(con, cob);
+  if (context.tracking_object == nullptr) {
     return false;
   }
 
-  context->depsgraph_time = DEG_get_ctime(context->depsgraph);
-  context->clip_frame = BKE_movieclip_remap_scene_to_clip_frame(context->clip,
-                                                                context->depsgraph_time);
+  context.track = BKE_tracking_object_find_track_with_name(*context.tracking_object, data.track);
+  if (context.track == nullptr) {
+    return false;
+  }
+
+  context.depsgraph_time = DEG_get_ctime(context.depsgraph);
+  context.clip_frame = BKE_movieclip_remap_scene_to_clip_frame(*context.clip,
+                                                               context.depsgraph_time);
 
   return true;
 }
 
-static void followtrack_evaluate_using_3d_position_object(FollowTrackContext *context,
-                                                          bConstraintOb *cob)
+static void followtrack_evaluate_using_3d_position_object(FollowTrackContext &context,
+                                                          bConstraintOb &cob)
 {
-  Object *camera_object = context->camera_object;
-  MovieTracking *tracking = context->tracking;
-  MovieTrackingTrack *track = context->track;
-  MovieTrackingObject *tracking_object = context->tracking_object;
+  const Object &camera_object = *context.camera_object;
+  const MovieTracking *tracking = context.tracking;
+  const MovieTrackingTrack &track = *context.track;
+  MovieTrackingObject &tracking_object = *context.tracking_object;
 
   /* Matrix of the object which is being solved prior to this constraint. */
   float obmat[4][4];
-  copy_m4_m4(obmat, cob->matrix);
+  copy_m4_m4(obmat, cob.matrix);
 
   /* Object matrix of the camera. */
   float camera_obmat[4][4];
-  copy_m4_m4(camera_obmat, camera_object->object_to_world().ptr());
+  copy_m4_m4(camera_obmat, camera_object.object_to_world().ptr());
 
   /* Calculate inverted matrix of the solved camera at the current time. */
   float reconstructed_camera_mat[4][4];
   BKE_tracking_camera_get_reconstructed_interpolate(
-      tracking, tracking_object, context->clip_frame, reconstructed_camera_mat);
+      tracking, tracking_object, context.clip_frame, reconstructed_camera_mat);
   float reconstructed_camera_mat_inv[4][4];
   invert_m4_m4(reconstructed_camera_mat_inv, reconstructed_camera_mat);
 
-  mul_m4_series(cob->matrix, obmat, camera_obmat, reconstructed_camera_mat_inv);
-  translate_m4(cob->matrix, track->bundle_pos[0], track->bundle_pos[1], track->bundle_pos[2]);
+  mul_m4_series(cob.matrix, obmat, camera_obmat, reconstructed_camera_mat_inv);
+  translate_m4(cob.matrix, track.bundle_pos[0], track.bundle_pos[1], track.bundle_pos[2]);
 }
 
-static void followtrack_evaluate_using_3d_position_camera(FollowTrackContext *context,
-                                                          bConstraintOb *cob)
+static void followtrack_evaluate_using_3d_position_camera(const FollowTrackContext &context,
+                                                          bConstraintOb &cob)
 {
-  Object *camera_object = context->camera_object;
-  MovieTrackingTrack *track = context->track;
+  const Object &camera_object = *context.camera_object;
+  const MovieTrackingTrack &track = *context.track;
 
   /* Matrix of the object which is being solved prior to this constraint. */
   float obmat[4][4];
-  copy_m4_m4(obmat, cob->matrix);
+  copy_m4_m4(obmat, cob.matrix);
 
   float reconstructed_camera_mat[4][4];
   BKE_tracking_get_camera_object_matrix(camera_object, reconstructed_camera_mat);
 
-  mul_m4_m4m4(cob->matrix, obmat, reconstructed_camera_mat);
-  translate_m4(cob->matrix, track->bundle_pos[0], track->bundle_pos[1], track->bundle_pos[2]);
+  mul_m4_m4m4(cob.matrix, obmat, reconstructed_camera_mat);
+  translate_m4(cob.matrix, track.bundle_pos[0], track.bundle_pos[1], track.bundle_pos[2]);
 }
 
-static void followtrack_evaluate_using_3d_position(FollowTrackContext *context, bConstraintOb *cob)
+static void followtrack_evaluate_using_3d_position(FollowTrackContext &context, bConstraintOb &cob)
 {
-  MovieTrackingTrack *track = context->track;
-  if ((track->flag & TRACK_HAS_BUNDLE) == 0) {
+  const MovieTrackingTrack &track = *context.track;
+  if ((track.flag & TRACK_HAS_BUNDLE) == 0) {
     return;
   }
 
-  if ((context->tracking_object->flag & TRACKING_OBJECT_CAMERA) == 0) {
+  if ((context.tracking_object->flag & TRACKING_OBJECT_CAMERA) == 0) {
     followtrack_evaluate_using_3d_position_object(context, cob);
     return;
   }
@@ -5039,12 +5033,12 @@ static void followtrack_evaluate_using_3d_position(FollowTrackContext *context, 
 }
 
 /* Apply undistortion if it is enabled in constraint settings. */
-static void followtrack_undistort_if_needed(FollowTrackContext *context,
+static void followtrack_undistort_if_needed(const FollowTrackContext &context,
                                             const int clip_width,
                                             const int clip_height,
                                             float marker_position[2])
 {
-  if ((context->flag & FOLLOWTRACK_USE_UNDISTORTION) == 0) {
+  if ((context.flag & FOLLOWTRACK_USE_UNDISTORTION) == 0) {
     return;
   }
 
@@ -5053,7 +5047,7 @@ static void followtrack_undistort_if_needed(FollowTrackContext *context,
   marker_position[1] *= clip_height;
 
   BKE_tracking_undistort_v2(
-      context->tracking, clip_width, clip_height, marker_position, marker_position);
+      *context.tracking, clip_width, clip_height, marker_position, marker_position);
 
   /* Normalize pixel coordinates back. */
   marker_position[0] /= clip_width;
@@ -5061,24 +5055,24 @@ static void followtrack_undistort_if_needed(FollowTrackContext *context,
 }
 
 /* Modify the marker position matching the frame fitting method. */
-static void followtrack_fit_frame(FollowTrackContext *context,
+static void followtrack_fit_frame(const FollowTrackContext &context,
                                   const int clip_width,
                                   const int clip_height,
                                   float marker_position[2])
 {
-  if (context->frame_method == FOLLOWTRACK_FRAME_STRETCH) {
+  if (context.frame_method == FOLLOWTRACK_FRAME_STRETCH) {
     return;
   }
 
-  Scene *scene = context->scene;
-  MovieClip *clip = context->clip;
+  const Scene &scene = *context.scene;
+  const MovieClip &clip = *context.clip;
 
   /* apply clip display aspect */
-  const float w_src = clip_width * clip->aspx;
-  const float h_src = clip_height * clip->aspy;
+  const float w_src = clip_width * clip.aspx;
+  const float h_src = clip_height * clip.aspy;
 
-  const float w_dst = scene->r.xsch * scene->r.xasp;
-  const float h_dst = scene->r.ysch * scene->r.yasp;
+  const float w_dst = scene.r.xsch * scene.r.xasp;
+  const float h_dst = scene.r.ysch * scene.r.yasp;
 
   const float asp_src = w_src / h_src;
   const float asp_dst = w_dst / h_dst;
@@ -5087,7 +5081,7 @@ static void followtrack_fit_frame(FollowTrackContext *context,
     return;
   }
 
-  if ((asp_src > asp_dst) == (context->frame_method == FOLLOWTRACK_FRAME_CROP)) {
+  if ((asp_src > asp_dst) == (context.frame_method == FOLLOWTRACK_FRAME_CROP)) {
     /* fit X */
     float div = asp_src / asp_dst;
     float cent = float(clip_width) / 2.0f;
@@ -5105,10 +5099,10 @@ static void followtrack_fit_frame(FollowTrackContext *context,
 
 /* Effectively this is a Z-depth of the object form the movie clip camera.
  * The idea is to preserve this depth while moving the object in 2D. */
-static float followtrack_distance_from_viewplane_get(FollowTrackContext *context,
-                                                     bConstraintOb *cob)
+static float followtrack_distance_from_viewplane_get(const FollowTrackContext &context,
+                                                     const bConstraintOb &cob)
 {
-  Object *camera_object = context->camera_object;
+  const Object &camera_object = *context.camera_object;
 
   float camera_matrix[4][4];
   BKE_object_where_is_calc_mat4(camera_object, camera_matrix);
@@ -5121,7 +5115,7 @@ static float followtrack_distance_from_viewplane_get(FollowTrackContext *context
 
   /* Distance to projection plane. */
   float vec[3];
-  copy_v3_v3(vec, cob->matrix[3]);
+  copy_v3_v3(vec, cob.matrix[3]);
   sub_v3_v3(vec, camera_matrix[3]);
 
   float projection[3];
@@ -5131,26 +5125,26 @@ static float followtrack_distance_from_viewplane_get(FollowTrackContext *context
 }
 
 /* For the evaluated constraint object project it to the surface of the depth object. */
-static void followtrack_project_to_depth_object_if_needed(FollowTrackContext *context,
-                                                          bConstraintOb *cob)
+static void followtrack_project_to_depth_object_if_needed(const FollowTrackContext &context,
+                                                          bConstraintOb &cob)
 {
-  if (context->depth_object == nullptr) {
+  if (context.depth_object == nullptr) {
     return;
   }
 
-  Object *depth_object = context->depth_object;
+  const Object &depth_object = *context.depth_object;
   const Mesh *depth_mesh = BKE_object_get_evaluated_mesh(depth_object);
   if (depth_mesh == nullptr) {
     return;
   }
 
   float depth_object_mat_inv[4][4];
-  invert_m4_m4(depth_object_mat_inv, depth_object->object_to_world().ptr());
+  invert_m4_m4(depth_object_mat_inv, depth_object.object_to_world().ptr());
 
   float ray_start[3], ray_end[3];
   mul_v3_m4v3(
-      ray_start, depth_object_mat_inv, context->camera_object->object_to_world().location());
-  mul_v3_m4v3(ray_end, depth_object_mat_inv, cob->matrix[3]);
+      ray_start, depth_object_mat_inv, context.camera_object->object_to_world().location());
+  mul_v3_m4v3(ray_end, depth_object_mat_inv, cob.matrix[3]);
 
   float ray_direction[3];
   sub_v3_v3v3(ray_direction, ray_end, ray_start);
@@ -5158,7 +5152,7 @@ static void followtrack_project_to_depth_object_if_needed(FollowTrackContext *co
 
   /* In edit-mode, we _could_ create a BVH tree from the edit mesh, for now, just convert mesh data
    * since this isn't typically used in edit-mode. */
-  BKE_mesh_wrapper_ensure_mdata(const_cast<Mesh *>(depth_mesh));
+  BKE_mesh_wrapper_ensure_mdata(*const_cast<Mesh *>(depth_mesh));
 
   if (depth_mesh->faces_num == 0) {
     return;
@@ -5168,18 +5162,18 @@ static void followtrack_project_to_depth_object_if_needed(FollowTrackContext *co
   const bke::bvh::Ray ray(ray_start, ray_direction);
   const std::optional<bke::bvh::RayHit> hit = tree.ray_intersect(ray);
   if (hit) {
-    mul_v3_m4v3(cob->matrix[3], depth_object->object_to_world().ptr(), hit->position(ray));
+    mul_v3_m4v3(cob.matrix[3], depth_object.object_to_world().ptr(), hit->position(ray));
   }
 }
 
-static void followtrack_evaluate_using_2d_position(FollowTrackContext *context, bConstraintOb *cob)
+static void followtrack_evaluate_using_2d_position(FollowTrackContext &context, bConstraintOb &cob)
 {
-  Scene *scene = context->scene;
-  MovieClip *clip = context->clip;
-  MovieTrackingTrack *track = context->track;
-  Object *camera_object = context->camera_object;
-  const float clip_frame = context->clip_frame;
-  const float aspect = (scene->r.xsch * scene->r.xasp) / (scene->r.ysch * scene->r.yasp);
+  const Scene &scene = *context.scene;
+  MovieClip *clip = context.clip;
+  MovieTrackingTrack *track = context.track;
+  const Object *camera_object = context.camera_object;
+  const float clip_frame = context.clip_frame;
+  const float aspect = (scene.r.xsch * scene.r.xasp) / (scene.r.ysch * scene.r.yasp);
 
   const float object_depth = followtrack_distance_from_viewplane_get(context, cob);
   if (object_depth < FLT_EPSILON) {
@@ -5188,19 +5182,19 @@ static void followtrack_evaluate_using_2d_position(FollowTrackContext *context, 
 
   int clip_width, clip_height;
   MovieClipUser user = {};
-  BKE_movieclip_user_set_frame(&user, clip_frame);
-  BKE_movieclip_get_size(clip, &user, &clip_width, &clip_height);
+  BKE_movieclip_user_set_frame(user, clip_frame);
+  BKE_movieclip_get_size(*clip, &user, &clip_width, &clip_height);
 
   float marker_position[2];
-  BKE_tracking_marker_get_subframe_position(track, clip_frame, marker_position);
+  BKE_tracking_marker_get_subframe_position(*track, clip_frame, marker_position);
 
   followtrack_undistort_if_needed(context, clip_width, clip_height, marker_position);
   followtrack_fit_frame(context, clip_width, clip_height, marker_position);
 
   float rmat[4][4];
   CameraParams params;
-  BKE_camera_params_init(&params);
-  BKE_camera_params_from_object(&params, camera_object);
+  BKE_camera_params_init(params);
+  BKE_camera_params_from_object(params, camera_object);
 
   if (params.is_ortho) {
     float vec[3];
@@ -5220,9 +5214,9 @@ static void followtrack_evaluate_using_2d_position(FollowTrackContext *context, 
 
     copy_m4_m4(rmat, camera_object->object_to_world().ptr());
     zero_v3(rmat[3]);
-    mul_m4_m4m4(cob->matrix, cob->matrix, rmat);
+    mul_m4_m4m4(cob.matrix, cob.matrix, rmat);
 
-    copy_v3_v3(cob->matrix[3], disp);
+    copy_v3_v3(cob.matrix[3], disp);
   }
   else {
     const float d = (object_depth * params.sensor_x) / (2.0f * params.lens);
@@ -5245,30 +5239,30 @@ static void followtrack_evaluate_using_2d_position(FollowTrackContext *context, 
     /* apply camera rotation so Z-axis would be co-linear */
     copy_m4_m4(rmat, camera_object->object_to_world().ptr());
     zero_v3(rmat[3]);
-    mul_m4_m4m4(cob->matrix, cob->matrix, rmat);
+    mul_m4_m4m4(cob.matrix, cob.matrix, rmat);
 
-    copy_v3_v3(cob->matrix[3], disp);
+    copy_v3_v3(cob.matrix[3], disp);
   }
 
   followtrack_project_to_depth_object_if_needed(context, cob);
 }
 
 static void followtrack_evaluate(bConstraint *con,
-                                 bConstraintOb *cob,
+                                 bConstraintOb &cob,
                                  ListBaseT<bConstraintTarget> * /*targets*/)
 {
   FollowTrackContext context;
-  if (!followtrack_context_init(&context, con, cob)) {
+  if (!followtrack_context_init(context, *con, cob)) {
     return;
   }
 
-  bFollowTrackConstraint *data = static_cast<bFollowTrackConstraint *>(con->data);
-  if (data->flag & FOLLOWTRACK_USE_3D_POSITION) {
-    followtrack_evaluate_using_3d_position(&context, cob);
+  const bFollowTrackConstraint &data = *static_cast<bFollowTrackConstraint *>(con->data);
+  if (data.flag & FOLLOWTRACK_USE_3D_POSITION) {
+    followtrack_evaluate_using_3d_position(context, cob);
     return;
   }
 
-  followtrack_evaluate_using_2d_position(&context, cob);
+  followtrack_evaluate_using_2d_position(context, cob);
 }
 
 static bConstraintTypeInfo CTI_FOLLOWTRACK = {
@@ -5290,44 +5284,44 @@ static bConstraintTypeInfo CTI_FOLLOWTRACK = {
 
 static void camerasolver_new_data(void *cdata)
 {
-  bCameraSolverConstraint *data = static_cast<bCameraSolverConstraint *>(cdata);
+  bCameraSolverConstraint &data = *static_cast<bCameraSolverConstraint *>(cdata);
 
-  data->clip = nullptr;
-  data->flag |= CAMERASOLVER_ACTIVECLIP;
+  data.clip = nullptr;
+  data.flag |= CAMERASOLVER_ACTIVECLIP;
 }
 
-static void camerasolver_id_looper(bConstraint *con, ConstraintIDFunc func, void *userdata)
+static void camerasolver_id_looper(bConstraint &con, ConstraintIDFunc func, void *userdata)
 {
-  bCameraSolverConstraint *data = static_cast<bCameraSolverConstraint *>(con->data);
+  bCameraSolverConstraint &data = *static_cast<bCameraSolverConstraint *>(con.data);
 
-  func(con, reinterpret_cast<ID **>(&data->clip), true, userdata);
+  func(con, reinterpret_cast<ID **>(&data.clip), true, userdata);
 }
 
 static void camerasolver_evaluate(bConstraint *con,
-                                  bConstraintOb *cob,
+                                  bConstraintOb &cob,
                                   ListBaseT<bConstraintTarget> * /*targets*/)
 {
-  Depsgraph *depsgraph = cob->depsgraph;
-  Scene *scene = cob->scene;
-  bCameraSolverConstraint *data = static_cast<bCameraSolverConstraint *>(con->data);
-  MovieClip *clip = data->clip;
+  const Depsgraph *depsgraph = cob.depsgraph;
+  const Scene *scene = cob.scene;
+  const bCameraSolverConstraint &data = *static_cast<bCameraSolverConstraint *>(con->data);
+  const MovieClip *clip = data.clip;
 
-  if (data->flag & CAMERASOLVER_ACTIVECLIP) {
+  if (data.flag & CAMERASOLVER_ACTIVECLIP) {
     clip = scene->clip;
   }
 
   if (clip) {
     float mat[4][4], obmat[4][4];
-    MovieTracking *tracking = &clip->tracking;
-    MovieTrackingObject *tracking_object = BKE_tracking_object_get_camera(tracking);
+    const MovieTracking &tracking = clip->tracking;
+    MovieTrackingObject &tracking_object = *BKE_tracking_object_get_camera(tracking);
     const float ctime = DEG_get_ctime(depsgraph);
-    const float framenr = BKE_movieclip_remap_scene_to_clip_frame(clip, ctime);
+    const float framenr = BKE_movieclip_remap_scene_to_clip_frame(*clip, ctime);
 
-    BKE_tracking_camera_get_reconstructed_interpolate(tracking, tracking_object, framenr, mat);
+    BKE_tracking_camera_get_reconstructed_interpolate(&tracking, tracking_object, framenr, mat);
 
-    copy_m4_m4(obmat, cob->matrix);
+    copy_m4_m4(obmat, cob.matrix);
 
-    mul_m4_m4m4(cob->matrix, obmat, mat);
+    mul_m4_m4m4(cob.matrix, obmat, mat);
   }
 }
 
@@ -5350,73 +5344,73 @@ static bConstraintTypeInfo CTI_CAMERASOLVER = {
 
 static void objectsolver_new_data(void *cdata)
 {
-  bObjectSolverConstraint *data = static_cast<bObjectSolverConstraint *>(cdata);
+  bObjectSolverConstraint &data = *static_cast<bObjectSolverConstraint *>(cdata);
 
-  data->clip = nullptr;
-  data->flag |= OBJECTSOLVER_ACTIVECLIP;
-  unit_m4(data->invmat);
+  data.clip = nullptr;
+  data.flag |= OBJECTSOLVER_ACTIVECLIP;
+  unit_m4(data.invmat);
 }
 
-static void objectsolver_id_looper(bConstraint *con, ConstraintIDFunc func, void *userdata)
+static void objectsolver_id_looper(bConstraint &con, ConstraintIDFunc func, void *userdata)
 {
-  bObjectSolverConstraint *data = static_cast<bObjectSolverConstraint *>(con->data);
+  bObjectSolverConstraint &data = *static_cast<bObjectSolverConstraint *>(con.data);
 
-  func(con, reinterpret_cast<ID **>(&data->clip), false, userdata);
-  func(con, reinterpret_cast<ID **>(&data->camera), false, userdata);
+  func(con, reinterpret_cast<ID **>(&data.clip), false, userdata);
+  func(con, reinterpret_cast<ID **>(&data.camera), false, userdata);
 }
 
 static void objectsolver_evaluate(bConstraint *con,
-                                  bConstraintOb *cob,
+                                  bConstraintOb &cob,
                                   ListBaseT<bConstraintTarget> * /*targets*/)
 {
-  Depsgraph *depsgraph = cob->depsgraph;
-  Scene *scene = cob->scene;
-  bObjectSolverConstraint *data = static_cast<bObjectSolverConstraint *>(con->data);
-  MovieClip *clip = data->clip;
-  Object *camob = data->camera ? data->camera : scene->camera;
+  const Depsgraph *depsgraph = cob.depsgraph;
+  Scene *scene = cob.scene;
+  bObjectSolverConstraint &data = *static_cast<bObjectSolverConstraint *>(con->data);
+  MovieClip *clip = data.clip;
+  const Object *camob = data.camera ? data.camera : scene->camera;
 
-  if (data->flag & OBJECTSOLVER_ACTIVECLIP) {
+  if (data.flag & OBJECTSOLVER_ACTIVECLIP) {
     clip = scene->clip;
   }
   if (!camob || !clip) {
     return;
   }
 
-  MovieTracking *tracking = &clip->tracking;
-  MovieTrackingObject *tracking_object = BKE_tracking_object_get_named(tracking, data->object);
+  MovieTracking &tracking = clip->tracking;
+  MovieTrackingObject *tracking_object = BKE_tracking_object_get_named(tracking, data.object);
   if (!tracking_object) {
     return;
   }
 
   float mat[4][4], obmat[4][4], imat[4][4], parmat[4][4];
   float ctime = DEG_get_ctime(depsgraph);
-  float framenr = BKE_movieclip_remap_scene_to_clip_frame(clip, ctime);
+  float framenr = BKE_movieclip_remap_scene_to_clip_frame(*clip, ctime);
 
-  BKE_tracking_camera_get_reconstructed_interpolate(tracking, tracking_object, framenr, mat);
+  BKE_tracking_camera_get_reconstructed_interpolate(&tracking, *tracking_object, framenr, mat);
 
   invert_m4_m4(imat, mat);
   mul_m4_m4m4(parmat, camob->object_to_world().ptr(), imat);
 
-  copy_m4_m4(obmat, cob->matrix);
+  copy_m4_m4(obmat, cob.matrix);
 
   /* Recalculate the inverse matrix if requested. */
-  if (data->flag & OBJECTSOLVER_SET_INVERSE) {
-    invert_m4_m4(data->invmat, parmat);
+  if (data.flag & OBJECTSOLVER_SET_INVERSE) {
+    invert_m4_m4(data.invmat, parmat);
 
-    data->flag &= ~OBJECTSOLVER_SET_INVERSE;
+    data.flag &= ~OBJECTSOLVER_SET_INVERSE;
 
     /* Write the computed matrix back to the master copy if in copy-on-eval evaluation. */
     bConstraint *orig_con = constraint_find_original_for_update(cob, con);
 
     if (orig_con != nullptr) {
-      bObjectSolverConstraint *orig_data = static_cast<bObjectSolverConstraint *>(orig_con->data);
+      bObjectSolverConstraint &orig_data = *static_cast<bObjectSolverConstraint *>(orig_con->data);
 
-      copy_m4_m4(orig_data->invmat, data->invmat);
-      orig_data->flag &= ~OBJECTSOLVER_SET_INVERSE;
+      copy_m4_m4(orig_data.invmat, data.invmat);
+      orig_data.flag &= ~OBJECTSOLVER_SET_INVERSE;
     }
   }
 
-  mul_m4_series(cob->matrix, parmat, data->invmat, obmat);
+  mul_m4_series(cob.matrix, parmat, data.invmat, obmat);
 }
 
 static bConstraintTypeInfo CTI_OBJECTSOLVER = {
@@ -5436,85 +5430,85 @@ static bConstraintTypeInfo CTI_OBJECTSOLVER = {
 
 /* ----------- Transform Cache ------------- */
 
-static void transformcache_id_looper(bConstraint *con, ConstraintIDFunc func, void *userdata)
+static void transformcache_id_looper(bConstraint &con, ConstraintIDFunc func, void *userdata)
 {
-  bTransformCacheConstraint *data = static_cast<bTransformCacheConstraint *>(con->data);
-  func(con, reinterpret_cast<ID **>(&data->cache_file), true, userdata);
+  bTransformCacheConstraint &data = *static_cast<bTransformCacheConstraint *>(con.data);
+  func(con, reinterpret_cast<ID **>(&data.cache_file), true, userdata);
 }
 
 static void transformcache_evaluate(bConstraint *con,
-                                    bConstraintOb *cob,
+                                    bConstraintOb &cob,
                                     ListBaseT<bConstraintTarget> *targets)
 {
 #if defined(WITH_ALEMBIC) || defined(WITH_USD)
-  bTransformCacheConstraint *data = static_cast<bTransformCacheConstraint *>(con->data);
-  Scene *scene = cob->scene;
+  bTransformCacheConstraint &data = *static_cast<bTransformCacheConstraint *>(con->data);
+  const Scene *scene = cob.scene;
 
-  CacheFile *cache_file = data->cache_file;
+  CacheFile *cache_file = data.cache_file;
 
   if (!cache_file) {
     return;
   }
 
-  const float frame = DEG_get_ctime(cob->depsgraph);
+  const float frame = DEG_get_ctime(cob.depsgraph);
   const double time = BKE_cachefile_time_offset(
-      cache_file, double(frame), scene->frames_per_second());
+      *cache_file, double(frame), scene->frames_per_second());
 
-  if (!data->reader || !STREQ(data->reader_object_path, data->object_path)) {
-    STRNCPY(data->reader_object_path, data->object_path);
-    BKE_cachefile_reader_open(cache_file, &data->reader, cob->ob, data->object_path);
+  if (!data.reader || !STREQ(data.reader_object_path, data.object_path)) {
+    STRNCPY(data.reader_object_path, data.object_path);
+    BKE_cachefile_reader_open(*cache_file, &data.reader, cob.ob, data.object_path);
   }
 
   switch (cache_file->type) {
     case CACHEFILE_TYPE_ALEMBIC:
 #  ifdef WITH_ALEMBIC
-      ABC_get_transform(data->reader, cob->matrix, time, cache_file->scale);
+      ABC_get_transform(data.reader, cob.matrix, time, cache_file->scale);
 #  endif
       break;
     case CACHEFILE_TYPE_USD:
 #  ifdef WITH_USD
       float4x4 mat;
       io::usd::USD_get_transform(
-          data->reader, mat, time * scene->frames_per_second(), cache_file->scale);
-      copy_m4_m4(cob->matrix, mat.ptr());
+          data.reader, mat, time * scene->frames_per_second(), cache_file->scale);
+      copy_m4_m4(cob.matrix, mat.ptr());
 #  endif
       break;
     case CACHE_FILE_TYPE_INVALID:
       break;
   }
 #else
-  UNUSED_VARS(con, cob);
+  UNUSED_VARS(con, &cob);
 #endif
 
   UNUSED_VARS(targets);
 }
 
-static void transformcache_copy(bConstraint *con, bConstraint *srccon)
+static void transformcache_copy(bConstraint &con, bConstraint &srccon)
 {
-  bTransformCacheConstraint *src = static_cast<bTransformCacheConstraint *>(srccon->data);
-  bTransformCacheConstraint *dst = static_cast<bTransformCacheConstraint *>(con->data);
+  bTransformCacheConstraint &src = *static_cast<bTransformCacheConstraint *>(srccon.data);
+  bTransformCacheConstraint &dst = *static_cast<bTransformCacheConstraint *>(con.data);
 
-  STRNCPY(dst->object_path, src->object_path);
-  dst->cache_file = src->cache_file;
-  dst->reader = nullptr;
-  dst->reader_object_path[0] = '\0';
+  STRNCPY(dst.object_path, src.object_path);
+  dst.cache_file = src.cache_file;
+  dst.reader = nullptr;
+  dst.reader_object_path[0] = '\0';
 }
 
-static void transformcache_free(bConstraint *con)
+static void transformcache_free(bConstraint &con)
 {
-  bTransformCacheConstraint *data = static_cast<bTransformCacheConstraint *>(con->data);
+  bTransformCacheConstraint &data = *static_cast<bTransformCacheConstraint *>(con.data);
 
-  if (data->reader) {
-    BKE_cachefile_reader_free(data->cache_file, &data->reader);
-    data->reader_object_path[0] = '\0';
+  if (data.reader) {
+    BKE_cachefile_reader_free(data.cache_file, &data.reader);
+    data.reader_object_path[0] = '\0';
   }
 }
 
 static void transformcache_new_data(void *cdata)
 {
-  bTransformCacheConstraint *data = static_cast<bTransformCacheConstraint *>(cdata);
+  bTransformCacheConstraint &data = *static_cast<bTransformCacheConstraint *>(cdata);
 
-  data->cache_file = nullptr;
+  data.cache_file = nullptr;
 }
 
 static bConstraintTypeInfo CTI_TRANSFORM_CACHE = {
@@ -5616,30 +5610,30 @@ static const bke::GeometryComponent *find_source_component(const bke::GeometrySe
   return nullptr;
 }
 
-static void geometry_attribute_free_data(bConstraint *con)
+static void geometry_attribute_free_data(bConstraint &con)
 {
-  bGeometryAttributeConstraint *data = static_cast<bGeometryAttributeConstraint *>(con->data);
-  MEM_SAFE_DELETE(data->attribute_name);
+  bGeometryAttributeConstraint &data = *static_cast<bGeometryAttributeConstraint *>(con.data);
+  MEM_SAFE_DELETE(data.attribute_name);
 }
 
-static void geometry_attribute_id_looper(bConstraint *con, ConstraintIDFunc func, void *userdata)
+static void geometry_attribute_id_looper(bConstraint &con, ConstraintIDFunc func, void *userdata)
 {
-  bGeometryAttributeConstraint *data = static_cast<bGeometryAttributeConstraint *>(con->data);
-  func(con, reinterpret_cast<ID **>(&data->target), false, userdata);
+  bGeometryAttributeConstraint &data = *static_cast<bGeometryAttributeConstraint *>(con.data);
+  func(con, reinterpret_cast<ID **>(&data.target), false, userdata);
 }
 
-static void geometry_attribute_copy_data(bConstraint *con, bConstraint *srccon)
+static void geometry_attribute_copy_data(bConstraint &con, bConstraint &srccon)
 {
-  const auto *src = static_cast<bGeometryAttributeConstraint *>(srccon->data);
-  auto *dst = static_cast<bGeometryAttributeConstraint *>(con->data);
-  dst->attribute_name = BLI_strdup_null(src->attribute_name);
+  const auto &src = *static_cast<bGeometryAttributeConstraint *>(srccon.data);
+  auto &dst = *static_cast<bGeometryAttributeConstraint *>(con.data);
+  dst.attribute_name = BLI_strdup_null(src.attribute_name);
 }
 
 static void geometry_attribute_new_data(void *cdata)
 {
-  bGeometryAttributeConstraint *data = static_cast<bGeometryAttributeConstraint *>(cdata);
-  data->attribute_name = BLI_strdup("position");
-  data->flags = MIX_LOC | MIX_ROT | MIX_SCALE;
+  bGeometryAttributeConstraint &data = *static_cast<bGeometryAttributeConstraint *>(cdata);
+  data.attribute_name = BLI_strdup("position");
+  data.flags = MIX_LOC | MIX_ROT | MIX_SCALE;
 }
 
 static int geometry_attribute_get_tars(bConstraint *con, ListBaseT<bConstraintTarget> *list)
@@ -5647,10 +5641,10 @@ static int geometry_attribute_get_tars(bConstraint *con, ListBaseT<bConstraintTa
   if (!con || !list) {
     return 0;
   }
-  bGeometryAttributeConstraint *data = static_cast<bGeometryAttributeConstraint *>(con->data);
+  bGeometryAttributeConstraint &data = *static_cast<bGeometryAttributeConstraint *>(con->data);
   bConstraintTarget *ct;
 
-  SINGLETARGETNS_GET_TARS(con, data->target, ct, list);
+  SINGLETARGETNS_GET_TARS(con, data.target, ct, list);
 
   return 1;
 }
@@ -5721,10 +5715,10 @@ static bool geometry_attribute_get_tarmat(Depsgraph * /*depsgraph*/,
 }
 
 static void geometry_attribute_evaluate(bConstraint *con,
-                                        bConstraintOb *cob,
+                                        bConstraintOb &cob,
                                         ListBaseT<bConstraintTarget> *targets)
 {
-  bConstraintTarget *ct = targets->first();
+  const bConstraintTarget *ct = targets->first();
   const bGeometryAttributeConstraint *data = static_cast<bGeometryAttributeConstraint *>(
       con->data);
 
@@ -5735,7 +5729,7 @@ static void geometry_attribute_evaluate(bConstraint *con,
 
   float target_mat[4][4];
   if (data->mix_mode == CON_ATTRIBUTE_MIX_REPLACE) {
-    copy_m4_m4(target_mat, cob->matrix);
+    copy_m4_m4(target_mat, cob.matrix);
   }
   else {
     unit_m4(target_mat);
@@ -5780,26 +5774,26 @@ static void geometry_attribute_evaluate(bConstraint *con,
   /* Finally, combine the matrices. */
   switch (data->mix_mode) {
     case CON_ATTRIBUTE_MIX_REPLACE:
-      copy_m4_m4(cob->matrix, target_mat);
+      copy_m4_m4(cob.matrix, target_mat);
       break;
     /* Simple matrix multiplication. */
     case CON_ATTRIBUTE_MIX_BEFORE_FULL:
-      mul_m4_m4m4(cob->matrix, target_mat, cob->matrix);
+      mul_m4_m4m4(cob.matrix, target_mat, cob.matrix);
       break;
     case CON_ATTRIBUTE_MIX_AFTER_FULL:
-      mul_m4_m4m4(cob->matrix, cob->matrix, target_mat);
+      mul_m4_m4m4(cob.matrix, cob.matrix, target_mat);
       break;
     /* Fully separate handling of channels. */
     case CON_ATTRIBUTE_MIX_BEFORE_SPLIT:
-      mul_m4_m4m4_split_channels(cob->matrix, target_mat, cob->matrix);
+      mul_m4_m4m4_split_channels(cob.matrix, target_mat, cob.matrix);
       break;
     case CON_ATTRIBUTE_MIX_AFTER_SPLIT:
-      mul_m4_m4m4_split_channels(cob->matrix, cob->matrix, target_mat);
+      mul_m4_m4m4_split_channels(cob.matrix, cob.matrix, target_mat);
       break;
   }
 
   if (data->apply_target_transform) {
-    mul_m4_m4m4(cob->matrix, ct->tar->object_to_world().ptr(), cob->matrix);
+    mul_m4_m4m4(cob.matrix, ct->tar->object_to_world().ptr(), cob.matrix);
   }
 }
 
@@ -5883,7 +5877,7 @@ const bConstraintTypeInfo *BKE_constraint_typeinfo_from_type(int type)
   return nullptr;
 }
 
-const bConstraintTypeInfo *BKE_constraint_typeinfo_get(bConstraint *con)
+const bConstraintTypeInfo *BKE_constraint_typeinfo_get(const bConstraint *con)
 {
   /* only return typeinfo for valid constraints */
   if (con) {
@@ -5903,7 +5897,7 @@ const bConstraintTypeInfo *BKE_constraint_typeinfo_get(bConstraint *con)
 /**
  * Helper function for #BKE_constraint_free_data() - unlinks references.
  */
-static void con_unlink_refs_cb(bConstraint * /*con*/,
+static void con_unlink_refs_cb(const bConstraint & /*con*/,
                                ID **idpoin,
                                bool is_reference,
                                void * /*user_data*/)
@@ -5919,23 +5913,23 @@ static void con_unlink_refs_cb(bConstraint * /*con*/,
  * \param flag: is unused right now, but it's kept as a reminder that new code may need to check
  * flags as well. See enum #LibraryForeachIDFlag in `BKE_lib_query.hh`.
  */
-static void con_invoke_id_looper(const bConstraintTypeInfo *cti,
-                                 bConstraint *con,
+static void con_invoke_id_looper(const bConstraintTypeInfo &cti,
+                                 bConstraint &con,
                                  ConstraintIDFunc func,
                                  const int /*flag*/,
                                  void *userdata)
 {
-  if (cti->id_looper) {
-    cti->id_looper(con, func, userdata);
+  if (cti.id_looper) {
+    cti.id_looper(con, func, userdata);
   }
 
-  func(con, reinterpret_cast<ID **>(&con->space_object), false, userdata);
+  func(con, reinterpret_cast<ID **>(&con.space_object), false, userdata);
 }
 
-void BKE_constraint_free_data_ex(bConstraint *con, bool do_id_user)
+void BKE_constraint_free_data_ex(bConstraint &con, bool do_id_user)
 {
-  if (con->data) {
-    const bConstraintTypeInfo *cti = BKE_constraint_typeinfo_get(con);
+  if (con.data) {
+    const bConstraintTypeInfo *cti = BKE_constraint_typeinfo_get(&con);
 
     if (cti) {
       /* perform any special freeing constraint may have */
@@ -5945,32 +5939,32 @@ void BKE_constraint_free_data_ex(bConstraint *con, bool do_id_user)
 
       /* unlink the referenced resources it uses */
       if (do_id_user) {
-        con_invoke_id_looper(cti, con, con_unlink_refs_cb, IDWALK_NOP, nullptr);
+        con_invoke_id_looper(*cti, con, con_unlink_refs_cb, IDWALK_NOP, nullptr);
       }
     }
 
     /* free constraint data now */
-    MEM_delete_void(con->data);
+    MEM_delete_void(con.data);
   }
 }
 
-void BKE_constraint_free_data(bConstraint *con)
+void BKE_constraint_free_data(bConstraint &con)
 {
   BKE_constraint_free_data_ex(con, true);
 }
 
-void BKE_constraints_free_ex(ListBaseT<bConstraint> *list, bool do_id_user)
+void BKE_constraints_free_ex(ListBaseT<bConstraint> &list, bool do_id_user)
 {
   /* Free constraint data and also any extra data */
-  for (bConstraint &con : *list) {
-    BKE_constraint_free_data_ex(&con, do_id_user);
+  for (bConstraint &con : list) {
+    BKE_constraint_free_data_ex(con, do_id_user);
   }
 
   /* Free the whole list */
-  list->free_no_destruct();
+  list.free_no_destruct();
 }
 
-void BKE_constraints_free(ListBaseT<bConstraint> *list)
+void BKE_constraints_free(ListBaseT<bConstraint> &list)
 {
   BKE_constraints_free_ex(list, true);
 }
@@ -5978,7 +5972,7 @@ void BKE_constraints_free(ListBaseT<bConstraint> *list)
 static bool constraint_remove(ListBaseT<bConstraint> *list, bConstraint *con)
 {
   if (con) {
-    BKE_constraint_free_data(con);
+    BKE_constraint_free_data(*con);
     BLI_freelinkN(list, con);
     return true;
   }
@@ -5986,15 +5980,15 @@ static bool constraint_remove(ListBaseT<bConstraint> *list, bConstraint *con)
   return false;
 }
 
-bool BKE_constraint_remove_ex(ListBaseT<bConstraint> *list, Object *ob, bConstraint *con)
+bool BKE_constraint_remove_ex(ListBaseT<bConstraint> *list, Object &ob, bConstraint &con)
 {
-  BKE_animdata_drivers_remove_for_rna_struct(ob->id, *RNA_Constraint, con);
+  BKE_animdata_drivers_remove_for_rna_struct(ob.id, *RNA_Constraint, &con);
 
-  const short type = con->type;
-  if (constraint_remove(list, con)) {
+  const short type = con.type;
+  if (constraint_remove(list, &con)) {
     /* ITASC needs to be rebuilt once a constraint is removed #26920. */
     if (ELEM(type, CONSTRAINT_TYPE_KINEMATIC, CONSTRAINT_TYPE_SPLINEIK)) {
-      BIK_clear_data(ob->pose);
+      BIK_clear_data(ob.pose);
     }
     return true;
   }
@@ -6003,157 +5997,160 @@ bool BKE_constraint_remove_ex(ListBaseT<bConstraint> *list, Object *ob, bConstra
 }
 
 bool BKE_constraint_apply_for_object(Depsgraph *depsgraph,
-                                     Scene *scene,
+                                     const Scene *scene,
                                      Object *ob,
-                                     bConstraint *con)
+                                     const bConstraint *con)
 {
   if (!con) {
     return false;
   }
 
-  const float ctime = BKE_scene_frame_get(scene);
+  const float ctime = BKE_scene_frame_get(*scene);
 
   /* Do this all in the evaluated domain (e.g. shrinkwrap needs to access evaluated constraint
    * target mesh). */
   Scene *scene_eval = DEG_get_evaluated_scene(depsgraph);
-  Object *ob_eval = DEG_get_evaluated(depsgraph, ob);
-  bConstraint *con_eval = BKE_constraints_find_name(&ob_eval->constraints, con->name);
+  Object &ob_eval = *DEG_get_evaluated(depsgraph, ob);
+  bConstraint *con_eval = BKE_constraints_find_name(&ob_eval.constraints, con->name);
 
-  bConstraint *new_con = BKE_constraint_duplicate_ex(con_eval, 0, ID_IS_EDITABLE(ob));
+  bConstraint *new_con = &BKE_constraint_duplicate_ex(con_eval, 0, ID_IS_EDITABLE(ob));
   ListBaseT<bConstraint> single_con = {new_con, new_con};
 
-  bConstraintOb *cob = BKE_constraints_make_evalob(
-      depsgraph, scene_eval, ob_eval, nullptr, CONSTRAINT_OBTYPE_OBJECT);
+  bConstraintOb &cob = *BKE_constraints_make_evalob(
+      depsgraph, scene_eval, &ob_eval, nullptr, CONSTRAINT_OBTYPE_OBJECT);
   /* Undo the effect of the current constraint stack evaluation. */
-  mul_m4_m4m4(cob->matrix, ob_eval->constinv, cob->matrix);
+  mul_m4_m4m4(cob.matrix, ob_eval.constinv, cob.matrix);
 
   /* Evaluate single constraint. */
-  BKE_constraints_solve(depsgraph, &single_con, cob, ctime);
+  BKE_constraints_solve(depsgraph, single_con, &cob, ctime);
   /* Copy transforms back. This will leave the object in a bad state
    * as ob->constinv will be wrong until next evaluation. */
-  BKE_constraints_clear_evalob(cob);
+  BKE_constraints_clear_evalob(&cob);
 
   /* Free the copied constraint. */
-  BKE_constraint_free_data(new_con);
+  BKE_constraint_free_data(*new_con);
   BLI_freelinkN(&single_con, new_con);
 
   /* Apply transform from matrix. */
-  BKE_object_apply_mat4(ob, ob_eval->object_to_world().ptr(), true, true);
+  BKE_object_apply_mat4(*ob, ob_eval.object_to_world().ptr(), true, true);
 
   return true;
 }
 
 bool BKE_constraint_apply_and_remove_for_object(Depsgraph *depsgraph,
-                                                Scene *scene,
+                                                const Scene *scene,
                                                 ListBaseT<bConstraint> *constraints,
                                                 Object *ob,
-                                                bConstraint *con)
+                                                bConstraint &con)
 {
-  if (!BKE_constraint_apply_for_object(depsgraph, scene, ob, con)) {
+  if (!BKE_constraint_apply_for_object(depsgraph, scene, ob, &con)) {
     return false;
   }
 
-  return BKE_constraint_remove_ex(constraints, ob, con);
+  return BKE_constraint_remove_ex(constraints, *ob, con);
 }
 
-bool BKE_constraint_apply_for_pose(
-    Depsgraph *depsgraph, Scene *scene, Object *ob, bPoseChannel *pchan, bConstraint *con)
+bool BKE_constraint_apply_for_pose(Depsgraph *depsgraph,
+                                   const Scene *scene,
+                                   Object *ob,
+                                   bPoseChannel *pchan,
+                                   const bConstraint *con)
 {
   if (!con) {
     return false;
   }
 
-  const float ctime = BKE_scene_frame_get(scene);
+  const float ctime = BKE_scene_frame_get(*scene);
 
   /* Do this all in the evaluated domain (e.g. shrinkwrap needs to access evaluated constraint
    * target mesh). */
   Scene *scene_eval = DEG_get_evaluated_scene(depsgraph);
-  Object *ob_eval = DEG_get_evaluated(depsgraph, ob);
-  bPoseChannel *pchan_eval = BKE_pose_channel_find_name(ob_eval->pose, pchan->name);
-  bConstraint *con_eval = BKE_constraints_find_name(&pchan_eval->constraints, con->name);
+  Object &ob_eval = *DEG_get_evaluated(depsgraph, ob);
+  bPoseChannel &pchan_eval = *BKE_pose_channel_find_name(ob_eval.pose, pchan->name);
+  bConstraint *con_eval = BKE_constraints_find_name(&pchan_eval.constraints, con->name);
 
-  bConstraint *new_con = BKE_constraint_duplicate_ex(con_eval, 0, ID_IS_EDITABLE(ob));
+  bConstraint &new_con = BKE_constraint_duplicate_ex(con_eval, 0, ID_IS_EDITABLE(ob));
   ListBaseT<bConstraint> single_con;
-  single_con.first_ = new_con;
-  single_con.last_ = new_con;
+  single_con.first_ = &new_con;
+  single_con.last_ = &new_con;
 
   float vec[3];
-  copy_v3_v3(vec, pchan_eval->pose_mat[3]);
+  copy_v3_v3(vec, pchan_eval.pose_mat[3]);
 
-  bConstraintOb *cob = BKE_constraints_make_evalob(
-      depsgraph, scene_eval, ob_eval, pchan_eval, CONSTRAINT_OBTYPE_BONE);
+  bConstraintOb &cob = *BKE_constraints_make_evalob(
+      depsgraph, scene_eval, &ob_eval, &pchan_eval, CONSTRAINT_OBTYPE_BONE);
   /* Undo the effects of currently applied constraints. */
-  mul_m4_m4m4(cob->matrix, pchan_eval->constinv, cob->matrix);
+  mul_m4_m4m4(cob.matrix, pchan_eval.constinv, cob.matrix);
   /* Evaluate single constraint. */
-  BKE_constraints_solve(depsgraph, &single_con, cob, ctime);
-  BKE_constraints_clear_evalob(cob);
+  BKE_constraints_solve(depsgraph, single_con, &cob, ctime);
+  BKE_constraints_clear_evalob(&cob);
 
   /* Free the copied constraint. */
   BKE_constraint_free_data(new_con);
-  BLI_freelinkN(&single_con, new_con);
+  BLI_freelinkN(&single_con, &new_con);
 
   /* Prevent constraints breaking a chain. */
-  Bone *pchan_bone = pchan->bone_get(*ob);
-  if (pchan_bone->flag & BONE_CONNECTED) {
-    copy_v3_v3(pchan_eval->pose_mat[3], vec);
+  const Bone &pchan_bone = *pchan->bone_get(*ob);
+  if (pchan_bone.flag & BONE_CONNECTED) {
+    copy_v3_v3(pchan_eval.pose_mat[3], vec);
   }
 
   /* Apply transform from matrix. */
   float mat[4][4];
-  BKE_armature_mat_pose_to_bone({pchan, pchan_bone}, pchan_eval->pose_mat, mat);
-  BKE_pchan_apply_mat4(pchan, mat, true);
+  BKE_armature_mat_pose_to_bone({pchan, &pchan_bone}, pchan_eval.pose_mat, mat);
+  BKE_pchan_apply_mat4(*pchan, mat, true);
 
   return true;
 }
 
 bool BKE_constraint_apply_and_remove_for_pose(Depsgraph *depsgraph,
-                                              Scene *scene,
+                                              const Scene *scene,
                                               ListBaseT<bConstraint> *constraints,
                                               Object *ob,
-                                              bConstraint *con,
+                                              bConstraint &con,
                                               bPoseChannel *pchan)
 {
-  if (!BKE_constraint_apply_for_pose(depsgraph, scene, ob, pchan, con)) {
+  if (!BKE_constraint_apply_for_pose(depsgraph, scene, ob, pchan, &con)) {
     return false;
   }
 
-  return BKE_constraint_remove_ex(constraints, ob, con);
+  return BKE_constraint_remove_ex(constraints, *ob, con);
 }
 
-void BKE_constraint_panel_expand(bConstraint *con)
+void BKE_constraint_panel_expand(bConstraint &con)
 {
-  con->ui_expand_flag |= UI_PANEL_DATA_EXPAND_ROOT;
+  con.ui_expand_flag |= UI_PANEL_DATA_EXPAND_ROOT;
 }
 
 /* ......... */
 
 /* Creates a new constraint, initializes its data, and returns it */
-static bConstraint *add_new_constraint_internal(const char *name, eBConstraint_Types type)
+static bConstraint &add_new_constraint_internal(const char *name, eBConstraint_Types type)
 {
-  bConstraint *con = MEM_new<bConstraint>("Constraint");
+  bConstraint &con = *MEM_new<bConstraint>("Constraint");
   const bConstraintTypeInfo *cti = BKE_constraint_typeinfo_from_type(type);
   const char *newName;
 
   /* Set up a generic constraint data-block. */
-  con->type = type;
-  con->flag |= CONSTRAINT_OVERRIDE_LIBRARY_LOCAL;
-  con->enforce = 1.0f;
+  con.type = type;
+  con.flag |= CONSTRAINT_OVERRIDE_LIBRARY_LOCAL;
+  con.enforce = 1.0f;
 
   /* Only open the main panel when constraints are created, not the sub-panels. */
-  con->ui_expand_flag = UI_PANEL_DATA_EXPAND_ROOT;
+  con.ui_expand_flag = UI_PANEL_DATA_EXPAND_ROOT;
   if (ELEM(type, CONSTRAINT_TYPE_ACTION, CONSTRAINT_TYPE_SPLINEIK)) {
     /* Expand the two sub-panels in the cases where the main panel barely has any properties. */
-    con->ui_expand_flag |= UI_SUBPANEL_DATA_EXPAND_1 | UI_SUBPANEL_DATA_EXPAND_2;
+    con.ui_expand_flag |= UI_SUBPANEL_DATA_EXPAND_1 | UI_SUBPANEL_DATA_EXPAND_2;
   }
 
   /* Determine a basic name, and info */
   if (cti) {
     /* initialize constraint data */
-    con->data = MEM_new_zeroed(cti->size, cti->struct_name);
+    con.data = MEM_new_zeroed(cti->size, cti->struct_name);
 
     /* only constraints that change any settings need this */
     if (cti->new_data) {
-      cti->new_data(con->data);
+      cti->new_data(con.data);
     }
 
     /* if no name is provided, use the type of the constraint as the name */
@@ -6166,14 +6163,14 @@ static bConstraint *add_new_constraint_internal(const char *name, eBConstraint_T
   }
 
   /* copy the name */
-  STRNCPY_UTF8(con->name, newName);
+  STRNCPY_UTF8(con.name, newName);
 
   /* return the new constraint */
   return con;
 }
 
 /* Add a newly created constraint to the constraint list. */
-static void add_new_constraint_to_list(Object *ob, bPoseChannel *pchan, bConstraint *con)
+static void add_new_constraint_to_list(Object *ob, bPoseChannel *pchan, bConstraint &con)
 {
   ListBaseT<bConstraint> *list;
 
@@ -6184,16 +6181,16 @@ static void add_new_constraint_to_list(Object *ob, bPoseChannel *pchan, bConstra
     /* add new constraint to end of list of constraints before ensuring that it has a unique name
      * (otherwise unique-naming code will fail, since it assumes element exists in list)
      */
-    BLI_addtail(list, con);
+    BLI_addtail(list, &con);
     BKE_constraint_unique_name(con, list);
 
     /* make this constraint the active one */
-    BKE_constraints_active_set(list, con);
+    BKE_constraints_active_set(list, &con);
   }
 }
 
 /* if pchan is not nullptr then assume we're adding a pose constraint */
-static bConstraint *add_new_constraint(Object *ob,
+static bConstraint &add_new_constraint(Object *ob,
                                        bPoseChannel *pchan,
                                        const char *name,
                                        eBConstraint_Types type)
@@ -6201,9 +6198,9 @@ static bConstraint *add_new_constraint(Object *ob,
   bConstraint *con;
 
   /* add the constraint */
-  con = add_new_constraint_internal(name, type);
+  con = &add_new_constraint_internal(name, type);
 
-  add_new_constraint_to_list(ob, pchan, con);
+  add_new_constraint_to_list(ob, pchan, *con);
 
   /* set type+owner specific immutable settings */
   /* TODO: does action constraint need anything here - i.e. spaceonce? */
@@ -6221,8 +6218,8 @@ static bConstraint *add_new_constraint(Object *ob,
        * for objects the Local space doesn't make sense (#78462, D6095 etc).
        * So only default to Before (Split) if the constraint is on a bone. */
       if (pchan) {
-        bActionConstraint *data = static_cast<bActionConstraint *>(con->data);
-        data->mix_mode = ACTCON_MIX_BEFORE_SPLIT;
+        bActionConstraint &data = *static_cast<bActionConstraint *>(con->data);
+        data.mix_mode = ACTCON_MIX_BEFORE_SPLIT;
         con->ownspace = CONSTRAINT_SPACE_LOCAL;
       }
       break;
@@ -6231,16 +6228,16 @@ static bConstraint *add_new_constraint(Object *ob,
       break;
   }
 
-  return con;
+  return *con;
 }
 
-bool BKE_constraint_target_uses_bbone(bConstraint *con, bConstraintTarget *ct)
+bool BKE_constraint_target_uses_bbone(const bConstraint &con, const bConstraintTarget &ct)
 {
-  if (ct->flag & CONSTRAINT_TAR_CUSTOM_SPACE) {
+  if (ct.flag & CONSTRAINT_TAR_CUSTOM_SPACE) {
     return false;
   }
 
-  return (con->flag & CONSTRAINT_BBONE_SHAPE) || (con->type == CONSTRAINT_TYPE_ARMATURE);
+  return (con.flag & CONSTRAINT_BBONE_SHAPE) || (con.type == CONSTRAINT_TYPE_ARMATURE);
 }
 
 /* ......... */
@@ -6254,26 +6251,26 @@ bConstraint *BKE_constraint_add_for_pose(Object *ob,
     return nullptr;
   }
 
-  return add_new_constraint(ob, pchan, name, type);
+  return &add_new_constraint(ob, pchan, name, type);
 }
 
-bConstraint *BKE_constraint_add_for_object(Object *ob, const char *name, eBConstraint_Types type)
+bConstraint &BKE_constraint_add_for_object(Object *ob, const char *name, eBConstraint_Types type)
 {
   return add_new_constraint(ob, nullptr, name, type);
 }
 
 /* ......... */
 
-void BKE_constraints_id_loop(ListBaseT<bConstraint> *conlist,
+void BKE_constraints_id_loop(ListBaseT<bConstraint> &conlist,
                              ConstraintIDFunc func,
                              const int flag,
                              void *userdata)
 {
-  for (bConstraint &con : *conlist) {
+  for (bConstraint &con : conlist) {
     const bConstraintTypeInfo *cti = BKE_constraint_typeinfo_get(&con);
 
     if (cti) {
-      con_invoke_id_looper(cti, &con, func, flag, userdata);
+      con_invoke_id_looper(*cti, con, func, flag, userdata);
     }
   }
 }
@@ -6281,7 +6278,7 @@ void BKE_constraints_id_loop(ListBaseT<bConstraint> *conlist,
 /* ......... */
 
 /* helper for BKE_constraints_copy(), to be used for making sure that ID's are valid */
-static void con_extern_cb(bConstraint * /*con*/,
+static void con_extern_cb(const bConstraint & /*con*/,
                           ID **idpoin,
                           bool /*is_reference*/,
                           void * /*user_data*/)
@@ -6295,7 +6292,7 @@ static void con_extern_cb(bConstraint * /*con*/,
  * Helper for #BKE_constraints_copy(),
  * to be used for making sure that user-counts of copied ID's are fixed up.
  */
-static void con_fix_copied_refs_cb(bConstraint * /*con*/,
+static void con_fix_copied_refs_cb(const bConstraint & /*con*/,
                                    ID **idpoin,
                                    bool is_reference,
                                    void * /*user_data*/)
@@ -6307,7 +6304,7 @@ static void con_fix_copied_refs_cb(bConstraint * /*con*/,
 }
 
 /** Copies a single constraint's data (\a dst must already be a shallow copy of \a src). */
-static void constraint_copy_data_ex(bConstraint *dst,
+static void constraint_copy_data_ex(bConstraint &dst,
                                     bConstraint *src,
                                     const int flag,
                                     const bool do_extern)
@@ -6315,33 +6312,33 @@ static void constraint_copy_data_ex(bConstraint *dst,
   const bConstraintTypeInfo *cti = BKE_constraint_typeinfo_get(src);
 
   /* make a new copy of the constraint's data */
-  dst->data = MEM_dupalloc_void(dst->data);
+  dst.data = MEM_dupalloc_void(dst.data);
 
   /* only do specific constraints if required */
   if (cti) {
     /* perform custom copying operations if needed */
     if (cti->copy_data) {
-      cti->copy_data(dst, src);
+      cti->copy_data(dst, *src);
     }
 
     /* Fix user-counts for all referenced data that need it. */
     if ((flag & LIB_ID_CREATE_NO_USER_REFCOUNT) == 0) {
-      con_invoke_id_looper(cti, dst, con_fix_copied_refs_cb, IDWALK_NOP, nullptr);
+      con_invoke_id_looper(*cti, dst, con_fix_copied_refs_cb, IDWALK_NOP, nullptr);
     }
 
     /* For proxies we don't want to make external. */
     if (do_extern) {
       /* go over used ID-links for this constraint to ensure that they are valid for proxies */
-      con_invoke_id_looper(cti, dst, con_extern_cb, IDWALK_NOP, nullptr);
+      con_invoke_id_looper(*cti, dst, con_extern_cb, IDWALK_NOP, nullptr);
     }
   }
 }
 
-bConstraint *BKE_constraint_duplicate_ex(bConstraint *src, const int flag, const bool do_extern)
+bConstraint &BKE_constraint_duplicate_ex(bConstraint *src, const int flag, const bool do_extern)
 {
-  bConstraint *dst = MEM_dupalloc(src);
+  bConstraint &dst = *MEM_dupalloc(src);
   constraint_copy_data_ex(dst, src, flag, do_extern);
-  dst->next = dst->prev = nullptr;
+  dst.next = dst.prev = nullptr;
   return dst;
 }
 
@@ -6351,40 +6348,40 @@ bConstraint *BKE_constraint_copy_for_pose(Object *ob, bPoseChannel *pchan, bCons
     return nullptr;
   }
 
-  bConstraint *new_con = BKE_constraint_duplicate_ex(src, 0, ID_IS_EDITABLE(ob));
+  bConstraint &new_con = BKE_constraint_duplicate_ex(src, 0, ID_IS_EDITABLE(ob));
   add_new_constraint_to_list(ob, pchan, new_con);
-  return new_con;
+  return &new_con;
 }
 
-bConstraint *BKE_constraint_copy_for_object(Object *ob, bConstraint *src)
+bConstraint &BKE_constraint_copy_for_object(Object *ob, bConstraint *src)
 {
-  bConstraint *new_con = BKE_constraint_duplicate_ex(src, 0, ID_IS_EDITABLE(ob));
+  bConstraint &new_con = BKE_constraint_duplicate_ex(src, 0, ID_IS_EDITABLE(ob));
   add_new_constraint_to_list(ob, nullptr, new_con);
   return new_con;
 }
 
-void BKE_constraints_copy_ex(ListBaseT<bConstraint> *dst,
-                             const ListBaseT<bConstraint> *src,
+void BKE_constraints_copy_ex(ListBaseT<bConstraint> &dst,
+                             const ListBaseT<bConstraint> &src,
                              const int flag,
                              bool do_extern)
 {
   bConstraint *con, *srccon;
 
-  dst->clear_no_delete();
-  BLI_duplicatelist(dst, src);
+  dst.clear_no_delete();
+  BLI_duplicatelist(&dst, &src);
 
-  for (con = dst->first(), srccon = src->first(); con && srccon;
+  for (con = dst.first(), srccon = src.first(); con && srccon;
        srccon = srccon->next, con = con->next)
   {
-    constraint_copy_data_ex(con, srccon, flag, do_extern);
+    constraint_copy_data_ex(*con, srccon, flag, do_extern);
     if ((flag & LIB_ID_COPY_NO_LIB_OVERRIDE_LOCAL_DATA_FLAG) == 0) {
       con->flag |= CONSTRAINT_OVERRIDE_LIBRARY_LOCAL;
     }
   }
 }
 
-void BKE_constraints_copy(ListBaseT<bConstraint> *dst,
-                          const ListBaseT<bConstraint> *src,
+void BKE_constraints_copy(ListBaseT<bConstraint> &dst,
+                          const ListBaseT<bConstraint> &src,
                           bool do_extern)
 {
   BKE_constraints_copy_ex(dst, src, 0, do_extern);
@@ -6392,7 +6389,7 @@ void BKE_constraints_copy(ListBaseT<bConstraint> *dst,
 
 /* ......... */
 
-bConstraint *BKE_constraints_find_name(ListBaseT<bConstraint> *list, const char *name)
+bConstraint *BKE_constraints_find_name(const ListBaseT<bConstraint> *list, const char *name)
 {
   return static_cast<bConstraint *>(BLI_findstring(list, name, offsetof(bConstraint, name)));
 }
@@ -6413,7 +6410,7 @@ bConstraint *BKE_constraints_active_get(ListBaseT<bConstraint> *list)
   return nullptr;
 }
 
-void BKE_constraints_active_set(ListBaseT<bConstraint> *list, bConstraint *con)
+void BKE_constraints_active_set(ListBaseT<bConstraint> *list, const bConstraint *con)
 {
 
   if (list) {
@@ -6428,21 +6425,21 @@ void BKE_constraints_active_set(ListBaseT<bConstraint> *list, bConstraint *con)
   }
 }
 
-bool BKE_constraint_has_influence(const bConstraint *con)
+bool BKE_constraint_has_influence(const bConstraint &con)
 {
-  if (con->flag & CONSTRAINT_OFF) {
+  if (con.flag & CONSTRAINT_OFF) {
     return false;
   }
-  if (con->enforce == 0.0f) {
+  if (con.enforce == 0.0f) {
     return false;
   }
-  if (con->flag & CONSTRAINT_DISABLE) {
-    if (con->type != CONSTRAINT_TYPE_KINEMATIC) {
+  if (con.flag & CONSTRAINT_DISABLE) {
+    if (con.type != CONSTRAINT_TYPE_KINEMATIC) {
       return false;
     }
     /* Targetless/Auto IK constraints still need to be considered "active". */
-    bKinematicConstraint *data = static_cast<bKinematicConstraint *>(con->data);
-    if ((data->flag & (CONSTRAINT_IK_AUTO | CONSTRAINT_IK_TEMP)) == 0) {
+    const bKinematicConstraint &data = *static_cast<bKinematicConstraint *>(con.data);
+    if ((data.flag & (CONSTRAINT_IK_AUTO | CONSTRAINT_IK_TEMP)) == 0) {
       return false;
     }
   }
@@ -6450,11 +6447,11 @@ bool BKE_constraint_has_influence(const bConstraint *con)
   return true;
 }
 
-static bConstraint *constraint_list_find_from_target(ListBaseT<bConstraint> *constraints,
-                                                     bConstraintTarget *tgt)
+static bConstraint *constraint_list_find_from_target(ListBaseT<bConstraint> &constraints,
+                                                     const bConstraintTarget *tgt)
 {
-  for (bConstraint &con : *constraints) {
-    ListBaseT<bConstraintTarget> *targets = nullptr;
+  for (bConstraint &con : constraints) {
+    const ListBaseT<bConstraintTarget> *targets = nullptr;
 
     if (con.type == CONSTRAINT_TYPE_ARMATURE) {
       targets = &(static_cast<bArmatureConstraint *>(con.data))->targets;
@@ -6468,23 +6465,23 @@ static bConstraint *constraint_list_find_from_target(ListBaseT<bConstraint> *con
   return nullptr;
 }
 
-bConstraint *BKE_constraint_find_from_target(Object *ob,
-                                             bConstraintTarget *tgt,
+bConstraint *BKE_constraint_find_from_target(Object &ob,
+                                             const bConstraintTarget *tgt,
                                              bPoseChannel **r_pchan)
 {
   if (r_pchan != nullptr) {
     *r_pchan = nullptr;
   }
 
-  bConstraint *result = constraint_list_find_from_target(&ob->constraints, tgt);
+  bConstraint *result = constraint_list_find_from_target(ob.constraints, tgt);
 
   if (result != nullptr) {
     return result;
   }
 
-  if (ob->pose != nullptr) {
-    for (bPoseChannel &pchan : ob->pose->chanbase) {
-      result = constraint_list_find_from_target(&pchan.constraints, tgt);
+  if (ob.pose != nullptr) {
+    for (bPoseChannel &pchan : ob.pose->chanbase) {
+      result = constraint_list_find_from_target(pchan.constraints, tgt);
 
       if (result != nullptr) {
         if (r_pchan != nullptr) {
@@ -6502,7 +6499,7 @@ bConstraint *BKE_constraint_find_from_target(Object *ob,
 /* Finds the original copy of the constraint based on an evaluated copy. */
 static bConstraint *constraint_find_original(Object *ob,
                                              bPoseChannel *pchan,
-                                             bConstraint *con,
+                                             const bConstraint *con,
                                              Object **r_orig_ob)
 {
   Object *orig_ob = DEG_get_original(ob);
@@ -6548,15 +6545,15 @@ static bConstraint *constraint_find_original(Object *ob,
   return nullptr;
 }
 
-static bConstraint *constraint_find_original_for_update(bConstraintOb *cob, bConstraint *con)
+static bConstraint *constraint_find_original_for_update(bConstraintOb &cob, const bConstraint *con)
 {
   /* Write the computed distance back to the master copy if in copy-on-eval evaluation. */
-  if (!DEG_is_active(cob->depsgraph)) {
+  if (!DEG_is_active(cob.depsgraph)) {
     return nullptr;
   }
 
   Object *orig_ob = nullptr;
-  bConstraint *orig_con = constraint_find_original(cob->ob, cob->pchan, con, &orig_ob);
+  bConstraint *orig_con = constraint_find_original(cob.ob, cob.pchan, con, &orig_ob);
 
   if (orig_con != nullptr) {
     DEG_id_tag_update(&orig_ob->id, ID_RECALC_SYNC_TO_EVAL | ID_RECALC_TRANSFORM);
@@ -6573,9 +6570,9 @@ bool BKE_constraint_is_nonlocal_in_liboverride(const Object *ob, const bConstrai
 
 /* -------- Target-Matrix Stuff ------- */
 
-int BKE_constraint_targets_get(bConstraint *con, ListBaseT<bConstraintTarget> *r_targets)
+int BKE_constraint_targets_get(bConstraint *con, ListBaseT<bConstraintTarget> &r_targets)
 {
-  r_targets->clear_no_delete();
+  r_targets.clear_no_delete();
 
   const bConstraintTypeInfo *cti = BKE_constraint_typeinfo_get(con);
 
@@ -6587,13 +6584,13 @@ int BKE_constraint_targets_get(bConstraint *con, ListBaseT<bConstraintTarget> *r
 
   /* Constraint-specific targets. */
   if (cti->get_constraint_targets) {
-    count = cti->get_constraint_targets(con, r_targets);
+    count = cti->get_constraint_targets(con, &r_targets);
   }
 
   /* Add the custom target. */
-  if (is_custom_space_needed(con)) {
+  if (is_custom_space_needed(*con)) {
     bConstraintTarget *ct;
-    SINGLETARGET_GET_TARS(con, con->space_object, con->space_subtarget, ct, r_targets);
+    SINGLETARGET_GET_TARS(con, con->space_object, con->space_subtarget, ct, &r_targets);
     ct->space = CONSTRAINT_SPACE_WORLD;
     ct->flag |= CONSTRAINT_TAR_CUSTOM_SPACE;
     count++;
@@ -6603,7 +6600,7 @@ int BKE_constraint_targets_get(bConstraint *con, ListBaseT<bConstraintTarget> *r
 }
 
 void BKE_constraint_targets_flush(bConstraint *con,
-                                  ListBaseT<bConstraintTarget> *targets,
+                                  ListBaseT<bConstraintTarget> &targets,
                                   bool no_copy)
 {
   const bConstraintTypeInfo *cti = BKE_constraint_typeinfo_get(con);
@@ -6613,22 +6610,22 @@ void BKE_constraint_targets_flush(bConstraint *con,
   }
 
   /* Remove the custom target. */
-  bConstraintTarget *ct = targets->last();
+  bConstraintTarget *ct = targets.last();
 
   if (ct && (ct->flag & CONSTRAINT_TAR_CUSTOM_SPACE)) {
-    BLI_assert(is_custom_space_needed(con));
+    BLI_assert(is_custom_space_needed(*con));
 
     if (!no_copy) {
       con->space_object = ct->tar;
       STRNCPY_UTF8(con->space_subtarget, ct->subtarget);
     }
 
-    BLI_freelinkN(targets, ct);
+    BLI_freelinkN(&targets, ct);
   }
 
   /* Release the constraint-specific targets. */
   if (cti->flush_constraint_targets) {
-    cti->flush_constraint_targets(con, targets, no_copy);
+    cti->flush_constraint_targets(con, &targets, no_copy);
   }
 }
 
@@ -6703,7 +6700,7 @@ void BKE_constraint_target_matrix_get(Depsgraph *depsgraph,
 void BKE_constraint_targets_for_solving_get(Depsgraph *depsgraph,
                                             bConstraint *con,
                                             bConstraintOb *cob,
-                                            ListBaseT<bConstraintTarget> *targets,
+                                            ListBaseT<bConstraintTarget> &targets,
                                             float ctime)
 {
   const bConstraintTypeInfo *cti = BKE_constraint_typeinfo_get(con);
@@ -6713,7 +6710,7 @@ void BKE_constraint_targets_for_solving_get(Depsgraph *depsgraph,
      * - constraints should use ct->matrix, not directly accessing values
      * - ct->matrix members have not yet been calculated here!
      */
-    cti->get_constraint_targets(con, targets);
+    cti->get_constraint_targets(con, &targets);
 
     /* The Armature constraint doesn't need ct->matrix for evaluate at all. */
     if (ELEM(cti->type, CONSTRAINT_TYPE_ARMATURE)) {
@@ -6724,12 +6721,12 @@ void BKE_constraint_targets_for_solving_get(Depsgraph *depsgraph,
      * - calculate if possible, otherwise just initialize as identity matrix
      */
     if (cti->get_target_matrix) {
-      for (bConstraintTarget &ct : *targets) {
+      for (bConstraintTarget &ct : targets) {
         cti->get_target_matrix(depsgraph, con, cob, &ct, ctime);
       }
     }
     else {
-      for (bConstraintTarget &ct : *targets) {
+      for (bConstraintTarget &ct : targets) {
         unit_m4(ct.matrix);
       }
     }
@@ -6738,7 +6735,7 @@ void BKE_constraint_targets_for_solving_get(Depsgraph *depsgraph,
 
 void BKE_constraint_custom_object_space_init(bConstraintOb *cob, bConstraint *con)
 {
-  if (con && con->space_object && is_custom_space_needed(con)) {
+  if (con && con->space_object && is_custom_space_needed(*con)) {
     /* Basically default_get_tarmat but without the unused parameters. */
     constraint_target_to_mat4(con->space_object,
                               con->space_subtarget,
@@ -6758,7 +6755,7 @@ void BKE_constraint_custom_object_space_init(bConstraintOb *cob, bConstraint *co
 /* ---------- Evaluation ----------- */
 
 void BKE_constraints_solve(Depsgraph *depsgraph,
-                           ListBaseT<bConstraint> *conlist,
+                           ListBaseT<bConstraint> &conlist,
                            bConstraintOb *cob,
                            float ctime)
 {
@@ -6771,7 +6768,7 @@ void BKE_constraints_solve(Depsgraph *depsgraph,
   }
 
   /* loop over available constraints, solving and blending them */
-  for (bConstraint &con : *conlist) {
+  for (bConstraint &con : conlist) {
     const bConstraintTypeInfo *cti = BKE_constraint_typeinfo_get(&con);
     ListBaseT<bConstraintTarget> targets = {nullptr, nullptr};
 
@@ -6779,7 +6776,7 @@ void BKE_constraints_solve(Depsgraph *depsgraph,
     if (cti == nullptr) {
       continue;
     }
-    if (!BKE_constraint_has_influence(&con)) {
+    if (!BKE_constraint_has_influence(con)) {
       continue;
     }
     /* these constraints can't be evaluated anyway */
@@ -6803,10 +6800,10 @@ void BKE_constraints_solve(Depsgraph *depsgraph,
         cob->ob, cob->pchan, cob, cob->matrix, CONSTRAINT_SPACE_WORLD, con.ownspace, false);
 
     /* prepare targets for constraint solving */
-    BKE_constraint_targets_for_solving_get(depsgraph, &con, cob, &targets, ctime);
+    BKE_constraint_targets_for_solving_get(depsgraph, &con, cob, targets, ctime);
 
     /* Solve the constraint and put result in cob->matrix */
-    cti->evaluate_constraint(&con, cob, &targets);
+    cti->evaluate_constraint(&con, *cob, &targets);
 
     /* clear targets after use
      * - this should free temp targets but no data should be copied back
@@ -6837,40 +6834,40 @@ void BKE_constraints_solve(Depsgraph *depsgraph,
   }
 }
 
-void BKE_constraint_blend_write(BlendWriter *writer, ListBaseT<bConstraint> *conlist)
+void BKE_constraint_blend_write(BlendWriter &writer, ListBaseT<bConstraint> &conlist)
 {
-  for (bConstraint &con : *conlist) {
+  for (bConstraint &con : conlist) {
     const bConstraintTypeInfo *cti = BKE_constraint_typeinfo_get(&con);
 
     /* Write the specific data */
     if (cti && con.data) {
       /* firstly, just write the plain con->data struct */
-      writer->write_struct_by_name(cti->struct_name, con.data);
+      writer.write_struct_by_name(cti->struct_name, con.data);
 
       /* do any constraint specific stuff */
       switch (con.type) {
         case CONSTRAINT_TYPE_ARMATURE: {
-          bArmatureConstraint *data = static_cast<bArmatureConstraint *>(con.data);
+          const bArmatureConstraint &data = *static_cast<bArmatureConstraint *>(con.data);
 
           /* write targets */
-          for (bConstraintTarget &ct : data->targets) {
-            writer->write_struct(&ct);
+          for (const bConstraintTarget &ct : data.targets) {
+            writer.write_struct(&ct);
           }
 
           break;
         }
         case CONSTRAINT_TYPE_SPLINEIK: {
-          bSplineIKConstraint *data = static_cast<bSplineIKConstraint *>(con.data);
+          const bSplineIKConstraint &data = *static_cast<bSplineIKConstraint *>(con.data);
 
           /* write points array */
-          writer->write_float_array(data->numpoints, data->points);
+          writer.write_float_array(data.numpoints, data.points);
 
           break;
         }
         case CONSTRAINT_TYPE_GEOMETRY_ATTRIBUTE: {
-          bGeometryAttributeConstraint *data = static_cast<bGeometryAttributeConstraint *>(
+          const bGeometryAttributeConstraint &data = *static_cast<bGeometryAttributeConstraint *>(
               con.data);
-          writer->write_string(data->attribute_name);
+          writer.write_string(data.attribute_name);
           break;
         }
         default:
@@ -6879,16 +6876,16 @@ void BKE_constraint_blend_write(BlendWriter *writer, ListBaseT<bConstraint> *con
     }
 
     /* Write the constraint */
-    writer->write_struct(&con);
+    writer.write_struct(&con);
   }
 }
 
-void BKE_constraint_blend_read_data(BlendDataReader *reader,
-                                    ID *id_owner,
-                                    ListBaseT<bConstraint> *lb)
+void BKE_constraint_blend_read_data(BlendDataReader &reader,
+                                    const ID *id_owner,
+                                    ListBaseT<bConstraint> &lb)
 {
-  BLO_read_struct_list(reader, bConstraint, lb);
-  for (bConstraint &con : *lb) {
+  BLO_read_struct_list(&reader, bConstraint, lb);
+  for (bConstraint &con : lb) {
     const bConstraintTypeInfo *cti = BKE_constraint_typeinfo_get(&con);
     if (cti) {
       con.data = BLO_read_struct_by_name_array(reader, cti->struct_name, 1, con.data);
@@ -6912,41 +6909,42 @@ void BKE_constraint_blend_read_data(BlendDataReader *reader,
 
     switch (con.type) {
       case CONSTRAINT_TYPE_ARMATURE: {
-        bArmatureConstraint *data = static_cast<bArmatureConstraint *>(con.data);
+        bArmatureConstraint &data = *static_cast<bArmatureConstraint *>(con.data);
 
-        BLO_read_struct_list(reader, bConstraintTarget, &data->targets);
+        BLO_read_struct_list(&reader, bConstraintTarget, data.targets);
 
         break;
       }
       case CONSTRAINT_TYPE_SPLINEIK: {
-        bSplineIKConstraint *data = static_cast<bSplineIKConstraint *>(con.data);
+        bSplineIKConstraint &data = *static_cast<bSplineIKConstraint *>(con.data);
 
-        BLO_read_array_and_validate_size(reader, &data->points, &data->numpoints);
+        BLO_read_array_and_validate_size(&reader, &data.points, &data.numpoints);
 
         /* Clamp spline IK chain lengths to a value that will not crash Blender versions older than
          * 5.3, which may be encountered when opening future versions' .blend files. */
-        CLAMP(data->chainlen, 0, 255);
+        CLAMP(data.chainlen, 0, 255);
         break;
       }
       case CONSTRAINT_TYPE_KINEMATIC: {
-        bKinematicConstraint *data = static_cast<bKinematicConstraint *>(con.data);
+        bKinematicConstraint &data = *static_cast<bKinematicConstraint *>(con.data);
 
         con.lin_error = 0.0f;
         con.rot_error = 0.0f;
 
         /* version patch for runtime flag, was not cleared in some case */
-        data->flag &= ~CONSTRAINT_IK_AUTO;
+        data.flag &= ~CONSTRAINT_IK_AUTO;
         break;
       }
       case CONSTRAINT_TYPE_TRANSFORM_CACHE: {
-        bTransformCacheConstraint *data = static_cast<bTransformCacheConstraint *>(con.data);
-        data->reader = nullptr;
-        data->reader_object_path[0] = '\0';
+        bTransformCacheConstraint &data = *static_cast<bTransformCacheConstraint *>(con.data);
+        data.reader = nullptr;
+        data.reader_object_path[0] = '\0';
         break;
       }
       case CONSTRAINT_TYPE_GEOMETRY_ATTRIBUTE: {
-        bGeometryAttributeConstraint *data = static_cast<bGeometryAttributeConstraint *>(con.data);
-        BLO_read_string(reader, &data->attribute_name);
+        bGeometryAttributeConstraint &data = *static_cast<bGeometryAttributeConstraint *>(
+            con.data);
+        BLO_read_string(&reader, &data.attribute_name);
         break;
       }
       default:

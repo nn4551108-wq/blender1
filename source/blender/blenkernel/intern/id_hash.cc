@@ -67,10 +67,10 @@ static std::optional<XXH128_hash_t> compute_file_hash_with_memory_map(const Stri
     return std::nullopt;
   }
   BLI_SCOPED_DEFER([&]() { BLI_mmap_free(mmap_file); });
-  const size_t size = BLI_mmap_get_length(mmap_file);
-  const void *data = BLI_mmap_get_pointer(mmap_file);
+  const size_t size = BLI_mmap_get_length(*mmap_file);
+  const void *data = BLI_mmap_get_pointer(*mmap_file);
   const XXH128_hash_t hash = XXH3_128bits(data, size);
-  if (BLI_mmap_any_io_error(mmap_file)) {
+  if (BLI_mmap_any_io_error(*mmap_file)) {
     return std::nullopt;
   }
   return hash;

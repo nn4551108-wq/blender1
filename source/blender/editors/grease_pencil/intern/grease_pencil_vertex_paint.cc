@@ -106,7 +106,7 @@ static wmOperatorStatus grease_pencil_vertex_paint_brightness_contrast_exec(bCon
   const float brightness = RNA_float_get(op->ptr, "brightness");
   const float contrast = RNA_float_get(op->ptr, "contrast");
   float delta = contrast / 2.0f;
-  const bool use_selection_mask = ED_grease_pencil_any_vertex_mask_selection(scene.toolsettings);
+  const bool use_selection_mask = ED_grease_pencil_any_vertex_mask_selection(*scene.toolsettings);
 
   /*
    * The algorithm is by Werner D. Streidt
@@ -128,7 +128,7 @@ static wmOperatorStatus grease_pencil_vertex_paint_brightness_contrast_exec(bCon
   std::atomic<bool> any_changed;
   Vector<MutableDrawingInfo> drawings = retrieve_editable_drawings(scene, grease_pencil);
   threading::parallel_for_each(drawings, [&](MutableDrawingInfo info) {
-    bke::CurvesGeometry &curves = info.drawing.strokes_for_write();
+    const bke::CurvesGeometry &curves = info.drawing.strokes_for_write();
     if (curves.is_empty()) {
       return;
     }
@@ -146,7 +146,7 @@ static wmOperatorStatus grease_pencil_vertex_paint_brightness_contrast_exec(bCon
 
   if (any_changed) {
     DEG_id_tag_update(&grease_pencil.id, ID_RECALC_GEOMETRY);
-    WM_event_add_notifier(C, NC_GEOM | ND_DATA, &grease_pencil);
+    WM_event_add_notifier(*C, NC_GEOM | ND_DATA, &grease_pencil);
   }
   return OPERATOR_FINISHED;
 }
@@ -182,12 +182,12 @@ static wmOperatorStatus grease_pencil_vertex_paint_hsv_exec(bContext *C, wmOpera
   const float hue = RNA_float_get(op->ptr, "h");
   const float sat = RNA_float_get(op->ptr, "s");
   const float val = RNA_float_get(op->ptr, "v");
-  const bool use_selection_mask = ED_grease_pencil_any_vertex_mask_selection(scene.toolsettings);
+  const bool use_selection_mask = ED_grease_pencil_any_vertex_mask_selection(*scene.toolsettings);
 
   std::atomic<bool> any_changed;
   Vector<MutableDrawingInfo> drawings = retrieve_editable_drawings(scene, grease_pencil);
   threading::parallel_for_each(drawings, [&](MutableDrawingInfo info) {
-    bke::CurvesGeometry &curves = info.drawing.strokes_for_write();
+    const bke::CurvesGeometry &curves = info.drawing.strokes_for_write();
     if (curves.is_empty()) {
       return;
     }
@@ -219,7 +219,7 @@ static wmOperatorStatus grease_pencil_vertex_paint_hsv_exec(bContext *C, wmOpera
 
   if (any_changed) {
     DEG_id_tag_update(&grease_pencil.id, ID_RECALC_GEOMETRY);
-    WM_event_add_notifier(C, NC_GEOM | ND_DATA, &grease_pencil);
+    WM_event_add_notifier(*C, NC_GEOM | ND_DATA, &grease_pencil);
   }
   return OPERATOR_FINISHED;
 }
@@ -250,7 +250,7 @@ static void GREASE_PENCIL_OT_vertex_color_hsv(wmOperatorType *ot)
 
   prop = RNA_def_float(ot->srna, "v", 1.0f, 0.0f, 2.0f, "Value", "", 0.0f, 2.0f);
   RNA_def_property_flag(prop, PROP_SKIP_SAVE);
-  RNA_def_property_translation_context(prop, BLT_I18NCONTEXT_COLOR);
+  RNA_def_property_translation_context(*prop, BLT_I18NCONTEXT_COLOR);
 }
 
 static wmOperatorStatus grease_pencil_vertex_paint_invert_exec(bContext *C, wmOperator *op)
@@ -259,12 +259,12 @@ static wmOperatorStatus grease_pencil_vertex_paint_invert_exec(bContext *C, wmOp
   Object &object = *CTX_data_active_object(C);
   GreasePencil &grease_pencil = *id_cast<GreasePencil *>(object.data);
   const VertexColorMode mode = RNA_enum_get<VertexColorMode>(op->ptr, "mode");
-  const bool use_selection_mask = ED_grease_pencil_any_vertex_mask_selection(scene.toolsettings);
+  const bool use_selection_mask = ED_grease_pencil_any_vertex_mask_selection(*scene.toolsettings);
 
   std::atomic<bool> any_changed;
   Vector<MutableDrawingInfo> drawings = retrieve_editable_drawings(scene, grease_pencil);
   threading::parallel_for_each(drawings, [&](MutableDrawingInfo info) {
-    bke::CurvesGeometry &curves = info.drawing.strokes_for_write();
+    const bke::CurvesGeometry &curves = info.drawing.strokes_for_write();
     if (curves.is_empty()) {
       return;
     }
@@ -282,7 +282,7 @@ static wmOperatorStatus grease_pencil_vertex_paint_invert_exec(bContext *C, wmOp
 
   if (any_changed) {
     DEG_id_tag_update(&grease_pencil.id, ID_RECALC_GEOMETRY);
-    WM_event_add_notifier(C, NC_GEOM | ND_DATA, &grease_pencil);
+    WM_event_add_notifier(*C, NC_GEOM | ND_DATA, &grease_pencil);
   }
   return OPERATOR_FINISHED;
 }
@@ -314,12 +314,12 @@ static wmOperatorStatus grease_pencil_vertex_paint_levels_exec(bContext *C, wmOp
   const VertexColorMode mode = RNA_enum_get<VertexColorMode>(op->ptr, "mode");
   const float gain = RNA_float_get(op->ptr, "gain");
   const float offset = RNA_float_get(op->ptr, "offset");
-  const bool use_selection_mask = ED_grease_pencil_any_vertex_mask_selection(scene.toolsettings);
+  const bool use_selection_mask = ED_grease_pencil_any_vertex_mask_selection(*scene.toolsettings);
 
   std::atomic<bool> any_changed;
   Vector<MutableDrawingInfo> drawings = retrieve_editable_drawings(scene, grease_pencil);
   threading::parallel_for_each(drawings, [&](MutableDrawingInfo info) {
-    bke::CurvesGeometry &curves = info.drawing.strokes_for_write();
+    const bke::CurvesGeometry &curves = info.drawing.strokes_for_write();
     if (curves.is_empty()) {
       return;
     }
@@ -337,7 +337,7 @@ static wmOperatorStatus grease_pencil_vertex_paint_levels_exec(bContext *C, wmOp
 
   if (any_changed) {
     DEG_id_tag_update(&grease_pencil.id, ID_RECALC_GEOMETRY);
-    WM_event_add_notifier(C, NC_GEOM | ND_DATA, &grease_pencil);
+    WM_event_add_notifier(*C, NC_GEOM | ND_DATA, &grease_pencil);
   }
   return OPERATOR_FINISHED;
 }
@@ -375,7 +375,7 @@ static wmOperatorStatus grease_pencil_vertex_paint_set_exec(bContext *C, wmOpera
   GreasePencil &grease_pencil = *id_cast<GreasePencil *>(object.data);
   const VertexColorMode mode = RNA_enum_get<VertexColorMode>(op->ptr, "mode");
   const float factor = RNA_float_get(op->ptr, "factor");
-  const bool use_selection_mask = ED_grease_pencil_any_vertex_mask_selection(scene.toolsettings);
+  const bool use_selection_mask = ED_grease_pencil_any_vertex_mask_selection(*scene.toolsettings);
 
   float3 color_linear = BKE_brush_color_get(&paint, &brush);
   const ColorGeometry4f target_color(color_linear[0], color_linear[1], color_linear[2], 1.0f);
@@ -383,7 +383,7 @@ static wmOperatorStatus grease_pencil_vertex_paint_set_exec(bContext *C, wmOpera
   std::atomic<bool> any_changed;
   Vector<MutableDrawingInfo> drawings = retrieve_editable_drawings(scene, grease_pencil);
   threading::parallel_for_each(drawings, [&](MutableDrawingInfo info) {
-    bke::CurvesGeometry &curves = info.drawing.strokes_for_write();
+    const bke::CurvesGeometry &curves = info.drawing.strokes_for_write();
     if (curves.is_empty()) {
       return;
     }
@@ -410,7 +410,7 @@ static wmOperatorStatus grease_pencil_vertex_paint_set_exec(bContext *C, wmOpera
 
   if (any_changed) {
     DEG_id_tag_update(&grease_pencil.id, ID_RECALC_GEOMETRY);
-    WM_event_add_notifier(C, NC_GEOM | ND_DATA, &grease_pencil);
+    WM_event_add_notifier(*C, NC_GEOM | ND_DATA, &grease_pencil);
   }
   return OPERATOR_FINISHED;
 }
@@ -441,12 +441,12 @@ static wmOperatorStatus grease_pencil_vertex_paint_reset_exec(bContext *C, wmOpe
   Object &object = *CTX_data_active_object(C);
   GreasePencil &grease_pencil = *id_cast<GreasePencil *>(object.data);
   const VertexColorMode mode = RNA_enum_get<VertexColorMode>(op->ptr, "mode");
-  const bool use_selection_mask = ED_grease_pencil_any_vertex_mask_selection(scene.toolsettings);
+  const bool use_selection_mask = ED_grease_pencil_any_vertex_mask_selection(*scene.toolsettings);
 
   std::atomic<bool> any_changed;
   Vector<MutableDrawingInfo> drawings = retrieve_editable_drawings(scene, grease_pencil);
   threading::parallel_for_each(drawings, [&](MutableDrawingInfo info) {
-    bke::CurvesGeometry &curves = info.drawing.strokes_for_write();
+    const bke::CurvesGeometry &curves = info.drawing.strokes_for_write();
     if (curves.is_empty()) {
       return;
     }
@@ -477,7 +477,7 @@ static wmOperatorStatus grease_pencil_vertex_paint_reset_exec(bContext *C, wmOpe
 
   if (any_changed) {
     DEG_id_tag_update(&grease_pencil.id, ID_RECALC_GEOMETRY);
-    WM_event_add_notifier(C, NC_GEOM | ND_DATA, &grease_pencil);
+    WM_event_add_notifier(*C, NC_GEOM | ND_DATA, &grease_pencil);
   }
   return OPERATOR_FINISHED;
 }

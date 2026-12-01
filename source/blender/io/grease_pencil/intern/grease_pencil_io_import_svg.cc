@@ -236,7 +236,7 @@ static void shape_attributes_to_curves(bke::CurvesGeometry &curves,
   }
 
   int curve_index = curves_range.start();
-  for (NSVGpath *path = shape.paths; path; path = path->next) {
+  for (const NSVGpath *path = shape.paths; path; path = path->next) {
     if (path->npts == 0) {
       continue;
     }
@@ -317,7 +317,7 @@ static void shift_to_bounds_center(GreasePencil &grease_pencil)
       if (drawing_base->type != GP_DRAWING) {
         continue;
       }
-      Drawing &drawing = reinterpret_cast<GreasePencilDrawing *>(drawing_base)->wrap();
+      const Drawing &drawing = reinterpret_cast<GreasePencilDrawing *>(drawing_base)->wrap();
       bounds = bounds::merge(bounds, drawing.strokes().bounds_min_max());
     }
     return bounds;
@@ -357,7 +357,7 @@ bool SVGImporter::read(StringRefNull filepath)
   /* Create grease pencil object. */
   char filename[FILE_MAX];
   BLI_path_split_file_part(abs_filepath, filename);
-  object_ = create_object(filename);
+  object_ = &create_object(filename);
   if (object_ == nullptr) {
     BKE_report(context_.reports, RPT_ERROR, "Unable to create new object");
     nsvgDelete(svg_data);
@@ -387,7 +387,7 @@ bool SVGImporter::read(StringRefNull filepath)
   std::string prv_id = "*";
   int prefix = 0;
   int shape_index = 0;
-  for (NSVGshape *shape = svg_data->shapes; shape; shape = shape->next) {
+  for (const NSVGshape *shape = svg_data->shapes; shape; shape = shape->next) {
     std::string layer_id = get_layer_id(*shape, prefix);
     if (prv_id != layer_id) {
       prefix++;

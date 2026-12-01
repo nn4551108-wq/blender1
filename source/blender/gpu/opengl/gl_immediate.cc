@@ -67,7 +67,7 @@ GLImmediate::~GLImmediate()
 uchar *GLImmediate::begin()
 {
   /* How many bytes do we need for this draw call? */
-  const size_t bytes_needed = vertex_buffer_size(&vertex_format, vertex_len);
+  const size_t bytes_needed = vertex_buffer_size(vertex_format, vertex_len);
   /* Does the current buffer have enough room? */
   const size_t available_bytes = buffer_size() - buffer_offset();
 
@@ -143,7 +143,7 @@ void GLImmediate::end()
   if (!strict_vertex_len) {
     if (vertex_idx != vertex_len) {
       vertex_len = vertex_idx;
-      buffer_bytes_used = vertex_buffer_size(&vertex_format, vertex_len);
+      buffer_bytes_used = vertex_buffer_size(vertex_format, vertex_len);
       /* unused buffer bytes are available to the next immBegin */
     }
     /* tell OpenGL what range was modified so it doesn't copy the whole mapped range */
@@ -177,7 +177,7 @@ void GLImmediate::end()
      * This works because we added some padding to align the first vertex. */
     uint v_first = buffer_offset() / vertex_format.stride;
     GLVertArray::update_bindings(
-        vao_id_, v_first, &vertex_format, reinterpret_cast<Shader *>(shader)->interface);
+        vao_id_, v_first, vertex_format, reinterpret_cast<Shader *>(shader)->interface);
 
     /* Update matrices. */
     GPU_shader_bind(shader);

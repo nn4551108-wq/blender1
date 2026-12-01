@@ -28,7 +28,7 @@ bool operator!=(const BundleSignature &a, const BundleSignature &b)
   return !(a == b);
 }
 
-void BundleSignature::set_auto_structure_types()
+void BundleSignature::set_auto_structure_types() const
 {
   for (const BundleSignature::Item &item : this->items) {
     const_cast<BundleSignature::Item &>(item).structure_type =
@@ -312,8 +312,8 @@ bool Bundle::remove_path(const Span<BundleKey> path)
   Bundle *current = this;
   for (const BundleKey path_elem : path.drop_back(1)) {
     BundleItemValue &item = current->items_.lookup_as(path_elem);
-    BundlePtr *child_bundle_ptr = item.as_pointer<BundlePtr>();
-    current = &child_bundle_ptr->ensure_mutable_inplace();
+    BundlePtr &child_bundle_ptr = *item.as_pointer<BundlePtr>();
+    current = &child_bundle_ptr.ensure_mutable_inplace();
   }
   current->items_.remove_contained_as(path.last());
   return true;

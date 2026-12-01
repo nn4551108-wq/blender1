@@ -102,13 +102,13 @@ enum eEditFontMode {
  * See `vfont.c`.
  * \{ */
 
-bool BKE_vfont_is_builtin(const VFont *vfont);
+bool BKE_vfont_is_builtin(const VFont &vfont);
 void BKE_vfont_builtin_register(const void *mem, int size);
 /**
  * Return the built-in #VFont, without adding a user (the user-count may be zero).
  * The caller is responsible for adding a user.
  */
-VFont *BKE_vfont_builtin_ensure();
+VFont &BKE_vfont_builtin_ensure();
 
 /**
  * High-level pack function.
@@ -116,17 +116,17 @@ VFont *BKE_vfont_builtin_ensure();
  * Packs font data from its filepath.
  * Does nothing if font is already packed.
  */
-void BKE_vfont_packfile_ensure(Main *bmain, VFont *vfont, ReportList *reports);
+void BKE_vfont_packfile_ensure(const Main *bmain, VFont &vfont, ReportList *reports);
 
-void BKE_vfont_data_ensure(VFont *vfont);
-void BKE_vfont_data_free(VFont *vfont);
+void BKE_vfont_data_ensure(VFont &vfont);
+void BKE_vfont_data_free(VFont &vfont);
 
 VFont *BKE_vfont_load(Main *bmain, const char *filepath);
 VFont *BKE_vfont_load_exists_ex(Main *bmain, const char *filepath, bool *r_exists);
 VFont *BKE_vfont_load_exists(Main *bmain, const char *filepath);
 
-int BKE_vfont_select_get(const Curve *cu, int *r_start, int *r_end);
-void BKE_vfont_select_clamp(Curve *cu);
+int BKE_vfont_select_get(const Curve &cu, int &r_start, int &r_end);
+void BKE_vfont_select_clamp(Curve &cu);
 
 void BKE_vfont_clipboard_free();
 void BKE_vfont_clipboard_set(const char32_t *text_buf, const CharInfo *info_buf, size_t len);
@@ -143,16 +143,16 @@ void BKE_vfont_clipboard_get(char32_t **r_text_buf,
  * See `vfont_curve.c`.
  * \{ */
 
-int BKE_vfont_cursor_to_text_index(Object *ob, const float2 &cursor_location);
+int BKE_vfont_cursor_to_text_index(Object &ob, const float2 &cursor_location);
 
 /**
  * \warning Expects to have access to evaluated data (i.e. passed object should be evaluated one).
  */
-bool BKE_vfont_to_curve(Object *ob, eEditFontMode mode);
+bool BKE_vfont_to_curve(Object &ob, eEditFontMode mode);
 void BKE_vfont_char_build(const Curve &cu,
                           ListBaseT<Nurb> *nubase,
                           unsigned int charcode,
-                          const CharInfo *info,
+                          const CharInfo &info,
                           bool is_smallcaps,
                           const float2 &offset,
                           float rotate,
@@ -168,7 +168,7 @@ bool BKE_vfont_to_curve_ex(Object *ob,
                            bool *r_text_free,
                            CharTrans **r_chartransdata,
                            float *r_font_size_eval);
-bool BKE_vfont_to_curve_nubase(Object *ob, eEditFontMode mode, ListBaseT<Nurb> *r_nubase);
+bool BKE_vfont_to_curve_nubase(Object &ob, eEditFontMode mode, ListBaseT<Nurb> *r_nubase);
 
 /** \} */
 

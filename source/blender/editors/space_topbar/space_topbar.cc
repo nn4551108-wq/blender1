@@ -52,17 +52,17 @@ static SpaceLink *topbar_create(const ScrArea * /*area*/, const Scene * /*scene*
   stopbar->spacetype = SPACE_TOPBAR;
 
   /* header */
-  region = BKE_area_region_new();
+  region = &BKE_area_region_new();
   BLI_addtail(&stopbar->regionbase, region);
   region->regiontype = RGN_TYPE_HEADER;
   region->alignment = RGN_ALIGN_TOP;
-  region = BKE_area_region_new();
+  region = &BKE_area_region_new();
   BLI_addtail(&stopbar->regionbase, region);
   region->regiontype = RGN_TYPE_HEADER;
   region->alignment = RGN_ALIGN_RIGHT | RGN_SPLIT_PREV;
 
   /* main regions */
-  region = BKE_area_region_new();
+  region = &BKE_area_region_new();
   BLI_addtail(&stopbar->regionbase, region);
   region->regiontype = RGN_TYPE_WINDOW;
 
@@ -73,11 +73,11 @@ static SpaceLink *topbar_create(const ScrArea * /*area*/, const Scene * /*scene*
 static void topbar_free(SpaceLink * /*sl*/) {}
 
 /* spacetype; init callback */
-static void topbar_init(wmWindowManager * /*wm*/, ScrArea * /*area*/) {}
+static void topbar_init(wmWindowManager * /*wm*/, ScrArea & /*area*/) {}
 
-static SpaceLink *topbar_duplicate(SpaceLink *sl)
+static SpaceLink *topbar_duplicate(SpaceLink &sl)
 {
-  SpaceTopBar *stopbarn = MEM_dupalloc(reinterpret_cast<SpaceTopBar *>(sl));
+  SpaceTopBar *stopbarn = MEM_dupalloc(reinterpret_cast<SpaceTopBar *>(&sl));
 
   /* clear or remove stuff from old */
 
@@ -85,73 +85,73 @@ static SpaceLink *topbar_duplicate(SpaceLink *sl)
 }
 
 /* add handlers, stuff you only do once or on area/region changes */
-static void topbar_main_region_init(wmWindowManager *wm, ARegion *region)
+static void topbar_main_region_init(wmWindowManager *wm, ARegion &region)
 {
   wmKeyMap *keymap;
 
   /* force delayed view2d_region_reinit call */
-  if (ELEM(RGN_ALIGN_ENUM_FROM_MASK(region->alignment), RGN_ALIGN_RIGHT)) {
-    region->flag |= RGN_FLAG_DYNAMIC_SIZE;
+  if (ELEM(RGN_ALIGN_ENUM_FROM_MASK(region.alignment), RGN_ALIGN_RIGHT)) {
+    region.flag |= RGN_FLAG_DYNAMIC_SIZE;
   }
-  ui::view2d_region_reinit(&region->v2d, ui::V2D_COMMONVIEW_HEADER, region->winx, region->winy);
+  ui::view2d_region_reinit(region.v2d, ui::V2D_COMMONVIEW_HEADER, region.winx, region.winy);
 
   keymap = WM_keymap_ensure(
-      wm->runtime->defaultconf, "View2D Buttons List", SPACE_EMPTY, RGN_TYPE_WINDOW);
-  WM_event_add_keymap_handler(&region->runtime->handlers, keymap);
+      *wm->runtime->defaultconf, "View2D Buttons List", SPACE_EMPTY, RGN_TYPE_WINDOW);
+  WM_event_add_keymap_handler(region.runtime->handlers, keymap);
 }
 
 static void topbar_operatortypes() {}
 
-static void topbar_keymap(wmKeyConfig * /*keyconf*/) {}
+static void topbar_keymap(wmKeyConfig & /*keyconf*/) {}
 
 /* add handlers, stuff you only do once or on area/region changes */
-static void topbar_header_region_init(wmWindowManager * /*wm*/, ARegion *region)
+static void topbar_header_region_init(wmWindowManager * /*wm*/, ARegion &region)
 {
-  if (RGN_ALIGN_ENUM_FROM_MASK(region->alignment) == RGN_ALIGN_RIGHT) {
-    region->flag |= RGN_FLAG_DYNAMIC_SIZE;
+  if (RGN_ALIGN_ENUM_FROM_MASK(region.alignment) == RGN_ALIGN_RIGHT) {
+    region.flag |= RGN_FLAG_DYNAMIC_SIZE;
   }
   ED_region_header_init(region);
 }
 
-static void topbar_main_region_listener(const wmRegionListenerParams *params)
+static void topbar_main_region_listener(const wmRegionListenerParams &params)
 {
-  ARegion *region = params->region;
-  const wmNotifier *wmn = params->notifier;
+  ARegion *region = params.region;
+  const wmNotifier &wmn = *params.notifier;
 
   /* context changes */
-  switch (wmn->category) {
+  switch (wmn.category) {
     case NC_WM:
-      if (wmn->data == ND_HISTORY) {
+      if (wmn.data == ND_HISTORY) {
         ED_region_tag_redraw(region);
       }
       break;
     case NC_SCENE:
-      if (wmn->data == ND_MODE) {
+      if (wmn.data == ND_MODE) {
         ED_region_tag_redraw(region);
       }
       break;
     case NC_SPACE:
-      if (wmn->data == ND_SPACE_VIEW3D) {
+      if (wmn.data == ND_SPACE_VIEW3D) {
         ED_region_tag_redraw(region);
       }
       break;
     case NC_GPENCIL:
-      if (wmn->data == ND_DATA) {
+      if (wmn.data == ND_DATA) {
         ED_region_tag_redraw(region);
       }
       break;
   }
 }
 
-static void topbar_header_listener(const wmRegionListenerParams *params)
+static void topbar_header_listener(const wmRegionListenerParams &params)
 {
-  ARegion *region = params->region;
-  const wmNotifier *wmn = params->notifier;
+  ARegion *region = params.region;
+  const wmNotifier &wmn = *params.notifier;
 
   /* context changes */
-  switch (wmn->category) {
+  switch (wmn.category) {
     case NC_WM:
-      if (wmn->data == ND_JOB) {
+      if (wmn.data == ND_JOB) {
         ED_region_tag_redraw(region);
       }
       break;
@@ -159,28 +159,28 @@ static void topbar_header_listener(const wmRegionListenerParams *params)
       ED_region_tag_redraw(region);
       break;
     case NC_SPACE:
-      if (wmn->data == ND_SPACE_INFO) {
+      if (wmn.data == ND_SPACE_INFO) {
         ED_region_tag_redraw(region);
       }
       break;
     case NC_SCREEN:
-      if (wmn->data == ND_LAYER) {
+      if (wmn.data == ND_LAYER) {
         ED_region_tag_redraw(region);
       }
       break;
     case NC_SCENE:
-      if (wmn->data == ND_SCENEBROWSE) {
+      if (wmn.data == ND_SCENEBROWSE) {
         ED_region_tag_redraw(region);
       }
       break;
   }
 }
 
-static void topbar_header_region_message_subscribe(const wmRegionMessageSubscribeParams *params)
+static void topbar_header_region_message_subscribe(const wmRegionMessageSubscribeParams &params)
 {
-  wmMsgBus *mbus = params->message_bus;
-  WorkSpace *workspace = params->workspace;
-  ARegion *region = params->region;
+  wmMsgBus &mbus = *params.message_bus;
+  WorkSpace &workspace = *params.workspace;
+  ARegion *region = params.region;
 
   wmMsgSubscribeValue msg_sub_value_region_tag_redraw{};
   msg_sub_value_region_tag_redraw.owner = region;
@@ -188,16 +188,16 @@ static void topbar_header_region_message_subscribe(const wmRegionMessageSubscrib
   msg_sub_value_region_tag_redraw.notify = ED_region_do_msg_notify_tag_redraw;
 
   WM_msg_subscribe_rna_prop(
-      mbus, &workspace->id, workspace, WorkSpace, tools, &msg_sub_value_region_tag_redraw);
+      mbus, &workspace.id, &workspace, WorkSpace, tools, msg_sub_value_region_tag_redraw);
 }
 
 static void recent_files_menu_label(ui::Layout &layout, const StringRef text)
 {
   /* Label without icon space, fully aligned to the left. */
-  ui::Block *block = layout.block();
+  ui::Block &block = *layout.block();
   ui::block_layout_set_current(block, &layout);
-  ui::Button *but = ui::uiDefBut(
-      block, ui::ButtonType::Label, text, 0, 0, 200, UI_UNIT_Y, nullptr, 0.0, 0.0, "");
+  ui::Button &but = ui::uiDefBut(
+      &block, ui::ButtonType::Label, text, 0, 0, 200, UI_UNIT_Y, nullptr, 0.0, 0.0, "");
   ui::button_drawflag_enable(but, ui::BUT_TEXT_LEFT);
 }
 
@@ -274,14 +274,14 @@ static void recent_files_menu_register()
 
 static void undo_history_draw_menu(const bContext *C, Menu *menu)
 {
-  wmWindowManager *wm = CTX_wm_manager(C);
-  if (wm->runtime->undo_stack == nullptr) {
+  wmWindowManager &wm = *CTX_wm_manager(*C);
+  if (wm.runtime->undo_stack == nullptr) {
     return;
   }
 
   int undo_step_count = 0;
   int undo_step_count_all = 0;
-  for (UndoStep &us : wm->runtime->undo_stack->steps.items_reversed()) {
+  for (const UndoStep &us : wm.runtime->undo_stack->steps.items_reversed()) {
     undo_step_count_all += 1;
     if (us.skip) {
       continue;
@@ -298,14 +298,14 @@ static void undo_history_draw_menu(const bContext *C, Menu *menu)
 
   /* Reverse the order so the most recent state is first in the menu. */
   int i = undo_step_count_all - 1;
-  for (UndoStep *us = wm->runtime->undo_stack->steps.last(); us; us = us->prev, i--) {
+  for (const UndoStep *us = wm.runtime->undo_stack->steps.last(); us; us = us->prev, i--) {
     if (us->skip) {
       continue;
     }
     if (!(undo_step_count % col_size)) {
       column = &split.column(false);
     }
-    const bool is_active = (us == wm->runtime->undo_stack->step_active);
+    const bool is_active = (us == wm.runtime->undo_stack->step_active);
     ui::Layout &row = column->row(false);
     row.enabled_set(!is_active);
     PointerRNA op_ptr = row.op("ED_OT_undo_history",
@@ -328,9 +328,9 @@ static void undo_history_menu_register()
   WM_menutype_add(mt);
 }
 
-static void topbar_space_blend_write(ScreenBlendWriteData &screen_writer, SpaceLink *sl)
+static void topbar_space_blend_write(ScreenBlendWriteData &screen_writer, SpaceLink &sl)
 {
-  screen_writer.writer->write_struct_cast<SpaceTopBar>(sl);
+  screen_writer.writer->write_struct_cast<SpaceTopBar>(&sl);
 }
 
 void ED_spacetype_topbar()

@@ -70,7 +70,7 @@ BBox<Vec3r> AppCanvas::scene3DBBox() const
   return _pViewer->scene3DBBox();
 }
 
-void AppCanvas::preDraw()
+void AppCanvas::preDraw() const
 {
   Canvas::preDraw();
 }
@@ -153,7 +153,7 @@ void AppCanvas::readColorPixels(int x, int y, int w, int h, RGBImage &oImage) co
       }
     }
   }
-  oImage.setArray(rgb, xsch, ysch, w, h, x, y, false);
+  oImage.setArray(*rgb, xsch, ysch, w, h, x, y, false);
 }
 
 void AppCanvas::readDepthPixels(int x, int y, int w, int h, GrayImage &oImage) const
@@ -202,19 +202,19 @@ void AppCanvas::readDepthPixels(int x, int y, int w, int h, GrayImage &oImage) c
       }
     }
   }
-  oImage.setArray(z, xsch, ysch, w, h, x, y, false);
+  oImage.setArray(*z, xsch, ysch, w, h, x, y, false);
 }
 
-void AppCanvas::RenderStroke(Stroke *iStroke)
+void AppCanvas::RenderStroke(Stroke *iStroke) const
 {
   if (_basic) {
-    iStroke->RenderBasic(_Renderer);
+    iStroke->RenderBasic(*_Renderer);
   }
   else {
-    iStroke->Render(_Renderer);
+    iStroke->Render(*_Renderer);
   }
 }
 
-void AppCanvas::update() {}
+void AppCanvas::update() const {}
 
 } /* namespace Freestyle */

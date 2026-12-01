@@ -125,26 +125,26 @@ static pxr::UsdShadeShader create_usd_preview_shader(const USDExporterContext &u
                                                      int type);
 static pxr::UsdShadeShader create_usd_preview_shader(const USDExporterContext &usd_export_context,
                                                      const pxr::UsdShadeMaterial &material,
-                                                     const bNode *node);
+                                                     const bNode &node);
 static pxr::UsdShadeShader create_primvar_reader_shader(
     const USDExporterContext &usd_export_context,
     const pxr::UsdShadeMaterial &material,
     const pxr::TfToken &primvar_type,
-    const bNode *node);
+    const bNode &node);
 static void create_uv_input(const USDExporterContext &usd_export_context,
-                            const bNodeSocket *input_socket,
-                            pxr::UsdShadeMaterial &usd_material,
-                            pxr::UsdShadeInput &usd_input,
+                            const bNodeSocket &input_socket,
+                            const pxr::UsdShadeMaterial &usd_material,
+                            const pxr::UsdShadeInput &usd_input,
                             const std::string &active_uvmap_name,
                             ReportList *reports);
-static void export_texture(const USDExporterContext &usd_export_context, bNode *node);
-static bNode *find_bsdf_node(const Material *material);
-static bNode *find_displacement_node(const Material *material);
-static void get_absolute_path(const Image *ima, char *r_path);
+static void export_texture(const USDExporterContext &usd_export_context, bNode &node);
+static bNode *find_bsdf_node(const Material &material);
+static bNode *find_displacement_node(const Material &material);
+static void get_absolute_path(const Image &ima, char *r_path);
 static std::string get_tex_image_asset_filepath(const USDExporterContext &usd_export_context,
-                                                const bNode *node);
+                                                const bNode &node);
 static const InputSpecMap &preview_surface_input_map();
-static const bNodeLink *traverse_channel(const bNodeSocket *input, short target_type);
+static const bNodeLink *traverse_channel(const bNodeSocket &input, short target_type);
 
 void set_transmission_opacity_range(pxr::UsdShadeShader &usd_shader,
                                     const InputSpec &input_spec,
@@ -179,15 +179,15 @@ static void set_scale_bias(pxr::UsdShadeShader &usd_shader,
 }
 
 static void process_inputs(const USDExporterContext &usd_export_context,
-                           pxr::UsdShadeMaterial &usd_material,
+                           const pxr::UsdShadeMaterial &usd_material,
                            pxr::UsdShadeShader &shader,
-                           const bNode *node,
+                           const bNode &node,
                            const std::string &active_uvmap_name,
                            ReportList *reports)
 {
   const InputSpecMap &input_map = preview_surface_input_map();
 
-  for (bNodeSocket &sock : node->inputs) {
+  for (const bNodeSocket &sock : node.inputs) {
     /* Check if this socket is mapped to a USD preview shader input. */
     const InputSpec *spec = input_map.lookup_ptr(sock.name);
     if (spec == nullptr) {
@@ -202,7 +202,7 @@ static void process_inputs(const USDExporterContext &usd_export_context,
     /* Don't export emission color if strength is zero. */
     if (input_spec.input_name == usdtokens::emissive_color) {
       const bNodeSocket *emission_strength_sock = bke::node_find_socket(
-          *node, SOCK_IN, "Emission Strength"_ustr);
+          node, SOCK_IN, "Emission Strength"_ustr);
       if (!emission_strength_sock) {
         continue;
       }
@@ -216,10 +216,10 @@ static void process_inputs(const USDExporterContext &usd_export_context,
     bool processed = false;
 
     /* Check for an upstream Image node. */
-    const bNodeLink *input_link = traverse_channel(&sock, SH_NODE_TEX_IMAGE);
+    const bNodeLink *input_link = traverse_channel(sock, SH_NODE_TEX_IMAGE);
     if (input_link) {
       /* Convert the texture image node connected to this input. */
-      bNode *input_node = input_link->fromnode;
+      bNode &input_node = *input_link->fromnode;
       pxr::UsdShadeShader usd_shader = create_usd_preview_shader(
           usd_export_context, usd_material, input_node);
 
@@ -229,7 +229,7 @@ static void process_inputs(const USDExporterContext &usd_export_context,
         /* If the input is a float, we check if there is also a Separate Color node in between, if
          * there is use the output channel from that, otherwise connect either the texture alpha or
          * red channels. */
-        const bNodeLink *input_link_sep_color = traverse_channel(&sock, SH_NODE_SEPARATE_COLOR);
+        const bNodeLink *input_link_sep_color = traverse_channel(sock, SH_NODE_SEPARATE_COLOR);
         if (input_link_sep_color) {
           if (STREQ(input_link_sep_color->fromsock->identifier, "Red")) {
             source_name = usdtokens::r;
@@ -276,27 +276,27 @@ static void process_inputs(const USDExporterContext &usd_export_context,
        * Displacement: The scale-bias values come from the Midlevel and Scale sockets.
        */
       if (input_spec.input_name != usdtokens::displacement) {
-        const bNodeLink *scale_link = traverse_channel(&sock, SH_NODE_VECTOR_MATH);
+        const bNodeLink *scale_link = traverse_channel(sock, SH_NODE_VECTOR_MATH);
         if (scale_link) {
           bNode *vector_math_node = scale_link->fromnode;
           if (vector_math_node->custom1 == NODE_VECTOR_MATH_MULTIPLY_ADD) {
             /* Attempt one more traversal in case the current node is not the
              * correct NODE_VECTOR_MATH_MULTIPLY_ADD (see code in usd_reader_material). */
-            const bNodeSocket *sock_current = bke::node_find_socket(
+            const bNodeSocket &sock_current = *bke::node_find_socket(
                 *vector_math_node, SOCK_IN, "Vector"_ustr);
             const bNodeLink *temp_link = traverse_channel(sock_current, SH_NODE_VECTOR_MATH);
             if (temp_link && temp_link->fromnode->custom1 == NODE_VECTOR_MATH_MULTIPLY_ADD) {
               vector_math_node = temp_link->fromnode;
             }
 
-            const bNodeSocket *sock_scale = bke::node_find_socket(
+            const bNodeSocket &sock_scale = *bke::node_find_socket(
                 *vector_math_node, SOCK_IN, "Vector_001"_ustr);
-            const bNodeSocket *sock_bias = bke::node_find_socket(
+            const bNodeSocket &sock_bias = *bke::node_find_socket(
                 *vector_math_node, SOCK_IN, "Vector_002"_ustr);
             const float *scale_value =
-                sock_scale->default_value_typed<bNodeSocketValueVector>()->value;
+                sock_scale.default_value_typed<bNodeSocketValueVector>()->value;
             const float *bias_value =
-                sock_bias->default_value_typed<bNodeSocketValueVector>()->value;
+                sock_bias.default_value_typed<bNodeSocketValueVector>()->value;
 
             const pxr::GfVec4f scale(scale_value[0], scale_value[1], scale_value[2], 1.0f);
             const pxr::GfVec4f bias(bias_value[0], bias_value[1], bias_value[2], 0.0f);
@@ -305,11 +305,11 @@ static void process_inputs(const USDExporterContext &usd_export_context,
         }
       }
       else {
-        const bNodeSocket *sock_midlevel = bke::node_find_socket(*node, SOCK_IN, "Midlevel"_ustr);
-        const bNodeSocket *sock_scale = bke::node_find_socket(*node, SOCK_IN, "Scale"_ustr);
+        const bNodeSocket &sock_midlevel = *bke::node_find_socket(node, SOCK_IN, "Midlevel"_ustr);
+        const bNodeSocket &sock_scale = *bke::node_find_socket(node, SOCK_IN, "Scale"_ustr);
         const float midlevel_value =
-            sock_midlevel->default_value_typed<bNodeSocketValueFloat>()->value;
-        const float scale_value = sock_scale->default_value_typed<bNodeSocketValueFloat>()->value;
+            sock_midlevel.default_value_typed<bNodeSocketValueFloat>()->value;
+        const float scale_value = sock_scale.default_value_typed<bNodeSocketValueFloat>()->value;
 
         const float adjusted_bias = -midlevel_value * scale_value;
         const pxr::GfVec4f scale(scale_value, scale_value, scale_value, 1.0f);
@@ -318,12 +318,12 @@ static void process_inputs(const USDExporterContext &usd_export_context,
       }
 
       /* Look for a connected uvmap node. */
-      if (bNodeSocket *socket = bke::node_find_socket(*input_node, SOCK_IN, "Vector"_ustr)) {
+      if (const bNodeSocket *socket = bke::node_find_socket(input_node, SOCK_IN, "Vector"_ustr)) {
         if (pxr::UsdShadeInput st_input = usd_shader.CreateInput(usdtokens::st,
                                                                  pxr::SdfValueTypeNames->Float2))
         {
           create_uv_input(
-              usd_export_context, socket, usd_material, st_input, active_uvmap_name, reports);
+              usd_export_context, *socket, usd_material, st_input, active_uvmap_name, reports);
         }
       }
 
@@ -332,7 +332,7 @@ static void process_inputs(const USDExporterContext &usd_export_context,
         float threshold = 0.0f;
 
         /* The immediate upstream node should either be a Math Round or a Math 1-minus. */
-        const bNodeLink *math_link = traverse_channel(&sock, SH_NODE_MATH);
+        const bNodeLink *math_link = traverse_channel(sock, SH_NODE_MATH);
         if (math_link && math_link->fromnode) {
           bNode *math_node = math_link->fromnode;
 
@@ -341,18 +341,19 @@ static void process_inputs(const USDExporterContext &usd_export_context,
           }
           else if (math_node->custom1 == NODE_MATH_SUBTRACT) {
             /* If this is the 1-minus node, we need to search upstream to find the less-than. */
-            bNodeSocket *math_sock = bke::node_find_socket(*math_node, SOCK_IN, "Value"_ustr);
+            const bNodeSocket *math_sock = bke::node_find_socket(
+                *math_node, SOCK_IN, "Value"_ustr);
             if (math_sock->default_value_typed<bNodeSocketValueFloat>()->value == 1.0f) {
               math_sock = bke::node_find_socket(*math_node, SOCK_IN, "Value_001"_ustr);
-              math_link = traverse_channel(math_sock, SH_NODE_MATH);
+              math_link = traverse_channel(*math_sock, SH_NODE_MATH);
               if (math_link && math_link->fromnode) {
                 math_node = math_link->fromnode;
 
                 if (math_node->custom1 == NODE_MATH_LESS_THAN) {
                   /* We found the upstream less-than with the threshold value. */
-                  bNodeSocket *threshold_sock = bke::node_find_socket(
+                  const bNodeSocket &threshold_sock = *bke::node_find_socket(
                       *math_node, SOCK_IN, "Value_001"_ustr);
-                  threshold = threshold_sock->default_value_typed<bNodeSocketValueFloat>()->value;
+                  threshold = threshold_sock.default_value_typed<bNodeSocketValueFloat>()->value;
                 }
               }
             }
@@ -374,12 +375,12 @@ static void process_inputs(const USDExporterContext &usd_export_context,
     }
 
     /* No upstream Image was found. Check for an Attribute node instead */
-    input_link = traverse_channel(&sock, SH_NODE_ATTRIBUTE);
+    input_link = traverse_channel(sock, SH_NODE_ATTRIBUTE);
     if (input_link) {
-      const bNode *attr_node = input_link->fromnode;
-      const NodeShaderAttribute *storage = (NodeShaderAttribute *)attr_node->storage;
+      const bNode &attr_node = *input_link->fromnode;
+      const NodeShaderAttribute &storage = *(NodeShaderAttribute *)attr_node.storage;
 
-      if (storage->type == SHD_ATTRIBUTE_GEOMETRY) {
+      if (storage.type == SHD_ATTRIBUTE_GEOMETRY) {
         pxr::SdfValueTypeName output_type;
         pxr::UsdShadeShader usd_shader;
         if (STREQ(input_link->fromsock->identifier, "Color")) {
@@ -399,7 +400,7 @@ static void process_inputs(const USDExporterContext &usd_export_context,
         }
 
         std::string attr_name = make_safe_primvar_name(
-            storage->name, usd_export_context.export_params.allow_unicode);
+            storage.name, usd_export_context.export_params.allow_unicode);
         usd_shader.CreateInput(usdtokens::varname, pxr::SdfValueTypeNames->String).Set(attr_name);
 
         pxr::UsdShadeConnectionSourceInfo source_info(usd_shader.ConnectableAPI(),
@@ -442,7 +443,7 @@ static void process_inputs(const USDExporterContext &usd_export_context,
 
 static void create_usd_preview_surface_material(const USDExporterContext &usd_export_context,
                                                 const Material *material,
-                                                pxr::UsdShadeMaterial &usd_material,
+                                                const pxr::UsdShadeMaterial &usd_material,
                                                 const std::string &active_uvmap_name,
                                                 ReportList *reports)
 {
@@ -453,20 +454,24 @@ static void create_usd_preview_surface_material(const USDExporterContext &usd_ex
   /* We only handle the first instance of either principled or
    * diffuse bsdf nodes in the material's node tree, because
    * USD Preview Surface has no concept of layering materials. */
-  bNode *surface_node = find_bsdf_node(material);
+  const bNode *surface_node = find_bsdf_node(*material);
   if (!surface_node) {
     return;
   }
 
   pxr::UsdShadeShader preview_surface = create_usd_preview_shader(
-      usd_export_context, usd_material, surface_node);
+      usd_export_context, usd_material, *surface_node);
 
   /* Handle the primary "surface" output. */
-  process_inputs(
-      usd_export_context, usd_material, preview_surface, surface_node, active_uvmap_name, reports);
+  process_inputs(usd_export_context,
+                 usd_material,
+                 preview_surface,
+                 *surface_node,
+                 active_uvmap_name,
+                 reports);
 
   /* Handle the "displacement" output if it meets our requirements. */
-  if (bNode *displacement_node = find_displacement_node(material)) {
+  if (bNode *displacement_node = find_displacement_node(*material)) {
     if (displacement_node->custom1 != SHD_SPACE_OBJECT) {
       CLOG_WARN(&LOG,
                 "Skipping displacement. Only Object Space displacement is supported by the "
@@ -474,9 +479,11 @@ static void create_usd_preview_surface_material(const USDExporterContext &usd_ex
       return;
     }
 
-    bNodeSocket *sock_mid = bke::node_find_socket(*displacement_node, SOCK_IN, "Midlevel"_ustr);
-    bNodeSocket *sock_scale = bke::node_find_socket(*displacement_node, SOCK_IN, "Scale"_ustr);
-    if (sock_mid->link || sock_scale->link) {
+    const bNodeSocket &sock_mid = *bke::node_find_socket(
+        *displacement_node, SOCK_IN, "Midlevel"_ustr);
+    const bNodeSocket *sock_scale = bke::node_find_socket(
+        *displacement_node, SOCK_IN, "Scale"_ustr);
+    if (sock_mid.link || sock_scale->link) {
       CLOG_WARN(&LOG, "Skipping displacement. Midlevel and Scale must be constants.");
       return;
     }
@@ -484,12 +491,13 @@ static void create_usd_preview_surface_material(const USDExporterContext &usd_ex
     usd_material.CreateDisplacementOutput().ConnectToSource(preview_surface.ConnectableAPI(),
                                                             usdtokens::displacement);
 
-    bNodeSocket *sock_height = bke::node_find_socket(*displacement_node, SOCK_IN, "Height"_ustr);
-    if (sock_height->link) {
+    const bNodeSocket &sock_height = *bke::node_find_socket(
+        *displacement_node, SOCK_IN, "Height"_ustr);
+    if (sock_height.link) {
       process_inputs(usd_export_context,
                      usd_material,
                      preview_surface,
-                     displacement_node,
+                     *displacement_node,
                      active_uvmap_name,
                      reports);
     }
@@ -497,9 +505,9 @@ static void create_usd_preview_surface_material(const USDExporterContext &usd_ex
       /* The Height itself was also a constant. Odd but still valid. As there's only 1 value that
        * can be written to USD, this will be a lossy conversion upon reading back in. The reader
        * will calculate the node's parameters assuming default values for Midlevel and Scale. */
-      const float mid_value = sock_mid->default_value_typed<bNodeSocketValueFloat>()->value;
+      const float mid_value = sock_mid.default_value_typed<bNodeSocketValueFloat>()->value;
       const float scale_value = sock_scale->default_value_typed<bNodeSocketValueFloat>()->value;
-      const float height_value = sock_height->default_value_typed<bNodeSocketValueFloat>()->value;
+      const float height_value = sock_height.default_value_typed<bNodeSocketValueFloat>()->value;
       const float displacement_value = (height_value - mid_value) * scale_value;
       const InputSpec &spec = preview_surface_input_map().lookup("Height");
       preview_surface.CreateInput(spec.input_name, spec.input_type).Set(displacement_value);
@@ -593,7 +601,7 @@ void set_normal_texture_range(pxr::UsdShadeShader &usd_shader, const InputSpec &
 
 /* Create USD Shade Material network from Blender viewport display settings. */
 void create_usd_viewport_material(const USDExporterContext &usd_export_context,
-                                  const Material *material,
+                                  const Material &material,
                                   const pxr::UsdShadeMaterial &usd_material)
 {
   /* Construct the shader. */
@@ -602,9 +610,9 @@ void create_usd_viewport_material(const USDExporterContext &usd_export_context,
 
   shader.CreateIdAttr(pxr::VtValue(usdtokens::preview_surface));
   shader.CreateInput(usdtokens::diffuse_color, pxr::SdfValueTypeNames->Color3f)
-      .Set(pxr::GfVec3f(material->r, material->g, material->b));
-  shader.CreateInput(usdtokens::roughness, pxr::SdfValueTypeNames->Float).Set(material->roughness);
-  shader.CreateInput(usdtokens::metallic, pxr::SdfValueTypeNames->Float).Set(material->metallic);
+      .Set(pxr::GfVec3f(material.r, material.g, material.b));
+  shader.CreateInput(usdtokens::roughness, pxr::SdfValueTypeNames->Float).Set(material.roughness);
+  shader.CreateInput(usdtokens::metallic, pxr::SdfValueTypeNames->Float).Set(material.metallic);
 
   /* Connect the shader and the material together. */
   usd_material.CreateSurfaceOutput().ConnectToSource(shader.ConnectableAPI(), usdtokens::surface);
@@ -666,8 +674,8 @@ static void create_uvmap_shader(const USDExporterContext &usd_export_context,
 
   std::string uv_name = active_uvmap_name;
   if (uv_node && uv_node->storage) {
-    const NodeShaderUVMap *shader_uv_map = static_cast<const NodeShaderUVMap *>(uv_node->storage);
-    uv_name = shader_uv_map->uv_map;
+    const NodeShaderUVMap &shader_uv_map = *static_cast<const NodeShaderUVMap *>(uv_node->storage);
+    uv_name = shader_uv_map.uv_map;
   }
   if (usd_export_context.export_params.rename_uvmaps && uv_name == active_uvmap_name) {
     uv_name = usdtokens::st;
@@ -681,8 +689,8 @@ static void create_uvmap_shader(const USDExporterContext &usd_export_context,
 
 static void create_transform2d_shader(const USDExporterContext &usd_export_context,
                                       const bNodeLink *mapping_link,
-                                      pxr::UsdShadeMaterial &usd_material,
-                                      pxr::UsdShadeInput &usd_input,
+                                      const pxr::UsdShadeMaterial &usd_material,
+                                      const pxr::UsdShadeInput &usd_input,
                                       const std::string &uvmap_name,
                                       ReportList *reports)
 
@@ -698,13 +706,13 @@ static void create_transform2d_shader(const USDExporterContext &usd_export_conte
 
   if (mapping_node->custom1 != TEXMAP_TYPE_POINT) {
     if (const bNodeSocket *socket = bke::node_find_socket(*mapping_node, SOCK_IN, "Vector"_ustr)) {
-      create_uv_input(usd_export_context, socket, usd_material, usd_input, uvmap_name, reports);
+      create_uv_input(usd_export_context, *socket, usd_material, usd_input, uvmap_name, reports);
     }
     return;
   }
 
   pxr::UsdShadeShader transform2d_shader = create_usd_preview_shader(
-      usd_export_context, usd_material, mapping_node);
+      usd_export_context, usd_material, *mapping_node);
 
   if (!transform2d_shader) {
     BKE_reportf(reports, RPT_WARNING, "%s: Couldn't create USD shader for mapping node", __func__);
@@ -768,15 +776,15 @@ static void create_transform2d_shader(const USDExporterContext &usd_export_conte
     if (pxr::UsdShadeInput in_input = transform2d_shader.CreateInput(
             usdtokens::in, pxr::SdfValueTypeNames->Float2))
     {
-      create_uv_input(usd_export_context, socket, usd_material, in_input, uvmap_name, reports);
+      create_uv_input(usd_export_context, *socket, usd_material, in_input, uvmap_name, reports);
     }
   }
 }
 
 static void create_uv_input(const USDExporterContext &usd_export_context,
-                            const bNodeSocket *input_socket,
-                            pxr::UsdShadeMaterial &usd_material,
-                            pxr::UsdShadeInput &usd_input,
+                            const bNodeSocket &input_socket,
+                            const pxr::UsdShadeMaterial &usd_material,
+                            const pxr::UsdShadeInput &usd_input,
                             const std::string &active_uvmap_name,
                             ReportList *reports)
 {
@@ -800,10 +808,10 @@ static void create_uv_input(const USDExporterContext &usd_export_context,
       usd_export_context, uvmap_link, usd_material, usd_input, active_uvmap_name, reports);
 }
 
-static bool has_generated_tiles(const Image *ima)
+static bool has_generated_tiles(const Image &ima)
 {
   bool any_generated = false;
-  for (const ImageTile &tile : ima->tiles) {
+  for (const ImageTile &tile : ima.tiles) {
     if ((tile.gen_flag & IMA_GEN_TILE) != 0) {
       any_generated = true;
       break;
@@ -812,51 +820,51 @@ static bool has_generated_tiles(const Image *ima)
   return any_generated;
 }
 
-static bool is_in_memory_texture(Image *ima)
+static bool is_in_memory_texture(Image &ima)
 {
   return has_generated_tiles(ima) || BKE_image_is_dirty(ima);
 }
 
-static bool is_packed_texture(const Image *ima)
+static bool is_packed_texture(const Image &ima)
 {
   return BKE_image_has_packedfile(ima);
 }
 
 /* Generate a file name for an in-memory image that doesn't have a
  * filepath already defined. */
-static std::string get_in_memory_texture_filename(Image *ima)
+static std::string get_in_memory_texture_filename(Image &ima)
 {
   bool is_dirty = BKE_image_is_dirty(ima);
   bool is_generated = has_generated_tiles(ima);
   bool is_packed = BKE_image_has_packedfile(ima);
-  bool is_tiled = ima->source == IMA_SRC_TILED;
+  bool is_tiled = ima.source == IMA_SRC_TILED;
   if (!(is_generated || is_dirty || is_packed)) {
     return "";
   }
 
   /* Determine the correct file extension from the image format. */
-  ImBuf *imbuf = BKE_image_acquire_ibuf(ima, nullptr, nullptr);
+  ImBuf *imbuf = BKE_image_acquire_ibuf(&ima, nullptr, nullptr);
   if (!imbuf) {
     return "";
   }
 
   ImageFormatData imageFormat;
-  BKE_image_format_from_imbuf(&imageFormat, imbuf);
-  BKE_image_release_ibuf(ima, imbuf, nullptr);
+  BKE_image_format_from_imbuf(imageFormat, *imbuf);
+  BKE_image_release_ibuf(&ima, imbuf, nullptr);
 
   char file_name[FILE_MAX];
 
   /* NOTE: Any changes in packed filepath handling here should be considered alongside potential
    * changes in `export_packed_texture`. The file name returned needs to match. */
-  if (is_packed && ima->filepath[0] != '\0') {
-    BLI_path_split_file_part(ima->filepath, file_name);
+  if (is_packed && ima.filepath[0] != '\0') {
+    BLI_path_split_file_part(ima.filepath, file_name);
     return file_name;
   }
 
   /* Use the image name for the file name. */
-  STRNCPY(file_name, ima->id.name + 2);
+  STRNCPY(file_name, ima.id.name + 2);
 
-  BKE_image_path_ext_from_imformat_ensure(file_name, &imageFormat);
+  BKE_image_path_ext_from_imformat_ensure(file_name, imageFormat);
 
   if (is_tiled && !BKE_image_is_filename_tokenized(file_name)) {
     /* Ensure that the UDIM tag is in. */
@@ -869,7 +877,7 @@ static std::string get_in_memory_texture_filename(Image *ima)
   return file_name;
 }
 
-static void export_in_memory_imbuf(ImBuf *imbuf,
+static void export_in_memory_imbuf(ImBuf &imbuf,
                                    const std::string &export_dir,
                                    const char image_abs_path[FILE_MAX],
                                    const char file_name[FILE_MAX],
@@ -877,7 +885,7 @@ static void export_in_memory_imbuf(ImBuf *imbuf,
                                    ReportList *reports)
 {
   ImageFormatData imageFormat;
-  BKE_image_format_from_imbuf(&imageFormat, imbuf);
+  BKE_image_format_from_imbuf(imageFormat, imbuf);
 
   char export_path[FILE_MAX];
   BLI_path_join(export_path, export_dir.c_str(), file_name);
@@ -893,13 +901,13 @@ static void export_in_memory_imbuf(ImBuf *imbuf,
 
   CLOG_DEBUG(&LOG, "Exporting in-memory texture to '%s'", export_path);
 
-  if (BKE_imbuf_write_as(imbuf, export_path, &imageFormat, true) == false) {
+  if (BKE_imbuf_write_as(imbuf, export_path, imageFormat, true) == false) {
     BKE_reportf(
         reports, RPT_WARNING, "USD export: couldn't export in-memory texture to %s", export_path);
   }
 }
 
-static void export_in_memory_texture(Image *ima,
+static void export_in_memory_texture(Image &ima,
                                      const std::string &export_dir,
                                      const bool allow_overwrite,
                                      ReportList *reports)
@@ -907,7 +915,7 @@ static void export_in_memory_texture(Image *ima,
   char image_abs_path[FILE_MAX] = {};
 
   char file_name[FILE_MAX];
-  if (ima->filepath[0]) {
+  if (ima.filepath[0]) {
     get_absolute_path(ima, image_abs_path);
     BLI_path_split_file_part(image_abs_path, file_name);
   }
@@ -920,14 +928,15 @@ static void export_in_memory_texture(Image *ima,
   /* This image in its current state only exists in Blender memory.
    * So we have to export it. The export will keep the image state intact,
    * so the exported file will not be associated with the image. */
-  if (ima->source != IMA_SRC_TILED) {
-    ImBuf *imbuf = BKE_image_acquire_ibuf(ima, nullptr, nullptr);
+  if (ima.source != IMA_SRC_TILED) {
+    ImBuf *imbuf = BKE_image_acquire_ibuf(&ima, nullptr, nullptr);
     if (!imbuf) {
       return;
     }
 
-    export_in_memory_imbuf(imbuf, export_dir, image_abs_path, file_name, allow_overwrite, reports);
-    BKE_image_release_ibuf(ima, imbuf, nullptr);
+    export_in_memory_imbuf(
+        *imbuf, export_dir, image_abs_path, file_name, allow_overwrite, reports);
+    BKE_image_release_ibuf(&ima, imbuf, nullptr);
   }
   else {
     eUDIM_TILE_FORMAT tile_format;
@@ -939,31 +948,31 @@ static void export_in_memory_texture(Image *ima,
 
     /* Save all the tiles. */
     ImageUser iuser{};
-    for (const ImageTile &tile : ima->tiles) {
+    for (const ImageTile &tile : ima.tiles) {
       char tile_filepath[FILE_MAX];
       BKE_image_set_filepath_from_tile_number(
           tile_filepath, udim_pattern, tile_format, tile.tile_number);
       iuser.tile = tile.tile_number;
 
-      ImBuf *imbuf = BKE_image_acquire_ibuf(ima, &iuser, nullptr);
+      ImBuf *imbuf = BKE_image_acquire_ibuf(&ima, &iuser, nullptr);
       if (!imbuf) {
         continue;
       }
 
       export_in_memory_imbuf(
-          imbuf, export_dir, image_abs_path, tile_filepath, allow_overwrite, reports);
-      BKE_image_release_ibuf(ima, imbuf, nullptr);
+          *imbuf, export_dir, image_abs_path, tile_filepath, allow_overwrite, reports);
+      BKE_image_release_ibuf(&ima, imbuf, nullptr);
     }
     MEM_delete(udim_pattern);
   }
 }
 
-static void export_packed_texture(const Image *ima,
+static void export_packed_texture(const Image &ima,
                                   const std::string &export_dir,
                                   const bool allow_overwrite,
                                   ReportList *reports)
 {
-  for (const ImagePackedFile &imapf : ima->packedfiles) {
+  for (const ImagePackedFile &imapf : ima.packedfiles) {
     if (!imapf.packedfile || !imapf.packedfile->data || !imapf.packedfile->size) {
       continue;
     }
@@ -977,22 +986,21 @@ static void export_packed_texture(const Image *ima,
       /* Get the file name from the original path. */
       /* Make absolute source path. */
       STRNCPY(image_abs_path, imapf.filepath);
-      USD_path_abs(
-          image_abs_path, ID_BLEND_PATH_FROM_GLOBAL(&ima->id), false /* Not for import */);
+      USD_path_abs(image_abs_path, ID_BLEND_PATH_FROM_GLOBAL(&ima.id), false /* Not for import */);
       BLI_path_split_file_part(image_abs_path, file_name);
     }
     else {
       /* The following logic is taken from unpack_generate_paths() in packedFile.cc. */
 
       /* NOTE: we generally do not have any real way to re-create extension out of data. */
-      const size_t len = STRNCPY_RLEN(file_name, ima->id.name + 2);
+      const size_t len = STRNCPY_RLEN(file_name, ima.id.name + 2);
 
       /* For images ensure that the temporary filename contains tile number information as well as
        * a file extension based on the file magic. */
 
       enum eImbFileType ftype = eImbFileType(
           IMB_test_image_type_from_memory(static_cast<const uchar *>(pf->data), pf->size));
-      if (ima->source == IMA_SRC_TILED) {
+      if (ima.source == IMA_SRC_TILED) {
         char tile_number[6];
         SNPRINTF(tile_number, ".%d", imapf.tile_number);
         STRNCPY(MutableCStr(file_name).drop_front(len), tile_number);
@@ -1026,29 +1034,29 @@ static void export_packed_texture(const Image *ima,
 
 /* Get the absolute filepath of the given image.  Assumes
  * r_path result array is of length FILE_MAX. */
-static void get_absolute_path(const Image *ima, char *r_path)
+static void get_absolute_path(const Image &ima, char *r_path)
 {
   /* Make absolute source path. */
-  BLI_strncpy(r_path, ima->filepath, FILE_MAX);
-  BLI_path_abs(r_path, ID_BLEND_PATH_FROM_GLOBAL(&ima->id));
+  BLI_strncpy(r_path, ima.filepath, FILE_MAX);
+  BLI_path_abs(r_path, ID_BLEND_PATH_FROM_GLOBAL(&ima.id));
   BLI_path_normalize(r_path);
 }
 
-static pxr::TfToken get_node_tex_image_wrap(const bNode *node)
+static pxr::TfToken get_node_tex_image_wrap(const bNode &node)
 {
-  if (node->type_legacy != SH_NODE_TEX_IMAGE) {
+  if (node.type_legacy != SH_NODE_TEX_IMAGE) {
     return pxr::TfToken();
   }
 
-  if (node->storage == nullptr) {
+  if (node.storage == nullptr) {
     return pxr::TfToken();
   }
 
-  const NodeTexImage *tex_image = static_cast<const NodeTexImage *>(node->storage);
+  const NodeTexImage &tex_image = *static_cast<const NodeTexImage *>(node.storage);
 
   pxr::TfToken wrap;
 
-  switch (tex_image->extension) {
+  switch (tex_image.extension) {
     case SHD_IMAGE_EXTENSION_REPEAT:
       wrap = usdtokens::repeat;
       break;
@@ -1069,21 +1077,21 @@ static pxr::TfToken get_node_tex_image_wrap(const bNode *node)
 /* Search the upstream node links connected to the given socket and return the first occurrence
  * of the link connected to the node of the given type. Return null if no such link was found.
  * The 'fromnode' and 'fromsock' members of the returned link are guaranteed to be not null. */
-static const bNodeLink *traverse_channel(const bNodeSocket *input, const short target_type)
+static const bNodeLink *traverse_channel(const bNodeSocket &input, const short target_type)
 {
-  if (!(input->link && input->link->fromnode && input->link->fromsock)) {
+  if (!(input.link && input.link->fromnode && input.link->fromsock)) {
     return nullptr;
   }
 
-  const bNode *linked_node = input->link->fromnode;
-  if (linked_node->type_legacy == target_type) {
+  const bNode &linked_node = *input.link->fromnode;
+  if (linked_node.type_legacy == target_type) {
     /* Return match. */
-    return input->link;
+    return input.link;
   }
 
   /* Recursively traverse the linked node's sockets. */
-  for (const bNodeSocket &sock : linked_node->inputs) {
-    if (const bNodeLink *found_link = traverse_channel(&sock, target_type)) {
+  for (const bNodeSocket &sock : linked_node.inputs) {
+    if (const bNodeLink *found_link = traverse_channel(sock, target_type)) {
       return found_link;
     }
   }
@@ -1093,9 +1101,9 @@ static const bNodeLink *traverse_channel(const bNodeSocket *input, const short t
 
 /* Returns the first occurrence of a principled BSDF or a diffuse BSDF node found in the given
  * material's node tree.  Returns null if no instance of either type was found. */
-static bNode *find_bsdf_node(const Material *material)
+static bNode *find_bsdf_node(const Material &material)
 {
-  for (bNode *node : material->nodetree->all_nodes()) {
+  for (bNode *node : material.nodetree->all_nodes()) {
     if (ELEM(node->type_legacy, SH_NODE_BSDF_PRINCIPLED, SH_NODE_BSDF_DIFFUSE)) {
       return node;
     }
@@ -1109,9 +1117,9 @@ static bNode *find_bsdf_node(const Material *material)
  * material's node tree. Vector Displacement is not supported in the #UsdPreviewSurface.
  * Returns null if no instance of either type was found.
  */
-static bNode *find_displacement_node(const Material *material)
+static bNode *find_displacement_node(const Material &material)
 {
-  for (bNode *node : material->nodetree->all_nodes()) {
+  for (bNode *node : material.nodetree->all_nodes()) {
     if (node->type_legacy == SH_NODE_DISPLACEMENT) {
       return node;
     }
@@ -1169,12 +1177,12 @@ static pxr::UsdShadeShader create_usd_preview_shader(const USDExporterContext &u
  */
 static pxr::UsdShadeShader create_usd_preview_shader(const USDExporterContext &usd_export_context,
                                                      const pxr::UsdShadeMaterial &material,
-                                                     const bNode *node)
+                                                     const bNode &node)
 {
   pxr::UsdShadeShader shader = create_usd_preview_shader(
-      usd_export_context, material, node->name, node->type_legacy);
+      usd_export_context, material, node.name, node.type_legacy);
 
-  if (node->type_legacy != SH_NODE_TEX_IMAGE) {
+  if (node.type_legacy != SH_NODE_TEX_IMAGE) {
     return shader;
   }
 
@@ -1185,7 +1193,7 @@ static pxr::UsdShadeShader create_usd_preview_shader(const USDExporterContext &u
         .Set(pxr::SdfAssetPath(imagePath));
   }
 
-  io::usd::colorspace_from_image_texture(reinterpret_cast<const Image *>(node->id), shader);
+  io::usd::colorspace_from_image_texture(reinterpret_cast<const Image *>(node.id), shader);
 
   pxr::TfToken wrap = get_node_tex_image_wrap(node);
   if (!wrap.IsEmpty()) {
@@ -1200,17 +1208,17 @@ static pxr::UsdShadeShader create_primvar_reader_shader(
     const USDExporterContext &usd_export_context,
     const pxr::UsdShadeMaterial &material,
     const pxr::TfToken &primvar_type,
-    const bNode *node)
+    const bNode &node)
 {
   pxr::SdfPath shader_path = material.GetPath().AppendChild(
-      pxr::TfToken(make_safe_name(node->name, usd_export_context.export_params.allow_unicode)));
+      pxr::TfToken(make_safe_name(node.name, usd_export_context.export_params.allow_unicode)));
   pxr::UsdShadeShader shader = pxr::UsdShadeShader::Define(usd_export_context.stage, shader_path);
 
   shader.CreateIdAttr(pxr::VtValue(primvar_type));
   return shader;
 }
 
-static std::string get_tex_image_asset_filepath(const Image *ima)
+static std::string get_tex_image_asset_filepath(const Image &ima)
 {
   char filepath[FILE_MAX];
   get_absolute_path(ima, filepath);
@@ -1219,7 +1227,7 @@ static std::string get_tex_image_asset_filepath(const Image *ima)
 }
 
 static std::string get_tex_image_asset_filepath(const USDExporterContext &usd_export_context,
-                                                const bNode *node)
+                                                const bNode &node)
 {
   return get_tex_image_asset_filepath(
       node, usd_export_context.stage, usd_export_context.export_params);
@@ -1237,25 +1245,25 @@ std::string get_tex_image_asset_filepath(Image *ima,
 
   std::string path;
 
-  if (is_in_memory_texture(ima)) {
-    path = get_in_memory_texture_filename(ima);
+  if (is_in_memory_texture(*ima)) {
+    path = get_in_memory_texture_filename(*ima);
   }
   else {
     if (!export_params.export_textures && export_params.use_original_paths) {
       path = get_usd_source_path(&ima->id);
     }
 
-    if (is_packed_texture(ima)) {
+    if (is_packed_texture(*ima)) {
       if (path.empty()) {
         char file_name[FILE_MAX];
-        path = get_in_memory_texture_filename(ima);
+        path = get_in_memory_texture_filename(*ima);
         BLI_path_join(file_name, ".", "textures", path.c_str());
         path = file_name;
       }
     }
     else if (ima->filepath[0] != '\0') {
       /* Get absolute path. */
-      path = get_tex_image_asset_filepath(ima);
+      path = get_tex_image_asset_filepath(*ima);
     }
   }
 
@@ -1311,17 +1319,17 @@ std::string get_tex_image_asset_filepath(const std::string &path,
   return path;
 }
 
-std::string get_tex_image_asset_filepath(const bNode *node,
+std::string get_tex_image_asset_filepath(const bNode &node,
                                          const pxr::UsdStageRefPtr stage,
                                          const USDExportParams &export_params)
 {
-  Image *ima = reinterpret_cast<Image *>(node->id);
+  Image *ima = reinterpret_cast<Image *>(node.id);
   return get_tex_image_asset_filepath(ima, stage, export_params);
 }
 
 /* If the given image is tiled, copy the image tiles to the given
  * destination directory. */
-static void copy_tiled_textures(const Image *ima,
+static void copy_tiled_textures(const Image &ima,
                                 const std::string &dest_dir,
                                 const bool allow_overwrite,
                                 ReportList *reports)
@@ -1340,7 +1348,7 @@ static void copy_tiled_textures(const Image *ima,
   }
 
   /* Copy all tiles. */
-  for (const ImageTile &tile : ima->tiles) {
+  for (const ImageTile &tile : ima.tiles) {
     char src_tile_path[FILE_MAX];
     BKE_image_set_filepath_from_tile_number(
         src_tile_path, udim_pattern, tile_format, tile.tile_number);
@@ -1375,7 +1383,7 @@ static void copy_tiled_textures(const Image *ima,
 }
 
 /* Copy the given image to the destination directory. */
-static void copy_single_file(const Image *ima,
+static void copy_single_file(const Image &ima,
                              const std::string &dest_dir,
                              const bool allow_overwrite,
                              ReportList *reports)
@@ -1421,23 +1429,23 @@ void export_texture(Image *ima,
     return;
   }
 
-  if (is_packed_texture(ima)) {
-    export_packed_texture(ima, dest_dir, allow_overwrite, reports);
+  if (is_packed_texture(*ima)) {
+    export_packed_texture(*ima, dest_dir, allow_overwrite, reports);
   }
-  else if (is_in_memory_texture(ima)) {
-    export_in_memory_texture(ima, dest_dir, allow_overwrite, reports);
+  else if (is_in_memory_texture(*ima)) {
+    export_in_memory_texture(*ima, dest_dir, allow_overwrite, reports);
   }
   else if (ima->source == IMA_SRC_TILED) {
-    copy_tiled_textures(ima, dest_dir, allow_overwrite, reports);
+    copy_tiled_textures(*ima, dest_dir, allow_overwrite, reports);
   }
   else {
-    copy_single_file(ima, dest_dir, allow_overwrite, reports);
+    copy_single_file(*ima, dest_dir, allow_overwrite, reports);
   }
 }
 
 /* Export the given texture node's image to a 'textures' directory in the export path.
  * Based on ImagesExporter::export_UV_Image() */
-static void export_texture(const USDExporterContext &usd_export_context, bNode *node)
+static void export_texture(const USDExporterContext &usd_export_context, bNode &node)
 {
   export_texture(node,
                  usd_export_context.stage,
@@ -1455,16 +1463,16 @@ static void export_texture(const USDExporterContext &usd_export_context, Image *
 }
 #endif
 
-void export_texture(bNode *node,
+void export_texture(bNode &node,
                     const pxr::UsdStageRefPtr stage,
                     const bool allow_overwrite,
                     ReportList *reports)
 {
-  if (!ELEM(node->type_legacy, SH_NODE_TEX_IMAGE, SH_NODE_TEX_ENVIRONMENT)) {
+  if (!ELEM(node.type_legacy, SH_NODE_TEX_IMAGE, SH_NODE_TEX_ENVIRONMENT)) {
     return;
   }
 
-  Image *ima = reinterpret_cast<Image *>(node->id);
+  Image *ima = reinterpret_cast<Image *>(node.id);
   if (!ima) {
     return;
   }
@@ -1487,10 +1495,10 @@ pxr::TfToken token_for_input(const StringRef input_name)
 #ifdef WITH_MATERIALX
 /* A wrapper for the MaterialX code to re-use the standard Texture export code */
 static std::string materialx_export_image(const USDExporterContext &usd_export_context,
-                                          Main * /*main*/,
-                                          Scene * /*scene*/,
+                                          const Main * /*main*/,
+                                          const Scene * /*scene*/,
                                           Image *ima,
-                                          ImageUser * /*iuser*/)
+                                          const ImageUser * /*iuser*/)
 {
   auto tex_path = get_tex_image_asset_filepath(
       ima, usd_export_context.stage, usd_export_context.export_params);
@@ -1534,7 +1542,7 @@ static pxr::SdfPath reflow_materialx_paths(pxr::SdfPath input_path,
 /* Exports the material as a MaterialX node-graph within the USD layer. */
 static void create_usd_materialx_material(const USDExporterContext &usd_export_context,
                                           pxr::SdfPath usd_path,
-                                          const Material *material,
+                                          const Material &material,
                                           const std::string &active_uvmap_name,
                                           const pxr::UsdShadeMaterial &usd_material)
 {
@@ -1545,7 +1553,8 @@ static void create_usd_materialx_material(const USDExporterContext &usd_export_c
        * While the graph is traversed, we also want it to export the textures out. */
       (usd_export_context.export_image_fn) ?
           usd_export_context.export_image_fn :
-          [usd_export_context](Main *main, Scene *scene, Image *ima, ImageUser *iuser) {
+          [usd_export_context](
+              const Main *main, const Scene *scene, Image *ima, const ImageUser *iuser) {
             return materialx_export_image(usd_export_context, main, scene, ima, iuser);
           },
       /* Active UV map name to use for default texture coordinates. */
@@ -1735,7 +1744,7 @@ static void create_usd_materialx_material(const USDExporterContext &usd_export_c
 
 pxr::UsdShadeMaterial create_usd_material(const USDExporterContext &usd_export_context,
                                           pxr::SdfPath usd_path,
-                                          const Material *material,
+                                          const Material &material,
                                           const std::string &active_uvmap_name,
                                           ReportList *reports)
 {
@@ -1744,7 +1753,7 @@ pxr::UsdShadeMaterial create_usd_material(const USDExporterContext &usd_export_c
 
   if (usd_export_context.export_params.generate_preview_surface) {
     create_usd_preview_surface_material(
-        usd_export_context, material, usd_material, active_uvmap_name, reports);
+        usd_export_context, &material, usd_material, active_uvmap_name, reports);
   }
   else {
     create_usd_viewport_material(usd_export_context, material, usd_material);
@@ -1757,8 +1766,11 @@ pxr::UsdShadeMaterial create_usd_material(const USDExporterContext &usd_export_c
   }
 #endif
 
-  call_material_export_hooks(
-      usd_export_context.stage, material, usd_material, usd_export_context.export_params, reports);
+  call_material_export_hooks(usd_export_context.stage,
+                             &material,
+                             usd_material,
+                             usd_export_context.export_params,
+                             reports);
 
   return usd_material;
 }

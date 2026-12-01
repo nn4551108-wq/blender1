@@ -41,14 +41,14 @@ ImBuf *imb_load_hdr(const uchar *mem,
       ibuf->flags |= ImBufFlags::AlphaPremul;
     }
     if (flag_is_set(flags, ImBufFlags::ByteData)) {
-      IMB_byte_from_float(ibuf);
+      IMB_byte_from_float(*ibuf);
     }
   }
 
   return ibuf;
 }
 
-static std::tuple<WriteContext, ImageSpec> prepare_save_hdr(ImBuf *ibuf, ImBufFlags flags)
+static std::tuple<WriteContext, ImageSpec> prepare_save_hdr(const ImBuf &ibuf, ImBufFlags flags)
 {
   const int file_channels = 3;
   const TypeDesc data_format = TypeDesc::FLOAT;
@@ -57,13 +57,13 @@ static std::tuple<WriteContext, ImageSpec> prepare_save_hdr(ImBuf *ibuf, ImBufFl
   return {ctx, file_spec};
 }
 
-bool imb_save_hdr(ImBuf *ibuf, const char *filepath, ImBufFlags flags)
+bool imb_save_hdr(ImBuf &ibuf, const char *filepath, ImBufFlags flags)
 {
   const auto [ctx, file_spec] = prepare_save_hdr(ibuf, flags);
   return imb_oiio_write(ctx, filepath, file_spec);
 }
 
-Vector<uint8_t> imb_save_buffer_hdr(ImBuf *ibuf, ImBufFlags flags)
+Vector<uint8_t> imb_save_buffer_hdr(const ImBuf &ibuf, ImBufFlags flags)
 {
   const auto [ctx, file_spec] = prepare_save_hdr(ibuf, flags);
   return imb_oiio_write_buffer(ctx, file_spec);

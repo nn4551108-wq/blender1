@@ -48,13 +48,13 @@ static void node_declare(NodeDeclarationBuilder &b)
   b.add_output<decl::Color>("Color"_ustr);
 }
 
-static int gpu_shader_hue_sat(GPUMaterial *mat,
-                              bNode *node,
+static int gpu_shader_hue_sat(GPUMaterial &mat,
+                              bNode &node,
                               bNodeExecData * /*execdata*/,
                               GPUNodeStack *in,
                               GPUNodeStack *out)
 {
-  return GPU_stack_link(mat, node, "hue_sat", in, out);
+  return GPU_stack_link(mat, &node, "hue_sat", in, out);
 }
 
 NODE_SHADER_MATERIALX_BEGIN
@@ -88,7 +88,7 @@ void register_node_type_sh_hue_sat()
 
   static bke::bNodeType ntype;
 
-  sh_node_type_base(&ntype, "ShaderNodeHueSaturation"_ustr, SH_NODE_HUE_SAT);
+  sh_node_type_base(ntype, "ShaderNodeHueSaturation"_ustr, SH_NODE_HUE_SAT);
   ntype.ui_name = "Hue/Saturation/Value";
   ntype.ui_description = "Apply a color transformation in the HSV color model";
   ntype.enum_name_legacy = "HUE_SAT";

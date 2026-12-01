@@ -339,12 +339,12 @@ class VKRenderGraph : public NonCopyable {
    * constructed. When haunting a bug it is more useful to query what the next node handle will be
    * so you can step through the node building process.
    */
-  NodeHandle next_node_handle()
+  NodeHandle next_node_handle() const
   {
     return nodes_.size();
   }
 
-  bool is_empty()
+  bool is_empty() const
   {
     return nodes_.is_empty();
   }

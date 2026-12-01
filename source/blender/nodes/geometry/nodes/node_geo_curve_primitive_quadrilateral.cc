@@ -124,16 +124,16 @@ static void node_layout(ui::Layout &layout, bContext * /*C*/, PointerRNA *ptr)
 
 static void node_init(bNodeTree * /*tree*/, bNode *node)
 {
-  NodeGeometryCurvePrimitiveQuad *data = MEM_new<NodeGeometryCurvePrimitiveQuad>(__func__);
-  data->mode = GEO_NODE_CURVE_PRIMITIVE_QUAD_MODE_RECTANGLE;
-  node->storage = data;
+  NodeGeometryCurvePrimitiveQuad &data = *MEM_new<NodeGeometryCurvePrimitiveQuad>(__func__);
+  data.mode = GEO_NODE_CURVE_PRIMITIVE_QUAD_MODE_RECTANGLE;
+  node->storage = &data;
 }
 
 class SocketSearchOp {
  public:
   UString socket_name;
   GeometryNodeCurvePrimitiveQuadMode quad_mode;
-  void operator()(LinkSearchOpParams &params)
+  void operator()(LinkSearchOpParams &params) const
   {
     bNode &node = params.add_node("GeometryNodeCurvePrimitiveQuadrilateral"_ustr);
     node_storage(node).mode = quad_mode;
@@ -226,8 +226,8 @@ static void node_geo_exec(GeoNodeExecParams params)
   const NodeGeometryCurvePrimitiveQuad &storage = node_storage(params.node());
   const GeometryNodeCurvePrimitiveQuadMode mode = GeometryNodeCurvePrimitiveQuadMode(storage.mode);
 
-  Curves *curves_id = bke::curves_new_nomain_single(4, CURVE_TYPE_POLY);
-  bke::CurvesGeometry &curves = curves_id->geometry.wrap();
+  Curves &curves_id = bke::curves_new_nomain_single(4, CURVE_TYPE_POLY);
+  bke::CurvesGeometry &curves = curves_id.geometry.wrap();
   curves.cyclic_for_write().first() = true;
 
   MutableSpan<float3> positions = curves.positions_for_write();
@@ -270,7 +270,7 @@ static void node_geo_exec(GeoNodeExecParams params)
       return;
   }
 
-  params.set_output("Curve"_ustr, GeometrySet::from_curves(curves_id));
+  params.set_output("Curve"_ustr, GeometrySet::from_curves(&curves_id));
 }
 
 static void node_rna(StructRNA *srna)
@@ -312,7 +312,7 @@ static void node_rna(StructRNA *srna)
 static void node_register()
 {
   static bke::bNodeType ntype;
-  geo_node_type_base(&ntype,
+  geo_node_type_base(ntype,
                      "GeometryNodeCurvePrimitiveQuadrilateral"_ustr,
                      GEO_NODE_CURVE_PRIMITIVE_QUADRILATERAL);
   ntype.ui_name = "Quadrilateral";

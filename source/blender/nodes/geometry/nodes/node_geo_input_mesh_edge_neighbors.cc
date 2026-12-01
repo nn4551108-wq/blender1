@@ -55,7 +55,7 @@ static void node_register()
 {
   static bke::bNodeType ntype;
   geo_node_type_base(
-      &ntype, "GeometryNodeInputMeshEdgeNeighbors"_ustr, GEO_NODE_INPUT_MESH_EDGE_NEIGHBORS);
+      ntype, "GeometryNodeInputMeshEdgeNeighbors"_ustr, GEO_NODE_INPUT_MESH_EDGE_NEIGHBORS);
   ntype.ui_name = "Edge Neighbors";
   ntype.ui_description = "Retrieve the number of faces that use each edge as one of their sides";
   ntype.enum_name_legacy = "MESH_EDGE_NEIGHBORS";

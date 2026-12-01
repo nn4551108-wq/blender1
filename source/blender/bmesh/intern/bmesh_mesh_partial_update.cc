@@ -44,33 +44,33 @@
 
 namespace blender {
 
-BLI_INLINE bool partial_elem_vert_ensure(BMPartialUpdate *bmpinfo,
+BLI_INLINE bool partial_elem_vert_ensure(BMPartialUpdate &bmpinfo,
                                          MutableBitSpan verts_tag,
                                          BMVert *v)
 {
   const int i = BM_elem_index_get(v);
   if (!verts_tag[i]) {
     verts_tag[i].set();
-    bmpinfo->verts.append(v);
+    bmpinfo.verts.append(v);
     return true;
   }
   return false;
 }
 
-BLI_INLINE bool partial_elem_face_ensure(BMPartialUpdate *bmpinfo,
+BLI_INLINE bool partial_elem_face_ensure(BMPartialUpdate &bmpinfo,
                                          MutableBitSpan faces_tag,
                                          BMFace *f)
 {
   const int i = BM_elem_index_get(f);
   if (!faces_tag[i]) {
     faces_tag[i].set();
-    bmpinfo->faces.append(f);
+    bmpinfo.faces.append(f);
     return true;
   }
   return false;
 }
 
-BMPartialUpdate *BM_mesh_partial_create_from_verts(BMesh &bm,
+BMPartialUpdate &BM_mesh_partial_create_from_verts(BMesh &bm,
                                                    const BMPartialUpdate_Params &params,
                                                    const BitSpan verts_mask,
                                                    const int verts_mask_count)
@@ -78,7 +78,7 @@ BMPartialUpdate *BM_mesh_partial_create_from_verts(BMesh &bm,
   /* The caller is doing something wrong if this isn't the case. */
   BLI_assert(verts_mask_count <= bm.totvert);
 
-  BMPartialUpdate *bmpinfo = MEM_new<BMPartialUpdate>(__func__);
+  BMPartialUpdate &bmpinfo = *MEM_new<BMPartialUpdate>(__func__);
 
   /* Reserve more edges than vertices since it's common for a grid topology
    * to use around twice as many edges as vertices. */
@@ -91,7 +91,7 @@ BMPartialUpdate *BM_mesh_partial_create_from_verts(BMesh &bm,
   BitVector<> faces_tag;
 
   /* Set vert inline. */
-  BM_mesh_elem_index_ensure(&bm, BM_FACE);
+  BM_mesh_elem_index_ensure(bm, BM_FACE);
 
   if (params.do_normals || params.do_tessellate) {
     /* - Extend to all vertices connected faces:
@@ -108,7 +108,7 @@ BMPartialUpdate *BM_mesh_partial_create_from_verts(BMesh &bm,
      */
 
     /* Faces. */
-    bmpinfo->faces.reserve(default_faces_len_alloc);
+    bmpinfo.faces.reserve(default_faces_len_alloc);
     faces_tag.resize(bm.totface);
 
     BMVert *v;
@@ -122,11 +122,11 @@ BMPartialUpdate *BM_mesh_partial_create_from_verts(BMesh &bm,
       BMEdge *e_iter = v->e;
       if (e_iter != nullptr) {
         /* Loop over edges. */
-        BMEdge *e_first = v->e;
+        const BMEdge *e_first = v->e;
         do {
           BMLoop *l_iter = e_iter->l;
           if (e_iter->l != nullptr) {
-            BMLoop *l_first = e_iter->l;
+            const BMLoop *l_first = e_iter->l;
             /* Loop over radial loops. */
             do {
               if (l_iter->v == v) {
@@ -148,10 +148,10 @@ BMPartialUpdate *BM_mesh_partial_create_from_verts(BMesh &bm,
      */
 
     /* Vertices. */
-    bmpinfo->verts.reserve(default_verts_len_alloc);
+    bmpinfo.verts.reserve(default_verts_len_alloc);
     verts_tag.resize(bm.totvert);
 
-    for (const BMFace *f : bmpinfo->faces) {
+    for (const BMFace *f : bmpinfo.faces) {
       BMLoop *l_iter, *l_first;
       l_iter = l_first = BM_FACE_FIRST_LOOP(f);
       do {
@@ -160,18 +160,18 @@ BMPartialUpdate *BM_mesh_partial_create_from_verts(BMesh &bm,
     }
   }
 
-  bmpinfo->params = params;
+  bmpinfo.params = params;
 
   return bmpinfo;
 }
 
-BMPartialUpdate *BM_mesh_partial_create_from_verts_group_single(
+BMPartialUpdate &BM_mesh_partial_create_from_verts_group_single(
     BMesh &bm,
     const BMPartialUpdate_Params &params,
     const BitSpan verts_mask,
     const int verts_mask_count)
 {
-  BMPartialUpdate *bmpinfo = MEM_new<BMPartialUpdate>(__func__);
+  BMPartialUpdate &bmpinfo = *MEM_new<BMPartialUpdate>(__func__);
 
   BitVector<> verts_tag;
   BitVector<> faces_tag;
@@ -206,10 +206,10 @@ BMPartialUpdate *BM_mesh_partial_create_from_verts_group_single(
      * Any changes to the faces normal needs to update all surrounding vertices. */
 
     /* Over allocate using the total number of face loops. */
-    bmpinfo->verts.reserve(min_ii(bm.totvert, max_ii(1, face_tag_loop_len)));
+    bmpinfo.verts.reserve(min_ii(bm.totvert, max_ii(1, face_tag_loop_len)));
     verts_tag.resize(bm.totvert);
 
-    for (BMFace *f : bmpinfo->faces) {
+    for (BMFace *f : bmpinfo.faces) {
       BMLoop *l_iter, *l_first;
       l_iter = l_first = BM_FACE_FIRST_LOOP(f);
       do {
@@ -218,7 +218,7 @@ BMPartialUpdate *BM_mesh_partial_create_from_verts_group_single(
     }
 
     /* Loose vertex support, these need special handling as loose normals depend on location. */
-    if (bmpinfo->verts.size() < verts_mask_count) {
+    if (bmpinfo.verts.size() < verts_mask_count) {
       BMVert *v;
       BMIter iter;
       int i;
@@ -230,12 +230,12 @@ BMPartialUpdate *BM_mesh_partial_create_from_verts_group_single(
     }
   }
 
-  bmpinfo->params = params;
+  bmpinfo.params = params;
 
   return bmpinfo;
 }
 
-BMPartialUpdate *BM_mesh_partial_create_from_verts_group_multi(
+BMPartialUpdate &BM_mesh_partial_create_from_verts_group_multi(
     BMesh &bm,
     const BMPartialUpdate_Params &params,
     const Span<int> verts_group,
@@ -244,7 +244,7 @@ BMPartialUpdate *BM_mesh_partial_create_from_verts_group_multi(
   /* Provide a quick way of visualizing which faces are being manipulated. */
   // #define DEBUG_MATERIAL
 
-  BMPartialUpdate *bmpinfo = MEM_new<BMPartialUpdate>(__func__);
+  BMPartialUpdate &bmpinfo = *MEM_new<BMPartialUpdate>(__func__);
 
   BitVector<> verts_tag;
   BitVector<> faces_tag;
@@ -284,10 +284,10 @@ BMPartialUpdate *BM_mesh_partial_create_from_verts_group_multi(
      * Any changes to the faces normal needs to update all surrounding vertices. */
 
     /* Over allocate using the total number of face loops. */
-    bmpinfo->verts.reserve(min_ii(bm.totvert, max_ii(1, face_tag_loop_len)));
+    bmpinfo.verts.reserve(min_ii(bm.totvert, max_ii(1, face_tag_loop_len)));
     verts_tag.resize(bm.totvert);
 
-    for (BMFace *f : bmpinfo->faces) {
+    for (BMFace *f : bmpinfo.faces) {
       BMLoop *l_iter, *l_first;
       l_iter = l_first = BM_FACE_FIRST_LOOP(f);
       do {
@@ -296,7 +296,7 @@ BMPartialUpdate *BM_mesh_partial_create_from_verts_group_multi(
     }
 
     /* Loose vertex support, these need special handling as loose normals depend on location. */
-    if (bmpinfo->verts.size() < verts_group_count) {
+    if (bmpinfo.verts.size() < verts_group_count) {
       BMVert *v;
       BMIter iter;
       int i;
@@ -308,12 +308,12 @@ BMPartialUpdate *BM_mesh_partial_create_from_verts_group_multi(
     }
   }
 
-  bmpinfo->params = params;
+  bmpinfo.params = params;
 
   return bmpinfo;
 }
 
-void BM_mesh_partial_destroy(BMPartialUpdate *bmpinfo)
+void BM_mesh_partial_destroy(const BMPartialUpdate *bmpinfo)
 {
   MEM_delete(bmpinfo);
 }

@@ -145,7 +145,7 @@ size_t IMB_pixel_pool_unused_bytes_get();
  *
  * Use in cases when temporary image buffer is allocated on stack.
  */
-bool IMB_initImBuf(ImBuf *ibuf, unsigned int x, unsigned int y, ImBufFlags flags);
+bool IMB_initImBuf(ImBuf &ibuf, unsigned int x, unsigned int y, ImBufFlags flags);
 
 /**
  * Create a copy of a pixel buffer and wrap it to a new ImBuf
@@ -188,7 +188,7 @@ void IMB_ensure_host_buffer(ImBuf *ibuf);
  * is referenced)
  */
 
-void IMB_refImBuf(ImBuf *ibuf);
+void IMB_refImBuf(ImBuf &ibuf);
 ImBuf *IMB_makeSingleUser(ImBuf *ibuf);
 
 ImBuf *IMB_dupImBuf(const ImBuf *ibuf1);
@@ -196,7 +196,7 @@ ImBuf *IMB_dupImBuf(const ImBuf *ibuf1);
 /**
  * Approximate size of ImBuf in memory
  */
-size_t IMB_get_size_in_memory(const ImBuf *ibuf);
+size_t IMB_get_size_in_memory(const ImBuf &ibuf);
 
 /**
  * \brief Get the length of the data of the given image buffer in pixels.
@@ -205,7 +205,7 @@ size_t IMB_get_size_in_memory(const ImBuf *ibuf);
  * This function is preferred over `ibuf->x * ibuf->y` due to 32 bit int overflow
  * issues when working with very large resolution images.
  */
-size_t IMB_get_pixel_count(const ImBuf *ibuf);
+size_t IMB_get_pixel_count(const ImBuf &ibuf);
 
 enum IMB_BlendMode {
   IMB_BLEND_MIX = 0,
@@ -275,14 +275,14 @@ void IMB_copy_rect(uchar *dst,
 /**
  * In-place image crop. `rect` is *inclusive*.
  */
-void IMB_crop(ImBuf *ibuf, const int2 &rect_pos, const int2 &rect_size);
+void IMB_crop(ImBuf &ibuf, const int2 &rect_pos, const int2 &rect_size);
 
 /**
  * Copy a rectangle of pixel data from one image buffer to another. Data outside of the destination
  * rectangle is not written to.
  */
 void IMB_copy_rect(ImBuf *dst,
-                   const ImBuf *src,
+                   const ImBuf &src,
                    const int2 &src_rect_pos,
                    const int2 &dst_rect_pos,
                    const int2 &rect_size);
@@ -290,16 +290,16 @@ void IMB_copy_rect(ImBuf *dst,
 /**
  * In-place size setting (caller must fill in buffer contents).
  */
-void IMB_rect_size_set(ImBuf *ibuf, const uint size[2]);
+void IMB_rect_size_set(ImBuf &ibuf, const uint size[2]);
 
-void IMB_rectclip(ImBuf *dbuf,
+void IMB_rectclip(const ImBuf *dbuf,
                   const ImBuf *sbuf,
-                  int *destx,
-                  int *desty,
-                  int *srcx,
-                  int *srcy,
-                  int *width,
-                  int *height);
+                  int &destx,
+                  int &desty,
+                  int &srcx,
+                  int &srcy,
+                  int &width,
+                  int &height);
 void IMB_rectblend_threaded(ImBuf *dbuf,
                             const ImBuf *obuf,
                             const ImBuf *sbuf,
@@ -321,7 +321,7 @@ void IMB_rectblend_threaded(ImBuf *dbuf,
  * \param dbuf_byte_data: Result of `dbuf->byte_data_for_write()`.
  * \param dbuf_float_data: Result of `dbuf->float_data_for_write()`.
  */
-void IMB_rectblend(ImBuf *dbuf,
+void IMB_rectblend(const ImBuf *dbuf,
                    uint8_t *dbuf_byte_data,
                    float *dbuf_float_data,
                    const ImBuf *obuf,
@@ -354,16 +354,16 @@ enum eIMBInterpolationFilterMode {
 #define FILTER_MASK_USED 2
 
 void IMB_mask_filter_extend(char *mask, int width, int height);
-void IMB_mask_clear(ImBuf *ibuf, const char *mask, int val);
+void IMB_mask_clear(ImBuf &ibuf, const char *mask, int val);
 /**
  * If alpha is zero, it checks surrounding pixels and averages color. sets new alphas to 1.0
  * When a mask is given, the mask will be used instead of the alpha channel, where only
  * pixels with a mask value of 0 will be written to, and only pixels with a mask value of 1
  * will be used for the average. The mask will be set to one for the pixels which were written.
  */
-void IMB_filter_extend(ImBuf *ibuf, char *mask, int filter);
+void IMB_filter_extend(ImBuf &ibuf, char *mask, int filter);
 
-void IMB_filtery(ImBuf *ibuf);
+void IMB_filtery(ImBuf &ibuf);
 
 /** Interpolation filter used by `IMB_scale`. */
 enum class IMBScaleFilter {
@@ -431,11 +431,11 @@ bool IMB_alpha_affects_rgb(const ImBuf *ibuf);
 /**
  * Create char buffer, color corrected if necessary, for ImBufs that lack one.
  */
-void IMB_byte_from_float(ImBuf *ibuf);
-void IMB_float_from_byte_ex(ImBuf *dst, const ImBuf *src, const rcti *region_to_update);
-void IMB_float_from_byte(ImBuf *ibuf);
-void IMB_color_to_bw(ImBuf *ibuf);
-void IMB_saturation(ImBuf *ibuf, float sat);
+void IMB_byte_from_float(ImBuf &ibuf);
+void IMB_float_from_byte_ex(ImBuf &dst, const ImBuf &src, const rcti &region_to_update);
+void IMB_float_from_byte(ImBuf &ibuf);
+void IMB_color_to_bw(ImBuf &ibuf);
+void IMB_saturation(ImBuf &ibuf, float sat);
 
 /**
  * Convert float pixels to byte pixels.
@@ -500,14 +500,14 @@ void IMB_buffer_float_rgba_from_float_mask(
 
 void IMB_buffer_float_rgba_srgb_to_linear(float *buffer, int width, int height);
 
-void IMB_alpha_under_color_float(float *rect_float, int x, int y, float backcol[3]);
+void IMB_alpha_under_color_float(float *rect_float, int x, int y, const float backcol[3]);
 void IMB_alpha_under_color_byte(unsigned char *rect, int x, int y, const float backcol[3]);
 
 void IMB_flipx(ImBuf *ibuf);
 void IMB_flipy(ImBuf *ibuf);
 
 /** Rotate by 90 degree increments. Returns true if the ImBuf is altered. */
-bool IMB_rotate_orthogonal(ImBuf *ibuf, int degrees);
+bool IMB_rotate_orthogonal(ImBuf &ibuf, int degrees);
 
 /* Pre-multiply alpha. */
 
@@ -519,7 +519,7 @@ void IMB_unpremultiply_alpha(ImBuf *ibuf);
  * \param drect: An image to be filled with color. It must be 4 channel image.
  * \param col: RGBA color, which is assigned directly to both byte (via scaling) and float buffers.
  */
-void IMB_rectfill(ImBuf *drect, const float col[4]);
+void IMB_rectfill(ImBuf &drect, const float col[4]);
 /**
  * Blend pixels of image area with solid color.
  *
@@ -533,7 +533,7 @@ void IMB_rectfill(ImBuf *drect, const float col[4]);
  */
 void IMB_rectfill_area(
     ImBuf *ibuf, const float scene_linear_color[4], int x1, int y1, int x2, int y2);
-void IMB_rectfill_alpha(ImBuf *ibuf, float value);
+void IMB_rectfill_alpha(ImBuf &ibuf, float value);
 
 /**
  * Exported for image tools in blender, to quickly allocate 32 bits rect.
@@ -612,7 +612,7 @@ enum eIMBTransformMode {
  * between 1 and 4. When source buffer has one channel the data will be read as a gray scale value.
  */
 void IMB_transform(const ImBuf *src,
-                   ImBuf *dst,
+                   ImBuf &dst,
                    eIMBTransformMode mode,
                    eIMBInterpolationFilterMode filter,
                    const float3x3 &transform_matrix,
@@ -633,7 +633,7 @@ ENUM_OPERATORS(GPUTextureCreateFlags)
 /**
  * Creates a GPU texture from the given image buffer and name.
  */
-gpu::Texture *IMB_create_gpu_texture(const char *name, ImBuf *ibuf, GPUTextureCreateFlags flags);
+gpu::Texture *IMB_create_gpu_texture(const char *name, ImBuf &ibuf, GPUTextureCreateFlags flags);
 
 /* Acquire the GPU texture of the image buffer, creating it if it does not exist yet (with
  * #IMB_create_gpu_texture), and return an owned reference to it.
@@ -645,25 +645,25 @@ gpu::Texture *IMB_acquire_gpu_texture(const char *name,
                                       GPUTextureCreateFlags texture_create_flags,
                                       bool try_only = false);
 
-gpu::TextureFormat IMB_gpu_get_texture_format(const ImBuf *ibuf,
+gpu::TextureFormat IMB_gpu_get_texture_format(const ImBuf &ibuf,
                                               bool high_bitdepth,
                                               bool use_grayscale);
 
-bool IMB_gpu_get_compressed_format(const ImBuf *ibuf, gpu::TextureFormat *r_texture_format);
+bool IMB_gpu_get_compressed_format(const ImBuf &ibuf, gpu::TextureFormat &r_texture_format);
 
 /**
  * Ensures that values stored in the float rect can safely loaded into half float gpu textures.
  *
  * Does nothing when given image_buffer doesn't contain a float rect.
  */
-void IMB_gpu_clamp_half_float(ImBuf *image_buffer);
+void IMB_gpu_clamp_half_float(ImBuf &image_buffer);
 
 /**
  * The `ibuf` is only here to detect the storage type. The produced texture will have undefined
  * content. It will need to be populated by using #IMB_update_gpu_texture_sub().
  */
 gpu::Texture *IMB_touch_gpu_texture(const char *name,
-                                    ImBuf *ibuf,
+                                    const ImBuf &ibuf,
                                     int w,
                                     int h,
                                     int layers,
@@ -675,7 +675,7 @@ gpu::Texture *IMB_touch_gpu_texture(const char *name,
  * updated. Will resize the ibuf if needed. Z is the layer to update. Unused if the texture is 2D.
  */
 void IMB_update_gpu_texture_sub(gpu::Texture *tex,
-                                ImBuf *ibuf,
+                                const ImBuf &ibuf,
                                 int x,
                                 int y,
                                 int z,
@@ -690,8 +690,8 @@ void IMB_update_gpu_texture_sub(gpu::Texture *tex,
  * When #layer is specified, the corresponding layered texture is updated at the
  * specified #tile_offset and #tile_size, for multiple tiles packed into one layer.
  */
-void IMB_gpu_texture_apply_partial_update(gpu::Texture *tex,
-                                          ImBuf *ibuf,
+void IMB_gpu_texture_apply_partial_update(gpu::Texture &tex,
+                                          const ImBuf &ibuf,
                                           bool store_premultiplied,
                                           const imbuf::partial_update::Changes &changes,
                                           int layer = -1,
@@ -699,18 +699,18 @@ void IMB_gpu_texture_apply_partial_update(gpu::Texture *tex,
                                           int2 tile_size = int2(0));
 
 void IMB_stereo3d_write_dimensions(
-    char mode, bool is_squeezed, size_t width, size_t height, size_t *r_width, size_t *r_height);
+    char mode, bool is_squeezed, size_t width, size_t height, size_t &r_width, size_t &r_height);
 void IMB_stereo3d_read_dimensions(
-    char mode, bool is_squeezed, size_t width, size_t height, size_t *r_width, size_t *r_height);
+    char mode, bool is_squeezed, size_t width, size_t height, size_t &r_width, size_t &r_height);
 /**
  * Left/right are always float.
  */
-ImBuf *IMB_stereo3d_ImBuf(const ImageFormatData *im_format, ImBuf *ibuf_left, ImBuf *ibuf_right);
+ImBuf *IMB_stereo3d_ImBuf(const ImageFormatData &im_format, ImBuf &ibuf_left, ImBuf *ibuf_right);
 /**
  * Reading a stereo encoded ibuf (*left) and generating two ibufs from it (*left and *right).
  */
-void IMB_ImBufFromStereo3d(const Stereo3dFormat *s3d,
-                           ImBuf *ibuf_stereo3d,
+void IMB_ImBufFromStereo3d(const Stereo3dFormat &s3d,
+                           ImBuf &ibuf_stereo3d,
                            ImBuf **r_ibuf_left,
                            ImBuf **r_ibuf_right);
 

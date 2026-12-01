@@ -102,7 +102,7 @@ class SocketSearchOp {
  public:
   UString socket_name;
   eNodeSocketDatatype socket_type;
-  void operator()(LinkSearchOpParams &params)
+  void operator()(LinkSearchOpParams &params) const
   {
     bNode &node = params.add_node("FunctionNodeHashValue"_ustr);
     node.custom1 = socket_type;
@@ -173,19 +173,19 @@ static const char *gpu_shader_get_name(const eNodeSocketDatatype data_type)
   return nullptr;
 }
 
-static int node_gpu_material(GPUMaterial *mat,
-                             bNode *node,
+static int node_gpu_material(GPUMaterial &mat,
+                             bNode &node,
                              bNodeExecData * /*execdata*/,
                              GPUNodeStack *in,
                              GPUNodeStack *out)
 {
-  const char *name = gpu_shader_get_name(eNodeSocketDatatype(node->custom1));
+  const char *name = gpu_shader_get_name(eNodeSocketDatatype(node.custom1));
 
   if (name == nullptr) {
     return 0;
   }
 
-  return GPU_stack_link(mat, node, name, in, out);
+  return GPU_stack_link(mat, &node, name, in, out);
 }
 
 static void node_rna(StructRNA *srna)
@@ -217,7 +217,7 @@ static void node_rna(StructRNA *srna)
 static void node_register()
 {
   static bke::bNodeType ntype;
-  fn_cmp_node_type_base(&ntype, "FunctionNodeHashValue"_ustr, FN_NODE_HASH_VALUE);
+  fn_cmp_node_type_base(ntype, "FunctionNodeHashValue"_ustr, FN_NODE_HASH_VALUE);
   ntype.ui_name = "Hash Value";
   ntype.ui_description = "Generate a randomized integer using the given input value as a seed";
   ntype.enum_name_legacy = "HASH_VALUE";

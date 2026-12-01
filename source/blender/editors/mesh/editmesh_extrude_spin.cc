@@ -60,7 +60,7 @@ static wmOperatorStatus edbm_spin_exec(bContext *C, wmOperator *op)
   }
 
   const Vector<Object *> objects = BKE_view_layer_array_from_objects_in_edit_mode_unique_data(
-      *bmain, scene, view_layer, CTX_wm_view3d(C));
+      *bmain, scene, view_layer, CTX_wm_view3d(*C));
 
   for (Object *obedit : objects) {
     BMesh *bm = BKE_editmesh_bmesh_ensure(obedit);
@@ -85,13 +85,13 @@ static wmOperatorStatus edbm_spin_exec(bContext *C, wmOperator *op)
     {
       continue;
     }
-    BMO_op_exec(bm, &spinop);
+    BMO_op_exec(*bm, spinop);
     if (use_auto_merge == false) {
       EDBM_flag_disable_all(bm, BM_ELEM_SELECT);
       BMO_slot_buffer_hflag_enable(
           bm, spinop.slots_out, "geom_last.out", BM_ALL_NOLOOP, BM_ELEM_SELECT, true);
     }
-    if (!EDBM_op_finish(bm, &spinop, op, true)) {
+    if (!EDBM_op_finish(*bm, spinop, op, true)) {
       continue;
     }
 
@@ -99,7 +99,7 @@ static wmOperatorStatus edbm_spin_exec(bContext *C, wmOperator *op)
     params.calc_looptris = true;
     params.calc_normals = false;
     params.is_destructive = true;
-    EDBM_update(id_cast<Mesh *>(obedit->data), &params);
+    EDBM_update(*id_cast<Mesh *>(obedit->data), params);
   }
 
   return OPERATOR_FINISHED;
@@ -108,9 +108,9 @@ static wmOperatorStatus edbm_spin_exec(bContext *C, wmOperator *op)
 /* get center and axis, in global coords */
 static wmOperatorStatus edbm_spin_invoke(bContext *C, wmOperator *op, const wmEvent * /*event*/)
 {
-  Scene *scene = CTX_data_scene(C);
-  View3D *v3d = CTX_wm_view3d(C);
-  RegionView3D *rv3d = ED_view3d_context_rv3d(C);
+  const Scene *scene = CTX_data_scene(C);
+  const View3D *v3d = CTX_wm_view3d(*C);
+  const RegionView3D *rv3d = ED_view3d_context_rv3d(*C);
 
   PropertyRNA *prop;
   prop = RNA_struct_find_property(op->ptr, "center");
@@ -138,9 +138,9 @@ static wmOperatorStatus edbm_spin_invoke(bContext *C, wmOperator *op, const wmEv
   if (ret & OPERATOR_FINISHED) {
     /* Setup gizmos */
     if (v3d && ((v3d->gizmo_flag & V3D_GIZMO_HIDE) == 0)) {
-      wmGizmoGroupType *gzgt = WM_gizmogrouptype_find("MESH_GGT_spin_redo", false);
+      wmGizmoGroupType &gzgt = *WM_gizmogrouptype_find("MESH_GGT_spin_redo", false);
       if (!WM_gizmo_group_type_ensure_ptr(gzgt)) {
-        Main *bmain = CTX_data_main(C);
+        Main &bmain = *CTX_data_main(C);
         WM_gizmo_group_type_reinit_ptr(bmain, gzgt);
       }
     }
@@ -152,9 +152,9 @@ static wmOperatorStatus edbm_spin_invoke(bContext *C, wmOperator *op, const wmEv
 
 static bool edbm_spin_poll_property(const bContext * /*C*/,
                                     wmOperator *op,
-                                    const PropertyRNA *prop)
+                                    const PropertyRNA &prop)
 {
-  const char *prop_id = RNA_property_identifier(prop);
+  const char *prop_id = RNA_property_identifier(&prop);
   const bool dupli = RNA_boolean_get(op->ptr, "dupli");
 
   if (dupli) {
@@ -199,7 +199,7 @@ void MESH_OT_spin(wmOperatorType *ot)
                        "Rotation for each step",
                        DEG2RADF(-360.0f),
                        DEG2RADF(360.0f));
-  RNA_def_property_subtype(prop, PROP_ANGLE);
+  RNA_def_property_subtype(*prop, PROP_ANGLE);
   RNA_def_boolean(ot->srna,
                   "use_auto_merge",
                   true,

@@ -57,7 +57,7 @@ bool thumbnail_cache_update_scene_thumbs(const bContext *C, Scene *scene);
  */
 void thumbnail_cache_maintain_capacity(Scene *scene);
 
-void thumbnail_cache_invalidate_strip(Scene *scene, const Strip *strip);
+void thumbnail_cache_invalidate_strip(Scene *scene, const Strip &strip);
 
 /**
  * Discard in-flight thumbnail loading requests that are outside of the given view (X coordinate:
@@ -66,7 +66,7 @@ void thumbnail_cache_invalidate_strip(Scene *scene, const Strip *strip);
 void thumbnail_cache_discard_requests_outside(Scene *scene, const rctf &rect);
 
 void thumbnail_cache_clear(Scene *scene);
-void thumbnail_cache_destroy(Scene *scene);
+void thumbnail_cache_destroy(Scene &scene);
 
 bool strip_can_have_thumbnail(const Scene *scene, const Strip *strip);
 

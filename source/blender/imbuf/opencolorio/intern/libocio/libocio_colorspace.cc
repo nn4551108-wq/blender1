@@ -165,7 +165,7 @@ std::string LibOCIOColorSpace::icc_profile_path() const
     }
     return profile_name;
   }
-  catch (OCIO_NAMESPACE::Exception &exception) {
+  catch (const OCIO_NAMESPACE::Exception &exception) {
     report_exception(exception);
   }
 #endif

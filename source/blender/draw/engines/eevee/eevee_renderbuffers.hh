@@ -82,7 +82,7 @@ class RenderBuffers {
     return extent_;
   }
 
-  gpu::TextureFormat vector_tx_format();
+  gpu::TextureFormat vector_tx_format() const;
 };
 
 }  // namespace blender::eevee

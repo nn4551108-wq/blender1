@@ -37,13 +37,13 @@ class TestData {
   TestData()
   {
     if (this->bmain == nullptr) {
-      this->bmain = BKE_main_new();
+      this->bmain = &BKE_main_new();
       G.main = this->bmain;
     }
 
     if (this->C == nullptr) {
-      this->C = CTX_create();
-      CTX_data_main_set(this->C, this->bmain);
+      this->C = &CTX_create();
+      CTX_data_main_set(*this->C, this->bmain);
     }
   }
 
@@ -56,7 +56,7 @@ class TestData {
     }
 
     if (this->C != nullptr) {
-      CTX_free(C);
+      CTX_free(*C);
       this->C = nullptr;
     }
   }

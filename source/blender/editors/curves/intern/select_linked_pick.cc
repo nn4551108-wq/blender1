@@ -44,7 +44,7 @@ static ClosestCurveDataBlock find_closest_curve(const Depsgraph &depsgraph,
           bke::crazyspace::GeometryDeformation deformation =
               bke::crazyspace::get_evaluated_curves_deformation(depsgraph, curves_ob);
           const bke::CurvesGeometry &curves = curves_id.geometry.wrap();
-          const float4x4 projection = ED_view3d_ob_project_mat_get(vc.rv3d, &curves_ob);
+          const float4x4 projection = ED_view3d_ob_project_mat_get(*vc.rv3d, curves_ob);
           foreach_selectable_curve_range(
               curves,
               deformation,
@@ -73,25 +73,27 @@ static ClosestCurveDataBlock find_closest_curve(const Depsgraph &depsgraph,
       });
 }
 
-static bool select_linked_pick(bContext &C, const int2 &mval, const SelectPick_Params &params)
+static bool select_linked_pick(const bContext &C,
+                               const int2 &mval,
+                               const SelectPick_Params &params)
 {
-  Depsgraph *depsgraph = CTX_data_ensure_evaluated_depsgraph(&C);
-  const ViewContext vc = ED_view3d_viewcontext_init(&C, depsgraph);
+  Depsgraph &depsgraph = *CTX_data_ensure_evaluated_depsgraph(&C);
+  const ViewContext vc = ED_view3d_viewcontext_init(C, &depsgraph);
   const Vector<Base *> bases = BKE_view_layer_array_from_bases_in_edit_mode_unique_data(
       *vc.bmain, vc.scene, vc.view_layer, vc.v3d);
 
-  const ClosestCurveDataBlock closest = find_closest_curve(*depsgraph, vc, bases, mval);
+  const ClosestCurveDataBlock closest = find_closest_curve(depsgraph, vc, bases, mval);
   if (!closest.curves_id) {
     return false;
   }
 
-  bke::CurvesGeometry &closest_curves = closest.curves_id->geometry.wrap();
+  const bke::CurvesGeometry &closest_curves = closest.curves_id->geometry.wrap();
   const bke::AttrDomain selection_domain = bke::AttrDomain(closest.curves_id->selection_domain);
 
   if (selection_domain == bke::AttrDomain::Point) {
     const OffsetIndices points_by_curve = closest_curves.points_by_curve();
     foreach_selection_attribute_writer(
-        closest_curves, bke::AttrDomain::Point, [&](bke::GSpanAttributeWriter &selection) {
+        closest_curves, bke::AttrDomain::Point, [&](const bke::GSpanAttributeWriter &selection) {
           for (const int point : points_by_curve[closest.elem.index]) {
             apply_selection_operation_at_index(selection.span, point, params.sel_op);
           }
@@ -107,7 +109,7 @@ static bool select_linked_pick(bContext &C, const int2 &mval, const SelectPick_P
   /* Use #ID_RECALC_GEOMETRY instead of #ID_RECALC_SELECT because it is handled as a
    * generic attribute for now. */
   DEG_id_tag_update(&closest.curves_id->id, ID_RECALC_GEOMETRY);
-  WM_event_add_notifier(&C, NC_GEOM | ND_DATA, closest.curves_id);
+  WM_event_add_notifier(C, NC_GEOM | ND_DATA, closest.curves_id);
 
   return true;
 }

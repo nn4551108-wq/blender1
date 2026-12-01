@@ -73,29 +73,29 @@ static void createTransCurveVerts(bContext * /*C*/, TransInfo *t)
 
   const bool is_prop_edit = (t->flag & T_PROP_EDIT) != 0;
   const bool is_prop_connected = (t->flag & T_PROP_CONNECTED) != 0;
-  View3D *v3d = (t->spacetype == SPACE_VIEW3D) ? static_cast<View3D *>(t->view) : nullptr;
+  const View3D *v3d = (t->spacetype == SPACE_VIEW3D) ? static_cast<View3D *>(t->view) : nullptr;
   short hide_handles = (v3d != nullptr) ? (v3d->overlay.handle_display == CURVE_HANDLE_NONE) :
                                           false;
   const eNurbHandleTest_Mode handle_mode = hide_handles ? NURB_HANDLE_TEST_KNOT_ONLY :
                                                           NURB_HANDLE_TEST_KNOT_OR_EACH;
 
   FOREACH_TRANS_DATA_CONTAINER (t, tc) {
-    Curve *cu = id_cast<Curve *>(tc->obedit->data);
-    BLI_assert(cu->editnurb != nullptr);
-    BezTriple *bezt;
-    BPoint *bp;
+    Curve &cu = *id_cast<Curve *>(tc->obedit->data);
+    BLI_assert(cu.editnurb != nullptr);
+    const BezTriple *bezt;
+    const BPoint *bp;
     int a;
     int count = 0, countsel = 0;
     int count_pt = 0, countsel_pt = 0;
 
     /* Avoid editing locked shapes. */
-    if (t->mode != TFM_DUMMY && object::shape_key_report_if_locked(tc->obedit, t->reports)) {
+    if (t->mode != TFM_DUMMY && object::shape_key_report_if_locked(*tc->obedit, t->reports)) {
       continue;
     }
 
     /* Count total of vertices, check identical as in 2nd loop for making transdata! */
-    ListBaseT<Nurb> *nurbs = BKE_curve_editNurbs_get(cu);
-    for (Nurb &nu : *nurbs) {
+    const ListBaseT<Nurb> &nurbs = *BKE_curve_editNurbs_get(cu);
+    for (const Nurb &nu : nurbs) {
       if (nu.type == CU_BEZIER) {
         for (a = 0, bezt = nu.bezt; a < nu.pntsu; a++, bezt++) {
           if (bezt->hide == 0) {
@@ -158,7 +158,7 @@ static void createTransCurveVerts(bContext * /*C*/, TransInfo *t)
     data_len_all_pt += data_len_pt;
   }
 
-  transform_around_single_fallback_ex(t, data_len_all_pt);
+  transform_around_single_fallback_ex(*t, data_len_all_pt);
   t->data_len_all = -1;
 
   FOREACH_TRANS_DATA_CONTAINER (t, tc) {
@@ -166,35 +166,35 @@ static void createTransCurveVerts(bContext * /*C*/, TransInfo *t)
       continue;
     }
 
-    Curve *cu = id_cast<Curve *>(tc->obedit->data);
+    Curve &cu = *id_cast<Curve *>(tc->obedit->data);
     BezTriple *bezt;
     BPoint *bp;
     int a;
 
     bool use_around_origins_for_handles_test = ((t->around == V3D_AROUND_LOCAL_ORIGINS) &&
-                                                transform_mode_use_local_origins(t));
+                                                transform_mode_use_local_origins(*t));
     float mtx[3][3], smtx[3][3];
 
     copy_m3_m4(mtx, tc->obedit->object_to_world().ptr());
     pseudoinverse_m3_m3(smtx, mtx, PSEUDOINVERSE_EPSILON);
 
     TransData *td = tc->data;
-    ListBaseT<Nurb> *nurbs = BKE_curve_editNurbs_get(cu);
-    for (Nurb &nu : *nurbs) {
+    ListBaseT<Nurb> &nurbs = *BKE_curve_editNurbs_get(cu);
+    for (Nurb &nu : nurbs) {
       TransData *head, *tail;
       head = tail = td;
       bool has_any_selected = false;
       if (nu.type == CU_BEZIER) {
         for (a = 0, bezt = nu.bezt; a < nu.pntsu; a++, bezt++) {
           if (bezt->hide == 0) {
-            TransDataCurveHandleFlags *hdata = nullptr;
+            const TransDataCurveHandleFlags *hdata = nullptr;
             float axismtx[3][3];
 
             if (t->around == V3D_AROUND_LOCAL_ORIGINS) {
               float normal[3], plane[3];
 
-              BKE_nurb_bezt_calc_normal(&nu, bezt, normal);
-              BKE_nurb_bezt_calc_plane(&nu, bezt, plane);
+              BKE_nurb_bezt_calc_normal(&nu, *bezt, normal);
+              BKE_nurb_bezt_calc_plane(&nu, *bezt, plane);
 
               createSpaceNormalTangent_or_fallback(axismtx, normal, plane);
             }
@@ -229,7 +229,7 @@ static void createTransCurveVerts(bContext * /*C*/, TransInfo *t)
               }
               td->val = nullptr;
 
-              hdata = initTransDataCurveHandles(td, bezt);
+              hdata = initTransDataCurveHandles(*td, *bezt);
 
               copy_m3_m3(td->smtx, smtx);
               copy_m3_m3(td->mtx, mtx);
@@ -276,7 +276,7 @@ static void createTransCurveVerts(bContext * /*C*/, TransInfo *t)
                 /* If the middle is selected but the sides aren't, this is needed. */
                 if (hdata == nullptr) {
                   /* If the handle was not saved by the previous handle. */
-                  hdata = initTransDataCurveHandles(td, bezt);
+                  hdata = initTransDataCurveHandles(*td, *bezt);
                 }
               }
 
@@ -311,7 +311,7 @@ static void createTransCurveVerts(bContext * /*C*/, TransInfo *t)
 
               if (hdata == nullptr) {
                 /* If the handle was not saved by the previous handle. */
-                hdata = initTransDataCurveHandles(td, bezt);
+                hdata = initTransDataCurveHandles(*td, *bezt);
               }
 
               copy_m3_m3(td->smtx, smtx);
@@ -359,8 +359,8 @@ static void createTransCurveVerts(bContext * /*C*/, TransInfo *t)
                 if (nu.pntsv == 1) {
                   float normal[3], plane[3];
 
-                  BKE_nurb_bpoint_calc_normal(&nu, bp, normal);
-                  BKE_nurb_bpoint_calc_plane(&nu, bp, plane);
+                  BKE_nurb_bpoint_calc_normal(nu, bp, normal);
+                  BKE_nurb_bpoint_calc_plane(nu, bp, plane);
 
                   createSpaceNormalTangent_or_fallback(td->axismtx, normal, plane);
                 }
@@ -392,7 +392,7 @@ static void createTransCurveVerts(bContext * /*C*/, TransInfo *t)
       {
         /* Sets the handles based on their selection,
          * do this after the data is copied to the #TransData. */
-        BKE_nurb_handles_test(&nu, handle_mode, use_around_origins_for_handles_test);
+        BKE_nurb_handles_test(nu, handle_mode, use_around_origins_for_handles_test);
       }
     }
   }
@@ -408,9 +408,9 @@ static void recalcData_curve(TransInfo *t)
   }
 
   FOREACH_TRANS_DATA_CONTAINER (t, tc) {
-    Curve *cu = id_cast<Curve *>(tc->obedit->data);
-    ListBaseT<Nurb> *nurbs = BKE_curve_editNurbs_get(cu);
-    Nurb *nu = nurbs->first();
+    Curve &cu = *id_cast<Curve *>(tc->obedit->data);
+    ListBaseT<Nurb> &nurbs = *BKE_curve_editNurbs_get(cu);
+    Nurb *nu = nurbs.first();
 
     DEG_id_tag_update(tc->obedit->data, ID_RECALC_GEOMETRY);
 
@@ -423,10 +423,10 @@ static void recalcData_curve(TransInfo *t)
     }
     else {
       /* Apply clipping after so we never project past the clip plane #25423. */
-      transform_convert_clip_mirror_modifier_apply(tc);
+      transform_convert_clip_mirror_modifier_apply(*tc);
 
       if (t->mode == TFM_TRACKBALL) {
-        for (Nurb &nu : *nurbs) {
+        for (Nurb &nu : nurbs) {
           if (nu.type == CU_BEZIER) {
             BezTriple *bezt = nu.bezt;
             for (int i = 0; i < nu.pntsu; i++, bezt++) {
@@ -442,7 +442,7 @@ static void recalcData_curve(TransInfo *t)
       }
 
       /* Normal updating. */
-      BKE_curve_dimension_update(cu);
+      BKE_curve_dimension_update(&cu);
     }
   }
 }

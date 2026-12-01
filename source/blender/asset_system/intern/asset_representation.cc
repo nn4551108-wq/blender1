@@ -106,7 +106,7 @@ void AssetRepresentation::ensure_previewable(const bContext &C, ReportList *repo
 
     const std::string preview_path = remote_library_asset_preview_path(*this);
     /* Doesn't do the actual reading, just allocates and attaches the derived load info. */
-    extern_asset.preview_ = BKE_previewimg_online_thumbnail_read(
+    extern_asset.preview_ = &BKE_previewimg_online_thumbnail_read(
         this->full_path().c_str(), preview_path.c_str(), false, count_preview_users);
     remote_library_request_preview_download(C, *this, preview_path, reports);
   }
@@ -215,7 +215,7 @@ std::optional<StringRefNull> AssetRepresentation::online_asset_preview_url() con
   if (!this->is_online_only()) {
     return {};
   }
-  std::optional<URLWithHash> &url_with_hash =
+  const std::optional<URLWithHash> &url_with_hash =
       std::get<ExternalAsset>(asset_).online_info_->preview_url;
   if (!url_with_hash) {
     return {};
@@ -228,7 +228,7 @@ std::optional<StringRefNull> AssetRepresentation::online_asset_preview_hash() co
   if (!this->is_online_only()) {
     return {};
   }
-  std::optional<URLWithHash> &url_with_hash =
+  const std::optional<URLWithHash> &url_with_hash =
       std::get<ExternalAsset>(asset_).online_info_->preview_url;
   if (!url_with_hash) {
     return {};

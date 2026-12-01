@@ -147,7 +147,7 @@ void BKE_libblock_remap_multiple_locked(Main *bmain,
                                         bke::id::IDRemapper &mappings,
                                         const int remap_flags);
 
-void BKE_libblock_remap_multiple(Main *bmain,
+void BKE_libblock_remap_multiple(Main &bmain,
                                  bke::id::IDRemapper &mappings,
                                  const int remap_flags);
 
@@ -265,7 +265,7 @@ enum IDRemapperApplyOptions {
 };
 ENUM_OPERATORS(IDRemapperApplyOptions)
 
-using IDRemapperIterFunction = void (*)(ID *old_id, ID *new_id, void *user_data);
+using IDRemapperIterFunction = void (*)(const ID *old_id, const ID *new_id, const void *user_data);
 using IDTypeFilter = uint64_t;
 
 namespace bke::id {

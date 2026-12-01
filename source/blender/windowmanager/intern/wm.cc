@@ -70,15 +70,15 @@ namespace blender {
 
 static void window_manager_free_data(ID *id)
 {
-  wm_close_and_free(nullptr, id_cast<wmWindowManager *>(id));
+  wm_close_and_free(nullptr, *id_cast<wmWindowManager *>(id));
 }
 
 static void window_manager_foreach_id(ID *id, LibraryForeachIDData *data)
 {
-  wmWindowManager *wm = reinterpret_cast<wmWindowManager *>(id);
-  const int flag = BKE_lib_query_foreachid_process_flags_get(data);
+  wmWindowManager &wm = *reinterpret_cast<wmWindowManager *>(id);
+  const int flag = BKE_lib_query_foreachid_process_flags_get(*data);
 
-  for (wmWindow &win : wm->windows) {
+  for (wmWindow &win : wm.windows) {
     BKE_LIB_FOREACHID_PROCESS_IDSUPER(data, win.scene, IDWALK_CB_USER_ONE);
 
     /* This pointer can be nullptr during old files reading. */
@@ -97,7 +97,7 @@ static void window_manager_foreach_id(ID *id, LibraryForeachIDData *data)
     if (flag & IDWALK_INCLUDE_UI) {
       for (ScrArea &area : win.global_areas.areabase) {
         BKE_LIB_FOREACHID_PROCESS_FUNCTION_CALL(data,
-                                                BKE_screen_foreach_id_screen_area(data, &area));
+                                                BKE_screen_foreach_id_screen_area(data, area));
       }
     }
 
@@ -107,21 +107,21 @@ static void window_manager_foreach_id(ID *id, LibraryForeachIDData *data)
   }
 
   BKE_LIB_FOREACHID_PROCESS_IDSUPER(
-      data, wm->xr.session_settings.base_pose_object, IDWALK_CB_USER_ONE);
+      data, wm.xr.session_settings.base_pose_object, IDWALK_CB_USER_ONE);
 }
 
-static void write_wm_xr_data(BlendWriter *writer, wmXrData *xr_data)
+static void write_wm_xr_data(BlendWriter &writer, const wmXrData &xr_data)
 {
-  BKE_screen_view3d_shading_blend_write(writer, &xr_data->session_settings.shading);
+  BKE_screen_view3d_shading_blend_write(writer, xr_data.session_settings.shading);
 }
 
 static void window_manager_blend_write(BlendWriter *writer, ID *id, const void *id_address)
 {
-  wmWindowManager *wm = id_cast<wmWindowManager *>(id);
+  wmWindowManager &wm = *id_cast<wmWindowManager *>(id);
 
-  wm->runtime = nullptr;
+  wm.runtime = nullptr;
 
-  writer->write_id_struct(id_address, wm, [](BlendStructWriter<wmWindowManager> &struct_writer) {
+  writer->write_id_struct(id_address, &wm, [](BlendStructWriter<wmWindowManager> &struct_writer) {
     wmWindowManager &shallow_wm = struct_writer.shallow_data;
     shallow_wm.init_flag = {};
     shallow_wm.op_undo_depth = 0;
@@ -130,14 +130,14 @@ static void window_manager_blend_write(BlendWriter *writer, ID *id, const void *
     shallow_wm.extensions_blocked = 0;
     shallow_wm.autosave_scheduled = 0;
   });
-  BKE_id_blend_write(writer, &wm->id);
-  write_wm_xr_data(writer, &wm->xr);
+  BKE_id_blend_write(*writer, wm.id);
+  write_wm_xr_data(*writer, wm.xr);
 
   /* Shared by the global area maps of all windows, so that allocated pointers stay unique within
    * the window-manager ID. */
   ResourceScope scope;
 
-  for (wmWindow &win : wm->windows) {
+  for (wmWindow &win : wm.windows) {
     /* Update deprecated screen member (for so loading in 2.7x uses the correct screen). */
     win.screen = BKE_workspace_active_screen_get(win.workspace_hook);
 
@@ -157,45 +157,45 @@ static void window_manager_blend_write(BlendWriter *writer, ID *id, const void *
     writer->write_struct(win.workspace_hook);
     writer->write_struct(win.stereo3d_format);
 
-    BKE_screen_area_map_blend_write(writer, scope, &win.global_areas);
+    BKE_screen_area_map_blend_write(writer, scope, win.global_areas);
 
     /* Data is written, clear deprecated data again. */
     win.screen = nullptr;
   }
 }
 
-static void direct_link_wm_xr_data(BlendDataReader *reader, wmXrData *xr_data)
+static void direct_link_wm_xr_data(BlendDataReader *reader, wmXrData &xr_data)
 {
-  BKE_screen_view3d_shading_blend_read_data(reader, &xr_data->session_settings.shading);
+  BKE_screen_view3d_shading_blend_read_data(reader, xr_data.session_settings.shading);
 }
 
 static void window_manager_blend_read_data(BlendDataReader *reader, ID *id)
 {
-  wmWindowManager *wm = id_cast<wmWindowManager *>(id);
+  wmWindowManager &wm = *id_cast<wmWindowManager *>(id);
 
-  id_us_ensure_real(&wm->id);
-  BLO_read_struct_list(reader, wmWindow, &wm->windows);
+  id_us_ensure_real(&wm.id);
+  BLO_read_struct_list(reader, wmWindow, wm.windows);
 
-  for (wmWindow &win : wm->windows) {
-    BLO_read_struct(reader, wmWindow, &win.parent);
+  for (wmWindow &win : wm.windows) {
+    BLO_read_struct(*reader, wmWindow, &win.parent);
 
-    WorkSpaceInstanceHook *hook = win.workspace_hook;
-    BLO_read_struct(reader, WorkSpaceInstanceHook, &win.workspace_hook);
+    const WorkSpaceInstanceHook *hook = win.workspace_hook;
+    BLO_read_struct(*reader, WorkSpaceInstanceHook, &win.workspace_hook);
 
     /* This will be nullptr for any pre-2.80 blend file. */
     if (win.workspace_hook != nullptr) {
       /* We need to restore a pointer to this later when reading workspaces,
        * so store in global oldnew-map.
        * Note that this is only needed for versioning of older .blend files now. */
-      BLO_read_data_globmap_add(reader, hook, win.workspace_hook);
+      BLO_read_data_globmap_add(*reader, hook, win.workspace_hook);
       /* Cleanup pointers to data outside of this data-block scope. */
       win.workspace_hook->act_layout = nullptr;
       win.workspace_hook->temp_workspace_store = nullptr;
       win.workspace_hook->temp_layout_store = nullptr;
     }
 
-    if (!BKE_screen_area_map_blend_read_data(reader, &win.global_areas)) {
-      BLO_read_data_invalidate(reader, "Corrupt .blend file, failed to read window areas.");
+    if (!BKE_screen_area_map_blend_read_data(reader, win.global_areas)) {
+      BLO_read_data_invalidate(*reader, "Corrupt .blend file, failed to read window areas.");
     }
 
     win.active = 0;
@@ -210,7 +210,7 @@ static void window_manager_blend_read_data(BlendDataReader *reader, ID *id)
     win.event_queue_check_drag_handled = 0;
     win.event_queue_consecutive_gesture_type = EVENT_NONE;
     win.event_queue_consecutive_gesture_data = nullptr;
-    BLO_read_struct(reader, Stereo3dFormat, &win.stereo3d_format);
+    BLO_read_struct(*reader, Stereo3dFormat, &win.stereo3d_format);
 
     /* Multi-view always falls back to anaglyph at file opening
      * otherwise quad-buffer saved files can break Blender. */
@@ -220,26 +220,26 @@ static void window_manager_blend_read_data(BlendDataReader *reader, ID *id)
     win.runtime = MEM_new<bke::WindowRuntime>(__func__);
   }
 
-  direct_link_wm_xr_data(reader, &wm->xr);
+  direct_link_wm_xr_data(reader, wm.xr);
 
-  wm->xr.runtime = nullptr;
+  wm.xr.runtime = nullptr;
 
-  wm->init_flag = eWM_InitFlag{};
-  wm->op_undo_depth = 0;
-  wm->extensions_updates = WM_EXTENSIONS_UPDATE_UNSET;
-  wm->extensions_blocked = 0;
+  wm.init_flag = eWM_InitFlag{};
+  wm.op_undo_depth = 0;
+  wm.extensions_updates = WM_EXTENSIONS_UPDATE_UNSET;
+  wm.extensions_blocked = 0;
 
-  BLI_assert(wm->runtime == nullptr);
-  wm->runtime = MEM_new<bke::WindowManagerRuntime>(__func__);
+  BLI_assert(wm.runtime == nullptr);
+  wm.runtime = MEM_new<bke::WindowManagerRuntime>(__func__);
 }
 
 static void window_manager_blend_read_after_liblink(BlendLibReader *reader, ID *id)
 {
-  wmWindowManager *wm = reinterpret_cast<wmWindowManager *>(id);
+  wmWindowManager &wm = *reinterpret_cast<wmWindowManager *>(id);
 
-  for (wmWindow &win : wm->windows) {
+  for (wmWindow &win : wm.windows) {
     for (ScrArea &area : win.global_areas.areabase) {
-      BKE_screen_area_blend_read_after_liblink(reader, id, &area);
+      BKE_screen_area_blend_read_after_liblink(reader, id, area);
     }
   }
 }
@@ -280,39 +280,39 @@ IDTypeInfo IDType_ID_WM = {
 
 #define MAX_OP_REGISTERED 32
 
-void WM_operator_free(wmOperator *op)
+void WM_operator_free(wmOperator &op)
 {
 
 #ifdef WITH_PYTHON
-  if (op->py_instance) {
+  if (op.py_instance) {
     /* Do this first in case there are any __del__ functions or similar that use properties. */
-    BPY_DECREF_RNA_INVALIDATE(op->py_instance);
+    BPY_DECREF_RNA_INVALIDATE(op.py_instance);
   }
 #endif
 
-  if (op->ptr) {
-    op->properties = static_cast<IDProperty *>(op->ptr->data);
-    MEM_delete(op->ptr);
+  if (op.ptr) {
+    op.properties = static_cast<IDProperty *>(op.ptr->data);
+    MEM_delete(op.ptr);
   }
 
-  if (op->properties) {
-    IDP_FreeProperty(op->properties);
+  if (op.properties) {
+    IDP_FreeProperty(op.properties);
   }
 
-  if (op->reports && (op->reports->flag & RPT_FREE)) {
-    BKE_reports_free(op->reports);
-    MEM_delete(op->reports);
+  if (op.reports && (op.reports->flag & RPT_FREE)) {
+    BKE_reports_free(op.reports);
+    MEM_delete(op.reports);
   }
 
-  if (op->macro.first()) {
+  if (op.macro.first()) {
     wmOperator *opm, *opmnext;
-    for (opm = op->macro.first(); opm; opm = opmnext) {
+    for (opm = op.macro.first(); opm; opm = opmnext) {
       opmnext = opm->next;
-      WM_operator_free(opm);
+      WM_operator_free(*opm);
     }
   }
 
-  MEM_delete(op);
+  MEM_delete(&op);
 }
 
 void WM_operator_free_all_after(wmWindowManager *wm, wmOperator *op)
@@ -321,44 +321,44 @@ void WM_operator_free_all_after(wmWindowManager *wm, wmOperator *op)
   while (op != nullptr) {
     wmOperator *op_next = op->next;
     BLI_remlink(&wm->runtime->operators, op);
-    WM_operator_free(op);
+    WM_operator_free(*op);
     op = op_next;
   }
 }
 
-void WM_operator_type_set(wmOperator *op, wmOperatorType *ot)
+void WM_operator_type_set(wmOperator &op, wmOperatorType &ot)
 {
   /* Not supported for Python. */
-  BLI_assert(op->py_instance == nullptr);
+  BLI_assert(op.py_instance == nullptr);
 
-  op->type = ot;
-  op->ptr->type = ot->srna;
+  op.type = &ot;
+  op.ptr->type = ot.srna;
 
   /* Ensure compatible properties. */
-  if (op->properties) {
+  if (op.properties) {
     PointerRNA ptr = WM_operator_properties_create_ptr(ot);
 
     WM_operator_properties_default(&ptr, false);
 
     if (ptr) {
-      IDP_SyncGroupTypes(op->properties, static_cast<const IDProperty *>(ptr.data), true);
+      IDP_SyncGroupTypes(op.properties, static_cast<const IDProperty *>(ptr.data), true);
     }
 
-    WM_operator_properties_free(&ptr);
+    WM_operator_properties_free(ptr);
   }
 }
 
-static void wm_reports_free(wmWindowManager *wm)
+static void wm_reports_free(wmWindowManager &wm)
 {
-  WM_event_timer_remove(wm, nullptr, wm->runtime->reports.reporttimer);
+  WM_event_timer_remove(wm, nullptr, wm.runtime->reports.reporttimer);
 }
 
-void wm_operator_register(bContext *C, wmOperator *op)
+void wm_operator_register(const bContext &C, wmOperator *op)
 {
-  wmWindowManager *wm = CTX_wm_manager(C);
+  wmWindowManager &wm = *CTX_wm_manager(C);
   int tot = 0;
 
-  BLI_addtail(&wm->runtime->operators, op);
+  BLI_addtail(&wm.runtime->operators, op);
 
   /* Only count registered operators. */
   while (op) {
@@ -367,8 +367,8 @@ void wm_operator_register(bContext *C, wmOperator *op)
       tot += 1;
     }
     if (tot > MAX_OP_REGISTERED) {
-      BLI_remlink(&wm->runtime->operators, op);
-      WM_operator_free(op);
+      BLI_remlink(&wm.runtime->operators, op);
+      WM_operator_free(*op);
     }
     op = op_prev;
   }
@@ -378,22 +378,22 @@ void wm_operator_register(bContext *C, wmOperator *op)
   WM_event_add_notifier(C, NC_WM | ND_HISTORY, nullptr);
 }
 
-void WM_operator_stack_clear(wmWindowManager *wm)
+void WM_operator_stack_clear(wmWindowManager &wm)
 {
-  while (wmOperator *op = static_cast<wmOperator *>(BLI_pophead(&wm->runtime->operators))) {
-    WM_operator_free(op);
+  while (wmOperator *op = static_cast<wmOperator *>(BLI_pophead(&wm.runtime->operators))) {
+    WM_operator_free(*op);
   }
 
   WM_main_add_notifier(NC_WM | ND_HISTORY, nullptr);
 }
 
-void WM_operator_stack_clear(wmWindowManager *wm, const Set<wmOperatorType *> &types)
+void WM_operator_stack_clear(wmWindowManager &wm, const Set<wmOperatorType *> &types)
 {
   bool any_removed = false;
-  for (wmOperator &op : wm->runtime->operators.items_mutable()) {
+  for (wmOperator &op : wm.runtime->operators.items_mutable()) {
     if (types.contains(op.type)) {
-      BLI_remlink(&wm->runtime->operators, &op);
-      WM_operator_free(&op);
+      BLI_remlink(&wm.runtime->operators, &op);
+      WM_operator_free(op);
       any_removed = true;
     }
   }
@@ -405,15 +405,15 @@ void WM_operator_stack_clear(wmWindowManager *wm, const Set<wmOperatorType *> &t
 
 void WM_operator_handlers_clear(wmWindowManager *wm, const Set<wmOperatorType *> &types)
 {
-  for (wmWindow &win : wm->windows) {
-    bScreen *screen = WM_window_get_active_screen(&win);
-    for (ScrArea &area : screen->areabase) {
+  for (const wmWindow &win : wm->windows) {
+    bScreen &screen = *WM_window_get_active_screen(&win);
+    for (ScrArea &area : screen.areabase) {
       switch (area.spacetype) {
         case SPACE_FILE: {
-          SpaceFile *sfile = area.spacedata.first_as<SpaceFile>();
-          if (sfile->op && types.contains(sfile->op->type)) {
+          SpaceFile &sfile = *area.spacedata.first_as<SpaceFile>();
+          if (sfile.op && types.contains(sfile.op->type)) {
             /* Freed as part of the handler. */
-            sfile->op = nullptr;
+            sfile.op = nullptr;
           }
           break;
         }
@@ -426,13 +426,13 @@ void WM_operator_handlers_clear(wmWindowManager *wm, const Set<wmOperatorType *>
     for (int i = 0; i < ARRAY_SIZE(lb); i++) {
       for (wmEventHandler &handler_base : *lb[i]) {
         if (handler_base.type == WM_HANDLER_TYPE_OP) {
-          wmEventHandler_Op *handler = reinterpret_cast<wmEventHandler_Op *>(&handler_base);
-          if (handler->op && types.contains(handler->op->type)) {
+          wmEventHandler_Op &handler = reinterpret_cast<wmEventHandler_Op &>(handler_base);
+          if (handler.op && types.contains(handler.op->type)) {
             /* Don't run op->cancel because it needs the context,
              * assume whoever unregisters the operator will cleanup. */
-            handler->head.flag |= WM_HANDLER_DO_FREE;
-            WM_operator_free(handler->op);
-            handler->op = nullptr;
+            handler.head.flag |= WM_HANDLER_DO_FREE;
+            WM_operator_free(*handler.op);
+            handler.op = nullptr;
           }
         }
       }
@@ -447,43 +447,43 @@ void WM_operator_handlers_clear(wmWindowManager *wm, wmOperatorType *ot)
 
 /* ****************************************** */
 
-void WM_keyconfig_reload(bContext *C)
+void WM_keyconfig_reload(bContext &C)
 {
   if (CTX_py_init_get(C) && !G.background) {
 #ifdef WITH_PYTHON
     const char *imports[] = {"bpy", nullptr};
-    BPY_run_string_eval(C, imports, "bpy.utils.keyconfig_init()");
+    BPY_run_string_eval(&C, imports, "bpy.utils.keyconfig_init()");
 #endif
   }
 }
 
-void WM_keyconfig_init(bContext *C)
+void WM_keyconfig_init(bContext &C)
 {
-  wmWindowManager *wm = CTX_wm_manager(C);
+  wmWindowManager &wm = *CTX_wm_manager(C);
 
   /* Create standard key configuration. */
-  if (wm->runtime->defaultconf == nullptr) {
+  if (wm.runtime->defaultconf == nullptr) {
     /* Keep lowercase to match the preset filename. */
-    wm->runtime->defaultconf = WM_keyconfig_new(wm, WM_KEYCONFIG_STR_DEFAULT, false);
+    wm.runtime->defaultconf = &WM_keyconfig_new(wm, WM_KEYCONFIG_STR_DEFAULT, false);
   }
-  if (wm->runtime->addonconf == nullptr) {
-    wm->runtime->addonconf = WM_keyconfig_new(wm, WM_KEYCONFIG_STR_DEFAULT " addon", false);
+  if (wm.runtime->addonconf == nullptr) {
+    wm.runtime->addonconf = &WM_keyconfig_new(wm, WM_KEYCONFIG_STR_DEFAULT " addon", false);
   }
-  if (wm->runtime->userconf == nullptr) {
-    wm->runtime->userconf = WM_keyconfig_new(wm, WM_KEYCONFIG_STR_DEFAULT " user", false);
+  if (wm.runtime->userconf == nullptr) {
+    wm.runtime->userconf = &WM_keyconfig_new(wm, WM_KEYCONFIG_STR_DEFAULT " user", false);
   }
 
   /* Initialize only after python init is done, for keymaps that use python operators. */
-  if (CTX_py_init_get(C) && (wm->init_flag & WM_INIT_FLAG_KEYCONFIG) == 0) {
+  if (CTX_py_init_get(C) && (wm.init_flag & WM_INIT_FLAG_KEYCONFIG) == 0) {
     /* Create default key config, only initialize once,
      * it's persistent across sessions. */
-    if (!(wm->runtime->defaultconf->flag & KEYCONF_INIT_DEFAULT)) {
-      wm_window_keymap(wm->runtime->defaultconf);
-      ED_spacetypes_keymap(wm->runtime->defaultconf);
+    if (!(wm.runtime->defaultconf->flag & KEYCONF_INIT_DEFAULT)) {
+      wm_window_keymap(*wm.runtime->defaultconf);
+      ED_spacetypes_keymap(*wm.runtime->defaultconf);
 
       WM_keyconfig_reload(C);
 
-      wm->runtime->defaultconf->flag |= KEYCONF_INIT_DEFAULT;
+      wm.runtime->defaultconf->flag |= KEYCONF_INIT_DEFAULT;
     }
 
     /* Harmless, but no need to update in background mode. */
@@ -492,13 +492,13 @@ void WM_keyconfig_init(bContext *C)
     }
     /* Don't call #WM_keyconfig_update here because add-ons have not yet been registered yet. */
 
-    wm->init_flag |= WM_INIT_FLAG_KEYCONFIG;
+    wm.init_flag |= WM_INIT_FLAG_KEYCONFIG;
   }
 }
 
-void WM_check(bContext *C)
+void WM_check(bContext &C)
 {
-  Main *bmain = CTX_data_main(C);
+  Main *bmain = CTX_data_main(&C);
   wmWindowManager *wm = CTX_wm_manager(C);
 
   /* WM context. */
@@ -520,31 +520,31 @@ void WM_check(bContext *C)
     /* Case: file-read. */
     if ((wm->init_flag & WM_INIT_FLAG_WINDOW) == 0) {
       WM_keyconfig_init(C);
-      WM_file_autosave_init(wm);
+      WM_file_autosave_init(*wm);
     }
 
     /* Initialize GPU backend for GHOST before opening windows. */
     WM_init_gpu_backend();
 
     /* Case: no open windows at all, for old file reads. */
-    wm_window_ghostwindows_ensure(wm);
+    wm_window_ghostwindows_ensure(*wm);
   }
 
   /* Case: file-read. */
   /* NOTE: this runs in background mode to set the screen context cb. */
   if ((wm->init_flag & WM_INIT_FLAG_WINDOW) == 0) {
-    ED_screens_init(C, bmain, wm);
+    ED_screens_init(C, bmain, *wm);
     wm->init_flag |= WM_INIT_FLAG_WINDOW;
   }
 }
 
-void wm_clear_default_size(bContext *C)
+void wm_clear_default_size(bContext &C)
 {
   wmWindowManager *wm = CTX_wm_manager(C);
 
   /* WM context. */
   if (wm == nullptr) {
-    wm = CTX_data_main(C)->wm.first();
+    wm = CTX_data_main(&C)->wm.first();
     CTX_wm_manager_set(C, wm);
   }
 
@@ -560,45 +560,45 @@ void wm_clear_default_size(bContext *C)
   }
 }
 
-void wm_add_default(Main *bmain, bContext *C)
+void wm_add_default(Main &bmain, bContext &C)
 {
-  wmWindowManager *wm = static_cast<wmWindowManager *>(
-      BKE_libblock_alloc(bmain, ID_WM, "WinMan", 0));
+  wmWindowManager &wm = *static_cast<wmWindowManager *>(
+      BKE_libblock_alloc(&bmain, ID_WM, "WinMan", 0));
   wmWindow *win;
-  bScreen *screen = CTX_wm_screen(C); /* XXX: from file read hrmf. */
+  bScreen &screen = *CTX_wm_screen(C); /* XXX: from file read hrmf. */
   WorkSpace *workspace;
-  WorkSpaceLayout *layout = BKE_workspace_layout_find_global(bmain, screen, &workspace);
+  WorkSpaceLayout *layout = BKE_workspace_layout_find_global(&bmain, &screen, &workspace);
 
-  CTX_wm_manager_set(C, wm);
-  win = wm_window_new(bmain, wm, nullptr, false);
-  win->scene = CTX_data_scene(C);
-  STRNCPY_UTF8(win->view_layer_name, CTX_data_view_layer(C)->name);
+  CTX_wm_manager_set(C, &wm);
+  win = &wm_window_new(bmain, wm, nullptr, false);
+  win->scene = CTX_data_scene(&C);
+  STRNCPY_UTF8(win->view_layer_name, CTX_data_view_layer(&C)->name);
   BKE_workspace_active_set(win->workspace_hook, workspace);
-  BKE_workspace_active_layout_set(win->workspace_hook, win->winid, workspace, layout);
-  screen->winid = win->winid;
+  BKE_workspace_active_layout_set(win->workspace_hook, win->winid, *workspace, layout);
+  screen.winid = win->winid;
 
-  wm->runtime = MEM_new<bke::WindowManagerRuntime>(__func__);
-  wm->runtime->winactive = win;
-  wm->file_saved = 1;
-  wm_window_make_drawable(wm, win);
+  wm.runtime = MEM_new<bke::WindowManagerRuntime>(__func__);
+  wm.runtime->winactive = win;
+  wm.file_saved = 1;
+  wm_window_make_drawable(wm, *win);
 }
 
-static void wm_xr_data_free(wmWindowManager *wm)
+static void wm_xr_data_free(wmWindowManager &wm)
 {
   /* NOTE: this also runs when built without `WITH_XR_OPENXR`.
    * It's necessary to prevent leaks when XR data is created or loaded into non XR builds.
    * This can occur when Python reads all properties (see the `bl_rna_paths` test). */
 
   /* Note that non-runtime data in `wm->xr` is freed as part of freeing the window manager. */
-  if (wm->xr.session_settings.shading.prop) {
-    IDP_FreeProperty(wm->xr.session_settings.shading.prop);
-    wm->xr.session_settings.shading.prop = nullptr;
+  if (wm.xr.session_settings.shading.prop) {
+    IDP_FreeProperty(wm.xr.session_settings.shading.prop);
+    wm.xr.session_settings.shading.prop = nullptr;
   }
 }
 
-void wm_close_and_free(bContext *C, wmWindowManager *wm)
+void wm_close_and_free(bContext *C, wmWindowManager &wm)
 {
-  if (wm->autosavetimer) {
+  if (wm.autosavetimer) {
     wm_autosave_timer_end(wm);
   }
 
@@ -608,13 +608,13 @@ void wm_close_and_free(bContext *C, wmWindowManager *wm)
 #endif
   wm_xr_data_free(wm);
 
-  while (wmWindow *win = static_cast<wmWindow *>(BLI_pophead(&wm->windows))) {
+  while (wmWindow *win = static_cast<wmWindow *>(BLI_pophead(&wm.windows))) {
     /* Prevent draw clear to use screen. `workspace_hook` may be null for a window that was not
      * completely read from an invalid file. */
     if (win->workspace_hook != nullptr) {
       BKE_workspace_active_set(win->workspace_hook, nullptr);
     }
-    wm_window_free(C, wm, win);
+    wm_window_free(C, wm, *win);
   }
 
 #ifdef WITH_PYTHON
@@ -623,14 +623,14 @@ void wm_close_and_free(bContext *C, wmWindowManager *wm)
 
   wm_reports_free(wm);
 
-  if (C && CTX_wm_manager(C) == wm) {
-    CTX_wm_manager_set(C, nullptr);
+  if (C && CTX_wm_manager(*C) == &wm) {
+    CTX_wm_manager_set(*C, nullptr);
   }
 
-  MEM_delete(wm->runtime);
+  MEM_delete(wm.runtime);
 }
 
-void WM_main(bContext *C)
+void WM_main(bContext &C)
 {
   PRF_scope(ProfileCategory::Core);
   /* Single refresh before handling events.

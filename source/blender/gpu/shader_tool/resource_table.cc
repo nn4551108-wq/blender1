@@ -192,7 +192,7 @@ void SourceProcessor::lower_srt_member_access(Parser &parser)
 
 /* Add #ifdef directive around functions using SRT arguments.
  * Need to run after `lower_entry_points_signature`. */
-void SourceProcessor::lower_srt_arguments(Parser &parser)
+void SourceProcessor::lower_srt_arguments(Parser &parser) const
 {
   /* SRT arguments. */
   parser().foreach_function([&](bool, Token fn_type, Token, Scope fn_args, bool, Scope fn_body) {
@@ -802,7 +802,7 @@ void SourceProcessor::lower_resource_table(Parser &parser)
   parser.parse(error_handler);
 }
 
-void SourceProcessor::lower_resource_macro_placeholder_ast(Parser &parser)
+void SourceProcessor::lower_resource_macro_placeholder_ast(Parser &parser) const
 {
   auto split_into_pairs = [](const string &str) {
     vector<pair<string, string>> result;

@@ -23,9 +23,9 @@
 
 namespace blender::compositor {
 
-bool is_socket_available(const bNodeSocket *socket)
+bool is_socket_available(const bNodeSocket &socket)
 {
-  return socket->is_available() && StringRef(socket->idname) != "NodeSocketVirtual";
+  return socket.is_available() && StringRef(socket.idname) != "NodeSocketVirtual";
 }
 
 const bNodeSocket *get_output_linked_to_input(const bNodeSocket &input)
@@ -99,21 +99,21 @@ ResultType socket_data_type_to_result_type(const eNodeSocketDatatype data_type,
   }
 }
 
-ResultType get_node_socket_result_type(const bNodeSocket *socket)
+ResultType get_node_socket_result_type(const bNodeSocket &socket)
 {
   /* Gracefully handle undefined sockets, falling back to a float. */
-  if (socket->typeinfo == &bke::NodeSocketTypeUndefined) {
+  if (socket.typeinfo == &bke::NodeSocketTypeUndefined) {
     return ResultType::Float;
   }
 
-  const eNodeSocketDatatype socket_type = static_cast<eNodeSocketDatatype>(socket->type);
+  const eNodeSocketDatatype socket_type = static_cast<eNodeSocketDatatype>(socket.type);
   if (socket_type == SOCK_VECTOR) {
     return socket_data_type_to_result_type(
-        socket_type, socket->default_value_typed<bNodeSocketValueVector>()->dimensions);
+        socket_type, socket.default_value_typed<bNodeSocketValueVector>()->dimensions);
   }
   if (socket_type == SOCK_INT_VECTOR) {
     return socket_data_type_to_result_type(
-        socket_type, socket->default_value_typed<bNodeSocketValueIntVector>()->dimensions);
+        socket_type, socket.default_value_typed<bNodeSocketValueIntVector>()->dimensions);
   }
 
   return socket_data_type_to_result_type(socket_type);
@@ -169,39 +169,39 @@ static std::optional<ImplicitInputType> get_implicit_input(
   return std::nullopt;
 }
 
-static int get_domain_priority(const bNodeSocket *input,
-                               const nodes::SocketDeclaration *socket_declaration)
+static int get_domain_priority(const bNodeSocket &input,
+                               const nodes::SocketDeclaration &socket_declaration)
 {
   /* Negative priority means no priority is set and we fall back to the index, that is, we
    * prioritize inputs according to their order. */
-  if (socket_declaration->compositor_domain_priority() < 0) {
-    return input->index();
+  if (socket_declaration.compositor_domain_priority() < 0) {
+    return input.index();
   }
-  return socket_declaration->compositor_domain_priority();
+  return socket_declaration.compositor_domain_priority();
 }
 
-InputDescriptor input_descriptor_from_input_socket(const bNodeSocket *socket)
+InputDescriptor input_descriptor_from_input_socket(const bNodeSocket &socket)
 {
   InputDescriptor input_descriptor;
   input_descriptor.type = get_node_socket_result_type(socket);
 
   /* Default to the index of the input as its domain priority in case the node does not have a
    * declaration. */
-  input_descriptor.domain_priority = socket->index();
+  input_descriptor.domain_priority = socket.index();
 
   /* Not every node has a declaration or the declaration might be empty due to a skipped update, in
    * which case we assume the default values for the rest of the properties. */
-  const nodes::NodeDeclaration *node_declaration = socket->owner_node().declaration();
+  const nodes::NodeDeclaration *node_declaration = socket.owner_node().declaration();
   if (!node_declaration || node_declaration->skip_updating_sockets) {
     return input_descriptor;
   }
-  const nodes::SocketDeclaration *socket_declaration = node_declaration->inputs[socket->index()];
+  const nodes::SocketDeclaration &socket_declaration = *node_declaration->inputs[socket.index()];
   input_descriptor.domain_priority = get_domain_priority(socket, socket_declaration);
-  input_descriptor.expects_single_value = socket_declaration->structure_type ==
+  input_descriptor.expects_single_value = socket_declaration.structure_type ==
                                           nodes::StructureType::Single;
   input_descriptor.realization_mode = static_cast<InputRealizationMode>(
-      socket_declaration->compositor_realization_mode());
-  input_descriptor.implicit_input = get_implicit_input(socket_declaration->default_input_type);
+      socket_declaration.compositor_realization_mode());
+  input_descriptor.implicit_input = get_implicit_input(socket_declaration.default_input_type);
 
   return input_descriptor;
 }
@@ -250,7 +250,7 @@ const bNodeSocket *find_preview_output_socket(const bNode &node)
   }
 
   for (const bNodeSocket *output : node.output_sockets()) {
-    if (is_socket_available(output) && output->is_logically_linked()) {
+    if (is_socket_available(*output) && output->is_logically_linked()) {
       return output;
     }
   }

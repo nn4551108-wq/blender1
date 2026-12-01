@@ -54,12 +54,12 @@ void bmo_symmetrize_exec(BMesh *bm, BMOperator *op)
                true,
                true);
 
-  BMO_op_exec(bm, &op_bisect);
+  BMO_op_exec(*bm, op_bisect);
 
   /* Duplicate */
   BMO_op_initf(bm, &op_dupe, op->flag, "duplicate geom=%S", &op_bisect, "geom.out");
 
-  BMO_op_exec(bm, &op_dupe);
+  BMO_op_exec(*bm, op_dupe);
 
   /* Flag for output (some will be merged) */
   BMO_slot_buffer_flag_enable(bm, op_bisect.slots_out, "geom.out", BM_ALL_NOLOOP, ELE_OUT);
@@ -85,20 +85,20 @@ void bmo_symmetrize_exec(BMesh *bm, BMOperator *op)
   slot_targetmap = BMO_slot_get(op_weld.slots_in, "targetmap");
 
   BMO_ITER (v, &siter, op_bisect.slots_out, "geom_cut.out", BM_VERT) {
-    BMVert *v_dupe = static_cast<BMVert *>(BMO_slot_map_elem_get(slot_vertmap, v));
+    const BMVert *v_dupe = static_cast<BMVert *>(BMO_slot_map_elem_get(slot_vertmap, v));
     BMO_slot_map_elem_insert(&op_weld, slot_targetmap, v_dupe, v);
   }
 
-  BMO_op_exec(bm, &op_weld);
+  BMO_op_exec(*bm, op_weld);
 
   /* Cleanup */
-  BMO_op_finish(bm, &op_weld);
+  BMO_op_finish(bm, op_weld);
 
-  BMO_op_finish(bm, &op_dupe);
-  BMO_op_finish(bm, &op_bisect);
+  BMO_op_finish(bm, op_dupe);
+  BMO_op_finish(bm, op_bisect);
 
   /* Create output */
-  BMO_slot_buffer_from_enabled_flag(bm, op, op->slots_out, "geom.out", BM_ALL_NOLOOP, ELE_OUT);
+  BMO_slot_buffer_from_enabled_flag(bm, *op, op->slots_out, "geom.out", BM_ALL_NOLOOP, ELE_OUT);
 }
 
 }  // namespace blender

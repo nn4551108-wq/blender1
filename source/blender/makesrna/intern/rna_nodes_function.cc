@@ -119,20 +119,20 @@ const EnumPropertyItem *rna_NodeInputMenu_menu_itemf(bContext * /*C*/,
                                                      PropertyRNA *prop,
                                                      bool *r_free)
 {
-  const bNode *node = static_cast<bNode *>(ptr->data);
-  const bNodeSocket *socket = node->outputs.first();
+  const bNode &node = *static_cast<bNode *>(ptr->data);
+  const bNodeSocket *socket = node.outputs.first();
   if (!socket) {
     *r_free = false;
     return rna_enum_dummy_NULL_items;
   }
-  const bNodeSocketValueMenu *data = static_cast<bNodeSocketValueMenu *>(socket->default_value);
-  if (!data->enum_items) {
+  const bNodeSocketValueMenu &data = *static_cast<bNodeSocketValueMenu *>(socket->default_value);
+  if (!data.enum_items) {
     *r_free = false;
     return rna_enum_dummy_NULL_items;
   }
   const char *socket_translation_context = bke::node_socket_translation_context(*socket);
-  RNA_def_property_translation_context(prop, socket_translation_context);
-  return RNA_node_enum_definition_itemf(*data->enum_items, r_free);
+  RNA_def_property_translation_context(*prop, socket_translation_context);
+  return RNA_node_enum_definition_itemf(*data.enum_items, *r_free);
 }
 
 }  // namespace blender
@@ -147,10 +147,10 @@ static void def_float_to_int(BlenderRNA * /*brna*/, StructRNA *srna)
 
   prop = RNA_def_property(srna, "rounding_mode", PROP_ENUM, PROP_NONE);
   RNA_def_property_enum_sdna(prop, nullptr, "custom1");
-  RNA_def_property_enum_items(prop, rna_enum_node_float_to_int_items);
+  RNA_def_property_enum_items(*prop, rna_enum_node_float_to_int_items);
   RNA_def_property_ui_text(
       prop, "Rounding Mode", "Method used to convert the float to an integer");
-  RNA_def_property_translation_context(prop, BLT_I18NCONTEXT_ID_NODETREE);
+  RNA_def_property_translation_context(*prop, BLT_I18NCONTEXT_ID_NODETREE);
   RNA_def_property_update(prop, NC_NODE | NA_EDITED, "rna_Node_update");
 }
 
@@ -198,7 +198,7 @@ static void def_fn_input_menu(BlenderRNA * /*brna*/, StructRNA *srna)
   RNA_def_struct_sdna_from(srna, "NodeInputMenu", "storage");
 
   prop = RNA_def_property(srna, "value", PROP_ENUM, PROP_NONE);
-  RNA_def_property_enum_items(prop, rna_enum_dummy_NULL_items);
+  RNA_def_property_enum_items(*prop, rna_enum_dummy_NULL_items);
   RNA_def_property_enum_funcs(prop, nullptr, nullptr, "rna_NodeInputMenu_menu_itemf");
   RNA_def_property_ui_text(prop, "Menu", "Value of the output socket");
   RNA_def_property_update(prop, NC_NODE | NA_EDITED, "rna_Node_update");
@@ -235,7 +235,7 @@ static void def_fn_input_vector(BlenderRNA * /*brna*/, StructRNA *srna)
 
   prop = RNA_def_property(srna, "vector_dimensions", PROP_INT, PROP_NONE);
   RNA_def_property_int_sdna(prop, nullptr, "dimensions");
-  RNA_def_property_range(prop, 2, 4);
+  RNA_def_property_range(*prop, 2, 4);
   RNA_def_property_clear_flag(prop, PROP_ANIMATABLE);
   RNA_def_property_ui_text(prop, "Dimensions", "Dimensions of the vector socket");
   RNA_def_property_update(prop, NC_NODE | NA_EDITED, "rna_Node_update");
@@ -259,7 +259,7 @@ static void def_fn_input_int_vector(BlenderRNA * /*brna*/, StructRNA *srna)
 
   prop = RNA_def_property(srna, "vector_dimensions", PROP_INT, PROP_NONE);
   RNA_def_property_int_sdna(prop, nullptr, "dimensions");
-  RNA_def_property_range(prop, 2, 3);
+  RNA_def_property_range(*prop, 2, 3);
   RNA_def_property_clear_flag(prop, PROP_ANIMATABLE);
   RNA_def_property_ui_text(prop, "Dimensions", "Dimensions of the vector socket");
   RNA_def_property_update(prop, NC_NODE | NA_EDITED, "rna_Node_update");
@@ -289,9 +289,9 @@ static void def_fn_random_value(BlenderRNA * /*brna*/, StructRNA *srna)
 
   prop = RNA_def_property(srna, "data_type", PROP_ENUM, PROP_NONE);
   RNA_def_property_enum_sdna(prop, nullptr, "data_type");
-  RNA_def_property_enum_items(prop, rna_enum_attribute_type_items);
+  RNA_def_property_enum_items(*prop, rna_enum_attribute_type_items);
   RNA_def_property_enum_funcs(prop, nullptr, nullptr, "rna_FunctionNodeRandomValue_type_itemf");
-  RNA_def_property_enum_default(prop, CD_PROP_FLOAT);
+  RNA_def_property_enum_default(*prop, CD_PROP_FLOAT);
   RNA_def_property_ui_text(prop, "Data Type", "Type of data stored in attribute");
   RNA_def_property_update(prop, NC_NODE | NA_EDITED, "rna_Node_socket_update");
 }
@@ -301,7 +301,7 @@ static void rna_def_fn_format_string_item(BlenderRNA *brna)
   StructRNA *srna;
 
   srna = RNA_def_struct(brna, "NodeFunctionFormatStringItem", nullptr);
-  RNA_def_struct_ui_text(srna, "Format String Item", "");
+  RNA_def_struct_ui_text(*srna, "Format String Item", "");
 
   rna_def_node_item_array_socket_item_common(srna, "FormatStringItemsAccessor", true);
 }
@@ -312,12 +312,12 @@ static void rna_def_fn_format_string_items(BlenderRNA *brna)
 
   srna = RNA_def_struct(brna, "NodeFunctionFormatStringItems", nullptr);
   RNA_def_struct_sdna(srna, "bNode");
-  RNA_def_struct_ui_text(srna, "Items", "Collection of format string items");
+  RNA_def_struct_ui_text(*srna, "Items", "Collection of format string items");
 
   rna_def_node_item_array_new_with_socket_and_name(
-      srna, "NodeFunctionFormatStringItem", "FormatStringItemsAccessor");
+      *srna, "NodeFunctionFormatStringItem", "FormatStringItemsAccessor");
   rna_def_node_item_array_common_functions(
-      srna, "NodeFunctionFormatStringItem", "FormatStringItemsAccessor");
+      *srna, "NodeFunctionFormatStringItem", "FormatStringItemsAccessor");
 }
 
 static void def_fn_format_string(BlenderRNA *brna, StructRNA *srna)
@@ -377,13 +377,13 @@ static void def_fn_rotate_euler(BlenderRNA * /*brna*/, StructRNA *srna)
 
   prop = RNA_def_property(srna, "rotation_type", PROP_ENUM, PROP_NONE);
   RNA_def_property_enum_sdna(prop, nullptr, "custom1");
-  RNA_def_property_enum_items(prop, type_items);
+  RNA_def_property_enum_items(*prop, type_items);
   RNA_def_property_ui_text(prop, "Type", "Method used to describe the rotation");
   RNA_def_property_update(prop, NC_NODE | NA_EDITED, "rna_Node_socket_update");
 
   prop = RNA_def_property(srna, "space", PROP_ENUM, PROP_NONE);
   RNA_def_property_enum_sdna(prop, nullptr, "custom2");
-  RNA_def_property_enum_items(prop, space_items);
+  RNA_def_property_enum_items(*prop, space_items);
   RNA_def_property_ui_text(prop, "Space", "Base orientation for rotation");
   RNA_def_property_update(prop, NC_NODE | NA_EDITED, "rna_Node_update");
 }

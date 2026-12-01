@@ -48,7 +48,7 @@ static bool is_first_lineart(const GreasePencilLineartModifierData &md)
   if (md.modifier.type != eModifierType_GreasePencilLineart) {
     return false;
   }
-  ModifierData *imd = md.modifier.prev;
+  const ModifierData *imd = md.modifier.prev;
   while (imd != nullptr) {
     if (imd->type == eModifierType_GreasePencilLineart) {
       return false;
@@ -63,7 +63,7 @@ static bool is_last_line_art(const GreasePencilLineartModifierData &md, const bo
   if (md.modifier.type != eModifierType_GreasePencilLineart) {
     return false;
   }
-  ModifierData *imd = md.modifier.next;
+  const ModifierData *imd = md.modifier.next;
   while (imd != nullptr) {
     if (imd->type == eModifierType_GreasePencilLineart) {
       if (use_render && (imd->mode & eModifierMode_Render)) {
@@ -84,48 +84,49 @@ static void init_data(ModifierData *md)
   INIT_DEFAULT_STRUCT_AFTER(gpmd, modifier);
 }
 
-static void copy_data(const ModifierData *md, ModifierData *target, const int flag)
+static void copy_data(const ModifierData *md, ModifierData &target, const int flag)
 {
   BKE_modifier_copydata_generic(md, target, flag);
 
-  const GreasePencilLineartModifierData *source_lmd =
-      reinterpret_cast<const GreasePencilLineartModifierData *>(md);
-  const LineartModifierRuntime *source_runtime = source_lmd->runtime;
+  const GreasePencilLineartModifierData &source_lmd =
+      *reinterpret_cast<const GreasePencilLineartModifierData *>(md);
+  const LineartModifierRuntime *source_runtime = source_lmd.runtime;
 
-  GreasePencilLineartModifierData *target_lmd =
-      reinterpret_cast<GreasePencilLineartModifierData *>(target);
+  GreasePencilLineartModifierData &target_lmd =
+      reinterpret_cast<GreasePencilLineartModifierData &>(target);
 
   if (source_runtime) {
     /* `source_runtime` can be nullptr when line art is imported from asset. `target_lmd->runtime`
      * Will also re-init before calculation/depsgraph evaluation if it's nullptr anyway.  */
-    target_lmd->runtime = MEM_new<LineartModifierRuntime>(__func__, *source_runtime);
+    target_lmd.runtime = MEM_new<LineartModifierRuntime>(__func__, *source_runtime);
   }
 }
 
 static void free_data(ModifierData *md)
 {
-  GreasePencilLineartModifierData *lmd = reinterpret_cast<GreasePencilLineartModifierData *>(md);
-  if (LineartModifierRuntime *runtime = lmd->runtime) {
+  GreasePencilLineartModifierData &lmd = *reinterpret_cast<GreasePencilLineartModifierData *>(md);
+  if (const LineartModifierRuntime *runtime = lmd.runtime) {
     MEM_delete(runtime);
-    lmd->runtime = nullptr;
+    lmd.runtime = nullptr;
   }
 }
 
 static bool is_disabled(const Scene * /*scene*/, ModifierData *md, bool /*use_render_params*/)
 {
-  GreasePencilLineartModifierData *lmd = reinterpret_cast<GreasePencilLineartModifierData *>(md);
+  const GreasePencilLineartModifierData &lmd =
+      *reinterpret_cast<GreasePencilLineartModifierData *>(md);
 
-  if (lmd->target_layer[0] == '\0' || !lmd->target_material) {
+  if (lmd.target_layer[0] == '\0' || !lmd.target_material) {
     return true;
   }
-  if (lmd->source_type == LINEART_SOURCE_OBJECT && !lmd->source_object) {
+  if (lmd.source_type == LINEART_SOURCE_OBJECT && !lmd.source_object) {
     return true;
   }
-  if (lmd->source_type == LINEART_SOURCE_COLLECTION && !lmd->source_collection) {
+  if (lmd.source_type == LINEART_SOURCE_COLLECTION && !lmd.source_collection) {
     return true;
   }
   /* Preventing calculation in depsgraph when baking frames. */
-  if (int(lmd->flags) & int(MOD_LINEART_IS_BAKED)) {
+  if (int(lmd.flags) & int(MOD_LINEART_IS_BAKED)) {
     return true;
   }
 
@@ -137,12 +138,12 @@ struct LineartVisibilityProps {
   PropertyRNA *prop_hide_render;
 };
 
-static bool is_visibility_animated(LineartVisibilityProps &visibility_props, Object *ob)
+static bool is_visibility_animated(LineartVisibilityProps &visibility_props, Object &ob)
 {
-  auto is_prop_animated = [ob](PropertyRNA *prop) {
-    PointerRNA ptr = RNA_pointer_create_discrete(&ob->id, RNA_Object, ob);
-    std::optional<std::string> path = RNA_path_from_ID_to_property(&ptr, prop);
-    return bke::animdata::prop_is_animated(ob->adt, path->c_str(), 0);
+  auto is_prop_animated = [&ob](PropertyRNA *prop) {
+    PointerRNA ptr = RNA_pointer_create_discrete(&ob.id, RNA_Object, &ob);
+    std::optional<std::string> path = RNA_path_from_ID_to_property(ptr, prop);
+    return bke::animdata::prop_is_animated(ob.adt, path->c_str(), 0);
   };
 
   return is_prop_animated(visibility_props.prop_hide_viewport) ||
@@ -150,7 +151,7 @@ static bool is_visibility_animated(LineartVisibilityProps &visibility_props, Obj
 }
 
 static void add_this_collection(Collection &collection,
-                                const ModifierUpdateDepsgraphContext *ctx,
+                                const ModifierUpdateDepsgraphContext &ctx,
                                 const int mode,
                                 Set<const Object *> &object_dependencies,
                                 LineartVisibilityProps &visibility_props)
@@ -165,12 +166,12 @@ static void add_this_collection(Collection &collection,
   }
 
   int object_visibility_flag = (mode == DAG_EVAL_VIEWPORT) ? OB_HIDE_VIEWPORT : OB_HIDE_RENDER;
-  FOREACH_COLLECTION_OBJECT_RECURSIVE_BEGIN (&collection, ob) {
+  FOREACH_COLLECTION_OBJECT_RECURSIVE_BEGIN (collection, ob) {
     if (ob->visibility_flag & object_visibility_flag) {
       /* If an object is hidden, we check if they have animated visibility flag so it can be
        * visible some point later, that way the object will still be taken into account when
        * calculating lines without re-building dependencies with the modifier. */
-      if (!is_visibility_animated(visibility_props, ob)) {
+      if (!is_visibility_animated(visibility_props, *ob)) {
         continue;
       }
     }
@@ -179,8 +180,8 @@ static void add_this_collection(Collection &collection,
       if ((ob->lineart.usage == OBJECT_LRT_INHERIT && default_add) ||
           ob->lineart.usage != OBJECT_LRT_EXCLUDE)
       {
-        DEG_add_object_relation(ctx->node, ob, DEG_OB_COMP_GEOMETRY, "Line Art Modifier");
-        DEG_add_object_relation(ctx->node, ob, DEG_OB_COMP_TRANSFORM, "Line Art Modifier");
+        DEG_add_object_relation(ctx.node, *ob, DEG_OB_COMP_GEOMETRY, "Line Art Modifier");
+        DEG_add_object_relation(ctx.node, *ob, DEG_OB_COMP_TRANSFORM, "Line Art Modifier");
         object_dependencies.add(ob);
       }
     }
@@ -196,21 +197,21 @@ static void add_this_collection(Collection &collection,
   FOREACH_COLLECTION_OBJECT_RECURSIVE_END;
 }
 
-static void update_depsgraph(ModifierData *md, const ModifierUpdateDepsgraphContext *ctx)
+static void update_depsgraph(ModifierData &md, const ModifierUpdateDepsgraphContext &ctx)
 {
-  DEG_add_object_relation(ctx->node, ctx->object, DEG_OB_COMP_TRANSFORM, "Line Art Modifier");
+  DEG_add_object_relation(ctx.node, *ctx.object, DEG_OB_COMP_TRANSFORM, "Line Art Modifier");
 
-  GreasePencilLineartModifierData *lmd = reinterpret_cast<GreasePencilLineartModifierData *>(md);
+  GreasePencilLineartModifierData &lmd = reinterpret_cast<GreasePencilLineartModifierData &>(md);
 
   /* Always add whole master collection because line art will need the whole scene for
    * visibility computation. Line art exclusion is handled inside #add_this_collection. */
 
   /* Do we need to distinguish DAG_EVAL_VIEWPORT or DAG_EVAL_RENDER here? */
 
-  LineartModifierRuntime *runtime = reinterpret_cast<LineartModifierRuntime *>(lmd->runtime);
+  LineartModifierRuntime *runtime = reinterpret_cast<LineartModifierRuntime *>(lmd.runtime);
   if (!runtime) {
     runtime = MEM_new<LineartModifierRuntime>(__func__);
-    lmd->runtime = runtime;
+    lmd.runtime = runtime;
   }
   Set<const Object *> &object_dependencies = runtime->object_dependencies;
   object_dependencies.clear();
@@ -220,7 +221,7 @@ static void update_depsgraph(ModifierData *md, const ModifierUpdateDepsgraphCont
   visibility_props.prop_hide_viewport = RNA_struct_type_find_property(RNA_Object, "hide_viewport");
   visibility_props.prop_hide_render = RNA_struct_type_find_property(RNA_Object, "hide_render");
 
-  add_this_collection(*ctx->scene->master_collection,
+  add_this_collection(*ctx.scene->master_collection,
                       ctx,
                       DAG_EVAL_VIEWPORT,
                       object_dependencies,
@@ -228,35 +229,35 @@ static void update_depsgraph(ModifierData *md, const ModifierUpdateDepsgraphCont
 
   /* No need to add any non-geometry objects into `lmd->object_dependencies` because we won't be
    * loading... */
-  if (lmd->calculation_flags & MOD_LINEART_USE_CUSTOM_CAMERA && lmd->source_camera) {
+  if (lmd.calculation_flags & MOD_LINEART_USE_CUSTOM_CAMERA && lmd.source_camera) {
     DEG_add_object_relation(
-        ctx->node, lmd->source_camera, DEG_OB_COMP_TRANSFORM, "Line Art Modifier");
+        ctx.node, *lmd.source_camera, DEG_OB_COMP_TRANSFORM, "Line Art Modifier");
     DEG_add_object_relation(
-        ctx->node, lmd->source_camera, DEG_OB_COMP_PARAMETERS, "Line Art Modifier");
+        ctx.node, *lmd.source_camera, DEG_OB_COMP_PARAMETERS, "Line Art Modifier");
   }
-  else if (ctx->scene->camera) {
+  else if (ctx.scene->camera) {
     DEG_add_object_relation(
-        ctx->node, ctx->scene->camera, DEG_OB_COMP_TRANSFORM, "Line Art Modifier");
+        ctx.node, *ctx.scene->camera, DEG_OB_COMP_TRANSFORM, "Line Art Modifier");
     DEG_add_object_relation(
-        ctx->node, ctx->scene->camera, DEG_OB_COMP_PARAMETERS, "Line Art Modifier");
-    DEG_add_scene_relation(ctx->node, ctx->scene, DEG_SCENE_COMP_PARAMETERS, "Line Art Modifier");
+        ctx.node, *ctx.scene->camera, DEG_OB_COMP_PARAMETERS, "Line Art Modifier");
+    DEG_add_scene_relation(ctx.node, *ctx.scene, DEG_SCENE_COMP_PARAMETERS, "Line Art Modifier");
   }
-  if (lmd->light_contour_object) {
+  if (lmd.light_contour_object) {
     DEG_add_object_relation(
-        ctx->node, lmd->light_contour_object, DEG_OB_COMP_TRANSFORM, "Line Art Modifier");
+        ctx.node, *lmd.light_contour_object, DEG_OB_COMP_TRANSFORM, "Line Art Modifier");
   }
 }
 
-static void foreach_ID_link(ModifierData *md, Object *ob, IDWalkFunc walk, void *user_data)
+static void foreach_ID_link(ModifierData &md, Object *ob, IDWalkFunc walk, void *user_data)
 {
-  GreasePencilLineartModifierData *lmd = reinterpret_cast<GreasePencilLineartModifierData *>(md);
+  GreasePencilLineartModifierData &lmd = reinterpret_cast<GreasePencilLineartModifierData &>(md);
 
-  walk(user_data, ob, reinterpret_cast<ID **>(&lmd->target_material), IDWALK_CB_USER);
-  walk(user_data, ob, reinterpret_cast<ID **>(&lmd->source_collection), IDWALK_CB_NOP);
+  walk(user_data, ob, reinterpret_cast<ID **>(&lmd.target_material), IDWALK_CB_USER);
+  walk(user_data, ob, reinterpret_cast<ID **>(&lmd.source_collection), IDWALK_CB_NOP);
 
-  walk(user_data, ob, reinterpret_cast<ID **>(&lmd->source_object), IDWALK_CB_NOP);
-  walk(user_data, ob, reinterpret_cast<ID **>(&lmd->source_camera), IDWALK_CB_NOP);
-  walk(user_data, ob, reinterpret_cast<ID **>(&lmd->light_contour_object), IDWALK_CB_NOP);
+  walk(user_data, ob, reinterpret_cast<ID **>(&lmd.source_object), IDWALK_CB_NOP);
+  walk(user_data, ob, reinterpret_cast<ID **>(&lmd.source_camera), IDWALK_CB_NOP);
+  walk(user_data, ob, reinterpret_cast<ID **>(&lmd.light_contour_object), IDWALK_CB_NOP);
 }
 
 static void panel_draw(const bContext * /*C*/, Panel *panel)
@@ -264,29 +265,29 @@ static void panel_draw(const bContext * /*C*/, Panel *panel)
   ui::Layout &layout = *panel->layout;
 
   PointerRNA ob_ptr;
-  PointerRNA *ptr = modifier_panel_get_property_pointers(panel, &ob_ptr);
+  PointerRNA &ptr = modifier_panel_get_property_pointers(*panel, &ob_ptr);
 
   PointerRNA obj_data_ptr = RNA_pointer_get(&ob_ptr, "data");
 
-  const int source_type = RNA_enum_get(ptr, "source_type");
-  const bool is_baked = RNA_boolean_get(ptr, "is_baked");
+  const int source_type = RNA_enum_get(&ptr, "source_type");
+  const bool is_baked = RNA_boolean_get(&ptr, "is_baked");
 
   layout.use_property_split_set(true);
   layout.enabled_set(!is_baked);
 
-  if (!is_first_lineart(*static_cast<const GreasePencilLineartModifierData *>(ptr->data))) {
-    layout.prop(ptr, "use_cache", UI_ITEM_NONE, std::nullopt, ICON_NONE);
+  if (!is_first_lineart(*static_cast<const GreasePencilLineartModifierData *>(ptr.data))) {
+    layout.prop(&ptr, "use_cache", UI_ITEM_NONE, std::nullopt, ICON_NONE);
   }
 
-  layout.prop(ptr, "source_type", UI_ITEM_NONE, std::nullopt, ICON_NONE);
+  layout.prop(&ptr, "source_type", UI_ITEM_NONE, std::nullopt, ICON_NONE);
 
   if (source_type == LINEART_SOURCE_OBJECT) {
-    layout.prop(ptr, "source_object", UI_ITEM_NONE, std::nullopt, ICON_OBJECT_DATA);
+    layout.prop(&ptr, "source_object", UI_ITEM_NONE, std::nullopt, ICON_OBJECT_DATA);
   }
   else if (source_type == LINEART_SOURCE_COLLECTION) {
     ui::Layout &sub = layout.row(true);
-    sub.prop(ptr, "source_collection", UI_ITEM_NONE, std::nullopt, ICON_OUTLINER_COLLECTION);
-    sub.prop(ptr, "use_invert_collection", UI_ITEM_NONE, "", ICON_ARROW_LEFTRIGHT);
+    sub.prop(&ptr, "source_collection", UI_ITEM_NONE, std::nullopt, ICON_OUTLINER_COLLECTION);
+    sub.prop(&ptr, "use_invert_collection", UI_ITEM_NONE, "", ICON_ARROW_LEFTRIGHT);
   }
   else {
     /* Source is Scene. */
@@ -294,14 +295,14 @@ static void panel_draw(const bContext * /*C*/, Panel *panel)
 
   ui::Layout *col = &layout.column(false);
   col->prop_search(
-      ptr, "target_layer", &obj_data_ptr, "layers", std::nullopt, ICON_OUTLINER_DATA_GP_LAYER);
+      &ptr, "target_layer", &obj_data_ptr, "layers", std::nullopt, ICON_OUTLINER_DATA_GP_LAYER);
   col->prop_search(
-      ptr, "target_material", &obj_data_ptr, "materials", std::nullopt, ICON_MATERIAL);
+      &ptr, "target_material", &obj_data_ptr, "materials", std::nullopt, ICON_MATERIAL);
 
   col = &layout.column(false);
-  col->prop(ptr, "radius", ui::ITEM_R_SLIDER, IFACE_("Line Radius"), ICON_NONE);
-  col->prop(ptr, "opacity", ui::ITEM_R_SLIDER, std::nullopt, ICON_NONE);
-  col->prop(ptr, "fill_strokes", UI_ITEM_NONE, std::nullopt, ICON_NONE);
+  col->prop(&ptr, "radius", ui::ITEM_R_SLIDER, IFACE_("Line Radius"), ICON_NONE);
+  col->prop(&ptr, "opacity", ui::ITEM_R_SLIDER, std::nullopt, ICON_NONE);
+  col->prop(&ptr, "fill_strokes", UI_ITEM_NONE, std::nullopt, ICON_NONE);
 
   modifier_error_message_draw(layout, ptr);
 }
@@ -310,13 +311,13 @@ static void edge_types_panel_draw(const bContext * /*C*/, Panel *panel)
 {
   ui::Layout &layout = *panel->layout;
   PointerRNA ob_ptr;
-  PointerRNA *ptr = modifier_panel_get_property_pointers(panel, &ob_ptr);
+  PointerRNA &ptr = modifier_panel_get_property_pointers(*panel, &ob_ptr);
 
-  const bool is_baked = RNA_boolean_get(ptr, "is_baked");
-  const bool use_cache = RNA_boolean_get(ptr, "use_cache");
+  const bool is_baked = RNA_boolean_get(&ptr, "is_baked");
+  const bool use_cache = RNA_boolean_get(&ptr, "use_cache");
   const bool is_first = is_first_lineart(
-      *static_cast<const GreasePencilLineartModifierData *>(ptr->data));
-  const bool has_light = RNA_pointer_get(ptr, "light_contour_object").has_data();
+      *static_cast<const GreasePencilLineartModifierData *>(ptr.data));
+  const bool has_light = RNA_pointer_get(&ptr, "light_contour_object").has_data();
 
   layout.enabled_set(!is_baked);
 
@@ -325,47 +326,47 @@ static void edge_types_panel_draw(const bContext * /*C*/, Panel *panel)
   ui::Layout *sub = &layout.row(false);
   sub->active_set(has_light);
   sub->prop(
-      ptr, "shadow_region_filtering", UI_ITEM_NONE, IFACE_("Illumination Filtering"), ICON_NONE);
+      &ptr, "shadow_region_filtering", UI_ITEM_NONE, IFACE_("Illumination Filtering"), ICON_NONE);
 
-  ui::Layout *col = &layout.column(true);
+  ui::Layout &col = layout.column(true);
 
-  sub = &col->row(false, IFACE_("Create"));
-  sub->prop(ptr, "use_contour", UI_ITEM_NONE, "", ICON_NONE);
+  sub = &col.row(false, IFACE_("Create"));
+  sub->prop(&ptr, "use_contour", UI_ITEM_NONE, "", ICON_NONE);
 
   ui::Layout *entry = &sub->row(true);
-  entry->active_set(RNA_boolean_get(ptr, "use_contour"));
-  entry->prop(ptr, "silhouette_filtering", UI_ITEM_NONE, "", ICON_NONE);
+  entry->active_set(RNA_boolean_get(&ptr, "use_contour"));
+  entry->prop(&ptr, "silhouette_filtering", UI_ITEM_NONE, "", ICON_NONE);
 
-  const int silhouette_filtering = RNA_enum_get(ptr, "silhouette_filtering");
+  const int silhouette_filtering = RNA_enum_get(&ptr, "silhouette_filtering");
   if (silhouette_filtering != LINEART_SILHOUETTE_FILTER_NONE) {
-    entry->prop(ptr, "use_invert_silhouette", UI_ITEM_NONE, "", ICON_ARROW_LEFTRIGHT);
+    entry->prop(&ptr, "use_invert_silhouette", UI_ITEM_NONE, "", ICON_ARROW_LEFTRIGHT);
   }
 
-  sub = &col->row(false);
+  sub = &col.row(false);
   if (use_cache && !is_first) {
-    sub->prop(ptr, "use_crease", UI_ITEM_NONE, IFACE_("Crease (Angle Cached)"), ICON_NONE);
+    sub->prop(&ptr, "use_crease", UI_ITEM_NONE, IFACE_("Crease (Angle Cached)"), ICON_NONE);
   }
   else {
-    sub->prop(ptr, "use_crease", UI_ITEM_NONE, "", ICON_NONE);
-    sub->prop(ptr,
+    sub->prop(&ptr, "use_crease", UI_ITEM_NONE, "", ICON_NONE);
+    sub->prop(&ptr,
               "crease_threshold",
               ui::ITEM_R_SLIDER | ui::ITEM_R_FORCE_BLANK_DECORATE,
               std::nullopt,
               ICON_NONE);
   }
 
-  col->prop(ptr, "use_intersection", UI_ITEM_NONE, IFACE_("Intersections"), ICON_NONE);
-  col->prop(ptr, "use_material", UI_ITEM_NONE, IFACE_("Material Borders"), ICON_NONE);
-  col->prop(ptr, "use_edge_mark", UI_ITEM_NONE, IFACE_("Edge Marks"), ICON_NONE);
-  col->prop(ptr, "use_loose", UI_ITEM_NONE, IFACE_("Loose"), ICON_NONE);
+  col.prop(&ptr, "use_intersection", UI_ITEM_NONE, IFACE_("Intersections"), ICON_NONE);
+  col.prop(&ptr, "use_material", UI_ITEM_NONE, IFACE_("Material Borders"), ICON_NONE);
+  col.prop(&ptr, "use_edge_mark", UI_ITEM_NONE, IFACE_("Edge Marks"), ICON_NONE);
+  col.prop(&ptr, "use_loose", UI_ITEM_NONE, IFACE_("Loose"), ICON_NONE);
 
-  entry = &col->column(false);
+  entry = &col.column(false);
   entry->active_set(has_light);
 
   sub = &entry->row(false);
-  sub->prop(ptr, "use_light_contour", UI_ITEM_NONE, IFACE_("Light Contour"), ICON_NONE);
+  sub->prop(&ptr, "use_light_contour", UI_ITEM_NONE, IFACE_("Light Contour"), ICON_NONE);
 
-  entry->prop(ptr,
+  entry->prop(&ptr,
               "use_shadow",
               UI_ITEM_NONE,
               CTX_IFACE_(BLT_I18NCONTEXT_ID_GPENCIL, "Cast Shadow"),
@@ -378,7 +379,7 @@ static void edge_types_panel_draw(const bContext * /*C*/, Panel *panel)
     sub->label(IFACE_("Type overlapping cached"), ICON_STATUS_INFO);
   }
   else {
-    sub->prop(ptr,
+    sub->prop(&ptr,
               "use_overlap_edge_type_support",
               UI_ITEM_NONE,
               IFACE_("Allow Overlapping Types"),
@@ -390,13 +391,13 @@ static void options_light_reference_draw(const bContext * /*C*/, Panel *panel)
 {
   ui::Layout &layout = *panel->layout;
   PointerRNA ob_ptr;
-  PointerRNA *ptr = modifier_panel_get_property_pointers(panel, &ob_ptr);
+  PointerRNA &ptr = modifier_panel_get_property_pointers(*panel, &ob_ptr);
 
-  const bool is_baked = RNA_boolean_get(ptr, "is_baked");
-  const bool use_cache = RNA_boolean_get(ptr, "use_cache");
-  const bool has_light = RNA_pointer_get(ptr, "light_contour_object").has_data();
+  const bool is_baked = RNA_boolean_get(&ptr, "is_baked");
+  const bool use_cache = RNA_boolean_get(&ptr, "use_cache");
+  const bool has_light = RNA_pointer_get(&ptr, "light_contour_object").has_data();
   const bool is_first = is_first_lineart(
-      *static_cast<const GreasePencilLineartModifierData *>(ptr->data));
+      *static_cast<const GreasePencilLineartModifierData *>(ptr.data));
 
   layout.use_property_split_set(true);
   layout.enabled_set(!is_baked);
@@ -406,28 +407,28 @@ static void options_light_reference_draw(const bContext * /*C*/, Panel *panel)
     return;
   }
 
-  layout.prop(ptr, "light_contour_object", UI_ITEM_NONE, std::nullopt, ICON_NONE);
+  layout.prop(&ptr, "light_contour_object", UI_ITEM_NONE, std::nullopt, ICON_NONE);
 
   ui::Layout &remaining = layout.column(false);
   remaining.active_set(has_light);
 
-  remaining.prop(ptr, "shadow_camera_size", UI_ITEM_NONE, std::nullopt, ICON_NONE);
+  remaining.prop(&ptr, "shadow_camera_size", UI_ITEM_NONE, std::nullopt, ICON_NONE);
 
   ui::Layout &col = remaining.column(true);
-  col.prop(ptr, "shadow_camera_near", UI_ITEM_NONE, IFACE_("Near"), ICON_NONE);
-  col.prop(ptr, "shadow_camera_far", UI_ITEM_NONE, IFACE_("Far"), ICON_NONE);
+  col.prop(&ptr, "shadow_camera_near", UI_ITEM_NONE, IFACE_("Near"), ICON_NONE);
+  col.prop(&ptr, "shadow_camera_far", UI_ITEM_NONE, IFACE_("Far"), ICON_NONE);
 }
 
 static void options_panel_draw(const bContext * /*C*/, Panel *panel)
 {
   ui::Layout &layout = *panel->layout;
   PointerRNA ob_ptr;
-  PointerRNA *ptr = modifier_panel_get_property_pointers(panel, &ob_ptr);
+  PointerRNA &ptr = modifier_panel_get_property_pointers(*panel, &ob_ptr);
 
-  const bool is_baked = RNA_boolean_get(ptr, "is_baked");
-  const bool use_cache = RNA_boolean_get(ptr, "use_cache");
+  const bool is_baked = RNA_boolean_get(&ptr, "is_baked");
+  const bool use_cache = RNA_boolean_get(&ptr, "use_cache");
   const bool is_first = is_first_lineart(
-      *static_cast<const GreasePencilLineartModifierData *>(ptr->data));
+      *static_cast<const GreasePencilLineartModifierData *>(ptr.data));
 
   layout.use_property_split_set(true);
   layout.enabled_set(!is_baked);
@@ -438,29 +439,29 @@ static void options_panel_draw(const bContext * /*C*/, Panel *panel)
   }
 
   ui::Layout &row = layout.row(false, IFACE_("Custom Camera"));
-  row.prop(ptr, "use_custom_camera", UI_ITEM_NONE, "", ICON_NONE);
+  row.prop(&ptr, "use_custom_camera", UI_ITEM_NONE, "", ICON_NONE);
   ui::Layout &subrow = row.row(true);
-  subrow.active_set(RNA_boolean_get(ptr, "use_custom_camera"));
+  subrow.active_set(RNA_boolean_get(&ptr, "use_custom_camera"));
   subrow.use_property_split_set(true);
-  subrow.prop(ptr, "source_camera", UI_ITEM_NONE, "", ICON_OBJECT_DATA);
+  subrow.prop(&ptr, "source_camera", UI_ITEM_NONE, "", ICON_OBJECT_DATA);
 
   ui::Layout &col = layout.column(true);
 
   col.prop(
-      ptr, "use_edge_overlap", UI_ITEM_NONE, IFACE_("Overlapping Edges As Contour"), ICON_NONE);
-  col.prop(ptr, "use_object_instances", UI_ITEM_NONE, std::nullopt, ICON_NONE);
-  col.prop(ptr, "use_clip_plane_boundaries", UI_ITEM_NONE, std::nullopt, ICON_NONE);
-  col.prop(ptr, "use_crease_on_smooth", UI_ITEM_NONE, IFACE_("Crease On Smooth"), ICON_NONE);
-  col.prop(ptr, "use_crease_on_sharp", UI_ITEM_NONE, IFACE_("Crease On Sharp"), ICON_NONE);
+      &ptr, "use_edge_overlap", UI_ITEM_NONE, IFACE_("Overlapping Edges As Contour"), ICON_NONE);
+  col.prop(&ptr, "use_object_instances", UI_ITEM_NONE, std::nullopt, ICON_NONE);
+  col.prop(&ptr, "use_clip_plane_boundaries", UI_ITEM_NONE, std::nullopt, ICON_NONE);
+  col.prop(&ptr, "use_crease_on_smooth", UI_ITEM_NONE, IFACE_("Crease On Smooth"), ICON_NONE);
+  col.prop(&ptr, "use_crease_on_sharp", UI_ITEM_NONE, IFACE_("Crease On Sharp"), ICON_NONE);
   col.prop(
-      ptr, "use_back_face_culling", UI_ITEM_NONE, IFACE_("Force Backface Culling"), ICON_NONE);
+      &ptr, "use_back_face_culling", UI_ITEM_NONE, IFACE_("Force Backface Culling"), ICON_NONE);
 }
 
 static void occlusion_panel_draw(const bContext * /*C*/, Panel *panel)
 {
   ui::Layout &layout = *panel->layout;
   PointerRNA ob_ptr;
-  PointerRNA *ptr = modifier_panel_get_property_pointers(panel, &ob_ptr);
+  PointerRNA *ptr = &modifier_panel_get_property_pointers(*panel, &ob_ptr);
 
   const bool is_baked = RNA_boolean_get(ptr, "is_baked");
 
@@ -504,7 +505,7 @@ static void material_mask_panel_draw_header(const bContext * /*C*/, Panel *panel
 {
   ui::Layout &layout = *panel->layout;
   PointerRNA ob_ptr;
-  PointerRNA *ptr = modifier_panel_get_property_pointers(panel, &ob_ptr);
+  PointerRNA *ptr = &modifier_panel_get_property_pointers(*panel, &ob_ptr);
 
   const bool is_baked = RNA_boolean_get(ptr, "is_baked");
   const bool show_in_front = RNA_boolean_get(&ob_ptr, "show_in_front");
@@ -518,70 +519,70 @@ static void material_mask_panel_draw_header(const bContext * /*C*/, Panel *panel
 static void material_mask_panel_draw(const bContext * /*C*/, Panel *panel)
 {
   ui::Layout &layout = *panel->layout;
-  PointerRNA *ptr = modifier_panel_get_property_pointers(panel, nullptr);
+  PointerRNA &ptr = modifier_panel_get_property_pointers(*panel, nullptr);
 
-  const bool is_baked = RNA_boolean_get(ptr, "is_baked");
+  const bool is_baked = RNA_boolean_get(&ptr, "is_baked");
   layout.enabled_set(!is_baked);
-  layout.active_set(anything_showing_through(ptr));
+  layout.active_set(anything_showing_through(&ptr));
 
   layout.use_property_split_set(true);
 
-  layout.enabled_set(RNA_boolean_get(ptr, "use_material_mask"));
+  layout.enabled_set(RNA_boolean_get(&ptr, "use_material_mask"));
 
   ui::Layout &col = layout.column(true);
   ui::Layout *sub = &col.row(true, IFACE_("Masks"));
 
-  PropertyRNA *prop = RNA_struct_find_property(ptr, "use_material_mask_bits");
+  PropertyRNA *prop = RNA_struct_find_property(&ptr, "use_material_mask_bits");
   for (int i = 0; i < 8; i++) {
-    sub->prop(ptr, prop, i, 0, ui::ITEM_R_TOGGLE, " ", ICON_NONE);
+    sub->prop(ptr, *prop, i, 0, ui::ITEM_R_TOGGLE, " ", ICON_NONE);
     if (i == 3) {
       sub = &col.row(true);
     }
   }
 
-  layout.prop(ptr, "use_material_mask_match", UI_ITEM_NONE, IFACE_("Exact Match"), ICON_NONE);
+  layout.prop(&ptr, "use_material_mask_match", UI_ITEM_NONE, IFACE_("Exact Match"), ICON_NONE);
 }
 
 static void intersection_panel_draw(const bContext * /*C*/, Panel *panel)
 {
   ui::Layout &layout = *panel->layout;
-  PointerRNA *ptr = modifier_panel_get_property_pointers(panel, nullptr);
+  PointerRNA &ptr = modifier_panel_get_property_pointers(*panel, nullptr);
 
-  const bool is_baked = RNA_boolean_get(ptr, "is_baked");
+  const bool is_baked = RNA_boolean_get(&ptr, "is_baked");
   layout.enabled_set(!is_baked);
 
   layout.use_property_split_set(true);
 
-  layout.active_set(RNA_boolean_get(ptr, "use_intersection"));
+  layout.active_set(RNA_boolean_get(&ptr, "use_intersection"));
 
   ui::Layout &col = layout.column(true);
   ui::Layout *sub = &col.row(true, IFACE_("Collection Masks"));
 
-  PropertyRNA *prop = RNA_struct_find_property(ptr, "use_intersection_mask");
+  PropertyRNA *prop = RNA_struct_find_property(&ptr, "use_intersection_mask");
   for (int i = 0; i < 8; i++) {
-    sub->prop(ptr, prop, i, 0, ui::ITEM_R_TOGGLE, " ", ICON_NONE);
+    sub->prop(ptr, *prop, i, 0, ui::ITEM_R_TOGGLE, " ", ICON_NONE);
     if (i == 3) {
       sub = &col.row(true);
     }
   }
 
-  layout.prop(ptr, "use_intersection_match", UI_ITEM_NONE, IFACE_("Exact Match"), ICON_NONE);
+  layout.prop(&ptr, "use_intersection_match", UI_ITEM_NONE, IFACE_("Exact Match"), ICON_NONE);
 }
 
 static void face_mark_panel_draw_header(const bContext * /*C*/, Panel *panel)
 {
   ui::Layout &layout = *panel->layout;
   PointerRNA ob_ptr;
-  PointerRNA *ptr = modifier_panel_get_property_pointers(panel, &ob_ptr);
+  PointerRNA &ptr = modifier_panel_get_property_pointers(*panel, &ob_ptr);
 
-  const bool is_baked = RNA_boolean_get(ptr, "is_baked");
-  const bool use_cache = RNA_boolean_get(ptr, "use_cache");
+  const bool is_baked = RNA_boolean_get(&ptr, "is_baked");
+  const bool use_cache = RNA_boolean_get(&ptr, "use_cache");
   const bool is_first = is_first_lineart(
-      *static_cast<const GreasePencilLineartModifierData *>(ptr->data));
+      *static_cast<const GreasePencilLineartModifierData *>(ptr.data));
 
   if (!use_cache || is_first) {
     layout.enabled_set(!is_baked);
-    layout.prop(ptr, "use_face_mark", UI_ITEM_NONE, IFACE_("Face Mark Filtering"), ICON_NONE);
+    layout.prop(&ptr, "use_face_mark", UI_ITEM_NONE, IFACE_("Face Mark Filtering"), ICON_NONE);
   }
   else {
     layout.label(IFACE_("Face Mark Filtering"), ICON_NONE);
@@ -592,13 +593,13 @@ static void face_mark_panel_draw(const bContext * /*C*/, Panel *panel)
 {
   ui::Layout &layout = *panel->layout;
   PointerRNA ob_ptr;
-  PointerRNA *ptr = modifier_panel_get_property_pointers(panel, &ob_ptr);
+  PointerRNA &ptr = modifier_panel_get_property_pointers(*panel, &ob_ptr);
 
-  const bool is_baked = RNA_boolean_get(ptr, "is_baked");
-  const bool use_mark = RNA_boolean_get(ptr, "use_face_mark");
-  const bool use_cache = RNA_boolean_get(ptr, "use_cache");
+  const bool is_baked = RNA_boolean_get(&ptr, "is_baked");
+  const bool use_mark = RNA_boolean_get(&ptr, "use_face_mark");
+  const bool use_cache = RNA_boolean_get(&ptr, "use_cache");
   const bool is_first = is_first_lineart(
-      *static_cast<const GreasePencilLineartModifierData *>(ptr->data));
+      *static_cast<const GreasePencilLineartModifierData *>(ptr.data));
 
   layout.enabled_set(!is_baked);
 
@@ -611,23 +612,23 @@ static void face_mark_panel_draw(const bContext * /*C*/, Panel *panel)
 
   layout.active_set(use_mark);
 
-  layout.prop(ptr, "use_face_mark_invert", UI_ITEM_NONE, std::nullopt, ICON_NONE);
-  layout.prop(ptr, "use_face_mark_boundaries", UI_ITEM_NONE, std::nullopt, ICON_NONE);
-  layout.prop(ptr, "use_face_mark_keep_contour", UI_ITEM_NONE, std::nullopt, ICON_NONE);
+  layout.prop(&ptr, "use_face_mark_invert", UI_ITEM_NONE, std::nullopt, ICON_NONE);
+  layout.prop(&ptr, "use_face_mark_boundaries", UI_ITEM_NONE, std::nullopt, ICON_NONE);
+  layout.prop(&ptr, "use_face_mark_keep_contour", UI_ITEM_NONE, std::nullopt, ICON_NONE);
 }
 
 static void chaining_panel_draw(const bContext * /*C*/, Panel *panel)
 {
   PointerRNA ob_ptr;
-  PointerRNA *ptr = modifier_panel_get_property_pointers(panel, &ob_ptr);
+  PointerRNA &ptr = modifier_panel_get_property_pointers(*panel, &ob_ptr);
 
   ui::Layout &layout = *panel->layout;
 
-  const bool is_baked = RNA_boolean_get(ptr, "is_baked");
-  const bool use_cache = RNA_boolean_get(ptr, "use_cache");
+  const bool is_baked = RNA_boolean_get(&ptr, "is_baked");
+  const bool use_cache = RNA_boolean_get(&ptr, "use_cache");
   const bool is_first = is_first_lineart(
-      *static_cast<const GreasePencilLineartModifierData *>(ptr->data));
-  const bool is_geom = RNA_boolean_get(ptr, "use_geometry_space_chain");
+      *static_cast<const GreasePencilLineartModifierData *>(ptr.data));
+  const bool is_geom = RNA_boolean_get(&ptr, "use_geometry_space_chain");
 
   layout.use_property_split_set(true);
   layout.enabled_set(!is_baked);
@@ -638,35 +639,36 @@ static void chaining_panel_draw(const bContext * /*C*/, Panel *panel)
   }
 
   ui::Layout &col = layout.column(true, IFACE_("Chain"));
-  col.prop(ptr, "use_fuzzy_intersections", UI_ITEM_NONE, std::nullopt, ICON_NONE);
-  col.prop(ptr, "use_fuzzy_all", UI_ITEM_NONE, std::nullopt, ICON_NONE);
-  col.prop(ptr, "use_loose_edge_chain", UI_ITEM_NONE, IFACE_("Loose Edges"), ICON_NONE);
-  col.prop(ptr, "use_loose_as_contour", UI_ITEM_NONE, IFACE_("Loose Edges As Contour"), ICON_NONE);
-  col.prop(ptr, "use_detail_preserve", UI_ITEM_NONE, std::nullopt, ICON_NONE);
-  col.prop(ptr, "use_geometry_space_chain", UI_ITEM_NONE, IFACE_("Geometry Space"), ICON_NONE);
+  col.prop(&ptr, "use_fuzzy_intersections", UI_ITEM_NONE, std::nullopt, ICON_NONE);
+  col.prop(&ptr, "use_fuzzy_all", UI_ITEM_NONE, std::nullopt, ICON_NONE);
+  col.prop(&ptr, "use_loose_edge_chain", UI_ITEM_NONE, IFACE_("Loose Edges"), ICON_NONE);
+  col.prop(
+      &ptr, "use_loose_as_contour", UI_ITEM_NONE, IFACE_("Loose Edges As Contour"), ICON_NONE);
+  col.prop(&ptr, "use_detail_preserve", UI_ITEM_NONE, std::nullopt, ICON_NONE);
+  col.prop(&ptr, "use_geometry_space_chain", UI_ITEM_NONE, IFACE_("Geometry Space"), ICON_NONE);
 
-  layout.prop(ptr,
+  layout.prop(&ptr,
               "chaining_image_threshold",
               UI_ITEM_NONE,
               is_geom ? std::make_optional<StringRefNull>(IFACE_("Geometry Threshold")) :
                         std::nullopt,
               ICON_NONE);
 
-  layout.prop(ptr, "smooth_tolerance", ui::ITEM_R_SLIDER, std::nullopt, ICON_NONE);
-  layout.prop(ptr, "split_angle", ui::ITEM_R_SLIDER, std::nullopt, ICON_NONE);
+  layout.prop(&ptr, "smooth_tolerance", ui::ITEM_R_SLIDER, std::nullopt, ICON_NONE);
+  layout.prop(&ptr, "split_angle", ui::ITEM_R_SLIDER, std::nullopt, ICON_NONE);
 }
 
 static void vgroup_panel_draw(const bContext * /*C*/, Panel *panel)
 {
   PointerRNA ob_ptr;
-  PointerRNA *ptr = modifier_panel_get_property_pointers(panel, &ob_ptr);
+  PointerRNA &ptr = modifier_panel_get_property_pointers(*panel, &ob_ptr);
 
   ui::Layout &layout = *panel->layout;
 
-  const bool is_baked = RNA_boolean_get(ptr, "is_baked");
-  const bool use_cache = RNA_boolean_get(ptr, "use_cache");
+  const bool is_baked = RNA_boolean_get(&ptr, "is_baked");
+  const bool use_cache = RNA_boolean_get(&ptr, "use_cache");
   const bool is_first = is_first_lineart(
-      *static_cast<const GreasePencilLineartModifierData *>(ptr->data));
+      *static_cast<const GreasePencilLineartModifierData *>(ptr.data));
 
   layout.use_property_split_set(true);
   layout.enabled_set(!is_baked);
@@ -680,19 +682,19 @@ static void vgroup_panel_draw(const bContext * /*C*/, Panel *panel)
 
   ui::Layout &row = col.row(true);
 
-  row.prop(ptr, "source_vertex_group", UI_ITEM_NONE, IFACE_("Filter Source"), ICON_GROUP_VERTEX);
-  row.prop(ptr, "invert_source_vertex_group", ui::ITEM_R_TOGGLE, "", ICON_ARROW_LEFTRIGHT);
+  row.prop(&ptr, "source_vertex_group", UI_ITEM_NONE, IFACE_("Filter Source"), ICON_GROUP_VERTEX);
+  row.prop(&ptr, "invert_source_vertex_group", ui::ITEM_R_TOGGLE, "", ICON_ARROW_LEFTRIGHT);
 
-  col.prop(ptr, "use_output_vertex_group_match_by_name", UI_ITEM_NONE, std::nullopt, ICON_NONE);
+  col.prop(&ptr, "use_output_vertex_group_match_by_name", UI_ITEM_NONE, std::nullopt, ICON_NONE);
 
-  col.prop_search(ptr, "vertex_group", &ob_ptr, "vertex_groups", IFACE_("Target"), ICON_NONE);
+  col.prop_search(&ptr, "vertex_group", &ob_ptr, "vertex_groups", IFACE_("Target"), ICON_NONE);
 }
 
 static void bake_panel_draw(const bContext * /*C*/, Panel *panel)
 {
   ui::Layout &layout = *panel->layout;
   PointerRNA ob_ptr;
-  PointerRNA *ptr = modifier_panel_get_property_pointers(panel, &ob_ptr);
+  PointerRNA *ptr = &modifier_panel_get_property_pointers(*panel, &ob_ptr);
 
   const bool is_baked = RNA_boolean_get(ptr, "is_baked");
 
@@ -720,7 +722,7 @@ static void bake_panel_draw(const bContext * /*C*/, Panel *panel)
 static void composition_panel_draw(const bContext * /*C*/, Panel *panel)
 {
   PointerRNA ob_ptr;
-  PointerRNA *ptr = modifier_panel_get_property_pointers(panel, &ob_ptr);
+  PointerRNA *ptr = &modifier_panel_get_property_pointers(*panel, &ob_ptr);
 
   ui::Layout &layout = *panel->layout;
 
@@ -746,9 +748,9 @@ static void composition_panel_draw(const bContext * /*C*/, Panel *panel)
            ICON_NONE);
 }
 
-static void panel_register(ARegionType *region_type)
+static void panel_register(ARegionType &region_type)
 {
-  PanelType *panel_type = modifier_panel_register(
+  PanelType &panel_type = modifier_panel_register(
       region_type, eModifierType_GreasePencilLineart, panel_draw);
 
   modifier_subpanel_register(
@@ -761,7 +763,7 @@ static void panel_register(ARegionType *region_type)
                              panel_type);
   modifier_subpanel_register(
       region_type, "geometry", "Geometry Processing", nullptr, options_panel_draw, panel_type);
-  PanelType *occlusion_panel = modifier_subpanel_register(
+  PanelType &occlusion_panel = modifier_subpanel_register(
       region_type, "occlusion", "Occlusion", nullptr, occlusion_panel_draw, panel_type);
   modifier_subpanel_register(region_type,
                              "material_mask",
@@ -808,7 +810,7 @@ static void generate_strokes(ModifierData &md,
   if (is_first_lineart || (!use_cache) || force_compute) {
     MOD_lineart_compute_feature_lines_v3(
         ctx.depsgraph, lmd, &local_lc, !(ctx.object->dtx & OB_DRAW_IN_FRONT));
-    MOD_lineart_destroy_render_data_v3(&lmd);
+    MOD_lineart_destroy_render_data_v3(lmd);
   }
   MOD_lineart_chain_clear_picked_flag(local_lc);
   lmd.cache = local_lc;
@@ -831,8 +833,8 @@ static void generate_strokes(ModifierData &md,
   }();
 
   if (drawing) {
-    BKE_defgroup_copy_list(&drawing->wrap().geometry.vertex_group_names,
-                           &grease_pencil.vertex_group_names);
+    BKE_defgroup_copy_list(drawing->wrap().geometry.vertex_group_names,
+                           grease_pencil.vertex_group_names);
 
     MOD_lineart_gpencil_generate_v3(
         lmd.cache,
@@ -844,7 +846,7 @@ static void generate_strokes(ModifierData &md,
         lmd.source_collection,
         lmd.level_start,
         lmd.use_multiple_levels ? lmd.level_end : lmd.level_start,
-        lmd.target_material ? BKE_object_material_index_get(ctx.object, lmd.target_material) : 0,
+        lmd.target_material ? BKE_object_material_index_get(*ctx.object, lmd.target_material) : 0,
         lmd.edge_types,
         lmd.mask_switches,
         lmd.material_mask_bits,
@@ -872,13 +874,13 @@ static void generate_strokes(ModifierData &md,
 
 static void modify_geometry_set(ModifierData *md,
                                 const ModifierEvalContext *ctx,
-                                bke::GeometrySet *geometry_set)
+                                bke::GeometrySet &geometry_set)
 {
-  if (!geometry_set->has_grease_pencil()) {
+  if (!geometry_set.has_grease_pencil()) {
     return;
   }
-  GreasePencil &grease_pencil = *geometry_set->get_grease_pencil_for_write();
-  auto *mmd = reinterpret_cast<GreasePencilLineartModifierData *>(md);
+  GreasePencil &grease_pencil = *geometry_set.get_grease_pencil_for_write();
+  auto &mmd = *reinterpret_cast<GreasePencilLineartModifierData *>(md);
 
   GreasePencilLineartModifierData *first_lineart = ed::greasepencil::get_first_lineart_modifier(
       *ctx->object);
@@ -894,29 +896,29 @@ static void modify_geometry_set(ModifierData *md,
                                                   first_lineart->shared_cache->LimitInfo);
   }
   ed::greasepencil::set_lineart_modifier_limits(
-      *mmd, first_lineart->shared_cache->LimitInfo, cache_ready);
+      mmd, first_lineart->shared_cache->LimitInfo, cache_ready);
 
   generate_strokes(*md, *ctx, grease_pencil, *first_lineart, (!cache_ready));
 
   const bool use_render_params = (ctx->flag & MOD_APPLY_RENDER);
-  if (is_last_line_art(*mmd, use_render_params)) {
+  if (is_last_line_art(mmd, use_render_params)) {
     MOD_lineart_clear_cache(&first_lineart->shared_cache);
   }
 
   DEG_id_tag_update(&grease_pencil.id, ID_RECALC_GEOMETRY);
 }
 
-static void blend_write(BlendWriter *writer, const ID * /*id_owner*/, const ModifierData *md)
+static void blend_write(BlendWriter &writer, const ID * /*id_owner*/, const ModifierData &md)
 {
-  const auto *lmd = reinterpret_cast<const GreasePencilLineartModifierData *>(md);
+  const auto *lmd = reinterpret_cast<const GreasePencilLineartModifierData *>(&md);
 
-  writer->write_struct(lmd);
+  writer.write_struct(lmd);
 }
 
-static void blend_read(BlendDataReader * /*reader*/, ModifierData *md)
+static void blend_read(BlendDataReader & /*reader*/, ModifierData &md)
 {
-  GreasePencilLineartModifierData *lmd = reinterpret_cast<GreasePencilLineartModifierData *>(md);
-  lmd->runtime = MEM_new<LineartModifierRuntime>(__func__);
+  GreasePencilLineartModifierData &lmd = reinterpret_cast<GreasePencilLineartModifierData &>(md);
+  lmd.runtime = MEM_new<LineartModifierRuntime>(__func__);
 }
 
 ModifierTypeInfo modifierType_GreasePencilLineart = {

@@ -30,22 +30,22 @@
 
 namespace blender::ui {
 
-void template_cache_file_velocity(Layout *layout, PointerRNA *fileptr)
+void template_cache_file_velocity(Layout *layout, PointerRNA &fileptr)
 {
-  if (!*fileptr) {
+  if (!fileptr) {
     return;
   }
 
   /* Ensure that the context has a CacheFile as this may not be set inside of modifiers panels. */
   layout->context_ptr_set("edit_cachefile", fileptr);
 
-  layout->prop(fileptr, "velocity_name", UI_ITEM_NONE, std::nullopt, ICON_NONE);
-  layout->prop(fileptr, "velocity_unit", UI_ITEM_NONE, std::nullopt, ICON_NONE);
+  layout->prop(&fileptr, "velocity_name", UI_ITEM_NONE, std::nullopt, ICON_NONE);
+  layout->prop(&fileptr, "velocity_unit", UI_ITEM_NONE, std::nullopt, ICON_NONE);
 }
 
-void template_cache_file_time_settings(Layout *layout, PointerRNA *fileptr)
+void template_cache_file_time_settings(Layout *layout, PointerRNA &fileptr)
 {
-  if (!*fileptr) {
+  if (!fileptr) {
     return;
   }
 
@@ -53,20 +53,20 @@ void template_cache_file_time_settings(Layout *layout, PointerRNA *fileptr)
   layout->context_ptr_set("edit_cachefile", fileptr);
 
   Layout *row = &layout->row(false);
-  row->prop(fileptr, "is_sequence", UI_ITEM_NONE, std::nullopt, ICON_NONE);
+  row->prop(&fileptr, "is_sequence", UI_ITEM_NONE, std::nullopt, ICON_NONE);
 
   row = &layout->row(true, IFACE_("Override Frame"));
   Layout &sub = row->row(true);
   sub.use_property_decorate_set(false);
-  sub.prop(fileptr, "override_frame", UI_ITEM_NONE, "", ICON_NONE);
+  sub.prop(&fileptr, "override_frame", UI_ITEM_NONE, "", ICON_NONE);
   Layout &subsub = sub.row(true);
-  subsub.active_set(RNA_boolean_get(fileptr, "override_frame"));
-  subsub.prop(fileptr, "frame", UI_ITEM_NONE, "", ICON_NONE);
-  row->decorator(fileptr, "frame", 0);
+  subsub.active_set(RNA_boolean_get(&fileptr, "override_frame"));
+  subsub.prop(&fileptr, "frame", UI_ITEM_NONE, "", ICON_NONE);
+  row->decorator(&fileptr, "frame", 0);
 
   row = &layout->row(false);
-  row->prop(fileptr, "frame_offset", UI_ITEM_NONE, std::nullopt, ICON_NONE);
-  row->active_set(!RNA_boolean_get(fileptr, "is_sequence"));
+  row->prop(&fileptr, "frame_offset", UI_ITEM_NONE, std::nullopt, ICON_NONE);
+  row->active_set(!RNA_boolean_get(&fileptr, "is_sequence"));
 }
 
 static void cache_file_layer_item(uiList * /*ui_list*/,
@@ -85,19 +85,19 @@ static void cache_file_layer_item(uiList * /*ui_list*/,
   row.prop(itemptr, "filepath", ITEM_R_NO_BG, "", ICON_NONE);
 }
 
-uiListType *UI_UL_cache_file_layers()
+uiListType &UI_UL_cache_file_layers()
 {
-  uiListType *list_type = MEM_new_zeroed<uiListType>(__func__);
+  uiListType &list_type = *MEM_new_zeroed<uiListType>(__func__);
 
-  STRNCPY_UTF8(list_type->idname, "UI_UL_cache_file_layers");
-  list_type->draw_item = cache_file_layer_item;
+  STRNCPY_UTF8(list_type.idname, "UI_UL_cache_file_layers");
+  list_type.draw_item = cache_file_layer_item;
 
   return list_type;
 }
 
-void template_uilist_flags(Layout *layout, const bContext *C, PointerRNA *fileptr)
+void template_uilist_flags(Layout *layout, const bContext *C, PointerRNA &fileptr)
 {
-  if (!*fileptr) {
+  if (!fileptr) {
     return;
   }
 
@@ -111,9 +111,9 @@ void template_uilist_flags(Layout *layout, const bContext *C, PointerRNA *filept
                   const_cast<bContext *>(C),
                   "UI_UL_cache_file_layers",
                   "cache_file_layers",
-                  fileptr,
+                  &fileptr,
                   "layers",
-                  fileptr,
+                  &fileptr,
                   "active_index",
                   "",
                   1,
@@ -125,8 +125,8 @@ void template_uilist_flags(Layout *layout, const bContext *C, PointerRNA *filept
   col->op("cachefile.layer_add", "", ICON_ADD);
   col->op("cachefile.layer_remove", "", ICON_REMOVE);
 
-  CacheFile *file = static_cast<CacheFile *>(fileptr->data);
-  if (file->layers.count() > 1) {
+  const CacheFile &file = *static_cast<CacheFile *>(fileptr.data);
+  if (file.layers.count() > 1) {
     col->separator(1.0f);
     col->op("cachefile.layer_move", "", ICON_TRIA_UP);
     col->op("cachefile.layer_move", "", ICON_TRIA_DOWN);
@@ -135,7 +135,7 @@ void template_uilist_flags(Layout *layout, const bContext *C, PointerRNA *filept
 
 bool template_cache_file_pointer(PointerRNA *ptr,
                                  const StringRefNull propname,
-                                 PointerRNA *r_file_ptr)
+                                 PointerRNA &r_file_ptr)
 {
   PropertyRNA *prop = RNA_struct_find_property(ptr, propname.c_str());
 
@@ -147,7 +147,7 @@ bool template_cache_file_pointer(PointerRNA *ptr,
     return false;
   }
 
-  if (RNA_property_type(prop) != PROP_POINTER) {
+  if (RNA_property_type(*prop) != PROP_POINTER) {
     printf("%s: expected pointer property for %s.%s\n",
            __func__,
            RNA_struct_identifier(ptr->type),
@@ -155,35 +155,35 @@ bool template_cache_file_pointer(PointerRNA *ptr,
     return false;
   }
 
-  *r_file_ptr = RNA_property_pointer_get(ptr, prop);
+  r_file_ptr = RNA_property_pointer_get(ptr, prop);
   return true;
 }
 
 void template_cache_file(Layout *layout,
                          const bContext *C,
-                         PointerRNA *ptr,
+                         PointerRNA &ptr,
                          const StringRefNull propname)
 {
-  if (!*ptr) {
+  if (!ptr) {
     return;
   }
 
   PointerRNA fileptr;
-  if (!template_cache_file_pointer(ptr, propname, &fileptr)) {
+  if (!template_cache_file_pointer(&ptr, propname, fileptr)) {
     return;
   }
 
-  CacheFile *file = static_cast<CacheFile *>(fileptr.data);
+  const CacheFile *file = static_cast<CacheFile *>(fileptr.data);
 
-  layout->context_ptr_set("edit_cachefile", &fileptr);
+  layout->context_ptr_set("edit_cachefile", fileptr);
 
-  template_id(layout, C, ptr, propname, nullptr, "CACHEFILE_OT_open", nullptr);
+  template_id(*layout, C, &ptr, propname, nullptr, "CACHEFILE_OT_open", nullptr);
 
   if (!file) {
     return;
   }
 
-  SpaceProperties *sbuts = CTX_wm_space_properties(C);
+  const SpaceProperties &sbuts = *CTX_wm_space_properties(*C);
 
   layout->use_property_split_set(true);
 
@@ -192,7 +192,7 @@ void template_cache_file(Layout *layout,
   Layout &sub = row.row(true);
   sub.op("cachefile.reload", "", ICON_FILE_REFRESH);
 
-  if (sbuts->mainb == BCONTEXT_CONSTRAINT) {
+  if (sbuts.mainb == BCONTEXT_CONSTRAINT) {
     layout->row(false).prop(&fileptr, "scale", UI_ITEM_NONE, IFACE_("Manual Scale"), ICON_NONE);
   }
 

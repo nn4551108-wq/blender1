@@ -39,34 +39,34 @@ static void init_data(ModifierData *md)
 {
   auto *omd = reinterpret_cast<GreasePencilOpacityModifierData *>(md);
   INIT_DEFAULT_STRUCT_AFTER(omd, modifier);
-  modifier::greasepencil::init_influence_data(&omd->influence, true);
+  modifier::greasepencil::init_influence_data(omd->influence, true);
 }
 
-static void copy_data(const ModifierData *md, ModifierData *target, const int flag)
+static void copy_data(const ModifierData *md, ModifierData &target, const int flag)
 {
-  const auto *omd = reinterpret_cast<const GreasePencilOpacityModifierData *>(md);
-  auto *tomd = reinterpret_cast<GreasePencilOpacityModifierData *>(target);
+  const auto &omd = *reinterpret_cast<const GreasePencilOpacityModifierData *>(md);
+  auto &tomd = reinterpret_cast<GreasePencilOpacityModifierData &>(target);
 
-  modifier::greasepencil::free_influence_data(&tomd->influence);
+  modifier::greasepencil::free_influence_data(tomd.influence);
 
   BKE_modifier_copydata_generic(md, target, flag);
-  modifier::greasepencil::copy_influence_data(&omd->influence, &tomd->influence, flag);
+  modifier::greasepencil::copy_influence_data(omd.influence, tomd.influence, flag);
 }
 
 static void free_data(ModifierData *md)
 {
-  auto *omd = reinterpret_cast<GreasePencilOpacityModifierData *>(md);
-  modifier::greasepencil::free_influence_data(&omd->influence);
+  auto &omd = *reinterpret_cast<GreasePencilOpacityModifierData *>(md);
+  modifier::greasepencil::free_influence_data(omd.influence);
 }
 
-static void foreach_ID_link(ModifierData *md, Object *ob, IDWalkFunc walk, void *user_data)
+static void foreach_ID_link(ModifierData &md, Object *ob, IDWalkFunc walk, void *user_data)
 {
-  auto *omd = reinterpret_cast<GreasePencilOpacityModifierData *>(md);
-  modifier::greasepencil::foreach_influence_ID_link(&omd->influence, ob, walk, user_data);
+  auto &omd = reinterpret_cast<GreasePencilOpacityModifierData &>(md);
+  modifier::greasepencil::foreach_influence_ID_link(omd.influence, ob, walk, user_data);
 }
 
 static void modify_stroke_color(const GreasePencilOpacityModifierData &omd,
-                                bke::CurvesGeometry &curves,
+                                const bke::CurvesGeometry &curves,
                                 const IndexMask &curves_mask)
 {
   const bool use_uniform_opacity = (omd.flag & MOD_GREASE_PENCIL_OPACITY_USE_UNIFORM_OPACITY);
@@ -93,7 +93,7 @@ static void modify_stroke_color(const GreasePencilOpacityModifierData &omd,
                                                           float(points.size() - 1)) :
                                                          0.0f;
           const float curve_factor = use_curve ? BKE_curvemapping_evaluateF(
-                                                     omd.influence.custom_curve, 0, curve_input) :
+                                                     *omd.influence.custom_curve, 0, curve_input) :
                                                  1.0f;
 
           if (use_uniform_opacity) {
@@ -118,7 +118,7 @@ static void modify_stroke_color(const GreasePencilOpacityModifierData &omd,
 }
 
 static void modify_fill_color(const GreasePencilOpacityModifierData &omd,
-                              bke::CurvesGeometry &curves,
+                              const bke::CurvesGeometry &curves,
                               const IndexMask &curves_mask)
 {
   const bool use_vgroup_opacity = (omd.flag & MOD_GREASE_PENCIL_OPACITY_USE_WEIGHT_AS_FACTOR);
@@ -156,7 +156,7 @@ static void modify_fill_color(const GreasePencilOpacityModifierData &omd,
 }
 
 static void modify_softness(const GreasePencilOpacityModifierData &omd,
-                            bke::CurvesGeometry &curves,
+                            const bke::CurvesGeometry &curves,
                             const IndexMask &curves_mask)
 {
   bke::MutableAttributeAccessor attributes = curves.attributes_for_write();
@@ -174,43 +174,43 @@ static void modify_softness(const GreasePencilOpacityModifierData &omd,
 }
 
 static void modify_curves(ModifierData *md,
-                          const ModifierEvalContext *ctx,
-                          bke::CurvesGeometry &curves)
+                          const ModifierEvalContext &ctx,
+                          const bke::CurvesGeometry &curves)
 {
-  const auto *omd = reinterpret_cast<GreasePencilOpacityModifierData *>(md);
+  const auto &omd = *reinterpret_cast<GreasePencilOpacityModifierData *>(md);
 
   IndexMaskMemory mask_memory;
   const IndexMask curves_mask = modifier::greasepencil::get_filtered_stroke_mask(
-      ctx->object, curves, omd->influence, mask_memory);
+      ctx.object, curves, omd.influence, mask_memory);
 
   if (curves_mask.is_empty()) {
     return;
   }
 
-  switch (omd->color_mode) {
+  switch (omd.color_mode) {
     case MOD_GREASE_PENCIL_COLOR_STROKE:
-      modify_stroke_color(*omd, curves, curves_mask);
+      modify_stroke_color(omd, curves, curves_mask);
       break;
     case MOD_GREASE_PENCIL_COLOR_FILL:
-      modify_fill_color(*omd, curves, curves_mask);
+      modify_fill_color(omd, curves, curves_mask);
       break;
     case MOD_GREASE_PENCIL_COLOR_BOTH:
-      modify_stroke_color(*omd, curves, curves_mask);
-      modify_fill_color(*omd, curves, curves_mask);
+      modify_stroke_color(omd, curves, curves_mask);
+      modify_fill_color(omd, curves, curves_mask);
       break;
     case MOD_GREASE_PENCIL_COLOR_HARDNESS:
-      modify_softness(*omd, curves, curves_mask);
+      modify_softness(omd, curves, curves_mask);
       break;
   }
 }
 
 static void modify_geometry_set(ModifierData *md,
                                 const ModifierEvalContext *ctx,
-                                bke::GeometrySet *geometry_set)
+                                bke::GeometrySet &geometry_set)
 {
   const auto *omd = reinterpret_cast<GreasePencilOpacityModifierData *>(md);
 
-  GreasePencil *grease_pencil = geometry_set->get_grease_pencil_for_write();
+  GreasePencil *grease_pencil = geometry_set.get_grease_pencil_for_write();
   if (grease_pencil == nullptr) {
     return;
   }
@@ -222,7 +222,7 @@ static void modify_geometry_set(ModifierData *md,
   const Vector<Drawing *> drawings = modifier::greasepencil::get_drawings_for_write(
       *grease_pencil, layer_mask, frame);
   threading::parallel_for_each(
-      drawings, [&](Drawing *drawing) { modify_curves(md, ctx, drawing->strokes_for_write()); });
+      drawings, [&](Drawing *drawing) { modify_curves(md, *ctx, drawing->strokes_for_write()); });
 }
 
 static void panel_draw(const bContext *C, Panel *panel)
@@ -230,65 +230,65 @@ static void panel_draw(const bContext *C, Panel *panel)
   ui::Layout &layout = *panel->layout;
 
   PointerRNA ob_ptr;
-  PointerRNA *ptr = modifier_panel_get_property_pointers(panel, &ob_ptr);
+  PointerRNA &ptr = modifier_panel_get_property_pointers(*panel, &ob_ptr);
 
   layout.use_property_split_set(true);
 
   const GreasePencilModifierColorMode color_mode = RNA_enum_get<GreasePencilModifierColorMode>(
-      ptr, "color_mode");
+      &ptr, "color_mode");
 
-  layout.prop(ptr, "color_mode", UI_ITEM_NONE, std::nullopt, ICON_NONE);
+  layout.prop(&ptr, "color_mode", UI_ITEM_NONE, std::nullopt, ICON_NONE);
 
   if (color_mode == MOD_GREASE_PENCIL_COLOR_HARDNESS) {
-    layout.prop(ptr, "hardness_factor", UI_ITEM_NONE, std::nullopt, ICON_NONE);
+    layout.prop(&ptr, "hardness_factor", UI_ITEM_NONE, std::nullopt, ICON_NONE);
   }
   else {
-    const bool use_uniform_opacity = RNA_boolean_get(ptr, "use_uniform_opacity");
-    const bool use_weight_as_factor = RNA_boolean_get(ptr, "use_weight_as_factor");
+    const bool use_uniform_opacity = RNA_boolean_get(&ptr, "use_uniform_opacity");
+    const bool use_weight_as_factor = RNA_boolean_get(&ptr, "use_weight_as_factor");
 
-    layout.prop(ptr, "use_uniform_opacity", UI_ITEM_NONE, std::nullopt, ICON_NONE);
+    layout.prop(&ptr, "use_uniform_opacity", UI_ITEM_NONE, std::nullopt, ICON_NONE);
     const char *text = (use_uniform_opacity) ? IFACE_("Opacity") : IFACE_("Opacity Factor");
 
     ui::Layout &row = layout.row(true);
     row.active_set(!use_weight_as_factor || use_uniform_opacity);
-    row.prop(ptr, "color_factor", UI_ITEM_NONE, text, ICON_NONE);
+    row.prop(&ptr, "color_factor", UI_ITEM_NONE, text, ICON_NONE);
     if (!use_uniform_opacity) {
       ui::Layout &sub = row.row(true);
       sub.active_set(true);
-      row.prop(ptr, "use_weight_as_factor", UI_ITEM_NONE, "", ICON_MOD_VERTEX_WEIGHT);
+      row.prop(&ptr, "use_weight_as_factor", UI_ITEM_NONE, "", ICON_MOD_VERTEX_WEIGHT);
     }
   }
 
   if (ui::Layout *influence_panel = layout.panel_prop(
-          C, ptr, "open_influence_panel", IFACE_("Influence")))
+          C, &ptr, "open_influence_panel", IFACE_("Influence")))
   {
     modifier::greasepencil::draw_layer_filter_settings(C, *influence_panel, ptr);
     modifier::greasepencil::draw_material_filter_settings(C, *influence_panel, ptr);
     modifier::greasepencil::draw_vertex_group_settings(C, *influence_panel, ptr);
-    modifier::greasepencil::draw_custom_curve_settings(C, *influence_panel, ptr);
+    modifier::greasepencil::draw_custom_curve_settings(C, *influence_panel, &ptr);
   }
 
   modifier_error_message_draw(layout, ptr);
 }
 
-static void panel_register(ARegionType *region_type)
+static void panel_register(ARegionType &region_type)
 {
   modifier_panel_register(region_type, eModifierType_GreasePencilOpacity, panel_draw);
 }
 
-static void blend_write(BlendWriter *writer, const ID * /*id_owner*/, const ModifierData *md)
+static void blend_write(BlendWriter &writer, const ID * /*id_owner*/, const ModifierData &md)
 {
-  const auto *omd = reinterpret_cast<const GreasePencilOpacityModifierData *>(md);
+  const auto &omd = reinterpret_cast<const GreasePencilOpacityModifierData &>(md);
 
-  writer->write_struct(omd);
-  modifier::greasepencil::write_influence_data(writer, &omd->influence);
+  writer.write_struct(&omd);
+  modifier::greasepencil::write_influence_data(writer, omd.influence);
 }
 
-static void blend_read(BlendDataReader *reader, ModifierData *md)
+static void blend_read(BlendDataReader &reader, ModifierData &md)
 {
-  auto *omd = reinterpret_cast<GreasePencilOpacityModifierData *>(md);
+  auto &omd = reinterpret_cast<GreasePencilOpacityModifierData &>(md);
 
-  modifier::greasepencil::read_influence_data(reader, &omd->influence);
+  modifier::greasepencil::read_influence_data(reader, omd.influence);
 }
 
 ModifierTypeInfo modifierType_GreasePencilOpacity = {

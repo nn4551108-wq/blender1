@@ -123,7 +123,7 @@ void EIG_linear_solver_variable_set(LinearSolver *solver, int rhs, int index, do
   solver->variable[index].value[rhs] = value;
 }
 
-double EIG_linear_solver_variable_get(LinearSolver *solver, int rhs, int index)
+double EIG_linear_solver_variable_get(const LinearSolver *solver, int rhs, int index)
 {
   return solver->variable[index].value[rhs];
 }
@@ -144,29 +144,29 @@ void EIG_linear_solver_variable_unlock(LinearSolver *solver, int index)
   }
 }
 
-static void linear_solver_variables_to_vector(LinearSolver *solver)
+static void linear_solver_variables_to_vector(LinearSolver &solver)
 {
-  int num_rhs = solver->num_rhs;
+  int num_rhs = solver.num_rhs;
 
-  for (int i = 0; i < solver->num_variables; i++) {
-    LinearSolver::Variable *v = &solver->variable[i];
-    if (!v->locked) {
+  for (int i = 0; i < solver.num_variables; i++) {
+    const LinearSolver::Variable &v = solver.variable[i];
+    if (!v.locked) {
       for (int j = 0; j < num_rhs; j++) {
-        solver->x[j][v->index] = v->value[j];
+        solver.x[j][v.index] = v.value[j];
       }
     }
   }
 }
 
-static void linear_solver_vector_to_variables(LinearSolver *solver)
+static void linear_solver_vector_to_variables(LinearSolver &solver)
 {
-  int num_rhs = solver->num_rhs;
+  int num_rhs = solver.num_rhs;
 
-  for (int i = 0; i < solver->num_variables; i++) {
-    LinearSolver::Variable *v = &solver->variable[i];
-    if (!v->locked) {
+  for (int i = 0; i < solver.num_variables; i++) {
+    LinearSolver::Variable &v = solver.variable[i];
+    if (!v.locked) {
       for (int j = 0; j < num_rhs; j++) {
-        v->value[j] = solver->x[j][v->index];
+        v.value[j] = solver.x[j][v.index];
       }
     }
   }
@@ -174,43 +174,43 @@ static void linear_solver_vector_to_variables(LinearSolver *solver)
 
 /* Matrix */
 
-static void linear_solver_ensure_matrix_construct(LinearSolver *solver)
+static void linear_solver_ensure_matrix_construct(LinearSolver &solver)
 {
   /* transition to matrix construction if necessary */
-  if (solver->state == LinearSolver::STATE_VARIABLES_CONSTRUCT) {
+  if (solver.state == LinearSolver::STATE_VARIABLES_CONSTRUCT) {
     int n = 0;
 
-    for (int i = 0; i < solver->num_variables; i++) {
-      if (solver->variable[i].locked) {
-        solver->variable[i].index = ~0;
+    for (int i = 0; i < solver.num_variables; i++) {
+      if (solver.variable[i].locked) {
+        solver.variable[i].index = ~0;
       }
       else {
-        solver->variable[i].index = n++;
+        solver.variable[i].index = n++;
       }
     }
 
-    int m = (solver->num_rows == 0) ? n : solver->num_rows;
+    int m = (solver.num_rows == 0) ? n : solver.num_rows;
 
-    solver->m = m;
-    solver->n = n;
+    solver.m = m;
+    solver.n = n;
 
-    assert(solver->least_squares || m == n);
+    assert(solver.least_squares || m == n);
 
     /* reserve reasonable estimate */
-    solver->Mtriplets.clear();
-    solver->Mtriplets.reserve(std::max(m, n) * 3);
+    solver.Mtriplets.clear();
+    solver.Mtriplets.reserve(std::max(m, n) * 3);
 
-    solver->b.resize(solver->num_rhs);
-    solver->x.resize(solver->num_rhs);
+    solver.b.resize(solver.num_rhs);
+    solver.x.resize(solver.num_rhs);
 
-    for (int i = 0; i < solver->num_rhs; i++) {
-      solver->b[i].setZero(m);
-      solver->x[i].setZero(n);
+    for (int i = 0; i < solver.num_rhs; i++) {
+      solver.b[i].setZero(m);
+      solver.x[i].setZero(n);
     }
 
     linear_solver_variables_to_vector(solver);
 
-    solver->state = LinearSolver::STATE_MATRIX_CONSTRUCT;
+    solver.state = LinearSolver::STATE_MATRIX_CONSTRUCT;
   }
 }
 
@@ -220,7 +220,7 @@ void EIG_linear_solver_matrix_add(LinearSolver *solver, int row, int col, double
     return;
   }
 
-  linear_solver_ensure_matrix_construct(solver);
+  linear_solver_ensure_matrix_construct(*solver);
 
   if (!solver->least_squares && solver->variable[row].locked) {
     ;
@@ -251,7 +251,7 @@ void EIG_linear_solver_matrix_add(LinearSolver *solver, int row, int col, double
 
 void EIG_linear_solver_right_hand_side_add(LinearSolver *solver, int rhs, int index, double value)
 {
-  linear_solver_ensure_matrix_construct(solver);
+  linear_solver_ensure_matrix_construct(*solver);
 
   if (solver->least_squares) {
     solver->b[rhs][index] += value;
@@ -291,11 +291,11 @@ bool EIG_linear_solver_solve(LinearSolver *solver)
     M.makeCompressed();
 
     /* perform sparse LU factorization */
-    EigenSparseLU *sparseLU = new EigenSparseLU();
-    solver->sparseLU = sparseLU;
+    EigenSparseLU &sparseLU = *new EigenSparseLU();
+    solver->sparseLU = &sparseLU;
 
-    sparseLU->compute(M);
-    result = (sparseLU->info() == Eigen::Success);
+    sparseLU.compute(M);
+    result = (sparseLU.info() == Eigen::Success);
 
     solver->state = LinearSolver::STATE_MATRIX_SOLVED;
   }
@@ -307,13 +307,13 @@ bool EIG_linear_solver_solve(LinearSolver *solver)
       EigenVectorX &b = solver->b[rhs];
 
       for (int i = 0; i < solver->num_variables; i++) {
-        LinearSolver::Variable *variable = &solver->variable[i];
+        const LinearSolver::Variable &variable = solver->variable[i];
 
-        if (variable->locked) {
-          std::vector<LinearSolver::Coeff> &a = variable->a;
+        if (variable.locked) {
+          const std::vector<LinearSolver::Coeff> &a = variable.a;
 
           for (int j = 0; j < a.size(); j++) {
-            b[a[j].index] -= a[j].value * variable->value[rhs];
+            b[a[j].index] -= a[j].value * variable.value[rhs];
           }
         }
       }
@@ -324,7 +324,7 @@ bool EIG_linear_solver_solve(LinearSolver *solver)
         solver->x[rhs] = solver->sparseLU->solve(Mtb);
       }
       else {
-        EigenVectorX &b = solver->b[rhs];
+        const EigenVectorX &b = solver->b[rhs];
         solver->x[rhs] = solver->sparseLU->solve(b);
       }
 
@@ -334,7 +334,7 @@ bool EIG_linear_solver_solve(LinearSolver *solver)
     }
 
     if (result) {
-      linear_solver_vector_to_variables(solver);
+      linear_solver_vector_to_variables(*solver);
     }
   }
 
@@ -348,7 +348,7 @@ bool EIG_linear_solver_solve(LinearSolver *solver)
 
 /* Debugging */
 
-void EIG_linear_solver_print_matrix(LinearSolver *solver)
+void EIG_linear_solver_print_matrix(const LinearSolver *solver)
 {
   std::cout << "A:" << solver->M << std::endl;
 

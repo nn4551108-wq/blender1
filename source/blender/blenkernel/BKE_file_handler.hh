@@ -42,7 +42,7 @@ struct FileHandlerType {
   bool collection_import_enabled = false;
 
   /** Check if file handler can be used on file drop. */
-  bool (*poll_drop)(const bContext *C, FileHandlerType *file_handle_type) = nullptr;
+  bool (*poll_drop)(const bContext *C, FileHandlerType &file_handle_type) = nullptr;
 
   /** List of file extensions supported by the file handler. */
   Vector<std::string> file_extensions;
@@ -58,7 +58,7 @@ struct FileHandlerType {
   /**
    * Generate a default file name for use with this file handler.
    */
-  std::string get_default_filename(StringRefNull name);
+  std::string get_default_filename(StringRefNull name) const;
 
   /**
    * Return `label` with the supported file extensions appended, e.g. "Alembic (.abc)".
@@ -88,7 +88,7 @@ FileHandlerType *file_handler_find(StringRef idname);
  * Removes and frees a specific `file_handler` from the `file_handlers` list, the `file_handler`
  * pointer will be not longer valid for use.
  */
-void file_handler_remove(FileHandlerType *file_handler);
+void file_handler_remove(const FileHandlerType *file_handler);
 
 /** Return pointers to all registered file handlers. */
 Span<std::unique_ptr<FileHandlerType>> file_handlers();

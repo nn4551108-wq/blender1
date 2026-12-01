@@ -98,14 +98,14 @@ static CLG_LogRef LOG = {"geom.grease_pencil"};
 static const char *ATTR_POSITION = "position";
 
 /* Forward declarations. */
-static void read_drawing_array(GreasePencil &grease_pencil, BlendDataReader *reader);
+static void read_drawing_array(GreasePencil &grease_pencil, BlendDataReader &reader);
 static void write_drawing_array(GreasePencil &grease_pencil,
                                 ResourceScope &scope,
-                                BlendWriter *writer);
+                                BlendWriter &writer);
 static void free_drawing_array(GreasePencil &grease_pencil);
 
-static void read_layer_tree(GreasePencil &grease_pencil, BlendDataReader *reader);
-static void write_layer_tree(GreasePencil &grease_pencil, BlendWriter *writer);
+static void read_layer_tree(GreasePencil &grease_pencil, BlendDataReader &reader);
+static void write_layer_tree(GreasePencil &grease_pencil, BlendWriter &writer);
 
 static void grease_pencil_init_data(ID *id)
 {
@@ -117,7 +117,7 @@ static void grease_pencil_init_data(ID *id)
   grease_pencil->root_group_ptr = MEM_new<greasepencil::LayerGroup>(__func__);
   grease_pencil->set_active_node(nullptr);
 
-  CustomData_reset(&grease_pencil->layers_data_legacy);
+  CustomData_reset(grease_pencil->layers_data_legacy);
   new (&grease_pencil->attribute_storage.wrap()) bke::AttributeStorage();
 
   grease_pencil->runtime = MEM_new<GreasePencilRuntime>(__func__);
@@ -125,7 +125,7 @@ static void grease_pencil_init_data(ID *id)
 
 /* See if the layer visibility is animated. This is determined whenever a copy is made, so that
  * this happens in the "create evaluation copy" node of the depsgraph. */
-static void grease_pencil_set_runtime_visibilities(ID &id_dst, GreasePencil &grease_pencil)
+static void grease_pencil_set_runtime_visibilities(ID &id_dst, const GreasePencil &grease_pencil)
 {
   using namespace blender::bke;
 
@@ -143,8 +143,7 @@ static void grease_pencil_set_runtime_visibilities(ID &id_dst, GreasePencil &gre
   for (greasepencil::LayerGroup *layer_group : grease_pencil.layer_groups_for_write()) {
     PointerRNA layer_ptr = RNA_pointer_create_discrete(
         &id_dst, RNA_GreasePencilLayerGroup, layer_group);
-    std::optional<std::string> rna_path = RNA_path_from_ID_to_property(&layer_ptr,
-                                                                       group_hide_prop);
+    std::optional<std::string> rna_path = RNA_path_from_ID_to_property(layer_ptr, group_hide_prop);
     BLI_assert_msg(
         rna_path,
         "It should be possible to construct the RNA path of a grease pencil layer group.");
@@ -171,8 +170,7 @@ static void grease_pencil_set_runtime_visibilities(ID &id_dst, GreasePencil &gre
       continue;
     }
     PointerRNA layer_ptr = RNA_pointer_create_discrete(&id_dst, RNA_GreasePencilLayer, layer);
-    std::optional<std::string> rna_path = RNA_path_from_ID_to_property(&layer_ptr,
-                                                                       layer_hide_prop);
+    std::optional<std::string> rna_path = RNA_path_from_ID_to_property(layer_ptr, layer_hide_prop);
     BLI_assert_msg(rna_path,
                    "It should be possible to construct the RNA path of a grease pencil layer.");
     layer->runtime->is_visibility_animated_ = animdata::prop_is_animated(
@@ -232,9 +230,9 @@ static bool grease_pencil_initialize_drawing_user_counts(GreasePencil &grease_pe
   const Array<int> user_counts = grease_pencil.count_frame_users_for_drawings();
   BLI_assert(user_counts.size() == grease_pencil.drawings().size());
   for (const int drawing_i : grease_pencil.drawings().index_range()) {
-    GreasePencilDrawingBase *drawing_base = grease_pencil.drawing(drawing_i);
-    if (drawing_base->type != GP_DRAWING_REFERENCE) {
-      Drawing &drawing = reinterpret_cast<GreasePencilDrawing *>(drawing_base)->wrap();
+    GreasePencilDrawingBase &drawing_base = *grease_pencil.drawing(drawing_i);
+    if (drawing_base.type != GP_DRAWING_REFERENCE) {
+      const Drawing &drawing = reinterpret_cast<GreasePencilDrawing *>(&drawing_base)->wrap();
       drawing.runtime->user_count.store(user_counts[drawing_i]);
     }
   }
@@ -247,81 +245,81 @@ static void grease_pencil_copy_data(Main * /*bmain*/,
                                     const ID *id_src,
                                     const int /*flag*/)
 {
-  GreasePencil *grease_pencil_dst = reinterpret_cast<GreasePencil *>(id_dst);
-  const GreasePencil *grease_pencil_src = reinterpret_cast<const GreasePencil *>(id_src);
+  GreasePencil &grease_pencil_dst = *reinterpret_cast<GreasePencil *>(id_dst);
+  const GreasePencil &grease_pencil_src = *reinterpret_cast<const GreasePencil *>(id_src);
 
   /* Duplicate material array. */
-  grease_pencil_dst->material_array = static_cast<Material **>(
-      MEM_dupalloc(grease_pencil_src->material_array));
+  grease_pencil_dst.material_array = static_cast<Material **>(
+      MEM_dupalloc(grease_pencil_src.material_array));
 
   BKE_grease_pencil_duplicate_drawing_array(grease_pencil_src, grease_pencil_dst);
 
   /* Duplicate layer tree. */
-  grease_pencil_dst->root_group_ptr = MEM_new<bke::greasepencil::LayerGroup>(
-      __func__, grease_pencil_src->root_group());
+  grease_pencil_dst.root_group_ptr = MEM_new<bke::greasepencil::LayerGroup>(
+      __func__, grease_pencil_src.root_group());
 
   /* Set active node. */
-  if (grease_pencil_src->get_active_node()) {
-    bke::greasepencil::TreeNode *active_node = grease_pencil_dst->find_node_by_name(
-        grease_pencil_src->get_active_node()->name());
+  if (grease_pencil_src.get_active_node()) {
+    bke::greasepencil::TreeNode *active_node = grease_pencil_dst.find_node_by_name(
+        grease_pencil_src.get_active_node()->name());
     BLI_assert(active_node);
-    grease_pencil_dst->set_active_node(active_node);
+    grease_pencil_dst.set_active_node(active_node);
   }
 
-  new (&grease_pencil_dst->attribute_storage.wrap())
-      bke::AttributeStorage(grease_pencil_src->attribute_storage.wrap());
+  new (&grease_pencil_dst.attribute_storage.wrap())
+      bke::AttributeStorage(grease_pencil_src.attribute_storage.wrap());
 
-  BKE_defgroup_copy_list(&grease_pencil_dst->vertex_group_names,
-                         &grease_pencil_src->vertex_group_names);
+  BKE_defgroup_copy_list(grease_pencil_dst.vertex_group_names,
+                         grease_pencil_src.vertex_group_names);
 
   /* Make sure the runtime pointer exists. */
-  grease_pencil_dst->runtime = MEM_new<bke::GreasePencilRuntime>(__func__);
+  grease_pencil_dst.runtime = MEM_new<bke::GreasePencilRuntime>(__func__);
 
-  if (grease_pencil_src->runtime->bake_materials) {
-    grease_pencil_dst->runtime->bake_materials = std::make_unique<bke::bake::BakeMaterialsList>(
-        *grease_pencil_src->runtime->bake_materials);
+  if (grease_pencil_src.runtime->bake_materials) {
+    grease_pencil_dst.runtime->bake_materials = std::make_unique<bke::bake::BakeMaterialsList>(
+        *grease_pencil_src.runtime->bake_materials);
   }
 
-  grease_pencil_set_runtime_visibilities(*id_dst, *grease_pencil_dst);
+  grease_pencil_set_runtime_visibilities(*id_dst, grease_pencil_dst);
 
   /* Duplicating drawings does not copy over their user count. */
-  grease_pencil_initialize_drawing_user_counts(*grease_pencil_dst);
+  grease_pencil_initialize_drawing_user_counts(grease_pencil_dst);
 }
 
 static void grease_pencil_free_data(ID *id)
 {
-  GreasePencil *grease_pencil = reinterpret_cast<GreasePencil *>(id);
-  BKE_animdata_free(&grease_pencil->id, false);
+  GreasePencil &grease_pencil = *reinterpret_cast<GreasePencil *>(id);
+  BKE_animdata_free(&grease_pencil.id, false);
 
-  MEM_SAFE_DELETE(grease_pencil->material_array);
+  MEM_SAFE_DELETE(grease_pencil.material_array);
 
-  grease_pencil->attribute_storage.wrap().~AttributeStorage();
+  grease_pencil.attribute_storage.wrap().~AttributeStorage();
 
-  free_drawing_array(*grease_pencil);
-  MEM_delete(&grease_pencil->root_group());
+  free_drawing_array(grease_pencil);
+  MEM_delete(&grease_pencil.root_group());
 
-  grease_pencil->vertex_group_names.free_no_destruct();
+  grease_pencil.vertex_group_names.free_no_destruct();
 
   BKE_grease_pencil_batch_cache_free(grease_pencil);
 
-  MEM_delete(grease_pencil->runtime);
-  grease_pencil->runtime = nullptr;
+  MEM_delete(grease_pencil.runtime);
+  grease_pencil.runtime = nullptr;
 }
 
 static void grease_pencil_foreach_id(ID *id, LibraryForeachIDData *data)
 {
-  GreasePencil *grease_pencil = reinterpret_cast<GreasePencil *>(id);
-  for (int i = 0; i < grease_pencil->material_array_num; i++) {
-    BKE_LIB_FOREACHID_PROCESS_IDSUPER(data, grease_pencil->material_array[i], IDWALK_CB_USER);
+  GreasePencil &grease_pencil = *reinterpret_cast<GreasePencil *>(id);
+  for (int i = 0; i < grease_pencil.material_array_num; i++) {
+    BKE_LIB_FOREACHID_PROCESS_IDSUPER(data, grease_pencil.material_array[i], IDWALK_CB_USER);
   }
-  for (GreasePencilDrawingBase *drawing_base : grease_pencil->drawings()) {
+  for (GreasePencilDrawingBase *drawing_base : grease_pencil.drawings()) {
     if (drawing_base->type == GP_DRAWING_REFERENCE) {
-      GreasePencilDrawingReference *drawing_reference =
-          reinterpret_cast<GreasePencilDrawingReference *>(drawing_base);
-      BKE_LIB_FOREACHID_PROCESS_IDSUPER(data, drawing_reference->id_reference, IDWALK_CB_USER);
+      GreasePencilDrawingReference &drawing_reference =
+          *reinterpret_cast<GreasePencilDrawingReference *>(drawing_base);
+      BKE_LIB_FOREACHID_PROCESS_IDSUPER(data, drawing_reference.id_reference, IDWALK_CB_USER);
     }
   }
-  for (const bke::greasepencil::Layer *layer : grease_pencil->layers()) {
+  for (const bke::greasepencil::Layer *layer : grease_pencil.layers()) {
     if (layer->parent) {
       BKE_LIB_FOREACHID_PROCESS_IDSUPER(data, layer->parent, IDWALK_CB_USER);
     }
@@ -331,80 +329,79 @@ static void grease_pencil_foreach_id(ID *id, LibraryForeachIDData *data)
 static void grease_pencil_foreach_working_space_color(ID *id,
                                                       const IDTypeForeachColorFunctionCallback &fn)
 {
-  GreasePencil *grease_pencil = reinterpret_cast<GreasePencil *>(id);
+  GreasePencil &grease_pencil = *reinterpret_cast<GreasePencil *>(id);
 
-  fn.single(grease_pencil->onion_skinning_settings.color_after);
-  fn.single(grease_pencil->onion_skinning_settings.color_before);
+  fn.single(grease_pencil.onion_skinning_settings.color_after);
+  fn.single(grease_pencil.onion_skinning_settings.color_before);
 
-  for (bke::greasepencil::TreeNode *node : grease_pencil->nodes_for_write()) {
+  for (bke::greasepencil::TreeNode *node : grease_pencil.nodes_for_write()) {
     fn.single(node->color);
   }
 
-  grease_pencil->attribute_storage.wrap().foreach_working_space_color(fn);
+  grease_pencil.attribute_storage.wrap().foreach_working_space_color(fn);
 }
 
 static void grease_pencil_blend_write(BlendWriter *writer, ID *id, const void *id_address)
 {
   using namespace blender::bke;
-  GreasePencil *grease_pencil = reinterpret_cast<GreasePencil *>(id);
+  GreasePencil &grease_pencil = *reinterpret_cast<GreasePencil *>(id);
 
   ResourceScope scope;
 
   Vector<CustomDataLayer, 16> layers_data_layers;
-  bke::AttributeStorage::BlendWriteData attribute_data{writer, scope};
+  bke::AttributeStorage::BlendWriteData attribute_data{*writer, scope};
   attribute_storage_blend_write_prepare(
-      grease_pencil->attribute_storage.wrap(),
+      grease_pencil.attribute_storage.wrap(),
       !writer->is_undo(),
-      [&](const AttrDomain /*domain*/) { return grease_pencil->layers().size(); },
+      [&](const AttrDomain /*domain*/) { return grease_pencil.layers().size(); },
       attribute_data);
-  grease_pencil->attribute_storage.dna_attributes = attribute_data.attributes.data();
-  grease_pencil->attribute_storage.dna_attributes_num = attribute_data.attributes.size();
-  writer->generated_pointer_tag(grease_pencil->attribute_storage.dna_attributes);
+  grease_pencil.attribute_storage.dna_attributes = attribute_data.attributes.data();
+  grease_pencil.attribute_storage.dna_attributes_num = attribute_data.attributes.size();
+  writer->generated_pointer_tag(grease_pencil.attribute_storage.dna_attributes);
 
-  CustomData_reset(&grease_pencil->layers_data_legacy);
+  CustomData_reset(grease_pencil.layers_data_legacy);
 
   /* Write LibData */
   writer->write_id_struct(
-      id_address, grease_pencil, [](BlendStructWriter<GreasePencil> &struct_writer) {
+      id_address, &grease_pencil, [](BlendStructWriter<GreasePencil> &struct_writer) {
         struct_writer.generated_ptr(offsetof(GreasePencil, attribute_storage.dna_attributes));
       });
-  BKE_id_blend_write(writer, &grease_pencil->id);
+  BKE_id_blend_write(*writer, grease_pencil.id);
 
-  grease_pencil->attribute_storage.wrap().blend_write(*writer, attribute_data);
+  grease_pencil.attribute_storage.wrap().blend_write(*writer, attribute_data);
 
   /* Write drawings. */
-  write_drawing_array(*grease_pencil, scope, writer);
+  write_drawing_array(grease_pencil, scope, *writer);
   /* Write layer tree. */
-  write_layer_tree(*grease_pencil, writer);
+  write_layer_tree(grease_pencil, *writer);
 
   /* Write materials. */
-  writer->write_pointer_array(grease_pencil->material_array_num, grease_pencil->material_array);
+  writer->write_pointer_array(grease_pencil.material_array_num, grease_pencil.material_array);
   /* Write vertex group names. */
-  BKE_defbase_blend_write(writer, &grease_pencil->vertex_group_names);
+  BKE_defbase_blend_write(*writer, grease_pencil.vertex_group_names);
 }
 
 static void grease_pencil_blend_read_data(BlendDataReader *reader, ID *id)
 {
   using namespace blender::bke::greasepencil;
-  GreasePencil *grease_pencil = reinterpret_cast<GreasePencil *>(id);
+  GreasePencil &grease_pencil = *reinterpret_cast<GreasePencil *>(id);
 
   /* Read drawings. */
-  read_drawing_array(*grease_pencil, reader);
+  read_drawing_array(grease_pencil, *reader);
   /* Read layer tree. */
-  read_layer_tree(*grease_pencil, reader);
+  read_layer_tree(grease_pencil, *reader);
 
-  CustomData_blend_read(
-      reader, &grease_pencil->layers_data_legacy, grease_pencil->layers().size());
-  grease_pencil->attribute_storage.wrap().blend_read(
-      *reader, [&](const bke::AttrDomain /*domain*/) { return grease_pencil->layers().size(); });
+  CustomData_blend_read(*reader, grease_pencil.layers_data_legacy, grease_pencil.layers().size());
+  grease_pencil.attribute_storage.wrap().blend_read(
+      *reader, [&](const bke::AttrDomain /*domain*/) { return grease_pencil.layers().size(); });
 
   /* Read materials. */
   BLO_read_pointer_array_and_validate_size(
-      reader, &grease_pencil->material_array, &grease_pencil->material_array_num);
+      reader, &grease_pencil.material_array, &grease_pencil.material_array_num);
   /* Read vertex group names. */
-  BLO_read_struct_list(reader, bDeformGroup, &grease_pencil->vertex_group_names);
+  BLO_read_struct_list(reader, bDeformGroup, grease_pencil.vertex_group_names);
 
-  grease_pencil->runtime = MEM_new<bke::GreasePencilRuntime>(__func__);
+  grease_pencil.runtime = MEM_new<bke::GreasePencilRuntime>(__func__);
 
   /* End-frames used to be 'encoded' using an invalid drawing index (`-1`), until Blender 5.3. But
    * most of GP code does not handle them correctly.
@@ -412,12 +409,12 @@ static void grease_pencil_blend_read_data(BlendDataReader *reader, ID *id)
    * As backward-compatible solution, they are converted into regular frames pointing at an empty
    * drawing. This will give the same visual result (for rendering e.g.), until proper
    * implementation of endframes is reworked for Blender 5.4. */
-  grease_pencil_replace_end_frames_after_read(*grease_pencil);
+  grease_pencil_replace_end_frames_after_read(grease_pencil);
 
   /* Initialize drawing user counts. Failure means the file is badly corrupted. Done last, because
    * the ID gets freed after an invalidated read, which requires all of it to be initialized. */
-  if (!grease_pencil_initialize_drawing_user_counts(*grease_pencil)) {
-    BLO_read_data_invalidate(reader, "Invalid Grease Pencil data");
+  if (!grease_pencil_initialize_drawing_user_counts(grease_pencil)) {
+    BLO_read_data_invalidate(*reader, "Invalid Grease Pencil data");
   }
 }
 
@@ -994,7 +991,7 @@ Span<float4x2> Drawing::texture_matrices() const
 
 void Drawing::set_texture_matrices(Span<float4x2> matrices, const IndexMask &selection)
 {
-  CurvesGeometry &curves = this->strokes_for_write();
+  const CurvesGeometry &curves = this->strokes_for_write();
   MutableAttributeAccessor attributes = curves.attributes_for_write();
   SpanAttributeWriter<float> uv_rotations = attributes.ensure_for_write_span<float>(
       "uv_rotation", AttrDomain::Curve);
@@ -1139,17 +1136,17 @@ MutableSpan<ColorGeometry4f> Drawing::fill_colors_for_write()
       ColorGeometry4f(0.0f, 0.0f, 0.0f, 0.0f));
 }
 
-void Drawing::tag_texture_matrices_changed()
+void Drawing::tag_texture_matrices_changed() const
 {
   this->runtime->curve_texture_matrices.tag_dirty();
 }
 
-void Drawing::tag_triangles_changed()
+void Drawing::tag_triangles_changed() const
 {
   this->runtime->triangle_cache.tag_dirty();
 }
 
-void Drawing::tag_fills_changed()
+void Drawing::tag_fills_changed() const
 {
   this->runtime->fill_cache.tag_dirty();
   this->tag_triangles_changed();
@@ -1469,20 +1466,20 @@ void copy_drawing_array(Span<const GreasePencilDrawingBase *> src_drawings,
 {
   BLI_assert(src_drawings.size() == dst_drawings.size());
   for (const int i : src_drawings.index_range()) {
-    const GreasePencilDrawingBase *src_drawing_base = src_drawings[i];
-    switch (src_drawing_base->type) {
+    const GreasePencilDrawingBase &src_drawing_base = *src_drawings[i];
+    switch (src_drawing_base.type) {
       case GP_DRAWING: {
-        const GreasePencilDrawing *src_drawing = reinterpret_cast<const GreasePencilDrawing *>(
+        const GreasePencilDrawing &src_drawing = reinterpret_cast<const GreasePencilDrawing &>(
             src_drawing_base);
         dst_drawings[i] = reinterpret_cast<GreasePencilDrawingBase *>(
-            MEM_new<bke::greasepencil::Drawing>(__func__, src_drawing->wrap()));
+            MEM_new<bke::greasepencil::Drawing>(__func__, src_drawing.wrap()));
         break;
       }
       case GP_DRAWING_REFERENCE: {
-        const GreasePencilDrawingReference *src_drawing_reference =
-            reinterpret_cast<const GreasePencilDrawingReference *>(src_drawing_base);
+        const GreasePencilDrawingReference &src_drawing_reference =
+            reinterpret_cast<const GreasePencilDrawingReference &>(src_drawing_base);
         dst_drawings[i] = reinterpret_cast<GreasePencilDrawingBase *>(
-            MEM_new<bke::greasepencil::DrawingReference>(__func__, src_drawing_reference->wrap()));
+            MEM_new<bke::greasepencil::DrawingReference>(__func__, src_drawing_reference.wrap()));
         break;
       }
     }
@@ -1928,13 +1925,13 @@ int Layer::get_frame_duration_at(const int frame_number) const
     return -1;
   }
   const FramesMapKeyT key = *it;
-  const GreasePencilFrame *frame = this->frames().lookup_ptr(key);
+  const GreasePencilFrame &frame = *this->frames().lookup_ptr(key);
   /* For frames that are implicitly held, we return a duration of 0. */
-  if (frame->is_implicit_hold()) {
+  if (frame.is_implicit_hold()) {
     return 0;
   }
   /* Frame is an end frame, so there is no keyframe at `frame_number`. */
-  if (frame->is_end()) {
+  if (frame.is_end()) {
     return -1;
   }
   /* Last frame without a following end frame (end frames are not created anymore), it is
@@ -2037,8 +2034,8 @@ float4x4 Layer::parent_to_world(const Object &parent) const
 {
   const float4x4 &parent_object_to_world = parent.object_to_world();
   if (parent.type == OB_ARMATURE && !this->parent_bone_name().is_empty()) {
-    if (bPoseChannel *channel = BKE_pose_channel_find_name(parent.pose,
-                                                           this->parent_bone_name().c_str()))
+    if (const bPoseChannel *channel = BKE_pose_channel_find_name(parent.pose,
+                                                                 this->parent_bone_name().c_str()))
     {
       return parent_object_to_world * float4x4_view(channel->pose_mat);
     }
@@ -2103,15 +2100,16 @@ LayerGroup::LayerGroup(const LayerGroup &other) : LayerGroup()
   for (GreasePencilLayerTreeNode &child : other.children) {
     switch (child.type) {
       case GP_LAYER_TREE_LEAF: {
-        GreasePencilLayer *layer = reinterpret_cast<GreasePencilLayer *>(&child);
-        Layer *dup_layer = MEM_new<Layer>(__func__, layer->wrap());
-        this->add_node(dup_layer->as_node());
+        const GreasePencilLayer &layer = reinterpret_cast<GreasePencilLayer &>(child);
+        Layer &dup_layer = *MEM_new<Layer>(__func__, layer.wrap());
+        this->add_node(dup_layer.as_node());
         break;
       }
       case GP_LAYER_TREE_GROUP: {
-        GreasePencilLayerTreeGroup *group = reinterpret_cast<GreasePencilLayerTreeGroup *>(&child);
-        LayerGroup *dup_group = MEM_new<LayerGroup>(__func__, group->wrap());
-        this->add_node(dup_group->as_node());
+        const GreasePencilLayerTreeGroup &group = reinterpret_cast<GreasePencilLayerTreeGroup &>(
+            child);
+        LayerGroup &dup_group = *MEM_new<LayerGroup>(__func__, group.wrap());
+        this->add_node(dup_group.as_node());
         break;
       }
     }
@@ -2127,13 +2125,14 @@ LayerGroup::~LayerGroup()
   for (GreasePencilLayerTreeNode &child : this->children.items_mutable()) {
     switch (child.type) {
       case GP_LAYER_TREE_LEAF: {
-        GreasePencilLayer *layer = reinterpret_cast<GreasePencilLayer *>(&child);
-        MEM_delete(&layer->wrap());
+        const GreasePencilLayer &layer = reinterpret_cast<GreasePencilLayer &>(child);
+        MEM_delete(&layer.wrap());
         break;
       }
       case GP_LAYER_TREE_GROUP: {
-        GreasePencilLayerTreeGroup *group = reinterpret_cast<GreasePencilLayerTreeGroup *>(&child);
-        MEM_delete(&group->wrap());
+        const GreasePencilLayerTreeGroup &group = reinterpret_cast<GreasePencilLayerTreeGroup &>(
+            child);
+        MEM_delete(&group.wrap());
         break;
       }
     }
@@ -2273,7 +2272,7 @@ Span<const TreeNode *> LayerGroup::nodes() const
   return this->runtime->nodes_cache_.as_span();
 }
 
-Span<TreeNode *> LayerGroup::nodes_for_write()
+Span<TreeNode *> LayerGroup::nodes_for_write() const
 {
   this->ensure_nodes_cache();
   return this->runtime->nodes_cache_.as_span();
@@ -2285,7 +2284,7 @@ Span<const Layer *> LayerGroup::layers() const
   return this->runtime->layer_cache_.as_span();
 }
 
-Span<Layer *> LayerGroup::layers_for_write()
+Span<Layer *> LayerGroup::layers_for_write() const
 {
   this->ensure_nodes_cache();
   return this->runtime->layer_cache_.as_span();
@@ -2297,7 +2296,7 @@ Span<const LayerGroup *> LayerGroup::groups() const
   return this->runtime->layer_group_cache_.as_span();
 }
 
-Span<LayerGroup *> LayerGroup::groups_for_write()
+Span<LayerGroup *> LayerGroup::groups_for_write() const
 {
   this->ensure_nodes_cache();
   return this->runtime->layer_group_cache_.as_span();
@@ -2559,9 +2558,9 @@ std::optional<MutableSpan<float3>> GreasePencilDrawingEditHints::positions_for_w
     data.sharing_info->tag_ensured_mutable();
   }
   else {
-    auto *new_sharing_info = new ImplicitSharedValue<Array<float3>>(*this->positions());
-    data.sharing_info = ImplicitSharingPtr<>(new_sharing_info);
-    data.data = new_sharing_info->data.data();
+    const auto &new_sharing_info = *new ImplicitSharedValue<Array<float3>>(*this->positions());
+    data.sharing_info = ImplicitSharingPtr<>(&new_sharing_info);
+    data.data = new_sharing_info.data.data();
   }
 
   return MutableSpan(const_cast<float3 *>(static_cast<const float3 *>(data.data)), points_num);
@@ -2580,10 +2579,10 @@ std::optional<MutableSpan<float3>> GreasePencilDrawingEditHints::handle_position
     data.sharing_info->tag_ensured_mutable();
   }
   else {
-    auto *new_sharing_info = new ImplicitSharedValue<Array<float3>>(
+    const auto &new_sharing_info = *new ImplicitSharedValue<Array<float3>>(
         *this->handle_positions_left());
-    data.sharing_info = ImplicitSharingPtr<>(new_sharing_info);
-    data.data = new_sharing_info->data.data();
+    data.sharing_info = ImplicitSharingPtr<>(&new_sharing_info);
+    data.data = new_sharing_info.data.data();
   }
 
   return MutableSpan(const_cast<float3 *>(static_cast<const float3 *>(data.data)), points_num);
@@ -2602,10 +2601,10 @@ std::optional<MutableSpan<float3>> GreasePencilDrawingEditHints::handle_position
     data.sharing_info->tag_ensured_mutable();
   }
   else {
-    auto *new_sharing_info = new ImplicitSharedValue<Array<float3>>(
+    const auto &new_sharing_info = *new ImplicitSharedValue<Array<float3>>(
         *this->handle_positions_right());
-    data.sharing_info = ImplicitSharingPtr<>(new_sharing_info);
-    data.data = new_sharing_info->data.data();
+    data.sharing_info = ImplicitSharingPtr<>(&new_sharing_info);
+    data.data = new_sharing_info.data.data();
   }
 
   return MutableSpan(const_cast<float3 *>(static_cast<const float3 *>(data.data)), points_num);
@@ -2636,11 +2635,11 @@ GreasePencil *BKE_grease_pencil_new_nomain()
   return grease_pencil;
 }
 
-GreasePencil *BKE_grease_pencil_copy_for_eval(const GreasePencil *grease_pencil_src)
+GreasePencil &BKE_grease_pencil_copy_for_eval(const GreasePencil &grease_pencil_src)
 {
-  GreasePencil *grease_pencil = reinterpret_cast<GreasePencil *>(
-      BKE_id_copy_ex(nullptr, &grease_pencil_src->id, nullptr, LIB_ID_COPY_LOCALIZE));
-  grease_pencil->runtime->eval_frame = grease_pencil_src->runtime->eval_frame;
+  GreasePencil &grease_pencil = *reinterpret_cast<GreasePencil *>(
+      BKE_id_copy_ex(nullptr, &grease_pencil_src.id, nullptr, LIB_ID_COPY_LOCALIZE));
+  grease_pencil.runtime->eval_frame = grease_pencil_src.runtime->eval_frame;
   return grease_pencil;
 }
 
@@ -2691,60 +2690,60 @@ void BKE_grease_pencil_copy_layer_group_parameters(const bke::greasepencil::Laye
   dst.color_tag = src.color_tag;
 }
 
-void BKE_grease_pencil_nomain_to_grease_pencil(GreasePencil *grease_pencil_src,
-                                               GreasePencil *grease_pencil_dst)
+void BKE_grease_pencil_nomain_to_grease_pencil(GreasePencil &grease_pencil_src,
+                                               GreasePencil &grease_pencil_dst)
 {
   using bke::greasepencil::Drawing;
   using bke::greasepencil::DrawingReference;
 
   /* Drawings. */
-  free_drawing_array(*grease_pencil_dst);
-  grease_pencil_dst->resize_drawings(grease_pencil_src->drawing_array_num);
-  for (const int i : IndexRange(grease_pencil_dst->drawing_array_num)) {
-    switch (grease_pencil_src->drawing_array[i]->type) {
+  free_drawing_array(grease_pencil_dst);
+  grease_pencil_dst.resize_drawings(grease_pencil_src.drawing_array_num);
+  for (const int i : IndexRange(grease_pencil_dst.drawing_array_num)) {
+    switch (grease_pencil_src.drawing_array[i]->type) {
       case GP_DRAWING: {
         const Drawing &src_drawing =
-            reinterpret_cast<GreasePencilDrawing *>(grease_pencil_src->drawing_array[i])->wrap();
-        grease_pencil_dst->drawing_array[i] = &MEM_new<Drawing>(__func__, src_drawing)->base;
+            reinterpret_cast<GreasePencilDrawing *>(grease_pencil_src.drawing_array[i])->wrap();
+        grease_pencil_dst.drawing_array[i] = &MEM_new<Drawing>(__func__, src_drawing)->base;
         break;
       }
       case GP_DRAWING_REFERENCE:
         const DrawingReference &src_drawing_ref = reinterpret_cast<GreasePencilDrawingReference *>(
-                                                      grease_pencil_src->drawing_array[i])
+                                                      grease_pencil_src.drawing_array[i])
                                                       ->wrap();
-        grease_pencil_dst->drawing_array[i] =
+        grease_pencil_dst.drawing_array[i] =
             &MEM_new<DrawingReference>(__func__, src_drawing_ref)->base;
         break;
     }
   }
 
   /* Layers. */
-  if (grease_pencil_dst->root_group_ptr) {
-    MEM_delete(&grease_pencil_dst->root_group());
+  if (grease_pencil_dst.root_group_ptr) {
+    MEM_delete(&grease_pencil_dst.root_group());
   }
 
-  grease_pencil_dst->root_group_ptr = MEM_new<bke::greasepencil::LayerGroup>(
-      __func__, grease_pencil_src->root_group_ptr->wrap());
-  BLI_assert(grease_pencil_src->layers().size() == grease_pencil_dst->layers().size());
+  grease_pencil_dst.root_group_ptr = MEM_new<bke::greasepencil::LayerGroup>(
+      __func__, grease_pencil_src.root_group_ptr->wrap());
+  BLI_assert(grease_pencil_src.layers().size() == grease_pencil_dst.layers().size());
 
   /* Reset the active node. */
-  grease_pencil_dst->active_node = nullptr;
+  grease_pencil_dst.active_node = nullptr;
 
-  grease_pencil_dst->attribute_storage.wrap() = std::move(
-      grease_pencil_src->attribute_storage.wrap());
+  grease_pencil_dst.attribute_storage.wrap() = std::move(
+      grease_pencil_src.attribute_storage.wrap());
 
   /* Duplicating drawings does not copy over their user count. */
-  grease_pencil_initialize_drawing_user_counts(*grease_pencil_dst);
+  grease_pencil_initialize_drawing_user_counts(grease_pencil_dst);
 
-  DEG_id_tag_update(&grease_pencil_dst->id, ID_RECALC_GEOMETRY);
+  DEG_id_tag_update(&grease_pencil_dst.id, ID_RECALC_GEOMETRY);
 
-  BKE_id_free(nullptr, grease_pencil_src);
+  BKE_id_free(nullptr, &grease_pencil_src);
 }
 
-void BKE_grease_pencil_vgroup_name_update(Object *ob, const char *old_name, const char *new_name)
+void BKE_grease_pencil_vgroup_name_update(Object &ob, const char *old_name, const char *new_name)
 {
   using namespace blender::bke::greasepencil;
-  GreasePencil &grease_pencil = *id_cast<GreasePencil *>(ob->data);
+  GreasePencil &grease_pencil = *id_cast<GreasePencil *>(ob.data);
   for (GreasePencilDrawingBase *base : grease_pencil.drawings()) {
     Drawing &drawing = reinterpret_cast<GreasePencilDrawing *>(base)->wrap();
     CurvesGeometry &curves = drawing.strokes_for_write();
@@ -2757,25 +2756,25 @@ void BKE_grease_pencil_vgroup_name_update(Object *ob, const char *old_name, cons
 }
 
 static void grease_pencil_evaluate_modifiers(Depsgraph *depsgraph,
-                                             Scene *scene,
+                                             const Scene *scene,
                                              Object *object,
                                              bke::GeometrySet &geometry_set)
 {
   /* Modifier evaluation modes. */
   const bool use_render = DEG_get_mode(depsgraph) == DAG_EVAL_RENDER;
   ModifierMode required_mode = use_render ? eModifierMode_Render : eModifierMode_Realtime;
-  if (BKE_object_is_in_editmode(object)) {
+  if (BKE_object_is_in_editmode(*object)) {
     required_mode |= eModifierMode_Editmode;
   }
   ModifierApplyFlag apply_flag = use_render ? MOD_APPLY_RENDER : MOD_APPLY_USECACHE;
   const ModifierEvalContext mectx = {depsgraph, object, apply_flag};
 
-  BKE_modifiers_clear_errors(object);
+  BKE_modifiers_clear_errors(*object);
 
   /* Get effective list of modifiers to execute. Some effects like shape keys
    * are added as virtual modifiers before the user created modifiers. */
   VirtualModifierData virtualModifierData;
-  ModifierData *md = BKE_modifiers_get_virtual_modifierlist(object, &virtualModifierData);
+  ModifierData *md = BKE_modifiers_get_virtual_modifierlist(*object, virtualModifierData);
 
   /* Evaluate time modifiers.
    * The time offset modifier can change what drawings are shown on the current frame. But it
@@ -2785,7 +2784,7 @@ static void grease_pencil_evaluate_modifiers(Depsgraph *depsgraph,
   for (; tmd; tmd = tmd->next) {
     const ModifierTypeInfo *mti = BKE_modifier_get_info(tmd->type);
 
-    if (!BKE_modifier_is_enabled(scene, tmd, required_mode) ||
+    if (!BKE_modifier_is_enabled(scene, *tmd, required_mode) ||
         tmd->type != eModifierType_GreasePencilTime)
     {
       continue;
@@ -2794,7 +2793,7 @@ static void grease_pencil_evaluate_modifiers(Depsgraph *depsgraph,
     bke::ScopedModifierTimer modifier_timer{*md};
 
     if (mti->modify_geometry_set != nullptr) {
-      mti->modify_geometry_set(tmd, &mectx, &geometry_set);
+      mti->modify_geometry_set(tmd, &mectx, geometry_set);
     }
   }
 
@@ -2802,7 +2801,7 @@ static void grease_pencil_evaluate_modifiers(Depsgraph *depsgraph,
   for (; md; md = md->next) {
     const ModifierTypeInfo *mti = BKE_modifier_get_info(md->type);
 
-    if (!BKE_modifier_is_enabled(scene, md, required_mode) ||
+    if (!BKE_modifier_is_enabled(scene, *md, required_mode) ||
         md->type == eModifierType_GreasePencilTime)
     {
       continue;
@@ -2811,7 +2810,7 @@ static void grease_pencil_evaluate_modifiers(Depsgraph *depsgraph,
     bke::ScopedModifierTimer modifier_timer{*md};
 
     if (mti->modify_geometry_set != nullptr) {
-      mti->modify_geometry_set(md, &mectx, &geometry_set);
+      mti->modify_geometry_set(md, &mectx, geometry_set);
     }
   }
 }
@@ -2893,48 +2892,48 @@ static void grease_pencil_evaluate_layers(GreasePencil &grease_pencil)
   Array<Layer *> layers = grease_pencil.layers_for_write();
 
   for (const int layer_i : layers.index_range()) {
-    Layer *layer = layers[layer_i];
+    Layer &layer = *layers[layer_i];
     /* Store the original index of the layer. */
-    layer->runtime->orig_layer_index_ = layer_i;
+    layer.runtime->orig_layer_index_ = layer_i;
     /* When the visibility is animated, the layer should be retained even when it is invisible.
      * Changing the visibility through the animation system does NOT create another evaluated copy,
      * and thus the layer has to be kept for this future use. */
-    if (layer->is_visible() || layer->runtime->is_visibility_animated_) {
+    if (layer.is_visible() || layer.runtime->is_visibility_animated_) {
       continue;
     }
 
     /* Remove layer from evaluated data. */
-    grease_pencil.remove_layer(*layer);
+    grease_pencil.remove_layer(layer);
   }
 }
 
-void BKE_grease_pencil_eval_geometry(Depsgraph *depsgraph, GreasePencil *grease_pencil)
+void BKE_grease_pencil_eval_geometry(const Depsgraph *depsgraph, GreasePencil &grease_pencil)
 {
   /* Store the frame that this grease pencil is evaluated on. */
-  grease_pencil->runtime->eval_frame = int(DEG_get_ctime(depsgraph));
+  grease_pencil.runtime->eval_frame = int(DEG_get_ctime(depsgraph));
   /* This will remove layers that aren't visible. */
-  grease_pencil_evaluate_layers(*grease_pencil);
+  grease_pencil_evaluate_layers(grease_pencil);
 }
 
-void BKE_object_eval_grease_pencil(Depsgraph *depsgraph, Scene *scene, Object *object)
+void BKE_object_eval_grease_pencil(Depsgraph *depsgraph, const Scene *scene, Object &object)
 {
   using namespace blender::bke;
   /* Free any evaluated data and restore original data. */
   BKE_object_free_derived_caches(object);
 
-  GreasePencil *grease_pencil = id_cast<GreasePencil *>(object->data);
-  GeometrySet geometry_set = GeometrySet::from_grease_pencil(grease_pencil,
+  GreasePencil &grease_pencil = *id_cast<GreasePencil *>(object.data);
+  GeometrySet geometry_set = GeometrySet::from_grease_pencil(&grease_pencil,
                                                              GeometryOwnershipType::ReadOnly);
   /* The layer adjustments for tinting and radii offsets are applied before modifier evaluation.
    * This ensures that the evaluated geometry contains the modifications. In the future, it would
    * be better to move these into modifiers. For now, these are hardcoded. */
-  const bke::AttributeAccessor layer_attributes = grease_pencil->attributes();
+  const bke::AttributeAccessor layer_attributes = grease_pencil.attributes();
   if (layer_attributes.contains("tint_color") || layer_attributes.contains("radius_offset")) {
     grease_pencil_do_layer_adjustments(*geometry_set.get_grease_pencil_for_write());
   }
   /* Only add the edit hint component in modes where users can potentially interact with deformed
    * drawings. */
-  if (ELEM(object->mode,
+  if (ELEM(object.mode,
            OB_MODE_EDIT,
            OB_MODE_SCULPT_GREASE_PENCIL,
            OB_MODE_VERTEX_GREASE_PENCIL,
@@ -2943,9 +2942,9 @@ void BKE_object_eval_grease_pencil(Depsgraph *depsgraph, Scene *scene, Object *o
     GeometryComponentEditData &edit_component =
         geometry_set.get_component_for_write<GeometryComponentEditData>();
     edit_component.grease_pencil_edit_hints_ = std::make_unique<GreasePencilEditHints>(
-        *id_cast<const GreasePencil *>(DEG_get_original(object)->data));
+        *id_cast<const GreasePencil *>(DEG_get_original(&object)->data));
   }
-  grease_pencil_evaluate_modifiers(depsgraph, scene, object, geometry_set);
+  grease_pencil_evaluate_modifiers(depsgraph, scene, &object, geometry_set);
 
   if (geometry_set.has_grease_pencil()) {
     /* Output geometry set may be different from the input,
@@ -2953,29 +2952,29 @@ void BKE_object_eval_grease_pencil(Depsgraph *depsgraph, Scene *scene, Object *o
     geometry_set.get_grease_pencil()->runtime->eval_frame = int(DEG_get_ctime(depsgraph));
   }
   else {
-    GreasePencil *empty_grease_pencil = BKE_grease_pencil_new_nomain();
-    empty_grease_pencil->runtime->eval_frame = int(DEG_get_ctime(depsgraph));
-    geometry_set.replace_grease_pencil(empty_grease_pencil);
+    GreasePencil &empty_grease_pencil = *BKE_grease_pencil_new_nomain();
+    empty_grease_pencil.runtime->eval_frame = int(DEG_get_ctime(depsgraph));
+    geometry_set.replace_grease_pencil(&empty_grease_pencil);
   }
 
   /* For now the evaluated data is not const. We could use #get_grease_pencil_for_write, but that
    * would result in a copy when it's shared. So for now, we use a const_cast here. */
-  GreasePencil *grease_pencil_eval = const_cast<GreasePencil *>(geometry_set.get_grease_pencil());
+  GreasePencil &grease_pencil_eval = *const_cast<GreasePencil *>(geometry_set.get_grease_pencil());
 
   /* Assign evaluated object. */
-  BKE_object_eval_assign_data(object, &grease_pencil_eval->id, false);
-  object->runtime->geometry_set_eval = new GeometrySet(std::move(geometry_set));
+  BKE_object_eval_assign_data(object, grease_pencil_eval.id, false);
+  object.runtime->geometry_set_eval = new GeometrySet(std::move(geometry_set));
 }
 
-void BKE_grease_pencil_duplicate_drawing_array(const GreasePencil *grease_pencil_src,
-                                               GreasePencil *grease_pencil_dst)
+void BKE_grease_pencil_duplicate_drawing_array(const GreasePencil &grease_pencil_src,
+                                               GreasePencil &grease_pencil_dst)
 {
-  grease_pencil_dst->drawing_array_num = grease_pencil_src->drawing_array_num;
-  if (grease_pencil_dst->drawing_array_num > 0) {
-    grease_pencil_dst->drawing_array = MEM_new_array<GreasePencilDrawingBase *>(
-        grease_pencil_src->drawing_array_num, __func__);
-    bke::greasepencil::copy_drawing_array(grease_pencil_src->drawings(),
-                                          grease_pencil_dst->drawings());
+  grease_pencil_dst.drawing_array_num = grease_pencil_src.drawing_array_num;
+  if (grease_pencil_dst.drawing_array_num > 0) {
+    grease_pencil_dst.drawing_array = MEM_new_array<GreasePencilDrawingBase *>(
+        grease_pencil_src.drawing_array_num, __func__);
+    bke::greasepencil::copy_drawing_array(grease_pencil_src.drawings(),
+                                          grease_pencil_dst.drawings());
   }
 }
 
@@ -3078,7 +3077,7 @@ void BKE_grease_pencil_point_coords_apply(GreasePencil &grease_pencil,
 {
   int64_t index = 0;
   for (const int layer_i : grease_pencil.layers().index_range()) {
-    bke::greasepencil::Layer &layer = grease_pencil.layer(layer_i);
+    const bke::greasepencil::Layer &layer = grease_pencil.layer(layer_i);
     const float4x4 layer_to_object = layer.local_transform();
     const float4x4 object_to_layer = math::invert(layer_to_object);
     const Map<bke::greasepencil::FramesMapKeyT, GreasePencilFrame> frames = layer.frames();
@@ -3129,7 +3128,7 @@ void BKE_grease_pencil_point_coords_apply_with_mat4(GreasePencil &grease_pencil,
   const float scalef = mat4_to_scale(mat.ptr());
   int64_t index = 0;
   for (const int layer_i : grease_pencil.layers().index_range()) {
-    bke::greasepencil::Layer &layer = grease_pencil.layer(layer_i);
+    const bke::greasepencil::Layer &layer = grease_pencil.layer(layer_i);
     const float4x4 layer_to_object = layer.local_transform();
     const float4x4 object_to_layer = math::invert(layer_to_object);
     const Map<bke::greasepencil::FramesMapKeyT, GreasePencilFrame> frames = layer.frames();
@@ -3179,12 +3178,12 @@ void BKE_grease_pencil_point_coords_apply_with_mat4(GreasePencil &grease_pencil,
 /** \name Grease Pencil material functions
  * \{ */
 
-int BKE_grease_pencil_object_material_index_get_by_name(Object *ob, const char *name)
+int BKE_grease_pencil_object_material_index_get_by_name(Object &ob, const char *name)
 {
-  short *totcol = BKE_object_material_len_p(ob);
-  Material *read_ma = nullptr;
-  for (short i = 0; i < *totcol; i++) {
-    read_ma = BKE_object_material_get(ob, i + 1);
+  const short &totcol = *BKE_object_material_len_p(ob);
+  const Material *read_ma = nullptr;
+  for (short i = 0; i < totcol; i++) {
+    read_ma = BKE_object_material_get(&ob, i + 1);
     if (STREQ(name, read_ma->id.name + 2)) {
       return i;
     }
@@ -3193,24 +3192,24 @@ int BKE_grease_pencil_object_material_index_get_by_name(Object *ob, const char *
   return -1;
 }
 
-Material *BKE_grease_pencil_object_material_new(Main *bmain,
-                                                Object *ob,
+Material &BKE_grease_pencil_object_material_new(Main *bmain,
+                                                Object &ob,
                                                 const char *name,
                                                 int *r_index)
 {
-  Material *ma = BKE_gpencil_material_add(bmain, name);
-  id_us_min(&ma->id); /* no users yet */
+  Material &ma = *BKE_gpencil_material_add(bmain, name);
+  id_us_min(&ma.id); /* no users yet */
 
-  BKE_object_material_slot_add(bmain, ob);
-  BKE_object_material_assign(bmain, ob, ma, ob->totcol, BKE_MAT_ASSIGN_USERPREF);
+  BKE_object_material_slot_add(bmain, &ob);
+  BKE_object_material_assign(bmain, &ob, &ma, ob.totcol, BKE_MAT_ASSIGN_USERPREF);
 
   if (r_index) {
-    *r_index = ob->actcol - 1;
+    *r_index = ob.actcol - 1;
   }
   return ma;
 }
 
-Material *BKE_grease_pencil_object_material_from_brush_get(Object *ob, const Brush *brush)
+Material *BKE_grease_pencil_object_material_from_brush_get(Object &ob, const Brush *brush)
 {
   if (brush && brush->gpencil_settings &&
       (brush->gpencil_settings->flag & GP_BRUSH_MATERIAL_PINNED))
@@ -3218,35 +3217,35 @@ Material *BKE_grease_pencil_object_material_from_brush_get(Object *ob, const Bru
     return brush->gpencil_settings->material;
   }
 
-  return BKE_object_material_get(ob, ob->actcol);
+  return BKE_object_material_get(&ob, ob.actcol);
 }
 
 Material *BKE_grease_pencil_object_material_ensure_by_name(Main *bmain,
-                                                           Object *ob,
+                                                           Object &ob,
                                                            const char *name,
-                                                           int *r_index)
+                                                           int &r_index)
 {
   int index = BKE_grease_pencil_object_material_index_get_by_name(ob, name);
   if (index != -1) {
-    *r_index = index;
-    return BKE_object_material_get(ob, index + 1);
+    r_index = index;
+    return BKE_object_material_get(&ob, index + 1);
   }
-  return BKE_grease_pencil_object_material_new(bmain, ob, name, r_index);
+  return &BKE_grease_pencil_object_material_new(bmain, ob, name, &r_index);
 }
 
 static Material *grease_pencil_object_material_ensure_from_brush_pinned(Main *bmain,
                                                                         Object *ob,
-                                                                        Brush *brush)
+                                                                        Brush &brush)
 {
-  Material *ma = (brush->gpencil_settings) ? brush->gpencil_settings->material : nullptr;
+  Material *ma = (brush.gpencil_settings) ? brush.gpencil_settings->material : nullptr;
 
-  if (ma && BKE_object_material_index_get(ob, ma) < 0) {
+  if (ma && BKE_object_material_index_get(*ob, ma) < 0) {
     /* Ensure we assign a local datablock if this is an editable asset. */
     ma = reinterpret_cast<Material *>(bke::asset_edit_id_ensure_local(*bmain, ma->id));
   }
 
   /* check if the material is already on object material slots and add it if missing */
-  if (ma && BKE_object_material_index_get(ob, ma) < 0) {
+  if (ma && BKE_object_material_index_get(*ob, ma) < 0) {
     /* The object's active material is what's used for the unpinned material. Do not touch it
      * while using a pinned material. */
     const bool change_active_material = false;
@@ -3266,7 +3265,7 @@ Material *BKE_grease_pencil_object_material_ensure_from_brush(Main *bmain,
   if (brush && brush->gpencil_settings &&
       (brush->gpencil_settings->flag & GP_BRUSH_MATERIAL_PINNED))
   {
-    if (Material *ma = grease_pencil_object_material_ensure_from_brush_pinned(bmain, ob, brush)) {
+    if (Material *ma = grease_pencil_object_material_ensure_from_brush_pinned(bmain, ob, *brush)) {
       return ma;
     }
 
@@ -3287,10 +3286,10 @@ Material *BKE_grease_pencil_object_material_ensure_from_brush(Main *bmain,
 
 Material *BKE_grease_pencil_object_material_alt_ensure_from_brush(Main *bmain,
                                                                   Object *ob,
-                                                                  Brush *brush)
+                                                                  Brush &brush)
 {
-  Material *material_alt = (brush->gpencil_settings) ? brush->gpencil_settings->material_alt :
-                                                       nullptr;
+  Material *material_alt = (brush.gpencil_settings) ? brush.gpencil_settings->material_alt :
+                                                      nullptr;
   if (material_alt) {
     material_alt = reinterpret_cast<Material *>(
         bke::asset_edit_id_find_local(*bmain, material_alt->id));
@@ -3299,14 +3298,14 @@ Material *BKE_grease_pencil_object_material_alt_ensure_from_brush(Main *bmain,
     }
   }
 
-  return BKE_grease_pencil_object_material_ensure_from_brush(bmain, ob, brush);
+  return BKE_grease_pencil_object_material_ensure_from_brush(bmain, ob, &brush);
 }
 
-void BKE_grease_pencil_material_remap(GreasePencil *grease_pencil, const uint *remap, int totcol)
+void BKE_grease_pencil_material_remap(GreasePencil &grease_pencil, const uint *remap, int totcol)
 {
   using namespace blender::bke;
 
-  for (GreasePencilDrawingBase *base : grease_pencil->drawings()) {
+  for (GreasePencilDrawingBase *base : grease_pencil.drawings()) {
     if (base->type != GP_DRAWING) {
       continue;
     }
@@ -3327,11 +3326,11 @@ void BKE_grease_pencil_material_remap(GreasePencil *grease_pencil, const uint *r
   }
 }
 
-void BKE_grease_pencil_material_index_remove(GreasePencil *grease_pencil, const int index)
+void BKE_grease_pencil_material_index_remove(GreasePencil &grease_pencil, const int index)
 {
   using namespace blender::bke;
 
-  for (GreasePencilDrawingBase *base : grease_pencil->drawings()) {
+  for (GreasePencilDrawingBase *base : grease_pencil.drawings()) {
     if (base->type != GP_DRAWING) {
       continue;
     }
@@ -3352,15 +3351,15 @@ void BKE_grease_pencil_material_index_remove(GreasePencil *grease_pencil, const 
   }
 }
 
-bool BKE_grease_pencil_material_index_used(GreasePencil *grease_pencil, int index)
+bool BKE_grease_pencil_material_index_used(GreasePencil &grease_pencil, int index)
 {
   using namespace blender::bke;
 
-  for (GreasePencilDrawingBase *base : grease_pencil->drawings()) {
+  for (GreasePencilDrawingBase *base : grease_pencil.drawings()) {
     if (base->type != GP_DRAWING) {
       continue;
     }
-    greasepencil::Drawing &drawing = reinterpret_cast<GreasePencilDrawing *>(base)->wrap();
+    const greasepencil::Drawing &drawing = reinterpret_cast<GreasePencilDrawing *>(base)->wrap();
     AttributeAccessor attributes = drawing.strokes().attributes();
     const VArraySpan<int> material_indices = *attributes.lookup_or_default<int>(
         "material_index", AttrDomain::Curve, 0);
@@ -3394,7 +3393,7 @@ void BKE_grease_pencil_brush_material_set(Brush *brush, Material *ma)
 /** \name Grease Pencil palette functions
  * \{ */
 
-void BKE_grease_pencil_palette_ensure(Main *bmain, Scene *scene)
+void BKE_grease_pencil_palette_ensure(Main *bmain, Scene &scene)
 {
   const char *hexcol[] = {
       "FFFFFF", "F2F2F2", "E6E6E6", "D9D9D9", "CCCCCC", "BFBFBF", "B2B2B2", "A6A6A6", "999999",
@@ -3412,8 +3411,8 @@ void BKE_grease_pencil_palette_ensure(Main *bmain, Scene *scene)
       "004320", "1C3322", "00FF7F", "00FF00", "7DFF7D", "7DFFFF", "00FFFF", "7D7DFF", "7F00FF",
       "0000FF", "3F007F", "00007F"};
 
-  ToolSettings *ts = scene->toolsettings;
-  if (ts->gp_paint->paint.palette != nullptr) {
+  ToolSettings &ts = *scene.toolsettings;
+  if (ts.gp_paint->paint.palette != nullptr) {
     return;
   }
 
@@ -3434,15 +3433,15 @@ void BKE_grease_pencil_palette_ensure(Main *bmain, Scene *scene)
 
     /* Create Colors. */
     for (int i = 0; i < ARRAY_SIZE(hexcol); i++) {
-      PaletteColor *palcol = BKE_palette_color_add(palette);
-      hex_to_rgb(hexcol[i], palcol->color, palcol->color + 1, palcol->color + 2);
-      IMB_colormanagement_srgb_to_scene_linear_v3(palcol->color, palcol->color);
+      PaletteColor &palcol = BKE_palette_color_add(*palette);
+      hex_to_rgb(hexcol[i], palcol.color, palcol.color + 1, palcol.color + 2);
+      IMB_colormanagement_srgb_to_scene_linear_v3(palcol.color, palcol.color);
     }
   }
 
   BLI_assert(palette != nullptr);
-  BKE_paint_palette_set(&ts->gp_paint->paint, palette);
-  BKE_paint_palette_set(&ts->gp_vertexpaint->paint, palette);
+  BKE_paint_palette_set(&ts.gp_paint->paint, palette);
+  BKE_paint_palette_set(&ts.gp_vertexpaint->paint, palette);
 }
 
 /** \} */
@@ -3452,16 +3451,16 @@ void BKE_grease_pencil_palette_ensure(Main *bmain, Scene *scene)
  * \{ */
 
 static bool grease_pencil_references_cyclic_check_internal(const GreasePencil *id_reference,
-                                                           const GreasePencil *grease_pencil)
+                                                           const GreasePencil &grease_pencil)
 {
-  for (const GreasePencilDrawingBase *base : grease_pencil->drawings()) {
+  for (const GreasePencilDrawingBase *base : grease_pencil.drawings()) {
     if (base->type == GP_DRAWING_REFERENCE) {
-      const auto *reference = reinterpret_cast<const GreasePencilDrawingReference *>(base);
-      if (id_reference == reference->id_reference) {
+      const auto &reference = *reinterpret_cast<const GreasePencilDrawingReference *>(base);
+      if (id_reference == reference.id_reference) {
         return true;
       }
 
-      if (grease_pencil_references_cyclic_check_internal(id_reference, reference->id_reference)) {
+      if (grease_pencil_references_cyclic_check_internal(id_reference, *reference.id_reference)) {
         return true;
       }
     }
@@ -3470,7 +3469,7 @@ static bool grease_pencil_references_cyclic_check_internal(const GreasePencil *i
 }
 
 bool BKE_grease_pencil_references_cyclic_check(const GreasePencil *id_reference,
-                                               const GreasePencil *grease_pencil)
+                                               const GreasePencil &grease_pencil)
 {
   return grease_pencil_references_cyclic_check_internal(id_reference, grease_pencil);
 }
@@ -3481,20 +3480,20 @@ bool BKE_grease_pencil_references_cyclic_check(const GreasePencil *id_reference,
 /** \name Draw Cache
  * \{ */
 
-void (*BKE_grease_pencil_batch_cache_dirty_tag_cb)(GreasePencil *grease_pencil,
+void (*BKE_grease_pencil_batch_cache_dirty_tag_cb)(GreasePencil &grease_pencil,
                                                    int mode) = nullptr;
-void (*BKE_grease_pencil_batch_cache_free_cb)(GreasePencil *grease_pencil) = nullptr;
+void (*BKE_grease_pencil_batch_cache_free_cb)(GreasePencil &grease_pencil) = nullptr;
 
-void BKE_grease_pencil_batch_cache_dirty_tag(GreasePencil *grease_pencil, int mode)
+void BKE_grease_pencil_batch_cache_dirty_tag(GreasePencil &grease_pencil, int mode)
 {
-  if (grease_pencil->runtime && grease_pencil->runtime->batch_cache) {
+  if (grease_pencil.runtime && grease_pencil.runtime->batch_cache) {
     BKE_grease_pencil_batch_cache_dirty_tag_cb(grease_pencil, mode);
   }
 }
 
-void BKE_grease_pencil_batch_cache_free(GreasePencil *grease_pencil)
+void BKE_grease_pencil_batch_cache_free(GreasePencil &grease_pencil)
 {
-  if (grease_pencil->runtime && grease_pencil->runtime->batch_cache) {
+  if (grease_pencil.runtime && grease_pencil.runtime->batch_cache) {
     BKE_grease_pencil_batch_cache_free_cb(grease_pencil);
   }
 }
@@ -3505,28 +3504,28 @@ void BKE_grease_pencil_batch_cache_free(GreasePencil *grease_pencil)
 /** \name Grease Pencil data-block API
  * \{ */
 
-template<typename T> static void grow_array(T **array, int *num, const int add_num)
+template<typename T> static void grow_array(T **array, int &num, const int add_num)
 {
   BLI_assert(add_num > 0);
-  const int new_array_num = *num + add_num;
+  const int new_array_num = num + add_num;
   T *new_array = MEM_new_array_zeroed<T>(new_array_num, __func__);
 
-  uninitialized_relocate_n(*array, *num, new_array);
+  uninitialized_relocate_n(*array, num, new_array);
   if (*array != nullptr) {
     MEM_delete(*array);
   }
 
   *array = new_array;
-  *num = new_array_num;
+  num = new_array_num;
 }
-template<typename T> static void shrink_array(T **array, int *num, const int shrink_num)
+template<typename T> static void shrink_array(T **array, int &num, const int shrink_num)
 {
   BLI_assert(shrink_num > 0);
-  const int new_array_num = *num - shrink_num;
+  const int new_array_num = num - shrink_num;
   if (new_array_num == 0) {
     MEM_delete(*array);
     *array = nullptr;
-    *num = 0;
+    num = 0;
     return;
   }
 
@@ -3536,7 +3535,7 @@ template<typename T> static void shrink_array(T **array, int *num, const int shr
   MEM_delete(*array);
 
   *array = new_array;
-  *num = new_array_num;
+  num = new_array_num;
 }
 
 Span<const GreasePencilDrawingBase *> GreasePencil::drawings() const
@@ -3549,24 +3548,24 @@ MutableSpan<GreasePencilDrawingBase *> GreasePencil::drawings()
   return MutableSpan<GreasePencilDrawingBase *>{this->drawing_array, this->drawing_array_num};
 }
 
-static void delete_drawing(GreasePencilDrawingBase *drawing_base)
+static void delete_drawing(GreasePencilDrawingBase &drawing_base)
 {
   /* Unknown types from corrupt files, only the base struct was read. */
-  if (!ELEM(drawing_base->type, GP_DRAWING, GP_DRAWING_REFERENCE)) {
-    MEM_delete(drawing_base);
+  if (!ELEM(drawing_base.type, GP_DRAWING, GP_DRAWING_REFERENCE)) {
+    MEM_delete(&drawing_base);
     return;
   }
 
-  switch (GreasePencilDrawingType(drawing_base->type)) {
+  switch (GreasePencilDrawingType(drawing_base.type)) {
     case GP_DRAWING: {
-      GreasePencilDrawing *drawing = reinterpret_cast<GreasePencilDrawing *>(drawing_base);
-      MEM_delete(&drawing->wrap());
+      const GreasePencilDrawing &drawing = reinterpret_cast<GreasePencilDrawing &>(drawing_base);
+      MEM_delete(&drawing.wrap());
       break;
     }
     case GP_DRAWING_REFERENCE: {
-      GreasePencilDrawingReference *drawing_reference =
-          reinterpret_cast<GreasePencilDrawingReference *>(drawing_base);
-      MEM_delete(&drawing_reference->wrap());
+      const GreasePencilDrawingReference &drawing_reference =
+          reinterpret_cast<GreasePencilDrawingReference &>(drawing_base);
+      MEM_delete(&drawing_reference.wrap());
       break;
     }
   }
@@ -3582,18 +3581,18 @@ void GreasePencil::resize_drawings(const int new_num)
   }
   if (new_num > prev_num) {
     const int add_num = new_num - prev_num;
-    grow_array<GreasePencilDrawingBase *>(&this->drawing_array, &this->drawing_array_num, add_num);
+    grow_array<GreasePencilDrawingBase *>(&this->drawing_array, this->drawing_array_num, add_num);
   }
   else { /* if (new_num < prev_num) */
     const int shrink_num = prev_num - new_num;
     MutableSpan<GreasePencilDrawingBase *> old_drawings = this->drawings().drop_front(new_num);
     for (const int64_t i : old_drawings.index_range()) {
       if (GreasePencilDrawingBase *drawing_base = old_drawings[i]) {
-        delete_drawing(drawing_base);
+        delete_drawing(*drawing_base);
       }
     }
     shrink_array<GreasePencilDrawingBase *>(
-        &this->drawing_array, &this->drawing_array_num, shrink_num);
+        &this->drawing_array, this->drawing_array_num, shrink_num);
   }
 }
 
@@ -3601,7 +3600,7 @@ void GreasePencil::add_empty_drawings(const int add_num)
 {
   BLI_assert(add_num > 0);
   const int prev_num = this->drawings().size();
-  grow_array<GreasePencilDrawingBase *>(&this->drawing_array, &this->drawing_array_num, add_num);
+  grow_array<GreasePencilDrawingBase *>(&this->drawing_array, this->drawing_array_num, add_num);
   MutableSpan<GreasePencilDrawingBase *> new_drawings = this->drawings().drop_front(prev_num);
   for (const int i : new_drawings.index_range()) {
     new_drawings[i] = reinterpret_cast<GreasePencilDrawingBase *>(
@@ -3615,7 +3614,7 @@ void GreasePencil::add_duplicate_drawings(const int duplicate_num,
   BLI_assert(duplicate_num > 0);
   const int prev_num = this->drawings().size();
   grow_array<GreasePencilDrawingBase *>(
-      &this->drawing_array, &this->drawing_array_num, duplicate_num);
+      &this->drawing_array, this->drawing_array_num, duplicate_num);
   MutableSpan<GreasePencilDrawingBase *> new_drawings = this->drawings().drop_front(prev_num);
   for (const int i : new_drawings.index_range()) {
     new_drawings[i] = reinterpret_cast<GreasePencilDrawingBase *>(
@@ -3636,10 +3635,10 @@ bke::greasepencil::Drawing *GreasePencil::insert_frame(bke::greasepencil::Layer 
   frame->drawing_index = this->drawings().index_range().last();
   frame->type = int8_t(keytype);
 
-  GreasePencilDrawingBase *drawing_base = this->drawings().last();
-  BLI_assert(drawing_base->type == GP_DRAWING);
-  GreasePencilDrawing *drawing = reinterpret_cast<GreasePencilDrawing *>(drawing_base);
-  return &drawing->wrap();
+  GreasePencilDrawingBase &drawing_base = *this->drawings().last();
+  BLI_assert(drawing_base.type == GP_DRAWING);
+  GreasePencilDrawing &drawing = reinterpret_cast<GreasePencilDrawing &>(drawing_base);
+  return &drawing.wrap();
 }
 
 void GreasePencil::insert_frames(Span<bke::greasepencil::Layer *> layers,
@@ -3667,9 +3666,9 @@ void GreasePencil::insert_frames(Span<bke::greasepencil::Layer *> layers,
   this->add_empty_drawings(frames.size());
   const IndexRange new_drawings = this->drawings().index_range().take_back(frames.size());
   for (const int frame_i : frames.index_range()) {
-    GreasePencilFrame *frame = frames[frame_i];
-    frame->drawing_index = new_drawings[frame_i];
-    frame->type = int8_t(keytype);
+    GreasePencilFrame &frame = *frames[frame_i];
+    frame.drawing_index = new_drawings[frame_i];
+    frame.type = int8_t(keytype);
   }
 }
 
@@ -3701,11 +3700,11 @@ bool GreasePencil::insert_duplicate_frame(bke::greasepencil::Layer &layer,
   dst_frame->drawing_index = do_instance ? src_frame.drawing_index : int(this->drawings().size());
   dst_frame->type = src_frame.type;
 
-  const GreasePencilDrawingBase *src_drawing_base = this->drawing(src_frame.drawing_index);
-  switch (src_drawing_base->type) {
+  const GreasePencilDrawingBase &src_drawing_base = *this->drawing(src_frame.drawing_index);
+  switch (src_drawing_base.type) {
     case GP_DRAWING: {
       const Drawing &src_drawing =
-          reinterpret_cast<const GreasePencilDrawing *>(src_drawing_base)->wrap();
+          reinterpret_cast<const GreasePencilDrawing *>(&src_drawing_base)->wrap();
       if (do_instance) {
         /* Adds the duplicate frame as a new instance of the same drawing. We thus increase the
          * user count of the corresponding drawing. */
@@ -3749,13 +3748,13 @@ bool GreasePencil::remove_frames(bke::greasepencil::Layer &layer, Span<int> fram
       /* End frames don't reference a drawing, continue. */
       continue;
     }
-    GreasePencilDrawingBase *drawing_base = this->drawing(drawing_index_to_remove);
-    if (drawing_base->type != GP_DRAWING) {
+    GreasePencilDrawingBase &drawing_base = *this->drawing(drawing_index_to_remove);
+    if (drawing_base.type != GP_DRAWING) {
       /* If the drawing is referenced from another object, we don't track it's users because we
        * cannot delete drawings from another object. */
       continue;
     }
-    Drawing &drawing = reinterpret_cast<GreasePencilDrawing *>(drawing_base)->wrap();
+    const Drawing &drawing = reinterpret_cast<GreasePencilDrawing *>(&drawing_base)->wrap();
     drawing.remove_user();
     removed_any_drawing_user = true;
   }
@@ -3803,9 +3802,9 @@ void GreasePencil::copy_frames_from_layer(bke::greasepencil::Layer &dst_layer,
     }
     BLI_assert(this->drawings().index_range().contains(dst_drawing_index));
 
-    GreasePencilFrame *dst_frame = dst_layer.add_frame(frame_number);
-    dst_frame->flag = src_frame.flag;
-    dst_frame->drawing_index = dst_drawing_index;
+    GreasePencilFrame &dst_frame = *dst_layer.add_frame(frame_number);
+    dst_frame.flag = src_frame.flag;
+    dst_frame.drawing_index = dst_drawing_index;
   }
 }
 
@@ -3852,7 +3851,7 @@ void GreasePencil::remove_drawings_with_no_users()
     if (drawing_base->type != GP_DRAWING) {
       return false;
     }
-    GreasePencilDrawing *drawing = reinterpret_cast<GreasePencilDrawing *>(drawing_base);
+    const GreasePencilDrawing *drawing = reinterpret_cast<GreasePencilDrawing *>(drawing_base);
     return drawing->wrap().has_users() || drawing->runtime->fake_user;
   };
 
@@ -3908,23 +3907,23 @@ void GreasePencil::remove_drawings_with_no_users()
 
   /* Free the unused drawings. */
   for (const int i : drawings_to_remove) {
-    GreasePencilDrawingBase *unused_drawing_base = drawings[i];
-    switch (unused_drawing_base->type) {
+    GreasePencilDrawingBase &unused_drawing_base = *drawings[i];
+    switch (unused_drawing_base.type) {
       case GP_DRAWING: {
-        auto *unused_drawing = reinterpret_cast<GreasePencilDrawing *>(unused_drawing_base);
-        MEM_delete(&unused_drawing->wrap());
+        const auto &unused_drawing = reinterpret_cast<GreasePencilDrawing &>(unused_drawing_base);
+        MEM_delete(&unused_drawing.wrap());
         break;
       }
       case GP_DRAWING_REFERENCE: {
-        auto *unused_drawing_ref = reinterpret_cast<GreasePencilDrawingReference *>(
+        const auto &unused_drawing_ref = reinterpret_cast<GreasePencilDrawingReference &>(
             unused_drawing_base);
-        MEM_delete(&unused_drawing_ref->wrap());
+        MEM_delete(&unused_drawing_ref.wrap());
         break;
       }
     }
   }
   shrink_array<GreasePencilDrawingBase *>(
-      &this->drawing_array, &this->drawing_array_num, drawings_to_remove.size());
+      &this->drawing_array, this->drawing_array_num, drawings_to_remove.size());
 
   /* Remap drawing indices in frame data. */
   for (Layer *layer : this->layers_for_write()) {
@@ -3946,12 +3945,12 @@ void GreasePencil::update_drawing_users_for_layer(const bke::greasepencil::Layer
 {
   for (const auto &[key, value] : layer.frames().items()) {
     BLI_assert(this->drawings().index_range().contains(value.drawing_index));
-    GreasePencilDrawingBase *drawing_base = this->drawing(value.drawing_index);
-    if (drawing_base->type != GP_DRAWING) {
+    GreasePencilDrawingBase &drawing_base = *this->drawing(value.drawing_index);
+    if (drawing_base.type != GP_DRAWING) {
       continue;
     }
-    bke::greasepencil::Drawing &drawing =
-        reinterpret_cast<GreasePencilDrawing *>(drawing_base)->wrap();
+    const bke::greasepencil::Drawing &drawing =
+        reinterpret_cast<GreasePencilDrawing *>(&drawing_base)->wrap();
     if (!drawing.has_users()) {
       drawing.add_user();
     }
@@ -4007,14 +4006,14 @@ void GreasePencil::move_duplicate_frames(bke::greasepencil::Layer &layer,
     /* Add and overwrite the frame at the destination number. */
     if (layer.frames().contains(dst_frame_number)) {
       GreasePencilFrame frame_to_overwrite = layer.frames().lookup(dst_frame_number);
-      GreasePencilDrawingBase *drawing_base = this->drawing(frame_to_overwrite.drawing_index);
-      if (drawing_base->type == GP_DRAWING) {
-        reinterpret_cast<GreasePencilDrawing *>(drawing_base)->wrap().remove_user();
+      GreasePencilDrawingBase &drawing_base = *this->drawing(frame_to_overwrite.drawing_index);
+      if (drawing_base.type == GP_DRAWING) {
+        reinterpret_cast<GreasePencilDrawing *>(&drawing_base)->wrap().remove_user();
       }
       layer.remove_frame(dst_frame_number);
     }
-    GreasePencilFrame *frame = layer.add_frame(dst_frame_number, duration);
-    *frame = *src_frame;
+    GreasePencilFrame &frame = *layer.add_frame(dst_frame_number, duration);
+    frame = *src_frame;
   }
 
   /* Remove drawings if they no longer have users. */
@@ -4032,13 +4031,13 @@ const bke::greasepencil::Drawing *GreasePencil::get_drawing_at(
     /* No drawing found. */
     return nullptr;
   }
-  const GreasePencilDrawingBase *drawing_base = this->drawing(drawing_index);
-  if (drawing_base->type != GP_DRAWING) {
+  const GreasePencilDrawingBase &drawing_base = *this->drawing(drawing_index);
+  if (drawing_base.type != GP_DRAWING) {
     /* TODO: Get reference drawing. */
     return nullptr;
   }
-  const GreasePencilDrawing *drawing = reinterpret_cast<const GreasePencilDrawing *>(drawing_base);
-  return &drawing->wrap();
+  const GreasePencilDrawing &drawing = reinterpret_cast<const GreasePencilDrawing &>(drawing_base);
+  return &drawing.wrap();
 }
 
 bke::greasepencil::Drawing *GreasePencil::get_drawing_at(const bke::greasepencil::Layer &layer,
@@ -4052,13 +4051,13 @@ bke::greasepencil::Drawing *GreasePencil::get_drawing_at(const bke::greasepencil
     /* No drawing found. */
     return nullptr;
   }
-  GreasePencilDrawingBase *drawing_base = this->drawing(drawing_index);
-  if (drawing_base->type != GP_DRAWING) {
+  GreasePencilDrawingBase &drawing_base = *this->drawing(drawing_index);
+  if (drawing_base.type != GP_DRAWING) {
     /* TODO: Get reference drawing. */
     return nullptr;
   }
-  GreasePencilDrawing *drawing = reinterpret_cast<GreasePencilDrawing *>(drawing_base);
-  return &drawing->wrap();
+  GreasePencilDrawing &drawing = reinterpret_cast<GreasePencilDrawing &>(drawing_base);
+  return &drawing.wrap();
 }
 
 bke::greasepencil::Drawing *GreasePencil::get_editable_drawing_at(
@@ -4075,13 +4074,13 @@ bke::greasepencil::Drawing *GreasePencil::get_editable_drawing_at(
     /* No drawing found. */
     return nullptr;
   }
-  GreasePencilDrawingBase *drawing_base = this->drawing(drawing_index);
-  if (drawing_base->type != GP_DRAWING) {
+  GreasePencilDrawingBase &drawing_base = *this->drawing(drawing_index);
+  if (drawing_base.type != GP_DRAWING) {
     /* Drawing references are not editable. */
     return nullptr;
   }
-  GreasePencilDrawing *drawing = reinterpret_cast<GreasePencilDrawing *>(drawing_base);
-  return &drawing->wrap();
+  GreasePencilDrawing &drawing = reinterpret_cast<GreasePencilDrawing &>(drawing_base);
+  return &drawing.wrap();
 }
 
 const bke::greasepencil::Drawing *GreasePencil::get_eval_drawing(
@@ -4175,9 +4174,9 @@ std::optional<int> GreasePencil::material_index_max() const
     if (drawing_base->type != GP_DRAWING) {
       continue;
     }
-    const GreasePencilDrawing *drawing = reinterpret_cast<const GreasePencilDrawing *>(
+    const GreasePencilDrawing &drawing = *reinterpret_cast<const GreasePencilDrawing *>(
         drawing_base);
-    const std::optional<int> max_index_in_drawing = drawing->wrap().strokes().material_index_max();
+    const std::optional<int> max_index_in_drawing = drawing.wrap().strokes().material_index_max();
     if (max_index) {
       if (max_index_in_drawing) {
         max_index = std::max(*max_index, *max_index_in_drawing);
@@ -4196,7 +4195,7 @@ Span<const bke::greasepencil::Layer *> GreasePencil::layers() const
   return this->root_group().layers();
 }
 
-Span<bke::greasepencil::Layer *> GreasePencil::layers_for_write()
+Span<bke::greasepencil::Layer *> GreasePencil::layers_for_write() const
 {
   BLI_assert(this->runtime != nullptr);
   return this->root_group().layers_for_write();
@@ -4208,7 +4207,7 @@ Span<const bke::greasepencil::LayerGroup *> GreasePencil::layer_groups() const
   return this->root_group().groups();
 }
 
-Span<bke::greasepencil::LayerGroup *> GreasePencil::layer_groups_for_write()
+Span<bke::greasepencil::LayerGroup *> GreasePencil::layer_groups_for_write() const
 {
   BLI_assert(this->runtime != nullptr);
   return this->root_group().groups_for_write();
@@ -4220,7 +4219,7 @@ Span<const bke::greasepencil::TreeNode *> GreasePencil::nodes() const
   return this->root_group().nodes();
 }
 
-Span<bke::greasepencil::TreeNode *> GreasePencil::nodes_for_write()
+Span<bke::greasepencil::TreeNode *> GreasePencil::nodes_for_write() const
 {
   BLI_assert(this->runtime != nullptr);
   return this->root_group().nodes_for_write();
@@ -4259,9 +4258,9 @@ bke::greasepencil::Layer *GreasePencil::get_active_layer()
   return &active_node.as_layer();
 }
 
-void GreasePencil::set_active_layer(bke::greasepencil::Layer *layer)
+void GreasePencil::set_active_layer(bke::greasepencil::Layer &layer)
 {
-  this->active_node = reinterpret_cast<GreasePencilLayerTreeNode *>(&layer->as_node());
+  this->active_node = reinterpret_cast<GreasePencilLayerTreeNode *>(&layer.as_node());
 
   if (this->flag & GREASE_PENCIL_AUTOLOCK_LAYERS) {
     this->autolock_inactive_layers();
@@ -4276,7 +4275,7 @@ bool GreasePencil::is_layer_active(const bke::greasepencil::Layer *layer) const
   return this->get_active_layer() == layer;
 }
 
-void GreasePencil::autolock_inactive_layers()
+void GreasePencil::autolock_inactive_layers() const
 {
   using namespace blender::bke::greasepencil;
 
@@ -4351,7 +4350,7 @@ static std::string unique_node_name(const GreasePencil &grease_pencil, const Str
       [&](const StringRef check_name) { return names.contains(check_name); }, '.', name);
 }
 
-std::string GreasePencil::unique_layer_name(StringRef name)
+std::string GreasePencil::unique_layer_name(StringRef name) const
 {
   if (name.is_empty()) {
     /* Default name is "Layer". */
@@ -4375,12 +4374,12 @@ bke::greasepencil::Layer &GreasePencil::add_layer(const StringRef name,
   std::string unique_name = check_name_is_unique ? unique_layer_name(name) : std::string(name);
   const int numLayers = layers().size();
   this->attribute_storage.wrap().resize(bke::AttrDomain::Layer, numLayers + 1);
-  bke::greasepencil::Layer *new_layer = MEM_new<bke::greasepencil::Layer>(__func__, unique_name);
+  bke::greasepencil::Layer &new_layer = *MEM_new<bke::greasepencil::Layer>(__func__, unique_name);
   /* Enable Lights by default. */
-  new_layer->base.flag |= GP_LAYER_TREE_NODE_USE_LIGHTS;
+  new_layer.base.flag |= GP_LAYER_TREE_NODE_USE_LIGHTS;
   /* Hide masks by default. */
-  new_layer->base.flag |= GP_LAYER_TREE_NODE_HIDE_MASKS;
-  bke::greasepencil::Layer &layer = root_group().add_node(new_layer->as_node()).as_layer();
+  new_layer.base.flag |= GP_LAYER_TREE_NODE_HIDE_MASKS;
+  bke::greasepencil::Layer &layer = root_group().add_node(new_layer.as_node()).as_layer();
 
   /* Initialize the attributes with default values. */
   bke::MutableAttributeAccessor attributes = this->attributes_for_write();
@@ -4406,10 +4405,10 @@ void GreasePencil::add_layers_for_eval(const int num_new_layers)
   const int num_layers = this->layers().size();
   this->attribute_storage.wrap().resize(bke::AttrDomain::Layer, num_layers + num_new_layers);
   for ([[maybe_unused]] const int i : IndexRange(num_new_layers)) {
-    bke::greasepencil::Layer *new_layer = MEM_new<bke::greasepencil::Layer>(__func__);
+    bke::greasepencil::Layer &new_layer = *MEM_new<bke::greasepencil::Layer>(__func__);
     /* Hide masks by default. */
-    new_layer->base.flag |= GP_LAYER_TREE_NODE_HIDE_MASKS;
-    this->root_group().add_node(new_layer->as_node());
+    new_layer.base.flag |= GP_LAYER_TREE_NODE_HIDE_MASKS;
+    this->root_group().add_node(new_layer.as_node());
   }
 }
 
@@ -4422,9 +4421,9 @@ bke::greasepencil::Layer &GreasePencil::duplicate_layer(
   std::optional<int> duplicate_layer_idx = get_layer_index(duplicate_layer);
   BLI_assert(duplicate_layer_idx.has_value());
   const int numLayers = layers().size();
-  bke::greasepencil::Layer *new_layer = MEM_new<bke::greasepencil::Layer>(__func__,
-                                                                          duplicate_layer);
-  root_group().add_node(new_layer->as_node());
+  bke::greasepencil::Layer &new_layer = *MEM_new<bke::greasepencil::Layer>(__func__,
+                                                                           duplicate_layer);
+  root_group().add_node(new_layer.as_node());
 
   this->attribute_storage.wrap().resize(bke::AttrDomain::Layer, numLayers + 1);
   bke::MutableAttributeAccessor attributes = this->attributes_for_write();
@@ -4440,12 +4439,12 @@ bke::greasepencil::Layer &GreasePencil::duplicate_layer(
 
   /* When a layer is duplicated, the frames are shared by default. Clear the frames, to ensure a
    * valid state. */
-  new_layer->frames_for_write().clear();
+  new_layer.frames_for_write().clear();
   if (duplicate_frames) {
     for (auto [frame_number, frame] : duplicate_layer.frames().items()) {
       const int duration = 0 /* duplicate_layer.get_frame_duration_at(frame_number) */;
       bke::greasepencil::Drawing *dst_drawing = this->insert_frame(
-          *new_layer, frame_number, duration, eBezTriple_KeyframeType(frame.type));
+          new_layer, frame_number, duration, eBezTriple_KeyframeType(frame.type));
       if (duplicate_drawings) {
         BLI_assert(dst_drawing != nullptr);
         /* TODO: This can fail (return `nullptr`) if the drawing is a drawing reference! */
@@ -4457,9 +4456,9 @@ bke::greasepencil::Layer &GreasePencil::duplicate_layer(
     }
   }
 
-  this->update_drawing_users_for_layer(*new_layer);
-  new_layer->set_name(unique_name);
-  return *new_layer;
+  this->update_drawing_users_for_layer(new_layer);
+  new_layer.set_name(unique_name);
+  return new_layer;
 }
 
 bke::greasepencil::Layer &GreasePencil::duplicate_layer(
@@ -4479,9 +4478,9 @@ bke::greasepencil::LayerGroup &GreasePencil::add_layer_group(const StringRef nam
 {
   std::string unique_name = check_name_is_unique ? unique_layer_group_name(*this, name) :
                                                    std::string(name);
-  bke::greasepencil::LayerGroup *new_group = MEM_new<bke::greasepencil::LayerGroup>(__func__,
-                                                                                    unique_name);
-  return root_group().add_node(new_group->as_node()).as_group();
+  bke::greasepencil::LayerGroup &new_group = *MEM_new<bke::greasepencil::LayerGroup>(__func__,
+                                                                                     unique_name);
+  return root_group().add_node(new_group.as_node()).as_group();
 }
 
 bke::greasepencil::LayerGroup &GreasePencil::add_layer_group(
@@ -4651,108 +4650,108 @@ IndexMask GreasePencil::layer_selection_by_name(const StringRef name,
   return {};
 }
 
-static GreasePencilModifierInfluenceData *influence_data_from_modifier(ModifierData *md)
+static GreasePencilModifierInfluenceData *influence_data_from_modifier(ModifierData &md)
 {
-  switch (md->type) {
+  switch (md.type) {
     case eModifierType_GreasePencilArmature: {
-      auto *amd = reinterpret_cast<GreasePencilArmatureModifierData *>(md);
-      return &amd->influence;
+      auto &amd = reinterpret_cast<GreasePencilArmatureModifierData &>(md);
+      return &amd.influence;
     }
     case eModifierType_GreasePencilArray: {
-      auto *mmd = reinterpret_cast<GreasePencilArrayModifierData *>(md);
-      return &mmd->influence;
+      auto &mmd = reinterpret_cast<GreasePencilArrayModifierData &>(md);
+      return &mmd.influence;
     }
     case eModifierType_GreasePencilBuild: {
-      auto *bmd = reinterpret_cast<GreasePencilBuildModifierData *>(md);
-      return &bmd->influence;
+      auto &bmd = reinterpret_cast<GreasePencilBuildModifierData &>(md);
+      return &bmd.influence;
     }
     case eModifierType_GreasePencilColor: {
-      auto *cmd = reinterpret_cast<GreasePencilColorModifierData *>(md);
-      return &cmd->influence;
+      auto &cmd = reinterpret_cast<GreasePencilColorModifierData &>(md);
+      return &cmd.influence;
     }
     case eModifierType_GreasePencilDash: {
-      auto *dmd = reinterpret_cast<GreasePencilDashModifierData *>(md);
-      return &dmd->influence;
+      auto &dmd = reinterpret_cast<GreasePencilDashModifierData &>(md);
+      return &dmd.influence;
     }
     case eModifierType_GreasePencilEnvelope: {
-      auto *emd = reinterpret_cast<GreasePencilEnvelopeModifierData *>(md);
-      return &emd->influence;
+      auto &emd = reinterpret_cast<GreasePencilEnvelopeModifierData &>(md);
+      return &emd.influence;
     }
     case eModifierType_GreasePencilHook: {
-      auto *hmd = reinterpret_cast<GreasePencilHookModifierData *>(md);
-      return &hmd->influence;
+      auto &hmd = reinterpret_cast<GreasePencilHookModifierData &>(md);
+      return &hmd.influence;
     }
     case eModifierType_GreasePencilLattice: {
-      auto *lmd = reinterpret_cast<GreasePencilLatticeModifierData *>(md);
-      return &lmd->influence;
+      auto &lmd = reinterpret_cast<GreasePencilLatticeModifierData &>(md);
+      return &lmd.influence;
     }
     case eModifierType_GreasePencilLength: {
-      auto *lmd = reinterpret_cast<GreasePencilLengthModifierData *>(md);
-      return &lmd->influence;
+      auto &lmd = reinterpret_cast<GreasePencilLengthModifierData &>(md);
+      return &lmd.influence;
     }
     case eModifierType_GreasePencilMirror: {
-      auto *mmd = reinterpret_cast<GreasePencilMirrorModifierData *>(md);
-      return &mmd->influence;
+      auto &mmd = reinterpret_cast<GreasePencilMirrorModifierData &>(md);
+      return &mmd.influence;
     }
     case eModifierType_GreasePencilMultiply: {
-      auto *mmd = reinterpret_cast<GreasePencilMultiModifierData *>(md);
-      return &mmd->influence;
+      auto &mmd = reinterpret_cast<GreasePencilMultiModifierData &>(md);
+      return &mmd.influence;
     }
     case eModifierType_GreasePencilNoise: {
-      auto *nmd = reinterpret_cast<GreasePencilNoiseModifierData *>(md);
-      return &nmd->influence;
+      auto &nmd = reinterpret_cast<GreasePencilNoiseModifierData &>(md);
+      return &nmd.influence;
     }
     case eModifierType_GreasePencilOffset: {
-      auto *omd = reinterpret_cast<GreasePencilOffsetModifierData *>(md);
-      return &omd->influence;
+      auto &omd = reinterpret_cast<GreasePencilOffsetModifierData &>(md);
+      return &omd.influence;
     }
     case eModifierType_GreasePencilOpacity: {
-      auto *omd = reinterpret_cast<GreasePencilOpacityModifierData *>(md);
-      return &omd->influence;
+      auto &omd = reinterpret_cast<GreasePencilOpacityModifierData &>(md);
+      return &omd.influence;
     }
     case eModifierType_GreasePencilOutline: {
-      auto *omd = reinterpret_cast<GreasePencilOutlineModifierData *>(md);
-      return &omd->influence;
+      auto &omd = reinterpret_cast<GreasePencilOutlineModifierData &>(md);
+      return &omd.influence;
     }
     case eModifierType_GreasePencilShrinkwrap: {
-      auto *smd = reinterpret_cast<GreasePencilShrinkwrapModifierData *>(md);
-      return &smd->influence;
+      auto &smd = reinterpret_cast<GreasePencilShrinkwrapModifierData &>(md);
+      return &smd.influence;
     }
     case eModifierType_GreasePencilSimplify: {
-      auto *smd = reinterpret_cast<GreasePencilSimplifyModifierData *>(md);
-      return &smd->influence;
+      auto &smd = reinterpret_cast<GreasePencilSimplifyModifierData &>(md);
+      return &smd.influence;
     }
     case eModifierType_GreasePencilSmooth: {
-      auto *smd = reinterpret_cast<GreasePencilSmoothModifierData *>(md);
-      return &smd->influence;
+      auto &smd = reinterpret_cast<GreasePencilSmoothModifierData &>(md);
+      return &smd.influence;
     }
     case eModifierType_GreasePencilSubdiv: {
-      auto *smd = reinterpret_cast<GreasePencilSubdivModifierData *>(md);
-      return &smd->influence;
+      auto &smd = reinterpret_cast<GreasePencilSubdivModifierData &>(md);
+      return &smd.influence;
     }
     case eModifierType_GreasePencilTexture: {
-      auto *tmd = reinterpret_cast<GreasePencilTextureModifierData *>(md);
-      return &tmd->influence;
+      auto &tmd = reinterpret_cast<GreasePencilTextureModifierData &>(md);
+      return &tmd.influence;
     }
     case eModifierType_GreasePencilThickness: {
-      auto *tmd = reinterpret_cast<GreasePencilThickModifierData *>(md);
-      return &tmd->influence;
+      auto &tmd = reinterpret_cast<GreasePencilThickModifierData &>(md);
+      return &tmd.influence;
     }
     case eModifierType_GreasePencilTime: {
-      auto *tmd = reinterpret_cast<GreasePencilTimeModifierData *>(md);
-      return &tmd->influence;
+      auto &tmd = reinterpret_cast<GreasePencilTimeModifierData &>(md);
+      return &tmd.influence;
     }
     case eModifierType_GreasePencilTint: {
-      auto *tmd = reinterpret_cast<GreasePencilTintModifierData *>(md);
-      return &tmd->influence;
+      auto &tmd = reinterpret_cast<GreasePencilTintModifierData &>(md);
+      return &tmd.influence;
     }
     case eModifierType_GreasePencilWeightAngle: {
-      auto *wmd = reinterpret_cast<GreasePencilWeightAngleModifierData *>(md);
-      return &wmd->influence;
+      auto &wmd = reinterpret_cast<GreasePencilWeightAngleModifierData &>(md);
+      return &wmd.influence;
     }
     case eModifierType_GreasePencilWeightProximity: {
-      auto *wmd = reinterpret_cast<GreasePencilWeightProximityModifierData *>(md);
-      return &wmd->influence;
+      auto &wmd = reinterpret_cast<GreasePencilWeightProximityModifierData &>(md);
+      return &wmd.influence;
     }
     case eModifierType_GreasePencilLineart:
       ATTR_FALLTHROUGH;
@@ -4808,11 +4807,11 @@ void GreasePencil::rename_node(Main &bmain,
       MutableCStr dst_layer_name;
       /* LineArt doesn't use the `GreasePencilModifierInfluenceData` struct. */
       if (md.type == eModifierType_GreasePencilLineart) {
-        auto *lmd = reinterpret_cast<GreasePencilLineartModifierData *>(&md);
-        dst_layer_name = MutableCStr(lmd->target_layer);
+        auto &lmd = reinterpret_cast<GreasePencilLineartModifierData &>(md);
+        dst_layer_name = MutableCStr(lmd.target_layer);
       }
       else if (GreasePencilModifierInfluenceData *influence_data = influence_data_from_modifier(
-                   &md))
+                   md))
       {
         dst_layer_name = MutableCStr(influence_data->layer_name);
       }
@@ -4894,13 +4893,13 @@ void GreasePencil::remove_layer(bke::greasepencil::Layer &layer)
 
   /* Remove drawings. */
   for (const GreasePencilFrame frame : layer.frames().values()) {
-    GreasePencilDrawingBase *drawing_base = this->drawing(frame.drawing_index);
-    if (drawing_base->type != GP_DRAWING) {
+    GreasePencilDrawingBase &drawing_base = *this->drawing(frame.drawing_index);
+    if (drawing_base.type != GP_DRAWING) {
       /* TODO: Remove drawing reference. */
       continue;
     }
-    GreasePencilDrawing *drawing = reinterpret_cast<GreasePencilDrawing *>(drawing_base);
-    drawing->wrap().remove_user();
+    const GreasePencilDrawing &drawing = reinterpret_cast<GreasePencilDrawing &>(drawing_base);
+    drawing.wrap().remove_user();
   }
   this->remove_drawings_with_no_users();
 
@@ -4947,7 +4946,7 @@ void GreasePencil::remove_group(bke::greasepencil::LayerGroup &group, const bool
   MEM_delete(&group);
 }
 
-void GreasePencil::print_layer_tree()
+void GreasePencil::print_layer_tree() const
 {
   using namespace blender::bke::greasepencil;
   this->root_group().print_nodes("Layer Tree:");
@@ -4972,9 +4971,10 @@ void GreasePencil::validate_drawing_user_counts()
   using namespace blender::bke::greasepencil;
   Array<int> actual_user_counts = this->count_frame_users_for_drawings();
   for (const int drawing_i : this->drawings().index_range()) {
-    const GreasePencilDrawingBase *drawing_base = this->drawing(drawing_i);
-    if (drawing_base->type != GP_DRAWING_REFERENCE) {
-      const Drawing &drawing = reinterpret_cast<const GreasePencilDrawing *>(drawing_base)->wrap();
+    const GreasePencilDrawingBase &drawing_base = *this->drawing(drawing_i);
+    if (drawing_base.type != GP_DRAWING_REFERENCE) {
+      const Drawing &drawing =
+          reinterpret_cast<const GreasePencilDrawing *>(&drawing_base)->wrap();
       /* Ignore `fake_user` flag. */
       BLI_assert(drawing.user_count() == actual_user_counts[drawing_i]);
     }
@@ -4987,7 +4987,7 @@ bke::AttributeAccessor GreasePencil::attributes() const
   return bke::AttributeAccessor(this, bke::greasepencil::get_attribute_accessor_functions());
 }
 
-bke::MutableAttributeAccessor GreasePencil::attributes_for_write()
+bke::MutableAttributeAccessor GreasePencil::attributes_for_write() const
 {
   return bke::MutableAttributeAccessor(this,
                                        bke::greasepencil::get_attribute_accessor_functions());
@@ -5010,10 +5010,10 @@ static size_t drawing_struct_size(const GreasePencilDrawingType type)
   return sizeof(GreasePencilDrawingBase);
 }
 
-static void read_drawing_array(GreasePencil &grease_pencil, BlendDataReader *reader)
+static void read_drawing_array(GreasePencil &grease_pencil, BlendDataReader &reader)
 {
   BLO_read_pointer_array_and_validate_size(
-      reader, &grease_pencil.drawing_array, &grease_pencil.drawing_array_num);
+      &reader, &grease_pencil.drawing_array, &grease_pencil.drawing_array_num);
   for (int i = 0; i < grease_pencil.drawing_array_num; i++) {
     BLO_read_struct_with_type_size<GreasePencilDrawingBase>(
         reader, &grease_pencil.drawing_array[i], [](const GreasePencilDrawingBase &drawing) {
@@ -5031,10 +5031,10 @@ static void read_drawing_array(GreasePencil &grease_pencil, BlendDataReader *rea
 
     switch (GreasePencilDrawingType(drawing_base->type)) {
       case GP_DRAWING: {
-        GreasePencilDrawing *drawing = reinterpret_cast<GreasePencilDrawing *>(drawing_base);
-        drawing->wrap().strokes_for_write().blend_read(*reader);
+        GreasePencilDrawing &drawing = *reinterpret_cast<GreasePencilDrawing *>(drawing_base);
+        drawing.wrap().strokes_for_write().blend_read(reader);
         /* Initialize runtime data. */
-        drawing->runtime = MEM_new<bke::greasepencil::DrawingRuntime>(__func__);
+        drawing.runtime = MEM_new<bke::greasepencil::DrawingRuntime>(__func__);
         break;
       }
       case GP_DRAWING_REFERENCE: {
@@ -5046,35 +5046,35 @@ static void read_drawing_array(GreasePencil &grease_pencil, BlendDataReader *rea
 
 static void write_drawing_array(GreasePencil &grease_pencil,
                                 ResourceScope &scope,
-                                BlendWriter *writer)
+                                BlendWriter &writer)
 {
-  writer->write_pointer_array(grease_pencil.drawing_array_num, grease_pencil.drawing_array);
+  writer.write_pointer_array(grease_pencil.drawing_array_num, grease_pencil.drawing_array);
   for (int i = 0; i < grease_pencil.drawing_array_num; i++) {
-    GreasePencilDrawingBase *drawing_base = grease_pencil.drawing_array[i];
-    switch (GreasePencilDrawingType(drawing_base->type)) {
+    GreasePencilDrawingBase &drawing_base = *grease_pencil.drawing_array[i];
+    switch (GreasePencilDrawingType(drawing_base.type)) {
       case GP_DRAWING: {
         GreasePencilDrawing &drawing_copy = scope.construct<GreasePencilDrawing>();
-        drawing_copy = *reinterpret_cast<GreasePencilDrawing *>(drawing_base);
+        drawing_copy = *reinterpret_cast<GreasePencilDrawing *>(&drawing_base);
         bke::CurvesGeometry &curves = drawing_copy.geometry.wrap();
 
         bke::CurvesGeometry::BlendWriteData write_data(writer, scope);
-        curves.blend_write_prepare(write_data, !writer->is_undo());
+        curves.blend_write_prepare(write_data, !writer.is_undo());
         drawing_copy.runtime = nullptr;
 
-        writer->write_struct_at_address_cast<GreasePencilDrawing>(
-            drawing_base,
+        writer.write_struct_at_address_cast<GreasePencilDrawing>(
+            &drawing_base,
             &drawing_copy,
             [](BlendStructWriter<GreasePencilDrawing> &struct_writer) {
               struct_writer.generated_ptr(
                   offsetof(GreasePencilDrawing, geometry.attribute_storage.dna_attributes));
             });
-        curves.blend_write(*writer, grease_pencil.id, write_data);
+        curves.blend_write(writer, grease_pencil.id, write_data);
         break;
       }
       case GP_DRAWING_REFERENCE: {
-        GreasePencilDrawingReference *drawing_reference =
-            reinterpret_cast<GreasePencilDrawingReference *>(drawing_base);
-        writer->write_struct(drawing_reference);
+        const GreasePencilDrawingReference *drawing_reference =
+            reinterpret_cast<GreasePencilDrawingReference *>(&drawing_base);
+        writer.write_struct(drawing_reference);
         break;
       }
     }
@@ -5112,7 +5112,7 @@ static void read_layer(BlendDataReader *reader,
   }
 
   /* Read layer masks. */
-  BLO_read_struct_list(reader, GreasePencilLayerMask, &node->masks);
+  BLO_read_struct_list(reader, GreasePencilLayerMask, node->masks);
   for (GreasePencilLayerMask &mask : node->masks) {
     BLO_read_string(reader, &mask.layer_name);
   }
@@ -5136,35 +5136,35 @@ static size_t layer_tree_node_struct_size(const GreasePencilLayerTreeNodeType ty
 }
 
 static void read_layer_tree_group(BlendDataReader *reader,
-                                  GreasePencilLayerTreeGroup *node,
+                                  GreasePencilLayerTreeGroup &node,
                                   GreasePencilLayerTreeGroup *parent)
 {
-  BLO_read_string(reader, &node->base.name);
-  node->base.parent = parent;
+  BLO_read_string(reader, &node.base.name);
+  node.base.parent = parent;
   /* Read list of children. */
   BLO_read_struct_list_with_type_size<GreasePencilLayerTreeNode>(
-      reader, &node->children, [](const GreasePencilLayerTreeNode &child) {
+      reader, node.children, [](const GreasePencilLayerTreeNode &child) {
         return layer_tree_node_struct_size(child.type);
       });
-  for (GreasePencilLayerTreeNode &child : node->children) {
+  for (GreasePencilLayerTreeNode &child : node.children) {
     switch (child.type) {
       case GP_LAYER_TREE_LEAF: {
         GreasePencilLayer *layer = reinterpret_cast<GreasePencilLayer *>(&child);
-        read_layer(reader, layer, node);
+        read_layer(reader, layer, &node);
         break;
       }
       case GP_LAYER_TREE_GROUP: {
-        GreasePencilLayerTreeGroup *group = reinterpret_cast<GreasePencilLayerTreeGroup *>(&child);
-        read_layer_tree_group(reader, group, node);
+        GreasePencilLayerTreeGroup &group = reinterpret_cast<GreasePencilLayerTreeGroup &>(child);
+        read_layer_tree_group(reader, group, &node);
         break;
       }
     }
   }
 
-  node->wrap().runtime = MEM_new<bke::greasepencil::LayerGroupRuntime>(__func__);
+  node.wrap().runtime = MEM_new<bke::greasepencil::LayerGroupRuntime>(__func__);
 }
 
-static void read_layer_tree(GreasePencil &grease_pencil, BlendDataReader *reader)
+static void read_layer_tree(GreasePencil &grease_pencil, BlendDataReader &reader)
 {
   /* Read root group. */
   BLO_read_struct(reader, GreasePencilLayerTreeGroup, &grease_pencil.root_group_ptr);
@@ -5176,42 +5176,42 @@ static void read_layer_tree(GreasePencil &grease_pencil, BlendDataReader *reader
     grease_pencil.set_active_node(nullptr);
     return;
   }
-  read_layer_tree_group(reader, grease_pencil.root_group_ptr, nullptr);
+  read_layer_tree_group(&reader, *grease_pencil.root_group_ptr, nullptr);
   /* Read active layer after the tree, so it is null if its node failed to read. */
   BLO_read_struct(reader, GreasePencilLayerTreeNode, &grease_pencil.active_node);
 
   grease_pencil.root_group_ptr->wrap().update_from_dna_read();
 }
 
-static void write_layer(BlendWriter *writer, GreasePencilLayer *node)
+static void write_layer(BlendWriter &writer, const GreasePencilLayer &node)
 {
-  writer->write_struct(node);
-  writer->write_string(node->base.name);
-  writer->write_string(node->parsubstr);
-  writer->write_string(node->viewlayername);
+  writer.write_struct(&node);
+  writer.write_string(node.base.name);
+  writer.write_string(node.parsubstr);
+  writer.write_string(node.viewlayername);
 
-  writer->write_int32_array(node->frames_storage.num, node->frames_storage.keys);
-  writer->write_struct_array(node->frames_storage.num, node->frames_storage.values);
+  writer.write_int32_array(node.frames_storage.num, node.frames_storage.keys);
+  writer.write_struct_array(node.frames_storage.num, node.frames_storage.values);
 
-  writer->write_struct_list(&node->masks);
-  for (GreasePencilLayerMask &mask : node->masks) {
-    writer->write_string(mask.layer_name);
+  writer.write_struct_list(node.masks);
+  for (const GreasePencilLayerMask &mask : node.masks) {
+    writer.write_string(mask.layer_name);
   }
 }
 
-static void write_layer_tree_group(BlendWriter *writer, GreasePencilLayerTreeGroup *node)
+static void write_layer_tree_group(BlendWriter &writer, GreasePencilLayerTreeGroup &node)
 {
-  writer->write_struct(node);
-  writer->write_string(node->base.name);
-  for (GreasePencilLayerTreeNode &child : node->children) {
+  writer.write_struct(&node);
+  writer.write_string(node.base.name);
+  for (GreasePencilLayerTreeNode &child : node.children) {
     switch (child.type) {
       case GP_LAYER_TREE_LEAF: {
-        GreasePencilLayer *layer = reinterpret_cast<GreasePencilLayer *>(&child);
+        const GreasePencilLayer &layer = reinterpret_cast<GreasePencilLayer &>(child);
         write_layer(writer, layer);
         break;
       }
       case GP_LAYER_TREE_GROUP: {
-        GreasePencilLayerTreeGroup *group = reinterpret_cast<GreasePencilLayerTreeGroup *>(&child);
+        GreasePencilLayerTreeGroup &group = reinterpret_cast<GreasePencilLayerTreeGroup &>(child);
         write_layer_tree_group(writer, group);
         break;
       }
@@ -5219,10 +5219,10 @@ static void write_layer_tree_group(BlendWriter *writer, GreasePencilLayerTreeGro
   }
 }
 
-static void write_layer_tree(GreasePencil &grease_pencil, BlendWriter *writer)
+static void write_layer_tree(GreasePencil &grease_pencil, BlendWriter &writer)
 {
   grease_pencil.root_group_ptr->wrap().prepare_for_dna_write();
-  write_layer_tree_group(writer, grease_pencil.root_group_ptr);
+  write_layer_tree_group(writer, *grease_pencil.root_group_ptr);
 }
 
 /** \} */

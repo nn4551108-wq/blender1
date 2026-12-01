@@ -432,7 +432,7 @@ static PyStructSequence_Desc app_translations_contexts_desc = {
 static PyObject *app_translations_contexts_make()
 {
   PyObject *translations_contexts;
-  BLT_i18n_contexts_descriptor *ctxt;
+  const BLT_i18n_contexts_descriptor *ctxt;
   int pos = 0;
 
   translations_contexts = PyStructSequence_New(&BlenderAppTranslationsContextsType);
@@ -907,7 +907,7 @@ static PyObject *app_translations_new(PyTypeObject *type, PyObject *args, PyObje
     _translations = reinterpret_cast<BlenderAppTranslations *>(type->tp_alloc(type, 0));
     if (_translations) {
       PyObject *py_ctxts;
-      BLT_i18n_contexts_descriptor *ctxt;
+      const BLT_i18n_contexts_descriptor *ctxt;
 
       _translations->contexts = app_translations_contexts_make();
 
@@ -929,13 +929,13 @@ static PyObject *app_translations_new(PyTypeObject *type, PyObject *args, PyObje
 
 static void app_translations_free(void *self_v)
 {
-  BlenderAppTranslations *self = static_cast<BlenderAppTranslations *>(self_v);
+  BlenderAppTranslations &self = *static_cast<BlenderAppTranslations *>(self_v);
 
-  Py_DECREF(self->contexts);
-  Py_DECREF(self->contexts_C_to_py);
-  Py_DECREF(self->py_messages);
+  Py_DECREF(self.contexts);
+  Py_DECREF(self.contexts_C_to_py);
+  Py_DECREF(self.py_messages);
 
-  PyObject_Del(self);
+  PyObject_Del(&self);
 #ifdef WITH_INTERNATIONAL
   _clear_translations_cache();
 #endif
@@ -1006,7 +1006,7 @@ PyObject *BPY_app_translations_struct()
 
   /* Let's finalize our contexts `PyStructSequence` definition! */
   {
-    BLT_i18n_contexts_descriptor *ctxt;
+    const BLT_i18n_contexts_descriptor *ctxt;
     PyStructSequence_Field *desc;
 
     /* We really populate the contexts' fields here! */

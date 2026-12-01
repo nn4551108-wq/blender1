@@ -77,9 +77,9 @@ struct ClosureToListItemsAccessor : public socket_items::SocketItemsAccessorDefa
                                              const eNodeSocketDatatype socket_type,
                                              const char *name)
   {
-    auto *storage = static_cast<GeometryNodeClosureToList *>(node.storage);
+    auto &storage = *static_cast<GeometryNodeClosureToList *>(node.storage);
     item.socket_type = socket_type;
-    item.identifier = storage->next_identifier++;
+    item.identifier = storage.next_identifier++;
     item.structure_type = NodeSocketInterfaceStructureType::Single;
     socket_items::set_item_name_and_make_unique<ClosureToListItemsAccessor>(node, item, name);
   }

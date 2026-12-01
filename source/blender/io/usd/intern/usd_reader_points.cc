@@ -42,7 +42,7 @@ void USDPointsReader::read_object_data(Main *bmain, pxr::UsdTimeCode time)
       geometry_set.get_component_for_write<bke::PointCloudComponent>().release();
 
   if (read_pointcloud != pointcloud) {
-    BKE_pointcloud_nomain_to_pointcloud(read_pointcloud, pointcloud);
+    BKE_pointcloud_nomain_to_pointcloud(*read_pointcloud, *pointcloud);
   }
 
   if (is_animated()) {
@@ -67,7 +67,7 @@ void USDPointsReader::read_geometry(bke::GeometrySet &geometry_set,
 
   if (pointcloud->totpoint != usd_positions.size()) {
     /* Size changed so we must reallocate. */
-    pointcloud = BKE_pointcloud_new_nomain(PointCloudType::Points, usd_positions.size());
+    pointcloud = &BKE_pointcloud_new_nomain(PointCloudType::Points, usd_positions.size());
   }
 
   /* Update point positions and radii */
@@ -101,20 +101,20 @@ void USDPointsReader::read_geometry(bke::GeometrySet &geometry_set,
    * See UsdGeomPointBased::GetNormalsAttr */
 
   /* Read in IDs, velocity, and generic data. */
-  this->read_ids(pointcloud, params.motion_sample_time);
-  this->read_velocities(pointcloud, params.motion_sample_time);
-  this->read_custom_data(pointcloud, params.motion_sample_time);
+  this->read_ids(*pointcloud, params.motion_sample_time);
+  this->read_velocities(*pointcloud, params.motion_sample_time);
+  this->read_custom_data(*pointcloud, params.motion_sample_time);
 
   geometry_set.replace_pointcloud(pointcloud);
 }
 
-void USDPointsReader::read_ids(PointCloud *pointcloud, const pxr::UsdTimeCode time) const
+void USDPointsReader::read_ids(const PointCloud &pointcloud, const pxr::UsdTimeCode time) const
 {
   pxr::VtInt64Array usd_ids;
   points_prim_.GetIdsAttr().Get(&usd_ids, time);
 
   if (!usd_ids.empty()) {
-    bke::MutableAttributeAccessor attributes = pointcloud->attributes_for_write();
+    bke::MutableAttributeAccessor attributes = pointcloud.attributes_for_write();
     bke::SpanAttributeWriter<int> ids = attributes.ensure_for_write_only_span<int>(
         "id", bke::AttrDomain::Point);
 
@@ -128,13 +128,14 @@ void USDPointsReader::read_ids(PointCloud *pointcloud, const pxr::UsdTimeCode ti
   }
 }
 
-void USDPointsReader::read_velocities(PointCloud *pointcloud, const pxr::UsdTimeCode time) const
+void USDPointsReader::read_velocities(const PointCloud &pointcloud,
+                                      const pxr::UsdTimeCode time) const
 {
   pxr::VtVec3fArray velocities;
   points_prim_.GetVelocitiesAttr().Get(&velocities, time);
 
   if (!velocities.empty()) {
-    bke::MutableAttributeAccessor attributes = pointcloud->attributes_for_write();
+    bke::MutableAttributeAccessor attributes = pointcloud.attributes_for_write();
     bke::SpanAttributeWriter<float3> velocity = attributes.ensure_for_write_only_span<float3>(
         "velocity", bke::AttrDomain::Point);
 
@@ -144,7 +145,8 @@ void USDPointsReader::read_velocities(PointCloud *pointcloud, const pxr::UsdTime
   }
 }
 
-void USDPointsReader::read_custom_data(PointCloud *pointcloud, const pxr::UsdTimeCode time) const
+void USDPointsReader::read_custom_data(const PointCloud &pointcloud,
+                                       const pxr::UsdTimeCode time) const
 {
   pxr::UsdGeomPrimvarsAPI pv_api(points_prim_);
 
@@ -161,7 +163,7 @@ void USDPointsReader::read_custom_data(PointCloud *pointcloud, const pxr::UsdTim
       return;
     }
 
-    bke::MutableAttributeAccessor attributes = pointcloud->attributes_for_write();
+    bke::MutableAttributeAccessor attributes = pointcloud.attributes_for_write();
     copy_primvar_to_blender_attribute(pv, time, *type, domain, {}, attributes);
   }
 }

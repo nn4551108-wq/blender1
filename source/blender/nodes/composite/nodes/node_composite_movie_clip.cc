@@ -39,24 +39,24 @@ static void node_declare(NodeDeclarationBuilder &b)
 
 static void node_init(bNodeTree * /*node_tree*/, bNode *node)
 {
-  MovieClipUser *user = MEM_new<MovieClipUser>(__func__);
-  node->storage = user;
-  user->framenr = 1;
+  MovieClipUser &user = *MEM_new<MovieClipUser>(__func__);
+  node->storage = &user;
+  user.framenr = 1;
 
   node->flag |= NODE_PREVIEW;
 }
 
 static void node_init_api(const bContext *C, PointerRNA *node_ptr)
 {
-  bNode *node = node_ptr->data_as<bNode>();
-  Scene *scene = CTX_data_scene(C);
-  node->id = id_cast<ID *>(scene->clip);
-  id_us_plus(node->id);
+  bNode &node = *node_ptr->data_as<bNode>();
+  Scene &scene = *CTX_data_scene(C);
+  node.id = id_cast<ID *>(scene.clip);
+  id_us_plus(node.id);
 }
 
 static void node_draw_buttons(ui::Layout &layout, bContext *C, PointerRNA *ptr)
 {
-  template_id(&layout, C, ptr, "clip", nullptr, "CLIP_OT_open", nullptr);
+  template_id(layout, C, ptr, "clip", nullptr, "CLIP_OT_open", nullptr);
 }
 
 static void node_draw_buttons_extended(ui::Layout &layout, bContext *C, PointerRNA *ptr)
@@ -84,7 +84,7 @@ class MovieClipOperation : public NodeOperation {
     IMB_freeImBuf(movie_clip_buffer);
   }
 
-  void compute_image(ImBuf *movie_clip_buffer, const float2 &pixel_size)
+  void compute_image(const ImBuf *movie_clip_buffer, const float2 &pixel_size)
   {
     Result &result = this->get_result("Image");
     if (!result.should_compute()) {
@@ -100,7 +100,7 @@ class MovieClipOperation : public NodeOperation {
     result.allocate_texture(Domain(size));
 
     if (context().use_gpu()) {
-      GPU_texture_update(result, GPU_DATA_FLOAT, movie_clip_buffer->float_data());
+      GPU_texture_update(*result, GPU_DATA_FLOAT, movie_clip_buffer->float_data());
     }
     else {
       const float *src = movie_clip_buffer->float_data();
@@ -115,7 +115,7 @@ class MovieClipOperation : public NodeOperation {
     result.domain().pixel_size = pixel_size;
   }
 
-  void compute_alpha(ImBuf *movie_clip_buffer, const float2 &pixel_size)
+  void compute_alpha(const ImBuf *movie_clip_buffer, const float2 &pixel_size)
   {
     Result &result = get_result("Alpha");
     if (!result.should_compute()) {
@@ -139,7 +139,7 @@ class MovieClipOperation : public NodeOperation {
         int64_t input_pixel_index = pixel_index * 4;
         alpha_values[pixel_index] = src[input_pixel_index + 3];
       });
-      GPU_texture_update(result, GPU_DATA_FLOAT, alpha_values.data());
+      GPU_texture_update(*result, GPU_DATA_FLOAT, alpha_values.data());
     }
     else {
       const float *src = movie_clip_buffer->float_data();
@@ -154,7 +154,7 @@ class MovieClipOperation : public NodeOperation {
     result.domain().pixel_size = pixel_size;
   }
 
-  void compute_stabilization_data(ImBuf *movie_clip_buffer)
+  void compute_stabilization_data(const ImBuf *movie_clip_buffer)
   {
     /* The movie clip buffer is invalid or missing, set appropriate fallback values. */
     if (!movie_clip_buffer) {
@@ -181,7 +181,7 @@ class MovieClipOperation : public NodeOperation {
       return;
     }
 
-    MovieClip *movie_clip = get_movie_clip();
+    MovieClip &movie_clip = *get_movie_clip();
     const int frame_number = BKE_movieclip_remap_scene_to_clip_frame(movie_clip,
                                                                      context().get_frame_number());
     const int width = movie_clip_buffer->x;
@@ -192,7 +192,7 @@ class MovieClipOperation : public NodeOperation {
     float2 offset;
     float scale, angle;
     BKE_tracking_stabilization_data_get(
-        movie_clip, frame_number, width, height, offset, &scale, &angle);
+        movie_clip, frame_number, width, height, offset, scale, angle);
 
     Result &x_offset_result = this->get_result("Offset X");
     if (x_offset_result.should_compute()) {
@@ -218,17 +218,17 @@ class MovieClipOperation : public NodeOperation {
 
   /* Get a float image buffer contacting the movie content at the current frame. If the movie clip
    * does not exist or is invalid, return nullptr. */
-  ImBuf *get_movie_clip_buffer()
+  ImBuf *get_movie_clip_buffer() const
   {
     MovieClip *movie_clip = get_movie_clip();
     if (!movie_clip) {
       return nullptr;
     }
 
-    MovieClipUser *movie_clip_user = get_movie_clip_user();
+    MovieClipUser &movie_clip_user = *get_movie_clip_user();
     BKE_movieclip_user_set_frame(movie_clip_user, context().get_frame_number());
 
-    ImBuf *movie_clip_buffer = BKE_movieclip_get_ibuf(movie_clip, movie_clip_user);
+    ImBuf *movie_clip_buffer = BKE_movieclip_get_ibuf(*movie_clip, movie_clip_user);
     if (!movie_clip_buffer) {
       return nullptr;
     }
@@ -238,7 +238,7 @@ class MovieClipOperation : public NodeOperation {
     }
 
     /* Create a float buffer from the byte buffer if it exists, if not, return nullptr. */
-    IMB_float_from_byte(movie_clip_buffer);
+    IMB_float_from_byte(*movie_clip_buffer);
     if (!movie_clip_buffer->float_data()) {
       return nullptr;
     }
@@ -246,12 +246,12 @@ class MovieClipOperation : public NodeOperation {
     return movie_clip_buffer;
   }
 
-  MovieClip *get_movie_clip()
+  MovieClip *get_movie_clip() const
   {
     return reinterpret_cast<MovieClip *>(node().id);
   }
 
-  MovieClipUser *get_movie_clip_user()
+  MovieClipUser *get_movie_clip_user() const
   {
     return static_cast<MovieClipUser *>(node().storage);
   }
@@ -266,7 +266,7 @@ static void node_register()
 {
   static bke::bNodeType ntype;
 
-  cmp_node_type_base(&ntype, "CompositorNodeMovieClip"_ustr, CMP_NODE_MOVIECLIP);
+  cmp_node_type_base(ntype, "CompositorNodeMovieClip"_ustr, CMP_NODE_MOVIECLIP);
   ntype.ui_name = "Movie Clip";
   ntype.ui_description =
       "Input image or movie from a movie clip data-block, typically used for motion tracking";

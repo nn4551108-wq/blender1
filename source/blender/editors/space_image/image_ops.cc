@@ -98,13 +98,16 @@ namespace blender {
 /** \name View Navigation Utilities
  * \{ */
 
-static void sima_zoom_set(
-    SpaceImage *sima, ARegion *region, float zoom, const float location[2], const bool zoom_to_pos)
+static void sima_zoom_set(SpaceImage &sima,
+                          const ARegion &region,
+                          float zoom,
+                          const float location[2],
+                          const bool zoom_to_pos)
 {
-  float oldzoom = sima->zoom;
+  float oldzoom = sima.zoom;
   int width, height;
 
-  sima->zoom = zoom;
+  sima.zoom = zoom;
 
   ED_space_image_get_size(sima, &width, &height);
 
@@ -118,16 +121,15 @@ static void sima_zoom_set(
   /* Check zoom limits. */
   /* Get largest dimensions for image and workspace for comparison. */
   float comp_image = std::max(width, height);
-  float comp_screen = std::max(BLI_rcti_size_x(&region->winrct), BLI_rcti_size_y(&region->winrct));
+  float comp_screen = std::max(BLI_rcti_size_x(&region.winrct), BLI_rcti_size_y(region.winrct));
   /* Stop when image size is less than minzoom ratio compared to screen size. */
-  if (comp_image * sima->zoom < comp_screen * sima_minzoom_image_over_screen &&
-      sima->zoom < oldzoom)
+  if (comp_image * sima.zoom < comp_screen * sima_minzoom_image_over_screen && sima.zoom < oldzoom)
   {
-    sima->zoom = oldzoom;
+    sima.zoom = oldzoom;
   }
   /* Stop when max relative screen bounds is smaller than apparent pixel size. */
-  else if (comp_screen * sima_maxzoom_pixel_over_screen <= sima->zoom && sima->zoom > oldzoom) {
-    sima->zoom = oldzoom;
+  else if (comp_screen * sima_maxzoom_pixel_over_screen <= sima.zoom && sima.zoom > oldzoom) {
+    sima.zoom = oldzoom;
   }
 
   if (zoom_to_pos && location) {
@@ -139,31 +141,31 @@ static void sima_zoom_set(
     w = width * aspx;
     h = height * aspy;
 
-    sima->xof += ((location[0] - 0.5f) * w - sima->xof) * (sima->zoom - oldzoom) / sima->zoom;
-    sima->yof += ((location[1] - 0.5f) * h - sima->yof) * (sima->zoom - oldzoom) / sima->zoom;
+    sima.xof += ((location[0] - 0.5f) * w - sima.xof) * (sima.zoom - oldzoom) / sima.zoom;
+    sima.yof += ((location[1] - 0.5f) * h - sima.yof) * (sima.zoom - oldzoom) / sima.zoom;
   }
 
   Image *ima = ED_space_image(sima);
   if (ima) {
-    ima->runtime->view_zoom = sima->zoom;
-    ima->runtime->view_offset[0] = sima->xof;
-    ima->runtime->view_offset[1] = sima->yof;
+    ima->runtime->view_zoom = sima.zoom;
+    ima->runtime->view_offset[0] = sima.xof;
+    ima->runtime->view_offset[1] = sima.yof;
   }
 }
 
-static void sima_zoom_set_factor(SpaceImage *sima,
-                                 ARegion *region,
+static void sima_zoom_set_factor(SpaceImage &sima,
+                                 const ARegion &region,
                                  float zoomfac,
                                  const float location[2],
                                  const bool zoom_to_pos)
 {
-  sima_zoom_set(sima, region, sima->zoom * zoomfac, location, zoom_to_pos);
+  sima_zoom_set(sima, region, sima.zoom * zoomfac, location, zoom_to_pos);
 }
 
 /**
  * Fits the view to the bounds exactly, caller should add margin if needed.
  */
-static void sima_zoom_set_from_bounds(SpaceImage *sima, ARegion *region, const rctf *bounds)
+static void sima_zoom_set_from_bounds(SpaceImage &sima, const ARegion &region, const rctf &bounds)
 {
   int image_size[2];
   float aspx, aspy;
@@ -175,12 +177,12 @@ static void sima_zoom_set_from_bounds(SpaceImage *sima, ARegion *region, const r
   image_size[1] = image_size[1] * aspy;
 
   /* adjust offset and zoom */
-  sima->xof = roundf((BLI_rctf_cent_x(bounds) - 0.5f) * image_size[0]);
-  sima->yof = roundf((BLI_rctf_cent_y(bounds) - 0.5f) * image_size[1]);
+  sima.xof = roundf((BLI_rctf_cent_x(bounds) - 0.5f) * image_size[0]);
+  sima.yof = roundf((BLI_rctf_cent_y(bounds) - 0.5f) * image_size[1]);
 
   float size_xy[2], size;
-  size_xy[0] = BLI_rcti_size_x(&region->winrct) / (BLI_rctf_size_x(bounds) * image_size[0]);
-  size_xy[1] = BLI_rcti_size_y(&region->winrct) / (BLI_rctf_size_y(bounds) * image_size[1]);
+  size_xy[0] = BLI_rcti_size_x(&region.winrct) / (BLI_rctf_size_x(bounds) * image_size[0]);
+  size_xy[1] = BLI_rcti_size_y(region.winrct) / (BLI_rctf_size_y(bounds) * image_size[1]);
 
   size = min_ff(size_xy[0], size_xy[1]);
   CLAMP_MAX(size, 100.0f);
@@ -199,7 +201,7 @@ static Image *image_from_context(const bContext *C)
   }
 
   /* Image editor. */
-  SpaceImage *sima = CTX_wm_space_image(C);
+  SpaceImage *sima = CTX_wm_space_image(*C);
   return (sima) ? sima->image : nullptr;
 }
 
@@ -215,20 +217,20 @@ static ImageUser *image_user_from_context(const bContext *C)
   }
 
   /* Image editor. */
-  SpaceImage *sima = CTX_wm_space_image(C);
+  SpaceImage *sima = CTX_wm_space_image(*C);
   return (sima) ? &sima->iuser : nullptr;
 }
 
 static ImageUser image_user_from_context_and_active_tile(const bContext *C, Image *ima)
 {
   /* Try to get image user from context if available, otherwise use default. */
-  ImageUser *iuser_context = image_user_from_context(C);
+  const ImageUser *iuser_context = image_user_from_context(C);
   ImageUser iuser;
   if (iuser_context) {
     iuser = *iuser_context;
   }
   else {
-    BKE_imageuser_default(&iuser);
+    BKE_imageuser_default(iuser);
   }
 
   /* Use the file associated with the active tile. Otherwise use the first tile. */
@@ -265,7 +267,7 @@ static bool image_from_context_editable_has_data_poll_active_tile(bContext *C)
   Image *ima = image_from_context(C);
 
   if (ima && !ID_IS_EDITABLE(&ima->id)) {
-    CTX_wm_operator_poll_msg_set(C, "Image is not editable");
+    CTX_wm_operator_poll_msg_set(*C, "Image is not editable");
     return false;
   }
 
@@ -277,15 +279,15 @@ static bool image_from_context_editable_has_data_poll_active_tile(bContext *C)
 static bool image_not_packed_poll(bContext *C)
 {
   /* Do not run 'replace' on packed images, it does not give user expected results at all. */
-  Image *ima = image_from_context(C);
+  const Image *ima = image_from_context(C);
   return (ima && ima->packedfiles.is_empty());
 }
 
-static void image_view_all(SpaceImage *sima, ARegion *region, wmOperator *op)
+static void image_view_all(SpaceImage &sima, const ARegion &region, wmOperator &op)
 {
   float aspx, aspy, zoomx, zoomy, w, h;
   int width, height;
-  const bool fit_view = RNA_boolean_get(op->ptr, "fit_view");
+  const bool fit_view = RNA_boolean_get(op.ptr, "fit_view");
 
   ED_space_image_get_size(sima, &width, &height);
   ED_space_image_get_aspect(sima, &aspx, &aspy);
@@ -294,16 +296,16 @@ static void image_view_all(SpaceImage *sima, ARegion *region, wmOperator *op)
   h = height * aspy;
 
   float xof = 0.0f, yof = 0.0f;
-  if ((sima->image == nullptr) || (sima->image->source == IMA_SRC_TILED)) {
+  if ((sima.image == nullptr) || (sima.image->source == IMA_SRC_TILED)) {
     /* Extend the shown area to cover all UDIM tiles. */
     int x_tiles, y_tiles;
-    if (sima->image == nullptr) {
-      x_tiles = sima->tile_grid_shape[0];
-      y_tiles = sima->tile_grid_shape[1];
+    if (sima.image == nullptr) {
+      x_tiles = sima.tile_grid_shape[0];
+      y_tiles = sima.tile_grid_shape[1];
     }
     else {
       x_tiles = y_tiles = 1;
-      for (ImageTile &tile : sima->image->tiles) {
+      for (const ImageTile &tile : sima.image->tiles) {
         int tile_x = (tile.tile_number - 1001) % 10;
         int tile_y = (tile.tile_number - 1001) / 10;
         x_tiles = max_ii(x_tiles, tile_x + 1);
@@ -317,8 +319,8 @@ static void image_view_all(SpaceImage *sima, ARegion *region, wmOperator *op)
   }
 
   /* check if the image will fit in the image with (zoom == 1) */
-  width = BLI_rcti_size_x(&region->winrct) + 1;
-  height = BLI_rcti_size_y(&region->winrct) + 1;
+  width = BLI_rcti_size_x(&region.winrct) + 1;
+  height = BLI_rcti_size_y(region.winrct) + 1;
 
   if (fit_view) {
     const int margin = 5; /* margin from border */
@@ -341,20 +343,20 @@ static void image_view_all(SpaceImage *sima, ARegion *region, wmOperator *op)
     }
   }
 
-  sima->xof = xof;
-  sima->yof = yof;
+  sima.xof = xof;
+  sima.yof = yof;
 
   Image *ima = ED_space_image(sima);
   if (ima) {
-    ima->runtime->view_zoom = sima->zoom;
-    ima->runtime->view_offset[0] = sima->xof;
-    ima->runtime->view_offset[1] = sima->yof;
+    ima->runtime->view_zoom = sima.zoom;
+    ima->runtime->view_offset[0] = sima.xof;
+    ima->runtime->view_offset[1] = sima.yof;
   }
 }
 
 bool space_image_poll(bContext *C)
 {
-  SpaceImage *sima = CTX_wm_space_image(C);
+  const SpaceImage *sima = CTX_wm_space_image(*C);
   if (sima == nullptr) {
     return false;
   }
@@ -363,11 +365,11 @@ bool space_image_poll(bContext *C)
 
 bool space_image_main_region_poll(bContext *C)
 {
-  SpaceImage *sima = CTX_wm_space_image(C);
+  const SpaceImage *sima = CTX_wm_space_image(*C);
   if (sima == nullptr) {
     return false;
   }
-  ARegion *region = CTX_wm_region(C);
+  const ARegion *region = CTX_wm_region(*C);
   if (!(region && region->regiontype == RGN_TYPE_WINDOW)) {
     return false;
   }
@@ -377,11 +379,11 @@ bool space_image_main_region_poll(bContext *C)
 /** For #IMAGE_OT_curves_point_set to avoid sampling when in uv smooth mode or edit-mode. */
 static bool space_image_main_area_not_uv_brush_poll(bContext *C)
 {
-  SpaceImage *sima = CTX_wm_space_image(C);
+  const SpaceImage *sima = CTX_wm_space_image(*C);
   if (sima == nullptr) {
     return false;
   }
-  ARegion *region = CTX_wm_region(C);
+  const ARegion *region = CTX_wm_region(*C);
   if (!(region && region->regiontype == RGN_TYPE_WINDOW)) {
     return false;
   }
@@ -408,61 +410,61 @@ struct ViewPanData {
 
 }  // namespace
 
-static void image_view_pan_init(bContext *C, wmOperator *op, const wmEvent *event)
+static void image_view_pan_init(const bContext &C, wmOperator &op, const wmEvent &event)
 {
-  wmWindow *win = CTX_wm_window(C);
-  SpaceImage *sima = CTX_wm_space_image(C);
+  wmWindow &win = *CTX_wm_window(C);
+  const SpaceImage &sima = *CTX_wm_space_image(C);
   ViewPanData *vpd;
 
-  op->customdata = vpd = MEM_new_zeroed<ViewPanData>("ImageViewPanData");
+  op.customdata = vpd = MEM_new_zeroed<ViewPanData>("ImageViewPanData");
 
   /* Grab will be set when running from gizmo. */
   vpd->own_cursor = WM_cursor_modal_is_set_ok(win);
   if (vpd->own_cursor) {
-    WM_cursor_modal_set(win, WM_CURSOR_NSEW_SCROLL);
+    WM_cursor_modal_set(&win, WM_CURSOR_NSEW_SCROLL);
   }
 
-  vpd->x = event->xy[0];
-  vpd->y = event->xy[1];
-  vpd->xof = sima->xof;
-  vpd->yof = sima->yof;
-  vpd->launch_event = WM_userdef_event_type_from_keymap_type(event->type);
+  vpd->x = event.xy[0];
+  vpd->y = event.xy[1];
+  vpd->xof = sima.xof;
+  vpd->yof = sima.yof;
+  vpd->launch_event = WM_userdef_event_type_from_keymap_type(event.type);
 
-  WM_event_add_modal_handler(C, op);
+  WM_event_add_modal_handler(&C, &op);
 }
 
-static void image_view_pan_exit(bContext *C, wmOperator *op, bool cancel)
+static void image_view_pan_exit(const bContext &C, wmOperator &op, bool cancel)
 {
   SpaceImage *sima = CTX_wm_space_image(C);
-  ViewPanData *vpd = static_cast<ViewPanData *>(op->customdata);
+  const ViewPanData &vpd = *static_cast<ViewPanData *>(op.customdata);
 
   if (cancel) {
-    sima->xof = vpd->xof;
-    sima->yof = vpd->yof;
+    sima->xof = vpd.xof;
+    sima->yof = vpd.yof;
     ED_region_tag_redraw(CTX_wm_region(C));
   }
 
-  if (vpd->own_cursor) {
+  if (vpd.own_cursor) {
     WM_cursor_modal_restore(CTX_wm_window(C));
   }
-  MEM_delete(vpd);
+  MEM_delete(&vpd);
 }
 
 static wmOperatorStatus image_view_pan_exec(bContext *C, wmOperator *op)
 {
-  SpaceImage *sima = CTX_wm_space_image(C);
+  SpaceImage &sima = *CTX_wm_space_image(*C);
   float offset[2];
 
   RNA_float_get_array(op->ptr, "offset", offset);
-  sima->xof += offset[0];
-  sima->yof += offset[1];
+  sima.xof += offset[0];
+  sima.yof += offset[1];
 
-  ED_region_tag_redraw(CTX_wm_region(C));
+  ED_region_tag_redraw(CTX_wm_region(*C));
 
   Image *ima = ED_space_image(sima);
   if (ima) {
-    ima->runtime->view_offset[0] = sima->xof;
-    ima->runtime->view_offset[1] = sima->yof;
+    ima->runtime->view_offset[0] = sima.xof;
+    ima->runtime->view_offset[1] = sima.yof;
   }
 
   return OPERATOR_FINISHED;
@@ -471,25 +473,25 @@ static wmOperatorStatus image_view_pan_exec(bContext *C, wmOperator *op)
 static wmOperatorStatus image_view_pan_invoke(bContext *C, wmOperator *op, const wmEvent *event)
 {
   if (event->type == MOUSEPAN) {
-    SpaceImage *sima = CTX_wm_space_image(C);
+    const SpaceImage &sima = *CTX_wm_space_image(*C);
     float offset[2];
 
-    offset[0] = (event->prev_xy[0] - event->xy[0]) / sima->zoom;
-    offset[1] = (event->prev_xy[1] - event->xy[1]) / sima->zoom;
+    offset[0] = (event->prev_xy[0] - event->xy[0]) / sima.zoom;
+    offset[1] = (event->prev_xy[1] - event->xy[1]) / sima.zoom;
     RNA_float_set_array(op->ptr, "offset", offset);
 
     image_view_pan_exec(C, op);
     return OPERATOR_FINISHED;
   }
 
-  image_view_pan_init(C, op, event);
+  image_view_pan_init(*C, *op, *event);
   return OPERATOR_RUNNING_MODAL;
 }
 
 static wmOperatorStatus image_view_pan_modal(bContext *C, wmOperator *op, const wmEvent *event)
 {
-  SpaceImage *sima = CTX_wm_space_image(C);
-  ViewPanData *vpd = static_cast<ViewPanData *>(op->customdata);
+  SpaceImage *sima = CTX_wm_space_image(*C);
+  const ViewPanData *vpd = static_cast<ViewPanData *>(op->customdata);
   float offset[2];
 
   switch (event->type) {
@@ -503,7 +505,7 @@ static wmOperatorStatus image_view_pan_modal(bContext *C, wmOperator *op, const 
       break;
     default:
       if (event->type == vpd->launch_event && event->val == KM_RELEASE) {
-        image_view_pan_exit(C, op, false);
+        image_view_pan_exit(*C, *op, false);
         return OPERATOR_FINISHED;
       }
       break;
@@ -514,7 +516,7 @@ static wmOperatorStatus image_view_pan_modal(bContext *C, wmOperator *op, const 
 
 static void image_view_pan_cancel(bContext *C, wmOperator *op)
 {
-  image_view_pan_exit(C, op, true);
+  image_view_pan_exit(*C, *op, true);
 }
 
 void IMAGE_OT_view_pan(wmOperatorType *ot)
@@ -575,74 +577,74 @@ struct ViewZoomData {
 
 }  // namespace
 
-static void image_view_zoom_init(bContext *C, wmOperator *op, const wmEvent *event)
+static void image_view_zoom_init(const bContext &C, wmOperator &op, const wmEvent &event)
 {
-  wmWindow *win = CTX_wm_window(C);
-  SpaceImage *sima = CTX_wm_space_image(C);
-  ARegion *region = CTX_wm_region(C);
+  wmWindow &win = *CTX_wm_window(C);
+  SpaceImage &sima = *CTX_wm_space_image(C);
+  ARegion &region = *CTX_wm_region(C);
   ViewZoomData *vpd;
 
-  op->customdata = vpd = MEM_new_zeroed<ViewZoomData>("ImageViewZoomData");
+  op.customdata = vpd = MEM_new_zeroed<ViewZoomData>("ImageViewZoomData");
 
   /* Grab will be set when running from gizmo. */
   vpd->own_cursor = WM_cursor_modal_is_set_ok(win);
   if (vpd->own_cursor) {
-    WM_cursor_modal_set(win, WM_CURSOR_NSEW_SCROLL);
+    WM_cursor_modal_set(&win, WM_CURSOR_NSEW_SCROLL);
   }
 
-  vpd->origx = event->xy[0];
-  vpd->origy = event->xy[1];
-  vpd->zoom = sima->zoom;
+  vpd->origx = event.xy[0];
+  vpd->origy = event.xy[1];
+  vpd->zoom = sima.zoom;
   vpd->snap = false;
-  vpd->launch_event = WM_userdef_event_type_from_keymap_type(event->type);
+  vpd->launch_event = WM_userdef_event_type_from_keymap_type(event.type);
 
   ui::view2d_region_to_view(
-      &region->v2d, event->mval[0], event->mval[1], &vpd->location[0], &vpd->location[1]);
+      &region.v2d, event.mval[0], event.mval[1], &vpd->location[0], &vpd->location[1]);
 
   if (U.viewzoom == USER_ZOOM_CONTINUE) {
     /* needs a timer to continue redrawing */
-    vpd->timer = WM_event_timer_add(CTX_wm_manager(C), CTX_wm_window(C), TIMER, 0.01f);
+    vpd->timer = &WM_event_timer_add(*CTX_wm_manager(C), CTX_wm_window(C), TIMER, 0.01f);
     vpd->timer_lastdraw = BLI_time_now_seconds();
   }
 
-  vpd->sima = sima;
+  vpd->sima = &sima;
   vpd->area = CTX_wm_area(C);
-  vpd->region = region;
+  vpd->region = &region;
 
-  WM_event_add_modal_handler(C, op);
+  WM_event_add_modal_handler(&C, &op);
 }
 
-static void image_view_zoom_exit(bContext *C, wmOperator *op, bool cancel)
+static void image_view_zoom_exit(bContext &C, wmOperator &op, bool cancel)
 {
   SpaceImage *sima = CTX_wm_space_image(C);
-  ViewZoomData *vpd = static_cast<ViewZoomData *>(op->customdata);
+  ViewZoomData &vpd = *static_cast<ViewZoomData *>(op.customdata);
 
   if (cancel) {
-    sima->zoom = vpd->zoom;
+    sima->zoom = vpd.zoom;
     ED_region_tag_redraw(CTX_wm_region(C));
   }
 
-  ED_area_status_text(vpd->area, nullptr);
-  ED_workspace_status_text(C, nullptr);
+  ED_area_status_text(vpd.area, nullptr);
+  ED_workspace_status_text(&C, nullptr);
 
-  if (vpd->timer) {
-    WM_event_timer_remove(CTX_wm_manager(C), vpd->timer->win, vpd->timer);
+  if (vpd.timer) {
+    WM_event_timer_remove(*CTX_wm_manager(C), vpd.timer->win, vpd.timer);
   }
 
-  if (vpd->own_cursor) {
+  if (vpd.own_cursor) {
     WM_cursor_modal_restore(CTX_wm_window(C));
   }
-  MEM_delete(vpd);
+  MEM_delete(&vpd);
 }
 
 static wmOperatorStatus image_view_zoom_exec(bContext *C, wmOperator *op)
 {
-  SpaceImage *sima = CTX_wm_space_image(C);
-  ARegion *region = CTX_wm_region(C);
+  SpaceImage &sima = *CTX_wm_space_image(*C);
+  ARegion &region = *CTX_wm_region(*C);
 
   sima_zoom_set_factor(sima, region, RNA_float_get(op->ptr, "factor"), nullptr, false);
 
-  ED_region_tag_redraw(region);
+  ED_region_tag_redraw(&region);
 
   return OPERATOR_FINISHED;
 }
@@ -656,12 +658,12 @@ enum {
 static wmOperatorStatus image_view_zoom_invoke(bContext *C, wmOperator *op, const wmEvent *event)
 {
   if (ELEM(event->type, MOUSEZOOM, MOUSEPAN)) {
-    SpaceImage *sima = CTX_wm_space_image(C);
-    ARegion *region = CTX_wm_region(C);
+    SpaceImage &sima = *CTX_wm_space_image(*C);
+    ARegion &region = *CTX_wm_region(*C);
     float delta, factor, location[2];
 
     ui::view2d_region_to_view(
-        &region->v2d, event->mval[0], event->mval[1], &location[0], &location[1]);
+        &region.v2d, event->mval[0], event->mval[1], &location[0], &location[1]);
 
     delta = event->prev_xy[0] - event->xy[0] + event->prev_xy[1] - event->xy[1];
 
@@ -674,20 +676,20 @@ static wmOperatorStatus image_view_zoom_invoke(bContext *C, wmOperator *op, cons
     const bool use_cursor_init = RNA_boolean_get(op->ptr, "use_cursor_init");
     sima_zoom_set(sima,
                   region,
-                  sima->zoom * factor,
+                  sima.zoom * factor,
                   location,
                   (use_cursor_init && (U.uiflag & USER_ZOOM_TO_MOUSEPOS)));
-    ED_region_tag_redraw(region);
+    ED_region_tag_redraw(&region);
 
     return OPERATOR_FINISHED;
   }
 
-  image_view_zoom_init(C, op, event);
+  image_view_zoom_init(*C, *op, *event);
   return OPERATOR_RUNNING_MODAL;
 }
 
-static void image_zoom_apply(ViewZoomData *vpd,
-                             wmOperator *op,
+static void image_zoom_apply(ViewZoomData &vpd,
+                             wmOperator &op,
                              const int x,
                              const int y,
                              const short viewzoom,
@@ -701,14 +703,14 @@ static void image_zoom_apply(ViewZoomData *vpd,
 
   if (viewzoom != USER_ZOOM_SCALE) {
     if (U.uiflag & USER_ZOOM_HORIZ) {
-      delta = float(x - vpd->origx);
+      delta = float(x - vpd.origx);
     }
     else {
-      delta = float(y - vpd->origy);
+      delta = float(y - vpd.origy);
     }
   }
   else {
-    delta = x - vpd->origx + y - vpd->origy;
+    delta = x - vpd.origx + y - vpd.origy;
   }
 
   delta /= U.pixelsize;
@@ -723,39 +725,39 @@ static void image_zoom_apply(ViewZoomData *vpd,
 
   if (viewzoom == USER_ZOOM_CONTINUE) {
     double time = BLI_time_now_seconds();
-    float time_step = float(time - vpd->timer_lastdraw);
+    float time_step = float(time - vpd.timer_lastdraw);
     float zfac;
     zfac = 1.0f + ((delta / 20.0f) * time_step);
-    vpd->timer_lastdraw = time;
+    vpd.timer_lastdraw = time;
     /* this is the final zoom, but instead make it into a factor */
-    factor = (vpd->sima->zoom * zfac) / vpd->zoom;
+    factor = (vpd.sima->zoom * zfac) / vpd.zoom;
   }
   else {
     factor = 1.0f + delta / 300.0f;
   }
 
-  float zoom = vpd->zoom * factor;
+  float zoom = vpd.zoom * factor;
   if (snap) {
     zoom = round(zoom * 10.0f) / 10.0f;
   }
   char str[10];
   if (precision) {
-    SNPRINTF_UTF8(str, "%4.2f%%", vpd->sima->zoom * 100.0f);
+    SNPRINTF_UTF8(str, "%4.2f%%", vpd.sima->zoom * 100.0f);
   }
   else {
-    SNPRINTF_UTF8(str, "%i%%", int(round(vpd->sima->zoom * 100.0f)));
+    SNPRINTF_UTF8(str, "%i%%", int(round(vpd.sima->zoom * 100.0f)));
   }
 
-  ED_area_status_text(vpd->area, str);
+  ED_area_status_text(vpd.area, str);
 
-  RNA_float_set(op->ptr, "factor", factor);
-  sima_zoom_set(vpd->sima, vpd->region, zoom, vpd->location, zoom_to_pos);
-  ED_region_tag_redraw(vpd->region);
+  RNA_float_set(op.ptr, "factor", factor);
+  sima_zoom_set(*vpd.sima, *vpd.region, zoom, vpd.location, zoom_to_pos);
+  ED_region_tag_redraw(vpd.region);
 }
 
 static wmOperatorStatus image_view_zoom_modal(bContext *C, wmOperator *op, const wmEvent *event)
 {
-  ViewZoomData *vpd = static_cast<ViewZoomData *>(op->customdata);
+  ViewZoomData &vpd = *static_cast<ViewZoomData *>(op->customdata);
   short event_code = VIEW_PASS;
   wmOperatorStatus ret = OPERATOR_RUNNING_MODAL;
 
@@ -765,11 +767,11 @@ static wmOperatorStatus image_view_zoom_modal(bContext *C, wmOperator *op, const
   }
   else if (event->type == TIMER) {
     /* Continuous zoom. */
-    if (event->customdata == vpd->timer) {
+    if (event->customdata == vpd.timer) {
       event_code = VIEW_APPLY;
     }
   }
-  else if (event->type == vpd->launch_event) {
+  else if (event->type == vpd.launch_event) {
     if (event->val == KM_RELEASE) {
       event_code = VIEW_CONFIRM;
     }
@@ -777,20 +779,20 @@ static wmOperatorStatus image_view_zoom_modal(bContext *C, wmOperator *op, const
   else if (ELEM(event->type, EVT_LEFTCTRLKEY, EVT_RIGHTCTRLKEY)) {
     /* Snapping should be off when the operator starts, regardless
      * of ctrl key state. Only change with subsequent presses. */
-    vpd->snap = (event->val == KM_PRESS);
+    vpd.snap = (event->val == KM_PRESS);
   }
 
   switch (event_code) {
     case VIEW_APPLY: {
       const bool use_cursor_init = RNA_boolean_get(op->ptr, "use_cursor_init");
       image_zoom_apply(vpd,
-                       op,
+                       *op,
                        event->xy[0],
                        event->xy[1],
                        U.viewzoom,
                        (U.uiflag & USER_ZOOM_INVERT) != 0,
                        (use_cursor_init && (U.uiflag & USER_ZOOM_TO_MOUSEPOS)),
-                       vpd->snap,
+                       vpd.snap,
                        event->modifier & KM_SHIFT);
       break;
     }
@@ -800,12 +802,12 @@ static wmOperatorStatus image_view_zoom_modal(bContext *C, wmOperator *op, const
     }
   }
 
-  WorkspaceStatus status(C);
-  status.item_bool(IFACE_("Snap"), vpd->snap, ICON_EVENT_CTRL);
+  WorkspaceStatus status(*C);
+  status.item_bool(IFACE_("Snap"), vpd.snap, ICON_EVENT_CTRL);
   status.item_bool(IFACE_("Precision"), event->modifier & KM_SHIFT, ICON_EVENT_SHIFT);
 
   if ((ret & OPERATOR_RUNNING_MODAL) == 0) {
-    image_view_zoom_exit(C, op, false);
+    image_view_zoom_exit(*C, *op, false);
   }
 
   return ret;
@@ -813,7 +815,7 @@ static wmOperatorStatus image_view_zoom_modal(bContext *C, wmOperator *op, const
 
 static void image_view_zoom_cancel(bContext *C, wmOperator *op)
 {
-  image_view_zoom_exit(C, op, true);
+  image_view_zoom_exit(*C, *op, true);
 }
 
 void IMAGE_OT_view_zoom(wmOperatorType *ot)
@@ -847,7 +849,7 @@ void IMAGE_OT_view_zoom(wmOperatorType *ot)
                        FLT_MAX);
   RNA_def_property_flag(prop, PROP_HIDDEN);
 
-  WM_operator_properties_use_cursor_init(ot);
+  WM_operator_properties_use_cursor_init(*ot);
 }
 
 /** \} */
@@ -872,21 +874,21 @@ static wmOperatorStatus image_view_ndof_invoke(bContext *C,
     return OPERATOR_CANCELLED;
   }
 
-  SpaceImage *sima = CTX_wm_space_image(C);
-  ARegion *region = CTX_wm_region(C);
+  SpaceImage &sima = *CTX_wm_space_image(*C);
+  ARegion &region = *CTX_wm_region(*C);
 
   const wmNDOFMotionData &ndof = *static_cast<const wmNDOFMotionData *>(event->customdata);
   const float pan_speed = NDOF_PIXELS_PER_SECOND;
 
   float3 pan_vec = ndof.time_delta * WM_event_ndof_translation_get_for_navigation(ndof);
 
-  mul_v2_fl(pan_vec, pan_speed / sima->zoom);
+  mul_v2_fl(pan_vec, pan_speed / sima.zoom);
 
   sima_zoom_set_factor(sima, region, max_ff(0.0f, 1.0f - pan_vec[2]), nullptr, false);
-  sima->xof += pan_vec[0];
-  sima->yof += pan_vec[1];
+  sima.xof += pan_vec[0];
+  sima.yof += pan_vec[1];
 
-  ED_region_tag_redraw(region);
+  ED_region_tag_redraw(&region);
 
   return OPERATOR_FINISHED;
 }
@@ -924,10 +926,10 @@ static wmOperatorStatus image_view_all_exec(bContext *C, wmOperator *op)
   ARegion *region;
 
   /* retrieve state */
-  sima = CTX_wm_space_image(C);
-  region = CTX_wm_region(C);
+  sima = CTX_wm_space_image(*C);
+  region = CTX_wm_region(*C);
 
-  image_view_all(sima, region, op);
+  image_view_all(*sima, *region, *op);
 
   ED_region_tag_redraw(region);
 
@@ -964,18 +966,18 @@ void IMAGE_OT_view_all(wmOperatorType *ot)
 static wmOperatorStatus view_cursor_center_exec(bContext *C, wmOperator *op)
 {
   SpaceImage *sima;
-  ARegion *region;
+  const ARegion *region;
 
-  sima = CTX_wm_space_image(C);
-  region = CTX_wm_region(C);
+  sima = CTX_wm_space_image(*C);
+  region = CTX_wm_region(*C);
 
-  image_view_all(sima, region, op);
+  image_view_all(*sima, *region, *op);
 
   sima->cursor[0] = 0.5f;
   sima->cursor[1] = 0.5f;
 
   /* Needed for updating the cursor. */
-  WM_event_add_notifier(C, NC_SPACE | ND_SPACE_IMAGE, nullptr);
+  WM_event_add_notifier(*C, NC_SPACE | ND_SPACE_IMAGE, nullptr);
 
   return OPERATOR_FINISHED;
 }
@@ -1006,10 +1008,10 @@ void IMAGE_OT_view_cursor_center(wmOperatorType *ot)
 
 static wmOperatorStatus view_center_cursor_exec(bContext *C, wmOperator * /*op*/)
 {
-  SpaceImage *sima = CTX_wm_space_image(C);
-  ARegion *region = CTX_wm_region(C);
+  SpaceImage &sima = *CTX_wm_space_image(*C);
+  ARegion *region = CTX_wm_region(*C);
 
-  ED_image_view_center_to_point(sima, sima->cursor[0], sima->cursor[1]);
+  ED_image_view_center_to_point(sima, sima.cursor[0], sima.cursor[1]);
 
   ED_region_tag_redraw(region);
 
@@ -1038,15 +1040,15 @@ static wmOperatorStatus image_view_selected_exec(bContext *C, wmOperator * /*op*
 {
   SpaceImage *sima;
   ARegion *region;
-  Scene *scene;
+  const Scene *scene;
   ViewLayer *view_layer;
-  Object *obedit;
+  const Object *obedit;
 
   const Main *bmain = CTX_data_main(C);
 
   /* retrieve state */
-  sima = CTX_wm_space_image(C);
-  region = CTX_wm_region(C);
+  sima = CTX_wm_space_image(*C);
+  region = CTX_wm_region(*C);
   scene = CTX_data_scene(C);
   view_layer = CTX_data_view_layer(C);
   obedit = CTX_data_edit_object(C);
@@ -1075,9 +1077,9 @@ static wmOperatorStatus image_view_selected_exec(bContext *C, wmOperator * /*op*
   bounds.ymax = max[1];
 
   /* add some margin */
-  BLI_rctf_scale(&bounds, 1.4f);
+  BLI_rctf_scale(bounds, 1.4f);
 
-  sima_zoom_set_from_bounds(sima, region, &bounds);
+  sima_zoom_set_from_bounds(*sima, *region, bounds);
 
   ED_region_tag_redraw(region);
 
@@ -1109,8 +1111,8 @@ void IMAGE_OT_view_selected(wmOperatorType *ot)
 
 static wmOperatorStatus image_view_zoom_in_exec(bContext *C, wmOperator *op)
 {
-  SpaceImage *sima = CTX_wm_space_image(C);
-  ARegion *region = CTX_wm_region(C);
+  SpaceImage &sima = *CTX_wm_space_image(*C);
+  ARegion &region = *CTX_wm_region(*C);
   float location[2];
 
   RNA_float_get_array(op->ptr, "location", location);
@@ -1118,7 +1120,7 @@ static wmOperatorStatus image_view_zoom_in_exec(bContext *C, wmOperator *op)
   sima_zoom_set_factor(
       sima, region, powf(2.0f, 1.0f / 3.0f), location, U.uiflag & USER_ZOOM_TO_MOUSEPOS);
 
-  ED_region_tag_redraw(region);
+  ED_region_tag_redraw(&region);
 
   return OPERATOR_FINISHED;
 }
@@ -1127,11 +1129,11 @@ static wmOperatorStatus image_view_zoom_in_invoke(bContext *C,
                                                   wmOperator *op,
                                                   const wmEvent *event)
 {
-  ARegion *region = CTX_wm_region(C);
+  const ARegion &region = *CTX_wm_region(*C);
   float location[2];
 
   ui::view2d_region_to_view(
-      &region->v2d, event->mval[0], event->mval[1], &location[0], &location[1]);
+      &region.v2d, event->mval[0], event->mval[1], &location[0], &location[1]);
   RNA_float_set_array(op->ptr, "location", location);
 
   return image_view_zoom_in_exec(C, op);
@@ -1170,8 +1172,8 @@ void IMAGE_OT_view_zoom_in(wmOperatorType *ot)
 
 static wmOperatorStatus image_view_zoom_out_exec(bContext *C, wmOperator *op)
 {
-  SpaceImage *sima = CTX_wm_space_image(C);
-  ARegion *region = CTX_wm_region(C);
+  SpaceImage &sima = *CTX_wm_space_image(*C);
+  ARegion &region = *CTX_wm_region(*C);
   float location[2];
 
   RNA_float_get_array(op->ptr, "location", location);
@@ -1179,7 +1181,7 @@ static wmOperatorStatus image_view_zoom_out_exec(bContext *C, wmOperator *op)
   sima_zoom_set_factor(
       sima, region, powf(0.5f, 1.0f / 3.0f), location, U.uiflag & USER_ZOOM_TO_MOUSEPOS);
 
-  ED_region_tag_redraw(region);
+  ED_region_tag_redraw(&region);
 
   return OPERATOR_FINISHED;
 }
@@ -1188,11 +1190,11 @@ static wmOperatorStatus image_view_zoom_out_invoke(bContext *C,
                                                    wmOperator *op,
                                                    const wmEvent *event)
 {
-  ARegion *region = CTX_wm_region(C);
+  const ARegion &region = *CTX_wm_region(*C);
   float location[2];
 
   ui::view2d_region_to_view(
-      &region->v2d, event->mval[0], event->mval[1], &location[0], &location[1]);
+      &region.v2d, event->mval[0], event->mval[1], &location[0], &location[1]);
   RNA_float_set_array(op->ptr, "location", location);
 
   return image_view_zoom_out_exec(C, op);
@@ -1237,16 +1239,16 @@ void IMAGE_OT_view_zoom_out(wmOperatorType *ot)
 
 static wmOperatorStatus image_view_zoom_ratio_exec(bContext *C, wmOperator *op)
 {
-  SpaceImage *sima = CTX_wm_space_image(C);
-  ARegion *region = CTX_wm_region(C);
+  SpaceImage &sima = *CTX_wm_space_image(*C);
+  ARegion &region = *CTX_wm_region(*C);
 
   sima_zoom_set(sima, region, RNA_float_get(op->ptr, "ratio"), nullptr, false);
 
   /* ensure pixel exact locations for draw */
-  sima->xof = int(sima->xof);
-  sima->yof = int(sima->yof);
+  sima.xof = int(sima.xof);
+  sima.yof = int(sima.yof);
 
-  ED_region_tag_redraw(region);
+  ED_region_tag_redraw(&region);
 
   return OPERATOR_FINISHED;
 }
@@ -1285,34 +1287,34 @@ void IMAGE_OT_view_zoom_ratio(wmOperatorType *ot)
 
 static wmOperatorStatus image_view_zoom_border_exec(bContext *C, wmOperator *op)
 {
-  SpaceImage *sima = CTX_wm_space_image(C);
-  ARegion *region = CTX_wm_region(C);
+  SpaceImage &sima = *CTX_wm_space_image(*C);
+  ARegion &region = *CTX_wm_region(*C);
   rctf bounds;
   const bool zoom_in = !RNA_boolean_get(op->ptr, "zoom_out");
 
-  WM_operator_properties_border_to_rctf(op, &bounds);
+  WM_operator_properties_border_to_rctf(*op, bounds);
 
-  ui::view2d_region_to_view_rctf(&region->v2d, &bounds, &bounds);
+  ui::view2d_region_to_view_rctf(&region.v2d, &bounds, &bounds);
 
   struct {
     float xof;
     float yof;
     float zoom;
   } sima_view_prev{};
-  sima_view_prev.xof = sima->xof;
-  sima_view_prev.yof = sima->yof;
-  sima_view_prev.zoom = sima->zoom;
+  sima_view_prev.xof = sima.xof;
+  sima_view_prev.yof = sima.yof;
+  sima_view_prev.zoom = sima.zoom;
 
-  sima_zoom_set_from_bounds(sima, region, &bounds);
+  sima_zoom_set_from_bounds(sima, region, bounds);
 
   /* zoom out */
   if (!zoom_in) {
-    sima->xof = sima_view_prev.xof + (sima->xof - sima_view_prev.xof);
-    sima->yof = sima_view_prev.yof + (sima->yof - sima_view_prev.yof);
-    sima->zoom = sima_view_prev.zoom * (sima_view_prev.zoom / sima->zoom);
+    sima.xof = sima_view_prev.xof + (sima.xof - sima_view_prev.xof);
+    sima.yof = sima_view_prev.yof + (sima.yof - sima_view_prev.yof);
+    sima.zoom = sima_view_prev.zoom * (sima_view_prev.zoom / sima.zoom);
   }
 
-  ED_region_tag_redraw(region);
+  ED_region_tag_redraw(&region);
 
   return OPERATOR_FINISHED;
 }
@@ -1333,14 +1335,14 @@ void IMAGE_OT_view_zoom_border(wmOperatorType *ot)
   ot->poll = space_image_main_region_poll;
 
   /* rna */
-  WM_operator_properties_gesture_box_zoom(ot);
+  WM_operator_properties_gesture_box_zoom(*ot);
 }
 
 /* load/replace/save callbacks */
-static void image_filesel(bContext *C, wmOperator *op, const char *path)
+static void image_filesel(bContext *C, wmOperator &op, const char *path)
 {
-  RNA_string_set(op->ptr, "filepath", path);
-  WM_event_add_fileselect(C, op);
+  RNA_string_set(op.ptr, "filepath", path);
+  WM_event_add_fileselect(C, &op);
 }
 
 /** \} */
@@ -1355,18 +1357,18 @@ struct ImageOpenData {
   ImageFormatData im_format;
 };
 
-static void image_open_init(bContext *C, wmOperator *op)
+static void image_open_init(const bContext &C, wmOperator &op)
 {
   ImageOpenData *iod;
-  op->customdata = iod = MEM_new<ImageOpenData>(__func__);
+  op.customdata = iod = MEM_new<ImageOpenData>(__func__);
   iod->iuser = static_cast<ImageUser *>(
-      CTX_data_pointer_get_type(C, "image_user", RNA_ImageUser).data);
-  ui::context_active_but_prop_get_templateID(C, &iod->pprop.ptr, &iod->pprop.prop);
+      CTX_data_pointer_get_type(&C, "image_user", RNA_ImageUser).data);
+  ui::context_active_but_prop_get_templateID(C, iod->pprop.ptr, &iod->pprop.prop);
 }
 
 static void image_open_cancel(bContext * /*C*/, wmOperator *op)
 {
-  ImageOpenData *iod = static_cast<ImageOpenData *>(op->customdata);
+  const ImageOpenData *iod = static_cast<ImageOpenData *>(op->customdata);
   op->customdata = nullptr;
   MEM_delete(iod);
 }
@@ -1374,20 +1376,20 @@ static void image_open_cancel(bContext * /*C*/, wmOperator *op)
 static Image *image_open_single(Main *bmain,
                                 Library *owner_library,
                                 wmOperator *op,
-                                const ImageFrameRange *range,
+                                const ImageFrameRange &range,
                                 const bool use_multiview)
 {
   bool exists = false;
   Image *ima = nullptr;
 
   errno = 0;
-  ima = BKE_image_load_exists_in_lib(bmain, owner_library, range->filepath, true, &exists);
+  ima = BKE_image_load_exists_in_lib(bmain, owner_library, range.filepath, true, &exists);
 
   if (!ima) {
     BKE_reportf(op->reports,
                 RPT_ERROR,
                 "Cannot read '%s': %s",
-                range->filepath,
+                range.filepath,
                 errno ? strerror(errno) : RPT_("unsupported image format"));
     return nullptr;
   }
@@ -1395,34 +1397,34 @@ static Image *image_open_single(Main *bmain,
   /* If image already exists, update its file path based on relative path property, see: #109561.
    */
   if (exists) {
-    STRNCPY(ima->filepath, range->filepath);
+    STRNCPY(ima->filepath, range.filepath);
     return ima;
   }
 
   /* handle multiview images */
   if (use_multiview) {
-    ImageOpenData *iod = static_cast<ImageOpenData *>(op->customdata);
-    ImageFormatData *imf = &iod->im_format;
+    const ImageOpenData &iod = *static_cast<ImageOpenData *>(op->customdata);
+    const ImageFormatData &imf = iod.im_format;
 
     ima->flag |= IMA_USE_VIEWS;
-    ima->views_format = imf->views_format;
-    *ima->stereo3d_format = imf->stereo3d_format;
+    ima->views_format = imf.views_format;
+    *ima->stereo3d_format = imf.stereo3d_format;
   }
   else {
     ima->flag &= ~IMA_USE_VIEWS;
-    BKE_image_free_views(ima);
+    BKE_image_free_views(*ima);
   }
 
   if (ima->source == IMA_SRC_FILE) {
-    if (range->udims_detected && range->udim_tiles.first_) {
+    if (range.udims_detected && range.udim_tiles.first_) {
       ima->source = IMA_SRC_TILED;
-      ImageTile *first_tile = ima->tiles.first();
-      first_tile->tile_number = range->offset;
-      for (LinkData &node : range->udim_tiles) {
-        BKE_image_add_tile(ima, POINTER_AS_INT(node.data), nullptr);
+      ImageTile &first_tile = *ima->tiles.first();
+      first_tile.tile_number = range.offset;
+      for (const LinkData &node : range.udim_tiles) {
+        BKE_image_add_tile(*ima, POINTER_AS_INT(node.data), nullptr);
       }
     }
-    else if (range->length > 1) {
+    else if (range.length > 1) {
       ima->source = IMA_SRC_SEQUENCE;
     }
   }
@@ -1432,8 +1434,8 @@ static Image *image_open_single(Main *bmain,
 
 static wmOperatorStatus image_open_exec(bContext *C, wmOperator *op)
 {
-  Main *bmain = CTX_data_main(C);
-  ScrArea *area = CTX_wm_area(C);
+  Main &bmain = *CTX_data_main(C);
+  ScrArea *area = CTX_wm_area(*C);
   Scene *scene = CTX_data_scene(C);
   ImageUser *iuser = nullptr;
   Image *ima = nullptr;
@@ -1444,19 +1446,19 @@ static wmOperatorStatus image_open_exec(bContext *C, wmOperator *op)
   const bool use_udim = RNA_boolean_get(op->ptr, "use_udim_detecting");
 
   if (!op->customdata) {
-    image_open_init(C, op);
+    image_open_init(*C, *op);
   }
 
-  ImageOpenData *iod = static_cast<ImageOpenData *>(op->customdata);
-  ID *owner_id = iod->pprop.ptr.owner_id;
+  ImageOpenData &iod = *static_cast<ImageOpenData *>(op->customdata);
+  ID *owner_id = iod.pprop.ptr.owner_id;
   Library *owner_library = owner_id ? owner_id->lib : nullptr;
-  StringRefNull blendfile_path = BKE_main_blendfile_path(bmain);
+  StringRefNull blendfile_path = BKE_main_blendfile_path(&bmain);
   StringRefNull root_path = owner_library ? owner_library->runtime->filepath_abs : blendfile_path;
 
   ListBaseT<ImageFrameRange> ranges = ED_image_filesel_detect_sequences(
-      blendfile_path, root_path, op, use_udim);
+      blendfile_path, root_path, *op, use_udim);
   for (ImageFrameRange &range : ranges) {
-    Image *ima_range = image_open_single(bmain, owner_library, op, &range, use_multiview);
+    Image *ima_range = image_open_single(&bmain, owner_library, op, range, use_multiview);
 
     /* take the first image */
     if ((ima == nullptr) && ima_range) {
@@ -1472,32 +1474,32 @@ static wmOperatorStatus image_open_exec(bContext *C, wmOperator *op)
 
   if (ima == nullptr) {
     op->customdata = nullptr;
-    MEM_delete(iod);
+    MEM_delete(&iod);
     return OPERATOR_CANCELLED;
   }
 
   /* hook into UI */
-  if (iod->pprop.prop) {
+  if (iod.pprop.prop) {
     /* when creating new ID blocks, use is already 1, but RNA
      * pointer use also increases user, so this compensates it */
     id_us_min(&ima->id);
 
-    if (iod->pprop.ptr.owner_id) {
-      BKE_id_move_to_same_lib(*bmain, ima->id, *iod->pprop.ptr.owner_id);
+    if (iod.pprop.ptr.owner_id) {
+      BKE_id_move_to_same_lib(bmain, ima->id, *iod.pprop.ptr.owner_id);
     }
 
     PointerRNA imaptr = RNA_id_pointer_create(&ima->id);
-    RNA_property_pointer_set(&iod->pprop.ptr, iod->pprop.prop, imaptr, nullptr);
-    RNA_property_update(C, &iod->pprop.ptr, iod->pprop.prop);
+    RNA_property_pointer_set(&iod.pprop.ptr, iod.pprop.prop, imaptr, nullptr);
+    RNA_property_update(C, &iod.pprop.ptr, iod.pprop.prop);
   }
 
-  if (iod->iuser) {
-    iuser = iod->iuser;
+  if (iod.iuser) {
+    iuser = iod.iuser;
   }
   else if (area && area->spacetype == SPACE_IMAGE) {
-    SpaceImage *sima = area->spacedata.first_as<SpaceImage>();
-    ED_space_image_set(bmain, sima, ima, false);
-    iuser = &sima->iuser;
+    SpaceImage &sima = *area->spacedata.first_as<SpaceImage>();
+    ED_space_image_set(&bmain, sima, ima, false);
+    iuser = &sima.iuser;
 
     /* Frame range is reinitialized below, even when reopening the same image. */
     iuser->flag |= IMA_NEED_FRAME_RECALC;
@@ -1534,34 +1536,34 @@ static wmOperatorStatus image_open_exec(bContext *C, wmOperator *op)
       iuser->offset = frame_ofs - 1;
     }
     iuser->scene = scene;
-    BKE_image_init_imageuser(ima, iuser);
+    BKE_image_init_imageuser(*ima, *iuser);
   }
 
   /* XXX BKE_packedfile_unpack_image frees image buffers */
-  ED_preview_kill_jobs(CTX_wm_manager(C), bmain);
+  ED_preview_kill_jobs(CTX_wm_manager(*C), &bmain);
 
-  BKE_image_signal(bmain, ima, iuser, IMA_SIGNAL_RELOAD);
-  WM_event_add_notifier(C, NC_IMAGE | NA_EDITED, ima);
+  BKE_image_signal(&bmain, ima, iuser, IMA_SIGNAL_RELOAD);
+  WM_event_add_notifier(*C, NC_IMAGE | NA_EDITED, ima);
 
   op->customdata = nullptr;
-  MEM_delete(iod);
+  MEM_delete(&iod);
 
   return OPERATOR_FINISHED;
 }
 
 static wmOperatorStatus image_open_invoke(bContext *C, wmOperator *op, const wmEvent * /*event*/)
 {
-  SpaceImage *sima = CTX_wm_space_image(C); /* XXX other space types can call */
+  const SpaceImage *sima = CTX_wm_space_image(*C); /* XXX other space types can call */
   const char *path = U.textudir;
-  Image *ima = nullptr;
-  Scene *scene = CTX_data_scene(C);
+  const Image *ima = nullptr;
+  const Scene *scene = CTX_data_scene(C);
 
   if (sima) {
     ima = sima->image;
   }
 
   if (ima == nullptr) {
-    Tex *tex = static_cast<Tex *>(CTX_data_pointer_get_type(C, "texture", RNA_Texture).data);
+    const Tex *tex = static_cast<Tex *>(CTX_data_pointer_get_type(C, "texture", RNA_Texture).data);
     if (tex && tex->type == TEX_IMAGE) {
       ima = tex->ima;
     }
@@ -1572,11 +1574,11 @@ static wmOperatorStatus image_open_invoke(bContext *C, wmOperator *op, const wmE
     PropertyRNA *prop;
 
     /* hook into UI */
-    ui::context_active_but_prop_get_templateID(C, &ptr, &prop);
+    ui::context_active_but_prop_get_templateID(*C, ptr, &prop);
 
     if (prop) {
       PointerRNA oldptr;
-      Image *oldima;
+      const Image *oldima;
 
       oldptr = RNA_property_pointer_get(&ptr, prop);
       oldima = id_cast<Image *>(oldptr.owner_id);
@@ -1595,23 +1597,23 @@ static wmOperatorStatus image_open_invoke(bContext *C, wmOperator *op, const wmE
     return image_open_exec(C, op);
   }
 
-  image_open_init(C, op);
+  image_open_init(*C, *op);
 
   /* Show multi-view save options only if scene has multi-views. */
   PropertyRNA *prop;
   prop = RNA_struct_find_property(op->ptr, "show_multiview");
   RNA_property_boolean_set(op->ptr, prop, (scene->r.scemode & R_MULTIVIEW) != 0);
 
-  image_filesel(C, op, path);
+  image_filesel(C, *op, path);
 
   return OPERATOR_RUNNING_MODAL;
 }
 
-static bool image_open_draw_check_prop(PointerRNA * /*ptr*/,
-                                       PropertyRNA *prop,
+static bool image_open_draw_check_prop(PointerRNA & /*ptr*/,
+                                       PropertyRNA &prop,
                                        void * /*user_data*/)
 {
-  const char *prop_id = RNA_property_identifier(prop);
+  const char *prop_id = RNA_property_identifier(&prop);
 
   return !STR_ELEM(prop_id, "filepath", "directory", "filename");
 }
@@ -1619,8 +1621,8 @@ static bool image_open_draw_check_prop(PointerRNA * /*ptr*/,
 static void image_open_draw(bContext * /*C*/, wmOperator *op)
 {
   ui::Layout &layout = *op->layout;
-  ImageOpenData *iod = static_cast<ImageOpenData *>(op->customdata);
-  ImageFormatData *imf = &iod->im_format;
+  ImageOpenData &iod = *static_cast<ImageOpenData *>(op->customdata);
+  ImageFormatData *imf = &iod.im_format;
 
   /* main draw call */
   uiDefAutoButsRNA(&layout,
@@ -1636,14 +1638,14 @@ static void image_open_draw(bContext * /*C*/, wmOperator *op)
 
   /* multiview template */
   if (RNA_boolean_get(op->ptr, "show_multiview")) {
-    uiTemplateImageFormatViews(&layout, &imf_ptr, op->ptr);
+    uiTemplateImageFormatViews(layout, imf_ptr, op->ptr);
   }
 }
 
-static void image_operator_prop_allow_tokens(wmOperatorType *ot)
+static void image_operator_prop_allow_tokens(wmOperatorType &ot)
 {
   PropertyRNA *prop = RNA_def_boolean(
-      ot->srna, "allow_path_tokens", true, "", "Allow the path to contain substitution tokens");
+      ot.srna, "allow_path_tokens", true, "", "Allow the path to contain substitution tokens");
   RNA_def_property_flag(prop, PROP_HIDDEN);
 }
 
@@ -1664,8 +1666,8 @@ void IMAGE_OT_open(wmOperatorType *ot)
   ot->flag = OPTYPE_REGISTER | OPTYPE_UNDO;
 
   /* properties */
-  image_operator_prop_allow_tokens(ot);
-  WM_operator_properties_filesel(ot,
+  image_operator_prop_allow_tokens(*ot);
+  WM_operator_properties_filesel(*ot,
                                  FILE_TYPE_FOLDER | FILE_TYPE_IMAGE | FILE_TYPE_MOVIE,
                                  FILE_SPECIAL,
                                  FILE_OPENFILE,
@@ -1703,7 +1705,7 @@ static wmOperatorStatus image_file_browse_exec(bContext *C, wmOperator *op)
   char filepath[FILE_MAX];
   RNA_string_get(op->ptr, "filepath", filepath);
   if (BLI_path_is_rel(filepath)) {
-    Main *bmain = CTX_data_main(C);
+    const Main *bmain = CTX_data_main(C);
     /* Relative path created by the file-browser are always relative to the current blend-file,
      * need to be made relative to the library blend-file path in case image is an editable
      * linked data. */
@@ -1722,7 +1724,7 @@ static wmOperatorStatus image_file_browse_exec(bContext *C, wmOperator *op)
   PointerRNA imaptr = RNA_id_pointer_create(&ima->id);
   imaprop = RNA_struct_find_property(&imaptr, "filepath");
 
-  RNA_property_string_set(&imaptr, imaprop, filepath);
+  RNA_property_string_set(imaptr, imaprop, filepath);
   RNA_property_update(C, &imaptr, imaprop);
 
   return OPERATOR_FINISHED;
@@ -1735,14 +1737,14 @@ static wmOperatorStatus image_file_browse_invoke(bContext *C, wmOperator *op, co
     return OPERATOR_CANCELLED;
   }
 
-  Main *bmain = CTX_data_main(C);
+  const Main *bmain = CTX_data_main(C);
   char filepath[FILE_MAX];
   STRNCPY(filepath, ima->filepath);
   BLI_path_abs(filepath, ID_BLEND_PATH(bmain, &ima->id));
 
   /* Shift+Click to open the file, Alt+Click to browse a folder in the OS's browser. */
   if (event->modifier & (KM_SHIFT | KM_ALT)) {
-    wmOperatorType *ot = WM_operatortype_find("WM_OT_path_open", true);
+    wmOperatorType &ot = *WM_operatortype_find("WM_OT_path_open", true);
 
     if (event->modifier & KM_ALT) {
       char *lslash = const_cast<char *>(BLI_path_slash_rfind(filepath));
@@ -1752,13 +1754,13 @@ static wmOperatorStatus image_file_browse_invoke(bContext *C, wmOperator *op, co
     }
     else if (ima->source == IMA_SRC_TILED) {
       ImageUser iuser = image_user_from_context_and_active_tile(C, ima);
-      BKE_image_user_file_path(&iuser, ima, filepath);
+      BKE_image_user_file_path(&iuser, *ima, filepath);
     }
 
     PointerRNA props_ptr = WM_operator_properties_create_ptr(ot);
     RNA_string_set(&props_ptr, "filepath", filepath);
-    WM_operator_name_call_ptr(C, ot, wm::OpCallContext::ExecDefault, &props_ptr, nullptr);
-    WM_operator_properties_free(&props_ptr);
+    WM_operator_name_call_ptr(*C, ot, wm::OpCallContext::ExecDefault, &props_ptr, nullptr);
+    WM_operator_properties_free(props_ptr);
 
     return OPERATOR_CANCELLED;
   }
@@ -1769,14 +1771,14 @@ static wmOperatorStatus image_file_browse_invoke(bContext *C, wmOperator *op, co
    * so we have to pass it the image via custom data. */
   op->customdata = ima;
 
-  image_filesel(C, op, filepath);
+  image_filesel(C, *op, filepath);
 
   return OPERATOR_RUNNING_MODAL;
 }
 
 static bool image_file_browse_poll(bContext *C)
 {
-  Image *ima = image_from_context(C);
+  const Image *ima = image_from_context(C);
   return (ima && ID_IS_EDITABLE(ima));
 }
 
@@ -1798,7 +1800,7 @@ void IMAGE_OT_file_browse(wmOperatorType *ot)
   ot->flag = OPTYPE_UNDO;
 
   /* properties */
-  WM_operator_properties_filesel(ot,
+  WM_operator_properties_filesel(*ot,
                                  FILE_TYPE_FOLDER | FILE_TYPE_IMAGE | FILE_TYPE_MOVIE,
                                  FILE_SPECIAL,
                                  FILE_OPENFILE,
@@ -1815,7 +1817,7 @@ void IMAGE_OT_file_browse(wmOperatorType *ot)
 
 static wmOperatorStatus image_match_len_exec(bContext *C, wmOperator * /*op*/)
 {
-  Scene *scene = CTX_data_scene(C);
+  const Scene *scene = CTX_data_scene(C);
   Image *ima = image_from_context(C);
   ImageUser *iuser = image_user_from_context(C);
 
@@ -1828,15 +1830,15 @@ static wmOperatorStatus image_match_len_exec(bContext *C, wmOperator * /*op*/)
     }
   }
 
-  if (!ima || !iuser || !BKE_image_has_anim(ima)) {
+  if (!ima || !iuser || !BKE_image_has_anim(*ima)) {
     return OPERATOR_CANCELLED;
   }
 
-  MovieReader *anim = (ima->anims.first())->anim;
+  const MovieReader *anim = (ima->anims.first())->anim;
   if (!anim) {
     return OPERATOR_CANCELLED;
   }
-  iuser->frames = MOV_get_duration_frames(anim);
+  iuser->frames = MOV_get_duration_frames(*anim);
   BKE_image_user_frame_calc(ima, iuser, scene->r.cfra);
 
   return OPERATOR_FINISHED;
@@ -1866,37 +1868,37 @@ void IMAGE_OT_match_movie_length(wmOperatorType *ot)
 static wmOperatorStatus image_replace_exec(bContext *C, wmOperator *op)
 {
   Main *bmain = CTX_data_main(C);
-  SpaceImage *sima = CTX_wm_space_image(C);
+  SpaceImage &sima = *CTX_wm_space_image(*C);
   char filepath[FILE_MAX];
 
-  if (!sima->image) {
+  if (!sima.image) {
     return OPERATOR_CANCELLED;
   }
 
   RNA_string_get(op->ptr, "filepath", filepath);
 
   /* we can't do much if the filepath is longer than FILE_MAX :/ */
-  STRNCPY(sima->image->filepath, filepath);
+  STRNCPY(sima.image->filepath, filepath);
 
-  if (sima->image->source == IMA_SRC_GENERATED) {
-    sima->image->source = IMA_SRC_FILE;
-    BKE_image_signal(bmain, sima->image, &sima->iuser, IMA_SIGNAL_SRC_CHANGE);
+  if (sima.image->source == IMA_SRC_GENERATED) {
+    sima.image->source = IMA_SRC_FILE;
+    BKE_image_signal(bmain, sima.image, &sima.iuser, IMA_SIGNAL_SRC_CHANGE);
   }
 
   if (BLI_path_extension_check_array(filepath, imb_ext_movie)) {
-    sima->image->source = IMA_SRC_MOVIE;
+    sima.image->source = IMA_SRC_MOVIE;
   }
   else {
-    sima->image->source = IMA_SRC_FILE;
+    sima.image->source = IMA_SRC_FILE;
   }
 
   /* XXX BKE_packedfile_unpack_image frees image buffers */
-  ED_preview_kill_jobs(CTX_wm_manager(C), CTX_data_main(C));
+  ED_preview_kill_jobs(CTX_wm_manager(*C), CTX_data_main(C));
 
-  BKE_icon_changed(BKE_icon_id_ensure(&sima->image->id));
-  BKE_image_signal(bmain, sima->image, &sima->iuser, IMA_SIGNAL_RELOAD);
-  DEG_id_tag_update(&sima->image->id, 0);
-  WM_event_add_notifier(C, NC_IMAGE | NA_EDITED, sima->image);
+  BKE_icon_changed(BKE_icon_id_ensure(&sima.image->id));
+  BKE_image_signal(bmain, sima.image, &sima.iuser, IMA_SIGNAL_RELOAD);
+  DEG_id_tag_update(&sima.image->id, 0);
+  WM_event_add_notifier(*C, NC_IMAGE | NA_EDITED, sima.image);
 
   return OPERATOR_FINISHED;
 }
@@ -1905,9 +1907,9 @@ static wmOperatorStatus image_replace_invoke(bContext *C,
                                              wmOperator *op,
                                              const wmEvent * /*event*/)
 {
-  SpaceImage *sima = CTX_wm_space_image(C);
+  const SpaceImage &sima = *CTX_wm_space_image(*C);
 
-  if (!sima->image) {
+  if (!sima.image) {
     return OPERATOR_CANCELLED;
   }
 
@@ -1916,10 +1918,10 @@ static wmOperatorStatus image_replace_invoke(bContext *C,
   }
 
   if (!RNA_struct_property_is_set(op->ptr, "relative_path")) {
-    RNA_boolean_set(op->ptr, "relative_path", BLI_path_is_rel(sima->image->filepath));
+    RNA_boolean_set(op->ptr, "relative_path", BLI_path_is_rel(sima.image->filepath));
   }
 
-  image_filesel(C, op, sima->image->filepath);
+  image_filesel(C, *op, sima.image->filepath);
 
   return OPERATOR_RUNNING_MODAL;
 }
@@ -1940,7 +1942,7 @@ void IMAGE_OT_replace(wmOperatorType *ot)
   ot->flag = OPTYPE_REGISTER | OPTYPE_UNDO;
 
   /* properties */
-  WM_operator_properties_filesel(ot,
+  WM_operator_properties_filesel(*ot,
                                  FILE_TYPE_FOLDER | FILE_TYPE_IMAGE | FILE_TYPE_MOVIE,
                                  FILE_SPECIAL,
                                  FILE_OPENFILE,
@@ -1961,68 +1963,67 @@ struct ImageSaveData {
   ImageSaveOptions opts;
 };
 
-static void image_save_options_from_op(Main *bmain, ImageSaveOptions *opts, wmOperator *op)
+static void image_save_options_from_op(const Main *bmain, ImageSaveOptions &opts, wmOperator &op)
 {
-  if (RNA_struct_property_is_set(op->ptr, "filepath")) {
-    RNA_string_get(op->ptr, "filepath", opts->filepath);
-    BLI_path_abs(opts->filepath, BKE_main_blendfile_path(bmain));
+  if (RNA_struct_property_is_set(op.ptr, "filepath")) {
+    RNA_string_get(op.ptr, "filepath", opts.filepath);
+    BLI_path_abs(opts.filepath, BKE_main_blendfile_path(bmain));
   }
 
-  opts->relative = (RNA_struct_find_property(op->ptr, "relative_path") &&
-                    RNA_boolean_get(op->ptr, "relative_path"));
-  opts->save_copy = (RNA_struct_find_property(op->ptr, "copy") &&
-                     RNA_boolean_get(op->ptr, "copy"));
-  opts->save_as_render = (RNA_struct_find_property(op->ptr, "save_as_render") &&
-                          RNA_boolean_get(op->ptr, "save_as_render"));
+  opts.relative = (RNA_struct_find_property(op.ptr, "relative_path") &&
+                   RNA_boolean_get(op.ptr, "relative_path"));
+  opts.save_copy = (RNA_struct_find_property(op.ptr, "copy") && RNA_boolean_get(op.ptr, "copy"));
+  opts.save_as_render = (RNA_struct_find_property(op.ptr, "save_as_render") &&
+                         RNA_boolean_get(op.ptr, "save_as_render"));
 }
 
 static bool save_image_op(
-    Main *bmain, Image *ima, ImageUser *iuser, wmOperator *op, const ImageSaveOptions *opts)
+    Main *bmain, Image &ima, ImageUser *iuser, wmOperator &op, const ImageSaveOptions &opts)
 {
   WM_cursor_wait(true);
 
-  bool ok = BKE_image_save(op->reports, bmain, ima, iuser, opts);
+  bool ok = BKE_image_save(op.reports, bmain, ima, iuser, opts);
 
   WM_cursor_wait(false);
 
   /* Remember file path for next save. */
-  STRNCPY(G.filepath_last_image, opts->filepath);
+  STRNCPY(G.filepath_last_image, opts.filepath);
 
-  WM_main_add_notifier(NC_IMAGE | NA_EDITED, ima);
+  WM_main_add_notifier(NC_IMAGE | NA_EDITED, &ima);
 
   return ok;
 }
 
-static ImageSaveData *image_save_as_init(bContext *C, wmOperator *op)
+static ImageSaveData *image_save_as_init(const bContext *C, wmOperator *op)
 {
   Main *bmain = CTX_data_main(C);
-  Image *image = image_from_context(C);
+  Image &image = *image_from_context(C);
   ImageUser *iuser = image_user_from_context(C);
   Scene *scene = CTX_data_scene(C);
 
-  ImageSaveData *isd = MEM_new<ImageSaveData>(__func__);
-  isd->image = image;
-  isd->iuser = iuser;
+  ImageSaveData &isd = *MEM_new<ImageSaveData>(__func__);
+  isd.image = &image;
+  isd.iuser = iuser;
 
-  if (!BKE_image_save_options_init(&isd->opts, bmain, scene, image, iuser, true, false)) {
-    BKE_image_save_options_free(&isd->opts);
-    MEM_delete(isd);
+  if (!BKE_image_save_options_init(isd.opts, bmain, scene, image, iuser, true, false)) {
+    BKE_image_save_options_free(isd.opts);
+    MEM_delete(&isd);
     return nullptr;
   }
 
-  isd->opts.do_newpath = true;
+  isd.opts.do_newpath = true;
 
   if (!RNA_struct_property_is_set(op->ptr, "filepath")) {
-    RNA_string_set(op->ptr, "filepath", isd->opts.filepath);
+    RNA_string_set(op->ptr, "filepath", isd.opts.filepath);
   }
 
   /* Enable save_copy by default for render results. */
-  if (image->source == IMA_SRC_VIEWER && !RNA_struct_property_is_set(op->ptr, "copy")) {
+  if (image.source == IMA_SRC_VIEWER && !RNA_struct_property_is_set(op->ptr, "copy")) {
     RNA_boolean_set(op->ptr, "copy", true);
   }
 
   if (!RNA_struct_property_is_set(op->ptr, "save_as_render")) {
-    RNA_boolean_set(op->ptr, "save_as_render", isd->opts.save_as_render);
+    RNA_boolean_set(op->ptr, "save_as_render", isd.opts.save_as_render);
   }
 
   /* Show multi-view save options only if image has multi-views. */
@@ -2032,19 +2033,19 @@ static ImageSaveData *image_save_as_init(bContext *C, wmOperator *op)
   prop = RNA_struct_find_property(op->ptr, "use_multiview");
   RNA_property_boolean_set(op->ptr, prop, BKE_image_is_multiview(image));
 
-  op->customdata = isd;
+  op->customdata = &isd;
 
-  return isd;
+  return &isd;
 }
 
-static void image_save_as_free(wmOperator *op)
+static void image_save_as_free(wmOperator &op)
 {
-  if (op->customdata) {
-    ImageSaveData *isd = static_cast<ImageSaveData *>(op->customdata);
-    BKE_image_save_options_free(&isd->opts);
+  if (op.customdata) {
+    ImageSaveData &isd = *static_cast<ImageSaveData *>(op.customdata);
+    BKE_image_save_options_free(isd.opts);
 
-    MEM_delete(isd);
-    op->customdata = nullptr;
+    MEM_delete(&isd);
+    op.customdata = nullptr;
   }
 }
 
@@ -2063,29 +2064,29 @@ static wmOperatorStatus image_save_as_exec(bContext *C, wmOperator *op)
     }
   }
 
-  image_save_options_from_op(bmain, &isd->opts, op);
-  BKE_image_save_options_update(&isd->opts, isd->image);
+  image_save_options_from_op(bmain, isd->opts, *op);
+  BKE_image_save_options_update(isd->opts, isd->image);
 
-  save_image_op(bmain, isd->image, isd->iuser, op, &isd->opts);
+  save_image_op(bmain, *isd->image, isd->iuser, *op, isd->opts);
 
   if (isd->opts.save_copy == false) {
-    BKE_image_free_packedfiles(isd->image);
+    BKE_image_free_packedfiles(*isd->image);
   }
 
-  image_save_as_free(op);
+  image_save_as_free(*op);
 
   return OPERATOR_FINISHED;
 }
 
 static bool image_save_as_check(bContext *C, wmOperator *op)
 {
-  Main *bmain = CTX_data_main(C);
-  ImageSaveData *isd = static_cast<ImageSaveData *>(op->customdata);
+  const Main *bmain = CTX_data_main(C);
+  ImageSaveData &isd = *static_cast<ImageSaveData *>(op->customdata);
 
-  image_save_options_from_op(bmain, &isd->opts, op);
-  BKE_image_save_options_update(&isd->opts, isd->image);
+  image_save_options_from_op(bmain, isd.opts, *op);
+  BKE_image_save_options_update(isd.opts, isd.image);
 
-  return WM_operator_filesel_ensure_ext_imtype(op, &isd->opts.im_format);
+  return WM_operator_filesel_ensure_ext_imtype(*op, isd.opts.im_format);
 }
 
 static wmOperatorStatus image_save_as_invoke(bContext *C,
@@ -2096,37 +2097,37 @@ static wmOperatorStatus image_save_as_invoke(bContext *C,
     return image_save_as_exec(C, op);
   }
 
-  ImageSaveData *isd = image_save_as_init(C, op);
+  const ImageSaveData *isd = image_save_as_init(C, op);
   if (isd == nullptr) {
     return OPERATOR_CANCELLED;
   }
 
-  image_filesel(C, op, isd->opts.filepath);
+  image_filesel(C, *op, isd->opts.filepath);
 
   return OPERATOR_RUNNING_MODAL;
 }
 
 static void image_save_as_cancel(bContext * /*C*/, wmOperator *op)
 {
-  image_save_as_free(op);
+  image_save_as_free(*op);
 }
 
-static bool image_save_as_draw_check_prop(PointerRNA *ptr, PropertyRNA *prop, void *user_data)
+static bool image_save_as_draw_check_prop(PointerRNA &ptr, PropertyRNA &prop, void *user_data)
 {
-  ImageSaveData *isd = static_cast<ImageSaveData *>(user_data);
-  const char *prop_id = RNA_property_identifier(prop);
+  const ImageSaveData *isd = static_cast<ImageSaveData *>(user_data);
+  const char *prop_id = RNA_property_identifier(&prop);
 
   return !(STREQ(prop_id, "filepath") || STREQ(prop_id, "directory") ||
            STREQ(prop_id, "filename") ||
            /* when saving a copy, relative path has no effect */
-           (STREQ(prop_id, "relative_path") && RNA_boolean_get(ptr, "copy")) ||
+           (STREQ(prop_id, "relative_path") && RNA_boolean_get(&ptr, "copy")) ||
            (STREQ(prop_id, "save_as_render") && isd->image->source == IMA_SRC_VIEWER));
 }
 
 static void image_save_as_draw(bContext *C, wmOperator *op)
 {
   ui::Layout &layout = *op->layout;
-  ImageSaveData *isd = static_cast<ImageSaveData *>(op->customdata);
+  ImageSaveData &isd = *static_cast<ImageSaveData *>(op->customdata);
   const bool is_multiview = RNA_boolean_get(op->ptr, "show_multiview");
   const bool save_as_render = RNA_boolean_get(op->ptr, "save_as_render");
 
@@ -2137,7 +2138,7 @@ static void image_save_as_draw(bContext *C, wmOperator *op)
   uiDefAutoButsRNA(&layout,
                    op->ptr,
                    image_save_as_draw_check_prop,
-                   isd,
+                   &isd,
                    nullptr,
                    ui::BUT_LABEL_ALIGN_NONE,
                    false);
@@ -2146,7 +2147,7 @@ static void image_save_as_draw(bContext *C, wmOperator *op)
 
   /* Image format settings. */
   PointerRNA imf_ptr = RNA_pointer_create_discrete(
-      nullptr, RNA_ImageFormatSettings, &isd->opts.im_format);
+      nullptr, RNA_ImageFormatSettings, &isd.opts.im_format);
   uiTemplateImageSettings(&layout, C, &imf_ptr, save_as_render);
 
   if (!save_as_render) {
@@ -2163,7 +2164,7 @@ static void image_save_as_draw(bContext *C, wmOperator *op)
 
   /* Multiview settings. */
   if (is_multiview) {
-    uiTemplateImageFormatViews(&layout, &imf_ptr, op->ptr);
+    uiTemplateImageFormatViews(layout, imf_ptr, op->ptr);
   }
 }
 
@@ -2175,10 +2176,10 @@ static bool image_save_as_poll(bContext *C)
 
   if (G.is_rendering) {
     /* no need to nullptr check here */
-    Image *ima = image_from_context(C);
+    const Image &ima = *image_from_context(C);
 
-    if (ima->source == IMA_SRC_VIEWER) {
-      CTX_wm_operator_poll_msg_set(C, "Cannot save image while rendering");
+    if (ima.source == IMA_SRC_VIEWER) {
+      CTX_wm_operator_poll_msg_set(*C, "Cannot save image while rendering");
       return false;
     }
   }
@@ -2222,8 +2223,8 @@ void IMAGE_OT_save_as(wmOperatorType *ot)
                          "Create a new image file without modifying the current image in Blender");
   RNA_def_property_flag(prop, PROP_SKIP_SAVE);
 
-  image_operator_prop_allow_tokens(ot);
-  WM_operator_properties_filesel(ot,
+  image_operator_prop_allow_tokens(*ot);
+  WM_operator_properties_filesel(*ot,
                                  FILE_TYPE_FOLDER | FILE_TYPE_IMAGE | FILE_TYPE_MOVIE,
                                  FILE_SPECIAL,
                                  FILE_SAVE,
@@ -2247,7 +2248,7 @@ static bool image_file_format_writable(Image *ima, ImageUser *iuser)
   ImBuf *ibuf = BKE_image_acquire_ibuf(ima, iuser, &lock);
   bool ret = false;
 
-  if (ibuf && BKE_image_buffer_format_writable(ibuf)) {
+  if (ibuf && BKE_image_buffer_format_writable(*ibuf)) {
     ret = true;
   }
 
@@ -2264,10 +2265,10 @@ static bool image_save_poll(bContext *C)
 
   if (G.is_rendering) {
     /* no need to nullptr check here */
-    Image *ima = image_from_context(C);
+    const Image &ima = *image_from_context(C);
 
-    if (ima->source == IMA_SRC_VIEWER) {
-      CTX_wm_operator_poll_msg_set(C, "Cannot save image while rendering");
+    if (ima.source == IMA_SRC_VIEWER) {
+      CTX_wm_operator_poll_msg_set(*C, "Cannot save image while rendering");
       return false;
     }
   }
@@ -2283,7 +2284,7 @@ static bool image_save_poll(bContext *C)
 static wmOperatorStatus image_save_exec(bContext *C, wmOperator *op)
 {
   Main *bmain = CTX_data_main(C);
-  Image *image = image_from_context(C);
+  Image &image = *image_from_context(C);
   ImageUser *iuser = image_user_from_context(C);
   Scene *scene = CTX_data_scene(C);
   ImageSaveOptions opts;
@@ -2293,28 +2294,28 @@ static wmOperatorStatus image_save_exec(bContext *C, wmOperator *op)
     /* Save packed files to memory. */
     BKE_image_memorypack(image);
     /* Report since this can be called from key shortcuts. */
-    BKE_reportf(op->reports, RPT_INFO, "Packed to memory image \"%s\"", image->filepath);
+    BKE_reportf(op->reports, RPT_INFO, "Packed to memory image \"%s\"", image.filepath);
     return OPERATOR_FINISHED;
   }
 
-  if (!BKE_image_save_options_init(&opts, bmain, scene, image, iuser, false, false)) {
-    BKE_image_save_options_free(&opts);
+  if (!BKE_image_save_options_init(opts, bmain, scene, image, iuser, false, false)) {
+    BKE_image_save_options_free(opts);
     return OPERATOR_CANCELLED;
   }
-  image_save_options_from_op(bmain, &opts, op);
+  image_save_options_from_op(bmain, opts, *op);
 
   /* Check if file write permission is ok. */
   if (BLI_exists(opts.filepath) && !BLI_file_is_writable(opts.filepath)) {
     BKE_reportf(
         op->reports, RPT_ERROR, "Cannot save image, path \"%s\" is not writable", opts.filepath);
   }
-  else if (save_image_op(bmain, image, iuser, op, &opts)) {
+  else if (save_image_op(bmain, image, iuser, *op, opts)) {
     /* Report since this can be called from key shortcuts. */
     BKE_reportf(op->reports, RPT_INFO, "Saved image \"%s\"", opts.filepath);
     ok = true;
   }
 
-  BKE_image_save_options_free(&opts);
+  BKE_image_save_options_free(opts);
 
   if (ok) {
     return OPERATOR_FINISHED;
@@ -2325,12 +2326,12 @@ static wmOperatorStatus image_save_exec(bContext *C, wmOperator *op)
 
 static wmOperatorStatus image_save_invoke(bContext *C, wmOperator *op, const wmEvent *event)
 {
-  Image *ima = image_from_context(C);
+  Image &ima = *image_from_context(C);
   ImageUser *iuser = image_user_from_context(C);
 
   /* Not writable formats or images without a file-path will go to "Save As". */
   if (!BKE_image_has_packedfile(ima) &&
-      (!BKE_image_has_filepath(ima) || !image_file_format_writable(ima, iuser)))
+      (!BKE_image_has_filepath(ima) || !image_file_format_writable(&ima, iuser)))
   {
     WM_operator_name_call(C, "IMAGE_OT_save_as", wm::OpCallContext::InvokeDefault, nullptr, event);
     return OPERATOR_CANCELLED;
@@ -2385,9 +2386,9 @@ static wmOperatorStatus image_save_sequence_exec(bContext *C, wmOperator *op)
   /* get total dirty buffers and first dirty buffer which is used for menu */
   ibuf = nullptr;
   if (image->runtime->cache != nullptr) {
-    iter = IMB_cacheIter_new(image->runtime->cache);
+    iter = &IMB_cacheIter_new(*image->runtime->cache);
     while (!IMB_cacheIter_done(iter)) {
-      ibuf = IMB_cacheIter_getImBuf(iter);
+      ibuf = IMB_cacheIter_getImBuf(*iter);
       if (ibuf != nullptr && ibuf->userflags & IB_BITMAPDIRTY) {
         if (first_ibuf == nullptr) {
           first_ibuf = ibuf;
@@ -2408,9 +2409,9 @@ static wmOperatorStatus image_save_sequence_exec(bContext *C, wmOperator *op)
   BLI_path_split_dir_part(first_ibuf->filepath.c_str(), di);
   BKE_reportf(op->reports, RPT_INFO, "%d image(s) will be saved in %s", tot, di);
 
-  iter = IMB_cacheIter_new(image->runtime->cache);
+  iter = &IMB_cacheIter_new(*image->runtime->cache);
   while (!IMB_cacheIter_done(iter)) {
-    ibuf = IMB_cacheIter_getImBuf(iter);
+    ibuf = IMB_cacheIter_getImBuf(*iter);
 
     if (ibuf != nullptr && ibuf->userflags & IB_BITMAPDIRTY) {
       if (0 == IMB_save_image(ibuf, ibuf->filepath.c_str(), ImBufFlags::ByteData)) {
@@ -2450,35 +2451,35 @@ void IMAGE_OT_save_sequence(wmOperatorType *ot)
 /** \name Save All Operator
  * \{ */
 
-static bool image_should_be_saved_when_modified(Image *ima)
+static bool image_should_be_saved_when_modified(const Image &ima)
 {
-  return !ELEM(ima->type, IMA_TYPE_R_RESULT, IMA_TYPE_COMPOSITE);
+  return !ELEM(ima.type, IMA_TYPE_R_RESULT, IMA_TYPE_COMPOSITE);
 }
 
-static bool image_should_be_saved(Image *ima, bool *r_is_format_writable)
+static bool image_should_be_saved(Image &ima, bool *r_is_format_writable)
 {
   if (BKE_image_is_dirty_writable(ima, r_is_format_writable) &&
-      ELEM(ima->source, IMA_SRC_FILE, IMA_SRC_GENERATED, IMA_SRC_TILED))
+      ELEM(ima.source, IMA_SRC_FILE, IMA_SRC_GENERATED, IMA_SRC_TILED))
   {
     return image_should_be_saved_when_modified(ima);
   }
   return false;
 }
 
-static bool image_has_valid_path(Image *ima)
+static bool image_has_valid_path(Image &ima)
 {
-  return strchr(ima->filepath, '\\') || strchr(ima->filepath, '/');
+  return strchr(ima.filepath, '\\') || strchr(ima.filepath, '/');
 }
 
-static bool image_should_pack_during_save_all(const Image *ima)
+static bool image_should_pack_during_save_all(const Image &ima)
 {
   /* Images without a filepath (implied with IMA_SRC_GENERATED) should
    * be packed during a save_all operation. */
-  return (ima->source == IMA_SRC_GENERATED) ||
-         (ima->source == IMA_SRC_TILED && !BKE_image_has_filepath(ima));
+  return (ima.source == IMA_SRC_GENERATED) ||
+         (ima.source == IMA_SRC_TILED && !BKE_image_has_filepath(ima));
 }
 
-bool ED_image_should_save_modified(const Main *bmain)
+bool ED_image_should_save_modified(const Main &bmain)
 {
   ReportList reports;
   BKE_reports_init(&reports, RPT_STORE);
@@ -2491,17 +2492,17 @@ bool ED_image_should_save_modified(const Main *bmain)
   return should_save;
 }
 
-int ED_image_save_all_modified_info(const Main *bmain, ReportList *reports)
+int ED_image_save_all_modified_info(const Main &bmain, ReportList *reports)
 {
   Set<std::string> unique_paths;
 
   int num_saveable_images = 0;
 
-  for (Image *ima = bmain->images.first(); ima; ima = static_cast<Image *>(ima->id.next)) {
+  for (Image *ima = bmain.images.first(); ima; ima = static_cast<Image *>(ima->id.next)) {
     bool is_format_writable;
 
-    if (image_should_be_saved(ima, &is_format_writable)) {
-      if (BKE_image_has_packedfile(ima) || image_should_pack_during_save_all(ima)) {
+    if (image_should_be_saved(*ima, &is_format_writable)) {
+      if (BKE_image_has_packedfile(*ima) || image_should_pack_during_save_all(*ima)) {
         if (ID_IS_EDITABLE(ima)) {
           num_saveable_images++;
         }
@@ -2520,7 +2521,7 @@ int ED_image_save_all_modified_info(const Main *bmain, ReportList *reports)
                     ima->id.name + 2);
       }
       else {
-        if (image_has_valid_path(ima)) {
+        if (image_has_valid_path(*ima)) {
           num_saveable_images++;
           if (unique_paths.contains_as(ima->filepath)) {
             BKE_reportf(reports,
@@ -2547,28 +2548,28 @@ int ED_image_save_all_modified_info(const Main *bmain, ReportList *reports)
 
 bool ED_image_save_all_modified(const bContext *C, ReportList *reports)
 {
-  Main *bmain = CTX_data_main(C);
+  Main &bmain = *CTX_data_main(C);
 
   ED_image_save_all_modified_info(bmain, reports);
 
   bool ok = true;
 
-  for (Image *ima = bmain->images.first(); ima; ima = static_cast<Image *>(ima->id.next)) {
+  for (Image *ima = bmain.images.first(); ima; ima = static_cast<Image *>(ima->id.next)) {
     bool is_format_writable;
 
-    if (image_should_be_saved(ima, &is_format_writable)) {
-      if (BKE_image_has_packedfile(ima) || image_should_pack_during_save_all(ima)) {
-        BKE_image_memorypack(ima);
+    if (image_should_be_saved(*ima, &is_format_writable)) {
+      if (BKE_image_has_packedfile(*ima) || image_should_pack_during_save_all(*ima)) {
+        BKE_image_memorypack(*ima);
       }
       else if (is_format_writable) {
-        if (image_has_valid_path(ima)) {
+        if (image_has_valid_path(*ima)) {
           ImageSaveOptions opts;
           Scene *scene = CTX_data_scene(C);
-          if (BKE_image_save_options_init(&opts, bmain, scene, ima, nullptr, false, false)) {
-            bool saved_successfully = BKE_image_save(reports, bmain, ima, nullptr, &opts);
+          if (BKE_image_save_options_init(opts, &bmain, scene, *ima, nullptr, false, false)) {
+            bool saved_successfully = BKE_image_save(reports, &bmain, *ima, nullptr, opts);
             ok = ok && saved_successfully;
           }
-          BKE_image_save_options_free(&opts);
+          BKE_image_save_options_free(opts);
         }
       }
     }
@@ -2576,16 +2577,16 @@ bool ED_image_save_all_modified(const bContext *C, ReportList *reports)
   return ok;
 }
 
-void ED_image_internal_autosave_flush(const Main *bmain)
+void ED_image_internal_autosave_flush(const Main &bmain)
 {
-  for (Image *ima = bmain->images.first(); ima; ima = static_cast<Image *>(ima->id.next)) {
+  for (Image *ima = bmain.images.first(); ima; ima = static_cast<Image *>(ima->id.next)) {
     bool is_format_writable;
 
-    if (image_should_be_saved(ima, &is_format_writable)) {
-      if (BKE_image_has_packedfile(ima) || image_should_pack_during_save_all(ima) ||
-          (is_format_writable && image_has_valid_path(ima)))
+    if (image_should_be_saved(*ima, &is_format_writable)) {
+      if (BKE_image_has_packedfile(*ima) || image_should_pack_during_save_all(*ima) ||
+          (is_format_writable && image_has_valid_path(*ima)))
       {
-        BKE_image_autosave_memorypack(ima);
+        BKE_image_autosave_memorypack(*ima);
       }
     }
   }
@@ -2593,7 +2594,7 @@ void ED_image_internal_autosave_flush(const Main *bmain)
 
 static bool image_save_all_modified_poll(bContext *C)
 {
-  int num_files = ED_image_save_all_modified_info(CTX_data_main(C), nullptr);
+  int num_files = ED_image_save_all_modified_info(*CTX_data_main(C), nullptr);
   return num_files > 0;
 }
 
@@ -2634,16 +2635,16 @@ static wmOperatorStatus image_reload_exec(bContext *C, wmOperator * /*op*/)
     return OPERATOR_CANCELLED;
   }
 
-  BKE_image_clear_autosave(ima);
+  BKE_image_clear_autosave(*ima);
 
   /* XXX BKE_packedfile_unpack_image frees image buffers */
-  ED_preview_kill_jobs(CTX_wm_manager(C), CTX_data_main(C));
+  ED_preview_kill_jobs(CTX_wm_manager(*C), CTX_data_main(C));
 
   BKE_image_signal(bmain, ima, iuser, IMA_SIGNAL_RELOAD);
   DEG_id_tag_update(&ima->id, 0);
   DEG_id_tag_update(&ima->id, ID_RECALC_EDITORS | ID_RECALC_SOURCE);
 
-  WM_event_add_notifier(C, NC_IMAGE | NA_EDITED, ima);
+  WM_event_add_notifier(*C, NC_IMAGE | NA_EDITED, ima);
 
   return OPERATOR_FINISHED;
 }
@@ -2680,22 +2681,22 @@ struct ImageNewData {
   PropertyPointerRNA pprop = {};
 };
 
-static ImageNewData *image_new_init(bContext *C, wmOperator *op)
+static ImageNewData *image_new_init(const bContext *C, wmOperator &op)
 {
-  if (op->customdata) {
-    return static_cast<ImageNewData *>(op->customdata);
+  if (op.customdata) {
+    return static_cast<ImageNewData *>(op.customdata);
   }
 
-  ImageNewData *data = MEM_new<ImageNewData>(__func__);
-  ui::context_active_but_prop_get_templateID(C, &data->pprop.ptr, &data->pprop.prop);
-  op->customdata = data;
-  return data;
+  ImageNewData &data = *MEM_new<ImageNewData>(__func__);
+  ui::context_active_but_prop_get_templateID(*C, data.pprop.ptr, &data.pprop.prop);
+  op.customdata = &data;
+  return &data;
 }
 
-static void image_new_free(wmOperator *op)
+static void image_new_free(wmOperator &op)
 {
-  if (op->customdata) {
-    MEM_delete(static_cast<ImageNewData *>(op->customdata));
+  if (op.customdata) {
+    MEM_delete(static_cast<ImageNewData *>(op.customdata));
   }
 }
 
@@ -2712,11 +2713,11 @@ static wmOperatorStatus image_new_exec(bContext *C, wmOperator *op)
   int stereo3d;
 
   /* retrieve state */
-  sima = CTX_wm_space_image(C);
+  sima = CTX_wm_space_image(*C);
   bmain = CTX_data_main(C);
 
   prop = RNA_struct_find_property(op->ptr, "name");
-  RNA_property_string_get(op->ptr, prop, name_buffer);
+  RNA_property_string_get(*op->ptr, prop, name_buffer);
   if (!RNA_property_is_set(op->ptr, prop)) {
     /* Default value, we can translate! */
     name = DATA_(name_buffer);
@@ -2750,28 +2751,28 @@ static wmOperatorStatus image_new_exec(bContext *C, wmOperator *op)
                                 tiled);
 
   if (!ima) {
-    image_new_free(op);
+    image_new_free(*op);
     return OPERATOR_CANCELLED;
   }
 
   /* hook into UI */
-  ImageNewData *data = image_new_init(C, op);
+  ImageNewData &data = *image_new_init(C, *op);
 
-  if (data->pprop.prop) {
+  if (data.pprop.prop) {
     /* when creating new ID blocks, use is already 1, but RNA
      * pointer use also increases user, so this compensates it */
     id_us_min(&ima->id);
 
-    if (data->pprop.ptr.owner_id) {
-      BKE_id_move_to_same_lib(*bmain, ima->id, *data->pprop.ptr.owner_id);
+    if (data.pprop.ptr.owner_id) {
+      BKE_id_move_to_same_lib(*bmain, ima->id, *data.pprop.ptr.owner_id);
     }
 
     PointerRNA imaptr = RNA_id_pointer_create(&ima->id);
-    RNA_property_pointer_set(&data->pprop.ptr, data->pprop.prop, imaptr, nullptr);
-    RNA_property_update(C, &data->pprop.ptr, data->pprop.prop);
+    RNA_property_pointer_set(&data.pprop.ptr, data.pprop.prop, imaptr, nullptr);
+    RNA_property_update(C, &data.pprop.ptr, data.pprop.prop);
   }
   else if (sima) {
-    ED_space_image_set(bmain, sima, ima, false);
+    ED_space_image_set(bmain, *sima, ima, false);
   }
   else {
     /* #BKE_image_add_generated creates one user by default, remove it if image is not linked to
@@ -2781,9 +2782,9 @@ static wmOperatorStatus image_new_exec(bContext *C, wmOperator *op)
 
   BKE_image_signal(bmain, ima, (sima) ? &sima->iuser : nullptr, IMA_SIGNAL_USER_NEW_IMAGE);
 
-  WM_event_add_notifier(C, NC_IMAGE | NA_ADDED, ima);
+  WM_event_add_notifier(*C, NC_IMAGE | NA_ADDED, ima);
 
-  image_new_free(op);
+  image_new_free(*op);
 
   return OPERATOR_FINISHED;
 }
@@ -2793,12 +2794,12 @@ static wmOperatorStatus image_new_invoke(bContext *C, wmOperator *op, const wmEv
   /* Get property in advance, it doesn't work after WM_operator_props_dialog_popup. */
   ImageNewData *data;
   op->customdata = data = MEM_new<ImageNewData>(__func__);
-  ui::context_active_but_prop_get_templateID(C, &data->pprop.ptr, &data->pprop.prop);
+  ui::context_active_but_prop_get_templateID(*C, data->pprop.ptr, &data->pprop.prop);
 
   /* Better for user feedback. */
   RNA_string_set(op->ptr, "name", DATA_(IMA_DEF_NAME));
   return WM_operator_props_dialog_popup(
-      C, op, 300, IFACE_("Create a New Image"), IFACE_("New Image"));
+      *C, op, 300, IFACE_("Create a New Image"), IFACE_("New Image"));
 }
 
 static void image_new_draw(bContext * /*C*/, wmOperator *op)
@@ -2832,7 +2833,7 @@ static void image_new_draw(bContext * /*C*/, wmOperator *op)
 
 static void image_new_cancel(bContext * /*C*/, wmOperator *op)
 {
-  image_new_free(op);
+  image_new_free(*op);
 }
 
 void IMAGE_OT_new(wmOperatorType *ot)
@@ -2858,13 +2859,13 @@ void IMAGE_OT_new(wmOperatorType *ot)
   ot->prop = RNA_def_string(
       ot->srna, "name", IMA_DEF_NAME, MAX_ID_NAME - 2, "Name", "Image data-block name");
   prop = RNA_def_int(ot->srna, "width", 1024, 1, INT_MAX, "Width", "Image width", 1, 16384);
-  RNA_def_property_subtype(prop, PROP_PIXEL);
+  RNA_def_property_subtype(*prop, PROP_PIXEL);
   prop = RNA_def_int(ot->srna, "height", 1024, 1, INT_MAX, "Height", "Image height", 1, 16384);
-  RNA_def_property_subtype(prop, PROP_PIXEL);
+  RNA_def_property_subtype(*prop, PROP_PIXEL);
   prop = RNA_def_float_color(
       ot->srna, "color", 4, nullptr, 0.0f, FLT_MAX, "Color", "Default fill color", 0.0f, 1.0f);
-  RNA_def_property_subtype(prop, PROP_COLOR_GAMMA);
-  RNA_def_property_float_array_default(prop, default_color);
+  RNA_def_property_subtype(*prop, PROP_COLOR_GAMMA);
+  RNA_def_property_float_array_default(*prop, default_color);
   RNA_def_boolean(ot->srna, "alpha", true, "Alpha", "Create an image with an alpha channel");
   RNA_def_enum(ot->srna,
                "generated_type",
@@ -2898,7 +2899,7 @@ static wmOperatorStatus image_flip_exec(bContext *C, wmOperator *op)
   Image *ima = image_from_context(C);
   ImageUser iuser = image_user_from_context_and_active_tile(C, ima);
   ImBuf *ibuf = BKE_image_acquire_ibuf(ima, &iuser, nullptr);
-  SpaceImage *sima = CTX_wm_space_image(C);
+  const SpaceImage *sima = CTX_wm_space_image(*C);
   const bool is_paint = ((sima != nullptr) && (sima->mode == SI_MODE_PAINT));
 
   if (ibuf == nullptr) {
@@ -2914,7 +2915,7 @@ static wmOperatorStatus image_flip_exec(bContext *C, wmOperator *op)
     return OPERATOR_FINISHED;
   }
 
-  ED_image_undo_push_begin_with_image(op->type->name, ima, ibuf, &iuser);
+  ED_image_undo_push_begin_with_image(op->type->name, ima, *ibuf, iuser);
 
   if (is_paint) {
     ED_imapaint_clear_partial_redraw();
@@ -2926,7 +2927,7 @@ static wmOperatorStatus image_flip_exec(bContext *C, wmOperator *op)
   if (ibuf->float_data()) {
     float *float_pixels = ibuf->float_data_for_write();
 
-    float *orig_float_pixels = MEM_dupalloc(float_pixels);
+    const float *orig_float_pixels = MEM_dupalloc(float_pixels);
     for (int x = 0; x < size_x; x++) {
       const int source_pixel_x = use_flip_x ? size_x - x - 1 : x;
       for (int y = 0; y < size_y; y++) {
@@ -2942,11 +2943,11 @@ static wmOperatorStatus image_flip_exec(bContext *C, wmOperator *op)
     MEM_delete(orig_float_pixels);
 
     if (ibuf->byte_data()) {
-      IMB_byte_from_float(ibuf);
+      IMB_byte_from_float(*ibuf);
     }
   }
   else if (uchar *char_pixels = ibuf->byte_data_for_write()) {
-    uchar *orig_char_pixels = MEM_dupalloc(char_pixels);
+    const uchar *orig_char_pixels = MEM_dupalloc(char_pixels);
     for (int x = 0; x < size_x; x++) {
       const int source_pixel_x = use_flip_x ? size_x - x - 1 : x;
       for (int y = 0; y < size_y; y++) {
@@ -2966,13 +2967,13 @@ static wmOperatorStatus image_flip_exec(bContext *C, wmOperator *op)
     return OPERATOR_CANCELLED;
   }
 
-  IMB_partial_update_mark_full(ibuf);
-  IMB_mark_dirty(ibuf);
+  IMB_partial_update_mark_full(*ibuf);
+  IMB_mark_dirty(*ibuf);
 
   ED_image_undo_push_end();
 
   DEG_id_tag_update(&ima->id, ID_RECALC_EDITORS);
-  WM_event_add_notifier(C, NC_IMAGE | NA_EDITED, ima);
+  WM_event_add_notifier(*C, NC_IMAGE | NA_EDITED, ima);
 
   BKE_image_release_ibuf(ima, ibuf, nullptr);
 
@@ -3013,7 +3014,7 @@ static wmOperatorStatus image_rotate_orthogonal_exec(bContext *C, wmOperator *op
   Image *ima = image_from_context(C);
   ImageUser iuser = image_user_from_context_and_active_tile(C, ima);
   ImBuf *ibuf = BKE_image_acquire_ibuf(ima, &iuser, nullptr);
-  SpaceImage *sima = CTX_wm_space_image(C);
+  const SpaceImage *sima = CTX_wm_space_image(*C);
   const bool is_paint = ((sima != nullptr) && (sima->mode == SI_MODE_PAINT));
 
   if (ibuf == nullptr) {
@@ -3023,23 +3024,23 @@ static wmOperatorStatus image_rotate_orthogonal_exec(bContext *C, wmOperator *op
 
   int degrees = RNA_enum_get(op->ptr, "degrees");
 
-  ED_image_undo_push_begin_with_image(op->type->name, ima, ibuf, &iuser);
+  ED_image_undo_push_begin_with_image(op->type->name, ima, *ibuf, iuser);
 
   if (is_paint) {
     ED_imapaint_clear_partial_redraw();
   }
 
-  if (!IMB_rotate_orthogonal(ibuf, degrees)) {
+  if (!IMB_rotate_orthogonal(*ibuf, degrees)) {
     BKE_image_release_ibuf(ima, ibuf, nullptr);
     return OPERATOR_CANCELLED;
   }
 
-  IMB_partial_update_mark_full(ibuf);
-  IMB_mark_dirty(ibuf);
+  IMB_partial_update_mark_full(*ibuf);
+  IMB_mark_dirty(*ibuf);
 
   ED_image_undo_push_end();
 
-  WM_event_add_notifier(C, NC_IMAGE | NA_EDITED, ima);
+  WM_event_add_notifier(*C, NC_IMAGE | NA_EDITED, ima);
 
   DEG_id_tag_update(&ima->id, ID_RECALC_EDITORS);
   BKE_image_release_ibuf(ima, ibuf, nullptr);
@@ -3087,7 +3088,7 @@ void IMAGE_OT_rotate_orthogonal(wmOperatorType *ot)
 
 static wmOperatorStatus image_clipboard_copy_exec(bContext *C, wmOperator *op)
 {
-  Scene *scene = CTX_data_scene(C);
+  const Scene *scene = CTX_data_scene(C);
   Image *ima = image_from_context(C);
   if (ima == nullptr) {
     return OPERATOR_CANCELLED;
@@ -3108,12 +3109,12 @@ static wmOperatorStatus image_clipboard_copy_exec(bContext *C, wmOperator *op)
     const bool save_as_render = ima->flag & IMA_VIEW_AS_RENDER;
 
     ImageFormatData image_format;
-    BKE_image_format_init_for_write(&image_format, scene, nullptr);
-    BKE_image_format_set(&image_format, nullptr, R_IMF_IMTYPE_PNG);
+    BKE_image_format_init_for_write(image_format, scene, nullptr);
+    BKE_image_format_set(image_format, nullptr, R_IMF_IMTYPE_PNG);
     image_format.depth = R_IMF_CHAN_DEPTH_8;
 
     ImBuf *colormanaged_ibuf = IMB_colormanagement_imbuf_for_write(
-        ibuf, save_as_render, true, &image_format);
+        ibuf, save_as_render, true, image_format);
 
     if (WM_clipboard_image_set_byte_buffer(colormanaged_ibuf)) {
       changed = true;
@@ -3122,7 +3123,7 @@ static wmOperatorStatus image_clipboard_copy_exec(bContext *C, wmOperator *op)
     if (colormanaged_ibuf != ibuf) {
       IMB_freeImBuf(colormanaged_ibuf);
     }
-    BKE_image_format_free(&image_format);
+    BKE_image_format_free(image_format);
   }
   BKE_image_release_ibuf(ima, ibuf, lock);
   WM_cursor_wait(false);
@@ -3133,7 +3134,7 @@ static wmOperatorStatus image_clipboard_copy_exec(bContext *C, wmOperator *op)
 static bool image_clipboard_copy_poll(bContext *C)
 {
   if (!image_from_context_has_data_poll(C)) {
-    CTX_wm_operator_poll_msg_set(C, "No images available");
+    CTX_wm_operator_poll_msg_set(*C, "No images available");
     return false;
   }
 
@@ -3168,16 +3169,16 @@ static wmOperatorStatus image_clipboard_paste_exec(bContext *C, wmOperator *op)
   WM_cursor_wait(true);
   ImBuf *ibuf = WM_clipboard_image_get();
   if (ibuf) {
-    ED_undo_push_op(C, op);
+    ED_undo_push_op(*C, *op);
 
     Main *bmain = CTX_data_main(C);
-    SpaceImage *sima = CTX_wm_space_image(C);
-    Image *ima = BKE_image_add_from_imbuf(bmain, ibuf, "Clipboard");
+    SpaceImage *sima = CTX_wm_space_image(*C);
+    Image *ima = BKE_image_add_from_imbuf(bmain, *ibuf, "Clipboard");
     IMB_freeImBuf(ibuf);
 
-    ED_space_image_set(bmain, sima, ima, false);
+    ED_space_image_set(bmain, *sima, ima, false);
     BKE_image_signal(bmain, ima, (sima) ? &sima->iuser : nullptr, IMA_SIGNAL_USER_NEW_IMAGE);
-    WM_event_add_notifier(C, NC_IMAGE | NA_ADDED, ima);
+    WM_event_add_notifier(*C, NC_IMAGE | NA_ADDED, ima);
     changed = true;
   }
   WM_cursor_wait(false);
@@ -3187,14 +3188,14 @@ static wmOperatorStatus image_clipboard_paste_exec(bContext *C, wmOperator *op)
 
 static bool image_clipboard_paste_poll(bContext *C)
 {
-  SpaceImage *sima = CTX_wm_space_image(C);
+  const SpaceImage *sima = CTX_wm_space_image(*C);
   if (!sima) {
-    CTX_wm_operator_poll_msg_set(C, "Image Editor not found");
+    CTX_wm_operator_poll_msg_set(*C, "Image Editor not found");
     return false;
   }
 
   if (!WM_clipboard_image_available()) {
-    CTX_wm_operator_poll_msg_set(C, "No compatible images are on the clipboard");
+    CTX_wm_operator_poll_msg_set(*C, "No compatible images are on the clipboard");
     return false;
   }
 
@@ -3227,7 +3228,7 @@ static wmOperatorStatus image_invert_exec(bContext *C, wmOperator *op)
   Image *ima = image_from_context(C);
   ImageUser iuser = image_user_from_context_and_active_tile(C, ima);
   ImBuf *ibuf = BKE_image_acquire_ibuf(ima, &iuser, nullptr);
-  SpaceImage *sima = CTX_wm_space_image(C);
+  const SpaceImage *sima = CTX_wm_space_image(*C);
   const bool is_paint = ((sima != nullptr) && (sima->mode == SI_MODE_PAINT));
 
   /* flags indicate if this channel should be inverted */
@@ -3243,7 +3244,7 @@ static wmOperatorStatus image_invert_exec(bContext *C, wmOperator *op)
     return OPERATOR_CANCELLED;
   }
 
-  ED_image_undo_push_begin_with_image(op->type->name, ima, ibuf, &iuser);
+  ED_image_undo_push_begin_with_image(op->type->name, ima, *ibuf, iuser);
 
   if (is_paint) {
     ED_imapaint_clear_partial_redraw();
@@ -3269,7 +3270,7 @@ static wmOperatorStatus image_invert_exec(bContext *C, wmOperator *op)
     }
 
     if (ibuf->byte_data()) {
-      IMB_byte_from_float(ibuf);
+      IMB_byte_from_float(*ibuf);
     }
   }
   else if (uchar *cp = ibuf->byte_data_for_write()) {
@@ -3293,14 +3294,14 @@ static wmOperatorStatus image_invert_exec(bContext *C, wmOperator *op)
     return OPERATOR_CANCELLED;
   }
 
-  IMB_partial_update_mark_full(ibuf);
-  IMB_mark_dirty(ibuf);
+  IMB_partial_update_mark_full(*ibuf);
+  IMB_mark_dirty(*ibuf);
 
   ED_image_undo_push_end();
 
   DEG_id_tag_update(&ima->id, ID_RECALC_EDITORS);
 
-  WM_event_add_notifier(C, NC_IMAGE | NA_EDITED, ima);
+  WM_event_add_notifier(*C, NC_IMAGE | NA_EDITED, ima);
 
   BKE_image_release_ibuf(ima, ibuf, nullptr);
 
@@ -3346,20 +3347,20 @@ static wmOperatorStatus image_scale_invoke(bContext *C, wmOperator *op, const wm
   ImageUser iuser = image_user_from_context_and_active_tile(C, ima);
   PropertyRNA *prop = RNA_struct_find_property(op->ptr, "size");
   if (!RNA_property_is_set(op->ptr, prop)) {
-    ImBuf *ibuf = BKE_image_acquire_ibuf(ima, &iuser, nullptr);
-    const int size[2] = {ibuf->x, ibuf->y};
+    ImBuf &ibuf = *BKE_image_acquire_ibuf(ima, &iuser, nullptr);
+    const int size[2] = {ibuf.x, ibuf.y};
     RNA_property_int_set_array(op->ptr, prop, size);
-    BKE_image_release_ibuf(ima, ibuf, nullptr);
+    BKE_image_release_ibuf(ima, &ibuf, nullptr);
   }
   return WM_operator_props_dialog_popup(
-      C, op, 200, IFACE_("Scale Image to New Size"), IFACE_("Resize"));
+      *C, op, 200, IFACE_("Scale Image to New Size"), IFACE_("Resize"));
 }
 
 static wmOperatorStatus image_scale_exec(bContext *C, wmOperator *op)
 {
   Image *ima = image_from_context(C);
   ImageUser iuser = image_user_from_context_and_active_tile(C, ima);
-  SpaceImage *sima = CTX_wm_space_image(C);
+  const SpaceImage *sima = CTX_wm_space_image(*C);
   const bool is_paint = ((sima != nullptr) && (sima->mode == SI_MODE_PAINT));
 
   if (is_paint) {
@@ -3379,7 +3380,7 @@ static wmOperatorStatus image_scale_exec(bContext *C, wmOperator *op)
     PropertyRNA *prop = RNA_struct_find_property(op->ptr, "size");
     int size[2];
     if (RNA_property_is_set(op->ptr, prop)) {
-      RNA_property_int_get_array(op->ptr, prop, size);
+      RNA_property_int_get_array(*op->ptr, prop, size);
     }
     else {
       size[0] = ibuf->x;
@@ -3387,16 +3388,16 @@ static wmOperatorStatus image_scale_exec(bContext *C, wmOperator *op)
       RNA_property_int_set_array(op->ptr, prop, size);
     }
 
-    ED_image_undo_push_begin_with_image(op->type->name, ima, ibuf, &iuser);
+    ED_image_undo_push_begin_with_image(op->type->name, ima, *ibuf, iuser);
     IMB_scale(ibuf, size[0], size[1], IMBScaleFilter::Box, false);
-    IMB_partial_update_mark_full(ibuf);
-    IMB_mark_dirty(ibuf);
+    IMB_partial_update_mark_full(*ibuf);
+    IMB_mark_dirty(*ibuf);
     BKE_image_release_ibuf(ima, ibuf, nullptr);
     ED_image_undo_push_end();
   }
   else {
     /* Ensure that an image buffer can be acquired for all UDIM tiles. */
-    for (ImageTile &current_tile : ima->tiles) {
+    for (const ImageTile &current_tile : ima->tiles) {
       iuser.tile = current_tile.tile_number;
 
       ImBuf *ibuf = BKE_image_acquire_ibuf(ima, &iuser, nullptr);
@@ -3409,33 +3410,33 @@ static wmOperatorStatus image_scale_exec(bContext *C, wmOperator *op)
       BKE_image_release_ibuf(ima, ibuf, nullptr);
     }
 
-    ED_image_undo_push_begin_with_image_all_udims(op->type->name, ima, &iuser);
-    for (ImageTile &current_tile : ima->tiles) {
+    ED_image_undo_push_begin_with_image_all_udims(op->type->name, *ima, iuser);
+    for (const ImageTile &current_tile : ima->tiles) {
       iuser.tile = current_tile.tile_number;
 
-      ImBuf *ibuf = BKE_image_acquire_ibuf(ima, &iuser, nullptr);
+      ImBuf &ibuf = *BKE_image_acquire_ibuf(ima, &iuser, nullptr);
 
       PropertyRNA *prop = RNA_struct_find_property(op->ptr, "size");
       int size[2];
       if (RNA_property_is_set(op->ptr, prop)) {
-        RNA_property_int_get_array(op->ptr, prop, size);
+        RNA_property_int_get_array(*op->ptr, prop, size);
       }
       else {
-        size[0] = ibuf->x;
-        size[1] = ibuf->y;
+        size[0] = ibuf.x;
+        size[1] = ibuf.y;
         RNA_property_int_set_array(op->ptr, prop, size);
       }
 
-      IMB_scale(ibuf, size[0], size[1], IMBScaleFilter::Box, false);
+      IMB_scale(&ibuf, size[0], size[1], IMBScaleFilter::Box, false);
       IMB_partial_update_mark_full(ibuf);
       IMB_mark_dirty(ibuf);
-      BKE_image_release_ibuf(ima, ibuf, nullptr);
+      BKE_image_release_ibuf(ima, &ibuf, nullptr);
     }
     ED_image_undo_push_end();
   }
 
   DEG_id_tag_update(&ima->id, 0);
-  WM_event_add_notifier(C, NC_IMAGE | NA_EDITED, ima);
+  WM_event_add_notifier(*C, NC_IMAGE | NA_EDITED, ima);
 
   return OPERATOR_FINISHED;
 }
@@ -3478,7 +3479,7 @@ static bool image_pack_test(Image *ima, const char **r_error_message)
     return false;
   }
 
-  if (!BKE_image_is_dirty(ima) && ima->source == IMA_SRC_GENERATED) {
+  if (!BKE_image_is_dirty(*ima) && ima->source == IMA_SRC_GENERATED) {
     *r_error_message = N_("Unedited generated images do not support packing");
     return false;
   }
@@ -3506,14 +3507,14 @@ static bool image_pack_poll(bContext *C)
   }
 
   if (error_message) {
-    CTX_wm_operator_poll_msg_set(C, error_message);
+    CTX_wm_operator_poll_msg_set(*C, error_message);
   }
   return false;
 }
 
 static wmOperatorStatus image_pack_exec(bContext *C, wmOperator *op)
 {
-  Main *bmain = CTX_data_main(C);
+  const Main *bmain = CTX_data_main(C);
   Image *ima = image_from_context(C);
 
   const char *error_message = nullptr;
@@ -3524,14 +3525,14 @@ static wmOperatorStatus image_pack_exec(bContext *C, wmOperator *op)
     return OPERATOR_CANCELLED;
   }
 
-  if (BKE_image_is_dirty(ima)) {
-    BKE_image_memorypack(ima);
+  if (BKE_image_is_dirty(*ima)) {
+    BKE_image_memorypack(*ima);
   }
   else {
-    BKE_image_packfiles(op->reports, ima, ID_BLEND_PATH(bmain, &ima->id));
+    BKE_image_packfiles(op->reports, *ima, ID_BLEND_PATH(bmain, &ima->id));
   }
 
-  WM_event_add_notifier(C, NC_IMAGE | NA_EDITED, ima);
+  WM_event_add_notifier(*C, NC_IMAGE | NA_EDITED, ima);
 
   return OPERATOR_FINISHED;
 }
@@ -3559,7 +3560,7 @@ void IMAGE_OT_pack(wmOperatorType *ot)
 
 static wmOperatorStatus image_unpack_exec(bContext *C, wmOperator *op)
 {
-  Main *bmain = CTX_data_main(C);
+  const Main *bmain = CTX_data_main(C);
   Image *ima = image_from_context(C);
   int method = RNA_enum_get(op->ptr, "method");
 
@@ -3573,7 +3574,7 @@ static wmOperatorStatus image_unpack_exec(bContext *C, wmOperator *op)
     }
   }
 
-  if (!ima || !BKE_image_has_packedfile(ima)) {
+  if (!ima || !BKE_image_has_packedfile(*ima)) {
     return OPERATOR_CANCELLED;
   }
 
@@ -3594,11 +3595,11 @@ static wmOperatorStatus image_unpack_exec(bContext *C, wmOperator *op)
   }
 
   /* XXX BKE_packedfile_unpack_image frees image buffers */
-  ED_preview_kill_jobs(CTX_wm_manager(C), CTX_data_main(C));
+  ED_preview_kill_jobs(CTX_wm_manager(*C), CTX_data_main(C));
 
   BKE_packedfile_unpack_image(CTX_data_main(C), op->reports, ima, ePF_FileStatus(method));
 
-  WM_event_add_notifier(C, NC_IMAGE | NA_EDITED, ima);
+  WM_event_add_notifier(*C, NC_IMAGE | NA_EDITED, ima);
 
   return OPERATOR_FINISHED;
 }
@@ -3611,7 +3612,7 @@ static wmOperatorStatus image_unpack_invoke(bContext *C, wmOperator *op, const w
     return image_unpack_exec(C, op);
   }
 
-  if (!ima || !BKE_image_has_packedfile(ima)) {
+  if (!ima || !BKE_image_has_packedfile(*ima)) {
     return OPERATOR_CANCELLED;
   }
 
@@ -3631,12 +3632,12 @@ static wmOperatorStatus image_unpack_invoke(bContext *C, wmOperator *op, const w
                "AutoPack is enabled, so image will be packed again on file save");
   }
 
-  unpack_menu(C,
+  unpack_menu(*C,
               "IMAGE_OT_unpack",
               ima->id.name + 2,
               ima->filepath,
               "textures",
-              BKE_image_has_packedfile(ima) ? (ima->packedfiles.first())->packedfile : nullptr);
+              BKE_image_has_packedfile(*ima) ? (ima->packedfiles.first())->packedfile : nullptr);
 
   return OPERATOR_FINISHED;
 }
@@ -3671,7 +3672,7 @@ void IMAGE_OT_unpack(wmOperatorType *ot)
  * \{ */
 
 bool ED_space_image_get_position(SpaceImage *sima,
-                                 ARegion *region,
+                                 const ARegion &region,
                                  const int mval[2],
                                  float r_fpos[2])
 {
@@ -3683,27 +3684,27 @@ bool ED_space_image_get_position(SpaceImage *sima,
     return false;
   }
 
-  ui::view2d_region_to_view(&region->v2d, mval[0], mval[1], &r_fpos[0], &r_fpos[1]);
+  ui::view2d_region_to_view(&region.v2d, mval[0], mval[1], &r_fpos[0], &r_fpos[1]);
 
   ED_space_image_release_buffer(sima, ibuf, lock);
   return true;
 }
 
 bool ED_space_image_color_sample(
-    SpaceImage *sima, ARegion *region, const int mval[2], float r_col[3], bool *r_is_data)
+    SpaceImage &sima, const ARegion *region, const int mval[2], float r_col[3], bool *r_is_data)
 {
   if (r_is_data) {
     *r_is_data = false;
   }
-  if (sima->image == nullptr) {
+  if (sima.image == nullptr) {
     return false;
   }
 
   float uv[2];
   ui::view2d_region_to_view(&region->v2d, mval[0], mval[1], &uv[0], &uv[1]);
-  const int tile = BKE_image_get_tile_from_pos(sima->image, uv, uv, nullptr);
-  const bool is_repeat_display = sima->image->source != IMA_SRC_TILED &&
-                                 ((sima->flag & SI_DRAW_TILE) != 0);
+  const int tile = BKE_image_get_tile_from_pos(*sima.image, uv, uv, nullptr);
+  const bool is_repeat_display = sima.image->source != IMA_SRC_TILED &&
+                                 ((sima.flag & SI_DRAW_TILE) != 0);
   if (is_repeat_display) {
     /* When displaying with "Repeat Image" and the mouse outside the main view, make sure we still
      * sample from the ImBuf (so warp back the uv), otherwise we would sample directly from the GPU
@@ -3713,11 +3714,11 @@ bool ED_space_image_color_sample(
   }
 
   void *lock;
-  ImBuf *ibuf = ED_space_image_acquire_buffer(sima, &lock, tile, true);
+  ImBuf *ibuf = ED_space_image_acquire_buffer(&sima, &lock, tile, true);
   bool ret = false;
 
   if (ibuf == nullptr) {
-    ED_space_image_release_buffer(sima, ibuf, lock);
+    ED_space_image_release_buffer(&sima, ibuf, lock);
     return false;
   }
 
@@ -3746,7 +3747,7 @@ bool ED_space_image_color_sample(
     *r_is_data = ibuf->colorspace_is_data();
   }
 
-  ED_space_image_release_buffer(sima, ibuf, lock);
+  ED_space_image_release_buffer(&sima, ibuf, lock);
   return ret;
 }
 
@@ -3768,7 +3769,7 @@ void IMAGE_OT_sample(wmOperatorType *ot)
 
   PropertyRNA *prop;
   prop = RNA_def_int(ot->srna, "size", 1, 1, 128, "Sample Size", "", 1, 64);
-  RNA_def_property_subtype(prop, PROP_PIXEL);
+  RNA_def_property_subtype(*prop, PROP_PIXEL);
   RNA_def_property_flag(prop, PROP_SKIP_SAVE);
 }
 
@@ -3780,9 +3781,9 @@ void IMAGE_OT_sample(wmOperatorType *ot)
 
 static wmOperatorStatus image_sample_line_exec(bContext *C, wmOperator *op)
 {
-  SpaceImage *sima = CTX_wm_space_image(C);
-  ARegion *region = CTX_wm_region(C);
-  Scene *scene = CTX_data_scene(C);
+  SpaceImage &sima = *CTX_wm_space_image(*C);
+  const ARegion &region = *CTX_wm_region(*C);
+  const Scene *scene = CTX_data_scene(C);
   Image *ima = ED_space_image(sima);
 
   int x_start = RNA_int_get(op->ptr, "xstart");
@@ -3791,56 +3792,56 @@ static wmOperatorStatus image_sample_line_exec(bContext *C, wmOperator *op)
   int y_end = RNA_int_get(op->ptr, "yend");
 
   float uv1[2], uv2[2], ofs[2];
-  ui::view2d_region_to_view(&region->v2d, x_start, y_start, &uv1[0], &uv1[1]);
-  ui::view2d_region_to_view(&region->v2d, x_end, y_end, &uv2[0], &uv2[1]);
+  ui::view2d_region_to_view(&region.v2d, x_start, y_start, &uv1[0], &uv1[1]);
+  ui::view2d_region_to_view(&region.v2d, x_end, y_end, &uv2[0], &uv2[1]);
 
   if (ima == nullptr) {
     return OPERATOR_CANCELLED;
   }
   /* If the image has tiles, shift the positions accordingly. */
-  int tile = BKE_image_get_tile_from_pos(ima, uv1, uv1, ofs);
+  int tile = BKE_image_get_tile_from_pos(*ima, uv1, uv1, ofs);
   sub_v2_v2(uv2, ofs);
 
   void *lock;
-  ImBuf *ibuf = ED_space_image_acquire_buffer(sima, &lock, tile, true);
-  Histogram *hist = &sima->sample_line_hist;
+  ImBuf *ibuf = ED_space_image_acquire_buffer(&sima, &lock, tile, true);
+  Histogram &hist = sima.sample_line_hist;
 
   if (ibuf == nullptr) {
-    ED_space_image_release_buffer(sima, ibuf, lock);
+    ED_space_image_release_buffer(&sima, ibuf, lock);
     return OPERATOR_CANCELLED;
   }
   /* hmmmm */
   if (ibuf->channels < 3) {
-    ED_space_image_release_buffer(sima, ibuf, lock);
+    ED_space_image_release_buffer(&sima, ibuf, lock);
     return OPERATOR_CANCELLED;
   }
 
-  copy_v2_v2(hist->co[0], uv1);
-  copy_v2_v2(hist->co[1], uv2);
+  copy_v2_v2(hist.co[0], uv1);
+  copy_v2_v2(hist.co[1], uv2);
 
   /* enable line drawing */
-  hist->flag |= HISTO_FLAG_SAMPLELINE;
+  hist.flag |= HISTO_FLAG_SAMPLELINE;
 
-  BKE_histogram_update_sample_line(hist, ibuf, &scene->view_settings, &scene->display_settings);
+  BKE_histogram_update_sample_line(hist, *ibuf, &scene->view_settings, scene->display_settings);
 
   /* reset y zoom */
-  hist->ymax = 1.0f;
+  hist.ymax = 1.0f;
 
-  ED_space_image_release_buffer(sima, ibuf, lock);
+  ED_space_image_release_buffer(&sima, ibuf, lock);
 
-  ED_area_tag_redraw(CTX_wm_area(C));
+  ED_area_tag_redraw(CTX_wm_area(*C));
 
   return OPERATOR_FINISHED;
 }
 
 static wmOperatorStatus image_sample_line_invoke(bContext *C, wmOperator *op, const wmEvent *event)
 {
-  SpaceImage *sima = CTX_wm_space_image(C);
+  SpaceImage &sima = *CTX_wm_space_image(*C);
 
-  Histogram *hist = &sima->sample_line_hist;
-  hist->flag &= ~HISTO_FLAG_SAMPLELINE;
+  Histogram &hist = sima.sample_line_hist;
+  hist.flag &= ~HISTO_FLAG_SAMPLELINE;
 
-  if (!ED_space_image_has_buffer(sima)) {
+  if (!ED_space_image_has_buffer(&sima)) {
     return OPERATOR_CANCELLED;
   }
 
@@ -3864,7 +3865,7 @@ void IMAGE_OT_sample_line(wmOperatorType *ot)
   /* flags */
   ot->flag = 0; /* no undo/register since this operates on the space */
 
-  WM_operator_properties_gesture_straightline(ot, WM_CURSOR_EDIT);
+  WM_operator_properties_gesture_straightline(*ot, WM_CURSOR_EDIT);
 }
 
 /** \} */
@@ -3901,7 +3902,7 @@ void IMAGE_OT_curves_point_set(wmOperatorType *ot)
 
   PropertyRNA *prop;
   prop = RNA_def_int(ot->srna, "size", 1, 1, 128, "Sample Size", "", 1, 64);
-  RNA_def_property_subtype(prop, PROP_PIXEL);
+  RNA_def_property_subtype(*prop, PROP_PIXEL);
   RNA_def_property_flag(prop, PROP_SKIP_SAVE);
 }
 
@@ -3913,25 +3914,25 @@ void IMAGE_OT_curves_point_set(wmOperatorType *ot)
 
 static bool image_cycle_render_slot_poll(bContext *C)
 {
-  Image *ima = image_from_context(C);
+  const Image *ima = image_from_context(C);
 
   return (ima && ima->type == IMA_TYPE_R_RESULT);
 }
 
 static wmOperatorStatus image_cycle_render_slot_exec(bContext *C, wmOperator *op)
 {
-  Image *ima = image_from_context(C);
+  Image &ima = *image_from_context(C);
   const int direction = RNA_boolean_get(op->ptr, "reverse") ? -1 : 1;
 
   if (!ED_image_slot_cycle(ima, direction)) {
     return OPERATOR_CANCELLED;
   }
 
-  WM_event_add_notifier(C, NC_IMAGE | ND_DRAW, nullptr);
+  WM_event_add_notifier(*C, NC_IMAGE | ND_DRAW, nullptr);
 
   /* no undo push for browsing existing */
-  RenderSlot *slot = BKE_image_get_renderslot(ima, ima->render_slot);
-  if ((slot && slot->render) || ima->render_slot == ima->last_render_slot) {
+  const RenderSlot *slot = BKE_image_get_renderslot(ima, ima.render_slot);
+  if ((slot && slot->render) || ima.render_slot == ima.last_render_slot) {
     return OPERATOR_CANCELLED;
   }
 
@@ -3963,14 +3964,14 @@ void IMAGE_OT_cycle_render_slot(wmOperatorType *ot)
 
 static wmOperatorStatus image_clear_render_slot_exec(bContext *C, wmOperator * /*op*/)
 {
-  Image *ima = image_from_context(C);
-  ImageUser *iuser = image_user_from_context(C);
+  const Image &ima = *image_from_context(C);
+  const ImageUser *iuser = image_user_from_context(C);
 
-  if (!BKE_image_clear_renderslot(ima, iuser, ima->render_slot)) {
+  if (!BKE_image_clear_renderslot(ima, iuser, ima.render_slot)) {
     return OPERATOR_CANCELLED;
   }
 
-  WM_event_add_notifier(C, NC_IMAGE | ND_DRAW, nullptr);
+  WM_event_add_notifier(*C, NC_IMAGE | ND_DRAW, nullptr);
 
   return OPERATOR_FINISHED;
 }
@@ -3998,12 +3999,12 @@ void IMAGE_OT_clear_render_slot(wmOperatorType *ot)
 
 static wmOperatorStatus image_add_render_slot_exec(bContext *C, wmOperator * /*op*/)
 {
-  Image *ima = image_from_context(C);
+  Image &ima = *image_from_context(C);
 
-  RenderSlot *slot = BKE_image_add_renderslot(ima, nullptr);
-  ima->render_slot = BLI_findindex(&ima->renderslots, slot);
+  const RenderSlot *slot = BKE_image_add_renderslot(&ima, nullptr);
+  ima.render_slot = BLI_findindex(&ima.renderslots, slot);
 
-  WM_event_add_notifier(C, NC_IMAGE | ND_DRAW, nullptr);
+  WM_event_add_notifier(*C, NC_IMAGE | ND_DRAW, nullptr);
 
   return OPERATOR_FINISHED;
 }
@@ -4031,14 +4032,14 @@ void IMAGE_OT_add_render_slot(wmOperatorType *ot)
 
 static wmOperatorStatus image_remove_render_slot_exec(bContext *C, wmOperator * /*op*/)
 {
-  Image *ima = image_from_context(C);
-  ImageUser *iuser = image_user_from_context(C);
+  Image &ima = *image_from_context(C);
+  const ImageUser *iuser = image_user_from_context(C);
 
-  if (!BKE_image_remove_renderslot(ima, iuser, ima->render_slot)) {
+  if (!BKE_image_remove_renderslot(ima, iuser, ima.render_slot)) {
     return OPERATOR_CANCELLED;
   }
 
-  WM_event_add_notifier(C, NC_IMAGE | ND_DRAW, nullptr);
+  WM_event_add_notifier(*C, NC_IMAGE | ND_DRAW, nullptr);
 
   return OPERATOR_FINISHED;
 }
@@ -4074,42 +4075,42 @@ static bool change_frame_poll(bContext *C)
   return space_image_main_region_poll(C);
 }
 
-static void change_frame_apply(bContext *C, wmOperator *op)
+static void change_frame_apply(const bContext &C, wmOperator &op)
 {
-  Scene *scene = CTX_data_scene(C);
+  Scene &scene = *CTX_data_scene(&C);
 
   /* set the new frame number */
-  scene->r.cfra = RNA_int_get(op->ptr, "frame");
-  FRAMENUMBER_MIN_CLAMP(scene->r.cfra);
-  scene->r.subframe = 0.0f;
+  scene.r.cfra = RNA_int_get(op.ptr, "frame");
+  FRAMENUMBER_MIN_CLAMP(scene.r.cfra);
+  scene.r.subframe = 0.0f;
 
   /* do updates */
-  DEG_id_tag_update(&scene->id, ID_RECALC_FRAME_CHANGE);
-  WM_event_add_notifier(C, NC_SCENE | ND_FRAME, scene);
+  DEG_id_tag_update(&scene.id, ID_RECALC_FRAME_CHANGE);
+  WM_event_add_notifier(C, NC_SCENE | ND_FRAME, &scene);
 }
 
 static wmOperatorStatus change_frame_exec(bContext *C, wmOperator *op)
 {
-  change_frame_apply(C, op);
+  change_frame_apply(*C, *op);
 
   return OPERATOR_FINISHED;
 }
 
-static int frame_from_event(bContext *C, const wmEvent *event)
+static int frame_from_event(const bContext &C, const wmEvent *event)
 {
-  ARegion *region = CTX_wm_region(C);
-  Scene *scene = CTX_data_scene(C);
+  const ARegion &region = *CTX_wm_region(C);
+  const Scene *scene = CTX_data_scene(&C);
   int framenr = 0;
 
-  if (region->regiontype == RGN_TYPE_WINDOW) {
-    float sfra = scene->r.sfra, efra = scene->r.efra, framelen = region->winx / (efra - sfra + 1);
+  if (region.regiontype == RGN_TYPE_WINDOW) {
+    float sfra = scene->r.sfra, efra = scene->r.efra, framelen = region.winx / (efra - sfra + 1);
 
     framenr = sfra + event->mval[0] / framelen;
   }
   else {
     float viewx, viewy;
 
-    ui::view2d_region_to_view(&region->v2d, event->mval[0], event->mval[1], &viewx, &viewy);
+    ui::view2d_region_to_view(&region.v2d, event->mval[0], event->mval[1], &viewx, &viewy);
 
     framenr = round_fl_to_int(viewx);
   }
@@ -4119,18 +4120,18 @@ static int frame_from_event(bContext *C, const wmEvent *event)
 
 static wmOperatorStatus change_frame_invoke(bContext *C, wmOperator *op, const wmEvent *event)
 {
-  ARegion *region = CTX_wm_region(C);
+  ARegion &region = *CTX_wm_region(*C);
 
-  if (region->regiontype == RGN_TYPE_WINDOW) {
-    const SpaceImage *sima = CTX_wm_space_image(C);
+  if (region.regiontype == RGN_TYPE_WINDOW) {
+    const SpaceImage *sima = CTX_wm_space_image(*C);
     if (!ED_space_image_show_cache_and_mval_over(sima, region, event->mval)) {
       return OPERATOR_PASS_THROUGH;
     }
   }
 
-  RNA_int_set(op->ptr, "frame", frame_from_event(C, event));
+  RNA_int_set(op->ptr, "frame", frame_from_event(*C, event));
 
-  change_frame_apply(C, op);
+  change_frame_apply(*C, *op);
 
   /* add temp handler */
   WM_event_add_modal_handler(C, op);
@@ -4145,8 +4146,8 @@ static wmOperatorStatus change_frame_modal(bContext *C, wmOperator *op, const wm
       return OPERATOR_FINISHED;
 
     case MOUSEMOVE:
-      RNA_int_set(op->ptr, "frame", frame_from_event(C, event));
-      change_frame_apply(C, op);
+      RNA_int_set(op->ptr, "frame", frame_from_event(*C, event));
+      change_frame_apply(*C, *op);
       break;
 
     case LEFTMOUSE:
@@ -4187,19 +4188,19 @@ void IMAGE_OT_change_frame(wmOperatorType *ot)
 /* goes over all scenes, reads render layers */
 static wmOperatorStatus image_read_viewlayers_exec(bContext *C, wmOperator * /*op*/)
 {
-  Main *bmain = CTX_data_main(C);
+  Main &bmain = *CTX_data_main(C);
   Scene *scene = CTX_data_scene(C);
-  SpaceImage *sima = CTX_wm_space_image(C);
+  SpaceImage &sima = *CTX_wm_space_image(*C);
   Image *ima;
 
   ima = BKE_image_ensure_viewer(bmain, IMA_TYPE_R_RESULT, "Render Result");
-  if (sima->image == nullptr) {
-    ED_space_image_set(bmain, sima, ima, false);
+  if (sima.image == nullptr) {
+    ED_space_image_set(&bmain, sima, ima, false);
   }
 
   RE_ReadRenderResult(scene, scene);
 
-  WM_event_add_notifier(C, NC_IMAGE | NA_EDITED, ima);
+  WM_event_add_notifier(*C, NC_IMAGE | NA_EDITED, ima);
   return OPERATOR_FINISHED;
 }
 
@@ -4224,10 +4225,10 @@ void IMAGE_OT_read_viewlayers(wmOperatorType *ot)
 
 static wmOperatorStatus render_border_exec(bContext *C, wmOperator *op)
 {
-  ARegion *region = CTX_wm_region(C);
-  Scene *scene = CTX_data_scene(C);
+  const ARegion *region = CTX_wm_region(*C);
+  Scene &scene = *CTX_data_scene(C);
   Render *re = RE_GetSceneRender(scene);
-  SpaceImage *sima = CTX_wm_space_image(C);
+  SpaceImage *sima = CTX_wm_space_image(*C);
 
   if (re == nullptr) {
     /* Shouldn't happen, but better be safe close to the release. */
@@ -4236,21 +4237,21 @@ static wmOperatorStatus render_border_exec(bContext *C, wmOperator *op)
 
   /* Get information about the previous render, or current scene if no render yet. */
   int width, height;
-  BKE_render_resolution(&scene->r, false, &width, &height);
-  const RenderData *rd = ED_space_image_has_buffer(sima) ? RE_engine_get_render_data(re) :
-                                                           &scene->r;
+  BKE_render_resolution(scene.r, false, width, height);
+  const RenderData &rd = *(ED_space_image_has_buffer(sima) ? &RE_engine_get_render_data(*re) :
+                                                             &scene.r);
 
   /* Get rectangle from the operator. */
   rctf border;
-  WM_operator_properties_border_to_rctf(op, &border);
+  WM_operator_properties_border_to_rctf(*op, border);
   ui::view2d_region_to_view_rctf(&region->v2d, &border, &border);
 
   /* Adjust for cropping. */
-  if ((rd->mode & (R_BORDER | R_CROP)) == (R_BORDER | R_CROP)) {
-    border.xmin = rd->border.xmin + border.xmin * (rd->border.xmax - rd->border.xmin);
-    border.xmax = rd->border.xmin + border.xmax * (rd->border.xmax - rd->border.xmin);
-    border.ymin = rd->border.ymin + border.ymin * (rd->border.ymax - rd->border.ymin);
-    border.ymax = rd->border.ymin + border.ymax * (rd->border.ymax - rd->border.ymin);
+  if ((rd.mode & (R_BORDER | R_CROP)) == (R_BORDER | R_CROP)) {
+    border.xmin = rd.border.xmin + border.xmin * (rd.border.xmax - rd.border.xmin);
+    border.xmax = rd.border.xmin + border.xmax * (rd.border.xmax - rd.border.xmin);
+    border.ymin = rd.border.ymin + border.ymin * (rd.border.ymax - rd.border.ymin);
+    border.ymax = rd.border.ymin + border.ymax * (rd.border.ymax - rd.border.ymin);
   }
 
   CLAMP(border.xmin, 0.0f, 1.0f);
@@ -4263,7 +4264,7 @@ static wmOperatorStatus render_border_exec(bContext *C, wmOperator *op)
   if ((border.xmin <= 0.0f && border.xmax >= 1.0f && border.ymin <= 0.0f && border.ymax >= 1.0f) ||
       (border.xmin == border.xmax || border.ymin == border.ymax))
   {
-    scene->r.mode &= ~R_BORDER;
+    scene.r.mode &= ~R_BORDER;
   }
   else {
     /* Snap border to pixel boundaries, so drawing a border within a pixel selects that pixel. */
@@ -4273,12 +4274,12 @@ static wmOperatorStatus render_border_exec(bContext *C, wmOperator *op)
     border.ymax = ceilf(border.ymax * height) / height;
 
     /* Set border. */
-    scene->r.border = border;
-    scene->r.mode |= R_BORDER;
+    scene.r.border = border;
+    scene.r.mode |= R_BORDER;
   }
 
-  DEG_id_tag_update(&scene->id, ID_RECALC_SYNC_TO_EVAL);
-  WM_event_add_notifier(C, NC_SCENE | ND_RENDER_OPTIONS, nullptr);
+  DEG_id_tag_update(&scene.id, ID_RECALC_SYNC_TO_EVAL);
+  WM_event_add_notifier(*C, NC_SCENE | ND_RENDER_OPTIONS, nullptr);
 
   return OPERATOR_FINISHED;
 }
@@ -4301,7 +4302,7 @@ void IMAGE_OT_render_border(wmOperatorType *ot)
   ot->flag = OPTYPE_REGISTER | OPTYPE_UNDO;
 
   /* rna */
-  WM_operator_properties_border(ot);
+  WM_operator_properties_border(*ot);
 }
 
 /** \} */
@@ -4312,12 +4313,12 @@ void IMAGE_OT_render_border(wmOperatorType *ot)
 
 static wmOperatorStatus clear_render_border_exec(bContext *C, wmOperator * /*op*/)
 {
-  Scene *scene = CTX_data_scene(C);
-  scene->r.mode &= ~R_BORDER;
-  BLI_rctf_init(&scene->r.border, 0.0f, 1.0f, 0.0f, 1.0f);
+  Scene &scene = *CTX_data_scene(C);
+  scene.r.mode &= ~R_BORDER;
+  BLI_rctf_init(scene.r.border, 0.0f, 1.0f, 0.0f, 1.0f);
 
-  WM_event_add_notifier(C, NC_SCENE | ND_RENDER_OPTIONS, nullptr);
-  DEG_id_tag_update(&scene->id, ID_RECALC_SYNC_TO_EVAL);
+  WM_event_add_notifier(*C, NC_SCENE | ND_RENDER_OPTIONS, nullptr);
+  DEG_id_tag_update(&scene.id, ID_RECALC_SYNC_TO_EVAL);
 
   return OPERATOR_FINISHED;
 }
@@ -4343,18 +4344,18 @@ void IMAGE_OT_clear_render_border(wmOperatorType *ot)
 /** \name Add Tile Operator
  * \{ */
 
-static bool do_fill_tile(PointerRNA *ptr, Image *ima, ImageTile *tile)
+static bool do_fill_tile(PointerRNA *ptr, Image *ima, ImageTile &tile)
 {
-  RNA_float_get_array(ptr, "color", tile->gen_color);
-  tile->gen_type = RNA_enum_get<eImageGenType>(ptr, "generated_type");
-  tile->gen_x = RNA_int_get(ptr, "width");
-  tile->gen_y = RNA_int_get(ptr, "height");
+  RNA_float_get_array(ptr, "color", tile.gen_color);
+  tile.gen_type = RNA_enum_get<eImageGenType>(ptr, "generated_type");
+  tile.gen_x = RNA_int_get(ptr, "width");
+  tile.gen_y = RNA_int_get(ptr, "height");
   bool is_float = RNA_boolean_get(ptr, "float");
 
-  tile->gen_flag = is_float ? IMA_GEN_FLOAT : eImage_GenFlag{};
-  tile->gen_depth = RNA_boolean_get(ptr, "alpha") ? 32 : 24;
+  tile.gen_flag = is_float ? IMA_GEN_FLOAT : eImage_GenFlag{};
+  tile.gen_depth = RNA_boolean_get(ptr, "alpha") ? 32 : 24;
 
-  return BKE_image_fill_tile(ima, tile);
+  return BKE_image_fill_tile(ima, &tile);
 }
 
 static void draw_fill_tile(PointerRNA *ptr, ui::Layout &layout)
@@ -4371,10 +4372,10 @@ static void draw_fill_tile(PointerRNA *ptr, ui::Layout &layout)
   col.prop(ptr, "float", UI_ITEM_NONE, std::nullopt, ICON_NONE);
 }
 
-static void tile_fill_init(PointerRNA *ptr, Image *ima, ImageTile *tile)
+static void tile_fill_init(PointerRNA *ptr, Image *ima, const ImageTile *tile)
 {
   ImageUser iuser;
-  BKE_imageuser_default(&iuser);
+  BKE_imageuser_default(iuser);
   if (tile != nullptr) {
     iuser.tile = tile->tile_number;
   }
@@ -4404,8 +4405,8 @@ static void def_fill_tile(StructOrFunctionRNA *srna)
   static const float default_color[4] = {0.0f, 0.0f, 0.0f, 1.0f};
   prop = RNA_def_float_color(
       srna, "color", 4, nullptr, 0.0f, FLT_MAX, "Color", "Default fill color", 0.0f, 1.0f);
-  RNA_def_property_subtype(prop, PROP_COLOR_GAMMA);
-  RNA_def_property_float_array_default(prop, default_color);
+  RNA_def_property_subtype(*prop, PROP_COLOR_GAMMA);
+  RNA_def_property_float_array_default(*prop, default_color);
   RNA_def_enum(srna,
                "generated_type",
                rna_enum_image_generated_type_items,
@@ -4413,9 +4414,9 @@ static void def_fill_tile(StructOrFunctionRNA *srna)
                "Generated Type",
                "Fill the image with a grid for UV map testing");
   prop = RNA_def_int(srna, "width", 1024, 1, INT_MAX, "Width", "Image width", 1, 16384);
-  RNA_def_property_subtype(prop, PROP_PIXEL);
+  RNA_def_property_subtype(*prop, PROP_PIXEL);
   prop = RNA_def_int(srna, "height", 1024, 1, INT_MAX, "Height", "Image height", 1, 16384);
-  RNA_def_property_subtype(prop, PROP_PIXEL);
+  RNA_def_property_subtype(*prop, PROP_PIXEL);
 
   /* Only needed when filling the first tile. */
   RNA_def_boolean(
@@ -4448,13 +4449,13 @@ static wmOperatorStatus tile_add_exec(bContext *C, wmOperator *op)
   /* BKE_image_add_tile assumes a pre-sorted list of tiles. */
   BKE_image_sort_tiles(ima);
 
-  ImageTile *last_tile_created = nullptr;
+  const ImageTile *last_tile_created = nullptr;
   for (int tile_number = start_tile; tile_number <= end_tile; tile_number++) {
-    ImageTile *tile = BKE_image_add_tile(ima, tile_number, label.c_str());
+    ImageTile *tile = BKE_image_add_tile(*ima, tile_number, label.c_str());
 
     if (tile != nullptr) {
       if (fill_tile) {
-        do_fill_tile(op->ptr, ima, tile);
+        do_fill_tile(op->ptr, ima, *tile);
       }
 
       last_tile_created = tile;
@@ -4468,32 +4469,33 @@ static wmOperatorStatus tile_add_exec(bContext *C, wmOperator *op)
 
   ima->active_tile_index = BLI_findindex(&ima->tiles, last_tile_created);
 
-  WM_event_add_notifier(C, NC_IMAGE | ND_DRAW, nullptr);
+  WM_event_add_notifier(*C, NC_IMAGE | ND_DRAW, nullptr);
   return OPERATOR_FINISHED;
 }
 
 static wmOperatorStatus tile_add_invoke(bContext *C, wmOperator *op, const wmEvent * /*event*/)
 {
-  Image *ima = CTX_data_edit_image(C);
+  Image &ima = *CTX_data_edit_image(C);
 
   /* Find the first gap in tile numbers or the number after the last if
    * no gap exists. */
   int next_number = 0;
-  for (ImageTile &tile : ima->tiles) {
+  for (const ImageTile &tile : ima.tiles) {
     next_number = tile.tile_number + 1;
     if (tile.next == nullptr || tile.next->tile_number > next_number) {
       break;
     }
   }
 
-  ImageTile *tile = static_cast<ImageTile *>(BLI_findlink(&ima->tiles, ima->active_tile_index));
-  tile_fill_init(op->ptr, ima, tile);
+  const ImageTile *tile = static_cast<ImageTile *>(
+      BLI_findlink(&ima.tiles, ima.active_tile_index));
+  tile_fill_init(op->ptr, &ima, tile);
 
   RNA_int_set(op->ptr, "number", next_number);
   RNA_int_set(op->ptr, "count", 1);
   RNA_string_set(op->ptr, "label", "");
 
-  return WM_operator_props_dialog_popup(C,
+  return WM_operator_props_dialog_popup(*C,
                                         op,
                                         300,
                                         IFACE_("Add Tile to Image"),
@@ -4548,7 +4550,7 @@ void IMAGE_OT_tile_add(wmOperatorType *ot)
   RNA_def_int(ot->srna, "count", 1, 1, INT_MAX, "Count", "How many tiles to add", 1, 1000);
   RNA_def_string(ot->srna, "label", nullptr, 0, "Label", "Optional tile label");
   prop = RNA_def_boolean(ot->srna, "fill", true, "Fill", "Fill new tile with a generated image");
-  RNA_def_property_translation_context(prop, BLT_I18NCONTEXT_ID_IMAGE);
+  RNA_def_property_translation_context(*prop, BLT_I18NCONTEXT_ID_IMAGE);
   def_fill_tile(ot->srna);
 }
 
@@ -4560,24 +4562,24 @@ void IMAGE_OT_tile_add(wmOperatorType *ot)
 
 static bool tile_remove_poll(bContext *C)
 {
-  Image *ima = CTX_data_edit_image(C);
+  const Image *ima = CTX_data_edit_image(C);
 
   return (ima != nullptr && ima->source == IMA_SRC_TILED && !ima->tiles.is_single());
 }
 
 static wmOperatorStatus tile_remove_exec(bContext *C, wmOperator * /*op*/)
 {
-  Image *ima = CTX_data_edit_image(C);
+  Image &ima = *CTX_data_edit_image(C);
 
-  ImageTile *tile = static_cast<ImageTile *>(BLI_findlink(&ima->tiles, ima->active_tile_index));
-  if (!BKE_image_remove_tile(ima, tile)) {
+  ImageTile *tile = static_cast<ImageTile *>(BLI_findlink(&ima.tiles, ima.active_tile_index));
+  if (!BKE_image_remove_tile(&ima, tile)) {
     return OPERATOR_CANCELLED;
   }
 
   /* Ensure that the active index is valid. */
-  ima->active_tile_index = min_ii(ima->active_tile_index, ima->tiles.count() - 1);
+  ima.active_tile_index = min_ii(ima.active_tile_index, ima.tiles.count() - 1);
 
-  WM_event_add_notifier(C, NC_IMAGE | ND_DRAW, nullptr);
+  WM_event_add_notifier(*C, NC_IMAGE | ND_DRAW, nullptr);
 
   return OPERATOR_FINISHED;
 }
@@ -4616,14 +4618,14 @@ static bool tile_fill_poll(bContext *C)
 
 static wmOperatorStatus tile_fill_exec(bContext *C, wmOperator *op)
 {
-  Image *ima = CTX_data_edit_image(C);
+  Image &ima = *CTX_data_edit_image(C);
 
-  ImageTile *tile = static_cast<ImageTile *>(BLI_findlink(&ima->tiles, ima->active_tile_index));
-  if (!do_fill_tile(op->ptr, ima, tile)) {
+  ImageTile &tile = *static_cast<ImageTile *>(BLI_findlink(&ima.tiles, ima.active_tile_index));
+  if (!do_fill_tile(op->ptr, &ima, tile)) {
     return OPERATOR_CANCELLED;
   }
 
-  WM_event_add_notifier(C, NC_IMAGE | ND_DRAW, nullptr);
+  WM_event_add_notifier(*C, NC_IMAGE | ND_DRAW, nullptr);
 
   return OPERATOR_FINISHED;
 }
@@ -4632,7 +4634,7 @@ static wmOperatorStatus tile_fill_invoke(bContext *C, wmOperator *op, const wmEv
 {
   tile_fill_init(op->ptr, CTX_data_edit_image(C), nullptr);
 
-  return WM_operator_props_dialog_popup(C,
+  return WM_operator_props_dialog_popup(*C,
                                         op,
                                         300,
                                         IFACE_("Fill Tile With Generated Image"),

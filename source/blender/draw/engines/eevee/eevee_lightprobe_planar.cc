@@ -72,7 +72,7 @@ void PlanarProbeModule::init()
       gpu::TextureFormat::SFLOAT_32_DEPTH, int2(1), 1, usage);
 }
 
-void PlanarProbeModule::end_sync()
+void PlanarProbeModule::end_sync() const
 {
   /* When first planar probes are enabled it can happen that the first sample is off. */
   if (!update_probes_ && !inst_.light_probes.planar_map_.is_empty()) {

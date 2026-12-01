@@ -36,21 +36,21 @@ namespace blender {
  * Used after transform operations.
  * \{ */
 
-static bool edbm_automerge_impl(Object *obedit,
+static bool edbm_automerge_impl(Object &obedit,
                                 bool update,
                                 const char hflag,
                                 const float dist,
                                 const bool use_connected,
                                 const bool use_centroid)
 {
-  BMesh *bm = BKE_editmesh_bmesh_ensure(obedit);
-  int totvert_prev = bm->totvert;
+  BMesh &bm = *BKE_editmesh_bmesh_ensure(&obedit);
+  int totvert_prev = bm.totvert;
 
   BMOperator findop, weldop;
 
   /* Search for doubles among all vertices, but only merge non-VERT_KEEP
    * vertices into VERT_KEEP vertices. */
-  BMO_op_initf(bm,
+  BMO_op_initf(&bm,
                &findop,
                BMO_FLAG_DEFAULTS,
                "find_doubles verts=%av keep_verts=%Hv dist=%f use_connected=%b",
@@ -58,23 +58,23 @@ static bool edbm_automerge_impl(Object *obedit,
                dist,
                use_connected);
 
-  BMO_op_exec(bm, &findop);
+  BMO_op_exec(bm, findop);
 
   /* weld the vertices */
-  BMO_op_initf(bm, &weldop, BMO_FLAG_DEFAULTS, "weld_verts use_centroid=%b", use_centroid);
+  BMO_op_initf(&bm, &weldop, BMO_FLAG_DEFAULTS, "weld_verts use_centroid=%b", use_centroid);
   BMO_slot_copy(&findop, slots_out, "targetmap.out", &weldop, slots_in, "targetmap");
-  BMO_op_exec(bm, &weldop);
+  BMO_op_exec(bm, weldop);
 
-  BMO_op_finish(bm, &findop);
-  BMO_op_finish(bm, &weldop);
+  BMO_op_finish(&bm, findop);
+  BMO_op_finish(&bm, weldop);
 
-  bool changed = totvert_prev != bm->totvert;
+  bool changed = totvert_prev != bm.totvert;
   if (changed && update) {
     EDBMUpdate_Params params{};
     params.calc_looptris = true;
     params.calc_normals = false;
     params.is_destructive = true;
-    EDBM_update(id_cast<Mesh *>(obedit->data), &params);
+    EDBM_update(*id_cast<Mesh *>(obedit.data), params);
   }
   return changed;
 }
@@ -82,10 +82,10 @@ static bool edbm_automerge_impl(Object *obedit,
 bool EDBM_automerge(
     Object *obedit, bool update, const char hflag, const float dist, const bool use_centroid)
 {
-  return edbm_automerge_impl(obedit, update, hflag, dist, false, use_centroid);
+  return edbm_automerge_impl(*obedit, update, hflag, dist, false, use_centroid);
 }
 
-bool EDBM_automerge_connected(Object *obedit, bool update, const char hflag, const float dist)
+bool EDBM_automerge_connected(Object &obedit, bool update, const char hflag, const float dist)
 {
   return edbm_automerge_impl(obedit, update, hflag, dist, true, false);
 }
@@ -98,7 +98,7 @@ bool EDBM_automerge_connected(Object *obedit, bool update, const char hflag, con
  * Used after transform operations.
  * \{ */
 
-bool EDBM_automerge_and_split(Object *obedit,
+bool EDBM_automerge_and_split(Object &obedit,
                               const bool /*split_edges*/,
                               const bool split_faces,
                               const bool update,
@@ -107,17 +107,17 @@ bool EDBM_automerge_and_split(Object *obedit,
 {
   bool ok = false;
 
-  BMesh *bm = BKE_editmesh_bmesh_ensure(obedit);
+  BMesh *bm = BKE_editmesh_bmesh_ensure(&obedit);
 
 #ifdef DEBUG_TIME
   EditMesh *em = BKE_editmesh_from_object(obedit);
   em->bm = BM_mesh_copy(bm);
 
   double t1 = BLI_time_now_seconds();
-  EDBM_automerge(obedit, false, hflag, dist);
+  EDBM_automerge(&obedit, false, hflag, dist);
   t1 = BLI_time_now_seconds() - t1;
 
-  BM_mesh_free(em->bm);
+  BM_mesh_free(*em->bm);
   em->bm = bm;
   double t2 = BLI_time_now_seconds();
 #endif
@@ -130,13 +130,13 @@ bool EDBM_automerge_and_split(Object *obedit,
 
   GHash *ghash_targetmap = BMO_SLOT_AS_GHASH(slot_targetmap);
 
-  ok = BM_mesh_intersect_edges(bm, hflag, dist, split_faces, ghash_targetmap);
+  ok = BM_mesh_intersect_edges(*bm, hflag, dist, split_faces, ghash_targetmap);
 
   if (ok) {
-    BMO_op_exec(bm, &weldop);
+    BMO_op_exec(*bm, weldop);
   }
 
-  BMO_op_finish(bm, &weldop);
+  BMO_op_finish(bm, weldop);
 
 #ifdef DEBUG_TIME
   t2 = BLI_time_now_seconds() - t2;
@@ -148,7 +148,7 @@ bool EDBM_automerge_and_split(Object *obedit,
     params.calc_looptris = true;
     params.calc_normals = false;
     params.is_destructive = true;
-    EDBM_update(id_cast<Mesh *>(obedit->data), &params);
+    EDBM_update(*id_cast<Mesh *>(obedit.data), params);
   }
 
   return ok;

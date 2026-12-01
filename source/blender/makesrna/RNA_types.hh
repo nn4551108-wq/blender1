@@ -1099,11 +1099,11 @@ enum StructFlag : int32_t {
 };
 ENUM_OPERATORS(StructFlag)
 
-using StructValidateFunc = int (*)(PointerRNA *ptr, void *data, bool *have_function);
+using StructValidateFunc = int (*)(PointerRNA &ptr, void *data, bool *have_function);
 using StructCallbackFunc = int (*)(bContext *C,
-                                   PointerRNA *ptr,
-                                   FunctionRNA *func,
-                                   ParameterList *list);
+                                   PointerRNA &ptr,
+                                   FunctionRNA &func,
+                                   ParameterList &list);
 using StructFreeFunc = void (*)(void *data);
 using StructRegisterFunc = StructRNA *(*)(Main * bmain,
                                           ReportList *reports,

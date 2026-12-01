@@ -18,9 +18,9 @@ namespace io::obj {
 
 struct MTLMaterial;
 
-bNodeTree *create_mtl_node_tree(Main *bmain,
+bNodeTree &create_mtl_node_tree(Main *bmain,
                                 const MTLMaterial &mtl_mat,
-                                Material *mat,
+                                Material &mat,
                                 bool relative_paths);
 
 }  // namespace io::obj

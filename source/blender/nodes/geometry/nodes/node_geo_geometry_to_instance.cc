@@ -39,7 +39,7 @@ static void node_register()
 {
   static bke::bNodeType ntype;
 
-  geo_node_type_base(&ntype, "GeometryNodeGeometryToInstance"_ustr, GEO_NODE_GEOMETRY_TO_INSTANCE);
+  geo_node_type_base(ntype, "GeometryNodeGeometryToInstance"_ustr, GEO_NODE_GEOMETRY_TO_INSTANCE);
   ntype.ui_name = "Geometry to Instance";
   ntype.ui_description =
       "Convert each input geometry into an instance, which can be much faster than the Join "

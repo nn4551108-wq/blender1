@@ -144,13 +144,13 @@ void filter_factors(const GestureData &gesture_data,
                     MutableSpan<float> factors);
 
 /* Initialization functions. */
-std::unique_ptr<GestureData> init_from_box(bContext *C, wmOperator *op);
-std::unique_ptr<GestureData> init_from_lasso(bContext *C, wmOperator *op);
-std::unique_ptr<GestureData> init_from_polyline(bContext *C, wmOperator *op);
-std::unique_ptr<GestureData> init_from_line(bContext *C, const wmOperator *op);
+std::unique_ptr<GestureData> init_from_box(const bContext &C, wmOperator &op);
+std::unique_ptr<GestureData> init_from_lasso(const bContext *C, wmOperator &op);
+std::unique_ptr<GestureData> init_from_polyline(const bContext *C, wmOperator &op);
+std::unique_ptr<GestureData> init_from_line(const bContext &C, const wmOperator &op);
 
 /* Common gesture operator properties. */
-void operator_properties(wmOperatorType *ot, ShapeType shapeType);
+void operator_properties(wmOperatorType &ot, ShapeType shapeType);
 
 /* Apply the gesture action to the selected nodes. */
 void apply(bContext &C, GestureData &gesture_data, wmOperator &op);

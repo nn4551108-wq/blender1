@@ -93,9 +93,9 @@ enum {
 /* Max distance between to buttons for them to be 'mergeable'. */
 #define MAX_DELTA 0.45f * max_ii(UI_UNIT_Y, UI_UNIT_X)
 
-bool button_can_align(const Button *but)
+bool button_can_align(const Button &but)
 {
-  const bool btype_can_align = !ELEM(but->type,
+  const bool btype_can_align = !ELEM(but.type,
                                      ButtonType::Label,
                                      ButtonType::Checkbox,
                                      ButtonType::CheckboxN,
@@ -103,7 +103,7 @@ bool button_can_align(const Button *but)
                                      ButtonType::Sepr,
                                      ButtonType::SeprLine,
                                      ButtonType::SeprSpacer);
-  return (btype_can_align && !BLI_rctf_is_empty(&but->rect));
+  return (btype_can_align && !BLI_rctf_is_empty(but.rect));
 }
 
 /**
@@ -113,23 +113,23 @@ bool button_can_align(const Button *but)
  * \note It is designed to be called in total random order of buttons.
  * Order-based optimizations are done by caller.
  */
-static void block_align_proximity_compute(ButAlign *butal, ButAlign *butal_other)
+static void block_align_proximity_compute(ButAlign &butal, ButAlign &butal_other)
 {
   /* That's the biggest gap between two borders to consider them 'alignable'. */
   const float max_delta = MAX_DELTA;
   float delta, delta_side_opp;
   int side, side_opp;
 
-  const bool butal_can_align = button_can_align(butal->but);
-  const bool butal_other_can_align = button_can_align(butal_other->but);
+  const bool butal_can_align = button_can_align(*butal.but);
+  const bool butal_other_can_align = button_can_align(*butal_other.but);
 
   const bool buts_share[2] = {
       /* Sharing same line? */
-      !((*butal->borders[DOWN] >= *butal_other->borders[TOP]) ||
-        (*butal->borders[TOP] <= *butal_other->borders[DOWN])),
+      !((*butal.borders[DOWN] >= *butal_other.borders[TOP]) ||
+        (*butal.borders[TOP] <= *butal_other.borders[DOWN])),
       /* Sharing same column? */
-      !((*butal->borders[LEFT] >= *butal_other->borders[RIGHT]) ||
-        (*butal->borders[RIGHT] <= *butal_other->borders[LEFT])),
+      !((*butal.borders[LEFT] >= *butal_other.borders[RIGHT]) ||
+        (*butal.borders[RIGHT] <= *butal_other.borders[LEFT])),
   };
 
   /* Early out in case buttons share no column or line, or if none can align... */
@@ -149,8 +149,8 @@ static void block_align_proximity_compute(ButAlign *butal, ButAlign *butal_other
        * We rely on exact zero value here as an 'already processed' flag,
        * so ensure we never actually set a zero value at this stage.
        * FLT_MIN is zero-enough for UI position computing. ;) */
-      delta = max_ff(fabsf(*butal->borders[side] - *butal_other->borders[side_opp]), FLT_MIN);
-      delta_side_opp = max_ff(fabsf(*butal->borders[side_opp] - *butal_other->borders[side]),
+      delta = max_ff(fabsf(*butal.borders[side] - *butal_other.borders[side_opp]), FLT_MIN);
+      delta_side_opp = max_ff(fabsf(*butal.borders[side_opp] - *butal_other.borders[side]),
                               FLT_MIN);
       if (delta_side_opp < delta) {
         std::swap(side, side_opp);
@@ -160,7 +160,7 @@ static void block_align_proximity_compute(ButAlign *butal, ButAlign *butal_other
       if (delta < max_delta) {
         /* We are only interested in neighbors that are
          * at least as close as already found ones. */
-        if (delta <= butal->dists[side]) {
+        if (delta <= butal.dists[side]) {
           {
             /* We found an as close or closer neighbor.
              * If both buttons are alignable, we set them as each other neighbors.
@@ -174,16 +174,16 @@ static void block_align_proximity_compute(ButAlign *butal, ButAlign *butal_other
              *       actually have several ones), it would prevent some buttons to be
              *       properly 'neighborly-initialized'. */
             if (butal_can_align && butal_other_can_align) {
-              butal->neighbors[side] = butal_other;
-              butal_other->neighbors[side_opp] = butal;
+              butal.neighbors[side] = &butal_other;
+              butal_other.neighbors[side_opp] = &butal;
             }
-            else if (butal_can_align && (delta < butal->dists[side])) {
-              butal->neighbors[side] = nullptr;
+            else if (butal_can_align && (delta < butal.dists[side])) {
+              butal.neighbors[side] = nullptr;
             }
-            else if (butal_other_can_align && (delta < butal_other->dists[side_opp])) {
-              butal_other->neighbors[side_opp] = nullptr;
+            else if (butal_other_can_align && (delta < butal_other.dists[side_opp])) {
+              butal_other.neighbors[side_opp] = nullptr;
             }
-            butal->dists[side] = butal_other->dists[side_opp] = delta;
+            butal.dists[side] = butal_other.dists[side_opp] = delta;
           }
 
           if (butal_can_align && butal_other_can_align) {
@@ -193,11 +193,11 @@ static void block_align_proximity_compute(ButAlign *butal, ButAlign *butal_other
             const int stitch = STITCH(side);
             const int stitch_opp = STITCH(side_opp);
 
-            if (butal->neighbors[side] == nullptr) {
-              butal->neighbors[side] = butal_other;
+            if (butal.neighbors[side] == nullptr) {
+              butal.neighbors[side] = &butal_other;
             }
-            if (butal_other->neighbors[side_opp] == nullptr) {
-              butal_other->neighbors[side_opp] = butal;
+            if (butal_other.neighbors[side_opp] == nullptr) {
+              butal_other.neighbors[side_opp] = &butal;
             }
 
             /* We have a pair of neighbors, we have to check whether we
@@ -206,15 +206,15 @@ static void block_align_proximity_compute(ButAlign *butal, ButAlign *butal_other
              *        if both TOP (side_s1) coordinates of buttons are close enough,
              *        we can stitch their upper matching corners,
              *        and same for DOWN (side_s2) side. */
-            delta = fabsf(*butal->borders[side_s1] - *butal_other->borders[side_s1]);
+            delta = fabsf(*butal.borders[side_s1] - *butal_other.borders[side_s1]);
             if (delta < max_delta) {
-              butal->flags[side_s1] |= stitch;
-              butal_other->flags[side_s1] |= stitch_opp;
+              butal.flags[side_s1] |= stitch;
+              butal_other.flags[side_s1] |= stitch_opp;
             }
-            delta = fabsf(*butal->borders[side_s2] - *butal_other->borders[side_s2]);
+            delta = fabsf(*butal.borders[side_s2] - *butal_other.borders[side_s2]);
             if (delta < max_delta) {
-              butal->flags[side_s2] |= stitch;
-              butal_other->flags[side_s2] |= stitch_opp;
+              butal.flags[side_s2] |= stitch;
+              butal_other.flags[side_s2] |= stitch_opp;
             }
           }
         }
@@ -322,52 +322,52 @@ static bool block_align_butal_cmp(const ButAlign &butal, const ButAlign &butal_o
   return false;
 }
 
-static void block_align_but_to_region(Button *but, const ARegion *region)
+static void block_align_but_to_region(Button &but, const ARegion *region)
 {
-  rctf *rect = &but->rect;
+  rctf &rect = but.rect;
   const float but_width = BLI_rctf_size_x(rect);
   const float but_height = BLI_rctf_size_y(rect);
   const float outline_px = U.pixelsize; /* This may have to be made more variable. */
 
-  switch (but->drawflag & BUT_ALIGN) {
+  switch (but.drawflag & BUT_ALIGN) {
     case BUT_ALIGN_TOP:
-      rect->ymax = region->winy + outline_px;
-      rect->ymin = but->rect.ymax - but_height;
+      rect.ymax = region->winy + outline_px;
+      rect.ymin = but.rect.ymax - but_height;
       break;
     case BUT_ALIGN_DOWN:
-      rect->ymin = -outline_px;
-      rect->ymax = rect->ymin + but_height;
+      rect.ymin = -outline_px;
+      rect.ymax = rect.ymin + but_height;
       break;
     case BUT_ALIGN_LEFT:
-      rect->xmin = -outline_px;
-      rect->xmax = rect->xmin + but_width;
+      rect.xmin = -outline_px;
+      rect.xmax = rect.xmin + but_width;
       break;
     case BUT_ALIGN_RIGHT:
-      rect->xmax = region->winx + outline_px;
-      rect->xmin = rect->xmax - but_width;
+      rect.xmax = region->winx + outline_px;
+      rect.xmin = rect.xmax - but_width;
       break;
     default:
       /* Tabs may be shown in unaligned regions too, they just appear as regular buttons then. */
-      rect->ymin += UI_SCALE_FAC;
-      rect->ymax += UI_SCALE_FAC;
+      rect.ymin += UI_SCALE_FAC;
+      rect.ymax += UI_SCALE_FAC;
       break;
   }
 }
 
-void block_align_calc(Block *block, const ARegion *region)
+void block_align_calc(const Block &block, const ARegion *region)
 {
 
   const int sides_to_ui_but_align_flags[4] = SIDE_TO_BUT_ALIGN;
 
-  Vector<ButAlign, 256> butal_array(block->buttons_ptrs.size());
+  Vector<ButAlign, 256> butal_array(block.buttons_ptrs.size());
 
   int n = 0;
   /* First loop: Initialize ButAlign data for each button and clear their align flag.
    * Tabs get some special treatment here, they get aligned to region border. */
-  for (Button &but : block->buttons()) {
+  for (Button &but : block.buttons()) {
     /* special case: tabs need to be aligned to a region border, drawflag tells which one */
     if (but.type == ButtonType::Tab) {
-      block_align_but_to_region(&but, region);
+      block_align_but_to_region(but, region);
     }
     else {
       /* Clear old align flags. */
@@ -422,7 +422,7 @@ void block_align_calc(Block *block, const ARegion *region)
         break;
       }
 
-      block_align_proximity_compute(&butal, &butal_other);
+      block_align_proximity_compute(butal, butal_other);
     }
   }
 
@@ -448,22 +448,22 @@ void block_align_calc(Block *block, const ARegion *region)
         butal.but->drawflag |= align;
         butal_other->but->drawflag |= align_opp;
         if (!IS_EQF(butal.dists[side], 0.0f)) {
-          float *delta = &butal.dists[side];
+          float &delta = butal.dists[side];
 
           if (*butal.borders[side] < *butal_other->borders[side_opp]) {
-            *delta *= 0.5f;
+            delta *= 0.5f;
           }
           else {
-            *delta *= -0.5f;
+            delta *= -0.5f;
           }
-          co = (*butal.borders[side] += *delta);
+          co = (*butal.borders[side] += delta);
 
           if (!IS_EQF(butal_other->dists[side_opp], 0.0f)) {
-            BLI_assert(butal_other->dists[side_opp] * 0.5f == fabsf(*delta));
+            BLI_assert(butal_other->dists[side_opp] * 0.5f == fabsf(delta));
             *butal_other->borders[side_opp] = co;
             butal_other->dists[side_opp] = 0.0f;
           }
-          *delta = 0.0f;
+          delta = 0.0f;
         }
         else {
           co = *butal.borders[side];
@@ -486,13 +486,12 @@ void block_align_calc(Block *block, const ARegion *region)
 #undef STITCH
 #undef MAX_DELTA
 
-int button_align_opposite_to_area_align_get(const ARegion *region)
+int button_align_opposite_to_area_align_get(const ARegion &region)
 {
-  const ARegion *align_region = (region->alignment & RGN_SPLIT_PREV && region->prev) ?
-                                    region->prev :
-                                    region;
+  const ARegion &align_region = *(
+      (region.alignment & RGN_SPLIT_PREV && region.prev) ? region.prev : &region);
 
-  switch (RGN_ALIGN_ENUM_FROM_MASK(align_region->alignment)) {
+  switch (RGN_ALIGN_ENUM_FROM_MASK(align_region.alignment)) {
     case RGN_ALIGN_TOP:
       return BUT_ALIGN_DOWN;
     case RGN_ALIGN_BOTTOM:

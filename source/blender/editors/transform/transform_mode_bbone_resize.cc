@@ -33,11 +33,11 @@ namespace blender::ed::transform {
 /** \name Transform (EditBone B-Bone width scaling)
  * \{ */
 
-static void headerBoneSize(TransInfo *t, const float vec[3], char str[UI_MAX_DRAW_STR])
+static void headerBoneSize(const TransInfo &t, const float vec[3], char str[UI_MAX_DRAW_STR])
 {
   char tvec[NUM_STR_REP_LEN * 3];
-  if (hasNumInput(&t->num)) {
-    outputNumInput(&(t->num), tvec, t->scene->unit);
+  if (hasNumInput(t.num)) {
+    outputNumInput((t.num), tvec, t.scene->unit);
   }
   else {
     BLI_snprintf_utf8(&tvec[0], NUM_STR_REP_LEN, "%.4f", vec[0]);
@@ -46,10 +46,10 @@ static void headerBoneSize(TransInfo *t, const float vec[3], char str[UI_MAX_DRA
   }
 
   /* Hmm... perhaps the y-axis values don't need to be shown? */
-  if (t->con.mode & CON_APPLY) {
-    if (t->num.idx_max == 0) {
+  if (t.con.mode & CON_APPLY) {
+    if (t.num.idx_max == 0) {
       BLI_snprintf_utf8(
-          str, UI_MAX_DRAW_STR, IFACE_("ScaleB: %s%s %s"), &tvec[0], t->con.text, t->proptext);
+          str, UI_MAX_DRAW_STR, IFACE_("ScaleB: %s%s %s"), &tvec[0], t.con.text, t.proptext);
     }
     else {
       BLI_snprintf_utf8(str,
@@ -58,8 +58,8 @@ static void headerBoneSize(TransInfo *t, const float vec[3], char str[UI_MAX_DRA
                         &tvec[0],
                         &tvec[NUM_STR_REP_LEN],
                         &tvec[NUM_STR_REP_LEN * 2],
-                        t->con.text,
-                        t->proptext);
+                        t.con.text,
+                        t.proptext);
     }
   }
   else {
@@ -69,32 +69,32 @@ static void headerBoneSize(TransInfo *t, const float vec[3], char str[UI_MAX_DRA
                       &tvec[0],
                       &tvec[NUM_STR_REP_LEN],
                       &tvec[NUM_STR_REP_LEN * 2],
-                      t->con.text,
-                      t->proptext);
+                      t.con.text,
+                      t.proptext);
   }
 }
 
-static void ElementBoneSize(TransInfo *t,
-                            TransDataContainer *tc,
-                            TransData *td,
+static void ElementBoneSize(TransInfo &t,
+                            const TransDataContainer *tc,
+                            TransData &td,
                             const float mat[3][3])
 {
   float tmat[3][3], smat[3][3], oldy;
   float sizemat[3][3];
 
-  mul_m3_m3m3(smat, mat, td->mtx);
-  mul_m3_m3m3(tmat, td->smtx, smat);
+  mul_m3_m3m3(smat, mat, td.mtx);
+  mul_m3_m3m3(tmat, td.smtx, smat);
 
-  if (t->con.applySize) {
-    t->con.applySize(t, tc, td, tmat);
+  if (t.con.applySize) {
+    t.con.applySize(t, tc, &td, tmat);
   }
 
   /* We've tucked the scale in loc. */
-  oldy = td->iloc[1];
-  size_to_mat3(sizemat, td->iloc);
+  oldy = td.iloc[1];
+  size_to_mat3(sizemat, td.iloc);
   mul_m3_m3m3(tmat, tmat, sizemat);
-  mat3_to_size(td->loc, tmat);
-  td->loc[1] = oldy;
+  mat3_to_size(td.loc, tmat);
+  td.loc[1] = oldy;
 }
 
 static void applyBoneSize(TransInfo *t)
@@ -112,17 +112,17 @@ static void applyBoneSize(TransInfo *t)
     copy_v3_fl(t->values_final, ratio);
     add_v3_v3(t->values_final, t->values_modal_offset);
 
-    transform_snap_increment(t, t->values_final);
+    transform_snap_increment(*t, t->values_final);
 
-    if (applyNumInput(&t->num, t->values_final)) {
-      constraintNumInput(t, t->values_final);
+    if (applyNumInput(t->num, t->values_final)) {
+      constraintNumInput(*t, t->values_final);
     }
   }
 
   size_to_mat3(mat, t->values_final);
 
   if (t->con.applySize) {
-    t->con.applySize(t, nullptr, nullptr, mat);
+    t->con.applySize(*t, nullptr, nullptr, mat);
     for (i = 0; i < 3; i++) {
       if (!(t->con.mode & (CON_AXIS0 << i))) {
         t->values_final[i] = 1.0f;
@@ -132,7 +132,7 @@ static void applyBoneSize(TransInfo *t)
 
   copy_m3_m3(t->mat, mat); /* Used in gizmo. */
 
-  headerBoneSize(t, t->values_final, str);
+  headerBoneSize(*t, t->values_final, str);
 
   FOREACH_TRANS_DATA_CONTAINER (t, tc) {
     TransData *td = tc->data;
@@ -141,11 +141,11 @@ static void applyBoneSize(TransInfo *t)
         continue;
       }
 
-      ElementBoneSize(t, tc, td, mat);
+      ElementBoneSize(*t, tc, *td, mat);
     }
   }
 
-  recalc_data(t);
+  recalc_data(*t);
 
   ED_area_status_text(t->area, str);
 }
@@ -154,7 +154,7 @@ static void initBoneSize(TransInfo *t, wmOperator * /*op*/)
 {
   t->mode = TFM_BONESIZE;
 
-  initMouseInputMode(t, &t->mouse, INPUT_SPRING_FLIP);
+  initMouseInputMode(*t, t->mouse, INPUT_SPRING_FLIP);
 
   t->idx_max = 2;
   t->num.idx_max = 2;

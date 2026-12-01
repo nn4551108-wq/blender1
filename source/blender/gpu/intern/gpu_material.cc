@@ -44,8 +44,8 @@
 
 namespace blender {
 
-static void gpu_material_ramp_texture_build(GPUMaterial *mat);
-static void gpu_material_sky_texture_build(GPUMaterial *mat);
+static void gpu_material_ramp_texture_build(GPUMaterial &mat);
+static void gpu_material_sky_texture_build(GPUMaterial &mat);
 
 /* Structs */
 #define MAX_COLOR_BAND 128
@@ -104,13 +104,13 @@ struct GPUMaterial {
 
   ~GPUMaterial()
   {
-    gpu_node_graph_free(&graph);
+    gpu_node_graph_free(graph);
 
     if (optimized_pass != nullptr) {
-      GPU_pass_release(optimized_pass);
+      GPU_pass_release(*optimized_pass);
     }
     if (pass != nullptr) {
-      GPU_pass_release(pass);
+      GPU_pass_release(*pass);
     }
     if (ubo != nullptr) {
       GPU_uniformbuf_free(ubo);
@@ -131,8 +131,8 @@ struct GPUMaterial {
 
 GPUMaterialFromNodeTreeResult GPU_material_from_nodetree(
     Material *ma,
-    bNodeTree *ntree,
-    ListBaseT<LinkData> *gpumaterials,
+    const bNodeTree *ntree,
+    ListBaseT<LinkData> &gpumaterials,
     const char *name,
     eGPUMaterialEngine engine,
     uint64_t shader_uuid,
@@ -142,11 +142,11 @@ GPUMaterialFromNodeTreeResult GPU_material_from_nodetree(
     GPUMaterialPassReplacementCallbackFn pass_replacement_cb)
 {
   /* Search if this material is not already compiled. */
-  for (LinkData &link : *gpumaterials) {
+  for (LinkData &link : gpumaterials) {
     GPUMaterial *mat = static_cast<GPUMaterial *>(link.data);
     if (mat->uuid == shader_uuid && mat->engine == engine) {
       if (!deferred_compilation) {
-        GPU_pass_ensure_its_ready(mat->pass);
+        GPU_pass_ensure_its_ready(*mat->pass);
       }
       return {mat};
     }
@@ -154,20 +154,20 @@ GPUMaterialFromNodeTreeResult GPU_material_from_nodetree(
 
   GPUMaterialFromNodeTreeResult result;
 
-  GPUMaterial *mat = MEM_new<GPUMaterial>(__func__, engine);
-  mat->source_material = ma;
-  mat->uuid = shader_uuid;
-  mat->name = name;
-  result.material = mat;
+  GPUMaterial &mat = *MEM_new<GPUMaterial>(__func__, engine);
+  mat.source_material = ma;
+  mat.uuid = shader_uuid;
+  mat.name = name;
+  result.material = &mat;
 
   /* Localize tree to create links for reroute and mute. */
-  bNodeTree *localtree = bke::node_tree_add_tree(
+  bNodeTree &localtree = bke::node_tree_add_tree(
       nullptr, (StringRef(ntree->id.name) + " Inlined").c_str(), ntree->idname);
-  localtree->flag |= NTREE_IS_GPU_SHADER_INTERNAL;
+  localtree.flag |= NTREE_IS_GPU_SHADER_INTERNAL;
   nodes::InlineShaderNodeTreeParams inline_params;
   inline_params.allow_preserving_repeat_zones = true;
   inline_params.target_engine_ = engine == GPU_MAT_EEVEE ? SHD_OUTPUT_EEVEE : SHD_OUTPUT_ALL;
-  nodes::inline_shader_node_tree(*ntree, *localtree, inline_params);
+  nodes::inline_shader_node_tree(*ntree, localtree, inline_params);
 
   for (nodes::InlineShaderNodeTreeParams::ErrorMessage &error : inline_params.r_error_messages) {
     result.errors.append({error.node,
@@ -182,46 +182,46 @@ GPUMaterialFromNodeTreeResult GPU_material_from_nodetree(
 
   /* Use default material pass when possible. */
   if (GPUPass *default_pass = pass_replacement_cb ? pass_replacement_cb(thunk, mat) : nullptr) {
-    mat->pass = default_pass;
-    GPU_pass_acquire(mat->pass);
+    mat.pass = default_pass;
+    GPU_pass_acquire(*mat.pass);
     /* WORKAROUND:
      * The node tree code is never executed in default replaced passes,
      * but the GPU validation will still complain if the node tree UBO is not bound.
      * So we create a dummy UBO with (at least) the size of the default material one (192 bytes).
      * We allocate 256 bytes to leave some room for future changes. */
-    mat->ubo = GPU_uniformbuf_create_ex(256, nullptr, "Dummy UBO");
+    mat.ubo = GPU_uniformbuf_create_ex(256, nullptr, "Dummy UBO");
   }
   else {
     /* Create source code and search pass cache for an already compiled version. */
-    mat->pass = GPU_generate_pass(
-        mat, &mat->graph, mat->name.c_str(), engine, deferred_compilation, callback, thunk, false);
+    mat.pass = GPU_generate_pass(
+        mat, mat.graph, mat.name.c_str(), engine, deferred_compilation, callback, thunk, false);
   }
 
   /* Determine whether we should generate an optimized variant of the graph.
    * Heuristic is based on complexity of default material pass and shader node graph. */
-  if (GPU_pass_should_optimize(mat->pass)) {
-    mat->optimized_pass = GPU_generate_pass(
-        mat, &mat->graph, mat->name.c_str(), engine, true, callback, thunk, true);
+  if (GPU_pass_should_optimize(mat.pass)) {
+    mat.optimized_pass = GPU_generate_pass(
+        mat, mat.graph, mat.name.c_str(), engine, true, callback, thunk, true);
   }
 
-  gpu_node_graph_free_nodes(&mat->graph);
+  gpu_node_graph_free_nodes(mat.graph);
 
 #if 0
   /* Dump localtree to a .dot file */
   std::cout << ">>>>>>>>>>>>>>>>>" << name << std::endl
-            << blender::bke::node_tree_to_dot(*localtree) << std::endl;
+            << blender::bke::node_tree_to_dot(localtree) << std::endl;
 #endif
 
   /* Only free after GPU_pass_shader_get where gpu::UniformBuf read data from the local
    * tree. */
-  BKE_id_free(nullptr, &localtree->id);
+  BKE_id_free(nullptr, &localtree.id);
 
   /* Note that even if building the shader fails in some way, we want to keep
    * it to avoid trying to compile again and again, and simply do not use
    * the actual shader on drawing. */
-  LinkData *link = MEM_new_zeroed<LinkData>("GPUMaterialLink");
-  link->data = mat;
-  BLI_addtail(gpumaterials, link);
+  LinkData &link = *MEM_new_zeroed<LinkData>("GPUMaterialLink");
+  link.data = &mat;
+  BLI_addtail(&gpumaterials, &link);
 
   return result;
 }
@@ -234,15 +234,15 @@ static_assert(int(GPUMaterialFromNodeTreeResult::WarningType::Warning) ==
 static_assert(int(GPUMaterialFromNodeTreeResult::WarningType::Info) ==
               int(nodes::NodeWarningType::Info));
 
-GPUMaterial *GPU_material_from_callbacks(eGPUMaterialEngine engine,
+GPUMaterial &GPU_material_from_callbacks(eGPUMaterialEngine engine,
                                          ConstructGPUMaterialFn construct_function_cb,
                                          GPUCodegenCallbackFn generate_code_function_cb,
                                          void *thunk,
                                          const uint64_t uuid)
 {
   /* Allocate a new material and its material graph. */
-  GPUMaterial *material = MEM_new<GPUMaterial>(__func__, engine);
-  material->uuid = uuid;
+  GPUMaterial &material = *MEM_new<GPUMaterial>(__func__, engine);
+  material.uuid = uuid;
 
   /* Construct the material graph by adding and linking the necessary GPU material nodes. */
   construct_function_cb(thunk, material);
@@ -251,92 +251,80 @@ GPUMaterial *GPU_material_from_callbacks(eGPUMaterialEngine engine,
   gpu_material_ramp_texture_build(material);
 
   /* Lookup an existing pass in the cache or generate a new one. */
-  material->pass = GPU_generate_pass(material,
-                                     &material->graph,
-                                     __func__,
-                                     engine,
-                                     false,
-                                     generate_code_function_cb,
-                                     thunk,
-                                     false);
+  material.pass = GPU_generate_pass(
+      material, material.graph, __func__, engine, false, generate_code_function_cb, thunk, false);
 
   /* Determine whether we should generate an optimized variant of the graph.
    * Heuristic is based on complexity of default material pass and shader node graph. */
-  if (GPU_pass_should_optimize(material->pass)) {
-    material->optimized_pass = GPU_generate_pass(material,
-                                                 &material->graph,
-                                                 __func__,
-                                                 engine,
-                                                 true,
-                                                 generate_code_function_cb,
-                                                 thunk,
-                                                 true);
+  if (GPU_pass_should_optimize(material.pass)) {
+    material.optimized_pass = GPU_generate_pass(
+        material, material.graph, __func__, engine, true, generate_code_function_cb, thunk, true);
   }
 
-  gpu_node_graph_free_nodes(&material->graph);
+  gpu_node_graph_free_nodes(material.graph);
 
   return material;
 }
 
-void GPU_material_free_single(GPUMaterial *material)
+void GPU_material_free_single(const GPUMaterial *material)
 {
   MEM_delete(material);
 }
 
-void GPU_material_free(ListBaseT<LinkData> *gpumaterial)
+void GPU_material_free(ListBaseT<LinkData> &gpumaterial)
 {
-  for (LinkData &link : *gpumaterial) {
-    GPUMaterial *material = static_cast<GPUMaterial *>(link.data);
+  for (LinkData &link : gpumaterial) {
+    const GPUMaterial *material = static_cast<GPUMaterial *>(link.data);
     GPU_material_free_single(material);
   }
-  gpumaterial->free_no_destruct();
+  gpumaterial.free_no_destruct();
 }
 
-void GPU_materials_free(Main *bmain)
+void GPU_materials_free(Main &bmain)
 {
-  for (Material &ma : bmain->materials) {
-    GPU_material_free(&ma.gpumaterial);
+  for (Material &ma : bmain.materials) {
+    GPU_material_free(ma.gpumaterial);
   }
 
-  for (World &wo : bmain->worlds) {
-    GPU_material_free(&wo.gpumaterial);
+  for (World &wo : bmain.worlds) {
+    GPU_material_free(wo.gpumaterial);
   }
 
   BKE_material_defaults_free_gpu();
 }
 
-const char *GPU_material_get_name(GPUMaterial *material)
+const char *GPU_material_get_name(const GPUMaterial &material)
 {
-  return material->name.c_str();
+  return material.name.c_str();
 }
 
-uint64_t GPU_material_uuid_get(GPUMaterial *mat)
+uint64_t GPU_material_uuid_get(const GPUMaterial &mat)
 {
-  return mat->uuid;
+  return mat.uuid;
 }
 
-Material *GPU_material_get_material(GPUMaterial *material)
+Material *GPU_material_get_material(GPUMaterial &material)
 {
-  return material->source_material;
+  return material.source_material;
 }
 
-GPUPass *GPU_material_get_pass(GPUMaterial *material)
+GPUPass *GPU_material_get_pass(GPUMaterial &material)
 {
   /* If an optimized pass variant is available, and optimization is
    * flagged as complete, we use this one instead. */
   return GPU_material_optimization_status(material) == GPU_MAT_OPTIMIZATION_SUCCESS ?
-             material->optimized_pass :
-             material->pass;
+             material.optimized_pass :
+             material.pass;
 }
 
-gpu::Shader *GPU_material_get_shader(GPUMaterial *material)
+gpu::Shader *GPU_material_get_shader(GPUMaterial &material)
 {
-  return GPU_pass_shader_get(GPU_material_get_pass(material));
+  return GPU_pass_shader_get(*GPU_material_get_pass(material));
 }
 
-GPUMaterialStatus GPU_material_status(GPUMaterial *mat)
+GPUMaterialStatus GPU_material_status(const GPUMaterial &mat)
 {
-  switch (GPU_pass_status(mat->pass)) {
+  switch (GPU_pass_status(*mat.pass)) {
     case GPU_PASS_SUCCESS:
       return GPU_MAT_SUCCESS;
     case GPU_PASS_QUEUED:
@@ -346,13 +334,13 @@ GPUMaterialStatus GPU_material_status(GPUMaterial *mat)
   }
 }
 
-eGPUMaterialOptimizationStatus GPU_material_optimization_status(GPUMaterial *mat)
+eGPUMaterialOptimizationStatus GPU_material_optimization_status(const GPUMaterial &mat)
 {
-  if (!GPU_pass_should_optimize(mat->pass)) {
+  if (!GPU_pass_should_optimize(mat.pass)) {
     return GPU_MAT_OPTIMIZATION_SKIP;
   }
 
-  switch (GPU_pass_status(mat->optimized_pass)) {
+  switch (GPU_pass_status(*mat.optimized_pass)) {
     case GPU_PASS_SUCCESS:
       return GPU_MAT_OPTIMIZATION_SUCCESS;
     case GPU_PASS_QUEUED:
@@ -363,86 +351,86 @@ eGPUMaterialOptimizationStatus GPU_material_optimization_status(GPUMaterial *mat
   }
 }
 
-uint64_t GPU_material_compilation_timestamp(GPUMaterial *mat)
+uint64_t GPU_material_compilation_timestamp(const GPUMaterial &mat)
 {
-  return GPU_pass_compilation_timestamp(mat->pass);
+  return GPU_pass_compilation_timestamp(*mat.pass);
 }
 
-bool GPU_material_has_surface_output(GPUMaterial *mat)
+bool GPU_material_has_surface_output(const GPUMaterial &mat)
 {
-  return mat->has_surface_output;
+  return mat.has_surface_output;
 }
 
-bool GPU_material_has_volume_output(GPUMaterial *mat)
+bool GPU_material_has_volume_output(const GPUMaterial &mat)
 {
-  return mat->has_volume_output;
+  return mat.has_volume_output;
 }
 
-bool GPU_material_has_displacement_output(GPUMaterial *mat)
+bool GPU_material_has_displacement_output(const GPUMaterial &mat)
 {
-  return mat->has_displacement_output;
+  return mat.has_displacement_output;
 }
 
-bool GPU_material_flag_get(const GPUMaterial *mat, eGPUMaterialFlag flag)
+bool GPU_material_flag_get(const GPUMaterial &mat, eGPUMaterialFlag flag)
 {
-  return (mat->flag & flag) != 0;
+  return (mat.flag & flag) != 0;
 }
 
-eGPUMaterialFlag GPU_material_flag(const GPUMaterial *mat)
+eGPUMaterialFlag GPU_material_flag(const GPUMaterial &mat)
 {
-  return mat->flag;
+  return mat.flag;
 }
 
-void GPU_material_flag_set(GPUMaterial *mat, eGPUMaterialFlag flag)
+void GPU_material_flag_set(GPUMaterial &mat, eGPUMaterialFlag flag)
 {
-  if ((flag & GPU_MATFLAG_GLOSSY) && (mat->flag & GPU_MATFLAG_GLOSSY)) {
+  if ((flag & GPU_MATFLAG_GLOSSY) && (mat.flag & GPU_MATFLAG_GLOSSY)) {
     /* Tag material using multiple glossy BSDF as using clear coat. */
-    mat->flag |= GPU_MATFLAG_COAT;
+    mat.flag |= GPU_MATFLAG_COAT;
   }
-  mat->flag |= flag;
+  mat.flag |= flag;
 }
 
-void GPU_material_uniform_buffer_create(GPUMaterial *material, ListBaseT<LinkData> *inputs)
+void GPU_material_uniform_buffer_create(GPUMaterial &material, ListBaseT<LinkData> &inputs)
 {
-  material->ubo = GPU_uniformbuf_create_from_list(inputs, material->name.c_str());
+  material.ubo = GPU_uniformbuf_create_from_list(inputs, material.name.c_str());
 }
 
-gpu::UniformBuf *GPU_material_uniform_buffer_get(GPUMaterial *material)
+gpu::UniformBuf *GPU_material_uniform_buffer_get(GPUMaterial &material)
 {
-  return material->ubo;
+  return material.ubo;
 }
 
-ListBaseT<GPUMaterialAttribute> GPU_material_attributes(const GPUMaterial *material)
+ListBaseT<GPUMaterialAttribute> GPU_material_attributes(const GPUMaterial &material)
 {
-  return material->graph.attributes;
+  return material.graph.attributes;
 }
 
-ListBaseT<GPUMaterialTexture> GPU_material_textures(GPUMaterial *material)
+ListBaseT<GPUMaterialTexture> GPU_material_textures(const GPUMaterial &material)
 {
-  return material->graph.textures;
+  return material.graph.textures;
 }
 
-const GPUUniformAttrList *GPU_material_uniform_attributes(const GPUMaterial *material)
+const GPUUniformAttrList *GPU_material_uniform_attributes(const GPUMaterial &material)
 {
-  const GPUUniformAttrList *attrs = &material->graph.uniform_attrs;
-  return attrs->count > 0 ? attrs : nullptr;
+  const GPUUniformAttrList &attrs = material.graph.uniform_attrs;
+  return attrs.count > 0 ? &attrs : nullptr;
 }
 
-const ListBaseT<GPULayerAttr> *GPU_material_layer_attributes(const GPUMaterial *material)
+const ListBaseT<GPULayerAttr> *GPU_material_layer_attributes(const GPUMaterial &material)
 {
-  const ListBaseT<GPULayerAttr> *attrs = &material->graph.layer_attrs;
-  return !attrs->is_empty() ? attrs : nullptr;
+  const ListBaseT<GPULayerAttr> &attrs = material.graph.layer_attrs;
+  return !attrs.is_empty() ? &attrs : nullptr;
 }
 
-GPUNodeGraph *gpu_material_node_graph(GPUMaterial *material)
+GPUNodeGraph &gpu_material_node_graph(GPUMaterial &material)
 {
-  return &material->graph;
+  return material.graph;
 }
 
 /* Resources */
 
 gpu::Texture **gpu_material_sky_texture_layer_set(
-    GPUMaterial *mat, int width, int height, const float *pixels, float *row)
+    GPUMaterial &mat, int width, int height, const float *pixels, float &row)
 {
   /* In order to put all sky textures into one 2D array texture,
    * we need them to be the same size. */
@@ -450,144 +438,144 @@ gpu::Texture **gpu_material_sky_texture_layer_set(
   BLI_assert(height == GPU_SKY_HEIGHT);
   UNUSED_VARS_NDEBUG(width, height);
 
-  if (mat->sky_builder == nullptr) {
-    mat->sky_builder = MEM_new_uninitialized<GPUSkyBuilder>("GPUSkyBuilder");
-    mat->sky_builder->current_layer = 0;
+  if (mat.sky_builder == nullptr) {
+    mat.sky_builder = MEM_new_uninitialized<GPUSkyBuilder>("GPUSkyBuilder");
+    mat.sky_builder->current_layer = 0;
   }
 
-  int layer = mat->sky_builder->current_layer;
-  *row = float(layer);
+  int layer = mat.sky_builder->current_layer;
+  row = float(layer);
 
-  if (*row == MAX_GPU_SKIES) {
+  if (row == MAX_GPU_SKIES) {
     printf("Too many sky textures in shader!\n");
   }
   else {
-    float *dst = reinterpret_cast<float *>(mat->sky_builder->pixels[layer]);
+    float *dst = reinterpret_cast<float *>(mat.sky_builder->pixels[layer]);
     memcpy(dst, pixels, sizeof(float) * GPU_SKY_WIDTH * GPU_SKY_HEIGHT * 4);
-    mat->sky_builder->current_layer += 1;
+    mat.sky_builder->current_layer += 1;
   }
 
-  return &mat->sky_tex;
+  return &mat.sky_tex;
 }
 
-gpu::Texture **gpu_material_ramp_texture_row_set(GPUMaterial *mat,
+gpu::Texture **gpu_material_ramp_texture_row_set(GPUMaterial &mat,
                                                  int size,
                                                  const float *pixels,
-                                                 float *r_row)
+                                                 float &r_row)
 {
   /* In order to put all the color-bands into one 1D array texture,
    * we need them to be the same size. */
   BLI_assert(size == CM_TABLE + 1);
   UNUSED_VARS_NDEBUG(size);
 
-  if (mat->coba_builder == nullptr) {
-    mat->coba_builder = MEM_new_uninitialized<GPUColorBandBuilder>("GPUColorBandBuilder");
-    mat->coba_builder->current_layer = 0;
+  if (mat.coba_builder == nullptr) {
+    mat.coba_builder = MEM_new_uninitialized<GPUColorBandBuilder>("GPUColorBandBuilder");
+    mat.coba_builder->current_layer = 0;
   }
 
-  int layer = mat->coba_builder->current_layer;
-  *r_row = float(layer);
+  int layer = mat.coba_builder->current_layer;
+  r_row = float(layer);
 
-  if (*r_row == MAX_COLOR_BAND) {
+  if (r_row == MAX_COLOR_BAND) {
     printf("Too many color band in shader! Remove some Curve, Black Body or Color Ramp Node.\n");
   }
   else {
-    float *dst = reinterpret_cast<float *>(mat->coba_builder->pixels[layer]);
+    float *dst = reinterpret_cast<float *>(mat.coba_builder->pixels[layer]);
     memcpy(dst, pixels, sizeof(float) * (CM_TABLE + 1) * 4);
-    mat->coba_builder->current_layer += 1;
+    mat.coba_builder->current_layer += 1;
   }
 
-  return &mat->coba_tex;
+  return &mat.coba_tex;
 }
 
-static void gpu_material_ramp_texture_build(GPUMaterial *mat)
+static void gpu_material_ramp_texture_build(GPUMaterial &mat)
 {
-  if (mat->coba_builder == nullptr) {
+  if (mat.coba_builder == nullptr) {
     return;
   }
 
-  GPUColorBandBuilder *builder = mat->coba_builder;
+  GPUColorBandBuilder &builder = *mat.coba_builder;
 
-  mat->coba_tex = GPU_texture_create_1d_array("mat_ramp",
-                                              CM_TABLE + 1,
-                                              builder->current_layer,
-                                              1,
-                                              gpu::TextureFormat::SFLOAT_32_32_32_32,
-                                              GPU_TEXTURE_USAGE_SHADER_READ,
-                                              reinterpret_cast<float *>(builder->pixels));
-
-  MEM_delete(builder);
-  mat->coba_builder = nullptr;
-}
-
-static void gpu_material_sky_texture_build(GPUMaterial *mat)
-{
-  if (mat->sky_builder == nullptr) {
-    return;
-  }
-
-  mat->sky_tex = GPU_texture_create_2d_array("mat_sky",
-                                             GPU_SKY_WIDTH,
-                                             GPU_SKY_HEIGHT,
-                                             mat->sky_builder->current_layer,
+  mat.coba_tex = GPU_texture_create_1d_array("mat_ramp",
+                                             CM_TABLE + 1,
+                                             builder.current_layer,
                                              1,
                                              gpu::TextureFormat::SFLOAT_32_32_32_32,
                                              GPU_TEXTURE_USAGE_SHADER_READ,
-                                             reinterpret_cast<float *>(mat->sky_builder->pixels));
+                                             reinterpret_cast<float *>(builder.pixels));
 
-  MEM_delete(mat->sky_builder);
-  mat->sky_builder = nullptr;
+  MEM_delete(&builder);
+  mat.coba_builder = nullptr;
+}
+
+static void gpu_material_sky_texture_build(GPUMaterial &mat)
+{
+  if (mat.sky_builder == nullptr) {
+    return;
+  }
+
+  mat.sky_tex = GPU_texture_create_2d_array("mat_sky",
+                                            GPU_SKY_WIDTH,
+                                            GPU_SKY_HEIGHT,
+                                            mat.sky_builder->current_layer,
+                                            1,
+                                            gpu::TextureFormat::SFLOAT_32_32_32_32,
+                                            GPU_TEXTURE_USAGE_SHADER_READ,
+                                            reinterpret_cast<float *>(mat.sky_builder->pixels));
+
+  MEM_delete(mat.sky_builder);
+  mat.sky_builder = nullptr;
 }
 
 /* Code generation */
 
-void GPU_material_output_surface(GPUMaterial *material, GPUNodeLink *link)
+void GPU_material_output_surface(GPUMaterial &material, GPUNodeLink *link)
 {
-  if (!material->graph.outlink_surface) {
-    material->graph.outlink_surface = link;
-    material->has_surface_output = true;
+  if (!material.graph.outlink_surface) {
+    material.graph.outlink_surface = link;
+    material.has_surface_output = true;
   }
 }
 
-void GPU_material_output_volume(GPUMaterial *material, GPUNodeLink *link)
+void GPU_material_output_volume(GPUMaterial &material, GPUNodeLink *link)
 {
-  if (!material->graph.outlink_volume) {
-    material->graph.outlink_volume = link;
-    material->has_volume_output = true;
+  if (!material.graph.outlink_volume) {
+    material.graph.outlink_volume = link;
+    material.has_volume_output = true;
   }
 }
 
-void GPU_material_output_displacement(GPUMaterial *material, GPUNodeLink *link)
+void GPU_material_output_displacement(GPUMaterial &material, GPUNodeLink *link)
 {
-  if (!material->graph.outlink_displacement) {
-    material->graph.outlink_displacement = link;
-    material->has_displacement_output = true;
+  if (!material.graph.outlink_displacement) {
+    material.graph.outlink_displacement = link;
+    material.has_displacement_output = true;
   }
 }
 
-void GPU_material_output_thickness(GPUMaterial *material, GPUNodeLink *link)
+void GPU_material_output_thickness(GPUMaterial &material, GPUNodeLink *link)
 {
-  if (!material->graph.outlink_thickness) {
-    material->graph.outlink_thickness = link;
+  if (!material.graph.outlink_thickness) {
+    material.graph.outlink_thickness = link;
   }
 }
 
-void GPU_material_add_output_link_aov(GPUMaterial *material, GPUNodeLink *link, int hash)
+void GPU_material_add_output_link_aov(GPUMaterial &material, GPUNodeLink *link, int hash)
 {
-  GPUNodeGraphOutputLink *aov_link = MEM_new_zeroed<GPUNodeGraphOutputLink>(__func__);
-  aov_link->outlink = link;
-  aov_link->hash = hash;
-  BLI_addtail(&material->graph.outlink_aovs, aov_link);
+  GPUNodeGraphOutputLink &aov_link = *MEM_new_zeroed<GPUNodeGraphOutputLink>(__func__);
+  aov_link.outlink = link;
+  aov_link.hash = hash;
+  BLI_addtail(&material.graph.outlink_aovs, &aov_link);
 }
 
-void GPU_material_add_output_link_composite(GPUMaterial *material, GPUNodeLink *link)
+void GPU_material_add_output_link_composite(GPUMaterial &material, GPUNodeLink *link)
 {
-  GPUNodeGraphOutputLink *compositor_link = MEM_new_zeroed<GPUNodeGraphOutputLink>(__func__);
-  compositor_link->outlink = link;
-  BLI_addtail(&material->graph.outlink_compositor, compositor_link);
+  GPUNodeGraphOutputLink &compositor_link = *MEM_new_zeroed<GPUNodeGraphOutputLink>(__func__);
+  compositor_link.outlink = link;
+  BLI_addtail(&material.graph.outlink_compositor, &compositor_link);
 }
 
-char *GPU_material_split_sub_function(GPUMaterial *material,
+char *GPU_material_split_sub_function(GPUMaterial &material,
                                       GPUType return_type,
                                       GPUNodeLink **link)
 {
@@ -607,12 +595,12 @@ char *GPU_material_split_sub_function(GPUMaterial *material,
       break;
   }
 
-  GPUNodeGraphFunctionLink *func_link = MEM_new_zeroed<GPUNodeGraphFunctionLink>(__func__);
-  func_link->outlink = *link;
-  SNPRINTF(func_link->name, "ntree_fn%d", material->generated_function_len++);
-  BLI_addtail(&material->graph.material_functions, func_link);
+  GPUNodeGraphFunctionLink &func_link = *MEM_new_zeroed<GPUNodeGraphFunctionLink>(__func__);
+  func_link.outlink = *link;
+  SNPRINTF(func_link.name, "ntree_fn%d", material.generated_function_len++);
+  BLI_addtail(&material.graph.material_functions, &func_link);
 
-  return func_link->name;
+  return func_link.name;
 }
 
 }  // namespace blender

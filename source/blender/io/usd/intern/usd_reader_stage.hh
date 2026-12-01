@@ -62,13 +62,13 @@ class USDStageReader {
   ~USDStageReader();
 
   /** Create a reader for the given prim if allowed by the import parameters. */
-  USDPrimReader *create_reader_if_allowed(const pxr::UsdPrim &prim);
+  USDPrimReader *create_reader_if_allowed(const pxr::UsdPrim &prim) const;
 
   /**
    * Create a reader for the given prim for use with either the sequence cache modifier or the
    * transform cache constraint.
    */
-  USDPrimReader *create_reader_for_cache(const pxr::UsdPrim &prim);
+  USDPrimReader *create_reader_for_cache(const pxr::UsdPrim &prim) const;
 
   void collect_readers();
 
@@ -83,12 +83,12 @@ class USDStageReader {
    * material, including materials not used by any geometry.
    * Note that collect_readers() must be called before calling
    * import_all_materials(). */
-  void import_all_materials(struct Main *bmain);
+  void import_all_materials(struct Main &bmain) const;
 
   /* Add fake users for any imported materials with no
    * users. This is typically required when importing all
    * materials. */
-  void fake_users_for_unused_materials();
+  void fake_users_for_unused_materials() const;
 
   /**
    * Discover the USD materials that can be converted
@@ -105,7 +105,7 @@ class USDStageReader {
 
   bool valid() const;
 
-  pxr::UsdStageRefPtr stage()
+  pxr::UsdStageRefPtr stage() const
   {
     return stage_;
   }

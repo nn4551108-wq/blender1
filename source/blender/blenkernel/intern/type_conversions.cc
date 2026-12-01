@@ -832,11 +832,10 @@ void DataTypeConversions::convert_to_uninitialized(const CPPType &from_type,
     return;
   }
 
-  const ConversionFunctions *functions = this->get_conversion_functions(
+  const ConversionFunctions &functions = *this->get_conversion_functions(
       DataType::ForSingle(from_type), DataType::ForSingle(to_type));
-  BLI_assert(functions != nullptr);
 
-  functions->convert_single_to_uninitialized(from_value, to_value);
+  functions.convert_single_to_uninitialized(from_value, to_value);
 }
 
 static void call_convert_to_uninitialized_fn(const GVArray &from,
@@ -866,11 +865,11 @@ void DataTypeConversions::convert_to_initialized_n(GSpan from_span, GMutableSpan
   BLI_assert(from_span.size() == to_span.size());
   BLI_assert(this->is_convertible(from_type, to_type));
 
-  const mf::MultiFunction *fn = this->get_conversion_multi_function(DataType::ForSingle(from_type),
-                                                                    DataType::ForSingle(to_type));
+  const mf::MultiFunction &fn = *this->get_conversion_multi_function(
+      DataType::ForSingle(from_type), DataType::ForSingle(to_type));
 
   to_type.destruct_n(to_span.data(), to_span.size());
-  call_convert_to_uninitialized_fn(GVArray::from_span(from_span), *fn, to_span);
+  call_convert_to_uninitialized_fn(GVArray::from_span(from_span), fn, to_span);
 }
 
 class GVArray_For_ConvertedGVArray : public GVArrayImpl {

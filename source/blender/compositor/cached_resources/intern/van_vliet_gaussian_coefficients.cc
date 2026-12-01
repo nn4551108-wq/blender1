@@ -402,7 +402,8 @@ static double compute_boundary_coefficient(const double2 &feedback_coefficients,
  * given a target Gaussian sigma value. We first scale the poles of the filter to match the sigma
  * value based on the method described in Section 4.2 of Van Vliet's paper, then we compute the
  * coefficients from the scaled poles based on Equations (12) and (13). */
-VanVlietGaussianCoefficients::VanVlietGaussianCoefficients(Context & /*context*/, float sigma)
+VanVlietGaussianCoefficients::VanVlietGaussianCoefficients(const Context & /*context*/,
+                                                           float sigma)
 {
 
   /* The 4th order (N=4) poles for the Gaussian filter of a sigma of 2 computed by minimizing the
@@ -541,7 +542,7 @@ void VanVlietGaussianCoefficientsContainer::reset()
   }
 }
 
-VanVlietGaussianCoefficients &VanVlietGaussianCoefficientsContainer::get(Context &context,
+VanVlietGaussianCoefficients &VanVlietGaussianCoefficientsContainer::get(const Context &context,
                                                                          float sigma)
 {
   const VanVlietGaussianCoefficientsKey key(sigma);

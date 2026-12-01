@@ -42,22 +42,22 @@ void BKE_annotations_free_stroke_editcurve(struct bGPDstroke *gps);
 /** Free stroke, doesn't unlink from any #ListBase. */
 void BKE_annotations_free_stroke(struct bGPDstroke *gps);
 /** Free strokes belonging to an annotation frame. */
-bool BKE_annotations_free_strokes(struct bGPDframe *gpf);
+bool BKE_annotations_free_strokes(struct bGPDframe &gpf);
 /** Free all of an annotation layer's frames. */
 void BKE_annotations_free_frames(struct bGPDlayer *gpl);
 /** Free all of the annotation layers for a viewport (list should be `&gpd->layers` or so). */
 void BKE_annotations_free_layers(ListBaseT<bGPDlayer> *list);
 /** Free all of the palettes & colors (list should be `&gpd->palettes` or so). */
-void BKE_annotations_free_legacy_palette_data(ListBaseT<bGPDpalette> *list);
+void BKE_annotations_free_legacy_palette_data(ListBaseT<bGPDpalette> &list);
 /** Free (or release) any data used by this annotation (does not free the annotation itself). */
 void BKE_annotations_free_data(struct bGPdata *gpd, bool free_all);
-void BKE_annotations_free_layer_masks(struct bGPDlayer *gpl);
+void BKE_annotations_free_layer_masks(struct bGPDlayer &gpl);
 /**
  * Tag data-block for depsgraph update.
  * Wrapper to avoid include Depsgraph tag functions in other modules.
  * \param gpd: Annotation data-block.
  */
-void BKE_annotations_tag(struct bGPdata *gpd);
+void BKE_annotations_tag(struct bGPdata &gpd);
 
 /**
  * Add a new gp-frame to the given layer.
@@ -116,7 +116,7 @@ struct bGPDlayer *BKE_annotations_layer_duplicate(const struct bGPDlayer *gpl_sr
  * \param dup_curve: Duplicate curve data.
  * \return Pointer to new stroke.
  */
-struct bGPDstroke *BKE_gpencil_stroke_duplicate(struct bGPDstroke *gps_src,
+struct bGPDstroke &BKE_gpencil_stroke_duplicate(struct bGPDstroke &gps_src,
                                                 bool dup_points,
                                                 bool dup_curve);
 
@@ -170,7 +170,7 @@ struct bGPDframe *BKE_annotations_layer_frame_get(struct bGPDlayer *gpl,
  * \param cframe: Frame number
  * \return Pointer to frame
  */
-struct bGPDframe *BKE_annotations_layer_frame_find(struct bGPDlayer *gpl, int cframe);
+struct bGPDframe *BKE_annotations_layer_frame_find(struct bGPDlayer &gpl, int cframe);
 /**
  * Delete the given frame from a layer.
  * \param gpl: Annotation layer
@@ -185,7 +185,7 @@ bool BKE_annotations_layer_frame_delete(struct bGPDlayer *gpl, struct bGPDframe 
  * \param name: Layer name
  * \return Pointer to layer
  */
-struct bGPDlayer *BKE_annotations_layer_named_get(struct bGPdata *gpd, const char *name);
+struct bGPDlayer *BKE_annotations_layer_named_get(const struct bGPdata *gpd, const char *name);
 /**
  * Get the active annotation layer for editing.
  * \param gpd: Annotation data-block
@@ -209,7 +209,7 @@ void BKE_annotations_layer_delete(struct bGPdata *gpd, struct bGPDlayer *gpl);
  * \param gpl: Annotation layer
  * \param r_has_duplicate_frames: Duplicated frames flag
  */
-void BKE_annotations_layer_frames_sort(struct bGPDlayer *gpl, bool *r_has_duplicate_frames);
+void BKE_annotations_layer_frames_sort(struct bGPDlayer &gpl, bool *r_has_duplicate_frames);
 
 /* vertex groups */
 /**
@@ -217,7 +217,7 @@ void BKE_annotations_layer_frames_sort(struct bGPDlayer *gpl, bool *r_has_duplic
  * \param gps_src: Source annotation stroke
  * \param gps_dst: Destination annotation stroke
  */
-void BKE_gpencil_stroke_weights_duplicate(struct bGPDstroke *gps_src, struct bGPDstroke *gps_dst);
+void BKE_gpencil_stroke_weights_duplicate(struct bGPDstroke *gps_src, struct bGPDstroke &gps_dst);
 
 void BKE_annotations_blend_read_data(struct BlendDataReader *reader, struct bGPdata *gpd);
 

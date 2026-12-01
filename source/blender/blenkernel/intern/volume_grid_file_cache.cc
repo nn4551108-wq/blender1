@@ -110,7 +110,7 @@ static FileCache create_file_cache(const StringRef file_path)
     return file_cache;
   }
 
-  for (openvdb::GridBase::Ptr &vdb_grid : vdb_grids) {
+  for (const openvdb::GridBase::Ptr &vdb_grid : vdb_grids) {
     if (!vdb_grid) {
       continue;
     }
@@ -249,7 +249,7 @@ static GVolumeGrid get_cached_grid(const StringRef file_path,
                                    GridCache &grid_cache,
                                    const int simplify_level)
 {
-  if (GVolumeGrid *grid = grid_cache.grid_by_simplify_level.lookup_ptr(simplify_level)) {
+  if (const GVolumeGrid *grid = grid_cache.grid_by_simplify_level.lookup_ptr(simplify_level)) {
     return *grid;
   }
   /* A callback that actually loads the full grid including the tree when it's accessed. */
@@ -266,7 +266,7 @@ static GVolumeGrid get_cached_grid(const StringRef file_path,
      * the transform would have to be updated here already. */
     meta_data_and_transform_grid = grid_cache.meta_data_grid->copyGrid();
   }
-  VolumeGridData *grid_data = MEM_new<VolumeGridData>(
+  const VolumeGridData *grid_data = MEM_new<VolumeGridData>(
       __func__, load_grid_fn, meta_data_and_transform_grid);
   GVolumeGrid grid{grid_data};
   grid_cache.grid_by_simplify_level.add(simplify_level, grid);

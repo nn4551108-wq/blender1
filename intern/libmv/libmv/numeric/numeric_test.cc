@@ -33,7 +33,7 @@ TEST(Numeric, DynamicSizedNullspace) {
        0.51016811, 0.66528302, 0.54395496, 0.57794893;
   // clang-format on
   Vec x;
-  double s = Nullspace(&A, &x);
+  double s = Nullspace(A, x);
   EXPECT_NEAR(0.0, s, 1e-15);
   EXPECT_NEAR(0.0, (A * x).norm(), 1e-15);
   EXPECT_NEAR(1.0, x.norm(), 1e-15);
@@ -47,7 +47,7 @@ TEST(Numeric, FixedSizeMatrixNullspace) {
        0.51016811, 0.66528302, 0.54395496, 0.57794893;
   // clang-format on
   Vec x;
-  double s = Nullspace(&A, &x);
+  double s = Nullspace(A, x);
   EXPECT_NEAR(0.0, s, 1e-15);
   EXPECT_NEAR(0.0, (A * x).norm(), 1e-15);
   EXPECT_NEAR(1.0, x.norm(), 1e-15);
@@ -62,7 +62,7 @@ TEST(Numeric, NullspaceMatchesLapackSVD) {
        0.66528302, 0.54395496, 0.57794893;
   // clang-format on
   Vec x;
-  double s = Nullspace(&A, &x);
+  double s = Nullspace(A, x);
   EXPECT_NEAR(1.0, x.norm(), 1e-15);
   EXPECT_NEAR(0.206694992663, s, 1e-9);
   EXPECT_NEAR(0.206694992663, (A * x).norm(), 1e-9);
@@ -81,7 +81,7 @@ TEST(Numeric, Nullspace2) {
        0.66528302, 0.54395496, 0.57794893;
   // clang-format on
   Vec3 x1, x2;
-  double s = Nullspace2(&A, &x1, &x2);
+  double s = Nullspace2(A, x1, x2);
   EXPECT_NEAR(1.0, x1.norm(), 1e-15);
   EXPECT_NEAR(0.206694992663, s, 1e-9);
   EXPECT_NEAR(0.206694992663, (A * x1).norm(), 1e-9);
@@ -101,7 +101,7 @@ TEST(Numeric, Nullspace2) {
 TEST(Numeric, TinyMatrixSquareTranspose) {
   Mat2 A;
   A << 1.0, 2.0, 3.0, 4.0;
-  libmv::TransposeInPlace(&A);
+  libmv::TransposeInPlace(A);
   EXPECT_EQ(1.0, A(0, 0));
   EXPECT_EQ(3.0, A(0, 1));
   EXPECT_EQ(2.0, A(1, 0));
@@ -111,7 +111,7 @@ TEST(Numeric, TinyMatrixSquareTranspose) {
 TEST(Numeric, NormalizeL1) {
   Vec2 x;
   x << 1, 2;
-  double l1 = NormalizeL1(&x);
+  double l1 = NormalizeL1(x);
   EXPECT_DOUBLE_EQ(3., l1);
   EXPECT_DOUBLE_EQ(1. / 3., x(0));
   EXPECT_DOUBLE_EQ(2. / 3., x(1));
@@ -120,7 +120,7 @@ TEST(Numeric, NormalizeL1) {
 TEST(Numeric, NormalizeL2) {
   Vec2 x;
   x << 1, 2;
-  double l2 = NormalizeL2(&x);
+  double l2 = NormalizeL2(x);
   EXPECT_DOUBLE_EQ(sqrt(5.0), l2);
   EXPECT_DOUBLE_EQ(1. / sqrt(5.), x(0));
   EXPECT_DOUBLE_EQ(2. / sqrt(5.), x(1));
@@ -199,7 +199,7 @@ TEST(Numeric, MeanAndVarianceAlongRows) {
   // clang-format on
 
   Vec mean, variance;
-  MeanAndVarianceAlongRows(points, &mean, &variance);
+  MeanAndVarianceAlongRows(points, mean, variance);
 
   EXPECT_NEAR(0.5, mean(0), 1e-8);
   EXPECT_NEAR(1.5, mean(1), 1e-8);
@@ -212,7 +212,7 @@ TEST(Numeric, HorizontalStack) {
   x << 1, 2;
   y << 3, 4;
 
-  HorizontalStack(x, y, &z);
+  HorizontalStack(x, y, z);
 
   EXPECT_EQ(2, z.cols());
   EXPECT_EQ(2, z.rows());
@@ -270,7 +270,7 @@ TEST(Numeric, VerticalStack) {
   Mat x(1, 2), y(1, 2), z;
   x << 1, 2;
   y << 3, 4;
-  VerticalStack(x, y, &z);
+  VerticalStack(x, y, z);
 
   EXPECT_EQ(2, z.cols());
   EXPECT_EQ(2, z.rows());
@@ -314,7 +314,7 @@ TEST(Numeric, MatrixColumn) {
   A2 << 1, 2, 3,
         4, 5, 6;
   // clang-format on
-  MatrixColumn(A2, 1, &v2);
+  MatrixColumn(A2, 1, v2);
   EXPECT_EQ(2, v2(0));
   EXPECT_EQ(5, v2(1));
 
@@ -325,7 +325,7 @@ TEST(Numeric, MatrixColumn) {
         4, 5, 6,
         7, 8, 9;
   // clang-format on
-  MatrixColumn(A3, 1, &v3);
+  MatrixColumn(A3, 1, v3);
   EXPECT_EQ(2, v3(0));
   EXPECT_EQ(5, v3(1));
   EXPECT_EQ(8, v3(2));
@@ -338,7 +338,7 @@ TEST(Numeric, MatrixColumn) {
          7,  8,  9,
         10, 11, 12;
   // clang-format on
-  MatrixColumn(A4, 1, &v4);
+  MatrixColumn(A4, 1, v4);
   EXPECT_EQ(2, v4(0));
   EXPECT_EQ(5, v4(1));
   EXPECT_EQ(8, v4(2));
@@ -465,7 +465,7 @@ TEST(Numeric, Reshape) {
   Vec4 x;
   x << 1, 2, 3, 4;
   Mat2 M, M_expected;
-  reshape(x, 2, 2, &M);
+  reshape(x, 2, 2, M);
   M_expected << 1, 2, 3, 4;
   EXPECT_MATRIX_NEAR(M_expected, M, 1e-15);
 }

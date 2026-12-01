@@ -54,13 +54,13 @@ class TransformableTest : public testing::Test {
 
   void SetUp() override
   {
-    bmain = BKE_main_new();
+    bmain = &BKE_main_new();
 
-    Bone *bone = MEM_new<Bone>("BONE");
-    STRNCPY_UTF8(bone->name, "Bone");
+    Bone &bone = *MEM_new<Bone>("BONE");
+    STRNCPY_UTF8(bone.name, "Bone");
 
     armature = BKE_armature_add(bmain, "Armature");
-    BLI_addtail(&armature->bonebase, bone);
+    BLI_addtail(&armature->bonebase, &bone);
 
     armature_object = BKE_object_add_only_object(bmain, OB_ARMATURE, "Armature");
     armature_object->data = id_cast<ID *>(armature);

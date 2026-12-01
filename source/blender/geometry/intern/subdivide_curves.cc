@@ -302,7 +302,7 @@ bke::CurvesGeometry subdivide_curves(const bke::CurvesGeometry &src_curves,
 
   bke::CurvesGeometry dst_curves = bke::curves::copy_only_curve_domain(src_curves);
   /* Copy vertex groups from source curves to allow copying vertex group attributes. */
-  BKE_defgroup_copy_list(&dst_curves.vertex_group_names, &src_curves.vertex_group_names);
+  BKE_defgroup_copy_list(dst_curves.vertex_group_names, src_curves.vertex_group_names);
 
   /* For each point, this contains the point offset in the corresponding result curve,
    * starting at zero. For example for two curves with four points each, the values might
@@ -341,7 +341,7 @@ bke::CurvesGeometry subdivide_curves(const bke::CurvesGeometry &src_curves,
           src_attributes, dst_attributes, {bke::AttrDomain::Point}, attribute_filter);
 
   auto subdivide_catmull_rom = [&](const IndexMask &selection) {
-    for (auto &attribute : attributes_to_transfer) {
+    for (const auto &attribute : attributes_to_transfer) {
       subdivide_attribute_catmull_rom(src_points_by_curve,
                                       dst_points_by_curve,
                                       selection,
@@ -353,7 +353,7 @@ bke::CurvesGeometry subdivide_curves(const bke::CurvesGeometry &src_curves,
   };
 
   auto subdivide_poly = [&](const IndexMask &selection) {
-    for (auto &attribute : attributes_to_transfer) {
+    for (const auto &attribute : attributes_to_transfer) {
       subdivide_attribute_linear(src_points_by_curve,
                                  dst_points_by_curve,
                                  selection,
@@ -401,7 +401,7 @@ bke::CurvesGeometry subdivide_curves(const bke::CurvesGeometry &src_curves,
     /* Filter out positions and handles that are already interpolated. */
     const Set<StringRef> attributes_to_skip = {
         "position", "handle_type_left", "handle_type_right", "handle_right", "handle_left"};
-    for (auto &attribute : attributes_to_transfer) {
+    for (const auto &attribute : attributes_to_transfer) {
       if (attributes_to_skip.contains(attribute.name)) {
         continue;
       }

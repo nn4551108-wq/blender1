@@ -47,13 +47,13 @@ namespace blender {
 /** \name Prototypes
  * \{ */
 
-static void txt_pop_first(Text *text);
-static void txt_pop_last(Text *text);
-static void txt_delete_line(Text *text, TextLine *line);
-static void txt_delete_sel(Text *text);
-static void txt_make_dirty(Text *text);
+static void txt_pop_first(Text &text);
+static void txt_pop_last(Text &text);
+static void txt_delete_line(Text &text, TextLine *line);
+static void txt_delete_sel(Text &text);
+static void txt_make_dirty(Text &text);
 
-static TextLine *txt_line_malloc() ATTR_MALLOC ATTR_WARN_UNUSED_RESULT;
+static TextLine &txt_line_malloc() ATTR_MALLOC ATTR_WARN_UNUSED_RESULT;
 
 /** \} */
 
@@ -76,17 +76,17 @@ static void text_init_data(ID *id)
 
   text->lines.clear_no_delete();
 
-  TextLine *tmp = txt_line_malloc();
-  tmp->line = MEM_new_array_uninitialized<char>(1, "textline_string");
-  tmp->format = nullptr;
+  TextLine &tmp = txt_line_malloc();
+  tmp.line = MEM_new_array_uninitialized<char>(1, "textline_string");
+  tmp.format = nullptr;
 
-  tmp->line[0] = 0;
-  tmp->len = 0;
+  tmp.line[0] = 0;
+  tmp.len = 0;
 
-  tmp->next = nullptr;
-  tmp->prev = nullptr;
+  tmp.next = nullptr;
+  tmp.prev = nullptr;
 
-  BLI_addhead(&text->lines, tmp);
+  BLI_addhead(&text->lines, &tmp);
 
   text->curl = text->lines.first();
   text->curc = 0;
@@ -110,44 +110,44 @@ static void text_copy_data(Main * /*bmain*/,
                            const ID *id_src,
                            const int /*flag*/)
 {
-  Text *text_dst = id_cast<Text *>(id_dst);
-  const Text *text_src = id_cast<Text *>(const_cast<ID *>(id_src));
+  Text &text_dst = *id_cast<Text *>(id_dst);
+  const Text &text_src = *id_cast<Text *>(const_cast<ID *>(id_src));
 
   /* File name can be nullptr. */
-  if (text_src->filepath) {
-    text_dst->filepath = BLI_strdup(text_src->filepath);
+  if (text_src.filepath) {
+    text_dst.filepath = BLI_strdup(text_src.filepath);
   }
 
-  text_dst->flags |= TXT_ISDIRTY;
+  text_dst.flags |= TXT_ISDIRTY;
 
-  text_dst->lines.clear_no_delete();
-  text_dst->curl = text_dst->sell = nullptr;
-  text_dst->compiled = nullptr;
+  text_dst.lines.clear_no_delete();
+  text_dst.curl = text_dst.sell = nullptr;
+  text_dst.compiled = nullptr;
 
   /* Walk down, reconstructing. */
-  for (TextLine &line_src : text_src->lines) {
-    TextLine *line_dst = txt_line_malloc();
+  for (const TextLine &line_src : text_src.lines) {
+    TextLine &line_dst = txt_line_malloc();
 
-    line_dst->line = BLI_strdupn(line_src.line, line_src.len);
-    line_dst->len = line_src.len;
-    line_dst->format = nullptr;
+    line_dst.line = BLI_strdupn(line_src.line, line_src.len);
+    line_dst.len = line_src.len;
+    line_dst.format = nullptr;
 
-    BLI_addtail(&text_dst->lines, line_dst);
+    BLI_addtail(&text_dst.lines, &line_dst);
   }
 
-  text_dst->curl = text_dst->sell = text_dst->lines.first();
-  text_dst->curc = text_dst->selc = 0;
+  text_dst.curl = text_dst.sell = text_dst.lines.first();
+  text_dst.curc = text_dst.selc = 0;
 }
 
 /** Free (or release) any data used by this text (does not free the text itself). */
 static void text_free_data(ID *id)
 {
   /* No animation-data here. */
-  Text *text = id_cast<Text *>(id);
+  Text &text = *id_cast<Text *>(id);
 
   BKE_text_free_lines(text);
 
-  MEM_SAFE_DELETE(text->filepath);
+  MEM_SAFE_DELETE(text.filepath);
 #ifdef WITH_PYTHON
   BPY_text_free_code(text);
 #endif
@@ -155,40 +155,40 @@ static void text_free_data(ID *id)
 
 static void text_foreach_path(ID *id, BPathForeachPathData *bpath_data)
 {
-  Text *text = id_cast<Text *>(id);
+  Text &text = *id_cast<Text *>(id);
 
-  if (text->filepath != nullptr && text->filepath[0] != '\0') {
-    BKE_bpath_foreach_path_allocated_process(bpath_data, &text->filepath);
+  if (text.filepath != nullptr && text.filepath[0] != '\0') {
+    BKE_bpath_foreach_path_allocated_process(*bpath_data, &text.filepath);
   }
 }
 
 static void text_blend_write(BlendWriter *writer, ID *id, const void *id_address)
 {
-  Text *text = id_cast<Text *>(id);
+  Text &text = *id_cast<Text *>(id);
 
   /* NOTE: we are clearing local temp data here, *not* the flag in the actual 'real' ID. */
-  if ((text->flags & TXT_ISMEM) && (text->flags & TXT_ISEXT)) {
-    text->flags &= ~TXT_ISEXT;
+  if ((text.flags & TXT_ISMEM) && (text.flags & TXT_ISEXT)) {
+    text.flags &= ~TXT_ISEXT;
   }
 
   /* Clean up, important in undo case to reduce false detection of changed data-blocks. */
-  text->compiled = nullptr;
+  text.compiled = nullptr;
 
   /* write LibData */
-  writer->write_id_struct(id_address, text);
-  BKE_id_blend_write(writer, &text->id);
+  writer->write_id_struct(id_address, &text);
+  BKE_id_blend_write(*writer, text.id);
 
-  if (text->filepath) {
-    writer->write_string(text->filepath);
+  if (text.filepath) {
+    writer->write_string(text.filepath);
   }
 
-  if (!(text->flags & TXT_ISEXT)) {
+  if (!(text.flags & TXT_ISEXT)) {
     /* Now write the text data, in two steps for optimization in the read-function. */
-    for (TextLine &tmp : text->lines) {
+    for (const TextLine &tmp : text.lines) {
       writer->write_struct(&tmp);
     }
 
-    for (TextLine &tmp : text->lines) {
+    for (const TextLine &tmp : text.lines) {
       writer->write_string(tmp.line);
     }
   }
@@ -203,15 +203,15 @@ static void text_blend_read_data(BlendDataReader *reader, ID *id)
 
 #if 0
   if (text->flags & TXT_ISEXT) {
-    BKE_text_reload(text);
+    BKE_text_reload(*text);
   }
 /* else { */
 #endif
 
-  BLO_read_struct_list(reader, TextLine, &text->lines);
+  BLO_read_struct_list(reader, TextLine, text->lines);
 
-  BLO_read_struct(reader, TextLine, &text->curl);
-  BLO_read_struct(reader, TextLine, &text->sell);
+  BLO_read_struct(*reader, TextLine, &text->curl);
+  BLO_read_struct(*reader, TextLine, &text->sell);
 
   for (TextLine &ln : text->lines) {
     BLO_read_string(reader, &ln.line);
@@ -266,9 +266,9 @@ IDTypeInfo IDType_ID_TXT = {
 /** \name Text Add, Free, Validation
  * \{ */
 
-void BKE_text_free_lines(Text *text)
+void BKE_text_free_lines(Text &text)
 {
-  for (TextLine *tmp = text->lines.first(), *tmp_next; tmp; tmp = tmp_next) {
+  for (TextLine *tmp = text.lines.first(), *tmp_next; tmp; tmp = tmp_next) {
     tmp_next = tmp->next;
     MEM_delete(tmp->line);
     if (tmp->format) {
@@ -277,9 +277,9 @@ void BKE_text_free_lines(Text *text)
     MEM_delete(tmp);
   }
 
-  text->lines.clear_no_delete();
+  text.lines.clear_no_delete();
 
-  text->curl = text->sell = nullptr;
+  text.curl = text.sell = nullptr;
 }
 
 Text *BKE_text_add(Main *bmain, const char *name)
@@ -341,47 +341,47 @@ int txt_extended_ascii_as_utf8(char **str)
 /**
  * Removes any control characters from a text-line and fixes invalid UTF8 sequences.
  */
-static void cleanup_textline(TextLine *tl)
+static void cleanup_textline(TextLine &tl)
 {
   int i;
 
-  for (i = 0; i < tl->len; i++) {
-    if (tl->line[i] < ' ' && tl->line[i] != '\t') {
-      memmove(tl->line + i, tl->line + i + 1, tl->len - i);
-      tl->len--;
+  for (i = 0; i < tl.len; i++) {
+    if (tl.line[i] < ' ' && tl.line[i] != '\t') {
+      memmove(tl.line + i, tl.line + i + 1, tl.len - i);
+      tl.len--;
       i--;
     }
   }
-  tl->len += txt_extended_ascii_as_utf8(&tl->line);
+  tl.len += txt_extended_ascii_as_utf8(&tl.line);
 }
 
 /**
  * used for load and reload (unlike txt_insert_buf)
  * assumes all fields are empty
  */
-static void text_from_buf(Text *text, const uchar *buffer, const int len)
+static void text_from_buf(Text &text, const uchar *buffer, const int len)
 {
   int i, llen, lines_count;
 
-  BLI_assert(text->lines.is_empty());
+  BLI_assert(text.lines.is_empty());
 
   llen = 0;
   lines_count = 0;
   for (i = 0; i < len; i++) {
     if (buffer[i] == '\n') {
-      TextLine *tmp = txt_line_malloc();
-      tmp->line = MEM_new_array_uninitialized<char>(size_t(llen) + 1, "textline_string");
-      tmp->format = nullptr;
+      TextLine &tmp = txt_line_malloc();
+      tmp.line = MEM_new_array_uninitialized<char>(size_t(llen) + 1, "textline_string");
+      tmp.format = nullptr;
 
       if (llen) {
-        memcpy(tmp->line, &buffer[i - llen], llen);
+        memcpy(tmp.line, &buffer[i - llen], llen);
       }
-      tmp->line[llen] = 0;
-      tmp->len = llen;
+      tmp.line[llen] = 0;
+      tmp.len = llen;
 
       cleanup_textline(tmp);
 
-      BLI_addtail(&text->lines, tmp);
+      BLI_addtail(&text.lines, &tmp);
       lines_count += 1;
 
       llen = 0;
@@ -397,40 +397,40 @@ static void text_from_buf(Text *text, const uchar *buffer, const int len)
    * - last character in buffer is \n. in this case new line is needed to
    *   deal with newline at end of file. (see #28087) (sergey) */
   if (llen != 0 || lines_count == 0 || buffer[len - 1] == '\n') {
-    TextLine *tmp = txt_line_malloc();
-    tmp->line = MEM_new_array_uninitialized<char>(size_t(llen) + 1, "textline_string");
-    tmp->format = nullptr;
+    TextLine &tmp = txt_line_malloc();
+    tmp.line = MEM_new_array_uninitialized<char>(size_t(llen) + 1, "textline_string");
+    tmp.format = nullptr;
 
     if (llen) {
-      memcpy(tmp->line, &buffer[i - llen], llen);
+      memcpy(tmp.line, &buffer[i - llen], llen);
     }
 
-    tmp->line[llen] = 0;
-    tmp->len = llen;
+    tmp.line[llen] = 0;
+    tmp.len = llen;
 
     cleanup_textline(tmp);
 
-    BLI_addtail(&text->lines, tmp);
+    BLI_addtail(&text.lines, &tmp);
     // lines_count += 1; /* UNUSED. */
   }
 
-  text->curl = text->sell = text->lines.first();
-  text->curc = text->selc = 0;
+  text.curl = text.sell = text.lines.first();
+  text.curc = text.selc = 0;
 }
 
-bool BKE_text_reload(Text *text)
+bool BKE_text_reload(Text &text)
 {
   char *buffer;
   size_t buffer_len;
   char filepath_abs[FILE_MAX];
   BLI_stat_t st;
 
-  if (!text->filepath) {
+  if (!text.filepath) {
     return false;
   }
 
-  STRNCPY(filepath_abs, text->filepath);
-  BLI_path_abs(filepath_abs, ID_BLEND_PATH_FROM_GLOBAL(&text->id));
+  STRNCPY(filepath_abs, text.filepath);
+  BLI_path_abs(filepath_abs, ID_BLEND_PATH_FROM_GLOBAL(&text.id));
 
   buffer = BLI_file_read_text_as_mem(filepath_abs, 0, &buffer_len);
   if (buffer == nullptr) {
@@ -443,10 +443,10 @@ bool BKE_text_reload(Text *text)
 
   /* clear undo buffer */
   if (BLI_stat(filepath_abs, &st) != -1) {
-    text->mtime = st.st_mtime;
+    text.mtime = st.st_mtime;
   }
   else {
-    text->mtime = 0;
+    text.mtime = 0;
   }
 
   text_from_buf(text, reinterpret_cast<uchar *>(buffer), buffer_len);
@@ -502,7 +502,7 @@ Text *BKE_text_load_ex(Main *bmain,
     ta->mtime = 0;
   }
 
-  text_from_buf(ta, reinterpret_cast<uchar *>(buffer), buffer_len);
+  text_from_buf(*ta, reinterpret_cast<uchar *>(buffer), buffer_len);
 
   MEM_delete(buffer);
 
@@ -516,30 +516,30 @@ Text *BKE_text_load(Main *bmain, const char *filepath, const char *relbase)
 
 void BKE_text_clear(Text *text) /* called directly from rna */
 {
-  txt_sel_all(text);
-  txt_delete_sel(text);
-  txt_make_dirty(text);
+  txt_sel_all(*text);
+  txt_delete_sel(*text);
+  txt_make_dirty(*text);
 }
 
 void BKE_text_write(Text *text, const char *str, int str_len) /* called directly from rna */
 {
   txt_insert_buf(text, str, str_len);
   txt_move_eof(text, false);
-  txt_make_dirty(text);
+  txt_make_dirty(*text);
 }
 
-int BKE_text_file_modified_check(const Text *text)
+int BKE_text_file_modified_check(const Text &text)
 {
   BLI_stat_t st;
   int result;
   char filepath[FILE_MAX];
 
-  if (!text->filepath) {
+  if (!text.filepath) {
     return 0;
   }
 
-  STRNCPY(filepath, text->filepath);
-  BLI_path_abs(filepath, ID_BLEND_PATH_FROM_GLOBAL(&text->id));
+  STRNCPY(filepath, text.filepath);
+  BLI_path_abs(filepath, ID_BLEND_PATH_FROM_GLOBAL(&text.id));
 
   if (!BLI_exists(filepath)) {
     return 2;
@@ -555,25 +555,25 @@ int BKE_text_file_modified_check(const Text *text)
     return -1;
   }
 
-  if (st.st_mtime > text->mtime) {
+  if (st.st_mtime > text.mtime) {
     return 1;
   }
 
   return 0;
 }
 
-void BKE_text_file_modified_ignore(Text *text)
+void BKE_text_file_modified_ignore(Text &text)
 {
   BLI_stat_t st;
   int result;
   char filepath[FILE_MAX];
 
-  if (!text->filepath) {
+  if (!text.filepath) {
     return;
   }
 
-  STRNCPY(filepath, text->filepath);
-  BLI_path_abs(filepath, ID_BLEND_PATH_FROM_GLOBAL(&text->id));
+  STRNCPY(filepath, text.filepath);
+  BLI_path_abs(filepath, ID_BLEND_PATH_FROM_GLOBAL(&text.id));
 
   if (!BLI_exists(filepath)) {
     return;
@@ -585,7 +585,7 @@ void BKE_text_file_modified_ignore(Text *text)
     return;
   }
 
-  text->mtime = st.st_mtime;
+  text.mtime = st.st_mtime;
 }
 
 /** \} */
@@ -594,68 +594,68 @@ void BKE_text_file_modified_ignore(Text *text)
 /** \name Editing Utility Functions
  * \{ */
 
-static TextLine *txt_line_malloc()
+static TextLine &txt_line_malloc()
 {
-  TextLine *l = MEM_new<TextLine>("textline");
+  TextLine &l = *MEM_new<TextLine>("textline");
   /* Quiet VALGRIND warning, may avoid unintended differences with MEMFILE undo as well. */
-  memset(l->_pad0, 0, sizeof(l->_pad0));
+  memset(l._pad0, 0, sizeof(l._pad0));
   return l;
 }
 
-static void make_new_line(TextLine *line, char *newline)
+static void make_new_line(TextLine &line, char *newline)
 {
-  if (line->line) {
-    MEM_delete(line->line);
+  if (line.line) {
+    MEM_delete(line.line);
   }
-  if (line->format) {
-    MEM_delete(line->format);
+  if (line.format) {
+    MEM_delete(line.format);
   }
 
-  line->line = newline;
-  line->len = strlen(newline);
-  line->format = nullptr;
+  line.line = newline;
+  line.len = strlen(newline);
+  line.format = nullptr;
 }
 
-static TextLine *txt_new_linen(const char *str, int str_len)
+static TextLine &txt_new_linen(const char *str, int str_len)
 {
-  TextLine *tmp = txt_line_malloc();
-  tmp->line = MEM_new_array_uninitialized<char>(size_t(str_len) + 1, "textline_string");
-  tmp->format = nullptr;
+  TextLine &tmp = txt_line_malloc();
+  tmp.line = MEM_new_array_uninitialized<char>(size_t(str_len) + 1, "textline_string");
+  tmp.format = nullptr;
 
-  memcpy(tmp->line, str, str_len);
-  tmp->line[str_len] = '\0';
-  tmp->len = str_len;
-  tmp->next = tmp->prev = nullptr;
+  memcpy(tmp.line, str, str_len);
+  tmp.line[str_len] = '\0';
+  tmp.len = str_len;
+  tmp.next = tmp.prev = nullptr;
 
-  BLI_assert(strlen(tmp->line) == str_len);
+  BLI_assert(strlen(tmp.line) == str_len);
 
   return tmp;
 }
 
-static TextLine *txt_new_line(const char *str)
+static TextLine &txt_new_line(const char *str)
 {
   return txt_new_linen(str, strlen(str));
 }
 
-void txt_clean_text(Text *text)
+void txt_clean_text(Text &text)
 {
   TextLine **top, **bot;
 
-  if (!text->lines.first()) {
-    if (text->lines.last()) {
-      text->lines.first_ = text->lines.last();
+  if (!text.lines.first()) {
+    if (text.lines.last()) {
+      text.lines.first_ = text.lines.last();
     }
     else {
-      text->lines.first_ = text->lines.last_ = txt_new_line("");
+      text.lines.first_ = text.lines.last_ = &txt_new_line("");
     }
   }
 
-  if (!text->lines.last()) {
-    text->lines.last_ = text->lines.first();
+  if (!text.lines.last()) {
+    text.lines.last_ = text.lines.first();
   }
 
-  top = reinterpret_cast<TextLine **>(&text->lines.first_);
-  bot = reinterpret_cast<TextLine **>(&text->lines.last_);
+  top = reinterpret_cast<TextLine **>(&text.lines.first_);
+  bot = reinterpret_cast<TextLine **>(&text.lines.last_);
 
   while ((*top)->prev) {
     *top = (*top)->prev;
@@ -664,19 +664,19 @@ void txt_clean_text(Text *text)
     *bot = (*bot)->next;
   }
 
-  if (!text->curl) {
-    if (text->sell) {
-      text->curl = text->sell;
+  if (!text.curl) {
+    if (text.sell) {
+      text.curl = text.sell;
     }
     else {
-      text->curl = text->lines.first();
+      text.curl = text.lines.first();
     }
-    text->curc = 0;
+    text.curc = 0;
   }
 
-  if (!text->sell) {
-    text->sell = text->curl;
-    text->selc = 0;
+  if (!text.sell) {
+    text.sell = text.curl;
+    text.selc = 0;
   }
 }
 
@@ -720,11 +720,11 @@ int txt_get_span(const TextLine *from, const TextLine *to)
   return ret;
 }
 
-static void txt_make_dirty(Text *text)
+static void txt_make_dirty(Text &text)
 {
-  text->flags |= TXT_ISDIRTY;
+  text.flags |= TXT_ISDIRTY;
 #ifdef WITH_PYTHON
-  if (text->compiled) {
+  if (text.compiled) {
     BPY_text_free_code(text);
   }
 #endif
@@ -736,26 +736,26 @@ static void txt_make_dirty(Text *text)
 /** \name Cursor Utility Functions
  * \{ */
 
-static void txt_curs_cur(Text *text, TextLine ***linep, int **charp)
+static void txt_curs_cur(Text &text, TextLine ***linep, int **charp)
 {
-  *linep = &text->curl;
-  *charp = &text->curc;
+  *linep = &text.curl;
+  *charp = &text.curc;
 }
 
-static void txt_curs_sel(Text *text, TextLine ***linep, int **charp)
+static void txt_curs_sel(Text &text, TextLine ***linep, int **charp)
 {
-  *linep = &text->sell;
-  *charp = &text->selc;
+  *linep = &text.sell;
+  *charp = &text.selc;
 }
 
-bool txt_cursor_is_line_start(const Text *text)
+bool txt_cursor_is_line_start(const Text &text)
 {
-  return (text->selc == 0);
+  return (text.selc == 0);
 }
 
-bool txt_cursor_is_line_end(const Text *text)
+bool txt_cursor_is_line_end(const Text &text)
 {
-  return (text->selc == text->sell->len);
+  return (text.selc == text.sell->len);
 }
 
 /** \} */
@@ -774,11 +774,11 @@ void txt_move_up(Text *text, const bool sel)
   int *charp;
 
   if (sel) {
-    txt_curs_sel(text, &linep, &charp);
+    txt_curs_sel(*text, &linep, &charp);
   }
   else {
-    txt_pop_first(text);
-    txt_curs_cur(text, &linep, &charp);
+    txt_pop_first(*text);
+    txt_curs_cur(*text, &linep, &charp);
   }
   if (!*linep) {
     return;
@@ -796,7 +796,7 @@ void txt_move_up(Text *text, const bool sel)
   }
 
   if (!sel) {
-    txt_pop_sel(text);
+    txt_pop_sel(*text);
   }
 }
 
@@ -806,11 +806,11 @@ void txt_move_down(Text *text, const bool sel)
   int *charp;
 
   if (sel) {
-    txt_curs_sel(text, &linep, &charp);
+    txt_curs_sel(*text, &linep, &charp);
   }
   else {
-    txt_pop_last(text);
-    txt_curs_cur(text, &linep, &charp);
+    txt_pop_last(*text);
+    txt_curs_cur(*text, &linep, &charp);
   }
   if (!*linep) {
     return;
@@ -828,7 +828,7 @@ void txt_move_down(Text *text, const bool sel)
   }
 
   if (!sel) {
-    txt_pop_sel(text);
+    txt_pop_sel(*text);
   }
 }
 
@@ -852,18 +852,18 @@ int txt_calc_tab_left(const TextLine *tl, int ch)
   return tabsize;
 }
 
-int txt_calc_tab_right(const TextLine *tl, int ch)
+int txt_calc_tab_right(const TextLine &tl, int ch)
 {
-  if (tl->line[ch] == ' ') {
+  if (tl.line[ch] == ' ') {
     int i;
     for (i = 0; i < ch; i++) {
-      if (tl->line[i] != ' ') {
+      if (tl.line[i] != ' ') {
         return 0;
       }
     }
 
     int tabsize = (ch) % TXT_TABSIZE + 1;
-    for (i = ch + 1; tl->line[i] == ' ' && tabsize < TXT_TABSIZE; i++) {
+    for (i = ch + 1; tl.line[i] == ' ' && tabsize < TXT_TABSIZE; i++) {
       tabsize++;
     }
 
@@ -880,11 +880,11 @@ void txt_move_left(Text *text, const bool sel)
   int tabsize = 0;
 
   if (sel) {
-    txt_curs_sel(text, &linep, &charp);
+    txt_curs_sel(*text, &linep, &charp);
   }
   else {
-    txt_pop_first(text);
-    txt_curs_cur(text, &linep, &charp);
+    txt_pop_first(*text);
+    txt_curs_cur(*text, &linep, &charp);
   }
   if (!*linep) {
     return;
@@ -907,12 +907,12 @@ void txt_move_left(Text *text, const bool sel)
       (*charp) -= tabsize;
     }
     else {
-      BLI_str_cursor_step_prev_utf8((*linep)->line, (*linep)->len, charp);
+      BLI_str_cursor_step_prev_utf8((*linep)->line, (*linep)->len, *charp);
     }
   }
 
   if (!sel) {
-    txt_pop_sel(text);
+    txt_pop_sel(*text);
   }
 }
 
@@ -922,11 +922,11 @@ void txt_move_right(Text *text, const bool sel)
   int *charp;
 
   if (sel) {
-    txt_curs_sel(text, &linep, &charp);
+    txt_curs_sel(*text, &linep, &charp);
   }
   else {
-    txt_pop_last(text);
-    txt_curs_cur(text, &linep, &charp);
+    txt_pop_last(*text);
+    txt_curs_cur(*text, &linep, &charp);
   }
   if (!*linep) {
     return;
@@ -944,19 +944,19 @@ void txt_move_right(Text *text, const bool sel)
     int tabsize = 0;
 
     if (text->flags & TXT_TABSTOSPACES) {
-      tabsize = txt_calc_tab_right(*linep, *charp);
+      tabsize = txt_calc_tab_right(**linep, *charp);
     }
 
     if (tabsize) {
       (*charp) += tabsize;
     }
     else {
-      BLI_str_cursor_step_next_utf8((*linep)->line, (*linep)->len, charp);
+      BLI_str_cursor_step_next_utf8((*linep)->line, (*linep)->len, *charp);
     }
   }
 
   if (!sel) {
-    txt_pop_sel(text);
+    txt_pop_sel(*text);
   }
 }
 
@@ -966,21 +966,21 @@ void txt_jump_left(Text *text, const bool sel, const bool use_init_step)
   int *charp;
 
   if (sel) {
-    txt_curs_sel(text, &linep, &charp);
+    txt_curs_sel(*text, &linep, &charp);
   }
   else {
-    txt_pop_first(text);
-    txt_curs_cur(text, &linep, &charp);
+    txt_pop_first(*text);
+    txt_curs_cur(*text, &linep, &charp);
   }
   if (!*linep) {
     return;
   }
 
   BLI_str_cursor_step_utf8(
-      (*linep)->line, (*linep)->len, charp, STRCUR_DIR_PREV, STRCUR_JUMP_DELIM, use_init_step);
+      (*linep)->line, (*linep)->len, *charp, STRCUR_DIR_PREV, STRCUR_JUMP_DELIM, use_init_step);
 
   if (!sel) {
-    txt_pop_sel(text);
+    txt_pop_sel(*text);
   }
 }
 
@@ -990,21 +990,21 @@ void txt_jump_right(Text *text, const bool sel, const bool use_init_step)
   int *charp;
 
   if (sel) {
-    txt_curs_sel(text, &linep, &charp);
+    txt_curs_sel(*text, &linep, &charp);
   }
   else {
-    txt_pop_last(text);
-    txt_curs_cur(text, &linep, &charp);
+    txt_pop_last(*text);
+    txt_curs_cur(*text, &linep, &charp);
   }
   if (!*linep) {
     return;
   }
 
   BLI_str_cursor_step_utf8(
-      (*linep)->line, (*linep)->len, charp, STRCUR_DIR_NEXT, STRCUR_JUMP_DELIM, use_init_step);
+      (*linep)->line, (*linep)->len, *charp, STRCUR_DIR_NEXT, STRCUR_JUMP_DELIM, use_init_step);
 
   if (!sel) {
-    txt_pop_sel(text);
+    txt_pop_sel(*text);
   }
 }
 
@@ -1014,10 +1014,10 @@ void txt_move_bol(Text *text, const bool sel)
   int *charp;
 
   if (sel) {
-    txt_curs_sel(text, &linep, &charp);
+    txt_curs_sel(*text, &linep, &charp);
   }
   else {
-    txt_curs_cur(text, &linep, &charp);
+    txt_curs_cur(*text, &linep, &charp);
   }
   if (!*linep) {
     return;
@@ -1026,7 +1026,7 @@ void txt_move_bol(Text *text, const bool sel)
   *charp = 0;
 
   if (!sel) {
-    txt_pop_sel(text);
+    txt_pop_sel(*text);
   }
 }
 
@@ -1036,10 +1036,10 @@ void txt_move_eol(Text *text, const bool sel)
   int *charp;
 
   if (sel) {
-    txt_curs_sel(text, &linep, &charp);
+    txt_curs_sel(*text, &linep, &charp);
   }
   else {
-    txt_curs_cur(text, &linep, &charp);
+    txt_curs_cur(*text, &linep, &charp);
   }
   if (!*linep) {
     return;
@@ -1048,7 +1048,7 @@ void txt_move_eol(Text *text, const bool sel)
   *charp = (*linep)->len;
 
   if (!sel) {
-    txt_pop_sel(text);
+    txt_pop_sel(*text);
   }
 }
 
@@ -1058,10 +1058,10 @@ void txt_move_bof(Text *text, const bool sel)
   int *charp;
 
   if (sel) {
-    txt_curs_sel(text, &linep, &charp);
+    txt_curs_sel(*text, &linep, &charp);
   }
   else {
-    txt_curs_cur(text, &linep, &charp);
+    txt_curs_cur(*text, &linep, &charp);
   }
   if (!*linep) {
     return;
@@ -1071,7 +1071,7 @@ void txt_move_bof(Text *text, const bool sel)
   *charp = 0;
 
   if (!sel) {
-    txt_pop_sel(text);
+    txt_pop_sel(*text);
   }
 }
 
@@ -1081,10 +1081,10 @@ void txt_move_eof(Text *text, const bool sel)
   int *charp;
 
   if (sel) {
-    txt_curs_sel(text, &linep, &charp);
+    txt_curs_sel(*text, &linep, &charp);
   }
   else {
-    txt_curs_cur(text, &linep, &charp);
+    txt_curs_cur(*text, &linep, &charp);
   }
   if (!*linep) {
     return;
@@ -1094,7 +1094,7 @@ void txt_move_eof(Text *text, const bool sel)
   *charp = (*linep)->len;
 
   if (!sel) {
-    txt_pop_sel(text);
+    txt_pop_sel(*text);
   }
 }
 
@@ -1110,10 +1110,10 @@ void txt_move_to(Text *text, uint line, uint ch, const bool sel)
   uint i;
 
   if (sel) {
-    txt_curs_sel(text, &linep, &charp);
+    txt_curs_sel(*text, &linep, &charp);
   }
   else {
-    txt_curs_cur(text, &linep, &charp);
+    txt_curs_cur(*text, &linep, &charp);
   }
   if (!*linep) {
     return;
@@ -1134,7 +1134,7 @@ void txt_move_to(Text *text, uint line, uint ch, const bool sel)
   *charp = ch;
 
   if (!sel) {
-    txt_pop_sel(text);
+    txt_pop_sel(*text);
   }
 }
 
@@ -1144,24 +1144,23 @@ void txt_move_to(Text *text, uint line, uint ch, const bool sel)
 /** \name Text Selection Functions
  * \{ */
 
-static void txt_curs_swap(Text *text)
+static void txt_curs_swap(Text &text)
 {
   TextLine *tmpl;
   int tmpc;
 
-  tmpl = text->curl;
-  text->curl = text->sell;
-  text->sell = tmpl;
+  tmpl = text.curl;
+  text.curl = text.sell;
+  text.sell = tmpl;
 
-  tmpc = text->curc;
-  text->curc = text->selc;
-  text->selc = tmpc;
+  tmpc = text.curc;
+  text.curc = text.selc;
+  text.selc = tmpc;
 }
 
-static void txt_pop_first(Text *text)
+static void txt_pop_first(Text &text)
 {
-  if (txt_get_span(text->curl, text->sell) < 0 ||
-      (text->curl == text->sell && text->curc > text->selc))
+  if (txt_get_span(text.curl, text.sell) < 0 || (text.curl == text.sell && text.curc > text.selc))
   {
     txt_curs_swap(text);
   }
@@ -1169,10 +1168,9 @@ static void txt_pop_first(Text *text)
   txt_pop_sel(text);
 }
 
-static void txt_pop_last(Text *text)
+static void txt_pop_last(Text &text)
 {
-  if (txt_get_span(text->curl, text->sell) > 0 ||
-      (text->curl == text->sell && text->curc < text->selc))
+  if (txt_get_span(text.curl, text.sell) > 0 || (text.curl == text.sell && text.curc < text.selc))
   {
     txt_curs_swap(text);
   }
@@ -1180,52 +1178,52 @@ static void txt_pop_last(Text *text)
   txt_pop_sel(text);
 }
 
-void txt_pop_sel(Text *text)
+void txt_pop_sel(Text &text)
 {
-  text->sell = text->curl;
-  text->selc = text->curc;
+  text.sell = text.curl;
+  text.selc = text.curc;
 }
 
-void txt_order_cursors(Text *text, const bool reverse)
+void txt_order_cursors(Text &text, const bool reverse)
 {
-  if (!text->curl) {
+  if (!text.curl) {
     return;
   }
-  if (!text->sell) {
+  if (!text.sell) {
     return;
   }
 
   /* Flip so text->curl is before/after text->sell */
   if (reverse == false) {
-    if ((txt_get_span(text->curl, text->sell) < 0) ||
-        (text->curl == text->sell && text->curc > text->selc))
+    if ((txt_get_span(text.curl, text.sell) < 0) ||
+        (text.curl == text.sell && text.curc > text.selc))
     {
       txt_curs_swap(text);
     }
   }
   else {
-    if ((txt_get_span(text->curl, text->sell) > 0) ||
-        (text->curl == text->sell && text->curc < text->selc))
+    if ((txt_get_span(text.curl, text.sell) > 0) ||
+        (text.curl == text.sell && text.curc < text.selc))
     {
       txt_curs_swap(text);
     }
   }
 }
 
-bool txt_has_sel(const Text *text)
+bool txt_has_sel(const Text &text)
 {
-  return ((text->curl != text->sell) || (text->curc != text->selc));
+  return ((text.curl != text.sell) || (text.curc != text.selc));
 }
 
-static void txt_delete_sel(Text *text)
+static void txt_delete_sel(Text &text)
 {
   TextLine *tmpl;
   char *buf;
 
-  if (!text->curl) {
+  if (!text.curl) {
     return;
   }
-  if (!text->sell) {
+  if (!text.sell) {
     return;
   }
 
@@ -1236,16 +1234,16 @@ static void txt_delete_sel(Text *text)
   txt_order_cursors(text, false);
 
   buf = MEM_new_array_uninitialized<char>(
-      size_t(text->curc) + (size_t(text->sell->len) - size_t(text->selc)) + 1, "textline_string");
+      size_t(text.curc) + (size_t(text.sell->len) - size_t(text.selc)) + 1, "textline_string");
 
-  memcpy(buf, text->curl->line, text->curc);
-  memcpy(buf + text->curc, text->sell->line + text->selc, text->sell->len - text->selc);
-  buf[text->curc + (text->sell->len - text->selc)] = 0;
+  memcpy(buf, text.curl->line, text.curc);
+  memcpy(buf + text.curc, text.sell->line + text.selc, text.sell->len - text.selc);
+  buf[text.curc + (text.sell->len - text.selc)] = 0;
 
-  make_new_line(text->curl, buf);
+  make_new_line(*text.curl, buf);
 
-  tmpl = text->sell;
-  while (tmpl != text->curl) {
+  tmpl = text.sell;
+  while (tmpl != text.curl) {
     tmpl = tmpl->prev;
     if (!tmpl) {
       break;
@@ -1254,45 +1252,45 @@ static void txt_delete_sel(Text *text)
     txt_delete_line(text, tmpl->next);
   }
 
-  text->sell = text->curl;
-  text->selc = text->curc;
+  text.sell = text.curl;
+  text.selc = text.curc;
 }
 
-void txt_sel_all(Text *text)
+void txt_sel_all(Text &text)
 {
-  text->curl = text->lines.first();
-  text->curc = 0;
+  text.curl = text.lines.first();
+  text.curc = 0;
 
-  text->sell = text->lines.last();
-  text->selc = text->sell->len;
+  text.sell = text.lines.last();
+  text.selc = text.sell->len;
 }
 
-void txt_sel_clear(Text *text)
+void txt_sel_clear(Text &text)
 {
-  if (text->sell) {
-    text->curl = text->sell;
-    text->curc = text->selc;
+  if (text.sell) {
+    text.curl = text.sell;
+    text.curc = text.selc;
   }
 }
 
-void txt_sel_line(Text *text)
+void txt_sel_line(Text &text)
 {
-  if (!text->curl) {
+  if (!text.curl) {
     return;
   }
 
-  text->curc = 0;
-  text->sell = text->curl;
-  text->selc = text->sell->len;
+  text.curc = 0;
+  text.sell = text.curl;
+  text.selc = text.sell->len;
 }
 
-void txt_sel_set(Text *text, int startl, int startc, int endl, int endc)
+void txt_sel_set(Text &text, int startl, int startc, int endl, int endc)
 {
   TextLine *froml, *tol;
 
   /* Support negative indices. */
   if (startl < 0 || endl < 0) {
-    int end = text->lines.count() - 1;
+    int end = text.lines.count() - 1;
     if (startl < 0) {
       startl = end + startl + 1;
     }
@@ -1303,17 +1301,17 @@ void txt_sel_set(Text *text, int startl, int startc, int endl, int endc)
   CLAMP_MIN(startl, 0);
   CLAMP_MIN(endl, 0);
 
-  froml = static_cast<TextLine *>(BLI_findlink(&text->lines, startl));
+  froml = static_cast<TextLine *>(BLI_findlink(&text.lines, startl));
   if (froml == nullptr) {
-    froml = text->lines.last();
+    froml = text.lines.last();
   }
   if (startl == endl) {
     tol = froml;
   }
   else {
-    tol = static_cast<TextLine *>(BLI_findlink(&text->lines, endl));
+    tol = static_cast<TextLine *>(BLI_findlink(&text.lines, endl));
     if (tol == nullptr) {
-      tol = text->lines.last();
+      tol = text.lines.last();
     }
   }
 
@@ -1327,10 +1325,10 @@ void txt_sel_set(Text *text, int startl, int startc, int endl, int endc)
     endc = std::max(0, tollen + endc + 1);
   }
 
-  text->curl = froml;
-  text->curc = BLI_str_utf8_offset_from_index(froml->line, froml->len, startc);
-  text->sell = tol;
-  text->selc = BLI_str_utf8_offset_from_index(tol->line, tol->len, endc);
+  text.curl = froml;
+  text.curc = BLI_str_utf8_offset_from_index(froml->line, froml->len, startc);
+  text.sell = tol;
+  text.selc = BLI_str_utf8_offset_from_index(tol->line, tol->len, endc);
 }
 
 /** \} */
@@ -1348,7 +1346,7 @@ void txt_sel_set(Text *text, int startl, int startc, int endl, int endc)
  * - Are not null terminated.
  * \{ */
 
-char *txt_to_buf_for_undo(Text *text, size_t *r_buf_len)
+char *txt_to_buf_for_undo(const Text *text, size_t *r_buf_len)
 {
   int buf_len = 0;
   for (const TextLine &l : text->lines) {
@@ -1380,19 +1378,19 @@ void txt_from_buf_for_undo(Text *text, const char *buf, size_t buf_len)
     const char *buf_step_next = strchr(buf_step, '\n');
     const int len = buf_step_next - buf_step;
 
-    TextLine *l = l_src;
+    TextLine &l = *l_src;
     l_src = l_src->next;
-    if (l->len != len) {
+    if (l.len != len) {
       /* The contents are overwritten below, so no need to copy the old line. */
-      MEM_delete(l->line);
-      l->line = MEM_new_array_uninitialized<char>(len + 1, __func__);
-      l->len = len;
+      MEM_delete(l.line);
+      l.line = MEM_new_array_uninitialized<char>(len + 1, __func__);
+      l.len = len;
     }
-    MEM_SAFE_DELETE(l->format);
+    MEM_SAFE_DELETE(l.format);
 
-    memcpy(l->line, buf_step, len);
-    l->line[len] = '\0';
-    BLI_addtail(&text->lines, l);
+    memcpy(l.line, buf_step, len);
+    l.line[len] = '\0';
+    BLI_addtail(&text->lines, &l);
     buf_step = buf_step_next + 1;
   }
 
@@ -1412,21 +1410,21 @@ void txt_from_buf_for_undo(Text *text, const char *buf, size_t buf_len)
     const char *buf_step_next = strchr(buf_step, '\n');
     const int len = buf_step_next - buf_step;
 
-    TextLine *l = txt_line_malloc();
-    l->line = MEM_new_array_uninitialized<char>(size_t(len) + 1, "textline_string");
-    l->len = len;
-    l->format = nullptr;
+    TextLine &l = txt_line_malloc();
+    l.line = MEM_new_array_uninitialized<char>(size_t(len) + 1, "textline_string");
+    l.len = len;
+    l.format = nullptr;
 
-    memcpy(l->line, buf_step, len);
-    l->line[len] = '\0';
-    BLI_addtail(&text->lines, l);
+    memcpy(l.line, buf_step, len);
+    l.line[len] = '\0';
+    BLI_addtail(&text->lines, &l);
     buf_step = buf_step_next + 1;
   }
 
   text->curl = text->sell = text->lines.first();
   text->curc = text->selc = 0;
 
-  txt_make_dirty(text);
+  txt_make_dirty(*text);
 }
 
 /** \} */
@@ -1435,7 +1433,7 @@ void txt_from_buf_for_undo(Text *text, const char *buf, size_t buf_len)
 /** \name Cut and Paste Functions
  * \{ */
 
-char *txt_to_buf(Text *text, size_t *r_buf_strlen)
+char *txt_to_buf(const Text *text, size_t *r_buf_strlen)
 {
   const bool has_data = !text->lines.is_empty();
   /* Identical to #txt_to_buf_for_undo except that the string is nil terminated. */
@@ -1463,7 +1461,7 @@ char *txt_to_buf(Text *text, size_t *r_buf_strlen)
   return buf;
 }
 
-char *txt_sel_to_buf(const Text *text, size_t *r_buf_strlen)
+char *txt_sel_to_buf(const Text &text, size_t *r_buf_strlen)
 {
   char *buf;
   size_t length = 0;
@@ -1474,38 +1472,38 @@ char *txt_sel_to_buf(const Text *text, size_t *r_buf_strlen)
     *r_buf_strlen = 0;
   }
 
-  if (!text->curl) {
+  if (!text.curl) {
     return nullptr;
   }
-  if (!text->sell) {
+  if (!text.sell) {
     return nullptr;
   }
 
-  if (text->curl == text->sell) {
-    linef = linel = text->curl;
+  if (text.curl == text.sell) {
+    linef = linel = text.curl;
 
-    if (text->curc < text->selc) {
-      charf = text->curc;
-      charl = text->selc;
+    if (text.curc < text.selc) {
+      charf = text.curc;
+      charl = text.selc;
     }
     else {
-      charf = text->selc;
-      charl = text->curc;
+      charf = text.selc;
+      charl = text.curc;
     }
   }
-  else if (txt_get_span(text->curl, text->sell) < 0) {
-    linef = text->sell;
-    linel = text->curl;
+  else if (txt_get_span(text.curl, text.sell) < 0) {
+    linef = text.sell;
+    linel = text.curl;
 
-    charf = text->selc;
-    charl = text->curc;
+    charf = text.selc;
+    charl = text.curc;
   }
   else {
-    linef = text->curl;
-    linel = text->sell;
+    linef = text.curl;
+    linel = text.sell;
 
-    charf = text->curc;
-    charl = text->selc;
+    charf = text.curc;
+    charl = text.selc;
   }
 
   if (linef == linel) {
@@ -1555,18 +1553,18 @@ void txt_insert_buf(Text *text, const char *in_buffer, int in_buffer_len)
   TextLine *add;
   char *buffer;
 
-  txt_delete_sel(text);
+  txt_delete_sel(*text);
 
   buffer = BLI_strdupn(in_buffer, in_buffer_len);
   in_buffer_len += txt_extended_ascii_as_utf8(&buffer);
 
   /* Read the first line (or as close as possible). */
   while (buffer[i] && buffer[i] != '\n') {
-    txt_add_raw_char(text, BLI_str_utf8_as_unicode_step_safe(buffer, in_buffer_len, &i));
+    txt_add_raw_char(*text, BLI_str_utf8_as_unicode_step_safe(buffer, in_buffer_len, &i));
   }
 
   if (buffer[i] == '\n') {
-    txt_split_curline(text);
+    txt_split_curline(*text);
     i++;
 
     while (i < in_buffer_len) {
@@ -1578,13 +1576,13 @@ void txt_insert_buf(Text *text, const char *in_buffer, int in_buffer_len)
       }
 
       if (buffer[i] == '\n') {
-        add = txt_new_linen(buffer + (i - l), l);
+        add = &txt_new_linen(buffer + (i - l), l);
         BLI_insertlinkbefore(&text->lines, text->curl, add);
         i++;
       }
       else {
         for (j = i - l; j < i && j < in_buffer_len;) {
-          txt_add_raw_char(text, BLI_str_utf8_as_unicode_step_safe(buffer, in_buffer_len, &j));
+          txt_add_raw_char(*text, BLI_str_utf8_as_unicode_step_safe(buffer, in_buffer_len, &j));
         }
         break;
       }
@@ -1600,30 +1598,30 @@ void txt_insert_buf(Text *text, const char *in_buffer, int in_buffer_len)
 /** \name Find String in Text
  * \{ */
 
-bool txt_find_string(Text *text, const char *findstr, int wrap, int match_case)
+bool txt_find_string(Text &text, const char *findstr, int wrap, int match_case)
 {
   TextLine *tl, *startl;
   const char *s = nullptr;
 
-  if (!text->curl || !text->sell) {
+  if (!text.curl || !text.sell) {
     return false;
   }
 
   txt_order_cursors(text, false);
 
-  tl = startl = text->sell;
+  tl = startl = text.sell;
 
   if (match_case) {
-    s = strstr(&tl->line[text->selc], findstr);
+    s = strstr(&tl->line[text.selc], findstr);
   }
   else {
-    s = BLI_strcasestr(&tl->line[text->selc], findstr);
+    s = BLI_strcasestr(&tl->line[text.selc], findstr);
   }
   while (!s) {
     tl = tl->next;
     if (!tl) {
       if (wrap) {
-        tl = text->lines.first();
+        tl = text.lines.first();
       }
       else {
         break;
@@ -1642,10 +1640,10 @@ bool txt_find_string(Text *text, const char *findstr, int wrap, int match_case)
   }
 
   if (s) {
-    int newl = txt_get_span(text->lines.first(), tl);
+    int newl = txt_get_span(text.lines.first(), tl);
     int newc = int(s - tl->line);
-    txt_move_to(text, newl, newc, false);
-    txt_move_to(text, newl, newc + strlen(findstr), true);
+    txt_move_to(&text, newl, newc, false);
+    txt_move_to(&text, newl, newc + strlen(findstr), true);
     return true;
   }
 
@@ -1658,12 +1656,12 @@ bool txt_find_string(Text *text, const char *findstr, int wrap, int match_case)
 /** \name Line Editing Functions
  * \{ */
 
-void txt_split_curline(Text *text)
+void txt_split_curline(Text &text)
 {
   TextLine *ins;
   char *left, *right;
 
-  if (!text->curl) {
+  if (!text.curl) {
     return;
   }
 
@@ -1671,35 +1669,35 @@ void txt_split_curline(Text *text)
 
   /* Make the two half strings */
 
-  left = MEM_new_array_uninitialized<char>(size_t(text->curc) + 1, "textline_string");
-  if (text->curc) {
-    memcpy(left, text->curl->line, text->curc);
+  left = MEM_new_array_uninitialized<char>(size_t(text.curc) + 1, "textline_string");
+  if (text.curc) {
+    memcpy(left, text.curl->line, text.curc);
   }
-  left[text->curc] = 0;
+  left[text.curc] = 0;
 
-  right = MEM_new_array_uninitialized<char>(size_t(text->curl->len) - size_t(text->curc) + 1,
+  right = MEM_new_array_uninitialized<char>(size_t(text.curl->len) - size_t(text.curc) + 1,
                                             "textline_string");
-  memcpy(right, text->curl->line + text->curc, text->curl->len - text->curc + 1);
+  memcpy(right, text.curl->line + text.curc, text.curl->len - text.curc + 1);
 
-  MEM_delete(text->curl->line);
-  if (text->curl->format) {
-    MEM_delete(text->curl->format);
+  MEM_delete(text.curl->line);
+  if (text.curl->format) {
+    MEM_delete(text.curl->format);
   }
 
   /* Make the new TextLine */
 
-  ins = txt_line_malloc();
+  ins = &txt_line_malloc();
   ins->line = left;
   ins->format = nullptr;
-  ins->len = text->curc;
+  ins->len = text.curc;
 
-  text->curl->line = right;
-  text->curl->format = nullptr;
-  text->curl->len = text->curl->len - text->curc;
+  text.curl->line = right;
+  text.curl->format = nullptr;
+  text.curl->len = text.curl->len - text.curc;
 
-  BLI_insertlinkbefore(&text->lines, text->curl, ins);
+  BLI_insertlinkbefore(&text.lines, text.curl, ins);
 
-  text->curc = 0;
+  text.curc = 0;
 
   txt_make_dirty(text);
   txt_clean_text(text);
@@ -1707,13 +1705,13 @@ void txt_split_curline(Text *text)
   txt_pop_sel(text);
 }
 
-static void txt_delete_line(Text *text, TextLine *line)
+static void txt_delete_line(Text &text, TextLine *line)
 {
-  if (!text->curl) {
+  if (!text.curl) {
     return;
   }
 
-  BLI_remlink(&text->lines, line);
+  BLI_remlink(&text.lines, line);
 
   if (line->line) {
     MEM_delete(line->line);
@@ -1728,7 +1726,7 @@ static void txt_delete_line(Text *text, TextLine *line)
   txt_clean_text(text);
 }
 
-static void txt_combine_lines(Text *text, TextLine *linea, TextLine *lineb)
+static void txt_combine_lines(Text &text, TextLine *linea, TextLine *lineb)
 {
   char *tmp, *s;
 
@@ -1747,7 +1745,7 @@ static void txt_combine_lines(Text *text, TextLine *linea, TextLine *lineb)
   *s = '\0';
   (void)s;
 
-  make_new_line(linea, tmp);
+  make_new_line(*linea, tmp);
 
   txt_delete_line(text, lineb);
 
@@ -1755,26 +1753,26 @@ static void txt_combine_lines(Text *text, TextLine *linea, TextLine *lineb)
   txt_clean_text(text);
 }
 
-void txt_duplicate_line(Text *text)
+void txt_duplicate_line(Text &text)
 {
   TextLine *textline;
 
-  if (!text->curl) {
+  if (!text.curl) {
     return;
   }
 
-  if (text->curl == text->sell) {
-    textline = txt_new_line(text->curl->line);
-    BLI_insertlinkafter(&text->lines, text->curl, textline);
+  if (text.curl == text.sell) {
+    textline = &txt_new_line(text.curl->line);
+    BLI_insertlinkafter(&text.lines, text.curl, textline);
 
     txt_make_dirty(text);
     txt_clean_text(text);
   }
 }
 
-void txt_delete_char(Text *text)
+void txt_delete_char(Text &text)
 {
-  if (!text->curl) {
+  if (!text.curl) {
     return;
   }
 
@@ -1783,9 +1781,9 @@ void txt_delete_char(Text *text)
     txt_make_dirty(text);
     return;
   }
-  if (text->curc == text->curl->len) { /* Appending two lines */
-    if (text->curl->next) {
-      txt_combine_lines(text, text->curl, text->curl->next);
+  if (text.curc == text.curl->len) { /* Appending two lines */
+    if (text.curl->next) {
+      txt_combine_lines(text, text.curl, text.curl->next);
       txt_pop_sel(text);
     }
     else {
@@ -1793,15 +1791,15 @@ void txt_delete_char(Text *text)
     }
   }
   else { /* Just deleting a char */
-    int pos = text->curc;
-    BLI_str_cursor_step_next_utf8(text->curl->line, text->curl->len, &pos);
-    size_t c_len = pos - text->curc;
+    int pos = text.curc;
+    BLI_str_cursor_step_next_utf8(text.curl->line, text.curl->len, pos);
+    size_t c_len = pos - text.curc;
 
-    memmove(text->curl->line + text->curc,
-            text->curl->line + text->curc + c_len,
-            text->curl->len - text->curc - c_len + 1);
+    memmove(text.curl->line + text.curc,
+            text.curl->line + text.curc + c_len,
+            text.curl->len - text.curc - c_len + 1);
 
-    text->curl->len -= c_len;
+    text.curl->len -= c_len;
 
     txt_pop_sel(text);
   }
@@ -1810,16 +1808,16 @@ void txt_delete_char(Text *text)
   txt_clean_text(text);
 }
 
-void txt_delete_word(Text *text)
+void txt_delete_word(Text &text)
 {
-  txt_jump_right(text, true, true);
+  txt_jump_right(&text, true, true);
   txt_delete_sel(text);
   txt_make_dirty(text);
 }
 
-void txt_backspace_char(Text *text)
+void txt_backspace_char(Text &text)
 {
-  if (!text->curl) {
+  if (!text.curl) {
     return;
   }
 
@@ -1828,29 +1826,29 @@ void txt_backspace_char(Text *text)
     txt_make_dirty(text);
     return;
   }
-  if (text->curc == 0) { /* Appending two lines */
-    if (!text->curl->prev) {
+  if (text.curc == 0) { /* Appending two lines */
+    if (!text.curl->prev) {
       return;
     }
 
-    text->curl = text->curl->prev;
-    text->curc = text->curl->len;
+    text.curl = text.curl->prev;
+    text.curc = text.curl->len;
 
-    txt_combine_lines(text, text->curl, text->curl->next);
+    txt_combine_lines(text, text.curl, text.curl->next);
     txt_pop_sel(text);
   }
   else { /* Just backspacing a char */
-    int pos = text->curc;
-    BLI_str_cursor_step_prev_utf8(text->curl->line, text->curl->len, &pos);
-    size_t c_len = text->curc - pos;
+    int pos = text.curc;
+    BLI_str_cursor_step_prev_utf8(text.curl->line, text.curl->len, pos);
+    size_t c_len = text.curc - pos;
 
     /* source and destination overlap, don't use memcpy() */
-    memmove(text->curl->line + text->curc - c_len,
-            text->curl->line + text->curc,
-            text->curl->len - text->curc + 1);
+    memmove(text.curl->line + text.curc - c_len,
+            text.curl->line + text.curc,
+            text.curl->len - text.curc + 1);
 
-    text->curl->len -= c_len;
-    text->curc -= c_len;
+    text.curl->len -= c_len;
+    text.curc -= c_len;
 
     txt_pop_sel(text);
   }
@@ -1859,9 +1857,9 @@ void txt_backspace_char(Text *text)
   txt_clean_text(text);
 }
 
-void txt_backspace_word(Text *text)
+void txt_backspace_word(Text &text)
 {
-  txt_jump_left(text, true, true);
+  txt_jump_left(&text, true, true);
   txt_delete_sel(text);
   txt_make_dirty(text);
 }
@@ -1871,22 +1869,22 @@ void txt_backspace_word(Text *text)
  * Remember to change this string according to max tab size */
 static char tab_to_spaces[] = "    ";
 
-static void txt_convert_tab_to_spaces(Text *text)
+static void txt_convert_tab_to_spaces(Text &text)
 {
   /* sb aims to pad adjust the tab-width needed so that the right number of spaces
    * is added so that the indentation of the line is the right width (i.e. aligned
    * to multiples of TXT_TABSIZE)
    */
-  const char *sb = &tab_to_spaces[text->curc % TXT_TABSIZE];
-  txt_insert_buf(text, sb, strlen(sb));
+  const char *sb = &tab_to_spaces[text.curc % TXT_TABSIZE];
+  txt_insert_buf(&text, sb, strlen(sb));
 }
 
-static bool txt_add_char_intern(Text *text, uint add, bool replace_tabs)
+static bool txt_add_char_intern(Text &text, uint add, bool replace_tabs)
 {
   char *tmp, ch[BLI_UTF8_MAX];
   size_t add_len;
 
-  if (!text->curl) {
+  if (!text.curl) {
     return false;
   }
 
@@ -1905,17 +1903,15 @@ static bool txt_add_char_intern(Text *text, uint add, bool replace_tabs)
 
   add_len = BLI_str_utf8_from_unicode(add, ch);
 
-  tmp = MEM_new_array_uninitialized<char>(size_t(text->curl->len) + add_len + 1,
-                                          "textline_string");
+  tmp = MEM_new_array_uninitialized<char>(size_t(text.curl->len) + add_len + 1, "textline_string");
 
-  memcpy(tmp, text->curl->line, text->curc);
-  memcpy(tmp + text->curc, ch, add_len);
-  memcpy(
-      tmp + text->curc + add_len, text->curl->line + text->curc, text->curl->len - text->curc + 1);
+  memcpy(tmp, text.curl->line, text.curc);
+  memcpy(tmp + text.curc, ch, add_len);
+  memcpy(tmp + text.curc + add_len, text.curl->line + text.curc, text.curl->len - text.curc + 1);
 
-  make_new_line(text->curl, tmp);
+  make_new_line(*text.curl, tmp);
 
-  text->curc += add_len;
+  text.curc += add_len;
 
   txt_pop_sel(text);
 
@@ -1925,63 +1921,63 @@ static bool txt_add_char_intern(Text *text, uint add, bool replace_tabs)
   return true;
 }
 
-bool txt_add_char(Text *text, uint add)
+bool txt_add_char(Text &text, uint add)
 {
-  return txt_add_char_intern(text, add, (text->flags & TXT_TABSTOSPACES) != 0);
+  return txt_add_char_intern(text, add, (text.flags & TXT_TABSTOSPACES) != 0);
 }
 
-bool txt_add_raw_char(Text *text, uint add)
+bool txt_add_raw_char(Text &text, uint add)
 {
   return txt_add_char_intern(text, add, false);
 }
 
-void txt_delete_selected(Text *text)
+void txt_delete_selected(Text &text)
 {
   txt_delete_sel(text);
   txt_make_dirty(text);
 }
 
-bool txt_replace_char(Text *text, uint add)
+bool txt_replace_char(Text &text, uint add)
 {
   uint del;
   size_t del_size = 0, add_size;
   char ch[BLI_UTF8_MAX];
 
-  if (!text->curl) {
+  if (!text.curl) {
     return false;
   }
 
   /* If text is selected or we're at the end of the line just use txt_add_char */
-  if (text->curc == text->curl->len || txt_has_sel(text) || add == '\n') {
+  if (text.curc == text.curl->len || txt_has_sel(text) || add == '\n') {
     return txt_add_char(text, add);
   }
 
-  del_size = text->curc;
-  del = BLI_str_utf8_as_unicode_step_safe(text->curl->line, text->curl->len, &del_size);
-  del_size -= text->curc;
+  del_size = text.curc;
+  del = BLI_str_utf8_as_unicode_step_safe(text.curl->line, text.curl->len, &del_size);
+  del_size -= text.curc;
   UNUSED_VARS(del);
   add_size = BLI_str_utf8_from_unicode(add, ch);
 
   if (add_size > del_size) {
-    char *tmp = MEM_new_array_uninitialized<char>(
-        size_t(text->curl->len) + add_size - del_size + 1, "textline_string");
-    memcpy(tmp, text->curl->line, text->curc);
-    memcpy(tmp + text->curc + add_size,
-           text->curl->line + text->curc + del_size,
-           text->curl->len - text->curc - del_size + 1);
-    MEM_delete(text->curl->line);
-    text->curl->line = tmp;
+    char *tmp = MEM_new_array_uninitialized<char>(size_t(text.curl->len) + add_size - del_size + 1,
+                                                  "textline_string");
+    memcpy(tmp, text.curl->line, text.curc);
+    memcpy(tmp + text.curc + add_size,
+           text.curl->line + text.curc + del_size,
+           text.curl->len - text.curc - del_size + 1);
+    MEM_delete(text.curl->line);
+    text.curl->line = tmp;
   }
   else if (add_size < del_size) {
-    char *tmp = text->curl->line;
-    memmove(tmp + text->curc + add_size,
-            tmp + text->curc + del_size,
-            text->curl->len - text->curc - del_size + 1);
+    char *tmp = text.curl->line;
+    memmove(tmp + text.curc + add_size,
+            tmp + text.curc + del_size,
+            text.curl->len - text.curc - del_size + 1);
   }
 
-  memcpy(text->curl->line + text->curc, ch, add_size);
-  text->curc += add_size;
-  text->curl->len += add_size - del_size;
+  memcpy(text.curl->line + text.curc, ch, add_size);
+  text.curc += add_size;
+  text.curl->len += add_size - del_size;
 
   txt_pop_sel(text);
   txt_make_dirty(text);
@@ -1994,74 +1990,74 @@ bool txt_replace_char(Text *text, uint add)
  *
  * \note caller must handle undo.
  */
-static void txt_select_prefix(Text *text, const char *add, bool skip_blank_lines)
+static void txt_select_prefix(Text &text, const char *add, bool skip_blank_lines)
 {
   int len, num, curc_old, selc_old;
   char *tmp;
 
   const int indentlen = strlen(add);
 
-  BLI_assert(!ELEM(nullptr, text->curl, text->sell));
+  BLI_assert(!ELEM(nullptr, text.curl, text.sell));
 
-  curc_old = text->curc;
-  selc_old = text->selc;
+  curc_old = text.curc;
+  selc_old = text.selc;
 
   num = 0;
   while (true) {
 
     /* don't indent blank lines */
-    if ((text->curl->len != 0) || (skip_blank_lines == 0)) {
-      tmp = MEM_new_array_uninitialized<char>(size_t(text->curl->len) + size_t(indentlen) + 1,
+    if ((text.curl->len != 0) || (skip_blank_lines == 0)) {
+      tmp = MEM_new_array_uninitialized<char>(size_t(text.curl->len) + size_t(indentlen) + 1,
                                               "textline_string");
 
-      text->curc = 0;
-      if (text->curc) {
-        memcpy(tmp, text->curl->line, text->curc); /* XXX never true, check prev line */
+      text.curc = 0;
+      if (text.curc) {
+        memcpy(tmp, text.curl->line, text.curc); /* XXX never true, check prev line */
       }
-      memcpy(tmp + text->curc, add, indentlen);
+      memcpy(tmp + text.curc, add, indentlen);
 
-      len = text->curl->len - text->curc;
+      len = text.curl->len - text.curc;
       if (len > 0) {
-        memcpy(tmp + text->curc + indentlen, text->curl->line + text->curc, len);
+        memcpy(tmp + text.curc + indentlen, text.curl->line + text.curc, len);
       }
-      tmp[text->curl->len + indentlen] = 0;
+      tmp[text.curl->len + indentlen] = 0;
 
-      make_new_line(text->curl, tmp);
+      make_new_line(*text.curl, tmp);
 
-      text->curc += indentlen;
+      text.curc += indentlen;
 
       txt_make_dirty(text);
       txt_clean_text(text);
     }
 
-    if (text->curl == text->sell) {
-      if (text->curl->len != 0) {
-        text->selc += indentlen;
+    if (text.curl == text.sell) {
+      if (text.curl->len != 0) {
+        text.selc += indentlen;
       }
       break;
     }
 
-    text->curl = text->curl->next;
+    text.curl = text.curl->next;
     num++;
   }
 
   while (num > 0) {
-    text->curl = text->curl->prev;
+    text.curl = text.curl->prev;
     num--;
   }
 
   /* Keep the cursor left aligned if we don't have a selection. */
-  if (curc_old == 0 && !(text->curl == text->sell && curc_old == selc_old)) {
-    if (text->curl == text->sell) {
-      if (text->curc == text->selc) {
-        text->selc = 0;
+  if (curc_old == 0 && !(text.curl == text.sell && curc_old == selc_old)) {
+    if (text.curl == text.sell) {
+      if (text.curc == text.selc) {
+        text.selc = 0;
       }
     }
-    text->curc = 0;
+    text.curc = 0;
   }
   else {
-    if (text->curl->len != 0) {
-      text->curc = curc_old + indentlen;
+    if (text.curl->len != 0) {
+      text.curc = curc_old + indentlen;
     }
   }
 }
@@ -2074,19 +2070,19 @@ static void txt_select_prefix(Text *text, const char *add, bool skip_blank_lines
  *
  * \note caller must handle undo.
  */
-static bool txt_select_unprefix(Text *text, const char *remove, const bool require_all)
+static bool txt_select_unprefix(Text &text, const char *remove, const bool require_all)
 {
   int num = 0;
   const int indentlen = strlen(remove);
   bool unindented_first = false;
   bool changed_any = false;
 
-  BLI_assert(!ELEM(nullptr, text->curl, text->sell));
+  BLI_assert(!ELEM(nullptr, text.curl, text.sell));
 
   if (require_all) {
     /* Check all non-empty lines use this 'remove',
      * so the operation is applied equally or not at all. */
-    TextLine *l = text->curl;
+    const TextLine *l = text.curl;
     while (true) {
       if (STREQLEN(l->line, remove, indentlen)) {
         /* pass */
@@ -2099,7 +2095,7 @@ static bool txt_select_unprefix(Text *text, const char *remove, const bool requi
           }
         }
       }
-      if (l == text->sell) {
+      if (l == text.sell) {
         break;
       }
       l = l->next;
@@ -2108,12 +2104,12 @@ static bool txt_select_unprefix(Text *text, const char *remove, const bool requi
 
   while (true) {
     bool changed = false;
-    if (STREQLEN(text->curl->line, remove, indentlen)) {
+    if (STREQLEN(text.curl->line, remove, indentlen)) {
       if (num == 0) {
         unindented_first = true;
       }
-      text->curl->len -= indentlen;
-      memmove(text->curl->line, text->curl->line + indentlen, text->curl->len + 1);
+      text.curl->len -= indentlen;
+      memmove(text.curl->line, text.curl->line + indentlen, text.curl->len + 1);
       changed = true;
       changed_any = true;
     }
@@ -2121,23 +2117,23 @@ static bool txt_select_unprefix(Text *text, const char *remove, const bool requi
     txt_make_dirty(text);
     txt_clean_text(text);
 
-    if (text->curl == text->sell) {
+    if (text.curl == text.sell) {
       if (changed) {
-        text->selc = std::max(text->selc - indentlen, 0);
+        text.selc = std::max(text.selc - indentlen, 0);
       }
       break;
     }
 
-    text->curl = text->curl->next;
+    text.curl = text.curl->next;
     num++;
   }
 
   if (unindented_first) {
-    text->curc = std::max(text->curc - indentlen, 0);
+    text.curc = std::max(text.curc - indentlen, 0);
   }
 
   while (num > 0) {
-    text->curl = text->curl->prev;
+    text.curl = text.curl->prev;
     num--;
   }
 
@@ -2145,9 +2141,9 @@ static bool txt_select_unprefix(Text *text, const char *remove, const bool requi
   return changed_any;
 }
 
-void txt_comment(Text *text, const char *prefix)
+void txt_comment(Text &text, const char *prefix)
 {
-  if (ELEM(nullptr, text->curl, text->sell)) {
+  if (ELEM(nullptr, text.curl, text.sell)) {
     return;
   }
 
@@ -2155,90 +2151,90 @@ void txt_comment(Text *text, const char *prefix)
   txt_select_prefix(text, prefix, skip_blank_lines);
 }
 
-bool txt_uncomment(Text *text, const char *prefix)
+bool txt_uncomment(Text &text, const char *prefix)
 {
-  if (ELEM(nullptr, text->curl, text->sell)) {
+  if (ELEM(nullptr, text.curl, text.sell)) {
     return false;
   }
 
   return txt_select_unprefix(text, prefix, true);
 }
 
-void txt_indent(Text *text)
+void txt_indent(Text &text)
 {
-  const char *prefix = (text->flags & TXT_TABSTOSPACES) ? tab_to_spaces : "\t";
+  const char *prefix = (text.flags & TXT_TABSTOSPACES) ? tab_to_spaces : "\t";
 
-  if (ELEM(nullptr, text->curl, text->sell)) {
+  if (ELEM(nullptr, text.curl, text.sell)) {
     return;
   }
 
   txt_select_prefix(text, prefix, true);
 }
 
-bool txt_unindent(Text *text)
+bool txt_unindent(Text &text)
 {
-  const char *prefix = (text->flags & TXT_TABSTOSPACES) ? tab_to_spaces : "\t";
+  const char *prefix = (text.flags & TXT_TABSTOSPACES) ? tab_to_spaces : "\t";
 
-  if (ELEM(nullptr, text->curl, text->sell)) {
+  if (ELEM(nullptr, text.curl, text.sell)) {
     return false;
   }
 
   return txt_select_unprefix(text, prefix, false);
 }
 
-void txt_move_lines(Text *text, const int direction)
+void txt_move_lines(Text &text, const int direction)
 {
   TextLine *line_other;
 
   BLI_assert(ELEM(direction, TXT_MOVE_LINE_UP, TXT_MOVE_LINE_DOWN));
 
-  if (!text->curl || !text->sell) {
+  if (!text.curl || !text.sell) {
     return;
   }
 
   txt_order_cursors(text, false);
 
-  line_other = (direction == TXT_MOVE_LINE_DOWN) ? text->sell->next : text->curl->prev;
+  line_other = (direction == TXT_MOVE_LINE_DOWN) ? text.sell->next : text.curl->prev;
 
   if (!line_other) {
     return;
   }
 
-  BLI_remlink(&text->lines, line_other);
+  BLI_remlink(&text.lines, line_other);
 
   if (direction == TXT_MOVE_LINE_DOWN) {
-    BLI_insertlinkbefore(&text->lines, text->curl, line_other);
+    BLI_insertlinkbefore(&text.lines, text.curl, line_other);
   }
   else {
-    BLI_insertlinkafter(&text->lines, text->sell, line_other);
+    BLI_insertlinkafter(&text.lines, text.sell, line_other);
   }
 
   txt_make_dirty(text);
   txt_clean_text(text);
 }
 
-int txt_setcurr_tab_spaces(Text *text, int space)
+int txt_setcurr_tab_spaces(Text &text, int space)
 {
   int i = 0;
   int test = 0;
   const char *word = ":";
   const char *comm = "#";
-  const char indent = (text->flags & TXT_TABSTOSPACES) ? ' ' : '\t';
+  const char indent = (text.flags & TXT_TABSTOSPACES) ? ' ' : '\t';
   static const char *back_words[] = {"return", "break", "continue", "pass", "yield", nullptr};
 
-  if (!text->curl) {
+  if (!text.curl) {
     return 0;
   }
 
-  while (text->curl->line[i] == indent) {
+  while (text.curl->line[i] == indent) {
     /* We only count those tabs/spaces that are before any text or before the `curs`. */
-    if (i == text->curc) {
+    if (i == text.curc) {
       return i;
     }
 
     i++;
   }
-  if (strstr(text->curl->line, word)) {
+  if (strstr(text.curl->line, word)) {
     /* if we find a ':' on this line, then add a tab but not if it is:
      * 1) in a comment
      * 2) within an identifier
@@ -2246,8 +2242,8 @@ int txt_setcurr_tab_spaces(Text *text, int space)
      */
     int a;
     bool is_indent = false;
-    for (a = 0; (a < text->curc) && (text->curl->line[a] != '\0'); a++) {
-      char ch = text->curl->line[a];
+    for (a = 0; (a < text.curc) && (text.curl->line[a] != '\0'); a++) {
+      char ch = text.curl->line[a];
       if (ch == '#') {
         break;
       }
@@ -2265,8 +2261,8 @@ int txt_setcurr_tab_spaces(Text *text, int space)
 
   for (test = 0; back_words[test]; test++) {
     /* if there are these key words then remove a tab because we are done with the block */
-    if (strstr(text->curl->line, back_words[test]) && i > 0) {
-      if (strcspn(text->curl->line, back_words[test]) < strcspn(text->curl->line, comm)) {
+    if (strstr(text.curl->line, back_words[test]) && i > 0) {
+      if (strcspn(text.curl->line, back_words[test]) < strcspn(text.curl->line, comm)) {
         i -= space;
       }
     }

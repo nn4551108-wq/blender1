@@ -49,7 +49,7 @@ static ARegion *text_has_properties_region(ScrArea *area)
     return nullptr;
   }
 
-  arnew = BKE_area_region_new();
+  arnew = &BKE_area_region_new();
 
   BLI_insertlinkafter(&area->regionbase, region, arnew);
   arnew->regiontype = RGN_TYPE_UI;
@@ -62,21 +62,21 @@ static ARegion *text_has_properties_region(ScrArea *area)
 
 static bool text_properties_poll(bContext *C)
 {
-  return (CTX_wm_space_text(C) != nullptr);
+  return (CTX_wm_space_text(*C) != nullptr);
 }
 
 static wmOperatorStatus text_text_search_exec(bContext *C, wmOperator * /*op*/)
 {
-  ScrArea *area = CTX_wm_area(C);
+  ScrArea *area = CTX_wm_area(*C);
   ARegion *region = text_has_properties_region(area);
-  SpaceText *st = CTX_wm_space_text(C);
+  SpaceText *st = CTX_wm_space_text(*C);
 
   if (region) {
-    Text *text = st->text;
+    const Text *text = st->text;
 
     /* Use active text selection as search query, if selection is on a single line. */
     if (text && (text->curl == text->sell) && (text->curc != text->selc)) {
-      const ARegion *active_region = CTX_wm_region(C);
+      const ARegion *active_region = CTX_wm_region(*C);
       if (active_region && active_region->regiontype == RGN_TYPE_WINDOW) {
         const char *sel_start = text->curl->line + std::min(text->curc, text->selc);
         const int sel_len = std::abs(text->curc - text->selc);
@@ -84,14 +84,14 @@ static wmOperatorStatus text_text_search_exec(bContext *C, wmOperator * /*op*/)
       }
     }
 
-    const char *active_category = ui::panel_category_active_get(region, false);
+    const char *active_category = ui::panel_category_active_get(*region, false);
     if (active_category && !STREQ(active_category, "Text")) {
-      ui::panel_category_active_set(region, "Text");
+      ui::panel_category_active_set(*region, "Text");
     }
-    if (ui::panel_region_visible_width_ensure(region)) {
-      WM_event_add_notifier(C, NC_SCREEN | NA_EDITED, nullptr);
+    if (ui::panel_region_visible_width_ensure(*region)) {
+      WM_event_add_notifier(*C, NC_SCREEN | NA_EDITED, nullptr);
     }
-    ED_region_activate_rna_prop(C, region, st, "find_text");
+    ED_region_activate_rna_prop(C, *region, st, "find_text");
   }
   return OPERATOR_FINISHED;
 }

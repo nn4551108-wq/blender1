@@ -133,30 +133,30 @@ struct EditingRuntime {
   CompositorCache &ensure_compositor_cache();
 };
 
-SequencerToolSettings *tool_settings_init();
-SequencerToolSettings *tool_settings_ensure(Scene *scene);
-void tool_settings_free(SequencerToolSettings *tool_settings);
-eSeqImageFitMethod tool_settings_fit_method_get(Scene *scene);
-void tool_settings_fit_method_set(Scene *scene, eSeqImageFitMethod fit_method);
-short tool_settings_snap_flag_get(Scene *scene);
-short tool_settings_snap_mode_get(Scene *scene);
-int tool_settings_snap_distance_get(Scene *scene);
-eSeqOverlapMode tool_settings_overlap_mode_get(Scene *scene);
-void tool_settings_overlap_mode_set(Scene *scene, eSeqOverlapMode overlap_mode);
-eSeqRippleFlag tool_settings_ripple_flag_get(Scene *scene);
-int tool_settings_pivot_point_get(Scene *scene);
-[[nodiscard]] SequencerToolSettings *tool_settings_copy(SequencerToolSettings *tool_settings)
+SequencerToolSettings &tool_settings_init();
+SequencerToolSettings *tool_settings_ensure(Scene &scene);
+void tool_settings_free(const SequencerToolSettings *tool_settings);
+eSeqImageFitMethod tool_settings_fit_method_get(Scene &scene);
+void tool_settings_fit_method_set(Scene &scene, eSeqImageFitMethod fit_method);
+short tool_settings_snap_flag_get(Scene &scene);
+short tool_settings_snap_mode_get(Scene &scene);
+int tool_settings_snap_distance_get(Scene &scene);
+eSeqOverlapMode tool_settings_overlap_mode_get(Scene &scene);
+void tool_settings_overlap_mode_set(Scene &scene, eSeqOverlapMode overlap_mode);
+eSeqRippleFlag tool_settings_ripple_flag_get(Scene &scene);
+int tool_settings_pivot_point_get(Scene &scene);
+[[nodiscard]] SequencerToolSettings *tool_settings_copy(const SequencerToolSettings *tool_settings)
     ATTR_MALLOC;
 Editing *editing_get(const Scene *scene);
 Editing *editing_ensure(Scene *scene);
-void editing_free(Scene *scene, bool do_id_user);
+void editing_free(Scene &scene, bool do_id_user);
 /**
  * Get the seqbase currently being viewed, either the main seqbase or a meta strip's.
  * Returns null if \a ed is null.
  */
 ListBaseT<Strip> *active_seqbase_get(const Editing *ed);
-Strip *strip_alloc(ListBaseT<Strip> *lb, int timeline_frame, int channel, StripType type);
-void strip_free(Scene *scene, Strip *strip);
+Strip &strip_alloc(ListBaseT<Strip> *lb, int timeline_frame, int channel, StripType type);
+void strip_free(Scene *scene, Strip &strip);
 /**
  * Get the #MetaStack of the level currently being viewed.
  */
@@ -170,29 +170,29 @@ void meta_stack_set(const Scene *scene, Strip *dst);
 /**
  * Close the last meta strip open for editing.
  */
-Strip *meta_stack_pop(Editing *ed);
-Strip *strip_duplicate_recursive(Main *bmain,
+Strip *meta_stack_pop(Editing &ed);
+Strip &strip_duplicate_recursive(Main *bmain,
                                  const Scene *scene_src,
                                  Scene *scene_dst,
                                  ListBaseT<Strip> *seqbase_dst,
-                                 Strip *strip,
+                                 Strip &strip,
                                  StripDuplicate dupe_flag);
 void seqbase_duplicate_recursive(Main *bmain,
                                  const Scene *scene_src,
                                  Scene *scene_dst,
                                  ListBaseT<Strip> *seqbase_dst,
-                                 const ListBaseT<Strip> *seqbase_src,
+                                 const ListBaseT<Strip> &seqbase_src,
                                  StripDuplicate dupe_flag,
                                  int copy_flag);
-bool is_valid_strip_channel(const Strip *strip);
+bool is_valid_strip_channel(const Strip &strip);
 
 /**
  * Read and Write functions for `.blend` file data.
  */
-void blend_write(BlendWriter *writer, ListBaseT<Strip> *seqbase);
-void blend_read(BlendDataReader *reader, ListBaseT<Strip> *seqbase);
+void blend_write(BlendWriter *writer, ListBaseT<Strip> &seqbase);
+void blend_read(BlendDataReader *reader, ListBaseT<Strip> &seqbase);
 
-void doversion_250_sound_proxy_update(Main *bmain, Editing *ed);
+void doversion_250_sound_proxy_update(Main *bmain, Editing &ed);
 
 /* Depsgraph update function. */
 
@@ -201,7 +201,7 @@ void doversion_250_sound_proxy_update(Main *bmain, Editing *ed);
  * This does NOT include actual rendering of the strips, but rather makes them up-to-date for
  * animation playback and makes them ready for the sequencer's rendering pipeline to render them.
  */
-void eval_strips(Depsgraph *depsgraph, Scene *scene, ListBaseT<Strip> *seqbase);
+void eval_strips(Depsgraph *depsgraph, Scene *scene, ListBaseT<Strip> &seqbase);
 
 /**
  * Find a strip with a given name.
@@ -210,40 +210,40 @@ void eval_strips(Depsgraph *depsgraph, Scene *scene, ListBaseT<Strip> *seqbase);
  *
  * \param key: Strip name without SQ prefix (strip->name + 2).
  */
-Strip *lookup_strip_by_name(Editing *ed, const char *key);
+Strip *lookup_strip_by_name(Editing &ed, const char *key);
 
 /**
  * Find strips using \a key as their input scene.
  */
-Span<Strip *> lookup_strips_by_scene(Editing *ed, const Scene *key);
+Span<Strip *> lookup_strips_by_scene(Editing &ed, const Scene *key);
 
 /**
  * Find all strips using \a key as their compositor node tree.
  */
-Span<Strip *> lookup_strips_by_compositor_node_group(Editing *ed, const bNodeTree *key);
+Span<Strip *> lookup_strips_by_compositor_node_group(Editing &ed, const bNodeTree *key);
 
 /**
  * Find effect strips that use \a key as one of their inputs.
  * If lookup hash doesn't exist, it will be created. If hash is tagged as invalid, it will be
  * rebuilt.
  */
-Span<Strip *> lookup_effects_by_strip(Editing *ed, const Strip *key);
+Span<Strip *> lookup_effects_by_strip(Editing &ed, const Strip *key);
 
 /**
  * Find which meta strip the given timeline channel belongs to. Returns nullptr if it is a global
  * channel.
  */
-Strip *lookup_strip_by_channel_owner(Editing *ed, const SeqTimelineChannel *channel);
+Strip *lookup_strip_by_channel_owner(Editing &ed, const SeqTimelineChannel *channel);
 /**
  * Find the meta strip that contains \a key.
  * If lookup hash doesn't exist, it will be created. If hash is tagged as invalid, it will be
  * rebuilt.
  */
-Strip *lookup_meta_by_strip(Editing *ed, const Strip *key);
+Strip *lookup_meta_by_strip(Editing &ed, const Strip *key);
 /**
  * Free lookup hash data.
  */
-void strip_lookup_free(Editing *ed);
+void strip_lookup_free(Editing &ed);
 
 /**
  * Mark strip lookup as invalid (i.e. will need rebuilding).
@@ -251,7 +251,7 @@ void strip_lookup_free(Editing *ed);
 void strip_lookup_invalidate(const Editing *ed);
 
 /** Return movie metadata copied into the strip runtime, reading the source lazily if needed. */
-IDProperty *movie_metadata_ensure(Scene &scene, Strip &strip);
+IDProperty *movie_metadata_ensure(const Scene &scene, Strip &strip);
 /** Discard metadata copied from the movie source. */
 void movie_metadata_invalidate(Strip &strip);
 

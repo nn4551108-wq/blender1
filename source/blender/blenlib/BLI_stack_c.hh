@@ -16,19 +16,19 @@ namespace blender {
 
 struct BLI_Stack;
 
-BLI_Stack *BLI_stack_new_ex(size_t elem_size,
+BLI_Stack &BLI_stack_new_ex(size_t elem_size,
                             const char *description,
                             size_t chunk_size) ATTR_WARN_UNUSED_RESULT ATTR_NONNULL();
 /**
  * Create a new homogeneous stack with elements of 'elem_size' bytes.
  */
-BLI_Stack *BLI_stack_new(size_t elem_size, const char *description) ATTR_WARN_UNUSED_RESULT
+BLI_Stack &BLI_stack_new(size_t elem_size, const char *description) ATTR_WARN_UNUSED_RESULT
     ATTR_NONNULL();
 
 /**
  * Free the stack's data and the stack itself
  */
-void BLI_stack_free(BLI_Stack *stack) ATTR_NONNULL();
+void BLI_stack_free(const BLI_Stack *stack) ATTR_NONNULL();
 
 /**
  * Push a new item onto the stack.

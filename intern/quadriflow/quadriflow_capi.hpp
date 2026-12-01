@@ -30,7 +30,7 @@ struct QuadriflowRemeshData {
 };
 
 void QFLOW_quadriflow_remesh(QuadriflowRemeshData *qrd,
-                             void (*update_cb)(void *, float progress, int *cancel),
+                             void (*update_cb)(void *, float progress, int &cancel),
                              void *update_cb_data);
 
 #ifdef __cplusplus

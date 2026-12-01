@@ -172,17 +172,17 @@ static void opj_read_from_buffer_free(void * /*p_user_data*/)
 
 static OPJ_SIZE_T opj_read_from_buffer(void *p_buffer, OPJ_SIZE_T p_nb_bytes, void *p_user_data)
 {
-  BufInfo *p_file = static_cast<BufInfo *>(p_user_data);
+  BufInfo &p_file = *static_cast<BufInfo *>(p_user_data);
   OPJ_UINT32 l_nb_read;
 
-  if (p_file->cur + p_nb_bytes < p_file->buf + p_file->len) {
+  if (p_file.cur + p_nb_bytes < p_file.buf + p_file.len) {
     l_nb_read = p_nb_bytes;
   }
   else {
-    l_nb_read = (OPJ_UINT32)(p_file->buf + p_file->len - p_file->cur);
+    l_nb_read = (OPJ_UINT32)(p_file.buf + p_file.len - p_file.cur);
   }
-  memcpy(p_buffer, p_file->cur, l_nb_read);
-  p_file->cur += l_nb_read;
+  memcpy(p_buffer, p_file.cur, l_nb_read);
+  p_file.cur += l_nb_read;
 
   return l_nb_read ? l_nb_read : ((OPJ_SIZE_T)-1);
 }
@@ -200,23 +200,23 @@ static OPJ_SIZE_T opj_write_from_buffer(void *p_buffer, OPJ_SIZE_T p_nb_bytes, v
 
 static OPJ_OFF_T opj_skip_from_buffer(OPJ_OFF_T p_nb_bytes, void *p_user_data)
 {
-  BufInfo *p_file = static_cast<BufInfo *>(p_user_data);
-  if (p_file->cur + p_nb_bytes < p_file->buf + p_file->len) {
-    p_file->cur += p_nb_bytes;
+  BufInfo &p_file = *static_cast<BufInfo *>(p_user_data);
+  if (p_file.cur + p_nb_bytes < p_file.buf + p_file.len) {
+    p_file.cur += p_nb_bytes;
     return p_nb_bytes;
   }
-  p_file->cur = p_file->buf + p_file->len;
+  p_file.cur = p_file.buf + p_file.len;
   return (OPJ_OFF_T)-1;
 }
 
 static OPJ_BOOL opj_seek_from_buffer(OPJ_OFF_T p_nb_bytes, void *p_user_data)
 {
-  BufInfo *p_file = static_cast<BufInfo *>(p_user_data);
-  if (p_nb_bytes < p_file->len) {
-    p_file->cur = p_file->buf + p_nb_bytes;
+  BufInfo &p_file = *static_cast<BufInfo *>(p_user_data);
+  if (p_nb_bytes < p_file.len) {
+    p_file.cur = p_file.buf + p_nb_bytes;
     return OPJ_TRUE;
   }
-  p_file->cur = p_file->buf + p_file->len;
+  p_file.cur = p_file.buf + p_file.len;
   return OPJ_FALSE;
 }
 
@@ -224,7 +224,7 @@ static OPJ_BOOL opj_seek_from_buffer(OPJ_OFF_T p_nb_bytes, void *p_user_data)
  * Stream wrapper for memory buffer
  * (would be nice if this was supported by the API).
  */
-static opj_stream_t *opj_stream_create_from_buffer(BufInfo *p_file,
+static opj_stream_t *opj_stream_create_from_buffer(BufInfo &p_file,
                                                    OPJ_UINT32 p_size,
                                                    OPJ_BOOL p_is_read_stream)
 {
@@ -232,8 +232,8 @@ static opj_stream_t *opj_stream_create_from_buffer(BufInfo *p_file,
   if (l_stream == nullptr) {
     return nullptr;
   }
-  opj_stream_set_user_data(l_stream, p_file, opj_read_from_buffer_free);
-  opj_stream_set_user_data_length(l_stream, p_file->len);
+  opj_stream_set_user_data(l_stream, &p_file, opj_read_from_buffer_free);
+  opj_stream_set_user_data_length(l_stream, p_file.len);
   opj_stream_set_read_function(l_stream, opj_read_from_buffer);
 #if 0 /* UNUSED */
   opj_stream_set_write_function(l_stream, opj_write_from_buffer);
@@ -338,7 +338,7 @@ static opj_stream_t *opj_stream_create_from_file(const char *filepath,
 static ImBuf *imb_load_jp2_stream(opj_stream_t *stream,
                                   OPJ_CODEC_FORMAT p_format,
                                   ImBufFlags flags,
-                                  ImFileColorSpace &r_colorspace);
+                                  const ImFileColorSpace &r_colorspace);
 
 ImBuf *imb_load_jp2(const uchar *mem,
                     size_t size,
@@ -352,7 +352,7 @@ ImBuf *imb_load_jp2(const uchar *mem,
   buf_wrapper.cur = mem;
   buf_wrapper.len = OPJ_OFF_T(size);
   opj_stream_t *stream = opj_stream_create_from_buffer(
-      &buf_wrapper, OPJ_J2K_STREAM_CHUNK_SIZE, true);
+      buf_wrapper, OPJ_J2K_STREAM_CHUNK_SIZE, true);
   ImBuf *ibuf = imb_load_jp2_stream(stream, format, flags, r_colorspace);
   opj_stream_destroy(stream);
   return ibuf;
@@ -361,7 +361,7 @@ ImBuf *imb_load_jp2(const uchar *mem,
 static ImBuf *imb_load_jp2_stream(opj_stream_t *stream,
                                   const OPJ_CODEC_FORMAT format,
                                   ImBufFlags flags,
-                                  ImFileColorSpace & /*r_colorspace*/)
+                                  const ImFileColorSpace & /*r_colorspace*/)
 {
   if (format == OPJ_CODEC_UNKNOWN) {
     return nullptr;
@@ -591,7 +591,7 @@ static ImBuf *imb_load_jp2_stream(opj_stream_t *stream,
   }
 
   if (flag_is_set(flags, ImBufFlags::ByteData)) {
-    IMB_byte_from_float(ibuf);
+    IMB_byte_from_float(*ibuf);
   }
 
 finally:
@@ -687,51 +687,51 @@ static int init_4K_poc(opj_poc_t *POC, int numres)
   return 2;
 }
 
-static void cinema_parameters(opj_cparameters_t *parameters)
+static void cinema_parameters(opj_cparameters_t &parameters)
 {
-  parameters->tile_size_on = 0; /* false */
-  parameters->cp_tdx = 1;
-  parameters->cp_tdy = 1;
+  parameters.tile_size_on = 0; /* false */
+  parameters.cp_tdx = 1;
+  parameters.cp_tdy = 1;
 
   /* Tile part. */
-  parameters->tp_flag = 'C';
-  parameters->tp_on = 1;
+  parameters.tp_flag = 'C';
+  parameters.tp_on = 1;
 
   /* Tile and Image shall be at (0, 0). */
-  parameters->cp_tx0 = 0;
-  parameters->cp_ty0 = 0;
-  parameters->image_offset_x0 = 0;
-  parameters->image_offset_y0 = 0;
+  parameters.cp_tx0 = 0;
+  parameters.cp_ty0 = 0;
+  parameters.image_offset_x0 = 0;
+  parameters.image_offset_y0 = 0;
 
   /* Code-block size = 32 * 32. */
-  parameters->cblockw_init = 32;
-  parameters->cblockh_init = 32;
-  parameters->csty |= 0x01;
+  parameters.cblockw_init = 32;
+  parameters.cblockh_init = 32;
+  parameters.csty |= 0x01;
 
   /* The progression order shall be CPRL. */
-  parameters->prog_order = OPJ_CPRL;
+  parameters.prog_order = OPJ_CPRL;
 
   /* No ROI */
-  parameters->roi_compno = -1;
+  parameters.roi_compno = -1;
 
-  parameters->subsampling_dx = 1;
-  parameters->subsampling_dy = 1;
+  parameters.subsampling_dx = 1;
+  parameters.subsampling_dy = 1;
 
   /* 9-7 transform */
-  parameters->irreversible = 1;
+  parameters.irreversible = 1;
 }
 
-static void cinema_setup_encoder(opj_cparameters_t *parameters,
-                                 opj_image_t *image,
-                                 img_fol_t *img_fol)
+static void cinema_setup_encoder(opj_cparameters_t &parameters,
+                                 const opj_image_t *image,
+                                 const img_fol_t &img_fol)
 {
   int i;
   float temp_rate;
 
-  switch (parameters->cp_cinema) {
+  switch (parameters.cp_cinema) {
     case OPJ_CINEMA2K_24:
     case OPJ_CINEMA2K_48:
-      parameters->numresolution = std::min(parameters->numresolution, 6);
+      parameters.numresolution = std::min(parameters.numresolution, 6);
       if (!((image->comps[0].w == 2048) || (image->comps[0].h == 1080))) {
         CLOG_WARN(&LOG,
                   "Image coordinates %u x %u is not 2K compliant.\nJPEG Digital Cinema Profile-3 "
@@ -739,19 +739,19 @@ static void cinema_setup_encoder(opj_cparameters_t *parameters,
                   "1080",
                   image->comps[0].w,
                   image->comps[0].h);
-        parameters->cp_rsiz = OPJ_STD_RSIZ;
+        parameters.cp_rsiz = OPJ_STD_RSIZ;
       }
       else {
-        parameters->cp_rsiz = OPJ_CINEMA2K;
+        parameters.cp_rsiz = OPJ_CINEMA2K;
       }
       break;
 
     case OPJ_CINEMA4K_24:
-      if (parameters->numresolution < 1) {
-        parameters->numresolution = 1;
+      if (parameters.numresolution < 1) {
+        parameters.numresolution = 1;
       }
-      else if (parameters->numresolution > 7) {
-        parameters->numresolution = 7;
+      else if (parameters.numresolution > 7) {
+        parameters.numresolution = 7;
       }
       if (!((image->comps[0].w == 4096) || (image->comps[0].h == 2160))) {
         CLOG_WARN(&LOG,
@@ -760,76 +760,74 @@ static void cinema_setup_encoder(opj_cparameters_t *parameters,
                   "2160",
                   image->comps[0].w,
                   image->comps[0].h);
-        parameters->cp_rsiz = OPJ_STD_RSIZ;
+        parameters.cp_rsiz = OPJ_STD_RSIZ;
       }
       else {
-        parameters->cp_rsiz = OPJ_CINEMA4K;
+        parameters.cp_rsiz = OPJ_CINEMA4K;
       }
-      parameters->numpocs = init_4K_poc(parameters->POC, parameters->numresolution);
+      parameters.numpocs = init_4K_poc(parameters.POC, parameters.numresolution);
       break;
     case OPJ_OFF:
       /* do nothing */
       break;
   }
 
-  switch (parameters->cp_cinema) {
+  switch (parameters.cp_cinema) {
     case OPJ_CINEMA2K_24:
     case OPJ_CINEMA4K_24:
-      for (i = 0; i < parameters->tcp_numlayers; i++) {
+      for (i = 0; i < parameters.tcp_numlayers; i++) {
         temp_rate = 0;
-        if (img_fol->rates[i] == 0) {
-          parameters->tcp_rates[0] = float(image->numcomps * image->comps[0].w *
-                                           image->comps[0].h * image->comps[0].prec) /
-                                     (CINEMA_24_CS * 8 * image->comps[0].dx * image->comps[0].dy);
+        if (img_fol.rates[i] == 0) {
+          parameters.tcp_rates[0] = float(image->numcomps * image->comps[0].w * image->comps[0].h *
+                                          image->comps[0].prec) /
+                                    (CINEMA_24_CS * 8 * image->comps[0].dx * image->comps[0].dy);
         }
         else {
           temp_rate = float(image->numcomps * image->comps[0].w * image->comps[0].h *
                             image->comps[0].prec) /
-                      (img_fol->rates[i] * 8 * image->comps[0].dx * image->comps[0].dy);
+                      (img_fol.rates[i] * 8 * image->comps[0].dx * image->comps[0].dy);
           if (temp_rate > CINEMA_24_CS) {
-            parameters->tcp_rates[i] = float(image->numcomps * image->comps[0].w *
-                                             image->comps[0].h * image->comps[0].prec) /
-                                       (CINEMA_24_CS * 8 * image->comps[0].dx *
-                                        image->comps[0].dy);
+            parameters.tcp_rates[i] = float(image->numcomps * image->comps[0].w *
+                                            image->comps[0].h * image->comps[0].prec) /
+                                      (CINEMA_24_CS * 8 * image->comps[0].dx * image->comps[0].dy);
           }
           else {
-            parameters->tcp_rates[i] = img_fol->rates[i];
+            parameters.tcp_rates[i] = img_fol.rates[i];
           }
         }
       }
-      parameters->max_comp_size = COMP_24_CS;
+      parameters.max_comp_size = COMP_24_CS;
       break;
 
     case OPJ_CINEMA2K_48:
-      for (i = 0; i < parameters->tcp_numlayers; i++) {
+      for (i = 0; i < parameters.tcp_numlayers; i++) {
         temp_rate = 0;
-        if (img_fol->rates[i] == 0) {
-          parameters->tcp_rates[0] = float(image->numcomps * image->comps[0].w *
-                                           image->comps[0].h * image->comps[0].prec) /
-                                     (CINEMA_48_CS * 8 * image->comps[0].dx * image->comps[0].dy);
+        if (img_fol.rates[i] == 0) {
+          parameters.tcp_rates[0] = float(image->numcomps * image->comps[0].w * image->comps[0].h *
+                                          image->comps[0].prec) /
+                                    (CINEMA_48_CS * 8 * image->comps[0].dx * image->comps[0].dy);
         }
         else {
           temp_rate = float(image->numcomps * image->comps[0].w * image->comps[0].h *
                             image->comps[0].prec) /
-                      (img_fol->rates[i] * 8 * image->comps[0].dx * image->comps[0].dy);
+                      (img_fol.rates[i] * 8 * image->comps[0].dx * image->comps[0].dy);
           if (temp_rate > CINEMA_48_CS) {
-            parameters->tcp_rates[0] = float(image->numcomps * image->comps[0].w *
-                                             image->comps[0].h * image->comps[0].prec) /
-                                       (CINEMA_48_CS * 8 * image->comps[0].dx *
-                                        image->comps[0].dy);
+            parameters.tcp_rates[0] = float(image->numcomps * image->comps[0].w *
+                                            image->comps[0].h * image->comps[0].prec) /
+                                      (CINEMA_48_CS * 8 * image->comps[0].dx * image->comps[0].dy);
           }
           else {
-            parameters->tcp_rates[i] = img_fol->rates[i];
+            parameters.tcp_rates[i] = img_fol.rates[i];
           }
         }
       }
-      parameters->max_comp_size = COMP_48_CS;
+      parameters.max_comp_size = COMP_48_CS;
       break;
     case OPJ_OFF:
       /* do nothing */
       break;
   }
-  parameters->cp_disto_alloc = 1;
+  parameters.cp_disto_alloc = 1;
 }
 
 static float channel_colormanage_noop(float value)
@@ -837,13 +835,13 @@ static float channel_colormanage_noop(float value)
   return value;
 }
 
-static opj_image_t *ibuftoimage(ImBuf *ibuf, opj_cparameters_t *parameters)
+static opj_image_t *ibuftoimage(ImBuf &ibuf, opj_cparameters_t &parameters)
 {
-  uchar *rect_uchar;
+  const uchar *rect_uchar;
   float *rect_float, from_straight[4];
 
-  uint subsampling_dx = parameters->subsampling_dx;
-  uint subsampling_dy = parameters->subsampling_dy;
+  uint subsampling_dx = parameters.subsampling_dx;
+  uint subsampling_dy = parameters.subsampling_dy;
 
   uint i, i_next, numcomps, w, h, prec;
   uint y;
@@ -857,7 +855,7 @@ static opj_image_t *ibuftoimage(ImBuf *ibuf, opj_cparameters_t *parameters)
   img_fol_t img_fol; /* only needed for cinema presets */
   memset(&img_fol, 0, sizeof(img_fol_t));
 
-  if (ibuf->float_buffer.colorspace || ibuf->colorspace_is_data()) {
+  if (ibuf.float_buffer.colorspace || ibuf.colorspace_is_data()) {
     /* float buffer was managed already, no need in color space conversion */
     chanel_colormanage_cb = channel_colormanage_noop;
   }
@@ -866,45 +864,45 @@ static opj_image_t *ibuftoimage(ImBuf *ibuf, opj_cparameters_t *parameters)
     chanel_colormanage_cb = linearrgb_to_srgb;
   }
 
-  if (ibuf->foptions.flag & JP2_CINE) {
+  if (ibuf.foptions.flag & JP2_CINE) {
 
-    if (ibuf->x == 4096 || ibuf->y == 2160) {
-      parameters->cp_cinema = OPJ_CINEMA4K_24;
+    if (ibuf.x == 4096 || ibuf.y == 2160) {
+      parameters.cp_cinema = OPJ_CINEMA4K_24;
     }
     else {
-      if (ibuf->foptions.flag & JP2_CINE_48FPS) {
-        parameters->cp_cinema = OPJ_CINEMA2K_48;
+      if (ibuf.foptions.flag & JP2_CINE_48FPS) {
+        parameters.cp_cinema = OPJ_CINEMA2K_48;
       }
       else {
-        parameters->cp_cinema = OPJ_CINEMA2K_24;
+        parameters.cp_cinema = OPJ_CINEMA2K_24;
       }
     }
-    if (parameters->cp_cinema) {
-      img_fol.rates = MEM_new_array_uninitialized<float>(size_t(parameters->tcp_numlayers),
+    if (parameters.cp_cinema) {
+      img_fol.rates = MEM_new_array_uninitialized<float>(size_t(parameters.tcp_numlayers),
                                                          "jp2_rates");
-      for (i = 0; i < parameters->tcp_numlayers; i++) {
-        img_fol.rates[i] = parameters->tcp_rates[i];
+      for (i = 0; i < parameters.tcp_numlayers; i++) {
+        img_fol.rates[i] = parameters.tcp_rates[i];
       }
       cinema_parameters(parameters);
     }
 
-    color_space = (ibuf->foptions.flag & JP2_YCC) ? OPJ_CLRSPC_SYCC : OPJ_CLRSPC_SRGB;
+    color_space = (ibuf.foptions.flag & JP2_YCC) ? OPJ_CLRSPC_SYCC : OPJ_CLRSPC_SRGB;
     prec = 12;
     numcomps = 3;
   }
   else {
     /* Get settings from the imbuf */
-    if (ibuf->foptions.flag & JP2_16BIT) {
+    if (ibuf.foptions.flag & JP2_16BIT) {
       prec = 16;
     }
-    else if (ibuf->foptions.flag & JP2_12BIT) {
+    else if (ibuf.foptions.flag & JP2_12BIT) {
       prec = 12;
     }
     else {
       prec = 8;
     }
 
-    switch (ibuf->color_mode) {
+    switch (ibuf.color_mode) {
       case ImColorMode::BW:
         numcomps = 1;
         break;
@@ -923,12 +921,12 @@ static opj_image_t *ibuftoimage(ImBuf *ibuf, opj_cparameters_t *parameters)
       color_space = OPJ_CLRSPC_GRAY;
     }
     else {
-      color_space = (ibuf->foptions.flag & JP2_YCC) ? OPJ_CLRSPC_SYCC : OPJ_CLRSPC_SRGB;
+      color_space = (ibuf.foptions.flag & JP2_YCC) ? OPJ_CLRSPC_SYCC : OPJ_CLRSPC_SRGB;
     }
   }
 
-  w = ibuf->x;
-  h = ibuf->y;
+  w = ibuf.x;
+  h = ibuf.y;
 
   /* initialize image components */
   memset(&cmptparm, 0, sizeof(opj_image_cmptparm_t[4]));
@@ -952,14 +950,14 @@ static opj_image_t *ibuftoimage(ImBuf *ibuf, opj_cparameters_t *parameters)
   }
 
   /* set image offset and reference grid */
-  image->x0 = parameters->image_offset_x0;
-  image->y0 = parameters->image_offset_y0;
+  image->x0 = parameters.image_offset_x0;
+  image->y0 = parameters.image_offset_y0;
   image->x1 = image->x0 + (w - 1) * subsampling_dx + 1 + image->x0;
   image->y1 = image->y0 + (h - 1) * subsampling_dy + 1 + image->y0;
 
   /* set image data */
-  rect_uchar = ibuf->byte_data_for_write();
-  rect_float = ibuf->float_data_for_write();
+  rect_uchar = ibuf.byte_data_for_write();
+  rect_float = ibuf.float_data_for_write();
 
   /* Set the destination channels. For gray + alpha (numcomps == 2), alpha is component 1. */
   r = image->comps[0].data;
@@ -974,7 +972,7 @@ static opj_image_t *ibuftoimage(ImBuf *ibuf, opj_cparameters_t *parameters)
 
   /* `g`, `b`, `a` are null for components not being written. */
   if (rect_float) {
-    int channels_in_float = ibuf->channels ? ibuf->channels : 4;
+    int channels_in_float = ibuf.channels ? ibuf.channels : 4;
 
     switch (prec) {
       case 8: /* Convert blenders float color channels to 8, 12 or 16bit ints */
@@ -1179,10 +1177,10 @@ static opj_image_t *ibuftoimage(ImBuf *ibuf, opj_cparameters_t *parameters)
   }
 
   /* Decide if MCT should be used */
-  parameters->tcp_mct = image->numcomps == 3 ? 1 : 0;
+  parameters.tcp_mct = image->numcomps == 3 ? 1 : 0;
 
-  if (parameters->cp_cinema) {
-    cinema_setup_encoder(parameters, image, &img_fol);
+  if (parameters.cp_cinema) {
+    cinema_setup_encoder(parameters, image, img_fol);
   }
 
   if (img_fol.rates) {
@@ -1192,9 +1190,9 @@ static opj_image_t *ibuftoimage(ImBuf *ibuf, opj_cparameters_t *parameters)
   return image;
 }
 
-bool imb_save_jp2_stream(ImBuf *ibuf, opj_stream_t *stream, ImBufFlags flags);
+bool imb_save_jp2_stream(ImBuf &ibuf, opj_stream_t *stream, ImBufFlags flags);
 
-bool imb_save_jp2(ImBuf *ibuf, const char *filepath, ImBufFlags flags)
+bool imb_save_jp2(ImBuf &ibuf, const char *filepath, ImBufFlags flags)
 {
   opj_stream_t *stream = opj_stream_create_from_file(
       filepath, OPJ_J2K_STREAM_CHUNK_SIZE, false, nullptr);
@@ -1207,9 +1205,9 @@ bool imb_save_jp2(ImBuf *ibuf, const char *filepath, ImBufFlags flags)
 }
 
 /* Found write info at http://users.ece.gatech.edu/~slabaugh/personal/c/bitmapUnix.c */
-bool imb_save_jp2_stream(ImBuf *ibuf, opj_stream_t *stream, ImBufFlags /*flags*/)
+bool imb_save_jp2_stream(ImBuf &ibuf, opj_stream_t *stream, ImBufFlags /*flags*/)
 {
-  int quality = ibuf->foptions.quality;
+  int quality = ibuf.foptions.quality;
 
   opj_cparameters_t parameters; /* compression parameters */
   opj_image_t *image = nullptr;
@@ -1229,7 +1227,7 @@ bool imb_save_jp2_stream(ImBuf *ibuf, opj_stream_t *stream, ImBufFlags /*flags*/
    * Only use tiling for images >= 12 megapixels to avoid overhead on smaller images.
    * Note: Cinema profiles override this via cinema_parameters() which sets tile_size_on = 0. */
   constexpr int64_t megapixels_threshold = 12 * 1000 * 1000;
-  const int64_t total_pixels = int64_t(ibuf->x) * int64_t(ibuf->y);
+  const int64_t total_pixels = int64_t(ibuf.x) * int64_t(ibuf.y);
   if (total_pixels >= megapixels_threshold) {
     parameters.tile_size_on = OPJ_TRUE;
     parameters.cp_tdx = 1024;
@@ -1238,7 +1236,7 @@ bool imb_save_jp2_stream(ImBuf *ibuf, opj_stream_t *stream, ImBufFlags /*flags*/
     parameters.cp_ty0 = 0;
   }
 
-  image = ibuftoimage(ibuf, &parameters);
+  image = ibuftoimage(ibuf, parameters);
 
   opj_codec_t *codec = nullptr;
   bool ok = false;
@@ -1246,10 +1244,10 @@ bool imb_save_jp2_stream(ImBuf *ibuf, opj_stream_t *stream, ImBufFlags /*flags*/
   {
     /* get a JP2 compressor handle */
     OPJ_CODEC_FORMAT format = OPJ_CODEC_JP2;
-    if (ibuf->foptions.flag & JP2_J2K) {
+    if (ibuf.foptions.flag & JP2_J2K) {
       format = OPJ_CODEC_J2K;
     }
-    else if (ibuf->foptions.flag & JP2_JP2) {
+    else if (ibuf.foptions.flag & JP2_JP2) {
       format = OPJ_CODEC_JP2;
     }
 

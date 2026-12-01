@@ -80,10 +80,10 @@ GeometryDeformation get_evaluated_grease_pencil_drawing_deformation(
 /**
  * Disable subdivision-surface temporal, get mapped coordinates, and enable it.
  */
-Array<float3> BKE_crazyspace_get_mapped_editverts(Depsgraph *depsgraph, Object *obedit);
+Array<float3> BKE_crazyspace_get_mapped_editverts(Depsgraph &depsgraph, Object &obedit);
 void BKE_crazyspace_set_quats_editmesh(
-    BMesh *bm, Span<float3> origcos, Span<float3> mappedcos, float (*quats)[4], bool use_select);
-void BKE_crazyspace_set_quats_mesh(Mesh *mesh,
+    BMesh &bm, Span<float3> origcos, Span<float3> mappedcos, float (*quats)[4], bool use_select);
+void BKE_crazyspace_set_quats_mesh(const Mesh &mesh,
                                    Span<float3> origcos,
                                    Span<float3> mappedcos,
                                    float (*quats)[4]);
@@ -92,19 +92,19 @@ void BKE_crazyspace_set_quats_mesh(Mesh *mesh,
  * and the number of modifiers left.
  */
 int BKE_crazyspace_get_first_deform_matrices_editbmesh(Depsgraph *depsgraph,
-                                                       Scene *,
+                                                       const Scene *,
                                                        Object *,
-                                                       EditMesh *em,
+                                                       const EditMesh *em,
                                                        Array<float3x3, 0> &deformmats,
                                                        Array<float3, 0> &deformcos);
 int BKE_sculpt_get_first_deform_matrices(Depsgraph *depsgraph,
-                                         Scene *scene,
-                                         Object *ob,
+                                         const Scene *scene,
+                                         Object &ob,
                                          Array<float3x3, 0> &deformmats,
                                          Array<float3, 0> &deformcos);
 void BKE_crazyspace_build_sculpt(Depsgraph *depsgraph,
-                                 Scene *scene,
-                                 Object *ob,
+                                 const Scene *scene,
+                                 Object &ob,
                                  Array<float3x3, 0> &deformmats,
                                  Array<float3, 0> &deformcos);
 
@@ -113,23 +113,23 @@ void BKE_crazyspace_build_sculpt(Depsgraph *depsgraph,
  * \{ */
 
 void BKE_crazyspace_api_eval(Depsgraph *depsgraph,
-                             Scene *scene,
-                             Object *object,
+                             const Scene *scene,
+                             Object &object,
                              ReportList *reports);
 
-void BKE_crazyspace_api_displacement_to_deformed(Object *object,
+void BKE_crazyspace_api_displacement_to_deformed(const Object *object,
                                                  ReportList *reports,
                                                  int vertex_index,
                                                  const float displacement[3],
                                                  float r_displacement_deformed[3]);
 
-void BKE_crazyspace_api_displacement_to_original(Object *object,
+void BKE_crazyspace_api_displacement_to_original(const Object *object,
                                                  ReportList *reports,
                                                  int vertex_index,
                                                  const float displacement_deformed[3],
                                                  float r_displacement[3]);
 
-void BKE_crazyspace_api_eval_clear(Object *object);
+void BKE_crazyspace_api_eval_clear(Object &object);
 
 /** \} */
 

@@ -16,7 +16,7 @@ using namespace shader::parser;
 using namespace shader::parser::ast;
 using namespace metadata;
 
-void SourceProcessor::lower_strings_sequences(Parser &parser)
+void SourceProcessor::lower_strings_sequences(Parser &parser) const
 {
   do {
     parser().foreach_match("\"\"", [&](const vector<Token> &tokens) {

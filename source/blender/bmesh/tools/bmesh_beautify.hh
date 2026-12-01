@@ -22,7 +22,7 @@ enum {
 /**
  * \note This function sets the edge indices to invalid values.
  */
-void BM_mesh_beautify_fill(BMesh *bm,
+void BM_mesh_beautify_fill(BMesh &bm,
                            BMEdge **edge_array,
                            int edge_array_len,
                            short flag,

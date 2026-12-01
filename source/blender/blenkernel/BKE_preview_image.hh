@@ -71,7 +71,7 @@ void BKE_previewimg_clear(PreviewImage *prv);
 /**
  * Clear the preview image or icon at a specific size.
  */
-void BKE_previewimg_clear_single(PreviewImage *prv, enum eIconSizes size);
+void BKE_previewimg_clear_single(PreviewImage &prv, enum eIconSizes size);
 
 /**
  * Get the preview from any pointer.
@@ -79,22 +79,22 @@ void BKE_previewimg_clear_single(PreviewImage *prv, enum eIconSizes size);
 PreviewImage **BKE_previewimg_id_get_p(const ID *id);
 PreviewImage *BKE_previewimg_id_get(const ID *id);
 
-bool BKE_previewimg_id_supports_jobs(const ID *id);
+bool BKE_previewimg_id_supports_jobs(const ID &id);
 
 /**
  * Trigger deferred loading of a custom image file into the preview buffer.
  */
-void BKE_previewimg_id_custom_set(ID *id, const char *filepath);
+void BKE_previewimg_id_custom_set(const ID *id, const char *filepath);
 
 /**
  * Free the preview image belonging to the id.
  */
-void BKE_previewimg_id_free(ID *id);
+void BKE_previewimg_id_free(const ID *id);
 
 /**
  * Create a new preview image.
  */
-PreviewImage *BKE_previewimg_create();
+PreviewImage &BKE_previewimg_create();
 
 /**
  * Create a copy of the preview image.
@@ -105,7 +105,7 @@ PreviewImage *BKE_previewimg_copy(const PreviewImage *prv);
  * Duplicate preview image from \a id and clear icon_id,
  * to be used by data-block copy functions.
  */
-void BKE_previewimg_id_copy(ID *new_id, const ID *old_id);
+void BKE_previewimg_id_copy(ID &new_id, const ID *old_id);
 
 /**
  * Retrieve existing or create new preview image.
@@ -116,7 +116,7 @@ PreviewImage *BKE_previewimg_id_ensure(ID *id);
  * Handle deferred (lazy) loading/generation of preview image, if needed.
  * For now, only used with file thumbnails.
  */
-void BKE_previewimg_ensure(PreviewImage *prv, int size);
+void BKE_previewimg_ensure(PreviewImage &prv, int size);
 
 /**
  * Returns true if the preview image might need downloading before loading.
@@ -126,7 +126,7 @@ void BKE_previewimg_ensure(PreviewImage *prv, int size);
  * Note that the preview might be available on disk already. This is just a hint for the loading.
  * Managing the downloading and loading is done externally, e.g. with #PreviewLoadJob.
  */
-bool BKE_previewimg_is_online(const PreviewImage *prv);
+bool BKE_previewimg_is_online(const PreviewImage &prv);
 /**
  * Get the file path associated with a deferred preview (a preview that needs loading from disk and
  * potentially downloading before that). For previews with #THB_SOURCE_DIRECT (see
@@ -137,7 +137,7 @@ bool BKE_previewimg_is_online(const PreviewImage *prv);
  * \return The file path associated with the preview, or no value if the preview is not a deferred
  *   preview (meaning it doesn't have a file path associated).
  */
-std::optional<StringRefNull> BKE_previewimg_deferred_filepath_get(const PreviewImage *prv);
+std::optional<StringRefNull> BKE_previewimg_deferred_filepath_get(const PreviewImage &prv);
 /**
  * Get the #ThumbSource for this deferred preview (a preview that needs loading from disk and
  * potentially downloading before that), indicating what external resource the preview is created
@@ -145,13 +145,13 @@ std::optional<StringRefNull> BKE_previewimg_deferred_filepath_get(const PreviewI
  * \return The #ThumbSource for this preview, or no value if the preview is not a deferred preview
  *   (meaning it isn't loaded from an external source).
  */
-std::optional<int> BKE_previewimg_deferred_thumb_source_get(const PreviewImage *prv);
+std::optional<int> BKE_previewimg_deferred_thumb_source_get(const PreviewImage &prv);
 
 /**
  * Create an #ImBuf holding a copy of the preview image buffer in \a prv.
  * \note The returned image buffer has to be freed (#IMB_freeImBuf()).
  */
-ImBuf *BKE_previewimg_to_imbuf(const PreviewImage *prv, int size);
+ImBuf *BKE_previewimg_to_imbuf(const PreviewImage &prv, int size);
 
 /*
  * Preview rendering.
@@ -162,17 +162,17 @@ enum PreviewImageRenderEndStatus {
   PRV_RENDER_STATUS_CANCELLED,
 };
 
-void BKE_previewimg_render_start(PreviewImage *prv, int size, bool using_job);
+void BKE_previewimg_render_start(PreviewImage &prv, int size, bool using_job);
 void BKE_previewimg_render_end(PreviewImage *prv, int size, PreviewImageRenderEndStatus status);
-bool BKE_previewimg_render_restart(PreviewImage *prv, int size);
-bool BKE_previewimg_is_rendering(const PreviewImage *prv, int size);
-bool BKE_previewimg_is_finished(const PreviewImage *prv, int size);
+bool BKE_previewimg_render_restart(PreviewImage &prv, int size);
+bool BKE_previewimg_is_rendering(const PreviewImage &prv, int size);
+bool BKE_previewimg_is_finished(const PreviewImage &prv, int size);
 
 /**
  * Deferred preview images may fail to load, e.g. because the image couldn't be found on disk.
  * \return true of a deferred preview image could not be loaded.
  */
-bool BKE_previewimg_is_invalid(const PreviewImage *prv, int size);
+bool BKE_previewimg_is_invalid(const PreviewImage &prv, int size);
 
 PreviewImage *BKE_previewimg_cached_get(const char *name);
 
@@ -207,14 +207,14 @@ PreviewImage *BKE_previewimg_cached_thumbnail_read(const char *name,
  * \param count_users: This must be applied consistently to all previews of their kind (for
  *     example, to all asset previews, to *no* BPY defined previews, etc.).
  */
-PreviewImage *BKE_previewimg_online_thumbnail_read(const char *name,
+PreviewImage &BKE_previewimg_online_thumbnail_read(const char *name,
                                                    const char *dst_filepath,
                                                    bool force_update,
                                                    bool count_users = false);
 
 void BKE_previewimg_cached_release(const char *name);
 
-void BKE_previewimg_blend_write(BlendWriter *writer, const PreviewImage *prv);
-void BKE_previewimg_blend_read(BlendDataReader *reader, PreviewImage *prv);
+void BKE_previewimg_blend_write(BlendWriter &writer, const PreviewImage *prv);
+void BKE_previewimg_blend_read(BlendDataReader &reader, PreviewImage *prv);
 
 }  // namespace blender

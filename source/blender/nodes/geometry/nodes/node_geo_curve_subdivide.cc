@@ -29,7 +29,7 @@ static void node_declare(NodeDeclarationBuilder &b)
 }
 
 static Curves *subdivide_curves(const Curves &src_curves_id,
-                                Field<int> &cuts_field,
+                                const Field<int> &cuts_field,
                                 const bke::AttributeFilter &attribute_filter)
 {
   const bke::CurvesGeometry &src_curves = src_curves_id.geometry.wrap();
@@ -47,13 +47,13 @@ static Curves *subdivide_curves(const Curves &src_curves_id,
   bke::CurvesGeometry dst_curves = geometry::subdivide_curves(
       src_curves, src_curves.curves_range(), cuts, attribute_filter);
 
-  Curves *dst_curves_id = bke::curves_new_nomain(std::move(dst_curves));
-  bke::curves_copy_parameters(src_curves_id, *dst_curves_id);
-  return dst_curves_id;
+  Curves &dst_curves_id = bke::curves_new_nomain(std::move(dst_curves));
+  bke::curves_copy_parameters(src_curves_id, dst_curves_id);
+  return &dst_curves_id;
 }
 
 static void subdivide_grease_pencil_curves(GreasePencil &grease_pencil,
-                                           Field<int> &cuts_field,
+                                           const Field<int> &cuts_field,
                                            const AttributeFilter &attribute_filter)
 {
   using namespace bke::greasepencil;
@@ -112,7 +112,7 @@ static void node_geo_exec(GeoNodeExecParams params)
 static void node_register()
 {
   static bke::bNodeType ntype;
-  geo_node_type_base(&ntype, "GeometryNodeSubdivideCurve"_ustr, GEO_NODE_SUBDIVIDE_CURVE);
+  geo_node_type_base(ntype, "GeometryNodeSubdivideCurve"_ustr, GEO_NODE_SUBDIVIDE_CURVE);
   ntype.ui_name = "Subdivide Curve";
   ntype.ui_description = "Dividing each curve segment into a specified number of pieces";
   ntype.enum_name_legacy = "SUBDIVIDE_CURVE";

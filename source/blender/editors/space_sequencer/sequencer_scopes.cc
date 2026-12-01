@@ -57,7 +57,7 @@ static Array<float4> pixels_to_scope_space(const ColormanageProcessor &processor
   return result;
 }
 
-void ScopeHistogram::calc_from_ibuf(const ImBuf *ibuf,
+void ScopeHistogram::calc_from_ibuf(const ImBuf &ibuf,
                                     const ColorManagedViewSettings &view_settings,
                                     const ColorManagedDisplaySettings &display_settings)
 {
@@ -65,7 +65,7 @@ void ScopeHistogram::calc_from_ibuf(const ImBuf *ibuf,
    * with proper HDR and wide gamut handling. */
   std::optional<ColormanageProcessor> cm_processor =
       ColormanageProcessor::display_processor_for_imbuf(
-          ibuf, &view_settings, &display_settings, DISPLAY_SPACE_SCOPE);
+          ibuf, &view_settings, display_settings, DISPLAY_SPACE_SCOPE);
 
   /* Calculate histogram of input image with parallel reduction:
    * process in chunks, and merge their histograms. */
@@ -77,8 +77,8 @@ void ScopeHistogram::calc_from_ibuf(const ImBuf *ibuf,
       [&](const IndexRange range, const Array<uint3> &init) {
         Array<uint3> res = init;
 
-        if (ibuf->float_data()) {
-          const float *src = ibuf->float_data() + range.first() * 4;
+        if (ibuf.float_data()) {
+          const float *src = ibuf.float_data() + range.first() * 4;
           if (!cm_processor) {
             for ([[maybe_unused]] const int64_t index : range) {
               float4 pixel;
@@ -100,7 +100,7 @@ void ScopeHistogram::calc_from_ibuf(const ImBuf *ibuf,
           }
         }
         else {
-          const uchar *src = ibuf->byte_data() + range.first() * 4;
+          const uchar *src = ibuf.byte_data() + range.first() * 4;
           if (!cm_processor) {
             for ([[maybe_unused]] const int64_t index : range) {
               float4 pixel;

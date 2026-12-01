@@ -18,7 +18,7 @@ struct ProjCameraInfo;
  * \param rotmat: can be `obedit->object_to_world().ptr()` when uv project is used.
  * \param winx, winy: can be from `scene->r.xsch / ysch`.
  */
-struct ProjCameraInfo *BKE_uvproject_camera_info(const struct Object *ob,
+struct ProjCameraInfo *BKE_uvproject_camera_info(const struct Object &ob,
                                                  const float rotmat[4][4],
                                                  float winx,
                                                  float winy);
@@ -28,7 +28,7 @@ struct ProjCameraInfo *BKE_uvproject_camera_info(const struct Object *ob,
  */
 void BKE_uvproject_from_camera(float target[2],
                                const float source[3],
-                               const struct ProjCameraInfo *uci);
+                               const struct ProjCameraInfo &uci);
 
 /**
  * Apply uv from perspective matrix.
@@ -51,10 +51,10 @@ void BKE_uvproject_from_view_ortho(float target[2],
 /**
  * So we can adjust scale with keeping the struct private.
  */
-void BKE_uvproject_camera_info_scale(ProjCameraInfo *uci, float scale_x, float scale_y);
+void BKE_uvproject_camera_info_scale(ProjCameraInfo &uci, float scale_x, float scale_y);
 
 /*
  * Free info. */
-void BKE_uvproject_camera_info_free(ProjCameraInfo *uci);
+void BKE_uvproject_camera_info_free(const ProjCameraInfo *uci);
 
 }  // namespace blender

@@ -31,26 +31,26 @@ class GridQueue {
     return head;
   }
 
-  int getNumElements()
+  int getNumElements() const
   {
     return numEles;
   }
 
   void pushQueue(const int st[3], int dir)
   {
-    gridQueueEle *ele = new gridQueueEle;
-    ele->x = st[0];
-    ele->y = st[1];
-    ele->z = st[2];
-    ele->dir = (UCHAR)dir;
-    ele->next = nullptr;
+    gridQueueEle &ele = *new gridQueueEle;
+    ele.x = st[0];
+    ele.y = st[1];
+    ele.z = st[2];
+    ele.dir = (UCHAR)dir;
+    ele.next = nullptr;
     if (head == nullptr) {
-      head = ele;
+      head = &ele;
     }
     else {
-      tail->next = ele;
+      tail->next = &ele;
     }
-    tail = ele;
+    tail = &ele;
     numEles++;
   }
 

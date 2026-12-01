@@ -51,7 +51,7 @@ class RealizeOnDomainOperation : public SimpleOperation {
 
  private:
   /* Get the name of the realization shader of the appropriate type. */
-  const char *get_realization_shader_name(const float3x3 &transformation);
+  const char *get_realization_shader_name(const float3x3 &transformation) const;
 
   /* Computes the translation that the input should be translated by to fix the artifacts related
    * to interpolation. See the implementation for more information. */
@@ -60,7 +60,7 @@ class RealizeOnDomainOperation : public SimpleOperation {
   /* Computes the Jacobian of the given output texel to input sampler transformation. If no area
    * sampling is needed, possibly because it is just a rotation/translation, nullopt is returned to
    * indicate simple point sampling should be used. */
-  std::optional<float2x2> compute_jacobian(const float3x3 &transformation);
+  std::optional<float2x2> compute_jacobian(const float3x3 &transformation) const;
 
   void realize_on_domain_gpu(const float3x3 &transformation);
   void realize_on_domain_cpu(const float3x3 &transformation);

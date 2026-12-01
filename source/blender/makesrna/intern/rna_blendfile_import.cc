@@ -30,39 +30,39 @@ namespace blender {
 
 void rna_BlendImportContextLibrary_filepath_get(PointerRNA *ptr, char *value)
 {
-  BlendfileLinkAppendContextLibrary *ctx_lib = static_cast<BlendfileLinkAppendContextLibrary *>(
-      ptr->data);
-  const size_t str_len = ctx_lib->path.length();
-  BLI_strncpy(value, ctx_lib->path.c_str(), str_len + 1);
+  const BlendfileLinkAppendContextLibrary &ctx_lib =
+      *static_cast<BlendfileLinkAppendContextLibrary *>(ptr->data);
+  const size_t str_len = ctx_lib.path.length();
+  BLI_strncpy(value, ctx_lib.path.c_str(), str_len + 1);
 }
 
 int rna_BlendImportContextLibrary_filepath_len(PointerRNA *ptr)
 {
-  BlendfileLinkAppendContextLibrary *ctx_lib = static_cast<BlendfileLinkAppendContextLibrary *>(
-      ptr->data);
-  return int(ctx_lib->path.length());
+  const BlendfileLinkAppendContextLibrary &ctx_lib =
+      *static_cast<BlendfileLinkAppendContextLibrary *>(ptr->data);
+  return int(ctx_lib.path.length());
 }
 
 void rna_BlendImportContextItem_name_get(PointerRNA *ptr, char *value)
 {
-  BlendfileLinkAppendContextItem *ctx_item = static_cast<BlendfileLinkAppendContextItem *>(
+  const BlendfileLinkAppendContextItem &ctx_item = *static_cast<BlendfileLinkAppendContextItem *>(
       ptr->data);
-  const size_t str_len = ctx_item->name.length();
-  BLI_strncpy(value, ctx_item->name.c_str(), str_len + 1);
+  const size_t str_len = ctx_item.name.length();
+  BLI_strncpy(value, ctx_item.name.c_str(), str_len + 1);
 }
 
 int rna_BlendImportContextItem_name_len(PointerRNA *ptr)
 {
-  BlendfileLinkAppendContextItem *ctx_item = static_cast<BlendfileLinkAppendContextItem *>(
+  const BlendfileLinkAppendContextItem &ctx_item = *static_cast<BlendfileLinkAppendContextItem *>(
       ptr->data);
-  return int(ctx_item->name.length());
+  return int(ctx_item.name.length());
 }
 
 int rna_BlendImportContextItem_id_type_get(PointerRNA *ptr)
 {
-  BlendfileLinkAppendContextItem *ctx_item = static_cast<BlendfileLinkAppendContextItem *>(
+  const BlendfileLinkAppendContextItem &ctx_item = *static_cast<BlendfileLinkAppendContextItem *>(
       ptr->data);
-  return int(ctx_item->idcode);
+  return int(ctx_item.idcode);
 }
 
 struct RNABlendImportContextItemLibrariesIterator {
@@ -77,31 +77,31 @@ void rna_BlendImportContextItem_libraries_begin(CollectionPropertyIterator *iter
       ptr->data);
 
   const BitVector<> &libraries = ctx_item->libraries;
-  RNABlendImportContextItemLibrariesIterator *libs_iter =
-      MEM_new<RNABlendImportContextItemLibrariesIterator>(
+  RNABlendImportContextItemLibrariesIterator &libs_iter =
+      *MEM_new<RNABlendImportContextItemLibrariesIterator>(
           __func__, RNABlendImportContextItemLibrariesIterator{ctx_item, libraries.begin(), 0});
-  iter->internal.custom = libs_iter;
-  while (!(*libs_iter->iter) && libs_iter->iter != libs_iter->ctx_item->libraries.end()) {
-    libs_iter->iter.operator++();
-    libs_iter->iter_index++;
+  iter->internal.custom = &libs_iter;
+  while (!(*libs_iter.iter) && libs_iter.iter != libs_iter.ctx_item->libraries.end()) {
+    libs_iter.iter.operator++();
+    libs_iter.iter_index++;
   }
-  iter->valid = (libs_iter->iter != libs_iter->ctx_item->libraries.end());
+  iter->valid = (libs_iter.iter != libs_iter.ctx_item->libraries.end());
 }
 
 void rna_BlendImportContextItem_libraries_next(CollectionPropertyIterator *iter)
 {
-  RNABlendImportContextItemLibrariesIterator *libs_iter =
-      static_cast<RNABlendImportContextItemLibrariesIterator *>(iter->internal.custom);
+  RNABlendImportContextItemLibrariesIterator &libs_iter =
+      *static_cast<RNABlendImportContextItemLibrariesIterator *>(iter->internal.custom);
   do {
-    libs_iter->iter.operator++();
-    libs_iter->iter_index++;
-  } while (!(*libs_iter->iter) && libs_iter->iter != libs_iter->ctx_item->libraries.end());
-  iter->valid = (libs_iter->iter != libs_iter->ctx_item->libraries.end());
+    libs_iter.iter.operator++();
+    libs_iter.iter_index++;
+  } while (!(*libs_iter.iter) && libs_iter.iter != libs_iter.ctx_item->libraries.end());
+  iter->valid = (libs_iter.iter != libs_iter.ctx_item->libraries.end());
 }
 
 void rna_BlendImportContextItem_libraries_end(CollectionPropertyIterator *iter)
 {
-  RNABlendImportContextItemLibrariesIterator *libs_iter =
+  const RNABlendImportContextItemLibrariesIterator *libs_iter =
       static_cast<RNABlendImportContextItemLibrariesIterator *>(iter->internal.custom);
 
   iter->valid = false;
@@ -111,22 +111,22 @@ void rna_BlendImportContextItem_libraries_end(CollectionPropertyIterator *iter)
 
 PointerRNA rna_BlendImportContextItem_libraries_get(CollectionPropertyIterator *iter)
 {
-  RNABlendImportContextItemLibrariesIterator *libs_iter =
-      static_cast<RNABlendImportContextItemLibrariesIterator *>(iter->internal.custom);
+  RNABlendImportContextItemLibrariesIterator &libs_iter =
+      *static_cast<RNABlendImportContextItemLibrariesIterator *>(iter->internal.custom);
 
   BlendfileLinkAppendContextLibrary &ctx_lib =
-      libs_iter->ctx_item->lapp_context->libraries[libs_iter->iter_index];
+      libs_iter.ctx_item->lapp_context->libraries[libs_iter.iter_index];
   return RNA_pointer_create_with_parent(iter->parent, RNA_BlendImportContextLibrary, &ctx_lib);
 }
 
 int rna_BlendImportContextItem_libraries_len(PointerRNA *ptr)
 {
-  BlendfileLinkAppendContextItem *ctx_item = static_cast<BlendfileLinkAppendContextItem *>(
+  const BlendfileLinkAppendContextItem &ctx_item = *static_cast<BlendfileLinkAppendContextItem *>(
       ptr->data);
 
   /* Count amount of enabled libraries in the item's bitmask. */
   int count = 0;
-  for (const BitRef &bit : ctx_item->libraries) {
+  for (const BitRef &bit : ctx_item.libraries) {
     if (bit) {
       count++;
     }
@@ -136,44 +136,44 @@ int rna_BlendImportContextItem_libraries_len(PointerRNA *ptr)
 
 int rna_BlendImportContextItem_append_action_get(PointerRNA *ptr)
 {
-  BlendfileLinkAppendContextItem *ctx_item = static_cast<BlendfileLinkAppendContextItem *>(
+  const BlendfileLinkAppendContextItem &ctx_item = *static_cast<BlendfileLinkAppendContextItem *>(
       ptr->data);
-  return int(ctx_item->action);
+  return int(ctx_item.action);
 }
 
 int rna_BlendImportContextItem_import_info_get(PointerRNA *ptr)
 {
-  BlendfileLinkAppendContextItem *ctx_item = static_cast<BlendfileLinkAppendContextItem *>(
+  const BlendfileLinkAppendContextItem &ctx_item = *static_cast<BlendfileLinkAppendContextItem *>(
       ptr->data);
-  return int(ctx_item->tag);
+  return int(ctx_item.tag);
 }
 
 PointerRNA rna_BlendImportContextItem_id_get(PointerRNA *ptr)
 {
-  BlendfileLinkAppendContextItem *ctx_item = static_cast<BlendfileLinkAppendContextItem *>(
+  BlendfileLinkAppendContextItem &ctx_item = *static_cast<BlendfileLinkAppendContextItem *>(
       ptr->data);
-  return RNA_id_pointer_create(ctx_item->new_id);
+  return RNA_id_pointer_create(ctx_item.new_id);
 }
 
 PointerRNA rna_BlendImportContextItem_source_library_get(PointerRNA *ptr)
 {
-  BlendfileLinkAppendContextItem *ctx_item = static_cast<BlendfileLinkAppendContextItem *>(
+  BlendfileLinkAppendContextItem &ctx_item = *static_cast<BlendfileLinkAppendContextItem *>(
       ptr->data);
-  return RNA_id_pointer_create(&ctx_item->source_library->id);
+  return RNA_id_pointer_create(&ctx_item.source_library->id);
 }
 
 PointerRNA rna_BlendImportContextItem_library_override_id_get(PointerRNA *ptr)
 {
-  BlendfileLinkAppendContextItem *ctx_item = static_cast<BlendfileLinkAppendContextItem *>(
+  BlendfileLinkAppendContextItem &ctx_item = *static_cast<BlendfileLinkAppendContextItem *>(
       ptr->data);
-  return RNA_id_pointer_create(ctx_item->liboverride_id);
+  return RNA_id_pointer_create(ctx_item.liboverride_id);
 }
 
 PointerRNA rna_BlendImportContextItem_reusable_local_id_get(PointerRNA *ptr)
 {
-  BlendfileLinkAppendContextItem *ctx_item = static_cast<BlendfileLinkAppendContextItem *>(
+  BlendfileLinkAppendContextItem &ctx_item = *static_cast<BlendfileLinkAppendContextItem *>(
       ptr->data);
-  return RNA_id_pointer_create(ctx_item->reusable_local_id);
+  return RNA_id_pointer_create(ctx_item.reusable_local_id);
 }
 
 struct RNABlendImportContextItemsIterator {
@@ -185,23 +185,23 @@ void rna_BlendImportContext_import_items_begin(CollectionPropertyIterator *iter,
 {
   BlendfileLinkAppendContext *ctx = static_cast<BlendfileLinkAppendContext *>(ptr->data);
 
-  RNABlendImportContextItemsIterator *items_iter = MEM_new<RNABlendImportContextItemsIterator>(
+  RNABlendImportContextItemsIterator &items_iter = *MEM_new<RNABlendImportContextItemsIterator>(
       __func__, RNABlendImportContextItemsIterator{ctx, ctx->items.begin()});
-  iter->internal.custom = items_iter;
-  iter->valid = (items_iter->iter != items_iter->ctx->items.end());
+  iter->internal.custom = &items_iter;
+  iter->valid = (items_iter.iter != items_iter.ctx->items.end());
 }
 
 void rna_BlendImportContext_import_items_next(CollectionPropertyIterator *iter)
 {
-  RNABlendImportContextItemsIterator *items_iter =
-      static_cast<RNABlendImportContextItemsIterator *>(iter->internal.custom);
-  items_iter->iter++;
-  iter->valid = (items_iter->iter != items_iter->ctx->items.end());
+  RNABlendImportContextItemsIterator &items_iter =
+      *static_cast<RNABlendImportContextItemsIterator *>(iter->internal.custom);
+  items_iter.iter++;
+  iter->valid = (items_iter.iter != items_iter.ctx->items.end());
 }
 
 void rna_BlendImportContext_import_items_end(CollectionPropertyIterator *iter)
 {
-  RNABlendImportContextItemsIterator *items_iter =
+  const RNABlendImportContextItemsIterator *items_iter =
       static_cast<RNABlendImportContextItemsIterator *>(iter->internal.custom);
 
   iter->valid = false;
@@ -211,29 +211,29 @@ void rna_BlendImportContext_import_items_end(CollectionPropertyIterator *iter)
 
 PointerRNA rna_BlendImportContext_import_items_get(CollectionPropertyIterator *iter)
 {
-  RNABlendImportContextItemsIterator *items_iter =
-      static_cast<RNABlendImportContextItemsIterator *>(iter->internal.custom);
+  RNABlendImportContextItemsIterator &items_iter =
+      *static_cast<RNABlendImportContextItemsIterator *>(iter->internal.custom);
 
-  BlendfileLinkAppendContextItem &ctx_item = *items_iter->iter;
+  BlendfileLinkAppendContextItem &ctx_item = *items_iter.iter;
   return RNA_pointer_create_with_parent(iter->parent, RNA_BlendImportContextItem, &ctx_item);
 }
 
 int rna_BlendImportContext_import_items_len(PointerRNA *ptr)
 {
-  BlendfileLinkAppendContext *ctx = static_cast<BlendfileLinkAppendContext *>(ptr->data);
-  return int(ctx->items.size());
+  const BlendfileLinkAppendContext &ctx = *static_cast<BlendfileLinkAppendContext *>(ptr->data);
+  return int(ctx.items.size());
 }
 
 int rna_BlendImportContext_options_get(PointerRNA *ptr)
 {
-  BlendfileLinkAppendContext *ctx = static_cast<BlendfileLinkAppendContext *>(ptr->data);
-  return ctx->params->flag;
+  const BlendfileLinkAppendContext &ctx = *static_cast<BlendfileLinkAppendContext *>(ptr->data);
+  return ctx.params->flag;
 }
 
 int rna_BlendImportContext_process_stage_get(PointerRNA *ptr)
 {
-  BlendfileLinkAppendContext *ctx = static_cast<BlendfileLinkAppendContext *>(ptr->data);
-  return int(ctx->process_stage);
+  const BlendfileLinkAppendContext &ctx = *static_cast<BlendfileLinkAppendContext *>(ptr->data);
+  return int(ctx.process_stage);
 }
 
 }  // namespace blender
@@ -249,7 +249,7 @@ static void rna_def_blendfile_import_library(BlenderRNA *brna)
 
   srna = RNA_def_struct(brna, "BlendImportContextLibrary", nullptr);
   RNA_def_struct_ui_text(
-      srna,
+      *srna,
       "BlendFile Import Context Library",
       "Library (blend-file) reference in a BlendImportContext data. Currently only "
       "exposed as read-only data for the pre/post blend-import handlers");
@@ -272,7 +272,7 @@ static void RNA_def_blendfile_import_libraries(BlenderRNA *brna, PropertyRNA *cp
 
   RNA_def_property_srna(cprop, "BlendImportContextLibraries");
   srna = RNA_def_struct(brna, "BlendImportContextLibraries", nullptr);
-  RNA_def_struct_ui_text(srna,
+  RNA_def_struct_ui_text(*srna,
                          "Blendfile Import Context Libraries",
                          "Collection of source libraries, i.e. blendfile paths");
 }
@@ -284,7 +284,7 @@ static void rna_def_blendfile_import_item(BlenderRNA *brna)
 
   srna = RNA_def_struct(brna, "BlendImportContextItem", nullptr);
   RNA_def_struct_ui_text(
-      srna,
+      *srna,
       "Blendfile Import Context Item",
       "An item (representing a data-block) in a BlendImportContext data. Currently only "
       "exposed as read-only data for the pre/post linking handlers");
@@ -298,10 +298,10 @@ static void rna_def_blendfile_import_item(BlenderRNA *brna)
       prop, "rna_BlendImportContextItem_name_get", "rna_BlendImportContextItem_name_len", nullptr);
 
   prop = RNA_def_property(srna, "id_type", PROP_ENUM, PROP_NONE);
-  RNA_def_property_enum_items(prop, rna_enum_id_type_items);
+  RNA_def_property_enum_items(*prop, rna_enum_id_type_items);
   RNA_def_property_clear_flag(prop, PROP_EDITABLE);
   RNA_def_property_ui_text(prop, "ID Type", "ID type of the item");
-  RNA_def_property_translation_context(prop, BLT_I18NCONTEXT_ID_ID);
+  RNA_def_property_translation_context(*prop, BLT_I18NCONTEXT_ID_ID);
   RNA_def_property_enum_funcs(prop, "rna_BlendImportContextItem_id_type_get", nullptr, nullptr);
 
   prop = RNA_def_property(srna, "source_libraries", PROP_COLLECTION, PROP_NONE);
@@ -339,7 +339,7 @@ static void rna_def_blendfile_import_item(BlenderRNA *brna)
       {0, nullptr, 0, nullptr, nullptr},
   };
   prop = RNA_def_property(srna, "append_action", PROP_ENUM, PROP_NONE);
-  RNA_def_property_enum_items(prop, blend_import_item_append_action_items);
+  RNA_def_property_enum_items(*prop, blend_import_item_append_action_items);
   RNA_def_property_clear_flag(prop, PROP_EDITABLE);
   RNA_def_property_ui_text(prop,
                            "Append Action",
@@ -374,7 +374,7 @@ static void rna_def_blendfile_import_item(BlenderRNA *brna)
   prop = RNA_def_property(srna, "import_info", PROP_ENUM, PROP_NONE);
   RNA_def_property_flag(prop, PROP_ENUM_FLAG);
   RNA_def_property_clear_flag(prop, PROP_EDITABLE);
-  RNA_def_property_enum_items(prop, blend_import_item_import_info_items);
+  RNA_def_property_enum_items(*prop, blend_import_item_import_info_items);
   RNA_def_property_ui_text(
       prop, "Import Info", "Various status info about an item after it has been imported");
   RNA_def_property_enum_funcs(
@@ -430,7 +430,7 @@ static void rna_def_blendfile_import_items(BlenderRNA *brna, PropertyRNA *cprop)
   RNA_def_property_srna(cprop, "BlendImportContextItems");
   srna = RNA_def_struct(brna, "BlendImportContextItems", nullptr);
   RNA_def_struct_ui_text(
-      srna, "Blendfile Import Context Items", "Collection of blendfile import context items");
+      *srna, "Blendfile Import Context Items", "Collection of blendfile import context items");
 
   /* TODO: Add/Remove items _before_ doing link/append (i.e. for 'pre' handlers). */
 }
@@ -442,7 +442,7 @@ static void rna_def_blendfile_import_context(BlenderRNA *brna)
 
   srna = RNA_def_struct(brna, "BlendImportContext", nullptr);
   RNA_def_struct_ui_text(
-      srna,
+      *srna,
       "Blendfile Import Context",
       "Contextual data for a blendfile library/linked-data related operation. Currently "
       "only exposed as read-only data for the pre/post blendimport handlers");
@@ -526,7 +526,7 @@ static void rna_def_blendfile_import_context(BlenderRNA *brna)
   prop = RNA_def_property(srna, "options", PROP_ENUM, PROP_NONE);
   RNA_def_property_flag(prop, PROP_ENUM_FLAG);
   RNA_def_property_clear_flag(prop, PROP_EDITABLE);
-  RNA_def_property_enum_items(prop, blend_import_options_items);
+  RNA_def_property_enum_items(*prop, blend_import_options_items);
   RNA_def_property_enum_funcs(prop, "rna_BlendImportContext_options_get", nullptr, nullptr);
   RNA_def_property_ui_text(prop, "", "Options for this blendfile import operation");
 
@@ -546,7 +546,7 @@ static void rna_def_blendfile_import_context(BlenderRNA *brna)
       {0, nullptr, 0, nullptr, nullptr},
   };
   prop = RNA_def_property(srna, "process_stage", PROP_ENUM, PROP_NONE);
-  RNA_def_property_enum_items(prop, blend_import_process_stage_items);
+  RNA_def_property_enum_items(*prop, blend_import_process_stage_items);
   RNA_def_property_clear_flag(prop, PROP_EDITABLE);
   RNA_def_property_ui_text(prop, "", "Current stage of the import process");
   RNA_def_property_enum_funcs(prop, "rna_BlendImportContext_process_stage_get", nullptr, nullptr);

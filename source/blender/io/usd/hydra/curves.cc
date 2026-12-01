@@ -46,11 +46,11 @@ struct CurvesBuilderResult {
   pxr::VtVec2fArray uvs;
 };
 
-static CurvesBuilderResult build_curves_data(const Object *object)
+static CurvesBuilderResult build_curves_data(const Object &object)
 {
   CurvesBuilderResult r;
-  const Curves *curves_id = id_cast<const Curves *>(object->data);
-  const bke::CurvesGeometry &curves = curves_id->geometry.wrap();
+  const Curves &curves_id = *id_cast<const Curves *>(object.data);
+  const bke::CurvesGeometry &curves = curves_id.geometry.wrap();
 
   r.curve_vertex_counts.resize(curves.curves_num());
   offset_indices::copy_group_sizes(
@@ -159,7 +159,9 @@ struct CurvesMaterial {
   pxr::SdfPath path;
   const Material *material;
 };
-static CurvesMaterial resolve_curves_material(PopulateContext &ctx, Object *object, const int slot)
+static CurvesMaterial resolve_curves_material(PopulateContext &ctx,
+                                              const Object &object,
+                                              const int slot)
 {
   const int mat_count = BKE_object_material_count_eval(object);
   const Material *material = (mat_count > 0) ? BKE_object_material_get_eval(
@@ -182,7 +184,7 @@ static const EmittedGeometry &get_or_build_emitted_curves(PopulateContext &ctx,
     ctx.used_instance_sources.add(info.real_object);
   }
 
-  if (EmittedGeometry *cached = ctx.emitted_geometry.lookup_ptr(key)) {
+  if (const EmittedGeometry *cached = ctx.emitted_geometry.lookup_ptr(key)) {
     for (const Material *mat : cached->materials) {
       ctx.get_or_create_material(mat);
     }
@@ -190,8 +192,8 @@ static const EmittedGeometry &get_or_build_emitted_curves(PopulateContext &ctx,
   }
 
   EmittedGeometry &entry = ctx.emitted_geometry.lookup_or_add_default(key);
-  CurvesMaterial mat = resolve_curves_material(ctx, info.real_object, 1);
-  CurvesBuilderResult curves = build_curves_data(info.real_object);
+  CurvesMaterial mat = resolve_curves_material(ctx, *info.real_object, 1);
+  CurvesBuilderResult curves = build_curves_data(*info.real_object);
   entry.prims.append(build_curves_geometry(curves, mat.path));
   entry.materials.append(mat.material);
   return entry;
@@ -210,10 +212,10 @@ void emit_curves_object(PopulateContext &ctx, const BObjectInfo &info, EmittedOb
   for (const Material *m : cached.materials) {
     emitted.materials.append_non_duplicates(m);
   }
-  const Object *object = info.iter_object;
+  const Object &object = *info.iter_object;
   const pxr::SdfPath path = ctx.object_prim_id(object);
   pxr::HdContainerDataSourceHandle prim_ds = compose_gprim_data_source(
-      cached.prims[0], gf_matrix_from_transform(object->object_to_world().ptr()), true);
+      cached.prims[0], gf_matrix_from_transform(object.object_to_world().ptr()), true);
   ctx.emit_object_prim(emitted, path, pxr::HdPrimTypeTokens->basisCurves, prim_ds);
 }
 
@@ -225,7 +227,7 @@ void emit_curves_proto(PopulateContext &ctx, const BObjectInfo &info)
   if (cached.prims.is_empty()) {
     return;
   }
-  const Object *source = info.real_object;
+  const Object &source = *info.real_object;
   const pxr::SdfPath proto_root = ctx.instancer_proto_root(source);
   const pxr::SdfPath proto_path = proto_root.AppendElementString("Curves");
   pxr::HdContainerDataSourceHandle prim_ds = compose_gprim_data_source(
@@ -236,64 +238,64 @@ void emit_curves_proto(PopulateContext &ctx, const BObjectInfo &info)
   ctx.per_proto_indices.append(pxr::VtIntArray());
 }
 
-static CurvesBuilderResult build_hair_data(Object *object, ParticleSystem *psys)
+static CurvesBuilderResult build_hair_data(Object *object, ParticleSystem &psys)
 {
   CurvesBuilderResult r;
-  ParticleCacheKey **cache = psys->pathcache;
+  ParticleCacheKey **cache = psys.pathcache;
   if (!cache) {
     return r;
   }
-  r.curve_vertex_counts.reserve(psys->totpart);
+  r.curve_vertex_counts.reserve(psys.totpart);
 
-  const float scale = psys->part->rad_scale;
-  const float root = scale * psys->part->rad_root;
-  const float tip = scale * psys->part->rad_tip;
-  const float shape = psys->part->shape;
+  const float scale = psys.part->rad_scale;
+  const float root = scale * psys.part->rad_root;
+  const float tip = scale * psys.part->rad_tip;
+  const float shape = psys.part->shape;
 
-  const bool has_particles = (psys->particles != nullptr);
-  const ParticleSystemModifierData *psmd = has_particles ? psys_get_modifier(object, psys) :
+  const bool has_particles = (psys.particles != nullptr);
+  const ParticleSystemModifierData *psmd = has_particles ? psys_get_modifier(object, &psys) :
                                                            nullptr;
   const bool emit_uvs = psmd && psmd->mesh_final &&
-                        ELEM(psys->part->from, PART_FROM_FACE, PART_FROM_VOLUME);
+                        ELEM(psys.part->from, PART_FROM_FACE, PART_FROM_VOLUME);
   const MFace *mfaces = nullptr;
   const MTFace *mtfaces = nullptr;
   if (emit_uvs) {
     mfaces = static_cast<const MFace *>(
-        CustomData_get_layer(&psmd->mesh_final->fdata_legacy, CD_MFACE));
+        CustomData_get_layer(psmd->mesh_final->fdata_legacy, CD_MFACE));
     mtfaces = static_cast<const MTFace *>(
-        CustomData_get_layer(&psmd->mesh_final->fdata_legacy, CD_MTFACE));
+        CustomData_get_layer(psmd->mesh_final->fdata_legacy, CD_MTFACE));
   }
   if (has_particles) {
-    r.uvs.reserve(psys->totpart);
+    r.uvs.reserve(psys.totpart);
   }
 
   /* The pathcache stores positions in world space, transform to local
    * so we can use a regular object transform with it. */
-  for (int pa_index = 0; pa_index < psys->totpart; ++pa_index) {
-    ParticleCacheKey *strand = cache[pa_index];
+  for (int pa_index = 0; pa_index < psys.totpart; ++pa_index) {
+    const ParticleCacheKey *strand = cache[pa_index];
     const int point_count = strand->segments + 1;
     r.curve_vertex_counts.push_back(point_count);
 
     for (int point_index = 0; point_index < point_count; ++point_index, ++strand) {
       float local_co[3];
-      mul_v3_m4v3(local_co, psys->imat, strand->co);
+      mul_v3_m4v3(local_co, psys.imat, strand->co);
       r.points.push_back(pxr::GfVec3f(local_co));
       const float x = float(point_index) / float(point_count - 1);
       const float radius = std::pow(x, std::pow(10.0f, -shape));
       r.widths.push_back(root + (tip - root) * radius);
     }
 
-    if (psys->part->shape_flag & PART_SHAPE_CLOSE_TIP) {
+    if (psys.part->shape_flag & PART_SHAPE_CLOSE_TIP) {
       r.widths[r.widths.size() - 1] = 0.0f;
     }
 
     if (has_particles) {
-      const ParticleData &pa = psys->particles[pa_index];
+      const ParticleData &pa = psys.particles[pa_index];
       const int num = ELEM(pa.num_dmcache, DMCACHE_ISCHILD, DMCACHE_NOTFOUND) ? pa.num :
                                                                                 pa.num_dmcache;
       float uv[2] = {0.0f, 0.0f};
       if (emit_uvs && mfaces && mtfaces && !ELEM(num, DMCACHE_NOTFOUND, DMCACHE_ISCHILD)) {
-        psys_interpolate_uvs(mtfaces + num, mfaces->v4, pa.fuv, uv);
+        psys_interpolate_uvs(mtfaces[num], mfaces->v4, pa.fuv, uv);
       }
       r.uvs.push_back(pxr::GfVec2f(uv[0], uv[1]));
     }
@@ -301,20 +303,20 @@ static CurvesBuilderResult build_hair_data(Object *object, ParticleSystem *psys)
   return r;
 }
 
-void emit_hair_for_object(PopulateContext &ctx, Object *object, EmittedObject &emitted)
+void emit_hair_for_object(PopulateContext &ctx, Object &object, EmittedObject &emitted)
 {
   const bool for_render = (DEG_get_mode(ctx.depsgraph) == DAG_EVAL_RENDER);
-  for (ParticleSystem &psys : object->particlesystem) {
+  for (ParticleSystem &psys : object.particlesystem) {
     if (!psys.part || psys.part->type != PART_HAIR) {
       continue;
     }
-    if (!psys_check_enabled(object, &psys, for_render)) {
+    if (!psys_check_enabled(&object, psys, for_render)) {
       continue;
     }
     if (psys_in_edit_mode(ctx.depsgraph, &psys)) {
       continue;
     }
-    CurvesBuilderResult hair = build_hair_data(object, &psys);
+    CurvesBuilderResult hair = build_hair_data(&object, psys);
     if (hair.curve_vertex_counts.empty()) {
       continue;
     }
@@ -325,28 +327,28 @@ void emit_hair_for_object(PopulateContext &ctx, Object *object, EmittedObject &e
     const pxr::SdfPath path = ctx.hair_prim_id(object, &psys);
     const EmittedGeometryPrim gprim = build_curves_geometry(hair, mat.path);
     pxr::HdContainerDataSourceHandle prim_ds = compose_gprim_data_source(
-        gprim, gf_matrix_from_transform(object->object_to_world().ptr()), true);
+        gprim, gf_matrix_from_transform(object.object_to_world().ptr()), true);
     ctx.emit_object_prim(emitted, path, pxr::HdPrimTypeTokens->basisCurves, prim_ds);
   }
 }
 
-void emit_hair_proto(PopulateContext &ctx, Object *source)
+void emit_hair_proto(PopulateContext &ctx, Object &source)
 {
   const bool for_render = (DEG_get_mode(ctx.depsgraph) == DAG_EVAL_RENDER);
   const pxr::SdfPath proto_root = ctx.instancer_proto_root(source);
   const pxr::HdContainerDataSourceHandle instanced_by_ds = ctx.proto_instanced_by(source);
 
-  for (ParticleSystem &psys : source->particlesystem) {
+  for (ParticleSystem &psys : source.particlesystem) {
     if (!psys.part || psys.part->type != PART_HAIR) {
       continue;
     }
-    if (!psys_check_enabled(source, &psys, for_render)) {
+    if (!psys_check_enabled(&source, psys, for_render)) {
       continue;
     }
     if (psys_in_edit_mode(ctx.depsgraph, &psys)) {
       continue;
     }
-    CurvesBuilderResult hair = build_hair_data(source, &psys);
+    CurvesBuilderResult hair = build_hair_data(&source, psys);
     if (hair.curve_vertex_counts.empty()) {
       continue;
     }

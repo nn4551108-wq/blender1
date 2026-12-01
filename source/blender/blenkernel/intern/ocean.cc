@@ -83,7 +83,7 @@ MINLINE float omega(float k, float depth)
 }
 
 /* modified Phillips spectrum */
-static float Ph(Ocean *o, float kx, float kz)
+static float Ph(const Ocean &o, float kx, float kz)
 {
   float tmp;
   float k2 = kx * kx + kz * kz;
@@ -93,37 +93,37 @@ static float Ph(Ocean *o, float kx, float kz)
   }
 
   /* damp out the waves going in the direction opposite the wind */
-  tmp = (o->_wx * kx + o->_wz * kz) / sqrtf(k2);
+  tmp = (o._wx * kx + o._wz * kz) / sqrtf(k2);
   if (tmp < 0) {
-    tmp *= o->_damp_reflections;
+    tmp *= o._damp_reflections;
   }
 
-  return o->_A * expf(-1.0f / (k2 * (o->_L * o->_L))) * expf(-k2 * (o->_l * o->_l)) *
-         powf(fabsf(tmp), o->_wind_alignment) / (k2 * k2);
+  return o._A * expf(-1.0f / (k2 * (o._L * o._L))) * expf(-k2 * (o._l * o._l)) *
+         powf(fabsf(tmp), o._wind_alignment) / (k2 * k2);
 }
 
-static void compute_eigenstuff(OceanResult *ocr, float jxx, float jzz, float jxz)
+static void compute_eigenstuff(OceanResult &ocr, float jxx, float jzz, float jxz)
 {
   float a, b, qplus, qminus;
   a = jxx + jzz;
   b = sqrt((jxx - jzz) * (jxx - jzz) + 4 * jxz * jxz);
 
-  ocr->Jminus = 0.5f * (a - b);
-  ocr->Jplus = 0.5f * (a + b);
+  ocr.Jminus = 0.5f * (a - b);
+  ocr.Jplus = 0.5f * (a + b);
 
-  qplus = (ocr->Jplus - jxx) / jxz;
-  qminus = (ocr->Jminus - jxx) / jxz;
+  qplus = (ocr.Jplus - jxx) / jxz;
+  qminus = (ocr.Jminus - jxx) / jxz;
 
   a = sqrt(1 + qplus * qplus);
   b = sqrt(1 + qminus * qminus);
 
-  ocr->Eplus[0] = 1.0f / a;
-  ocr->Eplus[1] = 0.0f;
-  ocr->Eplus[2] = qplus / a;
+  ocr.Eplus[0] = 1.0f / a;
+  ocr.Eplus[1] = 0.0f;
+  ocr.Eplus[2] = qplus / a;
 
-  ocr->Eminus[0] = 1.0f / b;
-  ocr->Eminus[1] = 0.0f;
-  ocr->Eminus[2] = qminus / b;
+  ocr.Eminus[0] = 1.0f / b;
+  ocr.Eminus[1] = 0.0f;
+  ocr.Eminus[2] = qminus / b;
 }
 
 /*
@@ -252,7 +252,7 @@ void BKE_ocean_eval_uv(Ocean *oc, OceanResult *ocr, float u, float v)
     }
 
     if (oc->_do_jacobian) {
-      compute_eigenstuff(ocr, BILERP(oc->_Jxx), BILERP(oc->_Jzz), BILERP(oc->_Jxz));
+      compute_eigenstuff(*ocr, BILERP(oc->_Jxx), BILERP(oc->_Jzz), BILERP(oc->_Jxz));
     }
   }
 #  undef BILERP
@@ -349,7 +349,7 @@ void BKE_ocean_eval_uv_catrom(Ocean *oc, OceanResult *ocr, float u, float v)
     }
 
     if (oc->_do_jacobian) {
-      compute_eigenstuff(ocr, INTERP(oc->_Jxx), INTERP(oc->_Jzz), INTERP(oc->_Jxz));
+      compute_eigenstuff(*ocr, INTERP(oc->_Jxx), INTERP(oc->_Jzz), INTERP(oc->_Jxz));
     }
   }
 #  undef INTERP
@@ -357,48 +357,48 @@ void BKE_ocean_eval_uv_catrom(Ocean *oc, OceanResult *ocr, float u, float v)
   BLI_rw_mutex_unlock(&oc->oceanmutex);
 }
 
-void BKE_ocean_eval_xz(Ocean *oc, OceanResult *ocr, float x, float z)
+void BKE_ocean_eval_xz(Ocean &oc, OceanResult *ocr, float x, float z)
 {
-  BKE_ocean_eval_uv(oc, ocr, x / oc->_Lx, z / oc->_Lz);
+  BKE_ocean_eval_uv(&oc, ocr, x / oc._Lx, z / oc._Lz);
 }
 
-void BKE_ocean_eval_xz_catrom(Ocean *oc, OceanResult *ocr, float x, float z)
+void BKE_ocean_eval_xz_catrom(Ocean &oc, OceanResult *ocr, float x, float z)
 {
-  BKE_ocean_eval_uv_catrom(oc, ocr, x / oc->_Lx, z / oc->_Lz);
+  BKE_ocean_eval_uv_catrom(&oc, ocr, x / oc._Lx, z / oc._Lz);
 }
 
-void BKE_ocean_eval_ij(Ocean *oc, OceanResult *ocr, int i, int j)
+void BKE_ocean_eval_ij(Ocean &oc, OceanResult &ocr, int i, int j)
 {
-  BLI_rw_mutex_lock(&oc->oceanmutex, THREAD_LOCK_READ);
+  BLI_rw_mutex_lock(&oc.oceanmutex, THREAD_LOCK_READ);
 
-  i = abs(i) % oc->_M;
-  j = abs(j) % oc->_N;
+  i = abs(i) % oc._M;
+  j = abs(j) % oc._N;
 
-  ocr->disp[1] = oc->_do_disp_y ? float(oc->_disp_y[i * oc->_N + j]) : 0.0f;
+  ocr.disp[1] = oc._do_disp_y ? float(oc._disp_y[i * oc._N + j]) : 0.0f;
 
-  if (oc->_do_chop) {
-    ocr->disp[0] = oc->_disp_x[i * oc->_N + j];
-    ocr->disp[2] = oc->_disp_z[i * oc->_N + j];
+  if (oc._do_chop) {
+    ocr.disp[0] = oc._disp_x[i * oc._N + j];
+    ocr.disp[2] = oc._disp_z[i * oc._N + j];
   }
   else {
-    ocr->disp[0] = 0.0f;
-    ocr->disp[2] = 0.0f;
+    ocr.disp[0] = 0.0f;
+    ocr.disp[2] = 0.0f;
   }
 
-  if (oc->_do_normals) {
-    ocr->normal[0] = oc->_N_x[i * oc->_N + j];
-    ocr->normal[1] = oc->_N_y /* oc->_N_y[i * oc->_N + j] (MEM01) */;
-    ocr->normal[2] = oc->_N_z[i * oc->_N + j];
+  if (oc._do_normals) {
+    ocr.normal[0] = oc._N_x[i * oc._N + j];
+    ocr.normal[1] = oc._N_y /* oc->_N_y[i * oc->_N + j] (MEM01) */;
+    ocr.normal[2] = oc._N_z[i * oc._N + j];
 
-    normalize_v3(ocr->normal);
+    normalize_v3(ocr.normal);
   }
 
-  if (oc->_do_jacobian) {
+  if (oc._do_jacobian) {
     compute_eigenstuff(
-        ocr, oc->_Jxx[i * oc->_N + j], oc->_Jzz[i * oc->_N + j], oc->_Jxz[i * oc->_N + j]);
+        ocr, oc._Jxx[i * oc._N + j], oc._Jzz[i * oc._N + j], oc._Jxz[i * oc._N + j]);
   }
 
-  BLI_rw_mutex_unlock(&oc->oceanmutex);
+  BLI_rw_mutex_unlock(&oc.oceanmutex);
 }
 
 struct OceanSimulateData {
@@ -410,54 +410,54 @@ struct OceanSimulateData {
 
 static void ocean_compute_htilda(void *__restrict userdata,
                                  const int i,
-                                 const TaskParallelTLS *__restrict /*tls*/)
+                                 const TaskParallelTLS & /*tls*/)
 {
-  OceanSimulateData *osd = static_cast<OceanSimulateData *>(userdata);
-  const Ocean *o = osd->o;
-  const float scale = osd->scale;
-  const float t = osd->t;
+  const OceanSimulateData &osd = *static_cast<OceanSimulateData *>(userdata);
+  const Ocean &o = *osd.o;
+  const float scale = osd.scale;
+  const float t = osd.t;
 
   int j;
 
   /* Note the <= _N/2 here, see the FFTW documentation
    * about the mechanics of the complex->real fft storage. */
-  for (j = 0; j <= o->_N / 2; j++) {
+  for (j = 0; j <= o._N / 2; j++) {
     fftw_complex exp_param1;
     fftw_complex exp_param2;
     fftw_complex conj_param;
 
-    init_complex(exp_param1, 0.0, omega(o->_k[i * (1 + o->_N / 2) + j], o->_depth) * t);
-    init_complex(exp_param2, 0.0, -omega(o->_k[i * (1 + o->_N / 2) + j], o->_depth) * t);
+    init_complex(exp_param1, 0.0, omega(o._k[i * (1 + o._N / 2) + j], o._depth) * t);
+    init_complex(exp_param2, 0.0, -omega(o._k[i * (1 + o._N / 2) + j], o._depth) * t);
     exp_complex(exp_param1, exp_param1);
     exp_complex(exp_param2, exp_param2);
-    conj_complex(conj_param, o->_h0_minus[i * o->_N + j]);
+    conj_complex(conj_param, o._h0_minus[i * o._N + j]);
 
-    mul_complex_c(exp_param1, o->_h0[i * o->_N + j], exp_param1);
+    mul_complex_c(exp_param1, o._h0[i * o._N + j], exp_param1);
     mul_complex_c(exp_param2, conj_param, exp_param2);
 
-    add_complex_c(o->_htilda[i * (1 + o->_N / 2) + j], exp_param1, exp_param2);
-    mul_complex_f(o->_fft_in[i * (1 + o->_N / 2) + j], o->_htilda[i * (1 + o->_N / 2) + j], scale);
+    add_complex_c(o._htilda[i * (1 + o._N / 2) + j], exp_param1, exp_param2);
+    mul_complex_f(o._fft_in[i * (1 + o._N / 2) + j], o._htilda[i * (1 + o._N / 2) + j], scale);
   }
 }
 
 static void ocean_compute_displacement_y(TaskPool *__restrict pool, void * /*taskdata*/)
 {
-  OceanSimulateData *osd = static_cast<OceanSimulateData *>(BLI_task_pool_user_data(pool));
-  const Ocean *o = osd->o;
+  const OceanSimulateData &osd = *static_cast<OceanSimulateData *>(BLI_task_pool_user_data(*pool));
+  const Ocean &o = *osd.o;
 
-  fftw_execute(o->_disp_y_plan);
+  fftw_execute(o._disp_y_plan);
 }
 
 static void ocean_compute_displacement_x(TaskPool *__restrict pool, void * /*taskdata*/)
 {
-  OceanSimulateData *osd = static_cast<OceanSimulateData *>(BLI_task_pool_user_data(pool));
-  const Ocean *o = osd->o;
-  const float scale = osd->scale;
-  const float chop_amount = osd->chop_amount;
+  const OceanSimulateData &osd = *static_cast<OceanSimulateData *>(BLI_task_pool_user_data(*pool));
+  const Ocean &o = *osd.o;
+  const float scale = osd.scale;
+  const float chop_amount = osd.chop_amount;
   int i, j;
 
-  for (i = 0; i < o->_M; i++) {
-    for (j = 0; j <= o->_N / 2; j++) {
+  for (i = 0; i < o._M; i++) {
+    for (j = 0; j <= o._N / 2; j++) {
       fftw_complex mul_param;
       fftw_complex minus_i;
 
@@ -465,28 +465,28 @@ static void ocean_compute_displacement_x(TaskPool *__restrict pool, void * /*tas
       init_complex(mul_param, -scale, 0);
       mul_complex_f(mul_param, mul_param, chop_amount);
       mul_complex_c(mul_param, mul_param, minus_i);
-      mul_complex_c(mul_param, mul_param, o->_htilda[i * (1 + o->_N / 2) + j]);
+      mul_complex_c(mul_param, mul_param, o._htilda[i * (1 + o._N / 2) + j]);
       mul_complex_f(mul_param,
                     mul_param,
-                    ((o->_k[i * (1 + o->_N / 2) + j] == 0.0f) ?
+                    ((o._k[i * (1 + o._N / 2) + j] == 0.0f) ?
                          0.0f :
-                         o->_kx[i] / o->_k[i * (1 + o->_N / 2) + j]));
-      init_complex(o->_fft_in_x[i * (1 + o->_N / 2) + j], real_c(mul_param), image_c(mul_param));
+                         o._kx[i] / o._k[i * (1 + o._N / 2) + j]));
+      init_complex(o._fft_in_x[i * (1 + o._N / 2) + j], real_c(mul_param), image_c(mul_param));
     }
   }
-  fftw_execute(o->_disp_x_plan);
+  fftw_execute(o._disp_x_plan);
 }
 
 static void ocean_compute_displacement_z(TaskPool *__restrict pool, void * /*taskdata*/)
 {
-  OceanSimulateData *osd = static_cast<OceanSimulateData *>(BLI_task_pool_user_data(pool));
-  const Ocean *o = osd->o;
-  const float scale = osd->scale;
-  const float chop_amount = osd->chop_amount;
+  const OceanSimulateData &osd = *static_cast<OceanSimulateData *>(BLI_task_pool_user_data(*pool));
+  const Ocean &o = *osd.o;
+  const float scale = osd.scale;
+  const float chop_amount = osd.chop_amount;
   int i, j;
 
-  for (i = 0; i < o->_M; i++) {
-    for (j = 0; j <= o->_N / 2; j++) {
+  for (i = 0; i < o._M; i++) {
+    for (j = 0; j <= o._N / 2; j++) {
       fftw_complex mul_param;
       fftw_complex minus_i;
 
@@ -494,170 +494,170 @@ static void ocean_compute_displacement_z(TaskPool *__restrict pool, void * /*tas
       init_complex(mul_param, -scale, 0);
       mul_complex_f(mul_param, mul_param, chop_amount);
       mul_complex_c(mul_param, mul_param, minus_i);
-      mul_complex_c(mul_param, mul_param, o->_htilda[i * (1 + o->_N / 2) + j]);
+      mul_complex_c(mul_param, mul_param, o._htilda[i * (1 + o._N / 2) + j]);
       mul_complex_f(mul_param,
                     mul_param,
-                    ((o->_k[i * (1 + o->_N / 2) + j] == 0.0f) ?
+                    ((o._k[i * (1 + o._N / 2) + j] == 0.0f) ?
                          0.0f :
-                         o->_kz[j] / o->_k[i * (1 + o->_N / 2) + j]));
-      init_complex(o->_fft_in_z[i * (1 + o->_N / 2) + j], real_c(mul_param), image_c(mul_param));
+                         o._kz[j] / o._k[i * (1 + o._N / 2) + j]));
+      init_complex(o._fft_in_z[i * (1 + o._N / 2) + j], real_c(mul_param), image_c(mul_param));
     }
   }
-  fftw_execute(o->_disp_z_plan);
+  fftw_execute(o._disp_z_plan);
 }
 
 static void ocean_compute_jacobian_jxx(TaskPool *__restrict pool, void * /*taskdata*/)
 {
-  OceanSimulateData *osd = static_cast<OceanSimulateData *>(BLI_task_pool_user_data(pool));
-  const Ocean *o = osd->o;
-  const float chop_amount = osd->chop_amount;
+  const OceanSimulateData &osd = *static_cast<OceanSimulateData *>(BLI_task_pool_user_data(*pool));
+  const Ocean &o = *osd.o;
+  const float chop_amount = osd.chop_amount;
   int i, j;
 
-  for (i = 0; i < o->_M; i++) {
-    for (j = 0; j <= o->_N / 2; j++) {
+  for (i = 0; i < o._M; i++) {
+    for (j = 0; j <= o._N / 2; j++) {
       fftw_complex mul_param;
 
       // init_complex(mul_param, -scale, 0);
       init_complex(mul_param, -1, 0);
 
       mul_complex_f(mul_param, mul_param, chop_amount);
-      mul_complex_c(mul_param, mul_param, o->_htilda[i * (1 + o->_N / 2) + j]);
+      mul_complex_c(mul_param, mul_param, o._htilda[i * (1 + o._N / 2) + j]);
       mul_complex_f(mul_param,
                     mul_param,
-                    ((o->_k[i * (1 + o->_N / 2) + j] == 0.0f) ?
+                    ((o._k[i * (1 + o._N / 2) + j] == 0.0f) ?
                          0.0f :
-                         o->_kx[i] * o->_kx[i] / o->_k[i * (1 + o->_N / 2) + j]));
-      init_complex(o->_fft_in_jxx[i * (1 + o->_N / 2) + j], real_c(mul_param), image_c(mul_param));
+                         o._kx[i] * o._kx[i] / o._k[i * (1 + o._N / 2) + j]));
+      init_complex(o._fft_in_jxx[i * (1 + o._N / 2) + j], real_c(mul_param), image_c(mul_param));
     }
   }
-  fftw_execute(o->_Jxx_plan);
+  fftw_execute(o._Jxx_plan);
 
-  for (i = 0; i < o->_M; i++) {
-    for (j = 0; j < o->_N; j++) {
-      o->_Jxx[i * o->_N + j] += 1.0;
+  for (i = 0; i < o._M; i++) {
+    for (j = 0; j < o._N; j++) {
+      o._Jxx[i * o._N + j] += 1.0;
     }
   }
 }
 
 static void ocean_compute_jacobian_jzz(TaskPool *__restrict pool, void * /*taskdata*/)
 {
-  OceanSimulateData *osd = static_cast<OceanSimulateData *>(BLI_task_pool_user_data(pool));
-  const Ocean *o = osd->o;
-  const float chop_amount = osd->chop_amount;
+  const OceanSimulateData &osd = *static_cast<OceanSimulateData *>(BLI_task_pool_user_data(*pool));
+  const Ocean &o = *osd.o;
+  const float chop_amount = osd.chop_amount;
   int i, j;
 
-  for (i = 0; i < o->_M; i++) {
-    for (j = 0; j <= o->_N / 2; j++) {
+  for (i = 0; i < o._M; i++) {
+    for (j = 0; j <= o._N / 2; j++) {
       fftw_complex mul_param;
 
       // init_complex(mul_param, -scale, 0);
       init_complex(mul_param, -1, 0);
 
       mul_complex_f(mul_param, mul_param, chop_amount);
-      mul_complex_c(mul_param, mul_param, o->_htilda[i * (1 + o->_N / 2) + j]);
+      mul_complex_c(mul_param, mul_param, o._htilda[i * (1 + o._N / 2) + j]);
       mul_complex_f(mul_param,
                     mul_param,
-                    ((o->_k[i * (1 + o->_N / 2) + j] == 0.0f) ?
+                    ((o._k[i * (1 + o._N / 2) + j] == 0.0f) ?
                          0.0f :
-                         o->_kz[j] * o->_kz[j] / o->_k[i * (1 + o->_N / 2) + j]));
-      init_complex(o->_fft_in_jzz[i * (1 + o->_N / 2) + j], real_c(mul_param), image_c(mul_param));
+                         o._kz[j] * o._kz[j] / o._k[i * (1 + o._N / 2) + j]));
+      init_complex(o._fft_in_jzz[i * (1 + o._N / 2) + j], real_c(mul_param), image_c(mul_param));
     }
   }
-  fftw_execute(o->_Jzz_plan);
+  fftw_execute(o._Jzz_plan);
 
-  for (i = 0; i < o->_M; i++) {
-    for (j = 0; j < o->_N; j++) {
-      o->_Jzz[i * o->_N + j] += 1.0;
+  for (i = 0; i < o._M; i++) {
+    for (j = 0; j < o._N; j++) {
+      o._Jzz[i * o._N + j] += 1.0;
     }
   }
 }
 
 static void ocean_compute_jacobian_jxz(TaskPool *__restrict pool, void * /*taskdata*/)
 {
-  OceanSimulateData *osd = static_cast<OceanSimulateData *>(BLI_task_pool_user_data(pool));
-  const Ocean *o = osd->o;
-  const float chop_amount = osd->chop_amount;
+  const OceanSimulateData &osd = *static_cast<OceanSimulateData *>(BLI_task_pool_user_data(*pool));
+  const Ocean &o = *osd.o;
+  const float chop_amount = osd.chop_amount;
   int i, j;
 
-  for (i = 0; i < o->_M; i++) {
-    for (j = 0; j <= o->_N / 2; j++) {
+  for (i = 0; i < o._M; i++) {
+    for (j = 0; j <= o._N / 2; j++) {
       fftw_complex mul_param;
 
       // init_complex(mul_param, -scale, 0);
       init_complex(mul_param, -1, 0);
 
       mul_complex_f(mul_param, mul_param, chop_amount);
-      mul_complex_c(mul_param, mul_param, o->_htilda[i * (1 + o->_N / 2) + j]);
+      mul_complex_c(mul_param, mul_param, o._htilda[i * (1 + o._N / 2) + j]);
       mul_complex_f(mul_param,
                     mul_param,
-                    ((o->_k[i * (1 + o->_N / 2) + j] == 0.0f) ?
+                    ((o._k[i * (1 + o._N / 2) + j] == 0.0f) ?
                          0.0f :
-                         o->_kx[i] * o->_kz[j] / o->_k[i * (1 + o->_N / 2) + j]));
-      init_complex(o->_fft_in_jxz[i * (1 + o->_N / 2) + j], real_c(mul_param), image_c(mul_param));
+                         o._kx[i] * o._kz[j] / o._k[i * (1 + o._N / 2) + j]));
+      init_complex(o._fft_in_jxz[i * (1 + o._N / 2) + j], real_c(mul_param), image_c(mul_param));
     }
   }
-  fftw_execute(o->_Jxz_plan);
+  fftw_execute(o._Jxz_plan);
 }
 
 static void ocean_compute_normal_x(TaskPool *__restrict pool, void * /*taskdata*/)
 {
-  OceanSimulateData *osd = static_cast<OceanSimulateData *>(BLI_task_pool_user_data(pool));
-  const Ocean *o = osd->o;
+  const OceanSimulateData &osd = *static_cast<OceanSimulateData *>(BLI_task_pool_user_data(*pool));
+  const Ocean &o = *osd.o;
   int i, j;
 
-  for (i = 0; i < o->_M; i++) {
-    for (j = 0; j <= o->_N / 2; j++) {
+  for (i = 0; i < o._M; i++) {
+    for (j = 0; j <= o._N / 2; j++) {
       fftw_complex mul_param;
 
       init_complex(mul_param, 0.0, -1.0);
-      mul_complex_c(mul_param, mul_param, o->_htilda[i * (1 + o->_N / 2) + j]);
-      mul_complex_f(mul_param, mul_param, o->_kx[i]);
-      init_complex(o->_fft_in_nx[i * (1 + o->_N / 2) + j], real_c(mul_param), image_c(mul_param));
+      mul_complex_c(mul_param, mul_param, o._htilda[i * (1 + o._N / 2) + j]);
+      mul_complex_f(mul_param, mul_param, o._kx[i]);
+      init_complex(o._fft_in_nx[i * (1 + o._N / 2) + j], real_c(mul_param), image_c(mul_param));
     }
   }
-  fftw_execute(o->_N_x_plan);
+  fftw_execute(o._N_x_plan);
 }
 
 static void ocean_compute_normal_z(TaskPool *__restrict pool, void * /*taskdata*/)
 {
-  OceanSimulateData *osd = static_cast<OceanSimulateData *>(BLI_task_pool_user_data(pool));
-  const Ocean *o = osd->o;
+  const OceanSimulateData &osd = *static_cast<OceanSimulateData *>(BLI_task_pool_user_data(*pool));
+  const Ocean &o = *osd.o;
   int i, j;
 
-  for (i = 0; i < o->_M; i++) {
-    for (j = 0; j <= o->_N / 2; j++) {
+  for (i = 0; i < o._M; i++) {
+    for (j = 0; j <= o._N / 2; j++) {
       fftw_complex mul_param;
 
       init_complex(mul_param, 0.0, -1.0);
-      mul_complex_c(mul_param, mul_param, o->_htilda[i * (1 + o->_N / 2) + j]);
-      mul_complex_f(mul_param, mul_param, o->_kz[i]);
-      init_complex(o->_fft_in_nz[i * (1 + o->_N / 2) + j], real_c(mul_param), image_c(mul_param));
+      mul_complex_c(mul_param, mul_param, o._htilda[i * (1 + o._N / 2) + j]);
+      mul_complex_f(mul_param, mul_param, o._kz[i]);
+      init_complex(o._fft_in_nz[i * (1 + o._N / 2) + j], real_c(mul_param), image_c(mul_param));
     }
   }
-  fftw_execute(o->_N_z_plan);
+  fftw_execute(o._N_z_plan);
 }
 
-bool BKE_ocean_is_valid(const Ocean *o)
+bool BKE_ocean_is_valid(const Ocean &o)
 {
-  return o->_k != nullptr;
+  return o._k != nullptr;
 }
 
-void BKE_ocean_simulate(Ocean *o, float t, float scale, float chop_amount)
+void BKE_ocean_simulate(Ocean &o, float t, float scale, float chop_amount)
 {
   TaskPool *pool;
 
   OceanSimulateData osd;
 
-  scale *= o->normalize_factor;
+  scale *= o.normalize_factor;
 
-  osd.o = o;
+  osd.o = &o;
   osd.t = t;
   osd.scale = scale;
   osd.chop_amount = chop_amount;
 
   pool = BLI_task_pool_create(&osd, TASK_PRIORITY_HIGH);
 
-  BLI_rw_mutex_lock(&o->oceanmutex, THREAD_LOCK_WRITE);
+  BLI_rw_mutex_lock(&o.oceanmutex, THREAD_LOCK_WRITE);
 
   /* Note about multi-threading here: we have to run a first set of computations (htilda one)
    * before we can run all others, since they all depend on it.
@@ -668,62 +668,62 @@ void BKE_ocean_simulate(Ocean *o, float t, float scale, float chop_amount)
 
   /* compute a new htilda */
   TaskParallelSettings settings;
-  BLI_parallel_range_settings_defaults(&settings);
-  settings.use_threading = (o->_M > 16);
-  BLI_task_parallel_range(0, o->_M, &osd, ocean_compute_htilda, &settings);
+  BLI_parallel_range_settings_defaults(settings);
+  settings.use_threading = (o._M > 16);
+  BLI_task_parallel_range(0, o._M, &osd, ocean_compute_htilda, settings);
 
-  if (o->_do_disp_y) {
-    BLI_task_pool_push(pool, ocean_compute_displacement_y, nullptr, false, nullptr);
+  if (o._do_disp_y) {
+    BLI_task_pool_push(*pool, ocean_compute_displacement_y, nullptr, false, nullptr);
   }
 
-  if (o->_do_chop) {
-    BLI_task_pool_push(pool, ocean_compute_displacement_x, nullptr, false, nullptr);
-    BLI_task_pool_push(pool, ocean_compute_displacement_z, nullptr, false, nullptr);
+  if (o._do_chop) {
+    BLI_task_pool_push(*pool, ocean_compute_displacement_x, nullptr, false, nullptr);
+    BLI_task_pool_push(*pool, ocean_compute_displacement_z, nullptr, false, nullptr);
   }
 
-  if (o->_do_jacobian) {
-    BLI_task_pool_push(pool, ocean_compute_jacobian_jxx, nullptr, false, nullptr);
-    BLI_task_pool_push(pool, ocean_compute_jacobian_jzz, nullptr, false, nullptr);
-    BLI_task_pool_push(pool, ocean_compute_jacobian_jxz, nullptr, false, nullptr);
+  if (o._do_jacobian) {
+    BLI_task_pool_push(*pool, ocean_compute_jacobian_jxx, nullptr, false, nullptr);
+    BLI_task_pool_push(*pool, ocean_compute_jacobian_jzz, nullptr, false, nullptr);
+    BLI_task_pool_push(*pool, ocean_compute_jacobian_jxz, nullptr, false, nullptr);
   }
 
-  if (o->_do_normals) {
-    BLI_task_pool_push(pool, ocean_compute_normal_x, nullptr, false, nullptr);
-    BLI_task_pool_push(pool, ocean_compute_normal_z, nullptr, false, nullptr);
-    o->_N_y = 1.0f / scale;
+  if (o._do_normals) {
+    BLI_task_pool_push(*pool, ocean_compute_normal_x, nullptr, false, nullptr);
+    BLI_task_pool_push(*pool, ocean_compute_normal_z, nullptr, false, nullptr);
+    o._N_y = 1.0f / scale;
   }
 
-  BLI_task_pool_work_and_wait(pool);
+  BLI_task_pool_work_and_wait(*pool);
 
-  BLI_rw_mutex_unlock(&o->oceanmutex);
+  BLI_rw_mutex_unlock(&o.oceanmutex);
 
   BLI_task_pool_free(pool);
 }
 
-static void set_height_normalize_factor(Ocean *oc)
+static void set_height_normalize_factor(Ocean &oc)
 {
   float res = 1.0;
   float max_h = 0.0;
 
   int i, j;
 
-  if (!oc->_do_disp_y) {
+  if (!oc._do_disp_y) {
     return;
   }
 
-  oc->normalize_factor = 1.0;
+  oc.normalize_factor = 1.0;
 
   BKE_ocean_simulate(oc, 0.0, 1.0, 0);
 
-  BLI_rw_mutex_lock(&oc->oceanmutex, THREAD_LOCK_READ);
+  BLI_rw_mutex_lock(&oc.oceanmutex, THREAD_LOCK_READ);
 
-  for (i = 0; i < oc->_M; i++) {
-    for (j = 0; j < oc->_N; j++) {
-      max_h = std::max<double>(max_h, fabs(oc->_disp_y[i * oc->_N + j]));
+  for (i = 0; i < oc._M; i++) {
+    for (j = 0; j < oc._N; j++) {
+      max_h = std::max<double>(max_h, fabs(oc._disp_y[i * oc._N + j]));
     }
   }
 
-  BLI_rw_mutex_unlock(&oc->oceanmutex);
+  BLI_rw_mutex_unlock(&oc.oceanmutex);
 
   if (max_h == 0.0f) {
     max_h = 0.00001f; /* just in case ... */
@@ -731,71 +731,71 @@ static void set_height_normalize_factor(Ocean *oc)
 
   res = 1.0f / (max_h);
 
-  oc->normalize_factor = res;
+  oc.normalize_factor = res;
 }
 
-Ocean *BKE_ocean_add()
+Ocean &BKE_ocean_add()
 {
-  Ocean *oc = MEM_new_zeroed<Ocean>("ocean sim data");
+  Ocean &oc = *MEM_new_zeroed<Ocean>("ocean sim data");
 
-  BLI_rw_mutex_init(&oc->oceanmutex);
+  BLI_rw_mutex_init(&oc.oceanmutex);
 
   return oc;
 }
 
-bool BKE_ocean_ensure(OceanModifierData *omd, const int resolution)
+bool BKE_ocean_ensure(OceanModifierData &omd, const int resolution)
 {
-  if (omd->ocean) {
+  if (omd.ocean) {
     /* Check that the ocean has the same resolution than we want now. */
-    if (omd->ocean->_M == resolution * resolution) {
+    if (omd.ocean->_M == resolution * resolution) {
       return false;
     }
 
-    BKE_ocean_free(omd->ocean);
+    BKE_ocean_free(omd.ocean);
   }
 
-  omd->ocean = BKE_ocean_add();
-  BKE_ocean_init_from_modifier(omd->ocean, omd, resolution);
+  omd.ocean = &BKE_ocean_add();
+  BKE_ocean_init_from_modifier(*omd.ocean, omd, resolution);
   return true;
 }
 
-bool BKE_ocean_init_from_modifier(Ocean *ocean, OceanModifierData const *omd, const int resolution)
+bool BKE_ocean_init_from_modifier(Ocean &ocean, OceanModifierData const &omd, const int resolution)
 {
   short do_heightfield, do_chop, do_normals, do_jacobian, do_spray;
 
   do_heightfield = true;
-  do_chop = (omd->chop_amount > 0);
-  do_normals = (omd->flag & MOD_OCEAN_GENERATE_NORMALS);
-  do_jacobian = (omd->flag & MOD_OCEAN_GENERATE_FOAM);
-  do_spray = do_jacobian && (omd->flag & MOD_OCEAN_GENERATE_SPRAY);
+  do_chop = (omd.chop_amount > 0);
+  do_normals = (omd.flag & MOD_OCEAN_GENERATE_NORMALS);
+  do_jacobian = (omd.flag & MOD_OCEAN_GENERATE_FOAM);
+  do_spray = do_jacobian && (omd.flag & MOD_OCEAN_GENERATE_SPRAY);
 
-  BKE_ocean_free_data(ocean);
+  BKE_ocean_free_data(&ocean);
 
   return BKE_ocean_init(ocean,
                         resolution * resolution,
                         resolution * resolution,
-                        omd->spatial_size,
-                        omd->spatial_size,
-                        omd->wind_velocity,
-                        omd->smallest_wave,
+                        omd.spatial_size,
+                        omd.spatial_size,
+                        omd.wind_velocity,
+                        omd.smallest_wave,
                         1.0,
-                        omd->wave_direction,
-                        omd->damp,
-                        omd->wave_alignment,
-                        omd->depth,
-                        omd->time,
-                        omd->spectrum,
-                        omd->fetch_jonswap,
-                        omd->sharpen_peak_jonswap,
+                        omd.wave_direction,
+                        omd.damp,
+                        omd.wave_alignment,
+                        omd.depth,
+                        omd.time,
+                        omd.spectrum,
+                        omd.fetch_jonswap,
+                        omd.sharpen_peak_jonswap,
                         do_heightfield,
                         do_chop,
                         do_spray,
                         do_normals,
                         do_jacobian,
-                        omd->seed);
+                        omd.seed);
 }
 
-bool BKE_ocean_init(Ocean *o,
+bool BKE_ocean_init(Ocean &o,
                     int M,
                     int N,
                     float Lx,
@@ -820,106 +820,106 @@ bool BKE_ocean_init(Ocean *o,
 {
   int i, j, ii;
 
-  BLI_rw_mutex_lock(&o->oceanmutex, THREAD_LOCK_WRITE);
+  BLI_rw_mutex_lock(&o.oceanmutex, THREAD_LOCK_WRITE);
 
-  o->_M = M;
-  o->_N = N;
-  o->_V = V;
-  o->_l = l;
-  o->_A = A;
-  o->_w = w;
-  o->_damp_reflections = 1.0f - damp;
-  o->_wind_alignment = alignment * 10.0f;
-  o->_depth = depth;
-  o->_Lx = Lx;
-  o->_Lz = Lz;
-  o->_wx = cos(w);
-  o->_wz = -sin(w);        /* wave direction */
-  o->_L = V * V / GRAVITY; /* largest wave for a given velocity V */
-  o->time = time;
+  o._M = M;
+  o._N = N;
+  o._V = V;
+  o._l = l;
+  o._A = A;
+  o._w = w;
+  o._damp_reflections = 1.0f - damp;
+  o._wind_alignment = alignment * 10.0f;
+  o._depth = depth;
+  o._Lx = Lx;
+  o._Lz = Lz;
+  o._wx = cos(w);
+  o._wz = -sin(w);        /* wave direction */
+  o._L = V * V / GRAVITY; /* largest wave for a given velocity V */
+  o.time = time;
 
   /* Spectrum to use. */
-  o->_spectrum = spectrum;
+  o._spectrum = spectrum;
 
   /* Common JONSWAP parameters. */
-  o->_fetch_jonswap = fetch_jonswap;
-  o->_sharpen_peak_jonswap = sharpen_peak_jonswap * 10.0f;
+  o._fetch_jonswap = fetch_jonswap;
+  o._sharpen_peak_jonswap = sharpen_peak_jonswap * 10.0f;
 
   /* NOTE: most modifiers don't account for failure to allocate.
    * In this case however a large resolution can easily perform large allocations that fail,
    * support early exiting in this case. */
-  if ((o->_k = MEM_new_array_uninitialized<float>(size_t(M) * (1 + size_t(N) / 2), "ocean_k")) &&
-      (o->_h0 = MEM_new_array_uninitialized<fftw_complex>(size_t(M) * size_t(N), "ocean_h0")) &&
-      (o->_h0_minus = MEM_new_array_uninitialized<fftw_complex>(size_t(M) * size_t(N),
-                                                                "ocean_h0_minus")) &&
-      (o->_kx = MEM_new_array_uninitialized<float>(size_t(o->_M), "ocean_kx")) &&
-      (o->_kz = MEM_new_array_uninitialized<float>(size_t(o->_N), "ocean_kz")))
+  if ((o._k = MEM_new_array_uninitialized<float>(size_t(M) * (1 + size_t(N) / 2), "ocean_k")) &&
+      (o._h0 = MEM_new_array_uninitialized<fftw_complex>(size_t(M) * size_t(N), "ocean_h0")) &&
+      (o._h0_minus = MEM_new_array_uninitialized<fftw_complex>(size_t(M) * size_t(N),
+                                                               "ocean_h0_minus")) &&
+      (o._kx = MEM_new_array_uninitialized<float>(size_t(o._M), "ocean_kx")) &&
+      (o._kz = MEM_new_array_uninitialized<float>(size_t(o._N), "ocean_kz")))
   {
     /* Success. */
   }
   else {
-    MEM_SAFE_DELETE(o->_k);
-    MEM_SAFE_DELETE(o->_h0);
-    MEM_SAFE_DELETE(o->_h0_minus);
-    MEM_SAFE_DELETE(o->_kx);
-    MEM_SAFE_DELETE(o->_kz);
+    MEM_SAFE_DELETE(o._k);
+    MEM_SAFE_DELETE(o._h0);
+    MEM_SAFE_DELETE(o._h0_minus);
+    MEM_SAFE_DELETE(o._kx);
+    MEM_SAFE_DELETE(o._kz);
 
-    BLI_rw_mutex_unlock(&o->oceanmutex);
+    BLI_rw_mutex_unlock(&o.oceanmutex);
     return false;
   }
 
-  o->_do_disp_y = do_height_field;
-  o->_do_normals = do_normals;
-  o->_do_spray = do_spray;
-  o->_do_chop = do_chop;
-  o->_do_jacobian = do_jacobian;
+  o._do_disp_y = do_height_field;
+  o._do_normals = do_normals;
+  o._do_spray = do_spray;
+  o._do_chop = do_chop;
+  o._do_jacobian = do_jacobian;
 
   /* make this robust in the face of erroneous usage */
-  if (o->_Lx == 0.0f) {
-    o->_Lx = 0.001f;
+  if (o._Lx == 0.0f) {
+    o._Lx = 0.001f;
   }
 
-  if (o->_Lz == 0.0f) {
-    o->_Lz = 0.001f;
-  }
-
-  /* The +VE components and DC. */
-  for (i = 0; i <= o->_M / 2; i++) {
-    o->_kx[i] = 2.0f * float(M_PI) * i / o->_Lx;
-  }
-
-  /* The -VE components. */
-  for (i = o->_M - 1, ii = 0; i > o->_M / 2; i--, ii++) {
-    o->_kx[i] = -2.0f * float(M_PI) * ii / o->_Lx;
+  if (o._Lz == 0.0f) {
+    o._Lz = 0.001f;
   }
 
   /* The +VE components and DC. */
-  for (i = 0; i <= o->_N / 2; i++) {
-    o->_kz[i] = 2.0f * float(M_PI) * i / o->_Lz;
+  for (i = 0; i <= o._M / 2; i++) {
+    o._kx[i] = 2.0f * float(M_PI) * i / o._Lx;
   }
 
   /* The -VE components. */
-  for (i = o->_N - 1, ii = 0; i > o->_N / 2; i--, ii++) {
-    o->_kz[i] = -2.0f * float(M_PI) * ii / o->_Lz;
+  for (i = o._M - 1, ii = 0; i > o._M / 2; i--, ii++) {
+    o._kx[i] = -2.0f * float(M_PI) * ii / o._Lx;
+  }
+
+  /* The +VE components and DC. */
+  for (i = 0; i <= o._N / 2; i++) {
+    o._kz[i] = 2.0f * float(M_PI) * i / o._Lz;
+  }
+
+  /* The -VE components. */
+  for (i = o._N - 1, ii = 0; i > o._N / 2; i--, ii++) {
+    o._kz[i] = -2.0f * float(M_PI) * ii / o._Lz;
   }
 
   /* pre-calculate the k matrix */
-  for (i = 0; i < o->_M; i++) {
-    for (j = 0; j <= o->_N / 2; j++) {
-      o->_k[size_t(i) * (1 + o->_N / 2) + j] = sqrt(o->_kx[i] * o->_kx[i] + o->_kz[j] * o->_kz[j]);
+  for (i = 0; i < o._M; i++) {
+    for (j = 0; j <= o._N / 2; j++) {
+      o._k[size_t(i) * (1 + o._N / 2) + j] = sqrt(o._kx[i] * o._kx[i] + o._kz[j] * o._kz[j]);
     }
   }
 
-  RNG *rng = BLI_rng_new(seed);
+  RNG *rng = &BLI_rng_new(seed);
 
-  for (i = 0; i < o->_M; i++) {
-    for (j = 0; j < o->_N; j++) {
+  for (i = 0; i < o._M; i++) {
+    for (j = 0; j < o._N; j++) {
       /* This ensures we get a value tied to the surface location, avoiding dramatic surface
        * change with changing resolution.
        * Explicitly cast to signed int first to ensure consistent behavior on all processors,
        * since behavior of `float` to `uint` cast is undefined in C. */
-      const int hash_x = o->_kx[i] * 360.0f;
-      const int hash_z = o->_kz[j] * 360.0f;
+      const int hash_x = o._kx[i] * 360.0f;
+      const int hash_z = o._kz[j] * 360.0f;
       int new_seed = seed + BLI_hash_int_2d(hash_x, hash_z);
 
       BLI_rng_seed(rng, new_seed);
@@ -928,104 +928,98 @@ bool BKE_ocean_init(Ocean *o,
 
       fftw_complex r1r2;
       init_complex(r1r2, r1, r2);
-      switch (o->_spectrum) {
+      switch (o._spectrum) {
         case MOD_OCEAN_SPECTRUM_JONSWAP:
-          mul_complex_f(o->_h0[i * o->_N + j],
+          mul_complex_f(o._h0[i * o._N + j],
                         r1r2,
-                        sqrt(BLI_ocean_spectrum_jonswap(o, o->_kx[i], o->_kz[j]) / 2.0f));
-          mul_complex_f(o->_h0_minus[i * o->_N + j],
+                        sqrt(BLI_ocean_spectrum_jonswap(o, o._kx[i], o._kz[j]) / 2.0f));
+          mul_complex_f(o._h0_minus[i * o._N + j],
                         r1r2,
-                        sqrt(BLI_ocean_spectrum_jonswap(o, -o->_kx[i], -o->_kz[j]) / 2.0f));
+                        sqrt(BLI_ocean_spectrum_jonswap(o, -o._kx[i], -o._kz[j]) / 2.0f));
           break;
         case MOD_OCEAN_SPECTRUM_TEXEL_MARSEN_ARSLOE:
+          mul_complex_f(o._h0[i * o._N + j],
+                        r1r2,
+                        sqrt(BLI_ocean_spectrum_texelmarsenarsloe(o, o._kx[i], o._kz[j]) / 2.0f));
           mul_complex_f(
-              o->_h0[i * o->_N + j],
+              o._h0_minus[i * o._N + j],
               r1r2,
-              sqrt(BLI_ocean_spectrum_texelmarsenarsloe(o, o->_kx[i], o->_kz[j]) / 2.0f));
-          mul_complex_f(
-              o->_h0_minus[i * o->_N + j],
-              r1r2,
-              sqrt(BLI_ocean_spectrum_texelmarsenarsloe(o, -o->_kx[i], -o->_kz[j]) / 2.0f));
+              sqrt(BLI_ocean_spectrum_texelmarsenarsloe(o, -o._kx[i], -o._kz[j]) / 2.0f));
           break;
         case MOD_OCEAN_SPECTRUM_PIERSON_MOSKOWITZ:
-          mul_complex_f(o->_h0[i * o->_N + j],
+          mul_complex_f(o._h0[i * o._N + j],
                         r1r2,
-                        sqrt(BLI_ocean_spectrum_piersonmoskowitz(o, o->_kx[i], o->_kz[j]) / 2.0f));
-          mul_complex_f(
-              o->_h0_minus[i * o->_N + j],
-              r1r2,
-              sqrt(BLI_ocean_spectrum_piersonmoskowitz(o, -o->_kx[i], -o->_kz[j]) / 2.0f));
+                        sqrt(BLI_ocean_spectrum_piersonmoskowitz(o, o._kx[i], o._kz[j]) / 2.0f));
+          mul_complex_f(o._h0_minus[i * o._N + j],
+                        r1r2,
+                        sqrt(BLI_ocean_spectrum_piersonmoskowitz(o, -o._kx[i], -o._kz[j]) / 2.0f));
           break;
         default:
-          mul_complex_f(o->_h0[i * o->_N + j], r1r2, sqrt(Ph(o, o->_kx[i], o->_kz[j]) / 2.0f));
-          mul_complex_f(
-              o->_h0_minus[i * o->_N + j], r1r2, sqrt(Ph(o, -o->_kx[i], -o->_kz[j]) / 2.0f));
+          mul_complex_f(o._h0[i * o._N + j], r1r2, sqrt(Ph(o, o._kx[i], o._kz[j]) / 2.0f));
+          mul_complex_f(o._h0_minus[i * o._N + j], r1r2, sqrt(Ph(o, -o._kx[i], -o._kz[j]) / 2.0f));
           break;
       }
     }
   }
 
-  o->_fft_in = MEM_new_array_uninitialized<fftw_complex>(size_t(o->_M) * (1 + size_t(o->_N) / 2),
-                                                         "ocean_fft_in");
-  o->_htilda = MEM_new_array_uninitialized<fftw_complex>(size_t(o->_M) * (1 + size_t(o->_N) / 2),
-                                                         "ocean_htilda");
+  o._fft_in = MEM_new_array_uninitialized<fftw_complex>(size_t(o._M) * (1 + size_t(o._N) / 2),
+                                                        "ocean_fft_in");
+  o._htilda = MEM_new_array_uninitialized<fftw_complex>(size_t(o._M) * (1 + size_t(o._N) / 2),
+                                                        "ocean_htilda");
 
   BLI_thread_lock(LOCK_FFTW);
 
-  if (o->_do_disp_y) {
-    o->_disp_y = MEM_new_array_uninitialized<double>(size_t(o->_M) * size_t(o->_N),
-                                                     "ocean_disp_y");
-    o->_disp_y_plan = fftw_plan_dft_c2r_2d(o->_M, o->_N, o->_fft_in, o->_disp_y, FFTW_ESTIMATE);
+  if (o._do_disp_y) {
+    o._disp_y = MEM_new_array_uninitialized<double>(size_t(o._M) * size_t(o._N), "ocean_disp_y");
+    o._disp_y_plan = fftw_plan_dft_c2r_2d(o._M, o._N, o._fft_in, o._disp_y, FFTW_ESTIMATE);
   }
 
-  if (o->_do_normals) {
-    o->_fft_in_nx = MEM_new_array_uninitialized<fftw_complex>(
-        size_t(o->_M) * (1 + size_t(o->_N) / 2), "ocean_fft_in_nx");
-    o->_fft_in_nz = MEM_new_array_uninitialized<fftw_complex>(
-        size_t(o->_M) * (1 + size_t(o->_N) / 2), "ocean_fft_in_nz");
+  if (o._do_normals) {
+    o._fft_in_nx = MEM_new_array_uninitialized<fftw_complex>(size_t(o._M) * (1 + size_t(o._N) / 2),
+                                                             "ocean_fft_in_nx");
+    o._fft_in_nz = MEM_new_array_uninitialized<fftw_complex>(size_t(o._M) * (1 + size_t(o._N) / 2),
+                                                             "ocean_fft_in_nz");
 
-    o->_N_x = MEM_new_array_uninitialized<double>(size_t(o->_M) * size_t(o->_N), "ocean_N_x");
+    o._N_x = MEM_new_array_uninitialized<double>(size_t(o._M) * size_t(o._N), "ocean_N_x");
     // o->_N_y = (float *) fftwf_malloc(o->_M * o->_N * sizeof(float)); /* (MEM01) */
-    o->_N_z = MEM_new_array_uninitialized<double>(size_t(o->_M) * size_t(o->_N), "ocean_N_z");
+    o._N_z = MEM_new_array_uninitialized<double>(size_t(o._M) * size_t(o._N), "ocean_N_z");
 
-    o->_N_x_plan = fftw_plan_dft_c2r_2d(o->_M, o->_N, o->_fft_in_nx, o->_N_x, FFTW_ESTIMATE);
-    o->_N_z_plan = fftw_plan_dft_c2r_2d(o->_M, o->_N, o->_fft_in_nz, o->_N_z, FFTW_ESTIMATE);
+    o._N_x_plan = fftw_plan_dft_c2r_2d(o._M, o._N, o._fft_in_nx, o._N_x, FFTW_ESTIMATE);
+    o._N_z_plan = fftw_plan_dft_c2r_2d(o._M, o._N, o._fft_in_nz, o._N_z, FFTW_ESTIMATE);
   }
 
-  if (o->_do_chop) {
-    o->_fft_in_x = MEM_new_array_uninitialized<fftw_complex>(
-        size_t(o->_M) * (1 + size_t(o->_N) / 2), "ocean_fft_in_x");
-    o->_fft_in_z = MEM_new_array_uninitialized<fftw_complex>(
-        size_t(o->_M) * (1 + size_t(o->_N) / 2), "ocean_fft_in_z");
+  if (o._do_chop) {
+    o._fft_in_x = MEM_new_array_uninitialized<fftw_complex>(size_t(o._M) * (1 + size_t(o._N) / 2),
+                                                            "ocean_fft_in_x");
+    o._fft_in_z = MEM_new_array_uninitialized<fftw_complex>(size_t(o._M) * (1 + size_t(o._N) / 2),
+                                                            "ocean_fft_in_z");
 
-    o->_disp_x = MEM_new_array_uninitialized<double>(size_t(o->_M) * size_t(o->_N),
-                                                     "ocean_disp_x");
-    o->_disp_z = MEM_new_array_uninitialized<double>(size_t(o->_M) * size_t(o->_N),
-                                                     "ocean_disp_z");
+    o._disp_x = MEM_new_array_uninitialized<double>(size_t(o._M) * size_t(o._N), "ocean_disp_x");
+    o._disp_z = MEM_new_array_uninitialized<double>(size_t(o._M) * size_t(o._N), "ocean_disp_z");
 
-    o->_disp_x_plan = fftw_plan_dft_c2r_2d(o->_M, o->_N, o->_fft_in_x, o->_disp_x, FFTW_ESTIMATE);
-    o->_disp_z_plan = fftw_plan_dft_c2r_2d(o->_M, o->_N, o->_fft_in_z, o->_disp_z, FFTW_ESTIMATE);
+    o._disp_x_plan = fftw_plan_dft_c2r_2d(o._M, o._N, o._fft_in_x, o._disp_x, FFTW_ESTIMATE);
+    o._disp_z_plan = fftw_plan_dft_c2r_2d(o._M, o._N, o._fft_in_z, o._disp_z, FFTW_ESTIMATE);
   }
-  if (o->_do_jacobian) {
-    o->_fft_in_jxx = MEM_new_array_uninitialized<fftw_complex>(
-        size_t(o->_M) * (1 + size_t(o->_N) / 2), "ocean_fft_in_jxx");
-    o->_fft_in_jzz = MEM_new_array_uninitialized<fftw_complex>(
-        size_t(o->_M) * (1 + size_t(o->_N) / 2), "ocean_fft_in_jzz");
-    o->_fft_in_jxz = MEM_new_array_uninitialized<fftw_complex>(
-        size_t(o->_M) * (1 + size_t(o->_N) / 2), "ocean_fft_in_jxz");
+  if (o._do_jacobian) {
+    o._fft_in_jxx = MEM_new_array_uninitialized<fftw_complex>(
+        size_t(o._M) * (1 + size_t(o._N) / 2), "ocean_fft_in_jxx");
+    o._fft_in_jzz = MEM_new_array_uninitialized<fftw_complex>(
+        size_t(o._M) * (1 + size_t(o._N) / 2), "ocean_fft_in_jzz");
+    o._fft_in_jxz = MEM_new_array_uninitialized<fftw_complex>(
+        size_t(o._M) * (1 + size_t(o._N) / 2), "ocean_fft_in_jxz");
 
-    o->_Jxx = MEM_new_array_uninitialized<double>(size_t(o->_M) * size_t(o->_N), "ocean_Jxx");
-    o->_Jzz = MEM_new_array_uninitialized<double>(size_t(o->_M) * size_t(o->_N), "ocean_Jzz");
-    o->_Jxz = MEM_new_array_uninitialized<double>(size_t(o->_M) * size_t(o->_N), "ocean_Jxz");
+    o._Jxx = MEM_new_array_uninitialized<double>(size_t(o._M) * size_t(o._N), "ocean_Jxx");
+    o._Jzz = MEM_new_array_uninitialized<double>(size_t(o._M) * size_t(o._N), "ocean_Jzz");
+    o._Jxz = MEM_new_array_uninitialized<double>(size_t(o._M) * size_t(o._N), "ocean_Jxz");
 
-    o->_Jxx_plan = fftw_plan_dft_c2r_2d(o->_M, o->_N, o->_fft_in_jxx, o->_Jxx, FFTW_ESTIMATE);
-    o->_Jzz_plan = fftw_plan_dft_c2r_2d(o->_M, o->_N, o->_fft_in_jzz, o->_Jzz, FFTW_ESTIMATE);
-    o->_Jxz_plan = fftw_plan_dft_c2r_2d(o->_M, o->_N, o->_fft_in_jxz, o->_Jxz, FFTW_ESTIMATE);
+    o._Jxx_plan = fftw_plan_dft_c2r_2d(o._M, o._N, o._fft_in_jxx, o._Jxx, FFTW_ESTIMATE);
+    o._Jzz_plan = fftw_plan_dft_c2r_2d(o._M, o._N, o._fft_in_jzz, o._Jzz, FFTW_ESTIMATE);
+    o._Jxz_plan = fftw_plan_dft_c2r_2d(o._M, o._N, o._fft_in_jxz, o._Jxz, FFTW_ESTIMATE);
   }
 
   BLI_thread_unlock(LOCK_FFTW);
 
-  BLI_rw_mutex_unlock(&o->oceanmutex);
+  BLI_rw_mutex_unlock(&o.oceanmutex);
 
   set_height_normalize_factor(o);
 
@@ -1230,10 +1224,10 @@ void BKE_ocean_free_cache(OceanCache *och)
   MEM_delete(och);
 }
 
-void BKE_ocean_cache_eval_uv(OceanCache *och, OceanResult *ocr, int f, float u, float v)
+void BKE_ocean_cache_eval_uv(const OceanCache &och, OceanResult &ocr, int f, float u, float v)
 {
-  int res_x = och->resolution_x;
-  int res_y = och->resolution_y;
+  int res_x = och.resolution_x;
+  int res_y = och.resolution_y;
   float result[4];
 
   u = fmod(u, 1.0);
@@ -1248,36 +1242,36 @@ void BKE_ocean_cache_eval_uv(OceanCache *och, OceanResult *ocr, int f, float u, 
 
   const float texel_x = u * res_x - 0.5f;
   const float texel_y = v * res_y - 0.5f;
-  if (och->ibufs_disp[f]) {
-    imbuf::interpolate_bilinear_fl(och->ibufs_disp[f], result, texel_x, texel_y);
-    copy_v3_v3(ocr->disp, result);
+  if (och.ibufs_disp[f]) {
+    imbuf::interpolate_bilinear_fl(och.ibufs_disp[f], result, texel_x, texel_y);
+    copy_v3_v3(ocr.disp, result);
   }
 
-  if (och->ibufs_foam[f]) {
-    imbuf::interpolate_bilinear_fl(och->ibufs_foam[f], result, texel_x, texel_y);
-    ocr->foam = result[0];
+  if (och.ibufs_foam[f]) {
+    imbuf::interpolate_bilinear_fl(och.ibufs_foam[f], result, texel_x, texel_y);
+    ocr.foam = result[0];
   }
 
-  if (och->ibufs_spray[f]) {
-    imbuf::interpolate_bilinear_fl(och->ibufs_spray[f], result, texel_x, texel_y);
-    copy_v3_v3(ocr->Eplus, result);
+  if (och.ibufs_spray[f]) {
+    imbuf::interpolate_bilinear_fl(och.ibufs_spray[f], result, texel_x, texel_y);
+    copy_v3_v3(ocr.Eplus, result);
   }
 
-  if (och->ibufs_spray_inverse[f]) {
-    imbuf::interpolate_bilinear_fl(och->ibufs_spray_inverse[f], result, texel_x, texel_y);
-    copy_v3_v3(ocr->Eminus, result);
+  if (och.ibufs_spray_inverse[f]) {
+    imbuf::interpolate_bilinear_fl(och.ibufs_spray_inverse[f], result, texel_x, texel_y);
+    copy_v3_v3(ocr.Eminus, result);
   }
 
-  if (och->ibufs_norm[f]) {
-    imbuf::interpolate_bilinear_fl(och->ibufs_norm[f], result, texel_x, texel_y);
-    copy_v3_v3(ocr->normal, result);
+  if (och.ibufs_norm[f]) {
+    imbuf::interpolate_bilinear_fl(och.ibufs_norm[f], result, texel_x, texel_y);
+    copy_v3_v3(ocr.normal, result);
   }
 }
 
-void BKE_ocean_cache_eval_ij(OceanCache *och, OceanResult *ocr, int f, int i, int j)
+void BKE_ocean_cache_eval_ij(const OceanCache &och, OceanResult *ocr, int f, int i, int j)
 {
-  const int res_x = och->resolution_x;
-  const int res_y = och->resolution_y;
+  const int res_x = och.resolution_x;
+  const int res_y = och.resolution_y;
 
   if (i < 0) {
     i = -i;
@@ -1289,28 +1283,28 @@ void BKE_ocean_cache_eval_ij(OceanCache *och, OceanResult *ocr, int f, int i, in
   i = i % res_x;
   j = j % res_y;
 
-  if (och->ibufs_disp[f]) {
-    copy_v3_v3(ocr->disp, &och->ibufs_disp[f]->float_data()[4 * (res_x * j + i)]);
+  if (och.ibufs_disp[f]) {
+    copy_v3_v3(ocr->disp, &och.ibufs_disp[f]->float_data()[4 * (res_x * j + i)]);
   }
 
-  if (och->ibufs_foam[f]) {
-    ocr->foam = och->ibufs_foam[f]->float_data()[4 * (res_x * j + i)];
+  if (och.ibufs_foam[f]) {
+    ocr->foam = och.ibufs_foam[f]->float_data()[4 * (res_x * j + i)];
   }
 
-  if (och->ibufs_spray[f]) {
-    copy_v3_v3(ocr->Eplus, &och->ibufs_spray[f]->float_data()[4 * (res_x * j + i)]);
+  if (och.ibufs_spray[f]) {
+    copy_v3_v3(ocr->Eplus, &och.ibufs_spray[f]->float_data()[4 * (res_x * j + i)]);
   }
 
-  if (och->ibufs_spray_inverse[f]) {
-    copy_v3_v3(ocr->Eminus, &och->ibufs_spray_inverse[f]->float_data()[4 * (res_x * j + i)]);
+  if (och.ibufs_spray_inverse[f]) {
+    copy_v3_v3(ocr->Eminus, &och.ibufs_spray_inverse[f]->float_data()[4 * (res_x * j + i)]);
   }
 
-  if (och->ibufs_norm[f]) {
-    copy_v3_v3(ocr->normal, &och->ibufs_norm[f]->float_data()[4 * (res_x * j + i)]);
+  if (och.ibufs_norm[f]) {
+    copy_v3_v3(ocr->normal, &och.ibufs_norm[f]->float_data()[4 * (res_x * j + i)]);
   }
 }
 
-OceanCache *BKE_ocean_init_cache(const char *bakepath,
+OceanCache &BKE_ocean_init_cache(const char *bakepath,
                                  const char *relbase,
                                  int start,
                                  int end,
@@ -1320,70 +1314,69 @@ OceanCache *BKE_ocean_init_cache(const char *bakepath,
                                  float foam_fade,
                                  int resolution)
 {
-  OceanCache *och = MEM_new_zeroed<OceanCache>("ocean cache data");
+  OceanCache &och = *MEM_new_zeroed<OceanCache>("ocean cache data");
 
-  och->bakepath = bakepath;
-  och->relbase = relbase;
+  och.bakepath = bakepath;
+  och.relbase = relbase;
 
-  och->start = start;
-  och->end = end;
-  och->duration = (end - start) + 1;
-  och->wave_scale = wave_scale;
-  och->chop_amount = chop_amount;
-  och->foam_coverage = foam_coverage;
-  och->foam_fade = foam_fade;
-  och->resolution_x = resolution * resolution;
-  och->resolution_y = resolution * resolution;
+  och.start = start;
+  och.end = end;
+  och.duration = (end - start) + 1;
+  och.wave_scale = wave_scale;
+  och.chop_amount = chop_amount;
+  och.foam_coverage = foam_coverage;
+  och.foam_fade = foam_fade;
+  och.resolution_x = resolution * resolution;
+  och.resolution_y = resolution * resolution;
 
-  och->ibufs_disp = MEM_new_array_zeroed<ImBuf *>(och->duration,
-                                                  "displacement imbuf pointer array");
-  och->ibufs_foam = MEM_new_array_zeroed<ImBuf *>(och->duration, "foam imbuf pointer array");
-  och->ibufs_spray = MEM_new_array_zeroed<ImBuf *>(och->duration, "spray imbuf pointer array");
-  och->ibufs_spray_inverse = MEM_new_array_zeroed<ImBuf *>(och->duration,
-                                                           "spray_inverse imbuf pointer array");
-  och->ibufs_norm = MEM_new_array_zeroed<ImBuf *>(och->duration, "normal imbuf pointer array");
+  och.ibufs_disp = MEM_new_array_zeroed<ImBuf *>(och.duration, "displacement imbuf pointer array");
+  och.ibufs_foam = MEM_new_array_zeroed<ImBuf *>(och.duration, "foam imbuf pointer array");
+  och.ibufs_spray = MEM_new_array_zeroed<ImBuf *>(och.duration, "spray imbuf pointer array");
+  och.ibufs_spray_inverse = MEM_new_array_zeroed<ImBuf *>(och.duration,
+                                                          "spray_inverse imbuf pointer array");
+  och.ibufs_norm = MEM_new_array_zeroed<ImBuf *>(och.duration, "normal imbuf pointer array");
 
-  och->time = nullptr;
+  och.time = nullptr;
 
   return och;
 }
 
-void BKE_ocean_simulate_cache(OceanCache *och, int frame)
+void BKE_ocean_simulate_cache(OceanCache &och, int frame)
 {
   char filepath[FILE_MAX];
 
   /* ibufs array is zero based, but filenames are based on frame numbers */
   /* still need to clamp frame numbers to valid range of images on disk though */
-  CLAMP(frame, och->start, och->end);
-  const int f = frame - och->start; /* shift to 0 based */
+  CLAMP(frame, och.start, och.end);
+  const int f = frame - och.start; /* shift to 0 based */
 
   /* if image is already loaded in mem, return */
-  if (och->ibufs_disp[f] != nullptr) {
+  if (och.ibufs_disp[f] != nullptr) {
     return;
   }
 
   /* Use default color spaces since we know for sure cache
    * files were saved with default settings too. */
 
-  cache_filepath(filepath, och->bakepath, och->relbase, frame, CACHE_TYPE_DISPLACE);
-  och->ibufs_disp[f] = IMB_load_image_from_filepath(filepath, ImBufFlags::Zero);
+  cache_filepath(filepath, och.bakepath, och.relbase, frame, CACHE_TYPE_DISPLACE);
+  och.ibufs_disp[f] = IMB_load_image_from_filepath(filepath, ImBufFlags::Zero);
 
-  cache_filepath(filepath, och->bakepath, och->relbase, frame, CACHE_TYPE_FOAM);
-  och->ibufs_foam[f] = IMB_load_image_from_filepath(filepath, ImBufFlags::Zero);
+  cache_filepath(filepath, och.bakepath, och.relbase, frame, CACHE_TYPE_FOAM);
+  och.ibufs_foam[f] = IMB_load_image_from_filepath(filepath, ImBufFlags::Zero);
 
-  cache_filepath(filepath, och->bakepath, och->relbase, frame, CACHE_TYPE_SPRAY);
-  och->ibufs_spray[f] = IMB_load_image_from_filepath(filepath, ImBufFlags::Zero);
+  cache_filepath(filepath, och.bakepath, och.relbase, frame, CACHE_TYPE_SPRAY);
+  och.ibufs_spray[f] = IMB_load_image_from_filepath(filepath, ImBufFlags::Zero);
 
-  cache_filepath(filepath, och->bakepath, och->relbase, frame, CACHE_TYPE_SPRAY_INVERSE);
-  och->ibufs_spray_inverse[f] = IMB_load_image_from_filepath(filepath, ImBufFlags::Zero);
+  cache_filepath(filepath, och.bakepath, och.relbase, frame, CACHE_TYPE_SPRAY_INVERSE);
+  och.ibufs_spray_inverse[f] = IMB_load_image_from_filepath(filepath, ImBufFlags::Zero);
 
-  cache_filepath(filepath, och->bakepath, och->relbase, frame, CACHE_TYPE_NORMAL);
-  och->ibufs_norm[f] = IMB_load_image_from_filepath(filepath, ImBufFlags::Zero);
+  cache_filepath(filepath, och.bakepath, och.relbase, frame, CACHE_TYPE_NORMAL);
+  och.ibufs_norm[f] = IMB_load_image_from_filepath(filepath, ImBufFlags::Zero);
 }
 
 void BKE_ocean_bake(Ocean *o,
                     OceanCache *och,
-                    void (*update_cb)(void *, float progress, int *cancel),
+                    void (*update_cb)(void *, float progress, int &cancel),
                     void *update_cb_data)
 {
   /* NOTE(@ideasman42): some of these values remain uninitialized unless certain options
@@ -1430,7 +1423,7 @@ void BKE_ocean_bake(Ocean *o,
     ibuf_spray = IMB_allocImBuf(res_x, res_y, ImBufFlags::FloatData);
     ibuf_spray_inverse = IMB_allocImBuf(res_x, res_y, ImBufFlags::FloatData);
 
-    BKE_ocean_simulate(o, och->time[i], och->wave_scale, och->chop_amount);
+    BKE_ocean_simulate(*o, och->time[i], och->wave_scale, och->chop_amount);
 
     /* add new foam */
     float *ibuf_disp_data = ibuf_disp->float_data_for_write();
@@ -1441,7 +1434,7 @@ void BKE_ocean_bake(Ocean *o,
     for (y = 0; y < res_y; y++) {
       for (x = 0; x < res_x; x++) {
 
-        BKE_ocean_eval_ij(o, &ocr, x, y);
+        BKE_ocean_eval_ij(*o, ocr, x, y);
 
         /* add to the image */
         rgb_to_rgba_unit_alpha(&ibuf_disp_data[4 * (res_x * y + x)], ocr.disp);
@@ -1504,24 +1497,24 @@ void BKE_ocean_bake(Ocean *o,
 
     /* write the images */
     cache_filepath(filepath, och->bakepath, och->relbase, f, CACHE_TYPE_DISPLACE);
-    if (false == BKE_imbuf_write(ibuf_disp, filepath, &imf)) {
+    if (false == BKE_imbuf_write(ibuf_disp, filepath, imf)) {
       printf("Cannot save Displacement File Output to %s\n", filepath);
     }
 
     if (o->_do_jacobian) {
       cache_filepath(filepath, och->bakepath, och->relbase, f, CACHE_TYPE_FOAM);
-      if (false == BKE_imbuf_write(ibuf_foam, filepath, &imf)) {
+      if (false == BKE_imbuf_write(ibuf_foam, filepath, imf)) {
         printf("Cannot save Foam File Output to %s\n", filepath);
       }
 
       if (o->_do_spray) {
         cache_filepath(filepath, och->bakepath, och->relbase, f, CACHE_TYPE_SPRAY);
-        if (false == BKE_imbuf_write(ibuf_spray, filepath, &imf)) {
+        if (false == BKE_imbuf_write(ibuf_spray, filepath, imf)) {
           printf("Cannot save Spray File Output to %s\n", filepath);
         }
 
         cache_filepath(filepath, och->bakepath, och->relbase, f, CACHE_TYPE_SPRAY_INVERSE);
-        if (false == BKE_imbuf_write(ibuf_spray_inverse, filepath, &imf)) {
+        if (false == BKE_imbuf_write(ibuf_spray_inverse, filepath, imf)) {
           printf("Cannot save Spray Inverse File Output to %s\n", filepath);
         }
       }
@@ -1529,7 +1522,7 @@ void BKE_ocean_bake(Ocean *o,
 
     if (o->_do_normals) {
       cache_filepath(filepath, och->bakepath, och->relbase, f, CACHE_TYPE_NORMAL);
-      if (false == BKE_imbuf_write(ibuf_normal, filepath, &imf)) {
+      if (false == BKE_imbuf_write(ibuf_normal, filepath, imf)) {
         printf("Cannot save Normal File Output to %s\n", filepath);
       }
     }
@@ -1542,7 +1535,7 @@ void BKE_ocean_bake(Ocean *o,
 
     progress = (f - och->start) / float(och->duration);
 
-    update_cb(update_cb_data, progress, &cancel);
+    update_cb(update_cb_data, progress, cancel);
 
     if (cancel) {
       if (prev_foam) {
@@ -1572,13 +1565,13 @@ void BKE_ocean_eval_uv(Ocean * /*oc*/, OceanResult * /*ocr*/, float /*u*/, float
 /* use catmullrom interpolation rather than linear */
 void BKE_ocean_eval_uv_catrom(Ocean * /*oc*/, OceanResult * /*ocr*/, float /*u*/, float /*v*/) {}
 
-void BKE_ocean_eval_xz(Ocean * /*oc*/, OceanResult * /*ocr*/, float /*x*/, float /*z*/) {}
+void BKE_ocean_eval_xz(Ocean & /*oc*/, OceanResult * /*ocr*/, float /*x*/, float /*z*/) {}
 
-void BKE_ocean_eval_xz_catrom(Ocean * /*oc*/, OceanResult * /*ocr*/, float /*x*/, float /*z*/) {}
+void BKE_ocean_eval_xz_catrom(Ocean & /*oc*/, OceanResult * /*ocr*/, float /*x*/, float /*z*/) {}
 
-void BKE_ocean_eval_ij(Ocean * /*oc*/, OceanResult * /*ocr*/, int /*i*/, int /*j*/) {}
+void BKE_ocean_eval_ij(Ocean & /*oc*/, OceanResult & /*ocr*/, int /*i*/, int /*j*/) {}
 
-void BKE_ocean_simulate(Ocean * /*o*/, float /*t*/, float /*scale*/, float /*chop_amount*/) {}
+void BKE_ocean_simulate(Ocean & /*o*/, float /*t*/, float /*scale*/, float /*chop_amount*/) {}
 
 Ocean *BKE_ocean_add()
 {
@@ -1587,7 +1580,7 @@ Ocean *BKE_ocean_add()
   return oc;
 }
 
-bool BKE_ocean_init(Ocean * /*o*/,
+bool BKE_ocean_init(Ocean & /*o*/,
                     int /*M*/,
                     int /*N*/,
                     float /*Lx*/,
@@ -1635,12 +1628,12 @@ void BKE_ocean_free_cache(OceanCache *och)
 }
 
 void BKE_ocean_cache_eval_uv(
-    OceanCache * /*och*/, OceanResult * /*ocr*/, int /*f*/, float /*u*/, float /*v*/)
+    const OceanCache & /*och*/, OceanResult & /*ocr*/, int /*f*/, float /*u*/, float /*v*/)
 {
 }
 
 void BKE_ocean_cache_eval_ij(
-    OceanCache * /*och*/, OceanResult * /*ocr*/, int /*f*/, int /*i*/, int /*j*/)
+    const OceanCache & /*och*/, OceanResult * /*ocr*/, int /*f*/, int /*i*/, int /*j*/)
 {
 }
 
@@ -1659,7 +1652,7 @@ OceanCache *BKE_ocean_init_cache(const char * /*bakepath*/,
   return och;
 }
 
-void BKE_ocean_simulate_cache(OceanCache * /*och*/, int /*frame*/) {}
+void BKE_ocean_simulate_cache(OceanCache & /*och*/, int /*frame*/) {}
 
 void BKE_ocean_bake(Ocean * /*o*/,
                     OceanCache * /*och*/,
@@ -1670,8 +1663,8 @@ void BKE_ocean_bake(Ocean * /*o*/,
   (void)update_cb;
 }
 
-bool BKE_ocean_init_from_modifier(Ocean * /*ocean*/,
-                                  OceanModifierData const * /*omd*/,
+bool BKE_ocean_init_from_modifier(Ocean & /*ocean*/,
+                                  OceanModifierData const & /*omd*/,
                                   int /*resolution*/)
 {
   return true;
@@ -1679,11 +1672,11 @@ bool BKE_ocean_init_from_modifier(Ocean * /*ocean*/,
 
 #endif /* WITH_OCEANSIM */
 
-void BKE_ocean_free_modifier_cache(OceanModifierData *omd)
+void BKE_ocean_free_modifier_cache(OceanModifierData &omd)
 {
-  BKE_ocean_free_cache(omd->oceancache);
-  omd->oceancache = nullptr;
-  omd->cached = false;
+  BKE_ocean_free_cache(omd.oceancache);
+  omd.oceancache = nullptr;
+  omd.cached = false;
 }
 
 }  // namespace blender

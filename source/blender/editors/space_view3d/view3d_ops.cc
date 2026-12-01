@@ -60,10 +60,10 @@ static wmOperatorStatus view3d_copybuffer_exec(bContext *C, wmOperator *op)
 {
   using namespace blender::bke::blendfile;
 
-  Main *bmain = CTX_data_main(C);
-  PartialWriteContext copybuffer{*bmain};
+  const Main &bmain = *CTX_data_main(C);
+  PartialWriteContext copybuffer{bmain};
 
-  Object *obact = CTX_data_active_object(C);
+  const Object *obact = CTX_data_active_object(C);
   Object *obact_copy = nullptr;
 
   /* context, selection, could be generalized */
@@ -163,15 +163,15 @@ static wmOperatorStatus view3d_pastebuffer_exec(bContext *C, wmOperator *op)
 
   view3d_copybuffer_filepath_get(filepath);
 
-  const int num_pasted = BKE_copybuffer_paste(C, filepath, flag, op->reports, FILTER_ID_OB);
+  const int num_pasted = BKE_copybuffer_paste(*C, filepath, flag, op->reports, FILTER_ID_OB);
   if (num_pasted == 0) {
     BKE_report(op->reports, RPT_INFO, "No objects to paste");
     return OPERATOR_CANCELLED;
   }
 
-  WM_event_add_notifier(C, NC_WINDOW, nullptr);
-  WM_event_add_notifier(C, NC_SCENE | ND_OB_SELECT, nullptr);
-  ED_outliner_select_sync_from_object_tag(C);
+  WM_event_add_notifier(*C, NC_WINDOW, nullptr);
+  WM_event_add_notifier(*C, NC_SCENE | ND_OB_SELECT, nullptr);
+  ED_outliner_select_sync_from_object_tag(*C);
 
   BKE_reportf(op->reports, RPT_INFO, "%d object(s) pasted", num_pasted);
 
@@ -288,7 +288,7 @@ void view3d_operatortypes()
   ed::transform::transform_operatortypes();
 }
 
-void view3d_keymap(wmKeyConfig *keyconf)
+void view3d_keymap(wmKeyConfig &keyconf)
 {
   WM_keymap_ensure(keyconf, "3D View Generic", SPACE_VIEW3D, RGN_TYPE_WINDOW);
 

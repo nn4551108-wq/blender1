@@ -58,19 +58,19 @@ class CustomPropertiesExporter {
   void write_all(const IDProperty *group);
 
  private:
-  void write(const IDProperty *id_property);
-  void write_array(const IDProperty *id_property);
+  void write(const IDProperty &id_property);
+  void write_array(const IDProperty &id_property);
 
   /* IDProperty arrays are used to store arrays-of-arrays or arrays-of-strings. */
-  void write_idparray(const IDProperty *idp_array);
-  void write_idparray_of_strings(const IDProperty *idp_array);
-  void write_idparray_of_numbers(const IDProperty *idp_array);
+  void write_idparray(const IDProperty &idp_array);
+  void write_idparray_of_strings(const IDProperty &idp_array);
+  void write_idparray_of_numbers(const IDProperty &idp_array);
 
   /* Flatten an array-of-arrays into one long array, then write that.
    * It is tempting to write an array of NxM numbers as a matrix, but there is
    * no guarantee that the data actually represents a matrix. */
   template<typename ABCPropertyType, typename BlenderValueType>
-  void write_idparray_flattened_typed(const IDProperty *idp_array);
+  void write_idparray_flattened_typed(const IDProperty &idp_array);
 
   /* Write a single scalar (i.e. non-array) property as single-value array. */
   template<typename ABCPropertyType, typename BlenderValueType>
@@ -82,7 +82,7 @@ class CustomPropertiesExporter {
                           size_t num_array_items);
 
   template<typename ABCPropertyType>
-  Alembic::Abc::OArrayProperty create_abc_property(StringRef property_name);
+  Alembic::Abc::OArrayProperty create_abc_property(StringRef property_name) const;
 };
 
 void get_positions(const Span<float3> positions, std::vector<Imath::V3f> &points);

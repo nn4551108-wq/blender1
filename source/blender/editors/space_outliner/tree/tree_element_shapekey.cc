@@ -27,7 +27,7 @@ TreeElementShapeKeyBase::TreeElementShapeKeyBase(TreeElement &legacy_te, Key &ke
   legacy_te.name = key_.id.name + 2;
 }
 
-void TreeElementShapeKeyBase::expand(SpaceOutliner & /*space_outliner*/) const
+void TreeElementShapeKeyBase::expand(const SpaceOutliner & /*space_outliner*/) const
 {
   for (auto [index, keyblock] : key_.block.enumerate()) {
     add_element<TreeElementShapeKey>({.index = index, .owner_id = &key_.id},

@@ -59,7 +59,7 @@ struct DEGCustomDataMeshMasks {
   {
   }
 
-  explicit DEGCustomDataMeshMasks(const CustomData_MeshMasks *other);
+  explicit DEGCustomDataMeshMasks(const CustomData_MeshMasks &other);
 
   DEGCustomDataMeshMasks &operator|=(const DEGCustomDataMeshMasks &other)
   {

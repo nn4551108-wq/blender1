@@ -42,7 +42,7 @@ static const EnumPropertyItem prop_fit_method_items[] = {
 
 static wmOperatorStatus edbm_circularize_exec(bContext *C, wmOperator *op)
 {
-  const Main *bmain = CTX_data_main(C);
+  const Main &bmain = *CTX_data_main(C);
   const Scene *scene = CTX_data_scene(C);
   ViewLayer *view_layer = CTX_data_view_layer(C);
 
@@ -61,21 +61,21 @@ static wmOperatorStatus edbm_circularize_exec(bContext *C, wmOperator *op)
   RNA_boolean_get_array(op->ptr, "lock", lock);
 
   const Vector<Object *> objects = BKE_view_layer_array_from_objects_in_edit_mode_unique_data(
-      *bmain, scene, view_layer, CTX_wm_view3d(C));
+      bmain, scene, view_layer, CTX_wm_view3d(*C));
   bool changed_multi = false;
   bool has_valid_selection = false;
 
   for (Object *obedit : objects) {
-    BMesh *bm = BKE_editmesh_bmesh_ensure(obedit);
-    if (bm->totvertsel < 3) {
+    BMesh &bm = *BKE_editmesh_bmesh_ensure(obedit);
+    if (bm.totvertsel < 3) {
       continue;
     }
     has_valid_selection = true;
     bool mirror_axis[3];
-    BKE_object_get_mirror_axes(obedit, mirror_axis);
+    BKE_object_get_mirror_axes(*obedit, mirror_axis);
 
     if (!EDBM_op_callf(
-            bm,
+            &bm,
             op,
             "circularize geom=%hvef factor=%f flatten=%f regular=%b inner_strength=%f "
             "inner_falloff=%f fit_method=%i custom_radius=%f angle=%f lock_x=%b lock_y=%b "
@@ -102,7 +102,7 @@ static wmOperatorStatus edbm_circularize_exec(bContext *C, wmOperator *op)
     EDBMUpdate_Params params{};
     params.calc_looptris = true;
     params.calc_normals = true;
-    EDBM_update(id_cast<Mesh *>(obedit->data), &params);
+    EDBM_update(*id_cast<Mesh *>(obedit->data), params);
   }
   if (!changed_multi) {
     if (!has_valid_selection) {
@@ -136,10 +136,10 @@ static void edbm_circularize_ui(bContext * /*C*/, wmOperator *op)
   layout.prop(op->ptr, "flatten", UI_ITEM_NONE, std::nullopt, ICON_NONE);
 
   ui::Layout &lock_row = layout.row(true, IFACE_("Lock"));
-  PropertyRNA *lock_prop = RNA_struct_find_property(op->ptr, "lock");
-  lock_row.prop(op->ptr, lock_prop, 0, 0, ui::ITEM_R_TOGGLE, "X", ICON_NONE);
-  lock_row.prop(op->ptr, lock_prop, 1, 0, ui::ITEM_R_TOGGLE, "Y", ICON_NONE);
-  lock_row.prop(op->ptr, lock_prop, 2, 0, ui::ITEM_R_TOGGLE, "Z", ICON_NONE);
+  PropertyRNA &lock_prop = *RNA_struct_find_property(op->ptr, "lock");
+  lock_row.prop(*op->ptr, lock_prop, 0, 0, ui::ITEM_R_TOGGLE, "X", ICON_NONE);
+  lock_row.prop(*op->ptr, lock_prop, 1, 0, ui::ITEM_R_TOGGLE, "Y", ICON_NONE);
+  lock_row.prop(*op->ptr, lock_prop, 2, 0, ui::ITEM_R_TOGGLE, "Z", ICON_NONE);
 }
 
 void MESH_OT_circularize(wmOperatorType *ot)
@@ -175,7 +175,7 @@ void MESH_OT_circularize(wmOperatorType *ot)
                        "Rotate the circle",
                        -std::numbers::pi_v<float> * 2.0f,
                        std::numbers::pi_v<float> * 2.0f);
-  RNA_def_property_subtype(prop, PROP_ANGLE);
+  RNA_def_property_subtype(*prop, PROP_ANGLE);
   RNA_def_boolean(
       ot->srna, "use_custom_radius", false, "Use Custom Radius", "Enable custom radius");
   RNA_def_float(ot->srna,

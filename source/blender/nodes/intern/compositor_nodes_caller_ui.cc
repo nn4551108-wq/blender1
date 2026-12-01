@@ -143,7 +143,7 @@ static void draw_property_for_socket(DrawGroupInputsContext &ctx,
       break;
     }
     case SOCK_FONT: {
-      template_id(&row,
+      template_id(row,
                   &ctx.C,
                   socket_props_ptr,
                   "value",
@@ -304,13 +304,13 @@ static void draw_error_message(const bNodeTree &tree, ui::Layout &layout, const 
 }
 
 void draw_compositor_nodes_modifier_ui(const bContext &C,
-                                       PointerRNA *modifier_ptr,
+                                       PointerRNA &modifier_ptr,
                                        ui::Layout &layout)
 {
   Main *bmain = CTX_data_main(&C);
   PointerRNA bmain_ptr = RNA_main_pointer_create(bmain);
-  SequencerCompositorModifierData &cmd = *modifier_ptr->data_as<SequencerCompositorModifierData>();
-  PointerRNA properties_ptr = RNA_pointer_get(modifier_ptr, "properties");
+  SequencerCompositorModifierData &cmd = *modifier_ptr.data_as<SequencerCompositorModifierData>();
+  PointerRNA properties_ptr = RNA_pointer_get(&modifier_ptr, "properties");
   DrawGroupInputsContext ctx{C, cmd.node_group, &properties_ptr, &bmain_ptr};
 
   layout.use_property_split_set(true);
@@ -319,7 +319,7 @@ void draw_compositor_nodes_modifier_ui(const bContext &C,
     const char *newop = (cmd.node_group == nullptr) ?
                             "node.new_compositor_sequencer_node_group" :
                             "node.duplicate_compositing_modifier_node_group";
-    template_id(&layout, &C, modifier_ptr, "node_group", newop, nullptr, nullptr);
+    template_id(layout, &C, &modifier_ptr, "node_group", newop, nullptr, nullptr);
   }
 
   const StripModifierData &smd = cmd.modifier;
@@ -346,32 +346,32 @@ void draw_compositor_nodes_modifier_ui(const bContext &C,
   }
 
   if (ui::Layout *mask_input_layout = layout.panel_prop(
-          &C, modifier_ptr, "open_mask_input_panel", IFACE_("Mask Input")))
+          &C, &modifier_ptr, "open_mask_input_panel", IFACE_("Mask Input")))
   {
-    draw_mask_input_type_settings(C, *mask_input_layout, modifier_ptr);
+    draw_mask_input_type_settings(C, *mask_input_layout, &modifier_ptr);
   }
 }
 
-void draw_compositor_nodes_effect_ui(const bContext &C, PointerRNA *strip_ptr, ui::Layout &layout)
+void draw_compositor_nodes_effect_ui(const bContext &C, PointerRNA &strip_ptr, ui::Layout &layout)
 {
-  Strip &strip = *strip_ptr->data_as<Strip>();
+  Strip &strip = *strip_ptr.data_as<Strip>();
   if (strip.type != STRIP_TYPE_COMPOSITOR || strip.effectdata == nullptr) {
     return;
   }
-  const auto *comp = static_cast<const CompositorEffectVars *>(strip.effectdata);
-  if (comp->node_group == nullptr || ID_MISSING(comp->node_group)) {
+  const auto &comp = *static_cast<const CompositorEffectVars *>(strip.effectdata);
+  if (comp.node_group == nullptr || ID_MISSING(comp.node_group)) {
     return;
   }
 
   Main *bmain = CTX_data_main(&C);
   PointerRNA bmain_ptr = RNA_main_pointer_create(bmain);
-  Scene *sequencer_scene = CTX_data_sequencer_scene(&C);
-  PointerRNA properties_ptr = RNA_pointer_get(strip_ptr, "properties");
+  const Scene *sequencer_scene = CTX_data_sequencer_scene(&C);
+  PointerRNA properties_ptr = RNA_pointer_get(&strip_ptr, "properties");
   if (!properties_ptr) {
     return;
   }
 
-  bNodeTree &tree = *comp->node_group;
+  bNodeTree &tree = *comp.node_group;
   tree.ensure_interface_cache();
 
   DrawGroupInputsContext ctx{C, &tree, &properties_ptr, &bmain_ptr};

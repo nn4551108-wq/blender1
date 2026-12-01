@@ -60,7 +60,7 @@ bool FixedObject::finalize()
 	return true;
 }
 
-const Frame& FixedObject::getPose(const unsigned int frameIndex)
+const Frame& FixedObject::getPose(const unsigned int frameIndex) const
 {
 	if (frameIndex < m_nframe) {
 		return m_frameArray[frameIndex].second;

@@ -506,7 +506,7 @@ void SourceProcessor::lower_entry_points(Parser &parser)
 
 /* Removes entry point arguments to make it compatible with the legacy code.
  * Has to run after mutation related to function arguments. */
-void SourceProcessor::lower_entry_points_signature(Parser &parser)
+void SourceProcessor::lower_entry_points_signature(Parser &parser) const
 {
   using namespace metadata;
 

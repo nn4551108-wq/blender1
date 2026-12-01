@@ -23,13 +23,13 @@ namespace blender::seq {
 /* -------------------------------------------------------------------- */
 /* Alpha Over Effect */
 
-static void init_alpha_over_or_under(Strip *strip)
+static void init_alpha_over_or_under(Strip &strip)
 {
-  Strip *input1 = strip->input1;
-  Strip *input2 = strip->input2;
+  Strip *input1 = strip.input1;
+  Strip *input2 = strip.input2;
 
-  strip->input2 = input1;
-  strip->input1 = input2;
+  strip.input2 = input1;
+  strip.input1 = input2;
 }
 
 static bool alpha_opaque(uchar alpha)
@@ -78,8 +78,8 @@ struct AlphaOverEffectOp {
   float factor;
 };
 
-static SeqResult do_alphaover_effect(const RenderData *context,
-                                     SeqRenderState * /*state*/,
+static SeqResult do_alphaover_effect(const RenderData &context,
+                                     SeqRenderState & /*state*/,
                                      Strip * /*strip*/,
                                      float /*timeline_frame*/,
                                      float fac,
@@ -131,8 +131,8 @@ struct AlphaUnderEffectOp {
   float factor;
 };
 
-static SeqResult do_alphaunder_effect(const RenderData *context,
-                                      SeqRenderState * /*state*/,
+static SeqResult do_alphaunder_effect(const RenderData &context,
+                                      SeqRenderState & /*state*/,
                                       Strip * /*strip*/,
                                       float /*timeline_frame*/,
                                       float fac,
@@ -333,8 +333,8 @@ struct BlendModeEffectOp {
   float factor;
 };
 
-static SeqResult do_blend_mode_effect(const RenderData *context,
-                                      SeqRenderState * /*state*/,
+static SeqResult do_blend_mode_effect(const RenderData &context,
+                                      SeqRenderState & /*state*/,
                                       Strip *strip,
                                       float /*timeline_frame*/,
                                       float fac,
@@ -353,21 +353,21 @@ static SeqResult do_blend_mode_effect(const RenderData *context,
 /* -------------------------------------------------------------------- */
 /* Color Mix Effect */
 
-static void init_colormix_effect(Strip *strip)
+static void init_colormix_effect(Strip &strip)
 {
-  strip->effectdata = MEM_new<ColorMixVars>("colormixvars");
+  strip.effectdata = MEM_new<ColorMixVars>("colormixvars");
 }
 
-static void free_colormix_effect(Strip *strip, const bool /*do_id_user*/)
+static void free_colormix_effect(Strip &strip, const bool /*do_id_user*/)
 {
-  if (strip->effectdata) {
-    MEM_delete(static_cast<ColorMixVars *>(strip->effectdata));
-    strip->effectdata = nullptr;
+  if (strip.effectdata) {
+    MEM_delete(static_cast<ColorMixVars *>(strip.effectdata));
+    strip.effectdata = nullptr;
   }
 }
 
-static SeqResult do_colormix_effect(const RenderData *context,
-                                    SeqRenderState * /*state*/,
+static SeqResult do_colormix_effect(const RenderData &context,
+                                    SeqRenderState & /*state*/,
                                     Strip *strip,
                                     float /*timeline_frame*/,
                                     float /*fac*/,
@@ -376,10 +376,10 @@ static SeqResult do_colormix_effect(const RenderData *context,
 {
   PRF_scope_with_name("SeqFxColorMix", ProfileCategory::Draw);
   SeqResult dst = prepare_effect_imbufs(context, src1, src2);
-  const ColorMixVars *data = static_cast<const ColorMixVars *>(strip->effectdata);
+  const ColorMixVars &data = *static_cast<const ColorMixVars *>(strip->effectdata);
   BlendModeEffectOp op;
-  op.blend_mode = data->blend_effect;
-  op.factor = data->factor;
+  op.blend_mode = data.blend_effect;
+  op.factor = data.factor;
   apply_effect_op(op, src1.image, src2.image, dst.image);
   return dst;
 }

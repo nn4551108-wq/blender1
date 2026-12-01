@@ -95,7 +95,7 @@ void SteerableViewMap::Reset()
   Build();
 }
 
-double SteerableViewMap::ComputeWeight(const Vec2d &dir, uint i)
+double SteerableViewMap::ComputeWeight(const Vec2d &dir, uint i) const
 {
   double dotp = fabs(dir * _directions[i]);
   if (dotp < _bound) {
@@ -135,7 +135,7 @@ double *SteerableViewMap::AddFEdge(FEdge *iFEdge)
   return res;
 }
 
-uint SteerableViewMap::getSVMNumber(Vec2f dir)
+uint SteerableViewMap::getSVMNumber(Vec2f dir) const
 {
   // soc uint res = 0;
   real norm = dir.norm();
@@ -159,7 +159,7 @@ uint SteerableViewMap::getSVMNumber(uint id)
 {
   map<uint, double *>::iterator o = _mapping.find(id);
   if (o != _mapping.end()) {
-    double *wvalues = (*o).second;
+    const double *wvalues = (*o).second;
     double maxw = 0.0;
     uint winner = _nbOrientations + 1;
     for (uint i = 0; i < _nbOrientations; ++i) {
@@ -192,9 +192,12 @@ void SteerableViewMap::buildImagesPyramids(GrayImage **steerableBases,
   }
 }
 
-float SteerableViewMap::readSteerableViewMapPixel(uint iOrientation, int iLevel, int x, int y)
+float SteerableViewMap::readSteerableViewMapPixel(uint iOrientation,
+                                                  int iLevel,
+                                                  int x,
+                                                  int y) const
 {
-  ImagePyramid *pyramid = _imagesPyramids[iOrientation];
+  const ImagePyramid *pyramid = _imagesPyramids[iOrientation];
   if (!pyramid) {
     if (blender::G.debug & blender::G_DEBUG_FREESTYLE) {
       cout << "Warning: this steerable ViewMap level doesn't exist" << endl;
@@ -213,7 +216,7 @@ float SteerableViewMap::readSteerableViewMapPixel(uint iOrientation, int iLevel,
   return v;
 }
 
-float SteerableViewMap::readCompleteViewMapPixel(int iLevel, int x, int y)
+float SteerableViewMap::readCompleteViewMapPixel(int iLevel, int x, int y) const
 {
   return readSteerableViewMapPixel(_nbOrientations, iLevel, x, y);
 }
@@ -244,11 +247,11 @@ void SteerableViewMap::saveSteerableViewMap() const
     for (int j = 0; j < _imagesPyramids[i]->getNumberOfLevels(); ++j) {  // soc
       float coeff = 1.0f;  // 1 / 255.0f; // 100 * 255; // * pow(2, j);
       // soc QImage qtmp(ow, oh, QImage::Format_RGB32);
-      blender::ImBuf *ibuf = IMB_allocImBuf(ow, oh, blender::ImBufFlags::ByteData);
+      blender::ImBuf &ibuf = *IMB_allocImBuf(ow, oh, blender::ImBufFlags::ByteData);
       int rowbytes = ow * 4;
       uchar *pix;
 
-      uchar *byte_data = ibuf->byte_data_for_write();
+      uchar *byte_data = ibuf.byte_data_for_write();
       for (int y = 0; y < oh; ++y) {    // soc
         for (int x = 0; x < ow; ++x) {  // soc
           int c = int(coeff * _imagesPyramids[i]->pixel(x, y, j));
@@ -266,8 +269,8 @@ void SteerableViewMap::saveSteerableViewMap() const
       // soc qtmp.save(base+QString::number(i)+"-"+QString::number(j)+".png", "PNG");
       filepath << base;
       filepath << i << "-" << j << ".png";
-      ibuf->ftype = blender::IMB_FTYPE_PNG;
-      IMB_save_image(ibuf, const_cast<char *>(filepath.str().c_str()), blender::ImBufFlags::Zero);
+      ibuf.ftype = blender::IMB_FTYPE_PNG;
+      IMB_save_image(&ibuf, const_cast<char *>(filepath.str().c_str()), blender::ImBufFlags::Zero);
     }
 #if 0
     QString base("SteerableViewMap");

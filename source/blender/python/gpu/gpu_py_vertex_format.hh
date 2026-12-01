@@ -23,6 +23,6 @@ struct BPyGPUVertFormat {
   GPUVertFormat fmt;
 };
 
-[[nodiscard]] PyObject *BPyGPUVertFormat_CreatePyObject(GPUVertFormat *fmt);
+[[nodiscard]] PyObject *BPyGPUVertFormat_CreatePyObject(const GPUVertFormat *fmt);
 
 }  // namespace blender

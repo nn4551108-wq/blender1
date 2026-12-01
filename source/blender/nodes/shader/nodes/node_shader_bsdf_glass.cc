@@ -76,14 +76,14 @@ static void node_shader_init_glass(bNodeTree * /*ntree*/, bNode *node)
   node->custom1 = SHD_GLOSSY_MULTI_GGX;
 }
 
-static int node_shader_gpu_bsdf_glass(GPUMaterial *mat,
-                                      bNode *node,
+static int node_shader_gpu_bsdf_glass(GPUMaterial &mat,
+                                      bNode &node,
                                       bNodeExecData * /*execdata*/,
                                       GPUNodeStack *in,
                                       GPUNodeStack *out)
 {
   if (!in[5].link) {
-    GPU_link(mat, "world_normals_get", GPU_shading_data(), &in[5].link);
+    GPU_link(mat, "world_normals_get", &GPU_shading_data(), &in[5].link);
   }
 
   GPU_material_flag_set(mat, GPU_MATFLAG_GLOSSY | GPU_MATFLAG_REFRACT);
@@ -93,16 +93,16 @@ static int node_shader_gpu_bsdf_glass(GPUMaterial *mat,
         mat, GPU_MATFLAG_REFLECTION_MAYBE_COLORED | GPU_MATFLAG_REFRACTION_MAYBE_COLORED);
   }
 
-  float use_multi_scatter = (node->custom1 == SHD_GLOSSY_MULTI_GGX) ? 1.0f : 0.0f;
+  float use_multi_scatter = (node.custom1 == SHD_GLOSSY_MULTI_GGX) ? 1.0f : 0.0f;
 
   return GPU_stack_link(mat,
-                        node,
+                        &node,
                         "node_bsdf_glass",
                         in,
                         out,
                         GPU_constant(&use_multi_scatter),
-                        GPU_kernel_globals(),
-                        GPU_shading_data());
+                        &GPU_kernel_globals(),
+                        &GPU_shading_data());
 }
 
 NODE_SHADER_MATERIALX_BEGIN
@@ -141,7 +141,7 @@ void register_node_type_sh_bsdf_glass()
 
   static bke::bNodeType ntype;
 
-  sh_node_type_base(&ntype, "ShaderNodeBsdfGlass"_ustr, SH_NODE_BSDF_GLASS);
+  sh_node_type_base(ntype, "ShaderNodeBsdfGlass"_ustr, SH_NODE_BSDF_GLASS);
   ntype.ui_name = "Glass BSDF";
   ntype.ui_description = "Glass-like shader mixing refraction and reflection at grazing angles";
   ntype.enum_name_legacy = "BSDF_GLASS";

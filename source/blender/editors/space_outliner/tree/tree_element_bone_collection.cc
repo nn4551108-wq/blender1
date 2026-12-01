@@ -31,7 +31,7 @@ ID *TreeElementBoneCollectionBase::owner_id(bArmature &armature)
   return &armature.id;
 }
 
-void TreeElementBoneCollectionBase::expand(SpaceOutliner & /*space_outliner*/) const
+void TreeElementBoneCollectionBase::expand(const SpaceOutliner & /*space_outliner*/) const
 {
   int index = 0;
   for (BoneCollection *bcoll : armature_.collections_roots()) {
@@ -50,15 +50,15 @@ TreeElementBoneCollection::TreeElementBoneCollection(TreeElement &legacy_te,
   legacy_te.directdata = &bcoll_;
 }
 
-ID *TreeElementBoneCollection::owner_id(bArmature &armature, BoneCollection & /*bcoll*/)
+ID *TreeElementBoneCollection::owner_id(bArmature &armature, const BoneCollection & /*bcoll*/)
 {
   return &armature.id;
 }
 
-void TreeElementBoneCollection::expand(SpaceOutliner & /*space_outliner*/) const
+void TreeElementBoneCollection::expand(const SpaceOutliner & /*space_outliner*/) const
 {
   int index = 0;
-  for (BoneCollection *child_bcoll : armature_.collection_children(&bcoll_)) {
+  for (BoneCollection *child_bcoll : armature_.collection_children(bcoll_)) {
     add_element<TreeElementBoneCollection>({.index = index}, armature_, *child_bcoll);
     index++;
   }

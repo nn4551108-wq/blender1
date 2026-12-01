@@ -65,34 +65,34 @@ std::string NodeParser::node_name(const char *override_output_name) const
   return graph_.unique_node_name(node_, socket_out_name, to_type);
 }
 
-NodeItem NodeParser::create_node(const std::string &category, NodeItem::Type type)
+NodeItem NodeParser::create_node(const std::string &category, NodeItem::Type type) const
 {
   return empty().create_node(category, type);
 }
 
 NodeItem NodeParser::create_node(const std::string &category,
                                  NodeItem::Type type,
-                                 const NodeItem::Inputs &inputs)
+                                 const NodeItem::Inputs &inputs) const
 {
   return empty().create_node(category, type, inputs);
 }
 
-NodeItem NodeParser::create_input(const std::string &name, const NodeItem &item)
+NodeItem NodeParser::create_input(const std::string &name, const NodeItem &item) const
 {
   return empty().create_input(name, item);
 }
 
-NodeItem NodeParser::create_output(const std::string &name, const NodeItem &item)
+NodeItem NodeParser::create_output(const std::string &name, const NodeItem &item) const
 {
   return empty().create_output(name, item);
 }
 
-NodeItem NodeParser::get_input_default(const std::string &name, NodeItem::Type to_type)
+NodeItem NodeParser::get_input_default(const std::string &name, NodeItem::Type to_type) const
 {
   return get_default(*node_->input_by_identifier(UString(name)), to_type);
 }
 
-NodeItem NodeParser::get_input_default(int index, NodeItem::Type to_type)
+NodeItem NodeParser::get_input_default(int index, NodeItem::Type to_type) const
 {
   return get_default(node_->input_socket(index), to_type);
 }
@@ -117,12 +117,12 @@ NodeItem NodeParser::get_input_value(int index, NodeItem::Type to_type)
   return get_input_value(node_->input_socket(index), to_type);
 }
 
-NodeItem NodeParser::get_output_default(const std::string &name, NodeItem::Type to_type)
+NodeItem NodeParser::get_output_default(const std::string &name, NodeItem::Type to_type) const
 {
   return get_default(*node_->output_by_identifier(UString(name)), to_type);
 }
 
-NodeItem NodeParser::get_output_default(int index, NodeItem::Type to_type)
+NodeItem NodeParser::get_output_default(int index, NodeItem::Type to_type) const
 {
   return get_default(node_->output_socket(index), to_type);
 }
@@ -132,7 +132,7 @@ NodeItem NodeParser::empty() const
   return graph_.empty_node();
 }
 
-NodeItem NodeParser::texcoord_node(NodeItem::Type type, const std::string &attribute_name)
+NodeItem NodeParser::texcoord_node(NodeItem::Type type, const std::string &attribute_name) const
 {
   BLI_assert(ELEM(type, NodeItem::Type::Vector2, NodeItem::Type::Vector3));
   std::string name = TEXCOORD_NODE_NAME;
@@ -159,7 +159,7 @@ NodeItem NodeParser::texcoord_node(NodeItem::Type type, const std::string &attri
   return res;
 }
 
-NodeItem NodeParser::get_default(const bNodeSocket &socket, NodeItem::Type to_type)
+NodeItem NodeParser::get_default(const bNodeSocket &socket, NodeItem::Type to_type) const
 {
   NodeItem res = empty();
   if (!NodeItem::is_arithmetic(to_type) && to_type != NodeItem::Type::Any) {

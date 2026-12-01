@@ -1115,10 +1115,10 @@ struct MeshDeformModifierData {
   float *bindcos = nullptr;
 
   /* runtime */
-  void (*bindfunc)(struct Object *object,
-                   struct MeshDeformModifierData *mmd,
-                   struct Mesh *cagemesh,
-                   float *vertexcos,
+  void (*bindfunc)(const struct Object *object,
+                   const struct MeshDeformModifierData &mmd,
+                   struct Mesh &cagemesh,
+                   const float *vertexcos,
                    int verts_num,
                    float cagemat[4][4]) = nullptr;
 };

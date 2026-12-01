@@ -174,7 +174,7 @@ class NormalCycle;
 
 void compute_curvature_tensor(WVertex *start, double radius, NormalCycle &nc);
 
-void compute_curvature_tensor_one_ring(WVertex *start, NormalCycle &nc);
+void compute_curvature_tensor_one_ring(WVertex &start, NormalCycle &nc);
 
 }  // namespace OGF
 

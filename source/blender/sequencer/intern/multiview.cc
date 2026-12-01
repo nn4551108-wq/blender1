@@ -20,9 +20,9 @@
 
 namespace blender::seq {
 
-void seq_anim_add_suffix(Scene *scene, MovieReader *anim, const int view_id)
+void seq_anim_add_suffix(const Scene &scene, MovieReader &anim, const int view_id)
 {
-  const char *suffix = BKE_scene_multiview_view_id_suffix_get(&scene->r, view_id);
+  const char *suffix = BKE_scene_multiview_view_id_suffix_get(scene.r, view_id);
   MOV_set_multiview_suffix(anim, suffix);
 }
 
@@ -34,16 +34,16 @@ int seq_multiview_num_files_get(const Scene *scene, eImageFormat_ViewsFormat vie
     case R_IMF_VIEWS_STEREO_3D:
       return 1; /* Single lossy combined image. */
     case R_IMF_VIEWS_INDIVIDUAL:
-      return BKE_scene_multiview_num_views_get(&scene->r);
+      return BKE_scene_multiview_num_views_get(scene->r);
   }
   BLI_assert_unreachable();
   return 1;
 }
 
 void seq_multiview_name(
-    const Scene *scene, const int view_id, const char *prefix, const char *ext, MutableCStr r_path)
+    const Scene &scene, const int view_id, const char *prefix, const char *ext, MutableCStr r_path)
 {
-  const char *suffix = BKE_scene_multiview_view_id_suffix_get(&scene->r, view_id);
+  const char *suffix = BKE_scene_multiview_view_id_suffix_get(scene.r, view_id);
   BLI_assert(ext != nullptr && suffix != nullptr && prefix != nullptr);
   SNPRINTF(r_path, "%s%s%s", prefix, suffix, ext);
 }
@@ -61,7 +61,7 @@ bool seq_multiview_view_filepath_get(const Scene &scene,
     return false;
   }
 
-  const char *suffix = BKE_scene_multiview_view_id_suffix_get(&scene.r, view_id);
+  const char *suffix = BKE_scene_multiview_view_id_suffix_get(scene.r, view_id);
   if (r_suffix != nullptr) {
     *r_suffix = suffix;
   }

@@ -33,7 +33,7 @@ class Interpreter {
     return _language;
   }
 
-  virtual void reset() = 0;
+  virtual void reset() const = 0;
 
  protected:
   string _language;

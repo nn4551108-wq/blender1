@@ -66,7 +66,7 @@ static void light_copy_data(Main *bmain,
                             const int flag)
 {
   Light *la_dst = id_cast<Light *>(id_dst);
-  const Light *la_src = id_cast<const Light *>(id_src);
+  const Light &la_src = *id_cast<const Light *>(id_src);
 
   const bool is_localized = (flag & LIB_ID_CREATE_LOCAL) != 0;
   /* We always need allocation of our private ID data.
@@ -75,14 +75,14 @@ static void light_copy_data(Main *bmain,
   const int flag_embedded_id_data = (flag & ~LIB_ID_CREATE_NO_ALLOCATE) |
                                     LIB_ID_CREATE_NO_USER_REFCOUNT;
 
-  if (la_src->nodetree) {
+  if (la_src.nodetree) {
     if (is_localized) {
-      la_dst->nodetree = bke::node_tree_localize(la_src->nodetree, &la_dst->id);
+      la_dst->nodetree = bke::node_tree_localize(la_src.nodetree, &la_dst->id);
     }
     else {
       BKE_id_copy_in_lib(bmain,
                          owner_library,
-                         &la_src->nodetree->id,
+                         &la_src.nodetree->id,
                          &la_dst->id,
                          reinterpret_cast<ID **>(&la_dst->nodetree),
                          flag_embedded_id_data);
@@ -90,7 +90,7 @@ static void light_copy_data(Main *bmain,
   }
 
   if ((flag & LIB_ID_COPY_NO_PREVIEW) == 0) {
-    BKE_previewimg_id_copy(&la_dst->id, &la_src->id);
+    BKE_previewimg_id_copy(la_dst->id, &la_src.id);
   }
   else {
     la_dst->preview = nullptr;
@@ -99,72 +99,72 @@ static void light_copy_data(Main *bmain,
 
 static void light_free_data(ID *id)
 {
-  Light *la = id_cast<Light *>(id);
+  Light &la = *id_cast<Light *>(id);
 
   /* is no lib link block, but light extension */
-  if (la->nodetree) {
-    bke::node_tree_free_embedded_tree(la->nodetree);
-    MEM_delete(la->nodetree);
-    la->nodetree = nullptr;
+  if (la.nodetree) {
+    bke::node_tree_free_embedded_tree(*la.nodetree);
+    MEM_delete(la.nodetree);
+    la.nodetree = nullptr;
   }
 
-  BKE_previewimg_id_free(&la->id);
-  BKE_icon_id_delete(&la->id);
-  la->id.icon_id = 0;
+  BKE_previewimg_id_free(&la.id);
+  BKE_icon_id_delete(la.id);
+  la.id.icon_id = 0;
 }
 
 static void light_foreach_id(ID *id, LibraryForeachIDData *data)
 {
-  Light *lamp = reinterpret_cast<Light *>(id);
+  Light &lamp = *reinterpret_cast<Light *>(id);
 
-  if (lamp->nodetree) {
+  if (lamp.nodetree) {
     /* nodetree **are owned by IDs**, treat them as mere sub-data and not real ID! */
     BKE_LIB_FOREACHID_PROCESS_FUNCTION_CALL(
-        data, BKE_library_foreach_ID_embedded(data, (ID **)&lamp->nodetree));
+        data, BKE_library_foreach_ID_embedded(data, (ID **)&lamp.nodetree));
   }
 }
 
 static void light_foreach_working_space_color(ID *id, const IDTypeForeachColorFunctionCallback &fn)
 {
-  Light *la = id_cast<Light *>(id);
+  Light &la = *id_cast<Light *>(id);
 
-  fn.single(&la->r);
+  fn.single(&la.r);
 }
 
 static void light_blend_write(BlendWriter *writer, ID *id, const void *id_address)
 {
-  Light *la = id_cast<Light *>(id);
+  Light &la = *id_cast<Light *>(id);
 
   /* Forward compatibility for energy. */
-  la->energy_deprecated = la->energy * exp2f(la->exposure);
-  if (la->type == LA_AREA) {
-    la->energy_deprecated /= M_PI_4;
+  la.energy_deprecated = la.energy * exp2f(la.exposure);
+  if (la.type == LA_AREA) {
+    la.energy_deprecated /= M_PI_4;
   }
 
   /* Forward compatibility for Use Nodes. */
-  la->use_nodes = true;
+  la.use_nodes = true;
 
   /* write LibData */
-  writer->write_id_struct(id_address, la);
-  BKE_id_blend_write(writer, &la->id);
+  writer->write_id_struct(id_address, &la);
+  BKE_id_blend_write(*writer, la.id);
 
   /* Node-tree is integral part of lights, no libdata. */
-  if (la->nodetree) {
-    BLO_Write_IDBuffer temp_embedded_id_buffer{la->nodetree->id, writer};
-    bNodeTree *temp_ntree = reinterpret_cast<bNodeTree *>(temp_embedded_id_buffer.get());
-    writer->write_embedded_id_struct(la->nodetree, temp_ntree);
-    bke::node_tree_blend_write(writer, temp_ntree);
+  if (la.nodetree) {
+    BLO_Write_IDBuffer temp_embedded_id_buffer{la.nodetree->id, *writer};
+    bNodeTree &temp_ntree = *reinterpret_cast<bNodeTree *>(temp_embedded_id_buffer.get());
+    writer->write_embedded_id_struct(la.nodetree, &temp_ntree);
+    bke::node_tree_blend_write(*writer, temp_ntree);
   }
 
-  BKE_previewimg_blend_write(writer, la->preview);
+  BKE_previewimg_blend_write(*writer, la.preview);
 }
 
 static void light_blend_read_data(BlendDataReader *reader, ID *id)
 {
-  Light *la = id_cast<Light *>(id);
+  Light &la = *id_cast<Light *>(id);
 
-  BLO_read_struct(reader, PreviewImage, &la->preview);
-  BKE_previewimg_blend_read(reader, la->preview);
+  BLO_read_struct(*reader, PreviewImage, &la.preview);
+  BKE_previewimg_blend_read(*reader, la.preview);
 }
 
 IDTypeInfo IDType_ID_LA = {
@@ -206,14 +206,14 @@ Light *BKE_light_add(Main *bmain, const char *name)
 
   la = BKE_id_new<Light>(bmain, name);
 
-  nodes::node_tree_shader_default(nullptr, bmain, &la->id);
+  nodes::node_tree_shader_default(nullptr, bmain, la->id);
 
   return la;
 }
 
-void BKE_light_eval(Depsgraph *depsgraph, Light *la)
+void BKE_light_eval(const Depsgraph *depsgraph, const Light &la)
 {
-  DEG_debug_print_eval(depsgraph, __func__, la->id.name, la);
+  DEG_debug_print_eval(depsgraph, __func__, la.id.name, &la);
 }
 
 float BKE_light_power(const Light &light)

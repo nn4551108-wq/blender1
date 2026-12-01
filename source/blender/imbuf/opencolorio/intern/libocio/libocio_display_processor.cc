@@ -102,11 +102,11 @@ static void adjust_for_hdr_image_file(const LibOCIOConfig &config,
   /* Convert HDR PQ and HLG images from 100 nits to 203 nits convention. */
   const LibOCIODisplay *display = static_cast<const LibOCIODisplay *>(
       config.get_display_by_name(display_name));
-  const LibOCIOView *view = (display) ? static_cast<const LibOCIOView *>(
-                                            display->get_view_by_name(view_name)) :
-                                        nullptr;
+  const LibOCIOView &view = *(
+      (display) ? static_cast<const LibOCIOView *>(display->get_view_by_name(view_name)) :
+                  nullptr);
   const LibOCIOColorSpace *display_colorspace = static_cast<const LibOCIOColorSpace *>(
-      view->display_colorspace());
+      view.display_colorspace());
 
   if (display_colorspace == nullptr || !display_colorspace->is_display_referred()) {
     return;
@@ -389,7 +389,7 @@ OCIO_NAMESPACE::TransformRcPtr create_ocio_display_transform(
       look_output = OCIO_NAMESPACE::LookTransform::GetLooksResultColorSpace(
           ocio_config, ocio_config->getCurrentContext(), look.c_str());
     }
-    catch (OCIO_NAMESPACE::Exception &exception) {
+    catch (const OCIO_NAMESPACE::Exception &exception) {
       report_exception(exception);
       return nullptr;
     }
@@ -559,7 +559,7 @@ OCIO_NAMESPACE::ConstProcessorRcPtr create_ocio_display_processor(
   try {
     p = ocio_config->getProcessor(group);
   }
-  catch (Exception &exception) {
+  catch (const Exception &exception) {
     report_exception(exception);
     return nullptr;
   }

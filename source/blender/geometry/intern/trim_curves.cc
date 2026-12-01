@@ -580,7 +580,7 @@ static void sample_interval_bezier(const Span<float3> src_positions,
  * \{ */
 
 static void trim_attribute_linear(const bke::CurvesGeometry &src_curves,
-                                  bke::CurvesGeometry &dst_curves,
+                                  const bke::CurvesGeometry &dst_curves,
                                   const IndexMask &selection,
                                   const Span<bke::curves::CurvePoint> start_points,
                                   const Span<bke::curves::CurvePoint> end_points,

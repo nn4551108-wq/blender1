@@ -94,7 +94,7 @@ SimpleOperation *ConversionOperation::construct_if_needed(Context &context,
   return nullptr;
 }
 
-void ConversionOperation::execute_single(const Result &input, Result &output)
+void ConversionOperation::execute_single(const Result &input, Result &output) const
 {
   const bke::DataTypeConversions &conversions = bke::get_implicit_type_conversions();
   conversions.convert_to_initialized_n(
@@ -102,7 +102,7 @@ void ConversionOperation::execute_single(const Result &input, Result &output)
       GMutableSpan(output.single_value().type(), output.single_value().get(), 1));
 }
 
-void ConversionOperation::execute_cpu(const Result &input, Result &output)
+void ConversionOperation::execute_cpu(const Result &input, const Result &output) const
 {
   const bke::DataTypeConversions &conversions = bke::get_implicit_type_conversions();
   conversions.convert_to_initialized_n(input.cpu_data(), output.cpu_data_for_write());

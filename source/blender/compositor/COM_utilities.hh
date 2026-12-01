@@ -20,7 +20,7 @@
 namespace blender::compositor {
 
 /* Returns true if the socket is available and not virtual. Returns false otherwise. */
-bool is_socket_available(const bNodeSocket *socket);
+bool is_socket_available(const bNodeSocket &socket);
 
 /* Get the output socket linked to the given node input. If the input is not linked to an output,
  * a null output is returned. */
@@ -32,7 +32,7 @@ ResultType socket_data_type_to_result_type(const eNodeSocketDatatype data_type,
                                            const std::optional<int> dimensions = std::nullopt);
 
 /* Get the result type that corresponds to the type of the given socket. */
-ResultType get_node_socket_result_type(const bNodeSocket *socket);
+ResultType get_node_socket_result_type(const bNodeSocket &socket);
 
 /* Get the result type that corresponds to the type of the given interface socket. */
 ResultType get_node_interface_socket_result_type(const bNodeTreeInterfaceSocket &socket);
@@ -41,7 +41,7 @@ ResultType get_node_interface_socket_result_type(const bNodeTreeInterfaceSocket 
 bool is_pixel_node(const bNode &node);
 
 /* Get the input descriptor of the given input socket. */
-InputDescriptor input_descriptor_from_input_socket(const bNodeSocket *socket);
+InputDescriptor input_descriptor_from_input_socket(const bNodeSocket &socket);
 
 /* Get the input descriptor of the given interface input of the given node group. */
 InputDescriptor input_descriptor_from_interface_input(const bNodeTree &node_group,

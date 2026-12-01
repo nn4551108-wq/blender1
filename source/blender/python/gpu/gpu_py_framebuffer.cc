@@ -35,9 +35,9 @@ namespace blender {
 /** \name gpu::FrameBuffer Common Utilities
  * \{ */
 
-static int pygpu_framebuffer_valid_check(BPyGPUFrameBuffer *bpygpu_fb)
+static int pygpu_framebuffer_valid_check(const BPyGPUFrameBuffer &bpygpu_fb)
 {
-  if (bpygpu_fb->fb == nullptr) [[unlikely]] {
+  if (bpygpu_fb.fb == nullptr) [[unlikely]] {
     PyErr_SetString(PyExc_ReferenceError, "GPU framebuffer was freed, no further access is valid");
     return -1;
   }
@@ -62,18 +62,18 @@ static void pygpu_framebuffer_free_if_possible(gpu::FrameBuffer *fb)
   }
 }
 
-static void pygpu_framebuffer_free_safe(BPyGPUFrameBuffer *self)
+static void pygpu_framebuffer_free_safe(BPyGPUFrameBuffer &self)
 {
-  if (self->fb) {
+  if (self.fb) {
 #ifndef GPU_NO_USE_PY_REFERENCES
-    GPU_framebuffer_py_reference_set(self->fb, nullptr);
-    if (!self->shared_reference)
+    GPU_framebuffer_py_reference_set(*self.fb, nullptr);
+    if (!self.shared_reference)
 #endif
     {
-      pygpu_framebuffer_free_if_possible(self->fb);
+      pygpu_framebuffer_free_if_possible(self.fb);
     }
 
-    self->fb = nullptr;
+    self.fb = nullptr;
   }
 }
 
@@ -89,11 +89,11 @@ static bool pygpu_framebuffer_stack_push_and_bind_or_error(gpu::FrameBuffer *fb)
     return false;
   }
   GPU_framebuffer_push(GPU_framebuffer_active_get());
-  GPU_framebuffer_bind(fb);
+  GPU_framebuffer_bind(*fb);
   return true;
 }
 
-static bool pygpu_framebuffer_stack_pop_and_restore_or_error(gpu::FrameBuffer *fb)
+static bool pygpu_framebuffer_stack_pop_and_restore_or_error(const gpu::FrameBuffer *fb)
 {
   if (GPU_framebuffer_stack_level_get() == 0) {
     PyErr_SetString(PyExc_RuntimeError, "Minimum framebuffer stack depth reached");
@@ -105,7 +105,7 @@ static bool pygpu_framebuffer_stack_pop_and_restore_or_error(gpu::FrameBuffer *f
     return false;
   }
 
-  gpu::FrameBuffer *fb_prev = GPU_framebuffer_pop();
+  gpu::FrameBuffer &fb_prev = *GPU_framebuffer_pop();
   GPU_framebuffer_bind(fb_prev);
   return true;
 }
@@ -133,7 +133,7 @@ static void pygpu_framebuffer_stack_context__tp_dealloc(PyFrameBufferStackContex
 
 static PyObject *pygpu_framebuffer_stack_context_enter(PyFrameBufferStackContext *self)
 {
-  PYGPU_FRAMEBUFFER_CHECK_OBJ(self->py_fb);
+  PYGPU_FRAMEBUFFER_CHECK_OBJ(*self->py_fb);
 
   /* sanity - should never happen */
   if (self->level != -1) {
@@ -152,7 +152,7 @@ static PyObject *pygpu_framebuffer_stack_context_enter(PyFrameBufferStackContext
 static PyObject *pygpu_framebuffer_stack_context_exit(PyFrameBufferStackContext *self,
                                                       PyObject * /*args*/)
 {
-  PYGPU_FRAMEBUFFER_CHECK_OBJ(self->py_fb);
+  PYGPU_FRAMEBUFFER_CHECK_OBJ(*self->py_fb);
 
   /* sanity - should never happen */
   if (self->level == -1) {
@@ -259,12 +259,12 @@ PyDoc_STRVAR(
     "   Context manager to ensure balanced bind calls, even in the case of an error.\n");
 static PyObject *pygpu_framebuffer_bind(BPyGPUFrameBuffer *self)
 {
-  PyFrameBufferStackContext *ret = PyObject_New(PyFrameBufferStackContext,
-                                                &FramebufferStackContext_Type);
-  ret->py_fb = self;
-  ret->level = -1;
+  PyFrameBufferStackContext &ret = *PyObject_New(PyFrameBufferStackContext,
+                                                 &FramebufferStackContext_Type);
+  ret.py_fb = self;
+  ret.level = -1;
   Py_INCREF(self);
-  return reinterpret_cast<PyObject *>(ret);
+  return reinterpret_cast<PyObject *>(&ret);
 }
 
 /** \} */
@@ -277,7 +277,7 @@ static PyObject *pygpu_framebuffer_bind(BPyGPUFrameBuffer *self)
  * PyObject *o can be nullptr, Py_None, BPyGPUTexture or a dictionary containing the keyword
  * "texture" and the optional keywords "layer" and "mip". Returns false on error. In this case, a
  * python message will be raised and GPUAttachment will not be touched. */
-static bool pygpu_framebuffer_new_parse_arg(PyObject *o, GPUAttachment *r_attach)
+static bool pygpu_framebuffer_new_parse_arg(PyObject *o, GPUAttachment &r_attach)
 {
   GPUAttachment tmp_attach = GPU_ATTACHMENT_NONE;
 
@@ -332,7 +332,7 @@ static bool pygpu_framebuffer_new_parse_arg(PyObject *o, GPUAttachment *r_attach
     }
   }
 
-  *r_attach = tmp_attach;
+  r_attach = tmp_attach;
   return true;
 }
 
@@ -368,10 +368,10 @@ static PyObject *pygpu_framebuffer__tp_new(PyTypeObject * /*self*/, PyObject *ar
 
   GPUAttachment config[BPYGPU_FB_MAX_COLOR_ATTACHMENT + 1];
 
-  if (!pygpu_framebuffer_new_parse_arg(depth_attachment, &config[0])) {
+  if (!pygpu_framebuffer_new_parse_arg(depth_attachment, config[0])) {
     return nullptr;
   }
-  if (config[0].tex && !GPU_texture_has_depth_format(config[0].tex)) {
+  if (config[0].tex && !GPU_texture_has_depth_format(*config[0].tex)) {
     PyErr_SetString(PyExc_ValueError, "Depth texture with incompatible format");
     return nullptr;
   }
@@ -388,7 +388,7 @@ static PyObject *pygpu_framebuffer__tp_new(PyTypeObject * /*self*/, PyObject *ar
 
       for (int i = 0; i < color_attachements_len; i++) {
         PyObject *o = PySequence_GetItem(color_attachements, i);
-        bool ok = pygpu_framebuffer_new_parse_arg(o, &config[i + 1]);
+        bool ok = pygpu_framebuffer_new_parse_arg(o, config[i + 1]);
         Py_DECREF(o);
         if (!ok) {
           return nullptr;
@@ -396,7 +396,7 @@ static PyObject *pygpu_framebuffer__tp_new(PyTypeObject * /*self*/, PyObject *ar
       }
     }
     else {
-      if (!pygpu_framebuffer_new_parse_arg(color_attachements, &config[1])) {
+      if (!pygpu_framebuffer_new_parse_arg(color_attachements, config[1])) {
         return nullptr;
       }
       color_attachements_len = 1;
@@ -417,7 +417,7 @@ PyDoc_STRVAR(
     ":type: bool\n");
 static PyObject *pygpu_framebuffer_is_bound(BPyGPUFrameBuffer *self, void * /*type*/)
 {
-  PYGPU_FRAMEBUFFER_CHECK_OBJ(self);
+  PYGPU_FRAMEBUFFER_CHECK_OBJ(*self);
   return PyBool_FromLong(GPU_framebuffer_bound(self->fb));
 }
 
@@ -437,7 +437,7 @@ PyDoc_STRVAR(
     "   :type stencil: int | None\n");
 static PyObject *pygpu_framebuffer_clear(BPyGPUFrameBuffer *self, PyObject *args, PyObject *kwds)
 {
-  PYGPU_FRAMEBUFFER_CHECK_OBJ(self);
+  PYGPU_FRAMEBUFFER_CHECK_OBJ(*self);
 
   if (!GPU_framebuffer_bound(self->fb)) {
     return nullptr;
@@ -490,7 +490,7 @@ static PyObject *pygpu_framebuffer_clear(BPyGPUFrameBuffer *self, PyObject *args
     buffers |= GPU_STENCIL_BIT;
   }
 
-  GPU_framebuffer_clear(self->fb, buffers, double4(UNPACK4(col)), depth, stencil);
+  GPU_framebuffer_clear(*self->fb, buffers, double4(UNPACK4(col)), depth, stencil);
   Py_RETURN_NONE;
 }
 
@@ -527,7 +527,7 @@ static PyObject *pygpu_framebuffer_viewport_set(BPyGPUFrameBuffer *self, PyObjec
     return nullptr;
   }
 
-  GPU_framebuffer_viewport_set(self->fb, x, y, xsize, ysize);
+  GPU_framebuffer_viewport_set(*self->fb, x, y, xsize, ysize);
   Py_RETURN_NONE;
 }
 
@@ -542,9 +542,9 @@ PyDoc_STRVAR(
     "   :rtype: tuple[int, int, int, int]\n");
 static PyObject *pygpu_framebuffer_viewport_get(BPyGPUFrameBuffer *self)
 {
-  PYGPU_FRAMEBUFFER_CHECK_OBJ(self);
+  PYGPU_FRAMEBUFFER_CHECK_OBJ(*self);
   int viewport[4];
-  GPU_framebuffer_viewport_get(self->fb, viewport);
+  GPU_framebuffer_viewport_get(*self->fb, viewport);
 
   PyObject *ret = PyTuple_New(4);
   PyTuple_SET_ITEMS(ret,
@@ -586,7 +586,7 @@ static PyObject *pygpu_framebuffer_read_color(BPyGPUFrameBuffer *self,
                                               PyObject *args,
                                               PyObject *kwds)
 {
-  PYGPU_FRAMEBUFFER_CHECK_OBJ(self);
+  PYGPU_FRAMEBUFFER_CHECK_OBJ(*self);
   int x, y, w, h, channels;
   uint slot;
   PyC_StringEnum pygpu_dataformat = {bpygpu_dataformat_items,
@@ -641,7 +641,7 @@ static PyObject *pygpu_framebuffer_read_color(BPyGPUFrameBuffer *self,
     return nullptr;
   }
 
-  int2 extent = GPU_framebuffer_extent_get(self->fb);
+  int2 extent = GPU_framebuffer_extent_get(*self->fb);
   if (x < 0 || w < 0 || x + w > extent.x || y < 0 || h < 0 || y + h > extent.y) {
     PyErr_SetString(PyExc_ValueError,
                     "Trying to read color outside the extent of the framebuffer");
@@ -655,7 +655,7 @@ static PyObject *pygpu_framebuffer_read_color(BPyGPUFrameBuffer *self,
       return nullptr;
     }
 
-    size_t size_curr = bpygpu_Buffer_size(py_buffer);
+    size_t size_curr = bpygpu_Buffer_size(*py_buffer);
     size_t size_expected = w * h * channels *
                            GPU_texture_dataformat_size(
                                eGPUDataFormat(pygpu_dataformat.value_found));
@@ -667,13 +667,13 @@ static PyObject *pygpu_framebuffer_read_color(BPyGPUFrameBuffer *self,
   }
   else {
     const Py_ssize_t shape[3] = {h, w, channels};
-    py_buffer = BPyGPU_Buffer_CreatePyObject(pygpu_dataformat.value_found, shape, 3, nullptr);
-    BLI_assert(bpygpu_Buffer_size(py_buffer) ==
+    py_buffer = &BPyGPU_Buffer_CreatePyObject(pygpu_dataformat.value_found, shape, 3, nullptr);
+    BLI_assert(bpygpu_Buffer_size(*py_buffer) ==
                size_t(w) * size_t(h) * size_t(channels) *
                    GPU_texture_dataformat_size(eGPUDataFormat(pygpu_dataformat.value_found)));
   }
 
-  GPU_framebuffer_read_color(self->fb,
+  GPU_framebuffer_read_color(*self->fb,
                              x,
                              y,
                              w,
@@ -709,7 +709,7 @@ static PyObject *pygpu_framebuffer_read_depth(BPyGPUFrameBuffer *self,
                                               PyObject *args,
                                               PyObject *kwds)
 {
-  PYGPU_FRAMEBUFFER_CHECK_OBJ(self);
+  PYGPU_FRAMEBUFFER_CHECK_OBJ(*self);
   int x, y, w, h;
   BPyGPUBuffer *py_buffer = nullptr;
   PyC_TypeOrNone py_buffer_or_none = PyC_TYPE_OR_NONE_INIT(&BPyGPU_BufferType, &py_buffer);
@@ -732,7 +732,7 @@ static PyObject *pygpu_framebuffer_read_depth(BPyGPUFrameBuffer *self,
     return nullptr;
   }
 
-  int2 extent = GPU_framebuffer_extent_get(self->fb);
+  int2 extent = GPU_framebuffer_extent_get(*self->fb);
   if (x < 0 || w < 0 || x + w > extent.x || y < 0 || h < 0 || y + h > extent.y) {
     PyErr_SetString(PyExc_ValueError,
                     "Trying to read depth outside the extent of the framebuffer");
@@ -745,7 +745,7 @@ static PyObject *pygpu_framebuffer_read_depth(BPyGPUFrameBuffer *self,
       return nullptr;
     }
 
-    size_t size_curr = bpygpu_Buffer_size(py_buffer);
+    size_t size_curr = bpygpu_Buffer_size(*py_buffer);
     size_t size_expected = w * h * GPU_texture_dataformat_size(GPU_DATA_FLOAT);
     if (size_curr < size_expected) {
       PyErr_SetString(PyExc_BufferError, "the buffer size is smaller than expected");
@@ -755,12 +755,12 @@ static PyObject *pygpu_framebuffer_read_depth(BPyGPUFrameBuffer *self,
   }
   else {
     const Py_ssize_t shape[2] = {h, w};
-    py_buffer = BPyGPU_Buffer_CreatePyObject(GPU_DATA_FLOAT, shape, 2, nullptr);
-    BLI_assert(bpygpu_Buffer_size(py_buffer) ==
+    py_buffer = &BPyGPU_Buffer_CreatePyObject(GPU_DATA_FLOAT, shape, 2, nullptr);
+    BLI_assert(bpygpu_Buffer_size(*py_buffer) ==
                w * h * GPU_texture_dataformat_size(GPU_DATA_FLOAT));
   }
 
-  GPU_framebuffer_read_depth(self->fb, x, y, w, h, GPU_DATA_FLOAT, py_buffer->buf.as_void);
+  GPU_framebuffer_read_depth(*self->fb, x, y, w, h, GPU_DATA_FLOAT, py_buffer->buf.as_void);
 
   return reinterpret_cast<PyObject *>(py_buffer);
 }
@@ -776,14 +776,14 @@ PyDoc_STRVAR(
 static PyObject *pygpu_framebuffer_free(BPyGPUFrameBuffer *self)
 {
   PYGPU_FRAMEBUFFER_CHECK_OBJ(self);
-  pygpu_framebuffer_free_safe(self);
+  pygpu_framebuffer_free_safe(*self);
   Py_RETURN_NONE;
 }
 #endif
 
 static void BPyGPUFrameBuffer__tp_dealloc(BPyGPUFrameBuffer *self)
 {
-  pygpu_framebuffer_free_safe(self);
+  pygpu_framebuffer_free_safe(*self);
   Py_TYPE(self)->tp_free(reinterpret_cast<PyObject *>(self));
 }
 
@@ -934,7 +934,7 @@ PyObject *BPyGPUFrameBuffer_CreatePyObject(gpu::FrameBuffer *fb, bool shared_ref
 
 #ifndef GPU_NO_USE_PY_REFERENCES
   if (shared_reference) {
-    void **ref = GPU_framebuffer_py_reference_get(fb);
+    void **ref = GPU_framebuffer_py_reference_get(*fb);
     if (ref) {
       /* Retrieve BPyGPUFrameBuffer reference. */
       self = reinterpret_cast<BPyGPUFrameBuffer *> POINTER_OFFSET(
@@ -954,8 +954,8 @@ PyObject *BPyGPUFrameBuffer_CreatePyObject(gpu::FrameBuffer *fb, bool shared_ref
 #ifndef GPU_NO_USE_PY_REFERENCES
   self->shared_reference = shared_reference;
 
-  BLI_assert(GPU_framebuffer_py_reference_get(fb) == nullptr);
-  GPU_framebuffer_py_reference_set(fb, reinterpret_cast<void **>(&self->fb));
+  BLI_assert(GPU_framebuffer_py_reference_get(*fb) == nullptr);
+  GPU_framebuffer_py_reference_set(*fb, reinterpret_cast<void **>(&self->fb));
 #endif
 
   return reinterpret_cast<PyObject *>(self);

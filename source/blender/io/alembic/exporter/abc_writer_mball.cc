@@ -27,7 +27,7 @@ ABCMetaballWriter::ABCMetaballWriter(const ABCWriterConstructorArgs &args)
 
 bool ABCMetaballWriter::is_supported(const HierarchyContext *context) const
 {
-  Scene *scene = DEG_get_input_scene(args_.depsgraph);
+  Scene &scene = *DEG_get_input_scene(args_.depsgraph);
   bool supported = is_basis_ball(scene, context->object) &&
                    ABCGenericMeshWriter::is_supported(context);
   return supported;
@@ -48,24 +48,24 @@ bool ABCMetaballWriter::export_as_subdivision_surface(Object * /*ob_eval*/) cons
 
 Mesh *ABCMetaballWriter::get_export_mesh(Object *object_eval, bool &r_needsfree)
 {
-  Mesh *mesh_eval = BKE_object_get_evaluated_mesh(object_eval);
+  Mesh *mesh_eval = BKE_object_get_evaluated_mesh(*object_eval);
   if (mesh_eval != nullptr) {
     /* Mesh_eval only exists when generative modifiers are in use. */
     r_needsfree = false;
     return mesh_eval;
   }
   r_needsfree = true;
-  return BKE_mesh_new_from_object(args_.depsgraph, object_eval, false, false, true);
+  return BKE_mesh_new_from_object(args_.depsgraph, *object_eval, false, false, true);
 }
 
-void ABCMetaballWriter::free_export_mesh(Mesh *mesh)
+void ABCMetaballWriter::free_export_mesh(Mesh *mesh) const
 {
   BKE_id_free(nullptr, mesh);
 }
 
-bool ABCMetaballWriter::is_basis_ball(Scene *scene, Object *ob) const
+bool ABCMetaballWriter::is_basis_ball(Scene &scene, Object *ob) const
 {
-  Object *basis_ob = BKE_mball_basis_find(*DEG_get_bmain(args_.depsgraph), scene, ob);
+  const Object *basis_ob = &BKE_mball_basis_find(*DEG_get_bmain(args_.depsgraph), scene, ob);
   return ob == basis_ob;
 }
 

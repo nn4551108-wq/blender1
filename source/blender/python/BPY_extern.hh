@@ -67,7 +67,7 @@ void BPY_thread_restore(BPy_ThreadStatePtr tstate);
  */
 void BPY_thread_backtrace_print();
 
-void BPY_text_free_code(Text *text);
+void BPY_text_free_code(Text &text);
 /**
  * Needed so the #Main pointer in `bpy.data` doesn't become out of date.
  */
@@ -94,10 +94,10 @@ void BPY_driver_reset();
  * This evaluates Python driver expressions, `driver_orig->expression`
  * is a Python expression that should evaluate to a float number, which is returned.
  */
-[[nodiscard]] float BPY_driver_exec(PathResolvedRNA *anim_rna,
+[[nodiscard]] float BPY_driver_exec(PathResolvedRNA &anim_rna,
                                     ChannelDriver *driver,
-                                    ChannelDriver *driver_orig,
-                                    const AnimationEvalContext *anim_eval_context);
+                                    ChannelDriver &driver_orig,
+                                    const AnimationEvalContext &anim_eval_context);
 
 /**
  * Acquire the global-interpreter-lock (GIL) and wrap `Py_DECREF`.
@@ -106,9 +106,9 @@ void BPY_driver_reset();
 void BPY_DECREF(void *pyob_ptr);
 
 void BPY_DECREF_RNA_INVALIDATE(void *pyob_ptr);
-[[nodiscard]] bool BPY_context_member_get(bContext *C,
+[[nodiscard]] bool BPY_context_member_get(const bContext &C,
                                           const char *member,
-                                          bContextDataResult *result);
+                                          bContextDataResult &result);
 /**
  * Set the global `bpy.context` for Python.
  * \param C: The context to set. In rare cases C can be null.
@@ -139,7 +139,7 @@ void BPY_id_release(ID *id);
  * Free (actually dereference) the Python type object representing the given #StrucRNA type,
  * if it is defined.
  */
-void BPY_free_srna_pytype(StructRNA *srna);
+void BPY_free_srna_pytype(StructRNA &srna);
 
 /**
  * Avoids duplicating keyword list.
@@ -154,8 +154,8 @@ void BPY_free_srna_pytype(StructRNA *srna);
 
 /* `bpy_rna_callback.cc` */
 
-void BPY_callback_screen_free(ARegionType *art);
-void BPY_callback_wm_free(wmWindowManager *wm);
+void BPY_callback_screen_free(ARegionType &art);
+void BPY_callback_wm_free(wmWindowManager &wm);
 
 /* I18n for addons */
 #ifdef WITH_INTERNATIONAL

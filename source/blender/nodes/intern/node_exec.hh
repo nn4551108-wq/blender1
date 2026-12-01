@@ -52,12 +52,12 @@ struct bNodeThreadStack {
 };
 
 /** For a given socket, find the actual stack entry. */
-bNodeStack *node_get_socket_stack(bNodeStack *stack, bNodeSocket *sock);
-void node_get_stack(bNode *node, bNodeStack *stack, bNodeStack **in, bNodeStack **out);
+bNodeStack *node_get_socket_stack(bNodeStack *stack, const bNodeSocket *sock);
+void node_get_stack(const bNode *node, bNodeStack *stack, bNodeStack **in, bNodeStack **out);
 
-bNodeTreeExec *ntree_exec_begin(bNodeExecContext *context,
-                                bNodeTree *ntree,
+bNodeTreeExec *ntree_exec_begin(const bNodeExecContext &context,
+                                bNodeTree &ntree,
                                 bNodeInstanceKey parent_key);
-void ntree_exec_end(bNodeTreeExec *exec);
+void ntree_exec_end(bNodeTreeExec &exec);
 
 }  // namespace blender

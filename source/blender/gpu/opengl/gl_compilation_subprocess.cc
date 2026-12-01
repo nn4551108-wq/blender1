@@ -108,31 +108,31 @@ class SubprocessShader {
     glDeleteProgram(program_);
   }
 
-  ShaderBinaryHeader *get_binary(void *memory)
+  ShaderBinaryHeader *get_binary(void *memory) const
   {
-    ShaderBinaryHeader *bin = reinterpret_cast<ShaderBinaryHeader *>(memory);
-    bin->format = 0;
-    bin->size = 0;
+    ShaderBinaryHeader &bin = *reinterpret_cast<ShaderBinaryHeader *>(memory);
+    bin.format = 0;
+    bin.size = 0;
 
     if (success_) {
-      glGetProgramiv(program_, GL_PROGRAM_BINARY_LENGTH, &bin->size);
-      if (bin->size > sizeof(ShaderBinaryHeader::data)) {
-        bin->size = 0;
+      glGetProgramiv(program_, GL_PROGRAM_BINARY_LENGTH, &bin.size);
+      if (bin.size > sizeof(ShaderBinaryHeader::data)) {
+        bin.size = 0;
         return nullptr;
       }
-      glGetProgramBinary(program_, bin->size, nullptr, &bin->format, bin->data);
+      glGetProgramBinary(program_, bin.size, nullptr, &bin.format, bin.data);
     }
 
-    return bin;
+    return &bin;
   }
 };
 
 /* Check if the binary is valid and can be loaded by the driver. */
 static bool validate_binary(void *binary)
 {
-  ShaderBinaryHeader *bin = reinterpret_cast<ShaderBinaryHeader *>(binary);
+  const ShaderBinaryHeader &bin = *reinterpret_cast<ShaderBinaryHeader *>(binary);
   GLuint program = glCreateProgram();
-  glProgramBinary(program, bin->format, bin->data, bin->size);
+  glProgramBinary(program, bin.format, bin.data, bin.size);
   GLint status;
   glGetProgramiv(program, GL_LINK_STATUS, &status);
   glDeleteProgram(program);
@@ -219,8 +219,9 @@ void GPU_compilation_subprocess_run(const char *subprocess_name)
       break;
     }
 
-    ShaderSourceHeader *source = reinterpret_cast<ShaderSourceHeader *>(shared_mem.get_data());
-    const char *next_src = source->sources;
+    const ShaderSourceHeader &source = *reinterpret_cast<ShaderSourceHeader *>(
+        shared_mem.get_data());
+    const char *next_src = source.sources;
     const char *comp_src = nullptr;
     const char *vert_src = nullptr;
     const char *geom_src = nullptr;
@@ -236,12 +237,12 @@ void GPU_compilation_subprocess_run(const char *subprocess_name)
       return src;
     };
 
-    if (source->type == ShaderSourceHeader::Type::COMPUTE) {
+    if (source.type == ShaderSourceHeader::Type::COMPUTE) {
       comp_src = get_src();
     }
     else {
       vert_src = get_src();
-      if (source->type == ShaderSourceHeader::Type::GRAPHICS_WITH_GEOMETRY_STAGE) {
+      if (source.type == ShaderSourceHeader::Type::GRAPHICS_WITH_GEOMETRY_STAGE) {
         geom_src = get_src();
       }
       frag_src = get_src();
@@ -296,7 +297,7 @@ void GPU_compilation_subprocess_run(const char *subprocess_name)
     }
 
     SubprocessShader shader(comp_src, vert_src, geom_src, frag_src);
-    ShaderBinaryHeader *binary = shader.get_binary(shared_mem.get_data());
+    const ShaderBinaryHeader *binary = shader.get_binary(shared_mem.get_data());
 
     if (binary) {
       fstream file(cache_path, std::ios::binary | std::ios::out);

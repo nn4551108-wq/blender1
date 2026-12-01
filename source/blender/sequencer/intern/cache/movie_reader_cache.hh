@@ -39,8 +39,8 @@ namespace seq {
 struct MovieReaderCache;
 struct MovieReaderCacheEntry;
 
-MovieReaderCache *movie_reader_cache_create();
-void movie_reader_cache_destroy(MovieReaderCache *cache);
+MovieReaderCache &movie_reader_cache_create();
+void movie_reader_cache_destroy(const MovieReaderCache *cache);
 void movie_reader_cache_timestamp_bump();
 void movie_reader_cache_invalidate(Scene &scene, const Strip &strip);
 void movie_reader_cache_clear(Scene &scene);
@@ -69,7 +69,7 @@ class MovieReaderAccessor {
  private:
   friend struct MovieReaderCache;
 
-  MovieReaderAccessor(MovieReaderCache *cache, MovieReaderCacheEntry *entry);
+  MovieReaderAccessor(MovieReaderCache &cache, MovieReaderCacheEntry &entry);
   void release();
 };
 

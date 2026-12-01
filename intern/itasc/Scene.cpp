@@ -19,14 +19,14 @@ class SceneLock : public ControlledObject::JointLockCallback {
   Range m_qrange;
 
  public:
-  SceneLock(Scene *scene) : m_scene(scene), m_qrange(0, 0)
+  SceneLock(Scene &scene) : m_scene(&scene), m_qrange(0, 0)
   {
   }
   virtual ~SceneLock()
   {
   }
 
-  void setRange(Range &range)
+  void setRange(const Range &range)
   {
     m_qrange = range;
   }
@@ -37,7 +37,7 @@ class SceneLock : public ControlledObject::JointLockCallback {
     project(m_scene->m_Wq, Range(q_nr, ndof), m_qrange).setZero();
   }
   // lock a joint and update output in view of reiteration
-  virtual void lockJoint(unsigned int q_nr, unsigned int ndof, double *qdot)
+  virtual void lockJoint(unsigned int q_nr, unsigned int ndof, const double *qdot)
   {
     q_nr += m_qrange.start;
     project(m_scene->m_Wq, Range(q_nr, ndof), m_qrange).setZero();
@@ -110,16 +110,16 @@ bool Scene::setParam(SceneParam paramId, double value)
 }
 
 bool Scene::addObject(const std::string &name,
-                      Object *object,
+                      Object &object,
                       UncontrolledObject *base,
                       const std::string &baseFrame)
 {
   // finalize the object before adding
-  if (!object->finalize()) {
+  if (!object.finalize()) {
     return false;
   }
   // Check if Object is controlled or uncontrolled.
-  if (object->getType() == Object::Controlled) {
+  if (object.getType() == Object::Controlled) {
     int baseFrameIndex = base->addEndEffector(baseFrame);
     if (baseFrameIndex < 0)
       return false;
@@ -131,8 +131,8 @@ bool Scene::addObject(const std::string &name,
           new Object_struct(object,
                             base,
                             baseFrameIndex,
-                            Range(m_nqTotal, object->getNrOfCoordinates()),
-                            Range(m_ncTotal, ((ControlledObject *)object)->getNrOfConstraints()),
+                            Range(m_nqTotal, object.getNrOfCoordinates()),
+                            Range(m_ncTotal, ((ControlledObject *)&object)->getNrOfConstraints()),
                             Range(0, 0))));
     }
     else {
@@ -149,18 +149,18 @@ bool Scene::addObject(const std::string &name,
           new Object_struct(object,
                             base,
                             baseFrameIndex,
-                            Range(m_nqTotal, object->getNrOfCoordinates()),
-                            Range(m_ncTotal, ((ControlledObject *)object)->getNrOfConstraints()),
+                            Range(m_nqTotal, object.getNrOfCoordinates()),
+                            Range(m_ncTotal, ((ControlledObject *)&object)->getNrOfConstraints()),
                             base_it->second->coordinaterange)));
     }
     if (!result.second) {
       return false;
     }
-    m_nqTotal += object->getNrOfCoordinates();
-    m_ncTotal += ((ControlledObject *)object)->getNrOfConstraints();
+    m_nqTotal += object.getNrOfCoordinates();
+    m_ncTotal += ((ControlledObject *)&object)->getNrOfConstraints();
     return true;
   }
-  if (object->getType() == Object::UnControlled) {
+  if (object.getType() == Object::UnControlled) {
     if ((WorldObject *)base != &Object::world)
       return false;
     std::pair<ObjectMap::iterator, bool> result = objects.insert(
@@ -170,10 +170,10 @@ bool Scene::addObject(const std::string &name,
                                                 0,
                                                 Range(0, 0),
                                                 Range(0, 0),
-                                                Range(m_nuTotal, object->getNrOfCoordinates()))));
+                                                Range(m_nuTotal, object.getNrOfCoordinates()))));
     if (!result.second)
       return false;
-    m_nuTotal += object->getNrOfCoordinates();
+    m_nuTotal += object.getNrOfCoordinates();
     return true;
   }
   return false;
@@ -199,7 +199,7 @@ bool Scene::addConstraintSet(const std::string &name,
   }
   std::pair<ConstraintMap::iterator, bool> result = constraints.insert(ConstraintMap::value_type(
       name,
-      new ConstraintSet_struct(task,
+      new ConstraintSet_struct(*task,
                                object1_it,
                                ee1_index,
                                object2_it,
@@ -262,13 +262,13 @@ bool Scene::initialize()
   bool result = true;
   // finalize all objects
   for (ObjectMap::iterator it = objects.begin(); it != objects.end(); ++it) {
-    Object_struct *os = it->second;
+    Object_struct &os = *it->second;
 
-    os->object->initCache(m_cache);
-    if (os->constraintrange.count > 0)
+    os.object->initCache(m_cache);
+    if (os.constraintrange.count > 0)
       project(m_Cq,
-              os->constraintrange,
-              os->jointrange) = (((ControlledObject *)(os->object))->getCq());
+              os.constraintrange,
+              os.jointrange) = (((ControlledObject *)(os.object))->getCq());
   }
 
   m_ytask.resize(m_ncTotal);
@@ -277,16 +277,16 @@ bool Scene::initialize()
   // Initialize all ConstraintSets:
   for (ConstraintMap::iterator it = constraints.begin(); it != constraints.end(); ++it) {
     // Calculate the external pose:
-    ConstraintSet_struct *cs = it->second;
+    ConstraintSet_struct &cs = *it->second;
     Frame external_pose;
-    getConstraintPose(cs->task, cs, external_pose);
-    result &= cs->task->initialise(external_pose);
-    cs->task->initCache(m_cache);
-    for (int i = 0; i < cs->constraintrange.count; i++, count++) {
+    getConstraintPose(cs.task, &cs, external_pose);
+    result &= cs.task->initialise(external_pose);
+    cs.task->initCache(m_cache);
+    for (int i = 0; i < cs.constraintrange.count; i++, count++) {
       m_ytask[count] = toggle;
     }
     toggle = !toggle;
-    project(m_Cf, cs->constraintrange, cs->featurerange) = cs->task->getCf();
+    project(m_Cf, cs.constraintrange, cs.featurerange) = cs.task->getCf();
   }
 
   if (m_solver != NULL) {
@@ -302,15 +302,15 @@ bool Scene::initialize()
 bool Scene::getConstraintPose(ConstraintSet *constraint, void *_param, KDL::Frame &_pose)
 {
   // function called from constraint when they need to get the external pose
-  ConstraintSet_struct *cs = (ConstraintSet_struct *)_param;
+  ConstraintSet_struct &cs = *(ConstraintSet_struct *)_param;
   // verification, the pointer MUST match
-  assert(constraint == cs->task);
-  Object_struct *ob1 = cs->object1->second;
-  Object_struct *ob2 = cs->object2->second;
+  assert(constraint == cs.task);
+  const Object_struct &ob1 = *cs.object1->second;
+  const Object_struct &ob2 = *cs.object2->second;
   // Calculate the external pose:
   _pose =
-      (ob1->base->getPose(ob1->baseFrameIndex) * ob1->object->getPose(cs->ee1index)).Inverse() *
-      (ob2->base->getPose(ob2->baseFrameIndex) * ob2->object->getPose(cs->ee2index));
+      (ob1.base->getPose(ob1.baseFrameIndex) * ob1.object->getPose(cs.ee1index)).Inverse() *
+      (ob2.base->getPose(ob2.baseFrameIndex) * ob2.object->getPose(cs.ee2index));
   return true;
 }
 
@@ -360,7 +360,7 @@ bool Scene::update(double timestamp,
 
   // double maxqdot; // UNUSED
   e_scalar nlcoef;
-  SceneLock lockCallback(this);
+  SceneLock lockCallback(*this);
   Frame external_pose;
   bool locked;
 
@@ -368,134 +368,134 @@ bool Scene::update(double timestamp,
   while (numsubstep > 0) {
     // get objects
     for (ObjectMap::iterator it = objects.begin(); it != objects.end(); ++it) {
-      Object_struct *os = it->second;
-      if (os->object->getType() == Object::Controlled) {
-        ((ControlledObject *)(os->object))->updateControlOutput(ts);
-        if (os->constraintrange.count > 0) {
+      Object_struct &os = *it->second;
+      if (os.object->getType() == Object::Controlled) {
+        ((ControlledObject *)(os.object))->updateControlOutput(ts);
+        if (os.constraintrange.count > 0) {
           project(m_ydot,
-                  os->constraintrange) = ((ControlledObject *)(os->object))->getControlOutput();
-          project(m_Wy, os->constraintrange) = ((ControlledObject *)(os->object))->getWy();
+                  os.constraintrange) = ((ControlledObject *)(os.object))->getControlOutput();
+          project(m_Wy, os.constraintrange) = ((ControlledObject *)(os.object))->getWy();
           // project(m_Cq,os->constraintrange,os->jointrange) =
           // (((ControlledObject*)(os->object))->getCq());
         }
-        if (os->jointrange.count > 0) {
+        if (os.jointrange.count > 0) {
           project(
-              m_Wq, os->jointrange, os->jointrange) = ((ControlledObject *)(os->object))->getWq();
+              m_Wq, os.jointrange, os.jointrange) = ((ControlledObject *)(os.object))->getWq();
         }
       }
-      if (os->object->getType() == Object::UnControlled &&
-          ((UncontrolledObject *)os->object)->getNrOfCoordinates() != 0) {
-        ((UncontrolledObject *)(os->object))->updateCoordinates(ts);
+      if (os.object->getType() == Object::UnControlled &&
+          ((UncontrolledObject *)os.object)->getNrOfCoordinates() != 0) {
+        ((UncontrolledObject *)(os.object))->updateCoordinates(ts);
         if (!ts.substep) {
           // velocity of uncontrolled object remains constant during substepping
-          project(m_xdot, os->coordinaterange) = ((UncontrolledObject *)(os->object))->getXudot();
+          project(m_xdot, os.coordinaterange) = ((UncontrolledObject *)(os.object))->getXudot();
         }
       }
     }
 
     // get new Constraints values
     for (ConstraintMap::iterator it = constraints.begin(); it != constraints.end(); ++it) {
-      ConstraintSet_struct *cs = it->second;
-      Object_struct *ob1 = cs->object1->second;
-      Object_struct *ob2 = cs->object2->second;
+      ConstraintSet_struct &cs = *it->second;
+      Object_struct &ob1 = *cs.object1->second;
+      Object_struct &ob2 = *cs.object2->second;
 
-      if (ob1->base->updated() || ob1->object->updated() || ob2->base->updated() ||
-          ob2->object->updated()) {
+      if (ob1.base->updated() || ob1.object->updated() || ob2.base->updated() ||
+          ob2.object->updated()) {
         // the object from which the constraint depends have changed position
         // recompute the constraint pose
-        getConstraintPose(cs->task, cs, external_pose);
-        cs->task->initialise(external_pose);
+        getConstraintPose(cs.task, &cs, external_pose);
+        cs.task->initialise(external_pose);
       }
-      cs->task->updateControlOutput(ts);
-      project(m_ydot, cs->constraintrange) = cs->task->getControlOutput();
-      if (!ts.substep || cs->task->substep()) {
-        project(m_Wy, cs->constraintrange) = (cs->task)->getWy();
+      cs.task->updateControlOutput(ts);
+      project(m_ydot, cs.constraintrange) = cs.task->getControlOutput();
+      if (!ts.substep || cs.task->substep()) {
+        project(m_Wy, cs.constraintrange) = (cs.task)->getWy();
         // project(m_Cf,cs->constraintrange,cs->featurerange)=cs->task->getCf();
       }
 
-      project(m_Jf, cs->featurerange, cs->featurerange) = cs->task->getJf();
+      project(m_Jf, cs.featurerange, cs.featurerange) = cs.task->getJf();
       // std::cout << "Jf = " << Jf << std::endl;
       // Transform the reference frame of this jacobian to the world reference frame
-      Eigen::Block<e_matrix> Jf_part = project(m_Jf, cs->featurerange, cs->featurerange);
+      Eigen::Block<e_matrix> Jf_part = project(m_Jf, cs.featurerange, cs.featurerange);
       changeBase(Jf_part,
-                 ob1->base->getPose(ob1->baseFrameIndex) * ob1->object->getPose(cs->ee1index));
+                 ob1.base->getPose(ob1.baseFrameIndex) * ob1.object->getPose(cs.ee1index));
       // std::cout << "Jf_w = " << Jf << std::endl;
 
       // calculate the inverse of Jf
       KDL::svd_eigen_HH(
-          project(m_Jf, cs->featurerange, cs->featurerange), m_Uf, m_Sf, m_Vf, m_tempf);
+          project(m_Jf, cs.featurerange, cs.featurerange), m_Uf, m_Sf, m_Vf, m_tempf);
       for (unsigned int i = 0; i < 6; ++i)
         if (m_Sf(i) < KDL::epsilon)
           m_Uf.col(i).setConstant(0.0);
         else
           m_Uf.col(i) *= (1 / m_Sf(i));
-      project(m_Jf_inv, cs->featurerange, cs->featurerange).noalias() = m_Vf * m_Uf.transpose();
+      project(m_Jf_inv, cs.featurerange, cs.featurerange).noalias() = m_Vf * m_Uf.transpose();
 
       // Get the robotjacobian associated with this constraintset
       // Each jacobian is expressed in robot base frame => convert to world reference
       // and negate second robot because it is taken reversed when closing the loop:
-      if (ob1->object->getType() == Object::Controlled) {
+      if (ob1.object->getType() == Object::Controlled) {
         project(m_Jq,
-                cs->featurerange,
-                ob1->jointrange) = (((ControlledObject *)(ob1->object))->getJq(cs->ee1index));
+                cs.featurerange,
+                ob1.jointrange) = (((ControlledObject *)(ob1.object))->getJq(cs.ee1index));
         // Transform the reference frame of this jacobian to the world reference frame:
-        Eigen::Block<e_matrix> Jq_part = project(m_Jq, cs->featurerange, ob1->jointrange);
-        changeBase(Jq_part, ob1->base->getPose(ob1->baseFrameIndex));
+        Eigen::Block<e_matrix> Jq_part = project(m_Jq, cs.featurerange, ob1.jointrange);
+        changeBase(Jq_part, ob1.base->getPose(ob1.baseFrameIndex));
         // if the base of this object is moving, get the Ju part
-        if (ob1->base->getNrOfCoordinates() != 0) {
+        if (ob1.base->getNrOfCoordinates() != 0) {
           // Ju is already computed for world reference frame
-          project(m_Ju, cs->featurerange, ob1->coordinaterange) = ob1->base->getJu(
-              ob1->baseFrameIndex);
+          project(m_Ju, cs.featurerange, ob1.coordinaterange) = ob1.base->getJu(
+              ob1.baseFrameIndex);
         }
       }
-      else if (ob1->object->getType() == Object::UnControlled &&
-               ((UncontrolledObject *)ob1->object)->getNrOfCoordinates() != 0) {
+      else if (ob1.object->getType() == Object::UnControlled &&
+               ((UncontrolledObject *)ob1.object)->getNrOfCoordinates() != 0) {
         // object1 is uncontrolled moving object
         project(m_Ju,
-                cs->featurerange,
-                ob1->coordinaterange) = ((UncontrolledObject *)ob1->object)->getJu(cs->ee1index);
+                cs.featurerange,
+                ob1.coordinaterange) = ((UncontrolledObject *)ob1.object)->getJu(cs.ee1index);
       }
-      if (ob2->object->getType() == Object::Controlled) {
+      if (ob2.object->getType() == Object::Controlled) {
         // Get the robotjacobian associated with this constraintset
         // process a special case where object2 and object1 are equal but using different end
         // effector
-        if (ob1->object == ob2->object) {
+        if (ob1.object == ob2.object) {
           // we must create a temporary matrix
-          e_matrix JqTemp(((ControlledObject *)(ob2->object))->getJq(cs->ee2index));
+          e_matrix JqTemp(((ControlledObject *)(ob2.object))->getJq(cs.ee2index));
           // Transform the reference frame of this jacobian to the world reference frame:
-          changeBase(JqTemp, ob2->base->getPose(ob2->baseFrameIndex));
+          changeBase(JqTemp, ob2.base->getPose(ob2.baseFrameIndex));
           // subtract in place
-          project(m_Jq, cs->featurerange, ob2->jointrange) -= JqTemp;
+          project(m_Jq, cs.featurerange, ob2.jointrange) -= JqTemp;
         }
         else {
-          project(m_Jq, cs->featurerange, ob2->jointrange) = -(
-              ((ControlledObject *)(ob2->object))->getJq(cs->ee2index));
+          project(m_Jq, cs.featurerange, ob2.jointrange) = -(
+              ((ControlledObject *)(ob2.object))->getJq(cs.ee2index));
           // Transform the reference frame of this jacobian to the world reference frame:
-          Eigen::Block<e_matrix> Jq_part = project(m_Jq, cs->featurerange, ob2->jointrange);
-          changeBase(Jq_part, ob2->base->getPose(ob2->baseFrameIndex));
+          Eigen::Block<e_matrix> Jq_part = project(m_Jq, cs.featurerange, ob2.jointrange);
+          changeBase(Jq_part, ob2.base->getPose(ob2.baseFrameIndex));
         }
-        if (ob2->base->getNrOfCoordinates() != 0) {
+        if (ob2.base->getNrOfCoordinates() != 0) {
           // if base is the same as first object or first object base,
           // that portion of m_Ju has been set already => subtract inplace
-          if (ob2->base == ob1->base || ob2->base == ob1->object) {
-            project(m_Ju, cs->featurerange, ob2->coordinaterange) -= ob2->base->getJu(
-                ob2->baseFrameIndex);
+          if (ob2.base == ob1.base || ob2.base == ob1.object) {
+            project(m_Ju, cs.featurerange, ob2.coordinaterange) -= ob2.base->getJu(
+                ob2.baseFrameIndex);
           }
           else {
-            project(m_Ju, cs->featurerange, ob2->coordinaterange) = -ob2->base->getJu(
-                ob2->baseFrameIndex);
+            project(m_Ju, cs.featurerange, ob2.coordinaterange) = -ob2.base->getJu(
+                ob2.baseFrameIndex);
           }
         }
       }
-      else if (ob2->object->getType() == Object::UnControlled &&
-               ((UncontrolledObject *)ob2->object)->getNrOfCoordinates() != 0) {
-        if (ob2->object == ob1->base || ob2->object == ob1->object) {
-          project(m_Ju, cs->featurerange, ob2->coordinaterange) -=
-              ((UncontrolledObject *)ob2->object)->getJu(cs->ee2index);
+      else if (ob2.object->getType() == Object::UnControlled &&
+               ((UncontrolledObject *)ob2.object)->getNrOfCoordinates() != 0) {
+        if (ob2.object == ob1.base || ob2.object == ob1.object) {
+          project(m_Ju, cs.featurerange, ob2.coordinaterange) -=
+              ((UncontrolledObject *)ob2.object)->getJu(cs.ee2index);
         }
         else {
-          project(m_Ju, cs->featurerange, ob2->coordinaterange) =
-              -((UncontrolledObject *)ob2->object)->getJu(cs->ee2index);
+          project(m_Ju, cs.featurerange, ob2.coordinaterange) =
+              -((UncontrolledObject *)ob2.object)->getJu(cs.ee2index);
         }
       }
     }
@@ -514,34 +514,34 @@ bool Scene::update(double timestamp,
       return false;
     // send result to the objects
     for (ObjectMap::iterator it = objects.begin(); it != objects.end(); ++it) {
-      Object_struct *os = it->second;
-      if (os->object->getType() == Object::Controlled)
-        ((ControlledObject *)(os->object))->setJointVelocity(project(m_qdot, os->jointrange));
+      Object_struct &os = *it->second;
+      if (os.object->getType() == Object::Controlled)
+        ((ControlledObject *)(os.object))->setJointVelocity(project(m_qdot, os.jointrange));
     }
     // compute the constraint velocity
     for (ConstraintMap::iterator it = constraints.begin(); it != constraints.end(); ++it) {
-      ConstraintSet_struct *cs = it->second;
-      Object_struct *ob1 = cs->object1->second;
-      Object_struct *ob2 = cs->object2->second;
+      ConstraintSet_struct &cs = *it->second;
+      const Object_struct &ob1 = *cs.object1->second;
+      const Object_struct &ob2 = *cs.object2->second;
       // Calculate the twist of the world reference frame due to the robots (Jq*qdot+Ju*chiudot):
       e_vector6 external_vel = e_zero_vector(6);
-      if (ob1->jointrange.count > 0)
-        external_vel.noalias() += (project(m_Jq, cs->featurerange, ob1->jointrange) *
-                                   project(m_qdot, ob1->jointrange));
-      if (ob2->jointrange.count > 0)
-        external_vel.noalias() += (project(m_Jq, cs->featurerange, ob2->jointrange) *
-                                   project(m_qdot, ob2->jointrange));
-      if (ob1->coordinaterange.count > 0)
-        external_vel.noalias() += (project(m_Ju, cs->featurerange, ob1->coordinaterange) *
-                                   project(m_xdot, ob1->coordinaterange));
-      if (ob2->coordinaterange.count > 0)
-        external_vel.noalias() += (project(m_Ju, cs->featurerange, ob2->coordinaterange) *
-                                   project(m_xdot, ob2->coordinaterange));
+      if (ob1.jointrange.count > 0)
+        external_vel.noalias() += (project(m_Jq, cs.featurerange, ob1.jointrange) *
+                                   project(m_qdot, ob1.jointrange));
+      if (ob2.jointrange.count > 0)
+        external_vel.noalias() += (project(m_Jq, cs.featurerange, ob2.jointrange) *
+                                   project(m_qdot, ob2.jointrange));
+      if (ob1.coordinaterange.count > 0)
+        external_vel.noalias() += (project(m_Ju, cs.featurerange, ob1.coordinaterange) *
+                                   project(m_xdot, ob1.coordinaterange));
+      if (ob2.coordinaterange.count > 0)
+        external_vel.noalias() += (project(m_Ju, cs.featurerange, ob2.coordinaterange) *
+                                   project(m_xdot, ob2.coordinaterange));
       // the twist caused by the constraint must be opposite because of the closed loop
       // estimate the velocity of the joints using the inverse jacobian
-      e_vector6 estimated_chidot = project(m_Jf_inv, cs->featurerange, cs->featurerange) *
+      e_vector6 estimated_chidot = project(m_Jf_inv, cs.featurerange, cs.featurerange) *
                                    (-external_vel);
-      cs->task->setJointVelocity(estimated_chidot);
+      cs.task->setJointVelocity(estimated_chidot);
     }
 
     if (autosubstep) {
@@ -557,13 +557,13 @@ bool Scene::update(double timestamp,
       if (timesubstep > maxsubstep)
         timesubstep = maxsubstep;
       for (ObjectMap::iterator it = objects.begin(); it != objects.end(); ++it) {
-        Object_struct *os = it->second;
-        if (os->object->getType() == Object::Controlled)
-          ((ControlledObject *)(os->object))->getMaxTimestep(timesubstep);
+        Object_struct &os = *it->second;
+        if (os.object->getType() == Object::Controlled)
+          ((ControlledObject *)(os.object))->getMaxTimestep(timesubstep);
       }
       for (ConstraintMap::iterator it = constraints.begin(); it != constraints.end(); ++it) {
-        ConstraintSet_struct *cs = it->second;
-        cs->task->getMaxTimestep(timesubstep);
+        ConstraintSet_struct &cs = *it->second;
+        cs.task->getMaxTimestep(timesubstep);
       }
       // use substep that are even dividers of timestep for more regularity
       maxsubstep = 2.0 * floor(timestep / 2.0 / timesubstep - 0.66666);
@@ -630,12 +630,12 @@ bool Scene::update(double timestamp,
     }
     // Update the Constraints
     for (ConstraintMap::iterator it = constraints.begin(); it != constraints.end(); ++it) {
-      ConstraintSet_struct *cs = it->second;
+      ConstraintSet_struct &cs = *it->second;
       // Calculate the external pose:
-      getConstraintPose(cs->task, cs, external_pose);
-      cs->task->modelUpdate(external_pose, ts);
+      getConstraintPose(cs.task, &cs, external_pose);
+      cs.task->modelUpdate(external_pose, ts);
       // update the constraint output and cache
-      cs->task->updateKinematics(ts);
+      cs.task->updateKinematics(ts);
     }
     numsubstep--;
   }

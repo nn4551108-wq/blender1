@@ -152,16 +152,16 @@ float object_space_radius_get(const ViewContext &vc,
                               const float3 &location,
                               const float scale_factor)
 {
-  if (!BKE_brush_use_locked_size(&paint, &brush)) {
+  if (!BKE_brush_use_locked_size(paint, brush)) {
     return paint_calc_object_space_radius(
-        vc, location, BKE_brush_radius_get(&paint, &brush) * scale_factor);
+        vc, location, BKE_brush_radius_get(paint, &brush) * scale_factor);
   }
-  return BKE_brush_unprojected_radius_get(&paint, &brush) * scale_factor;
+  return BKE_brush_unprojected_radius_get(paint, &brush) * scale_factor;
 }
 
 bool shape_key_check(const Object &ob, ReportList *reports)
 {
-  SculptSession &ss = *ob.runtime->sculpt_session;
+  const SculptSession &ss = *ob.runtime->sculpt_session;
 
   if (ss.shapekey_active && (ss.shapekey_active->flag & KEYBLOCK_LOCKED_SHAPE) != 0) {
     if (reports) {
@@ -183,8 +183,8 @@ void vert_random_access_ensure(Object &object)
 {
   SculptSession &ss = *object.runtime->sculpt_session;
   if (bke::object::pbvh_get(object)->type() == bke::pbvh::Type::BMesh) {
-    BM_mesh_elem_index_ensure(ss.bm, BM_VERT);
-    BM_mesh_elem_table_ensure(ss.bm, BM_VERT);
+    BM_mesh_elem_index_ensure(*ss.bm, BM_VERT);
+    BM_mesh_elem_table_ensure(*ss.bm, BM_VERT);
   }
 }
 
@@ -219,8 +219,8 @@ Span<float3> vert_positions_for_grab_active_get(const Depsgraph &depsgraph, cons
 
 ePaintSymmetryFlags mesh_symmetry_xyz_get(const Object &object)
 {
-  const Mesh *mesh = id_cast<const Mesh *>(object.data);
-  return ePaintSymmetryFlags(mesh->symmetry & ME_SYMMETRY_XYZ);
+  const Mesh &mesh = *id_cast<const Mesh *>(object.data);
+  return ePaintSymmetryFlags(mesh.symmetry & ME_SYMMETRY_XYZ);
 }
 
 /* Sculpt Face Sets and Visibility. */
@@ -669,7 +669,7 @@ bool vert_is_boundary(const OffsetIndices<int> faces,
       faces, corner_verts, boundary_verts, boundary_edges, subdiv_ccg, vert);
 }
 
-bool vert_is_boundary(BMVert *vert)
+bool vert_is_boundary(const BMVert *vert)
 {
   /* TODO: Unlike the base mesh implementation this method does NOT take into account face
    * visibility. Either this should be noted as a intentional limitation or fixed. */
@@ -881,7 +881,7 @@ std::optional<BMVert *> nearest_vert_calc_bmesh(const bke::pbvh::Tree &pbvh,
       [&](const IndexRange range, NearestData nearest) {
         nodes_in_sphere.slice(range).foreach_index([&](const int i) {
           for (BMVert *vert :
-               BKE_pbvh_bmesh_node_unique_verts(const_cast<bke::pbvh::BMeshNode *>(&nodes[i])))
+               BKE_pbvh_bmesh_node_unique_verts(*const_cast<bke::pbvh::BMeshNode *>(&nodes[i])))
           {
             if (BM_elem_flag_test(vert, BM_ELEM_HIDDEN)) {
               continue;
@@ -917,18 +917,18 @@ bool is_vertex_inside_brush_radius_symm(const float vertex[3],
   return false;
 }
 
-void tag_update_overlays(bContext *C)
+void tag_update_overlays(const bContext &C)
 {
   ARegion *region = CTX_wm_region(C);
   ED_region_tag_redraw(region);
 
-  Object &ob = *CTX_data_active_object(C);
+  Object &ob = *CTX_data_active_object(&C);
   WM_event_add_notifier(C, NC_OBJECT | ND_DRAW, &ob);
 
   DEG_id_tag_update(&ob.id, ID_RECALC_SHADING);
 
-  RegionView3D *rv3d = CTX_wm_region_view3d(C);
-  if (!BKE_sculptsession_use_pbvh_draw(&ob, rv3d)) {
+  const RegionView3D *rv3d = CTX_wm_region_view3d(C);
+  if (!BKE_sculptsession_use_pbvh_draw(ob, rv3d)) {
     DEG_id_tag_update(&ob.id, ID_RECALC_GEOMETRY);
   }
 }
@@ -967,7 +967,7 @@ static bool brush_uses_topology_rake(const SculptSession &ss, const Brush &brush
  */
 static int sculpt_brush_needs_normal(const SculptSession &ss, const Brush &brush)
 {
-  const MTex *mask_tex = BKE_brush_mask_texture_get(&brush, PaintMode::Sculpt);
+  const MTex &mask_tex = BKE_brush_mask_texture_get(&brush, PaintMode::Sculpt);
   return ((bke::brush::supports_normal_weight(brush) &&
            (bke::brush::normal_weight_get(brush, ss.cache->toggle_settings.invert) > 0.0f)) ||
           ELEM(brush.sculpt_brush_type,
@@ -986,7 +986,7 @@ static int sculpt_brush_needs_normal(const SculptSession &ss, const Brush &brush
                SCULPT_BRUSH_TYPE_THUMB) ||
           (brush.sculpt_brush_type == SCULPT_BRUSH_TYPE_SCENE_PROJECT &&
            brush.project_ray_direction_type == BRUSH_PROJECT_RAY_DIRECTION_PLANE_NORMAL) ||
-          (mask_tex->tex && mask_tex->brush_map_mode == MTEX_MAP_MODE_AREA)) ||
+          (mask_tex.tex && mask_tex.brush_map_mode == MTEX_MAP_MODE_AREA)) ||
          brush_uses_topology_rake(ss, brush) || BKE_brush_has_cube_tip(&brush, PaintMode::Sculpt);
 }
 
@@ -997,11 +997,11 @@ static bool brush_needs_rake_rotation(const Brush &brush)
 
 /** \} */
 
-static void rake_data_update(SculptRakeData *srd, const float co[3])
+static void rake_data_update(SculptRakeData &srd, const float co[3])
 {
-  float rake_dist = len_v3v3(srd->follow_co, co);
-  if (rake_dist > srd->follow_dist) {
-    interp_v3_v3v3(srd->follow_co, srd->follow_co, co, rake_dist - srd->follow_dist);
+  float rake_dist = len_v3v3(srd.follow_co, co);
+  if (rake_dist > srd.follow_dist) {
+    interp_v3_v3v3(srd.follow_co, srd.follow_co, co, rake_dist - srd.follow_dist);
   }
 }
 
@@ -1045,7 +1045,7 @@ static void restore_mask_from_undo_step(Object &object)
   switch (pbvh.type()) {
     case bke::pbvh::Type::Mesh: {
       MutableSpan<bke::pbvh::MeshNode> nodes = pbvh.nodes<bke::pbvh::MeshNode>();
-      Mesh &mesh = *id_cast<Mesh *>(object.data);
+      const Mesh &mesh = *id_cast<Mesh *>(object.data);
       bke::MutableAttributeAccessor attributes = mesh.attributes_for_write();
       bke::SpanAttributeWriter<float> mask = attributes.ensure_for_write_span<float>(
           ".sculpt_mask", bke::AttrDomain::Point);
@@ -1066,12 +1066,12 @@ static void restore_mask_from_undo_step(Object &object)
     }
     case bke::pbvh::Type::BMesh: {
       MutableSpan<bke::pbvh::BMeshNode> nodes = pbvh.nodes<bke::pbvh::BMeshNode>();
-      const int offset = CustomData_get_offset_named(&ss.bm->vdata, CD_PROP_FLOAT, ".sculpt_mask");
+      const int offset = CustomData_get_offset_named(ss.bm->vdata, CD_PROP_FLOAT, ".sculpt_mask");
       if (offset != -1) {
         node_mask.foreach_index(
             [&](const int i) {
-              for (BMVert *vert : BKE_pbvh_bmesh_node_unique_verts(&nodes[i])) {
-                if (const float *orig_mask = BM_log_find_original_vert_mask(ss.bm_log, vert)) {
+              for (BMVert *vert : BKE_pbvh_bmesh_node_unique_verts(nodes[i])) {
+                if (const float *orig_mask = BM_log_find_original_vert_mask(*ss.bm_log, vert)) {
                   BM_ELEM_CD_SET_FLOAT(vert, offset, *orig_mask);
                   bke::pbvh::node_update_mask_bmesh(offset, nodes[i]);
                   node_changed[i] = true;
@@ -1126,7 +1126,7 @@ static void restore_color_from_undo_step(Object &object)
       exec_mode::grain_size(64));
 
   BLI_assert(pbvh.type() == bke::pbvh::Type::Mesh);
-  Mesh &mesh = *id_cast<Mesh *>(object.data);
+  const Mesh &mesh = *id_cast<Mesh *>(object.data);
   const OffsetIndices<int> faces = mesh.faces();
   const Span<int> corner_verts = mesh.corner_verts();
   const GroupedSpan<int> vert_to_face_map = mesh.vert_to_face_map();
@@ -1152,7 +1152,7 @@ static void restore_color_from_undo_step(Object &object)
 
 static void restore_face_set_from_undo_step(Object &object)
 {
-  SculptSession &ss = *object.runtime->sculpt_session;
+  const SculptSession &ss = *object.runtime->sculpt_session;
   bke::pbvh::Tree &pbvh = *bke::object::pbvh_get(object);
   IndexMaskMemory memory;
   const IndexMask node_mask = bke::pbvh::all_leaf_nodes(pbvh, memory);
@@ -1288,8 +1288,8 @@ void restore_position_from_undo_step(const Depsgraph &depsgraph, Object &object)
       const IndexMask node_mask = bke::pbvh::all_leaf_nodes(pbvh, memory);
       node_mask.foreach_index(
           [&](const int i) {
-            for (BMVert *vert : BKE_pbvh_bmesh_node_unique_verts(&nodes[i])) {
-              if (const float *orig_co = BM_log_find_original_vert_co(ss.bm_log, vert)) {
+            for (BMVert *vert : BKE_pbvh_bmesh_node_unique_verts(nodes[i])) {
+              if (const float *orig_co = BM_log_find_original_vert_co(*ss.bm_log, vert)) {
                 copy_v3_v3(vert->co, orig_co);
               }
             }
@@ -1336,11 +1336,11 @@ void restore_position_from_undo_step(const Depsgraph &depsgraph, Object &object)
 
 static void restore_from_undo_step(const Depsgraph &depsgraph, const Sculpt &sd, Object &object)
 {
-  SculptSession &ss = *object.runtime->sculpt_session;
-  const Brush *brush = BKE_paint_brush_for_read(&sd.paint);
+  const SculptSession &ss = *object.runtime->sculpt_session;
+  const Brush &brush = *BKE_paint_brush_for_read(&sd.paint);
   bke::pbvh::Tree &pbvh = *bke::object::pbvh_get(object);
 
-  switch (brush->sculpt_brush_type) {
+  switch (brush.sculpt_brush_type) {
     case SCULPT_BRUSH_TYPE_MASK:
       restore_mask_from_undo_step(object);
       break;
@@ -1369,13 +1369,13 @@ static void restore_from_undo_step(const Depsgraph &depsgraph, const Sculpt &sd,
 
 }  // namespace undo
 
-const float *brush_frontface_normal_from_falloff_shape(const SculptSession &ss, char falloff_shape)
+const float &brush_frontface_normal_from_falloff_shape(const SculptSession &ss, char falloff_shape)
 {
   if (falloff_shape == PAINT_FALLOFF_SHAPE_SPHERE) {
-    return ss.cache->sculpt_normal_symm;
+    return *ss.cache->sculpt_normal_symm;
   }
   BLI_assert(falloff_shape == PAINT_FALLOFF_SHAPE_TUBE);
-  return ss.cache->view_normal_symm;
+  return *ss.cache->view_normal_symm;
 }
 
 /** \} */
@@ -1716,7 +1716,7 @@ static void sample_plane_normal_and_center_bmesh(const Brush &brush,
   }
 
   const Set<BMVert *, 0> &verts = BKE_pbvh_bmesh_node_unique_verts(
-      &const_cast<bke::pbvh::BMeshNode &>(node));
+      const_cast<bke::pbvh::BMeshNode &>(node));
   if (use_original) {
     tls.positions.resize(verts.size());
     const MutableSpan<float3> positions = tls.positions;
@@ -1729,7 +1729,7 @@ static void sample_plane_normal_and_center_bmesh(const Brush &brush,
         ss, positions, eBrushFalloffShape(brush.falloff_shape), distances_sq);
 
     int i = 0;
-    for (BMVert *vert : verts) {
+    for (const BMVert *vert : verts) {
       if (BM_elem_flag_test(vert, BM_ELEM_HIDDEN)) {
         i++;
         continue;
@@ -1763,7 +1763,7 @@ static void sample_plane_normal_and_center_bmesh(const Brush &brush,
       ss, positions, eBrushFalloffShape(brush.falloff_shape), distances_sq);
 
   int i = 0;
-  for (BMVert *vert : verts) {
+  for (const BMVert *vert : verts) {
     if (BM_elem_flag_test(vert, BM_ELEM_HIDDEN)) {
       i++;
       continue;
@@ -1939,7 +1939,7 @@ std::optional<float3> sample_plane_normal(const Depsgraph &depsgraph,
                                           const IndexMask &node_mask)
 {
   PRF_scope(ProfileCategory::Editor);
-  SculptSession &ss = *ob.runtime->sculpt_session;
+  const SculptSession &ss = *ob.runtime->sculpt_session;
 
   const float normal_radius = sample_plane_get_normal_radius(ss, brush);
   std::optional<float3> plane_normal;
@@ -2108,10 +2108,10 @@ static float brush_strength(const Sculpt &sd, const StrokeCache &cache)
   const bke::PaintRuntime &paint_runtime = *sd.paint.runtime;
 
   /* Primary strength input; square it to make lower values more sensitive. */
-  const float root_alpha = BKE_brush_alpha_get(&sd.paint, &brush);
+  const float root_alpha = BKE_brush_alpha_get(sd.paint, &brush);
   const float alpha = root_alpha * root_alpha;
-  const float pressure = BKE_brush_use_alpha_pressure(&brush) ?
-                             BKE_curvemapping_evaluateF(brush.curve_strength, 0, cache.pressure) :
+  const float pressure = BKE_brush_use_alpha_pressure(brush) ?
+                             BKE_curvemapping_evaluateF(*brush.curve_strength, 0, cache.pressure) :
                              1.0f;
   /* TODO: Rip out overlap factor and extract to more generic processing */
   float overlap = paint_runtime.overlap_factor;
@@ -2255,12 +2255,12 @@ void apply_brush_texture(const PaintMode paint_mode,
                          const Brush &brush,
                          const float brush_point[3],
                          const int thread_id,
-                         float *r_value,
+                         float &r_value,
                          float4 &r_rgba)
 {
   apply_brush_texture(ss,
                       brush,
-                      *BKE_brush_mask_texture_get(&brush, paint_mode),
+                      BKE_brush_mask_texture_get(&brush, paint_mode),
                       brush_point,
                       thread_id,
                       r_value,
@@ -2272,13 +2272,13 @@ void apply_brush_texture(const SculptSession &ss,
                          const MTex &mtex,
                          const float brush_point[3],
                          const int thread_id,
-                         float *r_value,
+                         float &r_value,
                          float4 &r_rgba)
 {
   const StrokeCache &cache = *ss.cache;
 
   if (!mtex.tex) {
-    *r_value = 1.0f;
+    r_value = 1.0f;
     copy_v4_fl(r_rgba, 1.0f);
     return;
   }
@@ -2288,8 +2288,8 @@ void apply_brush_texture(const SculptSession &ss,
 
   if (mtex.brush_map_mode == MTEX_MAP_MODE_3D) {
     /* Get strength by feeding the vertex location directly into a texture. */
-    *r_value = BKE_brush_sample_tex_3d(
-        cache.paint, &brush, &mtex, point, thread_id, ss.tex_pool, r_rgba);
+    r_value = BKE_brush_sample_tex_3d(
+        *cache.paint, brush, &mtex, point, thread_id, ss.tex_pool, r_rgba);
   }
   else {
     /* If the active area is being applied for symmetry, flip it
@@ -2321,14 +2321,14 @@ void apply_brush_texture(const SculptSession &ss,
       paint_get_tex_pixel(&mtex, x, y, ss.tex_pool, thread_id, r_value, r_rgba);
 
       add_v3_fl(r_rgba, brush.texture_sample_bias);  // v3 -> Ignore alpha
-      *r_value -= brush.texture_sample_bias;
+      r_value -= brush.texture_sample_bias;
     }
     else {
       const float2 point_2d = ED_view3d_project_float_v2_m4(
           cache.vc->region, symm_point, cache.projection_mat);
       const float point_3d[3] = {point_2d[0], point_2d[1], 0.0f};
-      *r_value = BKE_brush_sample_tex_3d(
-          cache.paint, &brush, &mtex, point_3d, thread_id, ss.tex_pool, r_rgba);
+      r_value = BKE_brush_sample_tex_3d(
+          *cache.paint, brush, &mtex, point_3d, thread_id, ss.tex_pool, r_rgba);
     }
   }
 }
@@ -2363,7 +2363,7 @@ bool node_in_cylinder(const DistRayAABB_Precalc &ray_dist_precalc,
 
   float dummy_co[3], dummy_depth;
   const float dist_sq = dist_squared_ray_to_aabb_v3(
-      &ray_dist_precalc, bounds.min, bounds.max, dummy_co, &dummy_depth);
+      ray_dist_precalc, bounds.min, bounds.max, dummy_co, &dummy_depth);
 
   /* TODO: Solve issues and enable distance check. */
   return dist_sq < math::square(radius) || true;
@@ -2446,7 +2446,7 @@ bool node_in_box_positive_z(const float4x4 &mat, const Bounds<float3> &bounds)
 
 static IndexMask pbvh_gather_cursor_update(Object &ob, bool use_original, IndexMaskMemory &memory)
 {
-  SculptSession &ss = *ob.runtime->sculpt_session;
+  const SculptSession &ss = *ob.runtime->sculpt_session;
   const bke::pbvh::Tree &pbvh = *bke::object::pbvh_get(ob);
   const float3 center = ss.cache ? ss.cache->location_symm : ss.cursor_location;
   return bke::pbvh::search_nodes(pbvh, memory, [&](const bke::pbvh::Node &node) {
@@ -2567,7 +2567,7 @@ IndexMask gather_nodes(const bke::pbvh::Tree &pbvh,
 /* Calculate primary direction of movement for many brushes. */
 static float3 calc_sculpt_normal(const Depsgraph &depsgraph,
                                  const Sculpt &sd,
-                                 Object &ob,
+                                 const Object &ob,
                                  const IndexMask &node_mask)
 {
   const Brush &brush = *BKE_paint_brush_for_read(&sd.paint);
@@ -2638,11 +2638,11 @@ static void calc_local_from_screen(const ViewContext &vc,
                                    const float screen_dir[2],
                                    float r_local_dir[3])
 {
-  Object &ob = *vc.obact;
+  const Object &ob = *vc.obact;
   float loc[3];
 
   mul_v3_m4v3(loc, ob.object_to_world().ptr(), center);
-  const float zfac = ED_view3d_calc_zfac(vc.rv3d, loc);
+  const float zfac = ED_view3d_calc_zfac(*vc.rv3d, loc);
 
   ED_view3d_win_to_delta(vc.region, screen_dir, zfac, r_local_dir);
   normalize_v3(r_local_dir);
@@ -2751,23 +2751,23 @@ float3 tilt_effective_normal_get(const SculptSession &ss, const Brush &brush)
 static void update_brush_local_mat(const Sculpt &sd, Object &ob)
 {
   PRF_scope(ProfileCategory::Editor);
-  StrokeCache *cache = ob.runtime->sculpt_session->cache;
+  StrokeCache &cache = *ob.runtime->sculpt_session->cache;
 
-  if (cache->mirror_symmetry_pass == 0 && cache->radial_symmetry_pass == 0) {
-    const Brush *brush = BKE_paint_brush_for_read(&sd.paint);
-    const MTex *mask_tex = BKE_brush_mask_texture_get(brush, PaintMode::Sculpt);
-    const float3 tip_normal = eBrushFalloffShape(brush->falloff_shape) ==
+  if (cache.mirror_symmetry_pass == 0 && cache.radial_symmetry_pass == 0) {
+    const Brush &brush = *BKE_paint_brush_for_read(&sd.paint);
+    const MTex &mask_tex = BKE_brush_mask_texture_get(&brush, PaintMode::Sculpt);
+    const float3 tip_normal = eBrushFalloffShape(brush.falloff_shape) ==
                                       PAINT_FALLOFF_SHAPE_SPHERE ?
-                                  cache->sculpt_normal_symm :
-                                  cache->view_normal_symm;
+                                  cache.sculpt_normal_symm :
+                                  cache.view_normal_symm;
     const float3 motion_normal = calc_motion_normal_from_angle(
-        *cache->vc, cache->location_symm, mask_tex->rot + sd.paint.runtime->brush_rotation);
+        *cache.vc, cache.location_symm, mask_tex.rot + sd.paint.runtime->brush_rotation);
     float4x4 unused;
     calc_brush_local_mat(tip_normal,
                          motion_normal,
-                         cache->location_symm,
-                         cache->radius,
-                         cache->brush_local_mat.ptr(),
+                         cache.location_symm,
+                         cache.radius,
+                         cache.brush_local_mat.ptr(),
                          unused.ptr());
   }
 }
@@ -2838,7 +2838,7 @@ static void flip_qt_qt(float out[4], const float in[4], const ePaintSymmetryFlag
 {
   float axis[3], angle;
 
-  quat_to_axis_angle(axis, &angle, in);
+  quat_to_axis_angle(axis, angle, in);
   normalize_v3(axis);
 
   if (symm & PAINT_SYMM_X) {
@@ -2904,7 +2904,7 @@ void flip_quat_by_symm_area(float quat[4],
 
 void calc_brush_plane(const Depsgraph &depsgraph,
                       const Brush &brush,
-                      Object &ob,
+                      const Object &ob,
                       const IndexMask &node_mask,
                       float3 &r_area_no,
                       float3 &r_area_co)
@@ -3003,7 +3003,7 @@ static void dynamic_topology_update(const Depsgraph &depsgraph,
                                     Object &ob,
                                     PaintModeData * /*paint_mode_data*/)
 {
-  Sculpt &sd = *scene.toolsettings->sculpt;
+  const Sculpt &sd = *scene.toolsettings->sculpt;
   SculptSession &ss = *ob.runtime->sculpt_session;
   bke::pbvh::Tree &pbvh = *bke::object::pbvh_get(ob);
 
@@ -3048,7 +3048,7 @@ static void dynamic_topology_update(const Depsgraph &depsgraph,
   pbvh.tag_topology_changed(node_mask);
   node_mask.foreach_index([&](const int i) { BKE_pbvh_node_mark_topology_update(nodes[i]); });
   node_mask.foreach_index(
-      [&](const int i) { BKE_pbvh_bmesh_node_save_orig(ss.bm, ss.bm_log, &nodes[i], false); },
+      [&](const int i) { BKE_pbvh_bmesh_node_save_orig(ss.bm, ss.bm_log, nodes[i], false); },
       exec_mode::grain_size(1));
 
   float max_edge_len;
@@ -3208,7 +3208,7 @@ static void push_undo_nodes(const Depsgraph &depsgraph,
                             const IndexMask &node_mask)
 {
   PRF_scope(ProfileCategory::Editor);
-  SculptSession &ss = *ob.runtime->sculpt_session;
+  const SculptSession &ss = *ob.runtime->sculpt_session;
   bool need_coords = ss.cache->supports_gravity;
 
   if (brush.sculpt_brush_type == SCULPT_BRUSH_TYPE_DRAW_FACE_SETS) {
@@ -3329,7 +3329,8 @@ static void do_brush_action(const Depsgraph &depsgraph,
   }
 
   if (auto_mask::is_enabled(sd.paint, ob, &brush)) {
-    auto_mask::Cache &cache = auto_mask::stroke_cache_ensure(depsgraph, sd.paint, &brush, ob);
+    const auto_mask::Cache &cache = auto_mask::stroke_cache_ensure(
+        depsgraph, sd.paint, &brush, ob);
     if (cache.settings.flags & BRUSH_AUTOMASKING_CAVITY_ALL) {
       cache.calc_cavity_factor(depsgraph, ob, node_mask);
     }
@@ -3534,7 +3535,7 @@ static void do_brush_action(const Depsgraph &depsgraph,
     if (bke::brush::supports_auto_smooth_pressure(brush) && brush.flag & BRUSH_SMOOTH_PRESSURE) {
       const float auto_smooth_factor = brush.autosmooth_factor *
                                        BKE_curvemapping_evaluateF(
-                                           brush.curve_auto_smooth, 0, ss.cache->pressure);
+                                           *brush.curve_auto_smooth, 0, ss.cache->pressure);
       brushes::do_smooth_brush(depsgraph, sd, ob, node_mask, auto_smooth_factor);
     }
     else {
@@ -3634,29 +3635,29 @@ void cache_calc_brushdata_symm(StrokeCache &cache,
  */
 static void sculpt_fix_noise_tear(const Sculpt &sd, Object &ob)
 {
-  SculptSession &ss = *ob.runtime->sculpt_session;
+  const SculptSession &ss = *ob.runtime->sculpt_session;
   const Brush &brush = *BKE_paint_brush_for_read(&sd.paint);
-  const MTex *mtex = BKE_brush_mask_texture_get(&brush, PaintMode::Sculpt);
+  const MTex &mtex = BKE_brush_mask_texture_get(&brush, PaintMode::Sculpt);
 
-  if (ss.multires_modifier && mtex->tex && mtex->tex->type == TEX_NOISE) {
+  if (ss.multires_modifier && mtex.tex && mtex.tex->type == TEX_NOISE) {
     multires_stitch_grids(&ob);
   }
 }
 
 bool sculpt_mode_poll(bContext *C)
 {
-  Object *ob = CTX_data_active_object(C);
+  const Object *ob = CTX_data_active_object(C);
   return ob && ob->mode & OB_MODE_SCULPT;
 }
 
 bool sculpt_mode_poll_view3d(bContext *C)
 {
-  return (sculpt_mode_poll(C) && CTX_wm_region_view3d(C));
+  return (sculpt_mode_poll(C) && CTX_wm_region_view3d(*C));
 }
 
 bool sculpt_mode_and_brush_poll(bContext *C)
 {
-  return sculpt_mode_poll(C) && paint_brush_tool_poll(C);
+  return sculpt_mode_poll(C) && paint_brush_tool_poll(*C);
 }
 
 /**
@@ -3666,18 +3667,18 @@ bool sculpt_mode_and_brush_poll(bContext *C)
  *
  * See: #122856
  */
-static bool is_brush_related_tool(bContext *C)
+static bool is_brush_related_tool(const bContext &C)
 {
-  Paint *paint = BKE_paint_get_active_from_context(C);
-  Object *ob = CTX_data_active_object(C);
-  ScrArea *area = CTX_wm_area(C);
-  ARegion *region = CTX_wm_region(C);
+  Paint *paint = BKE_paint_get_active_from_context(&C);
+  const Object *ob = CTX_data_active_object(&C);
+  const ScrArea *area = CTX_wm_area(C);
+  const ARegion *region = CTX_wm_region(C);
 
   if (paint && ob && BKE_paint_brush(paint) &&
       (area && ELEM(area->spacetype, SPACE_VIEW3D, SPACE_IMAGE)) &&
       (region && region->regiontype == RGN_TYPE_WINDOW))
   {
-    bToolRef *tref = area->runtime.tool;
+    const bToolRef *tref = area->runtime.tool;
     if (tref && tref->runtime && tref->runtime->keymap[0]) {
       std::array<wmOperatorType *, 7> trim_operators = {
           WM_operatortype_find("SCULPT_OT_trim_box_gesture", false),
@@ -3691,7 +3692,7 @@ static bool is_brush_related_tool(bContext *C)
 
       return std::any_of(trim_operators.begin(), trim_operators.end(), [tref](wmOperatorType *ot) {
         PointerRNA ptr;
-        return WM_toolsystem_ref_properties_get_from_operator(tref, ot, &ptr);
+        return WM_toolsystem_ref_properties_get_from_operator(*tref, ot, ptr);
       });
     }
   }
@@ -3700,7 +3701,7 @@ static bool is_brush_related_tool(bContext *C)
 
 bool brush_cursor_poll(bContext *C)
 {
-  return sculpt_mode_poll(C) && (paint_brush_cursor_poll(C) || is_brush_related_tool(C));
+  return sculpt_mode_poll(C) && (paint_brush_cursor_poll(C) || is_brush_related_tool(*C));
 }
 
 StrokeCache::StrokeCache() = default;
@@ -3731,14 +3732,14 @@ static void sculpt_init_mirror_clipping(const Object &ob, const SculptSession &s
     if (!(md.type == eModifierType_Mirror && (md.mode & eModifierMode_Realtime))) {
       continue;
     }
-    MirrorModifierData *mmd = reinterpret_cast<MirrorModifierData *>(&md);
+    const MirrorModifierData &mmd = reinterpret_cast<MirrorModifierData &>(md);
 
-    if (!(mmd->flag & MOD_MIR_CLIPPING)) {
+    if (!(mmd.flag & MOD_MIR_CLIPPING)) {
       continue;
     }
     /* Check each axis for mirroring. */
     for (int i = 0; i < 3; i++) {
-      if (!(mmd->flag & (MOD_MIR_AXIS_X << i))) {
+      if (!(mmd.flag & (MOD_MIR_AXIS_X << i))) {
         continue;
       }
       /* Enable sculpt clipping. */
@@ -3746,11 +3747,11 @@ static void sculpt_init_mirror_clipping(const Object &ob, const SculptSession &s
 
       /* Update the clip tolerance. */
       ss.cache->mirror_modifier_clip.tolerance[i] = std::max(
-          mmd->tolerance, ss.cache->mirror_modifier_clip.tolerance[i]);
+          mmd.tolerance, ss.cache->mirror_modifier_clip.tolerance[i]);
 
       /* Store matrix for mirror object clipping. */
-      if (mmd->mirror_ob) {
-        const float4x4 mirror_ob_inv = math::invert(mmd->mirror_ob->object_to_world());
+      if (mmd.mirror_ob) {
+        const float4x4 mirror_ob_inv = math::invert(mmd.mirror_ob->object_to_world());
         mul_m4_m4m4(ss.cache->mirror_modifier_clip.mat.ptr(),
                     mirror_ob_inv.ptr(),
                     ob.object_to_world().ptr());
@@ -3760,19 +3761,19 @@ static void sculpt_init_mirror_clipping(const Object &ob, const SculptSession &s
   ss.cache->mirror_modifier_clip.mat_inv = math::invert(ss.cache->mirror_modifier_clip.mat);
 }
 
-static void smooth_brush_toggle_on(Main *bmain,
-                                   Paint *paint,
+static void smooth_brush_toggle_on(Main &bmain,
+                                   Paint &paint,
                                    StrokeToggleSettings &toggle_settings)
 {
-  Brush *cur_brush = BKE_paint_brush(paint);
+  Brush &cur_brush = *BKE_paint_brush(&paint);
 
-  if (cur_brush->sculpt_brush_type == SCULPT_BRUSH_TYPE_MASK) {
-    toggle_settings.original_brush_mask_tool = BrushMaskTool(cur_brush->mask_tool);
-    cur_brush->mask_tool = BRUSH_MASK_SMOOTH;
+  if (cur_brush.sculpt_brush_type == SCULPT_BRUSH_TYPE_MASK) {
+    toggle_settings.original_brush_mask_tool = BrushMaskTool(cur_brush.mask_tool);
+    cur_brush.mask_tool = BRUSH_MASK_SMOOTH;
     return;
   }
 
-  if (ELEM(cur_brush->sculpt_brush_type,
+  if (ELEM(cur_brush.sculpt_brush_type,
            SCULPT_BRUSH_TYPE_SLIDE_RELAX,
            SCULPT_BRUSH_TYPE_DRAW_FACE_SETS))
   {
@@ -3781,26 +3782,26 @@ static void smooth_brush_toggle_on(Main *bmain,
   }
 
   /* Switch to the smooth brush if possible. */
-  const char *target_asset = brush_type_is_paint(cur_brush->sculpt_brush_type) ? "Blur" : "Smooth";
+  const char *target_asset = brush_type_is_paint(cur_brush.sculpt_brush_type) ? "Blur" : "Smooth";
   if (!BKE_paint_brush_set_essentials(bmain, paint, target_asset)) {
-    BKE_paint_brush_set(paint, cur_brush);
+    BKE_paint_brush_set(&paint, &cur_brush);
     CLOG_WARN(&LOG, "Unable to switch to the '%s' essentials brush asset", target_asset);
     toggle_settings.original_active_brush = nullptr;
     return;
   }
 
-  Brush *smooth_brush = BKE_paint_brush(paint);
-  int cur_brush_size = BKE_brush_size_get(paint, cur_brush);
+  Brush *smooth_brush = BKE_paint_brush(&paint);
+  int cur_brush_size = BKE_brush_size_get(paint, &cur_brush);
 
-  toggle_settings.original_active_brush = cur_brush;
+  toggle_settings.original_active_brush = &cur_brush;
 
   toggle_settings.original_brush_size = BKE_brush_size_get(paint, smooth_brush);
   BKE_brush_size_set(paint, smooth_brush, cur_brush_size);
 }
 
-static void smooth_brush_toggle_off(Paint *paint, StrokeCache *cache)
+static void smooth_brush_toggle_off(Paint &paint, StrokeCache *cache)
 {
-  Brush &brush = *BKE_paint_brush(paint);
+  Brush &brush = *BKE_paint_brush(&paint);
 
   if (brush.sculpt_brush_type == SCULPT_BRUSH_TYPE_MASK) {
     brush.mask_tool = cache->toggle_settings.original_brush_mask_tool;
@@ -3819,57 +3820,57 @@ static void smooth_brush_toggle_off(Paint *paint, StrokeCache *cache)
    * smooth_brush_toggle_on(). */
   if (cache->toggle_settings.original_active_brush) {
     BKE_brush_size_set(paint, &brush, cache->toggle_settings.original_brush_size);
-    BKE_paint_brush_set(paint, cache->toggle_settings.original_active_brush);
+    BKE_paint_brush_set(&paint, cache->toggle_settings.original_active_brush);
     cache->toggle_settings.original_active_brush = nullptr;
   }
 }
 
-static void mask_brush_toggle_on(Main *bmain, Paint *paint, StrokeToggleSettings &toggle_settings)
+static void mask_brush_toggle_on(Main &bmain, Paint &paint, StrokeToggleSettings &toggle_settings)
 {
-  Brush *cur_brush = BKE_paint_brush(paint);
+  Brush &cur_brush = *BKE_paint_brush(&paint);
 
   /* User is already using Mask brush */
-  if (cur_brush->sculpt_brush_type == SCULPT_BRUSH_TYPE_MASK) {
-    toggle_settings.original_brush_mask_tool = BrushMaskTool(cur_brush->mask_tool);
+  if (cur_brush.sculpt_brush_type == SCULPT_BRUSH_TYPE_MASK) {
+    toggle_settings.original_brush_mask_tool = BrushMaskTool(cur_brush.mask_tool);
     toggle_settings.original_active_brush = nullptr;
     return;
   }
 
   /* Save current brush */
-  toggle_settings.original_active_brush = cur_brush;
+  toggle_settings.original_active_brush = &cur_brush;
 
   /* Switch to Mask essentials brush */
   if (!BKE_paint_brush_set_essentials(bmain, paint, "Mask")) {
-    BKE_paint_brush_set(paint, cur_brush);
+    BKE_paint_brush_set(&paint, &cur_brush);
     toggle_settings.original_active_brush = nullptr;
     CLOG_WARN(&LOG, "Unable to switch to the 'Mask' essentials brush asset");
     return;
   }
 
-  Brush *mask_brush = BKE_paint_brush(paint);
+  Brush *mask_brush = BKE_paint_brush(&paint);
 
   /* Match brush size */
-  const int cur_brush_size = BKE_brush_size_get(paint, cur_brush);
+  const int cur_brush_size = BKE_brush_size_get(paint, &cur_brush);
   toggle_settings.original_brush_size = BKE_brush_size_get(paint, mask_brush);
   BKE_brush_size_set(paint, mask_brush, cur_brush_size);
 }
 
-static void mask_brush_toggle_off(Paint *paint, StrokeCache *cache)
+static void mask_brush_toggle_off(Paint &paint, StrokeCache &cache)
 {
-  Brush &brush = *BKE_paint_brush(paint);
+  Brush &brush = *BKE_paint_brush(&paint);
 
   /* User was already using mask brush */
-  if (cache->toggle_settings.original_active_brush == nullptr) {
+  if (cache.toggle_settings.original_active_brush == nullptr) {
     if (brush.sculpt_brush_type == SCULPT_BRUSH_TYPE_MASK) {
-      brush.mask_tool = cache->toggle_settings.original_brush_mask_tool;
+      brush.mask_tool = cache.toggle_settings.original_brush_mask_tool;
     }
     return;
   }
 
   /* Restore previous brush */
-  BKE_brush_size_set(paint, &brush, cache->toggle_settings.original_brush_size);
-  BKE_paint_brush_set(paint, cache->toggle_settings.original_active_brush);
-  cache->toggle_settings.original_active_brush = nullptr;
+  BKE_brush_size_set(paint, &brush, cache.toggle_settings.original_brush_size);
+  BKE_paint_brush_set(&paint, cache.toggle_settings.original_active_brush);
+  cache.toggle_settings.original_active_brush = nullptr;
 }
 
 static void init_scene_project_brush_targets(const Depsgraph &depsgraph,
@@ -3883,13 +3884,13 @@ static void init_scene_project_brush_targets(const Depsgraph &depsgraph,
   for (Base &base : *BKE_view_layer_object_bases_get(&view_layer)) {
     const bool is_active_object = base.object == &active_object;
     const bool is_hidden = !BKE_base_is_visible(&v3d, &base);
-    Object *object = DEG_get_evaluated(&depsgraph, base.object);
+    const Object *object = DEG_get_evaluated(&depsgraph, base.object);
 
     if (is_active_object || object->type != OB_MESH || is_hidden) {
       continue;
     }
 
-    const Mesh *mesh_eval = BKE_object_get_evaluated_mesh(object);
+    const Mesh *mesh_eval = BKE_object_get_evaluated_mesh(*object);
     if (!mesh_eval || mesh_eval->faces_num == 0) {
       continue;
     }
@@ -3906,7 +3907,7 @@ static float brush_dynamic_size_get(const Brush &brush,
                                     const StrokeCache &cache,
                                     float initial_size)
 {
-  const float pressure_eval = BKE_curvemapping_evaluateF(brush.curve_size, 0, cache.pressure);
+  const float pressure_eval = BKE_curvemapping_evaluateF(*brush.curve_size, 0, cache.pressure);
   switch (brush.sculpt_brush_type) {
     case SCULPT_BRUSH_TYPE_CLAY:
       return max_ff(initial_size * 0.20f, initial_size * pow3f(pressure_eval));
@@ -3915,7 +3916,7 @@ static float brush_dynamic_size_get(const Brush &brush,
     case SCULPT_BRUSH_TYPE_CLAY_THUMB: {
       float clay_stabilized_pressure = brushes::clay_thumb_get_stabilized_pressure(cache);
       return initial_size *
-             BKE_curvemapping_evaluateF(brush.curve_size, 0, clay_stabilized_pressure);
+             BKE_curvemapping_evaluateF(*brush.curve_size, 0, clay_stabilized_pressure);
     }
     default:
       return initial_size * pressure_eval;
@@ -3973,10 +3974,10 @@ static void brush_delta_update(const Depsgraph &depsgraph,
   bke::PaintRuntime &paint_runtime = *paint.runtime;
   SculptSession &ss = *ob.runtime->sculpt_session;
   const bke::pbvh::Tree &pbvh = *bke::object::pbvh_get(ob);
-  StrokeCache *cache = ss.cache;
+  StrokeCache &cache = *ss.cache;
   const float mval[2] = {
-      cache->mouse_event[0],
-      cache->mouse_event[1],
+      cache.mouse_event[0],
+      cache.mouse_event[1],
   };
   int brush_type = brush.sculpt_brush_type;
 
@@ -4008,111 +4009,111 @@ static void brush_delta_update(const Depsgraph &depsgraph,
     {
       if (pbvh.type() == bke::pbvh::Type::Mesh) {
         const Span<float3> positions = vert_positions_for_grab_active_get(depsgraph, ob);
-        cache->orig_grab_location = positions[std::get<int>(ss.active_vert())];
+        cache.orig_grab_location = positions[std::get<int>(ss.active_vert())];
       }
       else {
-        cache->orig_grab_location = ss.active_vert_position(depsgraph, ob);
+        cache.orig_grab_location = ss.active_vert_position(depsgraph, ob);
       }
     }
     else {
-      copy_v3_v3(cache->orig_grab_location, cache->location);
+      copy_v3_v3(cache.orig_grab_location, cache.location);
     }
   }
   else if (brush_type == SCULPT_BRUSH_TYPE_SNAKE_HOOK ||
            (brush_type == SCULPT_BRUSH_TYPE_CLOTH &&
             brush.cloth_deform_type == BRUSH_CLOTH_DEFORM_SNAKE_HOOK))
   {
-    add_v3_v3(cache->location, cache->grab_delta);
+    add_v3_v3(cache.location, cache.grab_delta);
   }
 
   /* Compute 3d coordinate at same z from original location + mval. */
-  mul_v3_m4v3(loc, ob.object_to_world().ptr(), cache->orig_grab_location);
-  ED_view3d_win_to_3d(cache->vc->v3d, cache->vc->region, loc, mval, grab_location);
+  mul_v3_m4v3(loc, ob.object_to_world().ptr(), cache.orig_grab_location);
+  ED_view3d_win_to_3d(cache.vc->v3d, *cache.vc->region, loc, mval, grab_location);
 
   /* Compute delta to move verts by. */
   if (!stroke_is_first_brush_step_of_symmetry_pass(*ss.cache)) {
     if (need_delta_from_anchored_origin(brush)) {
-      sub_v3_v3v3(delta, grab_location, cache->old_grab_location);
+      sub_v3_v3v3(delta, grab_location, cache.old_grab_location);
       invert_m4_m4(imat, ob.object_to_world().ptr());
       mul_mat3_m4_v3(imat, delta);
-      add_v3_v3(cache->grab_delta, delta);
+      add_v3_v3(cache.grab_delta, delta);
     }
     else if (need_delta_for_tip_orientation(brush)) {
       if (brush.stroke_method == BRUSH_STROKE_ANCHORED) {
         float orig[3];
-        mul_v3_m4v3(orig, ob.object_to_world().ptr(), cache->orig_grab_location);
-        sub_v3_v3v3(cache->grab_delta, grab_location, orig);
+        mul_v3_m4v3(orig, ob.object_to_world().ptr(), cache.orig_grab_location);
+        sub_v3_v3v3(cache.grab_delta, grab_location, orig);
       }
       else {
-        sub_v3_v3v3(cache->grab_delta, grab_location, cache->old_grab_location);
+        sub_v3_v3v3(cache.grab_delta, grab_location, cache.old_grab_location);
       }
       invert_m4_m4(imat, ob.object_to_world().ptr());
-      mul_mat3_m4_v3(imat, cache->grab_delta);
+      mul_mat3_m4_v3(imat, cache.grab_delta);
     }
     else {
       /* Use for 'Brush.topology_rake_factor'. */
-      sub_v3_v3v3(cache->grab_delta, grab_location, cache->old_grab_location);
+      sub_v3_v3v3(cache.grab_delta, grab_location, cache.old_grab_location);
     }
   }
   else {
-    zero_v3(cache->grab_delta);
+    zero_v3(cache.grab_delta);
   }
 
   if (brush.falloff_shape == PAINT_FALLOFF_SHAPE_TUBE) {
-    project_plane_v3_v3v3(cache->grab_delta, cache->grab_delta, ss.cache->view_normal);
+    project_plane_v3_v3v3(cache.grab_delta, cache.grab_delta, ss.cache->view_normal);
   }
 
-  copy_v3_v3(cache->old_grab_location, grab_location);
+  copy_v3_v3(cache.old_grab_location, grab_location);
 
   if (need_delta_from_anchored_origin(brush)) {
     /* Location stays the same for finding vertices in brush radius. */
-    copy_v3_v3(cache->location, cache->orig_grab_location);
+    copy_v3_v3(cache.location, cache.orig_grab_location);
 
     paint_runtime.draw_anchored = true;
-    copy_v2_v2(paint_runtime.anchored_initial_mouse, cache->initial_mouse);
+    copy_v2_v2(paint_runtime.anchored_initial_mouse, cache.initial_mouse);
     paint_runtime.anchored_size = paint_runtime.pixel_radius;
   }
 
   /* Handle 'rake' */
-  cache->rake_rotation = std::nullopt;
-  cache->rake_rotation_symm = std::nullopt;
+  cache.rake_rotation = std::nullopt;
+  cache.rake_rotation_symm = std::nullopt;
   invert_m4_m4(imat, ob.object_to_world().ptr());
   mul_mat3_m4_v3(imat, grab_location);
 
   if (stroke_is_first_brush_step_of_symmetry_pass(*ss.cache)) {
-    copy_v3_v3(cache->rake_data.follow_co, grab_location);
+    copy_v3_v3(cache.rake_data.follow_co, grab_location);
   }
 
   if (!brush_needs_rake_rotation(brush)) {
     return;
   }
-  cache->rake_data.follow_dist = cache->radius * SCULPT_RAKE_BRUSH_FACTOR;
+  cache.rake_data.follow_dist = cache.radius * SCULPT_RAKE_BRUSH_FACTOR;
 
-  if (!is_zero_v3(cache->grab_delta)) {
+  if (!is_zero_v3(cache.grab_delta)) {
     const float eps = 0.00001f;
 
     float v1[3], v2[3];
 
-    copy_v3_v3(v1, cache->rake_data.follow_co);
-    copy_v3_v3(v2, cache->rake_data.follow_co);
-    sub_v3_v3(v2, cache->grab_delta);
+    copy_v3_v3(v1, cache.rake_data.follow_co);
+    copy_v3_v3(v2, cache.rake_data.follow_co);
+    sub_v3_v3(v2, cache.grab_delta);
 
     sub_v3_v3(v1, grab_location);
     sub_v3_v3(v2, grab_location);
 
     if ((normalize_v3(v2) > eps) && (normalize_v3(v1) > eps) && (len_squared_v3v3(v1, v2) > eps)) {
-      const float rake_dist_sq = len_squared_v3v3(cache->rake_data.follow_co, grab_location);
-      const float rake_fade = (rake_dist_sq > square_f(cache->rake_data.follow_dist)) ?
+      const float rake_dist_sq = len_squared_v3v3(cache.rake_data.follow_co, grab_location);
+      const float rake_fade = (rake_dist_sq > square_f(cache.rake_data.follow_dist)) ?
                                   1.0f :
-                                  sqrtf(rake_dist_sq) / cache->rake_data.follow_dist;
+                                  sqrtf(rake_dist_sq) / cache.rake_data.follow_dist;
 
       const math::AxisAngle between_vecs(v1, v2);
       const math::AxisAngle rotated(between_vecs.axis(),
                                     between_vecs.angle() * brush.rake_factor * rake_fade);
-      cache->rake_rotation = math::to_quaternion(rotated);
+      cache.rake_rotation = math::to_quaternion(rotated);
     }
   }
-  rake_data_update(&cache->rake_data, grab_location);
+  rake_data_update(cache.rake_data, grab_location);
 }
 
 static void cache_paint_brush_variants_update(StrokeCache &cache, const Brush &brush)
@@ -4159,13 +4160,13 @@ void stroke_modifiers_check(Depsgraph &depsgraph, Object &ob, const Brush *brush
   if (ss.shapekey_active || ss.deform_modifiers_active) {
     BLI_assert(ss.pbvh->type() == bke::pbvh::Type::Mesh);
     BKE_sculptsession_update_for_edit(
-        &depsgraph, &ob, brush_type_is_paint(brush->sculpt_brush_type));
+        &depsgraph, ob, brush_type_is_paint(brush->sculpt_brush_type));
   }
 }
 
 static void sculpt_raycast_cb(bke::pbvh::Node &node, RaycastData &rd, float *distance)
 {
-  bke::pbvh::Tree &pbvh = *bke::object::pbvh_get(*rd.object);
+  const bke::pbvh::Tree &pbvh = *bke::object::pbvh_get(*rd.object);
   bool use_origco = false;
   Span<float3> origco;
   if (rd.use_original && rd.is_mid_stroke) {
@@ -4210,8 +4211,8 @@ static void sculpt_raycast_cb(bke::pbvh::Node &node, RaycastData &rd, float *dis
                                          rd.hide_poly,
                                          rd.ray_start,
                                          rd.ray_normal,
-                                         &rd.isect_precalc,
-                                         &rd.depth,
+                                         rd.isect_precalc,
+                                         rd.depth,
                                          mesh_active_vert,
                                          rd.active_face_grid_index,
                                          rd.face_normal);
@@ -4227,8 +4228,8 @@ static void sculpt_raycast_cb(bke::pbvh::Node &node, RaycastData &rd, float *dis
                                           origco,
                                           rd.ray_start,
                                           rd.ray_normal,
-                                          &rd.isect_precalc,
-                                          &rd.depth,
+                                          rd.isect_precalc,
+                                          rd.depth,
                                           grids_active_vert,
                                           rd.active_face_grid_index,
                                           rd.face_normal);
@@ -4243,8 +4244,8 @@ static void sculpt_raycast_cb(bke::pbvh::Node &node, RaycastData &rd, float *dis
       hit = bke::pbvh::node_raycast_bmesh(static_cast<bke::pbvh::BMeshNode &>(node),
                                           rd.ray_start,
                                           rd.ray_normal,
-                                          &rd.isect_precalc,
-                                          &rd.depth,
+                                          rd.isect_precalc,
+                                          rd.depth,
                                           use_origco,
                                           &bmesh_active_vert,
                                           rd.face_normal);
@@ -4265,7 +4266,7 @@ static void sculpt_find_nearest_to_ray_cb(bke::pbvh::Node &node,
                                           FindNearestToRayData &fntrd,
                                           float *tmin)
 {
-  bke::pbvh::Tree &pbvh = *bke::object::pbvh_get(*fntrd.object);
+  const bke::pbvh::Tree &pbvh = *bke::object::pbvh_get(*fntrd.object);
   bool use_origco = false;
   Span<float3> origco;
   if (fntrd.use_original && fntrd.is_mid_stroke) {
@@ -4306,28 +4307,28 @@ static void sculpt_find_nearest_to_ray_cb(bke::pbvh::Node &node,
                                           fntrd.subdiv_ccg,
                                           fntrd.ray_start,
                                           fntrd.ray_normal,
-                                          &fntrd.depth,
-                                          &fntrd.dist_sq_to_ray))
+                                          fntrd.depth,
+                                          fntrd.dist_sq_to_ray))
   {
     fntrd.hit = true;
     *tmin = fntrd.dist_sq_to_ray;
   }
 }
 
-float raycast_init(ViewContext *vc,
+float raycast_init(ViewContext &vc,
                    const float2 &mval,
                    float3 &r_ray_start,
                    float3 &r_ray_end,
                    float3 &r_ray_normal,
                    bool original)
 {
-  Object &ob = *vc->obact;
-  RegionView3D *rv3d = vc->rv3d;
-  View3D *v3d = vc->v3d;
+  Object &ob = *vc.obact;
+  const RegionView3D *rv3d = vc.rv3d;
+  const View3D *v3d = vc.v3d;
 
   /* TODO: what if the segment is totally clipped? (return == 0). */
   ED_view3d_win_to_segment_clipped(
-      vc->depsgraph, vc->region, vc->v3d, mval, r_ray_start, r_ray_end, true);
+      vc.depsgraph, *vc.region, vc.v3d, mval, r_ray_start, r_ray_end, true);
 
   const float4x4 &world_to_object = ob.world_to_object();
   r_ray_start = math::transform_point(world_to_object, r_ray_start);
@@ -4346,7 +4347,7 @@ float raycast_init(ViewContext *vc,
    * This is necessary to avoid floating point overflow.
    */
   float3 view_origin;
-  ED_view3d_win_to_origin(vc->region, mval, view_origin);
+  ED_view3d_win_to_origin(*vc.region, mval, view_origin);
   r_ray_start = math::transform_point(world_to_object, view_origin);
 
   bke::pbvh::Tree &pbvh = *bke::object::pbvh_get(ob);
@@ -4358,14 +4359,14 @@ float raycast_init(ViewContext *vc,
 std::optional<ActiveElementInfo> active_element_info_get(ViewContext &vc, const float2 &mval)
 {
   Object &ob = *vc.obact;
-  SculptSession &ss = *ob.runtime->sculpt_session;
+  const SculptSession &ss = *ob.runtime->sculpt_session;
 
   BKE_view_layer_synced_ensure(*vc.bmain, vc.scene, vc.view_layer);
 
   bke::pbvh::Tree *pbvh = bke::object::pbvh_get(ob);
 
   if (!pbvh || !vc.rv3d ||
-      !BKE_base_is_visible(vc.v3d, BKE_view_layer_base_find(vc.view_layer, &ob)))
+      !BKE_base_is_visible(vc.v3d, BKE_view_layer_base_find(*vc.view_layer, &ob)))
   {
     return std::nullopt;
   }
@@ -4375,7 +4376,7 @@ std::optional<ActiveElementInfo> active_element_info_get(ViewContext &vc, const 
   float3 ray_start;
   float3 ray_end;
   float3 ray_normal;
-  float depth = raycast_init(&vc, mval, ray_start, ray_end, ray_normal, false);
+  float depth = raycast_init(vc, mval, ray_start, ray_end, ray_normal, false);
 
   RaycastData srd{};
   srd.object = &ob;
@@ -4399,7 +4400,7 @@ std::optional<ActiveElementInfo> active_element_info_get(ViewContext &vc, const 
     srd.subdiv_ccg = ss.subdiv_ccg;
   }
 
-  isect_ray_tri_watertight_v3_precalc(&srd.isect_precalc, ray_normal);
+  isect_ray_tri_watertight_v3_precalc(srd.isect_precalc, ray_normal);
   bke::pbvh::raycast(
       *pbvh,
       [&](bke::pbvh::Node &node, float *tmin) { sculpt_raycast_cb(node, srd, tmin); },
@@ -4427,17 +4428,16 @@ std::optional<ActiveElementInfo> active_element_info_get(ViewContext &vc, const 
   return info;
 }
 
-std::optional<CursorGeometryInfo> cursor_geometry_info_update(bContext *C,
+std::optional<CursorGeometryInfo> cursor_geometry_info_update(const bContext &C,
                                                               const float2 &mval,
                                                               const bool use_sampled_normal)
 {
-  Depsgraph *depsgraph = CTX_data_depsgraph_pointer(C);
-  const Sculpt &sd = *CTX_data_tool_settings(C)->sculpt;
-  ViewContext vc = ED_view3d_viewcontext_init(C, depsgraph);
-  const Base *base = CTX_data_active_base(C);
+  Depsgraph &depsgraph = *CTX_data_depsgraph_pointer(&C);
+  const Sculpt &sd = *CTX_data_tool_settings(&C)->sculpt;
+  ViewContext vc = ED_view3d_viewcontext_init(C, &depsgraph);
+  const Base *base = CTX_data_active_base(&C);
 
-  return cursor_geometry_info_update(
-      *depsgraph, sd.paint, &sd, vc, base, mval, use_sampled_normal);
+  return cursor_geometry_info_update(depsgraph, sd.paint, &sd, vc, base, mval, use_sampled_normal);
 }
 
 std::optional<CursorGeometryInfo> cursor_geometry_info_update(Depsgraph &depsgraph,
@@ -4467,7 +4467,7 @@ std::optional<CursorGeometryInfo> cursor_geometry_info_update(Depsgraph &depsgra
   float3 ray_start;
   float3 ray_end;
   float3 ray_normal;
-  float depth = raycast_init(&vc, mval, ray_start, ray_end, ray_normal, original);
+  float depth = raycast_init(vc, mval, ray_start, ray_end, ray_normal, original);
   if (sd) {
     stroke_modifiers_check(depsgraph, ob, &brush);
   }
@@ -4494,7 +4494,7 @@ std::optional<CursorGeometryInfo> cursor_geometry_info_update(Depsgraph &depsgra
   srd.ray_normal = ray_normal;
   srd.depth = depth;
 
-  isect_ray_tri_watertight_v3_precalc(&srd.isect_precalc, ray_normal);
+  isect_ray_tri_watertight_v3_precalc(srd.isect_precalc, ray_normal);
   bke::pbvh::raycast(
       *pbvh,
       [&](bke::pbvh::Node &node, float *distance) { sculpt_raycast_cb(node, srd, distance); },
@@ -4589,8 +4589,8 @@ static std::optional<float3> stroke_get_location_bvh_ex(Depsgraph &depsgraph,
 {
   Object &ob = *vc.obact;
 
-  SculptSession &ss = *ob.runtime->sculpt_session;
-  StrokeCache *cache = ss.cache;
+  const SculptSession &ss = *ob.runtime->sculpt_session;
+  const StrokeCache *cache = ss.cache;
   const bool original = force_original || ((cache) ? !cache->accum : false);
   const Brush *brush = BKE_paint_brush_for_read(&paint);
 
@@ -4604,7 +4604,7 @@ static std::optional<float3> stroke_get_location_bvh_ex(Depsgraph &depsgraph,
   float3 ray_start;
   float3 ray_end;
   float3 ray_normal;
-  const float depth = raycast_init(&vc, mval, ray_start, ray_end, ray_normal, original);
+  const float depth = raycast_init(vc, mval, ray_start, ray_end, ray_normal, original);
 
   bke::pbvh::Tree &pbvh = *bke::object::pbvh_get(ob);
 
@@ -4631,7 +4631,7 @@ static std::optional<float3> stroke_get_location_bvh_ex(Depsgraph &depsgraph,
     vert_random_access_ensure(ob);
     rd.depth = depth;
     rd.use_original = original;
-    isect_ray_tri_watertight_v3_precalc(&rd.isect_precalc, ray_normal);
+    isect_ray_tri_watertight_v3_precalc(rd.isect_precalc, ray_normal);
 
     bke::pbvh::raycast(
         pbvh,
@@ -4724,16 +4724,16 @@ std::optional<float3> stroke_get_location_bvh(Depsgraph &depsgraph,
       depsgraph, vc, paint, nullptr, mval, force_original, check_closest, true);
 }
 
-std::optional<float3> stroke_get_location_bvh(bContext *C,
+std::optional<float3> stroke_get_location_bvh(const bContext &C,
                                               const float2 mval,
                                               const bool force_original)
 {
-  Depsgraph *depsgraph = CTX_data_depsgraph_pointer(C);
-  ViewContext vc = ED_view3d_viewcontext_init(C, depsgraph);
-  const Sculpt &sd = *CTX_data_tool_settings(C)->sculpt;
-  const Brush *brush = BKE_paint_brush(BKE_paint_get_active_from_context(C));
+  Depsgraph &depsgraph = *CTX_data_depsgraph_pointer(&C);
+  ViewContext vc = ED_view3d_viewcontext_init(C, &depsgraph);
+  const Sculpt &sd = *CTX_data_tool_settings(&C)->sculpt;
+  const Brush *brush = BKE_paint_brush(BKE_paint_get_active_from_context(&C));
 
-  return stroke_get_location_bvh(*depsgraph, vc, sd, brush, mval, force_original);
+  return stroke_get_location_bvh(depsgraph, vc, sd, brush, mval, force_original);
 }
 
 struct SculptPaintStroke final : public PaintStroke {
@@ -4745,20 +4745,20 @@ struct SculptPaintStroke final : public PaintStroke {
   wmWindowManager *wm_;
 
   SculptPaintStroke(bContext *C, wmOperator *op, const wmEvent *event)
-      : PaintStroke(C, op, event, PaintMode::Sculpt)
+      : PaintStroke(*C, *op, event, PaintMode::Sculpt)
   {
     bmain_ = CTX_data_main(C);
 
-    ToolSettings *tool_settings = CTX_data_tool_settings(C);
-    sculpt_ = tool_settings->sculpt;
+    ToolSettings &tool_settings = *CTX_data_tool_settings(C);
+    sculpt_ = tool_settings.sculpt;
     base_ = CTX_data_active_base(C);
-    wm_ = CTX_wm_manager(C);
+    wm_ = CTX_wm_manager(*C);
   }
 
   std::optional<float3> get_location(float2 mouse, bool force_original) override;
   bool test_start(wmOperator *op, float2 mouse) override;
   void redraw(bool final) override;
-  bool test_cancel() override;
+  bool test_cancel() const override;
   void update_step(wmOperator *op, const StrokeStep &stroke_step) override;
   void done(bool is_cancel, bool stroke_started) override;
 };
@@ -4772,16 +4772,16 @@ std::optional<float3> SculptPaintStroke::get_location(const float2 mouse, bool f
 static void brush_init_tex(const Sculpt &sd, SculptSession &ss)
 {
   const Brush *brush = BKE_paint_brush_for_read(&sd.paint);
-  const MTex *mask_tex = BKE_brush_mask_texture_get(brush, PaintMode::Sculpt);
+  const MTex &mask_tex = BKE_brush_mask_texture_get(brush, PaintMode::Sculpt);
 
   /* Init mtex nodes. */
-  if (mask_tex->tex && mask_tex->tex->nodetree) {
+  if (mask_tex.tex && mask_tex.tex->nodetree) {
     /* Has internal flag to detect it only does it once. */
-    ntreeTexBeginExecTree(mask_tex->tex->nodetree);
+    ntreeTexBeginExecTree(*mask_tex.tex->nodetree);
   }
 
   if (ss.tex_pool == nullptr) {
-    ss.tex_pool = BKE_image_pool_new();
+    ss.tex_pool = &BKE_image_pool_new();
   }
 }
 
@@ -4800,24 +4800,24 @@ static StrokeToggleSettings create_toggle_settings(const wmOperator &op, Main &b
 
   /* Alt-Smooth. */
   if (toggle_settings.alt_smooth) {
-    smooth_brush_toggle_on(&bmain, &paint, toggle_settings);
+    smooth_brush_toggle_on(bmain, paint, toggle_settings);
   }
   /* Alt-Mask. */
   if (toggle_settings.alt_mask) {
-    mask_brush_toggle_on(&bmain, &paint, toggle_settings);
+    mask_brush_toggle_on(bmain, paint, toggle_settings);
   }
   return toggle_settings;
 }
 
-static void brush_stroke_init(bContext *C, const wmOperator *op)
+static void brush_stroke_init(const bContext *C, const wmOperator *op)
 {
   Object &ob = *CTX_data_active_object(C);
-  ToolSettings *tool_settings = CTX_data_tool_settings(C);
-  Sculpt &sd = *tool_settings->sculpt;
+  ToolSettings &tool_settings = *CTX_data_tool_settings(C);
+  Sculpt &sd = *tool_settings.sculpt;
   SculptSession &ss = *CTX_data_active_object(C)->runtime->sculpt_session;
 
   if (!G.background) {
-    view3d_operator_needs_gpu(C);
+    view3d_operator_needs_gpu(*C);
   }
 
   if (!ss.cache) {
@@ -4825,18 +4825,18 @@ static void brush_stroke_init(bContext *C, const wmOperator *op)
     ss.cache->toggle_settings = create_toggle_settings(*op, *CTX_data_main(C), sd.paint);
   }
 
-  Brush *brush = BKE_paint_brush(&sd.paint);
-  bke::brush::common_pressure_curves_init(*brush);
+  Brush &brush = *BKE_paint_brush(&sd.paint);
+  bke::brush::common_pressure_curves_init(brush);
   brush_init_tex(sd, ss);
 
-  if (brush_type_is_paint(brush->sculpt_brush_type)) {
-    BKE_sculpt_color_layer_create_if_needed(&ob);
+  if (brush_type_is_paint(brush.sculpt_brush_type)) {
+    BKE_sculpt_color_layer_create_if_needed(ob);
   }
 
   /* CTX_data_ensure_evaluated_depsgraph should be used at the end to include the updates of
    * earlier steps modifying the data. */
   Depsgraph *depsgraph = CTX_data_ensure_evaluated_depsgraph(C);
-  BKE_sculptsession_update_for_edit(depsgraph, &ob, brush_type_is_paint(brush->sculpt_brush_type));
+  BKE_sculptsession_update_for_edit(depsgraph, ob, brush_type_is_paint(brush.sculpt_brush_type));
 
   ED_paint_brush_type_update_sticky_shading_color(C, &ob);
 }
@@ -4847,7 +4847,7 @@ static void restore_from_undo_step_if_necessary(const Depsgraph &depsgraph,
 {
   PRF_scope(ProfileCategory::Editor);
   SculptSession &ss = *ob.runtime->sculpt_session;
-  const Brush *brush = BKE_paint_brush_for_read(&sd.paint);
+  const Brush &brush = *BKE_paint_brush_for_read(&sd.paint);
 
   /* Brushes that use original coordinates and need a "restore" step. This has to happen separately
    * rather than in the brush deformation calculation because that is called once for each symmetry
@@ -4857,7 +4857,7 @@ static void restore_from_undo_step_if_necessary(const Depsgraph &depsgraph,
    * expect this restoration to happen on every stroke step. Performing this restoration causes
    * issues with the cloth simulation mode for those brushes.
    */
-  if (ELEM(brush->sculpt_brush_type,
+  if (ELEM(brush.sculpt_brush_type,
            SCULPT_BRUSH_TYPE_ELASTIC_DEFORM,
            SCULPT_BRUSH_TYPE_GRAB,
            SCULPT_BRUSH_TYPE_THUMB,
@@ -4869,12 +4869,12 @@ static void restore_from_undo_step_if_necessary(const Depsgraph &depsgraph,
 
   /* For the cloth brush it makes more sense to not restore the mesh state to keep running the
    * simulation from the previous state. */
-  if (brush->sculpt_brush_type == SCULPT_BRUSH_TYPE_CLOTH) {
+  if (brush.sculpt_brush_type == SCULPT_BRUSH_TYPE_CLOTH) {
     return;
   }
 
   /* Restore the mesh before continuing with anchored stroke. */
-  if (ELEM(brush->stroke_method, BRUSH_STROKE_ANCHORED, BRUSH_STROKE_DRAG_DOT)) {
+  if (ELEM(brush.stroke_method, BRUSH_STROKE_ANCHORED, BRUSH_STROKE_DRAG_DOT)) {
 
     undo::restore_from_undo_step(depsgraph, sd, ob);
 
@@ -4933,10 +4933,10 @@ static void tag_mesh_positions_changed(Object &object, const bool use_pbvh_draw)
   }
 }
 
-void flush_update_step(bContext *C, const UpdateType update_type)
+void flush_update_step(const bContext &C, const UpdateType update_type)
 {
-  ViewContext vc = ED_view3d_viewcontext_init(C, CTX_data_depsgraph_pointer(C));
-  flush_update_step(vc, *CTX_data_active_object(C), update_type);
+  ViewContext vc = ED_view3d_viewcontext_init(C, CTX_data_depsgraph_pointer(&C));
+  flush_update_step(vc, *CTX_data_active_object(&C), update_type);
 }
 
 void flush_update_step(ViewContext &vc, Object &object, const UpdateType update_type)
@@ -4955,7 +4955,7 @@ void flush_update_step(ViewContext &vc, Object &object, const UpdateType update_
 
   DEG_id_tag_update(&object.id, ID_RECALC_SHADING);
 
-  const bool use_pbvh_draw = BKE_sculptsession_use_pbvh_draw(&object, vc.rv3d);
+  const bool use_pbvh_draw = BKE_sculptsession_use_pbvh_draw(object, vc.rv3d);
   /* Only current viewport matters, slower update for all viewports will
    * be done in sculpt_flush_update_done. */
   if (!use_pbvh_draw) {
@@ -4966,7 +4966,7 @@ void flush_update_step(ViewContext &vc, Object &object, const UpdateType update_
 
   ED_region_tag_redraw(vc.region);
 
-  bke::pbvh::Tree &pbvh = *bke::object::pbvh_get(object);
+  const bke::pbvh::Tree &pbvh = *bke::object::pbvh_get(object);
   if (update_type == UpdateType::Position && !ss.shapekey_active) {
     if (pbvh.type() == bke::pbvh::Type::Mesh) {
       tag_mesh_positions_changed(object, use_pbvh_draw);
@@ -4974,9 +4974,9 @@ void flush_update_step(ViewContext &vc, Object &object, const UpdateType update_
   }
 }
 
-void flush_update_done(bContext *C, Object &ob, const UpdateType update_type)
+void flush_update_done(const bContext &C, Object &ob, const UpdateType update_type)
 {
-  ViewContext vc = ED_view3d_viewcontext_init(C, CTX_data_depsgraph_pointer(C));
+  ViewContext vc = ED_view3d_viewcontext_init(C, CTX_data_depsgraph_pointer(&C));
   const wmWindowManager &wm = *CTX_wm_manager(C);
   flush_update_done(vc, wm, ob, update_type);
 }
@@ -4998,7 +4998,7 @@ void flush_update_done(ViewContext &vc,
   }
 
   /* TODO: this might be better in the `redraw` callback instead of here */
-  for (wmWindow &win : wm.windows) {
+  for (const wmWindow &win : wm.windows) {
     const bScreen &screen = *WM_window_get_active_screen(&win);
     for (ScrArea &area : screen.areabase) {
       const SpaceLink &sl = *area.spacedata.first();
@@ -5013,7 +5013,7 @@ void flush_update_done(ViewContext &vc,
         if (region.regiontype == RGN_TYPE_WINDOW) {
           const RegionView3D *other_rv3d = static_cast<RegionView3D *>(region.regiondata);
           if (other_rv3d != vc.rv3d) {
-            need_tag |= !BKE_sculptsession_use_pbvh_draw(&ob, other_rv3d);
+            need_tag |= !BKE_sculptsession_use_pbvh_draw(ob, other_rv3d);
           }
 
           ED_region_tag_redraw(&region);
@@ -5101,10 +5101,10 @@ static bool topology_matches(const Mesh &a, const Mesh &b)
 static void store_sculpt_entire_mesh(const wmOperator &op,
                                      const Scene &scene,
                                      Object &object,
-                                     Mesh *new_mesh)
+                                     Mesh &new_mesh)
 {
   Mesh &mesh = *id_cast<Mesh *>(object.data);
-  sculpt_paint::undo::geometry_begin(scene, object, &op);
+  sculpt_paint::undo::geometry_begin(scene, object, op);
   BKE_mesh_nomain_to_mesh(new_mesh, &mesh, &object, false);
   sculpt_paint::undo::geometry_end(object);
   BKE_sculptsession_free_pbvh(object);
@@ -5112,7 +5112,7 @@ static void store_sculpt_entire_mesh(const wmOperator &op,
 
 static const ImplicitSharingInfo *get_vertex_group_sharing_info(const Mesh &mesh)
 {
-  const int layer_index = CustomData_get_layer_index(&mesh.vert_data, CD_MDEFORMVERT);
+  const int layer_index = CustomData_get_layer_index(mesh.vert_data, CD_MDEFORMVERT);
   if (layer_index == -1) {
     return nullptr;
   }
@@ -5124,11 +5124,11 @@ void store_mesh_from_eval(const wmOperator &op,
                           const Depsgraph &depsgraph,
                           const RegionView3D *rv3d,
                           Object &object,
-                          Mesh *new_mesh)
+                          Mesh &new_mesh)
 {
   Mesh &mesh = *id_cast<Mesh *>(object.data);
-  const bool changed_topology = !topology_matches(mesh, *new_mesh);
-  const bool use_pbvh_draw = BKE_sculptsession_use_pbvh_draw(&object, rv3d);
+  const bool changed_topology = !topology_matches(mesh, new_mesh);
+  const bool use_pbvh_draw = BKE_sculptsession_use_pbvh_draw(object, rv3d);
   bool entire_mesh_changed = false;
 
   if (changed_topology) {
@@ -5143,7 +5143,7 @@ void store_mesh_from_eval(const wmOperator &op,
     }
 
     VectorSet<StringRef> changed_attributes;
-    new_mesh->attributes().foreach_attribute([&](const bke::AttributeIter &iter) {
+    new_mesh.attributes().foreach_attribute([&](const bke::AttributeIter &iter) {
       if (ELEM(iter.name, ".edge_verts", ".corner_vert", ".corner_edge")) {
         return;
       }
@@ -5152,21 +5152,21 @@ void store_mesh_from_eval(const wmOperator &op,
         return;
       }
       const bke::GAttributeReader attribute = iter.get();
-      if (attribute_matches(new_mesh->attributes(), mesh.attributes(), iter.name)) {
+      if (attribute_matches(new_mesh.attributes(), mesh.attributes(), iter.name)) {
         return;
       }
       changed_attributes.add(iter.name);
     });
     /* Detect attributes that were removed in the new mesh. */
     mesh.attributes().foreach_attribute([&](const bke::AttributeIter &iter) {
-      if (!new_mesh->attributes().contains(iter.name)) {
+      if (!new_mesh.attributes().contains(iter.name)) {
         changed_attributes.add(iter.name);
       }
     });
 
     /* Vertex groups aren't handled fully by the attribute system, we need to use CustomData. */
     const bool vertex_groups_changed = get_vertex_group_sharing_info(mesh) !=
-                                       get_vertex_group_sharing_info(*new_mesh);
+                                       get_vertex_group_sharing_info(new_mesh);
 
     if (vertex_groups_changed) {
       changed_attributes.add_multiple(vertex_group_names);
@@ -5178,11 +5178,11 @@ void store_mesh_from_eval(const wmOperator &op,
     IndexMaskMemory memory;
     const IndexMask leaf_nodes = bke::pbvh::all_leaf_nodes(pbvh, memory);
     if (changed_attributes.as_span() == Span<StringRef>{"position"}) {
-      undo::push_begin(scene, object, &op);
+      undo::push_begin(scene, object, op);
       undo::push_nodes(depsgraph, object, leaf_nodes, undo::Type::Position);
       undo::push_end(object);
       mesh.attribute_storage.wrap().remove("position");
-      const bke::AttributeReader position = new_mesh->attributes().lookup<float3>("position");
+      const bke::AttributeReader position = new_mesh.attributes().lookup<float3>("position");
       if (position.sharing_info) {
         /* Use lower level API to add the position attribute to avoid copying the array and to
          * allow using #tag_positions_changed_no_normals instead of #tag_positions_changed (which
@@ -5204,34 +5204,34 @@ void store_mesh_from_eval(const wmOperator &op,
       pbvh.tag_positions_changed(leaf_nodes);
       pbvh.update_bounds(depsgraph, object);
       tag_mesh_positions_changed(object, use_pbvh_draw);
-      BKE_mesh_copy_parameters(&mesh, new_mesh);
-      BKE_id_free(nullptr, new_mesh);
+      BKE_mesh_copy_parameters(mesh, new_mesh);
+      BKE_id_free(nullptr, &new_mesh);
     }
     else if (changed_attributes.as_span() == Span<StringRef>{".sculpt_mask"}) {
-      undo::push_begin(scene, object, &op);
+      undo::push_begin(scene, object, op);
       undo::push_nodes(depsgraph, object, leaf_nodes, undo::Type::Mask);
       undo::push_end(object);
-      replace_attribute(new_mesh->attributes(),
+      replace_attribute(new_mesh.attributes(),
                         ".sculpt_mask",
                         bke::AttrDomain::Point,
                         bke::AttrType::Float,
                         mesh.attributes_for_write());
       pbvh.tag_masks_changed(leaf_nodes);
-      BKE_mesh_copy_parameters(&mesh, new_mesh);
-      BKE_id_free(nullptr, new_mesh);
+      BKE_mesh_copy_parameters(mesh, new_mesh);
+      BKE_id_free(nullptr, &new_mesh);
     }
     else if (changed_attributes.as_span() == Span<StringRef>{".sculpt_face_set"}) {
-      undo::push_begin(scene, object, &op);
+      undo::push_begin(scene, object, op);
       undo::push_nodes(depsgraph, object, leaf_nodes, undo::Type::FaceSet);
       undo::push_end(object);
-      replace_attribute(new_mesh->attributes(),
+      replace_attribute(new_mesh.attributes(),
                         ".sculpt_face_set",
                         bke::AttrDomain::Face,
                         bke::AttrType::Int32,
                         mesh.attributes_for_write());
       pbvh.tag_face_sets_changed(leaf_nodes);
-      BKE_mesh_copy_parameters(&mesh, new_mesh);
-      BKE_id_free(nullptr, new_mesh);
+      BKE_mesh_copy_parameters(mesh, new_mesh);
+      BKE_id_free(nullptr, &new_mesh);
     }
     else {
       /* Non-geometry-type sculpt undo steps can only handle a single change at a time. When
@@ -5249,28 +5249,27 @@ void store_mesh_from_eval(const wmOperator &op,
 
 /* Returns whether the mouse/stylus is over the mesh (1)
  * or over the background (0). */
-static bool over_mesh(bContext *C, wmOperator * /*op*/, const float mval[2])
+static bool over_mesh(const bContext &C, const wmOperator * /*op*/, const float mval[2])
 {
-  const Sculpt &sd = *CTX_data_tool_settings(C)->sculpt;
-  const Brush *brush = BKE_paint_brush_for_read(&sd.paint);
-  Depsgraph *depsgraph = CTX_data_depsgraph_pointer(C);
-  ViewContext vc = ED_view3d_viewcontext_init(C, depsgraph);
+  const Sculpt &sd = *CTX_data_tool_settings(&C)->sculpt;
+  const Brush &brush = *BKE_paint_brush_for_read(&sd.paint);
+  Depsgraph &depsgraph = *CTX_data_depsgraph_pointer(&C);
+  ViewContext vc = ED_view3d_viewcontext_init(C, &depsgraph);
 
-  const bool check_closest = brush->falloff_shape == PAINT_FALLOFF_SHAPE_TUBE;
+  const bool check_closest = brush.falloff_shape == PAINT_FALLOFF_SHAPE_TUBE;
 
-  return stroke_get_location_bvh_ex(
-             *depsgraph, vc, sd.paint, &sd, mval, false, check_closest, true)
+  return stroke_get_location_bvh_ex(depsgraph, vc, sd.paint, &sd, mval, false, check_closest, true)
       .has_value();
 }
 
 static bool over_mesh(Depsgraph &depsgraph,
                       ViewContext &vc,
                       const Sculpt &sd,
-                      const Brush *brush,
-                      wmOperator * /*op*/,
+                      const Brush &brush,
+                      const wmOperator * /*op*/,
                       const float mval[2])
 {
-  const bool check_closest = brush->falloff_shape == PAINT_FALLOFF_SHAPE_TUBE;
+  const bool check_closest = brush.falloff_shape == PAINT_FALLOFF_SHAPE_TUBE;
 
   return stroke_get_location_bvh_ex(depsgraph, vc, sd.paint, &sd, mval, false, check_closest, true)
       .has_value();
@@ -5282,7 +5281,7 @@ bool color_supported_check(const Scene &scene, Object &object, ReportList *repor
     BKE_report(reports, RPT_ERROR, "Not supported in dynamic topology mode");
     return false;
   }
-  if (BKE_sculpt_multires_active(&scene, &object)) {
+  if (BKE_sculpt_multires_active(&scene, object)) {
     BKE_report(reports, RPT_ERROR, "Not supported in multiresolution mode");
     return false;
   }
@@ -5294,7 +5293,7 @@ static void stroke_cache_init(
     ViewContext &vc, const Sculpt &sd, const Brush &brush, Object &ob, const float mval[2])
 {
   SculptSession &ss = *ob.runtime->sculpt_session;
-  StrokeCache *cache = ss.cache;
+  StrokeCache &cache = *ss.cache;
 
   stroke_cache_common_init(vc, sd.paint, brush, ob, mval);
 
@@ -5303,78 +5302,78 @@ static void stroke_cache_init(
   for (int i = 0; i < 3; i++) {
     max_scale = max_ff(max_scale, fabsf(ob.scale[i]));
   }
-  cache->scale[0] = max_scale / ob.scale[0];
-  cache->scale[1] = max_scale / ob.scale[1];
-  cache->scale[2] = max_scale / ob.scale[2];
+  cache.scale[0] = max_scale / ob.scale[0];
+  cache.scale[1] = max_scale / ob.scale[1];
+  cache.scale[2] = max_scale / ob.scale[2];
 
-  cache->plane_trim_squared = brush.plane_trim * brush.plane_trim;
+  cache.plane_trim_squared = brush.plane_trim * brush.plane_trim;
 
-  cache->mirror_modifier_clip.flag = 0;
+  cache.mirror_modifier_clip.flag = 0;
 
   sculpt_init_mirror_clipping(ob, ss);
 
-  cache->initial_direction_flipped = brush_flip(brush, *cache) < 0.0f;
+  cache.initial_direction_flipped = brush_flip(brush, cache) < 0.0f;
 
-  cache->supports_gravity = bke::brush::supports_gravity(brush) && sd.gravity_factor > 0.0f;
+  cache.supports_gravity = bke::brush::supports_gravity(brush) && sd.gravity_factor > 0.0f;
   /* Get gravity vector in world space. */
-  if (cache->supports_gravity) {
+  if (cache.supports_gravity) {
     if (sd.gravity_object) {
-      cache->gravity_direction = sd.gravity_object->object_to_world().z_axis();
+      cache.gravity_direction = sd.gravity_object->object_to_world().z_axis();
     }
     else {
-      cache->gravity_direction = {0.0f, 0.0f, 1.0f};
+      cache.gravity_direction = {0.0f, 0.0f, 1.0f};
     }
 
     /* Transform to sculpted object space. */
-    cache->gravity_direction = math::normalize(
-        math::transform_direction(ob.world_to_object(), cache->gravity_direction));
+    cache.gravity_direction = math::normalize(
+        math::transform_direction(ob.world_to_object(), cache.gravity_direction));
   }
 
-  cache->accum = true;
+  cache.accum = true;
 
   /* Make copies of the mesh vertex locations and normals for some brushes. */
   if (brush.stroke_method == BRUSH_STROKE_ANCHORED) {
-    cache->accum = false;
+    cache.accum = false;
   }
 
   /* Draw sharp does not need the original coordinates to produce the accumulate effect, so it
    * should work the opposite way. */
   if (brush.sculpt_brush_type == SCULPT_BRUSH_TYPE_DRAW_SHARP) {
-    cache->accum = false;
+    cache.accum = false;
   }
 
   if (bke::brush::supports_accumulate(brush)) {
     if (!(brush.flag & BRUSH_ACCUMULATE)) {
-      cache->accum = false;
+      cache.accum = false;
       if (brush.sculpt_brush_type == SCULPT_BRUSH_TYPE_DRAW_SHARP) {
-        cache->accum = true;
+        cache.accum = true;
       }
     }
   }
 
   if (BKE_brush_color_jitter_get_settings(&sd.paint, &brush)) {
-    cache->initial_hsv_jitter = BKE_paint_seed_hsv_jitter();
+    cache.initial_hsv_jitter = BKE_paint_seed_hsv_jitter();
   }
-  cache->plane_brush.first_time = true;
+  cache.plane_brush.first_time = true;
 
   if (brush.sculpt_brush_type == SCULPT_BRUSH_TYPE_ROTATE) {
     constexpr int pixel_input_threshold = 5;
-    cache->dial = BLI_dial_init(cache->initial_mouse, pixel_input_threshold);
+    cache.dial = &BLI_dial_init(cache.initial_mouse, pixel_input_threshold);
   }
 }
 
 bool SculptPaintStroke::test_start(wmOperator *op, const float2 mouse)
 {
   /* Don't start the stroke until `mouse` goes over the mesh. */
-  if (over_mesh(*this->depsgraph, this->vc, *sculpt_, this->brush, op, mouse)) {
+  if (over_mesh(*this->depsgraph, this->vc, *sculpt_, *this->brush, op, mouse)) {
     Brush &brush = *this->brush;
 
     /* NOTE: This should be removed when paint mode is available. Paint mode can force based on the
      * canvas it is painting on. (ref. use_3d_texture_paint). */
     if (brush_type_is_paint(brush.sculpt_brush_type)) {
-      View3D *v3d = this->vc.v3d;
-      if (v3d->shading.type == OB_SOLID) {
-        v3d->shading.color_type = V3D_SHADING_VERTEX_COLOR;
+      View3D &v3d = *this->vc.v3d;
+      if (v3d.shading.type == OB_SOLID) {
+        v3d.shading.color_type = V3D_SHADING_VERTEX_COLOR;
       }
     }
 
@@ -5435,8 +5434,8 @@ static void stroke_cache_update(ViewContext &vc,
   if (stroke_is_first_brush_step_of_symmetry_pass(*ss.cache)) {
     cache.initial_radius = object_space_radius_get(*cache.vc, paint, brush, cache.location);
 
-    if (!BKE_brush_use_locked_size(&paint, &brush)) {
-      BKE_brush_unprojected_size_set(&paint, &brush, cache.initial_radius * 2.0f);
+    if (!BKE_brush_use_locked_size(paint, brush)) {
+      BKE_brush_unprojected_size_set(paint, brush, cache.initial_radius * 2.0f);
     }
   }
 
@@ -5464,7 +5463,7 @@ static void stroke_cache_update(ViewContext &vc,
 
   /* Note: This call needs to happen after the clay thumb specific code due to the interaction with
    * the stabilizer */
-  if (BKE_brush_use_size_pressure(&brush) && paint_supports_dynamic_size(brush, PaintMode::Sculpt))
+  if (BKE_brush_use_size_pressure(brush) && paint_supports_dynamic_size(brush, PaintMode::Sculpt))
   {
     cache.radius = brush_dynamic_size_get(brush, cache, cache.initial_radius);
     cache.dyntopo_pixel_radius = brush_dynamic_size_get(
@@ -5478,7 +5477,7 @@ static void stroke_cache_update(ViewContext &vc,
 
   cache.hardness = brush.hardness;
   if (bke::brush::supports_hardness_pressure(brush) && brush.flag & BRUSH_HARDNESS_PRESSURE) {
-    cache.hardness *= BKE_curvemapping_evaluateF(brush.curve_hardness, 0, cache.pressure);
+    cache.hardness *= BKE_curvemapping_evaluateF(*brush.curve_hardness, 0, cache.pressure);
   }
 
   cache_paint_brush_variants_update(cache, brush);
@@ -5497,7 +5496,7 @@ static void stroke_cache_update(ViewContext &vc,
   brush_delta_update(depsgraph, paint, object, brush);
 
   if (brush.sculpt_brush_type == SCULPT_BRUSH_TYPE_ROTATE) {
-    cache.vertex_rotation = -BLI_dial_angle(cache.dial, cache.mouse) * cache.bstrength;
+    cache.vertex_rotation = -BLI_dial_angle(*cache.dial, cache.mouse) * cache.bstrength;
 
     paint_runtime.draw_anchored = true;
     copy_v2_v2(paint_runtime.anchored_initial_mouse, cache.initial_mouse);
@@ -5523,20 +5522,20 @@ void SculptPaintStroke::update_step(wmOperator * /*op*/, const StrokeStep &strok
   Object &ob = *this->object;
   SculptSession &ss = *ob.runtime->sculpt_session;
   Brush &brush = *this->brush;
-  StrokeCache *cache = ss.cache;
-  cache->stroke_distance = this->stroke_distance();
+  StrokeCache &cache = *ss.cache;
+  cache.stroke_distance = this->stroke_distance();
 
   stroke_modifiers_check(depsgraph, ob, &brush);
   stroke_cache_update(this->vc, depsgraph, sd.paint, brush, ob, stroke_step);
   restore_from_undo_step_if_necessary(depsgraph, sd, ob);
 
   if (dyntopo::stroke_is_dyntopo(ob, brush)) {
-    cache->base_brush_strength = brush_strength(sd, *cache);
+    cache.base_brush_strength = brush_strength(sd, cache);
     do_symmetrical_brush_actions_with_tiling_and_feathering(
         depsgraph, scene, sd.paint, ob, dynamic_topology_update, nullptr);
   }
 
-  cache->base_brush_strength = brush_strength(sd, *cache);
+  cache.base_brush_strength = brush_strength(sd, cache);
   do_symmetrical_brush_actions_with_tiling_and_feathering(
       depsgraph, scene, sd.paint, ob, do_brush_action, nullptr);
 
@@ -5560,11 +5559,11 @@ void SculptPaintStroke::update_step(wmOperator * /*op*/, const StrokeStep &strok
 
 static void brush_exit_tex(Sculpt &sd)
 {
-  Brush *brush = BKE_paint_brush(&sd.paint);
-  const MTex *mask_tex = BKE_brush_mask_texture_get(brush, PaintMode::Sculpt);
+  const Brush *brush = BKE_paint_brush(&sd.paint);
+  const MTex &mask_tex = BKE_brush_mask_texture_get(brush, PaintMode::Sculpt);
 
-  if (mask_tex->tex && mask_tex->tex->nodetree) {
-    ntreeTexEndExecTree(mask_tex->tex->nodetree->runtime->execdata);
+  if (mask_tex.tex && mask_tex.tex->nodetree) {
+    ntreeTexEndExecTree(mask_tex.tex->nodetree->runtime->execdata);
   }
 }
 
@@ -5579,19 +5578,19 @@ void SculptPaintStroke::done(bool is_cancel, bool stroke_started)
     brush_exit_tex(sd);
     return;
   }
-  Brush *brush = BKE_paint_brush(&sd.paint);
+  const Brush *brush = BKE_paint_brush(&sd.paint);
 
   stroke_modifiers_check(*this->depsgraph, ob, brush);
 
   /* Alt-Smooth. */
   if (ss.cache->toggle_settings.alt_smooth) {
-    smooth_brush_toggle_off(&sd.paint, ss.cache);
+    smooth_brush_toggle_off(sd.paint, ss.cache);
     /* Refresh the brush pointer in case we switched brush in the toggle function. */
     brush = BKE_paint_brush(&sd.paint);
   }
   /* Toggle Mask */
   if (ss.cache->toggle_settings.alt_mask) {
-    mask_brush_toggle_off(&sd.paint, ss.cache);
+    mask_brush_toggle_off(sd.paint, *ss.cache);
     /* Refresh the brush pointer in case we switched brush in the toggle function. */
     brush = BKE_paint_brush(&sd.paint);
   }
@@ -5613,13 +5612,13 @@ void SculptPaintStroke::done(bool is_cancel, bool stroke_started)
     flush_update_done(this->vc, *wm_, ob, UpdateType::Position);
   }
 
-  WM_event_add_notifier(this->evil_C, NC_OBJECT | ND_DRAW, &ob);
+  WM_event_add_notifier(*this->evil_C, NC_OBJECT | ND_DRAW, &ob);
   brush_exit_tex(sd);
 }
 
 void SculptPaintStroke::redraw(bool /*final*/) {}
 
-bool SculptPaintStroke::test_cancel()
+bool SculptPaintStroke::test_cancel() const
 {
   const Brush &brush = *BKE_paint_brush_for_read(this->paint);
 
@@ -5634,8 +5633,8 @@ static wmOperatorStatus sculpt_brush_stroke_invoke(bContext *C,
                                                    const wmEvent *event)
 {
   Object &ob = *CTX_data_active_object(C);
-  Scene &scene = *CTX_data_scene(C);
-  const View3D *v3d = CTX_wm_view3d(C);
+  const Scene &scene = *CTX_data_scene(C);
+  const View3D *v3d = CTX_wm_view3d(*C);
   const Base *base = CTX_data_active_base(C);
   /* Test that ob is visible; otherwise we won't be able to get evaluated data
    * from the depsgraph. We do this here instead of SCULPT_mode_poll
@@ -5646,24 +5645,24 @@ static wmOperatorStatus sculpt_brush_stroke_invoke(bContext *C,
   }
 
   bool pen_flip;
-  WM_event_tablet_data(event, &pen_flip, nullptr);
+  WM_event_tablet_data(*event, &pen_flip, nullptr);
 
   SculptPaintStroke *stroke = MEM_new<SculptPaintStroke>(__func__, C, op, event);
   brush_stroke_init(C, op);
 
   Sculpt &sd = *CTX_data_tool_settings(C)->sculpt;
-  Brush &brush = *BKE_paint_brush(&sd.paint);
+  const Brush &brush = *BKE_paint_brush(&sd.paint);
 
   if (brush_type_is_paint(brush.sculpt_brush_type) &&
       !color_supported_check(scene, ob, op->reports))
   {
-    stroke->cancel(C);
+    stroke->cancel(*C);
     MEM_delete(stroke);
     return OPERATOR_CANCELLED;
   }
   if (!brush_type_is_attribute_only(brush.sculpt_brush_type) && !shape_key_check(ob, op->reports))
   {
-    stroke->cancel(C);
+    stroke->cancel(*C);
     MEM_delete(stroke);
     return OPERATOR_CANCELLED;
   }
@@ -5674,15 +5673,15 @@ static wmOperatorStatus sculpt_brush_stroke_invoke(bContext *C,
     const bke::pbvh::Tree *pbvh = bke::object::pbvh_get(ob);
     if (!pbvh || pbvh->type() != bke::pbvh::Type::Grids) {
       BKE_report(op->reports, RPT_ERROR, "Only supported in multiresolution mode");
-      stroke->cancel(C);
+      stroke->cancel(*C);
       MEM_delete(stroke);
       return OPERATOR_CANCELLED;
     }
   }
 
   if (brush_type_is_mask(brush.sculpt_brush_type)) {
-    MultiresModifierData *mmd = BKE_sculpt_multires_active(&scene, &ob);
-    BKE_sculpt_mask_layers_ensure(CTX_data_depsgraph_pointer(C), CTX_data_main(C), &ob, mmd);
+    const MultiresModifierData *mmd = BKE_sculpt_multires_active(&scene, ob);
+    BKE_sculpt_mask_layers_ensure(CTX_data_depsgraph_pointer(C), CTX_data_main(C), ob, mmd);
 
     mask_overlay_check(*C, *op);
   }
@@ -5695,8 +5694,8 @@ static wmOperatorStatus sculpt_brush_stroke_invoke(bContext *C,
   /* For tablet rotation. */
   const bool ignore_background_click = RNA_boolean_get(op->ptr, "ignore_background_click");
   const float mval[2] = {float(event->mval[0]), float(event->mval[1])};
-  if (ignore_background_click && !over_mesh(C, op, mval)) {
-    stroke->cancel(C);
+  if (ignore_background_click && !over_mesh(*C, op, mval)) {
+    stroke->cancel(*C);
     MEM_delete(stroke);
     return OPERATOR_PASS_THROUGH;
   }
@@ -5708,10 +5707,10 @@ static wmOperatorStatus sculpt_brush_stroke_invoke(bContext *C,
     stroke = static_cast<SculptPaintStroke *>(op->customdata);
     if (stroke) {
       if (retval == OPERATOR_FINISHED) {
-        stroke->finish(C);
+        stroke->finish(*C);
       }
       else {
-        stroke->cancel(C);
+        stroke->cancel(*C);
       }
       MEM_delete(stroke);
     }
@@ -5729,12 +5728,12 @@ static wmOperatorStatus sculpt_brush_stroke_exec(bContext *C, wmOperator *op)
 {
   brush_stroke_init(C, op);
 
-  SculptPaintStroke *stroke = MEM_new<SculptPaintStroke>(__func__, C, op, nullptr);
-  op->customdata = stroke;
+  SculptPaintStroke &stroke = *MEM_new<SculptPaintStroke>(__func__, C, op, nullptr);
+  op->customdata = &stroke;
 
-  stroke->exec(C, op);
+  stroke.exec(*C, *op);
 
-  MEM_delete(stroke);
+  MEM_delete(&stroke);
 
   return OPERATOR_FINISHED;
 }
@@ -5743,25 +5742,25 @@ static void sculpt_brush_stroke_cancel(bContext *C, wmOperator *op)
 {
   const Depsgraph &depsgraph = *CTX_data_depsgraph_pointer(C);
   Object &ob = *CTX_data_active_object(C);
-  Sculpt &sd = *CTX_data_tool_settings(C)->sculpt;
+  const Sculpt &sd = *CTX_data_tool_settings(C)->sculpt;
   const Brush &brush = *BKE_paint_brush_for_read(&sd.paint);
 
-  SculptPaintStroke *stroke = static_cast<SculptPaintStroke *>(op->customdata);
+  SculptPaintStroke &stroke = *static_cast<SculptPaintStroke *>(op->customdata);
 
   BLI_assert(!dyntopo::stroke_is_dyntopo(ob, brush));
   UNUSED_VARS_NDEBUG(brush);
 
   undo::restore_from_undo_step(depsgraph, sd, ob);
-  stroke->cancel(C);
+  stroke.cancel(*C);
 }
 
 static wmOperatorStatus brush_stroke_modal(bContext *C, wmOperator *op, const wmEvent *event)
 {
-  SculptPaintStroke *stroke = static_cast<SculptPaintStroke *>(op->customdata);
-  const wmOperatorStatus retval = stroke->modal(C, op, event);
+  SculptPaintStroke &stroke = *static_cast<SculptPaintStroke *>(op->customdata);
+  const wmOperatorStatus retval = stroke.modal(C, op, event);
 
   if (ELEM(retval, OPERATOR_FINISHED, OPERATOR_CANCELLED)) {
-    MEM_delete(stroke);
+    MEM_delete(&stroke);
     op->customdata = nullptr;
   }
 
@@ -5790,7 +5789,7 @@ void SCULPT_OT_brush_stroke(wmOperatorType *ot)
 
   /* Properties. */
 
-  paint_stroke_operator_properties(ot);
+  paint_stroke_operator_properties(*ot);
 
   PropertyRNA *prop = RNA_def_boolean(
       ot->srna,
@@ -5907,7 +5906,7 @@ static void fake_neighbor_search_bmesh(const SculptSession &ss,
                                        NearestVertData &nvtd)
 {
   for (const BMVert *bm_vert :
-       BKE_pbvh_bmesh_node_unique_verts(const_cast<bke::pbvh::BMeshNode *>(&node)))
+       BKE_pbvh_bmesh_node_unique_verts(*const_cast<bke::pbvh::BMeshNode *>(&node)))
   {
     if (BM_elem_flag_test(bm_vert, BM_ELEM_HIDDEN)) {
       continue;
@@ -5935,7 +5934,7 @@ static void fake_neighbor_search(const Depsgraph &depsgraph,
   PRF_scope(ProfileCategory::Editor);
   /* NOTE: This algorithm is extremely slow, it has O(n^2) runtime for the entire mesh. This looks
    * like the "closest pair of points" problem which should have far better solutions. */
-  SculptSession &ss = *ob.runtime->sculpt_session;
+  const SculptSession &ss = *ob.runtime->sculpt_session;
   const bke::pbvh::Tree &pbvh = *bke::object::pbvh_get(ob);
   const float max_distance_sq = math::square(max_distance);
 
@@ -6042,7 +6041,7 @@ static void fake_neighbor_search(const Depsgraph &depsgraph,
           continue;
         }
         const int island_id = islands::vert_id_get(ss, vert);
-        const float3 location = BM_vert_at_index(&const_cast<BMesh &>(bm), vert)->co;
+        const float3 location = BM_vert_at_index(const_cast<BMesh &>(bm), vert)->co;
         IndexMaskMemory memory;
         const IndexMask nodes_in_sphere = bke::pbvh::search_nodes(
             pbvh, memory, [&](const bke::pbvh::Node &node) {
@@ -6107,10 +6106,10 @@ bool vertex_is_occluded(const Depsgraph &depsgraph,
 {
   SculptSession &ss = *object.runtime->sculpt_session;
 
-  ViewContext *vc = ss.cache ? ss.cache->vc : &ss.filter_cache->vc;
+  ViewContext &vc = *(ss.cache ? ss.cache->vc : &ss.filter_cache->vc);
 
   const float2 mouse = ED_view3d_project_float_v2_m4(
-      vc->region, position, ss.cache ? ss.cache->projection_mat : ss.filter_cache->viewmat);
+      vc.region, position, ss.cache ? ss.cache->projection_mat : ss.filter_cache->viewmat);
 
   float3 ray_start;
   float3 ray_end;
@@ -6142,7 +6141,7 @@ bool vertex_is_occluded(const Depsgraph &depsgraph,
   }
   vert_random_access_ensure(const_cast<Object &>(object));
 
-  isect_ray_tri_watertight_v3_precalc(&srd.isect_precalc, ray_normal);
+  isect_ray_tri_watertight_v3_precalc(srd.isect_precalc, ray_normal);
   bke::pbvh::raycast(
       pbvh,
       [&](bke::pbvh::Node &node, float *tmin) { sculpt_raycast_cb(node, srd, tmin); },
@@ -6253,7 +6252,7 @@ static SculptTopologyIslandCache calc_topology_islands_bmesh(const Object &objec
   const SculptSession &ss = *object.runtime->sculpt_session;
   const bke::pbvh::Tree &pbvh = *bke::object::pbvh_get(object);
   const Span<bke::pbvh::BMeshNode> nodes = pbvh.nodes<bke::pbvh::BMeshNode>();
-  BMesh &bm = *ss.bm;
+  const BMesh &bm = *ss.bm;
   vert_random_access_ensure(const_cast<Object &>(object));
 
   IndexMaskMemory memory;
@@ -6262,7 +6261,7 @@ static SculptTopologyIslandCache calc_topology_islands_bmesh(const Object &objec
   node_mask.foreach_index(
       [&](const int i) {
         for (const BMFace *face :
-             BKE_pbvh_bmesh_node_faces(&const_cast<bke::pbvh::BMeshNode &>(nodes[i])))
+             BKE_pbvh_bmesh_node_faces(const_cast<bke::pbvh::BMeshNode &>(nodes[i])))
         {
           if (BM_elem_flag_test(face, BM_ELEM_HIDDEN)) {
             continue;
@@ -6306,7 +6305,7 @@ void ensure_cache(Object &object)
 
 float4x4 cube_tip_init(const Object &ob, const Brush &brush)
 {
-  SculptSession &ss = *ob.runtime->sculpt_session;
+  const SculptSession &ss = *ob.runtime->sculpt_session;
   float4x4 unused;
   float4x4 mat;
 
@@ -6777,14 +6776,14 @@ void calc_factors_common_bmesh(const Depsgraph &depsgraph,
                                const Brush &brush,
                                const Object &object,
                                const Span<float3> positions,
-                               bke::pbvh::BMeshNode &node,
+                               const bke::pbvh::BMeshNode &node,
                                MutableSpan<float> factors,
                                MutableSpan<float> distances)
 {
   const SculptSession &ss = *object.runtime->sculpt_session;
   const StrokeCache &cache = *ss.cache;
 
-  const Set<BMVert *, 0> &verts = BKE_pbvh_bmesh_node_unique_verts(&node);
+  const Set<BMVert *, 0> &verts = BKE_pbvh_bmesh_node_unique_verts(node);
 
   fill_factor_from_hide_and_mask(*ss.bm, verts, factors);
   filter_region_clip_factors(ss, positions, factors);
@@ -6808,14 +6807,14 @@ void calc_cube_tip_factors_common_bmesh(const Depsgraph &depsgraph,
                                         const float4x4 &mat,
                                         Span<float3> positions,
                                         const MutableSpan<float3> local_positions,
-                                        bke::pbvh::BMeshNode &node,
+                                        const bke::pbvh::BMeshNode &node,
                                         MutableSpan<float> factors,
                                         MutableSpan<float> distances)
 {
   const SculptSession &ss = *object.runtime->sculpt_session;
   const StrokeCache &cache = *ss.cache;
 
-  const Set<BMVert *, 0> &verts = BKE_pbvh_bmesh_node_unique_verts(&node);
+  const Set<BMVert *, 0> &verts = BKE_pbvh_bmesh_node_unique_verts(node);
   /* Fill initial factors from hide and mask, and apply front face culling and region clipping.
    */
   fill_factor_from_hide_and_mask(*ss.bm, verts, factors);
@@ -6935,9 +6934,9 @@ void calc_factors_common_from_orig_data_grids(const Depsgraph &depsgraph,
                                               MutableSpan<float> factors,
                                               MutableSpan<float> distances)
 {
-  SculptSession &ss = *object.runtime->sculpt_session;
+  const SculptSession &ss = *object.runtime->sculpt_session;
   const StrokeCache &cache = *ss.cache;
-  SubdivCCG &subdiv_ccg = *ss.subdiv_ccg;
+  const SubdivCCG &subdiv_ccg = *ss.subdiv_ccg;
 
   const Span<int> grids = node.grids();
 
@@ -6968,9 +6967,9 @@ void calc_cube_tip_factors_common_from_orig_data_grids(const Depsgraph &depsgrap
                                                        MutableSpan<float> factors,
                                                        MutableSpan<float> distances)
 {
-  SculptSession &ss = *object.runtime->sculpt_session;
+  const SculptSession &ss = *object.runtime->sculpt_session;
   const StrokeCache &cache = *ss.cache;
-  SubdivCCG &subdiv_ccg = *ss.subdiv_ccg;
+  const SubdivCCG &subdiv_ccg = *ss.subdiv_ccg;
 
   const Span<int> grids = node.grids();
 
@@ -7006,14 +7005,14 @@ void calc_factors_common_from_orig_data_bmesh(const Depsgraph &depsgraph,
                                               const Object &object,
                                               const Span<float3> positions,
                                               const Span<float3> normals,
-                                              bke::pbvh::BMeshNode &node,
+                                              const bke::pbvh::BMeshNode &node,
                                               MutableSpan<float> factors,
                                               MutableSpan<float> distances)
 {
-  SculptSession &ss = *object.runtime->sculpt_session;
+  const SculptSession &ss = *object.runtime->sculpt_session;
   const StrokeCache &cache = *ss.cache;
 
-  const Set<BMVert *, 0> &verts = BKE_pbvh_bmesh_node_unique_verts(&node);
+  const Set<BMVert *, 0> &verts = BKE_pbvh_bmesh_node_unique_verts(node);
 
   fill_factor_from_hide_and_mask(*ss.bm, verts, factors);
   filter_region_clip_factors(ss, positions, factors);
@@ -7038,14 +7037,14 @@ void calc_cube_tip_factors_common_from_orig_data_bmesh(const Depsgraph &depsgrap
                                                        const Span<float3> positions,
                                                        const Span<float3> normals,
                                                        const MutableSpan<float3> local_positions,
-                                                       bke::pbvh::BMeshNode &node,
+                                                       const bke::pbvh::BMeshNode &node,
                                                        MutableSpan<float> factors,
                                                        MutableSpan<float> distances)
 {
-  SculptSession &ss = *object.runtime->sculpt_session;
+  const SculptSession &ss = *object.runtime->sculpt_session;
   const StrokeCache &cache = *ss.cache;
 
-  const Set<BMVert *, 0> &verts = BKE_pbvh_bmesh_node_unique_verts(&node);
+  const Set<BMVert *, 0> &verts = BKE_pbvh_bmesh_node_unique_verts(node);
 
   fill_factor_from_hide_and_mask(*ss.bm, verts, factors);
   filter_region_clip_factors(ss, positions, factors);
@@ -7159,7 +7158,7 @@ void fill_factor_from_hide_and_mask(const BMesh &bm,
   BLI_assert(verts.size() == r_factors.size());
 
   /* TODO: Avoid overhead of accessing attributes for every bke::pbvh::Tree node. */
-  const int mask_offset = CustomData_get_offset_named(&bm.vdata, CD_PROP_FLOAT, ".sculpt_mask");
+  const int mask_offset = CustomData_get_offset_named(bm.vdata, CD_PROP_FLOAT, ".sculpt_mask");
   int i = 0;
   for (const BMVert *vert : verts) {
     r_factors[i] = (mask_offset == -1) ? 1.0f : 1.0f - BM_ELEM_CD_GET_FLOAT(vert, mask_offset);
@@ -7520,8 +7519,8 @@ void calc_brush_texture_factors(const PaintMode paint_mode,
   PRF_scope(ProfileCategory::Editor);
   BLI_assert(verts.size() == factors.size());
 
-  const MTex *mtex = BKE_brush_mask_texture_get(&brush, paint_mode);
-  if (!mtex->tex) {
+  const MTex &mtex = BKE_brush_mask_texture_get(&brush, paint_mode);
+  if (!mtex.tex) {
     return;
   }
   const int thread_id = BLI_task_parallel_thread_id(nullptr);
@@ -7534,7 +7533,7 @@ void calc_brush_texture_factors(const PaintMode paint_mode,
     float4 texture_rgba;
     /* NOTE: This is not a thread-safe call. */
     apply_brush_texture(
-        paint_mode, ss, brush, vert_positions[verts[i]], thread_id, &texture_value, texture_rgba);
+        paint_mode, ss, brush, vert_positions[verts[i]], thread_id, texture_value, texture_rgba);
 
     factors[i] *= texture_value;
   }
@@ -7549,8 +7548,8 @@ void calc_brush_texture_factors(const PaintMode paint_mode,
   PRF_scope(ProfileCategory::Editor);
   BLI_assert(positions.size() == factors.size());
 
-  const MTex *mtex = BKE_brush_mask_texture_get(&brush, paint_mode);
-  if (!mtex->tex) {
+  const MTex &mtex = BKE_brush_mask_texture_get(&brush, paint_mode);
+  if (!mtex.tex) {
     return;
   }
   const int thread_id = BLI_task_parallel_thread_id(nullptr);
@@ -7563,7 +7562,7 @@ void calc_brush_texture_factors(const PaintMode paint_mode,
     float4 texture_rgba;
     /* NOTE: This is not a thread-safe call. */
     apply_brush_texture(
-        paint_mode, ss, brush, positions[i], thread_id, &texture_value, texture_rgba);
+        paint_mode, ss, brush, positions[i], thread_id, texture_value, texture_rgba);
 
     factors[i] *= texture_value;
   }
@@ -7580,8 +7579,8 @@ void calc_brush_texture_factors(const PaintMode paint_mode,
   BLI_assert(positions.size() == factors.size());
   BLI_assert(positions.size() == texture_alpha_values.size());
 
-  const MTex *mtex = BKE_brush_mask_texture_get(&brush, paint_mode);
-  if (!mtex->tex) {
+  const MTex &mtex = BKE_brush_mask_texture_get(&brush, paint_mode);
+  if (!mtex.tex) {
     texture_alpha_values.fill(1.0f);
     return;
   }
@@ -7596,7 +7595,7 @@ void calc_brush_texture_factors(const PaintMode paint_mode,
     float4 texture_rgba;
     /* NOTE: This is not a thread-safe call. */
     apply_brush_texture(
-        paint_mode, ss, brush, positions[i], thread_id, &texture_value, texture_rgba);
+        paint_mode, ss, brush, positions[i], thread_id, texture_value, texture_rgba);
 
     texture_alpha_values[i] = std::clamp(texture_value, 0.0f, 1.0f);
   }
@@ -7812,7 +7811,7 @@ std::optional<ShapeKeyData> ShapeKeyData::from_object(Object &object)
   ShapeKeyData data;
   data.active_key_data = {static_cast<float3 *>(active_key->data), active_key->totelem};
   data.basis_key_active = active_key == keys->refkey;
-  if (const std::optional<Array<bool>> dependent = BKE_keyblock_get_dependent_keys(keys,
+  if (const std::optional<Array<bool>> dependent = BKE_keyblock_get_dependent_keys(*keys,
                                                                                    active_index))
   {
 
@@ -7994,7 +7993,7 @@ OffsetIndices<int> create_node_vert_offsets_bmesh(const Span<bke::pbvh::BMeshNod
   node_data.reinitialize(node_mask.size() + 1);
   node_mask.foreach_index([&](const int i, const int pos) {
     node_data[pos] =
-        BKE_pbvh_bmesh_node_unique_verts(const_cast<bke::pbvh::BMeshNode *>(&nodes[i])).size();
+        BKE_pbvh_bmesh_node_unique_verts(*const_cast<bke::pbvh::BMeshNode *>(&nodes[i])).size();
   });
   return offset_indices::accumulate_counts_to_offsets(node_data);
 }
@@ -8348,9 +8347,9 @@ void filter_above_plane_factors(const Span<float3> positions,
   }
 }
 
-void mask_overlay_check(bContext &C, wmOperator &op)
+void mask_overlay_check(const bContext &C, wmOperator &op)
 {
-  View3D *v3d = CTX_wm_view3d(&C);
+  View3D *v3d = CTX_wm_view3d(C);
   if (!v3d) {
     return;
   }
@@ -8361,7 +8360,7 @@ void mask_overlay_check(bContext &C, wmOperator &op)
   else {
     if (!(v3d->overlay.flag & V3D_OVERLAY_SCULPT_SHOW_MASK)) {
       v3d->overlay.flag |= V3D_OVERLAY_SCULPT_SHOW_MASK;
-      WM_event_add_notifier(&C, NC_SPACE | ND_SPACE_VIEW3D, nullptr);
+      WM_event_add_notifier(C, NC_SPACE | ND_SPACE_VIEW3D, nullptr);
     }
 
     if (v3d->overlay.sculpt_mode_mask_opacity == 0.0f) {
@@ -8370,9 +8369,9 @@ void mask_overlay_check(bContext &C, wmOperator &op)
   }
 }
 
-void face_set_overlay_check(bContext &C, wmOperator &op)
+void face_set_overlay_check(const bContext &C, wmOperator &op)
 {
-  View3D *v3d = CTX_wm_view3d(&C);
+  View3D *v3d = CTX_wm_view3d(C);
   if (!v3d) {
     return;
   }
@@ -8383,7 +8382,7 @@ void face_set_overlay_check(bContext &C, wmOperator &op)
   else {
     if (!(v3d->overlay.flag & V3D_OVERLAY_SCULPT_SHOW_FACE_SETS)) {
       v3d->overlay.flag |= V3D_OVERLAY_SCULPT_SHOW_FACE_SETS;
-      WM_event_add_notifier(&C, NC_SPACE | ND_SPACE_VIEW3D, nullptr);
+      WM_event_add_notifier(C, NC_SPACE | ND_SPACE_VIEW3D, nullptr);
     }
 
     if (v3d->overlay.sculpt_mode_face_sets_opacity == 0.0f) {

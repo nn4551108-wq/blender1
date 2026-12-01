@@ -34,7 +34,7 @@ static bke::bNodeSocketTemplate outputs_color_only[] = {{SOCK_RGBA, N_("Color")}
 /* Calls multitex and copies the result to the outputs.
  * Called by xxx_exec, which handles inputs. */
 static void do_proc(float *result,
-                    TexParams *p,
+                    const TexParams &p,
                     const float col1[4],
                     const float col2[4],
                     Tex *tex,
@@ -43,7 +43,7 @@ static void do_proc(float *result,
   TexResult texres;
   int textype;
 
-  textype = multitex_nodes(tex, p->co, &texres, thread, 0, p->mtex, nullptr);
+  textype = multitex_nodes(tex, p.co, texres, thread, 0, p.mtex, nullptr);
 
   if (textype & TEX_RGB) {
     copy_v4_v4(result, texres.trgba);
@@ -61,15 +61,15 @@ static void texfn(
 {
   Tex tex = dna::shallow_copy(*(static_cast<Tex *>(node->storage)));
   float col1[4], col2[4];
-  tex_input_rgba(col1, in[0], p, thread);
-  tex_input_rgba(col2, in[1], p, thread);
+  tex_input_rgba(col1, *in[0], p, thread);
+  tex_input_rgba(col2, *in[1], p, thread);
 
   map_inputs(&tex, in, p, thread);
 
-  do_proc(result, p, col1, col2, &tex, thread);
+  do_proc(result, *p, col1, col2, &tex, thread);
 }
 
-static int count_outputs(bNode *node)
+static int count_outputs(const bNode *node)
 {
   return node->outputs.count();
 }
@@ -115,13 +115,13 @@ static bke::bNodeSocketTemplate voronoi_inputs[] = {
     {-1, ""}};
 static void voronoi_map_inputs(Tex *tex, bNodeStack **in, TexParams *p, short thread)
 {
-  tex->vn_w1 = tex_input_value(in[I + 0], p, thread);
-  tex->vn_w2 = tex_input_value(in[I + 1], p, thread);
-  tex->vn_w3 = tex_input_value(in[I + 2], p, thread);
-  tex->vn_w4 = tex_input_value(in[I + 3], p, thread);
+  tex->vn_w1 = tex_input_value(*in[I + 0], p, thread);
+  tex->vn_w2 = tex_input_value(*in[I + 1], p, thread);
+  tex->vn_w3 = tex_input_value(*in[I + 2], p, thread);
+  tex->vn_w4 = tex_input_value(*in[I + 3], p, thread);
 
-  tex->ns_outscale = tex_input_value(in[I + 4], p, thread);
-  tex->noisesize = tex_input_value(in[I + 5], p, thread);
+  tex->ns_outscale = tex_input_value(*in[I + 4], p, thread);
+  tex->noisesize = tex_input_value(*in[I + 5], p, thread);
 }
 ProcDef(voronoi);
 
@@ -137,7 +137,7 @@ static bke::bNodeSocketTemplate magic_inputs[] = {
     {-1, ""}};
 static void magic_map_inputs(Tex *tex, bNodeStack **in, TexParams *p, short thread)
 {
-  tex->turbul = tex_input_value(in[I + 0], p, thread);
+  tex->turbul = tex_input_value(*in[I + 0], p, thread);
 }
 ProcDef(magic);
 
@@ -149,8 +149,8 @@ static bke::bNodeSocketTemplate marble_inputs[] = {
     {-1, ""}};
 static void marble_map_inputs(Tex *tex, bNodeStack **in, TexParams *p, short thread)
 {
-  tex->noisesize = tex_input_value(in[I + 0], p, thread);
-  tex->turbul = tex_input_value(in[I + 1], p, thread);
+  tex->noisesize = tex_input_value(*in[I + 0], p, thread);
+  tex->turbul = tex_input_value(*in[I + 1], p, thread);
 }
 ProcDef(marble);
 
@@ -161,7 +161,7 @@ static bke::bNodeSocketTemplate clouds_inputs[] = {
     {-1, ""}};
 static void clouds_map_inputs(Tex *tex, bNodeStack **in, TexParams *p, short thread)
 {
-  tex->noisesize = tex_input_value(in[I + 0], p, thread);
+  tex->noisesize = tex_input_value(*in[I + 0], p, thread);
 }
 ProcDef(clouds);
 
@@ -173,8 +173,8 @@ static bke::bNodeSocketTemplate distnoise_inputs[] = {
     {-1, ""}};
 static void distnoise_map_inputs(Tex *tex, bNodeStack **in, TexParams *p, short thread)
 {
-  tex->noisesize = tex_input_value(in[I + 0], p, thread);
-  tex->dist_amount = tex_input_value(in[I + 1], p, thread);
+  tex->noisesize = tex_input_value(*in[I + 0], p, thread);
+  tex->dist_amount = tex_input_value(*in[I + 1], p, thread);
 }
 ProcDef(distnoise);
 
@@ -186,8 +186,8 @@ static bke::bNodeSocketTemplate wood_inputs[] = {
     {-1, ""}};
 static void wood_map_inputs(Tex *tex, bNodeStack **in, TexParams *p, short thread)
 {
-  tex->noisesize = tex_input_value(in[I + 0], p, thread);
-  tex->turbul = tex_input_value(in[I + 1], p, thread);
+  tex->noisesize = tex_input_value(*in[I + 0], p, thread);
+  tex->turbul = tex_input_value(*in[I + 1], p, thread);
 }
 ProcDef(wood);
 
@@ -203,11 +203,11 @@ static bke::bNodeSocketTemplate musgrave_inputs[] = {
     {-1, ""}};
 static void musgrave_map_inputs(Tex *tex, bNodeStack **in, TexParams *p, short thread)
 {
-  tex->mg_H = tex_input_value(in[I + 0], p, thread);
-  tex->mg_lacunarity = tex_input_value(in[I + 1], p, thread);
-  tex->mg_octaves = tex_input_value(in[I + 2], p, thread);
-  tex->ns_outscale = tex_input_value(in[I + 3], p, thread);
-  tex->noisesize = tex_input_value(in[I + 4], p, thread);
+  tex->mg_H = tex_input_value(*in[I + 0], p, thread);
+  tex->mg_lacunarity = tex_input_value(*in[I + 1], p, thread);
+  tex->mg_octaves = tex_input_value(*in[I + 2], p, thread);
+  tex->ns_outscale = tex_input_value(*in[I + 3], p, thread);
+  tex->noisesize = tex_input_value(*in[I + 4], p, thread);
 }
 ProcDef(musgrave);
 
@@ -224,8 +224,8 @@ static bke::bNodeSocketTemplate stucci_inputs[] = {
     {-1, ""}};
 static void stucci_map_inputs(Tex *tex, bNodeStack **in, TexParams *p, short thread)
 {
-  tex->noisesize = tex_input_value(in[I + 0], p, thread);
-  tex->turbul = tex_input_value(in[I + 1], p, thread);
+  tex->noisesize = tex_input_value(*in[I + 0], p, thread);
+  tex->turbul = tex_input_value(*in[I + 1], p, thread);
 }
 ProcDef(stucci);
 
@@ -233,14 +233,14 @@ ProcDef(stucci);
 
 static void init(bNodeTree * /*ntree*/, bNode *node)
 {
-  Tex *tex = MEM_new<Tex>("Tex");
-  node->storage = tex;
+  Tex &tex = *MEM_new<Tex>("Tex");
+  node->storage = &tex;
 
   BKE_texture_default(tex);
-  tex->type = eTex_Type(node->type_legacy - TEX_NODE_PROC);
+  tex.type = eTex_Type(node->type_legacy - TEX_NODE_PROC);
 
-  if (tex->type == TEX_WOOD) {
-    tex->stype = TEX_BANDNOISE;
+  if (tex.type == TEX_WOOD) {
+    tex.stype = TEX_BANDNOISE;
   }
 }
 

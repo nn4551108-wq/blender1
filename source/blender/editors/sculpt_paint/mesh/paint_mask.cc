@@ -75,7 +75,7 @@ Array<float> duplicate_mask(const Object &object)
     }
     case bke::pbvh::Type::BMesh: {
       BMesh &bm = *ss.bm;
-      const int offset = CustomData_get_offset_named(&bm.vdata, CD_PROP_FLOAT, ".sculpt_mask");
+      const int offset = CustomData_get_offset_named(bm.vdata, CD_PROP_FLOAT, ".sculpt_mask");
       Array<float> result(bm.totvert);
       if (offset == -1) {
         result.fill(0.0f);
@@ -83,7 +83,7 @@ Array<float> duplicate_mask(const Object &object)
       else {
         vert_random_access_ensure(const_cast<Object &>(object));
         for (const int i : result.index_range()) {
-          result[i] = BM_ELEM_CD_GET_FLOAT(BM_vert_at_index(&bm, i), offset);
+          result[i] = BM_ELEM_CD_GET_FLOAT(BM_vert_at_index(bm, i), offset);
         }
       }
       return result;
@@ -135,7 +135,7 @@ void gather_mask_bmesh(const BMesh &bm,
   BLI_assert(verts.size() == r_mask.size());
 
   /* TODO: Avoid overhead of accessing attributes for every bke::pbvh::Tree node. */
-  const int mask_offset = CustomData_get_offset_named(&bm.vdata, CD_PROP_FLOAT, ".sculpt_mask");
+  const int mask_offset = CustomData_get_offset_named(bm.vdata, CD_PROP_FLOAT, ".sculpt_mask");
   int i = 0;
   for (const BMVert *vert : verts) {
     r_mask[i] = (mask_offset == -1) ? 0.0f : BM_ELEM_CD_GET_FLOAT(vert, mask_offset);
@@ -164,7 +164,7 @@ void scatter_mask_bmesh(const Span<float> mask, const BMesh &bm, const Set<BMVer
 {
   BLI_assert(verts.size() == mask.size());
 
-  const int mask_offset = CustomData_get_offset_named(&bm.vdata, CD_PROP_FLOAT, ".sculpt_mask");
+  const int mask_offset = CustomData_get_offset_named(bm.vdata, CD_PROP_FLOAT, ".sculpt_mask");
   BLI_assert(mask_offset != -1);
   int i = 0;
   for (BMVert *vert : verts) {
@@ -202,7 +202,7 @@ void update_mask_mesh(const Depsgraph &depsgraph,
   bke::pbvh::Tree &pbvh = *bke::object::pbvh_get(object);
   MutableSpan<bke::pbvh::MeshNode> nodes = pbvh.nodes<bke::pbvh::MeshNode>();
 
-  Mesh &mesh = *id_cast<Mesh *>(object.data);
+  const Mesh &mesh = *id_cast<Mesh *>(object.data);
   bke::MutableAttributeAccessor attributes = mesh.attributes_for_write();
   const VArraySpan hide_vert = *attributes.lookup<bool>(".hide_vert", bke::AttrDomain::Point);
   bke::SpanAttributeWriter<float> mask = attributes.ensure_for_write_span<float>(
@@ -356,7 +356,7 @@ static bool try_remove_mask_mesh(const Depsgraph &depsgraph,
 {
   bke::pbvh::Tree &pbvh = *bke::object::pbvh_get(object);
   MutableSpan<bke::pbvh::MeshNode> nodes = pbvh.nodes<bke::pbvh::MeshNode>();
-  Mesh &mesh = *id_cast<Mesh *>(object.data);
+  const Mesh &mesh = *id_cast<Mesh *>(object.data);
   bke::MutableAttributeAccessor attributes = mesh.attributes_for_write();
   const VArraySpan mask = *attributes.lookup<float>(".sculpt_mask", bke::AttrDomain::Point);
   if (mask.is_empty()) {
@@ -423,7 +423,7 @@ static void fill_mask_mesh(const Depsgraph &depsgraph,
   bke::pbvh::Tree &pbvh = *bke::object::pbvh_get(object);
   MutableSpan<bke::pbvh::MeshNode> nodes = pbvh.nodes<bke::pbvh::MeshNode>();
 
-  Mesh &mesh = *id_cast<Mesh *>(object.data);
+  const Mesh &mesh = *id_cast<Mesh *>(object.data);
   bke::MutableAttributeAccessor attributes = mesh.attributes_for_write();
   const VArraySpan hide_vert = *attributes.lookup<bool>(".hide_vert", bke::AttrDomain::Point);
   if (value == 0.0f) {
@@ -476,8 +476,8 @@ static void fill_mask_grids(Main &bmain,
     return;
   }
 
-  MultiresModifierData &mmd = *BKE_sculpt_multires_active(&scene, &object);
-  BKE_sculpt_mask_layers_ensure(&depsgraph, &bmain, &object, &mmd);
+  const MultiresModifierData &mmd = *BKE_sculpt_multires_active(&scene, object);
+  BKE_sculpt_mask_layers_ensure(&depsgraph, &bmain, object, &mmd);
 
   bke::pbvh::Tree &pbvh = *bke::object::pbvh_get(object);
   MutableSpan<bke::pbvh::GridsNode> nodes = pbvh.nodes<bke::pbvh::GridsNode>();
@@ -539,12 +539,12 @@ static void fill_mask_bmesh(const Depsgraph &depsgraph,
                             const float value,
                             const IndexMask &node_mask)
 {
-  SculptSession &ss = *object.runtime->sculpt_session;
+  const SculptSession &ss = *object.runtime->sculpt_session;
   bke::pbvh::Tree &pbvh = *bke::object::pbvh_get(object);
   MutableSpan<bke::pbvh::BMeshNode> nodes = pbvh.nodes<bke::pbvh::BMeshNode>();
 
-  BMesh &bm = *ss.bm;
-  const int offset = CustomData_get_offset_named(&bm.vdata, CD_PROP_FLOAT, ".sculpt_mask");
+  const BMesh &bm = *ss.bm;
+  const int offset = CustomData_get_offset_named(bm.vdata, CD_PROP_FLOAT, ".sculpt_mask");
   if (value == 0.0f && offset == -1) {
     return;
   }
@@ -561,7 +561,7 @@ static void fill_mask_bmesh(const Depsgraph &depsgraph,
   node_mask.foreach_index(
       [&](const int i) {
         bool changed = false;
-        for (BMVert *vert : BKE_pbvh_bmesh_node_unique_verts(&nodes[i])) {
+        for (BMVert *vert : BKE_pbvh_bmesh_node_unique_verts(nodes[i])) {
           if (!BM_elem_flag_test(vert, BM_ELEM_HIDDEN)) {
             if (BM_ELEM_CD_GET_FLOAT(vert, offset) != value) {
               BM_ELEM_CD_SET_FLOAT(vert, offset, value);
@@ -589,7 +589,7 @@ static void fill_mask_bmesh(const Depsgraph &depsgraph,
 static void fill_mask(
     Main &bmain, const Scene &scene, Depsgraph &depsgraph, Object &object, const float value)
 {
-  bke::pbvh::Tree &pbvh = *bke::object::pbvh_get(object);
+  const bke::pbvh::Tree &pbvh = *bke::object::pbvh_get(object);
   IndexMaskMemory memory;
   const IndexMask node_mask = bke::pbvh::all_leaf_nodes(pbvh, memory);
   switch (pbvh.type()) {
@@ -613,8 +613,8 @@ static void invert_mask_grids(Main &bmain,
 {
   SculptSession &ss = *object.runtime->sculpt_session;
 
-  MultiresModifierData &mmd = *BKE_sculpt_multires_active(&scene, &object);
-  BKE_sculpt_mask_layers_ensure(&depsgraph, &bmain, &object, &mmd);
+  const MultiresModifierData &mmd = *BKE_sculpt_multires_active(&scene, object);
+  BKE_sculpt_mask_layers_ensure(&depsgraph, &bmain, object, &mmd);
 
   undo::push_nodes(depsgraph, object, node_mask, undo::Type::Mask);
 
@@ -656,8 +656,8 @@ static void invert_mask_bmesh(const Depsgraph &depsgraph,
 {
   bke::pbvh::Tree &pbvh = *bke::object::pbvh_get(object);
   MutableSpan<bke::pbvh::BMeshNode> nodes = pbvh.nodes<bke::pbvh::BMeshNode>();
-  BMesh &bm = *object.runtime->sculpt_session->bm;
-  const int offset = CustomData_get_offset_named(&bm.vdata, CD_PROP_FLOAT, ".sculpt_mask");
+  const BMesh &bm = *object.runtime->sculpt_session->bm;
+  const int offset = CustomData_get_offset_named(bm.vdata, CD_PROP_FLOAT, ".sculpt_mask");
   if (offset == -1) {
     BLI_assert_unreachable();
     return;
@@ -666,7 +666,7 @@ static void invert_mask_bmesh(const Depsgraph &depsgraph,
   undo::push_nodes(depsgraph, object, node_mask, undo::Type::Mask);
   node_mask.foreach_index(
       [&](const int i) {
-        for (BMVert *vert : BKE_pbvh_bmesh_node_unique_verts(&nodes[i])) {
+        for (BMVert *vert : BKE_pbvh_bmesh_node_unique_verts(nodes[i])) {
           if (!BM_elem_flag_test(vert, BM_ELEM_HIDDEN)) {
             BM_ELEM_CD_SET_FLOAT(vert, offset, 1.0f - BM_ELEM_CD_GET_FLOAT(vert, offset));
           }
@@ -709,11 +709,11 @@ static wmOperatorStatus mask_flood_fill_exec(bContext *C, wmOperator *op)
   const FloodFillMode mode = RNA_enum_get<FloodFillMode>(op->ptr, "mode");
   const float value = RNA_float_get(op->ptr, "value");
 
-  BKE_sculptsession_update_for_edit(&depsgraph, &object, false);
+  BKE_sculptsession_update_for_edit(&depsgraph, object, false);
 
   ed::sculpt_paint::mask_overlay_check(*C, *op);
 
-  undo::push_begin(scene, object, op);
+  undo::push_begin(scene, object, *op);
   switch (mode) {
     case FloodFillMode::Value:
       fill_mask(bmain, scene, depsgraph, object, value);
@@ -728,7 +728,7 @@ static wmOperatorStatus mask_flood_fill_exec(bContext *C, wmOperator *op)
 
   undo::push_end(object);
 
-  tag_update_overlays(C);
+  tag_update_overlays(*C);
 
   return OPERATOR_FINISHED;
 }
@@ -778,8 +778,8 @@ static void gesture_begin(bContext &C, wmOperator &op, gesture::GestureData &ges
 {
   const Scene &scene = *CTX_data_scene(&C);
   Depsgraph *depsgraph = CTX_data_depsgraph_pointer(&C);
-  BKE_sculptsession_update_for_edit(depsgraph, gesture_data.vc.obact, false);
-  undo::push_begin(scene, *gesture_data.vc.obact, &op);
+  BKE_sculptsession_update_for_edit(depsgraph, *gesture_data.vc.obact, false);
+  undo::push_begin(scene, *gesture_data.vc.obact, op);
 }
 
 static float mask_gesture_get_new_value(const float elem, FloodFillMode mode, float value)
@@ -803,7 +803,7 @@ static void gesture_apply_for_symmetry_pass(bContext & /*C*/, gesture::GestureDa
   Object &object = *gesture_data.vc.obact;
   const bool clipping_enabled = RV3D_CLIPPING_ENABLED(v3d, rv3d);
   if (clipping_enabled) {
-    ED_view3d_clipping_local(rv3d, object.object_to_world().ptr());
+    ED_view3d_clipping_local(*rv3d, object.object_to_world().ptr());
   }
   const IndexMask &node_mask = gesture_data.node_mask;
   const MaskOperation &op = *reinterpret_cast<const MaskOperation *>(gesture_data.operation);
@@ -873,15 +873,15 @@ static void gesture_apply_for_symmetry_pass(bContext & /*C*/, gesture::GestureDa
     case bke::pbvh::Type::BMesh: {
       bke::pbvh::Tree &pbvh = *bke::object::pbvh_get(object);
       MutableSpan<bke::pbvh::BMeshNode> nodes = pbvh.nodes<bke::pbvh::BMeshNode>();
-      BMesh &bm = *gesture_data.ss->bm;
-      const int offset = CustomData_get_offset_named(&bm.vdata, CD_PROP_FLOAT, ".sculpt_mask");
+      const BMesh &bm = *gesture_data.ss->bm;
+      const int offset = CustomData_get_offset_named(bm.vdata, CD_PROP_FLOAT, ".sculpt_mask");
 
       Array<bool> node_changed(node_mask.min_array_size(), false);
 
       node_mask.foreach_index(
           [&](const int i) {
             bool any_changed = false;
-            for (BMVert *vert : BKE_pbvh_bmesh_node_unique_verts(&nodes[i])) {
+            for (BMVert *vert : BKE_pbvh_bmesh_node_unique_verts(nodes[i])) {
               if (clipping_enabled && ED_view3d_clipping_test(rv3d, vert->co, true)) {
                 continue;
               }
@@ -911,7 +911,7 @@ static void gesture_apply_for_symmetry_pass(bContext & /*C*/, gesture::GestureDa
 
 static void gesture_end(bContext &C, gesture::GestureData &gesture_data)
 {
-  Depsgraph *depsgraph = CTX_data_depsgraph_pointer(&C);
+  const Depsgraph *depsgraph = CTX_data_depsgraph_pointer(&C);
   Object &object = *gesture_data.vc.obact;
   if (bke::object::pbvh_get(object)->type() == bke::pbvh::Type::Grids) {
     multires_mark_as_modified(depsgraph, &object, MULTIRES_COORDS_MODIFIED);
@@ -919,31 +919,31 @@ static void gesture_end(bContext &C, gesture::GestureData &gesture_data)
   undo::push_end(object);
 }
 
-static void init_operation(bContext &C, gesture::GestureData &gesture_data, wmOperator &op)
+static void init_operation(const bContext &C, gesture::GestureData &gesture_data, wmOperator &op)
 {
   gesture_data.operation = reinterpret_cast<gesture::Operation *>(
       MEM_new_zeroed<MaskOperation>(__func__));
 
-  MaskOperation *mask_operation = reinterpret_cast<MaskOperation *>(gesture_data.operation);
+  MaskOperation &mask_operation = *reinterpret_cast<MaskOperation *>(gesture_data.operation);
 
-  Object *object = gesture_data.vc.obact;
-  MultiresModifierData *mmd = BKE_sculpt_multires_active(gesture_data.vc.scene, object);
+  Object &object = *gesture_data.vc.obact;
+  const MultiresModifierData *mmd = BKE_sculpt_multires_active(gesture_data.vc.scene, object);
   BKE_sculpt_mask_layers_ensure(
-      CTX_data_depsgraph_pointer(&C), CTX_data_main(&C), gesture_data.vc.obact, mmd);
+      CTX_data_depsgraph_pointer(&C), CTX_data_main(&C), *gesture_data.vc.obact, mmd);
 
-  mask_operation->op.begin = gesture_begin;
-  mask_operation->op.apply_for_symmetry_pass = gesture_apply_for_symmetry_pass;
-  mask_operation->op.end = gesture_end;
+  mask_operation.op.begin = gesture_begin;
+  mask_operation.op.apply_for_symmetry_pass = gesture_apply_for_symmetry_pass;
+  mask_operation.op.end = gesture_end;
 
-  mask_operation->mode = RNA_enum_get<FloodFillMode>(op.ptr, "mode");
-  mask_operation->value = RNA_float_get(op.ptr, "value");
+  mask_operation.mode = RNA_enum_get<FloodFillMode>(op.ptr, "mode");
+  mask_operation.value = RNA_float_get(op.ptr, "value");
 }
 
-static void gesture_operator_properties(wmOperatorType *ot)
+static void gesture_operator_properties(wmOperatorType &ot)
 {
-  RNA_def_enum(ot->srna, "mode", mode_items, int(FloodFillMode::Value), "Mode", nullptr);
+  RNA_def_enum(ot.srna, "mode", mode_items, int(FloodFillMode::Value), "Mode", nullptr);
   RNA_def_float(
-      ot->srna,
+      ot.srna,
       "value",
       1.0f,
       0.0f,
@@ -956,7 +956,7 @@ static void gesture_operator_properties(wmOperatorType *ot)
 
 static wmOperatorStatus gesture_box_exec(bContext *C, wmOperator *op)
 {
-  std::unique_ptr<gesture::GestureData> gesture_data = gesture::init_from_box(C, op);
+  std::unique_ptr<gesture::GestureData> gesture_data = gesture::init_from_box(*C, *op);
   if (!gesture_data) {
     return OPERATOR_CANCELLED;
   }
@@ -968,7 +968,7 @@ static wmOperatorStatus gesture_box_exec(bContext *C, wmOperator *op)
 
 static wmOperatorStatus gesture_lasso_exec(bContext *C, wmOperator *op)
 {
-  std::unique_ptr<gesture::GestureData> gesture_data = gesture::init_from_lasso(C, op);
+  std::unique_ptr<gesture::GestureData> gesture_data = gesture::init_from_lasso(C, *op);
   if (!gesture_data) {
     return OPERATOR_CANCELLED;
   }
@@ -980,7 +980,7 @@ static wmOperatorStatus gesture_lasso_exec(bContext *C, wmOperator *op)
 
 static wmOperatorStatus gesture_line_exec(bContext *C, wmOperator *op)
 {
-  std::unique_ptr<gesture::GestureData> gesture_data = gesture::init_from_line(C, op);
+  std::unique_ptr<gesture::GestureData> gesture_data = gesture::init_from_line(*C, *op);
   if (!gesture_data) {
     return OPERATOR_CANCELLED;
   }
@@ -992,7 +992,7 @@ static wmOperatorStatus gesture_line_exec(bContext *C, wmOperator *op)
 
 static wmOperatorStatus gesture_polyline_exec(bContext *C, wmOperator *op)
 {
-  std::unique_ptr<gesture::GestureData> gesture_data = gesture::init_from_polyline(C, op);
+  std::unique_ptr<gesture::GestureData> gesture_data = gesture::init_from_polyline(C, *op);
   if (!gesture_data) {
     return OPERATOR_CANCELLED;
   }
@@ -1016,10 +1016,10 @@ void PAINT_OT_mask_lasso_gesture(wmOperatorType *ot)
 
   ot->flag = OPTYPE_REGISTER | OPTYPE_DEPENDS_ON_CURSOR;
 
-  WM_operator_properties_gesture_lasso(ot);
-  gesture::operator_properties(ot, gesture::ShapeType::Lasso);
+  WM_operator_properties_gesture_lasso(*ot);
+  gesture::operator_properties(*ot, gesture::ShapeType::Lasso);
 
-  gesture_operator_properties(ot);
+  gesture_operator_properties(*ot);
 }
 
 void PAINT_OT_mask_box_gesture(wmOperatorType *ot)
@@ -1036,10 +1036,10 @@ void PAINT_OT_mask_box_gesture(wmOperatorType *ot)
 
   ot->flag = OPTYPE_REGISTER;
 
-  WM_operator_properties_border(ot);
-  gesture::operator_properties(ot, gesture::ShapeType::Box);
+  WM_operator_properties_border(*ot);
+  gesture::operator_properties(*ot, gesture::ShapeType::Box);
 
-  gesture_operator_properties(ot);
+  gesture_operator_properties(*ot);
 }
 
 void PAINT_OT_mask_line_gesture(wmOperatorType *ot)
@@ -1056,10 +1056,10 @@ void PAINT_OT_mask_line_gesture(wmOperatorType *ot)
 
   ot->flag = OPTYPE_REGISTER;
 
-  WM_operator_properties_gesture_straightline(ot, WM_CURSOR_EDIT);
-  gesture::operator_properties(ot, gesture::ShapeType::Line);
+  WM_operator_properties_gesture_straightline(*ot, WM_CURSOR_EDIT);
+  gesture::operator_properties(*ot, gesture::ShapeType::Line);
 
-  gesture_operator_properties(ot);
+  gesture_operator_properties(*ot);
 }
 
 void PAINT_OT_mask_polyline_gesture(wmOperatorType *ot)
@@ -1076,10 +1076,10 @@ void PAINT_OT_mask_polyline_gesture(wmOperatorType *ot)
 
   ot->flag = OPTYPE_REGISTER | OPTYPE_DEPENDS_ON_CURSOR;
 
-  WM_operator_properties_gesture_polyline(ot);
-  gesture::operator_properties(ot, gesture::ShapeType::Lasso);
+  WM_operator_properties_gesture_polyline(*ot);
+  gesture::operator_properties(*ot, gesture::ShapeType::Lasso);
 
-  gesture_operator_properties(ot);
+  gesture_operator_properties(*ot);
 }
 
 /** \} */

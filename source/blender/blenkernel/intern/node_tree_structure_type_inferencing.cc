@@ -220,7 +220,7 @@ static void find_auto_structure_type_sockets(const bNodeTree &tree,
 
   /* Handle Evaluate Closure nodes. */
   for (const bNode *evaluate_closure_node : tree.nodes_by_type("NodeEvaluateClosure"_ustr)) {
-    auto &storage = *static_cast<NodeEvaluateClosure *>(evaluate_closure_node->storage);
+    const auto &storage = *static_cast<NodeEvaluateClosure *>(evaluate_closure_node->storage);
     for (const int i : IndexRange(storage.input_items.items_num)) {
       const NodeEvaluateClosureInputItem &item = storage.input_items.items[i];
       if (item.structure_type == NodeSocketInterfaceStructureType::Auto) {
@@ -239,7 +239,7 @@ static void find_auto_structure_type_sockets(const bNodeTree &tree,
 
   /* Handle Combine Bundle nodes. */
   for (const bNode *node : tree.nodes_by_type("NodeCombineBundle"_ustr)) {
-    auto &storage = *static_cast<NodeCombineBundle *>(node->storage);
+    const auto &storage = *static_cast<NodeCombineBundle *>(node->storage);
     for (const int i : IndexRange(storage.items_num)) {
       const NodeCombineBundleItem &item = storage.items[i];
       if (item.structure_type == NodeSocketInterfaceStructureType::Auto) {
@@ -251,7 +251,7 @@ static void find_auto_structure_type_sockets(const bNodeTree &tree,
 
   /* Handle Separate Bundle nodes. */
   for (const bNode *node : tree.nodes_by_type("NodeSeparateBundle"_ustr)) {
-    auto &storage = *static_cast<NodeSeparateBundle *>(node->storage);
+    const auto &storage = *static_cast<NodeSeparateBundle *>(node->storage);
     for (const int i : IndexRange(storage.items_num)) {
       const NodeSeparateBundleItem &item = storage.items[i];
       if (item.structure_type == NodeSocketInterfaceStructureType::Auto) {
@@ -263,7 +263,7 @@ static void find_auto_structure_type_sockets(const bNodeTree &tree,
 
   /* Handle Store Bundle Item nodes. */
   for (const bNode *node : tree.nodes_by_type("NodeStoreBundleItem"_ustr)) {
-    auto &storage = *static_cast<NodeStoreBundleItem *>(node->storage);
+    const auto &storage = *static_cast<NodeStoreBundleItem *>(node->storage);
     if (storage.structure_type == NodeSocketInterfaceStructureType::Auto) {
       const bNodeSocket &socket = *node->input_by_identifier("Item"_ustr);
       is_auto_structure_type[socket.index_in_tree()].set();
@@ -272,7 +272,7 @@ static void find_auto_structure_type_sockets(const bNodeTree &tree,
 
   /* Handle Get Bundle Item nodes. */
   for (const bNode *node : tree.nodes_by_type("NodeGetBundleItem"_ustr)) {
-    auto &storage = *static_cast<NodeGetBundleItem *>(node->storage);
+    const auto &storage = *static_cast<NodeGetBundleItem *>(node->storage);
     if (storage.structure_type == NodeSocketInterfaceStructureType::Auto) {
       const bNodeSocket &socket = *node->output_by_identifier("Item"_ustr);
       is_auto_structure_type[socket.index_in_tree()].set();
@@ -874,12 +874,12 @@ static Vector<int> find_dynamic_output_linked_inputs(
   Vector<int> group_inputs;
 
   while (!sockets_to_check.is_empty()) {
-    const bNodeSocket *input_socket = sockets_to_check.pop();
-    if (!input_socket->is_directly_linked()) {
+    const bNodeSocket &input_socket = *sockets_to_check.pop();
+    if (!input_socket.is_directly_linked()) {
       continue;
     }
 
-    for (const bNodeSocket *origin_socket : input_socket->directly_linked_sockets()) {
+    for (const bNodeSocket *origin_socket : input_socket.directly_linked_sockets()) {
       const bNode &origin_node = origin_socket->owner_node();
       if (origin_node.is_group_input()) {
         group_inputs.append_non_duplicates(origin_socket->index());

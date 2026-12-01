@@ -41,7 +41,7 @@ SwsContext *ffmpeg_sws_get_context(int src_width,
                                    bool dst_full_range,
                                    int dst_color_space,
                                    int sws_flags);
-void ffmpeg_sws_release_context(SwsContext *ctx);
+void ffmpeg_sws_release_context(const SwsContext *ctx);
 
 void ffmpeg_sws_exit();
 

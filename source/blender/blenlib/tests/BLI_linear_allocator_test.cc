@@ -11,7 +11,7 @@
 
 namespace blender::tests {
 
-static bool is_aligned(void *ptr, uint alignment)
+static bool is_aligned(const void *ptr, uint alignment)
 {
   BLI_assert(is_power_of_2(int(alignment)));
   return (POINTER_AS_UINT(ptr) & (alignment - 1)) == 0;
@@ -83,10 +83,10 @@ TEST(linear_allocator, Construct)
   LinearAllocator<> allocator;
 
   std::array<int, 5> values = {1, 2, 3, 4, 5};
-  Vector<int> *vector = allocator.construct<Vector<int>>(values).release();
-  EXPECT_EQ(vector->size(), 5);
-  EXPECT_EQ((*vector)[3], 4);
-  vector->~Vector();
+  Vector<int> &vector = *allocator.construct<Vector<int>>(values).release();
+  EXPECT_EQ(vector.size(), 5);
+  EXPECT_EQ((vector)[3], 4);
+  vector.~Vector();
 }
 
 TEST(linear_allocator, ConstructElementsAndPointerArray)
@@ -101,7 +101,7 @@ TEST(linear_allocator, ConstructElementsAndPointerArray)
   EXPECT_EQ(vectors[3]->size(), 7);
   EXPECT_EQ((*vectors[2])[5], 6);
 
-  for (Vector<int> *vector : vectors) {
+  for (const Vector<int> *vector : vectors) {
     vector->~Vector();
   }
 }
@@ -148,7 +148,7 @@ TEST(linear_allocator, ConstructArray)
   EXPECT_EQ(strings[1], "hello");
   EXPECT_EQ(strings[2], "hello");
   EXPECT_EQ(strings[3], "hello");
-  for (std::string &string : strings) {
+  for (const std::string &string : strings) {
     string.~basic_string();
   }
 }

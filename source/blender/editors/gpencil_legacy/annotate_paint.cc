@@ -196,21 +196,21 @@ struct tGPsdata {
 /* minimum length of new segment before new point can be added */
 #define MIN_EUCLIDEAN_PX (U.gp_euclideandist)
 
-static bool annotation_stroke_added_check(tGPsdata *p)
+static bool annotation_stroke_added_check(tGPsdata &p)
 {
-  return (p->gpf && p->gpf->strokes.last() && p->flags & GP_PAINTFLAG_STROKEADDED);
+  return (p.gpf && p.gpf->strokes.last() && p.flags & GP_PAINTFLAG_STROKEADDED);
 }
 
-static void annotation_stroke_added_enable(tGPsdata *p)
+static void annotation_stroke_added_enable(tGPsdata &p)
 {
-  BLI_assert(p->gpf->strokes.last() != nullptr);
-  p->flags |= GP_PAINTFLAG_STROKEADDED;
+  BLI_assert(p.gpf->strokes.last() != nullptr);
+  p.flags |= GP_PAINTFLAG_STROKEADDED;
 }
 
 /* ------ */
 /* Forward defines for some functions... */
 
-static void annotation_session_validatebuffer(tGPsdata *p);
+static void annotation_session_validatebuffer(tGPsdata &p);
 
 /* ******************************************* */
 /* Context Wrangling... */
@@ -220,24 +220,24 @@ static bool annotation_draw_poll(bContext *C)
 {
   if (ED_operator_regionactive(C)) {
     /* check if current context can support GPencil data */
-    if (ED_annotation_data_get_pointers(C, nullptr) != nullptr) {
+    if (ED_annotation_data_get_pointers(*C, nullptr) != nullptr) {
       return true;
     }
-    CTX_wm_operator_poll_msg_set(C, "Failed to find Annotation data to draw into");
+    CTX_wm_operator_poll_msg_set(*C, "Failed to find Annotation data to draw into");
   }
   else {
-    CTX_wm_operator_poll_msg_set(C, "Active region not set");
+    CTX_wm_operator_poll_msg_set(*C, "Active region not set");
   }
 
   return false;
 }
 
 /* check if projecting strokes into 3d-geometry in the 3D-View */
-static bool annotation_project_check(tGPsdata *p)
+static bool annotation_project_check(const tGPsdata &p)
 {
-  bGPdata *gpd = p->gpd;
-  return ((gpd->runtime.sbuffer_sflag & GP_STROKE_3DSPACE) &&
-          (*p->align_flag & (GP_PROJECT_DEPTH_VIEW | GP_PROJECT_DEPTH_STROKE)));
+  const bGPdata &gpd = *p.gpd;
+  return ((gpd.runtime.sbuffer_sflag & GP_STROKE_3DSPACE) &&
+          (*p.align_flag & (GP_PROJECT_DEPTH_VIEW | GP_PROJECT_DEPTH_STROKE)));
 }
 
 /* ******************************************* */
@@ -246,9 +246,9 @@ static bool annotation_project_check(tGPsdata *p)
 /* Utilities --------------------------------- */
 
 /* get the reference point for stroke-point conversions */
-static void annotation_get_3d_reference(tGPsdata *p, float vec[3])
+static void annotation_get_3d_reference(const tGPsdata &p, float vec[3])
 {
-  const float *fp = p->scene->cursor.location;
+  const float *fp = p.scene->cursor.location;
 
   /* use 3D-cursor */
   copy_v3_v3(vec, fp);
@@ -257,13 +257,13 @@ static void annotation_get_3d_reference(tGPsdata *p, float vec[3])
 /* Stroke Editing ---------------------------- */
 
 /* check if the current mouse position is suitable for adding a new point */
-static bool annotation_stroke_filtermval(tGPsdata *p, const float mval[2], const float pmval[2])
+static bool annotation_stroke_filtermval(tGPsdata &p, const float mval[2], const float pmval[2])
 {
   int dx = int(fabsf(mval[0] - pmval[0]));
   int dy = int(fabsf(mval[1] - pmval[1]));
 
   /* if buffer is empty, just let this go through (i.e. so that dots will work) */
-  if (p->gpd->runtime.sbuffer_used == 0) {
+  if (p.gpd->runtime.sbuffer_used == 0) {
     return true;
   }
 
@@ -272,14 +272,14 @@ static bool annotation_stroke_filtermval(tGPsdata *p, const float mval[2], const
    */
 
   /* If lazy mouse, check minimum distance. */
-  if (p->flags & GP_PAINTFLAG_USE_STABILIZER_TEMP) {
-    if ((dx * dx + dy * dy) > (p->stabilizer_radius * p->stabilizer_radius)) {
+  if (p.flags & GP_PAINTFLAG_USE_STABILIZER_TEMP) {
+    if ((dx * dx + dy * dy) > (p.stabilizer_radius * p.stabilizer_radius)) {
       return true;
     }
 
     /* If the mouse is moving within the radius of the last move,
      * don't update the mouse position. This allows sharp turns. */
-    copy_v2_v2(p->mval, p->mvalo);
+    copy_v2_v2(p.mval, p.mvalo);
     return false;
   }
 
@@ -301,20 +301,20 @@ static bool annotation_stroke_filtermval(tGPsdata *p, const float mval[2], const
 }
 
 /* convert screen-coordinates to buffer-coordinates */
-static void annotation_stroke_convertcoords(tGPsdata *p,
+static void annotation_stroke_convertcoords(tGPsdata &p,
                                             const float2 mval,
                                             float out[3],
                                             const float *depth)
 {
-  bGPdata *gpd = p->gpd;
+  const bGPdata &gpd = *p.gpd;
   if (depth && (*depth == DEPTH_INVALID)) {
     depth = nullptr;
   }
 
   /* in 3d-space - pt->x/y/z are 3 side-by-side floats */
-  if (gpd->runtime.sbuffer_sflag & GP_STROKE_3DSPACE) {
+  if (gpd.runtime.sbuffer_sflag & GP_STROKE_3DSPACE) {
     int2 mval_i = int2(mval);
-    if (annotation_project_check(p) && ED_view3d_autodist_simple(p->region, mval_i, out, 0, depth))
+    if (annotation_project_check(p) && ED_view3d_autodist_simple(p.region, mval_i, out, 0, depth))
     {
       /* projecting onto 3D-Geometry
        * - nothing more needs to be done here, since view_autodist_simple() has already done it
@@ -335,15 +335,15 @@ static void annotation_stroke_convertcoords(tGPsdata *p,
 
       annotation_get_3d_reference(p, rvec);
       const float zfac = ED_view3d_calc_zfac(
-          static_cast<const RegionView3D *>(p->region->regiondata), rvec);
+          *static_cast<const RegionView3D *>(p.region->regiondata), rvec);
 
-      if (ED_view3d_project_float_global(p->region, rvec, mval_prj, V3D_PROJ_TEST_NOP) ==
+      if (ED_view3d_project_float_global(*p.region, rvec, mval_prj, V3D_PROJ_TEST_NOP) ==
           V3D_PROJ_RET_OK)
       {
         float dvec[3];
         float xy_delta[2];
         sub_v2_v2v2(xy_delta, mval_prj, mval);
-        ED_view3d_win_to_delta(p->region, xy_delta, zfac, dvec);
+        ED_view3d_win_to_delta(p.region, xy_delta, zfac, dvec);
         sub_v3_v3v3(out, rvec, dvec);
       }
       else {
@@ -353,20 +353,20 @@ static void annotation_stroke_convertcoords(tGPsdata *p,
   }
 
   /* 2d - on 'canvas' (assume that p->v2d is set) */
-  else if ((gpd->runtime.sbuffer_sflag & GP_STROKE_2DSPACE) && (p->v2d)) {
-    ui::view2d_region_to_view(p->v2d, mval[0], mval[1], &out[0], &out[1]);
-    mul_v3_m4v3(out, p->imat, out);
+  else if ((gpd.runtime.sbuffer_sflag & GP_STROKE_2DSPACE) && (p.v2d)) {
+    ui::view2d_region_to_view(p.v2d, mval[0], mval[1], &out[0], &out[1]);
+    mul_v3_m4v3(out, p.imat, out);
   }
 
   /* 2d - relative to screen (viewport area) */
   else {
-    if (p->subrect == nullptr) { /* normal 3D view */
-      out[0] = float(mval[0]) / float(p->region->winx) * 100;
-      out[1] = float(mval[1]) / float(p->region->winy) * 100;
+    if (p.subrect == nullptr) { /* normal 3D view */
+      out[0] = float(mval[0]) / float(p.region->winx) * 100;
+      out[1] = float(mval[1]) / float(p.region->winy) * 100;
     }
     else { /* camera view, use subrect */
-      out[0] = ((mval[0] - p->subrect->xmin) / BLI_rctf_size_x(p->subrect)) * 100;
-      out[1] = ((mval[1] - p->subrect->ymin) / BLI_rctf_size_y(p->subrect)) * 100;
+      out[0] = ((mval[0] - p.subrect->xmin) / BLI_rctf_size_x(*p.subrect)) * 100;
+      out[1] = ((mval[1] - p.subrect->ymin) / BLI_rctf_size_y(*p.subrect)) * 100;
     }
   }
 }
@@ -381,26 +381,26 @@ static void annotation_stroke_convertcoords(tGPsdata *p,
  * \param inf: Influence factor
  * \param idx: Index of the last point (need minimum 3 points in the array)
  */
-static void annotation_smooth_buffer(tGPsdata *p, float inf, int idx)
+static void annotation_smooth_buffer(tGPsdata &p, float inf, int idx)
 {
-  bGPdata *gpd = p->gpd;
-  short num_points = gpd->runtime.sbuffer_used;
+  bGPdata &gpd = *p.gpd;
+  short num_points = gpd.runtime.sbuffer_used;
 
   /* Do nothing if not enough points to smooth out */
   if ((num_points < 3) || (idx < 3) || (inf == 0.0f)) {
     return;
   }
 
-  tGPspoint *points = gpd->runtime.sbuffer;
+  tGPspoint *points = gpd.runtime.sbuffer;
   float steps = 4.0f;
   if (idx < 4) {
     steps--;
   }
 
-  tGPspoint *pta = idx >= 4 ? &points[idx - 4] : nullptr;
-  tGPspoint *ptb = idx >= 3 ? &points[idx - 3] : nullptr;
+  const tGPspoint *pta = idx >= 4 ? &points[idx - 4] : nullptr;
+  const tGPspoint *ptb = idx >= 3 ? &points[idx - 3] : nullptr;
   tGPspoint *ptc = idx >= 2 ? &points[idx - 2] : nullptr;
-  tGPspoint *ptd = &points[idx - 1];
+  const tGPspoint *ptd = &points[idx - 1];
 
   float sco[2] = {0.0f};
   float a[2], b[2], c[2], d[2];
@@ -509,17 +509,17 @@ static void annotation_stroke_arrow_calc_points(tGPspoint *point,
 }
 
 /* add current stroke-point to buffer (returns whether point was successfully added) */
-static short annotation_stroke_addpoint(tGPsdata *p,
+static short annotation_stroke_addpoint(tGPsdata &p,
                                         const float mval[2],
                                         float pressure,
                                         double curtime)
 {
-  bGPdata *gpd = p->gpd;
+  bGPdata *gpd = p.gpd;
   tGPspoint *pt;
-  ToolSettings *ts = p->scene->toolsettings;
+  const ToolSettings *ts = p.scene->toolsettings;
 
   /* check painting mode */
-  if (p->paintmode == GP_PAINTMODE_DRAW_STRAIGHT) {
+  if (p.paintmode == GP_PAINTMODE_DRAW_STRAIGHT) {
     /* straight lines only - i.e. only store start and end point in buffer */
     if (gpd->runtime.sbuffer_used == 0) {
       /* first point in buffer (start point) */
@@ -530,7 +530,7 @@ static short annotation_stroke_addpoint(tGPsdata *p,
       /* Pressure values are unreliable, so ignore for now, see #44932. */
       pt->pressure = 1.0f;
       pt->strength = 1.0f;
-      pt->time = float(curtime - p->inittime);
+      pt->time = float(curtime - p.inittime);
 
       /* increment buffer size */
       gpd->runtime.sbuffer_used++;
@@ -546,7 +546,7 @@ static short annotation_stroke_addpoint(tGPsdata *p,
       /* Pressure values are unreliable, so ignore for now, see #44932. */
       pt->pressure = 1.0f;
       pt->strength = 1.0f;
-      pt->time = float(curtime - p->inittime);
+      pt->time = float(curtime - p.inittime);
 
       /* now the buffer has 2 points (and shouldn't be allowed to get any larger) */
       gpd->runtime.sbuffer_used = 2;
@@ -582,10 +582,10 @@ static short annotation_stroke_addpoint(tGPsdata *p,
     return GP_STROKEADD_NORMAL;
   }
 
-  if (p->paintmode == GP_PAINTMODE_DRAW) { /* normal drawing */
+  if (p.paintmode == GP_PAINTMODE_DRAW) { /* normal drawing */
     /* check if still room in buffer or add more */
     gpd->runtime.sbuffer = ED_gpencil_sbuffer_ensure(
-        gpd->runtime.sbuffer, &gpd->runtime.sbuffer_size, &gpd->runtime.sbuffer_used, false);
+        gpd->runtime.sbuffer, gpd->runtime.sbuffer_size, gpd->runtime.sbuffer_used, false);
 
     /* get pointer to destination point */
     pt = gpd->runtime.sbuffer + gpd->runtime.sbuffer_used;
@@ -597,13 +597,13 @@ static short annotation_stroke_addpoint(tGPsdata *p,
     pt->strength = 1.0f;
 
     /* point time */
-    pt->time = float(curtime - p->inittime);
+    pt->time = float(curtime - p.inittime);
 
     /* increment counters */
     gpd->runtime.sbuffer_used++;
 
     /* Don't smooth if stabilizer is on. */
-    if ((p->flags & GP_PAINTFLAG_USE_STABILIZER_TEMP) == 0) {
+    if ((p.flags & GP_PAINTFLAG_USE_STABILIZER_TEMP) == 0) {
       /* smooth while drawing previous points with a reduction factor for previous */
       for (int s = 0; s < 3; s++) {
         annotation_smooth_buffer(p, 0.5f * ((3.0f - s) / 3.0f), gpd->runtime.sbuffer_used - s);
@@ -613,7 +613,7 @@ static short annotation_stroke_addpoint(tGPsdata *p,
     return GP_STROKEADD_NORMAL;
   }
 
-  if (p->paintmode == GP_PAINTMODE_DRAW_POLY) {
+  if (p.paintmode == GP_PAINTMODE_DRAW_POLY) {
     /* get pointer to destination point */
     pt = gpd->runtime.sbuffer;
 
@@ -622,26 +622,26 @@ static short annotation_stroke_addpoint(tGPsdata *p,
     /* Pressure values are unreliable, so ignore for now, see #44932. */
     pt->pressure = 1.0f;
     pt->strength = 1.0f;
-    pt->time = float(curtime - p->inittime);
+    pt->time = float(curtime - p.inittime);
 
     /* if there's stroke for this poly line session add (or replace last) point
      * to stroke. This allows to draw lines more interactively (see new segment
      * during mouse slide, e.g.)
      */
     if (annotation_stroke_added_check(p)) {
-      bGPDstroke *gps = p->gpf->strokes.last();
+      bGPDstroke &gps = *p.gpf->strokes.last();
       bGPDspoint *pts;
 
       /* first time point is adding to temporary buffer -- need to allocate new point in stroke */
       if (gpd->runtime.sbuffer_used == 0) {
-        bGPDspoint *new_points = MEM_new_array<bGPDspoint>(gps->totpoints + 1, __func__);
-        std::copy_n(gps->points, gps->totpoints, new_points);
-        MEM_delete(gps->points);
-        gps->points = new_points;
-        gps->totpoints++;
+        bGPDspoint *new_points = MEM_new_array<bGPDspoint>(gps.totpoints + 1, __func__);
+        std::copy_n(gps.points, gps.totpoints, new_points);
+        MEM_delete(gps.points);
+        gps.points = new_points;
+        gps.totpoints++;
       }
 
-      pts = &gps->points[gps->totpoints - 1];
+      pts = &gps.points[gps.totpoints - 1];
 
       /* special case for poly lines: normally,
        * depth is needed only when creating new stroke from buffer,
@@ -649,7 +649,7 @@ static short annotation_stroke_addpoint(tGPsdata *p,
        * so initialize depth buffer before converting coordinates
        */
       if (annotation_project_check(p)) {
-        View3D *v3d = p->area->spacedata.first_as<View3D>();
+        View3D &v3d = *p.area->spacedata.first_as<View3D>();
 
         eV3DDepthOverrideMode mode = V3D_DEPTH_GPENCIL_ONLY;
 
@@ -662,8 +662,8 @@ static short annotation_stroke_addpoint(tGPsdata *p,
           }
         }
 
-        view3d_region_operator_needs_gpu(p->region);
-        ED_view3d_depth_override(p->depsgraph, p->region, v3d, nullptr, mode, false, nullptr);
+        view3d_region_operator_needs_gpu(p.region);
+        ED_view3d_depth_override(p.depsgraph, p.region, v3d, nullptr, mode, false, nullptr);
       }
 
       /* convert screen-coordinates to appropriate coordinates (and store them) */
@@ -673,7 +673,7 @@ static short annotation_stroke_addpoint(tGPsdata *p,
       pts->pressure = pt->pressure;
       pts->strength = pt->strength;
       pts->time = pt->time;
-      gps->tot_triangles = 0;
+      gps.tot_triangles = 0;
     }
 
     /* increment counters */
@@ -688,142 +688,142 @@ static short annotation_stroke_addpoint(tGPsdata *p,
   return GP_STROKEADD_INVALID;
 }
 
-static void annotation_stroke_arrow_init_point_default(bGPDspoint *pt)
+static void annotation_stroke_arrow_init_point_default(bGPDspoint &pt)
 {
-  pt->pressure = 1.0f;
-  pt->strength = 1.0f;
-  pt->time = 1.0f;
+  pt.pressure = 1.0f;
+  pt.strength = 1.0f;
+  pt.time = 1.0f;
 }
 
-static void annotation_stroke_arrow_init_conv_point(bGPDspoint *pt, const float point[3])
+static void annotation_stroke_arrow_init_conv_point(bGPDspoint &pt, const float point[3])
 {
-  copy_v3_v3(&pt->x, point);
+  copy_v3_v3(&pt.x, point);
   annotation_stroke_arrow_init_point_default(pt);
 }
 
 static void annotation_stroke_arrow_init_point(
-    tGPsdata *p, tGPspoint *ptc, bGPDspoint *pt, const float co[8], const int co_idx)
+    tGPsdata &p, tGPspoint &ptc, bGPDspoint &pt, const float co[8], const int co_idx)
 {
   /* NOTE: provided co_idx should be always pair number as it's [x1, y1, x2, y2, x3, y3]. */
   const float real_co[2] = {co[co_idx], co[co_idx + 1]};
-  copy_v2_v2(ptc->m_xy, real_co);
-  annotation_stroke_convertcoords(p, ptc->m_xy, &pt->x, nullptr);
+  copy_v2_v2(ptc.m_xy, real_co);
+  annotation_stroke_convertcoords(p, ptc.m_xy, &pt.x, nullptr);
   annotation_stroke_arrow_init_point_default(pt);
 }
 
-static void annotation_stroke_arrow_allocate(bGPDstroke *gps, const int totpoints)
+static void annotation_stroke_arrow_allocate(bGPDstroke &gps, const int totpoints)
 {
   /* Copy appropriate settings for stroke. */
-  gps->totpoints = totpoints;
+  gps.totpoints = totpoints;
   /* Allocate enough memory for a continuous array for storage points. */
-  gps->points = MEM_new_array<bGPDspoint>(gps->totpoints, "annotation_stroke_points");
+  gps.points = MEM_new_array<bGPDspoint>(gps.totpoints, "annotation_stroke_points");
 }
 
-static void annotation_arrow_create_open(tGPsdata *p,
-                                         tGPspoint *ptc,
+static void annotation_arrow_create_open(tGPsdata &p,
+                                         tGPspoint &ptc,
                                          bGPDspoint *pt,
                                          const float corner_point[3],
                                          const float arrow_points[8])
 {
-  annotation_stroke_arrow_init_point(p, ptc, pt, arrow_points, 0);
+  annotation_stroke_arrow_init_point(p, ptc, *pt, arrow_points, 0);
   pt++;
-  annotation_stroke_arrow_init_conv_point(pt, corner_point);
+  annotation_stroke_arrow_init_conv_point(*pt, corner_point);
   pt++;
-  annotation_stroke_arrow_init_point(p, ptc, pt, arrow_points, 2);
+  annotation_stroke_arrow_init_point(p, ptc, *pt, arrow_points, 2);
 }
 
-static void annotation_arrow_create_segm(tGPsdata *p,
-                                         tGPspoint *ptc,
+static void annotation_arrow_create_segm(tGPsdata &p,
+                                         tGPspoint &ptc,
                                          bGPDspoint *pt,
                                          const float arrow_points[8])
 {
-  annotation_stroke_arrow_init_point(p, ptc, pt, arrow_points, 0);
+  annotation_stroke_arrow_init_point(p, ptc, *pt, arrow_points, 0);
   pt++;
-  annotation_stroke_arrow_init_point(p, ptc, pt, arrow_points, 2);
+  annotation_stroke_arrow_init_point(p, ptc, *pt, arrow_points, 2);
 }
 
-static void annotation_arrow_create_closed(tGPsdata *p,
-                                           tGPspoint *ptc,
+static void annotation_arrow_create_closed(tGPsdata &p,
+                                           tGPspoint &ptc,
                                            bGPDspoint *pt,
                                            const float arrow_points[8])
 {
-  annotation_stroke_arrow_init_point(p, ptc, pt, arrow_points, 0);
+  annotation_stroke_arrow_init_point(p, ptc, *pt, arrow_points, 0);
   pt++;
-  annotation_stroke_arrow_init_point(p, ptc, pt, arrow_points, 2);
+  annotation_stroke_arrow_init_point(p, ptc, *pt, arrow_points, 2);
   pt++;
-  annotation_stroke_arrow_init_point(p, ptc, pt, arrow_points, 4);
+  annotation_stroke_arrow_init_point(p, ptc, *pt, arrow_points, 4);
   pt++;
-  annotation_stroke_arrow_init_point(p, ptc, pt, arrow_points, 0);
+  annotation_stroke_arrow_init_point(p, ptc, *pt, arrow_points, 0);
 }
 
-static void annotation_arrow_create_square(tGPsdata *p,
-                                           tGPspoint *ptc,
+static void annotation_arrow_create_square(tGPsdata &p,
+                                           tGPspoint &ptc,
                                            bGPDspoint *pt,
                                            const float corner_point[3],
                                            const float arrow_points[8])
 {
-  annotation_stroke_arrow_init_conv_point(pt, corner_point);
+  annotation_stroke_arrow_init_conv_point(*pt, corner_point);
   pt++;
-  annotation_stroke_arrow_init_point(p, ptc, pt, arrow_points, 0);
+  annotation_stroke_arrow_init_point(p, ptc, *pt, arrow_points, 0);
   pt++;
-  annotation_stroke_arrow_init_point(p, ptc, pt, arrow_points, 4);
+  annotation_stroke_arrow_init_point(p, ptc, *pt, arrow_points, 4);
   pt++;
-  annotation_stroke_arrow_init_point(p, ptc, pt, arrow_points, 6);
+  annotation_stroke_arrow_init_point(p, ptc, *pt, arrow_points, 6);
   pt++;
-  annotation_stroke_arrow_init_point(p, ptc, pt, arrow_points, 2);
+  annotation_stroke_arrow_init_point(p, ptc, *pt, arrow_points, 2);
   pt++;
-  annotation_stroke_arrow_init_conv_point(pt, corner_point);
+  annotation_stroke_arrow_init_conv_point(*pt, corner_point);
 }
 
-static void annotation_arrow_create(tGPsdata *p,
+static void annotation_arrow_create(tGPsdata &p,
                                     tGPspoint *ptc,
-                                    bGPDspoint *pt,
+                                    bGPDspoint &pt,
                                     bGPDstroke *arrow_stroke,
                                     const float arrow_points[8],
                                     const int style)
 {
   float corner_conv[3];
-  copy_v3_v3(corner_conv, &pt->x);
+  copy_v3_v3(corner_conv, &pt.x);
 
   switch (style) {
     case GP_STROKE_ARROWSTYLE_SEGMENT:
-      annotation_arrow_create_segm(p, ptc, pt, arrow_points);
+      annotation_arrow_create_segm(p, *ptc, &pt, arrow_points);
       break;
     case GP_STROKE_ARROWSTYLE_CLOSED:
-      annotation_arrow_create_closed(p, ptc, pt, arrow_points);
+      annotation_arrow_create_closed(p, *ptc, &pt, arrow_points);
       break;
     case GP_STROKE_ARROWSTYLE_OPEN:
-      annotation_arrow_create_open(p, ptc, pt, corner_conv, arrow_points);
+      annotation_arrow_create_open(p, *ptc, &pt, corner_conv, arrow_points);
       break;
     case GP_STROKE_ARROWSTYLE_SQUARE:
-      annotation_arrow_create_square(p, ptc, pt, corner_conv, arrow_points);
+      annotation_arrow_create_square(p, *ptc, &pt, corner_conv, arrow_points);
       break;
     default:
       break;
   }
   /* Link stroke to frame. */
-  BLI_addtail(&p->gpf->strokes, arrow_stroke);
+  BLI_addtail(&p.gpf->strokes, arrow_stroke);
 }
 
 /* make a new stroke from the buffer data */
-static void annotation_stroke_newfrombuffer(tGPsdata *p)
+static void annotation_stroke_newfrombuffer(tGPsdata &p)
 {
-  bGPdata *gpd = p->gpd;
-  bGPDlayer *gpl = p->gpl;
+  bGPdata *gpd = p.gpd;
+  const bGPDlayer *gpl = p.gpl;
   bGPDstroke *gps;
   bGPDspoint *pt;
   tGPspoint *ptc;
-  ToolSettings *ts = p->scene->toolsettings;
+  const ToolSettings &ts = *p.scene->toolsettings;
 
   int i, totelem;
   /* Since strokes are so fine, when using their depth we need a margin
    * otherwise they might get missed. */
-  int depth_margin = (ts->annotate_v3d_align & GP_PROJECT_DEPTH_STROKE) ? 4 : 0;
+  int depth_margin = (ts.annotate_v3d_align & GP_PROJECT_DEPTH_STROKE) ? 4 : 0;
 
   /* get total number of points to allocate space for
    * - drawing straight-lines only requires the endpoints
    */
-  if (p->paintmode == GP_PAINTMODE_DRAW_STRAIGHT) {
+  if (p.paintmode == GP_PAINTMODE_DRAW_STRAIGHT) {
     totelem = (gpd->runtime.sbuffer_used >= 2) ? 2 : gpd->runtime.sbuffer_used;
   }
   else {
@@ -839,7 +839,7 @@ static void annotation_stroke_newfrombuffer(tGPsdata *p)
    * coordinates are getting added to stroke immediately to allow more
    * interactive behavior
    */
-  if (p->paintmode == GP_PAINTMODE_DRAW_POLY) {
+  if (p.paintmode == GP_PAINTMODE_DRAW_POLY) {
     if (annotation_stroke_added_check(p)) {
       return;
     }
@@ -856,7 +856,7 @@ static void annotation_stroke_newfrombuffer(tGPsdata *p)
   copy_v2_fl(gps->aspect_ratio, 1.0f);
   gps->uv_scale = 1.0f;
   gps->flag = gpd->runtime.sbuffer_sflag;
-  gps->inittime = p->inittime;
+  gps->inittime = p.inittime;
   gps->tot_triangles = 0;
 
   /* allocate enough memory for a continuous array for storage points */
@@ -867,7 +867,7 @@ static void annotation_stroke_newfrombuffer(tGPsdata *p)
   pt = gps->points + (gps->totpoints - totelem);
 
   /* copy points from the buffer to the stroke */
-  if (p->paintmode == GP_PAINTMODE_DRAW_STRAIGHT) {
+  if (p.paintmode == GP_PAINTMODE_DRAW_STRAIGHT) {
     /* straight lines only -> only endpoints */
     {
       /* first point */
@@ -908,20 +908,20 @@ static void annotation_stroke_newfrombuffer(tGPsdata *p)
         int totarrowpoints = runtime.arrow_end_style;
 
         /* Setting up arrow stroke. */
-        bGPDstroke *e_arrow_gps = BKE_gpencil_stroke_duplicate(gps, false, false);
+        bGPDstroke &e_arrow_gps = BKE_gpencil_stroke_duplicate(*gps, false, false);
         annotation_stroke_arrow_allocate(e_arrow_gps, totarrowpoints);
 
         /* Set pointer to first non-initialized point. */
-        pt = e_arrow_gps->points + (e_arrow_gps->totpoints - totarrowpoints);
+        pt = e_arrow_gps.points + (e_arrow_gps.totpoints - totarrowpoints);
 
         /* End point. */
         ptc = runtime.sbuffer + (runtime.sbuffer_used - 1);
         annotation_stroke_convertcoords(p, ptc->m_xy, &pt->x, nullptr);
-        annotation_stroke_arrow_init_point_default(pt);
+        annotation_stroke_arrow_init_point_default(*pt);
 
         /* Fill and convert arrow points to create arrow shape. */
         annotation_arrow_create(
-            p, ptc, pt, e_arrow_gps, runtime.arrow_end, runtime.arrow_end_style);
+            p, ptc, *pt, &e_arrow_gps, runtime.arrow_end, runtime.arrow_end_style);
       }
       /* Start arrow stroke. */
       if ((runtime.sbuffer_sflag & GP_STROKE_USE_ARROW_START) &&
@@ -930,24 +930,24 @@ static void annotation_stroke_newfrombuffer(tGPsdata *p)
         int totarrowpoints = runtime.arrow_start_style;
 
         /* Setting up arrow stroke. */
-        bGPDstroke *s_arrow_gps = BKE_gpencil_stroke_duplicate(gps, false, false);
+        bGPDstroke &s_arrow_gps = BKE_gpencil_stroke_duplicate(*gps, false, false);
         annotation_stroke_arrow_allocate(s_arrow_gps, totarrowpoints);
 
         /* Set pointer to first non-initialized point. */
-        pt = s_arrow_gps->points + (s_arrow_gps->totpoints - totarrowpoints);
+        pt = s_arrow_gps.points + (s_arrow_gps.totpoints - totarrowpoints);
 
         /* Start point. */
         ptc = runtime.sbuffer;
         annotation_stroke_convertcoords(p, ptc->m_xy, &pt->x, nullptr);
-        annotation_stroke_arrow_init_point_default(pt);
+        annotation_stroke_arrow_init_point_default(*pt);
 
         /* Fill and convert arrow points to create arrow shape. */
         annotation_arrow_create(
-            p, ptc, pt, s_arrow_gps, runtime.arrow_start, runtime.arrow_start_style);
+            p, ptc, *pt, &s_arrow_gps, runtime.arrow_start, runtime.arrow_start_style);
       }
     }
   }
-  else if (p->paintmode == GP_PAINTMODE_DRAW_POLY) {
+  else if (p.paintmode == GP_PAINTMODE_DRAW_POLY) {
     /* first point */
     ptc = gpd->runtime.sbuffer;
 
@@ -970,12 +970,12 @@ static void annotation_stroke_newfrombuffer(tGPsdata *p)
 
       depth_arr = MEM_new_array_uninitialized<float>(gpd->runtime.sbuffer_used, "depth_points");
 
-      const ViewDepths *depths = p->depths;
+      const ViewDepths *depths = p.depths;
       for (i = 0, ptc = gpd->runtime.sbuffer; i < gpd->runtime.sbuffer_used; i++, ptc++, pt++) {
         mval_i = int2(ptc->m_xy);
-        if ((ED_view3d_depth_read_cached(depths, mval_i, depth_margin, depth_arr + i) == 0) &&
+        if ((ED_view3d_depth_read_cached(depths, mval_i, depth_margin, depth_arr[i]) == 0) &&
             (i && (ED_view3d_depth_read_cached_seg(
-                       depths, mval_i, mval_prev, depth_margin + 1, depth_arr + i) == 0)))
+                       depths, mval_i, mval_prev, depth_margin + 1, depth_arr[i]) == 0)))
         {
           interp_depth = true;
         }
@@ -994,7 +994,7 @@ static void annotation_stroke_newfrombuffer(tGPsdata *p)
         }
       }
       else {
-        if (ts->annotate_v3d_align & GP_PROJECT_DEPTH_STROKE_ENDPOINTS) {
+        if (ts.annotate_v3d_align & GP_PROJECT_DEPTH_STROKE_ENDPOINTS) {
           /* remove all info between the valid endpoints */
           int first_valid = 0;
           int last_valid = 0;
@@ -1048,7 +1048,7 @@ static void annotation_stroke_newfrombuffer(tGPsdata *p)
   }
 
   /* add stroke to frame */
-  BLI_addtail(&p->gpf->strokes, gps);
+  BLI_addtail(&p.gpf->strokes, gps);
   annotation_stroke_added_enable(p);
 }
 
@@ -1057,41 +1057,41 @@ static void annotation_stroke_newfrombuffer(tGPsdata *p)
 /* helper to free a stroke
  * NOTE: gps->dvert and gps->triangles should be nullptr, but check anyway for good measure
  */
-static void annotation_free_stroke(bGPDframe *gpf, bGPDstroke *gps)
+static void annotation_free_stroke(bGPDframe &gpf, bGPDstroke &gps)
 {
-  if (gps->points) {
-    MEM_delete(gps->points);
+  if (gps.points) {
+    MEM_delete(gps.points);
   }
 
-  if (gps->dvert) {
-    BKE_annotations_free_stroke_weights(gps);
-    MEM_delete(gps->dvert);
+  if (gps.dvert) {
+    BKE_annotations_free_stroke_weights(&gps);
+    MEM_delete(gps.dvert);
   }
 
-  if (gps->triangles) {
-    MEM_delete(gps->triangles);
+  if (gps.triangles) {
+    MEM_delete(gps.triangles);
   }
 
-  BLI_freelinkN(&gpf->strokes, gps);
+  BLI_freelinkN(&gpf.strokes, &gps);
 }
 
 /* only erase stroke points that are visible (3d view) */
-static bool annotation_stroke_eraser_is_occluded(tGPsdata *p,
+static bool annotation_stroke_eraser_is_occluded(tGPsdata &p,
                                                  const bGPDspoint *pt,
                                                  const int x,
                                                  const int y)
 {
-  if ((p->area->spacetype == SPACE_VIEW3D) && (p->flags & GP_PAINTFLAG_V3D_ERASER_DEPTH)) {
-    RegionView3D *rv3d = static_cast<RegionView3D *>(p->region->regiondata);
+  if ((p.area->spacetype == SPACE_VIEW3D) && (p.flags & GP_PAINTFLAG_V3D_ERASER_DEPTH)) {
+    const RegionView3D *rv3d = static_cast<RegionView3D *>(p.region->regiondata);
     const int mval_i[2] = {x, y};
     float mval_3d[3];
 
     float p_depth;
-    if (ED_view3d_depth_read_cached(p->depths, mval_i, 0, &p_depth)) {
-      ED_view3d_depth_unproject_v3(p->region, mval_i, double(p_depth), mval_3d);
+    if (ED_view3d_depth_read_cached(p.depths, mval_i, 0, p_depth)) {
+      ED_view3d_depth_unproject_v3(*p.region, mval_i, double(p_depth), mval_3d);
 
-      const float depth_mval = ED_view3d_calc_depth_for_comparison(rv3d, mval_3d);
-      const float depth_pt = ED_view3d_calc_depth_for_comparison(rv3d, &pt->x);
+      const float depth_mval = ED_view3d_calc_depth_for_comparison(*rv3d, mval_3d);
+      const float depth_pt = ED_view3d_calc_depth_for_comparison(*rv3d, &pt->x);
 
       if (depth_pt > depth_mval) {
         return true;
@@ -1110,21 +1110,21 @@ struct tGPDeleteIsland {
   int end_idx;
 };
 
-static void stroke_join_islands(bGPdata *gpd,
-                                bGPDframe *gpf,
-                                bGPDstroke *gps_first,
-                                bGPDstroke *gps_last)
+static void stroke_join_islands(const bGPdata *gpd,
+                                bGPDframe &gpf,
+                                bGPDstroke &gps_first,
+                                bGPDstroke &gps_last)
 {
-  bGPDspoint *pt = nullptr;
+  const bGPDspoint *pt = nullptr;
   bGPDspoint *pt_final = nullptr;
-  const int totpoints = gps_first->totpoints + gps_last->totpoints;
+  const int totpoints = gps_first.totpoints + gps_last.totpoints;
 
   /* create new stroke */
-  bGPDstroke *join_stroke = BKE_gpencil_stroke_duplicate(gps_first, false, true);
+  bGPDstroke &join_stroke = BKE_gpencil_stroke_duplicate(gps_first, false, true);
 
-  join_stroke->points = MEM_new_array<bGPDspoint>(totpoints, __func__);
-  join_stroke->totpoints = totpoints;
-  join_stroke->flag &= ~GP_STROKE_CYCLIC;
+  join_stroke.points = MEM_new_array<bGPDspoint>(totpoints, __func__);
+  join_stroke.totpoints = totpoints;
+  join_stroke.flag &= ~GP_STROKE_CYCLIC;
 
   /* copy points (last before) */
   int e1 = 0;
@@ -1132,13 +1132,13 @@ static void stroke_join_islands(bGPdata *gpd,
   float delta = 0.0f;
 
   for (int i = 0; i < totpoints; i++) {
-    pt_final = &join_stroke->points[i];
-    if (i < gps_last->totpoints) {
-      pt = &gps_last->points[e1];
+    pt_final = &join_stroke.points[i];
+    if (i < gps_last.totpoints) {
+      pt = &gps_last.points[e1];
       e1++;
     }
     else {
-      pt = &gps_first->points[e2];
+      pt = &gps_first.points[e2];
       e2++;
     }
 
@@ -1155,26 +1155,26 @@ static void stroke_join_islands(bGPdata *gpd,
   }
 
   /* Copy over vertex weight data (if available) */
-  if ((gps_first->dvert != nullptr) || (gps_last->dvert != nullptr)) {
-    join_stroke->dvert = MEM_new_array_zeroed<MDeformVert>(totpoints, __func__);
-    MDeformVert *dvert_src = nullptr;
+  if ((gps_first.dvert != nullptr) || (gps_last.dvert != nullptr)) {
+    join_stroke.dvert = MEM_new_array_zeroed<MDeformVert>(totpoints, __func__);
+    const MDeformVert *dvert_src = nullptr;
     MDeformVert *dvert_dst = nullptr;
 
     /* Copy weights (last before). */
     e1 = 0;
     e2 = 0;
     for (int i = 0; i < totpoints; i++) {
-      dvert_dst = &join_stroke->dvert[i];
+      dvert_dst = &join_stroke.dvert[i];
       dvert_src = nullptr;
-      if (i < gps_last->totpoints) {
-        if (gps_last->dvert) {
-          dvert_src = &gps_last->dvert[e1];
+      if (i < gps_last.totpoints) {
+        if (gps_last.dvert) {
+          dvert_src = &gps_last.dvert[e1];
           e1++;
         }
       }
       else {
-        if (gps_first->dvert) {
-          dvert_src = &gps_first->dvert[e2];
+        if (gps_first.dvert) {
+          dvert_src = &gps_first.dvert[e2];
           e2++;
         }
       }
@@ -1186,22 +1186,22 @@ static void stroke_join_islands(bGPdata *gpd,
   }
 
   /* add new stroke at head */
-  BLI_addhead(&gpf->strokes, join_stroke);
+  BLI_addhead(&gpf.strokes, &join_stroke);
   /* Calc geometry data. */
-  BKE_annotation_stroke_geometry_update(gpd, join_stroke);
+  BKE_annotation_stroke_geometry_update(gpd, &join_stroke);
 
   /* remove first stroke */
-  BLI_remlink(&gpf->strokes, gps_first);
-  BKE_annotations_free_stroke(gps_first);
+  BLI_remlink(&gpf.strokes, &gps_first);
+  BKE_annotations_free_stroke(&gps_first);
 
   /* remove last stroke */
-  BLI_remlink(&gpf->strokes, gps_last);
-  BKE_annotations_free_stroke(gps_last);
+  BLI_remlink(&gpf.strokes, &gps_last);
+  BKE_annotations_free_stroke(&gps_last);
 }
 
-static bGPDstroke *stroke_delete_tagged_points(bGPdata *gpd,
-                                               bGPDframe *gpf,
-                                               bGPDstroke *gps,
+static bGPDstroke *stroke_delete_tagged_points(const bGPdata *gpd,
+                                               bGPDframe &gpf,
+                                               bGPDstroke &gps,
                                                bGPDstroke *next_stroke,
                                                int tag_flags,
                                                const bool select,
@@ -1218,18 +1218,18 @@ static bGPDstroke *stroke_delete_tagged_points(bGPdata *gpd,
    * 2) Each island gets converted to a new stroke
    * If the number of points is <= limit, the stroke is deleted. */
 
-  tGPDeleteIsland *islands = MEM_new_array_zeroed<tGPDeleteIsland>((gps->totpoints + 1) / 2,
+  tGPDeleteIsland *islands = MEM_new_array_zeroed<tGPDeleteIsland>((gps.totpoints + 1) / 2,
                                                                    "gp_point_islands");
   bool in_island = false;
   int num_islands = 0;
 
   bGPDstroke *new_stroke = nullptr;
   bGPDstroke *gps_first = nullptr;
-  const bool is_cyclic = bool(gps->flag & GP_STROKE_CYCLIC);
+  const bool is_cyclic = bool(gps.flag & GP_STROKE_CYCLIC);
 
   /* First Pass: Identify start/end of islands */
-  bGPDspoint *pt = gps->points;
-  for (int i = 0; i < gps->totpoints; i++, pt++) {
+  const bGPDspoint *pt = gps.points;
+  for (int i = 0; i < gps.totpoints; i++, pt++) {
     if (pt->flag & tag_flags) {
       /* selected - stop accumulating to island */
       in_island = false;
@@ -1262,8 +1262,8 @@ static bGPDstroke *stroke_delete_tagged_points(bGPdata *gpd,
 
     /* Create each new stroke... */
     for (idx = 0; idx < num_islands; idx++) {
-      tGPDeleteIsland *island = &islands[idx];
-      new_stroke = BKE_gpencil_stroke_duplicate(gps, false, true);
+      const tGPDeleteIsland &island = islands[idx];
+      new_stroke = &BKE_gpencil_stroke_duplicate(gps, false, true);
       if (flat_cap) {
         new_stroke->caps[1 - (idx % 2)] = GP_STROKE_CAP_FLAT;
       }
@@ -1276,31 +1276,31 @@ static bGPDstroke *stroke_delete_tagged_points(bGPdata *gpd,
       new_stroke->flag &= ~GP_STROKE_CYCLIC;
 
       /* Compute new buffer size (+ 1 needed as the endpoint index is "inclusive") */
-      new_stroke->totpoints = island->end_idx - island->start_idx + 1;
+      new_stroke->totpoints = island.end_idx - island.start_idx + 1;
 
       /* Copy over the relevant point data */
       new_stroke->points = MEM_new_array<bGPDspoint>(new_stroke->totpoints,
                                                      "gp delete stroke fragment");
       memcpy(static_cast<void *>(new_stroke->points),
-             gps->points + island->start_idx,
+             gps.points + island.start_idx,
              sizeof(bGPDspoint) * new_stroke->totpoints);
 
       /* Copy over vertex weight data (if available) */
-      if (gps->dvert != nullptr) {
+      if (gps.dvert != nullptr) {
         /* Copy over the relevant vertex-weight points */
         new_stroke->dvert = MEM_new_array_zeroed<MDeformVert>(new_stroke->totpoints,
                                                               "gp delete stroke fragment weight");
         memcpy(new_stroke->dvert,
-               gps->dvert + island->start_idx,
+               gps.dvert + island.start_idx,
                sizeof(MDeformVert) * new_stroke->totpoints);
 
         /* Copy weights */
-        int e = island->start_idx;
+        int e = island.start_idx;
         for (int i = 0; i < new_stroke->totpoints; i++) {
-          MDeformVert *dvert_src = &gps->dvert[e];
-          MDeformVert *dvert_dst = &new_stroke->dvert[i];
-          if (dvert_src->dw) {
-            dvert_dst->dw = MEM_dupalloc(dvert_src->dw);
+          const MDeformVert &dvert_src = gps.dvert[e];
+          MDeformVert &dvert_dst = new_stroke->dvert[i];
+          if (dvert_src.dw) {
+            dvert_dst.dw = MEM_dupalloc(dvert_src.dw);
           }
           e++;
         }
@@ -1315,7 +1315,7 @@ static bGPDstroke *stroke_delete_tagged_points(bGPdata *gpd,
        */
       {
         bGPDspoint *pts;
-        float delta = gps->points[island->start_idx].time;
+        float delta = gps.points[island.start_idx].time;
         int j;
 
         new_stroke->inittime += double(delta);
@@ -1344,16 +1344,16 @@ static bGPDstroke *stroke_delete_tagged_points(bGPdata *gpd,
         BKE_annotation_stroke_geometry_update(gpd, new_stroke);
 
         if (next_stroke) {
-          BLI_insertlinkbefore(&gpf->strokes, next_stroke, new_stroke);
+          BLI_insertlinkbefore(&gpf.strokes, next_stroke, new_stroke);
         }
         else {
-          BLI_addtail(&gpf->strokes, new_stroke);
+          BLI_addtail(&gpf.strokes, new_stroke);
         }
       }
     }
     /* if cyclic, need to join last stroke with first stroke */
     if ((is_cyclic) && (gps_first != nullptr) && (gps_first != new_stroke)) {
-      stroke_join_islands(gpd, gpf, gps_first, new_stroke);
+      stroke_join_islands(gpd, gpf, *gps_first, *new_stroke);
     }
   }
 
@@ -1361,33 +1361,33 @@ static bGPDstroke *stroke_delete_tagged_points(bGPdata *gpd,
   MEM_delete(islands);
 
   /* Delete the old stroke */
-  BLI_remlink(&gpf->strokes, gps);
-  BKE_annotations_free_stroke(gps);
+  BLI_remlink(&gpf.strokes, &gps);
+  BKE_annotations_free_stroke(&gps);
 
   return new_stroke;
 }
 
 /* Eraser tool - evaluation per stroke. */
-static void annotation_stroke_eraser_dostroke(tGPsdata *p,
-                                              bGPDframe *gpf,
-                                              bGPDstroke *gps,
+static void annotation_stroke_eraser_dostroke(tGPsdata &p,
+                                              bGPDframe &gpf,
+                                              bGPDstroke &gps,
                                               const float mval[2],
                                               const int radius,
-                                              const rcti *rect)
+                                              const rcti &rect)
 {
   bGPDspoint *pt1, *pt2;
   int pc1[2] = {0};
   int pc2[2] = {0};
   int2 mval_i = int2(mval);
 
-  if (gps->totpoints == 0) {
+  if (gps.totpoints == 0) {
     /* just free stroke */
     annotation_free_stroke(gpf, gps);
   }
-  else if (gps->totpoints == 1) {
+  else if (gps.totpoints == 1) {
     /* only process if it hasn't been masked out... */
-    if (!(p->flags & GP_PAINTFLAG_SELECTMASK) || (gps->points->flag & GP_SPOINT_SELECT)) {
-      gpencil_point_to_xy(&p->gsc, gps, gps->points, &pc1[0], &pc1[1]);
+    if (!(p.flags & GP_PAINTFLAG_SELECTMASK) || (gps.points->flag & GP_SPOINT_SELECT)) {
+      gpencil_point_to_xy(p.gsc, gps, gps.points, pc1[0], pc1[1]);
 
       /* Do bound-box check first. */
       if (!ELEM(V2D_IS_CLIPPED, pc1[0], pc1[1]) && BLI_rcti_isect_pt(rect, pc1[0], pc1[1])) {
@@ -1409,27 +1409,27 @@ static void annotation_stroke_eraser_dostroke(tGPsdata *p,
      * we don't miss anything, though things will be
      * slightly slower as a result
      */
-    for (int i = 0; i < gps->totpoints; i++) {
-      bGPDspoint *pt = &gps->points[i];
-      pt->flag &= ~GP_SPOINT_TAG;
+    for (int i = 0; i < gps.totpoints; i++) {
+      bGPDspoint &pt = gps.points[i];
+      pt.flag &= ~GP_SPOINT_TAG;
     }
 
     /* First Pass: Loop over the points in the stroke
      *   1) Thin out parts of the stroke under the brush
      *   2) Tag "too thin" parts for removal (in second pass)
      */
-    for (int i = 0; (i + 1) < gps->totpoints; i++) {
+    for (int i = 0; (i + 1) < gps.totpoints; i++) {
       /* get points to work with */
-      pt1 = gps->points + i;
-      pt2 = gps->points + i + 1;
+      pt1 = gps.points + i;
+      pt2 = gps.points + i + 1;
 
       /* only process if it hasn't been masked out... */
-      if ((p->flags & GP_PAINTFLAG_SELECTMASK) && !(gps->points->flag & GP_SPOINT_SELECT)) {
+      if ((p.flags & GP_PAINTFLAG_SELECTMASK) && !(gps.points->flag & GP_SPOINT_SELECT)) {
         continue;
       }
 
-      gpencil_point_to_xy(&p->gsc, gps, pt1, &pc1[0], &pc1[1]);
-      gpencil_point_to_xy(&p->gsc, gps, pt2, &pc2[0], &pc2[1]);
+      gpencil_point_to_xy(p.gsc, gps, pt1, pc1[0], pc1[1]);
+      gpencil_point_to_xy(p.gsc, gps, pt2, pc2[0], pc2[1]);
 
       /* Check that point segment of the bound-box of the eraser stroke. */
       if ((!ELEM(V2D_IS_CLIPPED, pc1[0], pc1[1]) && BLI_rcti_isect_pt(rect, pc1[0], pc1[1])) ||
@@ -1458,43 +1458,43 @@ static void annotation_stroke_eraser_dostroke(tGPsdata *p,
 
     /* Second Pass: Remove any points that are tagged */
     if (do_cull) {
-      stroke_delete_tagged_points(p->gpd, gpf, gps, gps->next, GP_SPOINT_TAG, false, false, 0);
+      stroke_delete_tagged_points(p.gpd, gpf, gps, gps.next, GP_SPOINT_TAG, false, false, 0);
     }
   }
 }
 
 /* erase strokes which fall under the eraser strokes */
-static void annotation_stroke_doeraser(tGPsdata *p)
+static void annotation_stroke_doeraser(tGPsdata &p)
 {
-  bGPDframe *gpf = p->gpf;
+  bGPDframe &gpf = *p.gpf;
   bGPDstroke *gps, *gpn;
   rcti rect;
 
   /* rect is rectangle of eraser */
-  rect.xmin = p->mval[0] - p->radius;
-  rect.ymin = p->mval[1] - p->radius;
-  rect.xmax = p->mval[0] + p->radius;
-  rect.ymax = p->mval[1] + p->radius;
+  rect.xmin = p.mval[0] - p.radius;
+  rect.ymin = p.mval[1] - p.radius;
+  rect.xmax = p.mval[0] + p.radius;
+  rect.ymax = p.mval[1] + p.radius;
 
-  if (p->area->spacetype == SPACE_VIEW3D) {
-    if (p->flags & GP_PAINTFLAG_V3D_ERASER_DEPTH) {
-      View3D *v3d = p->area->spacedata.first_as<View3D>();
-      view3d_region_operator_needs_gpu(p->region);
+  if (p.area->spacetype == SPACE_VIEW3D) {
+    if (p.flags & GP_PAINTFLAG_V3D_ERASER_DEPTH) {
+      View3D &v3d = *p.area->spacedata.first_as<View3D>();
+      view3d_region_operator_needs_gpu(p.region);
       ED_view3d_depth_override(
-          p->depsgraph, p->region, v3d, nullptr, V3D_DEPTH_NO_GPENCIL, false, &p->depths);
+          p.depsgraph, p.region, v3d, nullptr, V3D_DEPTH_NO_GPENCIL, false, &p.depths);
     }
   }
 
   /* loop over strokes of active layer only (session init already took care of ensuring validity),
    * checking segments for intersections to remove
    */
-  for (gps = gpf->strokes.first(); gps; gps = gpn) {
+  for (gps = gpf.strokes.first(); gps; gps = gpn) {
     gpn = gps->next;
     /* Not all strokes in the datablock may be valid in the current editor/context
      * (e.g. 2D space strokes in the 3D view, if the same datablock is shared)
      */
-    if (ED_gpencil_stroke_can_use_direct(p->area, gps)) {
-      annotation_stroke_eraser_dostroke(p, gpf, gps, p->mval, p->radius, &rect);
+    if (ED_gpencil_stroke_can_use_direct(p.area, gps)) {
+      annotation_stroke_eraser_dostroke(p, gpf, *gps, p.mval, p.radius, rect);
     }
   }
 }
@@ -1503,28 +1503,28 @@ static void annotation_stroke_doeraser(tGPsdata *p)
 /* Sketching Operator */
 
 /* clear the session buffers (call this before AND after a paint operation) */
-static void annotation_session_validatebuffer(tGPsdata *p)
+static void annotation_session_validatebuffer(tGPsdata &p)
 {
-  bGPdata *gpd = p->gpd;
+  bGPdata &gpd = *p.gpd;
 
-  gpd->runtime.sbuffer = ED_gpencil_sbuffer_ensure(
-      gpd->runtime.sbuffer, &gpd->runtime.sbuffer_size, &gpd->runtime.sbuffer_used, true);
+  gpd.runtime.sbuffer = ED_gpencil_sbuffer_ensure(
+      gpd.runtime.sbuffer, gpd.runtime.sbuffer_size, gpd.runtime.sbuffer_used, true);
 
   /* reset flags */
-  gpd->runtime.sbuffer_sflag = eGPDstroke_Flag{};
+  gpd.runtime.sbuffer_sflag = eGPDstroke_Flag{};
 
   /* reset inittime */
-  p->inittime = 0.0;
+  p.inittime = 0.0;
 }
 
 /* (re)init new painting data */
-static bool annotation_session_initdata(bContext *C, tGPsdata *p)
+static bool annotation_session_initdata(const bContext &C, tGPsdata *p)
 {
-  Main *bmain = CTX_data_main(C);
+  Main *bmain = CTX_data_main(&C);
   bGPdata **gpd_ptr = nullptr;
   ScrArea *curarea = CTX_wm_area(C);
   ARegion *region = CTX_wm_region(C);
-  ToolSettings *ts = CTX_data_tool_settings(C);
+  ToolSettings *ts = CTX_data_tool_settings(&C);
 
   /* make sure the active view (at the starting time) is a 3d-view */
   if (curarea == nullptr) {
@@ -1533,9 +1533,9 @@ static bool annotation_session_initdata(bContext *C, tGPsdata *p)
   }
 
   /* pass on current scene and window */
-  p->bmain = CTX_data_main(C);
-  p->scene = CTX_data_scene(C);
-  p->depsgraph = CTX_data_ensure_evaluated_depsgraph(C);
+  p->bmain = CTX_data_main(&C);
+  p->scene = CTX_data_scene(&C);
+  p->depsgraph = CTX_data_ensure_evaluated_depsgraph(&C);
   p->win = CTX_wm_window(C);
 
   unit_m4(p->imat);
@@ -1572,7 +1572,7 @@ static bool annotation_session_initdata(bContext *C, tGPsdata *p)
       break;
     }
     case SPACE_SEQ: {
-      SpaceSeq *sseq = curarea->spacedata.first_as<SpaceSeq>();
+      const SpaceSeq &sseq = *curarea->spacedata.first_as<SpaceSeq>();
 
       /* set current area */
       p->area = curarea;
@@ -1581,7 +1581,7 @@ static bool annotation_session_initdata(bContext *C, tGPsdata *p)
       p->align_flag = &ts->gpencil_v2d_align;
 
       /* check that gpencil data is allowed to be drawn */
-      if (!((sseq->mainb == SEQ_DRAW_IMG_IMBUF) && (region->regiontype == RGN_TYPE_PREVIEW))) {
+      if (!((sseq.mainb == SEQ_DRAW_IMG_IMBUF) && (region->regiontype == RGN_TYPE_PREVIEW))) {
         p->status = GP_STATUS_ERROR;
         return false;
       }
@@ -1598,8 +1598,8 @@ static bool annotation_session_initdata(bContext *C, tGPsdata *p)
       break;
     }
     case SPACE_CLIP: {
-      SpaceClip *sc = curarea->spacedata.first_as<SpaceClip>();
-      MovieClip *clip = ED_space_clip_get_clip(sc);
+      const SpaceClip &sc = *curarea->spacedata.first_as<SpaceClip>();
+      const MovieClip *clip = ED_space_clip_get_clip(sc);
 
       if (clip == nullptr) {
         p->status = GP_STATUS_ERROR;
@@ -1612,7 +1612,7 @@ static bool annotation_session_initdata(bContext *C, tGPsdata *p)
       p->v2d = &region->v2d;
       p->align_flag = &ts->gpencil_v2d_align;
 
-      invert_m4_m4(p->imat, sc->unistabmat);
+      invert_m4_m4(p->imat, sc.unistabmat);
 
       /* custom color for new layer */
       p->custom_color[0] = 1.0f;
@@ -1620,12 +1620,13 @@ static bool annotation_session_initdata(bContext *C, tGPsdata *p)
       p->custom_color[2] = 0.5f;
       p->custom_color[3] = 0.9f;
 
-      if (sc->gpencil_src == SC_GPENCIL_SRC_TRACK) {
+      if (sc.gpencil_src == SC_GPENCIL_SRC_TRACK) {
         int framenr = ED_space_clip_get_clip_frame_number(sc);
-        const MovieTrackingObject *tracking_object = BKE_tracking_object_get_active(
-            &clip->tracking);
-        MovieTrackingTrack *track = tracking_object->active_track;
-        MovieTrackingMarker *marker = track ? BKE_tracking_marker_get(track, framenr) : nullptr;
+        const MovieTrackingObject &tracking_object = *BKE_tracking_object_get_active(
+            clip->tracking);
+        MovieTrackingTrack *track = tracking_object.active_track;
+        const MovieTrackingMarker *marker = track ? BKE_tracking_marker_get(*track, framenr) :
+                                                    nullptr;
 
         if (marker) {
           p->imat[3][0] -= marker->pos[0];
@@ -1657,48 +1658,48 @@ static bool annotation_session_initdata(bContext *C, tGPsdata *p)
 
   /* if no existing GPencil block exists, add one */
   if (*gpd_ptr == nullptr) {
-    bGPdata *gpd = BKE_annotations_data_addnew(bmain, "Annotations");
-    *gpd_ptr = gpd;
+    bGPdata &gpd = *BKE_annotations_data_addnew(bmain, "Annotations");
+    *gpd_ptr = &gpd;
 
     /* mark datablock as being used for annotations */
-    gpd->flag |= GP_DATA_ANNOTATIONS;
+    gpd.flag |= GP_DATA_ANNOTATIONS;
   }
   p->gpd = *gpd_ptr;
 
   /* clear out buffer (stored in gp-data), in case something contaminated it */
-  annotation_session_validatebuffer(p);
+  annotation_session_validatebuffer(*p);
 
   return true;
 }
 
 /* Enable the annotations in the current space. */
-static void annotation_visible_on_space(tGPsdata *p)
+static void annotation_visible_on_space(tGPsdata &p)
 {
-  ScrArea *area = p->area;
-  switch (area->spacetype) {
+  ScrArea &area = *p.area;
+  switch (area.spacetype) {
     case SPACE_VIEW3D: {
-      View3D *v3d = area->spacedata.first_as<View3D>();
-      v3d->flag2 |= V3D_SHOW_ANNOTATION;
+      View3D &v3d = *area.spacedata.first_as<View3D>();
+      v3d.flag2 |= V3D_SHOW_ANNOTATION;
       break;
     }
     case SPACE_SEQ: {
-      SpaceSeq *sseq = area->spacedata.first_as<SpaceSeq>();
-      sseq->preview_overlay.flag |= SEQ_PREVIEW_SHOW_GPENCIL;
+      SpaceSeq &sseq = *area.spacedata.first_as<SpaceSeq>();
+      sseq.preview_overlay.flag |= SEQ_PREVIEW_SHOW_GPENCIL;
       break;
     }
     case SPACE_IMAGE: {
-      SpaceImage *sima = area->spacedata.first_as<SpaceImage>();
-      sima->flag |= SI_SHOW_GPENCIL;
+      SpaceImage &sima = *area.spacedata.first_as<SpaceImage>();
+      sima.flag |= SI_SHOW_GPENCIL;
       break;
     }
     case SPACE_NODE: {
-      SpaceNode *snode = area->spacedata.first_as<SpaceNode>();
-      snode->flag |= SNODE_SHOW_GPENCIL;
+      SpaceNode &snode = *area.spacedata.first_as<SpaceNode>();
+      snode.flag |= SNODE_SHOW_GPENCIL;
       break;
     }
     case SPACE_CLIP: {
-      SpaceClip *sclip = area->spacedata.first_as<SpaceClip>();
-      sclip->flag |= SC_SHOW_ANNOTATION;
+      SpaceClip &sclip = *area.spacedata.first_as<SpaceClip>();
+      sclip.flag |= SC_SHOW_ANNOTATION;
       break;
     }
     default:
@@ -1707,7 +1708,7 @@ static void annotation_visible_on_space(tGPsdata *p)
 }
 
 /* init new painting session */
-static tGPsdata *annotation_session_initpaint(bContext *C)
+static tGPsdata *annotation_session_initpaint(const bContext &C)
 {
   tGPsdata *p = nullptr;
 
@@ -1733,7 +1734,7 @@ static tGPsdata *annotation_session_initpaint(bContext *C)
   p->radius = U.gp_eraser;
 
   /* Annotations must be always visible when use it. */
-  annotation_visible_on_space(p);
+  annotation_visible_on_space(*p);
 
   /* return context data for running paint operator */
   return p;
@@ -1762,38 +1763,38 @@ static void annotation_session_cleanup(tGPsdata *p)
   p->inittime = 0.0;
 }
 
-static void annotation_session_free(tGPsdata *p)
+static void annotation_session_free(const tGPsdata &p)
 {
-  if (p->depths) {
-    ED_view3d_depths_free(p->depths);
+  if (p.depths) {
+    ED_view3d_depths_free(*p.depths);
   }
-  MEM_delete(p);
+  MEM_delete(&p);
 }
 
 /* init new stroke */
-static void annotation_paint_initstroke(tGPsdata *p,
+static void annotation_paint_initstroke(tGPsdata &p,
                                         eGPencil_PaintModes paintmode,
-                                        Depsgraph *depsgraph)
+                                        const Depsgraph *depsgraph)
 {
-  Scene *scene = p->scene;
-  ToolSettings *ts = scene->toolsettings;
+  const Scene &scene = *p.scene;
+  const ToolSettings *ts = scene.toolsettings;
 
   /* Call to the annotation pre handler to notify python the annotation starts. */
-  BKE_callback_exec_id_depsgraph(p->bmain, &p->gpd->id, p->depsgraph, BKE_CB_EVT_ANNOTATION_PRE);
+  BKE_callback_exec_id_depsgraph(p.bmain, &p.gpd->id, p.depsgraph, BKE_CB_EVT_ANNOTATION_PRE);
 
   /* get active layer (or add a new one if non-existent) */
-  p->gpl = BKE_annotations_layer_active_get(p->gpd);
-  if (p->gpl == nullptr) {
+  p.gpl = BKE_annotations_layer_active_get(p.gpd);
+  if (p.gpl == nullptr) {
     /* tag for annotations */
-    p->gpd->flag |= GP_DATA_ANNOTATIONS;
-    p->gpl = BKE_annotations_layer_addnew(p->gpd, DATA_("Note"), true, false);
+    p.gpd->flag |= GP_DATA_ANNOTATIONS;
+    p.gpl = BKE_annotations_layer_addnew(p.gpd, DATA_("Note"), true, false);
 
-    if (p->custom_color[3]) {
-      copy_v3_v3(p->gpl->color, p->custom_color);
+    if (p.custom_color[3]) {
+      copy_v3_v3(p.gpl->color, p.custom_color);
     }
   }
-  if (p->gpl->flag & GP_LAYER_LOCKED) {
-    p->status = GP_STATUS_ERROR;
+  if (p.gpl->flag & GP_LAYER_LOCKED) {
+    p.status = GP_STATUS_ERROR;
     return;
   }
 
@@ -1807,18 +1808,18 @@ static void annotation_paint_initstroke(tGPsdata *p,
      */
     bool has_layer_to_erase = false;
 
-    if (BKE_annotations_layer_is_editable(p->gpl)) {
+    if (BKE_annotations_layer_is_editable(p.gpl)) {
       /* Ensure that there's stuff to erase here (not including selection mask below)... */
-      if (p->gpl->actframe && p->gpl->actframe->strokes.first_) {
+      if (p.gpl->actframe && p.gpl->actframe->strokes.first_) {
         has_layer_to_erase = true;
       }
     }
 
     /* Ensure active frame is set correctly... */
-    p->gpf = p->gpl->actframe;
+    p.gpf = p.gpl->actframe;
 
     if (has_layer_to_erase == false) {
-      p->status = GP_STATUS_CAPTURE;
+      p.status = GP_STATUS_CAPTURE;
       printf("Error: Eraser will not be affecting anything (gpencil_paint_init)\n");
       return;
     }
@@ -1834,85 +1835,85 @@ static void annotation_paint_initstroke(tGPsdata *p,
       add_frame_mode = GP_GETFRAME_ADD_NEW;
     }
 
-    p->gpf = BKE_annotations_layer_frame_get(
-        p->gpl, scene->r.cfra, eGP_GetFrame_Mode(add_frame_mode));
+    p.gpf = BKE_annotations_layer_frame_get(
+        p.gpl, scene.r.cfra, eGP_GetFrame_Mode(add_frame_mode));
 
-    if (p->gpf == nullptr) {
-      p->status = GP_STATUS_ERROR;
+    if (p.gpf == nullptr) {
+      p.status = GP_STATUS_ERROR;
       return;
     }
 
-    p->gpf->flag |= GP_FRAME_PAINT;
+    p.gpf->flag |= GP_FRAME_PAINT;
   }
 
   /* set 'eraser' for this stroke if using eraser */
-  p->paintmode = paintmode;
-  if (p->paintmode == GP_PAINTMODE_ERASER) {
-    p->gpd->runtime.sbuffer_sflag |= GP_STROKE_ERASER;
+  p.paintmode = paintmode;
+  if (p.paintmode == GP_PAINTMODE_ERASER) {
+    p.gpd->runtime.sbuffer_sflag |= GP_STROKE_ERASER;
 
     /* check if we should respect depth while erasing */
-    if (p->area->spacetype == SPACE_VIEW3D) {
-      if (p->gpl->flag & GP_LAYER_NO_XRAY) {
-        p->flags |= GP_PAINTFLAG_V3D_ERASER_DEPTH;
+    if (p.area->spacetype == SPACE_VIEW3D) {
+      if (p.gpl->flag & GP_LAYER_NO_XRAY) {
+        p.flags |= GP_PAINTFLAG_V3D_ERASER_DEPTH;
       }
     }
   }
   else {
     /* disable eraser flags - so that we can switch modes during a session */
-    p->gpd->runtime.sbuffer_sflag &= ~GP_STROKE_ERASER;
+    p.gpd->runtime.sbuffer_sflag &= ~GP_STROKE_ERASER;
 
-    if (p->area->spacetype == SPACE_VIEW3D) {
-      if (p->gpl->flag & GP_LAYER_NO_XRAY) {
-        p->flags &= ~GP_PAINTFLAG_V3D_ERASER_DEPTH;
+    if (p.area->spacetype == SPACE_VIEW3D) {
+      if (p.gpl->flag & GP_LAYER_NO_XRAY) {
+        p.flags &= ~GP_PAINTFLAG_V3D_ERASER_DEPTH;
       }
     }
   }
 
   /* set 'initial run' flag, which is only used to denote when a new stroke is starting */
-  p->flags |= GP_PAINTFLAG_FIRSTRUN;
+  p.flags |= GP_PAINTFLAG_FIRSTRUN;
 
   /* when drawing in the camera view, in 2D space, set the subrect */
-  p->subrect = nullptr;
-  if ((*p->align_flag & GP_PROJECT_VIEWSPACE) == 0) {
-    if (p->area->spacetype == SPACE_VIEW3D) {
-      View3D *v3d = p->area->spacedata.first_as<View3D>();
-      RegionView3D *rv3d = static_cast<RegionView3D *>(p->region->regiondata);
+  p.subrect = nullptr;
+  if ((*p.align_flag & GP_PROJECT_VIEWSPACE) == 0) {
+    if (p.area->spacetype == SPACE_VIEW3D) {
+      const View3D *v3d = p.area->spacedata.first_as<View3D>();
+      const RegionView3D &rv3d = *static_cast<RegionView3D *>(p.region->regiondata);
 
       /* for camera view set the subrect */
-      if (rv3d->persp == RV3D_CAMOB) {
+      if (rv3d.persp == RV3D_CAMOB) {
         /* no shift */
-        p->subrect_data = BKE_camera_view_border(
-            p->scene, depsgraph, v3d, rv3d, p->region->winx, p->region->winy, true, false, true);
-        p->subrect = &p->subrect_data;
+        p.subrect_data = BKE_camera_view_border(
+            *p.scene, depsgraph, *v3d, rv3d, p.region->winx, p.region->winy, true, false, true);
+        p.subrect = &p.subrect_data;
       }
     }
   }
 
   /* init stroke point space-conversion settings... */
-  p->gsc.gpd = p->gpd;
-  p->gsc.gpl = p->gpl;
+  p.gsc.gpd = p.gpd;
+  p.gsc.gpl = p.gpl;
 
-  p->gsc.area = p->area;
-  p->gsc.region = p->region;
-  p->gsc.v2d = p->v2d;
+  p.gsc.area = p.area;
+  p.gsc.region = p.region;
+  p.gsc.v2d = p.v2d;
 
-  p->gsc.subrect_data = p->subrect_data;
-  p->gsc.subrect = p->subrect;
+  p.gsc.subrect_data = p.subrect_data;
+  p.gsc.subrect = p.subrect;
 
-  copy_m4_m4(p->gsc.mat, p->mat);
+  copy_m4_m4(p.gsc.mat, p.mat);
 
   /* check if points will need to be made in view-aligned space */
-  if (*p->align_flag & GP_PROJECT_VIEWSPACE) {
-    switch (p->area->spacetype) {
+  if (*p.align_flag & GP_PROJECT_VIEWSPACE) {
+    switch (p.area->spacetype) {
       case SPACE_VIEW3D: {
-        p->gpd->runtime.sbuffer_sflag |= GP_STROKE_3DSPACE;
+        p.gpd->runtime.sbuffer_sflag |= GP_STROKE_3DSPACE;
         break;
       }
       case SPACE_NODE:
       case SPACE_SEQ:
       case SPACE_IMAGE:
       case SPACE_CLIP: {
-        p->gpd->runtime.sbuffer_sflag |= GP_STROKE_2DSPACE;
+        p.gpd->runtime.sbuffer_sflag |= GP_STROKE_2DSPACE;
         break;
       }
     }
@@ -1920,15 +1921,15 @@ static void annotation_paint_initstroke(tGPsdata *p,
 }
 
 /* finish off a stroke (clears buffer, but doesn't finish the paint operation) */
-static void annotation_paint_strokeend(tGPsdata *p)
+static void annotation_paint_strokeend(tGPsdata &p)
 {
-  ToolSettings *ts = p->scene->toolsettings;
-  const bool is_eraser = (p->gpd->runtime.sbuffer_sflag & GP_STROKE_ERASER) != 0;
+  const ToolSettings *ts = p.scene->toolsettings;
+  const bool is_eraser = (p.gpd->runtime.sbuffer_sflag & GP_STROKE_ERASER) != 0;
   /* for surface sketching, need to set the right OpenGL context stuff so that
    * the conversions will project the values correctly...
    */
   if (annotation_project_check(p)) {
-    View3D *v3d = p->area->spacedata.first_as<View3D>();
+    View3D &v3d = *p.area->spacedata.first_as<View3D>();
 
     eV3DDepthOverrideMode mode = V3D_DEPTH_GPENCIL_ONLY;
 
@@ -1941,9 +1942,9 @@ static void annotation_paint_strokeend(tGPsdata *p)
       }
     }
     /* need to restore the original projection settings before packing up */
-    view3d_region_operator_needs_gpu(p->region);
+    view3d_region_operator_needs_gpu(p.region);
     ED_view3d_depth_override(
-        p->depsgraph, p->region, v3d, nullptr, mode, false, is_eraser ? nullptr : &p->depths);
+        p.depsgraph, p.region, v3d, nullptr, mode, false, is_eraser ? nullptr : &p.depths);
   }
 
   /* check if doing eraser or not */
@@ -1953,41 +1954,41 @@ static void annotation_paint_strokeend(tGPsdata *p)
   }
 
   /* Call to the annotation post handler to notify python the annotation is done. */
-  BKE_callback_exec_id_depsgraph(p->bmain, &p->gpd->id, p->depsgraph, BKE_CB_EVT_ANNOTATION_POST);
+  BKE_callback_exec_id_depsgraph(p.bmain, &p.gpd->id, p.depsgraph, BKE_CB_EVT_ANNOTATION_POST);
 
   /* clean up buffer now */
   annotation_session_validatebuffer(p);
 }
 
 /* finish off stroke painting operation */
-static void annotation_paint_cleanup(tGPsdata *p)
+static void annotation_paint_cleanup(tGPsdata &p)
 {
   /* p->gpd==nullptr happens when stroke failed to initialize,
    * for example when GP is hidden in current space (sergey)
    */
-  if (p->gpd) {
+  if (p.gpd) {
     /* finish off a stroke */
     annotation_paint_strokeend(p);
   }
 
   /* "unlock" frame */
-  if (p->gpf) {
-    p->gpf->flag &= ~GP_FRAME_PAINT;
+  if (p.gpf) {
+    p.gpf->flag &= ~GP_FRAME_PAINT;
   }
 }
 
 /* ------------------------------- */
 
 /* Helper callback for drawing the cursor itself */
-static void annotation_draw_eraser(bContext * /*C*/,
+static void annotation_draw_eraser(bContext & /*C*/,
                                    const int2 &xy,
                                    const float2 & /*tilt*/,
                                    void *p_ptr)
 {
-  tGPsdata *p = static_cast<tGPsdata *>(p_ptr);
+  const tGPsdata &p = *static_cast<tGPsdata *>(p_ptr);
 
-  if (p->paintmode == GP_PAINTMODE_ERASER) {
-    GPUVertFormat *format = immVertexFormat();
+  if (p.paintmode == GP_PAINTMODE_ERASER) {
+    GPUVertFormat &format = immVertexFormat();
     const uint shdr_pos = GPU_vertformat_attr_add(format, "pos", gpu::VertAttrType::SFLOAT_32_32);
     immBindBuiltinProgram(GPU_SHADER_3D_UNIFORM_COLOR);
 
@@ -1995,7 +1996,7 @@ static void annotation_draw_eraser(bContext * /*C*/,
     GPU_blend(GPU_BLEND_ALPHA);
 
     immUniformColor4ub(255, 100, 100, 20);
-    imm_draw_circle_fill_2d(shdr_pos, xy[0], xy[1], p->radius, 40);
+    imm_draw_circle_fill_2d(shdr_pos, xy[0], xy[1], p.radius, 40);
 
     immUnbindProgram();
 
@@ -2013,10 +2014,10 @@ static void annotation_draw_eraser(bContext * /*C*/,
     imm_draw_circle_wire_2d(shdr_pos,
                             xy.x,
                             xy.y,
-                            p->radius,
+                            p.radius,
                             /* XXX Dashed shader gives bad results with sets of small segments
                              * currently, temp hack around the issue. :( */
-                            max_ii(8, p->radius / 2)); /* was fixed 40 */
+                            max_ii(8, p.radius / 2)); /* was fixed 40 */
 
     immUnbindProgram();
 
@@ -2026,38 +2027,38 @@ static void annotation_draw_eraser(bContext * /*C*/,
 }
 
 /* Turn brush cursor in 3D view on/off */
-static void annotation_draw_toggle_eraser_cursor(tGPsdata *p, short enable)
+static void annotation_draw_toggle_eraser_cursor(tGPsdata &p, short enable)
 {
-  if (p->erasercursor && !enable) {
+  if (p.erasercursor && !enable) {
     /* clear cursor */
-    WM_cursor_overlay_end(static_cast<wmCursorOverlay *>(p->erasercursor));
-    p->erasercursor = nullptr;
+    WM_cursor_overlay_end(static_cast<wmCursorOverlay *>(p.erasercursor));
+    p.erasercursor = nullptr;
   }
-  else if (enable && !p->erasercursor) {
+  else if (enable && !p.erasercursor) {
     /* enable cursor */
-    p->erasercursor = WM_cursor_overlay_activate(SPACE_TYPE_ANY,
+    p.erasercursor = &WM_cursor_overlay_activate(SPACE_TYPE_ANY,
                                                  RGN_TYPE_ANY,
                                                  nullptr, /* XXX */
                                                  annotation_draw_eraser,
-                                                 p);
+                                                 &p);
   }
 }
-static void annotation_draw_stabilizer(bContext *C,
+static void annotation_draw_stabilizer(bContext &C,
                                        const int2 &xy,
                                        const float2 & /*tilt*/,
                                        void *p_ptr)
 {
-  ARegion *region = CTX_wm_region(C);
-  tGPsdata *p = static_cast<tGPsdata *>(p_ptr);
-  bGPdata_Runtime runtime = dna::shallow_copy(p->gpd->runtime);
+  const ARegion *region = CTX_wm_region(C);
+  const tGPsdata &p = *static_cast<tGPsdata *>(p_ptr);
+  bGPdata_Runtime runtime = dna::shallow_copy(p.gpd->runtime);
   const tGPspoint *points = static_cast<const tGPspoint *>(runtime.sbuffer);
   int totpoints = runtime.sbuffer_used;
   if (totpoints < 2) {
     return;
   }
-  const tGPspoint *pt = &points[totpoints - 1];
+  const tGPspoint &pt = points[totpoints - 1];
 
-  GPUVertFormat *format = immVertexFormat();
+  GPUVertFormat &format = immVertexFormat();
   uint pos = GPU_vertformat_attr_add(format, "pos", gpu::VertAttrType::SFLOAT_32_32);
   immBindBuiltinProgram(GPU_SHADER_3D_UNIFORM_COLOR);
   GPU_line_smooth(true);
@@ -2081,7 +2082,7 @@ static void annotation_draw_stabilizer(bContext *C,
   /* Rope Simple. */
   immUniformColor4f(color[0], color[1], color[2], 0.8f);
   immBegin(GPU_PRIM_LINES, 2);
-  immVertex2f(pos, pt->m_xy[0] + region->winrct.xmin, pt->m_xy[1] + region->winrct.ymin);
+  immVertex2f(pos, pt.m_xy[0] + region->winrct.xmin, pt.m_xy[1] + region->winrct.ymin);
   immVertex2fv(pos, float2(xy));
   immEnd();
 
@@ -2093,31 +2094,31 @@ static void annotation_draw_stabilizer(bContext *C,
 }
 
 /* Turn *stabilizer* brush cursor in 3D view on/off */
-static void annotation_draw_toggle_stabilizer_cursor(tGPsdata *p, short enable)
+static void annotation_draw_toggle_stabilizer_cursor(tGPsdata &p, short enable)
 {
-  if (p->stabilizer_cursor && !enable) {
+  if (p.stabilizer_cursor && !enable) {
     /* clear cursor */
-    WM_cursor_overlay_end(static_cast<wmCursorOverlay *>(p->stabilizer_cursor));
-    p->stabilizer_cursor = nullptr;
+    WM_cursor_overlay_end(static_cast<wmCursorOverlay *>(p.stabilizer_cursor));
+    p.stabilizer_cursor = nullptr;
   }
-  else if (enable && !p->stabilizer_cursor) {
+  else if (enable && !p.stabilizer_cursor) {
     /* enable cursor */
-    p->stabilizer_cursor = WM_cursor_overlay_activate(
-        SPACE_TYPE_ANY, RGN_TYPE_ANY, nullptr, annotation_draw_stabilizer, p);
+    p.stabilizer_cursor = &WM_cursor_overlay_activate(
+        SPACE_TYPE_ANY, RGN_TYPE_ANY, nullptr, annotation_draw_stabilizer, &p);
   }
 }
 
 /* Check if tablet eraser is being used (when processing events) */
-static bool annotation_is_tablet_eraser_active(const wmEvent *event)
+static bool annotation_is_tablet_eraser_active(const wmEvent &event)
 {
-  return (event->tablet.active == EVT_TABLET_ERASER);
+  return (event.tablet.active == EVT_TABLET_ERASER);
 }
 
 /* ------------------------------- */
 
-static void annotation_draw_exit(bContext *C, wmOperator *op)
+static void annotation_draw_exit(const bContext &C, wmOperator &op)
 {
-  tGPsdata *p = static_cast<tGPsdata *>(op->customdata);
+  tGPsdata *p = static_cast<tGPsdata *>(op.customdata);
 
   /* restore cursor to indicate end of drawing */
   WM_cursor_modal_restore(CTX_wm_window(C));
@@ -2127,10 +2128,10 @@ static void annotation_draw_exit(bContext *C, wmOperator *op)
     /* check size of buffer before cleanup, to determine if anything happened here */
     if (p->paintmode == GP_PAINTMODE_ERASER) {
       /* turn off radial brush cursor */
-      annotation_draw_toggle_eraser_cursor(p, false);
+      annotation_draw_toggle_eraser_cursor(*p, false);
     }
     else if (p->paintmode == GP_PAINTMODE_DRAW) {
-      annotation_draw_toggle_stabilizer_cursor(p, false);
+      annotation_draw_toggle_stabilizer_cursor(*p, false);
     }
 
     /* always store the new eraser size to be used again next time
@@ -2140,30 +2141,30 @@ static void annotation_draw_exit(bContext *C, wmOperator *op)
     U.gp_eraser = p->radius;
 
     /* cleanup */
-    annotation_paint_cleanup(p);
+    annotation_paint_cleanup(*p);
     annotation_session_cleanup(p);
-    annotation_session_free(p);
+    annotation_session_free(*p);
     p = nullptr;
   }
 
-  op->customdata = nullptr;
+  op.customdata = nullptr;
 }
 
 static void annotation_draw_cancel(bContext *C, wmOperator *op)
 {
   /* this is just a wrapper around exit() */
-  annotation_draw_exit(C, op);
+  annotation_draw_exit(*C, *op);
 }
 
 /* ------------------------------- */
 
-static int annotation_draw_init(bContext *C, wmOperator *op, const wmEvent *event)
+static int annotation_draw_init(const bContext &C, wmOperator &op, const wmEvent *event)
 {
   tGPsdata *p;
-  eGPencil_PaintModes paintmode = RNA_enum_get<eGPencil_PaintModes>(op->ptr, "mode");
+  eGPencil_PaintModes paintmode = RNA_enum_get<eGPencil_PaintModes>(op.ptr, "mode");
 
   /* check context */
-  p = static_cast<tGPsdata *>(op->customdata = annotation_session_initpaint(C));
+  p = static_cast<tGPsdata *>(op.customdata = annotation_session_initpaint(C));
   if ((p == nullptr) || (p->status == GP_STATUS_ERROR)) {
     /* something wasn't set correctly in context */
     annotation_draw_exit(C, op);
@@ -2171,7 +2172,7 @@ static int annotation_draw_init(bContext *C, wmOperator *op, const wmEvent *even
   }
 
   /* init painting data */
-  annotation_paint_initstroke(p, paintmode, CTX_data_ensure_evaluated_depsgraph(C));
+  annotation_paint_initstroke(*p, paintmode, CTX_data_ensure_evaluated_depsgraph(&C));
   if (p->status == GP_STATUS_ERROR) {
     annotation_draw_exit(C, op);
     return 0;
@@ -2191,25 +2192,25 @@ static int annotation_draw_init(bContext *C, wmOperator *op, const wmEvent *even
 /* ------------------------------- */
 
 /* ensure that the correct cursor icon is set */
-static void annotation_draw_cursor_set(tGPsdata *p)
+static void annotation_draw_cursor_set(tGPsdata &p)
 {
-  if (p->paintmode == GP_PAINTMODE_ERASER) {
-    WM_cursor_modal_set(p->win, WM_CURSOR_ERASER);
+  if (p.paintmode == GP_PAINTMODE_ERASER) {
+    WM_cursor_modal_set(p.win, WM_CURSOR_ERASER);
   }
   else {
-    WM_cursor_modal_set(p->win, WM_CURSOR_PAINT_BRUSH);
+    WM_cursor_modal_set(p.win, WM_CURSOR_PAINT_BRUSH);
   }
 }
 
 /* update UI indicators of status, including cursor and header prints */
-static void annotation_draw_status_indicators(bContext *C, tGPsdata *p)
+static void annotation_draw_status_indicators(const bContext &C, const tGPsdata &p)
 {
   WorkspaceStatus status(C);
 
   /* header prints */
-  switch (p->status) {
+  switch (p.status) {
     case GP_STATUS_PAINTING:
-      switch (p->paintmode) {
+      switch (p.paintmode) {
         case GP_PAINTMODE_DRAW_POLY:
           status.item(IFACE_("End"), ICON_EVENT_ESC);
           status.item(IFACE_("Place Next Stroke Vertex"), ICON_MOUSE_LMB);
@@ -2244,147 +2245,147 @@ static void annotation_draw_status_indicators(bContext *C, tGPsdata *p)
 /* ------------------------------- */
 
 /* create a new stroke point at the point indicated by the painting context */
-static void annotation_draw_apply(wmOperator *op, tGPsdata *p, Depsgraph *depsgraph)
+static void annotation_draw_apply(wmOperator *op, tGPsdata &p, const Depsgraph *depsgraph)
 {
   /* handle drawing/erasing -> test for erasing first */
-  if (p->paintmode == GP_PAINTMODE_ERASER) {
+  if (p.paintmode == GP_PAINTMODE_ERASER) {
     /* do 'live' erasing now */
     annotation_stroke_doeraser(p);
 
     /* store used values */
-    p->mvalo[0] = p->mval[0];
-    p->mvalo[1] = p->mval[1];
-    p->opressure = p->pressure;
+    p.mvalo[0] = p.mval[0];
+    p.mvalo[1] = p.mval[1];
+    p.opressure = p.pressure;
   }
   /* Only add current point to buffer if mouse moved
    * (even though we got an event, it might be just noise). */
-  else if (annotation_stroke_filtermval(p, p->mval, p->mvalo)) {
+  else if (annotation_stroke_filtermval(p, p.mval, p.mvalo)) {
     /* If lazy mouse, interpolate the last and current mouse positions. */
-    if (p->flags & GP_PAINTFLAG_USE_STABILIZER_TEMP) {
+    if (p.flags & GP_PAINTFLAG_USE_STABILIZER_TEMP) {
       float now_mouse[2];
       float last_mouse[2];
-      copy_v2_v2(now_mouse, p->mval);
-      copy_v2_v2(last_mouse, p->mvalo);
-      interp_v2_v2v2(now_mouse, now_mouse, last_mouse, min_ff(p->stabilizer_factor, .995f));
-      copy_v2_v2(p->mval, now_mouse);
+      copy_v2_v2(now_mouse, p.mval);
+      copy_v2_v2(last_mouse, p.mvalo);
+      interp_v2_v2v2(now_mouse, now_mouse, last_mouse, min_ff(p.stabilizer_factor, .995f));
+      copy_v2_v2(p.mval, now_mouse);
     }
 
     /* try to add point */
-    short ok = annotation_stroke_addpoint(p, p->mval, p->pressure, p->curtime);
+    short ok = annotation_stroke_addpoint(p, p.mval, p.pressure, p.curtime);
 
     /* handle errors while adding point */
     if (ELEM(ok, GP_STROKEADD_FULL, GP_STROKEADD_OVERFLOW)) {
       /* finish off old stroke */
       annotation_paint_strokeend(p);
       /* And start a new one!!! Else, projection errors! */
-      annotation_paint_initstroke(p, p->paintmode, depsgraph);
+      annotation_paint_initstroke(p, p.paintmode, depsgraph);
 
       /* start a new stroke, starting from previous point */
       if (ok == GP_STROKEADD_OVERFLOW) {
-        p->inittime = p->ocurtime;
-        annotation_stroke_addpoint(p, p->mvalo, p->opressure, p->ocurtime);
+        p.inittime = p.ocurtime;
+        annotation_stroke_addpoint(p, p.mvalo, p.opressure, p.ocurtime);
       }
       else {
-        p->inittime = p->curtime;
+        p.inittime = p.curtime;
       }
-      annotation_stroke_addpoint(p, p->mval, p->pressure, p->curtime);
+      annotation_stroke_addpoint(p, p.mval, p.pressure, p.curtime);
     }
     else if (ok == GP_STROKEADD_INVALID) {
       /* the painting operation cannot continue... */
       BKE_report(op->reports, RPT_ERROR, "Cannot paint stroke");
-      p->status = GP_STATUS_ERROR;
+      p.status = GP_STATUS_ERROR;
 
       return;
     }
 
     /* store used values */
-    p->mvalo[0] = p->mval[0];
-    p->mvalo[1] = p->mval[1];
-    p->opressure = p->pressure;
-    p->ocurtime = p->curtime;
+    p.mvalo[0] = p.mval[0];
+    p.mvalo[1] = p.mval[1];
+    p.opressure = p.pressure;
+    p.ocurtime = p.curtime;
   }
 }
 
 /* handle draw event */
 static void annotation_draw_apply_event(
-    wmOperator *op, const wmEvent *event, Depsgraph *depsgraph, float x, float y)
+    wmOperator &op, const wmEvent &event, const Depsgraph *depsgraph, float x, float y)
 {
-  tGPsdata *p = static_cast<tGPsdata *>(op->customdata);
+  tGPsdata &p = *static_cast<tGPsdata *>(op.customdata);
   PointerRNA itemptr;
   float mousef[2];
 
   /* Convert from window-space to area-space mouse coordinates
    * add any x,y override position for fake events. */
-  if (p->flags & GP_PAINTFLAG_FIRSTRUN) {
+  if (p.flags & GP_PAINTFLAG_FIRSTRUN) {
     /* The first run may be a drag event, see: #99368. */
-    WM_event_drag_start_mval_fl(event, p->region, p->mval);
-    p->mval[0] -= x;
-    p->mval[1] -= y;
+    WM_event_drag_start_mval_fl(event, *p.region, p.mval);
+    p.mval[0] -= x;
+    p.mval[1] -= y;
   }
   else {
-    p->mval[0] = float(event->mval[0]) - x;
-    p->mval[1] = float(event->mval[1]) - y;
+    p.mval[0] = float(event.mval[0]) - x;
+    p.mval[1] = float(event.mval[1]) - y;
   }
 
   /* Key to toggle stabilization. */
-  if ((event->modifier & KM_SHIFT) && (p->paintmode == GP_PAINTMODE_DRAW)) {
+  if ((event.modifier & KM_SHIFT) && (p.paintmode == GP_PAINTMODE_DRAW)) {
     /* Using permanent stabilization, shift will deactivate the flag. */
-    if (p->flags & GP_PAINTFLAG_USE_STABILIZER) {
-      if (p->flags & GP_PAINTFLAG_USE_STABILIZER_TEMP) {
+    if (p.flags & GP_PAINTFLAG_USE_STABILIZER) {
+      if (p.flags & GP_PAINTFLAG_USE_STABILIZER_TEMP) {
         annotation_draw_toggle_stabilizer_cursor(p, false);
-        p->flags &= ~GP_PAINTFLAG_USE_STABILIZER_TEMP;
+        p.flags &= ~GP_PAINTFLAG_USE_STABILIZER_TEMP;
       }
     }
     /* Not using any stabilization flag. Activate temporal one. */
-    else if ((p->flags & GP_PAINTFLAG_USE_STABILIZER_TEMP) == 0) {
-      p->flags |= GP_PAINTFLAG_USE_STABILIZER_TEMP;
+    else if ((p.flags & GP_PAINTFLAG_USE_STABILIZER_TEMP) == 0) {
+      p.flags |= GP_PAINTFLAG_USE_STABILIZER_TEMP;
       annotation_draw_toggle_stabilizer_cursor(p, true);
     }
   }
   /* verify key status for straight lines */
-  else if (event->modifier & (KM_CTRL | KM_ALT)) {
-    if (p->straight[0] == 0) {
-      int dx = abs(int(p->mval[0] - p->mvalo[0]));
-      int dy = abs(int(p->mval[1] - p->mvalo[1]));
+  else if (event.modifier & (KM_CTRL | KM_ALT)) {
+    if (p.straight[0] == 0) {
+      int dx = abs(int(p.mval[0] - p.mvalo[0]));
+      int dy = abs(int(p.mval[1] - p.mvalo[1]));
       if ((dx > 0) || (dy > 0)) {
         /* check mouse direction to replace the other coordinate with previous values */
         if (dx >= dy) {
           /* horizontal */
-          p->straight[0] = 1;
-          p->straight[1] = p->mval[1]; /* save y */
+          p.straight[0] = 1;
+          p.straight[1] = p.mval[1]; /* save y */
         }
         else {
           /* vertical */
-          p->straight[0] = 2;
-          p->straight[1] = p->mval[0]; /* save x */
+          p.straight[0] = 2;
+          p.straight[1] = p.mval[0]; /* save x */
         }
       }
     }
   }
   else {
-    p->straight[0] = 0;
+    p.straight[0] = 0;
     /* We were using shift while having permanent stabilization active,
      * so activate the temp flag back again. */
-    if (p->flags & GP_PAINTFLAG_USE_STABILIZER) {
-      if ((p->flags & GP_PAINTFLAG_USE_STABILIZER_TEMP) == 0) {
+    if (p.flags & GP_PAINTFLAG_USE_STABILIZER) {
+      if ((p.flags & GP_PAINTFLAG_USE_STABILIZER_TEMP) == 0) {
         annotation_draw_toggle_stabilizer_cursor(p, true);
-        p->flags |= GP_PAINTFLAG_USE_STABILIZER_TEMP;
+        p.flags |= GP_PAINTFLAG_USE_STABILIZER_TEMP;
       }
     }
     /* We are using the temporal stabilizer flag at the moment,
      * but shift is not pressed as well as the permanent flag is not used,
      * so we don't need the cursor anymore. */
-    else if (p->flags & GP_PAINTFLAG_USE_STABILIZER_TEMP) {
+    else if (p.flags & GP_PAINTFLAG_USE_STABILIZER_TEMP) {
       /* Reset temporal stabilizer flag and remove cursor. */
-      p->flags &= ~GP_PAINTFLAG_USE_STABILIZER_TEMP;
+      p.flags &= ~GP_PAINTFLAG_USE_STABILIZER_TEMP;
       annotation_draw_toggle_stabilizer_cursor(p, false);
     }
   }
 
-  p->curtime = BLI_time_now_seconds();
+  p.curtime = BLI_time_now_seconds();
 
   /* handle pressure sensitivity (which is supplied by tablets or otherwise 1.0) */
-  p->pressure = event->tablet.pressure;
+  p.pressure = event.tablet.pressure;
 
   /* Hack for pressure sensitive eraser on D+RMB when using a tablet:
    * The pen has to float over the tablet surface, resulting in
@@ -2392,60 +2393,60 @@ static void annotation_draw_apply_event(
    * (i.e. "effectively zero" pressure), and only when the "active"
    * end is the stylus (i.e. the default when not eraser)
    */
-  if (p->paintmode == GP_PAINTMODE_ERASER) {
-    if ((event->tablet.active != EVT_TABLET_ERASER) && (p->pressure < 0.001f)) {
-      p->pressure = 1.0f;
+  if (p.paintmode == GP_PAINTMODE_ERASER) {
+    if ((event.tablet.active != EVT_TABLET_ERASER) && (p.pressure < 0.001f)) {
+      p.pressure = 1.0f;
     }
   }
 
   /* special exception for start of strokes (i.e. maybe for just a dot) */
-  if (p->flags & GP_PAINTFLAG_FIRSTRUN) {
-    p->flags &= ~GP_PAINTFLAG_FIRSTRUN;
+  if (p.flags & GP_PAINTFLAG_FIRSTRUN) {
+    p.flags &= ~GP_PAINTFLAG_FIRSTRUN;
 
-    p->mvalo[0] = p->mval[0];
-    p->mvalo[1] = p->mval[1];
-    p->opressure = p->pressure;
-    p->inittime = p->ocurtime = p->curtime;
-    p->straight[0] = 0;
-    p->straight[1] = 0;
+    p.mvalo[0] = p.mval[0];
+    p.mvalo[1] = p.mval[1];
+    p.opressure = p.pressure;
+    p.inittime = p.ocurtime = p.curtime;
+    p.straight[0] = 0;
+    p.straight[1] = 0;
 
     /* special exception here for too high pressure values on first touch in
      * windows for some tablets, then we just skip first touch...
      */
-    if ((event->tablet.active != EVT_TABLET_NONE) && (p->pressure >= 0.99f)) {
+    if ((event.tablet.active != EVT_TABLET_NONE) && (p.pressure >= 0.99f)) {
       return;
     }
   }
 
   /* check if alt key is pressed and limit to straight lines */
-  if ((p->paintmode != GP_PAINTMODE_ERASER) && (p->straight[0] != 0)) {
-    if (p->straight[0] == 1) {
+  if ((p.paintmode != GP_PAINTMODE_ERASER) && (p.straight[0] != 0)) {
+    if (p.straight[0] == 1) {
       /* horizontal */
-      p->mval[1] = p->straight[1]; /* replace y */
+      p.mval[1] = p.straight[1]; /* replace y */
     }
     else {
       /* vertical */
-      p->mval[0] = p->straight[1]; /* replace x */
+      p.mval[0] = p.straight[1]; /* replace x */
     }
   }
 
   /* fill in stroke data (not actually used directly by gpencil_draw_apply) */
-  RNA_collection_add(op->ptr, "stroke", &itemptr);
+  RNA_collection_add(op.ptr, "stroke", &itemptr);
 
-  mousef[0] = p->mval[0];
-  mousef[1] = p->mval[1];
+  mousef[0] = p.mval[0];
+  mousef[1] = p.mval[1];
   RNA_float_set_array(&itemptr, "mouse", mousef);
-  RNA_float_set(&itemptr, "pressure", p->pressure);
-  RNA_boolean_set(&itemptr, "is_start", (p->flags & GP_PAINTFLAG_FIRSTRUN) != 0);
+  RNA_float_set(&itemptr, "pressure", p.pressure);
+  RNA_boolean_set(&itemptr, "is_start", (p.flags & GP_PAINTFLAG_FIRSTRUN) != 0);
 
-  RNA_float_set(&itemptr, "time", p->curtime - p->inittime);
+  RNA_float_set(&itemptr, "time", p.curtime - p.inittime);
 
   /* apply the current latest drawing point */
-  annotation_draw_apply(op, p, depsgraph);
+  annotation_draw_apply(&op, p, depsgraph);
 
   /* force refresh */
   /* just active area for now, since doing whole screen is too slow */
-  ED_region_tag_redraw(p->region);
+  ED_region_tag_redraw(p.region);
 }
 
 /* ------------------------------- */
@@ -2453,11 +2454,11 @@ static void annotation_draw_apply_event(
 /* operator 'redo' (i.e. after changing some properties, but also for repeat last) */
 static wmOperatorStatus annotation_draw_exec(bContext *C, wmOperator *op)
 {
-  Depsgraph *depsgraph = CTX_data_ensure_evaluated_depsgraph(C);
+  const Depsgraph *depsgraph = CTX_data_ensure_evaluated_depsgraph(C);
 
   /* try to initialize context data needed while drawing */
-  if (!annotation_draw_init(C, op, nullptr)) {
-    tGPsdata *p = static_cast<tGPsdata *>(op->customdata);
+  if (!annotation_draw_init(*C, *op, nullptr)) {
+    const tGPsdata *p = static_cast<tGPsdata *>(op->customdata);
     MEM_delete(p);
     op->customdata = nullptr;
     return OPERATOR_CANCELLED;
@@ -2484,8 +2485,8 @@ static wmOperatorStatus annotation_draw_exec(bContext *C, wmOperator *op)
        */
       if ((p->flags & GP_PAINTFLAG_FIRSTRUN) == 0) {
         /* TODO: both of these ops can set error-status, but we probably don't need to worry */
-        annotation_paint_strokeend(p);
-        annotation_paint_initstroke(p, p->paintmode, depsgraph);
+        annotation_paint_strokeend(*p);
+        annotation_paint_initstroke(*p, p->paintmode, depsgraph);
       }
     }
 
@@ -2500,15 +2501,15 @@ static wmOperatorStatus annotation_draw_exec(bContext *C, wmOperator *op)
     }
 
     /* apply this data as necessary now (as per usual) */
-    annotation_draw_apply(op, p, depsgraph);
+    annotation_draw_apply(op, *p, depsgraph);
   }
   RNA_END;
 
   /* cleanup */
-  annotation_draw_exit(C, op);
+  annotation_draw_exit(*C, *op);
 
   /* refreshes */
-  WM_event_add_notifier(C, NC_GPENCIL | NA_EDITED, nullptr);
+  WM_event_add_notifier(*C, NC_GPENCIL | NA_EDITED, nullptr);
 
   /* done */
   return OPERATOR_FINISHED;
@@ -2520,53 +2521,53 @@ static wmOperatorStatus annotation_draw_exec(bContext *C, wmOperator *op)
 static wmOperatorStatus annotation_draw_invoke(bContext *C, wmOperator *op, const wmEvent *event)
 {
   /* support for tablets eraser pen */
-  if (annotation_is_tablet_eraser_active(event)) {
+  if (annotation_is_tablet_eraser_active(*event)) {
     RNA_enum_set(op->ptr, "mode", GP_PAINTMODE_ERASER);
   }
 
   /* try to initialize context data needed while drawing */
-  if (!annotation_draw_init(C, op, event)) {
-    tGPsdata *p = static_cast<tGPsdata *>(op->customdata);
+  if (!annotation_draw_init(*C, *op, event)) {
+    const tGPsdata *p = static_cast<tGPsdata *>(op->customdata);
     MEM_delete(p);
     op->customdata = nullptr;
     return OPERATOR_CANCELLED;
   }
 
-  tGPsdata *p = static_cast<tGPsdata *>(op->customdata);
+  tGPsdata &p = *static_cast<tGPsdata *>(op->customdata);
 
   /* if empty erase capture and finish */
-  if (p->status == GP_STATUS_CAPTURE) {
-    annotation_draw_exit(C, op);
+  if (p.status == GP_STATUS_CAPTURE) {
+    annotation_draw_exit(*C, *op);
 
     BKE_report(op->reports, RPT_ERROR, "Nothing to erase");
     return OPERATOR_FINISHED;
   }
 
   /* if eraser is on, draw radial aid */
-  if (p->paintmode == GP_PAINTMODE_ERASER) {
+  if (p.paintmode == GP_PAINTMODE_ERASER) {
     annotation_draw_toggle_eraser_cursor(p, true);
   }
-  else if (p->paintmode == GP_PAINTMODE_DRAW_STRAIGHT) {
+  else if (p.paintmode == GP_PAINTMODE_DRAW_STRAIGHT) {
     if (RNA_enum_get(op->ptr, "arrowstyle_start") != GP_STROKE_ARROWSTYLE_NONE) {
-      p->gpd->runtime.sbuffer_sflag |= GP_STROKE_USE_ARROW_START;
-      p->gpd->runtime.arrow_start_style = RNA_enum_get<eGPDstroke_Arrowstyle>(op->ptr,
-                                                                              "arrowstyle_start");
+      p.gpd->runtime.sbuffer_sflag |= GP_STROKE_USE_ARROW_START;
+      p.gpd->runtime.arrow_start_style = RNA_enum_get<eGPDstroke_Arrowstyle>(op->ptr,
+                                                                             "arrowstyle_start");
     }
     if (RNA_enum_get(op->ptr, "arrowstyle_end") != GP_STROKE_ARROWSTYLE_NONE) {
-      p->gpd->runtime.sbuffer_sflag |= GP_STROKE_USE_ARROW_END;
-      p->gpd->runtime.arrow_end_style = RNA_enum_get<eGPDstroke_Arrowstyle>(op->ptr,
-                                                                            "arrowstyle_end");
+      p.gpd->runtime.sbuffer_sflag |= GP_STROKE_USE_ARROW_END;
+      p.gpd->runtime.arrow_end_style = RNA_enum_get<eGPDstroke_Arrowstyle>(op->ptr,
+                                                                           "arrowstyle_end");
     }
   }
-  else if (p->paintmode == GP_PAINTMODE_DRAW) {
-    p->stabilizer_factor = RNA_float_get(op->ptr, "stabilizer_factor");
-    p->stabilizer_radius = RNA_int_get(op->ptr, "stabilizer_radius");
+  else if (p.paintmode == GP_PAINTMODE_DRAW) {
+    p.stabilizer_factor = RNA_float_get(op->ptr, "stabilizer_factor");
+    p.stabilizer_radius = RNA_int_get(op->ptr, "stabilizer_radius");
     if (RNA_boolean_get(op->ptr, "use_stabilizer")) {
-      p->flags |= GP_PAINTFLAG_USE_STABILIZER | GP_PAINTFLAG_USE_STABILIZER_TEMP;
+      p.flags |= GP_PAINTFLAG_USE_STABILIZER | GP_PAINTFLAG_USE_STABILIZER_TEMP;
       annotation_draw_toggle_stabilizer_cursor(p, true);
     }
     else if (event->modifier & KM_SHIFT) {
-      p->flags |= GP_PAINTFLAG_USE_STABILIZER_TEMP;
+      p.flags |= GP_PAINTFLAG_USE_STABILIZER_TEMP;
       annotation_draw_toggle_stabilizer_cursor(p, true);
     }
   }
@@ -2579,10 +2580,10 @@ static wmOperatorStatus annotation_draw_invoke(bContext *C, wmOperator *op, cons
   /* only start drawing immediately if we're allowed to do so... */
   if (RNA_boolean_get(op->ptr, "wait_for_input") == false) {
     /* hotkey invoked - start drawing */
-    p->status = GP_STATUS_PAINTING;
+    p.status = GP_STATUS_PAINTING;
 
     /* handle the initial drawing - i.e. for just doing a simple dot */
-    annotation_draw_apply_event(op, event, CTX_data_ensure_evaluated_depsgraph(C), 0.0f, 0.0f);
+    annotation_draw_apply_event(*op, *event, CTX_data_ensure_evaluated_depsgraph(C), 0.0f, 0.0f);
     op->flag |= OP_IS_MODAL_CURSOR_REGION;
   }
   else {
@@ -2590,76 +2591,76 @@ static wmOperatorStatus annotation_draw_invoke(bContext *C, wmOperator *op, cons
     op->flag |= OP_IS_MODAL_CURSOR_REGION;
   }
 
-  WM_event_add_notifier(C, NC_GPENCIL | NA_EDITED, nullptr);
+  WM_event_add_notifier(*C, NC_GPENCIL | NA_EDITED, nullptr);
   /* add a modal handler for this operator, so that we can then draw continuous strokes */
   WM_event_add_modal_handler(C, op);
   return OPERATOR_RUNNING_MODAL;
 }
 
 /* gpencil modal operator stores area, which can be removed while using it (like full-screen). */
-static bool annotation_area_exists(bContext *C, ScrArea *area_test)
+static bool annotation_area_exists(const bContext &C, const ScrArea *area_test)
 {
-  bScreen *screen = CTX_wm_screen(C);
-  return (BLI_findindex(&screen->areabase, area_test) != -1);
+  const bScreen &screen = *CTX_wm_screen(C);
+  return (BLI_findindex(&screen.areabase, area_test) != -1);
 }
 
-static tGPsdata *annotation_stroke_begin(bContext *C, wmOperator *op)
+static tGPsdata *annotation_stroke_begin(const bContext &C, wmOperator &op)
 {
-  tGPsdata *p = static_cast<tGPsdata *>(op->customdata);
+  tGPsdata &p = *static_cast<tGPsdata *>(op.customdata);
 
   /* we must check that we're still within the area that we're set up to work from
    * otherwise we could crash (see bug #20586)
    */
-  if (CTX_wm_area(C) != p->area) {
+  if (CTX_wm_area(C) != p.area) {
     printf("\t\t\tGP - wrong area execution abort!\n");
-    p->status = GP_STATUS_ERROR;
+    p.status = GP_STATUS_ERROR;
   }
 
   /* we may need to set up paint env again if we're resuming */
   /* XXX: watch it with the paintmode! in future,
    *      it'd be nice to allow changing paint-mode when in sketching-sessions */
 
-  if (annotation_session_initdata(C, p)) {
-    annotation_paint_initstroke(p, p->paintmode, CTX_data_ensure_evaluated_depsgraph(C));
+  if (annotation_session_initdata(C, &p)) {
+    annotation_paint_initstroke(p, p.paintmode, CTX_data_ensure_evaluated_depsgraph(&C));
   }
 
-  if (p->status != GP_STATUS_ERROR) {
-    p->status = GP_STATUS_PAINTING;
-    op->flag &= ~OP_IS_MODAL_CURSOR_REGION;
+  if (p.status != GP_STATUS_ERROR) {
+    p.status = GP_STATUS_PAINTING;
+    op.flag &= ~OP_IS_MODAL_CURSOR_REGION;
   }
 
-  return static_cast<tGPsdata *>(op->customdata);
+  return static_cast<tGPsdata *>(op.customdata);
 }
 
-static void annotation_stroke_end(wmOperator *op)
+static void annotation_stroke_end(wmOperator &op)
 {
-  tGPsdata *p = static_cast<tGPsdata *>(op->customdata);
+  tGPsdata &p = *static_cast<tGPsdata *>(op.customdata);
 
   annotation_paint_cleanup(p);
 
-  annotation_session_cleanup(p);
+  annotation_session_cleanup(&p);
 
-  p->status = GP_STATUS_IDLING;
-  op->flag |= OP_IS_MODAL_CURSOR_REGION;
+  p.status = GP_STATUS_IDLING;
+  op.flag |= OP_IS_MODAL_CURSOR_REGION;
 
-  p->gpd = nullptr;
-  p->gpl = nullptr;
-  p->gpf = nullptr;
+  p.gpd = nullptr;
+  p.gpl = nullptr;
+  p.gpf = nullptr;
 }
 
 /* add events for missing mouse movements when the artist draw very fast */
-static void annotation_add_missing_events(bContext *C,
+static void annotation_add_missing_events(const bContext *C,
                                           wmOperator *op,
-                                          const wmEvent *event,
-                                          tGPsdata *p)
+                                          const wmEvent &event,
+                                          const tGPsdata &p)
 {
-  Depsgraph *depsgraph = CTX_data_ensure_evaluated_depsgraph(C);
+  const Depsgraph *depsgraph = CTX_data_ensure_evaluated_depsgraph(C);
   float pt[2], a[2], b[2];
   float factor = 10.0f;
 
-  copy_v2_v2(a, p->mvalo);
-  b[0] = float(event->mval[0]) + 1.0f;
-  b[1] = float(event->mval[1]) + 1.0f;
+  copy_v2_v2(a, p.mvalo);
+  b[0] = float(event.mval[0]) + 1.0f;
+  b[1] = float(event.mval[1]) + 1.0f;
 
   /* get distance in pixels */
   float dist = len_v2v2(a, b);
@@ -2669,7 +2670,7 @@ static void annotation_add_missing_events(bContext *C,
     interp_v2_v2v2(pt, a, b, 0.5f);
     sub_v2_v2v2(pt, b, pt);
     /* create fake event */
-    annotation_draw_apply_event(op, event, depsgraph, pt[0], pt[1]);
+    annotation_draw_apply_event(*op, event, depsgraph, pt[0], pt[1]);
   }
   else if (dist >= factor) {
     int slices = 2 + int((dist - 1.0) / factor);
@@ -2678,7 +2679,7 @@ static void annotation_add_missing_events(bContext *C,
       interp_v2_v2v2(pt, a, b, n * i);
       sub_v2_v2v2(pt, b, pt);
       /* create fake event */
-      annotation_draw_apply_event(op, event, depsgraph, pt[0], pt[1]);
+      annotation_draw_apply_event(*op, event, depsgraph, pt[0], pt[1]);
     }
   }
 }
@@ -2701,7 +2702,7 @@ static wmOperatorStatus annotation_draw_modal(bContext *C, wmOperator *op, const
 #endif
 
   if (p->status == GP_STATUS_IDLING) {
-    ARegion *region = CTX_wm_region(C);
+    ARegion *region = CTX_wm_region(*C);
     p->region = region;
   }
 
@@ -2788,7 +2789,7 @@ static wmOperatorStatus annotation_draw_modal(bContext *C, wmOperator *op, const
 
       if (sketch) {
         /* end stroke only, and then wait to resume painting soon */
-        annotation_stroke_end(op);
+        annotation_stroke_end(*op);
 
         /* If eraser mode is on, turn it off after the stroke finishes
          * NOTE: This just makes it nicer to work with drawing sessions
@@ -2807,7 +2808,7 @@ static wmOperatorStatus annotation_draw_modal(bContext *C, wmOperator *op, const
              *       Just hiding this makes it seem like
              *       you can paint again...
              */
-            annotation_draw_toggle_eraser_cursor(p, false);
+            annotation_draw_toggle_eraser_cursor(*p, false);
           }
         }
 
@@ -2815,7 +2816,7 @@ static wmOperatorStatus annotation_draw_modal(bContext *C, wmOperator *op, const
         estate = OPERATOR_RUNNING_MODAL;
 
         /* stroke could be smoothed, send notifier to refresh screen */
-        WM_event_add_notifier(C, NC_GPENCIL | NA_EDITED, nullptr);
+        WM_event_add_notifier(*C, NC_GPENCIL | NA_EDITED, nullptr);
       }
       else {
         p->status = GP_STATUS_DONE;
@@ -2848,7 +2849,7 @@ static wmOperatorStatus annotation_draw_modal(bContext *C, wmOperator *op, const
       }
       else if (p->region) {
         /* Perform bounds check. */
-        const rcti *region_rect = ED_region_visible_rect(p->region);
+        const rcti *region_rect = &ED_region_visible_rect(*p->region);
         in_bounds = BLI_rcti_isect_pt_v(region_rect, event->mval);
       }
       else {
@@ -2861,7 +2862,7 @@ static wmOperatorStatus annotation_draw_modal(bContext *C, wmOperator *op, const
         /* Switch paintmode (temporarily if need be) based on which button was used
          * NOTE: This is to make it more convenient to erase strokes when using drawing sessions
          */
-        if ((event->type == RIGHTMOUSE) || annotation_is_tablet_eraser_active(event)) {
+        if ((event->type == RIGHTMOUSE) || annotation_is_tablet_eraser_active(*event)) {
           /* turn on eraser */
           p->paintmode = GP_PAINTMODE_ERASER;
         }
@@ -2870,10 +2871,10 @@ static wmOperatorStatus annotation_draw_modal(bContext *C, wmOperator *op, const
           p->paintmode = RNA_enum_get<eGPencil_PaintModes>(op->ptr, "mode");
         }
 
-        annotation_draw_toggle_eraser_cursor(p, p->paintmode == GP_PAINTMODE_ERASER);
+        annotation_draw_toggle_eraser_cursor(*p, p->paintmode == GP_PAINTMODE_ERASER);
 
         /* not painting, so start stroke (this should be mouse-button down) */
-        p = annotation_stroke_begin(C, op);
+        p = annotation_stroke_begin(*C, *op);
 
         if (p->status == GP_STATUS_ERROR) {
           estate = OPERATOR_CANCELLED;
@@ -2900,11 +2901,11 @@ static wmOperatorStatus annotation_draw_modal(bContext *C, wmOperator *op, const
     if (ISMOUSE_MOTION(event->type) || (p->flags & GP_PAINTFLAG_FIRSTRUN)) {
       /* handle drawing event */
       if ((p->flags & GP_PAINTFLAG_FIRSTRUN) == 0) {
-        annotation_add_missing_events(C, op, event, p);
+        annotation_add_missing_events(C, op, *event, *p);
       }
 
       /* TODO(sergey): Possibly evaluating dependency graph from modal operator? */
-      annotation_draw_apply_event(op, event, CTX_data_ensure_evaluated_depsgraph(C), 0.0f, 0.0f);
+      annotation_draw_apply_event(*op, *event, CTX_data_ensure_evaluated_depsgraph(C), 0.0f, 0.0f);
 
       /* finish painting operation if anything went wrong just now */
       if (p->status == GP_STATUS_ERROR) {
@@ -2959,26 +2960,26 @@ static wmOperatorStatus annotation_draw_modal(bContext *C, wmOperator *op, const
   }
 
   /* gpencil modal operator stores area, which can be removed while using it (like full-screen). */
-  if (0 == annotation_area_exists(C, p->area)) {
+  if (0 == annotation_area_exists(*C, p->area)) {
     estate = OPERATOR_CANCELLED;
   }
   else {
     /* update status indicators - cursor, header, etc. */
-    annotation_draw_status_indicators(C, p);
+    annotation_draw_status_indicators(*C, *p);
     /* cursor may have changed outside our control - #44084 */
-    annotation_draw_cursor_set(p);
+    annotation_draw_cursor_set(*p);
   }
 
   /* process last operations before exiting */
   switch (estate) {
     case OPERATOR_FINISHED:
       /* one last flush before we're done */
-      annotation_draw_exit(C, op);
-      WM_event_add_notifier(C, NC_GPENCIL | NA_EDITED, nullptr);
+      annotation_draw_exit(*C, *op);
+      WM_event_add_notifier(*C, NC_GPENCIL | NA_EDITED, nullptr);
       break;
 
     case OPERATOR_CANCELLED:
-      annotation_draw_exit(C, op);
+      annotation_draw_exit(*C, *op);
       break;
 
       /* Event doesn't need to be handled. */
@@ -3075,7 +3076,7 @@ void GPENCIL_OT_annotate(wmOperatorType *ot)
                      "Minimum distance from last point before stroke continues",
                      1,
                      100);
-  RNA_def_property_subtype(prop, PROP_PIXEL);
+  RNA_def_property_subtype(*prop, PROP_PIXEL);
 
   prop = RNA_def_collection_runtime(ot->srna, "stroke", RNA_OperatorStrokeElement, "Stroke", "");
   RNA_def_property_flag(prop, PROP_HIDDEN | PROP_SKIP_SAVE);

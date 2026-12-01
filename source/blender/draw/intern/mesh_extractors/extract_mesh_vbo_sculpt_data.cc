@@ -22,8 +22,8 @@ static const GPUVertFormat &get_sculpt_data_format()
 {
   static const GPUVertFormat format = []() {
     GPUVertFormat format{};
-    GPU_vertformat_attr_add(&format, "fset", gpu::VertAttrType::UNORM_8_8_8_8);
-    GPU_vertformat_attr_add(&format, "msk", gpu::VertAttrType::SFLOAT_32);
+    GPU_vertformat_attr_add(format, "fset", gpu::VertAttrType::UNORM_8_8_8_8);
+    GPU_vertformat_attr_add(format, "msk", gpu::VertAttrType::SFLOAT_32);
     return format;
   }();
   return format;
@@ -31,7 +31,7 @@ static const GPUVertFormat &get_sculpt_data_format()
 
 gpu::VertBufPtr extract_sculpt_data(const MeshRenderData &mr)
 {
-  gpu::VertBufPtr vbo = gpu::VertBufPtr(GPU_vertbuf_create_with_format(get_sculpt_data_format()));
+  gpu::VertBufPtr vbo = gpu::VertBufPtr(&GPU_vertbuf_create_with_format(get_sculpt_data_format()));
   GPU_vertbuf_data_alloc(*vbo, mr.corners_num);
 
   struct gpuSculptData {
@@ -46,12 +46,12 @@ gpu::VertBufPtr extract_sculpt_data(const MeshRenderData &mr)
   if (mr.extract_type == MeshExtractType::BMesh) {
     const BMesh &bm = *mr.bm;
     const int mask_offset = CustomData_get_offset_named(
-        &mr.bm->vdata, CD_PROP_FLOAT, ".sculpt_mask");
+        mr.bm->vdata, CD_PROP_FLOAT, ".sculpt_mask");
     const int face_set_offset = CustomData_get_offset_named(
-        &mr.bm->pdata, CD_PROP_INT32, ".sculpt_face_set");
+        mr.bm->pdata, CD_PROP_INT32, ".sculpt_face_set");
     threading::parallel_for(IndexRange(bm.totface), 2048, [&](const IndexRange range) {
       for (const int face_index : range) {
-        const BMFace &face = *BM_face_at_index(&const_cast<BMesh &>(bm), face_index);
+        const BMFace &face = *BM_face_at_index(const_cast<BMesh &>(bm), face_index);
         const IndexRange face_range(BM_elem_index_get(BM_FACE_FIRST_LOOP(&face)), face.len);
 
         uchar4 face_set_color(UCHAR_MAX);
@@ -116,16 +116,16 @@ gpu::VertBufPtr extract_sculpt_data_subdiv(const MeshRenderData &mr,
 
   if (const VArray mask = *attributes.lookup<float>(".sculpt_mask", bke::AttrDomain::Point)) {
     GPUVertFormat mask_format = {0};
-    GPU_vertformat_attr_add(&mask_format, "msk", gpu::VertAttrType::SFLOAT_32);
+    GPU_vertformat_attr_add(mask_format, "msk", gpu::VertAttrType::SFLOAT_32);
     const Span<int> corner_verts = coarse_mesh.corner_verts();
-    mask_vbo = GPU_vertbuf_calloc();
+    mask_vbo = &GPU_vertbuf_calloc();
     GPU_vertbuf_init_with_format(*mask_vbo, mask_format);
     GPU_vertbuf_data_alloc(*mask_vbo, corner_verts.size());
 
     MutableSpan mask_vbo_data = mask_vbo->data<float>();
     array_utils::gather(mask, corner_verts, mask_vbo_data);
 
-    subdiv_mask_vbo = GPU_vertbuf_calloc();
+    subdiv_mask_vbo = &GPU_vertbuf_calloc();
     GPU_vertbuf_init_build_on_device(*subdiv_mask_vbo, mask_format, subdiv_corners_num);
 
     draw_subdiv_interp_custom_data(subdiv_cache, *mask_vbo, *subdiv_mask_vbo, GPU_COMP_F32, 1, 0);
@@ -133,17 +133,17 @@ gpu::VertBufPtr extract_sculpt_data_subdiv(const MeshRenderData &mr,
 
   /* Then, gather face sets. */
   GPUVertFormat face_set_format = {0};
-  GPU_vertformat_attr_add(&face_set_format, "msk", gpu::VertAttrType::UNORM_8_8_8_8);
+  GPU_vertformat_attr_add(face_set_format, "msk", gpu::VertAttrType::UNORM_8_8_8_8);
 
-  gpu::VertBuf *face_set_vbo = GPU_vertbuf_calloc();
-  GPU_vertbuf_init_with_format(*face_set_vbo, face_set_format);
-  GPU_vertbuf_data_alloc(*face_set_vbo, subdiv_corners_num);
+  gpu::VertBuf &face_set_vbo = GPU_vertbuf_calloc();
+  GPU_vertbuf_init_with_format(face_set_vbo, face_set_format);
+  GPU_vertbuf_data_alloc(face_set_vbo, subdiv_corners_num);
 
   struct gpuFaceSet {
     uchar4 color;
   };
 
-  MutableSpan face_set_vbo_data = face_set_vbo->data<gpuFaceSet>();
+  MutableSpan face_set_vbo_data = face_set_vbo.data<gpuFaceSet>();
   const VArraySpan face_sets = *attributes.lookup<int>(".sculpt_face_set", bke::AttrDomain::Face);
   if (face_sets.is_empty()) {
     face_set_vbo_data.fill({uchar4{UCHAR_MAX}});
@@ -171,15 +171,15 @@ gpu::VertBufPtr extract_sculpt_data_subdiv(const MeshRenderData &mr,
 
   /* Finally, interleave mask and face sets. */
   gpu::VertBufPtr vbo = gpu::VertBufPtr(
-      GPU_vertbuf_create_on_device(get_sculpt_data_format(), subdiv_corners_num));
+      &GPU_vertbuf_create_on_device(get_sculpt_data_format(), subdiv_corners_num));
 
-  draw_subdiv_build_sculpt_data_buffer(subdiv_cache, subdiv_mask_vbo, face_set_vbo, vbo.get());
+  draw_subdiv_build_sculpt_data_buffer(subdiv_cache, subdiv_mask_vbo, face_set_vbo, *vbo.get());
 
   if (mask_vbo) {
     GPU_vertbuf_discard(mask_vbo);
     GPU_vertbuf_discard(subdiv_mask_vbo);
   }
-  GPU_vertbuf_discard(face_set_vbo);
+  GPU_vertbuf_discard(&face_set_vbo);
   return vbo;
 }
 

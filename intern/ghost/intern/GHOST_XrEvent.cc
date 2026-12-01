@@ -29,20 +29,20 @@ GHOST_TSuccess GHOST_XrEventsHandle(GHOST_IXrContext *xr_contexthandle)
   XrEventDataBuffer event_buffer; /* Structure big enough to hold all possible events. */
 
   while (GHOST_XrEventPollNext(xr_context.getInstance(), event_buffer)) {
-    XrEventDataBaseHeader *event = (XrEventDataBaseHeader *)&event_buffer;
+    XrEventDataBaseHeader &event = (XrEventDataBaseHeader &)event_buffer;
 
-    switch (event->type) {
+    switch (event.type) {
       case XR_TYPE_EVENT_DATA_SESSION_STATE_CHANGED:
-        xr_context.handleSessionStateChange((XrEventDataSessionStateChanged &)*event);
+        xr_context.handleSessionStateChange((XrEventDataSessionStateChanged &)event);
         return GHOST_kSuccess;
       case XR_TYPE_EVENT_DATA_INSTANCE_LOSS_PENDING:
         GHOST_XrContextDestroy(xr_contexthandle);
         return GHOST_kSuccess;
       default:
         char event_string_buf[XR_MAX_STRUCTURE_NAME_SIZE];
-        xrStructureTypeToString(xr_context.getInstance(), event->type, event_string_buf);
+        xrStructureTypeToString(xr_context.getInstance(), event.type, event_string_buf);
         CLOG_INFO(
-            LOG_GHOST_XR, "Unhandled OpenXR event: %s (value: %i)", event_string_buf, event->type);
+            LOG_GHOST_XR, "Unhandled OpenXR event: %s (value: %i)", event_string_buf, event.type);
         return GHOST_kFailure;
     }
   }

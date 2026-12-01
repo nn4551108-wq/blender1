@@ -97,8 +97,8 @@ Curves *curve_legacy_to_curves(const Curve &curve_legacy, const ListBaseT<Nurb> 
     return nullptr;
   }
 
-  Curves *curves_id = curves_new_nomain(0, src_curves.size());
-  CurvesGeometry &curves = curves_id->geometry.wrap();
+  Curves &curves_id = curves_new_nomain(0, src_curves.size());
+  CurvesGeometry &curves = curves_id.geometry.wrap();
   MutableAttributeAccessor curves_attributes = curves.attributes_for_write();
 
   MutableSpan<int8_t> types = curves.curve_types_for_write();
@@ -235,15 +235,15 @@ Curves *curve_legacy_to_curves(const Curve &curve_legacy, const ListBaseT<Nurb> 
 
   radius_attribute.finish();
 
-  curves_id->mat = MEM_dupalloc(curve_legacy.mat);
-  curves_id->totcol = curve_legacy.totcol;
+  curves_id.mat = MEM_dupalloc(curve_legacy.mat);
+  curves_id.totcol = curve_legacy.totcol;
 
-  return curves_id;
+  return &curves_id;
 }
 
 Curves *curve_legacy_to_curves(const Curve &curve_legacy)
 {
-  return curve_legacy_to_curves(curve_legacy, *BKE_curve_nurbs_get_for_read(&curve_legacy));
+  return curve_legacy_to_curves(curve_legacy, *BKE_curve_nurbs_get_for_read(curve_legacy));
 }
 
 }  // namespace blender::bke

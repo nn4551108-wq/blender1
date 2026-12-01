@@ -38,22 +38,22 @@ static void headerTimeTranslate(TransInfo *t, char str[UI_MAX_DRAW_STR])
   int ofs = 0;
 
   /* If numeric input is active, use results from that, otherwise apply snapping to result. */
-  if (hasNumInput(&t->num)) {
-    outputNumInput(&(t->num), tvec, t->scene->unit);
+  if (hasNumInput(t->num)) {
+    outputNumInput((t->num), tvec, t->scene->unit);
   }
   else {
     eSnapMode snap_mode = t->tsnap.mode;
     float ival = TRANS_DATA_CONTAINER_FIRST_OK(t)->data->ival;
     float val = ival + t->values_final[0];
 
-    snapFrameTransform(t, snap_mode, ival, val, &val);
+    snapFrameTransform(*t, snap_mode, ival, val, val);
     float delta_x = val - ival;
 
     if (snap_mode == SCE_SNAP_TO_SECOND) {
       /* Convert to seconds. */
-      const Scene *scene = t->scene;
-      delta_x /= scene->frames_per_second();
-      val /= scene->frames_per_second();
+      const Scene &scene = *t->scene;
+      delta_x /= scene.frames_per_second();
+      val /= scene.frames_per_second();
     }
 
     if (snap_mode == SCE_SNAP_TO_FRAME) {
@@ -98,7 +98,7 @@ static void applyTimeTranslateValue(TransInfo *t, const float deltax)
 
 static void applyTimeTranslate(TransInfo *t)
 {
-  View2D *v2d = static_cast<View2D *>(t->view);
+  const View2D *v2d = static_cast<View2D *>(t->view);
   char str[UI_MAX_DRAW_STR];
 
   /* Calculate translation amount from mouse movement - in 'time-grid space'. */
@@ -113,15 +113,15 @@ static void applyTimeTranslate(TransInfo *t)
 
   /* Handle numeric-input stuff. */
   t->vec[0] = t->values[0];
-  if (!applyNumInput(&t->num, &t->vec[0]) && t->spacetype == SPACE_SEQ) {
-    transform_snap_mixed_apply(t, &t->vec[0]);
+  if (!applyNumInput(t->num, &t->vec[0]) && t->spacetype == SPACE_SEQ) {
+    transform_snap_mixed_apply(*t, &t->vec[0]);
   }
   t->values_final[0] = t->vec[0];
   headerTimeTranslate(t, str);
 
   applyTimeTranslateValue(t, t->values_final[0]);
 
-  recalc_data(t);
+  recalc_data(*t);
 
   ED_area_status_text(t->area, str);
 }
@@ -133,7 +133,7 @@ static void initTimeTranslate(TransInfo *t, wmOperator * /*op*/)
     t->state = TRANS_CANCEL;
   }
 
-  initMouseInputMode(t, &t->mouse, INPUT_NONE);
+  initMouseInputMode(*t, t->mouse, INPUT_NONE);
 
   /* Numeric-input has max of (n-1). */
   t->idx_max = 0;

@@ -803,7 +803,7 @@ struct ShaderCreateInfo {
   struct Conditions : Vector<ConditionFn, 0> {
 
     Conditions() = default;
-    Conditions(ConditionFn &fn)
+    Conditions(const ConditionFn &fn)
     {
       this->append(fn);
     };
@@ -1301,7 +1301,7 @@ struct ShaderCreateInfo {
     return *static_cast<Self *>(this);
   }
 
-  Self &shared_resource_descriptor(void (*fn)(ShaderCreateInfo &))
+  Self &shared_resource_descriptor(void (*fn)(const ShaderCreateInfo &))
   {
     fn(*this);
     return *static_cast<Self *>(this);
@@ -1724,8 +1724,8 @@ struct ShaderCreateInfo {
   bool is_vulkan_compatible() const;
 
   /** Error detection that some backend compilers do not complain about. */
-  void validate_merge(const ShaderCreateInfo &other_info);
-  void validate_vertex_attributes(const ShaderCreateInfo *other_info = nullptr);
+  void validate_merge(const ShaderCreateInfo &other_info) const;
+  void validate_vertex_attributes(const ShaderCreateInfo *other_info = nullptr) const;
 
   /** \} */
 

@@ -62,7 +62,7 @@ struct IDNode : public Node {
 
   void tag_update(Depsgraph *graph, eUpdateSource source) override;
 
-  void finalize_build(Depsgraph *graph);
+  void finalize_build(const Depsgraph &graph);
 
   IDComponentsMask get_visible_components_mask() const;
 

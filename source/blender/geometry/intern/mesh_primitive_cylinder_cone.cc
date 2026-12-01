@@ -134,14 +134,14 @@ struct ConeConfig {
   }
 
  private:
-  int calculate_total_quad_rings();
-  int calculate_total_edge_rings();
-  int calculate_total_verts();
-  int calculate_total_edges();
-  int calculate_total_corners();
+  int calculate_total_quad_rings() const;
+  int calculate_total_edge_rings() const;
+  int calculate_total_verts() const;
+  int calculate_total_edges() const;
+  int calculate_total_corners() const;
 };
 
-int ConeConfig::calculate_total_quad_rings()
+int ConeConfig::calculate_total_quad_rings() const
 {
   if (top_is_point && bottom_is_point) {
     return 0;
@@ -162,7 +162,7 @@ int ConeConfig::calculate_total_quad_rings()
   return quad_rings;
 }
 
-int ConeConfig::calculate_total_edge_rings()
+int ConeConfig::calculate_total_edge_rings() const
 {
   if (top_is_point && bottom_is_point) {
     return 0;
@@ -183,7 +183,7 @@ int ConeConfig::calculate_total_edge_rings()
   return edge_rings;
 }
 
-int ConeConfig::calculate_total_verts()
+int ConeConfig::calculate_total_verts() const
 {
   if (top_is_point && bottom_is_point) {
     return side_segments + 1;
@@ -212,7 +212,7 @@ int ConeConfig::calculate_total_verts()
   return vert_total;
 }
 
-int ConeConfig::calculate_total_edges()
+int ConeConfig::calculate_total_edges() const
 {
   if (top_is_point && bottom_is_point) {
     return side_segments;
@@ -232,7 +232,7 @@ int ConeConfig::calculate_total_edges()
   return edge_total;
 }
 
-int ConeConfig::calculate_total_corners()
+int ConeConfig::calculate_total_corners() const
 {
   if (top_is_point && bottom_is_point) {
     return 0;
@@ -533,9 +533,11 @@ static void calculate_selection_outputs(const ConeConfig &config,
  * If the mesh is a truncated cone or a cylinder, the side faces are unwrapped into
  * a rectangle that fills the top half of the UV (or the entire UV, if there are no fills).
  */
-static void calculate_cone_uvs(const ConeConfig &config, Mesh *mesh, const StringRef uv_map_id)
+static void calculate_cone_uvs(const ConeConfig &config,
+                               const Mesh &mesh,
+                               const StringRef uv_map_id)
 {
-  bke::MutableAttributeAccessor attributes = mesh->attributes_for_write();
+  bke::MutableAttributeAccessor attributes = mesh.attributes_for_write();
 
   bke::SpanAttributeWriter<float2> uv_attribute =
       attributes.lookup_or_add_for_write_only_span<float2>(uv_map_id, bke::AttrDomain::Corner);
@@ -656,11 +658,11 @@ static void calculate_cone_uvs(const ConeConfig &config, Mesh *mesh, const Strin
   uv_attribute.finish();
 }
 
-static Mesh *create_vertex_mesh()
+static Mesh &create_vertex_mesh()
 {
   /* Returns a mesh with a single vertex at the origin. */
-  Mesh *mesh = BKE_mesh_new_nomain(1, 0, 0, 0);
-  mesh->vert_positions_for_write().first() = float3(0);
+  Mesh &mesh = BKE_mesh_new_nomain(1, 0, 0, 0);
+  mesh.vert_positions_for_write().first() = float3(0);
   return mesh;
 }
 
@@ -677,7 +679,7 @@ Mesh *create_cylinder_or_cone_mesh(const float radius_top,
                                    const int side_segments,
                                    const int fill_segments,
                                    const ConeFillType fill_type,
-                                   ConeAttributeOutputs &attribute_outputs)
+                                   const ConeAttributeOutputs &attribute_outputs)
 {
   const ConeConfig config(
       radius_top, radius_bottom, depth, circle_segments, side_segments, fill_segments, fill_type);
@@ -686,7 +688,7 @@ Mesh *create_cylinder_or_cone_mesh(const float radius_top,
    * the need to check for it later. */
   if (config.top_is_point && config.bottom_is_point) {
     if (config.height == 0.0f) {
-      return create_vertex_mesh();
+      return &create_vertex_mesh();
     }
     const float z_delta = -2.0f * config.height / float(config.side_segments);
     const float3 start(0.0f, 0.0f, config.height);
@@ -694,15 +696,15 @@ Mesh *create_cylinder_or_cone_mesh(const float radius_top,
     return create_line_mesh(start, delta, config.tot_verts);
   }
 
-  Mesh *mesh = BKE_mesh_new_nomain(
+  Mesh &mesh = BKE_mesh_new_nomain(
       config.tot_verts, config.tot_edges, config.tot_faces, config.tot_corners);
 
-  MutableSpan<float3> positions = mesh->vert_positions_for_write();
-  MutableSpan<int2> edges = mesh->edges_for_write();
-  MutableSpan<int> face_offsets = mesh->face_offsets_for_write();
-  MutableSpan<int> corner_verts = mesh->corner_verts_for_write();
-  MutableSpan<int> corner_edges = mesh->corner_edges_for_write();
-  bke::mesh_smooth_set(*mesh, false);
+  MutableSpan<float3> positions = mesh.vert_positions_for_write();
+  MutableSpan<int2> edges = mesh.edges_for_write();
+  MutableSpan<int> face_offsets = mesh.face_offsets_for_write();
+  MutableSpan<int> corner_verts = mesh.corner_verts_for_write();
+  MutableSpan<int> corner_edges = mesh.corner_edges_for_write();
+  bke::mesh_smooth_set(mesh, false);
 
   calculate_cone_verts(config, positions);
   calculate_cone_edges(config, edges);
@@ -711,14 +713,14 @@ Mesh *create_cylinder_or_cone_mesh(const float radius_top,
   if (attribute_outputs.uv_map_id) {
     calculate_cone_uvs(config, mesh, *attribute_outputs.uv_map_id);
   }
-  calculate_selection_outputs(config, attribute_outputs, mesh->attributes_for_write());
+  calculate_selection_outputs(config, attribute_outputs, mesh.attributes_for_write());
 
-  mesh->tag_loose_verts_none();
-  mesh->tag_loose_edges_none();
-  mesh->tag_overlapping_none();
-  mesh->bounds_set_eager(calculate_bounds_cylinder(config));
+  mesh.tag_loose_verts_none();
+  mesh.tag_loose_edges_none();
+  mesh.tag_overlapping_none();
+  mesh.bounds_set_eager(calculate_bounds_cylinder(config));
 
-  return mesh;
+  return &mesh;
 }
 
 }  // namespace blender::geometry

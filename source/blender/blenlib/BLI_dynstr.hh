@@ -36,7 +36,7 @@ DynStr *BLI_dynstr_new() ATTR_MALLOC ATTR_WARN_UNUSED_RESULT;
  *
  * \return Pointer to a new #DynStr.
  */
-DynStr *BLI_dynstr_new_memarena() ATTR_MALLOC ATTR_WARN_UNUSED_RESULT;
+DynStr &BLI_dynstr_new_memarena() ATTR_MALLOC ATTR_WARN_UNUSED_RESULT;
 
 /**
  * Append a c-string to a #DynStr.

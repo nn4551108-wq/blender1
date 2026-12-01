@@ -539,16 +539,16 @@ struct HullAngleIter {
   int points_hull_num;
 };
 
-static void hull_angle_insert_ordered(HullAngleIter &hiter, HullAngleStep *insert)
+static void hull_angle_insert_ordered(HullAngleIter &hiter, HullAngleStep &insert)
 {
   HullAngleStep **prev_p = &hiter.axis_ordered;
   HullAngleStep *iter = hiter.axis_ordered;
-  while (iter && hull_angle_canonical_cmp(iter->angle, insert->angle) > 0) {
+  while (iter && hull_angle_canonical_cmp(iter->angle, insert.angle) > 0) {
     prev_p = &iter->next;
     iter = iter->next;
   }
-  *prev_p = insert;
-  insert->next = iter;
+  *prev_p = &insert;
+  insert.next = iter;
 }
 
 static bool convexhull_2d_angle_iter_step_on_axis(const HullAngleIter &hiter, HullAngleStep &hstep)
@@ -649,7 +649,7 @@ static HullAngleIter convexhull_2d_angle_iter_init(const float (*points_hull)[2]
     for (int i = 0; i < 2; i++) {
       hiter.axis[axis][i].angle.index = hiter.axis[axis][i].index;
       if (convexhull_2d_angle_iter_step_on_axis(hiter, hiter.axis[axis][i])) {
-        hull_angle_insert_ordered(hiter, &hiter.axis[axis][i]);
+        hull_angle_insert_ordered(hiter, hiter.axis[axis][i]);
       }
     }
   }
@@ -680,7 +680,7 @@ static void convexhull_2d_angle_iter_step(HullAngleIter &hiter)
 
   hiter.axis_ordered = hiter.axis_ordered->next;
   if (convexhull_2d_angle_iter_step_on_axis(hiter, *hstep)) {
-    hull_angle_insert_ordered(hiter, hstep);
+    hull_angle_insert_ordered(hiter, *hstep);
   }
 
 #ifdef USE_ANGLE_ITER_ORDER_ASSERT
@@ -716,15 +716,15 @@ template<int Axis, int AxisSign>
 static float convexhull_2d_compute_extent_on_axis(const float (*points_hull)[2],
                                                   const int points_hull_num,
                                                   const float2 &sincos,
-                                                  int *index_p)
+                                                  int &index_p)
 {
   /* NOTE(@ideasman42): Use a forward search instead of attempting a search strategy
    * computing upper & lower bounds (similar to a binary search). The rotating calipers
    * are ensured to test ordered rotations between 0-90 degrees, meaning any cases where
    * this function needs to step over many points will be limited to a small number of cases.
    * Since scanning forward isn't expensive it shouldn't pose a problem. */
-  BLI_assert(*index_p >= 0);
-  const int index_init = *index_p;
+  BLI_assert(index_p >= 0);
+  const int index_init = index_p;
   int index_best = index_init;
   float value_init = (Axis == 0) ? sincos_rotate_cw_x(sincos, points_hull[index_best]) :
                                    sincos_rotate_cw_y(sincos, points_hull[index_best]);
@@ -741,7 +741,7 @@ static float convexhull_2d_compute_extent_on_axis(const float (*points_hull)[2],
     index_best = index_test;
   }
 
-  *index_p = index_best;
+  index_p = index_best;
   return value_best;
 }
 
@@ -765,13 +765,13 @@ static float2 convexhull_aabb_fit_hull_2d(const float (*points_hull)[2], int poi
     /* Step the calipers to the new rotation `sincos`, returning the bounds at the same time. */
     Bounds<float> bounds_test[2] = {
         {convexhull_2d_compute_extent_on_axis<0, -1>(
-             points_hull, points_hull_num, hstep->angle.sincos_canonical, &bounds_index[0].min),
+             points_hull, points_hull_num, hstep->angle.sincos_canonical, bounds_index[0].min),
          convexhull_2d_compute_extent_on_axis<0, 1>(
-             points_hull, points_hull_num, hstep->angle.sincos_canonical, &bounds_index[0].max)},
+             points_hull, points_hull_num, hstep->angle.sincos_canonical, bounds_index[0].max)},
         {convexhull_2d_compute_extent_on_axis<1, -1>(
-             points_hull, points_hull_num, hstep->angle.sincos_canonical, &bounds_index[1].min),
+             points_hull, points_hull_num, hstep->angle.sincos_canonical, bounds_index[1].min),
          convexhull_2d_compute_extent_on_axis<1, 1>(
-             points_hull, points_hull_num, hstep->angle.sincos_canonical, &bounds_index[1].max)},
+             points_hull, points_hull_num, hstep->angle.sincos_canonical, bounds_index[1].max)},
     };
 
     const float area_test = (bounds_test[0].max - bounds_test[0].min) *

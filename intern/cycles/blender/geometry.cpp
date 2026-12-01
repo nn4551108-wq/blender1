@@ -89,7 +89,7 @@ array<Node *> BlenderSync::find_used_shaders(blender::Object &b_ob)
   const blender::Material *material_override = view_layer.material_override;
   Shader *default_shader = &get_default_shader(scene, b_ob);
 
-  for (const int i : blender::IndexRange(BKE_object_material_count_eval(&b_ob))) {
+  for (const int i : blender::IndexRange(BKE_object_material_count_eval(b_ob))) {
     if (material_override) {
       find_shader(&material_override->id, used_shaders, default_shader);
     }

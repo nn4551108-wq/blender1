@@ -69,7 +69,7 @@ Engine::Engine(RenderEngine *bl_engine, const std::string &render_delegate_name)
 
   render_index_.reset(pxr::HdRenderIndex::New(render_delegate_.Get(), hd_drivers));
   free_camera_delegate_ = std::make_unique<io::hydra::CameraDelegate>(
-      render_index_.get(), pxr::SdfPath::AbsoluteRootPath().AppendElementString("freeCamera"));
+      *render_index_.get(), pxr::SdfPath::AbsoluteRootPath().AppendElementString("freeCamera"));
 
   /* Tasks are exposed as task prims through a retained scene index. */
   const bool needs_prefixing = false;
@@ -126,7 +126,7 @@ void Engine::sync(Depsgraph *depsgraph, bContext *context)
       filtered = pxr::UsdImagingMaterialBindingsResolvingSceneIndex::New(filtered, nullptr);
       render_index_->InsertSceneIndex(filtered, hydra_scene_index_path_, needs_prefixing);
     }
-    hydra_scene_index_->populate(depsgraph, context ? CTX_wm_view3d(context) : nullptr);
+    hydra_scene_index_->populate(depsgraph, context ? CTX_wm_view3d(*context) : nullptr);
   }
   else {
     /* Slow USD export for reference. */
@@ -149,7 +149,7 @@ void Engine::set_render_setting(const std::string &key, const pxr::VtValue &val)
   render_delegate_->SetRenderSetting(pxr::TfToken(key), val);
 }
 
-float Engine::renderer_percent_done()
+float Engine::renderer_percent_done() const
 {
   pxr::VtDictionary render_stats = render_delegate_->GetRenderStats();
   auto it = render_stats.find("percentDone");
@@ -159,7 +159,7 @@ float Engine::renderer_percent_done()
   return float(it->second.UncheckedGet<double>());
 }
 
-pxr::HdTaskSharedPtrVector Engine::tasks()
+pxr::HdTaskSharedPtrVector Engine::tasks() const
 {
   pxr::HdTaskSharedPtrVector res;
   if (light_tasks_delegate_) {

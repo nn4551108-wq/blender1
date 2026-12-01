@@ -52,7 +52,7 @@ void BoxGrid::Cell::indexPolygons()
 // Iterator
 //////////////////
 
-BoxGrid::Iterator::Iterator(BoxGrid &grid, Vec3r &center, real /*epsilon*/)
+BoxGrid::Iterator::Iterator(BoxGrid &grid, const Vec3r &center, real /*epsilon*/)
     : _target(grid.transform(center)), _foundOccludee(false)
 {
   // Find target cell
@@ -73,9 +73,9 @@ BoxGrid::Iterator::Iterator(BoxGrid &grid, Vec3r &center, real /*epsilon*/)
 /////////////////
 
 BoxGrid::BoxGrid(OccluderSource &source,
-                 GridDensityProvider &density,
-                 ViewMap *viewMap,
-                 Vec3r &viewpoint,
+                 const GridDensityProvider &density,
+                 ViewMap &viewMap,
+                 const Vec3r &viewpoint,
                  bool enableQI)
     : _viewpoint(viewpoint), _enableQI(enableQI)
 {
@@ -104,9 +104,9 @@ BoxGrid::BoxGrid(OccluderSource &source,
 
 BoxGrid::~BoxGrid() = default;
 
-void BoxGrid::assignCells(OccluderSource & /*source*/,
-                          GridDensityProvider &density,
-                          ViewMap *viewMap)
+void BoxGrid::assignCells(const OccluderSource & /*source*/,
+                          const GridDensityProvider &density,
+                          ViewMap &viewMap)
 {
   _cellSize = density.cellSize();
   _cellsX = density.cellsX();
@@ -126,7 +126,7 @@ void BoxGrid::assignCells(OccluderSource & /*source*/,
   }
 
   // Identify cells that will be used, and set the dimensions for each
-  ViewMap::fedges_container &fedges = viewMap->FEdges();
+  ViewMap::fedges_container &fedges = viewMap.FEdges();
   for (ViewMap::fedges_container::iterator f = fedges.begin(), fend = fedges.end(); f != fend; ++f)
   {
     if ((*f)->isInImage()) {
@@ -144,8 +144,8 @@ void BoxGrid::assignCells(OccluderSource & /*source*/,
         height = _cellSize;
 
         // Initialize cell
-        Cell *b = _cells[i * _cellsY + j] = new Cell();
-        b->setDimensions(x, y, width, height);
+        Cell &b = *(_cells[i * _cellsY + j] = new Cell());
+        b.setDimensions(x, y, width, height);
       }
     }
   }
@@ -190,7 +190,7 @@ void BoxGrid::reorganizeCells()
   }
 }
 
-void BoxGrid::getCellCoordinates(const Vec3r &point, uint &x, uint &y)
+void BoxGrid::getCellCoordinates(const Vec3r &point, uint &x, uint &y) const
 {
   x = min(_cellsX - 1, uint(floor(max(double(0.0f), point[0] - _cellOrigin[0]) / _cellSize)));
   y = min(_cellsY - 1, uint(floor(max(double(0.0f), point[1] - _cellOrigin[1]) / _cellSize)));

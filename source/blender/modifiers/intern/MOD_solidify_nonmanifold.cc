@@ -129,22 +129,22 @@ struct FaceKeyPair {
 
 static int comp_float_int_pair(const void *a, const void *b)
 {
-  FaceKeyPair *x = static_cast<FaceKeyPair *>(const_cast<void *>(a));
-  FaceKeyPair *y = static_cast<FaceKeyPair *>(const_cast<void *>(b));
-  return int(x->angle > y->angle) - int(x->angle < y->angle);
+  const FaceKeyPair &x = *static_cast<FaceKeyPair *>(const_cast<void *>(a));
+  const FaceKeyPair &y = *static_cast<FaceKeyPair *>(const_cast<void *>(b));
+  return int(x.angle > y.angle) - int(x.angle < y.angle);
 }
 
 /* NOLINTNEXTLINE: readability-function-size */
-Mesh *MOD_solidify_nonmanifold_modifyMesh(ModifierData *md,
+Mesh &MOD_solidify_nonmanifold_modifyMesh(ModifierData *md,
                                           const ModifierEvalContext *ctx,
-                                          Mesh *mesh)
+                                          Mesh &mesh)
 {
   Mesh *result;
   const SolidifyModifierData *smd = reinterpret_cast<SolidifyModifierData *>(md);
 
-  const uint verts_num = uint(mesh->verts_num);
-  const uint edges_num = uint(mesh->edges_num);
-  const uint faces_num = uint(mesh->faces_num);
+  const uint verts_num = uint(mesh.verts_num);
+  const uint edges_num = uint(mesh.edges_num);
+  const uint faces_num = uint(mesh.faces_num);
 
   if (faces_num == 0 && verts_num != 0) {
     return mesh;
@@ -182,19 +182,19 @@ Mesh *MOD_solidify_nonmanifold_modifyMesh(ModifierData *md,
   const MDeformVert *dvert;
   const bool defgrp_invert = (smd->flag & MOD_SOLIDIFY_VGROUP_INV) != 0;
   int defgrp_index;
-  const int shell_defgrp_index = BKE_id_defgroup_name_index(&mesh->id, smd->shell_defgrp_name);
-  const int rim_defgrp_index = BKE_id_defgroup_name_index(&mesh->id, smd->rim_defgrp_name);
+  const int shell_defgrp_index = BKE_id_defgroup_name_index(&mesh.id, smd->shell_defgrp_name);
+  const int rim_defgrp_index = BKE_id_defgroup_name_index(&mesh.id, smd->rim_defgrp_name);
 
-  MOD_get_vgroup(ctx->object, mesh, smd->defgrp_name, &dvert, &defgrp_index);
+  MOD_get_vgroup(ctx->object, &mesh, smd->defgrp_name, &dvert, defgrp_index);
 
   const bool do_flat_faces = dvert && (smd->flag & MOD_SOLIDIFY_NONMANIFOLD_FLAT_FACES);
 
-  const Span<float3> orig_vert_positions = mesh->vert_positions();
-  const Span<int2> orig_edges = mesh->edges();
-  const OffsetIndices orig_faces = mesh->faces();
-  const Span<int> orig_corner_verts = mesh->corner_verts();
-  const Span<int> orig_corner_edges = mesh->corner_edges();
-  const bke::AttributeAccessor orig_attributes = mesh->attributes();
+  const Span<float3> orig_vert_positions = mesh.vert_positions();
+  const Span<int2> orig_edges = mesh.edges();
+  const OffsetIndices orig_faces = mesh.faces();
+  const Span<int> orig_corner_verts = mesh.corner_verts();
+  const Span<int> orig_corner_edges = mesh.corner_edges();
+  const bke::AttributeAccessor orig_attributes = mesh.attributes();
 
   /* These might be null. */
   const VArraySpan orig_vert_bweight = *orig_attributes.lookup<float>("bevel_weight_vert",
@@ -212,7 +212,7 @@ Mesh *MOD_solidify_nonmanifold_modifyMesh(ModifierData *md,
 #define MOD_SOLIDIFY_EMPTY_TAG uint(-1)
 
   /* Calculate only face normals. Copied because they are modified directly below. */
-  Array<float3> face_nors = mesh->face_normals_true();
+  Array<float3> face_nors = mesh.face_normals_true();
 
   Array<NewFaceRef> face_sides_arr(faces_num * 2);
   bool *null_faces = (smd->nonmanifold_offset_mode ==
@@ -330,9 +330,9 @@ Mesh *MOD_solidify_nonmanifold_modifyMesh(ModifierData *md,
               adj_faces[k] = MOD_SOLIDIFY_EMPTY_TAG;
             }
             adj_faces_reversed[0] = reversed;
-            OldEdgeFaceRef *ref = MEM_new_uninitialized<OldEdgeFaceRef>(__func__);
-            *ref = OldEdgeFaceRef{adj_faces, len, adj_faces_reversed, 1};
-            edge_adj_faces[edge] = ref;
+            OldEdgeFaceRef &ref = *MEM_new_uninitialized<OldEdgeFaceRef>(__func__);
+            ref = OldEdgeFaceRef{adj_faces, len, adj_faces_reversed, 1};
+            edge_adj_faces[edge] = &ref;
           }
           else {
             for (uint k = 1; k < old_face_edge_ref->faces_len; k++) {
@@ -522,9 +522,9 @@ Mesh *MOD_solidify_nonmanifold_modifyMesh(ModifierData *md,
                 for (uint k = 1; k < len; k++) {
                   adj_edges[k] = MOD_SOLIDIFY_EMPTY_TAG;
                 }
-                OldVertEdgeRef *ref = MEM_new_uninitialized<OldVertEdgeRef>(__func__);
-                *ref = OldVertEdgeRef{adj_edges, 1};
-                vert_adj_edges[vert] = ref;
+                OldVertEdgeRef &ref = *MEM_new_uninitialized<OldVertEdgeRef>(__func__);
+                ref = OldVertEdgeRef{adj_edges, 1};
+                vert_adj_edges[vert] = &ref;
               }
               else {
                 for (uint k = 0; k < len && k <= old_edge_vert_ref->edges_len; k++) {
@@ -560,16 +560,16 @@ Mesh *MOD_solidify_nonmanifold_modifyMesh(ModifierData *md,
             const uint tmp = invalid_edge_index - 1;
             invalid_edge_index = i;
             i = tmp;
-            OldEdgeFaceRef *i_adj_faces = edge_adj_faces[i];
-            OldEdgeFaceRef *invalid_adj_faces = edge_adj_faces[invalid_edge_index];
+            OldEdgeFaceRef &i_adj_faces = *edge_adj_faces[i];
+            OldEdgeFaceRef &invalid_adj_faces = *edge_adj_faces[invalid_edge_index];
             uint j = 0;
-            for (uint k = 0; k < i_adj_faces->faces_len; k++) {
-              for (uint l = 0; l < invalid_adj_faces->faces_len; l++) {
-                if (i_adj_faces->faces[k] == invalid_adj_faces->faces[l] &&
-                    i_adj_faces->faces[k] != MOD_SOLIDIFY_EMPTY_TAG)
+            for (uint k = 0; k < i_adj_faces.faces_len; k++) {
+              for (uint l = 0; l < invalid_adj_faces.faces_len; l++) {
+                if (i_adj_faces.faces[k] == invalid_adj_faces.faces[l] &&
+                    i_adj_faces.faces[k] != MOD_SOLIDIFY_EMPTY_TAG)
                 {
-                  i_adj_faces->faces[k] = MOD_SOLIDIFY_EMPTY_TAG;
-                  invalid_adj_faces->faces[l] = MOD_SOLIDIFY_EMPTY_TAG;
+                  i_adj_faces.faces[k] = MOD_SOLIDIFY_EMPTY_TAG;
+                  invalid_adj_faces.faces[l] = MOD_SOLIDIFY_EMPTY_TAG;
                   j++;
                 }
               }
@@ -579,37 +579,37 @@ Mesh *MOD_solidify_nonmanifold_modifyMesh(ModifierData *md,
               new_faces_num -= 2 * j;
               new_loops_num -= 4 * j;
             }
-            const uint len = i_adj_faces->faces_len + invalid_adj_faces->faces_len - 2 * j;
+            const uint len = i_adj_faces.faces_len + invalid_adj_faces.faces_len - 2 * j;
             uint *adj_faces = MEM_new_array_uninitialized<uint>(len, __func__);
             bool *adj_faces_loops_reversed = MEM_new_array_uninitialized<bool>(len, __func__);
             /* Clean merge of adj_faces. */
             j = 0;
-            for (uint k = 0; k < i_adj_faces->faces_len; k++) {
-              if (i_adj_faces->faces[k] != MOD_SOLIDIFY_EMPTY_TAG) {
-                adj_faces[j] = i_adj_faces->faces[k];
-                adj_faces_loops_reversed[j++] = i_adj_faces->faces_reversed[k];
+            for (uint k = 0; k < i_adj_faces.faces_len; k++) {
+              if (i_adj_faces.faces[k] != MOD_SOLIDIFY_EMPTY_TAG) {
+                adj_faces[j] = i_adj_faces.faces[k];
+                adj_faces_loops_reversed[j++] = i_adj_faces.faces_reversed[k];
               }
             }
-            for (uint k = 0; k < invalid_adj_faces->faces_len; k++) {
-              if (invalid_adj_faces->faces[k] != MOD_SOLIDIFY_EMPTY_TAG) {
-                adj_faces[j] = invalid_adj_faces->faces[k];
+            for (uint k = 0; k < invalid_adj_faces.faces_len; k++) {
+              if (invalid_adj_faces.faces[k] != MOD_SOLIDIFY_EMPTY_TAG) {
+                adj_faces[j] = invalid_adj_faces.faces[k];
                 adj_faces_loops_reversed[j++] = (invalid_edge_reversed !=
-                                                 invalid_adj_faces->faces_reversed[k]);
+                                                 invalid_adj_faces.faces_reversed[k]);
               }
             }
             BLI_assert(j == len);
             edge_adj_faces_len[invalid_edge_index] = 0;
             edge_adj_faces_len[i] = len;
-            MEM_delete(i_adj_faces->faces);
-            MEM_delete(i_adj_faces->faces_reversed);
-            i_adj_faces->faces_len = len;
-            i_adj_faces->faces = adj_faces;
-            i_adj_faces->faces_reversed = adj_faces_loops_reversed;
-            i_adj_faces->used += invalid_adj_faces->used;
-            MEM_delete(invalid_adj_faces->faces);
-            MEM_delete(invalid_adj_faces->faces_reversed);
-            MEM_delete(invalid_adj_faces);
-            edge_adj_faces[invalid_edge_index] = i_adj_faces;
+            MEM_delete(i_adj_faces.faces);
+            MEM_delete(i_adj_faces.faces_reversed);
+            i_adj_faces.faces_len = len;
+            i_adj_faces.faces = adj_faces;
+            i_adj_faces.faces_reversed = adj_faces_loops_reversed;
+            i_adj_faces.used += invalid_adj_faces.used;
+            MEM_delete(invalid_adj_faces.faces);
+            MEM_delete(invalid_adj_faces.faces_reversed);
+            MEM_delete(&invalid_adj_faces);
+            edge_adj_faces[invalid_edge_index] = &i_adj_faces;
             /* Reset counter to continue. */
             i = invalid_edge_index;
           }
@@ -625,23 +625,23 @@ Mesh *MOD_solidify_nonmanifold_modifyMesh(ModifierData *md,
        * (performance optimization). */
       for (uint i = 0; i < edges_num; i++) {
         if (edge_adj_faces_len[i] > 0) {
-          const OldEdgeFaceRef *adj_faces = edge_adj_faces[i];
-          uint adj_len = adj_faces->faces_len;
+          const OldEdgeFaceRef &adj_faces = *edge_adj_faces[i];
+          uint adj_len = adj_faces.faces_len;
           /* Not that #adj_len doesn't need to equal edge_adj_faces_len anymore
            * because #adj_len is shared when a face got collapsed to an edge. */
           if (adj_len > 1) {
             /* For each face pair check if they have equal verts. */
             for (uint j = 0; j < adj_len; j++) {
-              const uint face = adj_faces->faces[j];
+              const uint face = adj_faces.faces[j];
               const int j_loopstart = orig_faces[face].start();
               const int totloop = orig_faces[face].size();
               const uint j_first_v = vm[orig_corner_verts[j_loopstart]];
               for (uint k = j + 1; k < adj_len; k++) {
-                if (orig_faces[adj_faces->faces[k]].size() != totloop) {
+                if (orig_faces[adj_faces.faces[k]].size() != totloop) {
                   continue;
                 }
                 /* Find first face first loop vert in second face loops. */
-                const int k_loopstart = orig_faces[adj_faces->faces[k]].start();
+                const int k_loopstart = orig_faces[adj_faces.faces[k]].start();
                 int l;
                 {
                   const int *corner_vert = &orig_corner_verts[k_loopstart];
@@ -653,7 +653,7 @@ Mesh *MOD_solidify_nonmanifold_modifyMesh(ModifierData *md,
                   continue;
                 }
                 /* Check if all following loops have equal verts. */
-                const bool reversed = adj_faces->faces_reversed[j] != adj_faces->faces_reversed[k];
+                const bool reversed = adj_faces.faces_reversed[j] != adj_faces.faces_reversed[k];
                 const int count_dir = reversed ? -1 : 1;
                 bool has_diff = false;
                 for (int m = 0, n = l + totloop; m < totloop && !has_diff; m++, n += count_dir) {
@@ -672,7 +672,7 @@ Mesh *MOD_solidify_nonmanifold_modifyMesh(ModifierData *md,
                       uint *e_adj_faces_faces = e_adj_faces->faces;
                       bool *e_adj_faces_reversed = e_adj_faces->faces_reversed;
                       const uint faces_len = e_adj_faces->faces_len;
-                      if (e_adj_faces_faces != adj_faces->faces) {
+                      if (e_adj_faces_faces != adj_faces.faces) {
                         /* Find index of e in #adj_faces. */
                         for (face_index = 0;
                              face_index < faces_len && e_adj_faces_faces[face_index] != face;
@@ -749,11 +749,11 @@ Mesh *MOD_solidify_nonmanifold_modifyMesh(ModifierData *md,
             float pos[3];
             copy_v3_v3(pos, orig_mvert_co[v2]);
 
-            OldVertEdgeRef *link1 = vert_adj_edges[v1];
+            const OldVertEdgeRef &link1 = *vert_adj_edges[v1];
             float v1_dir[3];
             zero_v3(v1_dir);
-            for (int j = 0; j < link1->edges_len; j++) {
-              uint e = link1->edges[j];
+            for (int j = 0; j < link1.edges_len; j++) {
+              uint e = link1.edges[j];
               if (edge_adj_faces_len[e] > 0 && e != i) {
                 uint other_v =
                     vm[vm[orig_edges[e][0]] == v1 ? orig_edges[e][1] : orig_edges[e][0]];
@@ -761,11 +761,11 @@ Mesh *MOD_solidify_nonmanifold_modifyMesh(ModifierData *md,
                 add_v3_v3(v1_dir, edgedir);
               }
             }
-            OldVertEdgeRef *link2 = vert_adj_edges[v2];
+            const OldVertEdgeRef &link2 = *vert_adj_edges[v2];
             float v2_dir[3];
             zero_v3(v2_dir);
-            for (int j = 0; j < link2->edges_len; j++) {
-              uint e = link2->edges[j];
+            for (int j = 0; j < link2.edges_len; j++) {
+              uint e = link2.edges[j];
               if (edge_adj_faces_len[e] > 0 && e != i) {
                 uint other_v =
                     vm[vm[orig_edges[e][0]] == v2 ? orig_edges[e][1] : orig_edges[e][0]];
@@ -782,10 +782,10 @@ Mesh *MOD_solidify_nonmanifold_modifyMesh(ModifierData *md,
             }
           }
 
-          OldEdgeFaceRef *adj_faces = edge_adj_faces[i];
-          const uint adj_len = adj_faces->faces_len;
-          const uint *adj_faces_faces = adj_faces->faces;
-          const bool *adj_faces_reversed = adj_faces->faces_reversed;
+          const OldEdgeFaceRef &adj_faces = *edge_adj_faces[i];
+          const uint adj_len = adj_faces.faces_len;
+          const uint *adj_faces_faces = adj_faces.faces;
+          const bool *adj_faces_reversed = adj_faces.faces_reversed;
           uint new_edges_len = 0;
           FaceKeyPair *sorted_faces = MEM_new_array_uninitialized<FaceKeyPair>(adj_len, __func__);
           if (adj_len > 1) {
@@ -864,7 +864,7 @@ Mesh *MOD_solidify_nonmanifold_modifyMesh(ModifierData *md,
               faces[1] = nullptr;
               angle = 0;
             }
-            NewEdgeRef *edge_data = MEM_new_uninitialized<NewEdgeRef>(__func__);
+            NewEdgeRef &edge_data = *MEM_new_uninitialized<NewEdgeRef>(__func__);
             uint edge_data_edge_index = MOD_SOLIDIFY_EMPTY_TAG;
             if (do_shell || (adj_len == 1 && do_rim)) {
               edge_data_edge_index = 0;
@@ -878,9 +878,9 @@ Mesh *MOD_solidify_nonmanifold_modifyMesh(ModifierData *md,
             new_edge_ref.link_edge_groups[1] = nullptr;
             new_edge_ref.angle = angle;
             new_edge_ref.new_edge = edge_data_edge_index;
-            *edge_data = new_edge_ref;
+            edge_data = new_edge_ref;
 
-            new_edges[j] = edge_data;
+            new_edges[j] = &edge_data;
             for (uint k = 0; k < 2; k++) {
               if (faces[k] != nullptr) {
                 for (int l = 0; l < faces[k]->face.size(); l++) {
@@ -889,7 +889,7 @@ Mesh *MOD_solidify_nonmanifold_modifyMesh(ModifierData *md,
                     if (edge != i && orig_edge_data_arr[edge] == nullptr) {
                       orig_edge_data_arr[edge] = new_edges;
                     }
-                    faces[k]->link_edges[l] = edge_data;
+                    faces[k]->link_edges[l] = &edge_data;
                     break;
                   }
                 }
@@ -972,7 +972,7 @@ Mesh *MOD_solidify_nonmanifold_modifyMesh(ModifierData *md,
           bool insert_at_start = false;
           uint eg_capacity = 5;
           NewFaceRef *eg_track_faces[2] = {nullptr, nullptr};
-          NewFaceRef *last_open_edge_track = nullptr;
+          const NewFaceRef *last_open_edge_track = nullptr;
 
           while (assigned_edges_len < unassigned_edges_len) {
             found_edge = nullptr;
@@ -1026,38 +1026,38 @@ Mesh *MOD_solidify_nonmanifold_modifyMesh(ModifierData *md,
                    found_edge_index++, edge_ptr++)
               {
                 if (*edge_ptr) {
-                  NewEdgeRef *edge = *edge_ptr;
-                  if (edge->faces[0] == eg_track_faces[1]) {
+                  NewEdgeRef &edge = **edge_ptr;
+                  if (edge.faces[0] == eg_track_faces[1]) {
                     insert_at_start = false;
-                    eg_track_faces[1] = edge->faces[1];
-                    found_edge = edge;
-                    if (edge->faces[1] == nullptr) {
+                    eg_track_faces[1] = edge.faces[1];
+                    found_edge = &edge;
+                    if (edge.faces[1] == nullptr) {
                       edge_groups[eg_index].is_orig_closed = false;
-                      last_open_edge_track = edge->faces[0]->reversed ? edge->faces[0] - 1 :
-                                                                        edge->faces[0] + 1;
+                      last_open_edge_track = edge.faces[0]->reversed ? edge.faces[0] - 1 :
+                                                                       edge.faces[0] + 1;
                     }
                     break;
                   }
-                  if (edge->faces[0] == eg_track_faces[0]) {
+                  if (edge.faces[0] == eg_track_faces[0]) {
                     insert_at_start = true;
-                    eg_track_faces[0] = edge->faces[1];
-                    found_edge = edge;
-                    if (edge->faces[1] == nullptr) {
+                    eg_track_faces[0] = edge.faces[1];
+                    found_edge = &edge;
+                    if (edge.faces[1] == nullptr) {
                       edge_groups[eg_index].is_orig_closed = false;
                     }
                     break;
                   }
-                  if (edge->faces[1] != nullptr) {
-                    if (edge->faces[1] == eg_track_faces[1]) {
+                  if (edge.faces[1] != nullptr) {
+                    if (edge.faces[1] == eg_track_faces[1]) {
                       insert_at_start = false;
-                      eg_track_faces[1] = edge->faces[0];
-                      found_edge = edge;
+                      eg_track_faces[1] = edge.faces[0];
+                      found_edge = &edge;
                       break;
                     }
-                    if (edge->faces[1] == eg_track_faces[0]) {
+                    if (edge.faces[1] == eg_track_faces[0]) {
                       insert_at_start = true;
-                      eg_track_faces[0] = edge->faces[0];
-                      found_edge = edge;
+                      eg_track_faces[0] = edge.faces[0];
+                      found_edge = &edge;
                       break;
                     }
                   }
@@ -1452,7 +1452,7 @@ Mesh *MOD_solidify_nonmanifold_modifyMesh(ModifierData *md,
             bool approximate_free_direction = false;
             /* Constraints Method. */
             if (smd->nonmanifold_offset_mode == MOD_SOLIDIFY_NONMANIFOLD_OFFSET_MODE_CONSTRAINTS) {
-              NewEdgeRef *first_edge = nullptr;
+              const NewEdgeRef *first_edge = nullptr;
               NewEdgeRef **edge_ptr = g->edges;
               /* Contains normal and offset `[nx, ny, nz, ofs]`. */
               float (*planes_queue)[4] = MEM_new_array_uninitialized<float[4]>(g->edges_len + 1,
@@ -1465,9 +1465,9 @@ Mesh *MOD_solidify_nonmanifold_modifyMesh(ModifierData *md,
               const bool cycle = (g->is_orig_closed && !g->split) || g->is_even_split;
               for (uint k = 0; k < g->edges_len; k++, edge_ptr++) {
                 if (!(k & 1) || (!cycle && k == g->edges_len - 1)) {
-                  NewEdgeRef *edge = *edge_ptr;
+                  const NewEdgeRef *edge = *edge_ptr;
                   for (uint l = 0; l < 2; l++) {
-                    NewFaceRef *face = edge->faces[l];
+                    const NewFaceRef *face = edge->faces[l];
                     if (face && (first_edge == nullptr ||
                                  (first_edge->faces[0] != face && first_edge->faces[1] != face)))
                     {
@@ -1667,7 +1667,7 @@ Mesh *MOD_solidify_nonmanifold_modifyMesh(ModifierData *md,
             else {
               float total_angle = 0;
               float total_angle_back = 0;
-              NewEdgeRef *first_edge = nullptr;
+              const NewEdgeRef *first_edge = nullptr;
               NewEdgeRef **edge_ptr = g->edges;
               float face_nor[3];
               float nor_back[3] = {0, 0, 0};
@@ -1676,9 +1676,9 @@ Mesh *MOD_solidify_nonmanifold_modifyMesh(ModifierData *md,
               bool cycle = (g->is_orig_closed && !g->split) || g->is_even_split;
               for (uint k = 0; k < g->edges_len; k++, edge_ptr++) {
                 if (!(k & 1) || (!cycle && k == g->edges_len - 1)) {
-                  NewEdgeRef *edge = *edge_ptr;
+                  const NewEdgeRef *edge = *edge_ptr;
                   for (uint l = 0; l < 2; l++) {
-                    NewFaceRef *face = edge->faces[l];
+                    const NewFaceRef *face = edge->faces[l];
                     if (face && (first_edge == nullptr ||
                                  (first_edge->faces[0] != face && first_edge->faces[1] != face)))
                     {
@@ -1980,7 +1980,7 @@ Mesh *MOD_solidify_nonmanifold_modifyMesh(ModifierData *md,
   }
 
   /* Create Mesh *result with proper capacity. */
-  result = BKE_mesh_new_nomain_from_template(
+  result = &BKE_mesh_new_nomain_from_template(
       mesh, int(new_verts_num), int(new_edges_num), int(new_faces_num), int(new_loops_num));
 
   MutableSpan<float3> vert_positions = result->vert_positions_for_write();
@@ -1996,9 +1996,9 @@ Mesh *MOD_solidify_nonmanifold_modifyMesh(ModifierData *md,
       "material_index", bke::AttrDomain::Face);
 
   int *origindex_edge = static_cast<int *>(
-      CustomData_get_layer_for_write(&result->edge_data, CD_ORIGINDEX, result->edges_num));
+      CustomData_get_layer_for_write(result->edge_data, CD_ORIGINDEX, result->edges_num));
   int *origindex_face = static_cast<int *>(
-      CustomData_get_layer_for_write(&result->face_data, CD_ORIGINDEX, result->faces_num));
+      CustomData_get_layer_for_write(result->face_data, CD_ORIGINDEX, result->faces_num));
 
   bke::SpanAttributeWriter<float> result_edge_bweight;
   if (orig_attributes.contains("bevel_weight_edge") ||
@@ -2029,18 +2029,18 @@ Mesh *MOD_solidify_nonmanifold_modifyMesh(ModifierData *md,
     }
   }
 
-  bke::LegacyMeshInterpolator vert_interp(*mesh, *result, bke::AttrDomain::Point);
-  bke::LegacyMeshInterpolator edge_interp(*mesh, *result, bke::AttrDomain::Edge);
-  bke::LegacyMeshInterpolator face_interp(*mesh, *result, bke::AttrDomain::Face);
-  bke::LegacyMeshInterpolator corner_interp(*mesh, *result, bke::AttrDomain::Corner);
+  bke::LegacyMeshInterpolator vert_interp(mesh, *result, bke::AttrDomain::Point);
+  bke::LegacyMeshInterpolator edge_interp(mesh, *result, bke::AttrDomain::Edge);
+  bke::LegacyMeshInterpolator face_interp(mesh, *result, bke::AttrDomain::Face);
+  bke::LegacyMeshInterpolator corner_interp(mesh, *result, bke::AttrDomain::Corner);
 
   /* Make_new_verts. */
   {
     gs_ptr = orig_vert_groups_arr;
     for (uint i = 0; i < verts_num; i++, gs_ptr++) {
-      EdgeGroup *gs = *gs_ptr;
+      const EdgeGroup *gs = *gs_ptr;
       if (gs) {
-        for (EdgeGroup *g = gs; g->valid; g++) {
+        for (const EdgeGroup *g = gs; g->valid; g++) {
           if (g->new_vert != MOD_SOLIDIFY_EMPTY_TAG) {
             vert_interp.copy(int(i), int(g->new_vert), 1);
             copy_v3_v3(vert_positions[g->new_vert], g->co);
@@ -2152,9 +2152,9 @@ Mesh *MOD_solidify_nonmanifold_modifyMesh(ModifierData *md,
       EdgeGroup *gs = *gs_ptr;
       if (gs) {
         EdgeGroup *g = gs;
-        EdgeGroup *g2 = gs;
+        const EdgeGroup *g2 = gs;
         EdgeGroup *last_g = nullptr;
-        EdgeGroup *first_g = nullptr;
+        const EdgeGroup *first_g = nullptr;
         float mv_crease = !vertex_crease.is_empty() ? vertex_crease[i] : 0.0f;
         float mv_bweight = !orig_vert_bweight.is_empty() ? orig_vert_bweight[i] : 0.0f;
         /* Data calculation cache. */
@@ -2274,7 +2274,7 @@ Mesh *MOD_solidify_nonmanifold_modifyMesh(ModifierData *md,
                 uint count = 0;
                 uint face = 0;
                 uint k = 0;
-                for (EdgeGroup *g3 = g2; g3->valid && k < j; g3++) {
+                for (const EdgeGroup *g3 = g2; g3->valid && k < j; g3++) {
                   if ((do_rim && !g3->is_orig_closed) || (do_shell && g3->split)) {
                     /* Check both far ends in terms of faces of an edge group. */
                     if ((!src_material_index.is_empty() ?
@@ -2284,19 +2284,19 @@ Mesh *MOD_solidify_nonmanifold_modifyMesh(ModifierData *md,
                       face = g3->edges[0]->faces[0]->index;
                       count++;
                     }
-                    NewEdgeRef *le = g3->edges[g3->edges_len - 1];
-                    if (le->faces[1] &&
-                        (!src_material_index.is_empty() ? src_material_index[le->faces[1]->index] :
+                    const NewEdgeRef &le = *g3->edges[g3->edges_len - 1];
+                    if (le.faces[1] &&
+                        (!src_material_index.is_empty() ? src_material_index[le.faces[1]->index] :
                                                           0) == l)
                     {
-                      face = le->faces[1]->index;
+                      face = le.faces[1]->index;
                       count++;
                     }
-                    else if (!le->faces[1] && (!src_material_index.is_empty() ?
-                                                   src_material_index[le->faces[0]->index] :
-                                                   0) == l)
+                    else if (!le.faces[1] && (!src_material_index.is_empty() ?
+                                                  src_material_index[le.faces[0]->index] :
+                                                  0) == l)
                     {
-                      face = le->faces[0]->index;
+                      face = le.faces[0]->index;
                       count++;
                     }
                     k++;
@@ -2371,11 +2371,11 @@ Mesh *MOD_solidify_nonmanifold_modifyMesh(ModifierData *md,
       {
         NewEdgeRef **new_edges = orig_edge_data_arr[i];
 
-        NewEdgeRef *edge1 = new_edges[0];
-        NewEdgeRef *edge2 = new_edges[1];
-        const bool v1_singularity = edge1->link_edge_groups[0]->is_singularity &&
+        const NewEdgeRef &edge1 = *new_edges[0];
+        const NewEdgeRef *edge2 = new_edges[1];
+        const bool v1_singularity = edge1.link_edge_groups[0]->is_singularity &&
                                     edge2->link_edge_groups[0]->is_singularity;
-        const bool v2_singularity = edge1->link_edge_groups[1]->is_singularity &&
+        const bool v2_singularity = edge1.link_edge_groups[1]->is_singularity &&
                                     edge2->link_edge_groups[1]->is_singularity;
         if (v1_singularity && v2_singularity) {
           continue;
@@ -2394,8 +2394,8 @@ Mesh *MOD_solidify_nonmanifold_modifyMesh(ModifierData *md,
 
         int loop1 = -1;
         int loop2 = -1;
-        const uint old_v1 = vm[orig_edges[edge1->old_edge][0]];
-        const uint old_v2 = vm[orig_edges[edge1->old_edge][1]];
+        const uint old_v1 = vm[orig_edges[edge1.old_edge][0]];
+        const uint old_v2 = vm[orig_edges[edge1.old_edge][1]];
         for (uint j = 0; j < face.size(); j++) {
           const int vert = orig_corner_verts[face.start() + j];
           if (vm[vert] == old_v1) {
@@ -2410,21 +2410,21 @@ Mesh *MOD_solidify_nonmanifold_modifyMesh(ModifierData *md,
         uint open_face_edge_index;
         if (!do_flip) {
           if (rim_defgrp_index != -1) {
-            BKE_defvert_ensure_index(&dst_dvert[edges[edge1->new_edge][0]], rim_defgrp_index)
+            BKE_defvert_ensure_index(&dst_dvert[edges[edge1.new_edge][0]], rim_defgrp_index)
                 ->weight = 1.0f;
           }
           corner_interp.copy(loop1, int(loop_index), 1);
-          corner_verts[loop_index] = edges[edge1->new_edge][0];
-          corner_edges[loop_index++] = edge1->new_edge;
+          corner_verts[loop_index] = edges[edge1.new_edge][0];
+          corner_edges[loop_index++] = edge1.new_edge;
 
           if (!v2_singularity) {
-            open_face_edge_index = edge1->link_edge_groups[1]->open_face_edge;
+            open_face_edge_index = edge1.link_edge_groups[1]->open_face_edge;
             if (rim_defgrp_index != -1) {
-              BKE_defvert_ensure_index(&dst_dvert[edges[edge1->new_edge][1]], rim_defgrp_index)
+              BKE_defvert_ensure_index(&dst_dvert[edges[edge1.new_edge][1]], rim_defgrp_index)
                   ->weight = 1.0f;
             }
             corner_interp.copy(loop2, int(loop_index), 1);
-            corner_verts[loop_index] = edges[edge1->new_edge][1];
+            corner_verts[loop_index] = edges[edge1.new_edge][1];
             open_face_edge = edges[open_face_edge_index];
             if (ELEM(edges[edge2->new_edge][1], open_face_edge[0], open_face_edge[1])) {
               corner_edges[loop_index++] = open_face_edge_index;
@@ -2451,23 +2451,23 @@ Mesh *MOD_solidify_nonmanifold_modifyMesh(ModifierData *md,
             corner_interp.copy(loop1, int(loop_index), 1);
             corner_verts[loop_index] = edges[edge2->new_edge][0];
             open_face_edge = edges[open_face_edge_index];
-            if (ELEM(edges[edge1->new_edge][0], open_face_edge[0], open_face_edge[1])) {
+            if (ELEM(edges[edge1.new_edge][0], open_face_edge[0], open_face_edge[1])) {
               corner_edges[loop_index++] = open_face_edge_index;
             }
             else {
-              corner_edges[loop_index++] = edge1->link_edge_groups[0]->open_face_edge;
+              corner_edges[loop_index++] = edge1.link_edge_groups[0]->open_face_edge;
             }
           }
         }
         else {
           if (!v1_singularity) {
-            open_face_edge_index = edge1->link_edge_groups[0]->open_face_edge;
+            open_face_edge_index = edge1.link_edge_groups[0]->open_face_edge;
             if (rim_defgrp_index != -1) {
-              BKE_defvert_ensure_index(&dst_dvert[edges[edge1->new_edge][0]], rim_defgrp_index)
+              BKE_defvert_ensure_index(&dst_dvert[edges[edge1.new_edge][0]], rim_defgrp_index)
                   ->weight = 1.0f;
             }
             corner_interp.copy(loop1, int(loop_index), 1);
-            corner_verts[loop_index] = edges[edge1->new_edge][0];
+            corner_verts[loop_index] = edges[edge1.new_edge][0];
             open_face_edge = edges[open_face_edge_index];
             if (ELEM(edges[edge2->new_edge][0], open_face_edge[0], open_face_edge[1])) {
               corner_edges[loop_index++] = open_face_edge_index;
@@ -2494,21 +2494,21 @@ Mesh *MOD_solidify_nonmanifold_modifyMesh(ModifierData *md,
             corner_interp.copy(loop2, int(loop_index), 1);
             corner_verts[loop_index] = edges[edge2->new_edge][1];
             open_face_edge = edges[open_face_edge_index];
-            if (ELEM(edges[edge1->new_edge][1], open_face_edge[0], open_face_edge[1])) {
+            if (ELEM(edges[edge1.new_edge][1], open_face_edge[0], open_face_edge[1])) {
               corner_edges[loop_index++] = open_face_edge_index;
             }
             else {
-              corner_edges[loop_index++] = edge1->link_edge_groups[1]->open_face_edge;
+              corner_edges[loop_index++] = edge1.link_edge_groups[1]->open_face_edge;
             }
           }
 
           if (rim_defgrp_index != -1) {
-            BKE_defvert_ensure_index(&dst_dvert[edges[edge1->new_edge][1]], rim_defgrp_index)
+            BKE_defvert_ensure_index(&dst_dvert[edges[edge1.new_edge][1]], rim_defgrp_index)
                 ->weight = 1.0f;
           }
           corner_interp.copy(loop2, int(loop_index), 1);
-          corner_verts[loop_index] = edges[edge1->new_edge][1];
-          corner_edges[loop_index++] = edge1->new_edge;
+          corner_verts[loop_index] = edges[edge1.new_edge][1];
+          corner_edges[loop_index++] = edge1.new_edge;
         }
       }
     }
@@ -2531,7 +2531,7 @@ Mesh *MOD_solidify_nonmanifold_modifyMesh(ModifierData *md,
         totloop--;
       }
       if (totloop > 0) {
-        NewEdgeRef *prior_edge = fr.link_edges[totloop - 1];
+        const NewEdgeRef *prior_edge = fr.link_edges[totloop - 1];
         uint prior_flip = uint(vm[orig_edges[prior_edge->old_edge][0]] ==
                                vm[orig_corner_verts[loopstart + (totloop - 1)]]);
         for (uint j = 0; j < totloop; j++) {
@@ -2610,21 +2610,21 @@ Mesh *MOD_solidify_nonmanifold_modifyMesh(ModifierData *md,
   }
   if (edge_index != new_edges_num) {
     BKE_modifier_set_error(ctx->object,
-                           md,
+                           *md,
                            "Internal Error: edges array wrong size: %u instead of %u",
                            new_edges_num,
                            edge_index);
   }
   if (face_index != new_faces_num) {
     BKE_modifier_set_error(ctx->object,
-                           md,
+                           *md,
                            "Internal Error: faces array wrong size: %u instead of %u",
                            new_faces_num,
                            face_index);
   }
   if (loop_index != new_loops_num) {
     BKE_modifier_set_error(ctx->object,
-                           md,
+                           *md,
                            "Internal Error: loops array wrong size: %u instead of %u",
                            new_loops_num,
                            loop_index);
@@ -2640,7 +2640,7 @@ Mesh *MOD_solidify_nonmanifold_modifyMesh(ModifierData *md,
     uint i = 0;
     for (EdgeGroup **p = orig_vert_groups_arr; i < verts_num; i++, p++) {
       if (*p) {
-        for (EdgeGroup *eg = *p; eg->valid; eg++) {
+        for (const EdgeGroup *eg = *p; eg->valid; eg++) {
           MEM_delete(eg->edges);
         }
         MEM_delete(*p);
@@ -2659,7 +2659,7 @@ Mesh *MOD_solidify_nonmanifold_modifyMesh(ModifierData *md,
     MEM_delete(orig_edge_data_arr);
     MEM_delete(orig_edge_lengths);
     i = 0;
-    for (NewFaceRef &p : face_sides_arr) {
+    for (const NewFaceRef &p : face_sides_arr) {
       MEM_delete(p.link_edges);
     }
   }
@@ -2670,7 +2670,7 @@ Mesh *MOD_solidify_nonmanifold_modifyMesh(ModifierData *md,
   result_edge_bweight.finish();
   result_edge_crease.finish();
 
-  return result;
+  return *result;
 }
 
 /** \} */

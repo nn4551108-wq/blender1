@@ -58,7 +58,7 @@ class DericheGaussianCoefficients : public CachedResource {
   double non_causal_boundary_coefficient_;
 
  public:
-  DericheGaussianCoefficients(Context &context, float sigma);
+  DericheGaussianCoefficients(const Context &context, float sigma);
 
   const double4 &feedback_coefficients() const;
   const double4 &causal_feedforward_coefficients() const;
@@ -81,7 +81,7 @@ class DericheGaussianCoefficientsContainer : CachedResourceContainer {
    * parameters in the container, if one exists, return it, otherwise, return a newly created one
    * and add it to the container. In both cases, tag the cached resource as needed to keep it
    * cached for the next evaluation. */
-  DericheGaussianCoefficients &get(Context &context, float sigma);
+  DericheGaussianCoefficients &get(const Context &context, float sigma);
 };
 
 }  // namespace blender::compositor

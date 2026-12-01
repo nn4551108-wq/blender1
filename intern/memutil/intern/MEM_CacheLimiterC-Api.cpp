@@ -76,8 +76,8 @@ class MEM_CacheLimiterCClass {
 
 class MEM_CacheLimiterHandleCClass {
  public:
-  MEM_CacheLimiterHandleCClass(void *data_, MEM_CacheLimiterCClass *parent_)
-      : data(data_), parent(parent_)
+  MEM_CacheLimiterHandleCClass(void *data_, MEM_CacheLimiterCClass &parent_)
+      : data(data_), parent(&parent_)
   {
   }
 
@@ -106,7 +106,7 @@ class MEM_CacheLimiterHandleCClass {
 
 handle_t *MEM_CacheLimiterCClass::insert(void *data)
 {
-  cclass_list.push_back(new MEM_CacheLimiterHandleCClass(data, this));
+  cclass_list.push_back(new MEM_CacheLimiterHandleCClass(data, *this));
   list_t::iterator it = cclass_list.end();
   --it;
   cclass_list.back()->set_iter(it);

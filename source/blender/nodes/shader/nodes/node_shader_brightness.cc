@@ -37,13 +37,13 @@ static void node_declare(NodeDeclarationBuilder &b)
   b.add_output<decl::Color>("Color"_ustr);
 }
 
-static int gpu_shader_brightcontrast(GPUMaterial *mat,
-                                     bNode *node,
+static int gpu_shader_brightcontrast(GPUMaterial &mat,
+                                     bNode &node,
                                      bNodeExecData * /*execdata*/,
                                      GPUNodeStack *in,
                                      GPUNodeStack *out)
 {
-  return GPU_stack_link(mat, node, "brightness_contrast", in, out);
+  return GPU_stack_link(mat, &node, "brightness_contrast", in, out);
 }
 
 NODE_SHADER_MATERIALX_BEGIN
@@ -67,7 +67,7 @@ void register_node_type_sh_brightcontrast()
 
   static bke::bNodeType ntype;
 
-  sh_node_type_base(&ntype, "ShaderNodeBrightContrast"_ustr, SH_NODE_BRIGHTCONTRAST);
+  sh_node_type_base(ntype, "ShaderNodeBrightContrast"_ustr, SH_NODE_BRIGHTCONTRAST);
   ntype.ui_name = "Brightness/Contrast";
   ntype.ui_description = "Control the brightness and contrast of the input color";
   ntype.enum_name_legacy = "BRIGHTCONTRAST";

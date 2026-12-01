@@ -89,7 +89,7 @@ void rebuild_slot_user_cache(Main &bmain)
        * have their own Action+Slot. Unfortunately there is no generic looper
        * for embedded IDs. At this moment the only animatable embedded ID is a
        * node tree. */
-      bNodeTree *node_tree = bke::node_tree_from_id(id);
+      bNodeTree *node_tree = bke::node_tree_from_id(*id);
       if (node_tree) {
         visit_id(&node_tree->id);
       }

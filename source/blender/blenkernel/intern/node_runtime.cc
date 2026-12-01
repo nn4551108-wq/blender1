@@ -95,7 +95,7 @@ static void update_socket_vectors_and_owner_node(const bNodeTree &ntree)
 
 static void update_panels(const bNodeTree &ntree)
 {
-  bNodeTreeRuntime &tree_runtime = *ntree.runtime;
+  const bNodeTreeRuntime &tree_runtime = *ntree.runtime;
   for (bNode *node : tree_runtime.nodes_by_id) {
     bNodeRuntime &node_runtime = *node->runtime;
     node_runtime.panels.reinitialize(node->num_panel_states);
@@ -104,7 +104,7 @@ static void update_panels(const bNodeTree &ntree)
 
 static void update_internal_link_inputs(const bNodeTree &ntree)
 {
-  bNodeTreeRuntime &tree_runtime = *ntree.runtime;
+  const bNodeTreeRuntime &tree_runtime = *ntree.runtime;
   for (bNode *node : tree_runtime.nodes_by_id) {
     for (bNodeSocket *socket : node->runtime->outputs) {
       socket->runtime->internal_link_input = nullptr;
@@ -117,7 +117,7 @@ static void update_internal_link_inputs(const bNodeTree &ntree)
 
 static void update_directly_linked_links_and_sockets(const bNodeTree &ntree)
 {
-  bNodeTreeRuntime &tree_runtime = *ntree.runtime;
+  const bNodeTreeRuntime &tree_runtime = *ntree.runtime;
   for (bNode *node : tree_runtime.nodes_by_id) {
     for (bNodeSocket *socket : node->runtime->inputs) {
       socket->runtime->directly_linked_links.clear();
@@ -150,7 +150,7 @@ static void update_directly_linked_links_and_sockets(const bNodeTree &ntree)
     }
   }
   for (bNodeSocket *socket : tree_runtime.input_sockets) {
-    for (bNodeLink *link : socket->runtime->directly_linked_links) {
+    for (const bNodeLink *link : socket->runtime->directly_linked_links) {
       /* Do this after sorting the input links. */
       socket->runtime->directly_linked_sockets.append(link->fromsock);
     }
@@ -214,11 +214,11 @@ static void find_logical_origins_for_socket_recursive(
 static void update_logically_linked_sockets(const bNodeTree &ntree)
 {
   /* Compute logically linked sockets to inputs. */
-  bNodeTreeRuntime &tree_runtime = *ntree.runtime;
+  const bNodeTreeRuntime &tree_runtime = *ntree.runtime;
   Span<bNode *> nodes = tree_runtime.nodes_by_id;
   threading::parallel_for(nodes.index_range(), 128, [&](const IndexRange range) {
     for (const int i : range) {
-      bNode &node = *nodes[i];
+      const bNode &node = *nodes[i];
       for (bNodeSocket *socket : node.runtime->inputs) {
         Vector<bNodeSocket *, 16> sockets_in_current_chain;
         socket->runtime->logically_linked_sockets.clear();
@@ -236,7 +236,7 @@ static void update_logically_linked_sockets(const bNodeTree &ntree)
   /* Clear logically linked sockets to outputs. */
   threading::parallel_for(nodes.index_range(), 128, [&](const IndexRange range) {
     for (const int i : range) {
-      bNode &node = *nodes[i];
+      const bNode &node = *nodes[i];
       for (bNodeSocket *socket : node.runtime->outputs) {
         socket->runtime->logically_linked_sockets.clear();
       }
@@ -265,7 +265,7 @@ static void update_nodes_by_type(const bNodeTree &ntree)
 
 static void update_sockets_by_identifier(const bNodeTree &ntree)
 {
-  bNodeTreeRuntime &tree_runtime = *ntree.runtime;
+  const bNodeTreeRuntime &tree_runtime = *ntree.runtime;
   Span<bNode *> nodes = tree_runtime.nodes_by_id;
   threading::parallel_for(nodes.index_range(), 128, [&](const IndexRange range) {
     for (bNode *node : nodes.slice(range)) {
@@ -293,7 +293,7 @@ struct ToposortNodeState {
   bool is_in_stack = false;
 };
 
-static Vector<const bNode *> get_implicit_origin_nodes(const bNodeTree &ntree, bNode &node)
+static Vector<const bNode *> get_implicit_origin_nodes(const bNodeTree &ntree, const bNode &node)
 {
   Vector<const bNode *> origin_nodes;
   if (all_zone_output_node_types().contains(node.type_legacy)) {
@@ -311,7 +311,7 @@ static Vector<const bNode *> get_implicit_origin_nodes(const bNodeTree &ntree, b
   return origin_nodes;
 }
 
-static Vector<const bNode *> get_implicit_target_nodes(const bNodeTree &ntree, bNode &node)
+static Vector<const bNode *> get_implicit_target_nodes(const bNodeTree &ntree, const bNode &node)
 {
   Vector<const bNode *> target_nodes;
   if (all_zone_input_node_types().contains(node.type_legacy)) {
@@ -378,7 +378,7 @@ static void toposort_from_start_node(const bNodeTree &ntree,
         item.link_index = 0;
         continue;
       }
-      bNodeLink &link = *linked_links[item.link_index];
+      const bNodeLink &link = *linked_links[item.link_index];
       if (!link.is_available()) {
         /* Ignore unavailable links. */
         item.link_index++;
@@ -486,7 +486,7 @@ static void update_root_frames(const bNodeTree &ntree)
 
 static void update_direct_frames_childrens(const bNodeTree &ntree)
 {
-  bNodeTreeRuntime &tree_runtime = *ntree.runtime;
+  const bNodeTreeRuntime &tree_runtime = *ntree.runtime;
   Span<bNode *> nodes = tree_runtime.nodes_by_id;
 
   for (bNode *node : nodes) {

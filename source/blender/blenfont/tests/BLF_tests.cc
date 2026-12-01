@@ -91,7 +91,7 @@ TEST_F(BlfMetricsTest, get_vfont_metrics)
   float ascend_ratio = 0.0f;
   float em_ratio = 0.0f;
   float scale = 0.0f;
-  const bool has_metrics = BLF_get_vfont_metrics(id, &ascend_ratio, &em_ratio, &scale);
+  const bool has_metrics = BLF_get_vfont_metrics(id, ascend_ratio, em_ratio, scale);
   EXPECT_TRUE(has_metrics);
   EXPECT_TRUE(ascend_ratio == 0.8f);
   EXPECT_TRUE(em_ratio == 1.0f);

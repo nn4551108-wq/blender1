@@ -110,15 +110,15 @@ struct MovieWriter {
 #  endif
 };
 
-bool movie_audio_open(MovieWriter *context,
+bool movie_audio_open(MovieWriter &context,
                       const Scene *scene,
                       int start_frame,
                       int mixrate,
                       float volume,
                       ReportList *reports);
-void movie_audio_close(MovieWriter *context, bool is_autosplit);
+void movie_audio_close(MovieWriter &context, bool is_autosplit);
 
-AVStream *alloc_audio_stream(MovieWriter *context,
+AVStream *alloc_audio_stream(MovieWriter &context,
                              int audio_mixrate,
                              int audio_channels,
                              AVCodecID codec_id,
@@ -129,7 +129,7 @@ AVStream *alloc_audio_stream(MovieWriter *context,
  * Write audio up to the given time, but only as long as it doesn't depend on animation after
  * \a frame_final, since the audio properties of later frames might not be known yet.
  */
-void write_audio_frames(MovieWriter *context, double to_pts, int frame_final);
+void write_audio_frames(MovieWriter &context, double to_pts, int frame_final);
 
 }  // namespace blender
 

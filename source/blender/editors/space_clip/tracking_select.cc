@@ -80,54 +80,54 @@ static float mouse_to_slide_zone_distance_squared(const float co[2],
 }
 
 static float mouse_to_search_corner_distance_squared(
-    const MovieTrackingMarker *marker, const float co[2], int corner, int width, int height)
+    const MovieTrackingMarker &marker, const float co[2], int corner, int width, int height)
 {
   float side_zone[2];
   if (corner == 0) {
-    side_zone[0] = marker->pos[0] + marker->search_max[0];
-    side_zone[1] = marker->pos[1] + marker->search_min[1];
+    side_zone[0] = marker.pos[0] + marker.search_max[0];
+    side_zone[1] = marker.pos[1] + marker.search_min[1];
   }
   else {
-    side_zone[0] = marker->pos[0] + marker->search_min[0];
-    side_zone[1] = marker->pos[1] + marker->search_max[1];
+    side_zone[0] = marker.pos[0] + marker.search_min[0];
+    side_zone[1] = marker.pos[1] + marker.search_max[1];
   }
   return mouse_to_slide_zone_distance_squared(co, side_zone, width, height);
 }
 
 static float mouse_to_closest_pattern_corner_distance_squared(
-    const MovieTrackingMarker *marker, const float co[2], int width, int height, int *r_corner)
+    const MovieTrackingMarker &marker, const float co[2], int width, int height, int &r_corner)
 {
   float min_distance_squared = FLT_MAX;
   for (int i = 0; i < 4; i++) {
     float corner_co[2];
-    add_v2_v2v2(corner_co, marker->pattern_corners[i], marker->pos);
+    add_v2_v2v2(corner_co, marker.pattern_corners[i], marker.pos);
     float distance_squared = mouse_to_slide_zone_distance_squared(co, corner_co, width, height);
     if (distance_squared < min_distance_squared) {
       min_distance_squared = distance_squared;
-      *r_corner = i;
+      r_corner = i;
     }
   }
   return min_distance_squared;
 }
 
-static float mouse_to_offset_distance_squared(const MovieTrackingTrack *track,
-                                              const MovieTrackingMarker *marker,
+static float mouse_to_offset_distance_squared(const MovieTrackingTrack &track,
+                                              const MovieTrackingMarker &marker,
                                               const float co[2],
                                               int width,
                                               int height)
 {
   float pos[2];
-  add_v2_v2v2(pos, marker->pos, track->offset);
+  add_v2_v2v2(pos, marker.pos, track.offset);
   return mouse_to_slide_zone_distance_squared(co, pos, width, height);
 }
 
-static float mouse_to_tilt_distance_squared(const MovieTrackingMarker *marker,
+static float mouse_to_tilt_distance_squared(const MovieTrackingMarker &marker,
                                             const float co[2],
                                             int width,
                                             int height)
 {
   float slider[2];
-  slide_marker_tilt_slider(marker->pos, marker->pattern_corners, slider);
+  slide_marker_tilt_slider(marker.pos, marker.pattern_corners, slider);
   return mouse_to_slide_zone_distance_squared(co, slider, width, height);
 }
 
@@ -163,67 +163,67 @@ static float mouse_to_closest_corners_edge_distance_squared(const float co[2],
   return min_distance_squared;
 }
 
-static float mouse_to_closest_pattern_edge_distance_squared(const MovieTrackingMarker *marker,
+static float mouse_to_closest_pattern_edge_distance_squared(const MovieTrackingMarker &marker,
                                                             const float co[2],
                                                             int width,
                                                             int height)
 {
   return mouse_to_closest_corners_edge_distance_squared(
-      co, marker->pos, marker->pattern_corners, width, height);
+      co, marker.pos, marker.pattern_corners, width, height);
 }
 
-static float mouse_to_closest_search_edge_distance_squared(const MovieTrackingMarker *marker,
+static float mouse_to_closest_search_edge_distance_squared(const MovieTrackingMarker &marker,
                                                            const float co[2],
                                                            int width,
                                                            int height)
 {
   const float corners[4][2] = {
-      {marker->search_min[0], marker->search_min[1]},
-      {marker->search_max[0], marker->search_min[1]},
-      {marker->search_max[0], marker->search_max[1]},
-      {marker->search_min[0], marker->search_max[1]},
+      {marker.search_min[0], marker.search_min[1]},
+      {marker.search_max[0], marker.search_min[1]},
+      {marker.search_max[0], marker.search_max[1]},
+      {marker.search_min[0], marker.search_max[1]},
   };
 
-  return mouse_to_closest_corners_edge_distance_squared(co, marker->pos, corners, width, height);
+  return mouse_to_closest_corners_edge_distance_squared(co, marker.pos, corners, width, height);
 }
 
-PointTrackPick ed_tracking_pick_point_track(const TrackPickOptions *options,
-                                            bContext *C,
+PointTrackPick ed_tracking_pick_point_track(const TrackPickOptions &options,
+                                            const bContext &C,
                                             const float co[2])
 {
-  SpaceClip *space_clip = CTX_wm_space_clip(C);
+  const SpaceClip *space_clip = CTX_wm_space_clip(C);
 
   int width, height;
-  ED_space_clip_get_size(space_clip, &width, &height);
+  ED_space_clip_get_size(*space_clip, width, height);
   if (width == 0 || height == 0) {
     return point_track_pick_make_null();
   }
 
-  MovieClip *clip = ED_space_clip_get_clip(space_clip);
-  MovieTrackingObject *tracking_object = BKE_tracking_object_get_active(&clip->tracking);
+  const MovieClip &clip = *ED_space_clip_get_clip(*space_clip);
+  MovieTrackingObject &tracking_object = *BKE_tracking_object_get_active(clip.tracking);
 
   const float distance_tolerance_px_squared = math::square(12.0f / space_clip->zoom *
                                                            UI_SCALE_FAC);
   const bool are_disabled_markers_visible = (space_clip->flag & SC_HIDE_DISABLED) == 0;
-  const int framenr = ED_space_clip_get_clip_frame_number(space_clip);
+  const int framenr = ED_space_clip_get_clip_frame_number(*space_clip);
 
   PointTrackPick pick = point_track_pick_make_null();
 
-  for (MovieTrackingTrack &track : tracking_object->tracks) {
+  for (MovieTrackingTrack &track : tracking_object.tracks) {
     const bool is_track_selected = TRACK_VIEW_SELECTED(space_clip, &track);
 
-    if (options->selected_only && !is_track_selected) {
+    if (options.selected_only && !is_track_selected) {
       continue;
     }
-    if (options->unlocked_only && (track.flag & TRACK_LOCKED)) {
+    if (options.unlocked_only && (track.flag & TRACK_LOCKED)) {
       continue;
     }
 
-    MovieTrackingMarker *marker = BKE_tracking_marker_get(&track, framenr);
-    const bool is_marker_enabled = ((marker->flag & MARKER_DISABLED) == 0);
+    MovieTrackingMarker &marker = *BKE_tracking_marker_get(track, framenr);
+    const bool is_marker_enabled = ((marker.flag & MARKER_DISABLED) == 0);
 
     if (!is_marker_enabled) {
-      if (options->enabled_only) {
+      if (options.enabled_only) {
         /* Disabled marker is requested to not be in the pick result, so skip it. */
         continue;
       }
@@ -232,7 +232,7 @@ PointTrackPick ed_tracking_pick_point_track(const TrackPickOptions *options,
        *
        * If the clip editor is not hiding disabled markers, then all disabled markers are visible.
        * Otherwise only disabled marker of the active track is visible. */
-      if (!are_disabled_markers_visible && &track != tracking_object->active_track) {
+      if (!are_disabled_markers_visible && &track != tracking_object.active_track) {
         continue;
       }
     }
@@ -242,10 +242,10 @@ PointTrackPick ed_tracking_pick_point_track(const TrackPickOptions *options,
     /* Initialize the current pick with the offset point of the track. */
     PointTrackPick current_pick = point_track_pick_make_null();
     current_pick.track = &track;
-    current_pick.marker = marker;
+    current_pick.marker = &marker;
     current_pick.area = TRACK_AREA_POINT;
     current_pick.distance_px_squared = mouse_to_offset_distance_squared(
-        &track, marker, co, width, height);
+        track, marker, co, width, height);
 
     /* If search area is visible, check how close to its sliding zones mouse is.
      * NOTE: The search area is only visible for selected tracks. */
@@ -269,7 +269,7 @@ PointTrackPick ed_tracking_pick_point_track(const TrackPickOptions *options,
     if (space_clip->flag & SC_SHOW_MARKER_PATTERN) {
       int current_corner = -1;
       distance_squared = mouse_to_closest_pattern_corner_distance_squared(
-          marker, co, width, height, &current_corner);
+          marker, co, width, height, current_corner);
       if (distance_squared < current_pick.distance_px_squared) {
         current_pick.area = TRACK_AREA_PAT;
         current_pick.area_detail = TRACK_PICK_AREA_DETAIL_POSITION;
@@ -328,26 +328,26 @@ PointTrackPick ed_tracking_pick_point_track(const TrackPickOptions *options,
 }
 
 bool ed_tracking_point_track_pick_can_slide(const SpaceClip *space_clip,
-                                            const PointTrackPick *pick)
+                                            const PointTrackPick &pick)
 {
-  if (pick->track == nullptr) {
+  if (pick.track == nullptr) {
     return false;
   }
 
-  BLI_assert(pick->marker != nullptr);
+  BLI_assert(pick.marker != nullptr);
 
-  if (!TRACK_VIEW_SELECTED(space_clip, pick->track)) {
+  if (!TRACK_VIEW_SELECTED(space_clip, pick.track)) {
     return false;
   }
 
-  if (pick->track->flag & TRACK_LOCKED) {
+  if (pick.track->flag & TRACK_LOCKED) {
     return false;
   }
-  if (pick->marker->flag & MARKER_DISABLED) {
+  if (pick.marker->flag & MARKER_DISABLED) {
     return false;
   }
 
-  return pick->area_detail != TRACK_PICK_AREA_DETAIL_EDGE;
+  return pick.area_detail != TRACK_PICK_AREA_DETAIL_EDGE;
 }
 
 /** \} */
@@ -376,32 +376,31 @@ static float mouse_to_plane_slide_zone_distance_squared(const float co[2],
   return square_f(pixel_co[0] - pixel_slide_zone[0]) + square_f(pixel_co[1] - pixel_slide_zone[1]);
 }
 
-PlaneTrackPick ed_tracking_pick_plane_track(const TrackPickOptions *options,
-                                            bContext *C,
+PlaneTrackPick ed_tracking_pick_plane_track(const TrackPickOptions &options,
+                                            const bContext &C,
                                             const float co[2])
 {
-  SpaceClip *space_clip = CTX_wm_space_clip(C);
+  const SpaceClip &space_clip = *CTX_wm_space_clip(C);
 
   int width, height;
-  ED_space_clip_get_size(space_clip, &width, &height);
+  ED_space_clip_get_size(space_clip, width, height);
   if (width == 0 || height == 0) {
     return plane_track_pick_make_null();
   }
 
-  MovieClip *clip = ED_space_clip_get_clip(space_clip);
-  MovieTrackingObject *tracking_object = BKE_tracking_object_get_active(&clip->tracking);
+  const MovieClip &clip = *ED_space_clip_get_clip(space_clip);
+  MovieTrackingObject &tracking_object = *BKE_tracking_object_get_active(clip.tracking);
   const int framenr = ED_space_clip_get_clip_frame_number(space_clip);
 
-  const float distance_tolerance_px_squared = math::square(12.0f / space_clip->zoom *
-                                                           UI_SCALE_FAC);
+  const float distance_tolerance_px_squared = math::square(12.0f / space_clip.zoom * UI_SCALE_FAC);
   PlaneTrackPick pick = plane_track_pick_make_null();
 
-  for (MovieTrackingPlaneTrack &plane_track : tracking_object->plane_tracks) {
-    if (options->selected_only && !PLANE_TRACK_VIEW_SELECTED(&plane_track)) {
+  for (MovieTrackingPlaneTrack &plane_track : tracking_object.plane_tracks) {
+    if (options.selected_only && !PLANE_TRACK_VIEW_SELECTED(&plane_track)) {
       continue;
     }
 
-    MovieTrackingPlaneMarker *plane_marker = BKE_tracking_plane_marker_get(&plane_track, framenr);
+    MovieTrackingPlaneMarker *plane_marker = BKE_tracking_plane_marker_get(plane_track, framenr);
 
     PlaneTrackPick current_pick = plane_track_pick_make_null();
     current_pick.plane_track = &plane_track;
@@ -439,19 +438,19 @@ PlaneTrackPick ed_tracking_pick_plane_track(const TrackPickOptions *options,
   return pick;
 }
 
-bool ed_tracking_plane_track_pick_can_slide(const PlaneTrackPick *pick)
+bool ed_tracking_plane_track_pick_can_slide(const PlaneTrackPick &pick)
 {
-  if (pick->plane_track == nullptr) {
+  if (pick.plane_track == nullptr) {
     return false;
   }
 
-  BLI_assert(pick->plane_marker != nullptr);
+  BLI_assert(pick.plane_marker != nullptr);
 
-  if (!PLANE_TRACK_VIEW_SELECTED(pick->plane_track)) {
+  if (!PLANE_TRACK_VIEW_SELECTED(pick.plane_track)) {
     return false;
   }
 
-  return pick->corner_index != -1;
+  return pick.corner_index != -1;
 }
 
 /** \} */
@@ -470,19 +469,19 @@ BLI_INLINE TrackingPick tracking_pick_make_null()
   return result;
 }
 
-static bool tracking_should_prefer_point_track(bContext *C,
-                                               const PointTrackPick *point_track_pick,
-                                               const PlaneTrackPick *plane_track_pick)
+static bool tracking_should_prefer_point_track(const bContext &C,
+                                               const PointTrackPick &point_track_pick,
+                                               const PlaneTrackPick &plane_track_pick)
 {
   /* Simple case: one of the pick results is empty, so prefer the other one. */
-  if (point_track_pick->track == nullptr) {
+  if (point_track_pick.track == nullptr) {
     return false;
   }
-  if (plane_track_pick->plane_track == nullptr) {
+  if (plane_track_pick.plane_track == nullptr) {
     return true;
   }
 
-  SpaceClip *space_clip = CTX_wm_space_clip(C);
+  const SpaceClip *space_clip = CTX_wm_space_clip(C);
 
   /* If one of the picks can be slid prefer it. */
   const bool can_slide_point_track = ed_tracking_point_track_pick_can_slide(space_clip,
@@ -496,14 +495,14 @@ static bool tracking_should_prefer_point_track(bContext *C,
   }
 
   /* Prefer the closest pick. */
-  if (point_track_pick->distance_px_squared > plane_track_pick->distance_px_squared) {
+  if (point_track_pick.distance_px_squared > plane_track_pick.distance_px_squared) {
     return false;
   }
   return true;
 }
 
-TrackingPick ed_tracking_pick_closest(const TrackPickOptions *options,
-                                      bContext *C,
+TrackingPick ed_tracking_pick_closest(const TrackPickOptions &options,
+                                      const bContext &C,
                                       const float co[2])
 {
   TrackingPick pick;
@@ -511,7 +510,7 @@ TrackingPick ed_tracking_pick_closest(const TrackPickOptions *options,
   pick.point_track_pick = ed_tracking_pick_point_track(options, C, co);
   pick.plane_track_pick = ed_tracking_pick_plane_track(options, C, co);
 
-  if (tracking_should_prefer_point_track(C, &pick.point_track_pick, &pick.plane_track_pick)) {
+  if (tracking_should_prefer_point_track(C, pick.point_track_pick, pick.plane_track_pick)) {
     pick.plane_track_pick = plane_track_pick_make_null();
   }
   else {
@@ -527,16 +526,16 @@ TrackingPick ed_tracking_pick_closest(const TrackPickOptions *options,
 /** \name Deselect Utilities
  * \{ */
 
-void ed_tracking_deselect_all_tracks(ListBaseT<MovieTrackingTrack> *tracks_base)
+void ed_tracking_deselect_all_tracks(ListBaseT<MovieTrackingTrack> &tracks_base)
 {
-  for (MovieTrackingTrack &track : *tracks_base) {
+  for (MovieTrackingTrack &track : tracks_base) {
     BKE_tracking_track_flag_clear(&track, TRACK_AREA_ALL, TRACK_SELECT);
   }
 }
 
-void ed_tracking_deselect_all_plane_tracks(ListBaseT<MovieTrackingPlaneTrack> *plane_tracks_base)
+void ed_tracking_deselect_all_plane_tracks(ListBaseT<MovieTrackingPlaneTrack> &plane_tracks_base)
 {
-  for (MovieTrackingPlaneTrack &plane_track : *plane_tracks_base) {
+  for (MovieTrackingPlaneTrack &plane_track : plane_tracks_base) {
     plane_track.flag &= ~PLANE_TRACK_SELECT;
   }
 }
@@ -549,7 +548,7 @@ void ed_tracking_deselect_all_plane_tracks(ListBaseT<MovieTrackingPlaneTrack> *p
 
 static bool select_poll(bContext *C)
 {
-  SpaceClip *sc = CTX_wm_space_clip(C);
+  const SpaceClip *sc = CTX_wm_space_clip(*C);
 
   if (sc) {
     return sc->clip && sc->view == SC_VIEW_CLIP;
@@ -560,9 +559,9 @@ static bool select_poll(bContext *C)
 
 static wmOperatorStatus select_exec(bContext *C, wmOperator *op)
 {
-  SpaceClip *sc = CTX_wm_space_clip(C);
-  MovieClip *clip = ED_space_clip_get_clip(sc);
-  MovieTracking *tracking = &clip->tracking;
+  const SpaceClip *sc = CTX_wm_space_clip(*C);
+  MovieClip &clip = *ED_space_clip_get_clip(*sc);
+  MovieTracking &tracking = clip.tracking;
   MovieTrackingObject *tracking_object = BKE_tracking_object_get_active(tracking);
   const bool extend = RNA_boolean_get(op->ptr, "extend");
   const bool deselect_all = RNA_boolean_get(op->ptr, "deselect_all");
@@ -571,14 +570,14 @@ static wmOperatorStatus select_exec(bContext *C, wmOperator *op)
   RNA_float_get_array(op->ptr, "location", co);
 
   const TrackPickOptions options = ed_tracking_pick_options_defaults();
-  const TrackingPick pick = ed_tracking_pick_closest(&options, C, co);
+  const TrackingPick pick = ed_tracking_pick_closest(options, *C, co);
 
   /* Special code which allows to slide a marker which belongs to currently selected but not yet
    * active track. If such track is found activate it and return pass-though so that marker slide
    * operator can be used immediately after.
    * This logic makes it convenient to slide markers when left mouse selection is used. Without it
    * selection will be lost which causes inconvenience for the VFX artist. */
-  if (!extend && ed_tracking_pick_can_slide(sc, &pick)) {
+  if (!extend && ed_tracking_pick_can_slide(sc, pick)) {
     if (pick.point_track_pick.track != nullptr) {
       tracking_object->active_track = pick.point_track_pick.track;
       tracking_object->active_plane_track = nullptr;
@@ -588,18 +587,18 @@ static wmOperatorStatus select_exec(bContext *C, wmOperator *op)
       tracking_object->active_plane_track = pick.plane_track_pick.plane_track;
     }
 
-    WM_event_add_notifier(C, NC_GEOM | ND_SELECT, nullptr);
-    DEG_id_tag_update(&clip->id, ID_RECALC_SELECT);
+    WM_event_add_notifier(*C, NC_GEOM | ND_SELECT, nullptr);
+    DEG_id_tag_update(&clip.id, ID_RECALC_SELECT);
 
     return OPERATOR_PASS_THROUGH;
   }
 
   ClipViewLockState lock_state;
-  ED_clip_view_lock_state_store(C, &lock_state);
+  ED_clip_view_lock_state_store(*C, lock_state);
 
   if (pick.point_track_pick.track != nullptr) {
     if (!extend) {
-      ed_tracking_deselect_all_plane_tracks(&tracking_object->plane_tracks);
+      ed_tracking_deselect_all_plane_tracks(tracking_object->plane_tracks);
     }
 
     MovieTrackingTrack *track = pick.point_track_pick.track;
@@ -630,7 +629,7 @@ static wmOperatorStatus select_exec(bContext *C, wmOperator *op)
   }
   else if (pick.plane_track_pick.plane_track != nullptr) {
     if (!extend) {
-      ed_tracking_deselect_all_tracks(&tracking_object->tracks);
+      ed_tracking_deselect_all_tracks(tracking_object->tracks);
     }
 
     MovieTrackingPlaneTrack *plane_track = pick.plane_track_pick.plane_track;
@@ -648,16 +647,16 @@ static wmOperatorStatus select_exec(bContext *C, wmOperator *op)
     tracking_object->active_plane_track = plane_track;
   }
   else if (deselect_all) {
-    ed_tracking_deselect_all_tracks(&tracking_object->tracks);
-    ed_tracking_deselect_all_plane_tracks(&tracking_object->plane_tracks);
+    ed_tracking_deselect_all_tracks(tracking_object->tracks);
+    ed_tracking_deselect_all_plane_tracks(tracking_object->plane_tracks);
   }
 
-  ED_clip_view_lock_state_restore_no_jump(C, &lock_state);
+  ED_clip_view_lock_state_restore_no_jump(*C, lock_state);
 
   BKE_tracking_dopesheet_tag_update(tracking);
 
-  WM_event_add_notifier(C, NC_GEOM | ND_SELECT, nullptr);
-  DEG_id_tag_update(&clip->id, ID_RECALC_SELECT);
+  WM_event_add_notifier(*C, NC_GEOM | ND_SELECT, nullptr);
+  DEG_id_tag_update(&clip.id, ID_RECALC_SELECT);
 
   /* Pass-through + finished to allow tweak to transform. */
   return OPERATOR_FINISHED | OPERATOR_PASS_THROUGH;
@@ -665,8 +664,8 @@ static wmOperatorStatus select_exec(bContext *C, wmOperator *op)
 
 static wmOperatorStatus select_invoke(bContext *C, wmOperator *op, const wmEvent *event)
 {
-  SpaceClip *sc = CTX_wm_space_clip(C);
-  ARegion *region = CTX_wm_region(C);
+  const SpaceClip &sc = *CTX_wm_space_clip(*C);
+  const ARegion &region = *CTX_wm_region(*C);
 
   float co[2];
   ED_clip_mouse_pos(sc, region, event->mval, co);
@@ -732,39 +731,39 @@ bool ED_clip_can_select(bContext *C)
 
 static wmOperatorStatus box_select_exec(bContext *C, wmOperator *op)
 {
-  SpaceClip *sc = CTX_wm_space_clip(C);
-  ARegion *region = CTX_wm_region(C);
+  const SpaceClip &sc = *CTX_wm_space_clip(*C);
+  const ARegion &region = *CTX_wm_region(*C);
 
-  MovieClip *clip = ED_space_clip_get_clip(sc);
-  const MovieTrackingObject *tracking_object = BKE_tracking_object_get_active(&clip->tracking);
+  MovieClip &clip = *ED_space_clip_get_clip(sc);
+  const MovieTrackingObject &tracking_object = *BKE_tracking_object_get_active(clip.tracking);
   rcti rect;
   rctf rectf;
   bool changed = false;
   int framenr = ED_space_clip_get_clip_frame_number(sc);
 
   /* get rectangle from operator */
-  WM_operator_properties_border_to_rcti(op, &rect);
+  WM_operator_properties_border_to_rcti(*op, rect);
 
-  ED_clip_point_stable_pos(sc, region, rect.xmin, rect.ymin, &rectf.xmin, &rectf.ymin);
-  ED_clip_point_stable_pos(sc, region, rect.xmax, rect.ymax, &rectf.xmax, &rectf.ymax);
+  ED_clip_point_stable_pos(sc, region, rect.xmin, rect.ymin, rectf.xmin, rectf.ymin);
+  ED_clip_point_stable_pos(sc, region, rect.xmax, rect.ymax, rectf.xmax, rectf.ymax);
 
   const eSelectOp sel_op = RNA_enum_get<eSelectOp>(op->ptr, "mode");
   const bool select = (sel_op != SEL_OP_SUB);
   if (SEL_OP_USE_PRE_DESELECT(sel_op)) {
-    ED_clip_select_all(sc, SEL_DESELECT, nullptr);
+    ED_clip_select_all(&sc, SEL_DESELECT, nullptr);
     changed = true;
   }
 
   /* do actual selection */
-  for (MovieTrackingTrack &track : tracking_object->tracks) {
+  for (MovieTrackingTrack &track : tracking_object.tracks) {
     if (track.flag & TRACK_HIDDEN) {
       continue;
     }
 
-    const MovieTrackingMarker *marker = BKE_tracking_marker_get(&track, framenr);
+    const MovieTrackingMarker *marker = BKE_tracking_marker_get(track, framenr);
 
-    if (ED_space_clip_marker_is_visible(sc, tracking_object, &track, marker)) {
-      if (BLI_rctf_isect_pt_v(&rectf, marker->pos)) {
+    if (ED_space_clip_marker_is_visible(sc, tracking_object, track, marker)) {
+      if (BLI_rctf_isect_pt_v(rectf, marker->pos)) {
         if (select) {
           BKE_tracking_track_flag_set(&track, TRACK_AREA_ALL, TRACK_SELECT);
         }
@@ -776,16 +775,16 @@ static wmOperatorStatus box_select_exec(bContext *C, wmOperator *op)
     }
   }
 
-  for (MovieTrackingPlaneTrack &plane_track : tracking_object->plane_tracks) {
+  for (MovieTrackingPlaneTrack &plane_track : tracking_object.plane_tracks) {
     if (plane_track.flag & PLANE_TRACK_HIDDEN) {
       continue;
     }
 
-    const MovieTrackingPlaneMarker *plane_marker = BKE_tracking_plane_marker_get(&plane_track,
+    const MovieTrackingPlaneMarker *plane_marker = BKE_tracking_plane_marker_get(plane_track,
                                                                                  framenr);
 
     for (int i = 0; i < 4; i++) {
-      if (BLI_rctf_isect_pt_v(&rectf, plane_marker->corners[i])) {
+      if (BLI_rctf_isect_pt_v(rectf, plane_marker->corners[i])) {
         if (select) {
           plane_track.flag |= PLANE_TRACK_SELECT;
         }
@@ -798,10 +797,10 @@ static wmOperatorStatus box_select_exec(bContext *C, wmOperator *op)
   }
 
   if (changed) {
-    BKE_tracking_dopesheet_tag_update(&clip->tracking);
+    BKE_tracking_dopesheet_tag_update(clip.tracking);
 
-    WM_event_add_notifier(C, NC_GEOM | ND_SELECT, nullptr);
-    DEG_id_tag_update(&clip->id, ID_RECALC_SELECT);
+    WM_event_add_notifier(*C, NC_GEOM | ND_SELECT, nullptr);
+    DEG_id_tag_update(&clip.id, ID_RECALC_SELECT);
 
     return OPERATOR_FINISHED;
   }
@@ -826,8 +825,8 @@ void CLIP_OT_select_box(wmOperatorType *ot)
   ot->flag = OPTYPE_UNDO;
 
   /* properties */
-  WM_operator_properties_gesture_box(ot);
-  WM_operator_properties_select_operation_simple(ot);
+  WM_operator_properties_gesture_box(*ot);
+  WM_operator_properties_select_operation_simple(*ot);
 }
 
 /** \} */
@@ -836,35 +835,35 @@ void CLIP_OT_select_box(wmOperatorType *ot)
 /** \name Lasso Select Operator
  * \{ */
 
-static int do_lasso_select_marker(bContext *C, const Span<int2> mcoords, bool select)
+static int do_lasso_select_marker(const bContext &C, const Span<int2> mcoords, bool select)
 {
-  SpaceClip *sc = CTX_wm_space_clip(C);
-  ARegion *region = CTX_wm_region(C);
+  const SpaceClip &sc = *CTX_wm_space_clip(C);
+  const ARegion *region = CTX_wm_region(C);
 
-  MovieClip *clip = ED_space_clip_get_clip(sc);
-  const MovieTrackingObject *tracking_object = BKE_tracking_object_get_active(&clip->tracking);
+  MovieClip &clip = *ED_space_clip_get_clip(sc);
+  const MovieTrackingObject &tracking_object = *BKE_tracking_object_get_active(clip.tracking);
   rcti rect;
   bool changed = false;
   const int framenr = ED_space_clip_get_clip_frame_number(sc);
 
   /* get rectangle from operator */
-  BLI_lasso_boundbox(&rect, mcoords);
+  BLI_lasso_boundbox(rect, mcoords);
 
   /* do actual selection */
-  for (MovieTrackingTrack &track : tracking_object->tracks) {
+  for (MovieTrackingTrack &track : tracking_object.tracks) {
     if (track.flag & TRACK_HIDDEN) {
       continue;
     }
 
-    const MovieTrackingMarker *marker = BKE_tracking_marker_get(&track, framenr);
+    const MovieTrackingMarker *marker = BKE_tracking_marker_get(track, framenr);
 
-    if (ED_space_clip_marker_is_visible(sc, tracking_object, &track, marker)) {
+    if (ED_space_clip_marker_is_visible(sc, tracking_object, track, marker)) {
       float screen_co[2];
 
       /* marker in screen coords */
-      ED_clip_point_stable_pos__reverse(sc, region, marker->pos, screen_co);
+      ED_clip_point_stable_pos__reverse(sc, *region, marker->pos, screen_co);
 
-      if (BLI_rcti_isect_pt(&rect, screen_co[0], screen_co[1]) &&
+      if (BLI_rcti_isect_pt(rect, screen_co[0], screen_co[1]) &&
           BLI_lasso_is_point_inside(mcoords, screen_co[0], screen_co[1], V2D_IS_CLIPPED))
       {
         if (select) {
@@ -879,21 +878,21 @@ static int do_lasso_select_marker(bContext *C, const Span<int2> mcoords, bool se
     }
   }
 
-  for (MovieTrackingPlaneTrack &plane_track : tracking_object->plane_tracks) {
+  for (MovieTrackingPlaneTrack &plane_track : tracking_object.plane_tracks) {
     if (plane_track.flag & PLANE_TRACK_HIDDEN) {
       continue;
     }
 
-    const MovieTrackingPlaneMarker *plane_marker = BKE_tracking_plane_marker_get(&plane_track,
+    const MovieTrackingPlaneMarker *plane_marker = BKE_tracking_plane_marker_get(plane_track,
                                                                                  framenr);
 
     for (int i = 0; i < 4; i++) {
       float screen_co[2];
 
       /* marker in screen coords */
-      ED_clip_point_stable_pos__reverse(sc, region, plane_marker->corners[i], screen_co);
+      ED_clip_point_stable_pos__reverse(sc, *region, plane_marker->corners[i], screen_co);
 
-      if (BLI_rcti_isect_pt(&rect, screen_co[0], screen_co[1]) &&
+      if (BLI_rcti_isect_pt(rect, screen_co[0], screen_co[1]) &&
           BLI_lasso_is_point_inside(mcoords, screen_co[0], screen_co[1], V2D_IS_CLIPPED))
       {
         if (select) {
@@ -909,10 +908,10 @@ static int do_lasso_select_marker(bContext *C, const Span<int2> mcoords, bool se
   }
 
   if (changed) {
-    BKE_tracking_dopesheet_tag_update(&clip->tracking);
+    BKE_tracking_dopesheet_tag_update(clip.tracking);
 
     WM_event_add_notifier(C, NC_GEOM | ND_SELECT, nullptr);
-    DEG_id_tag_update(&clip->id, ID_RECALC_SELECT);
+    DEG_id_tag_update(&clip.id, ID_RECALC_SELECT);
   }
 
   return changed;
@@ -920,7 +919,7 @@ static int do_lasso_select_marker(bContext *C, const Span<int2> mcoords, bool se
 
 static wmOperatorStatus clip_lasso_select_exec(bContext *C, wmOperator *op)
 {
-  const Array<int2> mcoords = WM_gesture_lasso_path_to_array(C, op);
+  const Array<int2> mcoords = WM_gesture_lasso_path_to_array(C, *op);
 
   if (mcoords.is_empty()) {
     return OPERATOR_PASS_THROUGH;
@@ -929,11 +928,11 @@ static wmOperatorStatus clip_lasso_select_exec(bContext *C, wmOperator *op)
   const eSelectOp sel_op = RNA_enum_get<eSelectOp>(op->ptr, "mode");
   const bool select = (sel_op != SEL_OP_SUB);
   if (SEL_OP_USE_PRE_DESELECT(sel_op)) {
-    SpaceClip *sc = CTX_wm_space_clip(C);
+    const SpaceClip *sc = CTX_wm_space_clip(*C);
     ED_clip_select_all(sc, SEL_DESELECT, nullptr);
   }
 
-  do_lasso_select_marker(C, mcoords, select);
+  do_lasso_select_marker(*C, mcoords, select);
 
   return OPERATOR_FINISHED;
 }
@@ -956,8 +955,8 @@ void CLIP_OT_select_lasso(wmOperatorType *ot)
   ot->flag = OPTYPE_UNDO | OPTYPE_DEPENDS_ON_CURSOR;
 
   /* properties */
-  WM_operator_properties_gesture_lasso(ot);
-  WM_operator_properties_select_operation_simple(ot);
+  WM_operator_properties_gesture_lasso(*ot);
+  WM_operator_properties_select_operation_simple(*ot);
 }
 
 /** \} */
@@ -979,20 +978,20 @@ static int point_inside_ellipse(const float point[2],
   return x * x + y * y < 1.0f;
 }
 
-static int marker_inside_ellipse(const MovieTrackingMarker *marker,
+static int marker_inside_ellipse(const MovieTrackingMarker &marker,
                                  const float offset[2],
                                  const float ellipse[2])
 {
-  return point_inside_ellipse(marker->pos, offset, ellipse);
+  return point_inside_ellipse(marker.pos, offset, ellipse);
 }
 
 static wmOperatorStatus circle_select_exec(bContext *C, wmOperator *op)
 {
-  SpaceClip *sc = CTX_wm_space_clip(C);
-  ARegion *region = CTX_wm_region(C);
+  const SpaceClip &sc = *CTX_wm_space_clip(*C);
+  const ARegion &region = *CTX_wm_region(*C);
 
-  MovieClip *clip = ED_space_clip_get_clip(sc);
-  const MovieTrackingObject *tracking_object = BKE_tracking_object_get_active(&clip->tracking);
+  MovieClip &clip = *ED_space_clip_get_clip(sc);
+  const MovieTrackingObject &tracking_object = *BKE_tracking_object_get_active(clip.tracking);
   int width, height;
   bool changed = false;
   float zoomx, zoomy, offset[2], ellipse[2];
@@ -1008,29 +1007,29 @@ static wmOperatorStatus circle_select_exec(bContext *C, wmOperator *op)
       WM_gesture_is_modal_first(static_cast<wmGesture *>(op->customdata)));
   const bool select = (sel_op != SEL_OP_SUB);
   if (SEL_OP_USE_PRE_DESELECT(sel_op)) {
-    ED_clip_select_all(sc, SEL_DESELECT, nullptr);
+    ED_clip_select_all(&sc, SEL_DESELECT, nullptr);
     changed = true;
   }
 
   /* compute ellipse and position in unified coordinates */
-  ED_space_clip_get_size(sc, &width, &height);
-  ED_space_clip_get_zoom(sc, region, &zoomx, &zoomy);
+  ED_space_clip_get_size(sc, width, height);
+  ED_space_clip_get_zoom(sc, region, zoomx, zoomy);
 
   ellipse[0] = width * zoomx / radius;
   ellipse[1] = height * zoomy / radius;
 
-  ED_clip_point_stable_pos(sc, region, x, y, &offset[0], &offset[1]);
+  ED_clip_point_stable_pos(sc, region, x, y, offset[0], offset[1]);
 
   /* do selection */
-  for (MovieTrackingTrack &track : tracking_object->tracks) {
+  for (MovieTrackingTrack &track : tracking_object.tracks) {
     if (track.flag & TRACK_HIDDEN) {
       continue;
     }
 
-    const MovieTrackingMarker *marker = BKE_tracking_marker_get(&track, framenr);
+    const MovieTrackingMarker *marker = BKE_tracking_marker_get(track, framenr);
 
-    if (ED_space_clip_marker_is_visible(sc, tracking_object, &track, marker) &&
-        marker_inside_ellipse(marker, offset, ellipse))
+    if (ED_space_clip_marker_is_visible(sc, tracking_object, track, marker) &&
+        marker_inside_ellipse(*marker, offset, ellipse))
     {
       if (select) {
         BKE_tracking_track_flag_set(&track, TRACK_AREA_ALL, TRACK_SELECT);
@@ -1042,12 +1041,12 @@ static wmOperatorStatus circle_select_exec(bContext *C, wmOperator *op)
     }
   }
 
-  for (MovieTrackingPlaneTrack &plane_track : tracking_object->plane_tracks) {
+  for (MovieTrackingPlaneTrack &plane_track : tracking_object.plane_tracks) {
     if (plane_track.flag & PLANE_TRACK_HIDDEN) {
       continue;
     }
 
-    const MovieTrackingPlaneMarker *plane_marker = BKE_tracking_plane_marker_get(&plane_track,
+    const MovieTrackingPlaneMarker *plane_marker = BKE_tracking_plane_marker_get(plane_track,
                                                                                  framenr);
 
     for (int i = 0; i < 4; i++) {
@@ -1065,10 +1064,10 @@ static wmOperatorStatus circle_select_exec(bContext *C, wmOperator *op)
   }
 
   if (changed) {
-    BKE_tracking_dopesheet_tag_update(&clip->tracking);
+    BKE_tracking_dopesheet_tag_update(clip.tracking);
 
-    WM_event_add_notifier(C, NC_GEOM | ND_SELECT, nullptr);
-    DEG_id_tag_update(&clip->id, ID_RECALC_SELECT);
+    WM_event_add_notifier(*C, NC_GEOM | ND_SELECT, nullptr);
+    DEG_id_tag_update(&clip.id, ID_RECALC_SELECT);
 
     return OPERATOR_FINISHED;
   }
@@ -1094,8 +1093,8 @@ void CLIP_OT_select_circle(wmOperatorType *ot)
   ot->flag = OPTYPE_REGISTER | OPTYPE_UNDO;
 
   /* properties */
-  WM_operator_properties_gesture_circle(ot);
-  WM_operator_properties_select_operation_simple(ot);
+  WM_operator_properties_gesture_circle(*ot);
+  WM_operator_properties_select_operation_simple(*ot);
 }
 
 /** \} */
@@ -1106,26 +1105,26 @@ void CLIP_OT_select_circle(wmOperatorType *ot)
 
 static wmOperatorStatus select_all_exec(bContext *C, wmOperator *op)
 {
-  SpaceClip *sc = CTX_wm_space_clip(C);
-  MovieClip *clip = ED_space_clip_get_clip(sc);
-  MovieTracking *tracking = &clip->tracking;
+  const SpaceClip &sc = *CTX_wm_space_clip(*C);
+  MovieClip &clip = *ED_space_clip_get_clip(sc);
+  MovieTracking &tracking = clip.tracking;
 
   const int action = RNA_enum_get(op->ptr, "action");
 
   ClipViewLockState lock_state;
-  ED_clip_view_lock_state_store(C, &lock_state);
+  ED_clip_view_lock_state_store(*C, lock_state);
 
   bool has_selection = false;
-  ED_clip_select_all(sc, action, &has_selection);
+  ED_clip_select_all(&sc, action, &has_selection);
 
   if (has_selection) {
-    ED_clip_view_lock_state_restore_no_jump(C, &lock_state);
+    ED_clip_view_lock_state_restore_no_jump(*C, lock_state);
   }
 
   BKE_tracking_dopesheet_tag_update(tracking);
 
-  WM_event_add_notifier(C, NC_GEOM | ND_SELECT, nullptr);
-  DEG_id_tag_update(&clip->id, ID_RECALC_SELECT);
+  WM_event_add_notifier(*C, NC_GEOM | ND_SELECT, nullptr);
+  DEG_id_tag_update(&clip.id, ID_RECALC_SELECT);
 
   return OPERATOR_FINISHED;
 }
@@ -1144,7 +1143,7 @@ void CLIP_OT_select_all(wmOperatorType *ot)
   /* flags */
   ot->flag = OPTYPE_REGISTER | OPTYPE_UNDO;
 
-  WM_operator_properties_select_all(ot);
+  WM_operator_properties_select_all(*ot);
 }
 
 /** \} */
@@ -1155,16 +1154,16 @@ void CLIP_OT_select_all(wmOperatorType *ot)
 
 static wmOperatorStatus select_grouped_exec(bContext *C, wmOperator *op)
 {
-  SpaceClip *sc = CTX_wm_space_clip(C);
-  MovieClip *clip = ED_space_clip_get_clip(sc);
-  const MovieTrackingObject *tracking_object = BKE_tracking_object_get_active(&clip->tracking);
+  const SpaceClip &sc = *CTX_wm_space_clip(*C);
+  MovieClip &clip = *ED_space_clip_get_clip(sc);
+  const MovieTrackingObject &tracking_object = *BKE_tracking_object_get_active(clip.tracking);
   const int group = RNA_enum_get(op->ptr, "group");
   const int framenr = ED_space_clip_get_clip_frame_number(sc);
 
-  for (MovieTrackingTrack &track : tracking_object->tracks) {
+  for (MovieTrackingTrack &track : tracking_object.tracks) {
     bool ok = false;
 
-    MovieTrackingMarker *marker = BKE_tracking_marker_get(&track, framenr);
+    const MovieTrackingMarker *marker = BKE_tracking_marker_get(track, framenr);
 
     if (group == 0) { /* Keyframed */
       ok = marker->framenr == framenr && (marker->flag & MARKER_TRACKED) == 0;
@@ -1182,7 +1181,7 @@ static wmOperatorStatus select_grouped_exec(bContext *C, wmOperator *op)
       ok = marker->flag & MARKER_DISABLED;
     }
     else if (group == 5) { /* color */
-      const MovieTrackingTrack *act_track = tracking_object->active_track;
+      const MovieTrackingTrack *act_track = tracking_object.active_track;
 
       if (act_track) {
         ok = (track.flag & TRACK_CUSTOMCOLOR) == (act_track->flag & TRACK_CUSTOMCOLOR);
@@ -1198,19 +1197,19 @@ static wmOperatorStatus select_grouped_exec(bContext *C, wmOperator *op)
 
     if (ok) {
       track.flag |= TRACK_SELECT;
-      if (sc->flag & SC_SHOW_MARKER_PATTERN) {
+      if (sc.flag & SC_SHOW_MARKER_PATTERN) {
         track.pat_flag |= TRACK_SELECT;
       }
-      if (sc->flag & SC_SHOW_MARKER_SEARCH) {
+      if (sc.flag & SC_SHOW_MARKER_SEARCH) {
         track.search_flag |= TRACK_SELECT;
       }
     }
   }
 
-  BKE_tracking_dopesheet_tag_update(&clip->tracking);
+  BKE_tracking_dopesheet_tag_update(clip.tracking);
 
-  WM_event_add_notifier(C, NC_MOVIECLIP | ND_DISPLAY, clip);
-  DEG_id_tag_update(&clip->id, ID_RECALC_SELECT);
+  WM_event_add_notifier(*C, NC_MOVIECLIP | ND_DISPLAY, &clip);
+  DEG_id_tag_update(&clip.id, ID_RECALC_SELECT);
 
   return OPERATOR_FINISHED;
 }

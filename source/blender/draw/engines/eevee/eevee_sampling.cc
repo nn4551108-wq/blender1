@@ -50,7 +50,7 @@ void Sampling::init(const Scene *scene)
 
   if (inst_.is_viewport()) {
     /* We can't rely on the film module as it is initialized later. */
-    int pixel_size = BKE_render_preview_pixel_size(&inst_.scene->r);
+    int pixel_size = BKE_render_preview_pixel_size(inst_.scene->r);
     if (pixel_size > 1) {
       /* Enforce to render at least all the film pixel once. */
       sample_count_ = max_ii(sample_count_, square_i(pixel_size));
@@ -101,10 +101,10 @@ void Sampling::init(const Scene *scene)
   use_custom_pixel_jitter_sample_ = false;
   if (override_pixel_jitter_sample_prop) {
     const int array_length = RNA_property_array_length(&prop_scene,
-                                                       override_pixel_jitter_sample_prop);
+                                                       *override_pixel_jitter_sample_prop);
     if (array_length == 2) {
       RNA_property_float_get_array(
-          &prop_scene, override_pixel_jitter_sample_prop, &custom_pixel_jitter_sample_[0]);
+          prop_scene, override_pixel_jitter_sample_prop, &custom_pixel_jitter_sample_[0]);
       use_custom_pixel_jitter_sample_ = true;
     }
     else if (array_length != 0) {
@@ -290,7 +290,7 @@ void Sampling::step()
   {
     /* Separate sequence for film accumulation buffer quantization dithering (see #129533). */
     double x, offset = 0;
-    BLI_halton_1d(19, offset, sample_ + 1, &x);
+    BLI_halton_1d(19, offset, sample_ + 1, x);
     data_.dimensions[SAMPLING_FILM_U] = float(x);
   }
   {
@@ -383,10 +383,10 @@ float2 Sampling::sample_spiral(const float2 &rand)
   return r * float2(cosf(omega), sinf(omega));
 }
 
-void Sampling::dof_disk_sample_get(float *r_radius, float *r_theta) const
+void Sampling::dof_disk_sample_get(float &r_radius, float &r_theta) const
 {
   if (dof_ring_count_ == 0) {
-    *r_radius = *r_theta = 0.0f;
+    r_radius = r_theta = 0.0f;
     return;
   }
 
@@ -414,8 +414,8 @@ void Sampling::dof_disk_sample_get(float *r_radius, float *r_theta) const
     samples_passed += ring_sample_count;
   }
 
-  *r_radius = ring / float(dof_ring_count_);
-  *r_theta = 2.0f * M_PI * ring_sample / float(ring_sample_count);
+  r_radius = ring / float(dof_ring_count_);
+  r_theta = 2.0f * M_PI * ring_sample / float(ring_sample_count);
 }
 
 /** \} */
@@ -431,7 +431,7 @@ void Sampling::cdf_from_curvemapping(const CurveMapping &curve, Vector<float> &c
   /* Actual CDF evaluation. */
   for (int u : IndexRange(cdf.size() - 1)) {
     float x = float(u + 1) / float(cdf.size() - 1);
-    cdf[u + 1] = cdf[u] + BKE_curvemapping_evaluateF(&curve, 0, x);
+    cdf[u + 1] = cdf[u] + BKE_curvemapping_evaluateF(curve, 0, x);
   }
   /* Normalize the CDF. */
   for (int u : cdf.index_range()) {

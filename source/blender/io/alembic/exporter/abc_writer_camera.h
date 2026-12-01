@@ -31,7 +31,7 @@ class ABCCameraWriter : public ABCAbstractWriter {
  protected:
   bool is_supported(const HierarchyContext *context) const override;
   void do_write(HierarchyContext &context) override;
-  Alembic::Abc::OCompoundProperty abc_prop_for_custom_props() override;
+  Alembic::Abc::OCompoundProperty abc_prop_for_custom_props() const override;
 };
 
 }  // namespace blender::io::alembic

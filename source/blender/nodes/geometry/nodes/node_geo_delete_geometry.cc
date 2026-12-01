@@ -34,8 +34,8 @@ static void node_declare(NodeDeclarationBuilder &b)
 
 static void node_layout(ui::Layout &layout, bContext * /*C*/, PointerRNA *ptr)
 {
-  const bNode *node = static_cast<bNode *>(ptr->data);
-  const NodeGeometryDeleteGeometry &storage = node_storage(*node);
+  const bNode &node = *static_cast<bNode *>(ptr->data);
+  const NodeGeometryDeleteGeometry &storage = node_storage(node);
   const AttrDomain domain = AttrDomain(storage.domain);
 
   layout.prop(ptr, "domain", UI_ITEM_NONE, "", ICON_NONE);
@@ -47,11 +47,11 @@ static void node_layout(ui::Layout &layout, bContext * /*C*/, PointerRNA *ptr)
 
 static void node_init(bNodeTree * /*tree*/, bNode *node)
 {
-  NodeGeometryDeleteGeometry *data = MEM_new<NodeGeometryDeleteGeometry>(__func__);
-  data->domain = int(AttrDomain::Point);
-  data->mode = GEO_NODE_DELETE_GEOMETRY_MODE_ALL;
+  NodeGeometryDeleteGeometry &data = *MEM_new<NodeGeometryDeleteGeometry>(__func__);
+  data.domain = int(AttrDomain::Point);
+  data.mode = GEO_NODE_DELETE_GEOMETRY_MODE_ALL;
 
-  node->storage = data;
+  node->storage = &data;
 }
 
 static void node_geo_exec(GeoNodeExecParams params)
@@ -116,7 +116,7 @@ static void node_register()
 {
   static bke::bNodeType ntype;
 
-  geo_node_type_base(&ntype, "GeometryNodeDeleteGeometry"_ustr, GEO_NODE_DELETE_GEOMETRY);
+  geo_node_type_base(ntype, "GeometryNodeDeleteGeometry"_ustr, GEO_NODE_DELETE_GEOMETRY);
   ntype.ui_name = "Delete Geometry";
   ntype.ui_description = "Remove selected elements of a geometry";
   ntype.enum_name_legacy = "DELETE_GEOMETRY";

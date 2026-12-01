@@ -51,27 +51,27 @@ static void node_shader_buts_tex_magic(ui::Layout &layout, bContext * /*C*/, Poi
 
 static void node_shader_init_tex_magic(bNodeTree * /*ntree*/, bNode *node)
 {
-  NodeTexMagic *tex = MEM_new<NodeTexMagic>(__func__);
-  BKE_texture_mapping_default(&tex->base.tex_mapping, TEXMAP_TYPE_POINT);
-  BKE_texture_colormapping_default(&tex->base.color_mapping);
-  tex->depth = 2;
+  NodeTexMagic &tex = *MEM_new<NodeTexMagic>(__func__);
+  BKE_texture_mapping_default(tex.base.tex_mapping, TEXMAP_TYPE_POINT);
+  BKE_texture_colormapping_default(tex.base.color_mapping);
+  tex.depth = 2;
 
-  node->storage = tex;
+  node->storage = &tex;
 }
 
-static int node_shader_gpu_tex_magic(GPUMaterial *mat,
-                                     bNode *node,
+static int node_shader_gpu_tex_magic(GPUMaterial &mat,
+                                     bNode &node,
                                      bNodeExecData * /*execdata*/,
                                      GPUNodeStack *in,
                                      GPUNodeStack *out)
 {
-  NodeTexMagic *tex = static_cast<NodeTexMagic *>(node->storage);
-  float depth = tex->depth;
+  const NodeTexMagic &tex = *static_cast<NodeTexMagic *>(node.storage);
+  float depth = tex.depth;
 
   node_shader_gpu_default_tex_coord(mat, node, &in[0].link);
   node_shader_gpu_tex_mapping(mat, node, in, out);
 
-  return GPU_stack_link(mat, node, "node_tex_magic", in, out, GPU_constant(&depth));
+  return GPU_stack_link(mat, &node, "node_tex_magic", in, out, GPU_constant(&depth));
 }
 
 class MagicFunction : public mf::MultiFunction {
@@ -91,7 +91,7 @@ class MagicFunction : public mf::MultiFunction {
       builder.single_output<float>("Fac", mf::ParamFlag::SupportsUnusedOutput);
       return signature;
     }();
-    this->set_signature(&signature);
+    this->set_signature(signature);
   }
 
   void call(const IndexMask &mask, mf::Params params, mf::Context /*context*/) const override
@@ -193,8 +193,8 @@ class MagicFunction : public mf::MultiFunction {
 static void sh_node_magic_tex_build_multi_function(NodeMultiFunctionBuilder &builder)
 {
   const bNode &node = builder.node();
-  NodeTexMagic *tex = static_cast<NodeTexMagic *>(node.storage);
-  builder.construct_and_set_matching_fn<MagicFunction>(tex->depth);
+  const NodeTexMagic &tex = *static_cast<NodeTexMagic *>(node.storage);
+  builder.construct_and_set_matching_fn<MagicFunction>(tex.depth);
 }
 
 }  // namespace nodes::node_shader_tex_magic_cc
@@ -205,7 +205,7 @@ void register_node_type_sh_tex_magic()
 
   static bke::bNodeType ntype;
 
-  common_node_type_base(&ntype, "ShaderNodeTexMagic"_ustr, SH_NODE_TEX_MAGIC);
+  common_node_type_base(ntype, "ShaderNodeTexMagic"_ustr, SH_NODE_TEX_MAGIC);
   ntype.ui_name = "Magic Texture";
   ntype.ui_description = "Generate a psychedelic color texture";
   ntype.enum_name_legacy = "TEX_MAGIC";

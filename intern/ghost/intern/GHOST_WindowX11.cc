@@ -99,7 +99,7 @@ static XVisualInfo *get_x11_visualinfo(Display *display)
 }
 #endif
 
-GHOST_WindowX11::GHOST_WindowX11(GHOST_SystemX11 *system,
+GHOST_WindowX11::GHOST_WindowX11(GHOST_SystemX11 &system,
                                  Display *display,
                                  const char *title,
                                  int32_t left,
@@ -107,7 +107,7 @@ GHOST_WindowX11::GHOST_WindowX11(GHOST_SystemX11 *system,
                                  uint32_t width,
                                  uint32_t height,
                                  GHOST_TWindowState state,
-                                 GHOST_WindowX11 *parent_window,
+                                 const GHOST_WindowX11 *parent_window,
                                  GHOST_TDrawingContextType type,
                                  const bool is_dialog,
                                  const GHOST_ContextParams &context_params,
@@ -118,7 +118,7 @@ GHOST_WindowX11::GHOST_WindowX11(GHOST_SystemX11 *system,
       visual_info_(nullptr),
       fbconfig_(nullptr),
       normal_state_(GHOST_kWindowStateNormal),
-      system_(system),
+      system_(&system),
       invalid_window_(false),
       empty_cursor_(None),
       custom_cursor_(None),
@@ -192,7 +192,7 @@ GHOST_WindowX11::GHOST_WindowX11(GHOST_SystemX11 *system,
 
 #ifdef WITH_XDND
   /* initialize drop target for newly created window */
-  drop_target_ = new GHOST_DropTargetX11(this, system_);
+  drop_target_ = new GHOST_DropTargetX11(*this, *system_);
   GHOST_PRINT("Set drop target\n");
 #endif
 
@@ -238,24 +238,24 @@ GHOST_WindowX11::GHOST_WindowX11(GHOST_SystemX11 *system,
   }
 
   if (is_dialog && parent_window) {
-    setDialogHints(parent_window);
+    setDialogHints(*parent_window);
   }
 
   /* Create some hints for the window manager on how
    * we want this window treated. */
   {
-    XSizeHints *xsizehints = XAllocSizeHints();
-    xsizehints->flags = PPosition | PSize | PMinSize | PMaxSize;
-    xsizehints->x = left;
-    xsizehints->y = top;
-    xsizehints->width = width;
-    xsizehints->height = height;
-    xsizehints->min_width = 320;  /* Size hints, could be made apart of the GHOST API. */
-    xsizehints->min_height = 240; /* Limits are also arbitrary, but should not allow 1x1 window. */
-    xsizehints->max_width = 65535;
-    xsizehints->max_height = 65535;
-    XSetWMNormalHints(display_, window_, xsizehints);
-    XFree(xsizehints);
+    XSizeHints &xsizehints = *XAllocSizeHints();
+    xsizehints.flags = PPosition | PSize | PMinSize | PMaxSize;
+    xsizehints.x = left;
+    xsizehints.y = top;
+    xsizehints.width = width;
+    xsizehints.height = height;
+    xsizehints.min_width = 320;  /* Size hints, could be made apart of the GHOST API. */
+    xsizehints.min_height = 240; /* Limits are also arbitrary, but should not allow 1x1 window. */
+    xsizehints.max_width = 65535;
+    xsizehints.max_height = 65535;
+    XSetWMNormalHints(display_, window_, &xsizehints);
+    XFree(&xsizehints);
   }
 
   /* XClassHint, title */
@@ -302,12 +302,12 @@ GHOST_WindowX11::GHOST_WindowX11(GHOST_SystemX11 *system,
 
   /* Set the window hints */
   {
-    XWMHints *xwmhints = XAllocWMHints();
-    xwmhints->initial_state = NormalState;
-    xwmhints->input = (system_->window_focus_) ? True : False;
-    xwmhints->flags = InputHint | StateHint;
-    XSetWMHints(display, window_, xwmhints);
-    XFree(xwmhints);
+    XWMHints &xwmhints = *XAllocWMHints();
+    xwmhints.initial_state = NormalState;
+    xwmhints.input = (system_->window_focus_) ? True : False;
+    xwmhints.flags = InputHint | StateHint;
+    XSetWMHints(display, window_, &xwmhints);
+    XFree(&xwmhints);
   }
   /* Controlled via the `--no-window-frame` CLI argument and wont change at run-time.
    * Set this once and never change. */
@@ -368,7 +368,7 @@ GHOST_WindowX11::GHOST_WindowX11(GHOST_SystemX11 *system,
           "required.\n\nInstalling the latest driver for your graphics card might resolve the "
           "issue.";
       const char *help = "https://www.blender.org/download/requirements/";
-      system->showMessageBox(
+      system.showMessageBox(
           "Unsupported hardware", text, "Learn More", "Close", help, GHOST_DialogError);
     }
 #endif /* WITH_OPENGL_BACKEND */
@@ -379,13 +379,13 @@ GHOST_WindowX11::GHOST_WindowX11(GHOST_SystemX11 *system,
 
   setTitle(title);
 
-  if (exclusive && system->window_focus_) {
+  if (exclusive && system.window_focus_) {
     XMapRaised(display_, window_);
   }
   else {
     XMapWindow(display_, window_);
 
-    if (!system->window_focus_) {
+    if (!system.window_focus_) {
       XLowerWindow(display_, window_);
     }
   }
@@ -483,7 +483,7 @@ void GHOST_WindowX11::refreshXInputDevices()
 
 #endif /* WITH_X11_XINPUT */
 
-Window GHOST_WindowX11::getXWindow()
+Window GHOST_WindowX11::getXWindow() const
 {
   return window_;
 }
@@ -602,7 +602,7 @@ void GHOST_WindowX11::clientToScreen(int32_t inX, int32_t inY, int32_t &outX, in
   outY = ay;
 }
 
-GHOST_TSuccess GHOST_WindowX11::setDialogHints(GHOST_WindowX11 *parent_window)
+GHOST_TSuccess GHOST_WindowX11::setDialogHints(const GHOST_WindowX11 &parent_window)
 {
 
   Atom atom_window_type = XInternAtom(display_, "_NET_WM_WINDOW_TYPE", False);
@@ -611,7 +611,7 @@ GHOST_TSuccess GHOST_WindowX11::setDialogHints(GHOST_WindowX11 *parent_window)
 
   XChangeProperty(
       display_, window_, atom_window_type, XA_ATOM, 32, PropModeReplace, (uchar *)&atom_dialog, 1);
-  XSetTransientForHint(display_, window_, parent_window->window_);
+  XSetTransientForHint(display_, window_, parent_window.window_);
 
   /* Disable minimizing of the window for now.
    * Actually, most window managers disable minimizing and maximizing for dialogs, ignoring this.
@@ -1534,7 +1534,7 @@ uint16_t GHOST_WindowX11::getDPIHint()
   }
 
   /* Try to read DPI setting set using xrdb */
-  char *resMan = XResourceManagerString(display_);
+  const char *resMan = XResourceManagerString(display_);
   if (resMan) {
     XrmDatabase xrdb = XrmGetStringDatabase(resMan);
     if (xrdb) {
@@ -1563,7 +1563,7 @@ uint16_t GHOST_WindowX11::getDPIHint()
     return 96;
   }
 
-  Screen *screen = attr.screen;
+  const Screen *screen = attr.screen;
   int pixelWidth = WidthOfScreen(screen);
   int pixelHeight = HeightOfScreen(screen);
   int mmWidth = WidthMMOfScreen(screen);

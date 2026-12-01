@@ -83,7 +83,7 @@ static void test_shader_create_info_pipeline()
   gpu::FrameBuffer *framebuffer = GPU_framebuffer_create(__func__);
   GPU_framebuffer_ensure_config(&framebuffer,
                                 {GPU_ATTACHMENT_NONE, GPU_ATTACHMENT_TEXTURE(texture)});
-  GPU_framebuffer_bind(framebuffer);
+  GPU_framebuffer_bind(*framebuffer);
 
   /* Setup viewports. */
   int viewport_rects[16][4];
@@ -93,11 +93,11 @@ static void test_shader_create_info_pipeline()
     viewport_rects[i][2] = 1;
     viewport_rects[i][3] = 1;
   }
-  GPU_framebuffer_multi_viewports_set(framebuffer, viewport_rects);
+  GPU_framebuffer_multi_viewports_set(*framebuffer, viewport_rects);
   int tri_count = size.x * size.y * layers;
 
-  Batch *batch = GPU_batch_create_procedural(GPU_PRIM_TRIS, tri_count * 3);
-  GPU_batch_set_shader(batch, shader);
+  Batch &batch = GPU_batch_create_procedural(GPU_PRIM_TRIS, tri_count * 3);
+  GPU_batch_set_shader(&batch, shader);
   /* On vulkan this triggers an assert when a new pipeline is created (`G.debug_value == 32`) */
   {
     GPUContext *context = GPU_context_active_get();
@@ -107,7 +107,7 @@ static void test_shader_create_info_pipeline()
   GPU_flush();
 
   GPU_render_end();
-  GPU_batch_discard(batch);
+  GPU_batch_discard(&batch);
   GPU_framebuffer_free(framebuffer);
   GPU_texture_free(texture);
   GPU_shader_unbind();

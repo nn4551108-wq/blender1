@@ -50,7 +50,7 @@ class AbstractBuilderPipeline {
   virtual std::unique_ptr<DepsgraphNodeBuilder> construct_node_builder();
   virtual std::unique_ptr<DepsgraphRelationBuilder> construct_relation_builder();
 
-  virtual void build_step_sanity_check();
+  virtual void build_step_sanity_check() const;
   void build_step_nodes();
   void build_step_relations();
   void build_step_finalize();

@@ -29,10 +29,10 @@ ID *TreeElementCollectionBase::owner_id(Scene &scene)
   return &scene.id;
 }
 
-void TreeElementCollectionBase::expand(SpaceOutliner &space_outliner) const
+void TreeElementCollectionBase::expand(const SpaceOutliner &space_outliner) const
 {
   outliner_add_collection_recursive(
-      *display_, &space_outliner, scene_.master_collection, &legacy_te_);
+      *display_, space_outliner, *scene_.master_collection, &legacy_te_);
 }
 
 }  // namespace blender::ed::outliner

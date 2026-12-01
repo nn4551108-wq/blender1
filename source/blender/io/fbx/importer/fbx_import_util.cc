@@ -104,17 +104,17 @@ ufbx_matrix calc_bone_pose_matrix(const ufbx_transform &local_xform,
   return matrix;
 }
 
-void ufbx_matrix_to_obj(const ufbx_matrix &mtx, Object *obj)
+void ufbx_matrix_to_obj(const ufbx_matrix &mtx, Object &obj)
 {
 #ifdef FBX_DEBUG_PRINT
-  fprintf(g_debug_file, "init NODE %s self.matrix:\n", obj->id.name + 2);
+  fprintf(g_debug_file, "init NODE %s self.matrix:\n", obj.id.name + 2);
   print_matrix(mtx);
 #endif
 
   float obmat[4][4];
   matrix_to_m44(mtx, obmat);
   BKE_object_apply_mat4(obj, obmat, true, false);
-  BKE_object_to_mat4(obj, obj->runtime->object_to_world.ptr());
+  BKE_object_to_mat4(obj, obj.runtime->object_to_world.ptr());
 }
 
 ufbx_matrix camera_light_transform_to_matrix(const ufbx_transform &transform,
@@ -144,7 +144,7 @@ ufbx_matrix camera_light_transform_to_matrix(const ufbx_transform &transform,
   return matrix;
 }
 
-void node_matrix_to_obj(const ufbx_node *node, Object *obj, const FbxElementMapping &mapping)
+void node_matrix_to_obj(const ufbx_node *node, Object &obj, const FbxElementMapping &mapping)
 {
   ufbx_matrix local = node->node_depth < 2 ? node->node_to_world : node->node_to_parent;
   if (node->camera || node->light ||
@@ -160,7 +160,7 @@ void node_matrix_to_obj(const ufbx_node *node, Object *obj, const FbxElementMapp
   /* Handle case of an object parented to a bone: need to set
    * bone as parent, and make transform be at the end of the bone. */
   const ufbx_node *parbone = node->parent;
-  if (obj->parent == nullptr && parbone && mapping.node_is_blender_bone.contains(parbone)) {
+  if (obj.parent == nullptr && parbone && mapping.node_is_blender_bone.contains(parbone)) {
     Object *arm = mapping.bone_to_armature.lookup_default(parbone, nullptr);
     if (arm != nullptr) {
       if (mapping.node_is_blender_bone.contains(node)) {
@@ -172,9 +172,9 @@ void node_matrix_to_obj(const ufbx_node *node, Object *obj, const FbxElementMapp
       const ufbx_matrix offset_mtx = mapping.calc_bone_child_offset_matrix(parbone);
       mtx = ufbx_matrix_mul(&offset_mtx, &mtx);
 
-      obj->parent = arm;
-      obj->partype = PARBONE;
-      STRNCPY_UTF8(obj->parsubstr, mapping.node_to_name.lookup_default(parbone, "").c_str());
+      obj.parent = arm;
+      obj.partype = PARBONE;
+      STRNCPY_UTF8(obj.parsubstr, mapping.node_to_name.lookup_default(parbone, "").c_str());
 
 #ifdef FBX_DEBUG_PRINT
       fprintf(g_debug_file,

@@ -325,7 +325,7 @@ short ANIM_fcurve_keyframes_loop(KeyframeEditData *ked,
  * \param flatten: Makes the keyframes' handles the same value as the keyframe,
  * flattening the curve at that point.
  */
-void ANIM_fcurve_equalize_keyframes_loop(FCurve *fcu,
+void ANIM_fcurve_equalize_keyframes_loop(FCurve &fcu,
                                          eEditKeyframes_Equalize mode,
                                          float handle_length,
                                          bool flatten);
@@ -344,14 +344,14 @@ short ANIM_animchannel_keyframes_loop(KeyframeEditData *ked,
  * Calls callback_fn() for each keyframe in each fcurve in the filtered animation context.
  * Assumes the callback updates keys.
  */
-void ANIM_animdata_keyframe_callback(bAnimContext *ac,
+void ANIM_animdata_keyframe_callback(bAnimContext &ac,
                                      eAnimFilter_Flags filter,
                                      KeyframeEditFunc callback_fn);
 
 /**
  * Functions for making sure all keyframes are in good order.
  */
-void ANIM_editkeyframes_refresh(bAnimContext *ac);
+void ANIM_editkeyframes_refresh(bAnimContext &ac);
 
 /** \} */
 
@@ -418,7 +418,7 @@ short bezt_to_cfraelem(KeyframeEditData *ked, BezTriple *bezt);
  * Used to remap times from one range to another.
  * requires: `ked->custom = KeyframeEditCD_Remap`.
  */
-void bezt_remap_times(KeyframeEditData *ked, BezTriple *bezt);
+void bezt_remap_times(KeyframeEditData &ked, BezTriple &bezt);
 
 /** \} */
 
@@ -429,9 +429,9 @@ void bezt_remap_times(KeyframeEditData *ked, BezTriple *bezt);
 /* XXX: These are temporary,
  * until we can unify GP/Mask Keyframe handling and standard FCurve Keyframe handling */
 
-bool keyframe_region_lasso_test(const KeyframeEdit_LassoData *data_lasso, const float xy[2]);
+bool keyframe_region_lasso_test(const KeyframeEdit_LassoData &data_lasso, const float xy[2]);
 
-bool keyframe_region_circle_test(const KeyframeEdit_CircleData *data_circle, const float xy[2]);
+bool keyframe_region_circle_test(const KeyframeEdit_CircleData &data_circle, const float xy[2]);
 
 /** \} */
 
@@ -442,7 +442,7 @@ bool keyframe_region_circle_test(const KeyframeEdit_CircleData *data_circle, con
  * \{ */
 
 bool duplicate_fcurve_keys(FCurve *fcu);
-float get_default_rna_value(const FCurve *fcu, PropertyRNA *prop, PointerRNA *ptr);
+float get_default_rna_value(const FCurve &fcu, PropertyRNA &prop, PointerRNA &ptr);
 
 struct FCurveSegment {
   FCurveSegment *next, *prev;
@@ -455,16 +455,16 @@ struct FCurveSegment {
  * Keys that have BEZT_FLAG_IGNORE_TAG set are treated as unselected.
  * The caller is responsible for freeing the memory.
  */
-ListBaseT<FCurveSegment> find_fcurve_segments(FCurve *fcu);
-void clean_fcurve(bAnimListElem *ale, float thresh, bool cleardefault, bool only_selected_keys);
-void blend_to_neighbor_fcurve_segment(FCurve *fcu, FCurveSegment *segment, float factor);
-void breakdown_fcurve_segment(FCurve *fcu, FCurveSegment *segment, float factor);
-void scale_average_fcurve_segment(FCurve *fcu, FCurveSegment *segment, float factor);
-void push_pull_fcurve_segment(FCurve *fcu, FCurveSegment *segment, float factor);
+ListBaseT<FCurveSegment> find_fcurve_segments(const FCurve &fcu);
+void clean_fcurve(bAnimListElem &ale, float thresh, bool cleardefault, bool only_selected_keys);
+void blend_to_neighbor_fcurve_segment(FCurve &fcu, const FCurveSegment &segment, float factor);
+void breakdown_fcurve_segment(FCurve &fcu, const FCurveSegment &segment, float factor);
+void scale_average_fcurve_segment(FCurve &fcu, const FCurveSegment &segment, float factor);
+void push_pull_fcurve_segment(FCurve &fcu, const FCurveSegment &segment, float factor);
 /** Used for operators that need a reference key of the segment to work. */
 enum class FCurveSegmentAnchor { LEFT, RIGHT };
-void scale_from_fcurve_segment_neighbor(FCurve *fcu,
-                                        FCurveSegment *segment,
+void scale_from_fcurve_segment_neighbor(FCurve &fcu,
+                                        const FCurveSegment &segment,
                                         float factor,
                                         FCurveSegmentAnchor anchor);
 /**
@@ -474,27 +474,27 @@ void scale_from_fcurve_segment_neighbor(FCurve *fcu,
  */
 void ED_ANIM_get_1d_gauss_kernel(const float sigma, int kernel_size, double *r_kernel);
 
-ButterworthCoefficients *ED_anim_allocate_butterworth_coefficients(const int filter_order);
-void ED_anim_free_butterworth_coefficients(ButterworthCoefficients *bw_coeff);
+ButterworthCoefficients &ED_anim_allocate_butterworth_coefficients(const int filter_order);
+void ED_anim_free_butterworth_coefficients(const ButterworthCoefficients &bw_coeff);
 void ED_anim_calculate_butterworth_coefficients(float cutoff_frequency,
                                                 float sampling_frequency,
-                                                ButterworthCoefficients *bw_coeff);
+                                                ButterworthCoefficients &bw_coeff);
 /**
  * \param samples: Are expected to start at the first frame of the segment with a buffer of size
  * `segment->filter_order` at the left.
  */
-void butterworth_smooth_fcurve_segment(FCurve *fcu,
-                                       FCurveSegment *segment,
-                                       float *samples,
+void butterworth_smooth_fcurve_segment(FCurve &fcu,
+                                       const FCurveSegment &segment,
+                                       const float *samples,
                                        int sample_count,
                                        float factor,
                                        int blend_in_out,
                                        int sample_rate,
-                                       ButterworthCoefficients *bw_coeff);
-void smooth_fcurve_segment(FCurve *fcu,
-                           FCurveSegment *segment,
+                                       const ButterworthCoefficients &bw_coeff);
+void smooth_fcurve_segment(FCurve &fcu,
+                           const FCurveSegment &segment,
                            const float *original_values,
-                           float *samples,
+                           const float *samples,
                            const int sample_count,
                            float factor,
                            int kernel_size,
@@ -503,14 +503,14 @@ void smooth_fcurve_segment(FCurve *fcu,
  * Snap the keys on the given FCurve segment to an S-Curve. By modifying the `factor` the part of
  * the S-Curve that the keys are snapped to is moved on the x-axis.
  */
-void ease_fcurve_segment(FCurve *fcu, FCurveSegment *segment, float factor, float width);
+void ease_fcurve_segment(FCurve &fcu, const FCurveSegment &segment, float factor, float width);
 
 enum tShearDirection {
   SHEAR_FROM_LEFT = 1,
   SHEAR_FROM_RIGHT,
 };
-void shear_fcurve_segment(FCurve *fcu,
-                          FCurveSegment *segment,
+void shear_fcurve_segment(FCurve &fcu,
+                          const FCurveSegment &segment,
                           float factor,
                           tShearDirection direction);
 /**
@@ -520,20 +520,20 @@ void shear_fcurve_segment(FCurve *fcu,
  * \param factor: blend factor from -1.0 to 1.0. The sign determines whether the
  * segment is aligned with the key before or after the segment.
  */
-void blend_offset_fcurve_segment(FCurve *fcu, FCurveSegment *segment, float factor);
-void blend_to_ease_fcurve_segment(FCurve *fcu, FCurveSegment *segment, float factor);
-void time_offset_fcurve_segment(FCurve *fcu, FCurveSegment *segment, float frame_offset);
-bool decimate_fcurve(bAnimListElem *ale, float remove_ratio, float error_sq_max);
-bool match_slope_fcurve_segment(FCurve *fcu, FCurveSegment *segment, float factor);
+void blend_offset_fcurve_segment(FCurve &fcu, const FCurveSegment &segment, float factor);
+void blend_to_ease_fcurve_segment(FCurve &fcu, const FCurveSegment &segment, float factor);
+void time_offset_fcurve_segment(FCurve &fcu, const FCurveSegment &segment, float frame_offset);
+bool decimate_fcurve(bAnimListElem &ale, float remove_ratio, float error_sq_max);
+bool match_slope_fcurve_segment(FCurve &fcu, const FCurveSegment &segment, float factor);
 
 /**
  * Blends the selected keyframes to the default value of the property the F-curve drives.
  */
-void blend_to_default_fcurve(PointerRNA *id_ptr, FCurve *fcu, float factor);
+void blend_to_default_fcurve(const PointerRNA *id_ptr, FCurve &fcu, float factor);
 /**
  * Use a weighted moving-means method to reduce intensity of fluctuations.
  */
-void smooth_fcurve(FCurve *fcu);
+void smooth_fcurve(FCurve &fcu);
 
 /* ----------- */
 
@@ -555,7 +555,7 @@ void ANIM_fcurves_copybuf_free();
  *
  * \returns Whether anything was copied into the buffer.
  */
-bool copy_animedit_keys(bAnimContext *ac, ListBaseT<bAnimListElem> *anim_data);
+bool copy_animedit_keys(const bAnimContext &ac, const ListBaseT<bAnimListElem> &anim_data);
 
 struct KeyframePasteContext {
   eKeyPasteOffset offset_mode;
@@ -567,8 +567,8 @@ struct KeyframePasteContext {
   int num_fcurves_selected; /* Number of selected F-Curves to paste into. */
 };
 
-eKeyPasteError paste_animedit_keys(bAnimContext *ac,
-                                   ListBaseT<bAnimListElem> *anim_data,
+eKeyPasteError paste_animedit_keys(bAnimContext &ac,
+                                   ListBaseT<bAnimListElem> &anim_data,
                                    const KeyframePasteContext &paste_context);
 
 /** \} */

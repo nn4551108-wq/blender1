@@ -107,47 +107,47 @@ class BlenderSmokeLoader : public VDBImageLoader {
     voxels.resize(width * height * depth * channels);
 
     if (attribute == ATTR_STD_VOLUME_DENSITY) {
-      blender::PropertyRNA *prop = RNA_struct_find_property(&domain_rna_ptr, "density_grid");
+      blender::PropertyRNA &prop = *RNA_struct_find_property(&domain_rna_ptr, "density_grid");
       if (RNA_property_array_length(&domain_rna_ptr, prop) == voxels.size()) {
-        RNA_property_float_get_array(&domain_rna_ptr, prop, voxels.data());
+        RNA_property_float_get_array(domain_rna_ptr, &prop, voxels.data());
         return true;
       }
     }
     else if (attribute == ATTR_STD_VOLUME_FLAME) {
-      blender::PropertyRNA *prop = RNA_struct_find_property(&domain_rna_ptr, "flame_grid");
+      blender::PropertyRNA &prop = *RNA_struct_find_property(&domain_rna_ptr, "flame_grid");
       /* this is in range 0..1, and interpreted by the OpenGL smoke viewer
        * as 1500..3000 K with the first part faded to zero density */
       if (RNA_property_array_length(&domain_rna_ptr, prop) == voxels.size()) {
-        RNA_property_float_get_array(&domain_rna_ptr, prop, voxels.data());
+        RNA_property_float_get_array(domain_rna_ptr, &prop, voxels.data());
         return true;
       }
     }
     else if (attribute == ATTR_STD_VOLUME_COLOR) {
-      blender::PropertyRNA *prop = RNA_struct_find_property(&domain_rna_ptr, "color_grid");
+      blender::PropertyRNA &prop = *RNA_struct_find_property(&domain_rna_ptr, "color_grid");
       /* the RGB is "premultiplied" by density for better interpolation results */
       if (RNA_property_array_length(&domain_rna_ptr, prop) == voxels.size()) {
-        RNA_property_float_get_array(&domain_rna_ptr, prop, voxels.data());
+        RNA_property_float_get_array(domain_rna_ptr, &prop, voxels.data());
         return true;
       }
     }
     else if (attribute == ATTR_STD_VOLUME_VELOCITY) {
-      blender::PropertyRNA *prop = RNA_struct_find_property(&domain_rna_ptr, "velocity_grid");
+      blender::PropertyRNA &prop = *RNA_struct_find_property(&domain_rna_ptr, "velocity_grid");
       if (RNA_property_array_length(&domain_rna_ptr, prop) == voxels.size()) {
-        RNA_property_float_get_array(&domain_rna_ptr, prop, voxels.data());
+        RNA_property_float_get_array(domain_rna_ptr, &prop, voxels.data());
         return true;
       }
     }
     else if (attribute == ATTR_STD_VOLUME_HEAT) {
-      blender::PropertyRNA *prop = RNA_struct_find_property(&domain_rna_ptr, "heat_grid");
+      blender::PropertyRNA &prop = *RNA_struct_find_property(&domain_rna_ptr, "heat_grid");
       if (RNA_property_array_length(&domain_rna_ptr, prop) == voxels.size()) {
-        RNA_property_float_get_array(&domain_rna_ptr, prop, voxels.data());
+        RNA_property_float_get_array(domain_rna_ptr, &prop, voxels.data());
         return true;
       }
     }
     else if (attribute == ATTR_STD_VOLUME_TEMPERATURE) {
-      blender::PropertyRNA *prop = RNA_struct_find_property(&domain_rna_ptr, "temperature_grid");
+      blender::PropertyRNA &prop = *RNA_struct_find_property(&domain_rna_ptr, "temperature_grid");
       if (RNA_property_array_length(&domain_rna_ptr, prop) == voxels.size()) {
-        RNA_property_float_get_array(&domain_rna_ptr, prop, voxels.data());
+        RNA_property_float_get_array(domain_rna_ptr, &prop, voxels.data());
         return true;
       }
     }
@@ -266,12 +266,12 @@ class BlenderVolumeLoader : public VDBImageLoader {
                       const float clipping)
       : VDBImageLoader(grid_name, clipping), b_volume(b_volume)
   {
-    BKE_volume_load(&b_volume, &b_data);
+    BKE_volume_load(b_volume, &b_data);
 
 #ifdef WITH_OPENVDB
 
-    for (const int grid_index : blender::IndexRange(BKE_volume_num_grids(&b_volume))) {
-      const blender::bke::VolumeGridData &b_volume_grid = *BKE_volume_grid_get(&b_volume,
+    for (const int grid_index : blender::IndexRange(BKE_volume_num_grids(b_volume))) {
+      const blender::bke::VolumeGridData &b_volume_grid = *BKE_volume_grid_get(b_volume,
                                                                                grid_index);
       if (b_volume_grid.name() == grid_name) {
         b_volume_grid.add_user();
@@ -314,7 +314,7 @@ static void sync_volume_object(const blender::Main &b_data,
                                Volume &volume)
 {
   blender::Volume &b_volume = *blender::id_cast<blender::Volume *>(b_ob_info.object_data);
-  BKE_volume_load(&b_volume, &b_data);
+  BKE_volume_load(b_volume, &b_data);
 
   const blender::VolumeRender &b_render = b_volume.render;
 
@@ -336,8 +336,8 @@ static void sync_volume_object(const blender::Main &b_data,
 
 #ifdef WITH_OPENVDB
   /* Find grid with matching name. */
-  for (const int grid_index : blender::IndexRange(BKE_volume_num_grids(&b_volume))) {
-    const blender::bke::VolumeGridData &b_grid = *BKE_volume_grid_get(&b_volume, grid_index);
+  for (const int grid_index : blender::IndexRange(BKE_volume_num_grids(b_volume))) {
+    const blender::bke::VolumeGridData &b_grid = *BKE_volume_grid_get(b_volume, grid_index);
     const ustring name = ustring(b_grid.name());
     AttributeStandard std = Attribute::name_volume_standard(name);
 

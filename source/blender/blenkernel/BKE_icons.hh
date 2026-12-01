@@ -150,7 +150,7 @@ void BKE_icon_set(int icon_id, Icon *icon);
 /**
  * Remove icon and free data if library object becomes invalid.
  */
-void BKE_icon_id_delete(ID *id);
+void BKE_icon_id_delete(ID &id);
 
 /**
  * Remove icon and free data.
@@ -173,12 +173,12 @@ void BKE_icons_free();
  */
 void BKE_icons_deferred_free();
 
-int BKE_icon_geom_ensure(Icon_Geom *geom);
+int BKE_icon_geom_ensure(Icon_Geom &geom);
 Icon_Geom *BKE_icon_geom_from_memory(uchar *data, size_t data_len);
 Icon_Geom *BKE_icon_geom_from_file(const char *filename);
 
-ImBuf *BKE_icon_geom_rasterize(const Icon_Geom *geom, unsigned int size_x, unsigned int size_y);
-void BKE_icon_geom_invert_lightness(Icon_Geom *geom);
+ImBuf &BKE_icon_geom_rasterize(const Icon_Geom &geom, unsigned int size_x, unsigned int size_y);
+void BKE_icon_geom_invert_lightness(Icon_Geom &geom);
 
 int BKE_icon_ensure_studio_light(StudioLight *sl, int id_type);
 

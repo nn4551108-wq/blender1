@@ -87,30 +87,30 @@ static void add_mesh_debug_column_names(
 {
   switch (domain) {
     case bke::AttrDomain::Point:
-      if (CustomData_has_layer(&mesh.vert_data, CD_ORIGINDEX)) {
+      if (CustomData_has_layer(mesh.vert_data, CD_ORIGINDEX)) {
         fn({const_cast<char *>("Original Index")}, false);
       }
-      if (CustomData_has_layer(&mesh.vert_data, CD_ORCO)) {
+      if (CustomData_has_layer(mesh.vert_data, CD_ORCO)) {
         fn({const_cast<char *>("CD_ORCO")}, false);
       }
-      if (CustomData_has_layer(&mesh.vert_data, CD_CLOTH_ORCO)) {
+      if (CustomData_has_layer(mesh.vert_data, CD_CLOTH_ORCO)) {
         fn({const_cast<char *>("CD_CLOTH_ORCO")}, false);
       }
       break;
     case bke::AttrDomain::Edge:
-      if (CustomData_has_layer(&mesh.edge_data, CD_ORIGINDEX)) {
+      if (CustomData_has_layer(mesh.edge_data, CD_ORIGINDEX)) {
         fn({const_cast<char *>("Original Index")}, false);
       }
       break;
     case bke::AttrDomain::Face:
-      if (CustomData_has_layer(&mesh.face_data, CD_ORIGINDEX)) {
+      if (CustomData_has_layer(mesh.face_data, CD_ORIGINDEX)) {
         fn({const_cast<char *>("Original Index")}, false);
       }
       fn({const_cast<char *>("Corner Start")}, false);
       fn({const_cast<char *>("Corner Size")}, false);
       break;
     case bke::AttrDomain::Corner:
-      if (CustomData_has_layer(&mesh.corner_data, CD_ORIGSPACE_MLOOP)) {
+      if (CustomData_has_layer(mesh.corner_data, CD_ORIGSPACE_MLOOP)) {
         fn({const_cast<char *>("CD_ORIGSPACE_MLOOP")}, false);
       }
       break;
@@ -128,7 +128,7 @@ static std::unique_ptr<ColumnValues> build_mesh_debug_columns(const Mesh &mesh,
     case bke::AttrDomain::Point: {
       if (name == "Original Index") {
         const int *data = static_cast<const int *>(
-            CustomData_get_layer(&mesh.vert_data, CD_ORIGINDEX));
+            CustomData_get_layer(mesh.vert_data, CD_ORIGINDEX));
         if (data) {
           return std::make_unique<ColumnValues>(name,
                                                 VArray<int>::from_span({data, mesh.verts_num}));
@@ -136,7 +136,7 @@ static std::unique_ptr<ColumnValues> build_mesh_debug_columns(const Mesh &mesh,
       }
       if (name == "CD_ORCO") {
         const float3 *data = static_cast<const float3 *>(
-            CustomData_get_layer(&mesh.vert_data, CD_ORCO));
+            CustomData_get_layer(mesh.vert_data, CD_ORCO));
         if (data) {
           return std::make_unique<ColumnValues>(name,
                                                 VArray<float3>::from_span({data, mesh.verts_num}));
@@ -144,7 +144,7 @@ static std::unique_ptr<ColumnValues> build_mesh_debug_columns(const Mesh &mesh,
       }
       if (name == "CD_CLOTH_ORCO") {
         const float3 *data = static_cast<const float3 *>(
-            CustomData_get_layer(&mesh.vert_data, CD_CLOTH_ORCO));
+            CustomData_get_layer(mesh.vert_data, CD_CLOTH_ORCO));
         if (data) {
           return std::make_unique<ColumnValues>(name,
                                                 VArray<float3>::from_span({data, mesh.verts_num}));
@@ -155,7 +155,7 @@ static std::unique_ptr<ColumnValues> build_mesh_debug_columns(const Mesh &mesh,
     case bke::AttrDomain::Edge: {
       if (name == "Original Index") {
         const int *data = static_cast<const int *>(
-            CustomData_get_layer(&mesh.edge_data, CD_ORIGINDEX));
+            CustomData_get_layer(mesh.edge_data, CD_ORIGINDEX));
         if (data) {
           return std::make_unique<ColumnValues>(name,
                                                 VArray<int>::from_span({data, mesh.edges_num}));
@@ -166,7 +166,7 @@ static std::unique_ptr<ColumnValues> build_mesh_debug_columns(const Mesh &mesh,
     case bke::AttrDomain::Face: {
       if (name == "Original Index") {
         const int *data = static_cast<const int *>(
-            CustomData_get_layer(&mesh.face_data, CD_ORIGINDEX));
+            CustomData_get_layer(mesh.face_data, CD_ORIGINDEX));
         if (data) {
           return std::make_unique<ColumnValues>(name,
                                                 VArray<int>::from_span({data, mesh.faces_num}));
@@ -188,7 +188,7 @@ static std::unique_ptr<ColumnValues> build_mesh_debug_columns(const Mesh &mesh,
     case bke::AttrDomain::Corner: {
       if (name == "CD_ORIGSPACE_MLOOP") {
         const float2 *data = static_cast<const float2 *>(
-            CustomData_get_layer(&mesh.corner_data, CD_ORIGSPACE_MLOOP));
+            CustomData_get_layer(mesh.corner_data, CD_ORIGSPACE_MLOOP));
         if (data) {
           return std::make_unique<ColumnValues>(
               name, VArray<float2>::from_span({data, mesh.corners_num}));
@@ -412,22 +412,22 @@ bool GeometryDataSource::has_selection_filter() const
 
 static VArray<bool> orig_mesh_selection(const Mesh &mesh_orig, const bke::AttrDomain domain)
 {
-  BMesh *bm = const_cast<BMesh *>(BKE_editmesh_bmesh_get(&mesh_orig));
+  BMesh *bm = const_cast<BMesh *>(BKE_editmesh_bmesh_get(mesh_orig));
   switch (domain) {
     case bke::AttrDomain::Point:
-      BM_mesh_elem_table_ensure(bm, BM_VERT);
+      BM_mesh_elem_table_ensure(*bm, BM_VERT);
       return VArray<bool>::from_func(bm->totvert, [bm](const int64_t i) {
-        return BM_elem_flag_test_bool(BM_vert_at_index(bm, i), BM_ELEM_SELECT);
+        return BM_elem_flag_test_bool(BM_vert_at_index(*bm, i), BM_ELEM_SELECT);
       });
     case bke::AttrDomain::Edge:
-      BM_mesh_elem_table_ensure(bm, BM_EDGE);
+      BM_mesh_elem_table_ensure(*bm, BM_EDGE);
       return VArray<bool>::from_func(bm->totedge, [bm](const int64_t i) {
-        return BM_elem_flag_test_bool(BM_edge_at_index(bm, i), BM_ELEM_SELECT);
+        return BM_elem_flag_test_bool(BM_edge_at_index(*bm, i), BM_ELEM_SELECT);
       });
     default:
-      BM_mesh_elem_table_ensure(bm, BM_FACE);
+      BM_mesh_elem_table_ensure(*bm, BM_FACE);
       return VArray<bool>::from_func(bm->totface, [bm](const int64_t i) {
-        return BM_elem_flag_test_bool(BM_face_at_index(bm, i), BM_ELEM_SELECT);
+        return BM_elem_flag_test_bool(BM_face_at_index(*bm, i), BM_ELEM_SELECT);
       });
   }
 }
@@ -445,7 +445,7 @@ static IndexMask calc_mesh_selection_mask_domain(const Mesh &mesh_eval,
     return IndexMask::from_bools(select, memory);
   }
   if (const int *orig_indices = static_cast<const int *>(
-          CustomData_get_layer(&custom_data, CD_ORIGINDEX)))
+          CustomData_get_layer(custom_data, CD_ORIGINDEX)))
   {
     return IndexMask::from_predicate(range, memory, [&](const int i) {
       const int orig = orig_indices[i];
@@ -522,9 +522,9 @@ IndexMask GeometryDataSource::apply_selection_filter(LinearAllocator<> &memory) 
     case bke::GeometryComponent::Type::Mesh: {
       BLI_assert(object_orig_->type == OB_MESH);
       BLI_assert(object_orig_->mode == OB_MODE_EDIT);
-      const Mesh *mesh_eval = geometry_set_.get_mesh();
-      const Mesh *mesh_orig = id_cast<const Mesh *>(object_orig_->data);
-      return calc_mesh_selection_mask(*mesh_eval, *mesh_orig, domain_, memory);
+      const Mesh &mesh_eval = *geometry_set_.get_mesh();
+      const Mesh &mesh_orig = *id_cast<const Mesh *>(object_orig_->data);
+      return calc_mesh_selection_mask(mesh_eval, mesh_orig, domain_, memory);
     }
     case bke::GeometryComponent::Type::Curve: {
       BLI_assert(object_orig_->type == OB_CURVES);
@@ -623,14 +623,14 @@ std::unique_ptr<ColumnValues> VolumeDataSource::get_column_values(
   if (STREQ(column_id.name, "Grid Name")) {
     return std::make_unique<ColumnValues>(
         IFACE_("Grid Name"), VArray<std::string>::from_std_func(size, [volume](int64_t index) {
-          const bke::VolumeGridData *volume_grid = BKE_volume_grid_get(volume, index);
+          const bke::VolumeGridData *volume_grid = BKE_volume_grid_get(*volume, index);
           return volume_grid->name();
         }));
   }
   if (STREQ(column_id.name, "Data Type")) {
     return std::make_unique<ColumnValues>(
         IFACE_("Data Type"), VArray<std::string>::from_std_func(size, [volume](int64_t index) {
-          const bke::VolumeGridData *volume_grid = BKE_volume_grid_get(volume, index);
+          const bke::VolumeGridData *volume_grid = BKE_volume_grid_get(*volume, index);
           const VolumeGridType type = volume_grid->grid_type();
           const char *name = nullptr;
           RNA_enum_name_from_value(rna_enum_volume_grid_data_type_items, type, &name);
@@ -640,25 +640,25 @@ std::unique_ptr<ColumnValues> VolumeDataSource::get_column_values(
   if (STREQ(column_id.name, "Class")) {
     return std::make_unique<ColumnValues>(
         IFACE_("Class"), VArray<std::string>::from_std_func(size, [volume](int64_t index) {
-          return grid_class_name(*BKE_volume_grid_get(volume, index));
+          return grid_class_name(*BKE_volume_grid_get(*volume, index));
         }));
   }
   if (STREQ(column_id.name, "Voxels")) {
     return std::make_unique<ColumnValues>(
         IFACE_("Voxels"), VArray<int64_t>::from_std_func(size, [volume](const int64_t index) {
-          return BKE_volume_grid_get(volume, index)->active_voxels();
+          return BKE_volume_grid_get(*volume, index)->active_voxels();
         }));
   }
   if (STREQ(column_id.name, "Leaf Voxels")) {
     return std::make_unique<ColumnValues>(
         IFACE_("Leaf Voxels"), VArray<int64_t>::from_std_func(size, [volume](const int64_t index) {
-          return BKE_volume_grid_get(volume, index)->active_leaf_voxels();
+          return BKE_volume_grid_get(*volume, index)->active_leaf_voxels();
         }));
   }
   if (STREQ(column_id.name, "Tiles")) {
     return std::make_unique<ColumnValues>(
         IFACE_("Tiles"), VArray<int64_t>::from_std_func(size, [volume](const int64_t index) {
-          return BKE_volume_grid_get(volume, index)->active_tiles();
+          return BKE_volume_grid_get(*volume, index)->active_tiles();
         }));
   }
   if (STREQ(column_id.name, "Size")) {
@@ -667,7 +667,7 @@ std::unique_ptr<ColumnValues> VolumeDataSource::get_column_values(
         VArray<int64_t>::from_std_func(
             size,
             [volume](const int64_t index) {
-              return BKE_volume_grid_get(volume, index)->size_in_bytes();
+              return BKE_volume_grid_get(*volume, index)->size_in_bytes();
             }),
         "",
         ColumnValueDisplayHint::Bytes);
@@ -675,14 +675,14 @@ std::unique_ptr<ColumnValues> VolumeDataSource::get_column_values(
   if (STREQ(column_id.name, "Voxel Extent")) {
     return std::make_unique<ColumnValues>(
         IFACE_("Voxel Extent"), VArray<int3>::from_std_func(size, [volume](const int64_t index) {
-          return int3(BKE_volume_grid_get(volume, index)->active_bounds().dim().asPointer());
+          return int3(BKE_volume_grid_get(*volume, index)->active_bounds().dim().asPointer());
         }));
   }
   if (STREQ(column_id.name, "Min Voxel")) {
     return std::make_unique<ColumnValues>(
         IFACE_("Min Voxel"), VArray<int3>::from_std_func(size, [volume](const int64_t index) {
           const openvdb::CoordBBox &active_bounds =
-              BKE_volume_grid_get(volume, index)->active_bounds();
+              BKE_volume_grid_get(*volume, index)->active_bounds();
           if (active_bounds.empty()) {
             return int3(0, 0, 0);
           }
@@ -702,7 +702,7 @@ int VolumeDataSource::tot_rows() const
   if (volume == nullptr) {
     return 0;
   }
-  return BKE_volume_num_grids(volume);
+  return BKE_volume_num_grids(*volume);
 }
 
 #ifdef WITH_OPENVDB
@@ -1103,21 +1103,21 @@ static bke::SocketValueVariant lookup_bundle_path(const nodes::BundlePtr &bundle
   return bundle->lookup_path<bke::SocketValueVariant>(keys).value_or(bke::SocketValueVariant{});
 }
 
-bke::SocketValueVariant root_display_data_get(const SpaceSpreadsheet *sspreadsheet,
-                                              Object *object_eval)
+bke::SocketValueVariant root_display_data_get(const SpaceSpreadsheet &sspreadsheet,
+                                              Object &object_eval)
 {
-  if (sspreadsheet->geometry_id.object_eval_state == SPREADSHEET_OBJECT_EVAL_STATE_ORIGINAL) {
-    const Object *object_orig = DEG_get_original(object_eval);
-    if (object_orig->type == OB_MESH) {
-      const Mesh *mesh = id_cast<const Mesh *>(object_orig->data);
-      if (object_orig->mode == OB_MODE_EDIT) {
-        if (const BMesh *bm = BKE_editmesh_bmesh_get(mesh)) {
-          Mesh *new_mesh = BKE_id_new_nomain<Mesh>(nullptr);
+  if (sspreadsheet.geometry_id.object_eval_state == SPREADSHEET_OBJECT_EVAL_STATE_ORIGINAL) {
+    const Object &object_orig = *DEG_get_original(&object_eval);
+    if (object_orig.type == OB_MESH) {
+      const Mesh *mesh = id_cast<const Mesh *>(object_orig.data);
+      if (object_orig.mode == OB_MODE_EDIT) {
+        if (const BMesh *bm = BKE_editmesh_bmesh_get(*mesh)) {
+          Mesh &new_mesh = *BKE_id_new_nomain<Mesh>(nullptr);
           /* This is a potentially heavy operation to do on every redraw. The best solution here
            * is to display the data directly from the bmesh without a conversion, which can be
            * implemented a bit later. */
-          BM_mesh_bm_to_me_for_eval(const_cast<BMesh &>(*bm), *new_mesh, nullptr);
-          return bke::SocketValueVariant::from(bke::GeometrySet::from_mesh(new_mesh));
+          BM_mesh_bm_to_me_for_eval(const_cast<BMesh &>(*bm), new_mesh, nullptr);
+          return bke::SocketValueVariant::from(bke::GeometrySet::from_mesh(&new_mesh));
         }
       }
       else {
@@ -1125,36 +1125,36 @@ bke::SocketValueVariant root_display_data_get(const SpaceSpreadsheet *sspreadshe
             const_cast<Mesh *>(mesh), bke::GeometryOwnershipType::ReadOnly));
       }
     }
-    else if (object_orig->type == OB_POINTCLOUD) {
-      const PointCloud *pointcloud = id_cast<const PointCloud *>(object_orig->data);
+    else if (object_orig.type == OB_POINTCLOUD) {
+      const PointCloud *pointcloud = id_cast<const PointCloud *>(object_orig.data);
       return bke::SocketValueVariant::from(bke::GeometrySet::from_pointcloud(
           const_cast<PointCloud *>(pointcloud), bke::GeometryOwnershipType::ReadOnly));
     }
-    else if (object_orig->type == OB_CURVES) {
-      const Curves &curves_id = *id_cast<const Curves *>(object_orig->data);
+    else if (object_orig.type == OB_CURVES) {
+      const Curves &curves_id = *id_cast<const Curves *>(object_orig.data);
       return bke::SocketValueVariant::from(bke::GeometrySet::from_curves(
           &const_cast<Curves &>(curves_id), bke::GeometryOwnershipType::ReadOnly));
     }
-    else if (object_orig->type == OB_GREASE_PENCIL) {
-      const GreasePencil &grease_pencil = *id_cast<const GreasePencil *>(object_orig->data);
+    else if (object_orig.type == OB_GREASE_PENCIL) {
+      const GreasePencil &grease_pencil = *id_cast<const GreasePencil *>(object_orig.data);
       return bke::SocketValueVariant::from(bke::GeometrySet::from_grease_pencil(
           &const_cast<GreasePencil &>(grease_pencil), bke::GeometryOwnershipType::ReadOnly));
     }
     return {};
   }
 
-  if (sspreadsheet->geometry_id.viewer_path.path.is_single()) {
-    return bke::SocketValueVariant::from(bke::object_get_evaluated_geometry_set(*object_eval));
+  if (sspreadsheet.geometry_id.viewer_path.path.is_single()) {
+    return bke::SocketValueVariant::from(bke::object_get_evaluated_geometry_set(object_eval));
   }
 
   const nodes::eval_log::ViewerNodeLog *viewer_log =
       nodes::eval_log::NodesEvalLog::find_viewer_node_log_for_path(
-          sspreadsheet->geometry_id.viewer_path);
+          sspreadsheet.geometry_id.viewer_path);
   if (!viewer_log) {
     return {};
   }
 
-  const SpreadsheetTableIDGeometry &table_id = sspreadsheet->geometry_id;
+  const SpreadsheetTableIDGeometry &table_id = sspreadsheet.geometry_id;
   const int item_index = viewer_log->items.index_of_try_as(table_id.viewer_item_identifier);
   if (item_index == -1) {
     return {};
@@ -1196,8 +1196,8 @@ bke::SocketValueVariant root_display_data_get(const SpaceSpreadsheet *sspreadshe
   return {};
 }
 
-std::optional<bke::GeometrySet> root_geometry_set_get(const SpaceSpreadsheet *sspreadsheet,
-                                                      Object *object_eval)
+std::optional<bke::GeometrySet> root_geometry_set_get(const SpaceSpreadsheet &sspreadsheet,
+                                                      Object &object_eval)
 {
   bke::SocketValueVariant display_data = root_display_data_get(sspreadsheet, object_eval);
   if (!display_data.is_single()) {
@@ -1311,9 +1311,9 @@ static std::unique_ptr<DataSource> data_source_from_geometry(
   return {};
 }
 
-std::unique_ptr<DataSource> data_source_from_geometry(const bContext *C, Object *object_eval)
+std::unique_ptr<DataSource> data_source_from_geometry(const bContext &C, Object &object_eval)
 {
-  SpaceSpreadsheet *sspreadsheet = CTX_wm_space_spreadsheet(C);
+  const SpaceSpreadsheet &sspreadsheet = *CTX_wm_space_spreadsheet(C);
   bke::SocketValueVariant root_data = root_display_data_get(sspreadsheet, object_eval);
 
   if (root_data.is_single()) {
@@ -1322,19 +1322,18 @@ std::unique_ptr<DataSource> data_source_from_geometry(const bContext *C, Object 
       const bke::GeometrySet &root_geometry_set = *ptr.get<bke::GeometrySet>();
       const bke::GeometrySet geometry_set = get_geometry_set_for_instance_ids(
           root_geometry_set,
-          Span{sspreadsheet->geometry_id.instance_ids,
-               sspreadsheet->geometry_id.instance_ids_num});
+          Span{sspreadsheet.geometry_id.instance_ids, sspreadsheet.geometry_id.instance_ids_num});
       return data_source_from_geometry(std::move(geometry_set),
-                                       sspreadsheet->geometry_id,
-                                       object_eval,
-                                       sspreadsheet->flag &
+                                       sspreadsheet.geometry_id,
+                                       &object_eval,
+                                       sspreadsheet.flag &
                                            SPREADSHEET_FLAG_SHOW_INTERNAL_ATTRIBUTES);
     }
   }
   return data_source_from_socket_value(
       root_data,
       SpreadsheetClosureInputOutput(
-          sspreadsheet->geometry_id.viewer_item_bundle_path.closure_input_output));
+          sspreadsheet.geometry_id.viewer_item_bundle_path.closure_input_output));
 }
 
 }  // namespace ed::spreadsheet

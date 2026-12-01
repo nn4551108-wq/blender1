@@ -29,7 +29,7 @@ class SculptBoundaryTests : public bke::BlenderGTestBase {
 
 TEST_F(SculptBoundaryTests, create_boundary_info__cube)
 {
-  mesh = geometry::create_cuboid_mesh(float3(1.0, 1.0, 1.0), 2, 2, 2);
+  mesh = &geometry::create_cuboid_mesh(float3(1.0, 1.0, 1.0), 2, 2, 2);
 
   SculptBoundaryInfoCache boundary_info_cache = boundary::create_boundary_info(*mesh);
 
@@ -46,7 +46,7 @@ TEST_F(SculptBoundaryTests, create_boundary_info__cube)
 
 TEST_F(SculptBoundaryTests, create_boundary_info__grid)
 {
-  mesh = geometry::create_grid_mesh(3, 3, 1.0, 1.0, {});
+  mesh = &geometry::create_grid_mesh(3, 3, 1.0, 1.0, {});
 
   SculptBoundaryInfoCache boundary_info_cache = boundary::create_boundary_info(*mesh);
 
@@ -65,7 +65,7 @@ TEST_F(SculptBoundaryTests, create_boundary_info__grid)
 
 TEST_F(SculptBoundaryTests, create_boundary_info__1D_strip)
 {
-  mesh = geometry::create_grid_mesh(3, 2, 1.0, 1.0, {});
+  mesh = &geometry::create_grid_mesh(3, 2, 1.0, 1.0, {});
 
   SculptBoundaryInfoCache boundary_info_cache = boundary::create_boundary_info(*mesh);
 

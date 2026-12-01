@@ -27,8 +27,8 @@ static void node_declare(NodeDeclarationBuilder &b)
   b.add_output<decl::Vector>("Position"_ustr).description("Light position");
 }
 
-static int node_shader_gpu_light_info(GPUMaterial *mat,
-                                      bNode *node,
+static int node_shader_gpu_light_info(GPUMaterial &mat,
+                                      bNode &node,
                                       bNodeExecData * /*execdata*/,
                                       GPUNodeStack *in,
                                       GPUNodeStack *out)
@@ -39,7 +39,7 @@ static int node_shader_gpu_light_info(GPUMaterial *mat,
     return false;
   }
 
-  return GPU_stack_link(mat, node, "node_light_info", in, out, GPU_kernel_globals());
+  return GPU_stack_link(mat, &node, "node_light_info", in, out, &GPU_kernel_globals());
 }
 
 }  // namespace nodes::node_shader_light_info_cc
@@ -51,7 +51,7 @@ void register_node_type_sh_light_info()
 
   static bke::bNodeType ntype;
 
-  sh_node_type_base(&ntype, "ShaderNodeLightInfo"_ustr, SH_NODE_LIGHT_INFO);
+  sh_node_type_base(ntype, "ShaderNodeLightInfo"_ustr, SH_NODE_LIGHT_INFO);
   ntype.ui_name = "Light Info";
   ntype.ui_description =
       "Exposes physical properties of the light being evaluated and computes basic information "

@@ -53,41 +53,42 @@ struct ShrinkFattenCustomData {
   bool use_alt_press_to_disable;
 };
 
-static const float *shrinkfatten_shell_factor_ensure(TransDataContainer *tc)
+static const float *shrinkfatten_shell_factor_ensure(TransDataContainer &tc)
 {
-  if (tc->custom.mode.data == nullptr) {
-    tc->custom.mode.data = transform_convert_mesh_shell_factor_calc(tc);
-    tc->custom.mode.use_free = true;
+  if (tc.custom.mode.data == nullptr) {
+    tc.custom.mode.data = transform_convert_mesh_shell_factor_calc(tc);
+    tc.custom.mode.use_free = true;
   }
-  return static_cast<const float *>(tc->custom.mode.data);
+  return static_cast<const float *>(tc.custom.mode.data);
 }
 
-static void transdata_elem_shrink_fatten(TransData *td, const float distance)
+static void transdata_elem_shrink_fatten(TransData &td, const float distance)
 {
   /* Get the final offset. */
-  const float tdistance = distance * td->factor;
+  const float tdistance = distance * td.factor;
 
-  madd_v3_v3v3fl(td->loc, td->iloc, td->axismtx[2], tdistance);
+  madd_v3_v3v3fl(td.loc, td.iloc, td.axismtx[2], tdistance);
 }
 
 static eRedrawFlag shrinkfatten_handleEvent(TransInfo *t, const wmEvent *event)
 {
   BLI_assert(t->mode == TFM_SHRINKFATTEN);
-  ShrinkFattenCustomData *custom_data = static_cast<ShrinkFattenCustomData *>(t->custom.mode.data);
-  const wmKeyMapItem *kmi = custom_data->kmi;
+  ShrinkFattenCustomData &custom_data = *static_cast<ShrinkFattenCustomData *>(
+      t->custom.mode.data);
+  const wmKeyMapItem *kmi = custom_data.kmi;
 
   if (ELEM(event->type, EVT_LEFTALTKEY, EVT_RIGHTALTKEY)) {
-    bool use_even_thickness = custom_data->use_alt_press_to_disable != (event->val == KM_PRESS);
-    custom_data->mode = use_even_thickness ? EVEN_THICKNESS_ON : EVEN_THICKNESS_OFF;
+    bool use_even_thickness = custom_data.use_alt_press_to_disable != (event->val == KM_PRESS);
+    custom_data.mode = use_even_thickness ? EVEN_THICKNESS_ON : EVEN_THICKNESS_OFF;
     return TREDRAW_HARD;
   }
   if (kmi && event->type == kmi->type && event->val == kmi->val) {
     /* Allows the "Even Thickness" effect to be enabled as a toggle. */
-    custom_data->mode = custom_data->mode == EVEN_THICKNESS_ON ? EVEN_THICKNESS_OFF :
-                                                                 EVEN_THICKNESS_ON;
+    custom_data.mode = custom_data.mode == EVEN_THICKNESS_ON ? EVEN_THICKNESS_OFF :
+                                                               EVEN_THICKNESS_ON;
 
     /* Also toggle the Alt press state. */
-    custom_data->use_alt_press_to_disable = !custom_data->use_alt_press_to_disable;
+    custom_data.use_alt_press_to_disable = !custom_data.use_alt_press_to_disable;
     return TREDRAW_HARD;
   }
   return TREDRAW_NOTHING;
@@ -101,17 +102,17 @@ static void applyShrinkFatten(TransInfo *t)
 
   distance = t->values[0] + t->values_modal_offset[0];
 
-  transform_snap_increment(t, &distance);
+  transform_snap_increment(*t, &distance);
 
-  applyNumInput(&t->num, &distance);
+  applyNumInput(t->num, &distance);
 
   t->values_final[0] = distance;
 
   /* Header print for NumInput. */
   fmt::format_to(fmt::appender(str), "{}", IFACE_("Shrink/Fatten: "));
-  if (hasNumInput(&t->num)) {
+  if (hasNumInput(t->num)) {
     char c[NUM_STR_REP_LEN];
-    outputNumInput(&(t->num), c, unit);
+    outputNumInput((t->num), c, unit);
     fmt::format_to(fmt::appender(str), "{}", c);
   }
   else {
@@ -134,19 +135,20 @@ static void applyShrinkFatten(TransInfo *t)
 
   /* Done with header string. */
 
-  ShrinkFattenCustomData *custom_data = static_cast<ShrinkFattenCustomData *>(t->custom.mode.data);
-  if (custom_data->mode == EVEN_THICKNESS_ON && t->data_container[0].custom.mode.data == nullptr) {
+  const ShrinkFattenCustomData &custom_data = *static_cast<ShrinkFattenCustomData *>(
+      t->custom.mode.data);
+  if (custom_data.mode == EVEN_THICKNESS_ON && t->data_container[0].custom.mode.data == nullptr) {
     restoreTransObjects(t);
   }
 
   FOREACH_TRANS_DATA_CONTAINER (t, tc) {
-    const float *shell_factors = (custom_data->mode == EVEN_THICKNESS_ON) ?
-                                     shrinkfatten_shell_factor_ensure(tc) :
+    const float *shell_factors = (custom_data.mode == EVEN_THICKNESS_ON) ?
+                                     shrinkfatten_shell_factor_ensure(*tc) :
                                      nullptr;
     threading::parallel_for(IndexRange(tc->data_len), 1024, [&](const IndexRange range) {
       for (const int i : range) {
-        TransData *td = &tc->data[i];
-        if (td->flag & TD_SKIP) {
+        TransData &td = tc->data[i];
+        if (td.flag & TD_SKIP) {
           continue;
         }
         float elem_distance = distance;
@@ -158,7 +160,7 @@ static void applyShrinkFatten(TransInfo *t)
     });
   }
 
-  recalc_data(t);
+  recalc_data(*t);
 
   ED_area_status_text(t->area, fmt::to_string(str).c_str());
 }
@@ -170,8 +172,9 @@ static void shrink_fatten_status(TransInfo *t)
   }
   const wmKeyMap &keymap = *t->keymap;
 
-  ShrinkFattenCustomData *custom_data = static_cast<ShrinkFattenCustomData *>(t->custom.mode.data);
-  WorkspaceStatus status(t->context);
+  const ShrinkFattenCustomData &custom_data = *static_cast<ShrinkFattenCustomData *>(
+      t->custom.mode.data);
+  WorkspaceStatus status(*t->context);
 
   status.modal_keymap(IFACE_("Confirm"), keymap, TFM_MODAL_CONFIRM);
   status.modal_keymap(IFACE_("Cancel"), keymap, TFM_MODAL_CANCEL);
@@ -181,7 +184,7 @@ static void shrink_fatten_status(TransInfo *t)
   status.modal_keymap(
       IFACE_("Precision"), keymap, TFM_MODAL_PRECISION, t->modifiers & MOD_PRECISION);
   status.modal_keymap(
-      IFACE_("Even Thickness"), keymap, TFM_MODAL_RESIZE, custom_data->mode == EVEN_THICKNESS_ON);
+      IFACE_("Even Thickness"), keymap, TFM_MODAL_RESIZE, custom_data.mode == EVEN_THICKNESS_ON);
   status.item(IFACE_("Even Thickness Invert"), ICON_EVENT_ALT);
 
   if (t->proptext[0]) {
@@ -204,7 +207,7 @@ static void initShrinkFatten(TransInfo *t, wmOperator *op)
 
   t->mode = TFM_SHRINKFATTEN;
 
-  initMouseInputMode(t, &t->mouse, INPUT_VERTICAL_ABSOLUTE);
+  initMouseInputMode(*t, t->mouse, INPUT_VERTICAL_ABSOLUTE);
 
   t->idx_max = 0;
   t->num.idx_max = 0;
@@ -218,7 +221,7 @@ static void initShrinkFatten(TransInfo *t, wmOperator *op)
   ShrinkFattenCustomData *custom_data = MEM_new_zeroed<ShrinkFattenCustomData>(__func__);
   t->custom.mode.data = custom_data;
   t->custom.mode.free_cb = [](TransInfo *t, TransDataContainer *, TransCustomData *custom_data) {
-    ShrinkFattenCustomData *data = static_cast<ShrinkFattenCustomData *>(custom_data->data);
+    const ShrinkFattenCustomData *data = static_cast<ShrinkFattenCustomData *>(custom_data->data);
 
     /* WORKAROUND: Use #T_ALT_TRANSFORM to indicate the value of the "use_even_offset" property in
      * `saveTransform`. */
@@ -229,7 +232,7 @@ static void initShrinkFatten(TransInfo *t, wmOperator *op)
 
   if (t->keymap) {
     /* Workaround to use the same key as the modal keymap. */
-    custom_data->kmi = WM_modalkeymap_find_propvalue(t->keymap, TFM_MODAL_RESIZE);
+    custom_data->kmi = WM_modalkeymap_find_propvalue(*t->keymap, TFM_MODAL_RESIZE);
   }
 
   if (op) {

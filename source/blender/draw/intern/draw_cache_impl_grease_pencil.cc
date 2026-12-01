@@ -114,16 +114,16 @@ struct GreasePencilStrokeVert {
   float uv_fill[2], u_stroke, opacity;
 };
 
-static const GPUVertFormat *grease_pencil_stroke_format()
+static const GPUVertFormat &grease_pencil_stroke_format()
 {
   static const GPUVertFormat format = []() {
     GPUVertFormat format{};
-    GPU_vertformat_attr_add(&format, "pos", gpu::VertAttrType::SFLOAT_32_32_32_32);
-    GPU_vertformat_attr_add(&format, "ma", gpu::VertAttrType::SINT_32_32_32_32);
-    GPU_vertformat_attr_add(&format, "uv", gpu::VertAttrType::SFLOAT_32_32_32_32);
+    GPU_vertformat_attr_add(format, "pos", gpu::VertAttrType::SFLOAT_32_32_32_32);
+    GPU_vertformat_attr_add(format, "ma", gpu::VertAttrType::SINT_32_32_32_32);
+    GPU_vertformat_attr_add(format, "uv", gpu::VertAttrType::SFLOAT_32_32_32_32);
     return format;
   }();
-  return &format;
+  return format;
 }
 
 /* MUST match the format below. */
@@ -132,15 +132,15 @@ struct GreasePencilColorVert {
   float fcol[4]; /* Fill color */
 };
 
-static const GPUVertFormat *grease_pencil_color_format()
+static const GPUVertFormat &grease_pencil_color_format()
 {
   static const GPUVertFormat format = []() {
     GPUVertFormat format{};
-    GPU_vertformat_attr_add(&format, "col", gpu::VertAttrType::SFLOAT_32_32_32_32);
-    GPU_vertformat_attr_add(&format, "fcol", gpu::VertAttrType::SFLOAT_32_32_32_32);
+    GPU_vertformat_attr_add(format, "col", gpu::VertAttrType::SFLOAT_32_32_32_32);
+    GPU_vertformat_attr_add(format, "fcol", gpu::VertAttrType::SFLOAT_32_32_32_32);
     return format;
   }();
-  return &format;
+  return format;
 }
 
 /** \} */
@@ -157,7 +157,7 @@ static bool grease_pencil_batch_cache_valid(const GreasePencil &grease_pencil)
           cache->cache_frame == grease_pencil.runtime->eval_frame);
 }
 
-static GreasePencilBatchCache *grease_pencil_batch_cache_init(GreasePencil &grease_pencil)
+static GreasePencilBatchCache &grease_pencil_batch_cache_init(GreasePencil &grease_pencil)
 {
   BLI_assert(grease_pencil.runtime != nullptr);
   GreasePencilBatchCache *cache = grease_pencil.runtime->batch_cache;
@@ -172,7 +172,7 @@ static GreasePencilBatchCache *grease_pencil_batch_cache_init(GreasePencil &grea
   cache->is_dirty = false;
   cache->cache_frame = grease_pencil.runtime->eval_frame;
 
-  return cache;
+  return *cache;
 }
 
 static void grease_pencil_batch_cache_clear(GreasePencil &grease_pencil)
@@ -214,7 +214,7 @@ static GreasePencilBatchCache *grease_pencil_batch_cache_get(GreasePencil &greas
   GreasePencilBatchCache *cache = grease_pencil.runtime->batch_cache;
   if (!grease_pencil_batch_cache_valid(grease_pencil)) {
     grease_pencil_batch_cache_clear(grease_pencil);
-    return grease_pencil_batch_cache_init(grease_pencil);
+    return &grease_pencil_batch_cache_init(grease_pencil);
   }
 
   return cache;
@@ -272,11 +272,11 @@ BLI_INLINE int32_t pack_rotation_aspect_hardness_miter(const float rot,
 }
 
 [[maybe_unused]] static bool grease_pencil_batch_cache_is_edit_discarded(
-    GreasePencilBatchCache *cache)
+    const GreasePencilBatchCache &cache)
 {
-  return cache->edit_points_pos == nullptr && cache->edit_line_indices == nullptr &&
-         cache->edit_points_indices == nullptr && cache->edit_points == nullptr &&
-         cache->edit_lines == nullptr;
+  return cache.edit_points_pos == nullptr && cache.edit_line_indices == nullptr &&
+         cache.edit_points_indices == nullptr && cache.edit_points == nullptr &&
+         cache.edit_lines == nullptr;
 }
 
 static IndexMask grease_pencil_get_editable_non_nurbs_curves(
@@ -318,15 +318,15 @@ static IndexMask grease_pencil_get_visible_non_nurbs_curves(
 static void index_buf_add_line_points(const bke::greasepencil::Drawing &drawing,
                                       const IndexMask &curves_mask,
                                       MutableSpan<uint> lines_data,
-                                      int *r_drawing_line_index,
-                                      int *r_drawing_line_start_offset)
+                                      int &r_drawing_line_index,
+                                      int &r_drawing_line_start_offset)
 {
   const bke::CurvesGeometry &curves = drawing.strokes();
   const VArray<bool> cyclic = curves.cyclic();
   const OffsetIndices<int> points_by_curve_eval = curves.evaluated_points_by_curve();
 
-  const int offset = *r_drawing_line_start_offset;
-  int line_index = *r_drawing_line_index;
+  const int offset = r_drawing_line_start_offset;
+  int line_index = r_drawing_line_index;
 
   /* Fill line indices. */
   curves_mask.foreach_index([&](const int curve_i) {
@@ -344,21 +344,21 @@ static void index_buf_add_line_points(const bke::greasepencil::Drawing &drawing,
     lines_data[line_index++] = gpu::RESTART_INDEX;
   });
 
-  *r_drawing_line_index = line_index;
-  *r_drawing_line_start_offset += curves.evaluated_points_num();
+  r_drawing_line_index = line_index;
+  r_drawing_line_start_offset += curves.evaluated_points_num();
 }
 
 static void index_buf_add_points(const bke::greasepencil::Drawing &drawing,
                                  const IndexMask &curves_mask,
                                  MutableSpan<uint> points_data,
-                                 int *r_drawing_point_index,
-                                 int *r_drawing_start_offset)
+                                 int &r_drawing_point_index,
+                                 int &r_drawing_start_offset)
 {
   const bke::CurvesGeometry &curves = drawing.strokes();
   const OffsetIndices<int> points_by_curve = curves.points_by_curve();
 
-  const int offset = *r_drawing_start_offset;
-  int ibo_index = *r_drawing_point_index;
+  const int offset = r_drawing_start_offset;
+  int ibo_index = r_drawing_point_index;
 
   /* Fill point indices. */
   curves_mask.foreach_index([&](const int curve_i) {
@@ -368,8 +368,8 @@ static void index_buf_add_points(const bke::greasepencil::Drawing &drawing,
     }
   });
 
-  *r_drawing_point_index = ibo_index;
-  *r_drawing_start_offset += curves.points_num();
+  r_drawing_point_index = ibo_index;
+  r_drawing_start_offset += curves.points_num();
 }
 
 static IndexMask grease_pencil_get_editable_selected_nurbs_curves(
@@ -431,8 +431,8 @@ static void grease_pencil_cache_add_nurbs(const bke::greasepencil::Drawing &draw
                                           const float4x4 &layer_space_to_object_space,
                                           MutableSpan<float3> edit_line_points,
                                           MutableSpan<float> edit_line_selection,
-                                          int *r_drawing_line_start_offset,
-                                          int *r_total_line_ids_num)
+                                          int &r_drawing_line_start_offset,
+                                          int &r_total_line_ids_num)
 {
   if (nurbs_curves.is_empty()) {
     return;
@@ -444,7 +444,7 @@ static void grease_pencil_cache_add_nurbs(const bke::greasepencil::Drawing &draw
   IndexMaskMemory memory;
   const IndexMask nurbs_points = bke::curves::curve_to_point_selection(
       curves.points_by_curve(), nurbs_curves, memory);
-  const IndexRange eval_slice = IndexRange(*r_drawing_line_start_offset, nurbs_points.size());
+  const IndexRange eval_slice = IndexRange(r_drawing_line_start_offset, nurbs_points.size());
 
   MutableSpan<float3> positions_eval_slice = edit_line_points.slice(eval_slice);
 
@@ -456,18 +456,18 @@ static void grease_pencil_cache_add_nurbs(const bke::greasepencil::Drawing &draw
   array_utils::gather(selected_point, nurbs_points, selection_eval_slice);
 
   /* Add one point for each NURBS point. */
-  *r_drawing_line_start_offset += nurbs_points.size();
-  *r_total_line_ids_num += nurbs_points.size();
+  r_drawing_line_start_offset += nurbs_points.size();
+  r_total_line_ids_num += nurbs_points.size();
 
   /* Add one id for the restart after every NURBS. */
-  *r_total_line_ids_num += nurbs_curves.size();
+  r_total_line_ids_num += nurbs_curves.size();
 }
 
 static void index_buf_add_nurbs_lines(const bke::greasepencil::Drawing &drawing,
                                       const IndexMask &nurbs_curves,
                                       MutableSpan<uint> lines_data,
-                                      int *r_drawing_line_index,
-                                      int *r_drawing_line_start_offset)
+                                      int &r_drawing_line_index,
+                                      int &r_drawing_line_start_offset)
 {
   const bke::CurvesGeometry &curves = drawing.strokes();
   const OffsetIndices<int> points_by_curve = curves.points_by_curve();
@@ -475,22 +475,22 @@ static void index_buf_add_nurbs_lines(const bke::greasepencil::Drawing &drawing,
     return;
   }
 
-  int line_index = *r_drawing_line_index;
+  int line_index = r_drawing_line_index;
 
   /* Add all NURBS points. */
   nurbs_curves.foreach_index([&](const int curve_i) {
     const IndexRange points = points_by_curve[curve_i];
 
     for (const int point : points.index_range()) {
-      lines_data[line_index++] = point + *r_drawing_line_start_offset;
+      lines_data[line_index++] = point + r_drawing_line_start_offset;
     }
 
     lines_data[line_index++] = gpu::RESTART_INDEX;
 
-    *r_drawing_line_start_offset += points.size();
+    r_drawing_line_start_offset += points.size();
   });
 
-  *r_drawing_line_index = line_index;
+  r_drawing_line_index = line_index;
 }
 
 static void grease_pencil_weight_batch_ensure(Object &object,
@@ -502,9 +502,9 @@ static void grease_pencil_weight_batch_ensure(Object &object,
   constexpr float no_active_weight = 666.0f;
 
   BLI_assert(grease_pencil.runtime != nullptr);
-  GreasePencilBatchCache *cache = grease_pencil.runtime->batch_cache;
+  GreasePencilBatchCache &cache = *grease_pencil.runtime->batch_cache;
 
-  if (cache->edit_points_pos != nullptr) {
+  if (cache.edit_points_pos != nullptr) {
     return;
   }
 
@@ -535,10 +535,10 @@ static void grease_pencil_weight_batch_ensure(Object &object,
       "selection", gpu::VertAttrType::SFLOAT_32);
 
   GPUUsageType vbo_flag = GPU_USAGE_STATIC | GPU_USAGE_FLAG_BUFFER_TEXTURE_ONLY;
-  cache->edit_points_pos = GPU_vertbuf_create_with_format_ex(format_points_pos, vbo_flag);
-  cache->edit_points_selection = GPU_vertbuf_create_with_format_ex(format_points_weight, vbo_flag);
-  cache->edit_line_pos = GPU_vertbuf_create_with_format_ex(format_edit_line_pos, vbo_flag);
-  cache->edit_line_selection = GPU_vertbuf_create_with_format_ex(format_edit_line_selection,
+  cache.edit_points_pos = &GPU_vertbuf_create_with_format_ex(format_points_pos, vbo_flag);
+  cache.edit_points_selection = &GPU_vertbuf_create_with_format_ex(format_points_weight, vbo_flag);
+  cache.edit_line_pos = &GPU_vertbuf_create_with_format_ex(format_edit_line_pos, vbo_flag);
+  cache.edit_line_selection = &GPU_vertbuf_create_with_format_ex(format_edit_line_selection,
                                                                  vbo_flag);
 
   int visible_points_num = 0;
@@ -571,15 +571,15 @@ static void grease_pencil_weight_batch_ensure(Object &object,
     return;
   }
 
-  GPU_vertbuf_data_alloc(*cache->edit_points_pos, total_points_num);
-  GPU_vertbuf_data_alloc(*cache->edit_points_selection, total_points_num);
-  GPU_vertbuf_data_alloc(*cache->edit_line_pos, total_line_points_num);
-  GPU_vertbuf_data_alloc(*cache->edit_line_selection, total_line_points_num);
+  GPU_vertbuf_data_alloc(*cache.edit_points_pos, total_points_num);
+  GPU_vertbuf_data_alloc(*cache.edit_points_selection, total_points_num);
+  GPU_vertbuf_data_alloc(*cache.edit_line_pos, total_line_points_num);
+  GPU_vertbuf_data_alloc(*cache.edit_line_selection, total_line_points_num);
 
-  MutableSpan<float3> points_pos = cache->edit_points_pos->data<float3>();
-  MutableSpan<float> points_weight = cache->edit_points_selection->data<float>();
-  MutableSpan<float3> edit_line_points = cache->edit_line_pos->data<float3>();
-  MutableSpan<float> edit_line_weight = cache->edit_line_selection->data<float>();
+  MutableSpan<float3> points_pos = cache.edit_points_pos->data<float3>();
+  MutableSpan<float> points_weight = cache.edit_points_selection->data<float>();
+  MutableSpan<float3> edit_line_points = cache.edit_line_pos->data<float3>();
+  MutableSpan<float> edit_line_weight = cache.edit_line_selection->data<float>();
 
   int drawing_start_offset = 0;
   int drawing_line_start_offset = 0;
@@ -665,8 +665,8 @@ static void grease_pencil_weight_batch_ensure(Object &object,
                                   layer_space_to_object_space,
                                   edit_line_points,
                                   edit_line_weight,
-                                  &drawing_line_start_offset,
-                                  &total_line_ids_num);
+                                  drawing_line_start_offset,
+                                  total_line_ids_num);
 
     const int drawing_visible_points_num = offset_indices::sum_group_sizes(
         points_by_curve, visible_strokes_for_points);
@@ -674,13 +674,13 @@ static void grease_pencil_weight_batch_ensure(Object &object,
   }
 
   GPUIndexBufBuilder lines_builder;
-  GPU_indexbuf_init_ex(&lines_builder, GPU_PRIM_LINE_STRIP, total_line_ids_num, total_points_num);
-  MutableSpan<uint> lines_data = GPU_indexbuf_get_data(&lines_builder);
+  GPU_indexbuf_init_ex(lines_builder, GPU_PRIM_LINE_STRIP, total_line_ids_num, total_points_num);
+  MutableSpan<uint> lines_data = GPU_indexbuf_get_data(lines_builder);
   int lines_ibo_index = 0;
 
   GPUIndexBufBuilder points_builder;
-  GPU_indexbuf_init(&points_builder, GPU_PRIM_POINTS, visible_points_num, total_points_num);
-  MutableSpan<uint> points_data = GPU_indexbuf_get_data(&points_builder);
+  GPU_indexbuf_init(points_builder, GPU_PRIM_POINTS, visible_points_num, total_points_num);
+  MutableSpan<uint> points_data = GPU_indexbuf_get_data(points_builder);
   int points_ibo_index = 0;
 
   /* Fill point index buffer with data. */
@@ -698,8 +698,8 @@ static void grease_pencil_weight_batch_ensure(Object &object,
     index_buf_add_line_points(info.drawing,
                               visible_strokes_for_lines,
                               lines_data,
-                              &lines_ibo_index,
-                              &drawing_line_start_offset);
+                              lines_ibo_index,
+                              drawing_line_start_offset);
 
     /* Do not show points for locked layers. */
     if (layer.is_locked()) {
@@ -709,49 +709,49 @@ static void grease_pencil_weight_batch_ensure(Object &object,
     const IndexMask nurbs_curves = grease_pencil_get_visible_nurbs_curves(
         object, info.drawing, info.layer_index, memory);
     index_buf_add_nurbs_lines(
-        info.drawing, nurbs_curves, lines_data, &lines_ibo_index, &drawing_line_start_offset);
+        info.drawing, nurbs_curves, lines_data, lines_ibo_index, drawing_line_start_offset);
     index_buf_add_points(info.drawing,
                          visible_strokes_for_points,
                          points_data,
-                         &points_ibo_index,
-                         &drawing_start_offset);
+                         points_ibo_index,
+                         drawing_start_offset);
   }
 
-  cache->edit_line_indices = GPU_indexbuf_build_ex(&lines_builder, 0, INT_MAX, true);
-  cache->edit_points_indices = GPU_indexbuf_build_ex(&points_builder, 0, INT_MAX, false);
+  cache.edit_line_indices = &GPU_indexbuf_build_ex(lines_builder, 0, INT_MAX, true);
+  cache.edit_points_indices = &GPU_indexbuf_build_ex(points_builder, 0, INT_MAX, false);
 
   /* Create the batches. */
-  cache->edit_points = MEM_new<Batch>(
+  cache.edit_points = MEM_new<Batch>(
       __func__,
-      GPU_batch_create(GPU_PRIM_POINTS, cache->edit_points_pos, cache->edit_points_indices));
-  GPU_batch_vertbuf_add(cache->edit_points->gpu_batch(), cache->edit_points_selection, false);
+      &GPU_batch_create(GPU_PRIM_POINTS, cache.edit_points_pos, cache.edit_points_indices));
+  GPU_batch_vertbuf_add(*cache.edit_points->gpu_batch(), cache.edit_points_selection, false);
 
-  cache->edit_lines = MEM_new<Batch>(
+  cache.edit_lines = MEM_new<Batch>(
       __func__,
-      GPU_batch_create(GPU_PRIM_LINE_STRIP, cache->edit_line_pos, cache->edit_line_indices));
-  GPU_batch_vertbuf_add(cache->edit_lines->gpu_batch(), cache->edit_line_selection, false);
+      &GPU_batch_create(GPU_PRIM_LINE_STRIP, cache.edit_line_pos, cache.edit_line_indices));
+  GPU_batch_vertbuf_add(*cache.edit_lines->gpu_batch(), cache.edit_line_selection, false);
 
   /* Allow creation of buffer texture. */
-  GPU_vertbuf_use(cache->edit_points_pos);
-  GPU_vertbuf_use(cache->edit_points_selection);
-  GPU_vertbuf_use(cache->edit_line_pos);
-  GPU_vertbuf_use(cache->edit_line_selection);
+  GPU_vertbuf_use(*cache.edit_points_pos);
+  GPU_vertbuf_use(*cache.edit_points_selection);
+  GPU_vertbuf_use(*cache.edit_line_pos);
+  GPU_vertbuf_use(*cache.edit_line_selection);
 
-  cache->is_dirty = false;
+  cache.is_dirty = false;
 }
 
 static void index_buf_add_bezier_handle_lines(const IndexMask bezier_points,
                                               const int all_points,
                                               MutableSpan<uint2> handle_lines,
-                                              int *r_drawing_line_index,
-                                              const int *r_drawing_line_start_offset)
+                                              int &r_drawing_line_index,
+                                              const int &r_drawing_line_start_offset)
 {
   if (bezier_points.is_empty()) {
     return;
   }
 
-  const int offset = *r_drawing_line_start_offset;
-  int line_index = *r_drawing_line_index;
+  const int offset = r_drawing_line_start_offset;
+  int line_index = r_drawing_line_index;
 
   /* Add all bezier handle lines. */
   bezier_points.foreach_index([&](const int point_i, const int pos) {
@@ -761,7 +761,7 @@ static void index_buf_add_bezier_handle_lines(const IndexMask bezier_points,
                                        offset + point_i);
   });
 
-  *r_drawing_line_index = line_index;
+  r_drawing_line_index = line_index;
 }
 
 static uint32_t bezier_data_value(int8_t handle_type, bool is_active)
@@ -772,23 +772,23 @@ static uint32_t bezier_data_value(int8_t handle_type, bool is_active)
 
 static void index_buf_add_bezier_line_points(const IndexMask bezier_points,
                                              MutableSpan<uint> points_data,
-                                             int *r_drawing_point_index,
-                                             int *r_drawing_start_offset)
+                                             int &r_drawing_point_index,
+                                             int &r_drawing_start_offset)
 {
   if (bezier_points.is_empty()) {
     return;
   }
 
-  const int offset = *r_drawing_start_offset;
-  int ibo_index = *r_drawing_point_index;
+  const int offset = r_drawing_start_offset;
+  int ibo_index = r_drawing_point_index;
 
   /* Add all bezier points. */
   for (const int point : IndexRange(bezier_points.size() * 2)) {
     points_data[ibo_index++] = point + offset;
   }
 
-  *r_drawing_point_index = ibo_index;
-  *r_drawing_start_offset += bezier_points.size() * 2;
+  r_drawing_point_index = ibo_index;
+  r_drawing_start_offset += bezier_points.size() * 2;
 }
 
 /* Still use legacy vflag for GPv3 for now due to common shader defines. */
@@ -805,9 +805,9 @@ static void grease_pencil_edit_batch_ensure(Object &object,
 {
   using namespace blender::bke::greasepencil;
   BLI_assert(grease_pencil.runtime != nullptr);
-  GreasePencilBatchCache *cache = grease_pencil.runtime->batch_cache;
+  GreasePencilBatchCache &cache = *grease_pencil.runtime->batch_cache;
 
-  if (cache->edit_points_pos != nullptr) {
+  if (cache.edit_points_pos != nullptr) {
     return;
   }
 
@@ -842,15 +842,15 @@ static void grease_pencil_edit_batch_ensure(Object &object,
       "data", gpu::VertAttrType::UINT_32);
 
   GPUUsageType vbo_flag = GPU_USAGE_STATIC | GPU_USAGE_FLAG_BUFFER_TEXTURE_ONLY;
-  cache->edit_points_pos = GPU_vertbuf_create_with_format_ex(format_edit_points_pos, vbo_flag);
-  cache->edit_points_rad = GPU_vertbuf_create_with_format_ex(format_edit_points_rad, vbo_flag);
-  cache->edit_points_selection = GPU_vertbuf_create_with_format_ex(format_edit_points_selection,
+  cache.edit_points_pos = &GPU_vertbuf_create_with_format_ex(format_edit_points_pos, vbo_flag);
+  cache.edit_points_rad = &GPU_vertbuf_create_with_format_ex(format_edit_points_rad, vbo_flag);
+  cache.edit_points_selection = &GPU_vertbuf_create_with_format_ex(format_edit_points_selection,
                                                                    vbo_flag);
-  cache->edit_points_vflag = GPU_vertbuf_create_with_format_ex(format_edit_points_vflag, vbo_flag);
-  cache->edit_line_pos = GPU_vertbuf_create_with_format_ex(format_edit_line_pos, vbo_flag);
-  cache->edit_line_selection = GPU_vertbuf_create_with_format_ex(format_edit_line_selection,
+  cache.edit_points_vflag = &GPU_vertbuf_create_with_format_ex(format_edit_points_vflag, vbo_flag);
+  cache.edit_line_pos = &GPU_vertbuf_create_with_format_ex(format_edit_line_pos, vbo_flag);
+  cache.edit_line_selection = &GPU_vertbuf_create_with_format_ex(format_edit_line_selection,
                                                                  vbo_flag);
-  cache->edit_points_info = GPU_vertbuf_create_with_format_ex(format_edit_points_info, vbo_flag);
+  cache.edit_points_info = &GPU_vertbuf_create_with_format_ex(format_edit_points_info, vbo_flag);
 
   int total_points_num = 0;
   for (const ed::greasepencil::DrawingInfo &info : drawings) {
@@ -899,21 +899,21 @@ static void grease_pencil_edit_batch_ensure(Object &object,
     return;
   }
 
-  GPU_vertbuf_data_alloc(*cache->edit_points_pos, total_points_num);
-  GPU_vertbuf_data_alloc(*cache->edit_points_rad, total_points_num);
-  GPU_vertbuf_data_alloc(*cache->edit_points_selection, total_points_num);
-  GPU_vertbuf_data_alloc(*cache->edit_points_vflag, total_points_num);
-  GPU_vertbuf_data_alloc(*cache->edit_line_pos, total_line_points_num);
-  GPU_vertbuf_data_alloc(*cache->edit_line_selection, total_line_points_num);
-  GPU_vertbuf_data_alloc(*cache->edit_points_info, total_points_num);
+  GPU_vertbuf_data_alloc(*cache.edit_points_pos, total_points_num);
+  GPU_vertbuf_data_alloc(*cache.edit_points_rad, total_points_num);
+  GPU_vertbuf_data_alloc(*cache.edit_points_selection, total_points_num);
+  GPU_vertbuf_data_alloc(*cache.edit_points_vflag, total_points_num);
+  GPU_vertbuf_data_alloc(*cache.edit_line_pos, total_line_points_num);
+  GPU_vertbuf_data_alloc(*cache.edit_line_selection, total_line_points_num);
+  GPU_vertbuf_data_alloc(*cache.edit_points_info, total_points_num);
 
-  MutableSpan<float3> edit_points = cache->edit_points_pos->data<float3>();
-  MutableSpan<float> edit_rad = cache->edit_points_rad->data<float>();
-  MutableSpan<float> edit_points_selection = cache->edit_points_selection->data<float>();
-  MutableSpan<uint32_t> edit_points_vflag = cache->edit_points_vflag->data<uint32_t>();
-  MutableSpan<float3> edit_line_points = cache->edit_line_pos->data<float3>();
-  MutableSpan<float> edit_line_selection = cache->edit_line_selection->data<float>();
-  MutableSpan<uint32_t> edit_points_info = cache->edit_points_info->data<uint32_t>();
+  MutableSpan<float3> edit_points = cache.edit_points_pos->data<float3>();
+  MutableSpan<float> edit_rad = cache.edit_points_rad->data<float>();
+  MutableSpan<float> edit_points_selection = cache.edit_points_selection->data<float>();
+  MutableSpan<uint32_t> edit_points_vflag = cache.edit_points_vflag->data<uint32_t>();
+  MutableSpan<float3> edit_line_points = cache.edit_line_pos->data<float3>();
+  MutableSpan<float> edit_line_selection = cache.edit_line_selection->data<float>();
+  MutableSpan<uint32_t> edit_points_info = cache.edit_points_info->data<uint32_t>();
   edit_points_selection.fill(0.0f);
   edit_points_vflag.fill(0);
   edit_points_info.fill(0);
@@ -1032,8 +1032,8 @@ static void grease_pencil_edit_batch_ensure(Object &object,
                                   layer_space_to_object_space,
                                   edit_line_points,
                                   edit_line_selection,
-                                  &drawing_line_start_offset,
-                                  &total_line_ids_num);
+                                  drawing_line_start_offset,
+                                  total_line_ids_num);
 
     const IndexMask bezier_points = ed::greasepencil::retrieve_visible_bezier_handle_points(
         object, info.drawing, info.layer_index, CURVE_HANDLE_ALL, memory);
@@ -1100,25 +1100,25 @@ static void grease_pencil_edit_batch_ensure(Object &object,
 
   GPUIndexBufBuilder lines_builder;
   GPU_indexbuf_init_ex(
-      &lines_builder, GPU_PRIM_LINE_STRIP, total_line_ids_num, total_line_points_num);
-  MutableSpan<uint> lines_data = GPU_indexbuf_get_data(&lines_builder);
+      lines_builder, GPU_PRIM_LINE_STRIP, total_line_ids_num, total_line_points_num);
+  MutableSpan<uint> lines_data = GPU_indexbuf_get_data(lines_builder);
   int lines_ibo_index = 0;
 
   GPUIndexBufBuilder points_builder;
-  GPU_indexbuf_init(&points_builder, GPU_PRIM_POINTS, visible_points_num, total_points_num);
-  MutableSpan<uint> points_data = GPU_indexbuf_get_data(&points_builder);
+  GPU_indexbuf_init(points_builder, GPU_PRIM_POINTS, visible_points_num, total_points_num);
+  MutableSpan<uint> points_data = GPU_indexbuf_get_data(points_builder);
   int points_ibo_index = 0;
 
   GPUIndexBufBuilder handles_builder;
-  GPU_indexbuf_init(&handles_builder, GPU_PRIM_LINES, total_bezier_num * 2, total_points_num);
-  MutableSpan<uint2> handle_lines = GPU_indexbuf_get_data(&handles_builder).cast<uint2>();
+  GPU_indexbuf_init(handles_builder, GPU_PRIM_LINES, total_bezier_num * 2, total_points_num);
+  MutableSpan<uint2> handle_lines = GPU_indexbuf_get_data(handles_builder).cast<uint2>();
 
   int handle_lines_id = 0;
   /* Fill line index and point index buffers with data. */
   drawing_start_offset = 0;
   drawing_line_start_offset = 0;
   for (const ed::greasepencil::DrawingInfo &info : drawings) {
-    const Layer *layer = layers[info.layer_index];
+    const Layer &layer = *layers[info.layer_index];
     IndexMaskMemory memory;
 
     const IndexMask visible_strokes_for_lines = grease_pencil_get_editable_non_nurbs_curves(
@@ -1127,10 +1127,10 @@ static void grease_pencil_edit_batch_ensure(Object &object,
     index_buf_add_line_points(info.drawing,
                               visible_strokes_for_lines,
                               lines_data,
-                              &lines_ibo_index,
-                              &drawing_line_start_offset);
+                              lines_ibo_index,
+                              drawing_line_start_offset);
 
-    if (!layer->is_locked()) {
+    if (!layer.is_locked()) {
       const IndexMask bezier_points = ed::greasepencil::retrieve_visible_bezier_handle_points(
           object, info.drawing, info.layer_index, CURVE_HANDLE_ALL, memory);
       const IndexMask selected_editable_strokes =
@@ -1142,54 +1142,54 @@ static void grease_pencil_edit_batch_ensure(Object &object,
           selected_editable_strokes, info.drawing.strokes(), bke::AttrDomain::Curve, memory);
 
       index_buf_add_nurbs_lines(
-          info.drawing, nurbs_curves, lines_data, &lines_ibo_index, &drawing_line_start_offset);
+          info.drawing, nurbs_curves, lines_data, lines_ibo_index, drawing_line_start_offset);
       index_buf_add_bezier_handle_lines(bezier_points,
                                         info.drawing.strokes().points_num(),
                                         handle_lines,
-                                        &handle_lines_id,
-                                        &drawing_start_offset);
+                                        handle_lines_id,
+                                        drawing_start_offset);
       index_buf_add_points(info.drawing,
                            selected_editable_fill_strokes,
                            points_data,
-                           &points_ibo_index,
-                           &drawing_start_offset);
+                           points_ibo_index,
+                           drawing_start_offset);
       index_buf_add_bezier_line_points(
-          bezier_points, points_data, &points_ibo_index, &drawing_start_offset);
+          bezier_points, points_data, points_ibo_index, drawing_start_offset);
     }
   }
 
-  cache->edit_line_indices = GPU_indexbuf_build_ex(&lines_builder, 0, INT_MAX, true);
-  cache->edit_points_indices = GPU_indexbuf_build_ex(&points_builder, 0, INT_MAX, false);
-  cache->edit_handles_ibo = GPU_indexbuf_build_ex(&handles_builder, 0, INT_MAX, false);
+  cache.edit_line_indices = &GPU_indexbuf_build_ex(lines_builder, 0, INT_MAX, true);
+  cache.edit_points_indices = &GPU_indexbuf_build_ex(points_builder, 0, INT_MAX, false);
+  cache.edit_handles_ibo = &GPU_indexbuf_build_ex(handles_builder, 0, INT_MAX, false);
 
   /* Create the batches */
-  cache->edit_points = MEM_new<Batch>(
+  cache.edit_points = MEM_new<Batch>(
       __func__,
-      GPU_batch_create(GPU_PRIM_POINTS, cache->edit_points_pos, cache->edit_points_indices));
-  GPU_batch_vertbuf_add(cache->edit_points->gpu_batch(), cache->edit_points_selection, false);
-  GPU_batch_vertbuf_add(cache->edit_points->gpu_batch(), cache->edit_points_vflag, false);
-  GPU_batch_vertbuf_add(cache->edit_points->gpu_batch(), cache->edit_points_info, false);
+      &GPU_batch_create(GPU_PRIM_POINTS, cache.edit_points_pos, cache.edit_points_indices));
+  GPU_batch_vertbuf_add(*cache.edit_points->gpu_batch(), cache.edit_points_selection, false);
+  GPU_batch_vertbuf_add(*cache.edit_points->gpu_batch(), cache.edit_points_vflag, false);
+  GPU_batch_vertbuf_add(*cache.edit_points->gpu_batch(), cache.edit_points_info, false);
 
-  cache->edit_lines = MEM_new<Batch>(
+  cache.edit_lines = MEM_new<Batch>(
       __func__,
-      GPU_batch_create(GPU_PRIM_LINE_STRIP, cache->edit_line_pos, cache->edit_line_indices));
-  GPU_batch_vertbuf_add(cache->edit_lines->gpu_batch(), cache->edit_line_selection, false);
+      &GPU_batch_create(GPU_PRIM_LINE_STRIP, cache.edit_line_pos, cache.edit_line_indices));
+  GPU_batch_vertbuf_add(*cache.edit_lines->gpu_batch(), cache.edit_line_selection, false);
 
-  cache->edit_handles = MEM_new<Batch>(
-      __func__, GPU_batch_create(GPU_PRIM_LINES, cache->edit_points_pos, cache->edit_handles_ibo));
-  GPU_batch_vertbuf_add(cache->edit_handles->gpu_batch(), cache->edit_points_info, false);
-  GPU_batch_vertbuf_add(cache->edit_handles->gpu_batch(), cache->edit_points_rad, false);
-  GPU_batch_vertbuf_add(cache->edit_handles->gpu_batch(), cache->edit_points_selection, false);
+  cache.edit_handles = MEM_new<Batch>(
+      __func__, &GPU_batch_create(GPU_PRIM_LINES, cache.edit_points_pos, cache.edit_handles_ibo));
+  GPU_batch_vertbuf_add(*cache.edit_handles->gpu_batch(), cache.edit_points_info, false);
+  GPU_batch_vertbuf_add(*cache.edit_handles->gpu_batch(), cache.edit_points_rad, false);
+  GPU_batch_vertbuf_add(*cache.edit_handles->gpu_batch(), cache.edit_points_selection, false);
 
   /* Allow creation of buffer texture. */
-  GPU_vertbuf_use(cache->edit_points_pos);
-  GPU_vertbuf_use(cache->edit_line_pos);
-  GPU_vertbuf_use(cache->edit_points_selection);
-  GPU_vertbuf_use(cache->edit_line_selection);
-  GPU_vertbuf_use(cache->edit_points_vflag);
-  GPU_vertbuf_use(cache->edit_points_info);
+  GPU_vertbuf_use(*cache.edit_points_pos);
+  GPU_vertbuf_use(*cache.edit_line_pos);
+  GPU_vertbuf_use(*cache.edit_points_selection);
+  GPU_vertbuf_use(*cache.edit_line_selection);
+  GPU_vertbuf_use(*cache.edit_points_vflag);
+  GPU_vertbuf_use(*cache.edit_points_info);
 
-  cache->is_dirty = false;
+  cache.is_dirty = false;
 }
 
 template<typename T>
@@ -1312,15 +1312,15 @@ static void grease_pencil_geom_batch_ensure(Object &object,
 {
   using namespace blender::bke::greasepencil;
   BLI_assert(grease_pencil.runtime != nullptr);
-  GreasePencilBatchCache *cache = grease_pencil.runtime->batch_cache;
+  GreasePencilBatchCache &cache = *grease_pencil.runtime->batch_cache;
 
-  if (cache->vbo != nullptr) {
+  if (cache.vbo != nullptr) {
     return;
   }
 
   /* Should be discarded together. */
-  BLI_assert(cache->vbo == nullptr && cache->ibo == nullptr);
-  BLI_assert(cache->geom_batch == nullptr);
+  BLI_assert(cache.vbo == nullptr && cache.ibo == nullptr);
+  BLI_assert(cache.geom_batch == nullptr);
 
   /* Get the visible drawings. */
   const Vector<ed::greasepencil::DrawingInfo> drawings =
@@ -1384,20 +1384,20 @@ static void grease_pencil_geom_batch_ensure(Object &object,
 
   GPUUsageType vbo_flag = GPU_USAGE_STATIC | GPU_USAGE_FLAG_BUFFER_TEXTURE_ONLY;
   /* Create VBOs. */
-  const GPUVertFormat *format = grease_pencil_stroke_format();
-  const GPUVertFormat *format_col = grease_pencil_color_format();
-  cache->vbo = GPU_vertbuf_create_with_format_ex(*format, vbo_flag);
-  cache->vbo_col = GPU_vertbuf_create_with_format_ex(*format_col, vbo_flag);
+  const GPUVertFormat &format = grease_pencil_stroke_format();
+  const GPUVertFormat &format_col = grease_pencil_color_format();
+  cache.vbo = &GPU_vertbuf_create_with_format_ex(format, vbo_flag);
+  cache.vbo_col = &GPU_vertbuf_create_with_format_ex(format_col, vbo_flag);
   /* Add extra space at the end of the buffer because of quad load. */
-  GPU_vertbuf_data_alloc(*cache->vbo, total_verts_num + 2);
-  GPU_vertbuf_data_alloc(*cache->vbo_col, total_verts_num + 2);
+  GPU_vertbuf_data_alloc(*cache.vbo, total_verts_num + 2);
+  GPU_vertbuf_data_alloc(*cache.vbo_col, total_verts_num + 2);
 
-  MutableSpan<GreasePencilStrokeVert> verts = cache->vbo->data<GreasePencilStrokeVert>();
-  MutableSpan<GreasePencilColorVert> cols = cache->vbo_col->data<GreasePencilColorVert>();
+  MutableSpan<GreasePencilStrokeVert> verts = cache.vbo->data<GreasePencilStrokeVert>();
+  MutableSpan<GreasePencilColorVert> cols = cache.vbo_col->data<GreasePencilColorVert>();
   /* Create IBO. */
   GPUIndexBufBuilder ibo;
-  GPU_indexbuf_init(&ibo, GPU_PRIM_TRIS, total_triangles_num, INT_MAX);
-  MutableSpan<uint3> triangle_ibo_data = GPU_indexbuf_get_data(&ibo).cast<uint3>();
+  GPU_indexbuf_init(ibo, GPU_PRIM_TRIS, total_triangles_num, INT_MAX);
+  MutableSpan<uint3> triangle_ibo_data = GPU_indexbuf_get_data(ibo).cast<uint3>();
   int triangle_ibo_index = 0;
 
   /* Fill buffers with data. */
@@ -1524,7 +1524,7 @@ static void grease_pencil_geom_batch_ensure(Object &object,
       const float u_scale = u_scales[curve_i];
       const int mat_id = materials[curve_i];
 
-      MaterialGPencilStyle *gp_style = BKE_gpencil_material_settings(&object, mat_id + 1);
+      const MaterialGPencilStyle *gp_style = BKE_gpencil_material_settings(&object, mat_id + 1);
 
       Array<float> radii_lengths;
       const bool is_line = gp_style->mode == GP_MATERIAL_MODE_LINE;
@@ -1847,15 +1847,15 @@ static void grease_pencil_geom_batch_ensure(Object &object,
   verts[0].mat = -1;
 
   /* Finish the IBO. */
-  cache->ibo = GPU_indexbuf_build_ex(&ibo, 0, INT_MAX, false);
+  cache.ibo = &GPU_indexbuf_build_ex(ibo, 0, INT_MAX, false);
   /* Create the batches */
-  cache->geom_batch = MEM_new<Batch>(__func__,
-                                     GPU_batch_create(GPU_PRIM_TRIS, cache->vbo, cache->ibo));
+  cache.geom_batch = MEM_new<Batch>(__func__,
+                                    &GPU_batch_create(GPU_PRIM_TRIS, cache.vbo, cache.ibo));
   /* Allow creation of buffer texture. */
-  GPU_vertbuf_use(cache->vbo);
-  GPU_vertbuf_use(cache->vbo_col);
+  GPU_vertbuf_use(*cache.vbo);
+  GPU_vertbuf_use(*cache.vbo_col);
 
-  cache->is_dirty = false;
+  cache.is_dirty = false;
 }
 
 static void grease_pencil_wire_batch_ensure(Object &object,
@@ -1865,14 +1865,14 @@ static void grease_pencil_wire_batch_ensure(Object &object,
   using namespace blender::bke::greasepencil;
 
   BLI_assert(grease_pencil.runtime != nullptr);
-  GreasePencilBatchCache *cache = grease_pencil.runtime->batch_cache;
+  GreasePencilBatchCache &cache = *grease_pencil.runtime->batch_cache;
 
-  if (cache->lines_batch != nullptr) {
+  if (cache.lines_batch != nullptr) {
     return;
   }
 
   grease_pencil_geom_batch_ensure(object, grease_pencil, scene);
-  uint32_t max_index = GPU_vertbuf_get_vertex_len(cache->vbo);
+  uint32_t max_index = GPU_vertbuf_get_vertex_len(*cache.vbo);
 
   /* Get the visible drawings. */
   const Vector<ed::greasepencil::DrawingInfo> drawings =
@@ -1914,9 +1914,9 @@ static void grease_pencil_wire_batch_ensure(Object &object,
   const OffsetIndices<int> range_per_curve(index_start_per_curve, offset_indices::NoSortCheck{});
 
   GPUIndexBufBuilder elb;
-  GPU_indexbuf_init_ex(&elb, GPU_PRIM_LINE_STRIP, index_len, max_index);
+  GPU_indexbuf_init_ex(elb, GPU_PRIM_LINE_STRIP, index_len, max_index);
 
-  MutableSpan<uint32_t> indices = GPU_indexbuf_get_data(&elb);
+  MutableSpan<uint32_t> indices = GPU_indexbuf_get_data(elb);
 
   threading::parallel_for(cyclic_per_curve.index_range(), 1024, [&](const IndexRange range) {
     for (const int curve : range) {
@@ -1948,20 +1948,20 @@ static void grease_pencil_wire_batch_ensure(Object &object,
     }
   });
 
-  gpu::IndexBuf *ibo = GPU_indexbuf_build_ex(&elb, 0, max_index, true);
+  gpu::IndexBuf *ibo = &GPU_indexbuf_build_ex(elb, 0, max_index, true);
 
-  cache->lines_batch = MEM_new<Batch>(
-      __func__, GPU_batch_create_ex(GPU_PRIM_LINE_STRIP, cache->vbo, ibo, GPU_BATCH_OWNS_INDEX));
+  cache.lines_batch = MEM_new<Batch>(
+      __func__, &GPU_batch_create_ex(GPU_PRIM_LINE_STRIP, cache.vbo, ibo, GPU_BATCH_OWNS_INDEX));
 
-  cache->is_dirty = false;
+  cache.is_dirty = false;
 }
 
 /** \} */
 
-void DRW_grease_pencil_batch_cache_dirty_tag(GreasePencil *grease_pencil, int mode)
+void DRW_grease_pencil_batch_cache_dirty_tag(GreasePencil &grease_pencil, int mode)
 {
-  BLI_assert(grease_pencil->runtime != nullptr);
-  GreasePencilBatchCache *cache = grease_pencil->runtime->batch_cache;
+  BLI_assert(grease_pencil.runtime != nullptr);
+  GreasePencilBatchCache *cache = grease_pencil.runtime->batch_cache;
   if (cache == nullptr) {
     return;
   }
@@ -1974,106 +1974,106 @@ void DRW_grease_pencil_batch_cache_dirty_tag(GreasePencil *grease_pencil, int mo
   }
 }
 
-void DRW_grease_pencil_batch_cache_validate(GreasePencil *grease_pencil)
+void DRW_grease_pencil_batch_cache_validate(GreasePencil &grease_pencil)
 {
-  BLI_assert(grease_pencil->runtime != nullptr);
-  if (!grease_pencil_batch_cache_valid(*grease_pencil)) {
-    grease_pencil_batch_cache_clear(*grease_pencil);
-    grease_pencil_batch_cache_init(*grease_pencil);
+  BLI_assert(grease_pencil.runtime != nullptr);
+  if (!grease_pencil_batch_cache_valid(grease_pencil)) {
+    grease_pencil_batch_cache_clear(grease_pencil);
+    grease_pencil_batch_cache_init(grease_pencil);
   }
 }
 
-void DRW_grease_pencil_batch_cache_free(GreasePencil *grease_pencil)
+void DRW_grease_pencil_batch_cache_free(GreasePencil &grease_pencil)
 {
-  grease_pencil_batch_cache_clear(*grease_pencil);
-  MEM_delete(grease_pencil->runtime->batch_cache);
-  grease_pencil->runtime->batch_cache = nullptr;
+  grease_pencil_batch_cache_clear(grease_pencil);
+  MEM_delete(grease_pencil.runtime->batch_cache);
+  grease_pencil.runtime->batch_cache = nullptr;
 }
 
-Batch *DRW_cache_grease_pencil_get(const Scene *scene, Object *ob)
+Batch *DRW_cache_grease_pencil_get(const Scene &scene, Object &ob)
 {
-  GreasePencil &grease_pencil = DRW_object_get_data_for_drawing<GreasePencil>(*ob);
-  GreasePencilBatchCache *cache = grease_pencil_batch_cache_get(grease_pencil);
-  grease_pencil_geom_batch_ensure(*ob, grease_pencil, *scene);
+  GreasePencil &grease_pencil = DRW_object_get_data_for_drawing<GreasePencil>(ob);
+  GreasePencilBatchCache &cache = *grease_pencil_batch_cache_get(grease_pencil);
+  grease_pencil_geom_batch_ensure(ob, grease_pencil, scene);
 
-  return cache->geom_batch;
+  return cache.geom_batch;
 }
 
-Batch *DRW_cache_grease_pencil_edit_points_get(const Scene *scene, Object *ob)
+Batch *DRW_cache_grease_pencil_edit_points_get(const Scene &scene, Object &ob)
 {
-  GreasePencil &grease_pencil = DRW_object_get_data_for_drawing<GreasePencil>(*ob);
-  GreasePencilBatchCache *cache = grease_pencil_batch_cache_get(grease_pencil);
-  grease_pencil_edit_batch_ensure(*ob, grease_pencil, *scene);
+  GreasePencil &grease_pencil = DRW_object_get_data_for_drawing<GreasePencil>(ob);
+  GreasePencilBatchCache &cache = *grease_pencil_batch_cache_get(grease_pencil);
+  grease_pencil_edit_batch_ensure(ob, grease_pencil, scene);
 
   /* Can be `nullptr` when there's no Grease Pencil drawing visible. */
-  return cache->edit_points;
+  return cache.edit_points;
 }
 
-Batch *DRW_cache_grease_pencil_edit_lines_get(const Scene *scene, Object *ob)
+Batch *DRW_cache_grease_pencil_edit_lines_get(const Scene &scene, Object &ob)
 {
-  GreasePencil &grease_pencil = DRW_object_get_data_for_drawing<GreasePencil>(*ob);
-  GreasePencilBatchCache *cache = grease_pencil_batch_cache_get(grease_pencil);
-  grease_pencil_edit_batch_ensure(*ob, grease_pencil, *scene);
+  GreasePencil &grease_pencil = DRW_object_get_data_for_drawing<GreasePencil>(ob);
+  GreasePencilBatchCache &cache = *grease_pencil_batch_cache_get(grease_pencil);
+  grease_pencil_edit_batch_ensure(ob, grease_pencil, scene);
 
   /* Can be `nullptr` when there's no Grease Pencil drawing visible. */
-  return cache->edit_lines;
+  return cache.edit_lines;
 }
 
-Batch *DRW_cache_grease_pencil_edit_handles_get(const Scene *scene, Object *ob)
+Batch *DRW_cache_grease_pencil_edit_handles_get(const Scene &scene, Object &ob)
 {
-  GreasePencil &grease_pencil = DRW_object_get_data_for_drawing<GreasePencil>(*ob);
-  GreasePencilBatchCache *cache = grease_pencil_batch_cache_get(grease_pencil);
-  grease_pencil_edit_batch_ensure(*ob, grease_pencil, *scene);
+  GreasePencil &grease_pencil = DRW_object_get_data_for_drawing<GreasePencil>(ob);
+  GreasePencilBatchCache &cache = *grease_pencil_batch_cache_get(grease_pencil);
+  grease_pencil_edit_batch_ensure(ob, grease_pencil, scene);
 
   /* Can be `nullptr` when there's no Grease Pencil drawing visible. */
-  return cache->edit_handles;
+  return cache.edit_handles;
 }
 
-gpu::VertBuf *DRW_cache_grease_pencil_position_buffer_get(const Scene *scene, Object *ob)
+gpu::VertBuf *DRW_cache_grease_pencil_position_buffer_get(const Scene &scene, Object &ob)
 {
-  GreasePencil &grease_pencil = DRW_object_get_data_for_drawing<GreasePencil>(*ob);
-  GreasePencilBatchCache *cache = grease_pencil_batch_cache_get(grease_pencil);
-  grease_pencil_geom_batch_ensure(*ob, grease_pencil, *scene);
+  GreasePencil &grease_pencil = DRW_object_get_data_for_drawing<GreasePencil>(ob);
+  GreasePencilBatchCache &cache = *grease_pencil_batch_cache_get(grease_pencil);
+  grease_pencil_geom_batch_ensure(ob, grease_pencil, scene);
 
-  return cache->vbo;
+  return cache.vbo;
 }
 
-gpu::VertBuf *DRW_cache_grease_pencil_color_buffer_get(const Scene *scene, Object *ob)
+gpu::VertBuf *DRW_cache_grease_pencil_color_buffer_get(const Scene &scene, Object &ob)
 {
-  GreasePencil &grease_pencil = DRW_object_get_data_for_drawing<GreasePencil>(*ob);
-  GreasePencilBatchCache *cache = grease_pencil_batch_cache_get(grease_pencil);
-  grease_pencil_geom_batch_ensure(*ob, grease_pencil, *scene);
+  GreasePencil &grease_pencil = DRW_object_get_data_for_drawing<GreasePencil>(ob);
+  GreasePencilBatchCache &cache = *grease_pencil_batch_cache_get(grease_pencil);
+  grease_pencil_geom_batch_ensure(ob, grease_pencil, scene);
 
-  return cache->vbo_col;
+  return cache.vbo_col;
 }
 
-Batch *DRW_cache_grease_pencil_weight_points_get(const Scene *scene, Object *ob)
+Batch *DRW_cache_grease_pencil_weight_points_get(const Scene &scene, Object &ob)
 {
-  GreasePencil &grease_pencil = DRW_object_get_data_for_drawing<GreasePencil>(*ob);
-  GreasePencilBatchCache *cache = grease_pencil_batch_cache_get(grease_pencil);
-  grease_pencil_weight_batch_ensure(*ob, grease_pencil, *scene);
+  GreasePencil &grease_pencil = DRW_object_get_data_for_drawing<GreasePencil>(ob);
+  GreasePencilBatchCache &cache = *grease_pencil_batch_cache_get(grease_pencil);
+  grease_pencil_weight_batch_ensure(ob, grease_pencil, scene);
 
   /* Can be `nullptr` when there's no Grease Pencil drawing visible. */
-  return cache->edit_points;
+  return cache.edit_points;
 }
 
-Batch *DRW_cache_grease_pencil_weight_lines_get(const Scene *scene, Object *ob)
+Batch *DRW_cache_grease_pencil_weight_lines_get(const Scene &scene, Object &ob)
 {
-  GreasePencil &grease_pencil = DRW_object_get_data_for_drawing<GreasePencil>(*ob);
-  GreasePencilBatchCache *cache = grease_pencil_batch_cache_get(grease_pencil);
-  grease_pencil_weight_batch_ensure(*ob, grease_pencil, *scene);
+  GreasePencil &grease_pencil = DRW_object_get_data_for_drawing<GreasePencil>(ob);
+  GreasePencilBatchCache &cache = *grease_pencil_batch_cache_get(grease_pencil);
+  grease_pencil_weight_batch_ensure(ob, grease_pencil, scene);
 
   /* Can be `nullptr` when there's no Grease Pencil drawing visible. */
-  return cache->edit_lines;
+  return cache.edit_lines;
 }
 
-Batch *DRW_cache_grease_pencil_face_wireframe_get(const Scene *scene, Object *ob)
+Batch *DRW_cache_grease_pencil_face_wireframe_get(const Scene &scene, Object &ob)
 {
-  GreasePencil &grease_pencil = DRW_object_get_data_for_drawing<GreasePencil>(*ob);
-  GreasePencilBatchCache *cache = grease_pencil_batch_cache_get(grease_pencil);
-  grease_pencil_wire_batch_ensure(*ob, grease_pencil, *scene);
+  GreasePencil &grease_pencil = DRW_object_get_data_for_drawing<GreasePencil>(ob);
+  GreasePencilBatchCache &cache = *grease_pencil_batch_cache_get(grease_pencil);
+  grease_pencil_wire_batch_ensure(ob, grease_pencil, scene);
 
-  return cache->lines_batch;
+  return cache.lines_batch;
 }
 
 }  // namespace blender::draw

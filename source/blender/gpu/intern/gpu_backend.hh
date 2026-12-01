@@ -64,26 +64,28 @@ class GPUBackend {
 
   virtual Context *context_alloc(GHOST_IWindow *ghost_window, GHOST_IContext *ghost_context) = 0;
 
-  virtual Batch *batch_alloc() = 0;
-  virtual Fence *fence_alloc() = 0;
-  virtual WorkInFlight *work_in_flight_alloc(unsigned int max_in_flight) = 0;
-  virtual FrameBuffer *framebuffer_alloc(const char *name) = 0;
-  virtual IndexBuf *indexbuf_alloc() = 0;
-  virtual PixelBuffer *pixelbuf_alloc(size_t size) = 0;
-  virtual QueryPool *querypool_alloc() = 0;
-  virtual Shader *shader_alloc(const char *name) = 0;
+  virtual Batch *batch_alloc() const = 0;
+  virtual Fence *fence_alloc() const = 0;
+  virtual WorkInFlight *work_in_flight_alloc(unsigned int max_in_flight) const = 0;
+  virtual FrameBuffer *framebuffer_alloc(const char *name) const = 0;
+  virtual IndexBuf *indexbuf_alloc() const = 0;
+  virtual PixelBuffer *pixelbuf_alloc(size_t size) const = 0;
+  virtual QueryPool *querypool_alloc() const = 0;
+  virtual Shader *shader_alloc(const char *name) const = 0;
   virtual Texture *texture_alloc(const char *name) = 0;
-  virtual TexturePool *texturepool_alloc() = 0;
-  virtual UniformBuf *uniformbuf_alloc(size_t size, const char *name) = 0;
-  virtual StorageBuf *storagebuf_alloc(size_t size, GPUUsageType usage, const char *name) = 0;
-  virtual VertBuf *vertbuf_alloc() = 0;
-  virtual TopLevelAS *tlas_alloc(const char *name) = 0;
-  virtual BottomLevelAS *blas_alloc(const char *name) = 0;
+  virtual TexturePool *texturepool_alloc() const = 0;
+  virtual UniformBuf *uniformbuf_alloc(size_t size, const char *name) const = 0;
+  virtual StorageBuf *storagebuf_alloc(size_t size,
+                                       GPUUsageType usage,
+                                       const char *name) const = 0;
+  virtual VertBuf *vertbuf_alloc() const = 0;
+  virtual TopLevelAS *tlas_alloc(const char *name) const = 0;
+  virtual BottomLevelAS *blas_alloc(const char *name) const = 0;
   virtual void shader_cache_dir_clear_old() = 0;
   /* Returns true when GPU pipelines have been compiled on demand since the last frame reset.
    * Backends such as Vulkan can create pipelines lazily during drawing outside the async shader
    * compiler. Backends without deferred pipeline compilation always return false. */
-  virtual bool pipelines_compiled_since_last_reset()
+  virtual bool pipelines_compiled_since_last_reset() const
   {
     return false;
   }

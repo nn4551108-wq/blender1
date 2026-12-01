@@ -202,7 +202,7 @@ static bool is_viewport_stereo3d_active(const blender::RenderData &b_render,
       /* Cycles does not have access to window to check WM_stereo3d_enabled(), so assume it is
        * enabled. */
       if (((b_render.views_format & blender::SCE_VIEWS_FORMAT_MULTIVIEW) != 0) &&
-          !BKE_scene_multiview_is_stereo3d(&b_render))
+          !BKE_scene_multiview_is_stereo3d(b_render))
       {
         return false;
       }
@@ -325,7 +325,7 @@ static void blender_camera_from_object(BlenderCamera &bcam,
 
       const bool is_left = multiview_eye == blender::STEREO_LEFT_ID;
       const char *viewname = is_left ? STEREO_LEFT_NAME : STEREO_RIGHT_NAME;
-      bcam.shift.x = BKE_camera_multiview_shift_x(&b_render, &b_ob, viewname);
+      bcam.shift.x = BKE_camera_multiview_shift_x(&b_render, b_ob, viewname);
     }
     else {
       bcam.shift.x = RE_engine_get_camera_shift_x(&b_engine, &b_ob, bcam.use_spherical_stereo);
@@ -496,9 +496,9 @@ class BlenderCameraParamQuery : public OSLCameraParamQuery {
     if (!prop) {
       return false;
     }
-    if (RNA_property_array_check(prop)) {
-      data.resize(RNA_property_array_length(&custom_props, prop));
-      RNA_property_float_get_array(&custom_props, prop, data.data());
+    if (RNA_property_array_check(*prop)) {
+      data.resize(RNA_property_array_length(&custom_props, *prop));
+      RNA_property_float_get_array(custom_props, prop, data.data());
     }
     else {
       data.resize(1);
@@ -514,24 +514,24 @@ class BlenderCameraParamQuery : public OSLCameraParamQuery {
       return false;
     }
     int array_len = 0;
-    if (RNA_property_array_check(prop)) {
-      array_len = RNA_property_array_length(&custom_props, prop);
+    if (RNA_property_array_check(*prop)) {
+      array_len = RNA_property_array_length(&custom_props, *prop);
     }
 
     /* OSL represents booleans as integers, but we represent them as boolean-type
      * properties in RNA, so convert here. */
-    if (RNA_property_type(prop) == blender::PROP_BOOLEAN) {
+    if (RNA_property_type(*prop) == blender::PROP_BOOLEAN) {
       if (array_len > 0) {
         /* Can't use std::vector<bool> here since it's a weird special case. */
         array<bool> bool_data(array_len);
-        RNA_property_boolean_get_array(&custom_props, prop, bool_data.data());
+        RNA_property_boolean_get_array(custom_props, prop, bool_data.data());
         std::copy(bool_data.begin(), bool_data.end(), std::back_inserter(data));
       }
       else {
         data.push_back(RNA_property_boolean_get(&custom_props, prop));
       }
     }
-    else if (RNA_property_type(prop) == blender::PROP_ENUM) {
+    else if (RNA_property_type(*prop) == blender::PROP_ENUM) {
       const char *identifier = "";
       const int value = RNA_property_enum_get(&custom_props, prop);
       if (RNA_property_enum_identifier(nullptr, &custom_props, prop, value, &identifier)) {
@@ -544,7 +544,7 @@ class BlenderCameraParamQuery : public OSLCameraParamQuery {
     else {
       if (array_len > 0) {
         data.resize(array_len);
-        RNA_property_int_get_array(&custom_props, prop, data.data());
+        RNA_property_int_get_array(custom_props, prop, data.data());
       }
       else {
         data.push_back(RNA_property_int_get(&custom_props, prop));
@@ -559,7 +559,7 @@ class BlenderCameraParamQuery : public OSLCameraParamQuery {
     if (!prop) {
       return false;
     }
-    data = RNA_property_string_get(&custom_props, prop);
+    data = RNA_property_string_get(custom_props, prop);
     return true;
   }
 
@@ -829,7 +829,7 @@ static blender::Object *camera_override_get(blender::RenderEngine &engine)
 {
   /* TODO(sergey): Shouldn't engine point to an evaluated datablocks already? */
   if (engine.re) {
-    blender::Object *cam = RE_GetCamera(engine.re);
+    blender::Object *cam = RE_GetCamera(*engine.re);
     blender::Object *cam_eval = DEG_get_evaluated(engine.depsgraph, cam);
     return cam_eval;
   }
@@ -1111,14 +1111,14 @@ static void blender_camera_border(BlenderCamera &bcam,
   /* Determine camera border inside the viewport. */
   if (b_rv3d.persp == blender::RV3D_CAMOB && b_v3d->camera) {
     const blender::rctf camera_border = BKE_camera_view_border(
-        &b_scene, b_depsgraph, b_v3d, &b_rv3d, width, height, false, false, true);
+        b_scene, b_depsgraph, *b_v3d, b_rv3d, width, height, false, false, true);
     bcam.viewport_camera_border = blender_camera_border_normalized(camera_border, width, height);
   }
 
   /* Determine border to render. */
   blender::rctf border;
   if (BKE_camera_view_render_border(
-          &b_scene, b_depsgraph, b_v3d, &b_rv3d, width, height, &border, nullptr))
+          &b_scene, b_depsgraph, b_v3d, b_rv3d, width, height, border, nullptr))
   {
     bcam.border = blender_camera_border_normalized(border, width, height);
     bcam.border = bcam.border.clamp();

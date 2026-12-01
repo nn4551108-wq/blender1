@@ -18,10 +18,10 @@ struct Scene;
 struct Strip;
 namespace seq {
 
-bool animation_keyframes_exist(const Scene *scene);
-bool animation_drivers_exist(Scene *scene);
-void free_animdata(Scene *scene, Strip *strip);
-void offset_animdata(const Scene *scene, Strip *strip, float ofs);
+bool animation_keyframes_exist(const Scene &scene);
+bool animation_drivers_exist(const Scene &scene);
+void free_animdata(Scene &scene, const Strip &strip);
+void offset_animdata(const Scene &scene, const Strip *strip, float ofs);
 
 /**
  * Return whether the fcurve targets the given strip.
@@ -35,15 +35,17 @@ struct AnimationBackup {
 /**
  * Move all F-Curves and drivers from `scene` to `backup`.
  */
-void animation_backup_original(Scene *scene, AnimationBackup *backup);
+void animation_backup_original(Scene &scene, AnimationBackup &backup);
 /**
  * Move all F-Curves and drivers from `backup` to `scene`.
  */
-void animation_restore_original(Scene *scene, AnimationBackup *backup);
+void animation_restore_original(Scene *scene, AnimationBackup &backup);
 /**
  * Duplicate F-Curves and drivers used by `strip` from `backup` to `scene`.
  */
-void animation_duplicate_backup_to_scene(Scene *scene, Strip *strip, AnimationBackup *backup);
+void animation_duplicate_backup_to_scene(Scene *scene,
+                                         const Strip *strip,
+                                         AnimationBackup &backup);
 
 }  // namespace seq
 }  // namespace blender

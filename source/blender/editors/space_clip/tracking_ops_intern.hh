@@ -26,15 +26,15 @@ struct MovieTrackingPlaneMarker;
 
 /* tracking_ops_utils.cc */
 
-void clip_tracking_clear_invisible_track_selection(SpaceClip *sc, MovieClip *clip);
+void clip_tracking_clear_invisible_track_selection(const SpaceClip &sc, const MovieClip &clip);
 
-void clip_tracking_show_cursor(bContext *C);
-void clip_tracking_hide_cursor(bContext *C);
+void clip_tracking_show_cursor(const bContext &C);
+void clip_tracking_hide_cursor(const bContext &C);
 
 /* tracking_select.h */
 
-void ed_tracking_deselect_all_tracks(ListBaseT<MovieTrackingTrack> *tracks_base);
-void ed_tracking_deselect_all_plane_tracks(ListBaseT<MovieTrackingPlaneTrack> *plane_tracks_base);
+void ed_tracking_deselect_all_tracks(ListBaseT<MovieTrackingTrack> &tracks_base);
+void ed_tracking_deselect_all_plane_tracks(ListBaseT<MovieTrackingPlaneTrack> &plane_tracks_base);
 
 struct TrackPickOptions {
   /* Ignore tracks which are not selected */
@@ -90,20 +90,20 @@ struct PointTrackPick {
 
 /* Pick point track which is closest to the given coordinate.
  * Operates in the original non-stabilized and non-un-distorted coordinates. */
-PointTrackPick ed_tracking_pick_point_track(const TrackPickOptions *options,
-                                            bContext *C,
+PointTrackPick ed_tracking_pick_point_track(const TrackPickOptions &options,
+                                            const bContext &C,
                                             const float co[2]);
 
 /* Returns true when the pick did not pick anything. */
-BLI_INLINE bool ed_tracking_point_track_pick_empty(const PointTrackPick *pick)
+BLI_INLINE bool ed_tracking_point_track_pick_empty(const PointTrackPick &pick)
 {
-  return pick->track == nullptr;
+  return pick.track == nullptr;
 }
 
 /* Check whether the point track pick corresponds to a part of the marker which can be sued
  * for slide operation. */
 bool ed_tracking_point_track_pick_can_slide(const SpaceClip *space_clip,
-                                            const PointTrackPick *pick);
+                                            const PointTrackPick &pick);
 
 struct PlaneTrackPick {
   MovieTrackingPlaneTrack *plane_track;
@@ -119,19 +119,19 @@ struct PlaneTrackPick {
 
 /* Pick plane track which is closest to the given coordinate.
  * Operates in the original non-stabilized and non-un-distorted coordinates. */
-PlaneTrackPick ed_tracking_pick_plane_track(const TrackPickOptions *options,
-                                            struct bContext *C,
+PlaneTrackPick ed_tracking_pick_plane_track(const TrackPickOptions &options,
+                                            const struct bContext &C,
                                             const float co[2]);
 
 /* Returns true when the pick did not pick anything. */
-BLI_INLINE bool ed_tracking_plane_track_pick_empty(const PlaneTrackPick *pick)
+BLI_INLINE bool ed_tracking_plane_track_pick_empty(const PlaneTrackPick &pick)
 {
-  return pick->plane_track == nullptr;
+  return pick.plane_track == nullptr;
 }
 
 /* Check whether the plane track pick corresponds to a part of the marker which can be sued
  * for slide operation. */
-bool ed_tracking_plane_track_pick_can_slide(const PlaneTrackPick *pick);
+bool ed_tracking_plane_track_pick_can_slide(const PlaneTrackPick &pick);
 
 struct TrackingPick {
   /* NOTE: At maximum one of these picks will have a track. */
@@ -141,22 +141,22 @@ struct TrackingPick {
 
 /* Pick closest point or plane track (whichever is the closest to the given coordinate).
  * Operates in the original non-stabilized and non-un-distorted coordinates. */
-TrackingPick ed_tracking_pick_closest(const TrackPickOptions *options,
-                                      bContext *C,
+TrackingPick ed_tracking_pick_closest(const TrackPickOptions &options,
+                                      const bContext &C,
                                       const float co[2]);
 
 /* Returns true when the pick did not pick anything. */
-BLI_INLINE bool ed_tracking_pick_empty(const TrackingPick *pick)
+BLI_INLINE bool ed_tracking_pick_empty(const TrackingPick &pick)
 {
-  return ed_tracking_point_track_pick_empty(&pick->point_track_pick) &&
-         ed_tracking_plane_track_pick_empty(&pick->plane_track_pick);
+  return ed_tracking_point_track_pick_empty(pick.point_track_pick) &&
+         ed_tracking_plane_track_pick_empty(pick.plane_track_pick);
 }
 
 /* Check whether any of the pick can be used for the marker slide operation. */
-BLI_INLINE bool ed_tracking_pick_can_slide(const SpaceClip *space_clip, const TrackingPick *pick)
+BLI_INLINE bool ed_tracking_pick_can_slide(const SpaceClip *space_clip, const TrackingPick &pick)
 {
-  return ed_tracking_point_track_pick_can_slide(space_clip, &pick->point_track_pick) ||
-         ed_tracking_plane_track_pick_can_slide(&pick->plane_track_pick);
+  return ed_tracking_point_track_pick_can_slide(space_clip, pick.point_track_pick) ||
+         ed_tracking_plane_track_pick_can_slide(pick.plane_track_pick);
 }
 
 }  // namespace blender

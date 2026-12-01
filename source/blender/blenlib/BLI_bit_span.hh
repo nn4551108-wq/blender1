@@ -57,7 +57,10 @@ class BitIterator : public BitIteratorBase {
 /** Allows iterating over the bits in a memory buffer. */
 class MutableBitIterator : public BitIteratorBase {
  public:
-  MutableBitIterator(BitInt *data, const int64_t bit_index) : BitIteratorBase(data, bit_index) {}
+  MutableBitIterator(const BitInt *data, const int64_t bit_index)
+      : BitIteratorBase(data, bit_index)
+  {
+  }
 
   MutableBitRef operator*() const
   {
@@ -84,7 +87,7 @@ class OneBitIterator {
   OneBitIterator &operator++()
   {
     if (data_ > 0) {
-      current_bit_ = bitscan_forward_clear_uint64(&data_);
+      current_bit_ = bitscan_forward_clear_uint64(data_);
     }
     else {
       current_bit_ = -1;
@@ -368,8 +371,8 @@ class MutableBitSpan {
   /** Sets all referenced bits to 0. */
   void reset_all();
 
-  void copy_from(const BitSpan other);
-  void copy_from(const BoundedBitSpan other);
+  void copy_from(const BitSpan other) const;
+  void copy_from(const BoundedBitSpan other) const;
 
   /** Sets all referenced bits to either 0 or 1. */
   void set_all(const bool value)
@@ -441,8 +444,8 @@ class MutableBoundedBitSpan : public MutableBitSpan {
     return BoundedBitSpan(data_, bit_range_);
   }
 
-  void copy_from(const BitSpan other);
-  void copy_from(const BoundedBitSpan other);
+  void copy_from(const BitSpan other) const;
+  void copy_from(const BoundedBitSpan other) const;
 };
 
 inline std::optional<BoundedBitSpan> try_get_bounded_span(const BitSpan span)

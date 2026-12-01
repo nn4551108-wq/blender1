@@ -38,11 +38,12 @@ class Pow23GridDensityProviderFactory : public GridDensityProviderFactory {
   Pow23GridDensityProviderFactory(uint numFaces);
 
   AutoPtr<GridDensityProvider> newGridDensityProvider(OccluderSource &source,
-                                                      const real proscenium[4]);
-  AutoPtr<GridDensityProvider> newGridDensityProvider(OccluderSource &source,
-                                                      const BBox<Vec3r> &bbox,
-                                                      const GridHelpers::Transform &transform);
-  AutoPtr<GridDensityProvider> newGridDensityProvider(OccluderSource &source);
+                                                      const real proscenium[4]) const;
+  AutoPtr<GridDensityProvider> newGridDensityProvider(
+      OccluderSource &source,
+      const BBox<Vec3r> &bbox,
+      const GridHelpers::Transform &transform) const;
+  AutoPtr<GridDensityProvider> newGridDensityProvider(OccluderSource &source) const;
 
  protected:
   uint numFaces;

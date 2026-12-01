@@ -14,7 +14,7 @@ struct wmGizmoGroupType;
 struct wmGizmoType;
 
 /* Exposed to RNA/WM API. */
-void BPY_RNA_gizmo_wrapper(wmGizmoType *gzt, void *userdata);
-void BPY_RNA_gizmogroup_wrapper(wmGizmoGroupType *gzgt, void *userdata);
+void BPY_RNA_gizmo_wrapper(wmGizmoType &gzt, void *userdata);
+void BPY_RNA_gizmogroup_wrapper(wmGizmoGroupType &gzgt, void *userdata);
 
 }  // namespace blender

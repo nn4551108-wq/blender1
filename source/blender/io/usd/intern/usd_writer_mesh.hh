@@ -34,26 +34,28 @@ class USDGenericMeshWriter : public USDAbstractWriter {
   void do_write(HierarchyContext &context) override;
 
   virtual Mesh *get_export_mesh(Object *object_eval, bool &r_needsfree) = 0;
-  virtual void free_export_mesh(Mesh *mesh);
+  virtual void free_export_mesh(Mesh *mesh) const;
 
  private:
-  void write_mesh(HierarchyContext &context, Mesh *mesh, const SubsurfModifierData *subsurfData);
-  pxr::TfToken get_subdiv_scheme(const SubsurfModifierData *subsurfData);
+  void write_mesh(const HierarchyContext &context,
+                  Mesh &mesh,
+                  const SubsurfModifierData *subsurfData);
+  pxr::TfToken get_subdiv_scheme(const SubsurfModifierData *subsurfData) const;
   void write_subdiv(const pxr::TfToken &subdiv_scheme,
                     const pxr::UsdGeomMesh &usd_mesh,
-                    const SubsurfModifierData *subsurfData);
-  void get_geometry_data(const Mesh *mesh, struct USDMeshData &usd_mesh_data);
+                    const SubsurfModifierData *subsurfData) const;
+  void get_geometry_data(const Mesh &mesh, struct USDMeshData &usd_mesh_data) const;
   void assign_materials(const HierarchyContext &context,
                         const pxr::UsdGeomMesh &usd_mesh,
-                        const MaterialFaceGroups &usd_face_groups);
-  void write_normals(const Mesh *mesh, pxr::UsdGeomMesh &usd_mesh);
-  void write_surface_velocity(const Mesh *mesh, const pxr::UsdGeomMesh &usd_mesh);
+                        const MaterialFaceGroups &usd_face_groups) const;
+  void write_normals(const Mesh &mesh, pxr::UsdGeomMesh &usd_mesh);
+  void write_surface_velocity(const Mesh &mesh, const pxr::UsdGeomMesh &usd_mesh);
 
-  void write_custom_data(const Object *obj, const Mesh *mesh, const pxr::UsdGeomMesh &usd_mesh);
-  void write_generic_data(const Mesh *mesh,
+  void write_custom_data(const Object *obj, const Mesh &mesh, const pxr::UsdGeomMesh &usd_mesh);
+  void write_generic_data(const Mesh &mesh,
                           const pxr::UsdGeomMesh &usd_mesh,
                           const bke::AttributeIter &attr);
-  void write_uv_data(const Mesh *mesh,
+  void write_uv_data(const Mesh &mesh,
                      const pxr::UsdGeomMesh &usd_mesh,
                      const bke::AttributeIter &attr,
                      StringRef active_uvmap_name);
@@ -78,9 +80,9 @@ class USDMeshWriter : public USDGenericMeshWriter {
   void set_skel_export_flags(const Object &object_eval);
 
   void init_skinned_mesh(Object &object_eval);
-  void init_blend_shapes(const Object &object_eval);
+  void init_blend_shapes(const Object &object_eval) const;
 
-  void add_shape_key_weights_sample(const Object &object_eval);
+  void add_shape_key_weights_sample(const Object &object_eval) const;
 };
 
 }  // namespace io::usd

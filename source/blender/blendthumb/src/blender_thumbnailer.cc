@@ -64,7 +64,7 @@ static eThumbStatus extract_png_from_blend_file(const char *src_blend, const cha
 
   /* Extract thumbnail from file. */
   Thumbnail thumb;
-  err = blendthumb_create_thumb_from_file(file, &thumb);
+  err = blendthumb_create_thumb_from_file(file, thumb);
   if (err != BT_OK) {
     return err;
   }
@@ -75,7 +75,7 @@ static eThumbStatus extract_png_from_blend_file(const char *src_blend, const cha
     return BT_FILE_ERR;
   }
 
-  std::optional<Vector<uint8_t>> png_buf_opt = blendthumb_create_png_data_from_thumb(&thumb);
+  std::optional<Vector<uint8_t>> png_buf_opt = blendthumb_create_png_data_from_thumb(thumb);
   if (!png_buf_opt) {
     err = BT_ERROR;
   }

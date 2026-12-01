@@ -46,9 +46,9 @@ static void node_declare(NodeDeclarationBuilder &b)
   const eNodeSocketDatatype data_type = eNodeSocketDatatype(node->custom1);
 
   b.add_input(data_type, "Grid"_ustr).hide_value().structure_type(StructureType::Grid);
-  auto &position = b.add_input<decl::Vector>("Position"_ustr)
-                       .default_input_type(NODE_DEFAULT_INPUT_POSITION_FIELD)
-                       .structure_type(StructureType::Dynamic);
+  const auto &position = b.add_input<decl::Vector>("Position"_ustr)
+                             .default_input_type(NODE_DEFAULT_INPUT_POSITION_FIELD)
+                             .structure_type(StructureType::Dynamic);
   b.add_input<decl::Menu>("Interpolation"_ustr)
       .static_items(interpolation_mode_items)
       .default_value(InterpolationMode::TriLinear)
@@ -181,11 +181,11 @@ class SampleGridFunction : public mf::MultiFunction {
 
     const std::optional<eNodeSocketDatatype> data_type = bke::grid_type_to_socket_type(
         grid_->grid_type());
-    const CPPType *cpp_type = bke::socket_type_to_geo_nodes_base_cpp_type(*data_type);
+    const CPPType &cpp_type = *bke::socket_type_to_geo_nodes_base_cpp_type(*data_type);
     mf::SignatureBuilder builder{"Sample Grid", signature_};
     builder.single_input<float3>("Position");
-    builder.single_output("Value", *cpp_type);
-    this->set_signature(&signature_);
+    builder.single_output("Value", cpp_type);
+    this->set_signature(signature_);
 
     grid_base_ = &grid_->grid(tree_token_);
     grid_type_ = grid_->grid_type();
@@ -264,7 +264,7 @@ static void node_register()
 {
   static bke::bNodeType ntype;
 
-  geo_node_type_base(&ntype, "GeometryNodeSampleGrid"_ustr, GEO_NODE_SAMPLE_GRID);
+  geo_node_type_base(ntype, "GeometryNodeSampleGrid"_ustr, GEO_NODE_SAMPLE_GRID);
   ntype.ui_name = "Sample Grid";
   ntype.ui_description = "Retrieve values from the specified volume grid";
   ntype.enum_name_legacy = "SAMPLE_GRID";

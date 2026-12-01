@@ -46,14 +46,14 @@ namespace blender {
 /* ********** cloth engine ******* */
 /* Prototypes for internal functions.
  */
-static void cloth_to_object(Object *ob, ClothModifierData *clmd, float (*vertexCos)[3]);
-static void cloth_from_mesh(ClothModifierData *clmd, const Object *ob, const Mesh *mesh);
+static void cloth_to_object(Object &ob, const ClothModifierData &clmd, float (*vertexCos)[3]);
+static void cloth_from_mesh(ClothModifierData &clmd, const Object *ob, const Mesh &mesh);
 static bool cloth_from_object(
-    Object *ob, ClothModifierData *clmd, const Mesh *mesh, float framenr, int first);
-static void cloth_update_springs(ClothModifierData *clmd);
-static void cloth_update_verts(Object *ob, ClothModifierData *clmd, const Mesh *mesh);
-static void cloth_update_spring_lengths(ClothModifierData *clmd, const Mesh *mesh);
-static bool cloth_build_springs(ClothModifierData *clmd, const Mesh *mesh);
+    const Object &ob, ClothModifierData &clmd, const Mesh *mesh, float framenr, int first);
+static void cloth_update_springs(ClothModifierData &clmd);
+static void cloth_update_verts(const Object &ob, ClothModifierData &clmd, const Mesh &mesh);
+static void cloth_update_spring_lengths(ClothModifierData &clmd, const Mesh &mesh);
+static bool cloth_build_springs(ClothModifierData &clmd, const Mesh &mesh);
 static void cloth_apply_vgroup(ClothModifierData *clmd, const Mesh *mesh);
 
 struct BendSpringRef {
@@ -66,19 +66,19 @@ struct BendSpringRef {
 /** \name BVH Tree
  * \{ */
 
-static BVHTree *bvhtree_build_from_cloth(ClothModifierData *clmd, float epsilon)
+static BVHTree *bvhtree_build_from_cloth(const ClothModifierData *clmd, float epsilon)
 {
   if (!clmd) {
     return nullptr;
   }
 
-  Cloth *cloth = clmd->clothObject;
+  const Cloth *cloth = clmd->clothObject;
 
   if (!cloth) {
     return nullptr;
   }
 
-  ClothVertex *verts = cloth->verts;
+  const ClothVertex *verts = cloth->verts;
   const int3 *vert_tris = cloth->vert_tris;
 
   /* in the moment, return zero if no faces there */
@@ -87,7 +87,7 @@ static BVHTree *bvhtree_build_from_cloth(ClothModifierData *clmd, float epsilon)
   }
 
   /* Create quad-tree with k=26. */
-  BVHTree *bvhtree = BLI_bvhtree_new(cloth->primitive_num, epsilon, 4, 26);
+  BVHTree &bvhtree = *BLI_bvhtree_new(cloth->primitive_num, epsilon, 4, 26);
 
   /* fill tree */
   if (clmd->hairdata == nullptr) {
@@ -117,35 +117,35 @@ static BVHTree *bvhtree_build_from_cloth(ClothModifierData *clmd, float epsilon)
   /* balance tree */
   BLI_bvhtree_balance(bvhtree);
 
-  return bvhtree;
+  return &bvhtree;
 }
 
-void bvhtree_update_from_cloth(ClothModifierData *clmd, bool moving, bool self)
+void bvhtree_update_from_cloth(ClothModifierData &clmd, bool moving, bool self)
 {
   uint i = 0;
-  Cloth *cloth = clmd->clothObject;
+  Cloth &cloth = *clmd.clothObject;
   BVHTree *bvhtree;
-  ClothVertex *verts = cloth->verts;
+  const ClothVertex *verts = cloth.verts;
 
-  BLI_assert(!(clmd->hairdata != nullptr && self));
+  BLI_assert(!(clmd.hairdata != nullptr && self));
 
   if (self) {
-    bvhtree = cloth->bvhselftree;
+    bvhtree = cloth.bvhselftree;
   }
   else {
-    bvhtree = cloth->bvhtree;
+    bvhtree = cloth.bvhtree;
   }
 
   if (!bvhtree) {
     return;
   }
 
-  const int3 *vert_tris = cloth->vert_tris;
+  const int3 *vert_tris = cloth.vert_tris;
 
   /* update vertex position in bvh tree */
-  if (clmd->hairdata == nullptr) {
+  if (clmd.hairdata == nullptr) {
     if (verts && vert_tris) {
-      for (i = 0; i < cloth->primitive_num; i++) {
+      for (i = 0; i < cloth.primitive_num; i++) {
         float co[3][3], co_moving[3][3];
         bool ret;
 
@@ -160,14 +160,14 @@ void bvhtree_update_from_cloth(ClothModifierData *clmd, bool moving, bool self)
           copy_v3_v3(co_moving[1], verts[vert_tris[i][1]].tx);
           copy_v3_v3(co_moving[2], verts[vert_tris[i][2]].tx);
 
-          ret = BLI_bvhtree_update_node(bvhtree, i, co[0], co_moving[0], 3);
+          ret = BLI_bvhtree_update_node(*bvhtree, i, co[0], co_moving[0], 3);
         }
         else {
           copy_v3_v3(co[0], verts[vert_tris[i][0]].tx);
           copy_v3_v3(co[1], verts[vert_tris[i][1]].tx);
           copy_v3_v3(co[2], verts[vert_tris[i][2]].tx);
 
-          ret = BLI_bvhtree_update_node(bvhtree, i, co[0], nullptr, 3);
+          ret = BLI_bvhtree_update_node(*bvhtree, i, co[0], nullptr, 3);
         }
 
         /* check if tree is already full */
@@ -176,25 +176,25 @@ void bvhtree_update_from_cloth(ClothModifierData *clmd, bool moving, bool self)
         }
       }
 
-      BLI_bvhtree_update_tree(bvhtree);
+      BLI_bvhtree_update_tree(*bvhtree);
     }
   }
   else {
     if (verts) {
-      const int2 *edges = reinterpret_cast<const int2 *>(cloth->edges);
+      const int2 *edges = reinterpret_cast<const int2 *>(cloth.edges);
 
-      for (i = 0; i < cloth->primitive_num; i++) {
+      for (i = 0; i < cloth.primitive_num; i++) {
         float co[2][3];
 
         copy_v3_v3(co[0], verts[edges[i][0]].tx);
         copy_v3_v3(co[1], verts[edges[i][1]].tx);
 
-        if (!BLI_bvhtree_update_node(bvhtree, i, co[0], nullptr, 2)) {
+        if (!BLI_bvhtree_update_node(*bvhtree, i, co[0], nullptr, 2)) {
           break;
         }
       }
 
-      BLI_bvhtree_update_tree(bvhtree);
+      BLI_bvhtree_update_tree(*bvhtree);
     }
   }
 }
@@ -205,58 +205,64 @@ void bvhtree_update_from_cloth(ClothModifierData *clmd, bool moving, bool self)
 /** \name Modifier Simulation Entry Points
  * \{ */
 
-void cloth_clear_cache(Object *ob, ClothModifierData *clmd, float framenr)
+void cloth_clear_cache(Object &ob, ClothModifierData &clmd, float framenr)
 {
   PTCacheID pid;
 
-  BKE_ptcache_id_from_cloth(&pid, ob, clmd);
+  BKE_ptcache_id_from_cloth(pid, ob, clmd);
 
   /* don't do anything as long as we're in editmode! */
-  if (pid.cache->edit && ob->mode & OB_MODE_PARTICLE_EDIT) {
+  if (pid.cache->edit && ob.mode & OB_MODE_PARTICLE_EDIT) {
     return;
   }
 
   BKE_ptcache_id_clear(&pid, PTCACHE_CLEAR_AFTER, framenr);
 }
 
-static bool do_init_cloth(Object *ob, ClothModifierData *clmd, const Mesh *result, int framenr)
+static bool do_init_cloth(const Object &ob,
+                          ClothModifierData &clmd,
+                          const Mesh *result,
+                          int framenr)
 {
   PointCache *cache;
 
-  cache = clmd->point_cache;
+  cache = clmd.point_cache;
 
   /* initialize simulation data if it didn't exist already */
-  if (clmd->clothObject == nullptr) {
+  if (clmd.clothObject == nullptr) {
     if (!cloth_from_object(ob, clmd, result, framenr, 1)) {
       BKE_ptcache_invalidate(cache);
-      BKE_modifier_set_error(ob, &(clmd->modifier), "Cannot initialize cloth");
+      BKE_modifier_set_error(&ob, (clmd.modifier), "Cannot initialize cloth");
       return false;
     }
 
-    if (clmd->clothObject == nullptr) {
+    if (clmd.clothObject == nullptr) {
       BKE_ptcache_invalidate(cache);
-      BKE_modifier_set_error(ob, &(clmd->modifier), "Null cloth object");
+      BKE_modifier_set_error(&ob, (clmd.modifier), "Null cloth object");
       return false;
     }
 
     SIM_cloth_solver_set_positions(clmd);
 
-    ClothSimSettings *parms = clmd->sim_parms;
-    if (parms->flags & CLOTH_SIMSETTINGS_FLAG_PRESSURE &&
-        !(parms->flags & CLOTH_SIMSETTINGS_FLAG_PRESSURE_VOL))
+    const ClothSimSettings &parms = *clmd.sim_parms;
+    if (parms.flags & CLOTH_SIMSETTINGS_FLAG_PRESSURE &&
+        !(parms.flags & CLOTH_SIMSETTINGS_FLAG_PRESSURE_VOL))
     {
       SIM_cloth_solver_set_volume(clmd);
     }
 
-    clmd->clothObject->last_frame = MINFRAME - 1;
-    clmd->sim_parms->dt = 1.0f / clmd->sim_parms->stepsPerFrame;
+    clmd.clothObject->last_frame = MINFRAME - 1;
+    clmd.sim_parms->dt = 1.0f / clmd.sim_parms->stepsPerFrame;
   }
 
   return true;
 }
 
-static int do_step_cloth(
-    Depsgraph *depsgraph, Object *ob, ClothModifierData *clmd, const Mesh *result, int framenr)
+static int do_step_cloth(Depsgraph *depsgraph,
+                         const Object &ob,
+                         ClothModifierData &clmd,
+                         const Mesh &result,
+                         int framenr)
 {
   /* simulate 1 frame forward */
   ClothVertex *verts = nullptr;
@@ -266,39 +272,39 @@ static int do_step_cloth(
   int ret = 0;
   bool vert_mass_changed = false;
 
-  cloth = clmd->clothObject;
+  cloth = clmd.clothObject;
   verts = cloth->verts;
-  const Span<float3> positions = result->vert_positions();
-  vert_mass_changed = verts->mass != clmd->sim_parms->mass;
+  const Span<float3> positions = result.vert_positions();
+  vert_mass_changed = verts->mass != clmd.sim_parms->mass;
 
   /* force any pinned verts to their constrained location. */
-  for (i = 0; i < clmd->clothObject->mvert_num; i++, verts++) {
+  for (i = 0; i < clmd.clothObject->mvert_num; i++, verts++) {
     /* save the previous position. */
     copy_v3_v3(verts->xold, verts->xconst);
     copy_v3_v3(verts->txold, verts->x);
 
     /* Get the current position. */
     copy_v3_v3(verts->xconst, positions[i]);
-    mul_m4_v3(ob->object_to_world().ptr(), verts->xconst);
+    mul_m4_v3(ob.object_to_world().ptr(), verts->xconst);
 
     if (vert_mass_changed) {
-      verts->mass = clmd->sim_parms->mass;
+      verts->mass = clmd.sim_parms->mass;
       SIM_mass_spring_set_implicit_vertex_mass(cloth->implicit, i, verts->mass);
     }
   }
 
   effectors = BKE_effectors_create(
-      depsgraph, ob, nullptr, clmd->sim_parms->effector_weights, false);
+      depsgraph, &ob, nullptr, *clmd.sim_parms->effector_weights, false);
 
-  if (clmd->sim_parms->flags & CLOTH_SIMSETTINGS_FLAG_DYNAMIC_BASEMESH) {
+  if (clmd.sim_parms->flags & CLOTH_SIMSETTINGS_FLAG_DYNAMIC_BASEMESH) {
     cloth_update_verts(ob, clmd, result);
   }
 
   /* Support for dynamic vertex groups, changing from frame to frame */
-  cloth_apply_vgroup(clmd, result);
+  cloth_apply_vgroup(&clmd, &result);
 
-  if ((clmd->sim_parms->flags & CLOTH_SIMSETTINGS_FLAG_DYNAMIC_BASEMESH) ||
-      (clmd->sim_parms->vgroup_shrink > 0) || (clmd->sim_parms->shrink_min != 0.0f))
+  if ((clmd.sim_parms->flags & CLOTH_SIMSETTINGS_FLAG_DYNAMIC_BASEMESH) ||
+      (clmd.sim_parms->vgroup_shrink > 0) || (clmd.sim_parms->shrink_min != 0.0f))
   {
     cloth_update_spring_lengths(clmd, result);
   }
@@ -308,7 +314,7 @@ static int do_step_cloth(
   // TIMEIT_START(cloth_step)
 
   /* call the solver. */
-  ret = SIM_cloth_solve(depsgraph, ob, framenr, clmd, effectors);
+  ret = SIM_cloth_solve(depsgraph, &ob, framenr, clmd, effectors);
 
   // TIMEIT_END(cloth_step)
 
@@ -324,10 +330,10 @@ static int do_step_cloth(
  *
  * Advance the cloth state for one frame.
  */
-void clothModifier_do(ClothModifierData *clmd,
+void clothModifier_do(ClothModifierData &clmd,
                       Depsgraph *depsgraph,
-                      Scene *scene,
-                      Object *ob,
+                      const Scene *scene,
+                      Object &ob,
                       const Mesh *mesh,
                       float (*vertexCos)[3])
 {
@@ -338,18 +344,18 @@ void clothModifier_do(ClothModifierData *clmd,
   int cache_result;
 
   framenr = DEG_get_ctime(depsgraph);
-  cache = clmd->point_cache;
+  cache = clmd.point_cache;
 
-  BKE_ptcache_id_from_cloth(&pid, ob, clmd);
-  BKE_ptcache_id_time(&pid, scene, framenr, &startframe, &endframe, &timescale);
-  clmd->sim_parms->timescale = timescale * clmd->sim_parms->time_scale;
+  BKE_ptcache_id_from_cloth(pid, ob, clmd);
+  BKE_ptcache_id_time(pid, scene, framenr, &startframe, &endframe, &timescale);
+  clmd.sim_parms->timescale = timescale * clmd.sim_parms->time_scale;
 
-  if (clmd->sim_parms->reset ||
-      (clmd->clothObject && mesh->verts_num != clmd->clothObject->mvert_num))
+  if (clmd.sim_parms->reset ||
+      (clmd.clothObject && mesh->verts_num != clmd.clothObject->mvert_num))
   {
-    clmd->sim_parms->reset = 0;
+    clmd.sim_parms->reset = 0;
     cache->flag |= PTCACHE_OUTDATED;
-    BKE_ptcache_id_reset(scene, &pid, PTCACHE_RESET_OUTDATED);
+    BKE_ptcache_id_reset(scene, pid, PTCACHE_RESET_OUTDATED);
     BKE_ptcache_validate(cache, 0);
     cache->last_exact = 0;
     cache->flag &= ~PTCACHE_REDO_NEEDED;
@@ -368,23 +374,23 @@ void clothModifier_do(ClothModifierData *clmd,
   }
 
   if (framenr == startframe) {
-    BKE_ptcache_id_reset(scene, &pid, PTCACHE_RESET_OUTDATED);
+    BKE_ptcache_id_reset(scene, pid, PTCACHE_RESET_OUTDATED);
     do_init_cloth(ob, clmd, mesh, framenr);
     BKE_ptcache_validate(cache, framenr);
     cache->flag &= ~PTCACHE_REDO_NEEDED;
-    clmd->clothObject->last_frame = framenr;
+    clmd.clothObject->last_frame = framenr;
     return;
   }
 
   /* Since implicit sharing is introduced, mesh data can be moved to other places.
    * Therefore some fields in simulation data need to be updated accordingly */
-  clmd->clothObject->edges = mesh->edges().data();
+  clmd.clothObject->edges = mesh->edges().data();
 
   /* try to read from cache */
-  bool can_simulate = (framenr == clmd->clothObject->last_frame + 1) &&
+  bool can_simulate = (framenr == clmd.clothObject->last_frame + 1) &&
                       !(cache->flag & PTCACHE_BAKED);
 
-  cache_result = BKE_ptcache_read(&pid, float(framenr) + scene->r.subframe, can_simulate);
+  cache_result = BKE_ptcache_read(pid, float(framenr) + scene->r.subframe, can_simulate);
 
   if (cache_result == PTCACHE_READ_EXACT || cache_result == PTCACHE_READ_INTERPOLATED ||
       (!can_simulate && cache_result == PTCACHE_READ_OLD))
@@ -395,10 +401,10 @@ void clothModifier_do(ClothModifierData *clmd,
     BKE_ptcache_validate(cache, framenr);
 
     if (cache_result == PTCACHE_READ_INTERPOLATED && cache->flag & PTCACHE_REDO_NEEDED) {
-      BKE_ptcache_write(&pid, framenr);
+      BKE_ptcache_write(pid, framenr);
     }
 
-    clmd->clothObject->last_frame = framenr;
+    clmd.clothObject->last_frame = framenr;
 
     return;
   }
@@ -417,23 +423,23 @@ void clothModifier_do(ClothModifierData *clmd,
   /* if on second frame, write cache for first frame */
   if (cache->simframe == startframe && (cache->flag & PTCACHE_OUTDATED || cache->last_exact == 0))
   {
-    BKE_ptcache_write(&pid, startframe);
+    BKE_ptcache_write(pid, startframe);
   }
 
-  clmd->sim_parms->timescale *= framenr - cache->simframe;
+  clmd.sim_parms->timescale *= framenr - cache->simframe;
 
   /* do simulation */
   BKE_ptcache_validate(cache, framenr);
 
-  if (!do_step_cloth(depsgraph, ob, clmd, mesh, framenr)) {
+  if (!do_step_cloth(depsgraph, ob, clmd, *mesh, framenr)) {
     BKE_ptcache_invalidate(cache);
   }
   else {
-    BKE_ptcache_write(&pid, framenr);
+    BKE_ptcache_write(pid, framenr);
   }
 
   cloth_to_object(ob, clmd, vertexCos);
-  clmd->clothObject->last_frame = framenr;
+  clmd.clothObject->last_frame = framenr;
 }
 
 /** \} */
@@ -453,7 +459,7 @@ void cloth_free_modifier(ClothModifierData *clmd)
   cloth = clmd->clothObject;
 
   if (cloth) {
-    SIM_cloth_solver_free(clmd);
+    SIM_cloth_solver_free(*clmd);
 
     /* Free the verts. */
     MEM_SAFE_DELETE(cloth->verts);
@@ -463,12 +469,12 @@ void cloth_free_modifier(ClothModifierData *clmd)
     if (cloth->springs != nullptr) {
       LinkNode *search = cloth->springs;
       while (search) {
-        ClothSpring *spring = static_cast<ClothSpring *>(search->link);
+        ClothSpring &spring = *static_cast<ClothSpring *>(search->link);
 
-        MEM_SAFE_DELETE(spring->pa);
-        MEM_SAFE_DELETE(spring->pb);
+        MEM_SAFE_DELETE(spring.pa);
+        MEM_SAFE_DELETE(spring.pb);
 
-        MEM_delete(spring);
+        MEM_delete(&spring);
         search = search->next;
       }
       BLI_linklist_free(cloth->springs, nullptr);
@@ -521,7 +527,7 @@ void cloth_free_modifier_extern(ClothModifierData *clmd)
       printf("cloth_free_modifier_extern in\n");
     }
 
-    SIM_cloth_solver_free(clmd);
+    SIM_cloth_solver_free(*clmd);
 
     /* Free the verts. */
     MEM_SAFE_DELETE(cloth->verts);
@@ -531,12 +537,12 @@ void cloth_free_modifier_extern(ClothModifierData *clmd)
     if (cloth->springs != nullptr) {
       LinkNode *search = cloth->springs;
       while (search) {
-        ClothSpring *spring = static_cast<ClothSpring *>(search->link);
+        ClothSpring &spring = *static_cast<ClothSpring *>(search->link);
 
-        MEM_SAFE_DELETE(spring->pa);
-        MEM_SAFE_DELETE(spring->pb);
+        MEM_SAFE_DELETE(spring.pa);
+        MEM_SAFE_DELETE(spring.pb);
 
-        MEM_delete(spring);
+        MEM_delete(&spring);
         search = search->next;
       }
       BLI_linklist_free(cloth->springs, nullptr);
@@ -580,32 +586,32 @@ void cloth_free_modifier_extern(ClothModifierData *clmd)
 /**
  * Copies the deformed vertices to the object.
  */
-static void cloth_to_object(Object *ob, ClothModifierData *clmd, float (*vertexCos)[3])
+static void cloth_to_object(Object &ob, const ClothModifierData &clmd, float (*vertexCos)[3])
 {
   uint i = 0;
-  Cloth *cloth = clmd->clothObject;
+  const Cloth *cloth = clmd.clothObject;
 
-  if (clmd->clothObject) {
+  if (clmd.clothObject) {
     /* Inverse matrix is not up to date. */
-    invert_m4_m4(ob->runtime->world_to_object.ptr(), ob->object_to_world().ptr());
+    invert_m4_m4(ob.runtime->world_to_object.ptr(), ob.object_to_world().ptr());
 
     for (i = 0; i < cloth->mvert_num; i++) {
       copy_v3_v3(vertexCos[i], cloth->verts[i].x);
-      mul_m4_v3(ob->world_to_object().ptr(), vertexCos[i]); /* cloth is in global coords */
+      mul_m4_v3(ob.world_to_object().ptr(), vertexCos[i]); /* cloth is in global coords */
     }
   }
 }
 
-int cloth_uses_vgroup(ClothModifierData *clmd)
+int cloth_uses_vgroup(const ClothModifierData &clmd)
 {
-  return (((clmd->coll_parms->flags & CLOTH_COLLSETTINGS_FLAG_SELF) &&
-           (clmd->coll_parms->vgroup_selfcol > 0)) ||
-          ((clmd->coll_parms->flags & CLOTH_COLLSETTINGS_FLAG_ENABLED) &&
-           (clmd->coll_parms->vgroup_objcol > 0)) ||
-          (clmd->sim_parms->vgroup_pressure > 0) || (clmd->sim_parms->vgroup_struct > 0) ||
-          (clmd->sim_parms->vgroup_bend > 0) || (clmd->sim_parms->vgroup_shrink > 0) ||
-          (clmd->sim_parms->vgroup_intern > 0) || (clmd->sim_parms->vgroup_mass > 0) ||
-          (clmd->sim_parms->vgroup_shear > 0));
+  return (((clmd.coll_parms->flags & CLOTH_COLLSETTINGS_FLAG_SELF) &&
+           (clmd.coll_parms->vgroup_selfcol > 0)) ||
+          ((clmd.coll_parms->flags & CLOTH_COLLSETTINGS_FLAG_ENABLED) &&
+           (clmd.coll_parms->vgroup_objcol > 0)) ||
+          (clmd.sim_parms->vgroup_pressure > 0) || (clmd.sim_parms->vgroup_struct > 0) ||
+          (clmd.sim_parms->vgroup_bend > 0) || (clmd.sim_parms->vgroup_shrink > 0) ||
+          (clmd.sim_parms->vgroup_intern > 0) || (clmd.sim_parms->vgroup_mass > 0) ||
+          (clmd.sim_parms->vgroup_shear > 0));
 }
 
 /**
@@ -623,7 +629,7 @@ static void cloth_apply_vgroup(ClothModifierData *clmd, const Mesh *mesh)
 
   const Span<MDeformVert> dverts = mesh->deform_verts();
 
-  if (cloth_uses_vgroup(clmd)) {
+  if (cloth_uses_vgroup(*clmd)) {
     for (int i = 0; i < mvert_num; i++, verts++) {
 
       /* Reset Goal values to standard */
@@ -642,10 +648,10 @@ static void cloth_apply_vgroup(ClothModifierData *clmd, const Mesh *mesh)
                         CLOTH_VERT_FLAG_NOOBJCOLL);
 
       if (!dverts.is_empty()) {
-        const MDeformVert *dvert = &dverts[i];
-        for (int j = 0; j < dvert->totweight; j++) {
-          if (dvert->dw[j].def_nr == (clmd->sim_parms->vgroup_mass - 1)) {
-            verts->goal = dvert->dw[j].weight;
+        const MDeformVert &dvert = dverts[i];
+        for (int j = 0; j < dvert.totweight; j++) {
+          if (dvert.dw[j].def_nr == (clmd->sim_parms->vgroup_mass - 1)) {
+            verts->goal = dvert.dw[j].weight;
 
             // goalfac = 1.0f; /* UNUSED */
 
@@ -658,45 +664,45 @@ static void cloth_apply_vgroup(ClothModifierData *clmd, const Mesh *mesh)
             }
           }
 
-          if (dvert->dw[j].def_nr == (clmd->sim_parms->vgroup_struct - 1)) {
-            verts->struct_stiff = dvert->dw[j].weight;
+          if (dvert.dw[j].def_nr == (clmd->sim_parms->vgroup_struct - 1)) {
+            verts->struct_stiff = dvert.dw[j].weight;
           }
 
-          if (dvert->dw[j].def_nr == (clmd->sim_parms->vgroup_shear - 1)) {
-            verts->shear_stiff = dvert->dw[j].weight;
+          if (dvert.dw[j].def_nr == (clmd->sim_parms->vgroup_shear - 1)) {
+            verts->shear_stiff = dvert.dw[j].weight;
           }
 
-          if (dvert->dw[j].def_nr == (clmd->sim_parms->vgroup_bend - 1)) {
-            verts->bend_stiff = dvert->dw[j].weight;
+          if (dvert.dw[j].def_nr == (clmd->sim_parms->vgroup_bend - 1)) {
+            verts->bend_stiff = dvert.dw[j].weight;
           }
 
-          if (dvert->dw[j].def_nr == (clmd->coll_parms->vgroup_selfcol - 1)) {
-            if (dvert->dw[j].weight > 0.0f) {
+          if (dvert.dw[j].def_nr == (clmd->coll_parms->vgroup_selfcol - 1)) {
+            if (dvert.dw[j].weight > 0.0f) {
               verts->flags |= CLOTH_VERT_FLAG_NOSELFCOLL;
             }
           }
 
-          if (dvert->dw[j].def_nr == (clmd->coll_parms->vgroup_objcol - 1)) {
-            if (dvert->dw[j].weight > 0.0f) {
+          if (dvert.dw[j].def_nr == (clmd->coll_parms->vgroup_objcol - 1)) {
+            if (dvert.dw[j].weight > 0.0f) {
               verts->flags |= CLOTH_VERT_FLAG_NOOBJCOLL;
             }
           }
 
-          if (dvert->dw[j].def_nr == (clmd->sim_parms->vgroup_shrink - 1)) {
+          if (dvert.dw[j].def_nr == (clmd->sim_parms->vgroup_shrink - 1)) {
             /* Used for linear interpolation between min and max
              * shrink factor based on weight. */
-            verts->shrink_factor = dvert->dw[j].weight;
+            verts->shrink_factor = dvert.dw[j].weight;
           }
 
-          if (dvert->dw[j].def_nr == (clmd->sim_parms->vgroup_intern - 1)) {
+          if (dvert.dw[j].def_nr == (clmd->sim_parms->vgroup_intern - 1)) {
             /* Used to define the stiffness weight on the internal spring connected to this vertex.
              */
-            verts->internal_stiff = dvert->dw[j].weight;
+            verts->internal_stiff = dvert.dw[j].weight;
           }
 
-          if (dvert->dw[j].def_nr == (clmd->sim_parms->vgroup_pressure - 1)) {
+          if (dvert.dw[j].def_nr == (clmd->sim_parms->vgroup_pressure - 1)) {
             /* Used to define how much the pressure settings should affect the given vertex. */
-            verts->pressure_factor = dvert->dw[j].weight;
+            verts->pressure_factor = dvert.dw[j].weight;
           }
         }
       }
@@ -704,11 +710,14 @@ static void cloth_apply_vgroup(ClothModifierData *clmd, const Mesh *mesh)
   }
 }
 
-static float cloth_shrink_factor(ClothModifierData *clmd, ClothVertex *verts, int i1, int i2)
+static float cloth_shrink_factor(const ClothModifierData &clmd,
+                                 const ClothVertex *verts,
+                                 int i1,
+                                 int i2)
 {
   /* Linear interpolation between min and max shrink factor based on weight. */
-  float base = 1.0f - clmd->sim_parms->shrink_min;
-  float shrink_factor_delta = clmd->sim_parms->shrink_min - clmd->sim_parms->shrink_max;
+  float base = 1.0f - clmd.sim_parms->shrink_min;
+  float shrink_factor_delta = clmd.sim_parms->shrink_min - clmd.sim_parms->shrink_max;
 
   float k1 = base + shrink_factor_delta * verts[i1].shrink_factor;
   float k2 = base + shrink_factor_delta * verts[i2].shrink_factor;
@@ -719,7 +728,7 @@ static float cloth_shrink_factor(ClothModifierData *clmd, ClothVertex *verts, in
 }
 
 static bool cloth_from_object(
-    Object *ob, ClothModifierData *clmd, const Mesh *mesh, float /*framenr*/, int first)
+    const Object &ob, ClothModifierData &clmd, const Mesh *mesh, float /*framenr*/, int first)
 {
   int i = 0;
   ClothVertex *verts = nullptr;
@@ -727,20 +736,20 @@ static bool cloth_from_object(
   const float tnull[3] = {0, 0, 0};
 
   /* If we have a clothObject, free it. */
-  if (clmd->clothObject != nullptr) {
-    cloth_free_modifier(clmd);
+  if (clmd.clothObject != nullptr) {
+    cloth_free_modifier(&clmd);
     if (G.debug & G_DEBUG_SIMDATA) {
       printf("cloth_free_modifier cloth_from_object\n");
     }
   }
 
   /* Allocate a new cloth object. */
-  clmd->clothObject = MEM_new<Cloth>(__func__);
-  if (clmd->clothObject) {
-    clmd->clothObject->old_solver_type = 255;
+  clmd.clothObject = MEM_new<Cloth>(__func__);
+  if (clmd.clothObject) {
+    clmd.clothObject->old_solver_type = 255;
   }
   else {
-    BKE_modifier_set_error(ob, &(clmd->modifier), "Out of memory on allocating cloth object");
+    BKE_modifier_set_error(&ob, (clmd.modifier), "Out of memory on allocating cloth object");
     return false;
   }
 
@@ -749,33 +758,33 @@ static bool cloth_from_object(
     return false;
   }
 
-  cloth_from_mesh(clmd, ob, mesh);
+  cloth_from_mesh(clmd, &ob, *mesh);
 
   /* create springs */
-  clmd->clothObject->springs = nullptr;
-  clmd->clothObject->numsprings = -1;
+  clmd.clothObject->springs = nullptr;
+  clmd.clothObject->numsprings = -1;
 
-  if (clmd->sim_parms->shapekey_rest &&
-      !(clmd->sim_parms->flags & CLOTH_SIMSETTINGS_FLAG_DYNAMIC_BASEMESH))
+  if (clmd.sim_parms->shapekey_rest &&
+      !(clmd.sim_parms->flags & CLOTH_SIMSETTINGS_FLAG_DYNAMIC_BASEMESH))
   {
     shapekey_rest = static_cast<const float (*)[3]>(
-        CustomData_get_layer(&mesh->vert_data, CD_CLOTH_ORCO));
+        CustomData_get_layer(mesh->vert_data, CD_CLOTH_ORCO));
   }
 
   const Span<float3> positions = mesh->vert_positions();
 
-  verts = clmd->clothObject->verts;
+  verts = clmd.clothObject->verts;
 
   /* set initial values */
   for (i = 0; i < mesh->verts_num; i++, verts++) {
     if (first) {
       copy_v3_v3(verts->x, positions[i]);
 
-      mul_m4_v3(ob->object_to_world().ptr(), verts->x);
+      mul_m4_v3(ob.object_to_world().ptr(), verts->x);
 
       if (shapekey_rest) {
         copy_v3_v3(verts->xrest, shapekey_rest[i]);
-        mul_m4_v3(ob->object_to_world().ptr(), verts->xrest);
+        mul_m4_v3(ob.object_to_world().ptr(), verts->xrest);
       }
       else {
         copy_v3_v3(verts->xrest, verts->x);
@@ -783,11 +792,11 @@ static bool cloth_from_object(
     }
 
     /* no GUI interface yet */
-    verts->mass = clmd->sim_parms->mass;
+    verts->mass = clmd.sim_parms->mass;
     verts->impulse_count = 0;
 
-    if (clmd->sim_parms->vgroup_mass > 0) {
-      verts->goal = clmd->sim_parms->defgoal;
+    if (clmd.sim_parms->vgroup_mass > 0) {
+      verts->goal = clmd.sim_parms->defgoal;
     }
     else {
       verts->goal = 0.0f;
@@ -808,11 +817,11 @@ static bool cloth_from_object(
 
   /* apply / set vertex groups */
   /* has to be happen before springs are build! */
-  cloth_apply_vgroup(clmd, mesh);
+  cloth_apply_vgroup(&clmd, mesh);
 
-  if (!cloth_build_springs(clmd, mesh)) {
-    cloth_free_modifier(clmd);
-    BKE_modifier_set_error(ob, &(clmd->modifier), "Cannot build springs");
+  if (!cloth_build_springs(clmd, *mesh)) {
+    cloth_free_modifier(&clmd);
+    BKE_modifier_set_error(&ob, (clmd.modifier), "Cannot build springs");
     return false;
   }
 
@@ -823,60 +832,60 @@ static bool cloth_from_object(
     SIM_cloth_solver_set_positions(clmd);
   }
 
-  clmd->clothObject->bvhtree = bvhtree_build_from_cloth(clmd, clmd->coll_parms->epsilon);
+  clmd.clothObject->bvhtree = bvhtree_build_from_cloth(&clmd, clmd.coll_parms->epsilon);
 
-  if (compare_ff(clmd->coll_parms->selfepsilon, clmd->coll_parms->epsilon, 1e-6f)) {
+  if (compare_ff(clmd.coll_parms->selfepsilon, clmd.coll_parms->epsilon, 1e-6f)) {
     /* Share the BVH tree if the epsilon is the same. */
-    clmd->clothObject->bvhselftree = clmd->clothObject->bvhtree;
+    clmd.clothObject->bvhselftree = clmd.clothObject->bvhtree;
   }
   else {
-    clmd->clothObject->bvhselftree = bvhtree_build_from_cloth(clmd, clmd->coll_parms->selfepsilon);
+    clmd.clothObject->bvhselftree = bvhtree_build_from_cloth(&clmd, clmd.coll_parms->selfepsilon);
   }
 
   return true;
 }
 
-static void cloth_from_mesh(ClothModifierData *clmd, const Object *ob, const Mesh *mesh)
+static void cloth_from_mesh(ClothModifierData &clmd, const Object *ob, const Mesh &mesh)
 {
-  const Span<int> corner_verts = mesh->corner_verts();
-  const Span<int3> corner_tris = mesh->corner_tris();
-  const uint mvert_num = mesh->verts_num;
+  const Span<int> corner_verts = mesh.corner_verts();
+  const Span<int3> corner_tris = mesh.corner_tris();
+  const uint mvert_num = mesh.verts_num;
 
   /* Allocate our vertices. */
-  clmd->clothObject->mvert_num = mvert_num;
-  clmd->clothObject->verts = MEM_new_array_zeroed<ClothVertex>(clmd->clothObject->mvert_num,
-                                                               __func__);
-  if (clmd->clothObject->verts == nullptr) {
-    cloth_free_modifier(clmd);
-    BKE_modifier_set_error(ob, &(clmd->modifier), "Out of memory on allocating vertices");
+  clmd.clothObject->mvert_num = mvert_num;
+  clmd.clothObject->verts = MEM_new_array_zeroed<ClothVertex>(clmd.clothObject->mvert_num,
+                                                              __func__);
+  if (clmd.clothObject->verts == nullptr) {
+    cloth_free_modifier(&clmd);
+    BKE_modifier_set_error(ob, (clmd.modifier), "Out of memory on allocating vertices");
     return;
   }
 
   /* save face information */
-  if (clmd->hairdata == nullptr) {
-    clmd->clothObject->primitive_num = corner_tris.size();
+  if (clmd.hairdata == nullptr) {
+    clmd.clothObject->primitive_num = corner_tris.size();
   }
   else {
-    clmd->clothObject->primitive_num = mesh->edges_num;
+    clmd.clothObject->primitive_num = mesh.edges_num;
   }
 
-  clmd->clothObject->vert_tris = MEM_new_array_uninitialized<int3>(size_t(corner_tris.size()),
-                                                                   __func__);
-  if (clmd->clothObject->vert_tris == nullptr) {
-    cloth_free_modifier(clmd);
-    BKE_modifier_set_error(ob, &(clmd->modifier), "Out of memory on allocating triangles");
+  clmd.clothObject->vert_tris = MEM_new_array_uninitialized<int3>(size_t(corner_tris.size()),
+                                                                  __func__);
+  if (clmd.clothObject->vert_tris == nullptr) {
+    cloth_free_modifier(&clmd);
+    BKE_modifier_set_error(ob, (clmd.modifier), "Out of memory on allocating triangles");
     return;
   }
   bke::mesh::vert_tris_from_corner_tris(
-      corner_verts, corner_tris, {clmd->clothObject->vert_tris, corner_tris.size()});
+      corner_verts, corner_tris, {clmd.clothObject->vert_tris, corner_tris.size()});
 
-  clmd->clothObject->edges = mesh->edges().data();
+  clmd.clothObject->edges = mesh.edges().data();
 
   /* Free the springs since they can't be correct if the vertices
    * changed.
    */
-  if (clmd->clothObject->springs != nullptr) {
-    MEM_delete(clmd->clothObject->springs);
+  if (clmd.clothObject->springs != nullptr) {
+    MEM_delete(clmd.clothObject->springs);
   }
 }
 
@@ -909,35 +918,35 @@ static void cloth_free_edgelist(LinkNodePair *edgelist, uint mvert_num)
   }
 }
 
-static void cloth_free_errorsprings(Cloth *cloth,
+static void cloth_free_errorsprings(Cloth &cloth,
                                     LinkNodePair *edgelist,
-                                    BendSpringRef *spring_ref)
+                                    const BendSpringRef *spring_ref)
 {
-  if (cloth->springs != nullptr) {
-    LinkNode *search = cloth->springs;
+  if (cloth.springs != nullptr) {
+    LinkNode *search = cloth.springs;
     while (search) {
-      ClothSpring *spring = static_cast<ClothSpring *>(search->link);
+      ClothSpring &spring = *static_cast<ClothSpring *>(search->link);
 
-      MEM_SAFE_DELETE(spring->pa);
-      MEM_SAFE_DELETE(spring->pb);
+      MEM_SAFE_DELETE(spring.pa);
+      MEM_SAFE_DELETE(spring.pb);
 
-      MEM_delete(spring);
+      MEM_delete(&spring);
       search = search->next;
     }
-    BLI_linklist_free(cloth->springs, nullptr);
+    BLI_linklist_free(cloth.springs, nullptr);
 
-    cloth->springs = nullptr;
+    cloth.springs = nullptr;
   }
 
-  cloth_free_edgelist(edgelist, cloth->mvert_num);
+  cloth_free_edgelist(edgelist, cloth.mvert_num);
 
   MEM_SAFE_DELETE(spring_ref);
 
-  cloth->edgeset.clear();
+  cloth.edgeset.clear();
 }
 
 BLI_INLINE void cloth_bend_poly_dir(
-    ClothVertex *verts, int i, int j, const int *inds, int len, float r_dir[3])
+    const ClothVertex *verts, int i, int j, const int *inds, int len, float r_dir[3])
 {
   float cent[3] = {0};
   float fact = 1.0f / len;
@@ -950,7 +959,7 @@ BLI_INLINE void cloth_bend_poly_dir(
 }
 
 static float cloth_spring_angle(
-    ClothVertex *verts, int i, int j, int *i_a, int *i_b, int len_a, int len_b)
+    const ClothVertex *verts, int i, int j, const int *i_a, const int *i_b, int len_a, int len_b)
 {
   float dir_a[3], dir_b[3];
   float tmp[3], vec_e[3];
@@ -973,14 +982,14 @@ static float cloth_spring_angle(
   return atan2f(sin, cos);
 }
 
-static void cloth_hair_update_bending_targets(ClothModifierData *clmd)
+static void cloth_hair_update_bending_targets(ClothModifierData &clmd)
 {
-  Cloth *cloth = clmd->clothObject;
+  Cloth *cloth = clmd.clothObject;
   LinkNode *search = nullptr;
   float hair_frame[3][3], dir_old[3], dir_new[3];
   int prev_mn; /* to find hair chains */
 
-  if (!clmd->hairdata) {
+  if (!clmd.hairdata) {
     return;
   }
 
@@ -994,16 +1003,16 @@ static void cloth_hair_update_bending_targets(ClothModifierData *clmd)
 
   prev_mn = -1;
   for (search = cloth->springs; search; search = search->next) {
-    ClothSpring *spring = static_cast<ClothSpring *>(search->link);
+    ClothSpring &spring = *static_cast<ClothSpring *>(search->link);
     ClothHairData *hair_ij, *hair_kl;
-    bool is_root = spring->kl != prev_mn;
+    bool is_root = spring.kl != prev_mn;
 
-    if (spring->type != CLOTH_SPRING_TYPE_BENDING_HAIR) {
+    if (spring.type != CLOTH_SPRING_TYPE_BENDING_HAIR) {
       continue;
     }
 
-    hair_ij = &clmd->hairdata[spring->ij];
-    hair_kl = &clmd->hairdata[spring->kl];
+    hair_ij = &clmd.hairdata[spring.ij];
+    hair_kl = &clmd.hairdata[spring.kl];
     if (is_root) {
       /* initial hair frame from root orientation */
       copy_m3_m3(hair_frame, hair_ij->rot);
@@ -1014,31 +1023,31 @@ static void cloth_hair_update_bending_targets(ClothModifierData *clmd)
     }
 
     copy_v3_v3(dir_old, dir_new);
-    sub_v3_v3v3(dir_new, cloth->verts[spring->mn].x, cloth->verts[spring->kl].x);
+    sub_v3_v3v3(dir_new, cloth->verts[spring.mn].x, cloth->verts[spring.kl].x);
     normalize_v3(dir_new);
 
     /* get local targets for kl/mn vertices by putting rest targets into the current frame,
      * then multiply with the rest length to get the actual goals
      */
 
-    mul_v3_m3v3(spring->target, hair_frame, hair_kl->rest_target);
-    mul_v3_fl(spring->target, spring->restlen);
+    mul_v3_m3v3(spring.target, hair_frame, hair_kl->rest_target);
+    mul_v3_fl(spring.target, spring.restlen);
 
     /* move frame to next hair segment */
     cloth_parallel_transport_hair_frame(hair_frame, dir_old, dir_new);
 
-    prev_mn = spring->mn;
+    prev_mn = spring.mn;
   }
 }
 
-static void cloth_hair_update_bending_rest_targets(ClothModifierData *clmd)
+static void cloth_hair_update_bending_rest_targets(ClothModifierData &clmd)
 {
-  Cloth *cloth = clmd->clothObject;
+  Cloth *cloth = clmd.clothObject;
   LinkNode *search = nullptr;
   float hair_frame[3][3], dir_old[3], dir_new[3];
   int prev_mn; /* to find hair roots */
 
-  if (!clmd->hairdata) {
+  if (!clmd.hairdata) {
     return;
   }
 
@@ -1052,16 +1061,16 @@ static void cloth_hair_update_bending_rest_targets(ClothModifierData *clmd)
 
   prev_mn = -1;
   for (search = cloth->springs; search; search = search->next) {
-    ClothSpring *spring = static_cast<ClothSpring *>(search->link);
+    const ClothSpring &spring = *static_cast<ClothSpring *>(search->link);
     ClothHairData *hair_ij, *hair_kl;
-    bool is_root = spring->kl != prev_mn;
+    bool is_root = spring.kl != prev_mn;
 
-    if (spring->type != CLOTH_SPRING_TYPE_BENDING_HAIR) {
+    if (spring.type != CLOTH_SPRING_TYPE_BENDING_HAIR) {
       continue;
     }
 
-    hair_ij = &clmd->hairdata[spring->ij];
-    hair_kl = &clmd->hairdata[spring->kl];
+    hair_ij = &clmd.hairdata[spring.ij];
+    hair_kl = &clmd.hairdata[spring.kl];
     if (is_root) {
       /* initial hair frame from root orientation */
       copy_m3_m3(hair_frame, hair_ij->rot);
@@ -1072,7 +1081,7 @@ static void cloth_hair_update_bending_rest_targets(ClothModifierData *clmd)
     }
 
     copy_v3_v3(dir_old, dir_new);
-    sub_v3_v3v3(dir_new, cloth->verts[spring->mn].xrest, cloth->verts[spring->kl].xrest);
+    sub_v3_v3v3(dir_new, cloth->verts[spring.mn].xrest, cloth->verts[spring.kl].xrest);
     normalize_v3(dir_new);
 
     /* dir expressed in the hair frame defines the rest target direction */
@@ -1082,72 +1091,72 @@ static void cloth_hair_update_bending_rest_targets(ClothModifierData *clmd)
     /* move frame to next hair segment */
     cloth_parallel_transport_hair_frame(hair_frame, dir_old, dir_new);
 
-    prev_mn = spring->mn;
+    prev_mn = spring.mn;
   }
 }
 
 /* update stiffness if vertex group values are changing from frame to frame */
-static void cloth_update_springs(ClothModifierData *clmd)
+static void cloth_update_springs(ClothModifierData &clmd)
 {
-  Cloth *cloth = clmd->clothObject;
+  Cloth &cloth = *clmd.clothObject;
   LinkNode *search = nullptr;
 
-  search = cloth->springs;
+  search = cloth.springs;
   while (search) {
-    ClothSpring *spring = static_cast<ClothSpring *>(search->link);
+    ClothSpring &spring = *static_cast<ClothSpring *>(search->link);
 
-    spring->lin_stiffness = 0.0f;
+    spring.lin_stiffness = 0.0f;
 
-    if (clmd->sim_parms->bending_model == CLOTH_BENDING_ANGULAR) {
-      if (spring->type & CLOTH_SPRING_TYPE_BENDING) {
-        spring->ang_stiffness = (cloth->verts[spring->kl].bend_stiff +
-                                 cloth->verts[spring->ij].bend_stiff) /
-                                2.0f;
+    if (clmd.sim_parms->bending_model == CLOTH_BENDING_ANGULAR) {
+      if (spring.type & CLOTH_SPRING_TYPE_BENDING) {
+        spring.ang_stiffness = (cloth.verts[spring.kl].bend_stiff +
+                                cloth.verts[spring.ij].bend_stiff) /
+                               2.0f;
       }
     }
 
-    if (spring->type & CLOTH_SPRING_TYPE_STRUCTURAL) {
-      spring->lin_stiffness = (cloth->verts[spring->kl].struct_stiff +
-                               cloth->verts[spring->ij].struct_stiff) /
-                              2.0f;
+    if (spring.type & CLOTH_SPRING_TYPE_STRUCTURAL) {
+      spring.lin_stiffness = (cloth.verts[spring.kl].struct_stiff +
+                              cloth.verts[spring.ij].struct_stiff) /
+                             2.0f;
     }
-    else if (spring->type & CLOTH_SPRING_TYPE_SHEAR) {
-      spring->lin_stiffness = (cloth->verts[spring->kl].shear_stiff +
-                               cloth->verts[spring->ij].shear_stiff) /
-                              2.0f;
+    else if (spring.type & CLOTH_SPRING_TYPE_SHEAR) {
+      spring.lin_stiffness = (cloth.verts[spring.kl].shear_stiff +
+                              cloth.verts[spring.ij].shear_stiff) /
+                             2.0f;
     }
-    else if (spring->type == CLOTH_SPRING_TYPE_BENDING) {
-      spring->lin_stiffness = (cloth->verts[spring->kl].bend_stiff +
-                               cloth->verts[spring->ij].bend_stiff) /
-                              2.0f;
+    else if (spring.type == CLOTH_SPRING_TYPE_BENDING) {
+      spring.lin_stiffness = (cloth.verts[spring.kl].bend_stiff +
+                              cloth.verts[spring.ij].bend_stiff) /
+                             2.0f;
     }
-    else if (spring->type & CLOTH_SPRING_TYPE_INTERNAL) {
-      spring->lin_stiffness = (cloth->verts[spring->kl].internal_stiff +
-                               cloth->verts[spring->ij].internal_stiff) /
-                              2.0f;
+    else if (spring.type & CLOTH_SPRING_TYPE_INTERNAL) {
+      spring.lin_stiffness = (cloth.verts[spring.kl].internal_stiff +
+                              cloth.verts[spring.ij].internal_stiff) /
+                             2.0f;
     }
-    else if (spring->type == CLOTH_SPRING_TYPE_BENDING_HAIR) {
-      ClothVertex *v1 = &cloth->verts[spring->ij];
-      ClothVertex *v2 = &cloth->verts[spring->kl];
-      if (clmd->hairdata) {
+    else if (spring.type == CLOTH_SPRING_TYPE_BENDING_HAIR) {
+      ClothVertex &v1 = cloth.verts[spring.ij];
+      ClothVertex &v2 = cloth.verts[spring.kl];
+      if (clmd.hairdata) {
         /* copy extra hair data to generic cloth vertices */
-        v1->bend_stiff = clmd->hairdata[spring->ij].bending_stiffness;
-        v2->bend_stiff = clmd->hairdata[spring->kl].bending_stiffness;
+        v1.bend_stiff = clmd.hairdata[spring.ij].bending_stiffness;
+        v2.bend_stiff = clmd.hairdata[spring.kl].bending_stiffness;
       }
-      spring->lin_stiffness = (v1->bend_stiff + v2->bend_stiff) / 2.0f;
+      spring.lin_stiffness = (v1.bend_stiff + v2.bend_stiff) / 2.0f;
     }
-    else if (spring->type == CLOTH_SPRING_TYPE_GOAL) {
+    else if (spring.type == CLOTH_SPRING_TYPE_GOAL) {
       /* WARNING: Appending NEW goal springs does not work
        * because implicit solver would need reset! */
 
       /* Activate / Deactivate existing springs */
-      if (!(cloth->verts[spring->ij].flags & CLOTH_VERT_FLAG_PINNED) &&
-          (cloth->verts[spring->ij].goal > ALMOST_ZERO))
+      if (!(cloth.verts[spring.ij].flags & CLOTH_VERT_FLAG_PINNED) &&
+          (cloth.verts[spring.ij].goal > ALMOST_ZERO))
       {
-        spring->flags &= ~CLOTH_SPRING_FLAG_DEACTIVATE;
+        spring.flags &= ~CLOTH_SPRING_FLAG_DEACTIVATE;
       }
       else {
-        spring->flags |= CLOTH_SPRING_FLAG_DEACTIVATE;
+        spring.flags |= CLOTH_SPRING_FLAG_DEACTIVATE;
       }
     }
 
@@ -1158,77 +1167,77 @@ static void cloth_update_springs(ClothModifierData *clmd)
 }
 
 /* Update rest verts, for dynamically deformable cloth */
-static void cloth_update_verts(Object *ob, ClothModifierData *clmd, const Mesh *mesh)
+static void cloth_update_verts(const Object &ob, ClothModifierData &clmd, const Mesh &mesh)
 {
   uint i = 0;
-  const Span<float3> positions = mesh->vert_positions();
-  ClothVertex *verts = clmd->clothObject->verts;
+  const Span<float3> positions = mesh.vert_positions();
+  ClothVertex *verts = clmd.clothObject->verts;
 
   /* vertex count is already ensured to match */
-  for (i = 0; i < mesh->verts_num; i++, verts++) {
+  for (i = 0; i < mesh.verts_num; i++, verts++) {
     copy_v3_v3(verts->xrest, positions[i]);
-    mul_m4_v3(ob->object_to_world().ptr(), verts->xrest);
+    mul_m4_v3(ob.object_to_world().ptr(), verts->xrest);
   }
 }
 
 /* Write rest vert locations to a copy of the mesh. */
-static Mesh *cloth_make_rest_mesh(ClothModifierData *clmd, const Mesh *mesh)
+static Mesh &cloth_make_rest_mesh(const ClothModifierData &clmd, const Mesh &mesh)
 {
-  Mesh *new_mesh = BKE_mesh_copy_for_eval(*mesh);
-  ClothVertex *verts = clmd->clothObject->verts;
-  MutableSpan<float3> positions = new_mesh->vert_positions_for_write();
+  Mesh &new_mesh = *BKE_mesh_copy_for_eval(mesh);
+  const ClothVertex *verts = clmd.clothObject->verts;
+  MutableSpan<float3> positions = new_mesh.vert_positions_for_write();
 
   /* vertex count is already ensured to match */
   for (const int i : positions.index_range()) {
     positions[i] = verts[i].xrest;
   }
-  new_mesh->tag_positions_changed();
+  new_mesh.tag_positions_changed();
 
   return new_mesh;
 }
 
 /* Update spring rest length, for dynamically deformable cloth */
-static void cloth_update_spring_lengths(ClothModifierData *clmd, const Mesh *mesh)
+static void cloth_update_spring_lengths(ClothModifierData &clmd, const Mesh &mesh)
 {
-  Cloth *cloth = clmd->clothObject;
-  LinkNode *search = cloth->springs;
+  Cloth &cloth = *clmd.clothObject;
+  LinkNode *search = cloth.springs;
   uint struct_springs = 0;
   uint i = 0;
-  uint mvert_num = uint(mesh->verts_num);
+  uint mvert_num = uint(mesh.verts_num);
   float shrink_factor;
 
-  clmd->sim_parms->avg_spring_len = 0.0f;
+  clmd.sim_parms->avg_spring_len = 0.0f;
 
   for (i = 0; i < mvert_num; i++) {
-    cloth->verts[i].avg_spring_len = 0.0f;
+    cloth.verts[i].avg_spring_len = 0.0f;
   }
 
   while (search) {
-    ClothSpring *spring = static_cast<ClothSpring *>(search->link);
+    ClothSpring &spring = *static_cast<ClothSpring *>(search->link);
 
-    if (spring->type != CLOTH_SPRING_TYPE_SEWING) {
-      if (spring->type & (CLOTH_SPRING_TYPE_STRUCTURAL | CLOTH_SPRING_TYPE_SHEAR |
-                          CLOTH_SPRING_TYPE_BENDING | CLOTH_SPRING_TYPE_INTERNAL))
+    if (spring.type != CLOTH_SPRING_TYPE_SEWING) {
+      if (spring.type & (CLOTH_SPRING_TYPE_STRUCTURAL | CLOTH_SPRING_TYPE_SHEAR |
+                         CLOTH_SPRING_TYPE_BENDING | CLOTH_SPRING_TYPE_INTERNAL))
       {
-        shrink_factor = cloth_shrink_factor(clmd, cloth->verts, spring->ij, spring->kl);
+        shrink_factor = cloth_shrink_factor(clmd, cloth.verts, spring.ij, spring.kl);
       }
       else {
         shrink_factor = 1.0f;
       }
 
-      spring->restlen = len_v3v3(cloth->verts[spring->kl].xrest, cloth->verts[spring->ij].xrest) *
-                        shrink_factor;
+      spring.restlen = len_v3v3(cloth.verts[spring.kl].xrest, cloth.verts[spring.ij].xrest) *
+                       shrink_factor;
 
-      if (spring->type & CLOTH_SPRING_TYPE_BENDING) {
-        spring->restang = cloth_spring_angle(
-            cloth->verts, spring->ij, spring->kl, spring->pa, spring->pb, spring->la, spring->lb);
+      if (spring.type & CLOTH_SPRING_TYPE_BENDING) {
+        spring.restang = cloth_spring_angle(
+            cloth.verts, spring.ij, spring.kl, spring.pa, spring.pb, spring.la, spring.lb);
       }
     }
 
-    if (spring->type & CLOTH_SPRING_TYPE_STRUCTURAL) {
-      clmd->sim_parms->avg_spring_len += spring->restlen;
-      cloth->verts[spring->ij].avg_spring_len += spring->restlen;
-      cloth->verts[spring->kl].avg_spring_len += spring->restlen;
+    if (spring.type & CLOTH_SPRING_TYPE_STRUCTURAL) {
+      clmd.sim_parms->avg_spring_len += spring.restlen;
+      cloth.verts[spring.ij].avg_spring_len += spring.restlen;
+      cloth.verts[spring.kl].avg_spring_len += spring.restlen;
       struct_springs++;
     }
 
@@ -1236,13 +1245,13 @@ static void cloth_update_spring_lengths(ClothModifierData *clmd, const Mesh *mes
   }
 
   if (struct_springs > 0) {
-    clmd->sim_parms->avg_spring_len /= struct_springs;
+    clmd.sim_parms->avg_spring_len /= struct_springs;
   }
 
   for (i = 0; i < mvert_num; i++) {
-    if (cloth->verts[i].spring_count > 0) {
-      cloth->verts[i].avg_spring_len = cloth->verts[i].avg_spring_len * 0.49f /
-                                       float(cloth->verts[i].spring_count);
+    if (cloth.verts[i].spring_count > 0) {
+      cloth.verts[i].avg_spring_len = cloth.verts[i].avg_spring_len * 0.49f /
+                                      float(cloth.verts[i].spring_count);
     }
   }
 }
@@ -1285,7 +1294,7 @@ void cloth_parallel_transport_hair_frame(float mat[3][3],
 }
 
 /* Add a shear and a bend spring between two verts within a face. */
-static bool cloth_add_shear_bend_spring(ClothModifierData *clmd,
+static bool cloth_add_shear_bend_spring(ClothModifierData &clmd,
                                         LinkNodePair *edgelist,
                                         const Span<int> corner_verts,
                                         const OffsetIndices<int> faces,
@@ -1293,7 +1302,7 @@ static bool cloth_add_shear_bend_spring(ClothModifierData *clmd,
                                         int j,
                                         int k)
 {
-  Cloth *cloth = clmd->clothObject;
+  Cloth *cloth = clmd.clothObject;
   ClothSpring *spring;
   const int *tmp_corner;
   float shrink_factor;
@@ -1322,7 +1331,7 @@ static bool cloth_add_shear_bend_spring(ClothModifierData *clmd,
   }
 
   /* Bending specific properties. */
-  if (clmd->sim_parms->bending_model == CLOTH_BENDING_ANGULAR) {
+  if (clmd.sim_parms->bending_model == CLOTH_BENDING_ANGULAR) {
     spring->type |= CLOTH_SPRING_TYPE_BENDING;
 
     spring->la = k - j + 1;
@@ -1394,7 +1403,7 @@ static bool find_internal_spring_target_vertex(const bke::bvh::Tree &treedata,
                                                float max_length,
                                                float max_diversion,
                                                bool check_normal,
-                                               int *r_tar_v_idx)
+                                               int &r_tar_v_idx)
 {
   float co[3], no[3], new_co[3];
 
@@ -1453,27 +1462,27 @@ static bool find_internal_spring_target_vertex(const bke::bvh::Tree &treedata,
       }
     }
 
-    *r_tar_v_idx = vert_idx;
+    r_tar_v_idx = vert_idx;
     return true;
   }
 
   return false;
 }
 
-static bool cloth_build_springs(ClothModifierData *clmd, const Mesh *mesh)
+static bool cloth_build_springs(ClothModifierData &clmd, const Mesh &mesh)
 {
   using namespace blender::bke;
-  Cloth *cloth = clmd->clothObject;
+  Cloth *cloth = clmd.clothObject;
   ClothSpring *spring = nullptr, *tspring = nullptr, *tspring2 = nullptr;
   uint struct_springs = 0, shear_springs = 0, bend_springs = 0, struct_springs_real = 0;
-  uint mvert_num = uint(mesh->verts_num);
-  uint numedges = uint(mesh->edges_num);
-  uint numface = uint(mesh->faces_num);
+  uint mvert_num = uint(mesh.verts_num);
+  uint numedges = uint(mesh.edges_num);
+  uint numface = uint(mesh.faces_num);
   float shrink_factor;
-  const Span<int2> edges = mesh->edges();
-  const OffsetIndices faces = mesh->faces();
-  const Span<int> corner_verts = mesh->corner_verts();
-  const Span<int> corner_edges = mesh->corner_edges();
+  const Span<int2> edges = mesh.edges();
+  const OffsetIndices faces = mesh.faces();
+  const Span<int> corner_verts = mesh.corner_verts();
+  const Span<int> corner_edges = mesh.corner_edges();
   int index2 = 0; /* our second vertex index */
   LinkNodePair *edgelist = nullptr;
   LinkNode *search = nullptr, *search2 = nullptr;
@@ -1491,7 +1500,7 @@ static bool cloth_build_springs(ClothModifierData *clmd, const Mesh *mesh)
 
   cloth->springs = nullptr;
 
-  if (clmd->sim_parms->bending_model == CLOTH_BENDING_ANGULAR) {
+  if (clmd.sim_parms->bending_model == CLOTH_BENDING_ANGULAR) {
     spring_ref = MEM_new_array_zeroed<BendSpringRef>(numedges, __func__);
 
     if (!spring_ref) {
@@ -1506,7 +1515,7 @@ static bool cloth_build_springs(ClothModifierData *clmd, const Mesh *mesh)
     }
   }
 
-  bool use_internal_springs = (clmd->sim_parms->flags & CLOTH_SIMSETTINGS_FLAG_INTERNAL_SPRINGS);
+  bool use_internal_springs = (clmd.sim_parms->flags & CLOTH_SIMSETTINGS_FLAG_INTERNAL_SPRINGS);
 
   if (use_internal_springs && numface > 0) {
     int tar_v_idx;
@@ -1514,17 +1523,17 @@ static bool cloth_build_springs(ClothModifierData *clmd, const Mesh *mesh)
     RNG *rng;
 
     /* If using the rest shape key, it's necessary to make a copy of the mesh. */
-    if (clmd->sim_parms->shapekey_rest &&
-        !(clmd->sim_parms->flags & CLOTH_SIMSETTINGS_FLAG_DYNAMIC_BASEMESH))
+    if (clmd.sim_parms->shapekey_rest &&
+        !(clmd.sim_parms->flags & CLOTH_SIMSETTINGS_FLAG_DYNAMIC_BASEMESH))
     {
-      tmp_mesh = cloth_make_rest_mesh(clmd, mesh);
+      tmp_mesh = &cloth_make_rest_mesh(clmd, mesh);
     }
 
-    const Mesh &mesh_to_use = tmp_mesh ? *tmp_mesh : *mesh;
+    const Mesh &mesh_to_use = tmp_mesh ? *tmp_mesh : mesh;
 
     Set<OrderedEdge> existing_vert_pairs;
     const bke::bvh::Tree &treedata = mesh_to_use.bvh_tris();
-    rng = BLI_rng_new_srandom(0);
+    rng = &BLI_rng_new_srandom(0);
 
     const Span<float3> vert_positions = mesh_to_use.vert_positions();
     const Span<int> corner_verts = mesh_to_use.corner_verts();
@@ -1539,10 +1548,10 @@ static bool cloth_build_springs(ClothModifierData *clmd, const Mesh *mesh)
               vert_normals,
               i,
               rng,
-              clmd->sim_parms->internal_spring_max_length,
-              clmd->sim_parms->internal_spring_max_diversion,
-              (clmd->sim_parms->flags & CLOTH_SIMSETTINGS_FLAG_INTERNAL_SPRINGS_NORMAL),
-              &tar_v_idx))
+              clmd.sim_parms->internal_spring_max_length,
+              clmd.sim_parms->internal_spring_max_diversion,
+              (clmd.sim_parms->flags & CLOTH_SIMSETTINGS_FLAG_INTERNAL_SPRINGS_NORMAL),
+              tar_v_idx))
       {
         if (existing_vert_pairs.contains({i, tar_v_idx})) {
           /* We have already created a spring between these verts! */
@@ -1574,7 +1583,7 @@ static bool cloth_build_springs(ClothModifierData *clmd, const Mesh *mesh)
           }
         }
         else {
-          cloth_free_errorsprings(cloth, edgelist, spring_ref);
+          cloth_free_errorsprings(*cloth, edgelist, spring_ref);
           if (tmp_mesh) {
             BKE_id_free(nullptr, &tmp_mesh->id);
           }
@@ -1590,25 +1599,25 @@ static bool cloth_build_springs(ClothModifierData *clmd, const Mesh *mesh)
     BLI_rng_free(rng);
   }
 
-  clmd->sim_parms->avg_spring_len = 0.0f;
+  clmd.sim_parms->avg_spring_len = 0.0f;
   for (int i = 0; i < mvert_num; i++) {
     cloth->verts[i].avg_spring_len = 0.0f;
   }
 
-  if (clmd->sim_parms->flags & CLOTH_SIMSETTINGS_FLAG_SEW) {
+  if (clmd.sim_parms->flags & CLOTH_SIMSETTINGS_FLAG_SEW) {
     /* cloth->sew_edge_graph should not exist before this */
     BLI_assert(cloth->sew_edge_graph.is_empty());
   }
 
   /* Structural springs. */
   BitVector<> loose_edges(edges.size());
-  mesh->loose_edges().to_bits(loose_edges);
+  mesh.loose_edges().to_bits(loose_edges);
   for (int i = 0; i < numedges; i++) {
     spring = MEM_new_zeroed<ClothSpring>("cloth spring");
 
     if (spring) {
       spring_verts_ordered_set(spring, edges[i][0], edges[i][1]);
-      if (clmd->sim_parms->flags & CLOTH_SIMSETTINGS_FLAG_SEW && loose_edges[i]) {
+      if (clmd.sim_parms->flags & CLOTH_SIMSETTINGS_FLAG_SEW && loose_edges[i]) {
         /* handle sewing (loose edges will be pulled together) */
         spring->restlen = 0.0f;
         spring->lin_stiffness = 1.0f;
@@ -1626,7 +1635,7 @@ static bool cloth_build_springs(ClothModifierData *clmd, const Mesh *mesh)
                                 2.0f;
         spring->type = CLOTH_SPRING_TYPE_STRUCTURAL;
 
-        clmd->sim_parms->avg_spring_len += spring->restlen;
+        clmd.sim_parms->avg_spring_len += spring->restlen;
         cloth->verts[spring->ij].avg_spring_len += spring->restlen;
         cloth->verts[spring->kl].avg_spring_len += spring->restlen;
         cloth->verts[spring->ij].spring_count++;
@@ -1644,13 +1653,13 @@ static bool cloth_build_springs(ClothModifierData *clmd, const Mesh *mesh)
       }
     }
     else {
-      cloth_free_errorsprings(cloth, edgelist, spring_ref);
+      cloth_free_errorsprings(*cloth, edgelist, spring_ref);
       return false;
     }
   }
 
   if (struct_springs_real > 0) {
-    clmd->sim_parms->avg_spring_len /= struct_springs_real;
+    clmd.sim_parms->avg_spring_len /= struct_springs_real;
   }
 
   for (int i = 0; i < mvert_num; i++) {
@@ -1672,12 +1681,12 @@ static bool cloth_build_springs(ClothModifierData *clmd, const Mesh *mesh)
             if (cloth_add_shear_bend_spring(clmd, edgelist, corner_verts, faces, i, 0, j)) {
               shear_springs++;
 
-              if (clmd->sim_parms->bending_model == CLOTH_BENDING_ANGULAR) {
+              if (clmd.sim_parms->bending_model == CLOTH_BENDING_ANGULAR) {
                 bend_springs++;
               }
             }
             else {
-              cloth_free_errorsprings(cloth, edgelist, spring_ref);
+              cloth_free_errorsprings(*cloth, edgelist, spring_ref);
               return false;
             }
           }
@@ -1686,12 +1695,12 @@ static bool cloth_build_springs(ClothModifierData *clmd, const Mesh *mesh)
             if (cloth_add_shear_bend_spring(clmd, edgelist, corner_verts, faces, i, j, k)) {
               shear_springs++;
 
-              if (clmd->sim_parms->bending_model == CLOTH_BENDING_ANGULAR) {
+              if (clmd.sim_parms->bending_model == CLOTH_BENDING_ANGULAR) {
                 bend_springs++;
               }
             }
             else {
-              cloth_free_errorsprings(cloth, edgelist, spring_ref);
+              cloth_free_errorsprings(*cloth, edgelist, spring_ref);
               return false;
             }
           }
@@ -1699,31 +1708,31 @@ static bool cloth_build_springs(ClothModifierData *clmd, const Mesh *mesh)
       }
 
       /* Angular bending springs along struct springs. */
-      if (clmd->sim_parms->bending_model == CLOTH_BENDING_ANGULAR) {
+      if (clmd.sim_parms->bending_model == CLOTH_BENDING_ANGULAR) {
         for (int j = 0; j < faces[i].size(); j++) {
           const int edge_i = corner_edges[faces[i][j]];
-          BendSpringRef *curr_ref = &spring_ref[edge_i];
-          curr_ref->face++;
+          BendSpringRef &curr_ref = spring_ref[edge_i];
+          curr_ref.face++;
 
           /* First poly found for this edge, store poly index. */
-          if (curr_ref->face == 1) {
-            curr_ref->index = i;
+          if (curr_ref.face == 1) {
+            curr_ref.index = i;
           }
           /* Second poly found for this edge, add bending data. */
-          else if (curr_ref->face == 2) {
-            spring = curr_ref->spring;
+          else if (curr_ref.face == 2) {
+            spring = curr_ref.spring;
 
             spring->type |= CLOTH_SPRING_TYPE_BENDING;
 
-            spring->la = faces[curr_ref->index].size();
+            spring->la = faces[curr_ref.index].size();
             spring->lb = faces[i].size();
 
             if (!cloth_bend_set_poly_vert_array(
-                    &spring->pa, spring->la, &corner_verts[faces[curr_ref->index].start()]) ||
+                    &spring->pa, spring->la, &corner_verts[faces[curr_ref.index].start()]) ||
                 !cloth_bend_set_poly_vert_array(
                     &spring->pb, spring->lb, &corner_verts[faces[i].start()]))
             {
-              cloth_free_errorsprings(cloth, edgelist, spring_ref);
+              cloth_free_errorsprings(*cloth, edgelist, spring_ref);
               return false;
             }
 
@@ -1744,8 +1753,8 @@ static bool cloth_build_springs(ClothModifierData *clmd, const Mesh *mesh)
             bend_springs++;
           }
           /* Third poly found for this edge, remove bending data. */
-          else if (curr_ref->face == 3) {
-            spring = curr_ref->spring;
+          else if (curr_ref.face == 3) {
+            spring = curr_ref.spring;
 
             spring->type &= ~CLOTH_SPRING_TYPE_BENDING;
             MEM_delete(spring->pa);
@@ -1760,7 +1769,7 @@ static bool cloth_build_springs(ClothModifierData *clmd, const Mesh *mesh)
     }
 
     /* Linear bending springs. */
-    if (clmd->sim_parms->bending_model == CLOTH_BENDING_LINEAR) {
+    if (clmd.sim_parms->bending_model == CLOTH_BENDING_LINEAR) {
       search2 = cloth->springs;
 
       for (int i = struct_springs; i < struct_springs + shear_springs; i++) {
@@ -1781,7 +1790,7 @@ static bool cloth_build_springs(ClothModifierData *clmd, const Mesh *mesh)
             spring = MEM_new_zeroed<ClothSpring>("cloth spring");
 
             if (!spring) {
-              cloth_free_errorsprings(cloth, edgelist, spring_ref);
+              cloth_free_errorsprings(*cloth, edgelist, spring_ref);
               return false;
             }
 
@@ -1819,7 +1828,7 @@ static bool cloth_build_springs(ClothModifierData *clmd, const Mesh *mesh)
           spring = MEM_new_zeroed<ClothSpring>("cloth spring");
 
           if (!spring) {
-            cloth_free_errorsprings(cloth, edgelist, spring_ref);
+            cloth_free_errorsprings(*cloth, edgelist, spring_ref);
             return false;
           }
 
@@ -1859,7 +1868,7 @@ static bool cloth_build_springs(ClothModifierData *clmd, const Mesh *mesh)
           spring = MEM_new_zeroed<ClothSpring>("cloth spring");
 
           if (!spring) {
-            cloth_free_errorsprings(cloth, edgelist, spring_ref);
+            cloth_free_errorsprings(*cloth, edgelist, spring_ref);
             return false;
           }
 
@@ -1907,7 +1916,7 @@ static bool cloth_build_springs(ClothModifierData *clmd, const Mesh *mesh)
 
 #if 0
   if (G.debug_value > 0) {
-    printf("avg_len: %f\n", clmd->sim_parms->avg_spring_len);
+    printf("avg_len: %f\n", clmd.sim_parms->avg_spring_len);
   }
 #endif
 

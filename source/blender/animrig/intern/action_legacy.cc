@@ -80,13 +80,13 @@ static Vector<FCurveType *> fcurves_for_action_slot_templated(ActionType &action
   return as_vector;
 }
 
-bool assigned_action_has_keyframes(AnimData *adt)
+bool assigned_action_has_keyframes(const AnimData *adt)
 {
   if (adt == nullptr || adt->action == nullptr) {
     return false;
   }
 
-  Action &action = adt->action->wrap();
+  const Action &action = adt->action->wrap();
   return action.has_keyframes(adt->slot_handle);
 }
 
@@ -145,8 +145,8 @@ bool action_fcurves_remove(bAction &action,
 
   bool any_removed = false;
   for (int64_t fcurve_index = 0; fcurve_index < bag->fcurve_array_num; fcurve_index++) {
-    FCurve *fcurve = bag->fcurve(fcurve_index);
-    const StringRefNull rna_path = fcurve->rna_path();
+    const FCurve &fcurve = *bag->fcurve(fcurve_index);
+    const StringRefNull rna_path = fcurve.rna_path();
     if (rna_path.is_empty()) {
       continue;
     }

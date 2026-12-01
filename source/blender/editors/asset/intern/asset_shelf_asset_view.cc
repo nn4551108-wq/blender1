@@ -91,7 +91,7 @@ AssetView::AssetView(const AssetLibraryReference &library_ref, const AssetShelf 
     : library_ref_(library_ref), shelf_(shelf)
 {
   if (shelf.type->get_active_asset) {
-    if (const AssetWeakReference *weak_ref = shelf.type->get_active_asset(shelf.type)) {
+    if (const AssetWeakReference *weak_ref = shelf.type->get_active_asset(*shelf.type)) {
       active_asset_ = *weak_ref;
     }
     else {
@@ -152,9 +152,9 @@ void AssetView::build_items()
 
 bool AssetView::begin_filtering(const bContext &C) const
 {
-  const ScrArea *area = CTX_wm_area(&C);
-  for (ARegion &region : area->regionbase) {
-    if (ui::textbutton_activate_rna(&C, &region, &shelf_, "search_filter")) {
+  const ScrArea &area = *CTX_wm_area(C);
+  for (ARegion &region : area.regionbase) {
+    if (ui::textbutton_activate_rna(&C, region, &shelf_, "search_filter")) {
       return true;
     }
   }
@@ -180,8 +180,8 @@ static std::optional<asset_system::AssetCatalogFilter> catalog_filter_from_shelf
     return {};
   }
 
-  asset_system::AssetCatalog *active_catalog = library.catalog_service().find_catalog_by_path(
-      shelf_settings.active_catalog_path);
+  const asset_system::AssetCatalog *active_catalog =
+      library.catalog_service().find_catalog_by_path(shelf_settings.active_catalog_path);
   if (!active_catalog) {
     return {};
   }
@@ -218,7 +218,7 @@ static std::optional<wmOperatorCallParams> create_asset_operator_params(
     return {};
   }
 
-  PointerRNA *op_props = MEM_new<PointerRNA>(__func__, WM_operator_properties_create_ptr(ot));
+  PointerRNA *op_props = MEM_new<PointerRNA>(__func__, WM_operator_properties_create_ptr(*ot));
   asset::operator_asset_reference_props_set(asset, *op_props);
   return wmOperatorCallParams{ot, op_props, wm::OpCallContext::InvokeRegionWin};
 }
@@ -230,9 +230,9 @@ void AssetViewItem::build_grid_tile(const bContext &C, ui::Layout &layout) const
 
   PointerRNA asset_ptr = RNA_pointer_create_discrete(nullptr, RNA_AssetRepresentation, &asset_);
   button_context_ptr_set(
-      layout.block(), reinterpret_cast<ui::Button *>(view_item_but_), "asset", &asset_ptr);
+      *layout.block(), *reinterpret_cast<ui::Button *>(view_item_but_), "asset", asset_ptr);
 
-  ui::Button *item_but = reinterpret_cast<ui::Button *>(this->view_item_button());
+  ui::Button &item_but = *reinterpret_cast<ui::Button *>(this->view_item_button());
   if (std::optional<wmOperatorCallParams> activate_op = create_asset_operator_params(
           shelf_type.activate_operator, asset_))
   {
@@ -269,7 +269,7 @@ void AssetViewItem::build_grid_tile(const bContext &C, ui::Layout &layout) const
      * while the list grows, which can cause a lot of flickering. Note that this also means the
      * actual loading of previews is delayed, because that only happens when a preview icon-ID is
      * attached to a button. */
-    if (!list::is_loaded(&asset_view.library_ref_)) {
+    if (!list::is_loaded(asset_view.library_ref_)) {
       return ICON_PREVIEW_LOADING;
     }
     return asset_preview_or_icon(asset_);
@@ -287,13 +287,13 @@ void AssetViewItem::build_grid_tile(const bContext &C, ui::Layout &layout) const
   overlay_row.alignment_set(ui::LayoutAlign::Right);
 
   if (asset_.is_online_only()) {
-    ui::Button *online_icon = uiItemL_ex(&overlay_row, "", ICON_INTERNET, false, false);
+    ui::Button &online_icon = uiItemL_ex(overlay_row, "", ICON_INTERNET, false, false);
     button_label_alpha_factor_set(online_icon, 0.6f);
     button_label_draw_icon_border_set(online_icon, true);
   }
   else if (asset_.needs_download()) {
-    ui::Button *needs_download_icon = uiItemL_ex(
-        &overlay_row, "", ICON_STATUS_WARNING_FILLED, false, false);
+    ui::Button &needs_download_icon = uiItemL_ex(
+        overlay_row, "", ICON_STATUS_WARNING_FILLED, false, false);
     button_label_alpha_factor_set(needs_download_icon, 0.6f);
     button_label_draw_icon_border_set(needs_download_icon, true);
   }
@@ -328,7 +328,7 @@ void AssetViewItem::build_grid_tile(const bContext &C, ui::Layout &layout) const
                  0,
                  std::nullopt);
 
-    ui::Button *but = uiDefIconButO(block,
+    ui::Button &but = uiDefIconButO(block,
                                     ui::ButtonType::But,
                                     "ASSET_OT_asset_download",
                                     wm::OpCallContext::ExecDefault,
@@ -338,8 +338,8 @@ void AssetViewItem::build_grid_tile(const bContext &C, ui::Layout &layout) const
                                     overlay_width,
                                     overlay_height,
                                     std::nullopt);
-    PointerRNA *opptr = ui::button_operator_ptr_ensure(but);
-    ed::asset::operator_asset_reference_props_set(asset_, *opptr);
+    PointerRNA &opptr = *ui::button_operator_ptr_ensure(but);
+    ed::asset::operator_asset_reference_props_set(asset_, opptr);
     ui::button_icon_scale_set(but, 1.5f);
     ui::button_pushbutton_draw_as_overlay_set(but, true);
   }
@@ -351,7 +351,7 @@ void AssetViewItem::build_context_menu(bContext &C, ui::Layout &column) const
   const AssetShelfType &shelf_type = *asset_view.shelf_.type;
 
   if (shelf_type.draw_context_menu) {
-    shelf_type.draw_context_menu(&C, &shelf_type, &asset_, column);
+    shelf_type.draw_context_menu(&C, shelf_type, &asset_, column);
   }
 }
 
@@ -385,8 +385,8 @@ void AssetViewItem::on_activate(bContext &C)
           shelf_type.activate_operator, asset_))
   {
     WM_operator_name_call_ptr(
-        &C, activate_op->optype, activate_op->opcontext, activate_op->opptr, nullptr);
-    WM_operator_properties_free(activate_op->opptr);
+        C, *activate_op->optype, activate_op->opcontext, activate_op->opptr, nullptr);
+    WM_operator_properties_free(*activate_op->opptr);
     MEM_delete(activate_op->opptr);
   }
 }
@@ -424,7 +424,7 @@ void build_asset_view(ui::Layout &layout,
                       const AssetShelf &shelf,
                       const bContext &C)
 {
-  list::storage_fetch(&library_ref, &C);
+  list::storage_fetch(library_ref, &C);
 
   const asset_system::AssetLibrary *library = list::library_get_once_available(library_ref);
   if (!library) {
@@ -440,13 +440,13 @@ void build_asset_view(ui::Layout &layout,
   asset_view->set_catalog_filter(catalog_filter_from_shelf_settings(shelf.settings, *library));
   asset_view->set_tile_size(tile_width, tile_height);
 
-  ui::Block *block = layout.block();
-  ui::AbstractGridView *grid_view = block_add_view(
-      *block, "asset shelf asset view", std::move(asset_view));
-  grid_view->set_context_menu_title("Asset Shelf");
+  ui::Block &block = *layout.block();
+  ui::AbstractGridView &grid_view = *block_add_view(
+      block, "asset shelf asset view", std::move(asset_view));
+  grid_view.set_context_menu_title("Asset Shelf");
 
-  ui::GridViewBuilder builder(*block);
-  builder.build_grid_view(C, *grid_view, layout, filter_string_get(shelf));
+  ui::GridViewBuilder builder(block);
+  builder.build_grid_view(C, grid_view, layout, filter_string_get(shelf));
 
   /* Show an informative label when there are no assets visible. */
   {
@@ -454,11 +454,11 @@ void build_asset_view(ui::Layout &layout,
 
     const bool has_active_catalog = shelf.settings.active_catalog_path &&
                                     shelf.settings.active_catalog_path[0];
-    if (grid_view->get_item_count() == 0) {
+    if (grid_view.get_item_count() == 0) {
       empty_list_hint = has_active_catalog ? RPT_("No assets in this catalog.") :
                                              RPT_("No assets found.");
     }
-    else if (grid_view->get_item_count_filtered() == 0) {
+    else if (grid_view.get_item_count_filtered() == 0) {
       empty_list_hint = has_active_catalog ? RPT_("No search results in this catalog.") :
                                              RPT_("No results found.");
     }
@@ -517,8 +517,8 @@ void AssetDragController::on_drag_start(bContext &C, ui::AbstractViewItem &item)
   if (std::optional<wmOperatorCallParams> drag_op = create_asset_operator_params(
           shelf_type.drag_operator, asset_))
   {
-    WM_operator_name_call_ptr(&C, drag_op->optype, drag_op->opcontext, drag_op->opptr, nullptr);
-    WM_operator_properties_free(drag_op->opptr);
+    WM_operator_name_call_ptr(C, *drag_op->optype, drag_op->opcontext, drag_op->opptr, nullptr);
+    WM_operator_properties_free(*drag_op->opptr);
     MEM_delete(drag_op->opptr);
 
     /* Display as active so it's clear which item is being operated on. #activate() would trigger
@@ -547,7 +547,7 @@ void *AssetDragController::create_drag_data() const
   import_settings.method = import_method;
   import_settings.use_instance_collections = false;
 
-  return WM_drag_create_asset_data(&asset_, import_settings);
+  return &WM_drag_create_asset_data(&asset_, import_settings);
 }
 
 }  // namespace blender::ed::asset::shelf

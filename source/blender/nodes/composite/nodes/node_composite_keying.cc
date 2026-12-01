@@ -166,8 +166,8 @@ static void node_declare(NodeDeclarationBuilder &b)
 static void node_init(bNodeTree * /*ntree*/, bNode *node)
 {
   /* Unused, only kept for forward compatibility. */
-  NodeKeyingData *data = MEM_new<NodeKeyingData>(__func__);
-  node->storage = data;
+  NodeKeyingData &data = *MEM_new<NodeKeyingData>(__func__);
+  node->storage = &data;
 }
 
 using namespace blender::compositor;
@@ -223,7 +223,7 @@ class KeyingOperation : public NodeOperation {
     }
   }
 
-  Result compute_blurred_input()
+  Result compute_blurred_input() const
   {
     /* No blur needed, return the original matte. We also increment the reference count of the
      * input because the caller will release it after the call, and we want to extend its life
@@ -248,14 +248,14 @@ class KeyingOperation : public NodeOperation {
     return blurred_input;
   }
 
-  int get_preprocess_blur_size()
+  int get_preprocess_blur_size() const
   {
     const float pixel_size = math::average(this->get_input("Image").domain().pixel_size);
     const int size = this->get_input("Preprocess Blur Size").get_single_value_default<int>();
     return math::max(0, int(size * pixel_size));
   }
 
-  Result extract_input_chroma()
+  Result extract_input_chroma() const
   {
     if (this->context().use_gpu()) {
       return this->extract_input_chroma_gpu();
@@ -263,12 +263,12 @@ class KeyingOperation : public NodeOperation {
     return this->extract_input_chroma_cpu();
   }
 
-  Result extract_input_chroma_gpu()
+  Result extract_input_chroma_gpu() const
   {
     gpu::Shader *shader = context().get_shader("compositor_keying_extract_chroma");
     GPU_shader_bind(shader);
 
-    Result &input = get_input("Image");
+    const Result &input = get_input("Image");
     input.bind_as_texture(shader, "input_tx");
 
     Result output = context().create_result(ResultType::Color);
@@ -284,9 +284,9 @@ class KeyingOperation : public NodeOperation {
     return output;
   }
 
-  Result extract_input_chroma_cpu()
+  Result extract_input_chroma_cpu() const
   {
-    Result &input = get_input("Image");
+    const Result &input = get_input("Image");
 
     Result output = context().create_result(ResultType::Color);
     output.allocate_texture(input.domain());
@@ -294,13 +294,8 @@ class KeyingOperation : public NodeOperation {
     parallel_for(input.domain().data_size, [&](const int2 texel) {
       const Color color = input.load_pixel<Color>(texel);
       float4 color_ycca;
-      rgb_to_ycc(color.r,
-                 color.g,
-                 color.b,
-                 &color_ycca.x,
-                 &color_ycca.y,
-                 &color_ycca.z,
-                 BLI_YCC_ITU_BT709);
+      rgb_to_ycc(
+          color.r, color.g, color.b, color_ycca.x, color_ycca.y, color_ycca.z, BLI_YCC_ITU_BT709);
       color_ycca /= 255.0f;
       color_ycca.w = color.a;
 
@@ -310,7 +305,7 @@ class KeyingOperation : public NodeOperation {
     return output;
   }
 
-  Result replace_input_chroma(Result &new_chroma)
+  Result replace_input_chroma(const Result &new_chroma) const
   {
     if (this->context().use_gpu()) {
       return this->replace_input_chroma_gpu(new_chroma);
@@ -318,12 +313,12 @@ class KeyingOperation : public NodeOperation {
     return this->replace_input_chroma_cpu(new_chroma);
   }
 
-  Result replace_input_chroma_gpu(Result &new_chroma)
+  Result replace_input_chroma_gpu(const Result &new_chroma) const
   {
     gpu::Shader *shader = context().get_shader("compositor_keying_replace_chroma");
     GPU_shader_bind(shader);
 
-    Result &input = get_input("Image");
+    const Result &input = get_input("Image");
     input.bind_as_texture(shader, "input_tx");
 
     new_chroma.bind_as_texture(shader, "new_chroma_tx");
@@ -342,9 +337,9 @@ class KeyingOperation : public NodeOperation {
     return output;
   }
 
-  Result replace_input_chroma_cpu(Result &new_chroma)
+  Result replace_input_chroma_cpu(const Result &new_chroma) const
   {
-    Result &input = get_input("Image");
+    const Result &input = get_input("Image");
 
     Result output = context().create_result(ResultType::Color);
     output.allocate_texture(input.domain());
@@ -352,13 +347,8 @@ class KeyingOperation : public NodeOperation {
     parallel_for(input.domain().data_size, [&](const int2 texel) {
       const Color color = input.load_pixel<Color>(texel);
       float4 color_ycca;
-      rgb_to_ycc(color.r,
-                 color.g,
-                 color.b,
-                 &color_ycca.x,
-                 &color_ycca.y,
-                 &color_ycca.z,
-                 BLI_YCC_ITU_BT709);
+      rgb_to_ycc(
+          color.r, color.g, color.b, color_ycca.x, color_ycca.y, color_ycca.z, BLI_YCC_ITU_BT709);
 
       const float2 new_chroma_cb_cr = float4(new_chroma.load_pixel<Color>(texel)).yz();
       color_ycca.y = new_chroma_cb_cr.x * 255.0f;
@@ -368,9 +358,9 @@ class KeyingOperation : public NodeOperation {
       ycc_to_rgb(color_ycca.x,
                  color_ycca.y,
                  color_ycca.z,
-                 &color_rgba.x,
-                 &color_rgba.y,
-                 &color_rgba.z,
+                 color_rgba.x,
+                 color_rgba.y,
+                 color_rgba.z,
                  BLI_YCC_ITU_BT709);
       color_rgba.w = color.a;
 
@@ -380,7 +370,7 @@ class KeyingOperation : public NodeOperation {
     return output;
   }
 
-  Result compute_matte(Result &input)
+  Result compute_matte(const Result &input) const
   {
     if (this->context().use_gpu()) {
       return this->compute_matte_gpu(input);
@@ -388,7 +378,7 @@ class KeyingOperation : public NodeOperation {
     return this->compute_matte_cpu(input);
   }
 
-  Result compute_matte_gpu(Result &input)
+  Result compute_matte_gpu(const Result &input) const
   {
     gpu::Shader *shader = context().get_shader("compositor_keying_compute_matte");
     GPU_shader_bind(shader);
@@ -414,11 +404,11 @@ class KeyingOperation : public NodeOperation {
     return output;
   }
 
-  Result compute_matte_cpu(Result &input)
+  Result compute_matte_cpu(const Result &input) const
   {
     const float key_balance = this->get_key_balance();
 
-    Result &key = get_input("Key Color");
+    const Result &key = get_input("Key Color");
 
     Result output = context().create_result(ResultType::Float);
     output.allocate_texture(input.domain());
@@ -472,13 +462,13 @@ class KeyingOperation : public NodeOperation {
     return output;
   }
 
-  float get_key_balance()
+  float get_key_balance() const
   {
     return math::clamp(
         this->get_input("Key Balance").get_single_value_default<float>(), 0.0f, 1.0f);
   }
 
-  Result compute_tweaked_matte(Result &input_matte)
+  Result compute_tweaked_matte(const Result &input_matte)
   {
     const float black_level = this->get_black_level();
     const float white_level = this->get_black_level();
@@ -488,7 +478,7 @@ class KeyingOperation : public NodeOperation {
     /* The edges output is not needed and the matte is not tweaked, so return the original matte.
      * We also increment the reference count of the input because the caller will release it after
      * the call, and we want to extend its life since it is now returned as the output. */
-    Result &output_edges = get_result("Edges");
+    const Result &output_edges = get_result("Edges");
     if (!output_edges.should_compute() && black_level == 0.0f && white_level == 1.0f &&
         core_matte.get_single_value_default<float>() == 0.0f &&
         garbage_matte.get_single_value_default<float>() == 0.0f)
@@ -504,7 +494,7 @@ class KeyingOperation : public NodeOperation {
     return this->compute_tweaked_matte_cpu(input_matte);
   }
 
-  Result compute_tweaked_matte_gpu(Result &input_matte)
+  Result compute_tweaked_matte_gpu(const Result &input_matte)
   {
     gpu::Shader *shader = context().get_shader(this->get_tweak_matte_shader_name());
     GPU_shader_bind(shader);
@@ -548,22 +538,22 @@ class KeyingOperation : public NodeOperation {
     return output_matte;
   }
 
-  const char *get_tweak_matte_shader_name()
+  const char *get_tweak_matte_shader_name() const
   {
-    Result &output_edges = get_result("Edges");
+    const Result &output_edges = get_result("Edges");
     return output_edges.should_compute() ? "compositor_keying_tweak_matte_with_edges" :
                                            "compositor_keying_tweak_matte_without_edges";
   }
 
-  Result compute_tweaked_matte_cpu(Result &input_matte)
+  Result compute_tweaked_matte_cpu(const Result &input_matte)
   {
     const int edge_search_radius = this->get_edge_search_size();
     const float edge_tolerance = this->get_edge_tolerance();
     const float black_level = this->get_black_level();
     const float white_level = this->get_white_level();
 
-    Result &garbage_matte_image = get_input("Garbage Matte");
-    Result &core_matte_image = get_input("Core Matte");
+    const Result &garbage_matte_image = get_input("Garbage Matte");
+    const Result &core_matte_image = get_input("Core Matte");
 
     Result output_matte = context().create_result(ResultType::Float);
     output_matte.allocate_texture(input_matte.domain());
@@ -626,32 +616,32 @@ class KeyingOperation : public NodeOperation {
     return output_matte;
   }
 
-  int get_edge_search_size()
+  int get_edge_search_size() const
   {
     const float pixel_size = math::average(this->get_input("Image").domain().pixel_size);
     const int size = this->get_input("Edge Search Size").get_single_value_default<int>();
     return math::max(0, int(size * pixel_size));
   }
 
-  float get_edge_tolerance()
+  float get_edge_tolerance() const
   {
     return math::clamp(
         this->get_input("Edge Tolerance").get_single_value_default<float>(), 0.0f, 1.0f);
   }
 
-  float get_black_level()
+  float get_black_level() const
   {
     return math::clamp(
         this->get_input("Black Level").get_single_value_default<float>(), 0.0f, 1.0f);
   }
 
-  float get_white_level()
+  float get_white_level() const
   {
     return math::clamp(
         this->get_input("White Level").get_single_value_default<float>(), 0.0f, 1.0f);
   }
 
-  Result compute_blurred_matte(Result &input_matte)
+  Result compute_blurred_matte(const Result &input_matte) const
   {
     const float blur_size = this->get_postprocess_blur_size();
     /* No blur needed, return the original matte. We also increment the reference count of the
@@ -670,14 +660,14 @@ class KeyingOperation : public NodeOperation {
     return blurred_matte;
   }
 
-  int get_postprocess_blur_size()
+  int get_postprocess_blur_size() const
   {
     const float pixel_size = math::average(this->get_input("Image").domain().pixel_size);
     const int size = this->get_input("Postprocess Blur Size").get_single_value_default<int>();
     return math::max(0, int(size * pixel_size));
   }
 
-  Result compute_morphed_matte(Result &input_matte)
+  Result compute_morphed_matte(const Result &input_matte) const
   {
     const int distance = this->get_postprocess_dilate_size();
     /* No morphology needed, return the original matte. We also increment the reference count of
@@ -695,14 +685,14 @@ class KeyingOperation : public NodeOperation {
     return morphed_matte;
   }
 
-  int get_postprocess_dilate_size()
+  int get_postprocess_dilate_size() const
   {
     const float pixel_size = math::average(this->get_input("Image").domain().pixel_size);
     const int size = this->get_input("Postprocess Dilate Size").get_single_value_default<int>();
     return int(size * pixel_size);
   }
 
-  Result compute_feathered_matte(Result &input_matte)
+  Result compute_feathered_matte(const Result &input_matte) const
   {
     const int distance = this->get_postprocess_feather_size();
     /* No feathering needed, return the original matte. We also increment the reference count of
@@ -721,19 +711,19 @@ class KeyingOperation : public NodeOperation {
     return feathered_matte;
   }
 
-  int get_postprocess_feather_size()
+  int get_postprocess_feather_size() const
   {
     const float pixel_size = math::average(this->get_input("Image").domain().pixel_size);
     const int size = this->get_input("Postprocess Feather Size").get_single_value_default<int>();
     return int(size * pixel_size);
   }
 
-  int get_feather_falloff()
+  int get_feather_falloff() const
   {
     return this->get_input("Feather Falloff").get_single_value_default<MenuValue>().value;
   }
 
-  void compute_image(Result &matte)
+  void compute_image(const Result &matte)
   {
     if (this->context().use_gpu()) {
       this->compute_image_gpu(matte);
@@ -743,7 +733,7 @@ class KeyingOperation : public NodeOperation {
     }
   }
 
-  void compute_image_gpu(Result &matte)
+  void compute_image_gpu(const Result &matte)
   {
     gpu::Shader *shader = context().get_shader("compositor_keying_compute_image");
     GPU_shader_bind(shader);
@@ -751,7 +741,7 @@ class KeyingOperation : public NodeOperation {
     GPU_shader_uniform_1f(shader, "despill_factor", this->get_despill_strength());
     GPU_shader_uniform_1f(shader, "despill_balance", this->get_despill_balance());
 
-    Result &input = get_input("Image");
+    const Result &input = get_input("Image");
     input.bind_as_texture(shader, "input_tx");
 
     Result &key = get_input("Key Color");
@@ -772,13 +762,13 @@ class KeyingOperation : public NodeOperation {
     output.unbind_as_image();
   }
 
-  void compute_image_cpu(Result &matte_image)
+  void compute_image_cpu(const Result &matte_image)
   {
     const float despill_factor = this->get_despill_strength();
     const float despill_balance = this->get_despill_balance();
 
-    Result &input = get_input("Image");
-    Result &key = get_input("Key Color");
+    const Result &input = get_input("Image");
+    const Result &key = get_input("Key Color");
 
     Result &output = get_result("Image");
     output.allocate_texture(matte_image.domain());
@@ -809,12 +799,12 @@ class KeyingOperation : public NodeOperation {
     });
   }
 
-  float get_despill_strength()
+  float get_despill_strength() const
   {
     return math::max(0.0f, this->get_input("Despill Strength").get_single_value_default<float>());
   }
 
-  float get_despill_balance()
+  float get_despill_balance() const
   {
     return math::clamp(
         this->get_input("Despill Balance").get_single_value_default<float>(), 0.0f, 1.0f);
@@ -830,7 +820,7 @@ static void node_register()
 {
   static bke::bNodeType ntype;
 
-  cmp_node_type_base(&ntype, "CompositorNodeKeying"_ustr, CMP_NODE_KEYING);
+  cmp_node_type_base(ntype, "CompositorNodeKeying"_ustr, CMP_NODE_KEYING);
   ntype.ui_name = "Keying";
   ntype.ui_description =
       "Perform both chroma keying (to remove the backdrop) and despill (to correct color cast "

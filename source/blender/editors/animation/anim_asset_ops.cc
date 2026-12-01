@@ -80,8 +80,8 @@ static Vector<RNAPath> construct_pose_rna_paths(const PointerRNA &bone_pointer)
   Vector<RNAPath> paths;
   paths.append({"location"});
   paths.append({"scale"});
-  bPoseChannel *pose_bone = static_cast<bPoseChannel *>(bone_pointer.data);
-  switch (pose_bone->rotmode) {
+  const bPoseChannel &pose_bone = *static_cast<bPoseChannel *>(bone_pointer.data);
+  switch (pose_bone.rotmode) {
     case ROT_MODE_QUAT:
       paths.append({"rotation_quaternion"});
       break;
@@ -130,7 +130,7 @@ static blender::animrig::Action &extract_pose(Main &bmain, const Span<Object *> 
 
   for (Object *pose_object : pose_objects) {
     BLI_assert(pose_object->pose);
-    Slot &slot = action.slot_add_for_id(pose_object->id);
+    const Slot &slot = action.slot_add_for_id(pose_object->id);
     const bArmature *armature = id_cast<bArmature *>(pose_object->data);
 
     Set<RNAPath> existing_paths;
@@ -159,19 +159,19 @@ static blender::animrig::Action &extract_pose(Main &bmain, const Span<Object *> 
         PointerRNA resolved_pointer;
         PropertyRNA *resolved_property;
         if (!RNA_path_resolve(
-                &bone_pointer, rna_path.path.c_str(), &resolved_pointer, &resolved_property))
+                bone_pointer, rna_path.path.c_str(), &resolved_pointer, &resolved_property))
         {
           continue;
         }
-        const Vector<float> values = blender::animrig::get_rna_values(&resolved_pointer,
-                                                                      resolved_property);
+        const Vector<float> values = blender::animrig::get_rna_values(resolved_pointer,
+                                                                      *resolved_property);
         const std::optional<std::string> rna_path_id_to_prop = RNA_path_from_ID_to_property(
-            &resolved_pointer, resolved_property);
+            resolved_pointer, resolved_property);
         if (!rna_path_id_to_prop.has_value()) {
           continue;
         }
         for (const int i : values.index_range()) {
-          if (RNA_property_is_idprop(resolved_property) &&
+          if (RNA_property_is_idprop(*resolved_property) &&
               !existing_paths.contains({rna_path_id_to_prop.value(), std::nullopt, i}))
           {
             /* Skipping custom properties without animation. */
@@ -194,19 +194,19 @@ static blender::animrig::Action &extract_pose(Main &bmain, const Span<Object *> 
  */
 static void ensure_asset_ui_visible(bContext &C)
 {
-  ScrArea *current_area = CTX_wm_area(&C);
+  const ScrArea *current_area = CTX_wm_area(C);
   if (!current_area || current_area->type->spaceid != SPACE_VIEW3D) {
     /* Opening the asset shelf will only work from the 3D viewport. */
     return;
   }
 
-  wmWindowManager *wm = CTX_wm_manager(&C);
-  for (wmWindow &win : wm->windows) {
-    const bScreen *screen = WM_window_get_active_screen(&win);
-    for (ScrArea &area : screen->areabase) {
+  const wmWindowManager &wm = *CTX_wm_manager(C);
+  for (const wmWindow &win : wm.windows) {
+    const bScreen &screen = *WM_window_get_active_screen(&win);
+    for (ScrArea &area : screen.areabase) {
       if (area.type->spaceid == SPACE_FILE) {
-        SpaceFile *sfile = area.spacedata.first_as<SpaceFile>();
-        if (sfile->browse_mode == FILE_BROWSE_MODE_ASSETS) {
+        const SpaceFile &sfile = *area.spacedata.first_as<SpaceFile>();
+        if (sfile.browse_mode == FILE_BROWSE_MODE_ASSETS) {
           /* Asset Browser is open. */
           return;
         }
@@ -229,10 +229,10 @@ static void ensure_asset_ui_visible(bContext &C)
     return;
   }
   shelf_region->flag &= ~RGN_FLAG_HIDDEN;
-  ED_region_visibility_change_update(&C, CTX_wm_area(&C), shelf_region);
+  ED_region_visibility_change_update(&C, CTX_wm_area(C), *shelf_region);
 }
 
-static Vector<Object *> get_selected_pose_objects(bContext *C)
+static Vector<Object *> get_selected_pose_objects(const bContext *C)
 {
   Vector<PointerRNA> selected_objects;
   CTX_data_selected_objects(C, &selected_objects);
@@ -266,30 +266,30 @@ static wmOperatorStatus create_pose_asset_local(bContext *C,
     return OPERATOR_CANCELLED;
   }
 
-  Main *bmain = CTX_data_main(C);
+  Main &bmain = *CTX_data_main(C);
   /* Extract the pose into a new action. */
-  blender::animrig::Action &pose_action = extract_pose(*bmain, selected_pose_objects);
-  asset::mark_id(&pose_action.id);
+  blender::animrig::Action &pose_action = extract_pose(bmain, selected_pose_objects);
+  asset::mark_id(pose_action.id);
   if (!G.background) {
     asset::generate_preview(C, &pose_action.id);
   }
-  BKE_id_rename(*bmain, pose_action.id, name);
+  BKE_id_rename(bmain, pose_action.id, name);
 
   /* Add asset to catalog. */
   char catalog_path_c[MAX_NAME];
   RNA_string_get(op->ptr, "catalog_path", catalog_path_c);
 
   AssetMetaData &meta_data = *pose_action.id.asset_data;
-  asset_system::AssetLibrary *library = AS_asset_library_load(bmain, lib_ref);
+  asset_system::AssetLibrary *library = AS_asset_library_load(&bmain, lib_ref);
   /* NOTE(@ChrisLend): I don't know if a local library can fail to load.
    * Just being defensive here. */
   BLI_assert(library);
   if (catalog_path_c[0] && library) {
     const asset_system::AssetCatalogPath catalog_path =
         asset_system::AssetCatalogPath::from_user_input(catalog_path_c);
-    asset_system::AssetCatalog &catalog = asset::library_ensure_catalogs_in_path(*library,
-                                                                                 catalog_path);
-    BKE_asset_metadata_catalog_id_set(&meta_data, catalog.catalog_id, catalog.simple_name.c_str());
+    const asset_system::AssetCatalog &catalog = asset::library_ensure_catalogs_in_path(
+        *library, catalog_path);
+    BKE_asset_metadata_catalog_id_set(meta_data, catalog.catalog_id, catalog.simple_name.c_str());
   }
 
   ensure_asset_ui_visible(*C);
@@ -336,7 +336,7 @@ static wmOperatorStatus create_pose_asset_user_library(bContext *C,
 
   /* Temporary action in current main that will be exported and later deleted. */
   blender::animrig::Action &pose_action = extract_pose(*bmain, selected_pose_objects);
-  asset::mark_id(&pose_action.id);
+  asset::mark_id(pose_action.id);
   if (!G.background) {
     asset::generate_preview(C, &pose_action.id);
   }
@@ -351,7 +351,7 @@ static wmOperatorStatus create_pose_asset_user_library(bContext *C,
         asset_system::AssetCatalogPath::from_user_input(catalog_path_c);
     const asset_system::AssetCatalog &catalog = asset::library_ensure_catalogs_in_path(
         *library, catalog_path);
-    BKE_asset_metadata_catalog_id_set(&meta_data, catalog.catalog_id, catalog.simple_name.c_str());
+    BKE_asset_metadata_catalog_id_set(meta_data, catalog.catalog_id, catalog.simple_name.c_str());
   }
 
   AssetWeakReference pose_asset_reference;
@@ -376,7 +376,7 @@ static wmOperatorStatus pose_asset_create_exec(bContext *C, wmOperator *op)
   char name[MAX_NAME] = "";
   PropertyRNA *name_prop = RNA_struct_find_property(op->ptr, "pose_name");
   if (RNA_property_is_set(op->ptr, name_prop)) {
-    RNA_property_string_get(op->ptr, name_prop, name);
+    RNA_property_string_get(*op->ptr, name_prop, name);
   }
   if (name[0] == '\0') {
     BKE_report(op->reports, RPT_ERROR, "No name set");
@@ -419,15 +419,15 @@ static wmOperatorStatus pose_asset_create_invoke(bContext *C,
     }
     RNA_enum_set(op->ptr,
                  "asset_library_reference",
-                 asset::library_reference_to_enum_value(&*dest_library_ref));
+                 asset::library_reference_to_enum_value(*dest_library_ref));
   }
 
-  return WM_operator_props_dialog_popup(C, op, 400, std::nullopt, IFACE_("Create"));
+  return WM_operator_props_dialog_popup(*C, op, 400, std::nullopt, IFACE_("Create"));
 }
 
 static bool pose_asset_create_poll(bContext *C)
 {
-  if (!ED_operator_posemode_context(C)) {
+  if (!ED_operator_posemode_context(*C)) {
     return false;
   }
   return true;
@@ -463,7 +463,7 @@ void POSELIB_OT_create_pose_asset(wmOperatorType *ot)
 
   PropertyRNA *prop = RNA_def_property(ot->srna, "asset_library_reference", PROP_ENUM, PROP_NONE);
   RNA_def_enum_funcs(prop, rna_asset_library_reference_itemf);
-  RNA_def_property_enum_default(prop, ASSET_LIBRARY_LOCAL);
+  RNA_def_property_enum_default(*prop, ASSET_LIBRARY_LOCAL);
   RNA_def_property_ui_text(prop, "Library", "Asset library used to store the new pose");
 
   prop = RNA_def_string(
@@ -513,7 +513,7 @@ static const EnumPropertyItem prop_asset_overwrite_modes[] = {
  * \see #pose_asset_potentially_editable_poll() for use in poll functions.
  * \see #is_pose_asset_blend_editable() to check if the asset is from an editable .asset.blend.
  */
-static bAction *get_action_of_selected_asset(bContext *C)
+static bAction *get_action_of_selected_asset(const bContext *C)
 {
   const asset_system::AssetRepresentation *asset = CTX_wm_asset(C);
   if (!asset) {
@@ -525,9 +525,9 @@ static bAction *get_action_of_selected_asset(bContext *C)
   }
 
   AssetWeakReference asset_reference = asset->make_weak_reference();
-  Main *bmain = CTX_data_main(C);
+  Main &bmain = *CTX_data_main(C);
   return reinterpret_cast<bAction *>(
-      bke::asset_edit_id_from_weak_reference(*bmain, ID_AC, asset_reference));
+      bke::asset_edit_id_from_weak_reference(bmain, ID_AC, asset_reference));
 }
 
 /**
@@ -558,14 +558,14 @@ static bool pose_asset_potentially_editable_poll(bContext *C)
 {
   const asset_system::AssetRepresentation *asset_handle = CTX_wm_asset(C);
   if (!asset_handle || asset_handle->get_id_type() != ID_AC) {
-    CTX_wm_operator_poll_msg_set(C, "No selected pose asset");
+    CTX_wm_operator_poll_msg_set(*C, "No selected pose asset");
     return false;
   }
   if (asset_handle->is_local_id()) {
     return true;
   }
   if (!asset_handle->is_potentially_editable_asset_blend()) {
-    CTX_wm_operator_poll_msg_set(C, "Asset blend file is not editable");
+    CTX_wm_operator_poll_msg_set(*C, "Asset blend file is not editable");
     return false;
   }
   return true;
@@ -590,21 +590,21 @@ static Vector<PathValue> generate_path_values(Object &pose_object)
         &pose_object.id, RNA_PoseBone, &pose_bone);
     Vector<RNAPath> rna_paths = construct_pose_rna_paths(bone_pointer);
 
-    for (RNAPath &rna_path : rna_paths) {
+    for (const RNAPath &rna_path : rna_paths) {
       PointerRNA resolved_pointer;
       PropertyRNA *resolved_property;
       if (!RNA_path_resolve(
-              &bone_pointer, rna_path.path.c_str(), &resolved_pointer, &resolved_property))
+              bone_pointer, rna_path.path.c_str(), &resolved_pointer, &resolved_property))
       {
         continue;
       }
       const std::optional<std::string> rna_path_id_to_prop = RNA_path_from_ID_to_property(
-          &resolved_pointer, resolved_property);
+          resolved_pointer, resolved_property);
       if (!rna_path_id_to_prop.has_value()) {
         continue;
       }
-      Vector<float> values = blender::animrig::get_rna_values(&resolved_pointer,
-                                                              resolved_property);
+      Vector<float> values = blender::animrig::get_rna_values(resolved_pointer,
+                                                              *resolved_property);
       int i = 0;
       for (const float value : values) {
         RNAPath path = {rna_path_id_to_prop.value(), std::nullopt, i};
@@ -647,7 +647,7 @@ static void update_pose_action_from_scene(Main *bmain,
     return;
   }
 
-  Slot &slot = blender::animrig::get_best_pose_slot_for_id(pose_object.id, pose_action);
+  const Slot &slot = blender::animrig::get_best_pose_slot_for_id(pose_object.id, pose_action);
   BLI_assert(pose_action.strip_keyframe_data().size() == 1);
   BLI_assert(pose_action.layers().size() == 1);
   StripKeyframeData *strip_data = pose_action.strip_keyframe_data()[0];
@@ -711,8 +711,8 @@ static void update_pose_action_from_scene(Main *bmain,
           });
       for (const PathValue &path_value : path_values) {
         if (existing_paths.contains(path_value.rna_path)) {
-          FCurve *fcurve = fcurve_map.lookup(path_value.rna_path);
-          channelbag->fcurve_remove(*fcurve);
+          FCurve &fcurve = *fcurve_map.lookup(path_value.rna_path);
+          channelbag->fcurve_remove(fcurve);
         }
       }
       break;
@@ -751,7 +751,7 @@ static wmOperatorStatus pose_asset_modify_exec(bContext *C, wmOperator *op)
   }
   else {
     /* Only create undo-step for local actions. Undoing external files isn't supported. */
-    ED_undo_push_op(C, op);
+    ED_undo_push_op(*C, *op);
   }
 
   asset::refresh_asset_library_from_asset(C, *asset);
@@ -762,15 +762,15 @@ static wmOperatorStatus pose_asset_modify_exec(bContext *C, wmOperator *op)
 
 static bool pose_asset_modify_poll(bContext *C)
 {
-  if (!ED_operator_posemode_context(C)) {
-    CTX_wm_operator_poll_msg_set(C, "Pose assets can only be modified from Pose Mode");
+  if (!ED_operator_posemode_context(*C)) {
+    CTX_wm_operator_poll_msg_set(*C, "Pose assets can only be modified from Pose Mode");
     return false;
   }
   return pose_asset_potentially_editable_poll(C);
 }
 
 static std::string pose_asset_modify_description(bContext * /* C */,
-                                                 wmOperatorType * /* ot */,
+                                                 wmOperatorType & /* ot */,
                                                  PointerRNA *ptr)
 {
   const int mode = RNA_enum_get(ptr, "mode");
@@ -817,9 +817,9 @@ static wmOperatorStatus pose_asset_delete_exec(bContext *C, wmOperator *op)
     bke::asset_edit_id_delete(*CTX_data_main(C), action->id, *op->reports);
   }
   else {
-    asset::clear_id(&action->id);
+    asset::clear_id(action->id);
     /* Only create undo-step for local actions. Undoing external files isn't supported. */
-    ED_undo_push_op(C, op);
+    ED_undo_push_op(*C, *op);
   }
 
   asset::refresh_asset_library(C, library_ref.value());
@@ -835,7 +835,7 @@ static wmOperatorStatus pose_asset_delete_invoke(bContext *C,
 {
   /* Perform some checks that the 'exec' function also does, so that when things aren't editable,
    * the user gets a message about this *before* having to confirm the deletion. */
-  bAction *action = get_action_of_selected_asset(C);
+  const bAction *action = get_action_of_selected_asset(C);
   if (!action) {
     /* TODO: if this ever happens, figure out how that happened, and see if more
      * useful information can be included in the report. After all, the poll
@@ -849,7 +849,7 @@ static wmOperatorStatus pose_asset_delete_invoke(bContext *C,
   }
 
   return WM_operator_confirm_ex(
-      C,
+      *C,
       op,
       IFACE_("Delete Pose Asset"),
       ID_IS_LINKED(action) ?

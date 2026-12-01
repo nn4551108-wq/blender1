@@ -153,7 +153,7 @@ static Vector<StringRefNull> missing_capabilities_get(VkPhysicalDevice vk_physic
   vkEnumerateDeviceExtensionProperties(
       vk_physical_device, nullptr, &vk_extension_count, vk_extensions.data());
   Set<StringRefNull> extensions;
-  for (VkExtensionProperties &vk_extension : vk_extensions) {
+  for (const VkExtensionProperties &vk_extension : vk_extensions) {
     extensions.add(vk_extension.extensionName);
   }
 
@@ -312,7 +312,7 @@ bool VKBackend::is_supported()
     std::stringstream ss;
     ss << "Device [" << vk_properties.deviceName
        << "] does not meet minimum requirements. Missing features are [";
-    for (StringRefNull &feature : missing_capabilities) {
+    for (const StringRefNull &feature : missing_capabilities) {
       ss << feature << ", ";
     }
     ss.seekp(-2, std::ios_base::end);
@@ -421,10 +421,10 @@ void VKBackend::platform_init()
            GPU_ARCHITECTURE_IMR);
 }
 
-static void init_device_list(GHOST_IContext *ghost_context)
+static void init_device_list(const GHOST_IContext &ghost_context)
 {
   GHOST_VulkanHandles vulkan_handles = {};
-  ghost_context->getVulkanHandles(vulkan_handles);
+  ghost_context.getVulkanHandles(vulkan_handles);
 
   uint32_t physical_devices_count = 0;
   vkEnumeratePhysicalDevices(vulkan_handles.instance, &physical_devices_count, nullptr);
@@ -699,7 +699,7 @@ void VKBackend::delete_resources()
   MEM_delete(compiler_);
 }
 
-bool VKBackend::pipelines_compiled_since_last_reset()
+bool VKBackend::pipelines_compiled_since_last_reset() const
 {
   return device.pipelines.compiled_since_last_reset();
 }
@@ -712,7 +712,7 @@ void VKBackend::reset_pipeline_compilation_tracking()
 void VKBackend::compute_dispatch(int groups_x_len, int groups_y_len, int groups_z_len)
 {
   VKContext &context = *VKContext::get();
-  render_graph::VKResourceAccessInfo &resources = context.reset_and_get_access_info();
+  const render_graph::VKResourceAccessInfo &resources = context.reset_and_get_access_info();
   render_graph::VKDispatchNode::CreateInfo dispatch_info(resources);
   context.update_pipeline_data(dispatch_info.dispatch_node.pipeline_data);
   dispatch_info.dispatch_node.group_count_x = groups_x_len;
@@ -725,8 +725,8 @@ void VKBackend::compute_dispatch_indirect(StorageBuf *indirect_buf)
 {
   BLI_assert(indirect_buf);
   VKContext &context = *VKContext::get();
-  VKStorageBuffer &indirect_buffer = *unwrap(indirect_buf);
-  render_graph::VKResourceAccessInfo &resources = context.reset_and_get_access_info();
+  const VKStorageBuffer &indirect_buffer = *unwrap(indirect_buf);
+  const render_graph::VKResourceAccessInfo &resources = context.reset_and_get_access_info();
   render_graph::VKDispatchIndirectNode::CreateInfo dispatch_indirect_info(resources);
   context.update_pipeline_data(dispatch_indirect_info.dispatch_indirect_node.pipeline_data);
   dispatch_indirect_info.dispatch_indirect_node.buffer = indirect_buffer.resource();
@@ -737,59 +737,59 @@ void VKBackend::compute_dispatch_indirect(StorageBuf *indirect_buf)
 Context *VKBackend::context_alloc(GHOST_IWindow *ghost_window, GHOST_IContext *ghost_context)
 {
   if (!device.is_initialized()) {
-    device.init(ghost_context);
+    device.init(*ghost_context);
     device.extensions_get().log();
     device.workarounds_get().log();
-    init_device_list(ghost_context);
+    init_device_list(*ghost_context);
   }
 
-  VKContext *context = new VKContext(ghost_window, ghost_context);
-  device.context_register(*context);
+  VKContext &context = *new VKContext(ghost_window, ghost_context);
+  device.context_register(context);
   ghost_context->setVulkanSwapBuffersCallbacks(
       VKContext::swap_buffer_draw_callback,
       VKContext::swap_buffer_acquired_callback,
       VKContext::openxr_acquire_framebuffer_image_callback,
       VKContext::openxr_release_framebuffer_image_callback);
 
-  return context;
+  return &context;
 }
 
-Batch *VKBackend::batch_alloc()
+Batch *VKBackend::batch_alloc() const
 {
   return new VKBatch();
 }
 
-Fence *VKBackend::fence_alloc()
+Fence *VKBackend::fence_alloc() const
 {
   return new VKFence();
 }
 
-WorkInFlight *VKBackend::work_in_flight_alloc(uint max_in_flight)
+WorkInFlight *VKBackend::work_in_flight_alloc(uint max_in_flight) const
 {
   return new VKWorkInFlight(max_in_flight);
 }
 
-FrameBuffer *VKBackend::framebuffer_alloc(const char *name)
+FrameBuffer *VKBackend::framebuffer_alloc(const char *name) const
 {
   return new VKFrameBuffer(name);
 }
 
-IndexBuf *VKBackend::indexbuf_alloc()
+IndexBuf *VKBackend::indexbuf_alloc() const
 {
   return new VKIndexBuffer();
 }
 
-PixelBuffer *VKBackend::pixelbuf_alloc(size_t size)
+PixelBuffer *VKBackend::pixelbuf_alloc(size_t size) const
 {
   return new VKPixelBuffer(size);
 }
 
-QueryPool *VKBackend::querypool_alloc()
+QueryPool *VKBackend::querypool_alloc() const
 {
   return new VKQueryPool();
 }
 
-Shader *VKBackend::shader_alloc(const char *name)
+Shader *VKBackend::shader_alloc(const char *name) const
 {
   return new VKShader(name);
 }
@@ -799,7 +799,7 @@ Texture *VKBackend::texture_alloc(const char *name)
   return new VKTexture(name);
 }
 
-TexturePool *VKBackend::texturepool_alloc()
+TexturePool *VKBackend::texturepool_alloc() const
 {
   if (GCaps.texture_pool_workaround) {
     CLOG_TRACE(&LOG, "Using texture pool \"TexturePoolImpl\".");
@@ -809,26 +809,26 @@ TexturePool *VKBackend::texturepool_alloc()
   return new VKTexturePool();
 }
 
-UniformBuf *VKBackend::uniformbuf_alloc(size_t size, const char *name)
+UniformBuf *VKBackend::uniformbuf_alloc(size_t size, const char *name) const
 {
   return new VKUniformBuffer(size, name);
 }
 
-StorageBuf *VKBackend::storagebuf_alloc(size_t size, GPUUsageType usage, const char *name)
+StorageBuf *VKBackend::storagebuf_alloc(size_t size, GPUUsageType usage, const char *name) const
 {
   return new VKStorageBuffer(size, usage, name);
 }
 
-VertBuf *VKBackend::vertbuf_alloc()
+VertBuf *VKBackend::vertbuf_alloc() const
 {
   return new VKVertexBuffer();
 }
 
-TopLevelAS *VKBackend::tlas_alloc(const char *name)
+TopLevelAS *VKBackend::tlas_alloc(const char *name) const
 {
   return new VKTopLevelAS(name);
 }
-BottomLevelAS *VKBackend::blas_alloc(const char *name)
+BottomLevelAS *VKBackend::blas_alloc(const char *name) const
 {
   return new VKBottomLevelAS(name);
 }

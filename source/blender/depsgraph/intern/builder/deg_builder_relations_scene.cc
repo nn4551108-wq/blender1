@@ -17,31 +17,31 @@
 
 namespace blender::deg {
 
-void DepsgraphRelationBuilder::build_scene_render(Scene *scene, ViewLayer *view_layer)
+void DepsgraphRelationBuilder::build_scene_render(Scene &scene, ViewLayer *view_layer)
 {
-  scene_ = scene;
-  const bool build_compositor = (scene->r.scemode & R_DOCOMP);
-  const bool build_sequencer = (scene->r.scemode & R_DOSEQ);
-  build_scene_parameters(scene);
-  build_animdata(&scene->id);
+  scene_ = &scene;
+  const bool build_compositor = (scene.r.scemode & R_DOCOMP);
+  const bool build_sequencer = (scene.r.scemode & R_DOSEQ);
+  build_scene_parameters(&scene);
+  build_animdata(scene.id);
   build_scene_audio(scene);
   if (build_compositor) {
-    build_scene_compositor(scene);
+    build_scene_compositor(&scene);
   }
   if (build_sequencer) {
-    build_scene_sequencer(scene);
-    build_scene_speakers(scene, view_layer);
+    build_scene_sequencer(&scene);
+    build_scene_speakers(&scene, view_layer);
   }
   build_scene_camera(scene);
 }
 
-void DepsgraphRelationBuilder::build_scene_camera(Scene *scene)
+void DepsgraphRelationBuilder::build_scene_camera(Scene &scene)
 {
-  if (scene->camera != nullptr) {
-    build_object(scene->camera);
+  if (scene.camera != nullptr) {
+    build_object(scene.camera);
   }
-  for (TimeMarker &marker : scene->markers) {
-    if (!ELEM(marker.camera, nullptr, scene->camera)) {
+  for (TimeMarker &marker : scene.markers) {
+    if (!ELEM(marker.camera, nullptr, scene.camera)) {
       build_object(marker.camera);
     }
   }

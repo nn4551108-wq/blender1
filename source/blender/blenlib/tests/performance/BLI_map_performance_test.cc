@@ -37,7 +37,7 @@ static constexpr bool USE_RESERVE_COUNT = false;
 /* Size of 'small case' ghash (number of entries). */
 static constexpr size_t TESTCASE_SIZE_SMALL = 17;
 
-static void print_ghash_stats(GHash *gh)
+static void print_ghash_stats(const GHash &gh)
 {
   double lf, var, pempty, poverloaded;
   int bigb;
@@ -76,7 +76,7 @@ static char *read_text_corpus()
   return data;
 }
 
-static void str_ghash_tests(GHash *ghash, const char *id)
+static void str_ghash_tests(GHash &ghash, const char *id)
 {
   printf("\n========== STARTING %s ==========\n", id);
 
@@ -122,7 +122,7 @@ static void str_ghash_tests(GHash *ghash, const char *id)
   {
     SCOPED_TIMER("string_lookup");
 
-    void *v = BLI_ghash_lookup(ghash, data_bis);
+    const void *v = BLI_ghash_lookup(ghash, data_bis);
     EXPECT_EQ(POINTER_AS_INT(v), data_bis[0]);
 
     char *p, *w, *c;
@@ -225,14 +225,14 @@ template<typename MapType> static void str_map_tests(MapType &map, const char *i
 
 TEST(ghash, TextGHash)
 {
-  GHash *ghash = BLI_ghash_new(BLI_ghashutil_strhash_p, BLI_ghashutil_strcmp, __func__);
+  GHash &ghash = BLI_ghash_new(BLI_ghashutil_strhash_p, BLI_ghashutil_strcmp, __func__);
 
   str_ghash_tests(ghash, "StrGHash - GHash");
 }
 
 TEST(ghash, TextMurmur2a)
 {
-  GHash *ghash = BLI_ghash_new(BLI_ghashutil_strhash_p_murmur, BLI_ghashutil_strcmp, __func__);
+  GHash &ghash = BLI_ghash_new(BLI_ghashutil_strhash_p_murmur, BLI_ghashutil_strcmp, __func__);
 
   str_ghash_tests(ghash, "StrGHash - Murmur");
 }
@@ -245,7 +245,7 @@ TEST(ghash, TextMap)
 
 /* Int: uniform 100M first integers. */
 
-static void int_ghash_tests(GHash *ghash, const char *id, const uint count)
+static void int_ghash_tests(GHash &ghash, const char *id, const uint count)
 {
   printf("\n========== STARTING %s ==========\n", id);
 
@@ -269,7 +269,7 @@ static void int_ghash_tests(GHash *ghash, const char *id, const uint count)
     uint i = count;
 
     while (i--) {
-      void *v = BLI_ghash_lookup(ghash, POINTER_FROM_UINT(i));
+      const void *v = BLI_ghash_lookup(ghash, POINTER_FROM_UINT(i));
       EXPECT_EQ(POINTER_AS_UINT(v), i);
     }
   }
@@ -279,7 +279,7 @@ static void int_ghash_tests(GHash *ghash, const char *id, const uint count)
     GHashIterState pop_state = {0};
 
     void *k, *v;
-    while (BLI_ghash_pop(ghash, &pop_state, &k, &v)) {
+    while (BLI_ghash_pop(&ghash, &pop_state, &k, &v)) {
       EXPECT_EQ(k, v);
     }
   }
@@ -334,7 +334,7 @@ static void int_map_tests(MapType &map, const char *id, const uint count)
 
 TEST(ghash, IntGHash12000)
 {
-  GHash *ghash = BLI_ghash_new(BLI_ghashutil_inthash_p, BLI_ghashutil_intcmp, __func__);
+  GHash &ghash = BLI_ghash_new(BLI_ghashutil_inthash_p, BLI_ghashutil_intcmp, __func__);
 
   int_ghash_tests(ghash, "IntGHash - GHash - 12000", 12000);
 }
@@ -344,13 +344,13 @@ TEST(ghash, IntGHash100000000)
 {
   GHash *ghash = BLI_ghash_new(BLI_ghashutil_inthash_p, BLI_ghashutil_intcmp, __func__);
 
-  int_ghash_tests(ghash, "IntGHash - GHash - 100000000", 100000000);
+  int_ghash_tests(*ghash, "IntGHash - GHash - 100000000", 100000000);
 }
 #endif
 
 TEST(ghash, IntMurmur2a12000)
 {
-  GHash *ghash = BLI_ghash_new(BLI_ghashutil_inthash_p_murmur, BLI_ghashutil_intcmp, __func__);
+  GHash &ghash = BLI_ghash_new(BLI_ghashutil_inthash_p_murmur, BLI_ghashutil_intcmp, __func__);
 
   int_ghash_tests(ghash, "IntGHash - Murmur - 12000", 12000);
 }
@@ -360,7 +360,7 @@ TEST(ghash, IntMurmur2a100000000)
 {
   GHash *ghash = BLI_ghash_new(BLI_ghashutil_inthash_p_murmur, BLI_ghashutil_intcmp, __func__);
 
-  int_ghash_tests(ghash, "IntGHash - Murmur - 100000000", 100000000);
+  int_ghash_tests(*ghash, "IntGHash - Murmur - 100000000", 100000000);
 }
 #endif
 
@@ -380,13 +380,13 @@ TEST(ghash, IntMap100000000)
 
 /* Int: random 50M integers. */
 
-static void randint_ghash_tests(GHash *ghash, const char *id, const uint count)
+static void randint_ghash_tests(GHash &ghash, const char *id, const uint count)
 {
   printf("\n========== STARTING %s ==========\n", id);
 
   Array<uint> data(count);
   {
-    RNG *rng = BLI_rng_new(1);
+    RNG *rng = &BLI_rng_new(1);
     for (uint i = 0; i < count; i++) {
       data[i] = BLI_rng_get_uint(rng);
     }
@@ -410,7 +410,7 @@ static void randint_ghash_tests(GHash *ghash, const char *id, const uint count)
     SCOPED_TIMER("int_lookup");
     for (uint i = 0; i < count; i++) {
       uint dt = data[i];
-      void *v = BLI_ghash_lookup(ghash, POINTER_FROM_UINT(dt));
+      const void *v = BLI_ghash_lookup(ghash, POINTER_FROM_UINT(dt));
       EXPECT_EQ(POINTER_AS_UINT(v), dt);
     }
   }
@@ -427,7 +427,7 @@ static void randint_map_tests(MapType &map, const char *id, const uint count)
 
   Array<uint> data(count);
   {
-    RNG *rng = BLI_rng_new(1);
+    RNG *rng = &BLI_rng_new(1);
     for (uint i = 0; i < count; i++) {
       data[i] = BLI_rng_get_uint(rng);
     }
@@ -461,7 +461,7 @@ static void randint_map_tests(MapType &map, const char *id, const uint count)
 
 TEST(ghash, IntRandGHash12000)
 {
-  GHash *ghash = BLI_ghash_new(BLI_ghashutil_inthash_p, BLI_ghashutil_intcmp, __func__);
+  GHash &ghash = BLI_ghash_new(BLI_ghashutil_inthash_p, BLI_ghashutil_intcmp, __func__);
 
   randint_ghash_tests(ghash, "RandIntGHash - GHash - 12000", 12000);
 }
@@ -471,13 +471,13 @@ TEST(ghash, IntRandGHash50000000)
 {
   GHash *ghash = BLI_ghash_new(BLI_ghashutil_inthash_p, BLI_ghashutil_intcmp, __func__);
 
-  randint_ghash_tests(ghash, "RandIntGHash - GHash - 50000000", 50000000);
+  randint_ghash_tests(*ghash, "RandIntGHash - GHash - 50000000", 50000000);
 }
 #endif
 
 TEST(ghash, IntRandMurmur2a12000)
 {
-  GHash *ghash = BLI_ghash_new(BLI_ghashutil_inthash_p_murmur, BLI_ghashutil_intcmp, __func__);
+  GHash &ghash = BLI_ghash_new(BLI_ghashutil_inthash_p_murmur, BLI_ghashutil_intcmp, __func__);
 
   randint_ghash_tests(ghash, "RandIntGHash - Murmur - 12000", 12000);
 }
@@ -487,7 +487,7 @@ TEST(ghash, IntRandMurmur2a50000000)
 {
   GHash *ghash = BLI_ghash_new(BLI_ghashutil_inthash_p_murmur, BLI_ghashutil_intcmp, __func__);
 
-  randint_ghash_tests(ghash, "RandIntGHash - Murmur - 50000000", 50000000);
+  randint_ghash_tests(*ghash, "RandIntGHash - Murmur - 50000000", 50000000);
 }
 #endif
 
@@ -517,7 +517,7 @@ static bool ghashutil_tests_cmp_p(const void *a, const void *b)
 
 TEST(ghash, IntRandNoHash12000)
 {
-  GHash *ghash = BLI_ghash_new(ghashutil_tests_nohash_p, ghashutil_tests_cmp_p, __func__);
+  GHash &ghash = BLI_ghash_new(ghashutil_tests_nohash_p, ghashutil_tests_cmp_p, __func__);
 
   randint_ghash_tests(ghash, "RandIntGHash - No Hash - 12000", 12000);
 }
@@ -527,20 +527,20 @@ TEST(ghash, IntRandNoHash50000000)
 {
   GHash *ghash = BLI_ghash_new(ghashutil_tests_nohash_p, ghashutil_tests_cmp_p, __func__);
 
-  randint_ghash_tests(ghash, "RandIntGHash - No Hash - 50000000", 50000000);
+  randint_ghash_tests(*ghash, "RandIntGHash - No Hash - 50000000", 50000000);
 }
 #endif
 
 /* Int_v4: 20M of randomly-generated integer vectors. */
 
-static void int4_ghash_tests(GHash *ghash, const char *id, const uint count)
+static void int4_ghash_tests(GHash &ghash, const char *id, const uint count)
 {
   printf("\n========== STARTING %s ==========\n", id);
 
   Array<uint4> data(count);
 
   {
-    RNG *rng = BLI_rng_new(1);
+    RNG *rng = &BLI_rng_new(1);
     for (uint i = 0; i < count; i++) {
       uint4 v;
       for (int j = 0; j < 4; j++) {
@@ -566,7 +566,7 @@ static void int4_ghash_tests(GHash *ghash, const char *id, const uint count)
   {
     SCOPED_TIMER("int_v4_lookup");
     for (uint i = 0; i < count; i++) {
-      void *v = BLI_ghash_lookup(ghash, &data[i]);
+      const void *v = BLI_ghash_lookup(ghash, &data[i]);
       EXPECT_EQ(POINTER_AS_UINT(v), i);
     }
   }
@@ -584,7 +584,7 @@ static void int4_map_tests(MapType &map, const char *id, const uint count)
   Array<uint4> data(count);
 
   {
-    RNG *rng = BLI_rng_new(1);
+    RNG *rng = &BLI_rng_new(1);
     for (uint i = 0; i < count; i++) {
       uint4 v;
       for (int j = 0; j < 4; j++) {
@@ -620,7 +620,7 @@ static void int4_map_tests(MapType &map, const char *id, const uint count)
 
 TEST(ghash, Int4GHash2000)
 {
-  GHash *ghash = BLI_ghash_new(
+  GHash &ghash = BLI_ghash_new(
       BLI_ghashutil_uinthash_v4_p, BLI_ghashutil_uinthash_v4_cmp, __func__);
 
   int4_ghash_tests(ghash, "Int4GHash - GHash - 2000", 2000);
@@ -632,13 +632,13 @@ TEST(ghash, Int4GHash20000000)
   GHash *ghash = BLI_ghash_new(
       BLI_ghashutil_uinthash_v4_p, BLI_ghashutil_uinthash_v4_cmp, __func__);
 
-  int4_ghash_tests(ghash, "Int4GHash - GHash - 20000000", 20000000);
+  int4_ghash_tests(*ghash, "Int4GHash - GHash - 20000000", 20000000);
 }
 #endif
 
 TEST(ghash, Int4Murmur2a2000)
 {
-  GHash *ghash = BLI_ghash_new(
+  GHash &ghash = BLI_ghash_new(
       BLI_ghashutil_uinthash_v4_p_murmur, BLI_ghashutil_uinthash_v4_cmp, __func__);
 
   int4_ghash_tests(ghash, "Int4GHash - Murmur - 2000", 2000);
@@ -650,7 +650,7 @@ TEST(ghash, Int4Murmur2a20000000)
   GHash *ghash = BLI_ghash_new(
       BLI_ghashutil_uinthash_v4_p_murmur, BLI_ghashutil_uinthash_v4_cmp, __func__);
 
-  int4_ghash_tests(ghash, "Int4GHash - Murmur - 20000000", 20000000);
+  int4_ghash_tests(*ghash, "Int4GHash - Murmur - 20000000", 20000000);
 }
 #endif
 
@@ -671,7 +671,7 @@ TEST(ghash, Int4Map20000000)
 /* MultiSmall: create and manipulate a lot of very small ghash's
  * (90% < 10 items, 9% < 100 items, 1% < 1000 items). */
 
-static void multi_small_ghash_tests_one(GHash *ghash, RNG *rng, const uint count)
+static void multi_small_ghash_tests_one(GHash &ghash, RNG *rng, const uint count)
 {
   uint *data = MEM_new_array_uninitialized<uint>(size_t(count), __func__);
   uint *dt;
@@ -690,7 +690,7 @@ static void multi_small_ghash_tests_one(GHash *ghash, RNG *rng, const uint count
   }
 
   for (i = count, dt = data; i--; dt++) {
-    void *v = BLI_ghash_lookup(ghash, POINTER_FROM_UINT(*dt));
+    const void *v = BLI_ghash_lookup(ghash, POINTER_FROM_UINT(*dt));
     EXPECT_EQ(POINTER_AS_UINT(v), *dt);
   }
 
@@ -698,11 +698,11 @@ static void multi_small_ghash_tests_one(GHash *ghash, RNG *rng, const uint count
   MEM_delete(data);
 }
 
-static void multi_small_ghash_tests(GHash *ghash, const char *id, const uint count)
+static void multi_small_ghash_tests(GHash &ghash, const char *id, const uint count)
 {
   printf("\n========== STARTING %s ==========\n", id);
 
-  RNG *rng = BLI_rng_new(1);
+  RNG *rng = &BLI_rng_new(1);
 
   {
     SCOPED_TIMER("multi_small_ghash");
@@ -731,28 +731,28 @@ static void multi_small_ghash_tests(GHash *ghash, const char *id, const uint cou
 
 TEST(ghash, MultiRandIntGHash2000)
 {
-  GHash *ghash = BLI_ghash_new(BLI_ghashutil_inthash_p, BLI_ghashutil_intcmp, __func__);
+  GHash &ghash = BLI_ghash_new(BLI_ghashutil_inthash_p, BLI_ghashutil_intcmp, __func__);
 
   multi_small_ghash_tests(ghash, "MultiSmall RandIntGHash - GHash - 2000", 2000);
 }
 
 TEST(ghash, MultiRandIntGHash200000)
 {
-  GHash *ghash = BLI_ghash_new(BLI_ghashutil_inthash_p, BLI_ghashutil_intcmp, __func__);
+  GHash &ghash = BLI_ghash_new(BLI_ghashutil_inthash_p, BLI_ghashutil_intcmp, __func__);
 
   multi_small_ghash_tests(ghash, "MultiSmall RandIntGHash - GHash - 200000", 200000);
 }
 
 TEST(ghash, MultiRandIntMurmur2a2000)
 {
-  GHash *ghash = BLI_ghash_new(BLI_ghashutil_inthash_p_murmur, BLI_ghashutil_intcmp, __func__);
+  GHash &ghash = BLI_ghash_new(BLI_ghashutil_inthash_p_murmur, BLI_ghashutil_intcmp, __func__);
 
   multi_small_ghash_tests(ghash, "MultiSmall RandIntGHash - Murmur2a - 2000", 2000);
 }
 
 TEST(ghash, MultiRandIntMurmur2a200000)
 {
-  GHash *ghash = BLI_ghash_new(BLI_ghashutil_inthash_p_murmur, BLI_ghashutil_intcmp, __func__);
+  GHash &ghash = BLI_ghash_new(BLI_ghashutil_inthash_p_murmur, BLI_ghashutil_intcmp, __func__);
 
   multi_small_ghash_tests(ghash, "MultiSmall RandIntGHash - Murmur2a - 200000", 200000);
 }

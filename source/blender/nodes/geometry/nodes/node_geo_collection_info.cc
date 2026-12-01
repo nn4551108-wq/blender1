@@ -47,9 +47,9 @@ static void node_layout(ui::Layout &layout, bContext * /*C*/, PointerRNA *ptr)
 
 static void node_node_init(bNodeTree * /*tree*/, bNode *node)
 {
-  NodeGeometryCollectionInfo *data = MEM_new<NodeGeometryCollectionInfo>(__func__);
-  data->transform_space = GEO_NODE_TRANSFORM_SPACE_ORIGINAL;
-  node->storage = data;
+  NodeGeometryCollectionInfo &data = *MEM_new<NodeGeometryCollectionInfo>(__func__);
+  data.transform_space = GEO_NODE_TRANSFORM_SPACE_ORIGINAL;
+  node->storage = &data;
 }
 
 struct InstanceListEntry {
@@ -69,7 +69,7 @@ static void node_geo_exec(GeoNodeExecParams params)
   const Object *self_object = params.self_object();
   /* Compare by `orig_id` because objects may be copied into separate depsgraphs. */
   const bool is_recursive = BKE_collection_has_object_recursive_instanced_orig_id(
-      collection, const_cast<Object *>(self_object));
+      *collection, const_cast<Object *>(self_object));
   if (is_recursive) {
     params.error_message_add(NodeWarningType::Error, TIP_("Collection contains current object"));
     params.set_default_remaining_outputs();
@@ -93,11 +93,11 @@ static void node_geo_exec(GeoNodeExecParams params)
   if (separate_children) {
     const bool reset_children = params.extract_input<bool>("Reset Children"_ustr);
     Vector<Collection *> children_collections;
-    for (CollectionChild &collection_child : collection->children) {
+    for (const CollectionChild &collection_child : collection->children) {
       children_collections.append(collection_child.collection);
     }
     Vector<Object *> children_objects;
-    for (CollectionObject &collection_object : collection->gobject) {
+    for (const CollectionObject &collection_object : collection->gobject) {
       children_objects.append(collection_object.ob);
     }
 
@@ -179,7 +179,7 @@ static void node_rna(StructRNA *srna)
       {0, nullptr, 0, nullptr, nullptr},
   };
 
-  PropertyRNA *prop = RNA_def_node_enum(
+  PropertyRNA &prop = RNA_def_node_enum(
       srna,
       "transform_space",
       "Transform Space",
@@ -194,7 +194,7 @@ static void node_register()
 {
   static bke::bNodeType ntype;
 
-  geo_node_type_base(&ntype, "GeometryNodeCollectionInfo"_ustr, GEO_NODE_COLLECTION_INFO);
+  geo_node_type_base(ntype, "GeometryNodeCollectionInfo"_ustr, GEO_NODE_COLLECTION_INFO);
   ntype.ui_name = "Collection Info";
   ntype.ui_description = "Retrieve geometry instances from a collection";
   ntype.enum_name_legacy = "COLLECTION_INFO";

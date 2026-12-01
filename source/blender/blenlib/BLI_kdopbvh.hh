@@ -139,13 +139,13 @@ using BVHTree_NearestProjectedCallback = void (*)(void *userdata,
                                                   const DistProjectedAABBPrecalc *precalc,
                                                   const float (*clip_plane)[4],
                                                   int clip_plane_len,
-                                                  BVHTreeNearest *nearest);
+                                                  BVHTreeNearest &nearest);
 
 void BLI_bvhtree_free(BVHTree *tree);
 
 class BVHTreeDeleter {
  public:
-  void operator()(BVHTree *tree)
+  void operator()(BVHTree *tree) const
   {
     BLI_bvhtree_free(tree);
   }
@@ -159,29 +159,29 @@ BVHTree *BLI_bvhtree_new(int maxsize, float epsilon, char tree_type, char axis);
 /**
  * Construct: first insert points, then call balance.
  */
-void BLI_bvhtree_insert(BVHTree *tree, int index, const float co[3], int numpoints);
-void BLI_bvhtree_balance(BVHTree *tree);
+void BLI_bvhtree_insert(BVHTree &tree, int index, const float co[3], int numpoints);
+void BLI_bvhtree_balance(BVHTree &tree);
 
 /**
  * Update: first update points/nodes, then call update_tree to refit the bounding volumes.
  * \note call before #BLI_bvhtree_update_tree().
  */
 bool BLI_bvhtree_update_node(
-    BVHTree *tree, int index, const float co[3], const float co_moving[3], int numpoints);
+    BVHTree &tree, int index, const float co[3], const float co_moving[3], int numpoints);
 /**
  * Call #BLI_bvhtree_update_node() first for every node/point/triangle.
  *
  * Note that this does not rebalance the tree, so if the shape of the mesh changes
  * too much, operations on the tree may become suboptimal.
  */
-void BLI_bvhtree_update_tree(BVHTree *tree);
+void BLI_bvhtree_update_tree(BVHTree &tree);
 
 /**
  * Use to check the total number of threads #BLI_bvhtree_overlap will use.
  *
  * \warning Must be the first tree passed to #BLI_bvhtree_overlap!
  */
-int BLI_bvhtree_overlap_thread_num(const BVHTree *tree);
+int BLI_bvhtree_overlap_thread_num(const BVHTree &tree);
 
 /**
  * Collision/overlap: check two trees if they overlap,
@@ -189,14 +189,14 @@ int BLI_bvhtree_overlap_thread_num(const BVHTree *tree);
  *
  * \param callback: optional, to test the overlap before adding (must be thread-safe!).
  */
-BVHTreeOverlap *BLI_bvhtree_overlap_ex(const BVHTree *tree1,
+BVHTreeOverlap *BLI_bvhtree_overlap_ex(const BVHTree &tree1,
                                        const BVHTree *tree2,
                                        uint *r_overlap_num,
                                        BVHTree_OverlapCallback callback,
                                        void *userdata,
                                        uint max_interactions,
                                        int flag);
-BVHTreeOverlap *BLI_bvhtree_overlap(const BVHTree *tree1,
+BVHTreeOverlap *BLI_bvhtree_overlap(const BVHTree &tree1,
                                     const BVHTree *tree2,
                                     unsigned int *r_overlap_num,
                                     BVHTree_OverlapCallback callback,
@@ -205,40 +205,40 @@ BVHTreeOverlap *BLI_bvhtree_overlap(const BVHTree *tree1,
  * Compute overlaps of the tree with itself. This is faster than #BLI_bvhtree_overlap
  * because it only tests and returns each symmetrical pair once.
  */
-BVHTreeOverlap *BLI_bvhtree_overlap_self(const BVHTree *tree,
+BVHTreeOverlap *BLI_bvhtree_overlap_self(const BVHTree &tree,
                                          unsigned int *r_overlap_num,
                                          BVHTree_OverlapCallback callback,
                                          void *userdata);
 
-int *BLI_bvhtree_intersect_plane(const BVHTree *tree, float plane[4], uint *r_intersect_num);
+int *BLI_bvhtree_intersect_plane(const BVHTree &tree, const float plane[4], uint &r_intersect_num);
 
 /**
  * Number of times #BLI_bvhtree_insert has been called.
  * mainly useful for asserts functions to check we added the correct number.
  */
-int BLI_bvhtree_get_len(const BVHTree *tree);
+int BLI_bvhtree_get_len(const BVHTree &tree);
 /**
  * Maximum number of children that a node can have.
  */
-int BLI_bvhtree_get_tree_type(const BVHTree *tree);
-float BLI_bvhtree_get_epsilon(const BVHTree *tree);
+int BLI_bvhtree_get_tree_type(const BVHTree &tree);
+float BLI_bvhtree_get_epsilon(const BVHTree &tree);
 /**
  * This function returns the bounding box of the BVH tree.
  */
-void BLI_bvhtree_get_bounding_box(const BVHTree *tree, float r_bb_min[3], float r_bb_max[3]);
+void BLI_bvhtree_get_bounding_box(const BVHTree &tree, float r_bb_min[3], float r_bb_max[3]);
 
 /**
  * Find nearest node to the given coordinates
  * (if nearest is given it will only search nodes where
  * square distance is smaller than nearest->dist).
  */
-int BLI_bvhtree_find_nearest_ex(const BVHTree *tree,
+int BLI_bvhtree_find_nearest_ex(const BVHTree &tree,
                                 const float co[3],
                                 BVHTreeNearest *nearest,
                                 BVHTree_NearestPointCallback callback,
                                 void *userdata,
                                 int flag);
-int BLI_bvhtree_find_nearest(const BVHTree *tree,
+int BLI_bvhtree_find_nearest(const BVHTree &tree,
                              const float co[3],
                              BVHTreeNearest *nearest,
                              BVHTree_NearestPointCallback callback,
@@ -248,13 +248,13 @@ int BLI_bvhtree_find_nearest(const BVHTree *tree,
  * Find the first node nearby.
  * Favors speed over quality since it doesn't find the best target node.
  */
-int BLI_bvhtree_find_nearest_first(const BVHTree *tree,
+int BLI_bvhtree_find_nearest_first(const BVHTree &tree,
                                    const float co[3],
                                    float dist_sq,
                                    BVHTree_NearestPointCallback callback,
                                    void *userdata);
 
-int BLI_bvhtree_ray_cast_ex(const BVHTree *tree,
+int BLI_bvhtree_ray_cast_ex(const BVHTree &tree,
                             const float co[3],
                             const float dir[3],
                             float radius,
@@ -262,7 +262,7 @@ int BLI_bvhtree_ray_cast_ex(const BVHTree *tree,
                             BVHTree_RayCastCallback callback,
                             void *userdata,
                             int flag);
-int BLI_bvhtree_ray_cast(const BVHTree *tree,
+int BLI_bvhtree_ray_cast(const BVHTree &tree,
                          const float co[3],
                          const float dir[3],
                          float radius,
@@ -279,7 +279,7 @@ int BLI_bvhtree_ray_cast(const BVHTree *tree,
  * It also avoid redundant argument and return value which aren't meaningful
  * when collecting multiple hits.
  */
-void BLI_bvhtree_ray_cast_all_ex(const BVHTree *tree,
+void BLI_bvhtree_ray_cast_all_ex(const BVHTree &tree,
                                  const float co[3],
                                  const float dir[3],
                                  float radius,
@@ -287,7 +287,7 @@ void BLI_bvhtree_ray_cast_all_ex(const BVHTree *tree,
                                  BVHTree_RayCastCallback callback,
                                  void *userdata,
                                  int flag);
-void BLI_bvhtree_ray_cast_all(const BVHTree *tree,
+void BLI_bvhtree_ray_cast_all(const BVHTree &tree,
                               const float co[3],
                               const float dir[3],
                               float radius,
@@ -303,16 +303,16 @@ float BLI_bvhtree_bb_raycast(const float bv[6],
 /**
  * Range query.
  */
-int BLI_bvhtree_range_query(const BVHTree *tree,
+int BLI_bvhtree_range_query(const BVHTree &tree,
                             const float co[3],
                             float radius,
                             BVHTree_RangeQuery callback,
                             void *userdata);
 
-int BLI_bvhtree_find_nearest_projected(const BVHTree *tree,
+int BLI_bvhtree_find_nearest_projected(const BVHTree &tree,
                                        float projmat[4][4],
-                                       float winsize[2],
-                                       float mval[2],
+                                       const float winsize[2],
+                                       const float mval[2],
                                        float (*clip_planes)[4],
                                        int clip_plane_len,
                                        BVHTreeNearest *nearest,
@@ -335,7 +335,7 @@ inline void BLI_bvhtree_ray_cast_all_cpp(const BVHTree &tree,
                                          BVHTree_RayCastCallback_CPP fn)
 {
   BLI_bvhtree_ray_cast_all(
-      &tree,
+      tree,
       co,
       dir,
       radius,
@@ -355,7 +355,7 @@ inline void BLI_bvhtree_range_query_cpp(const BVHTree &tree,
                                         BVHTree_RangeQuery_CPP fn)
 {
   BLI_bvhtree_range_query(
-      &tree,
+      tree,
       co,
       radius,
       [](void *userdata, const int index, const float co[3], const float dist_sq) {

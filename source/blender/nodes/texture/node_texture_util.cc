@@ -55,41 +55,41 @@ void tex_node_type_base(bke::bNodeType *ntype,
   ntype->insert_link = node_insert_link_default;
 }
 
-static void tex_call_delegate(TexDelegate *dg, float *out, TexParams *params, short thread)
+static void tex_call_delegate(TexDelegate &dg, float *out, TexParams *params, short thread)
 {
-  if (dg->node->runtime->need_exec) {
-    dg->fn(out, params, dg->node, dg->in, thread);
+  if (dg.node->runtime->need_exec) {
+    dg.fn(out, params, dg.node, dg.in, thread);
   }
 }
 
-static void tex_input(float *out, int num, bNodeStack *in, TexParams *params, short thread)
+static void tex_input(float *out, int num, bNodeStack &in, TexParams *params, short thread)
 {
-  TexDelegate *dg = static_cast<TexDelegate *>(in->data);
+  TexDelegate *dg = static_cast<TexDelegate *>(in.data);
   if (dg) {
-    tex_call_delegate(dg, in->vec, params, thread);
+    tex_call_delegate(*dg, in.vec, params, thread);
 
-    if (in->hasoutput && in->sockettype == SOCK_FLOAT) {
-      in->vec[1] = in->vec[2] = in->vec[0];
+    if (in.hasoutput && in.sockettype == SOCK_FLOAT) {
+      in.vec[1] = in.vec[2] = in.vec[0];
     }
   }
-  memcpy(out, in->vec, num * sizeof(float));
+  memcpy(out, in.vec, num * sizeof(float));
 }
 
-void tex_input_vec(float *out, bNodeStack *in, TexParams *params, short thread)
+void tex_input_vec(float *out, bNodeStack &in, TexParams *params, short thread)
 {
   tex_input(out, 3, in, params, thread);
 }
 
-void tex_input_rgba(float *out, bNodeStack *in, TexParams *params, short thread)
+void tex_input_rgba(float *out, bNodeStack &in, TexParams *params, short thread)
 {
   tex_input(out, 4, in, params, thread);
 
-  if (in->hasoutput && in->sockettype == SOCK_FLOAT) {
+  if (in.hasoutput && in.sockettype == SOCK_FLOAT) {
     out[1] = out[2] = out[0];
     out[3] = 1;
   }
 
-  if (in->hasoutput && in->sockettype == SOCK_VECTOR) {
+  if (in.hasoutput && in.sockettype == SOCK_VECTOR) {
     out[0] = out[0] * 0.5f + 0.5f;
     out[1] = out[1] * 0.5f + 0.5f;
     out[2] = out[2] * 0.5f + 0.5f;
@@ -97,23 +97,23 @@ void tex_input_rgba(float *out, bNodeStack *in, TexParams *params, short thread)
   }
 }
 
-float tex_input_value(bNodeStack *in, TexParams *params, short thread)
+float tex_input_value(bNodeStack &in, TexParams *params, short thread)
 {
   float out[4];
   tex_input_vec(out, in, params, thread);
   return out[0];
 }
 
-void params_from_cdata(TexParams *out, TexCallData *in)
+void params_from_cdata(TexParams &out, const TexCallData &in)
 {
-  out->co = in->co;
-  out->previewco = in->co;
-  out->cfra = in->cfra;
-  out->mtex = in->mtex;
+  out.co = in.co;
+  out.previewco = in.co;
+  out.cfra = in.cfra;
+  out.mtex = in.mtex;
 }
 
 void tex_output(bNode *node,
-                bNodeExecData * /*execdata*/,
+                const bNodeExecData * /*execdata*/,
                 bNodeStack **in,
                 bNodeStack *out,
                 TexFn texfn,
@@ -142,9 +142,9 @@ void tex_output(bNode *node,
   dg->type = out->sockettype;
 }
 
-void ntreeTexCheckCyclics(bNodeTree *ntree)
+void ntreeTexCheckCyclics(bNodeTree &ntree)
 {
-  for (bNode &node : ntree->nodes) {
+  for (bNode &node : ntree.nodes) {
 
     if (node.type_legacy == TEX_NODE_TEXTURE && node.id) {
       /* custom2 stops the node from rendering */
@@ -153,13 +153,13 @@ void ntreeTexCheckCyclics(bNodeTree *ntree)
         node.custom1 = 0;
       }
       else {
-        Tex *tex = id_cast<Tex *>(node.id);
+        Tex &tex = *id_cast<Tex *>(node.id);
 
         node.custom2 = 0;
 
         node.custom1 = 1;
-        if (tex->use_nodes && tex->nodetree) {
-          ntreeTexCheckCyclics(tex->nodetree);
+        if (tex.use_nodes && tex.nodetree) {
+          ntreeTexCheckCyclics(*tex.nodetree);
         }
         node.custom1 = 0;
       }

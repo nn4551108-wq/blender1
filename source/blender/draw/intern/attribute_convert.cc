@@ -22,7 +22,7 @@ GPUVertFormat init_format_for_attribute(const bke::AttrType data_type, const Str
   bke::attribute_math::to_static_type(data_type, [&]<typename T>() {
     using Converter = AttributeConverter<T>;
     if constexpr (!std::is_void_v<typename Converter::VBOType>) {
-      GPU_vertformat_attr_add_legacy(&format,
+      GPU_vertformat_attr_add_legacy(format,
                                      vbo_name,
                                      Converter::gpu_component_type,
                                      Converter::gpu_component_len,

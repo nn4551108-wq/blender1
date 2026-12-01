@@ -149,7 +149,7 @@ enum eWalkLockState {
   WALK_AXISLOCK_STATE_DONE = 3,
 };
 
-void walk_modal_keymap(wmKeyConfig *keyconf)
+void walk_modal_keymap(wmKeyConfig &keyconf)
 {
   static const EnumPropertyItem modal_items[] = {
       {WALK_MODAL_CONFIRM, "CONFIRM", 0, "Confirm", ""},
@@ -212,7 +212,7 @@ void walk_modal_keymap(wmKeyConfig *keyconf)
     return;
   }
 
-  keymap = WM_modalkeymap_ensure(keyconf, "View3D Walk Modal", modal_items);
+  keymap = &WM_modalkeymap_ensure(keyconf, "View3D Walk Modal", modal_items);
 
   /* Assign map to operators. */
   WM_modalkeymap_assign(keymap, "VIEW3D_OT_walk");
@@ -350,7 +350,7 @@ struct WalkInfo {
 
 /* Prototypes. */
 #ifdef WITH_INPUT_NDOF
-static void walkApply_ndof(bContext *C, WalkInfo *walk, bool is_confirm);
+static void walkApply_ndof(bContext *C, WalkInfo &walk, bool is_confirm);
 #endif /* WITH_INPUT_NDOF */
 static int walkApply(bContext *C, WalkInfo *walk, bool is_confirm);
 static float walk_calc_velocity_zero_time(const float gravity, const float velocity);
@@ -358,32 +358,32 @@ static float walk_calc_velocity_zero_time(const float gravity, const float veloc
 static void drawWalkPixel(const bContext * /*C*/, ARegion *region, void *arg)
 {
   /* Draws an aim/cross in the center. */
-  WalkInfo *walk = static_cast<WalkInfo *>(arg);
+  const WalkInfo &walk = *static_cast<WalkInfo *>(arg);
 
   const float outer_length = 24.0f;
   const float inner_length = 14.0f;
   float xoff, yoff;
   rctf viewborder;
 
-  if (ED_view3d_cameracontrol_object_get(walk->v3d_camera_control)) {
-    viewborder = BKE_camera_view_border(walk->scene,
-                                        walk->depsgraph,
-                                        walk->v3d,
-                                        walk->rv3d,
+  if (ED_view3d_cameracontrol_object_get(*walk.v3d_camera_control)) {
+    viewborder = BKE_camera_view_border(*walk.scene,
+                                        walk.depsgraph,
+                                        *walk.v3d,
+                                        *walk.rv3d,
                                         region->winx,
                                         region->winy,
                                         false,
                                         false,
                                         false);
-    xoff = viewborder.xmin + BLI_rctf_size_x(&viewborder) * 0.5f;
-    yoff = viewborder.ymin + BLI_rctf_size_y(&viewborder) * 0.5f;
+    xoff = viewborder.xmin + BLI_rctf_size_x(viewborder) * 0.5f;
+    yoff = viewborder.ymin + BLI_rctf_size_y(viewborder) * 0.5f;
   }
   else {
-    xoff = float(walk->region->winx) / 2.0f;
-    yoff = float(walk->region->winy) / 2.0f;
+    xoff = float(walk.region->winx) / 2.0f;
+    yoff = float(walk.region->winy) / 2.0f;
   }
 
-  GPUVertFormat *format = immVertexFormat();
+  GPUVertFormat &format = immVertexFormat();
   uint pos = GPU_vertformat_attr_add(format, "pos", gpu::VertAttrType::SFLOAT_32_32);
 
   immBindBuiltinProgram(GPU_SHADER_3D_UNIFORM_COLOR);
@@ -418,25 +418,25 @@ static void drawWalkPixel(const bContext * /*C*/, ARegion *region, void *arg)
 /** \name Internal Walk Logic
  * \{ */
 
-static void walk_navigation_mode_set(WalkInfo *walk, eWalkMethod mode)
+static void walk_navigation_mode_set(WalkInfo &walk, eWalkMethod mode)
 {
   if (mode == WALK_MODE_FREE) {
-    walk->navigation_mode = WALK_MODE_FREE;
-    walk->gravity_state = WALK_GRAVITY_STATE_OFF;
+    walk.navigation_mode = WALK_MODE_FREE;
+    walk.gravity_state = WALK_GRAVITY_STATE_OFF;
   }
   else { /* WALK_MODE_GRAVITY */
-    walk->navigation_mode = WALK_MODE_GRAVITY;
-    walk->gravity_state = WALK_GRAVITY_STATE_START;
+    walk.navigation_mode = WALK_MODE_GRAVITY;
+    walk.gravity_state = WALK_GRAVITY_STATE_START;
   }
 }
 
 /**
  * \param r_distance: Distance to the hit point.
  */
-static bool walk_floor_distance_get(RegionView3D *rv3d,
-                                    WalkInfo *walk,
+static bool walk_floor_distance_get(const RegionView3D &rv3d,
+                                    WalkInfo &walk,
                                     const float dvec[3],
-                                    float *r_distance)
+                                    float &r_distance)
 {
   const float ray_normal[3] = {0, 0, -1}; /* down */
   float ray_start[3];
@@ -444,11 +444,11 @@ static bool walk_floor_distance_get(RegionView3D *rv3d,
   float normal_dummy[3];
   float dvec_tmp[3];
 
-  *r_distance = BVH_RAYCAST_DIST_MAX;
+  r_distance = BVH_RAYCAST_DIST_MAX;
 
-  copy_v3_v3(ray_start, rv3d->viewinv[3]);
+  copy_v3_v3(ray_start, rv3d.viewinv[3]);
 
-  mul_v3_v3fl(dvec_tmp, dvec, walk->grid);
+  mul_v3_v3fl(dvec_tmp, dvec, walk.grid);
   add_v3_v3(ray_start, dvec_tmp);
 
   ed::transform::SnapObjectParams snap_params = {};
@@ -456,18 +456,18 @@ static bool walk_floor_distance_get(RegionView3D *rv3d,
   /* Avoid having to convert the edit-mesh to a regular mesh. */
   snap_params.edit_mode_type = ed::transform::SNAP_GEOM_EDIT;
 
-  const bool ret = ed::transform::snap_object_project_ray(walk->snap_context,
-                                                          walk->depsgraph,
-                                                          walk->v3d,
-                                                          &snap_params,
+  const bool ret = ed::transform::snap_object_project_ray(walk.snap_context,
+                                                          walk.depsgraph,
+                                                          walk.v3d,
+                                                          snap_params,
                                                           ray_start,
                                                           ray_normal,
-                                                          r_distance,
+                                                          &r_distance,
                                                           location_dummy,
                                                           normal_dummy);
 
   /* Artificially scale the distance to the scene size. */
-  *r_distance /= walk->grid;
+  r_distance /= walk.grid;
   return ret;
 }
 
@@ -476,30 +476,30 @@ static bool walk_floor_distance_get(RegionView3D *rv3d,
  * \param r_normal: Normal of the hit surface, transformed to always face the camera
  * \param r_ray_distance: Distance to the hit point.
  */
-static bool walk_ray_cast(RegionView3D *rv3d,
-                          WalkInfo *walk,
+static bool walk_ray_cast(const RegionView3D &rv3d,
+                          WalkInfo &walk,
                           float r_location[3],
                           float r_normal[3],
-                          float *r_ray_distance)
+                          float &r_ray_distance)
 {
   float ray_normal[3] = {0, 0, -1}; /* Forward axis. */
   float ray_start[3];
 
-  *r_ray_distance = BVH_RAYCAST_DIST_MAX;
+  r_ray_distance = BVH_RAYCAST_DIST_MAX;
 
-  copy_v3_v3(ray_start, rv3d->viewinv[3]);
+  copy_v3_v3(ray_start, rv3d.viewinv[3]);
 
-  mul_mat3_m4_v3(rv3d->viewinv, ray_normal);
+  mul_mat3_m4_v3(rv3d.viewinv, ray_normal);
 
   normalize_v3(ray_normal);
 
   ed::transform::SnapObjectParams snap_params = {};
   snap_params.snap_target_select = SCE_SNAP_TARGET_ALL;
 
-  const bool ret = ed::transform::snap_object_project_ray(walk->snap_context,
-                                                          walk->depsgraph,
-                                                          walk->v3d,
-                                                          &snap_params,
+  const bool ret = ed::transform::snap_object_project_ray(walk.snap_context,
+                                                          walk.depsgraph,
+                                                          walk.v3d,
+                                                          snap_params,
                                                           ray_start,
                                                           ray_normal,
                                                           nullptr,
@@ -512,7 +512,7 @@ static bool walk_ray_cast(RegionView3D *rv3d,
   }
 
   /* Artificially scale the distance to the scene size. */
-  *r_ray_distance /= walk->grid;
+  r_ray_distance /= walk.grid;
 
   return ret;
 }
@@ -534,28 +534,28 @@ static struct {
     /*userdef_jump_height*/ -1.0f,
 };
 
-static bool initWalkInfo(bContext *C, WalkInfo *walk, wmOperator *op, const int mval[2])
+static bool initWalkInfo(const bContext &C, WalkInfo &walk, wmOperator *op, const int mval[2])
 {
-  wmWindowManager *wm = CTX_wm_manager(C);
+  const wmWindowManager *wm = CTX_wm_manager(C);
   wmWindow *win = CTX_wm_window(C);
 
-  walk->rv3d = CTX_wm_region_view3d(C);
-  walk->v3d = CTX_wm_view3d(C);
-  walk->region = CTX_wm_region(C);
-  walk->depsgraph = CTX_data_ensure_evaluated_depsgraph(C);
-  walk->scene = CTX_data_scene(C);
+  walk.rv3d = CTX_wm_region_view3d(C);
+  walk.v3d = CTX_wm_view3d(C);
+  walk.region = CTX_wm_region(C);
+  walk.depsgraph = CTX_data_ensure_evaluated_depsgraph(&C);
+  walk.scene = CTX_data_scene(&C);
 
 #ifdef NDOF_WALK_DEBUG
   puts("\n-- walk begin --");
 #endif
 
   /* Sanity check: for rare but possible case (if lib-linking the camera fails). */
-  if ((walk->rv3d->persp == RV3D_CAMOB) && (walk->v3d->camera == nullptr)) {
-    walk->rv3d->persp = RV3D_PERSP;
+  if ((walk.rv3d->persp == RV3D_CAMOB) && (walk.v3d->camera == nullptr)) {
+    walk.rv3d->persp = RV3D_PERSP;
   }
 
-  if (walk->rv3d->persp == RV3D_CAMOB &&
-      !BKE_id_is_editable(CTX_data_main(C), &walk->v3d->camera->id))
+  if (walk.rv3d->persp == RV3D_CAMOB &&
+      !BKE_id_is_editable(CTX_data_main(&C), &walk.v3d->camera->id))
   {
     BKE_report(op->reports,
                RPT_ERROR,
@@ -563,14 +563,14 @@ static bool initWalkInfo(bContext *C, WalkInfo *walk, wmOperator *op, const int 
     return false;
   }
 
-  if (ED_view3d_offset_lock_check(walk->v3d, walk->rv3d)) {
+  if (ED_view3d_offset_lock_check(walk.v3d, *walk.rv3d)) {
     BKE_report(op->reports, RPT_ERROR, "Cannot navigate when the view offset is locked");
     return false;
   }
 
-  if (walk->rv3d->persp == RV3D_CAMOB) {
-    for (const bConstraint &con : walk->v3d->camera->constraints) {
-      if (!BKE_constraint_has_influence(&con)) {
+  if (walk.rv3d->persp == RV3D_CAMOB) {
+    for (const bConstraint &con : walk.v3d->camera->constraints) {
+      if (!BKE_constraint_has_influence(con)) {
         continue;
       }
       BKE_report(op->reports, RPT_ERROR, "Cannot navigate an object with effective constraints");
@@ -578,39 +578,38 @@ static bool initWalkInfo(bContext *C, WalkInfo *walk, wmOperator *op, const int 
     }
   }
 
-  walk->state = WALK_RUNNING;
+  walk.state = WALK_RUNNING;
 
-  walk->grid = (walk->scene->unit.system == USER_UNIT_NONE) ?
-                   1.0f :
-                   1.0f / walk->scene->unit.scale_length;
+  walk.grid = (walk.scene->unit.system == USER_UNIT_NONE) ? 1.0f :
+                                                            1.0f / walk.scene->unit.scale_length;
 
-  const float userdef_jump_height = U.walk_navigation.jump_height / walk->grid;
-  const float userdef_view_height = U.walk_navigation.view_height / walk->grid;
+  const float userdef_jump_height = U.walk_navigation.jump_height / walk.grid;
+  const float userdef_view_height = U.walk_navigation.view_height / walk.grid;
 
   if (fabsf(U.walk_navigation.walk_speed - g_walk.userdef_speed) > 0.1f ||
-      fabsf(walk->grid - g_walk.grid) > FLT_EPSILON)
+      fabsf(walk.grid - g_walk.grid) > FLT_EPSILON)
   {
-    g_walk.base_speed = U.walk_navigation.walk_speed / walk->grid;
+    g_walk.base_speed = U.walk_navigation.walk_speed / walk.grid;
     g_walk.userdef_speed = U.walk_navigation.walk_speed;
   }
 
   if (fabsf(U.walk_navigation.jump_height - g_walk.userdef_jump_height) > 0.1f ||
-      fabsf(walk->grid - g_walk.grid) > FLT_EPSILON)
+      fabsf(walk.grid - g_walk.grid) > FLT_EPSILON)
   {
     g_walk.jump_height = userdef_jump_height;
     g_walk.userdef_jump_height = U.walk_navigation.jump_height;
-    g_walk.grid = walk->grid;
+    g_walk.grid = walk.grid;
   }
 
-  walk->jump_height = 0.0f;
+  walk.jump_height = 0.0f;
 
-  walk->speed = 0.0f;
-  walk->is_fast = false;
-  walk->is_slow = false;
+  walk.speed = 0.0f;
+  walk.is_fast = false;
+  walk.is_slow = false;
 
   /* User preference settings. */
-  walk->teleport.duration = U.walk_navigation.teleport_time;
-  walk->mouse_speed = U.walk_navigation.mouse_speed;
+  walk.teleport.duration = U.walk_navigation.teleport_time;
+  walk.mouse_speed = U.walk_navigation.mouse_speed;
 
   if (U.walk_navigation.flag & USER_WALK_GRAVITY) {
     walk_navigation_mode_set(walk, WALK_MODE_GRAVITY);
@@ -619,82 +618,82 @@ static bool initWalkInfo(bContext *C, WalkInfo *walk, wmOperator *op, const int 
     walk_navigation_mode_set(walk, WALK_MODE_FREE);
   }
 
-  walk->view_height = userdef_view_height;
-  walk->jump_height = userdef_jump_height;
-  walk->speed = U.walk_navigation.walk_speed / walk->grid;
-  walk->speed_factor = U.walk_navigation.walk_speed_factor;
-  walk->zlock = WALK_AXISLOCK_STATE_OFF;
+  walk.view_height = userdef_view_height;
+  walk.jump_height = userdef_jump_height;
+  walk.speed = U.walk_navigation.walk_speed / walk.grid;
+  walk.speed_factor = U.walk_navigation.walk_speed_factor;
+  walk.zlock = WALK_AXISLOCK_STATE_OFF;
 
-  walk->gravity_state = WALK_GRAVITY_STATE_OFF;
+  walk.gravity_state = WALK_GRAVITY_STATE_OFF;
 
-  if (walk->scene->physics_settings.flag & PHYS_GLOBAL_GRAVITY) {
-    walk->gravity = fabsf(walk->scene->physics_settings.gravity[2]) / walk->grid;
+  if (walk.scene->physics_settings.flag & PHYS_GLOBAL_GRAVITY) {
+    walk.gravity = fabsf(walk.scene->physics_settings.gravity[2]) / walk.grid;
   }
   else {
-    walk->gravity = 9.80668f / walk->grid; /* m/s2 */
+    walk.gravity = 9.80668f / walk.grid; /* m/s2 */
   }
 
-  walk->is_reversed = ((U.walk_navigation.flag & USER_WALK_MOUSE_REVERSE) != 0);
+  walk.is_reversed = ((U.walk_navigation.flag & USER_WALK_MOUSE_REVERSE) != 0);
 
 #ifdef USE_TABLET_SUPPORT
-  walk->is_cursor_absolute = false;
+  walk.is_cursor_absolute = false;
 #endif
 
-  walk->active_directions = eWalkDirectionFlag(0);
+  walk.active_directions = eWalkDirectionFlag(0);
 
 #ifdef NDOF_WALK_DRAW_TOOMUCH
-  walk->redraw = true;
+  walk.redraw = true;
 #endif
-  zero_v3(walk->dvec_prev);
+  zero_v3(walk.dvec_prev);
 
-  walk->timer = WM_event_timer_add(CTX_wm_manager(C), win, TIMER, 0.01f);
+  walk.timer = &WM_event_timer_add(*CTX_wm_manager(C), win, TIMER, 0.01f);
 
 #ifdef WITH_INPUT_NDOF
-  walk->ndof = nullptr;
+  walk.ndof = nullptr;
 #endif
 
-  walk->anim_playing = ED_screen_animation_playing(wm);
-  walk->need_rotation_keyframe = false;
-  walk->need_translation_keyframe = false;
+  walk.anim_playing = ED_screen_animation_playing(*wm);
+  walk.need_rotation_keyframe = false;
+  walk.need_translation_keyframe = false;
 
-  walk->time_lastdraw = BLI_time_now_seconds();
+  walk.time_lastdraw = BLI_time_now_seconds();
 
-  walk->draw_handle_pixel = ED_region_draw_cb_activate(
-      walk->region->runtime->type, drawWalkPixel, walk, REGION_DRAW_POST_PIXEL);
+  walk.draw_handle_pixel = ED_region_draw_cb_activate(
+      *walk.region->runtime->type, drawWalkPixel, &walk, REGION_DRAW_POST_PIXEL);
 
-  walk->rv3d->runtime->tags |= bke::RV3D_TAG_NAVIGATING;
+  walk.rv3d->runtime->tags |= bke::RV3D_TAG_NAVIGATING;
 
-  walk->snap_context = ed::transform::snap_object_context_create();
+  walk.snap_context = &ed::transform::snap_object_context_create();
 
-  walk->v3d_camera_control = ED_view3d_cameracontrol_acquire(
-      walk->depsgraph, walk->scene, walk->v3d, walk->rv3d);
+  walk.v3d_camera_control = ED_view3d_cameracontrol_acquire(
+      walk.depsgraph, walk.scene, *walk.v3d, *walk.rv3d);
 
-  copy_v2_v2_int(walk->init_mval, mval);
-  copy_v2_v2_int(walk->prev_mval, mval);
+  copy_v2_v2_int(walk.init_mval, mval);
+  copy_v2_v2_int(walk.prev_mval, mval);
 
-  WM_cursor_grab_enable(win, WM_CURSOR_WRAP_NONE, &walk->region->winrct, true);
+  WM_cursor_grab_enable(win, WM_CURSOR_WRAP_NONE, &walk.region->winrct, true);
 
   return true;
 }
 
-static wmOperatorStatus walkEnd(bContext *C, WalkInfo *walk)
+static wmOperatorStatus walkEnd(bContext *C, WalkInfo &walk)
 {
   wmWindow *win;
   RegionView3D *rv3d;
 
-  if (walk->state == WALK_RUNNING) {
+  if (walk.state == WALK_RUNNING) {
     return OPERATOR_RUNNING_MODAL;
   }
-  if (walk->state == WALK_CONFIRM) {
+  if (walk.state == WALK_CONFIRM) {
     /* Needed for auto_keyframe. */
 #ifdef WITH_INPUT_NDOF
-    if (walk->ndof) {
+    if (walk.ndof) {
       walkApply_ndof(C, walk, true);
     }
     else
 #endif /* WITH_INPUT_NDOF */
     {
-      walkApply(C, walk, true);
+      walkApply(C, &walk, true);
     }
   }
 
@@ -702,69 +701,69 @@ static wmOperatorStatus walkEnd(bContext *C, WalkInfo *walk)
   puts("\n-- walk end --");
 #endif
 
-  win = CTX_wm_window(C);
-  rv3d = walk->rv3d;
+  win = CTX_wm_window(*C);
+  rv3d = walk.rv3d;
 
   ED_workspace_status_text(C, nullptr);
 
-  WM_event_timer_remove(CTX_wm_manager(C), win, walk->timer);
+  WM_event_timer_remove(*CTX_wm_manager(*C), win, walk.timer);
 
-  ED_region_draw_cb_exit(walk->region->runtime->type, walk->draw_handle_pixel);
+  ED_region_draw_cb_exit(*walk.region->runtime->type, walk.draw_handle_pixel);
 
-  ed::transform::snap_object_context_destroy(walk->snap_context);
+  ed::transform::snap_object_context_destroy(walk.snap_context);
 
-  ED_view3d_cameracontrol_release(walk->v3d_camera_control, walk->state == WALK_CANCEL);
+  ED_view3d_cameracontrol_release(*walk.v3d_camera_control, walk.state == WALK_CANCEL);
 
   rv3d->runtime->tags &= ~bke::RV3D_TAG_NAVIGATING;
 
 #ifdef WITH_INPUT_NDOF
-  if (walk->ndof) {
-    MEM_delete(walk->ndof);
+  if (walk.ndof) {
+    MEM_delete(walk.ndof);
   }
 #endif
 
   WM_cursor_grab_disable(win, nullptr);
 
-  if (walk->state == WALK_CONFIRM) {
-    MEM_delete(walk);
+  if (walk.state == WALK_CONFIRM) {
+    MEM_delete(&walk);
     return OPERATOR_FINISHED;
   }
 
-  MEM_delete(walk);
+  MEM_delete(&walk);
   return OPERATOR_CANCELLED;
 }
 
-static void walkEvent(WalkInfo *walk, const wmEvent *event)
+static void walkEvent(WalkInfo *walk, const wmEvent &event)
 {
-  if (event->type == TIMER && event->customdata == walk->timer) {
+  if (event.type == TIMER && event.customdata == walk->timer) {
     walk->redraw = true;
   }
-  else if (ISMOUSE_MOTION(event->type)) {
+  else if (ISMOUSE_MOTION(event.type)) {
 
 #ifdef USE_TABLET_SUPPORT
-    if ((walk->is_cursor_absolute == false) && event->tablet.is_motion_absolute) {
+    if ((walk->is_cursor_absolute == false) && event.tablet.is_motion_absolute) {
       walk->is_cursor_absolute = true;
     }
 #endif /* USE_TABLET_SUPPORT */
 
-    walk->moffset[0] += event->mval[0] - walk->prev_mval[0];
-    walk->moffset[1] += event->mval[1] - walk->prev_mval[1];
+    walk->moffset[0] += event.mval[0] - walk->prev_mval[0];
+    walk->moffset[1] += event.mval[1] - walk->prev_mval[1];
 
-    copy_v2_v2_int(walk->prev_mval, event->mval);
+    copy_v2_v2_int(walk->prev_mval, event.mval);
 
     if (walk->moffset[0] || walk->moffset[1]) {
       walk->redraw = true;
     }
   }
 #ifdef WITH_INPUT_NDOF
-  else if (event->type == NDOF_MOTION) {
+  else if (event.type == NDOF_MOTION) {
     /* Do these auto-magically get delivered? yes. */
     // puts("ndof motion detected in walk mode!");
     // static const char *tag_name = "3D mouse position";
 
-    const wmNDOFMotionData *incoming_ndof = static_cast<const wmNDOFMotionData *>(
-        event->customdata);
-    switch (incoming_ndof->progress) {
+    const wmNDOFMotionData &incoming_ndof = *static_cast<const wmNDOFMotionData *>(
+        event.customdata);
+    switch (incoming_ndof.progress) {
       case P_STARTING: {
         /* Start keeping track of 3D mouse position. */
 #  ifdef NDOF_WALK_DEBUG
@@ -780,11 +779,11 @@ static void walkEvent(WalkInfo *walk, const wmEvent *event)
 #  endif
         if (walk->ndof == nullptr) {
           // walk->ndof = MEM_new_uninitialized<wmNDOFMotionData>(tag_name);
-          walk->ndof = MEM_dupalloc(incoming_ndof);
+          walk->ndof = MEM_dupalloc(&incoming_ndof);
           // walk->ndof = malloc(sizeof(wmNDOFMotionData));
         }
         else {
-          memcpy(walk->ndof, incoming_ndof, sizeof(wmNDOFMotionData));
+          memcpy(walk->ndof, &incoming_ndof, sizeof(wmNDOFMotionData));
         }
         break;
       }
@@ -812,8 +811,8 @@ static void walkEvent(WalkInfo *walk, const wmEvent *event)
   }
 #endif /* WITH_INPUT_NDOF */
   /* Handle modal key-map first. */
-  else if (event->type == EVT_MODAL_MAP) {
-    switch (event->val) {
+  else if (event.type == EVT_MODAL_MAP) {
+    switch (event.val) {
       case WALK_MODAL_CANCEL: {
         walk->state = WALK_CANCEL;
         break;
@@ -961,31 +960,31 @@ static void walkEvent(WalkInfo *walk, const wmEvent *event)
       case WALK_MODAL_TELEPORT: {
         float loc[3], nor[3];
         float distance;
-        const bool ret = walk_ray_cast(walk->rv3d, walk, loc, nor, &distance);
+        const bool ret = walk_ray_cast(*walk->rv3d, *walk, loc, nor, distance);
 
         /* In case we are teleporting middle way from a jump. */
         walk->speed_jump = 0.0f;
 
         if (ret) {
-          WalkTeleport *teleport = &walk->teleport;
+          WalkTeleport &teleport = walk->teleport;
 
           /* Store the current navigation mode if we are not already teleporting. */
-          if (teleport->state == WALK_TELEPORT_STATE_OFF) {
-            teleport->navigation_mode = walk->navigation_mode;
+          if (teleport.state == WALK_TELEPORT_STATE_OFF) {
+            teleport.navigation_mode = walk->navigation_mode;
           }
-          teleport->state = WALK_TELEPORT_STATE_ON;
-          teleport->initial_time = BLI_time_now_seconds();
-          teleport->duration = U.walk_navigation.teleport_time;
+          teleport.state = WALK_TELEPORT_STATE_ON;
+          teleport.initial_time = BLI_time_now_seconds();
+          teleport.duration = U.walk_navigation.teleport_time;
 
-          walk_navigation_mode_set(walk, WALK_MODE_FREE);
+          walk_navigation_mode_set(*walk, WALK_MODE_FREE);
 
-          copy_v3_v3(teleport->origin, walk->rv3d->viewinv[3]);
+          copy_v3_v3(teleport.origin, walk->rv3d->viewinv[3]);
 
           /* Stop the camera from a distance (camera height). */
           normalize_v3_length(nor, walk->view_height);
           add_v3_v3(loc, nor);
 
-          sub_v3_v3v3(teleport->direction, loc, teleport->origin);
+          sub_v3_v3v3(teleport.direction, loc, teleport.origin);
         }
         break;
       }
@@ -996,10 +995,10 @@ static void walkEvent(WalkInfo *walk, const wmEvent *event)
 
       case WALK_MODAL_GRAVITY_TOGGLE: {
         if (walk->navigation_mode == WALK_MODE_GRAVITY) {
-          walk_navigation_mode_set(walk, WALK_MODE_FREE);
+          walk_navigation_mode_set(*walk, WALK_MODE_FREE);
         }
         else { /* WALK_MODE_FREE */
-          walk_navigation_mode_set(walk, WALK_MODE_GRAVITY);
+          walk_navigation_mode_set(*walk, WALK_MODE_GRAVITY);
         }
         break;
       }
@@ -1033,19 +1032,19 @@ static void walkEvent(WalkInfo *walk, const wmEvent *event)
 }
 
 static void walkMoveCamera(bContext *C,
-                           WalkInfo *walk,
+                           WalkInfo &walk,
                            const bool do_rotate,
                            const bool do_translate,
                            const bool is_confirm)
 {
   /* We only consider auto-keying on playback or if user confirmed walk on the same frame
    * otherwise we get a keyframe even if the user cancels. */
-  const bool use_autokey = is_confirm || walk->anim_playing;
+  const bool use_autokey = is_confirm || walk.anim_playing;
   ED_view3d_cameracontrol_update(
-      walk->v3d_camera_control, use_autokey, C, do_rotate, do_translate);
+      *walk.v3d_camera_control, use_autokey, C, do_rotate, do_translate);
   if (use_autokey) {
-    walk->need_rotation_keyframe = false;
-    walk->need_translation_keyframe = false;
+    walk.need_rotation_keyframe = false;
+    walk.need_translation_keyframe = false;
   }
 }
 
@@ -1072,7 +1071,7 @@ static int walkApply(bContext *C, WalkInfo *walk, bool is_confirm)
 #define WALK_ZUP_CORRECT_ACCEL 0.05f /* Increase upright momentum each step. */
 
   RegionView3D *rv3d = walk->rv3d;
-  ARegion *region = walk->region;
+  const ARegion *region = walk->region;
 
   /* 3x3 copy of the view matrix so we can move along the view axis. */
   float mat[3][3];
@@ -1348,7 +1347,7 @@ static int walkApply(bContext *C, WalkInfo *walk, bool is_confirm)
       float ray_distance;
       float difference = -100.0f;
 
-      if (walk_floor_distance_get(rv3d, walk, dvec, &ray_distance)) {
+      if (walk_floor_distance_get(*rv3d, *walk, dvec, ray_distance)) {
         difference = walk->view_height - ray_distance;
       }
 
@@ -1395,7 +1394,7 @@ static int walkApply(bContext *C, WalkInfo *walk, bool is_confirm)
       if (t > walk->teleport.duration) {
 
         /* Check to see if we are landing. */
-        if (walk_floor_distance_get(rv3d, walk, dvec, &ray_distance)) {
+        if (walk_floor_distance_get(*rv3d, *walk, dvec, ray_distance)) {
           difference = walk->view_height - ray_distance;
         }
 
@@ -1430,7 +1429,7 @@ static int walkApply(bContext *C, WalkInfo *walk, bool is_confirm)
       if (t >= 1.0f) {
         t = 1.0f;
         walk->teleport.state = WALK_TELEPORT_STATE_OFF;
-        walk_navigation_mode_set(walk, walk->teleport.navigation_mode);
+        walk_navigation_mode_set(*walk, walk->teleport.navigation_mode);
       }
 
       mul_v3_v3fl(new_loc, walk->teleport.direction, t);
@@ -1461,7 +1460,7 @@ static int walkApply(bContext *C, WalkInfo *walk, bool is_confirm)
                                        walk->zlock == WALK_AXISLOCK_STATE_ACTIVE);
       walk->need_translation_keyframe |= (len_squared_v3(dvec_tmp) > FLT_EPSILON);
       walkMoveCamera(
-          C, walk, walk->need_rotation_keyframe, walk->need_translation_keyframe, is_confirm);
+          C, *walk, walk->need_rotation_keyframe, walk->need_translation_keyframe, is_confirm);
     }
   }
   else {
@@ -1481,27 +1480,27 @@ static int walkApply(bContext *C, WalkInfo *walk, bool is_confirm)
 }
 
 #ifdef WITH_INPUT_NDOF
-static void walkApply_ndof(bContext *C, WalkInfo *walk, bool is_confirm)
+static void walkApply_ndof(bContext *C, WalkInfo &walk, bool is_confirm)
 {
-  Object *lock_ob = ED_view3d_cameracontrol_object_get(walk->v3d_camera_control);
+  const Object *lock_ob = ED_view3d_cameracontrol_object_get(*walk.v3d_camera_control);
   bool has_translate, has_rotate;
 
-  view3d_ndof_fly(*walk->ndof,
-                  walk->v3d,
-                  walk->rv3d,
-                  walk->is_slow,
+  view3d_ndof_fly(*walk.ndof,
+                  walk.v3d,
+                  *walk.rv3d,
+                  walk.is_slow,
                   lock_ob ? lock_ob->protectflag : 0,
-                  &has_translate,
-                  &has_rotate);
+                  has_translate,
+                  has_rotate);
 
   if (has_translate || has_rotate) {
-    walk->redraw = true;
+    walk.redraw = true;
 
-    if (walk->rv3d->persp == RV3D_CAMOB) {
-      walk->need_rotation_keyframe |= has_rotate;
-      walk->need_translation_keyframe |= has_translate;
+    if (walk.rv3d->persp == RV3D_CAMOB) {
+      walk.need_rotation_keyframe |= has_rotate;
+      walk.need_translation_keyframe |= has_translate;
       walkMoveCamera(
-          C, walk, walk->need_rotation_keyframe, walk->need_translation_keyframe, is_confirm);
+          C, walk, walk.need_rotation_keyframe, walk.need_translation_keyframe, is_confirm);
     }
   }
 }
@@ -1513,84 +1512,83 @@ static void walkApply_ndof(bContext *C, WalkInfo *walk, bool is_confirm)
 /** \name Walk Operator
  * \{ */
 
-static void walk_draw_status(bContext *C, wmOperator *op)
+static void walk_draw_status(const bContext &C, wmOperator &op)
 {
-  WalkInfo *walk = static_cast<WalkInfo *>(op->customdata);
+  const WalkInfo &walk = *static_cast<WalkInfo *>(op.customdata);
 
   WorkspaceStatus status(C);
 
-  status.opmodal(IFACE_("Confirm"), op->type, WALK_MODAL_CONFIRM);
-  status.opmodal(IFACE_("Cancel"), op->type, WALK_MODAL_CANCEL);
+  status.opmodal(IFACE_("Confirm"), *op.type, WALK_MODAL_CONFIRM);
+  status.opmodal(IFACE_("Cancel"), *op.type, WALK_MODAL_CANCEL);
 
   status.opmodal(
-      "", op->type, WALK_MODAL_DIR_FORWARD, walk->active_directions & WALK_BIT_LOCAL_FORWARD);
-  status.opmodal("", op->type, WALK_MODAL_DIR_LEFT, walk->active_directions & WALK_BIT_LOCAL_LEFT);
+      "", *op.type, WALK_MODAL_DIR_FORWARD, walk.active_directions & WALK_BIT_LOCAL_FORWARD);
+  status.opmodal("", *op.type, WALK_MODAL_DIR_LEFT, walk.active_directions & WALK_BIT_LOCAL_LEFT);
   status.opmodal(
-      "", op->type, WALK_MODAL_DIR_BACKWARD, walk->active_directions & WALK_BIT_LOCAL_BACKWARD);
+      "", *op.type, WALK_MODAL_DIR_BACKWARD, walk.active_directions & WALK_BIT_LOCAL_BACKWARD);
   status.opmodal(
-      "", op->type, WALK_MODAL_DIR_RIGHT, walk->active_directions & WALK_BIT_LOCAL_RIGHT);
+      "", *op.type, WALK_MODAL_DIR_RIGHT, walk.active_directions & WALK_BIT_LOCAL_RIGHT);
   status.item(IFACE_("Move"), ICON_NONE);
 
-  status.opmodal("", op->type, WALK_MODAL_DIR_UP, walk->active_directions & WALK_BIT_GLOBAL_UP);
-  status.opmodal(
-      "", op->type, WALK_MODAL_DIR_DOWN, walk->active_directions & WALK_BIT_GLOBAL_DOWN);
+  status.opmodal("", *op.type, WALK_MODAL_DIR_UP, walk.active_directions & WALK_BIT_GLOBAL_UP);
+  status.opmodal("", *op.type, WALK_MODAL_DIR_DOWN, walk.active_directions & WALK_BIT_GLOBAL_DOWN);
   status.item(IFACE_("Up/Down"), ICON_NONE);
 
   status.opmodal(
-      "", op->type, WALK_MODAL_DIR_LOCAL_UP, walk->active_directions & WALK_BIT_LOCAL_UP);
+      "", *op.type, WALK_MODAL_DIR_LOCAL_UP, walk.active_directions & WALK_BIT_LOCAL_UP);
   status.opmodal(
-      "", op->type, WALK_MODAL_DIR_LOCAL_DOWN, walk->active_directions & WALK_BIT_LOCAL_DOWN);
+      "", *op.type, WALK_MODAL_DIR_LOCAL_DOWN, walk.active_directions & WALK_BIT_LOCAL_DOWN);
   status.item(IFACE_("Local Up/Down"), ICON_NONE);
 
   status.opmodal(
-      IFACE_("Jump"), op->type, WALK_MODAL_JUMP, walk->gravity_state == WALK_GRAVITY_STATE_JUMP);
+      IFACE_("Jump"), *op.type, WALK_MODAL_JUMP, walk.gravity_state == WALK_GRAVITY_STATE_JUMP);
 
   status.opmodal(IFACE_("Teleport"),
-                 op->type,
+                 *op.type,
                  WALK_MODAL_TELEPORT,
-                 walk->teleport.state == WALK_TELEPORT_STATE_ON);
+                 walk.teleport.state == WALK_TELEPORT_STATE_ON);
 
-  status.opmodal(IFACE_("Fast"), op->type, WALK_MODAL_FAST_ENABLE, walk->is_fast);
-  status.opmodal(IFACE_("Slow"), op->type, WALK_MODAL_SLOW_ENABLE, walk->is_slow);
+  status.opmodal(IFACE_("Fast"), *op.type, WALK_MODAL_FAST_ENABLE, walk.is_fast);
+  status.opmodal(IFACE_("Slow"), *op.type, WALK_MODAL_SLOW_ENABLE, walk.is_slow);
 
   status.opmodal(IFACE_("Gravity"),
-                 op->type,
+                 *op.type,
                  WALK_MODAL_GRAVITY_TOGGLE,
-                 walk->navigation_mode == WALK_MODE_GRAVITY);
+                 walk.navigation_mode == WALK_MODE_GRAVITY);
 
-  status.opmodal("", op->type, WALK_MODAL_ACCELERATE);
-  status.opmodal("", op->type, WALK_MODAL_DECELERATE);
+  status.opmodal("", *op.type, WALK_MODAL_ACCELERATE);
+  status.opmodal("", *op.type, WALK_MODAL_DECELERATE);
   status.item(fmt::format("{} ({:.2f})", IFACE_("Acceleration"), g_walk.base_speed), ICON_NONE);
 
-  status.opmodal("", op->type, WALK_MODAL_INCREASE_JUMP);
-  status.opmodal("", op->type, WALK_MODAL_DECREASE_JUMP);
+  status.opmodal("", *op.type, WALK_MODAL_INCREASE_JUMP);
+  status.opmodal("", *op.type, WALK_MODAL_DECREASE_JUMP);
   status.item(fmt::format("{} ({:.2f})", IFACE_("Jump Height"), g_walk.jump_height), ICON_NONE);
 
   status.opmodal(IFACE_("Z Axis Correction"),
-                 op->type,
+                 *op.type,
                  WALK_MODAL_AXIS_LOCK_Z,
-                 walk->zlock != WALK_AXISLOCK_STATE_OFF);
+                 walk.zlock != WALK_AXISLOCK_STATE_OFF);
 }
 
 static wmOperatorStatus walk_invoke(bContext *C, wmOperator *op, const wmEvent *event)
 {
-  RegionView3D *rv3d = CTX_wm_region_view3d(C);
+  const RegionView3D &rv3d = *CTX_wm_region_view3d(*C);
   if (bke::region_view3d_lock_flags_get(rv3d) & RV3D_LOCK_ANY_TRANSFORM) {
     return OPERATOR_CANCELLED;
   }
 
-  WalkInfo *walk = MEM_new_zeroed<WalkInfo>("NavigationWalkOperation");
+  WalkInfo &walk = *MEM_new_zeroed<WalkInfo>("NavigationWalkOperation");
 
-  op->customdata = walk;
+  op->customdata = &walk;
 
-  if (initWalkInfo(C, walk, op, event->mval) == false) {
-    MEM_delete(walk);
+  if (initWalkInfo(*C, walk, op, event->mval) == false) {
+    MEM_delete(&walk);
     return OPERATOR_CANCELLED;
   }
 
-  walkEvent(walk, event);
+  walkEvent(&walk, *event);
 
-  walk_draw_status(C, op);
+  walk_draw_status(*C, *op);
 
   WM_event_add_modal_handler(C, op);
 
@@ -1599,9 +1597,9 @@ static wmOperatorStatus walk_invoke(bContext *C, wmOperator *op, const wmEvent *
 
 static void walk_cancel(bContext *C, wmOperator *op)
 {
-  WalkInfo *walk = static_cast<WalkInfo *>(op->customdata);
+  WalkInfo &walk = *static_cast<WalkInfo *>(op->customdata);
 
-  walk->state = WALK_CANCEL;
+  walk.state = WALK_CANCEL;
   walkEnd(C, walk);
   op->customdata = nullptr;
 }
@@ -1609,20 +1607,20 @@ static void walk_cancel(bContext *C, wmOperator *op)
 static wmOperatorStatus walk_modal(bContext *C, wmOperator *op, const wmEvent *event)
 {
   bool do_draw = false;
-  WalkInfo *walk = static_cast<WalkInfo *>(op->customdata);
-  ARegion *region = walk->region;
-  View3D *v3d = walk->v3d;
-  RegionView3D *rv3d = walk->rv3d;
-  Object *walk_object = ED_view3d_cameracontrol_object_get(walk->v3d_camera_control);
+  WalkInfo &walk = *static_cast<WalkInfo *>(op->customdata);
+  ARegion *region = walk.region;
+  const View3D *v3d = walk.v3d;
+  const RegionView3D *rv3d = walk.rv3d;
+  Object *walk_object = ED_view3d_cameracontrol_object_get(*walk.v3d_camera_control);
 
-  walk->redraw = false;
+  walk.redraw = false;
 
-  walkEvent(walk, event);
+  walkEvent(&walk, *event);
 
-  walk_draw_status(C, op);
+  walk_draw_status(*C, *op);
 
 #ifdef WITH_INPUT_NDOF
-  if (walk->ndof) { /* 3D mouse overrules [2D mouse + timer]. */
+  if (walk.ndof) { /* 3D mouse overrules [2D mouse + timer]. */
     if (event->type == NDOF_MOTION) {
       walkApply_ndof(C, walk, false);
     }
@@ -1630,12 +1628,12 @@ static wmOperatorStatus walk_modal(bContext *C, wmOperator *op, const wmEvent *e
   else
 #endif /* WITH_INPUT_NDOF */
   {
-    if (event->type == TIMER && event->customdata == walk->timer) {
-      walkApply(C, walk, false);
+    if (event->type == TIMER && event->customdata == walk.timer) {
+      walkApply(C, &walk, false);
     }
   }
 
-  do_draw |= walk->redraw;
+  do_draw |= walk.redraw;
 
   const wmOperatorStatus exit_code = walkEnd(C, walk);
 
@@ -1643,17 +1641,17 @@ static wmOperatorStatus walk_modal(bContext *C, wmOperator *op, const wmEvent *e
     do_draw = true;
   }
   if (exit_code == OPERATOR_FINISHED) {
-    const bool is_undo_pushed = ED_view3d_camera_lock_undo_push(op->type->name, v3d, rv3d, C);
+    const bool is_undo_pushed = ED_view3d_camera_lock_undo_push(op->type->name, *v3d, rv3d, C);
     /* If generic 'locked camera' code did not push an undo, but there is a valid 'walking
      * object', an undo push is still needed, since that object transform was modified. */
     if (!is_undo_pushed && walk_object && ED_undo_is_memfile_compatible(C)) {
-      ED_undo_push(C, op->type->name);
+      ED_undo_push(*C, op->type->name);
     }
   }
 
   if (do_draw) {
     if (rv3d->persp == RV3D_CAMOB) {
-      WM_event_add_notifier(C, NC_OBJECT | ND_TRANSFORM, walk_object);
+      WM_event_add_notifier(*C, NC_OBJECT | ND_TRANSFORM, walk_object);
     }
 
     /* Too frequent, commented with `NDOF_WALK_DRAW_TOOMUCH` for now. */

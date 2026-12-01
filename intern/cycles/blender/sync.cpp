@@ -123,7 +123,7 @@ void BlenderSync::sync_recalc(blender::Depsgraph &b_depsgraph,
   ITER_BEGIN (blender::DEG_iterator_ids_begin,
               blender::DEG_iterator_ids_next,
               blender::DEG_iterator_ids_end,
-              &deg_iter_data,
+              deg_iter_data,
               blender::ID *,
               b_id)
   {
@@ -306,7 +306,7 @@ void BlenderSync::sync_data(const blender::RenderData &b_render,
 {
   /* For auto refresh images. */
   ImageManager &image_manager = *scene.image_manager.get();
-  const float frame = BKE_scene_frame_get(b_scene);
+  const float frame = BKE_scene_frame_get(*b_scene);
   const bool frame_update = frame_last_synced != frame;
   const bool auto_refresh_update = image_manager.set_animation_frame_update(frame);
 
@@ -390,11 +390,11 @@ void BlenderSync::sync_integrator(blender::ViewLayer &b_view_layer,
       &scene_rna_ptr, "[\"override_pixel_jitter_sample\"]");
   if (override_pixel_jitter_sample_prop) {
     const int array_length = RNA_property_array_length(&scene_rna_ptr,
-                                                       override_pixel_jitter_sample_prop);
+                                                       *override_pixel_jitter_sample_prop);
     if (array_length == 2) {
       array<float> pixel_jitter_sample_arr(2);
       RNA_property_float_get_array(
-          &scene_rna_ptr, override_pixel_jitter_sample_prop, &pixel_jitter_sample_arr[0]);
+          scene_rna_ptr, override_pixel_jitter_sample_prop, &pixel_jitter_sample_arr[0]);
       integrator.set_custom_pixel_jitter_sample(pixel_jitter_sample_arr);
       use_custom_pixel_jitter_sample = true;
     }
@@ -603,7 +603,7 @@ void BlenderSync::sync_scene_attributes()
   SceneAttributes &scene_attribute = *scene.scene_attribute;
 
   const blender::Scene *scene = b_scene;
-  float frame = BKE_scene_frame_get(b_scene);
+  float frame = BKE_scene_frame_get(*b_scene);
   float time = FRA2TIME(frame);
 
   scene_attribute.set_time(time);
@@ -708,7 +708,7 @@ void BlenderSync::sync_view_layer(blender::ViewLayer &b_view_layer)
 static blender::RenderData *engine_render_get(blender::RenderEngine &engine)
 {
   if (engine.re) {
-    return RE_engine_get_render_data(engine.re);
+    return &RE_engine_get_render_data(*engine.re);
   }
   return nullptr;
 }
@@ -730,7 +730,7 @@ void BlenderSync::sync_images()
   for (blender::Image &b_image : b_data->images) {
     const bool is_builtin = image_is_builtin(b_image, *b_engine);
     if (is_builtin == false) {
-      BKE_image_free_buffers_ex(&b_image, true);
+      BKE_image_free_buffers_ex(b_image, true);
     }
     /* TODO(sergey): Free builtin images not used by any shader. */
   }

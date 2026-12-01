@@ -110,7 +110,7 @@ enum eIDTypeInfoCacheCallbackFlags {
   IDTYPE_CACHE_CB_FLAGS_PERSISTENT = 1 << 0,
 };
 using IDTypeForeachCacheFunctionCallback =
-    void (*)(ID *id, const IDCacheKey *cache_key, void **cache_p, uint flags, void *user_data);
+    void (*)(ID *id, const IDCacheKey &cache_key, void **cache_p, uint flags, void *user_data);
 using IDTypeForeachCacheFunction = void (*)(ID *id,
                                             IDTypeForeachCacheFunctionCallback function_callback,
                                             void *user_data);
@@ -497,7 +497,7 @@ short BKE_idtype_idfilter_to_idcode(uint64_t idfilter);
  * \param idtype_index: start as 0.
  * \return the code, 0 when all codes have been returned.
  */
-short BKE_idtype_idcode_iter_step(int *idtype_index);
+short BKE_idtype_idcode_iter_step(int &idtype_index);
 
 /* Some helpers/wrappers around callbacks defined in #IDTypeInfo, dealing e.g. with embedded IDs.
  * XXX Ideally those would rather belong to #BKE_lib_id, but using callback function pointers makes
@@ -520,6 +520,6 @@ void BKE_idtype_id_foreach_embedded_id(ID *id, FunctionRef<void(ID &embedded_id)
  * Call \a fn with the pointers to matching embedded IDs of two IDs of the same type.
  */
 void BKE_idtype_id_foreach_embedded_id_pair(
-    ID *id_a, ID *id_b, FunctionRef<void(ID **embedded_a_p, ID **embedded_b_p)> fn);
+    ID &id_a, ID &id_b, FunctionRef<void(ID **embedded_a_p, ID **embedded_b_p)> fn);
 
 }  // namespace blender

@@ -34,9 +34,9 @@ struct UserRasterInfo {
 
 static void tri_fill_flat(int x, int x_end, int y, void *user_data)
 {
-  UserRasterInfo *data = static_cast<UserRasterInfo *>(user_data);
-  uint *p = &data->rect[(y * data->rect_size[1]) + x];
-  uint col = data->color[0];
+  UserRasterInfo &data = *static_cast<UserRasterInfo *>(user_data);
+  uint *p = &data.rect[(y * data.rect_size[1]) + x];
+  uint col = data.color[0];
   while (x++ != x_end) {
     *p++ = col;
   }
@@ -44,17 +44,17 @@ static void tri_fill_flat(int x, int x_end, int y, void *user_data)
 
 static void tri_fill_smooth(int x, int x_end, int y, void *user_data)
 {
-  UserRasterInfo *data = static_cast<UserRasterInfo *>(user_data);
-  uint *p = &data->rect[(y * data->rect_size[1]) + x];
+  UserRasterInfo &data = *static_cast<UserRasterInfo *>(user_data);
+  uint *p = &data.rect[(y * data.rect_size[1]) + x];
   float pt_step_fl[2] = {float(x), float(y)};
   while (x++ != x_end) {
     float w[3];
-    barycentric_weights_v2_clamped(UNPACK3(data->smooth.pt_fl), pt_step_fl, w);
+    barycentric_weights_v2_clamped(UNPACK3(data.smooth.pt_fl), pt_step_fl, w);
 
     uint col_u[4] = {0, 0, 0, 0};
     for (uint corner = 0; corner < 3; corner++) {
       for (uint chan = 0; chan < 4; chan++) {
-        col_u[chan] += data->smooth.color_u[corner][chan] * uint(w[corner] * 255.0f);
+        col_u[chan] += data.smooth.color_u[corner][chan] * uint(w[corner] * 255.0f);
       }
     }
     union {
@@ -71,25 +71,25 @@ static void tri_fill_smooth(int x, int x_end, int y, void *user_data)
   }
 }
 
-ImBuf *BKE_icon_geom_rasterize(const Icon_Geom *geom, const uint size_x, const uint size_y)
+ImBuf &BKE_icon_geom_rasterize(const Icon_Geom &geom, const uint size_x, const uint size_y)
 {
-  const int coords_len = geom->coords_len;
+  const int coords_len = geom.coords_len;
 
-  const uchar(*pos)[2] = geom->coords;
-  const uint *col = static_cast<const uint *>(static_cast<void *>(geom->colors));
+  const uchar(*pos)[2] = geom.coords;
+  const uint *col = static_cast<const uint *>(static_cast<void *>(geom.colors));
 
   /* TODO(@ideasman42): Currently rasterizes to fixed size, then scales.
    * Should rasterize to double size for eg instead. */
   const int rect_size[2] = {max_ii(256, int(size_x) * 2), max_ii(256, int(size_y) * 2)};
 
-  ImBuf *ibuf = IMB_allocImBuf(uint(rect_size[0]), uint(rect_size[1]), ImBufFlags::ByteData);
+  ImBuf &ibuf = *IMB_allocImBuf(uint(rect_size[0]), uint(rect_size[1]), ImBufFlags::ByteData);
 
   UserRasterInfo data;
 
   data.rect_size[0] = rect_size[0];
   data.rect_size[1] = rect_size[1];
 
-  data.rect = reinterpret_cast<uint *>(ibuf->byte_data_for_write());
+  data.rect = reinterpret_cast<uint *>(ibuf.byte_data_for_write());
 
   float scale[2];
   const bool use_scale = (rect_size[0] != 256) || (rect_size[1] != 256);
@@ -124,21 +124,21 @@ ImBuf *BKE_icon_geom_rasterize(const Icon_Geom *geom, const uint size_x, const u
       BLI_bitmap_draw_2d_tri_v2i(UNPACK3(data.pt), tri_fill_smooth, &data);
     }
   }
-  IMB_scale(ibuf, size_x, size_y, IMBScaleFilter::Box, false);
+  IMB_scale(&ibuf, size_x, size_y, IMBScaleFilter::Box, false);
   return ibuf;
 }
 
-void BKE_icon_geom_invert_lightness(Icon_Geom *geom)
+void BKE_icon_geom_invert_lightness(Icon_Geom &geom)
 {
-  const int length = 3 * geom->coords_len;
+  const int length = 3 * geom.coords_len;
 
   for (int i = 0; i < length; i++) {
     float rgb[3], hsl[3];
 
-    rgb_uchar_to_float(rgb, geom->colors[i]);
+    rgb_uchar_to_float(rgb, geom.colors[i]);
     rgb_to_hsl_v(rgb, hsl);
     hsl_to_rgb(hsl[0], hsl[1], 1.0f - hsl[2], &rgb[0], &rgb[1], &rgb[2]);
-    rgb_float_to_uchar(geom->colors[i], rgb);
+    rgb_float_to_uchar(geom.colors[i], rgb);
   }
 }
 

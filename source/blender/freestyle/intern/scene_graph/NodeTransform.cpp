@@ -149,7 +149,7 @@ void NodeTransform::AddBBox(const BBox<Vec3r> &iBBox)
   Node::AddBBox(transformBox);
 }
 
-bool NodeTransform::isScaled(const Matrix44r &M)
+bool NodeTransform::isScaled(const Matrix44r &M) const
 {
   for (uint j = 0; j < 3; j++) {
     real norm = 0;

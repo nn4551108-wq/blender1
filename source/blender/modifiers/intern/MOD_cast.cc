@@ -40,73 +40,73 @@ static void init_data(ModifierData *md)
 
 static bool is_disabled(const Scene * /*scene*/, ModifierData *md, bool /*use_render_params*/)
 {
-  CastModifierData *cmd = reinterpret_cast<CastModifierData *>(md);
+  const CastModifierData &cmd = *reinterpret_cast<CastModifierData *>(md);
   short flag;
 
-  flag = cmd->flag & (MOD_CAST_X | MOD_CAST_Y | MOD_CAST_Z);
+  flag = cmd.flag & (MOD_CAST_X | MOD_CAST_Y | MOD_CAST_Z);
 
-  if ((cmd->fac == 0.0f) || flag == 0) {
+  if ((cmd.fac == 0.0f) || flag == 0) {
     return true;
   }
 
   return false;
 }
 
-static void required_data_mask(ModifierData *md, CustomData_MeshMasks *r_cddata_masks)
+static void required_data_mask(ModifierData *md, CustomData_MeshMasks &r_cddata_masks)
 {
-  CastModifierData *cmd = reinterpret_cast<CastModifierData *>(md);
+  const CastModifierData &cmd = *reinterpret_cast<CastModifierData *>(md);
 
   /* Ask for vertex-groups if we need them. */
-  if (cmd->defgrp_name[0] != '\0') {
-    r_cddata_masks->vmask |= CD_MASK_MDEFORMVERT;
+  if (cmd.defgrp_name[0] != '\0') {
+    r_cddata_masks.vmask |= CD_MASK_MDEFORMVERT;
   }
 }
 
-static void foreach_ID_link(ModifierData *md, Object *ob, IDWalkFunc walk, void *user_data)
+static void foreach_ID_link(ModifierData &md, Object *ob, IDWalkFunc walk, void *user_data)
 {
-  CastModifierData *cmd = reinterpret_cast<CastModifierData *>(md);
+  CastModifierData &cmd = reinterpret_cast<CastModifierData &>(md);
 
-  walk(user_data, ob, reinterpret_cast<ID **>(&cmd->object), IDWALK_CB_NOP);
+  walk(user_data, ob, reinterpret_cast<ID **>(&cmd.object), IDWALK_CB_NOP);
 }
 
-static void update_depsgraph(ModifierData *md, const ModifierUpdateDepsgraphContext *ctx)
+static void update_depsgraph(ModifierData &md, const ModifierUpdateDepsgraphContext &ctx)
 {
-  CastModifierData *cmd = reinterpret_cast<CastModifierData *>(md);
-  if (cmd->object != nullptr) {
-    DEG_add_object_relation(ctx->node, cmd->object, DEG_OB_COMP_TRANSFORM, "Cast Modifier");
-    DEG_add_depends_on_transform_relation(ctx->node, "Cast Modifier");
+  const CastModifierData &cmd = reinterpret_cast<CastModifierData &>(md);
+  if (cmd.object != nullptr) {
+    DEG_add_object_relation(ctx.node, *cmd.object, DEG_OB_COMP_TRANSFORM, "Cast Modifier");
+    DEG_add_depends_on_transform_relation(ctx.node, "Cast Modifier");
   }
 }
 
-static void sphere_do(CastModifierData *cmd,
-                      const ModifierEvalContext * /*ctx*/,
+static void sphere_do(const CastModifierData &cmd,
+                      const ModifierEvalContext & /*ctx*/,
                       Object *ob,
-                      Mesh *mesh,
+                      const Mesh *mesh,
                       MutableSpan<float3> positions)
 {
   const MDeformVert *dvert = nullptr;
-  const bool invert_vgroup = (cmd->flag & MOD_CAST_INVERT_VGROUP) != 0;
+  const bool invert_vgroup = (cmd.flag & MOD_CAST_INVERT_VGROUP) != 0;
 
-  Object *ctrl_ob = nullptr;
+  const Object *ctrl_ob = nullptr;
 
   int i, defgrp_index;
   bool has_radius = false;
   short flag, type;
   float len = 0.0f;
-  float fac = cmd->fac;
+  float fac = cmd.fac;
   float facm = 1.0f - fac;
   const float fac_orig = fac;
   float vec[3], center[3] = {0.0f, 0.0f, 0.0f};
   float mat[4][4], imat[4][4];
 
-  flag = cmd->flag;
-  type = cmd->type; /* projection type: sphere or cylinder */
+  flag = cmd.flag;
+  type = cmd.type; /* projection type: sphere or cylinder */
 
   if (type == MOD_CAST_TYPE_CYLINDER) {
     flag &= ~MOD_CAST_Z;
   }
 
-  ctrl_ob = cmd->object;
+  ctrl_ob = cmd.object;
 
   /* The spheres center is {0, 0, 0} (the ob's own center in its local space),
    * by default, but if the user defined a control object,
@@ -127,21 +127,21 @@ static void sphere_do(CastModifierData *cmd,
   /* 1) (flag was checked in the "if (ctrl_ob)" block above) */
   /* 2) cmd->radius > 0.0f: only the vertices within this radius from
    * the center of the effect should be deformed */
-  if (cmd->radius > FLT_EPSILON) {
+  if (cmd.radius > FLT_EPSILON) {
     has_radius = true;
   }
 
   /* 3) if we were given a vertex group name,
    * only those vertices should be affected */
-  if (cmd->defgrp_name[0] != '\0') {
-    MOD_get_vgroup(ob, mesh, cmd->defgrp_name, &dvert, &defgrp_index);
+  if (cmd.defgrp_name[0] != '\0') {
+    MOD_get_vgroup(ob, mesh, cmd.defgrp_name, &dvert, defgrp_index);
   }
 
   if (flag & MOD_CAST_SIZE_FROM_RADIUS) {
-    len = cmd->radius;
+    len = cmd.radius;
   }
   else {
-    len = cmd->size;
+    len = cmd.size;
   }
 
   if (len <= 0) {
@@ -175,7 +175,7 @@ static void sphere_do(CastModifierData *cmd,
     }
 
     if (has_radius) {
-      if (len_v3(vec) > cmd->radius) {
+      if (len_v3(vec) > cmd.radius) {
         continue;
       }
     }
@@ -218,45 +218,45 @@ static void sphere_do(CastModifierData *cmd,
   }
 }
 
-static void cuboid_do(CastModifierData *cmd,
-                      const ModifierEvalContext * /*ctx*/,
+static void cuboid_do(const CastModifierData &cmd,
+                      const ModifierEvalContext & /*ctx*/,
                       Object *ob,
-                      Mesh *mesh,
+                      const Mesh *mesh,
                       MutableSpan<float3> positions)
 {
   const MDeformVert *dvert = nullptr;
   int defgrp_index;
-  const bool invert_vgroup = (cmd->flag & MOD_CAST_INVERT_VGROUP) != 0;
+  const bool invert_vgroup = (cmd.flag & MOD_CAST_INVERT_VGROUP) != 0;
 
-  Object *ctrl_ob = nullptr;
+  const Object *ctrl_ob = nullptr;
 
   int i;
   bool has_radius = false;
   short flag;
-  float fac = cmd->fac;
+  float fac = cmd.fac;
   float facm = 1.0f - fac;
   const float fac_orig = fac;
   float min[3], max[3], bb[8][3];
   float center[3] = {0.0f, 0.0f, 0.0f};
   float mat[4][4], imat[4][4];
 
-  flag = cmd->flag;
+  flag = cmd.flag;
 
-  ctrl_ob = cmd->object;
+  ctrl_ob = cmd.object;
 
   /* now we check which options the user wants */
 
   /* 1) (flag was checked in the "if (ctrl_ob)" block above) */
   /* 2) cmd->radius > 0.0f: only the vertices within this radius from
    * the center of the effect should be deformed */
-  if (cmd->radius > FLT_EPSILON) {
+  if (cmd.radius > FLT_EPSILON) {
     has_radius = true;
   }
 
   /* 3) if we were given a vertex group name,
    * only those vertices should be affected */
-  if (cmd->defgrp_name[0] != '\0') {
-    MOD_get_vgroup(ob, mesh, cmd->defgrp_name, &dvert, &defgrp_index);
+  if (cmd.defgrp_name[0] != '\0') {
+    MOD_get_vgroup(ob, mesh, cmd.defgrp_name, &dvert, defgrp_index);
   }
 
   if (ctrl_ob) {
@@ -272,14 +272,14 @@ static void cuboid_do(CastModifierData *cmd,
 
   if ((flag & MOD_CAST_SIZE_FROM_RADIUS) && has_radius) {
     for (i = 0; i < 3; i++) {
-      min[i] = -cmd->radius;
-      max[i] = cmd->radius;
+      min[i] = -cmd.radius;
+      max[i] = cmd.radius;
     }
   }
-  else if (!(flag & MOD_CAST_SIZE_FROM_RADIUS) && cmd->size > 0) {
+  else if (!(flag & MOD_CAST_SIZE_FROM_RADIUS) && cmd.size > 0) {
     for (i = 0; i < 3; i++) {
-      min[i] = -cmd->size;
-      max[i] = cmd->size;
+      min[i] = -cmd.size;
+      max[i] = cmd.size;
     }
   }
   else {
@@ -348,8 +348,8 @@ static void cuboid_do(CastModifierData *cmd,
     }
 
     if (has_radius) {
-      if (fabsf(tmp_co[0]) > cmd->radius || fabsf(tmp_co[1]) > cmd->radius ||
-          fabsf(tmp_co[2]) > cmd->radius)
+      if (fabsf(tmp_co[0]) > cmd.radius || fabsf(tmp_co[1]) > cmd.radius ||
+          fabsf(tmp_co[2]) > cmd.radius)
       {
         continue;
       }
@@ -443,17 +443,17 @@ static void cuboid_do(CastModifierData *cmd,
 }
 
 static void deform_verts(ModifierData *md,
-                         const ModifierEvalContext *ctx,
+                         const ModifierEvalContext &ctx,
                          Mesh *mesh,
                          MutableSpan<float3> positions)
 {
-  CastModifierData *cmd = reinterpret_cast<CastModifierData *>(md);
+  const CastModifierData &cmd = *reinterpret_cast<CastModifierData *>(md);
 
-  if (cmd->type == MOD_CAST_TYPE_CUBOID) {
-    cuboid_do(cmd, ctx, ctx->object, mesh, positions);
+  if (cmd.type == MOD_CAST_TYPE_CUBOID) {
+    cuboid_do(cmd, ctx, ctx.object, mesh, positions);
   }
   else { /* MOD_CAST_TYPE_SPHERE or MOD_CAST_TYPE_CYLINDER */
-    sphere_do(cmd, ctx, ctx->object, mesh, positions);
+    sphere_do(cmd, ctx, ctx.object, mesh, positions);
   }
 }
 
@@ -463,35 +463,35 @@ static void panel_draw(const bContext * /*C*/, Panel *panel)
   const ui::eUI_Item_Flag toggles_flag = ui::ITEM_R_TOGGLE | ui::ITEM_R_FORCE_BLANK_DECORATE;
 
   PointerRNA ob_ptr;
-  PointerRNA *ptr = modifier_panel_get_property_pointers(panel, &ob_ptr);
+  PointerRNA &ptr = modifier_panel_get_property_pointers(*panel, &ob_ptr);
 
-  PointerRNA cast_object_ptr = RNA_pointer_get(ptr, "object");
+  PointerRNA cast_object_ptr = RNA_pointer_get(&ptr, "object");
 
   layout.use_property_split_set(true);
 
-  layout.prop(ptr, "cast_type", UI_ITEM_NONE, std::nullopt, ICON_NONE);
+  layout.prop(&ptr, "cast_type", UI_ITEM_NONE, std::nullopt, ICON_NONE);
 
   ui::Layout &row = layout.row(true, IFACE_("Axis"));
-  row.prop(ptr, "use_x", toggles_flag, std::nullopt, ICON_NONE);
-  row.prop(ptr, "use_y", toggles_flag, std::nullopt, ICON_NONE);
-  row.prop(ptr, "use_z", toggles_flag, std::nullopt, ICON_NONE);
+  row.prop(&ptr, "use_x", toggles_flag, std::nullopt, ICON_NONE);
+  row.prop(&ptr, "use_y", toggles_flag, std::nullopt, ICON_NONE);
+  row.prop(&ptr, "use_z", toggles_flag, std::nullopt, ICON_NONE);
 
-  layout.prop(ptr, "factor", UI_ITEM_NONE, std::nullopt, ICON_NONE);
-  layout.prop(ptr, "radius", UI_ITEM_NONE, std::nullopt, ICON_NONE);
-  layout.prop(ptr, "size", UI_ITEM_NONE, std::nullopt, ICON_NONE);
-  layout.prop(ptr, "use_radius_as_size", UI_ITEM_NONE, std::nullopt, ICON_NONE);
+  layout.prop(&ptr, "factor", UI_ITEM_NONE, std::nullopt, ICON_NONE);
+  layout.prop(&ptr, "radius", UI_ITEM_NONE, std::nullopt, ICON_NONE);
+  layout.prop(&ptr, "size", UI_ITEM_NONE, std::nullopt, ICON_NONE);
+  layout.prop(&ptr, "use_radius_as_size", UI_ITEM_NONE, std::nullopt, ICON_NONE);
 
-  modifier_vgroup_ui(layout, ptr, &ob_ptr, "vertex_group", "invert_vertex_group", std::nullopt);
+  modifier_vgroup_ui(layout, &ptr, &ob_ptr, "vertex_group", "invert_vertex_group", std::nullopt);
 
-  layout.prop(ptr, "object", UI_ITEM_NONE, std::nullopt, ICON_NONE);
+  layout.prop(&ptr, "object", UI_ITEM_NONE, std::nullopt, ICON_NONE);
   if (cast_object_ptr) {
-    layout.prop(ptr, "use_transform", UI_ITEM_NONE, std::nullopt, ICON_NONE);
+    layout.prop(&ptr, "use_transform", UI_ITEM_NONE, std::nullopt, ICON_NONE);
   }
 
   modifier_error_message_draw(layout, ptr);
 }
 
-static void panel_register(ARegionType *region_type)
+static void panel_register(ARegionType &region_type)
 {
   modifier_panel_register(region_type, eModifierType_Cast, panel_draw);
 }

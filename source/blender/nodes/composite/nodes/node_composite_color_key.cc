@@ -59,13 +59,13 @@ static void node_declare(NodeDeclarationBuilder &b)
 
 using namespace blender::compositor;
 
-static int node_gpu_material(GPUMaterial *material,
-                             bNode *node,
+static int node_gpu_material(GPUMaterial &material,
+                             bNode &node,
                              bNodeExecData * /*execdata*/,
                              GPUNodeStack *inputs,
                              GPUNodeStack *outputs)
 {
-  return GPU_stack_link(material, node, "node_composite_color_matte", inputs, outputs);
+  return GPU_stack_link(material, &node, "node_composite_color_matte", inputs, outputs);
 }
 
 static void color_matte(const float4 color,
@@ -122,7 +122,7 @@ static void node_register()
 {
   static bke::bNodeType ntype;
 
-  cmp_node_type_base(&ntype, "CompositorNodeColorMatte"_ustr, CMP_NODE_COLOR_MATTE);
+  cmp_node_type_base(ntype, "CompositorNodeColorMatte"_ustr, CMP_NODE_COLOR_MATTE);
   ntype.ui_name = "Color Key";
   ntype.ui_description = "Create matte using a given color, for green or blue screen footage";
   ntype.enum_name_legacy = "COLOR_MATTE";

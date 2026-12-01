@@ -47,7 +47,7 @@ class GLStorageBuf : public StorageBuf {
   void sync_as_indirect_buffer() override;
 
   /* Special internal function to bind SSBOs to indirect argument targets. */
-  void bind_as(GLenum target);
+  void bind_as(GLenum target) const;
 
  private:
   void init();

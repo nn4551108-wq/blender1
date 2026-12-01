@@ -42,12 +42,12 @@ static Mesh *simple_subdivide_mesh(const Mesh &mesh, const int level)
   subdiv_settings.fvar_linear_interpolation = bke::subdiv::fvar_interpolation_from_uv_smooth(0);
 
   /* Apply subdivision from mesh. */
-  bke::subdiv::Subdiv *subdiv = bke::subdiv::new_from_mesh(&subdiv_settings, &mesh);
+  bke::subdiv::Subdiv *subdiv = bke::subdiv::new_from_mesh(subdiv_settings, mesh);
   if (!subdiv) {
     return nullptr;
   }
 
-  Mesh *result = bke::subdiv::subdiv_to_mesh(subdiv, &mesh_settings, &mesh);
+  Mesh *result = bke::subdiv::subdiv_to_mesh(*subdiv, mesh_settings, mesh);
 
   bke::subdiv::free(subdiv);
 
@@ -89,7 +89,7 @@ static void node_register()
 {
   static bke::bNodeType ntype;
 
-  geo_node_type_base(&ntype, "GeometryNodeSubdivideMesh"_ustr, GEO_NODE_SUBDIVIDE_MESH);
+  geo_node_type_base(ntype, "GeometryNodeSubdivideMesh"_ustr, GEO_NODE_SUBDIVIDE_MESH);
   ntype.ui_name = "Subdivide Mesh";
   ntype.ui_description =
       "Divide mesh faces into smaller ones without changing the shape or volume, using linear "

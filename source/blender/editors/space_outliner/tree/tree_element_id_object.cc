@@ -35,7 +35,7 @@ TreeElementIDObject::TreeElementIDObject(TreeElement &legacy_te, Object &object)
 {
 }
 
-void TreeElementIDObject::expand(SpaceOutliner & /*space_outliner*/) const
+void TreeElementIDObject::expand(const SpaceOutliner & /*space_outliner*/) const
 {
   /* tuck pointer back in object, to construct hierarchy */
   object_.id.newid = reinterpret_cast<ID *>(&legacy_te_);
@@ -114,8 +114,8 @@ void TreeElementIDObject::expand_vertex_groups() const
   if (!ELEM(object_.type, OB_MESH, OB_LATTICE, OB_GREASE_PENCIL)) {
     return;
   }
-  const ListBaseT<bDeformGroup> *defbase = BKE_object_defgroup_list(&object_);
-  if (defbase->is_empty()) {
+  const ListBaseT<bDeformGroup> &defbase = *BKE_object_defgroup_list(object_);
+  if (defbase.is_empty()) {
     return;
   }
   add_element<TreeElementDeformGroupBase>({}, object_);

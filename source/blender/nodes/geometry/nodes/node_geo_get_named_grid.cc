@@ -47,13 +47,13 @@ static void node_layout(ui::Layout &layout, bContext * /*C*/, PointerRNA *ptr)
 
 #ifdef WITH_OPENVDB
 static std::optional<SocketValueVariant> try_get_named_grid(
-    GeoNodeExecParams &params,
+    const GeoNodeExecParams &params,
     Volume &volume,
     const StringRef grid_name,
     const bool remove_grid,
     const eNodeSocketDatatype desired_socket_type)
 {
-  const bke::VolumeGridData *grid = BKE_volume_grid_find(&volume, grid_name);
+  const bke::VolumeGridData *grid = BKE_volume_grid_find(volume, grid_name);
   if (!grid) {
     return std::nullopt;
   }
@@ -66,7 +66,7 @@ static std::optional<SocketValueVariant> try_get_named_grid(
   /* Increment user count before removing from volume. */
   grid->add_user();
   if (remove_grid) {
-    BKE_volume_grid_remove(&volume, grid);
+    BKE_volume_grid_remove(volume, grid);
   }
   SocketValueVariant value_variant = SocketValueVariant::from(bke::GVolumeGrid(grid));
   if (current_socket_type != desired_socket_type) {
@@ -140,7 +140,7 @@ static void node_register()
 {
   static bke::bNodeType ntype;
 
-  geo_node_type_base(&ntype, "GeometryNodeGetNamedGrid"_ustr, GEO_NODE_GET_NAMED_GRID);
+  geo_node_type_base(ntype, "GeometryNodeGetNamedGrid"_ustr, GEO_NODE_GET_NAMED_GRID);
   ntype.ui_name = "Get Named Grid";
   ntype.ui_description = "Get volume grid from a volume geometry with the specified name";
   ntype.enum_name_legacy = "GET_NAMED_GRID";

@@ -70,7 +70,7 @@ AttributeAccessor Instances::attributes() const
   return AttributeAccessor(this, instance_attribute_accessor_functions());
 }
 
-MutableAttributeAccessor Instances::attributes_for_write()
+MutableAttributeAccessor Instances::attributes_for_write() const
 {
   return MutableAttributeAccessor(this, instance_attribute_accessor_functions());
 }
@@ -254,7 +254,7 @@ GeometrySet &Instances::geometry_set_from_reference(const int reference_index)
   return references_[reference_index].geometry_set();
 }
 
-std::optional<int> Instances::find_reference_handle(const InstanceReference &query)
+std::optional<int> Instances::find_reference_handle(const InstanceReference &query) const
 {
   for (const int i : references_.index_range()) {
     const InstanceReference &reference = references_[i];
@@ -425,7 +425,7 @@ bool Instances::owns_direct_data() const
   return true;
 }
 
-void Instances::ensure_owns_direct_data()
+void Instances::ensure_owns_direct_data() const
 {
   for (const InstanceReference &const_reference : references_) {
     /* `const` cast is fine because we are not changing anything that would change the hash of the

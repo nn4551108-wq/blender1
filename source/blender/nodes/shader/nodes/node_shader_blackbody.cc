@@ -28,8 +28,8 @@ static void node_declare(NodeDeclarationBuilder &b)
   b.add_output<decl::Color>("Color"_ustr);
 }
 
-static int node_shader_gpu_blackbody(GPUMaterial *mat,
-                                     bNode *node,
+static int node_shader_gpu_blackbody(GPUMaterial &mat,
+                                     bNode &node,
                                      bNodeExecData * /*execdata*/,
                                      GPUNodeStack *in,
                                      GPUNodeStack *out)
@@ -40,9 +40,9 @@ static int node_shader_gpu_blackbody(GPUMaterial *mat,
   IMB_colormanagement_blackbody_temperature_to_rgb_table(data, size, 800.0f, 12000.0f);
 
   float layer;
-  GPUNodeLink *ramp_texture = GPU_color_band(mat, size, data, &layer);
+  GPUNodeLink *ramp_texture = &GPU_color_band(mat, size, data, layer);
 
-  return GPU_stack_link(mat, node, "node_blackbody", in, out, ramp_texture, GPU_constant(&layer));
+  return GPU_stack_link(mat, &node, "node_blackbody", in, out, ramp_texture, GPU_constant(&layer));
 }
 
 static void sh_node_blackbody_build_multi_function(nodes::NodeMultiFunctionBuilder &builder)
@@ -76,7 +76,7 @@ void register_node_type_sh_blackbody()
 
   static bke::bNodeType ntype;
 
-  common_node_type_base(&ntype, "ShaderNodeBlackbody"_ustr, SH_NODE_BLACKBODY);
+  common_node_type_base(ntype, "ShaderNodeBlackbody"_ustr, SH_NODE_BLACKBODY);
   ntype.ui_name = "Blackbody";
   ntype.ui_description = "Convert a blackbody temperature to an RGB value";
   ntype.enum_name_legacy = "BLACKBODY";

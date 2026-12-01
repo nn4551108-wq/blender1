@@ -38,29 +38,31 @@ int BM_mesh_edgeloops_find(BMesh *bm,
                            ListBaseT<BMEdgeLoopStore> *r_eloops,
                            FunctionRef<bool(BMEdge *)> test_fn,
                            const BMEdgeLoopFind_Params *params = nullptr);
-bool BM_mesh_edgeloops_find_path(BMesh *bm,
+bool BM_mesh_edgeloops_find_path(BMesh &bm,
                                  ListBaseT<BMEdgeLoopStore> *r_eloops,
                                  FunctionRef<bool(BMEdge *)> test_fn,
-                                 BMVert *v_src,
+                                 BMVert &v_src,
                                  BMVert *v_dst);
 
 void BM_mesh_edgeloops_free(ListBaseT<BMEdgeLoopStore> *eloops);
-void BM_mesh_edgeloops_calc_center(BMesh *bm, ListBaseT<BMEdgeLoopStore> *eloops);
-void BM_mesh_edgeloops_calc_normal(BMesh *bm, ListBaseT<BMEdgeLoopStore> *eloops);
-void BM_mesh_edgeloops_calc_normal_aligned(BMesh *bm,
-                                           ListBaseT<BMEdgeLoopStore> *eloops,
+void BM_mesh_edgeloops_calc_center(const BMesh &bm, ListBaseT<BMEdgeLoopStore> &eloops);
+void BM_mesh_edgeloops_calc_normal(const BMesh &bm, ListBaseT<BMEdgeLoopStore> &eloops);
+void BM_mesh_edgeloops_calc_normal_aligned(const BMesh *bm,
+                                           ListBaseT<BMEdgeLoopStore> &eloops,
                                            const float no_align[3]);
-void BM_mesh_edgeloops_calc_order(BMesh *bm, ListBaseT<BMEdgeLoopStore> *eloops, bool use_normals);
+void BM_mesh_edgeloops_calc_order(const BMesh &bm,
+                                  ListBaseT<BMEdgeLoopStore> &eloops,
+                                  bool use_normals);
 
 /**
  * Copy a single edge-loop.
  * \return new edge-loops.
  */
-BMEdgeLoopStore *BM_edgeloop_copy(BMEdgeLoopStore *el_store);
-BMEdgeLoopStore *BM_edgeloop_from_verts(BMVert **v_arr, int v_arr_tot, bool is_closed);
+BMEdgeLoopStore &BM_edgeloop_copy(const BMEdgeLoopStore &el_store);
+BMEdgeLoopStore &BM_edgeloop_from_verts(BMVert **v_arr, int v_arr_tot, bool is_closed);
 
-void BM_edgeloop_free(BMEdgeLoopStore *el_store);
-bool BM_edgeloop_is_closed(BMEdgeLoopStore *el_store);
+void BM_edgeloop_free(BMEdgeLoopStore &el_store);
+bool BM_edgeloop_is_closed(const BMEdgeLoopStore *el_store);
 /**
  * \return true when the loop is cyclic but anchored at a junction,
  * so it has a distinct start and end (both the same junction vertex)
@@ -68,29 +70,29 @@ bool BM_edgeloop_is_closed(BMEdgeLoopStore *el_store);
  *
  * \note The first vertex will be set to the junction.
  */
-bool BM_edgeloop_is_closed_junction(BMEdgeLoopStore *el_store);
-int BM_edgeloop_length_get(BMEdgeLoopStore *el_store);
+bool BM_edgeloop_is_closed_junction(const BMEdgeLoopStore &el_store);
+int BM_edgeloop_length_get(const BMEdgeLoopStore &el_store);
 ListBaseT<LinkData> *BM_edgeloop_verts_get(BMEdgeLoopStore *el_store);
-const float *BM_edgeloop_normal_get(BMEdgeLoopStore *el_store);
-const float *BM_edgeloop_center_get(BMEdgeLoopStore *el_store);
+const float *BM_edgeloop_normal_get(const BMEdgeLoopStore &el_store);
+const float *BM_edgeloop_center_get(const BMEdgeLoopStore &el_store);
 /**
  * Edges are assigned to one vert -> the next.
  */
-void BM_edgeloop_edges_get(BMEdgeLoopStore *el_store, BMEdge **e_arr);
-void BM_edgeloop_calc_center(BMesh *bm, BMEdgeLoopStore *el_store);
-bool BM_edgeloop_calc_normal(BMesh *bm, BMEdgeLoopStore *el_store);
+void BM_edgeloop_edges_get(BMEdgeLoopStore &el_store, BMEdge **e_arr);
+void BM_edgeloop_calc_center(const BMesh &bm, BMEdgeLoopStore &el_store);
+bool BM_edgeloop_calc_normal(const BMesh &bm, BMEdgeLoopStore &el_store);
 /**
  * For open loops that are straight lines,
  * calculating the normal as if it were a polygon is meaningless.
  *
  * Instead use an alignment vector and calculate the normal based on that.
  */
-bool BM_edgeloop_calc_normal_aligned(BMesh *bm,
-                                     BMEdgeLoopStore *el_store,
+bool BM_edgeloop_calc_normal_aligned(const BMesh *bm,
+                                     BMEdgeLoopStore &el_store,
                                      const float no_align[3]);
-void BM_edgeloop_flip(BMesh *bm, BMEdgeLoopStore *el_store);
-void BM_edgeloop_expand(BMesh *bm,
-                        BMEdgeLoopStore *el_store,
+void BM_edgeloop_flip(const BMesh &bm, BMEdgeLoopStore &el_store);
+void BM_edgeloop_expand(BMesh &bm,
+                        BMEdgeLoopStore &el_store,
                         int el_store_len,
                         bool split,
                         Set<BMEdge *> *split_edges);

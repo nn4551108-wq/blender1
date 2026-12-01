@@ -81,8 +81,8 @@ void ED_operatormacros_action()
                                     "Duplicate",
                                     "Make a copy of all selected keyframes and move them",
                                     OPTYPE_UNDO | OPTYPE_REGISTER);
-  WM_operatortype_macro_define(ot, "ACTION_OT_duplicate");
-  otmacro = WM_operatortype_macro_define(ot, "TRANSFORM_OT_transform");
+  WM_operatortype_macro_define(*ot, "ACTION_OT_duplicate");
+  otmacro = &WM_operatortype_macro_define(*ot, "TRANSFORM_OT_transform");
   RNA_enum_set(otmacro->ptr, "mode", ed::transform::TFM_TIME_TRANSLATE);
   RNA_boolean_set(otmacro->ptr, "use_duplicated_keyframes", true);
   RNA_boolean_set(otmacro->ptr, "use_proportional_edit", false);
@@ -92,7 +92,7 @@ void ED_operatormacros_action()
 
 /* --------------- */
 
-void action_keymap(wmKeyConfig *keyconf)
+void action_keymap(wmKeyConfig &keyconf)
 {
   /* keymap for all regions */
   WM_keymap_ensure(keyconf, "Dopesheet Generic", SPACE_ACTION, RGN_TYPE_WINDOW);

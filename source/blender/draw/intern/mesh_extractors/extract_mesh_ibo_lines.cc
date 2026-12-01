@@ -94,10 +94,10 @@ static void extract_lines_mesh(const MeshRenderData &mr,
 
   if (lines_loose && !lines) {
     GPUIndexBufBuilder builder;
-    GPU_indexbuf_init(&builder, GPU_PRIM_LINES, visible_loose_edges.size(), max_index);
-    MutableSpan<uint2> data = GPU_indexbuf_get_data(&builder).cast<uint2>();
+    GPU_indexbuf_init(builder, GPU_PRIM_LINES, visible_loose_edges.size(), max_index);
+    MutableSpan<uint2> data = GPU_indexbuf_get_data(builder).cast<uint2>();
     fill_loose_lines_ibo(mr, visible_loose_edges, data);
-    *lines_loose = gpu::IndexBufPtr(GPU_indexbuf_build_ex(&builder, 0, max_index, false));
+    *lines_loose = gpu::IndexBufPtr(&GPU_indexbuf_build_ex(builder, 0, max_index, false));
     return;
   }
 
@@ -105,11 +105,11 @@ static void extract_lines_mesh(const MeshRenderData &mr,
   const IndexMask visible_non_loose_edges = calc_mesh_edge_visibility(mr, non_loose_edges, memory);
 
   GPUIndexBufBuilder builder;
-  GPU_indexbuf_init(&builder,
+  GPU_indexbuf_init(builder,
                     GPU_PRIM_LINES,
                     visible_non_loose_edges.size() + visible_loose_edges.size(),
                     max_index);
-  MutableSpan<uint2> data = GPU_indexbuf_get_data(&builder).cast<uint2>();
+  MutableSpan<uint2> data = GPU_indexbuf_get_data(builder).cast<uint2>();
 
   /* This code fills the index buffer in a non-deterministic way, with non-atomic access to `used`.
    * This is okay because any of the possible face corner indices are correct, since they all
@@ -164,9 +164,9 @@ static void extract_lines_mesh(const MeshRenderData &mr,
 
   fill_loose_lines_ibo(mr, visible_loose_edges, data.take_back(visible_loose_edges.size()));
 
-  *lines = gpu::IndexBufPtr(GPU_indexbuf_build_ex(&builder, 0, max_index, false));
+  *lines = gpu::IndexBufPtr(&GPU_indexbuf_build_ex(builder, 0, max_index, false));
   if (lines_loose) {
-    *lines_loose = gpu::IndexBufPtr(GPU_indexbuf_create_subrange(
+    *lines_loose = gpu::IndexBufPtr(&GPU_indexbuf_create_subrange(
         lines->get(), visible_non_loose_edges.size() * 2, visible_loose_edges.size() * 2));
   }
 }
@@ -183,7 +183,7 @@ static void extract_lines_bmesh(const MeshRenderData &mr,
   IndexMaskMemory memory;
   const IndexMask visible_loose_edges = IndexMask::from_predicate(
       loose_edges.index_range(), memory, [&](const int i) {
-        const BMEdge &edge = *BM_edge_at_index(&const_cast<BMesh &>(bm), loose_edges[i]);
+        const BMEdge &edge = *BM_edge_at_index(const_cast<BMesh &>(bm), loose_edges[i]);
         return !BM_elem_flag_test_bool(&edge, BM_ELEM_HIDDEN);
       });
   const int max_index = mr.corners_num + loose_edges.size() * 2;
@@ -192,41 +192,41 @@ static void extract_lines_bmesh(const MeshRenderData &mr,
 
   if (lines_loose && !lines) {
     GPUIndexBufBuilder builder;
-    GPU_indexbuf_init(&builder, GPU_PRIM_LINES, visible_loose_edges.size(), max_index);
-    MutableSpan<uint2> data = GPU_indexbuf_get_data(&builder).cast<uint2>();
+    GPU_indexbuf_init(builder, GPU_PRIM_LINES, visible_loose_edges.size(), max_index);
+    MutableSpan<uint2> data = GPU_indexbuf_get_data(builder).cast<uint2>();
     fill_loose_lines_ibo(mr, visible_loose_edges, data);
-    *lines_loose = gpu::IndexBufPtr(GPU_indexbuf_build_ex(&builder, 0, max_index, false));
+    *lines_loose = gpu::IndexBufPtr(&GPU_indexbuf_build_ex(builder, 0, max_index, false));
     return;
   }
 
   const IndexMask non_loose_edges = mr.loose_edges.complement(IndexRange(bm.totedge), memory);
   const IndexMask visible_non_loose_edges = IndexMask::from_predicate(
       non_loose_edges, memory, [&](const int i) {
-        const BMEdge &edge = *BM_edge_at_index(&const_cast<BMesh &>(bm), i);
+        const BMEdge &edge = *BM_edge_at_index(const_cast<BMesh &>(bm), i);
         return !BM_elem_flag_test_bool(&edge, BM_ELEM_HIDDEN);
       });
 
   GPUIndexBufBuilder builder;
-  GPU_indexbuf_init(&builder,
+  GPU_indexbuf_init(builder,
                     GPU_PRIM_LINES,
                     visible_non_loose_edges.size() + visible_loose_edges.size(),
                     max_index);
-  MutableSpan<uint2> data = GPU_indexbuf_get_data(&builder).cast<uint2>();
+  MutableSpan<uint2> data = GPU_indexbuf_get_data(builder).cast<uint2>();
 
   /* Make use of BMesh's edge to loop topology knowledge to iterate over edges instead of
    * iterating over faces and defining edges implicitly as done in the #Mesh extraction. */
   visible_non_loose_edges.foreach_index(
       [&](const int i, const int pos) {
-        const BMEdge &edge = *BM_edge_at_index(&const_cast<BMesh &>(bm), i);
+        const BMEdge &edge = *BM_edge_at_index(const_cast<BMesh &>(bm), i);
         data[pos] = uint2(BM_elem_index_get(edge.l), BM_elem_index_get(edge.l->next));
       },
       exec_mode::grain_size(4096));
 
   fill_loose_lines_ibo(mr, visible_loose_edges, data.take_back(visible_loose_edges.size()));
 
-  *lines = gpu::IndexBufPtr(GPU_indexbuf_build_ex(&builder, 0, max_index, false));
+  *lines = gpu::IndexBufPtr(&GPU_indexbuf_build_ex(builder, 0, max_index, false));
   if (lines_loose) {
-    *lines_loose = gpu::IndexBufPtr(GPU_indexbuf_create_subrange(
+    *lines_loose = gpu::IndexBufPtr(&GPU_indexbuf_create_subrange(
         lines->get(), visible_non_loose_edges.size() * 2, visible_loose_edges.size() * 2));
   }
 }
@@ -251,7 +251,7 @@ static void fill_loose_edge_hide_flags_subdiv_bmesh(const MeshRenderData &mr,
 {
   BMesh *bm = mr.bm;
   for (const int i : loose_edges.index_range()) {
-    const BMEdge *bm_edge = BM_edge_at_index(bm, loose_edges[i]);
+    const BMEdge *bm_edge = BM_edge_at_index(*bm, loose_edges[i]);
     const bool value = BM_elem_flag_test_bool(bm_edge, BM_ELEM_HIDDEN);
     flags_data.slice(i * edges_per_edge, edges_per_edge).fill(value);
   }
@@ -306,12 +306,12 @@ static void extract_lines_loose_geom_subdiv(const DRWSubdivCache &subdiv_cache,
   static const GPUVertFormat format = GPU_vertformat_from_attribute("data",
                                                                     gpu::VertAttrType::UINT_32);
 
-  gpu::VertBuf *flags = GPU_vertbuf_calloc();
-  GPU_vertbuf_init_with_format(*flags, format);
+  gpu::VertBuf &flags = GPU_vertbuf_calloc();
+  GPU_vertbuf_init_with_format(flags, format);
 
-  GPU_vertbuf_data_alloc(*flags, loose_edges_num);
+  GPU_vertbuf_data_alloc(flags, loose_edges_num);
 
-  MutableSpan<uint> flags_data = flags->data<uint>();
+  MutableSpan<uint> flags_data = flags.data<uint>();
 
   if (mr.extract_type == MeshExtractType::BMesh) {
     fill_loose_edge_hide_flags_subdiv_bmesh(mr, loose_edges, edges_per_edge, flags_data);
@@ -324,9 +324,9 @@ static void extract_lines_loose_geom_subdiv(const DRWSubdivCache &subdiv_cache,
   }
 
   draw_subdiv_build_lines_loose_buffer(
-      subdiv_cache, ibo, flags, uint(edge_loose_offset), loose_edges_num);
+      subdiv_cache, *ibo, flags, uint(edge_loose_offset), loose_edges_num);
 
-  GPU_vertbuf_discard(flags);
+  GPU_vertbuf_discard(&flags);
 }
 
 void extract_lines_subdiv(const DRWSubdivCache &subdiv_cache,
@@ -348,14 +348,14 @@ void extract_lines_subdiv(const DRWSubdivCache &subdiv_cache,
 
   *lines = gpu::IndexBufPtr(GPU_indexbuf_build_on_device(non_loose_ibo_size + loose_ibo_size));
   if (non_loose_ibo_size > 0) {
-    draw_subdiv_build_lines_buffer(subdiv_cache, lines->get());
+    draw_subdiv_build_lines_buffer(subdiv_cache, *lines->get());
   }
   extract_lines_loose_geom_subdiv(subdiv_cache, mr, non_loose_ibo_size, lines->get());
 
   if (lines_loose) {
     /* Multiply by 2 because these are edges indices. */
     *lines_loose = gpu::IndexBufPtr(
-        GPU_indexbuf_create_subrange(lines->get(), non_loose_ibo_size, loose_ibo_size));
+        &GPU_indexbuf_create_subrange(lines->get(), non_loose_ibo_size, loose_ibo_size));
   }
 }
 

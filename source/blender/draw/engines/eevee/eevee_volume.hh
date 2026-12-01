@@ -120,7 +120,7 @@ class VolumeModule {
   /* Must be set to false on every event that makes the history invalid to sample. */
   bool valid_history_ = false;
 
-  BatchPtr cube_batch_ = make_batch(GPU_batch_unit_cube());
+  BatchPtr cube_batch_ = make_batch(&GPU_batch_unit_cube());
 
  public:
   VolumeModule(Instance &inst, VolumesInfoData &data) : inst_(inst), data_(data)
@@ -145,7 +145,7 @@ class VolumeModule {
     return enabled_;
   }
 
-  int3 grid_size()
+  int3 grid_size() const
   {
     return data_.tex_size;
   }
@@ -165,7 +165,7 @@ class VolumeModule {
 
   void end_sync();
 
-  void set_view(View &main_view, int2 render_extent);
+  void set_view(const View &main_view, int2 render_extent);
 
   /* Render material properties. Needs to be called after `set_view`. */
   void draw_prepass(View &main_view);

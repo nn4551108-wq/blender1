@@ -62,8 +62,8 @@
 
 namespace blender {
 
-static bool snap_curs_to_sel_ex(bContext *C, const int pivot_point, float r_cursor[3]);
-static bool snap_calc_active_center(bContext *C, const bool select_only, float r_center[3]);
+static bool snap_curs_to_sel_ex(const bContext &C, const int pivot_point, float r_cursor[3]);
+static bool snap_calc_active_center(const bContext *C, const bool select_only, float r_center[3]);
 
 /* -------------------------------------------------------------------- */
 /** \name Snap Selection to Grid Operator
@@ -75,11 +75,11 @@ static wmOperatorStatus snap_sel_to_grid_exec(bContext *C, wmOperator *op)
   using namespace blender::ed;
   Depsgraph *depsgraph = CTX_data_ensure_evaluated_depsgraph(C);
   ViewLayer *view_layer_eval = DEG_get_evaluated_view_layer(depsgraph);
-  Object *obact = CTX_data_active_object(C);
+  const Object *obact = CTX_data_active_object(C);
   const Main *bmain = CTX_data_main(C);
   Scene *scene = CTX_data_scene(C);
-  ARegion *region = CTX_wm_region(C);
-  View3D *v3d = CTX_wm_view3d(C);
+  const ARegion &region = *CTX_wm_region(*C);
+  const View3D *v3d = CTX_wm_view3d(*C);
   TransVertStore tvs = {nullptr};
   TransVert *tv;
   float gridf, imat[3][3], bmat[3][3], vec[3];
@@ -88,25 +88,25 @@ static wmOperatorStatus snap_sel_to_grid_exec(bContext *C, wmOperator *op)
   gridf = ED_view3d_grid_view_scale(scene, v3d, region, nullptr);
 
   if (OBEDIT_FROM_OBACT(obact)) {
-    const Main *bmain = CTX_data_main(C);
+    const Main &bmain = *CTX_data_main(C);
     ViewLayer *view_layer = CTX_data_view_layer(C);
     Vector<Object *> objects = BKE_view_layer_array_from_objects_in_edit_mode_unique_data(
-        *bmain, scene, view_layer, CTX_wm_view3d(C));
+        bmain, scene, view_layer, CTX_wm_view3d(*C));
     for (Object *obedit : objects) {
       if (obedit->type == OB_MESH) {
-        const BMesh *bm = BKE_editmesh_bmesh_ensure(obedit);
-        if (bm->totvertsel == 0) {
+        const BMesh &bm = *BKE_editmesh_bmesh_ensure(obedit);
+        if (bm.totvertsel == 0) {
           continue;
         }
       }
 
-      if (ed::object::shape_key_report_if_locked(obedit, op->reports)) {
+      if (ed::object::shape_key_report_if_locked(*obedit, op->reports)) {
         continue;
       }
 
-      if (ED_transverts_check_obedit(obedit)) {
-        const Object *obedit_eval = DEG_get_evaluated(depsgraph, obedit);
-        ED_transverts_create_from_obedit(&tvs, obedit_eval, 0);
+      if (ED_transverts_check_obedit(*obedit)) {
+        const Object &obedit_eval = *DEG_get_evaluated(depsgraph, obedit);
+        ED_transverts_create_from_obedit(tvs, obedit_eval, 0);
       }
 
       if (tvs.transverts_tot != 0) {
@@ -126,25 +126,25 @@ static wmOperatorStatus snap_sel_to_grid_exec(bContext *C, wmOperator *op)
           mul_m3_v3(imat, vec);
           copy_v3_v3(tv->loc, vec);
         }
-        ED_transverts_update_obedit(&tvs, obedit);
+        ED_transverts_update_obedit(tvs, *obedit);
       }
-      ED_transverts_free(&tvs);
+      ED_transverts_free(tvs);
     }
   }
   else if (OBPOSE_FROM_OBACT(obact)) {
     KeyingSet *ks = animrig::get_keyingset_for_autokeying(scene, ANIM_KS_LOCATION_ID);
     Vector<Object *> objects_eval = BKE_object_pose_array_get(*bmain, scene, view_layer_eval, v3d);
     for (Object *ob_eval : objects_eval) {
-      Object *ob = DEG_get_original(ob_eval);
-      bArmature *arm_eval = id_cast<bArmature *>(ob_eval->data);
+      Object &ob = *DEG_get_original(ob_eval);
+      const bArmature *arm_eval = id_cast<bArmature *>(ob_eval->data);
 
       invert_m4_m4(ob_eval->runtime->world_to_object.ptr(), ob_eval->object_to_world().ptr());
 
       for (bPoseChannel &pchan_eval : ob_eval->pose->chanbase) {
         if (pchan_eval.flag & POSE_SELECTED) {
-          if (ANIM_bonecoll_is_visible_pchan(arm_eval, &pchan_eval)) {
-            const Bone *bone_eval = pchan_eval.bone_get(*ob_eval);
-            if ((bone_eval->flag & BONE_CONNECTED) == 0) {
+          if (ANIM_bonecoll_is_visible_pchan(*arm_eval, pchan_eval)) {
+            const Bone &bone_eval = *pchan_eval.bone_get(*ob_eval);
+            if ((bone_eval.flag & BONE_CONNECTED) == 0) {
               float nLoc[3];
 
               /* get nearest grid point to snap to */
@@ -158,14 +158,14 @@ static wmOperatorStatus snap_sel_to_grid_exec(bContext *C, wmOperator *op)
               mul_m4_v3(ob_eval->world_to_object().ptr(), vec);
 
               /* Get location of grid point in pose space. */
-              BKE_armature_loc_pose_to_bone({&pchan_eval, bone_eval}, vec, vec);
+              BKE_armature_loc_pose_to_bone({&pchan_eval, &bone_eval}, vec, vec);
 
               /* Adjust location on the original pchan. */
-              bPoseChannel *pchan = BKE_pose_channel_find_name(ob->pose, pchan_eval.name);
+              bPoseChannel &pchan = *BKE_pose_channel_find_name(ob.pose, pchan_eval.name);
               BKE_pchan_protected_location_set(pchan, vec);
 
               /* auto-keyframing */
-              animrig::autokeyframe_pchan(C, scene, ob, pchan, ks);
+              animrig::autokeyframe_pchan(C, scene, ob, &pchan, ks);
             }
             /* if the bone has a parent and is connected to the parent,
              * don't do anything - will break chain unless we do auto-ik.
@@ -174,7 +174,7 @@ static wmOperatorStatus snap_sel_to_grid_exec(bContext *C, wmOperator *op)
         }
       }
 
-      DEG_id_tag_update(&ob->id, ID_RECALC_GEOMETRY);
+      DEG_id_tag_update(&ob.id, ID_RECALC_GEOMETRY);
     }
   }
   else {
@@ -209,21 +209,21 @@ static wmOperatorStatus snap_sel_to_grid_exec(bContext *C, wmOperator *op)
         objects.append_unchecked(DEG_get_original(ob_eval));
       }
       BKE_scene_graph_evaluated_ensure(depsgraph, bmain);
-      xcs = object::xform_skip_child_container_create();
+      xcs = &object::xform_skip_child_container_create();
       object::xform_skip_child_container_item_ensure_from_array(
           xcs, *bmain, scene, view_layer, objects.data(), objects.size());
     }
     if (use_transform_data_origin) {
       BKE_scene_graph_evaluated_ensure(depsgraph, bmain);
-      xds = object::data_xform_container_create();
+      xds = &object::data_xform_container_create();
     }
 
     if (animrig::is_autokey_on(scene)) {
-      ANIM_deselect_keys_in_animation_editors(C);
+      ANIM_deselect_keys_in_animation_editors(*C);
     }
 
     for (Object *ob_eval : objects_eval) {
-      Object *ob = DEG_get_original(ob_eval);
+      Object &ob = *DEG_get_original(ob_eval);
       vec[0] = -ob_eval->object_to_world().location()[0] +
                gridf * floorf(0.5f + ob_eval->object_to_world().location()[0] / gridf);
       vec[1] = -ob_eval->object_to_world().location()[1] +
@@ -231,7 +231,7 @@ static wmOperatorStatus snap_sel_to_grid_exec(bContext *C, wmOperator *op)
       vec[2] = -ob_eval->object_to_world().location()[2] +
                gridf * floorf(0.5f + ob_eval->object_to_world().location()[2] / gridf);
 
-      if (ob->parent) {
+      if (ob.parent) {
         float originmat[3][3];
         BKE_object_where_is_calc_ex(depsgraph, scene, nullptr, ob, originmat);
 
@@ -246,23 +246,23 @@ static wmOperatorStatus snap_sel_to_grid_exec(bContext *C, wmOperator *op)
       animrig::autokeyframe_object(C, scene, ob, ks);
 
       if (use_transform_data_origin) {
-        object::data_xform_container_item_ensure(xds, ob);
+        object::data_xform_container_item_ensure(*xds, ob);
       }
 
-      DEG_id_tag_update(&ob->id, ID_RECALC_TRANSFORM);
+      DEG_id_tag_update(&ob.id, ID_RECALC_TRANSFORM);
     }
 
     if (use_transform_skip_children) {
-      object::object_xform_skip_child_container_update_all(xcs, bmain, depsgraph);
+      object::object_xform_skip_child_container_update_all(*xcs, bmain, depsgraph);
       object::object_xform_skip_child_container_destroy(xcs);
     }
     if (use_transform_data_origin) {
-      object::data_xform_container_update_all(xds, bmain, depsgraph);
+      object::data_xform_container_update_all(*xds, bmain, depsgraph);
       object::data_xform_container_destroy(xds);
     }
   }
 
-  WM_event_add_notifier(C, NC_OBJECT | ND_TRANSFORM, nullptr);
+  WM_event_add_notifier(*C, NC_OBJECT | ND_TRANSFORM, nullptr);
 
   return OPERATOR_FINISHED;
 }
@@ -289,13 +289,13 @@ void VIEW3D_OT_snap_selected_to_grid(wmOperatorType *ot)
  * \{ */
 
 /* Return true if the bone or any of its parents has the given runtime flag set. */
-static bool pose_bone_runtime_flag_test_recursive(const bPoseChannel *pose_bone, int flag)
+static bool pose_bone_runtime_flag_test_recursive(const bPoseChannel &pose_bone, int flag)
 {
-  if (pose_bone->runtime.flag & flag) {
+  if (pose_bone.runtime.flag & flag) {
     return true;
   }
-  if (pose_bone->parent) {
-    return pose_bone_runtime_flag_test_recursive(pose_bone->parent, flag);
+  if (pose_bone.parent) {
+    return pose_bone_runtime_flag_test_recursive(*pose_bone.parent, flag);
   }
   return false;
 }
@@ -314,7 +314,7 @@ static bool pose_bone_runtime_flag_test_recursive(const bPoseChannel *pose_bone,
  * and be snapped by the selection pivot point (median, active),
  * or if every object origin should be snapped to the given location.
  */
-static bool snap_selected_to_location_rotation(bContext *C,
+static bool snap_selected_to_location_rotation(bContext &C,
                                                wmOperator *op,
                                                const float3 &target_loc_global,
                                                const View3DCursor *target_orientation_global,
@@ -323,11 +323,11 @@ static bool snap_selected_to_location_rotation(bContext *C,
                                                const bool use_toolsettings)
 {
   using namespace blender::ed;
-  Depsgraph *depsgraph = CTX_data_ensure_evaluated_depsgraph(C);
-  Scene *scene = CTX_data_scene(C);
-  Object *obedit = CTX_data_edit_object(C);
-  Object *obact = CTX_data_active_object(C);
-  View3D *v3d = CTX_wm_view3d(C);
+  const Depsgraph *depsgraph = CTX_data_ensure_evaluated_depsgraph(&C);
+  Scene *scene = CTX_data_scene(&C);
+  Object *obedit = CTX_data_edit_object(&C);
+  const Object *obact = CTX_data_active_object(&C);
+  const View3D *v3d = CTX_wm_view3d(C);
   TransVertStore tvs = {nullptr};
   TransVert *tv;
   float imat[3][3], bmat[3][3];
@@ -342,7 +342,7 @@ static bool snap_selected_to_location_rotation(bContext *C,
                                          float3x3::zero();
 
   if (use_offset) {
-    if ((pivot_point == V3D_AROUND_ACTIVE) && snap_calc_active_center(C, true, center_global)) {
+    if ((pivot_point == V3D_AROUND_ACTIVE) && snap_calc_active_center(&C, true, center_global)) {
       /* pass */
     }
     else {
@@ -353,27 +353,27 @@ static bool snap_selected_to_location_rotation(bContext *C,
 
   if (obedit) {
     float3 target_loc_local;
-    const Main *bmain = CTX_data_main(C);
-    ViewLayer *view_layer = CTX_data_view_layer(C);
+    const Main &bmain = *CTX_data_main(&C);
+    ViewLayer *view_layer = CTX_data_view_layer(&C);
     Vector<Object *> objects = BKE_view_layer_array_from_objects_in_edit_mode_unique_data(
-        *bmain, scene, view_layer, v3d);
+        bmain, scene, view_layer, v3d);
     for (const int ob_index : objects.index_range()) {
       obedit = objects[ob_index];
 
       if (obedit->type == OB_MESH) {
-        const BMesh *bm = BKE_editmesh_bmesh_ensure(obedit);
-        if (bm->totvertsel == 0) {
+        const BMesh &bm = *BKE_editmesh_bmesh_ensure(obedit);
+        if (bm.totvertsel == 0) {
           continue;
         }
       }
 
-      if (ed::object::shape_key_report_if_locked(obedit, op->reports)) {
+      if (ed::object::shape_key_report_if_locked(*obedit, op->reports)) {
         continue;
       }
 
-      if (ED_transverts_check_obedit(obedit)) {
-        const Object *ob_eval = DEG_get_evaluated(depsgraph, obedit);
-        ED_transverts_create_from_obedit(&tvs, ob_eval, 0);
+      if (ED_transverts_check_obedit(*obedit)) {
+        const Object &ob_eval = *DEG_get_evaluated(depsgraph, obedit);
+        ED_transverts_create_from_obedit(tvs, ob_eval, 0);
       }
 
       if (tvs.transverts_tot != 0) {
@@ -400,21 +400,21 @@ static bool snap_selected_to_location_rotation(bContext *C,
             copy_v3_v3(tv->loc, target_loc_local);
           }
         }
-        ED_transverts_update_obedit(&tvs, obedit);
+        ED_transverts_update_obedit(tvs, *obedit);
       }
-      ED_transverts_free(&tvs);
+      ED_transverts_free(tvs);
     }
   }
   else if (OBPOSE_FROM_OBACT(obact)) {
     KeyingSet *ks = animrig::get_keyingset_for_autokeying(scene, ANIM_KS_LOCATION_ID);
-    Main *bmain = CTX_data_main(C);
-    ViewLayer *view_layer = CTX_data_view_layer(C);
-    Vector<Object *> objects = BKE_object_pose_array_get(*bmain, scene, view_layer, v3d);
-    Depsgraph *depsgraph = CTX_data_depsgraph_pointer(C);
-    BKE_scene_graph_evaluated_ensure(depsgraph, bmain);
+    Main &bmain = *CTX_data_main(&C);
+    ViewLayer *view_layer = CTX_data_view_layer(&C);
+    Vector<Object *> objects = BKE_object_pose_array_get(bmain, scene, view_layer, v3d);
+    Depsgraph *depsgraph = CTX_data_depsgraph_pointer(&C);
+    BKE_scene_graph_evaluated_ensure(depsgraph, &bmain);
 
     for (Object *ob : objects) {
-      bArmature *arm = id_cast<bArmature *>(ob->data);
+      const bArmature *arm = id_cast<bArmature *>(ob->data);
       float3 target_loc_local;
 
       invert_m4_m4(ob->runtime->world_to_object.ptr(), ob->object_to_world().ptr());
@@ -439,12 +439,12 @@ static bool snap_selected_to_location_rotation(bContext *C,
         if ((pchan.runtime.flag & POSE_RUNTIME_TRANSFORM) &&
             /* check that our parents not transformed (if we have one) */
             ((pchan.parent &&
-              pose_bone_runtime_flag_test_recursive(pchan.parent, POSE_RUNTIME_TRANSFORM)) == 0))
+              pose_bone_runtime_flag_test_recursive(*pchan.parent, POSE_RUNTIME_TRANSFORM)) == 0))
         {
           /* Get position in pchan (pose) space. */
           float3 target_loc_pose;
 
-          Bone *bone = pchan.bone_get(*ob);
+          const Bone *bone = pchan.bone_get(*ob);
           if (use_offset) {
             mul_v3_m4v3(target_loc_pose, ob->object_to_world().ptr(), pchan.pose_mat[3]);
             add_v3_v3(target_loc_pose, offset_global);
@@ -463,14 +463,14 @@ static bool snap_selected_to_location_rotation(bContext *C,
           }
 
           if (use_rotation) {
-            BKE_pchan_mat3_to_rot(&pchan, target_rot_global.ptr(), false);
+            BKE_pchan_mat3_to_rot(pchan, target_rot_global.ptr(), false);
 
             if (pchan.rotmode == ROT_MODE_QUAT) {
               float quat[4];
               mat3_normalized_to_quat(quat, target_rot_global.ptr());
 
               if (use_toolsettings) {
-                BKE_pchan_protected_rotation_quaternion_set(&pchan, quat);
+                BKE_pchan_protected_rotation_quaternion_set(pchan, quat);
               }
               else {
                 copy_v4_v4(pchan.quat, quat);
@@ -479,10 +479,10 @@ static bool snap_selected_to_location_rotation(bContext *C,
             else if (pchan.rotmode == ROT_MODE_AXISANGLE) {
               float rot_axis[3];
               float rot_angle;
-              mat3_to_axis_angle(rot_axis, &rot_angle, target_rot_global.ptr());
+              mat3_to_axis_angle(rot_axis, rot_angle, target_rot_global.ptr());
 
               if (use_toolsettings) {
-                BKE_pchan_protected_rotation_axisangle_set(&pchan, rot_axis, rot_angle);
+                BKE_pchan_protected_rotation_axisangle_set(pchan, rot_axis, rot_angle);
               }
               else {
                 copy_v3_v3(pchan.rotAxis, rot_axis);
@@ -494,7 +494,7 @@ static bool snap_selected_to_location_rotation(bContext *C,
               mat3_to_eulO(rot_euler, pchan.rotmode, target_rot_global.ptr());
 
               if (use_toolsettings) {
-                BKE_pchan_protected_rotation_euler_set(&pchan, rot_euler);
+                BKE_pchan_protected_rotation_euler_set(pchan, rot_euler);
               }
               else {
                 copy_v3_v3(pchan.eul, rot_euler);
@@ -504,10 +504,10 @@ static bool snap_selected_to_location_rotation(bContext *C,
 
           /* copy new position */
           if (use_toolsettings) {
-            BKE_pchan_protected_location_set(&pchan, target_loc_pose);
+            BKE_pchan_protected_location_set(pchan, target_loc_pose);
 
             /* auto-keyframing */
-            animrig::autokeyframe_pchan(C, scene, ob, &pchan, ks);
+            animrig::autokeyframe_pchan(&C, scene, *ob, &pchan, ks);
           }
           else {
             copy_v3_v3(pchan.loc, target_loc_pose);
@@ -524,17 +524,17 @@ static bool snap_selected_to_location_rotation(bContext *C,
   }
   else {
     KeyingSet *ks = animrig::get_keyingset_for_autokeying(scene, ANIM_KS_LOCATION_ID);
-    Main *bmain = CTX_data_main(C);
-    Depsgraph *depsgraph = CTX_data_depsgraph_pointer(C);
-    BKE_scene_graph_evaluated_ensure(depsgraph, bmain);
+    Main &bmain = *CTX_data_main(&C);
+    Depsgraph *depsgraph = CTX_data_depsgraph_pointer(&C);
+    BKE_scene_graph_evaluated_ensure(depsgraph, &bmain);
 
     /* Reset flags. */
-    for (Object *ob = bmain->objects.first(); ob; ob = static_cast<Object *>(ob->id.next)) {
+    for (Object *ob = bmain.objects.first(); ob; ob = static_cast<Object *>(ob->id.next)) {
       ob->flag &= ~OB_DONE;
     }
 
     /* Build object array, tag objects we're transforming. */
-    ViewLayer *view_layer = CTX_data_view_layer(C);
+    ViewLayer *view_layer = CTX_data_view_layer(&C);
     Vector<Object *> objects;
     {
       FOREACH_SELECTED_EDITABLE_OBJECT_BEGIN (view_layer, v3d, ob) {
@@ -554,17 +554,17 @@ static bool snap_selected_to_location_rotation(bContext *C,
     object::XFormObjectData_Container *xds = nullptr;
 
     if (use_transform_skip_children) {
-      xcs = object::xform_skip_child_container_create();
+      xcs = &object::xform_skip_child_container_create();
       object::xform_skip_child_container_item_ensure_from_array(
-          xcs, *bmain, scene, view_layer, objects.data(), objects.size());
+          xcs, bmain, scene, view_layer, objects.data(), objects.size());
     }
     if (use_transform_data_origin) {
-      xds = object::data_xform_container_create();
+      xds = &object::data_xform_container_create();
 
       /* Initialize the transform data in a separate loop because the depsgraph
        * may be evaluated while setting the locations. */
       for (Object *ob : objects) {
-        object::data_xform_container_item_ensure(xds, ob);
+        object::data_xform_container_item_ensure(*xds, *ob);
       }
     }
 
@@ -576,7 +576,7 @@ static bool snap_selected_to_location_rotation(bContext *C,
       /* With offset enabled, skip child objects whose parents are also transformed
        * to avoid double transform. */
       if (use_offset) {
-        if (ob->parent && BKE_object_flag_test_recursive(ob->parent, OB_DONE)) {
+        if (ob->parent && BKE_object_flag_test_recursive(*ob->parent, OB_DONE)) {
           continue;
         }
       }
@@ -603,10 +603,10 @@ static bool snap_selected_to_location_rotation(bContext *C,
         float originmat[3][3], parentmat[4][4];
         /* Use the evaluated object here because sometimes
          * `ob->parent->runtime->curve_cache` is required. */
-        BKE_scene_graph_evaluated_ensure(depsgraph, bmain);
-        Object *ob_eval = DEG_get_evaluated(depsgraph, ob);
+        BKE_scene_graph_evaluated_ensure(depsgraph, &bmain);
+        Object &ob_eval = *DEG_get_evaluated(depsgraph, ob);
 
-        BKE_object_get_parent_matrix(ob_eval, ob_eval->parent, parentmat);
+        BKE_object_get_parent_matrix(ob_eval, ob_eval.parent, parentmat);
         mul_m3_m4m4(originmat, parentmat, ob->parentinv);
         invert_m3_m3(imat, originmat);
         mul_m3_v3(imat, target_loc_local);
@@ -614,10 +614,10 @@ static bool snap_selected_to_location_rotation(bContext *C,
       }
       if (use_toolsettings) {
         const float3 loc_final = float3(ob->loc) + target_loc_local;
-        BKE_object_protected_location_set(ob, loc_final);
+        BKE_object_protected_location_set(*ob, loc_final);
 
         /* auto-keyframing */
-        animrig::autokeyframe_object(C, scene, ob, ks);
+        animrig::autokeyframe_object(&C, scene, *ob, ks);
       }
       else {
         add_v3_v3(ob->loc, target_loc_local);
@@ -637,7 +637,7 @@ static bool snap_selected_to_location_rotation(bContext *C,
             mat3_normalized_to_quat(quat, target_rot.ptr());
           }
           if (use_toolsettings) {
-            BKE_object_protected_rotation_quaternion_set(ob, quat);
+            BKE_object_protected_rotation_quaternion_set(*ob, quat);
           }
           else {
             copy_v4_v4(ob->quat, quat);
@@ -651,10 +651,10 @@ static bool snap_selected_to_location_rotation(bContext *C,
             rot_angle = target_orientation_global->rotation_angle;
           }
           else {
-            mat3_to_axis_angle(rot_axis, &rot_angle, target_rot.ptr());
+            mat3_to_axis_angle(rot_axis, rot_angle, target_rot.ptr());
           }
           if (use_toolsettings) {
-            BKE_object_protected_rotation_axisangle_set(ob, rot_axis, rot_angle);
+            BKE_object_protected_rotation_axisangle_set(*ob, rot_axis, rot_angle);
           }
           else {
             copy_v3_v3(ob->rotAxis, rot_axis);
@@ -670,7 +670,7 @@ static bool snap_selected_to_location_rotation(bContext *C,
             mat3_to_eulO(rot_euler, ob->rotmode, target_rot.ptr());
           }
           if (use_toolsettings) {
-            BKE_object_protected_rotation_euler_set(ob, rot_euler);
+            BKE_object_protected_rotation_euler_set(*ob, rot_euler);
           }
           else {
             copy_v3_v3(ob->rot, rot_euler);
@@ -678,18 +678,18 @@ static bool snap_selected_to_location_rotation(bContext *C,
         }
 
         /* auto-keyframing */
-        animrig::autokeyframe_object(C, scene, ob, ks);
+        animrig::autokeyframe_object(&C, scene, *ob, ks);
       }
 
       DEG_id_tag_update(&ob->id, ID_RECALC_TRANSFORM);
     }
 
     if (use_transform_skip_children) {
-      object::object_xform_skip_child_container_update_all(xcs, bmain, depsgraph);
+      object::object_xform_skip_child_container_update_all(*xcs, &bmain, depsgraph);
       object::object_xform_skip_child_container_destroy(xcs);
     }
     if (use_transform_data_origin) {
-      object::data_xform_container_update_all(xds, bmain, depsgraph);
+      object::data_xform_container_update_all(*xds, &bmain, depsgraph);
       object::data_xform_container_destroy(xds);
     }
   }
@@ -699,7 +699,7 @@ static bool snap_selected_to_location_rotation(bContext *C,
   return true;
 }
 
-bool ED_view3d_snap_selected_to_location(bContext *C,
+bool ED_view3d_snap_selected_to_location(bContext &C,
                                          wmOperator *op,
                                          const float target_loc_global[3],
                                          const int pivot_point)
@@ -725,14 +725,14 @@ static wmOperatorStatus snap_selected_to_cursor_exec(bContext *C, wmOperator *op
   const bool use_offset = RNA_boolean_get(op->ptr, "use_offset");
   const bool use_rotation = RNA_boolean_get(op->ptr, "use_rotation");
 
-  Scene *scene = CTX_data_scene(C);
+  const Scene &scene = *CTX_data_scene(C);
 
-  const float *target_loc_global = scene->cursor.location;
-  const View3DCursor *snap_orientation = use_rotation ? &scene->cursor : nullptr;
-  const int pivot_point = scene->toolsettings->transform_pivot_point;
+  const float *target_loc_global = scene.cursor.location;
+  const View3DCursor *snap_orientation = use_rotation ? &scene.cursor : nullptr;
+  const int pivot_point = scene.toolsettings->transform_pivot_point;
 
   if (snap_selected_to_location_rotation(
-          C, op, target_loc_global, snap_orientation, use_offset, pivot_point, true))
+          *C, op, target_loc_global, snap_orientation, use_offset, pivot_point, true))
   {
     return OPERATOR_FINISHED;
   }
@@ -782,7 +782,7 @@ static wmOperatorStatus snap_selected_to_active_exec(bContext *C, wmOperator *op
     return OPERATOR_CANCELLED;
   }
 
-  if (!snap_selected_to_location_rotation(C, op, target_loc_global, nullptr, false, -1, true)) {
+  if (!snap_selected_to_location_rotation(*C, op, target_loc_global, nullptr, false, -1, true)) {
     return OPERATOR_CANCELLED;
   }
   return OPERATOR_FINISHED;
@@ -812,20 +812,20 @@ void VIEW3D_OT_snap_selected_to_active(wmOperatorType *ot)
 /** Snaps the 3D cursor location to its nearest point on the grid. */
 static wmOperatorStatus snap_curs_to_grid_exec(bContext *C, wmOperator * /*op*/)
 {
-  Scene *scene = CTX_data_scene(C);
-  ARegion *region = CTX_wm_region(C);
-  View3D *v3d = CTX_wm_view3d(C);
+  Scene &scene = *CTX_data_scene(C);
+  const ARegion &region = *CTX_wm_region(*C);
+  const View3D *v3d = CTX_wm_view3d(*C);
   float gridf, *curs;
 
-  gridf = ED_view3d_grid_view_scale(scene, v3d, region, nullptr);
-  curs = scene->cursor.location;
+  gridf = ED_view3d_grid_view_scale(&scene, v3d, region, nullptr);
+  curs = scene.cursor.location;
 
   curs[0] = gridf * floorf(0.5f + curs[0] / gridf);
   curs[1] = gridf * floorf(0.5f + curs[1] / gridf);
   curs[2] = gridf * floorf(0.5f + curs[2] / gridf);
 
-  WM_event_add_notifier(C, NC_SPACE | ND_SPACE_VIEW3D, nullptr); /* hrm */
-  DEG_id_tag_update(&scene->id, ID_RECALC_SYNC_TO_EVAL);
+  WM_event_add_notifier(*C, NC_SPACE | ND_SPACE_VIEW3D, nullptr); /* hrm */
+  DEG_id_tag_update(&scene.id, ID_RECALC_SYNC_TO_EVAL);
 
   return OPERATOR_FINISHED;
 }
@@ -855,7 +855,7 @@ void VIEW3D_OT_snap_cursor_to_grid(wmOperatorType *ot)
  * Returns the center position of a tracking marker visible on the viewport
  * (useful to snap to).
  */
-static void bundle_midpoint(Scene *scene, Object *ob, float r_vec[3])
+static void bundle_midpoint(Scene *scene, const Object &ob, float r_vec[3])
 {
   MovieClip *clip = BKE_object_movieclip_get(scene, ob, false);
   bool ok = false;
@@ -865,15 +865,15 @@ static void bundle_midpoint(Scene *scene, Object *ob, float r_vec[3])
     return;
   }
 
-  MovieTracking *tracking = &clip->tracking;
+  MovieTracking &tracking = clip->tracking;
 
-  copy_m4_m4(cammat, ob->object_to_world().ptr());
+  copy_m4_m4(cammat, ob.object_to_world().ptr());
 
   BKE_tracking_get_camera_object_matrix(ob, mat);
 
   INIT_MINMAX(min, max);
 
-  for (MovieTrackingObject &tracking_object : tracking->objects) {
+  for (MovieTrackingObject &tracking_object : tracking.objects) {
     float obmat[4][4];
 
     if (tracking_object.flag & TRACKING_OBJECT_CAMERA) {
@@ -883,7 +883,7 @@ static void bundle_midpoint(Scene *scene, Object *ob, float r_vec[3])
       float imat[4][4];
 
       BKE_tracking_camera_get_reconstructed_interpolate(
-          tracking, &tracking_object, scene->r.cfra, imat);
+          &tracking, tracking_object, scene->r.cfra, imat);
       invert_m4(imat);
 
       mul_m4_m4m4(obmat, cammat, imat);
@@ -904,16 +904,16 @@ static void bundle_midpoint(Scene *scene, Object *ob, float r_vec[3])
 }
 
 /** Snaps the 3D cursor location to the median point of the selection. */
-static bool snap_curs_to_sel_ex(bContext *C, const int pivot_point, float r_cursor[3])
+static bool snap_curs_to_sel_ex(const bContext &C, const int pivot_point, float r_cursor[3])
 {
-  Depsgraph *depsgraph = CTX_data_ensure_evaluated_depsgraph(C);
+  const Depsgraph *depsgraph = CTX_data_ensure_evaluated_depsgraph(&C);
   ViewLayer *view_layer_eval = DEG_get_evaluated_view_layer(depsgraph);
-  Object *obedit = CTX_data_edit_object(C);
-  const Main *bmain = CTX_data_main(C);
-  Scene *scene = CTX_data_scene(C);
-  View3D *v3d = CTX_wm_view3d(C);
+  Object *obedit = CTX_data_edit_object(&C);
+  const Main *bmain = CTX_data_main(&C);
+  Scene *scene = CTX_data_scene(&C);
+  const View3D *v3d = CTX_wm_view3d(C);
   TransVertStore tvs = {nullptr};
-  TransVert *tv;
+  const TransVert *tv;
   float bmat[3][3], vec[3], min[3], max[3];
   double3 centroid(0.0);
   int count = 0;
@@ -921,7 +921,7 @@ static bool snap_curs_to_sel_ex(bContext *C, const int pivot_point, float r_curs
   INIT_MINMAX(min, max);
 
   if (obedit) {
-    ViewLayer *view_layer = CTX_data_view_layer(C);
+    ViewLayer *view_layer = CTX_data_view_layer(&C);
     Vector<Object *> objects = BKE_view_layer_array_from_objects_in_edit_mode_unique_data(
         *bmain, scene, view_layer, CTX_wm_view3d(C));
     for (const int ob_index : objects.index_range()) {
@@ -929,45 +929,45 @@ static bool snap_curs_to_sel_ex(bContext *C, const int pivot_point, float r_curs
 
       /* We can do that quick check for meshes only... */
       if (obedit->type == OB_MESH) {
-        const BMesh *bm = BKE_editmesh_bmesh_ensure(obedit);
-        if (bm->totvertsel == 0) {
+        const BMesh &bm = *BKE_editmesh_bmesh_ensure(obedit);
+        if (bm.totvertsel == 0) {
           continue;
         }
       }
 
-      if (ED_transverts_check_obedit(obedit)) {
-        const Object *obedit_eval = DEG_get_evaluated(depsgraph, obedit);
-        ED_transverts_create_from_obedit(&tvs, obedit_eval, TM_ALL_JOINTS | TM_SKIP_HANDLES);
+      if (ED_transverts_check_obedit(*obedit)) {
+        const Object &obedit_eval = *DEG_get_evaluated(depsgraph, obedit);
+        ED_transverts_create_from_obedit(tvs, obedit_eval, TM_ALL_JOINTS | TM_SKIP_HANDLES);
       }
 
       count += tvs.transverts_tot;
       if (tvs.transverts_tot != 0) {
-        Object *obedit_eval = DEG_get_evaluated(depsgraph, obedit);
-        copy_m3_m4(bmat, obedit_eval->object_to_world().ptr());
+        const Object &obedit_eval = *DEG_get_evaluated(depsgraph, obedit);
+        copy_m3_m4(bmat, obedit_eval.object_to_world().ptr());
 
         tv = tvs.transverts;
         for (int i = 0; i < tvs.transverts_tot; i++, tv++) {
           copy_v3_v3(vec, tv->loc);
           mul_m3_v3(bmat, vec);
-          add_v3_v3(vec, obedit_eval->object_to_world().location());
+          add_v3_v3(vec, obedit_eval.object_to_world().location());
           centroid += double3(vec);
           minmax_v3v3_v3(min, max, vec);
         }
       }
-      ED_transverts_free(&tvs);
+      ED_transverts_free(tvs);
     }
   }
   else {
-    Object *obact = CTX_data_active_object(C);
+    Object *obact = CTX_data_active_object(&C);
 
     if (obact && (obact->mode & OB_MODE_POSE)) {
-      Object *obact_eval = DEG_get_evaluated(depsgraph, obact);
-      bArmature *arm = id_cast<bArmature *>(obact_eval->data);
-      for (bPoseChannel &pchan : obact_eval->pose->chanbase) {
-        if (ANIM_bonecoll_is_visible_pchan(arm, &pchan)) {
+      Object &obact_eval = *DEG_get_evaluated(depsgraph, obact);
+      const bArmature *arm = id_cast<bArmature *>(obact_eval.data);
+      for (const bPoseChannel &pchan : obact_eval.pose->chanbase) {
+        if (ANIM_bonecoll_is_visible_pchan(*arm, pchan)) {
           if (pchan.flag & POSE_SELECTED) {
             copy_v3_v3(vec, pchan.pose_head);
-            mul_m4_v3(obact_eval->object_to_world().ptr(), vec);
+            mul_m4_v3(obact_eval.object_to_world().ptr(), vec);
             centroid += double3(vec);
             minmax_v3v3_v3(min, max, vec);
             count++;
@@ -983,7 +983,7 @@ static bool snap_curs_to_sel_ex(bContext *C, const int pivot_point, float r_curs
         if (ob_eval->type == OB_CAMERA) {
           /* snap to bundles should happen only when bundles are visible */
           if (v3d->flag2 & V3D_SHOW_RECONSTRUCTION) {
-            bundle_midpoint(scene, DEG_get_original(ob_eval), vec);
+            bundle_midpoint(scene, *DEG_get_original(ob_eval), vec);
           }
         }
 
@@ -1011,11 +1011,11 @@ static bool snap_curs_to_sel_ex(bContext *C, const int pivot_point, float r_curs
 
 static wmOperatorStatus snap_curs_to_sel_exec(bContext *C, wmOperator * /*op*/)
 {
-  Scene *scene = CTX_data_scene(C);
-  const int pivot_point = scene->toolsettings->transform_pivot_point;
-  if (snap_curs_to_sel_ex(C, pivot_point, scene->cursor.location)) {
-    WM_event_add_notifier(C, NC_SPACE | ND_SPACE_VIEW3D, nullptr);
-    DEG_id_tag_update(&scene->id, ID_RECALC_SYNC_TO_EVAL);
+  Scene &scene = *CTX_data_scene(C);
+  const int pivot_point = scene.toolsettings->transform_pivot_point;
+  if (snap_curs_to_sel_ex(*C, pivot_point, scene.cursor.location)) {
+    WM_event_add_notifier(*C, NC_SPACE | ND_SPACE_VIEW3D, nullptr);
+    DEG_id_tag_update(&scene.id, ID_RECALC_SYNC_TO_EVAL);
 
     return OPERATOR_FINISHED;
   }
@@ -1049,22 +1049,22 @@ void VIEW3D_OT_snap_cursor_to_selected(wmOperatorType *ot)
  * NOTE: this could be exported to be a generic function.
  * see: #calculateCenterActive
  */
-static bool snap_calc_active_center(bContext *C, const bool select_only, float r_center[3])
+static bool snap_calc_active_center(const bContext *C, const bool select_only, float r_center[3])
 {
   Object *ob = CTX_data_active_object(C);
   if (ob == nullptr) {
     return false;
   }
-  return ed::object::calc_active_center(ob, select_only, r_center);
+  return ed::object::calc_active_center(*ob, select_only, r_center);
 }
 
 static wmOperatorStatus snap_curs_to_active_exec(bContext *C, wmOperator * /*op*/)
 {
-  Scene *scene = CTX_data_scene(C);
+  Scene &scene = *CTX_data_scene(C);
 
-  if (snap_calc_active_center(C, false, scene->cursor.location)) {
-    WM_event_add_notifier(C, NC_SPACE | ND_SPACE_VIEW3D, nullptr);
-    DEG_id_tag_update(&scene->id, ID_RECALC_SYNC_TO_EVAL);
+  if (snap_calc_active_center(C, false, scene.cursor.location)) {
+    WM_event_add_notifier(*C, NC_SPACE | ND_SPACE_VIEW3D, nullptr);
+    DEG_id_tag_update(&scene.id, ID_RECALC_SYNC_TO_EVAL);
 
     return OPERATOR_FINISHED;
   }
@@ -1095,13 +1095,13 @@ void VIEW3D_OT_snap_cursor_to_active(wmOperatorType *ot)
 /** Snaps the 3D cursor location to the origin and clears cursor rotation. */
 static wmOperatorStatus snap_curs_to_center_exec(bContext *C, wmOperator * /*op*/)
 {
-  Scene *scene = CTX_data_scene(C);
+  Scene &scene = *CTX_data_scene(C);
 
-  scene->cursor.set_matrix(float4x4::identity(), false);
+  scene.cursor.set_matrix(float4x4::identity(), false);
 
-  DEG_id_tag_update(&scene->id, ID_RECALC_SYNC_TO_EVAL);
+  DEG_id_tag_update(&scene.id, ID_RECALC_SYNC_TO_EVAL);
 
-  WM_event_add_notifier(C, NC_SPACE | ND_SPACE_VIEW3D, nullptr);
+  WM_event_add_notifier(*C, NC_SPACE | ND_SPACE_VIEW3D, nullptr);
   return OPERATOR_FINISHED;
 }
 
@@ -1146,22 +1146,22 @@ static std::optional<Bounds<float3>> bounds_min_max_with_transform(const float4x
       [](const Bounds<float3> &a, const Bounds<float3> &b) { return bounds::merge(a, b); });
 }
 
-bool ED_view3d_minmax_verts(const Scene *scene, Object *obedit, float r_min[3], float r_max[3])
+bool ED_view3d_minmax_verts(const Scene *scene, Object &obedit, float r_min[3], float r_max[3])
 {
   using namespace blender::ed;
   TransVertStore tvs = {nullptr};
-  TransVert *tv;
+  const TransVert *tv;
   float centroid[3], vec[3], bmat[3][3];
 
   /* Meta-balls are an exception. */
-  if (obedit->type == OB_MBALL) {
+  if (obedit.type == OB_MBALL) {
     float ob_min[3], ob_max[3];
     bool changed;
 
-    changed = BKE_mball_minmax_ex(id_cast<const MetaBall *>(obedit->data),
+    changed = BKE_mball_minmax_ex(*id_cast<const MetaBall *>(obedit.data),
                                   ob_min,
                                   ob_max,
-                                  obedit->object_to_world().ptr(),
+                                  obedit.object_to_world().ptr(),
                                   SELECT);
     if (changed) {
       minmax_v3v3_v3(r_min, r_max, ob_min);
@@ -1169,15 +1169,15 @@ bool ED_view3d_minmax_verts(const Scene *scene, Object *obedit, float r_min[3], 
     }
     return changed;
   }
-  if (obedit->type == OB_POINTCLOUD) {
-    const Object &ob_orig = *DEG_get_original(obedit);
+  if (obedit.type == OB_POINTCLOUD) {
+    const Object &ob_orig = *DEG_get_original(&obedit);
     const PointCloud &pointcloud = *id_cast<const PointCloud *>(ob_orig.data);
 
     IndexMaskMemory memory;
     const IndexMask mask = pointcloud::retrieve_selected_points(pointcloud, memory);
 
     const std::optional<Bounds<float3>> bounds = bounds_min_max_with_transform(
-        obedit->object_to_world(), pointcloud.positions(), mask);
+        obedit.object_to_world(), pointcloud.positions(), mask);
 
     if (bounds) {
       minmax_v3v3_v3(r_min, r_max, bounds->min);
@@ -1186,8 +1186,8 @@ bool ED_view3d_minmax_verts(const Scene *scene, Object *obedit, float r_min[3], 
     }
     return false;
   }
-  if (obedit->type == OB_CURVES) {
-    const Object &ob_orig = *DEG_get_original(obedit);
+  if (obedit.type == OB_CURVES) {
+    const Object &ob_orig = *DEG_get_original(&obedit);
     const Curves &curves_id = *id_cast<const Curves *>(ob_orig.data);
     const bke::CurvesGeometry &curves = curves_id.geometry.wrap();
 
@@ -1195,10 +1195,10 @@ bool ED_view3d_minmax_verts(const Scene *scene, Object *obedit, float r_min[3], 
     const IndexMask mask = curves::retrieve_selected_points(curves, memory);
 
     const bke::crazyspace::GeometryDeformation deformation =
-        bke::crazyspace::get_evaluated_curves_deformation(obedit, ob_orig);
+        bke::crazyspace::get_evaluated_curves_deformation(&obedit, ob_orig);
 
     const std::optional<Bounds<float3>> bounds = bounds_min_max_with_transform(
-        obedit->object_to_world(), deformation.positions, mask);
+        obedit.object_to_world(), deformation.positions, mask);
 
     if (bounds) {
       minmax_v3v3_v3(r_min, r_max, bounds->min);
@@ -1207,8 +1207,8 @@ bool ED_view3d_minmax_verts(const Scene *scene, Object *obedit, float r_min[3], 
     }
     return false;
   }
-  if (obedit->type == OB_GREASE_PENCIL) {
-    Object &ob_orig = *DEG_get_original(obedit);
+  if (obedit.type == OB_GREASE_PENCIL) {
+    Object &ob_orig = *DEG_get_original(&obedit);
     GreasePencil &grease_pencil = *id_cast<GreasePencil *>(ob_orig.data);
 
     std::optional<Bounds<float3>> bounds = std::nullopt;
@@ -1230,10 +1230,10 @@ bool ED_view3d_minmax_verts(const Scene *scene, Object *obedit, float r_min[3], 
 
       const bke::crazyspace::GeometryDeformation deformation =
           bke::crazyspace::get_evaluated_grease_pencil_drawing_deformation(
-              obedit, ob_orig, info.drawing);
+              &obedit, ob_orig, info.drawing);
 
       const bke::greasepencil::Layer &layer = grease_pencil.layer(info.layer_index);
-      const float4x4 layer_to_world = layer.to_world_space(*obedit);
+      const float4x4 layer_to_world = layer.to_world_space(obedit);
 
       bounds = bounds::merge(
           bounds, bounds_min_max_with_transform(layer_to_world, deformation.positions, points));
@@ -1248,25 +1248,25 @@ bool ED_view3d_minmax_verts(const Scene *scene, Object *obedit, float r_min[3], 
   }
 
   if (ED_transverts_check_obedit(obedit)) {
-    ED_transverts_create_from_obedit(&tvs, obedit, TM_ALL_JOINTS | TM_CALC_MAPLOC);
+    ED_transverts_create_from_obedit(tvs, obedit, TM_ALL_JOINTS | TM_CALC_MAPLOC);
   }
 
   if (tvs.transverts_tot == 0) {
     return false;
   }
 
-  copy_m3_m4(bmat, obedit->object_to_world().ptr());
+  copy_m3_m4(bmat, obedit.object_to_world().ptr());
 
   tv = tvs.transverts;
   for (int a = 0; a < tvs.transverts_tot; a++, tv++) {
     copy_v3_v3(vec, (tv->flag & TX_VERT_USE_MAPLOC) ? tv->maploc : tv->loc);
     mul_m3_v3(bmat, vec);
-    add_v3_v3(vec, obedit->object_to_world().location());
+    add_v3_v3(vec, obedit.object_to_world().location());
     add_v3_v3(centroid, vec);
     minmax_v3v3_v3(r_min, r_max, vec);
   }
 
-  ED_transverts_free(&tvs);
+  ED_transverts_free(tvs);
 
   return true;
 }

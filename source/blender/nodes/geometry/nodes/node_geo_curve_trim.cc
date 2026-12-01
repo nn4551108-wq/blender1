@@ -86,17 +86,17 @@ static void node_layout(ui::Layout &layout, bContext * /*C*/, PointerRNA *ptr)
 
 static void node_init(bNodeTree * /*tree*/, bNode *node)
 {
-  NodeGeometryCurveTrim *data = MEM_new<NodeGeometryCurveTrim>(__func__);
+  NodeGeometryCurveTrim &data = *MEM_new<NodeGeometryCurveTrim>(__func__);
 
-  data->mode = GEO_NODE_CURVE_SAMPLE_FACTOR;
-  node->storage = data;
+  data.mode = GEO_NODE_CURVE_SAMPLE_FACTOR;
+  node->storage = &data;
 }
 
 class SocketSearchOp {
  public:
   UString socket_name;
   GeometryNodeCurveSampleMode mode;
-  void operator()(LinkSearchOpParams &params)
+  void operator()(LinkSearchOpParams &params) const
   {
     bNode &node = params.add_node("GeometryNodeTrimCurve"_ustr);
     node_storage(node).mode = mode;
@@ -128,9 +128,9 @@ static void node_gather_link_searches(GatherLinkSearchOpParams &params)
 static bool trim_curves(const bke::CurvesGeometry &src_curves,
                         const GeometryNodeCurveSampleMode mode,
                         const fn::FieldContext &field_context,
-                        Field<bool> &selection_field,
-                        Field<float> &start_field,
-                        Field<float> &end_field,
+                        const Field<bool> &selection_field,
+                        const Field<float> &start_field,
+                        const Field<float> &end_field,
                         const AttributeFilter &attribute_filter,
                         bke::CurvesGeometry &dst_curves)
 {
@@ -157,9 +157,9 @@ static bool trim_curves(const bke::CurvesGeometry &src_curves,
 
 static void geometry_set_curve_trim(GeometrySet &geometry_set,
                                     const GeometryNodeCurveSampleMode mode,
-                                    Field<bool> &selection_field,
-                                    Field<float> &start_field,
-                                    Field<float> &end_field,
+                                    const Field<bool> &selection_field,
+                                    const Field<float> &start_field,
+                                    const Field<float> &end_field,
                                     const AttributeFilter &attribute_filter)
 {
   if (geometry_set.has_curves()) {
@@ -176,9 +176,9 @@ static void geometry_set_curve_trim(GeometrySet &geometry_set,
                     attribute_filter,
                     dst_curves))
     {
-      Curves *dst_curves_id = bke::curves_new_nomain(std::move(dst_curves));
-      bke::curves_copy_parameters(src_curves_id, *dst_curves_id);
-      geometry_set.replace_curves(dst_curves_id);
+      Curves &dst_curves_id = bke::curves_new_nomain(std::move(dst_curves));
+      bke::curves_copy_parameters(src_curves_id, dst_curves_id);
+      geometry_set.replace_curves(&dst_curves_id);
     }
   }
   if (geometry_set.has_grease_pencil()) {
@@ -267,7 +267,7 @@ static void node_rna(StructRNA *srna)
 static void node_register()
 {
   static bke::bNodeType ntype;
-  geo_node_type_base(&ntype, "GeometryNodeTrimCurve"_ustr, GEO_NODE_TRIM_CURVE);
+  geo_node_type_base(ntype, "GeometryNodeTrimCurve"_ustr, GEO_NODE_TRIM_CURVE);
   ntype.ui_name = "Trim Curve";
   ntype.ui_description = "Shorten curves by removing portions at the start or end";
   ntype.enum_name_legacy = "TRIM_CURVE";

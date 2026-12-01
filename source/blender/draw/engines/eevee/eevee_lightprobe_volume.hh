@@ -155,7 +155,7 @@ class IrradianceBake {
   void sync();
 
   /** True if the bake job should stop. */
-  bool should_break()
+  bool should_break() const
   {
     return do_break_;
   }
@@ -188,15 +188,15 @@ class IrradianceBake {
   void irradiance_capture();
 
   /** Read grid unpacked irradiance back to CPU and returns as a #LightProbeGridCacheFrame. */
-  LightProbeGridCacheFrame *read_result_unpacked();
+  LightProbeGridCacheFrame &read_result_unpacked();
   /** Read grid packed irradiance back to CPU and returns as a #LightProbeGridCacheFrame. */
-  LightProbeGridCacheFrame *read_result_packed();
+  LightProbeGridCacheFrame &read_result_packed();
 
  private:
   /** Read surfel data back to CPU into \a cache_frame. */
-  void read_surfels(LightProbeGridCacheFrame *cache_frame);
+  void read_surfels(LightProbeGridCacheFrame &cache_frame);
   /** Read virtual offset back to CPU into \a cache_frame. */
-  void read_virtual_offset(LightProbeGridCacheFrame *cache_frame);
+  void read_virtual_offset(LightProbeGridCacheFrame &cache_frame);
 };
 
 /**
@@ -256,7 +256,7 @@ class VolumeProbeModule {
     do_update_world_ = true;
   }
 
-  void set_view(View &view);
+  void set_view(const View &view);
   void viewport_draw(View &view, gpu::FrameBuffer *view_fb);
 
   Vector<IrradianceBrickPacked> bricks_alloc(int brick_len);

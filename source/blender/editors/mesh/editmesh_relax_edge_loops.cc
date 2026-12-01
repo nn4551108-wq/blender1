@@ -38,11 +38,11 @@ static const EnumPropertyItem prop_interpolation_items[] = {
 
 static wmOperatorStatus edbm_relax_edge_loops_exec(bContext *C, wmOperator *op)
 {
-  const Main *bmain = CTX_data_main(C);
+  const Main &bmain = *CTX_data_main(C);
   const Scene *scene = CTX_data_scene(C);
   ViewLayer *view_layer = CTX_data_view_layer(C);
   const Vector<Object *> objects = BKE_view_layer_array_from_objects_in_edit_mode_unique_data(
-      *bmain, scene, view_layer, CTX_wm_view3d(C));
+      bmain, scene, view_layer, CTX_wm_view3d(*C));
 
   const int interpolation = RNA_enum_get(op->ptr, "interpolation");
   const int iterations = RNA_int_get(op->ptr, "iterations");
@@ -52,21 +52,21 @@ static wmOperatorStatus edbm_relax_edge_loops_exec(bContext *C, wmOperator *op)
   bool has_faces_selected = false;
 
   for (Object *obedit : objects) {
-    BMesh *bm = BKE_editmesh_bmesh_ensure(obedit);
-    if (bm->totedgesel > 0) {
+    BMesh &bm = *BKE_editmesh_bmesh_ensure(obedit);
+    if (bm.totedgesel > 0) {
       has_edges_selected = true;
     }
 
-    if (bm->totfacesel > 0) {
+    if (bm.totfacesel > 0) {
       has_faces_selected = true;
       continue;
     }
 
-    if (bm->totedgesel < 2) {
+    if (bm.totedgesel < 2) {
       continue;
     }
 
-    if (!EDBM_op_callf(bm,
+    if (!EDBM_op_callf(&bm,
                        op,
                        "relax_edge_loops geom=%he interpolation=%i iterations=%i even_spacing=%b",
                        BM_ELEM_SELECT,
@@ -81,7 +81,7 @@ static wmOperatorStatus edbm_relax_edge_loops_exec(bContext *C, wmOperator *op)
     EDBMUpdate_Params params{};
     params.calc_looptris = true;
     params.calc_normals = true;
-    EDBM_update(id_cast<Mesh *>(obedit->data), &params);
+    EDBM_update(*id_cast<Mesh *>(obedit->data), params);
   }
 
   if (!changed_multi) {

@@ -69,7 +69,7 @@ IDProperty *ImBuf::metadata_for_write()
   }
   else if (!this->metadata_sharing_info->is_mutable()) {
     /* Copy on write. */
-    this->metadata_ptr = IDP_CopyProperty(this->metadata_ptr);
+    this->metadata_ptr = &IDP_CopyProperty(this->metadata_ptr);
     this->metadata_sharing_info = ImplicitSharingPtr<>(
         MEM_new<MetaDataImplicitSharing>(__func__, this->metadata_ptr));
   }
@@ -101,7 +101,7 @@ bool IMB_metadata_get_field(const IDProperty *metadata, const char *key, Mutable
     return false;
   }
 
-  IDProperty *prop = IDP_GetPropertyFromGroup(metadata, key);
+  const IDProperty *prop = IDP_GetPropertyFromGroup(metadata, key);
 
   if (prop && prop->type == IDP_STRING) {
     STRNCPY(value, IDP_string_get(prop));
@@ -110,11 +110,11 @@ bool IMB_metadata_get_field(const IDProperty *metadata, const char *key, Mutable
   return false;
 }
 
-void IMB_metadata_copy(ImBuf *ibuf_dst, const ImBuf *ibuf_src)
+void IMB_metadata_copy(ImBuf &ibuf_dst, const ImBuf *ibuf_src)
 {
-  BLI_assert(ibuf_dst != ibuf_src);
-  ibuf_dst->metadata_ptr = ibuf_src->metadata_ptr;
-  ibuf_dst->metadata_sharing_info = ibuf_src->metadata_sharing_info;
+  BLI_assert(&ibuf_dst != ibuf_src);
+  ibuf_dst.metadata_ptr = ibuf_src->metadata_ptr;
+  ibuf_dst.metadata_sharing_info = ibuf_src->metadata_sharing_info;
 }
 
 void IMB_metadata_set_field(IDProperty *metadata, const char *key, const char *value)
@@ -136,9 +136,9 @@ void IMB_metadata_set_field(IDProperty *metadata, const char *key, const char *v
   }
 }
 
-void IMB_metadata_foreach(const ImBuf *ibuf, IMBMetadataForeachCb callback, void *userdata)
+void IMB_metadata_foreach(const ImBuf &ibuf, IMBMetadataForeachCb callback, void *userdata)
 {
-  const IDProperty *metadata = ibuf->metadata();
+  const IDProperty *metadata = ibuf.metadata();
   if (metadata == nullptr) {
     return;
   }

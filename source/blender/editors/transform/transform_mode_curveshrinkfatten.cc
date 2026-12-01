@@ -40,17 +40,17 @@ static void applyCurveShrinkFatten(TransInfo *t)
 
   ratio = t->values[0] + t->values_modal_offset[0];
 
-  transform_snap_increment(t, &ratio);
+  transform_snap_increment(*t, &ratio);
 
-  applyNumInput(&t->num, &ratio);
+  applyNumInput(t->num, &ratio);
 
   t->values_final[0] = ratio;
 
   /* Header print for NumInput. */
-  if (hasNumInput(&t->num)) {
+  if (hasNumInput(t->num)) {
     char c[NUM_STR_REP_LEN];
 
-    outputNumInput(&(t->num), c, t->scene->unit);
+    outputNumInput((t->num), c, t->scene->unit);
     SNPRINTF_UTF8(str, IFACE_("Shrink/Fatten: %s"), c);
   }
   else {
@@ -80,7 +80,7 @@ static void applyCurveShrinkFatten(TransInfo *t)
     }
   }
 
-  recalc_data(t);
+  recalc_data(*t);
 
   ED_area_status_text(t->area, str);
 }
@@ -89,7 +89,7 @@ static void initCurveShrinkFatten(TransInfo *t, wmOperator * /*op*/)
 {
   t->mode = TFM_CURVE_SHRINKFATTEN;
 
-  initMouseInputMode(t, &t->mouse, INPUT_SPRING);
+  initMouseInputMode(*t, t->mouse, INPUT_SPRING);
 
   t->idx_max = 0;
   t->num.idx_max = 0;
@@ -117,7 +117,7 @@ static void initCurveShrinkFatten(TransInfo *t, wmOperator * /*op*/)
        * true for three individual handles selected. Note the layout/order of TransData is
        * different for Curve vs. Curves (Curves have the control point first, Curve has it in the
        * middle), so check this explicitly. */
-      TransDataContainer *tc = TRANS_DATA_CONTAINER_FIRST_OK(t);
+      const TransDataContainer *tc = TRANS_DATA_CONTAINER_FIRST_OK(t);
 
       if (t->data_type == &TransConvertType_Curve) {
         use_scaling_factor = tc->data[1].val != nullptr;
@@ -131,8 +131,8 @@ static void initCurveShrinkFatten(TransInfo *t, wmOperator * /*op*/)
     }
 
     if (use_scaling_factor) {
-      RegionView3D *rv3d = static_cast<RegionView3D *>(t->region->regiondata);
-      scale_factor = rv3d->pixsize * t->mouse.factor * t->zfac;
+      const RegionView3D &rv3d = *static_cast<RegionView3D *>(t->region->regiondata);
+      scale_factor = rv3d.pixsize * t->mouse.factor * t->zfac;
     }
   }
   t->custom.mode.data = POINTER_FROM_UINT(float_as_uint(scale_factor));

@@ -22,7 +22,7 @@ class GHOST_DropTargetX11 {
    * \param window: The window to register as drop target.
    * \param system: The associated system.
    */
-  GHOST_DropTargetX11(GHOST_WindowX11 *window, GHOST_SystemX11 *system);
+  GHOST_DropTargetX11(GHOST_WindowX11 &window, GHOST_SystemX11 &system);
 
   /**
    * Destructor
@@ -55,7 +55,7 @@ class GHOST_DropTargetX11 {
   /**
    * Uninitialized XDND and all related X atoms
    */
-  void Uninitialize();
+  void Uninitialize() const;
 
   /**
    * Get data to be passed to event from text/URI-list mime type
@@ -63,14 +63,14 @@ class GHOST_DropTargetX11 {
    * \param dropBufferSize: Size of dropped buffer.
    * \return pointer to newly created GHOST data.
    */
-  void *getURIListGhostData(const unsigned char *dropBuffer, int dropBufferSize);
+  void *getURIListGhostData(const unsigned char *dropBuffer, int dropBufferSize) const;
 
   /**
    * Fully decode file URL (i.e. converts `file:///a%20b/test` to `/a b/test`)
    * \param fileUrl: - file path URL to be fully decoded.
    * \return decoded file path (result should be free-d).
    */
-  char *FileUrlDecode(const char *fileUrl);
+  char *FileUrlDecode(const char *fileUrl) const;
 
   /* The associated GHOST_WindowWin32. */
   GHOST_WindowX11 *window_;

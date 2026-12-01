@@ -33,26 +33,26 @@ namespace libmv {
 namespace {
 
 void GetImagesInMarkers(const vector<Marker>& markers,
-                        int* image1,
-                        int* image2) {
+                        int& image1,
+                        int& image2) {
   if (markers.size() < 2) {
     return;
   }
-  *image1 = markers[0].image;
+  image1 = markers[0].image;
   for (int i = 1; i < markers.size(); ++i) {
-    if (markers[i].image != *image1) {
-      *image2 = markers[i].image;
+    if (markers[i].image != image1) {
+      image2 = markers[i].image;
       return;
     }
   }
-  *image2 = -1;
+  image2 = -1;
   LOG(FATAL) << "Only one image in the markers.";
 }
 
 }  // namespace
 
 bool EuclideanReconstructTwoFrames(const vector<Marker>& markers,
-                                   EuclideanReconstruction* reconstruction) {
+                                   EuclideanReconstruction& reconstruction) {
   if (markers.size() < 16) {
     LG << "Not enough markers to initialize from two frames: "
        << markers.size();
@@ -60,18 +60,18 @@ bool EuclideanReconstructTwoFrames(const vector<Marker>& markers,
   }
 
   int image1, image2;
-  GetImagesInMarkers(markers, &image1, &image2);
+  GetImagesInMarkers(markers, image1, image2);
 
   Mat x1, x2;
-  CoordinatesForMarkersInImage(markers, image1, &x1);
-  CoordinatesForMarkersInImage(markers, image2, &x2);
+  CoordinatesForMarkersInImage(markers, image1, x1);
+  CoordinatesForMarkersInImage(markers, image2, x2);
 
   Mat3 F;
-  NormalizedEightPointSolver(x1, x2, &F);
+  NormalizedEightPointSolver(x1, x2, F);
 
   // The F matrix should be an E matrix, but squash it just to be sure.
   Mat3 E;
-  FundamentalToEssential(F, &E);
+  FundamentalToEssential(F, E);
 
   // Recover motion between the two images. Since this function assumes a
   // calibrated camera, use the identity for K.
@@ -79,14 +79,14 @@ bool EuclideanReconstructTwoFrames(const vector<Marker>& markers,
   Vec3 t;
   Mat3 K = Mat3::Identity();
   if (!MotionFromEssentialAndCorrespondence(
-          E, K, x1.col(0), K, x2.col(0), &R, &t)) {
+          E, K, x1.col(0), K, x2.col(0), R, t)) {
     LG << "Failed to compute R and t from E and K.";
     return false;
   }
 
   // Image 1 gets the reference frame, image 2 gets the relative motion.
-  reconstruction->InsertCamera(image1, Mat3::Identity(), Vec3::Zero());
-  reconstruction->InsertCamera(image2, R, t);
+  reconstruction.InsertCamera(image1, Mat3::Identity(), Vec3::Zero());
+  reconstruction.InsertCamera(image2, R, t);
 
   LG << "From two frame reconstruction got:\nR:\n"
      << R << "\nt:" << t.transpose();
@@ -146,14 +146,14 @@ bool ProjectiveReconstructTwoFrames(const vector<Marker>& markers,
   }
 
   int image1, image2;
-  GetImagesInMarkers(markers, &image1, &image2);
+  GetImagesInMarkers(markers, image1, image2);
 
   Mat x1, x2;
-  CoordinatesForMarkersInImage(markers, image1, &x1);
-  CoordinatesForMarkersInImage(markers, image2, &x2);
+  CoordinatesForMarkersInImage(markers, image1, x1);
+  CoordinatesForMarkersInImage(markers, image2, x2);
 
   Mat3 F;
-  NormalizedEightPointSolver(x1, x2, &F);
+  NormalizedEightPointSolver(x1, x2, F);
 
   // XXX Verify sampson distance.
 #if 0
@@ -184,7 +184,7 @@ bool ProjectiveReconstructTwoFrames(const vector<Marker>& markers,
   Mat34 P1 = Mat34::Zero();
   P1.block<3, 3>(0, 0) = Mat3::Identity();
   Mat34 P2;
-  ProjectionsFromFundamental(F, &P1, &P2);
+  ProjectionsFromFundamental(F, P1, P2);
 
   reconstruction->InsertCamera(image1, P1);
   reconstruction->InsertCamera(image2, P2);

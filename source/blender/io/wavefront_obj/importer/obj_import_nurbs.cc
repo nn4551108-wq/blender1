@@ -25,17 +25,18 @@
 
 namespace blender::io::obj {
 
-Curves *io::obj::CurveFromGeometry::create_curve(const OBJImportParams &import_params)
+Curves &io::obj::CurveFromGeometry::create_curve(const OBJImportParams &import_params) const
 {
   BLI_assert(!curve_geometry_.nurbs_element_.curv_indices.is_empty());
 
-  Curves *curves_id = bke::curves_new_nomain(0, 0);
-  bke::CurvesGeometry &curves = curves_id->geometry.wrap();
+  Curves &curves_id = bke::curves_new_nomain(0, 0);
+  bke::CurvesGeometry &curves = curves_id.geometry.wrap();
   this->create_nurbs(curves, import_params);
   return curves_id;
 }
 
-Object *CurveFromGeometry::create_curve_object(Main *bmain, const OBJImportParams &import_params)
+Object *CurveFromGeometry::create_curve_object(Main *bmain,
+                                               const OBJImportParams &import_params) const
 {
   if (curve_geometry_.nurbs_element_.curv_indices.is_empty()) {
     return nullptr;
@@ -50,7 +51,7 @@ Object *CurveFromGeometry::create_curve_object(Main *bmain, const OBJImportParam
   }
 
   Curve *curve = BKE_curve_add(bmain, ob_name.c_str(), OB_CURVES_LEGACY);
-  Object *obj = BKE_object_add_only_object(bmain, OB_CURVES_LEGACY, ob_name.c_str());
+  Object &obj = *BKE_object_add_only_object(bmain, OB_CURVES_LEGACY, ob_name.c_str());
 
   curve->flag = CU_3D;
   curve->resolu = curve->resolv = 12;
@@ -58,13 +59,13 @@ Object *CurveFromGeometry::create_curve_object(Main *bmain, const OBJImportParam
   curve->actnu = 0;
 
   Nurb *nurb = MEM_new<Nurb>(__func__);
-  BLI_addtail(BKE_curve_nurbs_get(curve), nurb);
-  this->create_nurbs(curve, import_params);
+  BLI_addtail(BKE_curve_nurbs_get(*curve), nurb);
+  this->create_nurbs(*curve, import_params);
 
-  obj->data = id_cast<ID *>(curve);
+  obj.data = id_cast<ID *>(curve);
   transform_object(obj, import_params);
 
-  return obj;
+  return &obj;
 }
 
 static int8_t get_valid_nurbs_degree(const NurbsElement &element)
@@ -90,11 +91,11 @@ static int repeating_cyclic_point_num(const int8_t order, const Span<float> knot
   return order - multiplicity.first();
 }
 
-void CurveFromGeometry::create_nurbs(Curve *curve, const OBJImportParams &import_params)
+void CurveFromGeometry::create_nurbs(Curve &curve, const OBJImportParams &import_params) const
 {
   const NurbsElement &nurbs_geometry = curve_geometry_.nurbs_element_;
   const int8_t degree = get_valid_nurbs_degree(nurbs_geometry);
-  Nurb *nurb = curve->nurb.first();
+  Nurb *nurb = curve.nurb.first();
 
   nurb->type = CU_NURBS;
   nurb->flag = CU_SMOOTH;
@@ -105,7 +106,7 @@ void CurveFromGeometry::create_nurbs(Curve *curve, const OBJImportParams &import
   /* Total points = pntsu * pntsv. */
   nurb->pntsv = 1;
   nurb->orderu = nurb->orderv = degree + 1;
-  nurb->resolu = nurb->resolv = curve->resolu;
+  nurb->resolu = nurb->resolv = curve.resolu;
 
   const Vector<int> multiplicity = bke::curves::nurbs::calculate_multiplicity_sequence(
       nurbs_geometry.parm);
@@ -118,7 +119,7 @@ void CurveFromGeometry::create_nurbs(Curve *curve, const OBJImportParams &import
   const Span<int> indices = nurbs_geometry.curv_indices.as_span().slice(
       nurbs_geometry.curv_indices.index_range().drop_back(repeated_points));
 
-  BKE_nurb_points_add(nurb, indices.size());
+  BKE_nurb_points_add(*nurb, indices.size());
   for (const int i : indices.index_range()) {
     BPoint &bpoint = nurb->bp[i];
     copy_v3_v3(bpoint.vec, global_vertices_.vertices[indices[i]]);
@@ -139,7 +140,7 @@ void CurveFromGeometry::create_nurbs(Curve *curve, const OBJImportParams &import
 }
 
 void CurveFromGeometry::create_nurbs(bke::CurvesGeometry &curves,
-                                     const OBJImportParams &import_params)
+                                     const OBJImportParams &import_params) const
 {
   const NurbsElement &nurbs_geometry = curve_geometry_.nurbs_element_;
   const int8_t degree = get_valid_nurbs_degree(nurbs_geometry);
@@ -361,7 +362,7 @@ eNurbKnotFlag CurveFromGeometry::detect_knot_mode(const OBJImportParams &import_
                                                   const int8_t degree,
                                                   const Span<int> indices,
                                                   const Span<float> knots,
-                                                  const Span<int> multiplicity)
+                                                  const Span<int> multiplicity) const
 {
   eNurbKnotFlag knot_mode = {};
 

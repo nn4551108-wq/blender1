@@ -130,7 +130,7 @@ void node_operatortypes()
   }
 }
 
-void node_keymap(wmKeyConfig *keyconf)
+void node_keymap(wmKeyConfig &keyconf)
 {
   /* Entire Editor only ----------------- */
   WM_keymap_ensure(keyconf, "Node Generic", SPACE_NODE, RGN_TYPE_WINDOW);
@@ -153,19 +153,19 @@ void ED_operatormacros_node()
                                     "Link Viewer",
                                     "Select node and link it to a viewer node",
                                     OPTYPE_UNDO);
-  mot = WM_operatortype_macro_define(ot, "NODE_OT_select");
+  mot = &WM_operatortype_macro_define(*ot, "NODE_OT_select");
   RNA_boolean_set(mot->ptr, "extend", false);
   RNA_boolean_set(mot->ptr, "socket_select", true);
   RNA_boolean_set(mot->ptr, "clear_viewer", true);
-  WM_operatortype_macro_define(ot, "NODE_OT_link_viewer");
+  WM_operatortype_macro_define(*ot, "NODE_OT_link_viewer");
 
   ot = WM_operatortype_append_macro(
       "NODE_OT_join_named",
       "Join in Named Frame",
       "Create a new frame node around the selected nodes and name it immediately",
       OPTYPE_UNDO);
-  WM_operatortype_macro_define(ot, "NODE_OT_join");
-  mot = WM_operatortype_macro_define(ot, "WM_OT_call_panel");
+  WM_operatortype_macro_define(*ot, "NODE_OT_join");
+  mot = &WM_operatortype_macro_define(*ot, "WM_OT_call_panel");
   RNA_string_set(mot->ptr, "name", "TOPBAR_PT_name");
   RNA_boolean_set(mot->ptr, "keep_open", false);
 
@@ -173,18 +173,18 @@ void ED_operatormacros_node()
                                     "Move and Attach",
                                     "Move nodes and attach to frame",
                                     OPTYPE_UNDO | OPTYPE_REGISTER);
-  mot = WM_operatortype_macro_define(ot, "TRANSFORM_OT_translate");
-  WM_operatortype_macro_define(ot, "NODE_OT_attach");
+  mot = &WM_operatortype_macro_define(*ot, "TRANSFORM_OT_translate");
+  WM_operatortype_macro_define(*ot, "NODE_OT_attach");
 
   /* `NODE_OT_translate_attach` with remove_on_cancel set to true. */
   ot = WM_operatortype_append_macro("NODE_OT_translate_attach_remove_on_cancel",
                                     "Move and Attach",
                                     "Move nodes and attach to frame",
                                     OPTYPE_UNDO | OPTYPE_REGISTER);
-  mot = WM_operatortype_macro_define(ot, "TRANSFORM_OT_translate");
+  mot = &WM_operatortype_macro_define(*ot, "TRANSFORM_OT_translate");
   RNA_boolean_set(mot->ptr, "remove_on_cancel", true);
   RNA_boolean_set(mot->ptr, "view2d_edge_pan", true);
-  WM_operatortype_macro_define(ot, "NODE_OT_attach");
+  WM_operatortype_macro_define(*ot, "NODE_OT_attach");
 
   /* NOTE: Currently not in a default keymap or menu due to messy keymaps
    * and tricky invoke functionality.
@@ -194,62 +194,62 @@ void ED_operatormacros_node()
                                     "Detach and Move",
                                     "Detach nodes, move and attach to frame",
                                     OPTYPE_UNDO | OPTYPE_REGISTER);
-  WM_operatortype_macro_define(ot, "NODE_OT_detach");
-  mot = WM_operatortype_macro_define(ot, "TRANSFORM_OT_translate");
-  WM_operatortype_macro_define(ot, "NODE_OT_attach");
+  WM_operatortype_macro_define(*ot, "NODE_OT_detach");
+  mot = &WM_operatortype_macro_define(*ot, "TRANSFORM_OT_translate");
+  WM_operatortype_macro_define(*ot, "NODE_OT_attach");
 
   ot = WM_operatortype_append_macro("NODE_OT_duplicate_move",
                                     "Duplicate",
                                     "Duplicate selected nodes and move them",
                                     OPTYPE_UNDO | OPTYPE_REGISTER);
-  mot = WM_operatortype_macro_define(ot, "NODE_OT_duplicate");
+  mot = &WM_operatortype_macro_define(*ot, "NODE_OT_duplicate");
   RNA_boolean_set(mot->ptr, "linked", false);
-  WM_operatortype_macro_define(ot, "NODE_OT_translate_attach");
+  WM_operatortype_macro_define(*ot, "NODE_OT_translate_attach");
 
   ot = WM_operatortype_append_macro(
       "NODE_OT_duplicate_move_linked",
       "Duplicate Linked",
       "Duplicate selected nodes, but not their node trees, and move them",
       OPTYPE_UNDO | OPTYPE_REGISTER);
-  mot = WM_operatortype_macro_define(ot, "NODE_OT_duplicate");
+  mot = &WM_operatortype_macro_define(*ot, "NODE_OT_duplicate");
   RNA_boolean_set(mot->ptr, "linked", true);
-  WM_operatortype_macro_define(ot, "NODE_OT_translate_attach");
+  WM_operatortype_macro_define(*ot, "NODE_OT_translate_attach");
 
   /* modified operator call for duplicating with input links */
   ot = WM_operatortype_append_macro("NODE_OT_duplicate_move_keep_inputs",
                                     "Duplicate",
                                     "Duplicate selected nodes keeping input links and move them",
                                     OPTYPE_UNDO | OPTYPE_REGISTER);
-  mot = WM_operatortype_macro_define(ot, "NODE_OT_duplicate");
+  mot = &WM_operatortype_macro_define(*ot, "NODE_OT_duplicate");
   RNA_boolean_set(mot->ptr, "keep_inputs", true);
-  WM_operatortype_macro_define(ot, "NODE_OT_translate_attach");
+  WM_operatortype_macro_define(*ot, "NODE_OT_translate_attach");
 
   ot = WM_operatortype_append_macro("NODE_OT_move_detach_links",
                                     "Detach",
                                     "Move a node to detach links",
                                     OPTYPE_UNDO | OPTYPE_REGISTER);
-  WM_operatortype_macro_define(ot, "NODE_OT_links_detach");
-  WM_operatortype_macro_define(ot, "TRANSFORM_OT_translate");
+  WM_operatortype_macro_define(*ot, "NODE_OT_links_detach");
+  WM_operatortype_macro_define(*ot, "TRANSFORM_OT_translate");
 
   ot = WM_operatortype_append_macro("NODE_OT_move_detach_links_release",
                                     "Detach",
                                     "Move a node to detach links",
                                     OPTYPE_UNDO | OPTYPE_REGISTER);
-  WM_operatortype_macro_define(ot, "NODE_OT_links_detach");
-  WM_operatortype_macro_define(ot, "NODE_OT_translate_attach");
+  WM_operatortype_macro_define(*ot, "NODE_OT_links_detach");
+  WM_operatortype_macro_define(*ot, "NODE_OT_translate_attach");
 
   ot = WM_operatortype_append_macro("NODE_OT_delete_copy_reconnect",
                                     "Delete with Copy and Reconnect",
                                     "Copy nodes to clipboard, remove and reconnect them.",
                                     OPTYPE_UNDO | OPTYPE_REGISTER);
-  WM_operatortype_macro_define(ot, "NODE_OT_clipboard_copy");
-  WM_operatortype_macro_define(ot, "NODE_OT_delete_reconnect");
+  WM_operatortype_macro_define(*ot, "NODE_OT_clipboard_copy");
+  WM_operatortype_macro_define(*ot, "NODE_OT_delete_reconnect");
 
   ot = WM_operatortype_append_macro("NODE_OT_duplicate_compositing_node_group",
                                     "New Compositing Node Group",
                                     "Duplicate the currently assigned compositing node group.",
                                     OPTYPE_UNDO | OPTYPE_REGISTER);
-  WM_operatortype_macro_define(ot, "SCENE_OT_duplicate_compositor_effect_node_group");
+  WM_operatortype_macro_define(*ot, "SCENE_OT_duplicate_compositor_effect_node_group");
 }
 
 }  // namespace blender

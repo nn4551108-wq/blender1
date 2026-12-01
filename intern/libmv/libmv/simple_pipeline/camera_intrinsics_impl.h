@@ -33,7 +33,7 @@ struct ApplyIntrinsicsFunction {
                           double* warp_x,
                           double* warp_y) {
     double normalized_x, normalized_y;
-    intrinsics.ImageSpaceToNormalized(x, y, &normalized_x, &normalized_y);
+    intrinsics.ImageSpaceToNormalized(x, y, normalized_x, normalized_y);
     intrinsics.ApplyIntrinsics(normalized_x, normalized_y, warp_x, warp_y);
   }
 };
@@ -45,9 +45,9 @@ struct InvertIntrinsicsFunction {
                            double* warp_x,
                            double* warp_y) {
     double normalized_x, normalized_y;
-    intrinsics.InvertIntrinsics(x, y, &normalized_x, &normalized_y);
+    intrinsics.InvertIntrinsics(x, y, normalized_x, normalized_y);
     intrinsics.NormalizedToImageSpace(
-        normalized_x, normalized_y, warp_x, warp_y);
+        normalized_x, normalized_y, *warp_x, *warp_y);
   }
 };
 
@@ -130,7 +130,7 @@ void LookupWarpGrid::Apply(const PixelType* input_buffer,
                            int width,
                            int height,
                            int channels,
-                           PixelType* output_buffer) {
+                           PixelType* output_buffer) const {
   parallel_for(0, height, [&](const int y) {
     for (int x = 0; x < width; x++) {
       Offset offset = offset_[y * width + x];

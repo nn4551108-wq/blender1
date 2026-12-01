@@ -31,7 +31,7 @@ template<typename Child> class TemplatedConstraintSet : public ConstraintSet {
 
   void solve_sequential(const ConstraintSetParams &params,
                         GaussSeidelUpdater &updater,
-                        const IndexMask &mask) override
+                        const IndexMask &mask) const override
   {
     const Child &self = static_cast<const Child &>(*this);
     mask.foreach_index(

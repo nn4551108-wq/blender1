@@ -29,7 +29,7 @@ class ClampWrapperFunction : public mf::MultiFunction {
  public:
   ClampWrapperFunction(const mf::MultiFunction &fn) : fn_(fn)
   {
-    this->set_signature(&fn.signature());
+    this->set_signature(fn.signature());
   }
 
   void call(const IndexMask &mask, mf::Params params, mf::Context context) const override

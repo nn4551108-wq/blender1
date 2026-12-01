@@ -35,7 +35,7 @@ class SeparateTransformFunction : public mf::MultiFunction {
       builder.single_output<float3>("Scale", mf::ParamFlag::SupportsUnusedOutput);
       return signature;
     }();
-    this->set_signature(&signature);
+    this->set_signature(signature);
   }
 
   void call(const IndexMask &mask, mf::Params params, mf::Context /*context*/) const override
@@ -105,19 +105,19 @@ static void node_eval_inverse(inverse_eval::InverseEvalParams &params)
                    math::from_loc_rot_scale<float4x4>(translation, rotation, scale));
 }
 
-static int node_gpu_material(GPUMaterial *mat,
-                             bNode *node,
+static int node_gpu_material(GPUMaterial &mat,
+                             bNode &node,
                              bNodeExecData * /*execdata*/,
                              GPUNodeStack *in,
                              GPUNodeStack *out)
 {
-  return GPU_stack_link(mat, node, "separate_transform", in, out);
+  return GPU_stack_link(mat, &node, "separate_transform", in, out);
 }
 
 static void node_register()
 {
   static bke::bNodeType ntype;
-  fn_cmp_node_type_base(&ntype, "FunctionNodeSeparateTransform"_ustr, FN_NODE_SEPARATE_TRANSFORM);
+  fn_cmp_node_type_base(ntype, "FunctionNodeSeparateTransform"_ustr, FN_NODE_SEPARATE_TRANSFORM);
   ntype.ui_name = "Separate Transform";
   ntype.ui_description =
       "Split a transformation matrix into a translation vector, a rotation, and a scale vector";

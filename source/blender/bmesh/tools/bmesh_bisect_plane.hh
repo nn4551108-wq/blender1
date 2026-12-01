@@ -19,7 +19,7 @@ namespace blender {
  * vertices used by tagged edges are tagged too.
  * \param oflag_center: Operator flag, enabled for geometry on the axis (existing and created)
  */
-void BM_mesh_bisect_plane(BMesh *bm,
+void BM_mesh_bisect_plane(BMesh &bm,
                           const float plane[4],
                           bool use_snap_center,
                           bool use_tag,

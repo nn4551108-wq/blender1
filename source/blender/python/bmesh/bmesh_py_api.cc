@@ -64,10 +64,10 @@ static PyObject *bpy_bm_new(PyObject * /*self*/, PyObject *args, PyObject *kw)
 
   BMeshCreateParams params{};
   params.use_toolflags = use_operators;
-  bm = BM_mesh_create(&bm_mesh_allocsize_default, &params);
+  bm = &BM_mesh_create(bm_mesh_allocsize_default, params);
   bm->selectmode = SCE_SELECT_VERTEX;
 
-  return BPy_BMesh_CreatePyObject(bm, BPY_BMFLAG_NOP);
+  return BPy_BMesh_CreatePyObject(*bm, BPY_BMFLAG_NOP);
 }
 
 PyDoc_STRVAR(
@@ -94,12 +94,12 @@ static PyObject *bpy_bm_from_edit_mesh(PyObject * /*self*/, PyObject *value)
     return nullptr;
   }
 
-  BMesh *bm = BKE_editmesh_bmesh_ensure(mesh);
+  BMesh &bm = *BKE_editmesh_bmesh_ensure(mesh);
 
   return BPy_BMesh_CreatePyObject(bm, BPY_BMFLAG_IS_WRAPPED);
 }
 
-void EDBM_update_extern(Mesh *mesh, const bool do_tessface, const bool is_destructive);
+void EDBM_update_extern(Mesh &mesh, const bool do_tessface, const bool is_destructive);
 
 PyDoc_STRVAR(
     /* Wrap. */
@@ -152,7 +152,7 @@ static PyObject *bpy_bm_update_edit_mesh(PyObject * /*self*/, PyObject *args, Py
   }
 
   {
-    EDBM_update_extern(mesh, do_loop_triangles, is_destructive);
+    EDBM_update_extern(*mesh, do_loop_triangles, is_destructive);
   }
 
   Py_RETURN_NONE;

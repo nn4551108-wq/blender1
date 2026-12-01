@@ -91,7 +91,7 @@ void VKVertexBuffer::update_sub(uint start_offset, uint data_size_in_bytes, cons
     VKContext &context = *VKContext::get();
     VKStagingBuffer staging_buffer(
         buffer_, VKStagingBuffer::Direction::HostToDevice, start_offset, data_size_in_bytes);
-    VKBuffer &host_buffer = staging_buffer.host_buffer_get();
+    const VKBuffer &host_buffer = staging_buffer.host_buffer_get();
     if (!host_buffer.is_mapped()) {
       CLOG_ERROR(&LOG,
                  "Unable to update vertex buffer via a staging buffer as the staging buffer could "
@@ -148,7 +148,7 @@ void VKVertexBuffer::read(void *data) const
   /* Allocating huge buffers can fail, in that case we skip copying data. */
   if (buffer_.is_allocated()) {
     VKStagingBuffer staging_buffer(buffer_, VKStagingBuffer::Direction::DeviceToHost);
-    VKBuffer &buffer = staging_buffer.host_buffer_get();
+    const VKBuffer &buffer = staging_buffer.host_buffer_get();
     if (buffer.is_mapped()) {
       staging_buffer.copy_from_device(context);
       staging_buffer.host_buffer_get().read(context, data);
@@ -179,16 +179,16 @@ void VKVertexBuffer::release_data()
   MEM_SAFE_DELETE(data_);
 }
 
-void VKVertexBuffer::upload_data_direct(const VKBuffer &host_buffer)
+void VKVertexBuffer::upload_data_direct(const VKBuffer &host_buffer) const
 {
   host_buffer.update_immediately(data_);
 }
 
-void VKVertexBuffer::upload_data_via_staging_buffer(VKContext &context)
+void VKVertexBuffer::upload_data_via_staging_buffer(VKContext &context) const
 {
   VKStagingBuffer staging_buffer(
       buffer_, VKStagingBuffer::Direction::HostToDevice, 0, this->size_used_get());
-  VKBuffer &buffer = staging_buffer.host_buffer_get();
+  const VKBuffer &buffer = staging_buffer.host_buffer_get();
   if (buffer.is_allocated()) {
     upload_data_direct(buffer);
     staging_buffer.copy_to_device(context);

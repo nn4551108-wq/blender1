@@ -270,15 +270,15 @@ enum TreeItemSelectAction {
 
 /* `outliner_tree.cc` */
 
-void outliner_free_tree(ListBaseT<TreeElement> *tree);
-void outliner_cleanup_tree(SpaceOutliner *space_outliner);
+void outliner_free_tree(ListBaseT<TreeElement> &tree);
+void outliner_cleanup_tree(SpaceOutliner &space_outliner);
 /**
  * Free \a element and its sub-tree and remove its link in \a parent_subtree.
  *
  * \note Does not remove the #TreeStoreElem of \a element!
  * \param parent_subtree: Sub-tree of the parent element, so the list containing \a element.
  */
-void outliner_free_tree_element(TreeElement *element, ListBaseT<TreeElement> *parent_subtree);
+void outliner_free_tree_element(TreeElement &element, ListBaseT<TreeElement> *parent_subtree);
 
 /**
  * Main entry point for building the tree data-structure that the outliner represents.
@@ -287,12 +287,12 @@ void outliner_build_tree(Main *mainvar,
                          WorkSpace *workspace,
                          Scene *scene,
                          ViewLayer *view_layer,
-                         SpaceOutliner *space_outliner,
-                         ARegion *region);
+                         SpaceOutliner &space_outliner,
+                         ARegion &region);
 
-TreeElement *outliner_add_collection_recursive(AbstractTreeDisplay &tree_display,
-                                               SpaceOutliner *space_outliner,
-                                               Collection *collection,
+TreeElement &outliner_add_collection_recursive(AbstractTreeDisplay &tree_display,
+                                               const SpaceOutliner &space_outliner,
+                                               Collection &collection,
                                                TreeElement *ten);
 
 bool outliner_requires_rebuild_on_select_or_active_change(const SpaceOutliner *space_outliner);
@@ -314,18 +314,18 @@ bool outliner_treesort_tiebreak(bool a_is_object,
 /**
  * \param do_rebuild: When false, only the scroll position changed since last draw.
  */
-void draw_outliner(const bContext *C, bool do_rebuild);
+void draw_outliner(const bContext &C, bool do_rebuild);
 
-void outliner_tree_dimensions(SpaceOutliner *space_outliner, int *r_width, int *r_height);
+void outliner_tree_dimensions(const SpaceOutliner &space_outliner, int &r_width, int &r_height);
 
-TreeElementIcon tree_element_get_icon(TreeStoreElem *tselem, TreeElement *te);
+TreeElementIcon tree_element_get_icon(TreeStoreElem &tselem, TreeElement &te);
 
 void outliner_collection_isolate_flag(const Main &bmain,
                                       Scene *scene,
                                       ViewLayer *view_layer,
                                       LayerCollection *layer_collection,
                                       Collection *collection,
-                                      PropertyRNA *layer_or_collection_prop,
+                                      PropertyRNA &layer_or_collection_prop,
                                       const char *propname,
                                       bool value);
 
@@ -343,27 +343,27 @@ int tree_element_id_type_to_index(TreeElement *te);
  */
 void tree_element_type_active_set(bContext *C,
                                   const TreeViewContext &tvc,
-                                  TreeElement *te,
-                                  TreeStoreElem *tselem,
+                                  TreeElement &te,
+                                  TreeStoreElem &tselem,
                                   eOLSetState set,
                                   bool recursive);
 /**
  * Generic call for non-id data to check the active state in UI.
  */
 eOLDrawState tree_element_type_active_state_get(const TreeViewContext &tvc,
-                                                const TreeElement *te,
-                                                const TreeStoreElem *tselem);
+                                                const TreeElement &te,
+                                                const TreeStoreElem &tselem);
 /**
  * Generic call for ID data check or make/check active in UI.
  */
 void tree_element_activate(bContext *C,
                            const TreeViewContext &tvc,
-                           TreeElement *te,
+                           TreeElement &te,
                            eOLSetState set,
                            bool handle_all_types);
 eOLDrawState tree_element_active_state_get(const TreeViewContext &tvc,
-                                           const TreeElement *te,
-                                           const TreeStoreElem *tselem);
+                                           const TreeElement &te,
+                                           const TreeStoreElem &tselem);
 
 bPoseChannel *outliner_find_parent_bone(TreeElement *te, TreeElement **r_bone_te);
 
@@ -379,16 +379,17 @@ void outliner_item_select(bContext *C,
  * Find if x coordinate is over an icon or name.
  */
 bool outliner_item_is_co_over_name_icons(const TreeElement *te, float view_co_x);
-bool outliner_item_is_co_over_icon(const TreeElement *te, float view_co_x);
+bool outliner_item_is_co_over_icon(const TreeElement &te, float view_co_x);
 /**
  * Find if x coordinate is over element name.
  */
-bool outliner_item_is_co_over_name(const TreeElement *te, float view_co_x);
+bool outliner_item_is_co_over_name(const TreeElement &te, float view_co_x);
 /**
  * Find if x coordinate is over element disclosure toggle.
  */
-bool outliner_item_is_co_within_close_toggle(const TreeElement *te, float view_co_x);
-bool outliner_is_co_within_mode_column(SpaceOutliner *space_outliner, const float view_mval[2]);
+bool outliner_item_is_co_within_close_toggle(const TreeElement &te, float view_co_x);
+bool outliner_is_co_within_mode_column(const SpaceOutliner &space_outliner,
+                                       const float view_mval[2]);
 
 /**
  * Toggle the item's interaction mode if supported.
@@ -413,18 +414,20 @@ using outliner_operation_fn = FunctionRef<void(bContext *C,
 void outliner_do_object_operation_ex(bContext *C,
                                      ReportList *reports,
                                      Scene *scene,
-                                     SpaceOutliner *space_outliner,
-                                     ListBaseT<TreeElement> *lb,
+                                     const SpaceOutliner *space_outliner,
+                                     ListBaseT<TreeElement> &lb,
                                      outliner_operation_fn operation_fn,
                                      bool recurse_selected);
 void outliner_do_object_operation(bContext *C,
                                   ReportList *reports,
                                   Scene *scene,
-                                  SpaceOutliner *space_outliner,
-                                  ListBaseT<TreeElement> *lb,
+                                  const SpaceOutliner *space_outliner,
+                                  ListBaseT<TreeElement> &lb,
                                   outliner_operation_fn operation_fn);
 
-int outliner_flag_is_any_test(ListBaseT<TreeElement> *lb, eTreeStoreElem_Flag flag, int curlevel);
+int outliner_flag_is_any_test(const ListBaseT<TreeElement> &lb,
+                              eTreeStoreElem_Flag flag,
+                              int curlevel);
 /**
  * Set or unset \a flag for all outliner elements in \a lb and sub-trees.
  * \return if any flag was modified.
@@ -459,19 +462,19 @@ void id_delete_tag_fn(bContext *C,
                       TreeElement *te,
                       TreeStoreElem *tsep,
                       TreeStoreElem *tselem);
-void id_remap_fn(bContext *C, TreeStoreElem *tselem);
+void id_remap_fn(bContext &C, TreeStoreElem &tselem);
 
 /**
  * To retrieve coordinates with redrawing the entire tree.
  */
-void outliner_set_coordinates(const ARegion *region, SpaceOutliner *space_outliner);
+void outliner_set_coordinates(const ARegion &region, SpaceOutliner &space_outliner);
 
 /**
  * Open or close a tree element, optionally toggling all children recursively.
  */
 void outliner_item_openclose(TreeElement *te, bool open, bool toggle_all);
 
-void outliner_scroll_to_active(SpaceOutliner *space_outliner, ARegion *region, short idcode);
+void outliner_scroll_to_active(SpaceOutliner *space_outliner, ARegion &region, short idcode);
 
 /* `outliner_dragdrop.cc` */
 
@@ -496,7 +499,7 @@ void OUTLINER_OT_item_activate(wmOperatorType *ot);
 void OUTLINER_OT_item_openclose(wmOperatorType *ot);
 void OUTLINER_OT_item_rename(wmOperatorType *ot);
 void OUTLINER_OT_lib_relocate(wmOperatorType *ot);
-void OUTLINER_OT_lib_reload(wmOperatorType *ot);
+void OUTLINER_OT_lib_reload(wmOperatorType &ot);
 
 void OUTLINER_OT_id_delete(wmOperatorType *ot);
 void OUTLINER_OT_id_linked_relocate(wmOperatorType *ot);
@@ -535,7 +538,7 @@ bool outliner_has_element_warnings(const SpaceOutliner &space_outliner);
 
 /* `outliner_tools.cc` */
 
-void merged_element_search_menu_invoke(bContext *C,
+void merged_element_search_menu_invoke(bContext &C,
                                        TreeElement *parent_te,
                                        TreeElement *activate_te);
 
@@ -563,14 +566,14 @@ void OUTLINER_OT_delete(wmOperatorType *ot);
 /* `outliner_ops.cc` */
 
 void outliner_operatortypes();
-void outliner_keymap(wmKeyConfig *keyconf);
+void outliner_keymap(wmKeyConfig &keyconf);
 
 /* `outliner_collections.cc` */
 
 bool outliner_is_collection_tree_element(const TreeElement *te);
 Collection *outliner_collection_from_tree_element(const TreeElement *te);
 void outliner_collection_delete(
-    bContext *C, Main *bmain, Scene *scene, ReportList *reports, bool do_hierarchy);
+    const bContext &C, Main &bmain, Scene &scene, ReportList *reports, bool do_hierarchy);
 
 void OUTLINER_OT_collection_new(wmOperatorType *ot);
 void OUTLINER_OT_collection_duplicate_linked(wmOperatorType *ot);
@@ -603,14 +606,14 @@ void OUTLINER_OT_collection_color_tag_set(wmOperatorType *ot);
 
 /* `outliner_utils.cc` */
 
-void outliner_viewcontext_init(const bContext *C, TreeViewContext *tvc);
+void outliner_viewcontext_init(const bContext &C, TreeViewContext &tvc);
 
 /**
  * Try to find an item under y-coordinate \a view_co_y (view-space).
  * \note Recursive
  */
 TreeElement *outliner_find_item_at_y(const SpaceOutliner *space_outliner,
-                                     const ListBaseT<TreeElement> *tree,
+                                     const ListBaseT<TreeElement> &tree,
                                      float view_co_y);
 /**
  * Collapsed items can show their children as click-able icons. This function tries to find
@@ -622,27 +625,27 @@ TreeElement *outliner_find_item_at_x_in_row(const SpaceOutliner *space_outliner,
                                             TreeElement *parent_te,
                                             float view_co_x,
                                             bool *r_is_merged_icon,
-                                            bool *r_is_over_icon);
+                                            bool &r_is_over_icon);
 /**
  * Find specific item from the trees-tore.
  */
-TreeElement *outliner_find_tree_element(ListBaseT<TreeElement> *lb,
+TreeElement *outliner_find_tree_element(ListBaseT<TreeElement> &lb,
                                         const TreeStoreElem *store_elem);
 /**
  * Find parent element of te.
  */
-TreeElement *outliner_find_parent_element(ListBaseT<TreeElement> *lb,
+TreeElement *outliner_find_parent_element(ListBaseT<TreeElement> &lb,
                                           TreeElement *parent_te,
                                           const TreeElement *child_te);
 /**
  * Find tree-store that refers to given ID.
  */
-TreeElement *outliner_find_id(SpaceOutliner *space_outliner,
-                              ListBaseT<TreeElement> *lb,
+TreeElement *outliner_find_id(const SpaceOutliner *space_outliner,
+                              ListBaseT<TreeElement> &lb,
                               const ID *id,
                               TreeElementFlag exclude_flags);
-TreeElement *outliner_find_posechannel(ListBaseT<TreeElement> *lb, const bPoseChannel *pchan);
-TreeElement *outliner_find_editbone(ListBaseT<TreeElement> *lb, const EditBone *ebone);
+TreeElement *outliner_find_posechannel(ListBaseT<TreeElement> &lb, const bPoseChannel *pchan);
+TreeElement *outliner_find_editbone(ListBaseT<TreeElement> &lb, const EditBone *ebone);
 TreeElement *outliner_search_back_te(TreeElement *te, short idcode);
 ID *outliner_search_back(TreeElement *te, short idcode);
 /**
@@ -654,16 +657,16 @@ ID *outliner_search_back(TreeElement *te, short idcode);
  * \param func: Custom callback to execute for each visited item.
  */
 bool outliner_tree_traverse(const SpaceOutliner *space_outliner,
-                            ListBaseT<TreeElement> *tree,
+                            ListBaseT<TreeElement> &tree,
                             int filter_te_flag,
                             int filter_tselem_flag,
                             TreeTraversalFunc func,
                             void *customdata);
-float outliner_right_columns_width(const SpaceOutliner *space_outliner);
+float outliner_right_columns_width(const SpaceOutliner &space_outliner);
 /**
  * Find first tree element in tree with matching tree-store flag.
  */
-TreeElement *outliner_find_element_with_flag(const ListBaseT<TreeElement> *lb, short flag);
+TreeElement *outliner_find_element_with_flag(const ListBaseT<TreeElement> &lb, short flag);
 /**
  * Find if element is visible in the outliner tree, i.e. if all of its parents are expanded.
  * Doesn't check if the item is in view-bounds, for that use #outliner_is_element_in_view().
@@ -673,17 +676,17 @@ bool outliner_is_element_visible(const TreeElement *te);
  * Check if the element is displayed within the view bounds. Doesn't check if all parents are
  * open/uncollapsed.
  */
-bool outliner_is_element_in_view(const TreeElement *te, const View2D *v2d);
+bool outliner_is_element_in_view(const TreeElement &te, const View2D &v2d);
 /**
  * Scroll view vertically while keeping within total bounds.
  */
-void outliner_scroll_view(SpaceOutliner *space_outliner, ARegion *region, int delta_y);
+void outliner_scroll_view(const SpaceOutliner &space_outliner, ARegion &region, int delta_y);
 /**
  * The outliner should generally use #ED_region_tag_redraw_no_rebuild() to avoid unnecessary tree
  * rebuilds. If elements are open or closed, we may still have to rebuild.
  * Upon changing the open/closed state, call this to avoid rebuilds if possible.
  */
-void outliner_tag_redraw_avoid_rebuild_on_open_change(const SpaceOutliner *space_outliner,
+void outliner_tag_redraw_avoid_rebuild_on_open_change(const SpaceOutliner &space_outliner,
                                                       ARegion *region);
 
 /* `outliner_sync.cc` */
@@ -694,7 +697,7 @@ void outliner_tag_redraw_avoid_rebuild_on_open_change(const SpaceOutliner *space
  */
 bool outliner_sync_selection(const bContext *C,
                              const TreeViewContext &tvc,
-                             SpaceOutliner *space_outliner,
+                             SpaceOutliner &space_outliner,
                              short &idcode);
 
 /* `outliner_context.cc` */

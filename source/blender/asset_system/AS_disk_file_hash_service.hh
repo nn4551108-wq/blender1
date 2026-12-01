@@ -45,7 +45,7 @@ class DiskFileHashService {
 
  private:
   /** Release the Python instance associated with this DFHS. */
-  void release_python();
+  void release_python() const;
 };
 
 /**

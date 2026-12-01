@@ -55,7 +55,7 @@
 namespace blender {
 
 struct wmKeyMapItemFind_Params {
-  bool (*filter_fn)(const wmKeyMap *km, const wmKeyMapItem *kmi, void *user_data);
+  bool (*filter_fn)(const wmKeyMap &km, const wmKeyMapItem &kmi, void *user_data);
   void *user_data;
 };
 
@@ -65,97 +65,97 @@ struct wmKeyMapItemFind_Params {
  * Item in a keymap, that maps from an event to an operator or modal map item.
  * \{ */
 
-static wmKeyMapItem *wm_keymap_item_copy(const wmKeyMapItem *kmi)
+static wmKeyMapItem &wm_keymap_item_copy(const wmKeyMapItem *kmi)
 {
-  wmKeyMapItem *kmin = MEM_dupalloc(kmi);
+  wmKeyMapItem &kmin = *MEM_dupalloc(kmi);
 
-  kmin->prev = kmin->next = nullptr;
-  kmin->flag &= ~KMI_UPDATE;
+  kmin.prev = kmin.next = nullptr;
+  kmin.flag &= ~KMI_UPDATE;
 
-  if (kmin->properties) {
-    kmin->ptr = MEM_new<PointerRNA>("UserKeyMapItemPtr");
-    *kmin->ptr = WM_operator_properties_create(kmin->idname);
+  if (kmin.properties) {
+    kmin.ptr = MEM_new<PointerRNA>("UserKeyMapItemPtr");
+    *kmin.ptr = WM_operator_properties_create(kmin.idname);
 
     /* Signal for no context, see #STRUCT_NO_CONTEXT_WITHOUT_OWNER_ID. */
-    kmin->ptr->owner_id = nullptr;
+    kmin.ptr->owner_id = nullptr;
 
-    kmin->properties = IDP_CopyProperty(kmin->properties);
-    kmin->ptr->data = kmin->properties;
+    kmin.properties = &IDP_CopyProperty(kmin.properties);
+    kmin.ptr->data = kmin.properties;
   }
   else {
-    kmin->properties = nullptr;
-    kmin->ptr = nullptr;
+    kmin.properties = nullptr;
+    kmin.ptr = nullptr;
   }
 
   return kmin;
 }
 
-static void wm_keymap_item_free_data(wmKeyMapItem *kmi)
+static void wm_keymap_item_free_data(wmKeyMapItem &kmi)
 {
   /* Not the `kmi` itself. */
-  if (kmi->ptr) {
-    WM_operator_properties_free(kmi->ptr);
-    MEM_delete(kmi->ptr);
-    kmi->ptr = nullptr;
-    kmi->properties = nullptr;
+  if (kmi.ptr) {
+    WM_operator_properties_free(*kmi.ptr);
+    MEM_delete(kmi.ptr);
+    kmi.ptr = nullptr;
+    kmi.properties = nullptr;
   }
-  else if (kmi->properties) {
-    IDP_FreeProperty(kmi->properties);
-    kmi->properties = nullptr;
+  else if (kmi.properties) {
+    IDP_FreeProperty(kmi.properties);
+    kmi.properties = nullptr;
   }
 }
 
-static void wm_keymap_item_clear_runtime(wmKeyMapItem *kmi)
+static void wm_keymap_item_clear_runtime(wmKeyMapItem &kmi)
 {
-  IDProperty *properties = kmi->properties;
-  kmi->properties = nullptr;
-  if (kmi->ptr) {
-    kmi->ptr->data = nullptr;
+  IDProperty *properties = kmi.properties;
+  kmi.properties = nullptr;
+  if (kmi.ptr) {
+    kmi.ptr->data = nullptr;
   }
   wm_keymap_item_free_data(kmi);
-  kmi->properties = properties;
+  kmi.properties = properties;
 }
 
-static void wm_keymap_item_properties_set(wmKeyMapItem *kmi)
+static void wm_keymap_item_properties_set(wmKeyMapItem &kmi)
 {
-  WM_operator_properties_alloc(&(kmi->ptr), &(kmi->properties), kmi->idname);
-  WM_operator_properties_sanitize(kmi->ptr, true);
+  WM_operator_properties_alloc(&(kmi.ptr), &(kmi.properties), kmi.idname);
+  WM_operator_properties_sanitize(kmi.ptr, true);
 
   /* Signal for no context, see #STRUCT_NO_CONTEXT_WITHOUT_OWNER_ID. */
-  kmi->ptr->owner_id = nullptr;
+  kmi.ptr->owner_id = nullptr;
 }
 
 /**
  * Similar to #wm_keymap_item_properties_set
  * but checks for the #wmOperatorType having changed, see #38042.
  */
-static void wm_keymap_item_properties_update_ot(wmKeyMapItem *kmi, const bool keep_properties)
+static void wm_keymap_item_properties_update_ot(wmKeyMapItem &kmi, const bool keep_properties)
 {
-  if (kmi->idname[0] == 0) {
-    BLI_assert(kmi->ptr == nullptr);
+  if (kmi.idname[0] == 0) {
+    BLI_assert(kmi.ptr == nullptr);
     return;
   }
 
-  if (kmi->ptr == nullptr) {
+  if (kmi.ptr == nullptr) {
     wm_keymap_item_properties_set(kmi);
   }
   else {
-    wmOperatorType *ot = WM_operatortype_find(kmi->idname, false);
+    wmOperatorType *ot = WM_operatortype_find(kmi.idname, false);
     if (ot) {
-      if (ot->srna != kmi->ptr->type) {
+      if (ot->srna != kmi.ptr->type) {
         /* Matches #wm_keymap_item_properties_set but doesn't alloc new ptr. */
-        *kmi->ptr = WM_operator_properties_create_ptr(ot);
+        *kmi.ptr = WM_operator_properties_create_ptr(*ot);
         /* 'kmi->ptr->data' nullptr'd above, keep using existing properties.
          * NOTE: the operators property types may have changed,
          * we will need a more comprehensive sanitize function to support this properly.
          */
-        if (kmi->properties) {
-          kmi->ptr->data = kmi->properties;
+        if (kmi.properties) {
+          kmi.ptr->data = kmi.properties;
         }
-        WM_operator_properties_sanitize(kmi->ptr, true);
+        WM_operator_properties_sanitize(kmi.ptr, true);
 
         /* Signal for no context, see #STRUCT_NO_CONTEXT_WITHOUT_OWNER_ID. */
-        kmi->ptr->owner_id = nullptr;
+        kmi.ptr->owner_id = nullptr;
       }
     }
     else {
@@ -170,78 +170,78 @@ static void wm_keymap_item_properties_update_ot(wmKeyMapItem *kmi, const bool ke
   }
 }
 
-static void wm_keymap_item_properties_update_ot_from_list(ListBaseT<wmKeyMap> *km_lb,
+static void wm_keymap_item_properties_update_ot_from_list(ListBaseT<wmKeyMap> &km_lb,
                                                           const bool keep_properties)
 {
-  for (wmKeyMap &km : *km_lb) {
+  for (wmKeyMap &km : km_lb) {
     for (wmKeyMapItem &kmi : km.items) {
-      wm_keymap_item_properties_update_ot(&kmi, keep_properties);
+      wm_keymap_item_properties_update_ot(kmi, keep_properties);
     }
 
     for (wmKeyMapDiffItem &kmdi : km.diff_items) {
       if (kmdi.add_item) {
-        wm_keymap_item_properties_update_ot(kmdi.add_item, keep_properties);
+        wm_keymap_item_properties_update_ot(*kmdi.add_item, keep_properties);
       }
       if (kmdi.remove_item) {
-        wm_keymap_item_properties_update_ot(kmdi.remove_item, keep_properties);
+        wm_keymap_item_properties_update_ot(*kmdi.remove_item, keep_properties);
       }
     }
   }
 }
 
-static bool wm_keymap_item_equals_result(const wmKeyMapItem *a, const wmKeyMapItem *b)
+static bool wm_keymap_item_equals_result(const wmKeyMapItem &a, const wmKeyMapItem &b)
 {
-  return (STREQ(a->idname, b->idname) &&
+  return (STREQ(a.idname, b.idname) &&
           /* We do not really care about which Main we pass here, TBH. */
-          RNA_struct_equals(G_MAIN, a->ptr, b->ptr, RNA_EQ_UNSET_MATCH_NONE) &&
-          (a->flag & KMI_INACTIVE) == (b->flag & KMI_INACTIVE) && a->propvalue == b->propvalue);
+          RNA_struct_equals(G_MAIN, a.ptr, b.ptr, RNA_EQ_UNSET_MATCH_NONE) &&
+          (a.flag & KMI_INACTIVE) == (b.flag & KMI_INACTIVE) && a.propvalue == b.propvalue);
 }
 
-static bool wm_keymap_item_equals(const wmKeyMapItem *a, const wmKeyMapItem *b)
+static bool wm_keymap_item_equals(const wmKeyMapItem &a, const wmKeyMapItem &b)
 {
-  return (wm_keymap_item_equals_result(a, b) && a->type == b->type && a->val == b->val &&
-          a->shift == b->shift && a->ctrl == b->ctrl && a->alt == b->alt && a->oskey == b->oskey &&
-          a->hyper == b->hyper && a->keymodifier == b->keymodifier && a->maptype == b->maptype &&
-          ((a->val != KM_PRESS_DRAG) || (a->direction == b->direction)) &&
-          ((ISKEYBOARD(a->type) == 0) ||
-           (a->flag & KMI_REPEAT_IGNORE) == (b->flag & KMI_REPEAT_IGNORE)));
+  return (
+      wm_keymap_item_equals_result(a, b) && a.type == b.type && a.val == b.val &&
+      a.shift == b.shift && a.ctrl == b.ctrl && a.alt == b.alt && a.oskey == b.oskey &&
+      a.hyper == b.hyper && a.keymodifier == b.keymodifier && a.maptype == b.maptype &&
+      ((a.val != KM_PRESS_DRAG) || (a.direction == b.direction)) &&
+      ((ISKEYBOARD(a.type) == 0) || (a.flag & KMI_REPEAT_IGNORE) == (b.flag & KMI_REPEAT_IGNORE)));
 }
 
-void WM_keymap_item_properties_reset(wmKeyMapItem *kmi, IDProperty *properties)
+void WM_keymap_item_properties_reset(wmKeyMapItem &kmi, IDProperty *properties)
 {
-  if (kmi->ptr) [[likely]] {
-    WM_operator_properties_free(kmi->ptr);
-    MEM_delete(kmi->ptr);
+  if (kmi.ptr) [[likely]] {
+    WM_operator_properties_free(*kmi.ptr);
+    MEM_delete(kmi.ptr);
 
-    kmi->ptr = nullptr;
+    kmi.ptr = nullptr;
   }
-  else if (kmi->properties) {
-    IDP_FreeProperty(kmi->properties);
+  else if (kmi.properties) {
+    IDP_FreeProperty(kmi.properties);
   }
 
-  kmi->properties = properties;
+  kmi.properties = properties;
 
   wm_keymap_item_properties_set(kmi);
 }
 
-int WM_keymap_item_map_type_get(const wmKeyMapItem *kmi)
+int WM_keymap_item_map_type_get(const wmKeyMapItem &kmi)
 {
-  if (ISTIMER(kmi->type)) {
+  if (ISTIMER(kmi.type)) {
     return KMI_TYPE_TIMER;
   }
-  if (ISKEYBOARD(kmi->type)) {
+  if (ISKEYBOARD(kmi.type)) {
     return KMI_TYPE_KEYBOARD;
   }
-  if (ISMOUSE(kmi->type)) {
+  if (ISMOUSE(kmi.type)) {
     return KMI_TYPE_MOUSE;
   }
-  if (ISNDOF(kmi->type)) {
+  if (ISNDOF(kmi.type)) {
     return KMI_TYPE_NDOF;
   }
-  if (kmi->type == KM_TEXTINPUT) {
+  if (kmi.type == KM_TEXTINPUT) {
     return KMI_TYPE_TEXTINPUT;
   }
-  if (ELEM(kmi->type, TABLET_STYLUS, TABLET_ERASER)) {
+  if (ELEM(kmi.type, TABLET_STYLUS, TABLET_ERASER)) {
     return KMI_TYPE_MOUSE;
   }
   return KMI_TYPE_KEYBOARD;
@@ -255,30 +255,30 @@ int WM_keymap_item_map_type_get(const wmKeyMapItem *kmi)
  * Item in a diff keymap, used for saving diff of keymaps in user preferences.
  * \{ */
 
-static wmKeyMapDiffItem *wm_keymap_diff_item_copy(wmKeyMapDiffItem *kmdi)
+static wmKeyMapDiffItem &wm_keymap_diff_item_copy(const wmKeyMapDiffItem &kmdi)
 {
-  wmKeyMapDiffItem *kmdin = MEM_dupalloc(kmdi);
+  wmKeyMapDiffItem &kmdin = *MEM_dupalloc(&kmdi);
 
-  kmdin->next = kmdin->prev = nullptr;
-  if (kmdi->add_item) {
-    kmdin->add_item = wm_keymap_item_copy(kmdi->add_item);
+  kmdin.next = kmdin.prev = nullptr;
+  if (kmdi.add_item) {
+    kmdin.add_item = &wm_keymap_item_copy(kmdi.add_item);
   }
-  if (kmdi->remove_item) {
-    kmdin->remove_item = wm_keymap_item_copy(kmdi->remove_item);
+  if (kmdi.remove_item) {
+    kmdin.remove_item = &wm_keymap_item_copy(kmdi.remove_item);
   }
 
   return kmdin;
 }
 
-static void wm_keymap_diff_item_free(wmKeyMapDiffItem *kmdi)
+static void wm_keymap_diff_item_free(wmKeyMapDiffItem &kmdi)
 {
-  if (kmdi->remove_item) {
-    wm_keymap_item_free_data(kmdi->remove_item);
-    MEM_delete(kmdi->remove_item);
+  if (kmdi.remove_item) {
+    wm_keymap_item_free_data(*kmdi.remove_item);
+    MEM_delete(kmdi.remove_item);
   }
-  if (kmdi->add_item) {
-    wm_keymap_item_free_data(kmdi->add_item);
-    MEM_delete(kmdi->add_item);
+  if (kmdi.add_item) {
+    wm_keymap_item_free_data(*kmdi.add_item);
+    MEM_delete(kmdi.add_item);
   }
 }
 
@@ -292,111 +292,111 @@ static void wm_keymap_diff_item_free(wmKeyMapDiffItem *kmdi)
  * a user key configuration, and other preset configurations.
  * \{ */
 
-wmKeyConfig *WM_keyconfig_new(wmWindowManager *wm, const char *idname, bool user_defined)
+wmKeyConfig &WM_keyconfig_new(wmWindowManager &wm, const char *idname, bool user_defined)
 {
-  BLI_assert(!BLI_findstring(&wm->runtime->keyconfigs, idname, offsetof(wmKeyConfig, idname)));
+  BLI_assert(!BLI_findstring(&wm.runtime->keyconfigs, idname, offsetof(wmKeyConfig, idname)));
   /* Create new configuration. */
-  wmKeyConfig *keyconf = MEM_new<wmKeyConfig>("wmKeyConfig");
-  STRNCPY_UTF8(keyconf->idname, idname);
-  BLI_addtail(&wm->runtime->keyconfigs, keyconf);
+  wmKeyConfig &keyconf = *MEM_new<wmKeyConfig>("wmKeyConfig");
+  STRNCPY_UTF8(keyconf.idname, idname);
+  BLI_addtail(&wm.runtime->keyconfigs, &keyconf);
 
   if (user_defined) {
-    keyconf->flag |= KEYCONF_USER;
+    keyconf.flag |= KEYCONF_USER;
   }
 
   return keyconf;
 }
 
-wmKeyConfig *WM_keyconfig_ensure(wmWindowManager *wm, const char *idname, bool user_defined)
+wmKeyConfig &WM_keyconfig_ensure(wmWindowManager &wm, const char *idname, bool user_defined)
 {
   wmKeyConfig *keyconf = static_cast<wmKeyConfig *>(
-      BLI_findstring(&wm->runtime->keyconfigs, idname, offsetof(wmKeyConfig, idname)));
+      BLI_findstring(&wm.runtime->keyconfigs, idname, offsetof(wmKeyConfig, idname)));
   if (keyconf) {
-    if (keyconf == wm->runtime->defaultconf) {
+    if (keyconf == wm.runtime->defaultconf) {
       /* For default configuration, we need to keep keymap
        * modal items and poll functions intact. */
       for (wmKeyMap &km : keyconf->keymaps) {
-        WM_keymap_clear(&km);
+        WM_keymap_clear(km);
       }
     }
     else {
       /* For user defined key configuration, clear all keymaps. */
-      WM_keyconfig_clear(keyconf);
+      WM_keyconfig_clear(*keyconf);
     }
 
-    return keyconf;
+    return *keyconf;
   }
 
   return WM_keyconfig_new(wm, idname, user_defined);
 }
 
-void WM_keyconfig_remove(wmWindowManager *wm, wmKeyConfig *keyconf)
+void WM_keyconfig_remove(wmWindowManager *wm, wmKeyConfig &keyconf)
 {
-  BLI_assert(BLI_findindex(&wm->runtime->keyconfigs, keyconf) != -1);
-  if (STREQLEN(U.keyconfigstr, keyconf->idname, sizeof(U.keyconfigstr))) {
+  BLI_assert(BLI_findindex(&wm->runtime->keyconfigs, &keyconf) != -1);
+  if (STREQLEN(U.keyconfigstr, keyconf.idname, sizeof(U.keyconfigstr))) {
     STRNCPY_UTF8(U.keyconfigstr, wm->runtime->defaultconf->idname);
     U.runtime.is_dirty = true;
     WM_keyconfig_update_tag(nullptr, nullptr);
   }
 
-  BLI_remlink(&wm->runtime->keyconfigs, keyconf);
+  BLI_remlink(&wm->runtime->keyconfigs, &keyconf);
   WM_keyconfig_free(keyconf);
 
   /* Clear pointers. */
   wmKeyConfig **keyconf_arr_p[] = {WM_KEYCONFIG_ARRAY_P(wm)};
   for (int i = 0; i < ARRAY_SIZE(keyconf_arr_p); i++) {
     wmKeyConfig **kc_p = keyconf_arr_p[i];
-    if (*kc_p == keyconf) {
+    if (*kc_p == &keyconf) {
       *kc_p = nullptr;
     }
   }
 }
 
-void WM_keyconfig_clear(wmKeyConfig *keyconf)
+void WM_keyconfig_clear(wmKeyConfig &keyconf)
 {
-  for (wmKeyMap &km : keyconf->keymaps.items_mutable()) {
-    WM_keymap_clear(&km);
+  for (wmKeyMap &km : keyconf.keymaps.items_mutable()) {
+    WM_keymap_clear(km);
     MEM_delete(&km);
   }
 
-  keyconf->keymaps.clear_no_delete();
+  keyconf.keymaps.clear_no_delete();
 }
 
-void WM_keyconfig_free(wmKeyConfig *keyconf)
+void WM_keyconfig_free(wmKeyConfig &keyconf)
 {
   WM_keyconfig_clear(keyconf);
-  MEM_delete(keyconf);
+  MEM_delete(&keyconf);
 }
 
-static wmKeyConfig *WM_keyconfig_active(wmWindowManager *wm)
+static wmKeyConfig *WM_keyconfig_active(wmWindowManager &wm)
 {
   wmKeyConfig *keyconf;
 
   /* First try from preset. */
   keyconf = static_cast<wmKeyConfig *>(
-      BLI_findstring(&wm->runtime->keyconfigs, U.keyconfigstr, offsetof(wmKeyConfig, idname)));
+      BLI_findstring(&wm.runtime->keyconfigs, U.keyconfigstr, offsetof(wmKeyConfig, idname)));
   if (keyconf) {
     return keyconf;
   }
 
   /* Otherwise use default. */
-  return wm->runtime->defaultconf;
+  return wm.runtime->defaultconf;
 }
 
-void WM_keyconfig_set_active(wmWindowManager *wm, const char *idname)
+void WM_keyconfig_set_active(wmWindowManager &wm, const char *idname)
 {
   /* Setting a different key configuration as active:
    * we ensure all is updated properly before and after making the change. */
 
-  WM_keyconfig_update(wm);
+  WM_keyconfig_update(&wm);
 
   STRNCPY_UTF8(U.keyconfigstr, idname);
-  if (wm->init_flag & WM_INIT_FLAG_KEYCONFIG) {
+  if (wm.init_flag & WM_INIT_FLAG_KEYCONFIG) {
     U.runtime.is_dirty = true;
   }
 
   WM_keyconfig_update_tag(nullptr, nullptr);
-  WM_keyconfig_update(wm);
+  WM_keyconfig_update(&wm);
 }
 
 /** \} */
@@ -407,204 +407,204 @@ void WM_keyconfig_set_active(wmWindowManager *wm, const char *idname)
  * List of keymap items for one editor, mode, modal operator.
  * \{ */
 
-static wmKeyMap *wm_keymap_new(const char *idname, int spaceid, int regionid)
+static wmKeyMap &wm_keymap_new(const char *idname, int spaceid, int regionid)
 {
-  wmKeyMap *km = MEM_new<wmKeyMap>("keymap list");
+  wmKeyMap &km = *MEM_new<wmKeyMap>("keymap list");
 
-  STRNCPY_UTF8(km->idname, idname);
-  km->spaceid = spaceid;
-  km->regionid = regionid;
+  STRNCPY_UTF8(km.idname, idname);
+  km.spaceid = spaceid;
+  km.regionid = regionid;
 
   {
     const char *owner_id = RNA_struct_state_owner_get();
     if (owner_id) {
-      STRNCPY_UTF8(km->owner_id, owner_id);
+      STRNCPY_UTF8(km.owner_id, owner_id);
     }
   }
   return km;
 }
 
-static void wm_keymap_copy_data(wmKeyMap *keymapn, wmKeyMap *keymap)
+static void wm_keymap_copy_data(wmKeyMap &keymapn, wmKeyMap &keymap)
 {
   /* Copy keymap data in place, preserving next/prev to keep its place in the list. */
-  wmKeyMap *prev = keymapn->prev;
-  wmKeyMap *next = keymapn->next;
-  *keymapn = *keymap;
-  keymapn->prev = prev;
-  keymapn->next = next;
+  wmKeyMap *prev = keymapn.prev;
+  wmKeyMap *next = keymapn.next;
+  keymapn = keymap;
+  keymapn.prev = prev;
+  keymapn.next = next;
 
-  keymapn->modal_items = keymap->modal_items;
-  keymapn->poll = keymap->poll;
-  keymapn->poll_modal_item = keymap->poll_modal_item;
-  keymapn->diff_items.clear_no_delete();
-  keymapn->items.clear_no_delete();
-  keymapn->flag &= ~(KEYMAP_UPDATE | KEYMAP_EXPANDED);
+  keymapn.modal_items = keymap.modal_items;
+  keymapn.poll = keymap.poll;
+  keymapn.poll_modal_item = keymap.poll_modal_item;
+  keymapn.diff_items.clear_no_delete();
+  keymapn.items.clear_no_delete();
+  keymapn.flag &= ~(KEYMAP_UPDATE | KEYMAP_EXPANDED);
 
-  for (wmKeyMapDiffItem &kmdi : keymap->diff_items) {
-    wmKeyMapDiffItem *kmdi_new = wm_keymap_diff_item_copy(&kmdi);
-    BLI_addtail(&keymapn->items, kmdi_new);
+  for (const wmKeyMapDiffItem &kmdi : keymap.diff_items) {
+    wmKeyMapDiffItem *kmdi_new = &wm_keymap_diff_item_copy(kmdi);
+    BLI_addtail(&keymapn.items, kmdi_new);
   }
 
-  for (wmKeyMapItem &kmi : keymap->items) {
-    wmKeyMapItem *kmi_new = wm_keymap_item_copy(&kmi);
-    BLI_addtail(&keymapn->items, kmi_new);
+  for (const wmKeyMapItem &kmi : keymap.items) {
+    wmKeyMapItem *kmi_new = &wm_keymap_item_copy(&kmi);
+    BLI_addtail(&keymapn.items, kmi_new);
   }
 }
 
-static wmKeyMap *wm_keymap_copy(wmKeyMap *keymap)
+static wmKeyMap &wm_keymap_copy(wmKeyMap &keymap)
 {
-  wmKeyMap *keymapn = MEM_new<wmKeyMap>(__func__);
+  wmKeyMap &keymapn = *MEM_new<wmKeyMap>(__func__);
   wm_keymap_copy_data(keymapn, keymap);
   return keymapn;
 }
 
-void WM_keymap_clear(wmKeyMap *keymap)
+void WM_keymap_clear(wmKeyMap &keymap)
 {
-  for (wmKeyMapDiffItem &kmdi : keymap->diff_items.items_mutable()) {
-    wm_keymap_diff_item_free(&kmdi);
+  for (wmKeyMapDiffItem &kmdi : keymap.diff_items.items_mutable()) {
+    wm_keymap_diff_item_free(kmdi);
     MEM_delete(&kmdi);
   }
 
-  for (wmKeyMapItem &kmi : keymap->items.items_mutable()) {
-    wm_keymap_item_free_data(&kmi);
+  for (wmKeyMapItem &kmi : keymap.items.items_mutable()) {
+    wm_keymap_item_free_data(kmi);
     MEM_delete(&kmi);
   }
 
-  keymap->diff_items.clear_no_delete();
-  keymap->items.clear_no_delete();
+  keymap.diff_items.clear_no_delete();
+  keymap.items.clear_no_delete();
 }
 
-void WM_keymap_remove(wmKeyConfig *keyconf, wmKeyMap *keymap)
+void WM_keymap_remove(wmKeyConfig &keyconf, wmKeyMap &keymap)
 {
-  BLI_assert(BLI_findindex(&keyconf->keymaps, keymap) != -1);
+  BLI_assert(BLI_findindex(&keyconf.keymaps, &keymap) != -1);
   WM_keymap_clear(keymap);
-  BLI_remlink(&keyconf->keymaps, keymap);
-  MEM_delete(keymap);
+  BLI_remlink(&keyconf.keymaps, &keymap);
+  MEM_delete(&keymap);
 }
 
-bool WM_keymap_poll(bContext *C, wmKeyMap *keymap)
+bool WM_keymap_poll(bContext &C, wmKeyMap &keymap)
 {
   /* If we're tagged, only use compatible. */
-  if (keymap->owner_id[0] != '\0') {
+  if (keymap.owner_id[0] != '\0') {
     const WorkSpace *workspace = CTX_wm_workspace(C);
-    if (BKE_workspace_owner_id_check(workspace, keymap->owner_id) == false) {
+    if (BKE_workspace_owner_id_check(workspace, keymap.owner_id) == false) {
       return false;
     }
   }
 
-  if (keymap->items.is_empty()) [[unlikely]] {
+  if (keymap.items.is_empty()) [[unlikely]] {
     /* Empty key-maps may be missing more there may be a typo in the name.
      * Warn early to avoid losing time investigating each case.
      * When developing a customized Blender though you may want empty keymaps. */
     if (!U.app_template[0] &&
         /* Fallback key-maps may be intentionally empty, don't flood the output. */
-        !BLI_str_endswith(keymap->idname, " (fallback)") &&
+        !BLI_str_endswith(keymap.idname, " (fallback)") &&
         /* This is an exception which may be empty.
          * Longer term we might want a flag to indicate an empty key-map is intended. */
-        !STREQ(keymap->idname, "Node Tool: Tweak") &&
+        !STREQ(keymap.idname, "Node Tool: Tweak") &&
         /* Another exception: Asset shelf keymap is meant for add-ons to use, it's empty by
          * default. */
-        !STREQ(keymap->idname, "Asset Shelf") &&
+        !STREQ(keymap.idname, "Asset Shelf") &&
         /* Same for the asset browser keymap. */
-        !STREQ(keymap->idname, "Asset Browser Main"))
+        !STREQ(keymap.idname, "Asset Browser Main"))
     {
-      CLOG_WARN(WM_LOG_EVENTS, "empty keymap '%s'", keymap->idname);
+      CLOG_WARN(WM_LOG_EVENTS, "empty keymap '%s'", keymap.idname);
     }
   }
 
-  if (keymap->poll != nullptr) {
-    return keymap->poll(C);
+  if (keymap.poll != nullptr) {
+    return keymap.poll(&C);
   }
   return true;
 }
 
-static bool wm_keymap_is_match(const wmKeyMap *km_a, const wmKeyMap *km_b)
+static bool wm_keymap_is_match(const wmKeyMap &km_a, const wmKeyMap &km_b)
 {
-  return ((km_a->spaceid == km_b->spaceid) && (km_a->regionid == km_b->regionid) &&
-          STREQ(km_a->idname, km_b->idname));
+  return ((km_a.spaceid == km_b.spaceid) && (km_a.regionid == km_b.regionid) &&
+          STREQ(km_a.idname, km_b.idname));
 }
 
-static void keymap_event_set(wmKeyMapItem *kmi, const KeyMapItem_Params *params)
+static void keymap_event_set(wmKeyMapItem &kmi, const KeyMapItem_Params &params)
 {
-  kmi->type = params->type;
-  kmi->val = params->value;
-  kmi->keymodifier = params->keymodifier;
-  kmi->direction = params->direction;
+  kmi.type = params.type;
+  kmi.val = params.value;
+  kmi.keymodifier = params.keymodifier;
+  kmi.direction = params.direction;
 
-  if (params->modifier == KM_ANY) {
-    kmi->shift = kmi->ctrl = kmi->alt = kmi->oskey = kmi->hyper = KM_ANY;
+  if (params.modifier == KM_ANY) {
+    kmi.shift = kmi.ctrl = kmi.alt = kmi.oskey = kmi.hyper = KM_ANY;
   }
   else {
-    const int8_t mod = params->modifier & 0xff;
-    const int8_t mod_any = KMI_PARAMS_MOD_FROM_ANY(params->modifier);
+    const int8_t mod = params.modifier & 0xff;
+    const int8_t mod_any = KMI_PARAMS_MOD_FROM_ANY(params.modifier);
 
     /* Only one of the flags should be set. */
     BLI_assert((mod & mod_any) == 0);
 
-    kmi->shift = ((mod & KM_SHIFT) ? KM_MOD_HELD : ((mod_any & KM_SHIFT) ? KM_ANY : KM_NOTHING));
-    kmi->ctrl = ((mod & KM_CTRL) ? KM_MOD_HELD : ((mod_any & KM_CTRL) ? KM_ANY : KM_NOTHING));
-    kmi->alt = ((mod & KM_ALT) ? KM_MOD_HELD : ((mod_any & KM_ALT) ? KM_ANY : KM_NOTHING));
-    kmi->oskey = ((mod & KM_OSKEY) ? KM_MOD_HELD : ((mod_any & KM_OSKEY) ? KM_ANY : KM_NOTHING));
-    kmi->hyper = ((mod & KM_HYPER) ? KM_MOD_HELD : ((mod_any & KM_HYPER) ? KM_ANY : KM_NOTHING));
+    kmi.shift = ((mod & KM_SHIFT) ? KM_MOD_HELD : ((mod_any & KM_SHIFT) ? KM_ANY : KM_NOTHING));
+    kmi.ctrl = ((mod & KM_CTRL) ? KM_MOD_HELD : ((mod_any & KM_CTRL) ? KM_ANY : KM_NOTHING));
+    kmi.alt = ((mod & KM_ALT) ? KM_MOD_HELD : ((mod_any & KM_ALT) ? KM_ANY : KM_NOTHING));
+    kmi.oskey = ((mod & KM_OSKEY) ? KM_MOD_HELD : ((mod_any & KM_OSKEY) ? KM_ANY : KM_NOTHING));
+    kmi.hyper = ((mod & KM_HYPER) ? KM_MOD_HELD : ((mod_any & KM_HYPER) ? KM_ANY : KM_NOTHING));
   }
 }
 
-static void keymap_item_set_id(wmKeyMap *keymap, wmKeyMapItem *kmi)
+static void keymap_item_set_id(wmKeyMap &keymap, wmKeyMapItem *kmi)
 {
-  keymap->kmi_id++;
-  if ((keymap->flag & KEYMAP_USER) == 0) {
-    kmi->id = keymap->kmi_id;
+  keymap.kmi_id++;
+  if ((keymap.flag & KEYMAP_USER) == 0) {
+    kmi->id = keymap.kmi_id;
   }
   else {
-    kmi->id = -keymap->kmi_id; /* User defined keymap entries have negative ids. */
+    kmi->id = -keymap.kmi_id; /* User defined keymap entries have negative ids. */
   }
 }
 
-wmKeyMapItem *WM_keymap_add_item(wmKeyMap *keymap,
+wmKeyMapItem &WM_keymap_add_item(wmKeyMap &keymap,
                                  const char *idname,
-                                 const KeyMapItem_Params *params)
+                                 const KeyMapItem_Params &params)
 {
-  wmKeyMapItem *kmi = MEM_new<wmKeyMapItem>("keymap entry");
+  wmKeyMapItem &kmi = *MEM_new<wmKeyMapItem>("keymap entry");
 
-  BLI_addtail(&keymap->items, kmi);
-  STRNCPY_UTF8(kmi->idname, idname);
+  BLI_addtail(&keymap.items, &kmi);
+  STRNCPY_UTF8(kmi.idname, idname);
 
   keymap_event_set(kmi, params);
   wm_keymap_item_properties_set(kmi);
 
-  keymap_item_set_id(keymap, kmi);
+  keymap_item_set_id(keymap, &kmi);
 
-  WM_keyconfig_update_tag(keymap, kmi);
+  WM_keyconfig_update_tag(&keymap, &kmi);
 
   return kmi;
 }
 
-wmKeyMapItem *WM_keymap_add_item_copy(wmKeyMap *keymap, const wmKeyMapItem *kmi_src)
+wmKeyMapItem &WM_keymap_add_item_copy(wmKeyMap &keymap, const wmKeyMapItem *kmi_src)
 {
-  wmKeyMapItem *kmi_dst = wm_keymap_item_copy(kmi_src);
+  wmKeyMapItem &kmi_dst = wm_keymap_item_copy(kmi_src);
 
-  BLI_addtail(&keymap->items, kmi_dst);
+  BLI_addtail(&keymap.items, &kmi_dst);
 
-  keymap_item_set_id(keymap, kmi_dst);
+  keymap_item_set_id(keymap, &kmi_dst);
 
-  WM_keyconfig_update_tag(keymap, kmi_dst);
+  WM_keyconfig_update_tag(&keymap, &kmi_dst);
 
   return kmi_dst;
 }
 
-void WM_keymap_remove_item(wmKeyMap *keymap, wmKeyMapItem *kmi)
+void WM_keymap_remove_item(wmKeyMap &keymap, wmKeyMapItem &kmi)
 {
-  BLI_assert(BLI_findindex(&keymap->items, kmi) != -1);
-  if (kmi->ptr) {
-    WM_operator_properties_free(kmi->ptr);
-    MEM_delete(kmi->ptr);
+  BLI_assert(BLI_findindex(&keymap.items, &kmi) != -1);
+  if (kmi.ptr) {
+    WM_operator_properties_free(*kmi.ptr);
+    MEM_delete(kmi.ptr);
   }
-  else if (kmi->properties) {
-    IDP_FreeProperty(kmi->properties);
+  else if (kmi.properties) {
+    IDP_FreeProperty(kmi.properties);
   }
-  BLI_freelinkN(&keymap->items, kmi);
+  BLI_freelinkN(&keymap.items, &kmi);
 
-  WM_keyconfig_update_tag(keymap, nullptr);
+  WM_keyconfig_update_tag(&keymap, nullptr);
 }
 
 /** \} */
@@ -618,19 +618,19 @@ void WM_keymap_remove_item(wmKeyMap *keymap, wmKeyMapItem *kmi)
  * are changed.
  * \{ */
 
-static void wm_keymap_addon_add(wmKeyMap *keymap, wmKeyMap *addonmap)
+static void wm_keymap_addon_add(wmKeyMap &keymap, const wmKeyMap &addonmap)
 {
-  for (wmKeyMapItem &kmi : addonmap->items) {
-    wmKeyMapItem *kmi_new = wm_keymap_item_copy(&kmi);
+  for (const wmKeyMapItem &kmi : addonmap.items) {
+    wmKeyMapItem *kmi_new = &wm_keymap_item_copy(&kmi);
     keymap_item_set_id(keymap, kmi_new);
-    BLI_addhead(&keymap->items, kmi_new);
+    BLI_addhead(&keymap.items, kmi_new);
   }
 }
 
-static wmKeyMapItem *wm_keymap_find_item_equals(wmKeyMap *km, const wmKeyMapItem *needle)
+static wmKeyMapItem *wm_keymap_find_item_equals(wmKeyMap &km, const wmKeyMapItem *needle)
 {
-  for (wmKeyMapItem &kmi : km->items) {
-    if (wm_keymap_item_equals(&kmi, needle)) {
+  for (wmKeyMapItem &kmi : km.items) {
+    if (wm_keymap_item_equals(kmi, *needle)) {
       return &kmi;
     }
   }
@@ -638,10 +638,10 @@ static wmKeyMapItem *wm_keymap_find_item_equals(wmKeyMap *km, const wmKeyMapItem
   return nullptr;
 }
 
-static wmKeyMapItem *wm_keymap_find_item_equals_result(wmKeyMap *km, const wmKeyMapItem *needle)
+static wmKeyMapItem *wm_keymap_find_item_equals_result(wmKeyMap &km, const wmKeyMapItem *needle)
 {
-  for (wmKeyMapItem &kmi : km->items) {
-    if (wm_keymap_item_equals_result(&kmi, needle)) {
+  for (wmKeyMapItem &kmi : km.items) {
+    if (wm_keymap_item_equals_result(kmi, *needle)) {
       return &kmi;
     }
   }
@@ -649,24 +649,27 @@ static wmKeyMapItem *wm_keymap_find_item_equals_result(wmKeyMap *km, const wmKey
   return nullptr;
 }
 
-static void wm_keymap_diff(
-    wmKeyMap *diff_km, wmKeyMap *from_km, wmKeyMap *to_km, wmKeyMap *orig_km, wmKeyMap *addon_km)
+static void wm_keymap_diff(wmKeyMap &diff_km,
+                           const wmKeyMap &from_km,
+                           wmKeyMap &to_km,
+                           wmKeyMap *orig_km,
+                           wmKeyMap *addon_km)
 {
-  for (wmKeyMapItem &kmi : from_km->items) {
-    wmKeyMapItem *to_kmi = WM_keymap_item_find_id(to_km, kmi.id);
+  for (const wmKeyMapItem &kmi : from_km.items) {
+    const wmKeyMapItem *to_kmi = WM_keymap_item_find_id(&to_km, kmi.id);
 
     if (!to_kmi) {
       /* Remove item. */
-      wmKeyMapDiffItem *kmdi = MEM_new<wmKeyMapDiffItem>("wmKeyMapDiffItem");
-      kmdi->remove_item = wm_keymap_item_copy(&kmi);
-      BLI_addtail(&diff_km->diff_items, kmdi);
+      wmKeyMapDiffItem &kmdi = *MEM_new<wmKeyMapDiffItem>("wmKeyMapDiffItem");
+      kmdi.remove_item = &wm_keymap_item_copy(&kmi);
+      BLI_addtail(&diff_km.diff_items, &kmdi);
     }
-    else if (to_kmi && !wm_keymap_item_equals(&kmi, to_kmi)) {
+    else if (to_kmi && !wm_keymap_item_equals(kmi, *to_kmi)) {
       /* Replace item. */
-      wmKeyMapDiffItem *kmdi = MEM_new<wmKeyMapDiffItem>("wmKeyMapDiffItem");
-      kmdi->remove_item = wm_keymap_item_copy(&kmi);
-      kmdi->add_item = wm_keymap_item_copy(to_kmi);
-      BLI_addtail(&diff_km->diff_items, kmdi);
+      wmKeyMapDiffItem &kmdi = *MEM_new<wmKeyMapDiffItem>("wmKeyMapDiffItem");
+      kmdi.remove_item = &wm_keymap_item_copy(&kmi);
+      kmdi.add_item = &wm_keymap_item_copy(to_kmi);
+      BLI_addtail(&diff_km.diff_items, &kmdi);
     }
 
     /* Sync expanded flag back to original so we don't lose it on re-patch. */
@@ -674,7 +677,7 @@ static void wm_keymap_diff(
       wmKeyMapItem *orig_kmi = WM_keymap_item_find_id(orig_km, kmi.id);
 
       if (!orig_kmi && addon_km) {
-        orig_kmi = wm_keymap_find_item_equals(addon_km, &kmi);
+        orig_kmi = wm_keymap_find_item_equals(*addon_km, &kmi);
       }
 
       if (orig_kmi) {
@@ -684,19 +687,19 @@ static void wm_keymap_diff(
     }
   }
 
-  for (wmKeyMapItem &kmi : to_km->items) {
+  for (const wmKeyMapItem &kmi : to_km.items) {
     if (kmi.id < 0) {
       /* Add item. */
-      wmKeyMapDiffItem *kmdi = MEM_new<wmKeyMapDiffItem>("wmKeyMapDiffItem");
-      kmdi->add_item = wm_keymap_item_copy(&kmi);
-      BLI_addtail(&diff_km->diff_items, kmdi);
+      wmKeyMapDiffItem &kmdi = *MEM_new<wmKeyMapDiffItem>("wmKeyMapDiffItem");
+      kmdi.add_item = &wm_keymap_item_copy(&kmi);
+      BLI_addtail(&diff_km.diff_items, &kmdi);
     }
   }
 }
 
-static void wm_keymap_patch(wmKeyMap *km, wmKeyMap *diff_km)
+static void wm_keymap_patch(wmKeyMap &km, const wmKeyMap &diff_km)
 {
-  for (wmKeyMapDiffItem &kmdi : diff_km->diff_items) {
+  for (const wmKeyMapDiffItem &kmdi : diff_km.diff_items) {
     /* Find item to remove. */
     wmKeyMapItem *kmi_remove = nullptr;
     if (kmdi.remove_item) {
@@ -733,33 +736,33 @@ static void wm_keymap_patch(wmKeyMap *km, wmKeyMap *diff_km)
       }
       /* Only if nothing to remove or item to remove found. */
       else if (!kmi_add && (!kmdi.remove_item || kmi_remove)) {
-        kmi_add = wm_keymap_item_copy(kmdi.add_item);
+        kmi_add = &wm_keymap_item_copy(kmdi.add_item);
         kmi_add->flag |= KMI_USER_MODIFIED;
 
         if (kmi_remove) {
           kmi_add->flag &= ~KMI_EXPANDED;
           kmi_add->flag |= (kmi_remove->flag & KMI_EXPANDED);
           kmi_add->id = kmi_remove->id;
-          BLI_insertlinkbefore(&km->items, kmi_remove, kmi_add);
+          BLI_insertlinkbefore(&km.items, kmi_remove, kmi_add);
         }
         else {
           keymap_item_set_id(km, kmi_add);
-          BLI_addtail(&km->items, kmi_add);
+          BLI_addtail(&km.items, kmi_add);
         }
       }
     }
 
     /* Remove item. */
     if (kmi_remove) {
-      wm_keymap_item_free_data(kmi_remove);
-      BLI_freelinkN(&km->items, kmi_remove);
+      wm_keymap_item_free_data(*kmi_remove);
+      BLI_freelinkN(&km.items, kmi_remove);
     }
   }
 }
 
-static wmKeyMap *wm_keymap_patch_update(ListBaseT<wmKeyMap> *lb,
-                                        wmKeyMap *defaultmap,
-                                        wmKeyMap *addonmap,
+static wmKeyMap &wm_keymap_patch_update(ListBaseT<wmKeyMap> &lb,
+                                        wmKeyMap &defaultmap,
+                                        const wmKeyMap *addonmap,
                                         wmKeyMap *usermap)
 {
   eKeyMap_Flag expanded = eKeyMap_Flag{};
@@ -767,30 +770,30 @@ static wmKeyMap *wm_keymap_patch_update(ListBaseT<wmKeyMap> *lb,
 
   /* Get previous keymap in list, we will update it in place to keep iterators valid. */
   wmKeyMap *km = WM_keymap_list_find(
-      lb, defaultmap->idname, defaultmap->spaceid, defaultmap->regionid);
+      lb, defaultmap.idname, defaultmap.spaceid, defaultmap.regionid);
   if (km) {
     expanded = (km->flag & (KEYMAP_EXPANDED | KEYMAP_CHILDREN_EXPANDED));
-    for (wmKeyMapItem &kmi : km->items) {
+    for (const wmKeyMapItem &kmi : km->items) {
       if (kmi.flag & KMI_EXPANDED) {
         expanded_item_ids.append(kmi.id);
       }
     }
-    WM_keymap_clear(km);
+    WM_keymap_clear(*km);
   }
   else {
     km = MEM_new<wmKeyMap>(__func__);
-    BLI_addtail(lb, km);
+    BLI_addtail(&lb, km);
   }
 
   /* Copy new keymap from an existing one. */
   if (usermap && !(usermap->flag & KEYMAP_DIFF)) {
     /* For compatibility with old user preferences with non-diff
      * keymaps we override the original entirely. */
-    wm_keymap_copy_data(km, usermap);
+    wm_keymap_copy_data(*km, *usermap);
 
     /* Try to find corresponding id's for items. */
     for (wmKeyMapItem &kmi : km->items) {
-      wmKeyMapItem *orig_kmi = wm_keymap_find_item_equals(defaultmap, &kmi);
+      const wmKeyMapItem *orig_kmi = wm_keymap_find_item_equals(defaultmap, &kmi);
       if (!orig_kmi) {
         orig_kmi = wm_keymap_find_item_equals_result(defaultmap, &kmi);
       }
@@ -806,12 +809,12 @@ static wmKeyMap *wm_keymap_patch_update(ListBaseT<wmKeyMap> *lb,
     km->flag |= KEYMAP_UPDATE; /* Update again to create diff. */
   }
   else {
-    wm_keymap_copy_data(km, defaultmap);
+    wm_keymap_copy_data(*km, defaultmap);
   }
 
   /* Add addon keymap items. */
   if (addonmap) {
-    wm_keymap_addon_add(km, addonmap);
+    wm_keymap_addon_add(*km, *addonmap);
   }
 
   /* Tag as being user edited. */
@@ -822,7 +825,7 @@ static wmKeyMap *wm_keymap_patch_update(ListBaseT<wmKeyMap> *lb,
 
   /* Apply user changes of diff keymap. */
   if (usermap && (usermap->flag & KEYMAP_DIFF)) {
-    wm_keymap_patch(km, usermap);
+    wm_keymap_patch(*km, *usermap);
   }
 
   /* Rebuilding the keymap loses the expanded flag from items which aren't being edited,
@@ -842,49 +845,49 @@ static wmKeyMap *wm_keymap_patch_update(ListBaseT<wmKeyMap> *lb,
     }
   }
 
-  return km;
+  return *km;
 }
 
-static void wm_keymap_diff_update(ListBaseT<wmKeyMap> *lb,
+static void wm_keymap_diff_update(ListBaseT<wmKeyMap> &lb,
                                   wmKeyMap *defaultmap,
                                   wmKeyMap *addonmap,
-                                  wmKeyMap *km)
+                                  wmKeyMap &km)
 {
   /* Create temporary default + addon keymap for diff. */
   wmKeyMap *origmap = defaultmap;
 
   if (addonmap) {
-    defaultmap = wm_keymap_copy(defaultmap);
-    wm_keymap_addon_add(defaultmap, addonmap);
+    defaultmap = &wm_keymap_copy(*defaultmap);
+    wm_keymap_addon_add(*defaultmap, *addonmap);
   }
 
   /* Remove previous diff keymap in list, we will replace it. */
-  wmKeyMap *prevmap = WM_keymap_list_find(lb, km->idname, km->spaceid, km->regionid);
+  wmKeyMap *prevmap = WM_keymap_list_find(lb, km.idname, km.spaceid, km.regionid);
   if (prevmap) {
-    WM_keymap_clear(prevmap);
-    BLI_freelinkN(lb, prevmap);
+    WM_keymap_clear(*prevmap);
+    BLI_freelinkN(&lb, prevmap);
   }
 
   /* Create diff keymap. */
-  wmKeyMap *diffmap = wm_keymap_new(km->idname, km->spaceid, km->regionid);
-  diffmap->flag |= KEYMAP_DIFF;
+  wmKeyMap &diffmap = wm_keymap_new(km.idname, km.spaceid, km.regionid);
+  diffmap.flag |= KEYMAP_DIFF;
   if (defaultmap->flag & KEYMAP_MODAL) {
-    diffmap->flag |= KEYMAP_MODAL;
+    diffmap.flag |= KEYMAP_MODAL;
   }
-  wm_keymap_diff(diffmap, defaultmap, km, origmap, addonmap);
+  wm_keymap_diff(diffmap, *defaultmap, km, origmap, addonmap);
 
   /* Add to list if not empty. */
-  if (diffmap->diff_items.first_) {
-    BLI_addtail(lb, diffmap);
+  if (diffmap.diff_items.first_) {
+    BLI_addtail(&lb, &diffmap);
   }
   else {
     WM_keymap_clear(diffmap);
-    MEM_delete(diffmap);
+    MEM_delete(&diffmap);
   }
 
   /* Free temporary default map. */
   if (addonmap) {
-    WM_keymap_clear(defaultmap);
+    WM_keymap_clear(*defaultmap);
     MEM_delete(defaultmap);
   }
 }
@@ -900,12 +903,12 @@ static void wm_keymap_diff_update(ListBaseT<wmKeyMap> *lb,
  * - Gets freed in `wm.cc`.
  * \{ */
 
-wmKeyMap *WM_keymap_list_find(ListBaseT<wmKeyMap> *lb,
+wmKeyMap *WM_keymap_list_find(ListBaseT<wmKeyMap> &lb,
                               const char *idname,
                               int spaceid,
                               int regionid)
 {
-  for (wmKeyMap &km : *lb) {
+  for (wmKeyMap &km : lb) {
     if (km.spaceid == spaceid && km.regionid == regionid) {
       if (STREQLEN(idname, km.idname, KMAP_MAX_NAME)) {
         return &km;
@@ -916,12 +919,12 @@ wmKeyMap *WM_keymap_list_find(ListBaseT<wmKeyMap> *lb,
   return nullptr;
 }
 
-wmKeyMap *WM_keymap_list_find_spaceid_or_empty(ListBaseT<wmKeyMap> *lb,
+wmKeyMap *WM_keymap_list_find_spaceid_or_empty(ListBaseT<wmKeyMap> &lb,
                                                const char *idname,
                                                int spaceid,
                                                int regionid)
 {
-  for (wmKeyMap &km : *lb) {
+  for (wmKeyMap &km : lb) {
     if (ELEM(km.spaceid, spaceid, SPACE_EMPTY) && km.regionid == regionid) {
       if (STREQLEN(idname, km.idname, KMAP_MAX_NAME)) {
         return &km;
@@ -932,13 +935,13 @@ wmKeyMap *WM_keymap_list_find_spaceid_or_empty(ListBaseT<wmKeyMap> *lb,
   return nullptr;
 }
 
-wmKeyMap *WM_keymap_ensure(wmKeyConfig *keyconf, const char *idname, int spaceid, int regionid)
+wmKeyMap *WM_keymap_ensure(wmKeyConfig &keyconf, const char *idname, int spaceid, int regionid)
 {
-  wmKeyMap *km = WM_keymap_list_find(&keyconf->keymaps, idname, spaceid, regionid);
+  wmKeyMap *km = WM_keymap_list_find(keyconf.keymaps, idname, spaceid, regionid);
 
   if (km == nullptr) {
-    km = wm_keymap_new(idname, spaceid, regionid);
-    BLI_addtail(&keyconf->keymaps, km);
+    km = &wm_keymap_new(idname, spaceid, regionid);
+    BLI_addtail(&keyconf.keymaps, km);
 
     WM_keyconfig_update_tag(km, nullptr);
   }
@@ -946,18 +949,18 @@ wmKeyMap *WM_keymap_ensure(wmKeyConfig *keyconf, const char *idname, int spaceid
   return km;
 }
 
-wmKeyMap *WM_keymap_find_all(wmWindowManager *wm, const char *idname, int spaceid, int regionid)
+wmKeyMap *WM_keymap_find_all(wmWindowManager &wm, const char *idname, int spaceid, int regionid)
 {
-  return WM_keymap_list_find(&wm->runtime->userconf->keymaps, idname, spaceid, regionid);
+  return WM_keymap_list_find(wm.runtime->userconf->keymaps, idname, spaceid, regionid);
 }
 
-wmKeyMap *WM_keymap_find_all_spaceid_or_empty(wmWindowManager *wm,
+wmKeyMap *WM_keymap_find_all_spaceid_or_empty(wmWindowManager &wm,
                                               const char *idname,
                                               int spaceid,
                                               int regionid)
 {
   return WM_keymap_list_find_spaceid_or_empty(
-      &wm->runtime->userconf->keymaps, idname, spaceid, regionid);
+      wm.runtime->userconf->keymaps, idname, spaceid, regionid);
 }
 
 /** \} */
@@ -969,36 +972,36 @@ wmKeyMap *WM_keymap_find_all_spaceid_or_empty(wmWindowManager *wm,
  * and filter the keys before sending to #wmOperatorType.modal callback.
  * \{ */
 
-wmKeyMap *WM_modalkeymap_ensure(wmKeyConfig *keyconf,
+wmKeyMap &WM_modalkeymap_ensure(wmKeyConfig &keyconf,
                                 const char *idname,
                                 const EnumPropertyItem *items)
 {
-  wmKeyMap *km = WM_keymap_ensure(keyconf, idname, SPACE_EMPTY, RGN_TYPE_WINDOW);
-  km->flag |= KEYMAP_MODAL;
+  wmKeyMap &km = *WM_keymap_ensure(keyconf, idname, SPACE_EMPTY, RGN_TYPE_WINDOW);
+  km.flag |= KEYMAP_MODAL;
 
   /* Initialize modal items from default configuration. */
-  wmWindowManager *wm = G_MAIN->wm.first();
-  if (wm->runtime->defaultconf && wm->runtime->defaultconf != keyconf) {
+  wmWindowManager &wm = *G_MAIN->wm.first();
+  if (wm.runtime->defaultconf && wm.runtime->defaultconf != &keyconf) {
     wmKeyMap *defaultkm = WM_keymap_list_find(
-        &wm->runtime->defaultconf->keymaps, km->idname, SPACE_EMPTY, RGN_TYPE_WINDOW);
+        wm.runtime->defaultconf->keymaps, km.idname, SPACE_EMPTY, RGN_TYPE_WINDOW);
 
     if (defaultkm) {
-      km->modal_items = defaultkm->modal_items;
-      km->poll = defaultkm->poll;
-      km->poll_modal_item = defaultkm->poll_modal_item;
+      km.modal_items = defaultkm->modal_items;
+      km.poll = defaultkm->poll;
+      km.poll_modal_item = defaultkm->poll_modal_item;
     }
   }
 
   if (items) {
-    km->modal_items = items;
+    km.modal_items = items;
   }
 
   return km;
 }
 
-wmKeyMap *WM_modalkeymap_find(wmKeyConfig *keyconf, const char *idname)
+wmKeyMap *WM_modalkeymap_find(wmKeyConfig &keyconf, const char *idname)
 {
-  for (wmKeyMap &km : keyconf->keymaps) {
+  for (wmKeyMap &km : keyconf.keymaps) {
     if (km.flag & KEYMAP_MODAL) {
       if (STREQLEN(idname, km.idname, KMAP_MAX_NAME)) {
         return &km;
@@ -1009,46 +1012,46 @@ wmKeyMap *WM_modalkeymap_find(wmKeyConfig *keyconf, const char *idname)
   return nullptr;
 }
 
-wmKeyMapItem *WM_modalkeymap_add_item(wmKeyMap *km, const KeyMapItem_Params *params, int value)
+wmKeyMapItem &WM_modalkeymap_add_item(wmKeyMap &km, const KeyMapItem_Params &params, int value)
 {
-  wmKeyMapItem *kmi = MEM_new<wmKeyMapItem>("keymap entry");
+  wmKeyMapItem &kmi = *MEM_new<wmKeyMapItem>("keymap entry");
 
-  BLI_addtail(&km->items, kmi);
-  kmi->propvalue = value;
+  BLI_addtail(&km.items, &kmi);
+  kmi.propvalue = value;
 
   keymap_event_set(kmi, params);
 
-  keymap_item_set_id(km, kmi);
+  keymap_item_set_id(km, &kmi);
 
-  WM_keyconfig_update_tag(km, kmi);
+  WM_keyconfig_update_tag(&km, &kmi);
 
   return kmi;
 }
 
-wmKeyMapItem *WM_modalkeymap_add_item_str(wmKeyMap *km,
-                                          const KeyMapItem_Params *params,
+wmKeyMapItem &WM_modalkeymap_add_item_str(wmKeyMap &km,
+                                          const KeyMapItem_Params &params,
                                           const char *value)
 {
-  wmKeyMapItem *kmi = MEM_new<wmKeyMapItem>("keymap entry");
+  wmKeyMapItem &kmi = *MEM_new<wmKeyMapItem>("keymap entry");
 
-  BLI_addtail(&km->items, kmi);
-  STRNCPY_UTF8(kmi->propvalue_str, value);
+  BLI_addtail(&km.items, &kmi);
+  STRNCPY_UTF8(kmi.propvalue_str, value);
 
   keymap_event_set(kmi, params);
 
-  keymap_item_set_id(km, kmi);
+  keymap_item_set_id(km, &kmi);
 
-  WM_keyconfig_update_tag(km, kmi);
+  WM_keyconfig_update_tag(&km, &kmi);
 
   return kmi;
 }
 
-static const wmKeyMapItem *wm_modalkeymap_find_propvalue_iter(const wmKeyMap *km,
+static const wmKeyMapItem *wm_modalkeymap_find_propvalue_iter(const wmKeyMap &km,
                                                               const wmKeyMapItem *kmi,
                                                               const int propvalue)
 {
-  if (km->flag & KEYMAP_MODAL) {
-    kmi = kmi ? kmi->next : km->items.first();
+  if (km.flag & KEYMAP_MODAL) {
+    kmi = kmi ? kmi->next : km.items.first();
     for (; kmi; kmi = kmi->next) {
       if (kmi->propvalue == propvalue) {
         return kmi;
@@ -1062,7 +1065,7 @@ static const wmKeyMapItem *wm_modalkeymap_find_propvalue_iter(const wmKeyMap *km
   return nullptr;
 }
 
-const wmKeyMapItem *WM_modalkeymap_find_propvalue(const wmKeyMap *km, const int propvalue)
+const wmKeyMapItem *WM_modalkeymap_find_propvalue(const wmKeyMap &km, const int propvalue)
 {
   return wm_modalkeymap_find_propvalue_iter(km, nullptr, propvalue);
 }
@@ -1090,7 +1093,7 @@ static void wm_user_modal_keymap_set_items(wmWindowManager *wm, wmKeyMap *km)
     }
 
     wmKeyMap *defaultkm = WM_keymap_list_find(
-        &wm->runtime->defaultconf->keymaps, km->idname, SPACE_EMPTY, RGN_TYPE_WINDOW);
+        wm->runtime->defaultconf->keymaps, km->idname, SPACE_EMPTY, RGN_TYPE_WINDOW);
     if (!defaultkm) {
       return;
     }
@@ -1105,7 +1108,7 @@ static void wm_user_modal_keymap_set_items(wmWindowManager *wm, wmKeyMap *km)
           int propvalue;
           if (RNA_enum_value_from_id(static_cast<const EnumPropertyItem *>(km->modal_items),
                                      kmi.propvalue_str,
-                                     &propvalue))
+                                     propvalue))
           {
             kmi.propvalue = propvalue;
           }
@@ -1292,16 +1295,16 @@ std::optional<std::string> WM_keymap_item_raw_to_string(const int8_t shift,
   return fmt::to_string(fmt::join(result_array, ""));
 }
 
-std::optional<std::string> WM_keymap_item_to_string(const wmKeyMapItem *kmi, const bool compact)
+std::optional<std::string> WM_keymap_item_to_string(const wmKeyMapItem &kmi, const bool compact)
 {
-  return WM_keymap_item_raw_to_string(kmi->shift,
-                                      kmi->ctrl,
-                                      kmi->alt,
-                                      kmi->oskey,
-                                      kmi->hyper,
-                                      kmi->keymodifier,
-                                      kmi->val,
-                                      kmi->type,
+  return WM_keymap_item_raw_to_string(kmi.shift,
+                                      kmi.ctrl,
+                                      kmi.alt,
+                                      kmi.oskey,
+                                      kmi.hyper,
+                                      kmi.keymodifier,
+                                      kmi.val,
+                                      kmi.type,
                                       compact);
 }
 
@@ -1310,15 +1313,15 @@ std::optional<std::string> WM_modalkeymap_items_to_string(const wmKeyMap *km,
                                                           const bool compact)
 {
   const wmKeyMapItem *kmi;
-  if (km == nullptr || (kmi = WM_modalkeymap_find_propvalue(km, propvalue)) == nullptr) {
+  if (km == nullptr || (kmi = WM_modalkeymap_find_propvalue(*km, propvalue)) == nullptr) {
     return std::nullopt;
   }
 
   std::string result;
   do {
-    result += WM_keymap_item_to_string(kmi, compact).value_or("");
+    result += WM_keymap_item_to_string(*kmi, compact).value_or("");
 
-    if ((kmi = wm_modalkeymap_find_propvalue_iter(km, kmi, propvalue)) == nullptr) {
+    if ((kmi = wm_modalkeymap_find_propvalue_iter(*km, kmi, propvalue)) == nullptr) {
       break;
     }
     result += '/';
@@ -1327,12 +1330,12 @@ std::optional<std::string> WM_modalkeymap_items_to_string(const wmKeyMap *km,
   return result;
 }
 
-std::optional<std::string> WM_modalkeymap_operator_items_to_string(wmOperatorType *ot,
+std::optional<std::string> WM_modalkeymap_operator_items_to_string(wmOperatorType &ot,
                                                                    const int propvalue,
                                                                    const bool compact)
 {
-  wmWindowManager *wm = G_MAIN->wm.first();
-  wmKeyMap *keymap = WM_keymap_active(wm, ot->modalkeymap);
+  const wmWindowManager *wm = G_MAIN->wm.first();
+  const wmKeyMap *keymap = WM_keymap_active(wm, ot.modalkeymap);
   return WM_modalkeymap_items_to_string(keymap, propvalue, compact);
 }
 
@@ -1342,13 +1345,13 @@ std::optional<std::string> WM_modalkeymap_operator_items_to_string(wmOperatorTyp
 /** \name Keymap Finding Utilities
  * \{ */
 
-static wmKeyMapItem *wm_keymap_item_find_in_keymap(wmKeyMap *keymap,
+static wmKeyMapItem *wm_keymap_item_find_in_keymap(wmKeyMap &keymap,
                                                    const char *opname,
                                                    const IDProperty *properties,
                                                    const bool is_strict,
                                                    const wmKeyMapItemFind_Params *params)
 {
-  for (wmKeyMapItem &kmi : keymap->items) {
+  for (wmKeyMapItem &kmi : keymap.items) {
     /* Skip disabled keymap items, see: #38447. */
     if (kmi.flag & KMI_INACTIVE) {
       continue;
@@ -1364,9 +1367,9 @@ static wmKeyMapItem *wm_keymap_item_find_in_keymap(wmKeyMap *keymap,
       if (kmi->ptr) {
         if (STREQ("MESH_OT_rip_move", opname)) {
           printf("OPERATOR\n");
-          IDP_print(properties);
+          IDP_print(*properties);
           printf("KEYMAP\n");
-          IDP_print(kmi->ptr->data);
+          IDP_print(*kmi->ptr->data);
         }
       }
 #endif
@@ -1382,26 +1385,26 @@ static wmKeyMapItem *wm_keymap_item_find_in_keymap(wmKeyMap *keymap,
           wmOperatorType *ot = WM_operatortype_find(opname, true);
           if (ot) {
             /* Make a copy of the properties and set unset ones to their default values. */
-            IDProperty *properties_default = IDP_CopyProperty(
+            IDProperty *properties_default = &IDP_CopyProperty(
                 static_cast<const IDProperty *>(kmi.ptr->data));
 
             PointerRNA opptr = RNA_pointer_create_discrete(nullptr, ot->srna, properties_default);
             WM_operator_properties_default(&opptr, true);
 
             if (IDP_EqualsProperties_ex(properties, properties_default, is_strict)) {
-              std::string kmi_str = WM_keymap_item_to_string(&kmi, false).value_or("");
+              std::string kmi_str = WM_keymap_item_to_string(kmi, false).value_or("");
               /* NOTE: given properties could come from other things than menu entry. */
               printf(
                   "%s: Some set values in menu entry match default op values, "
                   "this might not be desired!\n",
                   opname);
-              printf("\tkm: '%s', kmi: '%s'\n", keymap->idname, kmi_str.c_str());
+              printf("\tkm: '%s', kmi: '%s'\n", keymap.idname, kmi_str.c_str());
 #ifndef NDEBUG
 #  ifdef WITH_PYTHON
               printf("OPERATOR\n");
-              IDP_print(properties);
+              IDP_print(*properties);
               printf("KEYMAP\n");
-              IDP_print(static_cast<IDProperty *>(kmi.ptr->data));
+              IDP_print(*static_cast<IDProperty *>(kmi.ptr->data));
 #  endif
 #endif
               printf("\n");
@@ -1417,7 +1420,7 @@ static wmKeyMapItem *wm_keymap_item_find_in_keymap(wmKeyMap *keymap,
     }
 
     if (kmi_match) {
-      if ((params == nullptr) || params->filter_fn(keymap, &kmi, params->user_data)) {
+      if ((params == nullptr) || params->filter_fn(keymap, kmi, params->user_data)) {
         return &kmi;
       }
     }
@@ -1428,7 +1431,7 @@ static wmKeyMapItem *wm_keymap_item_find_in_keymap(wmKeyMap *keymap,
 static wmKeyMapItem *wm_keymap_item_find_handlers(const bContext *C,
                                                   wmWindowManager *wm,
                                                   wmWindow *win,
-                                                  ListBaseT<wmEventHandler> *handlers,
+                                                  ListBaseT<wmEventHandler> &handlers,
                                                   const char *opname,
                                                   wm::OpCallContext /*opcontext*/,
                                                   const IDProperty *properties,
@@ -1437,19 +1440,19 @@ static wmKeyMapItem *wm_keymap_item_find_handlers(const bContext *C,
                                                   wmKeyMap **r_keymap)
 {
   /* Find keymap item in handlers. */
-  for (wmEventHandler &handler_base : *handlers) {
+  for (wmEventHandler &handler_base : handlers) {
     if (handler_base.type == WM_HANDLER_TYPE_KEYMAP) {
-      wmEventHandler_Keymap *handler = reinterpret_cast<wmEventHandler_Keymap *>(&handler_base);
+      wmEventHandler_Keymap &handler = reinterpret_cast<wmEventHandler_Keymap &>(handler_base);
       wmEventHandler_KeymapResult km_result;
-      WM_event_get_keymaps_from_handler(wm, win, handler, &km_result);
+      WM_event_get_keymaps_from_handler(wm, win, handler, km_result);
       for (int km_index = 0; km_index < km_result.keymaps_len; km_index++) {
-        wmKeyMap *keymap = km_result.keymaps[km_index];
-        if (WM_keymap_poll(const_cast<bContext *>(C), keymap)) {
+        wmKeyMap &keymap = *km_result.keymaps[km_index];
+        if (WM_keymap_poll(*const_cast<bContext *>(C), keymap)) {
           wmKeyMapItem *kmi = wm_keymap_item_find_in_keymap(
               keymap, opname, properties, is_strict, params);
           if (kmi != nullptr) {
             if (r_keymap) {
-              *r_keymap = keymap;
+              *r_keymap = &keymap;
             }
             return kmi;
           }
@@ -1464,7 +1467,7 @@ static wmKeyMapItem *wm_keymap_item_find_handlers(const bContext *C,
   return nullptr;
 }
 
-static wmKeyMapItem *wm_keymap_item_find_props(const bContext *C,
+static wmKeyMapItem *wm_keymap_item_find_props(const bContext &C,
                                                const char *opname,
                                                wm::OpCallContext opcontext,
                                                const IDProperty *properties,
@@ -1480,10 +1483,10 @@ static wmKeyMapItem *wm_keymap_item_find_props(const bContext *C,
 
   /* Look into multiple handler lists to find the item. */
   if (win) {
-    found = wm_keymap_item_find_handlers(C,
+    found = wm_keymap_item_find_handlers(&C,
                                          wm,
                                          win,
-                                         &win->runtime->modalhandlers,
+                                         win->runtime->modalhandlers,
                                          opname,
                                          opcontext,
                                          properties,
@@ -1491,10 +1494,10 @@ static wmKeyMapItem *wm_keymap_item_find_props(const bContext *C,
                                          params,
                                          r_keymap);
     if (found == nullptr) {
-      found = wm_keymap_item_find_handlers(C,
+      found = wm_keymap_item_find_handlers(&C,
                                            wm,
                                            win,
-                                           &win->runtime->handlers,
+                                           win->runtime->handlers,
                                            opname,
                                            opcontext,
                                            properties,
@@ -1506,7 +1509,7 @@ static wmKeyMapItem *wm_keymap_item_find_props(const bContext *C,
 
   if (area && found == nullptr) {
     found = wm_keymap_item_find_handlers(
-        C, wm, win, &area->handlers, opname, opcontext, properties, is_strict, params, r_keymap);
+        &C, wm, win, area->handlers, opname, opcontext, properties, is_strict, params, r_keymap);
   }
 
   if (found == nullptr) {
@@ -1517,10 +1520,10 @@ static wmKeyMapItem *wm_keymap_item_find_props(const bContext *C,
         }
 
         if (region) {
-          found = wm_keymap_item_find_handlers(C,
+          found = wm_keymap_item_find_handlers(&C,
                                                wm,
                                                win,
-                                               &region->runtime->handlers,
+                                               region->runtime->handlers,
                                                opname,
                                                opcontext,
                                                properties,
@@ -1539,10 +1542,10 @@ static wmKeyMapItem *wm_keymap_item_find_props(const bContext *C,
       }
 
       if (region) {
-        found = wm_keymap_item_find_handlers(C,
+        found = wm_keymap_item_find_handlers(&C,
                                              wm,
                                              win,
-                                             &region->runtime->handlers,
+                                             region->runtime->handlers,
                                              opname,
                                              opcontext,
                                              properties,
@@ -1560,10 +1563,10 @@ static wmKeyMapItem *wm_keymap_item_find_props(const bContext *C,
       }
 
       if (region) {
-        found = wm_keymap_item_find_handlers(C,
+        found = wm_keymap_item_find_handlers(&C,
                                              wm,
                                              win,
-                                             &region->runtime->handlers,
+                                             region->runtime->handlers,
                                              opname,
                                              opcontext,
                                              properties,
@@ -1574,10 +1577,10 @@ static wmKeyMapItem *wm_keymap_item_find_props(const bContext *C,
     }
     else {
       if (region) {
-        found = wm_keymap_item_find_handlers(C,
+        found = wm_keymap_item_find_handlers(&C,
                                              wm,
                                              win,
-                                             &region->runtime->handlers,
+                                             region->runtime->handlers,
                                              opname,
                                              opcontext,
                                              properties,
@@ -1591,10 +1594,10 @@ static wmKeyMapItem *wm_keymap_item_find_props(const bContext *C,
   return found;
 }
 
-static wmKeyMapItem *wm_keymap_item_find(const bContext *C,
+static wmKeyMapItem *wm_keymap_item_find(const bContext &C,
                                          const char *opname,
                                          wm::OpCallContext opcontext,
-                                         IDProperty *properties,
+                                         const IDProperty *properties,
                                          bool is_strict,
                                          const wmKeyMapItemFind_Params *params,
                                          wmKeyMap **r_keymap)
@@ -1623,7 +1626,7 @@ static wmKeyMapItem *wm_keymap_item_find(const bContext *C,
   if (!found && properties) {
     if (ot && ot->prop) { /* XXX Shall we also check ot->prop is actually an enum? */
       /* Make a copy of the properties and unset the 'ot->prop' one if set. */
-      IDProperty *properties_temp = IDP_CopyProperty(properties);
+      IDProperty *properties_temp = &IDP_CopyProperty(properties);
 
       PointerRNA opptr = RNA_pointer_create_discrete(nullptr, ot->srna, properties_temp);
 
@@ -1645,7 +1648,7 @@ static wmKeyMapItem *wm_keymap_item_find(const bContext *C,
     if (!found && is_strict && properties) {
       if (ot) {
         /* Make a copy of the properties and set unset ones to their default values. */
-        IDProperty *properties_default = IDP_CopyProperty(properties);
+        IDProperty *properties_default = &IDP_CopyProperty(properties);
 
         PointerRNA opptr = RNA_pointer_create_discrete(nullptr, ot->srna, properties_default);
         WM_operator_properties_default(&opptr, true);
@@ -1654,7 +1657,7 @@ static wmKeyMapItem *wm_keymap_item_find(const bContext *C,
         wmKeyMapItem *kmi = wm_keymap_item_find_props(
             C, opname, opcontext, properties_default, is_strict, params, &km);
         if (kmi) {
-          std::string kmi_str = WM_keymap_item_to_string(kmi, false).value_or("");
+          std::string kmi_str = WM_keymap_item_to_string(*kmi, false).value_or("");
           printf(
               "%s: Some set values in keymap entry match default op values, "
               "this might not be desired!\n",
@@ -1663,9 +1666,9 @@ static wmKeyMapItem *wm_keymap_item_find(const bContext *C,
 #ifndef NDEBUG
 #  ifdef WITH_PYTHON
           printf("OPERATOR\n");
-          IDP_print(properties);
+          IDP_print(*properties);
           printf("KEYMAP\n");
-          IDP_print(static_cast<IDProperty *>(kmi->ptr->data));
+          IDP_print(*static_cast<IDProperty *>(kmi->ptr->data));
 #  endif
 #endif
           printf("\n");
@@ -1679,46 +1682,46 @@ static wmKeyMapItem *wm_keymap_item_find(const bContext *C,
   return found;
 }
 
-static bool kmi_filter_is_visible(const wmKeyMap * /*km*/,
-                                  const wmKeyMapItem *kmi,
+static bool kmi_filter_is_visible(const wmKeyMap & /*km*/,
+                                  const wmKeyMapItem &kmi,
                                   void * /*user_data*/)
 {
-  return ((WM_key_event_string(kmi->type, false)[0] != '\0') &&
-          (IS_EVENT_ACTIONZONE(kmi->type) == false));
+  return ((WM_key_event_string(kmi.type, false)[0] != '\0') &&
+          (IS_EVENT_ACTIONZONE(kmi.type) == false));
 }
 
-std::optional<std::string> WM_key_event_operator_string(const bContext *C,
+std::optional<std::string> WM_key_event_operator_string(const bContext &C,
                                                         const char *opname,
                                                         wm::OpCallContext opcontext,
-                                                        IDProperty *properties,
+                                                        const IDProperty *properties,
                                                         const bool is_strict)
 {
   wmKeyMapItemFind_Params params{};
   params.filter_fn = kmi_filter_is_visible;
   params.user_data = nullptr;
-  wmKeyMapItem *kmi = wm_keymap_item_find(
+  const wmKeyMapItem *kmi = wm_keymap_item_find(
       C, opname, opcontext, properties, is_strict, &params, nullptr);
   if (kmi) {
-    return WM_keymap_item_to_string(kmi, false);
+    return WM_keymap_item_to_string(*kmi, false);
   }
 
   return std::nullopt;
 }
 
-static bool kmi_filter_is_visible_type_mask(const wmKeyMap *km,
-                                            const wmKeyMapItem *kmi,
+static bool kmi_filter_is_visible_type_mask(const wmKeyMap &km,
+                                            const wmKeyMapItem &kmi,
                                             void *user_data)
 {
-  short *mask_pair = static_cast<short int *>(user_data);
-  return ((WM_event_type_mask_test(kmi->type, eEventType_Mask(mask_pair[0])) == true) &&
-          (WM_event_type_mask_test(kmi->type, eEventType_Mask(mask_pair[1])) == false) &&
+  const short *mask_pair = static_cast<short int *>(user_data);
+  return ((WM_event_type_mask_test(kmi.type, eEventType_Mask(mask_pair[0])) == true) &&
+          (WM_event_type_mask_test(kmi.type, eEventType_Mask(mask_pair[1])) == false) &&
           kmi_filter_is_visible(km, kmi, user_data));
 }
 
-wmKeyMapItem *WM_key_event_operator(const bContext *C,
+wmKeyMapItem *WM_key_event_operator(const bContext &C,
                                     const char *opname,
                                     wm::OpCallContext opcontext,
-                                    IDProperty *properties,
+                                    const IDProperty *properties,
                                     const short include_mask,
                                     const short exclude_mask,
                                     wmKeyMap **r_keymap)
@@ -1731,9 +1734,9 @@ wmKeyMapItem *WM_key_event_operator(const bContext *C,
   return wm_keymap_item_find(C, opname, opcontext, properties, true, &params, r_keymap);
 }
 
-wmKeyMapItem *WM_key_event_operator_from_keymap(wmKeyMap *keymap,
+wmKeyMapItem *WM_key_event_operator_from_keymap(wmKeyMap &keymap,
                                                 const char *opname,
-                                                IDProperty *properties,
+                                                const IDProperty *properties,
                                                 const short include_mask,
                                                 const short exclude_mask)
 {
@@ -1746,57 +1749,57 @@ wmKeyMapItem *WM_key_event_operator_from_keymap(wmKeyMap *keymap,
   return wm_keymap_item_find_in_keymap(keymap, opname, properties, true, &params);
 }
 
-bool WM_keymap_item_compare(const wmKeyMapItem *k1, const wmKeyMapItem *k2)
+bool WM_keymap_item_compare(const wmKeyMapItem &k1, const wmKeyMapItem *k2)
 {
-  if (k1->flag & KMI_INACTIVE || k2->flag & KMI_INACTIVE) {
+  if (k1.flag & KMI_INACTIVE || k2->flag & KMI_INACTIVE) {
     return false;
   }
 
   /* Take event mapping into account. */
-  int k1type = WM_userdef_event_map(k1->type);
+  int k1type = WM_userdef_event_map(k1.type);
   int k2type = WM_userdef_event_map(k2->type);
 
   if (k1type != KM_ANY && k2type != KM_ANY && k1type != k2type) {
     return false;
   }
 
-  if (k1->val != KM_ANY && k2->val != KM_ANY) {
+  if (k1.val != KM_ANY && k2->val != KM_ANY) {
     /* Take click, press, release conflict into account. */
-    if (k1->val == KM_CLICK && ELEM(k2->val, KM_PRESS, KM_RELEASE, KM_CLICK) == 0) {
+    if (k1.val == KM_CLICK && ELEM(k2->val, KM_PRESS, KM_RELEASE, KM_CLICK) == 0) {
       return false;
     }
-    if (k2->val == KM_CLICK && ELEM(k1->val, KM_PRESS, KM_RELEASE, KM_CLICK) == 0) {
+    if (k2->val == KM_CLICK && ELEM(k1.val, KM_PRESS, KM_RELEASE, KM_CLICK) == 0) {
       return false;
     }
-    if (k1->val != k2->val) {
+    if (k1.val != k2->val) {
       return false;
     }
-    if (k1->val == KM_PRESS_DRAG && (k1->direction != k2->direction)) {
+    if (k1.val == KM_PRESS_DRAG && (k1.direction != k2->direction)) {
       return false;
     }
   }
 
-  if (k1->shift != KM_ANY && k2->shift != KM_ANY && k1->shift != k2->shift) {
+  if (k1.shift != KM_ANY && k2->shift != KM_ANY && k1.shift != k2->shift) {
     return false;
   }
 
-  if (k1->ctrl != KM_ANY && k2->ctrl != KM_ANY && k1->ctrl != k2->ctrl) {
+  if (k1.ctrl != KM_ANY && k2->ctrl != KM_ANY && k1.ctrl != k2->ctrl) {
     return false;
   }
 
-  if (k1->alt != KM_ANY && k2->alt != KM_ANY && k1->alt != k2->alt) {
+  if (k1.alt != KM_ANY && k2->alt != KM_ANY && k1.alt != k2->alt) {
     return false;
   }
 
-  if (k1->oskey != KM_ANY && k2->oskey != KM_ANY && k1->oskey != k2->oskey) {
+  if (k1.oskey != KM_ANY && k2->oskey != KM_ANY && k1.oskey != k2->oskey) {
     return false;
   }
 
-  if (k1->hyper != KM_ANY && k2->hyper != KM_ANY && k1->hyper != k2->hyper) {
+  if (k1.hyper != KM_ANY && k2->hyper != KM_ANY && k1.hyper != k2->hyper) {
     return false;
   }
 
-  if (k1->keymodifier != k2->keymodifier) {
+  if (k1.keymodifier != k2->keymodifier) {
     return false;
   }
 
@@ -1885,12 +1888,12 @@ void WM_keyconfig_update_postpone_end()
   wm_keymap_update_flag &= ~WM_KEYMAP_UPDATE_POSTPONE;
 }
 
-static bool wm_keymap_test_and_clear_update(wmKeyMap *km)
+static bool wm_keymap_test_and_clear_update(wmKeyMap &km)
 {
-  int update = (km->flag & KEYMAP_UPDATE);
-  km->flag &= ~KEYMAP_UPDATE;
+  int update = (km.flag & KEYMAP_UPDATE);
+  km.flag &= ~KEYMAP_UPDATE;
 
-  for (wmKeyMapItem &kmi : km->items) {
+  for (wmKeyMapItem &kmi : km.items) {
     update |= (kmi.flag & KMI_UPDATE);
     kmi.flag &= ~KMI_UPDATE;
   }
@@ -1898,13 +1901,13 @@ static bool wm_keymap_test_and_clear_update(wmKeyMap *km)
   return (update != 0);
 }
 
-static wmKeyMap *wm_keymap_preset(wmWindowManager *wm, wmKeyConfig *keyconf, wmKeyMap *km)
+static wmKeyMap *wm_keymap_preset(wmWindowManager &wm, wmKeyConfig &keyconf, const wmKeyMap &km)
 {
-  BLI_assert(keyconf == WM_keyconfig_active(wm));
-  wmKeyMap *keymap = WM_keymap_list_find(&keyconf->keymaps, km->idname, km->spaceid, km->regionid);
-  if (!keymap && wm->runtime->defaultconf) {
+  BLI_assert(&keyconf == WM_keyconfig_active(wm));
+  wmKeyMap *keymap = WM_keymap_list_find(keyconf.keymaps, km.idname, km.spaceid, km.regionid);
+  if (!keymap && wm.runtime->defaultconf) {
     keymap = WM_keymap_list_find(
-        &wm->runtime->defaultconf->keymaps, km->idname, km->spaceid, km->regionid);
+        wm.runtime->defaultconf->keymaps, km.idname, km.spaceid, km.regionid);
   }
 
   return keymap;
@@ -1948,9 +1951,9 @@ void WM_keyconfig_update_ex(wmWindowManager *wm, bool keep_properties)
   if (wm_keymap_update_flag & WM_KEYMAP_UPDATE_OPERATORTYPE) {
     /* One or more operator-types have been removed, this won't happen often
      * but when it does we have to check _every_ key-map item. */
-    wm_keymap_item_properties_update_ot_from_list(&U.user_keymaps, keep_properties);
+    wm_keymap_item_properties_update_ot_from_list(U.user_keymaps, keep_properties);
     for (wmKeyConfig &kc : wm->runtime->keyconfigs) {
-      wm_keymap_item_properties_update_ot_from_list(&kc.keymaps, keep_properties);
+      wm_keymap_item_properties_update_ot_from_list(kc.keymaps, keep_properties);
     }
 
     /* An operator has been removed, refresh. */
@@ -1960,22 +1963,22 @@ void WM_keyconfig_update_ex(wmWindowManager *wm, bool keep_properties)
   }
 
   if (wm_keymap_update_flag & WM_KEYMAP_UPDATE_RECONFIGURE) {
-    wmKeyConfig *kc_active = WM_keyconfig_active(wm);
+    wmKeyConfig *kc_active = WM_keyconfig_active(*wm);
 
     /* Update operator properties for non-modal user keymaps. */
     for (wmKeyMap &km : U.user_keymaps) {
       if ((km.flag & KEYMAP_MODAL) == 0) {
         for (wmKeyMapDiffItem &kmdi : km.diff_items) {
           if (kmdi.add_item) {
-            wm_keymap_item_properties_set(kmdi.add_item);
+            wm_keymap_item_properties_set(*kmdi.add_item);
           }
           if (kmdi.remove_item) {
-            wm_keymap_item_properties_set(kmdi.remove_item);
+            wm_keymap_item_properties_set(*kmdi.remove_item);
           }
         }
 
         for (wmKeyMapItem &kmi : km.items) {
-          wm_keymap_item_properties_set(&kmi);
+          wm_keymap_item_properties_set(kmi);
         }
       }
     }
@@ -1983,15 +1986,15 @@ void WM_keyconfig_update_ex(wmWindowManager *wm, bool keep_properties)
     /* Update `U.user_keymaps` with user key configuration changes. */
     for (wmKeyMap &km : wm->runtime->userconf->keymaps) {
       /* Only diff if the user keymap was modified. */
-      if (wm_keymap_test_and_clear_update(&km)) {
+      if (wm_keymap_test_and_clear_update(km)) {
         /* Find keymaps. */
-        wmKeyMap *defaultmap = wm_keymap_preset(wm, kc_active, &km);
+        wmKeyMap *defaultmap = wm_keymap_preset(*wm, *kc_active, km);
         wmKeyMap *addonmap = WM_keymap_list_find(
-            &wm->runtime->addonconf->keymaps, km.idname, km.spaceid, km.regionid);
+            wm->runtime->addonconf->keymaps, km.idname, km.spaceid, km.regionid);
 
         /* Diff. */
         if (defaultmap) {
-          wm_keymap_diff_update(&U.user_keymaps, defaultmap, addonmap, &km);
+          wm_keymap_diff_update(U.user_keymaps, defaultmap, addonmap, km);
         }
       }
     }
@@ -1999,18 +2002,18 @@ void WM_keyconfig_update_ex(wmWindowManager *wm, bool keep_properties)
     /* Create user key configuration from preset + addon + user preferences. */
     for (wmKeyMap &km : wm->runtime->defaultconf->keymaps) {
       /* Find keymaps. */
-      wmKeyMap *defaultmap = wm_keymap_preset(wm, kc_active, &km);
-      wmKeyMap *addonmap = WM_keymap_list_find(
-          &wm->runtime->addonconf->keymaps, km.idname, km.spaceid, km.regionid);
-      wmKeyMap *usermap = WM_keymap_list_find(&U.user_keymaps, km.idname, km.spaceid, km.regionid);
+      wmKeyMap &defaultmap = *wm_keymap_preset(*wm, *kc_active, km);
+      const wmKeyMap *addonmap = WM_keymap_list_find(
+          wm->runtime->addonconf->keymaps, km.idname, km.spaceid, km.regionid);
+      wmKeyMap *usermap = WM_keymap_list_find(U.user_keymaps, km.idname, km.spaceid, km.regionid);
 
       /* For now only the default map defines modal key-maps,
        * if we support modal keymaps for 'addonmap', these will need to be enabled too. */
-      wm_user_modal_keymap_set_items(wm, defaultmap);
+      wm_user_modal_keymap_set_items(wm, &defaultmap);
 
       /* Add. */
-      wmKeyMap *kmn = wm_keymap_patch_update(
-          &wm->runtime->userconf->keymaps, defaultmap, addonmap, usermap);
+      wmKeyMap *kmn = &wm_keymap_patch_update(
+          wm->runtime->userconf->keymaps, defaultmap, addonmap, usermap);
 
       if (kmn) {
         kmn->modal_items = km.modal_items;
@@ -2052,9 +2055,9 @@ void WM_keyconfig_update_ex(wmWindowManager *wm, bool keep_properties)
    *
    * In practice both cases are quite unlikely though. */
   if (U.space_data.section_active == USER_SECTION_KEYMAP) {
-    for (wmWindow &win : wm->windows) {
-      bScreen *screen = WM_window_get_active_screen(&win);
-      for (ScrArea &area : screen->areabase) {
+    for (const wmWindow &win : wm->windows) {
+      bScreen &screen = *WM_window_get_active_screen(&win);
+      for (ScrArea &area : screen.areabase) {
         if (area.spacetype == SPACE_USERPREF) {
           ED_area_tag_redraw(&area);
         }
@@ -2080,7 +2083,7 @@ wmKeyMap *WM_keymap_active(const wmWindowManager *wm, wmKeyMap *keymap)
 
   /* First user defined keymaps. */
   wmKeyMap *km = WM_keymap_list_find(
-      &wm->runtime->userconf->keymaps, keymap->idname, keymap->spaceid, keymap->regionid);
+      wm->runtime->userconf->keymaps, keymap->idname, keymap->spaceid, keymap->regionid);
 
   if (km) {
     return km;
@@ -2104,24 +2107,24 @@ void WM_keymap_item_restore_to_default(wmWindowManager *wm, wmKeyMap *keymap, wm
   }
 
   /* Construct default keymap from preset + addons. */
-  wmKeyConfig *kc_active = WM_keyconfig_active(wm);
-  wmKeyMap *defaultmap = wm_keymap_preset(wm, kc_active, keymap);
-  wmKeyMap *addonmap = WM_keymap_list_find(
-      &wm->runtime->addonconf->keymaps, keymap->idname, keymap->spaceid, keymap->regionid);
+  wmKeyConfig &kc_active = *WM_keyconfig_active(*wm);
+  wmKeyMap *defaultmap = wm_keymap_preset(*wm, kc_active, *keymap);
+  const wmKeyMap *addonmap = WM_keymap_list_find(
+      wm->runtime->addonconf->keymaps, keymap->idname, keymap->spaceid, keymap->regionid);
 
   if (addonmap) {
-    defaultmap = wm_keymap_copy(defaultmap);
-    wm_keymap_addon_add(defaultmap, addonmap);
+    defaultmap = &wm_keymap_copy(*defaultmap);
+    wm_keymap_addon_add(*defaultmap, *addonmap);
   }
 
   /* Find original item. */
-  wmKeyMapItem *orig = WM_keymap_item_find_id(defaultmap, kmi->id);
+  const wmKeyMapItem *orig = WM_keymap_item_find_id(defaultmap, kmi->id);
 
   if (orig) {
     /* Restore to original. */
     if (!STREQ(orig->idname, kmi->idname)) {
       STRNCPY_UTF8(kmi->idname, orig->idname);
-      WM_keymap_item_properties_reset(kmi, nullptr);
+      WM_keymap_item_properties_reset(*kmi, nullptr);
     }
 
     if (orig->properties) {
@@ -2130,7 +2133,7 @@ void WM_keymap_item_restore_to_default(wmWindowManager *wm, wmKeyMap *keymap, wm
         kmi->properties = nullptr;
       }
 
-      kmi->properties = IDP_CopyProperty(orig->properties);
+      kmi->properties = &IDP_CopyProperty(orig->properties);
       if (kmi->ptr) {
         kmi->ptr->data = kmi->properties;
       }
@@ -2154,19 +2157,19 @@ void WM_keymap_item_restore_to_default(wmWindowManager *wm, wmKeyMap *keymap, wm
 
   /* Free temporary keymap. */
   if (addonmap) {
-    WM_keymap_clear(defaultmap);
+    WM_keymap_clear(*defaultmap);
     MEM_delete(defaultmap);
   }
 }
 
-void WM_keymap_restore_to_default(wmKeyMap *keymap, wmWindowManager *wm)
+void WM_keymap_restore_to_default(const wmKeyMap &keymap, wmWindowManager *wm)
 {
   /* Remove keymap from U.user_keymaps and update. */
   wmKeyMap *usermap = WM_keymap_list_find(
-      &U.user_keymaps, keymap->idname, keymap->spaceid, keymap->regionid);
+      U.user_keymaps, keymap.idname, keymap.spaceid, keymap.regionid);
 
   if (usermap) {
-    WM_keymap_clear(usermap);
+    WM_keymap_clear(*usermap);
     BLI_freelinkN(&U.user_keymaps, usermap);
 
     WM_keyconfig_update_tag(nullptr, nullptr);
@@ -2197,7 +2200,7 @@ wmKeyMapItem *WM_keymap_item_find_id(wmKeyMap *keymap, const int id)
 }
 
 wmKeyMapItem *WM_keymap_item_find_match(wmKeyMap *km_base,
-                                        wmKeyMap *km_match,
+                                        const wmKeyMap *km_match,
                                         const wmKeyMapItem *kmi_match,
                                         ReportList *reports)
 {
@@ -2229,13 +2232,13 @@ wmKeyMapItem *WM_keymap_item_find_match(wmKeyMap *km_base,
   const short spaceid = km_base->spaceid;
   const short regionid = km_base->regionid;
 
-  if (!wm_keymap_is_match(km_base, km_match)) {
+  if (!wm_keymap_is_match(*km_base, *km_match)) {
     BKE_reportf(
         reports, RPT_ERROR, "KeyMap \"%s\" does not match \"%s\"", idname, km_match->idname);
     return nullptr;
   }
 
-  wmWindowManager *wm = G_MAIN->wm.first();
+  wmWindowManager &wm = *G_MAIN->wm.first();
   wmKeyConfig *kc_active = WM_keyconfig_active(wm);
 
   /* NOTE: the key-maps could store this, it would simplify checks here. */
@@ -2249,19 +2252,17 @@ wmKeyMapItem *WM_keymap_item_find_match(wmKeyMap *km_base,
     match_type = KM_TYPE_UNKNOWN;
 
   if (km_base->flag & KEYMAP_USER) {
-    if (km_base == WM_keymap_list_find(&wm->runtime->userconf->keymaps, idname, spaceid, regionid))
-    {
+    if (km_base == WM_keymap_list_find(wm.runtime->userconf->keymaps, idname, spaceid, regionid)) {
       base_type = KM_TYPE_USER;
     }
   }
 
   if ((km_match->flag & KEYMAP_USER) == 0) {
-    if (km_match ==
-        WM_keymap_list_find(&wm->runtime->addonconf->keymaps, idname, spaceid, regionid))
+    if (km_match == WM_keymap_list_find(wm.runtime->addonconf->keymaps, idname, spaceid, regionid))
     {
       match_type = KM_TYPE_ADDON;
     }
-    else if (km_match == WM_keymap_list_find(&kc_active->keymaps, idname, spaceid, regionid)) {
+    else if (km_match == WM_keymap_list_find(kc_active->keymaps, idname, spaceid, regionid)) {
       match_type = KM_TYPE_ACTIVE;
     }
   }
@@ -2293,7 +2294,7 @@ wmKeyMapItem *WM_keymap_item_find_match(wmKeyMap *km_base,
      *
      * This is needed so add-ons can show the user key-map items in preferences. */
 
-    wmKeyMap *defaultmap = wm_keymap_preset(wm, kc_active, km_base);
+    const wmKeyMap *defaultmap = wm_keymap_preset(wm, *kc_active, *km_base);
     if (defaultmap == nullptr) {
       /* This should practically never fail, it could be caused by failure
        * to refresh the user key-map after manipulating the add-on key-map. */

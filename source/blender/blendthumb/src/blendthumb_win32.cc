@@ -158,7 +158,7 @@ IFACEMETHODIMP CBlendThumb::GetThumbnail(UINT cx, HBITMAP *phbmp, WTS_ALPHATYPE 
 
   /* Extract thumbnail from stream. */
   Thumbnail thumb;
-  if (blendthumb_create_thumb_from_file(&file->reader, &thumb) != BT_OK) {
+  if (blendthumb_create_thumb_from_file(&file->reader, thumb) != BT_OK) {
     return S_FALSE;
   }
 

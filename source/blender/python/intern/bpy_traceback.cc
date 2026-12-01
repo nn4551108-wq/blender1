@@ -35,20 +35,20 @@ MAKE_PY_IDENTIFIER(end_offset);
 MAKE_PY_IDENTIFIER(tb_lineno);
 MAKE_PY_IDENTIFIER(text);
 
-static const char *traceback_filepath(PyTracebackObject *tb, PyObject **r_coerce)
+static const char *traceback_filepath(PyTracebackObject &tb, PyObject **r_coerce)
 {
-  PyCodeObject *code = PyFrame_GetCode(tb->tb_frame);
-  *r_coerce = PyUnicode_EncodeFSDefault(code->co_filename);
-  Py_DECREF(code);
+  PyCodeObject &code = *PyFrame_GetCode(tb.tb_frame);
+  *r_coerce = PyUnicode_EncodeFSDefault(code.co_filename);
+  Py_DECREF(&code);
   return PyBytes_AS_STRING(*r_coerce);
 }
 
 /** Return the line number from the trace-back, -1 on failure. */
-static int traceback_line_number(PyTracebackObject *tb)
+static int traceback_line_number(PyTracebackObject &tb)
 {
-  int lineno = tb->tb_lineno;
+  int lineno = tb.tb_lineno;
   if (lineno == -1) {
-    PyObject *lineno_py = _PyObject_GetAttrId(reinterpret_cast<PyObject *>(tb), &PyId_tb_lineno);
+    PyObject *lineno_py = _PyObject_GetAttrId(reinterpret_cast<PyObject *>(&tb), &PyId_tb_lineno);
     if (lineno_py) {
       if (PyLong_Check(lineno_py)) {
         const int lineno_test = PyLong_AsLongLong(lineno_py);
@@ -74,10 +74,10 @@ static int traceback_line_number(PyTracebackObject *tb)
 static int parse_syntax_error(PyObject *err,
                               PyObject **message,
                               PyObject **filename,
-                              int *lineno,
-                              int *offset,
-                              int *end_lineno,
-                              int *end_offset,
+                              int &lineno,
+                              int &offset,
+                              int &end_lineno,
+                              int &end_offset,
                               PyObject **text)
 {
   Py_ssize_t hold;
@@ -117,14 +117,14 @@ static int parse_syntax_error(PyObject *err,
   if (hold < 0 && PyErr_Occurred()) {
     goto finally;
   }
-  *lineno = int(hold);
+  lineno = int(hold);
 
   v = _PyObject_GetAttrId(err, &PyId_offset);
   if (!v) {
     goto finally;
   }
   if (v == Py_None) {
-    *offset = -1;
+    offset = -1;
     Py_DECREF(v);
   }
   else {
@@ -133,17 +133,17 @@ static int parse_syntax_error(PyObject *err,
     if (hold < 0 && PyErr_Occurred()) {
       goto finally;
     }
-    *offset = int(hold);
+    offset = int(hold);
   }
 
   if (Py_TYPE(err) == reinterpret_cast<PyTypeObject *>(PyExc_SyntaxError)) {
     v = _PyObject_GetAttrId(err, &PyId_end_lineno);
     if (!v) {
       PyErr_Clear();
-      *end_lineno = *lineno;
+      end_lineno = lineno;
     }
     else if (v == Py_None) {
-      *end_lineno = *lineno;
+      end_lineno = lineno;
       Py_DECREF(v);
     }
     else {
@@ -152,16 +152,16 @@ static int parse_syntax_error(PyObject *err,
       if (hold < 0 && PyErr_Occurred()) {
         goto finally;
       }
-      *end_lineno = hold;
+      end_lineno = hold;
     }
 
     v = _PyObject_GetAttrId(err, &PyId_end_offset);
     if (!v) {
       PyErr_Clear();
-      *end_offset = -1;
+      end_offset = -1;
     }
     else if (v == Py_None) {
-      *end_offset = -1;
+      end_offset = -1;
       Py_DECREF(v);
     }
     else {
@@ -170,13 +170,13 @@ static int parse_syntax_error(PyObject *err,
       if (hold < 0 && PyErr_Occurred()) {
         goto finally;
       }
-      *end_offset = hold;
+      end_offset = hold;
     }
   }
   else {
     /* `SyntaxError` subclasses. */
-    *end_lineno = *lineno;
-    *end_offset = -1;
+    end_lineno = lineno;
+    end_offset = -1;
   }
 
   v = _PyObject_GetAttrId(err, &PyId_text);
@@ -200,22 +200,22 @@ finally:
 /* end copied function! */
 
 bool python_script_error_jump(
-    const char *filepath, int *r_lineno, int *r_offset, int *r_lineno_end, int *r_offset_end)
+    const char *filepath, int &r_lineno, int &r_offset, int &r_lineno_end, int &r_offset_end)
 {
   bool success = false;
   PyObject *exception, *value, *tb;
 
-  *r_lineno = -1;
-  *r_offset = 0;
+  r_lineno = -1;
+  r_offset = 0;
 
-  *r_lineno_end = -1;
-  *r_offset_end = 0;
+  r_lineno_end = -1;
+  r_offset_end = 0;
 
   PyErr_Fetch(&exception, &value, &tb);
   if (exception == nullptr) { /* Equivalent of `!PyErr_Occurred()`. */
     return false;
   }
-  PyObject *base_exception_type = nullptr;
+  const PyObject *base_exception_type = nullptr;
   if (PyErr_GivenExceptionMatches(exception, PyExc_SyntaxError)) {
     base_exception_type = PyExc_SyntaxError;
   }
@@ -258,7 +258,7 @@ bool python_script_error_jump(
          tb_iter = tb_iter->tb_next)
     {
       PyObject *coerce;
-      const char *tb_filepath = traceback_filepath(tb_iter, &coerce);
+      const char *tb_filepath = traceback_filepath(*tb_iter, &coerce);
       const int match = ((BLI_path_cmp(tb_filepath, filepath) == 0) ||
                          (ELEM(tb_filepath[0], '\\', '/') &&
                           BLI_path_cmp(tb_filepath + 1, filepath) == 0));
@@ -267,7 +267,7 @@ bool python_script_error_jump(
       if (match) {
         /* Even though a match has been found, keep searching to find the inner most line. */
         success = true;
-        *r_lineno = *r_lineno_end = traceback_line_number(tb_iter);
+        r_lineno = r_lineno_end = traceback_line_number(*tb_iter);
       }
     }
   }

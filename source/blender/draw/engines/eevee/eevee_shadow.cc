@@ -296,7 +296,7 @@ eShadowProjectionType ShadowDirectional::directional_distribution_type_get(const
 void ShadowDirectional::cascade_tilemaps_distribution_near_far_points(const Camera &camera,
                                                                       const Light &light,
                                                                       float3 &near_point,
-                                                                      float3 &far_point)
+                                                                      float3 &far_point) const
 {
   const CameraData &cam_data = camera.data_get();
   /* Ideally we should only take the intersection with the scene bounds. */
@@ -306,7 +306,7 @@ void ShadowDirectional::cascade_tilemaps_distribution_near_far_points(const Came
       light.object_to_world, camera.position() - camera.forward() * cam_data.clip_near);
 }
 
-IndexRange ShadowDirectional::cascade_level_range(const Light &light, const Camera &camera)
+IndexRange ShadowDirectional::cascade_level_range(const Light &light, const Camera &camera) const
 {
   /* NOTE: All tile-maps are meant to have the same LOD
    * but we still return a range starting at the unique LOD. */
@@ -384,17 +384,17 @@ void ShadowDirectional::cascade_tilemaps_distribution(Light &light, const Camera
   /* \note cascade_level_range starts the range at the unique LOD to apply to all tile-maps. */
   int level = levels_range.first();
   for (int i : IndexRange(levels_range.size())) {
-    ShadowTileMap *tilemap = tilemaps_[i];
+    ShadowTileMap &tilemap = *tilemaps_[i];
 
     /* Equal spacing between cascades layers since we want uniform shadow density. */
     int2 level_offset = origin_offset +
                         shadow_cascade_grid_offset(light.sun.clipmap_base_offset_pos, i);
-    tilemap->sync_orthographic(
+    tilemap.sync_orthographic(
         object_mat, level_offset, level, SHADOW_PROJECTION_CASCADE, light.shadow_set_membership);
 
     /* Add shadow tile-maps grouped by lights to the GPU buffer. */
-    shadows_.tilemap_pool.tilemaps_data.append(*tilemap);
-    tilemap->set_updated();
+    shadows_.tilemap_pool.tilemaps_data.append(tilemap);
+    tilemap.set_updated();
   }
 
   light.sun.clipmap_origin = float2(origin_offset) * tile_size;
@@ -411,7 +411,7 @@ void ShadowDirectional::cascade_tilemaps_distribution(Light &light, const Camera
  *                         Clip-map Distribution                        *
  ************************************************************************/
 
-IndexRange ShadowDirectional::clipmap_level_range(const Camera &cam)
+IndexRange ShadowDirectional::clipmap_level_range(const Camera &cam) const
 {
   using namespace blender::math;
   /* Covers the closest points of the view. */
@@ -437,7 +437,7 @@ void ShadowDirectional::clipmap_tilemaps_distribution(Light &light, const Camera
   object_mat.location() = float3(0.0f);
 
   for (int lod : IndexRange(levels_range.size())) {
-    ShadowTileMap *tilemap = tilemaps_[lod];
+    ShadowTileMap &tilemap = *tilemaps_[lod];
 
     int level = levels_range.first() + lod;
     /* Compute full offset from world origin to the smallest clipmap tile centered around the
@@ -447,12 +447,12 @@ void ShadowDirectional::clipmap_tilemaps_distribution(Light &light, const Camera
     float2 light_space_camera_position = camera.position() * float2x3(object_mat.view<2, 3>());
     int2 level_offset = int2(math::round(light_space_camera_position / tile_size));
 
-    tilemap->sync_orthographic(
+    tilemap.sync_orthographic(
         object_mat, level_offset, level, SHADOW_PROJECTION_CLIPMAP, light.shadow_set_membership);
 
     /* Add shadow tile-maps grouped by lights to the GPU buffer. */
-    shadows_.tilemap_pool.tilemaps_data.append(*tilemap);
-    tilemap->set_updated();
+    shadows_.tilemap_pool.tilemaps_data.append(tilemap);
+    tilemap.set_updated();
   }
 
   int2 pos_offset = int2(0);
@@ -571,7 +571,7 @@ ShadowModule::ShadowModule(Instance &inst, ShadowSceneData &data) : inst_(inst),
 
 void ShadowModule::init()
 {
-  blender::Scene &scene = *inst_.scene;
+  const blender::Scene &scene = *inst_.scene;
 
   global_lod_bias_ = (1.0f - scene.eevee.shadow_resolution_scale) * SHADOW_TILEMAP_LOD;
 
@@ -676,7 +676,7 @@ void ShadowModule::begin_sync()
   update_casters_ = true;
 
   if (box_batch_ == nullptr) {
-    box_batch_ = make_batch(GPU_batch_unit_cube());
+    box_batch_ = make_batch(&GPU_batch_unit_cube());
   }
 
   {
@@ -864,7 +864,7 @@ void ShadowModule::end_sync()
     tilemap_pool.tilemaps_clip.clear_to_zero();
 
     /* Clear cached page buffer. */
-    GPU_storagebuf_clear(pages_cached_data_, -1);
+    GPU_storagebuf_clear(*pages_cached_data_, -1);
 
     /* Reset info to match new state. */
     pages_infos_data_.page_free_count = shadow_page_len_;
@@ -1148,7 +1148,7 @@ void ShadowModule::debug_end_sync()
   if (object_active != nullptr) {
     ObjectKey object_key(ObjectRef(DEG_get_original(object_active)));
     if (inst_.lights.light_map_.contains(object_key)) {
-      Light &light = inst_.lights.light_map_.lookup(object_key);
+      const Light &light = inst_.lights.light_map_.lookup(object_key);
       if (light.tilemap_index < SHADOW_MAX_TILEMAP) {
         tilemap_index = light.tilemap_index;
       }
@@ -1227,7 +1227,7 @@ bool ShadowModule::shadow_update_finished(int loop_count)
   return needed_views_ <= 0;
 }
 
-int ShadowModule::max_view_per_tilemap()
+int ShadowModule::max_view_per_tilemap() const
 {
   if (inst_.is_image_render) {
     /* No need to limit updates per lights as we ensure all lights levels will be rendered.
@@ -1274,26 +1274,26 @@ void ShadowModule::ShadowView::compute_visibility(ObjectBoundsBuf &bounds,
   visibility_buf_.resize(words_len);
 
   const uint32_t data = 0xFFFFFFFFu;
-  GPU_storagebuf_clear(visibility_buf_, data);
+  GPU_storagebuf_clear(*visibility_buf_, data);
 
   if (do_visibility_) {
-    gpu::Shader *shader = inst_.shaders.static_shader_get(SHADOW_VIEW_VISIBILITY);
-    GPU_shader_bind(shader);
-    GPU_shader_uniform_1i(shader, "resource_len", resource_len);
-    GPU_storagebuf_bind(bounds, GPU_shader_get_ssbo_binding(shader, "bounds_buf"));
-    GPU_storagebuf_bind(visibility_buf_, GPU_shader_get_ssbo_binding(shader, "visibility_buf"));
-    GPU_storagebuf_bind(render_view_buf_, GPU_shader_get_ssbo_binding(shader, "render_view_buf"));
-    GPU_storagebuf_bind(infos, DRW_OBJ_INFOS_SLOT);
-    GPU_uniformbuf_bind(data_, DRW_VIEW_UBO_SLOT);
-    GPU_uniformbuf_bind(culling_, DRW_VIEW_CULLING_UBO_SLOT);
-    GPU_compute_dispatch(shader, divide_ceil_u(resource_len, DRW_VISIBILITY_GROUP_SIZE), 1, 1);
+    gpu::Shader &shader = *inst_.shaders.static_shader_get(SHADOW_VIEW_VISIBILITY);
+    GPU_shader_bind(&shader);
+    GPU_shader_uniform_1i(&shader, "resource_len", resource_len);
+    GPU_storagebuf_bind(*bounds, GPU_shader_get_ssbo_binding(shader, "bounds_buf"));
+    GPU_storagebuf_bind(*visibility_buf_, GPU_shader_get_ssbo_binding(shader, "visibility_buf"));
+    GPU_storagebuf_bind(*render_view_buf_, GPU_shader_get_ssbo_binding(shader, "render_view_buf"));
+    GPU_storagebuf_bind(*infos, DRW_OBJ_INFOS_SLOT);
+    GPU_uniformbuf_bind(*data_, DRW_VIEW_UBO_SLOT);
+    GPU_uniformbuf_bind(*culling_, DRW_VIEW_CULLING_UBO_SLOT);
+    GPU_compute_dispatch(&shader, divide_ceil_u(resource_len, DRW_VISIBILITY_GROUP_SIZE), 1, 1);
     GPU_memory_barrier(GPU_BARRIER_SHADER_STORAGE);
   }
 
   GPU_debug_group_end();
 }
 
-void ShadowModule::set_view(View &view, int2 extent)
+void ShadowModule::set_view(const View &view, int2 extent)
 {
   data_.film_pixel_radius = view.screen_pixel_radius(extent);
 }
@@ -1328,8 +1328,8 @@ void ShadowModule::render(View &view, int2 extent)
   do {
     GPU_debug_group_begin("Shadow");
     {
-      GPU_uniformbuf_clear_to_zero(shadow_multi_view_.matrices_ubo_get());
-      GPU_storagebuf_clear(render_map_buf_, 0xFFFFFFFFu);
+      GPU_uniformbuf_clear_to_zero(*shadow_multi_view_.matrices_ubo_get());
+      GPU_storagebuf_clear(*render_map_buf_, 0xFFFFFFFFu);
 
       run_tagging_ = (loop_count == 0);
 
@@ -1358,17 +1358,17 @@ void ShadowModule::render(View &view, int2 extent)
         GPU_flush();
       }
 
-      GPU_framebuffer_bind(render_fb_);
+      GPU_framebuffer_bind(*render_fb_);
       const int4 &largest_viewport = multi_viewports_[SHADOW_TILEMAP_LOD];
       if (GPU_multi_viewport_support()) {
-        GPU_framebuffer_multi_viewports_set(render_fb_,
+        GPU_framebuffer_multi_viewports_set(*render_fb_,
                                             reinterpret_cast<int (*)[4]>(multi_viewports_.data()));
       }
       else {
         /* Fallback for GPU's that do not support multiViewport. Always render to the largest
          * viewport. This spawns a lot more fragment shaders, but at least we can draw the
          * correct shadows on these systems. See #163697. */
-        GPU_framebuffer_viewport_set(render_fb_,
+        GPU_framebuffer_viewport_set(*render_fb_,
                                      largest_viewport.x,
                                      largest_viewport.y,
                                      largest_viewport.z,
@@ -1390,7 +1390,7 @@ void ShadowModule::render(View &view, int2 extent)
   } while (!shadow_update_finished(loop_count));
 
   if (prev_fb) {
-    GPU_framebuffer_bind(prev_fb);
+    GPU_framebuffer_bind(*prev_fb);
   }
 }
 
@@ -1427,7 +1427,7 @@ void ShadowModule::debug_draw(View &view, gpu::FrameBuffer *view_fb)
 
   inst_.hiz_buffer.update();
 
-  GPU_framebuffer_bind(view_fb);
+  GPU_framebuffer_bind(*view_fb);
   inst_.manager->submit(debug_draw_ps_, view);
 }
 

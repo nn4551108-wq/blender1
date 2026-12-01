@@ -46,11 +46,11 @@ static const EnumPropertyItem prop_clamp_elevation_items[] = {
 
 static wmOperatorStatus edbm_curve_edge_loops_between_selected_exec(bContext *C, wmOperator *op)
 {
-  const Main *bmain = CTX_data_main(C);
+  const Main &bmain = *CTX_data_main(C);
   const Scene *scene = CTX_data_scene(C);
   ViewLayer *view_layer = CTX_data_view_layer(C);
   const Vector<Object *> objects = BKE_view_layer_array_from_objects_in_edit_mode_unique_data(
-      *bmain, scene, view_layer, CTX_wm_view3d(C));
+      bmain, scene, view_layer, CTX_wm_view3d(*C));
 
   const float factor = RNA_float_get(op->ptr, "factor");
   const int clamp_elevation = RNA_enum_get(op->ptr, "clamp_elevation");
@@ -63,15 +63,15 @@ static wmOperatorStatus edbm_curve_edge_loops_between_selected_exec(bContext *C,
   bool changed_multi = false;
 
   for (Object *obedit : objects) {
-    EditMesh *em = BKE_editmesh_from_object(obedit);
+    EditMesh &em = *BKE_editmesh_from_object(*obedit);
 
-    if (em->bm->totvertsel == 0) {
+    if (em.bm->totvertsel == 0) {
       continue;
     }
 
     has_verts_selected = true;
 
-    if (!EDBM_op_callf(em->bm,
+    if (!EDBM_op_callf(em.bm,
                        op,
                        "curve_edge_loops_between_selected geom=%hv factor=%f clamp_elevation=%i "
                        "extend_loop=%b regular=%b "
@@ -93,7 +93,7 @@ static wmOperatorStatus edbm_curve_edge_loops_between_selected_exec(bContext *C,
     EDBMUpdate_Params params{};
     params.calc_looptris = true;
     params.calc_normals = true;
-    EDBM_update(id_cast<Mesh *>(obedit->data), &params);
+    EDBM_update(*id_cast<Mesh *>(obedit->data), params);
   }
 
   if (!has_verts_selected) {
@@ -116,10 +116,10 @@ static void edbm_curve_edge_loops_between_selected_ui(bContext * /*C*/, wmOperat
   layout.prop(op->ptr, "regular", UI_ITEM_NONE, std::nullopt, ICON_NONE);
 
   ui::Layout &lock_row = layout.row(true, IFACE_("Lock"));
-  PropertyRNA *lock_prop = RNA_struct_find_property(op->ptr, "lock");
-  lock_row.prop(op->ptr, lock_prop, 0, 0, ui::ITEM_R_TOGGLE, "X", ICON_NONE);
-  lock_row.prop(op->ptr, lock_prop, 1, 0, ui::ITEM_R_TOGGLE, "Y", ICON_NONE);
-  lock_row.prop(op->ptr, lock_prop, 2, 0, ui::ITEM_R_TOGGLE, "Z", ICON_NONE);
+  PropertyRNA &lock_prop = *RNA_struct_find_property(op->ptr, "lock");
+  lock_row.prop(*op->ptr, lock_prop, 0, 0, ui::ITEM_R_TOGGLE, "X", ICON_NONE);
+  lock_row.prop(*op->ptr, lock_prop, 1, 0, ui::ITEM_R_TOGGLE, "Y", ICON_NONE);
+  lock_row.prop(*op->ptr, lock_prop, 2, 0, ui::ITEM_R_TOGGLE, "Z", ICON_NONE);
 
   layout.prop(op->ptr, "interpolation", UI_ITEM_NONE, std::nullopt, ICON_NONE);
 }

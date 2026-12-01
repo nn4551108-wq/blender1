@@ -231,8 +231,8 @@ void View::bind()
     culling_.push_update();
   }
 
-  GPU_uniformbuf_bind(data_, DRW_VIEW_UBO_SLOT);
-  GPU_uniformbuf_bind(culling_, DRW_VIEW_CULLING_UBO_SLOT);
+  GPU_uniformbuf_bind(*data_, DRW_VIEW_UBO_SLOT);
+  GPU_uniformbuf_bind(*culling_, DRW_VIEW_CULLING_UBO_SLOT);
 }
 
 void View::compute_procedural_bounds()
@@ -244,11 +244,11 @@ void View::compute_procedural_bounds()
 
   GPU_debug_group_begin("View.compute_procedural_bounds");
 
-  gpu::Shader *shader = DRW_shader_draw_view_finalize_get();
-  GPU_shader_bind(shader);
-  GPU_uniformbuf_bind_as_ssbo(culling_, GPU_shader_get_ssbo_binding(shader, "view_culling_buf"));
-  GPU_uniformbuf_bind(data_, DRW_VIEW_UBO_SLOT);
-  GPU_compute_dispatch(shader, 1, 1, 1);
+  gpu::Shader &shader = *DRW_shader_draw_view_finalize_get();
+  GPU_shader_bind(&shader);
+  GPU_uniformbuf_bind_as_ssbo(*culling_, GPU_shader_get_ssbo_binding(shader, "view_culling_buf"));
+  GPU_uniformbuf_bind(*data_, DRW_VIEW_UBO_SLOT);
+  GPU_compute_dispatch(&shader, 1, 1, 1);
   GPU_memory_barrier(GPU_BARRIER_UNIFORM);
 
   GPU_debug_group_end();
@@ -284,26 +284,26 @@ void View::compute_visibility(ObjectBoundsBuf &bounds,
   visibility_buf_.resize(words_len);
 
   const uint32_t data = 0xFFFFFFFFu;
-  GPU_storagebuf_clear(visibility_buf_, data);
+  GPU_storagebuf_clear(*visibility_buf_, data);
 
   if (do_visibility_) {
-    gpu::Shader *shader = DRW_shader_draw_visibility_compute_get();
-    GPU_shader_bind(shader);
-    GPU_shader_uniform_1i(shader, "resource_len", resource_len);
-    GPU_shader_uniform_1i(shader, "view_len", view_len_);
-    GPU_shader_uniform_1i(shader, "visibility_word_per_draw", word_per_draw);
-    GPU_storagebuf_bind(bounds, GPU_shader_get_ssbo_binding(shader, "bounds_buf"));
-    GPU_storagebuf_bind(visibility_buf_, GPU_shader_get_ssbo_binding(shader, "visibility_buf"));
-    GPU_uniformbuf_bind(frozen_ ? data_freeze_ : data_, DRW_VIEW_UBO_SLOT);
-    GPU_uniformbuf_bind(frozen_ ? culling_freeze_ : culling_, DRW_VIEW_CULLING_UBO_SLOT);
-    GPU_compute_dispatch(shader, divide_ceil_u(resource_len, DRW_VISIBILITY_GROUP_SIZE), 1, 1);
+    gpu::Shader &shader = *DRW_shader_draw_visibility_compute_get();
+    GPU_shader_bind(&shader);
+    GPU_shader_uniform_1i(&shader, "resource_len", resource_len);
+    GPU_shader_uniform_1i(&shader, "view_len", view_len_);
+    GPU_shader_uniform_1i(&shader, "visibility_word_per_draw", word_per_draw);
+    GPU_storagebuf_bind(*bounds, GPU_shader_get_ssbo_binding(shader, "bounds_buf"));
+    GPU_storagebuf_bind(*visibility_buf_, GPU_shader_get_ssbo_binding(shader, "visibility_buf"));
+    GPU_uniformbuf_bind(*(frozen_ ? data_freeze_ : data_), DRW_VIEW_UBO_SLOT);
+    GPU_uniformbuf_bind(*(frozen_ ? culling_freeze_ : culling_), DRW_VIEW_CULLING_UBO_SLOT);
+    GPU_compute_dispatch(&shader, divide_ceil_u(resource_len, DRW_VISIBILITY_GROUP_SIZE), 1, 1);
     GPU_memory_barrier(GPU_BARRIER_SHADER_STORAGE);
   }
 
   if (frozen_) {
     /* Bind back the non frozen data. */
-    GPU_uniformbuf_bind(data_, DRW_VIEW_UBO_SLOT);
-    GPU_uniformbuf_bind(culling_, DRW_VIEW_CULLING_UBO_SLOT);
+    GPU_uniformbuf_bind(*data_, DRW_VIEW_UBO_SLOT);
+    GPU_uniformbuf_bind(*culling_, DRW_VIEW_CULLING_UBO_SLOT);
   }
 
   GPU_debug_group_end();

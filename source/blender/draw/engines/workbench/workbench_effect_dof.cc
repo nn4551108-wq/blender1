@@ -117,13 +117,13 @@ void DofPass::init(const SceneState &scene_state, const DRWContext *draw_ctx)
   coc_halfres_tx_.ensure_mip_views();
   coc_halfres_tx_.filter_mode(true);
 
-  const Camera *camera = scene_state.camera;
+  const Camera &camera = *scene_state.camera;
 
   /* Parameters */
-  float fstop = camera->dof.aperture_fstop;
-  float sensor = BKE_camera_sensor_size(camera->sensor_fit, camera->sensor_x, camera->sensor_y);
-  float focus_dist = BKE_camera_object_dof_distance(scene_state.camera_object);
-  float focal_len = camera->lens;
+  float fstop = camera.dof.aperture_fstop;
+  float sensor = BKE_camera_sensor_size(camera.sensor_fit, camera.sensor_x, camera.sensor_y);
+  float focus_dist = BKE_camera_object_dof_distance(*scene_state.camera_object);
+  float focal_len = camera.lens;
 
   /* TODO(fclem): De-duplicate with EEVEE. */
   const float scale_camera = 0.001f;
@@ -132,7 +132,7 @@ void DofPass::init(const SceneState &scene_state, const DRWContext *draw_ctx)
   float focal_len_scaled = scale_camera * focal_len;
   float sensor_scaled = scale_camera * sensor;
 
-  if (RegionView3D *rv3d = draw_ctx->rv3d) {
+  if (const RegionView3D *rv3d = draw_ctx->rv3d) {
     sensor_scaled *= rv3d->runtime->viewcamtexcofac[0];
   }
 
@@ -140,12 +140,12 @@ void DofPass::init(const SceneState &scene_state, const DRWContext *draw_ctx)
   distance_ = -focus_dist;
   invsensor_size_ = scene_state.resolution.x / sensor_scaled;
 
-  near_ = -camera->clip_start;
-  far_ = -camera->clip_end;
+  near_ = -camera.clip_start;
+  far_ = -camera.clip_end;
 
-  float blades = camera->dof.aperture_blades;
-  float rotation = camera->dof.aperture_rotation;
-  float ratio = 1.0f / camera->dof.aperture_ratio;
+  float blades = camera.dof.aperture_blades;
+  float rotation = camera.dof.aperture_rotation;
+  float ratio = 1.0f / camera.dof.aperture_ratio;
 
   if (blades_ != blades || rotation_ != rotation || ratio_ != ratio) {
     blades_ = blades;
@@ -267,7 +267,7 @@ void DofPass::draw(Manager &manager, View &view, SceneResources &resources, int2
   GPU_debug_group_end();
 }
 
-bool DofPass::is_enabled()
+bool DofPass::is_enabled() const
 {
   return enabled_;
 }

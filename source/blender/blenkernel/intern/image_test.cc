@@ -220,10 +220,10 @@ TEST_F(UdimTest, image_set_filepath_from_tile_number)
 class ImageTest : public BlenderGTestBase {
   Main *bmain_ = nullptr;
 
-  RenderResult *get_image_render_result(Image &image)
+  RenderResult *get_image_render_result(Image &image) const
   {
     ImageUser iuser{};
-    BKE_imageuser_default(&iuser);
+    BKE_imageuser_default(iuser);
 
     ImBuf *temp_ibuf = BKE_image_acquire_ibuf(&image, &iuser, nullptr);
     BKE_image_release_ibuf(&image, temp_ibuf, nullptr);
@@ -234,7 +234,7 @@ class ImageTest : public BlenderGTestBase {
  protected:
   void SetUp() override
   {
-    bmain_ = BKE_main_new();
+    bmain_ = &BKE_main_new();
     G_MAIN = bmain_;
   }
 
@@ -247,12 +247,12 @@ class ImageTest : public BlenderGTestBase {
   Image *load_image(const char *path)
   {
     const std::string asset_dir = blender::tests::flags_test_asset_dir();
-    return BKE_image_load(bmain_, (asset_dir + SEP_STR + "imbuf_io" + SEP_STR + path).c_str());
+    return BKE_image_load(*bmain_, (asset_dir + SEP_STR + "imbuf_io" + SEP_STR + path).c_str());
   }
 
-  Vector<std::string> get_image_layer_names(Image &image)
+  Vector<std::string> get_image_layer_names(Image &image) const
   {
-    RenderResult *render_result = get_image_render_result(image);
+    const RenderResult *render_result = get_image_render_result(image);
     if (!render_result) {
       ADD_FAILURE() << "Missing image RenderResult";
       return {};
@@ -266,9 +266,9 @@ class ImageTest : public BlenderGTestBase {
     return layer_names;
   }
 
-  Vector<std::string> get_image_pass_names_for_layer(Image &image, StringRefNull layer_name)
+  Vector<std::string> get_image_pass_names_for_layer(Image &image, StringRefNull layer_name) const
   {
-    RenderResult *render_result = get_image_render_result(image);
+    const RenderResult *render_result = get_image_render_result(image);
     if (!render_result) {
       ADD_FAILURE() << "Missing image RenderResult";
       return {};

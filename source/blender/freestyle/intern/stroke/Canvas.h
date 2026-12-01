@@ -83,7 +83,7 @@ class Canvas {
   virtual ~Canvas();
 
   /* operations that need to be done before a draw */
-  virtual void preDraw();
+  virtual void preDraw() const;
 
   /* Draw the canvas using the current shader */
   virtual void Draw();
@@ -92,11 +92,11 @@ class Canvas {
   virtual void postDraw();
 
   /* Renders the created strokes */
-  virtual void Render(const StrokeRenderer *iRenderer);
+  virtual void Render(const StrokeRenderer &iRenderer);
   /* Basic Renders the created strokes */
   virtual void RenderBasic(const StrokeRenderer *iRenderer);
   /* Renders a stroke */
-  virtual void RenderStroke(Stroke *iStroke) = 0;
+  virtual void RenderStroke(Stroke *iStroke) const = 0;
 
   /* init the canvas */
   virtual void init() = 0;
@@ -113,7 +113,7 @@ class Canvas {
   virtual void readDepthPixels(int x, int y, int w, int h, GrayImage &oImage) const = 0;
 
   /* update the canvas (display) */
-  virtual void update() = 0;
+  virtual void update() const = 0;
 
   /* checks whether the canvas is empty or not */
   bool isEmpty() const
@@ -228,7 +228,7 @@ class Canvas {
   }
 
   void resetModified(bool iMod = false);
-  void causalStyleModules(std::vector<uint> &vec, uint index = 0);
+  void causalStyleModules(std::vector<uint> &vec, uint index = 0) const;
   void setModified(uint index, bool iMod);
 
   MEM_CXX_CLASS_ALLOC_FUNCS("Freestyle:Canvas")

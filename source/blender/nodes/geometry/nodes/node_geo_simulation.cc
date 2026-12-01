@@ -68,18 +68,18 @@ static Vector<SocketValueVariant> get_output_values_from_bake_values(
 
 static void draw_simulation_state(const bContext *C,
                                   ui::Layout &layout,
-                                  bNodeTree &ntree,
+                                  const bNodeTree &ntree,
                                   bNode &output_node)
 {
   if (ui::Layout *panel = layout.panel(
           C, "simulation_state_items", false, IFACE_("Simulation State")))
   {
     socket_items::ui::draw_items_list_with_operators<SimulationItemsAccessor>(
-        C, panel, ntree, output_node);
-    auto &storage = *static_cast<NodeGeometrySimulationOutput *>(output_node.storage);
+        C, *panel, ntree, output_node);
+    const auto &storage = *static_cast<NodeGeometrySimulationOutput *>(output_node.storage);
     socket_items::ui::draw_active_item_props<SimulationItemsAccessor>(
         ntree, output_node, [&](PointerRNA *item_ptr) {
-          NodeSimulationItem &active_item = storage.items[storage.active_index];
+          const NodeSimulationItem &active_item = storage.items[storage.active_index];
           const eNodeSocketDatatype socket_type = active_item.socket_type;
           panel->use_property_split_set(true);
           panel->use_property_decorate_set(false);
@@ -94,8 +94,8 @@ static void draw_simulation_state(const bContext *C,
 /** Shared for simulation input and output node. */
 static void node_layout_ex(ui::Layout &layout, bContext *C, PointerRNA *current_node_ptr)
 {
-  bNodeTree &ntree = *reinterpret_cast<bNodeTree *>(current_node_ptr->owner_id);
-  bNode *current_node = static_cast<bNode *>(current_node_ptr->data);
+  const bNodeTree &ntree = *reinterpret_cast<bNodeTree *>(current_node_ptr->owner_id);
+  const bNode *current_node = static_cast<bNode *>(current_node_ptr->data);
 
   const bke::bNodeTreeZones *zones = ntree.zones();
   if (!zones) {
@@ -111,7 +111,7 @@ static void node_layout_ex(ui::Layout &layout, bContext *C, PointerRNA *current_
   bNode &output_node = const_cast<bNode &>(*zone->output_node());
 
   BakeDrawContext ctx;
-  if (!get_bake_draw_context(C, output_node, ctx)) {
+  if (!get_bake_draw_context(*C, output_node, ctx)) {
     return;
   }
   layout.active_set(ctx.is_bakeable_in_current_context);
@@ -303,10 +303,10 @@ static void node_declare(NodeDeclarationBuilder &b)
     }
     const UString name(item.name);
     const UString identifier(SimulationItemsAccessor::socket_identifier_for_item(item));
-    auto &input_decl = b.add_input(socket_type, name, identifier)
-                           .socket_name_ptr(
-                               &node_tree->id, *SimulationItemsAccessor::item_srna, &item, "name")
-                           .structure_type(StructureType::Dynamic);
+    const auto &input_decl =
+        b.add_input(socket_type, name, identifier)
+            .socket_name_ptr(&node_tree->id, *SimulationItemsAccessor::item_srna, &item, "name")
+            .structure_type(StructureType::Dynamic);
     auto &output_decl = b.add_output(socket_type, name, identifier)
                             .align_with_previous()
                             .propagate_all({input_decl.index()})
@@ -327,13 +327,13 @@ static void node_declare(NodeDeclarationBuilder &b)
 
 static void node_init(bNodeTree * /*tree*/, bNode *node)
 {
-  NodeGeometrySimulationInput *data = MEM_new<NodeGeometrySimulationInput>(__func__);
+  NodeGeometrySimulationInput &data = *MEM_new<NodeGeometrySimulationInput>(__func__);
   /* Needs to be initialized for the node to work. */
-  data->output_node_id = 0;
-  node->storage = data;
+  data.output_node_id = 0;
+  node->storage = &data;
 }
 
-static void node_label(const bNodeTree * /*ntree*/, const bNode * /*node*/, MutableCStr label)
+static void node_label(const bNodeTree & /*ntree*/, const bNode & /*node*/, MutableCStr label)
 {
   STRNCPY_UTF8(label, CTX_IFACE_(BLT_I18NCONTEXT_ID_NODETREE, "Simulation"));
 }
@@ -351,7 +351,7 @@ static bool node_insert_link(bke::NodeInsertLinkParams &params)
 static void node_register()
 {
   static bke::bNodeType ntype;
-  geo_node_type_base(&ntype, "GeometryNodeSimulationInput"_ustr, GEO_NODE_SIMULATION_INPUT);
+  geo_node_type_base(ntype, "GeometryNodeSimulationInput"_ustr, GEO_NODE_SIMULATION_INPUT);
   ntype.ui_name = "Simulation Input";
   ntype.ui_description = "Input data for the simulation zone";
   ntype.enum_name_legacy = "SIMULATION_INPUT";
@@ -434,7 +434,7 @@ class LazyFunctionForSimulationOutputNode final : public LazyFunction {
 
   void execute_impl(lf::Params &params, const lf::Context &context) const final
   {
-    GeoNodesUserData &user_data = *static_cast<GeoNodesUserData *>(context.user_data);
+    const GeoNodesUserData &user_data = *static_cast<GeoNodesUserData *>(context.user_data);
     GeoNodesLocalUserData &local_user_data = *static_cast<GeoNodesLocalUserData *>(
         context.local_user_data);
     if (!user_data.call_data->self_object()) {
@@ -484,7 +484,7 @@ class LazyFunctionForSimulationOutputNode final : public LazyFunction {
     else if (std::get_if<sim_output::PassThrough>(&output_behavior)) {
       this->pass_through(params, user_data, zone_behavior->data_block_map);
     }
-    else if (auto *info = std::get_if<sim_output::StoreNewState>(&output_behavior)) {
+    else if (const auto *info = std::get_if<sim_output::StoreNewState>(&output_behavior)) {
       this->store_new_state(params, user_data, zone_behavior->data_block_map, *info);
     }
     else {
@@ -498,7 +498,7 @@ class LazyFunctionForSimulationOutputNode final : public LazyFunction {
   }
 
   void output_cached_state(lf::Params &params,
-                           GeoNodesUserData &user_data,
+                           const GeoNodesUserData &user_data,
                            bke::bake::BakeDataBlockMap *data_block_map,
                            bke::bake::BakeValues &&bake_values) const
   {
@@ -536,7 +536,7 @@ class LazyFunctionForSimulationOutputNode final : public LazyFunction {
   }
 
   void pass_through(lf::Params &params,
-                    GeoNodesUserData &user_data,
+                    const GeoNodesUserData &user_data,
                     bke::bake::BakeDataBlockMap *data_block_map) const
   {
     std::optional<bke::bake::BakeValues> bake_values = this->get_bake_values_from_inputs(
@@ -553,7 +553,7 @@ class LazyFunctionForSimulationOutputNode final : public LazyFunction {
   }
 
   void store_new_state(lf::Params &params,
-                       GeoNodesUserData &user_data,
+                       const GeoNodesUserData &user_data,
                        bke::bake::BakeDataBlockMap *data_block_map,
                        const sim_output::StoreNewState &info) const
   {
@@ -632,10 +632,10 @@ static void node_declare(NodeDeclarationBuilder &b)
     }
     const UString name(item.name);
     const UString identifier(SimulationItemsAccessor::socket_identifier_for_item(item));
-    auto &input_decl = b.add_input(socket_type, name, identifier)
-                           .socket_name_ptr(
-                               &tree->id, *SimulationItemsAccessor::item_srna, &item, "name")
-                           .structure_type(StructureType::Dynamic);
+    const auto &input_decl = b.add_input(socket_type, name, identifier)
+                                 .socket_name_ptr(
+                                     &tree->id, *SimulationItemsAccessor::item_srna, &item, "name")
+                                 .structure_type(StructureType::Dynamic);
     auto &output_decl = b.add_output(socket_type, name, identifier)
                             .align_with_previous()
                             .propagate_all({input_decl.index()})
@@ -656,31 +656,31 @@ static void node_declare(NodeDeclarationBuilder &b)
 
 static void node_init(bNodeTree * /*tree*/, bNode *node)
 {
-  NodeGeometrySimulationOutput *data = MEM_new<NodeGeometrySimulationOutput>(__func__);
+  NodeGeometrySimulationOutput &data = *MEM_new<NodeGeometrySimulationOutput>(__func__);
 
-  data->next_identifier = 0;
+  data.next_identifier = 0;
 
-  data->items = MEM_new_array<NodeSimulationItem>(1, __func__);
-  data->items[0].name = BLI_strdup(DATA_("Geometry"));
-  data->items[0].socket_type = SOCK_GEOMETRY;
-  data->items[0].identifier = data->next_identifier++;
-  data->items_num = 1;
+  data.items = MEM_new_array<NodeSimulationItem>(1, __func__);
+  data.items[0].name = BLI_strdup(DATA_("Geometry"));
+  data.items[0].socket_type = SOCK_GEOMETRY;
+  data.items[0].identifier = data.next_identifier++;
+  data.items_num = 1;
 
-  node->storage = data;
+  node->storage = &data;
 }
 
-static void node_free_storage(bNode *node)
+static void node_free_storage(bNode &node)
 {
-  socket_items::destruct_array<SimulationItemsAccessor>(*node);
-  MEM_delete(reinterpret_cast<NodeGeometrySimulationOutput *>(node->storage));
+  socket_items::destruct_array<SimulationItemsAccessor>(node);
+  MEM_delete(reinterpret_cast<NodeGeometrySimulationOutput *>(node.storage));
 }
 
 static void node_copy_storage(bNodeTree * /*dst_tree*/, bNode *dst_node, const bNode *src_node)
 {
   const NodeGeometrySimulationOutput &src_storage = node_storage(*src_node);
-  auto *dst_storage = MEM_new<NodeGeometrySimulationOutput>(__func__,
-                                                            dna::shallow_copy(src_storage));
-  dst_node->storage = dst_storage;
+  auto &dst_storage = *MEM_new<NodeGeometrySimulationOutput>(__func__,
+                                                             dna::shallow_copy(src_storage));
+  dst_node->storage = &dst_storage;
 
   socket_items::copy_array<SimulationItemsAccessor>(*src_node, *dst_node);
 }
@@ -699,7 +699,7 @@ static bool node_insert_link(bke::NodeInsertLinkParams &params)
 static void node_extra_info(NodeExtraInfoParams &params)
 {
   BakeDrawContext ctx;
-  if (!get_bake_draw_context(&params.C, params.node, ctx)) {
+  if (!get_bake_draw_context(params.C, params.node, ctx)) {
     return;
   }
   if (!ctx.is_bakeable_in_current_context) {
@@ -752,10 +752,10 @@ static void node_gather_link_searches(GatherLinkSearchOpParams &params)
 
 static void node_blend_write(const bNodeTree & /*tree*/, const bNode &node, BlendWriter &writer)
 {
-  socket_items::blend_write<SimulationItemsAccessor>(&writer, node);
+  socket_items::blend_write<SimulationItemsAccessor>(writer, node);
 }
 
-static void node_blend_read(bNodeTree & /*tree*/, bNode &node, BlendDataReader &reader)
+static void node_blend_read(const bNodeTree & /*tree*/, bNode &node, BlendDataReader &reader)
 {
   socket_items::blend_read_data<SimulationItemsAccessor>(&reader, node);
 }
@@ -764,7 +764,7 @@ static void node_register()
 {
   static bke::bNodeType ntype;
 
-  geo_node_type_base(&ntype, "GeometryNodeSimulationOutput"_ustr, GEO_NODE_SIMULATION_OUTPUT);
+  geo_node_type_base(ntype, "GeometryNodeSimulationOutput"_ustr, GEO_NODE_SIMULATION_OUTPUT);
   ntype.ui_name = "Simulation Output";
   ntype.ui_description = "Output data from the simulation zone";
   ntype.enum_name_legacy = "SIMULATION_OUTPUT";

@@ -21,8 +21,8 @@
 
 extern "C" const char datatoc_blender_app_icon_svg[];
 
-static void wm_ghost_icon_generate(const GHOST_IconGenerator * /*icon_generator*/,
-                                   GHOST_IWindow * /*window*/,
+static void wm_ghost_icon_generate(const GHOST_IconGenerator & /*icon_generator*/,
+                                   const GHOST_IWindow * /*window*/,
                                    uint8_t *pixels,
                                    int icon_size)
 {

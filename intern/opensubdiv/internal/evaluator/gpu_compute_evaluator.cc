@@ -64,30 +64,30 @@ template<class T> gpu::StorageBuf *create_buffer(std::vector<T> const &src, cons
   return storage_buffer;
 }
 
-GPUStencilTableSSBO::GPUStencilTableSSBO(StencilTable const *stencilTable)
+GPUStencilTableSSBO::GPUStencilTableSSBO(StencilTable const &stencilTable)
 {
-  _numStencils = stencilTable->GetNumStencils();
+  _numStencils = stencilTable.GetNumStencils();
   if (_numStencils > 0) {
-    sizes_buf = create_buffer(stencilTable->GetSizes(), "osd_sized");
-    offsets_buf = create_buffer(stencilTable->GetOffsets(), "osd_offsets");
-    indices_buf = create_buffer(stencilTable->GetControlIndices(), "osd_control_indices");
-    weights_buf = create_buffer(stencilTable->GetWeights(), "osd_weights");
+    sizes_buf = create_buffer(stencilTable.GetSizes(), "osd_sized");
+    offsets_buf = create_buffer(stencilTable.GetOffsets(), "osd_offsets");
+    indices_buf = create_buffer(stencilTable.GetControlIndices(), "osd_control_indices");
+    weights_buf = create_buffer(stencilTable.GetWeights(), "osd_weights");
   }
 }
 
-GPUStencilTableSSBO::GPUStencilTableSSBO(LimitStencilTable const *limitStencilTable)
+GPUStencilTableSSBO::GPUStencilTableSSBO(LimitStencilTable const &limitStencilTable)
 {
-  _numStencils = limitStencilTable->GetNumStencils();
+  _numStencils = limitStencilTable.GetNumStencils();
   if (_numStencils > 0) {
-    sizes_buf = create_buffer(limitStencilTable->GetSizes(), "osd_sized");
-    offsets_buf = create_buffer(limitStencilTable->GetOffsets(), "osd_offsets");
-    indices_buf = create_buffer(limitStencilTable->GetControlIndices(), "osd_control_indices");
-    weights_buf = create_buffer(limitStencilTable->GetWeights(), "osd_weights");
-    du_weights_buf = create_buffer(limitStencilTable->GetDuWeights(), "osd_du_weights");
-    dv_weights_buf = create_buffer(limitStencilTable->GetDvWeights(), "osd_dv_weights");
-    duu_weights_buf = create_buffer(limitStencilTable->GetDuuWeights(), "osd_duu_weights");
-    duv_weights_buf = create_buffer(limitStencilTable->GetDuvWeights(), "osd_duv_weights");
-    dvv_weights_buf = create_buffer(limitStencilTable->GetDvvWeights(), "osd_dvv_weights");
+    sizes_buf = create_buffer(limitStencilTable.GetSizes(), "osd_sized");
+    offsets_buf = create_buffer(limitStencilTable.GetOffsets(), "osd_offsets");
+    indices_buf = create_buffer(limitStencilTable.GetControlIndices(), "osd_control_indices");
+    weights_buf = create_buffer(limitStencilTable.GetWeights(), "osd_weights");
+    du_weights_buf = create_buffer(limitStencilTable.GetDuWeights(), "osd_du_weights");
+    dv_weights_buf = create_buffer(limitStencilTable.GetDvWeights(), "osd_dv_weights");
+    duu_weights_buf = create_buffer(limitStencilTable.GetDuuWeights(), "osd_duu_weights");
+    duv_weights_buf = create_buffer(limitStencilTable.GetDuvWeights(), "osd_duv_weights");
+    dvv_weights_buf = create_buffer(limitStencilTable.GetDvvWeights(), "osd_dvv_weights");
   }
 }
 
@@ -146,7 +146,7 @@ bool GPUComputeEvaluator::Compile(BufferDescriptor const &srcDesc,
 }
 
 /* static */
-void GPUComputeEvaluator::Synchronize(void * /*kernel*/)
+void GPUComputeEvaluator::Synchronize(const void * /*kernel*/)
 {
   // XXX: this is currently just for the performance measuring purpose.
   // need to be reimplemented by fence and sync.
@@ -216,23 +216,23 @@ bool GPUComputeEvaluator::EvalStencils(gpu::VertBuf *srcBuffer,
   }
 
   GPU_shader_bind(_stencilKernel.shader);
-  GPU_vertbuf_bind_as_ssbo(srcBuffer, SHADER_SRC_VERTEX_BUFFER_BUF_SLOT);
-  GPU_vertbuf_bind_as_ssbo(dstBuffer, SHADER_DST_VERTEX_BUFFER_BUF_SLOT);
+  GPU_vertbuf_bind_as_ssbo(*srcBuffer, SHADER_SRC_VERTEX_BUFFER_BUF_SLOT);
+  GPU_vertbuf_bind_as_ssbo(*dstBuffer, SHADER_DST_VERTEX_BUFFER_BUF_SLOT);
   if (duBuffer) {
-    GPU_vertbuf_bind_as_ssbo(duBuffer, SHADER_DU_BUFFER_BUF_SLOT);
+    GPU_vertbuf_bind_as_ssbo(*duBuffer, SHADER_DU_BUFFER_BUF_SLOT);
   }
   if (dvBuffer) {
-    GPU_vertbuf_bind_as_ssbo(dvBuffer, SHADER_DV_BUFFER_BUF_SLOT);
+    GPU_vertbuf_bind_as_ssbo(*dvBuffer, SHADER_DV_BUFFER_BUF_SLOT);
   }
-  GPU_storagebuf_bind(sizesBuffer, SHADER_SIZES_BUF_SLOT);
-  GPU_storagebuf_bind(offsetsBuffer, SHADER_OFFSETS_BUF_SLOT);
-  GPU_storagebuf_bind(indicesBuffer, SHADER_INDICES_BUF_SLOT);
-  GPU_storagebuf_bind(weightsBuffer, SHADER_WEIGHTS_BUF_SLOT);
+  GPU_storagebuf_bind(*sizesBuffer, SHADER_SIZES_BUF_SLOT);
+  GPU_storagebuf_bind(*offsetsBuffer, SHADER_OFFSETS_BUF_SLOT);
+  GPU_storagebuf_bind(*indicesBuffer, SHADER_INDICES_BUF_SLOT);
+  GPU_storagebuf_bind(*weightsBuffer, SHADER_WEIGHTS_BUF_SLOT);
   if (duWeightsBuffer) {
-    GPU_storagebuf_bind(duWeightsBuffer, SHADER_DU_WEIGHTS_BUF_SLOT);
+    GPU_storagebuf_bind(*duWeightsBuffer, SHADER_DU_WEIGHTS_BUF_SLOT);
   }
   if (dvWeightsBuffer) {
-    GPU_storagebuf_bind(dvWeightsBuffer, SHADER_DV_WEIGHTS_BUF_SLOT);
+    GPU_storagebuf_bind(*dvWeightsBuffer, SHADER_DV_WEIGHTS_BUF_SLOT);
   }
 
   GPU_shader_uniform_int_ex(_stencilKernel.shader, _stencilKernel.uniformStart, 1, 1, &start);
@@ -278,17 +278,17 @@ bool GPUComputeEvaluator::EvalPatches(gpu::VertBuf *srcBuffer,
   }
 
   GPU_shader_bind(_patchKernel.shader);
-  GPU_vertbuf_bind_as_ssbo(srcBuffer, SHADER_SRC_VERTEX_BUFFER_BUF_SLOT);
-  GPU_vertbuf_bind_as_ssbo(dstBuffer, SHADER_DST_VERTEX_BUFFER_BUF_SLOT);
+  GPU_vertbuf_bind_as_ssbo(*srcBuffer, SHADER_SRC_VERTEX_BUFFER_BUF_SLOT);
+  GPU_vertbuf_bind_as_ssbo(*dstBuffer, SHADER_DST_VERTEX_BUFFER_BUF_SLOT);
   if (duBuffer) {
-    GPU_vertbuf_bind_as_ssbo(duBuffer, SHADER_DU_BUFFER_BUF_SLOT);
+    GPU_vertbuf_bind_as_ssbo(*duBuffer, SHADER_DU_BUFFER_BUF_SLOT);
   }
   if (dvBuffer) {
-    GPU_vertbuf_bind_as_ssbo(dvBuffer, SHADER_DV_BUFFER_BUF_SLOT);
+    GPU_vertbuf_bind_as_ssbo(*dvBuffer, SHADER_DV_BUFFER_BUF_SLOT);
   }
-  GPU_vertbuf_bind_as_ssbo(patchCoordsBuffer, SHADER_PATCH_COORDS_BUF_SLOT);
-  GPU_storagebuf_bind(patchIndexBuffer, SHADER_PATCH_INDEX_BUFFER_BUF_SLOT);
-  GPU_storagebuf_bind(patchParamsBuffer, SHADER_PATCH_PARAM_BUFFER_BUF_SLOT);
+  GPU_vertbuf_bind_as_ssbo(*patchCoordsBuffer, SHADER_PATCH_COORDS_BUF_SLOT);
+  GPU_storagebuf_bind(*patchIndexBuffer, SHADER_PATCH_INDEX_BUFFER_BUF_SLOT);
+  GPU_storagebuf_bind(*patchParamsBuffer, SHADER_PATCH_PARAM_BUFFER_BUF_SLOT);
   int patchArraySize = sizeof(PatchArray);
   if (_patchArraysSSBO) {
     GPU_storagebuf_free(_patchArraysSSBO);
@@ -298,7 +298,7 @@ bool GPUComputeEvaluator::EvalPatches(gpu::VertBuf *srcBuffer,
                                               static_cast<const void *>(&patchArrays[0]),
                                               GPU_USAGE_STATIC,
                                               "osd_patch_array");
-  GPU_storagebuf_bind(_patchArraysSSBO, SHADER_PATCH_ARRAY_BUFFER_BUF_SLOT);
+  GPU_storagebuf_bind(*_patchArraysSSBO, SHADER_PATCH_ARRAY_BUFFER_BUF_SLOT);
 
   GPU_shader_uniform_int_ex(
       _patchKernel.shader, _patchKernel.uniformSrcOffset, 1, 1, &srcDesc.offset);
@@ -408,12 +408,12 @@ bool GPUComputeEvaluator::_StencilKernel::Compile(BufferDescriptor const &srcDes
   }
 
   // cache uniform locations (TODO: use uniform block)
-  uniformStart = GPU_shader_get_uniform(shader, "batchStart");
-  uniformEnd = GPU_shader_get_uniform(shader, "batchEnd");
-  uniformSrcOffset = GPU_shader_get_uniform(shader, "srcOffset");
-  uniformDstOffset = GPU_shader_get_uniform(shader, "dstOffset");
-  uniformDuDesc = GPU_shader_get_uniform(shader, "duDesc");
-  uniformDvDesc = GPU_shader_get_uniform(shader, "dvDesc");
+  uniformStart = GPU_shader_get_uniform(*shader, "batchStart");
+  uniformEnd = GPU_shader_get_uniform(*shader, "batchEnd");
+  uniformSrcOffset = GPU_shader_get_uniform(*shader, "srcOffset");
+  uniformDstOffset = GPU_shader_get_uniform(*shader, "dstOffset");
+  uniformDuDesc = GPU_shader_get_uniform(*shader, "duDesc");
+  uniformDvDesc = GPU_shader_get_uniform(*shader, "dvDesc");
 
   return true;
 }
@@ -504,10 +504,10 @@ bool GPUComputeEvaluator::_PatchKernel::Compile(BufferDescriptor const &srcDesc,
   }
 
   // cache uniform locations
-  uniformSrcOffset = GPU_shader_get_uniform(shader, "srcOffset");
-  uniformDstOffset = GPU_shader_get_uniform(shader, "dstOffset");
-  uniformDuDesc = GPU_shader_get_uniform(shader, "duDesc");
-  uniformDvDesc = GPU_shader_get_uniform(shader, "dvDesc");
+  uniformSrcOffset = GPU_shader_get_uniform(*shader, "srcOffset");
+  uniformDstOffset = GPU_shader_get_uniform(*shader, "dstOffset");
+  uniformDuDesc = GPU_shader_get_uniform(*shader, "duDesc");
+  uniformDvDesc = GPU_shader_get_uniform(*shader, "dvDesc");
 
   return true;
 }

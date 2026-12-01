@@ -81,7 +81,7 @@ static void APIENTRY debug_callback(GLenum /*source*/,
     return;
   }
 
-  const bool use_color = CLG_color_support_get(&LOG);
+  const bool use_color = CLG_color_support_get(LOG);
 
   if (ELEM(severity, GL_DEBUG_SEVERITY_LOW, GL_DEBUG_SEVERITY_NOTIFICATION)) {
     if (CLOG_CHECK(&LOG, CLG_LEVEL_INFO)) {
@@ -197,23 +197,23 @@ void check_gl_resources(const char *info)
     return;
   }
 
-  GLContext *ctx = GLContext::get();
-  ShaderInterface *interface = ctx->shader->interface;
+  const GLContext &ctx = *GLContext::get();
+  const ShaderInterface &interface = *ctx.shader->interface;
   /* NOTE: This only check binding. To be valid, the bound ubo needs to
    * be big enough to feed the data range the shader awaits. */
-  uint16_t ubo_needed = interface->enabled_ubo_mask_;
-  ubo_needed &= ~ctx->bound_ubo_slots;
+  uint16_t ubo_needed = interface.enabled_ubo_mask_;
+  ubo_needed &= ~ctx.bound_ubo_slots;
   /* NOTE: This only check binding. To be valid, the bound ssbo needs to
    * be big enough to feed the data range the shader awaits. */
-  uint16_t ssbo_needed = interface->enabled_ssbo_mask_;
-  ssbo_needed &= ~ctx->bound_ssbo_slots;
+  uint16_t ssbo_needed = interface.enabled_ssbo_mask_;
+  ssbo_needed &= ~ctx.bound_ssbo_slots;
   /* NOTE: This only check binding. To be valid, the bound texture needs to
    * be the same format/target the shader expects. */
-  uint64_t tex_needed = interface->enabled_tex_mask_;
+  uint64_t tex_needed = interface.enabled_tex_mask_;
   tex_needed &= ~GLContext::state_manager_active_get()->bound_texture_slots();
   /* NOTE: This only check binding. To be valid, the bound image needs to
    * be the same format/target the shader expects. */
-  uint8_t ima_needed = interface->enabled_ima_mask_;
+  uint8_t ima_needed = interface.enabled_ima_mask_;
   ima_needed &= ~GLContext::state_manager_active_get()->bound_image_slots();
 
   if (ubo_needed == 0 && tex_needed == 0 && ima_needed == 0 && ssbo_needed == 0) {
@@ -222,9 +222,9 @@ void check_gl_resources(const char *info)
 
   for (int i = 0; ubo_needed != 0; i++, ubo_needed >>= 1) {
     if ((ubo_needed & 1) != 0) {
-      const ShaderInput *ubo_input = interface->ubo_get(i);
-      const char *ubo_name = interface->input_name_get(ubo_input);
-      const StringRefNull sh_name = ctx->shader->name_get();
+      const ShaderInput &ubo_input = *interface.ubo_get(i);
+      const char *ubo_name = interface.input_name_get(ubo_input);
+      const StringRefNull sh_name = ctx.shader->name_get();
       char msg[256];
       SNPRINTF(
           msg, "Missing UBO bind at slot %d : %s > %s : %s", i, sh_name.c_str(), ubo_name, info);
@@ -234,9 +234,9 @@ void check_gl_resources(const char *info)
 
   for (int i = 0; ssbo_needed != 0; i++, ssbo_needed >>= 1) {
     if ((ssbo_needed & 1) != 0) {
-      const ShaderInput *ssbo_input = interface->ssbo_get(i);
-      const char *ssbo_name = interface->input_name_get(ssbo_input);
-      const StringRefNull sh_name = ctx->shader->name_get();
+      const ShaderInput &ssbo_input = *interface.ssbo_get(i);
+      const char *ssbo_name = interface.input_name_get(ssbo_input);
+      const StringRefNull sh_name = ctx.shader->name_get();
       char msg[256];
       SNPRINTF(
           msg, "Missing SSBO bind at slot %d : %s > %s : %s", i, sh_name.c_str(), ssbo_name, info);
@@ -247,9 +247,9 @@ void check_gl_resources(const char *info)
   for (int i = 0; tex_needed != 0; i++, tex_needed >>= 1) {
     if ((tex_needed & 1) != 0) {
       /* FIXME: texture_get might return an image input instead. */
-      const ShaderInput *tex_input = interface->texture_get(i);
-      const char *tex_name = interface->input_name_get(tex_input);
-      const StringRefNull sh_name = ctx->shader->name_get();
+      const ShaderInput &tex_input = *interface.texture_get(i);
+      const char *tex_name = interface.input_name_get(tex_input);
+      const StringRefNull sh_name = ctx.shader->name_get();
       char msg[256];
       SNPRINTF(msg,
                "Missing Texture bind at slot %d : %s > %s : %s",
@@ -264,9 +264,9 @@ void check_gl_resources(const char *info)
   for (int i = 0; ima_needed != 0; i++, ima_needed >>= 1) {
     if ((ima_needed & 1) != 0) {
       /* FIXME: texture_get might return a texture input instead. */
-      const ShaderInput *tex_input = interface->texture_get(i);
-      const char *tex_name = interface->input_name_get(tex_input);
-      const StringRefNull sh_name = ctx->shader->name_get();
+      const ShaderInput &tex_input = *interface.texture_get(i);
+      const char *tex_name = interface.input_name_get(tex_input);
+      const StringRefNull sh_name = ctx.shader->name_get();
       char msg[256];
       SNPRINTF(
           msg, "Missing Image bind at slot %d : %s > %s : %s", i, sh_name.c_str(), tex_name, info);
@@ -431,7 +431,7 @@ void GLContext::process_frame_timings()
   }
 
   for (int frame_i = 0; frame_i < frame_timings.size(); frame_i++) {
-    Vector<TimeQuery> &queries = frame_timings[frame_i].queries;
+    const Vector<TimeQuery> &queries = frame_timings[frame_i].queries;
 
     GLint frame_is_ready = 0;
     bool frame_is_valid = !queries.is_empty();
@@ -449,7 +449,7 @@ void GLContext::process_frame_timings()
 
     if (!frame_is_valid) {
       /* Cleanup. */
-      for (TimeQuery &query : queries) {
+      for (const TimeQuery &query : queries) {
         glDeleteQueries(2, query.handles);
       }
       frame_timings.remove(frame_i--);
@@ -460,7 +460,7 @@ void GLContext::process_frame_timings()
       break;
     }
 
-    for (TimeQuery &query : queries) {
+    for (const TimeQuery &query : queries) {
       GLuint64 gpu_start = 0;
       GLuint64 gpu_end = 0;
       glGetQueryObjectui64v(query.handle_start, GL_QUERY_RESULT, &gpu_start);
@@ -511,7 +511,7 @@ void GLBackend::debug_capture_end()
 #endif
 }
 
-void *GLContext::debug_capture_scope_create(const char *name)
+void *GLContext::debug_capture_scope_create(const char *name) const
 {
   return (void *)name;
 }

@@ -387,7 +387,7 @@ static bke::CurvesGeometry copy_data_to_geometry(const bke::CurvesGeometry &src_
                                                  const OffsetIndices<int> dst_offsets)
 {
   bke::CurvesGeometry dst_curves(offsets.last(), dst_to_src_curve.size());
-  BKE_defgroup_copy_list(&dst_curves.vertex_group_names, &src_curves.vertex_group_names);
+  BKE_defgroup_copy_list(dst_curves.vertex_group_names, src_curves.vertex_group_names);
 
   if (!dst_curves.is_empty()) {
     array_utils::copy(offsets, dst_curves.offsets_for_write());
@@ -504,7 +504,7 @@ bke::CurvesGeometry split_points(const bke::CurvesGeometry &curves,
 
   const OffsetIndices<int> new_points_by_curve = new_curves.points_by_curve();
   foreach_selection_attribute_writer(
-      new_curves, bke::AttrDomain::Point, [&](bke::GSpanAttributeWriter &selection) {
+      new_curves, bke::AttrDomain::Point, [&](const bke::GSpanAttributeWriter &selection) {
         for (const IndexRange curves : deselect) {
           for (const int curve : curves) {
             fill_selection_false(selection.span.slice(new_points_by_curve[curve]));
@@ -615,7 +615,7 @@ void separate_points(const bke::CurvesGeometry &curves,
   }
 
   foreach_selection_attribute_writer(
-      retained, bke::AttrDomain::Point, [&](bke::GSpanAttributeWriter &selection) {
+      retained, bke::AttrDomain::Point, [&](const bke::GSpanAttributeWriter &selection) {
         fill_selection_false(selection.span);
       });
 }

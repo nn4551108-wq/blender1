@@ -64,14 +64,14 @@ struct LinkDragSearchStorage {
   }
 };
 
-static void link_drag_search_listen_fn(const wmRegionListenerParams *params, void *arg)
+static void link_drag_search_listen_fn(const wmRegionListenerParams &params, void *arg)
 {
   LinkDragSearchStorage &storage = *static_cast<LinkDragSearchStorage *>(arg);
-  const wmNotifier *wmn = params->notifier;
+  const wmNotifier &wmn = *params.notifier;
 
-  switch (wmn->category) {
+  switch (wmn.category) {
     case NC_ASSET:
-      if (wmn->data == ND_ASSET_LIST_READING) {
+      if (wmn.data == ND_ASSET_LIST_READING) {
         storage.update_items_tag = true;
       }
       break;
@@ -94,7 +94,7 @@ static void add_reroute_node_fn(nodes::LinkSearchOpParams &params)
 static void add_group_input_node_fn(nodes::LinkSearchOpParams &params)
 {
   /* Add a group input based on the connected socket, and add a new group input node. */
-  bNodeTreeInterfaceSocket *socket_iface = bke::node_interface::add_interface_socket_from_node(
+  bNodeTreeInterfaceSocket &socket_iface = *bke::node_interface::add_interface_socket_from_node(
       params.node_tree, params.node, params.socket, params.socket.name);
 
   params.node_tree.tree_interface.foreach_item([&](bNodeTreeInterfaceItem &item) {
@@ -102,7 +102,7 @@ static void add_group_input_node_fn(nodes::LinkSearchOpParams &params)
     return true;
   });
 
-  params.node_tree.tree_interface.active_item_set(&socket_iface->item);
+  params.node_tree.tree_interface.active_item_set(&socket_iface.item);
 
   bNode &group_input = params.add_node("NodeGroupInput"_ustr);
 
@@ -113,7 +113,7 @@ static void add_group_input_node_fn(nodes::LinkSearchOpParams &params)
   for (bNode *node : params.node_tree.all_nodes()) {
     if (node->is_group_input()) {
       bNodeSocket *new_group_input_socket = bke::node_find_socket(
-          *node, SOCK_OUT, UString(socket_iface->identifier));
+          *node, SOCK_OUT, UString(socket_iface.identifier));
       if (new_group_input_socket) {
         new_group_input_socket->flag |= SOCK_HIDDEN;
       }
@@ -126,7 +126,7 @@ static void add_group_input_node_fn(nodes::LinkSearchOpParams &params)
   }
 
   bNodeSocket *socket = bke::node_find_socket(
-      group_input, SOCK_OUT, UString(socket_iface->identifier));
+      group_input, SOCK_OUT, UString(socket_iface.identifier));
   if (socket) {
     /* Unhide the socket for the new input in the new node and make a connection to it. */
     socket->flag &= ~SOCK_HIDDEN;
@@ -171,7 +171,7 @@ static void search_link_ops_for_asset_metadata(const bNodeTree &node_tree,
 {
   const AssetMetaData &asset_data = asset.get_metadata();
   const StringRef asset_name = asset.get_name();
-  const IDProperty *tree_type = BKE_asset_metadata_idprop_find(&asset_data, "type");
+  const IDProperty *tree_type = BKE_asset_metadata_idprop_find(asset_data, "type");
   if (tree_type == nullptr || IDP_int_get(tree_type) != node_tree.type) {
     return;
   }
@@ -179,7 +179,7 @@ static void search_link_ops_for_asset_metadata(const bNodeTree &node_tree,
   const bke::bNodeTreeType &node_tree_type = *node_tree.typeinfo;
   const eNodeSocketInOut in_out = socket.in_out == SOCK_OUT ? SOCK_IN : SOCK_OUT;
 
-  const IDProperty *properties = BKE_asset_metadata_idprop_find(&asset_data, "properties");
+  const IDProperty *properties = BKE_asset_metadata_idprop_find(asset_data, "properties");
   if (!properties || properties->type != IDP_GROUP) {
     return;
   }
@@ -191,7 +191,7 @@ static void search_link_ops_for_asset_metadata(const bNodeTree &node_tree,
 
   int weight = -1;
   Set<StringRef> socket_names;
-  for (IDProperty &socket_property : sockets->data.group) {
+  for (const IDProperty &socket_property : sockets->data.group) {
     if (socket_property.type != IDP_GROUP) {
       continue;
     }
@@ -230,7 +230,7 @@ static void search_link_ops_for_asset_metadata(const bNodeTree &node_tree,
            bke::node_unique_name(params.node_tree, node);
            node.id = &group->id;
            id_us_plus(node.id);
-           BKE_ntree_update_tag_node_property(&params.node_tree, &node);
+           BKE_ntree_update_tag_node_property(params.node_tree, node);
            DEG_relations_tag_update(&bmain);
 
            node.flag &= ~NODE_OPTIONS;
@@ -261,9 +261,9 @@ static void gather_search_link_ops_for_all_assets(const bContext &C,
   asset::AssetFilterSettings filter_settings{};
   filter_settings.id_types = FILTER_ID_NT;
 
-  asset::list::storage_fetch(&library_ref, &C);
-  asset::list::iterate(library_ref, [&](asset_system::AssetRepresentation &asset) {
-    if (!asset::filter_matches_asset(&filter_settings, asset)) {
+  asset::list::storage_fetch(library_ref, &C);
+  asset::list::iterate(library_ref, [&](const asset_system::AssetRepresentation &asset) {
+    if (!asset::filter_matches_asset(filter_settings, asset)) {
       return true;
     }
     search_link_ops_for_asset_metadata(node_tree, socket, asset, search_link_ops);
@@ -281,13 +281,13 @@ static void gather_socket_link_operations(const bContext &C,
                                           const bNodeSocket &socket,
                                           Vector<SocketLinkOperation> &search_link_ops)
 {
-  const SpaceNode &snode = *CTX_wm_space_node(&C);
+  const SpaceNode &snode = *CTX_wm_space_node(C);
   for (const bke::bNodeType *node_type : bke::node_types_get()) {
     const char *disabled_hint;
     if (node_type->poll && !node_type->poll(node_type, &node_tree, &disabled_hint)) {
       continue;
     }
-    if (node_type->add_ui_poll && !node_type->add_ui_poll(&C)) {
+    if (node_type->add_ui_poll && !node_type->add_ui_poll(C)) {
       continue;
     }
     if (StringRefNull(node_type->ui_name).endswith("(Legacy)")) {
@@ -345,9 +345,9 @@ static void link_drag_search_update_fn(
 {
   LinkDragSearchStorage &storage = *static_cast<LinkDragSearchStorage *>(arg);
   if (storage.update_items_tag) {
-    bNodeTree *node_tree = CTX_wm_space_node(C)->edittree;
+    bNodeTree &node_tree = *CTX_wm_space_node(*C)->edittree;
     storage.search_link_ops.clear();
-    gather_socket_link_operations(*C, *node_tree, storage.from_socket, storage.search_link_ops);
+    gather_socket_link_operations(*C, node_tree, storage.from_socket, storage.search_link_ops);
     storage.update_items_tag = false;
   }
 
@@ -364,7 +364,7 @@ static void link_drag_search_update_fn(
   const Vector<SocketLinkOperation *> filtered_items = search.query(string);
 
   for (SocketLinkOperation *item : filtered_items) {
-    if (!search_item_add(items, item->name, item, ICON_NONE, 0, 0)) {
+    if (!search_item_add(*items, item->name, item, ICON_NONE, 0, 0)) {
       break;
     }
   }
@@ -386,10 +386,10 @@ static bNode *get_new_linked_node(bNodeSocket &socket, const Span<bNode *> new_n
 static void link_drag_search_exec_fn(bContext *C, void *arg1, void *arg2)
 {
   Main &bmain = *CTX_data_main(C);
-  SpaceNode &snode = *CTX_wm_space_node(C);
+  SpaceNode &snode = *CTX_wm_space_node(*C);
   bNodeTree &node_tree = *snode.edittree;
   LinkDragSearchStorage &storage = *static_cast<LinkDragSearchStorage *>(arg1);
-  SocketLinkOperation *item = static_cast<SocketLinkOperation *>(arg2);
+  const SocketLinkOperation *item = static_cast<SocketLinkOperation *>(arg2);
   if (item == nullptr) {
     return;
   }
@@ -410,7 +410,8 @@ static void link_drag_search_exec_fn(bContext *C, void *arg1, void *arg2)
   /* Used to position the new nodes so that the newly linked socket is aligned to the cursor. */
   float2 link_offset{};
   node_tree.ensure_topology_cache();
-  if (bNode *new_directly_linked_node = get_new_linked_node(storage.from_socket, new_nodes)) {
+  if (const bNode *new_directly_linked_node = get_new_linked_node(storage.from_socket, new_nodes))
+  {
     link_offset -= new_directly_linked_node->location;
     if (storage.in_out() == SOCK_IN) {
       link_offset.x -= new_directly_linked_node->width;
@@ -433,9 +434,9 @@ static void link_drag_search_exec_fn(bContext *C, void *arg1, void *arg2)
   /* Start translation operator with the new node. */
   wmOperatorType *ot = WM_operatortype_find("NODE_OT_translate_attach_remove_on_cancel", true);
   BLI_assert(ot);
-  PointerRNA ptr = WM_operator_properties_create_ptr(ot);
-  WM_operator_name_call_ptr(C, ot, wm::OpCallContext::InvokeDefault, &ptr, nullptr);
-  WM_operator_properties_free(&ptr);
+  PointerRNA ptr = WM_operator_properties_create_ptr(*ot);
+  WM_operator_name_call_ptr(*C, *ot, wm::OpCallContext::InvokeDefault, &ptr, nullptr);
+  WM_operator_properties_free(ptr);
 }
 
 static void link_drag_search_free_fn(void *arg)
@@ -448,11 +449,11 @@ static ui::Block *create_search_popup_block(bContext *C, ARegion *region, void *
 {
   LinkDragSearchStorage &storage = *static_cast<LinkDragSearchStorage *>(arg_op);
 
-  ui::Block *block = block_begin(C, region, "_popup", ui::EmbossType::Emboss);
+  ui::Block &block = *block_begin(*C, region, "_popup", ui::EmbossType::Emboss);
   block_flag_enable(block, ui::BLOCK_LOOP | ui::BLOCK_MOVEMOUSE_QUIT | ui::BLOCK_SEARCH_MENU);
   block_theme_style_set(block, ui::BLOCK_THEME_STYLE_POPUP);
 
-  ui::Button *but = uiDefSearchBut(block,
+  ui::Button &but = uiDefSearchBut(&block,
                                    storage.search,
                                    ICON_VIEWZOOM,
                                    storage.in_out() == SOCK_OUT ? 10 : 10 - ui::searchbox_size_x(),
@@ -473,7 +474,7 @@ static ui::Block *create_search_popup_block(bContext *C, ARegion *region, void *
   button_flag_enable(but, ui::BUT_ACTIVATE_ON_INIT);
 
   /* Fake button to hold space for the search items. */
-  uiDefBut(block,
+  uiDefBut(&block,
            ui::ButtonType::Label,
            "",
            storage.in_out() == SOCK_OUT ? 10 : 10 - ui::searchbox_size_x(),
@@ -487,7 +488,7 @@ static ui::Block *create_search_popup_block(bContext *C, ARegion *region, void *
 
   const int2 offset = {0, -UI_UNIT_Y};
   block_bounds_set_popup(block, 0.3f * U.widget_unit, offset);
-  return block;
+  return &block;
 }
 
 void invoke_node_link_drag_add_menu(bContext &C,
@@ -497,7 +498,7 @@ void invoke_node_link_drag_add_menu(bContext &C,
 {
   LinkDragSearchStorage *storage = new LinkDragSearchStorage{node, socket, cursor};
   /* Use the "_ex" variant with `can_refresh` false to avoid a double free when closing Blender. */
-  popup_block_invoke_ex(&C, create_search_popup_block, storage, nullptr, false);
+  popup_block_invoke_ex(C, create_search_popup_block, storage, nullptr, false);
 }
 
 static bool link_drag_operation_test_poll(bContext *C)
@@ -514,7 +515,7 @@ static bool link_drag_operation_test_poll(bContext *C)
 
 static wmOperatorStatus link_drag_operation_test_exec(bContext *C, wmOperator *op)
 {
-  SpaceNode &snode = *CTX_wm_space_node(C);
+  SpaceNode &snode = *CTX_wm_space_node(*C);
   if (!snode.edittree) {
     return OPERATOR_CANCELLED;
   }
@@ -530,16 +531,16 @@ static wmOperatorStatus link_drag_operation_test_exec(bContext *C, wmOperator *o
 
   if (RNA_boolean_get(op->ptr, "find_link_operations")) {
     IDProperty *idprops = IDP_EnsureProperties(&ntree.id);
-    IDProperty *idp_link_ops_array = IDP_NewIDPArray("link_operation_names");
+    IDProperty &idp_link_ops_array = IDP_NewIDPArray("link_operation_names");
     IDP_ResizeIDPArray(idp_link_ops_array, search_link_ops.size());
     for (const int i : search_link_ops.index_range()) {
       const SocketLinkOperation &link_op = search_link_ops[i];
-      IDProperty *idp_link_op_name = IDP_NewString(link_op.name.c_str(), "name");
-      IDP_SetIndexArray(idp_link_ops_array, i, idp_link_op_name);
+      const IDProperty *idp_link_op_name = &IDP_NewString(link_op.name.c_str(), "name");
+      IDP_SetIndexArray(&idp_link_ops_array, i, idp_link_op_name);
       /* IDP_SetIndexArray makes a shallow copy. */
       MEM_delete(idp_link_op_name);
     }
-    IDP_ReplaceInGroup(idprops, idp_link_ops_array);
+    IDP_ReplaceInGroup(idprops, &idp_link_ops_array);
     return OPERATOR_FINISHED;
   }
 

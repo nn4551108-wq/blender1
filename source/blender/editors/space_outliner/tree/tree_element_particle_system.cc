@@ -17,7 +17,7 @@
 namespace blender::ed::outliner {
 
 TreeElementParticleSystem::TreeElementParticleSystem(TreeElement &legacy_te,
-                                                     Object & /*object*/,
+                                                     const Object & /*object*/,
                                                      ParticleSystem &psys)
     : AbstractTreeElement(legacy_te), /* object_(object), */ psys_(psys)
 {
@@ -26,7 +26,7 @@ TreeElementParticleSystem::TreeElementParticleSystem(TreeElement &legacy_te,
   legacy_te.name = psys_.part->id.name + 2;
 }
 
-ID *TreeElementParticleSystem::owner_id(Object &object, ParticleSystem & /*psys*/)
+ID *TreeElementParticleSystem::owner_id(Object &object, const ParticleSystem & /*psys*/)
 {
   return &object.id;
 }

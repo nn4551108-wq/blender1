@@ -43,7 +43,7 @@ class BlankImageOperation : public NodeOperation {
     output.domain().pixel_size = pixel_size;
     const Color color = this->get_input("Color").get_single_value_default<Color>();
     if (this->context().use_gpu()) {
-      GPU_texture_clear(output, GPU_DATA_FLOAT, color);
+      GPU_texture_clear(*output, GPU_DATA_FLOAT, color);
     }
     else {
       parallel_for(output.domain().data_size,
@@ -61,7 +61,7 @@ static void node_register()
 {
   static bke::bNodeType ntype;
 
-  cmp_node_type_base(&ntype, "CompositorNodeBlankImage"_ustr);
+  cmp_node_type_base(ntype, "CompositorNodeBlankImage"_ustr);
   ntype.ui_name = "Blank Image";
   ntype.ui_description = "Returns an image with the given size and constant color";
   ntype.nclass = NODE_CLASS_INPUT;

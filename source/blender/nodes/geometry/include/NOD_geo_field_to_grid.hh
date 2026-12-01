@@ -75,9 +75,9 @@ struct FieldToGridItemsAccessor : public socket_items::SocketItemsAccessorDefaul
                                              const eNodeSocketDatatype socket_type,
                                              const char *name)
   {
-    auto *storage = static_cast<GeometryNodeFieldToGrid *>(node.storage);
+    auto &storage = *static_cast<GeometryNodeFieldToGrid *>(node.storage);
     item.data_type = socket_type;
-    item.identifier = storage->next_identifier++;
+    item.identifier = storage.next_identifier++;
     socket_items::set_item_name_and_make_unique<FieldToGridItemsAccessor>(node, item, name);
   }
 

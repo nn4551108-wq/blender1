@@ -105,9 +105,9 @@ class VKShader : public Shader {
   VkPipeline ensure_and_get_graphics_pipeline(
       GPUPrimType primitive,
       VKVertexInputDescriptionPool::Key vertex_input_description_key,
-      VKStateManager &state_manager,
+      const VKStateManager &state_manager,
       const VKFrameBuffer &framebuffer,
-      shader::SpecializationConstants &constants_state);
+      const shader::SpecializationConstants &constants_state);
 
   const VKShaderInterface &interface_get() const;
 
@@ -134,7 +134,7 @@ class VKShader : public Shader {
  private:
   void build_shader_module(MutableSpan<StringRefNull> sources,
                            shaderc_shader_kind stage,
-                           VKShaderModule &r_shader_module);
+                           VKShaderModule &r_shader_module) const;
   bool finalize_shader_module(VKShaderModule &shader_module, const char *stage_name);
   bool finalize_descriptor_set_layouts(VKDevice &vk_device,
                                        const VKShaderInterface &shader_interface);
@@ -144,8 +144,8 @@ class VKShader : public Shader {
    * \brief features available on newer implementation such as native barycentric coordinates
    * and layered rendering, necessitate a geometry shader to work on older hardware.
    */
-  std::string workaround_geometry_shader_source_create(const shader::ShaderCreateInfo &info);
-  bool do_geometry_shader_injection(const shader::ShaderCreateInfo *info) const;
+  std::string workaround_geometry_shader_source_create(const shader::ShaderCreateInfo &info) const;
+  bool do_geometry_shader_injection(const shader::ShaderCreateInfo &info) const;
 };
 
 static inline VKShader &unwrap(Shader &shader)

@@ -49,13 +49,13 @@ using LaplacianSystem = BLaplacianSystem;
 
 static bool vert_is_boundary(BMVert *v);
 static LaplacianSystem *init_laplacian_system(int a_numEdges, int a_numLoops, int a_numVerts);
-static void init_laplacian_matrix(LaplacianSystem *sys);
-static void delete_laplacian_system(LaplacianSystem *sys);
+static void init_laplacian_matrix(LaplacianSystem &sys);
+static void delete_laplacian_system(LaplacianSystem &sys);
 static void delete_void_pointer(void *data);
-static void fill_laplacian_matrix(LaplacianSystem *sys);
-static void memset_laplacian_system(LaplacianSystem *sys, int val);
+static void fill_laplacian_matrix(LaplacianSystem &sys);
+static void memset_laplacian_system(LaplacianSystem &sys, int val);
 static void validate_solution(
-    LaplacianSystem *sys, int usex, int usey, int usez, int preserve_volume);
+    LaplacianSystem &sys, int usex, int usey, int usez, int preserve_volume);
 static void volume_preservation(
     BMOperator *op, float vini, float vend, int usex, int usey, int usez);
 
@@ -66,30 +66,30 @@ static void delete_void_pointer(void *data)
   }
 }
 
-static void delete_laplacian_system(LaplacianSystem *sys)
+static void delete_laplacian_system(LaplacianSystem &sys)
 {
-  delete_void_pointer(sys->eweights);
-  delete_void_pointer(sys->fweights);
-  delete_void_pointer(sys->ring_areas);
-  delete_void_pointer(sys->vlengths);
-  delete_void_pointer(sys->vweights);
-  delete_void_pointer(sys->zerola);
-  if (sys->context) {
-    EIG_linear_solver_delete(sys->context);
+  delete_void_pointer(sys.eweights);
+  delete_void_pointer(sys.fweights);
+  delete_void_pointer(sys.ring_areas);
+  delete_void_pointer(sys.vlengths);
+  delete_void_pointer(sys.vweights);
+  delete_void_pointer(sys.zerola);
+  if (sys.context) {
+    EIG_linear_solver_delete(sys.context);
   }
-  sys->bm = nullptr;
-  sys->op = nullptr;
-  MEM_delete(sys);
+  sys.bm = nullptr;
+  sys.op = nullptr;
+  MEM_delete(&sys);
 }
 
-static void memset_laplacian_system(LaplacianSystem *sys, int val)
+static void memset_laplacian_system(LaplacianSystem &sys, int val)
 {
-  memset(sys->eweights, val, sizeof(float) * sys->numEdges);
-  memset(sys->fweights, val, sizeof(float[3]) * sys->numLoops);
-  memset(sys->ring_areas, val, sizeof(float) * sys->numVerts);
-  memset(sys->vlengths, val, sizeof(float) * sys->numVerts);
-  memset(sys->vweights, val, sizeof(float) * sys->numVerts);
-  memset(sys->zerola, val, sizeof(bool) * sys->numVerts);
+  memset(sys.eweights, val, sizeof(float) * sys.numEdges);
+  memset(sys.fweights, val, sizeof(float[3]) * sys.numLoops);
+  memset(sys.ring_areas, val, sizeof(float) * sys.numVerts);
+  memset(sys.vlengths, val, sizeof(float) * sys.numVerts);
+  memset(sys.vweights, val, sizeof(float) * sys.numVerts);
+  memset(sys.zerola, val, sizeof(bool) * sys.numVerts);
 }
 
 static LaplacianSystem *init_laplacian_system(int a_numEdges, int a_numLoops, int a_numVerts)
@@ -102,37 +102,37 @@ static LaplacianSystem *init_laplacian_system(int a_numEdges, int a_numLoops, in
 
   sys->eweights = MEM_new_array_zeroed<float>(sys->numEdges, "ModLaplSmoothEWeight");
   if (!sys->eweights) {
-    delete_laplacian_system(sys);
+    delete_laplacian_system(*sys);
     return nullptr;
   }
 
   sys->fweights = MEM_new_array_zeroed<float[3]>(sys->numLoops, "ModLaplSmoothFWeight");
   if (!sys->fweights) {
-    delete_laplacian_system(sys);
+    delete_laplacian_system(*sys);
     return nullptr;
   }
 
   sys->ring_areas = MEM_new_array_zeroed<float>(sys->numVerts, "ModLaplSmoothRingAreas");
   if (!sys->ring_areas) {
-    delete_laplacian_system(sys);
+    delete_laplacian_system(*sys);
     return nullptr;
   }
 
   sys->vlengths = MEM_new_array_zeroed<float>(sys->numVerts, "ModLaplSmoothVlengths");
   if (!sys->vlengths) {
-    delete_laplacian_system(sys);
+    delete_laplacian_system(*sys);
     return nullptr;
   }
 
   sys->vweights = MEM_new_array_zeroed<float>(sys->numVerts, "ModLaplSmoothVweights");
   if (!sys->vweights) {
-    delete_laplacian_system(sys);
+    delete_laplacian_system(*sys);
     return nullptr;
   }
 
   sys->zerola = MEM_new_array_zeroed<bool>(sys->numVerts, "ModLaplSmoothZeloa");
   if (!sys->zerola) {
-    delete_laplacian_system(sys);
+    delete_laplacian_system(*sys);
     return nullptr;
   }
 
@@ -155,7 +155,7 @@ static LaplacianSystem *init_laplacian_system(int a_numEdges, int a_numLoops, in
  * </pre>
  */
 
-static void init_laplacian_matrix(LaplacianSystem *sys)
+static void init_laplacian_matrix(LaplacianSystem &sys)
 {
   BMEdge *e;
   BMFace *f;
@@ -163,7 +163,7 @@ static void init_laplacian_matrix(LaplacianSystem *sys)
   BMIter fiter;
   uint i;
 
-  BM_ITER_MESH_INDEX (e, &eiter, sys->bm, BM_EDGES_OF_MESH, i) {
+  BM_ITER_MESH_INDEX (e, &eiter, sys.bm, BM_EDGES_OF_MESH, i) {
     if (BM_elem_flag_test(e, BM_ELEM_SELECT) || !BM_edge_is_boundary(e)) {
       continue;
     }
@@ -174,28 +174,28 @@ static void init_laplacian_matrix(LaplacianSystem *sys)
     const int idv2 = BM_elem_index_get(e->v2);
 
     float w1 = len_v3v3(v1, v2);
-    if (w1 > sys->min_area) {
+    if (w1 > sys.min_area) {
       w1 = 1.0f / w1;
-      sys->eweights[i] = w1;
-      sys->vlengths[idv1] += w1;
-      sys->vlengths[idv2] += w1;
+      sys.eweights[i] = w1;
+      sys.vlengths[idv1] += w1;
+      sys.vlengths[idv2] += w1;
     }
     else {
-      sys->zerola[idv1] = true;
-      sys->zerola[idv2] = true;
+      sys.zerola[idv1] = true;
+      sys.zerola[idv2] = true;
     }
   }
 
   uint l_curr_index = 0;
 
-  BM_ITER_MESH (f, &fiter, sys->bm, BM_FACES_OF_MESH) {
+  BM_ITER_MESH (f, &fiter, sys.bm, BM_FACES_OF_MESH) {
     if (!BM_elem_flag_test(f, BM_ELEM_SELECT)) {
       l_curr_index += f->len;
       continue;
     }
 
-    BMLoop *l_first = BM_FACE_FIRST_LOOP(f);
-    BMLoop *l_iter;
+    const BMLoop *l_first = BM_FACE_FIRST_LOOP(f);
+    const BMLoop *l_iter;
 
     l_iter = l_first;
     do {
@@ -209,30 +209,30 @@ static void init_laplacian_matrix(LaplacianSystem *sys)
 
       const float areaf = area_tri_v3(co_prev, co_curr, co_next);
 
-      if (areaf < sys->min_area) {
-        sys->zerola[vi_curr] = true;
+      if (areaf < sys.min_area) {
+        sys.zerola[vi_curr] = true;
       }
 
-      sys->ring_areas[vi_prev] += areaf;
-      sys->ring_areas[vi_curr] += areaf;
-      sys->ring_areas[vi_next] += areaf;
+      sys.ring_areas[vi_prev] += areaf;
+      sys.ring_areas[vi_curr] += areaf;
+      sys.ring_areas[vi_next] += areaf;
 
       const float w1 = cotangent_tri_weight_v3(co_curr, co_next, co_prev) / 2.0f;
       const float w2 = cotangent_tri_weight_v3(co_next, co_prev, co_curr) / 2.0f;
       const float w3 = cotangent_tri_weight_v3(co_prev, co_curr, co_next) / 2.0f;
 
-      sys->fweights[l_curr_index][0] += w1;
-      sys->fweights[l_curr_index][1] += w2;
-      sys->fweights[l_curr_index][2] += w3;
+      sys.fweights[l_curr_index][0] += w1;
+      sys.fweights[l_curr_index][1] += w2;
+      sys.fweights[l_curr_index][2] += w3;
 
-      sys->vweights[vi_prev] += w1 + w2;
-      sys->vweights[vi_curr] += w2 + w3;
-      sys->vweights[vi_next] += w1 + w3;
+      sys.vweights[vi_prev] += w1 + w2;
+      sys.vweights[vi_curr] += w2 + w3;
+      sys.vweights[vi_next] += w1 + w3;
     } while ((void)(l_curr_index += 1), (l_iter = l_iter->next) != l_first);
   }
 }
 
-static void fill_laplacian_matrix(LaplacianSystem *sys)
+static void fill_laplacian_matrix(LaplacianSystem &sys)
 {
   BMEdge *e;
   BMFace *f;
@@ -242,7 +242,7 @@ static void fill_laplacian_matrix(LaplacianSystem *sys)
 
   uint l_curr_index = 0;
 
-  BM_ITER_MESH (f, &fiter, sys->bm, BM_FACES_OF_MESH) {
+  BM_ITER_MESH (f, &fiter, sys.bm, BM_FACES_OF_MESH) {
     if (!BM_elem_flag_test(f, BM_ELEM_SELECT)) {
       l_curr_index += f->len;
       continue;
@@ -254,42 +254,30 @@ static void fill_laplacian_matrix(LaplacianSystem *sys)
     int vi_prev = BM_elem_index_get(l_iter->prev->v);
     int vi_curr = BM_elem_index_get(l_iter->v);
 
-    bool ok_prev = (sys->zerola[vi_prev] == false) && !vert_is_boundary(l_iter->prev->v);
-    bool ok_curr = (sys->zerola[vi_curr] == false) && !vert_is_boundary(l_iter->v);
+    bool ok_prev = (sys.zerola[vi_prev] == false) && !vert_is_boundary(l_iter->prev->v);
+    bool ok_curr = (sys.zerola[vi_curr] == false) && !vert_is_boundary(l_iter->v);
 
     do {
       const int vi_next = BM_elem_index_get(l_iter->next->v);
-      const bool ok_next = (sys->zerola[vi_next] == false) && !vert_is_boundary(l_iter->next->v);
+      const bool ok_next = (sys.zerola[vi_next] == false) && !vert_is_boundary(l_iter->next->v);
 
       if (ok_prev) {
-        EIG_linear_solver_matrix_add(sys->context,
-                                     vi_prev,
-                                     vi_curr,
-                                     sys->fweights[l_curr_index][1] * sys->vweights[vi_prev]);
-        EIG_linear_solver_matrix_add(sys->context,
-                                     vi_prev,
-                                     vi_next,
-                                     sys->fweights[l_curr_index][0] * sys->vweights[vi_prev]);
+        EIG_linear_solver_matrix_add(
+            sys.context, vi_prev, vi_curr, sys.fweights[l_curr_index][1] * sys.vweights[vi_prev]);
+        EIG_linear_solver_matrix_add(
+            sys.context, vi_prev, vi_next, sys.fweights[l_curr_index][0] * sys.vweights[vi_prev]);
       }
       if (ok_curr) {
-        EIG_linear_solver_matrix_add(sys->context,
-                                     vi_curr,
-                                     vi_next,
-                                     sys->fweights[l_curr_index][2] * sys->vweights[vi_curr]);
-        EIG_linear_solver_matrix_add(sys->context,
-                                     vi_curr,
-                                     vi_prev,
-                                     sys->fweights[l_curr_index][1] * sys->vweights[vi_curr]);
+        EIG_linear_solver_matrix_add(
+            sys.context, vi_curr, vi_next, sys.fweights[l_curr_index][2] * sys.vweights[vi_curr]);
+        EIG_linear_solver_matrix_add(
+            sys.context, vi_curr, vi_prev, sys.fweights[l_curr_index][1] * sys.vweights[vi_curr]);
       }
       if (ok_next) {
-        EIG_linear_solver_matrix_add(sys->context,
-                                     vi_next,
-                                     vi_curr,
-                                     sys->fweights[l_curr_index][2] * sys->vweights[vi_next]);
-        EIG_linear_solver_matrix_add(sys->context,
-                                     vi_next,
-                                     vi_prev,
-                                     sys->fweights[l_curr_index][0] * sys->vweights[vi_next]);
+        EIG_linear_solver_matrix_add(
+            sys.context, vi_next, vi_curr, sys.fweights[l_curr_index][2] * sys.vweights[vi_next]);
+        EIG_linear_solver_matrix_add(
+            sys.context, vi_next, vi_prev, sys.fweights[l_curr_index][0] * sys.vweights[vi_next]);
       }
 
       vi_prev = vi_curr;
@@ -300,17 +288,15 @@ static void fill_laplacian_matrix(LaplacianSystem *sys)
 
     } while ((void)(l_curr_index += 1), (l_iter = l_iter->next) != l_first);
   }
-  BM_ITER_MESH_INDEX (e, &eiter, sys->bm, BM_EDGES_OF_MESH, i) {
+  BM_ITER_MESH_INDEX (e, &eiter, sys.bm, BM_EDGES_OF_MESH, i) {
     if (BM_elem_flag_test(e, BM_ELEM_SELECT) || !BM_edge_is_boundary(e)) {
       continue;
     }
     const uint idv1 = BM_elem_index_get(e->v1);
     const uint idv2 = BM_elem_index_get(e->v2);
-    if (sys->zerola[idv1] == false && sys->zerola[idv2] == false) {
-      EIG_linear_solver_matrix_add(
-          sys->context, idv1, idv2, sys->eweights[i] * sys->vlengths[idv1]);
-      EIG_linear_solver_matrix_add(
-          sys->context, idv2, idv1, sys->eweights[i] * sys->vlengths[idv2]);
+    if (sys.zerola[idv1] == false && sys.zerola[idv2] == false) {
+      EIG_linear_solver_matrix_add(sys.context, idv1, idv2, sys.eweights[i] * sys.vlengths[idv1]);
+      EIG_linear_solver_matrix_add(sys.context, idv2, idv1, sys.eweights[i] * sys.vlengths[idv2]);
     }
   }
 }
@@ -358,7 +344,7 @@ static void volume_preservation(
 }
 
 static void validate_solution(
-    LaplacianSystem *sys, int usex, int usey, int usez, int preserve_volume)
+    LaplacianSystem &sys, int usex, int usey, int usez, int preserve_volume)
 {
   int m_vertex_id;
   float leni, lene;
@@ -370,47 +356,47 @@ static void validate_solution(
   BMEdge *e;
   BMIter eiter;
 
-  BM_ITER_MESH (e, &eiter, sys->bm, BM_EDGES_OF_MESH) {
+  BM_ITER_MESH (e, &eiter, sys.bm, BM_EDGES_OF_MESH) {
     idv1 = BM_elem_index_get(e->v1);
     idv2 = BM_elem_index_get(e->v2);
     vi1 = e->v1->co;
     vi2 = e->v2->co;
-    ve1[0] = EIG_linear_solver_variable_get(sys->context, 0, idv1);
-    ve1[1] = EIG_linear_solver_variable_get(sys->context, 1, idv1);
-    ve1[2] = EIG_linear_solver_variable_get(sys->context, 2, idv1);
-    ve2[0] = EIG_linear_solver_variable_get(sys->context, 0, idv2);
-    ve2[1] = EIG_linear_solver_variable_get(sys->context, 1, idv2);
-    ve2[2] = EIG_linear_solver_variable_get(sys->context, 2, idv2);
+    ve1[0] = EIG_linear_solver_variable_get(sys.context, 0, idv1);
+    ve1[1] = EIG_linear_solver_variable_get(sys.context, 1, idv1);
+    ve1[2] = EIG_linear_solver_variable_get(sys.context, 2, idv1);
+    ve2[0] = EIG_linear_solver_variable_get(sys.context, 0, idv2);
+    ve2[1] = EIG_linear_solver_variable_get(sys.context, 1, idv2);
+    ve2[2] = EIG_linear_solver_variable_get(sys.context, 2, idv2);
     leni = len_v3v3(vi1, vi2);
     lene = len_v3v3(ve1, ve2);
     if (lene > leni * SMOOTH_LAPLACIAN_MAX_EDGE_PERCENTAGE ||
         lene < leni * SMOOTH_LAPLACIAN_MIN_EDGE_PERCENTAGE)
     {
-      sys->zerola[idv1] = true;
-      sys->zerola[idv2] = true;
+      sys.zerola[idv1] = true;
+      sys.zerola[idv2] = true;
     }
   }
 
   if (preserve_volume) {
-    vini = BM_mesh_calc_volume(sys->bm, false);
+    vini = BM_mesh_calc_volume(sys.bm, false);
   }
-  BMO_ITER (v, &siter, sys->op->slots_in, "verts", BM_VERT) {
+  BMO_ITER (v, &siter, sys.op->slots_in, "verts", BM_VERT) {
     m_vertex_id = BM_elem_index_get(v);
-    if (sys->zerola[m_vertex_id] == false) {
+    if (sys.zerola[m_vertex_id] == false) {
       if (usex) {
-        v->co[0] = EIG_linear_solver_variable_get(sys->context, 0, m_vertex_id);
+        v->co[0] = EIG_linear_solver_variable_get(sys.context, 0, m_vertex_id);
       }
       if (usey) {
-        v->co[1] = EIG_linear_solver_variable_get(sys->context, 1, m_vertex_id);
+        v->co[1] = EIG_linear_solver_variable_get(sys.context, 1, m_vertex_id);
       }
       if (usez) {
-        v->co[2] = EIG_linear_solver_variable_get(sys->context, 2, m_vertex_id);
+        v->co[2] = EIG_linear_solver_variable_get(sys.context, 2, m_vertex_id);
       }
     }
   }
   if (preserve_volume) {
-    vend = BM_mesh_calc_volume(sys->bm, false);
-    volume_preservation(sys->op, vini, vend, usex, usey, usez);
+    vend = BM_mesh_calc_volume(sys.bm, false);
+    volume_preservation(sys.op, vini, vend, usex, usey, usez);
   }
 }
 
@@ -435,9 +421,9 @@ void bmo_smooth_laplacian_vert_exec(BMesh *bm, BMOperator *op)
   sys->bm = bm;
   sys->op = op;
 
-  memset_laplacian_system(sys, 0);
+  memset_laplacian_system(*sys, 0);
 
-  BM_mesh_elem_index_ensure(bm, BM_VERT);
+  BM_mesh_elem_index_ensure(*bm, BM_VERT);
   lambda_factor = BMO_slot_float_get(op->slots_in, "lambda_factor");
   lambda_border = BMO_slot_float_get(op->slots_in, "lambda_border");
   sys->min_area = 0.00001f;
@@ -459,7 +445,7 @@ void bmo_smooth_laplacian_vert_exec(BMesh *bm, BMOperator *op)
     EIG_linear_solver_variable_set(sys->context, 2, m_vertex_id, v->co[2]);
   }
 
-  init_laplacian_matrix(sys);
+  init_laplacian_matrix(*sys);
   BMO_ITER (v, &siter, op->slots_in, "verts", BM_VERT) {
     m_vertex_id = BM_elem_index_get(v);
     EIG_linear_solver_right_hand_side_add(sys->context, 0, m_vertex_id, v->co[0]);
@@ -488,13 +474,13 @@ void bmo_smooth_laplacian_vert_exec(BMesh *bm, BMOperator *op)
       EIG_linear_solver_matrix_add(sys->context, i, i, 1.0f);
     }
   }
-  fill_laplacian_matrix(sys);
+  fill_laplacian_matrix(*sys);
 
   if (EIG_linear_solver_solve(sys->context)) {
-    validate_solution(sys, usex, usey, usez, preserve_volume);
+    validate_solution(*sys, usex, usey, usez, preserve_volume);
   }
 
-  delete_laplacian_system(sys);
+  delete_laplacian_system(*sys);
 }
 
 }  // namespace blender

@@ -160,14 +160,14 @@ void VKFrameBuffer::build_clear_attachments_color(
     if (attachment.tex == nullptr) {
       continue;
     }
-    VKTexture *color_texture = unwrap(attachment.tex);
+    const VKTexture *color_texture = unwrap(attachment.tex);
     const bool is_srgb = color_texture &&
                          (color_texture->format_flag_get() & GPU_FORMAT_SRGB) != 0;
     VkClearAttachment &clear_attachment =
         clear_attachments.attachments[clear_attachments.attachment_count++];
     clear_attachment.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
     clear_attachment.colorAttachment = color_slot;
-    eGPUDataFormat data_format = to_texture_data_format(GPU_texture_format(attachment.tex));
+    eGPUDataFormat data_format = to_texture_data_format(GPU_texture_format(*attachment.tex));
     double4 clear_color = clear_colors[color_slot];
     /* Legacy AMD drivers sRGB encode the clear color even when the sRGB image is bound with a
      * UNORM view (sRGB disabled), so the clear color is decoded to compensate. sRGB views are
@@ -185,7 +185,8 @@ void VKFrameBuffer::build_clear_attachments_color(
 /** \name Clear
  * \{ */
 
-void VKFrameBuffer::clear(render_graph::VKClearAttachmentsNode::CreateInfo &clear_attachments)
+void VKFrameBuffer::clear(
+    const render_graph::VKClearAttachmentsNode::CreateInfo &clear_attachments)
 {
   VKContext &context = *VKContext::get();
   rendering_ensure(context);
@@ -203,7 +204,7 @@ void VKFrameBuffer::clear(const GPUFrameBufferBits buffers,
   clear_attachments.vk_clear_rect.layerCount = 1;
 
   if (buffers & (GPU_DEPTH_BIT | GPU_STENCIL_BIT)) {
-    VKContext &context = *VKContext::get();
+    const VKContext &context = *VKContext::get();
     GPUWriteMask needed_mask = GPU_WRITE_NONE;
     if (buffers & GPU_DEPTH_BIT) {
       needed_mask |= GPU_WRITE_DEPTH;
@@ -509,7 +510,7 @@ void VKFrameBuffer::blit_to(GPUFrameBufferBits planes,
     return;
   }
 
-  VKFrameBuffer &dst_framebuffer = *unwrap(dst);
+  const VKFrameBuffer &dst_framebuffer = *unwrap(dst);
   if (planes & GPU_COLOR_BIT) {
     const GPUAttachment &src_attachment = attachments_[GPU_FB_COLOR_ATTACHMENT0 + src_slot];
     const GPUAttachment &dst_attachment =
@@ -561,10 +562,10 @@ void VKFrameBuffer::update_size()
   }
 
   for (int i = 0; i < GPU_FB_MAX_ATTACHMENT; i++) {
-    GPUAttachment &attachment = attachments_[i];
+    const GPUAttachment &attachment = attachments_[i];
     if (attachment.tex) {
       int size[3];
-      GPU_texture_get_mipmap_size(attachment.tex, attachment.mip, size);
+      GPU_texture_get_mipmap_size(*attachment.tex, attachment.mip, size);
       size_set(size[0], size[1]);
       return;
     }
@@ -574,7 +575,7 @@ void VKFrameBuffer::update_size()
 void VKFrameBuffer::update_srgb()
 {
   for (int i : IndexRange(GPU_FB_MAX_COLOR_ATTACHMENT)) {
-    VKTexture *texture = unwrap(unwrap(color_tex(i)));
+    const VKTexture *texture = unwrap(unwrap(color_tex(i)));
     if (texture) {
       srgb_ = (texture->format_flag_get() & GPU_FORMAT_SRGB) != 0;
       return;

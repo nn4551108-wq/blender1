@@ -57,9 +57,9 @@ typedef void (*ShaderFxIDWalkFunc)(void *user_data,
                                    Object *ob,
                                    ID **idpoin,
                                    LibraryForeachIDCallbackFlag cb_flag);
-typedef void (*ShaderFxTexWalkFunc)(void *user_data,
-                                    Object *ob,
-                                    ShaderFxData *fx,
+typedef void (*ShaderFxTexWalkFunc)(const void *user_data,
+                                    const Object *ob,
+                                    const ShaderFxData *fx,
                                     const char *propname);
 
 struct ShaderFxTypeInfo {
@@ -80,21 +80,21 @@ struct ShaderFxTypeInfo {
   /* Copy instance data for this effect type. Should copy all user
    * level settings to the target effect.
    */
-  void (*copy_data)(const ShaderFxData *fx, ShaderFxData *target);
+  void (*copy_data)(const ShaderFxData &fx, ShaderFxData &target);
 
   /* Initialize new instance data for this effect type, this function
    * should set effect variables to their default values.
    *
    * This function is optional.
    */
-  void (*init_data)(ShaderFxData *fx);
+  void (*init_data)(ShaderFxData &fx);
 
   /* Free internal effect data variables, this function should
    * not free the fx variable itself.
    *
    * This function is optional.
    */
-  void (*free_data)(ShaderFxData *fx);
+  void (*free_data)(ShaderFxData &fx);
 
   /* Return a boolean value indicating if this effect is able to be
    * calculated based on the effect data. This is *not* regarding the
@@ -110,14 +110,14 @@ struct ShaderFxTypeInfo {
    *
    * This function is optional.
    */
-  void (*update_depsgraph)(ShaderFxData *fx, const ModifierUpdateDepsgraphContext *ctx);
+  void (*update_depsgraph)(ShaderFxData &fx, const ModifierUpdateDepsgraphContext &ctx);
 
   /* Should return true if the effect needs to be recalculated on time
    * changes.
    *
    * This function is optional (assumes false if not present).
    */
-  bool (*depends_on_time)(ShaderFxData *fx);
+  bool (*depends_on_time)(const ShaderFxData &fx);
 
   /* Should call the given walk function with a pointer to each ID
    * pointer (i.e. each data-block pointer) that the effect data
@@ -129,11 +129,11 @@ struct ShaderFxTypeInfo {
   void (*foreach_ID_link)(ShaderFxData *fx, Object *ob, ShaderFxIDWalkFunc walk, void *user_data);
 
   /* Should iterate over every working space color. */
-  void (*foreach_working_space_color)(ShaderFxData *fx,
+  void (*foreach_working_space_color)(ShaderFxData &fx,
                                       const IDTypeForeachColorFunctionCallback &func);
 
   /* Register the panel types for the effect's UI. */
-  void (*panel_register)(ARegionType *region_type);
+  void (*panel_register)(ARegionType &region_type);
 };
 
 #define SHADERFX_TYPE_PANEL_PREFIX "FX_PT_"
@@ -150,16 +150,16 @@ void BKE_shaderfx_init();
  * the defined prefix.
  */
 void BKE_shaderfxType_panel_id(ShaderFxType type, char *r_idname);
-void BKE_shaderfx_panel_expand(ShaderFxData *fx);
+void BKE_shaderfx_panel_expand(ShaderFxData &fx);
 const ShaderFxTypeInfo *BKE_shaderfx_get_info(ShaderFxType type);
-ShaderFxData *BKE_shaderfx_new(ShaderFxType type);
-void BKE_shaderfx_free_ex(ShaderFxData *fx, int flag);
-void BKE_shaderfx_free(ShaderFxData *fx);
+ShaderFxData &BKE_shaderfx_new(ShaderFxType type);
+void BKE_shaderfx_free_ex(ShaderFxData &fx, int flag);
+void BKE_shaderfx_free(ShaderFxData &fx);
 /**
  * Check unique name.
  */
-void BKE_shaderfx_unique_name(ListBaseT<ShaderFxData> *shaders, ShaderFxData *fx);
-bool BKE_shaderfx_depends_ontime(ShaderFxData *fx);
+void BKE_shaderfx_unique_name(const ListBaseT<ShaderFxData> *shaders, ShaderFxData *fx);
+bool BKE_shaderfx_depends_ontime(const ShaderFxData &fx);
 /**
  * Check whether given shaderfx is not local (i.e. from linked data) when the object is a library
  * override.
@@ -167,22 +167,22 @@ bool BKE_shaderfx_depends_ontime(ShaderFxData *fx);
  * \param shaderfx: May be NULL, in which case we consider it as a non-local shaderfx case.
  */
 bool BKE_shaderfx_is_nonlocal_in_liboverride(const Object *ob, const ShaderFxData *shaderfx);
-ShaderFxData *BKE_shaderfx_findby_type(Object *ob, ShaderFxType type);
-ShaderFxData *BKE_shaderfx_findby_name(Object *ob, const char *name);
-void BKE_shaderfx_copydata_generic(const ShaderFxData *fx_src, ShaderFxData *fx_dst);
-void BKE_shaderfx_copydata(ShaderFxData *fx, ShaderFxData *target);
-void BKE_shaderfx_copydata_ex(ShaderFxData *fx, ShaderFxData *target, int flag);
-void BKE_shaderfx_copy(ListBaseT<ShaderFxData> *dst, const ListBaseT<ShaderFxData> *src);
-void BKE_shaderfx_foreach_ID_link(Object *ob, ShaderFxIDWalkFunc walk, void *user_data);
+ShaderFxData *BKE_shaderfx_findby_type(Object &ob, ShaderFxType type);
+ShaderFxData *BKE_shaderfx_findby_name(const Object &ob, const char *name);
+void BKE_shaderfx_copydata_generic(const ShaderFxData &fx_src, ShaderFxData &fx_dst);
+void BKE_shaderfx_copydata(const ShaderFxData &fx, ShaderFxData &target);
+void BKE_shaderfx_copydata_ex(const ShaderFxData &fx, ShaderFxData &target, int flag);
+void BKE_shaderfx_copy(ListBaseT<ShaderFxData> &dst, const ListBaseT<ShaderFxData> &src);
+void BKE_shaderfx_foreach_ID_link(Object &ob, ShaderFxIDWalkFunc walk, void *user_data);
 
 /**
  * Check if exist grease pencil effects.
  */
-bool BKE_shaderfx_has_gpencil(const Object *ob);
+bool BKE_shaderfx_has_gpencil(const Object &ob);
 
-void BKE_shaderfx_blend_write(BlendWriter *writer, ListBaseT<ShaderFxData> *fxbase);
+void BKE_shaderfx_blend_write(BlendWriter &writer, const ListBaseT<ShaderFxData> *fxbase);
 void BKE_shaderfx_blend_read_data(BlendDataReader *reader,
-                                  ListBaseT<ShaderFxData> *lb,
-                                  Object *ob);
+                                  ListBaseT<ShaderFxData> &lb,
+                                  const Object *ob);
 
 }  // namespace blender

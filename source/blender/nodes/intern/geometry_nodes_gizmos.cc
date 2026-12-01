@@ -186,14 +186,14 @@ bool update_tree_gizmo_propagation(bNodeTree &tree)
 
 static void foreach_gizmo_for_input(const ie::SocketElem &input_socket,
                                     bke::ComputeContextCache &compute_context_cache,
-                                    const ComputeContext *compute_context,
+                                    const ComputeContext &compute_context,
                                     const bNodeTree &tree,
                                     const ForeachGizmoInModifierFn fn);
 
 static void foreach_gizmo_for_group_input(const bNodeTree &tree,
                                           const ie::GroupInputElem &group_input,
                                           bke::ComputeContextCache &compute_context_cache,
-                                          const ComputeContext *compute_context,
+                                          const ComputeContext &compute_context,
                                           const ForeachGizmoInModifierFn fn)
 {
   const TreeGizmoPropagation &gizmo_propagation = *tree.runtime->gizmo_propagation;
@@ -206,7 +206,7 @@ static void foreach_gizmo_for_group_input(const bNodeTree &tree,
 
 static void foreach_gizmo_for_input(const ie::SocketElem &input_socket,
                                     bke::ComputeContextCache &compute_context_cache,
-                                    const ComputeContext *compute_context,
+                                    const ComputeContext &compute_context,
                                     const bNodeTree &tree,
                                     const ForeachGizmoInModifierFn fn)
 {
@@ -225,19 +225,19 @@ static void foreach_gizmo_for_input(const ie::SocketElem &input_socket,
       return;
     }
     /* Found an actual built-in gizmo node. */
-    fn(*compute_context, node, *input_socket.socket);
+    fn(compute_context, node, *input_socket.socket);
     return;
   }
   if (node.is_group()) {
     const bNodeTree &group = *reinterpret_cast<const bNodeTree *>(node.id);
     group.ensure_topology_cache();
     const ComputeContext &group_compute_context = compute_context_cache.for_group_node(
-        compute_context, node.identifier, &tree);
+        &compute_context, node.identifier, &tree);
     foreach_gizmo_for_group_input(
         group,
         ie::GroupInputElem{input_socket.socket->index(), input_socket.elem},
         compute_context_cache,
-        &group_compute_context,
+        group_compute_context,
         fn);
   }
 }
@@ -334,7 +334,7 @@ static void foreach_active_gizmo_in_open_node_editor(
   for (const ie::SocketElem &gizmo_input : used_gizmo_inputs) {
     foreach_gizmo_for_input(gizmo_input,
                             compute_context_cache,
-                            current_compute_context,
+                            *current_compute_context,
                             *snode.edittree,
                             [&](const ComputeContext &compute_context,
                                 const bNode &gizmo_node,
@@ -354,8 +354,8 @@ static void foreach_active_gizmo_in_open_editors(const wmWindowManager &wm,
     const bScreen *active_screen = BKE_workspace_active_screen_get(window.workspace_hook);
     Vector<const bScreen *> screens = {active_screen};
     if (ELEM(active_screen->state, SCREENMAXIMIZED, SCREENFULL)) {
-      const ScrArea *area = active_screen->areabase.first();
-      screens.append(area->full);
+      const ScrArea &area = *active_screen->areabase.first();
+      screens.append(area.full);
     }
     for (const bScreen *screen : screens) {
       for (const ScrArea &area : screen->areabase) {
@@ -417,7 +417,7 @@ static void foreach_active_gizmo_exposed_to_modifier(
       continue;
     }
     for (const ie::SocketElem &socket_elem : item.value) {
-      foreach_gizmo_for_input(socket_elem, compute_context_cache, &root_compute_context, tree, fn);
+      foreach_gizmo_for_input(socket_elem, compute_context_cache, root_compute_context, tree, fn);
     }
   }
 }
@@ -454,7 +454,7 @@ void foreach_active_gizmo(const bContext &C,
                           bke::ComputeContextCache &compute_context_cache,
                           const ForeachGizmoFn fn)
 {
-  const wmWindowManager *wm = CTX_wm_manager(&C);
+  const wmWindowManager *wm = CTX_wm_manager(C);
   if (!wm) {
     return;
   }
@@ -464,7 +464,7 @@ void foreach_active_gizmo(const bContext &C,
     if (!(active_base->flag & BASE_SELECTED)) {
       return;
     }
-    Object *active_object = active_base->object;
+    const Object &active_object = *active_base->object;
 
     if (const ModifierData *md = BKE_object_active_modifier(active_object)) {
       if (!(md->mode & eModifierMode_Realtime)) {
@@ -473,13 +473,13 @@ void foreach_active_gizmo(const bContext &C,
       if (md->type == eModifierType_Nodes) {
         const NodesModifierData &nmd = *reinterpret_cast<const NodesModifierData *>(md);
         foreach_active_gizmo_exposed_to_modifier(
-            *active_object,
+            active_object,
             nmd,
             compute_context_cache,
             [&](const ComputeContext &compute_context,
                 const bNode &gizmo_node,
                 const bNodeSocket &gizmo_socket) {
-              fn(*active_object, nmd, compute_context, gizmo_node, gizmo_socket);
+              fn(active_object, nmd, compute_context, gizmo_node, gizmo_socket);
             });
       }
     }

@@ -22,7 +22,7 @@ class TreeElementIDCollection final : public TreeElementID {
  public:
   TreeElementIDCollection(TreeElement &legacy_te, Collection &collection);
 
-  void expand(SpaceOutliner & /*soops*/) const override;
+  void expand(const SpaceOutliner & /*soops*/) const override;
 };
 
 }  // namespace ed::outliner

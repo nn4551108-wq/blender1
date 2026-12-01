@@ -194,7 +194,7 @@ bool operator==(const Error &left, const Error &right)
 using namespace bke::path_templates;
 
 std::optional<VariableMap> BKE_build_template_variables_for_prop(const bContext *C,
-                                                                 PointerRNA *ptr,
+                                                                 const PointerRNA *ptr,
                                                                  PropertyRNA *prop)
 {
   /*
@@ -231,7 +231,7 @@ std::optional<VariableMap> BKE_build_template_variables_for_prop(const bContext 
 
   /* No property passed, or it doesn't support path templates. */
   if (ptr == nullptr || prop == nullptr ||
-      (RNA_property_flag(prop) & PROP_PATH_SUPPORTS_TEMPLATES) == 0)
+      (RNA_property_flag(*prop) & PROP_PATH_SUPPORTS_TEMPLATES) == 0)
   {
     return std::nullopt;
   }
@@ -240,7 +240,7 @@ std::optional<VariableMap> BKE_build_template_variables_for_prop(const bContext 
   const Main *bmain = CTX_data_main(C);
 
   /* General and purpose-specific variables. */
-  switch (RNA_property_path_template_type(prop)) {
+  switch (RNA_property_path_template_type(*prop)) {
     case PROP_VARIABLES_NONE: {
       BKE_blender_project_read_callback(bmain, [&](const bke::BlenderProject *project) {
         BKE_add_template_variables_general(variables, ptr->owner_id, project);
@@ -281,10 +281,10 @@ std::optional<VariableMap> BKE_build_template_variables_for_prop(const bContext 
 
   /* Nodes. */
   if (std::optional<AncestorPointerRNA> node_rna_ptr = RNA_struct_search_closest_ancestor_by_type(
-          ptr, RNA_Node))
+          *ptr, RNA_Node))
   {
-    const bNode *bnode = reinterpret_cast<const bNode *>(node_rna_ptr->data);
-    BKE_add_template_variables_for_node(variables, *bnode);
+    const bNode &bnode = *reinterpret_cast<const bNode *>(node_rna_ptr->data);
+    BKE_add_template_variables_for_node(variables, bnode);
   }
 
   return variables;
@@ -359,7 +359,7 @@ void BKE_add_template_variables_for_render_path(VariableMap &variables, const Sc
 {
   /* Resolution variables. */
   int res_x, res_y;
-  BKE_render_resolution(&scene.r, false, &res_x, &res_y);
+  BKE_render_resolution(scene.r, false, res_x, res_y);
   variables.add_integer("resolution_x", res_x);
   variables.add_integer("resolution_y", res_y);
 

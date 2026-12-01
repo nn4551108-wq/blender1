@@ -267,7 +267,7 @@ class GHOST_ISystem {
    * \param window: Pointer to the window to be checked.
    * \return Indication of validity.
    */
-  virtual bool validWindow(GHOST_IWindow *window) = 0;
+  virtual bool validWindow(const GHOST_IWindow &window) const = 0;
 
   /**
    * Native pixel size support (MacBook 'retina').
@@ -490,7 +490,7 @@ class GHOST_ISystem {
    *
    * Back-ends that support window icons will call this to fill pixel data.
    */
-  virtual void setIconGenerator(const GHOST_IconGenerator *icon_generator) = 0;
+  virtual void setIconGenerator(const GHOST_IconGenerator &icon_generator) = 0;
 
   /***************************************************************************************
    * System Message Box.
@@ -526,7 +526,7 @@ class GHOST_ISystem {
   /**
    * Check whether debug messages are to be shown.
    */
-  virtual bool isDebugEnabled() = 0;
+  virtual bool isDebugEnabled() const = 0;
 
  protected:
   /**

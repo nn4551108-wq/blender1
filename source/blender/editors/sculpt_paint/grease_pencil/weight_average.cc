@@ -8,7 +8,7 @@ namespace blender::ed::sculpt_paint::greasepencil {
 
 class AverageWeightPaintOperation : public WeightPaintOperation {
   /* Get the average weight of all points in the brush buffer. */
-  float get_average_weight_in_brush_buffer(const Span<DrawingWeightData> drawing_weights)
+  float get_average_weight_in_brush_buffer(const Span<DrawingWeightData> drawing_weights) const
   {
     float average_sum = 0.0f;
     float point_num = 0;
@@ -38,9 +38,9 @@ class AverageWeightPaintOperation : public WeightPaintOperation {
      * is just one group for the current frame. When multi-frame editing is enabled, the selected
      * keyframes are grouped per frame number. This way we can use Average on multiple layers
      * together instead of on every layer individually. */
-    const Scene *scene = CTX_data_scene(&C);
+    const Scene &scene = *CTX_data_scene(&C);
     Array<Vector<MutableDrawingInfo>> drawings_per_frame =
-        retrieve_editable_drawings_grouped_per_frame(*scene, *this->grease_pencil);
+        retrieve_editable_drawings_grouped_per_frame(scene, *this->grease_pencil);
 
     this->drawing_weight_data = Array<Array<DrawingWeightData>>(drawings_per_frame.size());
 
@@ -107,7 +107,7 @@ class AverageWeightPaintOperation : public WeightPaintOperation {
 
     if (drawing_changed) {
       DEG_id_tag_update(&this->grease_pencil->id, ID_RECALC_GEOMETRY);
-      WM_event_add_notifier(&C, NC_GEOM | ND_DATA, &grease_pencil);
+      WM_event_add_notifier(C, NC_GEOM | ND_DATA, &grease_pencil);
     }
   }
 

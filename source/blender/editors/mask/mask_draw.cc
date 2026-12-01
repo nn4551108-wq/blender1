@@ -41,13 +41,13 @@
 
 namespace blender {
 
-static void mask_spline_color_get(MaskLayer *mask_layer,
-                                  MaskSpline *spline,
+static void mask_spline_color_get(const MaskLayer &mask_layer,
+                                  const MaskSpline *spline,
                                   const bool is_sel,
                                   uchar r_rgb[4])
 {
   if (is_sel) {
-    if (mask_layer->act_spline == spline) {
+    if (mask_layer.act_spline == spline) {
       r_rgb[0] = r_rgb[1] = r_rgb[2] = 255;
     }
     else {
@@ -63,8 +63,8 @@ static void mask_spline_color_get(MaskLayer *mask_layer,
   r_rgb[3] = 255;
 }
 
-static void mask_spline_feather_color_get(MaskLayer * /*mask_layer*/,
-                                          MaskSpline * /*spline*/,
+static void mask_spline_feather_color_get(const MaskLayer & /*mask_layer*/,
+                                          const MaskSpline & /*spline*/,
                                           const bool is_sel,
                                           uchar r_rgb[4])
 {
@@ -80,36 +80,36 @@ static void mask_spline_feather_color_get(MaskLayer * /*mask_layer*/,
   r_rgb[3] = 255;
 }
 
-static void mask_point_undistort_pos(SpaceClip *sc, float r_co[2], const float co[2])
+static void mask_point_undistort_pos(SpaceClip &sc, float r_co[2], const float co[2])
 {
-  BKE_mask_coord_to_movieclip(sc->clip, &sc->user, r_co, co);
+  BKE_mask_coord_to_movieclip(*sc.clip, &sc.user, r_co, co);
   ED_clip_point_undistorted_pos(sc, r_co, r_co);
-  BKE_mask_coord_from_movieclip(sc->clip, &sc->user, r_co, r_co);
+  BKE_mask_coord_from_movieclip(*sc.clip, &sc.user, r_co, r_co);
 }
 
-static void draw_single_handle(const MaskLayer *mask_layer,
-                               const MaskSplinePoint *point,
+static void draw_single_handle(const MaskLayer &mask_layer,
+                               const MaskSplinePoint &point,
                                const eMaskWhichHandle which_handle,
                                const int draw_type,
                                const float handle_size,
                                const float point_pos[2],
                                const float handle_pos[2])
 {
-  const BezTriple *bezt = &point->bezt;
+  const BezTriple &bezt = point.bezt;
   char handle_type;
 
   if (ELEM(which_handle, MASK_WHICH_HANDLE_STICK, MASK_WHICH_HANDLE_LEFT)) {
-    handle_type = bezt->h1;
+    handle_type = bezt.h1;
   }
   else {
-    handle_type = bezt->h2;
+    handle_type = bezt.h2;
   }
 
   if (handle_type == HD_VECT) {
     return;
   }
 
-  GPUVertFormat *format = immVertexFormat();
+  GPUVertFormat &format = immVertexFormat();
   uint pos = GPU_vertformat_attr_add(format, "pos", gpu::VertAttrType::SFLOAT_32_32);
   const uchar rgb_gray[4] = {0x60, 0x60, 0x60, 0xff};
 
@@ -151,8 +151,8 @@ static void draw_single_handle(const MaskLayer *mask_layer,
   immUniform1f("outlineWidth", 1.5f);
 
   float point_color[4] = {1.0f, 1.0f, 1.0f, 1.0f}; /* active color by default */
-  if (BKE_mask_point_is_handle_selected(point, which_handle)) {
-    if (point != mask_layer->act_point) {
+  if (BKE_mask_point_is_handle_selected(&point, which_handle)) {
+    if (&point != mask_layer.act_point) {
       ui::theme::get_color_3fv(TH_HANDLE_VERTEX_SELECT, point_color);
     }
   }
@@ -171,16 +171,16 @@ static void draw_single_handle(const MaskLayer *mask_layer,
 }
 
 /* return non-zero if spline is selected */
-static void draw_spline_points(const bContext *C,
-                               MaskLayer *mask_layer,
-                               MaskSpline *spline,
+static void draw_spline_points(const bContext &C,
+                               const MaskLayer &mask_layer,
+                               MaskSpline &spline,
                                const MaskDrawType draw_type)
 {
-  const bool is_spline_sel = (spline->flag & SELECT) &&
-                             (mask_layer->visibility_flag & MASK_HIDE_SELECT) == 0;
+  const bool is_spline_sel = (spline.flag & SELECT) &&
+                             (mask_layer.visibility_flag & MASK_HIDE_SELECT) == 0;
 
   uchar rgb_spline[4];
-  MaskSplinePoint *points_array = BKE_mask_spline_point_array(spline);
+  const MaskSplinePoint *points_array = BKE_mask_spline_point_array(spline);
   SpaceClip *sc = CTX_wm_space_clip(C);
   bool undistort = false;
 
@@ -188,7 +188,7 @@ static void draw_spline_points(const bContext *C,
   float (*feather_points)[2], (*fp)[2];
   float min[2], max[2];
 
-  if (!spline->tot_point) {
+  if (!spline.tot_point) {
     return;
   }
 
@@ -199,40 +199,40 @@ static void draw_spline_points(const bContext *C,
   /* TODO: add this to sequence editor. */
   float handle_size = 2.0f * ui::theme::get_value_f(TH_HANDLE_VERTEX_SIZE) * U.pixelsize;
 
-  mask_spline_color_get(mask_layer, spline, is_spline_sel, rgb_spline);
+  mask_spline_color_get(mask_layer, &spline, is_spline_sel, rgb_spline);
 
-  GPUVertFormat *format = immVertexFormat();
+  GPUVertFormat &format = immVertexFormat();
   uint pos = GPU_vertformat_attr_add(format, "pos", gpu::VertAttrType::SFLOAT_32_32);
 
   immBindBuiltinProgram(GPU_SHADER_2D_POINT_UNIFORM_SIZE_UNIFORM_COLOR_AA);
   immUniform1f("size", 0.7f * handle_size);
 
   /* feather points */
-  feather_points = fp = BKE_mask_spline_feather_points(spline, &tot_feather_point);
-  for (int i = 0; i < spline->tot_point; i++) {
+  feather_points = fp = BKE_mask_spline_feather_points(spline, tot_feather_point);
+  for (int i = 0; i < spline.tot_point; i++) {
 
     /* watch it! this is intentionally not the deform array, only check for sel */
-    MaskSplinePoint *point = &spline->points[i];
+    const MaskSplinePoint &point = spline.points[i];
 
-    for (int j = 0; j <= point->tot_uw; j++) {
+    for (int j = 0; j <= point.tot_uw; j++) {
       float feather_point[2];
       bool sel = false;
 
       copy_v2_v2(feather_point, *fp);
 
       if (undistort) {
-        mask_point_undistort_pos(sc, feather_point, feather_point);
+        mask_point_undistort_pos(*sc, feather_point, feather_point);
       }
 
       if (j == 0) {
         sel = BKE_mask_point_selected(point);
       }
       else {
-        sel = (point->uw[j - 1].flag & SELECT) != 0;
+        sel = (point.uw[j - 1].flag & SELECT) != 0;
       }
 
       if (sel) {
-        if (point == mask_layer->act_point) {
+        if (&point == mask_layer.act_point) {
           immUniformColor3f(1.0f, 1.0f, 1.0f);
         }
         else {
@@ -258,19 +258,19 @@ static void draw_spline_points(const bContext *C,
 
   /* control points */
   INIT_MINMAX2(min, max);
-  for (int i = 0; i < spline->tot_point; i++) {
+  for (int i = 0; i < spline.tot_point; i++) {
 
     /* watch it! this is intentionally not the deform array, only check for sel */
-    MaskSplinePoint *point = &spline->points[i];
-    MaskSplinePoint *point_deform = &points_array[i];
-    BezTriple *bezt = &point_deform->bezt;
+    const MaskSplinePoint &point = spline.points[i];
+    const MaskSplinePoint &point_deform = points_array[i];
+    const BezTriple &bezt = point_deform.bezt;
 
     float vert[2];
 
-    copy_v2_v2(vert, bezt->vec[1]);
+    copy_v2_v2(vert, bezt.vec[1]);
 
     if (undistort) {
-      mask_point_undistort_pos(sc, vert, vert);
+      mask_point_undistort_pos(*sc, vert, vert);
     }
 
     /* draw handle segment */
@@ -278,7 +278,7 @@ static void draw_spline_points(const bContext *C,
       float handle[2];
       BKE_mask_point_handle(point_deform, MASK_WHICH_HANDLE_STICK, handle);
       if (undistort) {
-        mask_point_undistort_pos(sc, handle, handle);
+        mask_point_undistort_pos(*sc, handle, handle);
       }
       draw_single_handle(
           mask_layer, point, MASK_WHICH_HANDLE_STICK, draw_type, handle_size, vert, handle);
@@ -288,8 +288,8 @@ static void draw_spline_points(const bContext *C,
       BKE_mask_point_handle(point_deform, MASK_WHICH_HANDLE_LEFT, handle_left);
       BKE_mask_point_handle(point_deform, MASK_WHICH_HANDLE_RIGHT, handle_right);
       if (undistort) {
-        mask_point_undistort_pos(sc, handle_left, handle_left);
-        mask_point_undistort_pos(sc, handle_left, handle_left);
+        mask_point_undistort_pos(*sc, handle_left, handle_left);
+        mask_point_undistort_pos(*sc, handle_left, handle_left);
       }
       draw_single_handle(
           mask_layer, point, MASK_WHICH_HANDLE_LEFT, draw_type, handle_size, vert, handle_left);
@@ -302,7 +302,7 @@ static void draw_spline_points(const bContext *C,
 
     /* draw CV point */
     if (BKE_mask_point_selected_knot(point)) {
-      if (point == mask_layer->act_point) {
+      if (&point == mask_layer.act_point) {
         immUniformColor3f(1.0f, 1.0f, 1.0f);
       }
       else {
@@ -331,7 +331,7 @@ static void draw_spline_points(const bContext *C,
     immBindBuiltinProgram(GPU_SHADER_2D_POINT_UNIFORM_SIZE_UNIFORM_COLOR_OUTLINE_AA);
     immUniform1f("outlineWidth", 1.5f);
 
-    if (mask_layer->act_spline == spline) {
+    if (mask_layer.act_spline == &spline) {
       immUniformColor3f(1.0f, 1.0f, 1.0f);
     }
     else {
@@ -374,8 +374,8 @@ static void mask_draw_array(uint pos,
   immEnd();
 }
 
-static void mask_draw_curve_type(const bContext *C,
-                                 MaskSpline *spline,
+static void mask_draw_curve_type(const bContext &C,
+                                 const MaskSpline &spline,
                                  float (*orig_points)[2],
                                  int tot_point,
                                  const bool is_feather,
@@ -383,8 +383,8 @@ static void mask_draw_curve_type(const bContext *C,
                                  const uchar rgb_spline[4],
                                  const MaskDrawType draw_type)
 {
-  const GPUPrimType draw_method = (spline->flag & MASK_SPLINE_CYCLIC) ? GPU_PRIM_LINE_LOOP :
-                                                                        GPU_PRIM_LINE_STRIP;
+  const GPUPrimType draw_method = (spline.flag & MASK_SPLINE_CYCLIC) ? GPU_PRIM_LINE_LOOP :
+                                                                       GPU_PRIM_LINE_STRIP;
   const uchar rgb_black[4] = {0x00, 0x00, 0x00, 0xff};
   uchar rgb_tmp[4];
   SpaceClip *sc = CTX_wm_space_clip(C);
@@ -397,12 +397,12 @@ static void mask_draw_curve_type(const bContext *C,
       points = MEM_new_array_zeroed<float[2]>(tot_point, "undistorthed mask curve");
 
       for (int i = 0; i < tot_point; i++) {
-        mask_point_undistort_pos(sc, points[i], orig_points[i]);
+        mask_point_undistort_pos(*sc, points[i], orig_points[i]);
       }
     }
   }
 
-  GPUVertFormat *format = immVertexFormat();
+  GPUVertFormat &format = immVertexFormat();
   uint pos = GPU_vertformat_attr_add(format, "pos", gpu::VertAttrType::SFLOAT_32_32);
 
   switch (draw_type) {
@@ -498,8 +498,8 @@ static void mask_draw_curve_type(const bContext *C,
 }
 
 static void draw_spline_curve(const bContext *C,
-                              MaskLayer *mask_layer,
-                              MaskSpline *spline,
+                              const MaskLayer &mask_layer,
+                              MaskSpline &spline,
                               const MaskDrawType draw_type,
                               const bool is_active,
                               const int width,
@@ -510,9 +510,9 @@ static void draw_spline_curve(const bContext *C,
 
   uchar rgb_tmp[4];
 
-  const bool is_spline_sel = (spline->flag & SELECT) &&
-                             (mask_layer->visibility_flag & MASK_HIDE_SELECT) == 0;
-  const bool is_fill = (spline->flag & MASK_SPLINE_NOFILL) == 0;
+  const bool is_spline_sel = (spline.flag & SELECT) &&
+                             (mask_layer.visibility_flag & MASK_HIDE_SELECT) == 0;
+  const bool is_fill = (spline.flag & MASK_SPLINE_NOFILL) == 0;
 
   uint tot_diff_point;
   float (*diff_points)[2];
@@ -529,12 +529,12 @@ static void draw_spline_curve(const bContext *C,
   GPU_line_smooth(true);
 
   feather_points = BKE_mask_spline_feather_differentiated_points_with_resolution(
-      spline, resol, (is_fill != false), &tot_feather_point);
+      spline, resol, (is_fill != false), tot_feather_point);
 
   /* draw feather */
   mask_spline_feather_color_get(mask_layer, spline, is_spline_sel, rgb_tmp);
   mask_draw_curve_type(
-      C, spline, feather_points, tot_feather_point, true, is_active, rgb_tmp, draw_type);
+      *C, spline, feather_points, tot_feather_point, true, is_active, rgb_tmp, draw_type);
 
   if (!is_fill) {
     const float *fp = &diff_points[0][0];
@@ -550,57 +550,57 @@ static void draw_spline_curve(const bContext *C,
 
     /* same as above */
     mask_draw_curve_type(
-        C, spline, feather_points, tot_feather_point, true, is_active, rgb_tmp, draw_type);
+        *C, spline, feather_points, tot_feather_point, true, is_active, rgb_tmp, draw_type);
   }
 
   MEM_delete(feather_points);
 
   /* draw main curve */
-  mask_spline_color_get(mask_layer, spline, is_spline_sel, rgb_tmp);
+  mask_spline_color_get(mask_layer, &spline, is_spline_sel, rgb_tmp);
   mask_draw_curve_type(
-      C, spline, diff_points, tot_diff_point, false, is_active, rgb_tmp, draw_type);
+      *C, spline, diff_points, tot_diff_point, false, is_active, rgb_tmp, draw_type);
   MEM_delete(diff_points);
 
   GPU_line_smooth(false);
 }
 
 static void draw_layer_splines(const bContext *C,
-                               MaskLayer *layer,
+                               MaskLayer &layer,
                                const MaskDrawType draw_type,
                                const int width,
                                const int height,
                                const bool is_active)
 {
-  for (MaskSpline &spline : layer->splines) {
+  for (MaskSpline &spline : layer.splines) {
     /* draw curve itself first... */
-    draw_spline_curve(C, layer, &spline, draw_type, is_active, width, height);
+    draw_spline_curve(C, layer, spline, draw_type, is_active, width, height);
 
-    if (!(layer->visibility_flag & MASK_HIDE_SELECT)) {
+    if (!(layer.visibility_flag & MASK_HIDE_SELECT)) {
       /* ...and then handles over the curve so they're nicely visible */
-      draw_spline_points(C, layer, &spline, draw_type);
+      draw_spline_points(*C, layer, spline, draw_type);
     }
 
     /* show undeform for testing */
     if (false) {
       Array<MaskSplinePoint> deform = std::move(spline.runtime->points_deform);
 
-      draw_spline_curve(C, layer, &spline, draw_type, is_active, width, height);
-      draw_spline_points(C, layer, &spline, draw_type);
+      draw_spline_curve(C, layer, spline, draw_type, is_active, width, height);
+      draw_spline_points(*C, layer, spline, draw_type);
       spline.runtime->points_deform = std::move(deform);
     }
   }
 }
 
 static void draw_mask_layers(
-    const bContext *C, Mask *mask, const MaskDrawType draw_type, const int width, const int height)
+    const bContext *C, Mask &mask, const MaskDrawType draw_type, const int width, const int height)
 {
   GPU_blend(GPU_BLEND_ALPHA);
   GPU_program_point_size(true);
 
   MaskLayer *active = nullptr;
 
-  for (const auto [i, mask_layer] : mask->masklayers.enumerate()) {
-    const bool is_active = (i == mask->masklay_act);
+  for (const auto [i, mask_layer] : mask.masklayers.enumerate()) {
+    const bool is_active = (i == mask.masklay_act);
 
     if (mask_layer.visibility_flag & MASK_HIDE_VIEW) {
       continue;
@@ -611,30 +611,30 @@ static void draw_mask_layers(
       continue;
     }
 
-    draw_layer_splines(C, &mask_layer, draw_type, width, height, is_active);
+    draw_layer_splines(C, mask_layer, draw_type, width, height, is_active);
   }
 
   if (active != nullptr) {
-    draw_layer_splines(C, active, draw_type, width, height, true);
+    draw_layer_splines(C, *active, draw_type, width, height, true);
   }
 
   GPU_program_point_size(false);
   GPU_blend(GPU_BLEND_NONE);
 }
 
-static float *mask_rasterize(Mask *mask, const int width, const int height)
+static float *mask_rasterize(Mask &mask, const int width, const int height)
 {
   MaskRasterHandle *handle;
   float *buffer = MEM_new_array_zeroed<float>(height * width, "rasterized mask buffer");
 
   /* Initialize rasterization handle. */
-  handle = BKE_maskrasterize_handle_new();
-  BKE_maskrasterize_handle_init(handle, mask, width, height, true, true, true);
+  handle = &BKE_maskrasterize_handle_new();
+  BKE_maskrasterize_handle_init(*handle, mask, width, height, true, true, true);
 
-  BKE_maskrasterize_buffer(handle, width, height, buffer);
+  BKE_maskrasterize_buffer(*handle, width, height, buffer);
 
   /* Free memory. */
-  BKE_maskrasterize_handle_free(handle);
+  BKE_maskrasterize_handle_free(*handle);
 
   return buffer;
 }
@@ -660,7 +660,7 @@ void ED_mask_draw_region(
     /* optional - only used when do_post_draw is set or called from clip editor */
     const bContext *C)
 {
-  View2D *v2d = &region->v2d;
+  const View2D &v2d = region->v2d;
   Mask *mask_eval = DEG_get_evaluated(depsgraph, mask_);
 
   /* aspect always scales vertically in movie and image spaces */
@@ -680,16 +680,16 @@ void ED_mask_draw_region(
   // w = BLI_rctf_size_x(&v2d->tot);
   // h = BLI_rctf_size_y(&v2d->tot);
 
-  zoomx = float(BLI_rcti_size_x(&region->winrct) + 1) / BLI_rctf_size_x(&region->v2d.cur);
-  zoomy = float(BLI_rcti_size_y(&region->winrct) + 1) / BLI_rctf_size_y(&region->v2d.cur);
+  zoomx = float(BLI_rcti_size_x(&region->winrct) + 1) / BLI_rctf_size_x(region->v2d.cur);
+  zoomy = float(BLI_rcti_size_y(region->winrct) + 1) / BLI_rctf_size_y(region->v2d.cur);
 
   if (do_scale_applied) {
     zoomx /= width;
     zoomy /= height;
   }
 
-  x += v2d->tot.xmin * zoomx;
-  y += v2d->tot.ymin * zoomy;
+  x += v2d.tot.xmin * zoomx;
+  y += v2d.tot.ymin * zoomy;
 
   /* frame the image */
   maxdim = max_ff(width, height);
@@ -707,7 +707,7 @@ void ED_mask_draw_region(
 
   if (show_overlays && draw_flag & MASK_DRAWFLAG_OVERLAY) {
     float buf_col[4] = {1.0f, 0.0f, 0.0f, 0.0f};
-    const float *buffer = mask_rasterize(mask_eval, width, height);
+    const float *buffer = mask_rasterize(*mask_eval, width, height);
 
     if (overlay_mode != MASK_OVERLAY_ALPHACHANNEL) {
       /* More blending types could be supported in the future. */
@@ -723,8 +723,8 @@ void ED_mask_draw_region(
       GPU_matrix_mul(stabmat);
     }
     PixelBitmapDrawer drawer(GPU_SHADER_2D_IMAGE_SHUFFLE_COLOR);
-    GPU_shader_uniform_float_ex(drawer.shader_get(),
-                                GPU_shader_get_uniform(drawer.shader_get(), "shuffle"),
+    GPU_shader_uniform_float_ex(*drawer.shader_get(),
+                                GPU_shader_get_uniform(*drawer.shader_get(), "shuffle"),
                                 4,
                                 1,
                                 buf_col);
@@ -775,27 +775,27 @@ void ED_mask_draw_region(
   GPU_matrix_scale_2f(maxdim, maxdim);
 
   if (do_draw_cb) {
-    ED_region_draw_cb_draw(C, region, REGION_DRAW_PRE_VIEW);
+    ED_region_draw_cb_draw(C, *region, REGION_DRAW_PRE_VIEW);
   }
 
   /* draw! */
   if (show_overlays && draw_flag & MASK_DRAWFLAG_SPLINE) {
-    draw_mask_layers(C, mask_eval, draw_type, width, height);
+    draw_mask_layers(C, *mask_eval, draw_type, width, height);
   }
 
   if (do_draw_cb) {
-    ED_region_draw_cb_draw(C, region, REGION_DRAW_POST_VIEW);
+    ED_region_draw_cb_draw(C, *region, REGION_DRAW_POST_VIEW);
   }
 
   GPU_matrix_pop();
 }
 
 void ED_mask_draw_frames(
-    Mask *mask, ARegion *region, const int cfra, const int sfra, const int efra)
+    const Mask &mask, ARegion &region, const int cfra, const int sfra, const int efra)
 {
-  const float framelen = region->winx / float(efra - sfra + 1);
+  const float framelen = region.winx / float(efra - sfra + 1);
 
-  MaskLayer *mask_layer = BKE_mask_layer_active(mask);
+  const MaskLayer *mask_layer = BKE_mask_layer_active(mask);
   if (mask_layer == nullptr) {
     return;
   }
@@ -806,8 +806,8 @@ void ED_mask_draw_frames(
   }
 
   /* Local coordinate visible rect inside region, to accommodate overlapping ui. */
-  const rcti *rect_visible = ED_region_visible_rect(region);
-  const int region_bottom = rect_visible->ymin;
+  const rcti &rect_visible = ED_region_visible_rect(region);
+  const int region_bottom = rect_visible.ymin;
 
   uint pos = GPU_vertformat_attr_add(immVertexFormat(), "pos", gpu::VertAttrType::SFLOAT_32_32);
 
@@ -816,7 +816,7 @@ void ED_mask_draw_frames(
 
   immBegin(GPU_PRIM_LINES, 2 * num_lines);
 
-  for (MaskLayerShape &mask_layer_shape : mask_layer->splines_shapes) {
+  for (const MaskLayerShape &mask_layer_shape : mask_layer->splines_shapes) {
     int frame = mask_layer_shape.frame;
 
     // draw_keyframe(i, scene->r.cfra, sfra, framelen, 1);

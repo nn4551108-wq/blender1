@@ -42,66 +42,66 @@ static void init_data(ModifierData *md)
 {
   auto *gpmd = reinterpret_cast<GreasePencilWeightProximityModifierData *>(md);
   INIT_DEFAULT_STRUCT_AFTER(gpmd, modifier);
-  modifier::greasepencil::init_influence_data(&gpmd->influence, false);
+  modifier::greasepencil::init_influence_data(gpmd->influence, false);
 }
 
-static void copy_data(const ModifierData *md, ModifierData *target, const int flag)
+static void copy_data(const ModifierData *md, ModifierData &target, const int flag)
 {
-  const auto *gmd = reinterpret_cast<const GreasePencilWeightProximityModifierData *>(md);
-  auto *tgmd = reinterpret_cast<GreasePencilWeightProximityModifierData *>(target);
+  const auto &gmd = *reinterpret_cast<const GreasePencilWeightProximityModifierData *>(md);
+  auto &tgmd = reinterpret_cast<GreasePencilWeightProximityModifierData &>(target);
 
   BKE_modifier_copydata_generic(md, target, flag);
-  modifier::greasepencil::copy_influence_data(&gmd->influence, &tgmd->influence, flag);
+  modifier::greasepencil::copy_influence_data(gmd.influence, tgmd.influence, flag);
 }
 
 static void free_data(ModifierData *md)
 {
-  auto *mmd = reinterpret_cast<GreasePencilWeightProximityModifierData *>(md);
+  auto &mmd = *reinterpret_cast<GreasePencilWeightProximityModifierData *>(md);
 
-  modifier::greasepencil::free_influence_data(&mmd->influence);
+  modifier::greasepencil::free_influence_data(mmd.influence);
 }
 
 static bool is_disabled(const Scene * /*scene*/, ModifierData *md, bool /*use_render_params*/)
 {
-  auto *mmd = reinterpret_cast<GreasePencilWeightProximityModifierData *>(md);
+  const auto &mmd = *reinterpret_cast<GreasePencilWeightProximityModifierData *>(md);
 
-  return (mmd->target_vgname[0] == '\0' || mmd->object == nullptr);
+  return (mmd.target_vgname[0] == '\0' || mmd.object == nullptr);
 }
 
-static void foreach_ID_link(ModifierData *md, Object *ob, IDWalkFunc walk, void *user_data)
+static void foreach_ID_link(ModifierData &md, Object *ob, IDWalkFunc walk, void *user_data)
 {
-  GreasePencilWeightProximityModifierData *mmd =
-      reinterpret_cast<GreasePencilWeightProximityModifierData *>(md);
+  GreasePencilWeightProximityModifierData &mmd =
+      reinterpret_cast<GreasePencilWeightProximityModifierData &>(md);
 
-  modifier::greasepencil::foreach_influence_ID_link(&mmd->influence, ob, walk, user_data);
+  modifier::greasepencil::foreach_influence_ID_link(mmd.influence, ob, walk, user_data);
 
-  walk(user_data, ob, reinterpret_cast<ID **>(&mmd->object), IDWALK_CB_NOP);
+  walk(user_data, ob, reinterpret_cast<ID **>(&mmd.object), IDWALK_CB_NOP);
 }
 
-static void update_depsgraph(ModifierData *md, const ModifierUpdateDepsgraphContext *ctx)
+static void update_depsgraph(ModifierData &md, const ModifierUpdateDepsgraphContext &ctx)
 {
-  auto *mmd = reinterpret_cast<GreasePencilWeightProximityModifierData *>(md);
-  if (mmd->object != nullptr) {
+  const auto &mmd = reinterpret_cast<GreasePencilWeightProximityModifierData &>(md);
+  if (mmd.object != nullptr) {
     DEG_add_object_relation(
-        ctx->node, mmd->object, DEG_OB_COMP_TRANSFORM, "Grease Pencil Proximity Modifier");
-    DEG_add_depends_on_transform_relation(ctx->node, "Grease Pencil Proximity Modifier");
+        ctx.node, *mmd.object, DEG_OB_COMP_TRANSFORM, "Grease Pencil Proximity Modifier");
+    DEG_add_depends_on_transform_relation(ctx.node, "Grease Pencil Proximity Modifier");
   }
 }
 
-static void blend_write(BlendWriter *writer, const ID * /*id_owner*/, const ModifierData *md)
+static void blend_write(BlendWriter &writer, const ID * /*id_owner*/, const ModifierData &md)
 {
-  const GreasePencilWeightProximityModifierData *mmd =
-      reinterpret_cast<const GreasePencilWeightProximityModifierData *>(md);
+  const GreasePencilWeightProximityModifierData &mmd =
+      reinterpret_cast<const GreasePencilWeightProximityModifierData &>(md);
 
-  writer->write_struct(mmd);
-  modifier::greasepencil::write_influence_data(writer, &mmd->influence);
+  writer.write_struct(&mmd);
+  modifier::greasepencil::write_influence_data(writer, mmd.influence);
 }
 
-static void blend_read(BlendDataReader *reader, ModifierData *md)
+static void blend_read(BlendDataReader &reader, ModifierData &md)
 {
-  GreasePencilWeightProximityModifierData *mmd =
-      reinterpret_cast<GreasePencilWeightProximityModifierData *>(md);
-  modifier::greasepencil::read_influence_data(reader, &mmd->influence);
+  GreasePencilWeightProximityModifierData &mmd =
+      reinterpret_cast<GreasePencilWeightProximityModifierData &>(md);
+  modifier::greasepencil::read_influence_data(reader, mmd.influence);
 }
 
 static float get_distance_factor(float3 target_pos,
@@ -211,16 +211,16 @@ static void write_weights_for_drawing(const ModifierData &md,
 
 static void modify_geometry_set(ModifierData *md,
                                 const ModifierEvalContext *ctx,
-                                bke::GeometrySet *geometry_set)
+                                bke::GeometrySet &geometry_set)
 {
   const GreasePencilWeightProximityModifierData *mmd =
       reinterpret_cast<GreasePencilWeightProximityModifierData *>(md);
 
-  if (!geometry_set->has_grease_pencil()) {
+  if (!geometry_set.has_grease_pencil()) {
     return;
   }
 
-  GreasePencil &grease_pencil = *geometry_set->get_grease_pencil_for_write();
+  GreasePencil &grease_pencil = *geometry_set.get_grease_pencil_for_write();
 
   if (!target_vertex_group_available(mmd->target_vgname, grease_pencil.vertex_group_names)) {
     return;
@@ -244,28 +244,28 @@ static void panel_draw(const bContext *C, Panel *panel)
   ui::Layout &layout = *panel->layout;
 
   PointerRNA ob_ptr;
-  PointerRNA *ptr = modifier_panel_get_property_pointers(panel, &ob_ptr);
+  PointerRNA &ptr = modifier_panel_get_property_pointers(*panel, &ob_ptr);
 
   layout.use_property_split_set(true);
   ui::Layout &row = layout.row(true);
-  row.prop_search(ptr, "target_vertex_group", &ob_ptr, "vertex_groups", std::nullopt, ICON_NONE);
+  row.prop_search(&ptr, "target_vertex_group", &ob_ptr, "vertex_groups", std::nullopt, ICON_NONE);
   ui::Layout *sub = &row.row(true);
-  bool has_output = RNA_string_length(ptr, "target_vertex_group") != 0;
+  bool has_output = RNA_string_length(&ptr, "target_vertex_group") != 0;
   sub->use_property_decorate_set(false);
   sub->active_set(has_output);
-  sub->prop(ptr, "use_invert_output", UI_ITEM_NONE, "", ICON_ARROW_LEFTRIGHT);
+  sub->prop(&ptr, "use_invert_output", UI_ITEM_NONE, "", ICON_ARROW_LEFTRIGHT);
 
-  layout.prop(ptr, "object", UI_ITEM_NONE, std::nullopt, ICON_NONE);
+  layout.prop(&ptr, "object", UI_ITEM_NONE, std::nullopt, ICON_NONE);
 
   sub = &layout.column(true);
-  sub->prop(ptr, "distance_start", UI_ITEM_NONE, std::nullopt, ICON_NONE);
-  sub->prop(ptr, "distance_end", UI_ITEM_NONE, std::nullopt, ICON_NONE);
+  sub->prop(&ptr, "distance_start", UI_ITEM_NONE, std::nullopt, ICON_NONE);
+  sub->prop(&ptr, "distance_end", UI_ITEM_NONE, std::nullopt, ICON_NONE);
 
-  layout.prop(ptr, "minimum_weight", UI_ITEM_NONE, std::nullopt, ICON_NONE);
-  layout.prop(ptr, "use_multiply", UI_ITEM_NONE, std::nullopt, ICON_NONE);
+  layout.prop(&ptr, "minimum_weight", UI_ITEM_NONE, std::nullopt, ICON_NONE);
+  layout.prop(&ptr, "use_multiply", UI_ITEM_NONE, std::nullopt, ICON_NONE);
 
   if (ui::Layout *influence_panel = layout.panel_prop(
-          C, ptr, "open_influence_panel", IFACE_("Influence")))
+          C, &ptr, "open_influence_panel", IFACE_("Influence")))
   {
     modifier::greasepencil::draw_layer_filter_settings(C, *influence_panel, ptr);
     modifier::greasepencil::draw_material_filter_settings(C, *influence_panel, ptr);
@@ -275,7 +275,7 @@ static void panel_draw(const bContext *C, Panel *panel)
   modifier_error_message_draw(layout, ptr);
 }
 
-static void panel_register(ARegionType *region_type)
+static void panel_register(ARegionType &region_type)
 {
   modifier_panel_register(region_type, eModifierType_GreasePencilWeightProximity, panel_draw);
 }

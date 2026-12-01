@@ -64,18 +64,18 @@ static void brush_init_data(ID *id)
   id_fake_user_set(&brush->id);
 
   /* the default alpha falloff curve */
-  BKE_brush_curve_preset(brush, CURVE_PRESET_SMOOTH);
+  BKE_brush_curve_preset(*brush, CURVE_PRESET_SMOOTH);
 
-  brush->curve_rand_hue = BKE_paint_default_curve();
-  brush->curve_rand_saturation = BKE_paint_default_curve();
-  brush->curve_rand_value = BKE_paint_default_curve();
+  brush->curve_rand_hue = &BKE_paint_default_curve();
+  brush->curve_rand_saturation = &BKE_paint_default_curve();
+  brush->curve_rand_value = &BKE_paint_default_curve();
 
-  brush->curve_size = BKE_paint_default_curve();
-  brush->curve_strength = BKE_paint_default_curve();
-  brush->curve_jitter = BKE_paint_default_curve();
-  brush->curve_hardness = BKE_paint_default_curve();
-  brush->curve_auto_smooth = BKE_paint_default_curve_inverted();
-  brush->curve_spacing = BKE_paint_default_curve();
+  brush->curve_size = &BKE_paint_default_curve();
+  brush->curve_strength = &BKE_paint_default_curve();
+  brush->curve_jitter = &BKE_paint_default_curve();
+  brush->curve_hardness = &BKE_paint_default_curve();
+  brush->curve_auto_smooth = &BKE_paint_default_curve_inverted();
+  brush->curve_spacing = &BKE_paint_default_curve();
 }
 
 static void brush_copy_data(Main * /*bmain*/,
@@ -84,118 +84,118 @@ static void brush_copy_data(Main * /*bmain*/,
                             const ID *id_src,
                             const int flag)
 {
-  Brush *brush_dst = reinterpret_cast<Brush *>(id_dst);
-  const Brush *brush_src = reinterpret_cast<const Brush *>(id_src);
+  Brush &brush_dst = *reinterpret_cast<Brush *>(id_dst);
+  const Brush &brush_src = *reinterpret_cast<const Brush *>(id_src);
 
   if ((flag & LIB_ID_COPY_NO_PREVIEW) == 0) {
-    BKE_previewimg_id_copy(&brush_dst->id, &brush_src->id);
+    BKE_previewimg_id_copy(brush_dst.id, &brush_src.id);
   }
   else {
-    brush_dst->preview = nullptr;
+    brush_dst.preview = nullptr;
   }
 
-  brush_dst->curve_distance_falloff = BKE_curvemapping_copy(brush_src->curve_distance_falloff);
-  brush_dst->automasking_cavity_curve = BKE_curvemapping_copy(brush_src->automasking_cavity_curve);
+  brush_dst.curve_distance_falloff = BKE_curvemapping_copy(brush_src.curve_distance_falloff);
+  brush_dst.automasking_cavity_curve = BKE_curvemapping_copy(brush_src.automasking_cavity_curve);
 
-  brush_dst->curve_rand_hue = BKE_curvemapping_copy(brush_src->curve_rand_hue);
-  brush_dst->curve_rand_saturation = BKE_curvemapping_copy(brush_src->curve_rand_saturation);
-  brush_dst->curve_rand_value = BKE_curvemapping_copy(brush_src->curve_rand_value);
+  brush_dst.curve_rand_hue = BKE_curvemapping_copy(brush_src.curve_rand_hue);
+  brush_dst.curve_rand_saturation = BKE_curvemapping_copy(brush_src.curve_rand_saturation);
+  brush_dst.curve_rand_value = BKE_curvemapping_copy(brush_src.curve_rand_value);
 
-  brush_dst->curve_size = BKE_curvemapping_copy(brush_src->curve_size);
-  brush_dst->curve_strength = BKE_curvemapping_copy(brush_src->curve_strength);
-  brush_dst->curve_jitter = BKE_curvemapping_copy(brush_src->curve_jitter);
-  brush_dst->curve_hardness = BKE_curvemapping_copy(brush_src->curve_hardness);
-  brush_dst->curve_auto_smooth = BKE_curvemapping_copy(brush_src->curve_auto_smooth);
-  brush_dst->curve_spacing = BKE_curvemapping_copy(brush_src->curve_spacing);
+  brush_dst.curve_size = BKE_curvemapping_copy(brush_src.curve_size);
+  brush_dst.curve_strength = BKE_curvemapping_copy(brush_src.curve_strength);
+  brush_dst.curve_jitter = BKE_curvemapping_copy(brush_src.curve_jitter);
+  brush_dst.curve_hardness = BKE_curvemapping_copy(brush_src.curve_hardness);
+  brush_dst.curve_auto_smooth = BKE_curvemapping_copy(brush_src.curve_auto_smooth);
+  brush_dst.curve_spacing = BKE_curvemapping_copy(brush_src.curve_spacing);
 
-  brush_dst->gradient = BKE_colorband_copy_or_null(brush_src->gradient);
+  brush_dst.gradient = BKE_colorband_copy_or_null(brush_src.gradient);
 
-  if (brush_src->gpencil_settings != nullptr) {
-    brush_dst->gpencil_settings = MEM_new<BrushGpencilSettings>(
-        __func__, dna::shallow_copy(*(brush_src->gpencil_settings)));
-    brush_dst->gpencil_settings->curve_sensitivity = BKE_curvemapping_copy(
-        brush_src->gpencil_settings->curve_sensitivity);
-    brush_dst->gpencil_settings->curve_strength = BKE_curvemapping_copy(
-        brush_src->gpencil_settings->curve_strength);
-    brush_dst->gpencil_settings->curve_jitter = BKE_curvemapping_copy(
-        brush_src->gpencil_settings->curve_jitter);
+  if (brush_src.gpencil_settings != nullptr) {
+    brush_dst.gpencil_settings = MEM_new<BrushGpencilSettings>(
+        __func__, dna::shallow_copy(*(brush_src.gpencil_settings)));
+    brush_dst.gpencil_settings->curve_sensitivity = BKE_curvemapping_copy(
+        brush_src.gpencil_settings->curve_sensitivity);
+    brush_dst.gpencil_settings->curve_strength = BKE_curvemapping_copy(
+        brush_src.gpencil_settings->curve_strength);
+    brush_dst.gpencil_settings->curve_jitter = BKE_curvemapping_copy(
+        brush_src.gpencil_settings->curve_jitter);
 
-    brush_dst->gpencil_settings->curve_rand_pressure = BKE_curvemapping_copy(
-        brush_src->gpencil_settings->curve_rand_pressure);
-    brush_dst->gpencil_settings->curve_rand_strength = BKE_curvemapping_copy(
-        brush_src->gpencil_settings->curve_rand_strength);
-    brush_dst->gpencil_settings->curve_rand_uv = BKE_curvemapping_copy(
-        brush_src->gpencil_settings->curve_rand_uv);
-    brush_dst->gpencil_settings->curve_rand_hue = BKE_curvemapping_copy(
-        brush_src->gpencil_settings->curve_rand_hue);
-    brush_dst->gpencil_settings->curve_rand_saturation = BKE_curvemapping_copy(
-        brush_src->gpencil_settings->curve_rand_saturation);
-    brush_dst->gpencil_settings->curve_rand_value = BKE_curvemapping_copy(
-        brush_src->gpencil_settings->curve_rand_value);
+    brush_dst.gpencil_settings->curve_rand_pressure = BKE_curvemapping_copy(
+        brush_src.gpencil_settings->curve_rand_pressure);
+    brush_dst.gpencil_settings->curve_rand_strength = BKE_curvemapping_copy(
+        brush_src.gpencil_settings->curve_rand_strength);
+    brush_dst.gpencil_settings->curve_rand_uv = BKE_curvemapping_copy(
+        brush_src.gpencil_settings->curve_rand_uv);
+    brush_dst.gpencil_settings->curve_rand_hue = BKE_curvemapping_copy(
+        brush_src.gpencil_settings->curve_rand_hue);
+    brush_dst.gpencil_settings->curve_rand_saturation = BKE_curvemapping_copy(
+        brush_src.gpencil_settings->curve_rand_saturation);
+    brush_dst.gpencil_settings->curve_rand_value = BKE_curvemapping_copy(
+        brush_src.gpencil_settings->curve_rand_value);
   }
-  if (brush_src->curves_sculpt_settings != nullptr) {
-    brush_dst->curves_sculpt_settings = MEM_new<BrushCurvesSculptSettings>(
-        __func__, *(brush_src->curves_sculpt_settings));
-    brush_dst->curves_sculpt_settings->curve_parameter_falloff = BKE_curvemapping_copy(
-        brush_src->curves_sculpt_settings->curve_parameter_falloff);
+  if (brush_src.curves_sculpt_settings != nullptr) {
+    brush_dst.curves_sculpt_settings = MEM_new<BrushCurvesSculptSettings>(
+        __func__, *(brush_src.curves_sculpt_settings));
+    brush_dst.curves_sculpt_settings->curve_parameter_falloff = BKE_curvemapping_copy(
+        brush_src.curves_sculpt_settings->curve_parameter_falloff);
   }
-  if (brush_src->mesh_automasking_settings != nullptr) {
-    brush_dst->mesh_automasking_settings = MEM_new<MeshAutomaskingSettings>(
-        __func__, dna::shallow_copy(*(brush_src->mesh_automasking_settings)));
-    brush_dst->mesh_automasking_settings->cavity_curve = BKE_curvemapping_copy(
-        brush_src->mesh_automasking_settings->cavity_curve);
+  if (brush_src.mesh_automasking_settings != nullptr) {
+    brush_dst.mesh_automasking_settings = MEM_new<MeshAutomaskingSettings>(
+        __func__, dna::shallow_copy(*(brush_src.mesh_automasking_settings)));
+    brush_dst.mesh_automasking_settings->cavity_curve = BKE_curvemapping_copy(
+        brush_src.mesh_automasking_settings->cavity_curve);
 
     /* The "operator" level cavity curve is never used for the brush. Ensure it is nullptr */
-    brush_dst->mesh_automasking_settings->cavity_curve_op = nullptr;
+    brush_dst.mesh_automasking_settings->cavity_curve_op = nullptr;
   }
 
   /* enable fake user by default */
-  id_fake_user_set(&brush_dst->id);
+  id_fake_user_set(&brush_dst.id);
 }
 
 static void brush_free_data(ID *id)
 {
-  Brush *brush = reinterpret_cast<Brush *>(id);
-  BKE_curvemapping_free(brush->curve_distance_falloff);
-  BKE_curvemapping_free(brush->automasking_cavity_curve);
+  Brush &brush = *reinterpret_cast<Brush *>(id);
+  BKE_curvemapping_free(brush.curve_distance_falloff);
+  BKE_curvemapping_free(brush.automasking_cavity_curve);
 
-  BKE_curvemapping_free(brush->curve_rand_hue);
-  BKE_curvemapping_free(brush->curve_rand_saturation);
-  BKE_curvemapping_free(brush->curve_rand_value);
+  BKE_curvemapping_free(brush.curve_rand_hue);
+  BKE_curvemapping_free(brush.curve_rand_saturation);
+  BKE_curvemapping_free(brush.curve_rand_value);
 
-  BKE_curvemapping_free(brush->curve_size);
-  BKE_curvemapping_free(brush->curve_strength);
-  BKE_curvemapping_free(brush->curve_jitter);
-  BKE_curvemapping_free(brush->curve_hardness);
-  BKE_curvemapping_free(brush->curve_auto_smooth);
-  BKE_curvemapping_free(brush->curve_spacing);
+  BKE_curvemapping_free(brush.curve_size);
+  BKE_curvemapping_free(brush.curve_strength);
+  BKE_curvemapping_free(brush.curve_jitter);
+  BKE_curvemapping_free(brush.curve_hardness);
+  BKE_curvemapping_free(brush.curve_auto_smooth);
+  BKE_curvemapping_free(brush.curve_spacing);
 
-  if (brush->gpencil_settings != nullptr) {
-    BKE_curvemapping_free(brush->gpencil_settings->curve_sensitivity);
-    BKE_curvemapping_free(brush->gpencil_settings->curve_strength);
-    BKE_curvemapping_free(brush->gpencil_settings->curve_jitter);
+  if (brush.gpencil_settings != nullptr) {
+    BKE_curvemapping_free(brush.gpencil_settings->curve_sensitivity);
+    BKE_curvemapping_free(brush.gpencil_settings->curve_strength);
+    BKE_curvemapping_free(brush.gpencil_settings->curve_jitter);
 
-    BKE_curvemapping_free(brush->gpencil_settings->curve_rand_pressure);
-    BKE_curvemapping_free(brush->gpencil_settings->curve_rand_strength);
-    BKE_curvemapping_free(brush->gpencil_settings->curve_rand_uv);
-    BKE_curvemapping_free(brush->gpencil_settings->curve_rand_hue);
-    BKE_curvemapping_free(brush->gpencil_settings->curve_rand_saturation);
-    BKE_curvemapping_free(brush->gpencil_settings->curve_rand_value);
+    BKE_curvemapping_free(brush.gpencil_settings->curve_rand_pressure);
+    BKE_curvemapping_free(brush.gpencil_settings->curve_rand_strength);
+    BKE_curvemapping_free(brush.gpencil_settings->curve_rand_uv);
+    BKE_curvemapping_free(brush.gpencil_settings->curve_rand_hue);
+    BKE_curvemapping_free(brush.gpencil_settings->curve_rand_saturation);
+    BKE_curvemapping_free(brush.gpencil_settings->curve_rand_value);
 
-    MEM_SAFE_DELETE(brush->gpencil_settings);
+    MEM_SAFE_DELETE(brush.gpencil_settings);
   }
-  if (brush->curves_sculpt_settings != nullptr) {
-    BKE_curvemapping_free(brush->curves_sculpt_settings->curve_parameter_falloff);
-    MEM_delete(brush->curves_sculpt_settings);
+  if (brush.curves_sculpt_settings != nullptr) {
+    BKE_curvemapping_free(brush.curves_sculpt_settings->curve_parameter_falloff);
+    MEM_delete(brush.curves_sculpt_settings);
   }
-  if (brush->mesh_automasking_settings != nullptr) {
-    BKE_curvemapping_free(brush->mesh_automasking_settings->cavity_curve);
-    MEM_delete(brush->mesh_automasking_settings);
+  if (brush.mesh_automasking_settings != nullptr) {
+    BKE_curvemapping_free(brush.mesh_automasking_settings->cavity_curve);
+    MEM_delete(brush.mesh_automasking_settings);
   }
 
-  MEM_SAFE_DELETE(brush->gradient);
+  MEM_SAFE_DELETE(brush.gradient);
 
-  BKE_previewimg_id_free(&brush->id);
+  BKE_previewimg_id_free(&brush.id);
 }
 
 static void brush_make_local(Main *bmain, ID *id, const int flags)
@@ -208,7 +208,7 @@ static void brush_make_local(Main *bmain, ID *id, const int flags)
   const bool lib_local = (flags & LIB_ID_MAKELOCAL_FULL_LIBRARY) != 0;
 
   bool force_local, force_copy;
-  BKE_lib_id_make_local_generic_action_define(bmain, id, flags, &force_local, &force_copy);
+  BKE_lib_id_make_local_generic_action_define(bmain, id, flags, force_local, force_copy);
 
   if (force_local) {
     BKE_lib_id_clear_library_data(bmain, &brush->id, flags);
@@ -237,26 +237,26 @@ static void brush_make_local(Main *bmain, ID *id, const int flags)
 
 static void brush_foreach_id(ID *id, LibraryForeachIDData *data)
 {
-  Brush *brush = reinterpret_cast<Brush *>(id);
+  Brush &brush = *reinterpret_cast<Brush *>(id);
 
-  BKE_LIB_FOREACHID_PROCESS_IDSUPER(data, brush->paint_curve, IDWALK_CB_USER);
-  if (brush->gpencil_settings) {
-    BKE_LIB_FOREACHID_PROCESS_IDSUPER(data, brush->gpencil_settings->material, IDWALK_CB_USER);
-    BKE_LIB_FOREACHID_PROCESS_IDSUPER(data, brush->gpencil_settings->material_alt, IDWALK_CB_USER);
+  BKE_LIB_FOREACHID_PROCESS_IDSUPER(data, brush.paint_curve, IDWALK_CB_USER);
+  if (brush.gpencil_settings) {
+    BKE_LIB_FOREACHID_PROCESS_IDSUPER(data, brush.gpencil_settings->material, IDWALK_CB_USER);
+    BKE_LIB_FOREACHID_PROCESS_IDSUPER(data, brush.gpencil_settings->material_alt, IDWALK_CB_USER);
   }
-  BKE_LIB_FOREACHID_PROCESS_FUNCTION_CALL(data, BKE_texture_mtex_foreach_id(data, &brush->mtex));
+  BKE_LIB_FOREACHID_PROCESS_FUNCTION_CALL(data, BKE_texture_mtex_foreach_id(data, brush.mtex));
   BKE_LIB_FOREACHID_PROCESS_FUNCTION_CALL(data,
-                                          BKE_texture_mtex_foreach_id(data, &brush->mask_mtex));
+                                          BKE_texture_mtex_foreach_id(data, brush.mask_mtex));
 }
 
 static void brush_foreach_working_space_color(ID *id, const IDTypeForeachColorFunctionCallback &fn)
 {
-  Brush *brush = reinterpret_cast<Brush *>(id);
+  Brush &brush = *reinterpret_cast<Brush *>(id);
 
-  fn.single(brush->color);
-  fn.single(brush->secondary_color);
-  if (brush->gradient) {
-    BKE_colorband_foreach_working_space_color(brush->gradient, fn);
+  fn.single(brush.color);
+  fn.single(brush.secondary_color);
+  if (brush.gradient) {
+    BKE_colorband_foreach_working_space_color(*brush.gradient, fn);
   }
 
   BKE_brush_color_sync_legacy(brush);
@@ -264,280 +264,280 @@ static void brush_foreach_working_space_color(ID *id, const IDTypeForeachColorFu
 
 static void brush_blend_write(BlendWriter *writer, ID *id, const void *id_address)
 {
-  Brush *brush = reinterpret_cast<Brush *>(id);
+  const Brush &brush = *reinterpret_cast<Brush *>(id);
 
-  writer->write_id_struct(id_address, brush);
-  BKE_id_blend_write(writer, &brush->id);
+  writer->write_id_struct(id_address, &brush);
+  BKE_id_blend_write(*writer, brush.id);
 
-  if (brush->curve_distance_falloff) {
-    BKE_curvemapping_blend_write(writer, brush->curve_distance_falloff);
-  }
-
-  if (brush->automasking_cavity_curve) {
-    BKE_curvemapping_blend_write(writer, brush->automasking_cavity_curve);
+  if (brush.curve_distance_falloff) {
+    BKE_curvemapping_blend_write(*writer, brush.curve_distance_falloff);
   }
 
-  if (brush->curve_rand_hue) {
-    BKE_curvemapping_blend_write(writer, brush->curve_rand_hue);
-  }
-  if (brush->curve_rand_saturation) {
-    BKE_curvemapping_blend_write(writer, brush->curve_rand_saturation);
-  }
-  if (brush->curve_rand_value) {
-    BKE_curvemapping_blend_write(writer, brush->curve_rand_value);
+  if (brush.automasking_cavity_curve) {
+    BKE_curvemapping_blend_write(*writer, brush.automasking_cavity_curve);
   }
 
-  if (brush->curve_size) {
-    BKE_curvemapping_blend_write(writer, brush->curve_size);
+  if (brush.curve_rand_hue) {
+    BKE_curvemapping_blend_write(*writer, brush.curve_rand_hue);
   }
-  if (brush->curve_strength) {
-    BKE_curvemapping_blend_write(writer, brush->curve_strength);
+  if (brush.curve_rand_saturation) {
+    BKE_curvemapping_blend_write(*writer, brush.curve_rand_saturation);
   }
-  if (brush->curve_jitter) {
-    BKE_curvemapping_blend_write(writer, brush->curve_jitter);
-  }
-  if (brush->curve_hardness) {
-    BKE_curvemapping_blend_write(writer, brush->curve_hardness);
-  }
-  if (brush->curve_auto_smooth) {
-    BKE_curvemapping_blend_write(writer, brush->curve_auto_smooth);
-  }
-  if (brush->curve_spacing) {
-    BKE_curvemapping_blend_write(writer, brush->curve_spacing);
+  if (brush.curve_rand_value) {
+    BKE_curvemapping_blend_write(*writer, brush.curve_rand_value);
   }
 
-  if (brush->gpencil_settings) {
-    writer->write_struct(brush->gpencil_settings);
-
-    if (brush->gpencil_settings->curve_sensitivity) {
-      BKE_curvemapping_blend_write(writer, brush->gpencil_settings->curve_sensitivity);
-    }
-    if (brush->gpencil_settings->curve_strength) {
-      BKE_curvemapping_blend_write(writer, brush->gpencil_settings->curve_strength);
-    }
-    if (brush->gpencil_settings->curve_jitter) {
-      BKE_curvemapping_blend_write(writer, brush->gpencil_settings->curve_jitter);
-    }
-    if (brush->gpencil_settings->curve_rand_pressure) {
-      BKE_curvemapping_blend_write(writer, brush->gpencil_settings->curve_rand_pressure);
-    }
-    if (brush->gpencil_settings->curve_rand_strength) {
-      BKE_curvemapping_blend_write(writer, brush->gpencil_settings->curve_rand_strength);
-    }
-    if (brush->gpencil_settings->curve_rand_uv) {
-      BKE_curvemapping_blend_write(writer, brush->gpencil_settings->curve_rand_uv);
-    }
-    if (brush->gpencil_settings->curve_rand_hue) {
-      BKE_curvemapping_blend_write(writer, brush->gpencil_settings->curve_rand_hue);
-    }
-    if (brush->gpencil_settings->curve_rand_saturation) {
-      BKE_curvemapping_blend_write(writer, brush->gpencil_settings->curve_rand_saturation);
-    }
-    if (brush->gpencil_settings->curve_rand_value) {
-      BKE_curvemapping_blend_write(writer, brush->gpencil_settings->curve_rand_value);
-    }
+  if (brush.curve_size) {
+    BKE_curvemapping_blend_write(*writer, brush.curve_size);
   }
-  if (brush->curves_sculpt_settings) {
-    writer->write_struct(brush->curves_sculpt_settings);
-    BKE_curvemapping_blend_write(writer, brush->curves_sculpt_settings->curve_parameter_falloff);
+  if (brush.curve_strength) {
+    BKE_curvemapping_blend_write(*writer, brush.curve_strength);
   }
-  if (brush->mesh_automasking_settings) {
-    writer->write_struct(brush->mesh_automasking_settings);
-    BKE_curvemapping_blend_write(writer, brush->mesh_automasking_settings->cavity_curve);
+  if (brush.curve_jitter) {
+    BKE_curvemapping_blend_write(*writer, brush.curve_jitter);
+  }
+  if (brush.curve_hardness) {
+    BKE_curvemapping_blend_write(*writer, brush.curve_hardness);
+  }
+  if (brush.curve_auto_smooth) {
+    BKE_curvemapping_blend_write(*writer, brush.curve_auto_smooth);
+  }
+  if (brush.curve_spacing) {
+    BKE_curvemapping_blend_write(*writer, brush.curve_spacing);
   }
 
-  if (brush->gradient) {
-    writer->write_struct(brush->gradient);
+  if (brush.gpencil_settings) {
+    writer->write_struct(brush.gpencil_settings);
+
+    if (brush.gpencil_settings->curve_sensitivity) {
+      BKE_curvemapping_blend_write(*writer, brush.gpencil_settings->curve_sensitivity);
+    }
+    if (brush.gpencil_settings->curve_strength) {
+      BKE_curvemapping_blend_write(*writer, brush.gpencil_settings->curve_strength);
+    }
+    if (brush.gpencil_settings->curve_jitter) {
+      BKE_curvemapping_blend_write(*writer, brush.gpencil_settings->curve_jitter);
+    }
+    if (brush.gpencil_settings->curve_rand_pressure) {
+      BKE_curvemapping_blend_write(*writer, brush.gpencil_settings->curve_rand_pressure);
+    }
+    if (brush.gpencil_settings->curve_rand_strength) {
+      BKE_curvemapping_blend_write(*writer, brush.gpencil_settings->curve_rand_strength);
+    }
+    if (brush.gpencil_settings->curve_rand_uv) {
+      BKE_curvemapping_blend_write(*writer, brush.gpencil_settings->curve_rand_uv);
+    }
+    if (brush.gpencil_settings->curve_rand_hue) {
+      BKE_curvemapping_blend_write(*writer, brush.gpencil_settings->curve_rand_hue);
+    }
+    if (brush.gpencil_settings->curve_rand_saturation) {
+      BKE_curvemapping_blend_write(*writer, brush.gpencil_settings->curve_rand_saturation);
+    }
+    if (brush.gpencil_settings->curve_rand_value) {
+      BKE_curvemapping_blend_write(*writer, brush.gpencil_settings->curve_rand_value);
+    }
+  }
+  if (brush.curves_sculpt_settings) {
+    writer->write_struct(brush.curves_sculpt_settings);
+    BKE_curvemapping_blend_write(*writer, brush.curves_sculpt_settings->curve_parameter_falloff);
+  }
+  if (brush.mesh_automasking_settings) {
+    writer->write_struct(brush.mesh_automasking_settings);
+    BKE_curvemapping_blend_write(*writer, brush.mesh_automasking_settings->cavity_curve);
   }
 
-  BKE_previewimg_blend_write(writer, brush->preview);
+  if (brush.gradient) {
+    writer->write_struct(brush.gradient);
+  }
+
+  BKE_previewimg_blend_write(*writer, brush.preview);
 }
 
 static void brush_blend_read_data(BlendDataReader *reader, ID *id)
 {
-  Brush *brush = reinterpret_cast<Brush *>(id);
+  Brush &brush = *reinterpret_cast<Brush *>(id);
 
   /* Falloff curve. */
-  BLO_read_struct(reader, CurveMapping, &brush->curve_distance_falloff);
+  BLO_read_struct(*reader, CurveMapping, &brush.curve_distance_falloff);
 
-  BLO_read_struct(reader, ColorBand, &brush->gradient);
+  BLO_read_struct(*reader, ColorBand, &brush.gradient);
 
-  if (brush->curve_distance_falloff) {
-    BKE_curvemapping_blend_read(reader, brush->curve_distance_falloff);
+  if (brush.curve_distance_falloff) {
+    BKE_curvemapping_blend_read(reader, *brush.curve_distance_falloff);
   }
   else {
     BKE_brush_curve_preset(brush, CURVE_PRESET_SHARP);
   }
 
-  BLO_read_struct(reader, CurveMapping, &brush->automasking_cavity_curve);
-  if (brush->automasking_cavity_curve) {
-    BKE_curvemapping_blend_read(reader, brush->automasking_cavity_curve);
+  BLO_read_struct(*reader, CurveMapping, &brush.automasking_cavity_curve);
+  if (brush.automasking_cavity_curve) {
+    BKE_curvemapping_blend_read(reader, *brush.automasking_cavity_curve);
   }
   else {
-    brush->automasking_cavity_curve = BKE_sculpt_default_cavity_curve();
+    brush.automasking_cavity_curve = &BKE_sculpt_default_cavity_curve();
   }
 
-  BLO_read_struct(reader, CurveMapping, &brush->curve_rand_hue);
-  if (brush->curve_rand_hue) {
-    BKE_curvemapping_blend_read(reader, brush->curve_rand_hue);
+  BLO_read_struct(*reader, CurveMapping, &brush.curve_rand_hue);
+  if (brush.curve_rand_hue) {
+    BKE_curvemapping_blend_read(reader, *brush.curve_rand_hue);
   }
   else {
-    brush->curve_rand_hue = BKE_paint_default_curve();
+    brush.curve_rand_hue = &BKE_paint_default_curve();
   }
 
-  BLO_read_struct(reader, CurveMapping, &brush->curve_rand_saturation);
-  if (brush->curve_rand_saturation) {
-    BKE_curvemapping_blend_read(reader, brush->curve_rand_saturation);
+  BLO_read_struct(*reader, CurveMapping, &brush.curve_rand_saturation);
+  if (brush.curve_rand_saturation) {
+    BKE_curvemapping_blend_read(reader, *brush.curve_rand_saturation);
   }
   else {
-    brush->curve_rand_saturation = BKE_paint_default_curve();
+    brush.curve_rand_saturation = &BKE_paint_default_curve();
   }
 
-  BLO_read_struct(reader, CurveMapping, &brush->curve_rand_value);
-  if (brush->curve_rand_value) {
-    BKE_curvemapping_blend_read(reader, brush->curve_rand_value);
+  BLO_read_struct(*reader, CurveMapping, &brush.curve_rand_value);
+  if (brush.curve_rand_value) {
+    BKE_curvemapping_blend_read(reader, *brush.curve_rand_value);
   }
   else {
-    brush->curve_rand_value = BKE_paint_default_curve();
+    brush.curve_rand_value = &BKE_paint_default_curve();
   }
 
-  BLO_read_struct(reader, CurveMapping, &brush->curve_size);
-  if (brush->curve_size) {
-    BKE_curvemapping_blend_read(reader, brush->curve_size);
+  BLO_read_struct(*reader, CurveMapping, &brush.curve_size);
+  if (brush.curve_size) {
+    BKE_curvemapping_blend_read(reader, *brush.curve_size);
   }
   else {
-    brush->curve_size = BKE_paint_default_curve();
+    brush.curve_size = &BKE_paint_default_curve();
   }
 
-  BLO_read_struct(reader, CurveMapping, &brush->curve_strength);
-  if (brush->curve_strength) {
-    BKE_curvemapping_blend_read(reader, brush->curve_strength);
+  BLO_read_struct(*reader, CurveMapping, &brush.curve_strength);
+  if (brush.curve_strength) {
+    BKE_curvemapping_blend_read(reader, *brush.curve_strength);
   }
   else {
-    brush->curve_strength = BKE_paint_default_curve();
+    brush.curve_strength = &BKE_paint_default_curve();
   }
 
-  BLO_read_struct(reader, CurveMapping, &brush->curve_jitter);
-  if (brush->curve_jitter) {
-    BKE_curvemapping_blend_read(reader, brush->curve_jitter);
+  BLO_read_struct(*reader, CurveMapping, &brush.curve_jitter);
+  if (brush.curve_jitter) {
+    BKE_curvemapping_blend_read(reader, *brush.curve_jitter);
   }
   else {
-    brush->curve_jitter = BKE_paint_default_curve();
+    brush.curve_jitter = &BKE_paint_default_curve();
   }
 
-  BLO_read_struct(reader, CurveMapping, &brush->curve_hardness);
-  if (brush->curve_hardness) {
-    BKE_curvemapping_blend_read(reader, brush->curve_hardness);
+  BLO_read_struct(*reader, CurveMapping, &brush.curve_hardness);
+  if (brush.curve_hardness) {
+    BKE_curvemapping_blend_read(reader, *brush.curve_hardness);
   }
   else {
-    brush->curve_hardness = BKE_paint_default_curve();
+    brush.curve_hardness = &BKE_paint_default_curve();
   }
 
-  BLO_read_struct(reader, CurveMapping, &brush->curve_auto_smooth);
-  if (brush->curve_auto_smooth) {
-    BKE_curvemapping_blend_read(reader, brush->curve_auto_smooth);
+  BLO_read_struct(*reader, CurveMapping, &brush.curve_auto_smooth);
+  if (brush.curve_auto_smooth) {
+    BKE_curvemapping_blend_read(reader, *brush.curve_auto_smooth);
   }
   else {
-    brush->curve_auto_smooth = BKE_paint_default_curve_inverted();
+    brush.curve_auto_smooth = &BKE_paint_default_curve_inverted();
   }
 
-  BLO_read_struct(reader, CurveMapping, &brush->curve_spacing);
-  if (brush->curve_spacing) {
-    BKE_curvemapping_blend_read(reader, brush->curve_spacing);
+  BLO_read_struct(*reader, CurveMapping, &brush.curve_spacing);
+  if (brush.curve_spacing) {
+    BKE_curvemapping_blend_read(reader, *brush.curve_spacing);
   }
   else {
-    brush->curve_spacing = BKE_paint_default_curve();
+    brush.curve_spacing = &BKE_paint_default_curve();
   }
 
   /* grease pencil */
-  BLO_read_struct(reader, BrushGpencilSettings, &brush->gpencil_settings);
-  if (brush->gpencil_settings != nullptr) {
-    BLO_read_struct(reader, CurveMapping, &brush->gpencil_settings->curve_sensitivity);
-    BLO_read_struct(reader, CurveMapping, &brush->gpencil_settings->curve_strength);
-    BLO_read_struct(reader, CurveMapping, &brush->gpencil_settings->curve_jitter);
+  BLO_read_struct(*reader, BrushGpencilSettings, &brush.gpencil_settings);
+  if (brush.gpencil_settings != nullptr) {
+    BLO_read_struct(*reader, CurveMapping, &brush.gpencil_settings->curve_sensitivity);
+    BLO_read_struct(*reader, CurveMapping, &brush.gpencil_settings->curve_strength);
+    BLO_read_struct(*reader, CurveMapping, &brush.gpencil_settings->curve_jitter);
 
-    BLO_read_struct(reader, CurveMapping, &brush->gpencil_settings->curve_rand_pressure);
-    BLO_read_struct(reader, CurveMapping, &brush->gpencil_settings->curve_rand_strength);
-    BLO_read_struct(reader, CurveMapping, &brush->gpencil_settings->curve_rand_uv);
-    BLO_read_struct(reader, CurveMapping, &brush->gpencil_settings->curve_rand_hue);
-    BLO_read_struct(reader, CurveMapping, &brush->gpencil_settings->curve_rand_saturation);
-    BLO_read_struct(reader, CurveMapping, &brush->gpencil_settings->curve_rand_value);
+    BLO_read_struct(*reader, CurveMapping, &brush.gpencil_settings->curve_rand_pressure);
+    BLO_read_struct(*reader, CurveMapping, &brush.gpencil_settings->curve_rand_strength);
+    BLO_read_struct(*reader, CurveMapping, &brush.gpencil_settings->curve_rand_uv);
+    BLO_read_struct(*reader, CurveMapping, &brush.gpencil_settings->curve_rand_hue);
+    BLO_read_struct(*reader, CurveMapping, &brush.gpencil_settings->curve_rand_saturation);
+    BLO_read_struct(*reader, CurveMapping, &brush.gpencil_settings->curve_rand_value);
 
-    if (brush->gpencil_settings->curve_sensitivity) {
-      BKE_curvemapping_blend_read(reader, brush->gpencil_settings->curve_sensitivity);
+    if (brush.gpencil_settings->curve_sensitivity) {
+      BKE_curvemapping_blend_read(reader, *brush.gpencil_settings->curve_sensitivity);
     }
 
-    if (brush->gpencil_settings->curve_strength) {
-      BKE_curvemapping_blend_read(reader, brush->gpencil_settings->curve_strength);
+    if (brush.gpencil_settings->curve_strength) {
+      BKE_curvemapping_blend_read(reader, *brush.gpencil_settings->curve_strength);
     }
 
-    if (brush->gpencil_settings->curve_jitter) {
-      BKE_curvemapping_blend_read(reader, brush->gpencil_settings->curve_jitter);
+    if (brush.gpencil_settings->curve_jitter) {
+      BKE_curvemapping_blend_read(reader, *brush.gpencil_settings->curve_jitter);
     }
 
-    if (brush->gpencil_settings->curve_rand_pressure) {
-      BKE_curvemapping_blend_read(reader, brush->gpencil_settings->curve_rand_pressure);
+    if (brush.gpencil_settings->curve_rand_pressure) {
+      BKE_curvemapping_blend_read(reader, *brush.gpencil_settings->curve_rand_pressure);
     }
 
-    if (brush->gpencil_settings->curve_rand_strength) {
-      BKE_curvemapping_blend_read(reader, brush->gpencil_settings->curve_rand_strength);
+    if (brush.gpencil_settings->curve_rand_strength) {
+      BKE_curvemapping_blend_read(reader, *brush.gpencil_settings->curve_rand_strength);
     }
 
-    if (brush->gpencil_settings->curve_rand_uv) {
-      BKE_curvemapping_blend_read(reader, brush->gpencil_settings->curve_rand_uv);
+    if (brush.gpencil_settings->curve_rand_uv) {
+      BKE_curvemapping_blend_read(reader, *brush.gpencil_settings->curve_rand_uv);
     }
 
-    if (brush->gpencil_settings->curve_rand_hue) {
-      BKE_curvemapping_blend_read(reader, brush->gpencil_settings->curve_rand_hue);
+    if (brush.gpencil_settings->curve_rand_hue) {
+      BKE_curvemapping_blend_read(reader, *brush.gpencil_settings->curve_rand_hue);
     }
 
-    if (brush->gpencil_settings->curve_rand_saturation) {
-      BKE_curvemapping_blend_read(reader, brush->gpencil_settings->curve_rand_saturation);
+    if (brush.gpencil_settings->curve_rand_saturation) {
+      BKE_curvemapping_blend_read(reader, *brush.gpencil_settings->curve_rand_saturation);
     }
 
-    if (brush->gpencil_settings->curve_rand_value) {
-      BKE_curvemapping_blend_read(reader, brush->gpencil_settings->curve_rand_value);
-    }
-  }
-
-  BLO_read_struct(reader, BrushCurvesSculptSettings, &brush->curves_sculpt_settings);
-  if (brush->curves_sculpt_settings) {
-    BLO_read_struct(reader, CurveMapping, &brush->curves_sculpt_settings->curve_parameter_falloff);
-    if (brush->curves_sculpt_settings->curve_parameter_falloff) {
-      BKE_curvemapping_blend_read(reader, brush->curves_sculpt_settings->curve_parameter_falloff);
+    if (brush.gpencil_settings->curve_rand_value) {
+      BKE_curvemapping_blend_read(reader, *brush.gpencil_settings->curve_rand_value);
     }
   }
 
-  BLO_read_struct(reader, MeshAutomaskingSettings, &brush->mesh_automasking_settings);
-  if (brush->mesh_automasking_settings) {
-    BLO_read_struct(reader, CurveMapping, &brush->mesh_automasking_settings->cavity_curve);
-    if (brush->mesh_automasking_settings->cavity_curve) {
-      BKE_curvemapping_blend_read(reader, brush->mesh_automasking_settings->cavity_curve);
+  BLO_read_struct(*reader, BrushCurvesSculptSettings, &brush.curves_sculpt_settings);
+  if (brush.curves_sculpt_settings) {
+    BLO_read_struct(*reader, CurveMapping, &brush.curves_sculpt_settings->curve_parameter_falloff);
+    if (brush.curves_sculpt_settings->curve_parameter_falloff) {
+      BKE_curvemapping_blend_read(reader, *brush.curves_sculpt_settings->curve_parameter_falloff);
+    }
+  }
+
+  BLO_read_struct(*reader, MeshAutomaskingSettings, &brush.mesh_automasking_settings);
+  if (brush.mesh_automasking_settings) {
+    BLO_read_struct(*reader, CurveMapping, &brush.mesh_automasking_settings->cavity_curve);
+    if (brush.mesh_automasking_settings->cavity_curve) {
+      BKE_curvemapping_blend_read(reader, *brush.mesh_automasking_settings->cavity_curve);
     }
 
     /* The "operator" level curve is never used on the brush, ensure it is nullptr */
-    brush->mesh_automasking_settings->cavity_curve_op = nullptr;
+    brush.mesh_automasking_settings->cavity_curve_op = nullptr;
   }
 
-  BLO_read_struct(reader, PreviewImage, &brush->preview);
-  BKE_previewimg_blend_read(reader, brush->preview);
+  BLO_read_struct(*reader, PreviewImage, &brush.preview);
+  BKE_previewimg_blend_read(*reader, brush.preview);
 
-  brush->has_unsaved_changes = false;
+  brush.has_unsaved_changes = false;
 }
 
 static void brush_blend_read_after_liblink(BlendLibReader * /*reader*/, ID *id)
 {
-  Brush *brush = reinterpret_cast<Brush *>(id);
+  Brush &brush = *reinterpret_cast<Brush *>(id);
 
   /* Update brush settings depending on availability of other IDs. */
-  if (brush->gpencil_settings != nullptr) {
-    if (brush->gpencil_settings->flag & GP_BRUSH_MATERIAL_PINNED) {
-      if (!brush->gpencil_settings->material) {
-        brush->gpencil_settings->flag &= ~GP_BRUSH_MATERIAL_PINNED;
+  if (brush.gpencil_settings != nullptr) {
+    if (brush.gpencil_settings->flag & GP_BRUSH_MATERIAL_PINNED) {
+      if (!brush.gpencil_settings->material) {
+        brush.gpencil_settings->flag &= ~GP_BRUSH_MATERIAL_PINNED;
       }
     }
     else {
-      brush->gpencil_settings->material = nullptr;
+      brush.gpencil_settings->material = nullptr;
     }
   }
 }
@@ -546,8 +546,8 @@ static void brush_asset_metadata_ensure(void *asset_ptr, AssetMetaData *asset_da
 {
   using namespace blender::bke;
 
-  Brush *brush = reinterpret_cast<Brush *>(asset_ptr);
-  BLI_assert(GS(brush->id.name) == ID_BR);
+  Brush &brush = *reinterpret_cast<Brush *>(asset_ptr);
+  BLI_assert(GS(brush.id.name) == ID_BR);
 
   /* Most names copied from brush RNA (not all are available there though). */
   constexpr std::array mode_map{
@@ -569,15 +569,15 @@ static void brush_asset_metadata_ensure(void *asset_ptr, AssetMetaData *asset_da
 
   for (const auto &[prop_name, mode, tool_prop_name] : mode_map) {
     /* Only add booleans for supported modes. */
-    if (!(brush->ob_mode & mode)) {
+    if (!(brush.ob_mode & mode)) {
       continue;
     }
     auto mode_property = idprop::create_bool(prop_name, true);
-    BKE_asset_metadata_idprop_ensure(asset_data, mode_property.release());
+    BKE_asset_metadata_idprop_ensure(*asset_data, mode_property.release());
 
     if (std::optional<int> brush_tool = BKE_paint_get_brush_type_from_obmode(brush, mode)) {
       auto type_property = idprop::create(tool_prop_name, *brush_tool);
-      BKE_asset_metadata_idprop_ensure(asset_data, type_property.release());
+      BKE_asset_metadata_idprop_ensure(*asset_data, type_property.release());
     }
     else {
       BLI_assert_unreachable();
@@ -627,7 +627,7 @@ static RNG *brush_rng;
 
 void BKE_brush_system_init()
 {
-  brush_rng = BLI_rng_new(0);
+  brush_rng = &BLI_rng_new(0);
   BLI_rng_srandom(brush_rng, 31415682);
 }
 
@@ -695,11 +695,11 @@ static void brush_defaults(Brush *brush)
 
 /* Datablock add/copy/free/make_local */
 
-Brush *BKE_brush_add(Main *bmain, const char *name, const eObjectMode ob_mode)
+Brush &BKE_brush_add(Main *bmain, const char *name, const eObjectMode ob_mode)
 {
-  Brush *brush = BKE_id_new<Brush>(bmain, name);
+  Brush &brush = *BKE_id_new<Brush>(bmain, name);
 
-  brush->ob_mode = ob_mode;
+  brush.ob_mode = ob_mode;
 
   if (ob_mode == OB_MODE_SCULPT_CURVES) {
     BKE_brush_init_curves_sculpt_settings(brush);
@@ -724,30 +724,30 @@ Brush *BKE_brush_add(Main *bmain, const char *name, const eObjectMode ob_mode)
   return brush;
 }
 
-void BKE_brush_init_gpencil_settings(Brush *brush)
+void BKE_brush_init_gpencil_settings(Brush &brush)
 {
-  if (brush->gpencil_settings == nullptr) {
-    brush->gpencil_settings = MEM_new<BrushGpencilSettings>("BrushGpencilSettings");
+  if (brush.gpencil_settings == nullptr) {
+    brush.gpencil_settings = MEM_new<BrushGpencilSettings>("BrushGpencilSettings");
   }
 
-  brush->gpencil_settings->draw_smoothlvl = 1;
-  brush->gpencil_settings->flag = eGPDbrush_Flag{};
-  brush->gpencil_settings->flag |= GP_BRUSH_USE_PRESSURE;
-  brush->gpencil_settings->draw_strength = 1.0f;
-  brush->gpencil_settings->draw_jitter = 0.0f;
-  brush->gpencil_settings->flag |= GP_BRUSH_USE_JITTER_PRESSURE;
+  brush.gpencil_settings->draw_smoothlvl = 1;
+  brush.gpencil_settings->flag = eGPDbrush_Flag{};
+  brush.gpencil_settings->flag |= GP_BRUSH_USE_PRESSURE;
+  brush.gpencil_settings->draw_strength = 1.0f;
+  brush.gpencil_settings->draw_jitter = 0.0f;
+  brush.gpencil_settings->flag |= GP_BRUSH_USE_JITTER_PRESSURE;
 
   /* curves */
-  brush->gpencil_settings->curve_sensitivity = BKE_curvemapping_add(1, 0.0f, 0.0f, 1.0f, 1.0f);
-  brush->gpencil_settings->curve_strength = BKE_curvemapping_add(1, 0.0f, 0.0f, 1.0f, 1.0f);
-  brush->gpencil_settings->curve_jitter = BKE_curvemapping_add(1, 0.0f, 0.0f, 1.0f, 1.0f);
+  brush.gpencil_settings->curve_sensitivity = &BKE_curvemapping_add(1, 0.0f, 0.0f, 1.0f, 1.0f);
+  brush.gpencil_settings->curve_strength = &BKE_curvemapping_add(1, 0.0f, 0.0f, 1.0f, 1.0f);
+  brush.gpencil_settings->curve_jitter = &BKE_curvemapping_add(1, 0.0f, 0.0f, 1.0f, 1.0f);
 
-  brush->gpencil_settings->curve_rand_pressure = BKE_curvemapping_add(1, 0.0f, 0.0f, 1.0f, 1.0f);
-  brush->gpencil_settings->curve_rand_strength = BKE_curvemapping_add(1, 0.0f, 0.0f, 1.0f, 1.0f);
-  brush->gpencil_settings->curve_rand_uv = BKE_curvemapping_add(1, 0.0f, 0.0f, 1.0f, 1.0f);
-  brush->gpencil_settings->curve_rand_hue = BKE_curvemapping_add(1, 0.0f, 0.0f, 1.0f, 1.0f);
-  brush->gpencil_settings->curve_rand_saturation = BKE_curvemapping_add(1, 0.0f, 0.0f, 1.0f, 1.0f);
-  brush->gpencil_settings->curve_rand_value = BKE_curvemapping_add(1, 0.0f, 0.0f, 1.0f, 1.0f);
+  brush.gpencil_settings->curve_rand_pressure = &BKE_curvemapping_add(1, 0.0f, 0.0f, 1.0f, 1.0f);
+  brush.gpencil_settings->curve_rand_strength = &BKE_curvemapping_add(1, 0.0f, 0.0f, 1.0f, 1.0f);
+  brush.gpencil_settings->curve_rand_uv = &BKE_curvemapping_add(1, 0.0f, 0.0f, 1.0f, 1.0f);
+  brush.gpencil_settings->curve_rand_hue = &BKE_curvemapping_add(1, 0.0f, 0.0f, 1.0f, 1.0f);
+  brush.gpencil_settings->curve_rand_saturation = &BKE_curvemapping_add(1, 0.0f, 0.0f, 1.0f, 1.0f);
+  brush.gpencil_settings->curve_rand_value = &BKE_curvemapping_add(1, 0.0f, 0.0f, 1.0f, 1.0f);
 }
 
 bool BKE_brush_delete(Main *bmain, Brush *brush)
@@ -756,7 +756,7 @@ bool BKE_brush_delete(Main *bmain, Brush *brush)
     return false;
   }
   if (ID_REAL_USERS(brush) <= 1 && ID_EXTRA_USERS(brush) == 0 &&
-      BKE_library_ID_is_indirectly_used(bmain, brush))
+      BKE_library_ID_is_indirectly_used(*bmain, brush))
   {
     return false;
   }
@@ -766,8 +766,8 @@ bool BKE_brush_delete(Main *bmain, Brush *brush)
   return true;
 }
 
-Brush *BKE_brush_duplicate(Main *bmain,
-                           Brush *brush,
+Brush &BKE_brush_duplicate(Main *bmain,
+                           Brush &brush,
                            eDupli_ID_Flags /*dupflag*/,
                            /*eLibIDDuplicateFlags*/ uint duplicate_options)
 {
@@ -785,8 +785,8 @@ Brush *BKE_brush_duplicate(Main *bmain,
 
   constexpr int id_copy_flag = LIB_ID_COPY_DEFAULT;
 
-  Brush *new_brush = reinterpret_cast<Brush *>(
-      BKE_id_copy_for_duplicate(bmain, &brush->id, dupflag, id_copy_flag));
+  Brush &new_brush = *reinterpret_cast<Brush *>(
+      BKE_id_copy_for_duplicate(bmain, &brush.id, dupflag, id_copy_flag));
 
   /* Currently this duplicates everything and the passed in value of `dupflag` is ignored. Ideally,
    * this should both check user preferences and do further filtering based on eDupli_ID_Flags. */
@@ -802,11 +802,11 @@ Brush *BKE_brush_duplicate(Main *bmain,
     return IDWALK_NOP;
   };
 
-  BKE_library_foreach_ID_link(bmain, &new_brush->id, dependencies_cb, nullptr, IDWALK_RECURSE);
+  BKE_library_foreach_ID_link(bmain, &new_brush.id, dependencies_cb, nullptr, IDWALK_RECURSE);
 
   if (!is_subprocess) {
     /* This code will follow into all ID links using an ID tagged with ID_TAG_NEW. */
-    BKE_libblock_relink_to_newid(bmain, &new_brush->id, ID_REMAP_SKIP_USER_CLEAR);
+    BKE_libblock_relink_to_newid(bmain, &new_brush.id, ID_REMAP_SKIP_USER_CLEAR);
 
 #ifndef NDEBUG
     /* Call to `BKE_libblock_relink_to_newid` above is supposed to have cleared all those flags. */
@@ -824,28 +824,28 @@ Brush *BKE_brush_duplicate(Main *bmain,
   return new_brush;
 }
 
-void BKE_brush_init_mesh_automasking_settings(Brush *brush)
+void BKE_brush_init_mesh_automasking_settings(Brush &brush)
 {
-  if (brush->mesh_automasking_settings == nullptr) {
-    brush->mesh_automasking_settings = MEM_new<MeshAutomaskingSettings>(__func__);
-    brush->mesh_automasking_settings->cavity_curve = BKE_paint_default_curve();
+  if (brush.mesh_automasking_settings == nullptr) {
+    brush.mesh_automasking_settings = MEM_new<MeshAutomaskingSettings>(__func__);
+    brush.mesh_automasking_settings->cavity_curve = &BKE_paint_default_curve();
   }
 }
 
-void BKE_brush_init_curves_sculpt_settings(Brush *brush)
+void BKE_brush_init_curves_sculpt_settings(Brush &brush)
 {
-  if (brush->curves_sculpt_settings == nullptr) {
-    brush->curves_sculpt_settings = MEM_new<BrushCurvesSculptSettings>(__func__);
+  if (brush.curves_sculpt_settings == nullptr) {
+    brush.curves_sculpt_settings = MEM_new<BrushCurvesSculptSettings>(__func__);
   }
-  BrushCurvesSculptSettings *settings = brush->curves_sculpt_settings;
-  settings->flag = BRUSH_CURVES_SCULPT_FLAG_INTERPOLATE_RADIUS;
-  settings->add_amount = 1;
-  settings->points_per_curve = 8;
-  settings->minimum_length = 0.01f;
-  settings->curve_length = 0.3f;
-  settings->curve_radius = 0.01f;
-  settings->density_add_attempts = 100;
-  settings->curve_parameter_falloff = BKE_curvemapping_add(1, 0.0f, 0.0f, 1.0f, 1.0f);
+  BrushCurvesSculptSettings &settings = *brush.curves_sculpt_settings;
+  settings.flag = BRUSH_CURVES_SCULPT_FLAG_INTERPOLATE_RADIUS;
+  settings.add_amount = 1;
+  settings.points_per_curve = 8;
+  settings.minimum_length = 0.01f;
+  settings.curve_length = 0.3f;
+  settings.curve_radius = 0.01f;
+  settings.density_add_attempts = 100;
+  settings.curve_parameter_falloff = &BKE_curvemapping_add(1, 0.0f, 0.0f, 1.0f, 1.0f);
 }
 
 void BKE_brush_tag_unsaved_changes(Brush *brush)
@@ -855,7 +855,7 @@ void BKE_brush_tag_unsaved_changes(Brush *brush)
   }
 }
 
-void BKE_brush_debug_print_state(Brush *br)
+void BKE_brush_debug_print_state(const Brush *br)
 {
   /* create a fake brush and set it to the defaults */
   Brush def = dna::shallow_zero_initialize();
@@ -956,41 +956,41 @@ void BKE_brush_debug_print_state(Brush *br)
 #undef BR_TEST_FLAG
 }
 
-void BKE_brush_curve_preset(Brush *b, eCurveMappingPreset preset)
+void BKE_brush_curve_preset(Brush &b, eCurveMappingPreset preset)
 {
   CurveMapping *cumap = nullptr;
   CurveMap *cuma = nullptr;
 
-  if (!b->curve_distance_falloff) {
-    b->curve_distance_falloff = BKE_curvemapping_add(1, 0, 0, 1, 1);
+  if (!b.curve_distance_falloff) {
+    b.curve_distance_falloff = &BKE_curvemapping_add(1, 0, 0, 1, 1);
   }
-  cumap = b->curve_distance_falloff;
+  cumap = b.curve_distance_falloff;
   cumap->flag &= ~CUMA_EXTEND_EXTRAPOLATE;
   cumap->preset = preset;
 
-  cuma = b->curve_distance_falloff->cm;
-  BKE_curvemap_reset(cuma, &cumap->clipr, cumap->preset, CurveMapSlopeType::Negative);
-  BKE_curvemapping_changed(cumap, false);
-  BKE_brush_tag_unsaved_changes(b);
+  cuma = b.curve_distance_falloff->cm;
+  BKE_curvemap_reset(cuma, cumap->clipr, cumap->preset, CurveMapSlopeType::Negative);
+  BKE_curvemapping_changed(*cumap, false);
+  BKE_brush_tag_unsaved_changes(&b);
 }
 
-const MTex *BKE_brush_mask_texture_get(const Brush *brush, const PaintMode paint_mode)
+const MTex &BKE_brush_mask_texture_get(const Brush *brush, const PaintMode paint_mode)
 {
   if (ELEM(paint_mode, PaintMode::Sculpt)) {
-    return &brush->mtex;
+    return brush->mtex;
   }
-  return &brush->mask_mtex;
+  return brush->mask_mtex;
 }
 
-const MTex *BKE_brush_color_texture_get(const Brush *brush, const PaintMode paint_mode)
+const MTex &BKE_brush_color_texture_get(const Brush *brush, const PaintMode paint_mode)
 {
   if (ELEM(paint_mode, PaintMode::Sculpt)) {
-    return &brush->mask_mtex;
+    return brush->mask_mtex;
   }
-  return &brush->mtex;
+  return brush->mtex;
 }
 
-static float brush_sample_tex(const Paint *paint,
+static float brush_sample_tex(const Paint &paint,
                               const Brush *br,
                               const MTex &mtex,
                               const float3 &point,
@@ -1000,7 +1000,7 @@ static float brush_sample_tex(const Paint *paint,
                               float4 &r_rgba)
 {
   float intensity = 1.0f;
-  const bke::PaintRuntime &paint_runtime = *paint->runtime;
+  const bke::PaintRuntime &paint_runtime = *paint.runtime;
   if (mtex.brush_map_mode == MTEX_MAP_MODE_3D) {
     /* Get strength by feeding the vertex
      * location directly into a texture */
@@ -1088,15 +1088,15 @@ static float brush_sample_tex(const Paint *paint,
   return intensity;
 }
 
-float BKE_brush_sample_tex_3d(const Paint *paint,
-                              const Brush *br,
+float BKE_brush_sample_tex_3d(const Paint &paint,
+                              const Brush &br,
                               const MTex *mtex,
                               const float3 &point,
                               const int thread,
                               ImagePool *pool,
                               float4 &r_rgba)
 {
-  const bke::PaintRuntime *paint_runtime = paint->runtime;
+  const bke::PaintRuntime *paint_runtime = paint.runtime;
   float intensity = 1.0f;
   bool hasrgb = false;
 
@@ -1104,10 +1104,10 @@ float BKE_brush_sample_tex_3d(const Paint *paint,
     intensity = 1.0f;
   }
   else {
-    intensity = brush_sample_tex(paint, br, *mtex, point, thread, pool, hasrgb, r_rgba);
+    intensity = brush_sample_tex(paint, &br, *mtex, point, thread, pool, hasrgb, r_rgba);
   }
 
-  intensity += br->texture_sample_bias;
+  intensity += br.texture_sample_bias;
 
   if (!hasrgb) {
     r_rgba[0] = intensity;
@@ -1124,7 +1124,7 @@ float BKE_brush_sample_tex_3d(const Paint *paint,
 }
 
 float BKE_brush_sample_masktex(const Paint *paint,
-                               Brush *br,
+                               const Brush *br,
                                const MTex *mtex,
                                const float2 &point,
                                const float pressure,
@@ -1140,7 +1140,7 @@ float BKE_brush_sample_masktex(const Paint *paint,
   bool dummy_hasrgb;
   float4 dummy_rgba;
   float intensity = brush_sample_tex(
-      paint, br, *mtex, float3(point.x, point.y, 0.0f), thread, pool, dummy_hasrgb, dummy_rgba);
+      *paint, br, *mtex, float3(point.x, point.y, 0.0f), thread, pool, dummy_hasrgb, dummy_rgba);
 
   CLAMP(intensity, 0.0f, 1.0f);
 
@@ -1162,7 +1162,7 @@ float BKE_brush_sample_masktex(const Paint *paint,
 /** \name Unified Settings
  * \{ */
 
-bool BKE_brush_use_unified_size(const Paint * /*paint*/, const Brush *brush)
+bool BKE_brush_use_unified_size(const Paint & /*paint*/, const Brush *brush)
 {
   /* In the case of having no active brush (e.g. for non-brush tools), default to the scene level
    * settings */
@@ -1173,7 +1173,7 @@ bool BKE_brush_use_unified_size(const Paint * /*paint*/, const Brush *brush)
   return brush->unified_paint_flags & BRUSH_USE_UNIFIED_PAINT_SIZE;
 }
 
-bool BKE_brush_use_unified_strength(const Paint * /*paint*/, const Brush *brush)
+bool BKE_brush_use_unified_strength(const Paint & /*paint*/, const Brush *brush)
 {
   /* In the case of having no active brush (e.g. for non-brush tools), default to the scene level
    * settings */
@@ -1250,29 +1250,29 @@ float3 BKE_brush_secondary_color_get(const Paint *paint, const Brush *brush)
 void BKE_brush_color_set(Paint *paint, Brush *brush, const float3 &color)
 {
   if (BKE_brush_use_unified_color(paint, brush)) {
-    UnifiedPaintSettings *ups = &paint->unified_paint_settings;
-    copy_v3_v3(ups->color, color);
+    UnifiedPaintSettings &ups = paint->unified_paint_settings;
+    copy_v3_v3(ups.color, color);
     BKE_brush_color_sync_legacy(ups);
   }
   else {
     copy_v3_v3(brush->color, color);
     BKE_brush_tag_unsaved_changes(brush);
-    BKE_brush_color_sync_legacy(brush);
+    BKE_brush_color_sync_legacy(*brush);
   }
 }
 
-void BKE_brush_color_sync_legacy(Brush *brush)
+void BKE_brush_color_sync_legacy(Brush &brush)
 {
   /* For forward compatibility. */
-  linearrgb_to_srgb_v3_v3(brush->rgb, brush->color);
-  linearrgb_to_srgb_v3_v3(brush->secondary_rgb, brush->secondary_color);
+  linearrgb_to_srgb_v3_v3(brush.rgb, brush.color);
+  linearrgb_to_srgb_v3_v3(brush.secondary_rgb, brush.secondary_color);
 }
 
-void BKE_brush_color_sync_legacy(UnifiedPaintSettings *ups)
+void BKE_brush_color_sync_legacy(UnifiedPaintSettings &ups)
 {
   /* For forward compatibility. */
-  linearrgb_to_srgb_v3_v3(ups->rgb, ups->color);
-  linearrgb_to_srgb_v3_v3(ups->secondary_rgb, ups->secondary_color);
+  linearrgb_to_srgb_v3_v3(ups.rgb, ups.color);
+  linearrgb_to_srgb_v3_v3(ups.secondary_rgb, ups.secondary_color);
 }
 
 /* Be careful about setting size and unprojected size because they depend on one another these
@@ -1282,15 +1282,15 @@ void BKE_brush_color_sync_legacy(UnifiedPaintSettings *ups)
  * the ratio of change of the size to change the unprojected radius. Not completely convinced that
  * is correct. In any case, a better solution is needed to prevent inconsistency. */
 
-void BKE_brush_size_set(Paint *paint, Brush *brush, int size)
+void BKE_brush_size_set(Paint &paint, Brush *brush, int size)
 {
-  UnifiedPaintSettings *ups = &paint->unified_paint_settings;
+  UnifiedPaintSettings &ups = paint.unified_paint_settings;
 
   /* make sure range is sane */
   CLAMP(size, 1, MAX_BRUSH_PIXEL_DIAMETER);
 
   if (BKE_brush_use_unified_size(paint, brush)) {
-    ups->size = size;
+    ups.size = size;
   }
   else {
     brush->size = size;
@@ -1298,68 +1298,68 @@ void BKE_brush_size_set(Paint *paint, Brush *brush, int size)
   }
 }
 
-int BKE_brush_size_get(const Paint *paint, const Brush *brush)
+int BKE_brush_size_get(const Paint &paint, const Brush *brush)
 {
-  const UnifiedPaintSettings *ups = &paint->unified_paint_settings;
+  const UnifiedPaintSettings &ups = paint.unified_paint_settings;
 
   if (BKE_brush_use_unified_size(paint, brush)) {
-    return ups->size;
+    return ups.size;
   }
   return brush->size;
 }
 
-float BKE_brush_radius_get(const Paint *paint, const Brush *brush)
+float BKE_brush_radius_get(const Paint &paint, const Brush *brush)
 {
   return BKE_brush_size_get(paint, brush) / 2.0f;
 }
 
-bool BKE_brush_use_locked_size(const Paint *paint, const Brush *brush)
+bool BKE_brush_use_locked_size(const Paint &paint, const Brush &brush)
 {
-  const short us_flag = paint->unified_paint_settings.flag;
+  const short us_flag = paint.unified_paint_settings.flag;
 
-  return (brush->unified_paint_flags & BRUSH_USE_UNIFIED_PAINT_SIZE) ?
+  return (brush.unified_paint_flags & BRUSH_USE_UNIFIED_PAINT_SIZE) ?
              (us_flag & UNIFIED_PAINT_BRUSH_LOCK_SIZE) != 0 :
-             (brush->flag & BRUSH_LOCK_SIZE) != 0;
+             (brush.flag & BRUSH_LOCK_SIZE) != 0;
 }
 
-bool BKE_brush_use_size_pressure(const Brush *brush)
+bool BKE_brush_use_size_pressure(const Brush &brush)
 {
-  return brush->flag & BRUSH_SIZE_PRESSURE;
+  return brush.flag & BRUSH_SIZE_PRESSURE;
 }
 
-bool BKE_brush_use_alpha_pressure(const Brush *brush)
+bool BKE_brush_use_alpha_pressure(const Brush &brush)
 {
-  return brush->flag & BRUSH_ALPHA_PRESSURE;
+  return brush.flag & BRUSH_ALPHA_PRESSURE;
 }
 
-void BKE_brush_unprojected_size_set(Paint *paint, Brush *brush, float unprojected_size)
+void BKE_brush_unprojected_size_set(Paint &paint, Brush &brush, float unprojected_size)
 {
-  UnifiedPaintSettings *ups = &paint->unified_paint_settings;
+  UnifiedPaintSettings &ups = paint.unified_paint_settings;
 
-  if (BKE_brush_use_unified_size(paint, brush)) {
-    ups->unprojected_size = unprojected_size;
+  if (BKE_brush_use_unified_size(paint, &brush)) {
+    ups.unprojected_size = unprojected_size;
   }
   else {
-    brush->unprojected_size = unprojected_size;
-    BKE_brush_tag_unsaved_changes(brush);
+    brush.unprojected_size = unprojected_size;
+    BKE_brush_tag_unsaved_changes(&brush);
   }
 }
 
-float BKE_brush_unprojected_size_get(const Paint *paint, const Brush *brush)
+float BKE_brush_unprojected_size_get(const Paint &paint, const Brush *brush)
 {
-  const UnifiedPaintSettings *ups = &paint->unified_paint_settings;
+  const UnifiedPaintSettings &ups = paint.unified_paint_settings;
   if (BKE_brush_use_unified_size(paint, brush)) {
-    return ups->unprojected_size;
+    return ups.unprojected_size;
   }
   return brush->unprojected_size;
 }
 
-float BKE_brush_unprojected_radius_get(const Paint *paint, const Brush *brush)
+float BKE_brush_unprojected_radius_get(const Paint &paint, const Brush *brush)
 {
   return BKE_brush_unprojected_size_get(paint, brush) / 2.0f;
 }
 
-void BKE_brush_scale_unprojected_size(float *unprojected_size,
+void BKE_brush_scale_unprojected_size(float &unprojected_size,
                                       int new_brush_size,
                                       int old_brush_size)
 {
@@ -1368,10 +1368,10 @@ void BKE_brush_scale_unprojected_size(float *unprojected_size,
   if (old_brush_size != 0) {
     scale /= float(old_brush_size);
   }
-  (*unprojected_size) *= scale;
+  (unprojected_size) *= scale;
 }
 
-void BKE_brush_scale_size(int *r_brush_size,
+void BKE_brush_scale_size(int &r_brush_size,
                           float new_unprojected_size,
                           float old_unprojected_size)
 {
@@ -1380,72 +1380,70 @@ void BKE_brush_scale_size(int *r_brush_size,
   if (old_unprojected_size != 0) {
     scale /= new_unprojected_size;
   }
-  (*r_brush_size) = int(float(*r_brush_size) * scale);
+  (r_brush_size) = int(float(r_brush_size) * scale);
 }
 
-void BKE_brush_alpha_set(Paint *paint, Brush *brush, float alpha)
+void BKE_brush_alpha_set(Paint &paint, Brush &brush, float alpha)
 {
-  UnifiedPaintSettings *ups = &paint->unified_paint_settings;
+  UnifiedPaintSettings &ups = paint.unified_paint_settings;
 
-  if (BKE_brush_use_unified_strength(paint, brush)) {
-    ups->alpha = alpha;
+  if (BKE_brush_use_unified_strength(paint, &brush)) {
+    ups.alpha = alpha;
   }
   else {
-    brush->alpha = alpha;
-    BKE_brush_tag_unsaved_changes(brush);
+    brush.alpha = alpha;
+    BKE_brush_tag_unsaved_changes(&brush);
   }
 }
 
-float BKE_brush_alpha_get(const Paint *paint, const Brush *brush)
+float BKE_brush_alpha_get(const Paint &paint, const Brush *brush)
 {
-  const UnifiedPaintSettings *ups = &paint->unified_paint_settings;
+  const UnifiedPaintSettings &ups = paint.unified_paint_settings;
 
   if (BKE_brush_use_unified_strength(paint, brush)) {
-    return ups->alpha;
+    return ups.alpha;
   }
   return brush->alpha;
 }
 
-float BKE_brush_weight_get(const Paint *paint, const Brush *brush)
+float BKE_brush_weight_get(const Paint &paint, const Brush &brush)
 {
-  const UnifiedPaintSettings *ups = &paint->unified_paint_settings;
+  const UnifiedPaintSettings &ups = paint.unified_paint_settings;
 
-  return (brush->unified_paint_flags & BRUSH_USE_UNIFIED_PAINT_WEIGHT) ? ups->weight :
-                                                                         brush->weight;
+  return (brush.unified_paint_flags & BRUSH_USE_UNIFIED_PAINT_WEIGHT) ? ups.weight : brush.weight;
 }
 
-void BKE_brush_weight_set(Paint *paint, Brush *brush, float value)
+void BKE_brush_weight_set(Paint &paint, Brush &brush, float value)
 {
-  UnifiedPaintSettings *ups = &paint->unified_paint_settings;
+  UnifiedPaintSettings &ups = paint.unified_paint_settings;
 
-  if (brush->unified_paint_flags & BRUSH_USE_UNIFIED_PAINT_WEIGHT) {
-    ups->weight = value;
+  if (brush.unified_paint_flags & BRUSH_USE_UNIFIED_PAINT_WEIGHT) {
+    ups.weight = value;
   }
   else {
-    brush->weight = value;
-    BKE_brush_tag_unsaved_changes(brush);
+    brush.weight = value;
+    BKE_brush_tag_unsaved_changes(&brush);
   }
 }
 
-int BKE_brush_input_samples_get(const Paint *paint, const Brush *brush)
+int BKE_brush_input_samples_get(const Paint &paint, const Brush &brush)
 {
-  const UnifiedPaintSettings *ups = &paint->unified_paint_settings;
+  const UnifiedPaintSettings &ups = paint.unified_paint_settings;
 
-  return (brush->unified_paint_flags & BRUSH_USE_UNIFIED_PAINT_INPUT_SAMPLES) ?
-             ups->input_samples :
-             brush->input_samples;
+  return (brush.unified_paint_flags & BRUSH_USE_UNIFIED_PAINT_INPUT_SAMPLES) ? ups.input_samples :
+                                                                               brush.input_samples;
 }
 
-void BKE_brush_input_samples_set(Paint *paint, Brush *brush, int value)
+void BKE_brush_input_samples_set(Paint &paint, Brush &brush, int value)
 {
-  UnifiedPaintSettings *ups = &paint->unified_paint_settings;
+  UnifiedPaintSettings &ups = paint.unified_paint_settings;
 
-  if (brush->unified_paint_flags & BRUSH_USE_UNIFIED_PAINT_INPUT_SAMPLES) {
-    ups->input_samples = value;
+  if (brush.unified_paint_flags & BRUSH_USE_UNIFIED_PAINT_INPUT_SAMPLES) {
+    ups.input_samples = value;
   }
   else {
-    brush->input_samples = value;
-    BKE_brush_tag_unsaved_changes(brush);
+    brush.input_samples = value;
+    BKE_brush_tag_unsaved_changes(&brush);
   }
 }
 
@@ -1467,7 +1465,7 @@ float2 BKE_brush_jitter_pos(const Paint &paint, const Brush &brush, const float2
     spread = 1.0;
   }
   else {
-    diameter = 2 * BKE_brush_radius_get(&paint, &brush);
+    diameter = 2 * BKE_brush_radius_get(paint, &brush);
     spread = brush.jitter;
   }
   /* find random position within a circle of diameter 1 */
@@ -1475,9 +1473,9 @@ float2 BKE_brush_jitter_pos(const Paint &paint, const Brush &brush, const float2
                 pos[1] + 2 * rand_pos[1] * diameter * spread);
 }
 
-void BKE_brush_randomize_texture_coords(Paint *paint, bool mask)
+void BKE_brush_randomize_texture_coords(Paint &paint, bool mask)
 {
-  bke::PaintRuntime &paint_runtime = *paint->runtime;
+  bke::PaintRuntime &paint_runtime = *paint.runtime;
   /* we multiply with brush radius as an optimization for the brush
    * texture sampling functions */
   if (mask) {
@@ -1521,7 +1519,7 @@ void BKE_brush_calc_curve_factors(const eBrushCurvePreset preset,
           factors[i] = 0.0f;
           continue;
         }
-        factors[i] *= BKE_curvemapping_evaluateF(cumap, 0, distance * radius_rcp);
+        factors[i] *= BKE_curvemapping_evaluateF(*cumap, 0, distance * radius_rcp);
       }
       break;
     }
@@ -1653,7 +1651,7 @@ float BKE_brush_curve_strength(const eBrushCurvePreset preset,
 
   switch (preset) {
     case BRUSH_CURVE_CUSTOM:
-      strength = BKE_curvemapping_evaluateF(cumap, 0, 1.0f - p);
+      strength = BKE_curvemapping_evaluateF(*cumap, 0, 1.0f - p);
       break;
     case BRUSH_CURVE_SHARP:
       strength = p * p;
@@ -1687,13 +1685,13 @@ float BKE_brush_curve_strength(const eBrushCurvePreset preset,
   return strength;
 }
 
-float BKE_brush_curve_strength(const Brush *br, float p, const float len)
+float BKE_brush_curve_strength(const Brush &br, float p, const float len)
 {
   return BKE_brush_curve_strength(
-      eBrushCurvePreset(br->curve_distance_falloff_preset), br->curve_distance_falloff, p, len);
+      eBrushCurvePreset(br.curve_distance_falloff_preset), br.curve_distance_falloff, p, len);
 }
 
-float BKE_brush_curve_strength_clamped(const Brush *br, float p, const float len)
+float BKE_brush_curve_strength_clamped(const Brush &br, float p, const float len)
 {
   float strength = BKE_brush_curve_strength(br, p, len);
 
@@ -1703,13 +1701,13 @@ float BKE_brush_curve_strength_clamped(const Brush *br, float p, const float len
 }
 
 /* TODO: should probably be unified with BrushPainter stuff? */
-static bool brush_gen_texture(const Brush *br,
+static bool brush_gen_texture(const Brush &br,
                               const int side,
                               const bool use_secondary,
                               float *rect)
 {
-  const MTex *mtex = (use_secondary) ? &br->mask_mtex : &br->mtex;
-  if (mtex->tex == nullptr) {
+  const MTex &mtex = *((use_secondary) ? &br.mask_mtex : &br.mtex);
+  if (mtex.tex == nullptr) {
     return false;
   }
 
@@ -1724,7 +1722,7 @@ static bool brush_gen_texture(const Brush *br,
 
       float intensity;
       float rgba_dummy[4];
-      RE_texture_evaluate(mtex, co, 0, nullptr, false, false, &intensity, rgba_dummy);
+      RE_texture_evaluate(&mtex, co, 0, nullptr, false, false, &intensity, rgba_dummy);
 
       rect[iy * side + ix] = intensity;
     }
@@ -1733,19 +1731,19 @@ static bool brush_gen_texture(const Brush *br,
   return true;
 }
 
-ImBuf *BKE_brush_gen_radial_control_imbuf(Brush *br, bool secondary, bool display_gradient)
+ImBuf &BKE_brush_gen_radial_control_imbuf(Brush &br, bool secondary, bool display_gradient)
 {
   int side = 512;
   int half = side / 2;
 
-  BKE_curvemapping_init(br->curve_distance_falloff);
+  BKE_curvemapping_init(br.curve_distance_falloff);
 
-  ImBuf *im = IMB_allocImBuf(side, side, ImBufFlags::FloatData);
+  ImBuf &im = *IMB_allocImBuf(side, side, ImBufFlags::FloatData);
 
-  const bool have_texture = brush_gen_texture(br, side, secondary, im->float_data_for_write());
+  const bool have_texture = brush_gen_texture(br, side, secondary, im.float_data_for_write());
 
   if (display_gradient || have_texture) {
-    float *float_data = im->float_data_for_write();
+    float *float_data = im.float_data_for_write();
     for (int i = 0; i < side; i++) {
       for (int j = 0; j < side; j++) {
         const float magn = sqrtf(pow2f(i - half) + pow2f(j - half));

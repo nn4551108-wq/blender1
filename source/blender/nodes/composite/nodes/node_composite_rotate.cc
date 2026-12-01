@@ -59,8 +59,8 @@ static void node_declare(NodeDeclarationBuilder &b)
 static void node_init(bNodeTree * /*ntree*/, bNode *node)
 {
   /* Unused, kept for forward compatibility. */
-  NodeRotateData *data = MEM_new<NodeRotateData>(__func__);
-  node->storage = data;
+  NodeRotateData &data = *MEM_new<NodeRotateData>(__func__);
+  node->storage = &data;
 }
 
 using namespace blender::compositor;
@@ -88,7 +88,7 @@ class RotateOperation : public NodeOperation {
     output.get_realization_options().extension_y = this->get_extension_mode_y();
   }
 
-  Interpolation get_interpolation()
+  Interpolation get_interpolation() const
   {
     const CMPNodeInterpolation interpolation = CMPNodeInterpolation(
         this->get_input("Interpolation").get_single_value_default<MenuValue>().value);
@@ -106,7 +106,7 @@ class RotateOperation : public NodeOperation {
     return Interpolation::Nearest;
   }
 
-  Extension get_extension_mode_x()
+  Extension get_extension_mode_x() const
   {
     const CMPExtensionMode extension_x = CMPExtensionMode(
         this->get_input("Extension X").get_single_value_default<MenuValue>().value);
@@ -122,7 +122,7 @@ class RotateOperation : public NodeOperation {
     return Extension::Clip;
   }
 
-  Extension get_extension_mode_y()
+  Extension get_extension_mode_y() const
   {
     const CMPExtensionMode extension_y = CMPExtensionMode(
         this->get_input("Extension Y").get_single_value_default<MenuValue>().value);
@@ -153,7 +153,7 @@ static void node_register()
 {
   static bke::bNodeType ntype;
 
-  cmp_node_type_base(&ntype, "CompositorNodeRotate"_ustr, CMP_NODE_ROTATE);
+  cmp_node_type_base(ntype, "CompositorNodeRotate"_ustr, CMP_NODE_ROTATE);
   ntype.ui_name = "Rotate";
   ntype.ui_description = "Rotate image by specified angle";
   ntype.enum_name_legacy = "ROTATE";

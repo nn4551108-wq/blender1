@@ -81,13 +81,13 @@ Relation *DepsgraphRelationBuilder::add_relation(const TimeSourceKey &key_from,
 template<typename KeyType>
   requires(!std::is_same_v<KeyType, TimeSourceKey>)
 Relation *DepsgraphRelationBuilder::add_node_handle_relation(const KeyType &key_from,
-                                                             const DepsNodeHandle *handle,
+                                                             const DepsNodeHandle &handle,
                                                              const char *description,
                                                              int flags)
 {
   Node *node_from = get_node(key_from);
   OperationNode *op_from = node_from ? node_from->get_exit_operation() : nullptr;
-  OperationNode *op_to = handle->node->get_entry_operation();
+  OperationNode *op_to = handle.node->get_entry_operation();
   if (op_from != nullptr && op_to != nullptr) {
     return add_operation_relation(op_from, op_to, description, flags);
   }
@@ -127,7 +127,7 @@ Relation *DepsgraphRelationBuilder::add_depends_on_transform_relation(ID *id,
                                                                       int flags)
 {
   if (GS(id->name) == ID_OB) {
-    Object *object = reinterpret_cast<Object *>(id);
+    const Object *object = reinterpret_cast<Object *>(id);
     if (rigidbody_object_depends_on_evaluated_geometry(object->rigidbody_object)) {
       OperationKey transform_key(&object->id, NodeType::TRANSFORM, OperationCode::TRANSFORM_EVAL);
       return add_relation(transform_key, key_to, description, flags);
@@ -158,8 +158,8 @@ bool DepsgraphRelationBuilder::is_same_bone_dependency(const KeyFrom &key_from,
   if (node_from == nullptr || node_to == nullptr) {
     return false;
   }
-  OperationNode *op_from = node_from->get_exit_operation();
-  OperationNode *op_to = node_to->get_entry_operation();
+  const OperationNode *op_from = node_from->get_exit_operation();
+  const OperationNode *op_to = node_to->get_entry_operation();
   if (op_from == nullptr || op_to == nullptr) {
     return false;
   }
@@ -189,8 +189,8 @@ bool DepsgraphRelationBuilder::is_same_nodetree_node_dependency(const KeyFrom &k
   if (node_from == nullptr || node_to == nullptr) {
     return false;
   }
-  OperationNode *op_from = node_from->get_exit_operation();
-  OperationNode *op_to = node_to->get_entry_operation();
+  const OperationNode *op_from = node_from->get_exit_operation();
+  const OperationNode *op_to = node_to->get_entry_operation();
   if (op_from == nullptr || op_to == nullptr) {
     return false;
   }

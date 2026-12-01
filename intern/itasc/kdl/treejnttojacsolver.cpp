@@ -21,7 +21,7 @@ TreeJntToJacSolver::~TreeJntToJacSolver() {
 }
 
 int TreeJntToJacSolver::JntToJac(const JntArray& q_in, Jacobian& jac,
-        const std::string& segmentname) {
+        const std::string& segmentname) const {
     //First we check all the sizes:
     if (q_in.rows() != tree.getNrOfJoints() || jac.columns()
             != tree.getNrOfJoints())

@@ -40,9 +40,9 @@ struct AccessibilityPropertyName {
 }  // anonymous namespace
 
 static std::optional<AccessibilityPropertyName> parse_accessibility_property_name(
-    IDProperty *prop, bool allow_unicode)
+    const IDProperty &prop, bool allow_unicode)
 {
-  std::vector<std::string> property_tokens = pxr::TfStringTokenize(prop->name, ":");
+  std::vector<std::string> property_tokens = pxr::TfStringTokenize(prop.name, ":");
 
   /* First check if the property name matches the UsdUIAccessibility format exactly. */
   if (property_tokens.size() == 3) {
@@ -108,8 +108,8 @@ static std::string get_mesh_active_uvlayer_name(const Object *ob)
     return "";
   }
 
-  const Mesh *mesh = id_cast<Mesh *>(ob->data);
-  return mesh->active_uv_map_name();
+  const Mesh &mesh = *id_cast<Mesh *>(ob->data);
+  return mesh.active_uv_map_name();
 }
 
 template<typename USDT>
@@ -292,13 +292,13 @@ pxr::SdfPath USDAbstractWriter::get_proto_material_root_path(const HierarchyCont
 }
 
 pxr::UsdShadeMaterial USDAbstractWriter::ensure_usd_material_created(
-    const HierarchyContext &context, Material *material) const
+    const HierarchyContext &context, const Material &material) const
 {
   pxr::UsdStageRefPtr stage = usd_export_context_.stage;
 
   /* Construct the material. */
   pxr::TfToken material_name(
-      make_safe_name(material->id.name + 2, usd_export_context_.export_params.allow_unicode));
+      make_safe_name(material.id.name + 2, usd_export_context_.export_params.allow_unicode));
   pxr::SdfPath usd_path = pxr::UsdGeomScope::Define(stage, get_material_library_path())
                               .GetPath()
                               .AppendChild(material_name);
@@ -313,15 +313,15 @@ pxr::UsdShadeMaterial USDAbstractWriter::ensure_usd_material_created(
       usd_export_context_, usd_path, material, active_uv, reports());
 
   auto prim = usd_material.GetPrim();
-  add_to_prim_map(prim.GetPath(), &material->id);
-  write_id_properties(prim, material->id, get_export_time_code());
+  add_to_prim_map(prim.GetPath(), &material.id);
+  write_id_properties(prim, material.id, get_export_time_code());
   colorspace_apply_to_prim(prim);
 
   return usd_material;
 }
 
 pxr::UsdShadeMaterial USDAbstractWriter::ensure_usd_material(const HierarchyContext &context,
-                                                             Material *material) const
+                                                             const Material &material) const
 {
   pxr::UsdShadeMaterial library_material = ensure_usd_material_created(context, material);
 
@@ -464,7 +464,7 @@ void USDAbstractWriter::write_user_properties(const pxr::UsdPrim &prim,
     }
 
     if (auto accessibility_property_name = parse_accessibility_property_name(
-            prop, usd_export_context_.export_params.allow_unicode))
+            *prop, usd_export_context_.export_params.allow_unicode))
     {
       if (prop->type == IDP_STRING && prop->data.pointer) {
         write_accessibility_property(

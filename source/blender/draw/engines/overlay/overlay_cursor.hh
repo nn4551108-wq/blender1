@@ -54,12 +54,12 @@ class Cursor : Overlay {
 
     /* TODO(fclem): This is against design. Sync shouldn't depend on view. */
     if (state.is_space_v3d()) {
-      const View3DCursor *cursor = &state.scene->cursor;
+      const View3DCursor &cursor = state.scene->cursor;
       rotation = float3x3(float4x4(state.rv3d->viewmat).view<3, 3>()) *
-                 math::from_rotation<float3x3>(cursor->rotation());
+                 math::from_rotation<float3x3>(cursor.rotation());
 
       eV3DProjStatus status = ED_view3d_project_int_global(
-          state.region, cursor->location, pixel_coord, V3D_PROJ_TEST_CLIP_NEAR);
+          *state.region, cursor.location, pixel_coord, V3D_PROJ_TEST_CLIP_NEAR);
       if (status != V3D_PROJ_RET_OK) {
         /* Clipped. */
         enabled_ = false;
@@ -67,9 +67,9 @@ class Cursor : Overlay {
       }
     }
     else {
-      const SpaceImage *sima = reinterpret_cast<const SpaceImage *>(state.space_data);
+      const SpaceImage &sima = *reinterpret_cast<const SpaceImage *>(state.space_data);
       ui::view2d_view_to_region(
-          &state.region->v2d, sima->cursor[0], sima->cursor[1], &pixel_coord[0], &pixel_coord[1]);
+          &state.region->v2d, sima.cursor[0], sima.cursor[1], &pixel_coord[0], &pixel_coord[1]);
     }
 
     float4x4 cursor_mat = math::from_scale<float4x4>(float2(U.widget_unit));
@@ -101,11 +101,11 @@ class Cursor : Overlay {
     int3 vert_stride_count_circle = {1, 9999 /* Doesn't matter. */, 0};
 
     if (state.is_space_v3d()) {
-      const View3DCursor *cursor = &state.scene->cursor;
-      const float scale = ED_view3d_pixel_size_no_ui_scale(state.rv3d, cursor->location);
+      const View3DCursor &cursor = state.scene->cursor;
+      const float scale = ED_view3d_pixel_size_no_ui_scale(*state.rv3d, cursor.location);
       /* Only draw the axes lines in 3D with the correct perspective. */
       float4x4 cursor_mat = math::from_loc_rot_scale<float4x4>(
-          cursor->location, cursor->rotation(), float3(scale * U.widget_unit));
+          cursor.location, cursor.rotation(), float3(scale * U.widget_unit));
 
       float4x4 mvp_lines = float4x4(state.rv3d->winmat) * float4x4(state.rv3d->viewmat) *
                            cursor_mat;
@@ -132,19 +132,19 @@ class Cursor : Overlay {
       return;
     }
 
-    GPU_framebuffer_bind(framebuffer);
+    GPU_framebuffer_bind(*framebuffer);
     manager.submit(ps_);
   }
 
  private:
-  bool is_cursor_visible_3d(const State &state)
+  bool is_cursor_visible_3d(const State &state) const
   {
     if (G.moving & G_TRANSFORM_CURSOR) {
       return true;
     }
 
-    const View3D *v3d = state.v3d;
-    if ((v3d->flag2 & V3D_HIDE_OVERLAYS) || (v3d->overlay.flag & V3D_OVERLAY_HIDE_CURSOR)) {
+    const View3D &v3d = *state.v3d;
+    if ((v3d.flag2 & V3D_HIDE_OVERLAYS) || (v3d.overlay.flag & V3D_OVERLAY_HIDE_CURSOR)) {
       return false;
     }
 
@@ -191,8 +191,8 @@ class Cursor : Overlay {
     if (space_link->spacetype != SPACE_IMAGE) {
       return false;
     }
-    SpaceImage *sima = reinterpret_cast<SpaceImage *>(space_link);
-    switch (sima->mode) {
+    const SpaceImage &sima = *reinterpret_cast<SpaceImage *>(space_link);
+    switch (sima.mode) {
       case SI_MODE_VIEW:
         return false;
         break;
@@ -204,7 +204,7 @@ class Cursor : Overlay {
       case SI_MODE_UV:
         break;
     }
-    return (sima->overlay.flag & SI_OVERLAY_SHOW_OVERLAYS) != 0;
+    return (sima.overlay.flag & SI_OVERLAY_SHOW_OVERLAYS) != 0;
   }
 };
 

@@ -21,12 +21,12 @@ struct Depsgraph;
 /* Backup of sound datablocks runtime data. */
 class SoundBackup {
  public:
-  SoundBackup(const Depsgraph *depsgraph);
+  SoundBackup(const Depsgraph &depsgraph);
 
   void reset();
 
-  void init_from_sound(bSound *sound);
-  void restore_to_sound(bSound *sound);
+  void init_from_sound(const bSound *sound);
+  void restore_to_sound(const bSound *sound);
 
   AUD_Sound cache;
   AUD_Sound playback_handle;

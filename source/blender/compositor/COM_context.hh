@@ -71,7 +71,7 @@ class Context {
   virtual Domain get_compositing_domain() const = 0;
 
   /* Write the result of the compositor viewer. */
-  virtual void write_viewer(Result &viewer_result) = 0;
+  virtual void write_viewer(const Result &viewer_result) = 0;
 
   /* True if the compositor should use GPU acceleration. */
   virtual bool use_gpu() const = 0;
@@ -104,7 +104,7 @@ class Context {
   virtual void populate_meta_data_for_pass(const Scene *scene,
                                            int view_layer_id,
                                            const char *pass_name,
-                                           MetaData &meta_data) const;
+                                           const MetaData &meta_data) const;
 
   /* Get a pointer to the render context of this context. A render context stores information about
    * the current render. It might be null if the compositor is not being evaluated as part of a

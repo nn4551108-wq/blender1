@@ -19,25 +19,25 @@ struct libmv_Features {
 
 namespace {
 
-libmv_Features* libmv_featuresFromVector(
+libmv_Features& libmv_featuresFromVector(
     const libmv::vector<Feature>& features) {
-  libmv_Features* libmv_features = LIBMV_STRUCT_NEW(libmv_Features, 1);
+  libmv_Features& libmv_features = *LIBMV_STRUCT_NEW(libmv_Features, 1);
   int count = features.size();
   if (count) {
-    libmv_features->features = LIBMV_STRUCT_NEW(Feature, count);
+    libmv_features.features = LIBMV_STRUCT_NEW(Feature, count);
     for (int i = 0; i < count; i++) {
-      libmv_features->features[i] = features.at(i);
+      libmv_features.features[i] = features.at(i);
     }
   } else {
-    libmv_features->features = NULL;
+    libmv_features.features = NULL;
   }
-  libmv_features->count = count;
+  libmv_features.count = count;
   return libmv_features;
 }
 
-void libmv_convertDetectorOptions(libmv_DetectOptions* options,
+void libmv_convertDetectorOptions(libmv_DetectOptions& options,
                                   DetectOptions* detector_options) {
-  switch (options->detector) {
+  switch (options.detector) {
 #define LIBMV_CONVERT(the_detector)                                            \
   case LIBMV_DETECTOR_##the_detector:                                          \
     detector_options->type = DetectOptions::the_detector;                      \
@@ -47,12 +47,12 @@ void libmv_convertDetectorOptions(libmv_DetectOptions* options,
     LIBMV_CONVERT(HARRIS)
 #undef LIBMV_CONVERT
   }
-  detector_options->margin = options->margin;
-  detector_options->min_distance = options->min_distance;
-  detector_options->fast_min_trackness = options->fast_min_trackness;
-  detector_options->moravec_max_count = options->moravec_max_count;
-  detector_options->moravec_pattern = options->moravec_pattern;
-  detector_options->harris_threshold = options->harris_threshold;
+  detector_options->margin = options.margin;
+  detector_options->min_distance = options.min_distance;
+  detector_options->fast_min_trackness = options.fast_min_trackness;
+  detector_options->moravec_max_count = options.moravec_max_count;
+  detector_options->moravec_pattern = options.moravec_pattern;
+  detector_options->harris_threshold = options.harris_threshold;
 }
 
 }  // namespace
@@ -64,18 +64,18 @@ libmv_Features* libmv_detectFeaturesByte(const unsigned char* image_buffer,
                                          libmv_DetectOptions* options) {
   // Prepare the image.
   FloatImage image;
-  libmv_byteBufferToFloatImage(image_buffer, width, height, channels, &image);
+  libmv_byteBufferToFloatImage(image_buffer, width, height, channels, image);
 
   // Configure detector.
   DetectOptions detector_options;
-  libmv_convertDetectorOptions(options, &detector_options);
+  libmv_convertDetectorOptions(*options, &detector_options);
 
   // Run the detector.
   libmv::vector<Feature> detected_features;
   Detect(image, detector_options, &detected_features);
 
   // Convert result to C-API.
-  libmv_Features* result = libmv_featuresFromVector(detected_features);
+  libmv_Features* result = &libmv_featuresFromVector(detected_features);
   return result;
 }
 
@@ -86,18 +86,18 @@ libmv_Features* libmv_detectFeaturesFloat(const float* image_buffer,
                                           libmv_DetectOptions* options) {
   // Prepare the image.
   FloatImage image;
-  libmv_floatBufferToFloatImage(image_buffer, width, height, channels, &image);
+  libmv_floatBufferToFloatImage(image_buffer, width, height, channels, image);
 
   // Configure detector.
   DetectOptions detector_options;
-  libmv_convertDetectorOptions(options, &detector_options);
+  libmv_convertDetectorOptions(*options, &detector_options);
 
   // Run the detector.
   libmv::vector<Feature> detected_features;
   Detect(image, detector_options, &detected_features);
 
   // Convert result to C-API.
-  libmv_Features* result = libmv_featuresFromVector(detected_features);
+  libmv_Features* result = &libmv_featuresFromVector(detected_features);
   return result;
 }
 
@@ -118,7 +118,7 @@ void libmv_getFeature(const libmv_Features* libmv_features,
                       double* y,
                       double* score,
                       double* size) {
-  Feature& feature = libmv_features->features[number];
+  const Feature& feature = libmv_features->features[number];
   *x = feature.x;
   *y = feature.y;
   *score = feature.score;

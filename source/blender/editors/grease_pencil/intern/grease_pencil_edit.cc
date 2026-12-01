@@ -95,8 +95,8 @@ namespace ed::greasepencil {
 static wmOperatorStatus grease_pencil_stroke_smooth_exec(bContext *C, wmOperator *op)
 {
   const Scene *scene = CTX_data_scene(C);
-  Object *object = CTX_data_active_object(C);
-  GreasePencil &grease_pencil = *id_cast<GreasePencil *>(object->data);
+  Object &object = *CTX_data_active_object(C);
+  GreasePencil &grease_pencil = *id_cast<GreasePencil *>(object.data);
 
   const int iterations = RNA_int_get(op->ptr, "iterations");
   const float influence = RNA_float_get(op->ptr, "factor");
@@ -115,14 +115,14 @@ static wmOperatorStatus grease_pencil_stroke_smooth_exec(bContext *C, wmOperator
   bool changed = false;
   const Vector<MutableDrawingInfo> drawings = retrieve_editable_drawings(*scene, grease_pencil);
   threading::parallel_for_each(drawings, [&](const MutableDrawingInfo &info) {
-    bke::CurvesGeometry &curves = info.drawing.strokes_for_write();
+    const bke::CurvesGeometry &curves = info.drawing.strokes_for_write();
     if (curves.is_empty()) {
       return;
     }
 
     IndexMaskMemory memory;
     const IndexMask strokes = ed::greasepencil::retrieve_editable_and_selected_strokes(
-        *object, info.drawing, info.layer_index, memory);
+        object, info.drawing, info.layer_index, memory);
     if (strokes.is_empty()) {
       return;
     }
@@ -179,7 +179,7 @@ static wmOperatorStatus grease_pencil_stroke_smooth_exec(bContext *C, wmOperator
 
   if (changed) {
     DEG_id_tag_update(&grease_pencil.id, ID_RECALC_GEOMETRY);
-    WM_event_add_notifier(C, NC_GEOM | ND_DATA, &grease_pencil);
+    WM_event_add_notifier(*C, NC_GEOM | ND_DATA, &grease_pencil);
   }
 
   return OPERATOR_FINISHED;
@@ -276,23 +276,23 @@ static IndexMask simplify_fixed(const bke::CurvesGeometry &curves,
 
 static wmOperatorStatus grease_pencil_stroke_simplify_exec(bContext *C, wmOperator *op)
 {
-  const Scene *scene = CTX_data_scene(C);
-  Object *object = CTX_data_active_object(C);
-  GreasePencil &grease_pencil = *id_cast<GreasePencil *>(object->data);
+  const Scene &scene = *CTX_data_scene(C);
+  Object &object = *CTX_data_active_object(C);
+  GreasePencil &grease_pencil = *id_cast<GreasePencil *>(object.data);
 
   const SimplifyMode mode = RNA_enum_get<SimplifyMode>(op->ptr, "mode");
 
   bool changed = false;
-  const Vector<MutableDrawingInfo> drawings = retrieve_editable_drawings(*scene, grease_pencil);
+  const Vector<MutableDrawingInfo> drawings = retrieve_editable_drawings(scene, grease_pencil);
   threading::parallel_for_each(drawings, [&](const MutableDrawingInfo &info) {
-    bke::CurvesGeometry &curves = info.drawing.strokes_for_write();
+    const bke::CurvesGeometry &curves = info.drawing.strokes_for_write();
     if (curves.is_empty()) {
       return;
     }
 
     IndexMaskMemory memory;
     const IndexMask strokes = ed::greasepencil::retrieve_editable_and_selected_strokes(
-        *object, info.drawing, info.layer_index, memory);
+        object, info.drawing, info.layer_index, memory);
     if (strokes.is_empty()) {
       return;
     }
@@ -368,7 +368,7 @@ static wmOperatorStatus grease_pencil_stroke_simplify_exec(bContext *C, wmOperat
 
   if (changed) {
     DEG_id_tag_update(&grease_pencil.id, ID_RECALC_GEOMETRY);
-    WM_event_add_notifier(C, NC_GEOM | ND_DATA, &grease_pencil);
+    WM_event_add_notifier(*C, NC_GEOM | ND_DATA, &grease_pencil);
   }
   return OPERATOR_FINISHED;
 }
@@ -376,9 +376,9 @@ static wmOperatorStatus grease_pencil_stroke_simplify_exec(bContext *C, wmOperat
 static void grease_pencil_simplify_ui(bContext *C, wmOperator *op)
 {
   ui::Layout &layout = *op->layout;
-  wmWindowManager *wm = CTX_wm_manager(C);
+  wmWindowManager &wm = *CTX_wm_manager(*C);
 
-  PointerRNA ptr = RNA_pointer_create_discrete(&wm->id, op->type->srna, op->properties);
+  PointerRNA ptr = RNA_pointer_create_discrete(&wm.id, op->type->srna, op->properties);
 
   layout.use_property_split_set(true);
   layout.use_property_decorate_set(false);
@@ -496,7 +496,7 @@ static bool remove_stroke_or_fill_based_on_mode(Object &object,
                                                 const DeleteMode mode,
                                                 IndexMaskMemory &memory)
 {
-  bke::CurvesGeometry &curves = drawing.strokes_for_write();
+  const bke::CurvesGeometry &curves = drawing.strokes_for_write();
   bke::MutableAttributeAccessor attributes = curves.attributes_for_write();
   if (!attributes.contains("fill_id")) {
     return false;
@@ -530,21 +530,21 @@ static bool remove_stroke_or_fill_based_on_mode(Object &object,
 
 static wmOperatorStatus grease_pencil_delete_exec(bContext *C, wmOperator *op)
 {
-  const Scene *scene = CTX_data_scene(C);
-  Object *object = CTX_data_active_object(C);
-  GreasePencil &grease_pencil = *id_cast<GreasePencil *>(object->data);
+  const Scene &scene = *CTX_data_scene(C);
+  Object &object = *CTX_data_active_object(C);
+  GreasePencil &grease_pencil = *id_cast<GreasePencil *>(object.data);
 
   const auto mode = RNA_enum_get<DeleteMode>(op->ptr, "mode");
   const bke::AttrDomain selection_domain = ED_grease_pencil_edit_selection_domain_get(
-      scene->toolsettings);
+      *scene.toolsettings);
 
   bool changed = false;
-  const Vector<MutableDrawingInfo> drawings = retrieve_editable_drawings(*scene, grease_pencil);
+  const Vector<MutableDrawingInfo> drawings = retrieve_editable_drawings(scene, grease_pencil);
   threading::parallel_for_each(drawings, [&](const MutableDrawingInfo &info) {
     IndexMaskMemory memory;
     if (mode == DeleteMode::All) {
       const IndexMask elements_to_delete = retrieve_editable_and_selected_elements(
-          *object, info.drawing, info.layer_index, selection_domain, memory);
+          object, info.drawing, info.layer_index, selection_domain, memory);
       if (elements_to_delete.is_empty()) {
         return;
       }
@@ -562,11 +562,11 @@ static wmOperatorStatus grease_pencil_delete_exec(bContext *C, wmOperator *op)
       return;
     }
 
-    if (remove_curves_based_on_mode(*object, info.drawing, info.layer_index, mode, memory)) {
+    if (remove_curves_based_on_mode(object, info.drawing, info.layer_index, mode, memory)) {
       changed = true;
     }
 
-    if (remove_stroke_or_fill_based_on_mode(*object, info.drawing, info.layer_index, mode, memory))
+    if (remove_stroke_or_fill_based_on_mode(object, info.drawing, info.layer_index, mode, memory))
     {
       changed = true;
     }
@@ -574,7 +574,7 @@ static wmOperatorStatus grease_pencil_delete_exec(bContext *C, wmOperator *op)
 
   if (changed) {
     DEG_id_tag_update(&grease_pencil.id, ID_RECALC_GEOMETRY);
-    WM_event_add_notifier(C, NC_GEOM | ND_DATA, &grease_pencil);
+    WM_event_add_notifier(*C, NC_GEOM | ND_DATA, &grease_pencil);
   }
   return OPERATOR_FINISHED;
 }
@@ -636,7 +636,7 @@ static const EnumPropertyItem prop_dissolve_types[] = {
     {0, nullptr, 0, nullptr, nullptr},
 };
 
-static Array<bool> get_points_to_dissolve(bke::CurvesGeometry &curves,
+static Array<bool> get_points_to_dissolve(const bke::CurvesGeometry &curves,
                                           const IndexMask &mask,
                                           const DissolveMode mode)
 {
@@ -697,16 +697,16 @@ static Array<bool> get_points_to_dissolve(bke::CurvesGeometry &curves,
 
 static wmOperatorStatus grease_pencil_dissolve_exec(bContext *C, wmOperator *op)
 {
-  const Scene *scene = CTX_data_scene(C);
-  Object *object = CTX_data_active_object(C);
-  View3D *v3d = CTX_wm_view3d(C);
+  const Scene &scene = *CTX_data_scene(C);
+  Object &object = *CTX_data_active_object(C);
+  const View3D *v3d = CTX_wm_view3d(*C);
   const eHandleDisplay handle_display = view3d_handle_type_or_default(v3d);
-  GreasePencil &grease_pencil = *id_cast<GreasePencil *>(object->data);
+  GreasePencil &grease_pencil = *id_cast<GreasePencil *>(object.data);
 
   const DissolveMode mode = RNA_enum_get<DissolveMode>(op->ptr, "type");
 
   bool changed = false;
-  const Vector<MutableDrawingInfo> drawings = retrieve_editable_drawings(*scene, grease_pencil);
+  const Vector<MutableDrawingInfo> drawings = retrieve_editable_drawings(scene, grease_pencil);
   threading::parallel_for_each(drawings, [&](const MutableDrawingInfo &info) {
     bke::CurvesGeometry &curves = info.drawing.strokes_for_write();
     if (curves.is_empty()) {
@@ -715,7 +715,7 @@ static wmOperatorStatus grease_pencil_dissolve_exec(bContext *C, wmOperator *op)
 
     IndexMaskMemory memory;
     const IndexMask points = ed::greasepencil::retrieve_editable_and_all_selected_points(
-        *object, info.drawing, info.layer_index, handle_display, memory);
+        object, info.drawing, info.layer_index, handle_display, memory);
     if (points.is_empty()) {
       return;
     }
@@ -730,7 +730,7 @@ static wmOperatorStatus grease_pencil_dissolve_exec(bContext *C, wmOperator *op)
 
   if (changed) {
     DEG_id_tag_update(&grease_pencil.id, ID_RECALC_GEOMETRY);
-    WM_event_add_notifier(C, NC_GEOM | ND_DATA, &grease_pencil);
+    WM_event_add_notifier(*C, NC_GEOM | ND_DATA, &grease_pencil);
   }
   return OPERATOR_FINISHED;
 }
@@ -756,7 +756,7 @@ static void GREASE_PENCIL_OT_dissolve(wmOperatorType *ot)
                                  "Type",
                                  "Method used for dissolving stroke points");
   RNA_def_property_flag(prop, PROP_SKIP_SAVE);
-  RNA_def_property_translation_context(prop, BLT_I18NCONTEXT_ID_GPENCIL);
+  RNA_def_property_translation_context(*prop, BLT_I18NCONTEXT_ID_GPENCIL);
 }
 
 /** \} */
@@ -788,10 +788,10 @@ static const EnumPropertyItem prop_greasepencil_deleteframe_types[] = {
 
 static wmOperatorStatus grease_pencil_delete_frame_exec(bContext *C, wmOperator *op)
 {
-  const Scene *scene = CTX_data_scene(C);
-  Object *object = CTX_data_active_object(C);
-  GreasePencil &grease_pencil = *id_cast<GreasePencil *>(object->data);
-  const int current_frame = scene->r.cfra;
+  const Scene &scene = *CTX_data_scene(C);
+  Object &object = *CTX_data_active_object(C);
+  GreasePencil &grease_pencil = *id_cast<GreasePencil *>(object.data);
+  const int current_frame = scene.r.cfra;
 
   const DeleteFrameMode mode = RNA_enum_get<DeleteFrameMode>(op->ptr, "type");
 
@@ -812,8 +812,8 @@ static wmOperatorStatus grease_pencil_delete_frame_exec(bContext *C, wmOperator 
 
   if (changed) {
     DEG_id_tag_update(&grease_pencil.id, ID_RECALC_GEOMETRY);
-    WM_event_add_notifier(C, NC_GEOM | ND_DATA | NA_EDITED, &grease_pencil);
-    WM_event_add_notifier(C, NC_GPENCIL | NA_EDITED, nullptr);
+    WM_event_add_notifier(*C, NC_GEOM | ND_DATA | NA_EDITED, &grease_pencil);
+    WM_event_add_notifier(*C, NC_GPENCIL | NA_EDITED, nullptr);
   }
 
   return OPERATOR_FINISHED;
@@ -851,13 +851,13 @@ static wmOperatorStatus grease_pencil_stroke_material_set_exec(bContext *C, wmOp
 {
   Main *bmain = CTX_data_main(C);
   const Scene *scene = CTX_data_scene(C);
-  Object *object = CTX_data_active_object(C);
-  GreasePencil &grease_pencil = *id_cast<GreasePencil *>(object->data);
-  Material *ma = nullptr;
+  Object &object = *CTX_data_active_object(C);
+  GreasePencil &grease_pencil = *id_cast<GreasePencil *>(object.data);
+  const Material *ma = nullptr;
   char name[MAX_ID_NAME - 2];
   RNA_string_get(op->ptr, "material", name);
 
-  int material_index = object->actcol - 1;
+  int material_index = object.actcol - 1;
 
   if (name[0] != '\0') {
     ma = reinterpret_cast<Material *>(BKE_libblock_find_name(bmain, ID_MA, name));
@@ -878,12 +878,12 @@ static wmOperatorStatus grease_pencil_stroke_material_set_exec(bContext *C, wmOp
   threading::parallel_for_each(drawings, [&](const MutableDrawingInfo &info) {
     IndexMaskMemory memory;
     IndexMask strokes = ed::greasepencil::retrieve_editable_and_selected_strokes(
-        *object, info.drawing, info.layer_index, memory);
+        object, info.drawing, info.layer_index, memory);
     if (strokes.is_empty()) {
       return;
     }
 
-    bke::CurvesGeometry &curves = info.drawing.strokes_for_write();
+    const bke::CurvesGeometry &curves = info.drawing.strokes_for_write();
     bke::MutableAttributeAccessor attributes = curves.attributes_for_write();
     bke::SpanAttributeWriter<int> materials = attributes.ensure_for_write_span<int>(
         "material_index", bke::AttrDomain::Curve);
@@ -896,7 +896,7 @@ static wmOperatorStatus grease_pencil_stroke_material_set_exec(bContext *C, wmOp
   });
 
   DEG_id_tag_update(&grease_pencil.id, ID_RECALC_GEOMETRY);
-  WM_event_add_notifier(C, NC_GEOM | ND_DATA | NA_EDITED, &grease_pencil);
+  WM_event_add_notifier(*C, NC_GEOM | ND_DATA | NA_EDITED, &grease_pencil);
 
   return OPERATOR_FINISHED;
 }
@@ -973,15 +973,15 @@ static bke::CurvesGeometry subdivide_last_segment(const bke::CurvesGeometry &cur
 
 static wmOperatorStatus grease_pencil_cyclical_set_exec(bContext *C, wmOperator *op)
 {
-  const Scene *scene = CTX_data_scene(C);
-  Object *object = CTX_data_active_object(C);
-  GreasePencil &grease_pencil = *id_cast<GreasePencil *>(object->data);
+  const Scene &scene = *CTX_data_scene(C);
+  Object &object = *CTX_data_active_object(C);
+  GreasePencil &grease_pencil = *id_cast<GreasePencil *>(object.data);
 
   const CyclicalMode mode = RNA_enum_get<CyclicalMode>(op->ptr, "type");
   const bool subdivide_cyclic_segment = RNA_boolean_get(op->ptr, "subdivide_cyclic_segment");
 
   bool changed = false;
-  const Vector<MutableDrawingInfo> drawings = retrieve_editable_drawings(*scene, grease_pencil);
+  const Vector<MutableDrawingInfo> drawings = retrieve_editable_drawings(scene, grease_pencil);
   threading::parallel_for_each(drawings, [&](const MutableDrawingInfo &info) {
     bke::CurvesGeometry &curves = info.drawing.strokes_for_write();
     if (mode == CyclicalMode::OPEN && !curves.attributes().contains("cyclic")) {
@@ -991,7 +991,7 @@ static wmOperatorStatus grease_pencil_cyclical_set_exec(bContext *C, wmOperator 
 
     IndexMaskMemory memory;
     const IndexMask strokes = ed::greasepencil::retrieve_editable_and_selected_strokes(
-        *object, info.drawing, info.layer_index, memory);
+        object, info.drawing, info.layer_index, memory);
     if (strokes.is_empty()) {
       return;
     }
@@ -1029,7 +1029,7 @@ static wmOperatorStatus grease_pencil_cyclical_set_exec(bContext *C, wmOperator 
 
   if (changed) {
     DEG_id_tag_update(&grease_pencil.id, ID_RECALC_GEOMETRY);
-    WM_event_add_notifier(C, NC_GEOM | ND_DATA, &grease_pencil);
+    WM_event_add_notifier(*C, NC_GEOM | ND_DATA, &grease_pencil);
   }
 
   return OPERATOR_FINISHED;
@@ -1066,10 +1066,10 @@ static void GREASE_PENCIL_OT_cyclical_set(wmOperatorType *ot)
 static wmOperatorStatus grease_pencil_set_active_material_exec(bContext *C, wmOperator * /*op*/)
 {
   const Scene *scene = CTX_data_scene(C);
-  Object *object = CTX_data_active_object(C);
-  GreasePencil &grease_pencil = *id_cast<GreasePencil *>(object->data);
+  Object &object = *CTX_data_active_object(C);
+  GreasePencil &grease_pencil = *id_cast<GreasePencil *>(object.data);
 
-  if (object->totcol == 0) {
+  if (object.totcol == 0) {
     return OPERATOR_CANCELLED;
   }
 
@@ -1077,20 +1077,20 @@ static wmOperatorStatus grease_pencil_set_active_material_exec(bContext *C, wmOp
   for (const MutableDrawingInfo &info : drawings) {
     IndexMaskMemory memory;
     const IndexMask strokes = ed::greasepencil::retrieve_editable_and_selected_strokes(
-        *object, info.drawing, info.layer_index, memory);
+        object, info.drawing, info.layer_index, memory);
     if (strokes.is_empty()) {
       continue;
     }
-    bke::CurvesGeometry &curves = info.drawing.strokes_for_write();
+    const bke::CurvesGeometry &curves = info.drawing.strokes_for_write();
 
     const VArray<int> materials = *curves.attributes().lookup_or_default<int>(
         "material_index", bke::AttrDomain::Curve, 0);
-    object->actcol = materials[strokes.first()] + 1;
+    object.actcol = materials[strokes.first()] + 1;
     BKE_object_material_active_index_sanitize(object);
     break;
   };
 
-  WM_event_add_notifier(C, NC_GEOM | ND_DATA | NA_EDITED, &grease_pencil);
+  WM_event_add_notifier(*C, NC_GEOM | ND_DATA | NA_EDITED, &grease_pencil);
 
   return OPERATOR_FINISHED;
 }
@@ -1114,23 +1114,23 @@ static void GREASE_PENCIL_OT_set_active_material(wmOperatorType *ot)
 
 static wmOperatorStatus grease_pencil_set_uniform_thickness_exec(bContext *C, wmOperator *op)
 {
-  const Scene *scene = CTX_data_scene(C);
-  Object *object = CTX_data_active_object(C);
-  GreasePencil &grease_pencil = *id_cast<GreasePencil *>(object->data);
+  const Scene &scene = *CTX_data_scene(C);
+  Object &object = *CTX_data_active_object(C);
+  GreasePencil &grease_pencil = *id_cast<GreasePencil *>(object.data);
 
   /* Radius is half of the thickness. */
   const float radius = RNA_float_get(op->ptr, "thickness") * 0.5f;
 
   bool changed = false;
-  const Vector<MutableDrawingInfo> drawings = retrieve_editable_drawings(*scene, grease_pencil);
+  const Vector<MutableDrawingInfo> drawings = retrieve_editable_drawings(scene, grease_pencil);
   threading::parallel_for_each(drawings, [&](const MutableDrawingInfo &info) {
     IndexMaskMemory memory;
     const IndexMask strokes = ed::greasepencil::retrieve_editable_and_selected_strokes(
-        *object, info.drawing, info.layer_index, memory);
+        object, info.drawing, info.layer_index, memory);
     if (strokes.is_empty()) {
       return;
     }
-    bke::CurvesGeometry &curves = info.drawing.strokes_for_write();
+    const bke::CurvesGeometry &curves = info.drawing.strokes_for_write();
 
     const OffsetIndices<int> points_by_curve = curves.points_by_curve();
     MutableSpan<float> radii = info.drawing.radii_for_write();
@@ -1140,7 +1140,7 @@ static wmOperatorStatus grease_pencil_set_uniform_thickness_exec(bContext *C, wm
 
   if (changed) {
     DEG_id_tag_update(&grease_pencil.id, ID_RECALC_GEOMETRY);
-    WM_event_add_notifier(C, NC_GEOM | ND_DATA, &grease_pencil);
+    WM_event_add_notifier(*C, NC_GEOM | ND_DATA, &grease_pencil);
   }
 
   return OPERATOR_FINISHED;
@@ -1170,23 +1170,23 @@ static wmOperatorStatus grease_pencil_set_uniform_opacity_exec(bContext *C, wmOp
 {
   using namespace blender::bke;
 
-  const Scene *scene = CTX_data_scene(C);
-  Object *object = CTX_data_active_object(C);
-  GreasePencil &grease_pencil = *id_cast<GreasePencil *>(object->data);
+  const Scene &scene = *CTX_data_scene(C);
+  Object &object = *CTX_data_active_object(C);
+  GreasePencil &grease_pencil = *id_cast<GreasePencil *>(object.data);
 
   const float opacity_stroke = RNA_float_get(op->ptr, "opacity_stroke");
   const float opacity_fill = RNA_float_get(op->ptr, "opacity_fill");
 
   bool changed = false;
-  const Vector<MutableDrawingInfo> drawings = retrieve_editable_drawings(*scene, grease_pencil);
+  const Vector<MutableDrawingInfo> drawings = retrieve_editable_drawings(scene, grease_pencil);
   threading::parallel_for_each(drawings, [&](const MutableDrawingInfo &info) {
     IndexMaskMemory memory;
     const IndexMask strokes = ed::greasepencil::retrieve_editable_and_selected_strokes(
-        *object, info.drawing, info.layer_index, memory);
+        object, info.drawing, info.layer_index, memory);
     if (strokes.is_empty()) {
       return;
     }
-    bke::CurvesGeometry &curves = info.drawing.strokes_for_write();
+    const bke::CurvesGeometry &curves = info.drawing.strokes_for_write();
     MutableAttributeAccessor attributes = curves.attributes_for_write();
     const OffsetIndices<int> points_by_curve = curves.points_by_curve();
 
@@ -1205,7 +1205,7 @@ static wmOperatorStatus grease_pencil_set_uniform_opacity_exec(bContext *C, wmOp
 
   if (changed) {
     DEG_id_tag_update(&grease_pencil.id, ID_RECALC_GEOMETRY);
-    WM_event_add_notifier(C, NC_GEOM | ND_DATA, &grease_pencil);
+    WM_event_add_notifier(*C, NC_GEOM | ND_DATA, &grease_pencil);
   }
 
   return OPERATOR_FINISHED;
@@ -1237,16 +1237,16 @@ static void GREASE_PENCIL_OT_set_uniform_opacity(wmOperatorType *ot)
 static wmOperatorStatus grease_pencil_stroke_switch_direction_exec(bContext *C,
                                                                    wmOperator * /*op*/)
 {
-  const Scene *scene = CTX_data_scene(C);
-  Object *object = CTX_data_active_object(C);
-  GreasePencil &grease_pencil = *id_cast<GreasePencil *>(object->data);
+  const Scene &scene = *CTX_data_scene(C);
+  Object &object = *CTX_data_active_object(C);
+  GreasePencil &grease_pencil = *id_cast<GreasePencil *>(object.data);
 
   bool changed = false;
-  const Vector<MutableDrawingInfo> drawings = retrieve_editable_drawings(*scene, grease_pencil);
+  const Vector<MutableDrawingInfo> drawings = retrieve_editable_drawings(scene, grease_pencil);
   threading::parallel_for_each(drawings, [&](const MutableDrawingInfo &info) {
     IndexMaskMemory memory;
     const IndexMask strokes = ed::greasepencil::retrieve_editable_and_selected_strokes(
-        *object, info.drawing, info.layer_index, memory);
+        object, info.drawing, info.layer_index, memory);
     if (strokes.is_empty()) {
       return;
     }
@@ -1260,7 +1260,7 @@ static wmOperatorStatus grease_pencil_stroke_switch_direction_exec(bContext *C,
 
   if (changed) {
     DEG_id_tag_update(&grease_pencil.id, ID_RECALC_GEOMETRY);
-    WM_event_add_notifier(C, NC_GEOM | ND_DATA, &grease_pencil);
+    WM_event_add_notifier(*C, NC_GEOM | ND_DATA, &grease_pencil);
   }
 
   return OPERATOR_FINISHED;
@@ -1323,7 +1323,7 @@ static bke::CurvesGeometry set_start_point(const bke::CurvesGeometry &curves,
 
   /* New CurvesGeometry to copy to. */
   bke::CurvesGeometry dst_curves(curves.points_num(), curves.curves_num());
-  BKE_defgroup_copy_list(&dst_curves.vertex_group_names, &curves.vertex_group_names);
+  BKE_defgroup_copy_list(dst_curves.vertex_group_names, curves.vertex_group_names);
 
   /* Copy offsets. */
   array_utils::copy(curves.offsets(), dst_curves.offsets_for_write());
@@ -1357,16 +1357,16 @@ static bke::CurvesGeometry set_start_point(const bke::CurvesGeometry &curves,
 static wmOperatorStatus grease_pencil_set_start_point_exec(bContext *C, wmOperator * /*op*/)
 {
   using namespace bke::greasepencil;
-  const Scene *scene = CTX_data_scene(C);
-  Object *object = CTX_data_active_object(C);
-  GreasePencil &grease_pencil = *id_cast<GreasePencil *>(object->data);
+  const Scene &scene = *CTX_data_scene(C);
+  Object &object = *CTX_data_active_object(C);
+  GreasePencil &grease_pencil = *id_cast<GreasePencil *>(object.data);
 
   std::atomic<bool> changed = false;
-  const Vector<MutableDrawingInfo> drawings = retrieve_editable_drawings(*scene, grease_pencil);
+  const Vector<MutableDrawingInfo> drawings = retrieve_editable_drawings(scene, grease_pencil);
   threading::parallel_for_each(drawings, [&](const MutableDrawingInfo &info) {
     IndexMaskMemory memory;
     const IndexMask selection = retrieve_editable_and_selected_points(
-        *object, info.drawing, info.layer_index, memory);
+        object, info.drawing, info.layer_index, memory);
     if (selection.is_empty()) {
       return;
     }
@@ -1379,7 +1379,7 @@ static wmOperatorStatus grease_pencil_set_start_point_exec(bContext *C, wmOperat
 
   if (changed) {
     DEG_id_tag_update(&grease_pencil.id, ID_RECALC_GEOMETRY);
-    WM_event_add_notifier(C, NC_GEOM | ND_DATA, &grease_pencil);
+    WM_event_add_notifier(*C, NC_GEOM | ND_DATA, &grease_pencil);
   }
   return OPERATOR_FINISHED;
 }
@@ -1427,19 +1427,19 @@ static void toggle_caps(MutableSpan<int8_t> caps, const IndexMask &strokes)
 
 static wmOperatorStatus grease_pencil_caps_set_exec(bContext *C, wmOperator *op)
 {
-  const Scene *scene = CTX_data_scene(C);
-  Object *object = CTX_data_active_object(C);
-  GreasePencil &grease_pencil = *id_cast<GreasePencil *>(object->data);
+  const Scene &scene = *CTX_data_scene(C);
+  Object &object = *CTX_data_active_object(C);
+  GreasePencil &grease_pencil = *id_cast<GreasePencil *>(object.data);
 
   const CapsMode mode = RNA_enum_get<CapsMode>(op->ptr, "type");
 
   bool changed = false;
-  const Vector<MutableDrawingInfo> drawings = retrieve_editable_drawings(*scene, grease_pencil);
+  const Vector<MutableDrawingInfo> drawings = retrieve_editable_drawings(scene, grease_pencil);
   threading::parallel_for_each(drawings, [&](const MutableDrawingInfo &info) {
-    bke::CurvesGeometry &curves = info.drawing.strokes_for_write();
+    const bke::CurvesGeometry &curves = info.drawing.strokes_for_write();
     IndexMaskMemory memory;
     const IndexMask strokes = ed::greasepencil::retrieve_editable_and_selected_strokes(
-        *object, info.drawing, info.layer_index, memory);
+        object, info.drawing, info.layer_index, memory);
     if (strokes.is_empty()) {
       return;
     }
@@ -1485,7 +1485,7 @@ static wmOperatorStatus grease_pencil_caps_set_exec(bContext *C, wmOperator *op)
 
   if (changed) {
     DEG_id_tag_update(&grease_pencil.id, ID_RECALC_GEOMETRY);
-    WM_event_add_notifier(C, NC_GEOM | ND_DATA, &grease_pencil);
+    WM_event_add_notifier(*C, NC_GEOM | ND_DATA, &grease_pencil);
   }
 
   return OPERATOR_FINISHED;
@@ -1537,16 +1537,16 @@ static const EnumPropertyItem *material_enum_itemf(bContext *C,
 
   /* Existing materials */
   for (const int i : IndexRange(ob->totcol)) {
-    if (Material *ma = BKE_object_material_get(ob, i + 1)) {
+    if (const Material *ma = BKE_object_material_get(ob, i + 1)) {
       item_tmp.identifier = ma->id.name + 2;
       item_tmp.name = ma->id.name + 2;
       item_tmp.value = i + 1;
       item_tmp.icon = ma->preview ? ma->preview->runtime->icon_id : ICON_NONE;
 
-      RNA_enum_item_add(&item, &totitem, &item_tmp);
+      RNA_enum_item_add(&item, totitem, item_tmp);
     }
   }
-  RNA_enum_item_end(&item, &totitem);
+  RNA_enum_item_end(&item, totitem);
   *r_free = true;
 
   return item;
@@ -1554,19 +1554,19 @@ static const EnumPropertyItem *material_enum_itemf(bContext *C,
 
 static wmOperatorStatus grease_pencil_set_material_exec(bContext *C, wmOperator *op)
 {
-  Object *object = CTX_data_active_object(C);
-  GreasePencil &grease_pencil = *id_cast<GreasePencil *>(object->data);
+  Object &object = *CTX_data_active_object(C);
+  GreasePencil &grease_pencil = *id_cast<GreasePencil *>(object.data);
   const int slot = RNA_enum_get(op->ptr, "slot");
 
   /* Try to get material slot. */
-  if ((slot < 1) || (slot > object->totcol)) {
+  if ((slot < 1) || (slot > object.totcol)) {
     return OPERATOR_CANCELLED;
   }
 
   /* Set active material. */
-  object->actcol = slot;
+  object.actcol = slot;
 
-  WM_event_add_notifier(C, NC_GEOM | ND_DATA | NA_EDITED, &grease_pencil);
+  WM_event_add_notifier(*C, NC_GEOM | ND_DATA | NA_EDITED, &grease_pencil);
 
   return OPERATOR_FINISHED;
 }
@@ -1594,17 +1594,17 @@ static void GREASE_PENCIL_OT_set_material(wmOperatorType *ot)
 
 static wmOperatorStatus grease_pencil_duplicate_exec(bContext *C, wmOperator * /*op*/)
 {
-  const Scene *scene = CTX_data_scene(C);
-  Object *object = CTX_data_active_object(C);
-  View3D *v3d = CTX_wm_view3d(C);
+  const Scene &scene = *CTX_data_scene(C);
+  Object &object = *CTX_data_active_object(C);
+  const View3D *v3d = CTX_wm_view3d(*C);
   const eHandleDisplay handle_display = view3d_handle_type_or_default(v3d);
-  GreasePencil &grease_pencil = *id_cast<GreasePencil *>(object->data);
+  GreasePencil &grease_pencil = *id_cast<GreasePencil *>(object.data);
 
   const bke::AttrDomain selection_domain = ED_grease_pencil_edit_selection_domain_get(
-      scene->toolsettings);
+      *scene.toolsettings);
 
   std::atomic<bool> changed = false;
-  const Vector<MutableDrawingInfo> drawings = retrieve_editable_drawings(*scene, grease_pencil);
+  const Vector<MutableDrawingInfo> drawings = retrieve_editable_drawings(scene, grease_pencil);
   threading::parallel_for_each(drawings, [&](const MutableDrawingInfo &info) {
     IndexMaskMemory memory;
 
@@ -1612,7 +1612,7 @@ static wmOperatorStatus grease_pencil_duplicate_exec(bContext *C, wmOperator * /
     const int num_old_curves = curves.curves_num();
     if (selection_domain == bke::AttrDomain::Curve) {
       const IndexMask strokes = retrieve_editable_and_selected_strokes(
-          *object, info.drawing, info.layer_index, memory);
+          object, info.drawing, info.layer_index, memory);
       if (strokes.is_empty()) {
         return;
       }
@@ -1620,7 +1620,7 @@ static wmOperatorStatus grease_pencil_duplicate_exec(bContext *C, wmOperator * /
     }
     else if (selection_domain == bke::AttrDomain::Point) {
       const IndexMask points = ed::greasepencil::retrieve_editable_and_all_selected_points(
-          *object, info.drawing, info.layer_index, handle_display, memory);
+          object, info.drawing, info.layer_index, handle_display, memory);
       if (points.is_empty()) {
         return;
       }
@@ -1634,7 +1634,7 @@ static wmOperatorStatus grease_pencil_duplicate_exec(bContext *C, wmOperator * /
 
   if (changed) {
     DEG_id_tag_update(&grease_pencil.id, ID_RECALC_GEOMETRY);
-    WM_event_add_notifier(C, NC_GEOM | ND_DATA, &grease_pencil);
+    WM_event_add_notifier(*C, NC_GEOM | ND_DATA, &grease_pencil);
   }
   return OPERATOR_FINISHED;
 }
@@ -1653,11 +1653,11 @@ static void GREASE_PENCIL_OT_duplicate(wmOperatorType *ot)
 
 static wmOperatorStatus grease_pencil_clean_loose_exec(bContext *C, wmOperator *op)
 {
-  Object *object = CTX_data_active_object(C);
-  Scene &scene = *CTX_data_scene(C);
+  Object &object = *CTX_data_active_object(C);
+  const Scene &scene = *CTX_data_scene(C);
   const int limit = RNA_int_get(op->ptr, "limit");
 
-  GreasePencil &grease_pencil = *id_cast<GreasePencil *>(object->data);
+  GreasePencil &grease_pencil = *id_cast<GreasePencil *>(object.data);
   const Vector<MutableDrawingInfo> drawings = retrieve_editable_drawings(scene, grease_pencil);
 
   threading::parallel_for_each(drawings, [&](const MutableDrawingInfo &info) {
@@ -1666,7 +1666,7 @@ static wmOperatorStatus grease_pencil_clean_loose_exec(bContext *C, wmOperator *
 
     IndexMaskMemory memory;
     const IndexMask editable_strokes = ed::greasepencil::retrieve_editable_strokes(
-        *object, info.drawing, info.layer_index, memory);
+        object, info.drawing, info.layer_index, memory);
 
     const IndexMask curves_to_delete = IndexMask::from_predicate(
         editable_strokes, memory, [&](const int i) { return points_by_curve[i].size() <= limit; });
@@ -1675,7 +1675,7 @@ static wmOperatorStatus grease_pencil_clean_loose_exec(bContext *C, wmOperator *
   });
 
   DEG_id_tag_update(&grease_pencil.id, ID_RECALC_GEOMETRY);
-  WM_event_add_notifier(C, NC_GEOM | ND_DATA, &grease_pencil);
+  WM_event_add_notifier(*C, NC_GEOM | ND_DATA, &grease_pencil);
 
   return OPERATOR_FINISHED;
 }
@@ -1685,7 +1685,7 @@ static wmOperatorStatus grease_pencil_clean_loose_invoke(bContext *C,
                                                          const wmEvent *event)
 {
   return WM_operator_props_popup_confirm_ex(
-      C, op, event, IFACE_("Remove Loose Points"), IFACE_("Delete"));
+      C, *op, event, IFACE_("Remove Loose Points"), IFACE_("Delete"));
 }
 
 static void GREASE_PENCIL_OT_clean_loose(wmOperatorType *ot)
@@ -1724,20 +1724,20 @@ static wmOperatorStatus gpencil_stroke_subdivide_exec(bContext *C, wmOperator *o
 
   std::atomic<bool> changed = false;
 
-  const Scene *scene = CTX_data_scene(C);
-  Object *object = CTX_data_active_object(C);
-  View3D *v3d = CTX_wm_view3d(C);
+  const Scene &scene = *CTX_data_scene(C);
+  Object &object = *CTX_data_active_object(C);
+  const View3D *v3d = CTX_wm_view3d(*C);
   const eHandleDisplay handle_display = view3d_handle_type_or_default(v3d);
-  GreasePencil &grease_pencil = *id_cast<GreasePencil *>(object->data);
+  GreasePencil &grease_pencil = *id_cast<GreasePencil *>(object.data);
   const bke::AttrDomain selection_domain = ED_grease_pencil_edit_selection_domain_get(
-      scene->toolsettings);
+      *scene.toolsettings);
 
-  const Vector<MutableDrawingInfo> drawings = retrieve_editable_drawings(*scene, grease_pencil);
+  const Vector<MutableDrawingInfo> drawings = retrieve_editable_drawings(scene, grease_pencil);
 
   threading::parallel_for_each(drawings, [&](const MutableDrawingInfo &info) {
     IndexMaskMemory memory;
     const IndexMask strokes = ed::greasepencil::retrieve_editable_and_selected_strokes(
-        *object, info.drawing, info.layer_index, memory);
+        object, info.drawing, info.layer_index, memory);
     if (strokes.is_empty()) {
       return;
     }
@@ -1812,7 +1812,7 @@ static wmOperatorStatus gpencil_stroke_subdivide_exec(bContext *C, wmOperator *o
 
   if (changed) {
     DEG_id_tag_update(&grease_pencil.id, ID_RECALC_GEOMETRY);
-    WM_event_add_notifier(C, NC_GPENCIL | ND_DATA | NA_EDITED, nullptr);
+    WM_event_add_notifier(*C, NC_GPENCIL | ND_DATA | NA_EDITED, nullptr);
   }
 
   return OPERATOR_FINISHED;
@@ -1936,18 +1936,18 @@ static Array<int> get_reordered_indices(const IndexRange universe,
 
 static wmOperatorStatus grease_pencil_stroke_reorder_exec(bContext *C, wmOperator *op)
 {
-  const Scene *scene = CTX_data_scene(C);
-  Object *object = CTX_data_active_object(C);
-  GreasePencil &grease_pencil = *id_cast<GreasePencil *>(object->data);
+  const Scene &scene = *CTX_data_scene(C);
+  Object &object = *CTX_data_active_object(C);
+  GreasePencil &grease_pencil = *id_cast<GreasePencil *>(object.data);
 
   const ReorderDirection direction = RNA_enum_get<ReorderDirection>(op->ptr, "direction");
 
   std::atomic<bool> changed = false;
-  const Vector<MutableDrawingInfo> drawings = retrieve_editable_drawings(*scene, grease_pencil);
+  const Vector<MutableDrawingInfo> drawings = retrieve_editable_drawings(scene, grease_pencil);
   threading::parallel_for_each(drawings, [&](const MutableDrawingInfo &info) {
     IndexMaskMemory memory;
     const IndexMask strokes = ed::greasepencil::retrieve_editable_and_selected_strokes(
-        *object, info.drawing, info.layer_index, memory);
+        object, info.drawing, info.layer_index, memory);
     if (strokes.is_empty()) {
       return;
     }
@@ -1967,7 +1967,7 @@ static wmOperatorStatus grease_pencil_stroke_reorder_exec(bContext *C, wmOperato
 
   if (changed) {
     DEG_id_tag_update(&grease_pencil.id, ID_RECALC_GEOMETRY);
-    WM_event_add_notifier(C, NC_GEOM | ND_DATA, &grease_pencil);
+    WM_event_add_notifier(*C, NC_GEOM | ND_DATA, &grease_pencil);
   }
 
   return OPERATOR_FINISHED;
@@ -2009,8 +2009,8 @@ static wmOperatorStatus grease_pencil_move_to_layer_exec(bContext *C, wmOperator
   const Scene *scene = CTX_data_scene(C);
   bool changed = false;
 
-  Object *object = CTX_data_active_object(C);
-  GreasePencil &grease_pencil = *id_cast<GreasePencil *>(object->data);
+  Object &object = *CTX_data_active_object(C);
+  GreasePencil &grease_pencil = *id_cast<GreasePencil *>(object.data);
 
   std::string target_layer_name = RNA_string_get(op->ptr, "target_layer_name");
   std::string target_group_name = RNA_string_get(op->ptr, "target_group_name");
@@ -2080,8 +2080,8 @@ static wmOperatorStatus grease_pencil_move_to_layer_exec(bContext *C, wmOperator
       /* Append geometry to drawing in target layer. */
       bke::CurvesGeometry selected_elems = curves_copy_curve_selection(
           curves_src, selected_strokes, {});
-      Curves *selected_curves = bke::curves_new_nomain(std::move(selected_elems));
-      Curves *layer_curves = bke::curves_new_nomain(std::move(drawing_dst->strokes_for_write()));
+      Curves *selected_curves = &bke::curves_new_nomain(std::move(selected_elems));
+      Curves *layer_curves = &bke::curves_new_nomain(std::move(drawing_dst->strokes_for_write()));
       std::array<bke::GeometrySet, 2> geometry_sets{
           bke::GeometrySet::from_curves(layer_curves),
           bke::GeometrySet::from_curves(selected_curves)};
@@ -2100,7 +2100,7 @@ static wmOperatorStatus grease_pencil_move_to_layer_exec(bContext *C, wmOperator
   if (changed) {
     /* updates */
     DEG_id_tag_update(&grease_pencil.id, ID_RECALC_TRANSFORM | ID_RECALC_GEOMETRY);
-    WM_event_add_notifier(C, NC_GPENCIL | ND_DATA | NA_EDITED, nullptr);
+    WM_event_add_notifier(*C, NC_GPENCIL | ND_DATA | NA_EDITED, nullptr);
   }
 
   return OPERATOR_FINISHED;
@@ -2112,21 +2112,21 @@ static wmOperatorStatus grease_pencil_move_to_layer_invoke(bContext *C,
 {
   const bool add_new_layer = RNA_boolean_get(op->ptr, "add_new_layer");
   if (add_new_layer) {
-    Object *object = CTX_data_active_object(C);
-    GreasePencil &grease_pencil = *id_cast<GreasePencil *>(object->data);
+    Object &object = *CTX_data_active_object(C);
+    const GreasePencil &grease_pencil = *id_cast<GreasePencil *>(object.data);
 
     const std::string unique_name = grease_pencil.unique_layer_name("Layer");
     RNA_string_set(op->ptr, "target_layer_name", unique_name.c_str());
 
     return WM_operator_props_popup_confirm_ex(
-        C, op, event, IFACE_("Move to New Layer"), IFACE_("Create"));
+        C, *op, event, IFACE_("Move to New Layer"), IFACE_("Create"));
   }
 
   /* Show the move menu if this operator is invoked from operator search without any property
    * pre-set. */
   PropertyRNA *prop = RNA_struct_find_property(op->ptr, "target_layer_name");
   if (!RNA_property_is_set(op->ptr, prop)) {
-    WM_menu_name_call(C, "GREASE_PENCIL_MT_move_to_layer", wm::OpCallContext::InvokeDefault);
+    WM_menu_name_call(*C, "GREASE_PENCIL_MT_move_to_layer", wm::OpCallContext::InvokeDefault);
     return OPERATOR_FINISHED;
   }
 
@@ -2184,20 +2184,20 @@ static const EnumPropertyItem prop_separate_modes[] = {
     {0, nullptr, 0, nullptr, nullptr},
 };
 
-static Object *duplicate_grease_pencil_object(Main *bmain,
+static Object &duplicate_grease_pencil_object(Main *bmain,
                                               Scene *scene,
                                               ViewLayer *view_layer,
-                                              Base *base_prev,
+                                              Base &base_prev,
                                               const GreasePencil &grease_pencil_src)
 {
   const eDupli_ID_Flags dupflag = eDupli_ID_Flags((U.dupflag & USER_DUP_GPENCIL) |
                                                   (U.dupflag & USER_DUP_ACT));
-  Base *base_new = object::add_duplicate(bmain, scene, view_layer, base_prev, dupflag);
-  Object *object_dst = base_new->object;
-  object_dst->mode = OB_MODE_OBJECT;
+  Base &base_new = *object::add_duplicate(bmain, scene, view_layer, base_prev, dupflag);
+  Object &object_dst = *base_new.object;
+  object_dst.mode = OB_MODE_OBJECT;
   GreasePencil *grease_pencil_dst = BKE_grease_pencil_add(bmain, grease_pencil_src.id.name + 2);
   BKE_grease_pencil_copy_parameters(grease_pencil_src, *grease_pencil_dst);
-  object_dst->data = id_cast<ID *>(grease_pencil_dst);
+  object_dst.data = id_cast<ID *>(grease_pencil_dst);
 
   return object_dst;
 }
@@ -2224,7 +2224,7 @@ static bke::greasepencil::Layer &find_or_create_layer_in_dst_by_name(
   return new_layer;
 }
 
-static bool grease_pencil_separate_selected(bContext &C,
+static bool grease_pencil_separate_selected(const bContext &C,
                                             Main &bmain,
                                             Scene &scene,
                                             ViewLayer &view_layer,
@@ -2235,9 +2235,9 @@ static bool grease_pencil_separate_selected(bContext &C,
   bool changed = false;
 
   GreasePencil &grease_pencil_src = *id_cast<GreasePencil *>(object_src.data);
-  Object *object_dst = duplicate_grease_pencil_object(
-      &bmain, &scene, &view_layer, &base_prev, grease_pencil_src);
-  GreasePencil &grease_pencil_dst = *id_cast<GreasePencil *>(object_dst->data);
+  Object &object_dst = duplicate_grease_pencil_object(
+      &bmain, &scene, &view_layer, base_prev, grease_pencil_src);
+  GreasePencil &grease_pencil_dst = *id_cast<GreasePencil *>(object_dst.data);
 
   /* Iterate through all the drawings at current scene frame. */
   const Vector<MutableDrawingInfo> drawings_src = retrieve_editable_drawings(scene,
@@ -2255,16 +2255,15 @@ static bool grease_pencil_separate_selected(bContext &C,
     Layer &layer_dst = find_or_create_layer_in_dst_by_name(
         info.layer_index, grease_pencil_src, grease_pencil_dst, src_to_dst_layer_indices);
 
-    Drawing *drawing_dst = grease_pencil_dst.insert_frame(layer_dst, info.frame_number);
-    BLI_assert(drawing_dst != nullptr);
+    Drawing &drawing_dst = *grease_pencil_dst.insert_frame(layer_dst, info.frame_number);
 
     /* Copy strokes to new CurvesGeometry. */
-    drawing_dst->strokes_for_write() = bke::curves_copy_point_selection(
+    drawing_dst.strokes_for_write() = bke::curves_copy_point_selection(
         curves_src, selected_points, {});
     curves_src = geometry::grease_pencil_remove_points_and_split(curves_src, selected_points);
 
     info.drawing.tag_topology_changed();
-    drawing_dst->tag_topology_changed();
+    drawing_dst.tag_topology_changed();
 
     changed = true;
   }
@@ -2283,25 +2282,25 @@ static bool grease_pencil_separate_selected(bContext &C,
       const Layer &active_layer_src = *grease_pencil_src.get_active_layer();
       TreeNode *active_layer_dst = grease_pencil_dst.find_node_by_name(active_layer_src.name());
       if (active_layer_dst && active_layer_dst->is_layer()) {
-        grease_pencil_dst.set_active_layer(&active_layer_dst->as_layer());
+        grease_pencil_dst.set_active_layer(active_layer_dst->as_layer());
       }
     }
 
     /* Add object materials to target object. */
     BKE_object_material_array_assign(&bmain,
                                      object_dst,
-                                     BKE_object_material_array_p(&object_src),
-                                     *BKE_object_material_len_p(&object_src),
+                                     BKE_object_material_array_p(object_src),
+                                     *BKE_object_material_len_p(object_src),
                                      false);
 
     BKE_object_material_remove_unused(&bmain, object_dst);
     DEG_id_tag_update(&grease_pencil_dst.id, ID_RECALC_GEOMETRY);
-    WM_event_add_notifier(&C, NC_OBJECT | ND_DRAW, &grease_pencil_dst);
+    WM_event_add_notifier(C, NC_OBJECT | ND_DRAW, &grease_pencil_dst);
   }
   return changed;
 }
 
-static bool grease_pencil_separate_layer(bContext &C,
+static bool grease_pencil_separate_layer(const bContext &C,
                                          Main &bmain,
                                          Scene &scene,
                                          ViewLayer &view_layer,
@@ -2315,14 +2314,14 @@ static bool grease_pencil_separate_layer(bContext &C,
 
   /* Create a new object for each layer. */
   for (const int layer_i : grease_pencil_src.layers().index_range()) {
-    Layer &layer_src = grease_pencil_src.layer(layer_i);
+    const Layer &layer_src = grease_pencil_src.layer(layer_i);
     if (layer_src.is_locked()) {
       continue;
     }
 
-    Object *object_dst = duplicate_grease_pencil_object(
-        &bmain, &scene, &view_layer, &base_prev, grease_pencil_src);
-    GreasePencil &grease_pencil_dst = *id_cast<GreasePencil *>(object_dst->data);
+    Object &object_dst = duplicate_grease_pencil_object(
+        &bmain, &scene, &view_layer, base_prev, grease_pencil_src);
+    GreasePencil &grease_pencil_dst = *id_cast<GreasePencil *>(object_dst.data);
     Vector<int> src_to_dst_layer_indices;
     Layer &layer_dst = find_or_create_layer_in_dst_by_name(
         layer_i, grease_pencil_src, grease_pencil_dst, src_to_dst_layer_indices);
@@ -2342,22 +2341,21 @@ static bool grease_pencil_separate_layer(bContext &C,
       /* Add object materials. */
       BKE_object_material_array_assign(&bmain,
                                        object_dst,
-                                       BKE_object_material_array_p(&object_src),
-                                       *BKE_object_material_len_p(&object_src),
+                                       BKE_object_material_array_p(object_src),
+                                       *BKE_object_material_len_p(object_src),
                                        false);
 
       /* Insert Keyframe at current frame/layer. */
-      Drawing *drawing_dst = grease_pencil_dst.insert_frame(layer_dst, info.frame_number);
+      Drawing &drawing_dst = *grease_pencil_dst.insert_frame(layer_dst, info.frame_number);
       /* TODO: Can we assume the insert never fails? */
-      BLI_assert(drawing_dst != nullptr);
 
       /* Copy strokes to new CurvesGeometry. */
-      drawing_dst->strokes_for_write() = bke::curves_copy_curve_selection(
+      drawing_dst.strokes_for_write() = bke::curves_copy_curve_selection(
           info.drawing.strokes(), strokes, {});
       curves_src.remove_curves(strokes, {});
 
       info.drawing.tag_topology_changed();
-      drawing_dst->tag_topology_changed();
+      drawing_dst.tag_topology_changed();
 
       changed = true;
     }
@@ -2373,13 +2371,13 @@ static bool grease_pencil_separate_layer(bContext &C,
     BKE_object_material_remove_unused(&bmain, object_dst);
 
     DEG_id_tag_update(&grease_pencil_dst.id, ID_RECALC_GEOMETRY);
-    WM_event_add_notifier(&C, NC_OBJECT | ND_DRAW, &grease_pencil_dst);
+    WM_event_add_notifier(C, NC_OBJECT | ND_DRAW, &grease_pencil_dst);
   }
 
   return changed;
 }
 
-static bool grease_pencil_separate_material(bContext &C,
+static bool grease_pencil_separate_material(const bContext &C,
                                             Main &bmain,
                                             Scene &scene,
                                             ViewLayer &view_layer,
@@ -2394,19 +2392,19 @@ static bool grease_pencil_separate_material(bContext &C,
 
   /* Create a new object for each material. */
   for (const int mat_i : IndexRange(object_src.totcol).drop_front(1)) {
-    if (!BKE_object_material_slot_used(&object_src, mat_i + 1)) {
+    if (!BKE_object_material_slot_used(object_src, mat_i + 1)) {
       continue;
     }
 
-    Object *object_dst = duplicate_grease_pencil_object(
-        &bmain, &scene, &view_layer, &base_prev, grease_pencil_src);
-    GreasePencil &grease_pencil_dst = *id_cast<GreasePencil *>(object_dst->data);
+    Object &object_dst = duplicate_grease_pencil_object(
+        &bmain, &scene, &view_layer, base_prev, grease_pencil_src);
+    GreasePencil &grease_pencil_dst = *id_cast<GreasePencil *>(object_dst.data);
 
     /* Add object materials. */
     BKE_object_material_array_assign(&bmain,
                                      object_dst,
-                                     BKE_object_material_array_p(&object_src),
-                                     *BKE_object_material_len_p(&object_src),
+                                     BKE_object_material_array_p(object_src),
+                                     *BKE_object_material_len_p(object_src),
                                      false);
 
     /* Iterate through all the drawings at current scene frame. */
@@ -2426,16 +2424,15 @@ static bool grease_pencil_separate_material(bContext &C,
       Layer &layer_dst = find_or_create_layer_in_dst_by_name(
           info.layer_index, grease_pencil_src, grease_pencil_dst, src_to_dst_layer_indices);
 
-      Drawing *drawing_dst = grease_pencil_dst.insert_frame(layer_dst, info.frame_number);
+      Drawing &drawing_dst = *grease_pencil_dst.insert_frame(layer_dst, info.frame_number);
       /* TODO: Can we assume the insert never fails? */
-      BLI_assert(drawing_dst != nullptr);
 
       /* Copy strokes to new CurvesGeometry. */
-      drawing_dst->strokes_for_write() = bke::curves_copy_curve_selection(curves_src, strokes, {});
+      drawing_dst.strokes_for_write() = bke::curves_copy_curve_selection(curves_src, strokes, {});
       curves_src.remove_curves(strokes, {});
 
       info.drawing.tag_topology_changed();
-      drawing_dst->tag_topology_changed();
+      drawing_dst.tag_topology_changed();
 
       changed = true;
     }
@@ -2451,11 +2448,11 @@ static bool grease_pencil_separate_material(bContext &C,
     BKE_object_material_remove_unused(&bmain, object_dst);
 
     DEG_id_tag_update(&grease_pencil_dst.id, ID_RECALC_GEOMETRY);
-    WM_event_add_notifier(&C, NC_OBJECT | ND_DRAW, &grease_pencil_dst);
+    WM_event_add_notifier(C, NC_OBJECT | ND_DRAW, &grease_pencil_dst);
   }
 
   if (changed) {
-    BKE_object_material_remove_unused(&bmain, &object_src);
+    BKE_object_material_remove_unused(&bmain, object_src);
   }
 
   return changed;
@@ -2468,8 +2465,8 @@ static wmOperatorStatus grease_pencil_separate_exec(bContext *C, wmOperator *op)
   Scene *scene = CTX_data_scene(C);
   ViewLayer *view_layer = CTX_data_view_layer(C);
   Base *base_prev = CTX_data_active_base(C);
-  Object *object_src = CTX_data_active_object(C);
-  GreasePencil &grease_pencil_src = *id_cast<GreasePencil *>(object_src->data);
+  Object &object_src = *CTX_data_active_object(C);
+  GreasePencil &grease_pencil_src = *id_cast<GreasePencil *>(object_src.data);
 
   const SeparateMode mode = RNA_enum_get<SeparateMode>(op->ptr, "mode");
   bool changed = false;
@@ -2492,19 +2489,19 @@ static wmOperatorStatus grease_pencil_separate_exec(bContext *C, wmOperator *op)
       }
 
       changed = grease_pencil_separate_selected(
-          *C, *bmain, *scene, *view_layer, *base_prev, *object_src);
+          *C, *bmain, *scene, *view_layer, *base_prev, object_src);
       break;
     }
     case SeparateMode::MATERIAL: {
       /* Cancel if the object only has one material. */
-      if (object_src->totcol == 1) {
+      if (object_src.totcol == 1) {
         BKE_report(op->reports, RPT_ERROR, "The object has only one material");
         WM_cursor_wait(false);
         return OPERATOR_CANCELLED;
       }
 
       changed = grease_pencil_separate_material(
-          *C, *bmain, *scene, *view_layer, *base_prev, *object_src);
+          *C, *bmain, *scene, *view_layer, *base_prev, object_src);
       break;
     }
     case SeparateMode::LAYER: {
@@ -2515,7 +2512,7 @@ static wmOperatorStatus grease_pencil_separate_exec(bContext *C, wmOperator *op)
         return OPERATOR_CANCELLED;
       }
       changed = grease_pencil_separate_layer(
-          *C, *bmain, *scene, *view_layer, *base_prev, *object_src);
+          *C, *bmain, *scene, *view_layer, *base_prev, object_src);
       break;
     }
   }
@@ -2524,7 +2521,7 @@ static wmOperatorStatus grease_pencil_separate_exec(bContext *C, wmOperator *op)
 
   if (changed) {
     DEG_id_tag_update(&grease_pencil_src.id, ID_RECALC_GEOMETRY);
-    WM_event_add_notifier(C, NC_GEOM | ND_DATA | NA_EDITED, &grease_pencil_src);
+    WM_event_add_notifier(*C, NC_GEOM | ND_DATA | NA_EDITED, &grease_pencil_src);
   }
 
   return OPERATOR_FINISHED;
@@ -2612,7 +2609,7 @@ static Array<int> clipboard_materials_remap(Main &bmain, Object &object)
     Material *material = scene_materials.lookup_default(material_id, nullptr);
     if (!material) {
       /* Material is removed, so create a new material. */
-      BKE_grease_pencil_object_material_new(&bmain, &object, nullptr, &target_index);
+      BKE_grease_pencil_object_material_new(&bmain, object, nullptr, &target_index);
       clipboard_material_remap[clipboard.materials[i].second] = target_index;
       continue;
     }
@@ -2654,11 +2651,11 @@ static wmOperatorStatus grease_pencil_copy_strokes_exec(bContext *C, wmOperator 
 {
   using bke::greasepencil::Layer;
 
-  const Scene *scene = CTX_data_scene(C);
-  Object *object = CTX_data_active_object(C);
-  GreasePencil &grease_pencil = *id_cast<GreasePencil *>(object->data);
+  const Scene &scene = *CTX_data_scene(C);
+  Object &object = *CTX_data_active_object(C);
+  GreasePencil &grease_pencil = *id_cast<GreasePencil *>(object.data);
   const bke::AttrDomain selection_domain = ED_grease_pencil_edit_selection_domain_get(
-      scene->toolsettings);
+      *scene.toolsettings);
 
   Clipboard &clipboard = ensure_grease_pencil_clipboard();
 
@@ -2666,7 +2663,7 @@ static wmOperatorStatus grease_pencil_copy_strokes_exec(bContext *C, wmOperator 
   Map<const Layer *, Vector<bke::GeometrySet>> copied_curves_per_layer;
 
   /* Collect all selected strokes/points on all editable layers. */
-  const Vector<MutableDrawingInfo> drawings = retrieve_editable_drawings(*scene, grease_pencil);
+  const Vector<MutableDrawingInfo> drawings = retrieve_editable_drawings(scene, grease_pencil);
   for (const MutableDrawingInfo &drawing_info : drawings) {
     const bke::CurvesGeometry &curves = drawing_info.drawing.strokes();
     const Layer &layer = grease_pencil.layer(drawing_info.layer_index);
@@ -2696,7 +2693,7 @@ static wmOperatorStatus grease_pencil_copy_strokes_exec(bContext *C, wmOperator 
 
     /* Add the layer selection to the set of copied curves. */
     copied_curves_per_layer.lookup_or_add_default(&layer).append(
-        bke::GeometrySet::from_curves(curves_new_nomain(std::move(copied_curves))));
+        bke::GeometrySet::from_curves(&curves_new_nomain(std::move(copied_curves))));
   }
 
   if (copied_curves_per_layer.is_empty()) {
@@ -2708,7 +2705,7 @@ static wmOperatorStatus grease_pencil_copy_strokes_exec(bContext *C, wmOperator 
 
   int i = 0;
   for (auto const &[layer, geometries] : copied_curves_per_layer.items()) {
-    const float4x4 layer_to_object = layer->to_object_space(*object);
+    const float4x4 layer_to_object = layer->to_object_space(object);
     Clipboard::ClipboardLayer &cliplayer = clipboard.layers[i];
 
     bke::GeometrySet joined_copied_curves = join_geometries_with_transform(geometries.as_span(),
@@ -2717,7 +2714,7 @@ static wmOperatorStatus grease_pencil_copy_strokes_exec(bContext *C, wmOperator 
     cliplayer.name = layer->name();
     i++;
   }
-  clipboard.object_to_world = object->object_to_world();
+  clipboard.object_to_world = object.object_to_world();
 
   /* Store the session uid of the materials used by the curves in the clipboard. We use the uid to
    * remap the material indices when pasting. */
@@ -2740,11 +2737,11 @@ static wmOperatorStatus grease_pencil_copy_strokes_exec(bContext *C, wmOperator 
     if (!is_material_index_used(material_index)) {
       continue;
     }
-    const Material *material = BKE_object_material_get(object, material_index + 1);
+    const Material *material = BKE_object_material_get(&object, material_index + 1);
     clipboard.materials.append({material ? material->id.session_uid : 0, material_index});
   }
 
-  BKE_defgroup_copy_list(&clipboard.defnames, BKE_id_defgroup_list_get(object->data));
+  BKE_defgroup_copy_list(clipboard.defnames, *BKE_id_defgroup_list_get(object.data));
 
   /* Report the numbers. */
   if (selection_domain == bke::AttrDomain::Curve) {
@@ -2788,8 +2785,8 @@ static IndexRange clipboard_paste_strokes_ex(Main &bmain,
                                                                  curves_to_paste.curves_num());
 
   /* Append the geometry from the clipboard to the target layer. */
-  Curves *clipboard_id = bke::curves_new_nomain(curves_to_paste);
-  Curves *target_id = curves_new_nomain(std::move(drawing.strokes_for_write()));
+  Curves *clipboard_id = &bke::curves_new_nomain(curves_to_paste);
+  Curves *target_id = &curves_new_nomain(std::move(drawing.strokes_for_write()));
 
   const Array<bke::GeometrySet> geometry_sets = {
       bke::GeometrySet::from_curves(paste_back ? clipboard_id : target_id),
@@ -2832,10 +2829,10 @@ static wmOperatorStatus grease_pencil_paste_strokes_exec(bContext *C, wmOperator
   using namespace bke::greasepencil;
   Main *bmain = CTX_data_main(C);
   const Scene &scene = *CTX_data_scene(C);
-  Object *object = CTX_data_active_object(C);
+  Object &object = *CTX_data_active_object(C);
   const bke::AttrDomain selection_domain = ED_grease_pencil_edit_selection_domain_get(
-      scene.toolsettings);
-  GreasePencil &grease_pencil = *id_cast<GreasePencil *>(object->data);
+      *scene.toolsettings);
+  GreasePencil &grease_pencil = *id_cast<GreasePencil *>(object.data);
 
   const PasteType type = RNA_enum_get<PasteType>(op->ptr, "type");
 
@@ -2848,7 +2845,7 @@ static wmOperatorStatus grease_pencil_paste_strokes_exec(bContext *C, wmOperator
   }
 
   /* Make sure everything on the clipboard is selected, in the correct selection domain. */
-  threading::parallel_for_each(clipboard.layers, [&](Clipboard::ClipboardLayer &layer) {
+  threading::parallel_for_each(clipboard.layers, [&](const Clipboard::ClipboardLayer &layer) {
     bke::GSpanAttributeWriter selection = ed::curves::ensure_selection_attribute(
         layer.curves, selection_domain, bke::AttrType::Bool);
     selection.finish();
@@ -2875,7 +2872,7 @@ static wmOperatorStatus grease_pencil_paste_strokes_exec(bContext *C, wmOperator
       selection_in_target.finish();
     });
 
-    const float4x4 object_to_layer = math::invert(active_layer->to_object_space(*object));
+    const float4x4 object_to_layer = math::invert(active_layer->to_object_space(object));
 
     /* Ensure active keyframe. */
     bool inserted_keyframe = false;
@@ -2889,11 +2886,11 @@ static wmOperatorStatus grease_pencil_paste_strokes_exec(bContext *C, wmOperator
             scene, grease_pencil, *active_layer);
     for (const MutableDrawingInfo info : drawing_infos) {
       paste_all_strokes_from_clipboard(
-          *bmain, *object, object_to_layer, keep_world_transform, paste_on_back, info.drawing);
+          *bmain, object, object_to_layer, keep_world_transform, paste_on_back, info.drawing);
     }
 
     if (inserted_keyframe) {
-      WM_event_add_notifier(C, NC_GPENCIL | NA_EDITED, nullptr);
+      WM_event_add_notifier(*C, NC_GPENCIL | NA_EDITED, nullptr);
     }
   }
   else if (type == PasteType::ByLayer) {
@@ -2941,7 +2938,7 @@ static wmOperatorStatus grease_pencil_paste_strokes_exec(bContext *C, wmOperator
 
       BLI_assert(layers_to_paste_into[clip_layer_i] != nullptr);
       Layer &paste_layer = *layers_to_paste_into[clip_layer_i];
-      const float4x4 object_to_paste_layer = math::invert(paste_layer.to_object_space(*object));
+      const float4x4 object_to_paste_layer = math::invert(paste_layer.to_object_space(object));
 
       /* Ensure active keyframe. */
       bool inserted_keyframe = false;
@@ -2955,7 +2952,7 @@ static wmOperatorStatus grease_pencil_paste_strokes_exec(bContext *C, wmOperator
               scene, grease_pencil, paste_layer);
       for (const MutableDrawingInfo info : drawing_infos) {
         clipboard_paste_strokes_ex(*bmain,
-                                   *object,
+                                   object,
                                    curves_to_paste,
                                    object_to_paste_layer,
                                    clipboard.object_to_world,
@@ -2965,7 +2962,7 @@ static wmOperatorStatus grease_pencil_paste_strokes_exec(bContext *C, wmOperator
       }
 
       if (inserted_keyframe) {
-        WM_event_add_notifier(C, NC_GPENCIL | NA_EDITED, nullptr);
+        WM_event_add_notifier(*C, NC_GPENCIL | NA_EDITED, nullptr);
       }
     }
   }
@@ -2974,7 +2971,7 @@ static wmOperatorStatus grease_pencil_paste_strokes_exec(bContext *C, wmOperator
   }
 
   if (!clipboard.defnames.is_empty()) {
-    ListBaseT<bDeformGroup> *deflist = BKE_id_defgroup_list_get_mutable(object->data);
+    ListBaseT<bDeformGroup> *deflist = BKE_id_defgroup_list_get_mutable(object.data);
     for (const bDeformGroup &defgroup : clipboard.defnames) {
       if (BKE_defgroup_name_index(deflist, defgroup.name) != -1) {
         continue;
@@ -2986,7 +2983,7 @@ static wmOperatorStatus grease_pencil_paste_strokes_exec(bContext *C, wmOperator
   }
 
   DEG_id_tag_update(&grease_pencil.id, ID_RECALC_GEOMETRY);
-  WM_event_add_notifier(C, NC_GEOM | ND_DATA, &grease_pencil);
+  WM_event_add_notifier(*C, NC_GEOM | ND_DATA, &grease_pencil);
 
   return OPERATOR_FINISHED;
 }
@@ -3045,14 +3042,14 @@ IndexRange paste_all_strokes_from_clipboard(Main &bmain,
                                             const bool paste_back,
                                             bke::greasepencil::Drawing &drawing)
 {
-  Clipboard &clipboard = ensure_grease_pencil_clipboard();
+  const Clipboard &clipboard = ensure_grease_pencil_clipboard();
   if (clipboard.layers.is_empty()) {
     return {};
   }
 
   Vector<bke::GeometrySet> geometries_to_join;
-  for (Clipboard::ClipboardLayer &layer : clipboard.layers) {
-    geometries_to_join.append(bke::GeometrySet::from_curves(curves_new_nomain(layer.curves)));
+  for (const Clipboard::ClipboardLayer &layer : clipboard.layers) {
+    geometries_to_join.append(bke::GeometrySet::from_curves(&curves_new_nomain(layer.curves)));
   }
   bke::GeometrySet joined_clipboard_set = geometry::join_geometries(geometries_to_join.as_span(),
                                                                     {});
@@ -3075,24 +3072,24 @@ IndexRange paste_all_strokes_from_clipboard(Main &bmain,
  * \{ */
 static wmOperatorStatus grease_pencil_stroke_merge_by_distance_exec(bContext *C, wmOperator *op)
 {
-  const Scene *scene = CTX_data_scene(C);
-  Object *object = CTX_data_active_object(C);
-  GreasePencil &grease_pencil = *id_cast<GreasePencil *>(object->data);
+  const Scene &scene = *CTX_data_scene(C);
+  Object &object = *CTX_data_active_object(C);
+  GreasePencil &grease_pencil = *id_cast<GreasePencil *>(object.data);
 
   const float threshold = RNA_float_get(op->ptr, "threshold");
   const bool use_unselected = RNA_boolean_get(op->ptr, "use_unselected");
 
   std::atomic<bool> changed = false;
 
-  const Vector<MutableDrawingInfo> drawings = retrieve_editable_drawings(*scene, grease_pencil);
+  const Vector<MutableDrawingInfo> drawings = retrieve_editable_drawings(scene, grease_pencil);
   threading::parallel_for_each(drawings, [&](const MutableDrawingInfo &info) {
     bke::greasepencil::Drawing &drawing = info.drawing;
     IndexMaskMemory memory;
     const IndexMask points = use_unselected ?
                                  ed::greasepencil::retrieve_editable_points(
-                                     *object, drawing, info.layer_index, memory) :
+                                     object, drawing, info.layer_index, memory) :
                                  ed::greasepencil::retrieve_editable_and_selected_points(
-                                     *object, info.drawing, info.layer_index, memory);
+                                     object, info.drawing, info.layer_index, memory);
     if (points.is_empty()) {
       return;
     }
@@ -3103,7 +3100,7 @@ static wmOperatorStatus grease_pencil_stroke_merge_by_distance_exec(bContext *C,
   });
   if (changed) {
     DEG_id_tag_update(&grease_pencil.id, ID_RECALC_GEOMETRY);
-    WM_event_add_notifier(C, NC_GEOM | ND_DATA, &grease_pencil);
+    WM_event_add_notifier(*C, NC_GEOM | ND_DATA, &grease_pencil);
   }
   return OPERATOR_FINISHED;
 }
@@ -3204,7 +3201,7 @@ static bke::CurvesGeometry extrude_grease_pencil_curves(const bke::CurvesGeometr
   const int new_curves_num = dst_to_src_curves.size();
 
   bke::CurvesGeometry dst(new_points_num, new_curves_num);
-  BKE_defgroup_copy_list(&dst.vertex_group_names, &src.vertex_group_names);
+  BKE_defgroup_copy_list(dst.vertex_group_names, src.vertex_group_names);
 
   /* Setup curve offsets, based on the number of points in each curve. */
   MutableSpan<int> new_curve_offsets = dst.offsets_for_write();
@@ -3272,20 +3269,20 @@ static bke::CurvesGeometry extrude_grease_pencil_curves(const bke::CurvesGeometr
 
 static wmOperatorStatus grease_pencil_extrude_exec(bContext *C, wmOperator * /*op*/)
 {
-  const Scene *scene = CTX_data_scene(C);
-  Object *object = CTX_data_active_object(C);
-  View3D *v3d = CTX_wm_view3d(C);
+  const Scene &scene = *CTX_data_scene(C);
+  Object &object = *CTX_data_active_object(C);
+  const View3D *v3d = CTX_wm_view3d(*C);
   const eHandleDisplay handle_display = view3d_handle_type_or_default(v3d);
 
-  GreasePencil &grease_pencil = *id_cast<GreasePencil *>(object->data);
+  GreasePencil &grease_pencil = *id_cast<GreasePencil *>(object.data);
 
   std::atomic<bool> changed = false;
-  const Vector<MutableDrawingInfo> drawings = retrieve_editable_drawings(*scene, grease_pencil);
+  const Vector<MutableDrawingInfo> drawings = retrieve_editable_drawings(scene, grease_pencil);
   threading::parallel_for_each(drawings, [&](const MutableDrawingInfo &info) {
     IndexMaskMemory memory;
     const IndexMask points_to_extrude =
         ed::greasepencil::retrieve_editable_and_all_selected_points(
-            *object, info.drawing, info.layer_index, handle_display, memory);
+            object, info.drawing, info.layer_index, handle_display, memory);
     if (points_to_extrude.is_empty()) {
       return;
     }
@@ -3299,7 +3296,7 @@ static wmOperatorStatus grease_pencil_extrude_exec(bContext *C, wmOperator * /*o
 
   if (changed) {
     DEG_id_tag_update(&grease_pencil.id, ID_RECALC_GEOMETRY);
-    WM_event_add_notifier(C, NC_GEOM | ND_DATA, &grease_pencil);
+    WM_event_add_notifier(*C, NC_GEOM | ND_DATA, &grease_pencil);
   }
 
   return OPERATOR_FINISHED;
@@ -3324,16 +3321,16 @@ static void GREASE_PENCIL_OT_extrude(wmOperatorType *ot)
  * \{ */
 
 /* Determine how much the radius needs to be scaled to look the same from the view. */
-static float calculate_radius_projection_factor(const RegionView3D *rv3d,
+static float calculate_radius_projection_factor(const RegionView3D &rv3d,
                                                 const float3 &old_pos,
                                                 const float3 &new_pos)
 {
   /* Don't scale the radius when the view is orthographic. */
-  if (!rv3d->is_persp) {
+  if (!rv3d.is_persp) {
     return 1.0f;
   }
 
-  const float3 view_center = float3(rv3d->viewinv[3]);
+  const float3 view_center = float3(rv3d.viewinv[3]);
   return math::length(new_pos - view_center) / math::length(old_pos - view_center);
 }
 
@@ -3342,29 +3339,29 @@ static wmOperatorStatus grease_pencil_reproject_exec(bContext *C, wmOperator *op
   Scene &scene = *CTX_data_scene(C);
   Depsgraph *depsgraph = CTX_data_ensure_evaluated_depsgraph(C);
 
-  View3D *v3d = CTX_wm_view3d(C);
-  ARegion *region = CTX_wm_region(C);
+  const View3D *v3d = CTX_wm_view3d(*C);
+  ARegion &region = *CTX_wm_region(*C);
 
-  RegionView3D *rv3d = static_cast<RegionView3D *>(region->regiondata);
+  const RegionView3D *rv3d = static_cast<RegionView3D *>(region.regiondata);
 
   const ReprojectMode mode = RNA_enum_get<ReprojectMode>(op->ptr, "type");
   const bool keep_original = RNA_boolean_get(op->ptr, "keep_original");
 
-  Object *object = CTX_data_active_object(C);
-  GreasePencil &grease_pencil = *id_cast<GreasePencil *>(object->data);
+  Object &object = *CTX_data_active_object(C);
+  GreasePencil &grease_pencil = *id_cast<GreasePencil *>(object.data);
   const float offset = RNA_float_get(op->ptr, "offset");
 
   /* Init snap context for geometry projection. */
   threading::EnumerableThreadSpecific<transform::SnapObjectContext *> thread_snap_contexts(
       [&]() -> transform::SnapObjectContext * {
         if (mode == ReprojectMode::Surface) {
-          return transform::snap_object_context_create();
+          return &transform::snap_object_context_create();
         }
         return nullptr;
       });
 
   const bke::AttrDomain selection_domain = ED_grease_pencil_edit_selection_domain_get(
-      scene.toolsettings);
+      *scene.toolsettings);
 
   const int oldframe = int(DEG_get_ctime(depsgraph));
   if (keep_original) {
@@ -3372,7 +3369,7 @@ static wmOperatorStatus grease_pencil_reproject_exec(bContext *C, wmOperator *op
     threading::parallel_for_each(drawings, [&](const MutableDrawingInfo &info) {
       IndexMaskMemory memory;
       const IndexMask elements = retrieve_editable_and_selected_elements(
-          *object, info.drawing, info.layer_index, selection_domain, memory);
+          object, info.drawing, info.layer_index, selection_domain, memory);
       if (elements.is_empty()) {
         return;
       }
@@ -3411,7 +3408,7 @@ static wmOperatorStatus grease_pencil_reproject_exec(bContext *C, wmOperator *op
 
       IndexMaskMemory memory;
       const IndexMask editable_points = retrieve_editable_points(
-          *object, info.drawing, info.layer_index, memory);
+          object, info.drawing, info.layer_index, memory);
 
       const IndexMask bezier_points = bke::curves::curve_type_point_selection(
           curves, CURVE_TYPE_BEZIER, memory);
@@ -3438,7 +3435,7 @@ static wmOperatorStatus grease_pencil_reproject_exec(bContext *C, wmOperator *op
 
         const bke::greasepencil::Layer &layer = grease_pencil.layer(info.layer_index);
         if (mode == ReprojectMode::Surface) {
-          const float4x4 layer_space_to_world_space = layer.to_world_space(*object);
+          const float4x4 layer_space_to_world_space = layer.to_world_space(object);
           const float4x4 world_space_to_layer_space = math::invert(layer_space_to_world_space);
           points_to_reproject.foreach_index(
               [&](const int point_i) {
@@ -3470,7 +3467,7 @@ static wmOperatorStatus grease_pencil_reproject_exec(bContext *C, wmOperator *op
                 if (transform::snap_object_project_ray(snap_context,
                                                        depsgraph,
                                                        v3d,
-                                                       &params,
+                                                       params,
                                                        ray_start,
                                                        ray_direction,
                                                        &hit_depth,
@@ -3483,7 +3480,7 @@ static wmOperatorStatus grease_pencil_reproject_exec(bContext *C, wmOperator *op
                       hit_position + math::normalize(ray_start - hit_position) * offset);
 
                   if (selection_name == ".selection") {
-                    radii[point_i] *= calculate_radius_projection_factor(rv3d, position, new_pos);
+                    radii[point_i] *= calculate_radius_projection_factor(*rv3d, position, new_pos);
                   }
                   position = new_pos;
                 }
@@ -3492,13 +3489,13 @@ static wmOperatorStatus grease_pencil_reproject_exec(bContext *C, wmOperator *op
         }
         else {
           const DrawingPlacement drawing_placement(
-              scene, *region, *v3d, *object, &layer, mode, offset, nullptr);
+              scene, region, *v3d, object, &layer, mode, offset, nullptr);
           points_to_reproject.foreach_index(
               [&](const int point_i) {
                 const float3 new_pos = drawing_placement.reproject(positions[point_i]);
                 if (selection_name == ".selection") {
                   radii[point_i] *= calculate_radius_projection_factor(
-                      rv3d, positions[point_i], new_pos);
+                      *rv3d, positions[point_i], new_pos);
                 }
                 positions[point_i] = new_pos;
               },
@@ -3511,7 +3508,7 @@ static wmOperatorStatus grease_pencil_reproject_exec(bContext *C, wmOperator *op
     });
   }
 
-  for (transform::SnapObjectContext *snap_context : thread_snap_contexts) {
+  for (const transform::SnapObjectContext *snap_context : thread_snap_contexts) {
     if (snap_context != nullptr) {
       transform::snap_object_context_destroy(snap_context);
     }
@@ -3524,7 +3521,7 @@ static wmOperatorStatus grease_pencil_reproject_exec(bContext *C, wmOperator *op
 
   if (changed) {
     DEG_id_tag_update(&grease_pencil.id, ID_RECALC_GEOMETRY);
-    WM_event_add_notifier(C, NC_GEOM | ND_DATA, &grease_pencil);
+    WM_event_add_notifier(*C, NC_GEOM | ND_DATA, &grease_pencil);
   }
 
   return OPERATOR_FINISHED;
@@ -3599,7 +3596,7 @@ static void GREASE_PENCIL_OT_reproject(wmOperatorType *ot)
   ot->prop = RNA_def_enum(
       ot->srna, "type", reproject_type, int(ReprojectMode::View), "Projection Type", "");
 
-  PropertyRNA *prop = RNA_def_boolean(
+  PropertyRNA &prop = *RNA_def_boolean(
       ot->srna,
       "keep_original",
       false,
@@ -3625,11 +3622,11 @@ static bool grease_pencil_snap_poll(bContext *C)
     return false;
   }
 
-  const ScrArea *area = CTX_wm_area(C);
+  const ScrArea *area = CTX_wm_area(*C);
   if (!(area && area->spacetype == SPACE_VIEW3D)) {
     return false;
   }
-  const ARegion *region = CTX_wm_region(C);
+  const ARegion *region = CTX_wm_region(*C);
   if (!(region && region->regiontype == RGN_TYPE_WINDOW)) {
     return false;
   }
@@ -3644,9 +3641,9 @@ static wmOperatorStatus grease_pencil_snap_to_grid_exec(bContext *C, wmOperator 
   const Scene &scene = *CTX_data_scene(C);
   Object &object = *CTX_data_active_object(C);
   GreasePencil &grease_pencil = *id_cast<GreasePencil *>(object.data);
-  const View3D &v3d = *CTX_wm_view3d(C);
-  const ARegion &region = *CTX_wm_region(C);
-  const float grid_size = ED_view3d_grid_view_scale(&scene, &v3d, &region, nullptr);
+  const View3D &v3d = *CTX_wm_view3d(*C);
+  const ARegion &region = *CTX_wm_region(*C);
+  const float grid_size = ED_view3d_grid_view_scale(&scene, &v3d, region, nullptr);
 
   const Vector<MutableDrawingInfo> drawings = retrieve_editable_drawings(scene, grease_pencil);
   for (const MutableDrawingInfo &drawing_info : drawings) {
@@ -3690,8 +3687,8 @@ static wmOperatorStatus grease_pencil_snap_to_grid_exec(bContext *C, wmOperator 
     drawing_info.drawing.tag_positions_changed();
     DEG_id_tag_update(&grease_pencil.id, ID_RECALC_TRANSFORM | ID_RECALC_GEOMETRY);
     DEG_id_tag_update(&object.id, ID_RECALC_SYNC_TO_EVAL);
-    WM_event_add_notifier(C, NC_GPENCIL | ND_DATA | NA_EDITED, nullptr);
-    WM_event_add_notifier(C, NC_OBJECT | ND_DRAW, &grease_pencil);
+    WM_event_add_notifier(*C, NC_GPENCIL | ND_DATA | NA_EDITED, nullptr);
+    WM_event_add_notifier(*C, NC_OBJECT | ND_DRAW, &grease_pencil);
   }
 
   return OPERATOR_FINISHED;
@@ -3772,8 +3769,8 @@ static wmOperatorStatus grease_pencil_snap_to_cursor_exec(bContext *C, wmOperato
     drawing_info.drawing.tag_positions_changed();
     DEG_id_tag_update(&grease_pencil.id, ID_RECALC_TRANSFORM | ID_RECALC_GEOMETRY);
     DEG_id_tag_update(&object.id, ID_RECALC_SYNC_TO_EVAL);
-    WM_event_add_notifier(C, NC_GPENCIL | ND_DATA | NA_EDITED, nullptr);
-    WM_event_add_notifier(C, NC_OBJECT | ND_DRAW, &grease_pencil);
+    WM_event_add_notifier(*C, NC_GPENCIL | ND_DATA | NA_EDITED, nullptr);
+    WM_event_add_notifier(*C, NC_OBJECT | ND_DRAW, &grease_pencil);
   }
 
   return OPERATOR_FINISHED;
@@ -3888,7 +3885,7 @@ static wmOperatorStatus grease_pencil_snap_cursor_to_sel_exec(bContext *C, wmOpe
   }
 
   DEG_id_tag_update(&scene.id, ID_RECALC_SYNC_TO_EVAL);
-  WM_event_add_notifier(C, NC_SPACE | ND_SPACE_VIEW3D, nullptr);
+  WM_event_add_notifier(*C, NC_SPACE | ND_SPACE_VIEW3D, nullptr);
 
   return OPERATOR_FINISHED;
 }
@@ -3930,32 +3927,32 @@ static float4x3 expand_4x2_mat(float4x2 strokemat)
 
 static wmOperatorStatus grease_pencil_texture_gradient_exec(bContext *C, wmOperator *op)
 {
-  const Scene *scene = CTX_data_scene(C);
-  Object *object = CTX_data_active_object(C);
-  ARegion *region = CTX_wm_region(C);
-  GreasePencil &grease_pencil = *id_cast<GreasePencil *>(object->data);
+  const Scene &scene = *CTX_data_scene(C);
+  Object &object = *CTX_data_active_object(C);
+  const ARegion *region = CTX_wm_region(*C);
+  GreasePencil &grease_pencil = *id_cast<GreasePencil *>(object.data);
 
   bool inserted_keyframe = false;
   const bool use_duplicate_previous_key = true;
   for (bke::greasepencil::Layer *layer : grease_pencil.layers_for_write()) {
     if (layer->is_editable()) {
       ed::greasepencil::ensure_active_keyframe(
-          *scene, grease_pencil, *layer, use_duplicate_previous_key, inserted_keyframe);
+          scene, grease_pencil, *layer, use_duplicate_previous_key, inserted_keyframe);
     }
   }
 
   std::atomic<bool> changed = inserted_keyframe;
-  const Vector<MutableDrawingInfo> drawings = retrieve_editable_drawings(*scene, grease_pencil);
+  const Vector<MutableDrawingInfo> drawings = retrieve_editable_drawings(scene, grease_pencil);
   threading::parallel_for_each(drawings, [&](const MutableDrawingInfo &info) {
     IndexMaskMemory memory;
     const IndexMask strokes = ed::greasepencil::retrieve_editable_and_selected_strokes(
-        *object, info.drawing, info.layer_index, memory);
+        object, info.drawing, info.layer_index, memory);
     if (strokes.is_empty()) {
       return;
     }
 
     const bke::greasepencil::Layer &layer = grease_pencil.layer(info.layer_index);
-    const float4x4 layer_space_to_world_space = layer.to_world_space(*object);
+    const float4x4 layer_space_to_world_space = layer.to_world_space(object);
 
     /* Calculate screen space points. */
     const float2 screen_start(RNA_int_get(op->ptr, "xstart"), RNA_int_get(op->ptr, "ystart"));
@@ -3975,7 +3972,7 @@ static wmOperatorStatus grease_pencil_texture_gradient_exec(bContext *C, wmOpera
     strokes.foreach_index([&](const int curve_i, const int pos) {
       const int material_index = materials[curve_i];
 
-      const MaterialGPencilStyle *gp_style = BKE_gpencil_material_settings(object,
+      const MaterialGPencilStyle *gp_style = BKE_gpencil_material_settings(&object,
                                                                            material_index + 1);
       const bool is_radial = gp_style->gradient_type == GP_MATERIAL_GRADIENT_RADIAL;
 
@@ -3996,9 +3993,9 @@ static wmOperatorStatus grease_pencil_texture_gradient_exec(bContext *C, wmOpera
       float3 start;
       float3 tangent;
       float3 end;
-      ED_view3d_win_to_3d_on_plane(region, plane, screen_start, false, start);
-      ED_view3d_win_to_3d_on_plane(region, plane, screen_tangent, false, tangent);
-      ED_view3d_win_to_3d_on_plane(region, plane, screen_end, false, end);
+      ED_view3d_win_to_3d_on_plane(*region, plane, screen_start, false, start);
+      ED_view3d_win_to_3d_on_plane(*region, plane, screen_tangent, false, tangent);
+      ED_view3d_win_to_3d_on_plane(*region, plane, screen_end, false, end);
 
       const float3 origin = start;
       /* Invert the length by dividing by the length squared. */
@@ -4040,7 +4037,7 @@ static wmOperatorStatus grease_pencil_texture_gradient_exec(bContext *C, wmOpera
 
   if (changed) {
     DEG_id_tag_update(&grease_pencil.id, ID_RECALC_GEOMETRY);
-    WM_event_add_notifier(C, NC_GEOM | ND_DATA, &grease_pencil);
+    WM_event_add_notifier(*C, NC_GEOM | ND_DATA, &grease_pencil);
   }
 
   return OPERATOR_FINISHED;
@@ -4071,12 +4068,11 @@ static wmOperatorStatus grease_pencil_texture_gradient_invoke(bContext *C,
   const wmOperatorStatus ret = WM_gesture_straightline_invoke(C, op, event);
 
   if ((ret & OPERATOR_RUNNING_MODAL) != 0) {
-    ARegion *region = CTX_wm_region(C);
-    if (region->regiontype == RGN_TYPE_WINDOW && event->type == LEFTMOUSE &&
-        event->val == KM_PRESS)
+    const ARegion &region = *CTX_wm_region(*C);
+    if (region.regiontype == RGN_TYPE_WINDOW && event->type == LEFTMOUSE && event->val == KM_PRESS)
     {
-      wmGesture *gesture = static_cast<wmGesture *>(op->customdata);
-      gesture->is_active = true;
+      wmGesture &gesture = *static_cast<wmGesture *>(op->customdata);
+      gesture.is_active = true;
     }
   }
 
@@ -4100,7 +4096,7 @@ static void GREASE_PENCIL_OT_texture_gradient(wmOperatorType *ot)
   /* Flags. */
   ot->flag = OPTYPE_REGISTER | OPTYPE_UNDO;
 
-  WM_operator_properties_gesture_straightline(ot, WM_CURSOR_EDIT);
+  WM_operator_properties_gesture_straightline(*ot, WM_CURSOR_EDIT);
 }
 
 /** \} */
@@ -4111,20 +4107,20 @@ static void GREASE_PENCIL_OT_texture_gradient(wmOperatorType *ot)
 
 static wmOperatorStatus grease_pencil_set_curve_type_exec(bContext *C, wmOperator *op)
 {
-  const Scene *scene = CTX_data_scene(C);
-  Object *object = CTX_data_active_object(C);
-  GreasePencil &grease_pencil = *id_cast<GreasePencil *>(object->data);
+  const Scene &scene = *CTX_data_scene(C);
+  Object &object = *CTX_data_active_object(C);
+  GreasePencil &grease_pencil = *id_cast<GreasePencil *>(object.data);
 
   const CurveType dst_type = RNA_enum_get<CurveType>(op->ptr, "type");
   const bool use_handles = RNA_boolean_get(op->ptr, "use_handles");
 
   bool changed = false;
-  const Vector<MutableDrawingInfo> drawings = retrieve_editable_drawings(*scene, grease_pencil);
+  const Vector<MutableDrawingInfo> drawings = retrieve_editable_drawings(scene, grease_pencil);
   threading::parallel_for_each(drawings, [&](const MutableDrawingInfo &info) {
     bke::CurvesGeometry &curves = info.drawing.strokes_for_write();
     IndexMaskMemory memory;
     const IndexMask strokes = ed::greasepencil::retrieve_editable_and_selected_strokes(
-        *object, info.drawing, info.layer_index, memory);
+        object, info.drawing, info.layer_index, memory);
     if (strokes.is_empty()) {
       return;
     }
@@ -4143,7 +4139,7 @@ static wmOperatorStatus grease_pencil_set_curve_type_exec(bContext *C, wmOperato
 
   if (changed) {
     DEG_id_tag_update(&grease_pencil.id, ID_RECALC_GEOMETRY);
-    WM_event_add_notifier(C, NC_GEOM | ND_DATA, &grease_pencil);
+    WM_event_add_notifier(*C, NC_GEOM | ND_DATA, &grease_pencil);
   }
 
   return OPERATOR_FINISHED;
@@ -4179,9 +4175,9 @@ static void GREASE_PENCIL_OT_set_curve_type(wmOperatorType *ot)
 
 static wmOperatorStatus grease_pencil_set_handle_type_exec(bContext *C, wmOperator *op)
 {
-  const Scene *scene = CTX_data_scene(C);
-  Object *object = CTX_data_active_object(C);
-  GreasePencil &grease_pencil = *id_cast<GreasePencil *>(object->data);
+  const Scene &scene = *CTX_data_scene(C);
+  Object &object = *CTX_data_active_object(C);
+  GreasePencil &grease_pencil = *id_cast<GreasePencil *>(object.data);
 
   using namespace ed::curves;
   const SetHandleType dst_type = RNA_enum_get<SetHandleType>(op->ptr, "type");
@@ -4205,7 +4201,7 @@ static wmOperatorStatus grease_pencil_set_handle_type_exec(bContext *C, wmOperat
   };
 
   bool changed = false;
-  const Vector<MutableDrawingInfo> drawings = retrieve_editable_drawings(*scene, grease_pencil);
+  const Vector<MutableDrawingInfo> drawings = retrieve_editable_drawings(scene, grease_pencil);
   threading::parallel_for_each(drawings, [&](const MutableDrawingInfo &info) {
     bke::CurvesGeometry &curves = info.drawing.strokes_for_write();
     if (!curves.has_curve_with_type(CURVE_TYPE_BEZIER)) {
@@ -4213,7 +4209,7 @@ static wmOperatorStatus grease_pencil_set_handle_type_exec(bContext *C, wmOperat
     }
     IndexMaskMemory memory;
     const IndexMask editable_strokes = ed::greasepencil::retrieve_editable_strokes(
-        *object, info.drawing, info.layer_index, memory);
+        object, info.drawing, info.layer_index, memory);
     const IndexMask bezier_curves = curves.indices_for_curve_type(
         CURVE_TYPE_BEZIER, editable_strokes, memory);
 
@@ -4252,7 +4248,7 @@ static wmOperatorStatus grease_pencil_set_handle_type_exec(bContext *C, wmOperat
 
   if (changed) {
     DEG_id_tag_update(&grease_pencil.id, ID_RECALC_GEOMETRY);
-    WM_event_add_notifier(C, NC_GEOM | ND_DATA, &grease_pencil);
+    WM_event_add_notifier(*C, NC_GEOM | ND_DATA, &grease_pencil);
   }
 
   return OPERATOR_FINISHED;
@@ -4286,19 +4282,19 @@ static void GREASE_PENCIL_OT_set_handle_type(wmOperatorType *ot)
 
 static wmOperatorStatus grease_pencil_set_curve_resolution_exec(bContext *C, wmOperator *op)
 {
-  const Scene *scene = CTX_data_scene(C);
-  Object *object = CTX_data_active_object(C);
-  GreasePencil &grease_pencil = *id_cast<GreasePencil *>(object->data);
+  const Scene &scene = *CTX_data_scene(C);
+  Object &object = *CTX_data_active_object(C);
+  GreasePencil &grease_pencil = *id_cast<GreasePencil *>(object.data);
 
   const int resolution = RNA_int_get(op->ptr, "resolution");
 
   bool changed = false;
-  const Vector<MutableDrawingInfo> drawings = retrieve_editable_drawings(*scene, grease_pencil);
+  const Vector<MutableDrawingInfo> drawings = retrieve_editable_drawings(scene, grease_pencil);
   threading::parallel_for_each(drawings, [&](const MutableDrawingInfo &info) {
     bke::CurvesGeometry &curves = info.drawing.strokes_for_write();
     IndexMaskMemory memory;
     const IndexMask editable_strokes = ed::greasepencil::retrieve_editable_and_selected_strokes(
-        *object, info.drawing, info.layer_index, memory);
+        object, info.drawing, info.layer_index, memory);
     if (editable_strokes.is_empty()) {
       return;
     }
@@ -4314,7 +4310,7 @@ static wmOperatorStatus grease_pencil_set_curve_resolution_exec(bContext *C, wmO
 
   if (changed) {
     DEG_id_tag_update(&grease_pencil.id, ID_RECALC_GEOMETRY);
-    WM_event_add_notifier(C, NC_GEOM | ND_DATA, &grease_pencil);
+    WM_event_add_notifier(*C, NC_GEOM | ND_DATA, &grease_pencil);
   }
 
   return OPERATOR_FINISHED;
@@ -4350,18 +4346,18 @@ static void GREASE_PENCIL_OT_set_curve_resolution(wmOperatorType *ot)
 
 static wmOperatorStatus grease_pencil_reset_uvs_exec(bContext *C, wmOperator * /*op*/)
 {
-  const Scene *scene = CTX_data_scene(C);
-  Object *object = CTX_data_active_object(C);
-  GreasePencil &grease_pencil = *id_cast<GreasePencil *>(object->data);
+  const Scene &scene = *CTX_data_scene(C);
+  Object &object = *CTX_data_active_object(C);
+  GreasePencil &grease_pencil = *id_cast<GreasePencil *>(object.data);
 
   bool changed = false;
-  const Vector<MutableDrawingInfo> drawings = retrieve_editable_drawings(*scene, grease_pencil);
+  const Vector<MutableDrawingInfo> drawings = retrieve_editable_drawings(scene, grease_pencil);
   threading::parallel_for_each(drawings, [&](const MutableDrawingInfo &info) {
-    bke::CurvesGeometry &curves = info.drawing.strokes_for_write();
+    const bke::CurvesGeometry &curves = info.drawing.strokes_for_write();
     bke::MutableAttributeAccessor attributes = curves.attributes_for_write();
     IndexMaskMemory memory;
     const IndexMask editable_strokes = ed::greasepencil::retrieve_editable_and_selected_strokes(
-        *object, info.drawing, info.layer_index, memory);
+        object, info.drawing, info.layer_index, memory);
     if (editable_strokes.is_empty()) {
       return;
     }
@@ -4420,7 +4416,7 @@ static wmOperatorStatus grease_pencil_reset_uvs_exec(bContext *C, wmOperator * /
 
   if (changed) {
     DEG_id_tag_update(&grease_pencil.id, ID_RECALC_GEOMETRY);
-    WM_event_add_notifier(C, NC_GEOM | ND_DATA, &grease_pencil);
+    WM_event_add_notifier(*C, NC_GEOM | ND_DATA, &grease_pencil);
   }
 
   return OPERATOR_FINISHED;
@@ -4465,7 +4461,7 @@ static wmOperatorStatus grease_pencil_stroke_split_exec(bContext *C, wmOperator 
 
   if (changed) {
     DEG_id_tag_update(&grease_pencil.id, ID_RECALC_GEOMETRY);
-    WM_event_add_notifier(C, NC_GEOM | ND_DATA, &grease_pencil);
+    WM_event_add_notifier(*C, NC_GEOM | ND_DATA, &grease_pencil);
     return OPERATOR_FINISHED;
   }
 
@@ -4532,7 +4528,7 @@ static wmOperatorStatus grease_pencil_remove_fill_guides_exec(bContext *C, wmOpe
 
   if (changed) {
     DEG_id_tag_update(&grease_pencil.id, ID_RECALC_GEOMETRY);
-    WM_event_add_notifier(C, NC_GEOM | ND_DATA, &grease_pencil);
+    WM_event_add_notifier(*C, NC_GEOM | ND_DATA, &grease_pencil);
     return OPERATOR_FINISHED;
   }
 
@@ -4592,8 +4588,8 @@ static wmOperatorStatus grease_pencil_outline_exec(bContext *C, wmOperator *op)
   using bke::greasepencil::Layer;
 
   const Scene *scene = CTX_data_scene(C);
-  Object *object = CTX_data_active_object(C);
-  GreasePencil &grease_pencil = *id_cast<GreasePencil *>(object->data);
+  Object &object = *CTX_data_active_object(C);
+  GreasePencil &grease_pencil = *id_cast<GreasePencil *>(object.data);
 
   const float radius = RNA_float_get(op->ptr, "radius");
   const float offset_factor = RNA_float_get(op->ptr, "offset_factor");
@@ -4606,7 +4602,7 @@ static wmOperatorStatus grease_pencil_outline_exec(bContext *C, wmOperator *op)
   float4x4 viewinv = float4x4::identity();
   switch (mode) {
     case OutlineMode::View: {
-      if (RegionView3D *rv3d = CTX_wm_region_view3d(C)) {
+      if (const RegionView3D *rv3d = CTX_wm_region_view3d(*C)) {
         viewinv = float4x4(rv3d->viewmat);
       }
       break;
@@ -4647,13 +4643,13 @@ static wmOperatorStatus grease_pencil_outline_exec(bContext *C, wmOperator *op)
   threading::parallel_for_each(drawings, [&](const MutableDrawingInfo &info) {
     IndexMaskMemory memory;
     const IndexMask editable_strokes = ed::greasepencil::retrieve_editable_and_selected_strokes(
-        *object, info.drawing, info.layer_index, memory);
+        object, info.drawing, info.layer_index, memory);
     if (editable_strokes.is_empty()) {
       return;
     }
 
     const Layer &layer = grease_pencil.layer(info.layer_index);
-    const float4x4 viewmat = viewinv * layer.to_world_space(*object);
+    const float4x4 viewmat = viewinv * layer.to_world_space(object);
 
     const bke::CurvesGeometry outline = create_curves_outline(info.drawing,
                                                               editable_strokes,
@@ -4666,9 +4662,9 @@ static wmOperatorStatus grease_pencil_outline_exec(bContext *C, wmOperator *op)
     info.drawing.strokes_for_write().remove_curves(editable_strokes, {});
 
     /* Join the outline stroke into the drawing. */
-    Curves *strokes = bke::curves_new_nomain(std::move(outline));
+    Curves *strokes = &bke::curves_new_nomain(std::move(outline));
 
-    Curves *other_curves = bke::curves_new_nomain(std::move(info.drawing.strokes_for_write()));
+    Curves *other_curves = &bke::curves_new_nomain(std::move(info.drawing.strokes_for_write()));
     const std::array<bke::GeometrySet, 2> geometry_sets = {
         bke::GeometrySet::from_curves(other_curves), bke::GeometrySet::from_curves(strokes)};
 
@@ -4681,7 +4677,7 @@ static wmOperatorStatus grease_pencil_outline_exec(bContext *C, wmOperator *op)
 
   if (changed) {
     DEG_id_tag_update(&grease_pencil.id, ID_RECALC_GEOMETRY);
-    WM_event_add_notifier(C, NC_GEOM | ND_DATA, &grease_pencil);
+    WM_event_add_notifier(*C, NC_GEOM | ND_DATA, &grease_pencil);
   }
 
   return OPERATOR_FINISHED;
@@ -4715,7 +4711,7 @@ static void GREASE_PENCIL_OT_outline(wmOperatorType *ot)
 /** \name Convert Curve Type Operator
  * \{ */
 
-static bke::CurvesGeometry fit_poly_curves(bke::CurvesGeometry &curves,
+static bke::CurvesGeometry fit_poly_curves(const bke::CurvesGeometry &curves,
                                            const IndexMask &selection,
                                            const float threshold)
 {
@@ -4829,20 +4825,20 @@ static void convert_to_nurbs(bke::CurvesGeometry &curves,
 
 static wmOperatorStatus grease_pencil_convert_curve_type_exec(bContext *C, wmOperator *op)
 {
-  const Scene *scene = CTX_data_scene(C);
-  Object *object = CTX_data_active_object(C);
-  GreasePencil &grease_pencil = *id_cast<GreasePencil *>(object->data);
+  const Scene &scene = *CTX_data_scene(C);
+  Object &object = *CTX_data_active_object(C);
+  GreasePencil &grease_pencil = *id_cast<GreasePencil *>(object.data);
 
   const CurveType dst_type = RNA_enum_get<CurveType>(op->ptr, "type");
   const float threshold = RNA_float_get(op->ptr, "threshold");
 
   std::atomic<bool> changed = false;
-  const Vector<MutableDrawingInfo> drawings = retrieve_editable_drawings(*scene, grease_pencil);
+  const Vector<MutableDrawingInfo> drawings = retrieve_editable_drawings(scene, grease_pencil);
   threading::parallel_for_each(drawings, [&](const MutableDrawingInfo &info) {
     bke::CurvesGeometry &curves = info.drawing.strokes_for_write();
     IndexMaskMemory memory;
     const IndexMask strokes = ed::greasepencil::retrieve_editable_and_selected_strokes(
-        *object, info.drawing, info.layer_index, memory);
+        object, info.drawing, info.layer_index, memory);
     if (strokes.is_empty()) {
       return;
     }
@@ -4868,7 +4864,7 @@ static wmOperatorStatus grease_pencil_convert_curve_type_exec(bContext *C, wmOpe
 
   if (changed) {
     DEG_id_tag_update(&grease_pencil.id, ID_RECALC_GEOMETRY);
-    WM_event_add_notifier(C, NC_GEOM | ND_DATA, &grease_pencil);
+    WM_event_add_notifier(*C, NC_GEOM | ND_DATA, &grease_pencil);
   }
 
   return OPERATOR_FINISHED;
@@ -4877,9 +4873,9 @@ static wmOperatorStatus grease_pencil_convert_curve_type_exec(bContext *C, wmOpe
 static void grease_pencil_convert_curve_type_ui(bContext *C, wmOperator *op)
 {
   ui::Layout &layout = *op->layout;
-  wmWindowManager *wm = CTX_wm_manager(C);
+  wmWindowManager &wm = *CTX_wm_manager(*C);
 
-  PointerRNA ptr = RNA_pointer_create_discrete(&wm->id, op->type->srna, op->properties);
+  PointerRNA ptr = RNA_pointer_create_discrete(&wm.id, op->type->srna, op->properties);
 
   layout.use_property_split_set(true);
   layout.use_property_decorate_set(false);
@@ -4912,7 +4908,7 @@ static void GREASE_PENCIL_OT_convert_curve_type(wmOperatorType *ot)
       ot->srna, "type", rna_enum_curves_type_items, CURVE_TYPE_POLY, "Type", "");
   RNA_def_property_flag(ot->prop, PROP_SKIP_SAVE);
 
-  PropertyRNA *prop = RNA_def_float(
+  PropertyRNA &prop = *RNA_def_float(
       ot->srna,
       "threshold",
       0.01f,
@@ -4948,11 +4944,11 @@ static wmOperatorStatus grease_pencil_set_corner_type_exec(bContext *C, wmOperat
 {
   using bke::greasepencil::Layer;
 
-  const Scene *scene = CTX_data_scene(C);
-  Object *object = CTX_data_active_object(C);
-  View3D *v3d = CTX_wm_view3d(C);
+  const Scene &scene = *CTX_data_scene(C);
+  Object &object = *CTX_data_active_object(C);
+  const View3D *v3d = CTX_wm_view3d(*C);
   const eHandleDisplay handle_display = view3d_handle_type_or_default(v3d);
-  GreasePencil &grease_pencil = *id_cast<GreasePencil *>(object->data);
+  GreasePencil &grease_pencil = *id_cast<GreasePencil *>(object.data);
 
   const CornerType corner_type = RNA_enum_get<CornerType>(op->ptr, "corner_type");
   float miter_angle = RNA_float_get(op->ptr, "miter_angle");
@@ -4971,16 +4967,16 @@ static wmOperatorStatus grease_pencil_set_corner_type_exec(bContext *C, wmOperat
   }
 
   std::atomic<bool> changed = false;
-  const Vector<MutableDrawingInfo> drawings = retrieve_editable_drawings(*scene, grease_pencil);
+  const Vector<MutableDrawingInfo> drawings = retrieve_editable_drawings(scene, grease_pencil);
   threading::parallel_for_each(drawings, [&](const MutableDrawingInfo &info) {
     IndexMaskMemory memory;
     const IndexMask selection = ed::greasepencil::retrieve_editable_and_all_selected_points(
-        *object, info.drawing, info.layer_index, handle_display, memory);
+        object, info.drawing, info.layer_index, handle_display, memory);
     if (selection.is_empty()) {
       return;
     }
 
-    bke::CurvesGeometry &curves = info.drawing.strokes_for_write();
+    const bke::CurvesGeometry &curves = info.drawing.strokes_for_write();
     bke::MutableAttributeAccessor attributes = curves.attributes_for_write();
 
     /* Only create the attribute if we are not storing the default. */
@@ -5006,7 +5002,7 @@ static wmOperatorStatus grease_pencil_set_corner_type_exec(bContext *C, wmOperat
 
   if (changed) {
     DEG_id_tag_update(&grease_pencil.id, ID_RECALC_GEOMETRY);
-    WM_event_add_notifier(C, NC_GEOM | ND_DATA, &grease_pencil);
+    WM_event_add_notifier(*C, NC_GEOM | ND_DATA, &grease_pencil);
   }
 
   return OPERATOR_FINISHED;
@@ -5015,9 +5011,9 @@ static wmOperatorStatus grease_pencil_set_corner_type_exec(bContext *C, wmOperat
 static void grease_pencil_set_corner_type_ui(bContext *C, wmOperator *op)
 {
   ui::Layout &layout = *op->layout;
-  wmWindowManager *wm = CTX_wm_manager(C);
+  wmWindowManager &wm = *CTX_wm_manager(*C);
 
-  PointerRNA ptr = RNA_pointer_create_discrete(&wm->id, op->type->srna, op->properties);
+  PointerRNA ptr = RNA_pointer_create_discrete(&wm.id, op->type->srna, op->properties);
 
   layout.use_property_split_set(true);
   layout.use_property_decorate_set(false);
@@ -5050,16 +5046,16 @@ static void GREASE_PENCIL_OT_set_corner_type(wmOperatorType *ot)
   /* Properties */
   ot->prop = RNA_def_enum(
       ot->srna, "corner_type", prop_corner_types, int(CornerType::Miter), "Corner Type", "");
-  ot->prop = RNA_def_float_distance(ot->srna,
-                                    "miter_angle",
-                                    DEG2RADF(45.0f),
-                                    0.0f,
-                                    M_PI,
-                                    "Miter Cut Angle",
-                                    "All corners sharper than the Miter angle will be cut flat",
-                                    0.0f,
-                                    M_PI);
-  RNA_def_property_subtype(ot->prop, PROP_ANGLE);
+  ot->prop = &RNA_def_float_distance(ot->srna,
+                                     "miter_angle",
+                                     DEG2RADF(45.0f),
+                                     0.0f,
+                                     M_PI,
+                                     "Miter Cut Angle",
+                                     "All corners sharper than the Miter angle will be cut flat",
+                                     0.0f,
+                                     M_PI);
+  RNA_def_property_subtype(*ot->prop, PROP_ANGLE);
 }
 
 /** \} */
@@ -5070,23 +5066,23 @@ static void GREASE_PENCIL_OT_set_corner_type(wmOperatorType *ot)
 
 static wmOperatorStatus grease_pencil_set_stroke_type_exec(bContext *C, wmOperator *op)
 {
-  const Scene *scene = CTX_data_scene(C);
-  Object *object = CTX_data_active_object(C);
-  GreasePencil &grease_pencil = *id_cast<GreasePencil *>(object->data);
+  const Scene &scene = *CTX_data_scene(C);
+  Object &object = *CTX_data_active_object(C);
+  GreasePencil &grease_pencil = *id_cast<GreasePencil *>(object.data);
 
   const bke::greasepencil::StrokeType type = RNA_enum_get<bke::greasepencil::StrokeType>(op->ptr,
                                                                                          "type");
   std::atomic<bool> changed = false;
-  const Vector<MutableDrawingInfo> drawings = retrieve_editable_drawings(*scene, grease_pencil);
+  const Vector<MutableDrawingInfo> drawings = retrieve_editable_drawings(scene, grease_pencil);
   threading::parallel_for_each(drawings, [&](const MutableDrawingInfo &info) {
     IndexMaskMemory memory;
     const IndexMask strokes = ed::greasepencil::retrieve_editable_and_selected_strokes(
-        *object, info.drawing, info.layer_index, memory);
+        object, info.drawing, info.layer_index, memory);
     if (strokes.is_empty()) {
       return;
     }
 
-    bke::CurvesGeometry &curves = info.drawing.strokes_for_write();
+    const bke::CurvesGeometry &curves = info.drawing.strokes_for_write();
     bke::MutableAttributeAccessor attributes = curves.attributes_for_write();
 
     bke::greasepencil::set_stroke_type(attributes, strokes, type);
@@ -5097,7 +5093,7 @@ static wmOperatorStatus grease_pencil_set_stroke_type_exec(bContext *C, wmOperat
 
   if (changed) {
     DEG_id_tag_update(&grease_pencil.id, ID_RECALC_GEOMETRY);
-    WM_event_add_notifier(C, NC_GEOM | ND_DATA, &grease_pencil);
+    WM_event_add_notifier(*C, NC_GEOM | ND_DATA, &grease_pencil);
   }
 
   return OPERATOR_FINISHED;
@@ -5129,7 +5125,7 @@ static void GREASE_PENCIL_OT_set_stroke_type(wmOperatorType *ot)
                           int(bke::greasepencil::StrokeType::Stroke),
                           "Type",
                           "");
-  RNA_def_property_translation_context(ot->prop, BLT_I18NCONTEXT_ID_GPENCIL);
+  RNA_def_property_translation_context(*ot->prop, BLT_I18NCONTEXT_ID_GPENCIL);
 }
 
 /** \} */
@@ -5180,12 +5176,11 @@ static wmOperatorStatus grease_pencil_join_fills_exec(bContext *C, wmOperator *o
 {
   using namespace bke::greasepencil;
 
-  const Scene *scene = CTX_data_scene(C);
-  Object *object = CTX_data_active_object(C);
-  GreasePencil &grease_pencil = *blender::id_cast<GreasePencil *>(object->data);
+  const Scene &scene = *CTX_data_scene(C);
+  Object &object = *CTX_data_active_object(C);
+  GreasePencil &grease_pencil = *blender::id_cast<GreasePencil *>(object.data);
 
-  const Vector<MutableDrawingInfo> drawings_src = retrieve_editable_drawings(*scene,
-                                                                             grease_pencil);
+  const Vector<MutableDrawingInfo> drawings_src = retrieve_editable_drawings(scene, grease_pencil);
 
   Drawing *drawing_dst;
   int num_drawings_selected = 0;
@@ -5194,7 +5189,7 @@ static wmOperatorStatus grease_pencil_join_fills_exec(bContext *C, wmOperator *o
     IndexMaskMemory memory;
     const IndexMask base_selected_strokes =
         ed::greasepencil::retrieve_editable_and_selected_strokes(
-            *object, info.drawing, info.layer_index, memory);
+            object, info.drawing, info.layer_index, memory);
 
     if (!base_selected_strokes.is_empty()) {
       drawing_dst = &info.drawing;
@@ -5220,7 +5215,7 @@ static wmOperatorStatus grease_pencil_join_fills_exec(bContext *C, wmOperator *o
       return OPERATOR_CANCELLED;
     }
 
-    drawing_dst = grease_pencil.get_drawing_at(*active_layer, scene->r.cfra);
+    drawing_dst = grease_pencil.get_drawing_at(*active_layer, scene.r.cfra);
     int active_layer_index = *grease_pencil.get_layer_index(*active_layer);
 
     for (const MutableDrawingInfo &info : drawings_src) {
@@ -5228,7 +5223,7 @@ static wmOperatorStatus grease_pencil_join_fills_exec(bContext *C, wmOperator *o
       IndexMaskMemory memory;
       const IndexMask base_selected_strokes =
           ed::greasepencil::retrieve_editable_and_selected_strokes(
-              *object, info.drawing, info.layer_index, memory);
+              object, info.drawing, info.layer_index, memory);
       if (base_selected_strokes.is_empty()) {
         continue;
       }
@@ -5246,13 +5241,13 @@ static wmOperatorStatus grease_pencil_join_fills_exec(bContext *C, wmOperator *o
       if (active_layer->frames().is_empty()) {
         /* If the target layer doesn't have any keyframes, insert a new key at the current frame.
          */
-        grease_pencil.insert_frame(*active_layer, scene->r.cfra);
+        grease_pencil.insert_frame(*active_layer, scene.r.cfra);
         is_key_inserted = true;
         has_active_key = true;
       }
       else {
         has_active_key = ensure_active_keyframe(
-            *scene, grease_pencil, *active_layer, false, is_key_inserted);
+            scene, grease_pencil, *active_layer, false, is_key_inserted);
       }
 
       if (has_active_key && is_key_inserted) {
@@ -5270,8 +5265,9 @@ static wmOperatorStatus grease_pencil_join_fills_exec(bContext *C, wmOperator *o
         /* Append geometry to drawing in target layer. */
         bke::CurvesGeometry selected_elems = curves_copy_curve_selection(
             curves_src, selected_strokes, {});
-        Curves *selected_curves = bke::curves_new_nomain(std::move(selected_elems));
-        Curves *layer_curves = bke::curves_new_nomain(std::move(drawing_dst->strokes_for_write()));
+        Curves *selected_curves = &bke::curves_new_nomain(std::move(selected_elems));
+        Curves *layer_curves = &bke::curves_new_nomain(
+            std::move(drawing_dst->strokes_for_write()));
         std::array<bke::GeometrySet, 2> geometry_sets{
             bke::GeometrySet::from_curves(layer_curves),
             bke::GeometrySet::from_curves(selected_curves)};
@@ -5290,7 +5286,7 @@ static wmOperatorStatus grease_pencil_join_fills_exec(bContext *C, wmOperator *o
 
   IndexMaskMemory memory;
   const IndexMask base_selected_strokes = ed::greasepencil::retrieve_editable_and_selected_strokes(
-      *object, *drawing_dst, active_layer_index, memory);
+      object, *drawing_dst, active_layer_index, memory);
   if (base_selected_strokes.is_empty()) {
     return OPERATOR_CANCELLED;
   }
@@ -5339,7 +5335,7 @@ static wmOperatorStatus grease_pencil_join_fills_exec(bContext *C, wmOperator *o
   drawing_dst->tag_topology_changed();
 
   DEG_id_tag_update(&grease_pencil.id, ID_RECALC_GEOMETRY);
-  WM_event_add_notifier(C, NC_GEOM | ND_DATA, &grease_pencil);
+  WM_event_add_notifier(*C, NC_GEOM | ND_DATA, &grease_pencil);
 
   return OPERATOR_FINISHED;
 }
@@ -5364,22 +5360,22 @@ static void GREASE_PENCIL_OT_join_fills(wmOperatorType *ot)
 
 static wmOperatorStatus grease_pencil_separate_fills_exec(bContext *C, wmOperator *op)
 {
-  const Scene *scene = CTX_data_scene(C);
-  Object *object = CTX_data_active_object(C);
-  GreasePencil &grease_pencil = *blender::id_cast<GreasePencil *>(object->data);
+  const Scene &scene = *CTX_data_scene(C);
+  Object &object = *CTX_data_active_object(C);
+  GreasePencil &grease_pencil = *blender::id_cast<GreasePencil *>(object.data);
 
   const bool individual = RNA_boolean_get(op->ptr, "individual");
 
   std::atomic<bool> changed = false;
-  const Vector<MutableDrawingInfo> drawings = retrieve_editable_drawings(*scene, grease_pencil);
+  const Vector<MutableDrawingInfo> drawings = retrieve_editable_drawings(scene, grease_pencil);
   threading::parallel_for_each(drawings, [&](const MutableDrawingInfo &info) {
     IndexMaskMemory memory;
     const IndexMask strokes = ed::greasepencil::retrieve_editable_and_selected_strokes(
-        *object, info.drawing, info.layer_index, memory);
+        object, info.drawing, info.layer_index, memory);
     if (strokes.is_empty()) {
       return;
     }
-    bke::CurvesGeometry &curves = info.drawing.strokes_for_write();
+    const bke::CurvesGeometry &curves = info.drawing.strokes_for_write();
     bke::MutableAttributeAccessor attributes = curves.attributes_for_write();
     bke::SpanAttributeWriter<int> fill_ids = attributes.lookup_for_write_span<int>("fill_id");
     if (!fill_ids) {
@@ -5408,7 +5404,7 @@ static wmOperatorStatus grease_pencil_separate_fills_exec(bContext *C, wmOperato
 
   if (changed) {
     DEG_id_tag_update(&grease_pencil.id, ID_RECALC_GEOMETRY);
-    WM_event_add_notifier(C, NC_GEOM | ND_DATA, &grease_pencil);
+    WM_event_add_notifier(*C, NC_GEOM | ND_DATA, &grease_pencil);
   }
 
   return OPERATOR_FINISHED;
@@ -5523,13 +5519,14 @@ static void copy_layer_group_content(GreasePencil &grease_pencil_dst,
   for (GreasePencilLayerTreeNode &child : group_src.children) {
     switch (child.type) {
       case GP_LAYER_TREE_LEAF: {
-        Layer &layer_src = reinterpret_cast<GreasePencilLayer *>(&child)->wrap();
-        Layer &layer_dst = copy_layer(grease_pencil_dst, group_dst, layer_src);
+        const Layer &layer_src = reinterpret_cast<GreasePencilLayer *>(&child)->wrap();
+        const Layer &layer_dst = copy_layer(grease_pencil_dst, group_dst, layer_src);
         layer_name_map.add_new(layer_src.name(), layer_dst.name());
         break;
       }
       case GP_LAYER_TREE_GROUP: {
-        LayerGroup &group_src = reinterpret_cast<GreasePencilLayerTreeGroup *>(&child)->wrap();
+        const LayerGroup &group_src =
+            reinterpret_cast<GreasePencilLayerTreeGroup *>(&child)->wrap();
         copy_layer_group_recursive(grease_pencil_dst, group_dst, group_src, layer_name_map);
         break;
       }
@@ -5554,7 +5551,7 @@ static bke::greasepencil::LayerGroup &copy_layer_group_recursive(
 static Array<int> add_materials_to_map(Object &object, VectorSet<Material *> &materials)
 {
   BLI_assert(object.type == OB_GREASE_PENCIL);
-  Array<int> material_index_map(*BKE_object_material_len_p(&object));
+  Array<int> material_index_map(*BKE_object_material_len_p(object));
   for (const int i : material_index_map.index_range()) {
     Material *material = BKE_object_material_get(&object, i + 1);
     if (material != nullptr) {
@@ -5570,7 +5567,7 @@ static Array<int> add_materials_to_map(Object &object, VectorSet<Material *> &ma
 static void remap_material_indices(bke::greasepencil::Drawing &drawing,
                                    const Span<int> material_index_map)
 {
-  bke::CurvesGeometry &curves = drawing.strokes_for_write();
+  const bke::CurvesGeometry &curves = drawing.strokes_for_write();
   bke::MutableAttributeAccessor attributes = curves.attributes_for_write();
   /* Validate material indices and add missing materials. */
   bke::SpanAttributeWriter<int> material_writer = attributes.ensure_for_write_span<int>(
@@ -5584,14 +5581,16 @@ static void remap_material_indices(bke::greasepencil::Drawing &drawing,
 }
 
 static Map<StringRefNull, StringRefNull> add_vertex_groups(
-    Object &object, GreasePencil &grease_pencil, const ListBaseT<bDeformGroup> &vertex_group_names)
+    const Object &object,
+    GreasePencil &grease_pencil,
+    const ListBaseT<bDeformGroup> &vertex_group_names)
 {
   Map<StringRefNull, StringRefNull> vertex_group_map;
-  for (bDeformGroup &dg : vertex_group_names) {
-    bDeformGroup *vgroup = MEM_dupalloc(&dg);
+  for (const bDeformGroup &dg : vertex_group_names) {
+    bDeformGroup &vgroup = *MEM_dupalloc(&dg);
     BKE_object_defgroup_unique_name(vgroup, &object);
-    BLI_addtail(&grease_pencil.vertex_group_names, vgroup);
-    vertex_group_map.add_new(dg.name, vgroup->name);
+    BLI_addtail(&grease_pencil.vertex_group_names, &vgroup);
+    vertex_group_map.add_new(dg.name, vgroup.name);
   }
   return vertex_group_map;
 }
@@ -5736,11 +5735,11 @@ static void join_object_with_active(Main &bmain,
     const float4x4 new_layer_to_world = layer.to_world_space(ob_dst);
     for (const int key : layer.frames_for_write().keys()) {
       const int drawing_index = layer.frames_for_write().lookup(key).drawing_index;
-      GreasePencilDrawingBase *drawing_base = grease_pencil_dst.drawings()[drawing_index];
-      if (drawing_base->type != GP_DRAWING) {
+      GreasePencilDrawingBase &drawing_base = *grease_pencil_dst.drawings()[drawing_index];
+      if (drawing_base.type != GP_DRAWING) {
         continue;
       }
-      Drawing &drawing = reinterpret_cast<GreasePencilDrawing *>(drawing_base)->wrap();
+      Drawing &drawing = reinterpret_cast<GreasePencilDrawing *>(&drawing_base)->wrap();
       bke::CurvesGeometry &curves = drawing.strokes_for_write();
       curves.transform(math::invert(new_layer_to_world) * old_layer_to_world);
 
@@ -5752,7 +5751,7 @@ static void join_object_with_active(Main &bmain,
   }
 
   /* Rename animation paths to layers. */
-  BKE_fcurves_main_cb(&bmain, [&](ID *id, FCurve *fcu) {
+  BKE_fcurves_main_cb(bmain, [&](ID *id, FCurve *fcu) {
     const StringRefNull rna_path = fcu->rna_path();
     if (id == &grease_pencil_src.id && strstr(rna_path.c_str(), "layers[")) {
       /* Have to use linear search, the layer name map only contains sub-strings of RNA paths. */
@@ -5803,7 +5802,7 @@ static void join_object_with_active(Main &bmain,
       ob_dst.adt = BKE_animdata_copy(&bmain, ob_src.adt, 0);
     }
     else {
-      BKE_animdata_merge_copy(&bmain, &ob_dst.id, &ob_src.id, ADT_MERGECOPY_KEEP_DST, false);
+      BKE_animdata_merge_copy(&bmain, ob_dst.id, &ob_src.id, ADT_MERGECOPY_KEEP_DST, false);
     }
 
     if (ob_dst.adt->action) {
@@ -5816,7 +5815,7 @@ static void join_object_with_active(Main &bmain,
     }
     else {
       BKE_animdata_merge_copy(
-          &bmain, &grease_pencil_dst.id, &grease_pencil_src.id, ADT_MERGECOPY_KEEP_DST, false);
+          &bmain, grease_pencil_dst.id, &grease_pencil_src.id, ADT_MERGECOPY_KEEP_DST, false);
     }
 
     if (grease_pencil_dst.adt->action) {
@@ -5827,7 +5826,7 @@ static void join_object_with_active(Main &bmain,
 
 }  // namespace ed::greasepencil
 
-wmOperatorStatus ED_grease_pencil_join_objects_exec(bContext *C, wmOperator *op)
+wmOperatorStatus ED_grease_pencil_join_objects_exec(const bContext *C, wmOperator *op)
 {
   Main *bmain = CTX_data_main(C);
   Scene *scene = CTX_data_scene(C);
@@ -5852,13 +5851,13 @@ wmOperatorStatus ED_grease_pencil_join_objects_exec(bContext *C, wmOperator *op)
     return OPERATOR_CANCELLED;
   }
 
-  Object *ob_dst = ob_active;
-  GreasePencil *grease_pencil_dst = id_cast<GreasePencil *>(ob_dst->data);
+  Object &ob_dst = *ob_active;
+  GreasePencil &grease_pencil_dst = *id_cast<GreasePencil *>(ob_dst.data);
 
   VectorSet<Material *> materials;
-  Array<int> material_index_map = ed::greasepencil::add_materials_to_map(*ob_dst, materials);
+  Array<int> material_index_map = ed::greasepencil::add_materials_to_map(ob_dst, materials);
   /* Reassign material indices in the original layers, in case materials are deduplicated. */
-  for (GreasePencilDrawingBase *drawing_base : grease_pencil_dst->drawings()) {
+  for (GreasePencilDrawingBase *drawing_base : grease_pencil_dst.drawings()) {
     if (drawing_base->type != GP_DRAWING) {
       continue;
     }
@@ -5873,7 +5872,7 @@ wmOperatorStatus ED_grease_pencil_join_objects_exec(bContext *C, wmOperator *op)
       continue;
     }
 
-    ed::greasepencil::join_object_with_active(*bmain, *ob_iter, *ob_dst, materials);
+    ed::greasepencil::join_object_with_active(*bmain, *ob_iter, ob_dst, materials);
 
     /* Free the old object. */
     ed::object::base_free_and_unlink(bmain, scene, ob_iter);
@@ -5885,14 +5884,14 @@ wmOperatorStatus ED_grease_pencil_join_objects_exec(bContext *C, wmOperator *op)
     /* Old C API, needs a const_cast but doesn't actually change anything. */
     Material **materials_ptr = const_cast<Material **>(materials.data());
     BKE_object_material_array_assign(
-        bmain, DEG_get_original(ob_dst), &materials_ptr, materials.size(), false);
+        bmain, *DEG_get_original(&ob_dst), &materials_ptr, materials.size(), false);
   }
 
-  DEG_id_tag_update(&grease_pencil_dst->id, ID_RECALC_GEOMETRY);
+  DEG_id_tag_update(&grease_pencil_dst.id, ID_RECALC_GEOMETRY);
   DEG_relations_tag_update(bmain);
 
-  WM_event_add_notifier(C, NC_SCENE | ND_OB_ACTIVE, scene);
-  WM_event_add_notifier(C, NC_SCENE | ND_LAYER_CONTENT, scene);
+  WM_event_add_notifier(*C, NC_SCENE | ND_OB_ACTIVE, scene);
+  WM_event_add_notifier(*C, NC_SCENE | ND_LAYER_CONTENT, scene);
 
   return OPERATOR_FINISHED;
 }

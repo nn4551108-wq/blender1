@@ -51,10 +51,10 @@ ImBuf *imb_load_tiff(const uchar *mem,
   return ibuf;
 }
 
-static std::tuple<WriteContext, ImageSpec> prepare_save_tiff(ImBuf *ibuf, ImBufFlags flags)
+static std::tuple<WriteContext, ImageSpec> prepare_save_tiff(const ImBuf &ibuf, ImBufFlags flags)
 {
-  const bool is_16bit = ((ibuf->foptions.flag & TIF_16BIT) && ibuf->float_data());
-  const int file_channels = ibuf->color_mode_channels_get();
+  const bool is_16bit = ((ibuf.foptions.flag & TIF_16BIT) && ibuf.float_data());
+  const int file_channels = ibuf.color_mode_channels_get();
   const TypeDesc data_format = is_16bit ? TypeDesc::UINT16 : TypeDesc::UINT8;
 
   WriteContext ctx = imb_create_write_context("tif", ibuf, flags, is_16bit);
@@ -67,29 +67,29 @@ static std::tuple<WriteContext, ImageSpec> prepare_save_tiff(ImBuf *ibuf, ImBufF
     file_spec.attribute("oiio:UnassociatedAlpha", 1);
   }
 
-  if (ibuf->foptions.flag & TIF_COMPRESS_DEFLATE) {
+  if (ibuf.foptions.flag & TIF_COMPRESS_DEFLATE) {
     file_spec.attribute("compression", "zip");
   }
-  else if (ibuf->foptions.flag & TIF_COMPRESS_LZW) {
+  else if (ibuf.foptions.flag & TIF_COMPRESS_LZW) {
     file_spec.attribute("compression", "lzw");
   }
-  else if (ibuf->foptions.flag & TIF_COMPRESS_PACKBITS) {
+  else if (ibuf.foptions.flag & TIF_COMPRESS_PACKBITS) {
     file_spec.attribute("compression", "packbits");
   }
-  else if (ibuf->foptions.flag & TIF_COMPRESS_NONE) {
+  else if (ibuf.foptions.flag & TIF_COMPRESS_NONE) {
     file_spec.attribute("compression", "none");
   }
 
   return {ctx, file_spec};
 }
 
-bool imb_save_tiff(ImBuf *ibuf, const char *filepath, ImBufFlags flags)
+bool imb_save_tiff(ImBuf &ibuf, const char *filepath, ImBufFlags flags)
 {
   const auto [ctx, file_spec] = prepare_save_tiff(ibuf, flags);
   return imb_oiio_write(ctx, filepath, file_spec);
 }
 
-Vector<uint8_t> imb_save_buffer_tiff(ImBuf *ibuf, ImBufFlags flags)
+Vector<uint8_t> imb_save_buffer_tiff(const ImBuf &ibuf, ImBufFlags flags)
 {
   const auto [ctx, file_spec] = prepare_save_tiff(ibuf, flags);
   return imb_oiio_write_buffer(ctx, file_spec);

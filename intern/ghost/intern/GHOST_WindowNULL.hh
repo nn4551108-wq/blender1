@@ -36,11 +36,11 @@ class GHOST_WindowNULL : public GHOST_Window {
   }
 
  protected:
-  GHOST_TSuccess installDrawingContext(GHOST_TDrawingContextType /*type*/)
+  GHOST_TSuccess installDrawingContext(GHOST_TDrawingContextType /*type*/) const
   {
     return GHOST_kSuccess;
   }
-  GHOST_TSuccess removeDrawingContext()
+  GHOST_TSuccess removeDrawingContext() const
   {
     return GHOST_kSuccess;
   }

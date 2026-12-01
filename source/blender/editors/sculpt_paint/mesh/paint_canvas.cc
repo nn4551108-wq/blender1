@@ -53,7 +53,7 @@ static bool paint_tool_uses_canvas(StringRef idname)
   return ELEM(idname, "builtin.color_filter");
 }
 
-static bool paint_brush_uses_canvas(bContext *C)
+static bool paint_brush_uses_canvas(const bContext *C)
 {
   const Paint *paint = BKE_paint_get_active_from_context(C);
   const Brush *brush = BKE_paint_brush_for_read(paint);
@@ -73,13 +73,13 @@ static bool paint_brush_type_shading_color_follows_last_used(StringRef idname)
   return ELEM(idname, "builtin_brush.Mask");
 }
 
-void ED_paint_brush_type_update_sticky_shading_color(bContext *C, Object *ob)
+void ED_paint_brush_type_update_sticky_shading_color(const bContext *C, Object *ob)
 {
   if (ob == nullptr || ob->runtime->sculpt_session == nullptr) {
     return;
   }
 
-  bToolRef *tref = WM_toolsystem_ref_from_context(C);
+  const bToolRef *tref = WM_toolsystem_ref_from_context(*C);
   if (tref == nullptr) {
     return;
   }
@@ -92,13 +92,14 @@ void ED_paint_brush_type_update_sticky_shading_color(bContext *C, Object *ob)
                                                       paint_brush_uses_canvas(C);
 }
 
-static bool paint_brush_type_shading_color_follows_last_used_tool(bContext *C, Object *ob)
+static bool paint_brush_type_shading_color_follows_last_used_tool(const bContext *C,
+                                                                  const Object *ob)
 {
   if (ob == nullptr || ob->runtime->sculpt_session == nullptr) {
     return false;
   }
 
-  bToolRef *tref = WM_toolsystem_ref_from_context(C);
+  const bToolRef *tref = WM_toolsystem_ref_from_context(*C);
   if (tref == nullptr) {
     return false;
   }
@@ -111,7 +112,7 @@ bool ED_paint_brush_type_use_canvas(bContext *C, bToolRef *tref)
   BLI_assert(C || tref);
 
   if (tref == nullptr) {
-    tref = WM_toolsystem_ref_from_context(C);
+    tref = WM_toolsystem_ref_from_context(*C);
   }
   if (tref == nullptr) {
     return false;
@@ -148,7 +149,7 @@ eV3DShadingColorType ED_paint_shading_color_override(bContext *C,
       color_type = V3D_SHADING_TEXTURE_COLOR;
       break;
     case PAINT_CANVAS_SOURCE_MATERIAL: {
-      TexPaintSlot *slot = get_active_slot(ob);
+      const TexPaintSlot *slot = get_active_slot(ob);
       if (slot == nullptr) {
         break;
       }

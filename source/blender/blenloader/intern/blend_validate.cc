@@ -46,7 +46,7 @@ bool BLO_main_validate_libraries(Main *bmain, ReportList *reports)
   BLI_assert(split_mains[0] == bmain);
   bool is_valid = true;
 
-  BKE_main_lock(bmain);
+  BKE_main_lock(*bmain);
 
   MainListsArray lbarray = BKE_main_lists_get(*bmain);
   int i = lbarray.size();
@@ -73,7 +73,7 @@ bool BLO_main_validate_libraries(Main *bmain, ReportList *reports)
       continue;
     }
 
-    BKE_library_filepath_set(bmain, curlib, curlib->filepath);
+    BKE_library_filepath_set(bmain, *curlib, curlib->filepath);
     BlendFileReadReport bf_reports{};
     bf_reports.reports = reports;
     BlendHandle *bh = BLO_blendhandle_from_file(curlib->runtime->filepath_abs, &bf_reports);
@@ -106,7 +106,7 @@ bool BLO_main_validate_libraries(Main *bmain, ReportList *reports)
       }
 
       int totnames = 0;
-      LinkNode *names = BLO_blendhandle_get_datablock_names(bh, id->id_type(), false, &totnames);
+      LinkNode *names = BLO_blendhandle_get_datablock_names(*bh, id->id_type(), false, totnames);
       for (; id != nullptr; id = static_cast<ID *>(id->next)) {
         if (!ID_IS_LINKED(id)) {
           is_valid = false;
@@ -123,7 +123,7 @@ bool BLO_main_validate_libraries(Main *bmain, ReportList *reports)
           continue;
         }
 
-        LinkNode *name = names;
+        const LinkNode *name = names;
         for (; name; name = name->next) {
           const char *str_name = static_cast<const char *>(name->link);
           if (id->name[2] == str_name[0] && STREQ(str_name, id->name + 2)) {
@@ -151,7 +151,7 @@ bool BLO_main_validate_libraries(Main *bmain, ReportList *reports)
   blo_join_main(bmain);
   BLI_assert(!bmain->split_mains);
 
-  BKE_main_unlock(bmain);
+  BKE_main_unlock(*bmain);
 
   return is_valid;
 }
@@ -162,7 +162,7 @@ bool BLO_main_validate_shapekeys(Main *bmain, ReportList *reports)
   ID *id;
   bool is_valid = true;
 
-  BKE_main_lock(bmain);
+  BKE_main_lock(*bmain);
 
   FOREACH_MAIN_LISTBASE_BEGIN (bmain, lb) {
     FOREACH_MAIN_LISTBASE_ID_BEGIN (lb, id) {
@@ -188,7 +188,7 @@ bool BLO_main_validate_shapekeys(Main *bmain, ReportList *reports)
   }
   FOREACH_MAIN_LISTBASE_END;
 
-  BKE_main_unlock(bmain);
+  BKE_main_unlock(*bmain);
 
   /* NOTE: #BKE_id_delete also locks `bmain`, so we need to do this loop outside of the lock here.
    */
@@ -219,7 +219,7 @@ bool BLO_main_validate_shapekeys(Main *bmain, ReportList *reports)
   return is_valid;
 }
 
-void BLO_main_validate_embedded_liboverrides(Main *bmain, ReportList * /*reports*/)
+void BLO_main_validate_embedded_liboverrides(Main *bmain, const ReportList * /*reports*/)
 {
   ID *id_iter;
   FOREACH_MAIN_ID_BEGIN (bmain, id_iter) {
@@ -232,7 +232,7 @@ void BLO_main_validate_embedded_liboverrides(Main *bmain, ReportList * /*reports
   FOREACH_MAIN_ID_END;
 }
 
-void BLO_main_validate_embedded_flag(Main *bmain, ReportList * /*reports*/)
+void BLO_main_validate_embedded_flag(Main *bmain, const ReportList * /*reports*/)
 {
   ID *id_iter;
   FOREACH_MAIN_ID_BEGIN (bmain, id_iter) {

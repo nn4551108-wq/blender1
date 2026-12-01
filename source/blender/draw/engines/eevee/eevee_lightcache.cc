@@ -86,7 +86,7 @@ class LightBake {
             std::string &report,
             int frame,
             int delay_ms = 0)
-      : depsgraph_(DEG_graph_new(bmain, scene, view_layer, DAG_EVAL_RENDER)),
+      : depsgraph_(&DEG_graph_new(bmain, scene, view_layer, DAG_EVAL_RENDER)),
         frame_(frame),
         delay_ms_(delay_ms),
         report_(report),
@@ -123,22 +123,22 @@ class LightBake {
       if (bake_result_[i] == nullptr) {
         continue;
       }
-      Object *orig_ob = original_probes_[i];
+      Object &orig_ob = *original_probes_[i];
 
       {
         std::scoped_lock lock(result_mutex_);
 
-        LightProbeObjectCache *cache = orig_ob->lightprobe_cache;
+        LightProbeObjectCache &cache = *orig_ob.lightprobe_cache;
         /* Delete any existing cache. */
-        if (cache->grid_static_cache != nullptr) {
-          BKE_lightprobe_grid_cache_frame_free(cache->grid_static_cache);
+        if (cache.grid_static_cache != nullptr) {
+          BKE_lightprobe_grid_cache_frame_free(cache.grid_static_cache);
         }
         /* Pass ownership to original object. */
-        cache->grid_static_cache = bake_result_[i];
+        cache.grid_static_cache = bake_result_[i];
         bake_result_[i] = nullptr;
       }
       /* Propagate the cache to evaluated object. */
-      DEG_id_tag_update(&orig_ob->id, ID_RECALC_SYNC_TO_EVAL | ID_RECALC_SHADING);
+      DEG_id_tag_update(&orig_ob.id, ID_RECALC_SYNC_TO_EVAL | ID_RECALC_SHADING);
     }
   }
 
@@ -157,14 +157,14 @@ class LightBake {
     context_enable();
     manager_ = new draw::Manager();
     instance_ = new eevee::Instance();
-    instance_->init_light_bake(depsgraph_, manager_);
+    instance_->init_light_bake(*depsgraph_, manager_);
     context_disable();
 
     for (auto i : original_probes_.index_range()) {
-      Object *eval_ob = DEG_get_evaluated(depsgraph_, original_probes_[i]);
+      const Object &eval_ob = *DEG_get_evaluated(depsgraph_, original_probes_[i]);
 
       instance_->light_bake_irradiance(
-          *eval_ob,
+          eval_ob,
           [this]() { context_enable(); },
           [this]() { context_disable(); },
           [&]() { return (G.is_break == true) || ((stop != nullptr) ? *stop : false); },
@@ -214,7 +214,7 @@ class LightBake {
     }
     else {
       /* Worker thread case. */
-      DRW_system_gpu_render_context_enable(gl_context_);
+      DRW_system_gpu_render_context_enable(*gl_context_);
       if (gpu_context_ == nullptr) {
         /* Create GPUContext in worker thread as it needs the correct gl context bound (which can
          * only be bound in worker thread because of some GL driver requirements). */
@@ -245,7 +245,7 @@ class LightBake {
       /* Worker thread case. */
       DRW_blender_gpu_render_context_disable(gpu_context_);
       GPU_render_end();
-      DRW_system_gpu_render_context_disable(gl_context_);
+      DRW_system_gpu_render_context_disable(*gl_context_);
     }
   }
 
@@ -279,7 +279,7 @@ class LightBake {
       if (gpu_context_ != nullptr) {
         GPU_context_discard(gpu_context_);
       }
-      DRW_system_gpu_render_context_disable(gl_context_);
+      DRW_system_gpu_render_context_disable(*gl_context_);
       WM_system_gpu_context_dispose(gl_context_);
     }
   }
@@ -295,7 +295,7 @@ class LightBake {
 
 using namespace blender::eevee;
 
-wmJob *EEVEE_lightbake_job_create(wmWindowManager *wm,
+wmJob *EEVEE_lightbake_job_create(wmWindowManager &wm,
                                   wmWindow *win,
                                   Main *bmain,
                                   ViewLayer *view_layer,
@@ -313,7 +313,7 @@ wmJob *EEVEE_lightbake_job_create(wmWindowManager *wm,
   /* Stop existing baking job. */
   WM_jobs_stop_type(wm, nullptr, WM_JOB_TYPE_LIGHT_BAKE);
 
-  wmJob *wm_job = WM_jobs_get(wm,
+  wmJob &wm_job = WM_jobs_get(&wm,
                               win,
                               scene,
                               "Baking lighting...",
@@ -330,7 +330,7 @@ wmJob *EEVEE_lightbake_job_create(wmWindowManager *wm,
 
   G.is_break = false;
 
-  return wm_job;
+  return &wm_job;
 }
 
 void *EEVEE_lightbake_job_data_alloc(Main *bmain,
@@ -356,10 +356,10 @@ void EEVEE_lightbake_update(void *job_data)
   static_cast<LightBake *>(job_data)->update();
 }
 
-void EEVEE_lightbake_job(void *job_data, wmJobWorkerStatus *worker_status)
+void EEVEE_lightbake_job(void *job_data, wmJobWorkerStatus &worker_status)
 {
   static_cast<LightBake *>(job_data)->run(
-      &worker_status->stop, &worker_status->do_update, &worker_status->progress);
+      &worker_status.stop, &worker_status.do_update, &worker_status.progress);
 }
 
 /** \} */

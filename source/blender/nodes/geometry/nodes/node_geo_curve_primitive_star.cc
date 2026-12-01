@@ -35,13 +35,13 @@ static void node_declare(NodeDeclarationBuilder &b)
       .description("An attribute field with a selection of the outer points");
 }
 
-static Curves *create_star_curve(const float inner_radius,
+static Curves &create_star_curve(const float inner_radius,
                                  const float outer_radius,
                                  const float twist,
                                  const int points)
 {
-  Curves *curves_id = bke::curves_new_nomain_single(points * 2, CURVE_TYPE_POLY);
-  bke::CurvesGeometry &curves = curves_id->geometry.wrap();
+  Curves &curves_id = bke::curves_new_nomain_single(points * 2, CURVE_TYPE_POLY);
+  bke::CurvesGeometry &curves = curves_id.geometry.wrap();
   curves.cyclic_for_write().first() = true;
 
   MutableSpan<float3> positions = curves.positions_for_write();
@@ -75,7 +75,7 @@ static void create_selection_output(CurveComponent &component, const StringRef &
 
 static void node_geo_exec(GeoNodeExecParams params)
 {
-  Curves *curves = create_star_curve(
+  Curves *curves = &create_star_curve(
       std::max(params.extract_input<float>("Inner Radius"_ustr), 0.0f),
       std::max(params.extract_input<float>("Outer Radius"_ustr), 0.0f),
       params.extract_input<float>("Twist"_ustr),
@@ -93,7 +93,7 @@ static void node_geo_exec(GeoNodeExecParams params)
 static void node_register()
 {
   static bke::bNodeType ntype;
-  geo_node_type_base(&ntype, "GeometryNodeCurveStar"_ustr, GEO_NODE_CURVE_PRIMITIVE_STAR);
+  geo_node_type_base(ntype, "GeometryNodeCurveStar"_ustr, GEO_NODE_CURVE_PRIMITIVE_STAR);
   ntype.ui_name = "Star";
   ntype.ui_description =
       "Generate a poly spline in a star pattern by connecting alternating points of two circles";

@@ -62,7 +62,7 @@ bool insert_keyframe_direct(ReportList *reports,
                             PointerRNA ptr,
                             PropertyRNA *prop,
                             FCurve *fcu,
-                            const AnimationEvalContext *anim_eval_context,
+                            const AnimationEvalContext &anim_eval_context,
                             eBezTriple_KeyframeType keytype,
                             NlaKeyframingContext *nla_context,
                             eInsertKeyFlags flag);

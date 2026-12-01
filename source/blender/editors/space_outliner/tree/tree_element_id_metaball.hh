@@ -22,7 +22,7 @@ class TreeElementIDMetaBall final : public TreeElementID {
  public:
   TreeElementIDMetaBall(TreeElement &legacy_te, MetaBall &metaball);
 
-  void expand(SpaceOutliner & /*soops*/) const override;
+  void expand(const SpaceOutliner & /*soops*/) const override;
 
  private:
   void expand_materials() const;

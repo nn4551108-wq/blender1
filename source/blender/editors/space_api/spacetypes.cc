@@ -186,7 +186,7 @@ void ED_spacemacros_init()
   }
 }
 
-void ED_spacetypes_keymap(wmKeyConfig *keyconf)
+void ED_spacetypes_keymap(wmKeyConfig &keyconf)
 {
   using namespace blender::ed;
   ED_keymap_screen(keyconf);
@@ -223,26 +223,26 @@ void ED_spacetypes_keymap(wmKeyConfig *keyconf)
 
 /* ********************** Custom Draw Call API ***************** */
 
-void *ED_region_draw_cb_activate(ARegionType *art,
+void *ED_region_draw_cb_activate(ARegionType &art,
                                  void (*draw)(const bContext *, ARegion *, void *),
                                  void *customdata,
                                  int type)
 {
-  RegionDrawCB *rdc = MEM_new_zeroed<RegionDrawCB>(__func__);
+  RegionDrawCB &rdc = *MEM_new_zeroed<RegionDrawCB>(__func__);
 
-  BLI_addtail(&art->drawcalls, rdc);
-  rdc->draw = draw;
-  rdc->customdata = customdata;
-  rdc->type = type;
+  BLI_addtail(&art.drawcalls, &rdc);
+  rdc.draw = draw;
+  rdc.customdata = customdata;
+  rdc.type = type;
 
-  return rdc;
+  return &rdc;
 }
 
-bool ED_region_draw_cb_exit(ARegionType *art, void *handle)
+bool ED_region_draw_cb_exit(ARegionType &art, void *handle)
 {
-  for (RegionDrawCB &rdc : art->drawcalls) {
+  for (RegionDrawCB &rdc : art.drawcalls) {
     if (&rdc == static_cast<RegionDrawCB *>(handle)) {
-      BLI_remlink(&art->drawcalls, &rdc);
+      BLI_remlink(&art.drawcalls, &rdc);
       MEM_delete(&rdc);
       return true;
     }
@@ -250,33 +250,33 @@ bool ED_region_draw_cb_exit(ARegionType *art, void *handle)
   return false;
 }
 
-static void ed_region_draw_cb_draw(const bContext *C, ARegion *region, ARegionType *art, int type)
+static void ed_region_draw_cb_draw(const bContext *C, ARegion *region, ARegionType &art, int type)
 {
-  for (RegionDrawCB &rdc : art->drawcalls.items_mutable()) {
+  for (RegionDrawCB &rdc : art.drawcalls.items_mutable()) {
     if (rdc.type == type) {
       rdc.draw(C, region, rdc.customdata);
     }
   }
 }
 
-void ED_region_draw_cb_draw(const bContext *C, ARegion *region, int type)
+void ED_region_draw_cb_draw(const bContext *C, ARegion &region, int type)
 {
-  ed_region_draw_cb_draw(C, region, region->runtime->type, type);
+  ed_region_draw_cb_draw(C, &region, *region.runtime->type, type);
 }
 
-void ED_region_surface_draw_cb_draw(const bContext *C, ARegionType *art, int type)
+void ED_region_surface_draw_cb_draw(const bContext *C, ARegionType &art, int type)
 {
   ed_region_draw_cb_draw(C, nullptr, art, type);
 }
 
-void ED_region_draw_cb_remove_by_type(ARegionType *art, void *draw_fn, void (*free)(void *))
+void ED_region_draw_cb_remove_by_type(ARegionType &art, const void *draw_fn, void (*free)(void *))
 {
-  for (RegionDrawCB &rdc : art->drawcalls.items_mutable()) {
+  for (RegionDrawCB &rdc : art.drawcalls.items_mutable()) {
     if (rdc.draw == draw_fn) {
       if (free) {
         free(rdc.customdata);
       }
-      BLI_remlink(&art->drawcalls, &rdc);
+      BLI_remlink(&art.drawcalls, &rdc);
       MEM_delete(&rdc);
     }
   }

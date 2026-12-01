@@ -46,27 +46,27 @@ struct SnapSourceCustomData {
 
   struct {
     void (*apply)(TransInfo *t, MouseInput *mi, const double mval[2], float output[3]);
-    void (*post)(TransInfo *t, float values[3]);
+    void (*post)(TransInfo &t, float values[3]);
     bool use_virtual_mval;
   } mouse_prev;
 };
 
-static void snapsource_end(TransInfo *t)
+static void snapsource_end(TransInfo &t)
 {
-  t->modifiers &= ~MOD_EDIT_SNAP_SOURCE;
+  t.modifiers &= ~MOD_EDIT_SNAP_SOURCE;
 
   /* Restore. */
-  SnapSourceCustomData *customdata = static_cast<SnapSourceCustomData *>(t->custom.mode.data);
-  t->mode_info = customdata->mode_info_prev;
-  t->custom.mode.data = customdata->customdata_mode_prev;
+  SnapSourceCustomData &customdata = *static_cast<SnapSourceCustomData *>(t.custom.mode.data);
+  t.mode_info = customdata.mode_info_prev;
+  t.custom.mode.data = customdata.customdata_mode_prev;
 
-  t->tsnap.target_operation = customdata->target_operation_prev;
+  t.tsnap.target_operation = customdata.target_operation_prev;
 
-  t->mouse.apply = customdata->mouse_prev.apply;
-  t->mouse.post = customdata->mouse_prev.post;
-  t->mouse.use_virtual_mval = customdata->mouse_prev.use_virtual_mval;
+  t.mouse.apply = customdata.mouse_prev.apply;
+  t.mouse.post = customdata.mouse_prev.post;
+  t.mouse.use_virtual_mval = customdata.mouse_prev.use_virtual_mval;
 
-  MEM_delete(customdata);
+  MEM_delete(&customdata);
 
   transform_gizmo_3d_model_from_constraint_and_mode_set(t);
   tranform_snap_source_restore_context(t);
@@ -75,13 +75,14 @@ static void snapsource_end(TransInfo *t)
 static void snapsource_confirm(TransInfo *t)
 {
   BLI_assert(t->modifiers & MOD_EDIT_SNAP_SOURCE);
-  getSnapPoint(t, t->tsnap.snap_source);
+  getSnapPoint(*t, t->tsnap.snap_source);
   t->tsnap.snap_source_fn = nullptr;
   t->tsnap.source_type = t->tsnap.target_type;
   t->tsnap.status |= SNAP_SOURCE_FOUND;
 
-  SnapSourceCustomData *customdata = static_cast<SnapSourceCustomData *>(t->custom.mode.data);
-  t->tsnap.mode = customdata->snap_mode_confirm;
+  const SnapSourceCustomData &customdata = *static_cast<SnapSourceCustomData *>(
+      t->custom.mode.data);
+  t->tsnap.mode = customdata.snap_mode_confirm;
 
   float2 mval;
 #ifndef RESET_TRANSFORMATION
@@ -101,7 +102,7 @@ static void snapsource_confirm(TransInfo *t)
       sub_v3_v3(t->tsnap.snap_source, t->vec);
     }
 
-    projectFloatView(t, t->tsnap.snap_source, mval);
+    projectFloatView(*t, t->tsnap.snap_source, mval);
   }
   else
 #endif
@@ -109,8 +110,8 @@ static void snapsource_confirm(TransInfo *t)
     mval = t->mval;
   }
 
-  snapsource_end(t);
-  transform_input_reset(t, mval);
+  snapsource_end(*t);
+  transform_input_reset(*t, mval);
 
   /* Avoid premature transform confirmation from snap source clicks. */
   t->flag &= ~T_RELEASE_CONFIRM;
@@ -137,7 +138,7 @@ static eRedrawFlag snapsource_handle_event_fn(TransInfo *t, const wmEvent *event
         }
         break;
       case TFM_MODAL_CANCEL:
-        snapsource_end(t);
+        snapsource_end(*t);
         t->state = TRANS_CANCEL;
         return TREDRAW_SOFT;
       default:
@@ -158,9 +159,9 @@ static void snapsource_transform_fn(TransInfo *t)
 {
   BLI_assert(t->modifiers & MOD_EDIT_SNAP_SOURCE);
 
-  t->tsnap.snap_target_fn(t, nullptr);
+  t->tsnap.snap_target_fn(*t, nullptr);
   if (t->tsnap.status & SNAP_MULTI_POINTS) {
-    getSnapPoint(t, t->tsnap.snap_source);
+    getSnapPoint(*t, t->tsnap.snap_source);
   }
   t->redraw |= TREDRAW_SOFT;
 }
@@ -180,22 +181,22 @@ void transform_mode_snap_source_init(TransInfo *t, wmOperator * /*op*/)
 
   if (ELEM(t->mode, TFM_INIT, TFM_DUMMY)) {
     /* Fallback. */
-    transform_mode_init(t, nullptr, TFM_TRANSLATION);
+    transform_mode_init(*t, nullptr, TFM_TRANSLATION);
   }
 
-  SnapSourceCustomData *customdata = MEM_new_zeroed<SnapSourceCustomData>(__func__);
-  customdata->mode_info_prev = t->mode_info;
+  SnapSourceCustomData &customdata = *MEM_new_zeroed<SnapSourceCustomData>(__func__);
+  customdata.mode_info_prev = t->mode_info;
 
-  customdata->target_operation_prev = t->tsnap.target_operation;
+  customdata.target_operation_prev = t->tsnap.target_operation;
 
-  customdata->mouse_prev.apply = t->mouse.apply;
-  customdata->mouse_prev.post = t->mouse.post;
-  customdata->mouse_prev.use_virtual_mval = t->mouse.use_virtual_mval;
+  customdata.mouse_prev.apply = t->mouse.apply;
+  customdata.mouse_prev.post = t->mouse.post;
+  customdata.mouse_prev.use_virtual_mval = t->mouse.use_virtual_mval;
 
-  customdata->customdata_mode_prev = t->custom.mode.data;
-  t->custom.mode.data = customdata;
+  customdata.customdata_mode_prev = t->custom.mode.data;
+  t->custom.mode.data = &customdata;
 
-  if (!(t->modifiers & MOD_SNAP) || !transformModeUseSnap(t)) {
+  if (!(t->modifiers & MOD_SNAP) || !transformModeUseSnap(*t)) {
     t->modifiers |= (MOD_SNAP | MOD_SNAP_FORCED);
   }
 
@@ -207,7 +208,7 @@ void transform_mode_snap_source_init(TransInfo *t, wmOperator * /*op*/)
     t->flag |= T_DRAW_SNAP_SOURCE;
   }
 
-  customdata->snap_mode_confirm = t->tsnap.mode;
+  customdata.snap_mode_confirm = t->tsnap.mode;
   t->tsnap.mode &= ~(SCE_SNAP_TO_EDGE_PERPENDICULAR | SCE_SNAP_INDIVIDUAL_PROJECT |
                      SCE_SNAP_INDIVIDUAL_NEAREST);
 
@@ -216,15 +217,15 @@ void transform_mode_snap_source_init(TransInfo *t, wmOperator * /*op*/)
     t->tsnap.mode &= ~SCE_SNAP_TO_INCREMENT;
     t->tsnap.mode |= SCE_SNAP_TO_GEOM & ~SCE_SNAP_TO_EDGE_PERPENDICULAR;
 
-    if (!(customdata->snap_mode_confirm & SCE_SNAP_TO_EDGE_PERPENDICULAR)) {
-      customdata->snap_mode_confirm = t->tsnap.mode;
+    if (!(customdata.snap_mode_confirm & SCE_SNAP_TO_EDGE_PERPENDICULAR)) {
+      customdata.snap_mode_confirm = t->tsnap.mode;
     }
   }
 
   if (t->data_type == &TransConvertType_Mesh) {
     /* The snap source can be placed anywhere, including on the geometry being transformed. */
     ed::transform::snap_object_context_set_editmesh_target(
-        t->tsnap.object_context, ed::transform::SnapEditMeshTarget::Visible);
+        *t->tsnap.object_context, ed::transform::SnapEditMeshTarget::Visible);
   }
 
 #ifdef RESET_TRANSFORMATION
@@ -235,16 +236,16 @@ void transform_mode_snap_source_init(TransInfo *t, wmOperator * /*op*/)
   restoreTransObjects(t);
 
   /* Restore snapping status. */
-  transform_snap_flag_from_modifiers_set(t);
+  transform_snap_flag_from_modifiers_set(*t);
 
   /* Reset initial values to restore gizmo position. */
-  applyMouseInput(t, &t->mouse, t->mouse.imval, t->values_final);
+  applyMouseInput(*t, t->mouse, t->mouse.imval, t->values_final);
 #endif
 
 #ifdef REMOVE_GIZMO
-  wmGizmo *gz = WM_gizmomap_get_modal(t->region->runtime->gizmo_map);
+  wmGizmo *gz = WM_gizmomap_get_modal(*t->region->runtime->gizmo_map);
   if (gz) {
-    const wmEvent *event = CTX_wm_window(t->context)->runtime->eventstate;
+    const wmEvent *event = CTX_wm_window(*t->context)->runtime->eventstate;
 #  ifdef RESET_TRANSFORMATION
     wmGizmoFnModal modal_fn = gz->custom_modal ? gz->custom_modal : gz->type->modal;
     if (modal_fn) {
@@ -252,7 +253,7 @@ void transform_mode_snap_source_init(TransInfo *t, wmOperator * /*op*/)
     }
 #  endif
 
-    WM_gizmo_modal_set_while_modal(t->region->runtime->gizmo_map, t->context, nullptr, event);
+    WM_gizmo_modal_set_while_modal(*t->region->runtime->gizmo_map, t->context, nullptr, event);
   }
 #endif
 

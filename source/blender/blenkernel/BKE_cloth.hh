@@ -215,7 +215,7 @@ struct ColliderContacts {
 
 /* needed for implicit.c */
 int cloth_bvh_collision(
-    Depsgraph *depsgraph, Object *ob, ClothModifierData *clmd, float step, float dt);
+    const Depsgraph *depsgraph, const Object *ob, ClothModifierData &clmd, float step, float dt);
 
 /* -------------------------------------------------------------------- */
 /* cloth.cc */
@@ -225,20 +225,20 @@ int cloth_bvh_collision(
 void cloth_free_modifier_extern(ClothModifierData *clmd);
 /** Frees all. */
 void cloth_free_modifier(ClothModifierData *clmd);
-void clothModifier_do(ClothModifierData *clmd,
+void clothModifier_do(ClothModifierData &clmd,
                       Depsgraph *depsgraph,
-                      Scene *scene,
-                      Object *ob,
+                      const Scene *scene,
+                      Object &ob,
                       const Mesh *mesh,
                       float (*vertexCos)[3]);
 
-int cloth_uses_vgroup(ClothModifierData *clmd);
+int cloth_uses_vgroup(const ClothModifierData &clmd);
 
 /* Needed for collision.cc */
-void bvhtree_update_from_cloth(ClothModifierData *clmd, bool moving, bool self);
+void bvhtree_update_from_cloth(ClothModifierData &clmd, bool moving, bool self);
 
 /* Needed for button_object.c */
-void cloth_clear_cache(Object *ob, ClothModifierData *clmd, float framenr);
+void cloth_clear_cache(Object &ob, ClothModifierData &clmd, float framenr);
 
 void cloth_parallel_transport_hair_frame(float mat[3][3],
                                          const float dir_old[3],

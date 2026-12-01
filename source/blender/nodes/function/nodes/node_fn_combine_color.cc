@@ -81,9 +81,9 @@ static void node_layout(ui::Layout &layout, bContext * /*C*/, PointerRNA *ptr)
 
 static void node_init(bNodeTree * /*tree*/, bNode *node)
 {
-  NodeCombSepColor *data = MEM_new<NodeCombSepColor>(__func__);
-  data->mode = NODE_COMBSEP_COLOR_RGB;
-  node->storage = data;
+  NodeCombSepColor &data = *MEM_new<NodeCombSepColor>(__func__);
+  data.mode = NODE_COMBSEP_COLOR_RGB;
+  node->storage = &data;
 }
 
 static const mf::MultiFunction *get_multi_function(const bNode &bnode)
@@ -140,7 +140,7 @@ static void node_register()
 {
   static bke::bNodeType ntype;
 
-  fn_node_type_base(&ntype, "FunctionNodeCombineColor"_ustr, FN_NODE_COMBINE_COLOR);
+  fn_node_type_base(ntype, "FunctionNodeCombineColor"_ustr, FN_NODE_COMBINE_COLOR);
   ntype.ui_name = "Combine Color";
   ntype.ui_description =
       "Combine four channels into a single color, based on a particular color model";

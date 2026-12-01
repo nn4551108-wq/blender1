@@ -17,8 +17,8 @@ struct bContext;
 
 #define BKE_UNDO_STR_MAX 64
 
-MemFileUndoData *BKE_memfile_undo_encode(Main *bmain, MemFileUndoData *mfu_prev);
-bool BKE_memfile_undo_decode(MemFileUndoData *mfu,
+MemFileUndoData &BKE_memfile_undo_encode(Main &bmain, MemFileUndoData *mfu_prev);
+bool BKE_memfile_undo_decode(MemFileUndoData &mfu,
                              eUndoStepDir undo_direction,
                              bool use_old_bmain_data,
                              bContext *C);

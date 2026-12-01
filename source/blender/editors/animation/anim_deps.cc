@@ -51,13 +51,13 @@ namespace blender {
 
 /* **************************** depsgraph tagging ******************************** */
 
-void ANIM_list_elem_update(Main *bmain, Scene *scene, bAnimListElem *ale)
+void ANIM_list_elem_update(Main *bmain, Scene *scene, bAnimListElem &ale)
 {
   ID *id;
-  FCurve *fcu;
+  const FCurve *fcu;
   AnimData *adt;
 
-  id = ale->id;
+  id = ale.id;
   if (!id) {
     return;
   }
@@ -72,14 +72,14 @@ void ANIM_list_elem_update(Main *bmain, Scene *scene, bAnimListElem *ale)
   }
 
   /* Tag copy on the main object if updating anything directly inside AnimData */
-  if (ELEM(ale->type, ANIMTYPE_ANIMDATA, ANIMTYPE_NLAACTION, ANIMTYPE_NLATRACK, ANIMTYPE_NLACURVE))
+  if (ELEM(ale.type, ANIMTYPE_ANIMDATA, ANIMTYPE_NLAACTION, ANIMTYPE_NLATRACK, ANIMTYPE_NLACURVE))
   {
     DEG_id_tag_update(id, ID_RECALC_ANIMATION);
     return;
   }
 
   /* update data */
-  fcu = static_cast<FCurve *>((ale->datatype == ALE_FCURVE) ? ale->key_data : nullptr);
+  fcu = static_cast<FCurve *>((ale.datatype == ALE_FCURVE) ? ale.key_data : nullptr);
 
   if (fcu && !fcu->rna_path().is_empty()) {
     /* If we have an fcurve, call the update for the property we
@@ -90,7 +90,7 @@ void ANIM_list_elem_update(Main *bmain, Scene *scene, bAnimListElem *ale)
 
     PointerRNA id_ptr = RNA_id_pointer_create(id);
 
-    if (RNA_path_resolve_property(&id_ptr, fcu->rna_path_parsed(), &ptr, &prop)) {
+    if (RNA_path_resolve_property(&id_ptr, fcu->rna_path_parsed(), ptr, &prop)) {
       RNA_property_update_main(bmain, scene, &ptr, prop);
     }
   }
@@ -122,10 +122,12 @@ void ANIM_id_update(Main *bmain, ID *id)
  */
 
 /* perform syncing updates for Action Groups */
-static void animchan_sync_group(bAnimContext *ac, bAnimListElem *ale, bActionGroup **active_agrp)
+static void animchan_sync_group(const bAnimContext &ac,
+                                bAnimListElem &ale,
+                                bActionGroup **active_agrp)
 {
-  bActionGroup *agrp = static_cast<bActionGroup *>(ale->data);
-  ID *owner_id = ale->id;
+  bActionGroup *agrp = static_cast<bActionGroup *>(ale.data);
+  ID *owner_id = ale.id;
 
   /* major priority is selection status
    * so we need both a group and an owner
@@ -136,17 +138,17 @@ static void animchan_sync_group(bAnimContext *ac, bAnimListElem *ale, bActionGro
 
   /* for standard Objects, check if group is the name of some bone */
   if (GS(owner_id->name) == ID_OB) {
-    Object *ob = reinterpret_cast<Object *>(owner_id);
+    Object &ob = *reinterpret_cast<Object *>(owner_id);
 
     /* check if there are bones, and whether the name matches any
      * NOTE: this feature will only really work if groups by default contain the F-Curves
      * for a single bone.
      */
-    if (ob->pose) {
-      bPoseChannel *pchan = BKE_pose_channel_find_name(ob->pose, agrp->name);
+    if (ob.pose) {
+      bPoseChannel *pchan = BKE_pose_channel_find_name(ob.pose, agrp->name);
 
       if (pchan) {
-        Bone *bone = pchan->bone_get(*ob);
+        const Bone *bone = pchan->bone_get(ob);
         /* if one matches, sync the selection status */
         if (bone && (pchan->flag & POSE_SELECTED)) {
           agrp->flag |= AGRP_SELECTED;
@@ -156,8 +158,8 @@ static void animchan_sync_group(bAnimContext *ac, bAnimListElem *ale, bActionGro
         }
 
         /* also sync active group status */
-        bArmature *arm = id_cast<bArmature *>(ob->data);
-        if ((ob == ac->obact) && (bone == arm->act_bone)) {
+        const bArmature *arm = id_cast<bArmature *>(ob.data);
+        if ((&ob == ac.obact) && (bone == arm->act_bone)) {
           /* if no previous F-Curve has active flag, then we're the first and only one to get it */
           if (*active_agrp == nullptr) {
             agrp->flag |= AGRP_ACTIVE;
@@ -174,23 +176,23 @@ static void animchan_sync_group(bAnimContext *ac, bAnimListElem *ale, bActionGro
         }
 
         /* sync bone color */
-        action_group_colors_set_from_posebone(agrp, {pchan, bone});
+        action_group_colors_set_from_posebone(*agrp, {pchan, bone});
       }
     }
   }
 }
 
-static void animchan_sync_fcurve_scene(bAnimListElem *ale)
+static void animchan_sync_fcurve_scene(bAnimListElem &ale)
 {
-  ID *owner_id = ale->id;
-  BLI_assert(GS(owner_id->name) == ID_SCE);
-  Scene *scene = reinterpret_cast<Scene *>(owner_id);
-  FCurve *fcu = static_cast<FCurve *>(ale->data);
-  Strip *strip = nullptr;
+  ID &owner_id = *ale.id;
+  BLI_assert(GS(owner_id.name) == ID_SCE);
+  const Scene *scene = reinterpret_cast<Scene *>(&owner_id);
+  FCurve &fcu = *static_cast<FCurve *>(ale.data);
+  const Strip *strip = nullptr;
 
   /* Only affect if F-Curve involves sequence_editor.strips. */
   char strip_name[sizeof(strip->name)];
-  if (!BLI_str_quoted_substr(fcu->rna_path().c_str(), "strips_all[", strip_name)) {
+  if (!BLI_str_quoted_substr(fcu.rna_path().c_str(), "strips_all[", strip_name)) {
     return;
   }
 
@@ -201,25 +203,25 @@ static void animchan_sync_fcurve_scene(bAnimListElem *ale)
      * strip, or even the sequencer itself. */
     return;
   }
-  strip = seq::get_strip_by_name(ed->current_strips(), strip_name, false);
+  strip = seq::get_strip_by_name(*ed->current_strips(), strip_name, false);
   if (strip == nullptr) {
     return;
   }
 
   /* update selection status */
   if (strip->flag & SEQ_SELECT) {
-    fcu->flag |= FCURVE_SELECTED;
+    fcu.flag |= FCURVE_SELECTED;
   }
   else {
-    fcu->flag &= ~FCURVE_SELECTED;
+    fcu.flag &= ~FCURVE_SELECTED;
   }
 }
 
 /* perform syncing updates for F-Curves */
-static void animchan_sync_fcurve(bAnimListElem *ale)
+static void animchan_sync_fcurve(bAnimListElem &ale)
 {
-  FCurve *fcu = static_cast<FCurve *>(ale->data);
-  ID *owner_id = ale->id;
+  const FCurve *fcu = static_cast<FCurve *>(ale.data);
+  const ID *owner_id = ale.id;
 
   /* major priority is selection status, so refer to the checks done in `anim_filter.cc`
    * #skip_fcurve_selected_data() for reference about what's going on here.
@@ -242,9 +244,9 @@ static void animchan_sync_fcurve(bAnimListElem *ale)
 }
 
 /* perform syncing updates for GPencil Layers */
-static void animchan_sync_gplayer(bAnimListElem *ale)
+static void animchan_sync_gplayer(bAnimListElem &ale)
 {
-  bGPDlayer *gpl = static_cast<bGPDlayer *>(ale->data);
+  bGPDlayer &gpl = *static_cast<bGPDlayer *>(ale.data);
 
   /* Make sure the selection flags agree with the "active" flag.
    * The selection flags are used in the Dope-sheet only, whereas
@@ -255,17 +257,17 @@ static void animchan_sync_gplayer(bAnimListElem *ale)
    * Assume that we only really do this when the active status changes.
    * (NOTE: This may prove annoying if it means selection is always lost)
    */
-  if (gpl->flag & GP_LAYER_ACTIVE) {
-    gpl->flag |= GP_LAYER_SELECT;
+  if (gpl.flag & GP_LAYER_ACTIVE) {
+    gpl.flag |= GP_LAYER_SELECT;
   }
   else {
-    gpl->flag &= ~GP_LAYER_SELECT;
+    gpl.flag &= ~GP_LAYER_SELECT;
   }
 }
 
 /* ---------------- */
 
-void ANIM_sync_animchannels_to_data(const bContext *C)
+void ANIM_sync_animchannels_to_data(const bContext &C)
 {
   bAnimContext ac;
   ListBaseT<bAnimListElem> anim_data = {nullptr, nullptr};
@@ -286,27 +288,27 @@ void ANIM_sync_animchannels_to_data(const bContext *C)
    */
   filter = ANIMFILTER_DATA_VISIBLE | ANIMFILTER_LIST_CHANNELS | ANIMFILTER_NODUPLIS;
   ANIM_animdata_filter(
-      &ac, &anim_data, eAnimFilter_Flags(filter), ac.data, eAnimCont_Types(ac.datatype));
+      ac, &anim_data, eAnimFilter_Flags(filter), ac.data, eAnimCont_Types(ac.datatype));
 
   /* flush settings as appropriate depending on the types of the channels */
   for (bAnimListElem &ale : anim_data) {
     switch (ale.type) {
       case ANIMTYPE_GROUP:
-        animchan_sync_group(&ac, &ale, &active_agrp);
+        animchan_sync_group(ac, ale, &active_agrp);
         break;
 
       case ANIMTYPE_FCURVE:
-        animchan_sync_fcurve(&ale);
+        animchan_sync_fcurve(ale);
         break;
 
       case ANIMTYPE_GPLAYER:
-        animchan_sync_gplayer(&ale);
+        animchan_sync_gplayer(ale);
         break;
       case ANIMTYPE_GREASE_PENCIL_LAYER: {
         using namespace blender::bke::greasepencil;
-        GreasePencil *grease_pencil = reinterpret_cast<GreasePencil *>(ale.id);
-        Layer *layer = static_cast<Layer *>(ale.data);
-        layer->set_selected(grease_pencil->is_layer_active(layer));
+        const GreasePencil &grease_pencil = *reinterpret_cast<GreasePencil *>(ale.id);
+        Layer &layer = *static_cast<Layer *>(ale.data);
+        layer.set_selected(grease_pencil.is_layer_active(&layer));
         break;
       }
 
@@ -357,25 +359,25 @@ void ANIM_sync_animchannels_to_data(const bContext *C)
     }
   }
 
-  ANIM_animdata_freelist(&anim_data);
+  ANIM_animdata_freelist(anim_data);
 }
 
-void ANIM_animdata_update(bAnimContext *ac, ListBaseT<bAnimListElem> *anim_data)
+void ANIM_animdata_update(bAnimContext *ac, ListBaseT<bAnimListElem> &anim_data)
 {
-  for (bAnimListElem &ale : *anim_data) {
+  for (bAnimListElem &ale : anim_data) {
     if (ale.type == ANIMTYPE_GPLAYER) {
       bGPDlayer *gpl = static_cast<bGPDlayer *>(ale.data);
 
       if (ale.update & ANIM_UPDATE_ORDER) {
         ale.update &= ~ANIM_UPDATE_ORDER;
         if (gpl) {
-          BKE_annotations_layer_frames_sort(gpl, nullptr);
+          BKE_annotations_layer_frames_sort(*gpl, nullptr);
         }
       }
 
       if (ale.update & ANIM_UPDATE_DEPS) {
         ale.update &= ~ANIM_UPDATE_DEPS;
-        ANIM_list_elem_update(ac->bmain, ac->scene, &ale);
+        ANIM_list_elem_update(ac->bmain, ac->scene, ale);
       }
       /* disable handles to avoid crash */
       if (ale.update & ANIM_UPDATE_HANDLES) {
@@ -383,7 +385,7 @@ void ANIM_animdata_update(bAnimContext *ac, ListBaseT<bAnimListElem> *anim_data)
       }
     }
     else if (ale.datatype == ALE_MASKLAY) {
-      MaskLayer *masklay = static_cast<MaskLayer *>(ale.data);
+      const MaskLayer *masklay = static_cast<MaskLayer *>(ale.data);
 
       if (ale.update & ANIM_UPDATE_ORDER) {
         ale.update &= ~ANIM_UPDATE_ORDER;
@@ -396,7 +398,7 @@ void ANIM_animdata_update(bAnimContext *ac, ListBaseT<bAnimListElem> *anim_data)
 
       if (ale.update & ANIM_UPDATE_DEPS) {
         ale.update &= ~ANIM_UPDATE_DEPS;
-        ANIM_list_elem_update(ac->bmain, ac->scene, &ale);
+        ANIM_list_elem_update(ac->bmain, ac->scene, ale);
       }
       /* Disable handles to avoid assert. */
       if (ale.update & ANIM_UPDATE_HANDLES) {
@@ -422,7 +424,7 @@ void ANIM_animdata_update(bAnimContext *ac, ListBaseT<bAnimListElem> *anim_data)
 
       if (ale.update & ANIM_UPDATE_DEPS) {
         ale.update &= ~ANIM_UPDATE_DEPS;
-        ANIM_list_elem_update(ac->bmain, ac->scene, &ale);
+        ANIM_list_elem_update(ac->bmain, ac->scene, ale);
       }
     }
     else if (ELEM(ale.type,
@@ -433,7 +435,7 @@ void ANIM_animdata_update(bAnimContext *ac, ListBaseT<bAnimListElem> *anim_data)
     {
       if (ale.update & ANIM_UPDATE_DEPS) {
         ale.update &= ~ANIM_UPDATE_DEPS;
-        ANIM_list_elem_update(ac->bmain, ac->scene, &ale);
+        ANIM_list_elem_update(ac->bmain, ac->scene, ale);
       }
     }
     else if (ELEM(ale.type,
@@ -443,7 +445,7 @@ void ANIM_animdata_update(bAnimContext *ac, ListBaseT<bAnimListElem> *anim_data)
     {
       if (ale.update & ANIM_UPDATE_DEPS) {
         ale.update &= ~ANIM_UPDATE_DEPS;
-        ANIM_list_elem_update(ac->bmain, ac->scene, &ale);
+        ANIM_list_elem_update(ac->bmain, ac->scene, ale);
       }
       /* Order appears to be already handled in `grease_pencil_layer_apply_trans_data` when
        * translating. */
@@ -467,22 +469,22 @@ void ANIM_animdata_update(bAnimContext *ac, ListBaseT<bAnimListElem> *anim_data)
   }
 }
 
-void ANIM_animdata_freelist(ListBaseT<bAnimListElem> *anim_data)
+void ANIM_animdata_freelist(ListBaseT<bAnimListElem> &anim_data)
 {
 #ifndef NDEBUG
   bAnimListElem *ale, *ale_next;
-  for (ale = anim_data->first(); ale; ale = ale_next) {
+  for (ale = anim_data.first(); ale; ale = ale_next) {
     ale_next = ale->next;
     BLI_assert(ale->update == 0);
     MEM_delete(ale);
   }
-  anim_data->clear_no_delete();
+  anim_data.clear_no_delete();
 #else
-  anim_data->free_no_destruct();
+  anim_data.free_no_destruct();
 #endif
 }
 
-void ANIM_deselect_keys_in_animation_editors(bContext *C)
+void ANIM_deselect_keys_in_animation_editors(bContext &C)
 {
   wmWindow *ctx_window = CTX_wm_window(C);
   ScrArea *ctx_area = CTX_wm_area(C);
@@ -490,9 +492,9 @@ void ANIM_deselect_keys_in_animation_editors(bContext *C)
 
   Set<bAction *> dna_actions;
   for (wmWindow &win : CTX_wm_manager(C)->windows) {
-    bScreen *screen = BKE_workspace_active_screen_get(win.workspace_hook);
+    bScreen &screen = *BKE_workspace_active_screen_get(win.workspace_hook);
 
-    for (ScrArea &area : screen->areabase) {
+    for (ScrArea &area : screen.areabase) {
       if (!ELEM(area.spacetype, SPACE_GRAPH, SPACE_ACTION)) {
         continue;
       }
@@ -511,14 +513,14 @@ void ANIM_deselect_keys_in_animation_editors(bContext *C)
       }
       ListBaseT<bAnimListElem> anim_data = {nullptr, nullptr};
       eAnimFilter_Flags filter = (ANIMFILTER_DATA_VISIBLE | ANIMFILTER_FCURVESONLY);
-      ANIM_animdata_filter(&ac, &anim_data, filter, ac.data, eAnimCont_Types(ac.datatype));
-      for (bAnimListElem &ale : anim_data) {
+      ANIM_animdata_filter(ac, &anim_data, filter, ac.data, eAnimCont_Types(ac.datatype));
+      for (const bAnimListElem &ale : anim_data) {
         if (!ale.adt || !ale.adt->action) {
           continue;
         }
         dna_actions.add(ale.adt->action);
       }
-      ANIM_animdata_freelist(&anim_data);
+      ANIM_animdata_freelist(anim_data);
     }
   }
 

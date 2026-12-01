@@ -33,8 +33,8 @@ TEST(math_color, RGBToYUVRoundtrip)
 {
   const float orig_rgb[3] = {0.1f, 0.2f, 0.3f};
   float yuv[3], rgb[3];
-  rgb_to_yuv(orig_rgb[0], orig_rgb[1], orig_rgb[2], &yuv[0], &yuv[1], &yuv[2], BLI_YUV_ITU_BT709);
-  yuv_to_rgb(yuv[0], yuv[1], yuv[2], &rgb[0], &rgb[1], &rgb[2], BLI_YUV_ITU_BT709);
+  rgb_to_yuv(orig_rgb[0], orig_rgb[1], orig_rgb[2], yuv[0], yuv[1], yuv[2], BLI_YUV_ITU_BT709);
+  yuv_to_rgb(yuv[0], yuv[1], yuv[2], rgb[0], rgb[1], rgb[2], BLI_YUV_ITU_BT709);
   EXPECT_V3_NEAR(orig_rgb, rgb, 1e-4);
 }
 
@@ -43,16 +43,16 @@ TEST(math_color, RGBToYCCRoundtrip)
   const float orig_rgb[3] = {0.1f, 0.2f, 0.3f};
   float ycc[3], rgb[3];
 
-  rgb_to_ycc(orig_rgb[0], orig_rgb[1], orig_rgb[2], &ycc[0], &ycc[1], &ycc[2], BLI_YCC_ITU_BT601);
-  ycc_to_rgb(ycc[0], ycc[1], ycc[2], &rgb[0], &rgb[1], &rgb[2], BLI_YCC_ITU_BT601);
+  rgb_to_ycc(orig_rgb[0], orig_rgb[1], orig_rgb[2], ycc[0], ycc[1], ycc[2], BLI_YCC_ITU_BT601);
+  ycc_to_rgb(ycc[0], ycc[1], ycc[2], rgb[0], rgb[1], rgb[2], BLI_YCC_ITU_BT601);
   EXPECT_V3_NEAR(orig_rgb, rgb, 1e-3);
 
-  rgb_to_ycc(orig_rgb[0], orig_rgb[1], orig_rgb[2], &ycc[0], &ycc[1], &ycc[2], BLI_YCC_ITU_BT709);
-  ycc_to_rgb(ycc[0], ycc[1], ycc[2], &rgb[0], &rgb[1], &rgb[2], BLI_YCC_ITU_BT709);
+  rgb_to_ycc(orig_rgb[0], orig_rgb[1], orig_rgb[2], ycc[0], ycc[1], ycc[2], BLI_YCC_ITU_BT709);
+  ycc_to_rgb(ycc[0], ycc[1], ycc[2], rgb[0], rgb[1], rgb[2], BLI_YCC_ITU_BT709);
   EXPECT_V3_NEAR(orig_rgb, rgb, 1e-3);
 
-  rgb_to_ycc(orig_rgb[0], orig_rgb[1], orig_rgb[2], &ycc[0], &ycc[1], &ycc[2], BLI_YCC_JFIF_0_255);
-  ycc_to_rgb(ycc[0], ycc[1], ycc[2], &rgb[0], &rgb[1], &rgb[2], BLI_YCC_JFIF_0_255);
+  rgb_to_ycc(orig_rgb[0], orig_rgb[1], orig_rgb[2], ycc[0], ycc[1], ycc[2], BLI_YCC_JFIF_0_255);
+  ycc_to_rgb(ycc[0], ycc[1], ycc[2], rgb[0], rgb[1], rgb[2], BLI_YCC_JFIF_0_255);
   EXPECT_V3_NEAR(orig_rgb, rgb, 1e-3);
 }
 

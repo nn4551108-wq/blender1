@@ -60,7 +60,7 @@ class SyncModule {
 
   ObjectHandle sync_object(const ObjectRef &ob_ref,
                            const ResourceHandleRange &res_handle,
-                           uint sub_key = 0);
+                           uint sub_key = 0) const;
 
   void sync_mesh(const ObjectRef &ob_ref);
   bool sync_sculpt(const ObjectRef &ob_ref);
@@ -71,7 +71,7 @@ class SyncModule {
 
  private:
   void sync_common_passes(const Material &material,
-                          FunctionRef<void(const MaterialPass &)> sync_cb);
+                          FunctionRef<void(const MaterialPass &)> sync_cb) const;
   void sync_volume_passes(const ObjectHandle &ob_handle,
                           const Material &material,
                           FunctionRef<void(const MaterialPass &, int)> sync_cb);
@@ -92,7 +92,7 @@ struct HairParticleInfo {
 };
 
 using HairHandleCallback = FunctionRef<void(const HairParticleInfo &)>;
-void foreach_hair_particle(Instance &inst, ObjectRef &ob_ref, HairHandleCallback callback);
+void foreach_hair_particle(const Instance &inst, ObjectRef &ob_ref, HairHandleCallback callback);
 
 /** \} */
 

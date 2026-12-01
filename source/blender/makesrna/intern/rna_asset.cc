@@ -127,7 +127,7 @@ static bool rna_AssetMetaData_editable_from_owner_id(const ID *owner_id,
 
 int rna_AssetMetaData_editable(const PointerRNA *ptr, const char **r_info)
 {
-  AssetMetaData *asset_data = static_cast<AssetMetaData *>(ptr->data);
+  const AssetMetaData *asset_data = static_cast<AssetMetaData *>(ptr->data);
 
   return rna_AssetMetaData_editable_from_owner_id(ptr->owner_id, asset_data, r_info) ?
              PROP_EDITABLE :
@@ -136,9 +136,9 @@ int rna_AssetMetaData_editable(const PointerRNA *ptr, const char **r_info)
 
 static std::optional<std::string> rna_AssetTag_path(const PointerRNA *ptr)
 {
-  const AssetTag *asset_tag = static_cast<const AssetTag *>(ptr->data);
-  char asset_tag_name_esc[sizeof(asset_tag->name) * 2];
-  BLI_str_escape(asset_tag_name_esc, asset_tag->name);
+  const AssetTag &asset_tag = *static_cast<const AssetTag *>(ptr->data);
+  char asset_tag_name_esc[sizeof(asset_tag.name) * 2];
+  BLI_str_escape(asset_tag_name_esc, asset_tag.name);
   return fmt::format("asset_data.tags[\"{}\"]", asset_tag_name_esc);
 }
 
@@ -180,7 +180,7 @@ static AssetTag *rna_AssetMetaData_tag_new(
     tag = result.tag;
   }
   else {
-    tag = BKE_asset_metadata_tag_add(asset_data, name);
+    tag = &BKE_asset_metadata_tag_add(asset_data, name);
   }
 
   return tag;
@@ -203,22 +203,22 @@ static void rna_AssetMetaData_tag_remove(ID *id,
     return;
   }
 
-  BKE_asset_metadata_tag_remove(asset_data, tag);
+  BKE_asset_metadata_tag_remove(*asset_data, tag);
   tag_ptr->invalidate();
 }
 
 static IDProperty **rna_AssetMetaData_idprops(PointerRNA *ptr)
 {
-  AssetMetaData *asset_data = static_cast<AssetMetaData *>(ptr->data);
-  return &asset_data->properties;
+  AssetMetaData &asset_data = *static_cast<AssetMetaData *>(ptr->data);
+  return &asset_data.properties;
 }
 
 static void rna_AssetMetaData_author_get(PointerRNA *ptr, char *value)
 {
-  AssetMetaData *asset_data = static_cast<AssetMetaData *>(ptr->data);
+  const AssetMetaData &asset_data = *static_cast<AssetMetaData *>(ptr->data);
 
-  if (asset_data->author) {
-    strcpy(value, asset_data->author);
+  if (asset_data.author) {
+    strcpy(value, asset_data.author);
   }
   else {
     value[0] = '\0';
@@ -227,32 +227,32 @@ static void rna_AssetMetaData_author_get(PointerRNA *ptr, char *value)
 
 static int rna_AssetMetaData_author_length(PointerRNA *ptr)
 {
-  AssetMetaData *asset_data = static_cast<AssetMetaData *>(ptr->data);
-  return asset_data->author ? strlen(asset_data->author) : 0;
+  const AssetMetaData &asset_data = *static_cast<AssetMetaData *>(ptr->data);
+  return asset_data.author ? strlen(asset_data.author) : 0;
 }
 
 static void rna_AssetMetaData_author_set(PointerRNA *ptr, const char *value)
 {
-  AssetMetaData *asset_data = static_cast<AssetMetaData *>(ptr->data);
+  AssetMetaData &asset_data = *static_cast<AssetMetaData *>(ptr->data);
 
-  if (asset_data->author) {
-    MEM_delete(asset_data->author);
+  if (asset_data.author) {
+    MEM_delete(asset_data.author);
   }
 
   if (value[0]) {
-    asset_data->author = BLI_strdup(value);
+    asset_data.author = BLI_strdup(value);
   }
   else {
-    asset_data->author = nullptr;
+    asset_data.author = nullptr;
   }
 }
 
 static void rna_AssetMetaData_description_get(PointerRNA *ptr, char *value)
 {
-  AssetMetaData *asset_data = static_cast<AssetMetaData *>(ptr->data);
+  const AssetMetaData &asset_data = *static_cast<AssetMetaData *>(ptr->data);
 
-  if (asset_data->description) {
-    strcpy(value, asset_data->description);
+  if (asset_data.description) {
+    strcpy(value, asset_data.description);
   }
   else {
     value[0] = '\0';
@@ -261,32 +261,32 @@ static void rna_AssetMetaData_description_get(PointerRNA *ptr, char *value)
 
 static int rna_AssetMetaData_description_length(PointerRNA *ptr)
 {
-  AssetMetaData *asset_data = static_cast<AssetMetaData *>(ptr->data);
-  return asset_data->description ? strlen(asset_data->description) : 0;
+  const AssetMetaData &asset_data = *static_cast<AssetMetaData *>(ptr->data);
+  return asset_data.description ? strlen(asset_data.description) : 0;
 }
 
 static void rna_AssetMetaData_description_set(PointerRNA *ptr, const char *value)
 {
-  AssetMetaData *asset_data = static_cast<AssetMetaData *>(ptr->data);
+  AssetMetaData &asset_data = *static_cast<AssetMetaData *>(ptr->data);
 
-  if (asset_data->description) {
-    MEM_delete(asset_data->description);
+  if (asset_data.description) {
+    MEM_delete(asset_data.description);
   }
 
   if (value[0]) {
-    asset_data->description = BLI_strdup(value);
+    asset_data.description = BLI_strdup(value);
   }
   else {
-    asset_data->description = nullptr;
+    asset_data.description = nullptr;
   }
 }
 
 static void rna_AssetMetaData_copyright_get(PointerRNA *ptr, char *value)
 {
-  AssetMetaData *asset_data = static_cast<AssetMetaData *>(ptr->data);
+  const AssetMetaData &asset_data = *static_cast<AssetMetaData *>(ptr->data);
 
-  if (asset_data->copyright) {
-    strcpy(value, asset_data->copyright);
+  if (asset_data.copyright) {
+    strcpy(value, asset_data.copyright);
   }
   else {
     value[0] = '\0';
@@ -295,32 +295,32 @@ static void rna_AssetMetaData_copyright_get(PointerRNA *ptr, char *value)
 
 static int rna_AssetMetaData_copyright_length(PointerRNA *ptr)
 {
-  AssetMetaData *asset_data = static_cast<AssetMetaData *>(ptr->data);
-  return asset_data->copyright ? strlen(asset_data->copyright) : 0;
+  const AssetMetaData &asset_data = *static_cast<AssetMetaData *>(ptr->data);
+  return asset_data.copyright ? strlen(asset_data.copyright) : 0;
 }
 
 static void rna_AssetMetaData_copyright_set(PointerRNA *ptr, const char *value)
 {
-  AssetMetaData *asset_data = static_cast<AssetMetaData *>(ptr->data);
+  AssetMetaData &asset_data = *static_cast<AssetMetaData *>(ptr->data);
 
-  if (asset_data->copyright) {
-    MEM_delete(asset_data->copyright);
+  if (asset_data.copyright) {
+    MEM_delete(asset_data.copyright);
   }
 
   if (value[0]) {
-    asset_data->copyright = BLI_strdup(value);
+    asset_data.copyright = BLI_strdup(value);
   }
   else {
-    asset_data->copyright = nullptr;
+    asset_data.copyright = nullptr;
   }
 }
 
 static void rna_AssetMetaData_license_get(PointerRNA *ptr, char *value)
 {
-  AssetMetaData *asset_data = static_cast<AssetMetaData *>(ptr->data);
+  const AssetMetaData &asset_data = *static_cast<AssetMetaData *>(ptr->data);
 
-  if (asset_data->license) {
-    strcpy(value, asset_data->license);
+  if (asset_data.license) {
+    strcpy(value, asset_data.license);
   }
   else {
     value[0] = '\0';
@@ -329,38 +329,38 @@ static void rna_AssetMetaData_license_get(PointerRNA *ptr, char *value)
 
 static int rna_AssetMetaData_license_length(PointerRNA *ptr)
 {
-  AssetMetaData *asset_data = static_cast<AssetMetaData *>(ptr->data);
-  return asset_data->license ? strlen(asset_data->license) : 0;
+  const AssetMetaData &asset_data = *static_cast<AssetMetaData *>(ptr->data);
+  return asset_data.license ? strlen(asset_data.license) : 0;
 }
 
 static void rna_AssetMetaData_license_set(PointerRNA *ptr, const char *value)
 {
-  AssetMetaData *asset_data = static_cast<AssetMetaData *>(ptr->data);
+  AssetMetaData &asset_data = *static_cast<AssetMetaData *>(ptr->data);
 
-  if (asset_data->license) {
-    MEM_delete(asset_data->license);
+  if (asset_data.license) {
+    MEM_delete(asset_data.license);
   }
 
   if (value[0]) {
-    asset_data->license = BLI_strdup(value);
+    asset_data.license = BLI_strdup(value);
   }
   else {
-    asset_data->license = nullptr;
+    asset_data.license = nullptr;
   }
 }
 
 static void rna_AssetMetaData_active_tag_range(
     PointerRNA *ptr, int *min, int *max, int *softmin, int *softmax)
 {
-  const AssetMetaData *asset_data = static_cast<const AssetMetaData *>(ptr->data);
+  const AssetMetaData &asset_data = *static_cast<const AssetMetaData *>(ptr->data);
   *min = *softmin = 0;
-  *max = *softmax = std::max(int(asset_data->tot_tags - 1), 0);
+  *max = *softmax = std::max(int(asset_data.tot_tags - 1), 0);
 }
 
 static void rna_AssetMetaData_catalog_id_get(PointerRNA *ptr, char *value)
 {
-  const AssetMetaData *asset_data = static_cast<const AssetMetaData *>(ptr->data);
-  BLI_uuid_format(value, asset_data->catalog_id);
+  const AssetMetaData &asset_data = *static_cast<const AssetMetaData *>(ptr->data);
+  BLI_uuid_format(value, asset_data.catalog_id);
 }
 
 static int rna_AssetMetaData_catalog_id_length(PointerRNA * /*ptr*/)
@@ -374,7 +374,7 @@ static void rna_AssetMetaData_catalog_id_set(PointerRNA *ptr, const char *value)
   bUUID new_uuid;
 
   if (value[0] == '\0') {
-    BKE_asset_metadata_catalog_id_clear(asset_data);
+    BKE_asset_metadata_catalog_id_clear(*asset_data);
     return;
   }
 
@@ -388,25 +388,25 @@ static void rna_AssetMetaData_catalog_id_set(PointerRNA *ptr, const char *value)
    * catalog simple name will be updated by some update function, as it
    * needs the asset library from the context. */
   /* TODO(Sybren): write that update function. */
-  BKE_asset_metadata_catalog_id_set(asset_data, new_uuid, "");
+  BKE_asset_metadata_catalog_id_set(*asset_data, new_uuid, "");
 }
 
 void rna_AssetMetaData_catalog_id_update(bContext *C, PointerRNA *ptr)
 {
-  SpaceFile *sfile = CTX_wm_space_file(C);
+  const SpaceFile *sfile = CTX_wm_space_file(*C);
   if (sfile == nullptr) {
     /* Until there is a proper Asset Service available, it's only possible to get the asset library
      * from within the asset browser context. */
     return;
   }
 
-  asset_system::AssetLibrary *asset_library = ED_fileselect_active_asset_library_get(sfile);
+  const asset_system::AssetLibrary *asset_library = ED_fileselect_active_asset_library_get(*sfile);
   if (asset_library == nullptr) {
     /* The SpaceFile may not be an asset browser but a regular file browser. */
     return;
   }
 
-  AssetMetaData *asset_data = static_cast<AssetMetaData *>(ptr->data);
+  AssetMetaData &asset_data = *static_cast<AssetMetaData *>(ptr->data);
   asset_library->refresh_catalog_simplename(asset_data);
 }
 
@@ -420,23 +420,23 @@ static const EnumPropertyItem *rna_AssetMetaData_preferred_import_method_itemf(
     switch (eAssetImportMethod(item->value)) {
       case ASSET_IMPORT_APPEND_REUSE: {
         if (U.experimental.no_data_block_packing) {
-          RNA_enum_item_add(&items, &items_num, item);
+          RNA_enum_item_add(&items, items_num, *item);
         }
         break;
       }
       case ASSET_IMPORT_PACK: {
         if (!U.experimental.no_data_block_packing) {
-          RNA_enum_item_add(&items, &items_num, item);
+          RNA_enum_item_add(&items, items_num, *item);
         }
         break;
       }
       default: {
-        RNA_enum_item_add(&items, &items_num, item);
+        RNA_enum_item_add(&items, items_num, *item);
         break;
       }
     }
   }
-  RNA_enum_item_end(&items, &items_num);
+  RNA_enum_item_end(&items, items_num);
   *r_free = true;
   return items;
 }
@@ -448,21 +448,23 @@ int rna_AssetMetaData_preferred_import_method_default(PointerRNA * /*ptr*/, Prop
 
 static int rna_AssetLibrary_type_get(PointerRNA *ptr)
 {
-  asset_system::AssetLibrary *asset_library = static_cast<asset_system::AssetLibrary *>(ptr->data);
-  return asset_library->library_type();
+  const asset_system::AssetLibrary &asset_library = *static_cast<asset_system::AssetLibrary *>(
+      ptr->data);
+  return asset_library.library_type();
 }
 
 static bool rna_AssetLibrary_is_editable_get(PointerRNA *ptr)
 {
-  asset_system::AssetLibrary *asset_library = static_cast<asset_system::AssetLibrary *>(ptr->data);
-  return !asset_library->is_read_only();
+  const asset_system::AssetLibrary &asset_library = *static_cast<asset_system::AssetLibrary *>(
+      ptr->data);
+  return !asset_library.is_read_only();
 }
 
 static PointerRNA rna_AssetLibrary_user_library_get(PointerRNA *ptr)
 {
-  const asset_system::AssetLibrary *asset_library = static_cast<asset_system::AssetLibrary *>(
+  const asset_system::AssetLibrary &asset_library = *static_cast<asset_system::AssetLibrary *>(
       ptr->data);
-  const std::optional<AssetLibraryReference> library_ref = asset_library->library_reference();
+  const std::optional<AssetLibraryReference> library_ref = asset_library.library_reference();
   if (!library_ref || (library_ref->type != ASSET_LIBRARY_CUSTOM)) {
     return {};
   }
@@ -483,36 +485,36 @@ static const char *rna_AssetLibrary_online_assets_cache_path()
 
 static void rna_AssetRepresentation_name_get(PointerRNA *ptr, char *value)
 {
-  const AssetRepresentation *asset = static_cast<const AssetRepresentation *>(ptr->data);
-  const StringRefNull name = asset->get_name();
+  const AssetRepresentation &asset = *static_cast<const AssetRepresentation *>(ptr->data);
+  const StringRefNull name = asset.get_name();
   BLI_strncpy(value, name.c_str(), name.size() + 1);
 }
 
 static int rna_AssetRepresentation_name_length(PointerRNA *ptr)
 {
-  const AssetRepresentation *asset = static_cast<const AssetRepresentation *>(ptr->data);
-  const StringRefNull name = asset->get_name();
+  const AssetRepresentation &asset = *static_cast<const AssetRepresentation *>(ptr->data);
+  const StringRefNull name = asset.get_name();
   return name.size();
 }
 
 static PointerRNA rna_AssetRepresentation_owner_asset_library_get(PointerRNA *ptr)
 {
-  AssetRepresentation *asset = static_cast<AssetRepresentation *>(ptr->data);
-  return RNA_pointer_create_discrete(nullptr, RNA_AssetLibrary, &asset->owner_asset_library());
+  const AssetRepresentation &asset = *static_cast<AssetRepresentation *>(ptr->data);
+  return RNA_pointer_create_discrete(nullptr, RNA_AssetLibrary, &asset.owner_asset_library());
 }
 
 static PointerRNA rna_AssetRepresentation_metadata_get(PointerRNA *ptr)
 {
-  const AssetRepresentation *asset = static_cast<const AssetRepresentation *>(ptr->data);
+  const AssetRepresentation &asset = *static_cast<const AssetRepresentation *>(ptr->data);
 
-  AssetMetaData &asset_data = asset->get_metadata();
+  AssetMetaData &asset_data = asset.get_metadata();
 
   /* Note that for local ID assets, the asset metadata is owned by the ID. Let the pointer inherit
    * accordingly, so that the #PointerRNA.owner_id is set to the ID, and the metadata can be
    * recognized as editable. */
 
-  if (asset->is_local_id()) {
-    PointerRNA id_ptr = RNA_id_pointer_create(asset->local_id());
+  if (asset.is_local_id()) {
+    PointerRNA id_ptr = RNA_id_pointer_create(asset.local_id());
     return RNA_pointer_create_with_parent(id_ptr, RNA_AssetMetaData, &asset_data);
   }
 
@@ -521,48 +523,48 @@ static PointerRNA rna_AssetRepresentation_metadata_get(PointerRNA *ptr)
 
 static int rna_AssetRepresentation_id_type_get(PointerRNA *ptr)
 {
-  const AssetRepresentation *asset = static_cast<const AssetRepresentation *>(ptr->data);
-  return asset->get_id_type();
+  const AssetRepresentation &asset = *static_cast<const AssetRepresentation *>(ptr->data);
+  return asset.get_id_type();
 }
 
 static PointerRNA rna_AssetRepresentation_local_id_get(PointerRNA *ptr)
 {
-  const AssetRepresentation *asset = static_cast<const AssetRepresentation *>(ptr->data);
-  return RNA_id_pointer_create(asset->local_id());
+  const AssetRepresentation &asset = *static_cast<const AssetRepresentation *>(ptr->data);
+  return RNA_id_pointer_create(asset.local_id());
 }
 
 static void rna_AssetRepresentation_full_library_path_get(PointerRNA *ptr, char *value)
 {
-  const AssetRepresentation *asset = static_cast<const AssetRepresentation *>(ptr->data);
-  const std::string full_library_path = asset->full_library_path();
+  const AssetRepresentation &asset = *static_cast<const AssetRepresentation *>(ptr->data);
+  const std::string full_library_path = asset.full_library_path();
   BLI_strncpy(value, full_library_path.c_str(), full_library_path.size() + 1);
 }
 
 static int rna_AssetRepresentation_full_library_path_length(PointerRNA *ptr)
 {
-  const AssetRepresentation *asset = static_cast<const AssetRepresentation *>(ptr->data);
-  const std::string full_library_path = asset->full_library_path();
+  const AssetRepresentation &asset = *static_cast<const AssetRepresentation *>(ptr->data);
+  const std::string full_library_path = asset.full_library_path();
   return full_library_path.size();
 }
 
 static void rna_AssetRepresentation_full_path_get(PointerRNA *ptr, char *value)
 {
-  const AssetRepresentation *asset = static_cast<const AssetRepresentation *>(ptr->data);
-  const std::string full_path = asset->full_path();
+  const AssetRepresentation &asset = *static_cast<const AssetRepresentation *>(ptr->data);
+  const std::string full_path = asset.full_path();
   BLI_strncpy(value, full_path.c_str(), full_path.size() + 1);
 }
 
 static int rna_AssetRepresentation_full_path_length(PointerRNA *ptr)
 {
-  const AssetRepresentation *asset = static_cast<const AssetRepresentation *>(ptr->data);
-  const std::string full_path = asset->full_path();
+  const AssetRepresentation &asset = *static_cast<const AssetRepresentation *>(ptr->data);
+  const std::string full_path = asset.full_path();
   return full_path.size();
 }
 
 static bool rna_AssetRepresentation_is_online_get(PointerRNA *ptr)
 {
-  const AssetRepresentation *asset = static_cast<const AssetRepresentation *>(ptr->data);
-  return asset->is_online_only();
+  const AssetRepresentation &asset = *static_cast<const AssetRepresentation *>(ptr->data);
+  return asset.is_online_only();
 }
 
 const EnumPropertyItem *rna_asset_library_ui_reference_itemf(bContext * /*C*/,
@@ -597,11 +599,11 @@ static void rna_def_asset_tag(BlenderRNA *brna)
 
   srna = RNA_def_struct(brna, "AssetTag", nullptr);
   RNA_def_struct_path_func(srna, "rna_AssetTag_path");
-  RNA_def_struct_ui_text(srna, "Asset Tag", "User defined tag (name token)");
+  RNA_def_struct_ui_text(*srna, "Asset Tag", "User defined tag (name token)");
 
   prop = RNA_def_property(srna, "name", PROP_STRING, PROP_NONE);
   RNA_def_property_editable_func(prop, "rna_AssetTag_editable");
-  RNA_def_property_string_maxlength(prop, MAX_NAME);
+  RNA_def_property_string_maxlength(*prop, MAX_NAME);
   RNA_def_property_ui_text(prop, "Name", "The identifier that makes up this tag");
   RNA_def_struct_name_property(srna, prop);
 }
@@ -616,14 +618,14 @@ static void rna_def_asset_tags_api(BlenderRNA *brna, PropertyRNA *cprop)
   RNA_def_property_srna(cprop, "AssetTags");
   srna = RNA_def_struct(brna, "AssetTags", nullptr);
   RNA_def_struct_sdna(srna, "AssetMetaData");
-  RNA_def_struct_ui_text(srna, "Asset Tags", "Collection of custom asset tags");
+  RNA_def_struct_ui_text(*srna, "Asset Tags", "Collection of custom asset tags");
 
   /* Tag collection */
-  func = RNA_def_function(srna, "new", "rna_AssetMetaData_tag_new");
-  RNA_def_function_ui_description(func, "Add a new tag to this asset");
-  RNA_def_function_flag(func, FUNC_USE_SELF_ID | FUNC_USE_REPORTS);
+  func = RNA_def_function(*srna, "new", "rna_AssetMetaData_tag_new");
+  RNA_def_function_ui_description(*func, "Add a new tag to this asset");
+  RNA_def_function_flag(*func, FUNC_USE_SELF_ID | FUNC_USE_REPORTS);
   parm = RNA_def_string(func, "name", nullptr, MAX_NAME, "Name", "");
-  RNA_def_parameter_flags(parm, PropertyFlag(0), PARM_REQUIRED);
+  RNA_def_parameter_flags(*parm, PropertyFlag(0), PARM_REQUIRED);
   parm = RNA_def_boolean(func,
                          "skip_if_exists",
                          false,
@@ -631,15 +633,15 @@ static void rna_def_asset_tags_api(BlenderRNA *brna, PropertyRNA *cprop)
                          "Do not add a new tag if one of the same type already exists");
   /* return type */
   parm = RNA_def_pointer(func, "tag", "AssetTag", "", "New tag");
-  RNA_def_function_return(func, parm);
+  RNA_def_function_return(func, *parm);
 
-  func = RNA_def_function(srna, "remove", "rna_AssetMetaData_tag_remove");
-  RNA_def_function_ui_description(func, "Remove an existing tag from this asset");
-  RNA_def_function_flag(func, FUNC_USE_SELF_ID | FUNC_USE_REPORTS);
+  func = RNA_def_function(*srna, "remove", "rna_AssetMetaData_tag_remove");
+  RNA_def_function_ui_description(*func, "Remove an existing tag from this asset");
+  RNA_def_function_flag(*func, FUNC_USE_SELF_ID | FUNC_USE_REPORTS);
   /* tag to remove */
   parm = RNA_def_pointer(func, "tag", "AssetTag", "", "Removed tag");
-  RNA_def_parameter_flags(parm, PROP_NEVER_NULL, PARM_REQUIRED | PARM_RNAPTR);
-  RNA_def_parameter_clear_flags(parm, PROP_THICK_WRAP, ParameterFlag(0));
+  RNA_def_parameter_flags(*parm, PROP_NEVER_NULL, PARM_REQUIRED | PARM_RNAPTR);
+  RNA_def_parameter_clear_flags(*parm, PROP_THICK_WRAP, ParameterFlag(0));
 }
 
 static void rna_def_asset_data(BlenderRNA *brna)
@@ -649,7 +651,7 @@ static void rna_def_asset_data(BlenderRNA *brna)
 
   srna = RNA_def_struct(brna, "AssetMetaData", nullptr);
   RNA_def_struct_path_func(srna, "rna_AssetMetaData_path");
-  RNA_def_struct_ui_text(srna, "Asset Data", "Additional data stored for an asset data-block");
+  RNA_def_struct_ui_text(*srna, "Asset Data", "Additional data stored for an asset data-block");
   //  RNA_def_struct_ui_icon(srna, ICON_ASSET); /* TODO: Icon doesn't exist! */
   /* The struct has custom properties, but no pointer properties to other IDs! */
   /* FIXME: These need to remain 'user-defined' properties for now, as they are _not_ accessible
@@ -659,7 +661,7 @@ static void rna_def_asset_data(BlenderRNA *brna)
    * Ultimately it's a similar issue as with the 'Node Modifier' - though not sure the same
    * solution (actually using RNA access to them) would be desired here?. */
   RNA_def_struct_idprops_func(srna, "rna_AssetMetaData_idprops");
-  RNA_def_struct_flag(srna, STRUCT_NO_DATABLOCK_IDPROPERTIES); /* Mandatory! */
+  RNA_def_struct_flag(*srna, STRUCT_NO_DATABLOCK_IDPROPERTIES); /* Mandatory! */
 
   prop = RNA_def_property(srna, "author", PROP_STRING, PROP_NONE);
   RNA_def_property_editable_func(prop, "rna_AssetMetaData_editable");
@@ -744,7 +746,7 @@ static void rna_def_asset_data(BlenderRNA *brna)
       "method in the Asset Browser, use the preferred import method of this asset");
 
   prop = RNA_def_property(srna, "preferred_import_method", PROP_ENUM, PROP_NONE);
-  RNA_def_property_enum_items(prop, rna_enum_asset_import_method_items);
+  RNA_def_property_enum_items(*prop, rna_enum_asset_import_method_items);
   RNA_def_property_enum_funcs(
       prop, nullptr, nullptr, "rna_AssetMetaData_preferred_import_method_itemf");
   RNA_def_property_enum_default_func(prop, "rna_AssetMetaData_preferred_import_method_default");
@@ -761,7 +763,7 @@ static void rna_def_asset_representation(BlenderRNA *brna)
   PropertyRNA *prop;
 
   srna = RNA_def_struct(brna, "AssetRepresentation", nullptr);
-  RNA_def_struct_ui_text(srna,
+  RNA_def_struct_ui_text(*srna,
                          "Asset Representation",
                          "Information about an entity that makes it possible for the asset system "
                          "to deal with the entity as asset");
@@ -786,7 +788,7 @@ static void rna_def_asset_representation(BlenderRNA *brna)
   RNA_def_property_ui_text(prop, "Asset Metadata", "Additional information about the asset");
 
   prop = RNA_def_property(srna, "id_type", PROP_ENUM, PROP_NONE);
-  RNA_def_property_enum_items(prop, rna_enum_id_type_items);
+  RNA_def_property_enum_items(*prop, rna_enum_id_type_items);
   RNA_def_property_enum_funcs(prop, "rna_AssetRepresentation_id_type_get", nullptr, nullptr);
   RNA_def_property_clear_flag(prop, PROP_EDITABLE);
   RNA_def_property_ui_text(
@@ -795,7 +797,7 @@ static void rna_def_asset_representation(BlenderRNA *brna)
       /* Won't ever actually return 'NONE' currently, this is just for information for once non-ID
        * assets are supported. */
       "The type of the data-block, if the asset represents one ('NONE' otherwise)");
-  RNA_def_property_translation_context(prop, BLT_I18NCONTEXT_ID_ID);
+  RNA_def_property_translation_context(*prop, BLT_I18NCONTEXT_ID_ID);
 
   prop = RNA_def_property(srna, "local_id", PROP_POINTER, PROP_NONE);
   RNA_def_property_struct_type(prop, "ID");
@@ -838,25 +840,25 @@ static void rna_def_asset_representation(BlenderRNA *brna)
 
 static void rna_def_asset_library_reference(BlenderRNA *brna)
 {
-  StructRNA *srna = RNA_def_struct(brna, "AssetLibraryReference", nullptr);
+  StructRNA &srna = *RNA_def_struct(brna, "AssetLibraryReference", nullptr);
   RNA_def_struct_ui_text(
       srna, "Asset Library Reference", "Identifier to refer to the asset library");
 }
 
 static void rna_def_asset_library(BlenderRNA *brna)
 {
-  StructRNA *srna = RNA_def_struct(brna, "AssetLibrary", nullptr);
+  StructRNA &srna = *RNA_def_struct(brna, "AssetLibrary", nullptr);
   RNA_def_struct_ui_text(srna, "Asset Library", "Container for asset catalogs and assets");
 
   PropertyRNA *prop;
 
-  prop = RNA_def_property(srna, "type", PROP_ENUM, PROP_NONE);
-  RNA_def_property_enum_items(prop, rna_enum_asset_library_type_items);
+  prop = RNA_def_property(&srna, "type", PROP_ENUM, PROP_NONE);
+  RNA_def_property_enum_items(*prop, rna_enum_asset_library_type_items);
   RNA_def_property_enum_funcs(prop, "rna_AssetLibrary_type_get", nullptr, nullptr);
   RNA_def_property_clear_flag(prop, PROP_EDITABLE);
   RNA_def_property_ui_text(prop, "Library Type", "");
 
-  prop = RNA_def_property(srna, "is_editable", PROP_BOOLEAN, PROP_NONE);
+  prop = RNA_def_property(&srna, "is_editable", PROP_BOOLEAN, PROP_NONE);
   RNA_def_property_boolean_funcs(prop, "rna_AssetLibrary_is_editable_get", nullptr);
   RNA_def_property_clear_flag(prop, PROP_EDITABLE);
   RNA_def_property_ui_text(
@@ -864,7 +866,7 @@ static void rna_def_asset_library(BlenderRNA *brna)
       "Is Editable",
       "Assets and catalogs in this library can be edited from the current Blender instance");
 
-  prop = RNA_def_property(srna, "user_library", PROP_POINTER, PROP_NONE);
+  prop = RNA_def_property(&srna, "user_library", PROP_POINTER, PROP_NONE);
   RNA_def_property_struct_type(prop, "UserAssetLibrary");
   RNA_def_property_clear_flag(prop, PROP_EDITABLE);
   RNA_def_property_pointer_funcs(
@@ -876,30 +878,30 @@ static void rna_def_asset_library(BlenderRNA *brna)
   PropertyRNA *parm;
 
   func = RNA_def_function(srna, "online_assets_url", "rna_AssetLibrary_online_assets_url");
-  RNA_def_function_flag(func, FUNC_NO_SELF);
+  RNA_def_function_flag(*func, FUNC_NO_SELF);
   parm = RNA_def_string(
       func, "url", nullptr, 0, "URL", "Remote location of the Online Essentials library");
-  RNA_def_function_return(func, parm);
+  RNA_def_function_return(func, *parm);
 
   func = RNA_def_function(
       srna, "online_assets_cache_path", "rna_AssetLibrary_online_assets_cache_path");
-  RNA_def_function_flag(func, FUNC_NO_SELF);
+  RNA_def_function_flag(*func, FUNC_NO_SELF);
   parm = RNA_def_string(func,
                         "path",
                         nullptr,
                         0,
                         "Path",
                         "Local location of the Online Essentials library's disk cache");
-  RNA_def_function_return(func, parm);
+  RNA_def_function_return(func, *parm);
 }
 
-PropertyRNA *rna_def_asset_library_ui_reference_common(StructRNA *srna,
+PropertyRNA &rna_def_asset_library_ui_reference_common(StructRNA *srna,
                                                        const char *get,
                                                        const char *set)
 {
-  PropertyRNA *prop = RNA_def_property(srna, "asset_library_reference", PROP_ENUM, PROP_NONE);
+  PropertyRNA &prop = *RNA_def_property(srna, "asset_library_reference", PROP_ENUM, PROP_NONE);
   RNA_def_property_enum_items(prop, rna_enum_asset_library_type_items);
-  RNA_def_property_enum_funcs(prop, get, set, "rna_asset_library_ui_reference_itemf");
+  RNA_def_property_enum_funcs(&prop, get, set, "rna_asset_library_ui_reference_itemf");
 
   return prop;
 }
@@ -910,10 +912,10 @@ static void rna_def_asset_weak_reference(BlenderRNA *brna)
   PropertyRNA *prop;
 
   srna = RNA_def_struct(brna, "AssetWeakReference", nullptr);
-  RNA_def_struct_ui_text(srna, "Asset Weak Reference", "Weak reference to some asset");
+  RNA_def_struct_ui_text(*srna, "Asset Weak Reference", "Weak reference to some asset");
 
   prop = RNA_def_property(srna, "asset_library_type", PROP_ENUM, PROP_NONE);
-  RNA_def_property_enum_items(prop, rna_enum_asset_library_type_items);
+  RNA_def_property_enum_items(*prop, rna_enum_asset_library_type_items);
   RNA_def_property_clear_flag(prop, PROP_EDITABLE);
 
   prop = RNA_def_property(srna, "asset_library_identifier", PROP_STRING, PROP_NONE);

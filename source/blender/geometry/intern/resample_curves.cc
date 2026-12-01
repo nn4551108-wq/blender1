@@ -104,7 +104,7 @@ static bool interpolate_attribute_to_poly_curve(const StringRef name)
  */
 static void retrieve_attribute_spans(const Span<StringRef> names,
                                      const CurvesGeometry &src_curves,
-                                     CurvesGeometry &dst_curves,
+                                     const CurvesGeometry &dst_curves,
                                      Vector<GVArraySpan> &src_arrays,
                                      Vector<GMutableSpan> &dst_arrays,
                                      Vector<bke::GSpanAttributeWriter> &dst_writers)
@@ -152,7 +152,7 @@ struct AttributesForResample : NonCopyable, NonMovable {
  */
 static void gather_point_attributes_to_interpolate(
     const CurvesGeometry &src_curves,
-    CurvesGeometry &dst_curves,
+    const CurvesGeometry &dst_curves,
     AttributesForResample &result,
     const ResampleCurvesOutputAttributeIDs &output_ids)
 {
@@ -441,7 +441,7 @@ static CurvesGeometry resample_to_uniform(const CurvesGeometry &src_curves,
 
   CurvesGeometry dst_curves = bke::curves::copy_only_curve_domain(src_curves);
   /* Copy vertex groups from source curves to allow copying vertex group attributes. */
-  BKE_defgroup_copy_list(&dst_curves.vertex_group_names, &src_curves.vertex_group_names);
+  BKE_defgroup_copy_list(dst_curves.vertex_group_names, src_curves.vertex_group_names);
   MutableSpan<int> dst_offsets = dst_curves.offsets_for_write();
 
   fn::FieldEvaluator evaluator{field_context, src_curves.curves_num()};
@@ -477,7 +477,7 @@ CurvesGeometry resample_to_count(const CurvesGeometry &src_curves,
 
   CurvesGeometry dst_curves = bke::curves::copy_only_curve_domain(src_curves);
   /* Copy vertex groups from source curves to allow copying vertex group attributes. */
-  BKE_defgroup_copy_list(&dst_curves.vertex_group_names, &src_curves.vertex_group_names);
+  BKE_defgroup_copy_list(dst_curves.vertex_group_names, src_curves.vertex_group_names);
   MutableSpan<int> dst_offsets = dst_curves.offsets_for_write();
 
   array_utils::copy(counts, selection, dst_offsets);
@@ -527,7 +527,7 @@ CurvesGeometry resample_to_length(const CurvesGeometry &src_curves,
 
   CurvesGeometry dst_curves = bke::curves::copy_only_curve_domain(src_curves);
   /* Copy vertex groups from source curves to allow copying vertex group attributes. */
-  BKE_defgroup_copy_list(&dst_curves.vertex_group_names, &src_curves.vertex_group_names);
+  BKE_defgroup_copy_list(dst_curves.vertex_group_names, src_curves.vertex_group_names);
   MutableSpan<int> dst_offsets = dst_curves.offsets_for_write();
 
   src_curves.ensure_evaluated_lengths();
@@ -584,7 +584,7 @@ CurvesGeometry resample_to_evaluated(const CurvesGeometry &src_curves,
 
   CurvesGeometry dst_curves = bke::curves::copy_only_curve_domain(src_curves);
   /* Copy vertex groups from source curves to allow copying vertex group attributes. */
-  BKE_defgroup_copy_list(&dst_curves.vertex_group_names, &src_curves.vertex_group_names);
+  BKE_defgroup_copy_list(dst_curves.vertex_group_names, src_curves.vertex_group_names);
   dst_curves.fill_curve_types(selection, CURVE_TYPE_POLY);
   MutableSpan<int> dst_offsets = dst_curves.offsets_for_write();
   offset_indices::copy_group_sizes(src_evaluated_points_by_curve, selection, dst_offsets);

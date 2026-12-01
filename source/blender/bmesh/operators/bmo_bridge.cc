@@ -30,7 +30,7 @@ namespace blender {
 #define FACE_OUT 16
 
 /* el_a and el_b _must_ be same size */
-static void bm_bridge_splice_loops(BMesh *bm,
+static void bm_bridge_splice_loops(BMesh &bm,
                                    LinkData *el_a,
                                    LinkData *el_b,
                                    const float merge_factor)
@@ -38,7 +38,7 @@ static void bm_bridge_splice_loops(BMesh *bm,
   BMOperator op_weld;
   BMOpSlot *slot_targetmap;
 
-  BMO_op_init(bm, &op_weld, 0, "weld_verts");
+  BMO_op_init(&bm, &op_weld, 0, "weld_verts");
 
   slot_targetmap = BMO_slot_get(op_weld.slots_in, "targetmap");
 
@@ -50,8 +50,8 @@ static void bm_bridge_splice_loops(BMesh *bm,
     BMO_slot_map_elem_insert(&op_weld, slot_targetmap, v_a, v_b);
   } while ((void)(el_b = el_b->next), (el_a = el_a->next));
 
-  BMO_op_exec(bm, &op_weld);
-  BMO_op_finish(bm, &op_weld);
+  BMO_op_exec(bm, op_weld);
+  BMO_op_finish(&bm, op_weld);
 }
 
 /* get the 2 loops matching 2 verts.
@@ -59,8 +59,8 @@ static void bm_bridge_splice_loops(BMesh *bm,
  * if that fails just get any loop that's on the vert (the first one) */
 static void bm_vert_loop_pair(BMesh *bm, BMVert *v1, BMVert *v2, BMLoop **l1, BMLoop **l2)
 {
-  BMEdge *e = BM_edge_exists(v1, v2);
-  BMLoop *l = e->l;
+  BMEdge &e = *BM_edge_exists(v1, v2);
+  BMLoop *l = e.l;
 
   if (l) {
     if (l->v == v1) {
@@ -97,10 +97,10 @@ static float bm_edgeloop_offset_length(LinkData *el_a,
 
 static void bm_bridge_best_rotation(BMEdgeLoopStore *el_store_a, BMEdgeLoopStore *el_store_b)
 {
-  ListBaseT<LinkData> *lb_a = BM_edgeloop_verts_get(el_store_a);
-  ListBaseT<LinkData> *lb_b = BM_edgeloop_verts_get(el_store_b);
-  LinkData *el_a = lb_a->first();
-  LinkData *el_b = lb_b->first();
+  ListBaseT<LinkData> &lb_a = *BM_edgeloop_verts_get(el_store_a);
+  ListBaseT<LinkData> &lb_b = *BM_edgeloop_verts_get(el_store_b);
+  LinkData *el_a = lb_a.first();
+  LinkData *el_b = lb_b.first();
   LinkData *el_b_first = el_b;
   LinkData *el_b_best = nullptr;
 
@@ -115,7 +115,7 @@ static void bm_bridge_best_rotation(BMEdgeLoopStore *el_store_a, BMEdgeLoopStore
   }
 
   if (el_b_best) {
-    BLI_listbase_rotate_first(lb_b, el_b_best);
+    BLI_listbase_rotate_first(&lb_b, el_b_best);
   }
 }
 
@@ -128,7 +128,7 @@ static void bm_face_edges_tag_out(BMesh *bm, BMFace *f)
   } while ((l_iter = l_iter->next) != l_first);
 }
 
-static void bridge_loop_pair(BMesh *bm,
+static void bridge_loop_pair(BMesh &bm,
                              BMEdgeLoopStore *el_store_a,
                              BMEdgeLoopStore *el_store_b,
                              const bool use_merge,
@@ -144,8 +144,8 @@ static void bridge_loop_pair(BMesh *bm,
   float dot_a, dot_b;
   const bool use_edgeout = true;
 
-  el_store_a_len = BM_edgeloop_length_get(el_store_a);
-  el_store_b_len = BM_edgeloop_length_get(el_store_b);
+  el_store_a_len = BM_edgeloop_length_get(*el_store_a);
+  el_store_b_len = BM_edgeloop_length_get(*el_store_b);
 
   if (el_store_a_len < el_store_b_len) {
     std::swap(el_store_a_len, el_store_b_len);
@@ -157,19 +157,19 @@ static void bridge_loop_pair(BMesh *bm,
   }
 
   if (el_store_a_len != el_store_b_len) {
-    BM_mesh_elem_hflag_disable_all(bm, BM_FACE | BM_EDGE, BM_ELEM_TAG, false);
+    BM_mesh_elem_hflag_disable_all(&bm, BM_FACE | BM_EDGE, BM_ELEM_TAG, false);
   }
 
-  sub_v3_v3v3(el_dir, BM_edgeloop_center_get(el_store_a), BM_edgeloop_center_get(el_store_b));
+  sub_v3_v3v3(el_dir, BM_edgeloop_center_get(*el_store_a), BM_edgeloop_center_get(*el_store_b));
 
   if (is_closed) {
     /* if all loops are closed this will calculate twice for all loops */
-    BM_edgeloop_calc_normal(bm, el_store_a);
-    BM_edgeloop_calc_normal(bm, el_store_b);
+    BM_edgeloop_calc_normal(bm, *el_store_a);
+    BM_edgeloop_calc_normal(bm, *el_store_b);
   }
   else {
-    ListBaseT<LinkData> *lb_a = BM_edgeloop_verts_get(el_store_a);
-    ListBaseT<LinkData> *lb_b = BM_edgeloop_verts_get(el_store_b);
+    ListBaseT<LinkData> &lb_a = *BM_edgeloop_verts_get(el_store_a);
+    ListBaseT<LinkData> &lb_b = *BM_edgeloop_verts_get(el_store_b);
 
     /* normalizing isn't strictly needed but without we may get very large values */
     float no[3];
@@ -178,11 +178,11 @@ static void bridge_loop_pair(BMesh *bm,
     const float *test_a, *test_b;
 
     sub_v3_v3v3(dir_a_orig,
-                (static_cast<BMVert *>(lb_a->first()->data))->co,
-                (static_cast<BMVert *>(lb_a->last()->data))->co);
+                (static_cast<BMVert *>(lb_a.first()->data))->co,
+                (static_cast<BMVert *>(lb_a.last()->data))->co);
     sub_v3_v3v3(dir_b_orig,
-                (static_cast<BMVert *>(lb_b->first()->data))->co,
-                (static_cast<BMVert *>(lb_b->last()->data))->co);
+                (static_cast<BMVert *>(lb_b.first()->data))->co,
+                (static_cast<BMVert *>(lb_b.last()->data))->co);
 
     /* make the directions point out from the normals, 'no' is used as a temp var */
     cross_v3_v3v3(no, dir_a_orig, el_dir);
@@ -214,16 +214,16 @@ static void bridge_loop_pair(BMesh *bm,
     }
 
     if (dot_v3v3(test_a, test_b) < 0.0f) {
-      BM_edgeloop_flip(bm, el_store_b);
+      BM_edgeloop_flip(bm, *el_store_b);
     }
 
     normalize_v3_v3(no, el_dir);
-    BM_edgeloop_calc_normal_aligned(bm, el_store_a, no);
-    BM_edgeloop_calc_normal_aligned(bm, el_store_b, no);
+    BM_edgeloop_calc_normal_aligned(&bm, *el_store_a, no);
+    BM_edgeloop_calc_normal_aligned(&bm, *el_store_b, no);
   }
 
-  dot_a = dot_v3v3(BM_edgeloop_normal_get(el_store_a), el_dir);
-  dot_b = dot_v3v3(BM_edgeloop_normal_get(el_store_b), el_dir);
+  dot_a = dot_v3v3(BM_edgeloop_normal_get(*el_store_a), el_dir);
+  dot_b = dot_v3v3(BM_edgeloop_normal_get(*el_store_b), el_dir);
 
   if ((len_squared_v3(el_dir) < eps) || ((fabsf(dot_a) < eps) && (fabsf(dot_b) < eps)))
       [[unlikely]]
@@ -231,27 +231,28 @@ static void bridge_loop_pair(BMesh *bm,
     /* in this case there is no depth between the two loops,
      * eg: 2x 2d circles, one scaled smaller,
      * in this case 'el_dir' can't be used, just ensure we have matching flipping. */
-    if (dot_v3v3(BM_edgeloop_normal_get(el_store_a), BM_edgeloop_normal_get(el_store_b)) < 0.0f) {
-      BM_edgeloop_flip(bm, el_store_b);
+    if (dot_v3v3(BM_edgeloop_normal_get(*el_store_a), BM_edgeloop_normal_get(*el_store_b)) < 0.0f)
+    {
+      BM_edgeloop_flip(bm, *el_store_b);
     }
   }
   else if ((dot_a < 0.0f) != (dot_b < 0.0f)) {
-    BM_edgeloop_flip(bm, el_store_b);
+    BM_edgeloop_flip(bm, *el_store_b);
   }
 
   /* we only care about flipping if we make faces */
   if (use_merge == false) {
     float no[3];
 
-    add_v3_v3v3(no, BM_edgeloop_normal_get(el_store_a), BM_edgeloop_normal_get(el_store_b));
+    add_v3_v3v3(no, BM_edgeloop_normal_get(*el_store_a), BM_edgeloop_normal_get(*el_store_b));
 
     if (dot_v3v3(no, el_dir) < 0.0f) {
-      BM_edgeloop_flip(bm, el_store_a);
-      BM_edgeloop_flip(bm, el_store_b);
+      BM_edgeloop_flip(bm, *el_store_a);
+      BM_edgeloop_flip(bm, *el_store_b);
     }
 
     /* vote on winding (so new face winding is based on existing connected faces) */
-    if (bm->totface) {
+    if (bm.totface) {
       BMEdgeLoopStore *estore_pair[2] = {el_store_a, el_store_b};
       int i;
       int winding_votes[2] = {0, 0};
@@ -260,8 +261,8 @@ static void bridge_loop_pair(BMesh *bm,
         for (LinkData &el : *BM_edgeloop_verts_get(estore_pair[i])) {
           LinkData *el_next = BM_EDGELINK_NEXT(estore_pair[i], &el);
           if (el_next) {
-            BMEdge *e = BM_edge_exists(static_cast<BMVert *>(el.data),
-                                       static_cast<BMVert *>(el_next->data));
+            const BMEdge *e = BM_edge_exists(static_cast<BMVert *>(el.data),
+                                             static_cast<BMVert *>(el_next->data));
             if (e && BM_edge_is_boundary(e)) {
               winding_votes[i] += ((e->l->v == el.data) ? winding_dir : -winding_dir);
             }
@@ -300,18 +301,18 @@ static void bridge_loop_pair(BMesh *bm,
         }
 
         if (flip[0]) {
-          BM_edgeloop_flip(bm, el_store_a);
+          BM_edgeloop_flip(bm, *el_store_a);
         }
         if (flip[1]) {
-          BM_edgeloop_flip(bm, el_store_b);
+          BM_edgeloop_flip(bm, *el_store_b);
         }
       }
     }
   }
 
   if (el_store_a_len > el_store_b_len) {
-    el_store_b = BM_edgeloop_copy(el_store_b);
-    BM_edgeloop_expand(bm, el_store_b, el_store_a_len, false, nullptr);
+    el_store_b = &BM_edgeloop_copy(*el_store_b);
+    BM_edgeloop_expand(bm, *el_store_b, el_store_a_len, false, nullptr);
     el_store_b_free = true;
   }
 
@@ -320,7 +321,7 @@ static void bridge_loop_pair(BMesh *bm,
 
     /* add twist */
     if (twist_offset != 0) {
-      const int len_b = BM_edgeloop_length_get(el_store_b);
+      const int len_b = BM_edgeloop_length_get(*el_store_b);
       ListBaseT<LinkData> *lb_b = BM_edgeloop_verts_get(el_store_b);
       LinkData *el_b = static_cast<LinkData *>(BLI_rfindlink(lb_b, mod_i(twist_offset, len_b)));
       BLI_listbase_rotate_first(lb_b, el_b);
@@ -370,13 +371,13 @@ static void bridge_loop_pair(BMesh *bm,
 
       /* get loop data - before making the face */
       if (v_b != v_b_next) {
-        bm_vert_loop_pair(bm, v_a, v_a_next, &l_a, &l_a_next);
-        bm_vert_loop_pair(bm, v_b, v_b_next, &l_b, &l_b_next);
+        bm_vert_loop_pair(&bm, v_a, v_a_next, &l_a, &l_a_next);
+        bm_vert_loop_pair(&bm, v_b, v_b_next, &l_b, &l_b_next);
       }
       else {
         /* lazy, could be more clever here */
-        bm_vert_loop_pair(bm, v_a, v_a_next, &l_a, &l_a_next);
-        l_b = l_b_next = static_cast<BMLoop *>(BM_iter_at_index(bm, BM_LOOPS_OF_VERT, v_b, 0));
+        bm_vert_loop_pair(&bm, v_a, v_a_next, &l_a, &l_a_next);
+        l_b = l_b_next = static_cast<BMLoop *>(BM_iter_at_index(&bm, BM_LOOPS_OF_VERT, v_b, 0));
       }
 
       if (l_a && l_a_next == nullptr) {
@@ -406,23 +407,23 @@ static void bridge_loop_pair(BMesh *bm,
           f = BM_face_exists(v_arr, 4);
           if (f == nullptr) {
             /* copy if loop data if its is missing on one ring */
-            f = BM_face_create_verts(bm, v_arr, 4, nullptr, BM_CREATE_NOP, true);
+            f = BM_face_create_verts(&bm, v_arr, 4, nullptr, BM_CREATE_NOP, true);
 
             l_iter = BM_FACE_FIRST_LOOP(f);
             if (l_b) {
-              BM_elem_attrs_copy(bm, l_b, l_iter);
+              BM_elem_attrs_copy(bm, *l_b, l_iter);
             }
             l_iter = l_iter->next;
             if (l_b_next) {
-              BM_elem_attrs_copy(bm, l_b_next, l_iter);
+              BM_elem_attrs_copy(bm, *l_b_next, l_iter);
             }
             l_iter = l_iter->next;
             if (l_a_next) {
-              BM_elem_attrs_copy(bm, l_a_next, l_iter);
+              BM_elem_attrs_copy(bm, *l_a_next, l_iter);
             }
             l_iter = l_iter->next;
             if (l_a) {
-              BM_elem_attrs_copy(bm, l_a, l_iter);
+              BM_elem_attrs_copy(bm, *l_a, l_iter);
             }
           }
         }
@@ -440,19 +441,19 @@ static void bridge_loop_pair(BMesh *bm,
           f = BM_face_exists(v_arr, 3);
           if (f == nullptr) {
             /* fan-fill a triangle */
-            f = BM_face_create_verts(bm, v_arr, 3, nullptr, BM_CREATE_NOP, true);
+            f = BM_face_create_verts(&bm, v_arr, 3, nullptr, BM_CREATE_NOP, true);
 
             l_iter = BM_FACE_FIRST_LOOP(f);
             if (l_b) {
-              BM_elem_attrs_copy(bm, l_b, l_iter);
+              BM_elem_attrs_copy(bm, *l_b, l_iter);
             }
             l_iter = l_iter->next;
             if (l_a_next) {
-              BM_elem_attrs_copy(bm, l_a_next, l_iter);
+              BM_elem_attrs_copy(bm, *l_a_next, l_iter);
             }
             l_iter = l_iter->next;
             if (l_a) {
-              BM_elem_attrs_copy(bm, l_a, l_iter);
+              BM_elem_attrs_copy(bm, *l_a, l_iter);
             }
           }
         }
@@ -463,14 +464,14 @@ static void bridge_loop_pair(BMesh *bm,
 #endif
       {
         if (f_example && (f_example != f)) {
-          BM_elem_attrs_copy(bm, f_example, f);
+          BM_elem_attrs_copy(bm, *f_example, f);
         }
-        BMO_face_flag_enable(bm, f, FACE_OUT);
+        BMO_face_flag_enable(&bm, f, FACE_OUT);
         BM_elem_flag_enable(f, BM_ELEM_TAG);
 
         /* tag all edges of the face, untag the loop edges after */
         if (use_edgeout) {
-          bm_face_edges_tag_out(bm, f);
+          bm_face_edges_tag_out(&bm, f);
         }
       }
 
@@ -492,7 +493,7 @@ static void bridge_loop_pair(BMesh *bm,
      * be clever and post-process for best results */
 
     /* triangulate inline */
-    BMO_op_initf(bm, &op_sub, 0, "triangulate faces=%hf", BM_ELEM_TAG, true);
+    BMO_op_initf(&bm, &op_sub, 0, "triangulate faces=%hf", BM_ELEM_TAG, true);
     /* calc normals for input faces before executing */
     {
       BMOIter siter;
@@ -501,10 +502,10 @@ static void bridge_loop_pair(BMesh *bm,
         BM_face_normal_update(f);
       }
     }
-    BMO_op_exec(bm, &op_sub);
-    BMO_slot_buffer_flag_enable(bm, op_sub.slots_out, "faces.out", BM_FACE, FACE_OUT);
-    BMO_slot_buffer_hflag_enable(bm, op_sub.slots_out, "faces.out", BM_FACE, BM_ELEM_TAG, false);
-    BMO_op_finish(bm, &op_sub);
+    BMO_op_exec(bm, op_sub);
+    BMO_slot_buffer_flag_enable(&bm, op_sub.slots_out, "faces.out", BM_FACE, FACE_OUT);
+    BMO_slot_buffer_hflag_enable(&bm, op_sub.slots_out, "faces.out", BM_FACE, BM_ELEM_TAG, false);
+    BMO_op_finish(&bm, op_sub);
 
     /* tag verts on each side so we can restrict rotation of edges to verts on the same side */
     for (i = 0; i < 2; i++) {
@@ -513,7 +514,7 @@ static void bridge_loop_pair(BMesh *bm,
       }
     }
 
-    BMO_op_initf(bm,
+    BMO_op_initf(&bm,
                  &op_sub,
                  0,
                  "beautify_fill faces=%hf edges=ae use_restrict_tag=%b method=%i",
@@ -525,27 +526,27 @@ static void bridge_loop_pair(BMesh *bm,
       BMOIter siter;
       BMFace *f;
       BMO_ITER (f, &siter, op_sub.slots_in, "faces", BM_FACE) {
-        BMO_face_flag_enable(bm, f, FACE_OUT);
-        bm_face_edges_tag_out(bm, f);
+        BMO_face_flag_enable(&bm, f, FACE_OUT);
+        bm_face_edges_tag_out(&bm, f);
       }
     }
 
-    BMO_op_exec(bm, &op_sub);
+    BMO_op_exec(bm, op_sub);
     /* there may also be tagged faces that didn't rotate, mark input */
 
     if (use_edgeout) {
       BMOIter siter;
       BMFace *f;
       BMO_ITER (f, &siter, op_sub.slots_out, "geom.out", BM_FACE) {
-        BMO_face_flag_enable(bm, f, FACE_OUT);
-        bm_face_edges_tag_out(bm, f);
+        BMO_face_flag_enable(&bm, f, FACE_OUT);
+        bm_face_edges_tag_out(&bm, f);
       }
     }
     else {
-      BMO_slot_buffer_flag_enable(bm, op_sub.slots_out, "geom.out", BM_FACE, FACE_OUT);
+      BMO_slot_buffer_flag_enable(&bm, op_sub.slots_out, "geom.out", BM_FACE, FACE_OUT);
     }
 
-    BMO_op_finish(bm, &op_sub);
+    BMO_op_finish(&bm, op_sub);
   }
 
   if (use_edgeout && use_merge == false) {
@@ -559,7 +560,7 @@ static void bridge_loop_pair(BMesh *bm,
           if (el.data != el_next->data) {
             BMEdge *e = BM_edge_exists(static_cast<BMVert *>(el.data),
                                        static_cast<BMVert *>(el_next->data));
-            BMO_edge_flag_disable(bm, e, EDGE_OUT);
+            BMO_edge_flag_disable(&bm, e, EDGE_OUT);
           }
         }
       }
@@ -567,7 +568,7 @@ static void bridge_loop_pair(BMesh *bm,
   }
 
   if (el_store_b_free) {
-    BM_edgeloop_free(el_store_b);
+    BM_edgeloop_free(*el_store_b);
   }
 }
 
@@ -587,9 +588,9 @@ void bmo_bridge_loops_exec(BMesh *bm, BMOperator *op)
   BMO_slot_buffer_flag_enable(bm, op->slots_in, "edges", BM_EDGE, EDGE_MARK);
 
   count = BM_mesh_edgeloops_find(
-      bm, &eloops, [&](BMEdge *e) { return BMO_edge_flag_test(bm, e, EDGE_MARK); });
+      bm, &eloops, [&](const BMEdge *e) { return BMO_edge_flag_test(bm, e, EDGE_MARK); });
 
-  BM_mesh_edgeloops_calc_center(bm, &eloops);
+  BM_mesh_edgeloops_calc_center(*bm, eloops);
 
   if (count < 2) {
     BMO_error_raise(bm, op, BMO_ERROR_CANCEL, "Select at least two edge loops");
@@ -603,9 +604,9 @@ void bmo_bridge_loops_exec(BMesh *bm, BMOperator *op)
 
   if (use_merge) {
     bool match = true;
-    const int eloop_len = BM_edgeloop_length_get(eloops.first());
-    for (BMEdgeLoopStore &el_store : eloops) {
-      if (eloop_len != BM_edgeloop_length_get(&el_store)) {
+    const int eloop_len = BM_edgeloop_length_get(*eloops.first());
+    for (const BMEdgeLoopStore &el_store : eloops) {
+      if (eloop_len != BM_edgeloop_length_get(el_store)) {
         match = false;
         break;
       }
@@ -618,9 +619,9 @@ void bmo_bridge_loops_exec(BMesh *bm, BMOperator *op)
 
   if (count > 2) {
     if (use_pairs) {
-      BM_mesh_edgeloops_calc_normal(bm, &eloops);
+      BM_mesh_edgeloops_calc_normal(*bm, eloops);
     }
-    BM_mesh_edgeloops_calc_order(bm, &eloops, use_pairs);
+    BM_mesh_edgeloops_calc_order(*bm, eloops, use_pairs);
   }
 
   /* No ListBaseT iterator because of incomplete type. */
@@ -636,7 +637,7 @@ void bmo_bridge_loops_exec(BMesh *bm, BMOperator *op)
       }
     }
 
-    bridge_loop_pair(bm,
+    bridge_loop_pair(*bm,
                      reinterpret_cast<BMEdgeLoopStore *>(const_cast<Link *>(el_store)),
                      reinterpret_cast<BMEdgeLoopStore *>(el_store_next),
                      use_merge,
@@ -653,8 +654,8 @@ cleanup:
 
   if (changed) {
     if (use_merge == false) {
-      BMO_slot_buffer_from_enabled_flag(bm, op, op->slots_out, "faces.out", BM_FACE, FACE_OUT);
-      BMO_slot_buffer_from_enabled_flag(bm, op, op->slots_out, "edges.out", BM_EDGE, EDGE_OUT);
+      BMO_slot_buffer_from_enabled_flag(bm, *op, op->slots_out, "faces.out", BM_FACE, FACE_OUT);
+      BMO_slot_buffer_from_enabled_flag(bm, *op, op->slots_out, "edges.out", BM_EDGE, EDGE_OUT);
     }
   }
 }

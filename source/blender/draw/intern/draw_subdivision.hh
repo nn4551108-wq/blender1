@@ -157,7 +157,7 @@ void draw_subdiv_cache_free(DRWSubdivCache &cache);
 
 /** \} */
 
-void DRW_create_subdivision(Object &ob,
+void DRW_create_subdivision(const Object &ob,
                             Mesh &mesh,
                             const Scene &scene,
                             MeshBatchCache &batch_cache,
@@ -174,13 +174,13 @@ void DRW_create_subdivision(Object &ob,
 
 void DRW_subdivide_loose_geom(DRWSubdivCache &subdiv_cache, const MeshBufferCache &cache);
 
-void DRW_subdiv_cache_free(bke::subdiv::Subdiv *subdiv);
+void DRW_subdiv_cache_free(bke::subdiv::Subdiv &subdiv);
 
-gpu::VertBufPtr draw_subdiv_init_origindex_buffer(int32_t *vert_origindex,
+gpu::VertBufPtr draw_subdiv_init_origindex_buffer(const int32_t *vert_origindex,
                                                   uint num_loops,
                                                   uint loose_len);
 
-gpu::VertBuf *draw_subdiv_build_origindex_buffer(int *vert_origindex, uint num_loops);
+gpu::VertBuf *draw_subdiv_build_origindex_buffer(const int *vert_origindex, uint num_loops);
 gpu::VertBufPtr draw_subdiv_init_origindex_buffer(Span<int32_t> vert_origindex, uint loose_len);
 gpu::VertBuf *draw_subdiv_build_origindex_buffer(Span<int> vert_origindex);
 
@@ -188,15 +188,15 @@ gpu::VertBuf *draw_subdiv_build_origindex_buffer(Span<int> vert_origindex);
 
 void draw_subdiv_build_sculpt_data_buffer(const DRWSubdivCache &cache,
                                           gpu::VertBuf *mask_vbo,
-                                          gpu::VertBuf *face_set_vbo,
-                                          gpu::VertBuf *sculpt_data);
+                                          gpu::VertBuf &face_set_vbo,
+                                          gpu::VertBuf &sculpt_data);
 
 void draw_subdiv_accumulate_normals(const DRWSubdivCache &cache,
-                                    gpu::VertBuf *pos,
-                                    gpu::VertBuf *face_adjacency_offsets,
-                                    gpu::VertBuf *face_adjacency_lists,
-                                    gpu::VertBuf *vert_loop_map,
-                                    gpu::VertBuf *vert_normals);
+                                    gpu::VertBuf &pos,
+                                    gpu::VertBuf &face_adjacency_offsets,
+                                    gpu::VertBuf &face_adjacency_lists,
+                                    gpu::VertBuf &vert_loop_map,
+                                    gpu::VertBuf &vert_normals);
 
 void draw_subdiv_extract_pos(const DRWSubdivCache &cache, gpu::VertBuf *pos, gpu::VertBuf *orco);
 
@@ -217,20 +217,20 @@ void draw_subdiv_extract_uvs(const DRWSubdivCache &cache,
                              int dst_offset);
 
 void draw_subdiv_build_edge_fac_buffer(const DRWSubdivCache &cache,
-                                       gpu::VertBuf *pos,
-                                       gpu::VertBuf *edge_draw_flag,
-                                       gpu::VertBuf *poly_other_map,
-                                       gpu::VertBuf *edge_fac);
+                                       gpu::VertBuf &pos,
+                                       gpu::VertBuf &edge_draw_flag,
+                                       gpu::VertBuf &poly_other_map,
+                                       gpu::VertBuf &edge_fac);
 
 void draw_subdiv_build_tris_buffer(const DRWSubdivCache &cache,
                                    gpu::IndexBuf *subdiv_tris,
                                    int material_count);
 
-void draw_subdiv_build_lines_buffer(const DRWSubdivCache &cache, gpu::IndexBuf *lines_indices);
+void draw_subdiv_build_lines_buffer(const DRWSubdivCache &cache, gpu::IndexBuf &lines_indices);
 
 void draw_subdiv_build_lines_loose_buffer(const DRWSubdivCache &cache,
-                                          gpu::IndexBuf *lines_indices,
-                                          gpu::VertBuf *lines_flags,
+                                          gpu::IndexBuf &lines_indices,
+                                          gpu::VertBuf &lines_flags,
                                           uint edge_loose_offset,
                                           uint num_loose_edges);
 
@@ -244,7 +244,7 @@ void draw_subdiv_build_fdots_buffers(const DRWSubdivCache &cache,
  * faces, or from \a vert_normals for all faces when \a use_vert_normals is set.
  */
 void draw_subdiv_build_lnor_buffer(const DRWSubdivCache &cache,
-                                   gpu::VertBuf *pos,
+                                   gpu::VertBuf &pos,
                                    gpu::VertBuf *vert_normals,
                                    gpu::VertBuf *subdiv_corner_verts,
                                    gpu::VertBuf *lnor,
@@ -253,14 +253,14 @@ void draw_subdiv_build_lnor_buffer(const DRWSubdivCache &cache,
 void draw_subdiv_build_paint_overlay_flag_buffer(const DRWSubdivCache &cache, gpu::VertBuf &flags);
 
 void draw_subdiv_build_edituv_stretch_area_buffer(const DRWSubdivCache &cache,
-                                                  gpu::VertBuf *coarse_data,
-                                                  gpu::VertBuf *subdiv_data);
+                                                  gpu::VertBuf &coarse_data,
+                                                  gpu::VertBuf &subdiv_data);
 
 void draw_subdiv_build_edituv_stretch_angle_buffer(const DRWSubdivCache &cache,
-                                                   gpu::VertBuf *pos,
-                                                   gpu::VertBuf *uvs,
+                                                   gpu::VertBuf &pos,
+                                                   gpu::VertBuf &uvs,
                                                    int uvs_offset,
-                                                   gpu::VertBuf *stretch_angles);
+                                                   gpu::VertBuf &stretch_angles);
 
 /** For every coarse edge, there are `resolution - 1` subdivided edges. */
 inline int subdiv_edges_per_coarse_edge(const DRWSubdivCache &cache)

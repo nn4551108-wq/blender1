@@ -52,20 +52,20 @@ static void test_lattice_deform_init(LatticeDeformTestContext *ctx,
   ctx->ob_mesh.type = OB_MESH;
   ctx->ob_mesh.data = &ctx->mesh;
 
-  ctx->ldd = BKE_lattice_deform_data_create(&ctx->ob_lattice, &ctx->ob_mesh);
+  ctx->ldd = BKE_lattice_deform_data_create(ctx->ob_lattice, &ctx->ob_mesh);
 }
 
 static void test_lattice_deform(LatticeDeformTestContext *ctx, int32_t num_items)
 {
   for (int i = 0; i < num_items; i++) {
     float *co = &ctx->coords[i][0];
-    BKE_lattice_deform_data_eval_co(ctx->ldd, co, 1.0f);
+    BKE_lattice_deform_data_eval_co(*ctx->ldd, co, 1.0f);
   }
 }
 
 static void test_lattice_deform_free(LatticeDeformTestContext *ctx)
 {
-  BKE_lattice_deform_data_destroy(ctx->ldd);
+  BKE_lattice_deform_data_destroy(*ctx->ldd);
   MEM_delete(ctx->coords);
   IDType_ID_LT.free_data(&ctx->lattice.id);
   IDType_ID_OB.free_data(&ctx->ob_lattice.id);

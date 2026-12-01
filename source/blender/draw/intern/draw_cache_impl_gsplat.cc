@@ -75,10 +75,10 @@ static void index_mask_to_ibo(const IndexMask &mask, gpu::IndexBuf &ibo)
 {
   const int max_index = mask.min_array_size();
   GPUIndexBufBuilder builder;
-  GPU_indexbuf_init(&builder, GPU_PRIM_POINTS, mask.size(), max_index);
-  MutableSpan<uint> data = GPU_indexbuf_get_data(&builder);
+  GPU_indexbuf_init(builder, GPU_PRIM_POINTS, mask.size(), max_index);
+  MutableSpan<uint> data = GPU_indexbuf_get_data(builder);
   mask.to_indices<int>(data.cast<int>());
-  GPU_indexbuf_build_in_place_ex(&builder, 0, max_index, false, &ibo);
+  GPU_indexbuf_build_in_place_ex(builder, 0, max_index, false, ibo);
 }
 
 /**
@@ -212,7 +212,7 @@ static Vector<VArraySpan<float3>> read_radiance_sh_attributes(
 /** \name GSplatEvalCache management
  * \{ */
 
-void GSplatEvalCache::ensure_builtin_buffers(PointCloud &pointcloud)
+void GSplatEvalCache::ensure_builtin_buffers(const PointCloud &pointcloud)
 {
   /* Accessors over attributes. Arrays are default-initialized to values s.t. missing or invalid
    * scale/rotation/radiance do not cause rendering to fail, instead falling back to defaults.*/
@@ -280,7 +280,7 @@ void GSplatEvalCache::ensure_builtin_buffers(PointCloud &pointcloud)
                           .splat_scale_range = splat_scale_range,
                           .radiance_base_range = radiance_base_range,
                           .radiance_sh_range = radiance_sh_range};
-  GPU_uniformbuf_update(infos_buf, &ubo_data);
+  GPU_uniformbuf_update(*infos_buf, &ubo_data);
 
   /* Gaussian shape and radiance data is packed into uint4 and uint4x3 buffers respectively. */
   static constexpr GPUUsageType usage_flag = GPU_USAGE_STATIC | GPU_USAGE_FLAG_BUFFER_TEXTURE_ONLY;
@@ -317,7 +317,7 @@ void GSplatEvalCache::ensure_builtin_buffers(PointCloud &pointcloud)
   });
 }
 
-void GSplatEvalCache::ensure_edit_dots_indices(PointCloud &pointcloud)
+void GSplatEvalCache::ensure_edit_dots_indices(const PointCloud &pointcloud)
 {
   const bke::AttributeAccessor attributes = pointcloud.attributes();
   const VArray selection = *attributes.lookup_or_default<bool>(
@@ -331,7 +331,7 @@ void GSplatEvalCache::ensure_edit_dots_indices(PointCloud &pointcloud)
   detail::index_mask_to_ibo(mask, *edit_dots_indices);
 }
 
-void GSplatEvalCache::ensure_attribute(PointCloud &pointcloud, int attrib_i)
+void GSplatEvalCache::ensure_attribute(const PointCloud &pointcloud, int attrib_i)
 {
   gpu::VertBuf &attr_buf = *attributes_buf[attrib_i];
   const StringRef attr_name = attr_used[attrib_i];
@@ -347,7 +347,7 @@ void GSplatEvalCache::ensure_attribute(PointCloud &pointcloud, int attrib_i)
 
   static const GPUVertFormat format = [&]() {
     GPUVertFormat format{};
-    GPU_vertformat_attr_add(&format, "attr", gpu::VertAttrType::SFLOAT_32_32_32_32);
+    GPU_vertformat_attr_add(format, "attr", gpu::VertAttrType::SFLOAT_32_32_32_32);
     return format;
   }();
   static const GPUUsageType usage_flag = GPU_USAGE_STATIC | GPU_USAGE_FLAG_BUFFER_TEXTURE_ONLY;
@@ -357,12 +357,12 @@ void GSplatEvalCache::ensure_attribute(PointCloud &pointcloud, int attrib_i)
   array_utils::copy(attribute.varray, attr_buf.data<ColorGeometry4f>());
 }
 
-void GSplatEvalCache::ensure_compute_buffers(PointCloud &pointcloud)
+void GSplatEvalCache::ensure_compute_buffers(const PointCloud &pointcloud)
 {
   static const GPUVertFormat ellipse_format = gpu::GenericVertexFormat<uint2>::format();
   static const GPUVertFormat radiance_format = [&]() {
     GPUVertFormat format{};
-    GPU_vertformat_attr_add(&format, "radiance_comp_tx", gpu::VertAttrType::SFLOAT_16_16_16_16);
+    GPU_vertformat_attr_add(format, "radiance_comp_tx", gpu::VertAttrType::SFLOAT_16_16_16_16);
     return format;
   }();
   static const GPUUsageType buffer_usage_flag = GPU_USAGE_STATIC | GPU_USAGE_DEVICE_ONLY |
@@ -374,7 +374,7 @@ void GSplatEvalCache::ensure_compute_buffers(PointCloud &pointcloud)
   radiance_comp_buf->allocate(pointcloud.totpoint);
 }
 
-void GSplatEvalCache::ensure_requested(PointCloud &pointcloud)
+void GSplatEvalCache::ensure_requested(const PointCloud &pointcloud)
 {
   if (dots && DRW_batch_requested(dots->gpu_batch(), GPU_PRIM_POINTS)) {
     DRW_vbo_request(dots->gpu_batch(), &shape_data_buf);
@@ -485,8 +485,8 @@ Batch *GSplatEvalCache::surface_get(const PointCloud &pointcloud)
   if (surface == nullptr) {
     surface = MEM_new<Batch>(
         __func__,
-        GPU_batch_create_procedural(GPU_PRIM_TRI_STRIP,
-                                    DRW_GSPLAT_STRIP_TILE_SIZE * pointcloud.totpoint));
+        &GPU_batch_create_procedural(GPU_PRIM_TRI_STRIP,
+                                     DRW_GSPLAT_STRIP_TILE_SIZE * pointcloud.totpoint));
 
     DRW_vbo_request(nullptr, &shape_data_buf);
     DRW_vbo_request(nullptr, &radiance_data_buf);
@@ -521,7 +521,7 @@ struct GSplatBatchCache {
 
   static bool is_valid(PointCloud &pointcloud)
   {
-    GSplatBatchCache *ptr = GSplatBatchCache::get_ptr(pointcloud);
+    const GSplatBatchCache *ptr = GSplatBatchCache::get_ptr(pointcloud);
     if (!ptr) {
       return false;
     }
@@ -571,22 +571,22 @@ GSplatEvalCache &GSplatEvalCache::get(PointCloud &pointcloud)
 /** \name Batch cache API
  * \{ */
 
-gpu::VertBuf **DRW_gsplat_evaluated_attribute(PointCloud *pointcloud, const StringRef name)
+gpu::VertBuf **DRW_gsplat_evaluated_attribute(PointCloud &pointcloud, const StringRef name)
 {
-  if (pointcloud->type != PointCloudType::GSplat) {
+  if (pointcloud.type != PointCloudType::GSplat) {
     return nullptr;
   }
 
-  const bke::AttributeAccessor attributes = pointcloud->attributes();
-  GSplatEvalCache &cache = GSplatEvalCache::get(*pointcloud);
+  const bke::AttributeAccessor attributes = pointcloud.attributes();
+  GSplatEvalCache &cache = GSplatEvalCache::get(pointcloud);
 
   if (!attributes.contains(name)) {
     return nullptr;
   }
   {
     VectorSet<std::string> requests;
-    drw_attributes_add_request(&requests, name);
-    drw_attributes_merge(&cache.attr_used, &requests);
+    drw_attributes_add_request(requests, name);
+    drw_attributes_merge(cache.attr_used, requests);
   }
 
   for (const int i : IndexRange(cache.attr_used.index_range())) {
@@ -597,33 +597,33 @@ gpu::VertBuf **DRW_gsplat_evaluated_attribute(PointCloud *pointcloud, const Stri
   return nullptr;
 }
 
-Batch *DRW_gsplat_batch_cache_get_dots(Object *ob)
+Batch *DRW_gsplat_batch_cache_get_dots(const Object &ob)
 {
-  PointCloud &pointcloud = DRW_object_get_data_for_drawing<PointCloud>(*ob);
+  PointCloud &pointcloud = DRW_object_get_data_for_drawing<PointCloud>(ob);
   return pointcloud.type == PointCloudType::GSplat ? GSplatEvalCache::get(pointcloud).dots_get() :
                                                      nullptr;
 }
 
-Batch *DRW_gsplat_batch_cache_get_edit_dots(Object *ob)
+Batch *DRW_gsplat_batch_cache_get_edit_dots(const Object &ob)
 {
-  PointCloud &pointcloud = DRW_object_get_data_for_drawing<PointCloud>(*ob);
+  PointCloud &pointcloud = DRW_object_get_data_for_drawing<PointCloud>(ob);
   return pointcloud.type == PointCloudType::GSplat ?
              GSplatEvalCache::get(pointcloud).edit_dots_get() :
              nullptr;
 }
 
-void DRW_gsplat_batch_cache_create_requested(Object *ob)
+void DRW_gsplat_batch_cache_create_requested(const Object &ob)
 {
-  PointCloud &pointcloud = DRW_object_get_data_for_drawing<PointCloud>(*ob);
+  PointCloud &pointcloud = DRW_object_get_data_for_drawing<PointCloud>(ob);
   if (pointcloud.type != PointCloudType::GSplat) {
     return;
   }
   GSplatEvalCache::get(pointcloud).ensure_requested(pointcloud);
 }
 
-void DRW_gsplat_batch_cache_dirty_tag(PointCloud *pointcloud, int mode)
+void DRW_gsplat_batch_cache_dirty_tag(PointCloud &pointcloud, int mode)
 {
-  GSplatBatchCache *ptr = GSplatBatchCache::get_ptr(*pointcloud);
+  GSplatBatchCache *ptr = GSplatBatchCache::get_ptr(pointcloud);
   if (ptr == nullptr) {
     return;
   }
@@ -637,35 +637,35 @@ void DRW_gsplat_batch_cache_dirty_tag(PointCloud *pointcloud, int mode)
   }
 }
 
-void DRW_gsplat_batch_cache_validate(PointCloud *pointcloud)
+void DRW_gsplat_batch_cache_validate(PointCloud &pointcloud)
 {
-  if (pointcloud->type != PointCloudType::GSplat) {
+  if (pointcloud.type != PointCloudType::GSplat) {
     return;
   }
 
-  if (!GSplatBatchCache::is_valid(*pointcloud)) {
-    GSplatBatchCache::clear(*pointcloud);
-    GSplatBatchCache::init(*pointcloud);
+  if (!GSplatBatchCache::is_valid(pointcloud)) {
+    GSplatBatchCache::clear(pointcloud);
+    GSplatBatchCache::init(pointcloud);
   }
 }
 
-void DRW_gsplat_batch_cache_free(PointCloud *pointcloud)
+void DRW_gsplat_batch_cache_free(PointCloud &pointcloud)
 {
-  GSplatBatchCache::clear(*pointcloud);
-  MEM_delete(pointcloud->gsplat_batch_cache);
-  pointcloud->gsplat_batch_cache = nullptr;
+  GSplatBatchCache::clear(pointcloud);
+  MEM_delete(pointcloud.gsplat_batch_cache);
+  pointcloud.gsplat_batch_cache = nullptr;
 }
 
-void DRW_gsplat_batch_cache_free_old(PointCloud *pointcloud, int ctime)
+void DRW_gsplat_batch_cache_free_old(PointCloud &pointcloud, int ctime)
 {
-  if (!GSplatBatchCache::get_ptr(*pointcloud)) {
+  if (!GSplatBatchCache::get_ptr(pointcloud)) {
     return;
   }
-  GSplatEvalCache &cache = GSplatEvalCache::get(*pointcloud);
+  GSplatEvalCache &cache = GSplatEvalCache::get(pointcloud);
 
   bool do_discard = false;
 
-  if (drw_attributes_overlap(&cache.attr_used_over_time, &cache.attr_used)) {
+  if (drw_attributes_overlap(cache.attr_used_over_time, cache.attr_used)) {
     cache.last_attr_matching_time = ctime;
   }
 

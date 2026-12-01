@@ -81,31 +81,31 @@ bool EDBM_op_init(BMesh *bm, BMOperator *bmop, wmOperator *op, const char *fmt, 
  * - False on error (the mesh must not be changed).
  * - True on success, executes and finishes a #BMesh operator.
  */
-bool EDBM_op_finish(BMesh *bm, BMOperator *bmop, wmOperator *op, bool do_report);
+bool EDBM_op_finish(BMesh &bm, BMOperator &bmop, wmOperator *op, bool do_report);
 
-void EDBM_stats_update(BMesh *bm);
+void EDBM_stats_update(BMesh &bm);
 
 /**
  * Poll call for mesh operators requiring a view3d context.
  */
 bool EDBM_view3d_poll(bContext *C);
 
-BMElem *EDBM_elem_from_selectmode(EditMesh *em, BMVert *eve, BMEdge *eed, BMFace *efa);
+BMElem *EDBM_elem_from_selectmode(const EditMesh &em, BMVert *eve, BMEdge *eed, BMFace *efa);
 
 /**
  * Used when we want to store a single index for any vert/edge/face.
  *
  * Intended for use with operators.
  */
-int EDBM_elem_to_index_any(BMesh *bm, BMElem *ele);
-BMElem *EDBM_elem_from_index_any(BMesh *bm, uint index);
+int EDBM_elem_to_index_any(BMesh *bm, const BMElem *ele);
+BMElem *EDBM_elem_from_index_any(BMesh &bm, uint index);
 
 int EDBM_elem_to_index_any_multi(const Main &bmain,
                                  const Scene *scene,
                                  ViewLayer *view_layer,
-                                 EditMesh *em,
-                                 BMElem *ele,
-                                 int *r_object_index);
+                                 const EditMesh *em,
+                                 const BMElem *ele,
+                                 int &r_object_index);
 BMElem *EDBM_elem_from_index_any_multi(const Main &bmain,
                                        const Scene *scene,
                                        ViewLayer *view_layer,
@@ -137,7 +137,7 @@ void MESH_OT_attribute_set(wmOperatorType *ot);
 /* *** `editmesh_bevel.cc` *** */
 
 void MESH_OT_bevel(wmOperatorType *ot);
-wmKeyMap *bevel_modal_keymap(wmKeyConfig *keyconf);
+wmKeyMap *bevel_modal_keymap(wmKeyConfig &keyconf);
 
 /* *** `editmesh_bisect.cc` *** */
 
@@ -183,8 +183,8 @@ void MESH_OT_spin(wmOperatorType *ot);
 
 /* *** `editmesh_extrude_spin_gizmo.cc` *** */
 
-void MESH_GGT_spin(wmGizmoGroupType *gzgt);
-void MESH_GGT_spin_redo(wmGizmoGroupType *gzgt);
+void MESH_GGT_spin(wmGizmoGroupType &gzgt);
+void MESH_GGT_spin_redo(wmGizmoGroupType &gzgt);
 
 /* *** `editmesh_polybuild.cc` *** */
 
@@ -211,13 +211,13 @@ void MESH_OT_knife_project(wmOperatorType *ot);
 /**
  * \param use_tag: When set, tag all faces inside the polylines.
  */
-void EDBM_mesh_knife(ViewContext *vc,
+void EDBM_mesh_knife(ViewContext &vc,
                      Span<Object *> objects,
                      Span<Array<float2>> polys,
                      bool use_tag,
                      bool cut_through);
 
-wmKeyMap *knifetool_modal_keymap(wmKeyConfig *keyconf);
+wmKeyMap *knifetool_modal_keymap(wmKeyConfig &keyconf);
 
 /* *** `editmesh_loopcut.cc` *** */
 
@@ -339,7 +339,7 @@ void MESH_OT_mod_weighted_strength(wmOperatorType *ot);
 void MESH_OT_flip_quad_tessellation(wmOperatorType *ot);
 
 /** Called in `transform_ops.cc`, on each regeneration of key-maps. */
-wmKeyMap *point_normals_modal_keymap(wmKeyConfig *keyconf);
+wmKeyMap *point_normals_modal_keymap(wmKeyConfig &keyconf);
 
 #if defined(WITH_FREESTYLE)
 void MESH_OT_mark_freestyle_edge(wmOperatorType *ot);

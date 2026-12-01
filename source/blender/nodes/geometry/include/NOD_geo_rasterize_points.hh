@@ -37,8 +37,8 @@ struct RasterizePointsItemsAccessor : public socket_items::SocketItemsAccessorDe
   static socket_items::SocketItemsRef<NodeGeometryRasterizePointsItem> get_items_from_node(
       bNode &node)
   {
-    auto *storage = static_cast<NodeGeometryRasterizePoints *>(node.storage);
-    return {&storage->items, &storage->items_num, &storage->active_index};
+    auto &storage = *static_cast<NodeGeometryRasterizePoints *>(node.storage);
+    return {&storage.items, &storage.items_num, &storage.active_index};
   }
 
   static void copy_item(const NodeGeometryRasterizePointsItem &src,
@@ -63,9 +63,9 @@ struct RasterizePointsItemsAccessor : public socket_items::SocketItemsAccessorDe
 
   static void init_with_name(bNode &node, NodeGeometryRasterizePointsItem &item, const char *name)
   {
-    auto *storage = static_cast<NodeGeometryRasterizePoints *>(node.storage);
+    auto &storage = *static_cast<NodeGeometryRasterizePoints *>(node.storage);
     item.type = GEO_NODE_RASTERIZE_POINTS_ITEM_TYPE_SCALAR;
-    item.identifier = storage->next_identifier++;
+    item.identifier = storage.next_identifier++;
     socket_items::set_item_name_and_make_unique<RasterizePointsItemsAccessor>(node, item, name);
   }
 

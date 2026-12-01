@@ -23,7 +23,7 @@ namespace blender::bke::node_interface {
 bNode *create_proxy_const_input_node(eNodeSocketDatatype socket_type,
                                      const bNodeTree &src_tree,
                                      const bNodeSocket &src_socket,
-                                     bContext &C,
+                                     const bContext &C,
                                      bNodeTree &dst_tree,
                                      Vector<AnimationBasePathChange> &anim_basepaths);
 
@@ -33,7 +33,7 @@ bNode *create_proxy_const_input_node(eNodeSocketDatatype socket_type,
  */
 bNode *create_proxy_implicit_input_node(eNodeSocketDatatype socket_type,
                                         NodeDefaultInputType default_input,
-                                        bContext &C,
+                                        const bContext &C,
                                         bNodeTree &tree);
 
 /**
@@ -43,7 +43,7 @@ bNode *create_proxy_implicit_input_node(eNodeSocketDatatype socket_type,
 bNode *create_proxy_converter_node(eNodeSocketDatatype socket_type,
                                    const bNodeTree &src_tree,
                                    const bNodeSocket *src_socket,
-                                   bContext &C,
+                                   const bContext &C,
                                    bNodeTree &dst_tree,
                                    Vector<AnimationBasePathChange> &anim_basepaths);
 

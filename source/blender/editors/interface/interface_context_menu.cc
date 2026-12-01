@@ -61,14 +61,14 @@ namespace blender::ui {
 /** \name Button Context Menu
  * \{ */
 
-static IDProperty *shortcut_property_from_rna(bContext *C, Button *but)
+static IDProperty *shortcut_property_from_rna(const bContext *C, Button &but)
 {
   /* Compute data path from context to property. */
 
   /* If this returns null, we won't be able to bind shortcuts to these RNA properties.
    * Support can be added at #wm_context_member_from_ptr. */
   std::optional<std::string> final_data_path = WM_context_path_resolve_property_full(
-      C, &but->rnapoin, but->rnaprop, but->rnaindex);
+      C, but.rnapoin, but.rnaprop, but.rnaindex);
   if (!final_data_path.has_value()) {
     return nullptr;
   }
@@ -80,8 +80,8 @@ static IDProperty *shortcut_property_from_rna(bContext *C, Button *but)
 }
 
 static IDProperty *shortcut_property_from_rna_for_enum(bContext *C,
-                                                       Button *but_parent,
-                                                       Button *but)
+                                                       Button &but_parent,
+                                                       const Button &but)
 {
   /* This is basically same as #shortcut_property_from_rna but with "value" in IDProperty in group.
    * It's required for creating keyitem for enum values. */
@@ -89,14 +89,14 @@ static IDProperty *shortcut_property_from_rna_for_enum(bContext *C,
   /* If this returns null, we won't be able to bind shortcuts to these RNA properties.
    * Support can be added at #wm_context_member_from_ptr. */
   std::optional<std::string> final_data_path = WM_context_path_resolve_property_full(
-      C, &but_parent->rnapoin, but_parent->rnaprop, but_parent->rnaindex);
+      C, but_parent.rnapoin, but_parent.rnaprop, but_parent.rnaindex);
   if (!final_data_path.has_value()) {
     return nullptr;
   }
 
   const char *identifier = nullptr;
   RNA_property_enum_identifier(
-      C, &but_parent->rnapoin, but_parent->rnaprop, but->retval, &identifier);
+      C, &but_parent.rnapoin, but_parent.rnaprop, but.retval, &identifier);
 
   if (identifier == nullptr) {
     /* Return early when valid identifier is not found for the button representing enum value. */
@@ -109,18 +109,18 @@ static IDProperty *shortcut_property_from_rna_for_enum(bContext *C,
   return prop;
 }
 
-static const char *shortcut_get_operator_property(bContext *C, Button *but, IDProperty **r_prop)
+static const char *shortcut_get_operator_property(bContext *C, Button &but, IDProperty **r_prop)
 {
-  if (but->optype) {
+  if (but.optype) {
     /* Operator */
-    *r_prop = (but->opptr && *but->opptr) ?
-                  IDP_CopyProperty(static_cast<IDProperty *>(but->opptr->data)) :
+    *r_prop = (but.opptr && *but.opptr) ?
+                  &IDP_CopyProperty(static_cast<IDProperty *>(but.opptr->data)) :
                   nullptr;
-    return but->optype->idname;
+    return but.optype->idname;
   }
 
-  if (but->rnaprop) {
-    const PropertyType rnaprop_type = RNA_property_type(but->rnaprop);
+  if (but.rnaprop) {
+    const PropertyType rnaprop_type = RNA_property_type(*but.rnaprop);
 
     if (rnaprop_type == PROP_BOOLEAN) {
       /* Boolean */
@@ -133,7 +133,7 @@ static const char *shortcut_get_operator_property(bContext *C, Button *but, IDPr
     if (rnaprop_type == PROP_ENUM) {
       /* `is_enum_menu` is true for expanded enum properties. It's to add shortcut to individual
        * enum item, see: !163600 */
-      const bool is_enum_menu = but->type == ButtonType::Menu;
+      const bool is_enum_menu = but.type == ButtonType::Menu;
       *r_prop = is_enum_menu ? shortcut_property_from_rna(C, but) :
                                shortcut_property_from_rna_for_enum(C, but, but);
       if (*r_prop == nullptr) {
@@ -143,13 +143,13 @@ static const char *shortcut_get_operator_property(bContext *C, Button *but, IDPr
     }
   }
 
-  if (but->type == ButtonType::ButMenu) {
-    if ((but->block->handle != nullptr)) {
-      Button *but_parent = but->block->handle->popup_create_vars.but;
+  if (but.type == ButtonType::ButMenu) {
+    if ((but.block->handle != nullptr)) {
+      Button *but_parent = but.block->handle->popup_create_vars.but;
       if (but_parent && but_parent->rnaprop &&
-          (RNA_property_type(but_parent->rnaprop) == PROP_ENUM))
+          (RNA_property_type(*but_parent->rnaprop) == PROP_ENUM))
       {
-        *r_prop = shortcut_property_from_rna_for_enum(C, but_parent, but);
+        *r_prop = shortcut_property_from_rna_for_enum(C, *but_parent, but);
         if (*r_prop == nullptr) {
           return nullptr;
         }
@@ -158,7 +158,7 @@ static const char *shortcut_get_operator_property(bContext *C, Button *but, IDPr
     }
   }
 
-  if (MenuType *mt = button_menutype_get(but)) {
+  if (const MenuType *mt = button_menutype_get(but)) {
     IDProperty *prop = bke::idprop::create_group(__func__).release();
     IDP_AddToGroup(prop, bke::idprop::create("name", mt->idname).release());
     *r_prop = prop;
@@ -172,7 +172,7 @@ static const char *shortcut_get_operator_property(bContext *C, Button *but, IDPr
     return "WM_OT_call_asset_shelf_popover";
   }
 
-  if (PanelType *pt = button_paneltype_get(but)) {
+  if (const PanelType *pt = button_paneltype_get(but)) {
     IDProperty *prop = bke::idprop::create_group(__func__).release();
     IDP_AddToGroup(prop, bke::idprop::create("name", pt->idname).release());
     *r_prop = prop;
@@ -195,16 +195,16 @@ static void shortcut_free_operator_property(IDProperty *prop)
  * look in the key-map that "Assign Shortcut" adds to. That key-map is not always active in the
  * button context, for example Object Mode shortcuts assigned from the Properties editor.
  */
-static wmKeyMapItem *shortcut_find(bContext *C,
-                                   const Button *but,
+static wmKeyMapItem *shortcut_find(const bContext &C,
+                                   const Button &but,
                                    const char *idname,
-                                   IDProperty *prop,
+                                   const IDProperty *prop,
                                    const short include_mask,
                                    const short exclude_mask,
                                    wmKeyMap **r_km)
 {
   if (wmKeyMapItem *kmi = WM_key_event_operator(
-          C, idname, but->opcontext, prop, include_mask, exclude_mask, r_km))
+          C, idname, but.opcontext, prop, include_mask, exclude_mask, r_km))
   {
     return kmi;
   }
@@ -214,7 +214,7 @@ static wmKeyMapItem *shortcut_find(bContext *C,
     return nullptr;
   }
   wmKeyMapItem *kmi = WM_key_event_operator_from_keymap(
-      km, idname, prop, include_mask, exclude_mask);
+      *km, idname, prop, include_mask, exclude_mask);
   if (kmi) {
     *r_km = km;
   }
@@ -223,7 +223,7 @@ static wmKeyMapItem *shortcut_find(bContext *C,
 
 static void but_shortcut_name_func(bContext *C, void *arg1, int /*event*/)
 {
-  Button *but = static_cast<Button *>(arg1);
+  Button &but = *static_cast<Button *>(arg1);
 
   IDProperty *prop;
   const char *idname = shortcut_get_operator_property(C, but, &prop);
@@ -233,13 +233,13 @@ static void but_shortcut_name_func(bContext *C, void *arg1, int /*event*/)
 
   /* complex code to change name of button */
   if (std::optional<std::string> shortcut_str = WM_key_event_operator_string(
-          C, idname, but->opcontext, prop, true))
+          *C, idname, but.opcontext, prop, true))
   {
-    button_add_shortcut(but, shortcut_str->c_str(), true);
+    button_add_shortcut(&but, shortcut_str->c_str(), true);
   }
   else {
     /* simply strip the shortcut */
-    button_add_shortcut(but, nullptr, true);
+    button_add_shortcut(&but, nullptr, true);
   }
 
   shortcut_free_operator_property(prop);
@@ -247,22 +247,22 @@ static void but_shortcut_name_func(bContext *C, void *arg1, int /*event*/)
 
 static Block *menu_change_shortcut(bContext *C, ARegion *region, void *arg)
 {
-  wmWindowManager *wm = CTX_wm_manager(C);
-  Button *but = static_cast<Button *>(arg);
-  const uiStyle *style = style_get_dpi();
+  wmWindowManager &wm = *CTX_wm_manager(*C);
+  Button &but = *static_cast<Button *>(arg);
+  const uiStyle &style = *style_get_dpi();
   IDProperty *prop;
   const char *idname = shortcut_get_operator_property(C, but, &prop);
 
   wmKeyMap *km;
-  wmKeyMapItem *kmi = shortcut_find(C, but, idname, prop, EVT_TYPE_MASK_ALL, 0, &km);
+  wmKeyMapItem *kmi = shortcut_find(*C, but, idname, prop, EVT_TYPE_MASK_ALL, 0, &km);
   U.runtime.is_dirty = true;
 
   BLI_assert(kmi != nullptr);
 
-  PointerRNA ptr = RNA_pointer_create_discrete(&wm->id, RNA_KeyMapItem, kmi);
+  PointerRNA ptr = RNA_pointer_create_discrete(&wm.id, RNA_KeyMapItem, kmi);
 
-  Block *block = block_begin(C, region, "_popup", EmbossType::Emboss);
-  block_func_handle_set(block, but_shortcut_name_func, but);
+  Block &block = *block_begin(*C, region, "_popup", EmbossType::Emboss);
+  block_func_handle_set(block, but_shortcut_name_func, &but);
   block_flag_enable(block, BLOCK_MOVEMOUSE_QUIT);
   block_direction_set(block, UI_DIR_CENTER_Y);
 
@@ -284,7 +284,7 @@ static Block *menu_change_shortcut(bContext *C, ARegion *region, void *arg)
 
   shortcut_free_operator_property(prop);
 
-  return block;
+  return &block;
 }
 
 #ifdef USE_KEYMAP_ADD_HACK
@@ -293,37 +293,37 @@ static int g_kmi_id_hack;
 
 static Block *menu_add_shortcut(bContext *C, ARegion *region, void *arg)
 {
-  wmWindowManager *wm = CTX_wm_manager(C);
-  Button *but = static_cast<Button *>(arg);
-  const uiStyle *style = style_get_dpi();
+  wmWindowManager &wm = *CTX_wm_manager(*C);
+  Button &but = *static_cast<Button *>(arg);
+  const uiStyle &style = *style_get_dpi();
   IDProperty *prop;
   const char *idname = shortcut_get_operator_property(C, but, &prop);
 
   /* XXX this guess_opname can potentially return a different keymap
    * than being found on adding later... */
-  wmKeyMap *km = WM_keymap_guess_opname(C, idname);
+  wmKeyMap *km = WM_keymap_guess_opname(*C, idname);
   KeyMapItem_Params params{};
   params.type = EVT_AKEY;
   params.value = KM_PRESS;
   params.modifier = 0;
   params.direction = KM_ANY;
-  wmKeyMapItem *kmi = WM_keymap_add_item(km, idname, &params);
+  wmKeyMapItem *kmi = &WM_keymap_add_item(*km, idname, params);
   const int kmi_id = kmi->id;
 
   /* This takes ownership of prop, or prop can be nullptr for reset. */
-  WM_keymap_item_properties_reset(kmi, prop);
+  WM_keymap_item_properties_reset(*kmi, prop);
 
   /* update and get pointers again */
-  WM_keyconfig_update(wm);
+  WM_keyconfig_update(&wm);
   U.runtime.is_dirty = true;
 
-  km = WM_keymap_guess_opname(C, idname);
+  km = WM_keymap_guess_opname(*C, idname);
   kmi = WM_keymap_item_find_id(km, kmi_id);
 
-  PointerRNA ptr = RNA_pointer_create_discrete(&wm->id, RNA_KeyMapItem, kmi);
+  PointerRNA ptr = RNA_pointer_create_discrete(&wm.id, RNA_KeyMapItem, kmi);
 
-  Block *block = block_begin(C, region, "_popup", EmbossType::Emboss);
-  block_func_handle_set(block, but_shortcut_name_func, but);
+  Block &block = *block_begin(*C, region, "_popup", EmbossType::Emboss);
+  block_func_handle_set(block, but_shortcut_name_func, &but);
   block_direction_set(block, UI_DIR_CENTER_Y);
 
   Layout &layout = block_layout(block,
@@ -346,7 +346,7 @@ static Block *menu_add_shortcut(bContext *C, ARegion *region, void *arg)
   g_kmi_id_hack = kmi_id;
 #endif
 
-  return block;
+  return &block;
 }
 
 static void menu_add_shortcut_cancel(bContext *C, void *arg1)
@@ -354,10 +354,10 @@ static void menu_add_shortcut_cancel(bContext *C, void *arg1)
   Button *but = static_cast<Button *>(arg1);
 
   IDProperty *prop;
-  const char *idname = shortcut_get_operator_property(C, but, &prop);
+  const char *idname = shortcut_get_operator_property(C, *but, &prop);
 
 #ifdef USE_KEYMAP_ADD_HACK
-  wmKeyMap *km = WM_keymap_guess_opname(C, idname);
+  wmKeyMap *km = WM_keymap_guess_opname(*C, idname);
   const int kmi_id = g_kmi_id_hack;
   UNUSED_VARS(but);
 #else
@@ -366,35 +366,34 @@ static void menu_add_shortcut_cancel(bContext *C, void *arg1)
 
   shortcut_free_operator_property(prop);
 
-  wmKeyMapItem *kmi = WM_keymap_item_find_id(km, kmi_id);
-  WM_keymap_remove_item(km, kmi);
+  wmKeyMapItem &kmi = *WM_keymap_item_find_id(km, kmi_id);
+  WM_keymap_remove_item(*km, kmi);
 }
 
-static void remove_shortcut_func(bContext *C, Button *but)
+static void remove_shortcut_func(bContext &C, Button &but)
 {
   IDProperty *prop;
-  const char *idname = shortcut_get_operator_property(C, but, &prop);
+  const char *idname = shortcut_get_operator_property(&C, but, &prop);
 
   wmKeyMap *km;
-  wmKeyMapItem *kmi = shortcut_find(C, but, idname, prop, EVT_TYPE_MASK_ALL, 0, &km);
-  BLI_assert(kmi != nullptr);
+  wmKeyMapItem &kmi = *shortcut_find(C, but, idname, prop, EVT_TYPE_MASK_ALL, 0, &km);
 
-  WM_keymap_remove_item(km, kmi);
+  WM_keymap_remove_item(*km, kmi);
   U.runtime.is_dirty = true;
 
   shortcut_free_operator_property(prop);
-  but_shortcut_name_func(C, but, 0);
+  but_shortcut_name_func(&C, &but, 0);
 }
 
-static bool but_is_user_menu_compatible(bContext *C, Button *but)
+static bool but_is_user_menu_compatible(const bContext *C, Button &but)
 {
   bool result = false;
-  if (but->optype) {
+  if (but.optype) {
     result = true;
   }
-  else if (but->rnaprop) {
-    if (RNA_property_type(but->rnaprop) == PROP_BOOLEAN) {
-      std::optional<std::string> data_path = WM_context_path_resolve_full(C, &but->rnapoin);
+  else if (but.rnaprop) {
+    if (RNA_property_type(*but.rnaprop) == PROP_BOOLEAN) {
+      std::optional<std::string> data_path = WM_context_path_resolve_full(C, but.rnapoin);
       if (data_path.has_value()) {
         result = true;
       }
@@ -410,16 +409,15 @@ static bool but_is_user_menu_compatible(bContext *C, Button *but)
   return result;
 }
 
-static bUserMenuItem *but_user_menu_find(bContext *C, Button *but, bUserMenu *um)
+static bUserMenuItem *but_user_menu_find(const bContext *C, Button &but, bUserMenu &um)
 {
-  if (but->optype) {
-    IDProperty *prop = (but->opptr) ? static_cast<IDProperty *>(but->opptr->data) : nullptr;
+  if (but.optype) {
+    const IDProperty *prop = (but.opptr) ? static_cast<IDProperty *>(but.opptr->data) : nullptr;
     return reinterpret_cast<bUserMenuItem *>(
-        ED_screen_user_menu_item_find_operator(&um->items, but->optype, prop, "", but->opcontext));
+        ED_screen_user_menu_item_find_operator(um.items, but.optype, prop, "", but.opcontext));
   }
-  if (but->rnaprop) {
-    std::optional<std::string> member_id_data_path = WM_context_path_resolve_full(C,
-                                                                                  &but->rnapoin);
+  if (but.rnaprop) {
+    std::optional<std::string> member_id_data_path = WM_context_path_resolve_full(C, but.rnapoin);
     /* NOTE(@ideasman42): It's highly unlikely this ever occurs since the path must be resolved
      * for this to be added in the first place, there might be some cases where manually
      * constructed RNA paths don't resolve and in this case a crash should be avoided. */
@@ -429,45 +427,45 @@ static bUserMenuItem *but_user_menu_find(bContext *C, Button *but, bUserMenu *um
       return nullptr;
     }
     /* Ignore the actual array index [pass -1] since the index is handled separately. */
-    const std::string prop_id = RNA_property_is_idprop(but->rnaprop) ?
-                                    RNA_path_property_py(&but->rnapoin, but->rnaprop, -1) :
-                                    RNA_property_identifier(but->rnaprop);
+    const std::string prop_id = RNA_property_is_idprop(*but.rnaprop) ?
+                                    RNA_path_property_py(&but.rnapoin, *but.rnaprop, -1) :
+                                    RNA_property_identifier(but.rnaprop);
     bUserMenuItem *umi = reinterpret_cast<bUserMenuItem *>(ED_screen_user_menu_item_find_prop(
-        &um->items, member_id_data_path->c_str(), prop_id.c_str(), but->rnaindex));
+        um.items, member_id_data_path->c_str(), prop_id.c_str(), but.rnaindex));
     return umi;
   }
 
-  wmOperatorType *ot = nullptr;
+  const wmOperatorType *ot = nullptr;
   PropertyRNA *prop_enum = nullptr;
   if ((ot = button_operatortype_get_from_enum_menu(but, &prop_enum))) {
     return reinterpret_cast<bUserMenuItem *>(ED_screen_user_menu_item_find_operator(
-        &um->items, ot, nullptr, RNA_property_identifier(prop_enum), but->opcontext));
+        um.items, ot, nullptr, RNA_property_identifier(prop_enum), but.opcontext));
   }
 
-  MenuType *mt = button_menutype_get(but);
+  const MenuType *mt = button_menutype_get(but);
   if (mt != nullptr) {
-    return reinterpret_cast<bUserMenuItem *>(ED_screen_user_menu_item_find_menu(&um->items, mt));
+    return reinterpret_cast<bUserMenuItem *>(ED_screen_user_menu_item_find_menu(um.items, *mt));
   }
   return nullptr;
 }
 
-static void but_user_menu_add(bContext *C, Button *but, bUserMenu *um)
+static void but_user_menu_add(bContext *C, Button &but, bUserMenu *um)
 {
   BLI_assert(but_is_user_menu_compatible(C, but));
 
-  std::string drawstr = button_drawstr_without_sep_char(but);
+  std::string drawstr = button_drawstr_without_sep_char(&but);
 
   /* Used for USER_MENU_TYPE_MENU. */
-  MenuType *mt = nullptr;
+  const MenuType *mt = nullptr;
   /* Used for USER_MENU_TYPE_OPERATOR (property enum used). */
   wmOperatorType *ot = nullptr;
   PropertyRNA *prop = nullptr;
-  if (but->optype) {
+  if (but.optype) {
     if (drawstr[0] == '\0') {
       /* Hard code overrides for generic operators. */
       if (but_is_tool(but)) {
         char idname[64];
-        RNA_string_get(but->opptr, "name", idname);
+        RNA_string_get(but.opptr, "name", idname);
 #ifdef WITH_PYTHON
         {
           const char *expr_imports[] = {"bpy", "bl_ui", nullptr};
@@ -492,51 +490,50 @@ static void but_user_menu_add(bContext *C, Button *but, bUserMenu *um)
         drawstr = idname;
 #endif
       }
-      else if (but->tip_quick_func) {
+      else if (but.tip_quick_func) {
         /* The "quick tooltip" often contains a short string that can be used as a fallback. */
-        drawstr = but->tip_quick_func(but);
+        drawstr = but.tip_quick_func(&but);
       }
     }
     ED_screen_user_menu_item_add_operator(
         &um->items,
         drawstr.c_str(),
-        but->optype,
-        but->opptr ? static_cast<const IDProperty *>(but->opptr->data) : nullptr,
+        *but.optype,
+        but.opptr ? static_cast<const IDProperty *>(but.opptr->data) : nullptr,
         "",
-        but->opcontext);
+        but.opcontext);
   }
-  else if (but->rnaprop) {
+  else if (but.rnaprop) {
     /* NOTE: 'member_id' may be a path. */
-    std::optional<std::string> member_id_data_path = WM_context_path_resolve_full(C,
-                                                                                  &but->rnapoin);
+    std::optional<std::string> member_id_data_path = WM_context_path_resolve_full(C, but.rnapoin);
     if (!member_id_data_path.has_value()) {
       /* See #but_user_menu_find code-comment. */
       BLI_assert_unreachable();
     }
     else {
       /* Ignore the actual array index [pass -1] since the index is handled separately. */
-      const std::string prop_id = RNA_property_is_idprop(but->rnaprop) ?
-                                      RNA_path_property_py(&but->rnapoin, but->rnaprop, -1) :
-                                      RNA_property_identifier(but->rnaprop);
+      const std::string prop_id = RNA_property_is_idprop(*but.rnaprop) ?
+                                      RNA_path_property_py(&but.rnapoin, *but.rnaprop, -1) :
+                                      RNA_property_identifier(but.rnaprop);
       /* NOTE: ignore 'drawstr', use property idname always. */
       ED_screen_user_menu_item_add_prop(
-          &um->items, "", member_id_data_path->c_str(), prop_id.c_str(), but->rnaindex);
+          &um->items, "", member_id_data_path->c_str(), prop_id.c_str(), but.rnaindex);
     }
   }
   else if ((mt = button_menutype_get(but))) {
-    ED_screen_user_menu_item_add_menu(&um->items, drawstr.c_str(), mt);
+    ED_screen_user_menu_item_add_menu(&um->items, drawstr.c_str(), *mt);
   }
   else if ((ot = button_operatortype_get_from_enum_menu(but, &prop))) {
     ED_screen_user_menu_item_add_operator(&um->items,
-                                          WM_operatortype_name(ot, nullptr).c_str(),
-                                          ot,
+                                          WM_operatortype_name(*ot, nullptr).c_str(),
+                                          *ot,
                                           nullptr,
                                           RNA_property_identifier(prop),
-                                          but->opcontext);
+                                          but.opcontext);
   }
 }
 
-static bool but_menu_add_path_operators(Layout &layout, PointerRNA *ptr, PropertyRNA *prop)
+static bool but_menu_add_path_operators(Layout &layout, PointerRNA &ptr, PropertyRNA &prop)
 {
   const PropertySubType subtype = RNA_property_subtype(prop);
   wmOperatorType *ot = WM_operatortype_find("WM_OT_path_open", true);
@@ -548,13 +545,13 @@ static bool but_menu_add_path_operators(Layout &layout, PointerRNA *ptr, Propert
   BLI_assert(ELEM(subtype, PROP_FILEPATH, PROP_DIRPATH));
   UNUSED_VARS_NDEBUG(subtype);
 
-  RNA_property_string_get(ptr, prop, filepath);
+  RNA_property_string_get(ptr, &prop, filepath);
 
   if (BLI_path_is_rel(filepath)) {
-    if (ptr->owner_id == nullptr) {
+    if (ptr.owner_id == nullptr) {
       return false;
     }
-    const char *base_path = ID_BLEND_PATH_FROM_GLOBAL(ptr->owner_id);
+    const char *base_path = ID_BLEND_PATH_FROM_GLOBAL(ptr.owner_id);
     if (base_path[0] == '\0') {
       return false;
     }
@@ -591,64 +588,64 @@ static bool but_menu_add_path_operators(Layout &layout, PointerRNA *ptr, Propert
   return true;
 }
 
-static void set_layout_context_from_button(bContext *C, Layout &layout, Button *but)
+static void set_layout_context_from_button(bContext *C, Layout &layout, const Button &but)
 {
-  if (!but->context) {
+  if (!but.context) {
     return;
   }
-  layout.context_copy(but->context);
-  CTX_store_set(C, layout.context_store());
+  layout.context_copy(*but.context);
+  CTX_store_set(*C, layout.context_store());
 }
 
-bool popup_context_menu_for_button(bContext *C, Button *but, const wmEvent *event)
+bool popup_context_menu_for_button(bContext *C, Button &but, const wmEvent &event)
 {
   /* but_is_interactive() may let some buttons through that should not get a context menu - it
    * doesn't make sense for them. */
-  if (ELEM(but->type, ButtonType::Label, ButtonType::Image)) {
+  if (ELEM(but.type, ButtonType::Label, ButtonType::Image)) {
     return false;
   }
 
-  const bContextStore *previous_ctx = CTX_store_get(C);
-  PopupMenu *pup = popup_menu_begin(
-      C, button_context_menu_title_from_button(*but).c_str(), ICON_NONE);
+  const bContextStore *previous_ctx = CTX_store_get(*C);
+  PopupMenu &pup = popup_menu_begin(
+      C, button_context_menu_title_from_button(but).c_str(), ICON_NONE);
   Layout &layout = *popup_menu_layout(pup);
 
   set_layout_context_from_button(C, layout, but);
   layout.operator_context_set(wm::OpCallContext::InvokeDefault);
 
-  const bool is_disabled = but->flag & BUT_DISABLED;
+  const bool is_disabled = but.flag & BUT_DISABLED;
 
   if (is_disabled) {
     /* Suppress editing commands. */
   }
-  else if (but->type == ButtonType::Tab) {
-    ButtonTab *tab = static_cast<ButtonTab *>(but);
-    if (tab->menu) {
-      menutype_draw(C, tab->menu, &layout);
+  else if (but.type == ButtonType::Tab) {
+    ButtonTab &tab = static_cast<ButtonTab &>(but);
+    if (tab.menu) {
+      menutype_draw(*C, *tab.menu, layout);
       layout.separator();
     }
   }
-  else if (but->rnapoin && but->rnaprop) {
-    PointerRNA *ptr = &but->rnapoin;
-    PropertyRNA *prop = but->rnaprop;
+  else if (but.rnapoin && but.rnaprop) {
+    PointerRNA &ptr = but.rnapoin;
+    PropertyRNA &prop = *but.rnaprop;
     const PropertyType type = RNA_property_type(prop);
     const PropertySubType subtype = RNA_property_subtype(prop);
-    bool is_anim = RNA_property_anim_editable(ptr, prop);
+    bool is_anim = RNA_property_anim_editable(ptr, &prop);
     const bool is_idprop = RNA_property_is_idprop(prop);
 
     /* second slower test,
      * saved people finding keyframe items in menus when its not possible */
     if (is_anim) {
-      is_anim = RNA_property_path_from_ID_check(&but->rnapoin, but->rnaprop);
+      is_anim = RNA_property_path_from_ID_check(but.rnapoin, but.rnaprop);
     }
 
     /* determine if we can key a single component of an array */
-    const bool is_array = RNA_property_array_length(&but->rnapoin, but->rnaprop) != 0;
-    const bool is_array_component = (is_array && but->rnaindex != -1);
-    const bool is_whole_array = (is_array && but->rnaindex == -1);
+    const bool is_array = RNA_property_array_length(&but.rnapoin, *but.rnaprop) != 0;
+    const bool is_array_component = (is_array && but.rnaindex != -1);
+    const bool is_whole_array = (is_array && but.rnaindex == -1);
 
     const eRNAOverrideStatus override_status = RNA_property_override_library_status(
-        CTX_data_main(C), ptr, prop, -1);
+        CTX_data_main(C), &ptr, &prop, -1);
     const bool is_overridable = flag_is_set(override_status, eRNAOverrideStatus::LibOverridable);
 
     /* Set the (button_pointer, button_prop)
@@ -656,7 +653,7 @@ bool popup_context_menu_for_button(bContext *C, Button *but, const wmEvent *even
     layout.context_set_from_but(but);
 
     /* Keyframes */
-    if (but->flag & BUT_ANIMATED_KEY) {
+    if (but.flag & BUT_ANIMATED_KEY) {
       /* Replace/delete keyframes. */
       if (is_array_component) {
         PointerRNA op_ptr = layout.op(
@@ -692,7 +689,7 @@ bool popup_context_menu_for_button(bContext *C, Button *but, const wmEvent *even
       /* keyframe settings */
       layout.separator();
     }
-    else if (but->flag & BUT_DRIVEN) {
+    else if (but.flag & BUT_DRIVEN) {
       /* pass */
     }
     else if (is_anim) {
@@ -716,7 +713,7 @@ bool popup_context_menu_for_button(bContext *C, Button *but, const wmEvent *even
       }
     }
 
-    if ((but->flag & BUT_ANIMATED) && (but->rnapoin.type != RNA_NlaStrip)) {
+    if ((but.flag & BUT_ANIMATED) && (but.rnapoin.type != RNA_NlaStrip)) {
       if (is_array_component) {
         PointerRNA op_ptr = layout.op(
             "ANIM_OT_keyframe_clear_button",
@@ -737,7 +734,7 @@ bool popup_context_menu_for_button(bContext *C, Button *but, const wmEvent *even
       }
     }
 
-    if (but->flag & BUT_ANIMATED) {
+    if (but.flag & BUT_ANIMATED) {
       layout.separator();
       if (is_array_component) {
         PointerRNA op_ptr;
@@ -774,7 +771,7 @@ bool popup_context_menu_for_button(bContext *C, Button *but, const wmEvent *even
     }
 
     /* Drivers */
-    if (but->flag & BUT_DRIVEN) {
+    if (but.flag & BUT_DRIVEN) {
       layout.separator();
 
       if (is_array_component) {
@@ -834,7 +831,7 @@ bool popup_context_menu_for_button(bContext *C, Button *but, const wmEvent *even
                 CTX_IFACE_(BLT_I18NCONTEXT_OPERATOR_DEFAULT, "Open Drivers Editor"),
                 ICON_NONE);
     }
-    else if (but->flag & (BUT_ANIMATED_KEY | BUT_ANIMATED)) {
+    else if (but.flag & (BUT_ANIMATED_KEY | BUT_ANIMATED)) {
       /* pass */
     }
     else if (is_anim) {
@@ -895,7 +892,7 @@ bool popup_context_menu_for_button(bContext *C, Button *but, const wmEvent *even
       /* Override Operators */
       layout.separator();
 
-      if (but->flag & BUT_OVERRIDDEN) {
+      if (but.flag & BUT_OVERRIDDEN) {
         if (is_array_component) {
           PointerRNA op_ptr = layout.op(
               "UI_OT_override_remove_button",
@@ -947,8 +944,8 @@ bool popup_context_menu_for_button(bContext *C, Button *but, const wmEvent *even
 
     /* Property Operators */
     /* Swap render X and Y dimensions. */
-    if (but->rnaprop && but->rnapoin.type == RNA_RenderSettings) {
-      const std::string prop_id = RNA_property_identifier(but->rnaprop);
+    if (but.rnaprop && but.rnapoin.type == RNA_RenderSettings) {
+      const std::string prop_id = RNA_property_identifier(but.rnaprop);
       if (ELEM(prop_id, "resolution_x", "resolution_y")) {
         layout.op("RENDER_OT_swap_dimensions",
                   CTX_IFACE_(BLT_I18NCONTEXT_OPERATOR_DEFAULT, "Swap Dimensions"),
@@ -1016,7 +1013,7 @@ bool popup_context_menu_for_button(bContext *C, Button *but, const wmEvent *even
         ICON_NONE);
     RNA_boolean_set(&op_ptr, "full_path", true);
 
-    if (ptr->owner_id && !is_whole_array &&
+    if (ptr.owner_id && !is_whole_array &&
         ELEM(type, PROP_BOOLEAN, PROP_INT, PROP_FLOAT, PROP_ENUM))
     {
       layout.op("UI_OT_copy_as_driver_button",
@@ -1034,22 +1031,23 @@ bool popup_context_menu_for_button(bContext *C, Button *but, const wmEvent *even
   }
   else if (button_opens_link(but)) {
     std::string link = button_get_link(but, C);
-    layout.button(
-        IFACE_("Copy Link"), ICON_COPYDOWN, [link = std::move(link)](blender::bContext & /*C*/) {
-          WM_clipboard_text_set(link.c_str(), false);
-        });
+    layout.button(IFACE_("Copy Link"),
+                  ICON_COPYDOWN,
+                  [link = std::move(link)](const blender::bContext & /*C*/) {
+                    WM_clipboard_text_set(link.c_str(), false);
+                  });
     layout.separator();
   }
-  else if (but->optype && but->opptr && RNA_struct_property_is_set(but->opptr, "filepath")) {
+  else if (but.optype && but.opptr && RNA_struct_property_is_set(but.opptr, "filepath")) {
     /* Operator with "filepath" string property of PROP_FILEPATH subtype. */
-    PropertyRNA *prop = RNA_struct_find_property(but->opptr, "filepath");
-    const PropertySubType subtype = RNA_property_subtype(prop);
+    PropertyRNA *prop = RNA_struct_find_property(but.opptr, "filepath");
+    const PropertySubType subtype = RNA_property_subtype(*prop);
 
-    if (prop && RNA_property_type(prop) == PROP_STRING &&
+    if (prop && RNA_property_type(*prop) == PROP_STRING &&
         subtype == PropertySubType::PROP_FILEPATH)
     {
       char filepath[FILE_MAX] = {0};
-      RNA_property_string_get(but->opptr, prop, filepath);
+      RNA_property_string_get(*but.opptr, prop, filepath);
       if (filepath[0] && BLI_exists(filepath)) {
         wmOperatorType *ot = WM_operatortype_find("WM_OT_path_open", true);
         PointerRNA props_ptr;
@@ -1067,11 +1065,10 @@ bool popup_context_menu_for_button(bContext *C, Button *but, const wmEvent *even
   }
 
   /* Download online assets. */
-  if (but->optype &&
-      ((but->opptr && ed::asset::operator_asset_reference_props_is_set(*but->opptr)) ||
-       /* Node tools are special and store the asset reference in custom data. Allow them to
-        * display the download button as well. */
-       but->optype->flag & OPTYPE_NODE_TOOL))
+  if (but.optype && ((but.opptr && ed::asset::operator_asset_reference_props_is_set(*but.opptr)) ||
+                     /* Node tools are special and store the asset reference in custom data. Allow
+                      * them to display the download button as well. */
+                     but.optype->flag & OPTYPE_NODE_TOOL))
   {
     const asset_system::AssetRepresentation *asset = CTX_wm_asset(C);
     if (asset && asset->is_online_only()) {
@@ -1080,22 +1077,22 @@ bool popup_context_menu_for_button(bContext *C, Button *but, const wmEvent *even
   }
 
   {
-    const ARegion *region = CTX_wm_region_popup(C) ? CTX_wm_region_popup(C) : CTX_wm_region(C);
-    ButtonViewItem *view_item_but = (but->type == ButtonType::ViewItem) ?
-                                        static_cast<ButtonViewItem *>(but) :
+    const ARegion *region = CTX_wm_region_popup(*C) ? CTX_wm_region_popup(*C) : CTX_wm_region(*C);
+    ButtonViewItem *view_item_but = (but.type == ButtonType::ViewItem) ?
+                                        static_cast<ButtonViewItem *>(&but) :
                                         static_cast<ButtonViewItem *>(
-                                            view_item_find_mouse_over(region, event->xy));
+                                            view_item_find_mouse_over(region, event.xy));
     if (view_item_but) {
       BLI_assert(view_item_but->type == ButtonType::ViewItem);
 
-      const bContextStore *prev_ctx = CTX_store_get(C);
+      const bContextStore *prev_ctx = CTX_store_get(*C);
       /* Sub-layout for context override. */
       Layout &sub = layout.column(false);
-      set_layout_context_from_button(C, sub, view_item_but);
+      set_layout_context_from_button(C, sub, *view_item_but);
       view_item_but->view_item->build_context_menu(*C, sub);
 
       /* Reset context. */
-      CTX_store_set(C, prev_ctx);
+      CTX_store_set(*C, prev_ctx);
 
       layout.separator();
     }
@@ -1103,21 +1100,21 @@ bool popup_context_menu_for_button(bContext *C, Button *but, const wmEvent *even
 
   /* Expose id specific operators in context menu when button has no operator associated. Otherwise
    * they would appear in nested context menus, see: #126006. */
-  if ((but->optype == nullptr) && (but->menu_create_func == nullptr)) {
+  if ((but.optype == nullptr) && (but.menu_create_func == nullptr)) {
     /* If the button represents an id, it can set the "id" context pointer. */
     if (ed::asset::can_mark_single_from_context(C)) {
-      const ID *id = static_cast<const ID *>(CTX_data_pointer_get_type(C, "id", RNA_ID).data);
+      const ID &id = *static_cast<const ID *>(CTX_data_pointer_get_type(C, "id", RNA_ID).data);
 
       /* Gray out items depending on if data-block is an asset. Preferably this could be done via
        * operator poll, but that doesn't work since the operator also works with "selected_ids",
        * which isn't cheap to check. */
       Layout *sub = &layout.column(true);
-      sub->enabled_set(!id->asset_data);
+      sub->enabled_set(!id.asset_data);
       sub->op("ASSET_OT_mark_single",
               CTX_IFACE_(BLT_I18NCONTEXT_OPERATOR_DEFAULT, "Mark as Asset"),
               ICON_ASSET_MANAGER);
       sub = &layout.column(true);
-      sub->enabled_set(id->asset_data);
+      sub->enabled_set(id.asset_data);
       sub->op("ASSET_OT_clear_single",
               CTX_IFACE_(BLT_I18NCONTEXT_OPERATOR_DEFAULT, "Clear Asset"),
               ICON_NONE);
@@ -1125,20 +1122,21 @@ bool popup_context_menu_for_button(bContext *C, Button *but, const wmEvent *even
     }
 
     MenuType *mt_idtemplate_liboverride = WM_menutype_find("UI_MT_idtemplate_liboverride", true);
-    if (mt_idtemplate_liboverride && mt_idtemplate_liboverride->poll(C, mt_idtemplate_liboverride))
+    if (mt_idtemplate_liboverride &&
+        mt_idtemplate_liboverride->poll(C, *mt_idtemplate_liboverride))
     {
-      layout.menu(mt_idtemplate_liboverride, IFACE_("Library Override"), ICON_NONE);
+      layout.menu(*mt_idtemplate_liboverride, IFACE_("Library Override"), ICON_NONE);
       layout.separator();
     }
   }
 
   /* Pointer properties and string properties with
    * prop_search support jumping to target object/bone. */
-  if (but->rnapoin && but->rnaprop) {
-    const PropertyType prop_type = RNA_property_type(but->rnaprop);
+  if (but.rnapoin && but.rnaprop) {
+    const PropertyType prop_type = RNA_property_type(*but.rnaprop);
     if (((prop_type == PROP_POINTER) ||
-         (prop_type == PROP_STRING && but->type == ButtonType::SearchMenu &&
-          (static_cast<ButtonSearch *>(but))->items_update_fn ==
+         (prop_type == PROP_STRING && but.type == ButtonType::SearchMenu &&
+          (static_cast<ButtonSearch *>(&but))->items_update_fn ==
               rna_collection_search_update_fn)) &&
         jump_to_target_button_poll(C))
     {
@@ -1156,15 +1154,15 @@ bool popup_context_menu_for_button(bContext *C, Button *but, const wmEvent *even
     bool item_found = false;
 
     uint um_array_len;
-    bUserMenu **um_array = ED_screen_user_menus_find(C, &um_array_len);
+    bUserMenu **um_array = ED_screen_user_menus_find(*C, um_array_len);
     for (int um_index = 0; um_index < um_array_len; um_index++) {
       bUserMenu *um = um_array[um_index];
       if (um == nullptr) {
         continue;
       }
-      bUserMenuItem *umi = but_user_menu_find(C, but, um);
+      bUserMenuItem *umi = but_user_menu_find(C, but, *um);
       if (umi != nullptr) {
-        Button *but2 = uiDefIconTextBut(
+        Button &but2 = *uiDefIconTextBut(
             block,
             ButtonType::But,
             ICON_MENU_PANEL,
@@ -1176,9 +1174,9 @@ bool popup_context_menu_for_button(bContext *C, Button *but, const wmEvent *even
             nullptr,
             "");
         item_found = true;
-        button_func_set(but2, [um, umi](bContext &) {
+        button_func_set(but2, [um, umi](const bContext &) {
           U.runtime.is_dirty = true;
-          ED_screen_user_menu_item_remove(&um->items, umi);
+          ED_screen_user_menu_item_remove(&um->items, *umi);
         });
       }
     }
@@ -1187,7 +1185,7 @@ bool popup_context_menu_for_button(bContext *C, Button *but, const wmEvent *even
     }
 
     if (!item_found) {
-      Button *but2 = uiDefIconTextBut(
+      Button &but2 = *uiDefIconTextBut(
           block,
           ButtonType::But,
           ICON_MENU_PANEL,
@@ -1198,8 +1196,8 @@ bool popup_context_menu_for_button(bContext *C, Button *but, const wmEvent *even
           UI_UNIT_Y,
           nullptr,
           TIP_("Add to a user defined context menu (stored in the user preferences)"));
-      button_func_set(but2, [but](bContext &C) {
-        bUserMenu *um = ED_screen_user_menu_ensure(&C);
+      button_func_set(but2, [&but](bContext &C) {
+        bUserMenu *um = ED_screen_user_menu_ensure(C);
         U.runtime.is_dirty = true;
         but_user_menu_add(&C, but, um);
       });
@@ -1217,7 +1215,7 @@ bool popup_context_menu_for_button(bContext *C, Button *but, const wmEvent *even
 
     /* We want to know if this op has a shortcut, be it hotkey or not. */
     wmKeyMap *km;
-    wmKeyMapItem *kmi = shortcut_find(C, but, idname, prop, EVT_TYPE_MASK_ALL, 0, &km);
+    const wmKeyMapItem *kmi = shortcut_find(*C, but, idname, prop, EVT_TYPE_MASK_ALL, 0, &km);
 
     /* We do have a shortcut, but only keyboard ones are editable that way... */
     if (kmi) {
@@ -1234,7 +1232,7 @@ bool popup_context_menu_for_button(bContext *C, Button *but, const wmEvent *even
                       "");
 #endif
 
-        Button *but2 = uiDefIconTextBut(
+        Button &but2 = *uiDefIconTextBut(
             block,
             ButtonType::But,
             ICON_HAND,
@@ -1245,26 +1243,26 @@ bool popup_context_menu_for_button(bContext *C, Button *but, const wmEvent *even
             UI_UNIT_Y,
             nullptr,
             "");
-        button_func_set(but2, [but](bContext &C) {
-          popup_block_invoke(&C, menu_change_shortcut, but, nullptr);
+        button_func_set(but2, [&but](bContext &C) {
+          popup_block_invoke(C, menu_change_shortcut, &but, nullptr);
         });
       }
       else {
-        Button *but2 = uiDefIconTextBut(block,
-                                        ButtonType::But,
-                                        ICON_HAND,
-                                        IFACE_("Non-Keyboard Shortcut"),
-                                        0,
-                                        0,
-                                        w,
-                                        UI_UNIT_Y,
-                                        nullptr,
-                                        TIP_("Only keyboard shortcuts can be edited that way, "
-                                             "please use User Preferences otherwise"));
+        Button &but2 = *uiDefIconTextBut(block,
+                                         ButtonType::But,
+                                         ICON_HAND,
+                                         IFACE_("Non-Keyboard Shortcut"),
+                                         0,
+                                         0,
+                                         w,
+                                         UI_UNIT_Y,
+                                         nullptr,
+                                         TIP_("Only keyboard shortcuts can be edited that way, "
+                                              "please use User Preferences otherwise"));
         button_flag_enable(but2, BUT_DISABLED);
       }
 
-      Button *but2 = uiDefIconTextBut(
+      Button &but2 = *uiDefIconTextBut(
           block,
           ButtonType::But,
           ICON_BLANK1,
@@ -1275,11 +1273,11 @@ bool popup_context_menu_for_button(bContext *C, Button *but, const wmEvent *even
           UI_UNIT_Y,
           nullptr,
           "");
-      button_func_set(but2, [but](bContext &C) { remove_shortcut_func(&C, but); });
+      button_func_set(but2, [&but](bContext &C) { remove_shortcut_func(C, but); });
     }
     /* only show 'assign' if there's a suitable key map for it to go in */
-    else if (WM_keymap_guess_opname(C, idname)) {
-      Button *but2 = uiDefIconTextBut(
+    else if (WM_keymap_guess_opname(*C, idname)) {
+      Button &but2 = *uiDefIconTextBut(
           block,
           ButtonType::But,
           ICON_HAND,
@@ -1290,8 +1288,8 @@ bool popup_context_menu_for_button(bContext *C, Button *but, const wmEvent *even
           UI_UNIT_Y,
           nullptr,
           "");
-      button_func_set(but2, [but](bContext &C) {
-        popup_block_ex(&C, menu_add_shortcut, nullptr, menu_add_shortcut_cancel, but, nullptr);
+      button_func_set(but2, [&but](bContext &C) {
+        popup_block_ex(C, menu_add_shortcut, nullptr, menu_add_shortcut_cancel, &but, nullptr);
       });
     }
 
@@ -1322,13 +1320,13 @@ bool popup_context_menu_for_button(bContext *C, Button *but, const wmEvent *even
     }
   }
 
-  if (but->optype && U.flag & USER_DEVELOPER_UI) {
+  if (but.optype && U.flag & USER_DEVELOPER_UI) {
     layout.op("UI_OT_copy_python_command_button", std::nullopt, ICON_NONE);
   }
 
   /* Show header tools for header buttons. */
-  if (block_is_popup_any(but->block) == false) {
-    const ARegion *region = CTX_wm_region(C);
+  if (block_is_popup_any(*but.block) == false) {
+    const ARegion *region = CTX_wm_region(*C);
 
     if (!region) {
       /* skip */
@@ -1339,7 +1337,7 @@ bool popup_context_menu_for_button(bContext *C, Button *but, const wmEvent *even
     }
     else if (region->regiontype == RGN_TYPE_NAV_BAR) {
       layout.menu_fn(IFACE_("Navigation Bar"), ICON_NONE, ED_buttons_navbar_menu, nullptr);
-      const ScrArea *area = CTX_wm_area(C);
+      const ScrArea *area = CTX_wm_area(*C);
       if (area && area->spacetype == SPACE_PROPERTIES) {
         layout.menu_fn(IFACE_("Visible Tabs"), ICON_NONE, ED_buttons_visible_tabs_menu, nullptr);
       }
@@ -1349,38 +1347,38 @@ bool popup_context_menu_for_button(bContext *C, Button *but, const wmEvent *even
     }
     else if (ELEM(region->regiontype, RGN_TYPE_UI, RGN_TYPE_TOOLS)) {
       layout.separator();
-      ED_screens_region_flip_menu_create(C, &layout, nullptr);
+      ED_screens_region_flip_menu_create(*C, layout, nullptr);
     }
   }
 
   /* UI List item context menu. Scripts can add items to it, by default there's nothing shown. */
-  const ARegion *region = CTX_wm_region_popup(C) ? CTX_wm_region_popup(C) : CTX_wm_region(C);
-  const bool is_inside_listbox = listbox_find_mouse_over(region, event) != nullptr;
+  const ARegion *region = CTX_wm_region_popup(*C) ? CTX_wm_region_popup(*C) : CTX_wm_region(*C);
+  const bool is_inside_listbox = listbox_find_mouse_over(region, &event) != nullptr;
   const bool is_inside_listrow = is_inside_listbox ?
-                                     listrow_find_mouse_over(region, event->xy) != nullptr :
+                                     listrow_find_mouse_over(region, event.xy) != nullptr :
                                      false;
   if (is_inside_listrow) {
     MenuType *mt = WM_menutype_find("UI_MT_list_item_context_menu", true);
     if (mt) {
-      menutype_draw(C, mt, &layout.column(false));
+      menutype_draw(*C, *mt, layout.column(false));
     }
   }
 
   MenuType *mt = WM_menutype_find("UI_MT_button_context_menu", true);
   if (mt) {
-    menutype_draw(C, mt, &layout.column(false));
+    menutype_draw(*C, *mt, layout.column(false));
   }
 
   /* Development tools are optional, they should be placed last. */
   /* perhaps we should move this into (G.debug & G_DEBUG) - campbell */
   if (U.flag & USER_DEVELOPER_UI) {
-    if (!block_is_menu(but->block) || (but->block->handle && but->block->handle->can_refresh)) {
+    if (!block_is_menu(*but.block) || (but.block->handle && but.block->handle->can_refresh)) {
       layout.separator();
       Layout &sub = layout.column(true);
-      if (but->block->handle) {
+      if (but.block->handle) {
         PointerRNA region_ptr = RNA_pointer_create_discrete(
-            id_cast<ID *>(CTX_wm_screen(C)), RNA_Region, but->block->handle->region);
-        sub.context_ptr_set("popup_region", &region_ptr);
+            id_cast<ID *>(CTX_wm_screen(*C)), RNA_Region, but.block->handle->region);
+        sub.context_ptr_set("popup_region", region_ptr);
       }
       sub.op("UI_OT_editsource",
              std::nullopt,
@@ -1390,8 +1388,8 @@ bool popup_context_menu_for_button(bContext *C, Button *but, const wmEvent *even
     }
   }
 
-  if (but->context) {
-    CTX_store_set(C, previous_ctx);
+  if (but.context) {
+    CTX_store_set(*C, previous_ctx);
   }
 
   return popup_menu_end_or_cancel(C, pup);
@@ -1403,7 +1401,7 @@ bool popup_context_menu_for_button(bContext *C, Button *but, const wmEvent *even
 /** \name Panel Context Menu
  * \{ */
 
-int popup_context_menu_for_panel(bContext *C, ARegion *region, Panel *panel)
+int popup_context_menu_for_panel(bContext &C, const ARegion &region, Panel *panel)
 {
   bScreen *screen = CTX_wm_screen(C);
   const bool has_panel_category = panel_category_tabs_is_visible(region);
@@ -1416,16 +1414,16 @@ int popup_context_menu_for_panel(bContext *C, ARegion *region, Panel *panel)
     return WM_UI_HANDLER_CONTINUE;
   }
 
-  if (!BKE_regiontype_uses_category_tabs(region->runtime->type)) {
+  if (!BKE_regiontype_uses_category_tabs(*region.runtime->type)) {
     return WM_UI_HANDLER_CONTINUE;
   }
 
   PointerRNA ptr = RNA_pointer_create_discrete(&screen->id, RNA_Panel, panel);
 
-  PopupMenu *pup = popup_menu_begin(C, IFACE_("Sidebar"), ICON_NONE);
+  PopupMenu &pup = popup_menu_begin(&C, IFACE_("Sidebar"), ICON_NONE);
   Layout &layout = *popup_menu_layout(pup);
 
-  if (BKE_regiontype_uses_panel_categories_search(region->runtime->type)) {
+  if (BKE_regiontype_uses_panel_categories_search(*region.runtime->type)) {
     layout.op("UI_OT_region_start_filter",
               CTX_IFACE_(BLT_I18NCONTEXT_OPERATOR_DEFAULT, "Search..."),
               ICON_VIEWZOOM,
@@ -1434,7 +1432,7 @@ int popup_context_menu_for_panel(bContext *C, ARegion *region, Panel *panel)
     layout.separator();
   }
 
-  if (has_panel_category && panel && panel_can_be_pinned(panel)) {
+  if (has_panel_category && panel && panel_can_be_pinned(*panel)) {
     char tmpstr[80];
     SNPRINTF_UTF8(
         tmpstr, "%s" UI_SEP_CHAR_S "%s", IFACE_("Pin Panel"), IFACE_("Shift Left Mouse"));
@@ -1442,9 +1440,9 @@ int popup_context_menu_for_panel(bContext *C, ARegion *region, Panel *panel)
 
     /* evil, force shortcut flag */
     {
-      Block *block = layout.block();
-      Button *but = block->buttons_ptrs.last().get();
-      but->flag |= BUT_HAS_SEP_CHAR;
+      Block &block = *layout.block();
+      Button &but = *block.buttons_ptrs.last().get();
+      but.flag |= BUT_HAS_SEP_CHAR;
     }
     layout.separator();
   }
@@ -1453,7 +1451,7 @@ int popup_context_menu_for_panel(bContext *C, ARegion *region, Panel *panel)
   layout.prop(
       &prefs_ptr, "show_panel_tabs_compact", UI_ITEM_NONE, IFACE_("Compact Tabs"), ICON_NONE);
   layout.separator();
-  ED_screens_region_flip_menu_create(C, &layout, nullptr);
+  ED_screens_region_flip_menu_create(C, layout, nullptr);
 
   popup_menu_end(C, pup);
   return WM_UI_HANDLER_BREAK;

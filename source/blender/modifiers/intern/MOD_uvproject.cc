@@ -50,33 +50,33 @@ static void init_data(ModifierData *md)
   INIT_DEFAULT_STRUCT_AFTER(umd, modifier);
 }
 
-static void required_data_mask(ModifierData * /*md*/, CustomData_MeshMasks *r_cddata_masks)
+static void required_data_mask(ModifierData * /*md*/, CustomData_MeshMasks &r_cddata_masks)
 {
   /* ask for UV coordinates */
-  r_cddata_masks->lmask |= CD_MASK_PROP_FLOAT2;
+  r_cddata_masks.lmask |= CD_MASK_PROP_FLOAT2;
 }
 
-static void foreach_ID_link(ModifierData *md, Object *ob, IDWalkFunc walk, void *user_data)
+static void foreach_ID_link(ModifierData &md, Object *ob, IDWalkFunc walk, void *user_data)
 {
-  UVProjectModifierData *umd = reinterpret_cast<UVProjectModifierData *>(md);
+  UVProjectModifierData &umd = reinterpret_cast<UVProjectModifierData &>(md);
   for (int i = 0; i < MOD_UVPROJECT_MAXPROJECTORS; i++) {
-    walk(user_data, ob, reinterpret_cast<ID **>(&umd->projectors[i]), IDWALK_CB_NOP);
+    walk(user_data, ob, reinterpret_cast<ID **>(&umd.projectors[i]), IDWALK_CB_NOP);
   }
 }
 
-static void update_depsgraph(ModifierData *md, const ModifierUpdateDepsgraphContext *ctx)
+static void update_depsgraph(ModifierData &md, const ModifierUpdateDepsgraphContext &ctx)
 {
-  UVProjectModifierData *umd = reinterpret_cast<UVProjectModifierData *>(md);
+  const UVProjectModifierData &umd = reinterpret_cast<UVProjectModifierData &>(md);
   bool do_add_own_transform = false;
-  for (int i = 0; i < umd->projectors_num; i++) {
-    if (umd->projectors[i] != nullptr) {
+  for (int i = 0; i < umd.projectors_num; i++) {
+    if (umd.projectors[i] != nullptr) {
       DEG_add_object_relation(
-          ctx->node, umd->projectors[i], DEG_OB_COMP_TRANSFORM, "UV Project Modifier");
+          ctx.node, *umd.projectors[i], DEG_OB_COMP_TRANSFORM, "UV Project Modifier");
       do_add_own_transform = true;
     }
   }
   if (do_add_own_transform) {
-    DEG_add_depends_on_transform_relation(ctx->node, "UV Project Modifier");
+    DEG_add_depends_on_transform_relation(ctx.node, "UV Project Modifier");
   }
 }
 
@@ -111,22 +111,22 @@ static bke::SpanAttributeWriter<float2> get_uv_attribute(Mesh &mesh, const Strin
   return attributes.ensure_for_write_span<float2>(name, bke::AttrDomain::Corner);
 }
 
-static Mesh *uvprojectModifier_do(UVProjectModifierData *umd,
-                                  const ModifierEvalContext * /*ctx*/,
-                                  Object *ob,
+static Mesh *uvprojectModifier_do(UVProjectModifierData &umd,
+                                  const ModifierEvalContext & /*ctx*/,
+                                  const Object *ob,
                                   Mesh *mesh)
 {
   Projector projectors[MOD_UVPROJECT_MAXPROJECTORS];
   int projectors_num = 0;
-  float aspx = umd->aspectx ? umd->aspectx : 1.0f;
-  float aspy = umd->aspecty ? umd->aspecty : 1.0f;
-  float scax = umd->scalex ? umd->scalex : 1.0f;
-  float scay = umd->scaley ? umd->scaley : 1.0f;
+  float aspx = umd.aspectx ? umd.aspectx : 1.0f;
+  float aspy = umd.aspecty ? umd.aspecty : 1.0f;
+  float scax = umd.scalex ? umd.scalex : 1.0f;
+  float scay = umd.scaley ? umd.scaley : 1.0f;
   bool free_uci = false;
 
-  for (int i = 0; i < umd->projectors_num; i++) {
-    if (umd->projectors[i] != nullptr) {
-      projectors[projectors_num++].ob = umd->projectors[i];
+  for (int i = 0; i < umd.projectors_num; i++) {
+    if (umd.projectors[i] != nullptr) {
+      projectors[projectors_num++].ob = umd.projectors[i];
     }
   }
 
@@ -134,7 +134,7 @@ static Mesh *uvprojectModifier_do(UVProjectModifierData *umd,
     return mesh;
   }
 
-  bke::SpanAttributeWriter uv_attribute = get_uv_attribute(*mesh, umd->uvlayer_name);
+  bke::SpanAttributeWriter uv_attribute = get_uv_attribute(*mesh, umd.uvlayer_name);
   if (!uv_attribute) {
     return mesh;
   }
@@ -149,21 +149,21 @@ static Mesh *uvprojectModifier_do(UVProjectModifierData *umd,
     projectors[i].uci = nullptr;
 
     if (projectors[i].ob->type == OB_CAMERA) {
-      const Camera *cam = id_cast<const Camera *>(projectors[i].ob->data);
-      if (cam->type == CAM_PANO) {
-        projectors[i].uci = BKE_uvproject_camera_info(projectors[i].ob, nullptr, aspx, aspy);
-        BKE_uvproject_camera_info_scale(projectors[i].uci, scax, scay);
+      const Camera &cam = *id_cast<const Camera *>(projectors[i].ob->data);
+      if (cam.type == CAM_PANO) {
+        projectors[i].uci = BKE_uvproject_camera_info(*projectors[i].ob, nullptr, aspx, aspy);
+        BKE_uvproject_camera_info_scale(*projectors[i].uci, scax, scay);
         free_uci = true;
       }
       else {
         CameraParams params;
 
         /* setup parameters */
-        BKE_camera_params_init(&params);
-        BKE_camera_params_from_object(&params, projectors[i].ob);
+        BKE_camera_params_init(params);
+        BKE_camera_params_from_object(params, projectors[i].ob);
 
         /* Compute matrix, view-plane, etc. */
-        BKE_camera_params_compute_viewplane(&params, 1, 1, aspx, aspy);
+        BKE_camera_params_compute_viewplane(params, 1, 1, aspx, aspy);
 
         /* scale the view-plane */
         params.viewplane.xmin *= scax;
@@ -171,7 +171,7 @@ static Mesh *uvprojectModifier_do(UVProjectModifierData *umd,
         params.viewplane.ymin *= scay;
         params.viewplane.ymax *= scay;
 
-        BKE_camera_params_compute_matrix(&params);
+        BKE_camera_params_compute_matrix(params);
         mul_m4_m4m4(tmpmat, params.winmat, projectors[i].projmat);
       }
     }
@@ -217,7 +217,7 @@ static Mesh *uvprojectModifier_do(UVProjectModifierData *umd,
       if (projectors[0].uci) {
         for (const int corner : face) {
           const int vert = corner_verts[corner];
-          BKE_uvproject_from_camera(mloop_uv[corner], coords[vert], projectors[0].uci);
+          BKE_uvproject_from_camera(mloop_uv[corner], coords[vert], *projectors[0].uci);
         }
       }
       else {
@@ -231,7 +231,7 @@ static Mesh *uvprojectModifier_do(UVProjectModifierData *umd,
     else {
       /* multiple projectors, select the closest to face normal direction */
       int j;
-      Projector *best_projector;
+      const Projector *best_projector;
       float best_dot;
 
       /* get the untransformed face normal */
@@ -254,7 +254,7 @@ static Mesh *uvprojectModifier_do(UVProjectModifierData *umd,
       if (best_projector->uci) {
         for (const int corner : face) {
           const int vert = corner_verts[corner];
-          BKE_uvproject_from_camera(mloop_uv[corner], coords[vert], best_projector->uci);
+          BKE_uvproject_from_camera(mloop_uv[corner], coords[vert], *best_projector->uci);
         }
       }
       else {
@@ -285,9 +285,9 @@ static Mesh *uvprojectModifier_do(UVProjectModifierData *umd,
 static Mesh *modify_mesh(ModifierData *md, const ModifierEvalContext *ctx, Mesh *mesh)
 {
   Mesh *result;
-  UVProjectModifierData *umd = reinterpret_cast<UVProjectModifierData *>(md);
+  UVProjectModifierData &umd = *reinterpret_cast<UVProjectModifierData *>(md);
 
-  result = uvprojectModifier_do(umd, ctx, ctx->object, mesh);
+  result = uvprojectModifier_do(umd, *ctx, ctx->object, mesh);
 
   return result;
 }
@@ -297,17 +297,17 @@ static void panel_draw(const bContext * /*C*/, Panel *panel)
   ui::Layout &layout = *panel->layout;
 
   PointerRNA ob_ptr;
-  PointerRNA *ptr = modifier_panel_get_property_pointers(panel, &ob_ptr);
+  PointerRNA &ptr = modifier_panel_get_property_pointers(*panel, &ob_ptr);
 
   PointerRNA obj_data_ptr = RNA_pointer_get(&ob_ptr, "data");
 
   layout.use_property_split_set(true);
 
-  layout.prop_search(ptr, "uv_layer", &obj_data_ptr, "uv_layers", std::nullopt, ICON_GROUP_UVS);
+  layout.prop_search(&ptr, "uv_layer", &obj_data_ptr, "uv_layers", std::nullopt, ICON_GROUP_UVS);
 
   /* Aspect and Scale are only used for camera projectors. */
   bool has_camera = false;
-  RNA_BEGIN (ptr, projector_ptr, "projectors") {
+  RNA_BEGIN (&ptr, projector_ptr, "projectors") {
     PointerRNA ob_projector = RNA_pointer_get(&projector_ptr, "object");
     if (ob_projector && RNA_enum_get(&ob_projector, "type") == OB_CAMERA) {
       has_camera = true;
@@ -318,16 +318,16 @@ static void panel_draw(const bContext * /*C*/, Panel *panel)
 
   ui::Layout *sub = &layout.column(true);
   sub->active_set(has_camera);
-  sub->prop(ptr, "aspect_x", UI_ITEM_NONE, std::nullopt, ICON_NONE);
-  sub->prop(ptr, "aspect_y", UI_ITEM_NONE, IFACE_("Y"), ICON_NONE);
+  sub->prop(&ptr, "aspect_x", UI_ITEM_NONE, std::nullopt, ICON_NONE);
+  sub->prop(&ptr, "aspect_y", UI_ITEM_NONE, IFACE_("Y"), ICON_NONE);
 
   sub = &layout.column(true);
   sub->active_set(has_camera);
-  sub->prop(ptr, "scale_x", UI_ITEM_NONE, std::nullopt, ICON_NONE);
-  sub->prop(ptr, "scale_y", UI_ITEM_NONE, IFACE_("Y"), ICON_NONE);
+  sub->prop(&ptr, "scale_x", UI_ITEM_NONE, std::nullopt, ICON_NONE);
+  sub->prop(&ptr, "scale_y", UI_ITEM_NONE, IFACE_("Y"), ICON_NONE);
 
-  layout.prop(ptr, "projector_count", UI_ITEM_NONE, IFACE_("Projectors"), ICON_NONE);
-  RNA_BEGIN (ptr, projector_ptr, "projectors") {
+  layout.prop(&ptr, "projector_count", UI_ITEM_NONE, IFACE_("Projectors"), ICON_NONE);
+  RNA_BEGIN (&ptr, projector_ptr, "projectors") {
     layout.prop(&projector_ptr, "object", UI_ITEM_NONE, std::nullopt, ICON_NONE);
   }
   RNA_END;
@@ -335,7 +335,7 @@ static void panel_draw(const bContext * /*C*/, Panel *panel)
   modifier_error_message_draw(layout, ptr);
 }
 
-static void panel_register(ARegionType *region_type)
+static void panel_register(ARegionType &region_type)
 {
   modifier_panel_register(region_type, eModifierType_UVProject, panel_draw);
 }

@@ -67,9 +67,9 @@ struct TranslateCustomData {
 /** \name Transform (Translation) Element
  * \{ */
 
-static void transdata_elem_translate(const TransInfo *t,
+static void transdata_elem_translate(const TransInfo &t,
                                      const TransDataContainer *tc,
-                                     TransData *td,
+                                     TransData &td,
                                      TransDataExtension *td_ext,
                                      const float3 &snap_source_local,
                                      const float3 &vec,
@@ -91,67 +91,67 @@ static void transdata_elem_translate(const TransInfo *t,
       float3 original_normal;
 
       /* In pose mode, we want to align normals with Y axis of bones. */
-      if (t->options & CTX_POSE_BONE) {
-        original_normal = td->axismtx[1];
+      if (t.options & CTX_POSE_BONE) {
+        original_normal = td.axismtx[1];
       }
       else {
-        original_normal = td->axismtx[2];
+        original_normal = td.axismtx[2];
       }
 
-      if (t->flag & T_POINTS) {
+      if (t.flag & T_POINTS) {
         /* Convert to Global Space since #ElementRotation_ex operates with the matrix in global
          * space. */
-        original_normal = math::transform_direction(float3x3(td->mtx), original_normal);
+        original_normal = math::transform_direction(float3x3(td.mtx), original_normal);
       }
 
-      rotation_between_vecs_to_mat3(mat, original_normal, t->tsnap.snapNormal);
+      rotation_between_vecs_to_mat3(mat, original_normal, t.tsnap.snapNormal);
     }
 
-    ElementRotation_ex(t, tc, td, td_ext, mat, snap_source_local);
+    ElementRotation_ex(t, tc, &td, td_ext, mat, snap_source_local);
 
-    if (td->loc) {
+    if (td.loc) {
       use_rotate_offset = true;
-      sub_v3_v3v3(rotate_offset, td->loc, td->iloc);
+      sub_v3_v3v3(rotate_offset, td.loc, td.iloc);
     }
   }
 
   float tvec[3];
 
-  if (t->con.applyVec) {
-    t->con.applyVec(t, tc, td, vec, tvec);
+  if (t.con.applyVec) {
+    t.con.applyVec(t, tc, &td, vec, tvec);
   }
   else {
     copy_v3_v3(tvec, vec);
   }
 
-  mul_m3_v3(td->smtx, tvec);
+  mul_m3_v3(td.smtx, tvec);
 
   if (use_rotate_offset) {
     add_v3_v3(tvec, rotate_offset);
   }
 
-  if (t->options & CTX_GPENCIL_STROKES) {
+  if (t.options & CTX_GPENCIL_STROKES) {
     /* Grease pencil multi-frame falloff. */
-    float *gp_falloff = static_cast<float *>(td->extra);
+    const float *gp_falloff = static_cast<float *>(td.extra);
     if (gp_falloff != nullptr) {
-      mul_v3_fl(tvec, td->factor * *gp_falloff);
+      mul_v3_fl(tvec, td.factor * *gp_falloff);
     }
     else {
-      mul_v3_fl(tvec, td->factor);
+      mul_v3_fl(tvec, td.factor);
     }
   }
   else {
     /* Proportional editing falloff. */
-    mul_v3_fl(tvec, td->factor);
+    mul_v3_fl(tvec, td.factor);
   }
 
-  protectedTransBits(td->protectflag, tvec);
+  protectedTransBits(td.protectflag, tvec);
 
-  if (td->loc) {
-    add_v3_v3v3(td->loc, td->iloc, tvec);
+  if (td.loc) {
+    add_v3_v3v3(td.loc, td.iloc, tvec);
   }
 
-  constraintTransLim(t, tc, td);
+  constraintTransLim(&t, tc, &td);
 }
 
 /** \} */
@@ -181,8 +181,8 @@ static void headerTranslation(TransInfo *t, const float vec[3], char str[UI_MAX_
     unit.system = USER_UNIT_NONE;
   }
 
-  if (hasNumInput(&t->num)) {
-    outputNumInput(&(t->num), dvec_str[0], t->scene->unit);
+  if (hasNumInput(t->num)) {
+    outputNumInput((t->num), dvec_str[0], t->scene->unit);
     dist = len_v3(t->num.val);
   }
   else {
@@ -195,12 +195,12 @@ static void headerTranslation(TransInfo *t, const float vec[3], char str[UI_MAX_
       eSnapMode autosnap = t->tsnap.mode;
       float ival = TRANS_DATA_CONTAINER_FIRST_OK(t)->center_local[0];
       float val = ival + dvec[0];
-      snapFrameTransform(t, autosnap, ival, val, &val);
+      snapFrameTransform(*t, autosnap, ival, val, val);
       dvec[0] = val - ival;
     }
 
     if (t->flag & T_2D_EDIT) {
-      applyAspectRatio(t, dvec);
+      applyAspectRatio(*t, dvec);
     }
 
     if (t->con.mode & CON_APPLY) {
@@ -281,7 +281,7 @@ static void headerTranslation(TransInfo *t, const float vec[3], char str[UI_MAX_
   }
   else {
     if (t->spacetype == SPACE_NODE) {
-      SpaceNode *snode = t->area->spacedata.first_as<SpaceNode>();
+      const SpaceNode *snode = t->area->spacedata.first_as<SpaceNode>();
       if (U.uiflag & USER_NODE_AUTO_OFFSET) {
         const char *str_dir = (snode->insert_ofs_dir == SNODE_INSERTOFS_DIR_RIGHT) ?
                                   IFACE_("right") :
@@ -320,13 +320,13 @@ static void headerTranslation(TransInfo *t, const float vec[3], char str[UI_MAX_
 /** \name Transform (Translation) Snapping
  * \{ */
 
-static void ApplySnapTranslation(TransInfo *t, float vec[3])
+static void ApplySnapTranslation(TransInfo &t, float vec[3])
 {
   float point[3];
   getSnapPoint(t, point);
 
-  if (t->spacetype == SPACE_SEQ) {
-    if (t->region->regiontype == RGN_TYPE_PREVIEW) {
+  if (t.spacetype == SPACE_SEQ) {
+    if (t.region->regiontype == RGN_TYPE_PREVIEW) {
       snap_sequencer_image_apply_translate(t, vec);
     }
     else {
@@ -334,9 +334,9 @@ static void ApplySnapTranslation(TransInfo *t, float vec[3])
     }
   }
   else {
-    if (t->spacetype == SPACE_VIEW3D) {
-      if (t->options & CTX_PAINT_CURVE) {
-        if (ED_view3d_project_float_global(t->region, point, point, V3D_PROJ_TEST_NOP) !=
+    if (t.spacetype == SPACE_VIEW3D) {
+      if (t.options & CTX_PAINT_CURVE) {
+        if (ED_view3d_project_float_global(*t.region, point, point, V3D_PROJ_TEST_NOP) !=
             V3D_PROJ_RET_OK)
         {
           zero_v3(point); /* No good answer here... */
@@ -344,7 +344,7 @@ static void ApplySnapTranslation(TransInfo *t, float vec[3])
       }
     }
 
-    sub_v3_v3v3(vec, point, t->tsnap.snap_source);
+    sub_v3_v3v3(vec, point, t.tsnap.snap_source);
   }
 }
 static void translate_snap_increment_init(const TransInfo *t)
@@ -370,22 +370,23 @@ static void translate_snap_increment_init(const TransInfo *t)
   }
 }
 
-static bool translate_snap_increment(const TransInfo *t, float *r_val)
+static bool translate_snap_increment(const TransInfo &t, float *r_val)
 {
-  if (!transform_snap_increment_ex(t, (t->con.mode & CON_APPLY) != 0, r_val)) {
+  if (!transform_snap_increment_ex(t, (t.con.mode & CON_APPLY) != 0, r_val)) {
     return false;
   }
 
-  if (t->tsnap.flag & SCE_SNAP_ABS_GRID) {
-    TranslateCustomData *custom_data = static_cast<TranslateCustomData *>(t->custom.mode.data);
+  if (t.tsnap.flag & SCE_SNAP_ABS_GRID) {
+    const TranslateCustomData &custom_data = *static_cast<TranslateCustomData *>(
+        t.custom.mode.data);
 
-    float3 absolute_grid_snap_offset = custom_data->snap_target_grid;
-    transform_snap_increment_ex(t, (t->con.mode & CON_APPLY) != 0, absolute_grid_snap_offset);
-    absolute_grid_snap_offset -= custom_data->snap_target_grid;
+    float3 absolute_grid_snap_offset = custom_data.snap_target_grid;
+    transform_snap_increment_ex(t, (t.con.mode & CON_APPLY) != 0, absolute_grid_snap_offset);
+    absolute_grid_snap_offset -= custom_data.snap_target_grid;
     add_v3_v3(r_val, absolute_grid_snap_offset);
 
-    if (t->con.mode & CON_APPLY) {
-      t->con.applyVec(t, nullptr, nullptr, r_val, r_val);
+    if (t.con.mode & CON_APPLY) {
+      t.con.applyVec(t, nullptr, nullptr, r_val, r_val);
     }
   }
   return true;
@@ -399,11 +400,11 @@ static bool translate_snap_increment(const TransInfo *t, float *r_val)
 
 static void applyTranslationValue(TransInfo *t, const float vec[3])
 {
-  TranslateCustomData *custom_data = static_cast<TranslateCustomData *>(t->custom.mode.data);
+  TranslateCustomData &custom_data = *static_cast<TranslateCustomData *>(t->custom.mode.data);
 
   enum eTranslateRotateMode rotate_mode = TRANSLATE_ROTATE_OFF;
 
-  if (transform_snap_is_active(t) && usingSnappingNormal(t) && validSnappingNormal(t)) {
+  if (transform_snap_is_active(*t) && usingSnappingNormal(*t) && validSnappingNormal(*t)) {
     rotate_mode = TRANSLATE_ROTATE_ON;
   }
 
@@ -418,7 +419,7 @@ static void applyTranslationValue(TransInfo *t, const float vec[3])
        * apply rotation if it was applied (with the snap normal) previously.
        * This is needed because failing to rotate will leave the rotation at the last
        * value used before snapping was disabled. */
-      if (custom_data->prev.rotate_mode == TRANSLATE_ROTATE_ON) {
+      if (custom_data.prev.rotate_mode == TRANSLATE_ROTATE_ON) {
         rotate_mode = TRANSLATE_ROTATE_RESET;
       }
     }
@@ -436,17 +437,17 @@ static void applyTranslationValue(TransInfo *t, const float vec[3])
 
     threading::parallel_for(IndexRange(tc->data_len), 1024, [&](const IndexRange range) {
       for (const int i : range) {
-        TransData *td = &tc->data[i];
+        TransData &td = tc->data[i];
         TransDataExtension *td_ext = tc->data_ext ? &tc->data_ext[i] : nullptr;
-        if (td->flag & TD_SKIP) {
+        if (td.flag & TD_SKIP) {
           continue;
         }
-        transdata_elem_translate(t, tc, td, td_ext, snap_source_local, vec, rotate_mode);
+        transdata_elem_translate(*t, tc, td, td_ext, snap_source_local, vec, rotate_mode);
       }
     });
   }
 
-  custom_data->prev.rotate_mode = rotate_mode;
+  custom_data.prev.rotate_mode = rotate_mode;
 }
 
 static bool clip_uv_transform_translation(TransInfo *t, float vec[2])
@@ -456,15 +457,15 @@ static bool clip_uv_transform_translation(TransInfo *t, float vec[2])
   float base_offset[2] = {0.0f, 0.0f};
 
   /* If tiled image then constrain to correct/closest UDIM tile, else 0-1 UV space. */
-  const SpaceImage *sima = t->area->spacedata.first_as<SpaceImage>();
-  BKE_image_find_nearest_tile_with_offset(sima->image, t->center_global, base_offset);
+  const SpaceImage &sima = *t->area->spacedata.first_as<SpaceImage>();
+  BKE_image_find_nearest_tile_with_offset(sima.image, t->center_global, base_offset);
 
   float min[2], max[2];
   min[0] = min[1] = FLT_MAX;
   max[0] = max[1] = -FLT_MAX;
 
   FOREACH_TRANS_DATA_CONTAINER (t, tc) {
-    for (TransData *td = tc->data; td < tc->data + tc->data_len; td++) {
+    for (const TransData *td = tc->data; td < tc->data + tc->data_len; td++) {
       minmax_v2v2_v2(min, max, td->loc);
     }
   }
@@ -499,13 +500,13 @@ static void applyTranslation(TransInfo *t)
   if (t->flag & T_INPUT_IS_VALUES_FINAL) {
     mul_v3_m3v3(global_dir, t->spacemtx, t->values);
   }
-  else if (applyNumInput(&t->num, global_dir)) {
+  else if (applyNumInput(t->num, global_dir)) {
     if (t->con.mode & CON_APPLY) {
-      constraintNumInput(t, global_dir);
+      constraintNumInput(*t, global_dir);
       mul_v3_m3v3(global_dir, t->spacemtx, global_dir);
     }
     if (t->flag & T_2D_EDIT) {
-      removeAspectRatio(t, global_dir);
+      removeAspectRatio(*t, global_dir);
     }
   }
   else {
@@ -516,17 +517,18 @@ static void applyTranslation(TransInfo *t)
       add_v3_v3(global_dir, values_ofs);
     }
 
-    transform_snap_mixed_apply(t, global_dir);
+    transform_snap_mixed_apply(*t, global_dir);
 
     if (t->con.mode & CON_APPLY) {
       float in[3];
       copy_v3_v3(in, global_dir);
-      t->con.applyVec(t, nullptr, nullptr, in, global_dir);
+      t->con.applyVec(*t, nullptr, nullptr, in, global_dir);
     }
 
     float incr_dir[3];
     copy_v3_v3(incr_dir, global_dir);
-    if (!(transform_snap_is_active(t) && validSnap(t)) && translate_snap_increment(t, incr_dir)) {
+    if (!(transform_snap_is_active(*t) && validSnap(*t)) && translate_snap_increment(*t, incr_dir))
+    {
 
       /* Test for mixed snap with grid. */
       float snap_dist_sq = FLT_MAX;
@@ -555,14 +557,14 @@ static void applyTranslation(TransInfo *t)
   mul_v3_m3v3(t->values_final, t->spacemtx_inv, global_dir);
   headerTranslation(t, (t->con.mode & CON_APPLY) ? t->values_final : global_dir, str);
 
-  recalc_data(t);
+  recalc_data(*t);
   ED_area_status_text(t->area, (str[0] == '\0') ? nullptr : str);
 }
 
-static void applyTranslationMatrix(TransInfo *t, float mat_xform[4][4])
+static void applyTranslationMatrix(TransInfo &t, float mat_xform[4][4])
 {
   float delta[3];
-  mul_v3_m3v3(delta, t->spacemtx, t->values_final);
+  mul_v3_m3v3(delta, t.spacemtx, t.values_final);
   add_v3_v3(mat_xform[3], delta);
 }
 
@@ -578,7 +580,7 @@ static void initTranslation(TransInfo *t, wmOperator * /*op*/)
     return;
   }
 
-  initMouseInputMode(t, &t->mouse, INPUT_VECTOR);
+  initMouseInputMode(*t, t->mouse, INPUT_VECTOR);
 
   t->idx_max = (t->flag & T_2D_EDIT) ? 1 : 2;
   t->num.flag = 0;
@@ -587,11 +589,10 @@ static void initTranslation(TransInfo *t, wmOperator * /*op*/)
   float3 aspect = t->aspect;
   /* Custom aspect for fcurve. */
   if ((t->spacetype == SPACE_GRAPH) && (t->region != nullptr)) {
-    View2D *v2d = &t->region->v2d;
-    Scene *scene = t->scene;
-    SpaceGraph *sipo = t->area->spacedata.first_as<SpaceGraph>();
-    const bool display_seconds = (sipo->mode == SIPO_MODE_ANIMATION) &&
-                                 (sipo->flag & SIPO_DRAWTIME);
+    const View2D &v2d = t->region->v2d;
+    const Scene &scene = *t->scene;
+    const SpaceGraph &sipo = *t->area->spacedata.first_as<SpaceGraph>();
+    const bool display_seconds = (sipo.mode == SIPO_MODE_ANIMATION) && (sipo.flag & SIPO_DRAWTIME);
     aspect[0] = ui::view2d_grid_resolution_x(v2d, scene, display_seconds);
     aspect[1] = ui::view2d_grid_resolution_y__values(v2d, 10);
   }
@@ -615,11 +616,11 @@ static void initTranslation(TransInfo *t, wmOperator * /*op*/)
   }
 
   transform_mode_default_modal_orientation_set(
-      t, (t->options & CTX_CAMERA) ? V3D_ORIENT_VIEW : V3D_ORIENT_GLOBAL);
+      *t, (t->options & CTX_CAMERA) ? V3D_ORIENT_VIEW : V3D_ORIENT_GLOBAL);
 
-  TranslateCustomData *custom_data = MEM_new_zeroed<TranslateCustomData>(__func__);
-  custom_data->prev.rotate_mode = TRANSLATE_ROTATE_OFF;
-  t->custom.mode.data = custom_data;
+  TranslateCustomData &custom_data = *MEM_new_zeroed<TranslateCustomData>(__func__);
+  custom_data.prev.rotate_mode = TRANSLATE_ROTATE_OFF;
+  t->custom.mode.data = &custom_data;
   t->custom.mode.use_free = true;
 
   translate_snap_increment_init(t);

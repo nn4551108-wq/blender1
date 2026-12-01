@@ -102,7 +102,7 @@ static const PyC_StringEnumItems pygpu_shader_config_items[] = {
     {0, nullptr},
 };
 
-static int pygpu_shader_uniform_location_get(gpu::Shader *shader,
+static int pygpu_shader_uniform_location_get(const gpu::Shader &shader,
                                              const char *name,
                                              const char *error_prefix)
 {
@@ -152,7 +152,7 @@ static PyObject *pygpu_shader_uniform_from_name(BPyGPUShader *self, PyObject *ar
   }
 
   const int uniform = pygpu_shader_uniform_location_get(
-      self->shader, name, "GPUShader.get_uniform");
+      *self->shader, name, "GPUShader.get_uniform");
 
   if (uniform == -1) {
     return nullptr;
@@ -179,7 +179,7 @@ static PyObject *pygpu_shader_uniform_block_from_name(BPyGPUShader *self, PyObje
     return nullptr;
   }
 
-  const int uniform = GPU_shader_get_uniform_block(self->shader, name);
+  const int uniform = GPU_shader_get_uniform_block(*self->shader, name);
 
   if (uniform == -1) {
     PyErr_Format(PyExc_ValueError, "GPUShader.get_uniform_block: uniform %.32s not found", name);
@@ -192,13 +192,13 @@ static PyObject *pygpu_shader_uniform_block_from_name(BPyGPUShader *self, PyObje
 static bool pygpu_shader_uniform_vector_impl(PyObject *args,
                                              int elem_size,
                                              int *r_location,
-                                             int *r_length,
-                                             int *r_count,
-                                             Py_buffer *r_pybuffer)
+                                             int &r_length,
+                                             int &r_count,
+                                             Py_buffer &r_pybuffer)
 {
   PyObject *buffer;
 
-  *r_count = 1;
+  r_count = 1;
   if (!PyArg_ParseTuple(args,
                         "i" /* `location` */
                         "O" /* `buffer` */
@@ -208,21 +208,21 @@ static bool pygpu_shader_uniform_vector_impl(PyObject *args,
                         ":GPUShader.uniform_vector_*",
                         r_location,
                         &buffer,
-                        r_length,
-                        r_count))
+                        &r_length,
+                        &r_count))
   {
     return false;
   }
 
-  if (PyObject_GetBuffer(buffer, r_pybuffer, PyBUF_SIMPLE) == -1) {
+  if (PyObject_GetBuffer(buffer, &r_pybuffer, PyBUF_SIMPLE) == -1) {
     /* PyObject_GetBuffer raise a PyExc_BufferError */
     return false;
   }
 
-  if (r_pybuffer->len < (*r_length * *r_count * elem_size)) {
+  if (r_pybuffer.len < (r_length * r_count * elem_size)) {
     PyErr_SetString(PyExc_OverflowError,
                     "GPUShader.uniform_vector_*: buffer size smaller than required.");
-    PyBuffer_Release(r_pybuffer);
+    PyBuffer_Release(&r_pybuffer);
     return false;
   }
 
@@ -258,15 +258,13 @@ static PyObject *pygpu_shader_uniform_vector_float(BPyGPUShader *self, PyObject 
 
   Py_buffer pybuffer;
 
-  if (!pygpu_shader_uniform_vector_impl(
-          args, sizeof(float), &location, &length, &count, &pybuffer))
-  {
+  if (!pygpu_shader_uniform_vector_impl(args, sizeof(float), &location, length, count, pybuffer)) {
     return nullptr;
   }
 
   GPU_shader_bind(self->shader);
   GPU_shader_uniform_float_ex(
-      self->shader, location, length, count, static_cast<const float *>(pybuffer.buf));
+      *self->shader, location, length, count, static_cast<const float *>(pybuffer.buf));
 
   PyBuffer_Release(&pybuffer);
 
@@ -294,8 +292,7 @@ static PyObject *pygpu_shader_uniform_vector_int(BPyGPUShader *self, PyObject *a
 
   Py_buffer pybuffer;
 
-  if (!pygpu_shader_uniform_vector_impl(args, sizeof(int), &location, &length, &count, &pybuffer))
-  {
+  if (!pygpu_shader_uniform_vector_impl(args, sizeof(int), &location, length, count, pybuffer)) {
     return nullptr;
   }
 
@@ -377,7 +374,7 @@ static PyObject *pygpu_shader_uniform_bool(BPyGPUShader *self, PyObject *args)
     return nullptr;
   }
 
-  const int location = pygpu_shader_uniform_location_get(self->shader, params.id, error_prefix);
+  const int location = pygpu_shader_uniform_location_get(*self->shader, params.id, error_prefix);
 
   if (location == -1) {
     return nullptr;
@@ -455,14 +452,14 @@ static PyObject *pygpu_shader_uniform_float(BPyGPUShader *self, PyObject *args)
     return nullptr;
   }
 
-  const int location = pygpu_shader_uniform_location_get(self->shader, params.id, error_prefix);
+  const int location = pygpu_shader_uniform_location_get(*self->shader, params.id, error_prefix);
 
   if (location == -1) {
     return nullptr;
   }
 
   GPU_shader_bind(self->shader);
-  GPU_shader_uniform_float_ex(self->shader, location, length, 1, values);
+  GPU_shader_uniform_float_ex(*self->shader, location, length, 1, values);
 
   Py_RETURN_NONE;
 }
@@ -535,7 +532,7 @@ static PyObject *pygpu_shader_uniform_int(BPyGPUShader *self, PyObject *args)
     return nullptr;
   }
 
-  const int location = pygpu_shader_uniform_location_get(self->shader, params.id, error_prefix);
+  const int location = pygpu_shader_uniform_location_get(*self->shader, params.id, error_prefix);
 
   if (location == -1) {
     return nullptr;
@@ -654,7 +651,7 @@ static PyObject *pygpu_shader_uniform_block(BPyGPUShader *self, PyObject *args)
   }
 
   GPU_shader_bind(self->shader);
-  GPU_uniformbuf_bind(py_ubo->ubo, binding);
+  GPU_uniformbuf_bind(*py_ubo->ubo, binding);
 
   Py_RETURN_NONE;
 }
@@ -680,7 +677,7 @@ static PyObject *pygpu_shader_storage_block(BPyGPUShader *self, PyObject *args)
     return nullptr;
   }
 
-  int binding = GPU_shader_get_ssbo_binding(self->shader, name);
+  int binding = GPU_shader_get_ssbo_binding(*self->shader, name);
   if (binding == -1) {
     PyErr_SetString(
         PyExc_BufferError,
@@ -689,7 +686,7 @@ static PyObject *pygpu_shader_storage_block(BPyGPUShader *self, PyObject *args)
   }
 
   GPU_shader_bind(self->shader);
-  GPU_storagebuf_bind(py_ssbo->ssbo, binding);
+  GPU_storagebuf_bind(*py_ssbo->ssbo, binding);
 
   Py_RETURN_NONE;
 }
@@ -712,7 +709,7 @@ static PyObject *pygpu_shader_attr_from_name(BPyGPUShader *self, PyObject *arg)
     return nullptr;
   }
 
-  const int attr = GPU_shader_get_attribute(self->shader, name);
+  const int attr = GPU_shader_get_attribute(*self->shader, name);
 
   if (attr == -1) {
     PyErr_Format(PyExc_ValueError, "GPUShader.attr_from_name: attribute %.32s not found", name);
@@ -739,15 +736,15 @@ static PyObject *pygpu_shader_format_calc(BPyGPUShader *self, PyObject * /*arg*/
     GPU_vertformat_clear(&ret->fmt);
 
     /* WORKAROUND: Special case for POLYLINE shader. */
-    if (GPU_shader_get_ssbo_binding(self->shader, "pos") >= 0) {
-      GPU_vertformat_attr_add(&ret->fmt, "pos", gpu::VertAttrType::SFLOAT_32_32_32);
+    if (GPU_shader_get_ssbo_binding(*self->shader, "pos") >= 0) {
+      GPU_vertformat_attr_add(ret->fmt, "pos", gpu::VertAttrType::SFLOAT_32_32_32);
     }
-    if (GPU_shader_get_ssbo_binding(self->shader, "color") >= 0) {
-      GPU_vertformat_attr_add(&ret->fmt, "color", gpu::VertAttrType::SFLOAT_32_32_32_32);
+    if (GPU_shader_get_ssbo_binding(*self->shader, "color") >= 0) {
+      GPU_vertformat_attr_add(ret->fmt, "color", gpu::VertAttrType::SFLOAT_32_32_32_32);
     }
   }
   else {
-    GPU_vertformat_from_shader(&ret->fmt, self->shader);
+    GPU_vertformat_from_shader(ret->fmt, *self->shader);
   }
   return reinterpret_cast<PyObject *>(ret);
 }
@@ -771,13 +768,13 @@ static PyObject *pygpu_shader_attrs_info_get(BPyGPUShader *self, PyObject * /*ar
 
   if (bpygpu_shader_is_polyline(self->shader)) {
     /* WORKAROUND: Special case for POLYLINE shader. Check the SSBO inputs as attributes. */
-    uint input_len = GPU_shader_get_ssbo_input_len(self->shader);
+    uint input_len = GPU_shader_get_ssbo_input_len(*self->shader);
 
     /* Skip "gpu_index_buf". */
     input_len -= 1;
     ret = PyTuple_New(input_len);
     while (attrs_added < input_len) {
-      if (!GPU_shader_get_ssbo_input_info(self->shader, location_test++, name)) {
+      if (!GPU_shader_get_ssbo_input_info(*self->shader, location_test++, name)) {
         continue;
       }
       if (STREQ(name, "gpu_index_buf")) {
@@ -804,11 +801,11 @@ static PyObject *pygpu_shader_attrs_info_get(BPyGPUShader *self, PyObject * /*ar
     }
   }
   else {
-    uint attr_len = GPU_shader_get_attribute_len(self->shader);
+    uint attr_len = GPU_shader_get_attribute_len(*self->shader);
 
     ret = PyTuple_New(attr_len);
     while (attrs_added < attr_len) {
-      if (!GPU_shader_get_attribute_info(self->shader, location_test++, name, &type)) {
+      if (!GPU_shader_get_attribute_info(*self->shader, location_test++, name, type)) {
         continue;
       }
       PyObject *py_type;
@@ -917,7 +914,7 @@ PyDoc_STRVAR(
     ":type: str\n");
 static PyObject *pygpu_shader_name(BPyGPUShader *self, void * /*closure*/)
 {
-  return PyUnicode_FromString(GPU_shader_get_name(self->shader));
+  return PyUnicode_FromString(GPU_shader_get_name(*self->shader));
 }
 
 PyDoc_STRVAR(
@@ -1083,7 +1080,7 @@ static PyObject *pygpu_shader_from_builtin(PyObject * /*self*/, PyObject *args, 
     return nullptr;
   }
 
-  return BPyGPUShader_CreatePyObject(shader, true);
+  return BPyGPUShader_CreatePyObject(*shader, true);
 }
 
 PyDoc_STRVAR(
@@ -1118,7 +1115,7 @@ static PyObject *pygpu_shader_create_from_info(BPyGPUShader * /*self*/, BPyGPUSh
     return nullptr;
   }
 
-  return BPyGPUShader_CreatePyObject(shader, false);
+  return BPyGPUShader_CreatePyObject(*shader, false);
 }
 
 #ifdef __GNUC__
@@ -1191,12 +1188,12 @@ static PyModuleDef pygpu_shader_module_def = {
 /** \name Public API
  * \{ */
 
-PyObject *BPyGPUShader_CreatePyObject(gpu::Shader *shader, bool is_builtin)
+PyObject *BPyGPUShader_CreatePyObject(gpu::Shader &shader, bool is_builtin)
 {
   BPyGPUShader *self;
 
   self = PyObject_New(BPyGPUShader, &BPyGPUShader_Type);
-  self->shader = shader;
+  self->shader = &shader;
   self->is_builtin = is_builtin;
 
   return reinterpret_cast<PyObject *>(self);
@@ -1211,7 +1208,7 @@ PyObject *bpygpu_shader_init()
   return submodule;
 }
 
-bool bpygpu_shader_is_polyline(gpu::Shader *shader)
+bool bpygpu_shader_is_polyline(const gpu::Shader *shader)
 {
   return ELEM(shader,
               GPU_shader_get_builtin_shader(GPU_SHADER_3D_POLYLINE_FLAT_COLOR),

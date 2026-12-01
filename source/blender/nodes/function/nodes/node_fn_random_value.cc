@@ -72,9 +72,9 @@ static void node_layout(ui::Layout &layout, bContext * /*C*/, PointerRNA *ptr)
 
 static void fn_node_random_value_init(bNodeTree * /*tree*/, bNode *node)
 {
-  NodeRandomValue *data = MEM_new<NodeRandomValue>(__func__);
-  data->data_type = CD_PROP_FLOAT;
-  node->storage = data;
+  NodeRandomValue &data = *MEM_new<NodeRandomValue>(__func__);
+  data.data_type = CD_PROP_FLOAT;
+  node->storage = &data;
 }
 
 static std::optional<eCustomDataType> node_type_from_other_socket(const bNodeSocket &socket)
@@ -219,27 +219,27 @@ static const char *gpu_shader_get_name(const eCustomDataType data_type)
   return nullptr;
 }
 
-static int node_gpu_material(GPUMaterial *mat,
-                             bNode *node,
+static int node_gpu_material(GPUMaterial &mat,
+                             bNode &node,
                              bNodeExecData * /*execdata*/,
                              GPUNodeStack *in,
                              GPUNodeStack *out)
 {
-  const NodeRandomValue &storage = node_storage(*node);
+  const NodeRandomValue &storage = node_storage(node);
   const char *name = gpu_shader_get_name(eCustomDataType(storage.data_type));
 
   if (name == nullptr) {
     return 0;
   }
 
-  return GPU_stack_link(mat, node, name, in, out);
+  return GPU_stack_link(mat, &node, name, in, out);
 }
 
 static void node_register()
 {
   static bke::bNodeType ntype;
 
-  fn_cmp_node_type_base(&ntype, "FunctionNodeRandomValue"_ustr, FN_NODE_RANDOM_VALUE);
+  fn_cmp_node_type_base(ntype, "FunctionNodeRandomValue"_ustr, FN_NODE_RANDOM_VALUE);
   ntype.ui_name = "Random Value";
   ntype.ui_description = "Output a randomized value";
   ntype.enum_name_legacy = "RANDOM_VALUE";

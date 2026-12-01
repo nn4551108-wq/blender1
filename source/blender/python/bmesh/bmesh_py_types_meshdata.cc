@@ -84,9 +84,9 @@ static int bpy_bmloopuv_uv_set(BPy_BMLoopUV *self, PyObject *value, void * /*clo
   return -1;
 }
 
-static bool bpy_bmloopuv_pin_uv_ok_or_error(const BPy_BMLoopUV *self)
+static bool bpy_bmloopuv_pin_uv_ok_or_error(const BPy_BMLoopUV &self)
 {
-  if (self->pin == nullptr) {
+  if (self.pin == nullptr) {
     PyErr_SetString(PyExc_RuntimeError,
                     "active uv layer has no associated pin layer. This is a bug!");
     return false;
@@ -104,7 +104,7 @@ PyDoc_STRVAR(
 static PyObject *bpy_bmloopuv_pin_uv_get(BPy_BMLoopUV *self, void * /*closure*/)
 {
   /* A non existing pin layer means nothing is currently pinned. */
-  if (!bpy_bmloopuv_pin_uv_ok_or_error(self)) [[unlikely]] {
+  if (!bpy_bmloopuv_pin_uv_ok_or_error(*self)) [[unlikely]] {
     return nullptr;
   }
   return PyBool_FromLong(*self->pin);
@@ -118,7 +118,7 @@ static int bpy_bmloopuv_pin_uv_set(BPy_BMLoopUV *self, PyObject *value, void * /
    * existing python objects. So for now lazy allocation isn't done and self->pin should
    * never be nullptr. */
   BLI_assert(self->pin);
-  if (!bpy_bmloopuv_pin_uv_ok_or_error(self)) [[unlikely]] {
+  if (!bpy_bmloopuv_pin_uv_ok_or_error(*self)) [[unlikely]] {
     return -1;
   }
   *self->pin = PyC_Long_AsBool(value);
@@ -157,34 +157,34 @@ static void bm_init_types_bmloopuv()
   PyType_Ready(&BPy_BMLoopUV_Type);
 }
 
-int BPy_BMLoopUV_AssignPyObject(BMesh *bm, BMLoop *loop, PyObject *value)
+int BPy_BMLoopUV_AssignPyObject(const BMesh *bm, BMLoop *loop, PyObject *value)
 {
   if (!BPy_BMLoopUV_Check(value)) [[unlikely]] {
     PyErr_Format(PyExc_TypeError, "expected BMLoopUV, not a %.200s", Py_TYPE(value)->tp_name);
     return -1;
   }
 
-  BPy_BMLoopUV *src = reinterpret_cast<BPy_BMLoopUV *>(value);
-  const BMUVOffsets offsets = BM_uv_map_offsets_get(bm);
+  const BPy_BMLoopUV &src = *reinterpret_cast<BPy_BMLoopUV *>(value);
+  const BMUVOffsets offsets = BM_uv_map_offsets_get(*bm);
 
   float *luv = BM_ELEM_CD_GET_FLOAT_P(loop, offsets.uv);
-  copy_v2_v2(luv, src->uv);
-  if (src->pin) {
-    BM_ELEM_CD_SET_BOOL(loop, offsets.pin, *src->pin);
+  copy_v2_v2(luv, src.uv);
+  if (src.pin) {
+    BM_ELEM_CD_SET_BOOL(loop, offsets.pin, *src.pin);
   }
   return 0;
 }
 
-PyObject *BPy_BMLoopUV_CreatePyObject(BMesh *bm, BMLoop *loop, int layer)
+PyObject &BPy_BMLoopUV_CreatePyObject(const BMesh &bm, BMLoop *loop, int layer)
 {
-  BPy_BMLoopUV *self = PyObject_New(BPy_BMLoopUV, &BPy_BMLoopUV_Type);
+  BPy_BMLoopUV &self = *PyObject_New(BPy_BMLoopUV, &BPy_BMLoopUV_Type);
 
   const BMUVOffsets offsets = BM_uv_map_offsets_from_layer(bm, layer);
 
-  self->uv = BM_ELEM_CD_GET_FLOAT_P(loop, offsets.uv);
-  self->pin = offsets.pin >= 0 ? BM_ELEM_CD_GET_BOOL_P(loop, offsets.pin) : nullptr;
+  self.uv = BM_ELEM_CD_GET_FLOAT_P(loop, offsets.uv);
+  self.pin = offsets.pin >= 0 ? BM_ELEM_CD_GET_BOOL_P(loop, offsets.pin) : nullptr;
 
-  return reinterpret_cast<PyObject *>(self);
+  return reinterpret_cast<PyObject &>(self);
 }
 
 /* --- End Mesh Loop UV --- */
@@ -332,57 +332,57 @@ static void bm_init_types_bmvertskin()
   PyType_Ready(&BPy_BMVertSkin_Type);
 }
 
-int BPy_BMVertSkin_AssignPyObject(BMesh *bm, BMVert *vert, PyObject *value)
+int BPy_BMVertSkin_AssignPyObject(const BMesh *bm, BMVert *vert, PyObject *value)
 {
   if (!BPy_BMVertSkin_Check(value)) [[unlikely]] {
     PyErr_Format(PyExc_TypeError, "expected BMVertSkin, not a %.200s", Py_TYPE(value)->tp_name);
     return -1;
   }
 
-  BPy_BMVertSkin *src = reinterpret_cast<BPy_BMVertSkin *>(value);
+  const BPy_BMVertSkin &src = *reinterpret_cast<BPy_BMVertSkin *>(value);
 
   const int cd_radius_offset = CustomData_get_offset_named(
-      &bm->vdata, CD_PROP_FLOAT2, "skin_modifier_radius");
-  *static_cast<float2 *>(BM_ELEM_CD_GET_VOID_P(vert, cd_radius_offset)) = *src->radius;
+      bm->vdata, CD_PROP_FLOAT2, "skin_modifier_radius");
+  *static_cast<float2 *>(BM_ELEM_CD_GET_VOID_P(vert, cd_radius_offset)) = *src.radius;
 
-  if (src->root) {
+  if (src.root) {
     const int cd_root_offset = CustomData_get_offset_named(
-        &bm->vdata, CD_PROP_BOOL, "skin_modifier_root");
+        bm->vdata, CD_PROP_BOOL, "skin_modifier_root");
     if (cd_root_offset != -1) {
-      BM_ELEM_CD_SET_BOOL(vert, cd_root_offset, *src->root);
+      BM_ELEM_CD_SET_BOOL(vert, cd_root_offset, *src.root);
     }
   }
-  if (src->loose) {
+  if (src.loose) {
     const int cd_loose_offset = CustomData_get_offset_named(
-        &bm->vdata, CD_PROP_BOOL, "skin_modifier_loose");
+        bm->vdata, CD_PROP_BOOL, "skin_modifier_loose");
     if (cd_loose_offset != -1) {
-      BM_ELEM_CD_SET_BOOL(vert, cd_loose_offset, *src->loose);
+      BM_ELEM_CD_SET_BOOL(vert, cd_loose_offset, *src.loose);
     }
   }
 
   return 0;
 }
 
-PyObject *BPy_BMVertSkin_CreatePyObject(BMesh *bm, BMVert *vert)
+PyObject &BPy_BMVertSkin_CreatePyObject(const BMesh &bm, BMVert *vert)
 {
-  BPy_BMVertSkin *self = PyObject_New(BPy_BMVertSkin, &BPy_BMVertSkin_Type);
+  BPy_BMVertSkin &self = *PyObject_New(BPy_BMVertSkin, &BPy_BMVertSkin_Type);
 
   const int cd_radius_offset = CustomData_get_offset_named(
-      &bm->vdata, CD_PROP_FLOAT2, "skin_modifier_radius");
+      bm.vdata, CD_PROP_FLOAT2, "skin_modifier_radius");
   const int cd_root_offset = CustomData_get_offset_named(
-      &bm->vdata, CD_PROP_BOOL, "skin_modifier_root");
+      bm.vdata, CD_PROP_BOOL, "skin_modifier_root");
   const int cd_loose_offset = CustomData_get_offset_named(
-      &bm->vdata, CD_PROP_BOOL, "skin_modifier_loose");
+      bm.vdata, CD_PROP_BOOL, "skin_modifier_loose");
 
-  self->radius = static_cast<float2 *>(BM_ELEM_CD_GET_VOID_P(vert, cd_radius_offset));
-  self->root = cd_root_offset != -1 ?
-                   static_cast<bool *>(BM_ELEM_CD_GET_VOID_P(vert, cd_root_offset)) :
+  self.radius = static_cast<float2 *>(BM_ELEM_CD_GET_VOID_P(vert, cd_radius_offset));
+  self.root = cd_root_offset != -1 ?
+                  static_cast<bool *>(BM_ELEM_CD_GET_VOID_P(vert, cd_root_offset)) :
+                  nullptr;
+  self.loose = cd_loose_offset != -1 ?
+                   static_cast<bool *>(BM_ELEM_CD_GET_VOID_P(vert, cd_loose_offset)) :
                    nullptr;
-  self->loose = cd_loose_offset != -1 ?
-                    static_cast<bool *>(BM_ELEM_CD_GET_VOID_P(vert, cd_loose_offset)) :
-                    nullptr;
 
-  return reinterpret_cast<PyObject *>(self);
+  return reinterpret_cast<PyObject &>(self);
 }
 
 /* --- End Mesh Vert Skin --- */
@@ -397,14 +397,14 @@ PyObject *BPy_BMVertSkin_CreatePyObject(BMesh *bm, BMVert *vert)
 #define MLOOPCOL_FROM_CAPSULE(color_capsule) \
   ((MLoopCol *)PyCapsule_GetPointer(color_capsule, nullptr))
 
-static void mloopcol_to_float(const MLoopCol *mloopcol, float r_col[4])
+static void mloopcol_to_float(const MLoopCol &mloopcol, float r_col[4])
 {
-  rgba_uchar_to_float(r_col, static_cast<const uchar *>(&mloopcol->r));
+  rgba_uchar_to_float(r_col, static_cast<const uchar *>(&mloopcol.r));
 }
 
-static void mloopcol_from_float(MLoopCol *mloopcol, const float col[4])
+static void mloopcol_from_float(MLoopCol &mloopcol, const float col[4])
 {
-  rgba_float_to_uchar(static_cast<uchar *>(&mloopcol->r), col);
+  rgba_float_to_uchar(static_cast<uchar *>(&mloopcol.r), col);
 }
 
 static uchar mathutils_bmloopcol_cb_index = -1;
@@ -417,14 +417,14 @@ static int mathutils_bmloopcol_check(BaseMathObject * /*bmo*/)
 
 static int mathutils_bmloopcol_get(BaseMathObject *bmo, int /*subtype*/)
 {
-  MLoopCol *mloopcol = MLOOPCOL_FROM_CAPSULE(bmo->cb_user);
+  const MLoopCol &mloopcol = *MLOOPCOL_FROM_CAPSULE(bmo->cb_user);
   mloopcol_to_float(mloopcol, bmo->data);
   return 0;
 }
 
 static int mathutils_bmloopcol_set(BaseMathObject *bmo, int /*subtype*/)
 {
-  MLoopCol *mloopcol = MLOOPCOL_FROM_CAPSULE(bmo->cb_user);
+  MLoopCol &mloopcol = *MLOOPCOL_FROM_CAPSULE(bmo->cb_user);
   mloopcol_from_float(mloopcol, bmo->data);
   return 0;
 }
@@ -465,7 +465,7 @@ static void bm_init_types_bmloopcol()
   mathutils_bmloopcol_cb_index = Mathutils_RegisterCallback(&mathutils_bmloopcol_cb);
 }
 
-int BPy_BMLoopColor_AssignPyObject(MLoopCol *mloopcol, PyObject *value)
+int BPy_BMLoopColor_AssignPyObject(MLoopCol &mloopcol, PyObject *value)
 {
   float tvec[4];
   if (mathutils_array_parse(tvec, 4, 4, value, "BMLoopCol") != -1) {
@@ -539,7 +539,7 @@ static PyObject *bpy_bmdeformvert_subscript(BPy_BMDeformVert *self, PyObject *ke
       return nullptr;
     }
 
-    MDeformWeight *dw = BKE_defvert_find_index(self->data, i);
+    const MDeformWeight *dw = BKE_defvert_find_index(self->data, i);
 
     if (dw == nullptr) {
       PyErr_SetString(PyExc_KeyError,
@@ -583,12 +583,12 @@ static int bpy_bmdeformvert_ass_subscript(BPy_BMDeformVert *self, PyObject *key,
         return -1;
       }
 
-      MDeformWeight *dw = BKE_defvert_ensure_index(self->data, i);
-      dw->weight = clamp_f(f, 0.0f, 1.0f);
+      MDeformWeight &dw = *BKE_defvert_ensure_index(self->data, i);
+      dw.weight = clamp_f(f, 0.0f, 1.0f);
     }
     else {
       /* Handle `del dvert[group_index]`. */
-      MDeformWeight *dw = BKE_defvert_find_index(self->data, i);
+      const MDeformWeight *dw = BKE_defvert_find_index(self->data, i);
 
       if (dw == nullptr) {
         PyErr_SetString(PyExc_KeyError,
@@ -658,7 +658,7 @@ static PyObject *bpy_bmdeformvert_keys(BPy_BMDeformVert *self)
 {
   PyObject *ret;
   int i;
-  MDeformWeight *dw = self->data->dw;
+  const MDeformWeight *dw = self->data->dw;
 
   ret = PyList_New(self->data->totweight);
   for (i = 0; i < self->data->totweight; i++, dw++) {
@@ -682,7 +682,7 @@ static PyObject *bpy_bmdeformvert_values(BPy_BMDeformVert *self)
 {
   PyObject *ret;
   int i;
-  MDeformWeight *dw = self->data->dw;
+  const MDeformWeight *dw = self->data->dw;
 
   ret = PyList_New(self->data->totweight);
   for (i = 0; i < self->data->totweight; i++, dw++) {
@@ -707,7 +707,7 @@ static PyObject *bpy_bmdeformvert_items(BPy_BMDeformVert *self)
   PyObject *ret;
   PyObject *item;
   int i;
-  MDeformWeight *dw = self->data->dw;
+  const MDeformWeight *dw = self->data->dw;
 
   ret = PyList_New(self->data->totweight);
   for (i = 0; i < self->data->totweight; i++, dw++) {
@@ -750,7 +750,7 @@ static PyObject *bpy_bmdeformvert_get(BPy_BMDeformVert *self, PyObject *args)
     return nullptr;
   }
 
-  MDeformWeight *dw = BKE_defvert_find_index(self->data, key);
+  const MDeformWeight *dw = BKE_defvert_find_index(self->data, key);
 
   if (dw) {
     return PyFloat_FromDouble(dw->weight);
@@ -767,7 +767,7 @@ PyDoc_STRVAR(
     "   Clears all weights.\n");
 static PyObject *bpy_bmdeformvert_clear(BPy_BMDeformVert *self)
 {
-  BKE_defvert_clear(self->data);
+  BKE_defvert_clear(*self->data);
 
   Py_RETURN_NONE;
 }
@@ -835,25 +835,25 @@ static void bm_init_types_bmdvert()
   PyType_Ready(&BPy_BMDeformVert_Type);
 }
 
-int BPy_BMDeformVert_AssignPyObject(MDeformVert *dvert, PyObject *value)
+int BPy_BMDeformVert_AssignPyObject(MDeformVert &dvert, PyObject *value)
 {
   if (!BPy_BMDeformVert_Check(value)) [[unlikely]] {
     PyErr_Format(PyExc_TypeError, "expected BMDeformVert, not a %.200s", Py_TYPE(value)->tp_name);
     return -1;
   }
 
-  MDeformVert *dvert_src = (reinterpret_cast<BPy_BMDeformVert *>(value))->data;
-  if (dvert != dvert_src) [[likely]] {
-    BKE_defvert_copy(dvert, dvert_src);
+  const MDeformVert *dvert_src = (reinterpret_cast<BPy_BMDeformVert *>(value))->data;
+  if (&dvert != dvert_src) [[likely]] {
+    BKE_defvert_copy(dvert, *dvert_src);
   }
   return 0;
 }
 
-PyObject *BPy_BMDeformVert_CreatePyObject(MDeformVert *dvert)
+PyObject &BPy_BMDeformVert_CreatePyObject(MDeformVert &dvert)
 {
-  BPy_BMDeformVert *self = PyObject_New(BPy_BMDeformVert, &BPy_BMDeformVert_Type);
-  self->data = dvert;
-  return reinterpret_cast<PyObject *>(self);
+  BPy_BMDeformVert &self = *PyObject_New(BPy_BMDeformVert, &BPy_BMDeformVert_Type);
+  self.data = &dvert;
+  return reinterpret_cast<PyObject &>(self);
 }
 
 /* --- End Mesh Deform Vert --- */

@@ -171,7 +171,7 @@ struct NeumannBoundaryOp {
   void operator()(const openvdb::Coord &ijk,
                   const openvdb::Coord &neighbor,
                   double &source,
-                  double & /*diagonal*/) const
+                  const double & /*diagonal*/) const
   {
     const openvdb::math::Vec3s normal = neighbor.asVec3s() - ijk.asVec3s();
     const openvdb::math::Vec3s gradient = gradient_transform_.transform(
@@ -475,7 +475,7 @@ static void node_geo_exec(GeoNodeExecParams params)
 static void node_register()
 {
   static blender::bke::bNodeType ntype;
-  geo_node_type_base(&ntype, "GeometryNodeGridSolvePoisson"_ustr);
+  geo_node_type_base(ntype, "GeometryNodeGridSolvePoisson"_ustr);
   ntype.ui_name = "Grid Solve Poisson";
   ntype.ui_description =
       "Solve the Poisson equation for a scalar field. Computes a grid whose Laplacian equals the "

@@ -16,7 +16,7 @@ class USDHairWriter : public USDAbstractWriter {
   void do_write(HierarchyContext &context) override;
   void assign_material(const HierarchyContext &context,
                        const pxr::UsdGeomBasisCurves &curves,
-                       const int material_slot);
+                       const int material_slot) const;
   bool check_is_animated(const HierarchyContext &context) const override;
 };
 

@@ -66,7 +66,7 @@ Bitmap *create_bitmap(const int2 &size)
   return bm;
 }
 
-void free_bitmap(Bitmap *bm)
+void free_bitmap(const Bitmap *bm)
 {
   if (bm != nullptr) {
     MEM_delete(bm->map);
@@ -74,29 +74,29 @@ void free_bitmap(Bitmap *bm)
   MEM_SAFE_DELETE(bm);
 }
 
-ImBuf *bitmap_to_image(const Bitmap &bm)
+ImBuf &bitmap_to_image(const Bitmap &bm)
 {
   constexpr int BM_WORDSIZE = int(sizeof(potrace_word));
   constexpr int BM_WORDBITS = 8 * BM_WORDSIZE;
   constexpr potrace_word BM_HIBIT = potrace_word(1) << (BM_WORDBITS - 1);
 
   const int2 size = {bm.w, bm.h};
-  ImBuf *ibuf = IMB_allocImBuf(size.x, size.y, ImBufFlags::ByteData);
-  BLI_assert(ibuf->byte_data() != nullptr);
+  ImBuf &ibuf = *IMB_allocImBuf(size.x, size.y, ImBufFlags::ByteData);
+  BLI_assert(ibuf.byte_data() != nullptr);
 
   const int num_words = bm.dy * bm.h;
   const int words_per_scanline = bm.dy;
   const Span<potrace_word> words = {bm.map, num_words};
   MutableSpan<ColorGeometry4b> colors = {
-      reinterpret_cast<ColorGeometry4b *>(ibuf->byte_data_for_write()),
+      reinterpret_cast<ColorGeometry4b *>(ibuf.byte_data_for_write()),
       int64_t(IMB_get_pixel_count(ibuf))};
-  threading::parallel_for(IndexRange(ibuf->y), 4096, [&](const IndexRange range) {
+  threading::parallel_for(IndexRange(ibuf.y), 4096, [&](const IndexRange range) {
     for (const int y : range) {
       Span<potrace_word> scanline_words = words.slice(
           IndexRange(words_per_scanline * y, words_per_scanline));
       const MutableSpan<ColorGeometry4b> scanline_colors = colors.slice(
-          IndexRange(y * ibuf->x, ibuf->x));
-      for (uint32_t x = 0; x < ibuf->x; x++) {
+          IndexRange(y * ibuf.x, ibuf.x));
+      for (uint32_t x = 0; x < ibuf.x; x++) {
         const potrace_word &word = scanline_words[x / BM_WORDBITS];
         const potrace_word mask = BM_HIBIT >> (x & (BM_WORDBITS - 1));
         scanline_colors[x] = ((word & mask) != 0 ? ColorGeometry4b(255, 0, 0, 255) :
@@ -108,7 +108,7 @@ ImBuf *bitmap_to_image(const Bitmap &bm)
   return ibuf;
 }
 
-Trace *trace_bitmap(const TraceParams &params, Bitmap &bm)
+Trace *trace_bitmap(const TraceParams &params, const Bitmap &bm)
 {
   potrace_param_t *po_params = potrace_param_default();
   if (!po_params) {

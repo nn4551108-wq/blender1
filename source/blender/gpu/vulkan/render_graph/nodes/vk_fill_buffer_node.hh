@@ -34,7 +34,9 @@ class VKFillBufferNode : public VKNodeInfo<VKNodeType::FILL_BUFFER,
    * actual node data (`VKRenderGraphNode` includes all header files.)
    */
   template<typename Node, typename Storage>
-  static void set_node_data(Node &node, Storage & /* storage */, const CreateInfo &create_info)
+  static void set_node_data(Node &node,
+                            const Storage & /* storage */,
+                            const CreateInfo &create_info)
   {
     node.fill_buffer = create_info;
   }
@@ -44,7 +46,7 @@ class VKFillBufferNode : public VKNodeInfo<VKNodeType::FILL_BUFFER,
    */
   void build_links(VKResourceStateTracker &resources,
                    VKRenderGraphLinks &links,
-                   const CreateInfo &create_info) override
+                   const CreateInfo &create_info) const override
   {
     ResourceWithStamp resource = resources.get_buffer_and_increase_stamp(create_info.buffer);
     links.buffers.append({resource, VK_ACCESS_TRANSFER_WRITE_BIT});
@@ -56,7 +58,7 @@ class VKFillBufferNode : public VKNodeInfo<VKNodeType::FILL_BUFFER,
   void build_commands(VKCommandBufferInterface &command_buffer,
                       Data &data,
                       Span<uint8_t> /*storage_push_constants*/,
-                      VKBoundPipelines & /*r_bound_pipelines*/) override
+                      VKBoundPipelines & /*r_bound_pipelines*/) const override
   {
     command_buffer.fill_buffer(data.buffer, 0, data.size, data.data);
   }

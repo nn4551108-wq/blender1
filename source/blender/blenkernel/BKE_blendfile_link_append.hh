@@ -196,11 +196,11 @@ struct BlendfileLinkAppendContext {
 /**
  * Allocate and initialize a new context to link/append data-blocks.
  */
-BlendfileLinkAppendContext *BKE_blendfile_link_append_context_new(LibraryLink_Params *params);
+BlendfileLinkAppendContext &BKE_blendfile_link_append_context_new(LibraryLink_Params &params);
 /**
  * Free a link/append context.
  */
-void BKE_blendfile_link_append_context_free(BlendfileLinkAppendContext *lapp_context);
+void BKE_blendfile_link_append_context_free(BlendfileLinkAppendContext &lapp_context);
 /**
  * Set or clear flags in given \a lapp_context.
  *
@@ -209,7 +209,7 @@ void BKE_blendfile_link_append_context_free(BlendfileLinkAppendContext *lapp_con
  * - #eBLOLibLinkFlags * from `BLO_readfile.hh`.
  * \param do_set: Set the given \a flag if true, clear it otherwise.
  */
-void BKE_blendfile_link_append_context_flag_set(BlendfileLinkAppendContext *lapp_context,
+void BKE_blendfile_link_append_context_flag_set(BlendfileLinkAppendContext &lapp_context,
                                                 int flag,
                                                 bool do_set);
 
@@ -220,10 +220,10 @@ void BKE_blendfile_link_append_context_flag_set(BlendfileLinkAppendContext *lapp
  * cannot be linked in BKE code.
  */
 void BKE_blendfile_link_append_context_embedded_blendfile_set(
-    BlendfileLinkAppendContext *lapp_context, const void *blendfile_mem, int blendfile_memsize);
+    BlendfileLinkAppendContext &lapp_context, const void *blendfile_mem, int blendfile_memsize);
 /** Clear reference to Blender's embedded startup file into the context. */
 void BKE_blendfile_link_append_context_embedded_blendfile_clear(
-    BlendfileLinkAppendContext *lapp_context);
+    BlendfileLinkAppendContext &lapp_context);
 
 /**
  * Add a new source library to search for items to be linked to the given link/append context.
@@ -237,7 +237,7 @@ void BKE_blendfile_link_append_context_embedded_blendfile_clear(
  * \note *Never* call #BKE_blendfile_link_append_context_library_add()
  * after having added some items.
  */
-void BKE_blendfile_link_append_context_library_add(BlendfileLinkAppendContext *lapp_context,
+void BKE_blendfile_link_append_context_library_add(BlendfileLinkAppendContext &lapp_context,
                                                    const char *libname,
                                                    BlendHandle *blo_handle);
 /**
@@ -250,8 +250,8 @@ void BKE_blendfile_link_append_context_library_add(BlendfileLinkAppendContext *l
  * #BKE_blendfile_link_append_context_item_library_index_enable to enable the added item for all
  * added library sources.
  */
-BlendfileLinkAppendContextItem *BKE_blendfile_link_append_context_item_add(
-    BlendfileLinkAppendContext *lapp_context, const char *idname, short idcode, void *userdata);
+BlendfileLinkAppendContextItem &BKE_blendfile_link_append_context_item_add(
+    BlendfileLinkAppendContext &lapp_context, const char *idname, short idcode, void *userdata);
 
 #define BLENDFILE_LINK_APPEND_INVALID -1
 /**
@@ -269,7 +269,7 @@ BlendfileLinkAppendContextItem *BKE_blendfile_link_append_context_item_add(
  *         it could not open the .blend file.
  */
 int BKE_blendfile_link_append_context_item_idtypes_from_library_add(
-    BlendfileLinkAppendContext *lapp_context,
+    BlendfileLinkAppendContext &lapp_context,
     ReportList *reports,
     uint64_t id_types_filter,
     int library_index);
@@ -279,29 +279,29 @@ int BKE_blendfile_link_append_context_item_idtypes_from_library_add(
  * context.
  */
 void BKE_blendfile_link_append_context_item_library_index_enable(
-    BlendfileLinkAppendContext *lapp_context,
-    BlendfileLinkAppendContextItem *item,
+    BlendfileLinkAppendContext &lapp_context,
+    BlendfileLinkAppendContextItem &item,
     int library_index);
 /**
  * Check if given link/append context is empty (has no items to process) or not.
  */
-bool BKE_blendfile_link_append_context_is_empty(BlendfileLinkAppendContext *lapp_context);
+bool BKE_blendfile_link_append_context_is_empty(const BlendfileLinkAppendContext &lapp_context);
 
-void *BKE_blendfile_link_append_context_item_userdata_get(BlendfileLinkAppendContext *lapp_context,
-                                                          BlendfileLinkAppendContextItem *item);
-ID *BKE_blendfile_link_append_context_item_newid_get(BlendfileLinkAppendContext *lapp_context,
-                                                     BlendfileLinkAppendContextItem *item);
+void *BKE_blendfile_link_append_context_item_userdata_get(
+    const BlendfileLinkAppendContext *lapp_context, BlendfileLinkAppendContextItem &item);
+ID *BKE_blendfile_link_append_context_item_newid_get(BlendfileLinkAppendContext &lapp_context,
+                                                     BlendfileLinkAppendContextItem &item);
 /**
  * Replace the newly linked ID by another from the same library. Rarely used, necessary e.g. in
  * some complex 'do version after setup' code when an ID is replaced by another one.
  */
-void BKE_blendfile_link_append_context_item_newid_set(BlendfileLinkAppendContext *lapp_context,
+void BKE_blendfile_link_append_context_item_newid_set(BlendfileLinkAppendContext &lapp_context,
                                                       BlendfileLinkAppendContextItem *item,
                                                       ID *new_id);
 ID *BKE_blendfile_link_append_context_item_liboverrideid_get(
-    BlendfileLinkAppendContext *lapp_context, BlendfileLinkAppendContextItem *item);
-short BKE_blendfile_link_append_context_item_idcode_get(BlendfileLinkAppendContext *lapp_context,
-                                                        BlendfileLinkAppendContextItem *item);
+    BlendfileLinkAppendContext &lapp_context, BlendfileLinkAppendContextItem &item);
+short BKE_blendfile_link_append_context_item_idcode_get(
+    const BlendfileLinkAppendContext *lapp_context, const BlendfileLinkAppendContextItem &item);
 
 enum eBlendfileLinkAppendForeachItemFlag {
   /** Loop over directly linked items (i.e. those explicitly defined by user code). */
@@ -324,7 +324,7 @@ enum eBlendfileLinkAppendForeachItemFlag {
  * #eBlendfileLinkAppendForeachItemFlag enum flags).
  */
 void BKE_blendfile_link_append_context_item_foreach(
-    BlendfileLinkAppendContext *lapp_context,
+    BlendfileLinkAppendContext &lapp_context,
     /**
      * Called over each (or a subset of each) of the items in given #BlendfileLinkAppendContext.
      *
@@ -339,12 +339,12 @@ void BKE_blendfile_link_append_context_item_foreach(
  *
  * NOTE: Currently only used to call the matching handler.
  */
-void BKE_blendfile_link_append_context_init_done(BlendfileLinkAppendContext *lapp_context);
+void BKE_blendfile_link_append_context_init_done(BlendfileLinkAppendContext &lapp_context);
 
 /**
  * Perform linking operation on all items added to given `lapp_context`.
  */
-void BKE_blendfile_link(BlendfileLinkAppendContext *lapp_context, ReportList *reports);
+void BKE_blendfile_link(BlendfileLinkAppendContext &lapp_context, ReportList *reports);
 
 /**
  * Perform packing operation.
@@ -352,7 +352,7 @@ void BKE_blendfile_link(BlendfileLinkAppendContext *lapp_context, ReportList *re
  * The IDs processed by this functions are the one that have been linked by a previous call to
  * #BKE_blendfile_link on the same `lapp_context`.
  */
-void BKE_blendfile_link_pack(BlendfileLinkAppendContext *lapp_context, ReportList *reports);
+void BKE_blendfile_link_pack(BlendfileLinkAppendContext &lapp_context, const ReportList *reports);
 
 /**
  * Perform append operation, using modern ID usage looper to detect which ID should be kept
@@ -361,12 +361,12 @@ void BKE_blendfile_link_pack(BlendfileLinkAppendContext *lapp_context, ReportLis
  * The IDs processed by this functions are the one that have been linked by a previous call to
  * #BKE_blendfile_link on the same `lapp_context`.
  */
-void BKE_blendfile_append(BlendfileLinkAppendContext *lapp_context, ReportList *reports);
+void BKE_blendfile_append(BlendfileLinkAppendContext &lapp_context, ReportList *reports);
 
 /**
  * Instantiate loose data in the scene (e.g. add object to the active collection).
  */
-void BKE_blendfile_link_append_instantiate_loose(BlendfileLinkAppendContext *lapp_context,
+void BKE_blendfile_link_append_instantiate_loose(BlendfileLinkAppendContext &lapp_context,
                                                  ReportList *reports);
 
 /**
@@ -381,10 +381,10 @@ void BKE_blendfile_link_append_instantiate_loose(BlendfileLinkAppendContext *lap
  *
  * \note Uses #ID_TAG_DOIT as a scratch tag internally; it is cleared before returning.
  */
-void BKE_blendfile_link_append_instantiate_loose_from_bmain(Main *bmain,
+void BKE_blendfile_link_append_instantiate_loose_from_bmain(Main &bmain,
                                                             Scene *scene,
-                                                            ViewLayer *view_layer,
-                                                            Collection *target_collection,
+                                                            ViewLayer &view_layer,
+                                                            Collection &target_collection,
                                                             ReportList *reports);
 
 /**
@@ -392,7 +392,7 @@ void BKE_blendfile_link_append_instantiate_loose_from_bmain(Main *bmain,
  *
  * NOTE: Currently only used to call the matching handler..
  */
-void BKE_blendfile_link_append_context_finalize(BlendfileLinkAppendContext *lapp_context);
+void BKE_blendfile_link_append_context_finalize(BlendfileLinkAppendContext &lapp_context);
 
 /**
  * Options controlling the behavior of liboverrides creation.
@@ -429,9 +429,9 @@ enum eBKELibLinkOverride {
  * of dependencies or hierarchies. It is not expected to be directly exposed to users in its
  * current state, but rather as a helper for specific use-cases like 'presets assets' handling.
  */
-void BKE_blendfile_override(BlendfileLinkAppendContext *lapp_context,
+void BKE_blendfile_override(BlendfileLinkAppendContext &lapp_context,
                             const eBKELibLinkOverride flags,
-                            ReportList *reports);
+                            const ReportList *reports);
 
 /**
  * Try to relocate all linked IDs added to `lapp_context`, belonging to the given `library`.
@@ -455,9 +455,9 @@ void BKE_blendfile_override(BlendfileLinkAppendContext *lapp_context,
  * NOTE: content of `lapp_context` after execution of that function should not be assumed valid
  * anymore, and should immediately be freed.
  */
-void BKE_blendfile_library_relocate(BlendfileLinkAppendContext *lapp_context,
+void BKE_blendfile_library_relocate(BlendfileLinkAppendContext &lapp_context,
                                     ReportList *reports,
-                                    Library *library,
+                                    const Library *library,
                                     bool do_reload);
 
 /**

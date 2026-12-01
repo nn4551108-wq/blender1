@@ -23,10 +23,10 @@ struct Depsgraph;
 
 class RuntimeBackup {
  public:
-  explicit RuntimeBackup(const Depsgraph *depsgraph);
+  explicit RuntimeBackup(const Depsgraph &depsgraph);
 
   /* NOTE: Will reset all runtime fields which has been backed up to nullptr. */
-  void init_from_id(ID *id);
+  void init_from_id(ID &id);
 
   /* Restore fields to the given ID. */
   void restore_to_id(ID *id);

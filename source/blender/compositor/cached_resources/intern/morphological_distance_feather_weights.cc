@@ -74,7 +74,7 @@ MorphologicalDistanceFeatherWeights::~MorphologicalDistanceFeatherWeights()
   falloffs.release();
 }
 
-Result MorphologicalDistanceFeatherWeights::compute_weights(Context &context, int radius)
+Result MorphologicalDistanceFeatherWeights::compute_weights(Context &context, int radius) const
 {
   Result weights_cpu = context.create_result(ResultType::Float);
 
@@ -137,7 +137,7 @@ static float compute_distance_falloff(int type, float x)
 
 Result MorphologicalDistanceFeatherWeights::compute_distance_falloffs(Context &context,
                                                                       int type,
-                                                                      int radius)
+                                                                      int radius) const
 {
   Result falloffs_cpu = context.create_result(ResultType::Float);
 

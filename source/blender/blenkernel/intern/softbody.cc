@@ -161,7 +161,7 @@ static void free_softbody_intern(SoftBody *sb);
  * Since unit of g is [m/sec^2] and F = mass * g we re-scale unit mass of node to 1 gram
  * put it to a function here, so we can add user options later without touching simulation code.
  */
-static float sb_grav_force_scale(Object * /*ob*/)
+static float sb_grav_force_scale(const Object & /*ob*/)
 {
   return (0.001f);
 }
@@ -170,7 +170,7 @@ static float sb_grav_force_scale(Object * /*ob*/)
  * Re-scaling unit of drag [1 / sec] to somehow reasonable
  * put it to a function here, so we can add user options later without touching simulation code.
  */
-static float sb_fric_force_scale(Object * /*ob*/)
+static float sb_fric_force_scale(const Object & /*ob*/)
 {
   return (0.01f);
 }
@@ -178,9 +178,9 @@ static float sb_fric_force_scale(Object * /*ob*/)
 /**
  * Defining the frames to *real* time relation.
  */
-static float sb_time_scale(Object *ob)
+static float sb_time_scale(const Object &ob)
 {
-  SoftBody *sb = ob->soft; /* is supposed to be there */
+  const SoftBody *sb = ob.soft; /* is supposed to be there */
   if (sb) {
     return (sb->physics_speed);
     /* Hum .. this could be IPO as well :)
@@ -208,11 +208,11 @@ static float sb_time_scale(Object *ob)
  */
 
 /* animate sb->maxgoal, sb->mingoal */
-static float _final_goal(Object *ob, BodyPoint *bp) /* jow_go_for2_5 */
+static float _final_goal(const Object *ob, const BodyPoint *bp) /* jow_go_for2_5 */
 {
   float f = -1999.99f;
   if (ob) {
-    SoftBody *sb = ob->soft; /* is supposed to be there */
+    const SoftBody *sb = ob->soft; /* is supposed to be there */
     if (!(ob->softflag & OB_SB_GOAL)) {
       return (0.0f);
     }
@@ -229,10 +229,10 @@ static float _final_goal(Object *ob, BodyPoint *bp) /* jow_go_for2_5 */
   return f; /* Using crude but spot able values some times helps debugging. */
 }
 
-static float _final_mass(Object *ob, BodyPoint *bp)
+static float _final_mass(const Object *ob, const BodyPoint *bp)
 {
   if (ob) {
-    SoftBody *sb = ob->soft; /* is supposed to be there */
+    const SoftBody *sb = ob->soft; /* is supposed to be there */
     if (sb && bp) {
       return (bp->mass * sb->nodemass);
     }
@@ -272,9 +272,9 @@ struct ccd_Mesh {
   float bbmax[3];
 };
 
-static ccd_Mesh *ccd_mesh_make(Object *ob)
+static ccd_Mesh *ccd_mesh_make(const Object &ob)
 {
-  CollisionModifierData *cmd;
+  const CollisionModifierData *cmd;
   ccd_Mesh *pccd_M = nullptr;
   CCDF_MinMax *mima;
   float hull;
@@ -300,7 +300,7 @@ static ccd_Mesh *ccd_mesh_make(Object *ob)
   pccd_M->vert_positions_prev = nullptr;
 
   /* Blow it up with force-field ranges. */
-  hull = max_ff(ob->pd->pdef_sbift, ob->pd->pdef_sboft);
+  hull = max_ff(ob.pd->pdef_sbift, ob.pd->pdef_sboft);
 
   /* Allocate and copy verts. */
   pccd_M->vert_positions = MEM_dupalloc(cmd->xnew);
@@ -360,9 +360,9 @@ static ccd_Mesh *ccd_mesh_make(Object *ob)
 
   return pccd_M;
 }
-static void ccd_mesh_update(Object *ob, ccd_Mesh *pccd_M)
+static void ccd_mesh_update(const Object &ob, ccd_Mesh &pccd_M)
 {
-  CollisionModifierData *cmd;
+  const CollisionModifierData *cmd;
   CCDF_MinMax *mima;
   float hull;
   int i;
@@ -378,58 +378,58 @@ static void ccd_mesh_update(Object *ob, ccd_Mesh *pccd_M)
     return;
   }
 
-  if ((pccd_M->mvert_num != cmd->mvert_num) || (pccd_M->tri_num != cmd->tri_num)) {
+  if ((pccd_M.mvert_num != cmd->mvert_num) || (pccd_M.tri_num != cmd->tri_num)) {
     return;
   }
 
-  pccd_M->bbmin[0] = pccd_M->bbmin[1] = pccd_M->bbmin[2] = 1e30f;
-  pccd_M->bbmax[0] = pccd_M->bbmax[1] = pccd_M->bbmax[2] = -1e30f;
+  pccd_M.bbmin[0] = pccd_M.bbmin[1] = pccd_M.bbmin[2] = 1e30f;
+  pccd_M.bbmax[0] = pccd_M.bbmax[1] = pccd_M.bbmax[2] = -1e30f;
 
   /* Blow it up with force-field ranges. */
-  hull = max_ff(ob->pd->pdef_sbift, ob->pd->pdef_sboft);
+  hull = max_ff(ob.pd->pdef_sbift, ob.pd->pdef_sboft);
 
   /* rotate current to previous */
-  if (pccd_M->vert_positions_prev) {
-    MEM_delete(pccd_M->vert_positions_prev);
+  if (pccd_M.vert_positions_prev) {
+    MEM_delete(pccd_M.vert_positions_prev);
   }
-  pccd_M->vert_positions_prev = pccd_M->vert_positions;
+  pccd_M.vert_positions_prev = pccd_M.vert_positions;
   /* Allocate and copy verts. */
-  pccd_M->vert_positions = MEM_dupalloc(cmd->xnew);
+  pccd_M.vert_positions = MEM_dupalloc(cmd->xnew);
   /* note that xnew coords are already in global space, */
   /* determine the ortho BB */
-  for (i = 0; i < pccd_M->mvert_num; i++) {
+  for (i = 0; i < pccd_M.mvert_num; i++) {
     const float *v;
 
     /* evaluate limits */
-    v = pccd_M->vert_positions[i];
-    pccd_M->bbmin[0] = min_ff(pccd_M->bbmin[0], v[0] - hull);
-    pccd_M->bbmin[1] = min_ff(pccd_M->bbmin[1], v[1] - hull);
-    pccd_M->bbmin[2] = min_ff(pccd_M->bbmin[2], v[2] - hull);
+    v = pccd_M.vert_positions[i];
+    pccd_M.bbmin[0] = min_ff(pccd_M.bbmin[0], v[0] - hull);
+    pccd_M.bbmin[1] = min_ff(pccd_M.bbmin[1], v[1] - hull);
+    pccd_M.bbmin[2] = min_ff(pccd_M.bbmin[2], v[2] - hull);
 
-    pccd_M->bbmax[0] = max_ff(pccd_M->bbmax[0], v[0] + hull);
-    pccd_M->bbmax[1] = max_ff(pccd_M->bbmax[1], v[1] + hull);
-    pccd_M->bbmax[2] = max_ff(pccd_M->bbmax[2], v[2] + hull);
+    pccd_M.bbmax[0] = max_ff(pccd_M.bbmax[0], v[0] + hull);
+    pccd_M.bbmax[1] = max_ff(pccd_M.bbmax[1], v[1] + hull);
+    pccd_M.bbmax[2] = max_ff(pccd_M.bbmax[2], v[2] + hull);
 
     /* evaluate limits */
-    v = pccd_M->vert_positions_prev[i];
-    pccd_M->bbmin[0] = min_ff(pccd_M->bbmin[0], v[0] - hull);
-    pccd_M->bbmin[1] = min_ff(pccd_M->bbmin[1], v[1] - hull);
-    pccd_M->bbmin[2] = min_ff(pccd_M->bbmin[2], v[2] - hull);
+    v = pccd_M.vert_positions_prev[i];
+    pccd_M.bbmin[0] = min_ff(pccd_M.bbmin[0], v[0] - hull);
+    pccd_M.bbmin[1] = min_ff(pccd_M.bbmin[1], v[1] - hull);
+    pccd_M.bbmin[2] = min_ff(pccd_M.bbmin[2], v[2] - hull);
 
-    pccd_M->bbmax[0] = max_ff(pccd_M->bbmax[0], v[0] + hull);
-    pccd_M->bbmax[1] = max_ff(pccd_M->bbmax[1], v[1] + hull);
-    pccd_M->bbmax[2] = max_ff(pccd_M->bbmax[2], v[2] + hull);
+    pccd_M.bbmax[0] = max_ff(pccd_M.bbmax[0], v[0] + hull);
+    pccd_M.bbmax[1] = max_ff(pccd_M.bbmax[1], v[1] + hull);
+    pccd_M.bbmax[2] = max_ff(pccd_M.bbmax[2], v[2] + hull);
   }
 
   /* Anyhow we need to walk the list of faces and find OBB they live in. */
-  for (i = 0, mima = pccd_M->mima; i < pccd_M->tri_num; i++, mima++) {
+  for (i = 0, mima = pccd_M.mima; i < pccd_M.tri_num; i++, mima++) {
     const float *v;
 
     mima->minx = mima->miny = mima->minz = 1e30f;
     mima->maxx = mima->maxy = mima->maxz = -1e30f;
 
     /* vert_positions */
-    v = pccd_M->vert_positions[pccd_M->vert_tris[i][0]];
+    v = pccd_M.vert_positions[pccd_M.vert_tris[i][0]];
     mima->minx = min_ff(mima->minx, v[0] - hull);
     mima->miny = min_ff(mima->miny, v[1] - hull);
     mima->minz = min_ff(mima->minz, v[2] - hull);
@@ -437,7 +437,7 @@ static void ccd_mesh_update(Object *ob, ccd_Mesh *pccd_M)
     mima->maxy = max_ff(mima->maxy, v[1] + hull);
     mima->maxz = max_ff(mima->maxz, v[2] + hull);
 
-    v = pccd_M->vert_positions[pccd_M->vert_tris[i][1]];
+    v = pccd_M.vert_positions[pccd_M.vert_tris[i][1]];
     mima->minx = min_ff(mima->minx, v[0] - hull);
     mima->miny = min_ff(mima->miny, v[1] - hull);
     mima->minz = min_ff(mima->minz, v[2] - hull);
@@ -445,7 +445,7 @@ static void ccd_mesh_update(Object *ob, ccd_Mesh *pccd_M)
     mima->maxy = max_ff(mima->maxy, v[1] + hull);
     mima->maxz = max_ff(mima->maxz, v[2] + hull);
 
-    v = pccd_M->vert_positions[pccd_M->vert_tris[i][2]];
+    v = pccd_M.vert_positions[pccd_M.vert_tris[i][2]];
     mima->minx = min_ff(mima->minx, v[0] - hull);
     mima->miny = min_ff(mima->miny, v[1] - hull);
     mima->minz = min_ff(mima->minz, v[2] - hull);
@@ -454,7 +454,7 @@ static void ccd_mesh_update(Object *ob, ccd_Mesh *pccd_M)
     mima->maxz = max_ff(mima->maxz, v[2] + hull);
 
     /* vert_positions_prev */
-    v = pccd_M->vert_positions_prev[pccd_M->vert_tris[i][0]];
+    v = pccd_M.vert_positions_prev[pccd_M.vert_tris[i][0]];
     mima->minx = min_ff(mima->minx, v[0] - hull);
     mima->miny = min_ff(mima->miny, v[1] - hull);
     mima->minz = min_ff(mima->minz, v[2] - hull);
@@ -462,7 +462,7 @@ static void ccd_mesh_update(Object *ob, ccd_Mesh *pccd_M)
     mima->maxy = max_ff(mima->maxy, v[1] + hull);
     mima->maxz = max_ff(mima->maxz, v[2] + hull);
 
-    v = pccd_M->vert_positions_prev[pccd_M->vert_tris[i][1]];
+    v = pccd_M.vert_positions_prev[pccd_M.vert_tris[i][1]];
     mima->minx = min_ff(mima->minx, v[0] - hull);
     mima->miny = min_ff(mima->miny, v[1] - hull);
     mima->minz = min_ff(mima->minz, v[2] - hull);
@@ -470,7 +470,7 @@ static void ccd_mesh_update(Object *ob, ccd_Mesh *pccd_M)
     mima->maxy = max_ff(mima->maxy, v[1] + hull);
     mima->maxz = max_ff(mima->maxz, v[2] + hull);
 
-    v = pccd_M->vert_positions_prev[pccd_M->vert_tris[i][2]];
+    v = pccd_M.vert_positions_prev[pccd_M.vert_tris[i][2]];
     mima->minx = min_ff(mima->minx, v[0] - hull);
     mima->miny = min_ff(mima->miny, v[1] - hull);
     mima->minz = min_ff(mima->minz, v[2] - hull);
@@ -480,7 +480,7 @@ static void ccd_mesh_update(Object *ob, ccd_Mesh *pccd_M)
   }
 }
 
-static void ccd_mesh_free(ccd_Mesh *ccdm)
+static void ccd_mesh_free(const ccd_Mesh *ccdm)
 {
   /* Make sure we're not nuking objects we don't know. */
   if (ccdm && (ccdm->safety == CCD_SAFETY)) {
@@ -494,20 +494,20 @@ static void ccd_mesh_free(ccd_Mesh *ccdm)
   }
 }
 
-static void ccd_build_deflector_hash_single(ColliderMeshMap *hash, Object *ob)
+static void ccd_build_deflector_hash_single(ColliderMeshMap &hash, Object *ob)
 {
   /* only with deflecting set */
   if (ob->pd && ob->pd->deflect) {
-    hash->lookup_or_add_cb(ob, [&]() { return ccd_mesh_make(ob); });
+    hash.lookup_or_add_cb(ob, [&]() { return ccd_mesh_make(*ob); });
   }
 }
 
 /**
  * \note collection overrides scene when not NULL.
  */
-static void ccd_build_deflector_hash(Depsgraph *depsgraph,
+static void ccd_build_deflector_hash(const Depsgraph *depsgraph,
                                      Collection *collection,
-                                     Object *vertexowner,
+                                     const Object *vertexowner,
                                      ColliderMeshMap *hash)
 {
   if (!hash) {
@@ -516,25 +516,25 @@ static void ccd_build_deflector_hash(Depsgraph *depsgraph,
 
   uint numobjects;
   Object **objects = BKE_collision_objects_create(
-      depsgraph, vertexowner, collection, &numobjects, eModifierType_Collision);
+      depsgraph, vertexowner, collection, numobjects, eModifierType_Collision);
 
   for (int i = 0; i < numobjects; i++) {
-    Object *ob = objects[i];
+    Object &ob = *objects[i];
 
-    if (ob->type == OB_MESH) {
-      ccd_build_deflector_hash_single(hash, ob);
+    if (ob.type == OB_MESH) {
+      ccd_build_deflector_hash_single(*hash, &ob);
     }
   }
 
   BKE_collision_objects_free(objects);
 }
 
-static void ccd_update_deflector_hash_single(ColliderMeshMap *hash, Object *ob)
+static void ccd_update_deflector_hash_single(const ColliderMeshMap &hash, Object *ob)
 {
   if (ob->pd && ob->pd->deflect) {
-    ccd_Mesh *ccdmesh = hash->lookup_default(ob, nullptr);
+    ccd_Mesh *ccdmesh = hash.lookup_default(ob, nullptr);
     if (ccdmesh) {
-      ccd_mesh_update(ob, ccdmesh);
+      ccd_mesh_update(*ob, *ccdmesh);
     }
   }
 }
@@ -542,10 +542,10 @@ static void ccd_update_deflector_hash_single(ColliderMeshMap *hash, Object *ob)
 /**
  * \note collection overrides scene when not NULL.
  */
-static void ccd_update_deflector_hash(Depsgraph *depsgraph,
+static void ccd_update_deflector_hash(const Depsgraph *depsgraph,
                                       Collection *collection,
-                                      Object *vertexowner,
-                                      ColliderMeshMap *hash)
+                                      const Object *vertexowner,
+                                      const ColliderMeshMap *hash)
 {
   if ((!hash) || (!vertexowner)) {
     return;
@@ -553,13 +553,13 @@ static void ccd_update_deflector_hash(Depsgraph *depsgraph,
 
   uint numobjects;
   Object **objects = BKE_collision_objects_create(
-      depsgraph, vertexowner, collection, &numobjects, eModifierType_Collision);
+      depsgraph, vertexowner, collection, numobjects, eModifierType_Collision);
 
   for (int i = 0; i < numobjects; i++) {
-    Object *ob = objects[i];
+    Object &ob = *objects[i];
 
-    if (ob->type == OB_MESH) {
-      ccd_update_deflector_hash_single(hash, ob);
+    if (ob.type == OB_MESH) {
+      ccd_update_deflector_hash_single(*hash, &ob);
     }
   }
 
@@ -568,10 +568,10 @@ static void ccd_update_deflector_hash(Depsgraph *depsgraph,
 
 /*--- collider caching and dicing ---*/
 
-static int count_mesh_quads(Mesh *mesh)
+static int count_mesh_quads(const Mesh &mesh)
 {
   int result = 0;
-  const OffsetIndices faces = mesh->faces();
+  const OffsetIndices faces = mesh.faces();
   for (const int i : faces.index_range()) {
     if (faces[i].size() == 4) {
       result++;
@@ -580,31 +580,31 @@ static int count_mesh_quads(Mesh *mesh)
   return result;
 }
 
-static void add_mesh_quad_diag_springs(Object *ob)
+static void add_mesh_quad_diag_springs(Object &ob)
 {
-  Mesh *mesh = id_cast<Mesh *>(ob->data);
+  const Mesh *mesh = id_cast<Mesh *>(ob.data);
   // BodyPoint *bp; /* UNUSED */
-  if (ob->soft) {
+  if (ob.soft) {
     int nofquads;
     // float s_shear = ob->soft->shearstiff*ob->soft->shearstiff;
 
-    nofquads = count_mesh_quads(mesh);
+    nofquads = count_mesh_quads(*mesh);
     if (nofquads) {
       const OffsetIndices faces = mesh->faces();
       const Span<int> corner_verts = mesh->corner_verts();
       BodySpring *bs;
 
       /* resize spring-array to hold additional quad springs */
-      const int springs_num_old = ob->soft->totspring;
+      const int springs_num_old = ob.soft->totspring;
       const int springs_num_new = springs_num_old + nofquads * 2;
       BodySpring *springs = MEM_new_array_uninitialized<BodySpring>(springs_num_new, __func__);
-      std::copy_n(ob->soft->bspring, springs_num_old, springs);
+      std::copy_n(ob.soft->bspring, springs_num_old, springs);
       std::fill_n(springs + springs_num_old, springs_num_new - springs_num_old, BodySpring{});
-      MEM_delete(ob->soft->bspring);
-      ob->soft->bspring = springs;
+      MEM_delete(ob.soft->bspring);
+      ob.soft->bspring = springs;
 
       /* fill the tail */
-      bs = &ob->soft->bspring[ob->soft->totspring];
+      bs = &ob.soft->bspring[ob.soft->totspring];
       // bp = ob->soft->bpoint; /* UNUSED */
       for (int a = 0; a < mesh->faces_num; a++) {
         const int poly_size = faces[a].size();
@@ -621,41 +621,41 @@ static void add_mesh_quad_diag_springs(Object *ob)
       }
 
       /* now we can announce new springs */
-      ob->soft->totspring += nofquads * 2;
+      ob.soft->totspring += nofquads * 2;
     }
   }
 }
 
-static void add_2nd_order_roller(Object *ob, float /*stiffness*/, int *counter, int addsprings)
+static void add_2nd_order_roller(Object &ob, float /*stiffness*/, int &counter, int addsprings)
 {
   /* Assume we have a softbody. */
-  SoftBody *sb = ob->soft; /* is supposed to be there */
+  SoftBody &sb = *ob.soft; /* is supposed to be there */
   BodyPoint *bp, *bpo;
   BodySpring *bs, *bs2, *bs3 = nullptr;
   int a, b, c, notthis = 0, v0;
-  if (!sb->bspring) {
+  if (!sb.bspring) {
     return;
   } /* we are 2nd order here so 1rst should have been build :) */
   /* First run counting second run adding. */
-  *counter = 0;
+  counter = 0;
   if (addsprings) {
-    bs3 = ob->soft->bspring + ob->soft->totspring;
+    bs3 = ob.soft->bspring + ob.soft->totspring;
   }
-  for (a = sb->totpoint, bp = sb->bpoint; a > 0; a--, bp++) {
+  for (a = sb.totpoint, bp = sb.bpoint; a > 0; a--, bp++) {
     /* Scan for neighborhood. */
     bpo = nullptr;
-    v0 = (sb->totpoint - a);
+    v0 = (sb.totpoint - a);
     for (b = bp->nofsprings; b > 0; b--) {
-      bs = sb->bspring + bp->springs[b - 1];
+      bs = sb.bspring + bp->springs[b - 1];
       /* Nasty thing here that springs have two ends
        * so here we have to make sure we examine the other */
       if (v0 == bs->v1) {
-        bpo = sb->bpoint + bs->v2;
+        bpo = sb.bpoint + bs->v2;
         notthis = bs->v2;
       }
       else {
         if (v0 == bs->v2) {
-          bpo = sb->bpoint + bs->v1;
+          bpo = sb.bpoint + bs->v1;
           notthis = bs->v1;
         }
         else {
@@ -664,9 +664,9 @@ static void add_2nd_order_roller(Object *ob, float /*stiffness*/, int *counter, 
       }
       if (bpo) { /* so now we have a 2nd order humpdidump */
         for (c = bpo->nofsprings; c > 0; c--) {
-          bs2 = sb->bspring + bpo->springs[c - 1];
+          bs2 = sb.bspring + bpo->springs[c - 1];
           if ((bs2->v1 != notthis) && (bs2->v1 > v0)) {
-            (*counter)++; /* hit */
+            (counter)++; /* hit */
             if (addsprings) {
               bs3->v1 = v0;
               bs3->v2 = bs2->v1;
@@ -675,7 +675,7 @@ static void add_2nd_order_roller(Object *ob, float /*stiffness*/, int *counter, 
             }
           }
           if ((bs2->v2 != notthis) && (bs2->v2 > v0)) {
-            (*counter)++; /* hit */
+            (counter)++; /* hit */
             if (addsprings) {
               bs3->v1 = v0;
               bs3->v2 = bs2->v2;
@@ -690,45 +690,45 @@ static void add_2nd_order_roller(Object *ob, float /*stiffness*/, int *counter, 
   }
 }
 
-static void add_2nd_order_springs(Object *ob, float stiffness)
+static void add_2nd_order_springs(Object &ob, float stiffness)
 {
   int counter = 0;
   BodySpring *bs_new;
   stiffness *= stiffness;
 
-  add_2nd_order_roller(ob, stiffness, &counter, 0); /* counting */
+  add_2nd_order_roller(ob, stiffness, counter, 0); /* counting */
   if (counter) {
     /* resize spring-array to hold additional springs */
-    bs_new = MEM_new_array_zeroed<BodySpring>(size_t(ob->soft->totspring) + size_t(counter),
+    bs_new = MEM_new_array_zeroed<BodySpring>(size_t(ob.soft->totspring) + size_t(counter),
                                               "bodyspring");
-    memcpy(bs_new, ob->soft->bspring, (ob->soft->totspring) * sizeof(BodySpring));
+    memcpy(bs_new, ob.soft->bspring, (ob.soft->totspring) * sizeof(BodySpring));
 
-    if (ob->soft->bspring) {
-      MEM_delete(ob->soft->bspring);
+    if (ob.soft->bspring) {
+      MEM_delete(ob.soft->bspring);
     }
-    ob->soft->bspring = bs_new;
+    ob.soft->bspring = bs_new;
 
-    add_2nd_order_roller(ob, stiffness, &counter, 1); /* adding */
-    ob->soft->totspring += counter;
+    add_2nd_order_roller(ob, stiffness, counter, 1); /* adding */
+    ob.soft->totspring += counter;
   }
 }
 
-static void add_bp_springlist(BodyPoint *bp, int springID)
+static void add_bp_springlist(BodyPoint &bp, int springID)
 {
   int *newlist;
 
-  if (bp->springs == nullptr) {
-    bp->springs = MEM_new_array_zeroed<int>(1, "bpsprings");
-    bp->springs[0] = springID;
-    bp->nofsprings = 1;
+  if (bp.springs == nullptr) {
+    bp.springs = MEM_new_array_zeroed<int>(1, "bpsprings");
+    bp.springs[0] = springID;
+    bp.nofsprings = 1;
   }
   else {
-    bp->nofsprings++;
-    newlist = MEM_new_array_zeroed<int>(bp->nofsprings, "bpsprings");
-    memcpy(newlist, bp->springs, (bp->nofsprings - 1) * sizeof(int));
-    MEM_delete(bp->springs);
-    bp->springs = newlist;
-    bp->springs[bp->nofsprings - 1] = springID;
+    bp.nofsprings++;
+    newlist = MEM_new_array_zeroed<int>(bp.nofsprings, "bpsprings");
+    memcpy(newlist, bp.springs, (bp.nofsprings - 1) * sizeof(int));
+    MEM_delete(bp.springs);
+    bp.springs = newlist;
+    bp.springs[bp.nofsprings - 1] = springID;
   }
 }
 
@@ -736,11 +736,11 @@ static void add_bp_springlist(BodyPoint *bp, int springID)
  * Do this once when sb is build it is `O(N^2)`
  * so scanning for springs every iteration is too expensive.
  */
-static void build_bps_springlist(Object *ob)
+static void build_bps_springlist(Object &ob)
 {
-  SoftBody *sb = ob->soft; /* is supposed to be there */
+  SoftBody *sb = ob.soft; /* is supposed to be there */
   BodyPoint *bp;
-  BodySpring *bs;
+  const BodySpring *bs;
   int a, b;
 
   if (sb == nullptr) {
@@ -756,20 +756,20 @@ static void build_bps_springlist(Object *ob)
     /* scan for attached inner springs */
     for (b = sb->totspring, bs = sb->bspring; b > 0; b--, bs++) {
       if ((sb->totpoint - a) == bs->v1) {
-        add_bp_springlist(bp, sb->totspring - b);
+        add_bp_springlist(*bp, sb->totspring - b);
       }
       if ((sb->totpoint - a) == bs->v2) {
-        add_bp_springlist(bp, sb->totspring - b);
+        add_bp_springlist(*bp, sb->totspring - b);
       }
     } /* For springs. */
   } /* For bp. */
 }
 
-static void calculate_collision_balls(Object *ob)
+static void calculate_collision_balls(Object &ob)
 {
-  SoftBody *sb = ob->soft; /* is supposed to be there */
+  SoftBody *sb = ob.soft; /* is supposed to be there */
   BodyPoint *bp;
-  BodySpring *bs;
+  const BodySpring *bs;
   int a, b, akku_count;
   float min, max, akku;
 
@@ -818,19 +818,19 @@ static void calculate_collision_balls(Object *ob)
 }
 
 /* creates new softbody if didn't exist yet, makes new points and springs arrays */
-static void renew_softbody(Object *ob, int totpoint, int totspring)
+static void renew_softbody(Object &ob, int totpoint, int totspring)
 {
   SoftBody *sb;
   int i;
   short softflag;
-  if (ob->soft == nullptr) {
-    ob->soft = sbNew();
+  if (ob.soft == nullptr) {
+    ob.soft = &sbNew();
   }
   else {
-    free_softbody_intern(ob->soft);
+    free_softbody_intern(ob.soft);
   }
-  sb = ob->soft;
-  softflag = ob->softflag;
+  sb = ob.soft;
+  softflag = ob.softflag;
 
   if (totpoint) {
     sb->totpoint = totpoint;
@@ -843,65 +843,65 @@ static void renew_softbody(Object *ob, int totpoint, int totspring)
 
     /* initialize BodyPoint array */
     for (i = 0; i < totpoint; i++) {
-      BodyPoint *bp = &sb->bpoint[i];
+      BodyPoint &bp = sb->bpoint[i];
 
       /* hum as far as i see this is overridden by _final_goal() now jow_go_for2_5 */
       /* sadly breaks compatibility with older versions */
       /* but makes goals behave the same for meshes, lattices and curves */
       if (softflag & OB_SB_GOAL) {
-        bp->goal = sb->defgoal;
+        bp.goal = sb->defgoal;
       }
       else {
-        bp->goal = 0.0f;
+        bp.goal = 0.0f;
         /* So this will definitely be below #SOFTGOALSNAP. */
       }
 
-      bp->nofsprings = 0;
-      bp->springs = nullptr;
-      bp->choke = 0.0f;
-      bp->choke2 = 0.0f;
-      bp->frozen = 1.0f;
-      bp->colball = 0.0f;
-      bp->loc_flag = 0;
-      bp->springweight = 1.0f;
-      bp->mass = 1.0f;
+      bp.nofsprings = 0;
+      bp.springs = nullptr;
+      bp.choke = 0.0f;
+      bp.choke2 = 0.0f;
+      bp.frozen = 1.0f;
+      bp.colball = 0.0f;
+      bp.loc_flag = 0;
+      bp.springweight = 1.0f;
+      bp.mass = 1.0f;
     }
   }
 }
 
-static void free_softbody_baked(SoftBody *sb)
+static void free_softbody_baked(SoftBody &sb)
 {
-  SBVertex *key;
+  const SBVertex *key;
   int k;
 
-  for (k = 0; k < sb->totkey; k++) {
-    key = *(sb->keys + k);
+  for (k = 0; k < sb.totkey; k++) {
+    key = *(sb.keys + k);
     if (key) {
       MEM_delete(key);
     }
   }
-  MEM_SAFE_DELETE(sb->keys);
-  sb->totkey = 0;
+  MEM_SAFE_DELETE(sb.keys);
+  sb.totkey = 0;
 }
-static void free_scratch(SoftBody *sb)
+static void free_scratch(SoftBody &sb)
 {
-  if (sb->scratch) {
+  if (sb.scratch) {
     /* TODO: make sure everything is cleaned up nicely. */
-    if (sb->scratch->colliderhash) {
-      for (ccd_Mesh *ccdm : sb->scratch->colliderhash->values()) {
+    if (sb.scratch->colliderhash) {
+      for (const ccd_Mesh *ccdm : sb.scratch->colliderhash->values()) {
         ccd_mesh_free(ccdm);
       }
-      MEM_delete(sb->scratch->colliderhash);
-      sb->scratch->colliderhash = nullptr;
+      MEM_delete(sb.scratch->colliderhash);
+      sb.scratch->colliderhash = nullptr;
     }
-    if (sb->scratch->bodyface) {
-      MEM_delete(sb->scratch->bodyface);
+    if (sb.scratch->bodyface) {
+      MEM_delete(sb.scratch->bodyface);
     }
-    if (sb->scratch->Ref.ivert) {
-      MEM_delete(sb->scratch->Ref.ivert);
+    if (sb.scratch->Ref.ivert) {
+      MEM_delete(sb.scratch->Ref.ivert);
     }
-    MEM_delete(sb->scratch);
-    sb->scratch = nullptr;
+    MEM_delete(sb.scratch);
+    sb.scratch = nullptr;
   }
 }
 
@@ -910,7 +910,7 @@ static void free_softbody_intern(SoftBody *sb)
 {
   if (sb) {
     int a;
-    BodyPoint *bp;
+    const BodyPoint *bp;
 
     if (sb->bpoint) {
       for (a = sb->totpoint, bp = sb->bpoint; a > 0; a--, bp++) {
@@ -930,8 +930,8 @@ static void free_softbody_intern(SoftBody *sb)
     sb->bpoint = nullptr;
     sb->bspring = nullptr;
 
-    free_scratch(sb);
-    free_softbody_baked(sb);
+    free_scratch(*sb);
+    free_softbody_baked(*sb);
   }
 }
 
@@ -967,11 +967,11 @@ static void free_softbody_intern(SoftBody *sb)
 /**
  * \note collection overrides scene when not NULL.
  */
-static int query_external_colliders(Depsgraph *depsgraph, Collection *collection)
+static int query_external_colliders(const Depsgraph *depsgraph, Collection *collection)
 {
   uint numobjects;
   Object **objects = BKE_collision_objects_create(
-      depsgraph, nullptr, collection, &numobjects, eModifierType_Collision);
+      depsgraph, nullptr, collection, numobjects, eModifierType_Collision);
   BKE_collision_objects_free(objects);
 
   return (numobjects != 0);
@@ -979,9 +979,11 @@ static int query_external_colliders(Depsgraph *depsgraph, Collection *collection
 /* --- dependency information functions. */
 
 /* +++ the aabb "force" section. */
-static int sb_detect_aabb_collisionCached(float /*force*/[3], Object *vertexowner, float /*time*/)
+static int sb_detect_aabb_collisionCached(const float /*force*/[3],
+                                          Object &vertexowner,
+                                          float /*time*/)
 {
-  SoftBody *sb = vertexowner->soft;
+  const SoftBody *sb = vertexowner.soft;
   float aabbmin[3], aabbmax[3];
   int deflected = 0;
 #if 0
@@ -994,12 +996,12 @@ static int sb_detect_aabb_collisionCached(float /*force*/[3], Object *vertexowne
   copy_v3_v3(aabbmin, sb->scratch->aabbmin);
   copy_v3_v3(aabbmax, sb->scratch->aabbmax);
 
-  for (const auto &item : vertexowner->soft->scratch->colliderhash->items()) {
-    Object *ob = item.key;
-    ccd_Mesh *ccdm = item.value;
+  for (const auto &item : vertexowner.soft->scratch->colliderhash->items()) {
+    const Object &ob = *item.key;
+    const ccd_Mesh *ccdm = item.value;
     {
       /* only with deflecting set */
-      if (ob->pd && ob->pd->deflect) {
+      if (ob.pd && ob.pd->deflect) {
         if (ccdm) {
           if ((aabbmax[0] < ccdm->bbmin[0]) || (aabbmax[1] < ccdm->bbmin[1]) ||
               (aabbmax[2] < ccdm->bbmin[2]) || (aabbmin[0] > ccdm->bbmax[0]) ||
@@ -1029,9 +1031,9 @@ static int sb_detect_aabb_collisionCached(float /*force*/[3], Object *vertexowne
 static int sb_detect_face_pointCached(const float face_v1[3],
                                       const float face_v2[3],
                                       const float face_v3[3],
-                                      float *damp,
+                                      float &damp,
                                       float force[3],
-                                      Object *vertexowner,
+                                      Object &vertexowner,
                                       float time)
 {
   float nv1[3], edge1[3], edge2[3], d_nvect[3], aabbmin[3], aabbmax[3];
@@ -1051,19 +1053,19 @@ static int sb_detect_face_pointCached(const float face_v1[3],
   cross_v3_v3v3(d_nvect, edge2, edge1);
   normalize_v3(d_nvect);
 
-  for (const auto &item : vertexowner->soft->scratch->colliderhash->items()) {
-    Object *ob = item.key;
-    ccd_Mesh *ccdm = item.value;
+  for (const auto &item : vertexowner.soft->scratch->colliderhash->items()) {
+    const Object &ob = *item.key;
+    const ccd_Mesh *ccdm = item.value;
     {
       /* only with deflecting set */
-      if (ob->pd && ob->pd->deflect) {
+      if (ob.pd && ob.pd->deflect) {
         const float (*vert_positions)[3] = nullptr;
         const float (*vert_positions_prev)[3] = nullptr;
         if (ccdm) {
           vert_positions = ccdm->vert_positions;
           a = ccdm->mvert_num;
           vert_positions_prev = ccdm->vert_positions_prev;
-          outerfacethickness = ob->pd->pdef_sboft;
+          outerfacethickness = ob.pd->pdef_sboft;
           if ((aabbmax[0] < ccdm->bbmin[0]) || (aabbmax[1] < ccdm->bbmin[1]) ||
               (aabbmax[2] < ccdm->bbmin[2]) || (aabbmin[0] > ccdm->bbmax[0]) ||
               (aabbmin[1] > ccdm->bbmax[1]) || (aabbmin[2] > ccdm->bbmax[2]))
@@ -1099,7 +1101,7 @@ static int sb_detect_face_pointCached(const float face_v1[3],
                   df = (outerfacethickness + facedist) / outerfacethickness;
                 }
 
-                *damp = df * tune * ob->pd->pdef_sbdamp;
+                damp = df * tune * ob.pd->pdef_sbdamp;
 
                 df = 0.01f * expf(-100.0f * df);
                 madd_v3_v3fl(force, d_nvect, -df);
@@ -1118,9 +1120,9 @@ static int sb_detect_face_pointCached(const float face_v1[3],
 static int sb_detect_face_collisionCached(const float face_v1[3],
                                           const float face_v2[3],
                                           const float face_v3[3],
-                                          float *damp,
+                                          float &damp,
                                           float force[3],
-                                          Object *vertexowner,
+                                          Object &vertexowner,
                                           float time)
 {
   float nv1[3], nv2[3], nv3[3], edge1[3], edge2[3], d_nvect[3], aabbmin[3], aabbmax[3];
@@ -1134,12 +1136,12 @@ static int sb_detect_face_collisionCached(const float face_v1[3],
   aabbmax[1] = std::max({face_v1[1], face_v2[1], face_v3[1]});
   aabbmax[2] = std::max({face_v1[2], face_v2[2], face_v3[2]});
 
-  for (const auto &item : vertexowner->soft->scratch->colliderhash->items()) {
-    Object *ob = item.key;
-    ccd_Mesh *ccdm = item.value;
+  for (const auto &item : vertexowner.soft->scratch->colliderhash->items()) {
+    const Object &ob = *item.key;
+    const ccd_Mesh *ccdm = item.value;
     {
       /* only with deflecting set */
-      if (ob->pd && ob->pd->deflect) {
+      if (ob.pd && ob.pd->deflect) {
         const float (*vert_positions)[3] = nullptr;
         const float (*vert_positions_prev)[3] = nullptr;
         const int3 *vt = nullptr;
@@ -1200,12 +1202,12 @@ static int sb_detect_face_collisionCached(const float face_v1[3],
           sub_v3_v3v3(edge2, nv3, nv2);
           cross_v3_v3v3(d_nvect, edge2, edge1);
           normalize_v3(d_nvect);
-          if (isect_line_segment_tri_v3(nv1, nv2, face_v1, face_v2, face_v3, &t, nullptr) ||
-              isect_line_segment_tri_v3(nv2, nv3, face_v1, face_v2, face_v3, &t, nullptr) ||
-              isect_line_segment_tri_v3(nv3, nv1, face_v1, face_v2, face_v3, &t, nullptr))
+          if (isect_line_segment_tri_v3(nv1, nv2, face_v1, face_v2, face_v3, t, nullptr) ||
+              isect_line_segment_tri_v3(nv2, nv3, face_v1, face_v2, face_v3, t, nullptr) ||
+              isect_line_segment_tri_v3(nv3, nv1, face_v1, face_v2, face_v3, t, nullptr))
           {
             madd_v3_v3fl(force, d_nvect, -0.5f);
-            *damp = tune * ob->pd->pdef_sbdamp;
+            damp = tune * ob.pd->pdef_sbdamp;
             deflected = 2;
           }
           mima++;
@@ -1217,9 +1219,9 @@ static int sb_detect_face_collisionCached(const float face_v1[3],
   return deflected;
 }
 
-static void scan_for_ext_face_forces(Object *ob, float timenow)
+static void scan_for_ext_face_forces(Object &ob, float timenow)
 {
-  SoftBody *sb = ob->soft;
+  SoftBody *sb = ob.soft;
   BodyFace *bf;
   int a;
   float damp = 0.0f, choke = 1.0f;
@@ -1237,7 +1239,7 @@ static void scan_for_ext_face_forces(Object *ob, float timenow)
       if (sb_detect_face_collisionCached(sb->bpoint[bf->v1].pos,
                                          sb->bpoint[bf->v2].pos,
                                          sb->bpoint[bf->v3].pos,
-                                         &damp,
+                                         damp,
                                          feedback,
                                          ob,
                                          timenow))
@@ -1259,7 +1261,7 @@ static void scan_for_ext_face_forces(Object *ob, float timenow)
         if (sb_detect_face_pointCached(sb->bpoint[bf->v1].pos,
                                        sb->bpoint[bf->v2].pos,
                                        sb->bpoint[bf->v3].pos,
-                                       &damp,
+                                       damp,
                                        feedback,
                                        ob,
                                        timenow))
@@ -1291,9 +1293,9 @@ static void scan_for_ext_face_forces(Object *ob, float timenow)
 
 static int sb_detect_edge_collisionCached(const float edge_v1[3],
                                           const float edge_v2[3],
-                                          float *damp,
+                                          float &damp,
                                           float force[3],
-                                          Object *vertexowner,
+                                          Object &vertexowner,
                                           float time)
 {
   float nv1[3], nv2[3], nv3[3], edge1[3], edge2[3], d_nvect[3], aabbmin[3], aabbmax[3];
@@ -1305,12 +1307,12 @@ static int sb_detect_edge_collisionCached(const float edge_v1[3],
 
   el = len_v3v3(edge_v1, edge_v2);
 
-  for (const auto &item : vertexowner->soft->scratch->colliderhash->items()) {
-    Object *ob = item.key;
-    ccd_Mesh *ccdm = item.value;
+  for (const auto &item : vertexowner.soft->scratch->colliderhash->items()) {
+    const Object &ob = *item.key;
+    const ccd_Mesh *ccdm = item.value;
     {
       /* only with deflecting set */
-      if (ob->pd && ob->pd->deflect) {
+      if (ob.pd && ob.pd->deflect) {
         const float (*vert_positions)[3] = nullptr;
         const float (*vert_positions_prev)[3] = nullptr;
         const int3 *vt = nullptr;
@@ -1372,7 +1374,7 @@ static int sb_detect_edge_collisionCached(const float edge_v1[3],
 
           cross_v3_v3v3(d_nvect, edge2, edge1);
           normalize_v3(d_nvect);
-          if (isect_line_segment_tri_v3(edge_v1, edge_v2, nv1, nv2, nv3, &t, nullptr)) {
+          if (isect_line_segment_tri_v3(edge_v1, edge_v2, nv1, nv2, nv3, t, nullptr)) {
             float v1[3], v2[3];
             float intrusiondepth, i1, i2;
             sub_v3_v3v3(v1, edge_v1, nv2);
@@ -1381,7 +1383,7 @@ static int sb_detect_edge_collisionCached(const float edge_v1[3],
             i2 = dot_v3v3(v2, d_nvect);
             intrusiondepth = -min_ff(i1, i2) / el;
             madd_v3_v3fl(force, d_nvect, intrusiondepth);
-            *damp = ob->pd->pdef_sbdamp;
+            damp = ob.pd->pdef_sbdamp;
             deflected = 2;
           }
 
@@ -1394,35 +1396,35 @@ static int sb_detect_edge_collisionCached(const float edge_v1[3],
   return deflected;
 }
 
-static void _scan_for_ext_spring_forces(Scene *scene,
-                                        Object *ob,
+static void _scan_for_ext_spring_forces(const Scene *scene,
+                                        Object &ob,
                                         float timenow,
                                         int ifirst,
                                         int ilast,
                                         ListBaseT<EffectorCache> *effectors)
 {
-  SoftBody *sb = ob->soft;
+  SoftBody *sb = ob.soft;
   int a;
   float damp;
   float feedback[3];
 
   if (sb && sb->totspring) {
     for (a = ifirst; a < ilast; a++) {
-      BodySpring *bs = &sb->bspring[a];
-      bs->ext_force[0] = bs->ext_force[1] = bs->ext_force[2] = 0.0f;
+      BodySpring &bs = sb->bspring[a];
+      bs.ext_force[0] = bs.ext_force[1] = bs.ext_force[2] = 0.0f;
       feedback[0] = feedback[1] = feedback[2] = 0.0f;
-      bs->flag &= ~BSF_INTERSECT;
+      bs.flag &= ~BSF_INTERSECT;
 
-      if (bs->springtype == SB_EDGE) {
+      if (bs.springtype == SB_EDGE) {
         /* +++ springs colliding */
-        if (ob->softflag & OB_SB_EDGECOLL) {
+        if (ob.softflag & OB_SB_EDGECOLL) {
           if (sb_detect_edge_collisionCached(
-                  sb->bpoint[bs->v1].pos, sb->bpoint[bs->v2].pos, &damp, feedback, ob, timenow))
+                  sb->bpoint[bs.v1].pos, sb->bpoint[bs.v2].pos, damp, feedback, ob, timenow))
           {
-            add_v3_v3(bs->ext_force, feedback);
-            bs->flag |= BSF_INTERSECT;
+            add_v3_v3(bs.ext_force, feedback);
+            bs.flag |= BSF_INTERSECT;
             // bs->cf=damp;
-            bs->cf = sb->choke * 0.01f;
+            bs.cf = sb->choke * 0.01f;
           }
         }
         /* ---- springs colliding */
@@ -1437,34 +1439,34 @@ static void _scan_for_ext_spring_forces(Scene *scene,
             EffectedPoint epoint;
             float speed[3] = {0.0f, 0.0f, 0.0f};
             float pos[3];
-            mid_v3_v3v3(pos, sb->bpoint[bs->v1].pos, sb->bpoint[bs->v2].pos);
-            mid_v3_v3v3(vel, sb->bpoint[bs->v1].vec, sb->bpoint[bs->v2].vec);
-            pd_point_from_soft(scene, pos, vel, -1, &epoint);
+            mid_v3_v3v3(pos, sb->bpoint[bs.v1].pos, sb->bpoint[bs.v2].pos);
+            mid_v3_v3v3(vel, sb->bpoint[bs.v1].vec, sb->bpoint[bs.v2].vec);
+            pd_point_from_soft(*scene, pos, vel, -1, epoint);
             BKE_effectors_apply(
-                effectors, nullptr, sb->effector_weights, &epoint, force, nullptr, speed);
+                effectors, nullptr, sb->effector_weights, epoint, force, nullptr, speed);
 
             mul_v3_fl(speed, windfactor);
             add_v3_v3(vel, speed);
           }
           /* media in rest */
           else {
-            add_v3_v3v3(vel, sb->bpoint[bs->v1].vec, sb->bpoint[bs->v2].vec);
+            add_v3_v3v3(vel, sb->bpoint[bs.v1].vec, sb->bpoint[bs.v2].vec);
           }
           f = normalize_v3(vel);
           f = -0.0001f * f * f * sb->aeroedge;
           /* (todo) add a nice angle dependent function done for now BUT */
           /* still there could be some nice drag/lift function, but who needs it */
 
-          sub_v3_v3v3(sp, sb->bpoint[bs->v1].pos, sb->bpoint[bs->v2].pos);
+          sub_v3_v3v3(sp, sb->bpoint[bs.v1].pos, sb->bpoint[bs.v2].pos);
           project_v3_v3v3(pr, vel, sp);
           sub_v3_v3(vel, pr);
           normalize_v3(vel);
-          if (ob->softflag & OB_SB_AERO_ANGLE) {
+          if (ob.softflag & OB_SB_AERO_ANGLE) {
             normalize_v3(sp);
-            madd_v3_v3fl(bs->ext_force, vel, f * (1.0f - fabsf(dot_v3v3(vel, sp))));
+            madd_v3_v3fl(bs.ext_force, vel, f * (1.0f - fabsf(dot_v3v3(vel, sp))));
           }
           else {
-            madd_v3_v3fl(bs->ext_force, vel, f); /* to keep compatible with 2.45 release files */
+            madd_v3_v3fl(bs.ext_force, vel, f); /* to keep compatible with 2.45 release files */
           }
         }
         /* --- springs seeing wind */
@@ -1475,15 +1477,15 @@ static void _scan_for_ext_spring_forces(Scene *scene,
 
 static void *exec_scan_for_ext_spring_forces(void *data)
 {
-  SB_thread_context *pctx = static_cast<SB_thread_context *>(data);
+  SB_thread_context &pctx = *static_cast<SB_thread_context *>(data);
   _scan_for_ext_spring_forces(
-      pctx->scene, pctx->ob, pctx->timenow, pctx->ifirst, pctx->ilast, pctx->effectors);
+      pctx.scene, *pctx.ob, pctx.timenow, pctx.ifirst, pctx.ilast, pctx.effectors);
   return nullptr;
 }
 
 static void sb_sfesf_threads_run(Depsgraph *depsgraph,
-                                 Scene *scene,
-                                 Object *ob,
+                                 Scene &scene,
+                                 Object &ob,
                                  float timenow,
                                  int totsprings,
                                  int *ptr_to_break_func(void))
@@ -1498,7 +1500,7 @@ static void sb_sfesf_threads_run(Depsgraph *depsgraph,
   int lowsprings = 100;
 
   ListBaseT<EffectorCache> *effectors = BKE_effectors_create(
-      depsgraph, ob, nullptr, ob->soft->effector_weights, false);
+      depsgraph, &ob, nullptr, *ob.soft->effector_weights, false);
 
   /* figure the number of threads while preventing pretty pointless threading overhead */
   totthread = BKE_scene_num_threads(scene);
@@ -1511,8 +1513,8 @@ static void sb_sfesf_threads_run(Depsgraph *depsgraph,
   left = totsprings;
   dec = totsprings / totthread + 1;
   for (i = 0; i < totthread; i++) {
-    sb_threads[i].scene = scene;
-    sb_threads[i].ob = ob;
+    sb_threads[i].scene = &scene;
+    sb_threads[i].ob = &ob;
     sb_threads[i].forcetime = 0.0; /* not used here */
     sb_threads[i].timenow = timenow;
     sb_threads[i].ilast = left;
@@ -1534,7 +1536,7 @@ static void sb_sfesf_threads_run(Depsgraph *depsgraph,
     BLI_threadpool_init(&threads, exec_scan_for_ext_spring_forces, totthread);
 
     for (i = 0; i < totthread; i++) {
-      BLI_threadpool_insert(&threads, &sb_threads[i]);
+      BLI_threadpool_insert(threads, &sb_threads[i]);
     }
 
     BLI_threadpool_end(&threads);
@@ -1550,8 +1552,14 @@ static void sb_sfesf_threads_run(Depsgraph *depsgraph,
 
 /* --- the spring external section. */
 
-static int choose_winner(
-    float *w, float *pos, float *a, float *b, float *c, float *ca, float *cb, float *cc)
+static int choose_winner(float *w,
+                         const float *pos,
+                         const float *a,
+                         const float *b,
+                         const float *c,
+                         const float *ca,
+                         const float *cb,
+                         const float *cc)
 {
   float mindist, cp;
   int winner = 1;
@@ -1581,14 +1589,14 @@ static int choose_winner(
   return winner;
 }
 
-static int sb_detect_vertex_collisionCached(float opco[3],
+static int sb_detect_vertex_collisionCached(const float opco[3],
                                             float facenormal[3],
-                                            float *damp,
+                                            float &damp,
                                             float force[3],
-                                            Object *vertexowner,
+                                            Object &vertexowner,
                                             float time,
                                             float vel[3],
-                                            float *intrusion)
+                                            float &intrusion)
 {
   float nv1[3], nv2[3], nv3[3], edge1[3], edge2[3], d_nvect[3], dv1[3], ve[3],
       avel[3] = {0.0, 0.0, 0.0}, vv1[3], vv2[3], vv3[3], coledge[3] = {0.0f, 0.0f, 0.0f},
@@ -1597,14 +1605,14 @@ static int sb_detect_vertex_collisionCached(float opco[3],
       innerfacethickness = -0.5f, outerfacethickness = 0.2f, ee = 5.0f, ff = 0.1f, fa = 1;
   int a, deflected = 0, cavel = 0, ci = 0;
   /* init */
-  *intrusion = 0.0f;
+  intrusion = 0.0f;
   outerforceaccu[0] = outerforceaccu[1] = outerforceaccu[2] = 0.0f;
   innerforceaccu[0] = innerforceaccu[1] = innerforceaccu[2] = 0.0f;
   /* go */
-  Object *ob = nullptr;
-  for (const auto &item : vertexowner->soft->scratch->colliderhash->items()) {
+  const Object *ob = nullptr;
+  for (const auto &item : vertexowner.soft->scratch->colliderhash->items()) {
     ob = item.key;
-    ccd_Mesh *ccdm = item.value;
+    const ccd_Mesh *ccdm = item.value;
     {
       /* only with deflecting set */
       if (ob->pd && ob->pd->deflect) {
@@ -1704,9 +1712,9 @@ static int sb_detect_vertex_collisionCached(float opco[3],
                 force_mag_norm = force_mag_norm * fa * (facedist - outerfacethickness) *
                                  (facedist - outerfacethickness);
               }
-              *damp = ob->pd->pdef_sbdamp;
+              damp = ob->pd->pdef_sbdamp;
               if (facedist > 0.0f) {
-                *damp *= (1.0f - facedist / outerfacethickness);
+                damp *= (1.0f - facedist / outerfacethickness);
                 madd_v3_v3fl(outerforceaccu, d_nvect, force_mag_norm);
                 deflected = 3;
               }
@@ -1714,12 +1722,12 @@ static int sb_detect_vertex_collisionCached(float opco[3],
                 madd_v3_v3fl(innerforceaccu, d_nvect, force_mag_norm);
                 deflected = std::max(deflected, 2);
               }
-              if ((vert_positions_prev) && (*damp > 0.0f)) {
+              if ((vert_positions_prev) && (damp > 0.0f)) {
                 choose_winner(ve, opco, nv1, nv2, nv3, vv1, vv2, vv3);
                 add_v3_v3(avel, ve);
                 cavel++;
               }
-              *intrusion += facedist;
+              intrusion += facedist;
               ci++;
             }
           }
@@ -1738,9 +1746,9 @@ static int sb_detect_vertex_collisionCached(float opco[3],
                        (mindistedge - outerfacethickness);
     }
     madd_v3_v3fl(force, coledge, force_mag_norm);
-    *damp = ob->pd->pdef_sbdamp;
+    damp = ob->pd->pdef_sbdamp;
     if (mindistedge > 0.0f) {
-      *damp *= (1.0f - mindistedge / outerfacethickness);
+      damp *= (1.0f - mindistedge / outerfacethickness);
     }
   }
   if (deflected == 2) { /* face inner detected */
@@ -1755,7 +1763,7 @@ static int sb_detect_vertex_collisionCached(float opco[3],
   }
   copy_v3_v3(vel, avel);
   if (ci) {
-    *intrusion /= ci;
+    intrusion /= ci;
   }
   if (deflected) {
     normalize_v3_v3(facenormal, force);
@@ -1764,14 +1772,14 @@ static int sb_detect_vertex_collisionCached(float opco[3],
 }
 
 /* Sandbox to plug in various deflection algorithms. */
-static int sb_deflect_face(Object *ob,
-                           float *actpos,
+static int sb_deflect_face(Object &ob,
+                           const float *actpos,
                            float *facenormal,
                            float *force,
-                           float *cf,
+                           float &cf,
                            float time,
                            float *vel,
-                           float *intrusion)
+                           float &intrusion)
 {
   float s_actpos[3];
   int deflected;
@@ -1780,7 +1788,7 @@ static int sb_deflect_face(Object *ob,
       s_actpos, facenormal, cf, force, ob, time, vel, intrusion);
 #if 0
   deflected = sb_detect_vertex_collisionCachedEx(
-      s_actpos, facenormal, cf, force, ob, time, vel, intrusion);
+      s_actpos, facenormal, &cf, force, &ob, time, vel, &intrusion);
 #endif
   return deflected;
 }
@@ -1827,9 +1835,9 @@ static void dfdv_goal(int ia, int ic, float factor)
 }
 #endif /* if 0 */
 
-static void sb_spring_force(Object *ob, int bpi, BodySpring *bs, float iks, float /*forcetime*/)
+static void sb_spring_force(Object &ob, int bpi, BodySpring &bs, float iks, float /*forcetime*/)
 {
-  SoftBody *sb = ob->soft; /* is supposed to be there */
+  SoftBody *sb = ob.soft; /* is supposed to be there */
   BodyPoint *bp1, *bp2;
 
   float dir[3], dvel[3];
@@ -1838,20 +1846,20 @@ static void sb_spring_force(Object *ob, int bpi, BodySpring *bs, float iks, floa
   int ia, ic;
 #endif
   /* prepare depending on which side of the spring we are on */
-  if (bpi == bs->v1) {
-    bp1 = &sb->bpoint[bs->v1];
-    bp2 = &sb->bpoint[bs->v2];
+  if (bpi == bs.v1) {
+    bp1 = &sb->bpoint[bs.v1];
+    bp2 = &sb->bpoint[bs.v2];
 #if 0 /* UNUSED */
-    ia = 3 * bs->v1;
-    ic = 3 * bs->v2;
+    ia = 3 * bs.v1;
+    ic = 3 * bs.v2;
 #endif
   }
-  else if (bpi == bs->v2) {
-    bp1 = &sb->bpoint[bs->v2];
-    bp2 = &sb->bpoint[bs->v1];
+  else if (bpi == bs.v2) {
+    bp1 = &sb->bpoint[bs.v2];
+    bp2 = &sb->bpoint[bs.v1];
 #if 0 /* UNUSED */
-    ia = 3 * bs->v2;
-    ic = 3 * bs->v1;
+    ia = 3 * bs.v2;
+    ic = 3 * bs.v1;
 #endif
   }
   else {
@@ -1863,15 +1871,15 @@ static void sb_spring_force(Object *ob, int bpi, BodySpring *bs, float iks, floa
   /* do bp1 <--> bp2 elastic */
   sub_v3_v3v3(dir, bp1->pos, bp2->pos);
   distance = normalize_v3(dir);
-  if (bs->len < distance) {
+  if (bs.len < distance) {
     iks = 1.0f / (1.0f - sb->inspring) - 1.0f; /* inner spring constants function */
   }
   else {
     iks = 1.0f / (1.0f - sb->inpush) - 1.0f; /* inner spring constants function */
   }
 
-  if (bs->len > 0.0f) { /* check for degenerated springs */
-    forcefactor = iks / bs->len;
+  if (bs.len > 0.0f) { /* check for degenerated springs */
+    forcefactor = iks / bs.len;
   }
   else {
     forcefactor = iks;
@@ -1879,7 +1887,7 @@ static void sb_spring_force(Object *ob, int bpi, BodySpring *bs, float iks, floa
   kw = (bp1->springweight + bp2->springweight) / 2.0f;
   kw = kw * kw;
   kw = kw * kw;
-  switch (bs->springtype) {
+  switch (bs.springtype) {
     case SB_EDGE:
     case SB_HANDLE:
       forcefactor *= kw;
@@ -1894,7 +1902,7 @@ static void sb_spring_force(Object *ob, int bpi, BodySpring *bs, float iks, floa
       break;
   }
 
-  madd_v3_v3fl(bp1->force, dir, (bs->len - distance) * forcefactor);
+  madd_v3_v3fl(bp1->force, dir, (bs.len - distance) * forcefactor);
 
   /* do bp1 <--> bp2 viscous */
   sub_v3_v3v3(dvel, bp1->vec, bp2->vec);
@@ -1908,8 +1916,8 @@ static void sb_spring_force(Object *ob, int bpi, BodySpring *bs, float iks, floa
 /* since this is definitely the most CPU consuming task here .. try to spread it */
 /* core function _softbody_calc_forces_slice_in_a_thread */
 /* result is int to be able to flag user break */
-static int _softbody_calc_forces_slice_in_a_thread(Scene *scene,
-                                                   Object *ob,
+static int _softbody_calc_forces_slice_in_a_thread(const Scene *scene,
+                                                   Object &ob,
                                                    float forcetime,
                                                    float timenow,
                                                    int ifirst,
@@ -1924,18 +1932,18 @@ static int _softbody_calc_forces_slice_in_a_thread(Scene *scene,
   float iks;
   int bb, do_selfcollision, do_springcollision, do_aero;
   int number_of_points_here = ilast - ifirst;
-  SoftBody *sb = ob->soft; /* is supposed to be there */
+  SoftBody *sb = ob.soft; /* is supposed to be there */
   BodyPoint *bp;
 
   /* initialize */
   if (sb) {
     /* check conditions for various options */
     /* +++ could be done on object level to squeeze out the last bits of it */
-    do_selfcollision = ((ob->softflag & OB_SB_EDGES) && (sb->bspring) &&
-                        (ob->softflag & OB_SB_SELF));
-    do_springcollision = do_deflector && (ob->softflag & OB_SB_EDGES) &&
-                         (ob->softflag & OB_SB_EDGECOLL);
-    do_aero = ((sb->aeroedge) && (ob->softflag & OB_SB_EDGES));
+    do_selfcollision = ((ob.softflag & OB_SB_EDGES) && (sb->bspring) &&
+                        (ob.softflag & OB_SB_SELF));
+    do_springcollision = do_deflector && (ob.softflag & OB_SB_EDGES) &&
+                         (ob.softflag & OB_SB_EDGECOLL);
+    do_aero = ((sb->aeroedge) && (ob.softflag & OB_SB_EDGES));
     /* --- could be done on object level to squeeze out the last bits of it */
   }
   else {
@@ -1958,8 +1966,8 @@ static int _softbody_calc_forces_slice_in_a_thread(Scene *scene,
     /* needs to be done if goal snaps or not */
     if (do_selfcollision) {
       int attached;
-      BodyPoint *obp;
-      BodySpring *bs;
+      const BodyPoint *obp;
+      const BodySpring *bs;
       int c, b;
       float velcenter[3], dvel[3], def[3];
       float distance;
@@ -1993,7 +2001,7 @@ static int _softbody_calc_forces_slice_in_a_thread(Scene *scene,
 
             mid_v3_v3v3(velcenter, bp->vec, obp->vec);
             sub_v3_v3v3(dvel, velcenter, bp->vec);
-            mul_v3_fl(dvel, _final_mass(ob, bp));
+            mul_v3_fl(dvel, _final_mass(&ob, bp));
 
             madd_v3_v3fl(bp->force, def, f * (1.0f - sb->balldamp));
             madd_v3_v3fl(bp->force, dvel, sb->balldamp);
@@ -2003,16 +2011,16 @@ static int _softbody_calc_forces_slice_in_a_thread(Scene *scene,
     }
     /* naive ball self collision done */
 
-    if (_final_goal(ob, bp) < SOFTGOALSNAP) { /* omit this bp when it snaps */
+    if (_final_goal(&ob, bp) < SOFTGOALSNAP) { /* omit this bp when it snaps */
       float auxvect[3];
       float velgoal[3];
 
       /* do goal stuff */
-      if (ob->softflag & OB_SB_GOAL) {
+      if (ob.softflag & OB_SB_GOAL) {
         /* true elastic goal */
         float ks, kd;
         sub_v3_v3v3(auxvect, bp->pos, bp->origT);
-        ks = 1.0f / (1.0f - _final_goal(ob, bp) * sb->goalspring) - 1.0f;
+        ks = 1.0f / (1.0f - _final_goal(&ob, bp) * sb->goalspring) - 1.0f;
         bp->force[0] += -ks * (auxvect[0]);
         bp->force[1] += -ks * (auxvect[1]);
         bp->force[2] += -ks * (auxvect[2]);
@@ -2043,7 +2051,7 @@ static int _softbody_calc_forces_slice_in_a_thread(Scene *scene,
 
         /* Individual mass of node here. */
         mul_v3_fl(gravity,
-                  sb_grav_force_scale(ob) * _final_mass(ob, bp) *
+                  sb_grav_force_scale(ob) * _final_mass(&ob, bp) *
                       sb->effector_weights->global_gravity);
 
         add_v3_v3(bp->force, gravity);
@@ -2059,9 +2067,9 @@ static int _softbody_calc_forces_slice_in_a_thread(Scene *scene,
         /* just for calling function once */
         float eval_sb_fric_force_scale = sb_fric_force_scale(ob);
 
-        pd_point_from_soft(scene, bp->pos, bp->vec, sb->bpoint - bp, &epoint);
+        pd_point_from_soft(*scene, bp->pos, bp->vec, sb->bpoint - bp, epoint);
         BKE_effectors_apply(
-            effectors, nullptr, sb->effector_weights, &epoint, force, nullptr, speed);
+            effectors, nullptr, sb->effector_weights, epoint, force, nullptr, speed);
 
         /* Apply force-field. */
         mul_v3_fl(force, fieldfactor * eval_sb_fric_force_scale);
@@ -2092,7 +2100,7 @@ static int _softbody_calc_forces_slice_in_a_thread(Scene *scene,
                           facenormal[3], cf = 1.0f, intrusion;
         float kd = 1.0f;
 
-        if (sb_deflect_face(ob, bp->pos, facenormal, defforce, &cf, timenow, vel, &intrusion)) {
+        if (sb_deflect_face(ob, bp->pos, facenormal, defforce, cf, timenow, vel, intrusion)) {
           if (intrusion < 0.0f) {
             sb->scratch->flag |= SBF_DOFUZZY;
             bp->loc_flag |= SBF_DOFUZZY;
@@ -2109,7 +2117,7 @@ static int _softbody_calc_forces_slice_in_a_thread(Scene *scene,
 
       /* +++springs */
       iks = 1.0f / (1.0f - sb->inspring) - 1.0f; /* inner spring constants function */
-      if (ob->softflag & OB_SB_EDGES) {
+      if (ob.softflag & OB_SB_EDGES) {
         if (sb->bspring) { /* Spring list exists at all? */
           int b;
           BodySpring *bs;
@@ -2122,7 +2130,7 @@ static int _softbody_calc_forces_slice_in_a_thread(Scene *scene,
               }
             }
             // sb_spring_force(Object *ob, int bpi, BodySpring *bs, float iks, float forcetime)
-            sb_spring_force(ob, ilast - bb, bs, iks, forcetime);
+            sb_spring_force(ob, ilast - bb, *bs, iks, forcetime);
           } /* loop springs. */
         } /* existing spring list. */
       } /* Any edges. */
@@ -2134,23 +2142,23 @@ static int _softbody_calc_forces_slice_in_a_thread(Scene *scene,
 
 static void *exec_softbody_calc_forces(void *data)
 {
-  SB_thread_context *pctx = static_cast<SB_thread_context *>(data);
-  _softbody_calc_forces_slice_in_a_thread(pctx->scene,
-                                          pctx->ob,
-                                          pctx->forcetime,
-                                          pctx->timenow,
-                                          pctx->ifirst,
-                                          pctx->ilast,
+  SB_thread_context &pctx = *static_cast<SB_thread_context *>(data);
+  _softbody_calc_forces_slice_in_a_thread(pctx.scene,
+                                          *pctx.ob,
+                                          pctx.forcetime,
+                                          pctx.timenow,
+                                          pctx.ifirst,
+                                          pctx.ilast,
                                           nullptr,
-                                          pctx->effectors,
-                                          pctx->do_deflector,
-                                          pctx->fieldfactor,
-                                          pctx->windfactor);
+                                          pctx.effectors,
+                                          pctx.do_deflector,
+                                          pctx.fieldfactor,
+                                          pctx.windfactor);
   return nullptr;
 }
 
-static void sb_cf_threads_run(Scene *scene,
-                              Object *ob,
+static void sb_cf_threads_run(Scene &scene,
+                              Object &ob,
                               float forcetime,
                               float timenow,
                               int totpoint,
@@ -2182,8 +2190,8 @@ static void sb_cf_threads_run(Scene *scene,
   left = totpoint;
   dec = totpoint / totthread + 1;
   for (i = 0; i < totthread; i++) {
-    sb_threads[i].scene = scene;
-    sb_threads[i].ob = ob;
+    sb_threads[i].scene = &scene;
+    sb_threads[i].ob = &ob;
     sb_threads[i].forcetime = forcetime;
     sb_threads[i].timenow = timenow;
     sb_threads[i].ilast = left;
@@ -2206,7 +2214,7 @@ static void sb_cf_threads_run(Scene *scene,
     BLI_threadpool_init(&threads, exec_softbody_calc_forces, totthread);
 
     for (i = 0; i < totthread; i++) {
-      BLI_threadpool_insert(&threads, &sb_threads[i]);
+      BLI_threadpool_insert(threads, &sb_threads[i]);
     }
 
     BLI_threadpool_end(&threads);
@@ -2219,12 +2227,12 @@ static void sb_cf_threads_run(Scene *scene,
 }
 
 static void softbody_calc_forces(
-    Depsgraph *depsgraph, Scene *scene, Object *ob, float forcetime, float timenow)
+    Depsgraph *depsgraph, Scene &scene, Object &ob, float forcetime, float timenow)
 {
   /* rule we never alter free variables :bp->vec bp->pos in here !
    * this will ruin adaptive stepsize AKA heun! (BM)
    */
-  SoftBody *sb = ob->soft; /* is supposed to be there */
+  SoftBody &sb = *ob.soft; /* is supposed to be there */
   // BodyPoint *bproot;       /* UNUSED */
   // float gravity;           /* UNUSED */
   // float iks;
@@ -2234,25 +2242,25 @@ static void softbody_calc_forces(
   // gravity = sb->grav * sb_grav_force_scale(ob); /* UNUSED */
 
   /* check conditions for various options */
-  do_deflector = query_external_colliders(depsgraph, sb->collision_group);
+  do_deflector = query_external_colliders(depsgraph, sb.collision_group);
 #if 0
-  do_selfcollision = ((ob->softflag & OB_SB_EDGES) && (sb->bspring) &&
-                      (ob->softflag & OB_SB_SELF));
+  do_selfcollision = ((ob.softflag & OB_SB_EDGES) && (sb.bspring) &&
+                      (ob.softflag & OB_SB_SELF));
 #endif
-  do_springcollision = do_deflector && (ob->softflag & OB_SB_EDGES) &&
-                       (ob->softflag & OB_SB_EDGECOLL);
-  do_aero = ((sb->aeroedge) && (ob->softflag & OB_SB_EDGES));
+  do_springcollision = do_deflector && (ob.softflag & OB_SB_EDGES) &&
+                       (ob.softflag & OB_SB_EDGECOLL);
+  do_aero = ((sb.aeroedge) && (ob.softflag & OB_SB_EDGES));
 
   // iks = 1.0f / (1.0f - sb->inspring) - 1.0f; /* Inner spring constants function. */ /* UNUSED */
   // bproot = sb->bpoint; /* Need this for proper spring addressing. */                /* UNUSED */
 
   if (do_springcollision || do_aero) {
-    sb_sfesf_threads_run(depsgraph, scene, ob, timenow, sb->totspring, nullptr);
+    sb_sfesf_threads_run(depsgraph, scene, ob, timenow, sb.totspring, nullptr);
   }
 
   /* After spring scan because it uses effectors too. */
   ListBaseT<EffectorCache> *effectors = BKE_effectors_create(
-      depsgraph, ob, nullptr, sb->effector_weights, false);
+      depsgraph, &ob, nullptr, *sb.effector_weights, false);
 
   if (do_deflector) {
     float defforce[3];
@@ -2263,7 +2271,7 @@ static void softbody_calc_forces(
                     ob,
                     forcetime,
                     timenow,
-                    sb->totpoint,
+                    sb.totpoint,
                     nullptr,
                     effectors,
                     do_deflector,
@@ -2271,7 +2279,7 @@ static void softbody_calc_forces(
                     windfactor);
 
   /* finally add forces caused by face collision */
-  if (ob->softflag & OB_SB_FACECOLL) {
+  if (ob.softflag & OB_SB_FACECOLL) {
     scan_for_ext_face_forces(ob, timenow);
   }
 
@@ -2279,12 +2287,12 @@ static void softbody_calc_forces(
   BKE_effectors_free(effectors);
 }
 
-static void softbody_apply_forces(Object *ob, float forcetime, int mode, float *err, int mid_flags)
+static void softbody_apply_forces(Object &ob, float forcetime, int mode, float *err, int mid_flags)
 {
   /* time evolution */
   /* actually does an explicit euler step mode == 0 */
   /* or heun ~ 2nd order runge-kutta steps, mode 1, 2 */
-  SoftBody *sb = ob->soft; /* is supposed to be there */
+  SoftBody &sb = *ob.soft; /* is supposed to be there */
   BodyPoint *bp;
   float dx[3] = {0}, dv[3], aabbmin[3], aabbmax[3], cm[3] = {0.0f, 0.0f, 0.0f};
   float timeovermass /*, freezeloc=0.00001f, freezeforce=0.00000000001f*/;
@@ -2299,25 +2307,25 @@ static void softbody_apply_forces(Object *ob, float forcetime, int mode, float *
   /* old one with homogeneous masses */
   /* claim a minimum mass for vertex */
 #if 0
-  if (sb->nodemass > 0.009999f) {
-    timeovermass = forcetime / sb->nodemass;
+  if (sb.nodemass > 0.009999f) {
+    timeovermass = forcetime / sb.nodemass;
   }
   else {
     timeovermass = forcetime / 0.009999f;
   }
 #endif
 
-  for (a = sb->totpoint, bp = sb->bpoint; a > 0; a--, bp++) {
+  for (a = sb.totpoint, bp = sb.bpoint; a > 0; a--, bp++) {
     /* Now we have individual masses. */
     /* claim a minimum mass for vertex */
-    if (_final_mass(ob, bp) > 0.009999f) {
-      timeovermass = forcetime / _final_mass(ob, bp);
+    if (_final_mass(&ob, bp) > 0.009999f) {
+      timeovermass = forcetime / _final_mass(&ob, bp);
     }
     else {
       timeovermass = forcetime / 0.009999f;
     }
 
-    if (_final_goal(ob, bp) < SOFTGOALSNAP) {
+    if (_final_goal(&ob, bp) < SOFTGOALSNAP) {
       /* this makes t~ = t */
       if (mid_flags & MID_PRESERVE) {
         copy_v3_v3(dx, bp->vec);
@@ -2416,16 +2424,16 @@ static void softbody_apply_forces(Object *ob, float forcetime, int mode, float *
     }
   } /*for*/
 
-  if (sb->totpoint) {
-    mul_v3_fl(cm, 1.0f / sb->totpoint);
+  if (sb.totpoint) {
+    mul_v3_fl(cm, 1.0f / sb.totpoint);
   }
-  if (sb->scratch) {
-    copy_v3_v3(sb->scratch->aabbmin, aabbmin);
-    copy_v3_v3(sb->scratch->aabbmax, aabbmax);
+  if (sb.scratch) {
+    copy_v3_v3(sb.scratch->aabbmin, aabbmin);
+    copy_v3_v3(sb.scratch->aabbmax, aabbmax);
   }
 
   if (err) { /* so step size will be controlled by biggest difference in slope */
-    if (sb->solverflags & SBSO_OLDERR) {
+    if (sb.solverflags & SBSO_OLDERR) {
       *err = max_ff(maxerrpos, maxerrvel);
     }
     else {
@@ -2433,19 +2441,19 @@ static void softbody_apply_forces(Object *ob, float forcetime, int mode, float *
     }
     // printf("EP %f EV %f\n", maxerrpos, maxerrvel);
     if (fuzzy) {
-      *err /= sb->fuzzyness;
+      *err /= sb.fuzzyness;
     }
   }
 }
 
 /* used by heun when it overshoots */
-static void softbody_restore_prev_step(Object *ob)
+static void softbody_restore_prev_step(Object &ob)
 {
-  SoftBody *sb = ob->soft; /* is supposed to be there. */
+  SoftBody &sb = *ob.soft; /* is supposed to be there. */
   BodyPoint *bp;
   int a;
 
-  for (a = sb->totpoint, bp = sb->bpoint; a > 0; a--, bp++) {
+  for (a = sb.totpoint, bp = sb.bpoint; a > 0; a--, bp++) {
     copy_v3_v3(bp->vec, bp->prevvec);
     copy_v3_v3(bp->pos, bp->prevpos);
   }
@@ -2531,23 +2539,23 @@ static void softbody_swap_state(Object *ob, float *ppos, float *pvel)
  * we need to adjust them on sub frame timing in solver
  * so now when frame is done .. put them to the position at the end of frame.
  */
-static void softbody_apply_goalsnap(Object *ob)
+static void softbody_apply_goalsnap(Object &ob)
 {
-  SoftBody *sb = ob->soft; /* is supposed to be there */
+  SoftBody &sb = *ob.soft; /* is supposed to be there */
   BodyPoint *bp;
   int a;
 
-  for (a = sb->totpoint, bp = sb->bpoint; a > 0; a--, bp++) {
-    if (_final_goal(ob, bp) >= SOFTGOALSNAP) {
+  for (a = sb.totpoint, bp = sb.bpoint; a > 0; a--, bp++) {
+    if (_final_goal(&ob, bp) >= SOFTGOALSNAP) {
       copy_v3_v3(bp->prevpos, bp->pos);
       copy_v3_v3(bp->pos, bp->origT);
     }
   }
 }
 
-static void apply_spring_memory(Object *ob)
+static void apply_spring_memory(Object &ob)
 {
-  SoftBody *sb = ob->soft;
+  SoftBody *sb = ob.soft;
   BodySpring *bs;
   BodyPoint *bp1, *bp2;
   int a;
@@ -2569,20 +2577,20 @@ static void apply_spring_memory(Object *ob)
 }
 
 /* expects full initialized softbody */
-static void interpolate_exciter(Object *ob, int timescale, int time)
+static void interpolate_exciter(Object &ob, int timescale, int time)
 {
-  SoftBody *sb = ob->soft;
+  SoftBody &sb = *ob.soft;
   BodyPoint *bp;
   float f;
   int a;
 
   f = float(time) / float(timescale);
 
-  for (a = sb->totpoint, bp = sb->bpoint; a > 0; a--, bp++) {
+  for (a = sb.totpoint, bp = sb.bpoint; a > 0; a--, bp++) {
     bp->origT[0] = bp->origS[0] + f * (bp->origE[0] - bp->origS[0]);
     bp->origT[1] = bp->origS[1] + f * (bp->origE[1] - bp->origS[1]);
     bp->origT[2] = bp->origS[2] + f * (bp->origE[2] - bp->origS[2]);
-    if (_final_goal(ob, bp) >= SOFTGOALSNAP) {
+    if (_final_goal(&ob, bp) >= SOFTGOALSNAP) {
       bp->vec[0] = bp->origE[0] - bp->origS[0];
       bp->vec[1] = bp->origE[1] - bp->origS[1];
       bp->vec[2] = bp->origE[2] - bp->origS[2];
@@ -2598,26 +2606,26 @@ static void interpolate_exciter(Object *ob, int timescale, int time)
 
 /* Resetting a Mesh SB object's springs */
 /* Spring length are calculated from 'raw' mesh vertices that are NOT altered by modifier stack. */
-static void springs_from_mesh(Object *ob)
+static void springs_from_mesh(Object &ob)
 {
   SoftBody *sb;
-  Mesh *mesh = id_cast<Mesh *>(ob->data);
+  const Mesh *mesh = id_cast<Mesh *>(ob.data);
   BodyPoint *bp;
   int a;
   float scale = 1.0f;
   const Span<float3> positions = mesh->vert_positions();
 
-  sb = ob->soft;
+  sb = ob.soft;
   if (mesh && sb) {
     /* using bp->origS as a container for spring calculations here
      * will be overwritten sbObjectStep() to receive
      * actual modifier stack vert_positions
      */
     if (mesh->verts_num) {
-      bp = ob->soft->bpoint;
+      bp = ob.soft->bpoint;
       for (a = 0; a < mesh->verts_num; a++, bp++) {
         copy_v3_v3(bp->origS, positions[a]);
-        mul_m4_v3(ob->object_to_world().ptr(), bp->origS);
+        mul_m4_v3(ob.object_to_world().ptr(), bp->origS);
       }
     }
     /* recalculate spring length for meshes here */
@@ -2626,53 +2634,53 @@ static void springs_from_mesh(Object *ob)
       scale = sb->springpreload / 100.0f;
     }
     for (a = 0; a < sb->totspring; a++) {
-      BodySpring *bs = &sb->bspring[a];
-      bs->len = scale * len_v3v3(sb->bpoint[bs->v1].origS, sb->bpoint[bs->v2].origS);
+      BodySpring &bs = sb->bspring[a];
+      bs.len = scale * len_v3v3(sb->bpoint[bs.v1].origS, sb->bpoint[bs.v2].origS);
     }
   }
 }
 
 /* makes totally fresh start situation */
-static void mesh_to_softbody(Object *ob)
+static void mesh_to_softbody(Object &ob)
 {
   SoftBody *sb;
-  Mesh *mesh = id_cast<Mesh *>(ob->data);
-  const Span<int2> edges = mesh->edges();
+  const Mesh &mesh = *id_cast<Mesh *>(ob.data);
+  const Span<int2> edges = mesh.edges();
   BodyPoint *bp;
   int a, totedge;
   int defgroup_index, defgroup_index_mass, defgroup_index_spring;
 
-  if (ob->softflag & OB_SB_EDGES) {
-    totedge = mesh->edges_num;
+  if (ob.softflag & OB_SB_EDGES) {
+    totedge = mesh.edges_num;
   }
   else {
     totedge = 0;
   }
 
   /* renew ends with ob->soft with points and edges, also checks & makes ob->soft */
-  renew_softbody(ob, mesh->verts_num, totedge);
+  renew_softbody(ob, mesh.verts_num, totedge);
 
   /* we always make body points */
-  sb = ob->soft;
+  sb = ob.soft;
   bp = sb->bpoint;
 
-  const MDeformVert *dvert = mesh->deform_verts().data();
+  const MDeformVert *dvert = mesh.deform_verts().data();
 
   defgroup_index = dvert ? (sb->vertgroup - 1) : -1;
-  defgroup_index_mass = dvert ? BKE_id_defgroup_name_index(&mesh->id, sb->namedVG_Mass) : -1;
-  defgroup_index_spring = dvert ? BKE_id_defgroup_name_index(&mesh->id, sb->namedVG_Spring_K) : -1;
+  defgroup_index_mass = dvert ? BKE_id_defgroup_name_index(&mesh.id, sb->namedVG_Mass) : -1;
+  defgroup_index_spring = dvert ? BKE_id_defgroup_name_index(&mesh.id, sb->namedVG_Spring_K) : -1;
 
-  for (a = 0; a < mesh->verts_num; a++, bp++) {
+  for (a = 0; a < mesh.verts_num; a++, bp++) {
     /* get scalar values needed  *per vertex* from vertex group functions,
      * so we can *paint* them nicely ..
      * they are normalized [0.0..1.0] so may be we need amplitude for scale
      * which can be done by caller but still .. i'd like it to go this way
      */
 
-    if (ob->softflag & OB_SB_GOAL) {
+    if (ob.softflag & OB_SB_GOAL) {
       BLI_assert(bp->goal == sb->defgoal);
     }
-    if ((ob->softflag & OB_SB_GOAL) && (defgroup_index != -1)) {
+    if ((ob.softflag & OB_SB_GOAL) && (defgroup_index != -1)) {
       bp->goal *= BKE_defvert_find_weight(&dvert[a], defgroup_index);
     }
 
@@ -2690,7 +2698,7 @@ static void mesh_to_softbody(Object *ob)
   }
 
   /* but we only optionally add body edge springs */
-  if (ob->softflag & OB_SB_EDGES) {
+  if (ob.softflag & OB_SB_EDGES) {
     if (!edges.is_empty()) {
       for (const int i : edges.index_range()) {
         sb->bspring[i].v1 = edges[i][0];
@@ -2699,7 +2707,7 @@ static void mesh_to_softbody(Object *ob)
       }
 
       /* insert *diagonal* springs in quads if desired */
-      if (ob->softflag & OB_SB_QUADS) {
+      if (ob.softflag & OB_SB_QUADS) {
         add_mesh_quad_diag_springs(ob);
       }
 
@@ -2712,32 +2720,32 @@ static void mesh_to_softbody(Object *ob)
         build_bps_springlist(ob);
       }
       springs_from_mesh(ob); /* write the *rest*-length of the springs */
-      if (ob->softflag & OB_SB_SELF) {
+      if (ob.softflag & OB_SB_SELF) {
         calculate_collision_balls(ob);
       }
     }
   }
 }
 
-static void mesh_faces_to_scratch(Object *ob)
+static void mesh_faces_to_scratch(Object &ob)
 {
-  SoftBody *sb = ob->soft;
-  const Mesh *mesh = id_cast<const Mesh *>(ob->data);
+  SoftBody &sb = *ob.soft;
+  const Mesh &mesh = *id_cast<const Mesh *>(ob.data);
   BodyFace *bodyface;
   int a;
-  const Span<int> corner_verts = mesh->corner_verts();
+  const Span<int> corner_verts = mesh.corner_verts();
 
   /* Allocate and copy faces. */
 
-  sb->scratch->bodyface_num = poly_to_tri_count(mesh->faces_num, mesh->corners_num);
-  Array<int3> corner_tris(sb->scratch->bodyface_num);
+  sb.scratch->bodyface_num = poly_to_tri_count(mesh.faces_num, mesh.corners_num);
+  Array<int3> corner_tris(sb.scratch->bodyface_num);
   bke::mesh::corner_tris_calc(
-      mesh->vert_positions(), mesh->faces(), mesh->corner_verts(), corner_tris);
+      mesh.vert_positions(), mesh.faces(), mesh.corner_verts(), corner_tris);
 
-  bodyface = sb->scratch->bodyface = MEM_new_array_uninitialized<BodyFace>(
-      size_t(sb->scratch->bodyface_num), "SB_body_Faces");
+  bodyface = sb.scratch->bodyface = MEM_new_array_uninitialized<BodyFace>(
+      size_t(sb.scratch->bodyface_num), "SB_body_Faces");
 
-  for (a = 0; a < sb->scratch->bodyface_num; a++, bodyface++) {
+  for (a = 0; a < sb.scratch->bodyface_num; a++, bodyface++) {
     bodyface->v1 = corner_verts[corner_tris[a][0]];
     bodyface->v2 = corner_verts[corner_tris[a][1]];
     bodyface->v3 = corner_verts[corner_tris[a][2]];
@@ -2746,26 +2754,26 @@ static void mesh_faces_to_scratch(Object *ob)
     bodyface->flag = 0;
   }
 }
-static void reference_to_scratch(Object *ob)
+static void reference_to_scratch(Object &ob)
 {
-  SoftBody *sb = ob->soft;
+  SoftBody &sb = *ob.soft;
   ReferenceVert *rp;
-  BodyPoint *bp;
+  const BodyPoint *bp;
   float accu_pos[3] = {0.0f, 0.0f, 0.0f};
   float accu_mass = 0.0f;
   int a;
 
-  sb->scratch->Ref.ivert = MEM_new_array_uninitialized<ReferenceVert>(size_t(sb->totpoint),
-                                                                      "SB_Reference");
-  bp = ob->soft->bpoint;
-  rp = sb->scratch->Ref.ivert;
-  for (a = 0; a < sb->totpoint; a++, rp++, bp++) {
+  sb.scratch->Ref.ivert = MEM_new_array_uninitialized<ReferenceVert>(size_t(sb.totpoint),
+                                                                     "SB_Reference");
+  bp = ob.soft->bpoint;
+  rp = sb.scratch->Ref.ivert;
+  for (a = 0; a < sb.totpoint; a++, rp++, bp++) {
     copy_v3_v3(rp->pos, bp->pos);
     add_v3_v3(accu_pos, bp->pos);
-    accu_mass += _final_mass(ob, bp);
+    accu_mass += _final_mass(&ob, bp);
   }
   mul_v3_fl(accu_pos, 1.0f / accu_mass);
-  copy_v3_v3(sb->scratch->Ref.com, accu_pos);
+  copy_v3_v3(sb.scratch->Ref.com, accu_pos);
   // printf("reference_to_scratch\n");
 }
 
@@ -2773,29 +2781,29 @@ static void reference_to_scratch(Object *ob)
  * helper function to get proper spring length
  * when object is re-scaled
  */
-static float globallen(float *v1, float *v2, Object *ob)
+static float globallen(const float *v1, const float *v2, const Object &ob)
 {
   float p1[3], p2[3];
   copy_v3_v3(p1, v1);
-  mul_m4_v3(ob->object_to_world().ptr(), p1);
+  mul_m4_v3(ob.object_to_world().ptr(), p1);
   copy_v3_v3(p2, v2);
-  mul_m4_v3(ob->object_to_world().ptr(), p2);
+  mul_m4_v3(ob.object_to_world().ptr(), p2);
   return len_v3v3(p1, p2);
 }
 
-static void makelatticesprings(Lattice *lt, BodySpring *bs, int dostiff, Object *ob)
+static void makelatticesprings(Lattice &lt, BodySpring *bs, int dostiff, const Object &ob)
 {
-  BPoint *bp = lt->def, *bpu;
+  BPoint *bp = lt.def, *bpu;
   int u, v, w, dv, dw, bpc = 0, bpuc;
 
-  dv = lt->pntsu;
-  dw = dv * lt->pntsv;
+  dv = lt.pntsu;
+  dw = dv * lt.pntsv;
 
-  for (w = 0; w < lt->pntsw; w++) {
+  for (w = 0; w < lt.pntsw; w++) {
 
-    for (v = 0; v < lt->pntsv; v++) {
+    for (v = 0; v < lt.pntsv; v++) {
 
-      for (u = 0, bpuc = 0, bpu = nullptr; u < lt->pntsu; u++, bp++, bpc++) {
+      for (u = 0, bpuc = 0, bpu = nullptr; u < lt.pntsu; u++, bp++, bpc++) {
 
         if (w) {
           bs->v1 = bpc;
@@ -2829,7 +2837,7 @@ static void makelatticesprings(Lattice *lt, BodySpring *bs, int dostiff, Object 
               bs->len = globallen((bp - dw - dv - 1)->vec, bp->vec, ob);
               bs++;
             }
-            if ((v < lt->pntsv - 1) && (u != 0)) {
+            if ((v < lt.pntsv - 1) && (u != 0)) {
               bs->v1 = bpc;
               bs->v2 = bpc - dw + dv - 1;
               bs->springtype = SB_BEND;
@@ -2838,7 +2846,7 @@ static void makelatticesprings(Lattice *lt, BodySpring *bs, int dostiff, Object 
             }
           }
 
-          if (w < lt->pntsw - 1) {
+          if (w < lt.pntsw - 1) {
             if (v && u) {
               bs->v1 = bpc;
               bs->v2 = bpc + dw - dv - 1;
@@ -2846,7 +2854,7 @@ static void makelatticesprings(Lattice *lt, BodySpring *bs, int dostiff, Object 
               bs->len = globallen((bp + dw - dv - 1)->vec, bp->vec, ob);
               bs++;
             }
-            if ((v < lt->pntsv - 1) && (u != 0)) {
+            if ((v < lt.pntsv - 1) && (u != 0)) {
               bs->v1 = bpc;
               bs->v2 = bpc + dw + dv - 1;
               bs->springtype = SB_BEND;
@@ -2863,91 +2871,90 @@ static void makelatticesprings(Lattice *lt, BodySpring *bs, int dostiff, Object 
 }
 
 /* makes totally fresh start situation */
-static void lattice_to_softbody(Object *ob)
+static void lattice_to_softbody(Object &ob)
 {
-  Lattice *lt = id_cast<Lattice *>(ob->data);
+  Lattice &lt = *id_cast<Lattice *>(ob.data);
   SoftBody *sb;
   int totvert, totspring = 0, a;
   BodyPoint *bp;
-  BPoint *bpnt = lt->def;
+  const BPoint *bpnt = lt.def;
   int defgroup_index, defgroup_index_mass, defgroup_index_spring;
 
-  totvert = lt->pntsu * lt->pntsv * lt->pntsw;
+  totvert = lt.pntsu * lt.pntsv * lt.pntsw;
 
-  if (ob->softflag & OB_SB_EDGES) {
-    totspring = ((lt->pntsu - 1) * lt->pntsv + (lt->pntsv - 1) * lt->pntsu) * lt->pntsw +
-                lt->pntsu * lt->pntsv * (lt->pntsw - 1);
-    if (ob->softflag & OB_SB_QUADS) {
-      totspring += 4 * (lt->pntsu - 1) * (lt->pntsv - 1) * (lt->pntsw - 1);
+  if (ob.softflag & OB_SB_EDGES) {
+    totspring = ((lt.pntsu - 1) * lt.pntsv + (lt.pntsv - 1) * lt.pntsu) * lt.pntsw +
+                lt.pntsu * lt.pntsv * (lt.pntsw - 1);
+    if (ob.softflag & OB_SB_QUADS) {
+      totspring += 4 * (lt.pntsu - 1) * (lt.pntsv - 1) * (lt.pntsw - 1);
     }
   }
 
   /* renew ends with ob->soft with points and edges, also checks & makes ob->soft */
   renew_softbody(ob, totvert, totspring);
-  sb = ob->soft; /* can be created in renew_softbody() */
+  sb = ob.soft; /* can be created in renew_softbody() */
   bp = sb->bpoint;
 
-  defgroup_index = lt->dvert ? (sb->vertgroup - 1) : -1;
-  defgroup_index_mass = lt->dvert ? BKE_id_defgroup_name_index(&lt->id, sb->namedVG_Mass) : -1;
-  defgroup_index_spring = lt->dvert ? BKE_id_defgroup_name_index(&lt->id, sb->namedVG_Spring_K) :
-                                      -1;
+  defgroup_index = lt.dvert ? (sb->vertgroup - 1) : -1;
+  defgroup_index_mass = lt.dvert ? BKE_id_defgroup_name_index(&lt.id, sb->namedVG_Mass) : -1;
+  defgroup_index_spring = lt.dvert ? BKE_id_defgroup_name_index(&lt.id, sb->namedVG_Spring_K) : -1;
 
   /* same code used as for mesh vertices */
   for (a = 0; a < totvert; a++, bp++, bpnt++) {
 
-    if (ob->softflag & OB_SB_GOAL) {
+    if (ob.softflag & OB_SB_GOAL) {
       BLI_assert(bp->goal == sb->defgoal);
     }
 
-    if ((ob->softflag & OB_SB_GOAL) && (defgroup_index != -1)) {
-      bp->goal *= BKE_defvert_find_weight(&lt->dvert[a], defgroup_index);
+    if ((ob.softflag & OB_SB_GOAL) && (defgroup_index != -1)) {
+      bp->goal *= BKE_defvert_find_weight(&lt.dvert[a], defgroup_index);
     }
     else {
       bp->goal *= bpnt->weight;
     }
 
     if (defgroup_index_mass != -1) {
-      bp->mass *= BKE_defvert_find_weight(&lt->dvert[a], defgroup_index_mass);
+      bp->mass *= BKE_defvert_find_weight(&lt.dvert[a], defgroup_index_mass);
     }
 
     if (defgroup_index_spring != -1) {
-      bp->springweight *= BKE_defvert_find_weight(&lt->dvert[a], defgroup_index_spring);
+      bp->springweight *= BKE_defvert_find_weight(&lt.dvert[a], defgroup_index_spring);
     }
   }
 
   /* create some helper edges to enable SB lattice to be useful at all */
-  if (ob->softflag & OB_SB_EDGES) {
-    makelatticesprings(lt, ob->soft->bspring, ob->softflag & OB_SB_QUADS, ob);
+  if (ob.softflag & OB_SB_EDGES) {
+    makelatticesprings(lt, ob.soft->bspring, ob.softflag & OB_SB_QUADS, ob);
     build_bps_springlist(ob); /* link bps to springs */
-    if (ob->softflag & OB_SB_SELF) {
+    if (ob.softflag & OB_SB_SELF) {
       calculate_collision_balls(ob);
     }
   }
 }
 
 /* makes totally fresh start situation */
-static void curve_surf_to_softbody(Object *ob)
+static void curve_surf_to_softbody(Object &ob)
 {
-  Curve *cu = id_cast<Curve *>(ob->data);
+  const Curve &cu = *id_cast<Curve *>(ob.data);
   SoftBody *sb;
   BodyPoint *bp;
   BodySpring *bs;
-  BezTriple *bezt;
-  BPoint *bpnt;
+  const BezTriple *bezt;
+  const BPoint *bpnt;
   int a, curindex = 0;
   int totvert, totspring = 0, setgoal = 0;
 
-  totvert = BKE_nurbList_verts_count(&cu->nurb);
+  totvert = BKE_nurbList_verts_count(cu.nurb);
 
-  if (ob->softflag & OB_SB_EDGES) {
-    if (ob->type == OB_CURVES_LEGACY) {
-      totspring = totvert - cu->nurb.count();
+  if (ob.softflag & OB_SB_EDGES) {
+    if (ob.type == OB_CURVES_LEGACY) {
+      totspring = totvert - cu.nurb.count();
     }
   }
 
   /* renew ends with ob->soft with points and edges, also checks & makes ob->soft */
   renew_softbody(ob, totvert, totspring);
-  sb = ob->soft; /* can be created in renew_softbody() */
+  sb = ob.soft; /* can be created in renew_softbody() */
 
   /* set vars now */
   bp = sb->bpoint;
@@ -2956,11 +2963,11 @@ static void curve_surf_to_softbody(Object *ob)
   /* Weights from bpoints, same code used as for mesh vertices. */
   /* if ((ob->softflag & OB_SB_GOAL) && sb->vertgroup) 2.4x hack. */
   /* new! take the weights from curve vertex anyhow */
-  if (ob->softflag & OB_SB_GOAL) {
+  if (ob.softflag & OB_SB_GOAL) {
     setgoal = 1;
   }
 
-  for (Nurb &nu : cu->nurb) {
+  for (const Nurb &nu : cu.nurb) {
     if (nu.bezt) {
       /* Bezier case; this is nicely said naive; who ever wrote this part,
        * it was not me (JOW) :).
@@ -3023,30 +3030,30 @@ static void curve_surf_to_softbody(Object *ob)
 
   if (totspring) {
     build_bps_springlist(ob); /* link bps to springs */
-    if (ob->softflag & OB_SB_SELF) {
+    if (ob.softflag & OB_SB_SELF) {
       calculate_collision_balls(ob);
     }
   }
 }
 
 /* copies softbody result back in object */
-static void softbody_to_object(Object *ob, float (*vertexCos)[3], int numVerts, int local)
+static void softbody_to_object(Object &ob, float (*vertexCos)[3], int numVerts, int local)
 {
-  SoftBody *sb = ob->soft;
+  SoftBody *sb = ob.soft;
   if (sb) {
-    BodyPoint *bp = sb->bpoint;
+    const BodyPoint *bp = sb->bpoint;
     int a;
     if (sb->solverflags & SBSO_ESTIMATEIPO) {
-      SB_estimate_transform(ob, sb->lcom, sb->lrot, sb->lscale);
+      SB_estimate_transform(&ob, sb->lcom, sb->lrot, sb->lscale);
     }
     /* Inverse matrix is not up to date. */
-    invert_m4_m4(ob->runtime->world_to_object.ptr(), ob->object_to_world().ptr());
+    invert_m4_m4(ob.runtime->world_to_object.ptr(), ob.object_to_world().ptr());
 
     for (a = 0; a < numVerts; a++, bp++) {
       copy_v3_v3(vertexCos[a], bp->pos);
       if (local == 0) {
         /* softbody is in global coords, baked optionally not */
-        mul_m4_v3(ob->world_to_object().ptr(), vertexCos[a]);
+        mul_m4_v3(ob.world_to_object().ptr(), vertexCos[a]);
       }
     }
   }
@@ -3070,7 +3077,7 @@ static void sb_new_scratch(SoftBody *sb)
 
 /* ************ Object level, exported functions *************** */
 
-SoftBody *sbNew()
+SoftBody &sbNew()
 {
   SoftBody *sb;
 
@@ -3111,25 +3118,25 @@ SoftBody *sbNew()
   sb->solverflags |= SBSO_OLDERR;
 
   sb->shared = MEM_new<SoftBody_Shared>("SoftBody_Shared");
-  sb->shared->pointcache = BKE_ptcache_add(&sb->shared->ptcaches);
+  sb->shared->pointcache = &BKE_ptcache_add(&sb->shared->ptcaches);
 
   if (!sb->effector_weights) {
-    sb->effector_weights = BKE_effector_add_weights(nullptr);
+    sb->effector_weights = &BKE_effector_add_weights(nullptr);
   }
 
   sb->last_frame = MINFRAME - 1;
 
-  return sb;
+  return *sb;
 }
 
-void sbFree(Object *ob)
+void sbFree(Object &ob)
 {
-  SoftBody *sb = ob->soft;
+  SoftBody *sb = ob.soft;
   if (sb == nullptr) {
     return;
   }
 
-  const bool is_orig = (ob->id.tag & ID_TAG_COPIED_ON_EVAL) == 0;
+  const bool is_orig = (ob.id.tag & ID_TAG_COPIED_ON_EVAL) == 0;
 
   free_softbody_intern(sb);
 
@@ -3144,53 +3151,53 @@ void sbFree(Object *ob)
   }
   MEM_delete(sb);
 
-  ob->soft = nullptr;
+  ob.soft = nullptr;
 }
 
-SoftBody *sbCopy(SoftBody *sb, int flag)
+SoftBody &sbCopy(const SoftBody &sb, int flag)
 {
-  SoftBody *sbn = MEM_dupalloc(sb);
+  SoftBody &sbn = *MEM_dupalloc(&sb);
   const bool is_orig = (flag & LIB_ID_COPY_SET_COPIED_ON_WRITE) == 0;
 
   if ((flag & LIB_ID_COPY_CACHES) == 0) {
-    sbn->totspring = sbn->totpoint = 0;
-    sbn->bpoint = nullptr;
-    sbn->bspring = nullptr;
+    sbn.totspring = sbn.totpoint = 0;
+    sbn.bpoint = nullptr;
+    sbn.bspring = nullptr;
   }
   else {
-    sbn->totspring = sb->totspring;
-    sbn->totpoint = sb->totpoint;
+    sbn.totspring = sb.totspring;
+    sbn.totpoint = sb.totpoint;
 
-    if (sbn->bpoint) {
+    if (sbn.bpoint) {
       int i;
 
-      sbn->bpoint = MEM_dupalloc(sbn->bpoint);
+      sbn.bpoint = MEM_dupalloc(sbn.bpoint);
 
-      for (i = 0; i < sbn->totpoint; i++) {
-        if (sbn->bpoint[i].springs) {
-          sbn->bpoint[i].springs = MEM_dupalloc(sbn->bpoint[i].springs);
+      for (i = 0; i < sbn.totpoint; i++) {
+        if (sbn.bpoint[i].springs) {
+          sbn.bpoint[i].springs = MEM_dupalloc(sbn.bpoint[i].springs);
         }
       }
     }
 
-    if (sb->bspring) {
-      sbn->bspring = MEM_dupalloc(sb->bspring);
+    if (sb.bspring) {
+      sbn.bspring = MEM_dupalloc(sb.bspring);
     }
   }
 
-  sbn->keys = nullptr;
-  sbn->totkey = sbn->totpointkey = 0;
+  sbn.keys = nullptr;
+  sbn.totkey = sbn.totpointkey = 0;
 
-  sbn->scratch = nullptr;
+  sbn.scratch = nullptr;
 
   if (is_orig) {
-    sbn->shared = MEM_dupalloc(sb->shared);
-    sbn->shared->pointcache = BKE_ptcache_copy_list(
-        &sbn->shared->ptcaches, &sb->shared->ptcaches, flag);
+    sbn.shared = MEM_dupalloc(sb.shared);
+    sbn.shared->pointcache = BKE_ptcache_copy_list(
+        sbn.shared->ptcaches, sb.shared->ptcaches, flag);
   }
 
-  if (sb->effector_weights) {
-    sbn->effector_weights = MEM_dupalloc(sb->effector_weights);
+  if (sb.effector_weights) {
+    sbn.effector_weights = MEM_dupalloc(sb.effector_weights);
   }
 
   return sbn;
@@ -3201,19 +3208,19 @@ void sbFreeSimulation(SoftBody *sb)
   free_softbody_intern(sb);
 }
 
-void sbObjectToSoftbody(Object *ob)
+void sbObjectToSoftbody(Object &ob)
 {
   // ob->softflag |= OB_SB_REDO;
 
-  free_softbody_intern(ob->soft);
+  free_softbody_intern(ob.soft);
 }
 
-static bool object_has_edges(const Object *ob)
+static bool object_has_edges(const Object &ob)
 {
-  if (ob->type == OB_MESH) {
-    return (id_cast<Mesh *>(ob->data))->edges_num;
+  if (ob.type == OB_MESH) {
+    return (id_cast<Mesh *>(ob.data))->edges_num;
   }
-  if (ob->type == OB_LATTICE) {
+  if (ob.type == OB_LATTICE) {
     return true;
   }
 
@@ -3225,7 +3232,7 @@ void sbSetInterruptCallBack(int (*f)())
   SB_localInterruptCallBack = f;
 }
 
-static void softbody_update_positions(Object *ob,
+static void softbody_update_positions(const Object &ob,
                                       SoftBody *sb,
                                       float (*vertexCos)[3],
                                       int numVerts)
@@ -3243,7 +3250,7 @@ static void softbody_update_positions(Object *ob,
     /* copy the position of the goals at desired end time */
     copy_v3_v3(bp->origE, vertexCos[a]);
     /* vertexCos came from local world, go global */
-    mul_m4_v3(ob->object_to_world().ptr(), bp->origE);
+    mul_m4_v3(ob.object_to_world().ptr(), bp->origE);
     /* just to be save give bp->origT a defined value
      * will be calculated in interpolate_exciter() */
     copy_v3_v3(bp->origT, bp->origE);
@@ -3252,8 +3259,8 @@ static void softbody_update_positions(Object *ob,
 
 void SB_estimate_transform(Object *ob, float lloc[3], float lrot[3][3], float lscale[3][3])
 {
-  BodyPoint *bp;
-  ReferenceVert *rp;
+  const BodyPoint *bp;
+  const ReferenceVert *rp;
   SoftBody *sb = nullptr;
   float (*opos)[3];
   float (*rpos)[3];
@@ -3293,14 +3300,14 @@ void SB_estimate_transform(Object *ob, float lloc[3], float lrot[3][3], float ls
   MEM_delete(rpos);
 }
 
-static void softbody_reset(Object *ob, SoftBody *sb, float (*vertexCos)[3], int numVerts)
+static void softbody_reset(Object &ob, SoftBody &sb, float (*vertexCos)[3], int numVerts)
 {
   BodyPoint *bp;
   int a;
 
-  for (a = 0, bp = sb->bpoint; a < numVerts; a++, bp++) {
+  for (a = 0, bp = sb.bpoint; a < numVerts; a++, bp++) {
     copy_v3_v3(bp->pos, vertexCos[a]);
-    mul_m4_v3(ob->object_to_world().ptr(), bp->pos); /* Yep, soft-body is global coords. */
+    mul_m4_v3(ob.object_to_world().ptr(), bp->pos); /* Yep, soft-body is global coords. */
     copy_v3_v3(bp->origS, bp->pos);
     copy_v3_v3(bp->origE, bp->pos);
     copy_v3_v3(bp->origT, bp->pos);
@@ -3325,23 +3332,23 @@ static void softbody_reset(Object *ob, SoftBody *sb, float (*vertexCos)[3], int 
   }
 
   /* make a nice clean scratch struct */
-  free_scratch(sb);   /* clear if any */
-  sb_new_scratch(sb); /* make a new */
-  sb->scratch->needstobuildcollider = 1;
-  zero_v3(sb->lcom);
-  unit_m3(sb->lrot);
-  unit_m3(sb->lscale);
+  free_scratch(sb);    /* clear if any */
+  sb_new_scratch(&sb); /* make a new */
+  sb.scratch->needstobuildcollider = 1;
+  zero_v3(sb.lcom);
+  unit_m3(sb.lrot);
+  unit_m3(sb.lscale);
 
   /* copy some info to scratch */
   /* we only need that if we want to reconstruct IPO */
   if (true) {
     reference_to_scratch(ob);
-    SB_estimate_transform(ob, nullptr, nullptr, nullptr);
-    SB_estimate_transform(ob, nullptr, nullptr, nullptr);
+    SB_estimate_transform(&ob, nullptr, nullptr, nullptr);
+    SB_estimate_transform(&ob, nullptr, nullptr, nullptr);
   }
-  switch (ob->type) {
+  switch (ob.type) {
     case OB_MESH:
-      if (ob->softflag & OB_SB_FACECOLL) {
+      if (ob.softflag & OB_SB_FACECOLL) {
         mesh_faces_to_scratch(ob);
       }
       break;
@@ -3356,7 +3363,7 @@ static void softbody_reset(Object *ob, SoftBody *sb, float (*vertexCos)[3], int 
 }
 
 static void softbody_step(
-    Depsgraph *depsgraph, Scene *scene, Object *ob, SoftBody *sb, float dtime)
+    Depsgraph *depsgraph, Scene *scene, Object &ob, SoftBody &sb, float dtime)
 {
   /* the simulator */
   float forcetime;
@@ -3371,14 +3378,14 @@ static void softbody_step(
     return;
   }
 
-  ccd_update_deflector_hash(depsgraph, sb->collision_group, ob, sb->scratch->colliderhash);
+  ccd_update_deflector_hash(depsgraph, sb.collision_group, &ob, sb.scratch->colliderhash);
 
-  if (sb->scratch->needstobuildcollider) {
-    ccd_build_deflector_hash(depsgraph, sb->collision_group, ob, sb->scratch->colliderhash);
-    sb->scratch->needstobuildcollider = 0;
+  if (sb.scratch->needstobuildcollider) {
+    ccd_build_deflector_hash(depsgraph, sb.collision_group, &ob, sb.scratch->colliderhash);
+    sb.scratch->needstobuildcollider = 0;
   }
 
-  if (sb->solver_ID < 2) {
+  if (sb.solver_ID < 2) {
     /* special case of 2nd order Runge-Kutta type AKA Heun */
     int mid_flags = 0;
     float err = 0;
@@ -3391,16 +3398,16 @@ static void softbody_step(
     /* Loops = counter for emergency brake we don't want to lock up the system if physics fail. */
     int loops = 0;
 
-    SoftHeunTol = sb->rklimit; /* Hum .. this should be calculated from sb parameters and sizes */
+    SoftHeunTol = sb.rklimit; /* Hum .. this should be calculated from sb parameters and sizes */
     /* adjust loop limits */
-    if (sb->minloops > 0) {
-      forcetimemax = dtime / sb->minloops;
+    if (sb.minloops > 0) {
+      forcetimemax = dtime / sb.minloops;
     }
-    if (sb->maxloops > 0) {
-      forcetimemin = dtime / sb->maxloops;
+    if (sb.maxloops > 0) {
+      forcetimemin = dtime / sb.maxloops;
     }
 
-    if (sb->solver_ID > 0) {
+    if (sb.solver_ID > 0) {
       mid_flags |= MID_PRESERVE;
     }
 
@@ -3409,14 +3416,14 @@ static void softbody_step(
       /* set goals in time */
       interpolate_exciter(ob, 200, int(200.0f * (timedone / dtime)));
 
-      sb->scratch->flag &= ~SBF_DOFUZZY;
+      sb.scratch->flag &= ~SBF_DOFUZZY;
       /* do predictive euler step */
-      softbody_calc_forces(depsgraph, scene, ob, forcetime, timedone / dtime);
+      softbody_calc_forces(depsgraph, *scene, ob, forcetime, timedone / dtime);
 
       softbody_apply_forces(ob, forcetime, 1, nullptr, mid_flags);
 
       /* crop new slope values to do averaged slope step */
-      softbody_calc_forces(depsgraph, scene, ob, forcetime, timedone / dtime);
+      softbody_calc_forces(depsgraph, *scene, ob, forcetime, timedone / dtime);
 
       softbody_apply_forces(ob, forcetime, 2, &err, mid_flags);
       softbody_apply_goalsnap(ob);
@@ -3435,7 +3442,7 @@ static void softbody_step(
       else {
         float newtime = forcetime * 1.1f; /* hope for 1.1 times better conditions in next step */
 
-        if (sb->scratch->flag & SBF_DOFUZZY) {
+        if (sb.scratch->flag & SBF_DOFUZZY) {
           // /* stay with this stepsize unless err really small */
           // if (err > SoftHeunTol/(2.0f*sb->fuzzyness)) {
           newtime = forcetime;
@@ -3457,7 +3464,7 @@ static void softbody_step(
         }
       }
       loops++;
-      if (sb->solverflags & SBSO_MONITOR) {
+      if (sb.solverflags & SBSO_MONITOR) {
         sct = BLI_time_now_seconds();
         if (sct - sst > 0.5) {
           printf("%3.0f%% \r", 100.0f * timedone / dtime);
@@ -3473,20 +3480,20 @@ static void softbody_step(
     softbody_apply_goalsnap(ob);
 
     //              if (G.debug & G_DEBUG) {
-    if (sb->solverflags & SBSO_MONITOR) {
+    if (sb.solverflags & SBSO_MONITOR) {
       if (loops > HEUNWARNLIMIT) { /* monitor high loop counts */
         printf("\r needed %d steps/frame", loops);
       }
     }
   }
-  else if (sb->solver_ID == 2) {
+  else if (sb.solver_ID == 2) {
     /* do semi "fake" implicit euler */
     /* removed */
   } /* SOLVER SELECT */
-  else if (sb->solver_ID == 4) {
+  else if (sb.solver_ID == 4) {
     /* do semi "fake" implicit euler */
   } /* SOLVER SELECT */
-  else if (sb->solver_ID == 3) {
+  else if (sb.solver_ID == 3) {
     /* do "stupid" semi "fake" implicit euler */
     /* removed */
 
@@ -3494,52 +3501,52 @@ static void softbody_step(
   else {
     CLOG_ERROR(&LOG, "softbody no valid solver ID!");
   } /* SOLVER SELECT */
-  if (sb->plastic) {
+  if (sb.plastic) {
     apply_spring_memory(ob);
   }
 
-  if (sb->solverflags & SBSO_MONITOR) {
+  if (sb.solverflags & SBSO_MONITOR) {
     sct = BLI_time_now_seconds();
     if ((sct - sst > 0.5) || (G.debug & G_DEBUG)) {
-      printf(" solver time %f sec %s\n", sct - sst, ob->id.name);
+      printf(" solver time %f sec %s\n", sct - sst, ob.id.name);
     }
   }
 }
 
-static void sbStoreLastFrame(Depsgraph *depsgraph, Object *object, float framenr)
+static void sbStoreLastFrame(const Depsgraph *depsgraph, Object &object, float framenr)
 {
   if (!DEG_is_active(depsgraph)) {
     return;
   }
-  Object *object_orig = DEG_get_original(object);
-  object->soft->last_frame = framenr;
-  object_orig->soft->last_frame = framenr;
+  Object &object_orig = *DEG_get_original(&object);
+  object.soft->last_frame = framenr;
+  object_orig.soft->last_frame = framenr;
 }
 
 void sbObjectStep(Depsgraph *depsgraph,
                   Scene *scene,
-                  Object *ob,
+                  Object &ob,
                   float cfra,
                   float (*vertexCos)[3],
                   int numVerts)
 {
-  SoftBody *sb = ob->soft;
+  SoftBody &sb = *ob.soft;
   PointCache *cache;
   PTCacheID pid;
   float dtime, timescale;
   int framedelta, framenr, startframe, endframe;
   int cache_result;
-  cache = sb->shared->pointcache;
+  cache = sb.shared->pointcache;
 
   framenr = int(cfra);
   framedelta = framenr - cache->simframe;
 
-  BKE_ptcache_id_from_softbody(&pid, ob, sb);
-  BKE_ptcache_id_time(&pid, scene, framenr, &startframe, &endframe, &timescale);
+  BKE_ptcache_id_from_softbody(pid, ob, sb);
+  BKE_ptcache_id_time(pid, scene, framenr, &startframe, &endframe, &timescale);
 
   /* check for changes in mesh, should only happen in case the mesh
    * structure changes during an animation */
-  if (sb->bpoint && numVerts != sb->totpoint) {
+  if (sb.bpoint && numVerts != sb.totpoint) {
     BKE_ptcache_invalidate(cache);
     return;
   }
@@ -3552,11 +3559,11 @@ void sbObjectStep(Depsgraph *depsgraph,
   framenr = std::min(framenr, endframe);
 
   /* verify if we need to create the softbody data */
-  if (sb->bpoint == nullptr ||
-      ((ob->softflag & OB_SB_EDGES) && !ob->soft->bspring && object_has_edges(ob)))
+  if (sb.bpoint == nullptr ||
+      ((ob.softflag & OB_SB_EDGES) && !ob.soft->bspring && object_has_edges(ob)))
   {
 
-    switch (ob->type) {
+    switch (ob.type) {
       case OB_MESH:
         mesh_to_softbody(ob);
         break;
@@ -3572,19 +3579,19 @@ void sbObjectStep(Depsgraph *depsgraph,
         break;
     }
 
-    softbody_update_positions(ob, sb, vertexCos, numVerts);
+    softbody_update_positions(ob, &sb, vertexCos, numVerts);
     softbody_reset(ob, sb, vertexCos, numVerts);
   }
 
   /* still no points? go away */
-  if (sb->totpoint == 0) {
+  if (sb.totpoint == 0) {
     return;
   }
   if (framenr == startframe) {
-    BKE_ptcache_id_reset(scene, &pid, PTCACHE_RESET_OUTDATED);
+    BKE_ptcache_id_reset(scene, pid, PTCACHE_RESET_OUTDATED);
 
     /* first frame, no simulation to do, just set the vert_positions */
-    softbody_update_positions(ob, sb, vertexCos, numVerts);
+    softbody_update_positions(ob, &sb, vertexCos, numVerts);
 
     BKE_ptcache_validate(cache, framenr);
     cache->flag &= ~PTCACHE_REDO_NEEDED;
@@ -3596,24 +3603,24 @@ void sbObjectStep(Depsgraph *depsgraph,
 
   /* try to read from cache */
   bool can_write_cache = DEG_is_active(depsgraph);
-  bool can_simulate = (framenr == sb->last_frame + 1) && !(cache->flag & PTCACHE_BAKED) &&
+  bool can_simulate = (framenr == sb.last_frame + 1) && !(cache->flag & PTCACHE_BAKED) &&
                       can_write_cache;
 
-  cache_result = BKE_ptcache_read(&pid, float(framenr) + scene->r.subframe, can_simulate);
+  cache_result = BKE_ptcache_read(pid, float(framenr) + scene->r.subframe, can_simulate);
 
   if (cache_result == PTCACHE_READ_EXACT || cache_result == PTCACHE_READ_INTERPOLATED ||
       (!can_simulate && cache_result == PTCACHE_READ_OLD))
   {
     /* Keep goal positions in track. */
-    softbody_update_positions(ob, sb, vertexCos, numVerts);
-    softbody_to_object(ob, vertexCos, numVerts, sb->local);
+    softbody_update_positions(ob, &sb, vertexCos, numVerts);
+    softbody_to_object(ob, vertexCos, numVerts, sb.local);
 
     BKE_ptcache_validate(cache, framenr);
 
     if (cache_result == PTCACHE_READ_INTERPOLATED && cache->flag & PTCACHE_REDO_NEEDED &&
         can_write_cache)
     {
-      BKE_ptcache_write(&pid, framenr);
+      BKE_ptcache_write(pid, framenr);
     }
 
     sbStoreLastFrame(depsgraph, ob, framenr);
@@ -3641,10 +3648,10 @@ void sbObjectStep(Depsgraph *depsgraph,
   /* if on second frame, write cache for first frame */
   if (cache->simframe == startframe && (cache->flag & PTCACHE_OUTDATED || cache->last_exact == 0))
   {
-    BKE_ptcache_write(&pid, startframe);
+    BKE_ptcache_write(pid, startframe);
   }
 
-  softbody_update_positions(ob, sb, vertexCos, numVerts);
+  softbody_update_positions(ob, &sb, vertexCos, numVerts);
 
   /* checking time: */
   dtime = framedelta * timescale;
@@ -3655,7 +3662,7 @@ void sbObjectStep(Depsgraph *depsgraph,
   softbody_to_object(ob, vertexCos, numVerts, 0);
 
   BKE_ptcache_validate(cache, framenr);
-  BKE_ptcache_write(&pid, framenr);
+  BKE_ptcache_write(pid, framenr);
 
   sbStoreLastFrame(depsgraph, ob, framenr);
 }

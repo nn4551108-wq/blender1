@@ -14,7 +14,7 @@ namespace blender::gpu {
 
 const char *GLLogParser::parse_line(const char *source_combined,
                                     const char *log_line,
-                                    GPULogItem &log_item)
+                                    GPULogItem &log_item) const
 {
   /* Skip ERROR: or WARNING:. */
   log_line = skip_severity_prefix(log_line, log_item);
@@ -82,12 +82,12 @@ const char *GLLogParser::parse_line(const char *source_combined,
   return log_line;
 }
 
-const char *GLLogParser::skip_severity_prefix(const char *log_line, GPULogItem &log_item)
+const char *GLLogParser::skip_severity_prefix(const char *log_line, GPULogItem &log_item) const
 {
   return skip_severity(log_line, log_item, "ERROR", "WARNING", "NOTE");
 }
 
-const char *GLLogParser::skip_severity_keyword(const char *log_line, GPULogItem &log_item)
+const char *GLLogParser::skip_severity_keyword(const char *log_line, GPULogItem &log_item) const
 {
   return skip_severity(log_line, log_item, "error", "warning", "note");
 }

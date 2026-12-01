@@ -59,7 +59,7 @@ namespace blender {
  * \{ */
 
 /* Gather all images referenced by shader node trees. */
-static Set<const Image *> gather_cache_images(Main *bmain)
+static Set<const Image *> gather_cache_images(Main &bmain)
 {
   Set<const Image *> images;
 
@@ -68,12 +68,12 @@ static Set<const Image *> gather_cache_images(Main *bmain)
       continue;
     }
     BKE_library_foreach_ID_link(
-        bmain,
+        &bmain,
         &ntree->id,
         [&](LibraryIDLinkCallbackData *cb_data) {
           ID *image_id = *cb_data->id_pointer;
           if (image_id && GS(image_id->name) == ID_IM) {
-            Image *image = blender::id_cast<Image *>(image_id);
+            const Image *image = blender::id_cast<Image *>(image_id);
             images.add(image);
           }
           return IDWALK_RET_NOP;
@@ -89,7 +89,7 @@ static Set<const Image *> gather_cache_images(Main *bmain)
 /* Gather all source image files to the texture cache, expanding UDIM tiles and
  * optionally image sequences. */
 static Vector<std::pair<const Image *, std::string>> gather_cache_filepaths(
-    Main *bmain, const bool include_sequences)
+    Main &bmain, const bool include_sequences)
 {
   Vector<std::pair<const Image *, std::string>> filepaths;
 
@@ -97,7 +97,7 @@ static Vector<std::pair<const Image *, std::string>> gather_cache_filepaths(
     if (ELEM(image->source, IMA_SRC_MOVIE, IMA_SRC_GENERATED, IMA_SRC_VIEWER)) {
       continue;
     }
-    if (BKE_image_has_packedfile(image)) {
+    if (BKE_image_has_packedfile(*image)) {
       continue;
     }
     if (image->filepath[0] == '\0') {
@@ -113,7 +113,7 @@ static Vector<std::pair<const Image *, std::string>> gather_cache_filepaths(
     /* Handle each UDIM tile. */
     if (image->source == IMA_SRC_TILED) {
       eUDIM_TILE_FORMAT tile_format = UDIM_TILE_FORMAT_NONE;
-      char *udim_pattern = BKE_image_get_tile_strformat(filepath, &tile_format);
+      const char *udim_pattern = BKE_image_get_tile_strformat(filepath, &tile_format);
 
       if (tile_format != UDIM_TILE_FORMAT_NONE) {
         for (const ImageTile &tile : image->tiles) {
@@ -163,7 +163,7 @@ struct GenerateTextureCacheUI {
   int sequence_generate_num = 0;
 };
 
-static void generate_texture_cache(Main *bmain,
+static void generate_texture_cache(Main &bmain,
                                    ReportList *reports,
                                    const bool include_sequences,
                                    wmJobWorkerStatus *worker_status = nullptr)
@@ -178,7 +178,7 @@ static void generate_texture_cache(Main *bmain,
   for (const auto &item : filepaths) {
     std::string tx_filepath;
     const bool up_to_date = CCL_resolve_texture_cache(
-        item.first, item.second.c_str(), U.texture_cachedir, tx_filepath);
+        *item.first, item.second.c_str(), U.texture_cachedir, tx_filepath);
     if (tx_filepath.empty() || !found_tx.add(tx_filepath)) {
       continue;
     }
@@ -214,7 +214,7 @@ static void generate_texture_cache(Main *bmain,
     };
 
     if (CCL_generate_texture_cache(
-            item.first, item.second.c_str(), U.texture_cachedir, item_cancel))
+            *item.first, item.second.c_str(), U.texture_cachedir, item_cancel))
     {
       completed_num++;
     }
@@ -240,11 +240,10 @@ static void generate_texture_cache(Main *bmain,
   }
 }
 
-static void generate_texture_cache_startjob(void *customdata, wmJobWorkerStatus *worker_status)
+static void generate_texture_cache_startjob(void *customdata, wmJobWorkerStatus &worker_status)
 {
-  GenerateTextureCacheJob *job = static_cast<GenerateTextureCacheJob *>(customdata);
-  generate_texture_cache(
-      job->bmain, worker_status->reports, job->include_sequences, worker_status);
+  GenerateTextureCacheJob &job = *static_cast<GenerateTextureCacheJob *>(customdata);
+  generate_texture_cache(*job.bmain, worker_status.reports, job.include_sequences, &worker_status);
 }
 
 static wmOperatorStatus generate_texture_cache_exec(bContext *C, wmOperator *op)
@@ -254,25 +253,25 @@ static wmOperatorStatus generate_texture_cache_exec(bContext *C, wmOperator *op)
 
   /* No dialog, execute immediately without job. */
   if (op->customdata == nullptr) {
-    generate_texture_cache(bmain, op->reports, include_sequences);
+    generate_texture_cache(*bmain, op->reports, include_sequences);
     return OPERATOR_FINISHED;
   }
 
   MEM_delete(static_cast<GenerateTextureCacheUI *>(op->customdata));
   op->customdata = nullptr;
 
-  wmWindowManager *wm = CTX_wm_manager(C);
-  wmJob *wm_job = WM_jobs_get(wm,
-                              CTX_wm_window(C),
+  wmWindowManager *wm = CTX_wm_manager(*C);
+  wmJob &wm_job = WM_jobs_get(wm,
+                              CTX_wm_window(*C),
                               bmain,
                               RPT_("Generating texture cache..."),
                               WM_JOB_PRIORITY | WM_JOB_PROGRESS,
                               WM_JOB_TYPE_GENERATE_TEXTURE_CACHE);
 
-  GenerateTextureCacheJob *job = MEM_new<GenerateTextureCacheJob>(__func__);
-  job->bmain = bmain;
-  job->include_sequences = include_sequences;
-  WM_jobs_customdata_set(wm_job, job, [](void *customdata) {
+  GenerateTextureCacheJob &job = *MEM_new<GenerateTextureCacheJob>(__func__);
+  job.bmain = bmain;
+  job.include_sequences = include_sequences;
+  WM_jobs_customdata_set(wm_job, &job, [](void *customdata) {
     MEM_delete(static_cast<GenerateTextureCacheJob *>(customdata));
   });
 
@@ -289,7 +288,7 @@ static wmOperatorStatus generate_texture_cache_invoke(bContext *C,
                                                       wmOperator *op,
                                                       const wmEvent * /*event*/)
 {
-  Main *bmain = CTX_data_main(C);
+  Main &bmain = *CTX_data_main(C);
 
   /* Count files. */
   Set<std::string> found_tx;
@@ -304,7 +303,7 @@ static wmOperatorStatus generate_texture_cache_invoke(bContext *C,
     const bool is_sequence = item.first->source == IMA_SRC_SEQUENCE;
     std::string tx_filepath;
     const bool up_to_date = CCL_resolve_texture_cache(
-        item.first, item.second.c_str(), U.texture_cachedir, tx_filepath);
+        *item.first, item.second.c_str(), U.texture_cachedir, tx_filepath);
     if (tx_filepath.empty() || !found_tx.add(tx_filepath)) {
       continue;
     }
@@ -337,11 +336,11 @@ static wmOperatorStatus generate_texture_cache_invoke(bContext *C,
                            regular_generate_num);
   }
 
-  GenerateTextureCacheUI *data = MEM_new<GenerateTextureCacheUI>(__func__);
-  data->sequence_generate_num = sequence_generate_num;
-  op->customdata = data;
+  GenerateTextureCacheUI &data = *MEM_new<GenerateTextureCacheUI>(__func__);
+  data.sequence_generate_num = sequence_generate_num;
+  op->customdata = &data;
 
-  return WM_operator_props_dialog_popup(C,
+  return WM_operator_props_dialog_popup(*C,
                                         op,
                                         300,
                                         IFACE_("Generate Texture Cache?"),
@@ -407,7 +406,7 @@ void RENDER_OT_generate_texture_cache(wmOperatorType *ot)
 /** \name Clear Texture Cache Operator
  * \{ */
 
-static Set<std::string> gather_clear_tx_files(Main *bmain)
+static Set<std::string> gather_clear_tx_files(Main &bmain)
 {
   Set<std::string> tx_files;
 
@@ -437,7 +436,7 @@ static Set<std::string> gather_clear_tx_files(Main *bmain)
 
 static wmOperatorStatus clear_texture_cache_exec(bContext *C, wmOperator *op)
 {
-  Main *bmain = CTX_data_main(C);
+  Main &bmain = *CTX_data_main(C);
 
   const Set<std::string> tx_files = gather_clear_tx_files(bmain);
 
@@ -459,7 +458,7 @@ static wmOperatorStatus clear_texture_cache_invoke(bContext *C,
                                                    wmOperator *op,
                                                    const wmEvent * /*event*/)
 {
-  Main *bmain = CTX_data_main(C);
+  Main &bmain = *CTX_data_main(C);
   const int used_num = gather_clear_tx_files(bmain).size();
 
   if (used_num == 0) {
@@ -470,7 +469,7 @@ static wmOperatorStatus clear_texture_cache_invoke(bContext *C,
   const std::string message = fmt::format(fmt::runtime(IFACE_("{} tx files to be deleted")),
                                           used_num);
 
-  return WM_operator_confirm_ex(C,
+  return WM_operator_confirm_ex(*C,
                                 op,
                                 IFACE_("Clear Texture Cache?"),
                                 message.c_str(),

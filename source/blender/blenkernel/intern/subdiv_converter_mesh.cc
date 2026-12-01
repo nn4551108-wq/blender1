@@ -103,15 +103,15 @@ static int manifold_to_original(const Array<int> &reverse_map, const int manifol
   return reverse_map.is_empty() ? manifold_index : reverse_map[manifold_index];
 }
 
-static void free_user_data(const OpenSubdiv_Converter *converter)
+static void free_user_data(const OpenSubdiv_Converter &converter)
 {
-  ConverterStorage *user_data = static_cast<ConverterStorage *>(converter->user_data);
+  const ConverterStorage *user_data = static_cast<ConverterStorage *>(converter.user_data);
   MEM_delete(user_data);
 }
 
-static void init_functions(OpenSubdiv_Converter *converter)
+static void init_functions(OpenSubdiv_Converter &converter)
 {
-  converter->freeUserData = free_user_data;
+  converter.freeUserData = free_user_data;
 }
 
 /* Whether `unused_mask` (e.g. loose vertices/edges) is empty, or is exactly a contiguous section
@@ -176,17 +176,17 @@ static void initialize_manifold_edges(ConverterStorage &storage)
 
 static void initialize_manifold_indices(ConverterStorage &storage)
 {
-  const Mesh *mesh = storage.mesh;
-  const IndexMask &loose_verts = mesh->verts_no_face();
-  const IndexMask &loose_edges = mesh->loose_edges();
+  const Mesh &mesh = *storage.mesh;
+  const IndexMask &loose_verts = mesh.verts_no_face();
+  const IndexMask &loose_edges = mesh.loose_edges();
 
   storage.num_manifold_vertices = initialize_manifold_index_map(
-      loose_verts, mesh->verts_num, &storage.manifold_verts, &storage.manifold_vert_to_orig);
+      loose_verts, mesh.verts_num, &storage.manifold_verts, &storage.manifold_vert_to_orig);
   if (storage.manifold_verts.is_empty()) {
-    storage.corner_verts = mesh->corner_verts();
+    storage.corner_verts = mesh.corner_verts();
   }
   else {
-    const Span<int> mesh_corner_verts = mesh->corner_verts();
+    const Span<int> mesh_corner_verts = mesh.corner_verts();
     storage.corner_verts_manifold.reinitialize(mesh_corner_verts.size());
     array_utils::gather(storage.manifold_verts.as_span(),
                         mesh_corner_verts,
@@ -195,7 +195,7 @@ static void initialize_manifold_indices(ConverterStorage &storage)
   }
 
   storage.num_manifold_edges = initialize_manifold_index_map(
-      loose_edges, mesh->edges_num, nullptr, &storage.manifold_edge_to_orig);
+      loose_edges, mesh.edges_num, nullptr, &storage.manifold_edge_to_orig);
   initialize_manifold_edges(storage);
 }
 
@@ -253,8 +253,8 @@ static void initialize_vert_sharpness(ConverterStorage &storage)
     return;
   }
 #endif
-  const Mesh *mesh = storage.mesh;
-  const IndexMask &loose_edges = mesh->loose_edges();
+  const Mesh &mesh = *storage.mesh;
+  const IndexMask &loose_edges = mesh.loose_edges();
   if (storage.cd_vertex_crease.is_empty() && loose_edges.is_empty()) {
     return;
   }
@@ -275,8 +275,8 @@ static void initialize_vert_sharpness(ConverterStorage &storage)
   /* Vertices adjacent to a loose edge are infinitely sharp, which overrides the vertex crease.
    * The map is indexed by the original vertex index, since such a vertex may itself be loose, in
    * which case it is not one of the manifold vertices at all. */
-  BitVector<> infinite_sharp_verts(mesh->verts_num, false);
-  const Span<int2> edges = mesh->edges();
+  BitVector<> infinite_sharp_verts(mesh.verts_num, false);
+  const Span<int2> edges = mesh.edges();
   loose_edges.foreach_index([&](const int edge_index) {
     const int2 edge = edges[edge_index];
     infinite_sharp_verts[edge[0]].set();
@@ -295,9 +295,9 @@ static void initialize_vert_sharpness(ConverterStorage &storage)
 
 static void initialize_uv_layers(ConverterStorage &storage)
 {
-  const Mesh *mesh = storage.mesh;
-  const AttributeAccessor attributes = mesh->attributes();
-  const VectorSet<StringRefNull> uv_map_names = mesh->uv_map_names();
+  const Mesh &mesh = *storage.mesh;
+  const AttributeAccessor attributes = mesh.attributes();
+  const VectorSet<StringRefNull> uv_map_names = mesh.uv_map_names();
   storage.corner_uv_indices.reinitialize(uv_map_names.size());
   storage.uv_layers.reinitialize(uv_map_names.size());
   if (uv_map_names.is_empty()) {
@@ -305,55 +305,55 @@ static void initialize_uv_layers(ConverterStorage &storage)
   }
   /* Group corners with the original vertex indices rather than the manifold indices to use the
    * cached topology map, which only affects the order of the UV vertices. */
-  const Span<int> corner_verts = mesh->corner_verts();
-  const GroupedSpan<int> vert_to_corner = mesh->vert_to_corner_map();
+  const Span<int> corner_verts = mesh.corner_verts();
+  const GroupedSpan<int> vert_to_corner = mesh.vert_to_corner_map();
   for (const int i : uv_map_names.index_range()) {
     const VArraySpan uv_map = *attributes.lookup<float2>(uv_map_names[i], AttrDomain::Corner);
-    storage.corner_uv_indices[i].reinitialize(mesh->corners_num);
+    storage.corner_uv_indices[i].reinitialize(mesh.corners_num);
     const int uvs_num = bke::mesh::calc_uv_verts(
         storage.faces, corner_verts, vert_to_corner, uv_map, true, storage.corner_uv_indices[i]);
     storage.uv_layers[i] = {uvs_num, storage.corner_uv_indices[i]};
   }
 }
 
-static void init_user_data(OpenSubdiv_Converter *converter,
-                           const Settings *settings,
-                           const Mesh *mesh)
+static void init_user_data(OpenSubdiv_Converter &converter,
+                           const Settings &settings,
+                           const Mesh &mesh)
 {
-  ConverterStorage *user_data = MEM_new<ConverterStorage>(__func__);
-  user_data->settings = *settings;
-  user_data->mesh = mesh;
-  user_data->faces = mesh->faces();
-  if (settings->use_creases) {
-    const AttributeAccessor attributes = mesh->attributes();
-    user_data->cd_vertex_crease = *attributes.lookup<float>("crease_vert", AttrDomain::Point);
-    user_data->cd_edge_crease = *attributes.lookup<float>("crease_edge", AttrDomain::Edge);
+  ConverterStorage &user_data = *MEM_new<ConverterStorage>(__func__);
+  user_data.settings = settings;
+  user_data.mesh = &mesh;
+  user_data.faces = mesh.faces();
+  if (settings.use_creases) {
+    const AttributeAccessor attributes = mesh.attributes();
+    user_data.cd_vertex_crease = *attributes.lookup<float>("crease_vert", AttrDomain::Point);
+    user_data.cd_edge_crease = *attributes.lookup<float>("crease_edge", AttrDomain::Edge);
   }
-  initialize_manifold_indices(*user_data);
-  initialize_edge_sharpness(*user_data);
-  initialize_vert_sharpness(*user_data);
-  initialize_uv_layers(*user_data);
-  converter->user_data = user_data;
+  initialize_manifold_indices(user_data);
+  initialize_edge_sharpness(user_data);
+  initialize_vert_sharpness(user_data);
+  initialize_uv_layers(user_data);
+  converter.user_data = &user_data;
 }
 
-void converter_init_for_mesh(OpenSubdiv_Converter *converter,
-                             const Settings *settings,
-                             const Mesh *mesh)
+void converter_init_for_mesh(OpenSubdiv_Converter &converter,
+                             const Settings &settings,
+                             const Mesh &mesh)
 {
   init_functions(converter);
   init_user_data(converter, settings, mesh);
-  const auto &storage = *static_cast<ConverterStorage *>(converter->user_data);
-  converter->verts_num = storage.num_manifold_vertices;
-  converter->face_offsets = storage.mesh->face_offsets();
-  converter->edges = storage.edges.cast<std::pair<int, int>>();
-  converter->corner_verts = storage.corner_verts;
-  converter->edge_sharpness = storage.edge_sharpness;
-  converter->vert_sharpness = storage.vert_sharpness;
-  converter->uv_layers = storage.uv_layers;
-  converter->scheme_type = get_scheme_type(*settings);
-  converter->vtx_boundary_interpolation = OpenSubdiv_VtxBoundaryInterpolation(
+  const auto &storage = *static_cast<ConverterStorage *>(converter.user_data);
+  converter.verts_num = storage.num_manifold_vertices;
+  converter.face_offsets = storage.mesh->face_offsets();
+  converter.edges = storage.edges.cast<std::pair<int, int>>();
+  converter.corner_verts = storage.corner_verts;
+  converter.edge_sharpness = storage.edge_sharpness;
+  converter.vert_sharpness = storage.vert_sharpness;
+  converter.uv_layers = storage.uv_layers;
+  converter.scheme_type = get_scheme_type(settings);
+  converter.vtx_boundary_interpolation = OpenSubdiv_VtxBoundaryInterpolation(
       converter_vtx_boundary_interpolation_from_settings(settings));
-  converter->fvar_linear_interpolation = OpenSubdiv_FVarLinearInterpolation(
+  converter.fvar_linear_interpolation = OpenSubdiv_FVarLinearInterpolation(
       converter_fvar_linear_from_settings(settings));
 }
 

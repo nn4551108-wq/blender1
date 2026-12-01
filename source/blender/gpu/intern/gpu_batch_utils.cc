@@ -25,7 +25,7 @@ namespace blender {
 /** \name Polygon Creation (2D)
  * \{ */
 
-gpu::Batch *GPU_batch_tris_from_poly_2d_encoded(const uchar *polys_flat,
+gpu::Batch &GPU_batch_tris_from_poly_2d_encoded(const uchar *polys_flat,
                                                 uint polys_flat_len,
                                                 const rctf *rect)
 {
@@ -85,36 +85,36 @@ gpu::Batch *GPU_batch_tris_from_poly_2d_encoded(const uchar *polys_flat,
     uint pos;
   } attr_id;
   if (format.attr_len == 0) {
-    attr_id.pos = GPU_vertformat_attr_add(&format, "pos", gpu::VertAttrType::SFLOAT_32_32);
+    attr_id.pos = GPU_vertformat_attr_add(format, "pos", gpu::VertAttrType::SFLOAT_32_32);
   }
 
   const uint verts_len = (verts_step - verts);
   const uint tris_len = (tris_step - tris);
-  gpu::VertBuf *vbo = GPU_vertbuf_create_with_format(format);
-  GPU_vertbuf_data_alloc(*vbo, verts_len);
+  gpu::VertBuf &vbo = GPU_vertbuf_create_with_format(format);
+  GPU_vertbuf_data_alloc(vbo, verts_len);
 
   GPUVertBufRaw pos_step;
-  GPU_vertbuf_attr_get_raw_data(vbo, attr_id.pos, &pos_step);
+  GPU_vertbuf_attr_get_raw_data(vbo, attr_id.pos, pos_step);
 
   for (uint i = 0; i < verts_len; i++) {
-    copy_v2_v2(static_cast<float *>(GPU_vertbuf_raw_step(&pos_step)), verts[i]);
+    copy_v2_v2(static_cast<float *>(GPU_vertbuf_raw_step(pos_step)), verts[i]);
   }
 
   GPUIndexBufBuilder elb;
-  GPU_indexbuf_init(&elb, GPU_PRIM_TRIS, tris_len, verts_len);
+  GPU_indexbuf_init(elb, GPU_PRIM_TRIS, tris_len, verts_len);
   for (uint i = 0; i < tris_len; i++) {
-    GPU_indexbuf_add_tri_verts(&elb, UNPACK3(tris[i]));
+    GPU_indexbuf_add_tri_verts(elb, UNPACK3(tris[i]));
   }
-  gpu::IndexBuf *indexbuf = GPU_indexbuf_build(&elb);
+  gpu::IndexBuf *indexbuf = &GPU_indexbuf_build(elb);
 
   MEM_delete(tris);
   MEM_delete(verts);
 
   return GPU_batch_create_ex(
-      GPU_PRIM_TRIS, vbo, indexbuf, GPU_BATCH_OWNS_VBO | GPU_BATCH_OWNS_INDEX);
+      GPU_PRIM_TRIS, &vbo, indexbuf, GPU_BATCH_OWNS_VBO | GPU_BATCH_OWNS_INDEX);
 }
 
-gpu::Batch *GPU_batch_wire_from_poly_2d_encoded(const uchar *polys_flat,
+gpu::Batch &GPU_batch_wire_from_poly_2d_encoded(const uchar *polys_flat,
                                                 uint polys_flat_len,
                                                 const rctf *rect)
 {
@@ -187,15 +187,15 @@ gpu::Batch *GPU_batch_wire_from_poly_2d_encoded(const uchar *polys_flat,
     uint pos;
   } attr_id;
   if (format.attr_len == 0) {
-    attr_id.pos = GPU_vertformat_attr_add(&format, "pos", gpu::VertAttrType::SFLOAT_32_32);
+    attr_id.pos = GPU_vertformat_attr_add(format, "pos", gpu::VertAttrType::SFLOAT_32_32);
   }
 
-  gpu::VertBuf *vbo = GPU_vertbuf_create_with_format(format);
+  gpu::VertBuf &vbo = GPU_vertbuf_create_with_format(format);
   const uint vbo_len_capacity = lines_len * 2;
-  GPU_vertbuf_data_alloc(*vbo, vbo_len_capacity);
+  GPU_vertbuf_data_alloc(vbo, vbo_len_capacity);
 
   GPUVertBufRaw pos_step;
-  GPU_vertbuf_attr_get_raw_data(vbo, attr_id.pos, &pos_step);
+  GPU_vertbuf_attr_get_raw_data(vbo, attr_id.pos, pos_step);
 
   for (uint i = 0; i < lines_len; i++) {
     union {
@@ -204,15 +204,15 @@ gpu::Batch *GPU_batch_wire_from_poly_2d_encoded(const uchar *polys_flat,
     } data;
     data.as_u32 = lines[i];
     for (uint k = 0; k < 2; k++) {
-      float *pos_v2 = static_cast<float *>(GPU_vertbuf_raw_step(&pos_step));
+      float *pos_v2 = static_cast<float *>(GPU_vertbuf_raw_step(pos_step));
       for (uint j = 0; j < 2; j++) {
         pos_v2[j] = min_uchar[j] + (float(data.as_u8_pair[k][j]) * range_uchar[j]);
       }
     }
   }
-  BLI_assert(vbo_len_capacity == GPU_vertbuf_raw_used(&pos_step));
+  BLI_assert(vbo_len_capacity == GPU_vertbuf_raw_used(pos_step));
   MEM_delete(lines);
-  return GPU_batch_create_ex(GPU_PRIM_LINES, vbo, nullptr, GPU_BATCH_OWNS_VBO);
+  return GPU_batch_create_ex(GPU_PRIM_LINES, &vbo, nullptr, GPU_BATCH_OWNS_VBO);
 }
 
 /** \} */
@@ -221,7 +221,7 @@ gpu::Batch *GPU_batch_wire_from_poly_2d_encoded(const uchar *polys_flat,
 /** \name Common shapes (3D)
  * \{ */
 
-gpu::Batch *GPU_batch_unit_cube()
+gpu::Batch &GPU_batch_unit_cube()
 {
   static const std::array<float3, 8> bone_box_verts = {
       float3{1.0f, -1.0f, 1.0f},
@@ -255,16 +255,16 @@ gpu::Batch *GPU_batch_unit_cube()
   };
 
   GPUVertFormat format = {0};
-  GPU_vertformat_attr_add(&format, "pos", gpu::VertAttrType::SFLOAT_32_32_32);
-  gpu::VertBuf *vbo = GPU_vertbuf_create_with_format(format);
+  GPU_vertformat_attr_add(format, "pos", gpu::VertAttrType::SFLOAT_32_32_32);
+  gpu::VertBuf &vbo = GPU_vertbuf_create_with_format(format);
 
   const int tri_len = bone_box_solid_tris.size();
   const int vert_len = bone_box_verts.size();
 
-  GPU_vertbuf_data_alloc(*vbo, vert_len);
+  GPU_vertbuf_data_alloc(vbo, vert_len);
 
   GPUIndexBufBuilder elb;
-  GPU_indexbuf_init(&elb, GPU_PRIM_TRIS, tri_len, vert_len);
+  GPU_indexbuf_init(elb, GPU_PRIM_TRIS, tri_len, vert_len);
 
   int v = 0;
   for (int i = 0; i < vert_len; i++) {
@@ -273,11 +273,11 @@ gpu::Batch *GPU_batch_unit_cube()
 
   for (int i = 0; i < tri_len; i++) {
     const int3 tri_indices = bone_box_solid_tris[i];
-    GPU_indexbuf_add_tri_verts(&elb, tri_indices[0], tri_indices[1], tri_indices[2]);
+    GPU_indexbuf_add_tri_verts(elb, tri_indices[0], tri_indices[1], tri_indices[2]);
   }
 
   return GPU_batch_create_ex(
-      GPU_PRIM_TRIS, vbo, GPU_indexbuf_build(&elb), GPU_BATCH_OWNS_VBO | GPU_BATCH_OWNS_INDEX);
+      GPU_PRIM_TRIS, &vbo, &GPU_indexbuf_build(elb), GPU_BATCH_OWNS_VBO | GPU_BATCH_OWNS_INDEX);
 }
 
 /** \} */

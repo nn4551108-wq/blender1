@@ -527,7 +527,7 @@ static bool check_and_join_segments(Segment &first, const Segment &second)
   return false;
 }
 
-void cut_caps(bke::CurvesGeometry &dst,
+void cut_caps(const bke::CurvesGeometry &dst,
               const Span<Segment> segments,
               const Span<bool> segment_reversed,
               const Span<bool> cyclic,

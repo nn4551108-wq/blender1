@@ -44,14 +44,14 @@ static void extract_vert_normals_bmesh(const MeshRenderData &mr,
 
   threading::parallel_for(IndexRange(bm.totvert), 4096, [&](const IndexRange range) {
     for (const int i : range) {
-      const BMVert *vert = BM_vert_at_index(&const_cast<BMesh &>(bm), i);
+      const BMVert *vert = BM_vert_at_index(const_cast<BMesh &>(bm), i);
       vert_data[i] = gpu::convert_normal<int1010102_norm>(bm_vert_no_get(mr, vert));
     }
   });
 
   mr.loose_edges.foreach_index(
       [&](const int i, const int pos) {
-        const BMEdge &edge = *BM_edge_at_index(&const_cast<BMesh &>(bm), i);
+        const BMEdge &edge = *BM_edge_at_index(const_cast<BMesh &>(bm), i);
         loose_edge_data[pos * 2 + 0] = gpu::convert_normal<int1010102_norm>(
             bm_vert_no_get(mr, edge.v1));
         loose_edge_data[pos * 2 + 1] = gpu::convert_normal<int1010102_norm>(
@@ -61,7 +61,7 @@ static void extract_vert_normals_bmesh(const MeshRenderData &mr,
 
   mr.loose_verts.foreach_index(
       [&](const int i, const int pos) {
-        const BMVert *vert = BM_vert_at_index(&const_cast<BMesh &>(bm), i);
+        const BMVert *vert = BM_vert_at_index(const_cast<BMesh &>(bm), i);
         loose_vert_data[pos] = gpu::convert_normal<int1010102_norm>(bm_vert_no_get(mr, vert));
       },
       exec_mode::grain_size(2048));
@@ -78,7 +78,7 @@ gpu::VertBufPtr extract_vert_normals(const MeshRenderData &mr, MeshBufferCache &
 {
   const GPUVertFormat &format = get_vert_normals_format();
 
-  gpu::VertBufPtr vert_vbo = gpu::VertBufPtr(GPU_vertbuf_create_with_format(format));
+  gpu::VertBufPtr vert_vbo = gpu::VertBufPtr(&GPU_vertbuf_create_with_format(format));
   GPU_vertbuf_data_alloc(*vert_vbo, mr.verts_num);
   Array<int1010102_norm> loose_data(mr.loose_indices_num);
   if (mr.extract_type == MeshExtractType::Mesh) {
@@ -89,7 +89,7 @@ gpu::VertBufPtr extract_vert_normals(const MeshRenderData &mr, MeshBufferCache &
   }
 
   gpu::VertBufPtr vbo = gpu::VertBufPtr(
-      GPU_vertbuf_create_on_device(format, mr.corners_num + mr.loose_indices_num));
+      &GPU_vertbuf_create_on_device(format, mr.corners_num + mr.loose_indices_num));
   gather_vert_to_corner_gpu(mr, cache, *vert_vbo, *vbo);
   loose_data_upload(mr, loose_data.as_span(), *vbo);
   return vbo;
@@ -103,7 +103,7 @@ gpu::VertBufPtr extract_vert_normals_subdiv(const MeshRenderData &mr,
 
   const int vbo_size = subdiv_full_vbo_size(mr, subdiv_cache);
 
-  gpu::VertBufPtr vnor = gpu::VertBufPtr(GPU_vertbuf_create_on_device(format, vbo_size));
+  gpu::VertBufPtr vnor = gpu::VertBufPtr(&GPU_vertbuf_create_on_device(format, vbo_size));
   if (subdiv_cache.num_subdiv_loops == 0) {
     update_loose_normals(mr, subdiv_cache, *vnor);
     return vnor;
@@ -115,15 +115,15 @@ gpu::VertBufPtr extract_vert_normals_subdiv(const MeshRenderData &mr,
   /* Calculate normals of the subdivided vertices, and copy them to all face corners, also for
    * flat faces. */
   gpu::VertBufPtr vert_normals = gpu::VertBufPtr(
-      GPU_vertbuf_create_on_device(format, subdiv_cache.num_subdiv_verts));
+      &GPU_vertbuf_create_on_device(format, subdiv_cache.num_subdiv_verts));
   draw_subdiv_accumulate_normals(subdiv_cache,
-                                 &pos,
-                                 subdiv_cache.subdiv_vert_face_adjacency_offsets,
-                                 subdiv_cache.subdiv_vert_face_adjacency,
-                                 subdiv_corner_verts.get(),
-                                 vert_normals.get());
+                                 pos,
+                                 *subdiv_cache.subdiv_vert_face_adjacency_offsets,
+                                 *subdiv_cache.subdiv_vert_face_adjacency,
+                                 *subdiv_corner_verts.get(),
+                                 *vert_normals.get());
   draw_subdiv_build_lnor_buffer(
-      subdiv_cache, &pos, vert_normals.get(), subdiv_corner_verts.get(), vnor.get(), true);
+      subdiv_cache, pos, vert_normals.get(), subdiv_corner_verts.get(), vnor.get(), true);
 
   update_loose_normals(mr, subdiv_cache, *vnor);
   return vnor;

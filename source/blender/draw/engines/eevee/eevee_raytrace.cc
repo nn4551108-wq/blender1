@@ -451,9 +451,11 @@ void RayTraceModule::sync()
   }
 }
 
-void RayTraceModule::debug_pass_sync() {}
+void RayTraceModule::debug_pass_sync() const {}
 
-void RayTraceModule::debug_draw(View & /*view*/, gpu::FrameBuffer * /*view_fb*/) {}
+void RayTraceModule::debug_draw(const View & /*view*/, const gpu::FrameBuffer * /*view_fb*/) const
+{
+}
 
 void RayTraceModule::thickness_parameters_setup(const float4x4 &winmat, const int2 extent)
 {
@@ -644,16 +646,16 @@ RayTraceResultTexture RayTraceModule::trace(int closure_index,
                                             RayTraceBuffer &rt_buffer,
                                             View &render_view)
 {
-  RayTraceBuffer::DenoiseBuffer *denoise_buf = &rt_buffer.closures[closure_index];
+  RayTraceBuffer::DenoiseBuffer &denoise_buf = rt_buffer.closures[closure_index];
 
   if (!active_layer) {
     /* Early out. Release persistent buffers. Still acquire one dummy resource for validation. */
-    denoise_buf->denoised_spatial_tx.acquire_2d(int2(1),
-                                                gpu::TextureFormat::RAYTRACE_RADIANCE_FORMAT);
-    denoise_buf->radiance_history_tx.release();
-    denoise_buf->variance_history_tx.release();
-    denoise_buf->tilemask_history_tx.free();
-    return {denoise_buf->denoised_spatial_tx};
+    denoise_buf.denoised_spatial_tx.acquire_2d(int2(1),
+                                               gpu::TextureFormat::RAYTRACE_RADIANCE_FORMAT);
+    denoise_buf.radiance_history_tx.release();
+    denoise_buf.variance_history_tx.release();
+    denoise_buf.tilemask_history_tx.free();
+    return {denoise_buf.denoised_spatial_tx};
   }
 
   const int resolution_scale = max_ii(1, power_of_2_max_i(options.resolution_scale));
@@ -685,7 +687,7 @@ RayTraceResultTexture RayTraceModule::trace(int closure_index,
 
   data_.trace_pixel_scale = resolution_scale;
   data_.trace_pixel_offset = int2(random_in_tile(inst_.sampling.sample_index(), resolution_scale));
-  data_.denoise_history_persmat = denoise_buf->history_persmat;
+  data_.denoise_history_persmat = denoise_buf.history_persmat;
   data_.full_resolution = extent;
   data_.full_resolution_inv = 1.0f / float2(extent);
   data_.skip_denoise = !use_spatial_denoise;
@@ -719,17 +721,17 @@ RayTraceResultTexture RayTraceModule::trace(int closure_index,
 
   /* Spatial denoise pass is required to resolve at least one ray per pixel. */
   {
-    denoise_buf->denoised_spatial_tx.acquire_2d(extent,
-                                                gpu::TextureFormat::RAYTRACE_RADIANCE_FORMAT);
+    denoise_buf.denoised_spatial_tx.acquire_2d(extent,
+                                               gpu::TextureFormat::RAYTRACE_RADIANCE_FORMAT);
     hit_variance_tx_.acquire_2d(use_temporal_denoise ? extent : int2(1),
                                 gpu::TextureFormat::RAYTRACE_VARIANCE_FORMAT);
     hit_depth_tx_.acquire_2d(use_temporal_denoise ? extent : int2(1),
                              gpu::TextureFormat::SFLOAT_32);
-    denoised_spatial_tx_ = denoise_buf->denoised_spatial_tx;
+    denoised_spatial_tx_ = denoise_buf.denoised_spatial_tx;
 
     inst_.manager->submit(denoise_spatial_ps_, render_view);
 
-    result = {denoise_buf->denoised_spatial_tx};
+    result = {denoise_buf.denoised_spatial_tx};
   }
 
   ray_data_tx_.release();
@@ -737,73 +739,73 @@ RayTraceResultTexture RayTraceModule::trace(int closure_index,
   ray_radiance_tx_.release();
 
   if (use_temporal_denoise) {
-    denoise_buf->denoised_temporal_tx.acquire_2d(
+    denoise_buf.denoised_temporal_tx.acquire_2d(
         extent, gpu::TextureFormat::RAYTRACE_RADIANCE_FORMAT, usage_rw);
 
     int2 variance_size = use_bilateral_denoise ? extent : int2(1);
     gpu::TextureFormat variance_format = gpu::TextureFormat::RAYTRACE_VARIANCE_FORMAT;
 
     denoise_variance_tx_.acquire_2d(variance_size, variance_format, usage_rw);
-    denoise_buf->variance_history_tx.acquire_2d(variance_size, variance_format, usage_rw);
+    denoise_buf.variance_history_tx.acquire_2d(variance_size, variance_format, usage_rw);
 
-    denoise_buf->tilemask_history_tx.ensure_2d_array(gpu::TextureFormat::RAYTRACE_TILEMASK_FORMAT,
-                                                     tile_raytrace_denoise_tx_.size().xy(),
-                                                     tile_raytrace_denoise_tx_.size().z,
-                                                     usage_rw);
+    denoise_buf.tilemask_history_tx.ensure_2d_array(gpu::TextureFormat::RAYTRACE_TILEMASK_FORMAT,
+                                                    tile_raytrace_denoise_tx_.size().xy(),
+                                                    tile_raytrace_denoise_tx_.size().z,
+                                                    usage_rw);
 
-    if (denoise_buf->radiance_history_tx.acquire_2d(
+    if (denoise_buf.radiance_history_tx.acquire_2d(
             extent, gpu::TextureFormat::RAYTRACE_RADIANCE_FORMAT, usage_rw) ||
-        denoise_buf->valid_history == false)
+        denoise_buf.valid_history == false)
     {
       /* If viewport resolution changes, do not try to use history. */
-      denoise_buf->tilemask_history_tx.clear(uint4(0u));
+      denoise_buf.tilemask_history_tx.clear(uint4(0u));
     }
 
-    radiance_history_tx_ = denoise_buf->radiance_history_tx;
-    variance_history_tx_ = denoise_buf->variance_history_tx;
-    tilemask_history_tx_ = denoise_buf->tilemask_history_tx;
-    denoised_temporal_tx_ = denoise_buf->denoised_temporal_tx;
+    radiance_history_tx_ = denoise_buf.radiance_history_tx;
+    variance_history_tx_ = denoise_buf.variance_history_tx;
+    tilemask_history_tx_ = denoise_buf.tilemask_history_tx;
+    denoised_temporal_tx_ = denoise_buf.denoised_temporal_tx;
 
     inst_.manager->submit(denoise_temporal_ps_, render_view);
 
     /* Save view-projection matrix for next reprojection. */
-    denoise_buf->history_persmat = render_view.persmat();
+    denoise_buf.history_persmat = render_view.persmat();
     /* Radiance will be swapped with history in #RayTraceResult::release().
      * Variance is swapped with history after bilateral denoise.
      * It keeps data-flow easier to follow. */
-    result = {denoise_buf->denoised_temporal_tx, denoise_buf->radiance_history_tx};
+    result = {denoise_buf.denoised_temporal_tx, denoise_buf.radiance_history_tx};
     /* Not referenced by result anymore. */
-    denoise_buf->denoised_spatial_tx.release();
+    denoise_buf.denoised_spatial_tx.release();
 
-    GPU_texture_copy(denoise_buf->tilemask_history_tx, tile_raytrace_denoise_tx_);
+    GPU_texture_copy(denoise_buf.tilemask_history_tx, tile_raytrace_denoise_tx_);
   }
 
   /* Only use history buffer for the next frame if temporal denoise was used by the current one. */
-  denoise_buf->valid_history = use_temporal_denoise;
+  denoise_buf.valid_history = use_temporal_denoise;
 
   hit_variance_tx_.release();
   hit_depth_tx_.release();
 
   if (use_bilateral_denoise) {
-    denoise_buf->denoised_bilateral_tx.acquire_2d(
+    denoise_buf.denoised_bilateral_tx.acquire_2d(
         extent, gpu::TextureFormat::RAYTRACE_RADIANCE_FORMAT, usage_rw);
-    denoised_bilateral_tx_ = denoise_buf->denoised_bilateral_tx;
+    denoised_bilateral_tx_ = denoise_buf.denoised_bilateral_tx;
 
     inst_.manager->submit(denoise_bilateral_ps_, render_view);
 
     /* Swap after last use, retain history buffers until next cycle. */
-    TextureFromPool::swap(denoise_buf->denoised_temporal_tx, denoise_buf->radiance_history_tx);
-    TextureFromPool::swap(denoise_variance_tx_, denoise_buf->variance_history_tx);
-    denoise_buf->radiance_history_tx.retain();
-    denoise_buf->variance_history_tx.retain();
+    TextureFromPool::swap(denoise_buf.denoised_temporal_tx, denoise_buf.radiance_history_tx);
+    TextureFromPool::swap(denoise_variance_tx_, denoise_buf.variance_history_tx);
+    denoise_buf.radiance_history_tx.retain();
+    denoise_buf.variance_history_tx.retain();
 
-    result = {denoise_buf->denoised_bilateral_tx};
+    result = {denoise_buf.denoised_bilateral_tx};
     /* Not referenced by result anymore. */
-    denoise_buf->denoised_temporal_tx.release();
+    denoise_buf.denoised_temporal_tx.release();
   }
   else if (use_temporal_denoise) {
     /* Not referenced by result anymore. */
-    denoise_buf->variance_history_tx.retain();
+    denoise_buf.variance_history_tx.retain();
   }
 
   denoise_variance_tx_.release();
@@ -813,31 +815,31 @@ RayTraceResultTexture RayTraceModule::trace(int closure_index,
   return result;
 }
 
-RayTraceResult RayTraceModule::alloc_only(RayTraceBuffer &rt_buffer)
+RayTraceResult RayTraceModule::alloc_only(RayTraceBuffer &rt_buffer) const
 {
   const int2 extent = inst_.film.render_extent_get();
   eGPUTextureUsage usage_rw = GPU_TEXTURE_USAGE_SHADER_READ | GPU_TEXTURE_USAGE_SHADER_WRITE;
 
   RayTraceResult result;
   for (int i = 0; i < 3; i++) {
-    RayTraceBuffer::DenoiseBuffer *denoise_buf = &rt_buffer.closures[i];
-    denoise_buf->denoised_bilateral_tx.acquire_2d(
+    RayTraceBuffer::DenoiseBuffer &denoise_buf = rt_buffer.closures[i];
+    denoise_buf.denoised_bilateral_tx.acquire_2d(
         extent, gpu::TextureFormat::RAYTRACE_RADIANCE_FORMAT, usage_rw);
-    result.closures[i] = {denoise_buf->denoised_bilateral_tx};
+    result.closures[i] = {denoise_buf.denoised_bilateral_tx};
   }
   return result;
 }
 
-RayTraceResult RayTraceModule::alloc_dummy(RayTraceBuffer &rt_buffer)
+RayTraceResult RayTraceModule::alloc_dummy(RayTraceBuffer &rt_buffer) const
 {
   eGPUTextureUsage usage_rw = GPU_TEXTURE_USAGE_SHADER_READ | GPU_TEXTURE_USAGE_SHADER_WRITE;
 
   RayTraceResult result;
   for (int i = 0; i < 3; i++) {
-    RayTraceBuffer::DenoiseBuffer *denoise_buf = &rt_buffer.closures[i];
-    denoise_buf->denoised_bilateral_tx.acquire_2d(
+    RayTraceBuffer::DenoiseBuffer &denoise_buf = rt_buffer.closures[i];
+    denoise_buf.denoised_bilateral_tx.acquire_2d(
         int2(1), gpu::TextureFormat::RAYTRACE_RADIANCE_FORMAT, usage_rw);
-    result.closures[i] = {denoise_buf->denoised_bilateral_tx};
+    result.closures[i] = {denoise_buf.denoised_bilateral_tx};
   }
   return result;
 }

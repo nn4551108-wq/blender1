@@ -14,7 +14,7 @@ struct Object;
 struct Scene;
 struct Mesh;
 
-Mesh *BKE_mball_polygonize(Depsgraph *depsgraph, Scene *scene, Object *ob);
+Mesh *BKE_mball_polygonize(Depsgraph *depsgraph, Scene *scene, Object &ob);
 
 void BKE_mball_cubeTable_free();
 

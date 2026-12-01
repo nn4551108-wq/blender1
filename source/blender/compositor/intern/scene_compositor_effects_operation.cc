@@ -40,18 +40,18 @@ static bke::compositor::ExecutionMode get_execution_mode(const Context &context)
   return bke::compositor::ExecutionMode::Preview;
 }
 
-static Result *get_effect_input(Context &context,
+static Result &get_effect_input(Context &context,
                                 PointerRNA &effect_inputs_ptr,
                                 const bNodeTreeInterfaceSocket &input_socket)
 {
   PointerRNA input_ptr = RNA_pointer_get(&effect_inputs_ptr, input_socket.identifier);
-  compositor::Result *result = new compositor::Result(
+  compositor::Result &result = *new compositor::Result(
       context.create_result(get_node_interface_socket_result_type(input_socket)));
-  result->allocate_single_value();
+  result.allocate_single_value();
   switch (input_socket.socket_typeinfo().type) {
     case SOCK_FLOAT: {
       const float value = RNA_float_get(&input_ptr, "value");
-      result->set_single_value(value);
+      result.set_single_value(value);
       break;
     }
     case SOCK_VECTOR: {
@@ -59,19 +59,19 @@ static Result *get_effect_input(Context &context,
         case 2: {
           float2 value;
           RNA_float_get_array(&input_ptr, "value", value);
-          result->set_single_value(value);
+          result.set_single_value(value);
           break;
         }
         case 3: {
           float3 value;
           RNA_float_get_array(&input_ptr, "value", value);
-          result->set_single_value(value);
+          result.set_single_value(value);
           break;
         }
         case 4: {
           float4 value;
           RNA_float_get_array(&input_ptr, "value", value);
-          result->set_single_value(value);
+          result.set_single_value(value);
           break;
         }
         default:
@@ -82,34 +82,34 @@ static Result *get_effect_input(Context &context,
     case SOCK_RGBA: {
       ColorGeometry4f value;
       RNA_float_get_array(&input_ptr, "value", value);
-      result->set_single_value(value);
+      result.set_single_value(value);
       break;
     }
     case SOCK_BOOLEAN: {
       const bool value = RNA_boolean_get(&input_ptr, "value");
-      result->set_single_value(value);
+      result.set_single_value(value);
       break;
     }
     case SOCK_INT: {
       const int value = RNA_int_get(&input_ptr, "value");
-      result->set_single_value(value);
+      result.set_single_value(value);
       break;
     }
     case SOCK_ROTATION: {
       float3 value_euler;
       RNA_float_get_array(&input_ptr, "value", value_euler);
       math::Quaternion value_rotation = math::to_quaternion(math::EulerXYZ(value_euler));
-      result->set_single_value(value_rotation);
+      result.set_single_value(value_rotation);
       break;
     }
     case SOCK_MENU: {
       const nodes::MenuValue value = nodes::MenuValue(RNA_enum_get(&input_ptr, "value"));
-      result->set_single_value(value);
+      result.set_single_value(value);
       break;
     }
     case SOCK_STRING: {
       const std::string value = RNA_string_get(&input_ptr, "value");
-      result->set_single_value(value);
+      result.set_single_value(value);
       break;
     }
     case SOCK_INT_VECTOR: {
@@ -117,13 +117,13 @@ static Result *get_effect_input(Context &context,
         case 2: {
           int2 value;
           RNA_int_get_array(&input_ptr, "value", value);
-          result->set_single_value(value);
+          result.set_single_value(value);
           break;
         }
         case 3: {
           int3 value;
           RNA_int_get_array(&input_ptr, "value", value);
-          result->set_single_value(value);
+          result.set_single_value(value);
           break;
         }
         default:
@@ -133,12 +133,12 @@ static Result *get_effect_input(Context &context,
     }
     case SOCK_OBJECT: {
       Object *value = RNA_pointer_get(&input_ptr, "value").data_as<Object>();
-      result->set_single_value(value);
+      result.set_single_value(value);
       break;
     }
     case SOCK_FONT: {
       VFont *value = RNA_pointer_get(&input_ptr, "value").data_as<VFont>();
-      result->set_single_value(value);
+      result.set_single_value(value);
       break;
     }
     case SOCK_IMAGE:
@@ -188,7 +188,7 @@ void SceneCompositorEffectsOperation::execute()
                                                                             effect);
 
     const bNodeTree &node_group = *effect.node_group;
-    NodeGroupOperation *effect_operation = new NodeGroupOperation(
+    NodeGroupOperation &effect_operation = *new NodeGroupOperation(
         this->context(), node_group, effect_compute_context);
 
     /* We need the output of the effect if:
@@ -210,7 +210,7 @@ void SceneCompositorEffectsOperation::execute()
     node_group.ensure_interface_cache();
     for (const bNodeTreeInterfaceSocket *output_socket : node_group.interface_outputs()) {
       const bool is_first_output = output_socket == node_group.interface_outputs().first();
-      Result &output_result = effect_operation->get_result(output_socket->identifier);
+      Result &output_result = effect_operation.get_result(output_socket->identifier);
       const bool is_color = output_result.type() == ResultType::Color;
       const bool is_needed = is_effect_output_needed && is_first_output && is_color;
       output_result.set_reference_count(is_needed ? 1 : 0);
@@ -228,8 +228,9 @@ void SceneCompositorEffectsOperation::execute()
     Vector<std::unique_ptr<Result>> temporary_inputs;
     for (const bNodeTreeInterfaceSocket *input_socket : node_group.interface_inputs()) {
       if (input_socket != node_group.interface_inputs().first()) {
-        Result *input_result = get_effect_input(this->context(), effect_inputs_ptr, *input_socket);
-        effect_operation->map_input_to_result(input_socket->identifier, input_result);
+        Result *input_result = &get_effect_input(
+            this->context(), effect_inputs_ptr, *input_socket);
+        effect_operation.map_input_to_result(input_socket->identifier, input_result);
         temporary_inputs.append(std::unique_ptr<Result>(input_result));
         continue;
       }
@@ -238,30 +239,30 @@ void SceneCompositorEffectsOperation::execute()
       if (last_operation) {
         /* Last operation had no output, so link an invalid result. */
         if (last_operation->node_group().interface_outputs().is_empty()) {
-          Result *invalid_result = new Result(this->context().create_result(ResultType::Color));
-          invalid_result->allocate_invalid();
-          effect_operation->map_input_to_result(input_socket->identifier, invalid_result);
-          temporary_inputs.append(std::unique_ptr<Result>(invalid_result));
+          Result &invalid_result = *new Result(this->context().create_result(ResultType::Color));
+          invalid_result.allocate_invalid();
+          effect_operation.map_input_to_result(input_socket->identifier, &invalid_result);
+          temporary_inputs.append(std::unique_ptr<Result>(&invalid_result));
           continue;
         }
-        const bNodeTreeInterfaceSocket *last_operation_output =
-            last_operation->node_group().interface_outputs().first();
-        Result &output_result = last_operation->get_result(last_operation_output->identifier);
-        effect_operation->map_input_to_result(input_socket->identifier, &output_result);
+        const bNodeTreeInterfaceSocket &last_operation_output =
+            *last_operation->node_group().interface_outputs().first();
+        Result &output_result = last_operation->get_result(last_operation_output.identifier);
+        effect_operation.map_input_to_result(input_socket->identifier, &output_result);
         continue;
       }
 
       /* Otherwise, we link the input of the operation. */
-      Result &base_input = this->get_input();
-      Result *operation_input = new Result(this->context().create_result(base_input.type()));
-      operation_input->share_data(base_input);
-      effect_operation->map_input_to_result(input_socket->identifier, operation_input);
-      temporary_inputs.append(std::unique_ptr<Result>(operation_input));
+      const Result &base_input = this->get_input();
+      Result &operation_input = *new Result(this->context().create_result(base_input.type()));
+      operation_input.share_data(base_input);
+      effect_operation.map_input_to_result(input_socket->identifier, &operation_input);
+      temporary_inputs.append(std::unique_ptr<Result>(&operation_input));
     }
 
-    effect_operation->evaluate();
+    effect_operation.evaluate();
 
-    last_operation.reset(effect_operation);
+    last_operation.reset(&effect_operation);
 
     /* If the effect does not have an output, then we needn't compute later effects. */
     if (!effect_has_output) {

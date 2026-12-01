@@ -24,7 +24,7 @@ void SimpleOperation::map_input_to_result(Result *result)
 
 void SimpleOperation::evaluate_input_processors() {}
 
-Result &SimpleOperation::get_input()
+Result &SimpleOperation::get_input() const
 {
   return Operation::get_input(input_identifier_);
 }

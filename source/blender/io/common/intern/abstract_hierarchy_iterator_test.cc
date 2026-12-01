@@ -81,7 +81,7 @@ class TestingHierarchyIterator : public AbstractHierarchyIterator {
     return new TestHierarchyWriter("particle", particle_writers);
   }
 
-  void release_writer(AbstractHierarchyWriter *writer) override
+  void release_writer(AbstractHierarchyWriter *writer) const override
   {
     delete writer;
   }
@@ -311,7 +311,7 @@ class AbstractHierarchyIteratorInvisibleTest : public AbstractHierarchyIteratorT
  protected:
   void depsgraph_create(eEvaluationMode depsgraph_evaluation_mode) override
   {
-    depsgraph = DEG_graph_new(
+    depsgraph = &DEG_graph_new(
         bfile->main, bfile->curscene, bfile->cur_view_layer, depsgraph_evaluation_mode);
     DEG_graph_build_for_all_objects(depsgraph);
     BKE_scene_graph_update_tagged(depsgraph, bfile->main);

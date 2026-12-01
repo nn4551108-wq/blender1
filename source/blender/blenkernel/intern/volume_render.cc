@@ -160,10 +160,10 @@ bool BKE_volume_grid_dense_floats(const Volume *volume,
   return false;
 }
 
-void BKE_volume_dense_float_grid_clear(DenseFloatVolumeGrid *dense_grid)
+void BKE_volume_dense_float_grid_clear(const DenseFloatVolumeGrid &dense_grid)
 {
-  if (dense_grid->voxels != nullptr) {
-    MEM_delete(dense_grid->voxels);
+  if (dense_grid.voxels != nullptr) {
+    MEM_delete(dense_grid.voxels);
   }
 }
 
@@ -222,7 +222,7 @@ struct GetBoundingBoxesOp {
   const openvdb::GridBase &grid;
   const bool coarse;
 
-  template<typename GridType> Vector<openvdb::CoordBBox> operator()()
+  template<typename GridType> Vector<openvdb::CoordBBox> operator()() const
   {
     return get_bounding_boxes(static_cast<const GridType &>(grid), coarse);
   }
@@ -351,21 +351,21 @@ static void boxes_to_cube_mesh(Span<openvdb::CoordBBox> boxes,
 
 #endif
 
-void BKE_volume_grid_wireframe(const Volume *volume,
-                               const bke::VolumeGridData *volume_grid,
+void BKE_volume_grid_wireframe(const Volume &volume,
+                               const bke::VolumeGridData &volume_grid,
                                BKE_volume_wireframe_cb cb,
                                void *cb_userdata)
 {
-  if (volume->display.wireframe_type == VOLUME_WIREFRAME_NONE) {
+  if (volume.display.wireframe_type == VOLUME_WIREFRAME_NONE) {
     cb(cb_userdata, nullptr, nullptr, 0, 0);
     return;
   }
 
 #ifdef WITH_OPENVDB
   bke::VolumeTreeAccessToken tree_token;
-  const openvdb::GridBase &grid = volume_grid->grid(tree_token);
+  const openvdb::GridBase &grid = volume_grid.grid(tree_token);
 
-  if (volume->display.wireframe_type == VOLUME_WIREFRAME_BOUNDS) {
+  if (volume.display.wireframe_type == VOLUME_WIREFRAME_BOUNDS) {
     /* Bounding box. */
     openvdb::CoordBBox box;
     Vector<float3> verts;
@@ -380,15 +380,13 @@ void BKE_volume_grid_wireframe(const Volume *volume,
        edges.size());
   }
   else {
-    Vector<openvdb::CoordBBox> boxes = get_bounding_boxes(volume_grid->grid_type(),
-                                                          grid,
-                                                          volume->display.wireframe_detail ==
-                                                              VOLUME_WIREFRAME_COARSE);
+    Vector<openvdb::CoordBBox> boxes = get_bounding_boxes(
+        volume_grid.grid_type(), grid, volume.display.wireframe_detail == VOLUME_WIREFRAME_COARSE);
 
     Vector<float3> verts;
     Vector<std::array<int, 2>> edges;
 
-    if (volume->display.wireframe_type == VOLUME_WIREFRAME_POINTS) {
+    if (volume.display.wireframe_type == VOLUME_WIREFRAME_POINTS) {
       verts.resize(boxes.size());
       boxes_to_center_points(boxes, grid.transform(), verts);
     }
@@ -404,7 +402,7 @@ void BKE_volume_grid_wireframe(const Volume *volume,
   }
 
 #else
-  UNUSED_VARS(volume, volume_grid);
+  UNUSED_VARS(&volume, &volume_grid);
   cb(cb_userdata, nullptr, nullptr, 0, 0);
 #endif
 }
@@ -435,15 +433,15 @@ static void grow_triangles(MutableSpan<float3> verts,
 }
 #endif /* WITH_OPENVDB */
 
-void BKE_volume_grid_selection_surface(const Volume * /*volume*/,
-                                       const bke::VolumeGridData *volume_grid,
+void BKE_volume_grid_selection_surface(const Volume & /*volume*/,
+                                       const bke::VolumeGridData &volume_grid,
                                        BKE_volume_selection_surface_cb cb,
                                        void *cb_userdata)
 {
 #ifdef WITH_OPENVDB
   bke::VolumeTreeAccessToken tree_token;
-  const openvdb::GridBase &grid = volume_grid->grid(tree_token);
-  Vector<openvdb::CoordBBox> boxes = get_bounding_boxes(volume_grid->grid_type(), grid, true);
+  const openvdb::GridBase &grid = volume_grid.grid(tree_token);
+  Vector<openvdb::CoordBBox> boxes = get_bounding_boxes(volume_grid.grid_type(), grid, true);
 
   Vector<float3> verts;
   Vector<std::array<int, 3>> tris;
@@ -456,16 +454,16 @@ void BKE_volume_grid_selection_surface(const Volume * /*volume*/,
 
   cb(cb_userdata, (float (*)[3])verts.data(), (int (*)[3])tris.data(), verts.size(), tris.size());
 #else
-  UNUSED_VARS(volume_grid);
+  UNUSED_VARS(&volume_grid);
   cb(cb_userdata, nullptr, nullptr, 0, 0);
 #endif
 }
 
 /* Render */
 
-float BKE_volume_density_scale(const Volume *volume, const float matrix[4][4])
+float BKE_volume_density_scale(const Volume &volume, const float matrix[4][4])
 {
-  if (volume->render.space == VOLUME_SPACE_OBJECT) {
+  if (volume.render.space == VOLUME_SPACE_OBJECT) {
     float unit[3] = {1.0f, 1.0f, 1.0f};
     normalize_v3(unit);
     mul_mat3_m4_v3(matrix, unit);

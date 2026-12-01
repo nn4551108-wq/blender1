@@ -30,7 +30,7 @@ class ABCCurveWriter : public ABCAbstractWriter {
 
   void create_alembic_objects(const HierarchyContext *context) override;
   Alembic::Abc::OObject get_alembic_object() const override;
-  Alembic::Abc::OCompoundProperty abc_prop_for_custom_props() override;
+  Alembic::Abc::OCompoundProperty abc_prop_for_custom_props() const override;
 
  protected:
   void do_write(HierarchyContext &context) override;

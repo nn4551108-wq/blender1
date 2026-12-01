@@ -176,7 +176,7 @@ void IK_QJacobian::SubTask(IK_QJacobian &jacobian)
   }
 }
 
-void IK_QJacobian::Restrict(VectorXd &d_theta, MatrixXd &nullspace)
+void IK_QJacobian::Restrict(const VectorXd &d_theta, const MatrixXd &nullspace)
 {
   // subtract part already moved by higher task from beta
   m_beta = m_beta - m_jacobian * d_theta;

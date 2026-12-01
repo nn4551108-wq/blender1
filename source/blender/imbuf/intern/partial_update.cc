@@ -78,14 +78,14 @@ struct Changeset {
    * \returns true: resolution has been updated.
    *          false: resolution was unchanged.
    */
-  bool update_resolution(const ImBuf *image_buffer)
+  bool update_resolution(const ImBuf &image_buffer)
   {
-    if (buffer_width == image_buffer->x && buffer_height == image_buffer->y) {
+    if (buffer_width == image_buffer.x && buffer_height == image_buffer.y) {
       return false;
     }
 
-    buffer_width = image_buffer->x;
-    buffer_height = image_buffer->y;
+    buffer_width = image_buffer.x;
+    buffer_height = image_buffer.y;
 
     const int new_chunk_x_len = divide_ceil_u(buffer_width, CHUNK_SIZE);
     const int new_chunk_y_len = divide_ceil_u(buffer_height, CHUNK_SIZE);
@@ -207,17 +207,17 @@ struct Tracker {
   {
   }
 
-  void update_resolution(const ImBuf *image_buffer)
+  void update_resolution(const ImBuf &image_buffer)
   {
     current_changeset.update_resolution(image_buffer);
 
-    if (buffer_width == image_buffer->x && buffer_height == image_buffer->y) {
+    if (buffer_width == image_buffer.x && buffer_height == image_buffer.y) {
       return;
     }
 
     const bool had_resolution = buffer_width != 0 || buffer_height != 0;
-    buffer_width = image_buffer->x;
-    buffer_height = image_buffer->y;
+    buffer_width = image_buffer.x;
+    buffer_height = image_buffer.y;
 
     if (had_resolution) {
       mark_full_update();
@@ -273,7 +273,7 @@ struct Tracker {
   /**
    * Collect all historic changes since a given changeset.
    */
-  std::optional<Changeset> changed_chunks_since(const ChangesetID from_changeset)
+  std::optional<Changeset> changed_chunks_since(const ChangesetID from_changeset) const
   {
     std::optional<Changeset> changed_chunks = std::nullopt;
     for (const Changeset &changeset : history) {
@@ -342,7 +342,7 @@ Vector<rcti> Changes::modified_regions() const
       }
 
       rcti region;
-      BLI_rcti_init(&region,
+      BLI_rcti_init(region,
                     start_x * CHUNK_SIZE,
                     min_ii(end_x * CHUNK_SIZE, buffer_width),
                     start_y * CHUNK_SIZE,
@@ -355,21 +355,21 @@ Vector<rcti> Changes::modified_regions() const
   return regions;
 }
 
-static Tracker &tracker_ensure(ImBuf *ibuf)
+static Tracker &tracker_ensure(ImBuf &ibuf)
 {
-  if (ibuf->partial_update == nullptr) {
+  if (ibuf.partial_update == nullptr) {
     /* Allocate new changeset ID for new tracker, needed to disambiguate two ImBufs that happened
      * to be allocated at the same memory address.
      *
      * The GPU changeset ID is used if there is already a GPU texture, so GPU texture consumers
      * do not get unnecessarily updated. */
-    const ChangesetID gpu_changeset_id = ibuf->gpu.partial_update_changeset_id;
+    const ChangesetID gpu_changeset_id = ibuf.gpu.partial_update_changeset_id;
     const ChangesetID changeset_id = gpu_changeset_id >= 0 ?
                                          gpu_changeset_id :
                                          IMB_partial_update_changeset_id_next();
-    ibuf->partial_update = MEM_new<Tracker>(__func__, changeset_id);
+    ibuf.partial_update = MEM_new<Tracker>(__func__, changeset_id);
   }
-  return *ibuf->partial_update;
+  return *ibuf.partial_update;
 }
 
 }  // namespace imbuf::partial_update
@@ -380,9 +380,9 @@ using namespace imbuf::partial_update;
  * Check if update tracking is needed, when either there is a tracker or a
  * GPU texture exists. To avoid unnecessary memory/performance overhead.
  */
-static bool imb_track_updates(const ImBuf *ibuf)
+static bool imb_track_updates(const ImBuf &ibuf)
 {
-  return ibuf->partial_update != nullptr || ibuf->gpu.texture != nullptr;
+  return ibuf.partial_update != nullptr || ibuf.gpu.texture != nullptr;
 }
 
 imbuf::ChangesetID IMB_partial_update_changeset_id_next()
@@ -395,9 +395,9 @@ imbuf::ChangesetID IMB_partial_update_changeset_id_current()
   return imbuf::ChangesetID(g_change_id_counter.load());
 }
 
-void IMB_partial_update_mark_region(ImBuf *ibuf, const rcti &region)
+void IMB_partial_update_mark_region(ImBuf &ibuf, const rcti &region)
 {
-  std::scoped_lock lock(ibuf->partial_update_mutex);
+  std::scoped_lock lock(ibuf.partial_update_mutex);
   if (!imb_track_updates(ibuf)) {
     return;
   }
@@ -406,11 +406,11 @@ void IMB_partial_update_mark_region(ImBuf *ibuf, const rcti &region)
   tracker.mark_region(region);
 }
 
-void IMB_partial_update_mark_full(ImBuf *ibuf)
+void IMB_partial_update_mark_full(ImBuf &ibuf)
 {
-  ibuf->full_update_changeset_id = IMB_partial_update_changeset_id_next();
+  ibuf.full_update_changeset_id = IMB_partial_update_changeset_id_next();
 
-  std::scoped_lock lock(ibuf->partial_update_mutex);
+  std::scoped_lock lock(ibuf.partial_update_mutex);
   if (!imb_track_updates(ibuf)) {
     return;
   }
@@ -418,27 +418,27 @@ void IMB_partial_update_mark_full(ImBuf *ibuf)
   tracker.mark_full_update();
 }
 
-void IMB_mark_dirty(ImBuf *ibuf)
+void IMB_mark_dirty(ImBuf &ibuf)
 {
-  ibuf->userflags |= IB_BITMAPDIRTY;
+  ibuf.userflags |= IB_BITMAPDIRTY;
 }
 
-void IMB_partial_update_flush(ImBuf *ibuf)
+void IMB_partial_update_flush(ImBuf &ibuf)
 {
-  std::scoped_lock lock(ibuf->partial_update_mutex);
+  std::scoped_lock lock(ibuf.partial_update_mutex);
   Tracker &tracker = tracker_ensure(ibuf);
   tracker.update_resolution(ibuf);
   tracker.ensure_empty_changeset();
 }
 
-Changes IMB_partial_update_collect(ImBuf *ibuf, const imbuf::ChangesetID last_changeset_id)
+Changes IMB_partial_update_collect(ImBuf &ibuf, const imbuf::ChangesetID last_changeset_id)
 {
-  std::scoped_lock lock(ibuf->partial_update_mutex);
-  Tracker &tracker = tracker_ensure(ibuf);
+  std::scoped_lock lock(ibuf.partial_update_mutex);
+  const Tracker &tracker = tracker_ensure(ibuf);
 
   Changes changes;
-  changes.buffer_width = ibuf->x;
-  changes.buffer_height = ibuf->y;
+  changes.buffer_width = ibuf.x;
+  changes.buffer_height = ibuf.y;
 
   if (last_changeset_id < tracker.first_changeset_id) {
     const bool resized = tracker.last_resize_changeset_id != 0 &&
@@ -465,11 +465,11 @@ Changes IMB_partial_update_collect(ImBuf *ibuf, const imbuf::ChangesetID last_ch
   return changes;
 }
 
-void IMB_partial_update_free(ImBuf *ibuf)
+void IMB_partial_update_free(ImBuf &ibuf)
 {
-  if (ibuf->partial_update != nullptr) {
-    MEM_delete(ibuf->partial_update);
-    ibuf->partial_update = nullptr;
+  if (ibuf.partial_update != nullptr) {
+    MEM_delete(ibuf.partial_update);
+    ibuf.partial_update = nullptr;
   }
 }
 

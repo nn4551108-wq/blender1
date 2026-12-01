@@ -224,7 +224,7 @@ IndexMask IndexMask::shift(const int64_t offset, LinearAllocator<> &memory) cons
 }
 
 int64_t consolidate_index_mask_segments(MutableSpan<IndexMaskSegment> segments,
-                                        LinearAllocator<> & /*memory*/)
+                                        const LinearAllocator<> & /*memory*/)
 {
   if (segments.is_empty()) {
     return 0;

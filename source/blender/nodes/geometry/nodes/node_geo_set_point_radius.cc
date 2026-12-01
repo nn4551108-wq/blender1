@@ -36,7 +36,7 @@ static void node_geo_exec(GeoNodeExecParams params)
   const Field<float> radius = params.extract_input<Field<float>>("Radius"_ustr);
 
   geometry::foreach_real_geometry(geometry_set, [&](GeometrySet &geometry_set) {
-    if (PointCloud *pointcloud = geometry_set.get_pointcloud_for_write()) {
+    if (const PointCloud *pointcloud = geometry_set.get_pointcloud_for_write()) {
       bke::try_capture_field_on_geometry(pointcloud->attributes_for_write(),
                                          bke::PointCloudFieldContext(*pointcloud),
                                          "radius",
@@ -53,7 +53,7 @@ static void node_register()
 {
   static bke::bNodeType ntype;
 
-  geo_node_type_base(&ntype, "GeometryNodeSetPointRadius"_ustr, GEO_NODE_SET_POINT_RADIUS);
+  geo_node_type_base(ntype, "GeometryNodeSetPointRadius"_ustr, GEO_NODE_SET_POINT_RADIUS);
   ntype.ui_name = "Set Point Radius";
   ntype.ui_description = "Set the display size of point cloud points";
   ntype.enum_name_legacy = "SET_POINT_RADIUS";

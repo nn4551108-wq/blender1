@@ -201,10 +201,10 @@ int BM_iter_as_array(BMesh *bm, char itype, void *data, void **array, int len);
  *
  * Caller needs to free the array.
  */
-void *BM_iter_as_arrayN(BMesh *bm,
+void *BM_iter_as_arrayN(BMesh &bm,
                         char itype,
                         void *data,
-                        int *r_len,
+                        int &r_len,
                         void **stack_array,
                         int stack_array_size) ATTR_WARN_UNUSED_RESULT;
 /**
@@ -246,7 +246,7 @@ int BMO_iter_elem_count_flag(BMesh *bm, char itype, void *data, short oflag, boo
 /**
  * Utility function.
  */
-int BM_iter_mesh_count(char itype, BMesh *bm);
+int BM_iter_mesh_count(char itype, const BMesh *bm);
 /**
  * \brief Mesh Iter Flag Count
  *

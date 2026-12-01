@@ -49,7 +49,7 @@ uchar *MTLImmediate::begin()
   }
 
   /* Allocate a range of data and return host-accessible pointer. */
-  const size_t bytes_needed = vertex_buffer_size(&vertex_format, vertex_alloc_length);
+  const size_t bytes_needed = vertex_buffer_size(vertex_format, vertex_alloc_length);
   current_allocation_ = context_->get_scratch_buffer_manager()
                             .scratch_buffer_allocate_range_aligned(bytes_needed, 256);
   [current_allocation_.metal_buffer retain];
@@ -134,7 +134,7 @@ void MTLImmediate::end()
         /* Attributes can have multiple name aliases associated with them. */
         for (uint32_t n_idx = 0; n_idx < candidate->name_len; n_idx++) {
           StringRefNull name = GPU_vertformat_attr_name_get(
-              &this->vertex_format, candidate, n_idx);
+              this->vertex_format, *candidate, n_idx);
           if (name == input_name) {
             attr = candidate;
             break;

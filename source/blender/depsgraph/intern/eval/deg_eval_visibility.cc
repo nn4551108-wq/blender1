@@ -27,49 +27,48 @@
 
 namespace blender::deg {
 
-void deg_evaluate_object_node_visibility(blender::Depsgraph *depsgraph, IDNode *id_node)
+void deg_evaluate_object_node_visibility(blender::Depsgraph *depsgraph, IDNode &id_node)
 {
-  BLI_assert(GS(id_node->id_cow->name) == ID_OB);
+  BLI_assert(GS(id_node.id_cow->name) == ID_OB);
 
-  Depsgraph *graph = reinterpret_cast<Depsgraph *>(depsgraph);
-  const Object *object = reinterpret_cast<const Object *>(id_node->id_cow);
+  Depsgraph &graph = *reinterpret_cast<Depsgraph *>(depsgraph);
+  const Object &object = *reinterpret_cast<const Object *>(id_node.id_cow);
 
-  DEG_debug_print_eval(depsgraph, __func__, object->id.name, &object->id);
+  DEG_debug_print_eval(depsgraph, __func__, object.id.name, &object.id);
 
-  const int required_flags = (graph->mode == DAG_EVAL_VIEWPORT) ? BASE_ENABLED_VIEWPORT :
-                                                                  BASE_ENABLED_RENDER;
+  const int required_flags = (graph.mode == DAG_EVAL_VIEWPORT) ? BASE_ENABLED_VIEWPORT :
+                                                                 BASE_ENABLED_RENDER;
 
-  const bool is_enabled = !graph->use_visibility_optimization ||
-                          object->base_flag & required_flags;
+  const bool is_enabled = !graph.use_visibility_optimization || object.base_flag & required_flags;
 
-  if (id_node->is_enabled_on_eval != is_enabled) {
-    id_node->is_enabled_on_eval = is_enabled;
+  if (id_node.is_enabled_on_eval != is_enabled) {
+    id_node.is_enabled_on_eval = is_enabled;
 
     /* Tag dependency graph for changed visibility, so that it is updated on all dependencies prior
      * to a pass of an actual evaluation. */
-    graph->need_update_nodes_visibility = true;
+    graph.need_update_nodes_visibility = true;
   }
 }
 
 void deg_evaluate_object_modifiers_mode_node_visibility(blender::Depsgraph *depsgraph,
-                                                        IDNode *id_node)
+                                                        IDNode &id_node)
 {
-  BLI_assert(GS(id_node->id_cow->name) == ID_OB);
+  BLI_assert(GS(id_node.id_cow->name) == ID_OB);
 
   Depsgraph *graph = reinterpret_cast<Depsgraph *>(depsgraph);
-  const Object *object = reinterpret_cast<const Object *>(id_node->id_cow);
+  const Object &object = *reinterpret_cast<const Object *>(id_node.id_cow);
 
-  DEG_debug_print_eval(depsgraph, __func__, object->id.name, &object->id);
+  DEG_debug_print_eval(depsgraph, __func__, object.id.name, &object.id);
 
-  if (object->modifiers.is_empty()) {
+  if (object.modifiers.is_empty()) {
     return;
   }
 
   const ModifierMode modifier_mode = (graph->mode == DAG_EVAL_VIEWPORT) ? eModifierMode_Realtime :
                                                                           eModifierMode_Render;
 
-  const ComponentNode *geometry_component = id_node->find_component(NodeType::GEOMETRY);
-  for (ModifierData &modifier : object->modifiers) {
+  const ComponentNode *geometry_component = id_node.find_component(NodeType::GEOMETRY);
+  for (const ModifierData &modifier : object.modifiers) {
     OperationNode *modifier_node = geometry_component->find_operation(OperationCode::MODIFIER,
                                                                       modifier.name);
 
@@ -89,13 +88,13 @@ void deg_evaluate_object_modifiers_mode_node_visibility(blender::Depsgraph *deps
   }
 }
 
-void deg_graph_flush_visibility_flags(Depsgraph *graph)
+void deg_graph_flush_visibility_flags(Depsgraph &graph)
 {
   enum {
     DEG_NODE_VISITED = (1 << 0),
   };
 
-  for (IDNode *id_node : graph->id_nodes) {
+  for (IDNode *id_node : graph.id_nodes) {
     for (ComponentNode *comp_node : id_node->components.values()) {
       comp_node->possibly_affects_visible_id = id_node->is_visible_on_build;
       comp_node->affects_visible_id = id_node->is_visible_on_build && id_node->is_enabled_on_eval;
@@ -125,10 +124,10 @@ void deg_graph_flush_visibility_flags(Depsgraph *graph)
 
   Stack<OperationNode *> stack;
 
-  for (OperationNode *op_node : graph->operations) {
+  for (OperationNode *op_node : graph.operations) {
     op_node->custom_flags = 0;
     op_node->num_links_pending = 0;
-    for (Relation *rel : op_node->outlinks) {
+    for (const Relation *rel : op_node->outlinks) {
       if ((rel->to->type == NodeType::OPERATION) && (rel->flag & RELATION_FLAG_CYCLIC) == 0) {
         ++op_node->num_links_pending;
       }
@@ -140,32 +139,32 @@ void deg_graph_flush_visibility_flags(Depsgraph *graph)
   }
 
   while (!stack.is_empty()) {
-    OperationNode *op_node = stack.pop();
+    const OperationNode &op_node = *stack.pop();
 
     /* Flush flags to parents. */
-    for (Relation *rel : op_node->inlinks) {
+    for (Relation *rel : op_node.inlinks) {
       if (rel->from->type == NodeType::OPERATION) {
-        const OperationNode *op_to = reinterpret_cast<const OperationNode *>(rel->to);
-        const ComponentNode *comp_to = op_to->owner;
+        const OperationNode &op_to = *reinterpret_cast<const OperationNode *>(rel->to);
+        const ComponentNode &comp_to = *op_to.owner;
 
         /* Ignore the synchronization target.
          * It is always visible and should not affect on other components. */
-        if (comp_to->type == NodeType::SYNCHRONIZATION) {
+        if (comp_to.type == NodeType::SYNCHRONIZATION) {
           continue;
         }
 
-        OperationNode *op_from = reinterpret_cast<OperationNode *>(rel->from);
-        ComponentNode *comp_from = op_from->owner;
+        OperationNode &op_from = *reinterpret_cast<OperationNode *>(rel->from);
+        ComponentNode *comp_from = op_from.owner;
 
-        op_from->flag |= (op_to->flag & OperationFlag::DEPSOP_FLAG_AFFECTS_VISIBILITY);
+        op_from.flag |= (op_to.flag & OperationFlag::DEPSOP_FLAG_AFFECTS_VISIBILITY);
 
         if (rel->flag & RELATION_NO_VISIBILITY_CHANGE) {
           continue;
         }
 
-        const bool target_possibly_affects_visible_id = comp_to->possibly_affects_visible_id;
+        const bool target_possibly_affects_visible_id = comp_to.possibly_affects_visible_id;
 
-        bool target_affects_visible_id = comp_to->affects_visible_id;
+        bool target_affects_visible_id = comp_to.affects_visible_id;
 
         /* This is a bit arbitrary but the idea here is following:
          *
@@ -178,7 +177,7 @@ void deg_graph_flush_visibility_flags(Depsgraph *graph)
          *
          * This code works fine for muting modifiers, but might need tweaks when mute is used for
          * something else. */
-        if (comp_from != comp_to && (op_to->flag & DEPSOP_FLAG_MUTE)) {
+        if (comp_from != &comp_to && (op_to.flag & DEPSOP_FLAG_MUTE)) {
           target_affects_visible_id = false;
         }
 
@@ -205,7 +204,7 @@ void deg_graph_flush_visibility_flags(Depsgraph *graph)
     }
 
     /* Schedule parent nodes. */
-    for (Relation *rel : op_node->inlinks) {
+    for (Relation *rel : op_node.inlinks) {
       if (rel->from->type == NodeType::OPERATION) {
         OperationNode *op_from = static_cast<OperationNode *>(rel->from);
         if ((rel->flag & RELATION_FLAG_CYCLIC) == 0) {
@@ -220,12 +219,12 @@ void deg_graph_flush_visibility_flags(Depsgraph *graph)
     }
   }
 
-  graph->need_update_nodes_visibility = false;
+  graph.need_update_nodes_visibility = false;
 }
 
-void deg_graph_flush_visibility_flags_if_needed(Depsgraph *graph)
+void deg_graph_flush_visibility_flags_if_needed(Depsgraph &graph)
 {
-  if (!graph->need_update_nodes_visibility) {
+  if (!graph.need_update_nodes_visibility) {
     return;
   }
 

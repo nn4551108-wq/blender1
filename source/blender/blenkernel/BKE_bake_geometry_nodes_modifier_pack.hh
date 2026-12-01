@@ -32,7 +32,7 @@ enum class PackGeometryNodesBakeResult {
   Success,
 };
 
-PackGeometryNodesBakeResult pack_geometry_nodes_bake(Main &bmain,
+PackGeometryNodesBakeResult pack_geometry_nodes_bake(const Main &bmain,
                                                      ReportList *reports,
                                                      Object &object,
                                                      NodesModifierData &nmd,
@@ -45,7 +45,7 @@ enum class UnpackGeometryNodesBakeResult {
   Success,
 };
 
-UnpackGeometryNodesBakeResult unpack_geometry_nodes_bake(Main &bmain,
+UnpackGeometryNodesBakeResult unpack_geometry_nodes_bake(const Main &bmain,
                                                          ReportList *reports,
                                                          Object &object,
                                                          NodesModifierData &nmd,

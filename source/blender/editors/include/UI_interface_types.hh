@@ -40,7 +40,7 @@ using MenuHandleFunc = void (*)(bContext *C, void *arg, int event);
  * \param arg1: `Button.poin` (as with #MenuCreateFunc).
  * \return true when the button was changed.
  */
-using MenuStepFunc = bool (*)(bContext *C, int direction, void *arg1);
+using MenuStepFunc = bool (*)(const bContext *C, int direction, void *arg1);
 
 using CopyArgFunc = void *(*)(const void *arg);
 using FreeArgFunc = void (*)(void *arg);

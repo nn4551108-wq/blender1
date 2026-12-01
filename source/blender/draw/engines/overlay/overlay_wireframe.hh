@@ -137,19 +137,19 @@ class Wireframe : Overlay {
     ColoringPass &coloring = in_edit_paint_mode ? non_colored : colored;
     switch (ob_ref.object->type) {
       case OB_CURVES_LEGACY: {
-        Batch *geom = DRW_cache_curve_edge_wire_get(ob_ref.object);
+        Batch *geom = DRW_cache_curve_edge_wire_get(*ob_ref.object);
         coloring.curves_ps_->draw(
             geom, manager.unique_handle(ob_ref), res.select_id(ob_ref).get());
         break;
       }
       case OB_FONT: {
-        Batch *geom = DRW_cache_text_edge_wire_get(ob_ref.object);
+        Batch *geom = DRW_cache_text_edge_wire_get(*ob_ref.object);
         coloring.curves_ps_->draw(
             geom, manager.unique_handle(ob_ref), res.select_id(ob_ref).get());
         break;
       }
       case OB_SURF: {
-        Batch *geom = DRW_cache_surf_edge_wire_get(ob_ref.object);
+        Batch *geom = DRW_cache_surf_edge_wire_get(*ob_ref.object);
         coloring.curves_ps_->draw(
             geom, manager.unique_handle(ob_ref), res.select_id(ob_ref).get());
         break;
@@ -159,7 +159,7 @@ class Wireframe : Overlay {
         break;
       case OB_GREASE_PENCIL: {
         if (show_surface_wire) {
-          Batch *geom = DRW_cache_grease_pencil_face_wireframe_get(state.scene, ob_ref.object);
+          Batch *geom = DRW_cache_grease_pencil_face_wireframe_get(*state.scene, *ob_ref.object);
           coloring.curves_ps_->draw(
               geom, manager.unique_handle(ob_ref), res.select_id(ob_ref).get());
         }
@@ -179,10 +179,10 @@ class Wireframe : Overlay {
         const bool bypass_mode_check = wireframe_no_overlay || !edit_wires_overlap_all;
 
         if (show_surface_wire) {
-          if (BKE_sculptsession_use_pbvh_draw(ob_ref.object, state.rv3d)) {
+          if (BKE_sculptsession_use_pbvh_draw(*ob_ref.object, state.rv3d)) {
             ResourceHandleRange handle = manager.unique_handle(ob_ref);
 
-            for (SculptBatch &batch : sculpt_batches_get(ob_ref.object, SCULPT_BATCH_WIREFRAME)) {
+            for (SculptBatch &batch : sculpt_batches_get(*ob_ref.object, SCULPT_BATCH_WIREFRAME)) {
               coloring.mesh_all_edges_ps_->draw(batch.batch, handle);
             }
           }
@@ -190,7 +190,7 @@ class Wireframe : Overlay {
             /* Only draw the wireframe in edit mode if object has edit cage.
              * Otherwise the wireframe will conflict with the edit cage drawing and produce
              * unpleasant aliasing. */
-            Batch *geom = DRW_cache_mesh_face_wireframe_get(ob_ref.object);
+            Batch *geom = DRW_cache_mesh_face_wireframe_get(*ob_ref.object);
             (all_edges ? coloring.mesh_all_edges_ps_ : coloring.mesh_ps_)
                 ->draw(geom, manager.unique_handle(ob_ref), res.select_id(ob_ref).get());
           }
@@ -201,11 +201,11 @@ class Wireframe : Overlay {
           const Mesh &mesh = DRW_object_get_data_for_drawing<Mesh>(*ob_ref.object);
           Batch *geom;
           if ((mesh.edges_num == 0) && (mesh.verts_num > 0)) {
-            geom = DRW_cache_mesh_all_verts_get(ob_ref.object);
+            geom = DRW_cache_mesh_all_verts_get(*ob_ref.object);
             coloring.points_ps_->draw(
                 geom, manager.unique_handle(ob_ref), res.select_id(ob_ref).get());
           }
-          else if ((geom = DRW_cache_mesh_loose_edges_get(ob_ref.object))) {
+          else if ((geom = DRW_cache_mesh_loose_edges_get(*ob_ref.object))) {
             coloring.mesh_all_edges_ps_->draw(
                 geom, manager.unique_handle(ob_ref), res.select_id(ob_ref).get());
           }
@@ -215,8 +215,8 @@ class Wireframe : Overlay {
       case OB_POINTCLOUD: {
         if (show_surface_wire) {
           ResourceHandleRange res_handle = manager.unique_handle(ob_ref);
-          Batch *batch_pointcloud = DRW_pointcloud_batch_cache_get_dots(ob_ref.object);
-          Batch *batch_gsplat = DRW_gsplat_batch_cache_get_dots(ob_ref.object);
+          Batch *batch_pointcloud = DRW_pointcloud_batch_cache_get_dots(*ob_ref.object);
+          Batch *batch_gsplat = DRW_gsplat_batch_cache_get_dots(*ob_ref.object);
           if (batch_pointcloud) {
             coloring.pointcloud_ps_->draw(
                 batch_pointcloud, manager.unique_handle(ob_ref), res.select_id(ob_ref).get());
@@ -231,7 +231,7 @@ class Wireframe : Overlay {
       }
       case OB_VOLUME: {
         if (show_surface_wire) {
-          Batch *geom = DRW_cache_volume_face_wireframe_get(ob_ref.object);
+          Batch *geom = DRW_cache_volume_face_wireframe_get(*ob_ref.object);
           if (geom == nullptr) {
             break;
           }
@@ -285,14 +285,14 @@ class Wireframe : Overlay {
       return;
     }
 
-    GPU_framebuffer_bind(framebuffer);
+    GPU_framebuffer_bind(*framebuffer);
     manager.submit_only(wireframe_ps_, view);
 
     tmp_depth_tx_.release();
   }
 
  private:
-  float wire_discard_threshold_get(float threshold)
+  float wire_discard_threshold_get(float threshold) const
   {
     /* Use `sqrt` since the value stored in the edge is a variation of the cosine, so its square
      * becomes more proportional with a variation of angle. */
@@ -307,7 +307,7 @@ class Wireframe : Overlay {
       return false;
     }
     const Mesh &mesh = DRW_object_get_data_for_drawing<Mesh>(*ob_ref.object);
-    const Mesh *orig_edit_mesh = BKE_object_get_pre_modified_mesh(ob_ref.object);
+    const Mesh *orig_edit_mesh = BKE_object_get_pre_modified_mesh(*ob_ref.object);
     const bool edit_mapping_valid = BKE_editmesh_eval_orig_map_available(mesh, orig_edit_mesh);
     if (!edit_mapping_valid) {
       /* The mesh edit mode overlay doesn't include wireframe for the evaluated mesh when it
@@ -315,7 +315,7 @@ class Wireframe : Overlay {
        * wires for the evaluated mesh instead. */
       return false;
     }
-    if (Meshes::mesh_has_edit_cage(ob_ref.object)) {
+    if (Meshes::mesh_has_edit_cage(*ob_ref.object)) {
       /* If a cage exists, the edit overlay might not display every edge. */
       return false;
     }

@@ -23,41 +23,41 @@ struct ColorVertex {
 };
 static_assert(sizeof(ColorVertex) == 12);
 
-static gpu::IndexBuf *create_quads_index_buffer(int quads_count)
+static gpu::IndexBuf &create_quads_index_buffer(int quads_count)
 {
   GPUIndexBufBuilder elb;
-  GPU_indexbuf_init(&elb, GPU_PRIM_TRIS, quads_count * 2, quads_count * 4);
+  GPU_indexbuf_init(elb, GPU_PRIM_TRIS, quads_count * 2, quads_count * 4);
   for (int i = 0; i < quads_count; i++) {
     const uint i0 = i * 4 + 0;
     const uint i1 = i * 4 + 1;
     const uint i2 = i * 4 + 2;
     const uint i3 = i * 4 + 3;
-    GPU_indexbuf_add_tri_verts(&elb, i0, i1, i2);
-    GPU_indexbuf_add_tri_verts(&elb, i2, i1, i3);
+    GPU_indexbuf_add_tri_verts(elb, i0, i1, i2);
+    GPU_indexbuf_add_tri_verts(elb, i2, i1, i3);
   }
-  return GPU_indexbuf_build(&elb);
+  return GPU_indexbuf_build(elb);
 }
 
 SeqQuadsBatch::SeqQuadsBatch()
 {
-  ibo_quads = create_quads_index_buffer(MAX_QUADS);
+  ibo_quads = &create_quads_index_buffer(MAX_QUADS);
 
   GPUVertFormat format;
   GPU_vertformat_clear(&format);
-  GPU_vertformat_attr_add(&format, "pos", gpu::VertAttrType::SFLOAT_32_32);
-  GPU_vertformat_attr_add(&format, "color", gpu::VertAttrType::UNORM_8_8_8_8);
+  GPU_vertformat_attr_add(format, "pos", gpu::VertAttrType::SFLOAT_32_32);
+  GPU_vertformat_attr_add(format, "color", gpu::VertAttrType::UNORM_8_8_8_8);
 
-  vbo_quads = GPU_vertbuf_create_with_format_ex(format, GPU_USAGE_STREAM);
+  vbo_quads = &GPU_vertbuf_create_with_format_ex(format, GPU_USAGE_STREAM);
   GPU_vertbuf_data_alloc(*vbo_quads, MAX_QUADS * 4);
 
-  vbo_lines = GPU_vertbuf_create_with_format_ex(format, GPU_USAGE_STREAM);
+  vbo_lines = &GPU_vertbuf_create_with_format_ex(format, GPU_USAGE_STREAM);
   GPU_vertbuf_data_alloc(*vbo_lines, MAX_LINES * 2);
 
-  batch_quads = GPU_batch_create_ex(
+  batch_quads = &GPU_batch_create_ex(
       GPU_PRIM_TRIS, vbo_quads, ibo_quads, GPU_BATCH_OWNS_VBO | GPU_BATCH_OWNS_INDEX);
   GPU_batch_program_set_builtin(batch_quads, GPU_SHADER_3D_SMOOTH_COLOR);
 
-  batch_lines = GPU_batch_create_ex(GPU_PRIM_LINES, vbo_lines, nullptr, GPU_BATCH_OWNS_VBO);
+  batch_lines = &GPU_batch_create_ex(GPU_PRIM_LINES, vbo_lines, nullptr, GPU_BATCH_OWNS_VBO);
   GPU_batch_program_set_builtin(batch_lines, GPU_SHADER_3D_SMOOTH_COLOR);
 }
 
@@ -72,16 +72,16 @@ SeqQuadsBatch::~SeqQuadsBatch()
 void SeqQuadsBatch::draw()
 {
   if (quads_num > 0) {
-    GPU_vertbuf_tag_dirty(vbo_quads);
-    GPU_vertbuf_use(vbo_quads);
-    GPU_batch_draw_range(batch_quads, 0, quads_num * 6);
+    GPU_vertbuf_tag_dirty(*vbo_quads);
+    GPU_vertbuf_use(*vbo_quads);
+    GPU_batch_draw_range(*batch_quads, 0, quads_num * 6);
     quads_num = 0;
     verts_quads = nullptr;
   }
   if (lines_num > 0) {
-    GPU_vertbuf_tag_dirty(vbo_lines);
-    GPU_vertbuf_use(vbo_lines);
-    GPU_batch_draw_range(batch_lines, 0, lines_num * 2);
+    GPU_vertbuf_tag_dirty(*vbo_lines);
+    GPU_vertbuf_use(*vbo_lines);
+    GPU_batch_draw_range(*batch_lines, 0, lines_num * 2);
     lines_num = 0;
     verts_lines = nullptr;
   }

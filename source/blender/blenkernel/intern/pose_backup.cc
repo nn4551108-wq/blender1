@@ -56,8 +56,8 @@ struct PoseBackup {
  *
  * The returned pointer is owned by the caller.
  */
-static void pose_backup_create(const Object *ob,
-                               bAction *action,
+static void pose_backup_create(const Object &ob,
+                               bAction &action,
                                const BoneNameSet &selected_bone_names,
                                PoseBackup &pose_backup)
 {
@@ -70,7 +70,7 @@ static void pose_backup_create(const Object *ob,
       return;
     }
 
-    bPoseChannel *pchan = BKE_pose_channel_find_name(ob->pose, bone_name);
+    bPoseChannel *pchan = BKE_pose_channel_find_name(ob.pose, bone_name);
     if (pchan == nullptr) {
       /* FCurve targets non-existent bone. */
       return;
@@ -80,25 +80,25 @@ static void pose_backup_create(const Object *ob,
       return;
     }
 
-    PoseChannelBackup *chan_bak = MEM_new<PoseChannelBackup>("PoseChannelBackup");
-    chan_bak->pchan = pchan;
-    chan_bak->olddata = dna::shallow_copy(*chan_bak->pchan);
-    chan_bak->owner = ob;
+    PoseChannelBackup &chan_bak = *MEM_new<PoseChannelBackup>("PoseChannelBackup");
+    chan_bak.pchan = pchan;
+    chan_bak.olddata = dna::shallow_copy(*chan_bak.pchan);
+    chan_bak.owner = &ob;
 
     if (pchan->prop) {
-      chan_bak->oldprops = IDP_CopyProperty(pchan->prop);
+      chan_bak.oldprops = &IDP_CopyProperty(pchan->prop);
     }
     if (pchan->system_properties) {
-      chan_bak->old_system_properties = IDP_CopyProperty(pchan->system_properties);
+      chan_bak.old_system_properties = &IDP_CopyProperty(pchan->system_properties);
     }
 
-    BLI_addtail(&pose_backup.backups, chan_bak);
+    BLI_addtail(&pose_backup.backups, &chan_bak);
     backed_up_bone_names.add_new(bone_name);
   };
 
-  animrig::Slot &slot = animrig::get_best_pose_slot_for_id(ob->id, action->wrap());
+  const animrig::Slot &slot = animrig::get_best_pose_slot_for_id(ob.id, action.wrap());
   /* Call `store_animated_pchans()` for each FCurve that targets a bone. */
-  BKE_action_find_fcurves_with_bones(action, slot.handle, store_animated_pchans);
+  BKE_action_find_fcurves_with_bones(&action, slot.handle, store_animated_pchans);
 }
 
 static Set<bPoseChannel *> armature_find_selected_pose_bones(Span<Object *> objects)
@@ -126,40 +126,40 @@ static Set<bPoseChannel *> armature_find_selected_pose_bones(Span<Object *> obje
   return selected_bones;
 }
 
-PoseBackup *BKE_pose_backup_create_all_bones(Span<Object *> objects, const bAction *action)
+PoseBackup &BKE_pose_backup_create_all_bones(Span<Object *> objects, const bAction *action)
 {
-  PoseBackup *pose_backup = MEM_new_zeroed<PoseBackup>(__func__);
-  pose_backup->backups = {nullptr, nullptr};
-  pose_backup->is_bone_selection_relevant = false;
-  for (Object *ob : objects) {
-    pose_backup_create(ob, const_cast<bAction *>(action), BoneNameSet(), *pose_backup);
+  PoseBackup &pose_backup = *MEM_new_zeroed<PoseBackup>(__func__);
+  pose_backup.backups = {nullptr, nullptr};
+  pose_backup.is_bone_selection_relevant = false;
+  for (const Object *ob : objects) {
+    pose_backup_create(*ob, *const_cast<bAction *>(action), BoneNameSet(), pose_backup);
   }
   return pose_backup;
 }
 
-PoseBackup *BKE_pose_backup_create_selected_bones(Span<Object *> objects, const bAction *action)
+PoseBackup &BKE_pose_backup_create_selected_bones(Span<Object *> objects, const bAction *action)
 {
-  PoseBackup *pose_backup = MEM_new_zeroed<PoseBackup>(__func__);
-  pose_backup->backups = {nullptr, nullptr};
+  PoseBackup &pose_backup = *MEM_new_zeroed<PoseBackup>(__func__);
+  pose_backup.backups = {nullptr, nullptr};
   Set<bPoseChannel *> selected_bones = armature_find_selected_pose_bones(objects);
-  pose_backup->is_bone_selection_relevant = !selected_bones.is_empty();
+  pose_backup.is_bone_selection_relevant = !selected_bones.is_empty();
 
-  for (Object *ob : objects) {
-    const BoneNameSet selected_bone_names = BKE_pose_channel_find_selected_names(ob);
-    pose_backup_create(ob, const_cast<bAction *>(action), selected_bone_names, *pose_backup);
+  for (const Object *ob : objects) {
+    const BoneNameSet selected_bone_names = BKE_pose_channel_find_selected_names(*ob);
+    pose_backup_create(*ob, *const_cast<bAction *>(action), selected_bone_names, pose_backup);
   }
 
   return pose_backup;
 }
 
-bool BKE_pose_backup_is_selection_relevant(const PoseBackup *pose_backup)
+bool BKE_pose_backup_is_selection_relevant(const PoseBackup &pose_backup)
 {
-  return pose_backup->is_bone_selection_relevant;
+  return pose_backup.is_bone_selection_relevant;
 }
 
-void BKE_pose_backup_restore(const PoseBackup *pbd)
+void BKE_pose_backup_restore(const PoseBackup &pbd)
 {
-  for (PoseChannelBackup &chan_bak : pbd->backups) {
+  for (PoseChannelBackup &chan_bak : pbd.backups) {
     *chan_bak.pchan = dna::shallow_copy(chan_bak.olddata);
 
     if (chan_bak.oldprops) {
@@ -194,28 +194,28 @@ void BKE_pose_backup_free(PoseBackup *pbd)
 
 void BKE_pose_backup_create_on_object(Object *ob, const bAction *action)
 {
-  BKE_pose_backup_clear(ob);
-  PoseBackup *pose_backup = BKE_pose_backup_create_all_bones({ob}, action);
-  ob->runtime->pose_backup = pose_backup;
+  BKE_pose_backup_clear(*ob);
+  PoseBackup &pose_backup = BKE_pose_backup_create_all_bones({ob}, action);
+  ob->runtime->pose_backup = &pose_backup;
 }
 
-bool BKE_pose_backup_restore_on_object(Object *ob)
+bool BKE_pose_backup_restore_on_object(const Object &ob)
 {
-  if (ob->runtime->pose_backup == nullptr) {
+  if (ob.runtime->pose_backup == nullptr) {
     return false;
   }
-  BKE_pose_backup_restore(ob->runtime->pose_backup);
+  BKE_pose_backup_restore(*ob.runtime->pose_backup);
   return true;
 }
 
-void BKE_pose_backup_clear(Object *ob)
+void BKE_pose_backup_clear(Object &ob)
 {
-  if (ob->runtime->pose_backup == nullptr) {
+  if (ob.runtime->pose_backup == nullptr) {
     return;
   }
 
-  BKE_pose_backup_free(ob->runtime->pose_backup);
-  ob->runtime->pose_backup = nullptr;
+  BKE_pose_backup_free(ob.runtime->pose_backup);
+  ob.runtime->pose_backup = nullptr;
 }
 
 }  // namespace blender

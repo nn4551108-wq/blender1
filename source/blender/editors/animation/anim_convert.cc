@@ -107,11 +107,11 @@ class KeyframeIterator {
   {
     float next_frame = FLT_MAX;
     for (const int i : fcurves_.index_range()) {
-      const FCurve *fcurve = fcurves_[i];
-      if (key_indices_[i] > fcurve->totvert - 1) {
+      const FCurve &fcurve = *fcurves_[i];
+      if (key_indices_[i] > fcurve.totvert - 1) {
         continue;
       }
-      const float key_frame = fcurve->bezt[key_indices_[i]].vec[1][0];
+      const float key_frame = fcurve.bezt[key_indices_[i]].vec[1][0];
       if (key_frame >= range_.max) {
         continue;
       }
@@ -139,9 +139,9 @@ class KeyframeIterator {
     key_indices_.reinitialize(fcurves_.size());
     bool frame_has_key;
     for (const int i : fcurves_.index_range()) {
-      const FCurve *fcurve = fcurves_[i];
+      const FCurve &fcurve = *fcurves_[i];
       const int index = BKE_fcurve_bezt_binarysearch_index(
-          fcurve->bezt, range.min, fcurve->totvert, &frame_has_key);
+          fcurve.bezt, range.min, fcurve.totvert, frame_has_key);
       key_indices_[i] = index;
     }
   }
@@ -149,12 +149,12 @@ class KeyframeIterator {
   bool can_advance() const
   {
     for (const int i : fcurves_.index_range()) {
-      const FCurve *fcurve = fcurves_[i];
-      if (key_indices_[i] > fcurve->totvert - 1) {
+      const FCurve &fcurve = *fcurves_[i];
+      if (key_indices_[i] > fcurve.totvert - 1) {
         /* No more keys for that FCurve. */
         continue;
       }
-      const float key_frame = fcurve->bezt[key_indices_[i]].vec[1][0];
+      const float key_frame = fcurve.bezt[key_indices_[i]].vec[1][0];
       if (key_frame < range_.max) {
         return true;
       }
@@ -172,11 +172,11 @@ class KeyframeIterator {
     }
 
     for (const int i : fcurves_.index_range()) {
-      const FCurve *fcurve = fcurves_[i];
-      if (key_indices_[i] > fcurve->totvert - 1) {
+      const FCurve &fcurve = *fcurves_[i];
+      if (key_indices_[i] > fcurve.totvert - 1) {
         continue;
       }
-      const float key_frame = fcurve->bezt[key_indices_[i]].vec[1][0];
+      const float key_frame = fcurve.bezt[key_indices_[i]].vec[1][0];
       if (key_frame <= next_frame) {
         /* Advance all FCurves that have a key at that frame. */
         key_indices_[i]++;
@@ -207,16 +207,16 @@ class KeyframeIterator {
   {
     /* Always return some reasonable defaults. */
     animrig::KeyframeSettings settings = {BEZT_KEYTYPE_KEYFRAME, HD_AUTO, BEZT_IPO_BEZ};
-    BezTriple *key = nullptr;
+    const BezTriple *key = nullptr;
     for (const int i : fcurves_.index_range()) {
-      const FCurve *fcurve = fcurves_[i];
-      if (key_indices_[i] > fcurve->totvert - 1) {
+      const FCurve &fcurve = *fcurves_[i];
+      if (key_indices_[i] > fcurve.totvert - 1) {
         continue;
       }
-      if (key && fcurve->bezt[key_indices_[i]].vec[1][0] >= key->vec[1][0]) {
+      if (key && fcurve.bezt[key_indices_[i]].vec[1][0] >= key->vec[1][0]) {
         continue;
       }
-      key = &fcurve->bezt[key_indices_[i]];
+      key = &fcurve.bezt[key_indices_[i]];
     }
     if (key) {
       settings.handle = eBezTriple_Handle(key->h1);
@@ -335,7 +335,7 @@ static bool convert_rotation_mode_channelbag(animrig::Channelbag &channelbag,
     else if (to_mode == ROT_MODE_AXISANGLE) {
       prop_subtype = PROP_AXISANGLE;
     }
-    FCurve *fcurve = animrig::create_fcurve_for_channel(
+    FCurve *fcurve = &animrig::create_fcurve_for_channel(
         {transformable.rna_path_to_rotation(to_mode),
          i,
          PROP_FLOAT,
@@ -402,7 +402,7 @@ bool convert_rotation_keys(const ed::AnimTransformable &transformable,
   bool modified_keys = false;
 
   for (const auto &item : channelbag_fcurve_map.items()) {
-    animrig::Channelbag *channelbag = item.key;
+    animrig::Channelbag &channelbag = *item.key;
     RNAFCurveMap &fcu_map = item.value;
     const std::string rotation_mode_path = transformable.rna_path_to_rotation_mode();
     Vector<std::pair<float, eRotationModes>> rotation_mode_ranges;
@@ -420,7 +420,7 @@ bool convert_rotation_keys(const ed::AnimTransformable &transformable,
     }
 
     modified_keys |= convert_rotation_mode_channelbag(
-        *channelbag, fcu_map, to_mode, rotation_mode_ranges, transformable);
+        channelbag, fcu_map, to_mode, rotation_mode_ranges, transformable);
 
     if (rotation_mode_fcurve && rotation_mode_fcurve->bezt) {
       for (const int i : IndexRange(rotation_mode_fcurve->totvert)) {
@@ -478,19 +478,19 @@ void bake_rotation_fcurves(const ChannelbagFCurveMap &channelbag_fcurve_map,
         }
         const int2 range = {int(fcurve->bezt[0].vec[1][0]),
                             int(fcurve->bezt[fcurve->totvert - 1].vec[1][0])};
-        animrig::bake_fcurve(fcurve, range, 1, animrig::BakeCurveRemove::ALL);
+        animrig::bake_fcurve(*fcurve, range, 1, animrig::BakeCurveRemove::ALL);
       }
     }
   }
 }
 
-void convert_to_rotation_mode(bContext &C,
+void convert_to_rotation_mode(const bContext &C,
                               ed::AnimTransformable &transformable,
                               const eRotationModes to_mode,
                               const bool bake)
 {
-  Main *bmain = CTX_data_main(&C);
-  if (!BKE_id_is_editable(bmain, transformable.owner_id())) {
+  const Main *bmain = CTX_data_main(&C);
+  if (!BKE_id_is_editable(bmain, &transformable.owner_id())) {
     return;
   }
   /* A map built per action to make it quicker to find the FCurves by RNA path. */
@@ -498,7 +498,7 @@ void convert_to_rotation_mode(bContext &C,
 
   bool converted_actions = false;
   animrig::foreach_action_slot_use(
-      *transformable.owner_id(),
+      transformable.owner_id(),
       [&](animrig::Action &action, const animrig::slot_handle_t slot_handle) {
         if (!BKE_id_is_editable(bmain, &action.id)) {
           return true;
@@ -518,9 +518,9 @@ void convert_to_rotation_mode(bContext &C,
 
   if (converted_actions) {
     transformable.set_rotation_mode(to_mode);
-    ID *id = transformable.owner_id();
+    ID *id = &transformable.owner_id();
     DEG_id_tag_update(id, ID_RECALC_GEOMETRY);
-    WM_event_add_notifier(&C, NC_ANIMATION | ND_KEYFRAME | NA_ADDED, nullptr);
+    WM_event_add_notifier(C, NC_ANIMATION | ND_KEYFRAME | NA_ADDED, nullptr);
   }
   else {
     ed::Rotation rotation = transformable.get_rotation();

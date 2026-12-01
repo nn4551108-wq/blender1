@@ -128,12 +128,12 @@ void SilhouetteGeomEngine::ProjectSilhouette(vector<SVertex *> &ioVertices)
   }
 }
 
-void SilhouetteGeomEngine::ProjectSilhouette(SVertex *ioVertex)
+void SilhouetteGeomEngine::ProjectSilhouette(SVertex &ioVertex)
 {
   Vec3r newPoint;
   GeomUtils::fromWorldToImage(
-      ioVertex->point3D(), newPoint, _modelViewMatrix, _projectionMatrix, _viewport);
-  ioVertex->setPoint2D(newPoint);
+      ioVertex.point3D(), newPoint, _modelViewMatrix, _projectionMatrix, _viewport);
+  ioVertex.setPoint2D(newPoint);
 }
 
 real SilhouetteGeomEngine::ImageToWorldParameter(FEdge *fe, real t)

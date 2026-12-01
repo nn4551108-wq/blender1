@@ -37,33 +37,33 @@ static void node_shader_init_vector_displacement(bNodeTree * /*ntree*/, bNode *n
   node->custom1 = SHD_SPACE_TANGENT; /* space */
 }
 
-static int gpu_shader_vector_displacement(GPUMaterial *mat,
-                                          bNode *node,
+static int gpu_shader_vector_displacement(GPUMaterial &mat,
+                                          bNode &node,
                                           bNodeExecData * /*execdata*/,
                                           GPUNodeStack *in,
                                           GPUNodeStack *out)
 {
-  switch (node->custom1) {
+  switch (node.custom1) {
     case SHD_SPACE_TANGENT:
       return GPU_stack_link(mat,
-                            node,
+                            &node,
                             "node_vector_displacement_tangent",
                             in,
                             out,
-                            GPU_attribute(mat, CD_TANGENT, ""),
-                            GPU_kernel_globals(),
-                            GPU_shading_data());
+                            GPU_attribute(&mat, CD_TANGENT, ""),
+                            &GPU_kernel_globals(),
+                            &GPU_shading_data());
     case SHD_SPACE_OBJECT:
       return GPU_stack_link(mat,
-                            node,
+                            &node,
                             "node_vector_displacement_object",
                             in,
                             out,
-                            GPU_kernel_globals(),
-                            GPU_shading_data());
+                            &GPU_kernel_globals(),
+                            &GPU_shading_data());
     case SHD_SPACE_WORLD:
     default:
-      return GPU_stack_link(mat, node, "node_vector_displacement_world", in, out);
+      return GPU_stack_link(mat, &node, "node_vector_displacement_world", in, out);
   }
 }
 
@@ -95,7 +95,7 @@ void register_node_type_sh_vector_displacement()
 
   static bke::bNodeType ntype;
 
-  sh_node_type_base(&ntype, "ShaderNodeVectorDisplacement"_ustr, SH_NODE_VECTOR_DISPLACEMENT);
+  sh_node_type_base(ntype, "ShaderNodeVectorDisplacement"_ustr, SH_NODE_VECTOR_DISPLACEMENT);
   ntype.ui_name = "Vector Displacement";
   ntype.ui_description = "Displace the surface along an arbitrary direction";
   ntype.enum_name_legacy = "VECTOR_DISPLACEMENT";

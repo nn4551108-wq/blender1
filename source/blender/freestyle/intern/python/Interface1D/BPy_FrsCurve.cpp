@@ -110,7 +110,7 @@ static PyObject *FrsCurve_push_vertex_back(BPy_FrsCurve *self, PyObject *args, P
   }
 
   if (BPy_CurvePoint_Check(obj)) {
-    self->c->push_vertex_back(((BPy_CurvePoint *)obj)->cp);
+    self->c->push_vertex_back(*((BPy_CurvePoint *)obj)->cp);
   }
   else if (BPy_SVertex_Check(obj)) {
     self->c->push_vertex_back(((BPy_SVertex *)obj)->sv);
@@ -147,7 +147,7 @@ static PyObject *FrsCurve_push_vertex_front(BPy_FrsCurve *self, PyObject *args, 
   }
 
   if (BPy_CurvePoint_Check(obj)) {
-    self->c->push_vertex_front(((BPy_CurvePoint *)obj)->cp);
+    self->c->push_vertex_front(*((BPy_CurvePoint *)obj)->cp);
   }
   else if (BPy_SVertex_Check(obj)) {
     self->c->push_vertex_front(((BPy_SVertex *)obj)->sv);

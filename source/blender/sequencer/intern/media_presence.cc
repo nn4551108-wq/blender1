@@ -68,7 +68,7 @@ static bool check_media_missing(const Scene *scene, const Strip *strip)
 
   /* Recurse into meta strips. */
   if (strip->type == STRIP_TYPE_META) {
-    for (Strip &strip_n : strip->seqbase) {
+    for (const Strip &strip_n : strip->seqbase) {
       if (check_media_missing(scene, &strip_n)) {
         return true;
       }
@@ -84,9 +84,9 @@ struct MediaPresence {
   Map<const bSound *, bool> map_sound;
 };
 
-static MediaPresence *get_media_presence_cache(Scene *scene)
+static MediaPresence *get_media_presence_cache(Scene &scene)
 {
-  MediaPresence **presence = &scene->ed->runtime->media_presence;
+  MediaPresence **presence = &scene.ed->runtime->media_presence;
   if (*presence == nullptr) {
     *presence = MEM_new<MediaPresence>(__func__);
   }
@@ -101,7 +101,7 @@ bool media_presence_is_missing(Scene *scene, const Strip *strip)
 
   std::scoped_lock lock(presence_lock);
 
-  MediaPresence *presence = get_media_presence_cache(scene);
+  MediaPresence *presence = get_media_presence_cache(*scene);
 
   bool missing = false;
 
@@ -146,7 +146,7 @@ void media_presence_set_missing(Scene *scene, const Strip *strip, bool missing)
 
   std::scoped_lock lock(presence_lock);
 
-  MediaPresence *presence = get_media_presence_cache(scene);
+  MediaPresence *presence = get_media_presence_cache(*scene);
 
   if (strip->type == STRIP_TYPE_SOUND) {
     const bSound *sound = strip->sound;

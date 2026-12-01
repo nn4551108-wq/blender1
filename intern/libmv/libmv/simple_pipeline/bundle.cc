@@ -41,9 +41,9 @@ namespace libmv {
 
 namespace {
 
-bool NeedUseInvertIntrinsicsPipeline(const CameraIntrinsics* intrinsics) {
+bool NeedUseInvertIntrinsicsPipeline(const CameraIntrinsics& intrinsics) {
   const DistortionModelType distortion_model =
-      intrinsics->GetDistortionModelType();
+      intrinsics.GetDistortionModelType();
   return (distortion_model == DISTORTION_MODEL_NUKE);
 }
 
@@ -170,8 +170,8 @@ void InvertDistortionModelUsingIntrinsicsBlock(
     const T* const intrinsics_block,
     const T& image_x,
     const T& image_y,
-    T* normalized_x,
-    T* normalized_y) {
+    T& normalized_x,
+    T& normalized_y) {
   // Unpack the intrinsics.
   const T& focal_length =
       intrinsics_block[PackedIntrinsics::OFFSET_FOCAL_LENGTH];
@@ -220,8 +220,8 @@ template <typename T>
 void NormalizedToImageSpace(const T* const intrinsics_block,
                             const T& normalized_x,
                             const T& normalized_y,
-                            T* image_x,
-                            T* image_y) {
+                            T& image_x,
+                            T& image_y) {
   // Unpack the intrinsics.
   const T& focal_length =
       intrinsics_block[PackedIntrinsics::OFFSET_FOCAL_LENGTH];
@@ -230,8 +230,8 @@ void NormalizedToImageSpace(const T* const intrinsics_block,
   const T& principal_point_y =
       intrinsics_block[PackedIntrinsics::OFFSET_PRINCIPAL_POINT_Y];
 
-  *image_x = normalized_x * focal_length + principal_point_x;
-  *image_y = normalized_y * focal_length + principal_point_y;
+  image_x = normalized_x * focal_length + principal_point_x;
+  image_y = normalized_y * focal_length + principal_point_y;
 }
 
 // Cost functor which computes reprojection error of 3D point X on camera
@@ -350,15 +350,15 @@ struct ReprojectionErrorInvertIntrinsics {
         intrinsics,
         T(observed_distorted_x_),
         T(observed_distorted_y_),
-        &observed_undistorted_normalized_x,
-        &observed_undistorted_normalized_y);
+        observed_undistorted_normalized_x,
+        observed_undistorted_normalized_y);
 
     T observed_undistorted_image_x, observed_undistorted_image_y;
     NormalizedToImageSpace(intrinsics,
                            observed_undistorted_normalized_x,
                            observed_undistorted_normalized_y,
-                           &observed_undistorted_image_x,
-                           &observed_undistorted_image_y);
+                           observed_undistorted_image_x,
+                           observed_undistorted_image_y);
 
     // The error is the difference between the predicted and observed position.
     residuals[0] = (predicted_x - observed_undistorted_image_x) * weight_;
@@ -425,12 +425,12 @@ map<int, Vec6> PackCamerasRotationAndTranslation(
 // Convert cameras rotations fro mangle axis back to rotation matrix.
 void UnpackCamerasRotationAndTranslation(
     const map<int, Vec6>& all_cameras_R_t,
-    EuclideanReconstruction* reconstruction) {
+    EuclideanReconstruction& reconstruction) {
   for (map<int, Vec6>::value_type image_and_camera_R_T : all_cameras_R_t) {
     const int image = image_and_camera_R_T.first;
     const Vec6& camera_R_t = image_and_camera_R_T.second;
 
-    EuclideanCamera* camera = reconstruction->CameraForImage(image);
+    EuclideanCamera* camera = reconstruction.CameraForImage(image);
     if (!camera) {
       continue;
     }
@@ -446,9 +446,9 @@ void UnpackCamerasRotationAndTranslation(
 // TODO(sergey): currently uses dense Eigen matrices, best would
 //               be to use sparse Eigen matrices
 void CRSMatrixToEigenMatrix(const ceres::CRSMatrix& crs_matrix,
-                            Mat* eigen_matrix) {
-  eigen_matrix->resize(crs_matrix.num_rows, crs_matrix.num_cols);
-  eigen_matrix->setZero();
+                            Mat& eigen_matrix) {
+  eigen_matrix.resize(crs_matrix.num_rows, crs_matrix.num_cols);
+  eigen_matrix.setZero();
 
   for (int row = 0; row < crs_matrix.num_rows; ++row) {
     int start = crs_matrix.rows[row];
@@ -458,24 +458,24 @@ void CRSMatrixToEigenMatrix(const ceres::CRSMatrix& crs_matrix,
       int col = crs_matrix.cols[i];
       double value = crs_matrix.values[i];
 
-      (*eigen_matrix)(row, col) = value;
+      (eigen_matrix)(row, col) = value;
     }
   }
 }
 
 void EuclideanBundlerPerformEvaluation(const Tracks& tracks,
-                                       EuclideanReconstruction* reconstruction,
-                                       map<int, Vec6>* all_cameras_R_t,
-                                       ceres::Problem* problem,
-                                       BundleEvaluation* evaluation) {
+                                       EuclideanReconstruction& reconstruction,
+                                       map<int, Vec6>& all_cameras_R_t,
+                                       ceres::Problem& problem,
+                                       BundleEvaluation& evaluation) {
   int max_track = tracks.MaxTrack();
   // Number of camera rotations equals to number of translation,
-  int num_cameras = all_cameras_R_t->size();
+  int num_cameras = all_cameras_R_t.size();
   int num_points = 0;
 
   vector<EuclideanPoint*> minimized_points;
   for (int i = 0; i <= max_track; i++) {
-    EuclideanPoint* point = reconstruction->PointForTrack(i);
+    EuclideanPoint* point = reconstruction.PointForTrack(i);
     if (point) {
       // We need to know whether the track is a constant zero weight.
       // If it is so it wouldn't have a parameter block in the problem.
@@ -498,22 +498,22 @@ void EuclideanBundlerPerformEvaluation(const Tracks& tracks,
   LG << "Number of cameras " << num_cameras;
   LG << "Number of points " << num_points;
 
-  evaluation->num_cameras = num_cameras;
-  evaluation->num_points = num_points;
+  evaluation.num_cameras = num_cameras;
+  evaluation.num_points = num_points;
 
-  if (evaluation->evaluate_jacobian) {  // Evaluate jacobian matrix.
+  if (evaluation.evaluate_jacobian) {  // Evaluate jacobian matrix.
     ceres::CRSMatrix evaluated_jacobian;
     ceres::Problem::EvaluateOptions eval_options;
 
     // Cameras goes first in the ordering.
     int max_image = tracks.MaxImage();
     for (int i = 0; i <= max_image; i++) {
-      const EuclideanCamera* camera = reconstruction->CameraForImage(i);
+      const EuclideanCamera* camera = reconstruction.CameraForImage(i);
       if (camera) {
-        double* current_camera_R_t = &(*all_cameras_R_t)[i](0);
+        double* current_camera_R_t = &(all_cameras_R_t)[i](0);
 
         // All cameras are variable now.
-        problem->SetParameterBlockVariable(current_camera_R_t);
+        problem.SetParameterBlockVariable(current_camera_R_t);
 
         eval_options.parameter_blocks.push_back(current_camera_R_t);
       }
@@ -521,13 +521,13 @@ void EuclideanBundlerPerformEvaluation(const Tracks& tracks,
 
     // Points goes at the end of ordering,
     for (int i = 0; i < minimized_points.size(); i++) {
-      EuclideanPoint* point = minimized_points.at(i);
-      eval_options.parameter_blocks.push_back(&point->X(0));
+      EuclideanPoint& point = *minimized_points.at(i);
+      eval_options.parameter_blocks.push_back(&point.X(0));
     }
 
-    problem->Evaluate(eval_options, NULL, NULL, NULL, &evaluated_jacobian);
+    problem.Evaluate(eval_options, NULL, NULL, NULL, &evaluated_jacobian);
 
-    CRSMatrixToEigenMatrix(evaluated_jacobian, &evaluation->jacobian);
+    CRSMatrixToEigenMatrix(evaluated_jacobian, evaluation.jacobian);
   }
 }
 
@@ -539,8 +539,8 @@ void AddResidualBlockToProblemImpl(const CameraIntrinsics* invariant_intrinsics,
                                    double* intrinsics_block,
                                    double* camera_R_t,
                                    EuclideanPoint* point,
-                                   ceres::Problem* problem) {
-  problem->AddResidualBlock(
+                                   ceres::Problem& problem) {
+  problem.AddResidualBlock(
       new ceres::AutoDiffCostFunction<CostFunction,
                                       2,
                                       PackedIntrinsics::NUM_PARAMETERS,
@@ -553,16 +553,16 @@ void AddResidualBlockToProblemImpl(const CameraIntrinsics* invariant_intrinsics,
       &point->X(0));
 }
 
-void AddResidualBlockToProblem(const CameraIntrinsics* invariant_intrinsics,
+void AddResidualBlockToProblem(const CameraIntrinsics& invariant_intrinsics,
                                const Marker& marker,
                                double marker_weight,
                                double* intrinsics_block,
                                double* camera_R_t,
                                EuclideanPoint* point,
-                               ceres::Problem* problem) {
+                               ceres::Problem& problem) {
   if (NeedUseInvertIntrinsicsPipeline(invariant_intrinsics)) {
     AddResidualBlockToProblemImpl<ReprojectionErrorInvertIntrinsics>(
-        invariant_intrinsics,
+        &invariant_intrinsics,
         marker.x,
         marker.y,
         marker_weight,
@@ -572,7 +572,7 @@ void AddResidualBlockToProblem(const CameraIntrinsics* invariant_intrinsics,
         problem);
   } else {
     AddResidualBlockToProblemImpl<ReprojectionErrorApplyIntrinsics>(
-        invariant_intrinsics,
+        &invariant_intrinsics,
         marker.x,
         marker.y,
         marker_weight,
@@ -592,18 +592,18 @@ void AddResidualBlockToProblem(const CameraIntrinsics* invariant_intrinsics,
 //
 // At this point we only need to bundle points positions, cameras
 // are to be totally still here.
-void EuclideanBundlePointsOnly(const CameraIntrinsics* invariant_intrinsics,
+void EuclideanBundlePointsOnly(const CameraIntrinsics& invariant_intrinsics,
                                const vector<Marker>& markers,
                                map<int, Vec6>& all_cameras_R_t,
                                double* intrinsics_block,
-                               EuclideanReconstruction* reconstruction) {
+                               EuclideanReconstruction& reconstruction) {
   ceres::Problem::Options problem_options;
   ceres::Problem problem(problem_options);
   int num_residuals = 0;
   for (int i = 0; i < markers.size(); ++i) {
     const Marker& marker = markers[i];
-    EuclideanCamera* camera = reconstruction->CameraForImage(marker.image);
-    EuclideanPoint* point = reconstruction->PointForTrack(marker.track);
+    const EuclideanCamera* camera = reconstruction.CameraForImage(marker.image);
+    EuclideanPoint* point = reconstruction.PointForTrack(marker.track);
     if (camera == NULL || point == NULL) {
       continue;
     }
@@ -618,7 +618,7 @@ void EuclideanBundlePointsOnly(const CameraIntrinsics* invariant_intrinsics,
                               intrinsics_block,
                               current_camera_R_t,
                               point,
-                              &problem);
+                              problem);
 
     problem.SetParameterBlockConstant(current_camera_R_t);
     num_residuals++;
@@ -652,23 +652,23 @@ void EuclideanBundlePointsOnly(const CameraIntrinsics* invariant_intrinsics,
 }  // namespace
 
 void EuclideanBundle(const Tracks& tracks,
-                     EuclideanReconstruction* reconstruction) {
+                     EuclideanReconstruction& reconstruction) {
   PolynomialCameraIntrinsics empty_intrinsics;
   EuclideanBundleCommonIntrinsics(tracks,
                                   BUNDLE_NO_INTRINSICS,
                                   BUNDLE_NO_CONSTRAINTS,
                                   reconstruction,
-                                  &empty_intrinsics,
+                                  empty_intrinsics,
                                   NULL);
 }
 
 void EuclideanBundleCommonIntrinsics(const Tracks& tracks,
                                      const int bundle_intrinsics,
                                      const int bundle_constraints,
-                                     EuclideanReconstruction* reconstruction,
-                                     CameraIntrinsics* intrinsics,
+                                     EuclideanReconstruction& reconstruction,
+                                     CameraIntrinsics& intrinsics,
                                      BundleEvaluation* evaluation) {
-  LG << "Original intrinsics: " << *intrinsics;
+  LG << "Original intrinsics: " << intrinsics;
   vector<Marker> markers = tracks.AllMarkers();
 
   // N-th element denotes whether track N is a constant zero-weighted track.
@@ -677,7 +677,7 @@ void EuclideanBundleCommonIntrinsics(const Tracks& tracks,
   // Pack all intrinsics parameters into a single block and rely on local
   // parameterizations to control which intrinsics are allowed to vary.
   PackedIntrinsics packed_intrinsics;
-  intrinsics->Pack(&packed_intrinsics);
+  intrinsics.Pack(packed_intrinsics);
   double* intrinsics_block = packed_intrinsics.GetParametersBlock();
 
   // Convert cameras rotations to angle axis and merge with translation
@@ -686,7 +686,7 @@ void EuclideanBundleCommonIntrinsics(const Tracks& tracks,
   // Block for minimization has got the following structure:
   //   <3 elements for angle-axis> <3 elements for translation>
   map<int, Vec6> all_cameras_R_t =
-      PackCamerasRotationAndTranslation(*reconstruction);
+      PackCamerasRotationAndTranslation(reconstruction);
 
   // Parameterization used to restrict camera motion for modal solvers.
   ceres::SubsetManifold* constant_translation_manifold = NULL;
@@ -709,8 +709,8 @@ void EuclideanBundleCommonIntrinsics(const Tracks& tracks,
   bool have_locked_camera = false;
   for (int i = 0; i < markers.size(); ++i) {
     const Marker& marker = markers[i];
-    EuclideanCamera* camera = reconstruction->CameraForImage(marker.image);
-    EuclideanPoint* point = reconstruction->PointForTrack(marker.track);
+    const EuclideanCamera* camera = reconstruction.CameraForImage(marker.image);
+    EuclideanPoint* point = reconstruction.PointForTrack(marker.track);
     if (camera == NULL || point == NULL) {
       continue;
     }
@@ -729,7 +729,7 @@ void EuclideanBundleCommonIntrinsics(const Tracks& tracks,
                                 intrinsics_block,
                                 current_camera_R_t,
                                 point,
-                                &problem);
+                                problem);
 
       // We lock the first camera to better deal with scene orientation
       // ambiguity.
@@ -753,7 +753,7 @@ void EuclideanBundleCommonIntrinsics(const Tracks& tracks,
     return;
   }
 
-  if (intrinsics->GetDistortionModelType() == DISTORTION_MODEL_DIVISION &&
+  if (intrinsics.GetDistortionModelType() == DISTORTION_MODEL_DIVISION &&
       (bundle_intrinsics & BUNDLE_TANGENTIAL) != 0) {
     LOG(FATAL) << "Division model doesn't support bundling "
                   "of tangential distortion";
@@ -819,14 +819,14 @@ void EuclideanBundleCommonIntrinsics(const Tracks& tracks,
 
   // Copy intrinsics back.
   if (bundle_intrinsics != BUNDLE_NO_INTRINSICS) {
-    intrinsics->Unpack(packed_intrinsics);
+    intrinsics.Unpack(packed_intrinsics);
   }
 
-  LG << "Final intrinsics: " << *intrinsics;
+  LG << "Final intrinsics: " << intrinsics;
 
   if (evaluation) {
     EuclideanBundlerPerformEvaluation(
-        tracks, reconstruction, &all_cameras_R_t, &problem, evaluation);
+        tracks, reconstruction, all_cameras_R_t, problem, *evaluation);
   }
 
   // Separate step to adjust positions of tracks which are
@@ -854,7 +854,7 @@ void EuclideanBundleCommonIntrinsics(const Tracks& tracks,
 }
 
 void ProjectiveBundle(const Tracks& /*tracks*/,
-                      ProjectiveReconstruction* /*reconstruction*/) {
+                      const ProjectiveReconstruction* /*reconstruction*/) {
   // TODO(keir): Implement this! This can't work until we have a better bundler
   // than SSBA, since SSBA has no support for projective bundling.
 }

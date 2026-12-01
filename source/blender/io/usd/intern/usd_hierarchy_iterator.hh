@@ -79,7 +79,7 @@ class USDHierarchyIterator : public AbstractHierarchyIterator {
   AbstractHierarchyWriter *create_hair_writer(const HierarchyContext *context) override;
   AbstractHierarchyWriter *create_particle_writer(const HierarchyContext *context) override;
 
-  void release_writer(AbstractHierarchyWriter *writer) override;
+  void release_writer(AbstractHierarchyWriter *writer) const override;
 
   bool include_data_writers(const HierarchyContext *context) const override;
   bool include_child_writers(const HierarchyContext *context) const override;

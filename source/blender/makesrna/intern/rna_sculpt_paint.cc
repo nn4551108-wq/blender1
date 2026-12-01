@@ -144,10 +144,10 @@ static const EnumPropertyItem particle_edit_cache_brush_items[] = {
 
 static PointerRNA rna_ParticleEdit_brush_get(PointerRNA *ptr)
 {
-  ParticleEditSettings *pset = static_cast<ParticleEditSettings *>(ptr->data);
+  ParticleEditSettings &pset = *static_cast<ParticleEditSettings *>(ptr->data);
   ParticleBrushData *brush = nullptr;
 
-  brush = &pset->brush[pset->brushtype];
+  brush = &pset.brush[pset.brushtype];
 
   return RNA_pointer_create_with_parent(*ptr, RNA_ParticleBrush, brush);
 }
@@ -160,10 +160,10 @@ static PointerRNA rna_ParticleBrush_curve_get(PointerRNA * /*ptr*/)
 static void rna_ParticleEdit_redo(bContext *C, PointerRNA * /*ptr*/)
 {
   Depsgraph *depsgraph = CTX_data_depsgraph_pointer(C);
-  const Main *bmain = CTX_data_main(C);
-  Scene *scene = CTX_data_scene(C);
+  const Main &bmain = *CTX_data_main(C);
+  Scene &scene = *CTX_data_scene(C);
   ViewLayer *view_layer = CTX_data_view_layer(C);
-  BKE_view_layer_synced_ensure(*bmain, scene, view_layer);
+  BKE_view_layer_synced_ensure(bmain, &scene, view_layer);
   Object *ob = BKE_view_layer_active_object_get(view_layer);
   PTCacheEdit *edit = PE_get_current(depsgraph, scene, ob);
 
@@ -176,18 +176,18 @@ static void rna_ParticleEdit_redo(bContext *C, PointerRNA * /*ptr*/)
   }
 
   if (edit->psys) {
-    BKE_particle_batch_cache_dirty_tag(edit->psys, BKE_PARTICLE_BATCH_DIRTY_ALL);
+    BKE_particle_batch_cache_dirty_tag(*edit->psys, BKE_PARTICLE_BATCH_DIRTY_ALL);
     psys_free_path_cache(edit->psys, edit);
   }
-  DEG_id_tag_update(&scene->id, ID_RECALC_SYNC_TO_EVAL);
+  DEG_id_tag_update(&scene.id, ID_RECALC_SYNC_TO_EVAL);
 }
 
 static void rna_ParticleEdit_update(bContext *C, PointerRNA * /*ptr*/)
 {
-  const Main *bmain = CTX_data_main(C);
-  Scene *scene = CTX_data_scene(C);
+  const Main &bmain = *CTX_data_main(C);
+  Scene &scene = *CTX_data_scene(C);
   ViewLayer *view_layer = CTX_data_view_layer(C);
-  BKE_view_layer_synced_ensure(*bmain, scene, view_layer);
+  BKE_view_layer_synced_ensure(bmain, &scene, view_layer);
   Object *ob = BKE_view_layer_active_object_get(view_layer);
 
   if (ob) {
@@ -195,23 +195,23 @@ static void rna_ParticleEdit_update(bContext *C, PointerRNA * /*ptr*/)
   }
 
   /* Sync tool setting changes from original to evaluated scenes. */
-  DEG_id_tag_update(&scene->id, ID_RECALC_SYNC_TO_EVAL);
+  DEG_id_tag_update(&scene.id, ID_RECALC_SYNC_TO_EVAL);
 }
 
 static void rna_ParticleEdit_tool_set(PointerRNA *ptr, int value)
 {
-  ParticleEditSettings *pset = static_cast<ParticleEditSettings *>(ptr->data);
+  ParticleEditSettings &pset = *static_cast<ParticleEditSettings *>(ptr->data);
 
   /* redraw hair completely if weight brush is/was used */
-  if ((pset->brushtype == PE_BRUSH_WEIGHT || value == PE_BRUSH_WEIGHT) && pset->object) {
-    Object *ob = pset->object;
+  if ((pset.brushtype == PE_BRUSH_WEIGHT || value == PE_BRUSH_WEIGHT) && pset.object) {
+    Object *ob = pset.object;
     if (ob) {
       DEG_id_tag_update(&ob->id, ID_RECALC_GEOMETRY);
       WM_main_add_notifier(NC_OBJECT | ND_PARTICLE | NA_EDITED, nullptr);
     }
   }
 
-  pset->brushtype = value;
+  pset.brushtype = value;
 }
 static const EnumPropertyItem *rna_ParticleEdit_tool_itemf(bContext *C,
                                                            PointerRNA * /*ptr*/,
@@ -219,15 +219,15 @@ static const EnumPropertyItem *rna_ParticleEdit_tool_itemf(bContext *C,
                                                            bool * /*r_free*/)
 {
   if (C) {
-    const Main *bmain = CTX_data_main(C);
+    const Main &bmain = *CTX_data_main(C);
     const Scene *scene = CTX_data_scene(C);
     ViewLayer *view_layer = CTX_data_view_layer(C);
-    BKE_view_layer_synced_ensure(*bmain, scene, view_layer);
+    BKE_view_layer_synced_ensure(bmain, scene, view_layer);
     Object *ob = BKE_view_layer_active_object_get(view_layer);
 #  if 0
   Depsgraph *depsgraph = CTX_data_depsgraph_pointer(C);
   Scene *scene = CTX_data_scene(C);
-  PTCacheEdit *edit = PE_get_current(depsgraph, scene, ob);
+  PTCacheEdit *edit = PE_get_current(depsgraph, *scene, ob);
   ParticleSystem *psys = edit ? edit->psys : nullptr;
 #  else
     /* use this rather than PE_get_current() - because the editing cache is
@@ -251,16 +251,16 @@ static const EnumPropertyItem *rna_ParticleEdit_tool_itemf(bContext *C,
 
 static bool rna_ParticleEdit_editable_get(PointerRNA *ptr)
 {
-  ParticleEditSettings *pset = static_cast<ParticleEditSettings *>(ptr->data);
+  ParticleEditSettings &pset = *static_cast<ParticleEditSettings *>(ptr->data);
 
-  return (pset->object && pset->scene && PE_get_current(nullptr, pset->scene, pset->object));
+  return (pset.object && pset.scene && PE_get_current(nullptr, *pset.scene, pset.object));
 }
 static bool rna_ParticleEdit_hair_get(PointerRNA *ptr)
 {
-  ParticleEditSettings *pset = static_cast<ParticleEditSettings *>(ptr->data);
+  ParticleEditSettings &pset = *static_cast<ParticleEditSettings *>(ptr->data);
 
-  if (pset->scene) {
-    PTCacheEdit *edit = PE_get_current(nullptr, pset->scene, pset->object);
+  if (pset.scene) {
+    const PTCacheEdit *edit = PE_get_current(nullptr, *pset.scene, pset.object);
 
     return (edit && edit->psys);
   }
@@ -293,10 +293,10 @@ static bool rna_Paint_brush_poll(PointerRNA *ptr, PointerRNA value)
 
 static void rna_Sculpt_update(bContext *C, PointerRNA * /*ptr*/)
 {
-  const Main *bmain = CTX_data_main(C);
-  Scene *scene = CTX_data_scene(C);
+  const Main &bmain = *CTX_data_main(C);
+  const Scene *scene = CTX_data_scene(C);
   ViewLayer *view_layer = CTX_data_view_layer(C);
-  BKE_view_layer_synced_ensure(*bmain, scene, view_layer);
+  BKE_view_layer_synced_ensure(bmain, scene, view_layer);
   Object *ob = BKE_view_layer_active_object_get(view_layer);
 
   if (ob) {
@@ -307,10 +307,10 @@ static void rna_Sculpt_update(bContext *C, PointerRNA * /*ptr*/)
 
 static void rna_Paint_update(bContext *C, PointerRNA * /*ptr*/)
 {
-  const Main *bmain = CTX_data_main(C);
-  Scene *scene = CTX_data_scene(C);
+  const Main &bmain = *CTX_data_main(C);
+  const Scene *scene = CTX_data_scene(C);
   ViewLayer *view_layer = CTX_data_view_layer(C);
-  BKE_view_layer_synced_ensure(*bmain, scene, view_layer);
+  BKE_view_layer_synced_ensure(bmain, scene, view_layer);
   Object *ob = BKE_view_layer_active_object_get(view_layer);
 
   if (ob) {
@@ -326,9 +326,9 @@ static std::optional<std::string> rna_Sculpt_path(const PointerRNA * /*ptr*/)
 
 static std::optional<std::string> rna_VertexPaint_path(const PointerRNA *ptr)
 {
-  const Scene *scene = id_cast<Scene *>(ptr->owner_id);
-  const ToolSettings *ts = scene->toolsettings;
-  if (ptr->data == ts->vpaint) {
+  const Scene &scene = *id_cast<Scene *>(ptr->owner_id);
+  const ToolSettings &ts = *scene.toolsettings;
+  if (ptr->data == ts.vpaint) {
     return "tool_settings.vertex_paint";
   }
   return "tool_settings.weight_paint";
@@ -387,15 +387,15 @@ static void rna_ImaPaint_viewport_update(Main * /*bmain*/, Scene * /*scene*/, Po
 
 static void rna_ImaPaint_mode_update(bContext *C, PointerRNA * /*ptr*/)
 {
-  const Main *bmain = CTX_data_main(C);
+  const Main &bmain = *CTX_data_main(C);
   Scene *scene = CTX_data_scene(C);
   ViewLayer *view_layer = CTX_data_view_layer(C);
-  BKE_view_layer_synced_ensure(*bmain, scene, view_layer);
+  BKE_view_layer_synced_ensure(bmain, scene, view_layer);
   Object *ob = BKE_view_layer_active_object_get(view_layer);
 
   if (ob && ob->type == OB_MESH) {
     /* of course we need to invalidate here */
-    BKE_texpaint_slots_refresh_object(scene, ob);
+    BKE_texpaint_slots_refresh_object(scene, *ob);
 
     /* We assume that changing the current mode will invalidate the uv layers
      * so we need to refresh display. */
@@ -406,10 +406,10 @@ static void rna_ImaPaint_mode_update(bContext *C, PointerRNA * /*ptr*/)
 
 static void rna_ImaPaint_stencil_update(bContext *C, PointerRNA * /*ptr*/)
 {
-  const Main *bmain = CTX_data_main(C);
+  const Main &bmain = *CTX_data_main(C);
   Scene *scene = CTX_data_scene(C);
   ViewLayer *view_layer = CTX_data_view_layer(C);
-  BKE_view_layer_synced_ensure(*bmain, scene, view_layer);
+  BKE_view_layer_synced_ensure(bmain, scene, view_layer);
   Object *ob = BKE_view_layer_active_object_get(view_layer);
 
   if (ob && ob->type == OB_MESH) {
@@ -420,31 +420,31 @@ static void rna_ImaPaint_stencil_update(bContext *C, PointerRNA * /*ptr*/)
 
 static void rna_ImaPaint_canvas_update(bContext *C, PointerRNA * /*ptr*/)
 {
-  Main *bmain = CTX_data_main(C);
-  Scene *scene = CTX_data_scene(C);
+  Main &bmain = *CTX_data_main(C);
+  Scene &scene = *CTX_data_scene(C);
   ViewLayer *view_layer = CTX_data_view_layer(C);
-  BKE_view_layer_synced_ensure(*bmain, scene, view_layer);
+  BKE_view_layer_synced_ensure(bmain, &scene, view_layer);
   Object *ob = BKE_view_layer_active_object_get(view_layer);
-  Image *ima = scene->toolsettings->imapaint.canvas;
+  Image *ima = scene.toolsettings->imapaint.canvas;
 
   ED_space_image_sync(bmain, ima, false);
 
   if (ob && ob->type == OB_MESH) {
-    ED_paint_proj_mesh_data_check(*scene, *ob, nullptr, nullptr, nullptr, nullptr);
+    ED_paint_proj_mesh_data_check(scene, *ob, nullptr, nullptr, nullptr, nullptr);
     WM_main_add_notifier(NC_OBJECT | ND_DRAW, nullptr);
   }
 }
 
 static void rna_UvSculpt_curve_preset_set(PointerRNA *ptr, int value)
 {
-  Scene *scene = reinterpret_cast<Scene *>(ptr->owner_id);
+  Scene &scene = *reinterpret_cast<Scene *>(ptr->owner_id);
   if (value == BRUSH_CURVE_CUSTOM) {
-    if (!scene->toolsettings->uvsculpt.curve_distance_falloff) {
-      scene->toolsettings->uvsculpt.curve_distance_falloff = BKE_curvemapping_add(
+    if (!scene.toolsettings->uvsculpt.curve_distance_falloff) {
+      scene.toolsettings->uvsculpt.curve_distance_falloff = &BKE_curvemapping_add(
           1, 0.0f, 0.0f, 1.0f, 1.0f);
     }
   }
-  scene->toolsettings->uvsculpt.curve_distance_falloff_preset = int8_t(value);
+  scene.toolsettings->uvsculpt.curve_distance_falloff_preset = int8_t(value);
 }
 
 /* -------------------------------------------------------------------- */
@@ -453,12 +453,12 @@ static void rna_UvSculpt_curve_preset_set(PointerRNA *ptr, int value)
 
 static void rna_PaintModeSettings_canvas_source_update(bContext *C, PointerRNA * /*ptr*/)
 {
-  Scene *scene = CTX_data_scene(C);
+  const Scene *scene = CTX_data_scene(C);
   Object *ob = CTX_data_active_object(C);
   /* When canvas source changes the #pbvh::Tree would require updates when switching between color
    * attributes. */
   if (ob && ob->type == OB_MESH) {
-    BKE_texpaint_slots_refresh_object(scene, ob);
+    BKE_texpaint_slots_refresh_object(scene, *ob);
     DEG_id_tag_update(&ob->id, 0);
     WM_main_add_notifier(NC_GEOM | ND_DATA, &ob->id);
   }
@@ -557,10 +557,10 @@ static void rna_MeshAutomaskingSettings_cavity_set(PointerRNA *ptr, bool val)
 
 static void rna_MeshAutomaskingSettings_update(bContext *C, PointerRNA *ptr)
 {
-  const Main *bmain = CTX_data_main(C);
+  const Main &bmain = *CTX_data_main(C);
   Scene *scene = CTX_data_scene(C);
   ViewLayer *view_layer = CTX_data_view_layer(C);
-  Brush *brush = BKE_paint_brush(BKE_paint_get_active(*bmain, scene, view_layer));
+  Brush *brush = BKE_paint_brush(BKE_paint_get_active(bmain, scene, view_layer));
 
   switch (GS(ptr->owner_id->name)) {
     case ID_BR:
@@ -576,10 +576,10 @@ static void rna_MeshAutomaskingSettings_update(bContext *C, PointerRNA *ptr)
 
 static void rna_UnifiedPaintSettings_update(bContext *C, PointerRNA * /*ptr*/)
 {
-  const Main *bmain = CTX_data_main(C);
+  const Main &bmain = *CTX_data_main(C);
   Scene *scene = CTX_data_scene(C);
   ViewLayer *view_layer = CTX_data_view_layer(C);
-  Brush *br = BKE_paint_brush(BKE_paint_get_active(*bmain, scene, view_layer));
+  Brush *br = BKE_paint_brush(BKE_paint_get_active(bmain, scene, view_layer));
   /* TODO: Verify if tagging the brush for these settings being changed is correct. */
   WM_main_add_notifier(NC_BRUSH | NA_EDITED, br);
   WM_main_add_notifier(NC_SCENE | ND_TOOLSETTINGS, scene);
@@ -587,27 +587,27 @@ static void rna_UnifiedPaintSettings_update(bContext *C, PointerRNA * /*ptr*/)
 
 static void rna_UnifiedPaintSettings_color_update(bContext *C, PointerRNA *ptr)
 {
-  UnifiedPaintSettings *ups = static_cast<UnifiedPaintSettings *>(ptr->data);
+  UnifiedPaintSettings &ups = *static_cast<UnifiedPaintSettings *>(ptr->data);
   rna_UnifiedPaintSettings_update(C, ptr);
   BKE_brush_color_sync_legacy(ups);
 }
 
 static void rna_UnifiedPaintSettings_size_set(PointerRNA *ptr, int value)
 {
-  UnifiedPaintSettings *ups = static_cast<UnifiedPaintSettings *>(ptr->data);
+  UnifiedPaintSettings &ups = *static_cast<UnifiedPaintSettings *>(ptr->data);
 
   /* scale unprojected size so it stays consistent with brush size */
-  BKE_brush_scale_unprojected_size(&ups->unprojected_size, value, ups->size);
-  ups->size = value;
+  BKE_brush_scale_unprojected_size(ups.unprojected_size, value, ups.size);
+  ups.size = value;
 }
 
 static void rna_UnifiedPaintSettings_unprojected_size_set(PointerRNA *ptr, float value)
 {
-  UnifiedPaintSettings *ups = static_cast<UnifiedPaintSettings *>(ptr->data);
+  UnifiedPaintSettings &ups = *static_cast<UnifiedPaintSettings *>(ptr->data);
 
   /* scale brush size so it stays consistent with unprojected_size */
-  BKE_brush_scale_size(&ups->size, value, ups->unprojected_size);
-  ups->unprojected_size = value;
+  BKE_brush_scale_size(ups.size, value, ups.unprojected_size);
+  ups.unprojected_size = value;
 }
 
 static void rna_UnifiedPaintSettings_size_update(bContext *C, PointerRNA *ptr)
@@ -687,8 +687,8 @@ static void rna_def_paint_curve(BlenderRNA *brna)
   StructRNA *srna;
 
   srna = RNA_def_struct(brna, "PaintCurve", "ID");
-  RNA_def_struct_ui_text(srna, "Paint Curve", "");
-  RNA_def_struct_ui_icon(srna, ICON_CURVE_BEZCURVE);
+  RNA_def_struct_ui_text(*srna, "Paint Curve", "");
+  RNA_def_struct_ui_icon(*srna, ICON_CURVE_BEZCURVE);
 }
 
 /* Paint settings only read by tools from the original scene use #PROP_NO_DEG_UPDATE,
@@ -716,7 +716,7 @@ static void rna_def_paint(BlenderRNA *brna)
   PropertyRNA *prop;
 
   srna = RNA_def_struct(brna, "Paint", nullptr);
-  RNA_def_struct_ui_text(srna, "Paint", "");
+  RNA_def_struct_ui_text(*srna, "Paint", "");
 
   /* Global Settings */
   prop = RNA_def_property(srna, "brush", PROP_POINTER, PROP_NONE);
@@ -815,8 +815,8 @@ static void rna_def_paint(BlenderRNA *brna)
   RNA_def_property_float_sdna(prop, nullptr, "tile_offset");
   RNA_def_property_flag(prop, PROP_NO_DEG_UPDATE);
   RNA_def_property_array(prop, 3);
-  RNA_def_property_range(prop, 0.01, FLT_MAX);
-  RNA_def_property_ui_range(prop, 0.01, 100, 1 * 100, 2);
+  RNA_def_property_range(*prop, 0.01, FLT_MAX);
+  RNA_def_property_ui_range(*prop, 0.01, 100, 1 * 100, 2);
   RNA_def_property_ui_text(
       prop, "Tiling offset for the X Axis", "Stride at which tiled strokes are copied");
 
@@ -881,8 +881,8 @@ static void rna_def_unified_paint_settings(BlenderRNA *brna)
   srna = RNA_def_struct(brna, "UnifiedPaintSettings", nullptr);
   RNA_def_struct_path_func(srna, "rna_UnifiedPaintSettings_path");
   RNA_def_struct_ui_text(
-      srna, "Unified Paint Settings", "Overrides for some of the active brush's settings");
-  RNA_def_struct_clear_flag(srna, STRUCT_UNDO);
+      *srna, "Unified Paint Settings", "Overrides for some of the active brush's settings");
+  RNA_def_struct_clear_flag(*srna, STRUCT_UNDO);
 
   /* high-level flags to enable or disable unified paint settings */
   prop = RNA_def_property(srna, "use_unified_size", PROP_BOOLEAN, PROP_NONE);
@@ -929,8 +929,8 @@ static void rna_def_unified_paint_settings(BlenderRNA *brna)
   prop = RNA_def_property(srna, "size", PROP_INT, PROP_PIXEL_DIAMETER);
   RNA_def_property_int_funcs(prop, nullptr, "rna_UnifiedPaintSettings_size_set", nullptr);
   RNA_def_property_flag(prop, PROP_CONTEXT_UPDATE | PROP_NO_DEG_UPDATE);
-  RNA_def_property_range(prop, 1, MAX_BRUSH_PIXEL_DIAMETER * 10);
-  RNA_def_property_ui_range(prop, 1, MAX_BRUSH_PIXEL_DIAMETER, 1, -1);
+  RNA_def_property_range(*prop, 1, MAX_BRUSH_PIXEL_DIAMETER * 10);
+  RNA_def_property_ui_range(*prop, 1, MAX_BRUSH_PIXEL_DIAMETER, 1, -1);
   RNA_def_property_ui_text(prop, "Size", "Diameter of the brush");
   RNA_def_property_update(prop, 0, "rna_UnifiedPaintSettings_size_update");
 
@@ -938,16 +938,16 @@ static void rna_def_unified_paint_settings(BlenderRNA *brna)
   RNA_def_property_float_funcs(
       prop, nullptr, "rna_UnifiedPaintSettings_unprojected_size_set", nullptr);
   RNA_def_property_flag(prop, PROP_CONTEXT_UPDATE | PROP_NO_DEG_UPDATE);
-  RNA_def_property_range(prop, 0.001, FLT_MAX);
-  RNA_def_property_ui_range(prop, 0.001, 1, 1, -1);
+  RNA_def_property_range(*prop, 0.001, FLT_MAX);
+  RNA_def_property_ui_range(*prop, 0.001, 1, 1, -1);
   RNA_def_property_ui_text(prop, "Unprojected Size", "Diameter of brush in Blender units");
   RNA_def_property_update(prop, 0, "rna_UnifiedPaintSettings_size_update");
 
   prop = RNA_def_property(srna, "strength", PROP_FLOAT, PROP_FACTOR);
   RNA_def_property_float_sdna(prop, nullptr, "alpha");
   RNA_def_property_flag(prop, PROP_CONTEXT_UPDATE | PROP_NO_DEG_UPDATE);
-  RNA_def_property_range(prop, 0.0f, 10.0f);
-  RNA_def_property_ui_range(prop, 0.0f, 1.0f, 0.001, 3);
+  RNA_def_property_range(*prop, 0.0f, 10.0f);
+  RNA_def_property_ui_range(*prop, 0.0f, 1.0f, 0.001, 3);
   RNA_def_property_ui_text(
       prop, "Strength", "How powerful the effect of the brush is when applied");
   RNA_def_property_update(prop, 0, "rna_UnifiedPaintSettings_update");
@@ -955,21 +955,21 @@ static void rna_def_unified_paint_settings(BlenderRNA *brna)
   prop = RNA_def_property(srna, "weight", PROP_FLOAT, PROP_FACTOR);
   RNA_def_property_float_sdna(prop, nullptr, "weight");
   RNA_def_property_flag(prop, PROP_CONTEXT_UPDATE | PROP_NO_DEG_UPDATE);
-  RNA_def_property_range(prop, 0.0f, 1.0f);
-  RNA_def_property_ui_range(prop, 0.0f, 1.0f, 0.001, 3);
+  RNA_def_property_range(*prop, 0.0f, 1.0f);
+  RNA_def_property_ui_range(*prop, 0.0f, 1.0f, 0.001, 3);
   RNA_def_property_ui_text(prop, "Weight", "Weight to assign in vertex groups");
   RNA_def_property_update(prop, 0, "rna_UnifiedPaintSettings_update");
 
   prop = RNA_def_property(srna, "color", PROP_FLOAT, PROP_COLOR);
   RNA_def_property_flag(prop, PROP_CONTEXT_UPDATE | PROP_NO_DEG_UPDATE);
-  RNA_def_property_range(prop, 0.0, 1.0);
+  RNA_def_property_range(*prop, 0.0, 1.0);
   RNA_def_property_float_sdna(prop, nullptr, "color");
   RNA_def_property_ui_text(prop, "Color", "");
   RNA_def_property_update(prop, 0, "rna_UnifiedPaintSettings_color_update");
 
   prop = RNA_def_property(srna, "secondary_color", PROP_FLOAT, PROP_COLOR);
   RNA_def_property_flag(prop, PROP_CONTEXT_UPDATE | PROP_NO_DEG_UPDATE);
-  RNA_def_property_range(prop, 0.0, 1.0);
+  RNA_def_property_range(*prop, 0.0, 1.0);
   RNA_def_property_float_sdna(prop, nullptr, "secondary_color");
   RNA_def_property_ui_text(prop, "Secondary Color", "");
   RNA_def_property_update(prop, 0, "rna_UnifiedPaintSettings_color_update");
@@ -983,24 +983,24 @@ static void rna_def_unified_paint_settings(BlenderRNA *brna)
   prop = RNA_def_property(srna, "hue_jitter", PROP_FLOAT, PROP_NONE);
   RNA_def_property_flag(prop, PROP_CONTEXT_UPDATE | PROP_NO_DEG_UPDATE);
   RNA_def_property_float_sdna(prop, nullptr, "hsv_jitter[0]");
-  RNA_def_property_range(prop, 0, 1.0f);
-  RNA_def_property_ui_range(prop, 0, 1, 0.05, 2);
+  RNA_def_property_range(*prop, 0, 1.0f);
+  RNA_def_property_ui_range(*prop, 0, 1, 0.05, 2);
   RNA_def_property_ui_text(prop, "Hue Jitter", "Color jitter effect on hue");
   RNA_def_property_update(prop, 0, "rna_UnifiedPaintSettings_update");
 
   prop = RNA_def_property(srna, "saturation_jitter", PROP_FLOAT, PROP_NONE);
   RNA_def_property_flag(prop, PROP_CONTEXT_UPDATE | PROP_NO_DEG_UPDATE);
   RNA_def_property_float_sdna(prop, nullptr, "hsv_jitter[1]");
-  RNA_def_property_range(prop, 0, 1.0f);
-  RNA_def_property_ui_range(prop, 0, 1, 0.05, 2);
+  RNA_def_property_range(*prop, 0, 1.0f);
+  RNA_def_property_ui_range(*prop, 0, 1, 0.05, 2);
   RNA_def_property_ui_text(prop, "Saturation Jitter", "Color jitter effect on saturation");
   RNA_def_property_update(prop, 0, "rna_UnifiedPaintSettings_update");
 
   prop = RNA_def_property(srna, "value_jitter", PROP_FLOAT, PROP_NONE);
   RNA_def_property_flag(prop, PROP_CONTEXT_UPDATE | PROP_NO_DEG_UPDATE);
   RNA_def_property_float_sdna(prop, nullptr, "hsv_jitter[2]");
-  RNA_def_property_range(prop, 0, 1.0f);
-  RNA_def_property_ui_range(prop, 0, 1, 0.05, 2);
+  RNA_def_property_range(*prop, 0, 1.0f);
+  RNA_def_property_ui_range(*prop, 0, 1, 0.05, 2);
   RNA_def_property_ui_text(prop, "Value Jitter", "Color jitter effect on value");
   RNA_def_property_update(prop, 0, "rna_UnifiedPaintSettings_update");
 
@@ -1008,7 +1008,7 @@ static void rna_def_unified_paint_settings(BlenderRNA *brna)
   RNA_def_property_flag(prop, PROP_CONTEXT_UPDATE | PROP_NO_DEG_UPDATE);
   RNA_def_property_boolean_sdna(
       prop, nullptr, "color_jitter_flag", BRUSH_COLOR_JITTER_USE_HUE_AT_STROKE);
-  RNA_def_property_ui_icon(prop, ICON_GP_SELECT_STROKES, 0);
+  RNA_def_property_ui_icon(*prop, ICON_GP_SELECT_STROKES, 0);
   RNA_def_property_ui_text(prop, "Stroke Random", "Use randomness at stroke level");
   RNA_def_property_update(prop, 0, "rna_UnifiedPaintSettings_update");
 
@@ -1016,7 +1016,7 @@ static void rna_def_unified_paint_settings(BlenderRNA *brna)
   RNA_def_property_flag(prop, PROP_CONTEXT_UPDATE | PROP_NO_DEG_UPDATE);
   RNA_def_property_boolean_sdna(
       prop, nullptr, "color_jitter_flag", BRUSH_COLOR_JITTER_USE_SAT_AT_STROKE);
-  RNA_def_property_ui_icon(prop, ICON_GP_SELECT_STROKES, 0);
+  RNA_def_property_ui_icon(*prop, ICON_GP_SELECT_STROKES, 0);
   RNA_def_property_ui_text(prop, "Stroke Random", "Use randomness at stroke level");
   RNA_def_property_update(prop, 0, "rna_UnifiedPaintSettings_update");
 
@@ -1024,7 +1024,7 @@ static void rna_def_unified_paint_settings(BlenderRNA *brna)
   RNA_def_property_flag(prop, PROP_CONTEXT_UPDATE | PROP_NO_DEG_UPDATE);
   RNA_def_property_boolean_sdna(
       prop, nullptr, "color_jitter_flag", BRUSH_COLOR_JITTER_USE_VAL_AT_STROKE);
-  RNA_def_property_ui_icon(prop, ICON_GP_SELECT_STROKES, 0);
+  RNA_def_property_ui_icon(*prop, ICON_GP_SELECT_STROKES, 0);
   RNA_def_property_ui_text(prop, "Stroke Random", "Use randomness at stroke level");
   RNA_def_property_update(prop, 0, "rna_UnifiedPaintSettings_update");
 
@@ -1032,7 +1032,7 @@ static void rna_def_unified_paint_settings(BlenderRNA *brna)
   RNA_def_property_flag(prop, PROP_CONTEXT_UPDATE | PROP_NO_DEG_UPDATE);
   RNA_def_property_boolean_sdna(
       prop, nullptr, "color_jitter_flag", BRUSH_COLOR_JITTER_USE_HUE_RAND_PRESS);
-  RNA_def_property_ui_icon(prop, ICON_STYLUS_PRESSURE, 0);
+  RNA_def_property_ui_icon(*prop, ICON_STYLUS_PRESSURE, 0);
   RNA_def_property_ui_text(prop, "Use Pressure", "Use pressure to modulate randomness");
   RNA_def_property_update(prop, 0, "rna_UnifiedPaintSettings_update");
 
@@ -1040,7 +1040,7 @@ static void rna_def_unified_paint_settings(BlenderRNA *brna)
   RNA_def_property_flag(prop, PROP_CONTEXT_UPDATE | PROP_NO_DEG_UPDATE);
   RNA_def_property_boolean_sdna(
       prop, nullptr, "color_jitter_flag", BRUSH_COLOR_JITTER_USE_SAT_RAND_PRESS);
-  RNA_def_property_ui_icon(prop, ICON_STYLUS_PRESSURE, 0);
+  RNA_def_property_ui_icon(*prop, ICON_STYLUS_PRESSURE, 0);
   RNA_def_property_ui_text(prop, "Use Pressure", "Use pressure to modulate randomness");
   RNA_def_property_update(prop, 0, "rna_UnifiedPaintSettings_update");
 
@@ -1048,15 +1048,15 @@ static void rna_def_unified_paint_settings(BlenderRNA *brna)
   RNA_def_property_flag(prop, PROP_CONTEXT_UPDATE | PROP_NO_DEG_UPDATE);
   RNA_def_property_boolean_sdna(
       prop, nullptr, "color_jitter_flag", BRUSH_COLOR_JITTER_USE_VAL_RAND_PRESS);
-  RNA_def_property_ui_icon(prop, ICON_STYLUS_PRESSURE, 0);
+  RNA_def_property_ui_icon(*prop, ICON_STYLUS_PRESSURE, 0);
   RNA_def_property_ui_text(prop, "Use Pressure", "Use pressure to modulate randomness");
   RNA_def_property_update(prop, 0, "rna_UnifiedPaintSettings_update");
 
   prop = RNA_def_property(srna, "input_samples", PROP_INT, PROP_UNSIGNED);
   RNA_def_property_int_sdna(prop, nullptr, "input_samples");
   RNA_def_property_flag(prop, PROP_CONTEXT_UPDATE | PROP_NO_DEG_UPDATE);
-  RNA_def_property_range(prop, 1, PAINT_MAX_INPUT_SAMPLES);
-  RNA_def_property_ui_range(prop, 1, PAINT_MAX_INPUT_SAMPLES, 1, -1);
+  RNA_def_property_range(*prop, 1, PAINT_MAX_INPUT_SAMPLES);
+  RNA_def_property_ui_range(*prop, 1, PAINT_MAX_INPUT_SAMPLES, 1, -1);
   RNA_def_property_ui_text(
       prop,
       "Input Samples",
@@ -1066,7 +1066,7 @@ static void rna_def_unified_paint_settings(BlenderRNA *brna)
   prop = RNA_def_property(srna, "use_locked_size", PROP_ENUM, PROP_NONE); /* as an enum */
   RNA_def_property_flag(prop, PROP_CONTEXT_UPDATE | PROP_NO_DEG_UPDATE);
   RNA_def_property_enum_bitflag_sdna(prop, nullptr, "flag");
-  RNA_def_property_enum_items(prop, brush_size_unit_items);
+  RNA_def_property_enum_items(*prop, brush_size_unit_items);
   RNA_def_property_ui_text(
       prop, "Size Unit", "Measure brush size relative to the view or the scene");
   RNA_def_property_update(prop, 0, "rna_UnifiedPaintSettings_update");
@@ -1080,8 +1080,8 @@ static void rna_def_mesh_automasking_settings(BlenderRNA *brna)
   srna = RNA_def_struct(brna, "MeshAutomaskingSettings", nullptr);
   RNA_def_struct_path_func(srna, "rna_MeshAutomaskingSettings_path");
   RNA_def_struct_ui_text(
-      srna, "Automasking Settings", "Automasking settings for mesh painting & sculpting.");
-  RNA_def_struct_clear_flag(srna, STRUCT_UNDO);
+      *srna, "Automasking Settings", "Automasking settings for mesh painting & sculpting.");
+  RNA_def_struct_clear_flag(*srna, STRUCT_UNDO);
 
   const EnumPropertyItem *entry = rna_enum_shared_automasking_flag_items;
   do {
@@ -1104,8 +1104,8 @@ static void rna_def_mesh_automasking_settings(BlenderRNA *brna)
   prop = RNA_def_property(srna, "boundary_edges_propagation_steps", PROP_INT, PROP_UNSIGNED);
   RNA_def_property_flag(prop, PROP_CONTEXT_UPDATE | PROP_NO_DEG_UPDATE);
   RNA_def_property_int_sdna(prop, nullptr, "boundary_edges_propagation_steps");
-  RNA_def_property_range(prop, 1, AUTOMASKING_BOUNDARY_EDGES_MAX_PROPAGATION_STEPS);
-  RNA_def_property_ui_range(prop, 1, AUTOMASKING_BOUNDARY_EDGES_MAX_PROPAGATION_STEPS, 1, -1);
+  RNA_def_property_range(*prop, 1, AUTOMASKING_BOUNDARY_EDGES_MAX_PROPAGATION_STEPS);
+  RNA_def_property_ui_range(*prop, 1, AUTOMASKING_BOUNDARY_EDGES_MAX_PROPAGATION_STEPS, 1, -1);
   RNA_def_property_ui_text(prop,
                            "Propagation Steps",
                            "Distance where boundary edge automasking is going to protect vertices "
@@ -1116,16 +1116,16 @@ static void rna_def_mesh_automasking_settings(BlenderRNA *brna)
   RNA_def_property_flag(prop, PROP_CONTEXT_UPDATE | PROP_NO_DEG_UPDATE);
   RNA_def_property_float_sdna(prop, nullptr, "cavity_factor");
   RNA_def_property_ui_text(prop, "Cavity Factor", "The contrast of the cavity mask");
-  RNA_def_property_range(prop, 0.0f, 5.0f);
-  RNA_def_property_ui_range(prop, 0.0f, 1.0f, 0.1, 3);
+  RNA_def_property_range(*prop, 0.0f, 5.0f);
+  RNA_def_property_ui_range(*prop, 0.0f, 1.0f, 0.1, 3);
   RNA_def_property_update(prop, 0, "rna_MeshAutomaskingSettings_update");
 
   prop = RNA_def_property(srna, "cavity_blur_steps", PROP_INT, PROP_NONE);
   RNA_def_property_flag(prop, PROP_CONTEXT_UPDATE | PROP_NO_DEG_UPDATE);
   RNA_def_property_int_sdna(prop, nullptr, "cavity_blur_steps");
   RNA_def_property_ui_text(prop, "Blur Steps", "The number of times the cavity mask is blurred");
-  RNA_def_property_range(prop, 0, 25);
-  RNA_def_property_ui_range(prop, 0, 10, 1, 1);
+  RNA_def_property_range(*prop, 0, 25);
+  RNA_def_property_ui_range(*prop, 0, 10, 1, 1);
   RNA_def_property_update(prop, 0, "rna_MeshAutomaskingSettings_update");
 
   prop = RNA_def_property(srna, "cavity_curve", PROP_POINTER, PROP_NONE);
@@ -1147,14 +1147,14 @@ static void rna_def_mesh_automasking_settings(BlenderRNA *brna)
   prop = RNA_def_property(srna, "start_normal_limit", PROP_FLOAT, PROP_ANGLE);
   RNA_def_property_flag(prop, PROP_CONTEXT_UPDATE | PROP_NO_DEG_UPDATE);
   RNA_def_property_float_sdna(prop, nullptr, "start_normal_limit");
-  RNA_def_property_range(prop, 0.0001f, M_PI);
+  RNA_def_property_range(*prop, 0.0001f, M_PI);
   RNA_def_property_ui_text(prop, "Area Normal Limit", "The range of angles that will be affected");
   RNA_def_property_update(prop, 0, "rna_MeshAutomaskingSettings_update");
 
   prop = RNA_def_property(srna, "start_normal_falloff", PROP_FLOAT, PROP_FACTOR);
   RNA_def_property_flag(prop, PROP_CONTEXT_UPDATE | PROP_NO_DEG_UPDATE);
   RNA_def_property_float_sdna(prop, nullptr, "start_normal_falloff");
-  RNA_def_property_range(prop, 0.0001f, 1.0f);
+  RNA_def_property_range(*prop, 0.0001f, 1.0f);
   RNA_def_property_ui_text(
       prop, "Area Normal Falloff", "Extend the angular range with a falloff gradient");
   RNA_def_property_update(prop, 0, "rna_MeshAutomaskingSettings_update");
@@ -1162,14 +1162,14 @@ static void rna_def_mesh_automasking_settings(BlenderRNA *brna)
   prop = RNA_def_property(srna, "view_normal_limit", PROP_FLOAT, PROP_ANGLE);
   RNA_def_property_flag(prop, PROP_CONTEXT_UPDATE | PROP_NO_DEG_UPDATE);
   RNA_def_property_float_sdna(prop, nullptr, "view_normal_limit");
-  RNA_def_property_range(prop, 0.0001f, M_PI);
+  RNA_def_property_range(*prop, 0.0001f, M_PI);
   RNA_def_property_ui_text(prop, "View Normal Limit", "The range of angles that will be affected");
   RNA_def_property_update(prop, 0, "rna_MeshAutomaskingSettings_update");
 
   prop = RNA_def_property(srna, "view_normal_falloff", PROP_FLOAT, PROP_FACTOR);
   RNA_def_property_flag(prop, PROP_CONTEXT_UPDATE | PROP_NO_DEG_UPDATE);
   RNA_def_property_float_sdna(prop, nullptr, "view_normal_falloff");
-  RNA_def_property_range(prop, 0.0001f, 1.0f);
+  RNA_def_property_range(*prop, 0.0001f, 1.0f);
   RNA_def_property_ui_text(
       prop, "View Normal Falloff", "Extend the angular range with a falloff gradient");
   RNA_def_property_update(prop, 0, "rna_MeshAutomaskingSettings_update");
@@ -1239,8 +1239,8 @@ static void rna_def_sculpt(BlenderRNA *brna)
 
   srna = RNA_def_struct(brna, "Sculpt", "Paint");
   RNA_def_struct_path_func(srna, "rna_Sculpt_path");
-  RNA_def_struct_ui_text(srna, "Sculpt", "");
-  RNA_def_struct_clear_flag(srna, STRUCT_UNDO);
+  RNA_def_struct_ui_text(*srna, "Sculpt", "");
+  RNA_def_struct_clear_flag(*srna, STRUCT_UNDO);
 
   prop = RNA_def_property(srna, "lock_x", PROP_BOOLEAN, PROP_NONE);
   RNA_def_property_boolean_sdna(prop, nullptr, "flags", SCULPT_LOCK_X);
@@ -1271,17 +1271,17 @@ static void rna_def_sculpt(BlenderRNA *brna)
 
   prop = RNA_def_property(srna, "detail_size", PROP_FLOAT, PROP_PIXEL);
   RNA_def_property_flag(prop, PROP_NO_DEG_UPDATE);
-  RNA_def_property_range(prop, 0.5, 40.0);
-  RNA_def_property_ui_range(prop, 0.5, 40.0, 0.1, 2);
-  RNA_def_property_ui_scale_type(prop, PROP_SCALE_CUBIC);
+  RNA_def_property_range(*prop, 0.5, 40.0);
+  RNA_def_property_ui_range(*prop, 0.5, 40.0, 0.1, 2);
+  RNA_def_property_ui_scale_type(*prop, PROP_SCALE_CUBIC);
   RNA_def_property_ui_text(
       prop, "Detail Size", "Maximum edge length for dynamic topology sculpting (in pixels)");
   RNA_def_property_update(prop, NC_SCENE | ND_TOOLSETTINGS, nullptr);
 
   prop = RNA_def_property(srna, "detail_percent", PROP_FLOAT, PROP_PERCENTAGE);
   RNA_def_property_flag(prop, PROP_NO_DEG_UPDATE);
-  RNA_def_property_range(prop, 0.5, 100.0);
-  RNA_def_property_ui_range(prop, 0.5, 100.0, 10, 2);
+  RNA_def_property_range(*prop, 0.5, 100.0);
+  RNA_def_property_ui_range(*prop, 0.5, 100.0, 10, 2);
   RNA_def_property_ui_text(
       prop,
       "Detail Percentage",
@@ -1291,8 +1291,8 @@ static void rna_def_sculpt(BlenderRNA *brna)
   prop = RNA_def_property(srna, "constant_detail_resolution", PROP_FLOAT, PROP_NONE);
   RNA_def_property_float_sdna(prop, nullptr, "constant_detail");
   RNA_def_property_flag(prop, PROP_NO_DEG_UPDATE);
-  RNA_def_property_range(prop, 0.0001, FLT_MAX);
-  RNA_def_property_ui_range(prop, 0.001, 1000.0, 10, 2);
+  RNA_def_property_range(*prop, 0.0001, FLT_MAX);
+  RNA_def_property_ui_range(*prop, 0.001, 1000.0, 10, 2);
   RNA_def_property_ui_text(prop,
                            "Resolution",
                            "Maximum edge length for dynamic topology sculpting (as divisor "
@@ -1301,12 +1301,12 @@ static void rna_def_sculpt(BlenderRNA *brna)
 
   prop = RNA_def_property(srna, "symmetrize_direction", PROP_ENUM, PROP_NONE);
   RNA_def_property_flag(prop, PROP_NO_DEG_UPDATE);
-  RNA_def_property_enum_items(prop, rna_enum_symmetrize_direction_items);
+  RNA_def_property_enum_items(*prop, rna_enum_symmetrize_direction_items);
   RNA_def_property_ui_text(prop, "Direction", "Source and destination for symmetrize operator");
 
   prop = RNA_def_property(srna, "detail_refine_method", PROP_ENUM, PROP_NONE);
   RNA_def_property_enum_bitflag_sdna(prop, nullptr, "flags");
-  RNA_def_property_enum_items(prop, detail_refine_items);
+  RNA_def_property_enum_items(*prop, detail_refine_items);
   RNA_def_property_flag(prop, PROP_NO_DEG_UPDATE);
   RNA_def_property_ui_text(
       prop, "Detail Refine Method", "In dynamic-topology mode, how to add or remove mesh detail");
@@ -1314,7 +1314,7 @@ static void rna_def_sculpt(BlenderRNA *brna)
 
   prop = RNA_def_property(srna, "detail_type_method", PROP_ENUM, PROP_NONE);
   RNA_def_property_enum_bitflag_sdna(prop, nullptr, "flags");
-  RNA_def_property_enum_items(prop, detail_type_items);
+  RNA_def_property_enum_items(*prop, detail_type_items);
   RNA_def_property_flag(prop, PROP_NO_DEG_UPDATE);
   RNA_def_property_ui_text(
       prop, "Detail Type Method", "In dynamic-topology mode, how mesh detail size is calculated");
@@ -1323,13 +1323,13 @@ static void rna_def_sculpt(BlenderRNA *brna)
   prop = RNA_def_property(srna, "gravity", PROP_FLOAT, PROP_FACTOR);
   RNA_def_property_float_sdna(prop, nullptr, "gravity_factor");
   RNA_def_property_flag(prop, PROP_NO_DEG_UPDATE);
-  RNA_def_property_range(prop, 0.0f, 1.0f);
-  RNA_def_property_ui_range(prop, 0.0f, 1.0f, 0.1, 3);
+  RNA_def_property_range(*prop, 0.0f, 1.0f);
+  RNA_def_property_ui_range(*prop, 0.0f, 1.0f, 0.1, 3);
   RNA_def_property_ui_text(prop, "Gravity", "Amount of gravity after each dab");
   RNA_def_property_update(prop, NC_SCENE | ND_TOOLSETTINGS, nullptr);
 
   prop = RNA_def_property(srna, "transform_mode", PROP_ENUM, PROP_NONE);
-  RNA_def_property_enum_items(prop, sculpt_transform_mode_items);
+  RNA_def_property_enum_items(*prop, sculpt_transform_mode_items);
   RNA_def_property_flag(prop, PROP_NO_DEG_UPDATE);
   RNA_def_property_ui_text(
       prop, "Transform Mode", "How the transformation is going to be applied to the target");
@@ -1349,21 +1349,21 @@ static void rna_def_uv_sculpt(BlenderRNA *brna)
 
   srna = RNA_def_struct(brna, "UvSculpt", nullptr);
   RNA_def_struct_path_func(srna, "rna_UvSculpt_path");
-  RNA_def_struct_ui_text(srna, "UV Sculpting", "");
-  RNA_def_struct_clear_flag(srna, STRUCT_UNDO);
+  RNA_def_struct_ui_text(*srna, "UV Sculpting", "");
+  RNA_def_struct_clear_flag(*srna, STRUCT_UNDO);
 
   prop = RNA_def_property(srna, "size", PROP_INT, PROP_PIXEL_DIAMETER);
   RNA_def_property_flag(prop, PROP_NO_DEG_UPDATE);
-  RNA_def_property_ui_range(prop, 1, MAX_BRUSH_PIXEL_DIAMETER, 1, 1);
-  RNA_def_property_range(prop, 1, MAX_BRUSH_PIXEL_DIAMETER * 10);
+  RNA_def_property_ui_range(*prop, 1, MAX_BRUSH_PIXEL_DIAMETER, 1, 1);
+  RNA_def_property_range(*prop, 1, MAX_BRUSH_PIXEL_DIAMETER * 10);
   RNA_def_property_ui_text(prop, "Size", "");
   RNA_def_property_update(prop, NC_SCENE | ND_TOOLSETTINGS, nullptr);
 
   prop = RNA_def_property(srna, "strength", PROP_FLOAT, PROP_FACTOR);
   RNA_def_property_flag(prop, PROP_NO_DEG_UPDATE);
-  RNA_def_property_range(prop, 0.0f, 1.0f);
+  RNA_def_property_range(*prop, 0.0f, 1.0f);
   RNA_def_property_ui_text(prop, "Strength", "");
-  RNA_def_property_translation_context(prop, BLT_I18NCONTEXT_AMOUNT);
+  RNA_def_property_translation_context(*prop, BLT_I18NCONTEXT_AMOUNT);
   RNA_def_property_update(prop, NC_SCENE | ND_TOOLSETTINGS, nullptr);
 
   prop = RNA_def_property(srna, "curve_distance_falloff", PROP_POINTER, PROP_NONE);
@@ -1374,9 +1374,9 @@ static void rna_def_uv_sculpt(BlenderRNA *brna)
   RNA_def_property_update(prop, NC_SCENE | ND_TOOLSETTINGS, nullptr);
 
   prop = RNA_def_property(srna, "curve_distance_falloff_preset", PROP_ENUM, PROP_NONE);
-  RNA_def_property_enum_items(prop, rna_enum_brush_curve_preset_items);
+  RNA_def_property_enum_items(*prop, rna_enum_brush_curve_preset_items);
   RNA_def_property_ui_text(prop, "Falloff Curve Preset", "");
-  RNA_def_property_translation_context(prop, BLT_I18NCONTEXT_ID_CURVE_LEGACY);
+  RNA_def_property_translation_context(*prop, BLT_I18NCONTEXT_ID_CURVE_LEGACY);
   RNA_def_property_enum_funcs(prop, nullptr, "rna_UvSculpt_curve_preset_set", nullptr);
   RNA_def_property_flag(prop, PROP_NO_DEG_UPDATE);
   RNA_def_property_update(prop, NC_SCENE | ND_TOOLSETTINGS, nullptr);
@@ -1389,14 +1389,14 @@ static void rna_def_gp_paint(BlenderRNA *brna)
 
   srna = RNA_def_struct(brna, "GpPaint", "Paint");
   RNA_def_struct_path_func(srna, "rna_GpPaint_path");
-  RNA_def_struct_ui_text(srna, "Grease Pencil Paint", "");
-  RNA_def_struct_clear_flag(srna, STRUCT_UNDO);
+  RNA_def_struct_ui_text(*srna, "Grease Pencil Paint", "");
+  RNA_def_struct_clear_flag(*srna, STRUCT_UNDO);
 
   /* Use vertex color (main switch). */
   prop = RNA_def_property(srna, "color_mode", PROP_ENUM, PROP_NONE);
   RNA_def_property_enum_sdna(prop, nullptr, "mode");
   RNA_def_property_flag(prop, PROP_NO_DEG_UPDATE);
-  RNA_def_property_enum_items(prop, rna_enum_gpencil_paint_mode);
+  RNA_def_property_enum_items(*prop, rna_enum_gpencil_paint_mode);
   RNA_def_property_ui_text(prop, "Mode", "Paint Mode");
   RNA_def_property_update(prop, NC_SCENE | ND_TOOLSETTINGS, nullptr);
   RNA_def_property_clear_flag(prop, PROP_ANIMATABLE);
@@ -1408,8 +1408,8 @@ static void rna_def_gp_vertexpaint(BlenderRNA *brna)
 
   srna = RNA_def_struct(brna, "GpVertexPaint", "Paint");
   RNA_def_struct_path_func(srna, "rna_GpVertexPaint_path");
-  RNA_def_struct_ui_text(srna, "Grease Pencil Vertex Paint", "");
-  RNA_def_struct_clear_flag(srna, STRUCT_UNDO);
+  RNA_def_struct_ui_text(*srna, "Grease Pencil Vertex Paint", "");
+  RNA_def_struct_clear_flag(*srna, STRUCT_UNDO);
 }
 
 static void rna_def_gp_sculptpaint(BlenderRNA *brna)
@@ -1418,8 +1418,8 @@ static void rna_def_gp_sculptpaint(BlenderRNA *brna)
 
   srna = RNA_def_struct(brna, "GpSculptPaint", "Paint");
   RNA_def_struct_path_func(srna, "rna_GpSculptPaint_path");
-  RNA_def_struct_ui_text(srna, "Grease Pencil Sculpt Paint", "");
-  RNA_def_struct_clear_flag(srna, STRUCT_UNDO);
+  RNA_def_struct_ui_text(*srna, "Grease Pencil Sculpt Paint", "");
+  RNA_def_struct_clear_flag(*srna, STRUCT_UNDO);
 }
 
 static void rna_def_gp_weightpaint(BlenderRNA *brna)
@@ -1428,8 +1428,8 @@ static void rna_def_gp_weightpaint(BlenderRNA *brna)
 
   srna = RNA_def_struct(brna, "GpWeightPaint", "Paint");
   RNA_def_struct_path_func(srna, "rna_GpWeightPaint_path");
-  RNA_def_struct_ui_text(srna, "Grease Pencil Weight Paint", "");
-  RNA_def_struct_clear_flag(srna, STRUCT_UNDO);
+  RNA_def_struct_ui_text(*srna, "Grease Pencil Weight Paint", "");
+  RNA_def_struct_clear_flag(*srna, STRUCT_UNDO);
 }
 
 /* use for weight paint too */
@@ -1441,8 +1441,8 @@ static void rna_def_vertex_paint(BlenderRNA *brna)
   srna = RNA_def_struct(brna, "VertexPaint", "Paint");
   RNA_def_struct_sdna(srna, "VPaint");
   RNA_def_struct_path_func(srna, "rna_VertexPaint_path");
-  RNA_def_struct_ui_text(srna, "Vertex Paint", "Properties of vertex and weight paint mode");
-  RNA_def_struct_clear_flag(srna, STRUCT_UNDO);
+  RNA_def_struct_ui_text(*srna, "Vertex Paint", "Properties of vertex and weight paint mode");
+  RNA_def_struct_clear_flag(*srna, STRUCT_UNDO);
 
   /* weight paint only */
   prop = RNA_def_property(srna, "use_group_restrict", PROP_BOOLEAN, PROP_NONE);
@@ -1460,11 +1460,11 @@ static void rna_def_paint_mode(BlenderRNA *brna)
   srna = RNA_def_struct(brna, "PaintModeSettings", nullptr);
   RNA_def_struct_sdna(srna, "PaintModeSettings");
   RNA_def_struct_path_func(srna, "rna_PaintModeSettings_path");
-  RNA_def_struct_ui_text(srna, "Paint Mode", "Properties of paint mode");
-  RNA_def_struct_clear_flag(srna, STRUCT_UNDO);
+  RNA_def_struct_ui_text(*srna, "Paint Mode", "Properties of paint mode");
+  RNA_def_struct_clear_flag(*srna, STRUCT_UNDO);
 
   prop = RNA_def_property(srna, "canvas_source", PROP_ENUM, PROP_NONE);
-  RNA_def_property_enum_items(prop, rna_enum_canvas_source_items);
+  RNA_def_property_enum_items(*prop, rna_enum_canvas_source_items);
   RNA_def_property_flag(prop, PROP_CONTEXT_UPDATE);
   RNA_def_property_ui_text(prop, "Source", "Source to select canvas from");
   RNA_def_property_update(prop, 0, "rna_PaintModeSettings_canvas_source_update");
@@ -1509,15 +1509,15 @@ static void rna_def_image_paint(BlenderRNA *brna)
   srna = RNA_def_struct(brna, "ImagePaint", "Paint");
   RNA_def_struct_sdna(srna, "ImagePaintSettings");
   RNA_def_struct_path_func(srna, "rna_ImagePaintSettings_path");
-  RNA_def_struct_ui_text(srna, "Image Paint", "Properties of image and texture painting mode");
-  RNA_def_struct_clear_flag(srna, STRUCT_UNDO);
+  RNA_def_struct_ui_text(*srna, "Image Paint", "Properties of image and texture painting mode");
+  RNA_def_struct_clear_flag(*srna, STRUCT_UNDO);
 
   /* functions */
-  func = RNA_def_function(srna, "detect_data", "rna_ImaPaint_detect_data");
-  RNA_def_function_ui_description(func, "Check if required texpaint data exist");
+  func = RNA_def_function(*srna, "detect_data", "rna_ImaPaint_detect_data");
+  RNA_def_function_ui_description(*func, "Check if required texpaint data exist");
 
   /* return type */
-  RNA_def_function_return(func, RNA_def_boolean(func, "ok", true, "", ""));
+  RNA_def_function_return(func, *RNA_def_boolean(func, "ok", true, "", ""));
 
   /* booleans */
   prop = RNA_def_property(srna, "use_occlude", PROP_BOOLEAN, PROP_NONE);
@@ -1575,7 +1575,7 @@ static void rna_def_image_paint(BlenderRNA *brna)
       prop, nullptr, nullptr, nullptr, "rna_Image_no_renderresult_or_viewer_poll");
 
   prop = RNA_def_property(srna, "stencil_color", PROP_FLOAT, PROP_COLOR_GAMMA);
-  RNA_def_property_range(prop, 0.0, 1.0);
+  RNA_def_property_range(*prop, 0.0, 1.0);
   RNA_def_property_float_sdna(prop, nullptr, "stencil_col");
   RNA_def_property_flag(prop, PROP_NO_DEG_UPDATE);
   RNA_def_property_ui_text(prop, "Stencil Color", "Stencil color in the viewport");
@@ -1583,7 +1583,7 @@ static void rna_def_image_paint(BlenderRNA *brna)
 
   prop = RNA_def_property(srna, "dither", PROP_FLOAT, PROP_NONE);
   RNA_def_property_flag(prop, PROP_NO_DEG_UPDATE);
-  RNA_def_property_range(prop, 0.0, 2.0);
+  RNA_def_property_range(*prop, 0.0, 2.0);
   RNA_def_property_ui_text(prop, "Dither", "Amount of dithering when painting on byte images");
   RNA_def_property_update(prop, NC_SCENE | ND_TOOLSETTINGS, nullptr);
 
@@ -1600,13 +1600,13 @@ static void rna_def_image_paint(BlenderRNA *brna)
 
   prop = RNA_def_property(srna, "seam_bleed", PROP_INT, PROP_PIXEL);
   RNA_def_property_flag(prop, PROP_NO_DEG_UPDATE);
-  RNA_def_property_ui_range(prop, 0, 8, 1, -1);
+  RNA_def_property_ui_range(*prop, 0, 8, 1, -1);
   RNA_def_property_ui_text(
       prop, "Bleed", "Extend paint beyond the faces' UVs to reduce seams (in pixels, slower)");
 
   prop = RNA_def_property(srna, "normal_angle", PROP_INT, PROP_UNSIGNED);
   RNA_def_property_flag(prop, PROP_NO_DEG_UPDATE);
-  RNA_def_property_range(prop, 0, 90);
+  RNA_def_property_range(*prop, 0, 90);
   RNA_def_property_ui_text(
       prop, "Angle", "Paint most on faces pointing towards the view according to this angle");
 
@@ -1620,20 +1620,20 @@ static void rna_def_image_paint(BlenderRNA *brna)
                            "Size to capture the image for re-projecting",
                            0,
                            0);
-  RNA_def_property_range(prop, 512, 16384);
-  RNA_def_property_subtype(prop, PROP_PIXEL);
+  RNA_def_property_range(*prop, 512, 16384);
+  RNA_def_property_subtype(*prop, PROP_PIXEL);
   RNA_def_property_flag(prop, PROP_NO_DEG_UPDATE);
 
   prop = RNA_def_property(srna, "mode", PROP_ENUM, PROP_NONE);
   RNA_def_property_flag(prop, PROP_CONTEXT_UPDATE);
-  RNA_def_property_enum_items(prop, paint_type_items);
+  RNA_def_property_enum_items(*prop, paint_type_items);
   RNA_def_property_ui_text(prop, "Mode", "Mode of operation for projection painting");
   RNA_def_property_update(prop, NC_SCENE | ND_TOOLSETTINGS, "rna_ImaPaint_mode_update");
 
   prop = RNA_def_property(srna, "interpolation", PROP_ENUM, PROP_NONE);
   RNA_def_property_enum_sdna(prop, nullptr, "interp");
   RNA_def_property_flag(prop, PROP_CONTEXT_UPDATE);
-  RNA_def_property_enum_items(prop, paint_interp_items);
+  RNA_def_property_enum_items(*prop, paint_interp_items);
   RNA_def_property_ui_text(prop, "Interpolation", "Texture filtering type");
   RNA_def_property_update(prop, NC_SCENE | ND_TOOLSETTINGS, "rna_ImaPaint_mode_update");
 
@@ -1662,7 +1662,7 @@ static void rna_def_image_paint(BlenderRNA *brna)
   prop = RNA_def_property(srna, "clone_alpha", PROP_FLOAT, PROP_FACTOR);
   RNA_def_property_float_sdna(prop, nullptr, "clone_alpha");
   RNA_def_property_flag(prop, PROP_NO_DEG_UPDATE);
-  RNA_def_property_range(prop, 0.0f, 1.0f);
+  RNA_def_property_range(*prop, 0.0f, 1.0f);
   RNA_def_property_ui_text(prop, "Clone Alpha", "Opacity of clone image display");
   RNA_def_property_update(prop, NC_SCENE | ND_TOOLSETTINGS, nullptr);
 
@@ -1670,7 +1670,7 @@ static void rna_def_image_paint(BlenderRNA *brna)
   RNA_def_property_float_sdna(prop, nullptr, "clone_offset");
   RNA_def_property_flag(prop, PROP_NO_DEG_UPDATE);
   RNA_def_property_ui_text(prop, "Clone Offset", "");
-  RNA_def_property_ui_range(prop, -1.0f, 1.0f, 10.0f, 3);
+  RNA_def_property_ui_range(*prop, -1.0f, 1.0f, 10.0f, 3);
   RNA_def_property_update(prop, NC_SCENE | ND_TOOLSETTINGS, nullptr);
 }
 
@@ -1710,20 +1710,20 @@ static void rna_def_particle_edit(BlenderRNA *brna)
   srna = RNA_def_struct(brna, "ParticleEdit", nullptr);
   RNA_def_struct_sdna(srna, "ParticleEditSettings");
   RNA_def_struct_path_func(srna, "rna_ParticleEdit_path");
-  RNA_def_struct_ui_text(srna, "Particle Edit", "Properties of particle editing mode");
-  RNA_def_struct_clear_flag(srna, STRUCT_UNDO);
+  RNA_def_struct_ui_text(*srna, "Particle Edit", "Properties of particle editing mode");
+  RNA_def_struct_clear_flag(*srna, STRUCT_UNDO);
 
   prop = RNA_def_property(srna, "tool", PROP_ENUM, PROP_NONE);
   RNA_def_property_enum_sdna(prop, nullptr, "brushtype");
-  RNA_def_property_enum_items(prop, rna_enum_particle_edit_hair_brush_items);
+  RNA_def_property_enum_items(*prop, rna_enum_particle_edit_hair_brush_items);
   RNA_def_property_enum_funcs(
       prop, nullptr, "rna_ParticleEdit_tool_set", "rna_ParticleEdit_tool_itemf");
-  RNA_def_property_translation_context(prop, BLT_I18NCONTEXT_OPERATOR_DEFAULT);
+  RNA_def_property_translation_context(*prop, BLT_I18NCONTEXT_OPERATOR_DEFAULT);
   RNA_def_property_ui_text(prop, "Tool", "");
 
   prop = RNA_def_property(srna, "select_mode", PROP_ENUM, PROP_NONE);
   RNA_def_property_enum_bitflag_sdna(prop, nullptr, "selectmode");
-  RNA_def_property_enum_items(prop, select_mode_items);
+  RNA_def_property_enum_items(*prop, select_mode_items);
   RNA_def_property_ui_text(prop, "Selection Mode", "Particle select and display mode");
   RNA_def_property_flag(prop, PROP_CONTEXT_UPDATE);
   RNA_def_property_update(prop, NC_OBJECT | ND_DRAW, "rna_ParticleEdit_update");
@@ -1746,7 +1746,7 @@ static void rna_def_particle_edit(BlenderRNA *brna)
   prop = RNA_def_property(srna, "emitter_distance", PROP_FLOAT, PROP_DISTANCE);
   RNA_def_property_float_sdna(prop, nullptr, "emitterdist");
   RNA_def_property_flag(prop, PROP_NO_DEG_UPDATE);
-  RNA_def_property_ui_range(prop, 0.0f, 10.0f, 10, 3);
+  RNA_def_property_ui_range(*prop, 0.0f, 10.0f, 10, 3);
   RNA_def_property_ui_text(
       prop, "Emitter Distance", "Distance to keep particles away from the emitter");
 
@@ -1778,8 +1778,8 @@ static void rna_def_particle_edit(BlenderRNA *brna)
   prop = RNA_def_property(srna, "default_key_count", PROP_INT, PROP_NONE);
   RNA_def_property_int_sdna(prop, nullptr, "totaddkey");
   RNA_def_property_flag(prop, PROP_NO_DEG_UPDATE);
-  RNA_def_property_range(prop, 2, SHRT_MAX);
-  RNA_def_property_ui_range(prop, 2, 20, 10, 3);
+  RNA_def_property_range(*prop, 2, SHRT_MAX);
+  RNA_def_property_ui_range(*prop, 2, 20, 10, 3);
   RNA_def_property_ui_text(prop, "Keys", "How many keys to make new particles with");
 
   prop = RNA_def_property(srna, "brush", PROP_POINTER, PROP_NONE);
@@ -1790,12 +1790,12 @@ static void rna_def_particle_edit(BlenderRNA *brna)
   prop = RNA_def_property(srna, "display_step", PROP_INT, PROP_NONE);
   RNA_def_property_int_sdna(prop, nullptr, "draw_step");
   RNA_def_property_flag(prop, PROP_CONTEXT_UPDATE);
-  RNA_def_property_range(prop, 1, 10);
+  RNA_def_property_range(*prop, 1, 10);
   RNA_def_property_ui_text(prop, "Steps", "How many steps to display the path with");
   RNA_def_property_update(prop, NC_OBJECT | ND_DRAW, "rna_ParticleEdit_redo");
 
   prop = RNA_def_property(srna, "fade_frames", PROP_INT, PROP_NONE);
-  RNA_def_property_range(prop, 1, 100);
+  RNA_def_property_range(*prop, 1, 100);
   RNA_def_property_ui_text(prop, "Frames", "How many frames to fade");
   RNA_def_property_flag(prop, PROP_CONTEXT_UPDATE);
   RNA_def_property_update(prop, NC_OBJECT | ND_DRAW, "rna_ParticleEdit_update");
@@ -1803,7 +1803,7 @@ static void rna_def_particle_edit(BlenderRNA *brna)
   prop = RNA_def_property(srna, "type", PROP_ENUM, PROP_NONE);
   RNA_def_property_flag(prop, PROP_CONTEXT_UPDATE);
   RNA_def_property_enum_sdna(prop, nullptr, "edittype");
-  RNA_def_property_enum_items(prop, edit_type_items);
+  RNA_def_property_enum_items(*prop, edit_type_items);
   RNA_def_property_ui_text(prop, "Type", "");
   RNA_def_property_update(prop, NC_OBJECT | ND_DRAW, "rna_ParticleEdit_redo");
 
@@ -1832,36 +1832,36 @@ static void rna_def_particle_edit(BlenderRNA *brna)
   srna = RNA_def_struct(brna, "ParticleBrush", nullptr);
   RNA_def_struct_sdna(srna, "ParticleBrushData");
   RNA_def_struct_path_func(srna, "rna_ParticleBrush_path");
-  RNA_def_struct_ui_text(srna, "Particle Brush", "Particle editing brush");
+  RNA_def_struct_ui_text(*srna, "Particle Brush", "Particle editing brush");
 
   prop = RNA_def_property(srna, "size", PROP_INT, PROP_PIXEL);
   RNA_def_property_flag(prop, PROP_NO_DEG_UPDATE);
-  RNA_def_property_range(prop, 1, SHRT_MAX);
-  RNA_def_property_ui_range(prop, 1, MAX_BRUSH_PIXEL_RADIUS, 10, 3);
+  RNA_def_property_range(*prop, 1, SHRT_MAX);
+  RNA_def_property_ui_range(*prop, 1, MAX_BRUSH_PIXEL_RADIUS, 10, 3);
   RNA_def_property_ui_text(prop, "Radius", "Radius of the brush in pixels");
 
   prop = RNA_def_property(srna, "strength", PROP_FLOAT, PROP_FACTOR);
   RNA_def_property_flag(prop, PROP_NO_DEG_UPDATE);
-  RNA_def_property_range(prop, 0.001, 1.0);
+  RNA_def_property_range(*prop, 0.001, 1.0);
   RNA_def_property_ui_text(prop, "Strength", "Brush strength");
-  RNA_def_property_translation_context(prop, BLT_I18NCONTEXT_AMOUNT);
+  RNA_def_property_translation_context(*prop, BLT_I18NCONTEXT_AMOUNT);
 
   prop = RNA_def_property(srna, "count", PROP_INT, PROP_NONE);
   RNA_def_property_flag(prop, PROP_NO_DEG_UPDATE);
-  RNA_def_property_range(prop, 1, 1000);
-  RNA_def_property_ui_range(prop, 1, 100, 10, 3);
+  RNA_def_property_range(*prop, 1, 1000);
+  RNA_def_property_ui_range(*prop, 1, 100, 10, 3);
   RNA_def_property_ui_text(prop, "Count", "Particle count");
 
   prop = RNA_def_property(srna, "steps", PROP_INT, PROP_NONE);
   RNA_def_property_int_sdna(prop, nullptr, "step");
   RNA_def_property_flag(prop, PROP_NO_DEG_UPDATE);
-  RNA_def_property_range(prop, 1, SHRT_MAX);
-  RNA_def_property_ui_range(prop, 1, 50, 10, 3);
+  RNA_def_property_range(*prop, 1, SHRT_MAX);
+  RNA_def_property_ui_range(*prop, 1, 50, 10, 3);
   RNA_def_property_ui_text(prop, "Steps", "Brush steps");
 
   prop = RNA_def_property(srna, "puff_mode", PROP_ENUM, PROP_NONE);
   RNA_def_property_enum_sdna(prop, nullptr, "invert");
-  RNA_def_property_enum_items(prop, puff_mode);
+  RNA_def_property_enum_items(*prop, puff_mode);
   RNA_def_property_flag(prop, PROP_NO_DEG_UPDATE);
   RNA_def_property_ui_text(prop, "Puff Mode", "");
 
@@ -1875,7 +1875,7 @@ static void rna_def_particle_edit(BlenderRNA *brna)
 
   prop = RNA_def_property(srna, "length_mode", PROP_ENUM, PROP_NONE);
   RNA_def_property_enum_sdna(prop, nullptr, "invert");
-  RNA_def_property_enum_items(prop, length_mode);
+  RNA_def_property_enum_items(*prop, length_mode);
   RNA_def_property_flag(prop, PROP_NO_DEG_UPDATE);
   RNA_def_property_ui_text(prop, "Length Mode", "");
 
@@ -1895,7 +1895,7 @@ static void rna_def_gpencil_guides(BlenderRNA *brna)
   srna = RNA_def_struct(brna, "GPencilSculptGuide", nullptr);
   RNA_def_struct_sdna(srna, "GP_Sculpt_Guide");
   RNA_def_struct_path_func(srna, "rna_GPencilSculptGuide_path");
-  RNA_def_struct_ui_text(srna, "Grease Pencil Sculpt Guide", "Guides for drawing");
+  RNA_def_struct_ui_text(*srna, "Grease Pencil Sculpt Guide", "Guides for drawing");
 
   static const EnumPropertyItem prop_gpencil_guidetypes[] = {
       {GP_GUIDE_CIRCULAR, "CIRCULAR", 0, "Circular", "Use single point to create rings"},
@@ -1916,7 +1916,7 @@ static void rna_def_gpencil_guides(BlenderRNA *brna)
   prop = RNA_def_property(srna, "use_guide", PROP_BOOLEAN, PROP_NONE);
   RNA_def_property_boolean_sdna(prop, nullptr, "use_guide", false);
   RNA_def_property_flag(prop, PROP_NO_DEG_UPDATE);
-  RNA_def_property_boolean_default(prop, false);
+  RNA_def_property_boolean_default(*prop, false);
   RNA_def_property_ui_text(prop, "Use Guides", "Enable speed guides");
   RNA_def_property_clear_flag(prop, PROP_ANIMATABLE);
   RNA_def_property_update(prop, NC_SCENE | ND_TOOLSETTINGS, nullptr);
@@ -1924,7 +1924,7 @@ static void rna_def_gpencil_guides(BlenderRNA *brna)
   prop = RNA_def_property(srna, "use_snapping", PROP_BOOLEAN, PROP_NONE);
   RNA_def_property_boolean_sdna(prop, nullptr, "use_snapping", false);
   RNA_def_property_flag(prop, PROP_NO_DEG_UPDATE);
-  RNA_def_property_boolean_default(prop, false);
+  RNA_def_property_boolean_default(*prop, false);
   RNA_def_property_ui_text(
       prop, "Use Snapping", "Enable snapping to guides angle or spacing options");
   RNA_def_property_clear_flag(prop, PROP_ANIMATABLE);
@@ -1939,14 +1939,14 @@ static void rna_def_gpencil_guides(BlenderRNA *brna)
   prop = RNA_def_property(srna, "reference_point", PROP_ENUM, PROP_NONE);
   RNA_def_property_enum_sdna(prop, nullptr, "reference_point");
   RNA_def_property_flag(prop, PROP_NO_DEG_UPDATE);
-  RNA_def_property_enum_items(prop, prop_gpencil_guide_references);
+  RNA_def_property_enum_items(*prop, prop_gpencil_guide_references);
   RNA_def_property_ui_text(prop, "Type", "Type of speed guide");
   RNA_def_property_clear_flag(prop, PROP_ANIMATABLE);
   RNA_def_property_update(prop, NC_SCENE | ND_TOOLSETTINGS, "rna_ImaPaint_viewport_update");
 
   prop = RNA_def_property(srna, "type", PROP_ENUM, PROP_NONE);
   RNA_def_property_enum_sdna(prop, nullptr, "type");
-  RNA_def_property_enum_items(prop, prop_gpencil_guidetypes);
+  RNA_def_property_enum_items(*prop, prop_gpencil_guidetypes);
   RNA_def_property_flag(prop, PROP_NO_DEG_UPDATE);
   RNA_def_property_ui_text(prop, "Type", "Type of speed guide");
   RNA_def_property_clear_flag(prop, PROP_ANIMATABLE);
@@ -1955,7 +1955,7 @@ static void rna_def_gpencil_guides(BlenderRNA *brna)
   prop = RNA_def_property(srna, "angle", PROP_FLOAT, PROP_ANGLE);
   RNA_def_property_float_sdna(prop, nullptr, "angle");
   RNA_def_property_flag(prop, PROP_NO_DEG_UPDATE);
-  RNA_def_property_range(prop, -(M_PI * 2.0f), (M_PI * 2.0f));
+  RNA_def_property_range(*prop, -(M_PI * 2.0f), (M_PI * 2.0f));
   RNA_def_property_ui_text(prop, "Angle", "Direction of lines");
   RNA_def_property_clear_flag(prop, PROP_ANIMATABLE);
   RNA_def_property_update(prop, NC_SCENE | ND_TOOLSETTINGS, nullptr);
@@ -1963,7 +1963,7 @@ static void rna_def_gpencil_guides(BlenderRNA *brna)
   prop = RNA_def_property(srna, "angle_snap", PROP_FLOAT, PROP_ANGLE);
   RNA_def_property_float_sdna(prop, nullptr, "angle_snap");
   RNA_def_property_flag(prop, PROP_NO_DEG_UPDATE);
-  RNA_def_property_range(prop, -(M_PI * 2.0f), (M_PI * 2.0f));
+  RNA_def_property_range(*prop, -(M_PI * 2.0f), (M_PI * 2.0f));
   RNA_def_property_ui_text(prop, "Angle Snap", "Angle snapping");
   RNA_def_property_clear_flag(prop, PROP_ANIMATABLE);
   RNA_def_property_update(prop, NC_SCENE | ND_TOOLSETTINGS, nullptr);
@@ -1971,8 +1971,8 @@ static void rna_def_gpencil_guides(BlenderRNA *brna)
   prop = RNA_def_property(srna, "spacing", PROP_FLOAT, PROP_DISTANCE);
   RNA_def_property_float_sdna(prop, nullptr, "spacing");
   RNA_def_property_flag(prop, PROP_NO_DEG_UPDATE);
-  RNA_def_property_range(prop, 0.0f, FLT_MAX);
-  RNA_def_property_ui_range(prop, 0.0f, FLT_MAX, 1, 3);
+  RNA_def_property_range(*prop, 0.0f, FLT_MAX);
+  RNA_def_property_ui_range(*prop, 0.0f, FLT_MAX, 1, 3);
   RNA_def_property_ui_text(prop, "Spacing", "Guide spacing");
   RNA_def_property_clear_flag(prop, PROP_ANIMATABLE);
   RNA_def_property_update(prop, NC_SCENE | ND_TOOLSETTINGS, nullptr);
@@ -1983,8 +1983,8 @@ static void rna_def_gpencil_guides(BlenderRNA *brna)
   RNA_def_property_array(prop, 3);
   RNA_def_property_clear_flag(prop, PROP_ANIMATABLE);
   RNA_def_property_ui_text(prop, "Location", "Custom reference point for guides");
-  RNA_def_property_range(prop, -FLT_MAX, FLT_MAX);
-  RNA_def_property_ui_range(prop, -FLT_MAX, FLT_MAX, 1, 3);
+  RNA_def_property_range(*prop, -FLT_MAX, FLT_MAX);
+  RNA_def_property_ui_range(*prop, -FLT_MAX, FLT_MAX, 1, 3);
   RNA_def_property_update(prop, NC_SCENE | ND_TOOLSETTINGS, "rna_ImaPaint_viewport_update");
 }
 
@@ -1997,10 +1997,10 @@ static void rna_def_gpencil_sculpt(BlenderRNA *brna)
   srna = RNA_def_struct(brna, "GPencilSculptSettings", nullptr);
   RNA_def_struct_sdna(srna, "GP_Sculpt_Settings");
   RNA_def_struct_path_func(srna, "rna_GPencilSculptSettings_path");
-  RNA_def_struct_ui_text(srna,
+  RNA_def_struct_ui_text(*srna,
                          "GPencil Sculpt Settings",
                          "General properties for Grease Pencil stroke sculpting tools");
-  RNA_def_struct_clear_flag(srna, STRUCT_UNDO);
+  RNA_def_struct_clear_flag(*srna, STRUCT_UNDO);
 
   prop = RNA_def_property(srna, "guide", PROP_POINTER, PROP_NONE);
   RNA_def_property_struct_type(prop, "GPencilSculptGuide");
@@ -2091,7 +2091,7 @@ static void rna_def_gpencil_sculpt(BlenderRNA *brna)
   /* lock axis */
   prop = RNA_def_property(srna, "lock_axis", PROP_ENUM, PROP_NONE);
   RNA_def_property_enum_sdna(prop, nullptr, "lock_axis");
-  RNA_def_property_enum_items(prop, rna_enum_gpencil_lock_axis_items);
+  RNA_def_property_enum_items(*prop, rna_enum_gpencil_lock_axis_items);
   RNA_def_property_ui_text(prop, "Lock Axis", "");
   RNA_def_property_clear_flag(prop, PROP_ANIMATABLE);
   RNA_def_property_update(prop, NC_GPENCIL | ND_DATA, nullptr);
@@ -2100,8 +2100,8 @@ static void rna_def_gpencil_sculpt(BlenderRNA *brna)
   prop = RNA_def_property(srna, "intersection_threshold", PROP_FLOAT, PROP_NONE);
   RNA_def_property_float_sdna(prop, nullptr, "isect_threshold");
   RNA_def_property_flag(prop, PROP_NO_DEG_UPDATE);
-  RNA_def_property_range(prop, 0.0f, 10.0f);
-  RNA_def_property_float_default(prop, 0.1f);
+  RNA_def_property_range(*prop, 0.0f, 10.0f);
+  RNA_def_property_float_default(*prop, 0.1f);
   RNA_def_property_ui_text(prop, "Threshold", "Threshold for stroke intersections");
   RNA_def_property_clear_flag(prop, PROP_ANIMATABLE);
 }
@@ -2112,8 +2112,8 @@ static void rna_def_curves_sculpt(BlenderRNA *brna)
 
   srna = RNA_def_struct(brna, "CurvesSculpt", "Paint");
   RNA_def_struct_path_func(srna, "rna_CurvesSculpt_path");
-  RNA_def_struct_ui_text(srna, "Curves Sculpt Paint", "");
-  RNA_def_struct_clear_flag(srna, STRUCT_UNDO);
+  RNA_def_struct_ui_text(*srna, "Curves Sculpt Paint", "");
+  RNA_def_struct_clear_flag(*srna, STRUCT_UNDO);
 }
 
 void RNA_def_sculpt_paint(BlenderRNA *brna)

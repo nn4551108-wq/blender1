@@ -35,7 +35,7 @@ struct EditBone;
  *
  * \see #armature_bonecoll_new
  */
-BoneCollection *ANIM_bonecoll_new(const char *name) ATTR_WARN_UNUSED_RESULT;
+BoneCollection &ANIM_bonecoll_new(const char *name) ATTR_WARN_UNUSED_RESULT;
 
 /**
  * Free the bone collection.
@@ -48,20 +48,20 @@ BoneCollection *ANIM_bonecoll_new(const char *name) ATTR_WARN_UNUSED_RESULT;
  * \param do_id_user_count: Whether to update user counts for IDs referenced from IDProperties of
  * the bone collection. Needs to be false when freeing an evaluated copy, true otherwise.
  */
-void ANIM_bonecoll_free(BoneCollection *bcoll, bool do_id_user_count = true);
+void ANIM_bonecoll_free(BoneCollection &bcoll, bool do_id_user_count = true);
 
 /**
  * Recalculate the armature & bone runtime data.
  *
  * TODO: move to BKE?
  */
-void ANIM_armature_runtime_refresh(bArmature *armature);
+void ANIM_armature_runtime_refresh(bArmature &armature);
 
 /**
  * Free armature & bone runtime data.
  * TODO: move to BKE?
  */
-void ANIM_armature_runtime_free(bArmature *armature);
+void ANIM_armature_runtime_free(bArmature &armature);
 
 /**
  * Add a new bone collection to the given armature.
@@ -71,7 +71,7 @@ void ANIM_armature_runtime_free(bArmature *armature);
  *
  * The Armature owns the returned pointer.
  */
-BoneCollection *ANIM_armature_bonecoll_new(bArmature *armature,
+BoneCollection &ANIM_armature_bonecoll_new(bArmature &armature,
                                            const char *name,
                                            int parent_index = -1);
 
@@ -84,15 +84,15 @@ BoneCollection *ANIM_armature_bonecoll_new(bArmature *armature,
  * NOTE: this should not typically be used. It is only used by the library overrides system to
  * apply override operations.
  */
-BoneCollection *ANIM_armature_bonecoll_insert_copy_after(bArmature *armature_dst,
-                                                         const bArmature *armature_src,
+BoneCollection &ANIM_armature_bonecoll_insert_copy_after(bArmature &armature_dst,
+                                                         const bArmature &armature_src,
                                                          const BoneCollection *anchor_in_dst,
-                                                         const BoneCollection *bcoll_to_copy);
+                                                         const BoneCollection &bcoll_to_copy);
 
 /**
  * Remove the bone collection at `index` from the armature.
  */
-void ANIM_armature_bonecoll_remove_from_index(bArmature *armature, const int index);
+void ANIM_armature_bonecoll_remove_from_index(bArmature &armature, const int index);
 
 /**
  * Remove a bone collection from the armature.
@@ -122,7 +122,7 @@ void ANIM_armature_bonecoll_active_index_set(bArmature *armature, int bone_colle
  * Pass an empty name to clear the active bone collection. A non-existent name will also cause the
  * active bone collection to be cleared.
  */
-void ANIM_armature_bonecoll_active_name_set(bArmature *armature, const char *name);
+void ANIM_armature_bonecoll_active_name_set(bArmature &armature, const char *name);
 
 /**
  * Refresh the Armature runtime info about the active bone collection.
@@ -133,7 +133,7 @@ void ANIM_armature_bonecoll_active_name_set(bArmature *armature, const char *nam
  * collection. If that named collection cannot be found, the name will be
  * cleared.
  */
-void ANIM_armature_bonecoll_active_runtime_refresh(bArmature *armature);
+void ANIM_armature_bonecoll_active_runtime_refresh(bArmature &armature);
 
 /**
  * Determine whether the given bone collection is editable.
@@ -169,14 +169,14 @@ bool ANIM_armature_bonecoll_is_editable(const bArmature *armature, const BoneCol
  * \see animrig::armature_bonecoll_move_to_parent() to move bone
  * collections between different parents.
  */
-bool ANIM_armature_bonecoll_move_to_index(bArmature *armature, int from_index, int to_index);
+bool ANIM_armature_bonecoll_move_to_index(bArmature &armature, int from_index, int to_index);
 
 enum class MoveLocation {
   Before, /* Move to before the item at the given index. */
   After,  /* Move to after the item at the given index. */
 };
 
-int ANIM_armature_bonecoll_move_before_after_index(bArmature *armature,
+int ANIM_armature_bonecoll_move_before_after_index(bArmature &armature,
                                                    int from_index,
                                                    int to_index,
                                                    MoveLocation before_after);
@@ -192,9 +192,9 @@ int ANIM_armature_bonecoll_move_before_after_index(bArmature *armature,
  * \see animrig::armature_bonecoll_move_to_parent() to move bone
  * collections between different parents.
  */
-bool ANIM_armature_bonecoll_move(bArmature *armature, BoneCollection *bcoll, int step);
+bool ANIM_armature_bonecoll_move(bArmature &armature, const BoneCollection *bcoll, int step);
 
-BoneCollection *ANIM_armature_bonecoll_get_by_name(bArmature *armature,
+BoneCollection *ANIM_armature_bonecoll_get_by_name(bArmature &armature,
                                                    const char *name) ATTR_WARN_UNUSED_RESULT;
 
 /**
@@ -202,12 +202,12 @@ BoneCollection *ANIM_armature_bonecoll_get_by_name(bArmature *armature,
  *
  * \return the index of the bone collection, or -1 if not found.
  */
-int ANIM_armature_bonecoll_get_index_by_name(bArmature *armature,
+int ANIM_armature_bonecoll_get_index_by_name(const bArmature &armature,
                                              const char *name) ATTR_WARN_UNUSED_RESULT;
 
 void ANIM_armature_bonecoll_name_set(Main &bmain,
-                                     bArmature *armature,
-                                     BoneCollection *bcoll,
+                                     bArmature &armature,
+                                     BoneCollection &bcoll,
                                      const char *name);
 
 /**
@@ -216,7 +216,7 @@ void ANIM_armature_bonecoll_name_set(Main &bmain,
  * This marks the bone collection as 'visible'. Whether it is effectively
  * visible also depends on the visibility state of its ancestors.
  */
-void ANIM_bonecoll_show(bArmature *armature, BoneCollection *bcoll);
+void ANIM_bonecoll_show(bArmature *armature, BoneCollection &bcoll);
 
 /**
  * Hide this bone collection.
@@ -224,7 +224,7 @@ void ANIM_bonecoll_show(bArmature *armature, BoneCollection *bcoll);
  * This marks the bone collection as 'hidden'. This also effectively hides its descendants,
  * regardless of their visibility state.
  */
-void ANIM_bonecoll_hide(bArmature *armature, BoneCollection *bcoll);
+void ANIM_bonecoll_hide(bArmature *armature, BoneCollection &bcoll);
 
 /**
  * Show or hide this bone collection.
@@ -248,13 +248,13 @@ void ANIM_armature_bonecoll_solo_set(bArmature *armature, BoneCollection *bcoll,
 /**
  * Refresh the ARM_BCOLL_SOLO_ACTIVE flag.
  */
-void ANIM_armature_refresh_solo_active(bArmature *armature);
+void ANIM_armature_refresh_solo_active(bArmature &armature);
 
 /**
  * Determine whether this bone collection is visible, taking into account the visibility of its
  * ancestors and the "solo" flags that are in use.
  */
-bool ANIM_armature_bonecoll_is_visible_effectively(const bArmature *armature,
+bool ANIM_armature_bonecoll_is_visible_effectively(const bArmature &armature,
                                                    const BoneCollection *bcoll);
 
 /**
@@ -271,25 +271,25 @@ void ANIM_armature_bonecoll_is_expanded_set(BoneCollection *bcoll, bool is_expan
  * previously).
  */
 bool ANIM_armature_bonecoll_assign(BoneCollection *bcoll, Bone *bone);
-bool ANIM_armature_bonecoll_assign_editbone(BoneCollection *bcoll, EditBone *ebone);
+bool ANIM_armature_bonecoll_assign_editbone(BoneCollection *bcoll, EditBone &ebone);
 /**
  *  Keep existing membership on the destination but assign additional ones from source.
  */
-void ANIM_armature_bonecoll_assign_from_other_editbone(EditBone *dst, EditBone *src);
+void ANIM_armature_bonecoll_assign_from_other_editbone(EditBone *dst, EditBone &src);
 bool ANIM_armature_bonecoll_assign_and_move(BoneCollection *bcoll, Bone *bone);
-bool ANIM_armature_bonecoll_assign_and_move_editbone(BoneCollection *bcoll, EditBone *ebone);
+bool ANIM_armature_bonecoll_assign_and_move_editbone(BoneCollection *bcoll, EditBone &ebone);
 bool ANIM_armature_bonecoll_unassign(BoneCollection *bcoll, Bone *bone);
-bool ANIM_armature_bonecoll_unassign_editbone(BoneCollection *bcoll, EditBone *ebone);
-void ANIM_armature_bonecoll_unassign_all(Bone *bone);
-void ANIM_armature_bonecoll_unassign_all_editbone(EditBone *ebone);
+bool ANIM_armature_bonecoll_unassign_editbone(BoneCollection *bcoll, EditBone &ebone);
+void ANIM_armature_bonecoll_unassign_all(Bone &bone);
+void ANIM_armature_bonecoll_unassign_all_editbone(EditBone &ebone);
 
 /* Assign the edit bone to the armature's active collection. */
-void ANIM_armature_bonecoll_assign_active(const bArmature *armature, EditBone *ebone);
+void ANIM_armature_bonecoll_assign_active(const bArmature &armature, EditBone &ebone);
 
 /**
  * Return whether the Armature's active bone is assigned to the given bone collection.
  */
-bool ANIM_armature_bonecoll_contains_active_bone(const bArmature *armature,
+bool ANIM_armature_bonecoll_contains_active_bone(const bArmature &armature,
                                                  const BoneCollection *bcoll);
 
 /**
@@ -298,7 +298,7 @@ bool ANIM_armature_bonecoll_contains_active_bone(const bArmature *armature,
  * This is needed to transition out of armature edit mode. That removes all bones, and
  * recreates them from the edit-bones.
  */
-void ANIM_armature_bonecoll_reconstruct(bArmature *armature);
+void ANIM_armature_bonecoll_reconstruct(bArmature &armature);
 
 /*
  * Armature/Bone Layer abstractions. These functions are intended as the sole
@@ -311,7 +311,7 @@ void ANIM_armature_bonecoll_reconstruct(bArmature *armature);
  */
 
 /** Return true when any of the bone's collections is visible. */
-bool ANIM_bone_in_visible_collection(const bArmature *armature, const Bone *bone);
+bool ANIM_bone_in_visible_collection(const bArmature *armature, const Bone &bone);
 
 /**
  * Returns true when the edit-bone's collection is visible.
@@ -319,24 +319,24 @@ bool ANIM_bone_in_visible_collection(const bArmature *armature, const Bone *bone
  * \note This alone is not enough to check bone visibility since the user may have hidden the bone.
  * Use `animrig::bone_is_visible` to check bone visibility.
  */
-bool ANIM_bonecoll_is_visible_editbone(const bArmature *armature, const EditBone *ebone);
+bool ANIM_bonecoll_is_visible_editbone(const bArmature *armature, const EditBone &ebone);
 
-inline bool ANIM_bonecoll_is_visible_pchan(const bArmature *armature, const bPoseChannel *pchan)
+inline bool ANIM_bonecoll_is_visible_pchan(const bArmature &armature, const bPoseChannel &pchan)
 {
-  return ANIM_bone_in_visible_collection(armature, pchan->bone_get(*armature));
+  return ANIM_bone_in_visible_collection(&armature, *pchan.bone_get(armature));
 }
 
-inline bool ANIM_bonecoll_is_visible_actbone(const bArmature *armature)
+inline bool ANIM_bonecoll_is_visible_actbone(const bArmature &armature)
 {
-  return ANIM_bone_in_visible_collection(armature, armature->act_bone);
+  return ANIM_bone_in_visible_collection(&armature, *armature.act_bone);
 }
 
-void ANIM_armature_bonecoll_show_all(bArmature *armature);
-void ANIM_armature_bonecoll_hide_all(bArmature *armature);
+void ANIM_armature_bonecoll_show_all(bArmature &armature);
+void ANIM_armature_bonecoll_hide_all(bArmature &armature);
 
-void ANIM_armature_bonecoll_show_from_bone(bArmature *armature, const Bone *bone);
-void ANIM_armature_bonecoll_show_from_ebone(bArmature *armature, const EditBone *ebone);
-void ANIM_armature_bonecoll_show_from_pchan(bArmature *armature, const bPoseChannel *pchan);
+void ANIM_armature_bonecoll_show_from_bone(const bArmature *armature, const Bone &bone);
+void ANIM_armature_bonecoll_show_from_ebone(const bArmature *armature, const EditBone &ebone);
+void ANIM_armature_bonecoll_show_from_pchan(const bArmature &armature, const bPoseChannel &pchan);
 
 namespace animrig {
 
@@ -344,12 +344,12 @@ namespace animrig {
  * Return the index of the given collection in the armature's collection array,
  * or -1 if not found.
  */
-int armature_bonecoll_find_index(const bArmature *armature, const BoneCollection *bcoll);
+int armature_bonecoll_find_index(const bArmature &armature, const BoneCollection *bcoll);
 
 /**
  * Return the index of the given bone collection's parent, or -1 if it has no parent.
  */
-int armature_bonecoll_find_parent_index(const bArmature *armature, int bcoll_index);
+int armature_bonecoll_find_parent_index(const bArmature &armature, int bcoll_index);
 
 /**
  * Find the child number of this bone collection.
@@ -359,7 +359,7 @@ int armature_bonecoll_find_parent_index(const bArmature *armature, int bcoll_ind
  *
  * This requires a scan of the array, hence the function is called 'find' and not 'get'.
  */
-int armature_bonecoll_child_number_find(const bArmature *armature, const BoneCollection *bcoll);
+int armature_bonecoll_child_number_find(const bArmature &armature, const BoneCollection *bcoll);
 
 /**
  * Move this bone collection to a new child number.
@@ -369,21 +369,21 @@ int armature_bonecoll_child_number_find(const bArmature *armature, const BoneCol
  *
  * \see armature_bonecoll_child_number_find
  */
-int armature_bonecoll_child_number_set(bArmature *armature,
-                                       BoneCollection *bcoll,
+int armature_bonecoll_child_number_set(bArmature &armature,
+                                       const BoneCollection *bcoll,
                                        int new_child_number);
 
-bool armature_bonecoll_is_root(const bArmature *armature, int bcoll_index);
+bool armature_bonecoll_is_root(const bArmature &armature, int bcoll_index);
 
-bool armature_bonecoll_is_child_of(const bArmature *armature,
+bool armature_bonecoll_is_child_of(const bArmature &armature,
                                    int potential_parent_index,
                                    int potential_child_index);
 
-bool armature_bonecoll_is_descendant_of(const bArmature *armature,
+bool armature_bonecoll_is_descendant_of(const bArmature &armature,
                                         int potential_parent_index,
                                         int potential_descendant_index);
 
-bool bonecoll_has_children(const BoneCollection *bcoll);
+bool bonecoll_has_children(const BoneCollection &bcoll);
 
 /**
  * For each bone collection in the destination armature, copy its #BONE_COLLECTION_EXPANDED flag
@@ -447,7 +447,7 @@ int armature_bonecoll_move_to_parent(bArmature *armature,
  */
 Map<BoneCollection *, BoneCollection *> ANIM_bonecoll_array_copy_no_membership(
     BoneCollection ***bcoll_array_dst,
-    int *bcoll_array_dst_num,
+    int &bcoll_array_dst_num,
     BoneCollection **bcoll_array_src,
     int bcoll_array_src_num,
     bool do_id_user);
@@ -469,7 +469,7 @@ Map<BoneCollection *, BoneCollection *> ANIM_bonecoll_array_copy_no_membership(
  * the BoneCollections' custom properties point to, if any.
  */
 void ANIM_bonecoll_array_free(BoneCollection ***bcoll_array,
-                              int *bcoll_array_num,
+                              int &bcoll_array_num,
                               bool do_id_user);
 
 }  // namespace animrig

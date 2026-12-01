@@ -82,24 +82,24 @@ static bNodeSocket *find_matching_socket(ListBaseT<bNodeSocket> &sockets, String
   return nullptr;
 }
 
-bNodeSocket *node_group_find_input_socket(bNode *groupnode, const StringRef identifier)
+bNodeSocket *node_group_find_input_socket(bNode &groupnode, const StringRef identifier)
 {
-  return find_matching_socket(groupnode->inputs, identifier);
+  return find_matching_socket(groupnode.inputs, identifier);
 }
 
-bNodeSocket *node_group_find_output_socket(bNode *groupnode, const StringRef identifier)
+bNodeSocket *node_group_find_output_socket(bNode &groupnode, const StringRef identifier)
 {
-  return find_matching_socket(groupnode->outputs, identifier);
+  return find_matching_socket(groupnode.outputs, identifier);
 }
 
-void node_group_label(const bNodeTree * /*ntree*/, const bNode *node, MutableCStr label)
+void node_group_label(const bNodeTree & /*ntree*/, const bNode &node, MutableCStr label)
 {
-  STRNCPY(label, (node->id) ? node->id->name + 2 : IFACE_("Missing Data-Block"));
+  STRNCPY(label, (node.id) ? node.id->name + 2 : IFACE_("Missing Data-Block"));
 }
 
-int node_group_ui_class(const bNode *node)
+int node_group_ui_class(const bNode &node)
 {
-  const bNodeTree *group = reinterpret_cast<const bNodeTree *>(node->id);
+  const bNodeTree *group = reinterpret_cast<const bNodeTree *>(node.id);
   if (!group) {
     return NODE_CLASS_GROUP;
   }
@@ -142,14 +142,14 @@ int node_group_ui_class(const bNode *node)
   return NODE_CLASS_GROUP;
 }
 
-bool node_group_poll_instance(const bNode *node,
+bool node_group_poll_instance(const bNode &node,
                               const bNodeTree *nodetree,
                               const char **r_disabled_hint)
 {
-  if (!node->typeinfo->poll(node->typeinfo, nodetree, r_disabled_hint)) {
+  if (!node.typeinfo->poll(node.typeinfo, nodetree, r_disabled_hint)) {
     return false;
   }
-  const bNodeTree *grouptree = reinterpret_cast<const bNodeTree *>(node->id);
+  const bNodeTree *grouptree = reinterpret_cast<const bNodeTree *>(node.id);
   if (!grouptree) {
     return true;
   }
@@ -161,16 +161,16 @@ std::string node_group_ui_description(const bNode &node)
   if (!node.id) {
     return "";
   }
-  const bNodeTree *group = reinterpret_cast<const bNodeTree *>(node.id);
-  if (group->id.asset_data) {
-    if (group->id.asset_data->description) {
-      return group->id.asset_data->description;
+  const bNodeTree &group = *reinterpret_cast<const bNodeTree *>(node.id);
+  if (group.id.asset_data) {
+    if (group.id.asset_data->description) {
+      return group.id.asset_data->description;
     }
   }
-  if (!group->description) {
+  if (!group.description) {
     return "";
   }
-  return group->description;
+  return group.description;
 }
 
 bool bke::node_group_poll(const bNodeTree *nodetree,
@@ -199,7 +199,7 @@ bool bke::node_group_poll(const bNodeTree *nodetree,
 
   for (const bNode *node : grouptree->all_nodes()) {
     if (node->typeinfo->poll_instance &&
-        !node->typeinfo->poll_instance(node, nodetree, r_disabled_hint))
+        !node->typeinfo->poll_instance(*node, nodetree, r_disabled_hint))
     {
       return false;
     }
@@ -258,7 +258,7 @@ get_init_socket_fn(const bNodeTreeInterface &tree_interface,
         node_interface::get_item_as<bNodeTreeInterfaceSocket>(*io_item);
     const bke::bNodeSocketType &typeinfo = io_socket.socket_typeinfo();
     if (typeinfo.interface_init_socket) {
-      typeinfo.interface_init_socket(&ntree.id, &io_socket, &node, &socket, data_path);
+      typeinfo.interface_init_socket(&ntree.id, io_socket, &node, &socket, data_path);
     }
   };
 }
@@ -270,7 +270,7 @@ static BaseSocketDeclarationBuilder &build_interface_socket_declaration(
     const eNodeSocketInOut in_out,
     DeclarationListBuilder &b)
 {
-  bke::bNodeSocketType *base_typeinfo = bke::node_socket_type_find(io_socket.socket_type);
+  const bke::bNodeSocketType *base_typeinfo = bke::node_socket_type_find(io_socket.socket_type);
   eNodeSocketDatatype datatype = SOCK_CUSTOM;
 
   const UString name(io_socket.name());
@@ -563,35 +563,35 @@ void node_group_declare(NodeDeclarationBuilder &b)
 
 static void node_frame_init(bNodeTree * /*ntree*/, bNode *node)
 {
-  NodeFrame *data = MEM_new<NodeFrame>("frame node storage");
-  node->storage = data;
+  NodeFrame &data = *MEM_new<NodeFrame>("frame node storage");
+  node->storage = &data;
 
-  data->flag |= NODE_FRAME_SHRINK;
+  data.flag |= NODE_FRAME_SHRINK;
 
-  data->label_size = 20;
+  data.label_size = 20;
 }
 
 void register_node_type_frame()
 {
   /* frame type is used for all tree types, needs dynamic allocation */
-  bke::bNodeType *ntype = MEM_new<bke::bNodeType>("frame node type");
-  ntype->free_self = [](bke::bNodeType *type) { MEM_delete(type); };
+  bke::bNodeType &ntype = *MEM_new<bke::bNodeType>("frame node type");
+  ntype.free_self = [](bke::bNodeType *type) { MEM_delete(type); };
 
-  bke::node_type_base(*ntype, "NodeFrame"_ustr, NODE_FRAME);
-  ntype->ui_name = "Frame";
-  ntype->ui_description =
+  bke::node_type_base(ntype, "NodeFrame"_ustr, NODE_FRAME);
+  ntype.ui_name = "Frame";
+  ntype.ui_description =
       "Collect related nodes together in a common area. Useful for organization when the "
       "re-usability of a node group is not required";
-  ntype->nclass = NODE_CLASS_LAYOUT;
-  ntype->enum_name_legacy = "FRAME";
-  ntype->initfunc = node_frame_init;
+  ntype.nclass = NODE_CLASS_LAYOUT;
+  ntype.enum_name_legacy = "FRAME";
+  ntype.initfunc = node_frame_init;
   bke::node_type_storage(
-      *ntype, "NodeFrame", node_free_standard_storage, node_copy_standard_storage);
-  ntype->default_width = bke::NodeWidth::_160;
-  ntype->minwidth = 100;
-  ntype->maxwidth = FLT_MAX;
+      ntype, "NodeFrame", node_free_standard_storage, node_copy_standard_storage);
+  ntype.default_width = bke::NodeWidth::_160;
+  ntype.minwidth = 100;
+  ntype.maxwidth = FLT_MAX;
 
-  bke::node_register_type(*ntype);
+  bke::node_register_type(ntype);
 }
 
 /** \} */
@@ -618,17 +618,17 @@ static void node_reroute_declare(nodes::NodeDeclarationBuilder &b)
 
 static void node_reroute_init(bNodeTree * /*ntree*/, bNode *node)
 {
-  NodeReroute *data = MEM_new<NodeReroute>(__func__);
-  STRNCPY(data->type_idname, "NodeSocketColor");
-  node->storage = data;
+  NodeReroute &data = *MEM_new<NodeReroute>(__func__);
+  STRNCPY(data.type_idname, "NodeSocketColor");
+  node->storage = &data;
 }
 
-static bool node_reroute_poll_instance(const bNode *node,
+static bool node_reroute_poll_instance(const bNode &node,
                                        const bNodeTree *nodetree,
                                        const char **r_disabled_hint)
 {
-  const NodeReroute &data = *static_cast<NodeReroute *>(node->storage);
-  bke::bNodeSocketType *socket_type = bke::node_socket_type_find(data.type_idname);
+  const NodeReroute &data = *static_cast<NodeReroute *>(node.storage);
+  const bke::bNodeSocketType *socket_type = bke::node_socket_type_find(data.type_idname);
   if (!socket_type) {
     if (r_disabled_hint) {
       *r_disabled_hint = "Socket type not found";
@@ -636,7 +636,7 @@ static bool node_reroute_poll_instance(const bNode *node,
     return false;
   }
   bke::bNodeTreeType &tree_type = *nodetree->typeinfo;
-  if (tree_type.valid_socket_type && !tree_type.valid_socket_type(&tree_type, socket_type)) {
+  if (tree_type.valid_socket_type && !tree_type.valid_socket_type(&tree_type, *socket_type)) {
     if (r_disabled_hint) {
       *r_disabled_hint = "Socket type not supported";
     }
@@ -648,21 +648,21 @@ static bool node_reroute_poll_instance(const bNode *node,
 void register_node_type_reroute()
 {
   /* frame type is used for all tree types, needs dynamic allocation */
-  bke::bNodeType *ntype = MEM_new<bke::bNodeType>("frame node type");
-  ntype->free_self = [](bke::bNodeType *type) { MEM_delete(type); };
+  bke::bNodeType &ntype = *MEM_new<bke::bNodeType>("frame node type");
+  ntype.free_self = [](bke::bNodeType *type) { MEM_delete(type); };
 
-  bke::node_type_base(*ntype, "NodeReroute"_ustr, NODE_REROUTE);
-  ntype->ui_name = "Reroute";
-  ntype->ui_description =
+  bke::node_type_base(ntype, "NodeReroute"_ustr, NODE_REROUTE);
+  ntype.ui_name = "Reroute";
+  ntype.ui_description =
       "A single-socket organization tool that supports one input and multiple outputs";
-  ntype->enum_name_legacy = "REROUTE";
-  ntype->nclass = NODE_CLASS_LAYOUT;
-  ntype->declare = node_reroute_declare;
-  ntype->initfunc = node_reroute_init;
-  node_type_storage(*ntype, "NodeReroute", node_free_standard_storage, node_copy_standard_storage);
-  ntype->poll_instance = node_reroute_poll_instance;
+  ntype.enum_name_legacy = "REROUTE";
+  ntype.nclass = NODE_CLASS_LAYOUT;
+  ntype.declare = node_reroute_declare;
+  ntype.initfunc = node_reroute_init;
+  node_type_storage(ntype, "NodeReroute", node_free_standard_storage, node_copy_standard_storage);
+  ntype.poll_instance = node_reroute_poll_instance;
 
-  bke::node_register_type(*ntype);
+  bke::node_register_type(ntype);
 }
 
 struct RerouteTargetPriority {
@@ -675,7 +675,7 @@ struct RerouteTargetPriority {
   {
   }
 
-  bool operator>(const RerouteTargetPriority other)
+  bool operator>(const RerouteTargetPriority other) const
   {
     if (this->node_i == other.node_i) {
       return this->socket_in_node_i < other.socket_in_node_i;
@@ -684,11 +684,11 @@ struct RerouteTargetPriority {
   }
 };
 
-void ntree_update_reroute_nodes(bNodeTree *ntree)
+void ntree_update_reroute_nodes(bNodeTree &ntree)
 {
-  ntree->ensure_topology_cache();
+  ntree.ensure_topology_cache();
 
-  const Span<bNode *> all_reroute_nodes = ntree->nodes_by_type("NodeReroute"_ustr);
+  const Span<bNode *> all_reroute_nodes = ntree.nodes_by_type("NodeReroute"_ustr);
 
   VectorSet<int> reroute_nodes;
   for (const bNode *reroute : all_reroute_nodes) {
@@ -732,16 +732,16 @@ void ntree_update_reroute_nodes(bNodeTree *ntree)
   Array<RerouteTargetPriority> reroute_group_dst_type_priority(reroute_groups.size(),
                                                                RerouteTargetPriority{});
 
-  for (const bNodeLink *link : ntree->all_links()) {
-    const bNode *src_node = link->fromnode;
-    const bNode *dst_node = link->tonode;
+  for (const bNodeLink *link : ntree.all_links()) {
+    const bNode &src_node = *link->fromnode;
+    const bNode &dst_node = *link->tonode;
 
-    if (src_node->is_reroute() == dst_node->is_reroute()) {
+    if (src_node.is_reroute() == dst_node.is_reroute()) {
       continue;
     }
 
-    if (!dst_node->is_reroute()) {
-      const int src_reroute_i = reroute_nodes.index_of(src_node->index());
+    if (!dst_node.is_reroute()) {
+      const int src_reroute_i = reroute_nodes.index_of(src_node.index());
       const int src_reroute_root_i = reroutes_groups.find_root(src_reroute_i);
       const int src_reroute_group_i = reroute_groups.index_of(src_reroute_root_i);
 
@@ -752,25 +752,25 @@ void ntree_update_reroute_nodes(bNodeTree *ntree)
 
       reroute_group_dst_type_priority[src_reroute_group_i] = type_priority;
 
-      const bNodeSocket *dst_socket = link->tosock;
+      const bNodeSocket &dst_socket = *link->tosock;
       /* There could be a function which will choose best from
        * #dst_type_by_reroute_group and #dst_socket, but right now this match behavior as-is. */
-      dst_type_by_reroute_group[src_reroute_group_i] = dst_socket->typeinfo;
+      dst_type_by_reroute_group[src_reroute_group_i] = dst_socket.typeinfo;
       continue;
     }
 
-    BLI_assert(!src_node->is_reroute());
-    const int dst_reroute_i = reroute_nodes.index_of(dst_node->index());
+    BLI_assert(!src_node.is_reroute());
+    const int dst_reroute_i = reroute_nodes.index_of(dst_node.index());
     const int dst_reroute_root_i = reroutes_groups.find_root(dst_reroute_i);
     const int dst_reroute_group_i = reroute_groups.index_of(dst_reroute_root_i);
 
-    const bNodeSocket *src_socket = link->fromsock;
+    const bNodeSocket &src_socket = *link->fromsock;
     /* There could be a function which will choose best from
      * #src_type_by_reroute_group and #src_socket, but right now this match behavior as-is. */
-    src_type_by_reroute_group[dst_reroute_group_i] = src_socket->typeinfo;
+    src_type_by_reroute_group[dst_reroute_group_i] = src_socket.typeinfo;
   }
 
-  const Span<bNode *> all_nodes = ntree->all_nodes();
+  const Span<bNode *> all_nodes = ntree.all_nodes();
   for (const int reroute_i : reroute_nodes.index_range()) {
     const int reroute_root_i = reroutes_groups.find_root(reroute_i);
     const int reroute_group_i = reroute_groups.index_of(reroute_root_i);
@@ -786,16 +786,16 @@ void ntree_update_reroute_nodes(bNodeTree *ntree)
     if (reroute_type == nullptr) {
       const int root_node_index = reroute_nodes[reroute_root_i];
       const bNode &root_reroute = *all_nodes[root_node_index];
-      const bNodeSocket *root_socket = root_reroute.inputs.first();
-      reroute_type = root_socket->typeinfo;
+      const bNodeSocket &root_socket = *root_reroute.inputs.first();
+      reroute_type = root_socket.typeinfo;
     }
 
     const int reroute_index = reroute_nodes[reroute_i];
     bNode &reroute_node = *all_nodes[reroute_index];
-    NodeReroute *storage = static_cast<NodeReroute *>(reroute_node.storage);
-    if (reroute_type->idname != storage->type_idname) {
-      reroute_type->idname.ref().copy_utf8_truncated(storage->type_idname);
-      nodes::update_node_declaration_and_sockets(*ntree, reroute_node);
+    NodeReroute &storage = *static_cast<NodeReroute *>(reroute_node.storage);
+    if (reroute_type->idname != storage.type_idname) {
+      reroute_type->idname.ref().copy_utf8_truncated(storage.type_idname);
+      nodes::update_node_declaration_and_sockets(ntree, reroute_node);
     }
   }
 }
@@ -810,8 +810,8 @@ bool bke::node_is_connected_to_output(const bNodeTree &ntree, const bNode &node)
     }
   }
   while (!nodes_to_check.is_empty()) {
-    const bNode *next_node = nodes_to_check.pop();
-    for (const bNodeSocket *socket : next_node->output_sockets()) {
+    const bNode &next_node = *nodes_to_check.pop();
+    for (const bNodeSocket *socket : next_node.output_sockets()) {
       for (const bNodeLink *link : socket->directly_linked_links()) {
         if (link->tonode->typeinfo->nclass == NODE_CLASS_OUTPUT &&
             link->tonode->flag & NODE_DO_OUTPUT)
@@ -855,21 +855,21 @@ static void node_implicit_conversion_declare(nodes::NodeDeclarationBuilder &b)
       .align_with_previous();
 }
 
-static void node_implicit_conversion_label(const bNodeTree * /*ntree*/,
-                                           const bNode *node,
+static void node_implicit_conversion_label(const bNodeTree & /*ntree*/,
+                                           const bNode &node,
                                            MutableCStr label)
 {
-  const auto &data = *static_cast<NodeImplicitConversion *>(node->storage);
+  const auto &data = *static_cast<NodeImplicitConversion *>(node.storage);
   const bke::bNodeSocketType *socket_type = bke::node_socket_type_find(data.type_idname);
   if (!socket_type) {
-    STRNCPY(label, IFACE_(node->typeinfo->ui_name.c_str()));
+    STRNCPY(label, IFACE_(node.typeinfo->ui_name.c_str()));
     return;
   }
 
   const char *name;
   bool enum_label = RNA_enum_name(rna_enum_node_socket_data_type_items, socket_type->type, &name);
   if (!enum_label) {
-    STRNCPY(label, IFACE_(node->typeinfo->ui_name.c_str()));
+    STRNCPY(label, IFACE_(node.typeinfo->ui_name.c_str()));
     return;
   }
 
@@ -885,17 +885,17 @@ static void node_implicit_conversion_layout(ui::Layout &layout, bContext * /*C*/
 
 static void node_implicit_conversion_init(bNodeTree * /*ntree*/, bNode *node)
 {
-  NodeImplicitConversion *data = MEM_new<NodeImplicitConversion>(__func__);
-  STRNCPY(data->type_idname, "NodeSocketColor");
-  node->storage = data;
+  NodeImplicitConversion &data = *MEM_new<NodeImplicitConversion>(__func__);
+  STRNCPY(data.type_idname, "NodeSocketColor");
+  node->storage = &data;
 }
 
-static bool node_implicit_conversion_poll_instance(const bNode *node,
+static bool node_implicit_conversion_poll_instance(const bNode &node,
                                                    const bNodeTree *nodetree,
                                                    const char **r_disabled_hint)
 {
-  const auto &data = *static_cast<NodeImplicitConversion *>(node->storage);
-  bke::bNodeSocketType *socket_type = bke::node_socket_type_find(data.type_idname);
+  const auto &data = *static_cast<NodeImplicitConversion *>(node.storage);
+  const bke::bNodeSocketType *socket_type = bke::node_socket_type_find(data.type_idname);
   if (!socket_type) {
     if (r_disabled_hint) {
       *r_disabled_hint = "Socket type not found";
@@ -903,7 +903,7 @@ static bool node_implicit_conversion_poll_instance(const bNode *node,
     return false;
   }
   bke::bNodeTreeType &tree_type = *nodetree->typeinfo;
-  if (tree_type.valid_socket_type && !tree_type.valid_socket_type(&tree_type, socket_type)) {
+  if (tree_type.valid_socket_type && !tree_type.valid_socket_type(&tree_type, *socket_type)) {
     if (r_disabled_hint) {
       *r_disabled_hint = "Socket type not supported";
     }
@@ -945,24 +945,24 @@ static compositor::NodeOperation *node_implicit_conversion_compositor_operation(
 void register_node_type_implicit_conversion()
 {
   /* Adapt type node is used for all tree types, needs dynamic allocation. */
-  bke::bNodeType *ntype = MEM_new<bke::bNodeType>(__func__);
-  ntype->free_self = [](bke::bNodeType *type) { MEM_delete(type); };
+  bke::bNodeType &ntype = *MEM_new<bke::bNodeType>(__func__);
+  ntype.free_self = [](bke::bNodeType *type) { MEM_delete(type); };
 
-  bke::node_type_base(*ntype, "NodeImplicitConversion"_ustr);
-  ntype->ui_name = "Implicit Conversion";
-  ntype->ui_description = "Implicitly convert the input value to a fixed socket type";
-  ntype->nclass = NODE_CLASS_CONVERTER;
-  ntype->declare = node_implicit_conversion_declare;
-  ntype->labelfunc = node_implicit_conversion_label;
-  ntype->draw_buttons = node_implicit_conversion_layout;
-  ntype->initfunc = node_implicit_conversion_init;
+  bke::node_type_base(ntype, "NodeImplicitConversion"_ustr);
+  ntype.ui_name = "Implicit Conversion";
+  ntype.ui_description = "Implicitly convert the input value to a fixed socket type";
+  ntype.nclass = NODE_CLASS_CONVERTER;
+  ntype.declare = node_implicit_conversion_declare;
+  ntype.labelfunc = node_implicit_conversion_label;
+  ntype.draw_buttons = node_implicit_conversion_layout;
+  ntype.initfunc = node_implicit_conversion_init;
   node_type_storage(
-      *ntype, "NodeImplicitConversion", node_free_standard_storage, node_copy_standard_storage);
-  ntype->poll_instance = node_implicit_conversion_poll_instance;
-  ntype->geometry_node_execute = node_implicit_conversion_geo_exec;
-  ntype->get_compositor_operation = node_implicit_conversion_compositor_operation;
+      ntype, "NodeImplicitConversion", node_free_standard_storage, node_copy_standard_storage);
+  ntype.poll_instance = node_implicit_conversion_poll_instance;
+  ntype.geometry_node_execute = node_implicit_conversion_geo_exec;
+  ntype.get_compositor_operation = node_implicit_conversion_compositor_operation;
 
-  bke::node_register_type(*ntype);
+  bke::node_register_type(ntype);
 }
 
 /** \} */
@@ -971,9 +971,9 @@ void register_node_type_implicit_conversion()
 /** \name Node #GROUP_INPUT / #GROUP_OUTPUT
  * \{ */
 
-bNodeSocket *node_group_input_find_socket(bNode *node, const StringRef identifier)
+bNodeSocket *node_group_input_find_socket(bNode &node, const StringRef identifier)
 {
-  for (bNodeSocket &sock : node->outputs) {
+  for (bNodeSocket &sock : node.outputs) {
     if (sock.identifier == identifier) {
       return &sock;
     }
@@ -1057,7 +1057,7 @@ static bool group_input_insert_link(bke::NodeInsertLinkParams &params)
     return false;
   }
   update_node_declaration_and_sockets(params.ntree, params.node);
-  params.link.fromsock = node_group_input_find_socket(&params.node, io_socket->identifier);
+  params.link.fromsock = node_group_input_find_socket(params.node, io_socket->identifier);
 
   params.ntree.tree_interface.foreach_item([&](bNodeTreeInterfaceItem &item) {
     item.set_selected(false);
@@ -1085,7 +1085,7 @@ static bool group_output_insert_link(bke::NodeInsertLinkParams &params)
     return false;
   }
   update_node_declaration_and_sockets(params.ntree, params.node);
-  params.link.tosock = node_group_output_find_socket(&params.node, io_socket->identifier);
+  params.link.tosock = node_group_output_find_socket(params.node, io_socket->identifier);
 
   params.ntree.tree_interface.foreach_item([&](bNodeTreeInterfaceItem &item) {
     item.set_selected(false);
@@ -1111,26 +1111,26 @@ static void node_group_output_layout(ui::Layout &layout, bContext *C, PointerRNA
 void register_node_type_group_input()
 {
   /* used for all tree types, needs dynamic allocation */
-  bke::bNodeType *ntype = MEM_new<bke::bNodeType>("node type");
-  ntype->free_self = [](bke::bNodeType *type) { MEM_delete(type); };
+  bke::bNodeType &ntype = *MEM_new<bke::bNodeType>("node type");
+  ntype.free_self = [](bke::bNodeType *type) { MEM_delete(type); };
 
-  bke::node_type_base(*ntype, "NodeGroupInput"_ustr, NODE_GROUP_INPUT);
-  ntype->ui_name = "Group Input";
-  ntype->ui_description =
+  bke::node_type_base(ntype, "NodeGroupInput"_ustr, NODE_GROUP_INPUT);
+  ntype.ui_name = "Group Input";
+  ntype.ui_description =
       "Expose connected data from inside a node group as inputs to its interface";
-  ntype->enum_name_legacy = "GROUP_INPUT";
-  ntype->nclass = NODE_CLASS_INTERFACE;
-  ntype->declare = nodes::group_input_declare;
-  ntype->insert_link = nodes::group_input_insert_link;
-  ntype->draw_buttons_ex = nodes::node_group_input_layout;
-  ntype->no_muting = true;
+  ntype.enum_name_legacy = "GROUP_INPUT";
+  ntype.nclass = NODE_CLASS_INTERFACE;
+  ntype.declare = nodes::group_input_declare;
+  ntype.insert_link = nodes::group_input_insert_link;
+  ntype.draw_buttons_ex = nodes::node_group_input_layout;
+  ntype.no_muting = true;
 
-  bke::node_register_type(*ntype);
+  bke::node_register_type(ntype);
 }
 
-bNodeSocket *node_group_output_find_socket(bNode *node, const StringRef identifier)
+bNodeSocket *node_group_output_find_socket(bNode &node, const StringRef identifier)
 {
-  for (bNodeSocket &sock : node->inputs) {
+  for (bNodeSocket &sock : node.inputs) {
     if (sock.identifier == identifier) {
       return &sock;
     }
@@ -1144,8 +1144,8 @@ static void get_compositor_group_output_extra_info(blender::nodes::NodeExtraInfo
     return;
   }
 
-  SpaceNode *space_node = CTX_wm_space_node(&parameters.C);
-  if (space_node->edittree != space_node->nodetree) {
+  const SpaceNode &space_node = *CTX_wm_space_node(parameters.C);
+  if (space_node.edittree != space_node.nodetree) {
     return;
   }
 
@@ -1193,46 +1193,46 @@ static void node_group_output_extra_info(nodes::NodeExtraInfoParams &params)
 void register_node_type_group_output()
 {
   /* used for all tree types, needs dynamic allocation */
-  bke::bNodeType *ntype = MEM_new<bke::bNodeType>(__func__);
-  ntype->free_self = [](bke::bNodeType *type) { MEM_delete(type); };
+  bke::bNodeType &ntype = *MEM_new<bke::bNodeType>(__func__);
+  ntype.free_self = [](bke::bNodeType *type) { MEM_delete(type); };
 
-  bke::node_type_base(*ntype, "NodeGroupOutput"_ustr, NODE_GROUP_OUTPUT);
-  ntype->ui_name = "Group Output";
-  ntype->ui_description = "Output data from inside of a node group";
-  ntype->enum_name_legacy = "GROUP_OUTPUT";
-  ntype->nclass = NODE_CLASS_INTERFACE;
-  ntype->declare = nodes::group_output_declare;
-  ntype->insert_link = nodes::group_output_insert_link;
-  ntype->get_extra_info = node_group_output_extra_info;
-  ntype->draw_buttons_ex = nodes::node_group_output_layout;
+  bke::node_type_base(ntype, "NodeGroupOutput"_ustr, NODE_GROUP_OUTPUT);
+  ntype.ui_name = "Group Output";
+  ntype.ui_description = "Output data from inside of a node group";
+  ntype.enum_name_legacy = "GROUP_OUTPUT";
+  ntype.nclass = NODE_CLASS_INTERFACE;
+  ntype.declare = nodes::group_output_declare;
+  ntype.insert_link = nodes::group_output_insert_link;
+  ntype.get_extra_info = node_group_output_extra_info;
+  ntype.draw_buttons_ex = nodes::node_group_output_layout;
 
-  ntype->no_muting = true;
+  ntype.no_muting = true;
 
-  bke::node_register_type(*ntype);
+  bke::node_register_type(ntype);
 }
 
 static void node_comment_init(bNodeTree * /*tree*/, bNode *node)
 {
-  NodeComment *data = MEM_new<NodeComment>(__func__);
-  data->text = BLI_strdup("## Comment");
-  data->textbox_state_node.visible_lines = 5;
-  data->textbox_state_panel.visible_lines = 5;
-  node->storage = data;
+  NodeComment &data = *MEM_new<NodeComment>(__func__);
+  data.text = BLI_strdup("## Comment");
+  data.textbox_state_node.visible_lines = 5;
+  data.textbox_state_panel.visible_lines = 5;
+  node->storage = &data;
 }
 
-static void node_comment_free(bNode *node)
+static void node_comment_free(bNode &node)
 {
-  NodeComment *storage = static_cast<NodeComment *>(node->storage);
-  MEM_delete(storage->text);
-  MEM_delete(storage);
+  const NodeComment &storage = *static_cast<NodeComment *>(node.storage);
+  MEM_delete(storage.text);
+  MEM_delete(&storage);
 }
 
 static void node_comment_copy(bNodeTree * /*dest_ntree*/, bNode *dst_node, const bNode *src_node)
 {
   const NodeComment &src_data = *static_cast<NodeComment *>(src_node->storage);
-  NodeComment *dst_data = MEM_new<NodeComment>(__func__, src_data);
-  dst_data->text = BLI_strdup_null(src_data.text);
-  dst_node->storage = dst_data;
+  NodeComment &dst_data = *MEM_new<NodeComment>(__func__, src_data);
+  dst_data.text = BLI_strdup_null(src_data.text);
+  dst_node->storage = &dst_data;
 }
 
 static void node_comment_layout_ex(ui::Layout &layout, bContext * /*C*/, PointerRNA *ptr)
@@ -1250,10 +1250,12 @@ static void node_comment_blend_write(const bNodeTree & /*ntree*/,
   writer.write_string(data.text);
 }
 
-static void node_comment_blend_read(bNodeTree & /*ntree*/, bNode &node, BlendDataReader &reader)
+static void node_comment_blend_read(const bNodeTree & /*ntree*/,
+                                    bNode &node,
+                                    BlendDataReader &reader)
 {
-  NodeComment *data = static_cast<NodeComment *>(node.storage);
-  BLO_read_string(&reader, &data->text);
+  NodeComment &data = *static_cast<NodeComment *>(node.storage);
+  BLO_read_string(&reader, &data.text);
 }
 
 void register_node_type_comment()

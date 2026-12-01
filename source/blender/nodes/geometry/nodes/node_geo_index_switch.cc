@@ -152,14 +152,14 @@ static void node_layout_ex(ui::Layout &layout, bContext *C, PointerRNA *ptr)
 {
   layout.prop(ptr, "data_type", UI_ITEM_NONE, "", ICON_NONE);
   bNode &node = *static_cast<bNode *>(ptr->data);
-  NodeIndexSwitch &storage = node_storage(node);
+  const NodeIndexSwitch &storage = node_storage(node);
   if (ui::Layout *panel = layout.panel(C, "index_switch_items", false, IFACE_("Items"))) {
     panel->op("node.index_switch_item_add", IFACE_("Add Item"), ICON_ADD);
-    ui::Layout *col = &panel->column(false);
+    ui::Layout &col = panel->column(false);
     for (const int i : IndexRange(storage.items_num)) {
-      ui::Layout *row = &col->row(false);
-      row->label(node.input_socket(i + 1).name, ICON_NONE);
-      PointerRNA op_ptr = row->op("node.index_switch_item_remove", "", ICON_REMOVE);
+      ui::Layout &row = col.row(false);
+      row.label(node.input_socket(i + 1).name, ICON_NONE);
+      PointerRNA op_ptr = row.op("node.index_switch_item_remove", "", ICON_REMOVE);
       RNA_int_set(&op_ptr, "index", i);
     }
   }
@@ -174,19 +174,19 @@ static void node_operators()
 
 static void node_init(bNodeTree *tree, bNode *node)
 {
-  NodeIndexSwitch *data = MEM_new<NodeIndexSwitch>(__func__);
-  data->data_type = tree->type == NTREE_GEOMETRY ? SOCK_FLOAT : SOCK_RGBA;
-  data->next_identifier = 0;
+  NodeIndexSwitch &data = *MEM_new<NodeIndexSwitch>(__func__);
+  data.data_type = tree->type == NTREE_GEOMETRY ? SOCK_FLOAT : SOCK_RGBA;
+  data.next_identifier = 0;
 
-  BLI_assert(data->items == nullptr);
+  BLI_assert(data.items == nullptr);
   const int default_items_num = 2;
-  data->items = MEM_new_array<IndexSwitchItem>(default_items_num, __func__);
+  data.items = MEM_new_array<IndexSwitchItem>(default_items_num, __func__);
   for (const int i : IndexRange(default_items_num)) {
-    data->items[i].identifier = data->next_identifier++;
+    data.items[i].identifier = data.next_identifier++;
   }
-  data->items_num = default_items_num;
+  data.items_num = default_items_num;
 
-  node->storage = data;
+  node->storage = &data;
 }
 
 static void node_gather_link_searches(GatherLinkSearchOpParams &params)
@@ -211,9 +211,9 @@ static void node_gather_link_searches(GatherLinkSearchOpParams &params)
     }
 
     bke::bNodeTreeType &tree_type = *params.node_tree().typeinfo;
-    bke::bNodeSocketType *socket_type = bke::node_socket_type_find_static(other_type);
+    const bke::bNodeSocketType *socket_type = bke::node_socket_type_find_static(other_type);
     if (socket_type &&
-        (!tree_type.valid_socket_type || tree_type.valid_socket_type(&tree_type, socket_type)))
+        (!tree_type.valid_socket_type || tree_type.valid_socket_type(&tree_type, *socket_type)))
     {
       params.add_item(
           IFACE_("Value"),
@@ -244,7 +244,7 @@ class IndexSwitchFunction : public mf::MultiFunction {
       builder.single_input(debug_names_[i].c_str(), type);
     }
     builder.single_output("Output", type);
-    this->set_signature(&signature_);
+    this->set_signature(signature_);
   }
 
   void call(const IndexMask &mask, mf::Params params, mf::Context /*context*/) const override
@@ -448,8 +448,8 @@ static const EnumPropertyItem *data_type_items_callback(bContext * /*C*/,
   bke::bNodeTreeType *ntree_type = ntree.typeinfo;
   return enum_items_filter(
       rna_enum_node_socket_data_type_items, [&](const EnumPropertyItem &item) -> bool {
-        bke::bNodeSocketType *socket_type = bke::node_socket_type_find_static(item.value);
-        return ntree_type->valid_socket_type(ntree_type, socket_type);
+        const bke::bNodeSocketType *socket_type = bke::node_socket_type_find_static(item.value);
+        return ntree_type->valid_socket_type(ntree_type, *socket_type);
       });
 }
 
@@ -465,17 +465,17 @@ static void node_rna(StructRNA *srna)
                     data_type_items_callback);
 }
 
-static void node_free_storage(bNode *node)
+static void node_free_storage(bNode &node)
 {
-  socket_items::destruct_array<IndexSwitchItemsAccessor>(*node);
-  MEM_delete(reinterpret_cast<NodeIndexSwitch *>(node->storage));
+  socket_items::destruct_array<IndexSwitchItemsAccessor>(node);
+  MEM_delete(reinterpret_cast<NodeIndexSwitch *>(node.storage));
 }
 
 static void node_copy_storage(bNodeTree * /*dst_tree*/, bNode *dst_node, const bNode *src_node)
 {
   const NodeIndexSwitch &src_storage = node_storage(*src_node);
-  auto *dst_storage = MEM_new<NodeIndexSwitch>(__func__, dna::shallow_copy(src_storage));
-  dst_node->storage = dst_storage;
+  auto &dst_storage = *MEM_new<NodeIndexSwitch>(__func__, dna::shallow_copy(src_storage));
+  dst_node->storage = &dst_storage;
 
   socket_items::copy_array<IndexSwitchItemsAccessor>(*src_node, *dst_node);
 }
@@ -488,10 +488,10 @@ static bool node_insert_link(bke::NodeInsertLinkParams &params)
 
 static void node_blend_write(const bNodeTree & /*tree*/, const bNode &node, BlendWriter &writer)
 {
-  socket_items::blend_write<IndexSwitchItemsAccessor>(&writer, node);
+  socket_items::blend_write<IndexSwitchItemsAccessor>(writer, node);
 }
 
-static void node_blend_read(bNodeTree & /*tree*/, bNode &node, BlendDataReader &reader)
+static void node_blend_read(const bNodeTree & /*tree*/, bNode &node, BlendDataReader &reader)
 {
   socket_items::blend_read_data<IndexSwitchItemsAccessor>(&reader, node);
 }
@@ -512,7 +512,7 @@ static void register_node()
 {
   static bke::bNodeType ntype;
 
-  common_node_type_base(&ntype, "GeometryNodeIndexSwitch"_ustr, GEO_NODE_INDEX_SWITCH);
+  common_node_type_base(ntype, "GeometryNodeIndexSwitch"_ustr, GEO_NODE_INDEX_SWITCH);
   ntype.ui_name = "Index Switch";
   ntype.ui_description = "Choose between an arbitrary number of values with an index";
   ntype.enum_name_legacy = "INDEX_SWITCH";
@@ -550,11 +550,13 @@ std::unique_ptr<LazyFunction> get_index_switch_node_lazy_function(
 
 StructRNA **IndexSwitchItemsAccessor::item_srna = &RNA_IndexSwitchItem;
 
-void IndexSwitchItemsAccessor::blend_write_item(BlendWriter * /*writer*/, const ItemT & /*item*/)
+void IndexSwitchItemsAccessor::blend_write_item(const BlendWriter * /*writer*/,
+                                                const ItemT & /*item*/)
 {
 }
 
-void IndexSwitchItemsAccessor::blend_read_data_item(BlendDataReader * /*reader*/, ItemT & /*item*/)
+void IndexSwitchItemsAccessor::blend_read_data_item(const BlendDataReader * /*reader*/,
+                                                    const ItemT & /*item*/)
 {
 }
 

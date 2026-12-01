@@ -99,12 +99,12 @@ static CLG_LogRef LOG = {"seq.edit"};
 /** \name Public Context Checks
  * \{ */
 
-bool maskedit_mask_poll(bContext *C)
+bool maskedit_mask_poll(const bContext &C)
 {
   return maskedit_poll(C);
 }
 
-bool check_show_maskedit(SpaceSeq *sseq, Scene *scene)
+bool check_show_maskedit(const SpaceSeq *sseq, const Scene *scene)
 {
   if (sseq && sseq->mainb == SEQ_DRAW_IMG_IMBUF) {
     return (seq::active_mask_get(scene) != nullptr);
@@ -113,12 +113,12 @@ bool check_show_maskedit(SpaceSeq *sseq, Scene *scene)
   return false;
 }
 
-bool maskedit_poll(bContext *C)
+bool maskedit_poll(const bContext &C)
 {
-  SpaceSeq *sseq = CTX_wm_space_seq(C);
+  const SpaceSeq *sseq = CTX_wm_space_seq(C);
 
   if (sseq) {
-    Scene *scene = CTX_data_sequencer_scene(C);
+    const Scene *scene = CTX_data_sequencer_scene(&C);
     return check_show_maskedit(sseq, scene);
   }
 
@@ -136,30 +136,30 @@ bool check_show_strip(const SpaceSeq &sseq)
   return ELEM(sseq.view, SEQ_VIEW_SEQUENCE, SEQ_VIEW_SEQUENCE_PREVIEW);
 }
 
-static bool sequencer_fcurves_targets_color_strip(const FCurve *fcurve)
+static bool sequencer_fcurves_targets_color_strip(const FCurve &fcurve)
 {
-  if (!fcurve->rna_path().startswith("sequence_editor.strips_all[\"")) {
+  if (!fcurve.rna_path().startswith("sequence_editor.strips_all[\"")) {
     return false;
   }
 
-  if (!fcurve->rna_path().endswith("\"].color")) {
+  if (!fcurve.rna_path().endswith("\"].color")) {
     return false;
   }
 
   return true;
 }
 
-bool has_playback_animation(const Scene *scene)
+bool has_playback_animation(const Scene &scene)
 {
-  if (!scene->adt) {
+  if (!scene.adt) {
     return false;
   }
-  if (!scene->adt->action) {
+  if (!scene.adt->action) {
     return false;
   }
 
-  for (FCurve *fcurve : animrig::fcurves_for_assigned_action(scene->adt)) {
-    if (sequencer_fcurves_targets_color_strip(fcurve)) {
+  for (const FCurve *fcurve : animrig::fcurves_for_assigned_action(scene.adt)) {
+    if (sequencer_fcurves_targets_color_strip(*fcurve)) {
       return true;
     }
   }
@@ -175,7 +175,7 @@ bool has_playback_animation(const Scene *scene)
 
 bool sequencer_edit_poll(bContext *C)
 {
-  Scene *scene = CTX_data_sequencer_scene(C);
+  const Scene *scene = CTX_data_sequencer_scene(C);
   if (!scene) {
     return false;
   }
@@ -187,7 +187,7 @@ bool sequencer_edit_with_channel_region_poll(bContext *C)
   if (!sequencer_edit_poll(C)) {
     return false;
   }
-  ARegion *region = CTX_wm_region(C);
+  const ARegion *region = CTX_wm_region(*C);
   if (!(region && (region->regiontype == RGN_TYPE_CHANNELS))) {
     return false;
   }
@@ -219,7 +219,7 @@ bool sequencer_strip_editable_poll(bContext *C)
   }
   const Strip *strip_active = ed->act_strip;
   if (!strip_active) {
-    CTX_wm_operator_poll_msg_set(C, "No active strip");
+    CTX_wm_operator_poll_msg_set(*C, "No active strip");
     return false;
   }
   return true;
@@ -237,11 +237,11 @@ bool sequencer_strip_editable_and_selected_poll(bContext *C)
   }
   const Strip *strip_active = ed->act_strip;
   if (!strip_active) {
-    CTX_wm_operator_poll_msg_set(C, "No active strip");
+    CTX_wm_operator_poll_msg_set(*C, "No active strip");
     return false;
   }
   if ((strip_active->flag & SEQ_SELECT) == 0) {
-    CTX_wm_operator_poll_msg_set(C, "Active strip isn't selected");
+    CTX_wm_operator_poll_msg_set(*C, "Active strip isn't selected");
     return false;
   }
   return true;
@@ -249,16 +249,16 @@ bool sequencer_strip_editable_and_selected_poll(bContext *C)
 
 bool sequencer_strip_has_path_poll(bContext *C)
 {
-  Scene *scene = CTX_data_sequencer_scene(C);
+  const Scene *scene = CTX_data_sequencer_scene(C);
   if (!scene) {
-    CTX_wm_operator_poll_msg_set(C, "Context missing sequencer scene");
+    CTX_wm_operator_poll_msg_set(*C, "Context missing sequencer scene");
     return false;
   }
-  Editing *ed = seq::editing_get(scene);
+  const Editing *ed = seq::editing_get(scene);
   if (!ed) {
     return false;
   }
-  Strip *strip = ed->act_strip;
+  const Strip *strip = ed->act_strip;
   if (!strip) {
     return false;
   }
@@ -270,7 +270,7 @@ bool sequencer_view_has_preview_poll(bContext *C)
   if (!sequencer_edit_poll(C)) {
     return false;
   }
-  SpaceSeq *sseq = CTX_wm_space_seq(C);
+  const SpaceSeq *sseq = CTX_wm_space_seq(*C);
   if (sseq == nullptr) {
     return false;
   }
@@ -279,7 +279,7 @@ bool sequencer_view_has_preview_poll(bContext *C)
   {
     return false;
   }
-  ARegion *region = CTX_wm_region(C);
+  const ARegion *region = CTX_wm_region(*C);
   if (!(region && region->regiontype == RGN_TYPE_PREVIEW)) {
     return false;
   }
@@ -289,22 +289,22 @@ bool sequencer_view_has_preview_poll(bContext *C)
 
 bool sequencer_view_preview_only_poll(const bContext *C)
 {
-  Scene *scene = CTX_data_sequencer_scene(C);
+  const Scene *scene = CTX_data_sequencer_scene(C);
   if (!scene) {
     return false;
   }
-  Editing *ed = seq::editing_get(scene);
+  const Editing *ed = seq::editing_get(scene);
   if (!ed) {
     return false;
   }
-  SpaceSeq *sseq = CTX_wm_space_seq(C);
+  const SpaceSeq *sseq = CTX_wm_space_seq(*C);
   if (sseq == nullptr) {
     return false;
   }
   if (!(ELEM(sseq->view, SEQ_VIEW_PREVIEW) && (sseq->mainb == SEQ_DRAW_IMG_IMBUF))) {
     return false;
   }
-  ARegion *region = CTX_wm_region(C);
+  const ARegion *region = CTX_wm_region(*C);
   if (!(region && region->regiontype == RGN_TYPE_PREVIEW)) {
     return false;
   }
@@ -312,16 +312,16 @@ bool sequencer_view_preview_only_poll(const bContext *C)
   return true;
 }
 
-bool sequencer_view_strips_poll(bContext *C)
+bool sequencer_view_strips_poll(const bContext &C)
 {
-  SpaceSeq *sseq = CTX_wm_space_seq(C);
+  const SpaceSeq *sseq = CTX_wm_space_seq(C);
   if (sseq == nullptr) {
     return false;
   }
   if (!check_show_strip(*sseq)) {
     return false;
   }
-  ARegion *region = CTX_wm_region(C);
+  const ARegion *region = CTX_wm_region(C);
   if (!(region && region->regiontype == RGN_TYPE_WINDOW)) {
     return false;
   }
@@ -333,11 +333,11 @@ static bool sequencer_effect_poll(bContext *C)
   if (!sequencer_edit_poll(C)) {
     return false;
   }
-  Scene *scene = CTX_data_sequencer_scene(C);
-  Editing *ed = seq::editing_get(scene);
+  const Scene *scene = CTX_data_sequencer_scene(C);
+  const Editing *ed = seq::editing_get(scene);
 
   if (ed) {
-    Strip *active_strip = seq::select_active_get(scene);
+    const Strip *active_strip = seq::select_active_get(scene);
     if (active_strip && active_strip->is_effect()) {
       return true;
     }
@@ -351,15 +351,15 @@ static bool sequencer_swap_inputs_poll(bContext *C)
   if (!sequencer_edit_poll(C)) {
     return false;
   }
-  Scene *scene = CTX_data_sequencer_scene(C);
-  Strip *active_strip = seq::select_active_get(scene);
+  const Scene *scene = CTX_data_sequencer_scene(C);
+  const Strip *active_strip = seq::select_active_get(scene);
   if (active_strip && active_strip->effect_num_inputs_get() == 2) {
-    const Strip *input1 = active_strip->input1;
-    const Strip *input2 = active_strip->input2;
-    const bool inputs_fully_overlap = input1->left_handle() == input2->left_handle() &&
-                                      input1->right_handle(scene) == input2->right_handle(scene);
+    const Strip &input1 = *active_strip->input1;
+    const Strip &input2 = *active_strip->input2;
+    const bool inputs_fully_overlap = input1.left_handle() == input2.left_handle() &&
+                                      input1.right_handle(scene) == input2.right_handle(scene);
     if (seq::effect_is_transition(active_strip->type) && !inputs_fully_overlap) {
-      CTX_wm_operator_poll_msg_set(C,
+      CTX_wm_operator_poll_msg_set(*C,
                                    "Transition inputs can only be swapped if the order is "
                                    "ambiguous (i.e. if inputs fully overlap horizontally)");
       return false;
@@ -378,15 +378,15 @@ static bool sequencer_swap_inputs_poll(bContext *C)
 
 bool is_scene_time_sync_needed(const bContext &C)
 {
-  WorkSpace *workspace = CTX_wm_workspace(&C);
+  const WorkSpace *workspace = CTX_wm_workspace(C);
   if (!workspace || !workspace->sequencer_scene) {
     return false;
   }
   if ((workspace->flags & WORKSPACE_SYNC_SCENE_TIME) == 0) {
     return false;
   }
-  const SpaceSeq *sseq = CTX_wm_space_seq(&C);
-  SpaceProperties *sprop = CTX_wm_space_properties(&C);
+  const SpaceSeq *sseq = CTX_wm_space_seq(C);
+  const SpaceProperties *sprop = CTX_wm_space_properties(C);
   if (!sseq && !sprop) {
     /* We only want to start syncing the time when we're in a sequence editor,
      * or if updating strip properties.
@@ -398,14 +398,14 @@ bool is_scene_time_sync_needed(const bContext &C)
 
 bool is_scene_frame_range_from_strip_needed(const bContext &C)
 {
-  const WorkSpace *workspace = CTX_wm_workspace(&C);
+  const WorkSpace *workspace = CTX_wm_workspace(C);
   if (!workspace || !workspace->sequencer_scene) {
     return false;
   }
   if ((workspace->flags & WORKSPACE_USE_STRIP_SCENE_RANGE_FOR_PLAYBACK) == 0) {
     return false;
   }
-  const SpaceSeq *sseq = CTX_wm_space_seq(&C);
+  const SpaceSeq *sseq = CTX_wm_space_seq(C);
   /* Strip frame range playback should be triggered from all editors except the video
    * sequencer. */
   return sseq == nullptr;
@@ -413,13 +413,13 @@ bool is_scene_frame_range_from_strip_needed(const bContext &C)
 
 static Scene *get_sequencer_scene_for_time_sync(const bContext &C)
 {
-  wmWindowManager *wm = CTX_wm_manager(&C);
+  const wmWindowManager &wm = *CTX_wm_manager(C);
   bScreen *screen = ED_screen_animation_playing(wm);
   if (screen && screen->animtimer) {
-    wmTimer *wt = screen->animtimer;
-    ScreenAnimData *sad = static_cast<ScreenAnimData *>(wt->customdata);
-    if (sad->do_scene_syncing) {
-      return sad->scene;
+    wmTimer &wt = *screen->animtimer;
+    ScreenAnimData &sad = *static_cast<ScreenAnimData *>(wt.customdata);
+    if (sad.do_scene_syncing) {
+      return sad.scene;
     }
     /* If we're playing a scene that's not a sequence scene, don't try and sync. */
     return nullptr;
@@ -432,7 +432,7 @@ static Scene *get_sequencer_scene_for_time_sync(const bContext &C)
 
 std::optional<ScenePlaybackRange> get_scene_strip_frame_range(const bContext &C)
 {
-  const WorkSpace *workspace = CTX_wm_workspace(&C);
+  const WorkSpace *workspace = CTX_wm_workspace(C);
   if (workspace == nullptr) {
     return std::nullopt;
   }
@@ -440,22 +440,22 @@ std::optional<ScenePlaybackRange> get_scene_strip_frame_range(const bContext &C)
   if (!sequencer_scene) {
     return std::nullopt;
   }
-  return seq::scene_strip_frame_range_get(sequencer_scene);
+  return seq::scene_strip_frame_range_get(*sequencer_scene);
 }
 
-void sync_sequencer_scene_strip_range(Main *bmain, WorkSpace *workspace)
+void sync_sequencer_scene_strip_range(Main &bmain, WorkSpace &workspace)
 {
-  const bool use_scene_strip_range = (workspace->flags &
+  const bool use_scene_strip_range = (workspace.flags &
                                       WORKSPACE_USE_STRIP_SCENE_RANGE_FOR_PLAYBACK) != 0;
 
   /* Start from a clean state. */
-  for (Scene &scene : bmain->scenes) {
+  for (Scene &scene : bmain.scenes) {
     if (scene.ed && scene.ed->runtime) {
       scene.ed->runtime->use_scene_strip_range = false;
     }
   }
 
-  Scene *sequencer_scene = workspace->sequencer_scene;
+  Scene *sequencer_scene = workspace.sequencer_scene;
   if (sequencer_scene && sequencer_scene->ed && sequencer_scene->ed->runtime) {
     sequencer_scene->ed->runtime->use_scene_strip_range = use_scene_strip_range;
   }
@@ -468,8 +468,8 @@ void sync_active_scene_and_time_with_scene_strip(bContext &C)
     return;
   }
 
-  wmWindow *win = CTX_wm_window(&C);
-  const Strip *scene_strip = seq::scene_strip_for_time_sync_get(sequencer_scene);
+  wmWindow *win = CTX_wm_window(C);
+  const Strip *scene_strip = seq::scene_strip_for_time_sync_get(*sequencer_scene);
   if (!scene_strip || !scene_strip->scene) {
     /* No scene strip with scene found. Switch to pinned scene. */
     Main *bmain = CTX_data_main(&C);
@@ -477,8 +477,8 @@ void sync_active_scene_and_time_with_scene_strip(bContext &C)
     return;
   }
 
-  ViewLayer *view_layer = WM_window_get_active_view_layer(win);
-  Object *prev_obact = BKE_view_layer_active_object_get(view_layer);
+  const ViewLayer *view_layer = WM_window_get_active_view_layer(win);
+  const Object *prev_obact = BKE_view_layer_active_object_get(view_layer);
 
   Scene *active_scene = WM_window_get_active_scene(win);
   if (active_scene != scene_strip->scene) {
@@ -496,27 +496,27 @@ void sync_active_scene_and_time_with_scene_strip(bContext &C)
   if (camera) {
     /* Sync camera in any 3D view that uses camera view. */
     PointerRNA camera_ptr = RNA_id_pointer_create(&camera->id);
-    bScreen *screen = WM_window_get_active_screen(win);
-    for (ScrArea &area : screen->areabase) {
+    bScreen &screen = *WM_window_get_active_screen(win);
+    for (ScrArea &area : screen.areabase) {
       for (SpaceLink &sl : area.spacedata) {
         if (sl.spacetype != SPACE_VIEW3D) {
           continue;
         }
-        View3D *view3d = reinterpret_cast<View3D *>(&sl);
-        if (view3d->camera == camera) {
+        View3D &view3d = reinterpret_cast<View3D &>(sl);
+        if (view3d.camera == camera) {
           continue;
         }
         /* HACK: This should not hijack the local camera of 3d viewports. */
-        PointerRNA view3d_ptr = RNA_pointer_create_discrete(&screen->id, RNA_SpaceView3D, view3d);
+        PointerRNA view3d_ptr = RNA_pointer_create_discrete(&screen.id, RNA_SpaceView3D, &view3d);
         RNA_boolean_set(&view3d_ptr, "use_local_camera", true);
-        RNA_pointer_set(&view3d_ptr, "camera", camera_ptr);
+        RNA_pointer_set(view3d_ptr, "camera", camera_ptr);
       }
     }
   }
 
   /* Compute the scene time based on the scene strip. */
   const float frame_index = seq::give_frame_index(
-                                sequencer_scene, scene_strip, sequencer_scene->r.cfra) +
+                                sequencer_scene, *scene_strip, sequencer_scene->r.cfra) +
                             active_scene->r.sfra + scene_strip->anim_startofs;
   if (active_scene->r.flag & SCER_SHOW_SUBFRAME) {
     active_scene->r.cfra = int(frame_index);
@@ -530,15 +530,15 @@ void sync_active_scene_and_time_with_scene_strip(bContext &C)
 
   /* Try to sync the object mode of the active object. */
   if (prev_obact) {
-    Object *obact = CTX_data_active_object(&C);
+    const Object *obact = CTX_data_active_object(&C);
     if (obact && prev_obact->type == obact->type) {
       object::mode_set(&C, prev_obact->mode);
     }
   }
 
   DEG_id_tag_update(&active_scene->id, ID_RECALC_FRAME_CHANGE);
-  WM_event_add_notifier(&C, NC_WINDOW, nullptr);
-  WM_event_add_notifier(&C, NC_SCENE | ND_FRAME, nullptr);
+  WM_event_add_notifier(C, NC_WINDOW, nullptr);
+  WM_event_add_notifier(C, NC_SCENE | ND_FRAME, nullptr);
 }
 
 /** \} */
@@ -549,14 +549,14 @@ void sync_active_scene_and_time_with_scene_strip(bContext &C)
 
 static wmOperatorStatus sequencer_gap_remove_exec(bContext *C, wmOperator *op)
 {
-  Scene *scene = CTX_data_sequencer_scene(C);
+  Scene &scene = *CTX_data_sequencer_scene(C);
   const bool do_all = RNA_boolean_get(op->ptr, "all");
-  const Editing *ed = seq::editing_get(scene);
+  const Editing &ed = *seq::editing_get(&scene);
 
-  seq::edit_remove_gaps(scene, ed->current_strips(), scene->r.cfra, do_all);
+  seq::edit_remove_gaps(scene, *ed.current_strips(), scene.r.cfra, do_all);
 
-  WM_event_add_notifier(C, NC_SCENE | ND_SEQUENCER, scene);
-  DEG_id_tag_update(&scene->id, ID_RECALC_SEQUENCER_STRIPS);
+  WM_event_add_notifier(*C, NC_SCENE | ND_SEQUENCER, &scene);
+  DEG_id_tag_update(&scene.id, ID_RECALC_SEQUENCER_STRIPS);
 
   return OPERATOR_FINISHED;
 }
@@ -589,12 +589,12 @@ void SEQUENCER_OT_gap_remove(wmOperatorType *ot)
 
 static wmOperatorStatus sequencer_gap_insert_exec(bContext *C, wmOperator *op)
 {
-  Scene *scene = CTX_data_sequencer_scene(C);
+  Scene &scene = *CTX_data_sequencer_scene(C);
   const int frames = RNA_int_get(op->ptr, "frames");
-  const Editing *ed = seq::editing_get(scene);
-  seq::transform_strips_after_frame(scene, ed->current_strips(), scene->r.cfra, frames);
+  const Editing &ed = *seq::editing_get(&scene);
+  seq::transform_strips_after_frame(scene, *ed.current_strips(), scene.r.cfra, frames);
 
-  WM_event_add_notifier(C, NC_SCENE | ND_SEQUENCER, scene);
+  WM_event_add_notifier(*C, NC_SCENE | ND_SEQUENCER, &scene);
 
   return OPERATOR_FINISHED;
 }
@@ -633,7 +633,7 @@ void SEQUENCER_OT_gap_insert(wmOperatorType *ot)
 /** \name Snap Strips to the Current Frame Operator
  * \{ */
 
-static seq::Side mouse_frame_side_get(View2D *v2d, short mouse_x, int frame)
+static seq::Side mouse_frame_side_get(const View2D *v2d, short mouse_x, int frame)
 {
   int mval[2];
   float mouseloc[2];
@@ -651,14 +651,15 @@ static wmOperatorStatus sequencer_snap_exec(bContext *C, wmOperator *op)
 {
   Scene *scene = CTX_data_sequencer_scene(C);
 
-  Editing *ed = seq::editing_get(scene);
-  const ListBaseT<SeqTimelineChannel> *channels = seq::channels_displayed_get(ed);
+  Editing &ed = *seq::editing_get(scene);
+  const ListBaseT<SeqTimelineChannel> *channels = seq::channels_displayed_get(&ed);
   const bool keep_offset = RNA_boolean_get(op->ptr, "keep_offset");
   const int snap_frame = RNA_int_get(op->ptr, "frame");
   const auto snap_side = RNA_enum_get<seq::Side>(op->ptr, "side");
 
-  VectorSet<Strip *> selected = seq::query_selected_strips(ed->current_strips());
-  selected.remove_if([&](Strip *strip) { return seq::transform_is_locked(channels, strip); });
+  VectorSet<Strip *> selected = seq::query_selected_strips(*ed.current_strips());
+  selected.remove_if(
+      [&](const Strip *strip) { return seq::transform_is_locked(channels, *strip); });
 
   if (selected.is_empty()) {
     return OPERATOR_CANCELLED;
@@ -667,7 +668,7 @@ static wmOperatorStatus sequencer_snap_exec(bContext *C, wmOperator *op)
   /* Get distance from a strip to the snap frame. This is based on `snap_side`:
    * behavior feels more natural when mouse cursor on the right side of the snap frame means that
    * the whole strip ends up on the right, and left side -> whole strip on the left. */
-  auto strip_snap_delta_get = [&](Strip *strip) {
+  auto strip_snap_delta_get = [&](const Strip *strip) {
     return (snap_side == seq::Side::Right) ? snap_frame - strip->left_handle() :
                                              snap_frame - strip->right_handle(scene);
   };
@@ -713,62 +714,62 @@ static wmOperatorStatus sequencer_snap_exec(bContext *C, wmOperator *op)
   }
 
   for (Strip *strip : selected) {
-    if (!seq::transform_strip_can_be_translated(strip)) {
+    if (!seq::transform_strip_can_be_translated(*strip)) {
       continue;
     }
     const bool left_sel = strip->flag & SEQ_LEFTSEL;
     const bool right_sel = strip->flag & SEQ_RIGHTSEL;
 
     if (left_sel) {
-      strip->left_handle_set(scene,
+      strip->left_handle_set(*scene,
                              group_delta ? (strip->left_handle() + *group_delta) : snap_frame);
     }
     if (right_sel) {
       strip->right_handle_set(
-          scene, group_delta ? (strip->right_handle(scene) + *group_delta) : snap_frame);
+          *scene, group_delta ? (strip->right_handle(scene) + *group_delta) : snap_frame);
     }
 
     if (!left_sel && !right_sel) {
       seq::transform_translate_strip(
           scene, strip, group_delta ? *group_delta : strip_snap_delta_get(strip));
     }
-    seq::relations_invalidate_cache(scene, strip);
+    seq::relations_invalidate_cache(*scene, *strip);
   }
 
-  seq::transform_handle_overlap(scene, ed->current_strips(), selected, false);
+  seq::transform_handle_overlap(*scene, ed.current_strips(), selected, false);
 
   /* Recalculate bounds of effect strips, offsetting the keyframes if not snapping any handles. */
-  for (Strip *strip : selected) {
+  for (const Strip *strip : selected) {
     if (strip->is_effect()) {
       const bool either_handle_selected = (strip->flag & (SEQ_LEFTSEL | SEQ_RIGHTSEL)) != 0;
 
       if (strip->input1 && (strip->input1->flag & SEQ_SELECT)) {
         if (!either_handle_selected) {
           seq::offset_animdata(
-              scene, strip, group_delta ? *group_delta : (snap_frame - strip->left_handle()));
+              *scene, strip, group_delta ? *group_delta : (snap_frame - strip->left_handle()));
         }
       }
       else if (strip->input2 && (strip->input2->flag & SEQ_SELECT)) {
         if (!either_handle_selected) {
           seq::offset_animdata(
-              scene, strip, group_delta ? *group_delta : (snap_frame - strip->left_handle()));
+              *scene, strip, group_delta ? *group_delta : (snap_frame - strip->left_handle()));
         }
       }
     }
   }
 
   DEG_id_tag_update(&scene->id, ID_RECALC_SEQUENCER_STRIPS);
-  WM_event_add_notifier(C, NC_SCENE | ND_SEQUENCER, scene);
+  WM_event_add_notifier(*C, NC_SCENE | ND_SEQUENCER, scene);
 
   return OPERATOR_FINISHED;
 }
 
 static wmOperatorStatus sequencer_snap_invoke(bContext *C, wmOperator *op, const wmEvent *event)
 {
-  Scene *scene = CTX_data_sequencer_scene(C);
-  View2D *v2d = ui::view2d_fromcontext(C);
+  const Scene &scene = *CTX_data_sequencer_scene(C);
+  const View2D *v2d = ui::view2d_fromcontext(*C);
 
-  int snap_frame = scene->r.cfra;
+  int snap_frame = scene.r.cfra;
   RNA_int_set(op->ptr, "frame", snap_frame);
 
   auto snap_side = RNA_enum_get<seq::Side>(op->ptr, "side");
@@ -865,7 +866,7 @@ struct SlipData {
   bool clamp_warning;
 };
 
-void slip_modal_keymap(wmKeyConfig *keyconf)
+void slip_modal_keymap(wmKeyConfig &keyconf)
 {
   static const EnumPropertyItem modal_items[] = {
       {SLIP_MODAL_CONFIRM, "CONFIRM", 0, "Confirm", ""},
@@ -885,34 +886,34 @@ void slip_modal_keymap(wmKeyConfig *keyconf)
     return;
   }
 
-  keymap = WM_modalkeymap_ensure(keyconf, "Slip Modal", modal_items);
+  keymap = &WM_modalkeymap_ensure(keyconf, "Slip Modal", modal_items);
 
   /* Assign map to operators. */
   WM_modalkeymap_assign(keymap, "SEQUENCER_OT_slip");
 }
 
-static void slip_draw_status(bContext *C, const wmOperator *op)
+static void slip_draw_status(const bContext &C, const wmOperator &op)
 {
-  SlipData *data = static_cast<SlipData *>(op->customdata);
+  const SlipData &data = *static_cast<SlipData *>(op.customdata);
 
   WorkspaceStatus status(C);
 
-  status.opmodal(IFACE_("Confirm"), op->type, SLIP_MODAL_CONFIRM);
-  status.opmodal(IFACE_("Cancel"), op->type, SLIP_MODAL_CANCEL);
+  status.opmodal(IFACE_("Confirm"), *op.type, SLIP_MODAL_CONFIRM);
+  status.opmodal(IFACE_("Cancel"), *op.type, SLIP_MODAL_CANCEL);
 
-  status.opmodal(IFACE_("Precision"), op->type, SLIP_MODAL_PRECISION_ENABLE, data->precision);
+  status.opmodal(IFACE_("Precision"), *op.type, SLIP_MODAL_PRECISION_ENABLE, data.precision);
 
-  if (data->can_clamp) {
-    status.opmodal(IFACE_("Clamp"), op->type, SLIP_MODAL_CLAMP_TOGGLE, data->clamp);
+  if (data.can_clamp) {
+    status.opmodal(IFACE_("Clamp"), *op.type, SLIP_MODAL_CLAMP_TOGGLE, data.clamp);
   }
-  if (data->clamp_warning) {
+  if (data.clamp_warning) {
     status.item(TIP_("Not enough content to clamp strip(s)"), ICON_STATUS_WARNING_FILLED);
   }
 }
 
 static void slip_update_header(const Scene *scene,
                                ScrArea *area,
-                               SlipData *data,
+                               const SlipData &data,
                                const float offset)
 {
   if (area == nullptr) {
@@ -920,14 +921,14 @@ static void slip_update_header(const Scene *scene,
   }
 
   char msg[UI_MAX_DRAW_STR];
-  if (hasNumInput(&data->num_input)) {
+  if (hasNumInput(data.num_input)) {
     char num_str[NUM_STR_REP_LEN];
-    outputNumInput(&data->num_input, num_str, scene->unit);
+    outputNumInput(data.num_input, num_str, scene->unit);
     SNPRINTF_UTF8(msg, IFACE_("Slip Offset: Frames: %s"), num_str);
   }
   else {
     int frame_offset = std::trunc(offset);
-    if (data->show_subframe) {
+    if (data.show_subframe) {
       float subframe_offset_sec = (offset - std::trunc(offset)) / scene->frames_per_second();
       SNPRINTF_UTF8(msg,
                     IFACE_("Slip Offset: Frames: %d Sound Offset: %.3f"),
@@ -942,21 +943,21 @@ static void slip_update_header(const Scene *scene,
   ED_area_status_text(area, msg);
 }
 
-static SlipData *slip_data_init(bContext *C, const wmOperator *op, const wmEvent *event)
+static SlipData *slip_data_init(const bContext &C, const wmOperator &op, const wmEvent *event)
 {
-  const Scene *scene = CTX_data_sequencer_scene(C);
+  const Scene *scene = CTX_data_sequencer_scene(&C);
   const Editing *ed = seq::editing_get(scene);
   const View2D *v2d = ui::view2d_fromcontext(C);
 
   SlipData *data = MEM_new<SlipData>("slipdata");
 
   VectorSet<Strip *> strips;
-  if (RNA_boolean_get(op->ptr, "use_cursor_position") && event) {
+  if (RNA_boolean_get(op.ptr, "use_cursor_position") && event) {
     Strip *strip = strip_under_mouse_get(scene, v2d, event->mval);
     if (strip) {
       strips.add(strip);
     }
-    if (!RNA_boolean_get(op->ptr, "ignore_connections")) {
+    if (!RNA_boolean_get(op.ptr, "ignore_connections")) {
       VectorSet<Strip *> connections = seq::connected_strips_get(strip);
       for (Strip *connection : connections) {
         strips.add(connection);
@@ -964,13 +965,14 @@ static SlipData *slip_data_init(bContext *C, const wmOperator *op, const wmEvent
     }
   }
   else {
-    strips = seq::query_selected_strips(ed->current_strips());
+    strips = seq::query_selected_strips(*ed->current_strips());
   }
 
   const ListBaseT<SeqTimelineChannel> *channels = seq::channels_displayed_get(
       seq::editing_get(scene));
-  strips.remove_if([&](Strip *strip) {
-    return (seq::transform_single_image_check(strip) || seq::transform_is_locked(channels, strip));
+  strips.remove_if([&](const Strip *strip) {
+    return (seq::transform_single_image_check(*strip) ||
+            seq::transform_is_locked(channels, *strip));
   });
   if (strips.is_empty()) {
     MEM_SAFE_DELETE(data);
@@ -1012,16 +1014,16 @@ static SlipData *slip_data_init(bContext *C, const wmOperator *op, const wmEvent
 static wmOperatorStatus sequencer_slip_invoke(bContext *C, wmOperator *op, const wmEvent *event)
 {
   Scene *scene = CTX_data_sequencer_scene(C);
-  ScrArea *area = CTX_wm_area(C);
-  View2D *v2d = ui::view2d_fromcontext(C);
+  ScrArea *area = CTX_wm_area(*C);
+  const View2D *v2d = ui::view2d_fromcontext(*C);
 
-  SlipData *data = slip_data_init(C, op, event);
+  SlipData *data = slip_data_init(*C, *op, event);
   if (data == nullptr) {
     return OPERATOR_CANCELLED;
   }
   op->customdata = data;
 
-  initNumInput(&data->num_input);
+  initNumInput(data->num_input);
   ui::view2d_region_to_view(
       v2d, event->mval[0], event->mval[1], &data->init_mouse_co[0], &data->init_mouse_co[1]);
   data->precision = false;
@@ -1029,8 +1031,8 @@ static wmOperatorStatus sequencer_slip_invoke(bContext *C, wmOperator *op, const
   data->prev_mval_x = event->mval[0];
   data->virtual_mval_x = event->mval[0];
 
-  slip_draw_status(C, op);
-  slip_update_header(scene, area, data, 0.0f);
+  slip_draw_status(*C, *op);
+  slip_update_header(scene, area, *data, 0.0f);
 
   WM_event_add_modal_handler(C, op);
 
@@ -1038,7 +1040,7 @@ static wmOperatorStatus sequencer_slip_invoke(bContext *C, wmOperator *op, const
   op->type->flag |= OPTYPE_GRAB_CURSOR_X;
 
   /* Notify so we draw extensions immediately. */
-  WM_event_add_notifier(C, NC_SCENE | ND_SEQUENCER, scene);
+  WM_event_add_notifier(*C, NC_SCENE | ND_SEQUENCER, scene);
 
   G.moving |= G_TRANSFORM_SEQ;
 
@@ -1046,12 +1048,12 @@ static wmOperatorStatus sequencer_slip_invoke(bContext *C, wmOperator *op, const
 }
 
 static void slip_strips_delta(
-    bContext *C, wmOperator *op, Scene *scene, SlipData *data, const float delta)
+    bContext &C, wmOperator &op, Scene *scene, SlipData &data, const float delta)
 {
-  float new_offset = data->prev_offset + delta;
+  float new_offset = data.prev_offset + delta;
   /* Calculate rounded whole frames between offsets, which cannot be determined from `delta` alone.
    * For example, 0.9 -> 1.0 would have a `delta` of 0.1 and a `frame_delta` of 1. */
-  int frame_delta = std::trunc(new_offset) - std::trunc(data->prev_offset);
+  int frame_delta = std::trunc(new_offset) - std::trunc(data.prev_offset);
 
   float subframe_delta = 0.0f;
   /* Only apply subframe delta if the input is not an integer. */
@@ -1061,33 +1063,33 @@ static void slip_strips_delta(
     subframe_delta = delta - frame_delta;
   }
 
-  bool slip_keyframes = RNA_boolean_get(op->ptr, "slip_keyframes");
-  for (Strip *strip : data->strips) {
-    seq::time_slip_strip(scene, strip, frame_delta, subframe_delta, slip_keyframes);
-    seq::relations_invalidate_cache(scene, strip);
+  bool slip_keyframes = RNA_boolean_get(op.ptr, "slip_keyframes");
+  for (Strip *strip : data.strips) {
+    seq::time_slip_strip(scene, *strip, frame_delta, subframe_delta, slip_keyframes);
+    seq::relations_invalidate_cache(*scene, *strip);
 
     strip->runtime->flag &= ~(seq::StripRuntimeFlag::ClampedLH | seq::StripRuntimeFlag::ClampedRH);
     /* Reconstruct handle clamp state from first principles. */
-    if (data->clamp == true) {
+    if (data.clamp == true) {
       if (strip->left_handle() == strip->content_start()) {
         strip->runtime->flag |= seq::StripRuntimeFlag::ClampedLH;
       }
-      if (strip->right_handle(scene) == strip->content_end(scene)) {
+      if (strip->right_handle(scene) == strip->content_end(*scene)) {
         strip->runtime->flag |= seq::StripRuntimeFlag::ClampedRH;
       }
     }
   }
 
-  sync_active_scene_and_time_with_scene_strip(*C);
+  sync_active_scene_and_time_with_scene_strip(C);
 
-  RNA_float_set(op->ptr, "offset", new_offset);
-  data->prev_offset = new_offset;
+  RNA_float_set(op.ptr, "offset", new_offset);
+  data.prev_offset = new_offset;
 }
 
-static void slip_cleanup(bContext *C, wmOperator *op, Scene *scene)
+static void slip_cleanup(bContext &C, wmOperator &op, Scene &scene)
 {
   ScrArea *area = CTX_wm_area(C);
-  SlipData *data = static_cast<SlipData *>(op->customdata);
+  const SlipData *data = static_cast<SlipData *>(op.customdata);
 
   for (Strip *strip : data->strips) {
     strip->runtime->flag &= ~(seq::StripRuntimeFlag::ClampedLH | seq::StripRuntimeFlag::ClampedRH);
@@ -1098,23 +1100,23 @@ static void slip_cleanup(bContext *C, wmOperator *op, Scene *scene)
   if (area) {
     ED_area_status_text(area, nullptr);
   }
-  ED_workspace_status_text(C, nullptr);
-  DEG_id_tag_update(&scene->id, ID_RECALC_SEQUENCER_STRIPS);
-  WM_event_add_notifier(C, NC_SCENE | ND_SEQUENCER, scene);
+  ED_workspace_status_text(&C, nullptr);
+  DEG_id_tag_update(&scene.id, ID_RECALC_SEQUENCER_STRIPS);
+  WM_event_add_notifier(C, NC_SCENE | ND_SEQUENCER, &scene);
 
   G.moving &= ~G_TRANSFORM_SEQ;
 }
 
 /* Returns clamped offset delta relative to current strip positions,
  * which is the sum of the frame delta and the subframe delta. */
-static float slip_apply_clamp(const Scene *scene, const SlipData *data, float *r_offset)
+static float slip_apply_clamp(const Scene *scene, const SlipData &data, float &r_offset)
 {
-  float offset_delta = *r_offset - data->prev_offset;
+  float offset_delta = r_offset - data.prev_offset;
 
-  if (data->can_clamp) {
-    for (Strip *strip : data->strips) {
+  if (data.can_clamp) {
+    for (const Strip *strip : data.strips) {
       const float unclamped_start = strip->content_start() + strip->sound_offset + offset_delta;
-      const float unclamped_end = strip->content_end(scene) + strip->sound_offset + offset_delta;
+      const float unclamped_end = strip->content_end(*scene) + strip->sound_offset + offset_delta;
 
       const float left_handle = strip->left_handle();
       const float right_handle = strip->right_handle(scene);
@@ -1123,7 +1125,7 @@ static float slip_apply_clamp(const Scene *scene, const SlipData *data, float *r
 
       /* Clamp hold offsets if the option is currently enabled
        * and if there are enough frames to fill the strip. */
-      if (data->clamp && strip->source_duration() >= right_handle - left_handle) {
+      if (data.clamp && strip->source_duration() >= right_handle - left_handle) {
         if (unclamped_start > left_handle) {
           diff = left_handle - unclamped_start;
         }
@@ -1143,7 +1145,7 @@ static float slip_apply_clamp(const Scene *scene, const SlipData *data, float *r
         }
       }
 
-      *r_offset += diff;
+      r_offset += diff;
       offset_delta += diff;
     }
   }
@@ -1155,30 +1157,30 @@ static wmOperatorStatus sequencer_slip_exec(bContext *C, wmOperator *op)
 {
   Scene *scene = CTX_data_sequencer_scene(C);
 
-  SlipData *data = slip_data_init(C, op, nullptr);
+  SlipData *data = slip_data_init(*C, *op, nullptr);
   if (data == nullptr) {
     return OPERATOR_CANCELLED;
   }
   op->customdata = data;
 
   float offset = RNA_float_get(op->ptr, "offset");
-  slip_apply_clamp(scene, data, &offset);
+  slip_apply_clamp(scene, *data, offset);
 
-  slip_strips_delta(C, op, scene, data, offset);
+  slip_strips_delta(*C, *op, scene, *data, offset);
 
-  slip_cleanup(C, op, scene);
+  slip_cleanup(*C, *op, *scene);
   return OPERATOR_FINISHED;
 }
 
 static void slip_handle_num_input(
-    bContext *C, wmOperator *op, ScrArea *area, SlipData *data, Scene *scene)
+    bContext &C, wmOperator &op, ScrArea *area, SlipData &data, Scene *scene)
 {
   float offset;
-  applyNumInput(&data->num_input, &offset);
+  applyNumInput(data.num_input, &offset);
 
-  const float offset_delta = slip_apply_clamp(scene, data, &offset);
+  const float offset_delta = slip_apply_clamp(scene, data, offset);
   slip_update_header(scene, area, data, offset);
-  RNA_float_set(op->ptr, "offset", offset);
+  RNA_float_set(op.ptr, "offset", offset);
 
   slip_strips_delta(C, op, scene, data, offset_delta);
 
@@ -1187,51 +1189,51 @@ static void slip_handle_num_input(
 
 static wmOperatorStatus sequencer_slip_modal(bContext *C, wmOperator *op, const wmEvent *event)
 {
-  View2D *v2d = ui::view2d_fromcontext(C);
+  const View2D *v2d = ui::view2d_fromcontext(*C);
   Scene *scene = CTX_data_sequencer_scene(C);
-  SlipData *data = static_cast<SlipData *>(op->customdata);
-  ScrArea *area = CTX_wm_area(C);
-  const bool has_num_input = hasNumInput(&data->num_input);
+  SlipData &data = *static_cast<SlipData *>(op->customdata);
+  ScrArea *area = CTX_wm_area(*C);
+  const bool has_num_input = hasNumInput(data.num_input);
 
-  if (event->val == KM_PRESS && handleNumInput(C, &data->num_input, event)) {
-    slip_handle_num_input(C, op, area, data, scene);
+  if (event->val == KM_PRESS && handleNumInput(C, data.num_input, *event)) {
+    slip_handle_num_input(*C, *op, area, data, scene);
     return OPERATOR_RUNNING_MODAL;
   }
 
   if (event->type == EVT_MODAL_MAP) {
     switch (event->val) {
       case SLIP_MODAL_CONFIRM: {
-        slip_cleanup(C, op, scene);
+        slip_cleanup(*C, *op, *scene);
         return OPERATOR_FINISHED;
       }
       case SLIP_MODAL_CANCEL: {
-        slip_strips_delta(C, op, scene, data, -data->prev_offset);
-        slip_cleanup(C, op, scene);
+        slip_strips_delta(*C, *op, scene, data, -data.prev_offset);
+        slip_cleanup(*C, *op, *scene);
         return OPERATOR_CANCELLED;
       }
       case SLIP_MODAL_PRECISION_ENABLE:
         if (!has_num_input) {
-          data->precision = true;
+          data.precision = true;
           /* Align virtual mouse pointer with the truncated frame to avoid jumps. */
           float mouse_co[2];
-          ui::view2d_region_to_view(v2d, data->virtual_mval_x, 0.0f, &mouse_co[0], &mouse_co[1]);
-          float offset = mouse_co[0] - data->init_mouse_co[0];
+          ui::view2d_region_to_view(v2d, data.virtual_mval_x, 0.0f, &mouse_co[0], &mouse_co[1]);
+          float offset = mouse_co[0] - data.init_mouse_co[0];
           float subframe_offset = offset - std::trunc(offset);
-          data->virtual_mval_x += -subframe_offset * ui::view2d_scale_get_x(v2d);
+          data.virtual_mval_x += -subframe_offset * ui::view2d_scale_get_x(*v2d);
         }
         break;
       case SLIP_MODAL_PRECISION_DISABLE:
         if (!has_num_input) {
-          data->precision = false;
+          data.precision = false;
           /* If we exit precision mode, make sure we undo the fractional adjustments and align the
            * virtual mouse pointer. */
-          float to_nearest_frame = -(data->prev_offset - round_fl_to_int(data->prev_offset));
-          slip_strips_delta(C, op, scene, data, to_nearest_frame);
-          data->virtual_mval_x += to_nearest_frame * ui::view2d_scale_get_x(v2d);
+          float to_nearest_frame = -(data.prev_offset - round_fl_to_int(data.prev_offset));
+          slip_strips_delta(*C, *op, scene, data, to_nearest_frame);
+          data.virtual_mval_x += to_nearest_frame * ui::view2d_scale_get_x(*v2d);
         }
         break;
       case SLIP_MODAL_CLAMP_TOGGLE:
-        data->clamp = !data->clamp;
+        data.clamp = !data.clamp;
         break;
       default:
         break;
@@ -1242,33 +1244,33 @@ static wmOperatorStatus sequencer_slip_modal(bContext *C, wmOperator *op, const 
       event->val == SLIP_MODAL_CLAMP_TOGGLE)
   {
     if (!has_num_input) {
-      float mouse_x_delta = event->mval[0] - data->prev_mval_x;
-      data->prev_mval_x += mouse_x_delta;
-      if (data->precision) {
+      float mouse_x_delta = event->mval[0] - data.prev_mval_x;
+      data.prev_mval_x += mouse_x_delta;
+      if (data.precision) {
         mouse_x_delta *= 0.1f;
       }
-      data->virtual_mval_x += mouse_x_delta;
+      data.virtual_mval_x += mouse_x_delta;
 
       float mouse_co[2];
-      ui::view2d_region_to_view(v2d, data->virtual_mval_x, 0.0f, &mouse_co[0], &mouse_co[1]);
-      float offset = mouse_co[0] - data->init_mouse_co[0];
-      if (!data->precision) {
+      ui::view2d_region_to_view(v2d, data.virtual_mval_x, 0.0f, &mouse_co[0], &mouse_co[1]);
+      float offset = mouse_co[0] - data.init_mouse_co[0];
+      if (!data.precision) {
         offset = std::trunc(offset);
       }
 
       float clamped_offset = offset;
-      float clamped_offset_delta = slip_apply_clamp(scene, data, &clamped_offset);
+      float clamped_offset_delta = slip_apply_clamp(scene, data, clamped_offset);
       /* Also adjust virtual mouse pointer after clamp is applied. */
-      data->virtual_mval_x += (clamped_offset - offset) * ui::view2d_scale_get_x(v2d);
+      data.virtual_mval_x += (clamped_offset - offset) * ui::view2d_scale_get_x(*v2d);
 
-      slip_strips_delta(C, op, scene, data, clamped_offset_delta);
+      slip_strips_delta(*C, *op, scene, data, clamped_offset_delta);
       slip_update_header(scene, area, data, clamped_offset);
 
-      WM_event_add_notifier(C, NC_SCENE | ND_SEQUENCER, scene);
+      WM_event_add_notifier(*C, NC_SCENE | ND_SEQUENCER, scene);
     }
   }
 
-  slip_draw_status(C, op);
+  slip_draw_status(*C, *op);
 
   return OPERATOR_RUNNING_MODAL;
 }
@@ -1301,7 +1303,7 @@ void SEQUENCER_OT_slip(wmOperatorType *ot)
                        "Offset to the data of the strip",
                        -FLT_MAX,
                        FLT_MAX);
-  RNA_def_property_ui_range(prop, -FLT_MAX, FLT_MAX, 100, 0);
+  RNA_def_property_ui_range(*prop, -FLT_MAX, FLT_MAX, 100, 0);
   RNA_def_boolean(ot->srna,
                   "slip_keyframes",
                   false,
@@ -1327,28 +1329,28 @@ void SEQUENCER_OT_slip(wmOperatorType *ot)
 
 static wmOperatorStatus sequencer_mute_exec(bContext *C, wmOperator *op)
 {
-  Scene *scene = CTX_data_sequencer_scene(C);
+  Scene &scene = *CTX_data_sequencer_scene(C);
   VectorSet strips = all_strips_from_context(C);
 
   for (Strip *strip : strips) {
     if (!RNA_boolean_get(op->ptr, "unselected")) {
       if (strip->flag & SEQ_SELECT) {
         strip->flag |= SEQ_MUTE;
-        seq::relations_invalidate_cache(scene, strip);
+        seq::relations_invalidate_cache(scene, *strip);
       }
     }
     else {
       if ((strip->flag & SEQ_SELECT) == 0) {
         strip->flag |= SEQ_MUTE;
-        seq::relations_invalidate_cache(scene, strip);
+        seq::relations_invalidate_cache(scene, *strip);
       }
     }
   }
 
   sync_active_scene_and_time_with_scene_strip(*C);
 
-  DEG_id_tag_update(&scene->id, ID_RECALC_SEQUENCER_STRIPS);
-  WM_event_add_notifier(C, NC_SCENE | ND_SEQUENCER, scene);
+  DEG_id_tag_update(&scene.id, ID_RECALC_SEQUENCER_STRIPS);
+  WM_event_add_notifier(*C, NC_SCENE | ND_SEQUENCER, &scene);
 
   return OPERATOR_FINISHED;
 }
@@ -1379,36 +1381,36 @@ void SEQUENCER_OT_mute(wmOperatorType *ot)
 
 static wmOperatorStatus sequencer_unmute_exec(bContext *C, wmOperator *op)
 {
-  Scene *scene = CTX_data_sequencer_scene(C);
-  Editing *ed = seq::editing_get(scene);
-  ARegion *region = CTX_wm_region(C);
+  Scene &scene = *CTX_data_sequencer_scene(C);
+  Editing &ed = *seq::editing_get(&scene);
+  const ARegion *region = CTX_wm_region(*C);
   const bool is_preview = region && (region->regiontype == RGN_TYPE_PREVIEW) &&
                           sequencer_view_preview_only_poll(C);
-  for (Strip &strip : *ed->current_strips()) {
+  for (Strip &strip : *ed.current_strips()) {
     if (is_preview) {
-      if (strip.intersects_frame(scene, scene->r.cfra) && strip.type != STRIP_TYPE_SOUND) {
+      if (strip.intersects_frame(&scene, scene.r.cfra) && strip.type != STRIP_TYPE_SOUND) {
         strip.flag &= ~SEQ_MUTE;
-        seq::relations_invalidate_cache(scene, &strip);
+        seq::relations_invalidate_cache(scene, strip);
       }
     }
     else if (!RNA_boolean_get(op->ptr, "unselected")) {
       if (strip.flag & SEQ_SELECT) {
         strip.flag &= ~SEQ_MUTE;
-        seq::relations_invalidate_cache(scene, &strip);
+        seq::relations_invalidate_cache(scene, strip);
       }
     }
     else {
       if ((strip.flag & SEQ_SELECT) == 0) {
         strip.flag &= ~SEQ_MUTE;
-        seq::relations_invalidate_cache(scene, &strip);
+        seq::relations_invalidate_cache(scene, strip);
       }
     }
   }
 
   sync_active_scene_and_time_with_scene_strip(*C);
 
-  DEG_id_tag_update(&scene->id, ID_RECALC_SEQUENCER_STRIPS);
-  WM_event_add_notifier(C, NC_SCENE | ND_SEQUENCER, scene);
+  DEG_id_tag_update(&scene.id, ID_RECALC_SEQUENCER_STRIPS);
+  WM_event_add_notifier(*C, NC_SCENE | ND_SEQUENCER, &scene);
 
   return OPERATOR_FINISHED;
 }
@@ -1443,15 +1445,15 @@ void SEQUENCER_OT_unmute(wmOperatorType *ot)
 static wmOperatorStatus sequencer_lock_exec(bContext *C, wmOperator * /*op*/)
 {
   Scene *scene = CTX_data_sequencer_scene(C);
-  Editing *ed = seq::editing_get(scene);
+  Editing &ed = *seq::editing_get(scene);
 
-  for (Strip &strip : *ed->current_strips()) {
+  for (Strip &strip : *ed.current_strips()) {
     if (strip.flag & SEQ_SELECT) {
       strip.flag |= SEQ_LOCK;
     }
   }
 
-  WM_event_add_notifier(C, NC_SCENE | ND_SEQUENCER, scene);
+  WM_event_add_notifier(*C, NC_SCENE | ND_SEQUENCER, scene);
 
   return OPERATOR_FINISHED;
 }
@@ -1480,15 +1482,15 @@ void SEQUENCER_OT_lock(wmOperatorType *ot)
 static wmOperatorStatus sequencer_unlock_exec(bContext *C, wmOperator * /*op*/)
 {
   Scene *scene = CTX_data_sequencer_scene(C);
-  Editing *ed = seq::editing_get(scene);
+  Editing &ed = *seq::editing_get(scene);
 
-  for (Strip &strip : *ed->current_strips()) {
+  for (Strip &strip : *ed.current_strips()) {
     if (strip.flag & SEQ_SELECT) {
       strip.flag &= ~SEQ_LOCK;
     }
   }
 
-  WM_event_add_notifier(C, NC_SCENE | ND_SEQUENCER, scene);
+  WM_event_add_notifier(*C, NC_SCENE | ND_SEQUENCER, scene);
 
   return OPERATOR_FINISHED;
 }
@@ -1517,8 +1519,8 @@ void SEQUENCER_OT_unlock(wmOperatorType *ot)
 static wmOperatorStatus sequencer_connect_exec(bContext *C, wmOperator *op)
 {
   Scene *scene = CTX_data_sequencer_scene(C);
-  Editing *ed = seq::editing_get(scene);
-  ListBaseT<Strip> *active_seqbase = seq::active_seqbase_get(ed);
+  const Editing *ed = seq::editing_get(scene);
+  ListBaseT<Strip> &active_seqbase = *seq::active_seqbase_get(ed);
 
   VectorSet<Strip *> selected = seq::query_selected_strips(active_seqbase);
 
@@ -1534,7 +1536,7 @@ static wmOperatorStatus sequencer_connect_exec(bContext *C, wmOperator *op)
     seq::connect(selected);
   }
 
-  WM_event_add_notifier(C, NC_SCENE | ND_SEQUENCER, scene);
+  WM_event_add_notifier(*C, NC_SCENE | ND_SEQUENCER, scene);
   return OPERATOR_FINISHED;
 }
 
@@ -1561,13 +1563,13 @@ void SEQUENCER_OT_connect(wmOperatorType *ot)
 static wmOperatorStatus sequencer_disconnect_exec(bContext *C, wmOperator * /*op*/)
 {
   Scene *scene = CTX_data_sequencer_scene(C);
-  Editing *ed = seq::editing_get(scene);
-  ListBaseT<Strip> *active_seqbase = seq::active_seqbase_get(ed);
+  const Editing *ed = seq::editing_get(scene);
+  ListBaseT<Strip> &active_seqbase = *seq::active_seqbase_get(ed);
 
   VectorSet<Strip *> selected = seq::query_selected_strips(active_seqbase);
 
   if (seq::disconnect(selected)) {
-    WM_event_add_notifier(C, NC_SCENE | ND_SEQUENCER, scene);
+    WM_event_add_notifier(*C, NC_SCENE | ND_SEQUENCER, scene);
     return OPERATOR_FINISHED;
   }
   return OPERATOR_CANCELLED;
@@ -1595,24 +1597,24 @@ static wmOperatorStatus sequencer_reload_exec(bContext *C, wmOperator *op)
 {
   Main *bmain = CTX_data_main(C);
   Scene *scene = CTX_data_sequencer_scene(C);
-  Editing *ed = seq::editing_get(scene);
+  Editing &ed = *seq::editing_get(scene);
   const bool adjust_length = RNA_boolean_get(op->ptr, "adjust_length");
 
   VectorSet<Strip *> reloaded_strips;
-  for (Strip &strip : *ed->current_strips()) {
+  for (Strip &strip : *ed.current_strips()) {
     if (strip.flag & SEQ_SELECT) {
-      seq::add_reload_new_file(bmain, scene, &strip, !adjust_length);
-      seq::thumbnail_cache_invalidate_strip(scene, &strip);
+      seq::add_reload_new_file(bmain, scene, strip, !adjust_length);
+      seq::thumbnail_cache_invalidate_strip(scene, strip);
 
       reloaded_strips.add(&strip);
     }
   }
 
   if (adjust_length) {
-    seq::transform_handle_overlap(scene, ed->current_strips(), reloaded_strips, false);
+    seq::transform_handle_overlap(*scene, ed.current_strips(), reloaded_strips, false);
   }
 
-  WM_event_add_notifier(C, NC_SCENE | ND_SEQUENCER, scene);
+  WM_event_add_notifier(*C, NC_SCENE | ND_SEQUENCER, scene);
 
   return OPERATOR_FINISHED;
 }
@@ -1661,7 +1663,7 @@ static wmOperatorStatus sequencer_refresh_all_exec(bContext *C, wmOperator * /*o
 
   seq::relations_refresh_all(scene);
 
-  WM_event_add_notifier(C, NC_SCENE | ND_SEQUENCER, scene);
+  WM_event_add_notifier(*C, NC_SCENE | ND_SEQUENCER, scene);
 
   return OPERATOR_FINISHED;
 }
@@ -1705,17 +1707,17 @@ VectorSet<Strip *> strip_effect_get_new_inputs(const Scene *scene,
                                                StripType effect_type,
                                                bool ignore_active)
 {
-  Editing *ed = seq::editing_get(scene);
-  VectorSet<Strip *> inputs = seq::query_selected_strips(ed->current_strips());
+  Editing &ed = *seq::editing_get(scene);
+  VectorSet<Strip *> inputs = seq::query_selected_strips(*ed.current_strips());
   /* Ignore sound strips for now (avoids unnecessary errors when connected strips are
    * selected together, and the intent to operate on strips with video content is clear). */
-  inputs.remove_if([&](Strip *strip) { return strip->type == STRIP_TYPE_SOUND; });
+  inputs.remove_if([&](const Strip *strip) { return strip->type == STRIP_TYPE_SOUND; });
 
   if (ignore_active) {
     /* If `ignore_active` is true, this function is being called from the reassign inputs
      * operator, meaning the active strip must be the effect strip to reassign. */
-    Strip *active_strip = seq::select_active_get(scene);
-    inputs.remove_if([&](Strip *strip) { return strip == active_strip; });
+    const Strip *active_strip = seq::select_active_get(scene);
+    inputs.remove_if([&](const Strip *strip) { return strip == active_strip; });
   }
 
   /* Reorganize inputs before creating effect strip. Note that transition inputs are automatically
@@ -1776,16 +1778,16 @@ static wmOperatorStatus sequencer_reassign_inputs_exec(bContext *C, wmOperator *
    * TODO(Richard): This is because internally startdisp is still used, due to poor performance
    * of mapping effect range to inputs. This mapping could be cached though. */
   seq::strip_lookup_invalidate(scene->ed);
-  input1->left_handle_set(scene, input1->left_handle());
+  input1->left_handle_set(*scene, input1->left_handle());
 
-  Editing *ed = seq::editing_get(scene);
+  const Editing *ed = seq::editing_get(scene);
   ListBaseT<Strip> *active_seqbase = seq::active_seqbase_get(ed);
   seq::transform_shuffle_vertical(active_seqbase, {active_strip}, scene);
 
-  seq::relations_invalidate_cache(scene, active_strip);
-  seq::offset_animdata(scene, active_strip, (active_strip->start - old_start));
+  seq::relations_invalidate_cache(*scene, *active_strip);
+  seq::offset_animdata(*scene, active_strip, (active_strip->start - old_start));
 
-  WM_event_add_notifier(C, NC_SCENE | ND_SEQUENCER, scene);
+  WM_event_add_notifier(*C, NC_SCENE | ND_SEQUENCER, scene);
 
   return OPERATOR_FINISHED;
 }
@@ -1814,26 +1816,26 @@ void SEQUENCER_OT_reassign_inputs(wmOperatorType *ot)
 static wmOperatorStatus sequencer_swap_inputs_exec(bContext *C, wmOperator *op)
 {
   Scene *scene = CTX_data_sequencer_scene(C);
-  Strip *active_strip = seq::select_active_get(scene);
+  Strip &active_strip = *seq::select_active_get(scene);
 
-  if (!active_strip->is_effect()) {
+  if (!active_strip.is_effect()) {
     BKE_report(op->reports, RPT_ERROR, "Active strip is not an effect strip");
     return OPERATOR_CANCELLED;
   }
 
-  if (active_strip->effect_num_inputs_get() != 2 || active_strip->input1 == nullptr ||
-      active_strip->input2 == nullptr)
+  if (active_strip.effect_num_inputs_get() != 2 || active_strip.input1 == nullptr ||
+      active_strip.input2 == nullptr)
   {
     BKE_report(op->reports, RPT_ERROR, "Strip needs two inputs to swap");
     return OPERATOR_CANCELLED;
   }
 
-  Strip *strip = active_strip->input1;
-  active_strip->input1 = active_strip->input2;
-  active_strip->input2 = strip;
+  Strip *strip = active_strip.input1;
+  active_strip.input1 = active_strip.input2;
+  active_strip.input2 = strip;
 
-  seq::relations_invalidate_cache(scene, active_strip);
-  WM_event_add_notifier(C, NC_SCENE | ND_SEQUENCER, scene);
+  seq::relations_invalidate_cache(*scene, active_strip);
+  WM_event_add_notifier(*C, NC_SCENE | ND_SEQUENCER, scene);
 
   return OPERATOR_FINISHED;
 }
@@ -1879,20 +1881,20 @@ const EnumPropertyItem prop_split_side_types[] = {
     {0, nullptr, 0, nullptr, nullptr},
 };
 
-bool split_only_selected_get(wmOperator *op)
+bool split_only_selected_get(wmOperator &op)
 {
-  if (RNA_struct_property_is_set(op->ptr, "ignore_selection") &&
-      !RNA_struct_property_is_set(op->ptr, "only_selected"))
+  if (RNA_struct_property_is_set(op.ptr, "ignore_selection") &&
+      !RNA_struct_property_is_set(op.ptr, "only_selected"))
   {
-    return !RNA_boolean_get(op->ptr, "ignore_selection");
+    return !RNA_boolean_get(op.ptr, "ignore_selection");
   }
-  return RNA_boolean_get(op->ptr, "only_selected");
+  return RNA_boolean_get(op.ptr, "only_selected");
 }
 
 /* Get the splitting side for the Split Strips's operator exec() callback. */
-static seq::Side sequence_split_side_for_exec_get(wmOperator *op)
+static seq::Side sequence_split_side_for_exec_get(wmOperator &op)
 {
-  const auto split_side = RNA_enum_get<seq::Side>(op->ptr, "side");
+  const auto split_side = RNA_enum_get<seq::Side>(op.ptr, "side");
 
   /* The mouse position can not be resolved from the exec() as the mouse coordinate is not
    * accessible. So fall-back to the RIGHT side instead.
@@ -1916,7 +1918,7 @@ static wmOperatorStatus sequencer_split_exec(bContext *C, wmOperator *op)
 
   const bool split_at_cursor = RNA_boolean_get(op->ptr, "use_cursor_position");
   const bool all_channels = RNA_boolean_get(op->ptr, "all_channels");
-  const bool only_selected = split_only_selected_get(op);
+  const bool only_selected = split_only_selected_get(*op);
 
   const int split_frame = RNA_struct_property_is_set(op->ptr, "frame") ?
                               RNA_int_get(op->ptr, "frame") :
@@ -1924,7 +1926,7 @@ static wmOperatorStatus sequencer_split_exec(bContext *C, wmOperator *op)
   const int split_channel = RNA_int_get(op->ptr, "channel");
 
   const seq::eSplitMethod method = RNA_enum_get<seq::eSplitMethod>(op->ptr, "type");
-  const seq::Side split_side = sequence_split_side_for_exec_get(op);
+  const seq::Side split_side = sequence_split_side_for_exec_get(*op);
 
   /* Only consider ignoring connections for a blade tool split on a single channel, enabled by
    * `alt`. The option is moot for playhead splits with `K` and all-channel blade tool splits,
@@ -1977,7 +1979,7 @@ static wmOperatorStatus sequencer_split_exec(bContext *C, wmOperator *op)
         }
       }
     }
-    WM_event_add_notifier(C, NC_SCENE | ND_SEQUENCER, scene);
+    WM_event_add_notifier(*C, NC_SCENE | ND_SEQUENCER, scene);
     return OPERATOR_FINISHED;
   }
 
@@ -1991,11 +1993,11 @@ static wmOperatorStatus sequencer_split_exec(bContext *C, wmOperator *op)
 
 static wmOperatorStatus sequencer_split_invoke(bContext *C, wmOperator *op, const wmEvent *event)
 {
-  Scene *scene = CTX_data_sequencer_scene(C);
-  View2D *v2d = ui::view2d_fromcontext(C);
+  const Scene &scene = *CTX_data_sequencer_scene(C);
+  const View2D *v2d = ui::view2d_fromcontext(*C);
 
   auto split_side = RNA_enum_get<seq::Side>(op->ptr, "side");
-  int split_frame = scene->r.cfra;
+  int split_frame = scene.r.cfra;
 
   if (split_side == seq::Side::Mouse) {
     if (ED_operator_sequencer_active(C) && v2d) {
@@ -2012,7 +2014,7 @@ static wmOperatorStatus sequencer_split_invoke(bContext *C, wmOperator *op, cons
     const std::optional<int> channel = RNA_boolean_get(op->ptr, "all_channels") ?
                                            std::nullopt :
                                            std::optional<int>(mouseloc[1]);
-    if (seq::edit_split_strips_get(scene, split_frame, channel, false).is_empty()) {
+    if (seq::edit_split_strips_get(&scene, split_frame, channel, false).is_empty()) {
       /* Do not pass through to selection. */
       return OPERATOR_CANCELLED;
     }
@@ -2150,13 +2152,13 @@ void SEQUENCER_OT_split(wmOperatorType *ot)
 
 static bool sequencer_box_blade_poll(bContext *C)
 {
-  return sequencer_edit_poll(C) && sequencer_view_strips_poll(C);
+  return sequencer_edit_poll(C) && sequencer_view_strips_poll(*C);
 }
 
-rctf box_blade_rect_get(wmOperator *op, const View2D *v2d)
+rctf box_blade_rect_get(wmOperator &op, const View2D *v2d)
 {
   rctf rect;
-  WM_operator_properties_border_to_rctf(op, &rect);
+  WM_operator_properties_border_to_rctf(op, rect);
   ui::view2d_region_to_view_rctf(v2d, &rect, &rect);
   /* Snap box rect to full channel sizes, so that it doesn't have to be overlapping a strip's true
    * size (which is slightly shorter than the channel height) to cut it. */
@@ -2169,16 +2171,16 @@ static wmOperatorStatus sequencer_box_blade_exec(bContext *C, wmOperator *op)
 {
   Main *bmain = CTX_data_main(C);
   Scene *scene = CTX_data_sequencer_scene(C);
-  Editing *ed = seq::editing_get(scene);
-  ListBaseT<SeqTimelineChannel> *channels = seq::channels_displayed_get(ed);
+  Editing &ed = *seq::editing_get(scene);
+  const ListBaseT<SeqTimelineChannel> *channels = seq::channels_displayed_get(&ed);
 
-  ed->edit_point_set(scene, std::nullopt);
+  ed.edit_point_set(scene, std::nullopt);
 
-  View2D *v2d = ui::view2d_fromcontext(C);
+  const View2D *v2d = ui::view2d_fromcontext(*C);
 
-  const rctf box_rect = box_blade_rect_get(op, v2d);
+  const rctf box_rect = box_blade_rect_get(*op, v2d);
   const bool remove_gaps = RNA_boolean_get(op->ptr, "remove_gaps");
-  const bool only_selected = split_only_selected_get(op);
+  const bool only_selected = split_only_selected_get(*op);
   const bool ignore_connections = RNA_boolean_get(op->ptr, "ignore_connections");
   seq::StripRelation include = seq::StripRelation::EffectChain;
   if (!ignore_connections) {
@@ -2194,9 +2196,9 @@ static wmOperatorStatus sequencer_box_blade_exec(bContext *C, wmOperator *op)
   auto strips_to_split_get = [&](const bool selected) {
     Vector<Strip *> box_strips;
     for (Strip *strip : selected ? selected_strips_from_context(C) : all_strips_from_context(C)) {
-      const rctf strip_rect = strip_bounds_get(scene, strip);
-      if (!seq::transform_is_locked(channels, strip) &&
-          BLI_rctf_isect(&strip_rect, &box_rect, nullptr))
+      const rctf strip_rect = strip_bounds_get(scene, *strip);
+      if (!seq::transform_is_locked(channels, *strip) &&
+          BLI_rctf_isect(strip_rect, box_rect, nullptr))
       {
         box_strips.append(strip);
       }
@@ -2215,7 +2217,7 @@ static wmOperatorStatus sequencer_box_blade_exec(bContext *C, wmOperator *op)
 
   seq::prefetch_stop(scene);
 
-  for (Strip *strip : strips_to_split) {
+  for (const Strip *strip : strips_to_split) {
     gap_removal_boundary[0] = math::min(gap_removal_boundary[0], strip->left_handle());
     gap_removal_boundary[1] = math::max(gap_removal_boundary[1], strip->right_handle(scene));
   }
@@ -2224,7 +2226,7 @@ static wmOperatorStatus sequencer_box_blade_exec(bContext *C, wmOperator *op)
   /* Step 1: Split every strip the box touches at the left edge of the box. */
   seq::edit_strips_split(bmain,
                          scene,
-                         ed->current_strips(),
+                         ed.current_strips(),
                          strips_to_split,
                          rect_frames[0],
                          method,
@@ -2242,7 +2244,7 @@ static wmOperatorStatus sequencer_box_blade_exec(bContext *C, wmOperator *op)
   strips_to_split = strips_to_split_get(only_selected);
   seq::edit_strips_split(bmain,
                          scene,
-                         ed->current_strips(),
+                         ed.current_strips(),
                          strips_to_split,
                          rect_frames[1],
                          method,
@@ -2274,7 +2276,7 @@ static wmOperatorStatus sequencer_box_blade_exec(bContext *C, wmOperator *op)
     }
   }
 
-  seq::edit_remove_flagged_strips(scene, ed->current_strips());
+  seq::edit_remove_flagged_strips(scene, *ed.current_strips());
 
   /* Close gaps, rippling strips. */
   if (remove_gaps) {
@@ -2290,7 +2292,7 @@ static wmOperatorStatus sequencer_box_blade_exec(bContext *C, wmOperator *op)
                                                       all_strips_from_context(C);
     VectorSet<Strip *> to_offset;
     for (Strip *strip : strips) {
-      if (seq::transform_is_locked(channels, strip)) {
+      if (seq::transform_is_locked(channels, *strip)) {
         continue;
       }
 
@@ -2303,16 +2305,16 @@ static wmOperatorStatus sequencer_box_blade_exec(bContext *C, wmOperator *op)
       }
     }
 
-    seq::expand_strips(ed, to_offset, include);
+    seq::expand_strips(&ed, to_offset, include);
 
     for (Strip *strip : to_offset) {
-      seq::relations_invalidate_cache(scene, strip);
+      seq::relations_invalidate_cache(*scene, *strip);
       seq::transform_translate_strip(scene, strip, offset);
     }
 
-    seq::transform_handle_overlap(scene, ed->current_strips(), to_offset, false);
+    seq::transform_handle_overlap(*scene, ed.current_strips(), to_offset, false);
   }
-  WM_event_add_notifier(C, NC_SCENE | ND_SEQUENCER, scene);
+  WM_event_add_notifier(*C, NC_SCENE | ND_SEQUENCER, scene);
   return OPERATOR_FINISHED;
 }
 
@@ -2332,34 +2334,34 @@ static wmOperatorStatus sequencer_box_blade_modal(bContext *C,
                                                   wmOperator *op,
                                                   const wmEvent *event)
 {
-  Scene *scene = CTX_data_sequencer_scene(C);
+  Scene &scene = *CTX_data_sequencer_scene(C);
 
-  View2D *v2d = ui::view2d_fromcontext(C);
+  const View2D &v2d = *ui::view2d_fromcontext(*C);
   int mouse_frame = ui::view2d_region_to_view_x(v2d, event->mval[0]);
-  scene->ed->edit_point_set(scene, mouse_frame);
+  scene.ed->edit_point_set(&scene, mouse_frame);
 
-  WM_event_add_notifier(C, NC_SCENE | ND_SEQUENCER, scene);
+  WM_event_add_notifier(*C, NC_SCENE | ND_SEQUENCER, &scene);
   wmOperatorStatus gesture_return = WM_gesture_box_modal(C, op, event);
   if (gesture_return == OPERATOR_CANCELLED) {
-    scene->ed->edit_point_set(scene, std::nullopt);
+    scene.ed->edit_point_set(&scene, std::nullopt);
   }
 
   if (gesture_return == OPERATOR_RUNNING_MODAL) {
     /* Region event handlers don't run during the gesture, keep the tooltip updated here. */
-    sequencer_blade_tooltip_show(C);
+    sequencer_blade_tooltip_show(*C);
   }
   else if (ELEM(gesture_return, OPERATOR_FINISHED, OPERATOR_CANCELLED)) {
     /* The tooltip would otherwise stick around until the next cursor motion. */
-    WM_tooltip_clear(C, CTX_wm_window(C));
+    WM_tooltip_clear(*C, CTX_wm_window(*C));
   }
 
-  wmGesture *gesture = static_cast<wmGesture *>(op->customdata);
+  const wmGesture *gesture = static_cast<wmGesture *>(op->customdata);
 
   /* Set preview frame to the opposite side when moving the box. */
   if (gesture && gesture->move) {
-    const rctf box_rect = box_blade_rect_get(op, v2d);
-    scene->ed->edit_point_set(
-        scene, (mouse_frame == int(box_rect.xmin)) ? int(box_rect.xmax) : int(box_rect.xmin));
+    const rctf box_rect = box_blade_rect_get(*op, &v2d);
+    scene.ed->edit_point_set(
+        &scene, (mouse_frame == int(box_rect.xmin)) ? int(box_rect.xmax) : int(box_rect.xmin));
   }
 
   return gesture_return;
@@ -2392,8 +2394,8 @@ void SEQUENCER_OT_box_blade(wmOperatorType *ot)
   /* Flags. */
   ot->flag = OPTYPE_REGISTER | OPTYPE_UNDO;
 
-  WM_operator_properties_gesture_box(ot);
-  WM_operator_properties_select_operation_simple(ot);
+  WM_operator_properties_gesture_box(*ot);
+  WM_operator_properties_select_operation_simple(*ot);
   RNA_def_enum(ot->srna,
                "type",
                prop_split_types,
@@ -2427,13 +2429,13 @@ void SEQUENCER_OT_box_blade(wmOperatorType *ot)
 /** \name Duplicate Strips Operator
  * \{ */
 
-static void sequencer_report_duplicates(wmOperator *op, ListBaseT<Strip> *duplicated_strips)
+static void sequencer_report_duplicates(wmOperator *op, const ListBaseT<Strip> &duplicated_strips)
 {
   Set<Scene *> scenes;
   Set<MovieClip *> movieclips;
   Set<Mask *> masks;
 
-  for (Strip &strip : *duplicated_strips) {
+  for (const Strip &strip : duplicated_strips) {
     switch (strip.type) {
       case STRIP_TYPE_SCENE:
         if (strip.scene) {
@@ -2498,7 +2500,7 @@ static wmOperatorStatus sequencer_add_duplicate_exec(bContext *C, wmOperator *op
   Main *bmain = CTX_data_main(C);
   Scene *scene = CTX_data_sequencer_scene(C);
   Editing *ed = seq::editing_get(scene);
-  ARegion *region = CTX_wm_region(C);
+  const ARegion *region = CTX_wm_region(*C);
 
   const bool linked = RNA_boolean_get(op->ptr, "linked");
 
@@ -2506,7 +2508,7 @@ static wmOperatorStatus sequencer_add_duplicate_exec(bContext *C, wmOperator *op
     return OPERATOR_CANCELLED;
   }
 
-  Strip *active_strip = seq::select_active_get(scene);
+  const Strip *active_strip = seq::select_active_get(scene);
   ListBaseT<Strip> duplicated_strips = {nullptr, nullptr};
 
   /* Special case for duplicating strips in preview: Do not duplicate sound strips,muted
@@ -2525,7 +2527,7 @@ static wmOperatorStatus sequencer_add_duplicate_exec(bContext *C, wmOperator *op
                                                  (seq::StripDuplicate::Selected |
                                                   seq::StripDuplicate::Data);
   seq::seqbase_duplicate_recursive(
-      bmain, scene, scene, &duplicated_strips, ed->current_strips(), dupe_flag, 0);
+      bmain, scene, scene, &duplicated_strips, *ed->current_strips(), dupe_flag, 0);
   deselect_all_strips(scene);
 
   if (duplicated_strips.first() == nullptr) {
@@ -2534,7 +2536,7 @@ static wmOperatorStatus sequencer_add_duplicate_exec(bContext *C, wmOperator *op
 
   /* Report all the newly created datablocks in the status bar. */
   if (!linked) {
-    sequencer_report_duplicates(op, &duplicated_strips);
+    sequencer_report_duplicates(op, duplicated_strips);
   }
 
   /* Duplicate animation.
@@ -2543,10 +2545,10 @@ static wmOperatorStatus sequencer_add_duplicate_exec(bContext *C, wmOperator *op
    * original curves from backup.
    */
   seq::AnimationBackup animation_backup = {};
-  seq::animation_backup_original(scene, &animation_backup);
+  seq::animation_backup_original(*scene, animation_backup);
 
-  ListBaseT<Strip> *seqbase = seq::active_seqbase_get(seq::editing_get(scene));
-  Strip *strip_last = seqbase->last();
+  ListBaseT<Strip> &seqbase = *seq::active_seqbase_get(seq::editing_get(scene));
+  Strip &strip_last = *seqbase.last();
 
   /* Rely on the `duplicated_strips` list being added at the end.
    * Their UIDs has been re-generated by the #SEQ_sequence_base_dupli_recursive(). */
@@ -2554,31 +2556,31 @@ static wmOperatorStatus sequencer_add_duplicate_exec(bContext *C, wmOperator *op
 
   /* Handle duplicated strips: set active, select, ensure unique name and duplicate animation
    * data. */
-  for (Strip *strip = strip_last->next; strip; strip = strip->next) {
+  for (Strip *strip = strip_last.next; strip; strip = strip->next) {
     if (active_strip != nullptr && STREQ(strip->name, active_strip->name)) {
       seq::select_active_set(scene, strip);
     }
     strip->flag &= ~(SEQ_LEFTSEL | SEQ_RIGHTSEL | SEQ_LOCK);
     strip->runtime->flag |= seq::StripRuntimeFlag::IgnoreChannelLock;
 
-    seq::animation_duplicate_backup_to_scene(scene, strip, &animation_backup);
-    seq::ensure_unique_name(strip, scene, {});
+    seq::animation_duplicate_backup_to_scene(scene, strip, animation_backup);
+    seq::ensure_unique_name(*strip, *scene, {});
   }
 
   /* Special case for duplicating strips in preview: handle overlap, because strips won't be
    * translated. */
   if (region->regiontype == RGN_TYPE_PREVIEW && sequencer_view_preview_only_poll(C)) {
-    for (Strip *strip = strip_last->next; strip; strip = strip->next) {
+    for (Strip *strip = strip_last.next; strip; strip = strip->next) {
       seq::transform_shuffle_vertical(ed->current_strips(), {strip}, scene);
       strip->runtime->flag &= ~seq::StripRuntimeFlag::IgnoreChannelLock;
     }
   }
 
-  seq::animation_restore_original(scene, &animation_backup);
+  seq::animation_restore_original(scene, animation_backup);
 
   DEG_id_tag_update(&scene->id, ID_RECALC_SEQUENCER_STRIPS);
   DEG_relations_tag_update(CTX_data_main(C));
-  sequencer_select_do_updates(C, scene);
+  sequencer_select_do_updates(*C, scene);
   return OPERATOR_FINISHED;
 }
 
@@ -2612,16 +2614,16 @@ void SEQUENCER_OT_duplicate(wmOperatorType *ot)
 /** \name Delete Strips Operator
  * \{ */
 
-static void sequencer_delete_strip_data(bContext *C, Strip *strip)
+static void sequencer_delete_strip_data(bContext *C, Strip &strip)
 {
-  if (strip->type != STRIP_TYPE_SCENE) {
+  if (strip.type != STRIP_TYPE_SCENE) {
     return;
   }
 
   Main *bmain = CTX_data_main(C);
-  if (strip->scene) {
-    if (ED_scene_delete(C, bmain, strip->scene)) {
-      WM_event_add_notifier(C, NC_SCENE | NA_REMOVED, strip->scene);
+  if (strip.scene) {
+    if (ED_scene_delete(C, bmain, strip.scene)) {
+      WM_event_add_notifier(*C, NC_SCENE | NA_REMOVED, strip.scene);
     }
   }
 }
@@ -2642,10 +2644,10 @@ static wmOperatorStatus sequencer_delete_exec(bContext *C, wmOperator *op)
   for (Strip *strip : selected_strips_from_context(C)) {
     seq::edit_flag_for_removal(scene, strip);
     if (delete_data) {
-      sequencer_delete_strip_data(C, strip);
+      sequencer_delete_strip_data(C, *strip);
     }
   }
-  seq::edit_remove_flagged_strips(scene, seqbasep);
+  seq::edit_remove_flagged_strips(scene, *seqbasep);
 
   vse::sync_active_scene_and_time_with_scene_strip(*C);
 
@@ -2654,18 +2656,18 @@ static wmOperatorStatus sequencer_delete_exec(bContext *C, wmOperator *op)
     DEG_id_tag_update(&scene->adt->action->id, ID_RECALC_ANIMATION_NO_FLUSH);
   }
   DEG_relations_tag_update(bmain);
-  WM_event_add_notifier(C, NC_SCENE | ND_SEQUENCER, scene);
-  WM_event_add_notifier(C, NC_SCENE | ND_ANIMCHAN, scene);
+  WM_event_add_notifier(*C, NC_SCENE | ND_SEQUENCER, scene);
+  WM_event_add_notifier(*C, NC_SCENE | ND_ANIMCHAN, scene);
   return OPERATOR_FINISHED;
 }
 
 static wmOperatorStatus sequencer_delete_invoke(bContext *C, wmOperator *op, const wmEvent *event)
 {
-  Scene *scene = CTX_data_sequencer_scene(C);
-  ListBaseT<TimeMarker> *markers = &scene->markers;
+  const Scene &scene = *CTX_data_sequencer_scene(C);
+  const ListBaseT<TimeMarker> &markers = scene.markers;
 
-  if (!markers->is_empty()) {
-    ARegion *region = CTX_wm_region(C);
+  if (!markers.is_empty()) {
+    const ARegion *region = CTX_wm_region(*C);
     if (region && (region->regiontype == RGN_TYPE_WINDOW)) {
       /* Bounding box of 30 pixels is used for markers shortcuts,
        * prevent conflict with markers shortcuts here. */
@@ -2708,12 +2710,12 @@ void SEQUENCER_OT_delete(wmOperatorType *ot)
 /** \name Ripple Delete Strips Operator
  * \{ */
 
-void operator_properties_ripple(wmOperatorType *ot, const eSeqRippleFlag options)
+void operator_properties_ripple(wmOperatorType &ot, const eSeqRippleFlag options)
 {
   PropertyRNA *prop;
 
   if ((options & SEQ_RIPPLE_ALL_CHANNELS) != 0) {
-    prop = RNA_def_boolean(ot->srna,
+    prop = RNA_def_boolean(ot.srna,
                            "all_channels",
                            true,
                            "All Channels",
@@ -2724,13 +2726,13 @@ void operator_properties_ripple(wmOperatorType *ot, const eSeqRippleFlag options
 
   if ((options & SEQ_RIPPLE_MARKERS) != 0) {
     prop = RNA_def_boolean(
-        ot->srna, "markers", true, "Markers", "Ripple markers along with strips");
+        ot.srna, "markers", true, "Markers", "Ripple markers along with strips");
     RNA_def_property_flag(prop, PROP_SKIP_SAVE);
   }
 
   if ((options & SEQ_RIPPLE_CLEAR_RANGES) != 0) {
     prop = RNA_def_boolean(
-        ot->srna,
+        ot.srna,
         "clear_ranges",
         true,
         "Clear Ranges",
@@ -2740,7 +2742,7 @@ void operator_properties_ripple(wmOperatorType *ot, const eSeqRippleFlag options
   }
 
   if ((options & SEQ_RIPPLE_INSERT) != 0) {
-    prop = RNA_def_boolean(ot->srna,
+    prop = RNA_def_boolean(ot.srna,
                            "insert",
                            false,
                            "Insert",
@@ -2750,14 +2752,14 @@ void operator_properties_ripple(wmOperatorType *ot, const eSeqRippleFlag options
   }
 }
 
-static void ripple_properties_from_tool_settings(bContext *C, wmOperator *op)
+static void ripple_properties_from_tool_settings(const bContext *C, wmOperator *op)
 {
   Scene *scene = CTX_data_sequencer_scene(C);
   if (scene == nullptr) {
     return;
   }
 
-  const eSeqRippleFlag ripple_flag = seq::tool_settings_ripple_flag_get(scene);
+  const eSeqRippleFlag ripple_flag = seq::tool_settings_ripple_flag_get(*scene);
   if (!RNA_struct_property_is_set(op->ptr, "all_channels")) {
     RNA_boolean_set(op->ptr, "all_channels", (ripple_flag & SEQ_RIPPLE_ALL_CHANNELS) != 0);
   }
@@ -2769,36 +2771,36 @@ static void ripple_properties_from_tool_settings(bContext *C, wmOperator *op)
   }
 }
 
-static eSeqRippleFlag ripple_flag_from_properties(wmOperator *op)
+static eSeqRippleFlag ripple_flag_from_properties(wmOperator &op)
 {
   eSeqRippleFlag ripple_flag = {};
   SET_FLAG_FROM_TEST(
-      ripple_flag, RNA_boolean_get(op->ptr, "all_channels"), SEQ_RIPPLE_ALL_CHANNELS);
-  SET_FLAG_FROM_TEST(ripple_flag, RNA_boolean_get(op->ptr, "markers"), SEQ_RIPPLE_MARKERS);
-  if (PropertyRNA *prop = RNA_struct_find_property(op->ptr, "clear_ranges")) {
+      ripple_flag, RNA_boolean_get(op.ptr, "all_channels"), SEQ_RIPPLE_ALL_CHANNELS);
+  SET_FLAG_FROM_TEST(ripple_flag, RNA_boolean_get(op.ptr, "markers"), SEQ_RIPPLE_MARKERS);
+  if (PropertyRNA *prop = RNA_struct_find_property(op.ptr, "clear_ranges")) {
     SET_FLAG_FROM_TEST(
-        ripple_flag, RNA_property_boolean_get(op->ptr, prop), SEQ_RIPPLE_CLEAR_RANGES);
+        ripple_flag, RNA_property_boolean_get(op.ptr, prop), SEQ_RIPPLE_CLEAR_RANGES);
   }
   return ripple_flag;
 }
 
 /* In the destructive case, we delete or trim all strip contents that occupy the same time
  * ranges as any ripple deleted strips before doing any rippling. */
-static void ripple_range_clear(Scene *scene,
-                               ListBaseT<Strip> *seqbasep,
+static void ripple_range_clear(Scene &scene,
+                               ListBaseT<Strip> &seqbasep,
                                const ListBaseT<SeqTimelineChannel> *channels,
                                const seq::RippleRange &range,
                                const bool all_channels)
 {
   Vector<Strip *> to_edit;
-  for (Strip &strip : *seqbasep) {
-    if (seq::transform_is_locked(channels, &strip) || strip.is_effect_with_inputs()) {
+  for (Strip &strip : seqbasep) {
+    if (seq::transform_is_locked(channels, strip) || strip.is_effect_with_inputs()) {
       continue;
     }
-    if (strip.left_handle() >= range.end || strip.right_handle(scene) <= range.start) {
+    if (strip.left_handle() >= range.end || strip.right_handle(&scene) <= range.start) {
       continue;
     }
-    if (!seq::transform_strip_is_on_rippled_channel(range, &strip, all_channels)) {
+    if (!seq::transform_strip_is_on_rippled_channel(range, strip, all_channels)) {
       continue;
     }
     to_edit.append(&strip);
@@ -2807,7 +2809,7 @@ static void ripple_range_clear(Scene *scene,
   Vector<Strip *> to_remove;
   for (Strip *strip : to_edit) {
     const bool covers_left = range.start <= strip->left_handle();
-    const bool covers_right = range.end >= strip->right_handle(scene);
+    const bool covers_right = range.end >= strip->right_handle(&scene);
 
     if (covers_left && covers_right) {
       to_remove.append(strip);
@@ -2823,32 +2825,32 @@ static void ripple_range_clear(Scene *scene,
        * must split and trim to simulate deleting just that portion. */
       const char *error_msg = nullptr;
       Strip *right_strip = seq::edit_strip_split(
-          nullptr, scene, seqbasep, strip, range.start, seq::SPLIT_SOFT, true, &error_msg);
+          nullptr, &scene, &seqbasep, strip, range.start, seq::SPLIT_SOFT, true, &error_msg);
       if (right_strip != nullptr) {
         right_strip->left_handle_set(scene, range.end);
       }
     }
-    seq::relations_invalidate_cache(scene, strip);
+    seq::relations_invalidate_cache(scene, *strip);
   }
 
   for (Strip *strip : to_remove) {
-    seq::edit_flag_for_removal(scene, strip);
+    seq::edit_flag_for_removal(&scene, strip);
   }
-  seq::edit_remove_flagged_strips(scene, seqbasep);
+  seq::edit_remove_flagged_strips(&scene, seqbasep);
 }
 
 static bool should_ripple_strip(const ListBaseT<SeqTimelineChannel> *channels,
                                 const seq::RippleRange &range,
-                                const Strip *strip,
+                                const Strip &strip,
                                 const bool all_channels)
 {
-  const SeqTimelineChannel *channel = seq::channel_get_by_index(channels, strip->channel);
-  return !channel->is_locked() &&
+  const SeqTimelineChannel &channel = *seq::channel_get_by_index(channels, strip.channel);
+  return !channel.is_locked() &&
          seq::transform_strip_is_on_rippled_channel(range, strip, all_channels);
 }
 
 static Vector<Bounds<int>> ripple_gaps_get(const Scene *scene,
-                                           ListBaseT<Strip> *seqbasep,
+                                           const ListBaseT<Strip> &seqbasep,
                                            const ListBaseT<SeqTimelineChannel> *channels,
                                            const seq::RippleRange &range,
                                            const bool all_channels)
@@ -2856,8 +2858,8 @@ static Vector<Bounds<int>> ripple_gaps_get(const Scene *scene,
   Vector<Bounds<int>> occupied_ranges;
   /* First, figure out which parts of the deleted range have something in them. The gaps will be
    * calculated by walking through these occupied ranges. */
-  for (Strip &strip : *seqbasep) {
-    if (!should_ripple_strip(channels, range, &strip, all_channels)) {
+  for (const Strip &strip : seqbasep) {
+    if (!should_ripple_strip(channels, range, strip, all_channels)) {
       continue;
     }
     /* Locked strips are a special case. Since they can't move, they pretend like they start at
@@ -2888,8 +2890,8 @@ static Vector<Bounds<int>> ripple_gaps_get(const Scene *scene,
   return gaps;
 }
 
-static void ripple_gaps_close(Scene *scene,
-                              ListBaseT<Strip> *seqbasep,
+static void ripple_gaps_close(Scene &scene,
+                              ListBaseT<Strip> &seqbasep,
                               const ListBaseT<SeqTimelineChannel> *channels,
                               const seq::RippleRange &range,
                               const eSeqRippleFlag ripple_flag)
@@ -2897,16 +2899,17 @@ static void ripple_gaps_close(Scene *scene,
   const bool all_channels = (ripple_flag & SEQ_RIPPLE_ALL_CHANNELS) != 0;
   const bool ripple_markers = (ripple_flag & SEQ_RIPPLE_MARKERS) != 0;
 
-  const Vector<Bounds<int>> gaps = ripple_gaps_get(scene, seqbasep, channels, range, all_channels);
+  const Vector<Bounds<int>> gaps = ripple_gaps_get(
+      &scene, seqbasep, channels, range, all_channels);
   for (const Bounds<int> &gap : gaps | std::views::reverse) {
     const int offset = gap.max - gap.min;
 
-    for (Strip &strip : *seqbasep) {
+    for (Strip &strip : seqbasep) {
       if (strip.left_handle() >= gap.max &&
-          should_ripple_strip(channels, range, &strip, all_channels))
+          should_ripple_strip(channels, range, strip, all_channels))
       {
-        seq::transform_translate_strip(scene, &strip, -offset);
-        seq::relations_invalidate_cache(scene, &strip);
+        seq::transform_translate_strip(&scene, &strip, -offset);
+        seq::relations_invalidate_cache(scene, strip);
       }
     }
 
@@ -2920,25 +2923,25 @@ static void ripple_gaps_close(Scene *scene,
       }
     };
 
-    if (ripple_markers && !scene->toolsettings->lock_markers) {
-      for (TimeMarker &marker : scene->markers) {
+    if (ripple_markers && !scene.toolsettings->lock_markers) {
+      for (TimeMarker &marker : scene.markers) {
         ripple_frame(marker.frame);
       }
     }
 
-    ripple_frame(scene->r.cfra);
+    ripple_frame(scene.r.cfra);
   }
 }
 
 static wmOperatorStatus sequencer_ripple_delete_exec(bContext *C, wmOperator *op)
 {
   Main *bmain = CTX_data_main(C);
-  Scene *scene = CTX_data_sequencer_scene(C);
-  Editing *ed = seq::editing_get(scene);
+  Scene &scene = *CTX_data_sequencer_scene(C);
+  const Editing *ed = seq::editing_get(&scene);
   ListBaseT<Strip> *seqbasep = seq::active_seqbase_get(ed);
   const ListBaseT<SeqTimelineChannel> *channels = seq::channels_displayed_get(ed);
-  const eSeqRippleFlag ripple_flag = ripple_flag_from_properties(op);
-  const int timeline_frame = scene->r.cfra;
+  const eSeqRippleFlag ripple_flag = ripple_flag_from_properties(*op);
+  const int timeline_frame = scene.r.cfra;
 
   if (sequencer_view_has_preview_poll(C) && !sequencer_view_preview_only_poll(C)) {
     return OPERATOR_CANCELLED;
@@ -2949,40 +2952,40 @@ static wmOperatorStatus sequencer_ripple_delete_exec(bContext *C, wmOperator *op
     return OPERATOR_CANCELLED;
   }
 
-  seq::prefetch_stop(scene);
+  seq::prefetch_stop(&scene);
 
-  const Vector<seq::RippleRange> ranges = seq::transform_ripple_ranges_get(scene, selected);
+  const Vector<seq::RippleRange> ranges = seq::transform_ripple_ranges_get(&scene, selected);
 
   for (Strip *strip : selected) {
-    seq::edit_flag_for_removal(scene, strip);
+    seq::edit_flag_for_removal(&scene, strip);
   }
-  seq::edit_remove_flagged_strips(scene, seqbasep);
+  seq::edit_remove_flagged_strips(&scene, *seqbasep);
 
   /* Every ripple delete changes the frames of later strips, so we must delete in reverse to avoid
    * invalidating range coordinates of later ranges. */
   for (const seq::RippleRange &range : ranges | std::views::reverse) {
     if ((ripple_flag & SEQ_RIPPLE_CLEAR_RANGES) != 0) {
       ripple_range_clear(
-          scene, seqbasep, channels, range, (ripple_flag & SEQ_RIPPLE_ALL_CHANNELS) != 0);
+          scene, *seqbasep, channels, range, (ripple_flag & SEQ_RIPPLE_ALL_CHANNELS) != 0);
     }
-    ripple_gaps_close(scene, seqbasep, channels, range, ripple_flag);
+    ripple_gaps_close(scene, *seqbasep, channels, range, ripple_flag);
   }
 
   /* Ripple back the playhead. */
-  if (scene->r.cfra != timeline_frame) {
-    DEG_id_tag_update(&scene->id, ID_RECALC_FRAME_CHANGE);
-    WM_event_add_notifier(C, NC_SCENE | ND_FRAME, scene);
+  if (scene.r.cfra != timeline_frame) {
+    DEG_id_tag_update(&scene.id, ID_RECALC_FRAME_CHANGE);
+    WM_event_add_notifier(*C, NC_SCENE | ND_FRAME, &scene);
   }
 
   vse::sync_active_scene_and_time_with_scene_strip(*C);
 
-  DEG_id_tag_update(&scene->id, ID_RECALC_SEQUENCER_STRIPS);
-  if (scene->adt && scene->adt->action) {
-    DEG_id_tag_update(&scene->adt->action->id, ID_RECALC_ANIMATION_NO_FLUSH);
+  DEG_id_tag_update(&scene.id, ID_RECALC_SEQUENCER_STRIPS);
+  if (scene.adt && scene.adt->action) {
+    DEG_id_tag_update(&scene.adt->action->id, ID_RECALC_ANIMATION_NO_FLUSH);
   }
   DEG_relations_tag_update(bmain);
-  WM_event_add_notifier(C, NC_SCENE | ND_SEQUENCER, scene);
-  WM_event_add_notifier(C, NC_SCENE | ND_ANIMCHAN, scene);
+  WM_event_add_notifier(*C, NC_SCENE | ND_SEQUENCER, &scene);
+  WM_event_add_notifier(*C, NC_SCENE | ND_ANIMCHAN, &scene);
   return OPERATOR_FINISHED;
 }
 
@@ -3011,7 +3014,7 @@ void SEQUENCER_OT_ripple_delete(wmOperatorType *ot)
 
   /* Properties. */
   operator_properties_ripple(
-      ot, SEQ_RIPPLE_ALL_CHANNELS | SEQ_RIPPLE_MARKERS | SEQ_RIPPLE_CLEAR_RANGES);
+      *ot, SEQ_RIPPLE_ALL_CHANNELS | SEQ_RIPPLE_MARKERS | SEQ_RIPPLE_CLEAR_RANGES);
 }
 
 /** \} */
@@ -3022,13 +3025,13 @@ void SEQUENCER_OT_ripple_delete(wmOperatorType *ot)
 
 static wmOperatorStatus sequencer_ripple_trim_exec(bContext *C, wmOperator *op)
 {
-  Scene *scene = CTX_data_sequencer_scene(C);
-  Editing *ed = seq::editing_get(scene);
+  Scene &scene = *CTX_data_sequencer_scene(C);
+  const Editing *ed = seq::editing_get(&scene);
   ListBaseT<Strip> *seqbasep = seq::active_seqbase_get(ed);
   const ListBaseT<SeqTimelineChannel> *channels = seq::channels_displayed_get(ed);
-  const eSeqRippleFlag ripple_flag = ripple_flag_from_properties(op);
+  const eSeqRippleFlag ripple_flag = ripple_flag_from_properties(*op);
   const bool trim_left = RNA_enum_get<seq::Side>(op->ptr, "side") == seq::Side::Left;
-  const int timeline_frame = scene->r.cfra;
+  const int timeline_frame = scene.r.cfra;
 
   if (sequencer_view_has_preview_poll(C) && !sequencer_view_preview_only_poll(C)) {
     return OPERATOR_CANCELLED;
@@ -3038,38 +3041,38 @@ static wmOperatorStatus sequencer_ripple_trim_exec(bContext *C, wmOperator *op)
   VectorSet<Strip *> to_trim = selected_strips_from_context(C);
   if (to_trim.is_empty()) {
     /* Fall back to active strip. */
-    Strip *active_strip = seq::select_active_get(scene);
+    Strip *active_strip = seq::select_active_get(&scene);
     if (active_strip == nullptr) {
       return OPERATOR_CANCELLED;
     }
     to_trim.add(active_strip);
   }
   /* If strips are not editable or exist entirely on the side we keep, ignore them. */
-  to_trim.remove_if([&](Strip *strip) {
-    return seq::transform_is_locked(channels, strip) || strip->is_effect_with_inputs() ||
+  to_trim.remove_if([&](const Strip *strip) {
+    return seq::transform_is_locked(channels, *strip) || strip->is_effect_with_inputs() ||
            (trim_left ? strip->left_handle() >= timeline_frame :
-                        strip->right_handle(scene) <= timeline_frame);
+                        strip->right_handle(&scene) <= timeline_frame);
   });
   if (to_trim.is_empty()) {
     return OPERATOR_CANCELLED;
   }
 
-  seq::prefetch_stop(scene);
+  seq::prefetch_stop(&scene);
 
   /* Step 2: Calculate a single range to delete (we will ripple later strips by its duration), as
    * well as individual ranges which might be cleared by the "Clear Ranges" property. */
   seq::RippleRange ripple_range{timeline_frame, timeline_frame, {}};
   Vector<Bounds<int>> clear_ranges;
-  for (Strip *strip : to_trim) {
+  for (const Strip *strip : to_trim) {
     if (trim_left) {
       ripple_range.start = min_ii(ripple_range.start, strip->left_handle());
       clear_ranges.append(
-          {strip->left_handle(), min_ii(strip->right_handle(scene), timeline_frame)});
+          {strip->left_handle(), min_ii(strip->right_handle(&scene), timeline_frame)});
     }
     else {
-      ripple_range.end = max_ii(ripple_range.end, strip->right_handle(scene));
+      ripple_range.end = max_ii(ripple_range.end, strip->right_handle(&scene));
       clear_ranges.append(
-          {max_ii(strip->left_handle(), timeline_frame), strip->right_handle(scene)});
+          {max_ii(strip->left_handle(), timeline_frame), strip->right_handle(&scene)});
     }
     ripple_range.channels.add(strip->channel);
   }
@@ -3077,7 +3080,7 @@ static wmOperatorStatus sequencer_ripple_trim_exec(bContext *C, wmOperator *op)
   /* Step 3: Trim and delete strips. */
   Vector<Strip *> to_delete;
   for (Strip *strip : to_trim) {
-    const bool trimmed_away = trim_left ? strip->right_handle(scene) <= timeline_frame :
+    const bool trimmed_away = trim_left ? strip->right_handle(&scene) <= timeline_frame :
                                           strip->left_handle() >= timeline_frame;
     if (trimmed_away) {
       /* Entire strip is trimmed away, mark for deletion. */
@@ -3085,42 +3088,42 @@ static wmOperatorStatus sequencer_ripple_trim_exec(bContext *C, wmOperator *op)
     }
     else if (trim_left) {
       strip->left_handle_set(scene, timeline_frame);
-      seq::relations_invalidate_cache(scene, strip);
+      seq::relations_invalidate_cache(scene, *strip);
     }
     else {
       strip->right_handle_set(scene, timeline_frame);
-      seq::relations_invalidate_cache(scene, strip);
+      seq::relations_invalidate_cache(scene, *strip);
     }
   }
 
   for (Strip *strip : to_delete) {
-    seq::edit_flag_for_removal(scene, strip);
+    seq::edit_flag_for_removal(&scene, strip);
   }
-  seq::edit_remove_flagged_strips(scene, seqbasep);
+  seq::edit_remove_flagged_strips(&scene, *seqbasep);
 
   /* Step 4: Close the gap left behind by rippling back later strips and the playhead. */
   if ((ripple_flag & SEQ_RIPPLE_CLEAR_RANGES) != 0) {
     for (const Bounds<int> &clear_range : clear_ranges) {
       ripple_range_clear(scene,
-                         seqbasep,
+                         *seqbasep,
                          channels,
                          {clear_range.min, clear_range.max, ripple_range.channels},
                          (ripple_flag & SEQ_RIPPLE_ALL_CHANNELS) != 0);
     }
   }
-  ripple_gaps_close(scene, seqbasep, channels, ripple_range, ripple_flag);
+  ripple_gaps_close(scene, *seqbasep, channels, ripple_range, ripple_flag);
 
-  if (scene->r.cfra != timeline_frame) {
-    DEG_id_tag_update(&scene->id, ID_RECALC_FRAME_CHANGE);
-    WM_event_add_notifier(C, NC_SCENE | ND_FRAME, scene);
+  if (scene.r.cfra != timeline_frame) {
+    DEG_id_tag_update(&scene.id, ID_RECALC_FRAME_CHANGE);
+    WM_event_add_notifier(*C, NC_SCENE | ND_FRAME, &scene);
   }
 
   vse::sync_active_scene_and_time_with_scene_strip(*C);
 
-  DEG_id_tag_update(&scene->id, ID_RECALC_SEQUENCER_STRIPS);
+  DEG_id_tag_update(&scene.id, ID_RECALC_SEQUENCER_STRIPS);
   DEG_relations_tag_update(CTX_data_main(C));
-  WM_event_add_notifier(C, NC_SCENE | ND_SEQUENCER, scene);
-  WM_event_add_notifier(C, NC_SCENE | ND_ANIMCHAN, scene);
+  WM_event_add_notifier(*C, NC_SCENE | ND_SEQUENCER, &scene);
+  WM_event_add_notifier(*C, NC_SCENE | ND_ANIMCHAN, &scene);
   return OPERATOR_FINISHED;
 }
 
@@ -3155,7 +3158,7 @@ void SEQUENCER_OT_ripple_trim(wmOperatorType *ot)
                "Side",
                "The side of the strips to trim to the current frame");
   operator_properties_ripple(
-      ot, SEQ_RIPPLE_ALL_CHANNELS | SEQ_RIPPLE_MARKERS | SEQ_RIPPLE_CLEAR_RANGES);
+      *ot, SEQ_RIPPLE_ALL_CHANNELS | SEQ_RIPPLE_MARKERS | SEQ_RIPPLE_CLEAR_RANGES);
 }
 
 /** \} */
@@ -3166,36 +3169,36 @@ void SEQUENCER_OT_ripple_trim(wmOperatorType *ot)
 
 static wmOperatorStatus sequencer_offset_clear_exec(bContext *C, wmOperator * /*op*/)
 {
-  Scene *scene = CTX_data_sequencer_scene(C);
-  Editing *ed = seq::editing_get(scene);
+  Scene &scene = *CTX_data_sequencer_scene(C);
+  Editing &ed = *seq::editing_get(&scene);
   const ListBaseT<SeqTimelineChannel> *channels = seq::channels_displayed_get(
-      seq::editing_get(scene));
+      seq::editing_get(&scene));
 
   /* For effects, try to find a replacement input. */
-  for (Strip &strip : *ed->current_strips()) {
-    if (seq::transform_is_locked(channels, &strip)) {
+  for (Strip &strip : *ed.current_strips()) {
+    if (seq::transform_is_locked(channels, strip)) {
       continue;
     }
 
     if (!strip.is_effect() && (strip.flag & SEQ_SELECT)) {
-      strip.handles_set(scene, strip.content_start(), strip.content_end(scene));
+      strip.handles_set(&scene, strip.content_start(), strip.content_end(scene));
     }
   }
 
   /* Update lengths, etc. */
-  for (Strip &strip : *ed->current_strips()) {
-    seq::relations_invalidate_cache(scene, &strip);
+  for (Strip &strip : *ed.current_strips()) {
+    seq::relations_invalidate_cache(scene, strip);
   }
 
   VectorSet<Strip *> cleared_strips;
-  for (Strip &strip : *ed->current_strips()) {
+  for (Strip &strip : *ed.current_strips()) {
     if (!strip.is_effect() && (strip.flag & SEQ_SELECT)) {
       cleared_strips.add(&strip);
     }
   }
-  seq::transform_handle_overlap(scene, ed->current_strips(), cleared_strips, false);
+  seq::transform_handle_overlap(scene, ed.current_strips(), cleared_strips, false);
 
-  WM_event_add_notifier(C, NC_SCENE | ND_SEQUENCER, scene);
+  WM_event_add_notifier(*C, NC_SCENE | ND_SEQUENCER, &scene);
 
   return OPERATOR_FINISHED;
 }
@@ -3225,15 +3228,15 @@ static wmOperatorStatus sequencer_separate_images_exec(bContext *C, wmOperator *
 {
   Main *bmain = CTX_data_main(C);
   Scene *scene = CTX_data_sequencer_scene(C);
-  Editing *ed = seq::editing_get(scene);
-  ListBaseT<Strip> *seqbase = seq::active_seqbase_get(ed);
+  const Editing *ed = seq::editing_get(scene);
+  ListBaseT<Strip> &seqbase = *seq::active_seqbase_get(ed);
 
   Strip *strip, *strip_new;
   StripElem *se, *se_new;
   int start_ofs, timeline_frame, frame_end;
   int step = RNA_int_get(op->ptr, "length");
 
-  strip = seqbase->first(); /* Poll checks this is valid. */
+  strip = seqbase.first(); /* Poll checks this is valid. */
 
   seq::prefetch_stop(scene);
 
@@ -3252,10 +3255,10 @@ static wmOperatorStatus sequencer_separate_images_exec(bContext *C, wmOperator *
 
       while (timeline_frame < frame_end) {
         /* New strip. */
-        se = seq::render_give_stripelem(scene, strip, timeline_frame);
+        se = seq::render_give_stripelem(scene, *strip, timeline_frame);
 
-        strip_new = seq::strip_duplicate_recursive(
-            bmain, scene, scene, seqbase, strip, seq::StripDuplicate::UniqueName);
+        strip_new = &seq::strip_duplicate_recursive(
+            bmain, scene, scene, &seqbase, *strip, seq::StripDuplicate::UniqueName);
 
         strip_new->start = start_ofs;
         strip_new->type = STRIP_TYPE_IMAGE;
@@ -3268,17 +3271,17 @@ static wmOperatorStatus sequencer_separate_images_exec(bContext *C, wmOperator *
         strip_new->anim_endofs = 0;
 
         /* New strip. */
-        StripData *data_new = strip_new->data;
+        StripData &data_new = *strip_new->data;
 
         /* New stripdata, only one element now. */
         /* Note this assume all elements (images) have the same dimension,
          * since we only copy the name here. */
         se_new = MEM_new_array<StripElem>(1, __func__);
-        *se_new = data_new->stripdata[0];
+        *se_new = data_new.stripdata[0];
         STRNCPY(se_new->filename, se->filename);
-        MEM_delete(data_new->stripdata);
-        data_new->stripdata = se_new;
-        data_new->stripdata_num = 1;
+        MEM_delete(data_new.stripdata);
+        data_new.stripdata = se_new;
+        data_new.stripdata_num = 1;
 
         new_strips.add(strip_new);
 
@@ -3299,9 +3302,9 @@ static wmOperatorStatus sequencer_separate_images_exec(bContext *C, wmOperator *
 
   seq::edit_remove_flagged_strips(scene, seqbase);
   if (step > 1) {
-    seq::transform_handle_overlap(scene, seqbase, new_strips, false);
+    seq::transform_handle_overlap(*scene, &seqbase, new_strips, false);
   }
-  WM_event_add_notifier(C, NC_SCENE | ND_SEQUENCER, scene);
+  WM_event_add_notifier(*C, NC_SCENE | ND_SEQUENCER, scene);
 
   return OPERATOR_FINISHED;
 }
@@ -3311,7 +3314,7 @@ static wmOperatorStatus sequencer_separate_images_invoke(bContext *C,
                                                          const wmEvent *event)
 {
   return WM_operator_props_popup_confirm_ex(
-      C, op, event, IFACE_("Separate Sequence Images"), IFACE_("Separate"));
+      C, *op, event, IFACE_("Separate Sequence Images"), IFACE_("Separate"));
 }
 
 void SEQUENCER_OT_images_separate(wmOperatorType *ot)
@@ -3354,7 +3357,7 @@ static wmOperatorStatus sequencer_meta_toggle_exec(bContext *C, wmOperator * /*o
      * The cache does not consider if we are inside of a meta strip or not,
      * so we have to make sure that we recache so it is not using outdated data.
      */
-    seq::relations_invalidate_cache(scene, active_strip);
+    seq::relations_invalidate_cache(*scene, *active_strip);
   }
   else {
     /* Exit meta-strip if possible. */
@@ -3363,17 +3366,17 @@ static wmOperatorStatus sequencer_meta_toggle_exec(bContext *C, wmOperator * /*o
     }
 
     /* Display parent meta. */
-    Strip *meta_parent = seq::meta_stack_pop(ed);
-    seq::select_active_set(scene, meta_parent);
+    Strip &meta_parent = *seq::meta_stack_pop(*ed);
+    seq::select_active_set(scene, &meta_parent);
     /* Invalidate the cache of the meta strip when going in and out of it.
      * The cache does not consider if we are inside of a meta strip or not,
      * so we have to make sure that we recache so it is not using outdated data.
      */
-    seq::relations_invalidate_cache(scene, meta_parent);
+    seq::relations_invalidate_cache(*scene, meta_parent);
   }
 
   DEG_id_tag_update(&scene->id, ID_RECALC_SEQUENCER_STRIPS);
-  WM_event_add_notifier(C, NC_SCENE | ND_SEQUENCER, scene);
+  WM_event_add_notifier(*C, NC_SCENE | ND_SEQUENCER, scene);
 
   return OPERATOR_FINISHED;
 }
@@ -3403,8 +3406,8 @@ static wmOperatorStatus sequencer_meta_make_exec(bContext *C, wmOperator * /*op*
 {
   Scene *scene = CTX_data_sequencer_scene(C);
   Editing *ed = seq::editing_get(scene);
-  Strip *active_strip = seq::select_active_get(scene);
-  ListBaseT<Strip> *active_seqbase = seq::active_seqbase_get(ed);
+  const Strip *active_strip = seq::select_active_get(scene);
+  ListBaseT<Strip> &active_seqbase = *seq::active_seqbase_get(ed);
 
   VectorSet<Strip *> selected = seq::query_selected_strips(active_seqbase);
 
@@ -3416,7 +3419,7 @@ static wmOperatorStatus sequencer_meta_make_exec(bContext *C, wmOperator * /*op*
 
   int channel_max = 1, channel_min = std::numeric_limits<int>::max(), meta_start_frame = MAXFRAME,
       meta_end_frame = std::numeric_limits<int>::min();
-  Strip *strip_meta = seq::strip_alloc(active_seqbase, 1, 1, STRIP_TYPE_META);
+  Strip *strip_meta = &seq::strip_alloc(&active_seqbase, 1, 1, STRIP_TYPE_META);
 
   /* Remove all selected from main list, and put in meta.
    * Strip is moved within the same edit, no need to re-generate the UID. */
@@ -3425,8 +3428,8 @@ static wmOperatorStatus sequencer_meta_make_exec(bContext *C, wmOperator * /*op*
   seq::expand_strips(ed, strips_to_move, seq::StripRelation::ConnectedEffectChain);
 
   for (Strip *strip : strips_to_move) {
-    seq::relations_invalidate_cache(scene, strip);
-    BLI_remlink(active_seqbase, strip);
+    seq::relations_invalidate_cache(*scene, *strip);
+    BLI_remlink(&active_seqbase, strip);
     BLI_addtail(&strip_meta->seqbase, strip);
     channel_max = max_ii(strip->channel, channel_max);
     channel_min = min_ii(strip->channel, channel_min);
@@ -3435,29 +3438,29 @@ static wmOperatorStatus sequencer_meta_make_exec(bContext *C, wmOperator * /*op*
     strip->flag &= ~STRIP_ALLSEL;
   }
 
-  ListBaseT<SeqTimelineChannel> *channels_cur = seq::channels_displayed_get(ed);
-  ListBaseT<SeqTimelineChannel> *channels_meta = &strip_meta->channels;
+  const ListBaseT<SeqTimelineChannel> *channels_cur = seq::channels_displayed_get(ed);
+  const ListBaseT<SeqTimelineChannel> *channels_meta = &strip_meta->channels;
   for (int i = channel_min; i <= channel_max; i++) {
-    SeqTimelineChannel *channel_cur = seq::channel_get_by_index(channels_cur, i);
-    SeqTimelineChannel *channel_meta = seq::channel_get_by_index(channels_meta, i);
-    STRNCPY_UTF8(channel_meta->name, channel_cur->name);
-    channel_meta->flag = channel_cur->flag;
+    const SeqTimelineChannel &channel_cur = *seq::channel_get_by_index(channels_cur, i);
+    SeqTimelineChannel &channel_meta = *seq::channel_get_by_index(channels_meta, i);
+    STRNCPY_UTF8(channel_meta.name, channel_cur.name);
+    channel_meta.flag = channel_cur.flag;
   }
 
   const int channel = active_strip ? active_strip->channel : channel_max;
   strip_meta->channel_set(channel);
   STRNCPY_UTF8(MutableCStr(strip_meta->name).drop_front(2), DATA_("MetaStrip"));
-  seq::strip_unique_name_set(scene, &ed->seqbase, strip_meta);
+  seq::strip_unique_name_set(*scene, ed->seqbase, *strip_meta);
   strip_meta->start = meta_start_frame;
   strip_meta->source_duration_set(meta_end_frame - meta_start_frame);
   seq::select_active_set(scene, strip_meta);
   VectorSet<Strip *> meta_strips;
   meta_strips.add(strip_meta);
-  seq::transform_handle_overlap(scene, active_seqbase, meta_strips, false);
+  seq::transform_handle_overlap(*scene, &active_seqbase, meta_strips, false);
 
   seq::strip_lookup_invalidate(ed);
   DEG_id_tag_update(&scene->id, ID_RECALC_SEQUENCER_STRIPS);
-  sequencer_select_do_updates(C, scene);
+  sequencer_select_do_updates(*C, scene);
 
   return OPERATOR_FINISHED;
 }
@@ -3500,7 +3503,7 @@ static wmOperatorStatus sequencer_meta_separate_exec(bContext *C, wmOperator * /
     strip.flag &= ~STRIP_ALLSEL;
     strip.flag |= SEQ_SELECT;
 
-    seq::relations_invalidate_cache(scene, &strip);
+    seq::relations_invalidate_cache(*scene, strip);
   }
 
   /* Remove all selected from meta, and put in main list.
@@ -3508,20 +3511,20 @@ static wmOperatorStatus sequencer_meta_separate_exec(bContext *C, wmOperator * /
   BLI_movelisttolist(ed->current_strips(), &active_strip->seqbase);
   active_strip->seqbase.clear_no_delete();
 
-  ListBaseT<Strip> *active_seqbase = seq::active_seqbase_get(ed);
+  ListBaseT<Strip> &active_seqbase = *seq::active_seqbase_get(ed);
   seq::edit_flag_for_removal(scene, active_strip);
   seq::edit_remove_flagged_strips(scene, active_seqbase);
 
   /* Test for effects and overlap. */
   VectorSet<Strip *> separated_strips;
-  for (Strip &strip : *active_seqbase) {
+  for (Strip &strip : active_seqbase) {
     if (strip.flag & SEQ_SELECT) {
       separated_strips.add(&strip);
     }
   }
-  seq::transform_handle_overlap(scene, active_seqbase, separated_strips, false);
+  seq::transform_handle_overlap(*scene, &active_seqbase, separated_strips, false);
 
-  sequencer_select_do_updates(C, scene);
+  sequencer_select_do_updates(*C, scene);
   DEG_id_tag_update(&scene->id, ID_RECALC_SEQUENCER_STRIPS);
 
   return OPERATOR_FINISHED;
@@ -3548,18 +3551,18 @@ void SEQUENCER_OT_meta_separate(wmOperatorType *ot)
 /** \name Jump to Strip Operator
  * \{ */
 
-static bool strip_jump_internal(Scene *scene,
+static bool strip_jump_internal(Scene &scene,
                                 const seq::Side side,
                                 const bool do_skip_mute,
                                 const bool do_center)
 {
   bool changed = false;
-  int timeline_frame = scene->r.cfra;
+  int timeline_frame = scene.r.cfra;
   int next_frame = seq::time_find_next_prev_edit(
-      scene, timeline_frame, side, do_skip_mute, do_center, false);
+      &scene, timeline_frame, side, do_skip_mute, do_center, false);
 
   if (next_frame != timeline_frame) {
-    scene->r.cfra = next_frame;
+    scene.r.cfra = next_frame;
     changed = true;
   }
 
@@ -3578,7 +3581,7 @@ static bool sequencer_strip_jump_poll(bContext *C)
 
 static wmOperatorStatus sequencer_strip_jump_exec(bContext *C, wmOperator *op)
 {
-  Scene *scene = CTX_data_sequencer_scene(C);
+  Scene &scene = *CTX_data_sequencer_scene(C);
   const bool next = RNA_boolean_get(op->ptr, "next");
   const bool center = RNA_boolean_get(op->ptr, "center");
 
@@ -3589,8 +3592,8 @@ static wmOperatorStatus sequencer_strip_jump_exec(bContext *C, wmOperator *op)
 
   sync_active_scene_and_time_with_scene_strip(*C);
 
-  DEG_id_tag_update(&scene->id, ID_RECALC_FRAME_CHANGE);
-  WM_event_add_notifier(C, NC_SCENE | ND_FRAME, scene);
+  DEG_id_tag_update(&scene.id, ID_RECALC_FRAME_CHANGE);
+  WM_event_add_notifier(*C, NC_SCENE | ND_FRAME, &scene);
 
   return OPERATOR_FINISHED;
 }
@@ -3636,20 +3639,20 @@ static const EnumPropertyItem prop_side_lr_types[] = {
     {0, nullptr, 0, nullptr, nullptr},
 };
 
-static void swap_strips(Scene *scene, Strip *strip_a, Strip *strip_b)
+static void swap_strips(Scene &scene, Strip &strip_a, Strip &strip_b)
 {
-  const int gap = strip_b->left_handle() - strip_a->right_handle(scene);
-  const int strip_b_start = (strip_b->start - strip_b->left_handle()) + strip_a->left_handle();
-  seq::transform_translate_strip(scene, strip_b, strip_b_start - strip_b->start);
+  const int gap = strip_b.left_handle() - strip_a.right_handle(&scene);
+  const int strip_b_start = (strip_b.start - strip_b.left_handle()) + strip_a.left_handle();
+  seq::transform_translate_strip(&scene, &strip_b, strip_b_start - strip_b.start);
   seq::relations_invalidate_cache(scene, strip_b);
 
-  const int strip_a_start = (strip_a->start - strip_a->left_handle()) +
-                            strip_b->right_handle(scene) + gap;
-  seq::transform_translate_strip(scene, strip_a, strip_a_start - strip_a->start);
+  const int strip_a_start = (strip_a.start - strip_a.left_handle()) +
+                            strip_b.right_handle(&scene) + gap;
+  seq::transform_translate_strip(&scene, &strip_a, strip_a_start - strip_a.start);
   seq::relations_invalidate_cache(scene, strip_a);
 }
 
-static Strip *find_next_prev_strip(Scene *scene, Strip *test, seq::Side lr, int sel)
+static Strip *find_next_prev_strip(const Scene *scene, const Strip &test, seq::Side lr, int sel)
 {
   /* sel: 0==unselected, 1==selected, -1==don't care. */
   Strip *best_strip = nullptr;
@@ -3662,20 +3665,20 @@ static Strip *find_next_prev_strip(Scene *scene, Strip *test, seq::Side lr, int 
   }
 
   for (Strip &strip : *ed->current_strips()) {
-    if ((&strip != test) && (test->channel == strip.channel) &&
+    if ((&strip != &test) && (test.channel == strip.channel) &&
         ((sel == -1) || (sel == (strip.flag & SEQ_SELECT))))
     {
       int dist = MAXFRAME * 2;
 
       switch (lr) {
         case seq::Side::Left:
-          if (strip.right_handle(scene) <= test->left_handle()) {
-            dist = test->right_handle(scene) - strip.left_handle();
+          if (strip.right_handle(scene) <= test.left_handle()) {
+            dist = test.right_handle(scene) - strip.left_handle();
           }
           break;
         case seq::Side::Right:
-          if (strip.left_handle() >= test->right_handle(scene)) {
-            dist = strip.left_handle() - test->right_handle(scene);
+          if (strip.left_handle() >= test.right_handle(scene)) {
+            dist = strip.left_handle() - test.right_handle(scene);
           }
           break;
         default:
@@ -3695,15 +3698,15 @@ static Strip *find_next_prev_strip(Scene *scene, Strip *test, seq::Side lr, int 
   return best_strip; /* Can be nullptr. */
 }
 
-static bool strip_is_parent(const Strip *par, const Strip *strip)
+static bool strip_is_parent(const Strip &par, const Strip *strip)
 {
-  return ((par->input1 == strip) || (par->input2 == strip));
+  return ((par.input1 == strip) || (par.input2 == strip));
 }
 
 static wmOperatorStatus sequencer_swap_exec(bContext *C, wmOperator *op)
 {
   Scene *scene = CTX_data_sequencer_scene(C);
-  Editing *ed = seq::editing_get(scene);
+  const Editing *ed = seq::editing_get(scene);
   Strip *active_strip = seq::select_active_get(scene);
   ListBaseT<Strip> *seqbase = seq::active_seqbase_get(ed);
   Strip *strip;
@@ -3713,7 +3716,7 @@ static wmOperatorStatus sequencer_swap_exec(bContext *C, wmOperator *op)
     return OPERATOR_CANCELLED;
   }
 
-  strip = find_next_prev_strip(scene, active_strip, side, -1);
+  strip = find_next_prev_strip(scene, *active_strip, side, -1);
 
   if (strip) {
 
@@ -3729,18 +3732,18 @@ static wmOperatorStatus sequencer_swap_exec(bContext *C, wmOperator *op)
 
     const ListBaseT<SeqTimelineChannel> *channels = seq::channels_displayed_get(
         seq::editing_get(scene));
-    if (seq::transform_is_locked(channels, strip) ||
-        seq::transform_is_locked(channels, active_strip))
+    if (seq::transform_is_locked(channels, *strip) ||
+        seq::transform_is_locked(channels, *active_strip))
     {
       return OPERATOR_CANCELLED;
     }
 
     switch (side) {
       case seq::Side::Left:
-        swap_strips(scene, strip, active_strip);
+        swap_strips(*scene, *strip, *active_strip);
         break;
       case seq::Side::Right:
-        swap_strips(scene, active_strip, strip);
+        swap_strips(*scene, *active_strip, *strip);
         break;
       default:
         break;
@@ -3749,14 +3752,14 @@ static wmOperatorStatus sequencer_swap_exec(bContext *C, wmOperator *op)
     /* Do this in a new loop since both effects need to be calculated first. */
     for (Strip &istrip : *seqbase) {
       if (istrip.is_effect() &&
-          (strip_is_parent(&istrip, active_strip) || strip_is_parent(&istrip, strip)))
+          (strip_is_parent(istrip, active_strip) || strip_is_parent(istrip, strip)))
       {
         /* This may now overlap. */
         seq::transform_shuffle_vertical(seqbase, {&istrip}, scene);
       }
     }
 
-    WM_event_add_notifier(C, NC_SCENE | ND_SEQUENCER, scene);
+    WM_event_add_notifier(*C, NC_SCENE | ND_SEQUENCER, scene);
     return OPERATOR_FINISHED;
   }
 
@@ -3804,7 +3807,7 @@ static wmOperatorStatus sequencer_rendersize_exec(bContext *C, wmOperator * /*op
   }
 
   const int2 old_size(scene->r.xsch, scene->r.ysch);
-  const int2 size = seq::image_transform_box_size_get(scene, active_strip);
+  const int2 size = seq::image_transform_box_size_get(*scene, *active_strip);
 
   /* Prevent setting the render size if values aren't initialized. */
   if (size.x <= 0 || size.y <= 0) {
@@ -3823,9 +3826,9 @@ static wmOperatorStatus sequencer_rendersize_exec(bContext *C, wmOperator * /*op
         *static_cast<TextVars *>(active_strip->effectdata), old_size, size);
   }
 
-  seq::relations_invalidate_cache(scene, active_strip);
-  WM_event_add_notifier(C, NC_SCENE | ND_RENDER_OPTIONS, scene);
-  WM_event_add_notifier(C, NC_SPACE | ND_SPACE_SEQUENCER, nullptr);
+  seq::relations_invalidate_cache(*scene, *active_strip);
+  WM_event_add_notifier(*C, NC_SCENE | ND_RENDER_OPTIONS, scene);
+  WM_event_add_notifier(*C, NC_SPACE | ND_SPACE_SEQUENCER, nullptr);
 
   return OPERATOR_FINISHED;
 }
@@ -3919,7 +3922,7 @@ static wmOperatorStatus sequencer_swap_data_exec(bContext *C, wmOperator *op)
     return OPERATOR_CANCELLED;
   }
 
-  if (seq::edit_strip_swap(scene, strip_act, strip_other, &error_msg) == false) {
+  if (seq::edit_strip_swap(*scene, *strip_act, *strip_other, &error_msg) == false) {
     BKE_report(op->reports, RPT_ERROR, error_msg);
     return OPERATOR_CANCELLED;
   }
@@ -3931,16 +3934,16 @@ static wmOperatorStatus sequencer_swap_data_exec(bContext *C, wmOperator *op)
   strip_other->runtime->clear_sound_time_stretch();
 
   if (strip_act->sound) {
-    BKE_sound_add_scene_sound(scene, strip_act);
+    BKE_sound_add_scene_sound(*scene, *strip_act);
   }
   if (strip_other->sound) {
-    BKE_sound_add_scene_sound(scene, strip_other);
+    BKE_sound_add_scene_sound(*scene, *strip_other);
   }
 
-  seq::relations_invalidate_cache_raw(scene, strip_act);
-  seq::relations_invalidate_cache_raw(scene, strip_other);
+  seq::relations_invalidate_cache_raw(*scene, *strip_act);
+  seq::relations_invalidate_cache_raw(*scene, *strip_other);
 
-  WM_event_add_notifier(C, NC_SCENE | ND_SEQUENCER, scene);
+  WM_event_add_notifier(*C, NC_SCENE | ND_SEQUENCER, scene);
 
   return OPERATOR_FINISHED;
 }
@@ -3990,12 +3993,12 @@ const EnumPropertyItem sequencer_prop_effect_types[] = {
 static wmOperatorStatus sequencer_change_effect_type_exec(bContext *C, wmOperator *op)
 {
   Scene *scene = CTX_data_sequencer_scene(C);
-  Strip *strip = seq::select_active_get(scene);
-  const StripType old_type = strip->type;
-  const int have_inputs = strip->effect_num_inputs_get();
+  Strip &strip = *seq::select_active_get(scene);
+  const StripType old_type = strip.type;
+  const int have_inputs = strip.effect_num_inputs_get();
   const StripType new_type = RNA_enum_get<StripType>(op->ptr, "type");
 
-  if (!strip->is_effect()) {
+  if (!strip.is_effect()) {
     return OPERATOR_CANCELLED;
   }
 
@@ -4010,23 +4013,24 @@ static wmOperatorStatus sequencer_change_effect_type_exec(bContext *C, wmOperato
   /* Free previous effect. */
   seq::effect_free(strip);
 
-  strip->type = new_type;
+  strip.type = new_type;
 
   /* If the strip's name is the default (equal to the old effect type),
    * rename to the new type to avoid confusion. */
   char name_base[MAX_ID_NAME];
   int name_num;
-  BLI_string_split_name_number(strip->name + 2, '.', name_base, &name_num);
+  BLI_string_split_name_number(strip.name + 2, '.', name_base, &name_num);
   if (STREQ(name_base, seq::get_default_stripname_by_type(old_type))) {
-    seq::edit_strip_name_set(scene, strip, seq::strip_give_name(strip));
-    seq::ensure_unique_name(strip, scene, BKE_animdata_build_driver_target_map(*CTX_data_main(C)));
+    seq::edit_strip_name_set(*scene, strip, seq::strip_give_name(strip));
+    seq::ensure_unique_name(
+        strip, *scene, BKE_animdata_build_driver_target_map(*CTX_data_main(C)));
   }
 
   /* Init new effect. */
   seq::effect_ensure_initialized(strip);
 
-  seq::relations_invalidate_cache(scene, strip);
-  WM_event_add_notifier(C, NC_SCENE | ND_SEQUENCER, scene);
+  seq::relations_invalidate_cache(*scene, strip);
+  WM_event_add_notifier(*C, NC_SCENE | ND_SEQUENCER, scene);
 
   return OPERATOR_FINISHED;
 }
@@ -4051,7 +4055,7 @@ void SEQUENCER_OT_change_effect_type(wmOperatorType *ot)
                           STRIP_TYPE_CROSS,
                           "Type",
                           "Strip effect type");
-  RNA_def_property_translation_context(ot->prop, BLT_I18NCONTEXT_ID_SEQUENCE);
+  RNA_def_property_translation_context(*ot->prop, BLT_I18NCONTEXT_ID_SEQUENCE);
 }
 
 /** \} */
@@ -4062,25 +4066,25 @@ void SEQUENCER_OT_change_effect_type(wmOperatorType *ot)
 
 static wmOperatorStatus sequencer_change_path_exec(bContext *C, wmOperator *op)
 {
-  if ((op->flag & OP_IS_INVOKE) && !WM_operator_poll_or_report_error(C, op->type, op->reports)) {
+  if ((op->flag & OP_IS_INVOKE) && !WM_operator_poll_or_report_error(*C, *op->type, op->reports)) {
     return OPERATOR_CANCELLED;
   }
 
   Main *bmain = CTX_data_main(C);
   Scene *scene = CTX_data_sequencer_scene(C);
-  Strip *strip = seq::select_active_get(scene);
+  Strip &strip = *seq::select_active_get(scene);
   const bool is_relative_path = RNA_boolean_get(op->ptr, "relative_path");
   const bool use_placeholders = RNA_boolean_get(op->ptr, "use_placeholders");
 
-  if (strip->type == STRIP_TYPE_IMAGE) {
+  if (strip.type == STRIP_TYPE_IMAGE) {
     char directory[FILE_MAX];
     int len = 0;
     StripElem *se;
 
     const char *blendfile_path = BKE_main_blendfile_path(bmain);
     ListBaseT<ImageFrameRange> ranges = ED_image_filesel_detect_sequences(
-        blendfile_path, blendfile_path, op, false);
-    for (ImageFrameRange &range : ranges) {
+        blendfile_path, blendfile_path, *op, false);
+    for (const ImageFrameRange &range : ranges) {
       len += use_placeholders ? range.max_framenr - range.offset + 1 : range.frames.count();
     }
 
@@ -4095,13 +4099,13 @@ static wmOperatorStatus sequencer_change_path_exec(bContext *C, wmOperator *op)
        * but look into changing after 2.60. */
       BLI_path_rel(directory, BKE_main_blendfile_path(bmain));
     }
-    STRNCPY(strip->data->dirpath, directory);
+    STRNCPY(strip.data->dirpath, directory);
 
-    if (strip->data->stripdata) {
-      MEM_delete(strip->data->stripdata);
+    if (strip.data->stripdata) {
+      MEM_delete(strip.data->stripdata);
     }
-    strip->data->stripdata = se = MEM_new_array<StripElem>(len, "stripelem");
-    strip->data->stripdata_num = len;
+    strip.data->stripdata = se = MEM_new_array<StripElem>(len, "stripelem");
+    strip.data->stripdata_num = len;
 
     for (ImageFrameRange &range : ranges) {
       int framenr, numdigits;
@@ -4120,7 +4124,7 @@ static wmOperatorStatus sequencer_change_path_exec(bContext *C, wmOperator *op)
         }
       }
       else {
-        for (ImageFrame &frame : range.frames) {
+        for (const ImageFrame &frame : range.frames) {
           frame_filename_set(se->filename, filename_stripped, frame.framenr, numdigits, ext);
           se++;
         }
@@ -4130,44 +4134,44 @@ static wmOperatorStatus sequencer_change_path_exec(bContext *C, wmOperator *op)
     ranges.free_no_destruct();
 
     if (len == 1) {
-      strip->flag |= SEQ_SINGLE_FRAME_CONTENT;
+      strip.flag |= SEQ_SINGLE_FRAME_CONTENT;
     }
     else {
-      strip->flag &= ~SEQ_SINGLE_FRAME_CONTENT;
+      strip.flag &= ~SEQ_SINGLE_FRAME_CONTENT;
     }
 
     /* Reset these else we won't see all the images. */
-    strip->anim_startofs = strip->anim_endofs = 0;
+    strip.anim_startofs = strip.anim_endofs = 0;
 
     /* Correct start/end frames so we don't move.
      * Also sets `strip->len` from `strip->data->stripdata_num`. */
     seq::add_reload_new_file(bmain, scene, strip, true);
   }
-  else if (strip->type == STRIP_TYPE_SOUND) {
-    bSound *sound = strip->sound;
+  else if (strip.type == STRIP_TYPE_SOUND) {
+    bSound *sound = strip.sound;
     if (sound == nullptr) {
       return OPERATOR_CANCELLED;
     }
     char filepath[FILE_MAX];
     RNA_string_get(op->ptr, "filepath", filepath);
     STRNCPY(sound->filepath, filepath);
-    BKE_sound_load(bmain, sound);
+    BKE_sound_load(bmain, *sound);
   }
   else {
     /* Lame, set rna filepath. */
     PropertyRNA *prop;
     char filepath[FILE_MAX];
 
-    PointerRNA strip_ptr = RNA_pointer_create_discrete(&scene->id, RNA_Strip, strip);
+    PointerRNA strip_ptr = RNA_pointer_create_discrete(&scene->id, RNA_Strip, &strip);
 
     RNA_string_get(op->ptr, "filepath", filepath);
     prop = RNA_struct_find_property(&strip_ptr, "filepath");
-    RNA_property_string_set(&strip_ptr, prop, filepath);
+    RNA_property_string_set(strip_ptr, prop, filepath);
     RNA_property_update(C, &strip_ptr, prop);
   }
 
-  seq::relations_invalidate_cache_raw(scene, strip);
-  WM_event_add_notifier(C, NC_SCENE | ND_SEQUENCER, scene);
+  seq::relations_invalidate_cache_raw(*scene, strip);
+  WM_event_add_notifier(*C, NC_SCENE | ND_SEQUENCER, scene);
 
   return OPERATOR_FINISHED;
 }
@@ -4176,17 +4180,17 @@ static wmOperatorStatus sequencer_change_path_invoke(bContext *C,
                                                      wmOperator *op,
                                                      const wmEvent * /*event*/)
 {
-  Scene *scene = CTX_data_sequencer_scene(C);
-  Strip *strip = seq::select_active_get(scene);
+  const Scene *scene = CTX_data_sequencer_scene(C);
+  const Strip &strip = *seq::select_active_get(scene);
   char filepath[FILE_MAX];
 
-  BLI_path_join(filepath, strip->data->dirpath, strip->data->stripdata->filename);
+  BLI_path_join(filepath, strip.data->dirpath, strip.data->stripdata->filename);
 
-  RNA_string_set(op->ptr, "directory", strip->data->dirpath);
+  RNA_string_set(op->ptr, "directory", strip.data->dirpath);
   RNA_string_set(op->ptr, "filepath", filepath);
 
   /* Set default display depending on strip type. */
-  if (strip->type == STRIP_TYPE_IMAGE) {
+  if (strip.type == STRIP_TYPE_IMAGE) {
     RNA_boolean_set(op->ptr, "filter_movie", false);
   }
   else {
@@ -4198,12 +4202,12 @@ static wmOperatorStatus sequencer_change_path_invoke(bContext *C,
   return OPERATOR_RUNNING_MODAL;
 }
 
-static bool sequencer_change_path_draw_check_prop(PointerRNA * /*ptr*/,
-                                                  PropertyRNA *prop,
+static bool sequencer_change_path_draw_check_prop(PointerRNA & /*ptr*/,
+                                                  PropertyRNA &prop,
                                                   void *user_data)
 {
   wmOperator *op = static_cast<wmOperator *>(user_data);
-  const char *prop_id = RNA_property_identifier(prop);
+  const char *prop_id = RNA_property_identifier(&prop);
   if (prop_id == StringRef("use_placeholders")) {
     return RNA_boolean_get(op->ptr, "use_sequence_detection");
   }
@@ -4236,7 +4240,7 @@ void SEQUENCER_OT_change_path(wmOperatorType *ot)
   /* Flags. */
   ot->flag = OPTYPE_REGISTER | OPTYPE_UNDO;
 
-  WM_operator_properties_filesel(ot,
+  WM_operator_properties_filesel(*ot,
                                  FILE_TYPE_FOLDER,
                                  FILE_SPECIAL,
                                  FILE_OPENFILE,
@@ -4268,19 +4272,19 @@ void SEQUENCER_OT_change_path(wmOperatorType *ot)
 
 static bool sequencer_strip_change_scene_poll(bContext *C)
 {
-  Editing *ed = seq::editing_get(CTX_data_sequencer_scene(C));
+  const Editing *ed = seq::editing_get(CTX_data_sequencer_scene(C));
   if (ed == nullptr) {
     return false;
   }
-  Strip *strip = ed->act_strip;
+  const Strip *strip = ed->act_strip;
   return ((strip != nullptr) && (strip->type == STRIP_TYPE_SCENE));
 }
 static wmOperatorStatus sequencer_change_scene_exec(bContext *C, wmOperator *op)
 {
-  Main *bmain = CTX_data_main(C);
+  Main &bmain = *CTX_data_main(C);
   Scene *scene = CTX_data_sequencer_scene(C);
   Scene *new_strip_scene = static_cast<Scene *>(
-      BLI_findlink(&bmain->scenes, RNA_enum_get(op->ptr, "scene")));
+      BLI_findlink(&bmain.scenes, RNA_enum_get(op->ptr, "scene")));
 
   if (new_strip_scene == nullptr) {
     BKE_report(op->reports, RPT_ERROR, "Scene not found");
@@ -4293,17 +4297,17 @@ static wmOperatorStatus sequencer_change_scene_exec(bContext *C, wmOperator *op)
     if (strip->scene != new_strip_scene) {
       strip->scene = new_strip_scene;
       MEM_SAFE_DELETE(strip->scene_view_layer_name);
-      const ViewLayer *view_layer = BKE_view_layer_default_render(new_strip_scene);
-      strip->scene_view_layer_name = BLI_strdup(view_layer->name);
+      const ViewLayer &view_layer = *BKE_view_layer_default_render(*new_strip_scene);
+      strip->scene_view_layer_name = BLI_strdup(view_layer.name);
     }
     /* Do a refresh of the sequencer data. */
-    seq::relations_invalidate_cache_raw(scene, strip);
+    seq::relations_invalidate_cache_raw(*scene, *strip);
     DEG_id_tag_update(&scene->id, ID_RECALC_AUDIO | ID_RECALC_SEQUENCER_STRIPS);
-    DEG_relations_tag_update(bmain);
+    DEG_relations_tag_update(&bmain);
   }
 
-  WM_event_add_notifier(C, NC_SCENE | ND_SCENEBROWSE, scene);
-  WM_event_add_notifier(C, NC_SCENE | ND_SEQUENCER, scene);
+  WM_event_add_notifier(*C, NC_SCENE | ND_SCENEBROWSE, scene);
+  WM_event_add_notifier(*C, NC_SCENE | ND_SEQUENCER, scene);
 
   return OPERATOR_FINISHED;
 }
@@ -4354,7 +4358,7 @@ static wmOperatorStatus sequencer_export_subtitles_invoke(bContext *C,
                                                           wmOperator *op,
                                                           const wmEvent * /*event*/)
 {
-  ED_fileselect_ensure_default_filepath(C, op, ".srt");
+  ED_fileselect_ensure_default_filepath(C, *op, ".srt");
 
   WM_event_add_fileselect(C, op);
 
@@ -4363,11 +4367,11 @@ static wmOperatorStatus sequencer_export_subtitles_invoke(bContext *C,
 
 static wmOperatorStatus sequencer_export_subtitles_exec(bContext *C, wmOperator *op)
 {
-  if ((op->flag & OP_IS_INVOKE) && !WM_operator_poll_or_report_error(C, op->type, op->reports)) {
+  if ((op->flag & OP_IS_INVOKE) && !WM_operator_poll_or_report_error(*C, *op->type, op->reports)) {
     return OPERATOR_CANCELLED;
   }
 
-  Scene *scene = CTX_data_sequencer_scene(C);
+  const Scene *scene = CTX_data_sequencer_scene(C);
   Editing *ed = seq::editing_get(scene);
   Vector<Strip *> text_strips;
   int iter = 1; /* Sequence numbers in `.srt` files are 1-indexed. */
@@ -4396,9 +4400,9 @@ static wmOperatorStatus sequencer_export_subtitles_exec(bContext *C, wmOperator 
 
   if (ed != nullptr) {
     const ListBaseT<SeqTimelineChannel> *channels = seq::channels_displayed_get(ed);
-    seq::foreach_strip(&ed->seqbase, [&](Strip *strip) {
+    seq::foreach_strip(ed->seqbase, [&](Strip *strip) {
       /* Only text strips that are not muted and don't end with negative frame. */
-      if (strip->type == STRIP_TYPE_TEXT && !seq::render_is_muted(channels, strip) &&
+      if (strip->type == STRIP_TYPE_TEXT && !seq::render_is_muted(channels, *strip) &&
           strip->right_handle(scene) > scene->r.sfra)
       {
         text_strips.append(strip);
@@ -4423,7 +4427,7 @@ static wmOperatorStatus sequencer_export_subtitles_exec(bContext *C, wmOperator 
   FILE *file = BLI_fopen(filepath, "w");
 
   for (const Strip *strip : text_strips) {
-    TextVars *data = static_cast<TextVars *>(strip->effectdata);
+    const TextVars &data = *static_cast<TextVars *>(strip->effectdata);
     char timecode_str_start[32];
     char timecode_str_end[32];
 
@@ -4444,7 +4448,7 @@ static wmOperatorStatus sequencer_export_subtitles_exec(bContext *C, wmOperator 
             iter++,
             timecode_str_start,
             timecode_str_end,
-            data->text_ptr);
+            data.text_ptr);
   }
 
   fclose(file);
@@ -4454,16 +4458,16 @@ static wmOperatorStatus sequencer_export_subtitles_exec(bContext *C, wmOperator 
 
 static bool sequencer_strip_is_text_poll(bContext *C)
 {
-  Scene *scene = CTX_data_sequencer_scene(C);
+  const Scene *scene = CTX_data_sequencer_scene(C);
   if (!scene) {
-    CTX_wm_operator_poll_msg_set(C, "Context missing sequencer scene");
+    CTX_wm_operator_poll_msg_set(*C, "Context missing sequencer scene");
     return false;
   }
-  Editing *ed = seq::editing_get(scene);
+  const Editing *ed = seq::editing_get(scene);
   if (!ed) {
     return false;
   }
-  Strip *strip = ed->act_strip;
+  const Strip *strip = ed->act_strip;
   if (!strip) {
     return false;
   }
@@ -4485,7 +4489,7 @@ void SEQUENCER_OT_export_subtitles(wmOperatorType *ot)
   /* Flags. */
   ot->flag = OPTYPE_REGISTER | OPTYPE_UNDO;
 
-  WM_operator_properties_filesel(ot,
+  WM_operator_properties_filesel(*ot,
                                  FILE_TYPE_FOLDER,
                                  FILE_BLENDER,
                                  FILE_SAVE,
@@ -4503,14 +4507,14 @@ void SEQUENCER_OT_export_subtitles(wmOperatorType *ot)
 static wmOperatorStatus sequencer_set_range_to_strips_exec(bContext *C, wmOperator *op)
 {
   Scene *scene = CTX_data_sequencer_scene(C);
-  Editing *ed = seq::editing_get(scene);
+  Editing &ed = *seq::editing_get(scene);
 
   int sfra = MAXFRAME;
   int efra = -MAXFRAME;
   bool selected = false;
   const bool preview = RNA_boolean_get(op->ptr, "preview");
 
-  for (Strip &strip : *ed->current_strips()) {
+  for (const Strip &strip : *ed.current_strips()) {
     if (strip.flag & SEQ_SELECT) {
       selected = true;
       sfra = min_ii(sfra, strip.left_handle());
@@ -4541,8 +4545,8 @@ static wmOperatorStatus sequencer_set_range_to_strips_exec(bContext *C, wmOperat
     scene->r.efra = efra;
   }
 
-  WM_event_add_notifier(C, NC_SCENE | ND_FRAME, scene);
-  WM_event_add_notifier(C, NC_SCENE | ND_FRAME_RANGE, scene);
+  WM_event_add_notifier(*C, NC_SCENE | ND_FRAME, scene);
+  WM_event_add_notifier(*C, NC_SCENE | ND_FRAME_RANGE, scene);
 
   return OPERATOR_FINISHED;
 }
@@ -4591,13 +4595,13 @@ static const EnumPropertyItem transform_reset_properties[] = {
 static wmOperatorStatus sequencer_strip_transform_clear_exec(bContext *C, wmOperator *op)
 {
   Scene *scene = CTX_data_sequencer_scene(C);
-  const Editing *ed = seq::editing_get(scene);
+  const Editing &ed = *seq::editing_get(scene);
   const int property = RNA_enum_get(op->ptr, "property");
 
   const bool use_autokeyframe = animrig::is_autokey_on(scene);
   const bool only_when_keyed = animrig::is_keying_flag(scene, AUTOKEY_FLAG_INSERTAVAILABLE);
 
-  for (Strip &strip : *ed->current_strips()) {
+  for (Strip &strip : *ed.current_strips()) {
     if (strip.flag & SEQ_SELECT && strip.type != STRIP_TYPE_SOUND) {
       StripTransform *transform = strip.data->transform;
       PropertyRNA *prop;
@@ -4609,10 +4613,10 @@ static wmOperatorStatus sequencer_strip_transform_clear_exec(bContext *C, wmOper
           if (use_autokeyframe) {
             prop = RNA_struct_find_property(&ptr, "offset_x");
             animrig::autokeyframe_property(
-                C, scene, &ptr, prop, -1, scene->r.cfra, only_when_keyed);
+                C, scene, ptr, prop, -1, scene->r.cfra, only_when_keyed);
             prop = RNA_struct_find_property(&ptr, "offset_y");
             animrig::autokeyframe_property(
-                C, scene, &ptr, prop, -1, scene->r.cfra, only_when_keyed);
+                C, scene, ptr, prop, -1, scene->r.cfra, only_when_keyed);
           }
           break;
         case STRIP_TRANSFORM_SCALE:
@@ -4621,10 +4625,10 @@ static wmOperatorStatus sequencer_strip_transform_clear_exec(bContext *C, wmOper
           if (use_autokeyframe) {
             prop = RNA_struct_find_property(&ptr, "scale_x");
             animrig::autokeyframe_property(
-                C, scene, &ptr, prop, -1, scene->r.cfra, only_when_keyed);
+                C, scene, ptr, prop, -1, scene->r.cfra, only_when_keyed);
             prop = RNA_struct_find_property(&ptr, "scale_y");
             animrig::autokeyframe_property(
-                C, scene, &ptr, prop, -1, scene->r.cfra, only_when_keyed);
+                C, scene, ptr, prop, -1, scene->r.cfra, only_when_keyed);
           }
           break;
         case STRIP_TRANSFORM_ROTATION:
@@ -4632,7 +4636,7 @@ static wmOperatorStatus sequencer_strip_transform_clear_exec(bContext *C, wmOper
           if (use_autokeyframe) {
             prop = RNA_struct_find_property(&ptr, "rotation");
             animrig::autokeyframe_property(
-                C, scene, &ptr, prop, -1, scene->r.cfra, only_when_keyed);
+                C, scene, ptr, prop, -1, scene->r.cfra, only_when_keyed);
           }
           break;
         case STRIP_TRANSFORM_ALL:
@@ -4644,27 +4648,27 @@ static wmOperatorStatus sequencer_strip_transform_clear_exec(bContext *C, wmOper
           if (use_autokeyframe) {
             prop = RNA_struct_find_property(&ptr, "offset_x");
             animrig::autokeyframe_property(
-                C, scene, &ptr, prop, -1, scene->r.cfra, only_when_keyed);
+                C, scene, ptr, prop, -1, scene->r.cfra, only_when_keyed);
             prop = RNA_struct_find_property(&ptr, "offset_y");
             animrig::autokeyframe_property(
-                C, scene, &ptr, prop, -1, scene->r.cfra, only_when_keyed);
+                C, scene, ptr, prop, -1, scene->r.cfra, only_when_keyed);
             prop = RNA_struct_find_property(&ptr, "scale_x");
             animrig::autokeyframe_property(
-                C, scene, &ptr, prop, -1, scene->r.cfra, only_when_keyed);
+                C, scene, ptr, prop, -1, scene->r.cfra, only_when_keyed);
             prop = RNA_struct_find_property(&ptr, "scale_y");
             animrig::autokeyframe_property(
-                C, scene, &ptr, prop, -1, scene->r.cfra, only_when_keyed);
+                C, scene, ptr, prop, -1, scene->r.cfra, only_when_keyed);
             prop = RNA_struct_find_property(&ptr, "rotation");
             animrig::autokeyframe_property(
-                C, scene, &ptr, prop, -1, scene->r.cfra, only_when_keyed);
+                C, scene, ptr, prop, -1, scene->r.cfra, only_when_keyed);
           }
           break;
       }
-      seq::relations_invalidate_cache(scene, &strip);
+      seq::relations_invalidate_cache(*scene, strip);
     }
   }
 
-  WM_event_add_notifier(C, NC_SCENE | ND_SEQUENCER, scene);
+  WM_event_add_notifier(*C, NC_SCENE | ND_SEQUENCER, scene);
   return OPERATOR_FINISHED;
 }
 
@@ -4699,18 +4703,18 @@ void SEQUENCER_OT_strip_transform_clear(wmOperatorType *ot)
 static wmOperatorStatus sequencer_strip_transform_fit_exec(bContext *C, wmOperator *op)
 {
   Scene *scene = CTX_data_sequencer_scene(C);
-  const Editing *ed = seq::editing_get(scene);
+  const Editing &ed = *seq::editing_get(scene);
   const eSeqImageFitMethod fit_method = RNA_enum_get<eSeqImageFitMethod>(op->ptr, "fit_method");
 
-  for (Strip &strip : *ed->current_strips()) {
+  for (Strip &strip : *ed.current_strips()) {
     if (strip.flag & SEQ_SELECT && strip.type != STRIP_TYPE_SOUND) {
-      const int2 size = seq::image_transform_box_size_get(scene, &strip);
-      seq::set_scale_to_fit(&strip, size.x, size.y, scene->r.xsch, scene->r.ysch, fit_method);
-      seq::relations_invalidate_cache(scene, &strip);
+      const int2 size = seq::image_transform_box_size_get(*scene, strip);
+      seq::set_scale_to_fit(strip, size.x, size.y, scene->r.xsch, scene->r.ysch, fit_method);
+      seq::relations_invalidate_cache(*scene, strip);
     }
   }
 
-  WM_event_add_notifier(C, NC_SCENE | ND_SEQUENCER, scene);
+  WM_event_add_notifier(*C, NC_SCENE | ND_SEQUENCER, scene);
   return OPERATOR_FINISHED;
 }
 
@@ -4738,10 +4742,10 @@ void SEQUENCER_OT_strip_transform_fit(wmOperatorType *ot)
 static wmOperatorStatus sequencer_strip_color_tag_set_exec(bContext *C, wmOperator *op)
 {
   Scene *scene = CTX_data_sequencer_scene(C);
-  const Editing *ed = seq::editing_get(scene);
+  const Editing &ed = *seq::editing_get(scene);
   const StripColorTag color_tag = RNA_enum_get<StripColorTag>(op->ptr, "color");
 
-  VectorSet<Strip *> selected = seq::query_selected_strips(ed->current_strips());
+  VectorSet<Strip *> selected = seq::query_selected_strips(*ed.current_strips());
   if (selected.is_empty()) {
     BKE_report(op->reports, RPT_ERROR, "No strips selected");
     return OPERATOR_CANCELLED;
@@ -4750,29 +4754,29 @@ static wmOperatorStatus sequencer_strip_color_tag_set_exec(bContext *C, wmOperat
     strip->color_tag = color_tag;
   }
 
-  WM_event_add_notifier(C, NC_SCENE | ND_SEQUENCER, scene);
+  WM_event_add_notifier(*C, NC_SCENE | ND_SEQUENCER, scene);
   return OPERATOR_FINISHED;
 }
 
-static std::string sequencer_strip_color_tag_set_get_name(wmOperatorType *ot,
+static std::string sequencer_strip_color_tag_set_get_name(const wmOperatorType &ot,
                                                           PointerRNA *properties)
 {
   const int color = RNA_enum_get(properties, "color");
   if (color == STRIP_COLOR_NONE) {
     return TIP_("Remove Color Tag");
   }
-  return CTX_IFACE_(ot->translation_context, ot->name);
+  return CTX_IFACE_(ot.translation_context, ot.name);
 }
 
 static std::string sequencer_strip_color_tag_set_get_description(bContext * /*C*/,
-                                                                 wmOperatorType *ot,
+                                                                 wmOperatorType &ot,
                                                                  PointerRNA *properties)
 {
   const int color = RNA_enum_get(properties, "color");
   if (color == STRIP_COLOR_NONE) {
     return TIP_("Remove color tag from the selected strips");
   }
-  return ot->description ? CTX_IFACE_(ot->translation_context, ot->description) : "";
+  return ot.description ? CTX_IFACE_(ot.translation_context, ot.description) : "";
 }
 
 void SEQUENCER_OT_strip_color_tag_set(wmOperatorType *ot)
@@ -4807,16 +4811,16 @@ void SEQUENCER_OT_strip_color_tag_set(wmOperatorType *ot)
 
 static wmOperatorStatus sequencer_set_2d_cursor_exec(bContext *C, wmOperator *op)
 {
-  Scene *scene = CTX_data_sequencer_scene(C);
-  SpaceSeq *sseq = CTX_wm_space_seq(C);
+  const Scene &scene = *CTX_data_sequencer_scene(C);
+  SpaceSeq &sseq = *CTX_wm_space_seq(*C);
 
   float cursor_pixel[2];
   RNA_float_get_array(op->ptr, "location", cursor_pixel);
 
   float2 cursor_region = seq::image_preview_unit_from_px(scene, cursor_pixel);
-  copy_v2_v2(sseq->cursor, cursor_region);
+  copy_v2_v2(sseq.cursor, cursor_region);
 
-  WM_event_add_notifier(C, NC_SPACE | ND_SPACE_SEQUENCER, nullptr);
+  WM_event_add_notifier(*C, NC_SPACE | ND_SPACE_SEQUENCER, nullptr);
 
   /* Use pass-through to allow click-drag to transform the cursor. */
   return OPERATOR_FINISHED | OPERATOR_PASS_THROUGH;
@@ -4826,10 +4830,10 @@ static wmOperatorStatus sequencer_set_2d_cursor_invoke(bContext *C,
                                                        wmOperator *op,
                                                        const wmEvent *event)
 {
-  ARegion *region = CTX_wm_region(C);
+  const ARegion &region = *CTX_wm_region(*C);
   float cursor_pixel[2];
   ui::view2d_region_to_view(
-      &region->v2d, event->mval[0], event->mval[1], &cursor_pixel[0], &cursor_pixel[1]);
+      &region.v2d, event->mval[0], event->mval[1], &cursor_pixel[0], &cursor_pixel[1]);
 
   RNA_float_set_array(op->ptr, "location", cursor_pixel);
 
@@ -4882,7 +4886,7 @@ static wmOperatorStatus sequencer_scene_frame_range_update_exec(bContext * /*C*/
 static bool sequencer_scene_frame_range_update_poll(bContext *C)
 {
   /* Operator is deprecated but logic is kept for backward compatibility. */
-  Editing *ed = seq::editing_get(CTX_data_sequencer_scene(C));
+  const Editing *ed = seq::editing_get(CTX_data_sequencer_scene(C));
   return (ed != nullptr && ed->act_strip != nullptr && ed->act_strip->type == STRIP_TYPE_SCENE);
 }
 

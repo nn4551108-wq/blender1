@@ -50,12 +50,12 @@ class Task {
   bool free_taskdata;
   TaskFreeFunction freedata;
 
-  Task(TaskPool *pool,
+  Task(TaskPool &pool,
        TaskRunFunction run,
        void *taskdata,
        bool free_taskdata,
        TaskFreeFunction freedata)
-      : pool(pool), run(run), taskdata(taskdata), free_taskdata(free_taskdata), freedata(freedata)
+      : pool(&pool), run(run), taskdata(taskdata), free_taskdata(free_taskdata), freedata(freedata)
   {
   }
 
@@ -213,7 +213,7 @@ struct TaskPool {
       }
       case TASK_POOL_BACKGROUND:
       case TASK_POOL_BACKGROUND_SERIAL: {
-        this->background_queue = BLI_thread_queue_init();
+        this->background_queue = &BLI_thread_queue_init();
         this->background_thread = std::thread(&TaskPool::background_task_run, this);
         break;
       }
@@ -230,9 +230,9 @@ struct TaskPool {
       case TASK_POOL_BACKGROUND:
       case TASK_POOL_BACKGROUND_SERIAL: {
         this->background_task_pool_work_and_wait();
-        BLI_thread_queue_nowait(this->background_queue);
+        BLI_thread_queue_nowait(*this->background_queue);
         this->background_thread.join();
-        BLI_thread_queue_free(this->background_queue);
+        BLI_thread_queue_free(*this->background_queue);
         break;
       }
     }
@@ -267,11 +267,11 @@ struct TaskPool {
       case TASK_POOL_TBB:
       case TASK_POOL_TBB_SUSPENDED:
       case TASK_POOL_NO_THREADS:
-        this->tbb_task_pool_run({this, run, taskdata, free_taskdata, freedata});
+        this->tbb_task_pool_run({*this, run, taskdata, free_taskdata, freedata});
         break;
       case TASK_POOL_BACKGROUND:
       case TASK_POOL_BACKGROUND_SERIAL:
-        this->background_task_pool_run({this, run, taskdata, free_taskdata, freedata});
+        this->background_task_pool_run({*this, run, taskdata, free_taskdata, freedata});
         break;
     }
   }
@@ -380,7 +380,7 @@ void TaskPool::background_task_pool_run(Task &&task)
     this->number_of_background_tasks++;
   }
 
-  BLI_thread_queue_push(this->background_queue,
+  BLI_thread_queue_push(*this->background_queue,
                         task_mem,
                         this->priority == TASK_PRIORITY_HIGH ?
                             BLI_THREAD_QUEUE_WORK_PRIORITY_HIGH :
@@ -401,7 +401,7 @@ void TaskPool::background_task_run()
   /* Match the denormal handling of the task scheduler threads, see #BLI_task_scheduler_init. */
   SIMD_SET_FLUSH_TO_ZERO;
 
-  while (Task *task = static_cast<Task *>(BLI_thread_queue_pop(this->background_queue))) {
+  while (const Task *task = static_cast<Task *>(BLI_thread_queue_pop(*this->background_queue))) {
     (*task)();
     MEM_delete(task);
     {
@@ -453,28 +453,28 @@ TaskPool *BLI_task_pool_create_background_serial(void *userdata, eTaskPriority p
   return MEM_new<TaskPool>(__func__, TASK_POOL_BACKGROUND_SERIAL, priority, userdata);
 }
 
-void BLI_task_pool_free(TaskPool *pool)
+void BLI_task_pool_free(const TaskPool *pool)
 {
   MEM_delete(pool);
 }
 
-void BLI_task_pool_push(TaskPool *pool,
+void BLI_task_pool_push(TaskPool &pool,
                         TaskRunFunction run,
                         void *taskdata,
                         bool free_taskdata,
                         TaskFreeFunction freedata)
 {
-  pool->task_push(run, taskdata, free_taskdata, freedata);
+  pool.task_push(run, taskdata, free_taskdata, freedata);
 }
 
-void BLI_task_pool_work_and_wait(TaskPool *pool)
+void BLI_task_pool_work_and_wait(TaskPool &pool)
 {
-  pool->work_and_wait();
+  pool.work_and_wait();
 }
 
-void *BLI_task_pool_user_data(TaskPool *pool)
+void *BLI_task_pool_user_data(TaskPool &pool)
 {
-  return pool->userdata;
+  return pool.userdata;
 }
 
 }  // namespace blender

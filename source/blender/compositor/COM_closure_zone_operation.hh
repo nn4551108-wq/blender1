@@ -31,7 +31,7 @@ class ClosureZoneOperation : public ZoneOperation {
   /* Get a map of the values that the closure captures from outside of the zone, which corresponds
    * to the external values of the zone tree operation, identified by the identifier returned by
    * ZoneTreeOperation::get_external_input_identifier. */
-  Map<std::string, Result *> get_captured_values();
+  Map<std::string, Result *> get_captured_values() const;
 };
 
 }  // namespace blender::compositor

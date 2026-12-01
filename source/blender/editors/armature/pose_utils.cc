@@ -68,8 +68,8 @@ namespace blender {
  * Fills the `r_curves` vector with curves used by the given `ptr`.
  * The returned flags indicate which properties are animated.
  */
-static eAction_TransformFlags get_item_transform_flags_and_fcurves(ID &id,
-                                                                   PointerRNA &ptr,
+static eAction_TransformFlags get_item_transform_flags_and_fcurves(const ID &id,
+                                                                   const PointerRNA &ptr,
                                                                    Vector<FCurve *> &r_curves)
 {
   AnimData *adt = BKE_animdata_from_id(&id);
@@ -81,9 +81,9 @@ static eAction_TransformFlags get_item_transform_flags_and_fcurves(ID &id,
   short flags = 0;
 
   /* Get the basic path to the properties of interest. */
-  const std::optional<std::string> path_to_struct = RNA_path_from_ID_to_struct(&ptr);
+  const std::optional<std::string> path_to_struct = RNA_path_from_ID_to_struct(ptr);
   StringRef base_path;
-  if (RNA_struct_is_ID(ptr.type)) {
+  if (RNA_struct_is_ID(*ptr.type)) {
     base_path = "";
   }
   else {
@@ -174,7 +174,7 @@ static void store_property_snapshot(PointerRNA &ptr,
 }
 
 static void store_starting_transform(SlideSubject &slide_subject,
-                                     ed::AnimTransformable &transformable)
+                                     const ed::AnimTransformable &transformable)
 {
   slide_subject.old_loc = transformable.get_property(
       ed::AnimTransformable::PropertyType::LOCATION);
@@ -187,8 +187,8 @@ static void store_starting_transform(SlideSubject &slide_subject,
  */
 static void store_id_properties(SlideSubject &slide_subject,
                                 PointerRNA &ptr,
-                                IDProperty *id_properties,
-                                IDProperty *system_properties)
+                                const IDProperty *id_properties,
+                                const IDProperty *system_properties)
 {
   if (id_properties) {
     for (const IDProperty &id_prop : id_properties->data.group) {
@@ -219,37 +219,37 @@ static void pchan_to_slide_subject(ListBaseT<SlideSubject> &slide_subjects,
     return;
   }
 
-  SlideSubject *slide_subject = MEM_new<SlideSubject>("SlideSubject");
-  BLI_addtail(&slide_subjects, slide_subject);
-  slide_subject->fcurves = curves;
+  SlideSubject &slide_subject = *MEM_new<SlideSubject>("SlideSubject");
+  BLI_addtail(&slide_subjects, &slide_subject);
+  slide_subject.fcurves = curves;
 
-  ed::AnimTransformable *transformable = MEM_new<ed::AnimTransformable>(
+  ed::AnimTransformable &transformable = *MEM_new<ed::AnimTransformable>(
       "transformable_pose_bone", ob, pchan);
-  slide_subject->transformable = transformable;
+  slide_subject.transformable = &transformable;
 
   /* Set pchan's transform flags. */
-  slide_subject->transform_flag = transFlags;
+  slide_subject.transform_flag = transFlags;
 
-  store_starting_transform(*slide_subject, *transformable);
+  store_starting_transform(slide_subject, transformable);
 
-  slide_subject->ptr = bone_ptr;
+  slide_subject.ptr = bone_ptr;
 
   if (transFlags & ACT_TRANS_BBONE) {
-    store_property_snapshot(bone_ptr, "bbone_rollin", slide_subject->additional_properties);
-    store_property_snapshot(bone_ptr, "bbone_rollout", slide_subject->additional_properties);
-    store_property_snapshot(bone_ptr, "bbone_curveinx", slide_subject->additional_properties);
-    store_property_snapshot(bone_ptr, "bbone_curveoutx", slide_subject->additional_properties);
-    store_property_snapshot(bone_ptr, "bbone_curveinz", slide_subject->additional_properties);
-    store_property_snapshot(bone_ptr, "bbone_curveoutz", slide_subject->additional_properties);
-    store_property_snapshot(bone_ptr, "bbone_easein", slide_subject->additional_properties);
-    store_property_snapshot(bone_ptr, "bbone_easeout", slide_subject->additional_properties);
-    store_property_snapshot(bone_ptr, "bbone_scalein", slide_subject->additional_properties);
-    store_property_snapshot(bone_ptr, "bbone_scaleout", slide_subject->additional_properties);
+    store_property_snapshot(bone_ptr, "bbone_rollin", slide_subject.additional_properties);
+    store_property_snapshot(bone_ptr, "bbone_rollout", slide_subject.additional_properties);
+    store_property_snapshot(bone_ptr, "bbone_curveinx", slide_subject.additional_properties);
+    store_property_snapshot(bone_ptr, "bbone_curveoutx", slide_subject.additional_properties);
+    store_property_snapshot(bone_ptr, "bbone_curveinz", slide_subject.additional_properties);
+    store_property_snapshot(bone_ptr, "bbone_curveoutz", slide_subject.additional_properties);
+    store_property_snapshot(bone_ptr, "bbone_easein", slide_subject.additional_properties);
+    store_property_snapshot(bone_ptr, "bbone_easeout", slide_subject.additional_properties);
+    store_property_snapshot(bone_ptr, "bbone_scalein", slide_subject.additional_properties);
+    store_property_snapshot(bone_ptr, "bbone_scaleout", slide_subject.additional_properties);
   }
 
   /* Make copy of custom properties. */
   if (transFlags & ACT_TRANS_PROP) {
-    store_id_properties(*slide_subject, bone_ptr, pchan.prop, pchan.system_properties);
+    store_id_properties(slide_subject, bone_ptr, pchan.prop, pchan.system_properties);
   }
 }
 
@@ -262,7 +262,7 @@ static Object *animated_armature_ob_get(Object *ob_)
   return nullptr;
 }
 
-static void get_pose_bones_for_slide(bContext *C, ListBaseT<SlideSubject> &slide_subjects)
+static void get_pose_bones_for_slide(const bContext *C, ListBaseT<SlideSubject> &slide_subjects)
 {
   /* For each Pose-Channel which gets affected, get the F-Curves for that channel
    * and set the relevant transform flags... */
@@ -328,7 +328,7 @@ static void get_pose_bones_for_slide(bContext *C, ListBaseT<SlideSubject> &slide
   }
 }
 
-static void get_objects_for_slide(bContext *C, ListBaseT<SlideSubject> &slider_data)
+static void get_objects_for_slide(const bContext *C, ListBaseT<SlideSubject> &slider_data)
 {
   CTX_DATA_BEGIN (C, Object *, ob, selected_objects) {
     PointerRNA object_ptr = RNA_pointer_create_discrete(&ob->id, RNA_Object, ob);
@@ -341,36 +341,35 @@ static void get_objects_for_slide(bContext *C, ListBaseT<SlideSubject> &slider_d
       continue;
     }
 
-    SlideSubject *slide_subject = MEM_new<SlideSubject>("TransformableFCurveLink");
-    BLI_addtail(&slider_data, slide_subject);
-    slide_subject->fcurves = curves;
+    SlideSubject &slide_subject = *MEM_new<SlideSubject>("TransformableFCurveLink");
+    BLI_addtail(&slider_data, &slide_subject);
+    slide_subject.fcurves = curves;
 
-    ed::AnimTransformable *transformable = MEM_new<ed::AnimTransformable>("transformable_object",
-                                                                          *ob);
-    slide_subject->transformable = transformable;
-    slide_subject->transform_flag = transFlags;
+    ed::AnimTransformable &transformable = *MEM_new<ed::AnimTransformable>("transformable_object",
+                                                                           *ob);
+    slide_subject.transformable = &transformable;
+    slide_subject.transform_flag = transFlags;
 
-    store_starting_transform(*slide_subject, *transformable);
-    slide_subject->ptr = object_ptr;
+    store_starting_transform(slide_subject, transformable);
+    slide_subject.ptr = object_ptr;
 
     if (transFlags & ACT_TRANS_PROP) {
-      store_id_properties(*slide_subject, object_ptr, ob->id.properties, ob->id.system_properties);
+      store_id_properties(slide_subject, object_ptr, ob->id.properties, ob->id.system_properties);
     }
   }
   CTX_DATA_END;
 }
 
-void slide_subjects_get(bContext *C, ListBaseT<SlideSubject> *r_transformable_list)
+void slide_subjects_get(const bContext *C, ListBaseT<SlideSubject> &r_transformable_list)
 {
-  BLI_assert(r_transformable_list != nullptr);
   const eContextObjectMode mode = CTX_data_mode_enum(C);
   switch (mode) {
     case CTX_MODE_POSE:
     case CTX_MODE_PAINT_WEIGHT:
-      get_pose_bones_for_slide(C, *r_transformable_list);
+      get_pose_bones_for_slide(C, r_transformable_list);
       break;
     case CTX_MODE_OBJECT:
-      get_objects_for_slide(C, *r_transformable_list);
+      get_objects_for_slide(C, r_transformable_list);
       break;
 
     default:
@@ -380,36 +379,36 @@ void slide_subjects_get(bContext *C, ListBaseT<SlideSubject> *r_transformable_li
   }
 }
 
-void slide_subjects_free(ListBaseT<SlideSubject> *slide_subjects)
+void slide_subjects_free(ListBaseT<SlideSubject> &slide_subjects)
 {
   SlideSubject *slide_subject, *pfln = nullptr;
 
   /* free the temp pchan links and their data */
-  for (slide_subject = slide_subjects->first(); slide_subject; slide_subject = pfln) {
+  for (slide_subject = slide_subjects.first(); slide_subject; slide_subject = pfln) {
     pfln = slide_subject->next;
 
     MEM_delete(slide_subject->transformable);
 
     /* We cannot use BLI_freelinkN because that casts the SlideSubject to a C-style
      * struct causing MEM_delete to do a C-style delete and not deallocate the Vector. */
-    BLI_remlink(slide_subjects, slide_subject);
+    BLI_remlink(&slide_subjects, slide_subject);
     MEM_delete(slide_subject);
   }
 }
 
 /* ------------------------- */
 
-void slide_subjects_refresh(bContext *C, const SlideSubject &slide_subject)
+void slide_subjects_refresh(const bContext *C, const SlideSubject &slide_subject)
 {
   ID *id = slide_subject.ptr.owner_id;
   DEG_id_tag_update(id, ID_RECALC_GEOMETRY);
   DEG_id_tag_update(id, ID_RECALC_TRANSFORM);
   switch (slide_subject.transformable->type()) {
     case ed::AnimTransformable::Type::POSE_BONE:
-      WM_event_add_notifier(C, NC_OBJECT | ND_POSE, id_cast<Object *>(id));
+      WM_event_add_notifier(*C, NC_OBJECT | ND_POSE, id_cast<Object *>(id));
       break;
     case ed::AnimTransformable::Type::OBJECT:
-      WM_event_add_notifier(C, NC_OBJECT | ND_TRANSFORM, id_cast<Object *>(id));
+      WM_event_add_notifier(*C, NC_OBJECT | ND_TRANSFORM, id_cast<Object *>(id));
       break;
   }
 
@@ -419,18 +418,18 @@ void slide_subjects_refresh(bContext *C, const SlideSubject &slide_subject)
   }
 }
 
-void slide_subjects_reset(ListBaseT<SlideSubject> *slide_subjects)
+void slide_subjects_reset(ListBaseT<SlideSubject> &slide_subjects)
 {
   /* Iterate over each transformable affected, restoring all channels to their original values. */
-  for (SlideSubject &slide_subject : *slide_subjects) {
-    ed::AnimTransformable *transformable = slide_subject.transformable;
+  for (SlideSubject &slide_subject : slide_subjects) {
+    const ed::AnimTransformable &transformable = *slide_subject.transformable;
 
     /* just copy all the values over regardless of whether they changed or not */
-    transformable->set_property(ed::AnimTransformable::PropertyType::LOCATION,
-                                slide_subject.old_loc,
-                                ed::AXIS_MUTABLE_ALL);
-    transformable->set_rotation(slide_subject.old_rot);
-    transformable->set_property(
+    transformable.set_property(ed::AnimTransformable::PropertyType::LOCATION,
+                               slide_subject.old_loc,
+                               ed::AXIS_MUTABLE_ALL);
+    transformable.set_rotation(slide_subject.old_rot);
+    transformable.set_property(
         ed::AnimTransformable::PropertyType::SCALE, slide_subject.old_scale, ed::AXIS_MUTABLE_ALL);
 
     for (PropertySnapshot &extra_prop : slide_subject.additional_properties) {
@@ -451,10 +450,10 @@ void slide_subjects_reset(ListBaseT<SlideSubject> *slide_subjects)
 
 void slide_subjects_autokey(bContext *C,
                             Scene *scene,
-                            const ListBaseT<SlideSubject> *slide_subjects)
+                            const ListBaseT<SlideSubject> &slide_subjects)
 {
   bool anything_to_key = false;
-  for (SlideSubject &slide_subject : *slide_subjects) {
+  for (SlideSubject &slide_subject : slide_subjects) {
     if (!animrig::autokeyframe_cfra_can_key(scene, slide_subject.ptr.owner_id)) {
       continue;
     }
@@ -466,10 +465,10 @@ void slide_subjects_autokey(bContext *C,
     return;
   }
 
-  ANIM_deselect_keys_in_animation_editors(C);
+  ANIM_deselect_keys_in_animation_editors(*C);
 
   /* Insert keyframes as necessary if auto-key-framing. */
-  for (SlideSubject &slide_subject : *slide_subjects) {
+  for (SlideSubject &slide_subject : slide_subjects) {
     PointerRNA &ptr = slide_subject.ptr;
     if (!animrig::autokeyframe_cfra_can_key(scene, slide_subject.ptr.owner_id)) {
       continue;
@@ -507,20 +506,20 @@ void slide_subjects_autokey(bContext *C,
       case ed::AnimTransformable::Type::POSE_BONE:
         animrig::autokeyframe_pose_channel(C,
                                            scene,
-                                           id_cast<Object *>(ptr.owner_id),
+                                           *id_cast<Object *>(ptr.owner_id),
                                            static_cast<bPoseChannel *>(ptr.data),
                                            paths,
                                            false);
         break;
       case ed::AnimTransformable::Type::OBJECT:
-        animrig::autokeyframe_object(C, scene, id_cast<Object *>(ptr.owner_id), paths);
+        animrig::autokeyframe_object(C, scene, *id_cast<Object *>(ptr.owner_id), paths);
         break;
     }
   }
 
   Vector<Object *> objects;
-  for (SlideSubject &slide_subject : *slide_subjects) {
-    ID *owner_id = slide_subject.transformable->owner_id();
+  for (const SlideSubject &slide_subject : slide_subjects) {
+    ID *owner_id = &slide_subject.transformable->owner_id();
     if (GS(owner_id->name) != ID_OB) {
       continue;
     }
@@ -528,8 +527,8 @@ void slide_subjects_autokey(bContext *C,
   }
   /* This includes all motion paths for bones. Could be more fine grained in the future to avoid
    * needless updates to data that was not changed. */
-  ed::object::motion_paths_recalc(C, scene, objects);
-  WM_event_add_notifier(C, NC_ANIMATION | ND_KEYFRAME | NA_ADDED, nullptr);
+  ed::object::motion_paths_recalc(C, *scene, objects);
+  WM_event_add_notifier(*C, NC_ANIMATION | ND_KEYFRAME | NA_ADDED, nullptr);
 }
 
 /* *********************************************** */

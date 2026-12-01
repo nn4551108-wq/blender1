@@ -83,17 +83,17 @@ ImBuf *seq_render_mask(Depsgraph *depsgraph,
                        bool make_float);
 
 /* Converts image to sequencer color space, if needed. */
-void ensure_ibuf_is_sequencer_space(const Scene *scene, ImBuf *ibuf, bool make_float);
+void ensure_ibuf_is_sequencer_space(const Scene &scene, ImBuf &ibuf, bool make_float);
 
 /** Set sequencer color-space on a newly allocated image buffer. */
-void seq_imbuf_assign_sequencer_space(const Scene *scene, ImBuf *ibuf);
+void seq_imbuf_assign_sequencer_space(const Scene &scene, ImBuf &ibuf);
 
 StripScreenQuad get_strip_screen_quad(const RenderData *context, const Strip *strip);
 
 /** Ensure image buffer has 4 channels, most sequencer code assumes this. */
 void ensure_ibuf_is_rgba(ImBuf *ibuf);
 bool seq_strip_do_multiview_render(const Scene *scene,
-                                   const Strip *strip,
+                                   const Strip &strip,
                                    const char *filepath,
                                    char *r_prefix);
 

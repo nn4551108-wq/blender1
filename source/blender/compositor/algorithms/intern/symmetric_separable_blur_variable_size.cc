@@ -78,7 +78,7 @@ static Result horizontal_pass_gpu(Context &context,
   const Result &weights = context.cache_manager().symmetric_separable_blur_weights.get(
       context, filter_type, weights_resolution);
   GPU_texture_filter_mode(weights, true);
-  GPU_texture_extend_mode(weights, GPU_SAMPLER_EXTEND_MODE_EXTEND);
+  GPU_texture_extend_mode(*weights, GPU_SAMPLER_EXTEND_MODE_EXTEND);
   weights.bind_as_texture(shader, "weights_tx");
 
   radius.bind_as_texture(shader, "radius_tx");
@@ -167,7 +167,7 @@ static void vertical_pass_gpu(Context &context,
   const Result &weights = context.cache_manager().symmetric_separable_blur_weights.get(
       context, filter_type, weights_resolution);
   GPU_texture_filter_mode(weights, true);
-  GPU_texture_extend_mode(weights, GPU_SAMPLER_EXTEND_MODE_EXTEND);
+  GPU_texture_extend_mode(*weights, GPU_SAMPLER_EXTEND_MODE_EXTEND);
   weights.bind_as_texture(shader, "weights_tx");
 
   radius.bind_as_texture(shader, "radius_tx");

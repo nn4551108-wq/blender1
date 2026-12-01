@@ -71,8 +71,8 @@ bool data_transfer_layersmapping_vgroups(Vector<CustomDataTransferLayerMap> *r_m
                                          const float *mix_weights,
                                          bool use_create,
                                          bool use_delete,
-                                         Object *ob_src,
-                                         Object *ob_dst,
+                                         Object &ob_src,
+                                         Object &ob_dst,
                                          const Mesh &mesh_src,
                                          Mesh &mesh_dst,
                                          bool use_dupref_dst,
@@ -84,7 +84,7 @@ bool data_transfer_layersmapping_vgroups(Vector<CustomDataTransferLayerMap> *r_m
 /**
  * Normals are special, we need to take care of source & destination spaces.
  */
-void customdata_data_transfer_interp_normal_normals(const CustomDataTransferLayerMap *laymap,
+void customdata_data_transfer_interp_normal_normals(const CustomDataTransferLayerMap &laymap,
                                                     void *data_dst,
                                                     const void **sources,
                                                     const float *weights,

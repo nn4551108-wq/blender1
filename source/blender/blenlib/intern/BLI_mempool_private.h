@@ -41,7 +41,7 @@ struct ParallelMempoolTaskData {
  *
  * See #BLI_task_parallel_mempool implementation for detailed usage example.
  */
-ParallelMempoolTaskData *mempool_iter_threadsafe_create(BLI_mempool *pool,
+ParallelMempoolTaskData &mempool_iter_threadsafe_create(BLI_mempool *pool,
                                                         size_t iter_num) ATTR_WARN_UNUSED_RESULT
     ATTR_NONNULL();
 void mempool_iter_threadsafe_destroy(ParallelMempoolTaskData *iter_arr) ATTR_NONNULL();
@@ -51,6 +51,6 @@ void mempool_iter_threadsafe_destroy(ParallelMempoolTaskData *iter_arr) ATTR_NON
  * #BLI_mempool_threadsafe_iter.curchunk_threaded_shared for threaded iteration support.
  * (threaded section noted in comments).
  */
-void *mempool_iter_threadsafe_step(BLI_mempool_threadsafe_iter *ts_iter);
+void *mempool_iter_threadsafe_step(BLI_mempool_threadsafe_iter &ts_iter);
 
 }  // namespace blender

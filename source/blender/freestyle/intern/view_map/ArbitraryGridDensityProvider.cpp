@@ -85,21 +85,21 @@ ArbitraryGridDensityProviderFactory::ArbitraryGridDensityProviderFactory(uint nu
 }
 
 AutoPtr<GridDensityProvider> ArbitraryGridDensityProviderFactory::newGridDensityProvider(
-    OccluderSource &source, const real proscenium[4])
+    OccluderSource &source, const real proscenium[4]) const
 {
   return AutoPtr<GridDensityProvider>(
       new ArbitraryGridDensityProvider(source, proscenium, numCells));
 }
 
 AutoPtr<GridDensityProvider> ArbitraryGridDensityProviderFactory::newGridDensityProvider(
-    OccluderSource &source, const BBox<Vec3r> &bbox, const GridHelpers::Transform &transform)
+    OccluderSource &source, const BBox<Vec3r> &bbox, const GridHelpers::Transform &transform) const
 {
   return AutoPtr<GridDensityProvider>(
       new ArbitraryGridDensityProvider(source, bbox, transform, numCells));
 }
 
 AutoPtr<GridDensityProvider> ArbitraryGridDensityProviderFactory::newGridDensityProvider(
-    OccluderSource &source)
+    OccluderSource &source) const
 {
   return AutoPtr<GridDensityProvider>(new ArbitraryGridDensityProvider(source, numCells));
 }

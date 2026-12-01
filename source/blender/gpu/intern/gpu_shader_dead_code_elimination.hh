@@ -269,7 +269,7 @@ struct PruningStream {
   }
 
  private:
-  Token set_start_char(Token tok, const char *start_offset = nullptr)
+  Token set_start_char(Token tok, const char *start_offset = nullptr) const
   {
     int offset = start_offset ? tok.str_with_whitespace().data() - start_offset : 0;
     tok.flag = int32_t(this->total_length + offset);
@@ -354,7 +354,7 @@ struct PruningStream {
     graph.edges.append_as(current_fn, name_tok.atom());
   }
 
-  Map<TokenAtom, Vector<TokenAtom>> build_adjacency()
+  Map<TokenAtom, Vector<TokenAtom>> build_adjacency() const
   {
     Map<TokenAtom, Vector<TokenAtom>> adj;
     adj.reserve(graph.declarations.size());
@@ -364,7 +364,7 @@ struct PruningStream {
     return adj;
   }
 
-  Set<TokenAtom> compute_used_functions(Span<TokenAtom> &roots)
+  Set<TokenAtom> compute_used_functions(const Span<TokenAtom> &roots) const
   {
     Set<TokenAtom> used;
     used.reserve(graph.declarations.size());

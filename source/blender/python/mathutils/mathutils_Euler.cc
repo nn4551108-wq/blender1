@@ -31,10 +31,10 @@ namespace blender {
  * \{ */
 
 /** Internal use, assume read callback is done. */
-static const char *euler_order_str(EulerObject *self)
+static const char *euler_order_str(const EulerObject &self)
 {
   static const char order[][4] = {"XYZ", "XZY", "YXZ", "YZX", "ZXY", "ZYX"};
-  return order[self->order - EULER_ORDER_XYZ];
+  return order[self.order - EULER_ORDER_XYZ];
 }
 
 short euler_order_from_string(const char *str, const char *error_prefix)
@@ -75,7 +75,7 @@ short euler_order_from_string(const char *str, const char *error_prefix)
 /**
  * \note #BaseMath_ReadCallback must be called beforehand.
  */
-static PyObject *Euler_to_tuple_ex(EulerObject *self, int ndigits)
+static PyObject *Euler_to_tuple_ex(const EulerObject &self, int ndigits)
 {
   PyObject *ret;
   int i;
@@ -84,12 +84,12 @@ static PyObject *Euler_to_tuple_ex(EulerObject *self, int ndigits)
 
   if (ndigits >= 0) {
     for (i = 0; i < EULER_SIZE; i++) {
-      PyTuple_SET_ITEM(ret, i, PyFloat_FromDouble(double_round(double(self->eul[i]), ndigits)));
+      PyTuple_SET_ITEM(ret, i, PyFloat_FromDouble(double_round(double(self.eul[i]), ndigits)));
     }
   }
   else {
     for (i = 0; i < EULER_SIZE; i++) {
-      PyTuple_SET_ITEM(ret, i, PyFloat_FromDouble(self->eul[i]));
+      PyTuple_SET_ITEM(ret, i, PyFloat_FromDouble(self.eul[i]));
     }
   }
 
@@ -390,9 +390,9 @@ static PyObject *Euler_repr(EulerObject *self)
     return nullptr;
   }
 
-  tuple = Euler_to_tuple_ex(self, -1);
+  tuple = Euler_to_tuple_ex(*self, -1);
 
-  ret = PyUnicode_FromFormat("Euler(%R, '%s')", tuple, euler_order_str(self));
+  ret = PyUnicode_FromFormat("Euler(%R, '%s')", tuple, euler_order_str(*self));
 
   Py_DECREF(tuple);
   return ret;
@@ -414,7 +414,7 @@ static PyObject *Euler_str(EulerObject *self)
                      self->eul[0],
                      self->eul[1],
                      self->eul[2],
-                     euler_order_str(self));
+                     euler_order_str(*self));
 
   return mathutils_dynstr_to_py(ds); /* frees ds */
 }
@@ -782,7 +782,7 @@ static PyObject *Euler_order_get(EulerObject *self, void * /*closure*/)
     return nullptr;
   }
 
-  return PyUnicode_FromString(euler_order_str(self));
+  return PyUnicode_FromString(euler_order_str(*self));
 }
 
 static int Euler_order_set(EulerObject *self, PyObject *value, void * /*closure*/)

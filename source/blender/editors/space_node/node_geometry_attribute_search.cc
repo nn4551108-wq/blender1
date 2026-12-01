@@ -51,16 +51,16 @@ struct AttributeSearchData {
 };
 
 static Vector<const GeometryAttributeInfo *> get_attribute_info_from_context(
-    const bContext &C, AttributeSearchData &data)
+    const bContext &C, const AttributeSearchData &data)
 {
   using namespace nodes::eval_log;
 
-  SpaceNode *snode = CTX_wm_space_node(&C);
+  const SpaceNode *snode = CTX_wm_space_node(C);
   if (!snode) {
     BLI_assert_unreachable();
     return {};
   }
-  bNodeTree *node_tree = snode->edittree;
+  const bNodeTree *node_tree = snode->edittree;
   if (node_tree == nullptr) {
     BLI_assert_unreachable();
     return {};
@@ -101,7 +101,7 @@ static Vector<const GeometryAttributeInfo *> get_attribute_info_from_context(
     return {};
   }
   tree_log->ensure_socket_values();
-  NodeLog *node_log = tree_log->find_node_log(node->identifier);
+  const NodeLog *node_log = tree_log->find_node_log(node->identifier);
   if (node_log == nullptr) {
     return {};
   }
@@ -131,15 +131,15 @@ static Vector<const GeometryAttributeInfo *> get_attribute_info_from_context(
 static void attribute_search_update_fn(
     const bContext *C, void *arg, const char *str, ui::SearchItems *items, const bool is_first)
 {
-  if (ED_screen_animation_playing(CTX_wm_manager(C))) {
+  if (ED_screen_animation_playing(*CTX_wm_manager(*C))) {
     return;
   }
 
-  AttributeSearchData *data = static_cast<AttributeSearchData *>(arg);
+  const AttributeSearchData &data = *static_cast<AttributeSearchData *>(arg);
 
-  Vector<const GeometryAttributeInfo *> infos = get_attribute_info_from_context(*C, *data);
+  Vector<const GeometryAttributeInfo *> infos = get_attribute_info_from_context(*C, data);
 
-  ui::attribute_search_add_items(str, true, infos, items, is_first);
+  ui::attribute_search_add_items(str, true, infos, *items, is_first);
 }
 
 /**
@@ -177,14 +177,14 @@ static eCustomDataType data_type_in_attribute_input_node(const eCustomDataType t
 
 static void attribute_search_exec_fn(bContext *C, void *data_v, void *item_v)
 {
-  if (ED_screen_animation_playing(CTX_wm_manager(C))) {
+  if (ED_screen_animation_playing(*CTX_wm_manager(*C))) {
     return;
   }
-  GeometryAttributeInfo *item = static_cast<GeometryAttributeInfo *>(item_v);
+  const GeometryAttributeInfo *item = static_cast<GeometryAttributeInfo *>(item_v);
   if (item == nullptr) {
     return;
   }
-  SpaceNode *snode = CTX_wm_space_node(C);
+  SpaceNode *snode = CTX_wm_space_node(*C);
   if (!snode) {
     BLI_assert_unreachable();
     return;
@@ -194,8 +194,8 @@ static void attribute_search_exec_fn(bContext *C, void *data_v, void *item_v)
     BLI_assert_unreachable();
     return;
   }
-  AttributeSearchData *data = static_cast<AttributeSearchData *>(data_v);
-  bNode *node = node_tree->node_by_id(data->node_id);
+  const AttributeSearchData &data = *static_cast<AttributeSearchData *>(data_v);
+  bNode *node = node_tree->node_by_id(data.node_id);
   if (node == nullptr) {
     BLI_assert_unreachable();
     return;
@@ -211,22 +211,22 @@ static void attribute_search_exec_fn(bContext *C, void *data_v, void *item_v)
       storage.data_type = new_type;
       /* Make the output socket with the new type on the attribute input node active. */
       nodes::update_node_declaration_and_sockets(*node_tree, *node);
-      BKE_ntree_update_tag_node_property(node_tree, node);
+      BKE_ntree_update_tag_node_property(*node_tree, *node);
       BKE_main_ensure_invariants(*CTX_data_main(C), node_tree->id);
     }
   }
 
-  bNodeSocket *socket = bke::node_find_enabled_input_socket(*node, data->socket_identifier);
+  bNodeSocket *socket = bke::node_find_enabled_input_socket(*node, data.socket_identifier);
   if (socket == nullptr) {
     BLI_assert_unreachable();
     return;
   }
   BLI_assert(socket->type == SOCK_STRING);
 
-  bNodeSocketValueString *value = static_cast<bNodeSocketValueString *>(socket->default_value);
-  BLI_strncpy_utf8(value->value, item->name.c_str(), MAX_NAME);
+  bNodeSocketValueString &value = *static_cast<bNodeSocketValueString *>(socket->default_value);
+  BLI_strncpy_utf8(value.value, item->name.c_str(), MAX_NAME);
 
-  ED_undo_push(C, "Assign Attribute Name");
+  ED_undo_push(*C, "Assign Attribute Name");
 }
 
 void node_geometry_add_attribute_search_button(const bContext & /*C*/,
@@ -236,7 +236,7 @@ void node_geometry_add_attribute_search_button(const bContext & /*C*/,
                                                const StringRef placeholder)
 {
   ui::Block *block = layout.block();
-  ui::Button *but = uiDefIconTextButR(block,
+  ui::Button &but = uiDefIconTextButR(block,
                                       ui::ButtonType::SearchMenu,
                                       ICON_NONE,
                                       "",
@@ -251,14 +251,14 @@ void node_geometry_add_attribute_search_button(const bContext & /*C*/,
   button_placeholder_set(but, placeholder);
 
   const bNodeSocket &socket = *static_cast<const bNodeSocket *>(socket_ptr.data);
-  AttributeSearchData *data = MEM_new_zeroed<AttributeSearchData>(__func__);
-  data->node_id = node.identifier;
-  STRNCPY_UTF8(data->socket_identifier, socket.identifier);
+  AttributeSearchData &data = *MEM_new_zeroed<AttributeSearchData>(__func__);
+  data.node_id = node.identifier;
+  STRNCPY_UTF8(data.socket_identifier, socket.identifier);
 
   button_func_search_set_results_are_suggestions(but, true);
   button_func_search_set_sep_string(but, UI_MENU_ARROW_SEP);
   button_func_search_set(
-      but, nullptr, attribute_search_update_fn, data, attribute_search_exec_fn, nullptr);
+      but, nullptr, attribute_search_update_fn, &data, attribute_search_exec_fn, nullptr);
 }
 
 }  // namespace ed::space_node

@@ -24,7 +24,7 @@ struct ViewLayer;
 
 enum ePFieldType : short;
 
-struct EffectorWeights *BKE_effector_add_weights(struct Collection *collection);
+struct EffectorWeights &BKE_effector_add_weights(struct Collection *collection);
 
 /* Input to effector code */
 struct EffectedPoint {
@@ -98,17 +98,17 @@ struct EffectorRelation {
   struct PartDeflect *pd;
 };
 
-struct PartDeflect *BKE_partdeflect_new(ePFieldType type);
+struct PartDeflect &BKE_partdeflect_new(ePFieldType type);
 [[nodiscard]] struct PartDeflect *BKE_partdeflect_copy(const struct PartDeflect *pd_src)
     ATTR_MALLOC;
-void BKE_partdeflect_free(struct PartDeflect *pd);
+void BKE_partdeflect_free(const struct PartDeflect *pd);
 
 /**
  * Create list of effector relations in the collection or entire scene.
  * This is used by the depsgraph to build relations, as well as faster
  * lookup of effectors during evaluation.
  */
-ListBaseT<EffectorRelation> *BKE_effector_relations_create(struct Depsgraph *depsgraph,
+ListBaseT<EffectorRelation> *BKE_effector_relations_create(const struct Depsgraph *depsgraph,
                                                            const struct Scene *scene,
                                                            struct ViewLayer *view_layer,
                                                            struct Collection *collection);
@@ -118,9 +118,9 @@ void BKE_effector_relations_free(ListBaseT<EffectorRelation> *lb);
  * Create effective list of effectors from relations built beforehand.
  */
 ListBaseT<EffectorCache> *BKE_effectors_create(struct Depsgraph *depsgraph,
-                                               struct Object *ob_src,
-                                               struct ParticleSystem *psys_src,
-                                               struct EffectorWeights *weights,
+                                               const struct Object *ob_src,
+                                               const struct ParticleSystem *psys_src,
+                                               struct EffectorWeights &weights,
                                                bool use_rotation);
 /**
  * Generic force/speed system, now used for particles, soft-bodies & dynamic-paint.
@@ -128,34 +128,34 @@ ListBaseT<EffectorCache> *BKE_effectors_create(struct Depsgraph *depsgraph,
 void BKE_effectors_apply(ListBaseT<EffectorCache> *effectors,
                          ListBaseT<ColliderCache> *colliders,
                          struct EffectorWeights *weights,
-                         struct EffectedPoint *point,
+                         struct EffectedPoint &point,
                          float *force,
                          float *wind_force,
                          float *impulse);
 void BKE_effectors_free(ListBaseT<EffectorCache> *lb);
 
-void pd_point_from_particle(struct ParticleSimulationData *sim,
-                            struct ParticleData *pa,
-                            struct ParticleKey *state,
-                            struct EffectedPoint *point);
+void pd_point_from_particle(struct ParticleSimulationData &sim,
+                            const struct ParticleData *pa,
+                            struct ParticleKey &state,
+                            struct EffectedPoint &point);
 void pd_point_from_loc(
-    struct Scene *scene, float *loc, float *vel, int index, struct EffectedPoint *point);
+    const struct Scene &scene, float *loc, float *vel, int index, struct EffectedPoint &point);
 void pd_point_from_soft(
-    struct Scene *scene, float *loc, float *vel, int index, struct EffectedPoint *point);
+    const struct Scene &scene, float *loc, float *vel, int index, struct EffectedPoint &point);
 
 /* needed for boids */
 float effector_falloff(struct EffectorCache *eff,
                        struct EffectorData *efd,
                        struct EffectedPoint *point,
                        struct EffectorWeights *weights);
-bool closest_point_on_surface(struct SurfaceModifierData *surmd,
+bool closest_point_on_surface(const struct SurfaceModifierData *surmd,
                               const float co[3],
                               float surface_co[3],
                               float surface_nor[3],
                               float surface_vel[3]);
-bool get_effector_data(struct EffectorCache *eff,
-                       struct EffectorData *efd,
-                       struct EffectedPoint *point,
+bool get_effector_data(struct EffectorCache &eff,
+                       struct EffectorData &efd,
+                       const struct EffectedPoint &point,
                        int real_velocity);
 
 /* Required for `particle_system.cc`. */

@@ -22,18 +22,18 @@ template<typename LayoutT>
 static VKPushConstants::Layout::PushConstant init_constant(
     const shader::ShaderCreateInfo::PushConst &push_constant,
     const ShaderInput &shader_input,
-    uint32_t *r_offset)
+    uint32_t &r_offset)
 {
-  align<LayoutT>(push_constant.type, push_constant.array_size, r_offset);
+  align<LayoutT>(push_constant.type, push_constant.array_size, &r_offset);
 
   VKPushConstants::Layout::PushConstant layout;
   layout.location = shader_input.location;
   layout.type = push_constant.type;
   layout.array_size = push_constant.array_size;
-  layout.offset = *r_offset;
+  layout.offset = r_offset;
   layout.inner_row_padding = LayoutT::inner_row_padding(push_constant.type);
 
-  reserve<LayoutT>(push_constant.type, push_constant.array_size, r_offset);
+  reserve<LayoutT>(push_constant.type, push_constant.array_size, &r_offset);
   return layout;
 }
 
@@ -67,13 +67,13 @@ template<typename LayoutT>
 void init_struct(const shader::ShaderCreateInfo &info,
                  const VKShaderInterface &interface,
                  Vector<VKPushConstants::Layout::PushConstant> &r_struct,
-                 uint32_t *r_offset)
+                 uint32_t &r_offset)
 {
   for (const shader::ShaderCreateInfo::PushConst &push_constant : info.push_constants_) {
     const ShaderInput *shader_input = interface.uniform_get(push_constant.name.c_str());
     r_struct.append(init_constant<LayoutT>(push_constant, *shader_input, r_offset));
   }
-  align_end_of_struct<Std140>(r_offset);
+  align_end_of_struct<Std140>(&r_offset);
 }
 
 void VKPushConstants::Layout::init(const shader::ShaderCreateInfo &info,
@@ -87,10 +87,10 @@ void VKPushConstants::Layout::init(const shader::ShaderCreateInfo &info,
   size_in_bytes_ = 0;
   if (storage_type == StorageType::BUFFER) {
     descriptor_set_location_ = location;
-    init_struct<Std140>(info, interface, push_constants, &size_in_bytes_);
+    init_struct<Std140>(info, interface, push_constants, size_in_bytes_);
   }
   else {
-    init_struct<Std430>(info, interface, push_constants, &size_in_bytes_);
+    init_struct<Std430>(info, interface, push_constants, size_in_bytes_);
   }
 }
 
@@ -117,11 +117,11 @@ void VKPushConstants::Layout::debug_print() const
 }
 
 VKPushConstants::VKPushConstants() = default;
-VKPushConstants::VKPushConstants(const Layout *layout) : layout_(layout)
+VKPushConstants::VKPushConstants(const Layout &layout) : layout_(&layout)
 {
-  data_ = MEM_new_uninitialized(layout->size_in_bytes(), __func__);
+  data_ = MEM_new_uninitialized(layout.size_in_bytes(), __func__);
   if (G.debug & G_DEBUG_GPU) {
-    memset(data_, 0xFD, layout->size_in_bytes());
+    memset(data_, 0xFD, layout.size_in_bytes());
   }
 }
 
@@ -149,7 +149,7 @@ VKPushConstants &VKPushConstants::operator=(VKPushConstants &&other)
   return *this;
 }
 
-VKBufferWithOffset VKPushConstants::update_uniform_buffer(VKContext &context)
+VKBufferWithOffset VKPushConstants::update_uniform_buffer(VKContext &context) const
 {
   BLI_assert(layout_->storage_type_get() == StorageType::BUFFER);
   BLI_assert(data_ != nullptr);

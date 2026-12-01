@@ -26,7 +26,7 @@ static void colorfn(float *out, TexParams *p, bNode * /*node*/, bNodeStack **in,
 {
   float col[4];
 
-  tex_input_rgba(col, in[0], p, thread);
+  tex_input_rgba(col, *in[0], p, thread);
 
   col[0] = 1.0f - col[0];
   col[1] = 1.0f - col[1];

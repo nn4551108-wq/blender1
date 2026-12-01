@@ -174,18 +174,19 @@ class AbstractView {
   /** If this view is displayed in a popup, don't close it when clicking to activate items. */
   void set_popup_keep_open();
 
-  void clear_search_highlight();
+  void clear_search_highlight() const;
   void allow_multiselect_items();
   bool is_multiselect_supported() const;
   virtual AbstractViewItem *find_active_or_visible_item() const = 0;
-  virtual AbstractViewItem *navigate_left(AbstractViewItem *from) = 0;
-  virtual AbstractViewItem *navigate_right(AbstractViewItem *from) = 0;
-  virtual AbstractViewItem *navigate_up(AbstractViewItem *from) = 0;
-  virtual AbstractViewItem *navigate_down(AbstractViewItem *from) = 0;
+  virtual AbstractViewItem *navigate_left(AbstractViewItem *from) const = 0;
+  virtual AbstractViewItem *navigate_right(AbstractViewItem *from) const = 0;
+  virtual AbstractViewItem *navigate_up(AbstractViewItem *from) const = 0;
+  virtual AbstractViewItem *navigate_down(AbstractViewItem *from) const = 0;
 
-  virtual void scroll_active_into_view(bContext *C, bool scroll_active_to_center = false) = 0;
+  virtual void scroll_active_into_view(const bContext *C,
+                                       bool scroll_active_to_center = false) = 0;
 
-  virtual void page_scroll(bContext *C, PageScrollDirection direction) = 0;
+  virtual void page_scroll(const bContext *C, PageScrollDirection direction) = 0;
 
  protected:
   AbstractView() = default;
@@ -197,7 +198,7 @@ class AbstractView {
    *
    * Overrides should call the base class implementation.
    */
-  virtual void change_state_delayed(const bContext &C);
+  virtual void change_state_delayed(const bContext &C) const;
 
   virtual void update_children_from_old(const AbstractView &old_view) = 0;
 
@@ -207,7 +208,7 @@ class AbstractView {
    * #AbstractViewItem.update_from_old().
    * After this, reconstruction is complete (see #is_reconstructed()).
    */
-  void update_from_old(Block &new_block);
+  void update_from_old(const Block &new_block);
   /**
    * Check if the view is fully (re-)constructed. That means, both the build function and
    * #update_from_old() have finished.
@@ -404,7 +405,7 @@ class AbstractViewItem {
   void rename_apply(const bContext &C);
 
   virtual void delete_item(bContext *C);
-  virtual void on_filter();
+  virtual void on_filter() const;
 
  protected:
   AbstractViewItem() = default;

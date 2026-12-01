@@ -26,8 +26,8 @@ struct View3DShading;
 
 namespace seq {
 using DrawViewFn = ImBuf *(*)(Depsgraph *,
-                              Scene *,
-                              View3DShading *,
+                              const Scene &,
+                              const View3DShading *,
                               eDrawType,
                               Object *,
                               int,

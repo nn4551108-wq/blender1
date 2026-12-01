@@ -12,155 +12,158 @@
 namespace blender {
 
 /* Fluid functions */
-MANTA *manta_init(int *res, struct FluidModifierData *fmd)
+MANTA &manta_init(const int *res, struct FluidModifierData &fmd)
 {
-  return new MANTA(res, fmd);
+  return *new MANTA(res, fmd);
 }
 void manta_free(MANTA *fluid)
 {
   delete fluid;
 }
 
-bool manta_ensure_obstacle(MANTA *fluid, struct FluidModifierData *fmd)
+bool manta_ensure_obstacle(MANTA &fluid, struct FluidModifierData *fmd)
 {
-  return fluid->initObstacle(fmd);
+  return fluid.initObstacle(fmd);
 }
-bool manta_ensure_guiding(MANTA *fluid, struct FluidModifierData *fmd)
+bool manta_ensure_guiding(MANTA &fluid, struct FluidModifierData *fmd)
 {
-  return fluid->initGuiding(fmd);
+  return fluid.initGuiding(fmd);
 }
-bool manta_ensure_invelocity(MANTA *fluid, struct FluidModifierData *fmd)
+bool manta_ensure_invelocity(MANTA &fluid, struct FluidModifierData *fmd)
 {
-  return fluid->initInVelocity(fmd);
+  return fluid.initInVelocity(fmd);
 }
-bool manta_ensure_outflow(MANTA *fluid, struct FluidModifierData *fmd)
+bool manta_ensure_outflow(MANTA &fluid, struct FluidModifierData *fmd)
 {
-  return fluid->initOutflow(fmd);
-}
-
-bool manta_write_config(MANTA *fluid, FluidModifierData *fmd, int framenr)
-{
-  return fluid->writeConfiguration(fmd, framenr);
+  return fluid.initOutflow(fmd);
 }
 
-bool manta_write_data(MANTA *fluid, FluidModifierData *fmd, int framenr)
+bool manta_write_config(const MANTA &fluid, const FluidModifierData &fmd, int framenr)
 {
-  return fluid->writeData(fmd, framenr);
+  return fluid.writeConfiguration(fmd, framenr);
 }
 
-bool manta_write_noise(MANTA *fluid, FluidModifierData *fmd, int framenr)
+bool manta_write_data(const MANTA &fluid, const FluidModifierData &fmd, int framenr)
 {
-  return fluid->writeNoise(fmd, framenr);
+  return fluid.writeData(fmd, framenr);
 }
 
-bool manta_read_config(MANTA *fluid, FluidModifierData *fmd, int framenr)
+bool manta_write_noise(const MANTA &fluid, const FluidModifierData &fmd, int framenr)
 {
-  return fluid->readConfiguration(fmd, framenr);
+  return fluid.writeNoise(fmd, framenr);
 }
 
-bool manta_read_data(MANTA *fluid, FluidModifierData *fmd, int framenr, bool resumable)
+bool manta_read_config(const MANTA &fluid, FluidModifierData &fmd, int framenr)
 {
-  return fluid->readData(fmd, framenr, resumable);
+  return fluid.readConfiguration(fmd, framenr);
 }
 
-bool manta_read_noise(MANTA *fluid, FluidModifierData *fmd, int framenr, bool resumable)
+bool manta_read_data(MANTA &fluid, const FluidModifierData &fmd, int framenr, bool resumable)
 {
-  return fluid->readNoise(fmd, framenr, resumable);
+  return fluid.readData(fmd, framenr, resumable);
 }
 
-bool manta_read_mesh(MANTA *fluid, FluidModifierData *fmd, int framenr)
+bool manta_read_noise(MANTA &fluid, const FluidModifierData &fmd, int framenr, bool resumable)
 {
-  return fluid->readMesh(fmd, framenr);
+  return fluid.readNoise(fmd, framenr, resumable);
 }
 
-bool manta_read_particles(MANTA *fluid, FluidModifierData *fmd, int framenr, bool resumable)
+bool manta_read_mesh(MANTA &fluid, const FluidModifierData &fmd, int framenr)
 {
-  return fluid->readParticles(fmd, framenr, resumable);
+  return fluid.readMesh(fmd, framenr);
 }
 
-bool manta_read_guiding(MANTA *fluid, FluidModifierData *fmd, int framenr, bool sourceDomain)
+bool manta_read_particles(MANTA &fluid, const FluidModifierData &fmd, int framenr, bool resumable)
 {
-  return fluid->readGuiding(fmd, framenr, sourceDomain);
+  return fluid.readParticles(fmd, framenr, resumable);
 }
 
-bool manta_bake_data(MANTA *fluid, FluidModifierData *fmd, int framenr)
+bool manta_read_guiding(const MANTA &fluid,
+                        const FluidModifierData *fmd,
+                        int framenr,
+                        bool sourceDomain)
 {
-  return fluid->bakeData(fmd, framenr);
+  return fluid.readGuiding(fmd, framenr, sourceDomain);
 }
 
-bool manta_bake_noise(MANTA *fluid, FluidModifierData *fmd, int framenr)
+bool manta_bake_data(const MANTA &fluid, const FluidModifierData &fmd, int framenr)
 {
-  return fluid->bakeNoise(fmd, framenr);
+  return fluid.bakeData(fmd, framenr);
 }
 
-bool manta_bake_mesh(MANTA *fluid, FluidModifierData *fmd, int framenr)
+bool manta_bake_noise(const MANTA &fluid, const FluidModifierData &fmd, int framenr)
 {
-  return fluid->bakeMesh(fmd, framenr);
+  return fluid.bakeNoise(fmd, framenr);
 }
 
-bool manta_bake_particles(MANTA *fluid, FluidModifierData *fmd, int framenr)
+bool manta_bake_mesh(const MANTA &fluid, const FluidModifierData &fmd, int framenr)
 {
-  return fluid->bakeParticles(fmd, framenr);
+  return fluid.bakeMesh(fmd, framenr);
 }
 
-bool manta_bake_guiding(MANTA *fluid, FluidModifierData *fmd, int framenr)
+bool manta_bake_particles(const MANTA &fluid, const FluidModifierData &fmd, int framenr)
 {
-  return fluid->bakeGuiding(fmd, framenr);
+  return fluid.bakeParticles(fmd, framenr);
 }
 
-bool manta_has_data(MANTA *fluid, FluidModifierData *fmd, int framenr)
+bool manta_bake_guiding(const MANTA &fluid, const FluidModifierData &fmd, int framenr)
 {
-  return fluid->hasData(fmd, framenr);
+  return fluid.bakeGuiding(fmd, framenr);
 }
 
-bool manta_has_noise(MANTA *fluid, FluidModifierData *fmd, int framenr)
+bool manta_has_data(const MANTA &fluid, const FluidModifierData &fmd, int framenr)
 {
-  return fluid->hasNoise(fmd, framenr);
+  return fluid.hasData(fmd, framenr);
 }
 
-bool manta_has_mesh(MANTA *fluid, FluidModifierData *fmd, int framenr)
+bool manta_has_noise(const MANTA &fluid, const FluidModifierData &fmd, int framenr)
 {
-  return fluid->hasMesh(fmd, framenr);
+  return fluid.hasNoise(fmd, framenr);
 }
 
-bool manta_has_particles(MANTA *fluid, FluidModifierData *fmd, int framenr)
+bool manta_has_mesh(const MANTA &fluid, const FluidModifierData &fmd, int framenr)
 {
-  return fluid->hasParticles(fmd, framenr);
+  return fluid.hasMesh(fmd, framenr);
 }
 
-bool manta_has_guiding(MANTA *fluid, FluidModifierData *fmd, int framenr, bool domain)
+bool manta_has_particles(const MANTA &fluid, const FluidModifierData &fmd, int framenr)
 {
-  return fluid->hasGuiding(fmd, framenr, domain);
+  return fluid.hasParticles(fmd, framenr);
 }
 
-void manta_update_variables(MANTA *fluid, FluidModifierData *fmd)
+bool manta_has_guiding(const MANTA &fluid, const FluidModifierData &fmd, int framenr, bool domain)
 {
-  fluid->updateVariables(fmd);
+  return fluid.hasGuiding(fmd, framenr, domain);
 }
 
-int manta_get_frame(MANTA *fluid)
+void manta_update_variables(MANTA &fluid, FluidModifierData *fmd)
 {
-  return fluid->getFrame();
+  fluid.updateVariables(fmd);
 }
 
-float manta_get_timestep(MANTA *fluid)
+int manta_get_frame(const MANTA &fluid)
 {
-  return fluid->getTimestep();
+  return fluid.getFrame();
 }
 
-void manta_adapt_timestep(MANTA *fluid)
+float manta_get_timestep(const MANTA &fluid)
 {
-  fluid->adaptTimestep();
+  return fluid.getTimestep();
 }
 
-bool manta_needs_realloc(MANTA *fluid, FluidModifierData *fmd)
+void manta_adapt_timestep(const MANTA &fluid)
 {
-  return fluid->needsRealloc(fmd);
+  fluid.adaptTimestep();
 }
 
-void manta_update_pointers(struct MANTA *fluid, struct FluidModifierData *fmd, bool flush)
+bool manta_needs_realloc(const MANTA &fluid, const FluidModifierData &fmd)
 {
-  fluid->updatePointers(fmd, flush);
+  return fluid.needsRealloc(fmd);
+}
+
+void manta_update_pointers(struct MANTA &fluid, const struct FluidModifierData &fmd, bool flush)
+{
+  fluid.updatePointers(fmd, flush);
 }
 
 /* Fluid accessors */
@@ -172,135 +175,135 @@ size_t manta_get_index2d(int x, int max_x, int y /* , int max_y, int z, int max_
 {
   return x + y * max_x;
 }
-float *manta_get_velocity_x(MANTA *fluid)
+float *manta_get_velocity_x(MANTA &fluid)
 {
-  return fluid->getVelocityX();
+  return fluid.getVelocityX();
 }
-float *manta_get_velocity_y(MANTA *fluid)
+float *manta_get_velocity_y(MANTA &fluid)
 {
-  return fluid->getVelocityY();
+  return fluid.getVelocityY();
 }
-float *manta_get_velocity_z(MANTA *fluid)
+float *manta_get_velocity_z(MANTA &fluid)
 {
-  return fluid->getVelocityZ();
-}
-
-float *manta_get_ob_velocity_x(MANTA *fluid)
-{
-  return fluid->getObVelocityX();
-}
-float *manta_get_ob_velocity_y(MANTA *fluid)
-{
-  return fluid->getObVelocityY();
-}
-float *manta_get_ob_velocity_z(MANTA *fluid)
-{
-  return fluid->getObVelocityZ();
+  return fluid.getVelocityZ();
 }
 
-float *manta_get_guide_velocity_x(MANTA *fluid)
+float *manta_get_ob_velocity_x(MANTA &fluid)
 {
-  return fluid->getGuideVelocityX();
+  return fluid.getObVelocityX();
 }
-float *manta_get_guide_velocity_y(MANTA *fluid)
+float *manta_get_ob_velocity_y(MANTA &fluid)
 {
-  return fluid->getGuideVelocityY();
+  return fluid.getObVelocityY();
 }
-float *manta_get_guide_velocity_z(MANTA *fluid)
+float *manta_get_ob_velocity_z(MANTA &fluid)
 {
-  return fluid->getGuideVelocityZ();
-}
-
-float *manta_get_in_velocity_x(MANTA *fluid)
-{
-  return fluid->getInVelocityX();
-}
-float *manta_get_in_velocity_y(MANTA *fluid)
-{
-  return fluid->getInVelocityY();
-}
-float *manta_get_in_velocity_z(MANTA *fluid)
-{
-  return fluid->getInVelocityZ();
+  return fluid.getObVelocityZ();
 }
 
-float *manta_get_force_x(MANTA *fluid)
+float *manta_get_guide_velocity_x(MANTA &fluid)
 {
-  return fluid->getForceX();
+  return fluid.getGuideVelocityX();
 }
-float *manta_get_force_y(MANTA *fluid)
+float *manta_get_guide_velocity_y(MANTA &fluid)
 {
-  return fluid->getForceY();
+  return fluid.getGuideVelocityY();
 }
-float *manta_get_force_z(MANTA *fluid)
+float *manta_get_guide_velocity_z(MANTA &fluid)
 {
-  return fluid->getForceZ();
-}
-
-float *manta_get_phiguide_in(MANTA *fluid)
-{
-  return fluid->getPhiGuideIn();
+  return fluid.getGuideVelocityZ();
 }
 
-float *manta_get_num_obstacle(MANTA *fluid)
+float *manta_get_in_velocity_x(MANTA &fluid)
 {
-  return fluid->getNumObstacle();
+  return fluid.getInVelocityX();
 }
-float *manta_get_num_guide(MANTA *fluid)
+float *manta_get_in_velocity_y(MANTA &fluid)
 {
-  return fluid->getNumGuide();
+  return fluid.getInVelocityY();
 }
-
-int manta_get_res_x(MANTA *fluid)
+float *manta_get_in_velocity_z(MANTA &fluid)
 {
-  return fluid->getResX();
-}
-int manta_get_res_y(MANTA *fluid)
-{
-  return fluid->getResY();
-}
-int manta_get_res_z(MANTA *fluid)
-{
-  return fluid->getResZ();
+  return fluid.getInVelocityZ();
 }
 
-float *manta_get_phi_in(MANTA *fluid)
+float *manta_get_force_x(MANTA &fluid)
 {
-  return fluid->getPhiIn();
+  return fluid.getForceX();
 }
-float *manta_get_phistatic_in(MANTA *fluid)
+float *manta_get_force_y(MANTA &fluid)
 {
-  return fluid->getPhiStaticIn();
+  return fluid.getForceY();
 }
-float *manta_get_phiobs_in(MANTA *fluid)
+float *manta_get_force_z(MANTA &fluid)
 {
-  return fluid->getPhiObsIn();
+  return fluid.getForceZ();
 }
-float *manta_get_phiobsstatic_in(MANTA *fluid)
+
+float *manta_get_phiguide_in(MANTA &fluid)
 {
-  return fluid->getPhiObsStaticIn();
+  return fluid.getPhiGuideIn();
 }
-float *manta_get_phiout_in(MANTA *fluid)
+
+float *manta_get_num_obstacle(MANTA &fluid)
 {
-  return fluid->getPhiOutIn();
+  return fluid.getNumObstacle();
 }
-float *manta_get_phioutstatic_in(MANTA *fluid)
+float *manta_get_num_guide(MANTA &fluid)
 {
-  return fluid->getPhiOutStaticIn();
+  return fluid.getNumGuide();
 }
-float *manta_get_phi(MANTA *fluid)
+
+int manta_get_res_x(const MANTA &fluid)
 {
-  return fluid->getPhi();
+  return fluid.getResX();
 }
-float *manta_get_pressure(MANTA *fluid)
+int manta_get_res_y(const MANTA &fluid)
 {
-  return fluid->getPressure();
+  return fluid.getResY();
+}
+int manta_get_res_z(const MANTA &fluid)
+{
+  return fluid.getResZ();
+}
+
+float *manta_get_phi_in(MANTA &fluid)
+{
+  return fluid.getPhiIn();
+}
+float *manta_get_phistatic_in(MANTA &fluid)
+{
+  return fluid.getPhiStaticIn();
+}
+float *manta_get_phiobs_in(MANTA &fluid)
+{
+  return fluid.getPhiObsIn();
+}
+float *manta_get_phiobsstatic_in(MANTA &fluid)
+{
+  return fluid.getPhiObsStaticIn();
+}
+float *manta_get_phiout_in(MANTA &fluid)
+{
+  return fluid.getPhiOutIn();
+}
+float *manta_get_phioutstatic_in(MANTA &fluid)
+{
+  return fluid.getPhiOutStaticIn();
+}
+float *manta_get_phi(MANTA &fluid)
+{
+  return fluid.getPhi();
+}
+float *manta_get_pressure(MANTA &fluid)
+{
+  return fluid.getPressure();
 }
 
 /* Smoke functions */
-bool manta_smoke_export_script(MANTA *smoke, FluidModifierData *fmd)
+bool manta_smoke_export_script(MANTA &smoke, FluidModifierData &fmd)
 {
-  return smoke->exportSmokeScript(fmd);
+  return smoke.exportSmokeScript(fmd);
 }
 
 static void get_rgba(const float *r,
@@ -330,24 +333,24 @@ static void get_rgba(const float *r,
   }
 }
 
-void manta_smoke_get_rgba(MANTA *smoke, float *data, int sequential)
+void manta_smoke_get_rgba(MANTA &smoke, float *data, int sequential)
 {
-  get_rgba(smoke->getColorR(),
-           smoke->getColorG(),
-           smoke->getColorB(),
-           smoke->getDensity(),
-           smoke->getTotalCells(),
+  get_rgba(smoke.getColorR(),
+           smoke.getColorG(),
+           smoke.getColorB(),
+           smoke.getDensity(),
+           smoke.getTotalCells(),
            data,
            sequential);
 }
 
-void manta_noise_get_rgba(MANTA *smoke, float *data, int sequential)
+void manta_noise_get_rgba(MANTA &smoke, float *data, int sequential)
 {
-  get_rgba(smoke->getColorRHigh(),
-           smoke->getColorGHigh(),
-           smoke->getColorBHigh(),
-           smoke->getDensityHigh(),
-           smoke->getTotalCellsHigh(),
+  get_rgba(smoke.getColorRHigh(),
+           smoke.getColorGHigh(),
+           smoke.getColorBHigh(),
+           smoke.getDensityHigh(),
+           smoke.getTotalCellsHigh(),
            data,
            sequential);
 }
@@ -374,386 +377,392 @@ static void get_rgba_fixed_color(const float color[3],
   }
 }
 
-void manta_smoke_get_rgba_fixed_color(MANTA *smoke, float color[3], float *data, int sequential)
+void manta_smoke_get_rgba_fixed_color(const MANTA &smoke,
+                                      const float color[3],
+                                      float *data,
+                                      int sequential)
 {
-  get_rgba_fixed_color(color, smoke->getTotalCells(), data, sequential);
+  get_rgba_fixed_color(color, smoke.getTotalCells(), data, sequential);
 }
 
-void manta_noise_get_rgba_fixed_color(MANTA *smoke, float color[3], float *data, int sequential)
+void manta_noise_get_rgba_fixed_color(const MANTA &smoke,
+                                      const float color[3],
+                                      float *data,
+                                      int sequential)
 {
-  get_rgba_fixed_color(color, smoke->getTotalCellsHigh(), data, sequential);
+  get_rgba_fixed_color(color, smoke.getTotalCellsHigh(), data, sequential);
 }
 
-bool manta_smoke_ensure_heat(MANTA *smoke, struct FluidModifierData *fmd)
+bool manta_smoke_ensure_heat(MANTA &smoke, struct FluidModifierData *fmd)
 {
-  return smoke->initHeat(fmd);
+  return smoke.initHeat(fmd);
 }
 
-bool manta_smoke_ensure_fire(MANTA *smoke, struct FluidModifierData *fmd)
+bool manta_smoke_ensure_fire(MANTA &smoke, struct FluidModifierData *fmd)
 {
-  bool result = smoke->initFire(fmd);
-  if (smoke->usingNoise()) {
-    result &= smoke->initFireHigh(fmd);
+  bool result = smoke.initFire(fmd);
+  if (smoke.usingNoise()) {
+    result &= smoke.initFireHigh(fmd);
   }
   return result;
 }
 
-bool manta_smoke_ensure_colors(MANTA *smoke, struct FluidModifierData *fmd)
+bool manta_smoke_ensure_colors(MANTA &smoke, struct FluidModifierData *fmd)
 {
-  bool result = smoke->initColors(fmd);
-  if (smoke->usingNoise()) {
-    result &= smoke->initColorsHigh(fmd);
+  bool result = smoke.initColors(fmd);
+  if (smoke.usingNoise()) {
+    result &= smoke.initColorsHigh(fmd);
   }
   return result;
 }
 
 /* Smoke accessors */
-float *manta_smoke_get_density(MANTA *smoke)
+float *manta_smoke_get_density(MANTA &smoke)
 {
-  return smoke->getDensity();
+  return smoke.getDensity();
 }
-float *manta_smoke_get_fuel(MANTA *smoke)
+float *manta_smoke_get_fuel(MANTA &smoke)
 {
-  return smoke->getFuel();
+  return smoke.getFuel();
 }
-float *manta_smoke_get_react(MANTA *smoke)
+float *manta_smoke_get_react(MANTA &smoke)
 {
-  return smoke->getReact();
+  return smoke.getReact();
 }
-float *manta_smoke_get_heat(MANTA *smoke)
+float *manta_smoke_get_heat(MANTA &smoke)
 {
-  return smoke->getHeat();
+  return smoke.getHeat();
 }
-float *manta_smoke_get_flame(MANTA *smoke)
+float *manta_smoke_get_flame(MANTA &smoke)
 {
-  return smoke->getFlame();
+  return smoke.getFlame();
 }
-float *manta_smoke_get_shadow(MANTA *smoke)
+float *manta_smoke_get_shadow(MANTA &smoke)
 {
-  return smoke->getShadow();
-}
-
-float *manta_smoke_get_color_r(MANTA *smoke)
-{
-  return smoke->getColorR();
-}
-float *manta_smoke_get_color_g(MANTA *smoke)
-{
-  return smoke->getColorG();
-}
-float *manta_smoke_get_color_b(MANTA *smoke)
-{
-  return smoke->getColorB();
+  return smoke.getShadow();
 }
 
-int *manta_smoke_get_flags(MANTA *smoke)
+float *manta_smoke_get_color_r(MANTA &smoke)
 {
-  return smoke->getFlags();
+  return smoke.getColorR();
+}
+float *manta_smoke_get_color_g(MANTA &smoke)
+{
+  return smoke.getColorG();
+}
+float *manta_smoke_get_color_b(MANTA &smoke)
+{
+  return smoke.getColorB();
 }
 
-float *manta_smoke_get_density_in(MANTA *smoke)
+int *manta_smoke_get_flags(MANTA &smoke)
 {
-  return smoke->getDensityIn();
-}
-float *manta_smoke_get_heat_in(MANTA *smoke)
-{
-  return smoke->getHeatIn();
-}
-float *manta_smoke_get_color_r_in(MANTA *smoke)
-{
-  return smoke->getColorRIn();
-}
-float *manta_smoke_get_color_g_in(MANTA *smoke)
-{
-  return smoke->getColorGIn();
-}
-float *manta_smoke_get_color_b_in(MANTA *smoke)
-{
-  return smoke->getColorBIn();
-}
-float *manta_smoke_get_fuel_in(MANTA *smoke)
-{
-  return smoke->getFuelIn();
-}
-float *manta_smoke_get_react_in(MANTA *smoke)
-{
-  return smoke->getReactIn();
-}
-float *manta_smoke_get_emission_in(MANTA *smoke)
-{
-  return smoke->getEmissionIn();
+  return smoke.getFlags();
 }
 
-bool manta_smoke_has_heat(MANTA *smoke)
+float *manta_smoke_get_density_in(MANTA &smoke)
 {
-  return smoke->getHeat() != nullptr;
+  return smoke.getDensityIn();
+}
+float *manta_smoke_get_heat_in(MANTA &smoke)
+{
+  return smoke.getHeatIn();
+}
+float *manta_smoke_get_color_r_in(MANTA &smoke)
+{
+  return smoke.getColorRIn();
+}
+float *manta_smoke_get_color_g_in(MANTA &smoke)
+{
+  return smoke.getColorGIn();
+}
+float *manta_smoke_get_color_b_in(MANTA &smoke)
+{
+  return smoke.getColorBIn();
+}
+float *manta_smoke_get_fuel_in(MANTA &smoke)
+{
+  return smoke.getFuelIn();
+}
+float *manta_smoke_get_react_in(MANTA &smoke)
+{
+  return smoke.getReactIn();
+}
+float *manta_smoke_get_emission_in(MANTA &smoke)
+{
+  return smoke.getEmissionIn();
+}
+
+bool manta_smoke_has_heat(MANTA &smoke)
+{
+  return smoke.getHeat() != nullptr;
   ;
 }
-bool manta_smoke_has_fuel(MANTA *smoke)
+bool manta_smoke_has_fuel(MANTA &smoke)
 {
-  return smoke->getFuel() != nullptr;
+  return smoke.getFuel() != nullptr;
 }
-bool manta_smoke_has_colors(MANTA *smoke)
+bool manta_smoke_has_colors(MANTA &smoke)
 {
-  return smoke->getColorR() != nullptr && smoke->getColorG() != nullptr &&
-         smoke->getColorB() != nullptr;
-}
-
-float *manta_noise_get_density(MANTA *smoke)
-{
-  return smoke->getDensityHigh();
-}
-float *manta_noise_get_fuel(MANTA *smoke)
-{
-  return smoke->getFuelHigh();
-}
-float *manta_noise_get_react(MANTA *smoke)
-{
-  return smoke->getReactHigh();
-}
-float *manta_noise_get_color_r(MANTA *smoke)
-{
-  return smoke->getColorRHigh();
-}
-float *manta_noise_get_color_g(MANTA *smoke)
-{
-  return smoke->getColorGHigh();
-}
-float *manta_noise_get_color_b(MANTA *smoke)
-{
-  return smoke->getColorBHigh();
-}
-float *manta_noise_get_flame(MANTA *smoke)
-{
-  return smoke->getFlameHigh();
-}
-float *manta_noise_get_texture_u(MANTA *smoke)
-{
-  return smoke->getTextureU();
-}
-float *manta_noise_get_texture_v(MANTA *smoke)
-{
-  return smoke->getTextureV();
-}
-float *manta_noise_get_texture_w(MANTA *smoke)
-{
-  return smoke->getTextureW();
-}
-float *manta_noise_get_texture_u2(MANTA *smoke)
-{
-  return smoke->getTextureU2();
-}
-float *manta_noise_get_texture_v2(MANTA *smoke)
-{
-  return smoke->getTextureV2();
-}
-float *manta_noise_get_texture_w2(MANTA *smoke)
-{
-  return smoke->getTextureW2();
+  return smoke.getColorR() != nullptr && smoke.getColorG() != nullptr &&
+         smoke.getColorB() != nullptr;
 }
 
-bool manta_noise_has_fuel(MANTA *smoke)
+float *manta_noise_get_density(MANTA &smoke)
 {
-  return smoke->getFuelHigh() != nullptr;
+  return smoke.getDensityHigh();
 }
-bool manta_noise_has_colors(MANTA *smoke)
+float *manta_noise_get_fuel(MANTA &smoke)
 {
-  return smoke->getColorRHigh() != nullptr && smoke->getColorGHigh() != nullptr &&
-         smoke->getColorBHigh() != nullptr;
+  return smoke.getFuelHigh();
+}
+float *manta_noise_get_react(MANTA &smoke)
+{
+  return smoke.getReactHigh();
+}
+float *manta_noise_get_color_r(MANTA &smoke)
+{
+  return smoke.getColorRHigh();
+}
+float *manta_noise_get_color_g(MANTA &smoke)
+{
+  return smoke.getColorGHigh();
+}
+float *manta_noise_get_color_b(MANTA &smoke)
+{
+  return smoke.getColorBHigh();
+}
+float *manta_noise_get_flame(MANTA &smoke)
+{
+  return smoke.getFlameHigh();
+}
+float *manta_noise_get_texture_u(MANTA &smoke)
+{
+  return smoke.getTextureU();
+}
+float *manta_noise_get_texture_v(MANTA &smoke)
+{
+  return smoke.getTextureV();
+}
+float *manta_noise_get_texture_w(MANTA &smoke)
+{
+  return smoke.getTextureW();
+}
+float *manta_noise_get_texture_u2(MANTA &smoke)
+{
+  return smoke.getTextureU2();
+}
+float *manta_noise_get_texture_v2(MANTA &smoke)
+{
+  return smoke.getTextureV2();
+}
+float *manta_noise_get_texture_w2(MANTA &smoke)
+{
+  return smoke.getTextureW2();
+}
+
+bool manta_noise_has_fuel(MANTA &smoke)
+{
+  return smoke.getFuelHigh() != nullptr;
+}
+bool manta_noise_has_colors(MANTA &smoke)
+{
+  return smoke.getColorRHigh() != nullptr && smoke.getColorGHigh() != nullptr &&
+         smoke.getColorBHigh() != nullptr;
   ;
 }
 
-void manta_noise_get_res(MANTA *smoke, int *res)
+void manta_noise_get_res(const MANTA &smoke, int *res)
 {
-  res[0] = smoke->getResXHigh();
-  res[1] = smoke->getResYHigh();
-  res[2] = smoke->getResZHigh();
+  res[0] = smoke.getResXHigh();
+  res[1] = smoke.getResYHigh();
+  res[2] = smoke.getResZHigh();
 }
-int manta_noise_get_cells(MANTA *smoke)
+int manta_noise_get_cells(const MANTA &smoke)
 {
-  return smoke->getResXHigh() * smoke->getResYHigh() * smoke->getResZHigh();
+  return smoke.getResXHigh() * smoke.getResYHigh() * smoke.getResZHigh();
 }
 
 /* Liquid functions */
-bool manta_liquid_export_script(MANTA *liquid, FluidModifierData *fmd)
+bool manta_liquid_export_script(MANTA &liquid, FluidModifierData &fmd)
 {
-  return liquid->exportLiquidScript(fmd);
+  return liquid.exportLiquidScript(fmd);
 }
 
-bool manta_liquid_ensure_sndparts(MANTA *liquid, struct FluidModifierData *fmd)
+bool manta_liquid_ensure_sndparts(MANTA &liquid, struct FluidModifierData *fmd)
 {
-  return liquid->initLiquidSndParts(fmd);
+  return liquid.initLiquidSndParts(fmd);
 }
 
 /* Liquid accessors */
-int manta_liquid_get_particle_res_x(MANTA *liquid)
+int manta_liquid_get_particle_res_x(const MANTA &liquid)
 {
-  return liquid->getParticleResX();
+  return liquid.getParticleResX();
 }
-int manta_liquid_get_particle_res_y(MANTA *liquid)
+int manta_liquid_get_particle_res_y(const MANTA &liquid)
 {
-  return liquid->getParticleResY();
+  return liquid.getParticleResY();
 }
-int manta_liquid_get_particle_res_z(MANTA *liquid)
+int manta_liquid_get_particle_res_z(const MANTA &liquid)
 {
-  return liquid->getParticleResZ();
-}
-
-int manta_liquid_get_mesh_res_x(MANTA *liquid)
-{
-  return liquid->getMeshResX();
-}
-int manta_liquid_get_mesh_res_y(MANTA *liquid)
-{
-  return liquid->getMeshResY();
-}
-int manta_liquid_get_mesh_res_z(MANTA *liquid)
-{
-  return liquid->getMeshResZ();
+  return liquid.getParticleResZ();
 }
 
-int manta_liquid_get_particle_upres(MANTA *liquid)
+int manta_liquid_get_mesh_res_x(const MANTA &liquid)
 {
-  return liquid->getParticleUpres();
+  return liquid.getMeshResX();
 }
-int manta_liquid_get_mesh_upres(MANTA *liquid)
+int manta_liquid_get_mesh_res_y(const MANTA &liquid)
 {
-  return liquid->getMeshUpres();
+  return liquid.getMeshResY();
 }
-
-int manta_liquid_get_num_verts(MANTA *liquid)
+int manta_liquid_get_mesh_res_z(const MANTA &liquid)
 {
-  return liquid->getNumVertices();
-}
-int manta_liquid_get_num_normals(MANTA *liquid)
-{
-  return liquid->getNumNormals();
-}
-int manta_liquid_get_num_triangles(MANTA *liquid)
-{
-  return liquid->getNumTriangles();
+  return liquid.getMeshResZ();
 }
 
-float manta_liquid_get_vertex_x_at(MANTA *liquid, int i)
+int manta_liquid_get_particle_upres(const MANTA &liquid)
 {
-  return liquid->getVertexXAt(i);
+  return liquid.getParticleUpres();
 }
-float manta_liquid_get_vertex_y_at(MANTA *liquid, int i)
+int manta_liquid_get_mesh_upres(const MANTA &liquid)
 {
-  return liquid->getVertexYAt(i);
-}
-float manta_liquid_get_vertex_z_at(MANTA *liquid, int i)
-{
-  return liquid->getVertexZAt(i);
+  return liquid.getMeshUpres();
 }
 
-float manta_liquid_get_normal_x_at(MANTA *liquid, int i)
+int manta_liquid_get_num_verts(const MANTA &liquid)
 {
-  return liquid->getNormalXAt(i);
+  return liquid.getNumVertices();
 }
-float manta_liquid_get_normal_y_at(MANTA *liquid, int i)
+int manta_liquid_get_num_normals(const MANTA &liquid)
 {
-  return liquid->getNormalYAt(i);
+  return liquid.getNumNormals();
 }
-float manta_liquid_get_normal_z_at(MANTA *liquid, int i)
+int manta_liquid_get_num_triangles(const MANTA &liquid)
 {
-  return liquid->getNormalZAt(i);
-}
-
-int manta_liquid_get_triangle_x_at(MANTA *liquid, int i)
-{
-  return liquid->getTriangleXAt(i);
-}
-int manta_liquid_get_triangle_y_at(MANTA *liquid, int i)
-{
-  return liquid->getTriangleYAt(i);
-}
-int manta_liquid_get_triangle_z_at(MANTA *liquid, int i)
-{
-  return liquid->getTriangleZAt(i);
+  return liquid.getNumTriangles();
 }
 
-float manta_liquid_get_vertvel_x_at(MANTA *liquid, int i)
+float manta_liquid_get_vertex_x_at(const MANTA &liquid, int i)
 {
-  return liquid->getVertVelXAt(i);
+  return liquid.getVertexXAt(i);
 }
-float manta_liquid_get_vertvel_y_at(MANTA *liquid, int i)
+float manta_liquid_get_vertex_y_at(const MANTA &liquid, int i)
 {
-  return liquid->getVertVelYAt(i);
+  return liquid.getVertexYAt(i);
 }
-float manta_liquid_get_vertvel_z_at(MANTA *liquid, int i)
+float manta_liquid_get_vertex_z_at(const MANTA &liquid, int i)
 {
-  return liquid->getVertVelZAt(i);
-}
-
-int manta_liquid_get_num_flip_particles(MANTA *liquid)
-{
-  return liquid->getNumFlipParticles();
-}
-int manta_liquid_get_num_snd_particles(MANTA *liquid)
-{
-  return liquid->getNumSndParticles();
+  return liquid.getVertexZAt(i);
 }
 
-int manta_liquid_get_flip_particle_flag_at(MANTA *liquid, int i)
+float manta_liquid_get_normal_x_at(const MANTA &liquid, int i)
 {
-  return liquid->getFlipParticleFlagAt(i);
+  return liquid.getNormalXAt(i);
 }
-int manta_liquid_get_snd_particle_flag_at(MANTA *liquid, int i)
+float manta_liquid_get_normal_y_at(const MANTA &liquid, int i)
 {
-  return liquid->getSndParticleFlagAt(i);
+  return liquid.getNormalYAt(i);
 }
-
-float manta_liquid_get_flip_particle_position_x_at(MANTA *liquid, int i)
+float manta_liquid_get_normal_z_at(const MANTA &liquid, int i)
 {
-  return liquid->getFlipParticlePositionXAt(i);
-}
-float manta_liquid_get_flip_particle_position_y_at(MANTA *liquid, int i)
-{
-  return liquid->getFlipParticlePositionYAt(i);
-}
-float manta_liquid_get_flip_particle_position_z_at(MANTA *liquid, int i)
-{
-  return liquid->getFlipParticlePositionZAt(i);
+  return liquid.getNormalZAt(i);
 }
 
-float manta_liquid_get_flip_particle_velocity_x_at(MANTA *liquid, int i)
+int manta_liquid_get_triangle_x_at(const MANTA &liquid, int i)
 {
-  return liquid->getFlipParticleVelocityXAt(i);
+  return liquid.getTriangleXAt(i);
 }
-float manta_liquid_get_flip_particle_velocity_y_at(MANTA *liquid, int i)
+int manta_liquid_get_triangle_y_at(const MANTA &liquid, int i)
 {
-  return liquid->getFlipParticleVelocityYAt(i);
+  return liquid.getTriangleYAt(i);
 }
-float manta_liquid_get_flip_particle_velocity_z_at(MANTA *liquid, int i)
+int manta_liquid_get_triangle_z_at(const MANTA &liquid, int i)
 {
-  return liquid->getFlipParticleVelocityZAt(i);
-}
-
-float manta_liquid_get_snd_particle_position_x_at(MANTA *liquid, int i)
-{
-  return liquid->getSndParticlePositionXAt(i);
-}
-float manta_liquid_get_snd_particle_position_y_at(MANTA *liquid, int i)
-{
-  return liquid->getSndParticlePositionYAt(i);
-}
-float manta_liquid_get_snd_particle_position_z_at(MANTA *liquid, int i)
-{
-  return liquid->getSndParticlePositionZAt(i);
+  return liquid.getTriangleZAt(i);
 }
 
-float manta_liquid_get_snd_particle_velocity_x_at(MANTA *liquid, int i)
+float manta_liquid_get_vertvel_x_at(const MANTA &liquid, int i)
 {
-  return liquid->getSndParticleVelocityXAt(i);
+  return liquid.getVertVelXAt(i);
 }
-float manta_liquid_get_snd_particle_velocity_y_at(MANTA *liquid, int i)
+float manta_liquid_get_vertvel_y_at(const MANTA &liquid, int i)
 {
-  return liquid->getSndParticleVelocityYAt(i);
+  return liquid.getVertVelYAt(i);
 }
-float manta_liquid_get_snd_particle_velocity_z_at(MANTA *liquid, int i)
+float manta_liquid_get_vertvel_z_at(const MANTA &liquid, int i)
 {
-  return liquid->getSndParticleVelocityZAt(i);
+  return liquid.getVertVelZAt(i);
+}
+
+int manta_liquid_get_num_flip_particles(const MANTA &liquid)
+{
+  return liquid.getNumFlipParticles();
+}
+int manta_liquid_get_num_snd_particles(const MANTA &liquid)
+{
+  return liquid.getNumSndParticles();
+}
+
+int manta_liquid_get_flip_particle_flag_at(const MANTA &liquid, int i)
+{
+  return liquid.getFlipParticleFlagAt(i);
+}
+int manta_liquid_get_snd_particle_flag_at(const MANTA &liquid, int i)
+{
+  return liquid.getSndParticleFlagAt(i);
+}
+
+float manta_liquid_get_flip_particle_position_x_at(const MANTA &liquid, int i)
+{
+  return liquid.getFlipParticlePositionXAt(i);
+}
+float manta_liquid_get_flip_particle_position_y_at(const MANTA &liquid, int i)
+{
+  return liquid.getFlipParticlePositionYAt(i);
+}
+float manta_liquid_get_flip_particle_position_z_at(const MANTA &liquid, int i)
+{
+  return liquid.getFlipParticlePositionZAt(i);
+}
+
+float manta_liquid_get_flip_particle_velocity_x_at(const MANTA &liquid, int i)
+{
+  return liquid.getFlipParticleVelocityXAt(i);
+}
+float manta_liquid_get_flip_particle_velocity_y_at(const MANTA &liquid, int i)
+{
+  return liquid.getFlipParticleVelocityYAt(i);
+}
+float manta_liquid_get_flip_particle_velocity_z_at(const MANTA &liquid, int i)
+{
+  return liquid.getFlipParticleVelocityZAt(i);
+}
+
+float manta_liquid_get_snd_particle_position_x_at(const MANTA &liquid, int i)
+{
+  return liquid.getSndParticlePositionXAt(i);
+}
+float manta_liquid_get_snd_particle_position_y_at(const MANTA &liquid, int i)
+{
+  return liquid.getSndParticlePositionYAt(i);
+}
+float manta_liquid_get_snd_particle_position_z_at(const MANTA &liquid, int i)
+{
+  return liquid.getSndParticlePositionZAt(i);
+}
+
+float manta_liquid_get_snd_particle_velocity_x_at(const MANTA &liquid, int i)
+{
+  return liquid.getSndParticleVelocityXAt(i);
+}
+float manta_liquid_get_snd_particle_velocity_y_at(const MANTA &liquid, int i)
+{
+  return liquid.getSndParticleVelocityYAt(i);
+}
+float manta_liquid_get_snd_particle_velocity_z_at(const MANTA &liquid, int i)
+{
+  return liquid.getSndParticleVelocityZAt(i);
 }
 
 }  // namespace blender

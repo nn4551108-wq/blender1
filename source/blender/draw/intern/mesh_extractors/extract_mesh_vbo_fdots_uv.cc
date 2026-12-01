@@ -47,11 +47,11 @@ static void extract_face_dots_uv_mesh(const MeshRenderData &mr, MutableSpan<floa
 static void extract_face_dots_uv_bmesh(const MeshRenderData &mr, MutableSpan<float2> vbo_data)
 {
   const BMesh &bm = *mr.bm;
-  const int offset = CustomData_get_offset(&bm.ldata, CD_PROP_FLOAT2);
+  const int offset = CustomData_get_offset(bm.ldata, CD_PROP_FLOAT2);
 
   threading::parallel_for(IndexRange(bm.totface), 2048, [&](const IndexRange range) {
     for (const int face_index : range) {
-      const BMFace &face = *BM_face_at_index(&const_cast<BMesh &>(bm), face_index);
+      const BMFace &face = *BM_face_at_index(const_cast<BMesh &>(bm), face_index);
       const BMLoop *loop = BM_FACE_FIRST_LOOP(&face);
       float2 sum(0);
       for ([[maybe_unused]] const int i : IndexRange(face.len)) {
@@ -67,12 +67,12 @@ gpu::VertBufPtr extract_face_dots_uv(const MeshRenderData &mr)
 {
   static const GPUVertFormat format = []() {
     GPUVertFormat format{};
-    GPU_vertformat_attr_add(&format, "u", gpu::VertAttrType::SFLOAT_32_32);
-    GPU_vertformat_alias_add(&format, "au");
-    GPU_vertformat_alias_add(&format, "pos");
+    GPU_vertformat_attr_add(format, "u", gpu::VertAttrType::SFLOAT_32_32);
+    GPU_vertformat_alias_add(format, "au");
+    GPU_vertformat_alias_add(format, "pos");
     return format;
   }();
-  gpu::VertBufPtr vbo = gpu::VertBufPtr(GPU_vertbuf_create_with_format(format));
+  gpu::VertBufPtr vbo = gpu::VertBufPtr(&GPU_vertbuf_create_with_format(format));
   GPU_vertbuf_data_alloc(*vbo, mr.faces_num);
   MutableSpan<float2> vbo_data = vbo->data<float2>();
 

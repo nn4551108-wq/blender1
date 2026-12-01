@@ -34,7 +34,7 @@ CulledOccluderSource::CulledOccluderSource(const GridHelpers::Transform &t,
   }
 }
 
-bool CulledOccluderSource::testCurrent()
+bool CulledOccluderSource::testCurrent() const
 {
   if (valid) {
     // The test for gridSpaceOccluderProsceniumInitialized should not be necessary
@@ -70,12 +70,12 @@ static inline real distance2D(const Vec3r &point, const real origin[2])
   return ::hypot((point[0] - origin[0]), (point[1] - origin[1]));
 }
 
-static inline bool crossesProscenium(real proscenium[4], FEdge *fe)
+static inline bool crossesProscenium(const real proscenium[4], FEdge &fe)
 {
   Vec2r min(proscenium[0], proscenium[2]);
   Vec2r max(proscenium[1], proscenium[3]);
-  Vec2r A(fe->vertexA()->getProjectedX(), fe->vertexA()->getProjectedY());
-  Vec2r B(fe->vertexB()->getProjectedX(), fe->vertexB()->getProjectedY());
+  Vec2r A(fe.vertexA()->getProjectedX(), fe.vertexA()->getProjectedY());
+  Vec2r B(fe.vertexB()->getProjectedX(), fe.vertexB()->getProjectedY());
 
   return GeomUtils::intersect2dSeg2dArea(min, max, A, B);
 }
@@ -151,7 +151,7 @@ void CulledOccluderSource::cullViewEdges(ViewMap &viewMap, bool extensiveFEdgeSe
         if (insideProscenium(occluderProscenium, fe->center2d())) {
           // Use this feature edge for visibility determination
           fe->setIsInImage(true);
-          expandGridSpaceOccluderProscenium(fe);
+          expandGridSpaceOccluderProscenium(*fe);
           // Mark bestOccluderTarget as found
           bestOccluderTargetFound = true;
           bestOccluderTarget = fe;
@@ -168,7 +168,7 @@ void CulledOccluderSource::cullViewEdges(ViewMap &viewMap, bool extensiveFEdgeSe
       }
 
       // If feature edge crosses the view proscenium
-      if (!(*ve)->isInImage() && crossesProscenium(viewProscenium, fe)) {
+      if (!(*ve)->isInImage() && crossesProscenium(viewProscenium, *fe)) {
         // Then the view edge will be included in the image
         (*ve)->setIsInImage(true);
       }
@@ -236,7 +236,7 @@ void CulledOccluderSource::cullViewEdges(ViewMap &viewMap, bool extensiveFEdgeSe
         if (!fe->isInImage() && insideProscenium(occluderProscenium, fe->center2d())) {
           // Use the feature edge for visibility determination
           fe->setIsInImage(true);
-          expandGridSpaceOccluderProscenium(fe);
+          expandGridSpaceOccluderProscenium(*fe);
         }
         fe = fe->nextEdge();
       } while (!ELEM(fe, nullptr, festart));
@@ -249,13 +249,13 @@ void CulledOccluderSource::cullViewEdges(ViewMap &viewMap, bool extensiveFEdgeSe
   // occlude proscenium
 }
 
-void CulledOccluderSource::expandGridSpaceOccluderProscenium(FEdge *fe)
+void CulledOccluderSource::expandGridSpaceOccluderProscenium(const FEdge &fe)
 {
   if (gridSpaceOccluderProsceniumInitialized) {
-    GridHelpers::expandProscenium(gridSpaceOccluderProscenium, transform(fe->center3d()));
+    GridHelpers::expandProscenium(gridSpaceOccluderProscenium, transform(fe.center3d()));
   }
   else {
-    const Vec3r &point = transform(fe->center3d());
+    const Vec3r &point = transform(fe.center3d());
     gridSpaceOccluderProscenium[0] = gridSpaceOccluderProscenium[1] = point[0];
     gridSpaceOccluderProscenium[2] = gridSpaceOccluderProscenium[3] = point[1];
     gridSpaceOccluderProsceniumInitialized = true;

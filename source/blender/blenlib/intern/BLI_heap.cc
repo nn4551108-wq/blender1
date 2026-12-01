@@ -72,9 +72,9 @@ struct Heap {
 #  define HEAP_EQUALS(a, b) ((a)->value == (b)->value)
 #endif
 
-BLI_INLINE void heap_swap(Heap *heap, const uint i, const uint j)
+BLI_INLINE void heap_swap(Heap &heap, const uint i, const uint j)
 {
-  HeapNode **tree = heap->tree.data();
+  HeapNode **tree = heap.tree.data();
   HeapNode *pi = tree[i], *pj = tree[j];
   pi->index = j;
   tree[j] = pi;
@@ -82,11 +82,11 @@ BLI_INLINE void heap_swap(Heap *heap, const uint i, const uint j)
   tree[i] = pj;
 }
 
-static void heap_down(Heap *heap, uint i)
+static void heap_down(Heap &heap, uint i)
 {
   /* size won't change in the loop */
-  HeapNode **const tree = heap->tree.data();
-  const uint size = heap->size;
+  HeapNode **const tree = heap.tree.data();
+  const uint size = heap.size;
 
   while (true) {
     const uint l = HEAP_LEFT(i);
@@ -109,9 +109,9 @@ static void heap_down(Heap *heap, uint i)
   }
 }
 
-static void heap_up(Heap *heap, uint i)
+static void heap_up(Heap &heap, uint i)
 {
-  HeapNode **const tree = heap->tree.data();
+  HeapNode **const tree = heap.tree.data();
 
   while (i > 0) [[likely]] {
     const uint p = HEAP_PARENT(i);
@@ -130,28 +130,28 @@ static void heap_up(Heap *heap, uint i)
 /** \name Internal Memory Management
  * \{ */
 
-static HeapNode_Chunk *heap_node_alloc_chunk(uint nodes_num, HeapNode_Chunk *chunk_prev)
+static HeapNode_Chunk &heap_node_alloc_chunk(uint nodes_num, HeapNode_Chunk *chunk_prev)
 {
-  HeapNode_Chunk *chunk = static_cast<HeapNode_Chunk *>(
+  HeapNode_Chunk &chunk = *static_cast<HeapNode_Chunk *>(
       MEM_new_uninitialized(sizeof(HeapNode_Chunk) + (sizeof(HeapNode) * nodes_num), __func__));
-  chunk->prev = chunk_prev;
-  chunk->bufsize = nodes_num;
-  chunk->size = 0;
+  chunk.prev = chunk_prev;
+  chunk.bufsize = nodes_num;
+  chunk.size = 0;
   return chunk;
 }
 
-static HeapNode *heap_node_alloc(Heap *heap)
+static HeapNode *heap_node_alloc(Heap &heap)
 {
   HeapNode *node;
 
-  if (heap->nodes.free) {
-    node = heap->nodes.free;
-    heap->nodes.free = static_cast<HeapNode *>(heap->nodes.free->ptr);
+  if (heap.nodes.free) {
+    node = heap.nodes.free;
+    heap.nodes.free = static_cast<HeapNode *>(heap.nodes.free->ptr);
   }
   else {
-    HeapNode_Chunk *chunk = heap->nodes.chunk;
+    HeapNode_Chunk *chunk = heap.nodes.chunk;
     if (chunk->size == chunk->bufsize) [[unlikely]] {
-      chunk = heap->nodes.chunk = heap_node_alloc_chunk(HEAP_CHUNK_DEFAULT_NUM, chunk);
+      chunk = heap.nodes.chunk = &heap_node_alloc_chunk(HEAP_CHUNK_DEFAULT_NUM, chunk);
     }
     node = &chunk->buf[chunk->size++];
   }
@@ -159,10 +159,10 @@ static HeapNode *heap_node_alloc(Heap *heap)
   return node;
 }
 
-static void heap_node_free(Heap *heap, HeapNode *node)
+static void heap_node_free(Heap &heap, HeapNode &node)
 {
-  node->ptr = heap->nodes.free;
-  heap->nodes.free = node;
+  node.ptr = heap.nodes.free;
+  heap.nodes.free = &node;
 }
 
 /** \} */
@@ -171,20 +171,20 @@ static void heap_node_free(Heap *heap, HeapNode *node)
 /** \name Public Heap API
  * \{ */
 
-Heap *BLI_heap_new_ex(uint reserve_num)
+Heap &BLI_heap_new_ex(uint reserve_num)
 {
-  Heap *heap = MEM_new<Heap>(__func__);
+  Heap &heap = *MEM_new<Heap>(__func__);
   /* ensure we have at least one so we can keep doubling it */
-  heap->tree.resize(std::max(1u, reserve_num));
+  heap.tree.resize(std::max(1u, reserve_num));
 
-  heap->nodes.chunk = heap_node_alloc_chunk(
+  heap.nodes.chunk = &heap_node_alloc_chunk(
       (reserve_num > 1) ? reserve_num : HEAP_CHUNK_DEFAULT_NUM, nullptr);
-  heap->nodes.free = nullptr;
+  heap.nodes.free = nullptr;
 
   return heap;
 }
 
-Heap *BLI_heap_new()
+Heap &BLI_heap_new()
 {
   return BLI_heap_new_ex(1);
 }
@@ -199,9 +199,9 @@ void BLI_heap_free(Heap *heap, HeapFreeFP ptrfreefp)
     }
   }
 
-  HeapNode_Chunk *chunk = heap->nodes.chunk;
+  const HeapNode_Chunk *chunk = heap->nodes.chunk;
   do {
-    HeapNode_Chunk *chunk_prev;
+    const HeapNode_Chunk *chunk_prev;
     chunk_prev = chunk->prev;
     MEM_delete(chunk);
     chunk = chunk_prev;
@@ -239,7 +239,7 @@ HeapNode *BLI_heap_insert(Heap *heap, float value, void *ptr)
     heap->tree.resize(heap->tree.size() * 2);
   }
 
-  node = heap_node_alloc(heap);
+  node = heap_node_alloc(*heap);
 
   node->ptr = ptr;
   node->value = value;
@@ -249,7 +249,7 @@ HeapNode *BLI_heap_insert(Heap *heap, float value, void *ptr)
 
   heap->size++;
 
-  heap_up(heap, node->index);
+  heap_up(*heap, node->index);
 
   return node;
 }
@@ -292,17 +292,17 @@ void *BLI_heap_pop_min(Heap *heap)
 
   void *ptr = heap->tree[0]->ptr;
 
-  heap_node_free(heap, heap->tree[0]);
+  heap_node_free(*heap, *heap->tree[0]);
 
   if (--heap->size) {
-    heap_swap(heap, 0, heap->size);
-    heap_down(heap, 0);
+    heap_swap(*heap, 0, heap->size);
+    heap_down(*heap, 0);
   }
 
   return ptr;
 }
 
-void BLI_heap_remove(Heap *heap, HeapNode *node)
+void BLI_heap_remove(Heap *heap, const HeapNode *node)
 {
   BLI_assert(heap->size != 0);
 
@@ -310,7 +310,7 @@ void BLI_heap_remove(Heap *heap, HeapNode *node)
 
   while (i > 0) {
     uint p = HEAP_PARENT(i);
-    heap_swap(heap, p, i);
+    heap_swap(*heap, p, i);
     i = p;
   }
 
@@ -321,11 +321,11 @@ void BLI_heap_node_value_update(Heap *heap, HeapNode *node, float value)
 {
   if (value < node->value) {
     node->value = value;
-    heap_up(heap, node->index);
+    heap_up(*heap, node->index);
   }
   else if (value > node->value) {
     node->value = value;
-    heap_down(heap, node->index);
+    heap_down(*heap, node->index);
   }
 }
 
@@ -334,11 +334,11 @@ void BLI_heap_node_value_update_ptr(Heap *heap, HeapNode *node, float value, voi
   node->ptr = ptr; /* only difference */
   if (value < node->value) {
     node->value = value;
-    heap_up(heap, node->index);
+    heap_up(*heap, node->index);
   }
   else if (value > node->value) {
     node->value = value;
-    heap_down(heap, node->index);
+    heap_down(*heap, node->index);
   }
 }
 
@@ -352,28 +352,28 @@ void *BLI_heap_node_ptr(const HeapNode *heap)
   return heap->ptr;
 }
 
-static bool heap_is_minheap(const Heap *heap, uint root)
+static bool heap_is_minheap(const Heap &heap, uint root)
 {
-  if (root < heap->size) {
-    if (heap->tree[root]->index != root) {
+  if (root < heap.size) {
+    if (heap.tree[root]->index != root) {
       return false;
     }
     const uint l = HEAP_LEFT(root);
-    if (l < heap->size) {
-      if (HEAP_COMPARE(heap->tree[l], heap->tree[root]) || !heap_is_minheap(heap, l)) {
+    if (l < heap.size) {
+      if (HEAP_COMPARE(heap.tree[l], heap.tree[root]) || !heap_is_minheap(heap, l)) {
         return false;
       }
     }
     const uint r = HEAP_RIGHT(root);
-    if (r < heap->size) {
-      if (HEAP_COMPARE(heap->tree[r], heap->tree[root]) || !heap_is_minheap(heap, r)) {
+    if (r < heap.size) {
+      if (HEAP_COMPARE(heap.tree[r], heap.tree[root]) || !heap_is_minheap(heap, r)) {
         return false;
       }
     }
   }
   return true;
 }
-bool BLI_heap_is_valid(const Heap *heap)
+bool BLI_heap_is_valid(const Heap &heap)
 {
   return heap_is_minheap(heap, 0);
 }

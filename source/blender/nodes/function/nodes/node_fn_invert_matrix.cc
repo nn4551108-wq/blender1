@@ -35,7 +35,7 @@ class InvertMatrixFunction : public mf::MultiFunction {
       builder.single_output<bool>("Invertible", mf::ParamFlag::SupportsUnusedOutput);
       return signature;
     }();
-    this->set_signature(&signature);
+    this->set_signature(signature);
   }
 
   void call(const IndexMask &mask, mf::Params params, mf::Context /*context*/) const override
@@ -65,19 +65,19 @@ static void node_build_multi_function(NodeMultiFunctionBuilder &builder)
   builder.set_matching_fn(fn);
 }
 
-static int node_gpu_material(GPUMaterial *material,
-                             bNode *node,
+static int node_gpu_material(GPUMaterial &material,
+                             bNode &node,
                              bNodeExecData * /*execdata*/,
                              GPUNodeStack *inputs,
                              GPUNodeStack *outputs)
 {
-  return GPU_stack_link(material, node, "node_function_invert_matrix", inputs, outputs);
+  return GPU_stack_link(material, &node, "node_function_invert_matrix", inputs, outputs);
 }
 
 static void node_register()
 {
   static bke::bNodeType ntype;
-  fn_cmp_node_type_base(&ntype, "FunctionNodeInvertMatrix"_ustr, FN_NODE_INVERT_MATRIX);
+  fn_cmp_node_type_base(ntype, "FunctionNodeInvertMatrix"_ustr, FN_NODE_INVERT_MATRIX);
   ntype.ui_name = "Invert Matrix";
   ntype.ui_description = "Compute the inverse of the given matrix, if one exists";
   ntype.enum_name_legacy = "INVERT_MATRIX";

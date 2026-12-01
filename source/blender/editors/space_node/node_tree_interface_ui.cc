@@ -33,11 +33,11 @@ namespace blender::ed::space_node {
 
 static bool node_tree_interface_panel_poll(const bContext *C, PanelType * /*pt*/)
 {
-  SpaceNode *snode = CTX_wm_space_node(C);
+  const SpaceNode *snode = CTX_wm_space_node(*C);
   if (!snode) {
     return false;
   }
-  bNodeTree *ntree = snode->edittree;
+  const bNodeTree *ntree = snode->edittree;
   if (!ntree) {
     return false;
   }
@@ -77,13 +77,13 @@ void node_tree_interface_draw(bContext &C, ui::Layout &layout, bNodeTree &tree)
   layout.use_property_decorate_set(false);
 
   if (active_item->item_type == NodeTreeInterfaceItemType::Socket) {
-    bNodeTreeInterfaceSocket *socket = reinterpret_cast<bNodeTreeInterfaceSocket *>(active_item);
-    const bke::bNodeSocketType &stype = socket->socket_typeinfo();
+    bNodeTreeInterfaceSocket &socket = *reinterpret_cast<bNodeTreeInterfaceSocket *>(active_item);
+    const bke::bNodeSocketType &stype = socket.socket_typeinfo();
     layout.prop(&active_item_ptr, "socket_type", UI_ITEM_NONE, IFACE_("Type"), ICON_NONE);
-    layout.textbox(&C, &active_item_ptr, "description");
+    layout.textbox(C, active_item_ptr, "description");
     if (tree.type == NTREE_GEOMETRY) {
       if (nodes::socket_type_supports_attributes(stype.type)) {
-        if (socket->flag & NODE_INTERFACE_SOCKET_OUTPUT) {
+        if (socket.flag & NODE_INTERFACE_SOCKET_OUTPUT) {
           layout.prop(&active_item_ptr, "attribute_domain", UI_ITEM_NONE, std::nullopt, ICON_NONE);
         }
         layout.prop(
@@ -95,12 +95,13 @@ void node_tree_interface_draw(bContext &C, ui::Layout &layout, bNodeTree &tree)
     }
   }
   if (active_item->item_type == NodeTreeInterfaceItemType::Panel) {
-    bNodeTreeInterfacePanel *panel_item = reinterpret_cast<bNodeTreeInterfacePanel *>(active_item);
-    layout.textbox(&C, &active_item_ptr, "description");
+    bNodeTreeInterfacePanel &panel_item = *reinterpret_cast<bNodeTreeInterfacePanel *>(
+        active_item);
+    layout.textbox(C, active_item_ptr, "description");
     layout.prop(
         &active_item_ptr, "default_closed", UI_ITEM_NONE, IFACE_("Closed by Default"), ICON_NONE);
 
-    if (bNodeTreeInterfaceSocket *panel_toggle_socket = panel_item->header_toggle_socket()) {
+    if (bNodeTreeInterfaceSocket *panel_toggle_socket = panel_item.header_toggle_socket()) {
       if (ui::Layout *panel = layout.panel(&C, "panel_toggle", false, IFACE_("Panel Toggle"))) {
         PointerRNA panel_toggle_socket_ptr = RNA_pointer_create_discrete(
             &tree.id, RNA_NodeTreeInterfaceSocket, panel_toggle_socket);
@@ -118,24 +119,24 @@ void node_tree_interface_draw(bContext &C, ui::Layout &layout, bNodeTree &tree)
 
 static void node_tree_interface_panel_draw(const bContext *C, Panel *panel)
 {
-  SpaceNode &snode = *CTX_wm_space_node(C);
+  SpaceNode &snode = *CTX_wm_space_node(*C);
   bNodeTree &tree = *snode.edittree;
   ui::Layout &layout = *panel->layout;
 
   node_tree_interface_draw(const_cast<bContext &>(*C), layout, tree);
 }
 
-void node_tree_interface_panel_register(ARegionType *art)
+void node_tree_interface_panel_register(ARegionType &art)
 {
-  PanelType *pt = MEM_new_zeroed<PanelType>("NODE_PT_node_tree_interface");
-  STRNCPY_UTF8(pt->idname, "NODE_PT_node_tree_interface");
-  STRNCPY_UTF8(pt->label, N_("Group Sockets"));
-  STRNCPY_UTF8(pt->category, "Group");
-  STRNCPY_UTF8(pt->translation_context, BLT_I18NCONTEXT_DEFAULT_BPYRNA);
-  pt->draw = node_tree_interface_panel_draw;
-  pt->poll = node_tree_interface_panel_poll;
-  pt->order = 10;
-  BLI_addtail(&art->paneltypes, pt);
+  PanelType &pt = *MEM_new_zeroed<PanelType>("NODE_PT_node_tree_interface");
+  STRNCPY_UTF8(pt.idname, "NODE_PT_node_tree_interface");
+  STRNCPY_UTF8(pt.label, N_("Group Sockets"));
+  STRNCPY_UTF8(pt.category, "Group");
+  STRNCPY_UTF8(pt.translation_context, BLT_I18NCONTEXT_DEFAULT_BPYRNA);
+  pt.draw = node_tree_interface_panel_draw;
+  pt.poll = node_tree_interface_panel_poll;
+  pt.order = 10;
+  BLI_addtail(&art.paneltypes, &pt);
 }
 
 }  // namespace blender::ed::space_node

@@ -38,33 +38,36 @@ void ED_operatortypes_render();
 
 /* `render_update.cc` */
 
-void ED_render_engine_changed(Main *bmain, bool update_scene_data);
-void ED_render_engine_area_exit(Main *bmain, ScrArea *area);
-void ED_render_view_layer_changed(Main *bmain, bScreen *screen);
+void ED_render_engine_changed(Main &bmain, bool update_scene_data);
+void ED_render_engine_area_exit(Main &bmain, ScrArea &area);
+void ED_render_view_layer_changed(Main &bmain, bScreen &screen);
 
 /* Callbacks handling data update events coming from depsgraph. */
 
-void ED_render_id_flush_update(const DEGEditorUpdateContext *update_ctx, ID *id);
+void ED_render_id_flush_update(const DEGEditorUpdateContext &update_ctx, ID *id);
 /**
  * Update all 3D viewport render and draw engines on changes to the scene.
  * This is called by the dependency graph when it detects changes.
  */
-void ED_render_scene_update(const DEGEditorUpdateContext *update_ctx, bool updated);
+void ED_render_scene_update(const DEGEditorUpdateContext &update_ctx, bool updated);
 /**
  * Update 3D viewport render or draw engine on changes to the scene or view settings.
  */
-void ED_render_view3d_update(Depsgraph *depsgraph, wmWindow *window, ScrArea *area, bool updated);
+void ED_render_view3d_update(const Depsgraph *depsgraph,
+                             wmWindow *window,
+                             ScrArea &area,
+                             bool updated);
 /**
  * Pause or resume all 3D viewport render engines during final render or bake.
  */
-void ED_render_view3d_auto_pause(Main *bmain, bool pause);
+void ED_render_view3d_auto_pause(Main &bmain, bool pause);
 /**
  * Notify 3D viewport render engines of 3D pause state changes.
  */
-void ED_render_view3d_pause_notify(Main *bmain);
+void ED_render_view3d_pause_notify(Main &bmain);
 
-Scene *ED_render_job_get_scene(const bContext *C);
-Scene *ED_render_job_get_current_scene(const bContext *C);
+Scene *ED_render_job_get_scene(const bContext &C);
+Scene *ED_render_job_get_current_scene(const bContext &C);
 
 /**
  * Render the preview method.
@@ -78,7 +81,7 @@ enum ePreviewRenderMethod {
   PR_ICON_DEFERRED = 2,
 };
 
-bool ED_check_engine_supports_preview(const Scene *scene);
+bool ED_check_engine_supports_preview(const Scene &scene);
 const char *ED_preview_collection_name(ePreviewType pr_type);
 
 void ED_preview_ensure_dbase(bool with_gpencil);
@@ -89,24 +92,24 @@ void ED_preview_free_dbase();
  * only scale to the display size when drawing. Then we actually know the final display size
  * (so we don't scale twice), and can scale on the GPU while drawing.
  */
-bool ED_preview_use_image_size(const PreviewImage *preview, eIconSizes size);
+bool ED_preview_use_image_size(const PreviewImage &preview, eIconSizes size);
 /**
  * Check if \a id is supported by the automatic preview render.
  */
 bool ED_preview_id_render_is_supported(const ID *id, const char **r_disabled_hint = nullptr);
 
-void ED_preview_set_visibility(Main *pr_main,
-                               Scene *scene,
-                               ViewLayer *view_layer,
+void ED_preview_set_visibility(const Main &pr_main,
+                               const Scene *scene,
+                               ViewLayer &view_layer,
                                ePreviewType pr_type,
                                ePreviewRenderMethod pr_method);
-World *ED_preview_prepare_world(Main *pr_main,
+World *ED_preview_prepare_world(Main &pr_main,
                                 const Scene *scene,
                                 const World *world,
                                 ID_Type id_type,
                                 ePreviewRenderMethod pr_method);
-World *ED_preview_prepare_world_simple(Main *bmain);
-void ED_preview_world_simple_set_rgb(World *world, const float color[4]);
+World &ED_preview_prepare_world_simple(Main &bmain);
+void ED_preview_world_simple_set_rgb(World &world, const float color[4]);
 
 void ED_preview_shader_job(const bContext *C,
                            const void *owner,
@@ -117,9 +120,9 @@ void ED_preview_shader_job(const bContext *C,
                            int sizey,
                            ePreviewRenderMethod method);
 void ED_preview_icon_render(
-    const bContext *C, Scene *scene, PreviewImage *prv_img, ID *id, enum eIconSizes icon_size);
+    const bContext *C, Scene *scene, PreviewImage &prv_img, ID *id, enum eIconSizes icon_size);
 void ED_preview_icon_job(
-    const bContext *C, PreviewImage *prv_img, ID *id, enum eIconSizes icon_size, bool delay);
+    const bContext *C, PreviewImage &prv_img, ID *id, enum eIconSizes icon_size, bool delay);
 
 /**
  * ID previews may be generated in a parallel job. The operation that generates the preview
@@ -131,8 +134,8 @@ void ED_preview_icon_job(
  */
 void ED_preview_restart_work(const bContext *C);
 
-void ED_preview_kill_jobs(wmWindowManager *wm, Main *bmain);
-void ED_preview_kill_jobs_for_undo(wmWindowManager *wm, Main *bmain);
+void ED_preview_kill_jobs(wmWindowManager *wm, const Main *bmain);
+void ED_preview_kill_jobs_for_undo(wmWindowManager *wm, const Main *bmain);
 void ED_preview_kill_jobs_for_id(wmWindowManager *wm, const ID *id);
 
 /**
@@ -149,10 +152,11 @@ void ED_preview_online_download_requested(StringRef preview_full_filepath);
  * the preview may be available on disk (and if it doesn't exist on disk, it won't appear without
  * requesting a download again).
  */
-void ED_preview_online_download_finished(wmWindowManager *wm, StringRef preview_full_filepath);
+void ED_preview_online_download_finished(const wmWindowManager *wm,
+                                         StringRef preview_full_filepath);
 
 void ED_preview_draw(
-    const bContext *C, void *idp, void *parentp, void *slotp, uiPreview *ui_preview, rcti *rect);
+    const bContext *C, void *idp, void *parentp, void *slotp, uiPreview &ui_preview, rcti *rect);
 
 /**
  * For UI previews (i.e. #uiPreview, not #PreviewImage): Tag all previews for \a id as dirty, so

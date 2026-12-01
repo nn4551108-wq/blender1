@@ -405,7 +405,7 @@ static char txtfmt_glsl_format_identifier(const char *str)
 /** \name Format Line Implementation (#TextFormatType::format_line)
  * \{ */
 
-static void txtfmt_glsl_format_line(SpaceText *st, TextLine *line, const bool do_next)
+static void txtfmt_glsl_format_line(const SpaceText &st, TextLine &line, const bool do_next)
 {
   FlattenString fs;
   const char *str;
@@ -414,8 +414,8 @@ static void txtfmt_glsl_format_line(SpaceText *st, TextLine *line, const bool do
   int len, i;
 
   /* Get continuation from previous line. */
-  if (line->prev && line->prev->format != nullptr) {
-    fmt = line->prev->format;
+  if (line.prev && line.prev->format != nullptr) {
+    fmt = line.prev->format;
     cont = fmt[strlen(fmt) + 1]; /* Just after the null-terminator. */
     BLI_assert((FMT_CONT_ALL & cont) == cont);
   }
@@ -424,8 +424,8 @@ static void txtfmt_glsl_format_line(SpaceText *st, TextLine *line, const bool do
   }
 
   /* Get original continuation from this line. */
-  if (line->format != nullptr) {
-    fmt = line->format;
+  if (line.format != nullptr) {
+    fmt = line.format;
     cont_orig = fmt[strlen(fmt) + 1]; /* Just after the null-terminator. */
     BLI_assert((FMT_CONT_ALL & cont_orig) == cont_orig);
   }
@@ -433,13 +433,13 @@ static void txtfmt_glsl_format_line(SpaceText *st, TextLine *line, const bool do
     cont_orig = 0xFF;
   }
 
-  len = flatten_string(st, &fs, line->line);
+  len = flatten_string(&st, fs, line.line);
   str = fs.buf;
   if (!text_check_format_len(line, len)) {
-    flatten_string_free(&fs);
+    flatten_string_free(fs);
     return;
   }
-  fmt = line->format;
+  fmt = line.format;
 
   while (*str) {
     /* Handle escape sequences by skipping both \ and next char. */
@@ -486,7 +486,7 @@ static void txtfmt_glsl_format_line(SpaceText *st, TextLine *line, const bool do
       /* Deal with comments first. */
       if (*str == '/' && *(str + 1) == '/') {
         /* Fill the remaining line. */
-        text_format_fill(&str, &fmt, FMT_TYPE_COMMENT, len - int(fmt - line->format));
+        text_format_fill(&str, &fmt, FMT_TYPE_COMMENT, len - int(fmt - line.format));
       }
       /* C-Style (multi-line) comments. */
       else if (*str == '/' && *(str + 1) == '*') {
@@ -561,11 +561,11 @@ static void txtfmt_glsl_format_line(SpaceText *st, TextLine *line, const bool do
   *fmt = cont;
 
   /* If continuation has changed and we're allowed, process the next line. */
-  if (cont != cont_orig && do_next && line->next) {
-    txtfmt_glsl_format_line(st, line->next, do_next);
+  if (cont != cont_orig && do_next && line.next) {
+    txtfmt_glsl_format_line(st, *line.next, do_next);
   }
 
-  flatten_string_free(&fs);
+  flatten_string_free(fs);
 }
 
 /** \} */

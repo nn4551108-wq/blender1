@@ -122,41 +122,41 @@ struct BMLogFace {
  * \{ */
 
 /* Get the vertex's unique ID from the log */
-static uint bm_log_vert_id_get(BMLog *log, BMVert *v)
+static uint bm_log_vert_id_get(const BMLog &log, BMVert *v)
 {
-  return log->elem_to_id.lookup(reinterpret_cast<BMElem *>(v));
+  return log.elem_to_id.lookup(reinterpret_cast<BMElem *>(v));
 }
 
 /* Set the vertex's unique ID in the log */
-static void bm_log_vert_id_set(BMLog *log, BMVert *v, const uint id)
+static void bm_log_vert_id_set(BMLog &log, BMVert *v, const uint id)
 {
-  log->id_to_elem.add_overwrite(id, reinterpret_cast<BMElem *>(v));
-  log->elem_to_id.add_overwrite(reinterpret_cast<BMElem *>(v), id);
+  log.id_to_elem.add_overwrite(id, reinterpret_cast<BMElem *>(v));
+  log.elem_to_id.add_overwrite(reinterpret_cast<BMElem *>(v), id);
 }
 
 /* Get a vertex from its unique ID */
-static BMVert *bm_log_vert_from_id(BMLog *log, const uint id)
+static BMVert *bm_log_vert_from_id(BMLog &log, const uint id)
 {
-  return reinterpret_cast<BMVert *>(log->id_to_elem.lookup(id));
+  return reinterpret_cast<BMVert *>(log.id_to_elem.lookup(id));
 }
 
 /* Get the face's unique ID from the log */
-static uint bm_log_face_id_get(BMLog *log, BMFace *f)
+static uint bm_log_face_id_get(const BMLog &log, BMFace *f)
 {
-  return log->elem_to_id.lookup(reinterpret_cast<BMElem *>(f));
+  return log.elem_to_id.lookup(reinterpret_cast<BMElem *>(f));
 }
 
 /* Set the face's unique ID in the log */
-static void bm_log_face_id_set(BMLog *log, BMFace *f, const uint id)
+static void bm_log_face_id_set(BMLog &log, BMFace *f, const uint id)
 {
-  log->id_to_elem.add_overwrite(id, reinterpret_cast<BMElem *>(f));
-  log->elem_to_id.add_overwrite(reinterpret_cast<BMElem *>(f), id);
+  log.id_to_elem.add_overwrite(id, reinterpret_cast<BMElem *>(f));
+  log.elem_to_id.add_overwrite(reinterpret_cast<BMElem *>(f), id);
 }
 
 /* Get a face from its unique ID */
-static BMFace *bm_log_face_from_id(BMLog *log, const uint id)
+static BMFace *bm_log_face_from_id(BMLog &log, const uint id)
 {
-  return reinterpret_cast<BMFace *>(log->id_to_elem.lookup(id));
+  return reinterpret_cast<BMFace *>(log.id_to_elem.lookup(id));
 }
 
 /** \} */
@@ -187,45 +187,45 @@ static void vert_mask_set(BMVert *v, const float new_mask, const int cd_vert_mas
 }
 
 /* Update a BMLogVert with data from a BMVert */
-static void bm_log_vert_bmvert_copy(BMLogVert *lv, BMVert *v, const int cd_vert_mask_offset)
+static void bm_log_vert_bmvert_copy(BMLogVert &lv, BMVert &v, const int cd_vert_mask_offset)
 {
-  copy_v3_v3(lv->position, v->co);
-  copy_v3_v3(lv->normal, v->no);
-  lv->mask = vert_mask_get(v, cd_vert_mask_offset);
-  lv->hflag = v->head.hflag;
+  copy_v3_v3(lv.position, v.co);
+  copy_v3_v3(lv.normal, v.no);
+  lv.mask = vert_mask_get(&v, cd_vert_mask_offset);
+  lv.hflag = v.head.hflag;
 }
 
 /* Allocate and initialize a BMLogVert */
-static BMLogVert *bm_log_vert_alloc(BMLog *log, BMVert *v, const int cd_vert_mask_offset)
+static BMLogVert &bm_log_vert_alloc(BMLog &log, BMVert &v, const int cd_vert_mask_offset)
 {
-  BMLogEntry *entry = log->current_entry;
-  BMLogVert *lv = &entry->vert_pool.construct();
-  entry->allocated_verts.append(lv);
+  BMLogEntry &entry = *log.current_entry;
+  BMLogVert *lv = &entry.vert_pool.construct();
+  entry.allocated_verts.append(lv);
 
-  bm_log_vert_bmvert_copy(lv, v, cd_vert_mask_offset);
+  bm_log_vert_bmvert_copy(*lv, v, cd_vert_mask_offset);
 
-  return lv;
+  return *lv;
 }
 
 /* Allocate and initialize a BMLogFace */
-static BMLogFace *bm_log_face_alloc(BMLog *log, BMFace *f)
+static BMLogFace &bm_log_face_alloc(BMLog &log, BMFace &f)
 {
-  BMLogEntry *entry = log->current_entry;
-  BMLogFace *lf = &entry->face_pool.construct();
-  entry->allocated_faces.append(lf);
+  BMLogEntry &entry = *log.current_entry;
+  BMLogFace *lf = &entry.face_pool.construct();
+  entry.allocated_faces.append(lf);
   BMVert *v[3];
 
-  BLI_assert(f->len == 3);
+  BLI_assert(f.len == 3);
 
   // BM_iter_as_array(nullptr, BM_VERTS_OF_FACE, f, (void **)v, 3);
-  BM_face_as_array_vert_tri(f, v);
+  BM_face_as_array_vert_tri(&f, v);
 
   lf->v_ids[0] = bm_log_vert_id_get(log, v[0]);
   lf->v_ids[1] = bm_log_vert_id_get(log, v[1]);
   lf->v_ids[2] = bm_log_vert_id_get(log, v[2]);
 
-  lf->hflag = f->head.hflag;
-  return lf;
+  lf->hflag = f.head.hflag;
+  return *lf;
 }
 
 /** \} */
@@ -234,23 +234,23 @@ static BMLogFace *bm_log_face_alloc(BMLog *log, BMFace *f)
 /** \name Helpers for Undo/Redo
  * \{ */
 
-static void bm_log_verts_unmake(BMesh *bm, BMLog *log, const Map<uint, BMLogVert *, 0> &verts)
+static void bm_log_verts_unmake(BMesh &bm, BMLog &log, const Map<uint, BMLogVert *, 0> &verts)
 {
   const int cd_vert_mask_offset = CustomData_get_offset_named(
-      &bm->vdata, CD_PROP_FLOAT, ".sculpt_mask");
+      bm.vdata, CD_PROP_FLOAT, ".sculpt_mask");
 
   for (const auto item : verts.items()) {
-    BMVert *v = bm_log_vert_from_id(log, item.key);
+    BMVert &v = *bm_log_vert_from_id(log, item.key);
 
     /* Ensure the log has the final values of the vertex before
      * deleting it */
-    bm_log_vert_bmvert_copy(item.value, v, cd_vert_mask_offset);
+    bm_log_vert_bmvert_copy(*item.value, v, cd_vert_mask_offset);
 
     BM_vert_kill(bm, v);
   }
 }
 
-static void bm_log_faces_unmake(BMesh *bm, BMLog *log, const Map<uint, BMLogFace *, 0> &faces)
+static void bm_log_faces_unmake(BMesh *bm, BMLog &log, const Map<uint, BMLogFace *, 0> &faces)
 {
   for (const uint id : faces.keys()) {
     BMFace *f = bm_log_face_from_id(log, id);
@@ -262,45 +262,45 @@ static void bm_log_faces_unmake(BMesh *bm, BMLog *log, const Map<uint, BMLogFace
     }
 
     /* Remove any unused edges */
-    BM_face_kill(bm, f);
+    BM_face_kill(*bm, *f);
     for (uint i = 0; i < e_tri.size(); i++) {
       if (BM_edge_is_wire(e_tri[i])) {
-        BM_edge_kill(bm, e_tri[i]);
+        BM_edge_kill(*bm, *e_tri[i]);
       }
     }
   }
 }
 
-static void bm_log_verts_restore(BMesh *bm, BMLog *log, const Map<uint, BMLogVert *, 0> &verts)
+static void bm_log_verts_restore(BMesh &bm, BMLog &log, const Map<uint, BMLogVert *, 0> &verts)
 {
   const int cd_vert_mask_offset = CustomData_get_offset_named(
-      &bm->vdata, CD_PROP_FLOAT, ".sculpt_mask");
+      bm.vdata, CD_PROP_FLOAT, ".sculpt_mask");
 
   for (const auto item : verts.items()) {
-    BMLogVert *lv = item.value;
-    BMVert *v = BM_vert_create(bm, lv->position, nullptr, BM_CREATE_NOP);
-    vert_mask_set(v, lv->mask, cd_vert_mask_offset);
-    v->head.hflag = lv->hflag;
-    copy_v3_v3(v->no, lv->normal);
-    bm_log_vert_id_set(log, v, item.key);
+    BMLogVert &lv = *item.value;
+    BMVert &v = BM_vert_create(bm, lv.position, nullptr, BM_CREATE_NOP);
+    vert_mask_set(&v, lv.mask, cd_vert_mask_offset);
+    v.head.hflag = lv.hflag;
+    copy_v3_v3(v.no, lv.normal);
+    bm_log_vert_id_set(log, &v, item.key);
   }
 }
 
-static void bm_log_faces_restore(BMesh *bm, BMLog *log, const Map<uint, BMLogFace *, 0> &faces)
+static void bm_log_faces_restore(BMesh &bm, BMLog &log, const Map<uint, BMLogFace *, 0> &faces)
 {
   const int cd_face_sets = CustomData_get_offset_named(
-      &bm->pdata, CD_PROP_INT32, ".sculpt_face_set");
+      bm.pdata, CD_PROP_INT32, ".sculpt_face_set");
 
   for (const auto item : faces.items()) {
-    BMLogFace *lf = item.value;
+    const BMLogFace &lf = *item.value;
     BMVert *v[3] = {
-        bm_log_vert_from_id(log, lf->v_ids[0]),
-        bm_log_vert_from_id(log, lf->v_ids[1]),
-        bm_log_vert_from_id(log, lf->v_ids[2]),
+        bm_log_vert_from_id(log, lf.v_ids[0]),
+        bm_log_vert_from_id(log, lf.v_ids[1]),
+        bm_log_vert_from_id(log, lf.v_ids[2]),
     };
 
-    BMFace *f = BM_face_create_verts(bm, v, 3, nullptr, BM_CREATE_NOP, true);
-    f->head.hflag = lf->hflag;
+    BMFace *f = BM_face_create_verts(&bm, v, 3, nullptr, BM_CREATE_NOP, true);
+    f->head.hflag = lf.hflag;
     bm_log_face_id_set(log, f, item.key);
 
     /* Ensure face sets have valid values.  Fixes #80174. */
@@ -310,59 +310,61 @@ static void bm_log_faces_restore(BMesh *bm, BMLog *log, const Map<uint, BMLogFac
   }
 }
 
-static void bm_log_vert_values_swap(BMesh *bm, BMLog *log, const Map<uint, BMLogVert *, 0> &verts)
+static void bm_log_vert_values_swap(const BMesh &bm,
+                                    BMLog &log,
+                                    const Map<uint, BMLogVert *, 0> &verts)
 {
   const int cd_vert_mask_offset = CustomData_get_offset_named(
-      &bm->vdata, CD_PROP_FLOAT, ".sculpt_mask");
+      bm.vdata, CD_PROP_FLOAT, ".sculpt_mask");
 
   for (const auto item : verts.items()) {
-    BMLogVert *lv = item.value;
-    BMVert *v = bm_log_vert_from_id(log, item.key);
+    BMLogVert &lv = *item.value;
+    BMVert &v = *bm_log_vert_from_id(log, item.key);
 
-    swap_v3_v3(v->co, lv->position);
-    swap_v3_v3(v->no, lv->normal);
-    std::swap(v->head.hflag, lv->hflag);
-    float mask = lv->mask;
-    lv->mask = vert_mask_get(v, cd_vert_mask_offset);
-    vert_mask_set(v, mask, cd_vert_mask_offset);
+    swap_v3_v3(v.co, lv.position);
+    swap_v3_v3(v.no, lv.normal);
+    std::swap(v.head.hflag, lv.hflag);
+    float mask = lv.mask;
+    lv.mask = vert_mask_get(&v, cd_vert_mask_offset);
+    vert_mask_set(&v, mask, cd_vert_mask_offset);
   }
 }
 
-static void bm_log_face_values_swap(BMLog *log, const Map<uint, BMLogFace *, 0> &faces)
+static void bm_log_face_values_swap(BMLog &log, const Map<uint, BMLogFace *, 0> &faces)
 {
 
   for (const auto item : faces.items()) {
-    BMLogFace *lf = item.value;
-    BMFace *f = bm_log_face_from_id(log, item.key);
+    BMLogFace &lf = *item.value;
+    BMFace &f = *bm_log_face_from_id(log, item.key);
 
-    std::swap(f->head.hflag, lf->hflag);
+    std::swap(f.head.hflag, lf.hflag);
   }
 }
 
 /* Assign unique IDs to all vertices and faces already in the BMesh */
-static void bm_log_assign_ids(BMesh *bm, BMLog *log)
+static void bm_log_assign_ids(BMesh *bm, BMLog &log)
 {
   BMIter iter;
 
   BMVert *v;
   /* Generate vertex IDs */
   BM_ITER_MESH (v, &iter, bm, BM_VERTS_OF_MESH) {
-    uint id = range_tree_uint_take_any(log->unused_ids);
+    uint id = range_tree_uint_take_any(log.unused_ids);
     bm_log_vert_id_set(log, v, id);
   }
 
   BMFace *f;
   /* Generate face IDs */
   BM_ITER_MESH (f, &iter, bm, BM_FACES_OF_MESH) {
-    uint id = range_tree_uint_take_any(log->unused_ids);
+    uint id = range_tree_uint_take_any(log.unused_ids);
     bm_log_face_id_set(log, f, id);
   }
 }
 
 /* Allocate an empty log entry */
-static BMLogEntry *bm_log_entry_create()
+static BMLogEntry &bm_log_entry_create()
 {
-  BMLogEntry *entry = MEM_new<BMLogEntry>(__func__);
+  BMLogEntry &entry = *MEM_new<BMLogEntry>(__func__);
 
   return entry;
 }
@@ -370,21 +372,21 @@ static BMLogEntry *bm_log_entry_create()
 /* Free the data in a log entry
  *
  * NOTE: does not free the log entry itself. */
-static void bm_log_entry_free(BMLogEntry *entry)
+static void bm_log_entry_free(BMLogEntry &entry)
 {
-  BLI_assert(entry->vert_pool.size() == entry->allocated_verts.size());
-  BLI_assert(entry->face_pool.size() == entry->allocated_faces.size());
+  BLI_assert(entry.vert_pool.size() == entry.allocated_verts.size());
+  BLI_assert(entry.face_pool.size() == entry.allocated_faces.size());
 
-  for (BMLogVert *log_vert : entry->allocated_verts) {
-    entry->vert_pool.destruct(*log_vert);
+  for (BMLogVert *log_vert : entry.allocated_verts) {
+    entry.vert_pool.destruct(*log_vert);
   }
 
-  for (BMLogFace *log_face : entry->allocated_faces) {
-    entry->face_pool.destruct(*log_face);
+  for (BMLogFace *log_face : entry.allocated_faces) {
+    entry.face_pool.destruct(*log_face);
   }
 
-  BLI_assert(entry->vert_pool.is_empty());
-  BLI_assert(entry->face_pool.is_empty());
+  BLI_assert(entry.vert_pool.is_empty());
+  BLI_assert(entry.face_pool.is_empty());
 }
 
 /** \} */
@@ -393,160 +395,160 @@ static void bm_log_entry_free(BMLogEntry *entry)
 /** \name Public API
  * \{ */
 
-BMLog *BM_log_create(BMesh *bm)
+BMLog &BM_log_create(BMesh &bm)
 {
-  BMLog *log = MEM_new<BMLog>(__func__);
-  const uint reserve_num = uint(bm->totvert + bm->totface);
+  BMLog &log = *MEM_new<BMLog>(__func__);
+  const uint reserve_num = uint(bm.totvert + bm.totface);
 
-  log->unused_ids = range_tree_uint_alloc(0, uint(-1));
-  log->id_to_elem.reserve(reserve_num);
-  log->elem_to_id.reserve(reserve_num);
+  log.unused_ids = range_tree_uint_alloc(0, uint(-1));
+  log.id_to_elem.reserve(reserve_num);
+  log.elem_to_id.reserve(reserve_num);
 
   /* Assign IDs to all existing vertices and faces */
-  bm_log_assign_ids(bm, log);
+  bm_log_assign_ids(&bm, log);
 
   return log;
 }
 
-void BM_log_cleanup_entry(BMLogEntry *entry)
+void BM_log_cleanup_entry(BMLogEntry &entry)
 {
-  BMLog *log = entry->log;
+  BMLog *log = entry.log;
 
   if (log) {
     /* Take all used IDs */
-    for (const uint id : entry->deleted_verts.keys()) {
+    for (const uint id : entry.deleted_verts.keys()) {
       range_tree_uint_retake(log->unused_ids, id);
     }
-    for (const uint id : entry->deleted_faces.keys()) {
+    for (const uint id : entry.deleted_faces.keys()) {
       range_tree_uint_retake(log->unused_ids, id);
     }
-    for (const uint id : entry->added_verts.keys()) {
+    for (const uint id : entry.added_verts.keys()) {
       range_tree_uint_retake(log->unused_ids, id);
     }
-    for (const uint id : entry->added_faces.keys()) {
+    for (const uint id : entry.added_faces.keys()) {
       range_tree_uint_retake(log->unused_ids, id);
     }
-    for (const uint id : entry->modified_verts.keys()) {
+    for (const uint id : entry.modified_verts.keys()) {
       range_tree_uint_retake(log->unused_ids, id);
     }
-    for (const uint id : entry->modified_faces.keys()) {
+    for (const uint id : entry.modified_faces.keys()) {
       range_tree_uint_retake(log->unused_ids, id);
     }
 
     /* delete entries to avoid releasing ids in node cleanup */
-    entry->deleted_verts.clear();
-    entry->deleted_faces.clear();
-    entry->added_verts.clear();
-    entry->added_faces.clear();
-    entry->modified_verts.clear();
+    entry.deleted_verts.clear();
+    entry.deleted_faces.clear();
+    entry.added_verts.clear();
+    entry.added_faces.clear();
+    entry.modified_verts.clear();
 
     /* Is this last one needed? */
-    entry->modified_faces.clear();
+    entry.modified_faces.clear();
   }
 }
 
-BMLog *BM_log_from_existing_entries_create(BMesh *bm, BMLogEntry *entry)
+BMLog &BM_log_from_existing_entries_create(BMesh &bm, BMLogEntry *entry)
 {
-  BMLog *log = BM_log_create(bm);
+  BMLog &log = BM_log_create(bm);
 
   if (entry->prev) {
-    log->current_entry = entry;
+    log.current_entry = entry;
   }
   else {
-    log->current_entry = nullptr;
+    log.current_entry = nullptr;
   }
 
   /* Let BMLog manage the entry list again */
-  log->entries.first_ = log->entries.last_ = entry;
+  log.entries.first_ = log.entries.last_ = entry;
 
   {
     while (entry->prev) {
       entry = entry->prev;
-      log->entries.first_ = entry;
+      log.entries.first_ = entry;
     }
-    entry = log->entries.last();
+    entry = log.entries.last();
     while (entry->next) {
       entry = entry->next;
-      log->entries.last_ = entry;
+      log.entries.last_ = entry;
     }
   }
 
-  for (entry = log->entries.first(); entry; entry = entry->next) {
-    entry->log = log;
+  for (entry = log.entries.first(); entry; entry = entry->next) {
+    entry->log = &log;
 
     /* Take all used IDs */
     for (const uint id : entry->deleted_verts.keys()) {
-      range_tree_uint_retake(log->unused_ids, id);
+      range_tree_uint_retake(log.unused_ids, id);
     }
     for (const uint id : entry->deleted_faces.keys()) {
-      range_tree_uint_retake(log->unused_ids, id);
+      range_tree_uint_retake(log.unused_ids, id);
     }
     for (const uint id : entry->added_verts.keys()) {
-      range_tree_uint_retake(log->unused_ids, id);
+      range_tree_uint_retake(log.unused_ids, id);
     }
     for (const uint id : entry->added_faces.keys()) {
-      range_tree_uint_retake(log->unused_ids, id);
+      range_tree_uint_retake(log.unused_ids, id);
     }
     for (const uint id : entry->modified_verts.keys()) {
-      range_tree_uint_retake(log->unused_ids, id);
+      range_tree_uint_retake(log.unused_ids, id);
     }
     for (const uint id : entry->modified_faces.keys()) {
-      range_tree_uint_retake(log->unused_ids, id);
+      range_tree_uint_retake(log.unused_ids, id);
     }
   }
 
   return log;
 }
 
-void BM_log_free(BMLog *log)
+void BM_log_free(BMLog &log)
 {
-  if (log->unused_ids) {
-    range_tree_uint_free(log->unused_ids);
+  if (log.unused_ids) {
+    range_tree_uint_free(log.unused_ids);
   }
 
   /* Clear the BMLog references within each entry, but do not free
    * the entries themselves */
-  for (BMLogEntry &entry : log->entries) {
+  for (BMLogEntry &entry : log.entries) {
     entry.log = nullptr;
   }
 
-  MEM_delete(log);
+  MEM_delete(&log);
 }
 
-BMLogEntry *BM_log_entry_add(BMLog *log)
+BMLogEntry &BM_log_entry_add(BMLog &log)
 {
   /* WARNING: Deleting any entries after the current one is now handled by the
    * UndoSystem: BKE_UNDOSYS_TYPE_SCULPT freeing here causes unnecessary complications. */
 
   /* Create and append the new entry */
-  BMLogEntry *entry = bm_log_entry_create();
-  BLI_addtail(&log->entries, entry);
-  entry->log = log;
-  log->current_entry = entry;
+  BMLogEntry &entry = bm_log_entry_create();
+  BLI_addtail(&log.entries, &entry);
+  entry.log = &log;
+  log.current_entry = &entry;
 
   return entry;
 }
 
-void BM_log_entry_drop(BMLogEntry *entry)
+void BM_log_entry_drop(BMLogEntry &entry)
 {
-  BMLog *log = entry->log;
+  BMLog *log = entry.log;
 
   if (!log) {
     /* Unlink */
-    BLI_assert(!(entry->prev && entry->next));
-    if (entry->prev) {
-      entry->prev->next = nullptr;
+    BLI_assert(!(entry.prev && entry.next));
+    if (entry.prev) {
+      entry.prev->next = nullptr;
     }
-    else if (entry->next) {
-      entry->next->prev = nullptr;
+    else if (entry.next) {
+      entry.next->prev = nullptr;
     }
 
     bm_log_entry_free(entry);
-    MEM_delete(entry);
+    MEM_delete(&entry);
     return;
   }
 
-  if (!entry->prev) {
+  if (!entry.prev) {
     /* Release IDs of elements that are deleted by this
      * entry. Since the entry is at the beginning of the undo
      * stack, and it's being deleted, those elements can never be
@@ -573,15 +575,15 @@ void BM_log_entry_drop(BMLogEntry *entry)
     // bm_log_id_ghash_release(log, entry->deleted_faces);
     // bm_log_id_ghash_release(log, entry->deleted_verts);
   }
-  else if (!entry->next) {
+  else if (!entry.next) {
     /* Release IDs of elements that are added by this entry. Since
      * the entry is at the end of the undo stack, and it's being
      * deleted, those elements can never be restored. Their IDs
      * can go back into the pool. */
-    for (const uint id : entry->added_faces.keys()) {
+    for (const uint id : entry.added_faces.keys()) {
       range_tree_uint_release(log->unused_ids, id);
     }
-    for (const uint id : entry->added_verts.keys()) {
+    for (const uint id : entry.added_verts.keys()) {
       range_tree_uint_release(log->unused_ids, id);
     }
   }
@@ -589,43 +591,43 @@ void BM_log_entry_drop(BMLogEntry *entry)
     BLI_assert_msg(0, "Cannot drop BMLogEntry from middle");
   }
 
-  if (log->current_entry == entry) {
-    log->current_entry = entry->prev;
+  if (log->current_entry == &entry) {
+    log->current_entry = entry.prev;
   }
 
   bm_log_entry_free(entry);
-  BLI_remlink(&log->entries, entry);
-  MEM_delete(entry);
+  BLI_remlink(&log->entries, &entry);
+  MEM_delete(&entry);
 }
 
-void BM_log_undo(BMesh *bm, BMLog *log)
+void BM_log_undo(BMesh *bm, BMLog &log)
 {
-  BMLogEntry *entry = log->current_entry;
+  BMLogEntry *entry = log.current_entry;
 
   if (entry) {
-    log->current_entry = entry->prev;
+    log.current_entry = entry->prev;
 
     /* Delete added faces and verts */
     bm_log_faces_unmake(bm, log, entry->added_faces);
-    bm_log_verts_unmake(bm, log, entry->added_verts);
+    bm_log_verts_unmake(*bm, log, entry->added_verts);
 
     /* Restore deleted verts and faces */
-    bm_log_verts_restore(bm, log, entry->deleted_verts);
-    bm_log_faces_restore(bm, log, entry->deleted_faces);
+    bm_log_verts_restore(*bm, log, entry->deleted_verts);
+    bm_log_faces_restore(*bm, log, entry->deleted_faces);
 
     /* Restore vertex coordinates, mask, and hflag */
-    bm_log_vert_values_swap(bm, log, entry->modified_verts);
+    bm_log_vert_values_swap(*bm, log, entry->modified_verts);
     bm_log_face_values_swap(log, entry->modified_faces);
   }
 }
 
-void BM_log_redo(BMesh *bm, BMLog *log)
+void BM_log_redo(BMesh *bm, BMLog &log)
 {
-  BMLogEntry *entry = log->current_entry;
+  BMLogEntry *entry = log.current_entry;
 
   if (!entry) {
     /* Currently at the beginning of the undo stack, move to first entry */
-    entry = log->entries.first();
+    entry = log.entries.first();
   }
   else if (entry->next) {
     /* Move to next undo entry */
@@ -636,189 +638,189 @@ void BM_log_redo(BMesh *bm, BMLog *log)
     return;
   }
 
-  log->current_entry = entry;
+  log.current_entry = entry;
 
   if (entry) {
     /* Re-delete previously deleted faces and verts */
     bm_log_faces_unmake(bm, log, entry->deleted_faces);
-    bm_log_verts_unmake(bm, log, entry->deleted_verts);
+    bm_log_verts_unmake(*bm, log, entry->deleted_verts);
 
     /* Restore previously added verts and faces */
-    bm_log_verts_restore(bm, log, entry->added_verts);
-    bm_log_faces_restore(bm, log, entry->added_faces);
+    bm_log_verts_restore(*bm, log, entry->added_verts);
+    bm_log_faces_restore(*bm, log, entry->added_faces);
 
     /* Restore vertex coordinates, mask, and hflag */
-    bm_log_vert_values_swap(bm, log, entry->modified_verts);
+    bm_log_vert_values_swap(*bm, log, entry->modified_verts);
     bm_log_face_values_swap(log, entry->modified_faces);
   }
 }
 
-void BM_log_vert_before_modified(BMLog *log, BMVert *v, const int cd_vert_mask_offset)
+void BM_log_vert_before_modified(BMLog &log, BMVert *v, const int cd_vert_mask_offset)
 {
-  BMLogEntry *entry = log->current_entry;
+  BMLogEntry &entry = *log.current_entry;
   const uint v_id = bm_log_vert_id_get(log, v);
 
   /* Find or create the BMLogVert entry */
-  if (entry->added_verts.contains(v_id)) {
-    bm_log_vert_bmvert_copy(entry->added_verts.lookup(v_id), v, cd_vert_mask_offset);
+  if (entry.added_verts.contains(v_id)) {
+    bm_log_vert_bmvert_copy(*entry.added_verts.lookup(v_id), *v, cd_vert_mask_offset);
   }
   else {
-    entry->modified_verts.lookup_or_add_cb(
-        v_id, [&] { return bm_log_vert_alloc(log, v, cd_vert_mask_offset); });
+    entry.modified_verts.lookup_or_add_cb(
+        v_id, [&] { return &bm_log_vert_alloc(log, *v, cd_vert_mask_offset); });
   }
 }
 
-void BM_log_vert_added(BMLog *log, BMVert *v, const int cd_vert_mask_offset)
+void BM_log_vert_added(BMLog &log, BMVert &v, const int cd_vert_mask_offset)
 {
-  const uint v_id = range_tree_uint_take_any(log->unused_ids);
+  const uint v_id = range_tree_uint_take_any(log.unused_ids);
 
-  bm_log_vert_id_set(log, v, v_id);
-  BMLogVert *lv = bm_log_vert_alloc(log, v, cd_vert_mask_offset);
-  log->current_entry->added_verts.add(v_id, lv);
+  bm_log_vert_id_set(log, &v, v_id);
+  BMLogVert *lv = &bm_log_vert_alloc(log, v, cd_vert_mask_offset);
+  log.current_entry->added_verts.add(v_id, lv);
 }
 
-void BM_log_face_modified(BMLog *log, BMFace *f)
+void BM_log_face_modified(BMLog &log, BMFace &f)
 {
-  const uint f_id = bm_log_face_id_get(log, f);
+  const uint f_id = bm_log_face_id_get(log, &f);
 
-  BMLogFace *lf = bm_log_face_alloc(log, f);
-  log->current_entry->modified_faces.add(f_id, lf);
+  BMLogFace *lf = &bm_log_face_alloc(log, f);
+  log.current_entry->modified_faces.add(f_id, lf);
 }
 
-void BM_log_face_added(BMLog *log, BMFace *f)
+void BM_log_face_added(BMLog &log, BMFace &f)
 {
-  const uint f_id = range_tree_uint_take_any(log->unused_ids);
+  const uint f_id = range_tree_uint_take_any(log.unused_ids);
 
   /* Only triangles are supported for now */
-  BLI_assert(f->len == 3);
+  BLI_assert(f.len == 3);
 
-  bm_log_face_id_set(log, f, f_id);
-  BMLogFace *lf = bm_log_face_alloc(log, f);
-  log->current_entry->added_faces.add(f_id, lf);
+  bm_log_face_id_set(log, &f, f_id);
+  BMLogFace *lf = &bm_log_face_alloc(log, f);
+  log.current_entry->added_faces.add(f_id, lf);
 }
 
-void BM_log_vert_removed(BMLog *log, BMVert *v, const int cd_vert_mask_offset)
+void BM_log_vert_removed(BMLog &log, BMVert *v, const int cd_vert_mask_offset)
 {
-  BMLogEntry *entry = log->current_entry;
+  BMLogEntry &entry = *log.current_entry;
   const uint v_id = bm_log_vert_id_get(log, v);
 
-  BLI_assert(!entry->added_verts.contains(v_id) ||
-             (entry->added_verts.contains(v_id) && entry->added_verts.lookup(v_id) != nullptr));
+  BLI_assert(!entry.added_verts.contains(v_id) ||
+             (entry.added_verts.contains(v_id) && entry.added_verts.lookup(v_id) != nullptr));
 
-  if (entry->added_verts.remove(v_id)) {
-    range_tree_uint_release(log->unused_ids, v_id);
+  if (entry.added_verts.remove(v_id)) {
+    range_tree_uint_release(log.unused_ids, v_id);
   }
   else {
-    BMLogVert *lv = bm_log_vert_alloc(log, v, cd_vert_mask_offset);
-    entry->deleted_verts.add(v_id, lv);
+    BMLogVert *lv = &bm_log_vert_alloc(log, *v, cd_vert_mask_offset);
+    entry.deleted_verts.add(v_id, lv);
 
     /* If the vertex was modified before deletion, ensure that the
      * original vertex values are stored */
-    if (std::optional<BMLogVert *> lv_mod = entry->modified_verts.lookup_try(v_id)) {
+    if (std::optional<BMLogVert *> lv_mod = entry.modified_verts.lookup_try(v_id)) {
       *lv = *lv_mod.value();
-      entry->modified_verts.remove(v_id);
+      entry.modified_verts.remove(v_id);
     }
   }
 }
 
-void BM_log_face_removed(BMLog *log, BMFace *f)
+void BM_log_face_removed(BMLog &log, BMFace *f)
 {
-  BMLogEntry *entry = log->current_entry;
+  BMLogEntry &entry = *log.current_entry;
   const uint f_id = bm_log_face_id_get(log, f);
 
-  BLI_assert(!entry->added_faces.contains(f_id) ||
-             (entry->added_faces.contains(f_id) && entry->added_faces.lookup(f_id) != nullptr));
+  BLI_assert(!entry.added_faces.contains(f_id) ||
+             (entry.added_faces.contains(f_id) && entry.added_faces.lookup(f_id) != nullptr));
 
-  if (entry->added_faces.remove(f_id)) {
-    range_tree_uint_release(log->unused_ids, f_id);
+  if (entry.added_faces.remove(f_id)) {
+    range_tree_uint_release(log.unused_ids, f_id);
   }
   else {
-    BMLogFace *lf = bm_log_face_alloc(log, f);
-    entry->deleted_faces.add(f_id, lf);
+    BMLogFace *lf = &bm_log_face_alloc(log, *f);
+    entry.deleted_faces.add(f_id, lf);
   }
 }
 
-void BM_log_all_added(BMesh *bm, BMLog *log)
+void BM_log_all_added(BMesh &bm, BMLog &log)
 {
   const int cd_vert_mask_offset = CustomData_get_offset_named(
-      &bm->vdata, CD_PROP_FLOAT, ".sculpt_mask");
+      bm.vdata, CD_PROP_FLOAT, ".sculpt_mask");
 
   /* avoid unnecessary resizing on initialization */
-  if (log->current_entry->added_verts.is_empty()) {
-    log->current_entry->added_verts.reserve(bm->totvert);
+  if (log.current_entry->added_verts.is_empty()) {
+    log.current_entry->added_verts.reserve(bm.totvert);
   }
 
-  if (log->current_entry->added_faces.is_empty()) {
-    log->current_entry->added_faces.reserve(bm->totface);
+  if (log.current_entry->added_faces.is_empty()) {
+    log.current_entry->added_faces.reserve(bm.totface);
   }
 
   BMIter bm_iter;
   BMVert *v;
   /* Log all vertices as newly created */
-  BM_ITER_MESH (v, &bm_iter, bm, BM_VERTS_OF_MESH) {
-    BM_log_vert_added(log, v, cd_vert_mask_offset);
+  BM_ITER_MESH (v, &bm_iter, &bm, BM_VERTS_OF_MESH) {
+    BM_log_vert_added(log, *v, cd_vert_mask_offset);
   }
 
   BMFace *f;
   /* Log all faces as newly created */
-  BM_ITER_MESH (f, &bm_iter, bm, BM_FACES_OF_MESH) {
-    BM_log_face_added(log, f);
+  BM_ITER_MESH (f, &bm_iter, &bm, BM_FACES_OF_MESH) {
+    BM_log_face_added(log, *f);
   }
 }
 
-void BM_log_before_all_removed(BMesh *bm, BMLog *log)
+void BM_log_before_all_removed(BMesh &bm, BMLog *log)
 {
   const int cd_vert_mask_offset = CustomData_get_offset_named(
-      &bm->vdata, CD_PROP_FLOAT, ".sculpt_mask");
+      bm.vdata, CD_PROP_FLOAT, ".sculpt_mask");
 
   BMIter bm_iter;
   BMFace *f;
   /* Log deletion of all faces */
-  BM_ITER_MESH (f, &bm_iter, bm, BM_FACES_OF_MESH) {
-    BM_log_face_removed(log, f);
+  BM_ITER_MESH (f, &bm_iter, &bm, BM_FACES_OF_MESH) {
+    BM_log_face_removed(*log, f);
   }
 
   BMVert *v;
   /* Log deletion of all vertices */
-  BM_ITER_MESH (v, &bm_iter, bm, BM_VERTS_OF_MESH) {
-    BM_log_vert_removed(log, v, cd_vert_mask_offset);
+  BM_ITER_MESH (v, &bm_iter, &bm, BM_VERTS_OF_MESH) {
+    BM_log_vert_removed(*log, v, cd_vert_mask_offset);
   }
 }
 
-const float *BM_log_find_original_vert_co(BMLog *log, BMVert *v)
+const float *BM_log_find_original_vert_co(const BMLog &log, BMVert *v)
 {
-  BMLogEntry *entry = log->current_entry;
+  const BMLogEntry &entry = *log.current_entry;
   const uint v_id = bm_log_vert_id_get(log, v);
 
-  if (std::optional<BMLogVert *> log_vert = entry->modified_verts.lookup_try(v_id)) {
+  if (std::optional<BMLogVert *> log_vert = entry.modified_verts.lookup_try(v_id)) {
     return log_vert.value()->position;
   }
   return nullptr;
 }
 
-const float *BM_log_find_original_vert_mask(BMLog *log, BMVert *v)
+const float *BM_log_find_original_vert_mask(const BMLog &log, BMVert *v)
 {
-  BMLogEntry *entry = log->current_entry;
+  const BMLogEntry &entry = *log.current_entry;
   const uint v_id = bm_log_vert_id_get(log, v);
 
-  if (std::optional<BMLogVert *> log_vert = entry->modified_verts.lookup_try(v_id)) {
+  if (std::optional<BMLogVert *> log_vert = entry.modified_verts.lookup_try(v_id)) {
     return &log_vert.value()->mask;
   }
   return nullptr;
 }
 
-void BM_log_original_vert_data(BMLog *log, BMVert *v, const float **r_co, const float **r_no)
+void BM_log_original_vert_data(BMLog &log, BMVert *v, const float **r_co, const float **r_no)
 {
-  BMLogEntry *entry = log->current_entry;
+  BMLogEntry *entry = log.current_entry;
   BLI_assert(entry);
 
   const uint v_id = bm_log_vert_id_get(log, v);
 
   BLI_assert(entry->modified_verts.contains(v_id));
 
-  const BMLogVert *lv = entry->modified_verts.lookup(v_id);
-  *r_co = lv->position;
-  *r_no = lv->normal;
+  const BMLogVert &lv = *entry->modified_verts.lookup(v_id);
+  *r_co = lv.position;
+  *r_no = lv.normal;
 }
 
 /** \} */
@@ -828,33 +830,33 @@ void BM_log_original_vert_data(BMLog *log, BMVert *v, const float **r_co, const 
  * \{ */
 
 #ifndef NDEBUG
-BMLogEntry *BM_log_current_entry(BMLog *log)
+BMLogEntry *BM_log_current_entry(BMLog &log)
 {
-  return log->current_entry;
+  return log.current_entry;
 }
 
-RangeTreeUInt *BM_log_unused_ids(BMLog *log)
+RangeTreeUInt *BM_log_unused_ids(BMLog &log)
 {
-  return log->unused_ids;
+  return log.unused_ids;
 }
 
 /* Print the list of entries, marking the current one
  *
  * Keep around for debugging */
-void BM_log_print(const BMLog *log, const char *description)
+void BM_log_print(const BMLog &log, const char *description)
 {
   const BMLogEntry *entry;
   const char *current = " <-- current";
   int i;
 
   printf("%s:\n", description);
-  printf("    % 2d: [ initial ]%s\n", 0, (!log->current_entry) ? current : "");
-  for (entry = log->entries.first(), i = 1; entry; entry = entry->next, i++) {
-    printf("    % 2d: [%p]%s\n", i, entry, (entry == log->current_entry) ? current : "");
+  printf("    % 2d: [ initial ]%s\n", 0, (!log.current_entry) ? current : "");
+  for (entry = log.entries.first(), i = 1; entry; entry = entry->next, i++) {
+    printf("    % 2d: [%p]%s\n", i, entry, (entry == log.current_entry) ? current : "");
   }
 }
 
-void BM_log_print_entry(BMesh *bm, BMLogEntry *entry)
+void BM_log_print_entry(const BMesh *bm, const BMLogEntry &entry)
 {
   if (bm) {
     printf("BM { totvert=%d totedge=%d totloop=%d faces_num=%d\n",
@@ -872,13 +874,13 @@ void BM_log_print_entry(BMesh *bm, BMLogEntry *entry)
   }
 
   printf("v | added: %d, removed: %d, modified: %d\n",
-         int(entry->added_verts.size()),
-         int(entry->deleted_verts.size()),
-         int(entry->modified_verts.size()));
+         int(entry.added_verts.size()),
+         int(entry.deleted_verts.size()),
+         int(entry.modified_verts.size()));
   printf("f | added: %d, removed: %d, modified: %d\n",
-         int(entry->added_faces.size()),
-         int(entry->deleted_faces.size()),
-         int(entry->modified_faces.size()));
+         int(entry.added_faces.size()),
+         int(entry.deleted_faces.size()),
+         int(entry.modified_faces.size()));
   printf("}\n");
 }
 #endif

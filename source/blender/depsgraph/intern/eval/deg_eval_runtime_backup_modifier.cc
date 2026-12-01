@@ -12,8 +12,8 @@
 
 namespace blender::deg {
 
-ModifierDataBackup::ModifierDataBackup(ModifierData *modifier_data)
-    : type(modifier_data->type), runtime(modifier_data->runtime)
+ModifierDataBackup::ModifierDataBackup(ModifierData &modifier_data)
+    : type(modifier_data.type), runtime(modifier_data.runtime)
 {
 }
 

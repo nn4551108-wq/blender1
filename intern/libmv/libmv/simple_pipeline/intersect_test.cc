@@ -45,8 +45,8 @@ TEST(Intersect, EuclideanIntersect) {
   Vec3 t2;
   t2 << -2, -1, 10;
   Mat34 P1, P2;
-  P_From_KRt(K1, R1, t1, &P1);
-  P_From_KRt(K2, R2, t2, &P2);
+  P_From_KRt(K1, R1, t1, P1);
+  P_From_KRt(K2, R2, t2, P2);
 
   // Mat3 F; FundamentalFromProjections(P1, P2, &F);
 
@@ -55,15 +55,15 @@ TEST(Intersect, EuclideanIntersect) {
   X.setRandom();
 
   Mat2X X1, X2;
-  Project(P1, X, &X1);
-  Project(P2, X, &X2);
+  Project(P1, X, X1);
+  Project(P2, X, X2);
 
   for (int i = 0; i < X.cols(); ++i) {
     Vec2 x1, x2;
-    MatrixColumn(X1, i, &x1);
-    MatrixColumn(X2, i, &x2);
+    MatrixColumn(X1, i, x1);
+    MatrixColumn(X2, i, x2);
     Vec3 expected;
-    MatrixColumn(X, i, &expected);
+    MatrixColumn(X, i, expected);
 
     EuclideanReconstruction reconstruction;
     reconstruction.InsertCamera(1, R1, t1);

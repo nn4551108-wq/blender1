@@ -135,7 +135,7 @@ class FrsImage {
    *  \param copy:
    *    If true, the array is copied, otherwise the pointer is copied
    */
-  virtual void setArray(float *array,
+  virtual void setArray(float &array,
                         uint width,
                         uint height,
                         uint sw,
@@ -182,7 +182,7 @@ class RGBImage : public FrsImage {
     _rgb = new float[3 * _width * _height];
   }
 
-  RGBImage(float *rgb, uint w, uint h) : FrsImage(w, h)
+  RGBImage(const float *rgb, uint w, uint h) : FrsImage(w, h)
   {
     _rgb = new float[3 * _width * _height];
     memcpy(_rgb, rgb, 3 * _width * _height * sizeof(float));
@@ -202,7 +202,7 @@ class RGBImage : public FrsImage {
    *  \param sh:
    *    The height of the part of the image we want to store and work on
    */
-  RGBImage(float *rgb, uint w, uint h, uint sw, uint sh, uint ox, uint oy)
+  RGBImage(const float *rgb, uint w, uint h, uint sw, uint sh, uint ox, uint oy)
       : FrsImage(w, h, sw, sh, ox, oy)
   {
     _rgb = new float[3 * _storedWidth * _storedHeight];
@@ -252,7 +252,7 @@ class RGBImage : public FrsImage {
   virtual float pixel(uint x, uint y) const
   {
     float res = 0.0f;
-    float *tmp = &(_rgb[3 * (y - _Oy) * _storedWidth + (x - _Ox) * 3]);
+    const float *tmp = &(_rgb[3 * (y - _Oy) * _storedWidth + (x - _Ox) * 3]);
     res += 11.0f * (*tmp);
     tmp++;
     res += 16.0f * (*tmp);
@@ -266,7 +266,7 @@ class RGBImage : public FrsImage {
    *      If true, the array is copied, otherwise the pointer is copied
    */
   virtual void setArray(
-      float *rgb, uint width, uint height, uint sw, uint sh, uint x, uint y, bool copy = true)
+      float &rgb, uint width, uint height, uint sw, uint sh, uint x, uint y, bool copy = true)
   {
     _width = width;
     _height = height;
@@ -275,11 +275,11 @@ class RGBImage : public FrsImage {
     _Ox = x;
     _Oy = y;
     if (!copy) {
-      _rgb = rgb;
+      _rgb = &rgb;
       return;
     }
 
-    memcpy(_rgb, rgb, 3 * _storedWidth * _storedHeight * sizeof(float));
+    memcpy(_rgb, &rgb, 3 * _storedWidth * _storedHeight * sizeof(float));
   }
 
   virtual float *getArray()
@@ -372,7 +372,7 @@ class GrayImage : public FrsImage {
    *      If true, the array is copied, otherwise the pointer is copied
    */
   void setArray(
-      float *lvl, uint width, uint height, uint sw, uint sh, uint x, uint y, bool copy = true)
+      float &lvl, uint width, uint height, uint sw, uint sh, uint x, uint y, bool copy = true)
   {
     _width = width;
     _height = height;
@@ -381,11 +381,11 @@ class GrayImage : public FrsImage {
     _Ox = x;
     _Oy = y;
     if (!copy) {
-      _lvl = lvl;
+      _lvl = &lvl;
       return;
     }
 
-    memcpy(_lvl, lvl, _storedWidth * _storedHeight * sizeof(float));
+    memcpy(_lvl, &lvl, _storedWidth * _storedHeight * sizeof(float));
   }
 
   /** Returns the array containing the gray values. */

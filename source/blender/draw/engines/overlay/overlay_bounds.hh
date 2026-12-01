@@ -65,23 +65,23 @@ class Bounds : Overlay {
                    Resources &res,
                    const State &state) final
   {
-    const Object *ob = ob_ref.object;
+    const Object &ob = *ob_ref.object;
     const bool from_dupli = is_from_dupli_or_set(ob);
-    const bool empty_with_geometry = (ob->type == OB_EMPTY) && ob->runtime->geometry_set_eval &&
-                                     !ob->runtime->geometry_set_eval->is_empty();
-    const bool has_bounds = (!ELEM(ob->type, OB_LAMP, OB_CAMERA, OB_SPEAKER) &&
-                             (ob->type != OB_MBALL || BKE_mball_is_basis(ob))) ||
+    const bool empty_with_geometry = (ob.type == OB_EMPTY) && ob.runtime->geometry_set_eval &&
+                                     !ob.runtime->geometry_set_eval->is_empty();
+    const bool has_bounds = (!ELEM(ob.type, OB_LAMP, OB_CAMERA, OB_SPEAKER) &&
+                             (ob.type != OB_MBALL || BKE_mball_is_basis(ob))) ||
                             empty_with_geometry;
     const bool show_extras = !from_dupli && state.show_extras();
 
     /* Ignore `show_extras` when the objects draw-type is already bound-box,
      * otherwise the object would not draw at all. */
-    const bool draw_bounds = has_bounds && ((ob->dt == OB_BOUNDBOX) ||
-                                            ((ob->dtx & OB_DRAWBOUNDOX) && show_extras));
+    const bool draw_bounds = has_bounds && ((ob.dt == OB_BOUNDBOX) ||
+                                            ((ob.dtx & OB_DRAWBOUNDOX) && show_extras));
     const float4 color = res.object_wire_color(ob_ref, state);
 
     auto add_bounds_ex = [&](const float3 center, const float3 size, const char bound_type) {
-      const float4x4 object_mat{ob->object_to_world().ptr()};
+      const float4x4 object_mat{ob.object_to_world().ptr()};
       const select::ID select_id = res.select_id(ob_ref);
       switch (bound_type) {
         case OB_BOUND_BOX: {
@@ -137,8 +137,8 @@ class Bounds : Overlay {
 
     auto add_bounds = [&](const bool around_origin, const char bound_type) {
       const std::optional<blender::Bounds<float3>> bounds_opt =
-          ELEM(ob->type, OB_LATTICE, OB_ARMATURE) ? BKE_object_boundbox_get(ob) :
-                                                    BKE_object_evaluated_geometry_bounds(ob);
+          ELEM(ob.type, OB_LATTICE, OB_ARMATURE) ? BKE_object_boundbox_get(ob) :
+                                                   BKE_object_evaluated_geometry_bounds(ob);
       const blender::Bounds<float3> bounds = bounds_opt.value_or(
           blender::Bounds(float3(-1.0f), float3(1.0f)));
       const float3 size = (bounds.max - bounds.min) * 0.5f;
@@ -148,12 +148,12 @@ class Bounds : Overlay {
 
     /* Bounds */
     if (draw_bounds) {
-      add_bounds(false, ob->boundtype);
+      add_bounds(false, ob.boundtype);
     }
 
     /* Rigid Body Shape */
-    if (show_extras && ob->rigidbody_object != nullptr) {
-      switch (ob->rigidbody_object->shape) {
+    if (show_extras && ob.rigidbody_object != nullptr) {
+      switch (ob.rigidbody_object->shape) {
         case RB_SHAPE_BOX:
           add_bounds(true, OB_BOUND_BOX);
           break;
@@ -177,22 +177,22 @@ class Bounds : Overlay {
     }
 
     /* Texture Space */
-    if (show_extras && (ob->data != nullptr) && (ob->dtx & OB_TEXSPACE)) {
-      switch (GS(ob->data->name)) {
+    if (show_extras && (ob.data != nullptr) && (ob.dtx & OB_TEXSPACE)) {
+      switch (GS(ob.data->name)) {
         case ID_ME: {
-          Mesh &me = DRW_object_get_data_for_drawing<Mesh>(*ob);
-          BKE_mesh_texspace_ensure(&me);
+          Mesh &me = DRW_object_get_data_for_drawing<Mesh>(ob);
+          BKE_mesh_texspace_ensure(me);
           add_bounds_ex(me.texspace_location, me.texspace_size, OB_BOUND_BOX);
           break;
         }
         case ID_CU_LEGACY: {
-          Curve &cu = DRW_object_get_data_for_drawing<Curve>(*ob);
-          BKE_curve_texspace_ensure(&cu);
+          Curve &cu = DRW_object_get_data_for_drawing<Curve>(ob);
+          BKE_curve_texspace_ensure(cu);
           add_bounds_ex(cu.texspace_location, cu.texspace_size, OB_BOUND_BOX);
           break;
         }
         case ID_MB: {
-          MetaBall &mb = DRW_object_get_data_for_drawing<MetaBall>(*ob);
+          const MetaBall &mb = DRW_object_get_data_for_drawing<MetaBall>(ob);
           add_bounds_ex(mb.texspace_location, mb.texspace_size, OB_BOUND_BOX);
           break;
         }
@@ -229,7 +229,7 @@ class Bounds : Overlay {
 
   void draw_line(Framebuffer &framebuffer, Manager &manager, View &view) final
   {
-    GPU_framebuffer_bind(framebuffer);
+    GPU_framebuffer_bind(*framebuffer);
     manager.submit(ps_, view);
   }
 };

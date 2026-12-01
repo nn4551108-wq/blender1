@@ -69,13 +69,13 @@ short do_versions_new_to_old_idcode_get(const short id_code_new)
   }
 }
 
-ARegion *do_versions_add_region_if_not_found(ListBaseT<ARegion> *regionbase,
+ARegion *do_versions_add_region_if_not_found(ListBaseT<ARegion> &regionbase,
                                              int region_type,
                                              const char * /*allocname*/,
                                              int link_after_region_type)
 {
   ARegion *link_after_region = nullptr;
-  for (ARegion &region : *regionbase) {
+  for (ARegion &region : regionbase) {
     if (region.regiontype == region_type) {
       return nullptr;
     }
@@ -84,42 +84,42 @@ ARegion *do_versions_add_region_if_not_found(ListBaseT<ARegion> *regionbase,
     }
   }
 
-  ARegion *new_region = BKE_area_region_new();
-  new_region->regiontype = eRegion_Type(region_type);
-  BLI_insertlinkafter(regionbase, link_after_region, new_region);
-  return new_region;
+  ARegion &new_region = BKE_area_region_new();
+  new_region.regiontype = eRegion_Type(region_type);
+  BLI_insertlinkafter(&regionbase, link_after_region, &new_region);
+  return &new_region;
 }
 
-ARegion *do_versions_ensure_region(ListBaseT<ARegion> *regionbase,
+ARegion &do_versions_ensure_region(ListBaseT<ARegion> &regionbase,
                                    int region_type,
                                    const char * /*allocname*/,
                                    int link_after_region_type)
 {
   ARegion *link_after_region = nullptr;
-  for (ARegion &region : *regionbase) {
+  for (ARegion &region : regionbase) {
     if (region.regiontype == region_type) {
-      return &region;
+      return region;
     }
     if (region.regiontype == link_after_region_type) {
       link_after_region = &region;
     }
   }
 
-  ARegion *new_region = BKE_area_region_new();
-  new_region->regiontype = eRegion_Type(region_type);
-  BLI_insertlinkafter(regionbase, link_after_region, new_region);
+  ARegion &new_region = BKE_area_region_new();
+  new_region.regiontype = eRegion_Type(region_type);
+  BLI_insertlinkafter(&regionbase, link_after_region, &new_region);
   return new_region;
 }
 
-ID *do_versions_rename_id(Main *bmain,
+ID *do_versions_rename_id(Main &bmain,
                           const short id_type,
                           const char *name_src,
                           const char *name_dst)
 {
   /* We can ignore libraries */
-  ListBaseT<ID> *lb = which_libbase(bmain, id_type);
+  ListBaseT<ID> &lb = *which_libbase(&bmain, id_type);
   ID *id = nullptr;
-  for (ID &idtest : *lb) {
+  for (ID &idtest : lb) {
     if (!ID_IS_LINKED(&idtest)) {
       if (STREQ(idtest.name + 2, name_src)) {
         id = &idtest;
@@ -130,16 +130,16 @@ ID *do_versions_rename_id(Main *bmain,
     }
   }
   if (id != nullptr) {
-    BKE_libblock_rename(*bmain, *id, name_dst);
+    BKE_libblock_rename(bmain, *id, name_dst);
   }
   return id;
 }
 
-static void change_node_socket_name(ListBaseT<bNodeSocket> *sockets,
+static void change_node_socket_name(ListBaseT<bNodeSocket> &sockets,
                                     const char *old_name,
                                     const char *new_name)
 {
-  for (bNodeSocket &socket : *sockets) {
+  for (bNodeSocket &socket : sockets) {
     if (STREQ(socket.name, old_name)) {
       STRNCPY_UTF8(socket.name, new_name);
     }
@@ -149,16 +149,15 @@ static void change_node_socket_name(ListBaseT<bNodeSocket> *sockets,
   }
 }
 
-bool version_node_socket_is_used(bNodeSocket *sock)
+bool version_node_socket_is_used(bNodeSocket &sock)
 {
-  BLI_assert(sock != nullptr);
-  return sock->flag & SOCK_IS_LINKED;
+  return sock.flag & SOCK_IS_LINKED;
 }
 
-void version_node_socket_id_delim(bNodeSocket *socket)
+void version_node_socket_id_delim(bNodeSocket &socket)
 {
-  StringRef name = socket->name;
-  StringRef id = socket->identifier;
+  StringRef name = socket.name;
+  StringRef id = socket.identifier;
 
   if (!id.startswith(name)) {
     /* We only need to affect the case where the identifier starts with the name. */
@@ -172,8 +171,8 @@ void version_node_socket_id_delim(bNodeSocket *socket)
   }
 
   if (id_number.startswith(".")) {
-    socket->identifier[name.size()] = '_';
-    socket->runtime->identifier_ustr = UString(socket->identifier);
+    socket.identifier[name.size()] = '_';
+    socket.runtime->identifier_ustr = UString(socket.identifier);
   }
 }
 
@@ -183,39 +182,39 @@ void version_node_socket_identifier_set(bNodeSocket &socket, const StringRefNull
   socket.runtime->identifier_ustr = UString(socket.identifier);
 }
 
-void version_node_socket_name(bNodeTree *ntree,
+void version_node_socket_name(bNodeTree &ntree,
                               const int node_type,
                               const char *old_name,
                               const char *new_name)
 {
-  for (bNode *node : ntree->all_nodes()) {
+  for (bNode *node : ntree.all_nodes()) {
     if (node->type_legacy == node_type) {
-      change_node_socket_name(&node->inputs, old_name, new_name);
-      change_node_socket_name(&node->outputs, old_name, new_name);
+      change_node_socket_name(node->inputs, old_name, new_name);
+      change_node_socket_name(node->outputs, old_name, new_name);
     }
   }
 }
 
-void version_node_input_socket_name(bNodeTree *ntree,
+void version_node_input_socket_name(bNodeTree &ntree,
                                     const int node_type,
                                     const char *old_name,
                                     const char *new_name)
 {
-  for (bNode *node : ntree->all_nodes()) {
+  for (bNode *node : ntree.all_nodes()) {
     if (node->type_legacy == node_type) {
-      change_node_socket_name(&node->inputs, old_name, new_name);
+      change_node_socket_name(node->inputs, old_name, new_name);
     }
   }
 }
 
-void version_node_output_socket_name(bNodeTree *ntree,
+void version_node_output_socket_name(bNodeTree &ntree,
                                      const int node_type,
                                      const char *old_name,
                                      const char *new_name)
 {
-  for (bNode *node : ntree->all_nodes()) {
+  for (bNode *node : ntree.all_nodes()) {
     if (node->type_legacy == node_type) {
-      change_node_socket_name(&node->outputs, old_name, new_name);
+      change_node_socket_name(node->outputs, old_name, new_name);
     }
   }
 }
@@ -250,26 +249,26 @@ StringRef legacy_socket_idname_to_socket_type(StringRef idname)
 
 bNode &version_node_add_empty(bNodeTree &ntree, const char *idname)
 {
-  bke::bNodeType *ntype = bke::node_type_find(UString(idname));
+  const bke::bNodeType &ntype = *bke::node_type_find(UString(idname));
 
-  bNode *node = MEM_new<bNode>(__func__);
-  node->runtime = MEM_new<bke::bNodeRuntime>(__func__);
-  BLI_addtail(&ntree.nodes, node);
-  bke::node_unique_id(ntree, *node);
+  bNode &node = *MEM_new<bNode>(__func__);
+  node.runtime = MEM_new<bke::bNodeRuntime>(__func__);
+  BLI_addtail(&ntree.nodes, &node);
+  bke::node_unique_id(ntree, node);
 
-  STRNCPY(node->idname, idname);
-  DATA_(ntype->ui_name).copy_utf8_truncated(node->name);
-  bke::node_unique_name(ntree, *node);
+  STRNCPY(node.idname, idname);
+  DATA_(ntype.ui_name).copy_utf8_truncated(node.name);
+  bke::node_unique_name(ntree, node);
 
-  node->flag = NODE_SELECT | NODE_OPTIONS | NODE_INIT;
-  node->width = ntype->default_width;
-  node->height = ntype->height;
-  node->color[0] = node->color[1] = node->color[2] = 0.608;
+  node.flag = NODE_SELECT | NODE_OPTIONS | NODE_INIT;
+  node.width = ntype.default_width;
+  node.height = ntype.height;
+  node.color[0] = node.color[1] = node.color[2] = 0.608;
 
-  node->type_legacy = ntype->type_legacy;
+  node.type_legacy = ntype.type_legacy;
 
-  BKE_ntree_update_tag_node_new(&ntree, node);
-  return *node;
+  BKE_ntree_update_tag_node_new(ntree, node);
+  return node;
 }
 
 bNode &version_node_add_unknown(bNodeTree &ntree,
@@ -300,31 +299,31 @@ bNode &version_node_add_unknown(bNodeTree &ntree,
   ntype.no_muting = no_muting;
   ntype.ui_name = ui_name;
 
-  bNode *node = MEM_new<bNode>(__func__);
-  node->runtime = MEM_new<bNodeRuntime>(__func__);
-  BLI_addtail(&ntree.nodes, node);
-  node_unique_id(ntree, *node);
-  node->typeinfo = &ntype;
+  bNode &node = *MEM_new<bNode>(__func__);
+  node.runtime = MEM_new<bNodeRuntime>(__func__);
+  BLI_addtail(&ntree.nodes, &node);
+  node_unique_id(ntree, node);
+  node.typeinfo = &ntype;
 
-  STRNCPY(node->idname, idname);
-  DATA_(ntype.ui_name).copy_utf8_truncated(node->name);
-  node_unique_name(ntree, *node);
+  STRNCPY(node.idname, idname);
+  DATA_(ntype.ui_name).copy_utf8_truncated(node.name);
+  node_unique_name(ntree, node);
 
-  node->flag = NODE_SELECT | NODE_OPTIONS | NODE_INIT;
-  node->width = ntype.default_width;
-  node->height = ntype.height;
-  node->color[0] = node->color[1] = node->color[2] = 0.608f;
+  node.flag = NODE_SELECT | NODE_OPTIONS | NODE_INIT;
+  node.width = ntype.default_width;
+  node.height = ntype.height;
+  node.color[0] = node.color[1] = node.color[2] = 0.608f;
 
-  node->type_legacy = ntype.type_legacy;
+  node.type_legacy = ntype.type_legacy;
 
-  BKE_ntree_update_tag_node_new(&ntree, node);
-  return *node;
+  BKE_ntree_update_tag_node_new(ntree, node);
+  return node;
 }
 
 void version_node_remove(bNodeTree &ntree, bNode &node)
 {
   bke::node_unlink_node(ntree, node);
-  bke::node_unlink_attached(&ntree, &node);
+  bke::node_unlink_attached(ntree, &node);
 
   bke::node_free_node(&ntree, node);
   bke::node_rebuild_id_vector(ntree);
@@ -336,31 +335,30 @@ bNodeSocket &version_node_add_socket(bNodeTree &ntree,
                                      const char *idname,
                                      const char *identifier)
 {
-  bke::bNodeSocketType *stype = bke::node_socket_type_find(idname);
-  BLI_assert(stype != nullptr);
+  bke::bNodeSocketType &stype = *bke::node_socket_type_find(idname);
 
-  bNodeSocket *socket = MEM_new<bNodeSocket>(__func__);
-  socket->runtime = MEM_new<bke::bNodeSocketRuntime>(__func__);
-  socket->in_out = in_out;
-  socket->limit = (in_out == SOCK_IN ? 1 : 0xFFF);
-  socket->type = stype->type;
+  bNodeSocket &socket = *MEM_new<bNodeSocket>(__func__);
+  socket.runtime = MEM_new<bke::bNodeSocketRuntime>(__func__);
+  socket.in_out = in_out;
+  socket.limit = (in_out == SOCK_IN ? 1 : 0xFFF);
+  socket.type = stype.type;
 
-  STRNCPY_UTF8(socket->idname, idname);
-  STRNCPY_UTF8(socket->identifier, identifier);
-  socket->runtime->identifier_ustr = UString(socket->identifier);
-  STRNCPY_UTF8(socket->name, identifier);
+  STRNCPY_UTF8(socket.idname, idname);
+  STRNCPY_UTF8(socket.identifier, identifier);
+  socket.runtime->identifier_ustr = UString(socket.identifier);
+  STRNCPY_UTF8(socket.name, identifier);
 
   if (in_out == SOCK_IN) {
-    BLI_addtail(&node.inputs, socket);
+    BLI_addtail(&node.inputs, &socket);
   }
   else {
-    BLI_addtail(&node.outputs, socket);
+    BLI_addtail(&node.outputs, &socket);
   }
 
-  socket->default_value = bke::socket_value_new(stype->type, stype->subtype);
+  socket.default_value = bke::socket_value_new(stype.type, stype.subtype);
 
-  BKE_ntree_update_tag_socket_new(&ntree, socket);
-  return *socket;
+  BKE_ntree_update_tag_socket_new(ntree, socket);
+  return socket;
 }
 
 bNodeLink &version_node_add_link(
@@ -375,16 +373,16 @@ bNodeLink &version_node_add_link(
   bNode &node_to = node_b;
   bNodeSocket &socket_to = socket_b;
 
-  bNodeLink *link = MEM_new<bNodeLink>(__func__);
-  link->fromnode = &node_from;
-  link->fromsock = &socket_from;
-  link->tonode = &node_to;
-  link->tosock = &socket_to;
+  bNodeLink &link = *MEM_new<bNodeLink>(__func__);
+  link.fromnode = &node_from;
+  link.fromsock = &socket_from;
+  link.tonode = &node_to;
+  link.tosock = &socket_to;
 
-  BLI_addtail(&ntree.links, link);
+  BLI_addtail(&ntree.links, &link);
 
-  BKE_ntree_update_tag_link_added(&ntree, link);
-  return *link;
+  BKE_ntree_update_tag_link_added(ntree, link);
+  return link;
 }
 
 bool version_node_ensure_storage_or_invalidate(bNode &node)
@@ -400,20 +398,20 @@ bool version_node_ensure_storage_or_invalidate(bNode &node)
   return false;
 }
 
-bNodeSocket *version_node_add_socket_if_not_exist(bNodeTree *ntree,
-                                                  bNode *node,
+bNodeSocket *version_node_add_socket_if_not_exist(bNodeTree &ntree,
+                                                  bNode &node,
                                                   int in_out,
                                                   int type,
                                                   int subtype,
                                                   const char *identifier,
                                                   const char *name)
 {
-  bNodeSocket *sock = bke::node_find_socket(*node, eNodeSocketInOut(in_out), UString(identifier));
+  bNodeSocket *sock = bke::node_find_socket(node, eNodeSocketInOut(in_out), UString(identifier));
   if (sock != nullptr) {
     return sock;
   }
   return bke::node_add_static_socket(
-      *ntree, *node, eNodeSocketInOut(in_out), type, subtype, identifier, name);
+      ntree, node, eNodeSocketInOut(in_out), type, subtype, identifier, name);
 }
 
 void version_node_tree_clear_interface(bNodeTree &ntree)
@@ -421,9 +419,9 @@ void version_node_tree_clear_interface(bNodeTree &ntree)
   ntree.tree_interface.clear_items();
 }
 
-void version_node_id(bNodeTree *ntree, const int node_type, const char *new_name)
+void version_node_id(bNodeTree &ntree, const int node_type, const char *new_name)
 {
-  for (bNode *node : ntree->all_nodes()) {
+  for (bNode *node : ntree.all_nodes()) {
     if (node->type_legacy == node_type) {
       if (!STREQ(node->idname, new_name)) {
         STRNCPY(node->idname, new_name);
@@ -436,7 +434,7 @@ void version_node_id(bNodeTree *ntree, const int node_type, const char *new_name
  * Version the animdata of nodes of the given tree type, where node_match_fn(node) returns true.
  */
 static void version_node_socket_index_animdata_ex(
-    Main *bmain,
+    Main &bmain,
     const int node_tree_type,
     const FunctionRef<bool(const bNode *)> node_match_fn,
     const int socket_index_orig,
@@ -447,7 +445,7 @@ static void version_node_socket_index_animdata_ex(
   /* The for loop for the input ids is at the top level otherwise we lose the animation
    * keyframe data. Not sure what causes that, so I (Sybren) moved the code here from
    * versioning_290.cc as-is (structure-wise). */
-  const DriverMap driver_map = BKE_animdata_build_driver_target_map(*bmain);
+  const DriverMap driver_map = BKE_animdata_build_driver_target_map(bmain);
   for (int input_index = total_number_of_sockets - 1; input_index >= socket_index_orig;
        input_index--)
   {
@@ -456,14 +454,14 @@ static void version_node_socket_index_animdata_ex(
         continue;
       }
 
-      for (bNode *node : ntree->all_nodes()) {
+      for (const bNode *node : ntree->all_nodes()) {
         if (!node_match_fn(node)) {
           continue;
         }
 
         char node_name_escaped[sizeof(node->name) * 2];
         BLI_str_escape(node_name_escaped, node->name);
-        char *rna_path_prefix = BLI_sprintfN("nodes[\"%s\"].inputs", node_name_escaped);
+        const char *rna_path_prefix = BLI_sprintfN("nodes[\"%s\"].inputs", node_name_escaped);
 
         const int new_index = input_index + socket_index_offset;
         /* Note: this should not use `owner_id`, as in the case of embedded node trees, that is set
@@ -482,7 +480,7 @@ static void version_node_socket_index_animdata_ex(
   }
 }
 
-void version_node_socket_index_animdata(Main *bmain,
+void version_node_socket_index_animdata(Main &bmain,
                                         const int node_tree_type,
                                         const int node_type,
                                         const int socket_index_orig,
@@ -498,7 +496,7 @@ void version_node_socket_index_animdata(Main *bmain,
       total_number_of_sockets);
 }
 
-void version_node_socket_index_animdata(Main *bmain,
+void version_node_socket_index_animdata(Main &bmain,
                                         const int node_tree_type,
                                         const char *node_idname,
                                         const int socket_index_orig,
@@ -515,9 +513,9 @@ void version_node_socket_index_animdata(Main *bmain,
       total_number_of_sockets);
 }
 
-void version_socket_update_is_used(bNodeTree *ntree)
+void version_socket_update_is_used(bNodeTree &ntree)
 {
-  for (bNode *node : ntree->all_nodes()) {
+  for (bNode *node : ntree.all_nodes()) {
     for (bNodeSocket &socket : node->inputs) {
       socket.flag &= ~SOCK_IS_LINKED;
     }
@@ -525,56 +523,56 @@ void version_socket_update_is_used(bNodeTree *ntree)
       socket.flag &= ~SOCK_IS_LINKED;
     }
   }
-  for (bNodeLink &link : ntree->links) {
+  for (bNodeLink &link : ntree.links) {
     link.fromsock->flag |= SOCK_IS_LINKED;
     link.tosock->flag |= SOCK_IS_LINKED;
   }
 }
 
-ARegion *do_versions_add_region(int regiontype, const char * /*name*/)
+ARegion &do_versions_add_region(int regiontype, const char * /*name*/)
 {
-  ARegion *region = BKE_area_region_new();
-  region->regiontype = eRegion_Type(regiontype);
+  ARegion &region = BKE_area_region_new();
+  region.regiontype = eRegion_Type(regiontype);
   return region;
 }
 
 void node_tree_relink_with_socket_id_map(bNodeTree &ntree,
-                                         bNode &old_node,
+                                         const bNode &old_node,
                                          bNode &new_node,
                                          const Map<std::string, std::string> &map)
 {
   for (bNodeLink &link : ntree.links.items_mutable()) {
     if (link.tonode == &old_node) {
-      bNodeSocket *old_socket = link.tosock;
-      if (old_socket->is_available()) {
-        if (const std::string *new_identifier = map.lookup_ptr_as(old_socket->identifier)) {
+      bNodeSocket &old_socket = *link.tosock;
+      if (old_socket.is_available()) {
+        if (const std::string *new_identifier = map.lookup_ptr_as(old_socket.identifier)) {
           bNodeSocket *new_socket = bke::node_find_socket(
               *&new_node, SOCK_IN, UString(*new_identifier));
           link.tonode = &new_node;
           link.tosock = new_socket;
-          old_socket->link = nullptr;
+          old_socket.link = nullptr;
         }
       }
     }
     if (link.fromnode == &old_node) {
-      bNodeSocket *old_socket = link.fromsock;
-      if (old_socket->is_available()) {
-        if (const std::string *new_identifier = map.lookup_ptr_as(old_socket->identifier)) {
+      bNodeSocket &old_socket = *link.fromsock;
+      if (old_socket.is_available()) {
+        if (const std::string *new_identifier = map.lookup_ptr_as(old_socket.identifier)) {
           bNodeSocket *new_socket = bke::node_find_socket(
               *&new_node, SOCK_OUT, UString(*new_identifier));
           link.fromnode = &new_node;
           link.fromsock = new_socket;
-          old_socket->link = nullptr;
+          old_socket.link = nullptr;
         }
       }
     }
   }
 }
 
-static Vector<bNodeLink *> find_connected_links(bNodeTree *ntree, bNodeSocket *in_socket)
+static Vector<bNodeLink *> find_connected_links(bNodeTree &ntree, const bNodeSocket *in_socket)
 {
   Vector<bNodeLink *> links;
-  for (bNodeLink &link : ntree->links) {
+  for (bNodeLink &link : ntree.links) {
     if (link.tosock == in_socket) {
       links.append(&link);
     }
@@ -582,75 +580,77 @@ static Vector<bNodeLink *> find_connected_links(bNodeTree *ntree, bNodeSocket *i
   return links;
 }
 
-void add_realize_instances_before_socket(bNodeTree *ntree,
-                                         bNode *node,
-                                         bNodeSocket *geometry_socket)
+void add_realize_instances_before_socket(bNodeTree &ntree,
+                                         bNode &node,
+                                         bNodeSocket &geometry_socket)
 {
-  BLI_assert(geometry_socket->type == SOCK_GEOMETRY);
-  Vector<bNodeLink *> links = find_connected_links(ntree, geometry_socket);
+  BLI_assert(geometry_socket.type == SOCK_GEOMETRY);
+  Vector<bNodeLink *> links = find_connected_links(ntree, &geometry_socket);
   for (bNodeLink *link : links) {
     /* If the realize instances node is already before this socket, no need to continue. */
     if (link->fromnode->type_legacy == GEO_NODE_REALIZE_INSTANCES) {
       return;
     }
 
-    bNode *realize_node = bke::node_add_static_node(nullptr, *ntree, GEO_NODE_REALIZE_INSTANCES);
-    realize_node->parent = node->parent;
-    realize_node->locx_legacy = node->locx_legacy - 100;
-    realize_node->locy_legacy = node->locy_legacy;
+    bNode &realize_node = *bke::node_add_static_node(nullptr, ntree, GEO_NODE_REALIZE_INSTANCES);
+    realize_node.parent = node.parent;
+    realize_node.locx_legacy = node.locx_legacy - 100;
+    realize_node.locy_legacy = node.locy_legacy;
     bke::node_add_link(
-        *ntree, *link->fromnode, *link->fromsock, *realize_node, *realize_node->inputs.first());
-    link->fromnode = realize_node;
-    link->fromsock = realize_node->outputs.first();
+        ntree, *link->fromnode, *link->fromsock, realize_node, *realize_node.inputs.first());
+    link->fromnode = &realize_node;
+    link->fromsock = realize_node.outputs.first();
   }
 }
 
-float *version_cycles_node_socket_float_value(bNodeSocket *socket)
+float &version_cycles_node_socket_float_value(bNodeSocket &socket)
 {
-  bNodeSocketValueFloat *socket_data = static_cast<bNodeSocketValueFloat *>(socket->default_value);
-  return &socket_data->value;
+  bNodeSocketValueFloat &socket_data = *static_cast<bNodeSocketValueFloat *>(socket.default_value);
+  return socket_data.value;
 }
 
-float *version_cycles_node_socket_rgba_value(bNodeSocket *socket)
+float *version_cycles_node_socket_rgba_value(bNodeSocket &socket)
 {
-  bNodeSocketValueRGBA *socket_data = static_cast<bNodeSocketValueRGBA *>(socket->default_value);
-  return socket_data->value;
+  bNodeSocketValueRGBA &socket_data = *static_cast<bNodeSocketValueRGBA *>(socket.default_value);
+  return socket_data.value;
 }
 
-float *version_cycles_node_socket_vector_value(bNodeSocket *socket)
+float *version_cycles_node_socket_vector_value(bNodeSocket &socket)
 {
-  bNodeSocketValueVector *socket_data = static_cast<bNodeSocketValueVector *>(
-      socket->default_value);
-  return socket_data->value;
+  bNodeSocketValueVector &socket_data = *static_cast<bNodeSocketValueVector *>(
+      socket.default_value);
+  return socket_data.value;
 }
 
 IDProperty *version_cycles_properties_from_ID(ID *id)
 {
-  IDProperty *idprop = IDP_ID_system_properties_get(id);
+  const IDProperty *idprop = IDP_ID_system_properties_get(id);
   return (idprop) ? IDP_GetPropertyTypeFromGroup(idprop, "cycles", IDP_GROUP) : nullptr;
 }
 
-IDProperty *version_cycles_properties_from_view_layer(ViewLayer *view_layer)
+IDProperty *version_cycles_properties_from_view_layer(const ViewLayer &view_layer)
 {
-  IDProperty *idprop = view_layer->system_properties;
+  const IDProperty *idprop = view_layer.system_properties;
   return (idprop) ? IDP_GetPropertyTypeFromGroup(idprop, "cycles", IDP_GROUP) : nullptr;
 }
 
-IDProperty *version_cycles_properties_from_render_layer(SceneRenderLayer *render_layer)
+IDProperty *version_cycles_properties_from_render_layer(const SceneRenderLayer &render_layer)
 {
-  IDProperty *idprop = render_layer->prop;
+  const IDProperty *idprop = render_layer.prop;
   return (idprop) ? IDP_GetPropertyTypeFromGroup(idprop, "cycles", IDP_GROUP) : nullptr;
 }
 
-float version_cycles_property_float(IDProperty *idprop, const char *name, float default_value)
+float version_cycles_property_float(const IDProperty *idprop,
+                                    const char *name,
+                                    float default_value)
 {
-  IDProperty *prop = IDP_GetPropertyTypeFromGroup(idprop, name, IDP_FLOAT);
+  const IDProperty *prop = IDP_GetPropertyTypeFromGroup(idprop, name, IDP_FLOAT);
   return (prop) ? IDP_float_get(prop) : default_value;
 }
 
-int version_cycles_property_int(IDProperty *idprop, const char *name, int default_value)
+int version_cycles_property_int(const IDProperty *idprop, const char *name, int default_value)
 {
-  IDProperty *prop = IDP_GetPropertyTypeFromGroup(idprop, name, IDP_INT);
+  const IDProperty *prop = IDP_GetPropertyTypeFromGroup(idprop, name, IDP_INT);
   return (prop) ? IDP_int_get(prop) : default_value;
 }
 
@@ -664,7 +664,9 @@ void version_cycles_property_int_set(IDProperty *idprop, const char *name, int v
   }
 }
 
-bool version_cycles_property_boolean(IDProperty *idprop, const char *name, bool default_value)
+bool version_cycles_property_boolean(const IDProperty *idprop,
+                                     const char *name,
+                                     bool default_value)
 {
   return version_cycles_property_int(idprop, name, default_value);
 }
@@ -676,12 +678,12 @@ void version_cycles_property_boolean_set(IDProperty *idprop, const char *name, b
 
 IDProperty *version_cycles_visibility_properties_from_ID(ID *id)
 {
-  IDProperty *idprop = IDP_ID_system_properties_get(id);
+  const IDProperty *idprop = IDP_ID_system_properties_get(id);
   return (idprop) ? IDP_GetPropertyTypeFromGroup(idprop, "cycles_visibility", IDP_GROUP) : nullptr;
 }
 
 void version_update_node_input(
-    bNodeTree *ntree,
+    bNodeTree &ntree,
     FunctionRef<bool(bNode *)> check_node,
     const char *socket_identifier,
     FunctionRef<void(bNode *, bNodeSocket *)> update_input,
@@ -690,7 +692,7 @@ void version_update_node_input(
   bool need_update = false;
 
   /* Iterate backwards from end so we don't encounter newly added links. */
-  for (bNodeLink &link : ntree->links.items_reversed_mutable()) {
+  for (bNodeLink &link : ntree.links.items_reversed_mutable()) {
     /* Detect link to replace. */
     bNode *fromnode = link.fromnode;
     bNodeSocket *fromsock = link.fromsock;
@@ -703,7 +705,7 @@ void version_update_node_input(
     }
 
     /* Replace links with updated equivalent */
-    bke::node_remove_link(ntree, link);
+    bke::node_remove_link(&ntree, link);
     update_input_link(fromnode, fromsock, tonode, tosock);
 
     need_update = true;
@@ -711,7 +713,7 @@ void version_update_node_input(
 
   /* Update sockets and/or their default values.
    * Do this after the link update in case it changes the identifier. */
-  for (bNode &node : ntree->nodes) {
+  for (bNode &node : ntree.nodes) {
     if (check_node(&node)) {
       bNodeSocket *input = bke::node_find_socket(node, SOCK_IN, UString(socket_identifier));
       if (input != nullptr) {
@@ -725,12 +727,12 @@ void version_update_node_input(
   }
 }
 
-bNode *version_eevee_output_node_get(bNodeTree *ntree, int16_t node_type)
+bNode *version_eevee_output_node_get(bNodeTree &ntree, int16_t node_type)
 {
   bNode *output_node = nullptr;
   /* NOTE: duplicated from `ntreeShaderOutputNode` with small adjustments so it can be called
    * during versioning. */
-  for (bNode &node : ntree->nodes) {
+  for (bNode &node : ntree.nodes) {
     if (node.type_legacy != node_type) {
       continue;
     }
@@ -757,13 +759,13 @@ bNode *version_eevee_output_node_get(bNodeTree *ntree, int16_t node_type)
   return output_node;
 }
 
-bool all_scenes_use(Main *bmain, const Span<const char *> engines)
+bool all_scenes_use(Main &bmain, const Span<const char *> engines)
 {
-  if (!bmain->scenes.first()) {
+  if (!bmain.scenes.first()) {
     return false;
   }
 
-  for (Scene &scene : bmain->scenes) {
+  for (const Scene &scene : bmain.scenes) {
     bool match = false;
     for (const char *engine : engines) {
       if (STREQ(scene.r.engine, engine)) {
@@ -778,13 +780,13 @@ bool all_scenes_use(Main *bmain, const Span<const char *> engines)
   return true;
 }
 
-bNodeTree *version_get_scene_compositor_node_tree(Main *bmain, Scene *scene)
+bNodeTree *version_get_scene_compositor_node_tree(const Main *bmain, Scene &scene)
 {
   if (!MAIN_VERSION_FILE_ATLEAST(bmain, 500, 4)) {
-    return scene->nodetree;
+    return scene.nodetree;
   }
 
-  return scene->compositing_node_group;
+  return scene.compositing_node_group;
 }
 
 void version_compositing_node_group_to_effect(Scene &scene, bNodeTree &node_group)
@@ -798,7 +800,7 @@ void version_compositing_node_group_to_effect(Scene &scene, bNodeTree &node_grou
   bke::node_update_asset_metadata(node_group);
 }
 
-static bool blendfile_or_libraries_versions_atleast(Main *bmain,
+static bool blendfile_or_libraries_versions_atleast(const Main *bmain,
                                                     const short versionfile,
                                                     const short subversionfile)
 {
@@ -806,7 +808,7 @@ static bool blendfile_or_libraries_versions_atleast(Main *bmain,
     return false;
   }
 
-  for (Library &library : bmain->libraries) {
+  for (const Library &library : bmain->libraries) {
     if (!LIBRARY_VERSION_FILE_ATLEAST(&library, versionfile, subversionfile)) {
       return false;
     }
@@ -815,9 +817,9 @@ static bool blendfile_or_libraries_versions_atleast(Main *bmain,
   return true;
 }
 
-void do_versions_after_setup(Main *new_bmain,
+void do_versions_after_setup(Main &new_bmain,
                              BlendfileLinkAppendContext *lapp_context,
-                             BlendFileReadReport *reports)
+                             BlendFileReadReport &reports)
 {
   /* WARNING: The code below may add IDs. These IDs _will_ be (by definition) conforming to current
    * code's version already, and _must not_ be *versioned* again.
@@ -847,52 +849,52 @@ void do_versions_after_setup(Main *new_bmain,
   /* NOTE: Version number is checked against Main version (i.e. current blend file version), AND
    * the versions of all the linked libraries. */
 
-  if (!blendfile_or_libraries_versions_atleast(new_bmain, 250, 0)) {
+  if (!blendfile_or_libraries_versions_atleast(&new_bmain, 250, 0)) {
     /* This happens here, because at this point in the versioning code there's
      * 'reports' available. */
-    reports->pre_animato_file_loaded = true;
+    reports.pre_animato_file_loaded = true;
   }
 
-  if (!blendfile_or_libraries_versions_atleast(new_bmain, 250, 0)) {
-    for (Scene &scene : new_bmain->scenes) {
+  if (!blendfile_or_libraries_versions_atleast(&new_bmain, 250, 0)) {
+    for (Scene &scene : new_bmain.scenes) {
       if (scene.ed) {
-        seq::doversion_250_sound_proxy_update(new_bmain, scene.ed);
+        seq::doversion_250_sound_proxy_update(&new_bmain, *scene.ed);
       }
     }
   }
 
-  if (!blendfile_or_libraries_versions_atleast(new_bmain, 302, 1)) {
+  if (!blendfile_or_libraries_versions_atleast(&new_bmain, 302, 1)) {
     BKE_lib_override_library_main_proxy_convert(new_bmain, reports);
     /* Currently liboverride code can generate invalid namemap. This is a known issue, requires
      * #107847 to be properly fixed. */
-    BKE_main_namemap_validate_and_fix(*new_bmain);
+    BKE_main_namemap_validate_and_fix(new_bmain);
   }
 
-  if (!blendfile_or_libraries_versions_atleast(new_bmain, 302, 3)) {
+  if (!blendfile_or_libraries_versions_atleast(&new_bmain, 302, 3)) {
     /* Does not add any new IDs, but needs the full Main data-base. */
-    BKE_lib_override_library_main_hierarchy_root_ensure(new_bmain);
+    BKE_lib_override_library_main_hierarchy_root_ensure(&new_bmain);
   }
 
-  if (!blendfile_or_libraries_versions_atleast(new_bmain, 402, 22)) {
+  if (!blendfile_or_libraries_versions_atleast(&new_bmain, 402, 22)) {
     /* Initial auto smooth versioning started at (401, 2), but a bug caused the legacy flag to not
      * be cleared, so it is re-run in a later version when the bug is fixed and the versioning has
      * been made idempotent. */
-    BKE_main_mesh_legacy_convert_auto_smooth(*new_bmain);
+    BKE_main_mesh_legacy_convert_auto_smooth(new_bmain);
   }
 
-  if (!blendfile_or_libraries_versions_atleast(new_bmain, 404, 2)) {
+  if (!blendfile_or_libraries_versions_atleast(&new_bmain, 404, 2)) {
     /* Version all the action assignments of just-versioned datablocks. This MUST happen before the
      * GreasePencil conversion, as that assumes the Action Slots have already been assigned. */
-    animrig::versioning::convert_legacy_action_assignments(*new_bmain, reports->reports);
+    animrig::versioning::convert_legacy_action_assignments(new_bmain, reports.reports);
   }
 
-  if (!blendfile_or_libraries_versions_atleast(new_bmain, 403, 3)) {
+  if (!blendfile_or_libraries_versions_atleast(&new_bmain, 403, 3)) {
     /* Convert all the legacy grease pencil objects. This does not touch annotations. */
-    bke::greasepencil::convert::legacy_main(*new_bmain, lapp_context, *reports);
+    bke::greasepencil::convert::legacy_main(new_bmain, lapp_context, reports);
   }
 
-  if (!blendfile_or_libraries_versions_atleast(new_bmain, 500, 4)) {
-    for (Scene &scene : new_bmain->scenes) {
+  if (!blendfile_or_libraries_versions_atleast(&new_bmain, 500, 4)) {
+    for (Scene &scene : new_bmain.scenes) {
       bNodeTree *ntree = scene.nodetree;
       if (!ntree) {
         continue;
@@ -912,10 +914,10 @@ void do_versions_after_setup(Main *new_bmain,
     }
   }
 
-  if (!blendfile_or_libraries_versions_atleast(new_bmain, 501, 29)) {
+  if (!blendfile_or_libraries_versions_atleast(&new_bmain, 501, 29)) {
     /* Clear modifier node trees if the tree type is undefined.
      * This can happen to generated auto-smooth node groups for unknown reasons (#152810). */
-    for (Object &object : new_bmain->objects) {
+    for (Object &object : new_bmain.objects) {
       for (ModifierData &md : object.modifiers) {
         if (md.type != eModifierType_Nodes) {
           continue;

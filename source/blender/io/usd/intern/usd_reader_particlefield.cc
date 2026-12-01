@@ -131,7 +131,7 @@ void USDParticleFieldReader::read_object_data(Main *bmain, pxr::UsdTimeCode time
       geometry_set.get_component_for_write<bke::PointCloudComponent>().release();
 
   if (read_point_cloud != point_cloud) {
-    BKE_pointcloud_nomain_to_pointcloud(read_point_cloud, point_cloud);
+    BKE_pointcloud_nomain_to_pointcloud(*read_point_cloud, *point_cloud);
   }
 
   if (is_animated()) {
@@ -202,7 +202,7 @@ void USDParticleFieldReader::read_geometry(bke::GeometrySet &geometry_set,
 
   PointCloud *point_cloud = geometry_set.get_pointcloud_for_write();
   if (point_cloud->totpoint != usd_positions.size()) {
-    point_cloud = BKE_pointcloud_new_nomain(PointCloudType::GSplat, usd_positions.size());
+    point_cloud = &BKE_pointcloud_new_nomain(PointCloudType::GSplat, usd_positions.size());
   }
 
   MutableSpan<float3> positions = point_cloud->positions_for_write();

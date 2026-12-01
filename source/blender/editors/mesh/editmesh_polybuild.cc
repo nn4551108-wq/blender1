@@ -49,34 +49,40 @@ namespace blender {
 /** \name Local Utilities
  * \{ */
 
-static void edbm_selectmode_ensure(Scene *scene, EditMesh *em, BMesh *bm, short selectmode)
+static void edbm_selectmode_ensure(Scene &scene, EditMesh *em, BMesh *bm, short selectmode)
 {
-  if ((scene->toolsettings->selectmode & selectmode) == 0) {
-    scene->toolsettings->selectmode |= selectmode;
-    EDBM_selectmode_set(em, bm, scene->toolsettings->selectmode);
+  if ((scene.toolsettings->selectmode & selectmode) == 0) {
+    scene.toolsettings->selectmode |= selectmode;
+    EDBM_selectmode_set(*em, *bm, scene.toolsettings->selectmode);
   }
 }
 
 /* Could make public, for now just keep here. */
-static void edbm_flag_disable_all_multi(
-    const Main &bmain, const Scene *scene, ViewLayer *view_layer, View3D *v3d, const char hflag)
+static void edbm_flag_disable_all_multi(const Main &bmain,
+                                        const Scene *scene,
+                                        ViewLayer *view_layer,
+                                        const View3D *v3d,
+                                        const char hflag)
 {
   const Vector<Object *> objects = BKE_view_layer_array_from_objects_in_edit_mode_unique_data(
       bmain, scene, view_layer, v3d);
   for (Object *ob_iter : objects) {
-    BMesh *bm = BKE_editmesh_bmesh_ensure(ob_iter);
-    if (bm->totvertsel) {
-      EDBM_flag_disable_all(bm, hflag);
+    BMesh &bm = *BKE_editmesh_bmesh_ensure(ob_iter);
+    if (bm.totvertsel) {
+      EDBM_flag_disable_all(&bm, hflag);
       DEG_id_tag_update(ob_iter->data, ID_RECALC_SELECT);
     }
   }
 }
 
 /** When accessed as a tool, get the active edge from the pre-selection gizmo. */
-static bool edbm_preselect_or_active(bContext *C, const View3D *v3d, Base **r_base, BMElem **r_ele)
+static bool edbm_preselect_or_active(const bContext &C,
+                                     const View3D &v3d,
+                                     Base **r_base,
+                                     BMElem **r_ele)
 {
   ARegion *region = CTX_wm_region(C);
-  const bool show_gizmo = !(v3d->gizmo_flag & (V3D_GIZMO_HIDE | V3D_GIZMO_HIDE_TOOL));
+  const bool show_gizmo = !(v3d.gizmo_flag & (V3D_GIZMO_HIDE | V3D_GIZMO_HIDE_TOOL));
 
   wmGizmoMap *gzmap = show_gizmo ? region->runtime->gizmo_map : nullptr;
   wmGizmoGroup *gzgroup = gzmap ? WM_gizmomap_group_find(gzmap, "VIEW3D_GGT_mesh_preselect_elem") :
@@ -88,7 +94,7 @@ static bool edbm_preselect_or_active(bContext *C, const View3D *v3d, Base **r_ba
      *
      * NOTE(ideasman42): we could also fail with an error in this case,
      * however that would be quite disruptive, so fallback to the active element. */
-    if (!WM_gizmo_context_check_drawstep(C, WM_GIZMOMAP_DRAWSTEP_3D)) {
+    if (!WM_gizmo_context_check_drawstep(&C, WM_GIZMOMAP_DRAWSTEP_3D)) {
       /* Typically only reached when attempting to use the tool during animation playback. */
       gzgroup = nullptr;
     }
@@ -101,31 +107,31 @@ static bool edbm_preselect_or_active(bContext *C, const View3D *v3d, Base **r_ba
   }
 
   if (gzgroup != nullptr) {
-    wmGizmo *gz = gzgroup->gizmos.first();
+    const wmGizmo &gz = *gzgroup->gizmos.first();
     ED_view3d_gizmo_mesh_preselect_get_active(C, gz, r_base, r_ele);
   }
   else {
-    const Main *bmain = CTX_data_main(C);
-    const Scene *scene = CTX_data_scene(C);
-    ViewLayer *view_layer = CTX_data_view_layer(C);
-    BKE_view_layer_synced_ensure(*bmain, scene, view_layer);
-    Base *base = BKE_view_layer_active_base_get(view_layer);
-    Object *obedit = base->object;
-    BMesh *bm = BKE_editmesh_bmesh_ensure(obedit);
-    *r_base = base;
+    const Main &bmain = *CTX_data_main(&C);
+    const Scene *scene = CTX_data_scene(&C);
+    ViewLayer *view_layer = CTX_data_view_layer(&C);
+    BKE_view_layer_synced_ensure(bmain, scene, view_layer);
+    Base &base = *BKE_view_layer_active_base_get(view_layer);
+    Object *obedit = base.object;
+    BMesh &bm = *BKE_editmesh_bmesh_ensure(obedit);
+    *r_base = &base;
     *r_ele = BM_mesh_active_elem_get(bm);
   }
   return (*r_ele != nullptr);
 }
 
-static ViewContext edbm_preselect_or_active_init_viewcontext(bContext *C,
+static ViewContext edbm_preselect_or_active_init_viewcontext(const bContext &C,
                                                              Base **r_base,
                                                              BMElem **r_ele)
 {
   ViewContext vc = em_setup_viewcontext(C);
-  bool ok = edbm_preselect_or_active(C, vc.v3d, r_base, r_ele);
+  bool ok = edbm_preselect_or_active(C, *vc.v3d, r_base, r_ele);
   if (ok) {
-    ED_view3d_viewcontext_init_object(&vc, (*r_base)->object);
+    ED_view3d_viewcontext_init_object(vc, (*r_base)->object);
   }
   return vc;
 }
@@ -136,17 +142,17 @@ static wmOperatorStatus edbm_polybuild_transform_at_cursor_invoke(bContext *C,
 {
   Base *basact = nullptr;
   BMElem *ele_act = nullptr;
-  ViewContext vc = edbm_preselect_or_active_init_viewcontext(C, &basact, &ele_act);
+  ViewContext vc = edbm_preselect_or_active_init_viewcontext(*C, &basact, &ele_act);
   BMesh *bm = BKE_editmesh_bmesh_ensure(vc.obedit);
 
   invert_m4_m4(vc.obedit->runtime->world_to_object.ptr(), vc.obedit->object_to_world().ptr());
-  ED_view3d_init_mats_rv3d(vc.obedit, vc.rv3d);
+  ED_view3d_init_mats_rv3d(*vc.obedit, *vc.rv3d);
 
   if (!ele_act) {
     return OPERATOR_CANCELLED;
   }
 
-  edbm_selectmode_ensure(vc.scene, vc.em, bm, SCE_SELECT_VERTEX);
+  edbm_selectmode_ensure(*vc.scene, vc.em, bm, SCE_SELECT_VERTEX);
 
   edbm_flag_disable_all_multi(*vc.bmain, vc.scene, vc.view_layer, vc.v3d, BM_ELEM_SELECT);
 
@@ -164,15 +170,15 @@ static wmOperatorStatus edbm_polybuild_transform_at_cursor_invoke(bContext *C,
   params.calc_looptris = true;
   params.calc_normals = true;
   params.is_destructive = true;
-  EDBM_update(id_cast<Mesh *>(vc.obedit->data), &params);
+  EDBM_update(*id_cast<Mesh *>(vc.obedit->data), params);
   if (basact != nullptr) {
     BKE_view_layer_synced_ensure(*vc.bmain, vc.scene, vc.view_layer);
     if (BKE_view_layer_active_base_get(vc.view_layer) != basact) {
       ed::object::base_activate(C, basact);
     }
   }
-  BM_select_history_store(bm, ele_act);
-  WM_event_add_mousemove(vc.win);
+  BM_select_history_store(*bm, ele_act);
+  WM_event_add_mousemove(*vc.win);
   return OPERATOR_FINISHED;
 }
 
@@ -190,7 +196,7 @@ void MESH_OT_polybuild_transform_at_cursor(wmOperatorType *ot)
   ot->flag = OPTYPE_REGISTER | OPTYPE_UNDO;
 
   /* to give to transform */
-  ed::transform::properties_register(ot, P_PROPORTIONAL | P_MIRROR_DUMMY);
+  ed::transform::properties_register(*ot, P_PROPORTIONAL | P_MIRROR_DUMMY);
 }
 
 static wmOperatorStatus edbm_polybuild_delete_at_cursor_invoke(bContext *C,
@@ -200,17 +206,17 @@ static wmOperatorStatus edbm_polybuild_delete_at_cursor_invoke(bContext *C,
   bool changed = false;
   Base *basact = nullptr;
   BMElem *ele_act = nullptr;
-  ViewContext vc = edbm_preselect_or_active_init_viewcontext(C, &basact, &ele_act);
+  ViewContext vc = edbm_preselect_or_active_init_viewcontext(*C, &basact, &ele_act);
   BMesh *bm = BKE_editmesh_bmesh_ensure(vc.obedit);
 
   invert_m4_m4(vc.obedit->runtime->world_to_object.ptr(), vc.obedit->object_to_world().ptr());
-  ED_view3d_init_mats_rv3d(vc.obedit, vc.rv3d);
+  ED_view3d_init_mats_rv3d(*vc.obedit, *vc.rv3d);
 
   if (!ele_act) {
     return OPERATOR_CANCELLED;
   }
 
-  edbm_selectmode_ensure(vc.scene, vc.em, bm, SCE_SELECT_VERTEX);
+  edbm_selectmode_ensure(*vc.scene, vc.em, bm, SCE_SELECT_VERTEX);
 
   if (ele_act->head.htype == BM_FACE) {
     BMFace *f_act = reinterpret_cast<BMFace *>(ele_act);
@@ -224,7 +230,7 @@ static wmOperatorStatus edbm_polybuild_delete_at_cursor_invoke(bContext *C,
   if (ele_act->head.htype == BM_VERT) {
     BMVert *v_act = reinterpret_cast<BMVert *>(ele_act);
     if (BM_vert_is_edge_pair(v_act) && !BM_vert_is_wire(v_act)) {
-      BM_edge_collapse(bm, v_act->e, v_act, true, true);
+      BM_edge_collapse(*bm, *v_act->e, v_act, true, true);
       changed = true;
     }
     else {
@@ -249,14 +255,14 @@ static wmOperatorStatus edbm_polybuild_delete_at_cursor_invoke(bContext *C,
     params.calc_looptris = true;
     params.calc_normals = true;
     params.is_destructive = true;
-    EDBM_update(id_cast<Mesh *>(vc.obedit->data), &params);
+    EDBM_update(*id_cast<Mesh *>(vc.obedit->data), params);
     if (basact != nullptr) {
       BKE_view_layer_synced_ensure(*vc.bmain, vc.scene, vc.view_layer);
       if (BKE_view_layer_active_base_get(vc.view_layer) != basact) {
         ed::object::base_activate(C, basact);
       }
     }
-    WM_event_add_mousemove(vc.win);
+    WM_event_add_mousemove(*vc.win);
     return OPERATOR_FINISHED;
   }
   return OPERATOR_CANCELLED;
@@ -276,7 +282,7 @@ void MESH_OT_polybuild_delete_at_cursor(wmOperatorType *ot)
   ot->flag = OPTYPE_REGISTER | OPTYPE_UNDO;
 
   /* to give to transform */
-  ed::transform::properties_register(ot, P_PROPORTIONAL | P_MIRROR_DUMMY);
+  ed::transform::properties_register(*ot, P_PROPORTIONAL | P_MIRROR_DUMMY);
 }
 
 /** \} */
@@ -294,55 +300,55 @@ static wmOperatorStatus edbm_polybuild_face_at_cursor_invoke(bContext *C,
 
   Base *basact = nullptr;
   BMElem *ele_act = nullptr;
-  ViewContext vc = edbm_preselect_or_active_init_viewcontext(C, &basact, &ele_act);
+  ViewContext vc = edbm_preselect_or_active_init_viewcontext(*C, &basact, &ele_act);
   BMesh *bm = BKE_editmesh_bmesh_ensure(vc.obedit);
 
   invert_m4_m4(vc.obedit->runtime->world_to_object.ptr(), vc.obedit->object_to_world().ptr());
-  ED_view3d_init_mats_rv3d(vc.obedit, vc.rv3d);
+  ED_view3d_init_mats_rv3d(*vc.obedit, *vc.rv3d);
 
-  edbm_selectmode_ensure(vc.scene, vc.em, bm, SCE_SELECT_VERTEX);
+  edbm_selectmode_ensure(*vc.scene, vc.em, bm, SCE_SELECT_VERTEX);
 
   if (ele_act == nullptr || ele_act->head.htype == BM_FACE) {
     /* Just add vert */
     copy_v3_v3(center, vc.scene->cursor.location);
     mul_v3_m4v3(center, vc.obedit->object_to_world().ptr(), center);
-    ED_view3d_win_to_3d_int(vc.v3d, vc.region, center, event->mval, center);
+    ED_view3d_win_to_3d_int(vc.v3d, *vc.region, center, event->mval, center);
     mul_m4_v3(vc.obedit->world_to_object().ptr(), center);
 
-    BMVert *v_new = BM_vert_create(bm, center, nullptr, BM_CREATE_NOP);
+    BMVert *v_new = &BM_vert_create(*bm, center, nullptr, BM_CREATE_NOP);
     edbm_flag_disable_all_multi(*vc.bmain, vc.scene, vc.view_layer, vc.v3d, BM_ELEM_SELECT);
     BM_vert_select_set(bm, v_new, true);
-    BM_select_history_store(bm, v_new);
+    BM_select_history_store(*bm, v_new);
     changed = true;
   }
   else if (ele_act->head.htype == BM_EDGE) {
-    BMEdge *e_act = reinterpret_cast<BMEdge *>(ele_act);
-    BMFace *f_reference = e_act->l ? e_act->l->f : nullptr;
+    BMEdge &e_act = *reinterpret_cast<BMEdge *>(ele_act);
+    const BMFace &f_reference = *(e_act.l ? e_act.l->f : nullptr);
 
-    mid_v3_v3v3(center, e_act->v1->co, e_act->v2->co);
+    mid_v3_v3v3(center, e_act.v1->co, e_act.v2->co);
     mul_m4_v3(vc.obedit->object_to_world().ptr(), center);
-    ED_view3d_win_to_3d_int(vc.v3d, vc.region, center, event->mval, center);
+    ED_view3d_win_to_3d_int(vc.v3d, *vc.region, center, event->mval, center);
     mul_m4_v3(vc.obedit->world_to_object().ptr(), center);
-    if (f_reference->len == 3 && RNA_boolean_get(op->ptr, "create_quads")) {
-      const float fac = line_point_factor_v3(center, e_act->v1->co, e_act->v2->co);
-      BMVert *v_new = BM_edge_split(bm, e_act, e_act->v1, nullptr, std::clamp(fac, 0.0f, 1.0f));
+    if (f_reference.len == 3 && RNA_boolean_get(op->ptr, "create_quads")) {
+      const float fac = line_point_factor_v3(center, e_act.v1->co, e_act.v2->co);
+      BMVert *v_new = BM_edge_split(*bm, &e_act, e_act.v1, nullptr, std::clamp(fac, 0.0f, 1.0f));
       copy_v3_v3(v_new->co, center);
       edbm_flag_disable_all_multi(*vc.bmain, vc.scene, vc.view_layer, vc.v3d, BM_ELEM_SELECT);
       BM_vert_select_set(bm, v_new, true);
-      BM_select_history_store(bm, v_new);
+      BM_select_history_store(*bm, v_new);
     }
     else {
       BMVert *v_tri[3];
-      v_tri[0] = e_act->v1;
-      v_tri[1] = e_act->v2;
-      v_tri[2] = BM_vert_create(bm, center, nullptr, BM_CREATE_NOP);
-      if (e_act->l && e_act->l->v == v_tri[0]) {
+      v_tri[0] = e_act.v1;
+      v_tri[1] = e_act.v2;
+      v_tri[2] = &BM_vert_create(*bm, center, nullptr, BM_CREATE_NOP);
+      if (e_act.l && e_act.l->v == v_tri[0]) {
         std::swap(v_tri[0], v_tri[1]);
       }
-      BM_face_create_verts(bm, v_tri, 3, f_reference, BM_CREATE_NOP, true);
+      BM_face_create_verts(bm, v_tri, 3, &f_reference, BM_CREATE_NOP, true);
       edbm_flag_disable_all_multi(*vc.bmain, vc.scene, vc.view_layer, vc.v3d, BM_ELEM_SELECT);
       BM_vert_select_set(bm, v_tri[2], true);
-      BM_select_history_store(bm, v_tri[2]);
+      BM_select_history_store(*bm, v_tri[2]);
     }
     changed = true;
   }
@@ -374,16 +380,16 @@ static wmOperatorStatus edbm_polybuild_face_at_cursor_invoke(bContext *C,
         std::swap(e_pair[0], e_pair[1]);
       }
 
-      BMFace *f_reference = e_pair[0]->l ? e_pair[0]->l->f : nullptr;
+      const BMFace *f_reference = e_pair[0]->l ? e_pair[0]->l->f : nullptr;
 
       mul_v3_m4v3(center, vc.obedit->object_to_world().ptr(), v_act->co);
-      ED_view3d_win_to_3d_int(vc.v3d, vc.region, center, event->mval, center);
+      ED_view3d_win_to_3d_int(vc.v3d, *vc.region, center, event->mval, center);
       mul_m4_v3(vc.obedit->world_to_object().ptr(), center);
 
       BMVert *v_quad[4];
       v_quad[0] = v_act;
       v_quad[1] = BM_edge_other_vert(e_pair[0], v_act);
-      v_quad[2] = BM_vert_create(bm, center, nullptr, BM_CREATE_NOP);
+      v_quad[2] = &BM_vert_create(*bm, center, nullptr, BM_CREATE_NOP);
       v_quad[3] = BM_edge_other_vert(e_pair[1], v_act);
       if (e_pair[0]->l && e_pair[0]->l->v == v_quad[0]) {
         std::swap(v_quad[1], v_quad[3]);
@@ -393,21 +399,21 @@ static wmOperatorStatus edbm_polybuild_face_at_cursor_invoke(bContext *C,
 
       edbm_flag_disable_all_multi(*vc.bmain, vc.scene, vc.view_layer, vc.v3d, BM_ELEM_SELECT);
       BM_vert_select_set(bm, v_quad[2], true);
-      BM_select_history_store(bm, v_quad[2]);
+      BM_select_history_store(*bm, v_quad[2]);
       changed = true;
     }
     else {
       /* Just add edge */
       mul_m4_v3(vc.obedit->object_to_world().ptr(), center);
-      ED_view3d_win_to_3d_int(vc.v3d, vc.region, v_act->co, event->mval, center);
+      ED_view3d_win_to_3d_int(vc.v3d, *vc.region, v_act->co, event->mval, center);
       mul_m4_v3(vc.obedit->world_to_object().ptr(), center);
 
-      BMVert *v_new = BM_vert_create(bm, center, nullptr, BM_CREATE_NOP);
+      BMVert *v_new = &BM_vert_create(*bm, center, nullptr, BM_CREATE_NOP);
 
-      BM_edge_create(bm, v_act, v_new, nullptr, BM_CREATE_NOP);
+      BM_edge_create(bm, *v_act, v_new, nullptr, BM_CREATE_NOP);
 
       BM_vert_select_set(bm, v_new, true);
-      BM_select_history_store(bm, v_new);
+      BM_select_history_store(*bm, v_new);
       changed = true;
     }
   }
@@ -417,7 +423,7 @@ static wmOperatorStatus edbm_polybuild_face_at_cursor_invoke(bContext *C,
     params.calc_looptris = true;
     params.calc_normals = true;
     params.is_destructive = true;
-    EDBM_update(id_cast<Mesh *>(vc.obedit->data), &params);
+    EDBM_update(*id_cast<Mesh *>(vc.obedit->data), params);
 
     if (basact != nullptr) {
       BKE_view_layer_synced_ensure(*vc.bmain, vc.scene, vc.view_layer);
@@ -426,7 +432,7 @@ static wmOperatorStatus edbm_polybuild_face_at_cursor_invoke(bContext *C,
       }
     }
 
-    WM_event_add_mousemove(vc.win);
+    WM_event_add_mousemove(*vc.win);
 
     return OPERATOR_FINISHED;
   }
@@ -452,7 +458,7 @@ void MESH_OT_polybuild_face_at_cursor(wmOperatorType *ot)
                   "Create Quads",
                   "Automatically split edges in triangles to maintain quad topology");
   /* to give to transform */
-  ed::transform::properties_register(ot, P_PROPORTIONAL | P_MIRROR_DUMMY);
+  ed::transform::properties_register(*ot, P_PROPORTIONAL | P_MIRROR_DUMMY);
 }
 
 /** \} */
@@ -470,31 +476,31 @@ static wmOperatorStatus edbm_polybuild_split_at_cursor_invoke(bContext *C,
 
   Base *basact = nullptr;
   BMElem *ele_act = nullptr;
-  ViewContext vc = edbm_preselect_or_active_init_viewcontext(C, &basact, &ele_act);
+  ViewContext vc = edbm_preselect_or_active_init_viewcontext(*C, &basact, &ele_act);
   BMesh *bm = BKE_editmesh_bmesh_ensure(vc.obedit);
 
   invert_m4_m4(vc.obedit->runtime->world_to_object.ptr(), vc.obedit->object_to_world().ptr());
-  ED_view3d_init_mats_rv3d(vc.obedit, vc.rv3d);
+  ED_view3d_init_mats_rv3d(*vc.obedit, *vc.rv3d);
 
-  edbm_selectmode_ensure(vc.scene, vc.em, bm, SCE_SELECT_VERTEX);
+  edbm_selectmode_ensure(*vc.scene, vc.em, bm, SCE_SELECT_VERTEX);
 
   if (ele_act == nullptr || ele_act->head.hflag == BM_FACE) {
     return OPERATOR_PASS_THROUGH;
   }
   if (ele_act->head.htype == BM_EDGE) {
-    BMEdge *e_act = reinterpret_cast<BMEdge *>(ele_act);
-    mid_v3_v3v3(center, e_act->v1->co, e_act->v2->co);
+    BMEdge &e_act = *reinterpret_cast<BMEdge *>(ele_act);
+    mid_v3_v3v3(center, e_act.v1->co, e_act.v2->co);
     mul_m4_v3(vc.obedit->object_to_world().ptr(), center);
-    ED_view3d_win_to_3d_int(vc.v3d, vc.region, center, event->mval, center);
+    ED_view3d_win_to_3d_int(vc.v3d, *vc.region, center, event->mval, center);
     mul_m4_v3(vc.obedit->world_to_object().ptr(), center);
 
-    const float fac = line_point_factor_v3(center, e_act->v1->co, e_act->v2->co);
-    BMVert *v_new = BM_edge_split(bm, e_act, e_act->v1, nullptr, std::clamp(fac, 0.0f, 1.0f));
+    const float fac = line_point_factor_v3(center, e_act.v1->co, e_act.v2->co);
+    BMVert *v_new = BM_edge_split(*bm, &e_act, e_act.v1, nullptr, std::clamp(fac, 0.0f, 1.0f));
     copy_v3_v3(v_new->co, center);
 
     edbm_flag_disable_all_multi(*vc.bmain, vc.scene, vc.view_layer, vc.v3d, BM_ELEM_SELECT);
     BM_vert_select_set(bm, v_new, true);
-    BM_select_history_store(bm, v_new);
+    BM_select_history_store(*bm, v_new);
     changed = true;
   }
   else if (ele_act->head.htype == BM_VERT) {
@@ -507,9 +513,9 @@ static wmOperatorStatus edbm_polybuild_split_at_cursor_invoke(bContext *C,
     params.calc_looptris = true;
     params.calc_normals = true;
     params.is_destructive = true;
-    EDBM_update(id_cast<Mesh *>(vc.obedit->data), &params);
+    EDBM_update(*id_cast<Mesh *>(vc.obedit->data), params);
 
-    WM_event_add_mousemove(vc.win);
+    WM_event_add_mousemove(*vc.win);
 
     BKE_view_layer_synced_ensure(*vc.bmain, vc.scene, vc.view_layer);
     if (BKE_view_layer_active_base_get(vc.view_layer) != basact) {
@@ -535,7 +541,7 @@ void MESH_OT_polybuild_split_at_cursor(wmOperatorType *ot)
   ot->flag = OPTYPE_REGISTER | OPTYPE_UNDO;
 
   /* to give to transform */
-  ed::transform::properties_register(ot, P_PROPORTIONAL | P_MIRROR_DUMMY);
+  ed::transform::properties_register(*ot, P_PROPORTIONAL | P_MIRROR_DUMMY);
 }
 
 /** \} */
@@ -552,7 +558,7 @@ static wmOperatorStatus edbm_polybuild_dissolve_at_cursor_invoke(bContext *C,
 
   Base *basact = nullptr;
   BMElem *ele_act = nullptr;
-  ViewContext vc = edbm_preselect_or_active_init_viewcontext(C, &basact, &ele_act);
+  ViewContext vc = edbm_preselect_or_active_init_viewcontext(*C, &basact, &ele_act);
   BMesh *bm = BKE_editmesh_bmesh_ensure(vc.obedit);
 
   if (ele_act == nullptr) {
@@ -563,7 +569,7 @@ static wmOperatorStatus edbm_polybuild_dissolve_at_cursor_invoke(bContext *C,
     BMLoop *l_a, *l_b;
     if (BM_edge_loop_pair(e_act, &l_a, &l_b)) {
       BMFace *f_double;
-      BMFace *f_new = BM_faces_join_pair(bm, l_a, l_b, true, &f_double);
+      const BMFace *f_new = BM_faces_join_pair(*bm, *l_a, l_b, true, &f_double);
       /* See #BM_faces_join note on callers asserting when `r_double` is non-null. */
       BLI_assert_msg(f_double == nullptr,
                      "Doubled face detected at " AT ". Resulting mesh may be corrupt.");
@@ -576,7 +582,7 @@ static wmOperatorStatus edbm_polybuild_dissolve_at_cursor_invoke(bContext *C,
   else if (ele_act->head.htype == BM_VERT) {
     BMVert *v_act = reinterpret_cast<BMVert *>(ele_act);
     if (BM_vert_is_edge_pair(v_act)) {
-      BM_edge_collapse(bm, v_act->e, v_act, true, true);
+      BM_edge_collapse(*bm, *v_act->e, v_act, true, true);
     }
     else {
       /* too involved to do inline */
@@ -602,14 +608,14 @@ static wmOperatorStatus edbm_polybuild_dissolve_at_cursor_invoke(bContext *C,
     edbm_flag_disable_all_multi(*vc.bmain, vc.scene, vc.view_layer, vc.v3d, BM_ELEM_SELECT);
 
     EDBMUpdate_Params params{};
-    EDBM_update(id_cast<Mesh *>(vc.obedit->data), &params);
+    EDBM_update(*id_cast<Mesh *>(vc.obedit->data), params);
 
     BKE_view_layer_synced_ensure(*vc.bmain, vc.scene, vc.view_layer);
     if (BKE_view_layer_active_base_get(vc.view_layer) != basact) {
       ed::object::base_activate(C, basact);
     }
 
-    WM_event_add_mousemove(vc.win);
+    WM_event_add_mousemove(*vc.win);
 
     return OPERATOR_FINISHED;
   }

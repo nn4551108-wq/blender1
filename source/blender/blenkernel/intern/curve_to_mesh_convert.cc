@@ -910,16 +910,16 @@ Mesh *curve_to_mesh_sweep(const CurvesGeometry &main,
   }
 
   /* Add the position attribute later so it can be shared in some cases. */
-  Mesh *mesh = BKE_mesh_new_nomain(
+  Mesh &mesh = BKE_mesh_new_nomain(
       0, offsets.edge.last(), offsets.face.last(), offsets.loop.last());
-  mesh->attribute_storage.wrap().remove("position");
-  mesh->verts_num = offsets.vert.last();
+  mesh.attribute_storage.wrap().remove("position");
+  mesh.verts_num = offsets.vert.last();
 
-  MutableSpan<int2> edges = mesh->edges_for_write();
-  MutableSpan<int> face_offsets = mesh->face_offsets_for_write();
-  MutableSpan<int> corner_verts = mesh->corner_verts_for_write();
-  MutableSpan<int> corner_edges = mesh->corner_edges_for_write();
-  MutableAttributeAccessor mesh_attributes = mesh->attributes_for_write();
+  MutableSpan<int2> edges = mesh.edges_for_write();
+  MutableSpan<int> face_offsets = mesh.face_offsets_for_write();
+  MutableSpan<int> corner_verts = mesh.corner_verts_for_write();
+  MutableSpan<int> corner_edges = mesh.corner_edges_for_write();
+  MutableAttributeAccessor mesh_attributes = mesh.attributes_for_write();
 
   foreach_curve_combination(curves_info, offsets, [&](const CombinationInfo &info) {
     fill_mesh_topology(info.vert_range.start(),
@@ -958,15 +958,15 @@ Mesh *curve_to_mesh_sweep(const CurvesGeometry &main,
   /* Make sure curve attributes can be interpolated. */
   main.ensure_can_interpolate_to_evaluated();
 
-  build_mesh_positions(curves_info, offsets, scales, miter_scale_limit, eval_buffer, *mesh);
+  build_mesh_positions(curves_info, offsets, scales, miter_scale_limit, eval_buffer, mesh);
 
-  mesh->tag_overlapping_none();
+  mesh.tag_overlapping_none();
   if (!offsets.any_single_point_main) {
     /* If there are no single point curves, every combination will have at least loose edges. */
-    mesh->tag_loose_verts_none();
+    mesh.tag_loose_verts_none();
     if (!offsets.any_single_point_profile) {
       /* If there are no single point profiles, every combination will have faces. */
-      mesh->tag_loose_edges_none();
+      mesh.tag_loose_edges_none();
     }
   }
 
@@ -1080,7 +1080,7 @@ Mesh *curve_to_mesh_sweep(const CurvesGeometry &main,
     dst.finish();
   });
 
-  return mesh;
+  return &mesh;
 }
 
 static CurvesGeometry get_curve_single_vert()

@@ -98,32 +98,32 @@ namespace ed::outliner {
 /** \name Tree Size Functions
  * \{ */
 
-static void outliner_tree_dimensions_impl(SpaceOutliner *space_outliner,
-                                          ListBaseT<TreeElement> *lb,
-                                          int *width,
+static void outliner_tree_dimensions_impl(const SpaceOutliner *space_outliner,
+                                          const ListBaseT<TreeElement> &lb,
+                                          int &width,
                                           int *height)
 {
-  for (TreeElement &te : *lb) {
-    *width = std::max(*width, int(te.xend));
+  for (const TreeElement &te : lb) {
+    width = std::max(width, int(te.xend));
     if (height != nullptr) {
       *height += UI_UNIT_Y;
     }
 
-    TreeStoreElem *tselem = TREESTORE(&te);
+    const TreeStoreElem *tselem = TREESTORE(&te);
     if (TSELEM_OPEN(tselem, space_outliner)) {
-      outliner_tree_dimensions_impl(space_outliner, &te.subtree, width, height);
+      outliner_tree_dimensions_impl(space_outliner, te.subtree, width, height);
     }
     else {
-      outliner_tree_dimensions_impl(space_outliner, &te.subtree, width, nullptr);
+      outliner_tree_dimensions_impl(space_outliner, te.subtree, width, nullptr);
     }
   }
 }
 
-void outliner_tree_dimensions(SpaceOutliner *space_outliner, int *r_width, int *r_height)
+void outliner_tree_dimensions(const SpaceOutliner &space_outliner, int &r_width, int &r_height)
 {
-  *r_width = 0;
-  *r_height = 0;
-  outliner_tree_dimensions_impl(space_outliner, &space_outliner->runtime->tree, r_width, r_height);
+  r_width = 0;
+  r_height = 0;
+  outliner_tree_dimensions_impl(&space_outliner, space_outliner.runtime->tree, r_width, &r_height);
 }
 
 /**
@@ -147,12 +147,12 @@ static bool is_object_data_in_editmode(const ID *id, const Object *obact)
 /** \name Button Callbacks
  * \{ */
 
-static void restrictbutton_recursive_ebone(bArmature *arm,
-                                           EditBone *ebone_parent,
+static void restrictbutton_recursive_ebone(bArmature &arm,
+                                           const EditBone *ebone_parent,
                                            eBone_Flag flag,
                                            bool set_flag)
 {
-  for (EditBone &ebone : *arm->edbo) {
+  for (EditBone &ebone : *arm.edbo) {
     if (ED_armature_ebone_is_child_recursive(ebone_parent, &ebone)) {
       if (set_flag) {
         ebone.flag &= ~(BONE_TIPSEL | BONE_SELECTED | BONE_ROOTSEL);
@@ -165,9 +165,9 @@ static void restrictbutton_recursive_ebone(bArmature *arm,
   }
 }
 
-static void restrictbutton_recursive_bone(Bone *bone_parent, eBone_Flag flag, bool set_flag)
+static void restrictbutton_recursive_bone(Bone &bone_parent, eBone_Flag flag, bool set_flag)
 {
-  for (Bone &bone : bone_parent->childbase) {
+  for (Bone &bone : bone_parent.childbase) {
     if (set_flag) {
       bone.flag &= ~(BONE_TIPSEL | BONE_SELECTED | BONE_ROOTSEL);
       bone.flag |= flag;
@@ -175,20 +175,20 @@ static void restrictbutton_recursive_bone(Bone *bone_parent, eBone_Flag flag, bo
     else {
       bone.flag &= ~flag;
     }
-    restrictbutton_recursive_bone(&bone, flag, set_flag);
+    restrictbutton_recursive_bone(bone, flag, set_flag);
   }
 }
 
 static void restrictbutton_r_lay_fn(bContext *C, void *poin, void * /*poin2*/)
 {
-  WM_event_add_notifier(C, NC_SCENE | ND_RENDER_OPTIONS, poin);
+  WM_event_add_notifier(*C, NC_SCENE | ND_RENDER_OPTIONS, poin);
 }
 
 static void restrictbutton_bone_visibility_fn(bContext *C, void *poin, void *poin2)
 {
   Object *ob = static_cast<Object *>(poin);
   bPoseChannel *pchan = static_cast<bPoseChannel *>(poin2);
-  if (CTX_wm_window(C)->runtime->eventstate->modifier & KM_SHIFT) {
+  if (CTX_wm_window(*C)->runtime->eventstate->modifier & KM_SHIFT) {
     animrig::pose_bone_descendent_iterator(*ob, *pchan, [&](bPoseChannel &descendent) {
       if (pchan->drawflag & PCHAN_DRAW_HIDDEN) {
         descendent.drawflag |= PCHAN_DRAW_HIDDEN;
@@ -202,51 +202,51 @@ static void restrictbutton_bone_visibility_fn(bContext *C, void *poin, void *poi
 
 static void restrictbutton_bone_select_fn(bContext *C, void *poin, void *poin2)
 {
-  bArmature *arm = static_cast<bArmature *>(poin);
-  Bone *bone = static_cast<Bone *>(poin2);
+  bArmature &arm = *static_cast<bArmature *>(poin);
+  Bone &bone = *static_cast<Bone *>(poin2);
 
-  if (bone->flag & BONE_UNSELECTABLE) {
-    bone->flag &= ~(BONE_SELECTED | BONE_TIPSEL | BONE_ROOTSEL);
+  if (bone.flag & BONE_UNSELECTABLE) {
+    bone.flag &= ~(BONE_SELECTED | BONE_TIPSEL | BONE_ROOTSEL);
   }
 
-  if (CTX_wm_window(C)->runtime->eventstate->modifier & KM_SHIFT) {
-    restrictbutton_recursive_bone(bone, BONE_UNSELECTABLE, (bone->flag & BONE_UNSELECTABLE) != 0);
+  if (CTX_wm_window(*C)->runtime->eventstate->modifier & KM_SHIFT) {
+    restrictbutton_recursive_bone(bone, BONE_UNSELECTABLE, (bone.flag & BONE_UNSELECTABLE) != 0);
   }
 
-  DEG_id_tag_update(&arm->id, ID_RECALC_SYNC_TO_EVAL);
-  WM_event_add_notifier(C, NC_OBJECT | ND_BONE_SELECT, nullptr);
+  DEG_id_tag_update(&arm.id, ID_RECALC_SYNC_TO_EVAL);
+  WM_event_add_notifier(*C, NC_OBJECT | ND_BONE_SELECT, nullptr);
 }
 
 static void restrictbutton_ebone_select_fn(bContext *C, void *poin, void *poin2)
 {
   bArmature *arm = static_cast<bArmature *>(poin);
-  EditBone *ebone = static_cast<EditBone *>(poin2);
+  EditBone &ebone = *static_cast<EditBone *>(poin2);
 
-  if (ebone->flag & BONE_UNSELECTABLE) {
-    ebone->flag &= ~(BONE_SELECTED | BONE_TIPSEL | BONE_ROOTSEL);
+  if (ebone.flag & BONE_UNSELECTABLE) {
+    ebone.flag &= ~(BONE_SELECTED | BONE_TIPSEL | BONE_ROOTSEL);
   }
 
-  if (CTX_wm_window(C)->runtime->eventstate->modifier & KM_SHIFT) {
+  if (CTX_wm_window(*C)->runtime->eventstate->modifier & KM_SHIFT) {
     restrictbutton_recursive_ebone(
-        arm, ebone, BONE_UNSELECTABLE, (ebone->flag & BONE_UNSELECTABLE) != 0);
+        *arm, &ebone, BONE_UNSELECTABLE, (ebone.flag & BONE_UNSELECTABLE) != 0);
   }
 
-  WM_event_add_notifier(C, NC_OBJECT | ND_BONE_SELECT, nullptr);
+  WM_event_add_notifier(*C, NC_OBJECT | ND_BONE_SELECT, nullptr);
 }
 
 static void restrictbutton_ebone_visibility_fn(bContext *C, void *poin, void *poin2)
 {
   bArmature *arm = static_cast<bArmature *>(poin);
-  EditBone *ebone = static_cast<EditBone *>(poin2);
-  if (ebone->flag & BONE_HIDDEN_A) {
-    ebone->flag &= ~(BONE_SELECTED | BONE_TIPSEL | BONE_ROOTSEL);
+  EditBone &ebone = *static_cast<EditBone *>(poin2);
+  if (ebone.flag & BONE_HIDDEN_A) {
+    ebone.flag &= ~(BONE_SELECTED | BONE_TIPSEL | BONE_ROOTSEL);
   }
 
-  if (CTX_wm_window(C)->runtime->eventstate->modifier & KM_SHIFT) {
-    restrictbutton_recursive_ebone(arm, ebone, BONE_HIDDEN_A, (ebone->flag & BONE_HIDDEN_A) != 0);
+  if (CTX_wm_window(*C)->runtime->eventstate->modifier & KM_SHIFT) {
+    restrictbutton_recursive_ebone(*arm, &ebone, BONE_HIDDEN_A, (ebone.flag & BONE_HIDDEN_A) != 0);
   }
 
-  WM_event_add_notifier(C, NC_OBJECT | ND_BONE_SELECT, nullptr);
+  WM_event_add_notifier(*C, NC_OBJECT | ND_BONE_SELECT, nullptr);
 }
 
 static void restrictbutton_gp_layer_flag_fn(bContext *C, void *poin, void * /*poin2*/)
@@ -254,20 +254,20 @@ static void restrictbutton_gp_layer_flag_fn(bContext *C, void *poin, void * /*po
   ID *id = static_cast<ID *>(poin);
 
   DEG_id_tag_update(id, ID_RECALC_GEOMETRY);
-  WM_event_add_notifier(C, NC_GPENCIL | ND_DATA | NA_EDITED, nullptr);
+  WM_event_add_notifier(*C, NC_GPENCIL | ND_DATA | NA_EDITED, nullptr);
 }
 
-static void outliner_object_set_flag_recursive_fn(bContext *C,
+static void outliner_object_set_flag_recursive_fn(const bContext &C,
                                                   Base *base,
                                                   Object *ob,
                                                   const char *propname)
 {
-  Main *bmain = CTX_data_main(C);
-  wmWindow *win = CTX_wm_window(C);
-  Scene *scene = CTX_data_scene(C);
-  ViewLayer *view_layer = CTX_data_view_layer(C);
+  Main *bmain = CTX_data_main(&C);
+  const wmWindow &win = *CTX_wm_window(C);
+  Scene *scene = CTX_data_scene(&C);
+  ViewLayer *view_layer = CTX_data_view_layer(&C);
 
-  bool extend = (win->runtime->eventstate->modifier & KM_SHIFT);
+  bool extend = (win.runtime->eventstate->modifier & KM_SHIFT);
 
   if (!extend) {
     return;
@@ -282,7 +282,7 @@ static void outliner_object_set_flag_recursive_fn(bContext *C,
   PropertyRNA *base_or_object_prop = RNA_struct_type_find_property(struct_rna, propname);
   const bool value = RNA_property_boolean_get(&ptr, base_or_object_prop);
 
-  Object *ob_parent = ob ? ob : base->object;
+  const Object *ob_parent = ob ? ob : base->object;
 
   for (Object *ob_iter = bmain->objects.first(); ob_iter;
        ob_iter = static_cast<Object *>(ob_iter->id.next))
@@ -294,7 +294,7 @@ static void outliner_object_set_flag_recursive_fn(bContext *C,
       }
       else {
         BKE_view_layer_synced_ensure(*bmain, scene, view_layer);
-        Base *base_iter = BKE_view_layer_base_find(view_layer, ob_iter);
+        Base *base_iter = BKE_view_layer_base_find(*view_layer, ob_iter);
         /* Child can be in a collection excluded from view-layer. */
         if (base_iter == nullptr) {
           continue;
@@ -303,17 +303,17 @@ static void outliner_object_set_flag_recursive_fn(bContext *C,
       }
       RNA_property_boolean_set(&ptr, base_or_object_prop, value);
       animrig::autokeyframe_property(
-          C, scene, &ptr, base_or_object_prop, -1, BKE_scene_frame_get(scene), true);
+          &C, scene, ptr, base_or_object_prop, -1, BKE_scene_frame_get(*scene), true);
     }
   }
 
   /* We don't call RNA_property_update() due to performance, so we batch update them. */
   if (ob) {
-    BKE_main_collection_sync_remap(bmain);
+    BKE_main_collection_sync_remap(*bmain);
     DEG_relations_tag_update(bmain);
   }
   else {
-    BKE_view_layer_need_resync_tag(view_layer);
+    BKE_view_layer_need_resync_tag(*view_layer);
     DEG_id_tag_update(&scene->id, ID_RECALC_BASE_FLAGS);
   }
 }
@@ -325,7 +325,7 @@ static void outliner__object_set_flag_recursive_fn(bContext *C, void *poin, void
 {
   Object *ob = static_cast<Object *>(poin);
   const char *propname = static_cast<const char *>(poin2);
-  outliner_object_set_flag_recursive_fn(C, nullptr, ob, propname);
+  outliner_object_set_flag_recursive_fn(*C, nullptr, ob, propname);
 }
 
 /**
@@ -335,20 +335,20 @@ static void outliner__base_set_flag_recursive_fn(bContext *C, void *poin, void *
 {
   Base *base = static_cast<Base *>(poin);
   const char *propname = static_cast<const char *>(poin2);
-  outliner_object_set_flag_recursive_fn(C, base, nullptr, propname);
+  outliner_object_set_flag_recursive_fn(*C, base, nullptr, propname);
 }
 
 /** Create either a RNA_LayerCollection or a RNA_Collection pointer. */
 static void outliner_layer_or_collection_pointer_create(Scene *scene,
                                                         LayerCollection *layer_collection,
                                                         Collection *collection,
-                                                        PointerRNA *ptr)
+                                                        PointerRNA &ptr)
 {
   if (collection) {
-    *ptr = RNA_id_pointer_create(&collection->id);
+    ptr = RNA_id_pointer_create(&collection->id);
   }
   else {
-    *ptr = RNA_pointer_create_discrete(&scene->id, RNA_LayerCollection, layer_collection);
+    ptr = RNA_pointer_create_discrete(&scene->id, RNA_LayerCollection, layer_collection);
   }
 }
 
@@ -356,17 +356,17 @@ static void outliner_layer_or_collection_pointer_create(Scene *scene,
 static void outliner_base_or_object_pointer_create(const Main &bmain,
                                                    Scene *scene,
                                                    ViewLayer *view_layer,
-                                                   Collection *collection,
+                                                   const Collection *collection,
                                                    Object *ob,
-                                                   PointerRNA *ptr)
+                                                   PointerRNA &ptr)
 {
   if (collection) {
-    *ptr = RNA_id_pointer_create(&ob->id);
+    ptr = RNA_id_pointer_create(&ob->id);
   }
   else {
     BKE_view_layer_synced_ensure(bmain, scene, view_layer);
-    Base *base = BKE_view_layer_base_find(view_layer, ob);
-    *ptr = RNA_pointer_create_discrete(&scene->id, RNA_ObjectBase, base);
+    Base *base = BKE_view_layer_base_find(*view_layer, ob);
+    ptr = RNA_pointer_create_discrete(&scene->id, RNA_ObjectBase, base);
   }
 }
 
@@ -386,8 +386,8 @@ static void outliner_collection_set_flag_recursive(const Main &bmain,
   }
 
   PointerRNA ptr;
-  outliner_layer_or_collection_pointer_create(scene, layer_collection, collection, &ptr);
-  if (layer_or_collection_prop && !RNA_property_editable(&ptr, layer_or_collection_prop)) {
+  outliner_layer_or_collection_pointer_create(scene, layer_collection, collection, ptr);
+  if (layer_or_collection_prop && !RNA_property_editable(ptr, *layer_or_collection_prop)) {
     return;
   }
 
@@ -399,8 +399,8 @@ static void outliner_collection_set_flag_recursive(const Main &bmain,
      * otherwise we would not take collection exclusion into account. */
     for (CollectionObject &cob : layer_collection->collection->gobject) {
 
-      outliner_base_or_object_pointer_create(bmain, scene, view_layer, collection, cob.ob, &ptr);
-      if (!RNA_property_editable(&ptr, base_or_object_prop)) {
+      outliner_base_or_object_pointer_create(bmain, scene, view_layer, collection, cob.ob, ptr);
+      if (!RNA_property_editable(ptr, *base_or_object_prop)) {
         continue;
       }
 
@@ -463,15 +463,15 @@ static bool outliner_collection_is_isolated(Scene *scene,
                                             Collection *collection)
 {
   PointerRNA ptr;
-  outliner_layer_or_collection_pointer_create(scene, layer_collection, collection, &ptr);
+  outliner_layer_or_collection_pointer_create(scene, layer_collection, collection, ptr);
   const bool value = RNA_property_boolean_get(&ptr, layer_or_collection_prop);
-  Collection *collection_ensure = collection ? collection : layer_collection->collection;
+  const Collection *collection_ensure = collection ? collection : layer_collection->collection;
   const Collection *collection_ensure_cmp = collection_cmp ? collection_cmp :
                                                              layer_collection_cmp->collection;
 
   /* Exclude linked collections, otherwise toggling property won't reset the visibility for
    * editable collections, see: #130579. */
-  if (layer_or_collection_prop && !RNA_property_editable(&ptr, layer_or_collection_prop)) {
+  if (layer_or_collection_prop && !RNA_property_editable(ptr, *layer_or_collection_prop)) {
     return true;
   }
 
@@ -479,9 +479,9 @@ static bool outliner_collection_is_isolated(Scene *scene,
   }
   else if (collection_ensure == collection_ensure_cmp) {
   }
-  else if (BKE_collection_has_collection(collection_ensure,
+  else if (BKE_collection_has_collection(*collection_ensure,
                                          const_cast<Collection *>(collection_ensure_cmp)) ||
-           BKE_collection_has_collection(const_cast<Collection *>(collection_ensure_cmp),
+           BKE_collection_has_collection(*const_cast<Collection *>(collection_ensure_cmp),
                                          collection_ensure))
   {
     /* This collection is either a parent or a child of the collection.
@@ -540,7 +540,7 @@ void outliner_collection_isolate_flag(const Main &bmain,
                                       ViewLayer *view_layer,
                                       LayerCollection *layer_collection,
                                       Collection *collection,
-                                      PropertyRNA *layer_or_collection_prop,
+                                      PropertyRNA &layer_or_collection_prop,
                                       const char *propname,
                                       const bool value)
 {
@@ -558,7 +558,7 @@ void outliner_collection_isolate_flag(const Main &bmain,
                                                   layer_collection,
                                                   collection,
                                                   !is_hide,
-                                                  layer_or_collection_prop,
+                                                  &layer_or_collection_prop,
                                                   top_layer_collection,
                                                   top_collection);
 
@@ -570,7 +570,7 @@ void outliner_collection_isolate_flag(const Main &bmain,
                                            view_layer,
                                            top_layer_collection,
                                            top_collection,
-                                           layer_or_collection_prop,
+                                           &layer_or_collection_prop,
                                            nullptr,
                                            default_value);
     return;
@@ -582,7 +582,7 @@ void outliner_collection_isolate_flag(const Main &bmain,
                                          view_layer,
                                          top_layer_collection,
                                          top_collection,
-                                         layer_or_collection_prop,
+                                         &layer_or_collection_prop,
                                          nullptr,
                                          is_hide);
 
@@ -592,7 +592,7 @@ void outliner_collection_isolate_flag(const Main &bmain,
                                          view_layer,
                                          layer_collection,
                                          collection,
-                                         layer_or_collection_prop,
+                                         &layer_or_collection_prop,
                                          nullptr,
                                          !is_hide);
 
@@ -600,7 +600,7 @@ void outliner_collection_isolate_flag(const Main &bmain,
   if (layer_collection) {
     LayerCollection *lc_parent = layer_collection;
     for (LayerCollection &lc_iter : top_layer_collection->layer_collections) {
-      if (BKE_layer_collection_has_layer_collection(&lc_iter, layer_collection)) {
+      if (BKE_layer_collection_has_layer_collection(lc_iter, layer_collection)) {
         lc_parent = &lc_iter;
         break;
       }
@@ -608,11 +608,11 @@ void outliner_collection_isolate_flag(const Main &bmain,
 
     while (lc_parent != layer_collection) {
       outliner_layer_or_collection_pointer_create(
-          scene, lc_parent, collection ? lc_parent->collection : nullptr, &ptr);
-      RNA_property_boolean_set(&ptr, layer_or_collection_prop, !is_hide);
+          scene, lc_parent, collection ? lc_parent->collection : nullptr, ptr);
+      RNA_property_boolean_set(&ptr, &layer_or_collection_prop, !is_hide);
 
       for (LayerCollection &lc_iter : lc_parent->layer_collections) {
-        if (BKE_layer_collection_has_layer_collection(&lc_iter, layer_collection)) {
+        if (BKE_layer_collection_has_layer_collection(lc_iter, layer_collection)) {
           lc_parent = &lc_iter;
           break;
         }
@@ -627,24 +627,24 @@ void outliner_collection_isolate_flag(const Main &bmain,
         break;
       }
       ptr = RNA_id_pointer_create(&parent->collection->id);
-      RNA_property_boolean_set(&ptr, layer_or_collection_prop, !is_hide);
+      RNA_property_boolean_set(&ptr, &layer_or_collection_prop, !is_hide);
       child = parent->collection;
     }
   }
 }
 
-static void outliner_collection_set_flag_recursive_fn(bContext *C,
+static void outliner_collection_set_flag_recursive_fn(const bContext &C,
                                                       LayerCollection *layer_collection,
                                                       Collection *collection,
                                                       const char *propname)
 {
-  Main *bmain = CTX_data_main(C);
-  wmWindow *win = CTX_wm_window(C);
-  Scene *scene = CTX_data_scene(C);
-  ViewLayer *view_layer = CTX_data_view_layer(C);
+  Main *bmain = CTX_data_main(&C);
+  const wmWindow &win = *CTX_wm_window(C);
+  Scene *scene = CTX_data_scene(&C);
+  ViewLayer *view_layer = CTX_data_view_layer(&C);
 
-  bool do_isolate = (win->runtime->eventstate->modifier & KM_CTRL);
-  bool extend = (win->runtime->eventstate->modifier & KM_SHIFT);
+  bool do_isolate = (win.runtime->eventstate->modifier & KM_CTRL);
+  bool extend = (win.runtime->eventstate->modifier & KM_SHIFT);
 
   if (!ELEM(true, do_isolate, extend)) {
     return;
@@ -657,9 +657,9 @@ static void outliner_collection_set_flag_recursive_fn(bContext *C,
                             static_cast<void *>(layer_collection);
 
   PointerRNA ptr = RNA_pointer_create_discrete(id, struct_rna, data);
-  outliner_layer_or_collection_pointer_create(scene, layer_collection, collection, &ptr);
-  PropertyRNA *layer_or_collection_prop = RNA_struct_type_find_property(struct_rna, propname);
-  const bool value = RNA_property_boolean_get(&ptr, layer_or_collection_prop);
+  outliner_layer_or_collection_pointer_create(scene, layer_collection, collection, ptr);
+  PropertyRNA &layer_or_collection_prop = *RNA_struct_type_find_property(struct_rna, propname);
+  const bool value = RNA_property_boolean_get(&ptr, &layer_or_collection_prop);
 
   PropertyRNA *base_or_object_prop = nullptr;
   if (layer_collection != nullptr) {
@@ -675,7 +675,7 @@ static void outliner_collection_set_flag_recursive_fn(bContext *C,
                                            view_layer,
                                            layer_collection,
                                            collection,
-                                           layer_or_collection_prop,
+                                           &layer_or_collection_prop,
                                            base_or_object_prop,
                                            value);
   }
@@ -691,7 +691,7 @@ static void outliner_collection_set_flag_recursive_fn(bContext *C,
   }
 
   /* We don't call RNA_property_update() due to performance, so we batch update them. */
-  BKE_main_collection_sync_remap(bmain);
+  BKE_main_collection_sync_remap(*bmain);
   DEG_relations_tag_update(bmain);
 }
 
@@ -705,7 +705,7 @@ static void view_layer__layer_collection_set_flag_recursive_fn(bContext *C,
 {
   LayerCollection *layer_collection = static_cast<LayerCollection *>(poin);
   const char *propname = static_cast<const char *>(poin2);
-  outliner_collection_set_flag_recursive_fn(C, layer_collection, nullptr, propname);
+  outliner_collection_set_flag_recursive_fn(*C, layer_collection, nullptr, propname);
 }
 
 /**
@@ -714,10 +714,10 @@ static void view_layer__layer_collection_set_flag_recursive_fn(bContext *C,
  */
 static void view_layer__collection_set_flag_recursive_fn(bContext *C, void *poin, void *poin2)
 {
-  LayerCollection *layer_collection = static_cast<LayerCollection *>(poin);
+  LayerCollection &layer_collection = *static_cast<LayerCollection *>(poin);
   const char *propname = static_cast<const char *>(poin2);
   outliner_collection_set_flag_recursive_fn(
-      C, layer_collection, layer_collection->collection, propname);
+      *C, &layer_collection, layer_collection.collection, propname);
 }
 
 /**
@@ -728,15 +728,15 @@ static void scenes__collection_set_flag_recursive_fn(bContext *C, void *poin, vo
 {
   Collection *collection = static_cast<Collection *>(poin);
   const char *propname = static_cast<const char *>(poin2);
-  outliner_collection_set_flag_recursive_fn(C, nullptr, collection, propname);
+  outliner_collection_set_flag_recursive_fn(*C, nullptr, collection, propname);
 }
 
-static void namebutton_fn(bContext *C, TreeStoreElem *tselem, const char *oldname)
+static void namebutton_fn(bContext &C, TreeStoreElem *tselem, const char *oldname)
 {
-  Main *bmain = CTX_data_main(C);
-  SpaceOutliner *space_outliner = CTX_wm_space_outliner(C);
+  Main *bmain = CTX_data_main(&C);
+  SpaceOutliner &space_outliner = *CTX_wm_space_outliner(C);
   wmMsgBus *mbus = CTX_wm_message_bus(C);
-  BLI_mempool *ts = space_outliner->treestore;
+  const BLI_mempool *ts = space_outliner.treestore;
 
   const char *undo_str = nullptr;
 
@@ -752,14 +752,14 @@ static void namebutton_fn(bContext *C, TreeStoreElem *tselem, const char *oldnam
   };
 
   if (ts && tselem) {
-    TreeElement *te = outliner_find_tree_element(&space_outliner->runtime->tree, tselem);
+    TreeElement *te = outliner_find_tree_element(space_outliner.runtime->tree, tselem);
 
     if (ELEM(tselem->type, TSE_SOME_ID, TSE_LINKED_NODE_TREE)) {
       if (id_rename_helper()) {
         undo_str = CTX_N_(BLT_I18NCONTEXT_OPERATOR_DEFAULT, "Rename Data-Block");
       }
 
-      WM_msg_publish_rna_prop(mbus, tselem->id, tselem->id, ID, name);
+      WM_msg_publish_rna_prop(*mbus, tselem->id, tselem->id, ID, name);
 
       switch (GS(tselem->id->name)) {
         case ID_MA:
@@ -781,12 +781,12 @@ static void namebutton_fn(bContext *C, TreeStoreElem *tselem, const char *oldnam
 
       /* Check the library target exists */
       if (te->idcode == ID_LI) {
-        Library *lib = id_cast<Library *>(tselem->id);
+        Library &lib = *id_cast<Library *>(tselem->id);
         char expanded[FILE_MAX];
 
-        BKE_library_filepath_set(bmain, lib, lib->filepath);
+        BKE_library_filepath_set(bmain, lib, lib.filepath);
 
-        STRNCPY(expanded, lib->filepath);
+        STRNCPY(expanded, lib.filepath);
         BLI_path_abs(expanded, BKE_main_blendfile_path(bmain));
         if (!BLI_exists(expanded)) {
           BKE_reportf(CTX_wm_reports(C),
@@ -794,12 +794,12 @@ static void namebutton_fn(bContext *C, TreeStoreElem *tselem, const char *oldnam
                       "Library path '%s' does not exist, correct this before saving",
                       expanded);
         }
-        else if (lib->id.tag & ID_TAG_MISSING) {
+        else if (lib.id.tag & ID_TAG_MISSING) {
           BKE_reportf(CTX_wm_reports(C),
                       RPT_INFO,
                       "Library path '%s' is now valid, please reload the library",
                       expanded);
-          lib->id.tag &= ~ID_TAG_MISSING;
+          lib.id.tag &= ~ID_TAG_MISSING;
         }
       }
 
@@ -808,10 +808,10 @@ static void namebutton_fn(bContext *C, TreeStoreElem *tselem, const char *oldnam
     else {
       switch (tselem->type) {
         case TSE_DEFGROUP: {
-          Object *ob = id_cast<Object *>(tselem->id);
-          bDeformGroup *vg = static_cast<bDeformGroup *>(te->directdata);
-          BKE_object_defgroup_unique_name(vg, ob);
-          WM_msg_publish_rna_prop(mbus, &ob->id, vg, VertexGroup, name);
+          Object &ob = *id_cast<Object *>(tselem->id);
+          bDeformGroup &vg = *static_cast<bDeformGroup *>(te->directdata);
+          BKE_object_defgroup_unique_name(vg, &ob);
+          WM_msg_publish_rna_prop(*mbus, &ob.id, &vg, VertexGroup, name);
           DEG_id_tag_update(tselem->id, ID_RECALC_SYNC_TO_EVAL);
           undo_str = CTX_N_(BLT_I18NCONTEXT_OPERATOR_DEFAULT, "Rename Vertex Group");
           break;
@@ -821,7 +821,7 @@ static void namebutton_fn(bContext *C, TreeStoreElem *tselem, const char *oldnam
           if (id_rename_helper()) {
             undo_str = CTX_N_(BLT_I18NCONTEXT_OPERATOR_DEFAULT, "Rename Data-Block");
           }
-          WM_msg_publish_rna_prop(mbus, tselem->id, tselem->id, ID, name);
+          WM_msg_publish_rna_prop(*mbus, tselem->id, tselem->id, ID, name);
           DEG_id_tag_update(tselem->id, ID_RECALC_SYNC_TO_EVAL);
           break;
         }
@@ -838,18 +838,18 @@ static void namebutton_fn(bContext *C, TreeStoreElem *tselem, const char *oldnam
           break;
         }
         case TSE_EBONE: {
-          bArmature *arm = id_cast<bArmature *>(tselem->id);
-          if (arm->edbo) {
-            EditBone *ebone = static_cast<EditBone *>(te->directdata);
-            char newname[sizeof(ebone->name)];
+          bArmature &arm = *id_cast<bArmature *>(tselem->id);
+          if (arm.edbo) {
+            EditBone &ebone = *static_cast<EditBone *>(te->directdata);
+            char newname[sizeof(ebone.name)];
 
             /* restore bone name */
-            STRNCPY_UTF8(newname, ebone->name);
-            STRNCPY_UTF8(ebone->name, oldname);
-            ED_armature_bone_rename(bmain, arm, oldname, newname);
-            WM_msg_publish_rna_prop(mbus, &arm->id, ebone, EditBone, name);
-            WM_event_add_notifier(C, NC_OBJECT | ND_ARMATURE_STRUCTURE, arm);
-            WM_event_add_notifier(C, NC_ANIMATION | ND_ANIMCHAN, arm);
+            STRNCPY_UTF8(newname, ebone.name);
+            STRNCPY_UTF8(ebone.name, oldname);
+            ED_armature_bone_rename(bmain, &arm, oldname, newname);
+            WM_msg_publish_rna_prop(*mbus, &arm.id, &ebone, EditBone, name);
+            WM_event_add_notifier(C, NC_OBJECT | ND_ARMATURE_STRUCTURE, &arm);
+            WM_event_add_notifier(C, NC_ANIMATION | ND_ANIMCHAN, &arm);
             DEG_id_tag_update(tselem->id, ID_RECALC_SYNC_TO_EVAL);
             undo_str = CTX_N_(BLT_I18NCONTEXT_OPERATOR_DEFAULT, "Rename Edit Bone");
           }
@@ -858,66 +858,66 @@ static void namebutton_fn(bContext *C, TreeStoreElem *tselem, const char *oldnam
 
         case TSE_BONE: {
           TreeViewContext tvc;
-          outliner_viewcontext_init(C, &tvc);
+          outliner_viewcontext_init(C, tvc);
 
-          bArmature *arm = id_cast<bArmature *>(tselem->id);
-          Bone *bone = static_cast<Bone *>(te->directdata);
-          char newname[sizeof(bone->name)];
+          bArmature &arm = *id_cast<bArmature *>(tselem->id);
+          Bone &bone = *static_cast<Bone *>(te->directdata);
+          char newname[sizeof(bone.name)];
 
           /* always make current object active */
-          tree_element_activate(C, tvc, te, OL_SETSEL_NORMAL, true);
+          tree_element_activate(&C, tvc, *te, OL_SETSEL_NORMAL, true);
 
           /* restore bone name */
-          STRNCPY_UTF8(newname, bone->name);
-          STRNCPY_UTF8(bone->name, oldname);
-          ED_armature_bone_rename(bmain, arm, oldname, newname);
-          WM_msg_publish_rna_prop(mbus, &arm->id, bone, Bone, name);
-          WM_event_add_notifier(C, NC_OBJECT | ND_ARMATURE_STRUCTURE, arm);
-          WM_event_add_notifier(C, NC_ANIMATION | ND_ANIMCHAN, arm);
+          STRNCPY_UTF8(newname, bone.name);
+          STRNCPY_UTF8(bone.name, oldname);
+          ED_armature_bone_rename(bmain, &arm, oldname, newname);
+          WM_msg_publish_rna_prop(*mbus, &arm.id, &bone, Bone, name);
+          WM_event_add_notifier(C, NC_OBJECT | ND_ARMATURE_STRUCTURE, &arm);
+          WM_event_add_notifier(C, NC_ANIMATION | ND_ANIMCHAN, &arm);
           DEG_id_tag_update(tselem->id, ID_RECALC_SYNC_TO_EVAL);
           undo_str = CTX_N_(BLT_I18NCONTEXT_OPERATOR_DEFAULT, "Rename Bone");
           break;
         }
         case TSE_POSE_CHANNEL: {
           TreeViewContext tvc;
-          outliner_viewcontext_init(C, &tvc);
+          outliner_viewcontext_init(C, tvc);
 
-          Object *ob = id_cast<Object *>(tselem->id);
-          bArmature *arm = id_cast<bArmature *>(ob->data);
-          bPoseChannel *pchan = static_cast<bPoseChannel *>(te->directdata);
-          char newname[sizeof(pchan->name)];
+          Object &ob = *id_cast<Object *>(tselem->id);
+          bArmature &arm = *id_cast<bArmature *>(ob.data);
+          bPoseChannel &pchan = *static_cast<bPoseChannel *>(te->directdata);
+          char newname[sizeof(pchan.name)];
 
           /* always make current pose-bone active */
-          tree_element_activate(C, tvc, te, OL_SETSEL_NORMAL, true);
+          tree_element_activate(&C, tvc, *te, OL_SETSEL_NORMAL, true);
 
-          BLI_assert(ob->type == OB_ARMATURE);
+          BLI_assert(ob.type == OB_ARMATURE);
 
           /* restore bone name */
-          STRNCPY_UTF8(newname, pchan->name);
-          STRNCPY_UTF8(pchan->name, oldname);
-          ED_armature_bone_rename(bmain, id_cast<bArmature *>(ob->data), oldname, newname);
-          WM_msg_publish_rna_prop(mbus, &arm->id, pchan->bone_get(*ob), Bone, name);
-          WM_event_add_notifier(C, NC_OBJECT | ND_ARMATURE_STRUCTURE, arm);
-          WM_event_add_notifier(C, NC_ANIMATION | ND_ANIMCHAN, arm);
+          STRNCPY_UTF8(newname, pchan.name);
+          STRNCPY_UTF8(pchan.name, oldname);
+          ED_armature_bone_rename(bmain, id_cast<bArmature *>(ob.data), oldname, newname);
+          WM_msg_publish_rna_prop(*mbus, &arm.id, pchan.bone_get(ob), Bone, name);
+          WM_event_add_notifier(C, NC_OBJECT | ND_ARMATURE_STRUCTURE, &arm);
+          WM_event_add_notifier(C, NC_ANIMATION | ND_ANIMCHAN, &arm);
           DEG_id_tag_update(tselem->id, ID_RECALC_SYNC_TO_EVAL);
-          DEG_id_tag_update(&arm->id, ID_RECALC_SYNC_TO_EVAL);
+          DEG_id_tag_update(&arm.id, ID_RECALC_SYNC_TO_EVAL);
           undo_str = CTX_N_(BLT_I18NCONTEXT_OPERATOR_DEFAULT, "Rename Pose Bone");
           break;
         }
         case TSE_GP_LAYER: {
-          bGPdata *gpd = id_cast<bGPdata *>(tselem->id); /* id = GP Datablock */
+          bGPdata &gpd = *id_cast<bGPdata *>(tselem->id); /* id = GP Datablock */
           bGPDlayer *gpl = static_cast<bGPDlayer *>(te->directdata);
 
           /* always make layer active */
-          BKE_annotations_layer_active_set(gpd, gpl);
+          BKE_annotations_layer_active_set(&gpd, gpl);
 
           /* XXX: name needs translation stuff. */
           BLI_uniquename(
-              &gpd->layers, gpl, "GP Layer", '.', offsetof(bGPDlayer, info), sizeof(gpl->info));
+              &gpd.layers, gpl, "GP Layer", '.', offsetof(bGPDlayer, info), sizeof(gpl->info));
 
-          WM_msg_publish_rna_prop(mbus, &gpd->id, gpl, AnnotationLayer, info);
-          DEG_id_tag_update(&gpd->id, ID_RECALC_GEOMETRY);
-          WM_event_add_notifier(C, NC_GPENCIL | ND_DATA | NA_SELECTED, gpd);
+          WM_msg_publish_rna_prop(*mbus, &gpd.id, gpl, AnnotationLayer, info);
+          DEG_id_tag_update(&gpd.id, ID_RECALC_GEOMETRY);
+          WM_event_add_notifier(C, NC_GPENCIL | ND_DATA | NA_SELECTED, &gpd);
           DEG_id_tag_update(tselem->id, ID_RECALC_SYNC_TO_EVAL);
           undo_str = CTX_N_(BLT_I18NCONTEXT_OPERATOR_DEFAULT, "Rename Annotation Layer");
           break;
@@ -939,17 +939,17 @@ static void namebutton_fn(bContext *C, TreeStoreElem *tselem, const char *oldnam
           break;
         }
         case TSE_R_LAYER: {
-          Scene *scene = id_cast<Scene *>(tselem->id);
-          ViewLayer *view_layer = static_cast<ViewLayer *>(te->directdata);
+          Scene &scene = *id_cast<Scene *>(tselem->id);
+          ViewLayer &view_layer = *static_cast<ViewLayer *>(te->directdata);
 
           /* Restore old name. */
-          char newname[sizeof(view_layer->name)];
-          STRNCPY_UTF8(newname, view_layer->name);
-          STRNCPY_UTF8(view_layer->name, oldname);
+          char newname[sizeof(view_layer.name)];
+          STRNCPY_UTF8(newname, view_layer.name);
+          STRNCPY_UTF8(view_layer.name, oldname);
 
           /* Rename, preserving animation and compositing data. */
-          BKE_view_layer_rename(bmain, scene, view_layer, newname);
-          WM_msg_publish_rna_prop(mbus, &scene->id, view_layer, ViewLayer, name);
+          BKE_view_layer_rename(*bmain, scene, view_layer, newname);
+          WM_msg_publish_rna_prop(*mbus, &scene.id, &view_layer, ViewLayer, name);
           WM_event_add_notifier(C, NC_ID | NA_RENAME, nullptr);
           DEG_id_tag_update(tselem->id, ID_RECALC_SYNC_TO_EVAL);
           undo_str = CTX_N_(BLT_I18NCONTEXT_OPERATOR_DEFAULT, "Rename View Layer");
@@ -960,20 +960,20 @@ static void namebutton_fn(bContext *C, TreeStoreElem *tselem, const char *oldnam
           if (id_rename_helper()) {
             undo_str = CTX_N_(BLT_I18NCONTEXT_OPERATOR_DEFAULT, "Rename Data-Block");
           }
-          WM_msg_publish_rna_prop(mbus, tselem->id, tselem->id, ID, name);
+          WM_msg_publish_rna_prop(*mbus, tselem->id, tselem->id, ID, name);
           WM_event_add_notifier(C, NC_ID | NA_RENAME, nullptr);
           DEG_id_tag_update(tselem->id, ID_RECALC_SYNC_TO_EVAL);
           break;
         }
 
         case TSE_BONE_COLLECTION: {
-          bArmature *arm = id_cast<bArmature *>(tselem->id);
-          BoneCollection *bcoll = static_cast<BoneCollection *>(te->directdata);
+          bArmature &arm = *id_cast<bArmature *>(tselem->id);
+          BoneCollection &bcoll = *static_cast<BoneCollection *>(te->directdata);
 
-          ANIM_armature_bonecoll_name_set(*bmain, arm, bcoll, bcoll->name);
-          WM_msg_publish_rna_prop(mbus, &arm->id, bcoll, BoneCollection, name);
-          WM_event_add_notifier(C, NC_OBJECT | ND_BONE_COLLECTION, arm);
-          DEG_id_tag_update(&arm->id, ID_RECALC_SYNC_TO_EVAL);
+          ANIM_armature_bonecoll_name_set(*bmain, arm, bcoll, bcoll.name);
+          WM_msg_publish_rna_prop(*mbus, &arm.id, &bcoll, BoneCollection, name);
+          WM_event_add_notifier(C, NC_OBJECT | ND_BONE_COLLECTION, &arm);
+          DEG_id_tag_update(&arm.id, ID_RECALC_SYNC_TO_EVAL);
           undo_str = CTX_N_(BLT_I18NCONTEXT_OPERATOR_DEFAULT, "Rename Bone Collection");
           break;
         }
@@ -984,13 +984,13 @@ static void namebutton_fn(bContext *C, TreeStoreElem *tselem, const char *oldnam
           break;
         }
         case TSE_SHAPE_KEY_BLOCK: {
-          Key *key = id_cast<Key *>(tselem->id);
-          KeyBlock *keyblock = static_cast<KeyBlock *>(te->directdata);
+          Key &key = *id_cast<Key *>(tselem->id);
+          KeyBlock &keyblock = *static_cast<KeyBlock *>(te->directdata);
           /* Outliner renaming already sets the new name to the KeyBlock. Restore the old name
            * before calling rename function which will ensure unique name. */
-          char newname[sizeof(keyblock->name)];
-          STRNCPY_UTF8(newname, keyblock->name);
-          STRNCPY_UTF8(keyblock->name, oldname);
+          char newname[sizeof(keyblock.name)];
+          STRNCPY_UTF8(newname, keyblock.name);
+          STRNCPY_UTF8(keyblock.name, oldname);
           BKE_keyblock_rename(*bmain, key, keyblock, newname);
           WM_event_add_notifier(C, NC_ID | NA_RENAME, nullptr);
           DEG_id_tag_update(tselem->id, ID_RECALC_SYNC_TO_EVAL);
@@ -1046,39 +1046,39 @@ struct RestrictPropertiesActive {
 };
 
 static void outliner_restrict_properties_enable_collection_set(
-    PointerRNA *collection_ptr, RestrictProperties *props, RestrictPropertiesActive *props_active)
+    PointerRNA *collection_ptr, RestrictProperties &props, RestrictPropertiesActive &props_active)
 {
-  if (props_active->collection_hide_render) {
-    props_active->collection_hide_render = !RNA_property_boolean_get(
-        collection_ptr, props->collection_hide_render);
-    if (!props_active->collection_hide_render) {
-      props_active->layer_collection_holdout = false;
-      props_active->layer_collection_indirect_only = false;
-      props_active->object_hide_render = false;
-      props_active->modifier_show_render = false;
-      props_active->constraint_enable = false;
+  if (props_active.collection_hide_render) {
+    props_active.collection_hide_render = !RNA_property_boolean_get(collection_ptr,
+                                                                    props.collection_hide_render);
+    if (!props_active.collection_hide_render) {
+      props_active.layer_collection_holdout = false;
+      props_active.layer_collection_indirect_only = false;
+      props_active.object_hide_render = false;
+      props_active.modifier_show_render = false;
+      props_active.constraint_enable = false;
     }
   }
 
-  if (props_active->collection_hide_viewport) {
-    props_active->collection_hide_viewport = !RNA_property_boolean_get(
-        collection_ptr, props->collection_hide_viewport);
-    if (!props_active->collection_hide_viewport) {
-      props_active->collection_hide_select = false;
-      props_active->object_hide_select = false;
-      props_active->layer_collection_hide_viewport = false;
-      props_active->object_hide_viewport = false;
-      props_active->base_hide_viewport = false;
-      props_active->modifier_show_viewport = false;
-      props_active->constraint_enable = false;
+  if (props_active.collection_hide_viewport) {
+    props_active.collection_hide_viewport = !RNA_property_boolean_get(
+        collection_ptr, props.collection_hide_viewport);
+    if (!props_active.collection_hide_viewport) {
+      props_active.collection_hide_select = false;
+      props_active.object_hide_select = false;
+      props_active.layer_collection_hide_viewport = false;
+      props_active.object_hide_viewport = false;
+      props_active.base_hide_viewport = false;
+      props_active.modifier_show_viewport = false;
+      props_active.constraint_enable = false;
     }
   }
 
-  if (props_active->collection_hide_select) {
-    props_active->collection_hide_select = !RNA_property_boolean_get(
-        collection_ptr, props->collection_hide_select);
-    if (!props_active->collection_hide_select) {
-      props_active->object_hide_select = false;
+  if (props_active.collection_hide_select) {
+    props_active.collection_hide_select = !RNA_property_boolean_get(collection_ptr,
+                                                                    props.collection_hide_select);
+    if (!props_active.collection_hide_select) {
+      props_active.object_hide_select = false;
     }
   }
 }
@@ -1086,87 +1086,87 @@ static void outliner_restrict_properties_enable_collection_set(
 static void outliner_restrict_properties_enable_layer_collection_set(
     PointerRNA *layer_collection_ptr,
     PointerRNA *collection_ptr,
-    RestrictProperties *props,
-    RestrictPropertiesActive *props_active)
+    RestrictProperties &props,
+    RestrictPropertiesActive &props_active)
 {
   /* Inherit from parent. */
-  props_active->layer_collection_holdout = props_active->object_holdout;
-  props_active->layer_collection_indirect_only = props_active->object_indirect_only;
+  props_active.layer_collection_holdout = props_active.object_holdout;
+  props_active.layer_collection_indirect_only = props_active.object_indirect_only;
 
   outliner_restrict_properties_enable_collection_set(collection_ptr, props, props_active);
 
-  if (props_active->layer_collection_hide_viewport) {
-    props_active->layer_collection_hide_viewport = !RNA_property_boolean_get(
-        layer_collection_ptr, props->layer_collection_hide_viewport);
+  if (props_active.layer_collection_hide_viewport) {
+    props_active.layer_collection_hide_viewport = !RNA_property_boolean_get(
+        layer_collection_ptr, props.layer_collection_hide_viewport);
 
-    if (!props_active->layer_collection_hide_viewport) {
-      props_active->base_hide_viewport = false;
-      props_active->collection_hide_select = false;
-      props_active->object_hide_select = false;
+    if (!props_active.layer_collection_hide_viewport) {
+      props_active.base_hide_viewport = false;
+      props_active.collection_hide_select = false;
+      props_active.object_hide_select = false;
     }
   }
 
-  if (props_active->layer_collection_exclude) {
-    props_active->layer_collection_exclude = !RNA_property_boolean_get(
-        layer_collection_ptr, props->layer_collection_exclude);
+  if (props_active.layer_collection_exclude) {
+    props_active.layer_collection_exclude = !RNA_property_boolean_get(
+        layer_collection_ptr, props.layer_collection_exclude);
 
-    if (!props_active->layer_collection_exclude) {
-      props_active->collection_hide_viewport = false;
-      props_active->collection_hide_select = false;
-      props_active->collection_hide_render = false;
-      props_active->layer_collection_hide_viewport = false;
-      props_active->layer_collection_holdout = false;
-      props_active->layer_collection_indirect_only = false;
+    if (!props_active.layer_collection_exclude) {
+      props_active.collection_hide_viewport = false;
+      props_active.collection_hide_select = false;
+      props_active.collection_hide_render = false;
+      props_active.layer_collection_hide_viewport = false;
+      props_active.layer_collection_holdout = false;
+      props_active.layer_collection_indirect_only = false;
     }
   }
 
   /* Gray out properties overridden by parent collection. */
   const bool holdout = RNA_property_boolean_get(layer_collection_ptr,
-                                                props->layer_collection_holdout);
+                                                props.layer_collection_holdout);
   const bool indirect_only = RNA_property_boolean_get(layer_collection_ptr,
-                                                      props->layer_collection_indirect_only);
+                                                      props.layer_collection_indirect_only);
 
   if (holdout) {
     /* Indirect only has no effect in rendering when holdout is enabled. */
-    props_active->layer_collection_indirect_only = false;
+    props_active.layer_collection_indirect_only = false;
   }
 
-  props_active->object_holdout = props_active->layer_collection_holdout && !holdout;
-  props_active->object_indirect_only = props_active->layer_collection_indirect_only &&
-                                       !indirect_only;
+  props_active.object_holdout = props_active.layer_collection_holdout && !holdout;
+  props_active.object_indirect_only = props_active.layer_collection_indirect_only &&
+                                      !indirect_only;
 }
 
 static bool outliner_restrict_properties_collection_set(Scene *scene,
                                                         TreeElement *te,
-                                                        PointerRNA *collection_ptr,
-                                                        PointerRNA *layer_collection_ptr,
-                                                        RestrictProperties *props,
-                                                        RestrictPropertiesActive *props_active)
+                                                        PointerRNA &collection_ptr,
+                                                        PointerRNA &layer_collection_ptr,
+                                                        RestrictProperties &props,
+                                                        RestrictPropertiesActive &props_active)
 {
-  TreeStoreElem *tselem = TREESTORE(te);
-  LayerCollection *layer_collection = (tselem->type == TSE_LAYER_COLLECTION) ?
+  const TreeStoreElem &tselem = *TREESTORE(te);
+  LayerCollection *layer_collection = (tselem.type == TSE_LAYER_COLLECTION) ?
                                           static_cast<LayerCollection *>(te->directdata) :
                                           nullptr;
-  Collection *collection = outliner_collection_from_tree_element(te);
+  Collection &collection = *outliner_collection_from_tree_element(te);
 
-  if (collection->flag & COLLECTION_IS_MASTER) {
+  if (collection.flag & COLLECTION_IS_MASTER) {
     return false;
   }
 
   /* Create the PointerRNA. */
-  *collection_ptr = RNA_id_pointer_create(&collection->id);
+  collection_ptr = RNA_id_pointer_create(&collection.id);
   if (layer_collection != nullptr) {
-    *layer_collection_ptr = RNA_pointer_create_discrete(
+    layer_collection_ptr = RNA_pointer_create_discrete(
         &scene->id, RNA_LayerCollection, layer_collection);
   }
 
   /* Update the restriction column values for the collection children. */
   if (layer_collection) {
     outliner_restrict_properties_enable_layer_collection_set(
-        layer_collection_ptr, collection_ptr, props, props_active);
+        &layer_collection_ptr, &collection_ptr, props, props_active);
   }
   else {
-    outliner_restrict_properties_enable_collection_set(collection_ptr, props, props_active);
+    outliner_restrict_properties_enable_collection_set(&collection_ptr, props, props_active);
   }
   return true;
 }
@@ -1175,9 +1175,9 @@ static void outliner_draw_restrictbuts(ui::Block *block,
                                        const Main &bmain,
                                        Scene *scene,
                                        ViewLayer *view_layer,
-                                       ARegion *region,
+                                       const ARegion &region,
                                        SpaceOutliner *space_outliner,
-                                       ListBaseT<TreeElement> *lb,
+                                       ListBaseT<TreeElement> &lb,
                                        RestrictPropertiesActive props_active_parent)
 {
   /* Get RNA properties (once for speed). */
@@ -1254,38 +1254,38 @@ static void outliner_draw_restrictbuts(ui::Block *block,
   }
 
   BLI_assert((restrict_column_offset * UI_UNIT_X + V2D_SCROLL_WIDTH) ==
-             outliner_right_columns_width(space_outliner));
+             outliner_right_columns_width(*space_outliner));
 
   /* Create buttons. */
   ui::Button *bt;
 
-  for (TreeElement &te : *lb) {
+  for (TreeElement &te : lb) {
     TreeStoreElem *tselem = TREESTORE(&te);
     RestrictPropertiesActive props_active = props_active_parent;
 
-    if (te.ys + 2 * UI_UNIT_Y >= region->v2d.cur.ymin && te.ys <= region->v2d.cur.ymax) {
+    if (te.ys + 2 * UI_UNIT_Y >= region.v2d.cur.ymin && te.ys <= region.v2d.cur.ymax) {
       if (tselem->type == TSE_R_LAYER &&
           ELEM(space_outliner->outlinevis, SO_SCENES, SO_VIEW_LAYER))
       {
         if (space_outliner->show_restrict_flags & SO_RESTRICT_RENDER) {
           /* View layer render toggle. */
-          ViewLayer *layer = static_cast<ViewLayer *>(te.directdata);
+          ViewLayer &layer = *static_cast<ViewLayer *>(te.directdata);
 
           bt = uiDefIconButBit(block,
                                ui::ButtonType::IconToggleN,
                                VIEW_LAYER_RENDER,
                                ICON_RESTRICT_RENDER_OFF,
-                               int(region->v2d.cur.xmax - restrict_offsets.render),
+                               int(region.v2d.cur.xmax - restrict_offsets.render),
                                te.ys,
                                UI_UNIT_X,
                                UI_UNIT_Y,
-                               &layer->flag,
+                               &layer.flag,
                                0,
                                0,
                                TIP_("Use view layer for rendering"));
-          button_func_set(bt, restrictbutton_r_lay_fn, tselem->id, nullptr);
-          button_flag_enable(bt, ui::BUT_DRAG_LOCK);
-          button_drawflag_enable(bt, ui::BUT_ICON_REVERSE);
+          button_func_set(*bt, restrictbutton_r_lay_fn, tselem->id, nullptr);
+          button_flag_enable(*bt, ui::BUT_DRAG_LOCK);
+          button_drawflag_enable(*bt, ui::BUT_ICON_REVERSE);
         }
       }
       else if (((tselem->type == TSE_SOME_ID) && (te.idcode == ID_OB)) &&
@@ -1294,154 +1294,157 @@ static void outliner_draw_restrictbuts(ui::Block *block,
         /* Don't show restrict columns for children that are not directly inside the collection. */
       }
       else if ((tselem->type == TSE_SOME_ID) && (te.idcode == ID_OB)) {
-        Object *ob = id_cast<Object *>(tselem->id);
-        PointerRNA ptr = RNA_id_pointer_create(&ob->id);
+        Object &ob = *id_cast<Object *>(tselem->id);
+        PointerRNA ptr = RNA_id_pointer_create(&ob.id);
 
         if (space_outliner->show_restrict_flags & SO_RESTRICT_HIDE) {
           BKE_view_layer_synced_ensure(bmain, scene, view_layer);
           Base *base = (te.directdata) ? static_cast<Base *>(te.directdata) :
-                                         BKE_view_layer_base_find(view_layer, ob);
+                                         BKE_view_layer_base_find(*view_layer, &ob);
           if (base) {
             PointerRNA base_ptr = RNA_pointer_create_discrete(&scene->id, RNA_ObjectBase, base);
-            bt = uiDefIconButR_prop(block,
-                                    ui::ButtonType::IconToggle,
-                                    ICON_NONE,
-                                    int(region->v2d.cur.xmax - restrict_offsets.hide),
-                                    te.ys,
-                                    UI_UNIT_X,
-                                    UI_UNIT_Y,
-                                    &base_ptr,
-                                    props.base_hide_viewport,
-                                    -1,
-                                    0,
-                                    0,
-                                    TIP_("Temporarily hide in viewport\n"
-                                         " \u2022 Shift to set children"));
+            bt = &uiDefIconButR_prop(block,
+                                     ui::ButtonType::IconToggle,
+                                     ICON_NONE,
+                                     int(region.v2d.cur.xmax - restrict_offsets.hide),
+                                     te.ys,
+                                     UI_UNIT_X,
+                                     UI_UNIT_Y,
+                                     base_ptr,
+                                     *props.base_hide_viewport,
+                                     -1,
+                                     0,
+                                     0,
+                                     TIP_("Temporarily hide in viewport\n"
+                                          " \u2022 Shift to set children"));
             button_func_set(
-                bt, outliner__base_set_flag_recursive_fn, base, (void *)"hide_viewport");
-            button_flag_enable(bt, ui::BUT_DRAG_LOCK);
+                *bt, outliner__base_set_flag_recursive_fn, base, (void *)"hide_viewport");
+            button_flag_enable(*bt, ui::BUT_DRAG_LOCK);
             if (!props_active.base_hide_viewport) {
-              button_flag_enable(bt, ui::BUT_INACTIVE);
+              button_flag_enable(*bt, ui::BUT_INACTIVE);
             }
           }
         }
 
         if (space_outliner->show_restrict_flags & SO_RESTRICT_SELECT) {
-          bt = uiDefIconButR_prop(block,
-                                  ui::ButtonType::IconToggle,
-                                  ICON_NONE,
-                                  int(region->v2d.cur.xmax - restrict_offsets.select),
-                                  te.ys,
-                                  UI_UNIT_X,
-                                  UI_UNIT_Y,
-                                  &ptr,
-                                  props.object_hide_select,
-                                  -1,
-                                  0,
-                                  0,
-                                  TIP_("Disable selection in viewport\n"
-                                       " \u2022 Shift to set children"));
+          bt = &uiDefIconButR_prop(block,
+                                   ui::ButtonType::IconToggle,
+                                   ICON_NONE,
+                                   int(region.v2d.cur.xmax - restrict_offsets.select),
+                                   te.ys,
+                                   UI_UNIT_X,
+                                   UI_UNIT_Y,
+                                   ptr,
+                                   *props.object_hide_select,
+                                   -1,
+                                   0,
+                                   0,
+                                   TIP_("Disable selection in viewport\n"
+                                        " \u2022 Shift to set children"));
           button_func_set(
-              bt, outliner__object_set_flag_recursive_fn, ob, const_cast<char *>("hide_select"));
-          button_flag_enable(bt, ui::BUT_DRAG_LOCK);
+              *bt, outliner__object_set_flag_recursive_fn, &ob, const_cast<char *>("hide_select"));
+          button_flag_enable(*bt, ui::BUT_DRAG_LOCK);
           if (!props_active.object_hide_select) {
-            button_flag_enable(bt, ui::BUT_INACTIVE);
+            button_flag_enable(*bt, ui::BUT_INACTIVE);
           }
         }
 
         if (space_outliner->show_restrict_flags & SO_RESTRICT_VIEWPORT) {
-          bt = uiDefIconButR_prop(block,
-                                  ui::ButtonType::IconToggle,
-                                  ICON_NONE,
-                                  int(region->v2d.cur.xmax - restrict_offsets.viewport),
-                                  te.ys,
-                                  UI_UNIT_X,
-                                  UI_UNIT_Y,
-                                  &ptr,
-                                  props.object_hide_viewport,
-                                  -1,
-                                  0,
-                                  0,
-                                  TIP_("Globally disable in viewports\n"
-                                       " \u2022 Shift to set children"));
-          button_func_set(bt, outliner__object_set_flag_recursive_fn, ob, (void *)"hide_viewport");
-          button_flag_enable(bt, ui::BUT_DRAG_LOCK);
+          bt = &uiDefIconButR_prop(block,
+                                   ui::ButtonType::IconToggle,
+                                   ICON_NONE,
+                                   int(region.v2d.cur.xmax - restrict_offsets.viewport),
+                                   te.ys,
+                                   UI_UNIT_X,
+                                   UI_UNIT_Y,
+                                   ptr,
+                                   *props.object_hide_viewport,
+                                   -1,
+                                   0,
+                                   0,
+                                   TIP_("Globally disable in viewports\n"
+                                        " \u2022 Shift to set children"));
+          button_func_set(
+              *bt, outliner__object_set_flag_recursive_fn, &ob, (void *)"hide_viewport");
+          button_flag_enable(*bt, ui::BUT_DRAG_LOCK);
           if (!props_active.object_hide_viewport) {
-            button_flag_enable(bt, ui::BUT_INACTIVE);
+            button_flag_enable(*bt, ui::BUT_INACTIVE);
           }
         }
 
         if (space_outliner->show_restrict_flags & SO_RESTRICT_RENDER) {
-          bt = uiDefIconButR_prop(block,
-                                  ui::ButtonType::IconToggle,
-                                  ICON_NONE,
-                                  int(region->v2d.cur.xmax - restrict_offsets.render),
-                                  te.ys,
-                                  UI_UNIT_X,
-                                  UI_UNIT_Y,
-                                  &ptr,
-                                  props.object_hide_render,
-                                  -1,
-                                  0,
-                                  0,
-                                  TIP_("Globally disable in renders\n"
-                                       " \u2022 Shift to set children"));
+          bt = &uiDefIconButR_prop(block,
+                                   ui::ButtonType::IconToggle,
+                                   ICON_NONE,
+                                   int(region.v2d.cur.xmax - restrict_offsets.render),
+                                   te.ys,
+                                   UI_UNIT_X,
+                                   UI_UNIT_Y,
+                                   ptr,
+                                   *props.object_hide_render,
+                                   -1,
+                                   0,
+                                   0,
+                                   TIP_("Globally disable in renders\n"
+                                        " \u2022 Shift to set children"));
           button_func_set(
-              bt, outliner__object_set_flag_recursive_fn, ob, const_cast<char *>("hide_render"));
-          button_flag_enable(bt, ui::BUT_DRAG_LOCK);
+              *bt, outliner__object_set_flag_recursive_fn, &ob, const_cast<char *>("hide_render"));
+          button_flag_enable(*bt, ui::BUT_DRAG_LOCK);
           if (!props_active.object_hide_render) {
-            button_flag_enable(bt, ui::BUT_INACTIVE);
+            button_flag_enable(*bt, ui::BUT_INACTIVE);
           }
         }
 
         if (space_outliner->outlinevis == SO_VIEW_LAYER) {
           if (space_outliner->show_restrict_flags & SO_RESTRICT_HOLDOUT) {
-            bt = uiDefIconButR_prop(block,
-                                    ui::ButtonType::IconToggle,
-                                    ICON_NONE,
-                                    int(region->v2d.cur.xmax - restrict_offsets.holdout),
-                                    te.ys,
-                                    UI_UNIT_X,
-                                    UI_UNIT_Y,
-                                    &ptr,
-                                    props.object_holdout,
-                                    -1,
-                                    0,
-                                    0,
-                                    TIP_("Render object as holdout\n"
-                                         " \u2022 Shift to set children"));
-            button_func_set(
-                bt, outliner__object_set_flag_recursive_fn, ob, const_cast<char *>("is_holdout"));
-            button_flag_enable(bt, ui::BUT_DRAG_LOCK);
+            bt = &uiDefIconButR_prop(block,
+                                     ui::ButtonType::IconToggle,
+                                     ICON_NONE,
+                                     int(region.v2d.cur.xmax - restrict_offsets.holdout),
+                                     te.ys,
+                                     UI_UNIT_X,
+                                     UI_UNIT_Y,
+                                     ptr,
+                                     *props.object_holdout,
+                                     -1,
+                                     0,
+                                     0,
+                                     TIP_("Render object as holdout\n"
+                                          " \u2022 Shift to set children"));
+            button_func_set(*bt,
+                            outliner__object_set_flag_recursive_fn,
+                            &ob,
+                            const_cast<char *>("is_holdout"));
+            button_flag_enable(*bt, ui::BUT_DRAG_LOCK);
             if (!props_active.object_holdout) {
-              button_flag_enable(bt, ui::BUT_INACTIVE);
+              button_flag_enable(*bt, ui::BUT_INACTIVE);
             }
           }
           if (space_outliner->show_restrict_flags & SO_RESTRICT_INDIRECT_ONLY) {
-            if (OB_TYPE_IS_GEOMETRY(ob->type) && ob->type != OB_GREASE_PENCIL) {
-              bt = uiDefIconButR_prop(block,
-                                      ui::ButtonType::IconToggleN,
-                                      ICON_NONE,
-                                      int(region->v2d.cur.xmax - restrict_offsets.indirect_only),
-                                      te.ys,
-                                      UI_UNIT_X,
-                                      UI_UNIT_Y,
-                                      &ptr,
-                                      props.object_indirect_only,
-                                      -1,
-                                      0,
-                                      0,
-                                      TIP_("Object will contribute indirectly as shadows\n"
-                                           " \u2022 Shift to set children"));
-              button_func_set(bt,
+            if (OB_TYPE_IS_GEOMETRY(ob.type) && ob.type != OB_GREASE_PENCIL) {
+              bt = &uiDefIconButR_prop(block,
+                                       ui::ButtonType::IconToggleN,
+                                       ICON_NONE,
+                                       int(region.v2d.cur.xmax - restrict_offsets.indirect_only),
+                                       te.ys,
+                                       UI_UNIT_X,
+                                       UI_UNIT_Y,
+                                       ptr,
+                                       *props.object_indirect_only,
+                                       -1,
+                                       0,
+                                       0,
+                                       TIP_("Object will contribute indirectly as shadows\n"
+                                            " \u2022 Shift to set children"));
+              button_func_set(*bt,
                               outliner__object_set_flag_recursive_fn,
-                              ob,
+                              &ob,
                               const_cast<char *>("visible_camera"));
-              button_flag_enable(bt, ui::BUT_DRAG_LOCK);
+              button_flag_enable(*bt, ui::BUT_DRAG_LOCK);
               if (!props_active.object_indirect_only ||
                   RNA_property_boolean_get(&ptr, props.object_holdout))
               {
-                button_flag_enable(bt, ui::BUT_INACTIVE);
+                button_flag_enable(*bt, ui::BUT_INACTIVE);
               }
             }
           }
@@ -1453,22 +1456,22 @@ static void outliner_draw_restrictbuts(ui::Block *block,
         PointerRNA ptr = RNA_pointer_create_discrete(tselem->id, RNA_Constraint, con);
 
         if (space_outliner->show_restrict_flags & SO_RESTRICT_HIDE) {
-          bt = uiDefIconButR_prop(block,
-                                  ui::ButtonType::IconToggle,
-                                  ICON_NONE,
-                                  int(region->v2d.cur.xmax - restrict_offsets.hide),
-                                  te.ys,
-                                  UI_UNIT_X,
-                                  UI_UNIT_Y,
-                                  &ptr,
-                                  props.constraint_enable,
-                                  -1,
-                                  0,
-                                  0,
-                                  nullptr);
-          button_flag_enable(bt, ui::BUT_DRAG_LOCK);
+          bt = &uiDefIconButR_prop(block,
+                                   ui::ButtonType::IconToggle,
+                                   ICON_NONE,
+                                   int(region.v2d.cur.xmax - restrict_offsets.hide),
+                                   te.ys,
+                                   UI_UNIT_X,
+                                   UI_UNIT_Y,
+                                   ptr,
+                                   *props.constraint_enable,
+                                   -1,
+                                   0,
+                                   0,
+                                   nullptr);
+          button_flag_enable(*bt, ui::BUT_DRAG_LOCK);
           if (!props_active.constraint_enable) {
-            button_flag_enable(bt, ui::BUT_INACTIVE);
+            button_flag_enable(*bt, ui::BUT_INACTIVE);
           }
         }
       }
@@ -1478,90 +1481,90 @@ static void outliner_draw_restrictbuts(ui::Block *block,
         PointerRNA ptr = RNA_pointer_create_discrete(tselem->id, RNA_Modifier, md);
 
         if (space_outliner->show_restrict_flags & SO_RESTRICT_VIEWPORT) {
-          bt = uiDefIconButR_prop(block,
-                                  ui::ButtonType::IconToggle,
-                                  ICON_NONE,
-                                  int(region->v2d.cur.xmax - restrict_offsets.viewport),
-                                  te.ys,
-                                  UI_UNIT_X,
-                                  UI_UNIT_Y,
-                                  &ptr,
-                                  props.modifier_show_viewport,
-                                  -1,
-                                  0,
-                                  0,
-                                  std::nullopt);
-          button_flag_enable(bt, ui::BUT_DRAG_LOCK);
+          bt = &uiDefIconButR_prop(block,
+                                   ui::ButtonType::IconToggle,
+                                   ICON_NONE,
+                                   int(region.v2d.cur.xmax - restrict_offsets.viewport),
+                                   te.ys,
+                                   UI_UNIT_X,
+                                   UI_UNIT_Y,
+                                   ptr,
+                                   *props.modifier_show_viewport,
+                                   -1,
+                                   0,
+                                   0,
+                                   std::nullopt);
+          button_flag_enable(*bt, ui::BUT_DRAG_LOCK);
           if (!props_active.modifier_show_viewport) {
-            button_flag_enable(bt, ui::BUT_INACTIVE);
+            button_flag_enable(*bt, ui::BUT_INACTIVE);
           }
         }
 
         if (space_outliner->show_restrict_flags & SO_RESTRICT_RENDER) {
-          bt = uiDefIconButR_prop(block,
-                                  ui::ButtonType::IconToggle,
-                                  ICON_NONE,
-                                  int(region->v2d.cur.xmax - restrict_offsets.render),
-                                  te.ys,
-                                  UI_UNIT_X,
-                                  UI_UNIT_Y,
-                                  &ptr,
-                                  props.modifier_show_render,
-                                  -1,
-                                  0,
-                                  0,
-                                  std::nullopt);
-          button_flag_enable(bt, ui::BUT_DRAG_LOCK);
+          bt = &uiDefIconButR_prop(block,
+                                   ui::ButtonType::IconToggle,
+                                   ICON_NONE,
+                                   int(region.v2d.cur.xmax - restrict_offsets.render),
+                                   te.ys,
+                                   UI_UNIT_X,
+                                   UI_UNIT_Y,
+                                   ptr,
+                                   *props.modifier_show_render,
+                                   -1,
+                                   0,
+                                   0,
+                                   std::nullopt);
+          button_flag_enable(*bt, ui::BUT_DRAG_LOCK);
           if (!props_active.modifier_show_render) {
-            button_flag_enable(bt, ui::BUT_INACTIVE);
+            button_flag_enable(*bt, ui::BUT_INACTIVE);
           }
         }
       }
       else if (tselem->type == TSE_POSE_CHANNEL) {
         bPoseChannel *pchan = static_cast<bPoseChannel *>(te.directdata);
-        Object *ob = id_cast<Object *>(tselem->id);
-        bArmature *arm = id_cast<bArmature *>(ob->data);
+        Object &ob = *id_cast<Object *>(tselem->id);
+        bArmature &arm = *id_cast<bArmature *>(ob.data);
 
-        PointerRNA ptr = RNA_pointer_create_discrete(&arm->id, RNA_PoseBone, pchan);
+        PointerRNA ptr = RNA_pointer_create_discrete(&arm.id, RNA_PoseBone, pchan);
 
         if (space_outliner->show_restrict_flags & SO_RESTRICT_VIEWPORT) {
-          bt = uiDefIconButR_prop(block,
-                                  ui::ButtonType::IconToggle,
-                                  ICON_NONE,
-                                  int(region->v2d.cur.xmax - restrict_offsets.viewport),
-                                  te.ys,
-                                  UI_UNIT_X,
-                                  UI_UNIT_Y,
-                                  &ptr,
-                                  props.bone_hide_viewport,
-                                  -1,
-                                  0,
-                                  0,
-                                  TIP_("Restrict visibility in the 3D View\n"
-                                       " \u2022 Shift to set children"));
-          button_func_set(bt, restrictbutton_bone_visibility_fn, ob, pchan);
-          button_flag_enable(bt, ui::BUT_DRAG_LOCK);
-          button_drawflag_enable(bt, ui::BUT_ICON_REVERSE);
+          bt = &uiDefIconButR_prop(block,
+                                   ui::ButtonType::IconToggle,
+                                   ICON_NONE,
+                                   int(region.v2d.cur.xmax - restrict_offsets.viewport),
+                                   te.ys,
+                                   UI_UNIT_X,
+                                   UI_UNIT_Y,
+                                   ptr,
+                                   *props.bone_hide_viewport,
+                                   -1,
+                                   0,
+                                   0,
+                                   TIP_("Restrict visibility in the 3D View\n"
+                                        " \u2022 Shift to set children"));
+          button_func_set(*bt, restrictbutton_bone_visibility_fn, &ob, pchan);
+          button_flag_enable(*bt, ui::BUT_DRAG_LOCK);
+          button_drawflag_enable(*bt, ui::BUT_ICON_REVERSE);
         }
 
         if (space_outliner->show_restrict_flags & SO_RESTRICT_SELECT) {
-          Bone *bone = pchan->bone_get(*ob);
+          Bone &bone = *pchan->bone_get(ob);
           bt = uiDefIconButBit(block,
                                ui::ButtonType::IconToggle,
                                BONE_UNSELECTABLE,
                                ICON_RESTRICT_SELECT_OFF,
-                               int(region->v2d.cur.xmax - restrict_offsets.select),
+                               int(region.v2d.cur.xmax - restrict_offsets.select),
                                te.ys,
                                UI_UNIT_X,
                                UI_UNIT_Y,
-                               &bone->flag,
+                               &bone.flag,
                                0,
                                0,
                                TIP_("Restrict selection in the 3D View\n"
                                     " \u2022 Shift to set children"));
-          button_func_set(bt, restrictbutton_bone_select_fn, ob->data, bone);
-          button_flag_enable(bt, ui::BUT_DRAG_LOCK);
-          button_drawflag_enable(bt, ui::BUT_ICON_REVERSE);
+          button_func_set(*bt, restrictbutton_bone_select_fn, ob.data, &bone);
+          button_flag_enable(*bt, ui::BUT_DRAG_LOCK);
+          button_drawflag_enable(*bt, ui::BUT_ICON_REVERSE);
         }
       }
       else if (tselem->type == TSE_EBONE) {
@@ -1573,7 +1576,7 @@ static void outliner_draw_restrictbuts(ui::Block *block,
                                ui::ButtonType::IconToggle,
                                BONE_HIDDEN_A,
                                ICON_RESTRICT_VIEW_OFF,
-                               int(region->v2d.cur.xmax - restrict_offsets.viewport),
+                               int(region.v2d.cur.xmax - restrict_offsets.viewport),
                                te.ys,
                                UI_UNIT_X,
                                UI_UNIT_Y,
@@ -1582,9 +1585,9 @@ static void outliner_draw_restrictbuts(ui::Block *block,
                                0,
                                TIP_("Restrict visibility in the 3D View\n"
                                     " \u2022 Shift to set children"));
-          button_func_set(bt, restrictbutton_ebone_visibility_fn, arm, ebone);
-          button_flag_enable(bt, ui::BUT_DRAG_LOCK);
-          button_drawflag_enable(bt, ui::BUT_ICON_REVERSE);
+          button_func_set(*bt, restrictbutton_ebone_visibility_fn, arm, ebone);
+          button_flag_enable(*bt, ui::BUT_DRAG_LOCK);
+          button_drawflag_enable(*bt, ui::BUT_ICON_REVERSE);
         }
 
         if (space_outliner->show_restrict_flags & SO_RESTRICT_SELECT) {
@@ -1592,7 +1595,7 @@ static void outliner_draw_restrictbuts(ui::Block *block,
                                ui::ButtonType::IconToggle,
                                BONE_UNSELECTABLE,
                                ICON_RESTRICT_SELECT_OFF,
-                               int(region->v2d.cur.xmax - restrict_offsets.select),
+                               int(region.v2d.cur.xmax - restrict_offsets.select),
                                te.ys,
                                UI_UNIT_X,
                                UI_UNIT_Y,
@@ -1601,9 +1604,9 @@ static void outliner_draw_restrictbuts(ui::Block *block,
                                0,
                                TIP_("Restrict selection in the 3D View\n"
                                     " \u2022 Shift to set children"));
-          button_func_set(bt, restrictbutton_ebone_select_fn, arm, ebone);
-          button_flag_enable(bt, ui::BUT_DRAG_LOCK);
-          button_drawflag_enable(bt, ui::BUT_ICON_REVERSE);
+          button_func_set(*bt, restrictbutton_ebone_select_fn, arm, ebone);
+          button_flag_enable(*bt, ui::BUT_DRAG_LOCK);
+          button_drawflag_enable(*bt, ui::BUT_ICON_REVERSE);
         }
       }
       else if (tselem->type == TSE_GP_LAYER) {
@@ -1615,7 +1618,7 @@ static void outliner_draw_restrictbuts(ui::Block *block,
                                ui::ButtonType::IconToggle,
                                GP_LAYER_HIDE,
                                ICON_HIDE_OFF,
-                               int(region->v2d.cur.xmax - restrict_offsets.hide),
+                               int(region.v2d.cur.xmax - restrict_offsets.hide),
                                te.ys,
                                UI_UNIT_X,
                                UI_UNIT_Y,
@@ -1623,9 +1626,9 @@ static void outliner_draw_restrictbuts(ui::Block *block,
                                0,
                                0,
                                TIP_("Restrict visibility in the 3D View"));
-          button_func_set(bt, restrictbutton_gp_layer_flag_fn, id, gpl);
-          button_flag_enable(bt, ui::BUT_DRAG_LOCK);
-          button_drawflag_enable(bt, ui::BUT_ICON_REVERSE);
+          button_func_set(*bt, restrictbutton_gp_layer_flag_fn, id, gpl);
+          button_flag_enable(*bt, ui::BUT_DRAG_LOCK);
+          button_drawflag_enable(*bt, ui::BUT_ICON_REVERSE);
         }
 
         if (space_outliner->show_restrict_flags & SO_RESTRICT_SELECT) {
@@ -1633,7 +1636,7 @@ static void outliner_draw_restrictbuts(ui::Block *block,
                                ui::ButtonType::IconToggle,
                                GP_LAYER_LOCKED,
                                ICON_UNLOCKED,
-                               int(region->v2d.cur.xmax - restrict_offsets.select),
+                               int(region.v2d.cur.xmax - restrict_offsets.select),
                                te.ys,
                                UI_UNIT_X,
                                UI_UNIT_Y,
@@ -1641,8 +1644,8 @@ static void outliner_draw_restrictbuts(ui::Block *block,
                                0,
                                0,
                                TIP_("Restrict editing of strokes and keyframes in this layer"));
-          button_func_set(bt, restrictbutton_gp_layer_flag_fn, id, gpl);
-          button_flag_enable(bt, ui::BUT_DRAG_LOCK);
+          button_func_set(*bt, restrictbutton_gp_layer_flag_fn, id, gpl);
+          button_flag_enable(*bt, ui::BUT_DRAG_LOCK);
         }
       }
       else if (tselem->type == TSE_GREASE_PENCIL_NODE) {
@@ -1660,22 +1663,22 @@ static void outliner_draw_restrictbuts(ui::Block *block,
         }
 
         if (space_outliner->show_restrict_flags & SO_RESTRICT_HIDE) {
-          bt = uiDefIconButR_prop(block,
-                                  ui::ButtonType::IconToggle,
-                                  0,
-                                  int(region->v2d.cur.xmax - restrict_offsets.hide),
-                                  te.ys,
-                                  UI_UNIT_X,
-                                  UI_UNIT_Y,
-                                  &ptr,
-                                  hide_prop,
-                                  -1,
-                                  0,
-                                  0,
-                                  std::nullopt);
-          button_flag_enable(bt, ui::BUT_DRAG_LOCK);
+          bt = &uiDefIconButR_prop(block,
+                                   ui::ButtonType::IconToggle,
+                                   0,
+                                   int(region.v2d.cur.xmax - restrict_offsets.hide),
+                                   te.ys,
+                                   UI_UNIT_X,
+                                   UI_UNIT_Y,
+                                   ptr,
+                                   *hide_prop,
+                                   -1,
+                                   0,
+                                   0,
+                                   std::nullopt);
+          button_flag_enable(*bt, ui::BUT_DRAG_LOCK);
           if (node.parent_group() && !node.parent_group()->is_visible()) {
-            button_flag_enable(bt, ui::BUT_INACTIVE);
+            button_flag_enable(*bt, ui::BUT_INACTIVE);
           }
         }
       }
@@ -1684,7 +1687,7 @@ static void outliner_draw_restrictbuts(ui::Block *block,
         PointerRNA layer_collection_ptr;
 
         if (outliner_restrict_properties_collection_set(
-                scene, &te, &collection_ptr, &layer_collection_ptr, &props, &props_active))
+                scene, &te, collection_ptr, layer_collection_ptr, props, props_active))
         {
 
           LayerCollection *layer_collection = (tselem->type == TSE_LAYER_COLLECTION) ?
@@ -1694,89 +1697,90 @@ static void outliner_draw_restrictbuts(ui::Block *block,
 
           if (layer_collection != nullptr) {
             if (space_outliner->show_restrict_flags & SO_RESTRICT_ENABLE) {
-              bt = uiDefIconButR_prop(block,
-                                      ui::ButtonType::IconToggle,
-                                      ICON_NONE,
-                                      int(region->v2d.cur.xmax) - restrict_offsets.enable,
-                                      te.ys,
-                                      UI_UNIT_X,
-                                      UI_UNIT_Y,
-                                      &layer_collection_ptr,
-                                      props.layer_collection_exclude,
-                                      -1,
-                                      0,
-                                      0,
-                                      std::nullopt);
-              button_func_set(bt,
+              bt = &uiDefIconButR_prop(block,
+                                       ui::ButtonType::IconToggle,
+                                       ICON_NONE,
+                                       int(region.v2d.cur.xmax) - restrict_offsets.enable,
+                                       te.ys,
+                                       UI_UNIT_X,
+                                       UI_UNIT_Y,
+                                       layer_collection_ptr,
+                                       *props.layer_collection_exclude,
+                                       -1,
+                                       0,
+                                       0,
+                                       std::nullopt);
+              button_func_set(*bt,
                               view_layer__layer_collection_set_flag_recursive_fn,
                               layer_collection,
                               const_cast<char *>("exclude"));
-              button_flag_enable(bt, ui::BUT_DRAG_LOCK);
+              button_flag_enable(*bt, ui::BUT_DRAG_LOCK);
             }
 
             if (space_outliner->show_restrict_flags & SO_RESTRICT_HIDE) {
-              bt = uiDefIconButR_prop(block,
-                                      ui::ButtonType::IconToggle,
-                                      ICON_NONE,
-                                      int(region->v2d.cur.xmax - restrict_offsets.hide),
-                                      te.ys,
-                                      UI_UNIT_X,
-                                      UI_UNIT_Y,
-                                      &layer_collection_ptr,
-                                      props.layer_collection_hide_viewport,
-                                      -1,
-                                      0,
-                                      0,
-                                      TIP_("Temporarily hide in viewport\n"
-                                           " \u2022 Ctrl to isolate collection\n"
-                                           " \u2022 Shift to set inside collections and objects"));
-              button_func_set(bt,
+              bt = &uiDefIconButR_prop(
+                  block,
+                  ui::ButtonType::IconToggle,
+                  ICON_NONE,
+                  int(region.v2d.cur.xmax - restrict_offsets.hide),
+                  te.ys,
+                  UI_UNIT_X,
+                  UI_UNIT_Y,
+                  layer_collection_ptr,
+                  *props.layer_collection_hide_viewport,
+                  -1,
+                  0,
+                  0,
+                  TIP_("Temporarily hide in viewport\n"
+                       " \u2022 Ctrl to isolate collection\n"
+                       " \u2022 Shift to set inside collections and objects"));
+              button_func_set(*bt,
                               view_layer__layer_collection_set_flag_recursive_fn,
                               layer_collection,
                               const_cast<char *>("hide_viewport"));
-              button_flag_enable(bt, ui::BUT_DRAG_LOCK);
+              button_flag_enable(*bt, ui::BUT_DRAG_LOCK);
               if (!props_active.layer_collection_hide_viewport) {
-                button_flag_enable(bt, ui::BUT_INACTIVE);
+                button_flag_enable(*bt, ui::BUT_INACTIVE);
               }
             }
 
             if (space_outliner->show_restrict_flags & SO_RESTRICT_HOLDOUT) {
-              bt = uiDefIconButR_prop(block,
-                                      ui::ButtonType::IconToggle,
-                                      ICON_NONE,
-                                      int(region->v2d.cur.xmax - restrict_offsets.holdout),
-                                      te.ys,
-                                      UI_UNIT_X,
-                                      UI_UNIT_Y,
-                                      &layer_collection_ptr,
-                                      props.layer_collection_holdout,
-                                      -1,
-                                      0,
-                                      0,
-                                      TIP_("Mask out objects in collection from view layer\n"
-                                           " \u2022 Ctrl to isolate collection\n"
-                                           " \u2022 Shift to set inside collections"));
-              button_func_set(bt,
+              bt = &uiDefIconButR_prop(block,
+                                       ui::ButtonType::IconToggle,
+                                       ICON_NONE,
+                                       int(region.v2d.cur.xmax - restrict_offsets.holdout),
+                                       te.ys,
+                                       UI_UNIT_X,
+                                       UI_UNIT_Y,
+                                       layer_collection_ptr,
+                                       *props.layer_collection_holdout,
+                                       -1,
+                                       0,
+                                       0,
+                                       TIP_("Mask out objects in collection from view layer\n"
+                                            " \u2022 Ctrl to isolate collection\n"
+                                            " \u2022 Shift to set inside collections"));
+              button_func_set(*bt,
                               view_layer__layer_collection_set_flag_recursive_fn,
                               layer_collection,
                               const_cast<char *>("holdout"));
-              button_flag_enable(bt, ui::BUT_DRAG_LOCK);
+              button_flag_enable(*bt, ui::BUT_DRAG_LOCK);
               if (!props_active.layer_collection_holdout) {
-                button_flag_enable(bt, ui::BUT_INACTIVE);
+                button_flag_enable(*bt, ui::BUT_INACTIVE);
               }
             }
 
             if (space_outliner->show_restrict_flags & SO_RESTRICT_INDIRECT_ONLY) {
-              bt = uiDefIconButR_prop(
+              bt = &uiDefIconButR_prop(
                   block,
                   ui::ButtonType::IconToggle,
                   ICON_NONE,
-                  int(region->v2d.cur.xmax - restrict_offsets.indirect_only),
+                  int(region.v2d.cur.xmax - restrict_offsets.indirect_only),
                   te.ys,
                   UI_UNIT_X,
                   UI_UNIT_Y,
-                  &layer_collection_ptr,
-                  props.layer_collection_indirect_only,
+                  layer_collection_ptr,
+                  *props.layer_collection_indirect_only,
                   -1,
                   0,
                   0,
@@ -1784,116 +1788,116 @@ static void outliner_draw_restrictbuts(ui::Block *block,
                        "reflections) in the view layer\n"
                        " \u2022 Ctrl to isolate collection\n"
                        " \u2022 Shift to set inside collections"));
-              button_func_set(bt,
+              button_func_set(*bt,
                               view_layer__layer_collection_set_flag_recursive_fn,
                               layer_collection,
                               const_cast<char *>("indirect_only"));
-              button_flag_enable(bt, ui::BUT_DRAG_LOCK);
+              button_flag_enable(*bt, ui::BUT_DRAG_LOCK);
               if (!props_active.layer_collection_indirect_only) {
-                button_flag_enable(bt, ui::BUT_INACTIVE);
+                button_flag_enable(*bt, ui::BUT_INACTIVE);
               }
             }
           }
 
           if (space_outliner->show_restrict_flags & SO_RESTRICT_VIEWPORT) {
-            bt = uiDefIconButR_prop(block,
-                                    ui::ButtonType::IconToggle,
-                                    ICON_NONE,
-                                    int(region->v2d.cur.xmax - restrict_offsets.viewport),
-                                    te.ys,
-                                    UI_UNIT_X,
-                                    UI_UNIT_Y,
-                                    &collection_ptr,
-                                    props.collection_hide_viewport,
-                                    -1,
-                                    0,
-                                    0,
-                                    TIP_("Globally disable in viewports\n"
-                                         " \u2022 Ctrl to isolate collection\n"
-                                         " \u2022 Shift to set inside collections and objects"));
+            bt = &uiDefIconButR_prop(block,
+                                     ui::ButtonType::IconToggle,
+                                     ICON_NONE,
+                                     int(region.v2d.cur.xmax - restrict_offsets.viewport),
+                                     te.ys,
+                                     UI_UNIT_X,
+                                     UI_UNIT_Y,
+                                     collection_ptr,
+                                     *props.collection_hide_viewport,
+                                     -1,
+                                     0,
+                                     0,
+                                     TIP_("Globally disable in viewports\n"
+                                          " \u2022 Ctrl to isolate collection\n"
+                                          " \u2022 Shift to set inside collections and objects"));
             if (layer_collection != nullptr) {
-              button_func_set(bt,
+              button_func_set(*bt,
                               view_layer__collection_set_flag_recursive_fn,
                               layer_collection,
                               const_cast<char *>("hide_viewport"));
             }
             else {
-              button_func_set(bt,
+              button_func_set(*bt,
                               scenes__collection_set_flag_recursive_fn,
                               collection,
                               const_cast<char *>("hide_viewport"));
             }
-            button_flag_enable(bt, ui::BUT_DRAG_LOCK);
+            button_flag_enable(*bt, ui::BUT_DRAG_LOCK);
             if (!props_active.collection_hide_viewport) {
-              button_flag_enable(bt, ui::BUT_INACTIVE);
+              button_flag_enable(*bt, ui::BUT_INACTIVE);
             }
           }
 
           if (space_outliner->show_restrict_flags & SO_RESTRICT_RENDER) {
-            bt = uiDefIconButR_prop(block,
-                                    ui::ButtonType::IconToggle,
-                                    ICON_NONE,
-                                    int(region->v2d.cur.xmax - restrict_offsets.render),
-                                    te.ys,
-                                    UI_UNIT_X,
-                                    UI_UNIT_Y,
-                                    &collection_ptr,
-                                    props.collection_hide_render,
-                                    -1,
-                                    0,
-                                    0,
-                                    TIP_("Globally disable in renders\n"
-                                         " \u2022 Ctrl to isolate collection\n"
-                                         " \u2022 Shift to set inside collections and objects"));
+            bt = &uiDefIconButR_prop(block,
+                                     ui::ButtonType::IconToggle,
+                                     ICON_NONE,
+                                     int(region.v2d.cur.xmax - restrict_offsets.render),
+                                     te.ys,
+                                     UI_UNIT_X,
+                                     UI_UNIT_Y,
+                                     collection_ptr,
+                                     *props.collection_hide_render,
+                                     -1,
+                                     0,
+                                     0,
+                                     TIP_("Globally disable in renders\n"
+                                          " \u2022 Ctrl to isolate collection\n"
+                                          " \u2022 Shift to set inside collections and objects"));
             if (layer_collection != nullptr) {
-              button_func_set(bt,
+              button_func_set(*bt,
                               view_layer__collection_set_flag_recursive_fn,
                               layer_collection,
                               const_cast<char *>("hide_render"));
             }
             else {
-              button_func_set(bt,
+              button_func_set(*bt,
                               scenes__collection_set_flag_recursive_fn,
                               collection,
                               const_cast<char *>("hide_render"));
             }
-            button_flag_enable(bt, ui::BUT_DRAG_LOCK);
+            button_flag_enable(*bt, ui::BUT_DRAG_LOCK);
             if (!props_active.collection_hide_render) {
-              button_flag_enable(bt, ui::BUT_INACTIVE);
+              button_flag_enable(*bt, ui::BUT_INACTIVE);
             }
           }
 
           if (space_outliner->show_restrict_flags & SO_RESTRICT_SELECT) {
-            bt = uiDefIconButR_prop(block,
-                                    ui::ButtonType::IconToggle,
-                                    ICON_NONE,
-                                    int(region->v2d.cur.xmax - restrict_offsets.select),
-                                    te.ys,
-                                    UI_UNIT_X,
-                                    UI_UNIT_Y,
-                                    &collection_ptr,
-                                    props.collection_hide_select,
-                                    -1,
-                                    0,
-                                    0,
-                                    TIP_("Disable selection in viewport\n"
-                                         " \u2022 Ctrl to isolate collection\n"
-                                         " \u2022 Shift to set inside collections and objects"));
+            bt = &uiDefIconButR_prop(block,
+                                     ui::ButtonType::IconToggle,
+                                     ICON_NONE,
+                                     int(region.v2d.cur.xmax - restrict_offsets.select),
+                                     te.ys,
+                                     UI_UNIT_X,
+                                     UI_UNIT_Y,
+                                     collection_ptr,
+                                     *props.collection_hide_select,
+                                     -1,
+                                     0,
+                                     0,
+                                     TIP_("Disable selection in viewport\n"
+                                          " \u2022 Ctrl to isolate collection\n"
+                                          " \u2022 Shift to set inside collections and objects"));
             if (layer_collection != nullptr) {
-              button_func_set(bt,
+              button_func_set(*bt,
                               view_layer__collection_set_flag_recursive_fn,
                               layer_collection,
                               const_cast<char *>("hide_select"));
             }
             else {
-              button_func_set(bt,
+              button_func_set(*bt,
                               scenes__collection_set_flag_recursive_fn,
                               collection,
                               const_cast<char *>("hide_select"));
             }
-            button_flag_enable(bt, ui::BUT_DRAG_LOCK);
+            button_flag_enable(*bt, ui::BUT_DRAG_LOCK);
             if (!props_active.collection_hide_select) {
-              button_flag_enable(bt, ui::BUT_INACTIVE);
+              button_flag_enable(*bt, ui::BUT_INACTIVE);
             }
           }
         }
@@ -1903,12 +1907,12 @@ static void outliner_draw_restrictbuts(ui::Block *block,
       PointerRNA collection_ptr;
       PointerRNA layer_collection_ptr;
       outliner_restrict_properties_collection_set(
-          scene, &te, &collection_ptr, &layer_collection_ptr, &props, &props_active);
+          scene, &te, collection_ptr, layer_collection_ptr, props, props_active);
     }
 
     if (TSELEM_OPEN(tselem, space_outliner)) {
       outliner_draw_restrictbuts(
-          block, bmain, scene, view_layer, region, space_outliner, &te.subtree, props_active);
+          block, bmain, scene, view_layer, region, space_outliner, te.subtree, props_active);
     }
   }
 }
@@ -1921,10 +1925,10 @@ struct UserTooltip_Store {
 
 static std::string user_tooltip_func(bContext * /*C*/, void *argN, const StringRef /*tip*/)
 {
-  const UserTooltip_Store *arg = static_cast<UserTooltip_Store *>(argN);
-  const bool has_fake_user = arg->has_fake_user;
-  const bool is_linked = arg->is_linked;
-  const int real_users = arg->real_users;
+  const UserTooltip_Store &arg = *static_cast<UserTooltip_Store *>(argN);
+  const bool has_fake_user = arg.has_fake_user;
+  const bool is_linked = arg.is_linked;
+  const int real_users = arg.real_users;
 
   if (has_fake_user) {
     return is_linked ? TIP_("Item is protected from deletion") :
@@ -1942,15 +1946,15 @@ static std::string user_tooltip_func(bContext * /*C*/, void *argN, const StringR
 }
 
 static void outliner_draw_userbuts(ui::Block *block,
-                                   const ARegion *region,
-                                   const SpaceOutliner *space_outliner)
+                                   const ARegion &region,
+                                   const SpaceOutliner &space_outliner)
 {
-  const int xmax_offset = ELEM(space_outliner->outlinevis, SO_VIEW_LAYER, SO_SCENES) ?
+  const int xmax_offset = ELEM(space_outliner.outlinevis, SO_VIEW_LAYER, SO_SCENES) ?
                               int(UI_UNIT_X + V2D_SCROLL_WIDTH) :
                               int(OL_TOG_USER_BUTS_USERS);
 
-  tree_iterator::all_open(*space_outliner, [&](const TreeElement *te) {
-    if (!outliner_is_element_in_view(te, &region->v2d)) {
+  tree_iterator::all_open(space_outliner, [&](const TreeElement *te) {
+    if (!outliner_is_element_in_view(*te, region.v2d)) {
       return;
     }
 
@@ -1974,33 +1978,33 @@ static void outliner_draw_userbuts(ui::Block *block,
     BLI_str_format_integer_unit(overlay, id->us);
 
     if (is_object) {
-      bt = uiDefBut(block,
-                    ui::ButtonType::But,
-                    overlay,
-                    int(region->v2d.cur.xmax - xmax_offset),
-                    te->ys,
-                    UI_UNIT_X,
-                    UI_UNIT_Y,
-                    nullptr,
-                    0.0,
-                    0.0,
-                    TIP_("Number of users"));
+      bt = &uiDefBut(block,
+                     ui::ButtonType::But,
+                     overlay,
+                     int(region.v2d.cur.xmax - xmax_offset),
+                     te->ys,
+                     UI_UNIT_X,
+                     UI_UNIT_Y,
+                     nullptr,
+                     0.0,
+                     0.0,
+                     TIP_("Number of users"));
     }
     else {
       PointerRNA idptr = RNA_id_pointer_create(id);
-      bt = uiDefIconButR(block,
-                         ui::ButtonType::IconToggle,
-                         ICON_FAKE_USER_OFF,
-                         int(region->v2d.cur.xmax - xmax_offset),
-                         te->ys,
-                         UI_UNIT_X,
-                         UI_UNIT_Y,
-                         &idptr,
-                         "use_fake_user",
-                         -1,
-                         0,
-                         0,
-                         nullptr);
+      bt = &uiDefIconButR(block,
+                          ui::ButtonType::IconToggle,
+                          ICON_FAKE_USER_OFF,
+                          int(region.v2d.cur.xmax - xmax_offset),
+                          te->ys,
+                          UI_UNIT_X,
+                          UI_UNIT_Y,
+                          &idptr,
+                          "use_fake_user",
+                          -1,
+                          0,
+                          0,
+                          nullptr);
 
       UserTooltip_Store *tip_arg = MEM_new_uninitialized<UserTooltip_Store>(__func__);
       tip_arg->has_fake_user = has_fake_user;
@@ -2009,29 +2013,29 @@ static void outliner_draw_userbuts(ui::Block *block,
       button_func_tooltip_set(bt, user_tooltip_func, tip_arg);
 
       if (is_linked) {
-        blender::ui::button_disable(bt,
+        blender::ui::button_disable(*bt,
                                     "Cannot edit fake user on a linked datablock, consider "
                                     "referencing it through a Custom Property");
       }
       else {
         /* Allow _inaccurate_ dragging over multiple toggles. */
-        button_flag_enable(bt, ui::BUT_DRAG_LOCK);
+        button_flag_enable(*bt, ui::BUT_DRAG_LOCK);
       }
 
       if (!real_users && !has_fake_user) {
         uchar overlay_color[4];
         ui::theme::get_color_4ubv(TH_REDALERT, overlay_color);
-        button_icon_indicator_color_set(bt, overlay_color);
+        button_icon_indicator_color_set(*bt, overlay_color);
       }
-      button_icon_indicator_set(bt, overlay);
+      button_icon_indicator_set(*bt, overlay);
     }
   });
 }
 
 static void outliner_draw_overrides_rna_buts(ui::Block *block,
-                                             const ARegion *region,
+                                             const ARegion &region,
                                              const SpaceOutliner *space_outliner,
-                                             const ListBaseT<TreeElement> *lb,
+                                             const ListBaseT<TreeElement> &lb,
                                              const int x)
 {
   const float pad_x = 2.0f * UI_SCALE_FAC;
@@ -2039,13 +2043,13 @@ static void outliner_draw_overrides_rna_buts(ui::Block *block,
   const float item_max_width = round_fl_to_int(OL_RNA_COL_SIZEX - 2 * pad_x);
   const float item_height = round_fl_to_int(UI_UNIT_Y - 2.0f * pad_y);
 
-  for (const TreeElement &te : *lb) {
+  for (const TreeElement &te : lb) {
     const TreeStoreElem *tselem = TREESTORE(&te);
     if (TSELEM_OPEN(tselem, space_outliner)) {
-      outliner_draw_overrides_rna_buts(block, region, space_outliner, &te.subtree, x);
+      outliner_draw_overrides_rna_buts(block, region, space_outliner, te.subtree, x);
     }
 
-    if (!outliner_is_element_in_view(&te, &region->v2d)) {
+    if (!outliner_is_element_in_view(te, region.v2d)) {
       continue;
     }
     TreeElementOverridesProperty *override_elem = tree_element_cast<TreeElementOverridesProperty>(
@@ -2055,7 +2059,7 @@ static void outliner_draw_overrides_rna_buts(ui::Block *block,
     }
 
     if (!override_elem->is_rna_path_valid) {
-      ui::Button *but = uiDefBut(block,
+      ui::Button &but = uiDefBut(block,
                                  ui::ButtonType::Label,
                                  override_elem->rna_path,
                                  x + pad_x,
@@ -2092,20 +2096,20 @@ static void outliner_draw_overrides_rna_buts(ui::Block *block,
     }
 
     PointerRNA *ptr = &override_elem->override_rna_ptr;
-    PropertyRNA *prop = &override_elem->override_rna_prop;
+    PropertyRNA &prop = override_elem->override_rna_prop;
     const PropertyType prop_type = RNA_property_type(prop);
 
-    ui::Button *auto_but = uiDefAutoButR(block,
-                                         ptr,
-                                         prop,
-                                         -1,
-                                         (prop_type == PROP_ENUM) ? std::nullopt :
-                                                                    std::optional(""),
-                                         ICON_NONE,
-                                         x + pad_x,
-                                         te.ys + pad_y,
-                                         item_max_width,
-                                         item_height);
+    const ui::Button *auto_but = uiDefAutoButR(block,
+                                               ptr,
+                                               prop,
+                                               -1,
+                                               (prop_type == PROP_ENUM) ? std::nullopt :
+                                                                          std::optional(""),
+                                               ICON_NONE,
+                                               x + pad_x,
+                                               te.ys + pad_y,
+                                               item_max_width,
+                                               item_height);
     /* Added the button successfully, nothing else to do. Otherwise, cases for multiple buttons
      * need to be handled. */
     if (auto_but) {
@@ -2121,7 +2125,7 @@ static void outliner_draw_overrides_rna_buts(ui::Block *block,
   }
 }
 
-static bool outliner_but_identity_cmp_context_id_fn(const ui::Button *a, const ui::Button *b)
+static bool outliner_but_identity_cmp_context_id_fn(const ui::Button &a, const ui::Button &b)
 {
   const std::optional<int64_t> session_uid_a = button_context_int_get(a, "session_uid");
   const std::optional<int64_t> session_uid_b = button_context_int_get(b, "session_uid");
@@ -2132,20 +2136,20 @@ static bool outliner_but_identity_cmp_context_id_fn(const ui::Button *a, const u
   return session_uid_a == session_uid_b;
 }
 
-static void outliner_draw_overrides_restrictbuts(Main *bmain,
+static void outliner_draw_overrides_restrictbuts(const Main *bmain,
                                                  ui::Block *block,
-                                                 const ARegion *region,
+                                                 const ARegion &region,
                                                  const SpaceOutliner *space_outliner,
-                                                 const ListBaseT<TreeElement> *lb,
+                                                 const ListBaseT<TreeElement> &lb,
                                                  const int x)
 {
-  for (const TreeElement &te : *lb) {
+  for (const TreeElement &te : lb) {
     const TreeStoreElem *tselem = TREESTORE(&te);
     if (TSELEM_OPEN(tselem, space_outliner)) {
-      outliner_draw_overrides_restrictbuts(bmain, block, region, space_outliner, &te.subtree, x);
+      outliner_draw_overrides_restrictbuts(bmain, block, region, space_outliner, te.subtree, x);
     }
 
-    if (!outliner_is_element_in_view(&te, &region->v2d)) {
+    if (!outliner_is_element_in_view(te, region.v2d)) {
       continue;
     }
     TreeElementID *te_id = tree_element_cast<TreeElementID>(&te);
@@ -2166,7 +2170,7 @@ static void outliner_draw_overrides_restrictbuts(Main *bmain,
     const bool is_system_override = BKE_lib_override_library_is_system_defined(bmain, &id);
     const BIFIconID icon = is_system_override ? ICON_LIBRARY_DATA_OVERRIDE_NONEDITABLE :
                                                 ICON_LIBRARY_DATA_OVERRIDE;
-    ui::Button *but = uiDefIconButO(block,
+    ui::Button &but = uiDefIconButO(block,
                                     ui::ButtonType::But,
                                     "ED_OT_lib_id_override_editable_toggle",
                                     wm::OpCallContext::ExecDefault,
@@ -2178,19 +2182,19 @@ static void outliner_draw_overrides_restrictbuts(Main *bmain,
                                     "");
     /* "id" is used by the operator #ED_OT_lib_id_override_editable_toggle. */
     PointerRNA idptr = RNA_id_pointer_create(&id);
-    button_context_ptr_set(block, but, "id", &idptr);
+    button_context_ptr_set(*block, but, "id", idptr);
 
     /* "session_uid" is used to compare buttons (in redraws). */
-    button_context_int_set(block, but, "session_uid", id.session_uid);
+    button_context_int_set(*block, but, "session_uid", id.session_uid);
     button_func_identity_compare_set(but, outliner_but_identity_cmp_context_id_fn);
 
     button_flag_enable(but, ui::BUT_DRAG_LOCK);
   }
 }
 
-static void outliner_draw_separator(ARegion *region, const int x)
+static void outliner_draw_separator(const ARegion &region, const int x)
 {
-  View2D *v2d = &region->v2d;
+  const View2D &v2d = region.v2d;
 
   GPU_line_width(1.0f);
 
@@ -2200,8 +2204,8 @@ static void outliner_draw_separator(ARegion *region, const int x)
 
   immBegin(GPU_PRIM_LINES, 2);
 
-  immVertex2f(pos, x, v2d->cur.ymax);
-  immVertex2f(pos, x, v2d->cur.ymin);
+  immVertex2f(pos, x, v2d.cur.ymax);
+  immVertex2f(pos, x, v2d.cur.ymin);
 
   immEnd();
 
@@ -2209,29 +2213,30 @@ static void outliner_draw_separator(ARegion *region, const int x)
 }
 
 static void outliner_draw_rnabuts(ui::Block *block,
-                                  ARegion *region,
+                                  const ARegion &region,
                                   SpaceOutliner *space_outliner,
                                   int sizex)
 {
   PointerRNA ptr;
   PropertyRNA *prop;
 
-  tree_iterator::all_open(*space_outliner, [&](TreeElement *te) {
-    TreeStoreElem *tselem = TREESTORE(te);
+  tree_iterator::all_open(*space_outliner, [&](const TreeElement *te) {
+    const TreeStoreElem *tselem = TREESTORE(te);
 
-    if (!outliner_is_element_in_view(te, &region->v2d)) {
+    if (!outliner_is_element_in_view(*te, region.v2d)) {
       return;
     }
 
-    if (TreeElementRNAProperty *te_rna_prop = tree_element_cast<TreeElementRNAProperty>(te)) {
+    if (const TreeElementRNAProperty *te_rna_prop = tree_element_cast<TreeElementRNAProperty>(te))
+    {
       ptr = te_rna_prop->get_pointer_rna();
       prop = te_rna_prop->get_property_rna();
 
       if (!TSELEM_OPEN(tselem, space_outliner)) {
-        if (RNA_property_type(prop) == PROP_POINTER) {
+        if (RNA_property_type(*prop) == PROP_POINTER) {
           ui::Button *but = uiDefAutoButR(block,
                                           &ptr,
-                                          prop,
+                                          *prop,
                                           -1,
                                           "",
                                           ICON_NONE,
@@ -2239,12 +2244,12 @@ static void outliner_draw_rnabuts(ui::Block *block,
                                           te->ys,
                                           OL_RNA_COL_SIZEX,
                                           UI_UNIT_Y - 1);
-          button_flag_enable(but, ui::BUT_DISABLED);
+          button_flag_enable(*but, ui::BUT_DISABLED);
         }
-        else if (RNA_property_type(prop) == PROP_ENUM) {
+        else if (RNA_property_type(*prop) == PROP_ENUM) {
           uiDefAutoButR(block,
                         &ptr,
-                        prop,
+                        *prop,
                         -1,
                         std::nullopt,
                         ICON_NONE,
@@ -2256,7 +2261,7 @@ static void outliner_draw_rnabuts(ui::Block *block,
         else {
           uiDefAutoButR(block,
                         &ptr,
-                        prop,
+                        *prop,
                         -1,
                         "",
                         ICON_NONE,
@@ -2267,7 +2272,7 @@ static void outliner_draw_rnabuts(ui::Block *block,
         }
       }
     }
-    else if (TreeElementRNAArrayElement *te_rna_array_elem =
+    else if (const TreeElementRNAArrayElement *te_rna_array_elem =
                  tree_element_cast<TreeElementRNAArrayElement>(te))
     {
       ptr = te_rna_array_elem->get_pointer_rna();
@@ -2275,7 +2280,7 @@ static void outliner_draw_rnabuts(ui::Block *block,
 
       uiDefAutoButR(block,
                     &ptr,
-                    prop,
+                    *prop,
                     te->index,
                     "",
                     ICON_NONE,
@@ -2287,9 +2292,9 @@ static void outliner_draw_rnabuts(ui::Block *block,
   });
 }
 
-static void outliner_buttons(const bContext *C,
-                             ui::Block *block,
-                             ARegion *region,
+static void outliner_buttons(const bContext &C,
+                             ui::Block &block,
+                             ARegion &region,
                              const float restrict_column_width,
                              TreeElement *te)
 {
@@ -2316,29 +2321,29 @@ static void outliner_buttons(const bContext *C,
   }
 
   spx = te->xs + 1.8f * UI_UNIT_X;
-  dx = region->v2d.cur.xmax - (spx + restrict_column_width + 0.2f * UI_UNIT_X);
+  dx = region.v2d.cur.xmax - (spx + restrict_column_width + 0.2f * UI_UNIT_X);
 
-  bt = uiDefBut(block,
-                ui::ButtonType::Text,
-                "",
-                spx,
-                te->ys,
-                dx,
-                UI_UNIT_Y - 1,
-                (void *)te->name,
-                1.0,
-                float(len),
-                "");
+  bt = &uiDefBut(&block,
+                 ui::ButtonType::Text,
+                 "",
+                 spx,
+                 te->ys,
+                 dx,
+                 UI_UNIT_Y - 1,
+                 (void *)te->name,
+                 1.0,
+                 float(len),
+                 "");
   /* Handle undo through the #template_id_cb set below. Default undo handling from the button
    * code (see #apply_but_undo) would not work here, as the new name is not yet applied to the
    * ID. */
-  button_flag_disable(bt, ui::BUT_UNDO);
-  text_button_func_rename_set(bt, [tselem](bContext &C, StringRefNull oldname) {
-    namebutton_fn(&C, tselem, oldname.c_str());
+  button_flag_disable(*bt, ui::BUT_UNDO);
+  text_button_func_rename_set(*bt, [tselem](bContext &C, StringRefNull oldname) {
+    namebutton_fn(C, tselem, oldname.c_str());
   });
 
   /* Returns false if button got removed. */
-  if (false == button_active_only(C, region, block, bt)) {
+  if (false == button_active_only(&C, &region, block, bt)) {
     tselem->flag &= ~TSE_TEXTBUT;
 
     /* Bad! (notifier within draw) without this, we don't get a refresh. */
@@ -2348,12 +2353,12 @@ static void outliner_buttons(const bContext *C,
 
 static void outliner_mode_toggle_fn(bContext *C, void *tselem_poin, void * /*arg2*/)
 {
-  SpaceOutliner *space_outliner = CTX_wm_space_outliner(C);
+  SpaceOutliner &space_outliner = *CTX_wm_space_outliner(*C);
   TreeStoreElem *tselem = static_cast<TreeStoreElem *>(tselem_poin);
   TreeViewContext tvc;
-  outliner_viewcontext_init(C, &tvc);
+  outliner_viewcontext_init(*C, tvc);
 
-  TreeElement *te = outliner_find_tree_element(&space_outliner->runtime->tree, tselem);
+  TreeElement *te = outliner_find_tree_element(space_outliner.runtime->tree, tselem);
   if (!te) {
     return;
   }
@@ -2361,11 +2366,11 @@ static void outliner_mode_toggle_fn(bContext *C, void *tselem_poin, void * /*arg
   /* Check that the item is actually an object. */
   BLI_assert(tselem->id != nullptr && GS(tselem->id->name) == ID_OB);
 
-  Object *ob = id_cast<Object *>(tselem->id);
-  const bool object_data_shared = (ob->data == tvc.obact->data);
+  const Object &ob = *id_cast<Object *>(tselem->id);
+  const bool object_data_shared = (ob.data == tvc.obact->data);
 
-  wmWindow *win = CTX_wm_window(C);
-  const bool do_extend = (win->runtime->eventstate->modifier & KM_CTRL) && !object_data_shared;
+  const wmWindow &win = *CTX_wm_window(*C);
+  const bool do_extend = (win.runtime->eventstate->modifier & KM_CTRL) && !object_data_shared;
   outliner_item_mode_toggle(C, tvc, te, do_extend);
 }
 
@@ -2375,30 +2380,30 @@ static void outliner_draw_mode_column_toggle(ui::Block *block,
                                              TreeElement *te,
                                              const bool lock_object_modes)
 {
-  TreeStoreElem *tselem = TREESTORE(te);
-  if ((tselem->type != TSE_SOME_ID) || (te->idcode != ID_OB)) {
+  TreeStoreElem &tselem = *TREESTORE(te);
+  if ((tselem.type != TSE_SOME_ID) || (te->idcode != ID_OB)) {
     return;
   }
 
-  Object *ob = id_cast<Object *>(tselem->id);
-  Object *ob_active = tvc.obact;
+  Object *ob = id_cast<Object *>(tselem.id);
+  const Object &ob_active = *tvc.obact;
   const int x_pad = 3 * UI_SCALE_FAC;
 
   /* Not all objects support particle systems. */
-  if (ob_active->mode == OB_MODE_PARTICLE_EDIT && !psys_get_current(ob)) {
+  if (ob_active.mode == OB_MODE_PARTICLE_EDIT && !psys_get_current(ob)) {
     return;
   }
 
   /* Only for objects with the same type. */
-  if (ob->type != ob_active->type) {
+  if (ob->type != ob_active.type) {
     return;
   }
 
-  if (ob->mode == OB_MODE_OBJECT && BKE_object_is_in_editmode(ob)) {
+  if (ob->mode == OB_MODE_OBJECT && BKE_object_is_in_editmode(*ob)) {
     /* Another object has our (shared) data in edit mode, so nothing we can change. */
-    ui::Button *but = uiDefIconBut(block,
+    ui::Button &but = uiDefIconBut(block,
                                    ui::ButtonType::But,
-                                   ui::icon_from_object_mode(ob_active->mode),
+                                   ui::icon_from_object_mode(ob_active.mode),
                                    x_pad,
                                    te->ys,
                                    UI_UNIT_X,
@@ -2411,23 +2416,23 @@ static void outliner_draw_mode_column_toggle(ui::Block *block,
     return;
   }
 
-  bool draw_active_icon = ob->mode == ob_active->mode;
+  bool draw_active_icon = ob->mode == ob_active.mode;
 
   /* When not locking object modes, objects can remain in non-object modes. For modes that do not
    * allow multi-object editing, these other objects should still show be viewed as not in the
    * mode. Otherwise multiple objects show the same mode icon in the outliner even though only
    * one object is actually editable in the mode. */
-  if (!lock_object_modes && ob != ob_active && !(tvc.ob_edit || tvc.ob_pose)) {
+  if (!lock_object_modes && ob != &ob_active && !(tvc.ob_edit || tvc.ob_pose)) {
     draw_active_icon = false;
   }
 
-  const bool object_data_shared = (ob->data == ob_active->data);
+  const bool object_data_shared = (ob->data == ob_active.data);
   draw_active_icon = draw_active_icon || object_data_shared;
 
   int icon;
   StringRef tip;
   if (draw_active_icon) {
-    icon = ui::icon_from_object_mode(ob_active->mode);
+    icon = ui::icon_from_object_mode(ob_active.mode);
     tip = object_data_shared ? TIP_("Change the object in the current mode") :
                                TIP_("Remove from the current mode");
   }
@@ -2437,8 +2442,8 @@ static void outliner_draw_mode_column_toggle(ui::Block *block,
         "Change the object in the current mode\n"
         " \u2022 Ctrl to add to the current mode");
   }
-  block_emboss_set(block, ui::EmbossType::NoneOrStatus);
-  ui::Button *but = uiDefIconBut(block,
+  block_emboss_set(*block, ui::EmbossType::NoneOrStatus);
+  ui::Button &but = uiDefIconBut(block,
                                  ui::ButtonType::ButToggle,
                                  icon,
                                  x_pad,
@@ -2449,7 +2454,7 @@ static void outliner_draw_mode_column_toggle(ui::Block *block,
                                  0.0,
                                  0.0,
                                  tip);
-  button_func_set(but, outliner_mode_toggle_fn, tselem, nullptr);
+  button_func_set(but, outliner_mode_toggle_fn, &tselem, nullptr);
   /* To make drag toggle work, though it only works as expected when Control is held.
    * Otherwise it doesn't really work as expected and only leaves one object in this mode. */
   button_func_pushed_state_set(
@@ -2467,21 +2472,21 @@ static void outliner_draw_mode_column_toggle(ui::Block *block,
 }
 
 static void outliner_draw_mode_column(ui::Block *block,
-                                      TreeViewContext &tvc,
-                                      SpaceOutliner *space_outliner)
+                                      const TreeViewContext &tvc,
+                                      SpaceOutliner &space_outliner)
 {
   const bool lock_object_modes = tvc.scene->toolsettings->object_flag & SCE_OBJECT_MODE_LOCK;
 
-  tree_iterator::all_open(*space_outliner, [&](TreeElement *te) {
+  tree_iterator::all_open(space_outliner, [&](TreeElement *te) {
     if (tvc.obact && tvc.obact->mode != OB_MODE_OBJECT) {
       outliner_draw_mode_column_toggle(block, tvc, te, lock_object_modes);
     }
   });
 }
 
-static StringRefNull outliner_draw_get_warning_tree_element_subtree(const TreeElement *parent_te)
+static StringRefNull outliner_draw_get_warning_tree_element_subtree(const TreeElement &parent_te)
 {
-  for (const TreeElement &sub_te : parent_te->subtree) {
+  for (const TreeElement &sub_te : parent_te.subtree) {
     const AbstractTreeElement *abstract_te = tree_element_cast<AbstractTreeElement>(&sub_te);
     StringRefNull warning_msg = abstract_te ? abstract_te->get_warning() : "";
 
@@ -2489,7 +2494,7 @@ static StringRefNull outliner_draw_get_warning_tree_element_subtree(const TreeEl
       return warning_msg;
     }
 
-    warning_msg = outliner_draw_get_warning_tree_element_subtree(&sub_te);
+    warning_msg = outliner_draw_get_warning_tree_element_subtree(sub_te);
     if (!warning_msg.is_empty()) {
       return warning_msg;
     }
@@ -2511,25 +2516,25 @@ static StringRefNull outliner_draw_get_warning_tree_element(const SpaceOutliner 
   /* If given element has no warning, recursively try to display the first sub-element's warning.
    */
   if (!TSELEM_OPEN(te->store_elem, &space_outliner)) {
-    return outliner_draw_get_warning_tree_element_subtree(te);
+    return outliner_draw_get_warning_tree_element_subtree(*te);
   }
 
   return "";
 }
 
-static void outliner_draw_warning_tree_element(ui::Block *block,
-                                               const SpaceOutliner *space_outliner,
+static void outliner_draw_warning_tree_element(ui::Block &block,
+                                               const SpaceOutliner &space_outliner,
                                                const StringRef warning_msg,
                                                const bool use_mode_column,
                                                const int te_ys)
 {
   /* Move the warnings a unit left in view layer mode. */
-  const short mode_column_offset = (use_mode_column && (space_outliner->outlinevis == SO_SCENES)) ?
+  const short mode_column_offset = (use_mode_column && (space_outliner.outlinevis == SO_SCENES)) ?
                                        UI_UNIT_X :
                                        0;
 
   block_emboss_set(block, ui::EmbossType::NoneOrStatus);
-  ui::Button *but = uiDefIconBut(block,
+  ui::Button &but = uiDefIconBut(&block,
                                  ui::ButtonType::IconToggle,
                                  ICON_STATUS_WARNING,
                                  mode_column_offset,
@@ -2545,17 +2550,17 @@ static void outliner_draw_warning_tree_element(ui::Block *block,
 }
 
 static void outliner_draw_warning_column(ui::Block *block,
-                                         const SpaceOutliner *space_outliner,
+                                         const SpaceOutliner &space_outliner,
                                          const bool use_mode_column)
 {
-  tree_iterator::all_open(*space_outliner, [&](const TreeElement *te) {
+  tree_iterator::all_open(space_outliner, [&](const TreeElement *te) {
     /* Get warning for this element, or if there is none and the element is collapsed, the first
      * warning in the collapsed sub-tree. */
-    StringRefNull warning_msg = outliner_draw_get_warning_tree_element(*space_outliner, te);
+    StringRefNull warning_msg = outliner_draw_get_warning_tree_element(space_outliner, te);
 
     if (!warning_msg.is_empty()) {
       outliner_draw_warning_tree_element(
-          block, space_outliner, warning_msg, use_mode_column, te->ys);
+          *block, space_outliner, warning_msg, use_mode_column, te->ys);
     }
   });
 }
@@ -2566,23 +2571,23 @@ static void outliner_draw_warning_column(ui::Block *block,
 /** \name Normal Drawing
  * \{ */
 
-static BIFIconID tree_element_get_icon_from_id(const ID *id)
+static BIFIconID tree_element_get_icon_from_id(const ID &id)
 {
-  if (GS(id->name) == ID_OB) {
-    return ui::icon_from_object_type(id_cast<Object *>(const_cast<ID *>(id)));
+  if (GS(id.name) == ID_OB) {
+    return ui::icon_from_object_type(*id_cast<Object *>(const_cast<ID *>(&id)));
   }
 
   /* TODO(sergey): Casting to short here just to handle ID_NLA which is
    * NOT inside of IDType enum.
    */
-  switch (short(GS(id->name))) {
+  switch (short(GS(id.name))) {
     case ID_SCE:
       return ICON_SCENE_DATA;
     case ID_ME:
       return ICON_OUTLINER_DATA_MESH;
     case ID_CU_LEGACY: {
-      const Curve *cu = id_cast<Curve *>(const_cast<ID *>(id));
-      switch (cu->ob_type) {
+      const Curve &cu = *id_cast<Curve *>(const_cast<ID *>(&id));
+      switch (cu.ob_type) {
         case OB_FONT:
           return ICON_OUTLINER_DATA_FONT;
         case OB_SURF:
@@ -2597,8 +2602,8 @@ static BIFIconID tree_element_get_icon_from_id(const ID *id)
     case ID_LT:
       return ICON_OUTLINER_DATA_LATTICE;
     case ID_LA: {
-      const Light *la = id_cast<Light *>(const_cast<ID *>(id));
-      switch (la->type) {
+      const Light &la = *id_cast<Light *>(const_cast<ID *>(&id));
+      switch (la.type) {
         case LA_LOCAL:
           return ICON_LIGHT_POINT;
         case LA_SUN:
@@ -2633,12 +2638,12 @@ static BIFIconID tree_element_get_icon_from_id(const ID *id)
     case ID_NLA:
       return ICON_NLA;
     case ID_TXT: {
-      const Text *text = id_cast<Text *>(const_cast<ID *>(id));
-      if (text->filepath == nullptr || (text->flags & TXT_ISMEM)) {
+      const Text &text = *id_cast<Text *>(const_cast<ID *>(&id));
+      if (text.filepath == nullptr || (text.flags & TXT_ISMEM)) {
         return ICON_FILE_TEXT;
       }
       /* Helps distinguish text-based formats like the file-browser does. */
-      return ED_file_extension_icon(text->filepath);
+      return ED_file_extension_icon(text.filepath);
     }
     case ID_GR:
       return ICON_OUTLINER_COLLECTION;
@@ -2649,13 +2654,13 @@ static BIFIconID tree_element_get_icon_from_id(const ID *id)
     case ID_VO:
       return ICON_OUTLINER_DATA_VOLUME;
     case ID_LI:
-      if (id->tag & ID_TAG_MISSING) {
+      if (id.tag & ID_TAG_MISSING) {
         return ICON_LIBRARY_DATA_BROKEN;
       }
-      else if (reinterpret_cast<const Library *>(id)->flag & LIBRARY_FLAG_IS_ARCHIVE) {
+      else if (reinterpret_cast<const Library *>(&id)->flag & LIBRARY_FLAG_IS_ARCHIVE) {
         return ICON_PACKAGE;
       }
-      else if ((id_cast<Library *>(const_cast<ID *>(id)))->runtime->parent) {
+      else if ((id_cast<Library *>(const_cast<ID *>(&id)))->runtime->parent) {
         return ICON_LIBRARY_DATA_INDIRECT;
       }
       else {
@@ -2667,8 +2672,8 @@ static BIFIconID tree_element_get_icon_from_id(const ID *id)
     case ID_GD_LEGACY:
       return ICON_OUTLINER_DATA_GREASEPENCIL;
     case ID_LP: {
-      const LightProbe *lp = id_cast<LightProbe *>(const_cast<ID *>(id));
-      switch (lp->type) {
+      const LightProbe &lp = *id_cast<LightProbe *>(const_cast<ID *>(&id));
+      switch (lp.type) {
         case LIGHTPROBE_TYPE_SPHERE:
           return ICON_LIGHTPROBE_SPHERE;
         case LIGHTPROBE_TYPE_PLANE:
@@ -2687,9 +2692,9 @@ static BIFIconID tree_element_get_icon_from_id(const ID *id)
     case ID_MSK:
       return ICON_MOD_MASK;
     case ID_NT: {
-      const bNodeTree *ntree = id_cast<bNodeTree *>(const_cast<ID *>(id));
-      const bke::bNodeTreeType *ntreetype = ntree->typeinfo;
-      return ntreetype->ui_icon;
+      const bNodeTree &ntree = *id_cast<bNodeTree *>(const_cast<ID *>(&id));
+      const bke::bNodeTreeType &ntreetype = *ntree.typeinfo;
+      return ntreetype.ui_icon;
     }
     case ID_MC:
       return ICON_SEQUENCE;
@@ -2706,32 +2711,33 @@ static BIFIconID tree_element_get_icon_from_id(const ID *id)
   }
 }
 
-TreeElementIcon tree_element_get_icon(TreeStoreElem *tselem, TreeElement *te)
+TreeElementIcon tree_element_get_icon(TreeStoreElem &tselem, TreeElement &te)
 {
   TreeElementIcon data = {nullptr, nullptr, ICON_DOT};
 
-  if (tselem->type != TSE_SOME_ID) {
-    switch (tselem->type) {
+  if (tselem.type != TSE_SOME_ID) {
+    switch (tselem.type) {
       case TSE_CONSTRAINT:
       case TSE_CONSTRAINT_BASE:
       case TSE_MODIFIER_BASE:
       case TSE_MODIFIER:
       case TSE_GPENCIL_EFFECT_BASE:
       case TSE_GPENCIL_EFFECT:
-        data.drag_id = tselem->id;
+        data.drag_id = tselem.id;
         break;
       case TSE_LIBRARY_OVERRIDE_BASE: {
-        TreeElementOverridesBase *base_te = tree_element_cast<TreeElementOverridesBase>(te);
-        data.icon = tree_element_get_icon_from_id(&base_te->id);
+        const TreeElementOverridesBase &base_te = *tree_element_cast<TreeElementOverridesBase>(
+            &te);
+        data.icon = tree_element_get_icon_from_id(base_te.id);
         break;
       }
       case TSE_LAYER_COLLECTION:
       case TSE_SCENE_COLLECTION_BASE:
       case TSE_VIEW_COLLECTION_BASE: {
-        Collection *collection = outliner_collection_from_tree_element(te);
+        const Collection *collection = outliner_collection_from_tree_element(&te);
         if (collection && !(collection->flag & COLLECTION_IS_MASTER)) {
-          data.drag_id = tselem->id;
-          data.drag_parent = (data.drag_id && te->parent) ? TREESTORE(te->parent)->id : nullptr;
+          data.drag_id = tselem.id;
+          data.drag_parent = (data.drag_id && te.parent) ? TREESTORE(te.parent)->id : nullptr;
         }
 
         data.icon = ICON_OUTLINER_COLLECTION;
@@ -2741,16 +2747,16 @@ TreeElementIcon tree_element_get_icon(TreeStoreElem *tselem, TreeElement *te)
         break;
     }
   }
-  else if (tselem->id) {
-    data.drag_id = tselem->id;
-    data.drag_parent = (data.drag_id && te->parent) ? TREESTORE(te->parent)->id : nullptr;
-    data.icon = tree_element_get_icon_from_id(tselem->id);
+  else if (tselem.id) {
+    data.drag_id = tselem.id;
+    data.drag_parent = (data.drag_id && te.parent) ? TREESTORE(te.parent)->id : nullptr;
+    data.icon = tree_element_get_icon_from_id(*tselem.id);
   }
 
-  if (!te->abstract_element) {
+  if (!te.abstract_element) {
     /* Pass */
   }
-  else if (auto icon = te->abstract_element->get_icon()) {
+  else if (auto icon = te.abstract_element->get_icon()) {
     data.icon = *icon;
   }
 
@@ -2764,8 +2770,8 @@ static bool tselem_draw_icon(ui::Block *block,
                              int xmax,
                              float x,
                              float y,
-                             TreeStoreElem *tselem,
-                             TreeElement *te,
+                             TreeStoreElem &tselem,
+                             TreeElement &te,
                              float alpha,
                              const bool is_clickable,
                              const int num_elements)
@@ -2775,9 +2781,9 @@ static bool tselem_draw_icon(ui::Block *block,
     return false;
   }
 
-  const bool is_collection = outliner_is_collection_tree_element(te);
+  const bool is_collection = outliner_is_collection_tree_element(&te);
   ui::IconTextOverlay text_overlay;
-  icon_text_overlay_init_from_count(&text_overlay, num_elements);
+  icon_text_overlay_init_from_count(text_overlay, num_elements);
 
   /* Collection colors and icons covered by restrict buttons. */
   if (!is_clickable || x >= xmax || is_collection) {
@@ -2788,15 +2794,15 @@ static bool tselem_draw_icon(ui::Block *block,
     const bTheme *btheme = ui::theme::theme_get();
 
     if (is_collection) {
-      Collection *collection = outliner_collection_from_tree_element(te);
-      if (collection->color_tag != COLLECTION_COLOR_NONE) {
+      const Collection &collection = *outliner_collection_from_tree_element(&te);
+      if (collection.color_tag != COLLECTION_COLOR_NONE) {
         icon_draw_ex(x,
                      y,
-                     ICON_COLLECTION_COLOR_01 + int(collection->color_tag),
+                     ICON_COLLECTION_COLOR_01 + int(collection.color_tag),
                      UI_INV_SCALE_FAC,
                      alpha,
                      0.0f,
-                     btheme->collection_color[collection->color_tag].color,
+                     btheme->collection_color[collection.color_tag].color,
                      btheme->tui.icon_border_intensity > 0.0f,
                      &text_overlay);
         return true;
@@ -2824,7 +2830,7 @@ static bool tselem_draw_icon(ui::Block *block,
     }
   }
   else {
-    ui::Button *but = uiDefIconBut(
+    ui::Button &but = uiDefIconBut(
         block,
         ui::ButtonType::Label,
         data.icon,
@@ -2864,24 +2870,24 @@ static void outliner_draw_active_indicator(const float minx,
   const float ufac = UI_UNIT_X / 20.0f;
   const float radius = UI_UNIT_Y / 4.0f;
   rctf rect{};
-  BLI_rctf_init(&rect, minx, maxx, miny + ufac, maxy - ufac);
+  BLI_rctf_init(rect, minx, maxx, miny + ufac, maxy - ufac);
 
   draw_roundbox_corner_set(ui::CNR_ALL);
-  ui::draw_roundbox_aa(&rect, true, radius, icon_color);
-  ui::draw_roundbox_aa(&rect, false, radius, icon_border);
+  ui::draw_roundbox_aa(rect, true, radius, icon_color);
+  ui::draw_roundbox_aa(rect, false, radius, icon_border);
   GPU_blend(GPU_BLEND_ALPHA); /* Round-box disables. */
 }
 
 static void outliner_draw_iconrow_doit(ui::Block *block,
                                        TreeElement *te,
                                        int xmax,
-                                       int *offsx,
+                                       int &offsx,
                                        int ys,
                                        float alpha_fac,
                                        const eOLDrawState active,
                                        const int num_elements)
 {
-  TreeStoreElem *tselem = TREESTORE(te);
+  TreeStoreElem &tselem = *TREESTORE(te);
 
   if (active != OL_DRAWSEL_NONE) {
     float icon_color[4], icon_border[4];
@@ -2891,22 +2897,22 @@ static void outliner_draw_iconrow_doit(ui::Block *block,
       icon_border[3] = 0.3f;
     }
 
-    outliner_draw_active_indicator(float(*offsx),
+    outliner_draw_active_indicator(float(offsx),
                                    float(ys),
-                                   float(*offsx) + UI_UNIT_X,
+                                   float(offsx) + UI_UNIT_X,
                                    float(ys) + UI_UNIT_Y,
                                    icon_color,
                                    icon_border);
   }
 
-  if (tselem->flag & TSE_HIGHLIGHTED_ICON) {
+  if (tselem.flag & TSE_HIGHLIGHTED_ICON) {
     alpha_fac += 0.5;
   }
   tselem_draw_icon(
-      block, xmax, float(*offsx), float(ys), tselem, te, alpha_fac, false, num_elements);
-  te->xs = *offsx;
+      block, xmax, float(offsx), float(ys), tselem, *te, alpha_fac, false, num_elements);
+  te->xs = offsx;
   te->ys = ys;
-  te->xend = short(*offsx) + UI_UNIT_X;
+  te->xend = short(offsx) + UI_UNIT_X;
 
   if (num_elements > 1) {
     te->flag |= TE_ICONROW_MERGED;
@@ -2915,18 +2921,18 @@ static void outliner_draw_iconrow_doit(ui::Block *block,
     te->flag |= TE_ICONROW;
   }
 
-  (*offsx) += UI_UNIT_X;
+  (offsx) += UI_UNIT_X;
 }
 
 int tree_element_id_type_to_index(TreeElement *te)
 {
-  TreeStoreElem *tselem = TREESTORE(te);
+  TreeStoreElem &tselem = *TREESTORE(te);
 
   int id_index = 0;
-  if (tselem->type == TSE_SOME_ID) {
+  if (tselem.type == TSE_SOME_ID) {
     id_index = BKE_idtype_idcode_to_index(te->idcode);
   }
-  else if (tselem->type == TSE_GREASE_PENCIL_NODE) {
+  else if (tselem.type == TSE_GREASE_PENCIL_NODE) {
     /* Use the index of the grease pencil ID for the grease pencil tree nodes (which are not IDs).
      * All the Grease Pencil layer tree stats are stored in this index in #MergedIconRow. */
     id_index = INDEX_ID_GP;
@@ -2939,8 +2945,8 @@ int tree_element_id_type_to_index(TreeElement *te)
     return id_index;
   }
   if (id_index == INDEX_ID_OB) {
-    const Object *ob = id_cast<Object *>(tselem->id);
-    return int(INDEX_ID_OB) + int(ob->type);
+    const Object &ob = *id_cast<Object *>(tselem.id);
+    return int(INDEX_ID_OB) + int(ob.type);
   }
   return id_index + OB_TYPE_MAX;
 }
@@ -2954,54 +2960,54 @@ struct MergedIconRow {
 static void outliner_draw_iconrow(ui::Block *block,
                                   const uiFontStyle *fstyle,
                                   const TreeViewContext &tvc,
-                                  SpaceOutliner *space_outliner,
-                                  ListBaseT<TreeElement> *lb,
+                                  const SpaceOutliner *space_outliner,
+                                  ListBaseT<TreeElement> &lb,
                                   int level,
                                   int xmax,
-                                  int *offsx,
+                                  int &offsx,
                                   int ys,
                                   float alpha_fac,
                                   bool in_bone_hierarchy,
                                   const bool is_grease_pencil_node_hierarchy,
-                                  MergedIconRow *merged)
+                                  MergedIconRow &merged)
 {
   eOLDrawState active = OL_DRAWSEL_NONE;
 
-  for (TreeElement &te : *lb) {
-    TreeStoreElem *tselem = TREESTORE(&te);
+  for (TreeElement &te : lb) {
+    TreeStoreElem &tselem = *TREESTORE(&te);
     te.flag &= ~(TE_ICONROW | TE_ICONROW_MERGED);
 
     /* object hierarchy always, further constrained on level */
     /* Bones are also hierarchies and get a merged count, but we only start recursing into them if
      * an they are at the root level of a collapsed subtree (e.g. not "hidden" in a collapsed
      * collection). */
-    const bool is_bone = ELEM(tselem->type, TSE_BONE, TSE_EBONE, TSE_POSE_CHANNEL);
+    const bool is_bone = ELEM(tselem.type, TSE_BONE, TSE_EBONE, TSE_POSE_CHANNEL);
     /* The Grease Pencil layer tree is a hierarchy where we merge and count the total number of
      * layers in a node. We merge the counts for all the layers and skip counting nodes that are
      * layer groups (for less visual clutter in the outliner). */
-    const bool is_grease_pencil_node = (tselem->type == TSE_GREASE_PENCIL_NODE);
-    if ((level < 1) || ((tselem->type == TSE_SOME_ID) && (te.idcode == ID_OB)) ||
+    const bool is_grease_pencil_node = (tselem.type == TSE_GREASE_PENCIL_NODE);
+    if ((level < 1) || ((tselem.type == TSE_SOME_ID) && (te.idcode == ID_OB)) ||
         (is_grease_pencil_node_hierarchy && is_grease_pencil_node) ||
         (in_bone_hierarchy && is_bone))
     {
       /* active blocks get white circle */
-      if (tselem->type == TSE_SOME_ID) {
+      if (tselem.type == TSE_SOME_ID) {
         if (te.idcode == ID_OB) {
-          active = (tvc.obact == id_cast<Object *>(tselem->id)) ? OL_DRAWSEL_NORMAL :
-                                                                  OL_DRAWSEL_NONE;
+          active = (tvc.obact == id_cast<Object *>(tselem.id)) ? OL_DRAWSEL_NORMAL :
+                                                                 OL_DRAWSEL_NONE;
         }
-        else if (is_object_data_in_editmode(tselem->id, tvc.obact)) {
+        else if (is_object_data_in_editmode(tselem.id, tvc.obact)) {
           active = OL_DRAWSEL_ACTIVE;
         }
         else {
-          active = tree_element_active_state_get(tvc, &te, tselem);
+          active = tree_element_active_state_get(tvc, te, tselem);
         }
       }
       else {
-        active = tree_element_type_active_state_get(tvc, &te, tselem);
+        active = tree_element_type_active_state_get(tvc, te, tselem);
       }
 
-      if (!ELEM(tselem->type,
+      if (!ELEM(tselem.type,
                 TSE_ID_BASE,
                 TSE_SOME_ID,
                 TSE_LAYER_COLLECTION,
@@ -3018,11 +3024,11 @@ static void outliner_draw_iconrow(ui::Block *block,
                 TSE_DEFGROUP,
                 TSE_ACTION_SLOT,
                 TSE_NLA_TRACK) &&
-          tselem->type != TSE_SHAPE_KEY_BLOCK)
+          tselem.type != TSE_SHAPE_KEY_BLOCK)
       {
         outliner_draw_iconrow_doit(block, &te, xmax, offsx, ys, alpha_fac, active, 1);
       }
-      else if (tselem->type == TSE_GREASE_PENCIL_NODE &&
+      else if (tselem.type == TSE_GREASE_PENCIL_NODE &&
                tree_element_cast<TreeElementGreasePencilNode>(&te)->node().is_group())
       {
         /* Grease Pencil layer groups are tree nodes, but they shouldn't be counted. We only want
@@ -3031,11 +3037,11 @@ static void outliner_draw_iconrow(ui::Block *block,
       }
       else {
         const int index = tree_element_id_type_to_index(&te);
-        merged->num_elements[index]++;
-        if ((merged->tree_element[index] == nullptr) || (active > merged->active[index])) {
-          merged->tree_element[index] = &te;
+        merged.num_elements[index]++;
+        if ((merged.tree_element[index] == nullptr) || (active > merged.active[index])) {
+          merged.tree_element[index] = &te;
         }
-        merged->active[index] = std::max(active, merged->active[index]);
+        merged.active[index] = std::max(active, merged.active[index]);
       }
     }
 
@@ -3048,14 +3054,14 @@ static void outliner_draw_iconrow(ui::Block *block,
      * the root level and find a grease pencil node. */
     const bool in_grease_pencil_node_hierarchy = is_grease_pencil_node_hierarchy ||
                                                  (is_grease_pencil_node && level == 0);
-    if (!ELEM(tselem->type, TSE_R_LAYER, TSE_BONE, TSE_EBONE, TSE_POSE_CHANNEL) ||
+    if (!ELEM(tselem.type, TSE_R_LAYER, TSE_BONE, TSE_EBONE, TSE_POSE_CHANNEL) ||
         in_bone_hierarchy || in_grease_pencil_node_hierarchy)
     {
       outliner_draw_iconrow(block,
                             fstyle,
                             tvc,
                             space_outliner,
-                            &te.subtree,
+                            te.subtree,
                             level + 1,
                             xmax,
                             offsx,
@@ -3077,15 +3083,15 @@ static void outliner_draw_iconrow(ui::Block *block,
       }
       for (int j = 0; j < num_subtypes; j++) {
         const int index = index_base + j;
-        if (merged->num_elements[index] != 0) {
+        if (merged.num_elements[index] != 0) {
           outliner_draw_iconrow_doit(block,
-                                     merged->tree_element[index],
+                                     merged.tree_element[index],
                                      xmax,
                                      offsx,
                                      ys,
                                      alpha_fac,
-                                     merged->active[index],
-                                     merged->num_elements[index]);
+                                     merged.active[index],
+                                     merged.num_elements[index]);
         }
       }
     }
@@ -3093,9 +3099,9 @@ static void outliner_draw_iconrow(ui::Block *block,
 }
 
 /* closed tree element */
-static void outliner_set_subtree_coords(TreeElement *te)
+static void outliner_set_subtree_coords(TreeElement &te)
 {
-  tree_iterator::all(te->subtree, [&](TreeElement *te) {
+  tree_iterator::all(te.subtree, [&](TreeElement *te) {
     /* closed items may be displayed in row of parent, don't change their coordinate! */
     if ((te->flag & TE_ICONROW) == 0 && (te->flag & TE_ICONROW_MERGED) == 0) {
       te->xs = 0;
@@ -3107,17 +3113,17 @@ static void outliner_set_subtree_coords(TreeElement *te)
 
 static bool element_should_draw_faded(const TreeViewContext &tvc,
                                       const TreeElement *te,
-                                      const TreeStoreElem *tselem)
+                                      const TreeStoreElem &tselem)
 {
-  if (tselem->type == TSE_SOME_ID) {
+  if (tselem.type == TSE_SOME_ID) {
     switch (te->idcode) {
       case ID_OB: {
-        const Object *ob = id_cast<const Object *>(tselem->id);
+        const Object *ob = id_cast<const Object *>(tselem.id);
         /* Lookup in view layer is logically const as it only checks a cache. */
         BKE_view_layer_synced_ensure(*tvc.bmain, tvc.scene, tvc.view_layer);
         const Base *base = (te->directdata) ?
                                static_cast<const Base *>(te->directdata) :
-                               BKE_view_layer_base_find(static_cast<ViewLayer *>(tvc.view_layer),
+                               BKE_view_layer_base_find(*static_cast<ViewLayer *>(tvc.view_layer),
                                                         const_cast<Object *>(ob));
         const bool is_visible = (base != nullptr) &&
                                 (base->flag & BASE_ENABLED_AND_VISIBLE_IN_DEFAULT_VIEWPORT) &&
@@ -3127,27 +3133,27 @@ static bool element_should_draw_faded(const TreeViewContext &tvc,
       }
       default: {
         if (te->parent) {
-          return element_should_draw_faded(tvc, te->parent, te->parent->store_elem);
+          return element_should_draw_faded(tvc, te->parent, *te->parent->store_elem);
         }
       }
     }
   }
-  switch (tselem->type) {
+  switch (tselem.type) {
     case TSE_LAYER_COLLECTION: {
-      const LayerCollection *layer_collection = static_cast<const LayerCollection *>(
+      const LayerCollection &layer_collection = *static_cast<const LayerCollection *>(
           te->directdata);
-      const bool is_visible = layer_collection->runtime_flag & LAYER_COLLECTION_VISIBLE_VIEW_LAYER;
-      const bool is_excluded = layer_collection->flag & LAYER_COLLECTION_EXCLUDE;
+      const bool is_visible = layer_collection.runtime_flag & LAYER_COLLECTION_VISIBLE_VIEW_LAYER;
+      const bool is_excluded = layer_collection.flag & LAYER_COLLECTION_EXCLUDE;
       return !is_visible || is_excluded;
     }
     case TSE_GREASE_PENCIL_NODE: {
-      bke::greasepencil::TreeNode &node =
+      const bke::greasepencil::TreeNode &node =
           tree_element_cast<TreeElementGreasePencilNode>(te)->node();
       return !node.is_visible();
     }
     default: {
       if (te->parent) {
-        return element_should_draw_faded(tvc, te->parent, te->parent->store_elem);
+        return element_should_draw_faded(tvc, te->parent, *te->parent->store_elem);
       }
     }
   }
@@ -3160,14 +3166,14 @@ static bool element_should_draw_faded(const TreeViewContext &tvc,
 }
 
 static void outliner_draw_tree_element(ui::Block *block,
-                                       const uiFontStyle *fstyle,
+                                       const uiFontStyle &fstyle,
                                        const TreeViewContext &tvc,
-                                       ARegion *region,
-                                       SpaceOutliner *space_outliner,
+                                       const ARegion &region,
+                                       const SpaceOutliner *space_outliner,
                                        TreeElement *te,
                                        bool draw_grayed_out,
                                        int startx,
-                                       int *starty,
+                                       int &starty,
                                        const float restrict_column_width,
                                        TreeElement **te_edit)
 {
@@ -3180,9 +3186,9 @@ static void outliner_draw_tree_element(ui::Block *block,
   float icon_bgcolor[4], icon_border[4];
   outliner_icon_background_colors(icon_bgcolor, icon_border);
 
-  if (*starty + 2 * UI_UNIT_Y >= region->v2d.cur.ymin && *starty <= region->v2d.cur.ymax) {
-    const float alpha_fac = element_should_draw_faded(tvc, te, tselem) ? 0.5f : 1.0f;
-    int xmax = region->v2d.cur.xmax;
+  if (starty + 2 * UI_UNIT_Y >= region.v2d.cur.ymin && starty <= region.v2d.cur.ymax) {
+    const float alpha_fac = element_should_draw_faded(tvc, te, *tselem) ? 0.5f : 1.0f;
+    int xmax = region.v2d.cur.xmax;
 
     if ((tselem->flag & TSE_TEXTBUT) && (*te_edit == nullptr)) {
       *te_edit = te;
@@ -3198,10 +3204,10 @@ static void outliner_draw_tree_element(ui::Block *block,
     /* Colors for active/selected data. */
     if (tselem->type == TSE_SOME_ID) {
       if (te->idcode == ID_OB) {
-        Object *ob = id_cast<Object *>(tselem->id);
+        const Object *ob = id_cast<Object *>(tselem->id);
         BKE_view_layer_synced_ensure(*tvc.bmain, tvc.scene, tvc.view_layer);
-        Base *base = (te->directdata) ? static_cast<Base *>(te->directdata) :
-                                        BKE_view_layer_base_find(tvc.view_layer, ob);
+        const Base *base = (te->directdata) ? static_cast<Base *>(te->directdata) :
+                                              BKE_view_layer_base_find(*tvc.view_layer, ob);
         const bool is_selected = (base != nullptr) && ((base->flag & BASE_SELECTED) != 0);
 
         if (ob == tvc.obact) {
@@ -3228,7 +3234,7 @@ static void outliner_draw_tree_element(ui::Block *block,
         active = OL_DRAWSEL_ACTIVE;
       }
       else {
-        if (tree_element_active_state_get(tvc, te, tselem)) {
+        if (tree_element_active_state_get(tvc, *te, *tselem)) {
           /* Active items like camera or material. */
           icon_bgcolor[3] = 0.2f;
           active = OL_DRAWSEL_ACTIVE;
@@ -3240,7 +3246,7 @@ static void outliner_draw_tree_element(ui::Block *block,
       }
     }
     else {
-      active = tree_element_type_active_state_get(tvc, te, tselem);
+      active = tree_element_type_active_state_get(tvc, *te, *tselem);
       if (active != OL_DRAWSEL_NONE) {
         ui::theme::get_color_3ubv(TH_TEXT_HI, text_color);
         text_color[3] = 255;
@@ -3250,9 +3256,9 @@ static void outliner_draw_tree_element(ui::Block *block,
     /* Active circle. */
     if (active != OL_DRAWSEL_NONE) {
       outliner_draw_active_indicator(float(startx) + offsx + UI_UNIT_X,
-                                     float(*starty),
+                                     float(starty),
                                      float(startx) + offsx + 2.0f * UI_UNIT_X,
-                                     float(*starty) + UI_UNIT_Y,
+                                     float(starty) + UI_UNIT_Y,
                                      icon_bgcolor,
                                      icon_border);
 
@@ -3269,11 +3275,11 @@ static void outliner_draw_tree_element(ui::Block *block,
       /* Icons a bit higher. */
       if (TSELEM_OPEN(tselem, space_outliner)) {
         ui::icon_draw_alpha(
-            float(icon_x) + 2 * ufac, float(*starty) + 1 * ufac, ICON_DOWNARROW_HLT, alpha_fac);
+            float(icon_x) + 2 * ufac, float(starty) + 1 * ufac, ICON_DOWNARROW_HLT, alpha_fac);
       }
       else {
         ui::icon_draw_alpha(
-            float(icon_x) + 2 * ufac, float(*starty) + 1 * ufac, ICON_RIGHTARROW, alpha_fac);
+            float(icon_x) + 2 * ufac, float(starty) + 1 * ufac, ICON_RIGHTARROW, alpha_fac);
       }
     }
     offsx += UI_UNIT_X;
@@ -3283,9 +3289,9 @@ static void outliner_draw_tree_element(ui::Block *block,
         tselem_draw_icon(block,
                          xmax,
                          float(startx) + offsx,
-                         float(*starty),
-                         tselem,
-                         te,
+                         float(starty),
+                         *tselem,
+                         *te,
                          (tselem->flag & TSE_HIGHLIGHTED_ICON) ? alpha_fac + 0.5f : alpha_fac,
                          true,
                          1))
@@ -3298,30 +3304,28 @@ static void outliner_draw_tree_element(ui::Block *block,
 
     const TreeElementRNAStruct *te_rna_struct = tree_element_cast<TreeElementRNAStruct>(te);
     if (ELEM(tselem->type, TSE_SOME_ID, TSE_LAYER_COLLECTION, TSE_LINKED_NODE_TREE) ||
-        (te_rna_struct && RNA_struct_is_ID(te_rna_struct->get_pointer_rna().type)))
+        (te_rna_struct && RNA_struct_is_ID(*te_rna_struct->get_pointer_rna().type)))
     {
       const BIFIconID lib_icon = ui::icon_from_library(tselem->id);
       if (lib_icon != ICON_NONE) {
         ui::icon_draw_alpha(
-            float(startx) + offsx + 2 * ufac, float(*starty) + 2 * ufac, lib_icon, alpha_fac);
+            float(startx) + offsx + 2 * ufac, float(starty) + 2 * ufac, lib_icon, alpha_fac);
         offsx += UI_UNIT_X + 4 * ufac;
       }
 
       if ((lib_icon == ICON_NONE) && (GS(tselem->id->name) == ID_IM)) {
-        const Image *image = id_cast<Image *>(tselem->id);
+        const Image &image = *id_cast<Image *>(tselem->id);
         if (BKE_image_has_packedfile(image)) {
-          ui::icon_draw_alpha(float(startx) + offsx + 2 * ufac,
-                              float(*starty) + 2 * ufac,
-                              ICON_PACKAGE,
-                              alpha_fac);
+          ui::icon_draw_alpha(
+              float(startx) + offsx + 2 * ufac, float(starty) + 2 * ufac, ICON_PACKAGE, alpha_fac);
           offsx += UI_UNIT_X + 4 * ufac;
         }
       }
 
       if (tselem->type == TSE_LAYER_COLLECTION) {
-        const Collection *collection = id_cast<Collection *>(tselem->id);
-        const bool has_importer = collection->importer != nullptr;
-        const bool has_exporters = !collection->exporters.is_empty();
+        const Collection &collection = *id_cast<Collection *>(tselem->id);
+        const bool has_importer = collection.importer != nullptr;
+        const bool has_exporters = !collection.exporters.is_empty();
 
         if (has_importer || has_exporters) {
           const int icon_io = (has_importer && has_exporters) ? ICON_IMPORT_EXPORT :
@@ -3330,7 +3334,7 @@ static void outliner_draw_tree_element(ui::Block *block,
                                                                 ICON_NONE;
 
           ui::icon_draw_alpha(
-              float(startx) + offsx + 2 * ufac, float(*starty) + 2 * ufac, icon_io, alpha_fac);
+              float(startx) + offsx + 2 * ufac, float(starty) + 2 * ufac, icon_io, alpha_fac);
           offsx += UI_UNIT_X + 4 * ufac;
         }
       }
@@ -3344,10 +3348,10 @@ static void outliner_draw_tree_element(ui::Block *block,
         text_color[3] = 255;
       }
       text_color[3] *= alpha_fac;
-      ui::fontstyle_draw_simple(fstyle, startx + offsx, *starty + 5 * ufac, te->name, text_color);
+      ui::fontstyle_draw_simple(fstyle, startx + offsx, starty + 5 * ufac, te->name, text_color);
     }
 
-    offsx += int(UI_UNIT_X + ui::fontstyle_string_width(fstyle, te->name));
+    offsx += int(UI_UNIT_X + ui::fontstyle_string_width(&fstyle, te->name));
 
     /* Closed item, we draw the icons, not when it's a scene, or master-server list though. */
     if (!TSELEM_OPEN(tselem, space_outliner)) {
@@ -3363,18 +3367,18 @@ static void outliner_draw_tree_element(ui::Block *block,
 
           MergedIconRow merged{};
           outliner_draw_iconrow(block,
-                                fstyle,
+                                &fstyle,
                                 tvc,
                                 space_outliner,
-                                &te->subtree,
+                                te->subtree,
                                 0,
                                 xmax,
-                                &tempx,
-                                *starty,
+                                tempx,
+                                starty,
                                 alpha_fac,
                                 false,
                                 false,
-                                &merged);
+                                merged);
 
           GPU_blend(GPU_BLEND_NONE);
         }
@@ -3383,11 +3387,11 @@ static void outliner_draw_tree_element(ui::Block *block,
   }
   /* Store coord and continue, we need coordinates for elements outside view too. */
   te->xs = startx;
-  te->ys = *starty;
+  te->ys = starty;
   te->xend = startx + offsx;
 
   if (TSELEM_OPEN(tselem, space_outliner)) {
-    *starty -= UI_UNIT_Y;
+    starty -= UI_UNIT_Y;
 
     for (TreeElement &ten : te->subtree) {
       /* Check if element needs to be drawn grayed out, but also gray out
@@ -3407,16 +3411,16 @@ static void outliner_draw_tree_element(ui::Block *block,
     }
   }
   else {
-    outliner_set_subtree_coords(te);
-    *starty -= UI_UNIT_Y;
+    outliner_set_subtree_coords(*te);
+    starty -= UI_UNIT_Y;
   }
 }
 
-static bool subtree_contains_object(ListBaseT<TreeElement> *lb)
+static bool subtree_contains_object(const ListBaseT<TreeElement> &lb)
 {
-  for (TreeElement &te : *lb) {
-    TreeStoreElem *tselem = TREESTORE(&te);
-    if ((tselem->type == TSE_SOME_ID) && (te.idcode == ID_OB)) {
+  for (const TreeElement &te : lb) {
+    const TreeStoreElem &tselem = *TREESTORE(&te);
+    if ((tselem.type == TSE_SOME_ID) && (te.idcode == ID_OB)) {
       return true;
     }
   }
@@ -3441,25 +3445,25 @@ static void outliner_draw_hierarchy_line(
 }
 
 static void outliner_draw_hierarchy_lines_recursive(uint pos,
-                                                    SpaceOutliner *space_outliner,
-                                                    ListBaseT<TreeElement> *lb,
+                                                    const SpaceOutliner *space_outliner,
+                                                    const ListBaseT<TreeElement> &lb,
                                                     const TreeViewContext &tvc,
                                                     int startx,
                                                     const uchar col[4],
                                                     bool draw_grayed_out,
-                                                    int *starty)
+                                                    int &starty)
 {
   const bTheme *btheme = ui::theme::theme_get();
-  int y = *starty;
+  int y = starty;
 
   /* Draw vertical lines between collections */
   bool draw_hierarchy_line;
   bool use_dashed_line;
-  for (TreeElement &te : *lb) {
-    TreeStoreElem *tselem = TREESTORE(&te);
+  for (const TreeElement &te : lb) {
+    const TreeStoreElem *tselem = TREESTORE(&te);
     draw_hierarchy_line = false;
     use_dashed_line = false;
-    *starty -= UI_UNIT_Y;
+    starty -= UI_UNIT_Y;
     short color_tag = COLLECTION_COLOR_NONE;
 
     /* Only draw hierarchy lines for expanded collections and objects with children. */
@@ -3467,38 +3471,38 @@ static void outliner_draw_hierarchy_lines_recursive(uint pos,
       if (tselem->type == TSE_LAYER_COLLECTION) {
         draw_hierarchy_line = true;
 
-        Collection *collection = outliner_collection_from_tree_element(&te);
-        color_tag = collection->color_tag;
+        const Collection &collection = *outliner_collection_from_tree_element(&te);
+        color_tag = collection.color_tag;
 
-        y = *starty;
+        y = starty;
       }
       else if ((tselem->type == TSE_SOME_ID) && (te.idcode == ID_OB)) {
-        if (subtree_contains_object(&te.subtree)) {
+        if (subtree_contains_object(te.subtree)) {
           draw_hierarchy_line = true;
           use_dashed_line = true;
-          y = *starty;
+          y = starty;
         }
       }
       else if (tselem->type == TSE_GREASE_PENCIL_NODE) {
-        bke::greasepencil::TreeNode &node =
+        const bke::greasepencil::TreeNode &node =
             tree_element_cast<TreeElementGreasePencilNode>(&te)->node();
         if (node.is_group() && node.as_group().num_direct_nodes() > 0) {
           draw_hierarchy_line = true;
-          y = *starty;
+          y = starty;
         }
       }
       else if (ELEM(tselem->type, TSE_BONE, TSE_EBONE, TSE_POSE_CHANNEL)) {
         draw_hierarchy_line = true;
         use_dashed_line = true;
-        y = *starty;
+        y = starty;
       }
 
       outliner_draw_hierarchy_lines_recursive(
-          pos, space_outliner, &te.subtree, tvc, startx + UI_UNIT_X, col, draw_grayed_out, starty);
+          pos, space_outliner, te.subtree, tvc, startx + UI_UNIT_X, col, draw_grayed_out, starty);
     }
 
     if (draw_hierarchy_line) {
-      const short alpha_fac = element_should_draw_faded(tvc, &te, tselem) ? 127 : 255;
+      const short alpha_fac = element_should_draw_faded(tvc, &te, *tselem) ? 127 : 255;
       uchar line_color[4];
       if (color_tag != COLLECTION_COLOR_NONE) {
         copy_v4_v4_uchar(line_color, btheme->collection_color[color_tag].color);
@@ -3509,18 +3513,18 @@ static void outliner_draw_hierarchy_lines_recursive(uint pos,
 
       line_color[3] = alpha_fac;
       immUniformColor4ubv(line_color);
-      outliner_draw_hierarchy_line(pos, startx, y, *starty, use_dashed_line);
+      outliner_draw_hierarchy_line(pos, startx, y, starty, use_dashed_line);
     }
   }
 }
 
-static void outliner_draw_hierarchy_lines(SpaceOutliner *space_outliner,
-                                          ListBaseT<TreeElement> *lb,
+static void outliner_draw_hierarchy_lines(const SpaceOutliner *space_outliner,
+                                          const ListBaseT<TreeElement> &lb,
                                           const TreeViewContext &tvc,
                                           int startx,
-                                          int *starty)
+                                          int &starty)
 {
-  GPUVertFormat *format = immVertexFormat();
+  GPUVertFormat &format = immVertexFormat();
   uint pos = GPU_vertformat_attr_add(format, "pos", gpu::VertAttrType::SFLOAT_32_32);
   uchar col[4];
 
@@ -3543,38 +3547,38 @@ static void outliner_draw_hierarchy_lines(SpaceOutliner *space_outliner,
   immUnbindProgram();
 }
 
-static void outliner_draw_struct_marks(ARegion *region,
-                                       SpaceOutliner *space_outliner,
-                                       ListBaseT<TreeElement> *lb,
-                                       int *starty)
+static void outliner_draw_struct_marks(const ARegion &region,
+                                       const SpaceOutliner *space_outliner,
+                                       const ListBaseT<TreeElement> &lb,
+                                       int &starty)
 {
-  for (TreeElement &te : *lb) {
-    TreeStoreElem *tselem = TREESTORE(&te);
+  for (const TreeElement &te : lb) {
+    const TreeStoreElem *tselem = TREESTORE(&te);
 
     /* Selection status. */
     if (TSELEM_OPEN(tselem, space_outliner)) {
       if (tselem->type == TSE_RNA_STRUCT) {
-        GPUVertFormat *format = immVertexFormat();
+        GPUVertFormat &format = immVertexFormat();
         uint pos = GPU_vertformat_attr_add(format, "pos", gpu::VertAttrType::SFLOAT_32_32);
         immBindBuiltinProgram(GPU_SHADER_3D_UNIFORM_COLOR);
         immThemeColorShadeAlpha(TH_BACK, -15, -200);
-        immRectf(pos, 0, *starty + 1, int(region->v2d.cur.xmax), *starty + UI_UNIT_Y - 1);
+        immRectf(pos, 0, starty + 1, int(region.v2d.cur.xmax), starty + UI_UNIT_Y - 1);
         immUnbindProgram();
       }
     }
 
-    *starty -= UI_UNIT_Y;
+    starty -= UI_UNIT_Y;
     if (TSELEM_OPEN(tselem, space_outliner)) {
-      outliner_draw_struct_marks(region, space_outliner, &te.subtree, starty);
+      outliner_draw_struct_marks(region, space_outliner, te.subtree, starty);
       if (tselem->type == TSE_RNA_STRUCT) {
-        GPUVertFormat *format = immVertexFormat();
+        GPUVertFormat &format = immVertexFormat();
         uint pos = GPU_vertformat_attr_add(format, "pos", gpu::VertAttrType::SFLOAT_32_32);
         immBindBuiltinProgram(GPU_SHADER_3D_UNIFORM_COLOR);
         immThemeColorShadeAlpha(TH_BACK, -15, -200);
 
         immBegin(GPU_PRIM_LINES, 2);
-        immVertex2f(pos, 0, float(*starty) + UI_UNIT_Y);
-        immVertex2f(pos, region->v2d.cur.xmax, float(*starty) + UI_UNIT_Y);
+        immVertex2f(pos, 0, float(starty) + UI_UNIT_Y);
+        immVertex2f(pos, region.v2d.cur.xmax, float(starty) + UI_UNIT_Y);
         immEnd();
 
         immUnbindProgram();
@@ -3583,14 +3587,14 @@ static void outliner_draw_struct_marks(ARegion *region,
   }
 }
 
-static void outliner_draw_highlights(const ARegion *region,
+static void outliner_draw_highlights(const ARegion &region,
                                      const SpaceOutliner *space_outliner,
                                      const float col_selection[4],
                                      const float col_active[4],
                                      const float col_highlight[4],
                                      const float col_searchmatch[4],
                                      int /* start_x */,
-                                     int *io_start_y)
+                                     int &io_start_y)
 {
   const bool is_searching = (SEARCHING_OUTLINER(space_outliner) ||
                              (space_outliner->outlinevis == SO_DATA_API &&
@@ -3598,29 +3602,29 @@ static void outliner_draw_highlights(const ARegion *region,
 
   tree_iterator::all_open(*space_outliner, [&](const TreeElement *te) {
     const TreeStoreElem *tselem = TREESTORE(te);
-    const int start_y = *io_start_y;
+    const int start_y = io_start_y;
 
     const float ufac = UI_UNIT_X / 20.0f;
     const float radius = UI_UNIT_Y / 8.0f;
     const int padding_x = 3 * UI_SCALE_FAC;
     rctf rect{};
-    BLI_rctf_init(&rect,
+    BLI_rctf_init(rect,
                   padding_x,
-                  int(region->v2d.cur.xmax) - padding_x,
+                  int(region.v2d.cur.xmax) - padding_x,
                   start_y + ufac,
                   start_y + UI_UNIT_Y - ufac);
     draw_roundbox_corner_set(ui::CNR_ALL);
 
     /* Selection status. */
     if ((tselem->flag & TSE_ACTIVE) && (tselem->flag & TSE_SELECTED)) {
-      ui::draw_roundbox_4fv(&rect, true, radius, col_active);
+      ui::draw_roundbox_4fv(rect, true, radius, col_active);
 
       float col_active_outline[4];
       ui::theme::get_color_shade_4fv(TH_SELECT_ACTIVE, 40, col_active_outline);
-      ui::draw_roundbox_4fv(&rect, false, radius, col_active_outline);
+      ui::draw_roundbox_4fv(rect, false, radius, col_active_outline);
     }
     else if (tselem->flag & TSE_SELECTED) {
-      ui::draw_roundbox_4fv(&rect, true, radius, col_selection);
+      ui::draw_roundbox_4fv(rect, true, radius, col_selection);
     }
 
     /* Highlights. */
@@ -3633,40 +3637,40 @@ static void outliner_draw_highlights(const ARegion *region,
         if (tselem->flag & TSE_DRAG_BEFORE) {
           rect.ymax += (1.0f * UI_SCALE_FAC) + (1.0f * U.pixelsize);
           rect.ymin = rect.ymax - (2.0f * U.pixelsize);
-          ui::draw_roundbox_4fv(&rect, true, 0.0f, col_outline);
+          ui::draw_roundbox_4fv(rect, true, 0.0f, col_outline);
         }
         else if (tselem->flag & TSE_DRAG_AFTER) {
           rect.ymin -= (1.0f * UI_SCALE_FAC) + (1.0f * U.pixelsize);
           rect.ymax = rect.ymin + (2.0f * U.pixelsize);
-          ui::draw_roundbox_4fv(&rect, true, 0.0f, col_outline);
+          ui::draw_roundbox_4fv(rect, true, 0.0f, col_outline);
         }
         else {
           float col_bg[4];
           ui::theme::get_color_shade_4fv(TH_BACK, 40, col_bg);
-          ui::draw_roundbox_4fv_ex(&rect, col_bg, nullptr, 1.0f, col_outline, U.pixelsize, radius);
+          ui::draw_roundbox_4fv_ex(rect, col_bg, nullptr, 1.0f, col_outline, U.pixelsize, radius);
         }
       }
       else {
         if (is_searching && (tselem->flag & TSE_SEARCHMATCH)) {
           /* Search match highlights. We don't expand items when searching in the data-blocks,
            * but we still want to highlight any filter matches. */
-          ui::draw_roundbox_4fv(&rect, true, radius, col_searchmatch);
+          ui::draw_roundbox_4fv(rect, true, radius, col_searchmatch);
         }
         else if (tselem->flag & TSE_HIGHLIGHTED) {
           /* Mouse hover highlight. */
-          ui::draw_roundbox_4fv(&rect, true, radius, col_highlight);
+          ui::draw_roundbox_4fv(rect, true, radius, col_highlight);
         }
       }
     }
 
-    *io_start_y -= UI_UNIT_Y;
+    io_start_y -= UI_UNIT_Y;
   });
 }
 
-static void outliner_draw_highlights(ARegion *region,
-                                     SpaceOutliner *space_outliner,
+static void outliner_draw_highlights(const ARegion &region,
+                                     const SpaceOutliner *space_outliner,
                                      int startx,
-                                     int *starty)
+                                     int &starty)
 {
   const float col_highlight[4] = {1.0f, 1.0f, 1.0f, 0.13f};
   float col_selection[4], col_active[4], col_searchmatch[4];
@@ -3692,21 +3696,21 @@ static void outliner_draw_highlights(ARegion *region,
 
 static void outliner_draw_tree(ui::Block *block,
                                const TreeViewContext &tvc,
-                               ARegion *region,
-                               SpaceOutliner *space_outliner,
+                               const ARegion &region,
+                               SpaceOutliner &space_outliner,
                                const float right_column_width,
                                const bool use_mode_column,
                                const bool use_warning_column,
                                TreeElement **te_edit)
 {
-  const uiFontStyle *fstyle = UI_FSTYLE_WIDGET;
+  const uiFontStyle &fstyle = *UI_FSTYLE_WIDGET;
 
   short columns_offset = use_mode_column ? UI_UNIT_X : 0;
 
   /* Move the tree a unit left in view layer mode */
-  if ((space_outliner->outlinevis == SO_VIEW_LAYER) &&
-      !(space_outliner->filter & SO_FILTER_NO_COLLECTION) &&
-      (space_outliner->filter & SO_FILTER_NO_VIEW_LAYERS))
+  if ((space_outliner.outlinevis == SO_VIEW_LAYER) &&
+      !(space_outliner.filter & SO_FILTER_NO_COLLECTION) &&
+      (space_outliner.filter & SO_FILTER_NO_VIEW_LAYERS))
   {
     columns_offset -= UI_UNIT_X;
   }
@@ -3717,51 +3721,51 @@ static void outliner_draw_tree(ui::Block *block,
 
   GPU_blend(GPU_BLEND_ALPHA); /* Only once. */
 
-  if (space_outliner->outlinevis == SO_DATA_API) {
+  if (space_outliner.outlinevis == SO_DATA_API) {
     /* struct marks */
-    int starty = int(region->v2d.tot.ymax) - UI_UNIT_Y - OL_Y_OFFSET;
-    outliner_draw_struct_marks(region, space_outliner, &space_outliner->runtime->tree, &starty);
+    int starty = int(region.v2d.tot.ymax) - UI_UNIT_Y - OL_Y_OFFSET;
+    outliner_draw_struct_marks(region, &space_outliner, space_outliner.runtime->tree, starty);
   }
 
   /* Draw highlights before hierarchy. */
   int scissor[4] = {0};
   {
-    int starty = int(region->v2d.tot.ymax) - UI_UNIT_Y - OL_Y_OFFSET;
+    int starty = int(region.v2d.tot.ymax) - UI_UNIT_Y - OL_Y_OFFSET;
     int startx = 0;
-    outliner_draw_highlights(region, space_outliner, startx, &starty);
+    outliner_draw_highlights(region, &space_outliner, startx, starty);
 
     /* Set scissor so tree elements or lines can't overlap restriction icons. */
     if (right_column_width > 0.0f) {
-      int mask_x = BLI_rcti_size_x(&region->v2d.mask) - int(right_column_width) + 1;
+      int mask_x = BLI_rcti_size_x(&region.v2d.mask) - int(right_column_width) + 1;
       CLAMP_MIN(mask_x, 0);
 
       GPU_scissor_get(scissor);
-      GPU_scissor(0, 0, mask_x, region->winy);
+      GPU_scissor(0, 0, mask_x, region.winy);
     }
   }
 
   /* Draw hierarchy lines for collections and object children. */
   {
-    int starty = int(region->v2d.tot.ymax) - OL_Y_OFFSET;
+    int starty = int(region.v2d.tot.ymax) - OL_Y_OFFSET;
     int startx = columns_offset + UI_UNIT_X / 2 - (U.pixelsize + 1) / 2;
     outliner_draw_hierarchy_lines(
-        space_outliner, &space_outliner->runtime->tree, tvc, startx, &starty);
+        &space_outliner, space_outliner.runtime->tree, tvc, startx, starty);
   }
 
   /* Items themselves. */
   {
-    int starty = int(region->v2d.tot.ymax) - UI_UNIT_Y - OL_Y_OFFSET;
+    int starty = int(region.v2d.tot.ymax) - UI_UNIT_Y - OL_Y_OFFSET;
     int startx = columns_offset;
-    for (TreeElement &te : space_outliner->runtime->tree) {
+    for (TreeElement &te : space_outliner.runtime->tree) {
       outliner_draw_tree_element(block,
                                  fstyle,
                                  tvc,
                                  region,
-                                 space_outliner,
+                                 &space_outliner,
                                  &te,
                                  (te.flag & TE_DRAGGING) != 0,
                                  startx,
-                                 &starty,
+                                 starty,
                                  right_column_width,
                                  te_edit);
     }
@@ -3773,14 +3777,14 @@ static void outliner_draw_tree(ui::Block *block,
   }
 }
 
-static void outliner_back(ARegion *region)
+static void outliner_back(const ARegion &region)
 {
   int ystart;
 
-  ystart = int(region->v2d.tot.ymax);
+  ystart = int(region.v2d.tot.ymax);
   ystart = UI_UNIT_Y * (ystart / (UI_UNIT_Y)) - OL_Y_OFFSET;
 
-  GPUVertFormat *format = immVertexFormat();
+  GPUVertFormat &format = immVertexFormat();
   uint pos = GPU_vertformat_attr_add(format, "pos", gpu::VertAttrType::SFLOAT_32_32);
 
   immBindBuiltinProgram(GPU_SHADER_3D_UNIFORM_COLOR);
@@ -3789,9 +3793,9 @@ static void outliner_back(ARegion *region)
   ui::theme::get_color_4fv(TH_ROW_ALTERNATE, col_alternating);
   immUniformThemeColorBlend(TH_BACK, TH_ROW_ALTERNATE, col_alternating[3]);
 
-  const float x1 = 0.0f, x2 = region->v2d.cur.xmax;
+  const float x1 = 0.0f, x2 = region.v2d.cur.xmax;
   float y1 = ystart, y2;
-  int tot = int(floor(ystart - region->v2d.cur.ymin + 2 * UI_UNIT_Y)) / (2 * UI_UNIT_Y);
+  int tot = int(floor(ystart - region.v2d.cur.ymin + 2 * UI_UNIT_Y)) / (2 * UI_UNIT_Y);
 
   if (tot > 0) {
     immBegin(GPU_PRIM_TRIS, 6 * tot);
@@ -3816,19 +3820,19 @@ static int outliner_data_api_buttons_start_x(int max_tree_width)
   return max_ii(OL_RNA_COLX, max_tree_width + OL_RNA_COL_SPACEX);
 }
 
-static int outliner_width(SpaceOutliner *space_outliner,
+static int outliner_width(const SpaceOutliner &space_outliner,
                           int max_tree_width,
                           float right_column_width)
 {
-  if (space_outliner->outlinevis == SO_DATA_API) {
+  if (space_outliner.outlinevis == SO_DATA_API) {
     return outliner_data_api_buttons_start_x(max_tree_width) + OL_RNA_COL_SIZEX +
            10 * UI_SCALE_FAC;
   }
   return max_tree_width + right_column_width;
 }
 
-static void outliner_update_viewable_area(ARegion *region,
-                                          SpaceOutliner *space_outliner,
+static void outliner_update_viewable_area(ARegion &region,
+                                          const SpaceOutliner &space_outliner,
                                           int tree_width,
                                           int tree_height,
                                           float right_column_width)
@@ -3839,7 +3843,7 @@ static void outliner_update_viewable_area(ARegion *region,
   /* Extend size to allow for horizontal scroll-bar and extra offset. */
   sizey += V2D_SCROLL_HEIGHT + OL_Y_OFFSET;
 
-  ui::view2d_totRect_set(&region->v2d, sizex, sizey);
+  ui::view2d_totRect_set(region.v2d, sizex, sizey);
 }
 
 /** \} */
@@ -3850,18 +3854,18 @@ static void outliner_update_viewable_area(ARegion *region,
  * Draw contents of Outliner editor.
  * \{ */
 
-void draw_outliner(const bContext *C, bool do_rebuild)
+void draw_outliner(const bContext &C, bool do_rebuild)
 {
-  Main *mainvar = CTX_data_main(C);
+  Main *mainvar = CTX_data_main(&C);
   WorkSpace *workspace = CTX_wm_workspace(C);
-  ARegion *region = CTX_wm_region(C);
-  View2D *v2d = &region->v2d;
-  SpaceOutliner *space_outliner = CTX_wm_space_outliner(C);
+  ARegion &region = *CTX_wm_region(C);
+  View2D &v2d = region.v2d;
+  SpaceOutliner &space_outliner = *CTX_wm_space_outliner(C);
   ui::Block *block;
   TreeElement *te_edit = nullptr;
 
   TreeViewContext tvc;
-  outliner_viewcontext_init(C, &tvc);
+  outliner_viewcontext_init(C, tvc);
 
   /* FIXME(@ideasman42): There is an order of initialization problem here between
    * `v2d->cur` & `v2d->tot` where this function reads from `v2d->cur` for the scroll position
@@ -3881,36 +3885,36 @@ void draw_outliner(const bContext *C, bool do_rebuild)
     }
 
     /* Sync selection state from view layer. */
-    if (space_outliner->flag & SO_SYNC_SELECT) {
-      if (!ELEM(space_outliner->outlinevis,
+    if (space_outliner.flag & SO_SYNC_SELECT) {
+      if (!ELEM(space_outliner.outlinevis,
                 SO_LIBRARIES,
                 SO_OVERRIDES_LIBRARY,
                 SO_DATA_API,
                 SO_ID_ORPHANS))
       {
         short idcode = 0;
-        if (outliner_sync_selection(C, tvc, space_outliner, idcode) &&
-            (space_outliner->flag & SO_SCROLL_TO_ACTIVE))
+        if (outliner_sync_selection(&C, tvc, space_outliner, idcode) &&
+            (space_outliner.flag & SO_SCROLL_TO_ACTIVE))
         {
-          outliner_scroll_to_active(space_outliner, region, idcode);
+          outliner_scroll_to_active(&space_outliner, region, idcode);
         }
       }
     }
   }
 
   /* Force display to pixel coords. */
-  v2d->flag |= (V2D_PIXELOFS_X | V2D_PIXELOFS_Y);
+  v2d.flag |= (V2D_PIXELOFS_X | V2D_PIXELOFS_Y);
   /* Set matrix for 2D-view controls. */
   ui::view2d_view_ortho(v2d);
 
   /* Only show mode column in View Layers and Scenes view. */
-  const bool use_mode_column = outliner_shows_mode_column(*space_outliner);
-  const bool use_warning_column = outliner_has_element_warnings(*space_outliner);
+  const bool use_mode_column = outliner_shows_mode_column(space_outliner);
+  const bool use_warning_column = outliner_has_element_warnings(space_outliner);
 
   /* Draw outliner stuff (background, hierarchy lines and names). */
   const float right_column_width = outliner_right_columns_width(space_outliner);
   outliner_back(region);
-  block = block_begin(C, region, __func__, ui::EmbossType::Emboss);
+  block = block_begin(C, &region, __func__, ui::EmbossType::Emboss);
   outliner_draw_tree(block,
                      tvc,
                      region,
@@ -3922,37 +3926,37 @@ void draw_outliner(const bContext *C, bool do_rebuild)
 
   /* Compute outliner dimensions after it has been drawn. */
   int tree_width, tree_height;
-  outliner_tree_dimensions(space_outliner, &tree_width, &tree_height);
+  outliner_tree_dimensions(space_outliner, tree_width, tree_height);
 
   /* Default to no emboss for outliner UI. */
-  block_emboss_set(block, ui::EmbossType::NoneOrStatus);
+  block_emboss_set(*block, ui::EmbossType::NoneOrStatus);
 
-  if (space_outliner->outlinevis == SO_DATA_API) {
+  if (space_outliner.outlinevis == SO_DATA_API) {
     int buttons_start_x = outliner_data_api_buttons_start_x(tree_width);
     /* draw rna buttons */
     outliner_draw_separator(region, buttons_start_x);
     outliner_draw_separator(region, buttons_start_x + OL_RNA_COL_SIZEX);
 
-    block_emboss_set(block, ui::EmbossType::Emboss);
-    outliner_draw_rnabuts(block, region, space_outliner, buttons_start_x);
-    block_emboss_set(block, ui::EmbossType::NoneOrStatus);
+    block_emboss_set(*block, ui::EmbossType::Emboss);
+    outliner_draw_rnabuts(block, region, &space_outliner, buttons_start_x);
+    block_emboss_set(*block, ui::EmbossType::NoneOrStatus);
   }
-  else if (ELEM(space_outliner->outlinevis, SO_ID_ORPHANS, SO_LIBRARIES)) {
+  else if (ELEM(space_outliner.outlinevis, SO_ID_ORPHANS, SO_LIBRARIES)) {
     outliner_draw_userbuts(block, region, space_outliner);
   }
-  else if (space_outliner->outlinevis == SO_OVERRIDES_LIBRARY) {
-    const int x = region->v2d.cur.xmax - right_column_width;
+  else if (space_outliner.outlinevis == SO_OVERRIDES_LIBRARY) {
+    const int x = region.v2d.cur.xmax - right_column_width;
     outliner_draw_separator(region, x);
-    if (space_outliner->lib_override_view_mode == SO_LIB_OVERRIDE_VIEW_PROPERTIES) {
-      block_emboss_set(block, ui::EmbossType::Emboss);
-      block_flag_enable(block, ui::BLOCK_NO_DRAW_OVERRIDDEN_STATE);
+    if (space_outliner.lib_override_view_mode == SO_LIB_OVERRIDE_VIEW_PROPERTIES) {
+      block_emboss_set(*block, ui::EmbossType::Emboss);
+      block_flag_enable(*block, ui::BLOCK_NO_DRAW_OVERRIDDEN_STATE);
       outliner_draw_overrides_rna_buts(
-          block, region, space_outliner, &space_outliner->runtime->tree, x);
-      block_emboss_set(block, ui::EmbossType::NoneOrStatus);
+          block, region, &space_outliner, space_outliner.runtime->tree, x);
+      block_emboss_set(*block, ui::EmbossType::NoneOrStatus);
     }
-    else if (space_outliner->lib_override_view_mode == SO_LIB_OVERRIDE_VIEW_HIERARCHIES) {
+    else if (space_outliner.lib_override_view_mode == SO_LIB_OVERRIDE_VIEW_HIERARCHIES) {
       outliner_draw_overrides_restrictbuts(
-          mainvar, block, region, space_outliner, &space_outliner->runtime->tree, x);
+          mainvar, block, region, &space_outliner, space_outliner.runtime->tree, x);
     }
   }
   else if (right_column_width > 0.0f) {
@@ -3964,13 +3968,13 @@ void draw_outliner(const bContext *C, bool do_rebuild)
                                tvc.scene,
                                tvc.view_layer,
                                region,
-                               space_outliner,
-                               &space_outliner->runtime->tree,
+                               &space_outliner,
+                               space_outliner.runtime->tree,
                                props_active);
 
     /* For View Layer and Scenes, draw the optional users column as the rightmost column. */
-    if (ELEM(space_outliner->outlinevis, SO_VIEW_LAYER, SO_SCENES) &&
-        (space_outliner->flag & SO_USERS_COLUMN))
+    if (ELEM(space_outliner.outlinevis, SO_VIEW_LAYER, SO_SCENES) &&
+        (space_outliner.flag & SO_USERS_COLUMN))
     {
       outliner_draw_userbuts(block, region, space_outliner);
     }
@@ -3986,15 +3990,15 @@ void draw_outliner(const bContext *C, bool do_rebuild)
     outliner_draw_warning_column(block, space_outliner, use_mode_column);
   }
 
-  block_emboss_set(block, ui::EmbossType::Emboss);
+  block_emboss_set(*block, ui::EmbossType::Emboss);
 
   /* Draw edit buttons if necessary. */
   if (te_edit) {
-    outliner_buttons(C, block, region, right_column_width, te_edit);
+    outliner_buttons(C, *block, region, right_column_width, te_edit);
   }
 
-  block_end(C, block);
-  block_draw(C, block);
+  block_end(C, *block);
+  block_draw(C, *block);
 
   /* Update total viewable region. */
   outliner_update_viewable_area(
@@ -4007,13 +4011,13 @@ void draw_outliner(const bContext *C, bool do_rebuild)
 
 int ED_outliner_icon_from_id(const ID &id)
 {
-  return ed::outliner::tree_element_get_icon_from_id(&id);
+  return ed::outliner::tree_element_get_icon_from_id(id);
 }
 
-bool ED_outliner_support_searching(const SpaceOutliner *space_outliner)
+bool ED_outliner_support_searching(const SpaceOutliner &space_outliner)
 {
-  return !((space_outliner->outlinevis == SO_OVERRIDES_LIBRARY) &&
-           (space_outliner->lib_override_view_mode == SO_LIB_OVERRIDE_VIEW_HIERARCHIES));
+  return !((space_outliner.outlinevis == SO_OVERRIDES_LIBRARY) &&
+           (space_outliner.lib_override_view_mode == SO_LIB_OVERRIDE_VIEW_HIERARCHIES));
 }
 
 }  // namespace blender

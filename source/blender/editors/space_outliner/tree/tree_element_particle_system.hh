@@ -27,11 +27,11 @@ class TreeElementParticleSystem final : public AbstractTreeElement {
  public:
   static constexpr eTreeStoreElemType element_type = TSE_LINKED_PSYS;
 
-  TreeElementParticleSystem(TreeElement &legacy_te, Object &object, ParticleSystem &psys);
+  TreeElementParticleSystem(TreeElement &legacy_te, const Object &object, ParticleSystem &psys);
 
   /** The ID identifying this element in the tree-store, see #AbstractTreeDisplay::add_element().
    */
-  static ID *owner_id(Object &object, ParticleSystem &psys);
+  static ID *owner_id(Object &object, const ParticleSystem &psys);
 
   std::optional<BIFIconID> get_icon() const override
   {

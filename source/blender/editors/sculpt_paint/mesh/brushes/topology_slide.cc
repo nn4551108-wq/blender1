@@ -152,7 +152,7 @@ BLI_NOINLINE static void calc_neighbor_influence(const Span<float3> positions,
     const float3 &dir = translations[i];
 
     float3 final_translation(0);
-    for (BMVert *neighbor : vert_neighbors_get_bmesh(*vert, neighbors)) {
+    for (const BMVert *neighbor : vert_neighbors_get_bmesh(*vert, neighbors)) {
       add_neighbor_influence(position, dir, neighbor->co, final_translation);
     }
 
@@ -170,11 +170,11 @@ static void calc_faces(const Depsgraph &depsgraph,
                        const GroupedSpan<int> vert_to_face_map,
                        const MeshAttributeData &attribute_data,
                        const bke::pbvh::MeshNode &node,
-                       Object &object,
+                       const Object &object,
                        LocalData &tls,
                        const PositionDeformData &position_data)
 {
-  SculptSession &ss = *object.runtime->sculpt_session;
+  const SculptSession &ss = *object.runtime->sculpt_session;
   const StrokeCache &cache = *ss.cache;
 
   const OrigPositionData orig_data = orig_position_data_get_mesh(object, node);
@@ -286,16 +286,16 @@ static void calc_grids(const Depsgraph &depsgraph,
 
 static void calc_bmesh(const Depsgraph &depsgraph,
                        const Sculpt &sd,
-                       Object &object,
+                       const Object &object,
                        const Brush &brush,
                        const float4x4 &mat,
-                       bke::pbvh::BMeshNode &node,
+                       const bke::pbvh::BMeshNode &node,
                        LocalData &tls)
 {
-  SculptSession &ss = *object.runtime->sculpt_session;
+  const SculptSession &ss = *object.runtime->sculpt_session;
   const StrokeCache &cache = *ss.cache;
 
-  const Set<BMVert *, 0> &verts = BKE_pbvh_bmesh_node_unique_verts(&node);
+  const Set<BMVert *, 0> &verts = BKE_pbvh_bmesh_node_unique_verts(node);
   const MutableSpan positions = gather_bmesh_positions(verts, tls.positions);
 
   Array<float3> orig_positions(verts.size());
@@ -355,7 +355,7 @@ void do_topology_slide_brush(const Depsgraph &depsgraph,
   const float4x4 mat = cube_tip_init(object, brush);
   switch (pbvh.type()) {
     case bke::pbvh::Type::Mesh: {
-      Mesh &mesh = *id_cast<Mesh *>(object.data);
+      const Mesh &mesh = *id_cast<Mesh *>(object.data);
       const PositionDeformData position_data(depsgraph, object);
       const OffsetIndices faces = mesh.faces();
       const Span<int> corner_verts = mesh.corner_verts();

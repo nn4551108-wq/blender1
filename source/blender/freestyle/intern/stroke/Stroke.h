@@ -331,10 +331,10 @@ class StrokeVertex : public CurvePoint {
   StrokeVertex(SVertex *iSVertex);
 
   /** Builds a stroke vertex from a CurvePoint */
-  StrokeVertex(CurvePoint *iPoint);
+  StrokeVertex(const CurvePoint *iPoint);
 
   /** Builds Stroke Vertex from 2 stroke vertices and an interpolation parameter. */
-  StrokeVertex(StrokeVertex *iA, StrokeVertex *iB, float t3);
+  StrokeVertex(StrokeVertex &iA, StrokeVertex &iB, float t3);
 
   /** Builds a stroke from a view vertex and an attribute */
   StrokeVertex(SVertex *iSVertex, const StrokeAttribute &iAttribute);
@@ -566,7 +566,7 @@ class Stroke : public Interface1D {
    *  \see Resample(int)
    *  \see Resample(float)
    */
-  float ComputeSampling(int iNVertices);
+  float ComputeSampling(int iNVertices) const;
 
   /** Resampling method.
    *  Resamples the curve so that it eventually has iNPoints. That means it is going to add
@@ -610,8 +610,8 @@ class Stroke : public Interface1D {
 
   /* Render method */
   void ScaleThickness(float iFactor);
-  void Render(const StrokeRenderer *iRenderer);
-  void RenderBasic(const StrokeRenderer *iRenderer);
+  void Render(const StrokeRenderer &iRenderer);
+  void RenderBasic(const StrokeRenderer &iRenderer);
 
   /* Iterator definition */
 
@@ -630,13 +630,13 @@ class Stroke : public Interface1D {
   }
 
   /** Returns the id of the texture used to simulate th marks system for this Stroke */
-  inline uint getTextureId()
+  inline uint getTextureId() const
   {
     return _textureId;
   }
 
   /** Returns the spacing of texture coordinates along the stroke length */
-  inline float getTextureStep()
+  inline float getTextureStep() const
   {
     return _textureStep;
   }

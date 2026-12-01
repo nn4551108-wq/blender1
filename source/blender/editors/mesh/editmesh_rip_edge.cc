@@ -37,11 +37,11 @@ namespace blender {
 
 static wmOperatorStatus edbm_rip_edge_exec(bContext *C, wmOperator *op)
 {
-  const Main *bmain = CTX_data_main(C);
+  const Main &bmain = *CTX_data_main(C);
   const Scene *scene = CTX_data_scene(C);
   ViewLayer *view_layer = CTX_data_view_layer(C);
   const Vector<Object *> objects = BKE_view_layer_array_from_objects_in_edit_mode_unique_data(
-      *bmain, scene, view_layer, CTX_wm_view3d(C));
+      bmain, scene, view_layer, CTX_wm_view3d(*C));
 
   float3 ray_loc;
   float3 ray_dir;
@@ -50,23 +50,23 @@ static wmOperatorStatus edbm_rip_edge_exec(bContext *C, wmOperator *op)
   normalize_v3(ray_dir);
 
   for (Object *obedit : objects) {
-    BMesh *bm = BKE_editmesh_bmesh_ensure(obedit);
+    BMesh &bm = *BKE_editmesh_bmesh_ensure(obedit);
 
     BMIter viter;
     BMVert *v;
     bool changed = false;
 
-    if (bm->totvertsel == 0) {
+    if (bm.totvertsel == 0) {
       continue;
     }
 
     /* clear tags. */
-    BM_ITER_MESH (v, &viter, bm, BM_VERTS_OF_MESH) {
+    BM_ITER_MESH (v, &viter, &bm, BM_VERTS_OF_MESH) {
       BM_elem_flag_disable(v, BM_ELEM_TAG);
     }
 
     /* operate on selected verts */
-    BM_ITER_MESH (v, &viter, bm, BM_VERTS_OF_MESH) {
+    BM_ITER_MESH (v, &viter, &bm, BM_VERTS_OF_MESH) {
       BMIter eiter;
       BMEdge *e;
 
@@ -106,7 +106,7 @@ static wmOperatorStatus edbm_rip_edge_exec(bContext *C, wmOperator *op)
 
         BM_ITER_ELEM (e, &eiter, v, BM_EDGES_OF_VERT) {
           if (!BM_elem_flag_test(e, BM_ELEM_HIDDEN)) {
-            BMVert *v_other = BM_edge_other_vert(e, v);
+            const BMVert &v_other = *BM_edge_other_vert(e, v);
 
             const float4x4 &object_to_world = obedit->object_to_world();
             const float3 v_world = math::transform_point(object_to_world, float3(v->co));
@@ -115,7 +115,7 @@ static wmOperatorStatus edbm_rip_edge_exec(bContext *C, wmOperator *op)
 
             float3 v_ray_dir = math::normalize(projected_point - v_world);
             const float3 v_other_world = math::transform_point(object_to_world,
-                                                               float3(v_other->co));
+                                                               float3(v_other.co));
             const float3 v_edge_dir = math::normalize(v_other_world - v_world);
 
             float angle_test = angle_normalized_v3v3(v_ray_dir, v_edge_dir);
@@ -136,19 +136,19 @@ static wmOperatorStatus edbm_rip_edge_exec(bContext *C, wmOperator *op)
 
           v_new = BM_edge_split(bm, e_best, v, &e_new, 0.0f);
 
-          BM_vert_select_set(bm, v, false);
-          BM_edge_select_set(bm, e_new, false);
+          BM_vert_select_set(&bm, v, false);
+          BM_edge_select_set(&bm, e_new, false);
 
-          BM_vert_select_set(bm, v_new, true);
+          BM_vert_select_set(&bm, v_new, true);
           if (e_select) {
-            BM_edge_select_set(bm, e_best, true);
+            BM_edge_select_set(&bm, e_best, true);
           }
           BM_elem_flag_enable(v_new, BM_ELEM_TAG); /* prevent further splitting */
 
           /* When UV sync select is enabled, the wrong UV's will be selected
            * because the existing loops will have the selection and the new ones won't.
            * transfer the selection state to the new loops. */
-          if (bm->uv_select_sync_valid) {
+          if (bm.uv_select_sync_valid) {
             if (e_best->l) {
               BMLoop *l_iter, *l_first;
               l_iter = l_first = e_best->l;
@@ -156,19 +156,19 @@ static wmOperatorStatus edbm_rip_edge_exec(bContext *C, wmOperator *op)
                 bool was_select = false;
                 if (l_iter->next->e == e_new) {
                   if (BM_elem_flag_test(l_iter, BM_ELEM_SELECT_UV)) {
-                    BM_loop_edge_uvselect_set(bm, l_iter->next, false);
+                    BM_loop_edge_uvselect_set(bm, *l_iter->next, false);
                     was_select = true;
                   }
                 }
                 else {
                   BLI_assert(l_iter->prev->e == e_new);
                   if (BM_elem_flag_test(l_iter->prev, BM_ELEM_SELECT_UV)) {
-                    BM_loop_edge_uvselect_set(bm, l_iter->prev, false);
+                    BM_loop_edge_uvselect_set(bm, *l_iter->prev, false);
                     was_select = true;
                   }
                 }
                 if (was_select) {
-                  BM_loop_edge_uvselect_set(bm, l_iter, true);
+                  BM_loop_edge_uvselect_set(bm, *l_iter, true);
                 }
 
               } while ((l_iter = l_iter->radial_next) != l_first);
@@ -189,7 +189,7 @@ static wmOperatorStatus edbm_rip_edge_exec(bContext *C, wmOperator *op)
       params.calc_looptris = true;
       params.calc_normals = false;
       params.is_destructive = true;
-      EDBM_update(id_cast<Mesh *>(obedit->data), &params);
+      EDBM_update(*id_cast<Mesh *>(obedit->data), params);
     }
   }
 
@@ -198,7 +198,7 @@ static wmOperatorStatus edbm_rip_edge_exec(bContext *C, wmOperator *op)
 
 static wmOperatorStatus edbm_rip_edge_invoke(bContext *C, wmOperator *op, const wmEvent *event)
 {
-  ARegion *region = CTX_wm_region(C);
+  const ARegion &region = *CTX_wm_region(*C);
   const float2 mval_fl = {float(event->mval[0]), float(event->mval[1])};
 
   float3 ray_start, ray_dir;

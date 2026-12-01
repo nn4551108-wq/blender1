@@ -55,19 +55,19 @@ void ABCHierarchyIterator::update_bounding_box_recursive(Imath::Box3d &bounds,
 {
   if (context != nullptr) {
     AbstractHierarchyWriter *abstract_writer = writers_.lookup(context->export_path);
-    ABCAbstractWriter *abc_writer = static_cast<ABCAbstractWriter *>(abstract_writer);
+    const ABCAbstractWriter *abc_writer = static_cast<ABCAbstractWriter *>(abstract_writer);
 
     if (abc_writer != nullptr) {
       bounds.extendBy(abc_writer->bounding_box());
     }
   }
 
-  ExportChildren *children = graph_children(context);
+  const ExportChildren *children = graph_children(context);
   if (!children) {
     return;
   }
 
-  for (HierarchyContext *child_context : *children) {
+  for (const HierarchyContext *child_context : *children) {
     update_bounding_box_recursive(bounds, child_context);
   }
 }
@@ -81,7 +81,7 @@ bool ABCHierarchyIterator::mark_as_weak_export(const Object *object) const
   return false;
 }
 
-void ABCHierarchyIterator::release_writer(AbstractHierarchyWriter *writer)
+void ABCHierarchyIterator::release_writer(AbstractHierarchyWriter *writer) const
 {
   delete writer;
 }
@@ -92,7 +92,7 @@ std::string ABCHierarchyIterator::make_valid_name(const std::string &name) const
 }
 
 ObjectIdentifier ABCHierarchyIterator::determine_graph_index_object(
-    const HierarchyContext *context)
+    const HierarchyContext &context) const
 {
   if (params_.flatten_hierarchy) {
     return ObjectIdentifier::for_graph_root();
@@ -102,9 +102,9 @@ ObjectIdentifier ABCHierarchyIterator::determine_graph_index_object(
 }
 
 ObjectIdentifier ABCHierarchyIterator::determine_graph_index_dupli(
-    const HierarchyContext *context,
-    const DupliObject *dupli_object,
-    const DupliParentFinder &dupli_parent_finder)
+    const HierarchyContext &context,
+    const DupliObject &dupli_object,
+    const DupliParentFinder &dupli_parent_finder) const
 {
   if (params_.flatten_hierarchy) {
     return ObjectIdentifier::for_graph_root();
@@ -126,14 +126,14 @@ Alembic::Abc::OObject ABCHierarchyIterator::get_alembic_object(
     return Alembic::Abc::OObject();
   }
 
-  ABCAbstractWriter *abc_writer = static_cast<ABCAbstractWriter *>(writer);
-  return abc_writer->get_alembic_object();
+  const ABCAbstractWriter &abc_writer = *static_cast<ABCAbstractWriter *>(writer);
+  return abc_writer.get_alembic_object();
 }
 
 Alembic::Abc::OObject ABCHierarchyIterator::get_alembic_parent(
-    const HierarchyContext *context) const
+    const HierarchyContext &context) const
 {
-  Alembic::Abc::OObject parent = get_alembic_object(context->higher_up_export_path);
+  Alembic::Abc::OObject parent = get_alembic_object(context.higher_up_export_path);
 
   if (!parent.valid()) {
     /* An invalid parent object means "no parent", which should be translated to Alembic's top
@@ -145,14 +145,14 @@ Alembic::Abc::OObject ABCHierarchyIterator::get_alembic_parent(
 }
 
 ABCWriterConstructorArgs ABCHierarchyIterator::writer_constructor_args(
-    const HierarchyContext *context) const
+    const HierarchyContext &context) const
 {
   ABCWriterConstructorArgs constructor_args;
   constructor_args.depsgraph = depsgraph_;
   constructor_args.abc_archive = abc_archive_;
   constructor_args.abc_parent = get_alembic_parent(context);
-  constructor_args.abc_name = context->export_name;
-  constructor_args.abc_path = context->export_path;
+  constructor_args.abc_name = context.export_name;
+  constructor_args.abc_path = context.export_path;
   constructor_args.hierarchy_iterator = this;
   constructor_args.export_params = &params_;
   return constructor_args;
@@ -161,21 +161,21 @@ ABCWriterConstructorArgs ABCHierarchyIterator::writer_constructor_args(
 AbstractHierarchyWriter *ABCHierarchyIterator::create_transform_writer(
     const HierarchyContext *context)
 {
-  ABCAbstractWriter *transform_writer = new ABCTransformWriter(writer_constructor_args(context));
-  transform_writer->create_alembic_objects(context);
-  return transform_writer;
+  ABCAbstractWriter &transform_writer = *new ABCTransformWriter(writer_constructor_args(*context));
+  transform_writer.create_alembic_objects(context);
+  return &transform_writer;
 }
 
 AbstractHierarchyWriter *ABCHierarchyIterator::create_data_writer(const HierarchyContext *context)
 {
-  const ABCWriterConstructorArgs writer_args = writer_constructor_args(context);
+  const ABCWriterConstructorArgs writer_args = writer_constructor_args(*context);
   ABCAbstractWriter *data_writer = nullptr;
 
   if (params_.use_instancing && context->is_instance()) {
     data_writer = new ABCInstanceWriter(writer_args);
   }
   else {
-    data_writer = create_data_writer_for_object_type(context, writer_args);
+    data_writer = create_data_writer_for_object_type(*context, writer_args);
   }
 
   if (data_writer == nullptr || !data_writer->is_supported(context)) {
@@ -188,9 +188,9 @@ AbstractHierarchyWriter *ABCHierarchyIterator::create_data_writer(const Hierarch
 }
 
 ABCAbstractWriter *ABCHierarchyIterator::create_data_writer_for_object_type(
-    const HierarchyContext *context, const ABCWriterConstructorArgs &writer_args)
+    const HierarchyContext &context, const ABCWriterConstructorArgs &writer_args) const
 {
-  switch (context->object->type) {
+  switch (context.object->type) {
     case OB_MESH:
       return new ABCMeshWriter(writer_args);
     case OB_CAMERA:
@@ -237,7 +237,7 @@ AbstractHierarchyWriter *ABCHierarchyIterator::create_hair_writer(const Hierarch
     return nullptr;
   }
 
-  const ABCWriterConstructorArgs writer_args = writer_constructor_args(context);
+  const ABCWriterConstructorArgs writer_args = writer_constructor_args(*context);
   ABCAbstractWriter *hair_writer = new ABCHairWriter(writer_args);
 
   if (!hair_writer->is_supported(context)) {
@@ -256,7 +256,7 @@ AbstractHierarchyWriter *ABCHierarchyIterator::create_particle_writer(
     return nullptr;
   }
 
-  const ABCWriterConstructorArgs writer_args = writer_constructor_args(context);
+  const ABCWriterConstructorArgs writer_args = writer_constructor_args(*context);
   std::unique_ptr<ABCPointsWriter> particle_writer(std::make_unique<ABCPointsWriter>(writer_args));
 
   if (!particle_writer->is_supported(context)) {

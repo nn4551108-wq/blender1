@@ -13,11 +13,10 @@ namespace blender::deg {
 /* Global type registry */
 static DepsNodeFactory *node_typeinfo_registry[int(NodeType::NUM_TYPES)] = {nullptr};
 
-void register_node_typeinfo(DepsNodeFactory *factory)
+void register_node_typeinfo(DepsNodeFactory &factory)
 {
-  BLI_assert(factory != nullptr);
-  const int type_as_int = int(factory->type());
-  node_typeinfo_registry[type_as_int] = factory;
+  const int type_as_int = int(factory.type());
+  node_typeinfo_registry[type_as_int] = &factory;
 }
 
 DepsNodeFactory *type_get_factory(const NodeType type)

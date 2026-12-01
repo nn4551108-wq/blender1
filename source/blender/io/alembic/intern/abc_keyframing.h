@@ -49,7 +49,7 @@ class FCurveCreationHelper {
   animrig::Channelbag *channelbag = nullptr;
 
  public:
-  FCurveCreationHelper(ID *id) : id_(id) {}
+  FCurveCreationHelper(ID &id) : id_(&id) {}
 
   virtual ~FCurveCreationHelper();
 
@@ -76,7 +76,7 @@ class FCurveCreationHelper {
 
 /* Create keyframes for the entire range of the supplied #TimeInfo. */
 void create_keyframes(Main *bmain,
-                      Scene *scene,
+                      const Scene *scene,
                       Span<std::unique_ptr<FCurveCreationHelper>> helpers,
                       const TimeInfo time_info);
 

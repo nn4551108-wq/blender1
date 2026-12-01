@@ -44,124 +44,123 @@ struct TransDataTrackingCurves {
 /** \name Clip Editor Motion Tracking Transform Creation
  * \{ */
 
-static void markerToTransCurveDataInit(TransData *td,
-                                       TransData2D *td2d,
-                                       TransDataTrackingCurves *tdt,
-                                       MovieTrackingTrack *track,
-                                       MovieTrackingMarker *marker,
-                                       MovieTrackingMarker *prev_marker,
+static void markerToTransCurveDataInit(TransData &td,
+                                       TransData2D &td2d,
+                                       TransDataTrackingCurves &tdt,
+                                       MovieTrackingTrack &track,
+                                       MovieTrackingMarker &marker,
+                                       MovieTrackingMarker &prev_marker,
                                        short coord,
                                        float size)
 {
-  float frames_delta = (marker->framenr - prev_marker->framenr);
+  float frames_delta = (marker.framenr - prev_marker.framenr);
 
-  tdt->flag = marker->flag;
-  marker->flag &= ~MARKER_TRACKED;
+  tdt.flag = marker.flag;
+  marker.flag &= ~MARKER_TRACKED;
 
-  tdt->coord = coord;
-  tdt->scale = 1.0f / size * frames_delta;
-  tdt->prev_pos = prev_marker->pos;
-  tdt->track = track;
+  tdt.coord = coord;
+  tdt.scale = 1.0f / size * frames_delta;
+  tdt.prev_pos = prev_marker.pos;
+  tdt.track = &track;
 
   /* Calculate values depending on marker's speed. */
-  td2d->loc[0] = marker->framenr;
-  td2d->loc[1] = (marker->pos[coord] - prev_marker->pos[coord]) * size / frames_delta;
-  td2d->loc[2] = 0.0f;
+  td2d.loc[0] = marker.framenr;
+  td2d.loc[1] = (marker.pos[coord] - prev_marker.pos[coord]) * size / frames_delta;
+  td2d.loc[2] = 0.0f;
 
-  td2d->loc2d = marker->pos; /* Current location. */
+  td2d.loc2d = marker.pos; /* Current location. */
 
-  td->flag = 0;
-  td->loc = td2d->loc;
-  copy_v3_v3(td->center, td->loc);
-  copy_v3_v3(td->iloc, td->loc);
+  td.flag = 0;
+  td.loc = td2d.loc;
+  copy_v3_v3(td.center, td.loc);
+  copy_v3_v3(td.iloc, td.loc);
 
-  memset(td->axismtx, 0, sizeof(td->axismtx));
-  td->axismtx[2][2] = 1.0f;
+  memset(td.axismtx, 0, sizeof(td.axismtx));
+  td.axismtx[2][2] = 1.0f;
 
-  td->val = nullptr;
+  td.val = nullptr;
 
-  td->flag |= TD_SELECTED;
-  td->dist = 0.0;
+  td.flag |= TD_SELECTED;
+  td.dist = 0.0;
 
-  unit_m3(td->mtx);
-  unit_m3(td->smtx);
+  unit_m3(td.mtx);
+  unit_m3(td.smtx);
 }
 
-static void createTransTrackingCurvesData(bContext *C, TransInfo *t)
+static void createTransTrackingCurvesData(const bContext &C, TransInfo *t)
 {
   TransData *td;
   TransData2D *td2d;
-  SpaceClip *sc = CTX_wm_space_clip(C);
-  MovieClip *clip = ED_space_clip_get_clip(sc);
-  const MovieTrackingObject *tracking_object = BKE_tracking_object_get_active(&clip->tracking);
+  const SpaceClip *sc = CTX_wm_space_clip(C);
+  MovieClip &clip = *ED_space_clip_get_clip(*sc);
+  const MovieTrackingObject *tracking_object = BKE_tracking_object_get_active(clip.tracking);
   TransDataTrackingCurves *tdt;
 
   int width, height;
   BKE_movieclip_get_size(clip, &sc->user, &width, &height);
 
-  TransDataContainer *tc = TRANS_DATA_CONTAINER_FIRST_SINGLE(t);
+  TransDataContainer &tc = *TRANS_DATA_CONTAINER_FIRST_SINGLE(t);
 
   /* Count. */
-  tc->data_len = 0;
+  tc.data_len = 0;
 
   if ((sc->flag & SC_SHOW_GRAPH_TRACKS_MOTION) == 0) {
     return;
   }
 
-  for (MovieTrackingTrack &track : tracking_object->tracks) {
+  for (const MovieTrackingTrack &track : tracking_object->tracks) {
     if (TRACK_VIEW_SELECTED(sc, &track) && (track.flag & TRACK_LOCKED) == 0) {
       for (int i = 1; i < track.markersnr; i++) {
-        const MovieTrackingMarker *marker = &track.markers[i];
-        const MovieTrackingMarker *prev_marker = &track.markers[i - 1];
+        const MovieTrackingMarker &marker = track.markers[i];
+        const MovieTrackingMarker &prev_marker = track.markers[i - 1];
 
-        if ((marker->flag & MARKER_DISABLED) || (prev_marker->flag & MARKER_DISABLED)) {
+        if ((marker.flag & MARKER_DISABLED) || (prev_marker.flag & MARKER_DISABLED)) {
           continue;
         }
 
-        if (marker->flag & MARKER_GRAPH_SEL_X) {
-          tc->data_len += 1;
+        if (marker.flag & MARKER_GRAPH_SEL_X) {
+          tc.data_len += 1;
         }
 
-        if (marker->flag & MARKER_GRAPH_SEL_Y) {
-          tc->data_len += 1;
+        if (marker.flag & MARKER_GRAPH_SEL_Y) {
+          tc.data_len += 1;
         }
       }
     }
   }
 
-  if (tc->data_len == 0) {
+  if (tc.data_len == 0) {
     return;
   }
 
-  td = tc->data = MEM_new_array_zeroed<TransData>(tc->data_len, "TransTracking TransData");
-  td2d = tc->data_2d = MEM_new_array_zeroed<TransData2D>(tc->data_len,
-                                                         "TransTracking TransData2D");
-  tc->custom.type.data = tdt = MEM_new_array_zeroed<TransDataTrackingCurves>(
-      tc->data_len, "TransTracking TransDataTracking");
-  tc->custom.type.free_cb = nullptr;
+  td = tc.data = MEM_new_array_zeroed<TransData>(tc.data_len, "TransTracking TransData");
+  td2d = tc.data_2d = MEM_new_array_zeroed<TransData2D>(tc.data_len, "TransTracking TransData2D");
+  tc.custom.type.data = tdt = MEM_new_array_zeroed<TransDataTrackingCurves>(
+      tc.data_len, "TransTracking TransDataTracking");
+  tc.custom.type.free_cb = nullptr;
 
   /* Create actual data. */
   for (MovieTrackingTrack &track : tracking_object->tracks) {
     if (TRACK_VIEW_SELECTED(sc, &track) && (track.flag & TRACK_LOCKED) == 0) {
       for (int i = 1; i < track.markersnr; i++) {
-        MovieTrackingMarker *marker = &track.markers[i];
-        MovieTrackingMarker *prev_marker = &track.markers[i - 1];
+        MovieTrackingMarker &marker = track.markers[i];
+        const MovieTrackingMarker &prev_marker = track.markers[i - 1];
 
-        if ((marker->flag & MARKER_DISABLED) || (prev_marker->flag & MARKER_DISABLED)) {
+        if ((marker.flag & MARKER_DISABLED) || (prev_marker.flag & MARKER_DISABLED)) {
           continue;
         }
 
-        if (marker->flag & MARKER_GRAPH_SEL_X) {
+        if (marker.flag & MARKER_GRAPH_SEL_X) {
           markerToTransCurveDataInit(
-              td, td2d, tdt, &track, marker, &track.markers[i - 1], 0, width);
+              *td, *td2d, *tdt, track, marker, track.markers[i - 1], 0, width);
           td += 1;
           td2d += 1;
           tdt += 1;
         }
 
-        if (marker->flag & MARKER_GRAPH_SEL_Y) {
+        if (marker.flag & MARKER_GRAPH_SEL_Y) {
           markerToTransCurveDataInit(
-              td, td2d, tdt, &track, marker, &track.markers[i - 1], 1, height);
+              *td, *td2d, *tdt, track, marker, track.markers[i - 1], 1, height);
 
           td += 1;
           td2d += 1;
@@ -174,27 +173,27 @@ static void createTransTrackingCurvesData(bContext *C, TransInfo *t)
 
 static void createTransTrackingCurves(bContext *C, TransInfo *t)
 {
-  SpaceClip *sc = CTX_wm_space_clip(C);
+  const SpaceClip &sc = *CTX_wm_space_clip(*C);
   MovieClip *clip = ED_space_clip_get_clip(sc);
   int width, height;
 
-  TransDataContainer *tc = TRANS_DATA_CONTAINER_FIRST_SINGLE(t);
+  TransDataContainer &tc = *TRANS_DATA_CONTAINER_FIRST_SINGLE(t);
 
-  tc->data_len = 0;
+  tc.data_len = 0;
 
   if (!clip) {
     return;
   }
 
-  BKE_movieclip_get_size(clip, &sc->user, &width, &height);
+  BKE_movieclip_get_size(*clip, &sc.user, &width, &height);
 
   if (width == 0 || height == 0) {
     return;
   }
 
   /* Transformation was called from graph editor. */
-  BLI_assert(CTX_wm_region(C)->regiontype == RGN_TYPE_PREVIEW);
-  createTransTrackingCurvesData(C, t);
+  BLI_assert(CTX_wm_region(*C)->regiontype == RGN_TYPE_PREVIEW);
+  createTransTrackingCurvesData(*C, t);
 }
 
 /** \} */
@@ -205,29 +204,28 @@ static void createTransTrackingCurves(bContext *C, TransInfo *t)
 
 static void cancelTransTrackingCurves(TransInfo *t)
 {
-  TransDataContainer *tc = TRANS_DATA_CONTAINER_FIRST_SINGLE(t);
-  TransDataTrackingCurves *tdt_array = static_cast<TransDataTrackingCurves *>(
-      tc->custom.type.data);
+  TransDataContainer &tc = *TRANS_DATA_CONTAINER_FIRST_SINGLE(t);
+  TransDataTrackingCurves *tdt_array = static_cast<TransDataTrackingCurves *>(tc.custom.type.data);
 
   int i = 0;
-  while (i < tc->data_len) {
-    TransDataTrackingCurves *tdt = &tdt_array[i];
+  while (i < tc.data_len) {
+    TransDataTrackingCurves &tdt = tdt_array[i];
 
     {
-      MovieTrackingTrack *track = tdt->track;
+      MovieTrackingTrack &track = *tdt.track;
       MovieTrackingMarker *marker, *prev_marker;
       int a;
 
-      for (a = 1; a < track->markersnr; a++) {
-        marker = &track->markers[a];
-        prev_marker = &track->markers[a - 1];
+      for (a = 1; a < track.markersnr; a++) {
+        marker = &track.markers[a];
+        prev_marker = &track.markers[a - 1];
 
         if ((marker->flag & MARKER_DISABLED) || (prev_marker->flag & MARKER_DISABLED)) {
           continue;
         }
 
         if (marker->flag & (MARKER_GRAPH_SEL_X | MARKER_GRAPH_SEL_Y)) {
-          marker->flag = tdt->flag;
+          marker->flag = tdt.flag;
         }
       }
     }
@@ -239,20 +237,20 @@ static void cancelTransTrackingCurves(TransInfo *t)
 static void flushTransTrackingCurves(TransInfo *t)
 {
   TransData2D *td2d;
-  TransDataTrackingCurves *tdt;
+  const TransDataTrackingCurves *tdt;
   int td_index;
 
   if (t->state == TRANS_CANCEL) {
     cancelTransTrackingCurves(t);
   }
 
-  TransDataContainer *tc = TRANS_DATA_CONTAINER_FIRST_SINGLE(t);
+  TransDataContainer &tc = *TRANS_DATA_CONTAINER_FIRST_SINGLE(t);
 
   /* Flush to 2d vector from internally used 3d vector. */
   for (td_index = 0,
-      td2d = tc->data_2d,
-      tdt = static_cast<TransDataTrackingCurves *>(tc->custom.type.data);
-       td_index < tc->data_len;
+      td2d = tc.data_2d,
+      tdt = static_cast<TransDataTrackingCurves *>(tc.custom.type.data);
+       td_index < tc.data_len;
        td_index++, td2d++, tdt++)
   {
     {
@@ -263,14 +261,14 @@ static void flushTransTrackingCurves(TransInfo *t)
 
 static void recalcData_tracking_curves(TransInfo *t)
 {
-  SpaceClip *sc = t->area->spacedata.first_as<SpaceClip>();
+  const SpaceClip *sc = t->area->spacedata.first_as<SpaceClip>();
 
   if (ED_space_clip_check_show_trackedit(sc)) {
-    MovieClip *clip = ED_space_clip_get_clip(sc);
+    MovieClip &clip = *ED_space_clip_get_clip(*sc);
 
     flushTransTrackingCurves(t);
 
-    DEG_id_tag_update(&clip->id, 0);
+    DEG_id_tag_update(&clip.id, 0);
   }
 }
 
@@ -282,18 +280,18 @@ static void recalcData_tracking_curves(TransInfo *t)
 
 static void special_aftertrans_update__movieclip_for_curves(bContext *C, TransInfo *t)
 {
-  SpaceClip *sc = t->area->spacedata.first_as<SpaceClip>();
-  MovieClip *clip = ED_space_clip_get_clip(sc);
+  const SpaceClip &sc = *t->area->spacedata.first_as<SpaceClip>();
+  const MovieClip *clip = ED_space_clip_get_clip(sc);
 
   if (bke::compositor::is_enabled(*t->scene, bke::compositor::ExecutionMode::Preview)) {
     /* Tracks can be used for stabilization nodes,
      * flush update for such nodes.
      */
     if (t->context != nullptr) {
-      Main *bmain = CTX_data_main(C);
+      Main &bmain = *CTX_data_main(C);
       BKE_ntree_update_tag_id_changed(bmain, &clip->id);
-      BKE_ntree_update(*bmain);
-      WM_event_add_notifier(C, NC_SCENE | ND_NODES, nullptr);
+      BKE_ntree_update(bmain);
+      WM_event_add_notifier(*C, NC_SCENE | ND_NODES, nullptr);
     }
   }
 }

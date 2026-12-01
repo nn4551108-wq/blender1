@@ -52,10 +52,10 @@
 
 namespace blender {
 
-static bool shader_tree_poll(const bContext *C, bke::bNodeTreeType * /*treetype*/)
+static bool shader_tree_poll(const bContext *C, bke::bNodeTreeType & /*treetype*/)
 {
-  Scene *scene = CTX_data_scene(C);
-  const char *engine_id = scene->r.engine;
+  const Scene &scene = *CTX_data_scene(C);
+  const char *engine_id = scene.r.engine;
 
   /* Allow empty engine string too,
    * this is from older versions that didn't have registerable engines yet. */
@@ -64,19 +64,19 @@ static bool shader_tree_poll(const bContext *C, bke::bNodeTreeType * /*treetype*
 }
 
 static void shader_get_from_context(const bContext *C,
-                                    bke::bNodeTreeType * /*treetype*/,
+                                    bke::bNodeTreeType & /*treetype*/,
                                     bNodeTree **r_ntree,
                                     ID **r_id,
                                     ID **r_from)
 {
-  SpaceNode *snode = CTX_wm_space_node(C);
-  const Main *bmain = CTX_data_main(C);
+  const SpaceNode &snode = *CTX_wm_space_node(*C);
+  const Main &bmain = *CTX_data_main(C);
   Scene *scene = CTX_data_scene(C);
-  ViewLayer *view_layer = CTX_data_view_layer(C);
-  BKE_view_layer_synced_ensure(*bmain, scene, view_layer);
-  Object *ob = BKE_view_layer_active_object_get(view_layer);
+  ViewLayer &view_layer = *CTX_data_view_layer(C);
+  BKE_view_layer_synced_ensure(bmain, scene, &view_layer);
+  Object *ob = BKE_view_layer_active_object_get(&view_layer);
 
-  if (snode->shaderfrom == SNODE_SHADER_OBJECT) {
+  if (snode.shaderfrom == SNODE_SHADER_OBJECT) {
     if (ob) {
       *r_from = &ob->id;
       if (ob->type == OB_LAMP) {
@@ -93,7 +93,7 @@ static void shader_get_from_context(const bContext *C,
     }
   }
 #ifdef WITH_FREESTYLE
-  else if (snode->shaderfrom == SNODE_SHADER_LINESTYLE) {
+  else if (snode.shaderfrom == SNODE_SHADER_LINESTYLE) {
     FreestyleLineStyle *linestyle = BKE_linestyle_active_from_view_layer(view_layer);
     if (linestyle) {
       *r_from = nullptr;
@@ -126,21 +126,21 @@ static void foreach_nodeclass(void *calldata, bke::bNodeClassCallback func)
   func(calldata, NODE_CLASS_LAYOUT, N_("Layout"));
 }
 
-static void localize(bNodeTree *localtree, bNodeTree * /*ntree*/)
+static void localize(bNodeTree &localtree, const bNodeTree & /*ntree*/)
 {
   /* replace muted nodes and reroute nodes by internal links */
-  for (bNode &node : localtree->nodes.items_mutable()) {
+  for (bNode &node : localtree.nodes.items_mutable()) {
     if (node.is_muted() || node.is_reroute()) {
       if (node.is_group() && node.id) {
         /* Free the group like in #ntree_shader_groups_flatten. */
-        bNodeTree *group = reinterpret_cast<bNodeTree *>(node.id);
-        bke::node_tree_free_tree(*group);
-        MEM_delete(group);
+        bNodeTree &group = *reinterpret_cast<bNodeTree *>(node.id);
+        bke::node_tree_free_tree(group);
+        MEM_delete(&group);
         node.id = nullptr;
       }
 
-      bke::node_internal_relink(*localtree, node);
-      bke::node_tree_free_local_node(*localtree, node);
+      bke::node_internal_relink(localtree, node);
+      bke::node_tree_free_local_node(localtree, node);
     }
   }
 }
@@ -149,7 +149,7 @@ static void update(bNodeTree *ntree)
 {
   bke::node_tree_set_output(*ntree);
 
-  ntree_update_reroute_nodes(ntree);
+  ntree_update_reroute_nodes(*ntree);
 }
 
 static bool shader_validate_link(eNodeSocketDatatype from, eNodeSocketDatatype to)
@@ -168,46 +168,46 @@ static bool shader_validate_link(eNodeSocketDatatype from, eNodeSocketDatatype t
 }
 
 static bool shader_node_tree_socket_type_valid(bke::bNodeTreeType * /*ntreetype*/,
-                                               const bke::bNodeSocketType *socket_type)
+                                               const bke::bNodeSocketType &socket_type)
 {
-  return bke::node_is_static_socket_type(*socket_type) && ELEM(socket_type->type,
-                                                               SOCK_FLOAT,
-                                                               SOCK_INT,
-                                                               SOCK_BOOLEAN,
-                                                               SOCK_VECTOR,
-                                                               SOCK_RGBA,
-                                                               SOCK_SHADER,
-                                                               SOCK_BUNDLE,
-                                                               SOCK_CLOSURE,
-                                                               SOCK_MENU,
-                                                               SOCK_STRING);
+  return bke::node_is_static_socket_type(socket_type) && ELEM(socket_type.type,
+                                                              SOCK_FLOAT,
+                                                              SOCK_INT,
+                                                              SOCK_BOOLEAN,
+                                                              SOCK_VECTOR,
+                                                              SOCK_RGBA,
+                                                              SOCK_SHADER,
+                                                              SOCK_BUNDLE,
+                                                              SOCK_CLOSURE,
+                                                              SOCK_MENU,
+                                                              SOCK_STRING);
 }
 
 bke::bNodeTreeType *ntreeType_Shader;
 
 void register_node_tree_type_sh()
 {
-  bke::bNodeTreeType *tt = ntreeType_Shader = MEM_new<bke::bNodeTreeType>(__func__);
+  bke::bNodeTreeType &tt = *(ntreeType_Shader = MEM_new<bke::bNodeTreeType>(__func__));
 
-  tt->type = NTREE_SHADER;
-  tt->idname = "ShaderNodeTree"_ustr;
-  tt->group_idname = "ShaderNodeGroup"_ustr;
-  tt->ui_name = N_("Shader Editor");
-  tt->ui_icon = ICON_NODE_MATERIAL;
-  tt->ui_description = N_("Edit materials, lights, and world shading using nodes");
-  tt->asset_catalog_path_prefix = "Shading";
+  tt.type = NTREE_SHADER;
+  tt.idname = "ShaderNodeTree"_ustr;
+  tt.group_idname = "ShaderNodeGroup"_ustr;
+  tt.ui_name = N_("Shader Editor");
+  tt.ui_icon = ICON_NODE_MATERIAL;
+  tt.ui_description = N_("Edit materials, lights, and world shading using nodes");
+  tt.asset_catalog_path_prefix = "Shading";
 
-  tt->foreach_nodeclass = foreach_nodeclass;
-  tt->localize = localize;
-  tt->update = update;
-  tt->poll = shader_tree_poll;
-  tt->get_from_context = shader_get_from_context;
-  tt->validate_link = shader_validate_link;
-  tt->valid_socket_type = shader_node_tree_socket_type_valid;
+  tt.foreach_nodeclass = foreach_nodeclass;
+  tt.localize = localize;
+  tt.update = update;
+  tt.poll = shader_tree_poll;
+  tt.get_from_context = shader_get_from_context;
+  tt.validate_link = shader_validate_link;
+  tt.valid_socket_type = shader_node_tree_socket_type_valid;
 
-  tt->rna_ext.srna = RNA_ShaderNodeTree;
+  tt.rna_ext.srna = RNA_ShaderNodeTree;
 
-  bke::node_tree_type_add(*tt);
+  bke::node_tree_type_add(tt);
 }
 
 /* GPU material from shader nodes */
@@ -255,10 +255,10 @@ bNode *ntreeShaderOutputNode(bNodeTree *ntree, int target)
 }
 
 /* Find socket with a specified identifier. */
-static bNodeSocket *ntree_shader_node_find_socket(ListBaseT<bNodeSocket> *sockets,
+static bNodeSocket *ntree_shader_node_find_socket(ListBaseT<bNodeSocket> &sockets,
                                                   const char *identifier)
 {
-  for (bNodeSocket &sock : *sockets) {
+  for (bNodeSocket &sock : sockets) {
     if (STREQ(sock.identifier, identifier)) {
       return &sock;
     }
@@ -267,40 +267,40 @@ static bNodeSocket *ntree_shader_node_find_socket(ListBaseT<bNodeSocket> *socket
 }
 
 /* Find input socket with a specified identifier. */
-static bNodeSocket *ntree_shader_node_find_input(bNode *node, const char *identifier)
+static bNodeSocket *ntree_shader_node_find_input(bNode &node, const char *identifier)
 {
-  return ntree_shader_node_find_socket(&node->inputs, identifier);
+  return ntree_shader_node_find_socket(node.inputs, identifier);
 }
 
 /* Find output socket with a specified identifier. */
-static bNodeSocket *ntree_shader_node_find_output(bNode *node, const char *identifier)
+static bNodeSocket *ntree_shader_node_find_output(bNode &node, const char *identifier)
 {
-  return ntree_shader_node_find_socket(&node->outputs, identifier);
+  return ntree_shader_node_find_socket(node.outputs, identifier);
 }
 
 /* Find input socket at a specific position. */
-static bNodeSocket *ntree_shader_node_input_get(bNode *node, int n)
+static bNodeSocket *ntree_shader_node_input_get(const bNode &node, int n)
 {
-  return reinterpret_cast<bNodeSocket *>(BLI_findlink(&node->inputs, n));
+  return reinterpret_cast<bNodeSocket *>(BLI_findlink(&node.inputs, n));
 }
 
 /* Find output socket at a specific position. */
-static bNodeSocket *ntree_shader_node_output_get(bNode *node, int n)
+static bNodeSocket *ntree_shader_node_output_get(const bNode &node, int n)
 {
-  return reinterpret_cast<bNodeSocket *>(BLI_findlink(&node->outputs, n));
+  return reinterpret_cast<bNodeSocket *>(BLI_findlink(&node.outputs, n));
 }
 
 /* TODO: should be migrated to shader_nodes_inline.c See !153704. */
-static void ntree_shader_unlink_script_nodes(bNodeTree *ntree)
+static void ntree_shader_unlink_script_nodes(bNodeTree &ntree)
 {
   /* To avoid more trouble in the node tree processing (especially inside
    * `ntree_shader_weight_tree_invert()`) we disconnect the script node since they are not
    * supported in EEVEE (see #101702). */
-  for (bNodeLink &link : ntree->links.items_mutable()) {
+  for (bNodeLink &link : ntree.links.items_mutable()) {
     if ((link.tonode->type_legacy == SH_NODE_SCRIPT) ||
         (link.fromnode->type_legacy == SH_NODE_SCRIPT))
     {
-      bke::node_remove_link(ntree, link);
+      bke::node_remove_link(&ntree, link);
     }
   }
 }
@@ -329,7 +329,7 @@ static bool ntree_branch_count_and_tag_nodes(bNode *fromnode, bNode *tonode, voi
 }
 
 /* Create a copy of a branch starting from a given node. */
-static void ntree_shader_copy_branch(bNodeTree *ntree,
+static void ntree_shader_copy_branch(bNodeTree &ntree,
                                      bNode *start_node,
                                      bool (*node_filter)(const bNode *node))
 {
@@ -342,7 +342,7 @@ static void ntree_shader_copy_branch(bNodeTree *ntree,
   bke::node_chain_iterator_backwards(ntree, start_node, gather_branch_nodes, &branch_nodes, 0);
 
   /* Initialize `runtime->tmp_flag`. */
-  for (bNode &node : ntree->nodes) {
+  for (bNode &node : ntree.nodes) {
     node.runtime->tmp_flag = -1;
   }
   /* Count and tag all nodes inside the displacement branch of the tree. */
@@ -354,63 +354,63 @@ static void ntree_shader_copy_branch(bNodeTree *ntree,
   /* Copies of the non-filtered nodes on the branch. */
   Array<bNode *> nodes_copy(iter_data.node_count);
 
-  for (bNode &node : ntree->nodes) {
+  for (bNode &node : ntree.nodes) {
     if (node.runtime->tmp_flag >= 0) {
       int id = node.runtime->tmp_flag;
       /* Avoid creating unique names in the new tree, since it is very slow.
        * The names on the new nodes will be invalid. */
       Map<const bNodeSocket *, bNodeSocket *> socket_map;
-      nodes_copy[id] = bke::node_copy_with_mapping(ntree,
-                                                   node,
-                                                   LIB_ID_CREATE_NO_USER_REFCOUNT |
-                                                       LIB_ID_CREATE_NO_MAIN,
-                                                   std::nullopt,
-                                                   std::nullopt,
-                                                   socket_map,
-                                                   true);
+      nodes_copy[id] = &bke::node_copy_with_mapping(&ntree,
+                                                    node,
+                                                    LIB_ID_CREATE_NO_USER_REFCOUNT |
+                                                        LIB_ID_CREATE_NO_MAIN,
+                                                    std::nullopt,
+                                                    std::nullopt,
+                                                    socket_map,
+                                                    true);
 
-      bNode *copy = nodes_copy[id];
-      copy->runtime->tmp_flag = -2; /* Copy */
-      copy->runtime->original = node.runtime->original;
+      bNode &copy = *nodes_copy[id];
+      copy.runtime->tmp_flag = -2; /* Copy */
+      copy.runtime->original = node.runtime->original;
       /* Make sure to clear all sockets links as they are invalid. */
-      for (bNodeSocket &sock : copy->inputs) {
+      for (bNodeSocket &sock : copy.inputs) {
         sock.link = nullptr;
       }
-      for (bNodeSocket &sock : copy->outputs) {
+      for (bNodeSocket &sock : copy.outputs) {
         sock.link = nullptr;
       }
     }
   }
 
   /* Unlink the original nodes from this branch and link the copies. */
-  for (bNodeLink &link : ntree->links.items_mutable()) {
+  for (bNodeLink &link : ntree.links.items_mutable()) {
     bool from_copy = link.fromnode->runtime->tmp_flag >= 0;
     bool to_copy = link.tonode->runtime->tmp_flag >= 0;
     if (from_copy && to_copy) {
-      bNode *from_node = nodes_copy[link.fromnode->runtime->tmp_flag];
-      bNode *to_node = nodes_copy[link.tonode->runtime->tmp_flag];
-      bke::node_add_link(*ntree,
-                         *from_node,
+      bNode &from_node = *nodes_copy[link.fromnode->runtime->tmp_flag];
+      bNode &to_node = *nodes_copy[link.tonode->runtime->tmp_flag];
+      bke::node_add_link(ntree,
+                         from_node,
                          *ntree_shader_node_find_output(from_node, link.fromsock->identifier),
-                         *to_node,
+                         to_node,
                          *ntree_shader_node_find_input(to_node, link.tosock->identifier));
     }
     else if (to_copy) {
-      bNode *to_node = nodes_copy[link.tonode->runtime->tmp_flag];
-      bke::node_add_link(*ntree,
+      bNode &to_node = *nodes_copy[link.tonode->runtime->tmp_flag];
+      bke::node_add_link(ntree,
                          *link.fromnode,
                          *link.fromsock,
-                         *to_node,
+                         to_node,
                          *ntree_shader_node_find_input(to_node, link.tosock->identifier));
     }
     else if (from_copy && branch_nodes.contains(link.tonode)) {
-      bNode *from_node = nodes_copy[link.fromnode->runtime->tmp_flag];
-      bke::node_add_link(*ntree,
-                         *from_node,
+      bNode &from_node = *nodes_copy[link.fromnode->runtime->tmp_flag];
+      bke::node_add_link(ntree,
+                         from_node,
                          *ntree_shader_node_find_output(from_node, link.fromsock->identifier),
                          *link.tonode,
                          *link.tosock);
-      bke::node_remove_link(ntree, link);
+      bke::node_remove_link(&ntree, link);
     }
   }
 }
@@ -418,49 +418,49 @@ static void ntree_shader_copy_branch(bNodeTree *ntree,
 /* Generate emission node to convert regular data to closure sockets.
  * Returns validity of the tree.
  */
-static bool ntree_shader_implicit_closure_cast(bNodeTree *ntree)
+static bool ntree_shader_implicit_closure_cast(bNodeTree &ntree)
 {
   bool modified = false;
-  for (bNodeLink &link : ntree->links.items_mutable()) {
+  for (bNodeLink &link : ntree.links.items_mutable()) {
     if ((link.fromsock->type != SOCK_SHADER) && (link.tosock->type == SOCK_SHADER)) {
-      bNode *emission_node = bke::node_add_static_node(nullptr, *ntree, SH_NODE_EMISSION);
-      bNodeSocket *in_sock = ntree_shader_node_find_input(emission_node, "Color");
-      bNodeSocket *out_sock = ntree_shader_node_find_output(emission_node, "Emission");
-      bke::node_add_link(*ntree, *link.fromnode, *link.fromsock, *emission_node, *in_sock);
-      bke::node_add_link(*ntree, *emission_node, *out_sock, *link.tonode, *link.tosock);
-      bke::node_remove_link(ntree, link);
+      bNode &emission_node = *bke::node_add_static_node(nullptr, ntree, SH_NODE_EMISSION);
+      bNodeSocket &in_sock = *ntree_shader_node_find_input(emission_node, "Color");
+      bNodeSocket &out_sock = *ntree_shader_node_find_output(emission_node, "Emission");
+      bke::node_add_link(ntree, *link.fromnode, *link.fromsock, emission_node, in_sock);
+      bke::node_add_link(ntree, emission_node, out_sock, *link.tonode, *link.tosock);
+      bke::node_remove_link(&ntree, link);
       modified = true;
     }
     else if ((link.fromsock->type == SOCK_SHADER) && (link.tosock->type != SOCK_SHADER)) {
-      bke::node_remove_link(ntree, link);
-      BKE_ntree_update_without_main(*ntree);
+      bke::node_remove_link(&ntree, link);
+      BKE_ntree_update_without_main(ntree);
       modified = true;
     }
   }
   if (modified) {
-    BKE_ntree_update_without_main(*ntree);
+    BKE_ntree_update_without_main(ntree);
   }
   return true;
 }
 
 /* Socket already has a link to it. Add weights together. */
-static void ntree_weight_tree_merge_weight(bNodeTree *ntree,
-                                           bNode * /*fromnode*/,
-                                           bNodeSocket *fromsock,
+static void ntree_weight_tree_merge_weight(bNodeTree &ntree,
+                                           const bNode & /*fromnode*/,
+                                           bNodeSocket &fromsock,
                                            bNode **tonode,
                                            bNodeSocket **tosock)
 {
-  bNode *addnode = bke::node_add_static_node(nullptr, *ntree, SH_NODE_MATH);
-  addnode->custom1 = NODE_MATH_ADD;
-  addnode->runtime->tmp_flag = -2; /* Copy */
+  bNode &addnode = *bke::node_add_static_node(nullptr, ntree, SH_NODE_MATH);
+  addnode.custom1 = NODE_MATH_ADD;
+  addnode.runtime->tmp_flag = -2; /* Copy */
   bNodeSocket *addsock_out = ntree_shader_node_output_get(addnode, 0);
-  bNodeSocket *addsock_in0 = ntree_shader_node_input_get(addnode, 0);
-  bNodeSocket *addsock_in1 = ntree_shader_node_input_get(addnode, 1);
-  bNodeLink *oldlink = fromsock->link;
-  bke::node_add_link(*ntree, *oldlink->fromnode, *oldlink->fromsock, *addnode, *addsock_in0);
-  bke::node_add_link(*ntree, **tonode, **tosock, *addnode, *addsock_in1);
-  bke::node_remove_link(ntree, *oldlink);
-  *tonode = addnode;
+  bNodeSocket &addsock_in0 = *ntree_shader_node_input_get(addnode, 0);
+  bNodeSocket &addsock_in1 = *ntree_shader_node_input_get(addnode, 1);
+  bNodeLink &oldlink = *fromsock.link;
+  bke::node_add_link(ntree, *oldlink.fromnode, *oldlink.fromsock, addnode, addsock_in0);
+  bke::node_add_link(ntree, **tonode, **tosock, addnode, addsock_in1);
+  bke::node_remove_link(&ntree, oldlink);
+  *tonode = &addnode;
   *tosock = addsock_out;
 }
 
@@ -490,7 +490,7 @@ static bool ntree_weight_tree_tag_nodes(bNode *fromnode, bNode *tonode, void *us
 
 /* Invert evaluation order of the weight tree (add & mix closure nodes) to feed the closure nodes
  * with their respective weights. */
-static void ntree_shader_weight_tree_invert(bNodeTree *ntree, bNode *output_node)
+static void ntree_shader_weight_tree_invert(bNodeTree &ntree, bNode &output_node)
 {
   bNodeLink *displace_link = nullptr;
   bNodeSocket *displace_output = ntree_shader_node_find_input(output_node, "Displacement");
@@ -507,17 +507,17 @@ static void ntree_shader_weight_tree_invert(bNodeTree *ntree, bNode *output_node
     thickness_output->link = nullptr;
   }
   /* Init tmp flag. */
-  for (bNode &node : ntree->nodes) {
+  for (bNode &node : ntree.nodes) {
     node.runtime->tmp_flag = -1;
   }
   /* Tag nodes from the weight tree. Only tag output node and mix/add shader nodes. */
-  output_node->runtime->tmp_flag = 0;
+  output_node.runtime->tmp_flag = 0;
   int node_count = 1;
   bke::node_chain_iterator_backwards(
-      ntree, output_node, ntree_weight_tree_tag_nodes, &node_count, 0);
+      ntree, &output_node, ntree_weight_tree_tag_nodes, &node_count, 0);
   /* Make a mirror copy of the weight tree. */
   Array<bNode *> nodes_copy(node_count);
-  for (bNode &node : ntree->nodes) {
+  for (bNode &node : ntree.nodes) {
     if (node.runtime->tmp_flag >= 0) {
       int id = node.runtime->tmp_flag;
 
@@ -527,19 +527,20 @@ static void ntree_shader_weight_tree_invert(bNodeTree *ntree, bNode *output_node
         case SH_NODE_OUTPUT_WORLD:
         case SH_NODE_OUTPUT_MATERIAL: {
           /* Start the tree with full weight. */
-          nodes_copy[id] = bke::node_add_static_node(nullptr, *ntree, SH_NODE_VALUE);
+          nodes_copy[id] = bke::node_add_static_node(nullptr, ntree, SH_NODE_VALUE);
           nodes_copy[id]->runtime->tmp_flag = -2; /* Copy */
-          ((bNodeSocketValueFloat *)ntree_shader_node_output_get(nodes_copy[id], 0)->default_value)
+          ((bNodeSocketValueFloat *)ntree_shader_node_output_get(*nodes_copy[id], 0)
+               ->default_value)
               ->value = 1.0f;
           break;
         }
         case SH_NODE_ADD_SHADER: {
           /* Simple passthrough node. Each original inputs will get the same weight. */
           /* TODO(fclem): Better use some kind of reroute node? */
-          nodes_copy[id] = bke::node_add_static_node(nullptr, *ntree, SH_NODE_MATH);
+          nodes_copy[id] = bke::node_add_static_node(nullptr, ntree, SH_NODE_MATH);
           nodes_copy[id]->custom1 = NODE_MATH_ADD;
           nodes_copy[id]->runtime->tmp_flag = -2; /* Copy */
-          ((bNodeSocketValueFloat *)ntree_shader_node_input_get(nodes_copy[id], 0)->default_value)
+          ((bNodeSocketValueFloat *)ntree_shader_node_input_get(*nodes_copy[id], 0)->default_value)
               ->value = 0.0f;
           break;
         }
@@ -549,59 +550,59 @@ static void ntree_shader_weight_tree_invert(bNodeTree *ntree, bNode *output_node
           bNodeSocket *fromsock, *tosock;
           int id_start = id;
           /* output = (factor * input_weight) */
-          nodes_copy[id] = bke::node_add_static_node(nullptr, *ntree, SH_NODE_MATH);
+          nodes_copy[id] = bke::node_add_static_node(nullptr, ntree, SH_NODE_MATH);
           nodes_copy[id]->custom1 = NODE_MATH_MULTIPLY;
           nodes_copy[id]->runtime->tmp_flag = -2; /* Copy */
           id++;
           /* output = ((1.0 - factor) * input_weight) <=> (input_weight - factor * input_weight) */
-          nodes_copy[id] = bke::node_add_static_node(nullptr, *ntree, SH_NODE_MATH);
+          nodes_copy[id] = bke::node_add_static_node(nullptr, ntree, SH_NODE_MATH);
           nodes_copy[id]->custom1 = NODE_MATH_SUBTRACT;
           nodes_copy[id]->runtime->tmp_flag = -2; /* Copy */
           id++;
           /* Node sanitizes the input mix factor by clamping it. */
-          nodes_copy[id] = bke::node_add_static_node(nullptr, *ntree, SH_NODE_MATH);
+          nodes_copy[id] = bke::node_add_static_node(nullptr, ntree, SH_NODE_MATH);
           nodes_copy[id]->custom1 = NODE_MATH_ADD;
           nodes_copy[id]->custom2 = SHD_MATH_CLAMP;
           nodes_copy[id]->runtime->tmp_flag = -2; /* Copy */
-          ((bNodeSocketValueFloat *)ntree_shader_node_input_get(nodes_copy[id], 0)->default_value)
+          ((bNodeSocketValueFloat *)ntree_shader_node_input_get(*nodes_copy[id], 0)->default_value)
               ->value = 0.0f;
           /* Copy default value if no link present. */
-          bNodeSocket *fac_sock = ntree_shader_node_find_input(&node, "Fac");
-          if (!fac_sock->link) {
-            float default_value = ((bNodeSocketValueFloat *)fac_sock->default_value)->value;
-            bNodeSocket *dst_sock = ntree_shader_node_input_get(nodes_copy[id], 1);
-            ((bNodeSocketValueFloat *)dst_sock->default_value)->value = default_value;
+          bNodeSocket &fac_sock = *ntree_shader_node_find_input(node, "Fac");
+          if (!fac_sock.link) {
+            float default_value = ((bNodeSocketValueFloat *)fac_sock.default_value)->value;
+            bNodeSocket &dst_sock = *ntree_shader_node_input_get(*nodes_copy[id], 1);
+            ((bNodeSocketValueFloat *)dst_sock.default_value)->value = default_value;
           }
           id++;
           /* Reroute the weight input to the 3 processing nodes. Simplify linking later-on. */
           /* TODO(fclem): Better use some kind of reroute node? */
-          nodes_copy[id] = bke::node_add_static_node(nullptr, *ntree, SH_NODE_MATH);
+          nodes_copy[id] = bke::node_add_static_node(nullptr, ntree, SH_NODE_MATH);
           nodes_copy[id]->custom1 = NODE_MATH_ADD;
           nodes_copy[id]->runtime->tmp_flag = -2; /* Copy */
-          ((bNodeSocketValueFloat *)ntree_shader_node_input_get(nodes_copy[id], 0)->default_value)
+          ((bNodeSocketValueFloat *)ntree_shader_node_input_get(*nodes_copy[id], 0)->default_value)
               ->value = 0.0f;
           id++;
           /* Link between nodes for the subtraction. */
           fromnode = nodes_copy[id_start];
           tonode = nodes_copy[id_start + 1];
-          fromsock = ntree_shader_node_output_get(fromnode, 0);
-          tosock = ntree_shader_node_input_get(tonode, 1);
-          bke::node_add_link(*ntree, *fromnode, *fromsock, *tonode, *tosock);
+          fromsock = ntree_shader_node_output_get(*fromnode, 0);
+          tosock = ntree_shader_node_input_get(*tonode, 1);
+          bke::node_add_link(ntree, *fromnode, *fromsock, *tonode, *tosock);
           /* Link mix input to first node. */
           fromnode = nodes_copy[id_start + 2];
           tonode = nodes_copy[id_start];
-          fromsock = ntree_shader_node_output_get(fromnode, 0);
-          tosock = ntree_shader_node_input_get(tonode, 1);
-          bke::node_add_link(*ntree, *fromnode, *fromsock, *tonode, *tosock);
+          fromsock = ntree_shader_node_output_get(*fromnode, 0);
+          tosock = ntree_shader_node_input_get(*tonode, 1);
+          bke::node_add_link(ntree, *fromnode, *fromsock, *tonode, *tosock);
           /* Link weight input to both multiply nodes. */
           fromnode = nodes_copy[id_start + 3];
-          fromsock = ntree_shader_node_output_get(fromnode, 0);
+          fromsock = ntree_shader_node_output_get(*fromnode, 0);
           tonode = nodes_copy[id_start];
-          tosock = ntree_shader_node_input_get(tonode, 0);
-          bke::node_add_link(*ntree, *fromnode, *fromsock, *tonode, *tosock);
+          tosock = ntree_shader_node_input_get(*tonode, 0);
+          bke::node_add_link(ntree, *fromnode, *fromsock, *tonode, *tosock);
           tonode = nodes_copy[id_start + 1];
-          tosock = ntree_shader_node_input_get(tonode, 0);
-          bke::node_add_link(*ntree, *fromnode, *fromsock, *tonode, *tosock);
+          tosock = ntree_shader_node_input_get(*tonode, 0);
+          bke::node_add_link(ntree, *fromnode, *fromsock, *tonode, *tosock);
           break;
         }
         default:
@@ -611,7 +612,7 @@ static void ntree_shader_weight_tree_invert(bNodeTree *ntree, bNode *output_node
     }
   }
   /* Recreate links between copied nodes. */
-  for (bNode &node : ntree->nodes) {
+  for (bNode &node : ntree.nodes) {
     if (node.runtime->tmp_flag >= 0) {
       /* Naming can be confusing here. We use original node-link name for from/to prefix.
        * The final link is in reversed order. */
@@ -627,24 +628,24 @@ static void ntree_shader_weight_tree_invert(bNodeTree *ntree, bNode *output_node
           case SH_NODE_OUTPUT_MATERIAL:
           case SH_NODE_ADD_SHADER: {
             tonode = nodes_copy[node.runtime->tmp_flag];
-            tosock = ntree_shader_node_output_get(tonode, 0);
+            tosock = ntree_shader_node_output_get(*tonode, 0);
             break;
           }
           case SH_NODE_MIX_SHADER: {
             if (socket_index == 0) {
               /* Mix Factor. */
               tonode = nodes_copy[node.runtime->tmp_flag + 2];
-              tosock = ntree_shader_node_input_get(tonode, 1);
+              tosock = ntree_shader_node_input_get(*tonode, 1);
             }
             else if (socket_index == 1) {
               /* Shader 1. */
               tonode = nodes_copy[node.runtime->tmp_flag + 1];
-              tosock = ntree_shader_node_output_get(tonode, 0);
+              tosock = ntree_shader_node_output_get(*tonode, 0);
             }
             else {
               /* Shader 2. */
               tonode = nodes_copy[node.runtime->tmp_flag];
-              tosock = ntree_shader_node_output_get(tonode, 0);
+              tosock = ntree_shader_node_output_get(*tonode, 0);
             }
             break;
           }
@@ -660,17 +661,17 @@ static void ntree_shader_weight_tree_invert(bNodeTree *ntree, bNode *output_node
           switch (fromnode->type_legacy) {
             case SH_NODE_ADD_SHADER: {
               fromnode = nodes_copy[fromnode->runtime->tmp_flag];
-              fromsock = ntree_shader_node_input_get(fromnode, 1);
+              fromsock = ntree_shader_node_input_get(*fromnode, 1);
               if (fromsock->link) {
-                ntree_weight_tree_merge_weight(ntree, fromnode, fromsock, &tonode, &tosock);
+                ntree_weight_tree_merge_weight(ntree, *fromnode, *fromsock, &tonode, &tosock);
               }
               break;
             }
             case SH_NODE_MIX_SHADER: {
               fromnode = nodes_copy[fromnode->runtime->tmp_flag + 3];
-              fromsock = ntree_shader_node_input_get(fromnode, 1);
+              fromsock = ntree_shader_node_input_get(*fromnode, 1);
               if (fromsock->link) {
-                ntree_weight_tree_merge_weight(ntree, fromnode, fromsock, &tonode, &tosock);
+                ntree_weight_tree_merge_weight(ntree, *fromnode, *fromsock, &tonode, &tosock);
               }
               break;
             }
@@ -698,9 +699,9 @@ static void ntree_shader_weight_tree_invert(bNodeTree *ntree, bNode *output_node
             case SH_NODE_VOLUME_PRINCIPLED:
             case SH_NODE_VOLUME_SCATTER:
             case SH_NODE_VOLUME_COEFFICIENTS:
-              fromsock = ntree_shader_node_find_input(fromnode, "Weight");
+              fromsock = ntree_shader_node_find_input(*fromnode, "Weight");
               if (fromsock->link) {
-                ntree_weight_tree_merge_weight(ntree, fromnode, fromsock, &tonode, &tosock);
+                ntree_weight_tree_merge_weight(ntree, *fromnode, *fromsock, &tonode, &tosock);
               }
               break;
             default:
@@ -710,27 +711,24 @@ static void ntree_shader_weight_tree_invert(bNodeTree *ntree, bNode *output_node
 
           /* Manually add the link to the socket to avoid calling:
            * `BKE_ntree_update(G.main, oop)`. */
-          fromsock->link = &bke::node_add_link(*ntree, *fromnode, *fromsock, *tonode, *tosock);
+          fromsock->link = &bke::node_add_link(ntree, *fromnode, *fromsock, *tonode, *tosock);
         }
       }
     }
   }
   /* Restore displacement & thickness link. */
   if (displace_link) {
-    bke::node_add_link(*ntree,
-                       *displace_link->fromnode,
-                       *displace_link->fromsock,
-                       *output_node,
-                       *displace_output);
+    bke::node_add_link(
+        ntree, *displace_link->fromnode, *displace_link->fromsock, output_node, *displace_output);
   }
   if (thickness_link) {
-    bke::node_add_link(*ntree,
+    bke::node_add_link(ntree,
                        *thickness_link->fromnode,
                        *thickness_link->fromsock,
-                       *output_node,
+                       output_node,
                        *thickness_output);
   }
-  BKE_ntree_update_without_main(*ntree);
+  BKE_ntree_update_without_main(ntree);
 }
 
 static bool closure_node_filter(const bNode *node)
@@ -768,28 +766,28 @@ static bool closure_node_filter(const bNode *node)
 }
 
 /* Shader to rgba needs their associated closure duplicated and the weight tree generated for. */
-static void ntree_shader_shader_to_rgba_branches(bNodeTree *ntree)
+static void ntree_shader_shader_to_rgba_branches(bNodeTree &ntree)
 {
   Vector<bNode *> shader_to_rgba_nodes;
-  for (bNode &node : ntree->nodes) {
+  for (bNode &node : ntree.nodes) {
     if (node.type_legacy == SH_NODE_SHADERTORGB) {
       shader_to_rgba_nodes.append(&node);
     }
   }
 
   for (bNode *shader_to_rgba : shader_to_rgba_nodes) {
-    bNodeSocket *closure_input = ntree_shader_node_input_get(shader_to_rgba, 0);
-    if (closure_input->link == nullptr) {
+    const bNodeSocket &closure_input = *ntree_shader_node_input_get(*shader_to_rgba, 0);
+    if (closure_input.link == nullptr) {
       continue;
     }
     ntree_shader_copy_branch(ntree, shader_to_rgba, closure_node_filter);
-    BKE_ntree_update_without_main(*ntree);
+    BKE_ntree_update_without_main(ntree);
 
-    ntree_shader_weight_tree_invert(ntree, shader_to_rgba);
+    ntree_shader_weight_tree_invert(ntree, *shader_to_rgba);
   }
 }
 
-static void iter_shader_to_rgba_depth_count(bNodeTree *ntree,
+static void iter_shader_to_rgba_depth_count(bNodeTree &ntree,
                                             bNode *node_start,
                                             int16_t &max_depth)
 {
@@ -805,22 +803,22 @@ static void iter_shader_to_rgba_depth_count(bNodeTree *ntree,
   while (!stack.is_empty() || !zone_stack.is_empty()) {
     StackNode s_node = !stack.is_empty() ? stack.pop() : zone_stack.pop();
 
-    bNode *node = s_node.node;
+    bNode &node = *s_node.node;
     int16_t depth_level = s_node.depth;
 
-    if (node->runtime->tmp_flag >= depth_level) {
+    if (node.runtime->tmp_flag >= depth_level) {
       /* We already iterated this branch at this or a greater depth. */
       continue;
     }
 
-    if (node->type_legacy == SH_NODE_SHADERTORGB) {
+    if (node.type_legacy == SH_NODE_SHADERTORGB) {
       depth_level++;
       max_depth = std::max(max_depth, depth_level);
     }
 
-    node->runtime->tmp_flag = std::max(node->runtime->tmp_flag, depth_level);
+    node.runtime->tmp_flag = std::max(node.runtime->tmp_flag, depth_level);
 
-    for (bNodeSocket &sock : node->inputs) {
+    for (bNodeSocket &sock : node.inputs) {
       bNodeLink *link = sock.link;
       if (link == nullptr) {
         continue;
@@ -834,9 +832,9 @@ static void iter_shader_to_rgba_depth_count(bNodeTree *ntree,
 
     /* Zone input nodes are linked to their corresponding zone output nodes, even if there is no
      * bNodeLink between them. */
-    if (const bke::bNodeZoneType *zone_type = bke::zone_type_by_node_type(node->type_legacy)) {
-      if (zone_type->output_type == node->type_legacy) {
-        if (bNode *zone_input_node = zone_type->get_corresponding_input(*ntree, *node)) {
+    if (const bke::bNodeZoneType *zone_type = bke::zone_type_by_node_type(node.type_legacy)) {
+      if (zone_type->output_type == node.type_legacy) {
+        if (bNode *zone_input_node = zone_type->get_corresponding_input(ntree, node)) {
           zone_stack.push({zone_input_node, depth_level});
         }
       }
@@ -844,7 +842,7 @@ static void iter_shader_to_rgba_depth_count(bNodeTree *ntree,
   }
 }
 
-static void shader_node_disconnect_input(bNodeTree *ntree, bNode *node, int index)
+static void shader_node_disconnect_input(bNodeTree *ntree, const bNode &node, int index)
 {
   bNodeLink *link = ntree_shader_node_input_get(node, index)->link;
   if (link) {
@@ -853,24 +851,24 @@ static void shader_node_disconnect_input(bNodeTree *ntree, bNode *node, int inde
 }
 
 static void shader_node_disconnect_inactive_mix_branch(bNodeTree *ntree,
-                                                       bNode *node,
+                                                       const bNode &node,
                                                        int factor_socket_index,
                                                        int a_socket_index,
                                                        int b_socket_index,
                                                        bool clamp_factor)
 {
-  bNodeSocket *factor_socket = ntree_shader_node_input_get(node, factor_socket_index);
-  if (factor_socket->link == nullptr) {
+  const bNodeSocket &factor_socket = *ntree_shader_node_input_get(node, factor_socket_index);
+  if (factor_socket.link == nullptr) {
     float factor = 0.5;
 
-    if (factor_socket->type == SOCK_FLOAT) {
-      factor = factor_socket->default_value_typed<bNodeSocketValueFloat>()->value;
+    if (factor_socket.type == SOCK_FLOAT) {
+      factor = factor_socket.default_value_typed<bNodeSocketValueFloat>()->value;
       if (clamp_factor) {
         factor = clamp_f(factor, 0.0f, 1.0f);
       }
     }
-    else if (factor_socket->type == SOCK_VECTOR) {
-      const float *vfactor = factor_socket->default_value_typed<bNodeSocketValueVector>()->value;
+    else if (factor_socket.type == SOCK_VECTOR) {
+      const float *vfactor = factor_socket.default_value_typed<bNodeSocketValueVector>()->value;
       float vfactor_copy[3];
       for (int i = 0; i < 3; i++) {
         if (clamp_factor) {
@@ -894,37 +892,37 @@ static void shader_node_disconnect_inactive_mix_branch(bNodeTree *ntree,
   }
 }
 
-static void ntree_shader_disconnect_inactive_mix_branches(bNodeTree *ntree)
+static void ntree_shader_disconnect_inactive_mix_branches(bNodeTree &ntree)
 {
-  for (bNode &node : ntree->nodes) {
+  for (bNode &node : ntree.nodes) {
     if (node.typeinfo->type_legacy == SH_NODE_MIX_SHADER) {
-      shader_node_disconnect_inactive_mix_branch(ntree, &node, 0, 1, 2, true);
+      shader_node_disconnect_inactive_mix_branch(&ntree, node, 0, 1, 2, true);
     }
     else if (node.typeinfo->type_legacy == SH_NODE_MIX) {
-      const NodeShaderMix *storage = static_cast<NodeShaderMix *>(node.storage);
-      if (storage->data_type == SOCK_FLOAT) {
-        shader_node_disconnect_inactive_mix_branch(ntree, &node, 0, 2, 3, storage->clamp_factor);
+      const NodeShaderMix &storage = *static_cast<NodeShaderMix *>(node.storage);
+      if (storage.data_type == SOCK_FLOAT) {
+        shader_node_disconnect_inactive_mix_branch(&ntree, node, 0, 2, 3, storage.clamp_factor);
         /* Disconnect links from data_type-specific sockets that are not currently in use */
         for (int i : {1, 4, 5, 6, 7}) {
-          shader_node_disconnect_input(ntree, &node, i);
+          shader_node_disconnect_input(&ntree, node, i);
         }
       }
-      else if (storage->data_type == SOCK_VECTOR) {
-        int factor_socket = storage->factor_mode == NODE_MIX_MODE_UNIFORM ? 0 : 1;
+      else if (storage.data_type == SOCK_VECTOR) {
+        int factor_socket = storage.factor_mode == NODE_MIX_MODE_UNIFORM ? 0 : 1;
         shader_node_disconnect_inactive_mix_branch(
-            ntree, &node, factor_socket, 4, 5, storage->clamp_factor);
+            &ntree, node, factor_socket, 4, 5, storage.clamp_factor);
         /* Disconnect links from data_type-specific sockets that are not currently in use */
         int unused_factor_socket = factor_socket == 0 ? 1 : 0;
         for (int i : {unused_factor_socket, 2, 3, 6, 7}) {
-          shader_node_disconnect_input(ntree, &node, i);
+          shader_node_disconnect_input(&ntree, node, i);
         }
       }
-      else if (storage->data_type == SOCK_RGBA) {
+      else if (storage.data_type == SOCK_RGBA) {
         /* Branch A can't be optimized-out, since its alpha is always used regardless of factor */
-        shader_node_disconnect_inactive_mix_branch(ntree, &node, 0, -1, 7, storage->clamp_factor);
+        shader_node_disconnect_inactive_mix_branch(&ntree, node, 0, -1, 7, storage.clamp_factor);
         /* Disconnect links from data_type-specific sockets that are not currently in use */
         for (int i : {1, 2, 3, 4, 5}) {
-          shader_node_disconnect_input(ntree, &node, i);
+          shader_node_disconnect_input(&ntree, node, i);
         }
       }
     }
@@ -941,13 +939,13 @@ static bool ntree_branch_node_tag(bNode *fromnode, bNode *tonode, void * /*userd
 /* Avoid adding more node execution when multiple outputs are present. */
 /* NOTE(@fclem): This is also a workaround for the old EEVEE SSS implementation where only the
  * first executed SSS node gets a SSS profile. */
-static void ntree_shader_pruned_unused(bNodeTree *ntree, bNode *output_node)
+static void ntree_shader_pruned_unused(bNodeTree &ntree, bNode *output_node)
 {
   ntree_shader_disconnect_inactive_mix_branches(ntree);
 
   bool changed = false;
 
-  for (bNode &node : ntree->nodes) {
+  for (bNode &node : ntree.nodes) {
     node.runtime->tmp_flag = 0;
   }
 
@@ -957,32 +955,32 @@ static void ntree_shader_pruned_unused(bNodeTree *ntree, bNode *output_node)
     bke::node_chain_iterator_backwards(ntree, output_node, ntree_branch_node_tag, nullptr, 0);
   }
 
-  for (bNode &node : ntree->nodes) {
+  for (bNode &node : ntree.nodes) {
     if (node.type_legacy == SH_NODE_OUTPUT_AOV) {
       node.runtime->tmp_flag = 1;
       bke::node_chain_iterator_backwards(ntree, &node, ntree_branch_node_tag, nullptr, 0);
     }
   }
 
-  for (bNode &node : ntree->nodes.items_mutable()) {
+  for (bNode &node : ntree.nodes.items_mutable()) {
     if (node.runtime->tmp_flag == 0) {
-      bke::node_unlink_node(*ntree, node);
-      bke::node_free_node(ntree, node);
+      bke::node_unlink_node(ntree, node);
+      bke::node_free_node(&ntree, node);
       changed = true;
     }
   }
 
   if (changed) {
-    BKE_ntree_update_without_main(*ntree);
+    BKE_ntree_update_without_main(ntree);
   }
 }
 
-static void ntree_shader_setup_custom_lighting_zone(bNodeTree *ntree)
+static void ntree_shader_setup_custom_lighting_zone(bNodeTree &ntree)
 {
   /* Safeguard to not emit a LIGHT_ITER_INTERNAL_INPUT without a LIGHT_ITER_INTERNAL_OUTPUT raising
    * an assert in the shader dead code optimization. */
   bool has_light_accumulation = false;
-  for (bNode &node : ntree->nodes) {
+  for (const bNode &node : ntree.nodes) {
     if (node.type_legacy == SH_NODE_LIGHT_ACCUMULATION) {
       has_light_accumulation = true;
       break;
@@ -998,15 +996,15 @@ static void ntree_shader_setup_custom_lighting_zone(bNodeTree *ntree)
 
   auto ensure_nodes = [&]() {
     if (!zone_input) {
-      zone_input = bke::node_add_static_node(nullptr, *ntree, SH_NODE_LIGHT_ITER_INTERNAL_INPUT);
-      zone_output = bke::node_add_static_node(nullptr, *ntree, SH_NODE_LIGHT_ITER_INTERNAL_OUTPUT);
+      zone_input = bke::node_add_static_node(nullptr, ntree, SH_NODE_LIGHT_ITER_INTERNAL_INPUT);
+      zone_output = bke::node_add_static_node(nullptr, ntree, SH_NODE_LIGHT_ITER_INTERNAL_OUTPUT);
       zone_input->custom3 = *reinterpret_cast<float *>(&zone_output->identifier);
     }
   };
 
   Map<bNodeSocket *, bNodeSocket *> accumulation_out_to_zone_out;
 
-  for (bNode &node : ntree->nodes) {
+  for (bNode &node : ntree.nodes) {
     if (ELEM(node.type_legacy,
              SH_NODE_LIGHT_ACCUMULATION,
              SH_NODE_LIGHT_INFO,
@@ -1021,42 +1019,37 @@ static void ntree_shader_setup_custom_lighting_zone(bNodeTree *ntree)
     {
       ensure_nodes();
       /* Connect LightIndex socket */
-      bke::node_add_link(*ntree,
+      bke::node_add_link(ntree,
                          *zone_input,
-                         *ntree_shader_node_output_get(zone_input, 0),
+                         *ntree_shader_node_output_get(*zone_input, 0),
                          node,
-                         *ntree_shader_node_find_input(&node, "LightIndex"));
+                         *ntree_shader_node_find_input(node, "LightIndex"));
 
       if (node.type_legacy == SH_NODE_LIGHT_ACCUMULATION) {
         /* Connect accumulation result to the zone output node.
          * Create one zone IO for each Light Accumulation node. */
         bke::node_add_static_socket(
-            *ntree, *zone_input, SOCK_IN, SOCK_SHADER, PROP_NONE, "ShaderZoneIO", "ShaderZoneIO");
+            ntree, *zone_input, SOCK_IN, SOCK_SHADER, PROP_NONE, "ShaderZoneIO", "ShaderZoneIO");
         bke::node_add_static_socket(
-            *ntree, *zone_input, SOCK_OUT, SOCK_SHADER, PROP_NONE, "ShaderZoneIO", "ShaderZoneIO");
-        bNodeSocket *socket_in = bke::node_add_static_socket(
-            *ntree, *zone_output, SOCK_IN, SOCK_SHADER, PROP_NONE, "ShaderZoneIO", "ShaderZoneIO");
-        bNodeSocket *socket_out = bke::node_add_static_socket(*ntree,
-                                                              *zone_output,
-                                                              SOCK_OUT,
-                                                              SOCK_SHADER,
-                                                              PROP_NONE,
-                                                              "ShaderZoneIO",
-                                                              "ShaderZoneIO");
+            ntree, *zone_input, SOCK_OUT, SOCK_SHADER, PROP_NONE, "ShaderZoneIO", "ShaderZoneIO");
+        bNodeSocket &socket_in = *bke::node_add_static_socket(
+            ntree, *zone_output, SOCK_IN, SOCK_SHADER, PROP_NONE, "ShaderZoneIO", "ShaderZoneIO");
+        bNodeSocket *socket_out = bke::node_add_static_socket(
+            ntree, *zone_output, SOCK_OUT, SOCK_SHADER, PROP_NONE, "ShaderZoneIO", "ShaderZoneIO");
 
-        bNodeSocket &accumulation_out = *ntree_shader_node_output_get(&node, 0);
-        bke::node_add_link(*ntree, node, accumulation_out, *zone_output, *socket_in);
+        bNodeSocket &accumulation_out = *ntree_shader_node_output_get(node, 0);
+        bke::node_add_link(ntree, node, accumulation_out, *zone_output, socket_in);
         accumulation_out_to_zone_out.add(&accumulation_out, socket_out);
       }
     }
   }
 
   Vector<bNodeLink *> links_to_remove;
-  for (bNodeLink &link : ntree->links) {
+  for (bNodeLink &link : ntree.links) {
     if (link.fromnode->type_legacy == SH_NODE_LIGHT_ACCUMULATION &&
         link.tonode->type_legacy != SH_NODE_LIGHT_ITER_INTERNAL_OUTPUT)
     {
-      bke::node_add_link(*ntree,
+      bke::node_add_link(ntree,
                          *zone_output,
                          *accumulation_out_to_zone_out.lookup(link.fromsock),
                          *link.tonode,
@@ -1066,16 +1059,16 @@ static void ntree_shader_setup_custom_lighting_zone(bNodeTree *ntree)
   }
 
   for (bNodeLink *link : links_to_remove) {
-    bke::node_remove_link(ntree, *link);
+    bke::node_remove_link(&ntree, *link);
   }
 }
 
-void ntreeGPUMaterialNodes(bNodeTree *localtree, GPUMaterial *mat)
+void ntreeGPUMaterialNodes(bNodeTree &localtree, GPUMaterial &mat)
 {
   bNodeTreeExec *exec;
 
   ntree_shader_unlink_script_nodes(localtree);
-  bNode *output = ntreeShaderOutputNode(localtree, SHD_OUTPUT_EEVEE);
+  bNode *output = ntreeShaderOutputNode(&localtree, SHD_OUTPUT_EEVEE);
 
   /* Tree is valid if it contains no undefined implicit socket type cast. */
   bool valid_tree = ntree_shader_implicit_closure_cast(localtree);
@@ -1084,7 +1077,7 @@ void ntreeGPUMaterialNodes(bNodeTree *localtree, GPUMaterial *mat)
     ntree_shader_pruned_unused(localtree, output);
     if (output != nullptr) {
       ntree_shader_shader_to_rgba_branches(localtree);
-      ntree_shader_weight_tree_invert(localtree, output);
+      ntree_shader_weight_tree_invert(localtree, *output);
       ntree_shader_setup_custom_lighting_zone(localtree);
     }
   }
@@ -1093,50 +1086,50 @@ void ntreeGPUMaterialNodes(bNodeTree *localtree, GPUMaterial *mat)
   /* Execute nodes ordered by the number of ShaderToRGB nodes found in their path,
    * so all closures can be properly evaluated. */
   int16_t max_depth = 0;
-  for (bNode &node : localtree->nodes) {
+  for (bNode &node : localtree.nodes) {
     node.runtime->tmp_flag = -1;
   }
   if (output != nullptr) {
     iter_shader_to_rgba_depth_count(localtree, output, max_depth);
   }
-  for (bNode &node : localtree->nodes) {
+  for (bNode &node : localtree.nodes) {
     if (node.type_legacy == SH_NODE_OUTPUT_AOV) {
       iter_shader_to_rgba_depth_count(localtree, &node, max_depth);
     }
   }
   for (int depth = max_depth; depth >= 0; depth--) {
-    ntreeExecGPUNodes(exec, mat, output, &depth);
-    for (bNode &node : localtree->nodes) {
+    ntreeExecGPUNodes(*exec, mat, output, &depth);
+    for (const bNode &node : localtree.nodes) {
       if (node.type_legacy == SH_NODE_OUTPUT_AOV) {
-        ntreeExecGPUNodes(exec, mat, &node, &depth);
+        ntreeExecGPUNodes(*exec, mat, &node, &depth);
       }
     }
   }
   ntreeShaderEndExecTree(exec);
 }
 
-bNodeTreeExec *ntreeShaderBeginExecTree_internal(bNodeExecContext *context,
-                                                 bNodeTree *ntree,
+bNodeTreeExec &ntreeShaderBeginExecTree_internal(const bNodeExecContext &context,
+                                                 bNodeTree &ntree,
                                                  bNodeInstanceKey parent_key)
 {
   /* ensures only a single output node is enabled */
-  bke::node_tree_set_output(*ntree);
+  bke::node_tree_set_output(ntree);
 
   /* common base initialization */
-  bNodeTreeExec *exec = ntree_exec_begin(context, ntree, parent_key);
+  bNodeTreeExec &exec = *ntree_exec_begin(context, ntree, parent_key);
 
   /* allocate the thread stack listbase array */
-  exec->threadstack = MEM_new_array_zeroed<ListBaseT<bNodeThreadStack>>(BLENDER_MAX_THREADS,
-                                                                        "thread stack array");
+  exec.threadstack = MEM_new_array_zeroed<ListBaseT<bNodeThreadStack>>(BLENDER_MAX_THREADS,
+                                                                       "thread stack array");
 
-  for (bNode &node : exec->nodetree->nodes) {
+  for (bNode &node : exec.nodetree->nodes) {
     node.runtime->need_exec = 1;
   }
 
   return exec;
 }
 
-bNodeTreeExec *ntreeShaderBeginExecTree(bNodeTree *ntree)
+bNodeTreeExec *ntreeShaderBeginExecTree(bNodeTree &ntree)
 {
   bNodeExecContext context;
   bNodeTreeExec *exec;
@@ -1144,34 +1137,34 @@ bNodeTreeExec *ntreeShaderBeginExecTree(bNodeTree *ntree)
   /* XXX hack: prevent exec data from being generated twice.
    * this should be handled by the renderer!
    */
-  if (ntree->runtime->execdata) {
-    return ntree->runtime->execdata;
+  if (ntree.runtime->execdata) {
+    return ntree.runtime->execdata;
   }
 
-  exec = ntreeShaderBeginExecTree_internal(&context, ntree, bke::NODE_INSTANCE_KEY_BASE);
+  exec = &ntreeShaderBeginExecTree_internal(context, ntree, bke::NODE_INSTANCE_KEY_BASE);
 
   /* XXX: this should not be necessary, but is still used for compositor/shader/texture nodes,
    * which only store the `ntree` pointer. Should be fixed at some point!
    */
-  ntree->runtime->execdata = exec;
+  ntree.runtime->execdata = exec;
 
   return exec;
 }
 
-void ntreeShaderEndExecTree_internal(bNodeTreeExec *exec)
+void ntreeShaderEndExecTree_internal(bNodeTreeExec &exec)
 {
-  if (exec->threadstack) {
+  if (exec.threadstack) {
     for (int a = 0; a < BLENDER_MAX_THREADS; a++) {
-      for (bNodeThreadStack &nts : exec->threadstack[a]) {
+      for (const bNodeThreadStack &nts : exec.threadstack[a]) {
         if (nts.stack) {
           MEM_delete(nts.stack);
         }
       }
-      BLI_freelistN(&exec->threadstack[a]);
+      BLI_freelistN(&exec.threadstack[a]);
     }
 
-    MEM_delete(exec->threadstack);
-    exec->threadstack = nullptr;
+    MEM_delete(exec.threadstack);
+    exec.threadstack = nullptr;
   }
 
   ntree_exec_end(exec);
@@ -1181,12 +1174,12 @@ void ntreeShaderEndExecTree(bNodeTreeExec *exec)
 {
   if (exec) {
     /* exec may get freed, so assign ntree */
-    bNodeTree *ntree = exec->nodetree;
-    ntreeShaderEndExecTree_internal(exec);
+    bNodeTree &ntree = *exec->nodetree;
+    ntreeShaderEndExecTree_internal(*exec);
 
     /* XXX: clear node-tree back-pointer to exec data,
      * same problem as noted in #ntreeBeginExecTree. */
-    ntree->runtime->execdata = nullptr;
+    ntree.runtime->execdata = nullptr;
   }
 }
 

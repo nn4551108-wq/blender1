@@ -19,12 +19,12 @@ using namespace blender::gpu::shader::parser::ast;
 using namespace std;
 using Token = blender::gpu::shader::parser::Token;
 
-SymbolTable::SymbolTable(ParserBase &parser) : root(scp_arena.alloc(parser.root()))
+SymbolTable::SymbolTable(const ParserBase &parser) : root(scp_arena.alloc(parser.root()))
 {
   register_builtins(parser.root());
 }
 
-Result<const SymbolClass &> SymbolTable::resolve_auto_type(SymbolScope &scope,
+Result<const SymbolClass &> SymbolTable::resolve_auto_type(const SymbolScope &scope,
                                                            Declarator decl) const
 {
   std::optional<AstNodeException> err;
@@ -348,7 +348,7 @@ void SymbolTable::register_builtins(LocalScope node)
   const char *swizzle_rgba[4] = {"r", "g", "b", "a"};
 
   auto generate_vector = [&](const BuiltinVector &t, const bool do_swizzle) {
-    SymbolClass &base = *t.base;
+    const SymbolClass &base = *t.base;
     SymbolClass &cls = cls_arena.alloc(root, tok, t.id, t.comp * base.size, t.align, t.cls_id);
     root.classes.emplace(t.id, &cls);
     root.scopes.emplace(t.id, &cls);
@@ -483,7 +483,7 @@ void SymbolTable::register_builtins(LocalScope node)
       if (current.length() == target_length) {
         /* e.g., "float" + "3" = "float3" */
         string return_type_id = base->identifier + to_string(target_length);
-        SymbolClass &return_type = *root.classes[return_type_id];
+        const SymbolClass &return_type = *root.classes[return_type_id];
 
         SymbolVariable var(type, return_type, tok, current);
         SymbolFunction fun(type, tok, return_type, current, SymbolFunction::MEMBER);

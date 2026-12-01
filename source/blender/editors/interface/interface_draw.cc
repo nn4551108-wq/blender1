@@ -72,7 +72,7 @@ int draw_roundbox_corner_get()
 }
 #endif
 
-void draw_roundbox_4fv_ex(const rctf *rect,
+void draw_roundbox_4fv_ex(const rctf &rect,
                           const float inner1[4],
                           const float inner2[4],
                           float shade_dir,
@@ -83,11 +83,11 @@ void draw_roundbox_4fv_ex(const rctf *rect,
   /* WATCH: This is assuming the ModelViewProjectionMatrix is area pixel space.
    * If it has been scaled, then it's no longer valid. */
   WidgetBaseParameters widget_params{};
-  widget_params.recti.xmin = rect->xmin + outline_width;
-  widget_params.recti.ymin = rect->ymin + outline_width;
-  widget_params.recti.xmax = rect->xmax - outline_width;
-  widget_params.recti.ymax = rect->ymax - outline_width;
-  widget_params.rect = *rect;
+  widget_params.recti.xmin = rect.xmin + outline_width;
+  widget_params.recti.ymin = rect.ymin + outline_width;
+  widget_params.recti.xmax = rect.xmax - outline_width;
+  widget_params.recti.ymax = rect.ymax - outline_width;
+  widget_params.rect = rect;
   widget_params.radi = rad;
   widget_params.rad = rad;
   widget_params.round_corners[0] = (roundboxtype & CNR_BOTTOM_LEFT) ? 1.0f : 0.0f;
@@ -114,12 +114,12 @@ void draw_roundbox_4fv_ex(const rctf *rect,
   GPU_batch_uniform_4fv_array(batch, "parameters", 11, (const float (*)[4]) & widget_params);
   const GPUBlend old_blend = GPU_blend_get();
   GPU_blend(GPU_BLEND_ALPHA);
-  GPU_batch_draw(batch);
+  GPU_batch_draw(*batch);
   GPU_blend(old_blend);
 }
 
 void draw_roundbox_3ub_alpha(
-    const rctf *rect, bool filled, float rad, const uchar col[3], uchar alpha)
+    const rctf &rect, bool filled, float rad, const uchar col[3], uchar alpha)
 {
   const float colv[4] = {
       float(col[0]) / 255.0f,
@@ -131,13 +131,13 @@ void draw_roundbox_3ub_alpha(
 }
 
 void draw_roundbox_3fv_alpha(
-    const rctf *rect, bool filled, float rad, const float col[3], float alpha)
+    const rctf &rect, bool filled, float rad, const float col[3], float alpha)
 {
   const float colv[4] = {col[0], col[1], col[2], alpha};
   draw_roundbox_4fv_ex(rect, (filled) ? colv : nullptr, nullptr, 1.0f, colv, U.pixelsize, rad);
 }
 
-void draw_roundbox_aa(const rctf *rect, bool filled, float rad, const float color[4])
+void draw_roundbox_aa(const rctf &rect, bool filled, float rad, const float color[4])
 {
   /* XXX this is to emulate previous behavior of semitransparent fills but that's was a side effect
    * of the previous AA method. Better fix the callers. */
@@ -149,7 +149,7 @@ void draw_roundbox_aa(const rctf *rect, bool filled, float rad, const float colo
   draw_roundbox_4fv_ex(rect, (filled) ? colv : nullptr, nullptr, 1.0f, colv, U.pixelsize, rad);
 }
 
-void draw_roundbox_4fv(const rctf *rect, bool filled, float rad, const float col[4])
+void draw_roundbox_4fv(const rctf &rect, bool filled, float rad, const float col[4])
 {
   /* Exactly the same as draw_roundbox_aa but does not do the legacy transparency. */
   draw_roundbox_4fv_ex(rect, (filled) ? col : nullptr, nullptr, 1.0f, col, U.pixelsize, rad);
@@ -157,7 +157,7 @@ void draw_roundbox_4fv(const rctf *rect, bool filled, float rad, const float col
 
 void draw_rounded_corners_inverted(const rcti &rect, const float rad, const float4 color)
 {
-  GPUVertFormat *format = immVertexFormat();
+  GPUVertFormat &format = immVertexFormat();
   const uint pos = GPU_vertformat_attr_add(format, "pos", gpu::VertAttrType::SFLOAT_32_32);
 
   float vec[4][2] = {
@@ -224,7 +224,7 @@ void draw_text_underline(int pos_x, int pos_y, int len, int height, const float 
 {
   const int ofs_y = 4 * U.pixelsize;
 
-  GPUVertFormat *format = immVertexFormat();
+  GPUVertFormat &format = immVertexFormat();
   const uint pos = GPU_vertformat_attr_add(format, "pos", gpu::VertAttrType::SFLOAT_32_32);
 
   immBindBuiltinProgram(GPU_SHADER_3D_UNIFORM_COLOR);
@@ -236,17 +236,17 @@ void draw_text_underline(int pos_x, int pos_y, int len, int height, const float 
 
 /* ************** SPECIAL BUTTON DRAWING FUNCTIONS ************* */
 
-void draw_but_TAB_outline(const rcti *rect, float rad, uchar highlight[3], uchar highlight_fade[3])
+void draw_but_TAB_outline(const rcti &rect, float rad, uchar highlight[3], uchar highlight_fade[3])
 {
   /* NOTE: based on `UI_draw_roundbox` functions
    * check on making a version which allows us to skip some sides. */
 
-  GPUVertFormat *format = immVertexFormat();
+  GPUVertFormat &format = immVertexFormat();
   const uint pos = GPU_vertformat_attr_add(format, "pos", gpu::VertAttrType::SFLOAT_32_32);
   const uint col = GPU_vertformat_attr_add(format, "color", gpu::VertAttrType::UNORM_8_8_8_8);
   /* add a 1px offset, looks nicer */
-  const int minx = rect->xmin + U.pixelsize, maxx = rect->xmax - U.pixelsize;
-  const int miny = rect->ymin + U.pixelsize, maxy = rect->ymax - U.pixelsize;
+  const int minx = rect.xmin + U.pixelsize, maxx = rect.xmax - U.pixelsize;
+  const int miny = rect.ymin + U.pixelsize, maxy = rect.ymax - U.pixelsize;
   int a;
   float vec[4][2] = {
       {0.195, 0.02},
@@ -324,22 +324,22 @@ void draw_but_TAB_outline(const rcti *rect, float rad, uchar highlight[3], uchar
   immUnbindProgram();
 }
 
-void draw_but_IMAGE(ARegion * /*region*/,
-                    Button *but,
-                    const uiWidgetColors * /*wcol*/,
-                    const rcti *rect)
+void draw_but_IMAGE(const ARegion & /*region*/,
+                    Button &but,
+                    const uiWidgetColors & /*wcol*/,
+                    const rcti &rect)
 {
 #ifdef WITH_HEADLESS
   (void)rect;
   (void)but;
 #else
-  const ImBuf *ibuf = reinterpret_cast<const ImBuf *>(but->poin);
+  const ImBuf *ibuf = reinterpret_cast<const ImBuf *>(but.poin);
 
   if (!ibuf || ibuf->x <= 0 || ibuf->y <= 0) {
     return;
   }
 
-  const int w = BLI_rcti_size_x(rect);
+  const int w = BLI_rcti_size_x(&rect);
   const int h = BLI_rcti_size_y(rect);
 
   /* scissor doesn't seem to be doing the right thing...? */
@@ -347,7 +347,7 @@ void draw_but_IMAGE(ARegion * /*region*/,
   /* prevent drawing outside widget area */
   int scissor[4];
   GPU_scissor_get(scissor);
-  GPU_scissor(rect->xmin, rect->ymin, w, h);
+  GPU_scissor(rect.xmin, rect.ymin, w, h);
 #  endif
 
   /* Combine with premultiplied alpha. */
@@ -358,14 +358,14 @@ void draw_but_IMAGE(ARegion * /*region*/,
   const bool use_filter = (w != ibuf->x || h != ibuf->y);
 
   float col[4] = {1.0f, 1.0f, 1.0f, 1.0f};
-  if (but->col[3] != 0) {
+  if (but.col[3] != 0) {
     /* Optionally use Button's col to recolor the image. */
-    rgba_uchar_to_float(col, but->col);
+    rgba_uchar_to_float(col, but.col);
   }
 
   PixelBitmapDrawer drawer(GPU_SHADER_3D_IMAGE_COLOR);
-  drawer.draw(float(rect->xmin),
-              float(rect->ymin),
+  drawer.draw(float(rect.xmin),
+              float(rect.ymin),
               ibuf->x,
               ibuf->y,
               gpu::TextureFormat::UNORM_8_8_8_8,
@@ -386,12 +386,12 @@ void draw_but_IMAGE(ARegion * /*region*/,
 }
 
 void draw_safe_areas(uint pos,
-                     const rctf *rect,
+                     const rctf &rect,
                      const float title_aspect[2],
                      const float action_aspect[2])
 {
-  const float size_x_half = (rect->xmax - rect->xmin) * 0.5f;
-  const float size_y_half = (rect->ymax - rect->ymin) * 0.5f;
+  const float size_x_half = (rect.xmax - rect.xmin) * 0.5f;
+  const float size_y_half = (rect.ymax - rect.ymin) * 0.5f;
 
   const float *safe_areas[] = {title_aspect, action_aspect};
   const int safe_len = ARRAY_SIZE(safe_areas);
@@ -401,17 +401,17 @@ void draw_safe_areas(uint pos,
       const float margin_x = safe_areas[i][0] * size_x_half;
       const float margin_y = safe_areas[i][1] * size_y_half;
 
-      const float minx = rect->xmin + margin_x;
-      const float miny = rect->ymin + margin_y;
-      const float maxx = rect->xmax - margin_x;
-      const float maxy = rect->ymax - margin_y;
+      const float minx = rect.xmin + margin_x;
+      const float miny = rect.ymin + margin_y;
+      const float maxx = rect.xmax - margin_x;
+      const float maxy = rect.ymax - margin_y;
 
       imm_draw_box_wire_2d(pos, minx, miny, maxx, maxy);
     }
   }
 }
 
-static void draw_scope_end(const rctf *rect)
+static void draw_scope_end(const rctf &rect)
 {
   GPU_blend(GPU_BLEND_ALPHA);
 
@@ -419,11 +419,11 @@ static void draw_scope_end(const rctf *rect)
   draw_roundbox_corner_set(CNR_ALL);
   const float color[4] = {0.0f, 0.0f, 0.0f, 0.5f};
   rctf box_rect{};
-  box_rect.xmin = rect->xmin - 1;
-  box_rect.xmax = rect->xmax + 1;
-  box_rect.ymin = rect->ymin;
-  box_rect.ymax = rect->ymax + 1;
-  draw_roundbox_4fv(&box_rect, false, 3.0f, color);
+  box_rect.xmin = rect.xmin - 1;
+  box_rect.xmax = rect.xmax + 1;
+  box_rect.ymin = rect.ymin;
+  box_rect.ymax = rect.ymax + 1;
+  draw_roundbox_4fv(box_rect, false, 3.0f, color);
 }
 
 static void histogram_draw_one(float r,
@@ -493,23 +493,23 @@ static void histogram_draw_one(float r,
 
 #define HISTOGRAM_TOT_GRID_LINES 4
 
-void draw_but_HISTOGRAM(ARegion *region,
-                        Button *but,
-                        const uiWidgetColors * /*wcol*/,
-                        const rcti *recti)
+void draw_but_HISTOGRAM(ARegion &region,
+                        Button &but,
+                        const uiWidgetColors & /*wcol*/,
+                        const rcti &recti)
 {
-  Histogram *hist = reinterpret_cast<Histogram *>(but->poin);
+  const Histogram *hist = reinterpret_cast<Histogram *>(but.poin);
   const int res = hist->x_resolution;
   const bool is_line = (hist->flag & HISTO_FLAG_LINE) != 0;
 
   rctf rect{};
-  rect.xmin = float(recti->xmin + 1);
-  rect.xmax = float(recti->xmax - 1);
-  rect.ymin = float(recti->ymin + 1);
-  rect.ymax = float(recti->ymax - 1);
+  rect.xmin = float(recti.xmin + 1);
+  rect.xmax = float(recti.xmax - 1);
+  rect.ymin = float(recti.ymin + 1);
+  rect.ymax = float(recti.ymax - 1);
 
-  const float w = BLI_rctf_size_x(&rect);
-  const float h = BLI_rctf_size_y(&rect) * hist->ymax;
+  const float w = BLI_rctf_size_x(rect);
+  const float h = BLI_rctf_size_y(rect) * hist->ymax;
 
   GPU_blend(GPU_BLEND_ALPHA);
 
@@ -521,7 +521,7 @@ void draw_but_HISTOGRAM(ARegion *region,
   back_rect.ymin = rect.ymin - 1;
   back_rect.ymax = rect.ymax + 1;
 
-  draw_roundbox_4fv(&back_rect, true, 3.0f, color);
+  draw_roundbox_4fv(back_rect, true, 3.0f, color);
 
   /* need scissor test, histogram can draw outside of boundary */
   int scissor[4];
@@ -531,14 +531,14 @@ void draw_but_HISTOGRAM(ARegion *region,
   scissor_new.ymin = rect.ymin;
   scissor_new.xmax = rect.xmax;
   scissor_new.ymax = rect.ymax;
-  const rcti scissor_region = {0, region->winx, 0, region->winy};
-  BLI_rcti_isect(&scissor_new, &scissor_region, &scissor_new);
+  const rcti scissor_region = {0, region.winx, 0, region.winy};
+  BLI_rcti_isect(&scissor_new, scissor_region, &scissor_new);
   GPU_scissor(scissor_new.xmin,
               scissor_new.ymin,
               BLI_rcti_size_x(&scissor_new),
-              BLI_rcti_size_y(&scissor_new));
+              BLI_rcti_size_y(scissor_new));
 
-  GPUVertFormat *format = immVertexFormat();
+  GPUVertFormat &format = immVertexFormat();
   GPU_scissor_test(true);
   const uint pos = GPU_vertformat_attr_add(format, "pos", gpu::VertAttrType::SFLOAT_32_32);
 
@@ -595,7 +595,7 @@ void draw_but_HISTOGRAM(ARegion *region,
   GPU_scissor(UNPACK4(scissor));
 
   /* outline */
-  draw_scope_end(&rect);
+  draw_scope_end(rect);
 }
 
 #undef HISTOGRAM_TOT_GRID_LINES
@@ -607,19 +607,19 @@ static void waveform_draw_one(const float *waveform, int waveform_num, const flo
       "It is not allowed to draw a batch when immediate mode has a shader bound. It will "
       "use the incorrect shader and is hard to discover.");
   GPUVertFormat format = {0};
-  const uint pos_id = GPU_vertformat_attr_add(&format, "pos", gpu::VertAttrType::SFLOAT_32_32);
+  const uint pos_id = GPU_vertformat_attr_add(format, "pos", gpu::VertAttrType::SFLOAT_32_32);
 
-  gpu::VertBuf *vbo = GPU_vertbuf_create_with_format(format);
-  GPU_vertbuf_data_alloc(*vbo, waveform_num);
+  gpu::VertBuf &vbo = GPU_vertbuf_create_with_format(format);
+  GPU_vertbuf_data_alloc(vbo, waveform_num);
 
   GPU_vertbuf_attr_fill(vbo, pos_id, waveform);
 
   /* TODO: store the #gpu::Batch inside the scope. */
-  gpu::Batch *batch = GPU_batch_create_ex(GPU_PRIM_POINTS, vbo, nullptr, GPU_BATCH_OWNS_VBO);
+  gpu::Batch *batch = &GPU_batch_create_ex(GPU_PRIM_POINTS, &vbo, nullptr, GPU_BATCH_OWNS_VBO);
   GPU_batch_program_set_builtin(batch, GPU_SHADER_3D_POINT_UNIFORM_SIZE_UNIFORM_COLOR_AA);
   GPU_batch_uniform_4f(batch, "color", col[0], col[1], col[2], 1.0f);
   GPU_batch_uniform_1f(batch, "size", 1.0f);
-  GPU_batch_draw(batch);
+  GPU_batch_draw(*batch);
 
   GPU_batch_discard(batch);
 }
@@ -636,13 +636,13 @@ static void waveform_draw_rgb(const float *waveform,
                               float alpha)
 {
   GPUVertFormat format = {0};
-  GPU_vertformat_attr_add(&format, "pos", gpu::VertAttrType::SFLOAT_32_32);
-  GPU_vertformat_attr_add(&format, "color", gpu::VertAttrType::SFLOAT_32_32_32_32);
+  GPU_vertformat_attr_add(format, "pos", gpu::VertAttrType::SFLOAT_32_32);
+  GPU_vertformat_attr_add(format, "color", gpu::VertAttrType::SFLOAT_32_32_32_32);
 
-  gpu::VertBuf *vbo = GPU_vertbuf_create_with_format(format);
+  gpu::VertBuf &vbo = GPU_vertbuf_create_with_format(format);
 
-  GPU_vertbuf_data_alloc(*vbo, waveform_num);
-  WaveformColorVertex *data = vbo->data<WaveformColorVertex>().data();
+  GPU_vertbuf_data_alloc(vbo, waveform_num);
+  WaveformColorVertex *data = vbo.data<WaveformColorVertex>().data();
   for (int i = 0; i < waveform_num; i++) {
     memcpy(reinterpret_cast<void *>(&data->pos), waveform, sizeof(data->pos));
     memcpy(reinterpret_cast<void *>(&data->color), col, sizeof(float) * 3);
@@ -654,40 +654,43 @@ static void waveform_draw_rgb(const float *waveform,
   GPU_vertbuf_tag_dirty(vbo);
   GPU_vertbuf_use(vbo);
 
-  gpu::Batch *batch = GPU_batch_create_ex(GPU_PRIM_POINTS, vbo, nullptr, GPU_BATCH_OWNS_VBO);
+  gpu::Batch *batch = &GPU_batch_create_ex(GPU_PRIM_POINTS, &vbo, nullptr, GPU_BATCH_OWNS_VBO);
   GPU_batch_program_set_builtin(batch, GPU_SHADER_3D_POINT_FLAT_COLOR);
   GPU_batch_uniform_1f(batch, "size", 1.0f);
-  GPU_batch_draw(batch);
+  GPU_batch_draw(*batch);
   GPU_batch_discard(batch);
 }
 
-static void circle_draw_rgb(float *points, int tot_points, const float *col, GPUPrimType prim)
+static void circle_draw_rgb(const float *points,
+                            int tot_points,
+                            const float *col,
+                            GPUPrimType prim)
 {
   GPUVertFormat format = {0};
-  const uint pos_id = GPU_vertformat_attr_add(&format, "pos", gpu::VertAttrType::SFLOAT_32_32);
+  const uint pos_id = GPU_vertformat_attr_add(format, "pos", gpu::VertAttrType::SFLOAT_32_32);
   const uint col_id = GPU_vertformat_attr_add(
-      &format, "color", gpu::VertAttrType::SFLOAT_32_32_32_32);
+      format, "color", gpu::VertAttrType::SFLOAT_32_32_32_32);
 
-  gpu::VertBuf *vbo = GPU_vertbuf_create_with_format(format);
+  gpu::VertBuf &vbo = GPU_vertbuf_create_with_format(format);
 
-  GPU_vertbuf_data_alloc(*vbo, tot_points);
+  GPU_vertbuf_data_alloc(vbo, tot_points);
   GPU_vertbuf_attr_fill(vbo, pos_id, points);
   GPU_vertbuf_attr_fill(vbo, col_id, col);
 
-  gpu::Batch *batch = GPU_batch_create_ex(prim, vbo, nullptr, GPU_BATCH_OWNS_VBO);
+  gpu::Batch &batch = GPU_batch_create_ex(prim, &vbo, nullptr, GPU_BATCH_OWNS_VBO);
 
-  GPU_batch_program_set_builtin(batch, GPU_SHADER_3D_SMOOTH_COLOR);
+  GPU_batch_program_set_builtin(&batch, GPU_SHADER_3D_SMOOTH_COLOR);
   GPU_batch_draw(batch);
-  GPU_batch_discard(batch);
+  GPU_batch_discard(&batch);
 }
 
 void draw_but_WAVEFORM(const bContext *C,
-                       ARegion *region,
-                       Button *but,
-                       const uiWidgetColors * /*wcol*/,
-                       const rcti *recti)
+                       ARegion &region,
+                       Button &but,
+                       const uiWidgetColors & /*wcol*/,
+                       const rcti &recti)
 {
-  Scopes *scopes = reinterpret_cast<Scopes *>(but->poin);
+  Scopes *scopes = reinterpret_cast<Scopes *>(but.poin);
   int scissor[4];
   float colors[3][3];
   const float colorsycc[3][3] = {{1, 0, 1}, {1, 1, 0}, {0, 1, 1}};
@@ -700,17 +703,17 @@ void draw_but_WAVEFORM(const bContext *C,
   }
 
   rctf rect{};
-  rect.xmin = float(recti->xmin + 1);
-  rect.xmax = float(recti->xmax - 1);
-  rect.ymin = float(recti->ymin + 1);
-  rect.ymax = float(recti->ymax - 1);
+  rect.xmin = float(recti.xmin + 1);
+  rect.xmax = float(recti.xmax - 1);
+  rect.ymin = float(recti.ymin + 1);
+  rect.ymax = float(recti.ymax - 1);
 
   if (scopes->wavefrm_yfac < 0.5f) {
     scopes->wavefrm_yfac = 0.98f;
   }
-  const float w = BLI_rctf_size_x(&rect) - 7;
-  const float h = BLI_rctf_size_y(&rect) * scopes->wavefrm_yfac;
-  const float yofs = rect.ymin + (BLI_rctf_size_y(&rect) - h) * 0.5f;
+  const float w = BLI_rctf_size_x(rect) - 7;
+  const float h = BLI_rctf_size_y(rect) * scopes->wavefrm_yfac;
+  const float yofs = rect.ymin + (BLI_rctf_size_y(rect) - h) * 0.5f;
   const float w3 = w / 3.0f;
 
   /* log scale for alpha */
@@ -737,7 +740,7 @@ void draw_but_WAVEFORM(const bContext *C,
   back_rect.xmax = rect.xmax + 1.0f;
   back_rect.ymin = rect.ymin - 1.0f;
   back_rect.ymax = rect.ymax + 1.0f;
-  draw_roundbox_4fv(&back_rect, true, 3.0f, color);
+  draw_roundbox_4fv(back_rect, true, 3.0f, color);
 
   /* need scissor test, waveform can draw outside of boundary */
   GPU_scissor_get(scissor);
@@ -746,17 +749,17 @@ void draw_but_WAVEFORM(const bContext *C,
   scissor_new.ymin = rect.ymin;
   scissor_new.xmax = rect.xmax;
   scissor_new.ymax = rect.ymax;
-  const rcti scissor_region = {0, region->winx, 0, region->winy};
-  BLI_rcti_isect(&scissor_new, &scissor_region, &scissor_new);
+  const rcti scissor_region = {0, region.winx, 0, region.winy};
+  BLI_rcti_isect(&scissor_new, scissor_region, &scissor_new);
   GPU_scissor(scissor_new.xmin,
               scissor_new.ymin,
               BLI_rcti_size_x(&scissor_new),
-              BLI_rcti_size_y(&scissor_new));
+              BLI_rcti_size_y(scissor_new));
 
   /* Get scope info for the current display/view. */
-  const Scene *scene = CTX_data_scene(C);
-  const ocio::ScopeInfo &scope_info = IMB_colormanagement_get_scope_info(&scene->display_settings,
-                                                                         &scene->view_settings);
+  const Scene &scene = *CTX_data_scene(C);
+  const ocio::ScopeInfo &scope_info = IMB_colormanagement_get_scope_info(scene.display_settings,
+                                                                         &scene.view_settings);
 
   /* Draw labels centered on each grid line, with the line starting after the text.
    * Font size is chosen so all labels fit without overlap. */
@@ -795,7 +798,7 @@ void draw_but_WAVEFORM(const bContext *C,
 
   GPU_blend(GPU_BLEND_ALPHA);
 
-  GPUVertFormat *format = immVertexFormat();
+  GPUVertFormat &format = immVertexFormat();
   GPU_scissor_test(true);
   const uint pos = GPU_vertformat_attr_add(format, "pos", gpu::VertAttrType::SFLOAT_32_32);
 
@@ -944,7 +947,7 @@ void draw_but_WAVEFORM(const bContext *C,
   GPU_scissor(UNPACK4(scissor));
 
   /* outline */
-  draw_scope_end(&rect);
+  draw_scope_end(rect);
 
   GPU_blend(GPU_BLEND_NONE);
 }
@@ -1022,17 +1025,17 @@ static void vectorscope_draw_target(uint pos,
 }
 
 void draw_but_VECTORSCOPE(const bContext *C,
-                          ARegion *region,
-                          Button *but,
-                          const uiWidgetColors * /*wcol*/,
-                          const rcti *recti)
+                          ARegion &region,
+                          const Button &but,
+                          const uiWidgetColors & /*wcol*/,
+                          const rcti &recti)
 {
   const float skin_rad = DEG2RADF(123.0f); /* angle in radians of the skin tone line */
-  const Scopes *scopes = reinterpret_cast<const Scopes *>(but->poin);
+  const Scopes *scopes = reinterpret_cast<const Scopes *>(but.poin);
 
-  const Scene *scene = CTX_data_scene(C);
-  const ocio::ScopeInfo scope_info = IMB_colormanagement_get_scope_info(&scene->display_settings,
-                                                                        &scene->view_settings);
+  const Scene &scene = *CTX_data_scene(C);
+  const ocio::ScopeInfo scope_info = IMB_colormanagement_get_scope_info(scene.display_settings,
+                                                                        &scene.view_settings);
   const float3x3 &yuv_matrix = scope_info.yuv_matrix;
   const float3x3 inv_yuv_to_rec709 = scope_info.scope_gamut_to_rec709 * math::invert(yuv_matrix);
 
@@ -1048,13 +1051,13 @@ void draw_but_VECTORSCOPE(const bContext *C,
   const char color_names[] = {'R', 'Y', 'G', 'C', 'B', 'M'};
 
   rctf rect{};
-  rect.xmin = float(recti->xmin + 1);
-  rect.xmax = float(recti->xmax - 1);
-  rect.ymin = float(recti->ymin + 1);
-  rect.ymax = float(recti->ymax - 1);
+  rect.xmin = float(recti.xmin + 1);
+  rect.xmax = float(recti.xmax - 1);
+  rect.ymin = float(recti.ymin + 1);
+  rect.ymax = float(recti.ymax - 1);
 
-  const float w = BLI_rctf_size_x(&rect);
-  const float h = BLI_rctf_size_y(&rect);
+  const float w = BLI_rctf_size_x(rect);
+  const float h = BLI_rctf_size_y(rect);
   const float centerx = rect.xmin + w * 0.5f;
   const float centery = rect.ymin + h * 0.5f;
   const float diam = ((w < h) ? w : h) * 0.9f;
@@ -1071,7 +1074,7 @@ void draw_but_VECTORSCOPE(const bContext *C,
   back_rect.xmax = rect.xmax + 1;
   back_rect.ymin = rect.ymin - 1;
   back_rect.ymax = rect.ymax + 1;
-  draw_roundbox_4fv(&back_rect, true, 3.0f, color);
+  draw_roundbox_4fv(back_rect, true, 3.0f, color);
 
   /* need scissor test, vectorscope can draw outside of boundary */
   int scissor[4];
@@ -1081,14 +1084,14 @@ void draw_but_VECTORSCOPE(const bContext *C,
   scissor_new.ymin = rect.ymin;
   scissor_new.xmax = rect.xmax;
   scissor_new.ymax = rect.ymax;
-  const rcti scissor_region = {0, region->winx, 0, region->winy};
-  BLI_rcti_isect(&scissor_new, &scissor_region, &scissor_new);
+  const rcti scissor_region = {0, region.winx, 0, region.winy};
+  BLI_rcti_isect(&scissor_new, scissor_region, &scissor_new);
   GPU_scissor(scissor_new.xmin,
               scissor_new.ymin,
               BLI_rcti_size_x(&scissor_new),
-              BLI_rcti_size_y(&scissor_new));
+              BLI_rcti_size_y(scissor_new));
 
-  GPUVertFormat *format = immVertexFormat();
+  GPUVertFormat &format = immVertexFormat();
   GPU_scissor_test(true);
   const uint pos = GPU_vertformat_attr_add(format, "pos", gpu::VertAttrType::SFLOAT_32_32);
 
@@ -1257,7 +1260,7 @@ void draw_but_VECTORSCOPE(const bContext *C,
   GPU_scissor_test(false);
   GPU_scissor(UNPACK4(scissor));
   /* outline */
-  draw_scope_end(&rect);
+  draw_scope_end(rect);
 
   GPU_blend(GPU_BLEND_NONE);
 }
@@ -1283,7 +1286,7 @@ static void draw_colorband_handle_box(uint pos, float x1, float y1, float x2, fl
 }
 
 static void draw_colorband_handle(uint shdr_pos,
-                                  const rcti *rect,
+                                  const rcti &rect,
                                   float x,
                                   const float rgb[3],
                                   const ColorManagedDisplay *display,
@@ -1295,8 +1298,8 @@ static void draw_colorband_handle(uint shdr_pos,
   const float half_width = sizey / 3.5f;
   const float height = half_width * 1.4f;
 
-  float y1 = rect->ymin;
-  const float y2 = rect->ymax;
+  float y1 = rect.ymin;
+  const float y2 = rect.ymax;
 
   /* align to pixels */
   x = floorf(x);
@@ -1353,7 +1356,7 @@ static void draw_colorband_handle(uint shdr_pos,
   draw_colorband_handle_box(shdr_pos, x - half_width, y1, x + half_width, y1 + height);
 
   if (display) {
-    IMB_colormanagement_scene_linear_to_display_v3(colf, display);
+    IMB_colormanagement_scene_linear_to_display_v3(colf, *display);
   }
 
   /* Color value, inset by another line width. */
@@ -1385,23 +1388,24 @@ static void draw_colorband_handle(uint shdr_pos,
   GPU_blend(GPU_BLEND_NONE);
 }
 
-void draw_but_COLORBAND(Button *but, const uiWidgetColors *wcol, const rcti *rect)
+void draw_but_COLORBAND(Button &but, const uiWidgetColors &wcol, const rcti &rect)
 {
-  const ColorManagedDisplay *display = block_cm_display_get(but->block);
+  const ColorManagedDisplay *display = block_cm_display_get(*but.block);
   uint pos_id, col_id;
 
-  ButtonColorBand *but_coba = static_cast<ButtonColorBand *>(but);
-  ColorBand *coba = (but_coba->edit_coba == nullptr) ? reinterpret_cast<ColorBand *>(but->poin) :
-                                                       but_coba->edit_coba;
+  const ButtonColorBand &but_coba = static_cast<ButtonColorBand &>(but);
+  const ColorBand *coba = (but_coba.edit_coba == nullptr) ?
+                              reinterpret_cast<ColorBand *>(but.poin) :
+                              but_coba.edit_coba;
 
   if (coba == nullptr) {
     return;
   }
 
-  const float x1 = rect->xmin + U.pixelsize;
-  const float sizex = rect->xmax - x1 - U.pixelsize;
-  const float y1 = rect->ymin + U.pixelsize;
-  const float sizey = rect->ymax - y1 - U.pixelsize;
+  const float x1 = rect.xmin + U.pixelsize;
+  const float sizex = rect.xmax - x1 - U.pixelsize;
+  const float y1 = rect.ymin + U.pixelsize;
+  const float sizey = rect.ymax - y1 - U.pixelsize;
   const float sizey_solid = sizey * 0.25f;
 
   /* exit early if too narrow */
@@ -1412,15 +1416,15 @@ void draw_but_COLORBAND(Button *but, const uiWidgetColors *wcol, const rcti *rec
   GPU_blend(GPU_BLEND_ALPHA);
 
   /* Line width outline. */
-  GPUVertFormat *format = immVertexFormat();
-  pos_id = GPU_vertformat_attr_add(format, "pos", gpu::VertAttrType::SFLOAT_32_32);
+  GPUVertFormat *format = &immVertexFormat();
+  pos_id = GPU_vertformat_attr_add(*format, "pos", gpu::VertAttrType::SFLOAT_32_32);
   immBindBuiltinProgram(GPU_SHADER_3D_UNIFORM_COLOR);
-  immUniformColor4ubv(wcol->outline);
+  immUniformColor4ubv(wcol.outline);
   immBegin(GPU_PRIM_TRI_STRIP, 4);
-  immVertex2f(pos_id, rect->xmin, rect->ymin);
-  immVertex2f(pos_id, rect->xmax, rect->ymin);
-  immVertex2f(pos_id, rect->xmin, rect->ymax);
-  immVertex2f(pos_id, rect->xmax, rect->ymax);
+  immVertex2f(pos_id, rect.xmin, rect.ymin);
+  immVertex2f(pos_id, rect.xmax, rect.ymin);
+  immVertex2f(pos_id, rect.xmin, rect.ymax);
+  immVertex2f(pos_id, rect.xmax, rect.ymax);
   immEnd();
   immUnbindProgram();
 
@@ -1435,12 +1439,12 @@ void draw_but_COLORBAND(Button *but, const uiWidgetColors *wcol, const rcti *rec
   immUnbindProgram();
 
   /* New format */
-  format = immVertexFormat();
-  pos_id = GPU_vertformat_attr_add(format, "pos", gpu::VertAttrType::SFLOAT_32_32);
-  col_id = GPU_vertformat_attr_add(format, "color", gpu::VertAttrType::SFLOAT_32_32_32_32);
+  format = &immVertexFormat();
+  pos_id = GPU_vertformat_attr_add(*format, "pos", gpu::VertAttrType::SFLOAT_32_32);
+  col_id = GPU_vertformat_attr_add(*format, "color", gpu::VertAttrType::SFLOAT_32_32_32_32);
   immBindBuiltinProgram(GPU_SHADER_3D_SMOOTH_COLOR);
 
-  CBData *cbd = coba->data;
+  const CBData *cbd = coba->data;
 
   float v1[2], v2[2];
   float colf[4] = {0, 0, 0, 0}; /* initialize in case the colorband isn't valid */
@@ -1453,7 +1457,7 @@ void draw_but_COLORBAND(Button *but, const uiWidgetColors *wcol, const rcti *rec
     const float pos = float(a) / sizex;
     BKE_colorband_evaluate(coba, pos, colf);
     if (display) {
-      IMB_colormanagement_scene_linear_to_display_v3(colf, display);
+      IMB_colormanagement_scene_linear_to_display_v3(colf, *display);
     }
 
     v1[0] = v2[0] = x1 + a;
@@ -1473,7 +1477,7 @@ void draw_but_COLORBAND(Button *but, const uiWidgetColors *wcol, const rcti *rec
     const float pos = float(a) / sizex;
     BKE_colorband_evaluate(coba, pos, colf);
     if (display) {
-      IMB_colormanagement_scene_linear_to_display_v3(colf, display);
+      IMB_colormanagement_scene_linear_to_display_v3(colf, *display);
     }
 
     v1[0] = v2[0] = x1 + a;
@@ -1487,8 +1491,8 @@ void draw_but_COLORBAND(Button *but, const uiWidgetColors *wcol, const rcti *rec
   immUnbindProgram();
 
   /* New format */
-  format = immVertexFormat();
-  pos_id = GPU_vertformat_attr_add(format, "pos", gpu::VertAttrType::SFLOAT_32_32);
+  format = &immVertexFormat();
+  pos_id = GPU_vertformat_attr_add(*format, "pos", gpu::VertAttrType::SFLOAT_32_32);
 
   /* layer: draw handles */
   for (int a = 0; a < coba->tot; a++, cbd++) {
@@ -1506,24 +1510,24 @@ void draw_but_COLORBAND(Button *but, const uiWidgetColors *wcol, const rcti *rec
   }
 }
 
-void draw_but_UNITVEC(Button *but,
-                      const uiWidgetColors *wcol,
-                      const rcti *rect,
+void draw_but_UNITVEC(Button &but,
+                      const uiWidgetColors &wcol,
+                      const rcti &rect,
                       const float radius)
 {
   /* sphere color */
   const float diffuse[3] = {1.0f, 1.0f, 1.0f};
   float light[3];
-  const float size = 0.5f * min_ff(BLI_rcti_size_x(rect), BLI_rcti_size_y(rect));
+  const float size = 0.5f * min_ff(BLI_rcti_size_x(&rect), BLI_rcti_size_y(rect));
 
   /* backdrop */
   draw_roundbox_corner_set(CNR_ALL);
   rctf box_rect{};
-  box_rect.xmin = rect->xmin;
-  box_rect.xmax = rect->xmax;
-  box_rect.ymin = rect->ymin;
-  box_rect.ymax = rect->ymax;
-  draw_roundbox_3ub_alpha(&box_rect, true, radius, wcol->inner, 255);
+  box_rect.xmin = rect.xmin;
+  box_rect.xmax = rect.xmax;
+  box_rect.ymin = rect.ymin;
+  box_rect.ymax = rect.ymax;
+  draw_roundbox_3ub_alpha(box_rect, true, radius, wcol.inner, 255);
 
   GPU_face_culling(GPU_CULL_BACK);
 
@@ -1539,30 +1543,30 @@ void draw_but_UNITVEC(Button *but,
     GPU_matrix_ortho_set_z(-size, size);
   }
 
-  GPU_matrix_translate_2f(rect->xmin + 0.5f * BLI_rcti_size_x(rect),
-                          rect->ymin + 0.5f * BLI_rcti_size_y(rect));
+  GPU_matrix_translate_2f(rect.xmin + 0.5f * BLI_rcti_size_x(&rect),
+                          rect.ymin + 0.5f * BLI_rcti_size_y(rect));
   GPU_matrix_scale_1f(size);
 
   gpu::Batch *sphere = GPU_batch_preset_sphere(2);
   SimpleLightingData simple_lighting_data;
   copy_v4_fl4(simple_lighting_data.l_color, diffuse[0], diffuse[1], diffuse[2], 1.0f);
   copy_v3_v3(simple_lighting_data.light, light);
-  gpu::UniformBuf *ubo = GPU_uniformbuf_create_ex(
+  gpu::UniformBuf &ubo = *GPU_uniformbuf_create_ex(
       sizeof(SimpleLightingData), &simple_lighting_data, __func__);
 
   GPU_batch_program_set_builtin(sphere, GPU_SHADER_SIMPLE_LIGHTING);
   GPU_batch_uniformbuf_bind(sphere, "simple_lighting_data", ubo);
-  GPU_batch_draw(sphere);
-  GPU_uniformbuf_free(ubo);
+  GPU_batch_draw(*sphere);
+  GPU_uniformbuf_free(&ubo);
 
   /* Restore. */
   GPU_face_culling(GPU_CULL_NONE);
 
   /* AA circle */
-  GPUVertFormat *format = immVertexFormat();
+  GPUVertFormat &format = immVertexFormat();
   const uint pos = GPU_vertformat_attr_add(format, "pos", gpu::VertAttrType::SFLOAT_32_32);
   immBindBuiltinProgram(GPU_SHADER_3D_UNIFORM_COLOR);
-  immUniformColor3ubv(wcol->inner);
+  immUniformColor3ubv(wcol.inner);
 
   GPU_blend(GPU_BLEND_ALPHA);
   GPU_line_smooth(true);
@@ -1581,18 +1585,18 @@ void draw_but_UNITVEC(Button *but,
 }
 
 static void draw_but_curve_grid(const uint pos,
-                                const rcti *rect,
+                                const rcti &rect,
                                 const float zoom_x,
                                 const float zoom_y,
                                 const float offset_x,
                                 const float offset_y,
                                 const float step)
 {
-  const float start_x = (ceilf(offset_x / step) * step - offset_x) * zoom_x + rect->xmin;
-  const float start_y = (ceilf(offset_y / step) * step - offset_y) * zoom_y + rect->ymin;
+  const float start_x = (ceilf(offset_x / step) * step - offset_x) * zoom_x + rect.xmin;
+  const float start_y = (ceilf(offset_y / step) * step - offset_y) * zoom_y + rect.ymin;
 
-  const int line_count_x = ceilf((rect->xmax - start_x) / (step * zoom_x));
-  const int line_count_y = ceilf((rect->ymax - start_y) / (step * zoom_y));
+  const int line_count_x = ceilf((rect.xmax - start_x) / (step * zoom_x));
+  const int line_count_y = ceilf((rect.ymax - start_y) / (step * zoom_y));
 
   if (line_count_x + line_count_y == 0) {
     return;
@@ -1601,30 +1605,30 @@ static void draw_but_curve_grid(const uint pos,
   immBegin(GPU_PRIM_LINES, (line_count_x + line_count_y) * 2);
   for (int i = 0; i < line_count_x; i++) {
     const float x = start_x + i * step * zoom_x;
-    immVertex2f(pos, x, rect->ymin);
-    immVertex2f(pos, x, rect->ymax);
+    immVertex2f(pos, x, rect.ymin);
+    immVertex2f(pos, x, rect.ymax);
   }
   for (int i = 0; i < line_count_y; i++) {
     const float y = start_y + i * step * zoom_y;
-    immVertex2f(pos, rect->xmin, y);
-    immVertex2f(pos, rect->xmax, y);
+    immVertex2f(pos, rect.xmin, y);
+    immVertex2f(pos, rect.xmax, y);
   }
   immEnd();
 }
 
-void draw_but_CURVE(ARegion *region, Button *but, const uiWidgetColors *wcol, const rcti *rect)
+void draw_but_CURVE(ARegion &region, Button &but, const uiWidgetColors &wcol, const rcti &rect)
 {
-  ButtonCurveMapping *but_cumap = static_cast<ButtonCurveMapping *>(but);
-  CurveMapping *cumap = (but_cumap->edit_cumap == nullptr) ?
-                            reinterpret_cast<CurveMapping *>(but->poin) :
-                            but_cumap->edit_cumap;
+  ButtonCurveMapping &but_cumap = static_cast<ButtonCurveMapping &>(but);
+  CurveMapping &cumap = *((but_cumap.edit_cumap == nullptr) ?
+                              reinterpret_cast<CurveMapping *>(but.poin) :
+                              but_cumap.edit_cumap);
 
-  const bool inactive = but->flag & BUT_INACTIVE;
+  const bool inactive = but.flag & BUT_INACTIVE;
   const float fade_factor_float = inactive ? 0.33f : 1.0f;
   const uchar fade_factor_uchar = inactive ? 3 : 1;
 
-  const float clip_size_x = BLI_rctf_size_x(&cumap->curr);
-  const float clip_size_y = BLI_rctf_size_y(&cumap->curr);
+  const float clip_size_x = BLI_rctf_size_x(cumap.curr);
+  const float clip_size_y = BLI_rctf_size_y(cumap.curr);
 
   /* zero-sized curve */
   if (clip_size_x == 0.0f || clip_size_y == 0.0f) {
@@ -1632,10 +1636,10 @@ void draw_but_CURVE(ARegion *region, Button *but, const uiWidgetColors *wcol, co
   }
 
   /* calculate offset and zoom */
-  const float zoomx = (BLI_rcti_size_x(rect) - 1.0f) / clip_size_x;
+  const float zoomx = (BLI_rcti_size_x(&rect) - 1.0f) / clip_size_x;
   const float zoomy = (BLI_rcti_size_y(rect) - 1.0f) / clip_size_y;
-  const float offsx = cumap->curr.xmin - (1.0f / zoomx);
-  const float offsy = cumap->curr.ymin - (1.0f / zoomy);
+  const float offsx = cumap.curr.xmin - (1.0f / zoomx);
+  const float offsy = cumap.curr.ymin - (1.0f / zoomy);
 
   /* exit early if too narrow */
   if (zoomx <= 0.0f) {
@@ -1643,60 +1647,60 @@ void draw_but_CURVE(ARegion *region, Button *but, const uiWidgetColors *wcol, co
   }
 
   /* Outline. */
-  GPUVertFormat *format = immVertexFormat();
-  uint pos = GPU_vertformat_attr_add(format, "pos", gpu::VertAttrType::SFLOAT_32_32);
+  GPUVertFormat *format = &immVertexFormat();
+  uint pos = GPU_vertformat_attr_add(*format, "pos", gpu::VertAttrType::SFLOAT_32_32);
   immBindBuiltinProgram(GPU_SHADER_3D_UNIFORM_COLOR);
 
   GPU_line_width(1.8f);
-  immUniformColor3ubv(wcol->outline);
-  imm_draw_box_wire_2d(pos, rect->xmin, rect->ymin, rect->xmax, rect->ymax);
+  immUniformColor3ubv(wcol.outline);
+  imm_draw_box_wire_2d(pos, rect.xmin, rect.ymin, rect.xmax, rect.ymax);
   GPU_line_width(1.0f);
   immUnbindProgram();
 
-  CurveMap *cuma = &cumap->cm[cumap->cur];
+  const CurveMap &cuma = cumap.cm[cumap.cur];
 
   /* need scissor test, curve can draw outside of boundary */
   int scissor[4];
   GPU_scissor_get(scissor);
   rcti scissor_new{};
-  scissor_new.xmin = rect->xmin;
-  scissor_new.ymin = rect->ymin;
-  scissor_new.xmax = rect->xmax;
-  scissor_new.ymax = rect->ymax;
-  const rcti scissor_region = {0, region->winx, 0, region->winy};
-  BLI_rcti_isect(&scissor_new, &scissor_region, &scissor_new);
+  scissor_new.xmin = rect.xmin;
+  scissor_new.ymin = rect.ymin;
+  scissor_new.xmax = rect.xmax;
+  scissor_new.ymax = rect.ymax;
+  const rcti scissor_region = {0, region.winx, 0, region.winy};
+  BLI_rcti_isect(&scissor_new, scissor_region, &scissor_new);
   GPU_scissor(scissor_new.xmin,
               scissor_new.ymin,
               BLI_rcti_size_x(&scissor_new),
-              BLI_rcti_size_y(&scissor_new));
+              BLI_rcti_size_y(scissor_new));
   GPU_scissor_test(true);
 
   /* Do this first to not mess imm context */
-  if (but_cumap->gradient_type == GRAD_H) {
+  if (but_cumap.gradient_type == GRAD_H) {
     /* magic trigger for curve backgrounds */
     const float col[3] = {0.0f, 0.0f, 0.0f}; /* dummy arg */
 
     rcti grid{};
-    grid.xmin = rect->xmin + zoomx * (-offsx);
+    grid.xmin = rect.xmin + zoomx * (-offsx);
     grid.xmax = grid.xmin + zoomx;
-    grid.ymin = rect->ymin + zoomy * (-offsy);
+    grid.ymin = rect.ymin + zoomy * (-offsy);
     grid.ymax = grid.ymin + zoomy;
 
-    const ColorManagedDisplay *display = block_cm_display_get(but->block);
-    draw_gradient(&grid, col, GRAD_H, 1.0f, display);
+    const ColorManagedDisplay *display = block_cm_display_get(*but.block);
+    draw_gradient(grid, col, GRAD_H, 1.0f, display);
   }
 
   GPU_line_width(1.0f);
 
-  format = immVertexFormat();
-  pos = GPU_vertformat_attr_add(format, "pos", gpu::VertAttrType::SFLOAT_32_32);
+  format = &immVertexFormat();
+  pos = GPU_vertformat_attr_add(*format, "pos", gpu::VertAttrType::SFLOAT_32_32);
   immBindBuiltinProgram(GPU_SHADER_3D_UNIFORM_COLOR);
 
   /* backdrop */
   float color_backdrop[4] = {0, 0, 0, 1};
 
   GPU_blend(GPU_BLEND_ALPHA);
-  if (but_cumap->gradient_type == GRAD_H) {
+  if (but_cumap.gradient_type == GRAD_H) {
     /* grid, hsv uses different grid */
     ARRAY_SET_ITEMS(color_backdrop, 0, 0, 0, 48.0 / 255.0);
     immUniformColor4fv(color_backdrop);
@@ -1704,29 +1708,29 @@ void draw_but_CURVE(ARegion *region, Button *but, const uiWidgetColors *wcol, co
   }
   else {
     /* Draw backdrop. */
-    immUniformColor3ubvAlpha(wcol->inner, (wcol->inner[3] / fade_factor_uchar));
-    immRectf(pos, rect->xmin, rect->ymin, rect->xmax, rect->ymax);
+    immUniformColor3ubvAlpha(wcol.inner, (wcol.inner[3] / fade_factor_uchar));
+    immRectf(pos, rect.xmin, rect.ymin, rect.xmax, rect.ymax);
 
     /* Draw an outline around the clipped limits. */
-    if (cumap->flag & CUMA_DO_CLIP) {
-      format = immVertexFormat();
-      pos = GPU_vertformat_attr_add(format, "pos", gpu::VertAttrType::SFLOAT_32_32);
+    if (cumap.flag & CUMA_DO_CLIP) {
+      format = &immVertexFormat();
+      pos = GPU_vertformat_attr_add(*format, "pos", gpu::VertAttrType::SFLOAT_32_32);
 
-      immUniformColor3ubvAlpha(wcol->item, (wcol->item[3] / fade_factor_uchar));
+      immUniformColor3ubvAlpha(wcol.item, (wcol.item[3] / fade_factor_uchar));
       GPU_line_width(2.0f);
       imm_draw_box_wire_2d(pos,
-                           rect->xmin + zoomx * (cumap->clipr.xmin - offsx),
-                           rect->ymin + zoomy * (cumap->clipr.ymin - offsy),
-                           rect->xmin + zoomx * (cumap->clipr.xmax - offsx),
-                           rect->ymin + zoomy * (cumap->clipr.ymax - offsy));
+                           rect.xmin + zoomx * (cumap.clipr.xmin - offsx),
+                           rect.ymin + zoomy * (cumap.clipr.ymin - offsy),
+                           rect.xmin + zoomx * (cumap.clipr.xmax - offsx),
+                           rect.ymin + zoomy * (cumap.clipr.ymax - offsy));
       GPU_line_width(1.0f);
     }
 
     /* grid, every 0.25 step */
-    immUniformColor3ubvAlpha(wcol->outline_sel, 64 / fade_factor_uchar);
+    immUniformColor3ubvAlpha(wcol.outline_sel, 64 / fade_factor_uchar);
     draw_but_curve_grid(pos, rect, zoomx, zoomy, offsx, offsy, 0.25f);
     /* grid, every 1.0 step */
-    immUniformColor3ubvAlpha(wcol->outline_sel, 92 / fade_factor_uchar);
+    immUniformColor3ubvAlpha(wcol.outline_sel, 92 / fade_factor_uchar);
     draw_but_curve_grid(pos, rect, zoomx, zoomy, offsx, offsy, 1.0f);
     /* axes */
     uchar col_axis_x[3], col_axis_y[3];
@@ -1735,14 +1739,14 @@ void draw_but_CURVE(ARegion *region, Button *but, const uiWidgetColors *wcol, co
 
     immBegin(GPU_PRIM_LINES, 2);
     immUniformColor3ubvAlpha(col_axis_x, 128 / fade_factor_uchar);
-    immVertex2f(pos, rect->xmin, rect->ymin + zoomy * (-offsy));
-    immVertex2f(pos, rect->xmax, rect->ymin + zoomy * (-offsy));
+    immVertex2f(pos, rect.xmin, rect.ymin + zoomy * (-offsy));
+    immVertex2f(pos, rect.xmax, rect.ymin + zoomy * (-offsy));
     immEnd();
 
     immBegin(GPU_PRIM_LINES, 2);
     immUniformColor3ubvAlpha(col_axis_y, 128 / fade_factor_uchar);
-    immVertex2f(pos, rect->xmin + zoomx * (-offsx), rect->ymin);
-    immVertex2f(pos, rect->xmin + zoomx * (-offsx), rect->ymax);
+    immVertex2f(pos, rect.xmin + zoomx * (-offsx), rect.ymin);
+    immVertex2f(pos, rect.xmin + zoomx * (-offsx), rect.ymax);
     immEnd();
   }
   GPU_blend(GPU_BLEND_NONE);
@@ -1750,106 +1754,106 @@ void draw_but_CURVE(ARegion *region, Button *but, const uiWidgetColors *wcol, co
   /* cfra option */
   /* XXX 2.48 */
 #if 0
-  if (cumap->flag & CUMA_DRAW_CFRA) {
+  if (cumap.flag & CUMA_DRAW_CFRA) {
     immUniformColor3ub(0x60, 0xc0, 0x40);
     immBegin(GPU_PRIM_LINES, 2);
-    immVertex2f(pos, rect->xmin + zoomx * (cumap->sample[0] - offsx), rect->ymin);
-    immVertex2f(pos, rect->xmin + zoomx * (cumap->sample[0] - offsx), rect->ymax);
+    immVertex2f(pos, rect.xmin + zoomx * (cumap.sample[0] - offsx), rect.ymin);
+    immVertex2f(pos, rect.xmin + zoomx * (cumap.sample[0] - offsx), rect.ymax);
     immEnd();
   }
 #endif
   /* sample option */
 
-  if (cumap->flag & CUMA_DRAW_SAMPLE) {
+  if (cumap.flag & CUMA_DRAW_SAMPLE) {
     immBegin(GPU_PRIM_LINES, 2); /* will draw one of the following 3 lines */
-    if (but_cumap->gradient_type == GRAD_H) {
+    if (but_cumap.gradient_type == GRAD_H) {
       float tsample[3];
       float hsv[3];
-      linearrgb_to_srgb_v3_v3(tsample, cumap->sample);
+      linearrgb_to_srgb_v3_v3(tsample, cumap.sample);
       rgb_to_hsv_v(tsample, hsv);
       immUniformColor3ub(240, 240, 240);
 
-      immVertex2f(pos, rect->xmin + zoomx * (hsv[0] - offsx), rect->ymin);
-      immVertex2f(pos, rect->xmin + zoomx * (hsv[0] - offsx), rect->ymax);
+      immVertex2f(pos, rect.xmin + zoomx * (hsv[0] - offsx), rect.ymin);
+      immVertex2f(pos, rect.xmin + zoomx * (hsv[0] - offsx), rect.ymax);
     }
-    else if (cumap->cur == 3) {
-      const float lum = IMB_colormanagement_get_luminance(cumap->sample);
+    else if (cumap.cur == 3) {
+      const float lum = IMB_colormanagement_get_luminance(cumap.sample);
       immUniformColor3ub(240, 240, 240);
 
-      immVertex2f(pos, rect->xmin + zoomx * (lum - offsx), rect->ymin);
-      immVertex2f(pos, rect->xmin + zoomx * (lum - offsx), rect->ymax);
+      immVertex2f(pos, rect.xmin + zoomx * (lum - offsx), rect.ymin);
+      immVertex2f(pos, rect.xmin + zoomx * (lum - offsx), rect.ymax);
     }
     else {
-      if (cumap->cur == 0) {
+      if (cumap.cur == 0) {
         immUniformColor3ub(240, 100, 100);
       }
-      else if (cumap->cur == 1) {
+      else if (cumap.cur == 1) {
         immUniformColor3ub(100, 240, 100);
       }
       else {
         immUniformColor3ub(100, 100, 240);
       }
 
-      immVertex2f(pos, rect->xmin + zoomx * (cumap->sample[cumap->cur] - offsx), rect->ymin);
-      immVertex2f(pos, rect->xmin + zoomx * (cumap->sample[cumap->cur] - offsx), rect->ymax);
+      immVertex2f(pos, rect.xmin + zoomx * (cumap.sample[cumap.cur] - offsx), rect.ymin);
+      immVertex2f(pos, rect.xmin + zoomx * (cumap.sample[cumap.cur] - offsx), rect.ymax);
     }
     immEnd();
   }
   immUnbindProgram();
 
-  if (cuma->table == nullptr) {
+  if (cuma.table == nullptr) {
     BKE_curvemapping_changed(cumap, false);
   }
 
-  CurveMapPoint *cmp = cuma->table;
+  const CurveMapPoint *cmp = cuma.table;
   rctf line_range;
 
   /* First curve point. */
-  if ((cumap->flag & CUMA_EXTEND_EXTRAPOLATE) == 0) {
-    line_range.xmin = rect->xmin;
-    line_range.ymin = rect->ymin + zoomy * (cmp[0].y - offsy);
+  if ((cumap.flag & CUMA_EXTEND_EXTRAPOLATE) == 0) {
+    line_range.xmin = rect.xmin;
+    line_range.ymin = rect.ymin + zoomy * (cmp[0].y - offsy);
   }
   else {
-    line_range.xmin = rect->xmin + zoomx * (cmp[0].x - offsx + cuma->ext_in[0]);
-    line_range.ymin = rect->ymin + zoomy * (cmp[0].y - offsy + cuma->ext_in[1]);
+    line_range.xmin = rect.xmin + zoomx * (cmp[0].x - offsx + cuma.ext_in[0]);
+    line_range.ymin = rect.ymin + zoomy * (cmp[0].y - offsy + cuma.ext_in[1]);
   }
   /* Last curve point. */
-  if ((cumap->flag & CUMA_EXTEND_EXTRAPOLATE) == 0) {
-    line_range.xmax = rect->xmax;
-    line_range.ymax = rect->ymin + zoomy * (cmp[CM_TABLE].y - offsy);
+  if ((cumap.flag & CUMA_EXTEND_EXTRAPOLATE) == 0) {
+    line_range.xmax = rect.xmax;
+    line_range.ymax = rect.ymin + zoomy * (cmp[CM_TABLE].y - offsy);
   }
   else {
-    line_range.xmax = rect->xmin + zoomx * (cmp[CM_TABLE].x - offsx - cuma->ext_out[0]);
-    line_range.ymax = rect->ymin + zoomy * (cmp[CM_TABLE].y - offsy - cuma->ext_out[1]);
+    line_range.xmax = rect.xmin + zoomx * (cmp[CM_TABLE].x - offsx - cuma.ext_out[0]);
+    line_range.ymax = rect.ymin + zoomy * (cmp[CM_TABLE].y - offsy - cuma.ext_out[1]);
   }
 
   GPU_blend(GPU_BLEND_ALPHA);
   immBindBuiltinProgram(GPU_SHADER_3D_UNIFORM_COLOR);
 
   /* Curve filled. */
-  immUniformColor3ubvAlpha(wcol->item, wcol->item[3] / fade_factor_uchar);
+  immUniformColor3ubvAlpha(wcol.item, wcol.item[3] / fade_factor_uchar);
   immBegin(GPU_PRIM_TRI_STRIP, (CM_TABLE * 2 + 2) + 4);
-  immVertex2f(pos, line_range.xmin, rect->ymin);
+  immVertex2f(pos, line_range.xmin, rect.ymin);
   immVertex2f(pos, line_range.xmin, line_range.ymin);
   for (int a = 0; a <= CM_TABLE; a++) {
-    const float fx = rect->xmin + zoomx * (cmp[a].x - offsx);
-    const float fy = rect->ymin + zoomy * (cmp[a].y - offsy);
-    immVertex2f(pos, fx, rect->ymin);
+    const float fx = rect.xmin + zoomx * (cmp[a].x - offsx);
+    const float fy = rect.ymin + zoomy * (cmp[a].y - offsy);
+    immVertex2f(pos, fx, rect.ymin);
     immVertex2f(pos, fx, fy);
   }
-  immVertex2f(pos, line_range.xmax, rect->ymin);
+  immVertex2f(pos, line_range.xmax, rect.ymin);
   immVertex2f(pos, line_range.xmax, line_range.ymax);
   immEnd();
 
   /* Curve line. */
   GPU_line_width(1.0f);
-  immUniformColor3ubvAlpha(wcol->inner_sel, wcol->inner_sel[3] / fade_factor_uchar);
+  immUniformColor3ubvAlpha(wcol.inner_sel, wcol.inner_sel[3] / fade_factor_uchar);
   GPU_line_smooth(true);
   immBegin(GPU_PRIM_LINE_STRIP, (CM_TABLE + 1) + 2);
   immVertex2f(pos, line_range.xmin, line_range.ymin);
   for (int a = 0; a <= CM_TABLE; a++) {
-    const float fx = rect->xmin + zoomx * (cmp[a].x - offsx);
-    const float fy = rect->ymin + zoomy * (cmp[a].y - offsy);
+    const float fx = rect.xmin + zoomx * (cmp[a].x - offsx);
+    const float fy = rect.ymin + zoomy * (cmp[a].y - offsy);
     immVertex2f(pos, fx, fy);
   }
   immVertex2f(pos, line_range.xmax, line_range.ymax);
@@ -1861,30 +1865,30 @@ void draw_but_CURVE(ARegion *region, Button *but, const uiWidgetColors *wcol, co
   immUnbindProgram();
 
   /* The points, use aspect to make them visible on edges. */
-  format = immVertexFormat();
-  pos = GPU_vertformat_attr_add(format, "pos", gpu::VertAttrType::SFLOAT_32_32);
+  format = &immVertexFormat();
+  pos = GPU_vertformat_attr_add(*format, "pos", gpu::VertAttrType::SFLOAT_32_32);
   immBindBuiltinProgram(GPU_SHADER_2D_POINT_UNIFORM_SIZE_UNIFORM_COLOR_AA);
 
   GPU_program_point_size(true);
 
   float color_point[4], color_point_select[4], color_point_active[4], color_point_outline[4];
-  rgba_uchar_to_float(color_point, wcol->text);
-  rgba_uchar_to_float(color_point_select, wcol->text_sel);
-  rgba_uchar_to_float(color_point_active, wcol->text_sel);
-  rgba_uchar_to_float(color_point_outline, wcol->inner_sel);
+  rgba_uchar_to_float(color_point, wcol.text);
+  rgba_uchar_to_float(color_point_select, wcol.text_sel);
+  rgba_uchar_to_float(color_point_active, wcol.text_sel);
+  rgba_uchar_to_float(color_point_outline, wcol.inner_sel);
   color_point[3] = fade_factor_float;
   color_point_select[3] = fade_factor_float;
   color_point_active[3] = fade_factor_float;
   color_point_outline[3] *= fade_factor_float;
 
-  cmp = cuma->curve;
+  cmp = cuma.curve;
   const float point_size = max_ff(U.pixelsize * 2.0f,
-                                  min_ff(UI_SCALE_FAC / but->block->aspect * 6.0f, 20.0f));
+                                  min_ff(UI_SCALE_FAC / but.block->aspect * 6.0f, 20.0f));
 
   int selected = 0;
   int active = -1;
   /* Find the total number of selected points. */
-  for (int i = 0; i < cuma->totpoint; i++) {
+  for (int i = 0; i < cuma.totpoint; i++) {
     if (cmp[i].flag & CUMA_SELECT) {
       selected++;
     }
@@ -1897,33 +1901,33 @@ void draw_but_CURVE(ARegion *region, Button *but, const uiWidgetColors *wcol, co
    * Draw clipped points in that case. */
   rcti scissor_for_points;
   scissor_for_points.xmin = std::max(
-      0, scissor_new.xmin - int(point_size * ((cumap->clipr.xmin == cumap->curr.xmin) ? 1 : 0)));
+      0, scissor_new.xmin - int(point_size * ((cumap.clipr.xmin == cumap.curr.xmin) ? 1 : 0)));
   scissor_for_points.ymin = std::max(
-      0, scissor_new.ymin - int(point_size * ((cumap->clipr.ymin == cumap->curr.ymin) ? 1 : 0)));
+      0, scissor_new.ymin - int(point_size * ((cumap.clipr.ymin == cumap.curr.ymin) ? 1 : 0)));
   scissor_for_points.xmax = std::max(
-      0, scissor_new.xmax + int(point_size * ((cumap->clipr.xmax == cumap->curr.xmax) ? 1 : 0)));
+      0, scissor_new.xmax + int(point_size * ((cumap.clipr.xmax == cumap.curr.xmax) ? 1 : 0)));
   scissor_for_points.ymax = std::max(
-      0, scissor_new.ymax + int(point_size * ((cumap->clipr.ymax == cumap->curr.ymax) ? 1 : 0)));
+      0, scissor_new.ymax + int(point_size * ((cumap.clipr.ymax == cumap.curr.ymax) ? 1 : 0)));
 
   GPU_scissor(scissor_for_points.xmin,
               scissor_for_points.ymin,
               BLI_rcti_size_x(&scissor_for_points),
-              BLI_rcti_size_y(&scissor_for_points));
+              BLI_rcti_size_y(scissor_for_points));
 
   /* Curve widgets using a gradient background (such as Hue Correct), draw
    * an additional point in the back, forming an outline so they stand out. */
-  if (but_cumap->gradient_type == GRAD_H) {
-    if ((cuma->totpoint - selected) > 0) {
+  if (but_cumap.gradient_type == GRAD_H) {
+    if ((cuma.totpoint - selected) > 0) {
       /* Background (outline) for unselected points. */
       immUniform4fv("color", color_point_outline);
       immUniform1f("size", point_size * 1.4f);
-      immBegin(GPU_PRIM_POINTS, cuma->totpoint - selected);
-      for (int a = 0; a < cuma->totpoint; a++) {
+      immBegin(GPU_PRIM_POINTS, cuma.totpoint - selected);
+      for (int a = 0; a < cuma.totpoint; a++) {
         if (cmp[a].flag & CUMA_SELECT) {
           continue;
         }
-        const float fx = rect->xmin + zoomx * (cmp[a].x - offsx);
-        const float fy = rect->ymin + zoomy * (cmp[a].y - offsy);
+        const float fx = rect.xmin + zoomx * (cmp[a].x - offsx);
+        const float fy = rect.ymin + zoomy * (cmp[a].y - offsy);
         immVertex2f(pos, fx, fy);
       }
       immEnd();
@@ -1932,29 +1936,29 @@ void draw_but_CURVE(ARegion *region, Button *but, const uiWidgetColors *wcol, co
       /* Background (outline) for selected points. */
       immUniform1f("size", point_size * 1.8f);
       immBegin(GPU_PRIM_POINTS, selected);
-      for (int a = 0; a < cuma->totpoint; a++) {
+      for (int a = 0; a < cuma.totpoint; a++) {
         if (!(cmp[a].flag & CUMA_SELECT)) {
           continue;
         }
-        const float fx = rect->xmin + zoomx * (cmp[a].x - offsx);
-        const float fy = rect->ymin + zoomy * (cmp[a].y - offsy);
+        const float fx = rect.xmin + zoomx * (cmp[a].x - offsx);
+        const float fy = rect.ymin + zoomy * (cmp[a].y - offsy);
         immVertex2f(pos, fx, fy);
       }
       immEnd();
     }
   }
 
-  if ((cuma->totpoint - selected) > 0) {
+  if ((cuma.totpoint - selected) > 0) {
     /* Unselected points. */
     immUniform1f("size", point_size);
     immUniform4fv("color", color_point);
-    immBegin(GPU_PRIM_POINTS, cuma->totpoint - selected);
-    for (int a = 0; a < cuma->totpoint; a++) {
+    immBegin(GPU_PRIM_POINTS, cuma.totpoint - selected);
+    for (int a = 0; a < cuma.totpoint; a++) {
       if (cmp[a].flag & CUMA_SELECT) {
         continue;
       }
-      const float fx = rect->xmin + zoomx * (cmp[a].x - offsx);
-      const float fy = rect->ymin + zoomy * (cmp[a].y - offsy);
+      const float fx = rect.xmin + zoomx * (cmp[a].x - offsx);
+      const float fy = rect.ymin + zoomy * (cmp[a].y - offsy);
       immVertex2f(pos, fx, fy);
     }
     immEnd();
@@ -1965,12 +1969,12 @@ void draw_but_CURVE(ARegion *region, Button *but, const uiWidgetColors *wcol, co
     immUniform1f("size", point_size * 1.2f);
     immUniform4fv("color", color_point_select);
     immBegin(GPU_PRIM_POINTS, selected);
-    for (int a = 0; a < cuma->totpoint; a++) {
+    for (int a = 0; a < cuma.totpoint; a++) {
       if (!(cmp[a].flag & CUMA_SELECT)) {
         continue;
       }
-      const float fx = rect->xmin + zoomx * (cmp[a].x - offsx);
-      const float fy = rect->ymin + zoomy * (cmp[a].y - offsy);
+      const float fx = rect.xmin + zoomx * (cmp[a].x - offsx);
+      const float fy = rect.ymin + zoomy * (cmp[a].y - offsy);
       immVertex2f(pos, fx, fy);
     }
     immEnd();
@@ -1981,8 +1985,8 @@ void draw_but_CURVE(ARegion *region, Button *but, const uiWidgetColors *wcol, co
     immUniform1f("size", point_size * 1.4f);
     immUniform4fv("color", color_point_active);
     immBegin(GPU_PRIM_POINTS, 1);
-    const float fx = rect->xmin + zoomx * (cmp[active].x - offsx);
-    const float fy = rect->ymin + zoomy * (cmp[active].y - offsy);
+    const float fx = rect.xmin + zoomx * (cmp[active].x - offsx);
+    const float fy = rect.ymin + zoomy * (cmp[active].y - offsy);
     immVertex2f(pos, fx, fy);
     immEnd();
   }
@@ -1990,7 +1994,7 @@ void draw_but_CURVE(ARegion *region, Button *but, const uiWidgetColors *wcol, co
   GPU_scissor(scissor_new.xmin,
               scissor_new.ymin,
               BLI_rcti_size_x(&scissor_new),
-              BLI_rcti_size_y(&scissor_new));
+              BLI_rcti_size_y(scissor_new));
 
   immUnbindProgram();
   GPU_blend(GPU_BLEND_NONE);
@@ -2003,30 +2007,30 @@ void draw_but_CURVE(ARegion *region, Button *but, const uiWidgetColors *wcol, co
 /**
  * Helper for #draw_but_CURVEPROFILE. Used to tell whether to draw a control point's handles.
  */
-static bool point_draw_handles(CurveProfilePoint *point)
+static bool point_draw_handles(const CurveProfilePoint &point)
 {
-  return (point->flag & PROF_SELECT &&
-          (ELEM(point->h1, HD_FREE, HD_ALIGN) || ELEM(point->h2, HD_FREE, HD_ALIGN))) ||
-         point->flag & PROF_H1_SELECT || point->flag & PROF_H2_SELECT;
+  return (point.flag & PROF_SELECT &&
+          (ELEM(point.h1, HD_FREE, HD_ALIGN) || ELEM(point.h2, HD_FREE, HD_ALIGN))) ||
+         point.flag & PROF_H1_SELECT || point.flag & PROF_H2_SELECT;
 }
 
-void draw_but_CURVEPROFILE(ARegion *region,
-                           Button *but,
-                           const uiWidgetColors *wcol,
-                           const rcti *rect)
+void draw_but_CURVEPROFILE(ARegion &region,
+                           Button &but,
+                           const uiWidgetColors &wcol,
+                           const rcti &rect)
 {
   float fx, fy;
 
-  ButtonCurveProfile *but_profile = static_cast<ButtonCurveProfile *>(but);
-  CurveProfile *profile = (but_profile->edit_profile == nullptr) ?
-                              reinterpret_cast<CurveProfile *>(but->poin) :
-                              but_profile->edit_profile;
+  ButtonCurveProfile &but_profile = static_cast<ButtonCurveProfile &>(but);
+  CurveProfile &profile = *((but_profile.edit_profile == nullptr) ?
+                                reinterpret_cast<CurveProfile *>(but.poin) :
+                                but_profile.edit_profile);
 
   /* Calculate offset and zoom. */
-  const float zoomx = (BLI_rcti_size_x(rect) - 1.0f) / BLI_rctf_size_x(&profile->view_rect);
-  const float zoomy = (BLI_rcti_size_y(rect) - 1.0f) / BLI_rctf_size_y(&profile->view_rect);
-  const float offsx = profile->view_rect.xmin - (1.0f / zoomx);
-  const float offsy = profile->view_rect.ymin - (1.0f / zoomy);
+  const float zoomx = (BLI_rcti_size_x(&rect) - 1.0f) / BLI_rctf_size_x(profile.view_rect);
+  const float zoomy = (BLI_rcti_size_y(rect) - 1.0f) / BLI_rctf_size_y(profile.view_rect);
+  const float offsx = profile.view_rect.xmin - (1.0f / zoomx);
+  const float offsy = profile.view_rect.ymin - (1.0f / zoomy);
 
   /* Exit early if too narrow. */
   if (zoomx <= 0.0f) {
@@ -2034,68 +2038,68 @@ void draw_but_CURVEPROFILE(ARegion *region,
   }
 
   /* Outline */
-  GPUVertFormat *format = immVertexFormat();
-  uint pos = GPU_vertformat_attr_add(format, "pos", gpu::VertAttrType::SFLOAT_32_32);
+  GPUVertFormat *format = &immVertexFormat();
+  uint pos = GPU_vertformat_attr_add(*format, "pos", gpu::VertAttrType::SFLOAT_32_32);
   immBindBuiltinProgram(GPU_SHADER_3D_UNIFORM_COLOR);
 
-  immUniformColor3ubv(static_cast<const uchar *>(wcol->outline));
-  imm_draw_box_wire_2d(pos, rect->xmin, rect->ymin, rect->xmax, rect->ymax);
+  immUniformColor3ubv(static_cast<const uchar *>(wcol.outline));
+  imm_draw_box_wire_2d(pos, rect.xmin, rect.ymin, rect.xmax, rect.ymax);
   immUnbindProgram();
 
   /* Test needed because path can draw outside of boundary. */
   int scissor[4];
   GPU_scissor_get(scissor);
   rcti scissor_new{};
-  scissor_new.xmin = rect->xmin;
-  scissor_new.ymin = rect->ymin;
-  scissor_new.xmax = rect->xmax;
-  scissor_new.ymax = rect->ymax;
+  scissor_new.xmin = rect.xmin;
+  scissor_new.ymin = rect.ymin;
+  scissor_new.xmax = rect.xmax;
+  scissor_new.ymax = rect.ymax;
 
-  const rcti scissor_region = {0, region->winx, 0, region->winy};
-  BLI_rcti_isect(&scissor_new, &scissor_region, &scissor_new);
+  const rcti scissor_region = {0, region.winx, 0, region.winy};
+  BLI_rcti_isect(&scissor_new, scissor_region, &scissor_new);
   GPU_scissor(scissor_new.xmin,
               scissor_new.ymin,
               BLI_rcti_size_x(&scissor_new),
-              BLI_rcti_size_y(&scissor_new));
+              BLI_rcti_size_y(scissor_new));
 
   GPU_line_width(1.0f);
   GPU_scissor_test(true);
 
-  format = immVertexFormat();
-  pos = GPU_vertformat_attr_add(format, "pos", gpu::VertAttrType::SFLOAT_32_32);
+  format = &immVertexFormat();
+  pos = GPU_vertformat_attr_add(*format, "pos", gpu::VertAttrType::SFLOAT_32_32);
   immBindBuiltinProgram(GPU_SHADER_3D_UNIFORM_COLOR);
 
   /* Draw the backdrop. */
   GPU_blend(GPU_BLEND_ALPHA);
   /* Main backdrop. */
-  immUniformColor4ubv(wcol->inner);
-  immRectf(pos, rect->xmin, rect->ymin, rect->xmax, rect->ymax);
+  immUniformColor4ubv(wcol.inner);
+  immRectf(pos, rect.xmin, rect.ymin, rect.xmax, rect.ymax);
 
-  if (!(profile->flag & PROF_USE_CLIP)) {
-    immUniformColor3ubvAlpha(wcol->outline_sel, 16);
+  if (!(profile.flag & PROF_USE_CLIP)) {
+    immUniformColor3ubvAlpha(wcol.outline_sel, 16);
     immRectf(pos,
-             rect->xmin + zoomx * (profile->clip_rect.xmin - offsx),
-             rect->ymin + zoomy * (profile->clip_rect.ymin - offsy),
-             rect->xmin + zoomx * (profile->clip_rect.xmax - offsx),
-             rect->ymin + zoomy * (profile->clip_rect.ymax - offsy));
+             rect.xmin + zoomx * (profile.clip_rect.xmin - offsx),
+             rect.ymin + zoomy * (profile.clip_rect.ymin - offsy),
+             rect.xmin + zoomx * (profile.clip_rect.xmax - offsx),
+             rect.ymin + zoomy * (profile.clip_rect.ymax - offsy));
   }
 
   /* 0.25 step grid. */
-  immUniformColor3ubvAlpha(wcol->outline_sel, 64);
+  immUniformColor3ubvAlpha(wcol.outline_sel, 64);
   draw_but_curve_grid(pos, rect, zoomx, zoomy, offsx, offsy, 0.25f);
   /* 1.0 step grid. */
-  immUniformColor3ubvAlpha(wcol->outline_sel, 92);
+  immUniformColor3ubvAlpha(wcol.outline_sel, 92);
   draw_but_curve_grid(pos, rect, zoomx, zoomy, offsx, offsy, 1.0f);
   GPU_blend(GPU_BLEND_NONE);
 
   /* Draw the path's fill. */
-  if (profile->table == nullptr) {
-    BKE_curveprofile_update(profile, PROF_UPDATE_NONE);
+  if (profile.table == nullptr) {
+    BKE_curveprofile_update(&profile, PROF_UPDATE_NONE);
   }
-  CurveProfilePoint *pts = profile->table;
+  const CurveProfilePoint *pts = profile.table;
   /* Also add the last points on the right and bottom edges to close off the fill polygon. */
-  const bool add_left_tri = profile->view_rect.xmin < 0.0f;
-  const bool add_bottom_tri = profile->view_rect.ymin < 0.0f;
+  const bool add_left_tri = profile.view_rect.xmin < 0.0f;
+  const bool add_bottom_tri = profile.view_rect.ymin < 0.0f;
   int tot_points = BKE_curveprofile_table_size(profile) + 1 + add_left_tri + add_bottom_tri;
   const uint tot_triangles = tot_points - 2;
 
@@ -2111,26 +2115,26 @@ void draw_but_CURVEPROFILE(ARegion *region,
    * incorrect triangulation. See #841183. */
   if (add_left_tri && add_bottom_tri) {
     /* Add left side, bottom left corner, and bottom side points. */
-    table_coords[tot_points - 3][0] = profile->view_rect.xmin - 1.0f;
+    table_coords[tot_points - 3][0] = profile.view_rect.xmin - 1.0f;
     table_coords[tot_points - 3][1] = 1.0f;
-    table_coords[tot_points - 2][0] = profile->view_rect.xmin - 1.0f;
-    table_coords[tot_points - 2][1] = profile->view_rect.ymin - 1.0f;
+    table_coords[tot_points - 2][0] = profile.view_rect.xmin - 1.0f;
+    table_coords[tot_points - 2][1] = profile.view_rect.ymin - 1.0f;
     table_coords[tot_points - 1][0] = 1.0f;
-    table_coords[tot_points - 1][1] = profile->view_rect.ymin - 1.0f;
+    table_coords[tot_points - 1][1] = profile.view_rect.ymin - 1.0f;
   }
   else if (add_left_tri) {
     /* Add the left side and bottom left corner points. */
-    table_coords[tot_points - 2][0] = profile->view_rect.xmin - 1.0f;
+    table_coords[tot_points - 2][0] = profile.view_rect.xmin - 1.0f;
     table_coords[tot_points - 2][1] = 1.0f;
-    table_coords[tot_points - 1][0] = profile->view_rect.xmin - 1.0f;
+    table_coords[tot_points - 1][0] = profile.view_rect.xmin - 1.0f;
     table_coords[tot_points - 1][1] = -1.0f;
   }
   else if (add_bottom_tri) {
     /* Add the bottom side and bottom left corner points. */
     table_coords[tot_points - 2][0] = -1.0f;
-    table_coords[tot_points - 2][1] = profile->view_rect.ymin - 1.0f;
+    table_coords[tot_points - 2][1] = profile.view_rect.ymin - 1.0f;
     table_coords[tot_points - 1][0] = 1.0f;
-    table_coords[tot_points - 1][1] = profile->view_rect.ymin - 1.0f;
+    table_coords[tot_points - 1][1] = profile.view_rect.ymin - 1.0f;
   }
   else {
     /* Just add the bottom corner point. Side points would be redundant anyway. */
@@ -2144,15 +2148,15 @@ void draw_but_CURVEPROFILE(ARegion *region,
     BLI_polyfill_calc(table_coords, tot_points, -1, tri_indices);
 
     /* Draw the triangles for the profile fill. */
-    immUniformColor4ubv(wcol->item);
+    immUniformColor4ubv(wcol.item);
     GPU_blend(GPU_BLEND_ALPHA);
     GPU_polygon_smooth(false);
     immBegin(GPU_PRIM_TRIS, 3 * tot_triangles);
     for (uint i = 0; i < tot_triangles; i++) {
       const uint *tri = tri_indices[i];
       for (uint j = 0; j < 3; j++) {
-        fx = rect->xmin + zoomx * (table_coords[tri[j]][0] - offsx);
-        fy = rect->ymin + zoomy * (table_coords[tri[j]][1] - offsy);
+        fx = rect.xmin + zoomx * (table_coords[tri[j]][0] - offsx);
+        fy = rect.ymin + zoomy * (table_coords[tri[j]][1] - offsy);
         immVertex2f(pos, fx, fy);
       }
     }
@@ -2165,12 +2169,12 @@ void draw_but_CURVEPROFILE(ARegion *region,
   const int edges_len = tot_points - 1;
   if (edges_len > 0) {
     GPU_line_width(1.0f);
-    immUniformColor4ubv(wcol->inner_sel);
+    immUniformColor4ubv(wcol.inner_sel);
     GPU_line_smooth(true);
     immBegin(GPU_PRIM_LINE_STRIP, tot_points);
     for (int i = 0; i < tot_points; i++) {
-      fx = rect->xmin + zoomx * (table_coords[i][0] - offsx);
-      fy = rect->ymin + zoomy * (table_coords[i][1] - offsy);
+      fx = rect.xmin + zoomx * (table_coords[i][0] - offsx);
+      fy = rect.ymin + zoomy * (table_coords[i][1] - offsy);
       immVertex2f(pos, fx, fy);
     }
     immEnd();
@@ -2179,33 +2183,33 @@ void draw_but_CURVEPROFILE(ARegion *region,
   MEM_SAFE_DELETE(table_coords);
 
   /* Draw the handles for the selected control points. */
-  pts = profile->path;
-  const int path_len = tot_points = uint(profile->path_len);
+  pts = profile.path;
+  const int path_len = tot_points = uint(profile.path_len);
   int selected_free_points = 0;
   for (int i = 0; i < path_len; i++) {
-    if (point_draw_handles(&pts[i])) {
+    if (point_draw_handles(pts[i])) {
       selected_free_points++;
     }
   }
   /* Draw the lines to the handles from the points. */
   if (selected_free_points > 0) {
     GPU_line_width(1.0f);
-    immUniformColor4ubv(wcol->inner_sel);
+    immUniformColor4ubv(wcol.inner_sel);
     GPU_line_smooth(true);
     immBegin(GPU_PRIM_LINES, selected_free_points * 4);
     float ptx, pty;
     for (int i = 0; i < path_len; i++) {
-      if (point_draw_handles(&pts[i])) {
-        ptx = rect->xmin + zoomx * (pts[i].x - offsx);
-        pty = rect->ymin + zoomy * (pts[i].y - offsy);
+      if (point_draw_handles(pts[i])) {
+        ptx = rect.xmin + zoomx * (pts[i].x - offsx);
+        pty = rect.ymin + zoomy * (pts[i].y - offsy);
 
-        fx = rect->xmin + zoomx * (pts[i].h1_loc[0] - offsx);
-        fy = rect->ymin + zoomy * (pts[i].h1_loc[1] - offsy);
+        fx = rect.xmin + zoomx * (pts[i].h1_loc[0] - offsx);
+        fy = rect.ymin + zoomy * (pts[i].h1_loc[1] - offsy);
         immVertex2f(pos, ptx, pty);
         immVertex2f(pos, fx, fy);
 
-        fx = rect->xmin + zoomx * (pts[i].h2_loc[0] - offsx);
-        fy = rect->ymin + zoomy * (pts[i].h2_loc[1] - offsy);
+        fx = rect.xmin + zoomx * (pts[i].h2_loc[0] - offsx);
+        fy = rect.ymin + zoomy * (pts[i].h2_loc[1] - offsy);
         immVertex2f(pos, ptx, pty);
         immVertex2f(pos, fx, fy);
       }
@@ -2215,23 +2219,23 @@ void draw_but_CURVEPROFILE(ARegion *region,
   immUnbindProgram();
 
   /* New GPU instructions for control points and sampled points. */
-  format = immVertexFormat();
-  pos = GPU_vertformat_attr_add(format, "pos", gpu::VertAttrType::SFLOAT_32_32);
+  format = &immVertexFormat();
+  pos = GPU_vertformat_attr_add(*format, "pos", gpu::VertAttrType::SFLOAT_32_32);
   immBindBuiltinProgram(GPU_SHADER_2D_POINT_UNIFORM_SIZE_UNIFORM_COLOR_AA);
 
   GPU_program_point_size(true);
 
   float color_point[4], color_point_select[4], color_point_active[4], color_sample[4];
-  rgba_uchar_to_float(color_point, wcol->text);
-  rgba_uchar_to_float(color_point_select, wcol->text_sel);
-  rgba_uchar_to_float(color_point_active, wcol->text_sel);
+  rgba_uchar_to_float(color_point, wcol.text);
+  rgba_uchar_to_float(color_point_select, wcol.text_sel);
+  rgba_uchar_to_float(color_point_active, wcol.text_sel);
   color_point[3] = 1.0f;
   color_point_select[3] = 1.0f;
   color_point_active[3] = 1.0f;
-  color_sample[0] = float(wcol->item[0]) / 255.0f;
-  color_sample[1] = float(wcol->item[1]) / 255.0f;
-  color_sample[2] = float(wcol->item[2]) / 255.0f;
-  color_sample[3] = float(wcol->item[3]) / 255.0f;
+  color_sample[0] = float(wcol.item[0]) / 255.0f;
+  color_sample[1] = float(wcol.item[1]) / 255.0f;
+  color_sample[2] = float(wcol.item[2]) / 255.0f;
+  color_sample[3] = float(wcol.item[3]) / 255.0f;
 
   int selected = 0;
   int active = -1;
@@ -2245,7 +2249,7 @@ void draw_but_CURVEPROFILE(ARegion *region,
   }
 
   const float point_size = max_ff(U.pixelsize * 2.0f,
-                                  min_ff(UI_SCALE_FAC / but->block->aspect * 6.0f, 20.0f));
+                                  min_ff(UI_SCALE_FAC / but.block->aspect * 6.0f, 20.0f));
 
   /* Draw curve points over outline. Don't change scissor if view is zoomed and not near edges.
    * Draw clipped points in that case. */
@@ -2253,24 +2257,24 @@ void draw_but_CURVEPROFILE(ARegion *region,
   scissor_for_points.xmin = std::max(
       0,
       scissor_new.xmin -
-          int(point_size * ((profile->clip_rect.xmin == profile->view_rect.xmin) ? 1 : 0)));
+          int(point_size * ((profile.clip_rect.xmin == profile.view_rect.xmin) ? 1 : 0)));
   scissor_for_points.ymin = std::max(
       0,
       scissor_new.ymin -
-          int(point_size * ((profile->clip_rect.ymin == profile->view_rect.ymin) ? 1 : 0)));
+          int(point_size * ((profile.clip_rect.ymin == profile.view_rect.ymin) ? 1 : 0)));
   scissor_for_points.xmax = std::max(
       0,
       scissor_new.xmax +
-          int(point_size * ((profile->clip_rect.xmax == profile->view_rect.xmax) ? 1 : 0)));
+          int(point_size * ((profile.clip_rect.xmax == profile.view_rect.xmax) ? 1 : 0)));
   scissor_for_points.ymax = std::max(
       0,
       scissor_new.ymax +
-          int(point_size * ((profile->clip_rect.ymax == profile->view_rect.ymax) ? 1 : 0)));
+          int(point_size * ((profile.clip_rect.ymax == profile.view_rect.ymax) ? 1 : 0)));
 
   GPU_scissor(scissor_for_points.xmin,
               scissor_for_points.ymin,
               BLI_rcti_size_x(&scissor_for_points),
-              BLI_rcti_size_y(&scissor_for_points));
+              BLI_rcti_size_y(scissor_for_points));
 
   GPU_line_smooth(false);
   GPU_blend(GPU_BLEND_ALPHA);
@@ -2284,8 +2288,8 @@ void draw_but_CURVEPROFILE(ARegion *region,
       if (pts[i].flag & PROF_SELECT) {
         continue;
       }
-      fx = rect->xmin + zoomx * (pts[i].x - offsx);
-      fy = rect->ymin + zoomy * (pts[i].y - offsy);
+      fx = rect.xmin + zoomx * (pts[i].x - offsx);
+      fy = rect.ymin + zoomy * (pts[i].y - offsy);
       immVertex2f(pos, fx, fy);
     }
     immEnd();
@@ -2299,8 +2303,8 @@ void draw_but_CURVEPROFILE(ARegion *region,
       if (!(pts[i].flag & PROF_SELECT)) {
         continue;
       }
-      fx = rect->xmin + zoomx * (pts[i].x - offsx);
-      fy = rect->ymin + zoomy * (pts[i].y - offsy);
+      fx = rect.xmin + zoomx * (pts[i].x - offsx);
+      fy = rect.ymin + zoomy * (pts[i].y - offsy);
       immVertex2f(pos, fx, fy);
     }
     immEnd();
@@ -2309,7 +2313,7 @@ void draw_but_CURVEPROFILE(ARegion *region,
   /* Find the total number of selected handles. */
   selected = 0;
   for (int i = 0; i < path_len; i++) {
-    if (point_draw_handles(&pts[i])) {
+    if (point_draw_handles(pts[i])) {
       if (pts[i].flag & PROF_H1_SELECT) {
         selected++;
       }
@@ -2325,15 +2329,15 @@ void draw_but_CURVEPROFILE(ARegion *region,
     immUniform1f("size", point_size);
     immBegin(GPU_PRIM_POINTS, (selected_free_points * 2) - selected);
     for (int i = 0; i < path_len; i++) {
-      if (point_draw_handles(&pts[i])) {
+      if (point_draw_handles(pts[i])) {
         if (!(pts[i].flag & PROF_H1_SELECT)) {
-          fx = rect->xmin + zoomx * (pts[i].h1_loc[0] - offsx);
-          fy = rect->ymin + zoomy * (pts[i].h1_loc[1] - offsy);
+          fx = rect.xmin + zoomx * (pts[i].h1_loc[0] - offsx);
+          fy = rect.ymin + zoomy * (pts[i].h1_loc[1] - offsy);
           immVertex2f(pos, fx, fy);
         }
         if (!(pts[i].flag & PROF_H2_SELECT)) {
-          fx = rect->xmin + zoomx * (pts[i].h2_loc[0] - offsx);
-          fy = rect->ymin + zoomy * (pts[i].h2_loc[1] - offsy);
+          fx = rect.xmin + zoomx * (pts[i].h2_loc[0] - offsx);
+          fy = rect.ymin + zoomy * (pts[i].h2_loc[1] - offsy);
           immVertex2f(pos, fx, fy);
         }
       }
@@ -2347,15 +2351,15 @@ void draw_but_CURVEPROFILE(ARegion *region,
     immUniform1f("size", point_size * 1.2f);
     immBegin(GPU_PRIM_POINTS, selected);
     for (int i = 0; i < path_len; i++) {
-      if (point_draw_handles(&pts[i])) {
+      if (point_draw_handles(pts[i])) {
         if (pts[i].flag & PROF_H1_SELECT) {
-          fx = rect->xmin + zoomx * (pts[i].h1_loc[0] - offsx);
-          fy = rect->ymin + zoomy * (pts[i].h1_loc[1] - offsy);
+          fx = rect.xmin + zoomx * (pts[i].h1_loc[0] - offsx);
+          fy = rect.ymin + zoomy * (pts[i].h1_loc[1] - offsy);
           immVertex2f(pos, fx, fy);
         }
         if (pts[i].flag & PROF_H2_SELECT) {
-          fx = rect->xmin + zoomx * (pts[i].h2_loc[0] - offsx);
-          fy = rect->ymin + zoomy * (pts[i].h2_loc[1] - offsy);
+          fx = rect.xmin + zoomx * (pts[i].h2_loc[0] - offsx);
+          fy = rect.ymin + zoomy * (pts[i].h2_loc[1] - offsy);
           immVertex2f(pos, fx, fy);
         }
       }
@@ -2370,31 +2374,31 @@ void draw_but_CURVEPROFILE(ARegion *region,
     immBegin(GPU_PRIM_POINTS, 1);
     const short active_type = pts[active].flag & (PROF_ACTIVE | PROF_H1_ACTIVE | PROF_H2_ACTIVE);
     if (active_type & PROF_H1_ACTIVE) {
-      fx = rect->xmin + zoomx * (pts[active].h1_loc[0] - offsx);
-      fy = rect->ymin + zoomy * (pts[active].h1_loc[1] - offsy);
+      fx = rect.xmin + zoomx * (pts[active].h1_loc[0] - offsx);
+      fy = rect.ymin + zoomy * (pts[active].h1_loc[1] - offsy);
     }
     else if (active_type & PROF_H2_ACTIVE) {
-      fx = rect->xmin + zoomx * (pts[active].h2_loc[0] - offsx);
-      fy = rect->ymin + zoomy * (pts[active].h2_loc[1] - offsy);
+      fx = rect.xmin + zoomx * (pts[active].h2_loc[0] - offsx);
+      fy = rect.ymin + zoomy * (pts[active].h2_loc[1] - offsy);
     }
     else {
-      fx = rect->xmin + zoomx * (pts[active].x - offsx);
-      fy = rect->ymin + zoomy * (pts[active].y - offsy);
+      fx = rect.xmin + zoomx * (pts[active].x - offsx);
+      fy = rect.ymin + zoomy * (pts[active].y - offsy);
     }
     immVertex2f(pos, fx, fy);
     immEnd();
   }
 
   /* Draw the sampled points in addition to the control points if they have been created */
-  pts = profile->segments;
-  const int segments_len = uint(profile->segments_len);
+  pts = profile.segments;
+  const int segments_len = uint(profile.segments_len);
   if (segments_len > 0 && pts) {
     immUniform4fv("color", color_sample);
     immUniform1f("size", point_size);
     immBegin(GPU_PRIM_POINTS, segments_len);
     for (int i = 0; i < segments_len; i++) {
-      fx = rect->xmin + zoomx * (pts[i].x - offsx);
-      fy = rect->ymin + zoomy * (pts[i].y - offsy);
+      fx = rect.xmin + zoomx * (pts[i].x - offsx);
+      fy = rect.ymin + zoomy * (pts[i].y - offsy);
       immVertex2f(pos, fx, fy);
     }
     immEnd();
@@ -2404,7 +2408,7 @@ void draw_but_CURVEPROFILE(ARegion *region,
   GPU_scissor(scissor_new.xmin,
               scissor_new.ymin,
               BLI_rcti_size_x(&scissor_new),
-              BLI_rcti_size_y(&scissor_new));
+              BLI_rcti_size_y(scissor_new));
 
   /* Restore scissor-test. */
   GPU_scissor_test(false);
@@ -2413,22 +2417,22 @@ void draw_but_CURVEPROFILE(ARegion *region,
   GPU_blend(GPU_BLEND_NONE);
 }
 
-void draw_but_TRACKPREVIEW(ARegion *region,
-                           Button *but,
-                           const uiWidgetColors * /*wcol*/,
-                           const rcti *recti)
+void draw_but_TRACKPREVIEW(ARegion &region,
+                           Button &but,
+                           const uiWidgetColors & /*wcol*/,
+                           const rcti &recti)
 {
   bool ok = false;
-  MovieClipScopes *scopes = reinterpret_cast<MovieClipScopes *>(but->poin);
+  MovieClipScopes *scopes = reinterpret_cast<MovieClipScopes *>(but.poin);
 
   rctf rect{};
-  rect.xmin = float(recti->xmin + 1);
-  rect.xmax = float(recti->xmax - 1);
-  rect.ymin = float(recti->ymin + 1);
-  rect.ymax = float(recti->ymax - 1);
+  rect.xmin = float(recti.xmin + 1);
+  rect.xmax = float(recti.xmax - 1);
+  rect.ymin = float(recti.ymin + 1);
+  rect.ymax = float(recti.ymax - 1);
 
-  const int width = BLI_rctf_size_x(&rect) + 1;
-  const int height = BLI_rctf_size_y(&rect);
+  const int width = BLI_rctf_size_x(rect) + 1;
+  const int height = BLI_rctf_size_y(rect);
 
   GPU_blend(GPU_BLEND_ALPHA);
 
@@ -2440,12 +2444,12 @@ void draw_but_TRACKPREVIEW(ARegion *region,
   scissor_new.ymin = rect.ymin;
   scissor_new.xmax = rect.xmax;
   scissor_new.ymax = rect.ymax;
-  const rcti scissor_region = {0, region->winx, 0, region->winy};
-  BLI_rcti_isect(&scissor_new, &scissor_region, &scissor_new);
+  const rcti scissor_region = {0, region.winx, 0, region.winy};
+  BLI_rcti_isect(&scissor_new, scissor_region, &scissor_new);
   GPU_scissor(scissor_new.xmin,
               scissor_new.ymin,
               BLI_rcti_size_x(&scissor_new),
-              BLI_rcti_size_y(&scissor_new));
+              BLI_rcti_size_y(scissor_new));
   GPU_scissor_test(true);
 
   if (scopes->track_disabled) {
@@ -2456,7 +2460,7 @@ void draw_but_TRACKPREVIEW(ARegion *region,
     disabled_rect.xmax = rect.xmax + 1;
     disabled_rect.ymin = rect.ymin;
     disabled_rect.ymax = rect.ymax + 1;
-    draw_roundbox_4fv(&disabled_rect, true, 3.0f, color);
+    draw_roundbox_4fv(disabled_rect, true, 3.0f, color);
 
     ok = true;
   }
@@ -2472,7 +2476,7 @@ void draw_but_TRACKPREVIEW(ARegion *region,
                                                  scopes->frame_height,
                                                  scopes->track_search,
                                                  scopes->track,
-                                                 &scopes->undist_marker,
+                                                 scopes->undist_marker,
                                                  true,
                                                  scopes->use_track_mask,
                                                  width,
@@ -2480,7 +2484,7 @@ void draw_but_TRACKPREVIEW(ARegion *region,
                                                  scopes->track_pos);
     if (tmpibuf) {
       if (tmpibuf->float_data()) {
-        IMB_byte_from_float(tmpibuf);
+        IMB_byte_from_float(*tmpibuf);
       }
 
       if (tmpibuf->byte_data()) {
@@ -2499,7 +2503,7 @@ void draw_but_TRACKPREVIEW(ARegion *region,
     GPU_scissor(rect.xmin, rect.ymin, scissor[2], scissor[3]);
 
     if (width > 0 && height > 0) {
-      const ImBuf *drawibuf = scopes->track_preview;
+      const ImBuf &drawibuf = *scopes->track_preview;
       float col_sel[4], col_outline[4];
 
       if (scopes->use_track_mask) {
@@ -2510,26 +2514,26 @@ void draw_but_TRACKPREVIEW(ARegion *region,
         mask_rect.xmax = rect.xmax + 1;
         mask_rect.ymin = rect.ymin;
         mask_rect.ymax = rect.ymax + 1;
-        draw_roundbox_4fv(&mask_rect, true, 3.0f, color);
+        draw_roundbox_4fv(mask_rect, true, 3.0f, color);
       }
 
       PixelBitmapDrawer drawer(GPU_SHADER_3D_IMAGE_COLOR);
       drawer.draw(rect.xmin,
                   rect.ymin + 1,
-                  drawibuf->x,
-                  drawibuf->y,
+                  drawibuf.x,
+                  drawibuf.y,
                   gpu::TextureFormat::UNORM_8_8_8_8,
                   true,
-                  drawibuf->byte_data(),
+                  drawibuf.byte_data(),
                   1.0f,
                   1.0f,
                   nullptr);
 
       /* draw cross for pixel position */
       GPU_matrix_translate_2f(rect.xmin + scopes->track_pos[0], rect.ymin + scopes->track_pos[1]);
-      GPU_scissor(rect.xmin, rect.ymin, BLI_rctf_size_x(&rect), BLI_rctf_size_y(&rect));
+      GPU_scissor(rect.xmin, rect.ymin, BLI_rctf_size_x(rect), BLI_rctf_size_y(rect));
 
-      GPUVertFormat *format = immVertexFormat();
+      GPUVertFormat &format = immVertexFormat();
       const uint pos = GPU_vertformat_attr_add(format, "pos", gpu::VertAttrType::SFLOAT_32_32);
       const uint col = GPU_vertformat_attr_add(
           format, "color", gpu::VertAttrType::SFLOAT_32_32_32_32);
@@ -2577,14 +2581,14 @@ void draw_but_TRACKPREVIEW(ARegion *region,
     box_rect.xmax = rect.xmax + 1;
     box_rect.ymin = rect.ymin;
     box_rect.ymax = rect.ymax + 1;
-    draw_roundbox_4fv(&box_rect, true, 3.0f, color);
+    draw_roundbox_4fv(box_rect, true, 3.0f, color);
   }
 
   /* Restore scissor test. */
   GPU_scissor_test(false);
   GPU_scissor(UNPACK4(scissor));
   /* outline */
-  draw_scope_end(&rect);
+  draw_scope_end(rect);
 
   GPU_blend(GPU_BLEND_NONE);
 }
@@ -2592,7 +2596,7 @@ void draw_but_TRACKPREVIEW(ARegion *region,
 /* ****************************************************** */
 
 void draw_dropshadow(
-    const rctf *rct, const float radius, const float width, const float aspect, const float alpha)
+    const rctf &rct, const float radius, const float width, const float aspect, const float alpha)
 {
   if (width == 0.0f) {
     return;
@@ -2609,14 +2613,14 @@ void draw_dropshadow(
   GPU_blend(GPU_BLEND_ALPHA);
 
   WidgetBaseParameters widget_params{};
-  widget_params.recti.xmin = rct->xmin;
-  widget_params.recti.ymin = rct->ymin;
-  widget_params.recti.xmax = rct->xmax;
-  widget_params.recti.ymax = rct->ymax;
-  widget_params.rect.xmin = rct->xmin - shadow_width;
-  widget_params.rect.ymin = rct->ymin - shadow_width;
-  widget_params.rect.xmax = rct->xmax + shadow_width;
-  widget_params.rect.ymax = rct->ymax + shadow_width - shadow_offset;
+  widget_params.recti.xmin = rct.xmin;
+  widget_params.recti.ymin = rct.ymin;
+  widget_params.recti.xmax = rct.xmax;
+  widget_params.recti.ymax = rct.ymax;
+  widget_params.rect.xmin = rct.xmin - shadow_width;
+  widget_params.rect.ymin = rct.ymin - shadow_width;
+  widget_params.rect.xmax = rct.xmax + shadow_width;
+  widget_params.rect.ymax = rct.ymax + shadow_width - shadow_offset;
   widget_params.radi = inner_radius;
   widget_params.rad = shadow_radius;
   widget_params.round_corners[0] = (roundboxtype & CNR_BOTTOM_LEFT) ? 1.0f : 0.0f;
@@ -2629,7 +2633,7 @@ void draw_dropshadow(
   GPU_batch_program_set_builtin(batch, GPU_SHADER_2D_WIDGET_SHADOW);
   GPU_batch_uniform_4fv_array(batch, "parameters", 4, (const float (*)[4]) & widget_params);
   GPU_batch_uniform_1f(batch, "alpha", alpha);
-  GPU_batch_draw(batch);
+  GPU_batch_draw(*batch);
 
   GPU_blend(GPU_BLEND_NONE);
 }

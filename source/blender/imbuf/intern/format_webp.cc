@@ -60,8 +60,8 @@ ImBuf *imb_load_filepath_thumbnail_webp(const char *filepath,
                                         const ImBufFlags /*flags*/,
                                         const size_t max_thumb_size,
                                         ImFileColorSpace & /*r_colorspace*/,
-                                        size_t *r_width,
-                                        size_t *r_height)
+                                        size_t &r_width,
+                                        size_t &r_height)
 {
   const int file = BLI_open(filepath, O_BINARY | O_RDONLY, 0);
   if (file == -1) {
@@ -74,13 +74,13 @@ ImBuf *imb_load_filepath_thumbnail_webp(const char *filepath,
     return nullptr;
   }
 
-  const uchar *data = static_cast<const uchar *>(BLI_mmap_get_pointer(mmap_file));
-  const size_t data_size = BLI_mmap_get_length(mmap_file);
+  const uchar *data = static_cast<const uchar *>(BLI_mmap_get_pointer(*mmap_file));
+  const size_t data_size = BLI_mmap_get_length(*mmap_file);
 
   WebPDecoderConfig config;
   if (!data || !WebPInitDecoderConfig(&config) ||
       WebPGetFeatures(data, data_size, &config.input) != VP8_STATUS_OK ||
-      BLI_mmap_any_io_error(mmap_file))
+      BLI_mmap_any_io_error(*mmap_file))
   {
     CLOG_ERROR(&LOG, "Invalid file");
     BLI_mmap_free(mmap_file);
@@ -88,8 +88,8 @@ ImBuf *imb_load_filepath_thumbnail_webp(const char *filepath,
   }
 
   /* Return full size of the image. */
-  *r_width = size_t(config.input.width);
-  *r_height = size_t(config.input.height);
+  r_width = size_t(config.input.width);
+  r_height = size_t(config.input.height);
 
   const float scale = float(max_thumb_size) / std::max(config.input.width, config.input.height);
   const int dest_w = std::max(int(config.input.width * scale), 1);
@@ -115,7 +115,7 @@ ImBuf *imb_load_filepath_thumbnail_webp(const char *filepath,
   config.output.u.RGBA.stride = 4 * ibuf->x;
   config.output.u.RGBA.size = size_t(config.output.u.RGBA.stride) * size_t(ibuf->y);
 
-  if (WebPDecode(data, data_size, &config) != VP8_STATUS_OK || BLI_mmap_any_io_error(mmap_file)) {
+  if (WebPDecode(data, data_size, &config) != VP8_STATUS_OK || BLI_mmap_any_io_error(*mmap_file)) {
     CLOG_ERROR(&LOG, "Failed to decode image");
     IMB_freeImBuf(ibuf);
     BLI_mmap_free(mmap_file);
@@ -130,9 +130,9 @@ ImBuf *imb_load_filepath_thumbnail_webp(const char *filepath,
   return ibuf;
 }
 
-static std::tuple<WriteContext, ImageSpec> prepare_save_webp(ImBuf *ibuf, ImBufFlags flags)
+static std::tuple<WriteContext, ImageSpec> prepare_save_webp(const ImBuf &ibuf, ImBufFlags flags)
 {
-  int file_channels = ibuf->color_mode_channels_get();
+  int file_channels = ibuf.color_mode_channels_get();
   /* WebP does not support 2-channel (gray + alpha) writes; promote to RGBA. */
   if (file_channels == 2) {
     file_channels = 4;
@@ -147,7 +147,7 @@ static std::tuple<WriteContext, ImageSpec> prepare_save_webp(ImBuf *ibuf, ImBufF
   /* A general quality/speed trade-off (0=fast, 6=slower-better). 4 matches historical value. */
   file_spec.attribute("webp:method", 4);
 
-  if (ibuf->foptions.quality == 100.0f) {
+  if (ibuf.foptions.quality == 100.0f) {
     /* Lossless compression. */
     /* Use 70 to match historical value (see libwebp's LOSSLESS_DEFAULT_QUALITY). */
     file_spec.attribute("compression", "lossless:70");
@@ -155,18 +155,18 @@ static std::tuple<WriteContext, ImageSpec> prepare_save_webp(ImBuf *ibuf, ImBufF
   else {
     /* Lossy compression. */
     file_spec.attribute("compression",
-                        std::string("webp:") + std::to_string(ibuf->foptions.quality));
+                        std::string("webp:") + std::to_string(ibuf.foptions.quality));
   }
   return {ctx, file_spec};
 }
 
-bool imb_savewebp(ImBuf *ibuf, const char *filepath, ImBufFlags flags)
+bool imb_savewebp(ImBuf &ibuf, const char *filepath, ImBufFlags flags)
 {
   const auto [ctx, file_spec] = prepare_save_webp(ibuf, flags);
   return imb_oiio_write(ctx, filepath, file_spec);
 }
 
-Vector<uint8_t> imb_save_buffer_webp(ImBuf *ibuf, ImBufFlags flags)
+Vector<uint8_t> imb_save_buffer_webp(const ImBuf &ibuf, ImBufFlags flags)
 {
   const auto [ctx, file_spec] = prepare_save_webp(ibuf, flags);
   return imb_oiio_write_buffer(ctx, file_spec);

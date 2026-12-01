@@ -18,7 +18,7 @@ class USDTextWriter : public USDGenericMeshWriter {
 
  protected:
   Mesh *get_export_mesh(Object *object_eval, bool &r_needsfree) override;
-  void free_export_mesh(Mesh *mesh) override;
+  void free_export_mesh(Mesh *mesh) const override;
 };
 
 }  // namespace io::usd

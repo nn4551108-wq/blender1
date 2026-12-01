@@ -78,7 +78,7 @@ class TextureMarginMap {
 
     pixel_data_.resize(w_ * h_, 0xFFFFFFFF);
 
-    zbuf_alloc_span(&zspan_, w_, h_);
+    zbuf_alloc_span(zspan_, w_, h_);
 
     build_tables();
   }
@@ -104,8 +104,13 @@ class TextureMarginMap {
     return pixel_data_[y * w_ + x];
   }
 
-  void rasterize_tri(
-      float *v1, float *v2, float *v3, uint32_t value, char *mask, bool writemask, bool fill)
+  void rasterize_tri(const float *v1,
+                     const float *v2,
+                     const float *v3,
+                     uint32_t value,
+                     char *mask,
+                     bool writemask,
+                     bool fill)
   {
     /* NOTE: This is not thread safe, because the value to be written by the rasterizer is
      * a class member. If this is ever made multi-threaded each thread needs to get its own. */
@@ -115,11 +120,11 @@ class TextureMarginMap {
 
     if (fill) {
       zspan_rasterize_triangle(
-          &zspan_, this, &(v1[0]), &(v2[0]), &(v3[0]), TextureMarginMap::zscan_store_pixel);
+          zspan_, this, &(v1[0]), &(v2[0]), &(v3[0]), TextureMarginMap::zscan_store_pixel);
     }
     else {
       zspan_rasterize_conservative_wireframe(
-          &zspan_, this, &(v1[0]), &(v2[0]), &(v3[0]), TextureMarginMap::zscan_store_pixel);
+          zspan_, this, &(v1[0]), &(v2[0]), &(v3[0]), TextureMarginMap::zscan_store_pixel);
     }
   }
 
@@ -127,24 +132,24 @@ class TextureMarginMap {
       void *map, int x, int y, [[maybe_unused]] float u, [[maybe_unused]] float v)
   {
     /* NOTE: Not thread safe, see comment above. */
-    TextureMarginMap *m = static_cast<TextureMarginMap *>(map);
-    if (m->mask_) {
-      if (m->write_mask_) {
+    TextureMarginMap &m = *static_cast<TextureMarginMap *>(map);
+    if (m.mask_) {
+      if (m.write_mask_) {
         /* if there is a mask and write_mask_ is true, write to the mask */
-        m->mask_[y * m->w_ + x] = 1;
-        m->set_pixel(x, y, m->value_to_store_);
+        m.mask_[y * m.w_ + x] = 1;
+        m.set_pixel(x, y, m.value_to_store_);
       }
       else {
         /* if there is a mask and write_mask_ is false, read the mask
          * to decide if the map needs to be written
          */
-        if (m->mask_[y * m->w_ + x] != 0) {
-          m->set_pixel(x, y, m->value_to_store_);
+        if (m.mask_[y * m.w_ + x] != 0) {
+          m.set_pixel(x, y, m.value_to_store_);
         }
       }
     }
     else {
-      m->set_pixel(x, y, m->value_to_store_);
+      m.set_pixel(x, y, m.value_to_store_);
     }
   }
 
@@ -227,10 +232,10 @@ class TextureMarginMap {
    * bits back to the face.
    * Then look up the pixel from the next face.
    */
-  void lookup_pixels(ImBuf *ibuf, char *mask, int maxPolygonSteps)
+  void lookup_pixels(ImBuf &ibuf, char *mask, int maxPolygonSteps) const
   {
-    float4 *ibuf_ptr_fl = reinterpret_cast<float4 *>(ibuf->float_data_for_write());
-    uchar4 *ibuf_ptr_ch = reinterpret_cast<uchar4 *>(ibuf->byte_data_for_write());
+    float4 *ibuf_ptr_fl = reinterpret_cast<float4 *>(ibuf.float_data_for_write());
+    uchar4 *ibuf_ptr_ch = reinterpret_cast<uchar4 *>(ibuf.byte_data_for_write());
     size_t pixel_index = 0;
     for (int y = 0; y < h_; y++) {
       for (int x = 0; x < w_; x++) {
@@ -260,7 +265,7 @@ class TextureMarginMap {
 
           int other_poly;
           bool found_pixel_in_polygon = false;
-          if (lookup_pixel_polygon_neighborhood(x, y, &face, &destX, &destY, &other_poly)) {
+          if (lookup_pixel_polygon_neighborhood(x, y, face, destX, destY, other_poly)) {
 
             for (int i = 0; i < maxPolygonSteps; i++) {
               /* Force to pixel grid. */
@@ -274,7 +279,7 @@ class TextureMarginMap {
 
               float dist_to_edge;
               /* Look up again, but starting from the face we were expected to land in. */
-              if (!lookup_pixel(nx, ny, other_poly, &destX, &destY, &other_poly, &dist_to_edge)) {
+              if (!lookup_pixel(nx, ny, other_poly, destX, destY, &other_poly, dist_to_edge)) {
                 found_pixel_in_polygon = false;
                 break;
               }
@@ -343,16 +348,20 @@ class TextureMarginMap {
    * face we need can be the one next to the one the Dijkstra map provides. To prevent missing
    * pixels also check the neighboring polygons.
    */
-  bool lookup_pixel_polygon_neighborhood(
-      float x, float y, uint32_t *r_start_poly, float *r_destx, float *r_desty, int *r_other_poly)
+  bool lookup_pixel_polygon_neighborhood(float x,
+                                         float y,
+                                         uint32_t &r_start_poly,
+                                         float &r_destx,
+                                         float &r_desty,
+                                         int &r_other_poly) const
   {
     float found_dist;
-    if (lookup_pixel(x, y, *r_start_poly, r_destx, r_desty, r_other_poly, &found_dist)) {
+    if (lookup_pixel(x, y, r_start_poly, r_destx, r_desty, &r_other_poly, found_dist)) {
       return true;
     }
 
-    int loopstart = faces_[*r_start_poly].start();
-    int totloop = faces_[*r_start_poly].size();
+    int loopstart = faces_[r_start_poly].start();
+    int totloop = faces_[r_start_poly].size();
 
     float destx, desty;
     int foundpoly;
@@ -371,13 +380,13 @@ class TextureMarginMap {
 
       uint32_t face = loop_to_face_map_[otherloop];
 
-      if (lookup_pixel(x, y, face, &destx, &desty, &foundpoly, &found_dist)) {
+      if (lookup_pixel(x, y, face, destx, desty, &foundpoly, found_dist)) {
         if (mindist < 0.0f || found_dist < mindist) {
           mindist = found_dist;
-          *r_other_poly = foundpoly;
-          *r_destx = destx;
-          *r_desty = desty;
-          *r_start_poly = face;
+          r_other_poly = foundpoly;
+          r_destx = destx;
+          r_desty = desty;
+          r_start_poly = face;
         }
       }
     }
@@ -394,14 +403,14 @@ class TextureMarginMap {
   bool lookup_pixel(float x,
                     float y,
                     int src_poly,
-                    float *r_destx,
-                    float *r_desty,
+                    float &r_destx,
+                    float &r_desty,
                     int *r_other_poly,
-                    float *r_dist_to_edge)
+                    float &r_dist_to_edge) const
   {
     float2 point(x, y);
 
-    *r_destx = *r_desty = 0;
+    r_destx = r_desty = 0;
 
     int found_edge = -1;
     float found_dist = -1;
@@ -457,7 +466,7 @@ class TextureMarginMap {
       return false;
     }
 
-    *r_dist_to_edge = found_dist;
+    r_dist_to_edge = found_dist;
 
     /* Get the 'other' edge. I.E. the UV edge from the neighbor face. */
     int other_edge = loop_adjacency_map_[found_edge];
@@ -492,8 +501,8 @@ class TextureMarginMap {
     float2 new_point = other_reflect_point + (found_dist / math::length(perpendicular_other_ab)) *
                                                  perpendicular_other_ab;
 
-    *r_destx = new_point.x;
-    *r_desty = new_point.y;
+    r_destx = new_point.x;
+    r_desty = new_point.y;
 
     return true;
   }
@@ -503,7 +512,7 @@ const int TextureMarginMap::directions[8][2] = {
     {-1, 0}, {-1, -1}, {0, -1}, {1, -1}, {1, 0}, {1, 1}, {0, 1}, {-1, 1}};
 const int TextureMarginMap::distances[8] = {2, 3, 2, 3, 2, 3, 2, 3};
 
-static void generate_margin(ImBuf *ibuf,
+static void generate_margin(ImBuf &ibuf,
                             char *mask,
                             const int margin,
                             const Span<float3> vert_positions,
@@ -521,7 +530,7 @@ static void generate_margin(ImBuf *ibuf,
   Array<int> tri_faces(corner_tris.size());
   bke::mesh::corner_tris_calc_face_indices(faces, tri_faces);
 
-  TextureMarginMap map(ibuf->x, ibuf->y, uv_offset, edges_num, faces, corner_edges, uv_map);
+  TextureMarginMap map(ibuf.x, ibuf.y, uv_offset, edges_num, faces, corner_edges, uv_map);
 
   bool draw_new_mask = false;
   /* Now the map contains 3 sorts of values: 0xFFFFFFFF for empty pixels, `0x80000000 + polyindex`
@@ -530,7 +539,7 @@ static void generate_margin(ImBuf *ibuf,
     mask = MEM_dupalloc(mask);
   }
   else {
-    mask = MEM_new_array_zeroed<char>(size_t(ibuf->x) * size_t(ibuf->y), __func__);
+    mask = MEM_new_array_zeroed<char>(size_t(ibuf.x) * size_t(ibuf.y), __func__);
     draw_new_mask = true;
   }
 
@@ -542,8 +551,8 @@ static void generate_margin(ImBuf *ibuf,
       for (int a = 0; a < 3; a++) {
         const float *uv = uv_map[tri[a]];
 
-        vec[a][0] = (uv[0] - uv_offset[0]) * float(ibuf->x);
-        vec[a][1] = (uv[1] - uv_offset[1]) * float(ibuf->y);
+        vec[a][0] = (uv[0] - uv_offset[0]) * float(ibuf.x);
+        vec[a][1] = (uv[1] - uv_offset[1]) * float(ibuf.y);
       }
 
       /* NOTE: we need the top bit for the dijkstra distance map. */
@@ -576,26 +585,26 @@ static void generate_margin(ImBuf *ibuf,
 
 }  // namespace render::texturemargin
 
-void RE_generate_texturemargin_adjacentfaces(ImBuf *ibuf,
+void RE_generate_texturemargin_adjacentfaces(ImBuf &ibuf,
                                              char *mask,
                                              const int margin,
-                                             const Mesh *mesh,
+                                             const Mesh &mesh,
                                              StringRef uv_layer,
                                              const float uv_offset[2],
                                              const bool conservative)
 {
-  const StringRef name = uv_layer.is_empty() ? mesh->active_uv_map_name() : uv_layer;
-  const bke::AttributeAccessor attributes = mesh->attributes();
+  const StringRef name = uv_layer.is_empty() ? mesh.active_uv_map_name() : uv_layer;
+  const bke::AttributeAccessor attributes = mesh.attributes();
   const VArraySpan<float2> uv_map = *attributes.lookup<float2>(name, bke::AttrDomain::Corner);
 
   render::texturemargin::generate_margin(ibuf,
                                          mask,
                                          margin,
-                                         mesh->vert_positions(),
-                                         mesh->edges_num,
-                                         mesh->faces(),
-                                         mesh->corner_edges(),
-                                         mesh->corner_verts(),
+                                         mesh.vert_positions(),
+                                         mesh.edges_num,
+                                         mesh.faces(),
+                                         mesh.corner_edges(),
+                                         mesh.corner_verts(),
                                          uv_map,
                                          uv_offset,
                                          conservative);

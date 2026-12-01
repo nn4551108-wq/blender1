@@ -214,7 +214,7 @@ static std::optional<std::string> operator_idname_get(const StringRefNull custom
   if (!WM_operator_idname_ok_or_report(&reports, custom_idname.c_str())) {
     if (errors) {
       ErrorsForType &errors_for_type = errors->lookup_or_add_default_as(custom_idname);
-      for (Report &report : reports.list) {
+      for (const Report &report : reports.list) {
         errors_for_type.idname_validation_errors.append_as(report.message);
       }
     }
@@ -228,7 +228,7 @@ static std::optional<std::string> operator_idname_get(const StringRefNull custom
 static std::optional<StringRefNull> custom_idname_for_asset(const AssetRepresentation &asset)
 {
   const AssetMetaData &metadata = asset.get_metadata();
-  const IDProperty *id_property = BKE_asset_metadata_idprop_find(&metadata, "node_tool_idname");
+  const IDProperty *id_property = BKE_asset_metadata_idprop_find(metadata, "node_tool_idname");
   if (!id_property || id_property->type != IDP_STRING) {
     return std::nullopt;
   }
@@ -256,7 +256,7 @@ std::optional<OperatorTypeData> OperatorTypeData::from_asset(
   type_data.custom_idname = *custom_idname;
   type_data.description = metadata.description ? metadata.description : "";
   const IDProperty *traits_flag = BKE_asset_metadata_idprop_find(
-      &metadata, "geometry_node_asset_traits_flag");
+      metadata, "geometry_node_asset_traits_flag");
   if (!traits_flag || traits_flag->type != IDP_INT) {
     ErrorsForType &errors_for_type = errors.lookup_or_add_default_as(*custom_idname);
     errors_for_type.invalid_metadata = true;
@@ -271,7 +271,7 @@ std::optional<OperatorTypeData> OperatorTypeData::from_asset(
     type_data.catalog_path = catalog->path.str();
   }
 
-  const IDProperty *properties = BKE_asset_metadata_idprop_find(&metadata, "properties");
+  const IDProperty *properties = BKE_asset_metadata_idprop_find(metadata, "properties");
   if (!properties || properties->type != IDP_GROUP) {
     ErrorsForType &errors_for_type = errors.lookup_or_add_default_as(*custom_idname);
     errors_for_type.invalid_metadata = true;
@@ -293,7 +293,7 @@ std::optional<OperatorTypeData> OperatorTypeData::from_asset(
     }
   }
   type_data.asset_meta_data_properties =
-      std::unique_ptr<IDProperty, bke::idprop::IDPropertyDeleter>(IDP_CopyProperty(properties));
+      std::unique_ptr<IDProperty, bke::idprop::IDPropertyDeleter>(&IDP_CopyProperty(properties));
 
   type_data.ensure_hash();
   return type_data;
@@ -424,16 +424,16 @@ void node_group_operator_static_eval_log_free()
 static void find_verbose_log_contexts(const Main &bmain,
                                       Set<ComputeContextHash> &r_verbose_log_contexts)
 {
-  wmWindowManager *wm = bmain.wm.first();
+  const wmWindowManager *wm = bmain.wm.first();
   if (wm == nullptr) {
     return;
   }
   for (const wmWindow &window : wm->windows) {
-    const bScreen *screen = BKE_workspace_active_screen_get(window.workspace_hook);
-    for (const ScrArea &area : screen->areabase) {
-      const SpaceLink *sl = area.spacedata.first_as<SpaceLink>();
-      if (sl->spacetype == SPACE_NODE) {
-        const SpaceNode &snode = *reinterpret_cast<const SpaceNode *>(sl);
+    const bScreen &screen = *BKE_workspace_active_screen_get(window.workspace_hook);
+    for (const ScrArea &area : screen.areabase) {
+      const SpaceLink &sl = *area.spacedata.first_as<SpaceLink>();
+      if (sl.spacetype == SPACE_NODE) {
+        const SpaceNode &snode = *reinterpret_cast<const SpaceNode *>(&sl);
         if (snode.edittree == nullptr) {
           continue;
         }
@@ -454,7 +454,7 @@ static void find_verbose_log_contexts(const Main &bmain,
 
 static const ImplicitSharingInfo *get_vertex_group_sharing_info(const Mesh &mesh)
 {
-  const int layer_index = CustomData_get_layer_index(&mesh.vert_data, CD_MDEFORMVERT);
+  const int layer_index = CustomData_get_layer_index(mesh.vert_data, CD_MDEFORMVERT);
   if (layer_index == -1) {
     return nullptr;
   }
@@ -503,7 +503,7 @@ static std::string shape_key_attribute_name(const KeyBlock &kb)
 }
 
 /** Support shape keys by propagating them through geometry nodes as attributes. */
-static void add_shape_keys_as_attributes(Mesh &mesh, const Key &key)
+static void add_shape_keys_as_attributes(const Mesh &mesh, const Key &key)
 {
   bke::MutableAttributeAccessor attributes = mesh.attributes_for_write();
   for (const KeyBlock &kb : key.block) {
@@ -542,10 +542,10 @@ static void store_attributes_to_shape_keys(const Mesh &mesh, Key &key)
   }
 }
 
-static void remove_shape_key_attributes(Mesh &mesh, const Key &key)
+static void remove_shape_key_attributes(const Mesh &mesh, const Key &key)
 {
   bke::MutableAttributeAccessor attributes = mesh.attributes_for_write();
-  for (KeyBlock &kb : key.block) {
+  for (const KeyBlock &kb : key.block) {
     attributes.remove(shape_key_attribute_name(kb));
   }
 }
@@ -557,35 +557,35 @@ static void remove_shape_key_attributes(Mesh &mesh, const Key &key)
  * sharing lets us avoid copying attribute data though.
  */
 static bke::GeometrySet get_original_geometry_eval_copy(ViewContext &vc,
-                                                        Depsgraph &depsgraph,
+                                                        const Depsgraph &depsgraph,
                                                         Object &object,
                                                         nodes::GeoNodesOperatorData &operator_data,
                                                         Vector<MeshState> &orig_mesh_states)
 {
   switch (object.type) {
     case OB_CURVES: {
-      Curves *curves = BKE_curves_copy_for_eval(id_cast<const Curves *>(object.data));
+      Curves *curves = BKE_curves_copy_for_eval(*id_cast<const Curves *>(object.data));
       return bke::GeometrySet::from_curves(curves);
     }
     case OB_POINTCLOUD: {
-      PointCloud *points = BKE_pointcloud_copy_for_eval(id_cast<const PointCloud *>(object.data));
+      PointCloud *points = BKE_pointcloud_copy_for_eval(*id_cast<const PointCloud *>(object.data));
       return bke::GeometrySet::from_pointcloud(points);
     }
     case OB_MESH: {
-      Mesh *mesh = id_cast<Mesh *>(object.data);
+      Mesh &mesh = *id_cast<Mesh *>(object.data);
 
-      if (mesh->runtime->edit_mesh) {
-        BMesh *bm = BKE_editmesh_bmesh_ensure(mesh);
+      if (mesh.runtime->edit_mesh) {
+        BMesh &bm = *BKE_editmesh_bmesh_ensure(&mesh);
         operator_data.active_point_index = BM_mesh_active_vert_index_get(bm);
         operator_data.active_edge_index = BM_mesh_active_edge_index_get(bm);
         operator_data.active_face_index = BM_mesh_active_face_index_get(bm, false, true);
-        EDBM_mesh_load_ex(DEG_get_bmain(&depsgraph), &object, true);
-        EDBM_mesh_free_data(mesh->runtime->edit_mesh.get());
+        EDBM_mesh_load_ex(DEG_get_bmain(&depsgraph), object, true);
+        EDBM_mesh_free_data(*mesh.runtime->edit_mesh.get());
         /* Clear the edit-mesh entirely rather than just freeing its #BMesh. Leaving a
          * #EditMesh with a null `bm` behind is a non-standard state that other code (e.g. the
          * active attribute lookup when the tool result is stored back) doesn't expect. The
          * edit-mesh is rebuilt from the tool result in #EDBM_mesh_make_from_mesh. */
-        mesh->runtime->edit_mesh.reset();
+        mesh.runtime->edit_mesh.reset();
       }
 
       if (bke::pbvh::Tree *pbvh = bke::object::pbvh_get(object)) {
@@ -600,25 +600,25 @@ static bke::GeometrySet get_original_geometry_eval_copy(ViewContext &vc,
         bke::pbvh::update_normals(depsgraph, object, *pbvh);
       }
 
-      if (Key *key = mesh->key) {
+      if (const Key *key = mesh.key) {
         /* Add the shape key attributes to the original mesh before the evaluated copy. Applying
          * the result of the operator in sculpt mode uses the attributes on the original mesh to
          * detect which changes. */
-        add_shape_keys_as_attributes(*mesh, *key);
+        add_shape_keys_as_attributes(mesh, *key);
       }
 
-      Mesh *mesh_copy = BKE_mesh_copy_for_eval(*mesh);
-      orig_mesh_states.append_as(*mesh_copy);
-      return bke::GeometrySet::from_mesh(mesh_copy);
+      Mesh &mesh_copy = *BKE_mesh_copy_for_eval(mesh);
+      orig_mesh_states.append_as(mesh_copy);
+      return bke::GeometrySet::from_mesh(&mesh_copy);
     }
     case OB_GREASE_PENCIL: {
-      const GreasePencil *grease_pencil = id_cast<const GreasePencil *>(object.data);
-      if (const bke::greasepencil::Layer *active_layer = grease_pencil->get_active_layer()) {
-        operator_data.active_layer_index = *grease_pencil->get_layer_index(*active_layer);
+      const GreasePencil &grease_pencil = *id_cast<const GreasePencil *>(object.data);
+      if (const bke::greasepencil::Layer *active_layer = grease_pencil.get_active_layer()) {
+        operator_data.active_layer_index = *grease_pencil.get_layer_index(*active_layer);
       }
-      GreasePencil *grease_pencil_copy = BKE_grease_pencil_copy_for_eval(grease_pencil);
-      grease_pencil_copy->runtime->eval_frame = int(DEG_get_ctime(&depsgraph));
-      return bke::GeometrySet::from_grease_pencil(grease_pencil_copy);
+      GreasePencil &grease_pencil_copy = BKE_grease_pencil_copy_for_eval(grease_pencil);
+      grease_pencil_copy.runtime->eval_frame = int(DEG_get_ctime(&depsgraph));
+      return bke::GeometrySet::from_grease_pencil(&grease_pencil_copy);
     }
     default:
       return {};
@@ -629,7 +629,7 @@ static void store_result_geometry(const bContext &C,
                                   const wmOperator &op,
                                   const Depsgraph &depsgraph,
                                   Main &bmain,
-                                  Scene &scene,
+                                  const Scene &scene,
                                   Object &object,
                                   const RegionView3D *rv3d,
                                   bke::GeometrySet geometry)
@@ -649,7 +649,7 @@ static void store_result_geometry(const bContext &C,
       new_curves->geometry.wrap().attributes_for_write().remove_anonymous();
 
       curves.geometry.wrap() = std::move(new_curves->geometry.wrap());
-      BKE_object_material_from_eval_data(&bmain, &object, &new_curves->id);
+      BKE_object_material_from_eval_data(&bmain, object, &new_curves->id);
       DEG_id_tag_update(&curves.id, ID_RECALC_GEOMETRY);
       break;
     }
@@ -667,8 +667,8 @@ static void store_result_geometry(const bContext &C,
       /* Anonymous attributes shouldn't be available on the applied geometry. */
       new_points->attributes_for_write().remove_anonymous();
 
-      BKE_object_material_from_eval_data(&bmain, &object, &new_points->id);
-      BKE_pointcloud_nomain_to_pointcloud(new_points, &points);
+      BKE_object_material_from_eval_data(&bmain, object, &new_points->id);
+      BKE_pointcloud_nomain_to_pointcloud(*new_points, points);
       DEG_id_tag_update(&points.id, ID_RECALC_GEOMETRY);
       break;
     }
@@ -679,10 +679,10 @@ static void store_result_geometry(const bContext &C,
       if (new_mesh) {
         /* Anonymous attributes shouldn't be available on the applied geometry. */
         new_mesh->attributes_for_write().remove_anonymous();
-        BKE_object_material_from_eval_data(&bmain, &object, &new_mesh->id);
+        BKE_object_material_from_eval_data(&bmain, object, &new_mesh->id);
       }
       else {
-        new_mesh = BKE_mesh_new_nomain(0, 0, 0, 0);
+        new_mesh = &BKE_mesh_new_nomain(0, 0, 0, 0);
       }
 
       if (Key *key = mesh.key) {
@@ -691,8 +691,8 @@ static void store_result_geometry(const bContext &C,
       }
 
       if (object.mode == OB_MODE_SCULPT) {
-        sculpt_paint::store_mesh_from_eval(op, scene, depsgraph, rv3d, object, new_mesh);
-        if (Key *key = mesh.key) {
+        sculpt_paint::store_mesh_from_eval(op, scene, depsgraph, rv3d, object, *new_mesh);
+        if (const Key *key = mesh.key) {
           /* Make sure to free the shape key attributes after `sculpt_paint::store_mesh_from_eval`
            * because that uses the attributes to detect changes, for a critical performance
            * optimization when only changing specific attributes. */
@@ -700,20 +700,20 @@ static void store_result_geometry(const bContext &C,
         }
       }
       else {
-        if (Key *key = mesh.key) {
+        if (const Key *key = mesh.key) {
           /* Make sure to free the attributes before converting to #BMesh for edit mode; removing
            * attributes on #BMesh requires reallocating the dynamic AoS storage. */
           remove_shape_key_attributes(*new_mesh, *key);
         }
         if (object.mode == OB_MODE_EDIT) {
-          EDBM_mesh_make_from_mesh(&object, new_mesh, scene.toolsettings->selectmode, true);
-          BKE_editmesh_looptris_and_normals_calc(mesh.runtime->edit_mesh.get(),
-                                                 BKE_editmesh_bmesh_ensure(&mesh));
+          EDBM_mesh_make_from_mesh(object, new_mesh, scene.toolsettings->selectmode, true);
+          BKE_editmesh_looptris_and_normals_calc(*mesh.runtime->edit_mesh.get(),
+                                                 *BKE_editmesh_bmesh_ensure(&mesh));
           BKE_id_free(nullptr, new_mesh);
           DEG_id_tag_update(&mesh.id, ID_RECALC_GEOMETRY);
         }
         else {
-          BKE_mesh_nomain_to_mesh(new_mesh, &mesh, &object, false);
+          BKE_mesh_nomain_to_mesh(*new_mesh, &mesh, &object, false);
           DEG_id_tag_update(&mesh.id, ID_RECALC_GEOMETRY);
         }
       }
@@ -742,12 +742,12 @@ static void store_result_geometry(const bContext &C,
         ed::greasepencil::ensure_active_keyframe(
             scene, grease_pencil, layer, duplicate_previous_key, inserted_new_keyframe);
       }
-      GreasePencil *new_grease_pencil =
+      const GreasePencil *new_grease_pencil =
           geometry.get_component_for_write<bke::GreasePencilComponent>().get_for_write();
       if (!new_grease_pencil) {
         /* Clear the Grease Pencil geometry. */
         for (const int layer_i : editable_layer_indices) {
-          bke::greasepencil::Layer &layer = grease_pencil.layer(layer_i);
+          const bke::greasepencil::Layer &layer = grease_pencil.layer(layer_i);
           if (bke::greasepencil::Drawing *drawing_orig = grease_pencil.get_drawing_at(layer,
                                                                                       eval_frame))
           {
@@ -765,12 +765,12 @@ static void store_result_geometry(const bContext &C,
 
         /* There might be layers with empty names after evaluation. Make sure to rename them. */
         bke::greasepencil::ensure_non_empty_layer_names(bmain, grease_pencil);
-        BKE_object_material_from_eval_data(&bmain, &object, &new_grease_pencil->id);
+        BKE_object_material_from_eval_data(&bmain, object, &new_grease_pencil->id);
       }
 
       DEG_id_tag_update(&grease_pencil.id, ID_RECALC_GEOMETRY);
       if (inserted_new_keyframe) {
-        WM_event_add_notifier(&C, NC_GPENCIL | NA_EDITED, nullptr);
+        WM_event_add_notifier(C, NC_GPENCIL | NA_EDITED, nullptr);
       }
       break;
     }
@@ -869,14 +869,14 @@ static Map<std::string, ID *> gather_input_ids(const Main &bmain,
   return ids;
 }
 
-static Depsgraph *build_extra_depsgraph(const Depsgraph &depsgraph_active, const Set<ID *> &ids)
+static Depsgraph &build_extra_depsgraph(const Depsgraph &depsgraph_active, const Set<ID *> &ids)
 {
-  Depsgraph *depsgraph = DEG_graph_new(DEG_get_bmain(&depsgraph_active),
+  Depsgraph &depsgraph = DEG_graph_new(DEG_get_bmain(&depsgraph_active),
                                        DEG_get_input_scene(&depsgraph_active),
                                        DEG_get_input_view_layer(&depsgraph_active),
                                        DEG_get_mode(&depsgraph_active));
-  DEG_graph_build_from_ids(depsgraph, Vector<ID *>(ids.begin(), ids.end()));
-  DEG_evaluate_on_refresh(depsgraph);
+  DEG_graph_build_from_ids(&depsgraph, Vector<ID *>(ids.begin(), ids.end()));
+  DEG_evaluate_on_refresh(&depsgraph);
   return depsgraph;
 }
 
@@ -919,10 +919,10 @@ static Vector<Object *> gather_supported_objects(const bContext &C,
   }
   else {
     const Main *bmain = CTX_data_main(&C);
-    Scene *scene = CTX_data_scene(&C);
+    const Scene *scene = CTX_data_scene(&C);
     ViewLayer *view_layer = CTX_data_view_layer(&C);
-    View3D *v3d = CTX_wm_view3d(&C);
-    Object *active_object = CTX_data_active_object(&C);
+    const View3D *v3d = CTX_wm_view3d(C);
+    const Object *active_object = CTX_data_active_object(&C);
     if (v3d && active_object) {
       FOREACH_OBJECT_IN_MODE_BEGIN (bmain, scene, view_layer, v3d, active_object->type, mode, ob) {
         handle_object(ob);
@@ -948,20 +948,20 @@ static void store_input_node_values_rna_props(const bContext &C,
                                               wmOperator &op,
                                               const wmEvent &event)
 {
-  Scene *scene = CTX_data_scene(&C);
+  const Scene &scene = *CTX_data_scene(&C);
   /* NOTE: `region` and `rv3d` may be null when called from a script. */
-  const ARegion *region = CTX_wm_region(&C);
-  const RegionView3D *rv3d = CTX_wm_region_view3d(&C);
+  const ARegion *region = CTX_wm_region(C);
+  const RegionView3D *rv3d = CTX_wm_region_view3d(C);
 
   /* Mouse position node inputs. */
   RNA_int_set_array(op.ptr, "mouse_position", event.mval);
   RNA_int_set_array(
       op.ptr,
       "region_size",
-      region ? int2(BLI_rcti_size_x(&region->winrct), BLI_rcti_size_y(&region->winrct)) : int2(0));
+      region ? int2(BLI_rcti_size_x(&region->winrct), BLI_rcti_size_y(region->winrct)) : int2(0));
 
   /* 3D cursor node inputs. */
-  const View3DCursor &cursor = scene->cursor;
+  const View3DCursor &cursor = scene.cursor;
   RNA_float_set_array(op.ptr, "cursor_position", cursor.location);
   math::Quaternion cursor_rotation = cursor.rotation();
   RNA_float_set_array(op.ptr, "cursor_rotation", &cursor_rotation.w);
@@ -980,7 +980,7 @@ static wmOperatorStatus run_node_group_exec(bContext *C, wmOperator *op)
 {
   Main *bmain = CTX_data_main(C);
   Scene *scene = CTX_data_scene(C);
-  Object *active_object = CTX_data_active_object(C);
+  const Object *active_object = CTX_data_active_object(C);
   if (!active_object) {
     return OPERATOR_CANCELLED;
   }
@@ -994,7 +994,7 @@ static wmOperatorStatus run_node_group_exec(bContext *C, wmOperator *op)
   const Vector<Object *> objects = gather_supported_objects(*C, *bmain, mode);
 
   Depsgraph *depsgraph_active = CTX_data_ensure_evaluated_depsgraph(C);
-  ViewContext vc = ED_view3d_viewcontext_init(C, depsgraph_active);
+  ViewContext vc = ED_view3d_viewcontext_init(*C, depsgraph_active);
   Set<ID *> extra_ids;
   gather_node_group_ids(*node_tree_orig, extra_ids);
   const Map<std::string, ID *> input_ids = gather_input_ids(*bmain, *node_tree_orig, *op->ptr);
@@ -1007,7 +1007,7 @@ static wmOperatorStatus run_node_group_exec(bContext *C, wmOperator *op)
 
   const nodes::GeoNodesOperatorDepsgraphs depsgraphs{
       depsgraph_active,
-      extra_ids.is_empty() ? nullptr : build_extra_depsgraph(*depsgraph_active, extra_ids),
+      extra_ids.is_empty() ? nullptr : &build_extra_depsgraph(*depsgraph_active, extra_ids),
   };
 
   const bNodeTree *node_tree = nullptr;
@@ -1044,7 +1044,7 @@ static wmOperatorStatus run_node_group_exec(bContext *C, wmOperator *op)
   find_verbose_log_contexts(*bmain, verbose_log_contexts);
 
   /* May be null if operator called from outside 3D view context. */
-  const RegionView3D *rv3d = CTX_wm_region_view3d(C);
+  const RegionView3D *rv3d = CTX_wm_region_view3d(*C);
   Vector<MeshState> orig_mesh_states;
 
   for (Object *object : objects) {
@@ -1081,7 +1081,7 @@ static wmOperatorStatus run_node_group_exec(bContext *C, wmOperator *op)
 
     store_result_geometry(
         *C, *op, *depsgraph_active, *bmain, *scene, *object, rv3d, std::move(new_geometry));
-    WM_event_add_notifier(C, NC_GEOM | ND_DATA, object->data);
+    WM_event_add_notifier(*C, NC_GEOM | ND_DATA, object->data);
   }
 
   nodes::eval_log::NodeTreeLog &tree_log = eval_log.log->get_tree_log(compute_context.hash());
@@ -1133,11 +1133,11 @@ static void run_node_group_ui(bContext *C, wmOperator *op)
       *C, *op, const_cast<bNodeTree &>(*node_tree), tree_log);
 }
 
-static bool run_node_ui_poll(wmOperatorType * /*ot*/, PointerRNA *ptr)
+static bool run_node_ui_poll(const wmOperatorType & /*ot*/, PointerRNA *ptr)
 {
   bool result = false;
   RNA_STRUCT_BEGIN (ptr, prop) {
-    int flag = RNA_property_flag(prop);
+    int flag = RNA_property_flag(*prop);
     if ((flag & PROP_HIDDEN) == 0) {
       result = true;
       break;
@@ -1147,9 +1147,9 @@ static bool run_node_ui_poll(wmOperatorType * /*ot*/, PointerRNA *ptr)
   return result;
 }
 
-static bool run_node_group_poll(bContext *C, wmOperatorType *ot)
+static bool run_node_group_poll(bContext *C, wmOperatorType &ot)
 {
-  const auto &type_data = *static_cast<const OperatorTypeData *>(ot->custom_data.get());
+  const auto &type_data = *static_cast<const OperatorTypeData *>(ot.custom_data.get());
   const Object *active_object = CTX_data_active_object(C);
   if (!active_object) {
     return false;
@@ -1234,7 +1234,7 @@ static void make_common_value_props(StructRNA &srna)
       srna, nodes::geometry_nodes_input_type_items_value, nodes::GeometryNodesInputType::Value);
 }
 
-static StructRNA *get_input_socket_struct_rna(IDProperty &input_idprop,
+static StructRNA *get_input_socket_struct_rna(const IDProperty &input_idprop,
                                               OperatorTypeData &type_data)
 {
   const StringRefNull identifier = input_idprop.name;
@@ -1243,18 +1243,18 @@ static StructRNA *get_input_socket_struct_rna(IDProperty &input_idprop,
     return nullptr;
   }
   StructRNA *srna = RNA_def_struct_ptr(
-      &RNA_blender_rna_get(), identifier.c_str(), RNA_PropertyGroup);
-  BLI_assert(!RNA_struct_in_public_namespace(srna));
+      RNA_blender_rna_get(), identifier.c_str(), RNA_PropertyGroup);
+  BLI_assert(!RNA_struct_in_public_namespace(*srna));
   type_data.generated_structs.append(srna);
   // RNA_def_struct_path_func_runtime(srna, rna_NodesModifierPropertyInput_path);
   const StringRefNull name = IDP_group_lookup_string(input_idprop, "name").value_or(identifier);
   const StringRefNull description =
       IDP_group_lookup_string(input_idprop, "description").value_or("");
-  RNA_def_struct_ui_text(srna, name.c_str(), description.c_str());
+  RNA_def_struct_ui_text(*srna, name.c_str(), description.c_str());
 
   switch (eNodeSocketDatatype(*type)) {
     case SOCK_FLOAT: {
-      PropertyRNA *prop = RNA_def_float(
+      PropertyRNA &prop = *RNA_def_float(
           srna,
           "value",
           IDP_group_lookup_float(input_idprop, "default_value").value_or(0.0f),
@@ -1274,7 +1274,7 @@ static StructRNA *get_input_socket_struct_rna(IDProperty &input_idprop,
       const int dimensions = IDP_group_lookup_int(input_idprop, "dimensions").value_or(3);
       std::optional<Span<float>> defaults = IDP_group_lookup_float_array(
           input_idprop, "default_value", dimensions);
-      PropertyRNA *prop = RNA_def_float_array(
+      PropertyRNA &prop = *RNA_def_float_array(
           srna,
           "value",
           dimensions,
@@ -1294,16 +1294,16 @@ static StructRNA *get_input_socket_struct_rna(IDProperty &input_idprop,
     case SOCK_RGBA: {
       std::optional<Span<float>> defaults = IDP_group_lookup_float_array(
           input_idprop, "default_value", 4);
-      PropertyRNA *prop = RNA_def_float_color(srna,
-                                              "value",
-                                              4,
-                                              defaults ? defaults->data() : nullptr,
-                                              -FLT_MAX,
-                                              FLT_MAX,
-                                              name.c_str(),
-                                              description.c_str(),
-                                              0.0f,
-                                              1.0f);
+      PropertyRNA &prop = *RNA_def_float_color(srna,
+                                               "value",
+                                               4,
+                                               defaults ? defaults->data() : nullptr,
+                                               -FLT_MAX,
+                                               FLT_MAX,
+                                               name.c_str(),
+                                               description.c_str(),
+                                               0.0f,
+                                               1.0f);
       RNA_def_property_subtype(prop, PROP_COLOR);
       make_common_value_and_attribute_props(*srna, name, description, input_idprop);
       break;
@@ -1322,7 +1322,7 @@ static StructRNA *get_input_socket_struct_rna(IDProperty &input_idprop,
       break;
     }
     case SOCK_INT: {
-      PropertyRNA *prop = RNA_def_int(
+      PropertyRNA &prop = *RNA_def_int(
           srna,
           "value",
           IDP_group_lookup_int(input_idprop, "default_value").value_or(0),
@@ -1341,13 +1341,13 @@ static StructRNA *get_input_socket_struct_rna(IDProperty &input_idprop,
     case SOCK_STRING: {
       const StringRefNull default_value =
           IDP_group_lookup_string(input_idprop, "default_value").value_or("");
-      PropertyRNA *prop = RNA_def_string(srna,
-                                         "value",
-                                         default_value.is_empty() ? nullptr :
-                                                                    default_value.c_str(),
-                                         0,
-                                         name.c_str(),
-                                         description.c_str());
+      PropertyRNA &prop = *RNA_def_string(srna,
+                                          "value",
+                                          default_value.is_empty() ? nullptr :
+                                                                     default_value.c_str(),
+                                          0,
+                                          name.c_str(),
+                                          description.c_str());
       RNA_def_property_subtype(
           prop,
           PropertySubType(IDP_group_lookup_int(input_idprop, "subtype").value_or(PROP_NONE)));
@@ -1406,16 +1406,16 @@ static StructRNA *get_input_socket_struct_rna(IDProperty &input_idprop,
   return srna;
 }
 
-static StructRNA *create_inputs_srna(const IDProperty &properties, OperatorTypeData &type_data)
+static StructRNA &create_inputs_srna(const IDProperty &properties, OperatorTypeData &type_data)
 {
   StructRNA *srna = RNA_def_struct_ptr(
-      &RNA_blender_rna_get(), "GeometryNodesInterfaceInputs", RNA_PropertyGroup);
-  BLI_assert(!RNA_struct_in_public_namespace(srna));
+      RNA_blender_rna_get(), "GeometryNodesInterfaceInputs", RNA_PropertyGroup);
+  BLI_assert(!RNA_struct_in_public_namespace(*srna));
   type_data.generated_structs.append(srna);
 
   const IDProperty &inputs_props = *IDP_GetPropertyFromGroup(&properties, "inputs");
 
-  for (IDProperty &input_idprop : inputs_props.data.group) {
+  for (const IDProperty &input_idprop : inputs_props.data.group) {
     if (input_idprop.type != IDP_GROUP) {
       continue;
     }
@@ -1423,14 +1423,14 @@ static StructRNA *create_inputs_srna(const IDProperty &properties, OperatorTypeD
     if (!input_srna) {
       continue;
     }
-    BLI_assert(!RNA_struct_in_public_namespace(srna));
+    BLI_assert(!RNA_struct_in_public_namespace(*srna));
     RNA_def_pointer_runtime(srna,
                             input_idprop.name,
-                            input_srna,
-                            RNA_struct_ui_name(input_srna),
-                            RNA_struct_ui_description(input_srna));
+                            *input_srna,
+                            RNA_struct_ui_name(*input_srna),
+                            RNA_struct_ui_description(*input_srna));
   }
-  return srna;
+  return *srna;
 }
 
 static StructRNA *create_panels_srna(const IDProperty &properties,
@@ -1441,10 +1441,10 @@ static StructRNA *create_panels_srna(const IDProperty &properties,
     return nullptr;
   }
   StructRNA *srna = RNA_def_struct_ptr(
-      &RNA_blender_rna_get(), "GeometryNodesInterfacePanels", RNA_PropertyGroup);
-  BLI_assert(!RNA_struct_in_public_namespace(srna));
+      RNA_blender_rna_get(), "GeometryNodesInterfacePanels", RNA_PropertyGroup);
+  BLI_assert(!RNA_struct_in_public_namespace(*srna));
   r_generated.append(srna);
-  for (IDProperty &panel_prop : panels_props->data.group) {
+  for (const IDProperty &panel_prop : panels_props->data.group) {
     if (panel_prop.type != IDP_BOOLEAN) {
       continue;
     }
@@ -1453,38 +1453,38 @@ static StructRNA *create_panels_srna(const IDProperty &properties,
   return srna;
 }
 
-static void register_node_tool(wmOperatorType *ot,
+static void register_node_tool(wmOperatorType &ot,
                                std::unique_ptr<OperatorTypeData> &type_data_ptr)
 {
   OperatorTypeData &type_data = *type_data_ptr;
-  ot->custom_data = std::move(type_data_ptr);
+  ot.custom_data = std::move(type_data_ptr);
 
   PropertyRNA *prop;
-  ot->name = type_data.name.c_str();
-  ot->idname = type_data.idname.c_str();
-  ot->description = type_data.description.empty() ? nullptr : type_data.description.c_str();
+  ot.name = type_data.name.c_str();
+  ot.idname = type_data.idname.c_str();
+  ot.description = type_data.description.empty() ? nullptr : type_data.description.c_str();
 
-  ot->pyop_poll = run_node_group_poll;
-  ot->invoke = run_node_group_invoke;
-  ot->exec = run_node_group_exec;
-  ot->ui = run_node_group_ui;
-  ot->ui_poll = run_node_ui_poll;
+  ot.pyop_poll = run_node_group_poll;
+  ot.invoke = run_node_group_invoke;
+  ot.exec = run_node_group_exec;
+  ot.ui = run_node_group_ui;
+  ot.ui_poll = run_node_ui_poll;
 
-  ot->flag = OPTYPE_REGISTER | OPTYPE_UNDO | OPTYPE_NODE_TOOL;
+  ot.flag = OPTYPE_REGISTER | OPTYPE_UNDO | OPTYPE_NODE_TOOL;
   if (type_data.flag & GEO_NODE_ASSET_WAIT_FOR_CURSOR) {
-    ot->flag |= OPTYPE_DEPENDS_ON_CURSOR;
+    ot.flag |= OPTYPE_DEPENDS_ON_CURSOR;
   }
 
-  StructRNA *inputs_srna = create_inputs_srna(*type_data.asset_meta_data_properties, type_data);
-  RNA_def_pointer_runtime(ot->srna, "inputs", inputs_srna, "Inputs", "Settings for input sockets");
+  StructRNA &inputs_srna = create_inputs_srna(*type_data.asset_meta_data_properties, type_data);
+  RNA_def_pointer_runtime(ot.srna, "inputs", inputs_srna, "Inputs", "Settings for input sockets");
   if (StructRNA *panels_srna = create_panels_srna(*type_data.asset_meta_data_properties,
                                                   type_data.generated_structs))
   {
-    RNA_def_pointer_runtime(ot->srna, "panels", panels_srna, "Panels", "Settings for panels");
+    RNA_def_pointer_runtime(ot.srna, "panels", *panels_srna, "Panels", "Settings for panels");
   }
 
   /* See comment for #store_input_node_values_rna_props. */
-  prop = RNA_def_int_array(ot->srna,
+  prop = RNA_def_int_array(ot.srna,
                            "mouse_position",
                            2,
                            nullptr,
@@ -1496,9 +1496,9 @@ static void register_node_tool(wmOperatorType *ot,
                            INT_MAX);
   RNA_def_property_flag(prop, PROP_HIDDEN);
   prop = RNA_def_int_array(
-      ot->srna, "region_size", 2, nullptr, 0, INT_MAX, "Region Size", "", 0, INT_MAX);
+      ot.srna, "region_size", 2, nullptr, 0, INT_MAX, "Region Size", "", 0, INT_MAX);
   RNA_def_property_flag(prop, PROP_HIDDEN);
-  prop = RNA_def_float_array(ot->srna,
+  prop = RNA_def_float_array(ot.srna,
                              "cursor_position",
                              3,
                              nullptr,
@@ -1509,7 +1509,7 @@ static void register_node_tool(wmOperatorType *ot,
                              -FLT_MAX,
                              FLT_MAX);
   RNA_def_property_flag(prop, PROP_HIDDEN);
-  prop = RNA_def_float_array(ot->srna,
+  prop = RNA_def_float_array(ot.srna,
                              "cursor_rotation",
                              4,
                              nullptr,
@@ -1520,7 +1520,7 @@ static void register_node_tool(wmOperatorType *ot,
                              -FLT_MAX,
                              FLT_MAX);
   RNA_def_property_flag(prop, PROP_HIDDEN);
-  prop = RNA_def_float_array(ot->srna,
+  prop = RNA_def_float_array(ot.srna,
                              "viewport_projection_matrix",
                              16,
                              nullptr,
@@ -1531,7 +1531,7 @@ static void register_node_tool(wmOperatorType *ot,
                              -FLT_MAX,
                              FLT_MAX);
   RNA_def_property_flag(prop, PROP_HIDDEN);
-  prop = RNA_def_float_array(ot->srna,
+  prop = RNA_def_float_array(ot.srna,
                              "viewport_view_matrix",
                              16,
                              nullptr,
@@ -1542,8 +1542,7 @@ static void register_node_tool(wmOperatorType *ot,
                              -FLT_MAX,
                              FLT_MAX);
   RNA_def_property_flag(prop, PROP_HIDDEN);
-  prop = RNA_def_boolean(
-      ot->srna, "viewport_is_perspective", false, "Viewport Is Perspective", "");
+  prop = RNA_def_boolean(ot.srna, "viewport_is_perspective", false, "Viewport Is Perspective", "");
   RNA_def_property_flag(prop, PROP_HIDDEN);
 }
 
@@ -1632,11 +1631,11 @@ struct GetIDName {
 using OperatorsToRegister = CustomIDVectorSet<std::unique_ptr<OperatorTypeData>, GetIDName>;
 
 static OperatorsToRegister get_node_tools_type_data(const bContext &C,
-                                                    Main &bmain,
+                                                    const Main &bmain,
                                                     RegistrationData::Errors &errors)
 {
   OperatorsToRegister all_types;
-  for (bNodeTree &ntree : bmain.nodetrees) {
+  for (const bNodeTree &ntree : bmain.nodetrees) {
     if (ID_IS_ASSET(&ntree.id)) {
       continue;
     }
@@ -1656,17 +1655,17 @@ static OperatorsToRegister get_node_tools_type_data(const bContext &C,
   }
 
   const AssetLibraryReference library_ref = asset_system::all_library_reference();
-  ed::asset::list::storage_fetch(&library_ref, &C);
+  ed::asset::list::storage_fetch(library_ref, &C);
   asset_system::all_library_reload_catalogs_if_dirty();
   if (const asset_system::AssetLibrary *all_library = ed::asset::list::library_get_once_available(
           library_ref))
   {
-    ed::asset::list::iterate(library_ref, [&](AssetRepresentation &asset) {
+    ed::asset::list::iterate(library_ref, [&](const AssetRepresentation &asset) {
       if (asset.get_id_type() != ID_NT) {
         return true;
       }
       const AssetMetaData &meta_data = asset.get_metadata();
-      const IDProperty *tree_type = BKE_asset_metadata_idprop_find(&meta_data, "type");
+      const IDProperty *tree_type = BKE_asset_metadata_idprop_find(meta_data, "type");
       if (tree_type == nullptr) {
         return true;
       }
@@ -1674,7 +1673,7 @@ static OperatorsToRegister get_node_tools_type_data(const bContext &C,
         return true;
       }
       const IDProperty *traits_flag = BKE_asset_metadata_idprop_find(
-          &meta_data, "geometry_node_asset_traits_flag");
+          meta_data, "geometry_node_asset_traits_flag");
       if (!traits_flag) {
         return true;
       }
@@ -1701,14 +1700,14 @@ static OperatorsToRegister get_node_tools_type_data(const bContext &C,
 
 static void show_error_reports(const bContext &C, RegistrationData::Errors errors)
 {
-  wmWindowManager &wm = *CTX_wm_manager(&C);
+  wmWindowManager &wm = *CTX_wm_manager(C);
   RegistrationData &registration_data = get_registration_data();
   if (errors == registration_data.errors_by_idname) {
     /* Don't display the same errors twice. That can be very noisy since this operator registration
      * process runs so often. */
     return;
   }
-  ReportList *reports = CTX_wm_reports(&C);
+  ReportList *reports = CTX_wm_reports(C);
   for (const RegistrationData::Errors::Item &item : errors.items()) {
     if (item.value.is_builtin_operator) {
       BKE_reportf(reports,
@@ -1753,8 +1752,8 @@ static void show_error_reports(const bContext &C, RegistrationData::Errors error
 void register_node_group_operators(const bContext &C)
 {
   PRF_scope(ProfileCategory::Core);
-  wmWindowManager &wm = *CTX_wm_manager(&C);
-  Main &bmain = *CTX_data_main(&C);
+  wmWindowManager &wm = *CTX_wm_manager(C);
+  const Main &bmain = *CTX_data_main(&C);
   RegistrationData &registration_data = get_registration_data();
 
   RegistrationData::Errors errors;
@@ -1763,7 +1762,7 @@ void register_node_group_operators(const bContext &C)
 
   /* Remove node tools that conflict with builtin operators. */
   types_to_register.remove_if([&](const std::unique_ptr<OperatorTypeData> &item) {
-    if (wmOperatorType *ot = WM_operatortype_find(item->idname.c_str(), true)) {
+    if (const wmOperatorType *ot = WM_operatortype_find(item->idname.c_str(), true)) {
       if ((ot->flag & OPTYPE_NODE_TOOL) == 0) {
         errors.lookup_or_add_default(item->custom_idname).is_builtin_operator = true;
         return true;
@@ -1787,7 +1786,7 @@ void register_node_group_operators(const bContext &C)
 
   /* Remove operators that are already registered and haven't changed. */
   types_to_register.remove_if([&](const std::unique_ptr<OperatorTypeData> &item) {
-    if (wmOperatorType *ot = WM_operatortype_find(item->idname.c_str(), true)) {
+    if (const wmOperatorType *ot = WM_operatortype_find(item->idname.c_str(), true)) {
       const auto &type_data = static_cast<const OperatorTypeData &>(*ot->custom_data);
       if (type_data.hash == item->hash) {
         return true;
@@ -1810,15 +1809,15 @@ void register_node_group_operators(const bContext &C)
   }
 
   if (!types_to_remove.is_empty()) {
-    WM_operator_stack_clear(&wm, types_to_remove);
+    WM_operator_stack_clear(wm, types_to_remove);
     WM_operator_handlers_clear(&wm, types_to_remove);
     for (wmOperatorType *ot : types_to_remove) {
-      auto &type_data = static_cast<OperatorTypeData &>(*ot->custom_data);
+      const auto &type_data = static_cast<OperatorTypeData &>(*ot->custom_data);
 
       for (StructRNA *srna : type_data.generated_structs) {
         /* Avoids warning when freeing the #StructRNA. */
-        RNA_struct_py_type_set(srna, nullptr);
-        RNA_struct_free(&RNA_blender_rna_get(), srna);
+        RNA_struct_py_type_set(*srna, nullptr);
+        RNA_struct_free(RNA_blender_rna_get(), *srna);
       }
 
       WM_operatortype_remove_ptr(ot);
@@ -1829,7 +1828,7 @@ void register_node_group_operators(const bContext &C)
   for (std::unique_ptr<OperatorTypeData> &type : vector) {
     WM_operatortype_append_ptr(
         [](wmOperatorType *ot, void *user_data) {
-          register_node_tool(ot, *static_cast<std::unique_ptr<OperatorTypeData> *>(user_data));
+          register_node_tool(*ot, *static_cast<std::unique_ptr<OperatorTypeData> *>(user_data));
         },
         &type);
   }
@@ -1860,9 +1859,9 @@ void register_node_group_operators(const bContext &C)
 /** \name Menu
  * \{ */
 
-static bool asset_menu_poll(const bContext *C, MenuType * /*mt*/)
+static bool asset_menu_poll(const bContext *C, MenuType & /*mt*/)
 {
-  return CTX_wm_view3d(C);
+  return CTX_wm_view3d(*C);
 }
 
 static GeometryNodeAssetTraitFlag asset_flag_for_context(const ObjectType type,
@@ -2038,7 +2037,7 @@ static bool menu_operators_poll(const bContext &C, const RegistrationData::TypeT
 {
   if (std::ranges::any_of(
           node.types,
-          [&](wmOperatorType *ot) { return WM_operator_poll(&const_cast<bContext &>(C), ot); }))
+          [&](wmOperatorType *ot) { return WM_operator_poll(&const_cast<bContext &>(C), *ot); }))
   {
     return true;
   }
@@ -2058,9 +2057,9 @@ static bool menu_operators_poll(const bContext &C, const RegistrationData::TypeT
  */
 static void add_node_group_operator_button(const bContext *C,
                                            ui::Layout &layout,
-                                           wmOperatorType *ot)
+                                           wmOperatorType &ot)
 {
-  const auto &type_data = *static_cast<const OperatorTypeData *>(ot->custom_data.get());
+  const auto &type_data = *static_cast<const OperatorTypeData *>(ot.custom_data.get());
 
   const auto *asset_ref = std::get_if<AssetWeakReference>(&type_data.group_ref);
   if (asset_ref && type_data.asset_needs_downloading) {
@@ -2072,13 +2071,13 @@ static void add_node_group_operator_button(const bContext *C,
     if (asset) {
       /* This sets up the layout for online assets if necessary, so users are forced to download
        * the asset via the context menu first. */
-      asset::draw_asset_menu_item(asset, layout, [&](ui::Layout &sub, BIFIconID asset_icon) {
-        sub.op(ot, std::nullopt, asset_icon, wm::OpCallContext::InvokeRegionWin, UI_ITEM_NONE);
+      asset::draw_asset_menu_item(*asset, layout, [&](ui::Layout &sub, BIFIconID asset_icon) {
+        sub.op(&ot, std::nullopt, asset_icon, wm::OpCallContext::InvokeRegionWin, UI_ITEM_NONE);
       });
       return;
     }
   }
-  layout.op(ot, std::nullopt, ICON_NONE, wm::OpCallContext::InvokeRegionWin, UI_ITEM_NONE);
+  layout.op(&ot, std::nullopt, ICON_NONE, wm::OpCallContext::InvokeRegionWin, UI_ITEM_NONE);
 }
 
 static void catalog_assets_draw(const bContext *C, Menu *menu)
@@ -2101,14 +2100,14 @@ static void catalog_assets_draw(const bContext *C, Menu *menu)
   bool add_separator = true;
 
   for (wmOperatorType *ot : node->types) {
-    if (!WM_operator_poll(const_cast<bContext *>(C), ot)) {
+    if (!WM_operator_poll(const_cast<bContext *>(C), *ot)) {
       continue;
     }
     if (add_separator) {
       layout.separator();
       add_separator = false;
     }
-    add_node_group_operator_button(C, layout, ot);
+    add_node_group_operator_button(C, layout, *ot);
   }
 
   const Set<StringRef> builtin_menus = get_builtin_menus(active_object->type, active_object->mode);
@@ -2147,16 +2146,16 @@ static void catalog_assets_draw_unassigned(const bContext *C, Menu *menu)
   ui::Layout &layout = *menu->layout;
   bool add_separator = false;
   for (wmOperatorType *ot : data.unassigned_types) {
-    if (!WM_operator_poll(const_cast<bContext *>(C), ot)) {
+    if (!WM_operator_poll(const_cast<bContext *>(C), *ot)) {
       continue;
     }
-    add_node_group_operator_button(C, layout, ot);
+    add_node_group_operator_button(C, layout, *ot);
     add_separator = true;
   }
 
   bool first = true;
   for (wmOperatorType *ot : data.local_types) {
-    if (!WM_operator_poll(const_cast<bContext *>(C), ot)) {
+    if (!WM_operator_poll(const_cast<bContext *>(C), *ot)) {
       continue;
     }
     if (add_separator) {
@@ -2167,7 +2166,7 @@ static void catalog_assets_draw_unassigned(const bContext *C, Menu *menu)
       layout.label(IFACE_("Non-Assets"), ICON_NONE);
       first = false;
     }
-    add_node_group_operator_button(C, layout, ot);
+    add_node_group_operator_button(C, layout, *ot);
   }
 }
 

@@ -134,7 +134,7 @@ class SampleSoundFunction : public mf::MultiFunction {
   const bke::bSoundFrequencySampler::WindowFunction window_function_;
 
  public:
-  SampleSoundFunction(bSound &sound,
+  SampleSoundFunction(const bSound &sound,
                       const int fft_size,
                       const bke::bSoundFrequencySampler::WindowFunction window_function)
       : sound_(sound), fft_size_(fft_size), window_function_(window_function)
@@ -150,7 +150,7 @@ class SampleSoundFunction : public mf::MultiFunction {
       builder.single_output<float>("Amplitude");
       return signature;
     }();
-    this->set_signature(&signature);
+    this->set_signature(signature);
     BLI_assert(is_power_of_2(fft_size_));
   }
 
@@ -296,7 +296,7 @@ static bke::bSoundFrequencySampler::WindowFunction to_window_function(
 
 static void node_geo_exec(GeoNodeExecParams params)
 {
-  bSound *sound = params.extract_input<bSound *>("Sound"_ustr);
+  const bSound *sound = params.extract_input<bSound *>("Sound"_ustr);
   if (!sound) {
     params.set_default_remaining_outputs();
     return;
@@ -334,7 +334,7 @@ static void node_geo_exec(GeoNodeExecParams params)
 static void node_register()
 {
   static bke::bNodeType ntype;
-  geo_node_type_base(&ntype, "GeometryNodeSampleSoundFrequencies"_ustr);
+  geo_node_type_base(ntype, "GeometryNodeSampleSoundFrequencies"_ustr);
   ntype.ui_name = "Sample Sound Frequencies";
   ntype.ui_description =
       "Retrieve the amplitude from a sound data-block of a frequency range at a given time";

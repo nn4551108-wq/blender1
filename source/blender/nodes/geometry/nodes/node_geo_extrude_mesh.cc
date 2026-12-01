@@ -78,9 +78,9 @@ static void node_layout(ui::Layout &layout, bContext * /*C*/, PointerRNA *ptr)
 
 static void node_init(bNodeTree * /*tree*/, bNode *node)
 {
-  NodeGeometryExtrudeMesh *data = MEM_new<NodeGeometryExtrudeMesh>(__func__);
-  data->mode = GEO_NODE_EXTRUDE_MESH_FACES;
-  node->storage = data;
+  NodeGeometryExtrudeMesh &data = *MEM_new<NodeGeometryExtrudeMesh>(__func__);
+  data.mode = GEO_NODE_EXTRUDE_MESH_FACES;
+  node->storage = &data;
 }
 
 struct AttributeOutputs {
@@ -119,16 +119,16 @@ static void remove_non_propagated_attributes(MutableAttributeAccessor attributes
 
 static void remove_unsupported_vert_data(Mesh &mesh)
 {
-  CustomData_free_layers(&mesh.vert_data, CD_ORCO);
-  CustomData_free_layers(&mesh.vert_data, CD_SHAPEKEY);
-  CustomData_free_layers(&mesh.vert_data, CD_CLOTH_ORCO);
+  CustomData_free_layers(mesh.vert_data, CD_ORCO);
+  CustomData_free_layers(mesh.vert_data, CD_SHAPEKEY);
+  CustomData_free_layers(mesh.vert_data, CD_CLOTH_ORCO);
 }
 
 static void remove_unsupported_corner_data(Mesh &mesh)
 {
-  CustomData_free_layers(&mesh.corner_data, CD_MDISPS);
-  CustomData_free_layers(&mesh.corner_data, CD_MLOOPTANGENT);
-  CustomData_free_layers(&mesh.corner_data, CD_GRID_PAINT_MASK);
+  CustomData_free_layers(mesh.corner_data, CD_MDISPS);
+  CustomData_free_layers(mesh.corner_data, CD_MLOOPTANGENT);
+  CustomData_free_layers(mesh.corner_data, CD_GRID_PAINT_MASK);
 }
 
 static void expand_mesh(Mesh &mesh,
@@ -141,7 +141,7 @@ static void expand_mesh(Mesh &mesh,
   if (vert_expand != 0) {
     const int old_verts_num = mesh.verts_num;
     mesh.verts_num += vert_expand;
-    CustomData_realloc(&mesh.vert_data, old_verts_num, mesh.verts_num);
+    CustomData_realloc(mesh.vert_data, old_verts_num, mesh.verts_num);
     mesh.attribute_storage.wrap().resize(AttrDomain::Point, mesh.verts_num);
   }
   if (edge_expand != 0) {
@@ -151,13 +151,13 @@ static void expand_mesh(Mesh &mesh,
     }
     const int old_edges_num = mesh.edges_num;
     mesh.edges_num += edge_expand;
-    CustomData_realloc(&mesh.edge_data, old_edges_num, mesh.edges_num);
+    CustomData_realloc(mesh.edge_data, old_edges_num, mesh.edges_num);
     mesh.attribute_storage.wrap().resize(AttrDomain::Edge, mesh.edges_num);
   }
   if (face_expand != 0) {
     const int old_faces_num = mesh.faces_num;
     mesh.faces_num += face_expand;
-    CustomData_realloc(&mesh.face_data, old_faces_num, mesh.faces_num);
+    CustomData_realloc(mesh.face_data, old_faces_num, mesh.faces_num);
     mesh.attribute_storage.wrap().resize(AttrDomain::Face, mesh.faces_num);
     implicit_sharing::resize_trivial_array(&mesh.face_offset_indices,
                                            &mesh.runtime->face_offsets_sharing_info,
@@ -176,7 +176,7 @@ static void expand_mesh(Mesh &mesh,
     }
     const int old_loops_num = mesh.corners_num;
     mesh.corners_num += loop_expand;
-    CustomData_realloc(&mesh.corner_data, old_loops_num, mesh.corners_num);
+    CustomData_realloc(mesh.corner_data, old_loops_num, mesh.corners_num);
     mesh.attribute_storage.wrap().resize(AttrDomain::Corner, mesh.corners_num);
   }
 }
@@ -203,7 +203,7 @@ static std::optional<MutableSpan<int>> get_orig_index_layer(Mesh &mesh, const At
   const bke::AttributeAccessor attributes = mesh.attributes();
   CustomData &custom_data = mesh_custom_data_for_domain(mesh, domain);
   if (int *orig_indices = static_cast<int *>(CustomData_get_layer_for_write(
-          &custom_data, CD_ORIGINDEX, attributes.domain_size(domain))))
+          custom_data, CD_ORIGINDEX, attributes.domain_size(domain))))
   {
     return MutableSpan<int>(orig_indices, attributes.domain_size(domain));
   }
@@ -336,7 +336,7 @@ static void gather_vert_attributes(Mesh &mesh,
                                    const IndexRange new_range)
 {
   Set<StringRef> vertex_group_names;
-  for (bDeformGroup &group : mesh.vertex_group_names) {
+  for (const bDeformGroup &group : mesh.vertex_group_names) {
     vertex_group_names.add(group.name);
   }
 
@@ -361,7 +361,7 @@ static void gather_vert_attributes(Mesh &mesh,
                                    const IndexRange new_range)
 {
   Set<StringRef> vertex_group_names;
-  for (bDeformGroup &group : mesh.vertex_group_names) {
+  for (const bDeformGroup &group : mesh.vertex_group_names) {
     vertex_group_names.add(group.name);
   }
 
@@ -470,7 +470,7 @@ static void extrude_mesh_vertices(Mesh &mesh,
   const bool no_loose_vert_hint = mesh.runtime->loose_verts_cache.is_cached() &&
                                   mesh.runtime->loose_verts_cache.data().mask.is_empty();
   const bool no_overlapping_hint = mesh.no_overlapping_topology();
-  BKE_mesh_runtime_clear_cache(&mesh);
+  BKE_mesh_runtime_clear_cache(mesh);
   if (no_loose_vert_hint) {
     mesh.tag_loose_verts_none();
   }
@@ -550,7 +550,7 @@ static void tag_mesh_added_faces(Mesh &mesh)
   const bool no_loose_edge_hint = mesh.runtime->loose_edges_cache.is_cached() &&
                                   mesh.runtime->loose_edges_cache.data().mask.is_empty();
   const bool no_overlapping_hint = mesh.no_overlapping_topology();
-  BKE_mesh_runtime_clear_cache(&mesh);
+  BKE_mesh_runtime_clear_cache(mesh);
   if (no_loose_vert_hint) {
     mesh.tag_loose_verts_none();
   }
@@ -1555,7 +1555,7 @@ static void node_rna(StructRNA *srna)
 static void node_register()
 {
   static bke::bNodeType ntype;
-  geo_node_type_base(&ntype, "GeometryNodeExtrudeMesh"_ustr, GEO_NODE_EXTRUDE_MESH);
+  geo_node_type_base(ntype, "GeometryNodeExtrudeMesh"_ustr, GEO_NODE_EXTRUDE_MESH);
   ntype.ui_name = "Extrude Mesh";
   ntype.ui_description =
       "Generate new vertices, edges, or faces from selected elements and move them based on an "
